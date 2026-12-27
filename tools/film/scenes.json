@@ -1,9 +1,10 @@
 [
   {"name": "wake", "hero": 0, "after": "проснулся", "shift": 0.1, "len": 9},
-  {"name": "forest", "hero": 1, "after": "на земле", "shift": 0.3, "len": 9.5},
+  {"name": "forest", "hero": 1, "after": "на земле", "shift": 0.3, "len": 8.5},
   {"name": "hut", "hero": 1, "after": "видит огонёк", "shift": -0.15, "len": 3.3},
   {"name": "knock", "hero": 1, "after": "первый стук", "shift": -1.9, "len": 6.7},
-  {"name": "depart", "hero": 1, "after": "снаружи", "shift": 1.1, "len": 11.2},
+  {"name": "lever", "hero": 0, "after": "тронулись", "shift": -2, "len": 3.2, "tape": "track"},
+  {"name": "depart", "hero": 1, "after": "снаружи", "shift": 2.4, "len": 9.7},
   {"name": "tree", "hero": 0, "after": "тормозит", "shift": -4.4, "len": 7.2, "tape": "track"},
   {"name": "fir", "hero": 0, "after": "у ели", "shift": 1, "len": 7, "tape": "track"},
   {"name": "end", "hero": 1, "after": "кінцева", "shift": -2.4, "len": 4.9, "maybe": true}

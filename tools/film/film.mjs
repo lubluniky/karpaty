@@ -2,9 +2,16 @@
 //   node tools/film/film.mjs try --page 'index.html?auto=1&fake=1&bot=1&spot=forest' --from 60 --frames 300 --out out/film/try.mp4
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { launch, openFrozen, serve } from '../qa/page.mjs';
+import { openFrozen, serve } from '../qa/page.mjs';
+
+// FILM_SOFT=1: проверить пилота без видеокарты (Builder). Только запись ленты, снимать так нельзя.
+const SOFT = process.env.FILM_SOFT === '1', GL = ['--no-sandbox', '--use-gl=angle', '--ignore-gpu-blocklist', ...(SOFT ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl-egl', '--js-flags=--expose-gc'])], KEY = '--disable-features=';
+/** Через 120 с после запуска Chromium опрашивает видеокарту, и её процесс порой падает: кадры пропадают. Второй ключ --disable-features перебил бы список Playwright, поэтому берём его из живого браузера и дополняем. */
+let calm = null; const flags = () => { for (const d of readdirSync('/proc')) { if (!/^\d+$/.test(d)) continue; try { const stat = readFileSync(`/proc/${d}/stat`, 'utf8'); if (Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]) === process.pid) { const a = readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0').filter((x) => x.startsWith(KEY)); if (a.length) return a; } } catch { /* уже ушёл */ } } throw new Error('не нашёл ключей браузера'); };
+const start = async (o) => (await import('playwright')).chromium.launch({ ...(SOFT ? {} : { channel: 'chromium' }), ...o });
+const launch = async () => { const o = await (calm ??= (async () => { const b = await start({ args: GL }); try { const was = flags(), all = [...new Set([...was.flatMap((x) => x.slice(KEY.length).split(',')), 'CollectWebGPUSupportMetrics'])].filter(Boolean); console.log(`браузер: отключено ${all.length} функций, среди них CollectWebGPUSupportMetrics`); return { args: [...GL, KEY + all.join(',')], ignoreDefaultArgs: was }; } finally { await b.close(); } })()); const b = await start(o); return b; };
 
 const args = process.argv.slice(2), cmd = args[0], flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, has = (n) => args.includes(`--${n}`);
 export const SIZE = flag('size', '1920x1080'), RATE = 48000, FPS = 60, read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8'), inject = read('./page.js'), pilot = read('./pilot.js');
@@ -13,13 +20,14 @@ export const SIZE = flag('size', '1920x1080'), RATE = 48000, FPS = 60, read = (f
 export async function open(browser, base, page, { mode, frames = 60, size = SIZE, hero = 0, tape = null, story = hero, prepare } = {}) {
   const [width, height] = size.split('x').map(Number), c = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   await c.addInitScript({ content: `(${inject})(${JSON.stringify({ mode, frames, rate: RATE, fps: FPS })});\n(${mode === 'record' || mode === 'replay' ? `(${pilot})(${JSON.stringify({ hero, fps: FPS, story })})` : '0'});${tape ? `globalThis.karpatyFilm.tape = ${tape};` : ''}\ntry { localStorage.setItem('kin.set', JSON.stringify({ fov: 60, quality: 'high' })); localStorage.setItem('kin.lit', '1'); } catch {}` }); // обзор из настроек игры: на 16:9 по ширине выходит 91°, как на iPad при обычных 70° по вертикали
+  if (SOFT) await c.addInitScript(() => { for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) WebGL2RenderingContext.prototype[k] = () => {}; });
   // В кадре остаётся мир и реплики: подсказки, задания и подписи игра рисует, но мы их прячем.
   // Для ролика: подсказки спрятаны, субтитры в полтора раза крупнее (читать с телефона), на последнем экране только объявление.
   if (mode === 'replay') await c.addInitScript(() => { const go = () => { const q = document.createElement('style'); q.textContent = '.hud>*:not(.radio):not(.dim):not(.hit){visibility:hidden!important}.hud .radio{top:auto!important;width:min(51em,72vw)!important;margin-left:calc(min(51em,72vw)/-2)!important}.radio b{font-size:22.5px!important}.radio p{font-size:25px!important}.end small{display:none}'; document.head.append(q); }; if (document.head) go(); else addEventListener('DOMContentLoaded', go); });
   if (prepare) await prepare(c);
   browser.karpaty = { [`${size}@1false`]: c }; const p = await openFrozen(browser, base, { page }, { size, dpr: 1 }).catch(async (e) => { const q = c.pages()[0]; if (q) { console.error(`герой ${hero} не поднялся:`, q.errors, await q.evaluate(() => [document.documentElement.outerHTML.slice(0, 200), document.body.innerText.slice(0, 300), globalThis.karpaty?.net?.state?.link]).catch((x) => x.message)); await q.screenshot({ path: `out/film/stuck${hero}.png`, timeout: 5000 }).catch(() => 0); } throw e; });
-  const card = await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), i = g?.getExtension('WEBGL_debug_renderer_info'); return i ? String(g.getParameter(i.UNMASKED_RENDERER_WEBGL)) : '?'; });
-  if (/llvmpipe|swiftshader/i.test(card)) throw new Error(`рисует процессор: ${card}`);
+  const name = await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), i = g?.getExtension('WEBGL_debug_renderer_info'); return i ? String(g.getParameter(i.UNMASKED_RENDERER_WEBGL)) : '?'; });
+  if (/llvmpipe|swiftshader/i.test(name) && !(SOFT && mode === 'record')) throw new Error(`рисует процессор: ${name}`);
   await p.evaluate(() => globalThis.karpatyFilm.idle()); return p;
 }
 /** ffmpeg, который ест кадры со входа. */
@@ -34,18 +42,20 @@ const soon = (what, name) => { let t; return Promise.race([what, new Promise((_,
 export async function shoot(p, file, from, frames) {
   const t0 = Date.now(), cdp = await p.context().newCDPSession(p), r = reel(file.replace(/\.mp4$/, '.v.mp4')), rolled = await p.evaluate(() => globalThis.karpatyFilm.roll());
   if (from) { await p.evaluate(async (n) => { const f = globalThis.karpatyFilm; f.blind(true); await f.ticks(n - 2); f.blind(false); await f.ticks(2); }, from); }
-  const t1 = Date.now(); let bytes = 0;
+  const t1 = Date.now(), size = [], thin = []; let bytes = 0;
   const grab = () => cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 98, optimizeForSpeed: true });
   try { for (let i = 0; i < frames; i++) {
     await soon(p.evaluate(() => globalThis.karpatyFilm.tick()), `кадр ${i}: игра не дошла`);
     const s = await soon(grab().catch(() => new Promise((ok) => setTimeout(ok, 500)).then(grab)), `кадр ${i}: снимок не пришёл`), b = Buffer.from(s.data, 'base64'); bytes += b.length; await r.write(b);
+    // Пустой тёмный экран без мира весит в разы меньше соседних кадров: сохраняем его и состояние игры. Финальный экран попадёт сюда же, это нормально.
+    size.push(b.length); const usual = [...size].sort((x, y) => x - y)[size.length >> 1]; if (b.length < Math.max(usual * 0.35, 90e3)) { if (!thin.length) { writeFileSync(file.replace(/\.mp4$/, `.pusto-${i}.jpg`), b); console.log(`ПУСТОЙ КАДР? ${file} кадр ${i}, шаг ${from + i}:`, JSON.stringify(await p.evaluate(() => globalThis.karpatyFilm.look?.() ?? null)), [...new Set(p.errors)].slice(-3)); } thin.push(i); }
   } } catch (e) { await r.end().catch(() => 0); throw e; }
   await r.end(); const t2 = Date.now(), n = await p.evaluate(() => globalThis.karpatyFilm.wav()); let pcm = null;
   if (n) { const a = []; for (let i = 0; i < n; i += 6e6) a.push(Buffer.from(await p.evaluate(([x, k]) => globalThis.karpatyFilm.chunk(x, k), [i, 6e6]), 'base64')); pcm = Buffer.concat(a).subarray(Math.round(from * RATE / FPS) * 8); writeFileSync(file.replace(/\.mp4$/, '.f32'), pcm); }
   // Сборка без звука: дорожка честно немая, и об этом сказано вслух. Чужого не подкладываем.
   if (!pcm) { console.error('В ЭТОЙ СБОРКЕ НЕТ ЗВУКА: дорожка будет немой'); writeFileSync(file.replace(/\.mp4$/, '.f32'), Buffer.alloc(Math.round(frames * RATE / FPS) * 8)); }
   const seen = await p.evaluate(([a, b]) => (globalThis.karpatyFilm.heardPlays ?? []).filter((x) => x[0] >= a && x[0] < b), [from, from + frames]); writeFileSync(file.replace(/\.mp4$/, '.plays.json'), JSON.stringify(seen.map((x) => [x[0] - from, ...x.slice(1)])));
-  console.log(JSON.stringify({ file, frames, rolled, skipMs: t1 - t0, perFrameMs: Math.round((t2 - t1) / frames), jpegMB: Math.round(bytes / 1e6), pcm: pcm?.length ?? 0, errors: [...new Set(p.errors)].filter((e) => !/Failed to load/.test(e)).map((e) => e.slice(0, 120)).slice(0, 8) }));
+  console.log(JSON.stringify({ file, frames, rolled, skipMs: t1 - t0, perFrameMs: Math.round((t2 - t1) / frames), jpegMB: Math.round(bytes / 1e6), thin: thin.length ? [thin[0], thin.at(-1), thin.length] : 0, pcm: pcm?.length ?? 0, errors: [...new Set(p.errors)].filter((e) => !/Failed to load/.test(e)).map((e) => e.slice(0, 120)).slice(0, 8) }));
 }
 /** Склеить картинку со звуком. */
 export const mux = (file) => new Promise((ok, no) => {
