@@ -127,6 +127,7 @@ type balance struct {
 		RestartWait, RestartHP, Ease, EaseMin   float32
 		Back                                    float32 // seconds nobody touches who was cut off and came back
 		Missing                                 float64 // seconds after a friend was cut off without a defeat
+		Breath, BreathNear                      float32 // seconds nobody strikes after one of the two fell, and how near to them
 	}
 	Solo      struct{ Count, Damage float32 }
 	Passenger struct {
