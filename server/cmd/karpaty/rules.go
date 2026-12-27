@@ -6,4 +6,9 @@ import (
 )
 
 // newRules picks the rules of the game. game.Demo is the other choice, to measure the core alone.
-func newRules() game.Rules { return rules.New() }
+// mate: one who came alone is joined by a hero the server plays, until somebody takes the place.
+func newRules(mate bool) game.Rules {
+	r := rules.New()
+	r.Mate = mate
+	return r
+}

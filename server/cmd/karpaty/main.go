@@ -37,6 +37,7 @@ func main() {
 	fresh := flag.Bool("new", false, "начать заново; прежнее сохранение остаётся рядом")
 	seed := flag.Int64("seed", time.Now().UnixNano(), "зерно случайностей")
 	demo := flag.Int("demo", 0, "без правил: столько монстров гонятся за игроками")
+	mate := flag.Bool("mate", false, "кто играет один, получает напарника; придёт живой — напарник уступит")
 	quiet := flag.Bool("quiet", false, "для разработки: только localhost, без Tailscale и экрана, журнал сюда же")
 	lang := flag.String("lang", "uk", "язык экрана: uk или ru")
 	clean := flag.Bool("clean", false, "убрать за упавшей игрой её запись в tailscale serve и выйти")
@@ -91,7 +92,7 @@ func main() {
 		}
 		_ = os.Remove(*save + ".bak")
 	}
-	rules := newRules()
+	rules := newRules(*mate)
 	if *demo > 0 {
 		rules = &game.Demo{Monsters: *demo}
 	}
