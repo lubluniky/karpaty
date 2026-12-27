@@ -20,17 +20,13 @@ func (g *Game) Quit(p *Player) {
 }
 
 // Walk goes through the same check as a client's move; false: not let there.
-func (g *Game) Walk(p *Player, x, z, yaw float32) bool {
-	d := hyp(x-p.X, z-p.Z)
+func (g *Game) Walk(p *Player, frame uint8, x, y, z, yaw float32) bool {
+	ok := g.walk(p, frame, x, y, z)
 	p.Yaw = yaw
-	if !g.allowed(p, x, z, d) {
+	if !ok {
 		p.strikes++
-		return false
 	}
-	p.budget -= d
-	p.X, p.Z = x, z
-	g.place(p.Entity)
-	return true
+	return ok
 }
 
 func (g *Game) Do(p *Player, a *proto.Act) { g.rules.Act(p, a) }

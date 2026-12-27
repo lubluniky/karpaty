@@ -19,6 +19,7 @@ type saved struct {
 	Version int             `json:"version"`
 	Tables  Tables          `json:"tables"`
 	World   proto.World     `json:"world"`
+	Train   proto.Train     `json:"train"`
 	Now     float64         `json:"now"`
 	Players []savedPlayer   `json:"players"`
 	Ents    []savedEntity   `json:"entities"`
@@ -26,16 +27,17 @@ type saved struct {
 	Rules   json.RawMessage `json:"rules"`
 }
 type savedEntity struct {
-	ID              uint16
-	Kind            uint8
-	Type            uint16
-	X, Z, Lift, Yaw float32
-	HP, HPMax       uint16
-	State, Value    uint16
-	Owner           uint16
-	R, Long         float32
-	Solid           bool
-	Data            json.RawMessage `json:",omitempty"`
+	ID           uint16
+	Kind         uint8
+	Type         uint16
+	Frame        uint8
+	X, Y, Z, Yaw float32
+	HP, HPMax    uint16
+	State, Value uint16
+	Owner        uint16
+	R, Long      float32
+	Solid        bool
+	Data         json.RawMessage `json:",omitempty"`
 }
 type savedPlayer struct {
 	savedEntity
@@ -51,7 +53,7 @@ type savedObject struct {
 }
 
 func pack(e *Entity) (savedEntity, error) {
-	s := savedEntity{ID: e.ID, Kind: e.Kind, Type: e.Type, X: e.X, Z: e.Z, Lift: e.Lift, Yaw: e.Yaw, HP: e.HP, HPMax: e.HPMax, State: e.State, Value: e.Value, Owner: e.Owner, R: e.R, Long: e.Long, Solid: e.Solid}
+	s := savedEntity{ID: e.ID, Kind: e.Kind, Type: e.Type, Frame: e.Frame, X: e.X, Y: e.Y, Z: e.Z, Yaw: e.Yaw, HP: e.HP, HPMax: e.HPMax, State: e.State, Value: e.Value, Owner: e.Owner, R: e.R, Long: e.Long, Solid: e.Solid}
 	var err error
 	if e.Data != nil {
 		s.Data, err = json.Marshal(e.Data)
@@ -61,7 +63,7 @@ func pack(e *Entity) (savedEntity, error) {
 
 // Snapshot is the whole game as bytes.
 func (g *Game) Snapshot() ([]byte, error) {
-	s := saved{Version: 1, Tables: g.tables, World: g.World, Now: g.Now}
+	s := saved{Version: 2, Tables: g.tables, World: g.World, Train: g.Train, Now: g.Now}
 	for _, e := range g.ents {
 		if e.Kind == proto.KindPlayer {
 			continue
@@ -158,7 +160,7 @@ func (g *Game) restore() (json.RawMessage, error) {
 		if err == nil {
 			err = json.Unmarshal(b, &s)
 		}
-		if err == nil && s.Version != 1 {
+		if err == nil && s.Version != 2 {
 			err = fmt.Errorf("version %d", s.Version)
 		}
 		if err == nil {
@@ -179,6 +181,8 @@ func (g *Game) load(s *saved) error {
 	if err := g.enter(s.World.Chapter); err != nil {
 		return err
 	}
+	g.Train = s.Train
+	g.roll()
 	for _, x := range s.Objects {
 		if x.I < len(g.Objects) {
 			g.SetObject(x.I, x.State, x.HP)
@@ -201,7 +205,7 @@ func (g *Game) load(s *saved) error {
 			g.byID = append(g.byID, nil)
 		}
 		g.serial++
-		e := &Entity{ID: x.ID, Kind: x.Kind, Type: typ, X: x.X, Z: x.Z, Lift: x.Lift, Yaw: x.Yaw, HP: x.HP, HPMax: x.HPMax, State: x.State, Value: x.Value, Owner: x.Owner, R: x.R, Long: x.Long, serial: g.serial, cell: -1, list: int32(len(g.ents))}
+		e := &Entity{ID: x.ID, Kind: x.Kind, Type: typ, Frame: x.Frame, X: x.X, Y: x.Y, Z: x.Z, Yaw: x.Yaw, HP: x.HP, HPMax: x.HPMax, State: x.State, Value: x.Value, Owner: x.Owner, R: x.R, Long: x.Long, serial: g.serial, cell: -1, list: int32(len(g.ents))}
 		g.byID[e.ID] = e
 		g.ents = append(g.ents, e)
 		g.place(e)
