@@ -135,11 +135,11 @@ func besieged(t testing.TB, c siegeCase, seed int64, skill float64, trace bool) 
 			hits++
 		}
 		hp = hero(a).HP
-		ox, oz := a.X, a.Z
+		ox, oy, oz := a.X, a.Y, a.Z
 		if b.fight() {
 			if dx, dz := a.X-ox, a.Z-oz; a.Frame == 0 && dx*dx+dz*dz > 0 { // the client stops at walls
 				if k := 0.3 / hyp(dx, dz); g.Walled(ox, oz, a.X+dx*k, a.Z+dz*k) {
-					g.SetFrame(a.Entity, 0, ox, 0, oz)
+					g.SetFrame(a.Entity, 0, ox, oy, oz)
 				}
 			}
 		} else if at < len(c.way) { // round the corners as they do

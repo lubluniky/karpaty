@@ -490,7 +490,7 @@ func (r *Rules) restart() {
 		hero(p).Wind = b.SecondWind
 	}
 	for _, d := range r.doors {
-		d.State &^= buildOpen
+		d.State &^= buildOpen | buildBroken // a broken one hangs again: shut and broken it would let nobody through
 		d.HP = max(d.HP, d.HPMax/2)
 	}
 	if r.play != nil {
