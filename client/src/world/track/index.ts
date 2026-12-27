@@ -53,7 +53,7 @@ export function createTrack(d: WorldData): Track {
   const stats = { calls: 0, tris: 0 };
   return {
     root, material, stats,
-    async init(e) { ((e as { world?: Group }).world ?? e.scene).add(root); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy())); },
+    async init(e) { ((e as { world?: Group }).world ?? e.scene).add(root); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy()), e.renderer); },
     update(_dt: number, e: Engine) {
       // Всё считаем в осях родителя: движок сдвигает мир, а песочница может его и повернуть.
       const c = e.camera, home = root.parent; if (!home) return;

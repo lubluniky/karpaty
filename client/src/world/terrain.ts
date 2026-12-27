@@ -65,7 +65,7 @@ export function createTerrain(d: WorldData): Terrain {
   const frustum = new Frustum(), vp = new Matrix4(), ball = new Sphere();
   const self: Terrain = {
     root, material, canopy, tris: 0,
-    async init(e) { canopy.sync(); e.world.add(root); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy())); },
+    async init(e) { canopy.sync(); e.world.add(root); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy()), e.renderer); },
     update(_dt: number, e: Engine) {
       canopy.sync(); const c = e.camera, o = e.origin; c.updateWorldMatrix(true, false);
       vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(vp);
