@@ -196,12 +196,12 @@ def plates(M):
     """Пустые эмалевые овалы номеров мест на торцах скамей."""
     for s, zs in ((-1, (2.8, 1.4, 0, -1.4)), (1, (2.8, 1.4, 0, -1.4, -2.8))):
         for z in zs: M.hue = (.95, .92, .82); M.push((s * .2825, .98, z), (0, 0, s * np.pi / 2)); M.lathe([(.027, 0), (.024, .003), (0, .0042)], "enamel", n=12); M.pop(); M.hue = (1, 1, 1)
-def shell(M):
-    """Глухой кузов на время рендера и запекания, в игру не идёт: иначе улица светит сквозь щели."""
-    n = M.name; M.to("tmp.shell"); T = .11; e = [-Z - T] + [w + k * (W2 + .01) for w in WZ for k in (-1, 1)] + [Z + T]
+def shell(M, wz=WZ, door=None):
+    """Глухой кузов на время рендера и запекания, в игру не идёт: иначе улица светит сквозь щели. door — (z0, z1, высота) проёма в бортах."""
+    n = M.name; M.to("tmp.shell"); T = .11; D = [door[:2]] if door else []; W = [(w - W2 - .01, w + W2 + .01) for w in wz]; top = door[2] if door else 1.9
     for s in (-1, 1):
-        for y0, y1 in ((-.1, WY0 - .02), (WY1 + .03, 2.4)): M.box((s * (X + T), (y0 + y1) / 2, 0), (.02, y1 - y0, 2 * Z + 2 * T), "planks", b=0, j=0)
-        for a, b in zip(e[::2], e[1::2]): M.box((s * (X + T), 1.25, (a + b) / 2), (.02, .9, b - a), "planks", b=0, j=0)
+        for y0, y1, g in ((-.1, WY0 - .02, D), (WY0 - .05, WY1 + .05, W + D), (WY1 + .03, top, D), (top, 2.4, [])):
+            e = [-Z - T, *(v for q in sorted(g) for v in q), Z + T]; [M.box((s * (X + T), (y0 + y1) / 2, (a + b) / 2), (.02, y1 - y0, b - a), "planks", b=0, j=0) for a, b in zip(e[::2], e[1::2])]
         for k in (-1, 1): M.box((k * .77, 1.15, s * (Z + .075)), (.80, 2.6, .02), "planks", b=0, j=0)
         M.box((0, 2.2, s * (Z + .075)), (.80, .48, .02), "planks", b=0, j=0)
     M.box((0, 2.44, 0), (2.6, .02, 2 * Z + .3), "planks", b=0, j=0); M.box((0, -.05, 0), (2.6, .02, 2 * Z + .3), "planks", b=0, j=0); M.to(n)
