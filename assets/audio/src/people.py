@@ -86,15 +86,15 @@ def _(r, i):
 @sound('ghost.breath', group='more', lufs=-33, loop=True, ref=1.1)
 def _(r, i):
     """Он просто стоит рядом: редкое медленное дыхание и шорох мокрого пальто."""
-    n = S(17)
+    n = S(13.6)
     o = np.zeros(n)
     B = [hp(clean(pitch(rec('202271')[S(a):S(b)], .74)), 260) for a, b in ((1.7, 3.3), (5.0, 6.5), (7.0, 8.6))]
     t = .4
-    for k in range(5):
+    for k in range(4):
         x = B[k % 3] * np.hanning(len(B[k % 3])) ** .5
         o[(S(t) + np.arange(len(x))) % n] += unit(x) * r.uniform(.7, 1)
         t += r.uniform(2.9, 3.7)
-    for _ in range(7):
+    for _ in range(6):
         x = lp(H(r.integers(6), 'cloth', [381656], 6, .55, gap=.35, a=2, b=25, rise=6), 3500)
         o[(r.integers(n) + np.arange(len(x))) % n] += unit(x) * r.uniform(.1, .45)
     return o
