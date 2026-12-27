@@ -56,9 +56,10 @@ type Hero struct {
 	acted, pulled               float64
 	waits                       bool
 	now, next                   proto.Act // what they do, and what waits for the hands
-	looked                      float64
-	lost                        int // seconds far from the train
-	idle                        int // seconds on the ground without a move
+	looked, called              float64
+	paused                      bool // sits in the menu, see still()
+	lost                        int  // seconds far from the train
+	idle                        int  // seconds on the ground without a move
 }
 
 // hands are busy with something long. They stop when one steps away, is hit or does something else.
@@ -94,19 +95,53 @@ func (r *Rules) Join(p *game.Player, first bool) {
 		r.seat(p)
 	}
 	h.frame, h.px, h.pz, h.calm = p.Frame, p.X, p.Z, 99
+	h.paused = false
+	r.still()
 	r.show(p)
 	r.showQuests()
+	r.names(p)
 	p.Touch()
+}
+
+// still: the world stands while everybody who is here has it on pause. No clock runs then, and
+// whoever comes back sets it going for both. The helper has no menu and is not asked.
+func (r *Rules) still() {
+	all := false
+	for _, p := range r.g.Players {
+		if p.Online && !p.Bot {
+			if !hero(p).paused {
+				all = false
+				break
+			}
+			all = true
+		}
+	}
+	r.g.Pause(all)
 }
 
 func (r *Rules) Leave(p *game.Player) {
 	hero(p).hands = hands{}
 	hero(p).Seen = r.g.Now
+	hero(p).paused = false
+	r.still()
+	for _, o := range r.g.Players {
+		if o.Online && !o.Bot {
+			return
+		}
+	}
+	for _, o := range r.g.Players { // the helper does not play alone: the world stands still
+		if o.Bot && o.Online {
+			r.g.Quit(o)
+		}
+	}
 }
 
 // seat puts a hero where they wake up: in the living car, each by their bench.
 func (r *Rules) seat(p *game.Player) {
-	r.g.Put(p, 2, 0.2-0.4*float32(p.Hero&1), r.d.train.Frames[1].Floor, 0.9+0.9*float32(p.Hero&1))
+	// Each by the bench with their own half of the ticket and turned to it: nobody stands in the way.
+	side := 2*float32(p.Hero&1) - 1
+	r.g.Put(p, 2, 0.2*side, r.d.train.Frames[1].Floor, 1.35+0.45*side)
+	p.Yaw = float32(math.Atan2(float64(side*0.52), float64(-side*0.45)))
 	h := hero(p)
 	h.frame, h.px, h.pz = p.Frame, p.X, p.Z
 }
@@ -367,6 +402,7 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	h.hands, h.Seat = hands{}, 0
 	r.emit(ev{what: proto.WhatHit, src: e.ID, dst: p.ID, at: p.Entity, n: int(dmg + 0.5)})
 	r.log("hurt", p)
+	r.callMate(p)
 	if h.HP <= 0 {
 		h.HP, h.Down = 0, 0.01
 		p.Rooted = true
@@ -379,6 +415,18 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 		}
 	}
 	return true
+}
+
+// callMate tells the other one at the first blow, not when it is too late: at the fire one
+// neither sees the wood nor hears it.
+func (r *Rules) callMate(p *game.Player) {
+	h, m := hero(p), r.mate(p)
+	if m == nil || !r.up(m) || h.called > 0 && r.g.Now-h.called < 30 || p.Frame == m.Frame && between(p.Entity, m.Entity) < 10 {
+		return
+	}
+	h.called = r.g.Now
+	r.emitTo(m, ev{what: proto.WhatToast, dst: p.ID, key: "hint.mate_hurt"})
+	r.log("called", m)
 }
 
 // lie: on the ground. A friend raises them; if nobody can, they come round in the car.
@@ -440,16 +488,17 @@ func (r *Rules) restart() {
 	st := r.stopDef()
 	e.Hand = e.Hand || st.Rush["handbrake"] > 0 // where taking it off calls them, it is on again
 	r.s.T, r.s.Spawn, r.s.Calls = min(r.s.T, st.Quiet*0.6), 0, 0
-	for _, p := range r.g.Players {
-		if p.Online {
-			r.seat(p)
-			r.raiseHero(p, b.RestartHP, nil)
-			hero(p).Wind = b.SecondWind
-		}
+	for _, p := range r.g.Players { // also those who are away: they come back to the car, not to the snow
+		r.seat(p)
+		r.raiseHero(p, b.RestartHP, nil)
+		hero(p).Wind = b.SecondWind
 	}
 	for _, d := range r.doors {
-		d.State &^= buildOpen
+		d.State &^= buildOpen | buildBroken // broken and shut at once nobody could pass it
 		d.HP = max(d.HP, d.HPMax/2)
+	}
+	if r.play != nil {
+		r.play.restart()
 	}
 	r.vira("wake_again", nil)
 	r.log("restart", nil)
@@ -480,7 +529,9 @@ func (r *Rules) busy(p *game.Player, h *Hero, dt float32) {
 			r.raiseHero(o, r.d.Down.HP, p)
 		}
 	case proto.DoWork:
-		r.sawing(p, k, dt)
+		if r.play == nil || !r.play.work(p, h, dt) {
+			r.sawing(p, k, dt)
+		}
 	}
 }
 

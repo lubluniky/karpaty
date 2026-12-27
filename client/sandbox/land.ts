@@ -15,7 +15,7 @@ const pos = new Vector3(pose.x + Math.cos(pose.yaw) * num('off', 0), 0, pose.z -
 let yaw = pose.yaw + num('yaw', 0) / 57.2958, pitch = num('pitch', -8) / 57.2958; const eye = num('eye', 1.62);
 const t0 = performance.now(), world = buildWorld(d), built = performance.now() - t0;
 const torch: Light = { kind: 'spot', pos: new Vector3(-0.22, -0.2, -0.1), dir: new Vector3(0.03, -0.01, -1), parent: camera, color: 0xffedd0, intensity: num('torch', day ? 0 : 1) * 45, range: 42, angle: 0.42, soft: 0.65, key: 1 };
-const head: Light = { kind: 'spot', pos: new Vector3(0, 1, -1), dir: new Vector3(0, -0.04, -1), parent: camera, color: 0xffdca8, intensity: num('head', 0) * 700, range: 120, angle: 0.26, soft: 0.7, key: num('head', 0) ? 2 : 0 };
+const head: Light = { kind: 'spot', pos: new Vector3(0, 1, -1), dir: new Vector3(0, -0.04, -1), parent: camera, color: 0xffe9cb, intensity: num('head', 0) * 620, range: 95, angle: 0.4, soft: 0.7, key: num('head', 0) ? 2 : 0 };
 engine.light(torch); engine.light(head); camera.fov = num('fov', 70); camera.near = 0.08; camera.updateProjectionMatrix();
 if (num('film', 1) && !day) { engine.post = createPost({ air: world.air }); setMood(engine, `ch${num('ch', 1) || 1}` as 'ch1', 1); }
 if (day) { const m = engine.mood; m.sky.set('#cfd8de'); m.ground.set('#6d6a5c'); m.ambient = 2.2; m.moonPower = 2; m.fogLow = m.fogAll = 0.002; shared.uFogLow.value.set('#8b979c'); shared.uFogHigh.value.set('#aab6bd'); }

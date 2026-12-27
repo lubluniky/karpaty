@@ -1,0 +1,223 @@
+package rules
+
+import (
+	"encoding/json"
+	"math/rand"
+	"os"
+	"testing"
+
+	"karpaty/internal/game"
+)
+
+// walls is the game on the map with the hut and the platform of chapter 1.
+func walls(t testing.TB, seed int64) (*game.Game, *Rules) {
+	var m struct{ Walls []struct{ X, Z float32 } }
+	raw, err := os.ReadFile("../../../assets/world/ch1.json")
+	if err == nil {
+		err = json.Unmarshal(raw, &m)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Walls) == 0 {
+		t.Skip("the map has no houses yet")
+	}
+	g, r := newGame(t, seed)
+	r.s.T, r.s.Lone = r.stopDef().Quiet+60, 99
+	quiet(r)
+	return g, r
+}
+
+// A wall ten centimetres thick: no blow through it, no axe and no light.
+func TestNothingThroughTheWall(t *testing.T) {
+	for _, wall := range []bool{true, false} {
+		g, r := walls(t, 1)
+		a := g.Enter("a", 0)
+		tick(t, g, 0.1)
+		x := float32(32) // the hut's side is at z 89.8, both lean on it
+		in, out := float32(90.4), float32(89.25)
+		if !wall {
+			x, in, out = 22, 92, 90.85
+		}
+		g.Put(a, 0, x, 0, in)
+		hero(a).Off = false
+		e := r.appear(modeCome, x, out)
+		mon(e).Prey = a.ID
+		r.look(a.Entity, e.WX, e.WZ)
+		tick(t, g, 0.05)
+		if r.touchable(a, e) == wall || r.watched(e).lit == wall {
+			t.Errorf("wall %v: the axe %v, the light %v", wall, r.touchable(a, e), r.watched(e).lit)
+		}
+		by, _ := r.lit(e)
+		if (by != nil) == wall {
+			t.Errorf("wall %v: light.go sees it lit: %v", wall, by != nil)
+		}
+		hero(a).Off = true
+		for range 5 * game.Rate { // it stays where it is
+			hero(a).HP = max(hero(a).HP, 1)
+			g.SetFrame(e, 0, x, 0, out)
+			g.SetFrame(a.Entity, 0, x, 0, in)
+			r.look(a.Entity, 2*x-e.WX, 2*in-e.WZ)
+			quiet(r)
+			tick(t, g, 0.05)
+		}
+		if hurt := hero(a).HP < 100; hurt == wall {
+			t.Errorf("wall %v: hurt %v", wall, hurt)
+		}
+	}
+}
+
+// From every side they find the door of the hut and the stairs of the platform.
+func TestTheyGetEverywhere(t *testing.T) {
+	g, r := walls(t, 1)
+	a := g.Enter("a", 0)
+	for _, to := range [][2]float32{{2, 158.5}, {2, 153.6}, {3, 158.5}, {1.6, 155}, {3.8, 158}, {3.4, 151}, {32.2, 91.2}, {33, 91.6}} {
+		g.Put(a, 0, to[0], 0.57, to[1])
+		for _, from := range [][2]float32{{1.5, 160.4}, {4, 160.4}, {8, 155}, {2.9, 163}, {1.8, 162}, {5, 149}, {0.6, 155}, {28, 92}, {36, 92}} {
+			if (to[0] > 20) != (from[0] > 20) {
+				continue
+			}
+			e := r.appear(modeCome, from[0], from[1])
+			n := 0
+			for ; n < 500 && g.Go(e, to[0], to[1], 4, 0.05) != game.Arrived; n++ {
+				g.Tick++
+			}
+			if n >= 500 {
+				t.Errorf("%v from %v: stands at %.2f,%.2f y %.2f", to, from, e.X, e.Z, e.Y)
+			}
+			r.vanish(e)
+		}
+	}
+}
+
+type siegeCase struct {
+	name  string
+	pair  bool
+	from  [2]float32   // the hero
+	way   [][2]float32 // out, and then to the train
+	foes  [][2]float32
+	falls int // of 40 at most
+}
+
+var sieges = []siegeCase{
+	{"alone in the hut, one in the door", false, [2]float32{32.2, 91.2}, [][2]float32{{31, 90.9}, {29.2, 90.9}, {25, 90.6}}, [][2]float32{{30.1, 90.9}}, 8},
+	{"alone in the hut, three at the door", false, [2]float32{32.2, 91.2}, [][2]float32{{31, 90.9}, {29.2, 90.9}, {25, 90.6}}, [][2]float32{{30.1, 90.9}, {29, 89.7}, {28.6, 92}}, 16},
+	{"two, one of them in the hut, four", true, [2]float32{32.2, 91.2}, [][2]float32{{31, 90.9}, {29.2, 90.9}, {25, 90.6}}, [][2]float32{{30.1, 90.9}, {29, 89.7}, {28.6, 92}, {24, 91}}, 20},
+	{"on the platform, three", false, [2]float32{2, 153.6}, [][2]float32{{2, 158.5}, {2.9, 159.3}, {2.9, 161}}, [][2]float32{{2.9, 163}, {8, 158}, {8, 150}}, 16},
+}
+
+// besieged plays one of them: how long till the train, the falls, the blows.
+func besieged(t testing.TB, c siegeCase, seed int64, skill float64, trace bool) (sec float64, downs, hits int) {
+	g, r := walls(t, seed)
+	a := g.Enter("a", 0)
+	if c.pair {
+		b := g.Enter("b", 1)
+		g.Put(b, 2, 0, 1.05, 0)
+	}
+	put(a.Self.Slots, r.d.axe, 1, 10)
+	tick(t, g, 0.1)
+	hero(a).Off = false
+	g.Put(a, 0, c.from[0], 0, c.from[1])
+	a.Yaw = 0
+	for _, f := range c.foes {
+		r.appear(modeCome, f[0], f[1])
+	}
+	b := &bot{g: g, r: r, p: a, rnd: rand.New(rand.NewSource(seed)), skill: skill}
+	at, hp := 0, hero(a).HP
+	for start := g.Now; g.Now-start < 120; {
+		quiet(r)
+		if hero(a).Down > 0 {
+			return g.Now - start, 1, hits
+		}
+		if a.Frame != 0 {
+			return g.Now - start, 0, hits
+		}
+		if hero(a).HP < hp {
+			hits++
+		}
+		hp = hero(a).HP
+		ox, oy, oz := a.X, a.Y, a.Z
+		if b.fight() {
+			if dx, dz := a.X-ox, a.Z-oz; a.Frame == 0 && dx*dx+dz*dz > 0 { // the client stops at walls
+				if k := 0.3 / hyp(dx, dz); g.Walled(ox, oz, a.X+dx*k, a.Z+dz*k) {
+					g.SetFrame(a.Entity, 0, ox, oy, oz)
+				}
+			}
+		} else if at < len(c.way) { // round the corners as they do
+			if g.Go(a.Entity, c.way[at][0], c.way[at][1], r.d.Hero.Walk, 1.0/game.Rate) == game.Arrived {
+				at++
+			}
+		} else {
+			b.step(2, 0, 0, 0.5, true)
+		}
+		if trace && g.Tick%10 == 0 {
+			s := ""
+			for _, e := range r.mons {
+				m := mon(e)
+				s += " " + string(rune('0'+m.Mode)) + ftoa(e.X) + "," + ftoa(e.Z) + "/" + ftoa(m.Stun)
+			}
+			t.Logf("%.1f hp %.0f at %.1f,%.1f %d |%s", g.Now-start, hp, a.X, a.Z, at, s)
+		}
+		if err := g.Advance(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return 120, 0, hits
+}
+
+func ftoa(v float32) string { return string(json.RawMessage(mustJSON(float32(int(v*10)) / 10))) }
+
+func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
+
+// The hut has one door. One of them in it must not be a sentence: the light holds it off, the axe
+// makes way, and a hero of middle skill walks out more often than not.
+func TestOneDoor(t *testing.T) {
+	for _, c := range sieges {
+		for _, skill := range []float64{0, 0.5, 1} {
+			var down, hit, stuck int
+			var sec, worst float64
+			for seed := range int64(40) {
+				s, d, h := besieged(t, c, seed+1, skill, false)
+				down, hit, sec, worst = down+d, hit+h, sec+s, max(worst, s)
+				if s >= 120 {
+					stuck++
+				}
+			}
+			t.Logf("%s, skill %.1f: %d of 40 fell, %.1f blows, %.0f s, the longest %.0f, stuck %d", c.name, skill, down, float64(hit)/40, sec/40, worst, stuck)
+			if skill == 0.5 && (down > c.falls || stuck > 0) {
+				t.Errorf("%s: %d fell, %d never got out", c.name, down, stuck)
+			}
+		}
+	}
+}
+
+// They lost with every door of the train smashed: whole again after it, and one gets through to
+// the handbrake with no board in hand.
+func TestTheWayAfterDefeat(t *testing.T) {
+	g, r := newGame(t, 1)
+	quiet(r)
+	a := g.Enter("a", 0)
+	tick(t, g, 0.1)
+	for _, d := range r.doors {
+		d.HP, d.State = 0, d.State|buildOpen|buildBroken
+	}
+	r.restart()
+	clear(a.Self.Slots)
+	for _, d := range r.doors {
+		if d.State&(buildOpen|buildBroken) != 0 || d.HP < d.HPMax/2 {
+			t.Errorf("the door of car %d at %.1f: state %d, hp %d", d.Frame, d.Z, d.State, d.HP)
+		}
+	}
+	b := &bot{g: g, r: r, p: a, rnd: rand.New(rand.NewSource(1)), skill: 0.5}
+	h := r.gauges.hand
+	for start := g.Now; a.Frame != h.Frame || between(a.Entity, h) > 1.6; {
+		if g.Now-start > 30 {
+			t.Fatalf("stands in car %d at %.1f,%.1f, the handbrake is in %d at %.1f", a.Frame, a.X, a.Z, h.Frame, h.Z)
+		}
+		quiet(r)
+		b.step(h.Frame, 0, h.Z, 0.4, false)
+		if err := g.Advance(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

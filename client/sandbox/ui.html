@@ -14,10 +14,12 @@ if (q.has('notch')) { const r = document.getElementById('ui').style; setTimeout(
 const ent = (id, x, z, state) => ({ id, kind: 1, type: 0, typeName: 'player', x, z, wx: x, wz: z, frame: 0, lift: 0, yaw: 0, speed: 0, anim: 0, hp: 100, hpMax: 100, state, value: 0, target: 0, owner: 0, r: 0 });
 const bad = s === 'bad', on = {}, fire = (k) => (on[k] ?? []).forEach((f) => f());
 const state = { link: 'open', reason: '', me: 1, chapter: 1, entities: new Map([[1, ent(1, 0, 0, 0)], [2, ent(2, 9, 12, bad ? 2 : 0)]]), objects: new Map(), world: { paused: false }, self: { hp: bad ? 24 : 100, hpMax: 100, stamina: bad ? 38 : 100, slots: q.has('kit') ? [{ item: 1, n: 1, wear: 0 }, { item: 2 + Number(q.get('hero') ?? 0), n: 1, wear: 0 }, { item: 4, n: 4, wear: 0 }, { item: 5, n: 1, wear: 0 }, { item: 6, n: 3, wear: 0 }, { item: 7, n: 1, wear: 0 }, { item: 9, n: 2, wear: 0 }, { item: 0, n: 0, wear: 0 }, { item: 0, n: 0, wear: 0 }, { item: 0, n: 0, wear: 0 }] : [], held: q.has('ticket') ? 2 + Number(q.get('hero') ?? 0) : 1 }, quests: s !== 'bad' ? [q.has('ticket') ? { id: 'ch1.wake', step: 1, n: 0, need: 1, done: false } : q.has('card') ? { id: 'ch1.windows', step: 1, n: 0, need: 2, done: false } : { id: 'ch1.wood', step: 0, n: 3, need: 8, done: false }] : [], mates: [{ id: 1, name: 'Я', hero: 0, online: true }, { id: 2, name: q.get('mate') ?? 'Напарник', hero: 1, online: !q.has('off') }], types: [], items: ['', 'axe', 'ticket_left', 'ticket_right', 'nails', 'plank', 'wood', 'flashlight', 'cloth', 'bandage'], recipes: ['', 'shutter', 'plank', 'bandage', 'flare'], ping: 9 };
+// ?quest=ch1.wake.0&n=0&need=2 — задание на экране, &goal=x,y — куда игра положила бы метку (доли экрана)
+if (q.has('quest')) { const k = q.get('quest').split('.'), step = Number(k.pop()); state.quests = [{ id: k.join('.'), step, n: Number(q.get('n') ?? 0), need: Number(q.get('need') ?? 1), done: false }]; }
 const log = []; if (!q.has('first')) localStorage.setItem('kin.lit', '1'); else localStorage.removeItem('kin.lit');
 if (q.has('ticket')) { state.entities.get(1).state = 32; if (q.get('ticket') === '2') Object.assign(state.entities.get(2), { state: 32, x: 1, z: 1, wx: 1, wz: 1 }); }
 if (q.has('card') || s === 'bag') state.entities.set(9, { ...ent(9, 1, 0, 0), typeName: 'workbench' });
-const ui = createUi(document.getElementById('ui'), { net: { state, act: (a) => log.push(a), on: (k, f) => { (on[k] ??= []).push(f); return () => { on[k] = on[k].filter((x) => x !== f); }; } }, onStart: (name, hero) => log.push({ start: [name, hero] }), onSettings: (v) => { log.last = v; }, onBuild() {} });
+const ui = createUi(document.getElementById('ui'), { net: { state, act: (a) => log.push(a), on: (k, f) => { (on[k] ??= []).push(f); return () => { on[k] = on[k].filter((x) => x !== f); }; } }, onStart: (name, hero, fig) => log.push({ start: [name, hero, fig] }), onSettings: (v) => { log.last = v; }, onBuild() {} });
 const input = createInput(document.body); document.documentElement.dataset.input = q.get('input') ?? 'touch';
 globalThis.karpatyUi = { ui, state, input, log, fire };
 if (s === 'start') ui.loading(1);
@@ -29,9 +31,13 @@ if (s !== 'start') {
   if (s === 'pause' || s === 'settings' || s === 'help') setTimeout(() => { document.querySelector('.pad-pause').dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); if (s !== 'pause') document.querySelectorAll('.pause nav button')[s === 'settings' ? 1 : 2].click(); });
   if (s === 'bag') setTimeout(() => { document.querySelector('.pad-bag').dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); if (q.has('pick')) document.querySelectorAll('.cell')[Number(q.get('pick'))].click(); });
   if (s === 'crate') setTimeout(() => { for (const f of on.note ?? []) f('crate', { id: 9, slots: Array.from({ length: 12 }, (_, i) => (i < 4 ? { item: [6, 8, 9, 4][i], n: [7, 2, 1, 16][i] } : { item: 0, n: 0 })) }); });
+  if (s === 'fall' || s === 'held') setTimeout(() => { state.entities.get(1).state = s === 'held' ? 66 : 2; });
   if (s === 'end' || s === 'clock') setTimeout(() => { for (const e of state.entities.values()) e.state = 2; if (s === 'clock') setTimeout(() => { for (const e of state.entities.values()) e.state = 0; }, 3100); }, 200);
   if (['lost', 'long', 'version', 'hero_taken', 'replaced'].includes(s)) setTimeout(() => { state.link = s === 'lost' || s === 'long' ? 'lost' : 'refused'; state.reason = state.link === 'lost' ? '' : s; fire('link'); if (s === 'long') for (let k = 0; k < 400; k++) ui.update(0.05); }, 200);
   if (s === 'calm' && !q.has('ticket')) ui.action({ icon: 'chop', key: 'act.chop', progress: 0, danger: false });
+  if (q.has('goal')) { const [x, y] = q.get('goal').split(',').map(Number); setInterval(() => ui.marker('goal', innerWidth * x, innerHeight * y, true), 50); }
+  if (q.has('note')) setTimeout(() => ui.toast(q.get('note')), 5500);
+  if (q.has('radio')) ui.say('vira', 'scene.ch1.call.1', 60);
   if (bad) { ui.marker('mate', innerWidth * 0.30, innerHeight * 0.40, true); ui.say('vira', 'demo.radio', 60); }
   let t = performance.now(); const f = (n) => { ui.update(Math.min(0.05, (n - t) / 1000)); t = n; requestAnimationFrame(f); }; requestAnimationFrame(f);
 }

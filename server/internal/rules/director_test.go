@@ -24,15 +24,15 @@ func TestDirectorRecovery(t *testing.T) {
 		r.hold(p, proto.DoWork, r.tree.ID)
 	}
 	r.siege(1.0 / game.Rate)
-	end := r.s.Night.Rest
-	if len(r.mons) != 0 || end < g.Now+float64(r.ch.Saw.Both) {
-		t.Fatal("no room for the first cut")
+	for k := 0; k < 5*game.Rate && len(r.mons) == 0; k++ {
+		g.Now += 1.0 / game.Rate
+		r.siege(1.0 / game.Rate)
 	}
-	g.Now += 1
-	r.siege(1.0 / game.Rate)
-	if r.s.Night.Rest != end {
-		t.Fatal("the saw buys endless time")
+	if len(r.mons) == 0 {
+		t.Fatal("nobody comes while both saw")
 	}
+	r.vanish(r.mons[0])
+	end := g.Now + 1
 	hero(a).hands, hero(b).hands = hands{}, hands{}
 	g.Now = end
 	hero(b).Down = 1
@@ -42,8 +42,11 @@ func TestDirectorRecovery(t *testing.T) {
 	if len(r.mons) != 0 || r.s.Night.Rescue <= g.Now {
 		t.Fatal("no time to help a friend")
 	}
-	g.Now = r.s.Night.Rescue
-	r.siege(1.0 / game.Rate)
+	g.Now, r.s.Spawn = r.s.Night.Rescue, 0
+	for k := 0; k < 5*game.Rate && len(r.mons) == 0; k++ { // a place may not be found at once
+		g.Now += 1.0 / game.Rate
+		r.siege(1.0 / game.Rate)
+	}
 	if len(r.mons) != 1 {
 		t.Fatal("nobody came after the pause")
 	}

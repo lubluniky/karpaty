@@ -1,0 +1,59 @@
+{
+ "set": "flora",
+ "scene": "старт",
+ "owner": "лес",
+ "maps": {
+  "color": {
+   "size": 1024,
+   "layers": 5,
+   "srgb": true,
+   "ch": "r g b a",
+   "code": "xuastc 5x5",
+   "disk": 3171486,
+   "gpu": 4500400,
+   "raw": 27962080
+  },
+  "normal": {
+   "size": 512,
+   "layers": 5,
+   "srgb": false,
+   "ch": "nx ny 0 1",
+   "code": "xuastc 6x6",
+   "disk": 576597,
+   "gpu": 792160,
+   "raw": 6990560
+  }
+ },
+ "layers": [
+  {
+   "name": "bark",
+   "src": null,
+   "author": "Poly Haven",
+   "url": "https://polyhaven.com/a/pine_bark"
+  },
+  {
+   "name": "rock",
+   "src": null,
+   "author": "Poly Haven",
+   "url": "https://polyhaven.com/a/mossy_rock"
+  },
+  {
+   "name": "moss",
+   "src": null,
+   "author": "Poly Haven",
+   "url": "https://polyhaven.com/a/moss_01"
+  },
+  {
+   "name": "bough",
+   "src": null,
+   "author": "Poly Haven",
+   "url": "https://polyhaven.com/a/fir_tree_01"
+  },
+  {
+   "name": "under",
+   "src": null,
+   "author": "Poly Haven",
+   "url": "https://polyhaven.com/a/fern_02"
+  }
+ ]
+}
