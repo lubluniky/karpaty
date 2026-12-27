@@ -7,6 +7,7 @@ import type { Kind } from './particles.ts';
 type Part = readonly [kind: Kind, n: number, speed: number, spread: number, size: number, life: number, box?: readonly [number, number, number]];
 const BURSTS = {
   /** топор в дерево */ chop: [['chip', 13, 2.5, 1.5, 1, 1], ['bark', 7, 1.8, 1.4, 1, 1], ['dust', 2, 0.5, 0.35, 0.6, 0.8]],
+  /** опилки из-под пилы */ sawdust: [['chip', 18, 0.7, 0.8, 0.6, 0.8, [0.14, 0.03, 0.36]], ['dust', 2, 0.25, 0.3, 0.5, 0.8, [0.1, 0.05, 0.3]]],
   /** железо о железо, дрова в топку */ spark: [['grit', 20, 2.6, 2.0, 1, 1], ['spark', 14, 1.1, 0.8, 0.7, 0.6]],
   /** пар из-под клапана */ steam: [['jet', 14, 4.2, 0.7, 1, 1], ['steam', 9, 1.3, 0.5, 0.8, 1]],
   /** окно вместе с рамой */ splinter: [['shard', 26, 2.6, 1.7, 1, 1, [0.5, 0.45, 0.5]], ['glint', 18, 2.4, 1.6, 1, 1, [0.5, 0.45, 0.5]], ['chip', 10, 2.2, 1.5, 1.2, 1, [0.4, 0.4, 0.4]], ['dust', 3, 0.6, 0.4, 1, 1]],
