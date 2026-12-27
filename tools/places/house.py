@@ -19,7 +19,7 @@ for (ax, s), ho in WIN.items():
         ph = u(0, 6); m = (a + b) / 2
         for g, (x0, x1) in enumerate(((a - .04, m - .015), (m + .015, b + .04))):
             f = lambda i, j, x0=x0, x1=x1: (x0 + (x1 - x0) * i, WY1 + .04 - (WY1 - WY0 + .08) * (1 - j), s * (at - .20) + .025 * math.sin(i * 19 + ph + g)); fn = f if ax == "x" else (lambda i, j, f=f: (f(i, j)[2], f(i, j)[1], f(i, j)[0])); bl.sheet(f"cu{ax}{s}{k}{g}", fn, 12, 3, "cloth", .004, tint=(1, .90, .66))
-        bl.area(f"lamp.w{ax}{s}{k}", P(c, (WY0 + WY1) / 2 + .1, -.055), P(c, (WY0 + WY1) / 2, -1), ((b - a) * .9, .9), 9, (1, .58, .27))
+        bl.area(f"lamp.w{ax}{s}{k}", P(c, (WY0 + WY1) / 2 + .1, -.055), P(c, (WY0 + WY1) / 2, -1), ((b - a) * .9, .9), 34, (1, .58, .27)); bl.box(f"dk{ax}{s}{k}", Z(b - a + .3, WY1 - WY0 + .3, .01), P(c, (WY0 + WY1) / 2, -.34), "coal", 0, tint=(.2, .2, .2))
 for x in (-1, 1):
     for z in (-1, 1): plank(f"cn{x}{z}", (.16, H - .35, .16), (x * (HX - .04), H / 2 + .2, z * (HZ - .04)), "siding", t=FR, f=out, grain="y", bevel=.006)
 dc = sum(DOOR) / 2; plank("door", (.88, 1.95, .05), (dc, 1.21, -HZ - .0), "siding", t=(.52, .38, .32), f=out, grain="y", bevel=.006); casing("dcs", "x", -HZ, *DOOR, .24, 2.2, .16, .10, t=FR, f=out, sill=False); [plank(f"db{i}", (1.35, .15, .03), (dc, y, -HZ - .06), "planks", rot=(0, 0, r), t=G3(.75)) for i, (y, r) in enumerate(((.8, 9), (1.45, -12)))]
