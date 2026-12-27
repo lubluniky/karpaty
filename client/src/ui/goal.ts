@@ -1,6 +1,7 @@
 /** Где вещь из задания. Место берём у живых предметов из сети: сдвинули вещь или поезд — метка идёт следом. */
 import type { Net, NetEntity } from '../net/types.ts';
-import { Anim, Kind } from '../net/proto.gen.ts';
+import { SITS } from './turn.ts';
+import { Kind } from '../net/proto.gen.ts';
 import { beside, CARS, car, SCONCE, toWorld } from '../game/train.ts';
 
 /** Дела по желанию: в главе они помечены side. */
@@ -51,7 +52,7 @@ export const hut3 = (x: number, z: number, home = false): { x: number; z: number
 /** Ближе скольких метров слово у стрелки гаснет: дальше говорит кнопка. Выход подписан до самых ступеней, иначе стрелку принимают за «сзади». */
 export const hides = (word: string): number => word === 'ui.goal.out' ? 0 : word === 'ui.goal.seat' ? 1 : word === 'ui.goal.window' ? 1.5 : 4;
 /** Подсказка, которая стоит, пока её не сделали: по дороге домой зовём сесть, пока не сели. */
-export const lasts = (step: string, anim?: number): boolean => step === 'ch5.light.0' && anim !== Anim.sit;
+/** Своя поза по сети всегда 0, поэтому «сидит» берём битом состояния (data/STATE.md). */ export const lasts = (step: string, state = 0): boolean => step === 'ch5.light.0' && (state & SITS) === 0;
 export interface Goal { /** Сейчас open: задание и шаг, '' — нет. */ readonly step: string; /** До цели по земле, м. */ readonly far: number; /** Как назвать место: ключ слова. */ readonly word: string; find(out: Spot, points?: Points): boolean; /** Отказали из-за другой вещи: 10 секунд метка ведёт к ней. */ blame(key: string): void; /** Метку показывают, не дожидаясь её очереди. */ readonly blamed: boolean }
 export function createGoal(net: Net): Goal {
   const s = net.state; let step = '', id = '', n = -1, seen: NetEntity | null = null, next = 0, far = 0, why: Want | null = null, until = 0, word = '';
