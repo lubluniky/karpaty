@@ -136,7 +136,7 @@ func TestMirror(t *testing.T) {
 		}
 		for i, p := range g.Players {
 			a := float64(g.Tick)*0.05 + float64(i)
-			cs[i].p.moved = g.Tick
+			cs[i].p.moved, p.Heard = g.Tick, g.Tick // as handle does with every message
 			g.move(p, &proto.Move{Frame: p.Frame, X: float32(0.4 * math.Sin(a)), Y: p.Y, Z: float32(1.5 * math.Cos(a)), Epoch: p.epoch})
 		}
 		_ = g.Advance()
@@ -151,6 +151,7 @@ func TestMirror(t *testing.T) {
 		}
 		if n%997 == 996 { // the connection died with what was in it
 			bytes += int(cs[1].Bytes)
+			cs[1].p.Heard -= 3 * Rate // long enough ago to let a stranger's key in
 			cs[1], bs[1] = join(1)
 			if out != nil {
 				_ = binary.Write(out, binary.LittleEndian, uint32(0))

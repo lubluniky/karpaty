@@ -6,10 +6,12 @@ import { el, Flag, Txt } from './dom.ts';
 import { onLang, t } from './i18n.ts';
 import { DOWN } from './gate.ts';
 import { half } from './ticket.ts';
+import { chief } from './goal.ts';
+import { nameOf } from './who.ts';
 
 const SITS = 16, TICKET = 32, LINES = 4; // биты героя: data/STATE.md
 const HALF = ['ticket_left', 'ticket_right'];
-export interface Aids { /** Достать половину или убрать и вернуть в руку то, что было. */ ticket(): void; /** Сделать то, что просит рецепт на виду. */ craft(): boolean; /** Сервер сказал, чья очередь. */ turn(key: string): boolean; readonly hasTicket: boolean; /** Ждём напарника: своё уже сделано. */ readonly waits: boolean; update(dt: number): void; dispose(): void }
+export interface Aids { /** Достать половину или убрать и вернуть в руку то, что было. */ ticket(): void; /** Сделать то, что просит рецепт на виду. */ craft(): boolean; /** Сервер сказал, чья очередь. */ turn(key: string): boolean; readonly hasTicket: boolean; /** Ждём напарника: своё уже сделано. */ readonly waits: boolean; /** Билет крупно внизу экрана. */ readonly paper: boolean; update(dt: number): void; dispose(): void }
 export function createAids(parent: Element, net: Net): Aids {
   // билет крупно, на той же бумаге, что на старте. Своя половина уходит сама, вторая приезжает, когда напарник показал свою
   const slip = el('div', 'slip', parent), L = el('div', 'slip-l', slip), R = el('div', 'slip-r', slip), side = [L, R].map((p, k) => { const h = half(p); h.root.classList.toggle('right', k === 1); return Array.from({ length: LINES }, () => new Txt(el('span', '', h.body))); }), fSlip = new Flag(slip, 'on'), fL = new Flag(L, 'on'), fR = new Flag(R, 'on'), fBoth = new Flag(slip, 'both');
@@ -30,7 +32,7 @@ export function createAids(parent: Element, net: Net): Aids {
     return 0;
   };
   const api: Aids = {
-    get hasTicket() { return has; }, get waits() { return fWait.on && !fMe.on; },
+    get hasTicket() { return has; }, get paper() { return fSlip.on; }, get waits() { return fWait.on && !fMe.on; },
     ticket() {
       const i = slot(isTicket); if (i < 0) return; const held = s.items[s.self.held] ?? '';
       if (!isTicket(held)) { before = s.self.held; net.act({ do: Do.equip, n: i }); return; }
@@ -45,9 +47,9 @@ export function createAids(parent: Element, net: Net): Aids {
       if (mine && (!had || (both && !fused))) { stay = 7; seenT = 0; ax = me.x; az = me.z; af = me.frame; } had = mine; fused = mine && both;
       if (stay > 0) { stay -= dt; seenT += dt; if (seenT > (both ? 3.5 : 2) && (me.frame !== af || Math.hypot(me.x - ax, me.z - az) > 0.7)) stay = 0; }
       fSlip.set(mine && stay > 0); if (mine) { fBoth.set(both); fL.set(my === 0 || both); fR.set(my === 1 || both); }
-      let now = null; for (let i = 0; i < s.quests.length; i++) if (!s.quests[i]!.done) { now = s.quests[i]!; break; } if ((now?.id ?? '') !== atQ || (now?.step ?? 0) !== atS) { atQ = now?.id ?? ''; atS = now?.step ?? 0; tTold = 0; } // дело сделано: «чекаємо» больше не о чем
+      const now = chief(s.quests); if ((now?.id ?? '') !== atQ || (now?.step ?? 0) !== atS) { atQ = now?.id ?? ''; atS = now?.step ?? 0; tTold = 0; } // дело сделано: «чекаємо» больше не о чем
       if (tTold > 0) tTold -= dt; let w = o ? whose(me, o) : 0; if (!w && tTold > 0) w = told === 'hint.your_turn' ? 1 : 2; if (me.state & DOWN) w = 0;
-      if (w && m) { wT.set(t(w === 1 ? 'hint.your_turn' : 'hint.mate_turn', { name: m.name })); fMe.set(w === 1); } fWait.set(w > 0 && !!m);
+      if (w && m) { wT.set(t(w === 1 ? 'hint.your_turn' : 'hint.mate_turn', { name: nameOf(m) })); fMe.set(w === 1); } fWait.set(w > 0 && !!m);
       if ((tick -= dt) > 0) return; tick = 0.2; has = slot(isTicket) >= 0;
       const q = s.quests.find((x) => !x.done && x.id.endsWith('.windows')); fCard.set(!!q && me.frame > 0); if (!q || me.frame === 0) return;
       let short = false; for (const n of need) { const h = count(n.item); n.have.set(`${Math.min(h, 99)}/${n.n}`); n.ok.set(h >= n.n); if (n.item === 'plank' && h < n.n) short = true; }

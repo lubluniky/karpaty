@@ -120,10 +120,30 @@ func TestDrip(t *testing.T) {
 	go func() { _, err := c.Read(150 * time.Millisecond); done <- err }()
 	select {
 	case err := <-done:
-		if !errors.Is(err, os.ErrDeadlineExceeded) || time.Since(from) < 100*time.Millisecond {
+		if !errors.Is(err, ErrQuiet) || time.Since(from) < 100*time.Millisecond {
 			t.Errorf("%v after %v", err, time.Since(from))
 		}
 	case <-time.After(2 * time.Second):
 		t.Error("pings alone kept it alive")
+	}
+}
+
+// After a silence the next message is read as if nothing had been; half a message is the end.
+func TestQuiet(t *testing.T) {
+	a, b := net.Pipe()
+	defer a.Close()
+	c := &Conn{c: b, r: bufio.NewReader(b)}
+	for range 2 {
+		if _, err := c.Read(20 * time.Millisecond); !errors.Is(err, ErrQuiet) {
+			t.Fatalf("silence: %v", err)
+		}
+	}
+	go func() { _, _ = a.Write(frame(0x82, []byte("here"))) }()
+	if m, err := c.Read(5 * time.Second); err != nil || string(m) != "here" {
+		t.Fatalf("after the silence: %q %v", m, err)
+	}
+	go func() { _, _ = a.Write(frame(0x82, []byte("here"))[:7]) }()
+	if _, err := c.Read(100 * time.Millisecond); !errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, ErrQuiet) {
+		t.Fatalf("half a message: %v", err)
 	}
 }

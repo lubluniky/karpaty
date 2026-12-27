@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +18,10 @@ import (
 
 const MaxMessage = 16 << 10 // what a client may send at once
 
-var ErrClosed = errors.New("ws: closed")
+var (
+	ErrClosed = errors.New("ws: closed")
+	ErrQuiet  = errors.New("ws: nothing came") // the connection is whole, Read may be called again
+)
 
 type Conn struct {
 	c    net.Conn
@@ -60,14 +64,18 @@ func Upgrade(w http.ResponseWriter, q *http.Request) (*Conn, error) {
 	return &Conn{c: c, r: rw.Reader}, nil
 }
 
-// Read returns the next message; it is good until the next Read. Silence longer than idle is an error.
+// Read returns the next message; it is good until the next Read. Silence longer than idle is ErrQuiet,
+// a message that stops halfway for as long is the end.
 func (c *Conn) Read(idle time.Duration) ([]byte, error) {
 	c.in = c.in[:0]
 	// Once for the whole message: neither pings nor a byte now and then are a sign of life.
 	_ = c.c.SetReadDeadline(time.Now().Add(idle))
 	for started := false; ; {
 		var h [14]byte
-		if _, err := io.ReadFull(c.r, h[:2]); err != nil {
+		if n, err := io.ReadFull(c.r, h[:2]); err != nil {
+			if n == 0 && !started && errors.Is(err, os.ErrDeadlineExceeded) {
+				return nil, ErrQuiet
+			}
 			return nil, err
 		}
 		fin, op, n := h[0]&0x80 != 0, h[0]&15, uint64(h[1]&127)
