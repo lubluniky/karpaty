@@ -8,7 +8,7 @@ def logbm(L, R, seed, split=0., n=60, w=48, a0=0.):
     for i in range(n - 1):
         for j in range(w): k = (j + 1) % w; bm.faces.new((V[i * w + j], V[(i + 1) * w + j], V[(i + 1) * w + k], V[i * w + k])); mi.append(0 if bark[j] and bark[k] else 1)
     for r, sg in ((0, 1), (n - 1, -1)): c = bm.verts.new((P[r * w][0], P[r * w:(r + 1) * w, 1].mean(), P[r * w:(r + 1) * w, 2].mean())); [(bm.faces.new((c, V[r * w + (j + 1) % w], V[r * w + j])[::-sg]), mi.append(1)) for j in range(w)]
-    bm.faces.ensure_lookup_table(); [setattr(f, "material_index", k) for f, k in zip(bm.faces, mi)]; o = bl.obj("lg", bm, None, smooth=60); o.data.materials.append(bl.mat("bark")); o.data.materials.append(bl.mat("log")); ix = np.array(mi, np.int32); o.data.polygons.foreach_set("material_index", ix); bl.boxuv(o, "x", seed=seed); bl.paint(o, var=.25, seed=seed); return o
+    bm.faces.ensure_lookup_table(); [setattr(f, "material_index", k) for f, k in zip(bm.faces, mi)]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o = bl.obj("lg", bm, None, smooth=60); o.data.materials.append(bl.mat("bark")); o.data.materials.append(bl.mat("log")); ix = np.array(mi, np.int32); o.data.polygons.foreach_set("material_index", ix); o.data.update(); bl.boxuv(o, "x", seed=seed); bl.paint(o, var=.25, seed=seed); return o
 def place(o, at, rx=0., ry=0., rz=0.):
     o.data.transform(Matrix.Rotation(math.radians(ry), 4, "Z") @ Matrix.Rotation(math.radians(-rz), 4, "Y") @ Matrix.Rotation(math.radians(rx), 4, "X")); return move(o, at)
 def ends(m, k=.95):
@@ -16,14 +16,18 @@ def ends(m, k=.95):
     e = np.abs(m.n[:, 0]) > .8; r = noise(m.p * np.array((.02, 1, 1), F), 9, 3, 2) * 14; ring = np.sin(r * 9); c = mix(np.array((.47, .35, .22), F)[None], np.array((.30, .20, .12), F)[None], step(ring, -.4, .9)) * (.8 + .5 * noise(m.p, 40, 8, 3))[:, None]; m.color = np.where(e[:, None], mix(m.color, c, .75), m.color); m.rough = np.where(e, .9, m.rough); return e
 def logpile():
     """Поленница 2,4 x 1,0 x 0,8, поленья вдоль Z (торцами к смотрящему)."""
-    r = np.random.RandomState(3); H = []; lows = []; y = 0.; row = 0; W = 2.3
+    r = np.random.RandomState(3); H = []; lows = []; info = []; y = 0.; row = 0; W = 2.3
     while y < .92:
         x = -W / 2 + r.uniform(0, .08); hh = 0
         while x < W / 2 - .06:
-            R = r.uniform(.060, .092); o = logbm(.74 + r.uniform(-.05, .05), R, len(H) + 1, r.choice([0, .38, .5]), n=14, w=22, a0=r.uniform(0, 6.28)); sag = .92 - .12 * (abs(x) / (W / 2)) ** 3; place(o, (x + R, y + R * .95 + r.uniform(-.008, .008), r.uniform(-.03, .03)), ry=90 + r.uniform(-2.5, 2.5)); H.append(o); ys = pts(o); c_ = ys.mean(0); ez = (ys[:, 2].min(), ys[:, 2].max()); lows.append(bl.cyl(f'lo{len(H)}', (c_[0], c_[1], ez[0]), (c_[0], c_[1], ez[1]), R * .97, 'bark', n=8, bevel=0, uv=False, smooth=60)); x += R * 1.93; hh = max(hh, R)
+            R = r.uniform(.060, .092); o = logbm(.74 + r.uniform(-.05, .05), R, len(H) + 1, r.choice([0, .38, .5]), n=14, w=22, a0=r.uniform(0, 6.28)); sag = .92 - .12 * (abs(x) / (W / 2)) ** 3; place(o, (x + R, y + R * .95 + r.uniform(-.008, .008), r.uniform(-.03, .03)), ry=90 + r.uniform(-2.5, 2.5)); H.append(o); ys = pts(o); c_ = ys.mean(0); ez = (ys[:, 2].min(), ys[:, 2].max()); info.append((c_[0], c_[1], ez, R, y)); x += R * 1.93; hh = max(hh, R)
         y += .128; row += 1
-    core = bl.box("core", (W * .93, y * .86, .56), (0, y * .43, 0), "bark", .01)
-    it = Item("logpile"); it.hi = [bl.join("hiall", H)]; it.lo = bl.join("lo", lows); bpy.data.objects.remove(core); it.ext = .03; it.S = 1024; it.density = .8
+    core = bl.box("core", (W * .90, y * .80, .52), (0, y * .42, 0), "bark", .01)
+    top = max(i[4] for i in info); cy = lambda x, y, a, b, R: lows.append(bl.cyl("lo", (x, y, a), (x, y, b), R * .97, "bark", n=8, bevel=0, uv=False, smooth=60))
+    for x, yy, ez, R, y_ in info:      # внутри штабеля видны только торцы: середину даёт тёмная сердцевина
+        if y_ == top or abs(x) > W / 2 - .12: cy(x, yy, ez[0], ez[1], R)
+        else: cy(x, yy, ez[0], ez[0] + .10, R); cy(x, yy, ez[1] - .10, ez[1], R)
+    it = Item("logpile"); it.hi = [bl.join("hiall", H), core]; it.lo = bl.join("lo", lows + [dup(core, "c")]); it.P = 2; it.ext = .03; it.S = 1024; it.density = .8
     def g(m): q = m.p.copy(); e = np.abs(m.n[:, 2]) > .8; ring = np.sin(noise(m.p * np.array((1, 1, .02), F), 11, 3, 2) * 110); c = mix(np.array((.46, .34, .21), F)[None], np.array((.29, .195, .12), F)[None], step(ring, -.4, .9)) * (.8 + .5 * noise(m.p, 40, 8, 3))[:, None]; m.color = np.where(e[:, None], mix(m.color, c, .7), m.color); wet = step(m.p[:, 1], .55, 1.0); m.color *= (1 - .3 * wet)[:, None]; m.rough = mix(m.rough, .45, wet * .5); grime(m, .55, f=9)
     it.grade = g; return floor(it)
 def log(id="log", L=2.6, R=.17, seed=11):
@@ -38,23 +42,34 @@ def lump(o_s, seed, sub=2):
     return bm
 def coalheap():
     """Куча угля 1,5 x 0,62 x 1,2: горка с рельефом и куски поверху и по краю."""
-    r = np.random.RandomState(7); hf = lambda x, z: max(0, .60 * (1 - (x / .78) ** 2 - (z / .62) ** 2)) ** .85 * .92; f = lambda k: lambda u, v: (lambda a, b: (a * .80, hf(a * .80, b * .64) + k * (float(ridged(np.array([[a * .8, 0, b * .64]], F), 7, 3, 3)[0]) * .10 - .04) * (1 if hf(a * .8, b * .64) > .02 else .1), b * .64))((u * 2 - 1), (v * 2 - 1))
+    r = np.random.RandomState(7); hf = lambda x, z: max(0, .60 * (1 - (x / .78) ** 2 - (z / .62) ** 2)) ** .85 * .92
+    def f(k):
+        def q(v, u):
+            a, b = u * 2 - 1, v * 2 - 1; x, z = a * math.sqrt(1 - b * b / 2), b * math.sqrt(1 - a * a / 2); e = min(1, math.hypot(x, z)); t = math.atan2(z, x); j = 1 + e * (.05 * math.sin(3 * t + 1) + .035 * math.sin(7 * t) + .02 * math.sin(13 * t + 2)); x, z = x * .86 * j, z * .70 * j; h = hf(x, z)
+            return x, h + k * (float(ridged(np.array([[x, 0, z]], F), 7, 3, 3)[0]) * .10 - .04) * (1 if h > .02 else .25) - .07 * max(0, (e - .86) / .14) ** 2, z
+        return q
     H = [bl.sheet("heap", f(1.), 110, 90, "coal", 0)]; low = [bl.sheet("heaplo", f(1.), 13, 11, "coal", 0)]
     for i in range(420): a, q = r.uniform(0, 6.28), r.uniform(0, 1.08) ** .6; x, z = math.cos(a) * .76 * q, math.sin(a) * .60 * q; s = r.uniform(.022, .062); o = bl.obj(f"c{i}", lump((s, s * .75, s * .85), i, 2), "coal", (0, 0, 0), (r.uniform(0, 90), r.uniform(0, 360), 0), smooth=25, tint=(.9, .9, .9)); move(o, (x, hf(x, z) + s * .22, z)); H.append(o); (low.append(dup(o, "l")) if s > .043 and len(low) < 56 else None)
     it = Item("coalheap"); it.hi = [bl.join("coalall", H)]; ls = Item("t"); ls.hi = low[1:]; k = ls.low(1500); it.lo = bl.join("lo", [low[0], k]); it.ext = .05; it.S = 1024
     def g(m): L = lum(m.color); m.color = np.array((.062, .062, .068), F)[None] * (.45 + L / L.mean() * .6)[:, None]; m.metal[:] = 0; m.rough = .72 - .36 * step(noise(m.p, 24, 3, 3), .0, .2); du = step(noise(m.p, 5, 5, 4), .05, .5); m.color = mix(m.color, np.array((.13, .115, .10), F), du * .3); m.rough = mix(m.rough, .92, du * .7)
-    it.grade = g; return floor(it)
+    it.grade = g; floor(it); return it.place((0, .05, 0))      # край ниже земли на 5 см, на неровном месте не висит
+def script(m, seed=0):
+    """Листок, исписанный от руки: строки штрихами, без настоящих слов (текст показывает игра)."""
+    up = m.n[:, 1] > .6; x, z = m.p[:, 0], m.p[:, 2]; ln = (z + .085) / .0095; i = np.floor(ln); f = ln - i; on = (np.abs(x + .004) < .055 - .02 * (np.sin(i * 7.3 + seed) > .6)) & (i >= 0) & (i < 17) & up; w = np.abs(f - .5 - .22 * np.sin(x * 900 + np.sin(x * 210 + i) * 3) * (np.sin(x * 260 + i * 5) > -.5)) < .10; gap = np.sin(x * 190 + i * 11.7 + seed) > .82; pap = np.array((.60, .55, .42), F)[None] * (.94 + .3 * noise(m.p, 18, 3, 4))[:, None]; m.color = np.where((on & w & ~gap)[:, None], np.array((.09, .10, .20), F), pap); m.rough[:] = .95; m.metal[:] = 0; m.nt = m.nt * .5 + np.array((.25, .25, .5), F); grime(m, .25, f=20)
 def notes():
     """Стопка записок: пять листков внахлёст, рукопись штрихами, скрепка. Текст показывает игра."""
     r = np.random.RandomState(2); H = [bl.sheet(f"p{i}", (lambda i, a, dx, dz: lambda u, v: (lambda x, z: (x * math.cos(a) - z * math.sin(a) + dx, .0012 * i + .004 * max(0, u - .7) ** 2 * 11 * (i % 2 + .4) + .0010 * math.sin(v * 6 + i), x * math.sin(a) + z * math.cos(a) + dz))((u - .5) * .148, (v - .5) * .21))(i, r.uniform(-.16, .16), r.uniform(-.012, .012), r.uniform(-.012, .012)), 10, 8, "cloth", .0004) for i in range(5)]; H.append(bl.pipe("clip", [(-.045, .0085, -.112), (-.045, .0085, -.085), (-.038, .0085, -.085), (-.038, .0085, -.108), (-.0425, .0085, -.108), (-.0425, .0085, -.09)], .0006, "steel", bend=.003, n=5)); it = Item("notes"); it.hi = H; it.low(900); it.ext = .0008
-    def g(m): up = m.n[:, 1] > .6; x, z = m.p[:, 0], m.p[:, 2]; ln = (z + .085) / .0095; i = np.floor(ln); f = ln - i; on = (np.abs(x + .004) < .055 - .02 * (np.sin(i * 7.3) > .6)) & (i >= 0) & (i < 17) & up; w = np.abs(f - .5 - .22 * np.sin(x * 900 + np.sin(x * 210 + i) * 3) * (np.sin(x * 260 + i * 5) > -.5)) < .10; gap = np.sin(x * 190 + i * 11.7) > .82; pap = np.array((.60, .55, .42), F)[None] * (.94 + .3 * noise(m.p, 18, 3, 4))[:, None]; m.color = np.where((on & w & ~gap)[:, None], np.array((.09, .10, .20), F), pap); m.rough[:] = .95; m.metal[:] = 0; m.nt = m.nt * .5 + np.array((.25, .25, .5), F); grime(m, .25, f=20)
-    it.grade = g; return floor(it)
+    it.grade = script; return floor(it)
 def kettle():
-    it = simple("kettle", "vintage_electric_kettle", 1500, .4, .75, gr=.6, rust=.25); return it
+    """Чайник без электрических клемм: их куски торчат внизу за край донышка."""
+    def trim(o):
+        lab = islands(o); p = pts(o); n = lab.max() + 1; r = np.zeros(n); y = np.zeros(n); np.maximum.at(r, lab, np.hypot(p[:, 0], p[:, 2])); np.maximum.at(y, lab, p[:, 1]); x = np.full(n, -9.); np.maximum.at(x, lab, p[:, 0]); bad = (y < .085) & (r > .127) & (x > .05); print("[клеммы] кусков", int(bad.sum()), "из", n); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if bad[lab[v.index]]], context="VERTS"); bm.to_mesh(o.data); bm.free()
+    return simple("kettle", "vintage_electric_kettle", 1500, .4, .75, gr=.6, rust=.25, trim=trim)
 def plaid():
     """Клетчатый плед, сложенный вчетверо, край свесился вперёд. 0,52 x 0,11 x 0,40."""
-    f = lambda y, k, s: lambda u, v: ((u - .5) * .52 + .006 * math.sin(v * 9 + k), y + .006 * math.sin(u * 6 + k) + .004 * math.sin(v * 11 + k * 2) - .010 * (abs(u - .5) * 2) ** 6, (v - .5) * .40 * s)
-    H = [bl.sheet(f"l{i}", f(.012 + i * .023, i * 1.3, 1 - .02 * (i % 2)), 26, 20, "cloth", .017, smooth=70) for i in range(4)]; H.append(bl.sheet("fl", lambda u, v: ((u - .5) * .40 + .02, (.098 if v < .3 else .098 - (v - .3) * .20) + .006 * math.sin(u * 12 + v * 4), .10 + min(v, .3) * .34 + (.02 * math.sin((v - .3) * 3) if v > .3 else 0) + .006 * math.sin(u * 14) * v), 24, 14, "cloth", .008, smooth=70)); it = Item("plaid"); it.hi = H; it.low(1100); it.ext = .006
+    fl = lambda u, v: ((u - .5) * .40 + .02, (.108 if v < .3 else .108 - (v - .3) * .125) + .003 * math.sin(u * 12 + v * 4), .10 + min(v, .3) * .37 + (.012 * math.sin((v - .3) * 3) if v > .3 else 0) + .005 * math.sin(u * 14) * v)
+    mk = lambda t, nx, nt, a, b: [pil(f"{t}{i}", .52, .392 - .008 * (i % 2), .0135 + i * .0255, .025, i * 1.3, nx, nt) for i in range(4)] + [bl.sheet(t + "f", fl, a, b, "cloth", .008, smooth=70)]
+    it = Item("plaid"); it.hi = mk("h", 60, 72, 48, 30); it.lo = bl.join("lo", mk("l", 9, 14, 10, 9)); it.ext = .008
     def g(m): L = lum(m.color); L = np.clip(L / L.mean(), .5, 1.5); a, b = m.p[:, 0], np.where(np.abs(m.n[:, 1]) > .5, m.p[:, 2], m.p[:, 1] + .3); st = lambda x, p, w: ((x / p) % 1 < w); base = np.tile(np.array((.23, .045, .035), F), (len(a), 1)); dk = st(a, .13, .38).astype(F) + st(b, .13, .38); base = base * (1 - .38 * dk)[:, None] + np.array((.0, .018, .02), F) * dk[:, None]; y = st(a + .045, .13, .04) | st(b + .045, .13, .04); base[y] = (.42, .33, .16); m.color = base * L[:, None]; m.rough[:] = .97; m.metal[:] = 0; grime(m, .3, f=8)
     it.grade = g; return floor(it)
 def scheme():
@@ -67,13 +82,32 @@ def scheme():
         for a, col in ((A[2], (.12, .11, .10)), (A[0], (.36, .06, .04)), (A[1], (.08, .08, .08))): c = mix(c, np.array(col, F), a[j, i] * wear)
         m.color = np.where(face[:, None], c, m.color); m.rough = np.where(face, .55, m.rough); m.metal[:] = 0; m.nt[face] = m.nt[face] * .3 + np.array((.35, .35, .7), F); grime(m, .35, f=6)
     it.grade = g; it.extra = dict(stops=[[round(x - W / 2, 3), round(H_ / 2 - y, 3), .012] for x, y in st], title=[0, round(H_ / 2 - .0575, 3), .012]); return it
+def board(name, w, h, t, at, rz=0., top=0., bot=0., seed=0, nx=4, layer="planks"):
+    """Доска стоймя с центром в at; top и bot — насколько рваный край сверху и снизу, м."""
+    r = np.random.RandomState(seed); kn = np.linspace(-.5, .5, 5); a, b = r.uniform(-1, 1, 5), r.uniform(-1, 1, 5); bm = bmesh.new(); X = np.linspace(-.5, .5, nx + 1); g = []
+    for z in (-t / 2, t / 2):
+        q = .82 + .18 * (z > 0); g.append(([bm.verts.new((x * w, h / 2 + top * np.interp(x, kn, a) * q, z)) for x in X], [bm.verts.new((x * w, -h / 2 + bot * np.interp(x, kn, b) * q, z)) for x in X]))
+    (bt, bb), (ft, fb) = g; n = nx
+    for i in range(n): bm.faces.new((fb[i], fb[i + 1], ft[i + 1], ft[i])); bm.faces.new((bb[i + 1], bb[i], bt[i], bt[i + 1])); bm.faces.new((ft[i], ft[i + 1], bt[i + 1], bt[i])); bm.faces.new((bb[i], bb[i + 1], fb[i + 1], fb[i]))
+    bm.faces.new((bb[0], fb[0], ft[0], bt[0])); bm.faces.new((fb[n], bb[n], bt[n], ft[n])); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return bl.obj(name, bm, layer, at, (0, 0, rz), "x" if abs(rz) > 45 else "y", smooth=30)
 def shutter():
-    """Щит на окно 0,95 x 0,90: доски внахлёст на двух поперечинах, гвозди. Ноль в середине, наружу +Z; whole/broken пока одно."""
-    r = np.random.RandomState(4); H = []; x = -.475
-    while x < .46: b = r.uniform(.12, .17); b = min(b, .475 - x); h = .90 + r.uniform(-.05, .05); H.append(bl.box(f"p{x:.2f}", (b - .006, h, .022), (x + b / 2, r.uniform(-.012, .012), .011 + r.uniform(0, .003)), "planks", .003, rot=(0, 0, r.uniform(-1., 1.)), grain="y")); x += b
-    for y, a in ((.27, 1.5), (-.28, -2.)): H.append(bl.box(f"c{y}", (.98, .11, .026), (0, y, .036), "planks", .004, rot=(0, 0, a), grain="x")); H.append(bl.rivets(f"n{y}", [(x + r.uniform(-.02, .02), y + s * .028, .049) for x in (-.40, -.24, -.08, .08, .24, .40) for s in (-1, 1)], .005, "iron", n=6))
-    it = Item("shutter"); it.hi = H; it.low(1200); it.ext = .006; it.S = 1024
-    def g(m): m.color *= .95; rusty(m, .35, 30, .1, .4); grime(m, .5, f=9)
+    """Щит на окно 0,95 x 0,90: две поперечины и крайние доски целы всегда, середина — узел whole или broken. Ноль в середине, наружу +Z."""
+    def make(p, n):      # p — приставка имён, n — сколько колонок у доски
+        r = np.random.RandomState(4); W = (.150, .165, .155, .160, .170, .150); x = -.475; o = {"": [], "whole": [], "broken": []}; nm = lambda k, i: f"{p}{i}" if not k else f"{k}@{p}{i}" if p == "h" else f"{p}{k}{i}"
+        for i, w in enumerate(W):
+            c = (x + w / 2, r.uniform(-.012, .012), .011 + r.uniform(0, .003)); x += w; h = .90 + r.uniform(-.05, .05); a = r.uniform(-1, 1); b = dict(nx=n, seed=i)
+            if i in (0, 5): o[""].append(board(nm("", i), w - .006, h, .022, c, a, .006, .006, **b)); continue
+            o["whole"].append(board(nm("whole", i), w - .006, h, .022, c, a, .006, .006, **b)); T, B = ((.0, .36), (.20, .13), (.30, .0), (.12, .30))[i - 1]      # сколько осталось сверху и снизу
+            if T: o["broken"].append(board(nm("broken", f"t{i}"), w - .006, T, .022, (c[0], h / 2 - T / 2, c[2]), a * 2, .004, .05, **b))
+            if B: o["broken"].append(board(nm("broken", f"b{i}"), w - .006, B, .022, (c[0] + .008 * a, -h / 2 + B / 2, c[2]), a * 3, .055, .004, **b))
+        o["broken"].append(board(nm("broken", "x"), .13, .46, .022, (-.17, -.10, .064), 63, .05, .012, nx=n, seed=9))      # сорванная доска висит на одном гвозде
+        for j, (y, a) in enumerate(((.27, 91.5), (-.28, 88.))): o[""].append(board(nm("", f"c{j}"), .11, .985, .026, (0, y, .036), a, .003, .003, nx=n, seed=20 + j))
+        return o, r
+    H, r = make("h", 4); L, _ = make("l", 4); it = Item("shutter")
+    for y in (.27, -.28): H[""].append(bl.rivets(f"n{y}", [(x + r.uniform(-.02, .02), y + s * .028, .049) for x in (-.40, -.24, -.08, .08, .24, .40) for s in (-1, 1)], .006, "iron", n=8))
+    it.hi = sum(H.values(), []); it.lo = bl.join("lo", L[""]); [it.add(k, bl.join(k, L[k]), "atlas") for k in ("whole", "broken")]; it.ext = .006; it.S = 1024
+    def g(m):
+        m.color *= .95; rusty(m, .3, 30, .15, .45, only=1 - step(m.metal, .3, .1)); fr = step(np.abs(m.n[:, 1]), .5, .8); m.color = mix(m.color, np.array((.46, .33, .19), F) * (.8 + .7 * noise(m.p * np.array((1, .1, 1), F), 160, 4, 3))[:, None], fr * (m.part == "broken") * .85); grime(m, .45, f=9)      # свежий излом светлый
     it.grade = g; return it
-ALL = {"suitcase": lambda: suitcase("suitcase", 1., (.17, .10, .055), .9), "suitcase-1": lambda: suitcase("suitcase-1", .74, (.085, .095, .075), .6), "suitcase-2": lambda: suitcase("suitcase-2", .86, (.16, .04, .035), .9), "suitcase-3": lambda: suitcase("suitcase-3", .92, (.075, .07, .07), .9), "crate-1": lambda: simple("crate-1", "old_military_crate", 1400, .5, .7, pick=lambda k: k.endswith("_a") and "cloth" not in k, wear=.4, rust=.3), "logpile": logpile, "log": log, "log-1": lambda: log("log-1", 3.1, .14, 23), "coalheap": coalheap, "notes": notes, "kettle": kettle, "plaid": plaid, "scheme": scheme, "shutter": shutter}
+ALL = {"suitcase": lambda: suitcase("suitcase", 1., (.17, .10, .055), .9), "suitcase-1": lambda: suitcase("suitcase-1", .74, (.085, .095, .075), .6), "suitcase-2": lambda: suitcase("suitcase-2", .86, (.16, .04, .035), .9), "suitcase-3": lambda: suitcase("suitcase-3", .92, (.075, .07, .07), .9), "crate-1": lambda: simple("crate-1", "old_military_crate", 1400, .5, .7, pick=lambda k: k == "a", wear=.4, rust=.3), "logpile": logpile, "log": log, "log-1": lambda: log("log-1", 3.1, .14, 23), "coalheap": coalheap, "notes": notes, "kettle": kettle, "plaid": plaid, "scheme": scheme, "shutter": shutter}
 if __name__ == "__main__": run(__file__, list(ALL), ALL)
