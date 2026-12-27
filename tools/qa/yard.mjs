@@ -63,7 +63,7 @@ if (has('pop')) { // щелчок: герой с фонарём стоит на 
       } return out;
     }, [i, jobs])); await p.close();
   })); await b.close(); srv.close(); rmSync(two, { recursive: true }); all.sort((a, b) => b.big - a.big || b.px - a.px); console.log(`границ проверено ${all.length}`); for (const o of all.slice(0, 20)) console.log(`${o.n.padEnd(30)} другие точки ${o.px} (${(100 * o.px / o.of).toFixed(3)} %), заметно ${o.big} (${(100 * o.big / o.of).toFixed(3)} %)`);
-  mkdirSync('out/pop-a', { recursive: true }); mkdirSync('out/pop-b', { recursive: true }); all.filter((o) => o.u).slice(0, 8).forEach((o, i) => o.u.forEach((u, k) => writeFileSync(`out/pop-${'ab'[k]}/${i}-${o.n.replace(/[^а-яa-z0-9]+/gi, '-')}.png`, Buffer.from(u.split(',')[1], 'base64')))); process.exit(0);
+  for (const d of ['out/pop-a', 'out/pop-b']) { rmSync(d, { recursive: true, force: true }); mkdirSync(d, { recursive: true }); } /* прошлые пары попали бы на лист */ all.filter((o) => o.u).slice(0, 8).forEach((o, i) => o.u.forEach((u, k) => writeFileSync(`out/pop-${'ab'[k]}/${i}-${o.n.replace(/[^а-яa-z0-9]+/gi, '-')}.png`, Buffer.from(u.split(',')[1], 'base64')))); process.exit(0);
 }
 const sum = (l, k) => { const m = new Map(); for (const q of l) m.set(k(q), (m.get(k(q)) ?? 0) + q[2]); return [...m].sort((a, b) => b[1] - a[1]); }, th = (n) => (n / 1000).toFixed(1).padStart(6), jobs = Number(flag('jobs', '4')), browsers = await Promise.all([0, 1].slice(0, jobs).map(() => launch({ gpu: true })));
 // Страница открывается дольше, чем снимается точка, поэтому каждая обходит свой постоянный список: у двух сборок одна и та же история, и кадры сверяются честно.
