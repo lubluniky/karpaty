@@ -197,7 +197,7 @@ export class Actor implements MonsterView, PartnerView {
     const p = getFx().particles, r = (): number => p.rnd() * 2 - 1; this.mist = Math.min(4, this.mist + dt * 22);
     for (; this.mist >= 1; this.mist--) {
       const b = this.bones.get(COLD[Math.floor(p.rnd() * COLD.length)]!); if (!b) continue; v.setFromMatrixPosition(b.matrixWorld).add(shared.uOrigin.value); const f = p.frameOf(v), y = v.y + 0.04;
-if (p.rnd() < 0.8 || !this.near) p.spawn('cold', v.x + r() * 0.18, y + 0.08, v.z + r() * 0.18, r() * 0.5, 0.1 + p.rnd() * 0.15, r() * 0.5, 0.8 + p.rnd() * 0.7, 1, -1e4, f); else p.spawn('flake', v.x + r() * 0.2, y, v.z + r() * 0.2, r() * 0.25, 0.25 + p.rnd() * 0.3, r() * 0.25, 0.3 + p.rnd() * 0.3, 0.7, -1e4, f);
+      if (p.rnd() < 0.8 || !this.near) p.spawn('cold', v.x + r() * 0.18, y + 0.2, v.z + r() * 0.18, r() * 0.5, 0.12 + p.rnd() * 0.15, r() * 0.5, 0.8 + p.rnd() * 0.7, 1, -1e4, f); else p.spawn('flake', v.x + r() * 0.2, y, v.z + r() * 0.2, r() * 0.25, 0.25 + p.rnd() * 0.3, r() * 0.25, 0.3 + p.rnd() * 0.3, 0.7, -1e4, f);
     }
   }
   socket(name: string): Object3D | null { return this.bones.get(`socket_${name}`) ?? this.bones.get(name) ?? null; }
@@ -222,19 +222,19 @@ if ( uDissolve > 0.0 ) {
   float zP = uDissolve * 2.4 - 0.4 - ${order}, zL = log2( max( 1.0, 1400.0 * 2.0 * max( length( dFdx( vMapUv ) ), length( dFdy( vMapUv ) ) ) ) ), zN = 1400.0 / exp2( floor( zL ) ); if ( ! gl_FrontFacing ) zP = max( zP, zP * 2.2 );
   if ( zP > -0.4 ) {
     float g = smoothstep( 0.10, 0.90, mix( zNoise( vMapUv * zN ), zNoise( vMapUv * zN * 0.5 ), fract( zL ) ) ); if ( g < zP ) discard;
-    zGone = clamp( zP, 0.0, 1.0 ); zFrost = 0.62 * smoothstep( -0.4, 0.15, zP ) * ( 1.0 - smoothstep( 3.0, 9.0, vViewPosition.z ) );
+    zGone = clamp( zP, 0.0, 1.0 ); zFrost = 0.5 * smoothstep( -0.4, 0.15, zP ) * ( 1.0 - smoothstep( 2.0, 6.0, vViewPosition.z ) );
   }
 }`;
-/** Вблизи: у кожи поры, мурашки и холодные пятна, у сукна волокно. В карте полмиллиметра на точку у лица и 1,3 мм у пальто, туда это не помещается; дальше двух метров не считается. */
+/** Вблизи: у кожи поры и мурашки, у сукна волокно. Холодные пятна лежат в цвете вершин (people/rig.py, livid). В карте полмиллиметра на точку у лица и 1,3 мм у пальто, туда это не помещается; дальше двух метров не считается. */
 const CLOSE = `
 float zNear = 0.0, zBump = 0.0;
 #ifdef USE_COLOR_ALPHA
 zNear = 1.0 - smoothstep( 0.9, 2.2, vViewPosition.z );
 if ( zNear > 0.0 ) {
   if ( vColor.a < 0.1 ) {
-    float zB = zNoise( vMapUv * 620.0 + 7.0 ), zPore = smoothstep( 0.62, 0.86, zNoise( vMapUv * 1500.0 ) ), zC = 0.6 * zNoise( vMapUv * 26.0 + 3.0 ) + 0.4 * zNoise( vMapUv * 75.0 + 11.0 );
-    zBump = zNear * ( 0.00010 * zB - 0.00005 * zPore );
-    diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 1.02, 0.92, 0.90 ), vec3( 0.40, 0.52, 0.72 ), smoothstep( 0.36, 0.64, zC ) ) * ( 0.90 + 0.20 * zB ) * ( 1.0 - 0.22 * zPore ), zNear );
+    float zB = zNoise( vMapUv * 620.0 + 7.0 ), zPore = smoothstep( 0.62, 0.86, zNoise( vMapUv * 1500.0 ) );
+    zBump = zNear * ( 0.00016 * zB - 0.00008 * zPore );
+    diffuseColor.rgb *= mix( 1.0, ( 0.88 + 0.24 * zB ) * ( 1.0 - 0.28 * zPore ), zNear );
   } else {
     float zW = 0.5 * zNoise( vMapUv * vec2( 700.0, 2700.0 ) ) + 0.5 * zNoise( vMapUv * vec2( 2500.0, 800.0 ) + 5.0 );
     zBump = zNear * 0.00022 * zW; diffuseColor.rgb *= mix( 1.0, 0.45 + 1.1 * zW, zNear );
@@ -255,7 +255,7 @@ function dissolving(src: MeshStandardMaterial, u: { value: number }, shade: bool
       ['#include <common>', `#include <common>${GRAIN}`],
       ['#include <map_fragment>', shade ? melted('1.0') : `#ifdef USE_COLOR_ALPHA\n#define Z_ORDER vColor.a\n#else\n#define Z_ORDER 1.0\n#endif\n${melted('Z_ORDER')}`],
       // иней: сперва седеет, к концу зерно гаснет, поэтому остаток не рябит
-      ['#include <color_fragment>', `#include <color_fragment>${shade ? '' : CLOSE}\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.20, 0.235, 0.28 ) * ( 1.0 - 0.75 * zGone ), zFrost );`],
+      ['#include <color_fragment>', `#include <color_fragment>${shade ? '' : CLOSE}\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.085, 0.105, 0.13 ) * ( 1.0 - 0.75 * zGone ), zFrost );`],
       ...(shade ? [] : [['#include <normal_fragment_maps>', `#include <normal_fragment_maps>${BUMP}`] as [string, string]]),
       // "shade": 1 в json модели: альфа цвета вершин гасит лампы, но не фонарь. Лицо под козырьком чёрное, пока на него не посветят.
       ...(shade ? [['#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', (a) => `${a}\n#ifdef USE_COLOR_ALPHA\ndirectLight.color *= vColor.a;\n#endif\n`)] as [string, string]] : []),
