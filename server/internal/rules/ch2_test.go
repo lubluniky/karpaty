@@ -460,8 +460,9 @@ func (w *walker) cut2() {
 
 type pair2 struct {
 	*pair
-	w []*walker
-	y *yard
+	w    []*walker
+	y    *yard
+	late float64 // they sit in the car until then
 }
 
 func newCh2(t testing.TB, seed int64, heroes int, save string) *pair2 {
@@ -483,6 +484,9 @@ func newCh2(t testing.TB, seed int64, heroes int, save string) *pair2 {
 func (c *pair2) play(t testing.TB, sec float64) bool {
 	return c.run(t, sec, func(i int, _ *bot) {
 		w := c.w[i]
+		if c.g.Now < c.late {
+			return
+		}
 		w.from()
 		w.think()
 		if at := yCell(w.p.X, w.p.Z); w.p.Frame == 0 && at >= 0 && w.y.solid[at] {
@@ -961,5 +965,92 @@ func BenchmarkCh2Tick(b *testing.B) {
 		if err := g.Advance(); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// Whoever sat too long goes out into the siege, and still gets away.
+func TestCh2Late(t *testing.T) {
+	for _, k := range []string{"pair", "alone", "gone"} {
+		for n := range *ch2Seeds {
+			seed := int64(*ch2From + n)
+			t.Run(fmt.Sprint(k, seed), func(t *testing.T) {
+				t.Parallel()
+				heroes := 2
+				if k == "alone" {
+					heroes = 1
+				}
+				c := newCh2(t, seed, heroes, "")
+				c.late = 500
+				if k == "gone" {
+					c.play(t, 560)
+					c.g.Quit(c.w[1].p)
+				}
+				if !c.play(t, 45*60) {
+					t.Fatal(c.stages() + "\n" + c.report(t))
+				}
+				t.Logf("%s %.1f min:%s", k, c.g.Now/60, c.stages())
+			})
+		}
+	}
+}
+
+// Her back does not count through a wall, a blow does nothing to her, and the helper of a lonely
+// player neither finds her out nor is called.
+func TestMavkaNot(t *testing.T) {
+	g, r := ch2Game(t)
+	a, b := g.Enter("a", 0), g.Enter("b", 1)
+	c := r.play.(*ch2)
+	c.s.Made, c.s.Shown = true, 1<<showGlimpse|1<<showLure
+	q, _ := g.Point("canteen_out")
+	g.Put(a, 0, q.X, 0, q.Z)
+	for end := g.Now + 6; g.Now < end && c.mavka == nil; {
+		tick(t, g, 0.05)
+	}
+	if c.mavka == nil || c.mavka.show != showNiche {
+		t.Fatal("she is not in the booth")
+	}
+	her := c.mavka.e
+	for _, at := range [][2]float32{{18, 198.6}, {16, 199}, {22, 198}, {30, 197.5}} { // behind her, the wall between
+		g.Put(b, 0, at[0], 0, at[1])
+		if !behind(her, at[0], at[1]) {
+			t.Errorf("%v is not behind her", at)
+		}
+		for range 40 {
+			r.look(b.Entity, her.WX, her.WZ)
+			tick(t, g, 0.05)
+		}
+		if c.mavka == nil {
+			t.Fatalf("her back is seen through the wall from %v", at)
+		}
+	}
+	g.Put(b, 0, her.X-1.9, 0, her.Z)
+	put(b.Self.Slots, r.d.axe, 1, 1)
+	b.Self.Held = r.d.axe
+	r.look(b.Entity, her.WX, her.WZ)
+	hp := hero(a).HP + hero(b).HP
+	for range 5 {
+		g.Do(b, &proto.Act{Do: proto.DoAttack, Has: proto.ActHasId, Id: her.ID})
+		tick(t, g, 1)
+	}
+	if c.mavka == nil || !her.Alive() || her.HP != 1 || hero(a).HP+hero(b).HP < hp-1 {
+		t.Fatalf("a blow: she is %v, hp %.0f of %.0f", c.mavka, hero(a).HP+hero(b).HP, hp)
+	}
+	b.Bot = true
+	w, _ := g.Point("peek2")
+	g.Put(b, 0, w.X, 0, w.Z)
+	for range 40 {
+		r.look(b.Entity, her.WX, her.WZ)
+		tick(t, g, 0.05)
+	}
+	if c.mavka == nil {
+		t.Fatal("the helper found her out")
+	}
+	b.Bot = false
+	for range 40 {
+		r.look(b.Entity, her.WX, her.WZ)
+		tick(t, g, 0.05)
+	}
+	if c.mavka != nil {
+		t.Fatal("not seen through the window")
 	}
 }

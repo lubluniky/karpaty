@@ -124,7 +124,7 @@ func (c *ch2) summon() {
 	}
 	for _, p := range r.g.Players {
 		m := r.mate(p)
-		if m == nil || !r.up(p) || !r.up(m) || p.Frame != 0 {
+		if m == nil || p.Bot || !r.up(p) || !r.up(m) || p.Frame != 0 { // she calls people, not the helper
 			continue
 		}
 		x, z, from := p.WX, p.WZ, shows[next].from
@@ -225,7 +225,7 @@ func (c *ch2) sawBack(m *mavka, dt float32) *game.Player {
 		if i > 1 {
 			break
 		}
-		if !r.up(p) || p.Frame != 0 || !behind(m.e, p.WX, p.WZ) || between(m.e, p.Entity) > backSight ||
+		if p.Bot || !r.up(p) || p.Frame != 0 || !behind(m.e, p.WX, p.WZ) || between(m.e, p.Entity) > backSight ||
 			r.turn(p.Entity, m.e.WX, m.e.WZ) > 0.55 || !r.g.Sees(p.WX, p.WZ, m.e.WX, m.e.WZ) {
 			m.seen[i] = 0
 			continue
@@ -259,7 +259,7 @@ func (c *ch2) judge(m *mavka, dt float32) {
 		return
 	}
 	for _, p := range r.g.Players {
-		if r.up(p) && p.Frame == 0 && between(m.e, p.Entity) < 1.7 {
+		if !p.Bot && r.up(p) && p.Frame == 0 && between(m.e, p.Entity) < 1.7 {
 			m.gone, m.how = dt, "caught"
 			m.e.Yaw = float32(math.Atan2(float64(m.e.WX-p.WX), float64(m.e.WZ-p.WZ)))
 			anim(m.e, proto.AnimIdle)
