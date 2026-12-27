@@ -1,5 +1,5 @@
 """Помощники Blender для людей: крой от тела, ткань, материалы из сканов, запекание в атлас. Снаружи всё в осях игры (Y вверх, +Z вперёд), внутри Blender — Z вверх, вперёд −Y."""
-import os, sys, time, tempfile, numpy as np, bpy, bmesh
+import os, sys, time, tempfile, pickle, numpy as np, bpy, bmesh
 from mathutils import Vector
 from scipy.spatial import cKDTree
 from human import *
@@ -69,7 +69,7 @@ def cloth(g, body, path, settle=30, grow=.03, stiff=15., bend=1., mass=.35, qual
 def transfer(h, v, k=10, smooth=0, f=None, only=None, drop=()):
     """Веса с ближайшего тела на точки одежды; only/drop — какие кости можно брать."""
     u = np.unique(np.concatenate([h.gv["body"]])); W = h.w[u].copy()
-    for i, n in enumerate(h.rig.names):
+    for i, n in enumerate(h.rig.names[:W.shape[1]]):
         if (only and n not in only) or n in drop: W[:, i] = 0
     ok = W.sum(1) > .5; d, ix = cKDTree(h.v[u][ok]).query(v, k); a = 1 / (d + .004) ** 2; w = (W[ok][ix] * a[..., None]).sum(1); w /= w.sum(1, keepdims=True)
     if smooth and f is not None:
@@ -116,22 +116,37 @@ class Man(Model):
             if p.low is None:
                 o = p.hi[0].copy(); o.data = o.data.copy(); bpy.context.collection.objects.link(o); n = len(tris(o)); p.tris < n and mod(o, "DECIMATE", ratio=p.tris / n); apply(o); mod(o, "TRIANGULATE"); apply(o); p.low = o
             p.v = verts(p.low).astype(F); p.fa = tris(p.low).astype(np.int64); bad = np.linalg.norm(np.cross(p.v[p.fa[:, 1]] - p.v[p.fa[:, 0]], p.v[p.fa[:, 2]] - p.v[p.fa[:, 0]]), axis=1) < 1e-10; p.fa = p.fa[~bad]; bpy.data.objects.remove(p.low)
-        s.log("треугольников", {p.name: len(p.fa) for p in s.parts}, sum(len(p.fa) for p in s.parts)); s.atlas(S); im = {}
+        s.log("треугольников", {p.name: len(p.fa) for p in s.parts}, sum(len(p.fa) for p in s.parts)); s.atlas(S); s.jw = Man.weights(s); im = {}
         for k, bg in (("color", (.2, .2, .2)), ("normal", (.5, .5, 1)), ("orm", (0, .8, 0)), ("ao", (1, 1, 1)), *((("emit", (0, 0, 0)),) if emit else ())): i = bpy.data.images.new("bake_" + k, S0, S0, float_buffer=True); i.colorspace_settings.name = "Non-Color"; i.pixels.foreach_set(np.tile(np.array([*bg, 0], np.float32), S0 * S0)); im[k] = i
-        lows = []; tm = bpy.data.materials.new("bake_target"); tm.use_nodes = True; tn = tm.node_tree.nodes.new("ShaderNodeTexImage"); tm.node_tree.nodes.active = tn
-        for i, p in enumerate(s.parts): a, b = p.vr; f = s.FA[s.PID == i] - a; o = mesh("low_" + p.name, s.V[a:b], f, [s.UV[a:b][t] * [1, 1] for t in f]); o.data.uv_layers["UV0"].data.foreach_set("uv", np.concatenate([np.stack([s.UV[a:b][t][:, 0], 1 - s.UV[a:b][t][:, 1]], 1) for t in f]).astype(np.float32).ravel()); o.data.normals_split_custom_set_from_vertices(B(s.N[a:b].astype(float)).tolist()); o.data.materials.append(tm); o.hide_render = True; lows.append(o)
-        sc.world.light_settings.distance = ao_dist; bk = sc.render.bake; bk.use_selected_to_active = True; bk.use_clear = False; bk.margin = 4; bk.margin_type = "EXTEND"
-        for k, kind, n in (("color", "EMIT", 4), ("orm", "EMIT", 4), ("normal", "NORMAL", 8), ("ao", "AO", 16 if DRAFT else 48), *((("emit", "EMIT", 4),) if emit else ())):
-            use(k); tn.image = im[k]; sc.cycles.samples = n
-            for p, o in zip(s.parts, lows):
-                bk.cage_extrusion = p.ext; bk.max_ray_distance = p.ext * 2.2; bpy.ops.object.select_all(action="DESELECT"); [q.select_set(True) for q in p.hi]; o.hide_render = False; o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type=kind, use_clear=False); o.hide_render = True
+        # части разъезжаются на 3 м и пекутся одним вызовом на проход (по группам припуска): соседи не попадают под чужие лучи. Затенение — на своих местах.
+        lows = []; tm = bpy.data.materials.new("bake_target"); tm.use_nodes = True; tn = tm.node_tree.nodes.new("ShaderNodeTexImage"); tm.node_tree.nodes.active = tn; EX = sorted({p.ext for p in s.parts}); OFF = np.array([[3. * (i + 1), 0, 0] for i in range(len(s.parts))])
+        def low(ix, off):
+            pid = s.PID; f = s.FA[np.isin(pid, ix)]; u, r = np.unique(f, return_inverse=True); f = r.reshape(-1, 3); pv = np.zeros(len(s.V), int); [pv.__setitem__(slice(*s.parts[i].vr), i) for i in range(len(s.parts))]; o = mesh("low", s.V[u] + (OFF[pv[u]] if off else 0), f, [np.stack([s.UV[u][t][:, 0], 1 - s.UV[u][t][:, 1]], 1) for t in f]); o.data.normals_split_custom_set_from_vertices(B(s.N[u].astype(float)).tolist()); o.data.materials.append(tm); o.hide_render = True; lows.append(o); return o
+        def high(ix, off):       # один подробный объект на группу: Blender пускает лучи в один поток и отдельно по каждому объекту
+            c = []
+            for i in ix:
+                for q in s.parts[i].hi: o = q.copy(); o.data = q.data.copy(); bpy.context.collection.objects.link(o); off and setv(o, verts(o) + OFF[i]); c.append(o)
+            o = join("high", *c) if len(c) > 1 else c[0]; o.hide_render = True; lows.append(o); return o
+        hid = {o: o.hide_render for o in bpy.data.objects if o.type == "MESH"}; grp = [(e, [i for i, p in enumerate(s.parts) if p.ext == e]) for e in EX]; far = [(e, low(ix, True), high(ix, True)) for e, ix in grp]; near = [(e, low(ix, False), high(ix, False)) for e, ix in grp]; [setattr(o, "hide_render", True) for o in hid]
+        sc.world.light_settings.distance = ao_dist; bk = sc.render.bake; bk.use_selected_to_active = True; bk.use_clear = False; bk.margin = 4; bk.margin_type = "EXTEND"; s.log("к запеканию готово")
+        for k, kind, n in (("color", "EMIT", 4), ("orm", "EMIT", 4), *((("emit", "EMIT", 4),) if emit else ()), ("normal", "NORMAL", 8), ("ao", "AO", 16 if DRAFT else 64)):
+            use(k); tn.image = im[k]; sc.cycles.samples = n; sc.cycles.device = os.environ.get("BAKE", "CPU")
+            if k == "ao": [setattr(g, "hide_render", False) for _, _, g in near]
+            for e, o, g in (near if k == "ao" else far):
+                bk.cage_extrusion = e; bk.max_ray_distance = e * 2.2; bpy.ops.object.select_all(action="DESELECT"); g.select_set(True); g.hide_render = False; o.hide_render = False; o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type=kind, use_clear=False); o.hide_render = True; g.hide_render = k != "ao"
             s.log("запечено", k)
+        [setattr(o, "hide_render", h) for o, h in hid.items()]
         use(""); px = {}
         for k, i in im.items(): a = np.empty(S0 * S0 * 4, np.float32); i.pixels.foreach_get(a); px[k] = a.reshape(S0, S0, 4)[::-1, :, :3]
         A = px["ao"].mean(2, keepdims=True); o = px["orm"].copy(); o[..., :1] = np.clip(1 - ao * (1 - A), 0, 1); c = np.clip(px["color"] * (1 - .35 * (1 - A)), 0, 1); srgb = np.where(c < .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055); I = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype(np.uint8)); s.tex = dict(color=I(srgb), normal=I(px["normal"]), orm=I(o))
         if emit: e = np.clip(px["emit"], 0, 1); s.tex["emit"] = I(np.where(e < .0031308, e * 12.92, 1.055 * np.maximum(e, 1e-9) ** (1 / 2.4) - .055))
         for o in lows: bpy.data.objects.remove(o)
+        pickle.dump({k: getattr(s, k) for k in ('V', 'N', 'UV', 'FA', 'PID', 'S', 'tex', 'jw')} | {'lod': [(p.name, p.lod) for p in s.parts]}, open(f'/tmp/stage-people/{s.name}-bake.pkl', 'wb'))
+    def load(s):
+        """Взять запечённое из файла: править клипы и экспорт без запекания."""
+        d = pickle.load(open(f'/tmp/stage-people/{s.name}-bake.pkl', 'rb')); s.parts = [type('L', (), dict(name=n, lod=l))() for n, l in d.pop('lod')]; s.__dict__.update(d)
     def weights(s):
+        if getattr(s, 'jw', None): return s.jw
         n = len(s.V); J = np.zeros((n, 4), np.uint8); O = np.zeros((n, 4), F)
         for p in s.parts:
             a, b = p.vr; v = s.V[a:b].astype(float); W = p.W(v, s.FA[s.PID == s.parts.index(p)] - a) if callable(p.W) else np.eye(len(s.rig.names))[[s.rig.names.index(p.W)] * (b - a)] if isinstance(p.W, str) else p.W[cKDTree(p.v).query(v)[1]]

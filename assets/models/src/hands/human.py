@@ -122,11 +122,11 @@ def mhclo(h, path):
         if k[0] == "obj_file": name = k[1]
         elif k[0] in ("x_scale", "y_scale", "z_scale"): sc["xyz".index(k[0][0])] = (int(k[1]), int(k[2]), float(k[3]))
         elif k[0] == "verts": on = True
+        elif k[0] == "delete_verts": on = False
         elif on:
             try: a = [float(x) for x in k]
-            except ValueError: on = False; continue
+            except ValueError: continue
             if len(a) == 1: R.append(([int(a[0])] * 3, [1, 0, 0], [0, 0, 0]))
             elif len(a) >= 9: R.append(([int(x) for x in a[:3]], a[3:6], a[6:9]))
-            else: on = False
     v0, vt, f = obj(os.path.join(d, name)); B = h.v0; S = np.array([abs(B[sc[i][0]][i] - B[sc[i][1]][i]) / sc[i][2] if i in sc else 1. for i in range(3)]); ix = np.array([r[0] for r in R]); w = np.array([r[1] for r in R]); o = np.array([r[2] for r in R]); v = (B[ix] * w[..., None]).sum(1) + o * S; W = (h.w[ix] * w[..., None]).sum(1); W = np.clip(W, 0, None); W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
     return h.pose0(v, W), [q[1] for q in f], [vt[q[2]] for q in f], W

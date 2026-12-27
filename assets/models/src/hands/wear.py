@@ -10,19 +10,32 @@ def box(h, keys, lo=None, hi=None):
     return v[m].min(0), v[m].max(0)
 TORSO = ("pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r", "neck_01"); LEGS = ("pelvis", "thigh_l", "thigh_r")
 def lerpy(y, t): return np.interp(y, [a for a, _ in t], [b for _, b in t])
-def coat(h, hem=.27, flare=.10, ease=.016, sleeve=.018, vox=.012, shoulder=.016, waist=.02, length=.0, name="coat"):
+def spread(h, deg=30.):
+    """Копия человека с руками в стороны: в этой позе кроим, потом руки опускаются в симуляции. Возвращает (копия, поза отвода)."""
+    import copy; q = Pose()
+    for sd, x in (("l", 1), ("r", -1)): q[f"upperarm_{sd}"] = qaxis((0, 0, 1), deg * x)
+    a = copy.deepcopy(h); a.rebase(q); return a
+def lower(h, deg=30., n=5):
+    """Тела по кадрам: руки из стороны в покой."""
+    o = []
+    for k in np.linspace(1, 0, n):
+        q = Pose()
+        for sd, x in (("l", 1), ("r", -1)): q[f"upperarm_{sd}"] = qaxis((0, 0, 1), deg * k * x)
+        o.append(h.skin(q))
+    return o
+def coat(h, hem=.27, flare=.10, ease=.016, sleeve=.018, vox=.012, shoulder=.016, waist=.02, fold=.011, name="coat"):
     """Пальто единой оболочкой: тело с припуском + юбка, шов в шов. Открыто снизу, у ворота и на манжетах."""
     rg = h.rig.pos; neck = rg["neck_01"]; I = h.rig.names.index
     def e(v, w):
         arm = sel(w, h, "upperarm_l", "upperarm_r"); low = sel(w, h, "lowerarm_l", "lowerarm_r", "hand_l", "hand_r"); a = np.full(len(v), ease); a += arm * (sleeve - ease + .004) + low * (sleeve - ease + .006); a += waist * np.exp(-((v[:, 1] - 1.12) / .13) ** 2) * (1 - arm - low); return a
-    o, _ = inflate(h, e, name=name); cut(o, (0, neck[1] + .075, neck[2]), (0, 1, -.25), fill=True); cut(o, (0, .86, 0), (0, -1, 0), fill=True); extra = []
+    o, _ = inflate(h, e, name=name); cut(o, (0, neck[1] + .075, neck[2]), (0, 1, .3), fill=True); cut(o, (0, .86, 0), (0, -1, 0), fill=True); extra = []
     for sd, x in (("l", 1), ("r", -1)):                # плечо: подложенный край
         p = rg[f"upperarm_{sd}"]; extra.append(rings("pad", [oval(p[0] - x * .012 + 0 * t, p[1] + .012 + y, p[2] - .004, .055 * r, .068 * r, 24) for t, y, r in ((0, -.055, .5), (0, -.03, .9), (0, 0, 1.), (0, .022, .85), (0, .034, .5))]))
         hd = rg[f"hand_{sd}"]; lo = rg[f"lowerarm_{sd}"]; d = (hd - lo) / np.linalg.norm(hd - lo); a = np.cross(d, (0, 0, 1)); a /= np.linalg.norm(a); b = np.cross(d, a); t = np.arange(28) / 28 * 2 * np.pi; ln = np.linalg.norm(hd - lo); extra.append(rings("slv", [lo + d * (k * ln) + (np.cos(t)[:, None] * a + np.sin(t)[:, None] * b) * r for k, r in ((-.05, .058), (.35, .062), (.75, .058), (1.12, .054))]))
     ys = np.linspace(1.10, hem - .03, 14); R = []
     for y in ys:
-        lo, hi = box(h, LEGS + ("spine_01", "spine_02"), max(y, .88) - .03, max(y, .88) + .03); k = np.clip((.95 - y) / (.95 - hem), 0, 1); c = (lo + hi) / 2; r = (hi - lo) / 2; R.append(oval(c[0], y, c[2] - .012 * k, r[0] + .022 + flare * k * .75, r[2] + .024 + flare * k + .02 * np.exp(-((y - .95) / .1) ** 2), 72, 2.25))
-    o = join(name, o, rings("skirt", R), *extra); fixn(o); voxel(o, vox, 6); cut(o, (0, hem, 0), (0, -1, 0)); cut(o, (0, neck[1] + .042, neck[2]), (0, 1, -.42))
+        lo, hi = box(h, LEGS + ("spine_01", "spine_02"), max(y, .88) - .03, max(y, .88) + .03); k = np.clip((.95 - y) / (.95 - hem), 0, 1); c = (lo + hi) / 2; r = (hi - lo) / 2; g = oval(c[0], y, c[2] - .012 * k, r[0] + .022 + flare * k * .75, r[2] + .024 + flare * k + .02 * np.exp(-((y - .95) / .1) ** 2), 96, 2.25); th = np.arange(96) / 96 * 2 * np.pi; u_ = g - g.mean(0); u_ /= np.linalg.norm(u_, axis=1)[:, None]; R.append(g + u_ * (fold * k ** .8 * (np.sin(th * 7 + 1.1) + .6 * np.sin(th * 11 + 2.) + .4 * np.sin(th * 4)))[:, None])
+    o = join(name, o, rings("skirt", R), *extra); fixn(o); voxel(o, vox, 6); cut(o, (0, hem, 0), (0, -1, 0)); cut(o, (0, neck[1] + .030, neck[2]), (0, 1, .40))
     for sd in "lr": d = rg[f"hand_{sd}"] - rg[f"lowerarm_{sd}"]; d /= np.linalg.norm(d); cut_far(o, rg[f"hand_{sd}"] + d * .012, d, .10)
     largest(o); act(o); mod(o, "TRIANGULATE", quad_method="BEAUTY") if False else None; log(name, len(o.data.vertices)); return o
 def cut_far(o, p, d, R):
