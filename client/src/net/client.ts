@@ -40,7 +40,7 @@ function reloaded(): boolean {
 
 export class NetClient implements Net {
   readonly state: ReplicatedState = {
-    link: 'connecting', reason: '', me: 0, led: false, chapter: 0, entities: new Map(), objects: new Map(), world: P.newWorld(), train: P.newTrain(), frames: [newPose(), newPose(), newPose(), newPose()], self: P.newSelf(),
+    link: 'connecting', reason: '', me: 0, led: false, chapter: 0, place: null, entities: new Map(), objects: new Map(), world: P.newWorld(), train: P.newTrain(), frames: [newPose(), newPose(), newPose(), newPose()], self: P.newSelf(),
     quests: [], mates: [], types: [], items: [], recipes: [], ping: 0,
   };
   /** Для замеров: байты и сообщения с начала. */
@@ -191,6 +191,8 @@ export class NetClient implements Net {
     if (!this.ws || this.ws.readyState > 1 || performance.now() - this.heard > 1500) this.open();
   }
 
+  renew(): void { if (!this.wanted || this.state.link === 'refused') return; this.tries = 0; this.state.place = null; this.open(); }
+
   private flush(): void {
     if (this.ws?.readyState !== 1) return;
     this.traffic.out += this.w.n;
@@ -238,6 +240,7 @@ export class NetClient implements Net {
           this.state.led = m.led;
           (s.entities.get(s.me) as Ent | undefined)?.track.clear();
           this.setMe(m.frame, m.x, m.y, m.z, m.yaw, 0);
+          s.place = { frame: m.frame, x: m.x, y: m.y, z: m.z, yaw: m.yaw, chapter: m.chapter };
           this.fire5('place', m.frame, m.x, m.y, m.z, m.yaw);
           break;
         }
@@ -433,6 +436,7 @@ export class NetClient implements Net {
   }
 
   sendMove(frame: number, x: number, y: number, z: number, yaw: number, pitch: number, anim: number): void {
+    if (!Number.isFinite(x + y + z + yaw + pitch)) return; // не число отравит и своё место, и чужой экран
     const m = this.move, l = this.lastMove;
     m.frame = frame; m.x = x; m.y = y; m.z = z; m.yaw = yaw; m.pitch = pitch; m.anim = anim;
     if (this.state.led) return;

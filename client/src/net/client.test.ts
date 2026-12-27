@@ -79,3 +79,15 @@ test('рывок после пробки сглажен и кончается н
   assert.ok(Math.abs(last - 5) < 0.01, `застрял в ${last}`);
   c.close();
 });
+
+test('место, которое никто не слушал, не пропадает: лежит в состоянии вместе с главой', () => {
+  const { c, s } = enter(); // подписчиков ещё нет: модели грузятся, а билет уже отдан
+  say(s, (w) => P.writePlace(w, { ...P.newPlace(), frame: 2, x: 0.5, y: 1, z: -2, yaw: 1, epoch: 3, chapter: 1 }));
+  const p = c.state.place!; assert.deepEqual([p.frame, p.chapter, Math.round(p.x * 10), Math.round(p.z)], [2, 1, 5, -2]);
+  c.renew(); assert.equal(c.state.place, null, 'после нового входа старому месту не верим');
+  c.close();
+});
+test('не число серверу не уходит', () => {
+  const { c, s } = enter(); c.sendMove(2, NaN, 1, 0, 0, 0, 0); c.sendMove(2, 0, 1, 0, NaN, 0, 0);
+  assert.equal(s.got(P.CTag.Move).length, 0); c.close();
+});

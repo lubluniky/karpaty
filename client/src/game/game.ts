@@ -68,16 +68,29 @@ export class Game implements System {
   /** Новый мир уже в сцене; состояния предметов накладываем заново. */
   setWorld(w: World | null): void {
     this.breath.into((w as Skies | null)?.air ?? null); this.sky = -1;
-    this.world = w; this.feedback.world = w; if (this.q.art.real?.('props/fallen_tree')) w?.hide?.('fallen'); // ель на путях рисует своя модель, лес уступает
+    this.world = w; this.good.ok = false; this.feedback.world = w; if (this.q.art.real?.('props/fallen_tree')) w?.hide?.('fallen'); // ель на путях рисует своя модель, лес уступает
     if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
   settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = this.hands.lefty = s.leftHanded; }
 
-  update(dt: number, e: Engine): void {
+  /** Для страховки (guard.ts): герой или камера — не числа; сколько кадров подряд игра упала раньше рук. */
+  astray = false; falls = 0; private whole = false; private readonly good = { ok: false, frame: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  update(dt: number, e: Engine): void { this.whole = false; let fell = true; try { this.step(dt, e); fell = false; } finally { this.falls = fell && !this.whole ? this.falls + 1 : 0; } }
+  /** Вернуть героя туда, где он в последний раз был здоров, и забыть всё накопленное. */
+  mend(): boolean {
+    const g = this.good, w = this.world, h = this.hero; if (!g.ok || !w) return false;
+    h.reset(); this.eyes.reset(); this.beam.set(0, 0, 1); h.place(g.frame, g.x, g.frame ? g.y : g.y - w.height(g.x, g.z), g.z, g.yaw, this.q.net.state.frames, w); h.pitch = g.pitch; this.astray = false; this.placed = true; return true;
+  }
+  /** Место, куда вернёмся: в прыжке и когда тащат, не запоминаем. */
+  private keep(): void { const g = this.good, h = this.hero; if (h.hop >= 0 || this.q.net.state.led) return; g.ok = true; g.frame = h.frame; g.x = h.x; g.y = h.y; g.z = h.z; g.yaw = h.yaw; g.pitch = h.pitch; }
+
+  private step(dt: number, e: Engine): void {
     const { net, ui, input, audio } = this.q, w = this.world, s = net.state, h = this.hero;
     input.enabled = this.placed && !ui.busy && s.link === 'open'; input.update(dt); net.update(performance.now()); if (!w) return;
     const el = e.renderer.domElement, cw = el.clientWidth, ch = el.clientHeight; if (cw !== this.w || ch !== this.hh) { this.w = cw; this.hh = ch; this.eyes.resize(Math.max(1, cw), Math.max(1, ch)); }
     this.roll.update(dt, s); this.breath.update(dt, s.train);
     if (s.link === 'open' && s.chapter && s.world.weather !== this.sky) { (w as Skies).weather?.set(s.world.weather, 1, this.sky < 0 ? 0 : 20); this.sky = s.world.weather; }
+    // place могли не услышать: пришёл раньше игры или до смены главы. Последнее место этой главы лежит в состоянии сети.
+    if (!this.placed && !this.placing && s.place && s.place.chapter === s.chapter) { const p = s.place; this.placing = [p.frame, p.x, p.y, p.z, p.yaw]; }
     if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; this.put(f, x, y, z, yaw, w); this.placed = true; }
     if (!this.placed) return;
     if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
@@ -86,10 +99,12 @@ export class Game implements System {
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
     h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);
-    this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null);
+    // Не число дальше героя не пускаем: на экране остаётся прошлый кадр, место вернёт страховка.
+    if ((this.astray = !h.sound)) return;
+    this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null); if ((this.astray = !Number.isFinite(this.eyes.pos.x + this.eyes.pos.y + this.eyes.pos.z + this.eyes.dir.x))) return;
     if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
     this.fallen(dt); if (this.fresh > 0) this.waken(dt); this.beings.update(dt, h, w); this.want.update(); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
-    const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(item); this.hands.grab = this.lever(); this.hands.update(dt, h, this.eyes);
+    const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(item); this.hands.grab = this.lever(); this.hands.update(dt, h, this.eyes); this.whole = true; this.keep();
     const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); this.glint.update(dt, this.want, this.beings, h.frame, this.eyes.pos); const far = this.glint.seen !== null && this.glint.seen.d2 < 30;
     if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); else if (far) { g.pos.copy(this.glint.pos).addScaledVector(this.eyes.dir, -0.2); g.pos.y += 0.26; } g.goal = lit && !far ? 0.55 : far ? 1.1 : 0; g.update(dt, 9);
     // Дверца топки приоткрывается, когда к ней тянутся с дровами.
