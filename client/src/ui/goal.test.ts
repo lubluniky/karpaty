@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { Anim, Kind } from '../net/proto.gen.ts';
+import { Kind } from '../net/proto.gen.ts';
 import type { Net } from '../net/types.ts';
 import type { Spot } from './goal.ts';
 
@@ -26,7 +26,7 @@ test('приехали: из салона стрелка к двери, от д�
   assert.deepEqual(aim('ch5.light', 1, { frame: 2, x: -0.3, z: 4.6, yaw: Math.PI }), { x: -0.8, z: 13.8, word: 'ui.goal.out' }, 'в тамбуре ступени'); assert.equal(aim('ch5.light', 1, { frame: 1, x: 0.3, z: -2 })!.x, 0.8, 'из кабины в проём');
   assert.equal(aim('ch5.light', 1, { frame: 0, x: 4, z: 0 }), null); assert.equal(aim('ch5.light', 0, { frame: 2, x: 0, z: 0 }), null, 'в пути выхода не показываем');
 });
-test('выход подписан и вблизи; зовём сесть, пока не сели', () => { assert.equal(hides('ui.goal.out'), 0); assert.equal(hides('ui.goal.window'), 1.5); assert.equal(hides('build.throttle'), 4); assert.ok(lasts('ch5.light.0', Anim.idle)); assert.ok(!lasts('ch5.light.0', Anim.sit)); assert.ok(!lasts('ch5.light.1', Anim.idle)); assert.ok(!lasts('ch1.ride.0')); });
+test('выход подписан и вблизи; зовём сесть, пока не сели', () => { assert.equal(hides('ui.goal.out'), 0); assert.equal(hides('ui.goal.window'), 1.5); assert.equal(hides('build.throttle'), 4); assert.ok(lasts('ch5.light.0', 0)); assert.ok(lasts('ch5.light.0')); assert.ok(!lasts('ch5.light.0', 16)); assert.ok(!lasts('ch5.light.0', 16 | 1)); assert.ok(!lasts('ch5.light.1', 0)); assert.ok(!lasts('ch1.ride.0')); });
 test('вещь в другом вагоне: сперва дверь в ту сторону, из тамбура сама вещь', () => {
   const lever = { kind: Kind.build, typeName: 'throttle', frame: 1, x: 0.4, z: -1 };
   assert.deepEqual(aim('ch5.home', 1, { frame: 3, x: 0, z: -2 }, lever), { x: 0, z: 2.3, word: 'build.throttle' }); assert.equal(aim('ch5.home', 1, { frame: 2, x: 0, z: 0 }, lever)!.z, 13.3);
