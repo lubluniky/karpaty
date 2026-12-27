@@ -60,6 +60,8 @@ export class Reach {
 
   private scan(h: Hero, eyes: Eyes, world: World, poses: readonly Pose[]): void {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list, me = this.net.state.me; let best = 1e9; this.set('none'); this.low = false;
+    // Напарник загораживает то, что за ним: глядя ему в лицо, на лавку не садимся.
+    let wall = 1e9; const m = this.beings.mate; if (m && (m.e.state & 2) === 0) { const x = m.x - o.x, z = m.z - o.z, l = Math.hypot(d.x, d.z); if (l > 0.3) { const t = (x * d.x + z * d.z) / l; if (t > 0.3 && Math.abs(x * d.z - z * d.x) / l < 0.26) wall = t / l + 0.1; } }
     for (let i = 0; i < list.length; i++) {
       const v = list[i]!; if (v.id === me || v.d2 > 16) continue;
       let deed: Deed = 'none', size = 0.3, up = 0;
@@ -69,7 +71,7 @@ export class Reach {
       if (deed === 'fill' && !this.fuel()) deed = 'none'; // пустыми руками ящик не трогаем
       if (deed === 'plank' && this.count('wood') < 1) deed = 'none';
       if (deed === 'none') continue;
-      const x = v.x - o.x, y = v.y + up - o.y, z = v.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0.05 || t > REACH + size) continue;
+      const x = v.x - o.x, y = v.y + up - o.y, z = v.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive')) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
       const score = off / lim + t * 0.12 + (deed === 'revive' ? -2 : deed === 'sit' ? 1 : 0); // вещь на лавке важнее лавки
       if (score < best) { best = score; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); }
