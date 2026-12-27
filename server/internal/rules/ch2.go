@@ -31,6 +31,7 @@ type ch2 struct {
 	mavka       *mavka
 	broken      uint16
 	crank, iron uint16
+	rolls       bool // on the way: a stop now is one they did not ask for
 	recipe      int
 	conf        struct {
 		Crank struct{ Alone, Both float32 }
@@ -114,6 +115,21 @@ func (c *ch2) tick(dt float32) {
 	}
 	c.haunt(dt)
 	c.guests(dt)
+	c.stall()
+}
+
+// stall: they stand in the open because the steam is out, and are told so.
+func (c *ch2) stall() {
+	r, e := c.r, &c.r.s.Engine
+	if e.V > 0.3 {
+		c.rolls = r.s.Phase == proto.PhaseRide
+	} else if e.V == 0 && c.rolls {
+		c.rolls = false
+		if r.s.Phase == proto.PhaseStop && e.Pressure < r.d.train.Boiler.DepartAt {
+			r.emit(ev{what: proto.WhatToast, key: "hint.ch2.stall"})
+			r.log("stall", nil)
+		}
+	}
 }
 
 // supply: the handle and what one needs on the way are never lost for good.

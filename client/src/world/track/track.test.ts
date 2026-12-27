@@ -4,10 +4,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Quaternion, Vector3, type BufferGeometry, type InstancedBufferAttribute } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Engine } from '../../engine/types.ts';
-import { fakeWorld, nearestS, parseWorld, railAt, railLength, type RailPose, type WorldData, type WorldFile } from '../data.ts';
+import { fakeWorld, heightAt, nearestS, parseWorld, railAt, railLength, type RailPose, type WorldData, type WorldFile } from '../data.ts';
 import { createTrack } from './index.ts';
 import { MAKE } from './kit.ts';
-import { away, through } from './siding.ts';
+import { away, lever, through } from './siding.ts';
 
 // Цифры пикетов рисуются на canvas: в node хватает пустышки.
 (globalThis as { document?: unknown }).document ??= { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => undefined, set: () => true }) }) };
@@ -49,9 +49,10 @@ for (const n of chapters) {
 test('стрелка и семафор переходят за секунду и меняют цвет огня', () => {
   const d = fakeWorld(), at = (s: number, x: number) => { const p: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }; railAt(d.rail, s, p); return { x: p.x + Math.cos(p.yaw) * x, z: p.z - Math.sin(p.yaw) * x, yaw: p.yaw, r: 2, s }; };
   d.points['switch1'] = at(40, 1); d.points['semaphore1'] = at(60, 0); const { track, look } = setup(d), lights: { color: number }[] = [];
-  void track.init?.({ world: new Group(), light: (l: { color: number }) => lights.push(l), renderer: { capabilities: { getMaxAnisotropy: () => 1 } } } as unknown as Engine);
+  void Promise.resolve(track.init!({ world: new Group(), light: (l: { color: number }) => lights.push(l), renderer: { capabilities: { getMaxAnisotropy: () => 1 } } } as unknown as Engine)).catch(() => { /* текстур в node нет */ });
   const red = () => lights.map((l) => l.color === 0xff1c0a); assert.deepEqual(red(), [true, false, true]); // семафор закрыт, стрелка прямо, упор
   track.setSwitch('switch1', 1); track.setSignal('semaphore1', true); for (let i = 0; i < 60; i++) look(20, 0, 1.7, 0, 0); assert.deepEqual(red(), [false, true, true]);
+  track.setSwitch('switch1', 0.3); for (let i = 0; i < 60; i++) look(20, 0, 1.7, 0, 0); assert.deepEqual(red(), [false, true, true]); // рукоять не довели
   track.setSwitch('switch1', 0); for (let i = 0; i < 60; i++) look(20, 0, 1.7, 0, 0); assert.deepEqual(red(), [false, false, true]);
 });
 
@@ -79,20 +80,34 @@ for (const n of chapters) test(`глава ${n}: весь путь свобод�
   assert.deepEqual(low, []);
 });
 for (const n of chapters) for (const at of real(n).places) test(`глава ${n}: постройка ${at.id} не задевает поезд`, async (t) => {
-  const d = real(n), v = await shape(new URL(`../../../../assets/world/places/${at.id}.glb`, import.meta.url)), c = Math.cos(at.yaw), s = Math.sin(at.yaw);
+  const d = real(n), at0 = new URL('../../../../assets/world/places/', import.meta.url), model = (JSON.parse(readFileSync(new URL(`${at.id}.json`, at0), 'utf8')) as { model?: string }).model ?? at.id; // дома посёлка — одна модель на всех
+  const v = await shape(new URL(`${model}.glb`, at0)), c = Math.cos(at.yaw), s = Math.sin(at.yaw);
   const b = nearest(d, (hit) => { for (let i = 0; i < v.length; i += 3) hit(at.x + c * v[i]! + s * v[i + 2]!, at.y + v[i + 1]!, at.z - s * v[i]! + c * v[i + 2]!); });
   t.diagnostic(`до борта ${(b.side - SIDE).toFixed(2)} м (s=${b.s.toFixed(0)}, y=${b.y.toFixed(2)})`);
   // Настил платформы ниже пола вагона, с него шагают в дверь: ему нужна только щель. Сейчас она 3 см.
   assert.ok(b.side >= SIDE + (at.id === 'platform' ? 0.02 : GAP), `${b.side.toFixed(2)} м от оси, y=${b.y.toFixed(2)}`);
 });
+/** Вещи, которые ставит сервер (server/internal/rules/scene_look.go, dress): точка мира, сдвиг вдоль её осей, свой поворот. */
+interface Prop { id: string; type: string; frame?: number; point?: string; at?: [number, number, number]; yaw?: number }
+for (const n of chapters) test(`глава ${n}: вещи сервера не ближе ${GAP} м к борту`, async (t) => {
+  const d = real(n), low: string[] = [], { props = [] } = JSON.parse(readFileSync(new URL(`../../../../data/chapters/ch${n}.json`, import.meta.url), 'utf8')) as { props?: Prop[] };
+  for (const q of props) {
+    const o = q.point ? d.points[q.point] : undefined, f = new URL(`../../../../assets/models/props/${q.type}.glb`, import.meta.url); if (q.frame || !o || !existsSync(f)) continue;
+    const [ax, ay, az] = q.at ?? [0, 0, 0], yaw = o.yaw ?? 0, x = o.x + ax * Math.cos(yaw) + az * Math.sin(yaw), z = o.z + az * Math.cos(yaw) - ax * Math.sin(yaw), y = heightAt(d, x, z) + ay, w = yaw + (q.yaw ?? 0), c = Math.cos(w), s = Math.sin(w), v = await shape(f, q.type === 'gate' ? 'mv.gate' : ''); // створ ворот стоит поперёк пути нарочно и уходит вверх, проверяем только раму
+    // Подвижное качается вокруг своей оси и дальше модели не уходит больше чем на вынос: берём модель как стоит.
+    const b = nearest(d, (hit) => { for (let i = 0; i < v.length; i += 3) hit(x + c * v[i]! + s * v[i + 2]!, y + v[i + 1]!, z - s * v[i]! + c * v[i + 2]!); });
+    if (b.side > 50) continue; t.diagnostic(`${q.id} (${q.type}): до борта ${(b.side - SIDE).toFixed(2)} м (s=${b.s.toFixed(0)}, y=${b.y.toFixed(2)})`); if (b.side < SIDE + GAP) low.push(`${q.id}: ${b.side.toFixed(2)} м от оси, y=${b.y.toFixed(2)}`);
+  }
+  assert.deepEqual(low, []);
+});
 /** Вершины модели в её метрах. Сжатие meshopt, координаты целые: распаковываем сами, картинок в node нет. */
-async function shape(file: URL): Promise<number[]> {
+async function shape(file: URL, skip = ''): Promise<number[]> {
   await MeshoptDecoder.ready; const b = readFileSync(file), n = b.readUInt32LE(12), bin = b.subarray(20 + n + 8), out: number[] = [], m = new Matrix4(), v = new Vector3();
-  interface Node { mesh?: number; children?: number[]; matrix?: number[]; translation?: [number, number, number]; rotation?: [number, number, number, number]; scale?: [number, number, number] }
+  interface Node { name?: string; mesh?: number; children?: number[]; matrix?: number[]; translation?: [number, number, number]; rotation?: [number, number, number, number]; scale?: [number, number, number] }
   interface View { extensions?: { EXT_meshopt_compression?: { byteOffset?: number; byteLength: number; byteStride: number; count: number; mode: string; filter?: string } } }
   const j = JSON.parse(b.subarray(20, 20 + n).toString()) as { scene?: number; scenes: { nodes: number[] }[]; nodes: Node[]; meshes: { primitives: { attributes: { POSITION: number } }[] }[]; accessors: { bufferView: number; byteOffset?: number; componentType: number; count: number; normalized?: boolean }[]; bufferViews: View[] };
   const walk = (i: number, up: Matrix4) => {
-    const q = j.nodes[i]!, w = q.matrix ? new Matrix4().fromArray(q.matrix) : new Matrix4().compose(new Vector3(...(q.translation ?? [0, 0, 0])), new Quaternion(...(q.rotation ?? [0, 0, 0, 1])), new Vector3(...(q.scale ?? [1, 1, 1]))); w.premultiply(up);
+    const q = j.nodes[i]!; if (skip && q.name === skip) return; const w = q.matrix ? new Matrix4().fromArray(q.matrix) : new Matrix4().compose(new Vector3(...(q.translation ?? [0, 0, 0])), new Quaternion(...(q.rotation ?? [0, 0, 0, 1])), new Vector3(...(q.scale ?? [1, 1, 1]))); w.premultiply(up);
     if (q.mesh !== undefined) for (const r of j.meshes[q.mesh]!.primitives) {
       const a = j.accessors[r.attributes.POSITION]!, e = j.bufferViews[a.bufferView]!.extensions!.EXT_meshopt_compression!, raw = new Uint8Array(e.count * e.byteStride); MeshoptDecoder.decodeGltfBuffer(raw, e.count, e.byteStride, bin.subarray(e.byteOffset ?? 0, (e.byteOffset ?? 0) + e.byteLength), e.mode, e.filter ?? 'NONE');
       const g = new DataView(raw.buffer), f = a.componentType === 5126, k = a.normalized ? (a.componentType === 5122 ? 32767 : 65535) : 1, get = (o: number) => (f ? g.getFloat32(o, true) : a.componentType === 5122 ? g.getInt16(o, true) / k : g.getUint16(o, true) / k), z = f ? 4 : 2;
