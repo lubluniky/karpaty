@@ -75,8 +75,8 @@ if (!only.length || only.includes('crowd')) {
     let times = 0; const real = w.glass.shoot; w.glass.shoot = (...a) => { times++; who.length = 0; for (const o of G.children) if (o.visible && !o.isLight) who.push(o === w.unit ? 'вагон' : o === w.steam ? 'пар' : o === w.glass.root ? 'стекло' : w.things.some((v) => v.root === o) ? 'вещь' : 'ЧУЖОЙ ' + (o.name || o.type)); real(...a); };
     const all = [...n.state.entities.values()].filter((x) => x.typeName === 'passenger'); all.forEach((x, i) => { x.frame = 2; x.x = 0.2 * i; x.z = i - 1; x.y = 1.05; });
     w.figure('r3', 30); step(60); const people = G.children.filter((o) => o.visible && !o.isLight && o !== w.unit && o !== w.steam && o !== w.glass.root && !w.things.some((v) => v.root === o)).length;
-    step(1200); const own = times; w.shoot(); const back = G.children.filter((o) => !o.visible).length;
-    return `безликих ${all.length}, в вагоне людей ${people}; за 20 с сама сняла ${own} раз; при съёмке видны: ${who.join(', ')}; камера ${e.camera.visible}; осталось спрятанных ${back}`;
+    step(1200); const own = times; const gone = G.children.filter((o) => !o.visible); w.shoot(); const left = G.children.filter((o) => !o.visible && !gone.includes(o)), back = left.length;
+    return `безликих ${all.length}, в вагоне людей ${people}; за 20 с сама сняла ${own} раз; при съёмке видны: ${who.join(', ')}; камера ${e.camera.visible}; осталось спрятанных ${back}, спрятано и до съёмки: ${gone.map((o) => o.name || o.type).join(', ') || 'никого'}`;
   }), [...new Set(p.errors)].join(' | ').slice(0, 300)]); await b.close();
 }
 // запись, 6 с по 15 кадров: film — видение, blink — мигают обе лампы. Собрать: ffmpeg -framerate 15 -i out/film/%03d.jpg film.mp4
