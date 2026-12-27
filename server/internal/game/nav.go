@@ -91,21 +91,29 @@ const (
 )
 
 type flow struct {
-	cx, cz int    // cell of the place
+	cx, cz int // cell of the place
+	x, z   float32
 	ways   uint32 // of the game when it was made
 	made   uint32 // tick
 	used   uint32
 	dist   [span * span]uint16
 }
 
+// flowTo gives the ways to a place. Finding them anew is the dearest thing in a tick, so it is
+// done once a tick at most: the next one gets an old way to somewhere near, or nil.
 func (g *Game) flowTo(x, z float32) *flow {
 	cx, cz := idx(x), idx(z)
-	var f, old *flow
+	var f, old, near *flow
+	nd, wall := 7, g.Map.near(x, z)
 	for _, h := range g.flows {
 		// Close to the goal everybody walks straight, so a goal a step away is the same goal.
-		if abs(h.cx-cx) <= 1 && abs(h.cz-cz) <= 1 {
+		d := max(abs(h.cx-cx), abs(h.cz-cz))
+		if d <= 1 && (!wall || g.Map.pass(x, z, h.x, h.z)) {
 			f = h
 			break
+		}
+		if d < nd {
+			near, nd = h, d
 		}
 		if old == nil || h.used < old.used {
 			old = h
@@ -115,6 +123,16 @@ func (g *Game) flowTo(x, z float32) *flow {
 		f.used = g.Tick
 		return f
 	}
+	if g.flowAt == g.Tick && g.Tick != 0 {
+		if f == nil {
+			f = near
+		}
+		if f != nil {
+			f.used = g.Tick
+		}
+		return f
+	}
+	g.flowAt = g.Tick
 	if f == nil {
 		if len(g.flows) < 12 {
 			f = &flow{}
@@ -123,55 +141,110 @@ func (g *Game) flowTo(x, z float32) *flow {
 			f = old
 		}
 	}
-	f.cx, f.cz, f.ways, f.made, f.used = cx, cz, g.ways, g.Tick, g.Tick
+	f.cx, f.cz, f.x, f.z, f.ways, f.made, f.used = cx, cz, x, z, g.ways, g.Tick, g.Tick
+	g.flood(f)
+	return f
+}
+
+// flood fills f.dist: 10 for a step, 14 across, from the goal outwards.
+func (g *Game) flood(f *flow) {
+	const wide = span + 2 // a rim of closed cells all around, so nobody asks where the edge is
+	x0, z0 := f.cx-span/2, f.cz-span/2
+	m, open := g.Map, &g.open
+	for lz := range span {
+		row := open[(lz+1)*wide+1:][:span]
+		for lx := 0; lx < span; { // a piece of a row that lies in one tile
+			n := min(span-lx, tile-(x0+lx)&(tile-1))
+			at := m.cell(x0+lx, z0+lz)
+			nav, solid := m.nav[at:at+n], m.solid[at:at+n]
+			for k, v := range nav {
+				row[lx+k] = 0
+				if v&(navWalk|navTrain) == navWalk && solid[k] == 0 {
+					row[lx+k] = 1 + v&navNear
+				}
+			}
+			lx += n
+		}
+	}
 	for i := range f.dist {
 		f.dist[i] = far
 	}
-	x0, z0 := cx-span/2, cz-span/2
-	open := func(lx, lz int) bool {
-		wx, wz := lx+x0, lz+z0
-		if lx < 0 || lz < 0 || lx >= span || lz >= span {
-			return false
-		}
-		i := g.Map.cell(wx, wz)
-		return g.Map.nav[i]&(navWalk|navTrain) == navWalk && g.Map.solid[i] == 0
+	left := 0
+	seed := func(dx, dz, d int) {
+		c := (span/2+dz)*span + span/2 + dx
+		f.dist[c] = uint16(d)
+		g.ring[d] = append(g.ring[d], int32(c))
+		left++
 	}
-	s := int32(span/2*span + span/2)
-	f.dist[s] = 0
-	g.ring[0] = append(g.ring[0], s)
-	for d, left := 0, 1; left > 0; d++ {
+	// The one we go to may stand behind the wall that runs through this very cell: begin on their side.
+	if open[(span/2+1)*wide+span/2+1] > 1 {
+		for dz := -1; dz <= 1; dz++ {
+			for dx := -1; dx <= 1; dx++ {
+				if open[(span/2+dz+1)*wide+span/2+dx+1] == 0 {
+					continue
+				}
+				x, z := m.node(f.cx+dx, f.cz+dz)
+				if _, _, ok := m.via(x, z, f.x, f.z); ok {
+					seed(dx, dz, [3]int{0, 10, 14}[dx*dx+dz*dz])
+				}
+			}
+		}
+	}
+	if left == 0 {
+		seed(0, 0, 0)
+	}
+	for d := 0; left > 0; d++ {
 		q := &g.ring[d%15]
 		for k := 0; k < len(*q); k++ {
-			c := (*q)[k]
+			c := int((*q)[k])
 			left--
 			if int(f.dist[c]) != d {
 				continue
 			}
-			lx, lz := int(c)%span, int(c)/span
-			for dz := -1; dz <= 1; dz++ {
-				for dx := -1; dx <= 1; dx++ {
-					if dx == 0 && dz == 0 || !open(lx+dx, lz+dz) {
-						continue
-					}
-					w := 10
-					if dx != 0 && dz != 0 {
-						if !open(lx+dx, lz) || !open(lx, lz+dz) {
-							continue // no cutting of corners
-						}
-						w = 14
-					}
-					n := int32((lz+dz)*span + lx + dx)
-					if d+w < int(f.dist[n]) {
-						f.dist[n] = uint16(d + w)
-						g.ring[(d+w)%15] = append(g.ring[(d+w)%15], n)
-						left++
-					}
+			o := (c/span+1)*wide + c%span + 1
+			put := func(to, w int) {
+				if d+w < int(f.dist[to]) {
+					f.dist[to] = uint16(d + w)
+					g.ring[(d+w)%15] = append(g.ring[(d+w)%15], int32(to))
+					left++
 				}
+			}
+			n, s, w, e := open[o-wide] > 0, open[o+wide] > 0, open[o-1] > 0, open[o+1] > 0
+			nw, ne, sw, se := open[o-wide-1] > 0, open[o-wide+1] > 0, open[o+wide-1] > 0, open[o+wide+1] > 0
+			if open[o] > 1 {
+				if b := m.gate[m.cell(x0+c%span, z0+c/span)]; b != 0 {
+					n, w, e, s = n && b&1 == 0, w && b&2 == 0, e && b&4 == 0, s && b&8 == 0
+					nw, ne, sw, se = nw && b&16 == 0, ne && b&32 == 0, sw && b&64 == 0, se && b&128 == 0
+				}
+			}
+			if n {
+				put(c-span, 10)
+			}
+			if w {
+				put(c-1, 10)
+			}
+			if e {
+				put(c+1, 10)
+			}
+			if s {
+				put(c+span, 10)
+			}
+			// Across only with both sides free: no cutting of corners.
+			if n && w && nw {
+				put(c-span-1, 14)
+			}
+			if n && e && ne {
+				put(c-span+1, 14)
+			}
+			if s && w && sw {
+				put(c+span-1, 14)
+			}
+			if s && e && se {
+				put(c+span+1, 14)
 			}
 		}
 		*q = (*q)[:0]
 	}
-	return f
 }
 func abs(v int) int { return max(v, -v) }
 
@@ -182,6 +255,9 @@ func (g *Game) ahead(f *flow, x, z float32) (float32, float32, bool) {
 		return float32(f.cx) + 0.5, float32(f.cz) + 0.5, true // too far to know: straight on
 	}
 	best := f.dist[lz*span+lx]
+	if g.Map.near(x, z) {
+		return g.beside(f, x, z)
+	}
 	lost := best == far // leaning on a wall, in its own cell: do not go through to the other side
 	moved := false
 	var ox, oz int
@@ -205,7 +281,43 @@ func (g *Game) ahead(f *flow, x, z float32) (float32, float32, bool) {
 		ox, oz = bx-lx, bz-lz
 		lx, lz, moved = bx, bz, true
 	}
-	return float32(lx+f.cx-span/2) + 0.5, float32(lz+f.cz-span/2) + 0.5, moved || best < 20
+	x, z = g.Map.node(lx+f.cx-span/2, lz+f.cz-span/2)
+	return x, z, moved || best < 20
+}
+
+// beside is ahead near walls: the nearest to the goal of the cells one can really get to.
+func (g *Game) beside(f *flow, x, z float32) (float32, float32, bool) {
+	cx, cz := idx(x), idx(z)
+	lx, lz := cx-f.cx+span/2, cz-f.cz+span/2
+	ox, oz := g.Map.node(cx, cz)
+	best := f.dist[lz*span+lx]
+	wx, wz, ok := g.Map.via(x, z, ox, oz)
+	if !ok {
+		best = far
+	}
+	for tried := 0; ; {
+		d, k := best, -1
+		for i, s := range sides {
+			if c := f.dist[(lz+s[1])*span+lx+s[0]]; c < d && tried&(1<<i) == 0 {
+				d, k = c, i
+			}
+		}
+		if k < 0 {
+			// Not from here, then from the middle of the cell: the field was made from there.
+			return wx, wz, best < 20 || best != far && hyp(ox-x, oz-z) > piece
+		}
+		tried |= 1 << k
+		nx, nz := g.Map.node(cx+sides[k][0], cz+sides[k][1])
+		if best == far && g.crosses(x, z, nx, nz) {
+			continue
+		}
+		if px, pz, ok := g.Map.via(x, z, nx, nz); ok {
+			return px, pz, true
+		}
+		if px, pz, ok := g.Map.via(ox, oz, nx, nz); ok && hyp(px-x, pz-z) > piece && g.Map.pass(x, z, px, pz) {
+			return px, pz, true
+		}
+	}
 }
 
 // crosses: a wall is between two places close to each other.
@@ -223,7 +335,7 @@ func (g *Game) crosses(x1, z1, x2, z2 float32) (hit bool) {
 
 // Chase takes a step towards t.
 func (g *Game) Chase(e, t *Entity, speed, dt float32) Way {
-	if Dist(e, t) <= 0.1 {
+	if Dist(e, t) <= 0.1 && (e.Frame != 0 || t.Frame != 0 || !g.Map.near(e.X, e.Z) || g.Map.pass(e.X, e.Z, t.X, t.Z)) {
 		if e.Frame == t.Frame {
 			g.face(e, t.X, t.Z)
 		} else {
@@ -253,7 +365,12 @@ func (g *Game) Go(e *Entity, x, z, speed, dt float32) Way {
 func (g *Game) go_(e *Entity, x, z, speed, dt float32, t *Entity) Way {
 	way, tx, tz := Moving, x, z
 	if d := hyp(x-e.X, z-e.Z); e.Frame == 0 && (d > 2.5 || !g.clear(e.X, e.Z, x, z, t)) {
-		ax, az, ok := g.ahead(g.flowTo(x, z), e.X, e.Z)
+		f := g.flowTo(x, z)
+		if f == nil { // the way is found in the next tick
+			g.face(e, x, z)
+			return Moving
+		}
+		ax, az, ok := g.ahead(f, e.X, e.Z)
 		if ok {
 			tx, tz = ax, az
 		} else {
@@ -330,11 +447,28 @@ func (g *Game) Step(e *Entity, dx, dz float32) {
 		})
 		x, z = g.aside(x, z, e.R)
 	}
+	if g.Map.near(x, z) {
+		x, z = g.indoors(e, x, z)
+	}
 	if (x != wx || z != wz) && !g.Walkable(x, z) {
 		x, z = e.X, e.Z
 	}
 	e.X, e.Z = x, z
 	g.place(e)
+}
+
+// indoors is a step near walls and floors. The way is cut in pieces: walls are thin.
+func (g *Game) indoors(e *Entity, tx, tz float32) (float32, float32) {
+	x, z, feet := e.X, e.Z, g.Height(e.X, e.Z)+e.Y
+	n := int(hyp(tx-x, tz-z)/piece) + 1
+	for i := n; i > 0; i-- {
+		x, z = g.Map.shove(x+(tx-x)/float32(i), z+(tz-z)/float32(i), feet, max(e.R, 0.1))
+	}
+	// Who falls or climbs higher up is led by the rules, not by the floor.
+	if y := g.Map.floorAt(x, z, feet) - g.Height(x, z); e.Y-y < 1.7 {
+		e.Y = max(y, e.Y-0.4)
+	}
+	return x, z
 }
 
 // push moves x, z out of a circle, k is how much of the way.
@@ -352,11 +486,14 @@ func push(x, z, ox, oz, r, k float32) (float32, float32) {
 	return x + dx*s, z + dz*s
 }
 
+// Clear: nothing stands on the straight way from one on the ground to another.
+func (g *Game) Clear(e, t *Entity) bool { return g.clear(e.WX, e.WZ, t.WX, t.WZ, t) }
+
 // clear: nothing stands on the straight way. t itself does not count.
 func (g *Game) clear(x1, z1, x2, z2 float32, t *Entity) bool {
 	d := hyp(x2-x1, z2-z1)
 	n := int(d*2) + 1
-	end := -1
+	end, wall := -1, g.Map.near(x1, z1)
 	if t != nil {
 		end = g.Map.at(x2, z2)
 	}
@@ -366,8 +503,9 @@ func (g *Game) clear(x1, z1, x2, z2 float32, t *Entity) bool {
 		if c != end && (g.Map.solid[c] != 0 || g.Map.nav[c]&(navWalk|navTrain) != navWalk) {
 			return false
 		}
+		wall = wall || g.Map.nav[c]&navNear != 0
 	}
-	return true
+	return !wall || g.Map.pass(x1, z1, x2, z2)
 }
 
 // Sees: eyes at 1.5 m, no hill, trunk or wall between.
@@ -384,5 +522,5 @@ func (g *Game) Sees(x1, z1, x2, z2 float32) bool {
 			return false
 		}
 	}
-	return true
+	return !g.Map.hides(x1, g.Map.level(x1, z1)+1.5, z1, x2, g.Map.level(x2, z2)+1.5, z2)
 }
