@@ -34,10 +34,11 @@ export class Feedback {
 
   /** Щепа летит из зарубки, а не оттуда, куда смотрят: у ели она в метре от земли. */
   private bite(i: number, p: Vector3): Vector3 { const w = this.world; if (w && i >= 0 && TREES.has(w.objectType(i))) { w.objectPos(i, p); p.y += 1; } return p; }
-  /** Ель пошла вниз: через полторы секунды земля вздрагивает и вдоль ствола встаёт пыль. */
+  /** Ель пошла вниз: через полторы секунды земля вздрагивает, из-под кроны катится сырой клуб. */
   felled(i: number): void {
     const w = this.world, to = new Vector3(), at = new Vector3(), len = w?.fall?.(i, to) ?? 0; if (!w || !len) return;
-    this.sound.after(1.5, () => { w.objectPos(i, at); this.d.set(0, 1, 0); for (const k of [0.12, 0.34, 0.56, 0.78]) { this.p.set(at.x + to.x * len * k, at.y + to.y * len * k + 0.25, at.z + to.z * len * k); this.art.fx.burst('dust', this.p, this.d); if (k < 0.4) this.shake(this.p, 0.42); } });
+    this.sound.after(1.5, () => { w.objectPos(i, at); this.d.set(0, 1, 0); for (const [k, side] of [[0, 1.1], [0.01, -1.2], [0.14, 2.6], [0.2, -2.6], [0.5, 0.5]] as const) { this.p.set(at.x + to.x * len * k + to.z * side, at.y + to.y * len * k + 0.25, at.z + to.z * len * k - to.x * side); const back = k < 0.05 ? 0.9 : 0; this.d.set(to.z * side * 0.4 - to.x * back, 0.45, -to.x * side * 0.4 - to.z * back); // у пня волна катится из-под кроны на рубящего
+      this.art.fx.burst('thud', this.p, this.d); if (k < 0.05) this.shake(this.p, 0.75); } });
   }
   touch(t: Touch): void {
     if (t.obj >= 0) this.worked = performance.now();

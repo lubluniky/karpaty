@@ -79,6 +79,8 @@ export class Train implements TrainView {
   setFire(k: number): void { this.fire = this.steam.fire = k; this.furnace?.setHeat(k); }
   setHeadlight(k: number): void { this.beam = k; for (const m of this.head) m.emissiveIntensity = 24 * k; }
   setDoor(unit: number, id: string, open: number): void { if (id === 'fire') { this.set('0:firedoor', open); this.furnace?.setDoor(open); } else this.set(`${unit}:door_${id}`, open); }
+  /** Люк на крышу: 0 закрыт, 1 откинут наверх. */
+  setHatch(unit: number, open: number): void { this.set(`${unit}:hatch`, open); }
   gauge(name: string, k: number): void { if (name === 'pressure') this.steam.pressure = k; this.set(`0:${ALIAS[name] ?? name}`, k); if (name === 'water') this.set('0:water_r', k); }
   lever(name: string, k: number): void { if (name === 'gasp') { this.steam.gasp = Math.max(this.steam.gasp, k); return; } const n = ALIAS[name] ?? name; if (n === 'regulator') this.steam.throttle = k; else if (n === 'whistle') this.steam.whistle = k; else if (n === 'brake') this.steam.brake = k; this.set(`0:${n}`, k); if (name === 'handbrake') { this.set('1:handbrake', k); this.set('2:handbrake', k); } }
   /** Топливо в ящиках кабины, 0–1: куча опускается в ящик, при нуле её нет. */
