@@ -66,6 +66,15 @@ func TestTicketDoesNotStay(t *testing.T) {
 		wait(t, c, 1.5)
 		lamp(t, c)
 	})
+	t.Run("read with the axe", func(t *testing.T) {
+		c, _ := after(t)
+		p := c.g.Players[1]
+		p.Self.Held = c.r.d.axe
+		takes(t, c, p)
+		if wait(t, c, reading+0.5); p.Self.Held != c.r.d.axe {
+			t.Errorf("%d in the hand, want the axe again", p.Self.Held)
+		}
+	})
 	t.Run("the page opens again", func(t *testing.T) {
 		c, _ := after(t)
 		p := c.g.Players[1]

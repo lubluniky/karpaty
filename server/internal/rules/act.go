@@ -74,6 +74,9 @@ func (r *Rules) Act(p *game.Player, a *proto.Act) {
 				it = 0
 			}
 			h.hands = hands{}
+			if r.ticket(it) && !r.ticket(p.Self.Held) {
+				h.was = p.Self.Held
+			}
 			p.Self.Held = it
 			p.Touch()
 		} else {
