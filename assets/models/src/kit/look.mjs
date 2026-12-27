@@ -1,6 +1,6 @@
 // Быстро посмотреть модель: лист видов одной картинкой.
-//   node ~/kit/look.mjs out/lad.glb -o out/look.png --views front,34,side,back,top,face --light fire
-//   node ~/kit/look.mjs out/lad.glb -o out/walk.png --clip walk --frames 8 --views 34          (кадры клипа по порядку)
+//   look out/lad.glb -o out/look.png --views front,34,side,back,top,face --light fire
+//   look out/lad.glb -o out/walk.png --clip walk --frames 8 --views 34          (кадры клипа по порядку)
 //   свет: fire (ночь у костра), day (ровный, для проверки фактуры), dark (почти темно), sil (чёрный силуэт), clay (без текстур)
 //   --lod 0|1|2, --cell 640x800, --cols 4, --face "0,1.5,0" (куда смотрит face) --dist 0.9, --t 0.4 (секунда клипа)
 import { chromium } from 'playwright'; import { build } from 'esbuild'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';

@@ -200,7 +200,7 @@ class Model:
         g["buffers"][0]["byteLength"] = len(B); j = json.dumps(g, ensure_ascii=True).encode(); j += b" " * (-len(j) % 4); raw_b = struct.pack("<III", 0x46546C67, 2, 28 + len(j) + len(B)) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(B), 0x4E4942) + bytes(B); os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         if raw: open(path, "wb").write(raw_b)
         else:
-            d = tempfile.mkdtemp(); open(d + "/a.glb", "wb").write(raw_b); cmd = [os.path.expanduser("~/kit/gltfpack"), "-i", d + "/a.glb", "-o", path, "-kn", "-km", "-ke", "-cc", "-vt", "14", "-vn", "10", "-tc", "-tq", str(quality), "-tj", str(CPU)] + (["-tu", ",".join(x for x in ("color", "normal", "attrib") if x not in etc1s)] if etc1s != "all" else []); r = subprocess.run(cmd, capture_output=True, text=True); print(r.stdout[-400:], r.stderr[-800:])
+            d = tempfile.mkdtemp(); open(d + "/a.glb", "wb").write(raw_b); cmd = [os.environ.get("KIT", "/cache/kit") + "/gltfpack", "-i", d + "/a.glb", "-o", path, "-kn", "-km", "-ke", "-cc", "-vt", "14", "-vn", "10", "-tc", "-tq", str(quality), "-tj", str(CPU)] + (["-tu", ",".join(x for x in ("color", "normal", "attrib") if x not in etc1s)] if etc1s != "all" else []); r = subprocess.run(cmd, capture_output=True, text=True); print(r.stdout[-400:], r.stderr[-800:])
             if r.returncode: raise SystemExit("gltfpack не справился")
         s.log("готово:", path, f"{os.path.getsize(path) / 1e6:.2f} МБ"); json.dump({"id": s.name, "tris": tl, "clips": g["scenes"][0]["extras"]["karpaty"]["clips"]}, open(path[:-4] + ".json", "w"), ensure_ascii=False, indent=1)
 def _lod(s, f, r):
