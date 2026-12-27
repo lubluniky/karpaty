@@ -46,3 +46,6 @@
 | `textures/flora/under_*`: мох | polyhaven.com/a/moss_01 | Rob Tuytel | CC0 |
 | `textures/flora/under_*`: листья черники | polyhaven.com/a/periwinkle_plant | Amal Kumar | CC0 |
 | `textures/flora/under_*`: кислица | polyhaven.com/a/shrub_sorrel_01 | Rico Cilliers | CC0 |
+| `textures/cabin/veneer_*` | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
+| `textures/cabin/iron_*` | [Metal021](https://ambientcg.com/a/Metal021) | ambientCG (Lennart Demes) | CC0 1.0 |
+| `textures/cabin/cloth_*` | [rough_linen](https://polyhaven.com/a/rough_linen) | Poly Haven | CC0 1.0 |

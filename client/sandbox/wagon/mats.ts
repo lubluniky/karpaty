@@ -9,8 +9,7 @@ function tex(name: string, srgb: boolean, metres: number): Texture {
 export const loaded = () => Promise.all(wait);
 /** Слой → метры на плитку, цвет, шероховатость, металл, сила рельефа. */
 const L = {
-  veneer: [1.2, '#ffffff', 0.62, 0, 0.6], floor: [2, '#ffffff', 0.9, 0, 1], leather: [0.8, '#ffffff', 0.86, 0, 1.3], brass: [0.6, '#e8c98c', 0.75, 0.95, 0.7],
-  iron: [0.9, '#8d8a86', 0.9, 0.85, 1], enamel: [1.6, '#d8ccb0', 0.7, 0, 0.7], cloth: [0.5, '#ffffff', 1, 0, 1],
+  veneer: [1.2, '#ffffff', 0.62, 0, 0.6], iron: [0.9, '#8d8a86', 0.9, 0.85, 1], cloth: [0.5, '#ffffff', 1, 0, 1],
 } as const;
 export type Layer = keyof typeof L;
 export function mat(n: Layer, o: { color?: string; metres?: number; rough?: number; normal?: number; two?: boolean; gain?: number } = {}): MeshStandardMaterial {

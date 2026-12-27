@@ -14,22 +14,22 @@ import { initArt } from '../../src/art/index.ts';
 import { createGlass } from '../../src/world/glass/index.ts';
 
 const ask = new URLSearchParams(location.search), num = (k: string, d: number) => Number(ask.get(k) ?? d), B = num('b', 0) > 0, view = ask.get('view') ?? 'seat', FL = 1.05;
-const S0 = num('s', 1470);
+const S0 = num('s', 900);
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { world, camera, mood } = engine;
-shared.uFogLow.value.set('#121a20'); shared.uFogHigh.value.set('#05080b'); Object.assign(mood, { ambient: 0.05, moonPower: 0.15, fogLow: 0.05, fogAll: 0.045, beams: 0.004, exposure: num('exp', 1.25) }); engine.post = createPost();
+shared.uFogLow.value.set(ask.get('fog') ?? (B ? '#22323c' : '#141f26')); shared.uFogHigh.value.set(ask.get('fog2') ?? (B ? '#0c141a' : '#070c10')); Object.assign(mood, { ambient: 0.05, moonPower: num('moon', B ? 0.3 : 0.2), fogLow: num('fl', 0.04), fogAll: num('fa', 0.035), beams: 0.004, exposure: num('exp', 1.25) }); engine.post = createPost();
 
 initArt({ renderer: engine.renderer, scene: engine.scene, base: new URL('../assets/', location.href).href, quality: engine.quality });
 const car = await wagon(), mate = await sleeper(num('t', 0.8)), who = await outsider(), cup = tea(shared.uTime), time = clock(), hand = handWithTicket(), all = new Group(); all.add(car.root, mate, cup, time, who.root, camera); world.add(all);
 mate.position.set(num('px', -0.74), FL, 2.59); mate.rotation.y = Math.PI; cup.position.set(-0.95, FL + 0.716, 2.16); cup.rotation.y = 0.9; time.position.set(0, FL + 2.13, 4.255);
 const WHO = B ? new Vector3(-1.46, 2.33, 2.42) : new Vector3(num('wx', -2.5), 2.36, num('wz', 2.57)), EYE = new Vector3(-0.56, FL + 1.2, 1.5);
-who.root.position.copy(WHO); who.root.rotation.y = Math.atan2(EYE.x - 0.05 - WHO.x, EYE.z - WHO.z); who.root.rotation.z += 0.05; who.light(num('warm', B ? 0.1 : 0.09), num('cold', B ? 0.34 : 0.05));
+who.root.position.copy(WHO); who.root.rotation.y = Math.atan2(EYE.x - 0.05 - WHO.x, EYE.z - WHO.z); who.root.rotation.z += 0.05; who.light(num('warm', B ? 0.1 : 0.07), num('cold', B ? 0.34 : 0.05));
 
 const glow = engine.glow('car'), level = B ? 0.1 : 1, SHOT = 20; glow.level = 1;
 // лампы есть в карте света: вагону от них только блик, напарнику и руке — весь свет
 for (const l of car.info.lights ?? []) if (l.name.startsWith('lamp')) engine.light({ kind: 'point', pos: new Vector3(...l.pos), color: 0xffb46e, intensity: l.w / num('div', 16), range: 7, flicker: 0.05, glow, baked: true, parent: car.root });
 // и один слабый прожектор сверху ради тени напарника на скамье и рук на столе: другой карты теней в игре нет
 const white = new DataTexture(new Uint8Array(16).fill(255), 2, 2); white.needsUpdate = true; engine.light({ kind: 'spot', pos: new Vector3(0, FL + 2.16, 2.1), dir: new Vector3(0, -1, 0), parent: car.root, color: 0xffb873, intensity: num('key', 5), range: 9, angle: 1.36, soft: 0.95, flicker: 0.04, glow, key: 3, cookie: white });
-shared.uBake.value.set(num('lamp', 1), num('sky', B ? 6 : 2), num('fire', 0.6));
+shared.uBake.value.set(num('lamp', 2), num('sky', B ? 6 : 2), num('fire', 0.6));
 const room: Room = ({ object: car.root, min: new Vector3(-1.2, 1, -4.35), max: new Vector3(1.2, 3.45, 4.35), sky: new Color('#9a7450'), ground: new Color('#6a4a30'), power: 0.75, glow }); engine.room(room);
 glow.add(car.root); engine.reflects(all);
 

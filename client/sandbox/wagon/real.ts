@@ -12,7 +12,7 @@ const under = (o: Object3D, name: string): Object3D | null => { let p: Object3D 
 
 export async function wagon(): Promise<{ root: Group; info: ModelInfo; panes: Pane[] }> {
   const m = await model('wagon'); if (!m) throw new Error('нет assets/models/wagon.glb'); const root = m.root, panes: Pane[] = [], hide: Object3D[] = [];
-  const net = new MeshStandardMaterial({ color: '#4a4038', roughness: 0.9, alphaMap: await tex('models/wagon-net.png'), alphaTest: 0.4, side: DoubleSide });
+  const net = new MeshStandardMaterial({ color: '#4a4038', roughness: 0.9, alphaMap: await tex('textures/cabin/net.png'), alphaTest: 0.4, side: DoubleSide });
   root.updateMatrixWorld(true);
   root.traverse((o) => { const s = o as Mesh; if (!s.isMesh || !under(s, 'glass')) return;
     if (under(s, 'glass.net')) { s.material = net; s.castShadow = true; return; }
@@ -76,6 +76,6 @@ diffuseColor = vec4( al * ( vec3( 1., .72, .46 ) * w * uWarm + vec3( .62, .82, 1
 }
 export async function sleeper(t = 0.8): Promise<Object3D> {
   const m = await model('partner-sit'); if (!m) throw new Error('нет assets/models/partner-sit.glb'); const wait: Promise<void>[] = [], seen = new Set<unknown>();
-  m.root.traverse((o) => { const s = o as Mesh; if (!s.isMesh) return; s.frustumCulled = false; const k = s.material as MeshStandardMaterial; if (seen.has(k)) return; seen.add(k); const jacket = k.name === 'jacket'; if (jacket) { k.color = new Color('#d8ae3c'); puff(s.geometry, 0.03 / s.getWorldScale(new Vector3()).x); } wait.push(woven(k, s.getWorldScale(new Vector3()).x, jacket ? 0.16 : 0.2, jacket ? 0.016 : 0.006)); });
+  m.root.traverse((o) => { const s = o as Mesh; if (!s.isMesh) return; s.frustumCulled = false; const k = s.material as MeshStandardMaterial; if (seen.has(k)) return; seen.add(k); const jacket = k.name === 'jacket'; if (jacket) { k.color = new Color('#f2c440').multiplyScalar(1.35); puff(s.geometry, 0.03 / s.getWorldScale(new Vector3()).x); } wait.push(woven(k, s.getWorldScale(new Vector3()).x, jacket ? 0.16 : 0.2, jacket ? 0.016 : 0.006)); });
   await Promise.all(wait); const x = new AnimationMixer(m.root), c = m.clips.find((a) => a.name === 'sleep'); if (c) { x.clipAction(c).play(); x.setTime(t); } const neck = m.root.getObjectByName('neck'); if (neck) await collar(neck); return m.root;
 }
