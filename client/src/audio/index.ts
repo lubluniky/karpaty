@@ -16,8 +16,8 @@ const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const BASE = typeof location !== 'undefined' && location.pathname.includes('/sandbox/') ? '../assets/audio/' : './assets/audio/';
 /** Ход на полной скорости: едут десять минут подряд, и поверх говорит Віра. */
 const TRIP = 0.68;
-/** Окружность колеса на четыре выхлопа, стык рельса, шаг вагонов, база тележки, м. */
-const BEAT = 2.36 / 4, JOINT = 9, CAR = 10.85, AXLE = 1.1;
+/** Путь на один выхлоп, стык рельса, шаг вагонов, база тележки, м. Выхлоп вдвое реже настоящего: частый на слух — швейная машинка, а не тяжёлый паровоз. */
+const BEAT = 2.36 / 2, JOINT = 9, CAR = 10.85, AXLE = 1.1;
 
 /** Съёмка ролика кладёт сюда OfflineAudioContext и шагает по кадрам: время тогда стоит, пока его не сдвинут. */
 const given = (): AudioContext | undefined => (globalThis as { karpatyAudioContext?: AudioContext }).karpatyAudioContext;
@@ -178,11 +178,11 @@ function train(t: number, dt: number): void {
   const v = now_.ride! * 14, a = dt > 0 ? (v - T.v) / dt : 0; T.v = v; T.a += (a - T.a) * clamp(dt * 3);
   if (!T.moving && v > 0.35) { T.moving = true; if (T.seen) start(t); } else if (T.moving && v < 0.12) { T.moving = false; halt(t); } T.seen = true;
   const inside = now_.inside!, cab = now_.cab!, out = 1 - inside, k = v / 14, load = T.throttle >= 0 ? clamp(T.throttle * 1.2 + (T.a > 0.05 ? 0.25 : 0)) : T.a > 0.04 ? 1 : T.a < -0.25 ? 0 : 0.55;
-  // Выхлоп: четыре на оборот, пока ухо их различает, дальше сливаются.
+  // Выхлоп слышен порознь, пока ухо их различает, дальше сливается в гул.
   // Такт считаем по пути, а не по времени: на первых сантиметрах следующий выхлоп был бы через пять секунд.
   T.left -= v * dt; if (T.left < -BEAT) T.left = 0;
   while (v > 0.05 && T.left < v * 0.1) {
-    const g = (0.45 + 0.55 * load) * (1 - clamp((v - 5) / 5)); T.beat = (T.beat + 1) & 3;
+    const g = (0.45 + 0.55 * load) * (1 - clamp((v - 6) / 5)); T.beat = (T.beat + 1) & 3;
     if (load > 0.02 && g > 0.05) shot('loco.chuff', { at: t + Math.max(0, T.left) / v, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 }); T.left += BEAT;
   }
   const nose = back(-5.5, 2.6); L.run.move(nose.x, nose.y, nose.z).gain(clamp((v - 4.5) / 4) * (0.35 + 0.65 * load) * TRIP).rate(clamp(v / 10, 0.55, 1.45)); L.drift.move(nose.x, nose.y, nose.z).gain(clamp(v / 3) * (1 - load) * 0.8).rate(0.8 + k * 0.4);
@@ -202,7 +202,7 @@ function mood(t: number, dt: number): void {
   const out = 1 - now_.inside!, still = 1 - clamp(now_.ride! * 5), since = t - T.stopAt, d = now_.danger!, hush = 1 - 0.75 * soft((d - 0.35) / 0.5);
   L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm! * (1 - now_.snow!)); L.roof.gain(now_.inside! * now_.storm! * (1 - now_.snow!) * (1 - now_.tunnel!) * (1 - 0.94 * now_.hush!)); L.viaduct.gain(now_.viaduct! * 0.9);
   L.rush.gain(out * Math.pow(now_.ride!, 1.5) * (1 - now_.cab! * 0.6) * TRIP).rate(0.85 + now_.ride! * 0.3);
-  L.dread.gain(soft((d - 0.15) / 0.7) * 0.9); L.heart.gain(soft((d - 0.6) / 0.35) * 0.9).rate(0.85 + clamp((d - 0.6) / 0.4) * 0.45);
+  const mute = 1 - 0.97 * now_.hush!; L.dread.gain(soft((d - 0.15) / 0.7) * 0.9 * mute); L.heart.gain(soft((d - 0.6) / 0.35) * 0.9 * mute).rate(0.85 + clamp((d - 0.6) / 0.4) * 0.45);
   if (still > 0.7 && since > 14 && d < 0.55) {
     if (!scatter) scatter = t + rnd(3, 8);
     if (t > scatter) {
@@ -226,7 +226,7 @@ function line(key: string, pos: P3 | null, wait: boolean): Promise<void> | void 
   const b = ready.get(key); if (b) { sound(key, b, pos, wait); return; } return decodeLine(key).then((q) => { if (q) sound(key, q, pos, wait); });
 }
 function sound(key: string, buf: AudioBuffer, pos: P3 | null, wait: boolean): void {
-  const whisper = key.startsWith('passenger'), far = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, end = shot('', { name: key, buf: { buf, off: 0 }, dur: buf.duration, bus: whisper ? 'near' : 'voice', pos, head: whisper, ref: whisper ? 1.2 : clamp(far * 0.45, 4, 90), dry: !whisper }); // рацию и столб слышно и издалека: тише, но не тише −7 дБ
+  const whisper = key.startsWith('passenger'), far = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, end = shot('', { name: key, buf: { buf, off: 0 }, dur: buf.duration, bus: whisper ? 'near' : 'voice', pos, head: whisper, ref: whisper ? 1.2 : clamp(far * 0.62, 4, 90), dry: !whisper }); // рацию и столб слышно и издалека: тише, но не тише −4 дБ
   if (wait && end) sayEnd = end;
 }
 function speak(key: string, pos: P3 | null): void {
