@@ -100,7 +100,7 @@ def make(a):
             x = x[max(0, int(np.argmax(np.abs(x) > .1 * np.abs(x).max())) - S(.003)):]
             x[:96] *= np.linspace(0, 1, 96)
         # тишина по краям: спереди это опоздание, сзади память
-        m = np.flatnonzero(np.abs(x) > .012 * np.abs(x).max())
+        m = np.flatnonzero(np.abs(x) > d.get('tail', .012) * np.abs(x).max())  # tail меньше — звук слышат в полной тишине, хвост не резать
         x = x[max(0, m[0] - S(.004)):m[-1] + S(.02)]
         k = min(S(.012), len(x) // 4)
         x[-k:] *= np.linspace(1, 0, k)

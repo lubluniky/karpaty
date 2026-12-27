@@ -10,6 +10,15 @@ import (
 // Act is what a player wants. Everything is checked here.
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
+	if a.Do == proto.DoPause && a.N == 2 { // the picture is gone; 3: it is back
+		if p.Blind == 0 {
+			p.Blind = r.g.Tick + blind*game.Rate
+		}
+		return
+	}
+	if p.Blind = 0; a.Do == proto.DoPause && a.N == 3 {
+		return
+	}
 	p.Loading = false                            // who presses a button sees the game
 	p.Paused = a.Do == proto.DoPause && a.N != 0 // who does anything else is back
 	if a.Do == proto.DoPause {
@@ -316,7 +325,13 @@ func (r *Rules) work(p *game.Player, i int) {
 		r.emit(ev{what: what, src: p.ID, x: o.X, z: o.Z, n: int(hp - pow)})
 		return
 	}
-	r.g.SetObject(i, 1, 0)
+	// A cut tree has no health left: the byte says which way it was struck, so both players see the same fall.
+	way := uint8(0)
+	if d.Act == "chop" {
+		_, f := math.Modf(math.Atan2(float64(o.X-p.WX), float64(o.Z-p.WZ))/(2*math.Pi) + 1)
+		way = 1 + uint8(f*254.99)
+	}
+	r.g.SetObject(i, 1, way)
 	r.emit(ev{what: what, src: p.ID, x: o.X, z: o.Z})
 	r.s.Stats.Chopped++
 	r.log("cut", p)
@@ -577,8 +592,12 @@ func (r *Rules) moveItem(p *game.Player, box *game.Entity, from, to int) {
 		r.fail(p, "nothing")
 		return
 	}
-	shift(a, i, b, k, r.d.it(a[i].Item).Stack)
+	it := a[i].Item
+	shift(a, i, b, k, r.d.it(it).Stack)
 	p.Touch()
+	if box != nil && from >= 128 && to < 128 && b[k].Item == it {
+		r.hand(p, it)
+	}
 	if box != nil {
 		r.showBox(p, box)
 	}
@@ -618,6 +637,7 @@ func (r *Rules) gift(p *game.Player, e *game.Entity, item uint16, n int) {
 	r.emit(ev{what: proto.WhatGift, src: p.ID, dst: o.ID, typ: item, n: n - int(left)})
 	p.Touch()
 	o.Touch()
+	r.hand(o, item)
 }
 
 func (r *Rules) dodge(p *game.Player) {

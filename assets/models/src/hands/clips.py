@@ -112,7 +112,7 @@ def clips(M, h):
         pos = at0 + under * (1 - w) + V3(.02, .015, .075) * w * (1 - f_) + V3(-.02, .095, -.20) * f_; pos = pos + (at0 + under - pos) * r_; d = unit(d0 + V3(-.22, .02, -.55) * f_ * (1 - r_)); hands_ = logp(pos, d, rr, ll, e(b), None)
         if t < .32: return hands_
         # в полёте торец доворачивает к огню, полено уходит в середину взгляда: туда игрок и смотрит, когда топит
-        u = float(np.clip((t - .32) / .20, 0, 1)); rel = at0 + V3(-.02, .095, -.20); dr_ = unit(d0 + V3(-.22, .02, -.55)); dd = unit(dr_ + (V3(.06, .05, -1.) - dr_) * ease(min(1., u * 1.6))); y = unit(V3(0, 1, 0) - dd[1] * dd); q = mat2q(np.stack([dd, y, np.cross(dd, y)], 1)); at = rel + (V3(.0, -.045, -1.75) - rel) * u if t < .52 else V3(0, -60, 0)
+        u = float(np.clip((t - .32) / .20, 0, 1)); rel = at0 + V3(-.02, .095, -.20); dr_ = unit(d0 + V3(-.22, .02, -.55)); dd = unit(dr_ + (V3(.06, .05, -1.) - dr_) * ease(min(1., u * 1.6))); y = unit(V3(0, 1, 0) - dd[1] * dd); q = mat2q(np.stack([dd, y, np.cross(dd, y)], 1)); at = rel + (V3(.0, -.005, -1.55) - rel) * u + V3(0, .075 * np.sin(np.pi * u), 0) if t < .52 else V3(0, -60, 0)
         return logp(pos, d, rr, ll, e(b), None, (np.asarray(at) - qrot(q, LC), q))
     for n_ in ("wood_stoke", "stoke"): M.clip(n_, .95, stoke, fps=60, loop=False, events={"hit": .32})
     # ---- пустые руки: в покое их не видно, на бегу мелькают кулаки, на лестнице перехват ----

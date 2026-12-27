@@ -164,7 +164,7 @@ export class Hero {
     if (side) {
       const out = Math.sign(side.x), p = poses[f]!; toWorld(p, side.x + out * 0.35, 0, side.z, this.l);
       // На ходу несёт вперёд вместе с поездом.
-      const carry = v * 0.35, x = this.l.x + Math.sin(p.yaw) * carry, z = this.l.z + Math.cos(p.yaw) * carry; this.set('alight', 0, x, world.height(x, z), z);
+      const carry = clamp(v, -TRAIN.maxSpeed, TRAIN.maxSpeed) * 0.35, x = this.l.x + Math.sin(p.yaw) * carry, z = this.l.z + Math.cos(p.yaw) * carry; this.set('alight', 0, x, world.height(x, z), z);
       // Сход только по кнопке: в тесной рубке и у ручного тормоза шаг назад не должен ронять на насыпь.
     }
     // Вплотную лестница предлагается сама. Издали — тому, кто смотрит на неё или на люк: такой взгляд главнее схода с подножки. Торцевая стена между салоном и площадкой лестницу прячет.
