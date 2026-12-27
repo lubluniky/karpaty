@@ -130,3 +130,40 @@ func TestEchoOfFalls(t *testing.T) {
 		}
 	}
 }
+
+// Who saws does not look around: the first blow never fells and leaves time to turn before the next,
+// even if three come from behind at once.
+func TestTimeToTurn(t *testing.T) {
+	g, r, a, b := atTree(t)
+	last, blows := map[*game.Player]float64{}, 0
+	r.Log = func(what string, p *game.Player) {
+		if what != "hurt" {
+			return
+		}
+		if was, ok := last[p]; !ok && hero(p).HP <= 50 {
+			t.Errorf("the first blow leaves %.0f", hero(p).HP)
+		} else if ok && g.Now-was < 1.9 {
+			t.Errorf("the next blow after %.1f s", g.Now-was)
+		}
+		last[p] = g.Now
+		blows++
+	}
+	for i := range 3 {
+		r.appear(modeCome, a.WX+float32(i-1), a.WZ-9)
+	}
+	for range 40 * game.Rate {
+		for _, p := range []*game.Player{a, b} {
+			if last[p] > 0 {
+				hero(p).HP = 100
+			}
+			if r.tree != nil && !hero(p).hands.on {
+				r.s.Saw = min(r.s.Saw, 0.3)
+				saw(g, r, p)
+			}
+		}
+		tick(t, g, 1.0/game.Rate)
+	}
+	if blows < 8 {
+		t.Fatalf("%d blows in 40 s", blows)
+	}
+}
