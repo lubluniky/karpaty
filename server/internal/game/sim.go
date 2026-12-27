@@ -9,14 +9,24 @@ import "karpaty/internal/proto"
 func (g *Game) Enter(name string, hero uint8) *Player {
 	p, first := g.seat("", name, hero)
 	g.rules.Join(p, first)
+	g.roster()
 	return p
 }
 
 // Quit is what a lost connection does.
 func (g *Game) Quit(p *Player) {
 	p.Online = false
+	p.Bot = false
 	p.Anim = proto.AnimIdle
 	g.rules.Leave(p)
+	g.roster()
+}
+
+// roster: everybody hears anew who is here.
+func (g *Game) roster() {
+	for _, c := range g.clients {
+		c.roster = true
+	}
 }
 
 // Walk goes through the same check as a client's move; false: not let there.

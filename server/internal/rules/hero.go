@@ -99,6 +99,16 @@ func (r *Rules) Join(p *game.Player, first bool) {
 func (r *Rules) Leave(p *game.Player) {
 	hero(p).hands = hands{}
 	hero(p).Seen = r.g.Now
+	for _, o := range r.g.Players {
+		if o.Online && !o.Bot {
+			return
+		}
+	}
+	for _, o := range r.g.Players { // the helper does not play alone: the world stands still
+		if o.Bot && o.Online {
+			r.g.Quit(o)
+		}
+	}
 }
 
 // seat puts a hero where they wake up: in the living car, each by their bench.
@@ -428,6 +438,9 @@ func (r *Rules) restart() {
 		d.State &^= buildOpen
 		d.HP = max(d.HP, d.HPMax/2)
 	}
+	if r.play != nil {
+		r.play.restart()
+	}
 	r.vira("wake_again", nil)
 	r.log("restart", nil)
 }
@@ -457,7 +470,9 @@ func (r *Rules) busy(p *game.Player, h *Hero, dt float32) {
 			r.raiseHero(o, r.d.Down.HP, p)
 		}
 	case proto.DoWork:
-		r.sawing(p, k, dt)
+		if r.play == nil || !r.play.work(p, h, dt) {
+			r.sawing(p, k, dt)
+		}
 	}
 }
 
