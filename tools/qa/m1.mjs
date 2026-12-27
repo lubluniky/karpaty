@@ -1,5 +1,5 @@
 // Рубеж M1: двое на настоящем хосте. Две страницы Chromium, у первой клавиши (1194×834), у второй пальцы (912×420).
-//   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--film: видео и журнал рук, см. handfilm.mjs] [--out out/m1] [--port 7790] [--gpu] [--late: что собралось и залилось после загрузки, late.mjs] [--q high]
+//   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--film: видео и журнал рук, см. handfilm.mjs] [--out out/m1] [--port 7790] [--gpu] [--late: что собралось и залилось после загрузки, late.mjs] [--ear: немые и опоздавшие звуки, ear.mjs] [--net 50: канал в мегабитах] [--q high]
 // Каждый шаг печатает числа. Код 1, если хоть один не прошёл или страница ругнулась в консоль.
 // Взгляд скрипт ставит сам, а идёт, рубит, топит и бьёт настоящими нажатиями.
 import { NO_POLL } from './chrome.mjs';
@@ -8,6 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { late, tell, watchLate } from './late.mjs';
+import { ear, heard, slow, tellEar } from './ear.mjs';
 import { ours } from './host.mjs';
 import { watcher } from './alive.mjs';
 import { voidSpy } from './void.mjs';
@@ -33,6 +34,7 @@ async function open(name, hero, width, height, touch) {
   p.on('console', (m) => { if (m.type() === 'error' && !/Close received after close|Failed to load resource/.test(m.text())) bad.push(`${name}: ${m.text()}`); }); p.on('response', (r) => { if (r.status() < 400) return; const f = new URL(r.url()).pathname; if (r.status() === 404 && f.startsWith('/assets/models/')) absent.add(f.slice(15).replace('.json', '')); else bad.push(`${name}: ${r.status()} ${f}`); }); p.on('pageerror', (e) => bad.push(`${name}: ${e.message}`));
   if (has('late')) await p.addInitScript(watchLate);
   await p.addInitScript(voidSpy);
+  if (has('ear')) await p.addInitScript(ear); if (arg('net', '')) await slow(p, Number(arg('net', '')));
   await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${hero}&name=${encodeURIComponent(name)}&q=${arg('q', 'low')}`);
   await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 120000 });
   // Помощники живут на странице: место, поезд, прицел.
@@ -294,6 +296,7 @@ try {
   }
   await step('кадр', async () => { const [x, y] = [await a.q('stats'), await b.q('stats')]; return [null, `${JSON.stringify(x)} | ${JSON.stringify(y)}`]; });
 } catch (e) { failed++; console.error(String(e)); } finally {
+  if (has('ear')) for (const u of [a, b]) if (u) { const q = await heard(u.p).catch((e) => { blank.push(`${u.name}: звук не посчитан: ${e}`); return null; }); if (q) { const deaf = []; tellEar(u.name, q, deaf); for (const t of deaf) { console.log(`   ! ${t}`); bad.push(t); } } }
   if (has('late')) { const all = {}; for (const u of [a, b]) if (u) { const r = await late(u.p).catch(() => null); if (r) tell(u.name, (all[u.name] = r)); } writeFileSync(join(out, 'late.json'), JSON.stringify(all, null, 1)); }
   await film?.finish(browser); await browser.close(); srv.kill('SIGTERM'); await new Promise((r) => { srv.once('exit', r); setTimeout(r, 4000); }); if (existsSync(saved)) copyFileSync(saved, join(out, 'save.json')); }
 for (const e of new Set(bad)) console.error('консоль:', e);

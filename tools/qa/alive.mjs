@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Ночь тёмная, но неровная: у пустого кадра разброс 0, у живых от нескольких единиц. */
-const FLAT = 0.8, BACK = 0.9, desks = new WeakMap(), raw = new WeakMap();
+const FLAT = 0.8, BACK = 0.9, desks = new WeakMap(), raw = new WeakMap(), /** сторожа всех браузеров процесса: итог один */ eyes = [];
 const measure = async (b64) => {
   const im = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), w = 240, h = Math.max(1, Math.round(240 * im.height / im.width)), g = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h);
   const d = g.getImageData(0, 0, w, h).data; let n = 0, s = 0, q = 0, back = 0; for (let i = 0; i < d.length; i += 4) { const y = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; n++; s += y; q += y * y; if (Math.abs(d[i] - 11) < 3 && Math.abs(d[i + 1] - 21) < 3 && Math.abs(d[i + 2] - 20) < 3) back++; }
@@ -45,6 +45,6 @@ export function guard(b, out = 'out/пусто') {
   const nc = b.newContext.bind(b), np = b.newPage.bind(b); b.newContext = async (o) => context(await nc(o)); b.newPage = async (o) => page(await np(o));
   // Сценарий без снимков: смотрим хотя бы перед закрытием страницы и браузера.
   const close = b.close.bind(b); b.close = async (...a) => { for (const c of b.contexts()) for (const p of c.pages()) if (names.has(p)) await eye(p, names.get(p), 'в-конце'); return close(...a); };
-  process.on('exit', () => { console.log(eye.told()); if (bad.length) { console.error(`нет картинки, проход не засчитан: ${bad.length}`); process.exitCode = 1; } });
+  if (eyes.push([eye, bad]) === 1) process.on('exit', () => { const lost = eyes.reduce((s, [, q]) => s + q.length, 0); console.log(eyes.length > 1 ? `мир на экране: браузеров ${eyes.length}, смотрели ${eyes.reduce((s, [q]) => s + q.seen(), 0)} раз, пусто ${lost}` : eye.told()); if (lost) { console.error(`нет картинки, проход не засчитан: ${lost}`); process.exitCode = 1; } });
   return b;
 }
