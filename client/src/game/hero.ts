@@ -156,7 +156,7 @@ export class Hero {
     if (side) {
       const out = Math.sign(side.x), p = poses[f]!; toWorld(p, side.x + out * 0.35, 0, side.z, this.l);
       // На ходу несёт вперёд вместе с поездом.
-      const carry = v * 0.35, x = this.l.x + Math.sin(p.yaw) * carry, z = this.l.z + Math.cos(p.yaw) * carry; this.set('alight', 0, x, world.height(x, z), z);
+      const carry = clamp(v, -TRAIN.maxSpeed, TRAIN.maxSpeed) * 0.35, x = this.l.x + Math.sin(p.yaw) * carry, z = this.l.z + Math.cos(p.yaw) * carry; this.set('alight', 0, x, world.height(x, z), z);
       // Сход только по кнопке: в тесной рубке и у ручного тормоза шаг назад не должен ронять на насыпь.
     }
     for (let i = 0; !this.canLeap && i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.hypot(this.x - q.x, this.z - q.z) < 0.95) this.set('climb', f, q.top[0], d.roof, q.top[1], true); }

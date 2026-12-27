@@ -121,8 +121,14 @@ func (g *Game) Silent(p *Player) bool {
 	return !p.Bot && p.Heard != 0 && g.Tick > p.Heard+2*Rate
 }
 
-// stands: nobody looks. Everybody who is here has it on pause, or has gone silent.
+// stands: nobody looks. Everybody who is here has it on pause, or has gone silent. Or one of them
+// has lost the picture and it is on its way back, maybe through a new page: the other one waits.
 func (g *Game) stands() bool {
+	for _, p := range g.Players {
+		if !p.Bot && p.Blind > g.Tick {
+			return true
+		}
+	}
 	n := 0
 	for _, p := range g.Players {
 		if p.Online && !p.Bot {

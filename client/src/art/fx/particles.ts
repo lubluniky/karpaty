@@ -30,6 +30,8 @@ export const LOOKS = {
   jet: { cell: CELL.smokeB, g: 0.2, drag: 4.2, turb: 0.2, size: [0.035, 0.55], spin: 0.9, a: ['#eef0f2', 1], b: ['#b9bec4', 1], glow: 0.10, alpha: 0.42, fade: [0.02, 0.8], life: [0.45, 1.0], lit: 1 },
   /** Пар изо рта на морозе. */
   breath: { cell: CELL.smokeA, cells: 2, g: 0.10, drag: 2.6, turb: 0.06, wind: 0.5, size: [0.030, 0.30], spin: 0.4, a: ['#d8dde2', 1], glow: 0.06, alpha: 0.15, fade: [0.15, 0.8], life: [0.9, 1.7], lit: 1 },
+/** холод от тающего безбілетника: стелется, фонарём не вспыхивает */
+  cold: { cell: CELL.smokeA, cells: 2, g: -0.03, drag: 2.2, turb: 0.10, wind: 0.4, size: [0.10, 0.52], spin: 0.35, a: ['#8fa3b8', 1], glow: 0, alpha: 0.085, fade: [0.25, 0.7], life: [0.9, 1.7], lit: 0.4 },
   dust: { cell: CELL.smokeA, cells: 2, g: -0.05, drag: 2.4, turb: 0.10, wind: 0.3, size: [0.06, 0.55], spin: 0.4, a: ['#5a5148', 1], glow: 0, alpha: 0.26, fade: [0.05, 0.85], life: [0.8, 2.0], lit: 1 },
   chip: { cell: CELL.chip, g: -9.8, drag: 0.5, size: [0.030, 0.030], spin: 14, flip: 16, a: ['#b48a58', 1], glow: 0, fade: [0.001, 0.12], life: [1.6, 2.8], lit: 1 },
   bark: { cell: CELL.bark, g: -9.8, drag: 0.7, size: [0.026, 0.026], spin: 11, flip: 13, a: ['#4a382a', 1], glow: 0, fade: [0.001, 0.12], life: [1.6, 2.8], lit: 1 },

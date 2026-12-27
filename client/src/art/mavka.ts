@@ -86,12 +86,15 @@ class Skin {
 
 export class Mavka extends Actor implements MavkaView {
   private look3: Skin | null = null; private readonly depth: MeshDepthMaterial[] = [];
+  /** Доля рассыпания как её задала игра: у напарника порог сдвинут под его зерно. */
+  private readonly crumble = { value: 0 };
   constructor(id: string, items?: ConstructorParameters<typeof Actor>[1], tint?: Record<string, number>) { super(load(id), items, tint); }
-  private get coat(): Skin { return this.look3 ??= new Skin(this.dissolve); }
+  private get coat(): Skin { return this.look3 ??= new Skin(this.crumble); }
   protected override skin(src: MeshStandardMaterial): MeshStandardMaterial { return this.coat.dress(src); }
   protected override dress(m: Model): void {
     super.dress(m); const h = m.info.hole as Hole, d = this.depth; d.push(this.coat.shade(false), this.coat.shade(true)); let spine = 0;
     this.root.traverse((o) => { const s = o as SkinnedMesh; if (!s.isSkinnedMesh) return; const i = s.skeleton.bones.findIndex((b) => b.name === h.bone); if (i >= 0) spine = i; s.customDepthMaterial = d[(s.material as MeshStandardMaterial).alphaTest ? 1 : 0]; s.onBeforeShadow = (_r, o, eye) => { this.coat.watch(o, eye); }; }); this.coat.set(h, spine);
   }
+  override setDissolve(v: number): void { super.setDissolve(v); this.crumble.value = Math.min(1, Math.max(0, v)); }
   override dispose(): void { super.dispose(); for (const d of this.depth) d.dispose(); }
 }
