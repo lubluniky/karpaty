@@ -43,7 +43,7 @@ export const createUi: CreateUi = (root, hooks) => {
   };
   // Esc при захваченной мыши браузер забирает себе: видим только, что мышь отпустили.
   const lock = () => { if (!document.pointerLockElement && free() && net.state.link === 'open') win.open('pause'); };
-  const tap = (e: Event) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); if (!a || !free()) return; if (a === 'pause') win.open('pause'); else if (a === 'bag') win.open('bag'); else if (a === 'ticket') hud.aids.ticket(); };
+  const tap = (e: Event) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); if ((win.page === 'bag' || win.page === 'crate') && !(e.target as Element).closest?.('button,.cell')) { const r = hud.root.querySelector('.pad-bag')!.getBoundingClientRect(), { clientX: x, clientY: y } = e as PointerEvent; if (x > r.left - 6 && x < r.right + 6 && y > r.top - 6 && y < r.bottom + 6 && performance.now() - opened > 300) win.close(); return; } if (!a || !free()) return; if (a === 'pause') win.open('pause'); else if (a === 'bag') win.open('bag'); else if (a === 'ticket') hud.aids.ticket(); };
   addEventListener('keydown', kd); document.addEventListener('pointerlockchange', lock); root.addEventListener('pointerup', tap);
   // Страницу обновили, выгрузил Safari или села батарея: сразу на своё место, без билета.
   const last = resume.recall(); if (last) queueMicrotask(() => { if (!playing) begin(last.name, last.hero, last.fig); });

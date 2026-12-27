@@ -45,6 +45,8 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
     net, onStart: start,
     onSettings(s) { game?.settings(s); bright(s.brightness); if (s.quality === 'auto') engine.auto = true; else engine.quality = s.quality; (audio as Audio & { volume?: (sound: number, music: number) => void }).volume?.(s.sound, s.music); },
     onBuild(recipe) { void recipe; },
+    onTheme: (k) => { (audio as Audio & { theme?: (which: 'open' | 'end' | null) => void }).theme?.(k); }, // тема меню и последней страницы главы
+    onRadio: () => { audio.play('radio'); }, // слова владельца идут без голоса, только шум рации
   });
   // Первое касание в меню: до него Safari молчит, поэтому тема начинается с него. Один раз, уходит, когда проснулись.
   const hello = (): void => { for (const k of ['pointerup', 'keydown'] as const) removeEventListener(k, hello); if (started || o.auto) return; audio.unlock(); (audio as Audio & { theme?: (n: 'open') => void }).theme?.('open'); }; for (const k of ['pointerup', 'keydown'] as const) addEventListener(k, hello);
