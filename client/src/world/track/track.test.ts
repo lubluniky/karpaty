@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { Group, InstancedMesh, Mesh, PerspectiveCamera, type BufferGeometry, type InstancedBufferAttribute } from 'three';
+import { Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Quaternion, Vector3, type BufferGeometry, type InstancedBufferAttribute } from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Engine } from '../../engine/types.ts';
-import { fakeWorld, parseWorld, railAt, railLength, type RailPose, type WorldData, type WorldFile } from '../data.ts';
+import { fakeWorld, nearestS, parseWorld, railAt, railLength, type RailPose, type WorldData, type WorldFile } from '../data.ts';
 import { createTrack } from './index.ts';
-import { MAKE, STAND } from './kit.ts';
+import { MAKE } from './kit.ts';
 import { away, through } from './siding.ts';
 
 // Цифры пикетов рисуются на canvas: в node хватает пустышки.
@@ -54,17 +55,54 @@ test('стрелка и семафор переходят за секунду и
   track.setSwitch('switch1', 0); for (let i = 0; i < 60; i++) look(20, 0, 1.7, 0, 0); assert.deepEqual(red(), [false, false, true]);
 });
 
-test('устройства у пути стоят вне габарита поезда', () => {
-  // Полуширина вагона 1,25 м, борта в модели шире; берём 1,6 м от шпал до крыши. Второе число — где предмет стоит от оси.
-  for (const [kind, off] of [['stand', 0], ['dwarf', 0], ['semaphore', -2.35], ['picket', -1.95], ['crossing', 0]] as const) for (const state of [0, 0.5, 1]) {
-    const g = MAKE[kind](), p = g.getAttribute('position'), a = g.getAttribute('aPart');
-    for (let i = 0; i < p.count; i++) {
-      let x = p.getX(i), y = p.getY(i); if (a.getX(i) > 2.5) { const t = a.getW(i) * state, u = x - a.getY(i), v = y - a.getZ(i); x = a.getY(i) + u * Math.cos(t) - v * Math.sin(t); y = a.getZ(i) + u * Math.sin(t) + v * Math.cos(t); }
-      assert.ok(Math.abs(x + off) >= 1.6 || y < 0.05 || y > 3.7, `${kind}, ход ${state}: x=${(x + off).toFixed(2)} y=${y.toFixed(2)}`);
-    }
+/** Борт вагона 1,25 м (data/train.json), крыша 3,55 м. Ближе GAP к борту ничего, станок стрелки ещё дальше. */
+const SIDE = 1.25, GAP = 0.4, ROOF = 3.7;
+/** Самое близкое к оси главного пути место: вбок от оси и вверх от рельса. Считаем только то, что на высоте вагона. */
+function nearest(d: WorldData, each: (hit: (x: number, y: number, z: number, r?: number) => void) => void): { side: number; y: number; s: number } {
+  const p: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }, best = { side: 1e9, y: 0, s: 0 };
+  each((x, y, z, r = 0) => { const s = nearestS(d.rail, x, z); if (s <= 0 || s >= railLength(d.rail)) return; railAt(d.rail, s, p); const up = y - p.y, side = Math.hypot(x - p.x, z - p.z) - r; if (up > 0.05 && up < ROOF && side < best.side) { best.side = side; best.y = up; best.s = s; } });
+  return best;
+}
+for (const n of chapters) test(`глава ${n}: весь путь свободен, до борта не меньше ${GAP} м`, (t) => {
+  const d = real(n), { track } = setup(d), low: string[] = [];
+  for (const kind of Object.keys(MAKE) as (keyof typeof MAKE)[]) {
+    const g = MAKE[kind](), p = g.getAttribute('position'), a = g.getAttribute('aPart'), list = track.things.filter((q) => q.kind === kind && !q.name.endsWith('-end')); if (!list.length) continue;
+    const b = nearest(d, (hit) => { for (const q of list) for (const state of kind === 'semaphore' || kind === 'stand' ? [0, 0.5, 1] : [0]) for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i), y = p.getY(i); const z = p.getZ(i), c = Math.cos(q.yaw), s = Math.sin(q.yaw); if (a.getX(i) > 2.5) { const w = a.getW(i) * state, u = x - a.getY(i), v = y - a.getZ(i); x = a.getY(i) + u * Math.cos(w) - v * Math.sin(w); y = a.getZ(i) + u * Math.sin(w) + v * Math.cos(w); }
+      if (y > ROOF + 1.5) continue; hit(q.x + c * x + s * z, q.y + y, q.z - s * x + c * z);
+    } });
+    const need = SIDE + (kind === 'stand' || kind === 'dwarf' ? 0.6 : GAP); t.diagnostic(`${kind} ×${list.length}: до борта ${(b.side - SIDE).toFixed(2)} м (s=${b.s.toFixed(0)}, y=${b.y.toFixed(2)})`); if (b.side < need) low.push(`${kind}: ${b.side.toFixed(2)} м от оси на s=${b.s.toFixed(0)}`);
   }
-  assert.ok(STAND.x >= 1.9);
+  // Предметы мира: стволы, пни, камни. Трава, папоротник и поросль поезду не помеха.
+  const soft = new Set(['fern', 'sapling']), o = nearest(d, (hit) => { for (let i = 0; i < d.count; i++) if (!soft.has(d.types[d.type[i]!]!)) hit(d.x[i]!, Math.max(d.y[i]!, 0) + 0.5, d.z[i]!, d.radius[d.type[i]!]! * d.scale[i]!); });
+  t.diagnostic(`предметы: до борта ${(o.side - SIDE).toFixed(2)} м (s=${o.s.toFixed(0)})`); if (o.side < SIDE + GAP) low.push(`предмет: ${o.side.toFixed(2)} м от оси на s=${o.s.toFixed(0)}`);
+  assert.deepEqual(low, []);
 });
+for (const n of chapters) for (const at of real(n).places) test(`глава ${n}: постройка ${at.id} не задевает поезд`, async (t) => {
+  const d = real(n), v = await shape(new URL(`../../../../assets/world/places/${at.id}.glb`, import.meta.url)), c = Math.cos(at.yaw), s = Math.sin(at.yaw);
+  const b = nearest(d, (hit) => { for (let i = 0; i < v.length; i += 3) hit(at.x + c * v[i]! + s * v[i + 2]!, at.y + v[i + 1]!, at.z - s * v[i]! + c * v[i + 2]!); });
+  t.diagnostic(`до борта ${(b.side - SIDE).toFixed(2)} м (s=${b.s.toFixed(0)}, y=${b.y.toFixed(2)})`);
+  // Настил платформы ниже пола вагона, с него шагают в дверь: ему нужна только щель. Сейчас она 3 см.
+  assert.ok(b.side >= SIDE + (at.id === 'platform' ? 0.02 : GAP), `${b.side.toFixed(2)} м от оси, y=${b.y.toFixed(2)}`);
+});
+/** Вершины модели в её метрах. Сжатие meshopt, координаты целые: распаковываем сами, картинок в node нет. */
+async function shape(file: URL): Promise<number[]> {
+  await MeshoptDecoder.ready; const b = readFileSync(file), n = b.readUInt32LE(12), bin = b.subarray(20 + n + 8), out: number[] = [], m = new Matrix4(), v = new Vector3();
+  interface Node { mesh?: number; children?: number[]; matrix?: number[]; translation?: [number, number, number]; rotation?: [number, number, number, number]; scale?: [number, number, number] }
+  interface View { extensions?: { EXT_meshopt_compression?: { byteOffset?: number; byteLength: number; byteStride: number; count: number; mode: string; filter?: string } } }
+  const j = JSON.parse(b.subarray(20, 20 + n).toString()) as { scene?: number; scenes: { nodes: number[] }[]; nodes: Node[]; meshes: { primitives: { attributes: { POSITION: number } }[] }[]; accessors: { bufferView: number; byteOffset?: number; componentType: number; count: number; normalized?: boolean }[]; bufferViews: View[] };
+  const walk = (i: number, up: Matrix4) => {
+    const q = j.nodes[i]!, w = q.matrix ? new Matrix4().fromArray(q.matrix) : new Matrix4().compose(new Vector3(...(q.translation ?? [0, 0, 0])), new Quaternion(...(q.rotation ?? [0, 0, 0, 1])), new Vector3(...(q.scale ?? [1, 1, 1]))); w.premultiply(up);
+    if (q.mesh !== undefined) for (const r of j.meshes[q.mesh]!.primitives) {
+      const a = j.accessors[r.attributes.POSITION]!, e = j.bufferViews[a.bufferView]!.extensions!.EXT_meshopt_compression!, raw = new Uint8Array(e.count * e.byteStride); MeshoptDecoder.decodeGltfBuffer(raw, e.count, e.byteStride, bin.subarray(e.byteOffset ?? 0, (e.byteOffset ?? 0) + e.byteLength), e.mode, e.filter ?? 'NONE');
+      const g = new DataView(raw.buffer), f = a.componentType === 5126, k = a.normalized ? (a.componentType === 5122 ? 32767 : 65535) : 1, get = (o: number) => (f ? g.getFloat32(o, true) : a.componentType === 5122 ? g.getInt16(o, true) / k : g.getUint16(o, true) / k), z = f ? 4 : 2;
+      assert.ok(f || a.componentType === 5122 || a.componentType === 5123, `тип координат ${a.componentType}`);
+      for (let c = 0; c < a.count; c++) { const o = (a.byteOffset ?? 0) + c * e.byteStride; v.set(get(o), get(o + z), get(o + z * 2)).applyMatrix4(w); out.push(v.x, v.y, v.z); }
+    }
+    for (const c of q.children ?? []) walk(c, w);
+  };
+  for (const i of j.scenes[j.scene ?? 0]!.nodes) walk(i, m); return out;
+}
 
 test('ветвь гладкая, проходит через свои точки и отходит от нуля', () => {
   const o = through([[0, 0], [14, 1.2], [28, 4.6], [46, 10.5, 0.331]]); for (const [u, w] of [[0, 0], [14, 1.2], [28, 4.6], [46, 10.5]] as const) assert.ok(Math.abs(o(u) - w) < 1e-6);

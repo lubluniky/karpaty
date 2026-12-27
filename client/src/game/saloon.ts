@@ -8,6 +8,7 @@ import { shared } from '../engine/shared.ts';
 import { Anim } from '../net/proto.gen.ts';
 import type { Glass, Pane } from '../world/glass/index.ts';
 import type { Art, MonsterView, PropView } from './art.ts';
+import { gather, type Whole } from './gather.ts';
 import { ease } from './math.ts';
 import type { FrameDef } from './train.ts';
 
@@ -19,7 +20,7 @@ const p = new Vector3();
 
 export class Saloon {
   readonly glow: Glow; /** Мигание поверх яркости ламп: им же гаснут блики. */ private readonly blink: Glow;
-  private readonly power = [1, 1]; private readonly things: PropView[] = []; private steam: Mesh | null = null;
+  private readonly power = [1, 1]; private readonly things: PropView[] = []; private readonly whole: Whole[] = []; private steam: Mesh | null = null;
   private lit = false; private level = 1;
   private ghost: MonsterView | null = null; private readonly pale: Light = { kind: 'point', pos: new Vector3(), color: 0x9fc4ff, intensity: 0, range: 2.4 };
   private pane: Pane | null = null; private t = 0; private long = 0; private breath = 0;
@@ -31,6 +32,9 @@ export class Saloon {
     this.put('clock', clock.at, Math.PI); this.put('tea', [TABLE.x, TABLE.y, TABLE.z], 0.9); this.steam = steam(); this.steam.position.copy(TABLE).y += 0.19; group.add(this.steam);
   }
   private put(kind: string, at: readonly number[], yaw: number): void { const v = this.art.createProp(kind); v.root.position.set(at[0]!, at[1]!, at[2]!); v.root.rotation.y = yaw; this.group.add(v.root); this.engine.reflects(v.root); this.things.push(v); }
+
+  /** Часы и стакан — по одному вызову каждый. Зовёт поезд, пока модели едут; true — собрано. */
+  build(): boolean { for (const v of this.things) if (!v.root.children.length) return false; for (const v of this.things) { const q = gather(v.root); if (q) this.whole.push(q); } return true; }
 
   /** Лампа номер no горит на k, 0–1. */
   lamp(no: number, k: number): void { if (no < 2) this.power[no] = k; }
@@ -88,7 +92,7 @@ export class Saloon {
     glass.shoot(e.renderer, e.scene);
     this.glow.level = a; this.blink.level = b; shadow.autoUpdate = auto; for (const o of off) o.visible = true;
   }
-  dispose(): void { this.engine.unlight(this.pale); this.ghost?.root.removeFromParent(); this.ghost?.dispose(); for (const v of this.things) v.dispose(); this.steam?.removeFromParent(); (this.steam?.material as ShaderMaterial | undefined)?.dispose(); this.room.env?.dispose(); }
+  dispose(): void { this.engine.unlight(this.pale); this.ghost?.root.removeFromParent(); this.ghost?.dispose(); for (const q of this.whole) { q.mesh.dispose(); (q.mesh.material as MeshStandardMaterial).dispose(); } for (const v of this.things) v.dispose(); this.steam?.removeFromParent(); (this.steam?.material as ShaderMaterial | undefined)?.dispose(); this.room.env?.dispose(); }
 }
 
 /** Пар над стаканом: одна карточка лицом к глазам. */
