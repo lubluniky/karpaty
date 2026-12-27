@@ -226,8 +226,11 @@ func (r *Rules) hang(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		e.Target = p.ID
 	}
 	if r.fear(e, m, s, dt) {
+		gone := m.Mode == modeFlee
 		r.fall(e)
-		m.back = true
+		if m.back = true; gone {
+			r.become(e, modeFlee)
+		}
 		return
 	}
 	if m.Knocks > 0 {
@@ -394,10 +397,13 @@ func (r *Rules) pass(e *game.Entity, m *Mon, d *monsterDef, x, to, speed, dt flo
 // in: inside. If nobody is aboard, it takes a seat and waits.
 func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	e.State |= monInside
-	r.fear(e, m, s, dt)
+	if r.fear(e, m, s, dt) && m.Mode != modeIn {
+		return
+	}
 	if m.Stun > 0 {
 		m.Stun -= dt
 		anim(e, proto.AnimStunned)
+		was := e.Z
 		if m.back && m.Stun < r.d.Passenger.BeamHold && r.g.Tick%2 == 0 { // back along the car
 			_, _, z := r.g.LocalOf(e.Frame, m.fx, r.g.Pose[e.Frame].Y, m.fz)
 			c := &r.d.train.Frames[e.Frame-1]
@@ -405,6 +411,9 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 			if to := clamp(e.Z+side(e.Z-z)*0.1, -lim, lim); r.doorsOpen(e.Frame, e.Z, to) && e.Frame != 1 {
 				r.g.SetFrame(e, e.Frame, clamp(e.X, -0.6, 0.6), e.Y, to)
 			}
+		}
+		if s.lit && r.g.Tick%2 == 0 && abs32(e.Z-was) < 0.01 {
+			r.cornered(e, m, 2*dt)
 		}
 		return
 	}
@@ -416,6 +425,9 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 			continue
 		}
 		l := abs32(r.along(o.Frame, o.Z) - me)
+		if r.away(o) { // nobody to play with here
+			continue
+		}
 		if hero(o).Down > 0 {
 			if _, _, drag := r.hunters(e, o.ID); drag > 0 || r.moving() {
 				continue
@@ -452,7 +464,9 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 		return
 	}
 	speed := d.Speed.Walk * 1.5
-	if s.lit {
+	if m.rush > 0 {
+		speed = d.Speed.Walk * 2.6
+	} else if s.lit {
 		speed *= 0.3
 	} else if r.lampNear(e) {
 		speed *= 0.7
@@ -462,6 +476,23 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 		return
 	}
 	r.pass(e, m, d, p.X, r.along(p.Frame, p.Z), speed, dt)
+}
+
+// cornered: the light on it and nowhere to go. That lasts a moment, then it breaks through the
+// light or throws itself out.
+func (r *Rules) cornered(e *game.Entity, m *Mon, dt float32) {
+	if m.corner += dt; m.corner < r.d.Passenger.Corner {
+		return
+	}
+	m.corner, m.Stun, m.back, m.Beam = 0, 0, false, 0
+	if r.roll(0.5) {
+		m.rush, m.Cool = 2.5, 0.2
+		r.emit(ev{what: proto.WhatScream, src: e.ID, at: e})
+		r.log("rush", nil)
+		return
+	}
+	r.fall(e)
+	r.become(e, modeFlee)
 }
 
 func abs32(v float32) float32 { return max(v, -v) }

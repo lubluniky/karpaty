@@ -129,6 +129,9 @@ type balance struct {
 		Grabbers, GrabbersFar      int
 		Hangs, LampFear            float32
 		LoseAt, Fade, Half, Far    float32
+		Away                       float32
+		Patience                   int
+		Corner                     float32 // seconds
 	}
 	World struct {
 		MaxMonsters, MaxItems, BuildMax int

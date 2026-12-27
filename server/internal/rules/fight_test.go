@@ -400,3 +400,41 @@ func TestNobodyIsStuck(t *testing.T) {
 		}
 	}
 }
+
+// A light in the face where there is no way back does not hold for ever: it breaks through or
+// throws itself out.
+func TestCorner(t *testing.T) {
+	rushed, left := 0, 0
+	for seed := range 12 {
+		g, r := newGame(t, int64(seed+1))
+		a := g.Enter("a", 0)
+		quiet(r)
+		tick(t, g, 0.2)
+		g.Put(a, 2, 0, 1.05, 0)
+		hero(a).Off = false
+		x, z := beside(g, 9, 0)
+		e := r.appear(modeCome, x, z)
+		r.g.SetFrame(e, 2, 0, 1.05, -3.9)
+		r.become(e, modeIn)
+		r.Log = func(what string, _ *game.Player) {
+			if what == "rush" {
+				rushed++
+			}
+		}
+		i := 0
+		for ; i < 12*game.Rate && e.Alive() && e.Frame != 0 && between(e, a.Entity) > 1.5; i++ {
+			hero(a).HP = 100
+			r.look(a.Entity, e.WX, e.WZ)
+			tick(t, g, 0.05)
+		}
+		if i == 12*game.Rate {
+			t.Fatalf("seed %d: it stands in the light, %+v", seed, mon(e))
+		}
+		if e.Frame == 0 {
+			left++
+		}
+	}
+	if rushed == 0 || left == 0 {
+		t.Fatalf("%d broke through, %d left", rushed, left)
+	}
+}

@@ -313,7 +313,9 @@ func (r *Rules) trainFar(x, z float32) float32 {
 
 // come: on foot, after somebody or to the train.
 func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
-	r.fear(e, m, s, dt)
+	if r.fear(e, m, s, dt) && m.Mode != modeCome {
+		return
+	}
 	if m.Stun > 0 {
 		if m.Stun -= dt; m.back && m.Stun < r.d.Passenger.BeamHold {
 			anim(e, proto.AnimFlee)
@@ -406,7 +408,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 }
 
 // lead moves a hero who does not walk by themselves.
-func (r *Rules) lead(p *game.Player, frame uint8, x, y, z float32) { r.g.Put(p, frame, x, y, z) }
+func (r *Rules) lead(p *game.Player, frame uint8, x, y, z float32) { r.g.Lead(p, frame, x, y, z) }
 
 // guarded: somebody on their feet is with the fallen, or raises them already.
 func (r *Rules) guarded(p *game.Player) bool {

@@ -9,7 +9,7 @@ import (
 
 // Those without a ticket. Owned by forge-ai. What a player can learn about them:
 //   - they come closer only while no light is on them and not both of you look;
-//   - the light holds one off, each time for less; an axe needs three blows, but one blow is
+//   - the light holds one off, each time later, and after some times it gives up; an axe needs three blows, but one blow is
 //     enough to throw them off the train;
 //   - a blow is seen and heard half a second before it falls;
 //   - they do not finish the fallen, they drag them away into the dark.
@@ -68,6 +68,8 @@ type Mon struct {
 	turn   float32 // the side of the prey it keeps to, radians in the world
 	px, pz float32 // where it was a second ago
 	stuck  float32
+	corner float32 // how long the light keeps it where there is no way back
+	rush   float32 // seconds it fears nothing
 	tries  int
 }
 
@@ -339,6 +341,11 @@ func (r *Rules) bold() float32 {
 
 // fear takes the light: true when it is too much and one starts back. Every time it takes longer.
 func (r *Rules) fear(e *game.Entity, m *Mon, s sight, dt float32) bool {
+	if m.rush > 0 {
+		m.rush -= dt
+		m.Beam = 0
+		return false
+	}
 	if !s.lit {
 		m.Beam = max(0, m.Beam-dt*0.7)
 		return false
@@ -353,6 +360,9 @@ func (r *Rules) fear(e *game.Entity, m *Mon, s sight, dt float32) bool {
 	m.fx, m.fz = s.by.WX, s.by.WZ
 	m.Nerve++
 	r.log("drove", s.by)
+	if m.Nerve > b.Patience { // enough: this one goes away, another will come
+		r.become(e, modeFlee)
+	}
 	return true
 }
 
@@ -457,7 +467,7 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 		}
 		return true
 	}
-	if m.Cool > 0 || far > d.Reach*0.7 || !level || s.lit && m.Nerve < 3 || hero(p).Down > 0 {
+	if m.Cool > 0 || far > d.Reach*0.7 || !level || s.lit && m.Nerve < 3 && m.rush <= 0 || hero(p).Down > 0 {
 		return false
 	}
 	for _, o := range r.mons { // one at a time: the other hand is raised when this one falls
