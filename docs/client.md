@@ -4,17 +4,19 @@
 
 | Папка | Ветка | Наружу |
 | --- | --- | --- |
-| `client/src/engine` (кроме `post`, `mood`) | `forge/engine` | `createEngine(canvas, opts)` → `Engine`; `shared`, туман, лампы, запечённый свет, KTX2 |
+| `client/src/engine` (кроме `post`, `mood`) | `forge/engine` | `createEngine(canvas, opts)` → `Engine`; `shared`, туман, лампы, запечённый свет |
+| `client/src/engine/textures.ts`, `vram.ts`, `tools/tex` | `forge/tex` | `textures(renderer)` → `load(path, { owner, priority })`, `ktx2(renderer)` для моделей, счёт видеопамяти. Как взять: [textures.md](textures.md) |
 | `client/src/engine/{post,mood}`, `sandbox/k1*` | `forge/look` | плёнка, цвет, настроения; кадры K1 |
 | `client/src/world/{index,data,terrain,collide,ground}.ts`, `tools/worldgen`, `assets/world` | `forge/land` | `loadWorld(глава)` → `World`, рельеф, путь, `nearestS(x, z)` |
 | `client/src/world/track`, `sandbox/track*` | `forge/track` | `createTrack(d)` → `Track`: рельсы, шпалы, насыпь; `stats` — свои вызовы и треугольники |
 | `client/src/world/places`, `assets/world/places`, `tools/places` | `forge/depot` | `createPlaces(places из chN.json)` → `System`: постройки, их лампы и помещения; `list[i].power` гасит свет места. Стены, полы и точки worldgen берёт из `<id>.json` |
 | `client/src/world/flora` | `forge/flora` | ели, подлесок, камни; `setObject(i, state, hp)`, `hit(i)` |
 | `client/src/world/{sky,weather,air}` | `forge/sky` | небо, луна, туман и лучи, дождь |
-| `client/src/world/{glass,wet}` | `forge/glass` | `createGlass({ panes, min, max })` → стекло всех окон вагона одним вызовом: `rain`, `speed`, `steam`, `inside`, `touch`, `palm`, `crack`, `shut`, `shoot` |
+| `client/src/world/{glass,wet}` | `forge/glass` | `createGlass({ panes, min, max })` → стекло всех окон вагона одним вызовом: `rain`, `speed`, `steam`, `inside`, `touch`, `palm`, `crack`, `shut`, `shoot`; `wet(material, { porous, puddles, local })` и `wetness.follow(dt, weather.now.rain)` — мокрое поверх любого материала; `createDrips` — капель с крыши и веток |
 | `client/src/ui`, `client/src/input`, `data/i18n/{uk,ru}/ui.json` | `forge/ui` | `createUi`, `createInput` |
 | `client/src/game`, `client/src/main.ts` | `forge/play` | первое лицо, руки, поезд в мире, луч взаимодействия, сборка целого |
 | `tools/qa`, `docs/qa`, `client/src/bench` | `forge/qa` | обход, бот-пара, `?bench=1` |
+| `client/src/platform`, `tools/qa/webkit`, `docs/qa/safari.md` | `forge/webkit` | Safari: `keepAudio`, `keepAwake`, `lockPage`, `onTouchesLost`, `watchView`, `slowJs` |
 | `client/src/net` | forge-lead | `Net`, `railAt(s)` в `net/rail.ts` |
 | `client/src/{art,audio}` | montage | `createTrain`, `createHands`, `createPartner('mustard'\|'navy')`, `createMonster('faceless')`, `createProp(id)`, звук |
 
@@ -46,7 +48,7 @@
 - **Туман** движок ставит заменой `ShaderChunk.fog_*`: материалу достаточно `fog: true` (по умолчанию), своему `ShaderMaterial` — `fog: true`, `uniforms: {...fogUniforms(), …}` и тех же include. Искрам и прочему сложению — `defines: {FOG_ADD: ''}`.
 - **Материалы** `MeshStandardMaterial` из настоящих сканов CC0, вдали `MeshLambertMaterial`. Своё — через `onBeforeCompile` и `customProgramCacheKey`. Источник каждого скана — в `assets/LICENSES.md`, на диске KTX2.
 - **Плёнка и настроения.** `createPost({ air })` из `engine/post`: `look` (виньетка, зерно, свечение), `glass` (мокрое стекло), `setBrightness(0…1)` — ползунок яркости для игрока, 0,5 по умолчанию, поднимает только тени. `setMood(engine, 'forest' | 'fog' | 'rain' | 'village' | 'tunnel' | 'snow' | 'terminus' | 'dawn', доля)` из `engine/mood`: доля 0…1 плавно уводит от того, что было. Обзор по вертикали: iPad 70°, телефон (стороны шире 1,8) 54°, иначе люди вдали мельче 30 точек.
-- **Цвет.** Сцена рисуется в буфер половинной точности, тон и плёнка один раз в `post`. Свечение — яркостью больше 1.
+- **Цвет.** Сцена рисуется в буфер R11G11B10 (без альфы и без отрицательных чисел; где не умеют — половинная точность), тон и плёнка один раз в `post`. Свечение — яркостью больше 1.
 - **Руки** — `engine.hold(root)`, координаты в осях камеры: свой угол 50° и своя полоска глубины прямо в шейдере, стены не протыкают, лишнего прохода и второй камеры нет. Снять — `engine.drop(root)`.
 - **Отражения** — `engine.reflects(root)` для блестящего, `engine.capture(точка)` снимает окружение на загрузке, для комнаты кладётся в `room.env`.
 - **Общие униформы** — только `client/src/engine/shared.ts`, копий не заводить.
@@ -55,10 +57,15 @@
 
 - **Кадр:** `input.update` → `net.update` → игра → системы мира → `updateArt` → `ui.update` → отрисовка.
 - **Песочница** ставит `document.documentElement.dataset.ready = '1'`, когда кадр готов, и кладёт `globalThis.karpaty = { engine }`: так его находит `tools/shot.mjs --stats`.
+- **Адрес для проверки:** `index.html?fake=1&auto=1&spot=wagon|cab|forest`. `auto=1` обязателен: он сам заполняет билет. Без него открыт стартовый экран, героя в мире ещё нет, и `spot` ни на что не влияет: все три кадра одинаковые, так задумано.
 - **Снимки** на настоящей видеокарте: `tools/qa/gpu.sh <имя> "страница|файл.png|флаги"`. `tools/shot.mjs` сам ставит `q=high` и `dpr`, отмена `--auto`.
-- **Числа** по закреплённым точкам с остановленным временем: `tools/qa/walk.mjs`, утечки `tools/qa/leaks.mjs`, беды `docs/qa/issues.md`, замер на устройстве `docs/qa/bench.md`. Проверка ставит героя через `karpaty.game.hero.place` и `karpaty.net.state.train`: меняешь их, скажи forge-2-qa.
+- **Числа** по закреплённым точкам с остановленным временем: `tools/qa/walk.mjs`, утечки `tools/qa/leaks.mjs`, проход главы двумя ботами на настоящем сервере `tools/qa/pair.mjs` (полминуты), беды `docs/qa/issues.md`, замер на устройстве `docs/qa/bench.md`. Проверка ставит героя через `karpaty.game.hero.place` и `karpaty.net.state.train`: меняешь их, скажи forge-2-qa.
 - **На части** (вызовы / тысячи треугольников, вместе с тенью): земля и путь 25/80, лес 50/180, воздух и погода 12/15, поезд, руки, люди и монстры 45/110, обработка и запас 18/15. Всего 150/400, видеопамять 250 МБ.
 - **Строки интерфейса** — `data/i18n/{uk,ru}/ui.json`, сюжет рядом своими файлами.
 - **Управление:** `createInput(document.body)` — корень должен содержать и холст, и `#ui`: кнопки рисует интерфейс, нажатия по `data-act` читает управление. `crouch` — готовое состояние, `light` и `dodge` — один кадр. `input.aim` (0–1) ставит игра, когда прицел на цели: обзор пальцем мягче. `input.look`, `input.leftHanded` и `input.enabled = !ui.busy` ставит игра из `ui.settings`. На `<html data-input>` лежит, чем играют: `touch`, `keys`, `pad`.
 - **Интерфейс:** `onBuild(recipe)` — выбрали постройку в крафте. В `Settings` есть `fov`, `bob`, `brightness`. Слова действий `act.*` — в `ui.json`.
+- **Старт:** `onStart(name, hero, fig)`: куртка и фигура выбираются отдельно, `fig` нужно передать в `net.connect`. Помнит `localStorage kin.me`.
+- **Окна:** `ui.busy` истинно, пока открыты билет, пауза, настройки, загрузка, обрыв связи или телефон стоит вертикально; отдельно спрашивать не надо. Пауза шлёт `Do.pause` (n 1 или 0) и сама не останавливает мир: он стоит, когда на паузе все, кто в сети (`world.paused`). После обрыва связи открытая пауза просит снова. `ui.loading(part, key)` ниже 1 закрывает игру, ключ `ui.loading.failed` показывает «обнови страницу». Экран «оба упали» интерфейс включает сам по биту `heroDown`. Образец яркости светлеет по кривой `setBrightness` (`gain` в `windows.ts`): меняешь одну, поправь другую.
+- **Билет, рецепт, очередь (`aids.ts`):** клавиша B и кнопка вверху шлют `Do.equip` с ячейкой своей половины, второй раз — с прежней вещью. Предмет в руке рисует игра, строки с него — интерфейс, вторая половина строк проступает, когда напарник рядом показал свою (бит `heroTicket` у обоих, ближе 2,6 м). Карточка щита висит, пока открыто задание `*.windows`. Чья очередь, интерфейс видит сам по билетам и посадке, остальное присылает сервер: `hint.your_turn`, `hint.mate_turn`.
+- **Сумка (`bag.ts`):** Tab, I или кнопка. Крафт шлёт `Do.craft`, постройка зовёт `onBuild(номер рецепта)`, сундук открывается сам по записке `crate`.
 - **Проверка интерфейса:** `node client/src/ui/check.mjs` и снимки `node client/src/ui/shots.mjs out/ui` на готовой `dist/`.

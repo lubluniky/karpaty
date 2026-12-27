@@ -10,10 +10,14 @@ await new Promise((r) => srv.once('listening', r));
 const sizes = { ipad: [1194, 834, ''], iphone: [912, 420, '&notch=1'] };
 const views = {
   'start': 's=start&name=ОЛЕНА&hero=0', 'start-blue': 's=start&name=МАКС&hero=1', 'start-empty': 's=start&name=',
+  'pause': 's=pause&mate=Максим', 'pause-off': 's=pause&mate=Максим&off=1', 'settings': 's=settings', 'help': 's=help', 'help-keys': 's=help&input=keys', 'bright': 's=start&name=ОЛЕНА&first=1&go=1', 'load': 's=load', 'failed': 's=failed',
+  'lost': 's=lost', 'long': 's=long', 'taken': 's=hero_taken', 'version': 's=version', 'replaced': 's=replaced', 'end': 's=end', 'clock': 's=clock',
+  'bag': 's=bag&kit=1', 'bag-pick': 's=bag&kit=1&pick=6&mate=Максим', 'crate': 's=crate&kit=1', 'ticket': 's=calm&kit=1&ticket=1&mate=Максим', 'ticket-both': 's=calm&kit=1&ticket=2&hero=1&mate=Максим', 'card': 's=calm&kit=1&card=1', 'card-keys': 's=calm&kit=1&card=1&input=keys',
   'hud-calm': 's=calm&mate=Максим', 'hud-bad': 's=bad&mate=Максим', 'hud-keys': 's=calm&input=keys',
 };
 const jobs = []; for (const [v, q] of Object.entries(views)) for (const [d, [w, h, x]] of Object.entries(sizes)) for (const l of ['uk', 'ru']) { const n = `${v}-${d}-${l}`; if (!only || only.split(',').some((o) => n.includes(o))) jobs.push([n, `${q}${x}&lang=${l}`, w, h]); }
+if (!only || 'turn-iphone-uk'.includes(only)) for (const l of ['uk', 'ru']) jobs.push([`turn-iphone-${l}`, `s=calm&lang=${l}`, 420, 912]);
 const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox'] }); mkdirSync(out, { recursive: true }); let bad = 0;
-const run = async () => { for (let j; (j = jobs.shift());) { const [n, q, width, height] = j, c = await b.newContext({ viewport: { width, height }, deviceScaleFactor: 2 }), p = await c.newPage(); p.on('pageerror', (e) => { bad = 1; console.log(n, e.message); }); p.on('console', (m) => { if (m.type() === 'error') { bad = 1; console.log(n, m.text()); } });
-  await p.goto(`http://127.0.0.1:${srv.address().port}/sandbox/ui.html?${q}`); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 30000 }); await p.waitForTimeout(1300); await p.screenshot({ path: `${out}/${n}.png` }); await c.close(); } };
-await Promise.all([run(), run(), run(), run()]); await b.close(); srv.close(); console.log('готово, ошибок:', bad); process.exit(bad);
+const run = async () => { for (let j; (j = jobs.shift());) { const [n, q, width, height] = j, c = await b.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: n.startsWith('turn') }), p = await c.newPage(); p.on('pageerror', (e) => { bad = 1; console.log(n, e.message); }); p.on('console', (m) => { if (m.type() === 'error') { bad = 1; console.log(n, m.text()); } });
+  await p.goto(`http://127.0.0.1:${srv.address().port}/sandbox/ui.html?${q}`); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 30000 }); if (q.includes('go=1')) await p.click('.start .go'); await p.waitForTimeout(q.includes('s=end') ? 3600 : q.includes('s=clock') ? 4300 : 1300); await p.screenshot({ path: `${out}/${n}.png` }); await c.close(); } };
+await Promise.all(Array.from({ length: 6 }, run)); await b.close(); srv.close(); console.log('готово, ошибок:', bad); process.exit(bad);

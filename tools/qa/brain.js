@@ -1,0 +1,97 @@
+// Мозг бота в странице игры. Читает задания, ходит клавишами (KeyW), смотрит туда, куда идёт, просит сервер теми же запросами, что и человек.
+// Ставится через page.evaluate; состояние для скрипта — в globalThis.bot. План взят у бота правил (server/internal/rules/bot_test.go).
+globalThis.startBrain = async (first, meek = false) => {
+  const z = globalThis.karpaty, h = z.game.hero, s = z.net.state, get = (f) => fetch(`./data/${f}.json`).then((r) => r.json());
+  const [train, objects, recipes, items] = await Promise.all(['train', 'objects', 'recipes', 'items'].map(get));
+  const Do = { attack: 0, use: 1, pick: 2, work: 3, craft: 4, equip: 7, eat: 9, revive: 10, talk: 12, light: 13, throttle: 14, brake: 15, stoke: 16, door: 18 };
+  const bot = (globalThis.bot = { job: '', places: 0, downs: 0, hits: 0, acts: 0, alive: true });
+  z.net.on('place', () => { if (!wasDown) bot.places++; }); // упавшего тащат в лес: это не возврат на место
+  let next = 0, now = 0, tree = -1, barred = new Map(), key = false, lastX = 0, lastZ = 0, stuckAt = 0, dodge = 0, wasDown = false;
+  const press = (on) => { if (on === key) return; key = on; window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyW', key: 'w', bubbles: true })); };
+  const act = (a, pause = 0.6) => { if (now < next) return false; next = now + pause; bot.acts++; z.net.act(a); return true; };
+  const all = () => [...s.entities.values()], find = (n, f) => all().find((e) => e.typeName === n && (!f || f(e))), me = () => s.entities.get(s.me), mate = () => all().find((e) => e.kind === me()?.kind && e.id !== s.me);
+  const count = (n) => s.self.slots.reduce((k, q) => k + (s.items[q.item] === n ? q.n : 0), 0), held = () => s.items[s.self.held] ?? '';
+  const hold = (n) => { if (held() === n) return true; const i = s.self.slots.findIndex((q) => q.n > 0 && s.items[q.item] === n); if (i >= 0) act({ do: Do.equip, n: i }, 0.4); return false; };
+  const world = (f, x, zz) => { const p = s.frames[f], c = Math.cos(p.yaw), n = Math.sin(p.yaw); return [p.x + x * c + zz * n, p.z - x * n + zz * c]; };
+  const go = (x, zz) => { let yaw = Math.atan2(x - h.x, zz - h.z); if (dodge > now) yaw += 1.1; h.yaw = yaw; h.pitch = -0.05; press(true); };
+  const look = (e) => { const yaw = Math.atan2(e.wx - h.at.x, e.wz - h.at.z); h.yaw = yaw - (h.frame ? s.frames[h.frame].yaw : 0); };
+  const openAhead = (zz) => { const d = all().find((e) => e.typeName === 'door' && e.frame === h.frame && !(e.state & 6) && Math.abs(e.x) < 0.5 && (e.z - h.z) * (e.z - zz) < 0 && Math.abs(e.z - h.z) < 1.3); if (d) act({ do: Do.door, id: d.id }, 0.8); };
+  /** Дойти до места в системе frame. true — на месте. */
+  const step = (frame, x, zz, near) => {
+    if (h.hop >= 0) { press(false); return false; }
+    if (h.frame === frame) {
+      if (Math.hypot(x - h.x, zz - h.z) <= near) { press(false); return true; }
+      if (frame) { openAhead(zz); if (Math.abs(zz - h.z) > 0.5 && Math.abs(h.x) > 0.22) go(0, h.z + Math.sign(zz - h.z) * 0.25); else if (Math.abs(zz - h.z) > 0.3) go(0, zz); else go(x, zz); } else go(x, zz);
+      return false;
+    }
+    if (h.frame && frame) { const dir = frame > h.frame ? -1 : 1, end = dir * train.frames[h.frame - 1].len / 2; openAhead(end); if (Math.abs(h.x) > 0.22) go(0, h.z + dir * 0.25); else go(0, end); return false; }
+    // На поезд или с него: ближайшая подножка к цели.
+    const [tx, tz] = frame ? world(frame, x, zz) : [x, zz]; let best = null, bd = 1e9;
+    for (let f = 1; f <= train.frames.length; f++) { if (h.frame && f !== h.frame) continue; if (frame === 1 && f !== 1) continue; for (const q of train.frames[f - 1].steps) { const [wx, wz] = world(f, q.x, q.z), l = Math.hypot(wx - h.at.x, wz - h.at.z) + Math.hypot(wx - tx, wz - tz); if (l < bd) { bd = l; best = { f, q, wx, wz }; } } }
+    if (!best) return false;
+    if (!h.frame) { if (h.canLeap && h.leap.kind === 'board' && h.leap.frame === best.f) { press(false); h.jump(s.frames); } else go(best.wx, best.wz); return false; }
+    if (Math.abs(s.train.v) > 1) { press(false); return false; }
+    const [ix, iz] = best.q.to; if (h.canLeap && h.leap.kind === 'alight' && Math.hypot(h.x - ix, h.z - iz) < 0.6) { press(false); h.jump(s.frames); return false; }
+    openAhead(iz); if (Math.abs(iz - h.z) > 0.4) { if (Math.abs(h.x) > 0.22) go(0, h.z + Math.sign(iz - h.z) * 0.25); else go(0, iz); } else go(ix, iz); return false;
+  };
+  const use = (e, near = 0.5, what = Do.use, x = e.x * 0.35) => { if (step(e.frame, e.frame ? x : e.x, e.z, e.frame ? near : near + 0.7)) { look(e); return act({ do: what, id: e.id }, 0.8); } return false; };
+
+  const cut = () => {
+    hold('axe'); const [cx, cz] = world(2, 0, 0), q = { x: 0, y: 0, z: 0 };
+    if (tree < 0 || s.objects.get(tree)?.state) {
+      tree = -1; let far = 1e9;
+      for (let r = 4; r < 46 && far > 1e8; r += 7) for (let a = first ? 0 : Math.PI; a < (first ? 0 : Math.PI) + 6.28; a += 0.3) { const i = z.world.nearestObject(cx + Math.sin(a) * r, cz + Math.cos(a) * r, 3); if (i < 0 || (barred.get(i) ?? 0) > now || s.objects.get(i)?.state) continue; const o = objects[z.world.objectType(i)] ?? objects.objects?.[z.world.objectType(i)]; if (o?.act !== 'chop' || o.gives !== 'wood') continue; z.world.objectPos(i, q); const l = Math.hypot(q.x - h.at.x, q.z - h.at.z) + ((i & 1) === (first ? 0 : 1) ? 0 : 4); if (l < far) { far = l; tree = i; } }
+      if (tree < 0) { press(false); return; }
+    }
+    z.world.objectPos(tree, q); if (step(0, q.x, q.z, 1.55)) { look({ wx: q.x, wz: q.z }); act({ do: Do.work, obj: tree }, 0.75); }
+  };
+  const fight = () => {
+    let foe = null, d = 6; for (const e of all()) { if (e.kind !== 2 || (e.anim & 127) === 11 || (e.anim & 127) === 20) continue; const l = Math.hypot(e.wx - h.at.x, e.wz - h.at.z) * (e.frame === h.frame ? 1 : 1.8); if (l < d) { d = l; foe = e; } }
+    if (!foe || (foe.frame !== h.frame && d > 3.2) || (!h.frame && d > 4)) return false;
+    if (count('axe')) hold('axe'); else hold('flashlight'); look(foe);
+    if (d < 2.1) { press(false); if (act({ do: Do.attack, id: foe.id, yaw: h.yaw }, 0.75)) bot.hits++; } else if (foe.frame === h.frame) go(foe.x, foe.z); else press(false);
+    bot.job = `бой ${d.toFixed(1)}`; return true;
+  };
+  const stoke = (want) => {
+    const box = find('woodbox'), fuel = count('wood') + (box?.value ?? 0);
+    if (s.train.v < 0.1 && (bot.short || !fuel)) { bot.short = count('wood') < 10; if (bot.short) return cut(); }
+    if (step(1, 0, -1.7, 0.4) && s.train.fire <= want) act({ do: Do.stoke }, 1.4);
+  };
+  const fill = () => { const b = find('woodbox'); if (b && step(1, 0, -2.4, 0.5)) act({ do: Do.use, id: b.id }, 1.2); };
+  const bare = (id) => id.replace(/^ch\d+\./, ''), q = (id) => s.quests.find((x) => bare(x.id) === id && !x.done);
+  const plan = () => {
+    const m = mate(), list = s.quests.filter((x) => !x.done), at = list[0]; if (!m) { press(false); bot.job = 'жду напарника'; return; }
+    if (m.state & 2) { bot.job = 'поднимаю'; if (step(m.frame, m.x, m.z, 1.1)) { look(m); act({ do: Do.revive, id: m.id }, 6); } return; }
+    if (!meek && fight()) return;
+    if (s.self.hp < 55 && count('bandage')) act({ do: Do.eat, item: s.items.indexOf('bandage') }, 1);
+    // Сервер не начнёт главу, пока оба не скажут «вижу игру». Если клиент промолчал три секунды, говорим за него и записываем это как беду.
+    if (!at) { bot.job = 'заданий нет'; press(false); if (!bot.seen && !bot.nudged && now - born > 3) { bot.nudged = true; z.net.act({ do: 19 }); } return; } bot.seen = true; bot.job = `${bare(at.id)}.${at.step}`; let w;
+    if ((w = q('wake'))) { const t = first ? 'ticket_left' : 'ticket_right'; if (w.step === 0) { const e = find(t) ?? all().find((x) => x.typeName.startsWith('ticket') && x.kind === 3); if (e && !s.self.slots.some((x) => x.n && s.items[x.item].startsWith('ticket'))) use(e, 0.45); else press(false); } else { const mine = s.items.find((n, i) => n.startsWith('ticket') && s.self.slots.some((x) => x.n && x.item === i)); if (mine) hold(mine); if (step(m.frame, m.x, m.z, 1.3)) look(m); } return; }
+    if (q('radio')) { const r = find('radio'); if (r && step(1, first ? -0.3 : 0.3, -1.7, 0.45) ) { look(r); act({ do: Do.talk, id: r.id }, 3); } return; }
+    if (q('axe')) { const e = find('axe'); if (e && first) use(e, 0.5); else press(false); return; }
+    if (q('wood')) return cut();
+    if ((w = q('windows'))) {
+      if (!first) return count('wood') ? fill() : step(2, 0, 2, 0.8);
+      if (w.step === 0) { const e = find('nails'); if (e) use(e, 0.5); else press(false); return; }
+      if (count('plank') < 2) { if (step(3, 0.2, 1.6, 0.4)) act({ do: Do.craft, n: s.recipes.indexOf('plank') }, 1.5); return; }
+      const e = find('window', (x) => x.frame === 2 && !(x.state & 8)); if (e) use(e, 0.45, Do.use, e.x * 0.5); return;
+    }
+    if (q('steam')) return first ? stoke(65) : count('wood') ? fill() : step(2, 0, 2, 0.8);
+    if ((w = q('depart')) && w.step === 0) { if (first) return stoke(65); const b = find('handbrake'); if (b && step(3, 0, -4.8, 0.45)) { look(b); act({ do: Do.use, id: b.id }, 1.5); } return; }
+    if (q('tree')) {
+      if (first && !count('saw')) { const e = find('saw'); if (e) use(e, 0.5, Do.use, 0.2); else bot.job = 'пилы нет'; return; }
+      const t = find('fallen_tree'); if (!t) return; if (step(0, t.wx + (first ? 1.4 : -1.4), t.wz, 0.5)) { look(t); act({ do: Do.use, id: t.id }, 2.5); } return;
+    }
+    if (first) { const t = s.train, r = find('throttle'); if (t.throttle === 0 && t.pressure > 48 && m.frame) { if (step(1, 0.3, -1.8, 0.35)) act({ do: Do.throttle, id: r?.id, n: 100 }, 2); return; } return stoke(60); }
+    step(2, 0, h.frame === 2 ? 2.4 * Math.sin(now / 9) : 2, 0.6);
+  };
+  let born = 0;
+  const beat = () => {
+    if (!bot.alive) { press(false); return; } requestAnimationFrame(beat); now = performance.now() / 1000; born ||= now; const m = me(); if (s.link !== 'open' || !z.game.placed || !m) { press(false); return; }
+    const down = (m.state & 2) !== 0; if (down && !wasDown) bot.downs++; if (!down && wasDown) bot.ups = (bot.ups ?? 0) + 1; wasDown = down; if (down) { press(false); return; }
+    // Упёрся: полсекунды в сторону; дерево, к которому не пройти, откладываем.
+    if (key && Math.hypot(h.x - lastX, h.z - lastZ) < 0.25) { if (now - stuckAt > 1.2) { dodge = now + 0.6; stuckAt = now; bot.stuck = (bot.stuck ?? 0) + 1; if (bot.stuck % 5 === 0 && tree >= 0) { barred.set(tree, now + 60); tree = -1; } } } else { lastX = h.x; lastZ = h.z; stuckAt = now; }
+    try { plan(); } catch (e) { bot.error = String(e.stack ?? e).slice(0, 300); }
+  };
+  void recipes; void items; requestAnimationFrame(beat);
+};

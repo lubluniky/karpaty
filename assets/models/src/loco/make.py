@@ -18,12 +18,17 @@ def cull():
     """Убрать грани, которых не видно ни из кабины, ни с подножек, ни через окна: изнанка листов, спрятанное за котлом, низ ящиков."""
     from mathutils.bvhtree import BVHTree; import random, bmesh; t = time.time(); r = random.Random(5); st = [o for o in OBJ if not o["node"] and not o.name.startswith("glass")]; V, F = [], []
     for o in st: k = len(V); V += [v.co.copy() for v in o.data.vertices]; F += [[i + k for i in p.vertices] for p in o.data.polygons]
-    tree = BVHTree.FromPolygons(V, F); u = r.uniform; P = [(u(-1.0, 1.0), u(1.7, 3.12), u(-3.15, -1.35)) for _ in range(170)] + [(u(-.6, .6), u(1.15, 1.7), u(-2.4, -1.3)) for _ in range(50)] + [(s * u(1.25, 2.6), u(1.5, 2.9), u(-2.4, -1.0)) for s in (1, -1) for _ in range(22)] + [(u(-.4, .4), u(1.5, 2.9), u(-4.4, -3.4)) for _ in range(20)] + [(s * u(.62, 1.04), u(2.2, 2.9), u(-.9, -.4)) for s in (1, -1) for _ in range(12)]; r.shuffle(P); P = [B(p) for p in P]; cut = tot = 0
+    tree = BVHTree.FromPolygons(V, F); HEART = B((0, 2.1, -2.1)); u = r.uniform; P = [(u(-1.0, 1.0), u(1.7, 3.12), u(-3.15, -1.35)) for _ in range(170)] + [(u(-.6, .6), u(1.15, 1.7), u(-2.4, -1.3)) for _ in range(50)] + [(s * u(1.25, 2.6), u(1.5, 2.9), u(-2.4, -1.0)) for s in (1, -1) for _ in range(22)] + [(u(-.4, .4), u(1.5, 2.9), u(-4.4, -3.4)) for _ in range(20)] + [(s * u(.62, 1.04), u(2.2, 2.9), u(-.9, -.4)) for s in (1, -1) for _ in range(12)]; r.shuffle(P); P = [B(p) for p in P]; cut = tot = 0
     for o in st:
         if o.name.startswith("glow"): continue
         me = o.data; dead = []
         for p in me.polygons:
-            n, c, tot = p.normal, p.center, tot + 1; Q = [c] + [c.lerp(me.vertices[i].co, .82) for i in p.vertices][:8]; ok = False
+            n, c, tot = p.normal, p.center, tot + 1
+            if o.name.startswith("plate") and o["m"].startswith("enamel") and n.dot(HEART - c) > .05: continue      # обшивка внутрь кабины остаётся вся: щель за трубой лучи пропускают
+            vs = [me.vertices[i].co for i in p.vertices]; Q = [c] + [c.lerp(v, .82) for v in vs][:8]; ok = False
+            # у большой грани край может выглядывать из-за трубы: точки по ней через 6 см
+            for a, b in zip(vs, vs[1:] + vs[:1]):
+                m = min(12, int(max((a - c).length, (b - c).length) / .06)); Q += [c + (a - c) * (i / m) + (b - c) * (j / m) for i in range(m + 1) for j in range(m + 1 - i) if 0 < i + j] if m > 1 else []
             for e in P:
                 if n.dot(e - c) < 1e-4: continue
                 for q in Q:
