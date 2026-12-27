@@ -29,13 +29,14 @@ type Rules struct {
 	tree    *game.Entity // across the rails
 	gauges  struct{ fire, steam, water, throttle, brake, hand, radio, whistle, headlight *game.Entity }
 
-	beams  [2]beam
-	count  tally
-	near   []spot
-	quest  []proto.Quest
-	worked float64 // when somebody last did a thing: cut, took, built, stoked
-	turnAt float64 // when to tell again whose turn it is
-	talker talker
+	beams   [2]beam
+	count   tally
+	near    []spot
+	quest   []proto.Quest
+	worked  float64 // when somebody last did a thing: cut, took, built, stoked
+	turnAt  float64 // when to tell again whose turn it is
+	turnFor string  // the step it was told for
+	talker  talker
 
 	// Mate: somebody who is here alone gets a friend, played by the server. Set it before the game.
 	Mate   bool
