@@ -172,9 +172,11 @@
 | [177045](https://freesound.org/s/177045/) | Log Split | Veridiansunrise | CC0 |
 | [182359](https://freesound.org/s/182359/) | MrM_Gas_Steam_Escape.wav | mrmccormack | CC0 |
 | [187136](https://freesound.org/s/187136/) | BodyFall.wav | 000600 | CC0 |
+| [187381](https://freesound.org/s/187381/) | Foley Snow Footsteps .wav | jamesrodavidson | CC0 |
 | [202271](https://freesound.org/s/202271/) | breathing | dragdark | CC0 |
 | [203175](https://freesound.org/s/203175/) | Jacobite Steam Train.wav | BenNevis | CC0 |
 | [209772](https://freesound.org/s/209772/) | Metal Boom | Johnnyfarmer | CC0 |
+| [231852](https://freesound.org/s/231852/) | Walk Snow | alegemaate | CC0 |
 | [234735](https://freesound.org/s/234735/) | oven door 1.wav | FenrirFangs | CC0 |
 | [238494](https://freesound.org/s/238494/) | 6_veryheavybreath.wav | mariiao2 | CC0 |
 | [238495](https://freesound.org/s/238495/) | 5_Heavy_Breath.wav | mariiao2 | CC0 |
@@ -250,6 +252,7 @@
 | [421134](https://freesound.org/s/421134/) | Footstep_Metal_1.wav | GiocoSound | CC0 |
 | [421147](https://freesound.org/s/421147/) | Footstep_Metal_Crouch_1.wav | GiocoSound | CC0 |
 | [421791](https://freesound.org/s/421791/) | Walking through leaves | markbolden | CC0 |
+| [422630](https://freesound.org/s/422630/) | Steps on snow passing by | Aurelon | CC0 |
 | [422687](https://freesound.org/s/422687/) | footsteps on metal floor.wav | niamhd00145229 | CC0 |
 | [423355](https://freesound.org/s/423355/) | Train Rythms_2.wav | troycavas | CC0 |
 | [423356](https://freesound.org/s/423356/) | Train Rythms_1.wav | troycavas | CC0 |
