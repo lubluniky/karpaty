@@ -66,11 +66,10 @@ class Spot implements Place {
     if (this.state) return; this.state = 1;
     const url = `${base}world/places/${this.id}`, r = await fetch(`${url}.json`);
     if (!r.ok) { console.warn(`место ${this.id}: файла нет`); return; }
-    const f = await r.json() as PlaceFile, [lm, signs, train, g] = await Promise.all([texture(`world/places/${f.model ?? this.id}-lm.ktx2`), texture(`world/places/${f.signs ?? 'signs'}.ktx2`), surfaces('train'), shape(`${base}world/places/${f.model ?? this.id}.glb`)]);
-    this.power *= f.power ?? 1; lm.anisotropy = 1;
-    const own = (k: string) => g.children.some((n) => n.name.startsWith(k)) ? surfaces(k) : null, [world, deep] = await Promise.all([own('world'), own('deep')]); // набор, из которого здесь ничего не сделано, не грузим: world — 16,7 МБ видеопамяти
+    const f = await r.json() as PlaceFile, [lm, signs, train, world, g] = await Promise.all([texture(`world/places/${f.model ?? this.id}-lm.ktx2`), texture(`world/places/${f.signs ?? 'signs'}.ktx2`), surfaces('train'), surfaces('world'), shape(`${base}world/places/${f.model ?? this.id}.glb`)]);
+    this.power *= f.power ?? 1; const deep = g.children.some((n) => n.name.startsWith('deep')) ? await surfaces('deep') : null; lm.anisotropy = 1;
     const o = { lightMap: lm, scale: f.scale, wet: f.wet ?? 0, rain: (f.wet ?? 0) > 0.2 ? 0.45 : 0 }, mats: Record<string, () => MeshStandardMaterial> = {
-      train: () => surfaceMaterial(train, o), ...(world && { world: () => surfaceMaterial(world, o) }), ...(deep && { deep: () => surfaceMaterial(deep, o) }), text: () => paper(signs, lm, f.scale),
+      train: () => surfaceMaterial(train, o), world: () => surfaceMaterial(world, o), ...(deep && { deep: () => surfaceMaterial(deep, o) }), text: () => paper(signs, lm, f.scale),
       glow: ember,
       glass: () => new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false }),
     };
