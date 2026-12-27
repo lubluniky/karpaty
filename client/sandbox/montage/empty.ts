@@ -47,6 +47,6 @@ const eye = spot(vec('eye', '0,1.7,40')), at = spot(vec('at', '0,1.9,0')), dir =
 camera.fov = num('fov', 62); camera.near = 0.05; camera.updateProjectionMatrix();
 engine.light({ kind: 'spot', pos: new Vector3(-0.22, -0.18, -0.1), dir: new Vector3(0.012, -0.008, -1), parent: camera, color: 0xfff0d2, intensity: num('torch', 45), range: num('range', 60), angle: 0.36, soft: 0.7, key: 1 });
 engine.add({ update(_d, e) { camera.position.copy(eye); camera.rotation.set(Math.asin(dir.y), Math.atan2(-dir.x, -dir.z), 0, 'YXZ'); if (!ask.has('k')) uBreath.value = 0.5 - 0.5 * Math.cos(e.time * Math.PI * 2 / 5.2); } });
-engine.post = createPost(engine); setMood(engine, ask.get('mood') as 'ch1' ?? 'ch1', 1); if (ask.has('exp')) engine.mood.exposure = num('exp', 1);
+engine.post = createPost({ air: w.air }); setMood(engine, ask.get('mood') as 'ch1' ?? 'ch1', 1); if (ask.has('exp')) engine.mood.exposure = num('exp', 1);
 (globalThis as Record<string, unknown>).karpaty = { engine, w }; await engine.start(); if (miss.length) console.error('нет моделей', miss.join(' '));
 setTimeout(() => { document.documentElement.dataset.ready = '1'; }, 2500);
