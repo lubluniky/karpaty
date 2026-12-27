@@ -47,7 +47,7 @@ for (const n of chapters) {
 test('стрелка и семафор переходят за секунду и меняют цвет огня', () => {
   const d = fakeWorld(), at = (s: number, x: number) => { const p: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }; railAt(d.rail, s, p); return { x: p.x + Math.cos(p.yaw) * x, z: p.z - Math.sin(p.yaw) * x, yaw: p.yaw, r: 2, s }; };
   d.points['switch1'] = at(40, 1); d.points['semaphore1'] = at(60, 0); const { track, look } = setup(d), lights: { color: number }[] = [];
-  void track.init?.({ world: new Group(), light: (l: { color: number }) => lights.push(l), renderer: { capabilities: { getMaxAnisotropy: () => 1 } } } as unknown as Engine);
+  void Promise.resolve(track.init!({ world: new Group(), light: (l: { color: number }) => lights.push(l), renderer: { capabilities: { getMaxAnisotropy: () => 1 } } } as unknown as Engine)).catch(() => { /* текстур в node нет */ });
   const red = () => lights.map((l) => l.color === 0xff1c0a); assert.deepEqual(red(), [true, false, true]); // семафор закрыт, стрелка прямо, упор
   track.setSwitch('switch1', 1); track.setSignal('semaphore1', true); for (let i = 0; i < 60; i++) look(20, 0, 1.7, 0, 0); assert.deepEqual(red(), [false, true, true]);
   track.setSwitch('switch1', 0.3); for (let i = 0; i < 60; i++) look(20, 0, 1.7, 0, 0); assert.deepEqual(red(), [false, true, true]); // рукоять не довели

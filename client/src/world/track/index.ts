@@ -112,7 +112,7 @@ export function createTrack(d: WorldData): Track {
     root, material, stats,
     setSwitch(name, way) { for (const t of things) if ((t.kind === 'stand' || t.kind === 'dwarf') && t.name === name) t.want = way; },
     setSignal(name, open) { for (const t of things) if (t.kind === 'semaphore' && t.name === name) t.want = open ? 1 : 0; },
-    async init(e) { ((e as { world?: Group }).world ?? e.scene).add(root); for (const q of lights) e.light?.(q.l); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy())); },
+    async init(e) { ((e as { world?: Group }).world ?? e.scene).add(root); for (const q of lights) e.light?.(q.l); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy()), e.renderer); },
     update(dt: number, e: Engine) {
       for (let i = 0; i < lights.length; i++) {
         const { t, l, lamp } = lights[i]!; if (t.state === t.want) continue; const v = dt / BLADE; t.state = t.state < t.want ? Math.min(t.want, t.state + v) : Math.max(t.want, t.state - v);
