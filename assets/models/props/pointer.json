@@ -2,8 +2,9 @@
  "id": "pointer",
  "layers": "train",
  "tris": {
-  "static": 275,
-  "mv.arm": 524
+  "static": 506,
+  "glass.snow": 230,
+  "mv.arm": 1490
  },
  "lights": [],
  "mv": {
@@ -13,7 +14,13 @@
    "to": -0.785
   }
  },
+ "cut": {
+  "glass.snow": {
+   "map": "props/snow",
+   "rough": 0.82
+  }
+ },
  "bytes": {
-  ".glb": 17760
+  ".glb": 37944
  }
 }

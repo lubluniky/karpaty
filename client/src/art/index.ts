@@ -7,9 +7,11 @@ import { Empty } from './empty.ts';
 import { getFx, makeBurst } from './fx/index.ts';
 import { Hands, iron } from './hands.ts';
 import { Mavka } from './mavka.ts';
+import { Loner } from './loner.ts';
 import { near } from './near.ts';
 import { createTag } from './tag.ts';
 import { Train, UNITS } from './train.ts';
+import { viraPose } from './vira.ts';
 import type { ArtOptions, Body, Fx, HandsView, Jacket, MavkaView, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
 
 export type * from './types.ts';
@@ -22,7 +24,9 @@ let height = 834, size: (() => number) | null = null, opts: ArtOptions | null = 
 export function initArt(o: ArtOptions): void {
   initAssets(o.renderer, o.base.replace(/\/?$/, '/')); const f = getFx(o.quality); opts = o; f.attach(o.scene); size = () => o.renderer.domElement.height;
 }
-const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], mavka: ['mavka-m', 'mavka-f', 'partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'], deadtrain: ['loco-dead', 'wagon-ext'] };
+const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], mavka: ['mavka-m', 'mavka-f', 'partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'], vira: ['vira'], loner: ['loner', 'faceless', 'props/half'], deadtrain: ['loco-dead', 'wagon-ext'], handset: ['props/handset_rest'] };
+/** Вещь в мире — не та же модель, что в руке: трубка на рычаге лежит. */
+const LIES: Record<string, string | undefined> = { handset: 'handset_rest' };
 /** Возвращает то, чего ещё нет в assets/models. Виды: train, hands, mustard, navy, faceless, имена вещей. */
 export async function preloadArt(kinds: string[], /** сколько файлов уже готово, для полосы загрузки */ step?: (done: number, all: number) => void): Promise<string[]> {
   let done = 0;
@@ -41,9 +45,9 @@ export const createPartner = (jacket: Jacket, body: Body = jacket === 'navy' ? '
 /** Та же фигура, куртка, вещь и свет, что у createPartner, и рассыпание, как у чудовищ. Карты и клипы берёт у напарника, поэтому стоит только своей сетки. */
 export const createMavka = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): MavkaView => new Mavka(`mavka-${body}`, item, { jacket: CLOTH[jacket] });
 /** Имена существ у правил и файлы моделей. */
-const POSES: Record<string, Words> = { controller: controllerPose, switchman: switchmanPose };
+const POSES: Record<string, Words> = { controller: controllerPose, switchman: switchmanPose, vira: viraPose };
 const WHO: Record<string, string> = { passenger: 'faceless', controller: 'kontroler', switchman: 'strilochnyk' };
-export const createMonster = (kind: string): MonsterView => (kind === 'deadtrain' ? new Empty() : new Actor(WHO[kind] ?? kind, undefined, undefined, POSES[kind]));
+export const createMonster = (kind: string): MonsterView => kind === 'deadtrain' ? new Empty() : kind === 'loner' ? new Loner(item) : new Actor(WHO[kind] ?? kind, undefined, undefined, POSES[kind]);
 /** Вещи, которыми сервер ведёт через State, а не Value (data/STATE.md): ход 0–1, какая картина (узлы st.N) видна, whole или broken. Для них у вещи есть setState, и setLevel игра не зовёт. */
 type Show = (state: number) => [move: number, pic: number, hurt?: number];
 const swing: Show = (s) => [(s & 255) === 1 ? 1 : 0, 0];
@@ -67,7 +71,7 @@ export function createProp(kind: string, variant = 0): PropView {
     for (const { g, n, all } of fills) g.setDrawRange(0, Math.min(n, Math.round(level * n)) * all / n);
     for (const { o, m, p } of parts) { if (m.axis) o.rotation[m.axis] = (m.from ?? 0) + ((m.to ?? 1) - (m.from ?? 0)) * moved; if (m.slide) o.position.set(p.x + m.slide[0] * moved, p.y + m.slide[1] * moved, p.z + m.slide[2] * moved); }
   };
-  const root = item(variant ? `${kind}-${variant}` : kind, (o, mv, info) => { if (kind === 'place1') o.add(createTag(0.568, 0.117)); fill(o, info, fills); o.traverse((n) => { const m = n.name.startsWith('mv.') ? mv[n.name.slice(3)] : undefined; if (m) parts.push({ o: n, m, p: n.position.clone() }); }); apply(); });
+  const root = item(variant ? `${kind}-${variant}` : LIES[kind] ?? kind, (o, mv, info) => { if (kind === 'place1') o.add(createTag(0.568, 0.117)); fill(o, info, fills); o.traverse((n) => { const m = n.name.startsWith('mv.') ? mv[n.name.slice(3)] : undefined; if (m) parts.push({ o: n, m, p: n.position.clone() }); }); apply(); });
   return {
     root, setLevel(k) { level = moved = k; apply(); }, setDamage(k) { hurt = k; apply(); }, hit() { shake = 1; },
     ...(show && { setState(state: number) { if (state === seen) return; const first = seen < 0; seen = state; [goal, pic, hurt = 0] = show(state); level = goal; if (first) moved = goal; apply(); } }),

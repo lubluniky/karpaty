@@ -495,6 +495,125 @@ func TestCh5Nobody(t *testing.T) {
 }
 
 // After the one line about the tea there is silence until they are free to go: not a sound from anybody.
+// She never jumps while they look at her: gets up, walks, stands.
+func TestCh5Rise(t *testing.T) {
+	f := newFive(t, 1, 0)
+	f.put(f.a, 157.4, 9.4)
+	f.put(f.b, 158.4, 9.4)
+	v := f.c.vera
+	x, z, far, walked := v.X, v.Z, 0.0, 0
+	sx, sz := f.r.beside(f.c.d.Vera.Stand[0], f.c.d.Vera.Stand[1])
+	f.act(actOffer, 60)
+	for f.c.s.Act < actCheck {
+		far = max(far, math.Hypot(float64(v.X-x), float64(v.Z-z)))
+		if v.Anim&127 == proto.AnimWalk {
+			walked++
+		}
+		if (f.c.s.Act == actRoad || f.c.s.T < riseTime) && math.Abs(float64(v.Yaw)) > 0.001 {
+			t.Fatalf("turned %.2f on the chair at %.1f", v.Yaw, f.c.s.T)
+		}
+		if math.Abs(float64(v.WY)+0.95) > 0.001 {
+			t.Fatalf("her feet are at %.3f, the floor of the house is at -0.95", v.WY)
+		}
+		if x, z = v.X, v.Z; f.c.s.T > 0 && f.c.s.T < riseTime && v.State != 0 {
+			t.Fatalf("still sits at %.1f", f.c.s.T)
+		}
+		f.run(0.05)
+	}
+	if far > 0.06 || walked < 20 || walked > 26 || math.Hypot(float64(v.X-sx), float64(v.Z-sz)) > 0.01 {
+		t.Errorf("the longest step %.2f m, %d ticks on the way, stands at %.2f %.2f of %.2f %.2f", far, walked, v.X, v.Z, sx, sz)
+	}
+}
+
+// The telephone leaves the hook when it is in her hand and lies there when she has let it go. She
+// does not get up before she has put it back.
+func TestCh5Phone(t *testing.T) {
+	f := newFive(t, 1, 0)
+	hook, v := f.r.prop("handset5"), f.c.vera
+	if hook == nil || math.Abs(float64(hook.WY)+0.03) > 0.01 {
+		t.Fatalf("the telephone: %+v", hook)
+	}
+	call := func() { f.c.use(f.a, f.r.gauges.radio, 0) }
+	f.g.Put(f.a, f.r.gauges.radio.Frame, f.r.gauges.radio.X, f.r.gauges.radio.Y-1, f.r.gauges.radio.Z)
+	f.run(1)
+	if hook.State != 0 || v.State != veraSits {
+		t.Fatalf("at rest: hook %d, she %d", hook.State, v.State)
+	}
+	call()
+	var up, down, off float64
+	for at := 0.05; at < 10; at += 0.05 {
+		if f.run(0.05); at > 2.98 && at < 3.02 {
+			call() // again, while it is at her ear
+		}
+		if up == 0 && hook.State == 1 {
+			up = at
+		}
+		if off == 0 && v.State&veraPhone == 0 {
+			off = at
+		}
+		if up != 0 && down == 0 && hook.State == 0 {
+			down = at
+		}
+	}
+	if math.Abs(up-phoneTake) > 0.11 || math.Abs(off-3-phoneTime+phoneMove) > 0.11 || math.Abs(down-off-phoneDrop) > 0.11 {
+		t.Errorf("taken at %.2f, bit off at %.2f, back at %.2f", up, off, down)
+	}
+	call()
+	f.run(1)
+	f.put(f.a, 157.4, 9.4)
+	f.put(f.b, 158.4, 9.4)
+	f.act(actOffer, 60)
+	if hook.State != 0 || f.c.s.Phone != 0 {
+		t.Errorf("she got up with the telephone: hook %d, %.2f", hook.State, f.c.s.Phone)
+	}
+}
+
+// She looks at somebody who is there, and not at another every moment.
+func TestCh5Gaze(t *testing.T) {
+	f := newFive(t, 1, 0)
+	v := f.c.vera
+	see := func(when string, want uint16) {
+		t.Helper()
+		if v.Target != want {
+			t.Errorf("%s: looks at %d, want %d", when, v.Target, want)
+		}
+	}
+	f.run(3)
+	see("both in the train", 0)
+	f.put(f.b, 163, 12)
+	f.run(3)
+	see("behind the glass", f.b.ID)
+	f.put(f.b, 150, 3)
+	f.run(3)
+	see("went away", 0)
+	f.put(f.a, 157.4, 9.4)
+	f.put(f.b, 158.6, 10.4)
+	f.act(actOffer, 60)
+	f.run(3)
+	last, held, least := v.Target, 9.0, 99.0 // the first look began before
+	if last == 0 {
+		t.Error("nobody in the offer")
+	}
+	for i := 0; i < 200 && f.c.s.Act <= actCheck; i++ { // they change places all the time
+		s := 157.4 + float32(i/4%2)*1.2
+		f.put(f.a, s, 10.4)
+		f.put(f.b, 316-s, 10.4)
+		f.run(0.05)
+		if held += 0.05; v.Target != last {
+			least = min(least, held)
+			last, held = v.Target, 0
+		}
+	}
+	if least < 2 || least == 99 {
+		t.Errorf("the shortest look %.2f s", least)
+	}
+	f.act(actCheck, 90)
+	f.meet()
+	f.act(actTea, 200)
+	f.run(3)
+	see("a cup in her hands", 0)
+}
+
 // In the room she speaks herself, before it and after it by the radio.
 func TestCh5Voice(t *testing.T) {
 	f := newFive(t, 1, 0)
