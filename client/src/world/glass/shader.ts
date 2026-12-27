@@ -1,0 +1,246 @@
+/** Шейдер стекла: один проход, фон не читает. Цвет уже умножен на прозрачность: отражение прибавляется, пар и грязь закрывают. */
+
+export const PANES = 16;
+
+export const VERT = /* glsl */`
+attribute vec3 aT, aN;
+attribute vec4 aPane;
+attribute float aId;
+uniform vec4 uPane[ ${PANES} ];
+
+varying vec4 vPane;
+varying vec3 vView, vP;
+flat varying vec3 vT, vB, vN, vLT, vLN, vEye;
+flat varying vec4 vOwn;
+flat varying float vId;
+#include <fog_pars_vertex>
+void main() {
+  vPane = aPane; vP = position; vLT = aT; vLN = aN; vId = aId; vOwn = uPane[ int( aId ) ];
+  vEye = ( inverse( modelMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz;
+  mat3 m = mat3( modelViewMatrix );
+  vT = normalize( m * aT ); vB = normalize( m * vec3( 0.0, 1.0, 0.0 ) ); vN = normalize( m * aN );
+  vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
+  vView = mvPosition.xyz;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+
+export const FRAG = /* glsl */`
+#include <common>
+#include <fog_pars_fragment>
+uniform float uTime, uRain, uSteam, uDirt, uFast, uInside, uMirror, uFlash, uSnapOn;
+/** пробег ручейков, м: у борта и у стекла по ходу */
+uniform vec2 uRun;
+/** куда течёт: xy — нынешнее направление, zw — прежнее; у борта и у стекла по ходу */
+uniform vec4 uFlow[ 2 ];
+/** xy — какая доля столбцов уже течёт по-новому, zw — чётность узора */
+uniform vec4 uTurn;
+uniform vec3 uBoxMin, uBoxMax, uAt;
+uniform vec3 uFogLow, uFogHigh, uMoonC;
+uniform vec4 uMoon;
+uniform samplerCube uEnv;
+uniform sampler2D uTile, uMask, uCrack, uSnap;
+uniform mat4 uSnapM;
+varying vec4 vPane;
+varying vec3 vView, vP;
+flat varying vec3 vT, vB, vN, vLT, vLN, vEye;
+flat varying vec4 vOwn;
+flat varying float vId;
+
+#if NUM_POINT_LIGHTS > 0
+struct PointLight { vec3 position; vec3 color; float distance; float decay; };
+uniform PointLight pointLights[ NUM_POINT_LIGHTS ];
+#endif
+#if NUM_SPOT_LIGHTS > 0
+struct SpotLight { vec3 position; vec3 direction; vec3 color; float distance; float decay; float coneCos; float penumbraCos; };
+uniform SpotLight spotLights[ NUM_SPOT_LIGHTS ];
+#endif
+
+vec3 h3( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * vec3( .1031, .1030, .0973 ) ); q += dot( q, q.yxz + 33.33 ); return fract( ( q.xxy + q.yzz ) * q.zyx ); }
+
+// Стоячие капли. xy — наклон капли, z — сколько она закрывает, w — насколько близко к краю
+vec4 still( vec2 q, float cell, float amt, float seed, float px, float wiped ) {
+  vec2 g = q / cell, i = floor( g ), f = g - i - .5;
+  vec3 r = h3( i + seed );
+  float t = uTime * ( .015 + .04 * r.z ) + r.x * 7., c = floor( t ), a = t - c;
+  vec3 k = h3( i + seed + mod( c, 97. ) * 3.17 );
+  float R = ( .1 + .34 * k.z * k.z * k.z ) * smoothstep( 0., .06, a ) * smoothstep( 1., .8, a ) * wiped;
+  if ( r.y > amt || R < .02 ) return vec4( 0. );
+  vec2 d = f - ( k.xy - .5 ) * ( 1. - 2. * R );
+  d.y *= .82 + .3 * d.y / R;
+  float e = length( d ) / R;
+  return vec4( d / R, smoothstep( 1., 1. - clamp( px / ( R * cell ), .06, .9 ), e ) * smoothstep( 1.1, .35, px / ( R * cell ) ), e );
+}
+
+float bend( float y, float h ) { return .0055 * sin( y * 21. + h * 40. ) + .0032 * sin( y * 53. + h * 91. ) + .0014 * sin( y * 131. + h * 17. ); }
+
+// Ползущие капли: столбцы вдоль течения, за каплей мокрый след с бусинами. Возвращает как still, в track — чистая полоса.
+vec4 slide( vec2 q, vec2 dir, float run, float amt, float seed, float px, inout float track, vec2 turn ) {
+  const float W = .036;
+  vec2 p = vec2( q.x * dir.y - q.y * dir.x, dot( q, dir ) );
+  float col = floor( p.x / W ); vec3 r = h3( vec2( col, seed ) );
+  if ( r.z < turn.x || r.z >= turn.y ) return vec4( 0. );
+  float x = ( p.x / W - col - .5 ) * W, L = mix( .16, .42, r.y );
+  float v = p.y - run * ( .45 + 1.1 * r.x ) - r.y * 9., n = floor( v / L ), s = v - n * L;
+  vec3 k = h3( vec2( col * 7. + seed, n ) );
+  if ( k.x > amt ) return vec4( 0. );
+  // держится, потом срывается
+  float w = run * 5. + k.z * 6.28, s0 = L * ( .72 + .2 * sin( w + .8 * sin( w ) ) );
+  float R = .0022 + .0042 * k.y * k.y, back = s0 - s;
+  vec2 d = vec2( x - bend( p.y + back, r.x ), - back );
+  d.y *= ( back > 0. ? .62 : 1. ) / ( 1. + 1.6 * uFast ); d.x *= 1. + max( 0., back / R ) * .25;
+  float e = length( d ) / R, m = x - bend( p.y, r.x );
+  vec4 o = vec4( d / R, smoothstep( 1., 1. - clamp( px / R, .06, .9 ), e ) * smoothstep( 1.3, .4, px / R ), e );
+  float tail = step( 0., back ) * smoothstep( s0, s0 * .35, back );
+  track = max( track, smoothstep( R * 1.05, R * .5, abs( m ) ) * tail );
+  // сам след — тонкая линза вдоль течения
+  float film = smoothstep( R * .95, R * .6, abs( m ) ) * tail * ( .3 + .4 * uFast ) * smoothstep( 1.3, .4, px / R );
+  if ( film > o.z ) o = vec4( m / R, 0., film, abs( m ) / R );
+  // бусины остаются на стекле и сохнут
+  float B = .0085, b = floor( p.y / B ), z = h3( vec2( b, col + seed ) ).x;
+  float Rb = R * ( .2 + .42 * z ) * tail * step( .3, z ) * step( R, back );
+  vec2 db = vec2( m + ( z - .5 ) * R * .8, p.y - ( b + .5 ) * B );
+  float eb = Rb > 1e-5 ? length( db ) / Rb : 9., cb = smoothstep( 1., 1. - clamp( px / max( Rb, 1e-5 ), .06, .9 ), eb ) * smoothstep( 1.1, .35, px / max( Rb, 1e-5 ) );
+  if ( cb > o.z ) o = vec4( db / Rb, cb, eb );
+  o.xy = vec2( o.x * dir.y + o.y * dir.x, - o.x * dir.x + o.y * dir.y );
+  return o;
+}
+
+// Улица в направлении d (в осях камеры): низ чёрный, у горизонта светлее, вверху ночь.
+vec3 street( vec3 d ) {
+  float up = dot( d, viewMatrix[ 1 ].xyz );
+  vec3 c = mix( uFogLow, uFogHigh, smoothstep( .02, .55, up ) );
+  c *= mix( .1, 1., smoothstep( -.12, .16, up ) );
+  float m = max( dot( d, ( viewMatrix * vec4( uMoon.xyz, 0. ) ).xyz ), 0. );
+  return c * ( 1. + 9. * uFlash ) + uMoonC * uMoon.w * ( pow( m, 90. ) * 1.4 + pow( m, 8. ) * .05 );
+}
+// Салон через куб с поправкой на стены: отражение сдвигается вместе с головой. d — в осях вагона.
+vec3 room( vec3 d ) {
+  vec3 e = d + vec3( 1e-5 ), t = ( mix( uBoxMin, uBoxMax, step( vec3( 0. ), e ) ) - vP ) / e;
+  vec3 hit = vP + d * max( 0., min( t.x, min( t.y, t.z ) ) );
+  vec3 c = textureCube( uEnv, hit - uAt ).rgb;
+#ifdef MIRROR
+  vec4 s = uSnapM * vec4( hit, 1. ); vec2 u = s.xy / max( s.w, 1e-3 ) * .5 + .5, m = smoothstep( vec2( 0. ), vec2( .04 ), u ) * smoothstep( vec2( 1. ), vec2( .96 ), u );
+  c = mix( c, texture2D( uSnap, u ).rgb, m.x * m.y * step( .01, s.w ) * uSnapOn );
+#endif
+  return min( c, vec3( 12. ) );
+}
+float falloff( float d, float range, float decay ) {
+  float a = 1. / max( pow( d, abs( decay ) ), .01 ); if ( range > 0. ) { float k = d / range; k *= k; a *= pow2( saturate( 1. - k * k ) ); }
+  return a;
+}
+float glint( vec3 d, vec3 l, float k ) { return exp2( ( dot( d, l ) - 1. ) * k ); }
+
+void main() {
+  vec2 q = vPane.xy, uv = q / vPane.zw * .5 + .5;
+  float dist = length( vView ), px = max( length( dFdx( q ) ), length( dFdy( q ) ) );
+  vec3 V = vView / dist, LV = normalize( vP - vEye );
+  float in_ = step( 0., dot( LV, vLN ) );
+  vec3 Nf = in_ > .5 ? - vN : vN, LNf = in_ > .5 ? - vLN : vLN;
+  float rain = uRain * vOwn.z * ( 1. - vOwn.y );
+
+  vec4 tile = texture2D( uTile, q * 1.35 + vId * .37 ), fine = texture2D( uTile, q * 5.1 + vId * .61 );
+  vec2 cellUv = vec2( mod( vId, 4. ), floor( vId * .25 ) );
+  vec2 mask = texture2D( uMask, ( cellUv + clamp( uv, .01, .99 ) ) * .25 ).rg;
+
+  // --- вода ---
+  vec2 qw = q + ( fine.ra - .5 ) * .0035;
+  vec4 drop = vec4( 0. ); float track = 0.;
+  if ( rain > .003 ) {
+    int kind = abs( vLN.z ) > .7 ? 1 : 0;
+    float run = kind == 0 ? uRun.x : uRun.y, turn = kind == 0 ? uTurn.x : uTurn.y; vec4 flow = uFlow[ kind ]; float odd = kind == 0 ? uTurn.z : uTurn.w; vec2 qs = q + vId * 1.7;
+    drop = slide( qs, flow.xy, run, min( 1., rain * ( .8 + .7 * uFast ) ), 3. + odd, px, track, vec2( 0., turn ) );
+#ifndef LOW
+    if ( turn < 1. ) { vec4 o = slide( qs, flow.zw, run, min( 1., rain * ( .8 + .7 * uFast ) ), 4. - odd, px, track, vec2( turn, 1. ) ); if ( o.z > drop.z ) drop = o; }
+#endif
+    float dry = ( 1. - track * .95 ) * ( 1. - .3 * uFast );
+    vec4 o = still( qw + vId, .0175, rain * ( .7 - .4 * uFast ), 11., px, dry ); if ( o.z > drop.z ) drop = o;
+#ifndef LOW
+    o = still( mix( q, qw, .35 ) * mat2( .8, .6, -.6, .8 ) + vId, .0066, rain * .62, 29., px, dry ); o.xy = o.xy * mat2( .8, -.6, .6, .8 ); if ( o.z > drop.z ) drop = o;
+#endif
+  }
+  float cov = drop.z * step( .001, dot( drop, drop ) );
+
+  // --- пар и грязь ---
+  vec2 side = vPane.zw - abs( q );
+  float edge = min( side.x, side.y ) + ( tile.r - .5 ) * .11 + ( tile.b - .5 ) * .05;
+  float low = uv.y * .22;
+  float steam = saturate( uSteam * 1.5 - smoothstep( 0., .34, edge + low * .5 - uSteam * .16 ) * ( 1.25 - uSteam * .55 ) );
+  steam = saturate( steam * ( .82 + .36 * fine.b ) );
+  steam = max( steam, mask.g * ( .75 + .3 * fine.b ) ) * ( 1. - mask.r ) * ( 1. - .55 * track );
+  float dirt = uDirt * saturate( ( .04 + .5 * smoothstep( .11, .0, edge ) + .22 * smoothstep( .5, .95, tile.r ) ) * ( .5 + fine.r ) + .35 * fine.g * smoothstep( .3, .7, tile.a ) );
+
+  // --- трещина ---
+  vec3 bent = vec3( 0. ); float crack = 0.;
+#ifndef LOW
+  if ( vOwn.x > .001 ) {
+    vec2 cq = ( q - ( h3( vec2( vOwn.w, 2. ) ).xy - .5 ) * vPane.zw * .8 ) / .9;
+    vec2 cr = texture2D( uCrack, cq + .5 ).rg; float reach = smoothstep( vOwn.x * .75, vOwn.x * .55, length( cq ) );
+    float wd = max( px * .7, .0005 );
+    crack = smoothstep( wd * 1.6, wd * .4, cr.r * .02 ) * reach;
+    bent = ( h3( vec2( floor( cr.g * 24. + .5 ), 5. ) ) - .5 ) * .05 * reach;
+  }
+#endif
+
+  // --- свет: что падает на стекло, что видно в капле, чем бликует гладкое ---
+  vec3 dN = vT * drop.x + vB * drop.y;
+  vec3 through = normalize( Nf * -.72 - dN * 1.05 + V * .35 );
+  vec3 dropN = normalize( Nf * max( .15, 1. - drop.w * drop.w * .8 ) + dN * .9 );
+  vec3 mirrorN = normalize( Nf + vT * ( ( tile.r - .5 ) * .011 + bent.x ) + vB * ( ( .5 - tile.r ) * .007 + bent.y ) );
+  vec3 R = reflect( V, mirrorN ), Rd = reflect( V, dropN );
+  vec3 lit = vec3( 0. ), lens = vec3( 0. ), glare = vec3( 0. );
+#if NUM_POINT_LIGHTS > 0
+  for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
+    vec3 l = pointLights[ i ].position - vView; float d = length( l ); l /= d;
+    vec3 c = pointLights[ i ].color * falloff( d, pointLights[ i ].distance, pointLights[ i ].decay );
+    lit += c * abs( dot( l, vN ) );
+    lens += c * ( 1.6 * glint( through, l, 60. ) + .5 * glint( Rd, l, 90. ) );
+  }
+#endif
+#if NUM_SPOT_LIGHTS > 0
+  for ( int i = 0; i < NUM_SPOT_LIGHTS; i ++ ) {
+    vec3 l = spotLights[ i ].position - vView; float d = length( l ); l /= d;
+    float a = dot( l, spotLights[ i ].direction ), cone = smoothstep( spotLights[ i ].coneCos, spotLights[ i ].penumbraCos, a );
+    vec3 c = spotLights[ i ].color * falloff( d, spotLights[ i ].distance, spotLights[ i ].decay );
+    lit += c * cone * abs( dot( l, vN ) );
+    // мимо конуса фонарь всё равно виден яркой точкой
+    c *= cone + .06 * smoothstep( -.2, .8, a );
+    lens += c * ( 1.6 * glint( through, l, 60. ) + .5 * glint( Rd, l, 90. ) );
+    glare += c * ( .05 * glint( R, l, 900. ) + .003 * glint( R, l, 40. ) );
+  }
+#endif
+  lit *= RECIPROCAL_PI;
+  vec3 night = street( V );
+
+  // --- складываем: снизу вверх ---
+  float a = 0.; vec3 rgb = vec3( 0. );
+  // щит снаружи: доски съедают улицу
+  a = vOwn.y;
+  rgb += dirt * lit * vec3( .16, .14, .115 ); a = 1. - ( 1. - a ) * ( 1. - dirt * .55 );
+  if ( cov > .002 ) {
+    vec3 c = in_ > .5 ? street( through ) * 1.5 : room( normalize( vLT * dot( through, vT ) + vec3( 0., 1., 0. ) * dot( through, vB ) + vLN * dot( through, vN ) ) ) * uInside * .8;
+    c = ( c + lens ) * ( 1. - .75 * smoothstep( .62, 1., drop.w ) );
+    c += lit * .018 * smoothstep( .5, .95, drop.w );
+    rgb = mix( rgb, c, cov * .93 ); a = mix( a, 1., cov * .86 );
+  }
+  { float far = rain * smoothstep( .0012, .004, px ) * .16; rgb = mix( rgb, lit * .05 + night * .8, far ); a = 1. - ( 1. - a ) * ( 1. - far * .6 ); }
+  rgb += track * ( lit * .012 + night * .05 ) * ( 1. - cov );
+  // пар: рассеивает и лампу, и луч снаружи
+  { float s = steam * .9; vec3 c = lit * .17 + ( in_ > .5 ? night * .55 : vec3( 0. ) ) + street( -Nf ) * .15; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
+  rgb += fine.g * uDirt * lit * .035;
+
+  // глаз привык к темноте за окном, поэтому сильнее честных 8 %
+  float f = .15 + .85 * pow( 1. - saturate( - dot( V, Nf ) ), 4. );
+  vec3 LR = reflect( LV, normalize( LNf + vLT * dot( mirrorN - Nf, vT ) + vec3( 0., dot( mirrorN - Nf, vB ), 0. ) ) );
+  vec3 seen = in_ > .5 ? room( LR ) * uInside : street( R );
+  float clean = ( 1. - steam * .88 ) * ( 1. - cov * .75 ) * ( 1. - dirt * .5 );
+  rgb += ( seen * uMirror + glare ) * f * clean + glare * steam * .1;
+  a = max( a, f * .9 * clean );
+  rgb += crack * ( lit * .55 + night * .8 + seen * .1 ); a = max( a, crack * .55 );
+#ifdef USE_FOG
+  float haze = karpatyFog( vFogWorld ).a; rgb = rgb * ( 1. - haze ) + karpatyHaze( normalize( vFogWorld - cameraPosition ) ) * haze * a;
+#endif
+  gl_FragColor = vec4( rgb, a );
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
