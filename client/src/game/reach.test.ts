@@ -72,7 +72,7 @@ function fight(foe: { x: number; y: number; z: number; name?: string; anim?: num
   const quests = [{ id: 'x', done: false }];
   const net = { act: (a: { do: number; id?: number }) => { acts.push(a.do); if (a.do === Do.attack && a.id) aimed.push(a.id); }, state: { chapter: o.chapter ?? 1, quests, me: 1, entities: new Map([[1, me]]), objects: new Map(), items: [o.held ?? ''], recipes: [], train: { throttle: 0, brake: 0 }, self: { held: 0, slots: [] } } } as unknown as Net;
   const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: () => false, body: (v: Seen, _: number, out: Vector3) => out.set(v.x, v.y, v.z), dawn: o.dawn ?? -1, paper: (o.dawn ?? -1) > 0 && !(o.held ?? '').startsWith('ticket') } as unknown as Beings, want = { gather: false, has: () => false } as unknown as Want;
-  const h = { frame, x: 0, z: 0, at: { x: 0, z: 0 }, hop: -1, still: false, canLeap: !!o.step, leap: { kind: 'alight' }, play() { /* рук нет */ }, keep() { /* рук нет */ }, jump: () => { hops.push(1); }, yaw: 0, wyaw: 0, sit: o.sit ?? 0, aim: (y: number) => { aims.push(y); } } as unknown as Hero;
+  const h = { frame, x: 0, y: 0, z: o.door ? -6.1 : 0, at: { x: 0, z: 0 }, hop: -1, still: false, canLeap: !!o.step, leap: { kind: 'alight' }, play() { /* рук нет */ }, keep() { /* рук нет */ }, jump: () => { hops.push(1); }, yaw: 0, wyaw: 0, sit: o.sit ?? 0, aim: (y: number) => { aims.push(y); } } as unknown as Hero;
   const ui = { action: (a: ActionHint | null) => { says.push(a && { key: a.key, off: !!a.off }); } } as unknown as Ui, reach = new Reach(net, ui, beings, want), it = { moveX: 0, moveY: 0, use: false, attack: false } as unknown as Intents, /* торцевая дверь вагона в 1,8 м */ poses = Array.from({ length: 4 }, () => ({ x: 0, y: o.frame ? -1.05 : 0, z: 6.1, yaw: 0, pitch: 0 }));
   const eyes = { pos: new Vector3(0, 1.6, 0), dir: new Vector3(0, o.pitch ?? -0.3, 1).normalize() } as unknown as Eyes, world = { nearestObject: () => -1 } as unknown as World;
   const run = (sec: number, use = false): Say => { (it as { use: boolean }).use = use; for (let i = 0; i < sec * 60; i++) reach.update(1 / 60, it, h, eyes, world, poses); return says.at(-1)!; };
@@ -87,6 +87,7 @@ test('держат «підняти», а сервер отказал: чере�
 });
 test('чужой перед глазами: кнопка одна, «Удар», и бьёт, а не открывает дверь и не сводит со ступеней', () => {
   for (const o of [{ door: true }, { step: true }]) for (const at of [{ x: 0, y: 0, z: 1.2 }, { x: 0.3, y: 0, z: 2.3 }, { x: 0, y: -1.05, z: 1.5 }]) {
+    if ('door' in o && at.z > 1.8) { assert.equal(key(fight(at, o).run(0.1)), 'act.door.open', 'он за закрытой дверью: сначала дверь'); continue; }
     const f = fight(at, o); assert.deepEqual(f.run(0.1), { key: 'act.attack', off: false }, JSON.stringify([o, at])); f.run(0.1, true); assert.ok(f.acts.includes(Do.attack) && !f.acts.includes(Do.door)); assert.equal(f.hops.length, 0);
   }
 });
@@ -116,8 +117,8 @@ test('оборот билета: зовём на рассвете, пока не
   const last = fight(null, { ...at, dawn: 100 }); last.quests[0]!.done = true; assert.equal(key(last.run(0.1)), '');
 });
 test('из тамбура сундук за стеной вагона дверь не перебивает, а в самом вагоне открывается', () => {
-  const at = (z: number, thing: number) => { const f = fight(null, { frame: 3, pitch: -0.6 }); f.list.push({ id: 6, kind: Kind.prop, name: 'chest', x: 0, y: 0.3, z: 1.4, sx: 0, sz: 0, d2: 2, anim: 0, e: { frame: 3, x: 0, y: 0, z: thing, state: 0, hp: 100, value: 0 } } as unknown as Seen); f.h.z = z; return key(f.run(0.1)); };
-  assert.equal(at(-2.5, -3.8), 'act.open'); assert.equal(at(-4.9, -3.8), '');
+  const at = (z: number, thing: number, door = 0) => { const f = fight(null, { frame: 3, pitch: -0.6 }); f.list.push({ id: 5, kind: Kind.prop, name: 'door', x: 0, y: 0, z: -9, sx: 0, sz: 0, d2: 81, anim: 0, e: { frame: 3, x: 0, y: 0, z: -4.3, state: door, hp: 100, value: 0 } } as unknown as Seen); f.list.push({ id: 6, kind: Kind.prop, name: 'chest', x: 0, y: 0.3, z: 1.4, sx: 0, sz: 0, d2: 2, anim: 0, e: { frame: 3, x: 0, y: 0, z: thing, state: 0, hp: 100, value: 0 } } as unknown as Seen); f.h.z = z; return key(f.run(0.1)); };
+  assert.equal(at(-2.5, -3.8), 'act.open'); assert.equal(at(-4.9, -3.8), ''); assert.equal(at(-4.9, -3.8, 2), 'act.open', 'дверь открыта');
 });
 test('столик: билет в руке — на столике пусто, убрали — лежит там и переворачивается', () => {
   const at = { chapter: 5, dawn: 60, table: true, frame: 2 }, out = fight(null, { ...at, held: 'flashlight' }); assert.equal(key(out.run(0.1)), 'act.turn'); out.run(0.1, true); assert.ok(out.acts.includes(Do.use));
@@ -140,7 +141,8 @@ function cabin(frame: number, open = 0) {
   for (const q of c.fittings) put(q.id, ...q.at, q.yaw); for (const q of props1) if (q.frame === frame) put(q.type, ...q.at, q.yaw); const doors = (c.doors ?? []).filter((q) => Math.abs(q.z) > 4).map((q) => put('door', q.x, c.floor, q.z, 0, open));
   const poses = Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 })), eye = c.floor + 1.6, world = { nearestObject: () => -1 } as unknown as World, scan = f.reach as unknown as { scan(h: unknown, e: unknown, w: World, p: unknown): void };
   const see = (x: number, z: number, X: number, Y: number, Z: number): Seen | null => { for (const v of f.list) v.d2 = (v.x - x) ** 2 + (v.z - z) ** 2; scan.scan({ frame, x, z, canLeap: false, leap: {} }, { pos: new Vector3(x, eye, z), dir: new Vector3(X - x, Y - eye, Z - z).normalize() }, world, poses); return f.reach.seen; };
-  return { list: f.list, doors, see };
+  const apart = (x: number, z: number, v: Seen): boolean => { const r = f.reach as unknown as { poses: typeof poses; apart(h: unknown, v: Seen): boolean }; r.poses = poses; return r.apart({ frame, x, z }, v); };
+  return { list: f.list, doors, see, apart };
 }
 /** Смотрят в середину вещи или на ладонь в сторону: рядом со стоп-краном висит схема, и в середине побеждает она. */
 const AIMS = [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]] as const;
@@ -191,6 +193,23 @@ test('за забитым окном «Удар» не горит, за сосе
   assert.equal(hit([{ x: 1.2, z: 0.7, state: 8 }]), false, 'щит'); assert.equal(hit([{ x: 1.2, z: 0.7, state: 4 | 8 }]), false, 'щит на разбитом'); assert.equal(hit([{ x: 1.2, z: 0.7, state: 4 }]), true, 'разбито, щита нет');
   assert.equal(hit([{ x: 1.2, z: 2.1, state: 8 }, { x: -1.2, z: 0.7, state: 8 }]), true, 'забиты соседнее и напротив'); assert.equal(hit([{ x: 1.2, z: 0.7, state: 8 }], {}, 0), true, 'снаружи щит не мешает');
 });
+test('«Удар» не горит сквозь стену вагона и закрытую дверь: те же случаи, что у сервера (walls_test.go)', () => {
+  const train = JSON.parse(readFileSync(new URL('train.json', data), 'utf8')) as { frames: { offset: number; doors?: { x: number; z: number }[] }[] };
+  const sees = (open: boolean, pf: number, px: number, pz: number, ef: number, ex: number, ez: number, state = 32, roof = false): boolean => {
+    const f = fight(null, { frame: pf }), poses = [{ offset: 0 }, ...train.frames].map((q) => ({ x: 0, y: 0, z: q.offset, yaw: 0, pitch: 0 })), r = f.reach as unknown as { poses: typeof poses; open(h: unknown, v: unknown): boolean }; r.poses = poses; f.list.length = 0;
+    train.frames.forEach((c, k) => { for (const q of c.doors ?? []) f.list.push({ kind: Kind.prop, name: 'door', e: { frame: k + 1, x: q.x, z: q.z, state: open ? 2 : 0 } } as unknown as Seen); });
+    return r.open({ frame: pf, x: px, y: 1.05, z: pz, roof }, { kind: Kind.monster, name: 'passenger', x: ex, y: ef ? 1.05 : 0, z: ez + poses[ef]!.z, e: { frame: ef, x: ex, z: ez, state } });
+  };
+  const all: [string, boolean, ...Parameters<typeof sees>][] = [
+    ['торцевая стена, мы на площадке', false, true, 2, 0.8, 4.7, 2, 0.8, 3.7], ['торцевая стена, мы внутри', false, true, 2, 0.8, 3.7, 2, 0.8, 4.7], ['торцевая стена последнего вагона', false, true, 3, -0.8, -4.7, 3, -0.8, -3.7],
+    ['закрытая дверь', false, false, 2, 0, 4.8, 2, 0, 3.8], ['закрытая дверь, мы внутри', false, false, 2, 0, 3.8, 2, 0, 4.8], ['открытая дверь', true, true, 2, 0, 4.8, 2, 0, 3.8], ['открытая дверь, мы внутри', true, true, 2, 0, 3.8, 2, 0, 4.8],
+    ['стена соседнего вагона', false, true, 2, 0.8, -4.9, 3, 0.8, 4.05], ['через перила к соседнему', true, false, 2, 0.8, -4.8, 3, 0.8, 4.8], ['в одной комнате', true, false, 2, 0.5, 1, 2, 0.5, 2], ['через ящик в кабине', true, false, 1, 0.8, -2.2, 1, 0.2, -2.9],
+    ['висит за окном', true, false, 2, 0.6, 0.7, 2, 1.55, 0.7, 8], ['висит у ступеней, мы за стеной', false, true, 2, 0.9, 3.9, 2, 1.5, 4.75, 8], ['висит у ступеней, мы на площадке', true, true, 2, 0.7, 4.75, 2, 1.5, 4.75, 8],
+    ['на крыше оба', true, false, 2, 0.8, 4.7, 2, 0.8, 3.7, 16, true], ['закрытая боковая дверь', false, false, 3, 0.6, -2.2, 3, 1.5, -2.2, 8], ['открытая боковая дверь', true, true, 3, 0.6, -2.2, 3, 1.5, -2.2, 8],
+  ];
+  for (const [name, want, ...a] of all) assert.equal(sees(...a), want, name);
+  const ground = (px: number, pz: number, ex: number, z: number): boolean => sees(true, 2, px, pz, 0, ex, z + train.frames[1]!.offset); assert.equal(ground(0.7, 4.75, 1.9, 4.75), true, 'с площадки на землю'); assert.equal(ground(0.8, 4.1, 1.9, 4.75), false, 'из вагона сквозь угол');
+});
 /** Что говорит кнопка у разбитого окна в d метрах, когда взгляд отведён вбок на turn радиан. Взгляд в пол-окна, как у look(). */
 function pane(d: number, turn: number, bag: string[]): Say {
   const said = fight(null, { frame: 2 }); said.list.length = 0; const x = Math.sin(turn) * d, z = Math.cos(turn) * d, reach = said.reach as unknown as { boards(): boolean; scan(h: unknown, e: unknown, w: World, p: unknown): void }; reach.boards = () => bag.length > 0;
@@ -206,4 +225,10 @@ test('схема и стоп-кран в ладони друг от друга: 
   const c = cabin(2), scheme = c.list.find((v) => v.name === 'scheme')!, cock = c.list.find((v) => v.name === 'look' && Math.hypot(v.x - scheme.x, v.y - scheme.y, v.z - scheme.z) < 0.4)!; assert.ok(cock); let a = 0, b = 0;
   for (const x of [-0.3, 0, 0.3]) for (let z = -4; z <= 4; z += 0.25) { if (c.see(x, z, cock.x, cock.y, cock.z) === cock) a++; if (c.see(x, z, scheme.x, scheme.y, scheme.z) === scheme) b++; }
   t.diagnostic(`прямо в вещь: стоп-кран с ${a} мест, схема с ${b}`); assert.ok(a >= 12, `стоп-кран только с ${a} мест`); assert.ok(b >= 12, `схема только с ${b} мест`);
+});
+test('вещи сквозь стену вагона не берутся: те же места, что у сервера (walls_test.go)', () => {
+  for (const [what, open, x, z, tx, tz, far] of [['handbrake', false, 0.7, -4.6, 0, 0, false], ['handbrake', true, 0.8, -3.9, 0, 0, true], ['handbrake', false, 0, -3.8, 0, 0, true], ['handbrake', true, 0.1, -4.1, 0, 0, false], ['chest', true, -0.75, -4.7, -0.75, -3.8, true], ['chest', true, -0.4, -3.2, -0.75, -3.8, false]] as const) {
+    const c = cabin(3, open ? 2 : 0), v = what === 'chest' ? { kind: Kind.prop, e: { frame: 3, x: tx, z: tz, state: 0 } } : c.list.find((q) => q.name === what)!; assert.ok(v, what);
+    assert.equal(c.apart(x, z, v as Seen), far, `${what} ${x}/${z}, дверь ${open ? 'открыта' : 'закрыта'}`);
+  }
 });

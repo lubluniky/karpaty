@@ -125,10 +125,10 @@ def watertower(M):
     M.pop(); M.to("static"); M.hue = (1, 1, 1)
 GW, GH, GUP, GP = 3.50, 2.75, 4.35, 1.98
 def gate(M):
-    """Подъёмные ворота лесопилки: портал из бруса, полотно ходит вверх по швеллерам, трос петлёй через блоки. Ноль — на оси пути, на головке рельса."""
+    """Подъёмные ворота лесопилки: портал из бруса, полотно ходит вверх по швеллерам, трос петлёй через блоки. Ноль — на оси пути, на головке рельса; у столбов земля на 0,8–1,2 м ниже, туда уходят тумбы и подкосы."""
     M.to("static"); M.hue = WOOD; top = 7.55
     for s in (-1, 1):
-        M.box((s * GP, top / 2 - .25, 0), (.27, top + .5, .27), "planks", "y", .014, C=.95); M.box((s * (GP + .02), -.1, 0), (.62, .5, .62), "enamel", "y", .03, C=.45); M.push((s * (GP + .62), 1.75, 0), (0, 0, s * .30)); M.box((0, 0, 0), (.17, 4.1, .17), "planks", "y", .010, C=.85); M.pop()
+        M.box((s * GP, top / 2 - .25, 0), (.27, top + .5, .27), "planks", "y", .014, C=.95); M.box((s * (GP + .02), -.475, 0), (.62, 1.25, .62), "enamel", "y", .03, C=.45); M.push((s * (GP + .62), 1.75, 0), (0, 0, s * .30)); M.box((0, -.625, 0), (.17, 5.35, .17), "planks", "y", .010, C=.85); M.pop()
         M.push((s * (GP - .55), top - .52, 0), (0, 0, s * .80)); M.box((0, 0, 0), (.12, 1.35, .14), "planks", "y", .008, C=.9); M.pop()
         M.hue = RUSTY; M.box((s * (GP - .150), top / 2 - .1, 0), (.022, top - .3, .16), "rust", "y", .003); [M.box((s * (GP - .185), top / 2 - .1, z), (.07, top - .3, .014), "rust", "y", .002) for z in (-.075, .075)]
         for y in (.5, 2.4, 4.4, 6.3): M.box((s * GP, y, 0), (.292, .06, .292), "rust", "x", .004); bolt(M, (s * GP, y, -.146), (0, 0, -1), .022)
@@ -154,7 +154,7 @@ def winch(M):
     M.to("static"); M.hue = (.55, .53, .5); [M.box((0, .03, z), (1.0, .16, .20), "planks", "x", .012, C=.6) for z in (-.30, .30)]; M.hue = BLACK
     for s in (-1, 1):
         M.push((0, 0, s * .30)); [M.box((k * .17, .47, 0), (.055, .78, .03), "boiler", "y", .006, r=(0, 0, k * .28), C=1.8) for k in (-1, 1)]; M.box((0, .84, 0), (.17, .15, .036), "boiler", "x", .010, C=1.8); M.box((0, .30, 0), (.42, .05, .028), "boiler", "x", .005, C=1.7); M.box((0, .125, 0), (.70, .025, .12), "boiler", "x", .005, C=1.6); [bolt(M, (k * .29, .14, 0), (0, 1, 0), .018) for k in (-1, 1)]; M.pop()
-    M.push((0, .55, 0), (np.pi / 2, 0, 0)); M.hue = IRON; M.lathe([(0, -.36), (.028, -.36), (.028, .36), (0, .36)], "steel", n=10); M.lathe([(.03, -.255), (.19, -.25), (.19, -.235), (.11, -.23), (.11, .19), (.19, .195), (.19, .21), (.03, .215)], "iron", n=20, C=1.1); M.pop(); M.hue = (.40, .36, .33); a = np.linspace(0, 2 * np.pi * 9, 118); M.tube([(.121 * np.cos(t), .55 + .121 * np.sin(t), -.20 + .30 * t / a[-1]) for t in a], .0105, "iron", 4, cap=False); M.tube([(-.121, .55, -.20), (-.60, .60, -.20), (-1.6, .72, -.20)], .010, "iron", 5)
+    M.push((0, .55, 0), (np.pi / 2, 0, 0)); M.hue = IRON; M.lathe([(0, -.36), (.028, -.36), (.028, .36), (0, .36)], "steel", n=10); M.lathe([(.03, -.255), (.19, -.25), (.19, -.235), (.11, -.23), (.11, .19), (.19, .195), (.19, .21), (.03, .215)], "iron", n=20, C=1.1); M.pop(); M.hue = (.40, .36, .33); a = np.linspace(0, 2 * np.pi * 9, 118); M.tube([(.121 * np.cos(t), .55 + .121 * np.sin(t), -.20 + .30 * t / a[-1]) for t in a], .0105, "iron", 4, cap=False); M.tube([(-.121, .55, -.20), (-1.33, .92, .52), (-2.62, 1.34, 1.30)], .010, "iron", 5)  # к столбу ворот: лебёдка в 4,5 м от оси, на 1,5 м раньше ворот и на метр ниже рельса
     def gear(c, r, n, t=.032):
         M.push(c, (np.pi / 2, 0, 0)); M.lathe([(0, -t / 2), (r, -t / 2), (r, t / 2), (0, t / 2)], "iron", n=max(14, n // 2), C=1.2); M.pop(); [M.box((c[0] + (r + .010) * np.cos(q), c[1] + (r + .010) * np.sin(q), c[2]), (.026, .017, t), "iron", "z", 0, r=(0, 0, q), C=1.1, j=0) for q in np.arange(n) * 2 * np.pi / n]
     M.hue = IRON; gear((0, .55, .255), .215, 30); M.hue = BLACK; gear((.0, .84, .255), .058, 9, .036); M.push((0, .84, 0), (np.pi / 2, 0, 0)); M.lathe([(0, -.40), (.022, -.40), (.022, .36), (0, .36)], "steel", n=8, C=1.2); M.pop(); M.box((0, .84, -.385), (.034, .034, .07), "steel", "z", .002); M.hue = RUSTY; M.box((.13, .80, .285), (.20, .028, .014), "iron", "x", .003, r=(0, 0, -.5))
@@ -357,7 +357,7 @@ def main(do, *names):
             if "broken" in obs and t < 1: obs["broken"].hide_render = True
             for i, (e, l, f) in enumerate(CAMS[n]): bl.shot(f"out/{n}-{i}{'-set' if t else ''}.png", e, l, f, (760, 900), 48)
         else:
-            os.makedirs("out/props", exist_ok=True); n.startswith("crank") or bl.box("tmp.ground", (8, .1, 8), (0, -.05, 0), "gravel", 0); two = [k for k in ("whole", "broken") if k in obs]; [setattr(obs[k], "hide_render", True) for k in two]; occlude([o for k, o in obs.items() if k[:2] != "gl" and k not in two])
+            os.makedirs("out/props", exist_ok=True); n.startswith("crank") or bl.box("tmp.ground", (8, .1, 8), (0, -.95 if n == "gate" else -.05, 0), "gravel", 0); two = [k for k in ("whole", "broken") if k in obs]; [setattr(obs[k], "hide_render", True) for k in two]; occlude([o for k, o in obs.items() if k[:2] != "gl" and k not in two])
             for k in two: obs[k].hide_render = False; occlude([obs[k]]); obs[k].hide_render = True
             for k in two: obs[k].hide_render = False
             bl.uv1 = lambda *a, **k: None

@@ -191,6 +191,7 @@ async function play(name, from, stopAfter, seed) {
     for (const e of end) { if (e.error) bad.push(`мозг: ${e.error}`); if (e.nudged) bad.push('клиент не прислал ready, за него это сделал мозг'); } if (!done) bad.push(`не дошли за ${sec} с игры, стоим на ${quest}`);
     host.kill('SIGTERM'); await sleep(1500); if (existsSync(save) && x) copyFileSync(save, `${out}/save-конец-${x.chapter}.json`);
   } catch (e) { bad.push(String(e.stack ?? e).slice(0, 400)); say(`оборвалось: ${String(e).slice(0, 300)}`); } finally { for (const p of two) bad.push(...p.errors); await b.close(); host.kill('SIGTERM'); await sleep(200); }
+  if (!log.includes(MARK)) writeFileSync(`${out}/${name}-хост.txt`, log); // кто упал и кто поднял: строки down, up
   if (log.includes(MARK)) bad.push('слова личного файла попали в журнал хоста');
   if (/panic|fatal/i.test(log)) bad.push(`хост: ${log.slice(-600)}`);
   return { name, bad: [...new Set(bad)], seen, done };
