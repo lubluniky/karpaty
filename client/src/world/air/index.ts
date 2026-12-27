@@ -30,7 +30,7 @@ export interface Air {
   readonly uniforms: Record<string, IUniform>;
   readonly glsl: string;
   /** Ручки вида: клубы, яркость лучей, ореолы, высота слоя в метрах, тени стволов в луче. */
-  readonly look: { mist: number; beam: number; halo: number; tall: number; shafts: boolean; /** ореол прожектора: во сколько раз шире по площади и какой силы */ aura: number; spill: number; /** прожектор из кабины: где свет в тумане начинается и где в полную силу, м; сила; ореол */ far: number[] };
+  readonly look: { mist: number; beam: number; halo: number; tall: number; shafts: boolean; /** ореол прожектора: во сколько раз шире по площади и какой силы */ aura: number; spill: number; /** прожектор из кабины: где свет в тумане начинается и где в полную силу, м; сила; ореол */ far: number[]; /** стоишь у луча прожектора: во сколько раз слабее светится туман у самых глаз и с какого метра снова в полную силу */ close: [number, number] };
   dispose(): void;
 }
 
@@ -72,7 +72,7 @@ void main(){
 }`;
 const FRAG = /* glsl */ `
 ${GLSL}
-uniform sampler2D tDepth; uniform mat4 uEye; uniform vec2 uNear; uniform vec4 uAir; uniform vec2 uAura; uniform vec4 uFar; uniform float uClear; uniform int uSteps; uniform float uGrain, uVeil;
+uniform sampler2D tDepth; uniform mat4 uEye; uniform vec2 uNear; uniform vec4 uAir; uniform vec2 uAura; uniform vec4 uFar; uniform float uClear; uniform int uSteps; uniform float uGrain, uVeil; uniform vec3 uClose;
 uniform vec4 uPuffPos[3], uPuffVel[3]; uniform vec3 uPuffShape[3];
 uniform vec4 uLamp[3]; uniform vec3 uLampColor[3];
 uniform highp sampler2DShadow tShade; uniform mat4 uShade; uniform float uShaded;
@@ -153,6 +153,7 @@ void main(){
       vec3 wp = eye + v * x, q = o + v * x; float s = dot(q, a), age = s / L; if (s < 0. || age > 1.) continue;
       float r = uPuffShape[i].x + uPuffShape[i].y * sqrt(s); vec3 off = (q - a * s) / r; float n = ragged((wp - a * uTime * min(sp, 6.) * .5) * (3.4 / (1. + r * .7)));
       float d = smoothstep(1.05, .15, length(off) + (n - .5) * 2.1) * (1. - age) * (1. - age) * uPuffPos[i].w / (.3 + r * .55);
+      if (uClose.z > 0.) d *= mix(1., mix(uClose.x * uClose.x, 1., smoothstep(1.5, uClose.y * .75, x)), uClose.z); // пар цилиндров стоящего поезда не встаёт стеной перед тем, кто пилит
       float al = 1. - exp(-d * dt * 2.4 * outP); if (al < .002) continue;
       /* бок к луне светлее, низ и нутро темнее */
       float lit = .62 + .3 * clamp(dot(off, uMoon.xyz), -1., 1.) + .3 * n;
@@ -182,6 +183,7 @@ void main(){
         float sc = smoothstep(c, 1., g);
         float wide = big ? smoothstep(ca, 1., g) : 0.;
         L += w * dens * (shade * (big ? .62 * sc * sc : .3 * sc + 1.2 * pow(sc, 2.6)) + mix(uAura.y, uFar.w, uClear) * wide * wide) * fall * outP * smoothstep(.15, 1.4, r)
+          * (uClose.z > 0. ? mix(1., mix(uClose.x, 1., smoothstep(1., uClose.y, t)), uClose.z) : 1.)
           * mix(fall / (1. + r * .22 + r * r * .012), big ? uFar.z * mix(.05, 1., smoothstep(uFar.x, uFar.y, r)) / (1. + r * .035) : 0., big ? uClear : 0.);
       }
     }
@@ -199,9 +201,9 @@ void main(){
 }`;
 
 export function createAir(): Air {
-  const look = { mist: 0.16, beam: 0.0008, halo: 0.0016, tall: 2.4, shafts: true, aura: 6, spill: 0.2, far: [18, 50, 0.46, 0.015] };
+  const look = { mist: 0.16, beam: 0.0008, halo: 0.0016, tall: 2.4, shafts: true, aura: 6, spill: 0.2, far: [18, 50, 0.46, 0.015], close: [0.1, 16] as [number, number] };
   const own = {
-    tDepth: { value: null as DepthTexture | null }, uProj: { value: new Matrix4() }, uEye: { value: new Matrix4() }, uNear: { value: new Vector2(0.1, 400) }, uAura: { value: new Vector2(3.6, 0.35) }, uFar: { value: new Vector4() }, uClear: { value: 0 }, uAir: { value: new Vector4() }, uSteps: { value: 10 }, uGrain: { value: 0 }, tShade: { value: null as Texture | null }, uShade: { value: new Matrix4() }, uShaded: { value: 0 },
+    tDepth: { value: null as DepthTexture | null }, uProj: { value: new Matrix4() }, uEye: { value: new Matrix4() }, uNear: { value: new Vector2(0.1, 400) }, uAura: { value: new Vector2(3.6, 0.35) }, uFar: { value: new Vector4() }, uClear: { value: 0 }, uClose: { value: new Vector3() }, uAir: { value: new Vector4() }, uSteps: { value: 10 }, uGrain: { value: 0 }, tShade: { value: null as Texture | null }, uShade: { value: new Matrix4() }, uShaded: { value: 0 },
     uPuffPos: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPuffVel: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPuffShape: { value: [new Vector3(), new Vector3(), new Vector3()] },
     uLamp: { value: [new Vector4(), new Vector4(), new Vector4()] }, uLampColor: { value: [new Color(), new Color(), new Color()] },
   };
@@ -225,6 +227,9 @@ export function createAir(): Air {
       own.uGrain.value = (own.uGrain.value + 0.754877) % 1; // рисунок сетки каждый кадр другой, глаз его усредняет
       own.uAura.value.set(look.aura, look.spill); own.uFar.value.fromArray(look.far); own.uClear.value = e.clear ?? 0;
       own.uAir.value.set(look.mist * (1 - 0.8 * (e.clear ?? 0)), look.beam, look.halo, look.tall * (1 + sky.uRains.value.z));
+      // У ели игрок стоит в луче прожектора: светящийся туман в первых метрах закрывал ствол. Дальше девяти метров от луча всё прежнее.
+      let by = 0; for (let i = 0; i < 3; i++) { const P = shared.uBeamPos.value[i]!, D = shared.uBeamDir.value[i]!; if (P.w <= 60) continue; v.setFromMatrixPosition(cam.matrixWorld).sub(at.set(P.x, P.y, P.z)); const a = Math.min(45, Math.max(0, v.x * D.x + v.y * D.y + v.z * D.z)), d = Math.hypot(v.x - D.x * a, v.y - D.y * a, v.z - D.z * a), k = Math.min(1, Math.max(0, (9 - d) / 4)); by = Math.max(by, k * k * (3 - 2 * k)); }
+      own.uClose.value.set(look.close[0], look.close[1], by * (1 - (e.clear ?? 0)));
       key ??= e.scene.children.find((o): o is SpotLight => (o as SpotLight).isSpotLight && o.castShadow);
       const map = key?.shadow.map; own.uShaded.value = look.shafts && map?.depthTexture ? 1 : 0; own.tShade.value = map?.depthTexture ?? null; if (key) own.uShade.value.copy(key.shadow.matrix);
       const dt = Math.min(0.1, Math.max(0.001, e.time - then)), wind = shared.uWind.value; then = e.time;
