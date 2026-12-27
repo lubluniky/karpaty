@@ -115,21 +115,26 @@
 | assets/models/props/bucket.glb | [wooden_bucket_01](https://polyhaven.com/a/wooden_bucket_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
 | assets/models/props/crowbar.glb | [crowbar_01](https://polyhaven.com/a/crowbar_01), упрощено, перепечено, состарено | Alexander Otterbeck (Poly Haven) | CC0 1.0 |
 | assets/models/props/jerrycan.glb | [metal_jerrycan_green](https://polyhaven.com/a/metal_jerrycan_green), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
+| assets/models/kontroler.glb, strilochnyk.glb: тела, обувь, форма фуражки, кожа | [MakeHuman / MPFB2](https://static.makehumancommunity.org/mpfb.html) и системный набор MakeHuman, перешито, вытянуто, перепечено | MakeHuman Community | CC0 1.0 |
+| assets/models/kontroler.glb, strilochnyk.glb: сукно, перчатки, кожа сумки | [caban](https://polyhaven.com/a/caban), [rough_linen](https://polyhaven.com/a/rough_linen), [brown_leather](https://polyhaven.com/a/brown_leather), запечено в карты | Poly Haven | CC0 1.0 |
+| assets/models/strilochnyk.glb: фонарь | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, красное стекло | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
 | assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun | своя лепка, поверхности из слоёв surf-train выше | montage | своё, сканы CC0 1.0 |
 
 ## Звук
 
-Куски этих записей с freesound.org (набор FSD50K) смешаны в `audio/*.m4a`. Какой звук из чего собран — `audio/src/{foley,real,forest,people,ctl,empty,music}.py`.
+Куски этих записей с freesound.org (набор FSD50K) смешаны в `audio/*.m4a`. Какой звук из чего собран — `audio/src/{foley,real,forest,people,ctl,empty,pass4,music}.py`.
 Голоса `audio/voice/*.m4a` — синтез ElevenLabs v4, это не чужая запись.
 
 | Freesound | Название | Автор | Лицензия |
 | [9922](https://freesound.org/s/9922/) | steam_locomotive_close.aif | Heigh-hoo | CC0 |
 | [39473](https://freesound.org/s/39473/) | 0129_Walking on Metal 1.wav | hello_flowers | CC0 |
+| [54269](https://freesound.org/s/54269/) | gate_1.wav | jaava73 | CC0 |
 | [69509](https://freesound.org/s/69509/) | ruin wind.wav | Zixem | CC0 |
 | [71778](https://freesound.org/s/71778/) | Steam Whistle.mp3 | Bidone | CC0 |
 | [72718](https://freesound.org/s/72718/) | Tawny Owl (echoed).wav | nigelcoop | CC0 |
 | [79253](https://freesound.org/s/79253/) | Wind in Stanford Trees.wav | RoofDog | CC0 |
+| [82414](https://freesound.org/s/82414/) | Filling water in metalbox.wav | Vampirella17 | CC0 |
 | [82802](https://freesound.org/s/82802/) | stick snap.wav | payattention | CC0 |
 | [83116](https://freesound.org/s/83116/) | Manthey-A2.WAV | Meg | CC0 |
 | [83118](https://freesound.org/s/83118/) | Manthey-A4.WAV | Meg | CC0 |
@@ -142,7 +147,10 @@
 | [83133](https://freesound.org/s/83133/) | Manthey-F#3.WAV | Meg | CC0 |
 | [83507](https://freesound.org/s/83507/) | Metal door in MU 1.WAV | bsumusictech | CC0 |
 | [91114](https://freesound.org/s/91114/) | fire_crackling_oven.WAV | Fasolt | CC0 |
+| [94133](https://freesound.org/s/94133/) | SqueakyClick1.wav | BMacZero | CC0 |
+| [113173](https://freesound.org/s/113173/) | wind_howling_01.wav | Fasolt | CC0 |
 | [119914](https://freesound.org/s/119914/) | Footsteps on Wooden Floor.aif | ftpalad | CC0 |
+| [147589](https://freesound.org/s/147589/) | chain drop | satanicupsman | CC0 |
 | [166315](https://freesound.org/s/166315/) | Water_drop_3.wav | Adam_N | CC0 |
 | [166316](https://freesound.org/s/166316/) | Water_drop_2.wav | Adam_N | CC0 |
 | [166317](https://freesound.org/s/166317/) | Water_drop_1.wav | Adam_N | CC0 |
@@ -150,6 +158,7 @@
 | [166320](https://freesound.org/s/166320/) | Water_drop_6.wav | Adam_N | CC0 |
 | [166321](https://freesound.org/s/166321/) | Water_drop_5.wav | Adam_N | CC0 |
 | [166325](https://freesound.org/s/166325/) | Water_drop_9.wav | Adam_N | CC0 |
+| [171510](https://freesound.org/s/171510/) | Rollercoaster ratchet.wav | esperar | CC0 |
 | [177045](https://freesound.org/s/177045/) | Log Split | Veridiansunrise | CC0 |
 | [182359](https://freesound.org/s/182359/) | MrM_Gas_Steam_Escape.wav | mrmccormack | CC0 |
 | [187136](https://freesound.org/s/187136/) | BodyFall.wav | 000600 | CC0 |
@@ -163,6 +172,7 @@
 | [249158](https://freesound.org/s/249158/) | SplittingWood.wav | MHockett | CC0 |
 | [250653](https://freesound.org/s/250653/) | wind.wav | pieltain | CC0 |
 | [259697](https://freesound.org/s/259697/) | footsteps over dry leaves .WAV | jesusXXX | CC0 |
+| [262635](https://freesound.org/s/262635/) | Ice Crack 1 | j_p_higgins | CC0 |
 | [267499](https://freesound.org/s/267499/) | Footsteps_On_Rough_Gravel.wav | purplewalrus23 | CC0 |
 | [317832](https://freesound.org/s/317832/) | Flames.wav | PapercutterJohn | CC0 |
 | [318077](https://freesound.org/s/318077/) | Whimper_Gasp_1_Male | Drkvixn91 | CC0 |
@@ -175,10 +185,13 @@
 | [321139](https://freesound.org/s/321139/) | Breaking glass | jsbarrett | CC0 |
 | [328525](https://freesound.org/s/328525/) | Fork scraping metal 3 | humanoide7000 | CC0 |
 | [332661](https://freesound.org/s/332661/) | big thud.wav | Reitanna | CC0 |
+| [334683](https://freesound.org/s/334683/) | Metal Shed Door Close 1 | Yoyodaman234 | CC0 |
 | [336392](https://freesound.org/s/336392/) | door knocking light pounding.wav | ghaelen | CC0 |
+| [336888](https://freesound.org/s/336888/) | Gate-Heavy-OpenClose-WAV.wav | Omnisis | CC0 |
 | [338372](https://freesound.org/s/338372/) | Rain in the woods | Trollarch2 | CC0 |
 | [340490](https://freesound.org/s/340490/) | Metal_Jar_Banging.wav | mickyman5000 | CC0 |
 | [341068](https://freesound.org/s/341068/) | bottle clink | Sevin7 | CC0 |
+| [342546](https://freesound.org/s/342546/) | Ice cracking | timbreknight | CC0 |
 | [344403](https://freesound.org/s/344403/) | Knife Swish 1.wav | jawbutch | CC0 |
 | [346173](https://freesound.org/s/346173/) | Glass Break 001.wav | VSokorelos | CC0 |
 | [346692](https://freesound.org/s/346692/) | Body fall_04.wav | Adam_N | CC0 |
@@ -196,6 +209,8 @@
 | [371786](https://freesound.org/s/371786/) | G8_breaking window.mp3 | Iamgiorgio | CC0 |
 | [380133](https://freesound.org/s/380133/) | Typewriter - Very Old Typing Sounds.wav | yottasounds | CC0 |
 | [381656](https://freesound.org/s/381656/) | oblékání a svlékání bundy - dressing and undressing jackets.wav | 13FPanska_Prochazkova_Lucie | CC0 |
+| [384181](https://freesound.org/s/384181/) | Filling bucket with water | XiiiSamples | CC0 |
+| [386172](https://freesound.org/s/386172/) | Chain pulley 750kg - Pulled up 1 short | ldezem | CC0 |
 | [386196](https://freesound.org/s/386196/) | Leg vise - Clang | ldezem | CC0 |
 | [386205](https://freesound.org/s/386205/) | Ratchet - Stahlwille - Tighten 4 | ldezem | CC0 |
 | [386222](https://freesound.org/s/386222/) | Wood - Chopping 4 | ldezem | CC0 |
@@ -209,6 +224,7 @@
 | [395368](https://freesound.org/s/395368/) | Swish 5 | ihitokage | CC0 |
 | [395562](https://freesound.org/s/395562/) | Jogging in a forest.MP3 | SoundsForHim | CC0 |
 | [398396](https://freesound.org/s/398396/) | Knife scrape | Caitlin_100 | CC0 |
+| [399453](https://freesound.org/s/399453/) | cemeterygate3.aif | celadon_noise | CC0 |
 | [399622](https://freesound.org/s/399622/) | Sigh #4.MP3 | SoundsForHim | CC0 |
 | [405705](https://freesound.org/s/405705/) | found matress hit.wav | apinasaundi | CC0 |
 | [407394](https://freesound.org/s/407394/) | Steam Whistle.wav | mike_stranks | CC0 |
