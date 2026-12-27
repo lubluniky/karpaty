@@ -25,7 +25,7 @@ near(){ # сервер: полминуты на этом же маке, по о�
 server(){ local r=0; near || r=$?; [ $r != 9 ] || { r=0; afar server || r=$?; }; return $r; }
 check(){ local r=0 w; w=$(echo $1); [ "$w" != "client server" ] || w=; bash "$HERE/ci.sh" $w || r=$?; [ $r = 9 ] || return $r; alone "$1"; } # общая машина, а нет её — сам
 alone(){ local r=0 p; case "$(echo $1)" in client) afar client;; server) server;; *) afar client & p=$!; server || r=1; wait $p || r=1; return $r;; esac; }
-parts(){ git diff --name-only "$1" "$2" | awk '/\.md$/{next} /^(proto|data|package|tsconfig|vite)/{print "server";print "client";next} /^server\//{print "server";next} {print "client"}' | sort -u; } # что могло сломаться
+parts(){ git diff --name-only "$1" "$2" | awk '/\.md$/{next} /^(proto|data|package|tsconfig|vite|assets\/world\/ch|tools\/(check|ci|merge))/{print "server";print "client";next} /^server\//{print "server";next} {print "client"}' | sort -u; } # что могло сломаться
 clean; sync; M=$(git rev-parse main); H=$(git rev-parse HEAD)
 [ "$M" != "$H" ] || { echo "сливать нечего"; exit 0; }
 MINE=$(parts "$M" "$H")
