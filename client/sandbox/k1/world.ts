@@ -1,7 +1,10 @@
 /** Снаружи: узкая колея в мокром щебне, насыпь, старые ели, столбы, нос паровоза и тот, кто стоит на путях. */
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector3, type SpotLight, type Texture } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, ShaderMaterial, SRGBColorSpace, Vector3, DataTexture, type PerspectiveCamera, type SpotLight, type Texture, type WebGLRenderer } from 'three';
 import { Geo, V, curve, fbm3, noise3, rng } from './geo.ts';
 import { scan } from './mats.ts';
+import type { Engine } from '../../src/engine/types.ts';
+import type { WorldData } from '../../src/world/data.ts';
+import { createTrack as trackOf } from '../../src/world/track.ts';
 import { signalman } from './sdf.ts';
 
 /** Ось пути: 32 м прямо, дальше уходит влево. s — метры вперёд, вперёд это −Z. */
@@ -10,20 +13,13 @@ const dir = (s: number) => { const d = (track(s + 0.1) - track(s - 0.1)) / 0.2, 
 const side = (x: number, z: number) => Math.abs(x - track(-z));
 export function landY(x: number, z: number): number {
   const d = side(x, z), r = Math.min(1, Math.max(0, (d - 1.5) / 1.6)), bank = Math.min(1, Math.max(0, (d - 3.2) / 9)), n = fbm3(x * 0.16, 3, z * 0.16, 4) - 0.5;
-  return -0.16 - r * 0.42 + n * 1.1 * r + bank * bank * (x < track(-z) ? 3.4 : 1.5) + (noise3(x * 1.4, 1, z * 1.4) - 0.5) * 0.16 * r;
+  return -0.62 + n * 1.1 * r + bank * bank * (x < track(-z) ? 3.4 : 1.5) + (noise3(x * 1.4, 1, z * 1.4) - 0.5) * 0.16 * r;
 }
-export function createTrack(env: Texture): Group {
-  const G = new Group(), rail = new Geo(), wood = new Geo(), r = rng(4), N = 90, S = (i: number) => -4 + i * 0.9;
-  // профиль рельса: головка, шейка, подошва
-  const P: [number, number][] = [[-0.022, -0.004], [-0.018, 0], [0.018, 0], [0.022, -0.004], [0.022, -0.02], [0.006, -0.028], [0.006, -0.072], [0.036, -0.08], [0.036, -0.086], [-0.036, -0.086], [-0.036, -0.08], [-0.006, -0.072], [-0.006, -0.028], [-0.022, -0.02]];
-  for (const g of [-0.396, 0.396]) for (let k = 0; k < P.length; k++) { const a = P[k]!, b = P[(k + 1) % P.length]!, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l; let o = -1; const top = k <= 2 ? 1 : 0.55; for (let i = 0; i <= N; i++) { const s = S(i), [tx, tz] = dir(s), rx = -tz, rz = tx, q = (p: [number, number], t: number) => rail.v(track(s) + rx * (g + p[0]), p[1], -s + rz * (g + p[0]), rx * nx, ny, rz * nx, s, t, top); const v = [q(a, 0), q(b, l * 6)]; if (o >= 0) rail.quad(o, v[0]!, v[1]!, o + 1); o = v[0]!; } }
-  const m = new Matrix4(), ob = new Object3D(); for (let s = -3; s < 74; s += 0.62) { const [tx, tz] = dir(s); ob.position.set(track(s) + (r() - 0.5) * 0.05, -0.145 + r() * 0.012, -s); ob.rotation.set((r() - 0.5) * 0.03, Math.atan2(-tx, -tz) + (r() - 0.5) * 0.05, (r() - 0.5) * 0.02); ob.updateMatrix(); wood.at(m.copy(ob.matrix)); wood.tint = 0.65 + r() * 0.5; wood.box(-0.7, 0.7, -0.07, 0.055, -0.105, 0.105, 0.014, 0.9); for (const g of [-0.396, 0.396]) { wood.tint = 0.3; for (const e of [-0.06, 0.06]) wood.box(g + e - 0.014, g + e + 0.014, 0.05, 0.085, -0.02, 0.02, 0.005, 3); } }
-  const metal = scan('Metal053C', { scale: 1, env, envPower: 1.7, rough: 0.6, color: '#74787d', normal: 1.0 }), wm = scan('weathered_planks', { scale: 1.2, env, envPower: 0.9, rough: 0.6, color: '#2a2623', wet: 0.8, normal: 1.8 });
-  const a = new Mesh(rail.build(), metal), b = new Mesh(wood.build(), wm); G.add(a, b);
-  // щебень: гребёнка вершин мельче у пути, чтобы край не был ровным
-  const bal = new Geo(), W = 22, id: number[] = []; for (let i = 0; i <= 150; i++) { const s = -4 + i * 0.52, [tx, tz] = dir(s); for (let j = 0; j <= W; j++) { const w = (j / W * 2 - 1) * 2.25, d = Math.abs(w), x = track(s) - tz * w, z = -s + tx * w, h = -0.115 - Math.max(0, d - 0.95) ** 1.5 * 0.34 + (noise3(x * 5, 0, z * 5) - 0.5) * 0.07 + (noise3(x * 15, 2, z * 15) - 0.5) * 0.035 - (d < 0.34 ? 0.0 : 0) + 0.02 * noise3(x * 2, 4, z * 2); id.push(bal.v(x, h, z, 0, 1, 0, x, z, 0.8 + 0.4 * noise3(x * 0.8, 5, z * 0.8))); } }
-  for (let i = 0; i < 150; i++) for (let j = 0; j < W; j++) { const o = i * (W + 1) + j; bal.quad(id[o]!, id[o + 1]!, id[o + W + 2]!, id[o + W + 1]!); } const bg = bal.build(); bg.computeVertexNormals(); const bm = new Mesh(bg, scan('gravel_stones', { scale: 0.95, env, envPower: 0.4, rough: 1, color: '#4b4d50', wet: 0.55, normal: 1.7 })); G.add(bm);
-  for (const q of [a, b, bm]) { q.receiveShadow = true; q.castShadow = q === b; } return G;
+/** Путь делает forge-2-track. Он идёт по +Z, кадр смотрит в −Z: кладём его в повёрнутую группу и показываем ему повёрнутую камеру. */
+export async function createRails(env: Texture, r: WebGLRenderer, cam: PerspectiveCamera): Promise<Group> {
+  const G = new Group(), rail: number[] = []; let s = -10, left = 0; for (; s < 96; s += 0.05) { if (left <= 0) { rail.push(-track(s), 0, s); left += 4; } left -= 0.05 * Math.hypot(1, (track(s + 0.05) - track(s)) / 0.05); }
+  const t = trackOf({ rail: new Float32Array(rail), points: {} } as unknown as WorldData), c = cam.clone(); c.position.set(-cam.position.x, cam.position.y, -cam.position.z); c.rotation.order = 'YXZ'; c.rotation.set(cam.rotation.x, cam.rotation.y + Math.PI, 0); c.updateMatrixWorld();
+  const e = { scene: G, renderer: r, camera: c } as unknown as Engine; await t.init!(e); t.update(0, e); t.material.envMap = env; t.material.envMapIntensity = 0.9; t.material.color.set('#6c6f75'); G.rotation.y = Math.PI; return G;
 }
 export function createLand(env: Texture): Mesh {
   const g = new Geo(), A = 74, B = 84; for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { const u = i / A * 2 - 1, x = Math.sign(u) * Math.abs(u) ** 1.5 * 46 - 6 * (j / B) ** 2, z = 8 - (j / B) ** 1.15 * 100; g.v(x, landY(x, z), z, 0, 1, 0, x, z, 0.7 + 0.6 * noise3(x * 0.5, 8, z * 0.5)); }
@@ -39,7 +35,16 @@ function bough(img: CanvasImageSource, W0: number): Texture {
   g.strokeStyle = '#2a2018'; g.lineCap = 'round'; for (let i = 0; i < 30; i++) { const a = stem(i / 30), b = stem((i + 1) / 30); g.lineWidth = 11 * (1 - i / 32); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); } put(890, 252, 0.1, 180, 0.9);
   // край без светлой каймы: цвет растекается под прозрачное
   const d = document.createElement('canvas'); d.width = W; d.height = H; const f = d.getContext('2d')!; f.fillStyle = '#20281a'; f.fillRect(0, 0, W, H); f.drawImage(c, 0, 0); const A = g.getImageData(0, 0, W, H), B = f.getImageData(0, 0, W, H); for (let k = 0; k < W * H; k++) { for (let e = 0; e < 3; e++) A.data[k * 4 + e] = B.data[k * 4 + e]!; } g.putImageData(A, 0, 0);
-  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; t.minFilter = LinearMipmapLinearFilter; t.premultiplyAlpha = false; return t;
+  // мипы свои: доля хвои после порога одна на всех уровнях, иначе лапы вдали редеют и рвутся
+  const F = new Uint8Array(W * H * 4); for (let y = 0; y < H; y++) F.set(A.data.subarray(y * W * 4, (y + 1) * W * 4), (H - 1 - y) * W * 4);
+  const mips = [{ data: F, width: W, height: H }], share = (q: Uint8Array, k: number) => { let n = 0; for (let i = 3; i < q.length; i += 4) if (q[i]! * k > 115) n++; return n / (q.length / 4); }, want = share(F, 1);
+  while (mips[mips.length - 1]!.width > 1) {
+    const p = mips[mips.length - 1]!, w = Math.max(1, p.width >> 1), h = Math.max(1, p.height >> 1), o = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const q = [0, 1, 2, 3].map((k) => (Math.min(p.height - 1, y * 2 + (k >> 1)) * p.width + Math.min(p.width - 1, x * 2 + (k & 1))) * 4), n = q.map((i) => p.data[i + 3]! + 1), z = n[0]! + n[1]! + n[2]! + n[3]!, d = (y * w + x) * 4; for (let e = 0; e < 3; e++) o[d + e] = (p.data[q[0]! + e]! * n[0]! + p.data[q[1]! + e]! * n[1]! + p.data[q[2]! + e]! * n[2]! + p.data[q[3]! + e]! * n[3]!) / z; o[d + 3] = (z - 4) / 4; }
+    mips.push({ data: o, width: w, height: h });
+  }
+  for (const m of mips.slice(1, -2)) { let lo = 0.5, hi = 6; for (let i = 0; i < 12; i++) { const k = (lo + hi) / 2; if (share(m.data, k) < want) lo = k; else hi = k; } m.data.set(m.data.map((v, i) => (i % 4 === 3 ? Math.min(255, v * hi) : v))); }
+  const t = new DataTexture(F, W, H); t.mipmaps = mips; t.generateMipmaps = false; t.colorSpace = SRGBColorSpace; t.anisotropy = 8; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.needsUpdate = true; return t;
 }
 function spruce(seed: number, H: number, bare: number, R: number): { wood: BufferGeometry; leaf: BufferGeometry } {
   const r = rng(seed), w = new Geo(), l = new Geo(), bx = (r() - 0.5) * 0.5, bz = (r() - 0.5) * 0.5, at = (y: number) => V(bx * (y / H) ** 2 * 1.6 + Math.sin(y * 0.4 + seed) * 0.05, y, bz * (y / H) ** 2 * 1.6 + Math.cos(y * 0.33 + seed) * 0.05);
@@ -82,8 +87,8 @@ export function createNose(env: Texture): Group {
   t.tube(curve([V(-0.15, 1.82, -2.2), V(-0.24, 1.76, -1.9), V(-0.27, 1.72, -1.3), V(-0.27, 1.72, -0.9)], 16), 0.016, 9, 1); t.at(new Matrix4().setPosition(0.12, Y + R - 0.03, -1.7)).lathe([[0.026, 0], [0.026, 0.04], [0.014, 0.05], [0.019, 0.07], [0.028, 0.11], [0.029, 0.135], [0.018, 0.155], [0, 0.16]], 20, 1);
   const m = new Mesh(b.build(), scan('Metal046B', { scale: 1.1, env, envPower: 0.22, rough: 0.75, color: '#8d9298', wet: 0.5 })), q = new Mesh(t.build(), scan('Metal042B', { scale: 2, env, envPower: 0.3, rough: 0.8, color: '#b98d4c' })); G.add(m, q); return G;
 }
-export function createSignalman(env: Texture): { root: Group; lamp: Vector3 } {
-  const G = new Group(), s = 20.5, body = new Mesh(signalman(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.75, envMap: env, envMapIntensity: 0.15 })); G.add(body); // тень в тумане выглядела вторым человеком
+export function createSignalman(env: Texture, s = 19): { root: Group; lamp: Vector3 } {
+  const G = new Group(), body = new Mesh(signalman(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.75, envMap: env, envMapIntensity: 0.15 })); G.add(body); // тень в тумане выглядела вторым человеком
  
   const k = new Geo(), c = V(0.31, 0.6, 0.06); k.at(new Matrix4().setPosition(c.x, c.y - 0.13, c.z)).lathe([[0, 0], [0.07, 0], [0.07, 0], [0.07, 0.03], [0.055, 0.035]], 16).lathe([[0.055, 0.17], [0.07, 0.175], [0.066, 0.2], [0.03, 0.235], [0.026, 0.26], [0, 0.262]], 16); k.at(null); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.78; k.tube([V(c.x + Math.cos(a) * 0.062, c.y - 0.1, c.z + Math.sin(a) * 0.062), V(c.x + Math.cos(a) * 0.062, c.y + 0.045, c.z + Math.sin(a) * 0.062)], 0.005, 5); } k.tube([V(c.x - 0.05, c.y + 0.07, c.z), V(c.x - 0.03, c.y + 0.2, c.z), V(c.x + 0.03, c.y + 0.2, c.z), V(c.x + 0.05, c.y + 0.07, c.z)], 0.004, 5);
   G.add(new Mesh(k.build(), new MeshStandardMaterial({ color: '#17181a', roughness: 0.5, metalness: 0.7 }))); const g = new Geo(); g.at(new Matrix4().setPosition(c.x, c.y - 0.1, c.z)).lathe([[0.048, 0], [0.056, 0.05], [0.056, 0.09], [0.046, 0.14]], 18); G.add(new Mesh(g.build(), new ShaderMaterial({ vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'void main(){ gl_FragColor = vec4(26., 1.5, .55, 1.); }' })));
@@ -92,7 +97,7 @@ export function createSignalman(env: Texture): { root: Group; lamp: Vector3 } {
 /** Морось в луче: короткие штрихи, видны только там, где есть свет. */
 export function createDrizzle(beam: SpotLight, n = 900): Mesh {
   const g = new InstancedBufferGeometry(), p = new PlaneGeometry(1, 1), r = rng(6), a = new Float32Array(n * 4).map(() => r()); g.index = p.index; g.setAttribute('position', p.attributes.position!); g.setAttribute('uv', p.attributes.uv!); g.setAttribute('aR', new InstancedBufferAttribute(a, 4)); g.instanceCount = n;
-  const m = new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { uT: { value: 0 }, uL: { value: beam.position }, uC: { value: Math.cos(beam.angle) } }, vertexShader: `attribute vec4 aR; uniform float uT, uC; uniform vec3 uL; varying vec2 vQ; varying float vA; void main(){ vQ = uv * 2. - 1.; vec3 p = vec3((aR.x - .5) * 13., mod(aR.y * 6. - uT * (2.2 + aR.w), 6.) - .3, -5.2 - aR.z * aR.z * 26.); vec3 l = p - uL; float r = length(l), q = dot(l / r, vec3(0., -.045, -1.)); vA = smoothstep(uC, .985, q) * 3.4 / (1. + r * r * .1) * (.3 + aR.w); vec4 c = viewMatrix * vec4(p, 1.); float s = .0035 + aR.w * .003; c.xy += vec2(position.x * s + position.y * .012, position.y * (.05 + aR.x * .05)); gl_Position = projectionMatrix * c; }`, fragmentShader: 'varying vec2 vQ; varying float vA; void main(){ gl_FragColor = vec4(vec3(1., .94, .84) * vA * (1. - vQ.y * vQ.y) * (1. - abs(vQ.x)), 1.); }' });
+  const m = new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { uT: { value: 0 }, uL: { value: beam.position }, uC: { value: Math.cos(beam.angle) }, uP: { value: Math.min(1, beam.intensity / 500) } }, vertexShader: `attribute vec4 aR; uniform float uT, uC, uP; uniform vec3 uL; varying vec2 vQ; varying float vA; void main(){ vQ = uv * 2. - 1.; vec3 p = vec3((aR.x - .5) * 13., mod(aR.y * 6. - uT * (2.2 + aR.w), 6.) - .3, -5.2 - aR.z * aR.z * 26.); vec3 l = p - uL; float r = length(l), q = dot(l / r, vec3(0., -.045, -1.)); vA = uP * smoothstep(uC, .985, q) * 3.4 / (1. + r * r * .1) * (.3 + aR.w); vec4 c = viewMatrix * vec4(p, 1.); vA *= smoothstep(1.2, 4.5, -c.z); float s = .0035 + aR.w * .003; c.xy += vec2(position.x * s + position.y * .012, position.y * (.05 + aR.x * .05)); gl_Position = projectionMatrix * c; }`, fragmentShader: 'varying vec2 vQ; varying float vA; void main(){ gl_FragColor = vec4(vec3(1., .94, .84) * vA * (1. - vQ.y * vQ.y) * (1. - abs(vQ.x)), 1.); }' });
   const q = new Mesh(g, m); q.frustumCulled = false; q.onBeforeRender = () => { m.uniforms.uT!.value = performance.now() / 1000; }; return q;
 }
 void BufferAttribute; void Color;

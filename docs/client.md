@@ -8,7 +8,8 @@
 | `client/src/engine/{post,mood}`, `sandbox/k1*` | `forge/look` | плёнка, цвет, настроения; кадры K1 |
 | `client/src/world/{index,data,terrain,collide,track}.ts`, `tools/worldgen`, `assets/world` | `forge/land` | `loadWorld(глава)` → `World`, рельеф, путь, `nearestS(x, z)` |
 | `client/src/world/flora` | `forge/flora` | ели, подлесок, камни; `setObject(i, state, hp)`, `hit(i)` |
-| `client/src/world/{sky,weather,air,glass}` | `forge/sky` | небо, луна, туман и лучи, дождь, стекло |
+| `client/src/world/{sky,weather,air}` | `forge/sky` | небо, луна, туман и лучи, дождь |
+| `client/src/world/{glass,wet}` | `forge/glass` | `createGlass({ panes, min, max })` → стекло всех окон вагона одним вызовом: `rain`, `speed`, `steam`, `inside`, `touch`, `palm`, `crack`, `shut`, `shoot` |
 | `client/src/ui`, `client/src/input`, `data/i18n/{uk,ru}/ui.json` | `forge/ui` | `createUi`, `createInput` |
 | `client/src/game`, `client/src/main.ts` | `forge/play` | первое лицо, руки, поезд в мире, луч взаимодействия, сборка целого |
 | `tools/qa`, `docs/qa`, `client/src/bench` | `forge/qa` | обход, бот-пара, `?bench=1` |
@@ -29,9 +30,12 @@
 - **Ламп всегда поровну**, иначе three пересобирает шейдеры: `HemisphereLight`, луна без тени, один `SpotLight` с картой теней 1024, два без тени, три `PointLight`. Сами в сцену свет не кладём, только `engine.light({kind, pos, dir, …})`. Лампа едет с вагоном, фонарь с рукой — `parent`. Тень у прожектора с наибольшим `key`: свой фонарь 1, прожектор, пока ты в кабине, 2.
 - **Помещение** — `engine.room({object, min, max, sky, ground, power, glow, env})`: внутри нет луны, уличного света и тумана, подвижное светится светом комнаты. Кабина и каждый вагон — по одному.
 - **Лучи** в `shared.uBeamPos/uBeamDir/uBeamColor`, три штуки, номер ничего не значит, 0 — тот, что с тенью. Готовое свечение луча в тумане — `karpatyBeams(dir, метры)` из `fog_pars_fragment`, цвет дали — `karpatyHaze(dir)`.
+- **Воздух** `createAir()` из `world/air`: проход в четверть стороны кадра по глубине сцены, его зовёт `post` (`air.render(f, e)`, строка `air.glsl`, `airOver(c, uv)` до тона). Там клубы у земли, лучи с тенями стволов, ореолы трёх ламп, дым и пар (`air.plumes`, до трёх струй с `parent`). Когда он включён, `mood.beams = 0`, иначе луч нарисуется дважды. На слабом железе можно без него: тогда лучи рисует туман движка.
+- **Погода** `createWeather(world)`: `set(Weather, сила, секунды)`, `lightning()`, `snowy` для главы со снегом, `moved()` после подгрузки земли. Сама ведёт `uWind.z`, `uFlash` и `engine.fog`. Небо `createSky()`: `dawn` 0–1, `setMoon`, `setDawn`; облака гасят `uMoon.w`.
 - **Запечённый свет**: обычный `material.lightMap` с `channel = 1` (второй UV), без цветового пространства: R лампы, G улица и луна, B огонь, A затенение; в R, G, B лежит `sqrt(свет / 4)`. Цвета ставит движок, яркость всех — `shared.uBake`, одного вагона — `engine.glow('car1').add(корень)` и `level`: гаснут и карта, и лампочки, и живые лампы с этим `glow`. У ламп, которые есть в карте, пиши `baked: true`: запечённому они дадут только блик.
 - **Туман** движок ставит заменой `ShaderChunk.fog_*`: материалу достаточно `fog: true` (по умолчанию), своему `ShaderMaterial` — `fog: true`, `uniforms: {...fogUniforms(), …}` и тех же include. Искрам и прочему сложению — `defines: {FOG_ADD: ''}`.
 - **Материалы** `MeshStandardMaterial` из настоящих сканов CC0, вдали `MeshLambertMaterial`. Своё — через `onBeforeCompile` и `customProgramCacheKey`. Источник каждого скана — в `assets/LICENSES.md`, на диске KTX2.
+- **Плёнка и настроения.** `createPost({ air })` из `engine/post`: `look` (виньетка, зерно, свечение), `glass` (мокрое стекло), `setBrightness(0…1)` — ползунок яркости для игрока, 0,5 по умолчанию, поднимает только тени. `setMood(engine, 'forest' | 'fog' | 'rain' | 'village' | 'tunnel' | 'snow' | 'terminus' | 'dawn', доля)` из `engine/mood`: доля 0…1 плавно уводит от того, что было. Обзор по вертикали: iPad 70°, телефон (стороны шире 1,8) 54°, иначе люди вдали мельче 30 точек.
 - **Цвет.** Сцена рисуется в буфер половинной точности, тон и плёнка один раз в `post`. Свечение — яркостью больше 1.
 - **Руки** — `engine.hold(root)`, координаты в осях камеры: свой угол 50° и своя полоска глубины прямо в шейдере, стены не протыкают, лишнего прохода и второй камеры нет. Снять — `engine.drop(root)`.
 - **Отражения** — `engine.reflects(root)` для блестящего, `engine.capture(точка)` снимает окружение на загрузке, для комнаты кладётся в `room.env`.

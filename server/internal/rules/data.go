@@ -171,6 +171,7 @@ type siegeStep struct {
 }
 type stopDef struct {
 	Quiet float32
+	Rush  string // with this quest the quiet is over
 	Siege []siegeStep
 }
 type railStop struct {
