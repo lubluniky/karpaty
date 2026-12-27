@@ -136,7 +136,9 @@ export class Hero {
       this.across(f, poses, wz, push, true); return;
     }
     let side: Step | null = null;
-    for (let i = 0; i < d.steps.length; i++) { const q = d.steps[i]!; if (Math.abs(this.z - q.to[1]) < 0.55 && Math.abs(this.x - q.to[0]) < 0.42) { side = q; break; } }
+    // В кабине сходят только из самого проёма: рядом, у регулятора, кнопка не должна ссаживать машиниста.
+    const gap = f === 1 ? 0.3 : 0.55;
+    for (let i = 0; i < d.steps.length; i++) { const q = d.steps[i]!; if (Math.abs(this.z - q.to[1]) < gap && Math.abs(this.x - q.to[0]) < 0.42) { side = q; break; } }
     if (!side) this.edge = 0; else {
       const out = Math.sign(side.x), p = poses[f]!; toWorld(p, side.x + out * 0.35, 0, side.z, this.l);
       // На ходу несёт вперёд вместе с поездом.
