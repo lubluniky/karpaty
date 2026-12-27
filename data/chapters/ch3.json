@@ -22,7 +22,7 @@
     {"id": "sit", "after": "lamp", "steps": [{"do": "event", "what": "pass"}]},
     {"id": "leave", "after": "sit", "live": true, "steps": [{"do": "aboard", "say": "vira.left_one.2"}, {"do": "use", "what": "throttle", "n": 1, "say": "scene.ch3.after.3"}, {"do": "reach", "stop": "snow"}]} ],
   "props": [
-    {"id": "mirror", "type": "mirror", "point": "mirror"},
+    {"id": "mirror", "type": "mirror", "point": "mirror", "at": [0, 1.5, 0]},
     {"id": "lamp_box", "type": "lamp_box", "point": "lamp"},
     {"id": "guard_table", "type": "guard_table", "point": "guard_log", "at": [0, 0, -0.3]},
     {"id": "guard3", "type": "guard_log", "point": "guard_log", "at": [0, 0.765, -0.25]},
