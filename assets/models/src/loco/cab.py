@@ -86,7 +86,7 @@ def boiler():
     plate(rrect(-.245, 1.425, .245, 1.855, .13, 6), [hole], lambda u, v, d: (u, v, ZP - d), .024, HOT, .004)
     for i in range(12): t = i / 12 * math.tau + .26; hexa((.213 * math.copysign(abs(math.cos(t)) ** .75, math.cos(t)), 1.64 + .183 * math.copysign(abs(math.sin(t)) ** .75, math.sin(t)), ZP - .024), (0, 0, -1), .012, .012, "iron:hot")
     # горловина
-    q = rrect(-.18, 1.50, .18, 1.78, .11, 6); n = len(q); add("glow.furnace", [(u, v, z) for z in (ZP - .02, ZP + .12) for u, v in q], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], "fire.wall", 0, 1, True, 60); inward(OBJ[-1], (0, 1.64, ZP + .05))
+    q = rrect(-.1782, 1.5018, .1782, 1.7782, .1082, 6); n = len(q); add("glow.furnace", [(u, v, z) for z in (ZP - .0205, ZP + .12) for u, v in q], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], "fire.wall", 0, 1, True, 60); inward(OBJ[-1], (0, 1.64, ZP + .05))
     box((0, 1.475, ZP - .07), (.44, .016, .13), HOT, .004); 
     for x in (-.17, .17): box((x, 1.445, ZP - .045), (.014, .06, .08), HOT, .002)
     # дверца: литая, с рёбрами, глазком и ручкой; ось слева

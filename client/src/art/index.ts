@@ -12,9 +12,9 @@ export { model, surfaces, texture } from './assets.ts';
 export { surfaceMaterial, type SurfaceOptions, type SurfaceSet } from './surface.ts';
 export { createFire, createFlame, getFx } from './fx/index.ts';
 
-let height = 834, size: (() => number) | null = null;
+let height = 834, size: (() => number) | null = null, opts: ArtOptions | null = null, level = '';
 export function initArt(o: ArtOptions): void {
-  initAssets(o.renderer, o.base.replace(/\/?$/, '/')); const f = getFx(o.quality); f.setQuality(o.quality); f.attach(o.scene); size = () => o.renderer.domElement.height;
+  initAssets(o.renderer, o.base.replace(/\/?$/, '/')); const f = getFx(o.quality); opts = o; f.attach(o.scene); size = () => o.renderer.domElement.height;
 }
 const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], faceless: ['faceless'] };
 /** Возвращает то, чего ещё нет в assets/models. Виды: train, hands, mustard, navy, faceless, имена вещей. */
@@ -40,4 +40,4 @@ export function createProp(kind: string, variant = 0): PropView {
 let blast: Fx['burst'] | null = null;
 export const fx: Fx = { burst(kind, pos, dir) { (blast ??= makeBurst(getFx()))(kind, pos, dir); } };
 const eye = new Vector3();
-export function updateArt(dt: number, camera: Camera): void { train?.view(camera.getWorldPosition(eye)); height = size?.() ?? height; getFx().update(dt, camera as PerspectiveCamera, height); }
+export function updateArt(dt: number, camera: Camera): void { train?.view(camera.getWorldPosition(eye)); height = size?.() ?? height; if (opts && opts.quality !== level) getFx().setQuality(opts.quality), level = opts.quality; getFx().update(dt, camera as PerspectiveCamera, height); }
