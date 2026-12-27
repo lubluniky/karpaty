@@ -2,91 +2,118 @@ package rules
 
 import (
 	"sort"
+	"strings"
 	"testing"
 
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
 )
 
-// One is in the wood and does not fight back, the other one feeds the fire and does not look.
-// It has to be fair: they are told at the first blow and at the fall, and the fallen stays near.
+// One is in the wood and does not fight back, the other one feeds the fire. The first blow is a
+// cry to the fire; the friend who runs at once has to be there in time: before the end of the
+// minute the fallen lies, 95 times of 100.
 func TestRescue(t *testing.T) {
-	var fall, word, call, away, wake []float64
-	for seed := range int64(60) {
-		g, r := newGame(t, seed+1)
-		a, b := g.Enter("a", 0), g.Enter("b", 1)
-		tick(t, g, 1)
+	const games = 100
+	var fall, call, word, away, help []float64
+	fell, late := 0, 0
+	for seed := range int64(games) {
+		c := newPair(t, seed+1, 2, 0.5, "")
+		g, r := c.g, c.r
+		a, b := c.bots[0].p, c.bots[1].p
+		c.tick(t, func(int, *bot) {})
 		for i := range r.ch.quest("steam") {
 			r.s.Quests[i].On, r.s.Quests[i].Done = true, true
 		}
-		r.talker.tape = true
 		r.s.T, r.s.Spawn = r.stopDef().Quiet+20, 1
 		r.s.Fired["after:queue"] = true
 		x, _, z := g.WorldOf(2, 22+float32(seed%3)*6, 0, 2)
 		g.Put(a, 0, x, 0, z)
-		put(b.Self.Slots, r.d.wood, 60, 99)
-		hurt, down, called := 0.0, 0.0, 0.0
+		g.Put(b, 1, 0, 1.05, -1.7)
+		put(b.Self.Slots, r.d.wood, 20, 99)
+		put(b.Self.Slots, r.d.axe, 1, 1)
+		hurt, called, down, up, woke := 0.0, 0.0, 0.0, 0.0, false
 		var x0, z0 float32
 		r.Log = func(what string, p *game.Player) {
-			if p == a && what == "hurt" && hurt == 0 {
+			switch {
+			case p == a && what == "hurt" && hurt == 0:
 				hurt = g.Now
-			}
-			if p == b && what == "called" && called == 0 {
+			case p == b && what == "called" && called == 0:
 				called = g.Now
-			}
-			if p == a && what == "down" && down == 0 {
+			case p == a && what == "down" && down == 0:
 				down, x0, z0 = g.Now, a.WX, a.WZ
+			case what == "restart":
+				woke = true
 			}
 		}
 		far := 0.0
-		for end := g.Now + 300; g.Now < end && (down == 0 || hero(a).Down > 0); {
-			if b.Frame != 1 || hyp(b.X, b.Z+1.7) > 0.5 {
-				g.Put(b, 1, 0, 1.05, -1.7)
-			}
-			hero(b).HP = 100
-			g.Do(b, &proto.Act{Do: proto.DoStoke})
-			tick(t, g, 0.25)
+		for end := g.Now + 240; g.Now < end && up == 0 && !woke; {
+			c.tick(t, func(i int, k *bot) {
+				switch {
+				case i == 0: // stands there
+				case called == 0:
+					k.stoke(60)
+				case hero(a).Down == 0:
+					if !k.fight() {
+						k.step(0, a.WX, a.WZ, 2, true)
+					}
+				case hero(b).hands.on: // hold still
+				case k.step(0, a.WX, a.WZ, 1.3, true):
+					k.do(proto.Act{Do: proto.DoRevive, Has: proto.ActHasId, Id: a.ID})
+				}
+			})
 			if down > 0 && hero(a).Down > 0 {
 				far = max(far, float64(hyp(a.WX-x0, a.WZ-z0)))
 			}
+			if down > 0 && hero(a).Down == 0 {
+				up = g.Now
+			}
 		}
-		if down == 0 {
+		if hurt == 0 {
+			t.Errorf("seed %d: nobody came", seed+1)
 			continue
 		}
-		if called == 0 {
-			t.Errorf("seed %d: nobody was told of the blows", seed+1)
+		if call = append(call, called-hurt); called == 0 {
+			t.Errorf("seed %d: no cry", seed+1)
 		}
-		fall, call = append(fall, down-hurt), append(call, called-hurt)
-		away, wake = append(away, far), append(wake, g.Now-down)
-		heard := -1.0
+		if down == 0 {
+			continue // the friend was there before the fall
+		}
+		fell++
+		fall, away = append(fall, down-hurt), append(away, far)
 		for _, l := range r.talker.last {
 			if l.name == "down" && l.at >= down {
-				heard = l.at - down
+				word = append(word, l.at-down)
 				break
 			}
 		}
-		if heard < 0 {
-			t.Errorf("seed %d: nobody was told of the fall", seed+1)
-		} else {
-			word = append(word, heard)
+		if woke || up == 0 || up-down >= float64(r.d.Down.WakeAt) {
+			late++
+			t.Logf("seed %d: too late, %s", seed+1, c.where())
+			continue
 		}
+		help = append(help, up-down)
 	}
-	check := func(n string, v []float64, most float64) {
-		if len(v) < 50 {
-			t.Fatalf("%s: only %d of 60", n, len(v))
+	show := func(n string, v []float64) float64 {
+		if len(v) == 0 {
+			t.Fatal("no numbers: ", n)
 		}
 		sort.Float64s(v)
-		t.Logf("%-28s min %.1f  median %.1f  max %.1f", n, v[0], v[len(v)/2], v[len(v)-1])
-		if v[len(v)-1] > most {
-			t.Errorf("%s: %.1f is more than %.0f", n, v[len(v)-1], most)
-		}
+		t.Logf("%s n %d  min %.1f  median %.1f  max %.1f", n+strings.Repeat(" ", 28-len(n)), len(v), v[0], v[len(v)/2], v[len(v)-1])
+		return v[len(v)-1]
 	}
-	check("first blow to the fall, s", fall, 1e9)
-	check("first blow to the call, s", call, 1)
-	check("fall to Vira's word, s", word, 6)
-	check("dragged away, m", away, 30)
-	check("lies until they wake, s", wake, float64(61))
-	if fall[0] < 9 { // to run there from the fire and to raise them takes as long
-		t.Errorf("one falls in %.1f s after the first blow", fall[0])
+	show("first blow to the fall, s", fall)
+	show("fall to the help, s", help)
+	t.Logf("%d of %d fell, for %d the help came too late", fell, games, late)
+	if m := show("first blow to the cry, s", call); m > 1 {
+		t.Errorf("the cry comes after %.1f s", m)
+	}
+	if m := show("fall to Vira's word, s", word); m > 6 || len(word) < fell {
+		t.Errorf("Vira: %.1f s, %d of %d", m, len(word), fell)
+	}
+	if m := show("dragged away, m", away); m > 30 {
+		t.Errorf("dragged %.0f m away", m)
+	}
+	if late*20 > games {
+		t.Errorf("the friend is late %d times of %d", late, games)
 	}
 }
