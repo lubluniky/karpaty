@@ -101,8 +101,8 @@ for i in range(7): bl.pipe(f"peg{i}", [(x0 + .02, FL + 1.67, -6.32 + i * .24), (
 SX, SZ = 14.72, 5.15; bl.box("st.f", (1.0, .006, 1.0), (SX, FL + .004, SZ), "rust", 0, tint=(.7, .66, .62)); bl.lathe("st", [(0, .13), (.24, .13), (.262, .16), (.262, .36), (.275, .37), (.275, .40), (.262, .41), (.258, .74), (.285, .76), (.285, .79), (.26, .80), (0, .80)], (SX, FL, SZ), "iron", n=16, tint=(.55, .52, .5))
 for a in (45, 135, 225, 315): r = math.radians(a); bl.cyl(f"st.l{a}", (SX + .22 * math.cos(r), FL, SZ + .22 * math.sin(r)), (SX + .19 * math.cos(r), FL + .15, SZ + .19 * math.sin(r)), .018, "iron", n=6, bevel=0)
 sp = lambda d, w, y: (SX - .7071 * d + .7071 * w, FL + y, SZ - .7071 * d - .7071 * w)                       # печь глядит в комнату: d от оси вперёд, w вдоль дверцы
-bl.box("st.o", (.03, .19, .23), sp(.256, 0, .57), "coal", 0, (0, -45, 0), tint=(.06, .06, .06)); bl.box("st.a", (.03, .06, .20), sp(.262, 0, .515), "stucco", 0, (0, -45, 0), tint=(.50, .49, .47))          # холодная: в топке зола
-bl.box("st.d", (.016, .19, .23), sp(.27 + .108, .115 + .039, .57), "iron", .004, (0, 25, 0), tint=(.42, .40, .40)); bl.lathe("st.ash", [(.17, 0), (.11, .016), (.05, .036), (0, .044)], sp(.40, -.02, .008), "stucco", n=12, tint=(.50, .49, .47))
+bl.box("st.o", (.03, .19, .23), sp(.256, 0, .57), "bakelite", 0, (0, -45, 0), tint=(.12, .11, .10)); bl.box("st.a", (.03, .06, .20), sp(.262, 0, .515), "enamel", 0, (0, -45, 0), tint=(.36, .35, .34))          # холодная: в топке зола
+bl.box("st.d", (.016, .19, .23), sp(.27 + .108, .115 + .039, .57), "iron", .004, (0, 25, 0), tint=(.42, .40, .40)); bl.lathe("st.ash", [(.17, 0), (.11, .016), (.05, .036), (0, .044)], sp(.40, -.02, .008), "enamel", n=12, tint=(.34, .33, .32))
 bl.pipe("st.p", [(SX, FL + .79, SZ - .13), (SX, TOP + .02, SZ - .13)], .058, "rust", n=12, tint=(.5, .46, .44))
 # ---------- лампы ----------
 def shade(n, at, r=.20):
@@ -155,7 +155,9 @@ def veil(n, o, U, V, k):
     m = bpy.data.materials.new("veil"); m.use_nodes = True; t = m.node_tree; q = t.nodes.new("ShaderNodeBsdfTransparent"); q.inputs[0].default_value = (k, k, k, 1); t.links.new(q.outputs[0], t.nodes["Material Output"].inputs[0]); a, b, c = V3(*o), V3(*U), V3(*V); bm = bmesh.new(); bm.faces.new([bm.verts.new(p) for p in (a, a + b, a + b + c, a + c)]); bl.obj("tmp.veil" + n, bm, m, smooth=0)
 veil("w", (GL[0], SILL, Z1 + .03), (5, 0, 0), (0, LIN - SILL, 0), .95); veil("e", (EX[0], FL, Z0), (2, 0, 0), (0, LIN - FL, 0), .95); veil("x", (X0, FL, PZ[0]), (0, 0, 2), (0, LIN - FL, 0), .95)
 # улица внутри: луна сквозь переплёт ложится на пол, из проёмов тянет серым
-bl.lamp("sky.moon", (8.1, 8.6, 19.3), 30000, .12, (1, 1, 1), 26, (12, .6, 8.5))
+MO = np.array([7.56, 5.84, 20.7]); bl.lamp("sky.moon", tuple(MO), 42000, .015, (1, 1, 1), 26, (12, .6, 8.5)); f_ = .15                  # у источника маска по форме окна: стена вокруг него остаётся ночной
+ma, mb = (MO + f_ * (np.array(q) - MO) for q in ((GL[0] + .03, SILL + .03, OUT_[3]), (GL[1] - .03, LIN - .03, OUT_[3])))
+for n, (xa, xb, ya, yb) in enumerate(((ma[0] - 2, ma[0], ma[1] - 2, mb[1] + 2), (mb[0], mb[0] + 2, ma[1] - 2, mb[1] + 2), (ma[0], mb[0], ma[1] - 2, ma[1]), (ma[0], mb[0], mb[1], mb[1] + 2))): bl.box(f"tmp.gobo{n}", (xb - xa, yb - ya, .004), ((xa + xb) / 2, (ya + yb) / 2, ma[2]), "coal", 0)
 bl.area("sky.w", (12, FL + 1.55, Z1 + .02), (12, FL + .6, 0), (4.8, 1.2), 25, (1, 1, 1)); bl.area("sky.e", (9, FL + 1.1, Z0 - .02), (9, FL + .4, 0), (1.9, 2.1), 22, (1, 1, 1)); bl.area("sky.x", (X0 - .02, FL + 1.1, 5), (12, FL + .4, 5), (1.9, 2.1), 22, (1, 1, 1))
 # ---------- только для проб: предметы, которые живут отдельно, и земля ----------
 bl.box("tmp.g", (60, .2, 60), (6, FL - .14, 4), "gravel", 0, tint=(.45, .48, .42))
