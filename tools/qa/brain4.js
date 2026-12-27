@@ -1,0 +1,54 @@
+// Глава 4 для бота страницы. Ставится после brain.js, тот отдаёт сюда план, когда на сервере глава 4. Ход взят у бота правил (server/internal/rules/ch4_bot.go).
+(globalThis.chapters ??= {})[4] = (k) => {
+  const { z, s, h, first, bot, Do, act, use, find, count, step, look, press, mate, world, objects, clock } = k, o = { x: 0, y: 0, z: 0 }, barred = new Map();
+  let heap = -1, since = 0, drops = 0; bot.column = 0; bot.lever = 0;
+  const kind = (i) => objects[z.world.objectType(i)] ?? objects.objects?.[z.world.objectType(i)], fuel = () => count('wood') + count('coal') * 2;
+  /** Топливо вокруг поезда: кучу угля и поленницу берут руками, дерево рубят. */
+  const gather = () => {
+    if (heap < 0 || s.objects.get(heap)?.state || clock() - since > 25) {
+      if (heap >= 0 && !s.objects.get(heap)?.state) barred.set(heap, clock() + 90);
+      heap = -1; since = clock(); let far = 1e9; const [cx, cz] = world(2, 0, 0);
+      for (let r = 3; r < 48; r += 3) for (let a = 0; a < 6.28; a += 3 / r) {
+        const i = z.world.nearestObject(cx + Math.sin(a) * r, cz + Math.cos(a) * r, 2.5); if (i < 0 || (barred.get(i) ?? 0) > clock() || s.objects.get(i)?.state) continue;
+        const q = kind(i); if (!q || (q.gives !== 'wood' && q.gives !== 'coal') || (q.tool === 'axe' && !count('axe'))) continue;
+        z.world.objectPos(i, o); const l = Math.hypot(o.x - h.at.x, o.z - h.at.z) + 8 * q.hp / (q.n * (q.gives === 'coal' ? 2 : 1)) + ((i & 1) === (first ? 0 : 1) ? 0 : 5); if (l < far) { far = l; heap = i; }
+      }
+      if (heap < 0) { bot.job += ' топлива не видно'; press(false); return; }
+    }
+    z.world.objectPos(heap, o); if (step(0, o.x, o.z, 1.45)) { look({ wx: o.x, wz: o.z }); act({ do: Do.work, obj: heap }, 0.75); }
+  };
+  const box = () => { const b = find('coalbox') ?? find('woodbox'); if (b && step(1, 0, -2.4, 0.4)) act({ do: Do.use, id: b.id }, 1.2); };
+  /** Топка: true — занят ею. */
+  const feed = (want) => {
+    const held = (find('woodbox')?.value ?? 0) + (find('coalbox')?.value ?? 0) + fuel(); if (s.train.fire > want || !held) return false;
+    if (step(1, 0, -1.7, 0.4)) act({ do: Do.stoke }, 1.4); return true;
+  };
+  const drive = (steam) => {
+    const t = s.train; if (feed(62)) return; if (!step(1, 0.3, -1.8, 0.35)) return;
+    if (t.throttle === 0 && t.pressure >= steam && mate()?.frame) act({ do: Do.throttle, id: find('throttle')?.id, n: 100 }, 2);
+  };
+  const ride = () => { if (fuel() && s.train.v < 0.1) box(); else step(2, 0, 2, 0.8); };
+  const pour = () => { const e = find('watertower'); if (!e || !step(0, e.wx, e.wz, 1.6)) return; look(e); if (act({ do: Do.use, id: e.id }, 1.6)) { bot.column++; drops++; } };
+  const dry = () => s.train.water < 90 && drops < 6;
+  return (q) => {
+    const t = s.train;
+    if (q('brake')) {
+      if (!first) { step(2, 0, 2, 0.8); return; }
+      if (step(1, 0.4, -1.8, 0.4) && t.v > 0 && t.brake < 50) act({ do: Do.brake, id: find('brake')?.id, n: 100 }, 1.5); return;
+    }
+    if (q('lever')) {
+      if (first) { if (!feed(40)) step(1, 0.3, -1.8, 0.35); return; }
+      const e = find('lever'); if (!e) { press(false); return; } if (!step(0, e.wx, e.wz, 1.5)) return;
+      const pull = e.state >> 8; if (pull > (bot.pull ?? -1)) { bot.pull = pull; bot.moved = clock(); } look(e); // пока тянут, вторая просьба не нужна
+      if (clock() - (bot.moved ?? 0) > 2 && act({ do: Do.use, id: e.id }, 3)) bot.lever++; return;
+    }
+    if (q('stock')) {
+      if (!first && dry()) return pour();
+      if (first && t.fire < 40 && feed(40)) return;
+      return gather();
+    }
+    if (q('go')) { if (first) return drive(63); return dry() ? pour() : ride(); }
+    if (q('board') || q('chase') || q('down')) return first ? drive(51) : ride();
+    press(false);
+  };
+};
