@@ -67,8 +67,8 @@ export const model = (id: string): Promise<Model | null> => once(models, id, asy
     // Вещи клонируются и прячут части по одной (lvl.*, whole/broken): им общий вызов не нужен.
     if (!id.startsWith('props/')) batch = Batch.of(root, surf);
   } else {
-    const sh = typeof info.sheet === 'string' ? await sheet(info.sheet) : null;
-    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.castShadow = info.shadow !== false; m.receiveShadow = true; if (sh && !(m.material as MeshStandardMaterial).name.startsWith('glow')) m.material = m.geometry.hasAttribute('color') ? sh.tint : sh.plain; });
+    const sh = typeof info.sheet === 'string' ? await sheet(info.sheet) : null, gain = Number(info.gain ?? 1), tint = sh && gain !== 1 ? sh.tint.clone() : sh?.tint; if (tint && gain !== 1) tint.color.setScalar(gain); // gain: цвет вершин в файле поделён на него, поэтому днища бывают светлее самого листа
+    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.castShadow = info.shadow !== false; m.receiveShadow = true; if (sh && !(m.material as MeshStandardMaterial).name.startsWith('glow')) m.material = m.geometry.hasAttribute('color') ? tint! : sh.plain; });
   }
   return { root, clips: g.animations, info, batch };
 });
