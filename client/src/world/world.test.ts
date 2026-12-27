@@ -41,6 +41,14 @@ test('случайные прогулки по заглушке: ни шагу �
   }
   assert.ok(moved > 700, `почти стоял: ${moved}`);
 });
+test('постройки: стена держит, под потолком проходим, на помост заходим по ступеням и сходим с края', () => {
+  const d = flat([]); d.heights.fill(0); d.walls = [{ x: 30, z: 40, hx: 3, hz: 0.1, yaw: 0.6, y0: 0, y1: 2.4 }, { x: 10, z: 40, hx: 3, hz: 0.1, yaw: 0, y0: 2.1, y1: 2.4 }]; d.floors = [{ x: -20, z: 40, hx: 2, hz: 2, yaw: 0, y: 1.4 }, { x: -20, z: 37, hx: 1, hz: 1, yaw: 0, y: 0, y1: 1.4, axis: 'z' }];
+  const c = createCollide(d), go = (x: number, z: number, dx: number, dz: number, n: number) => { let y = 0; out.x = x; out.z = z; for (let i = 0; i < n; i++) { c.slide(out.x, out.z, dx, dz, 0.3, out, y); y = c.floor(out.x, out.z, y); } return { x: out.x, z: out.z, y }; };
+  const w = go(30, 38, 0, 0.05, 300), n = (w.x - 30) * Math.sin(0.6) + (w.z - 40) * Math.cos(0.6), t = (w.x - 30) * Math.cos(0.6) - (w.z - 40) * Math.sin(0.6); assert.ok(n < -0.39 || Math.abs(t) > 3.25, `сквозь стену: ${n} ${t}`);
+  assert.ok(go(10, 38, 0, 0.05, 80).z > 41, 'балка над головой не должна держать');
+  assert.ok(go(-20, 45, 0, -0.05, 100).z > 42.29, 'на помост сбоку не залезть'); const up = go(-20, 35, 0, 0.05, 100); assert.ok(up.z > 39 && Math.abs(up.y - 1.4) < 1e-6, `не поднялся: ${JSON.stringify(up)}`);
+  const down = go(-20, 35, 0, 0.05, 180); assert.ok(down.z > 43 && down.y === 0, `не сошёл: ${JSON.stringify(down)}`);
+});
 test('railAt идёт через точки, nearestS его обращает', () => {
   const rail = Float32Array.from({ length: 200 * 3 }, (_, k) => { const s = Math.floor(k / 3) * 4; return [260 * (1 - Math.cos(s / 260)), s * 0.01, 260 * Math.sin(s / 260)][k % 3]!; }).slice(0, 90 * 3), p: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 };
   railAt(rail, 40, p); assert.ok(Math.abs(p.x - rail[30]!) < 1e-4 && Math.abs(p.yaw - 40 / 260) < 1e-3 && Math.abs(p.grade - 0.01) < 1e-4);
