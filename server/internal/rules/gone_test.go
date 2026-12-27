@@ -394,6 +394,7 @@ func TestLastPageAgain(t *testing.T) {
 	if len(pages) != 0 {
 		t.Fatal("the last page in the middle of the chapter")
 	}
+	r.ch.Next = 0 // or they are in the next chapter before the page is asked for again
 	r.s.Done = true
 	tick(t, g, 45)
 	if len(pages) != 2 || pages[b] != 1 {
