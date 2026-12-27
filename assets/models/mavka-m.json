@@ -3,7 +3,7 @@
  "tris": [
   12799,
   4671,
-  1178
+  1192
  ],
  "parts": [
   {
@@ -17,12 +17,12 @@
    "hair": 171
   },
   {
-   "jacket": 368,
-   "body": 769,
+   "jacket": 380,
+   "body": 771,
    "hair": 41
   }
  ],
- "bytes": 241296,
+ "bytes": 242960,
  "clips": {
   "beckon": {
    "dur": 9.2,
@@ -46,6 +46,6 @@
   "bone": "pack"
  },
  "height": 1.79,
- "of": 1587532,
- "mate": "c0ef1f3072c5e4ad"
+ "of": 1589060,
+ "mate": "7da79ab764faa767"
 }

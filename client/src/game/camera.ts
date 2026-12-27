@@ -25,7 +25,7 @@ export class Eyes {
   /** group — вагон, в котором стоит герой, или null на земле. */
   update(dt: number, h: Hero, group: Object3D | null): void {
     this.t += dt;
-    const step = clamp(h.speed / 5.4, 0, 1), run = h.speed > 4.2 ? 1 : 0; this.phase = h.way * (h.speed > 4.2 ? 1.95 : 2.5);
+    const step = clamp(h.speed / 5.4, 0, 1), run = h.speed > 4.2 ? 1 : 0; this.phase = h.way * Math.PI;
     this.sway += ((h.hop < 0 ? step : 0) - this.sway) * ease(8, dt);
     const b = this.bob * this.sway, up = Math.sin(this.phase * 2) * 0.03 * b * (1 + run * 0.5), side = Math.sin(this.phase) * 0.022 * b;
     this.prone += ((h.down ? 1 : 0) - this.prone) * ease(h.down ? 3.2 : 5, dt); // упавший оседает на землю, а не проваливается

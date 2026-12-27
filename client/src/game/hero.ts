@@ -121,7 +121,7 @@ export class Hero {
     const ox = this.x, oz = this.z; this.canLeap = false;
     if (this.frame === 0) this.outside(dt, world, poses, trainSpeed, wx, wz, push); else this.inside(dt, world, poses, trainSpeed, wx, wz, push);
     if (this.hop < 0) {
-      const step = Math.hypot(this.x - ox, this.z - oz), real = dt > 0 ? step / dt : 0; this.speed += (Math.min(real, 8) - this.speed) * ease(16, dt); this.way += Math.min(step, 0.5);
+      const step = Math.hypot(this.x - ox, this.z - oz), real = dt > 0 ? step / dt : 0; this.speed += (Math.min(real, 8) - this.speed) * ease(16, dt); this.way += Math.min(step, 0.5) / (this.speed > 4.2 ? 1.6 : 1.25); // в шагах, а не в метрах: смена ходьбы на бег не перескакивает через шаги
     }
     this.sync(poses); this.send(net, down, poses);
   }
