@@ -222,11 +222,13 @@ if ( zCave.x > 0.0 ) { vec3 v = vFogWorld - uCaveGlow.xyz; irradiance = mix( irr
 irradiance = irradiance * ( 1.0 - zRoom.a ) + zRoom.rgb;
 #endif
 #if NUM_LIGHT_PROBE_GRIDS > 0`);
+// three отражает полусферу неба ещё и бликом, под горой ему взяться неоткуда.
+patch('lights_fragment_begin', 'vec3 clearcoatRadiance = vec3( 0.0 );', 'radiance = mix( radiance, uCaveSky * 0.05, zCave.x );\n\tvec3 clearcoatRadiance = vec3( 0.0 );');
 // Карта света: R лампы (их мигание — lightMapIntensity от Glow), G улица, B огонь, A затенение. В карте корень, чтобы тени не шли ступенями.
 patch('lights_fragment_maps', 'vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;', `vec3 zBake = lightMapTexel.rgb * lightMapTexel.rgb * 4.0;
 vec3 lightMapIrradiance = zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.g * uBakeLight[ 1 ] * ( 1.0 - zCave.x ) + zBake.b * uBakeLight[ 2 ];`);
 patch('lightmap_pars_fragment', 'uniform float lightMapIntensity;', 'uniform float lightMapIntensity;\nuniform vec3 uBakeLight[ 3 ];');
-patch('lights_fragment_maps', 'radiance += iblRadiance;', `radiance = mix( radiance, uCaveSky * 0.05, zCave.x ); iblRadiance *= 1.0 - zCave.x;
+patch('lights_fragment_maps', 'radiance += iblRadiance;', `iblRadiance *= 1.0 - zCave.x;
 #ifdef USE_LIGHTMAP
 iblRadiance *= lightMapTexel.a * min( 1.0, dot( lightMapIrradiance, vec3( 0.6 ) ) + 0.15 );
 #endif
