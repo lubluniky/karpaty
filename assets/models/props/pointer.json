@@ -3,7 +3,7 @@
  "layers": "train",
  "tris": {
   "static": 506,
-  "glass.snow": 230,
+  "glass.snow": 266,
   "mv.arm": 1490
  },
  "lights": [],
@@ -21,6 +21,6 @@
   }
  },
  "bytes": {
-  ".glb": 37944
+  ".glb": 38236
  }
 }

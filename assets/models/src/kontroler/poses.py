@@ -27,17 +27,17 @@ def face(R, p, d, roll, k=.45):
     """Лицом в направлении d (мир), голова завалена на roll градусов к правому плечу; шея берёт долю k."""
     d = np.asarray(d, float); d /= np.linalg.norm(d); x = np.cross((0, 1, 0), d); x /= np.linalg.norm(x); q = qmul(qaxis(d, roll), mat2q(np.stack([x, np.cross(d, x), d], 1))); W = R.fk(p); p["neck"] = slerp(ID, qmul(qinv(W["chest"][0]), q), k); R.set_world(p, "head", q); return p
 GRIP = {"index": (48, 62, 34), "middle": (54, 64, 36), "ring": (58, 64, 36), "pinky": (62, 62, 36)}
-def cloak(R, p):
-    """Полы: перед висит с колена, зад — с икры, бока между ними."""
+def cloak(R, p, more=0., bend=.25, mix_=.75, side=.4, flare=0., back=0.):
+    """Полы: перед висит с колена, зад — с икры, бока между ними. more — запас до ноги, м, back — ещё столько же задней поле; flare — полы в стороны, градусы."""
     W = R.fk(p); hq, ho = W["hips"]; inv = qinv(hq); L = lambda n, o=(0, 0, 0): qrot(inv, W[n][1] + qrot(W[n][0], np.asarray(o, float)) - ho) + R.pos["hips"]; A = {}
     for s in "lr":
         for q, sg in (("f", 1), ("b", -1)):
-            b = R.pos[f"coat_{q}1_{s}"]; need = 0.
-            for n, m, o in ((f"calf_{s}", .145, 0), (f"calf_{s}", .13, .5), (f"foot_{s}", .035 if q == "f" else .05, 0)): v = L(n, (R.pos[f"foot_{s}"] - R.pos[f"calf_{s}"]) * o); need = max(need, (np.arctan2(sg * (v[2] - b[2]) + m, max(b[1] - v[1], .1))))
+            b = R.pos[f"coat_{q}1_{s}"]; need = 0.; m_ = more + back * (q == "b")
+            for n, m, o in ((f"calf_{s}", .145 + m_ * .5, 0), (f"calf_{s}", .13 + m_, .5), (f"foot_{s}", (.035 if q == "f" else .05) + m_, 0)): v = L(n, (R.pos[f"foot_{s}"] - R.pos[f"calf_{s}"]) * o); need = max(need, (np.arctan2(sg * (v[2] - b[2]) + m, max(b[1] - v[1], .1))))
             A[q, s] = np.degrees(need) * -sg
-    for s, o in (("l", "r"), ("r", "l")):
-        for q in "fb": a = .75 * A[q, s] + .25 * A[q, o] if abs(A[q, o]) > abs(A[q, s]) else A[q, s]; p[f"coat_{q}1_{s}"] = R_(a); p[f"coat_{q}2_{s}"] = R_(-.25 * a)
-        a = .4 * (A["f", s] + A["b", s]); p[f"coat_s1_{s}"] = R_(a); p[f"coat_s2_{s}"] = R_(-.4 * a)
+    for s, o, w in (("l", "r", 1), ("r", "l", -1)):
+        for q in "fb": a = mix_ * A[q, s] + (1 - mix_) * A[q, o] if abs(A[q, o]) > abs(A[q, s]) else A[q, s]; p[f"coat_{q}1_{s}"] = R_(a, 0, w * flare); p[f"coat_{q}2_{s}"] = R_(-bend * a)
+        a = side * (A["f", s] + A["b", s]); p[f"coat_s1_{s}"] = R_(a, 0, w * flare); p[f"coat_s2_{s}"] = R_(-.4 * a)
     return p
 def body(R, drop=.0, lean=9., side=0., neck=(16, 0, 26), head=(8, 0, 34), feet=((.10, .10), (-.10, -.12))):
     """Тело под потолком: колени чуть согнуты, спина дугой, голова лежит на плече."""
