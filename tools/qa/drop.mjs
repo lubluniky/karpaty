@@ -1,5 +1,5 @@
 // Бытовые беды: фон, Wi-Fi, звонок, севшая батарея, обновление, вторая вкладка, WebGL, падение хоста. Две настоящие страницы на настоящем хосте.
-//   node tools/qa/drop.mjs --server <программа karpaty> [--part фон5,wifi30,…] [--jobs 4] [--out out/drop] [--long: честные 2 и 10 минут]
+//   node tools/qa/drop.mjs --server <программа karpaty> [--part фон5,wifi30,…] [--jobs 4] [--out out/drop] [--long: честные 2 и 10 минут] [--slice 1/3: каждая третья часть, куски можно пускать на разных машинах]
 //   На карте одной командой: tools/qa/gpu.sh drop --run 'cd server && CGO_ENABLED=0 go build -o ../karpaty ./cmd/karpaty && cd .. && node tools/qa/drop.mjs --server ./karpaty'
 // Каждая часть — свой хост, своё сохранение, свои посредники сети, не дольше минуты; итог в out/drop/drop.json. Код 1, если хоть одна не прошла.
 // Входим как человек: заполняем билет и жмём кнопку, без auto=1: он прячет половину бед.
@@ -95,7 +95,7 @@ function same(was, now, far = 0.6) {
   return no;
 }
 /** Второй заметил пропажу: через сколько и какими словами. */
-async function noticed(p, ms) { const t = Date.now(), text = await until(async () => { const w = await q(p, 'away').catch(() => ''); return /зв’язку/.test(w) ? w : ''; }, ms, 100); return text ? { ok: true, text: `второй видит «${text}» через ${((Date.now() - t) / 1000).toFixed(1)} с` } : { ok: false, text: 'второй ничего не видит' }; }
+async function noticed(p, ms) { const t = Date.now(), text = await until(async () => { const w = await q(p, 'away').catch(() => ''); return /зв’язку/.test(w) ? w : ''; }, ms, 100); if (text) await p.screenshot({ path: `${out}/away.png`, timeout: 8000 }).catch(() => {}); return text ? { ok: true, text: `второй видит «${text}» через ${((Date.now() - t) / 1000).toFixed(1)} с` } : { ok: false, text: 'второй ничего не видит' }; }
 async function settled(r, ms = 15000) { const t = Date.now(), ok = await until(async () => (await q(r.a, 'in')) && (await q(r.b, 'in')) && (await q(r.a, 'mate'))?.online && (await q(r.b, 'mate'))?.online && !(await q(r.b, 'away')), ms); return { ok: !!ok, sec: (Date.now() - t) / 1000 }; }
 async function verdict(r, was, back, extra = []) { await sleep(700); const now = await memo(r.a), no = [...same(was, now), ...extra.filter(Boolean)], seen = await q(r.b, 'mate'); if (seen && now.me.frame === seen.frame && Math.hypot(seen.x - now.me.x, seen.z - now.me.z) > 0.5) no.push(`напарник видит его в ${Math.hypot(seen.x - now.me.x, seen.z - now.me.z).toFixed(1)} м от места`); if (!back.ok) no.unshift('не вернулись оба'); return [no.length === 0, `вернулись за ${back.sec.toFixed(1)} с; ${no.join('; ') || 'место, вещи, куртка, здоровье те же'}`]; }
 
@@ -110,6 +110,14 @@ const wifi = (sec, kind = 'dead') => async (r) => {
   const [ok, text] = await verdict(r, was, await settled(r)); return [ok && see.ok && !!word, `${see.text}; у пропавшего на экране «${(word ?? 'ничего').trim()}»; ${text}`];
 };
 parts['wifi3'] = wifi(3, 'stall'); parts['wifi30'] = wifi(30);
+// Домашний Wi-Fi: на ходу провалы на 1, 2, 3 и 5 с. Своего героя не отбрасывает, напарник не прыгает через вагон.
+parts['рваный'] = async (r) => {
+  await r.start(); const p = r.a, was = await memo(p); await p.evaluate(() => { const z = globalThis.karpaty, w = globalThis.qaW = { back: 0, lost: 0 }; z.net.on('place', () => { w.back++; }); z.net.on('link', () => { if (z.net.state.link === 'lost') w.lost++; }); });
+  await r.b.evaluate(() => { const w = globalThis.qaJ = { max: 0, x: NaN, z: 0, f: -1 }; const step = () => { const m = globalThis.qa.mate(); if (m && m.x !== undefined) { if (w.f === m.frame && !Number.isNaN(w.x)) w.max = Math.max(w.max, Math.hypot(m.x - w.x, m.z - w.z)); w.x = m.x; w.z = m.z; w.f = m.frame; } requestAnimationFrame(step); }; step(); });
+  for (const [ms, key] of [[1000, 'KeyW'], [2000, 'KeyS'], [3000, 'KeyW'], [5000, 'KeyS']]) { await p.keyboard.down(key); await sleep(300); r.pa.stall(ms); await sleep(900); await p.keyboard.up(key); await sleep(ms + 300); }
+  const back = await settled(r); await sleep(1500); const w = await p.evaluate(() => globalThis.qaW), j = await r.b.evaluate(() => globalThis.qaJ.max), now = await memo(p), seen = await q(r.b, 'mate'), gap = seen.frame === now.me.frame ? Math.hypot(seen.x - now.me.x, seen.z - now.me.z) : 99;
+  const fix = w.back - w.lost; return [back.ok && fix <= 0 && gap < 0.4 && was.bag === now.bag, `провалы 1, 2, 3, 5 с на ходу: переподключений ${w.lost}, откатов героя сверх них ${Math.max(0, fix)}, самый большой шаг напарника за кадр ${j.toFixed(2)} м, расхождение в конце ${gap.toFixed(2)} м`];
+};
 parts['сеть'] = async (r) => { await r.start(); const was = await memo(r.a); r.pa.vanish(); const back = await settled(r, 15000); await sleep(4500); return verdict(r, was, await settled(r)); };
 if (long) { parts['фон60'] = back(60); parts['фон600'] = back(600); parts['wifi120'] = wifi(120); }
 // ---------- 3. звонок
@@ -177,7 +185,7 @@ async function scenes() {
   } finally { await r.stop(); }
 }
 
-const names = only ? only.split(',') : Object.keys(parts), rows = [], t0 = Date.now(); for (const n of names) if (!parts[n]) { console.error(`нет части «${n}», есть: ${Object.keys(parts).join(', ')}`); process.exit(2); }
+const [k, of] = arg('slice', '1/1').split('/').map(Number), names = only ? only.split(',') : Object.keys(parts).filter((_, i) => i % of === k - 1), rows = [], t0 = Date.now(); for (const n of names) if (!parts[n]) { console.error(`нет части «${n}», есть: ${Object.keys(parts).join(', ')}`); process.exit(2); }
 const saves = await scenes(), queue = [...names];
 await Promise.all(Array.from({ length: jobs }, async () => {
   while (queue.length) {
