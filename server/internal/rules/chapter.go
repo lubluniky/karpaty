@@ -3,6 +3,7 @@ package rules
 import (
 	"math/bits"
 	"strconv"
+	"strings"
 
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
@@ -20,6 +21,8 @@ type questState struct {
 	N        int     // the most that was counted, so that it never goes back
 	T        float32 // seconds on this step without anything new
 	Told     int     // how many times it was reminded of
+	Idle     float32 // seconds nobody did a thing for it
+	Near     float32 // the nearest they were to where it is done
 }
 
 const (
@@ -29,6 +32,7 @@ const (
 	farAway  = 110 // metres from the train
 	sayAt    = 80
 	sayEvery = 100
+	helpAt   = 40 // seconds of getting nowhere, then Vira says where; and as many again before the second time
 )
 
 // crew is how many the steps for two have to wait for. A page that reloads is still here.
@@ -89,11 +93,14 @@ func (r *Rules) checkQuests() {
 		}
 		before := s.Step
 		if last := len(q.Steps) - 1; s.Step < last && r.progress(&q.Steps[last], s) >= int(q.Steps[last].N) {
-			s.Step, s.N = last, 0 // the goal is reached some other way
+			s.Step, s.N = last, 0                             // the goal is reached some other way
+			if q.Steps[last].Least > 0 && !r.oneIsEnough(s) { // who waited in vain does not begin to wait anew
+				s.T = 0
+			}
 		}
 		st := &q.Steps[s.Step]
 		if n := r.progress(st, s); n > s.N {
-			s.N, changed = n, true
+			s.N, s.Idle, changed = n, 0, true
 			if n < r.need(q, s) {
 				s.T = 0
 			}
@@ -101,7 +108,7 @@ func (r *Rules) checkQuests() {
 		need := r.need(q, s)
 		if s.N >= need {
 			s.One = s.One || need < int(st.N) || st.Do == "hold_up" && s.T > patience
-			s.N, s.T, s.Told, changed = 0, 0, 0, true
+			s.N, s.T, s.Told, s.Idle, s.Near, changed = 0, 0, 0, 0, 0, true
 			if s.Step++; s.Step < len(q.Steps) {
 				if e := "step:" + q.ID + "." + strconv.Itoa(s.Step); !r.s.Fired[e] {
 					r.happen(e)
@@ -128,9 +135,31 @@ func (r *Rules) did(i int) bool {
 	return r.progress(&q.Steps[s.Step], &s) >= r.need(q, &s)
 }
 
+// reserve fills the box of the chapter once, when its quest is done.
+func (r *Rules) reserve(id string) {
+	v := &r.ch.Reserve
+	if v.N == 0 || v.After != id || r.s.Fired["reserve"] {
+		return
+	}
+	it, err := r.d.item(v.Item)
+	if err != nil {
+		return
+	}
+	for f := range r.fix {
+		for _, e := range r.fix[f] {
+			if r.d.types[e.Type] == v.Box && len(fixed(e).Slots) > 0 {
+				r.s.Fired["reserve"] = true
+				e.Value += v.N - put(fixed(e).Slots, it, v.N, r.d.it(it).Stack)
+				return
+			}
+		}
+	}
+}
+
 func (r *Rules) finish(i int) {
 	q, s := &r.ch.Quests[i], &r.s.Quests[i]
 	s.Step, s.Done, s.On = len(q.Steps)-1, true, true
+	r.reserve(q.ID)
 	if !s.Again {
 		r.emit(ev{what: proto.WhatQuest, key: q.key})
 	}
@@ -197,7 +226,12 @@ func (r *Rules) nudge(q *quest, s *questState) {
 		return
 	}
 	r.turnOf(q, s)
-	r.tip(&q.Steps[s.Step], s)
+	st := &q.Steps[s.Step]
+	r.tip(st, s)
+	if len(st.Help) > 0 {
+		r.stuck(st, s)
+		return
+	}
 	if s.Told == 0 && s.T > hintAt {
 		s.Told = 1
 		r.emit(ev{what: proto.WhatToast, key: "quest." + q.key + ".hint"})
@@ -208,6 +242,69 @@ func (r *Rules) nudge(q *quest, s *questState) {
 			r.talker.push(r, talk{Key: k, Pri: 3, Name: "remind"})
 		}
 	}
+}
+
+// stuck counts how long they get nowhere and has Vira say where to look, twice at most for a step.
+// Whoever cuts, carries, stokes or comes nearer to the place is about it and hears nothing.
+func (r *Rules) stuck(st *step, s *questState) {
+	const dt = 5.0 / game.Rate
+	if d, ok := r.toGo(st); ok && (s.Near == 0 || d < s.Near-1) {
+		s.Near, s.Idle = max(d, 0.01), 0
+	}
+	if r.g.Now-r.worked < 2 || r.moving() {
+		s.Idle = 0
+		return
+	}
+	if s.Idle += dt; s.Idle < helpAt || s.Told >= len(st.Help) {
+		return
+	}
+	if k := st.Help[s.Told]; strings.HasPrefix(k, "hint.") { // there is no radio yet, nobody says it
+		r.emit(ev{what: proto.WhatToast, key: k})
+	} else {
+		r.talker.push(r, talk{Key: k, Pri: 3, Name: "remind"})
+	}
+	r.log("help:"+st.Help[s.Told], nil)
+	s.Told, s.Idle, s.Near = s.Told+1, 0, 0
+}
+
+// toGo is how far the nearest of them is from where a step is done; false: anywhere.
+func (r *Rules) toGo(st *step) (best float32, ok bool) {
+	var at []*game.Entity
+	switch st.Do {
+	case "stoke", "pressure":
+		at = append(at, r.gauges.fire)
+	case "clear":
+		at = append(at, r.tree)
+	case "use", "craft":
+		for f := range r.fix {
+			for _, e := range r.fix[f] {
+				if n := r.d.types[e.Type]; n == st.What || st.Do == "craft" && n == "workbench" {
+					at = append(at, e)
+				}
+			}
+		}
+	case "take":
+		for _, e := range r.items {
+			if e.Type == st.item || st.What == "ticket" && r.ticket(e.Type) {
+				at = append(at, e)
+			}
+		}
+	case "aboard":
+		if len(r.fix) > 2 && len(r.fix[2]) > 0 {
+			at = append(at, r.fix[2][0])
+		}
+	}
+	for _, e := range at {
+		if e == nil {
+			continue
+		}
+		for _, p := range r.g.Players {
+			if d := hyp(p.WX-e.WX, p.WZ-e.WZ); r.up(p) && (st.Do != "aboard" || p.Frame == 0) && (!ok || d < best) {
+				best, ok = d, true
+			}
+		}
+	}
+	return
 }
 
 // tip goes to each of them once: whoever holds no tool has something to do as well.
@@ -261,6 +358,9 @@ func (r *Rules) turnOf(q *quest, s *questState) {
 }
 
 func (r *Rules) reminder(q *quest, s *questState) string {
+	if h := q.Steps[s.Step].Help; len(h) > 0 && strings.HasPrefix(h[0], "vira.") { // who asks hears where it is
+		return h[min(s.Told, len(h)-1)]
+	}
 	if k := q.Steps[s.Step].Say; k != "" {
 		return k
 	}
@@ -345,6 +445,9 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 		}
 		return n
 	case "hold_up":
+		if s.T < st.Least {
+			return 0
+		}
 		for _, p := range r.g.Players {
 			m := r.mate(p)
 			if !p.Online || p.State&heroTicket == 0 {
