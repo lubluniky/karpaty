@@ -95,7 +95,7 @@ function same(was, now, far = 0.6) {
   return no;
 }
 /** Второй заметил пропажу: через сколько и какими словами. */
-async function noticed(p, ms) { const t = Date.now(), text = await until(async () => { const w = await q(p, 'away').catch(() => ''); return /зв’язку/.test(w) ? w : ''; }, ms, 100); // «знову тут» не считается return text ? { ok: true, text: `второй видит «${text}» через ${((Date.now() - t) / 1000).toFixed(1)} с` } : { ok: false, text: 'второй ничего не видит' }; }
+async function noticed(p, ms) { const t = Date.now(), text = await until(async () => { const w = await q(p, 'away').catch(() => ''); return /зв’язку/.test(w) ? w : ''; }, ms, 100); return text ? { ok: true, text: `второй видит «${text}» через ${((Date.now() - t) / 1000).toFixed(1)} с` } : { ok: false, text: 'второй ничего не видит' }; }
 async function settled(r, ms = 15000) { const t = Date.now(), ok = await until(async () => (await q(r.a, 'in')) && (await q(r.b, 'in')) && (await q(r.a, 'mate'))?.online && (await q(r.b, 'mate'))?.online && !(await q(r.b, 'away')), ms); return { ok: !!ok, sec: (Date.now() - t) / 1000 }; }
 async function verdict(r, was, back, extra = []) { await sleep(700); const now = await memo(r.a), no = [...same(was, now), ...extra.filter(Boolean)], seen = await q(r.b, 'mate'); if (seen && now.me.frame === seen.frame && Math.hypot(seen.x - now.me.x, seen.z - now.me.z) > 0.5) no.push(`напарник видит его в ${Math.hypot(seen.x - now.me.x, seen.z - now.me.z).toFixed(1)} м от места`); if (!back.ok) no.unshift('не вернулись оба'); return [no.length === 0, `вернулись за ${back.sec.toFixed(1)} с; ${no.join('; ') || 'место, вещи, куртка, здоровье те же'}`]; }
 
