@@ -132,5 +132,11 @@
  "fail.saw": "Нужна пила или топор",
  "fail.not_yours": "Это не твоя половина",
  "fail.near_workbench": "Только у верстака",
- "fail.near_stove": "Только у печки"
+ "fail.near_stove": "Только у печки",
+ "item.spare_lamp": "Запасная лампа",
+ "item.spare_lamp.hint": "Целая. Теперь донести.",
+ "prop.mirror": "Зеркало",
+ "hint.ch3.seat": "Сядь рядом",
+ "hint.ch3.ticket": "Возьми билет в руку",
+ "hint.ch3.look": "Опусти глаза"
 }

@@ -351,3 +351,67 @@ func TestInspectorNewFrame(t *testing.T) {
 		}
 	}
 }
+
+// Every blow makes the next check shorter, down to the least; a lost connection does not.
+func TestInspectorMercy(t *testing.T) {
+	for _, c := range []struct {
+		blows int
+		want  float64
+	}{{0, 6}, {1, 4.8}, {2, 3.6}, {3, 2.8}, {9, 2.8}} {
+		k := newDesk(2)
+		k.d.Mercy, k.d.Least = 1.2, 2.8
+		k.n.Tries, k.n.Blows = 5, c.blows
+		k.n.begin(&k.d)
+		for k.n.Phase != inCheck {
+			k.tick()
+		}
+		from := k.now
+		k.until(t, didPass)
+		if l := k.now - from; math.Abs(l-c.want) > 0.11 {
+			t.Errorf("after %d blows he looks for %.2f s, not %.1f", c.blows, l, c.want)
+		}
+	}
+	k := newDesk(2)
+	for k.n.Phase != inCheck {
+		k.tick()
+	}
+	k.who[0].here = false
+	k.until(t, didLeave)
+	if k.n.Tries != 1 || k.n.Blows != 0 {
+		t.Errorf("one was gone: %d tries, %d blows", k.n.Tries, k.n.Blows)
+	}
+	k.who[0].here, k.who[0].ticket = true, false
+	k.until(t, didHit)
+	if k.n.Tries != 2 || k.n.Blows != 1 {
+		t.Errorf("a blow: %d tries, %d blows", k.n.Tries, k.n.Blows)
+	}
+}
+
+// After two blows he waits longer, for one check only.
+func TestInspectorPatience(t *testing.T) {
+	for blows, want := range []float64{1.6, 1.6, 3.2, 1.6, 1.6} {
+		for _, why := range []int{faultSeat, faultTicket, faultLook} {
+			k := newDesk(2)
+			k.d.Patience, k.n.Blows = 3.2, blows
+			for k.n.Phase != inCheck {
+				k.tick()
+			}
+			switch why {
+			case faultSeat:
+				k.who[0].seat = 0
+			case faultTicket:
+				k.who[0].ticket = false
+			case faultLook:
+				k.stare(0, 0)
+			}
+			k.until(t, didWarn)
+			from := k.now
+			if x := k.until(t, didHit); x.why != why || x.who != 0 {
+				t.Fatalf("hit %+v, not for %d", x, why)
+			}
+			if l := k.now - from; math.Abs(l-want) > 0.06 {
+				t.Errorf("after %d blows, fault %d: he waited %.2f s, not %.1f", blows, why, l, want)
+			}
+		}
+	}
+}

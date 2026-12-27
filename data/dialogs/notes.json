@@ -34,6 +34,13 @@
    "point": "guard_book",
    "key": "note.ch1.guard",
    "title": "note.ch1.guard.title"
+  },
+  {
+   "id": "guard3",
+   "chapter": 3,
+   "point": "guard_log",
+   "key": "note.ch3.guard",
+   "title": "note.ch3.guard.title"
   }
  ],
  "looks": [
@@ -111,6 +118,18 @@
    "keys": [
     "look.hut.bucket"
    ]
+  },
+  {
+   "at": "guard_keys",
+   "keys": [
+    "look.ch3.keys"
+   ]
+  },
+  {
+   "at": "mirror",
+   "keys": [
+    "look.ch3.mirror"
+   ]
   }
  ],
  "finds": {
@@ -128,6 +147,12 @@
    "point": "place1",
    "key": "place.ch1",
    "personal": "ch1"
+  },
+  {
+   "chapter": 3,
+   "point": "place3",
+   "key": "place.ch3",
+   "personal": "ch3"
   }
  ]
 }
