@@ -13,7 +13,7 @@ const L = {
   iron: [0.9, '#8d8a86', 0.9, 0.85, 1], enamel: [1.6, '#d8ccb0', 0.7, 0, 0.7], cloth: [0.5, '#ffffff', 1, 0, 1],
 } as const;
 export type Layer = keyof typeof L;
-export function mat(n: Layer, o: { color?: string; metres?: number; rough?: number; normal?: number; two?: boolean } = {}): MeshStandardMaterial {
+export function mat(n: Layer, o: { color?: string; metres?: number; rough?: number; normal?: number; two?: boolean; gain?: number } = {}): MeshStandardMaterial {
   const [m, c, r, me, no] = L[n], s = o.metres ?? m, k = o.normal ?? no;
-  return new MeshStandardMaterial({ map: tex(`${n}_c`, true, s), normalMap: tex(`${n}_n`, false, s), roughnessMap: tex(`${n}_r`, false, s), color: new Color(o.color ?? c), roughness: o.rough ?? r, metalness: me, normalScale: new Vector2(k, k), vertexColors: true, ...(o.two ? { side: DoubleSide } : {}) });
+  return new MeshStandardMaterial({ map: tex(`${n}_c`, true, s), normalMap: tex(`${n}_n`, false, s), roughnessMap: tex(`${n}_r`, false, s), color: new Color(o.color ?? c).multiplyScalar(o.gain ?? 1), roughness: o.rough ?? r, metalness: me, normalScale: new Vector2(k, k), vertexColors: true, ...(o.two ? { side: DoubleSide } : {}) });
 }

@@ -14,7 +14,7 @@ export function standIn(): Car {
   for (const s of [-1, 1]) {
     const b = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, f = 0.004, v = 0.12) => t(wood, v).box(s > 0 ? x0 : -x1, s > 0 ? x1 : -x0, y0, y1, z0, z1, f);
     for (let z = -Z; z < Z - 0.02; z += 0.12) b(X - 0.012, X + 0.02, 0.1, 0.77, z, Math.min(Z, z + 0.1185), 0.005);
-    b(X - 0.028, X, 0, 0.13, -Z, Z, 0.006); b(X - 0.036, X, 0.757, 0.813, -Z, Z, 0.008); b(X + 0.02, X + 0.03, 0.7, 0.86, -Z, Z); b(X - 0.004, X + 0.05, Y1 + 0.03, 2.0, -Z, Z, 0.002, 0.03); b(X - 0.022, X, Y1 + 0.052, Y1 + 0.097, -Z, Z, 0.006);
+    b(X - 0.028, X, 0, 0.13, -Z, Z, 0.006); b(X - 0.036, X, 0.757, 0.813, -Z, Z, 0.008); b(X + 0.02, X + 0.03, 0.7, 0.86, -Z, Z); b(X - 0.004, X + 0.05, Y1 + 0.03, 2.0, -Z, Z, 0.002, 0.03); b(X - 0.022, X, Y1 + 0.052, Y1 + 0.097, -Z, Z, 0.006); for (const [c, d] of [[0.03, 1.985], [0.055, 2.01], [0.085, 2.045], [0.12, 2.085]] as const) b(X - c, X + 0.05, d - 0.02, d + 0.06, -Z, Z, 0.012, 0.02);
     for (const w of WZ) {
       for (const k of [-1, 1]) b(X - 0.026, X + 0.05, Y0 - 0.02, Y1 + 0.03, w + k * (W2 + 0.012) - 0.017, w + k * (W2 + 0.012) + 0.017, 0.006);
       b(X - 0.026, X + 0.05, Y1, Y1 + 0.03, w - W2 - 0.03, w + W2 + 0.03, 0.006); b(X - 0.062, X + 0.05, Y0 - 0.026, Y0 + 0.006, w - W2 - 0.055, w + W2 + 0.055, 0.009);
@@ -46,12 +46,12 @@ export function standIn(): Car {
   for (const [z, f, k] of [[2.8, 0, 1], [1.4, 1, 1], [0, 1, 1], [-1.4, 1, 1], [-2.8, 1, 0]] as const) bench(1, z, f, k);
   for (const [s, z] of [[-1, 2.1], [1, 2.1], [-1, 0.7], [1, -0.7]] as const) { t(wood).box(s < 0 ? -X : X - 0.335, s < 0 ? -X + 0.335 : X, 0.694, 0.716, z - 0.18, z + 0.18, 0.007); for (const k of [-1, 1]) metal.tube(curve([V(s * (X - 0.02), 0.46, z + k * 0.12), V(s * (X - 0.1), 0.54, z + k * 0.12), V(s * (X - 0.27), 0.69, z + k * 0.12)], 6), 0.007, 6); }
   // светильники
-  const bulb = new MeshStandardMaterial({ color: '#201408', emissive: '#ffb060', emissiveIntensity: 26, roughness: 0.2 }), milk = new MeshStandardMaterial({ color: '#6a5a44', emissive: '#ff9c46', emissiveIntensity: 2.6, roughness: 0.25, side: DoubleSide }), lit = new Geo(), shade = new Geo(); lit.at(up); shade.at(up);
+  const bulb = new MeshStandardMaterial({ color: '#201408', emissive: '#ffbf7a', emissiveIntensity: 22, roughness: 0.2 }), milk = new MeshStandardMaterial({ color: '#6a5a44', emissive: '#ffb065', emissiveIntensity: 1.5, roughness: 0.25, side: DoubleSide }), lit = new Geo(), shade = new Geo(); lit.at(up); shade.at(up);
   for (const z of [2.1, -2.1]) { const y = ceil(0) - 0.014, m = new Matrix4().makeTranslation(0, FL + y, z); metal.tint = 1; metal.at(m).lathe([[0, -0.05], [0.02, -0.05], [0.024, -0.035], [0.06, -0.012], [0.066, 0]], 20); white.tint = 1.1; white.at(m).lathe([[0.022, -0.05], [0.05, -0.052], [0.108, -0.077], [0.168, -0.118], [0.17, -0.121], [0.168, -0.112], [0.11, -0.07], [0.05, -0.046], [0.02, -0.04]], 32); lit.at(m).lathe([[0.0005, -0.165], [0.018, -0.16], [0.029, -0.145], [0.031, -0.13], [0.026, -0.112], [0.016, -0.092], [0.0145, -0.075]], 18); }
   for (const [s, z] of [[-1, 2.8], [1, 2.8], [1, 0], [-1, -2.8]] as const) { metal.at(up).tube(curve([V(s * (X - 0.02), 1.39, z), V(s * (X - 0.08), 1.365, z), V(s * (X - 0.115), 1.365, z), V(s * (X - 0.125), 1.39, z), V(s * (X - 0.125), 1.43, z)], 14), 0.0065, 8); const m = new Matrix4().makeTranslation(s * (X - 0.125), FL + 1.44, z); metal.at(m).lathe([[0.007, -0.03], [0.02, -0.022], [0.024, -0.008], [0.024, 0.006]], 14); shade.at(m).lathe([[0.021, 0.004], [0.034, 0.018], [0.043, 0.042], [0.045, 0.066], [0.05, 0.088], [0.062, 0.106], [0.066, 0.112]], 24); }
   const ao = (x: number, y: number, z: number) => { const h = y - FL, w = X - Math.abs(x); return (0.62 + 0.38 * Math.min(1, h / 0.35)) * (0.7 + 0.3 * Math.min(1, Math.max(0, w) / 0.12 + 0.55)) * (h > 1.9 ? 1 - (h - 1.9) * 0.35 : 1) * (0.94 + 0.06 * Math.sin(x * 9 + z * 5) * Math.sin(y * 7 - z * 3)); };
   const put = (g: Geo, m: Material) => { const o = new Mesh(g.shade(ao).build(), m); o.castShadow = o.receiveShadow = true; root.add(o); };
-  put(wood, mat('veneer')); put(floor, mat('floor')); put(skin, mat('leather', { color: '#d8b8a4' })); put(white, mat('enamel')); put(metal, mat('brass')); put(cloth, mat('cloth', { color: '#7a3a30', two: true }));
+  put(wood, mat('veneer', { gain: 1.7 })); put(floor, mat('floor', { gain: 1.3 })); put(skin, mat('leather', { color: '#e6cdbb', gain: 1.5, rough: 0.74 })); put(white, mat('enamel')); put(metal, mat('brass')); put(cloth, mat('cloth', { color: '#7a3a30', two: true }));
   root.add(new Mesh(lit.build(), bulb), new Mesh(shade.build(), milk));
   const panes = [-1, 1].map((s) => { const m = new Mesh(new PlaneGeometry(2 * Z, 0.72)); m.rotation.y = (-s * Math.PI) / 2; m.position.set(s * 1.18, FL + 1.25, 0); m.name = 'glass.windows'; root.add(m); return m; });
   return { root, panes, bulb, milk };
@@ -69,7 +69,7 @@ function cushion(g: Geo, cx: number, w: number, y: number, cz: number, d: number
 }
 function back(g: Geo, cx: number, w: number, y0: number, y1: number, z: number, s: number, r: () => number) {
   const id: number[][] = [], d = y1 - y0, q = (t: number, L: number) => Math.sqrt(Math.max(0, 1 - Math.max(0, (Math.abs(t) - 1 + 0.06 / L) / (0.06 / L)) ** 2)), o = r();
-  const H = (u: number, v: number) => 0.055 * Math.min(q(u, w), q(v, d)) + 0.008 * (1 - v * v) - 0.013 * [-0.5, 0, 0.5].reduce((a, c) => a + Math.exp(-(((u - c) * w) / 2 / 0.012) ** 2), 0) + 0.003 * Math.sin(u * 17 + o * 6) * Math.sin(v * 7);
+  const H = (u: number, v: number) => 0.055 * Math.min(q(u, w), q(v, d)) + 0.008 * (1 - v * v) - 0.013 * [-0.5, 0, 0.5].reduce((a, c) => a + Math.exp(-((((u - c) * w) / 0.024) ** 2)), 0) + 0.003 * Math.sin(u * 17 + o * 6) * Math.sin(v * 7);
   grid(g, 40, 12, (u, v) => [cx + (u * w) / 2, (y0 + y1) / 2 + (v * d) / 2, z + s * (H(u, v) + 0.03 * (1 - (v + 1) / 2))], (_, v) => 0.95 + 0.3 * Math.exp(-((v - 0.5) ** 2) * 8), id, s > 0);
 }
 function grid(g: Geo, N: number, M: number, f: (u: number, v: number) => [number, number, number], c: (u: number, v: number) => number, id: number[][], flip: boolean) {

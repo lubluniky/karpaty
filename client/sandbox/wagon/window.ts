@@ -14,14 +14,14 @@ export function pane(mesh: Mesh, normal: Vector3): Pane {
     vec4 runs(vec2 p, float s, float dens, float seed){ vec2 g = p * vec2(s, s * .14); float c = floor(g.x), k = h3(vec2(c, seed)).x; g.y += uT * (.01 + .03 * k) + k * 7.; vec2 id = vec2(c, floor(g.y)), f = vec2(fract(g.x) - .5, fract(g.y)); vec3 h = h3(id + seed); if (h.z > dens) return vec4(0.);
       float x = f.x - (h.x - .5) * .5 - sin(p.y * 46. + h.x * 30.) * .1 - sin(p.y * 110. + h.y * 12.) * .035, y = (f.y - .14) * 7.1, r = .15, d = length(vec2(x, y)) / r, w = .07 * (1. - f.y) + .02; return vec4(vec2(x, y) / r, smoothstep(1., .8, d), smoothstep(w, w * .5, abs(x)) * step(.14, f.y) * smoothstep(1., .5, f.y)); }
     void main(){
-      vec3 V = normalize(cameraPosition - vW); float cs = abs(dot(V, vN)), F = .1 + .9 * pow(1. - cs, 4.2); vec2 p = vW.zy, uv = vM.xy / vM.w;
+      vec3 V = normalize(cameraPosition - vW); float cs = abs(dot(V, vN)), F = .2 + .8 * pow(1. - cs, 3.6), px = max(fwidth(vW.z), fwidth(vW.y)); vec2 p = vW.zy, uv = vM.xy / vM.w;
       vec2 wob = (vec2(vn(p * 7.), vn(p * 7. + 9.)) - .5) * .006; vec3 mir = texture2D(tMirror, uv + wob).rgb * .72 + texture2D(tMirror, uv + wob + vec2(.0042, .0015)).rgb * .28;
       float z = p.x, cell = abs(fract((z + 4.2) / 1.4) - .5) * 1.4, ed = min(.375 - cell, min(p.y - 1.955, 2.645 - p.y));
-      vec3 d = drops(p, 38., .4, 1.); if (d.z < .01) d = drops(p + .013, 82., .5, 7.); if (d.z < .01) d = drops(p, 170., .55, 11.); vec4 r = runs(p, 16., .55, 3.); if (r.z > .01) d = r.xyz;
+      float wet = smoothstep(.25, .75, vn(p * 5.) * .6 + vn(p * 13. + 4.) * .4); vec3 d = drops(p, 27., .2 * wet, 1.); if (d.z < .01) d = drops(p + .013, 58., .34 * wet, 7.) * vec3(1., 1., smoothstep(.35, .12, px * 58.)); if (d.z < .01) d = drops(p, 135., .1 + .4 * wet, 11.) * vec3(1., 1., .8 * smoothstep(.3, .1, px * 135.)); vec4 r = runs(p, 16., .55, 3.); if (r.z > .01) d = r.xyz;
       float clear = max(r.w, d.z), n = vn(p * 9.) * .6 + vn(p * 31.) * .4, steam = uK.y * (smoothstep(.16, -.01, ed) * .5 + smoothstep(2.3, 1.95, p.y) * .34 * (.4 + n) + .035) * (1. - clear * .9), dirt = vn(p * vec2(90., 24.)) * vn(p * 14.) * .02;
       vec3 night = vec3(.016, .021, .026), warm = vec3(1., .56, .22) * uK.x; float lens = smoothstep(-.9, .9, -d.y);
-      vec3 col = mir * F * uK.x * (1. - d.z * .75) + (night * 1.6 + warm * .05) * steam + warm * dirt * .5;
-      vec3 drop = night * (.25 + 2.6 * lens * lens) + warm * (.55 * smoothstep(.32, .0, length(d.xy - vec2(-.38, .46))) + .045 * smoothstep(.55, 1., length(d.xy)) * step(d.y, 0.));
+      vec3 col = mir * F * 1.35 * uK.x * (1. - d.z * .75) + (night * 1.6 + warm * .05) * steam + warm * dirt * .5;
+      vec3 drop = night * (.15 + 1.5 * lens * lens) + warm * (.4 * smoothstep(.32, .0, length(d.xy - vec2(-.38, .46))) + .045 * smoothstep(.55, 1., length(d.xy)) * step(d.y, 0.));
       col += drop * d.z; float a = clamp(steam * .8 + d.z * .62 + F * .5 + .06, 0., 1.); gl_FragColor = vec4(col, a); }` });
   mesh.material = m; mesh.renderOrder = 60; const P = new Plane(), eye = new Vector3(), at = new Vector3(), up = new Vector3(), n = new Vector3(), q = new Vector4(), c4 = new Vector4(), rot = new Matrix4();
   const self: Pane = { inside: 1, steam: 0.5, shoot(e, hide) {
