@@ -581,6 +581,9 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 		}
 		return n
 	case "stoke":
+		if r.full() { // after a fall the fire may still be high: nobody is asked for what it does not take
+			return max(r.s.Stoked, int(st.N))
+		}
 		return r.s.Stoked
 	case "pressure":
 		return int(r.s.Engine.Pressure)
