@@ -22,8 +22,11 @@
   const benches = () => all().filter((e) => e.typeName === 'bench' && e.frame === 2);
   const drive = () => {
     if (!first) { home(2, 0, 1, 0.5); return; }
-    const t = s.train; if (!home(1, 0.3, -1.8, 0.35)) return;
-    if (t.fire < 45 || t.pressure < 48) { if (count('wood')) act({ do: Do.stoke }, 1.4); else { const w = find('wood'); if (w) use(w, 0.5); } return; }
+    const t = s.train, cold = t.fire < 45 || t.pressure < 50, log = cold && !count('wood') ? find('wood', (x) => x.frame === 1) : null;
+    if (h.frame !== 1) { home(1, 0, -1.7, 0.4); return; }
+    if (log) { use(log, 0.5); return; }
+    if (cold && count('wood')) { if (step(1, 0, -1.7, 0.4)) act({ do: Do.stoke }, 1.4); return; }
+    if (!step(1, 0.3, -1.8, 0.35)) return;
     if (t.throttle === 0 && mate()?.frame) { const r = find('throttle'); act({ do: Do.throttle, id: r?.id, n: 100 }, 2); }
   };
   return (q) => {
