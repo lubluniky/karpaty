@@ -335,6 +335,9 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		r.vanish(e)
 		return
 	}
+	if !s.lit {
+		m.around -= dt
+	}
 	speed := d.Speed.Run * (0.9 + 0.1*float32(e.Value)/255)
 	if s.lit {
 		speed *= 0.35
@@ -344,11 +347,14 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		if m.Prey = 0; r.moving() {
 			r.gallop(e, m, d, s, dt)
 		} else {
-			r.approach(e, m, speed, dt)
+			r.approach(e, m, s, speed, dt)
 		}
 		return
 	}
 	e.Target = p.ID
+	if m.around > 0 && hero(p).Down == 0 { // behind the back, and waits till the beam turns away
+		m.ring, m.turn = true, r.facing(p.Entity)+math.Pi
+	}
 	if hero(p).Down > 0 {
 		m.Wind = 0
 		if between(e, p.Entity) < 1.1 {
@@ -406,7 +412,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 }
 
 // lead moves a hero who does not walk by themselves.
-func (r *Rules) lead(p *game.Player, frame uint8, x, y, z float32) { r.g.Put(p, frame, x, y, z) }
+func (r *Rules) lead(p *game.Player, frame uint8, x, y, z float32) { r.g.Lead(p, frame, x, y, z) }
 
 // guarded: somebody on their feet is with the fallen, or raises them already.
 func (r *Rules) guarded(p *game.Player) bool {
