@@ -641,3 +641,49 @@ func TestWrongBrake(t *testing.T) {
 		t.Error("told with the hand brake off")
 	}
 }
+
+// "Do not open" is not said while the work leads them through the doors.
+func TestKnockOnTheWay(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	said := func() bool {
+		if len(c.r.mons) == 0 {
+			return false
+		}
+		delete(c.r.s.Air.Said, "knock")
+		c.r.count.roof, c.r.count.attackers = 0, 0
+		m := mon(c.r.mons[0])
+		mode, at := m.Mode, m.T
+		m.Mode, m.T = modeHang, 2
+		// The rest of what holds her tongue is not looked at here: only whether she is asked.
+		c.r.s.Air.Queue = nil
+		for _, p := range c.g.Players {
+			hero(p).calm = 99
+		}
+		c.r.notice(0, false)
+		m.Mode, m.T = mode, at
+		_, ok := c.r.s.Air.Said["knock"]
+		for _, k := range c.r.s.Air.Queue {
+			ok = ok || k.Name == "knock"
+		}
+		return ok
+	}
+	way, other := 0, 0
+	for !c.r.questDone("go_on") && c.g.Now < 1500 {
+		c.tick(t, nil)
+		if c.g.Tick%20 != 0 {
+			continue
+		}
+		on, heard := c.r.onWay(), said()
+		if on && heard {
+			t.Fatalf("%.1f: do not open, and the way is through the door", c.g.Now)
+		}
+		if on && len(c.r.mons) > 0 {
+			way++
+		} else if heard {
+			other++
+		}
+	}
+	if way == 0 || other == 0 {
+		t.Errorf("looked %d times on the way, heard %d times elsewhere", way, other)
+	}
+}
