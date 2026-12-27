@@ -25,7 +25,8 @@ export interface Place extends System {
 }
 export const readBiome = async (chapter: number): Promise<Biome | null> => { const r = await fetch(`/data/biomes/ch${chapter}.json`).catch(() => null); return r?.ok ? (r.json() as Promise<Biome>) : null; };
 
-const MOOD = ['ambient', 'moonPower', 'fogLow', 'fogAll', 'fogHeight', 'beams', 'exposure'] as const, AIR = ['mist', 'beam', 'halo', 'tall'] as const, EAR = ['forest', 'tunnel', 'wind', 'bridge'] as const, TINT = ['sky', 'ground', 'moon', 'low', 'high'] as const;
+// beams не трогаем: лучи рисует воздух, а плёнка гасит эту ручку каждый кадр. Запишешь — луч на переходе удвоится.
+const MOOD = ['ambient', 'moonPower', 'fogLow', 'fogAll', 'fogHeight', 'exposure'] as const, AIR = ['mist', 'beam', 'halo', 'tall'] as const, EAR = ['forest', 'tunnel', 'wind', 'bridge'] as const, TINT = ['sky', 'ground', 'moon', 'low', 'high'] as const;
 const NUMS = MOOD.length + AIR.length + 1 + EAR.length, TINTS = TINT.length + 2, G = MOOD.length + AIR.length, E0 = G + 1, RAD = Math.PI / 180;
 /** Вид одним рядом чисел; NaN и null — «как было». */
 interface Flat { n: Float64Array; c: (Color | null)[] }
@@ -51,10 +52,15 @@ export function createBiome(b: Biome, d: WorldData, w: { sky: Sky; weather: Weat
   const p: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }, sound = { forest: 0, tunnel: 0, wind: 0, bridge: 0 }, stone = new Group(); let first = true, shelter = 0, was = -1, snowy = b.snowy ?? false, meshes: Mesh[] = [];
   stone.name = 'biome'; const zOf = (s: number) => railAt(d.rail, s, p).z;
 
+  // Пишем только то, что поменялось с прошлого раза: рассвет и погода крутят те же ручки, участок пути не должен возвращать им ночь.
+  const last: Flat = { n: new Float64Array(NUMS).fill(NaN), c: new Array(TINTS).fill(null) }; let dst: Color[] | null = null;
   function put(e: Engine): void {
-    const { n, c } = now, m = e.mood; MOOD.forEach((k, i) => { if (n[i] === n[i]) m[k] = n[i]!; }); AIR.forEach((k, i) => { const x = n[MOOD.length + i]!; if (x === x) w.air.look[k] = x; });
-    if (c[0]) { m.sky.copy(c[0]); m.ground.copy(c[1]!); m.moon.copy(c[2]!); shared.uFogLow.value.copy(c[3]!); shared.uFogHigh.value.copy(c[4]!); }
-    if (c[5]) heavens.uMoonColor.value.copy(c[5]); if (c[6]) heavens.uZenithNight.value.copy(c[6]);
+    const { n, c } = now, m = e.mood; dst ??= [m.sky, m.ground, m.moon, shared.uFogLow.value, shared.uFogHigh.value, heavens.uMoonColor.value, heavens.uZenithNight.value];
+    for (let i = 0; i < NUMS; i++) {
+      const x = n[i]!; if (x !== x || x === last.n[i]) continue; last.n[i] = x;
+      if (i < MOOD.length) m[MOOD[i]!] = x; else if (i < G) w.air.look[AIR[i - MOOD.length]!] = x;
+    }
+    for (let i = 0; i < TINTS; i++) { const x = c[i], was = last.c[i]; if (!x || was?.equals(x)) continue; if (was) was.copy(x); else last.c[i] = x.clone(); dst[i]!.copy(x); }
     EAR.forEach((k, i) => { sound[k] = n[E0 + i]! || 0; });
   }
   return {
@@ -63,7 +69,7 @@ export function createBiome(b: Biome, d: WorldData, w: { sky: Sky; weather: Weat
       w.sky.setMoon(b.moon[0] * RAD, b.moon[1] * RAD); w.sky.setDawn(b.dawn[0] * RAD); if (b.dawn[1]) w.sky.dawn = b.dawn[1];
       if (b.snow) shared.uSnowy.value.set(zOf(b.snow.from), zOf(b.snow.to), b.snow.less, b.snow.more); else shared.uSnowy.value.set(0, 1, 0, 0);
       if (b.flora) { const f = b.flora; tint({ ...(f.cap ? { cap: new Color(...f.cap) } : {}), ...(f.needle ? { needle: new Color(...f.needle) } : {}), ...(f.moss !== undefined ? { moss: f.moss } : {}) }); }
-      w.weather.snowy = snowy; meshes = buildStone(d, b); if (meshes.length) { stone.add(...meshes); e.world.add(stone); } shared.uCave.value.set(0, 0, 0, 0); put(e);
+      w.weather.snowy = snowy; meshes = buildStone(d, b); if (meshes.length) { stone.add(...meshes); e.world.add(stone); } shared.uCave.value.set(0, 0, 0, 0); last.n.fill(NaN); last.c.fill(null); put(e);
     },
     update(_dt, e) {
       const eye = e.camera.matrixWorld.elements, x = eye[12]! + e.origin.x, y = eye[13]!, z = eye[14]! + e.origin.z, s = nearestS(d.rail, x, z), u = shared.uCave.value;
