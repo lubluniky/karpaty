@@ -104,7 +104,9 @@ try {
   const land = (u) => until(async () => (await u.q('me')).hop < 0, 2500), both = (f) => Promise.all([f(a), f(b)]);
   const quest = (next, ms = 6000) => until(async () => (await a.q('quests')).includes(next), ms);
   const toCab = async (u, x = 0, z = -2) => { const m = await u.q('me'); if (m.frame === 2) { await walk(u, 0, 5.4, 0.2, 12000); await land(u); } return walk(u, x, z, 0.25, 5000); };
-  const toShop = async (u) => { if ((await u.q('me')).frame === 1) { await walk(u, 0, -2, 0.25, 4000); await walk(u, 0, -3.6, 0.2, 4000); await land(u); } if ((await u.q('me')).frame === 2) { await walk(u, 0, -5.4, 0.2, 14000); await land(u); } return (await u.q('me')).frame === 3; };
+  // На занятой карте место замечают поздно, и герой проскакивает рубку в открытый проём: возвращаем той же дорогой.
+  const inCab = async (u) => { for (let i = 0; i < 3 && !(await u.q('me')).frame; i++) { await land(u); const m = await u.q('me'), [[x, , z], [x2, , z2]] = await Promise.all([u.q('at', 1, 2, 0, -2), u.q('at', 1, -2, 0, -2)]), near = Math.hypot(m.x - x, m.z - z) < Math.hypot(m.x - x2, m.z - z2), [cx, , cz] = await u.q('at', 1, 0, 0, -2); await walk(u, near ? x : x2, near ? z : z2, 0.3, 6000); await walk(u, cx, cz, 0.3, 4000); await land(u); } };
+  const toShop = async (u) => { if ((await u.q('me')).frame === 1) { await walk(u, 0, -2, 0.4, 4000); await inCab(u); await walk(u, 0, -3.6, 0.2, 4000); await land(u); } if ((await u.q('me')).frame === 2) { await walk(u, 0, -5.4, 0.2, 14000); await land(u); } return (await u.q('me')).frame === 3; };
   let hitShot = false; // один снимок: чужой перед глазами, на главной кнопке «Удар»
   const guard = async (u) => { const m = await u.q('me'), f = (await u.q('foes')).filter((q) => q.anim !== 8 && Math.hypot(q.wx - m.wx, q.wz - m.wz) < 2.4).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz))[0]; if (!f) return 0; await u.q('look', f.wx, f.wy + 1.2, f.wz); if (!hitShot) { await sleep(60); if ((await u.q('me')).deed === 'attack') { hitShot = true; await shots('5-hit'); } } await u.hit(); return 1; };
   /** Снимок на занятой карте длится до восьми секунд, и чужой за это время валит того, кто просто стоит: пока снимаем, отбиваемся. */
@@ -223,7 +225,7 @@ try {
       await a.q('look', f.wx, f.wy + 1.2, f.wz); await a.hit(); hits++; await sleep(140); if (hits === 3) await shots('7-fight');
       if (!(await a.q('foes')).some((q) => q.id === f.id && q.anim !== 8)) gone = f.id;
     }
-    const both = gone && await until(async () => !(await b.q('foes')).some((q) => q.id === gone && q.anim !== 8), 4000); return [!!both, `пришло ${met.length}, ударов ${hits}, ${gone ? 'один исчез у обоих' : 'никого не достал'}${fell ? `, первый падал ${fell}` : ''}, s=${(await a.q('train')).s.toFixed(0)} м, задание ${await a.q('quests')}${gone && !fell ? '' : ' | ' + trail.join('; ')}`];
+    const both = gone && await until(async () => !(await b.q('foes')).some((q) => q.id === gone && q.anim !== 8), 4000); return [has('meek') ? fell > 0 && !(await a.q('me')).down : !!both, `пришло ${met.length}, ударов ${hits}, ${gone ? 'один исчез у обоих' : 'никого не достал'}${fell ? `, первый падал ${fell}` : ''}, s=${(await a.q('train')).s.toFixed(0)} м, задание ${await a.q('quests')}${gone && !fell ? '' : ' | ' + trail.join('; ')}`];
   });
   await step('связь оборвалась и вернулась', async () => {
     await b.p.evaluate(() => globalThis.karpaty.net.ws.close()); const lost = await until(async () => (await b.q('link')) !== 'open', 2000, 10), t = Date.now(), ok = await until(async () => (await b.q('link')) === 'open' && (await b.q('mate')), 8000); await sleep(500);
