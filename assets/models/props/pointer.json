@@ -1,0 +1,19 @@
+{
+ "id": "pointer",
+ "layers": "train",
+ "tris": {
+  "static": 499,
+  "mv.arm": 64
+ },
+ "lights": [],
+ "mv": {
+  "arm": {
+   "axis": "z",
+   "from": 0,
+   "to": -0.785
+  }
+ },
+ "bytes": {
+  ".glb": 11316
+ }
+}
