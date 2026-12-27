@@ -206,7 +206,9 @@ type step struct {
 	Say                                string // what Vira says to those who are stuck here
 	N                                  uint16
 	R                                  float32
+	Least                              float32 // seconds a scene takes, even if all of it is there at once
 	Tip                                *tip
+	Help                               []string // what Vira says to those who get nowhere: where it is, then in other words
 	item, build                        uint16
 	stop                               int
 }
@@ -235,6 +237,11 @@ type quest struct {
 	key       string
 }
 type chapter struct {
+	// Reserve is laid into a box of the cab after a quest: they need not cut wood for all the way.
+	Reserve struct {
+		After, Box, Item string
+		N                uint16
+	}
 	NightQuiet []quietSpan
 	Chapter    int
 	Track      struct {
@@ -276,7 +283,9 @@ type chapter struct {
 		Dist [2]float32
 	}
 	Figures []figure
-	Radio   string // Vira does not speak by herself before this quest is done
+	Third   third
+	Kindle  float32 // how much faster the first steam rises, until the quest steam is done
+	Radio   string  // Vira does not speak by herself before this quest is done
 	Weather string
 	Next    uint8
 	Draft   bool // not ready: the chapter before does not lead here

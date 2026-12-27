@@ -17,7 +17,7 @@ export interface Glow {
 export interface Light {
   kind: 'spot' | 'point';
   pos: Vector3; color: number; intensity: number; range: number;
-  /** pos и dir заданы в осях этого предмета: лампа едет с вагоном, фонарь — с рукой. */
+  /** pos и dir заданы в осях этого предмета: лампа едет с вагоном, фонарь — с рукой. Точечная лампа без parent принадлежит улице: внутрь Room она не светит. */
   parent?: Object3D;
   /** 0–1, дрожание. */
   flicker?: number;
@@ -81,6 +81,8 @@ export interface Engine {
   night: number;
   /** 0–1, туман и осадки. */
   fog: number;
+  /** 0–1: взгляд из кабины паровоза. Дымка реже и темнее, луч прожектора светит туман только вдали. Ставит игра */
+  clear: number;
   readonly mood: Mood;
   post: Post | null;
   add(s: System): void;
@@ -102,8 +104,8 @@ export interface Engine {
   readonly walkers: Vector4[];
   /** Собрать шейдеры заранее. start() делает это сам для всей сцены; для того, что появится позже, зови до появления. */
   warm(root?: Object3D): Promise<void>;
-  /** Дождаться init всех систем, прогреть шейдеры и пойти. */
-  start(): Promise<void>;
+  /** Дождаться init всех систем, прогреть шейдеры и пойти. ready — между прогревом и первым кадром: убрать лишнее со сцены, снять отражения. Уже идёт — всё то же самое, без остановки. */
+  start(ready?: () => void): Promise<void>;
   stop(): void;
   /** Один кадр вручную, dt в секундах. */
   frame(dt: number): void;
@@ -113,7 +115,7 @@ export interface Engine {
   /** Где глаза. Пишет движок по камере в конце кадра; вокруг этого LOD, подгрузка и отбор света. */
   readonly focus: Vector3;
   /** frame и js — мс, сглажены; own — сам движок без систем и отрисовки; calls и tris — весь прошлый кадр с тенью и обработкой; mb — текстуры и буферы. */
-  readonly stats: { frame: number; js: number; own: number; calls: number; tris: number; dpr: number; programs: number; mb: number };
+  readonly stats: { frame: number; js: number; /** сколько мс видеокарта доделывает кадр после скрипта, с запасом до 2–4 мс; 0 — ещё не мерили */ gpu: number; own: number; calls: number; tris: number; dpr: number; programs: number; mb: number };
 }
 
 export interface EngineOptions {

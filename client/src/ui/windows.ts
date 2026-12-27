@@ -1,7 +1,9 @@
 /** Окна поверх игры: пауза, настройки, подсказка по управлению, яркость при первом запуске. Бумага та же, что у билета. */
+import { forget } from './resume.ts';
 import type { Net } from '../net/types.ts';
 import { Do } from '../net/proto.gen.ts';
 import type { Settings } from './types.ts';
+import { chief, nameOf } from './goal.ts';
 import { el, svg } from './dom.ts';
 import { icon } from './icons.ts';
 import { getLang, onLang, setLang, t, type Lang } from './i18n.ts';
@@ -49,14 +51,14 @@ export function createWindows(parent: Element, d: Deps): Windows {
     pause() {
       const b = paper(t('ui.pause'), false, 'pause'), m = el('nav', '', b), side = el('div', 'side', b), s = d.net.state;
       const go = (key: string, f: () => void, cls = '') => { const x = el('button', cls, m, t(key)); x.type = 'button'; x.onclick = f; };
-      go('ui.pause.go', () => api.back(), 'main'); go('ui.start.settings', () => api.open('settings')); go('ui.help', () => api.open('help')); go('ui.pause.exit', () => location.reload());
+      go('ui.pause.go', () => api.back(), 'main'); go('ui.start.settings', () => api.open('settings')); go('ui.help', () => api.open('help')); go('ui.pause.exit', () => { forget(); location.reload(); });
       el('small', '', side, t('ui.pause.who')); const who = el('ul', '', side); const world = el('p', 'still', side), wait = el('p', 'both', side), now = el('div', 'now', side);
       live.push(() => {
-        who.replaceChildren(...s.mates.map((x) => { const li = el('li', x.online ? '' : 'off'); el('b', '', li, x.name); el('span', '', li, x.online ? `${t('ui.ticket.seat')} ${x.hero ? 14 : 13}` : t('ui.pause.off')); return li; }));
+        who.replaceChildren(...s.mates.map((x) => { const li = el('li', x.online ? '' : 'off'); el('b', '', li, nameOf(x)); el('span', '', li, x.online ? `${t('ui.ticket.seat')} ${x.hero ? 14 : 13}` : t('ui.pause.off')); return li; }));
         // Ответ сервера идёт долю секунды: до него молчим, чтобы строка не мигала. Один в игре (и с ботом) — мир встаёт сразу, поэтому про второго пишем, только пока мир идёт.
         const o = s.mates.find((x) => x.id !== s.me && x.online), early = !s.world.paused && performance.now() - asked < 400;
-        world.textContent = early ? '\u00a0' : t(s.world.paused ? 'ui.pause.still' : 'ui.pause.runs'); wait.textContent = !early && !s.world.paused && o ? t('ui.pause.both', { name: o.name }) : '';
-        const q = s.quests.find((x) => !x.done); now.hidden = !q; if (q) { const k = `quest.${q.id}.${q.step}`, v = t(k); now.replaceChildren(); el('small', '', now, t('ui.quest.now')); el('p', '', now, (v === k ? t(`quest.${q.id}`) : v) + (q.need > 1 ? `, ${q.n}/${q.need}` : '')); }
+        world.textContent = early ? '\u00a0' : t(s.world.paused ? 'ui.pause.still' : 'ui.pause.runs'); wait.textContent = !early && !s.world.paused && o ? t('ui.pause.both', { name: nameOf(o) }) : '';
+        const q = chief(s.quests); now.hidden = !q; if (q) { const k = `quest.${q.id}.${q.step}`, v = t(k); now.replaceChildren(); el('small', '', now, t('ui.quest.now')); el('p', '', now, (v === k ? t(`quest.${q.id}`) : v) + (q.need > 1 ? `, ${q.n}/${q.need}` : '')); }
       });
     },
     settings() {

@@ -14,6 +14,8 @@ const clamp = (x: number, a = 0, b = 1): number => (x < a ? a : x > b ? b : x);
 const soft = (x: number): number => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const BASE = typeof location !== 'undefined' && location.pathname.includes('/sandbox/') ? '../assets/audio/' : './assets/audio/';
+/** Ход на полной скорости: едут десять минут подряд, и поверх говорит Віра. */
+const TRIP = 0.68;
 /** Окружность колеса на четыре выхлопа, стык рельса, шаг вагонов, база тележки, м. */
 const BEAT = 2.36 / 4, JOINT = 9, CAR = 10.85, AXLE = 1.1;
 
@@ -152,13 +154,13 @@ const at: P3 = { x: 0, y: 0, z: 0 };
 function back(dist: number, up = 0.6): P3 { at.x = T.x - T.dx * dist; at.y = T.y + up; at.z = T.z - T.dz * dist; return at; }
 
 function joint(power: number): void {
-  if (!ctx) return; const t = ctx.currentTime, v = Math.max(1, T.v), inside = now_.inside! > 0.5, gap = AXLE / v; T.front = !T.front;
+  if (!ctx) return; power *= TRIP; const t = ctx.currentTime, v = Math.max(1, T.v), inside = now_.inside! > 0.5, gap = AXLE / v; T.front = !T.front;
   const side = T.front ? 3 : -3; at.x = me.x + T.dx * side; at.y = me.y - 1.6; at.z = me.z + T.dz * side; const x = at.x, y = at.y, z = at.z;
   for (let i = 0; i < 2; i++) { const o: Shot = { gain: power * (i ? 0.8 : 1), at: t + i * gap, pos: { x, y, z }, ref: 4 }; if (inside) shot('train.joint.in', { ...o, bus: 'near' }); else shot('train.joint', o); }
   // Те же стыки под соседними вагонами: их слышно раньше и позже нашего.
   for (const k of v > 9 ? [1, -1] : [1, -1, 2]) {
     const wait = ((((k * CAR) % JOINT) + JOINT) % JOINT) / v, p = { x: me.x - T.dx * k * CAR, y, z: me.z - T.dz * k * CAR };
-    shot('train.joint', { gain: power * 0.8, at: t + wait, pos: p }); shot('train.joint', { gain: power * 0.6, at: t + wait + gap, pos: p });
+    shot('train.joint', { gain: power * 0.8, at: t + wait, pos: p }); if (v < 9) shot('train.joint', { gain: power * 0.6, at: t + wait + gap, pos: p });
   }
 }
 
@@ -179,13 +181,13 @@ function train(t: number, dt: number): void {
   // Такт считаем по пути, а не по времени: на первых сантиметрах следующий выхлоп был бы через пять секунд.
   T.left -= v * dt; if (T.left < -BEAT) T.left = 0;
   while (v > 0.05 && T.left < v * 0.1) {
-    const g = (0.45 + 0.55 * load) * (1 - 0.75 * clamp((v - 5) / 4)); T.beat = (T.beat + 1) & 3;
+    const g = (0.45 + 0.55 * load) * (1 - clamp((v - 5) / 5)); T.beat = (T.beat + 1) & 3;
     if (load > 0.02 && g > 0.05) shot('loco.chuff', { at: t + Math.max(0, T.left) / v, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 }); T.left += BEAT;
   }
-  const nose = back(-5.5, 2.6); L.run.move(nose.x, nose.y, nose.z).gain(clamp((v - 4.5) / 4) * (0.35 + 0.65 * load)).rate(clamp(v / 10, 0.55, 1.45)); L.drift.move(nose.x, nose.y, nose.z).gain(clamp(v / 3) * (1 - load) * 0.8).rate(0.8 + k * 0.4);
+  const nose = back(-5.5, 2.6); L.run.move(nose.x, nose.y, nose.z).gain(clamp((v - 4.5) / 4) * (0.35 + 0.65 * load) * TRIP).rate(clamp(v / 10, 0.55, 1.45)); L.drift.move(nose.x, nose.y, nose.z).gain(clamp(v / 3) * (1 - load) * 0.8).rate(0.8 + k * 0.4);
   const boiler = back(-2, 1.2); L.idle.move(boiler.x, boiler.y, boiler.z).gain(0.75 - 0.45 * clamp(v / 4));
   const box = back(0.2, 1.4), roar = 0.25 + 0.75 * T.fire; L.fire.move(box.x, box.y, box.z).gain(roar * (1 - cab)); L.fireIn.move(box.x, box.y, box.z).gain(roar * cab);
-  L.roll.gain(out * Math.pow(k, 0.8) * (1 - cab * 0.35)).rate(0.72 + 0.5 * k); L.rollIn.gain(inside * Math.pow(k, 0.8)).rate(0.75 + 0.42 * k); L.body.gain((inside + cab * 0.5) * clamp(k * 1.6)).rate(0.9 + 0.2 * k);
+  L.roll.gain(out * Math.pow(k, 0.8) * (1 - cab * 0.35) * TRIP).rate(0.72 + 0.5 * k); L.rollIn.gain(inside * Math.pow(k, 0.8) * TRIP).rate(0.75 + 0.42 * k); L.body.gain((inside + cab * 0.5) * clamp(k * 1.6) * TRIP).rate(0.9 + 0.2 * k);
   L.bridge.gain(now_.bridge! * clamp(v / 3)).rate(0.8 + 0.4 * k);
   L.brake.move(at.x, at.y - 1, at.z).gain(v > 0.2 ? clamp((-T.a - 0.35) / 1.1 + T.brake * 0.5) * clamp(v / 1.2) * (0.35 + 0.65 * Math.exp(-v / 5)) : 0).rate(0.92 + 0.12 * k);
   if (v > 3 && T.curve > 0.004 && t > T.turn) { T.turn = t + rnd(1.4, 5); shot('train.flange', { pos: { ...back(rnd(2, 26), 0.2) }, gain: clamp(T.curve * 90, 0.2, 0.8) }); }
@@ -198,7 +200,7 @@ let scatter = 0, stepAt = 0, tired = 0, puffAt = 0;
 function mood(t: number, dt: number): void {
   const out = 1 - now_.inside!, still = 1 - clamp(now_.ride! * 5), since = t - T.stopAt, d = now_.danger!, hush = 1 - 0.75 * soft((d - 0.35) / 0.5);
   L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm! * (1 - now_.snow!)); L.roof.gain(now_.inside! * now_.storm! * (1 - now_.snow!) * (1 - now_.tunnel!) * (1 - 0.94 * now_.hush!)); L.viaduct.gain(now_.viaduct! * 0.9);
-  L.rush.gain(out * Math.pow(now_.ride!, 1.5) * (1 - now_.cab! * 0.6)).rate(0.85 + now_.ride! * 0.3);
+  L.rush.gain(out * Math.pow(now_.ride!, 1.5) * (1 - now_.cab! * 0.6) * TRIP).rate(0.85 + now_.ride! * 0.3);
   L.dread.gain(soft((d - 0.15) / 0.7) * 0.9); L.heart.gain(soft((d - 0.6) / 0.35) * 0.9).rate(0.85 + clamp((d - 0.6) / 0.4) * 0.45);
   if (still > 0.7 && since > 14 && d < 0.55) {
     if (!scatter) scatter = t + rnd(3, 8);
@@ -247,7 +249,7 @@ function tick(): void {
   to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); const still = 1 - now_.hush! * 0.97; // тишина по просьбе сюжета: поезд и лес уходят, остаются голос и то, что рядом
   to(G.worldG.gain, 'wg', (1 - shut * 0.35 - cab * 0.1) * still, t, 0.1);
   to(G.ambLp.frequency, 'amb', 18000 * Math.pow(620 / 18000, shut) * (1 - cab * 0.5), t, 0.1); const numb = t > numbFrom && t < numbTill; to(G.bus.amb.gain, 'ag', (1 - shut * 0.45) * (0.12 + 0.88 * still) * (numb ? 0.15 : 1), t, numb ? 0.05 : numbTill > t - 4 ? 0.8 : 0.12);
-  to(G.duck.gain, 'duck', t < sayEnd ? 0.56 : 1, t, t < sayEnd ? 0.1 : 0.45); to(G.room.gain, 'room', clamp(i * 0.55 + cab * 0.3), t, 0.15); to(G.forest.gain, 'forest', 0.7 - 0.4 * now_.ride!, t, 0.3); to(G.tunnel.gain, 'tun', now_.tunnel! * 0.6, t, 0.25);
+  to(G.duck.gain, 'duck', t < sayEnd ? 0.52 - 0.2 * now_.ride! : 1, t, t < sayEnd ? 0.12 : 0.6); to(G.room.gain, 'room', clamp(i * 0.55 + cab * 0.3), t, 0.15); to(G.forest.gain, 'forest', 0.7 - 0.4 * now_.ride!, t, 0.3); to(G.tunnel.gain, 'tun', now_.tunnel! * 0.6, t, 0.25);
   if (now_.tunnel! > 0.01 !== inTunnel) { inTunnel = !inTunnel; for (const b of [G.bus.world, G.bus.near]) if (inTunnel) b.connect(G.tunnel); else b.disconnect(G.tunnel); }
   train(t, dt); mood(t, dt); talk(t);
   for (const l of own) l.tick(t); for (let k = extra.length - 1; k >= 0; k--) { extra[k]!.tick(t); if (extra[k]!.done) extra.splice(k, 1); }

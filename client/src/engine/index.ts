@@ -1,12 +1,15 @@
 /** Движок: сцена, свет, туман, руки, качество и цикл кадра. Договор — types.ts. */
-import { Color, DepthTexture, FogExp2, Group, HalfFloatType, NoToneMapping, PerspectiveCamera, RGBAFormat, RGBFormat, Scene, UnsignedInt101111Type, UnsignedIntType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type Material, type Mesh, type Object3D, type Texture } from 'three';
+import { BackSide, Color, DepthTexture, DoubleSide, FogExp2, FrontSide, Group, HalfFloatType, MeshDepthMaterial, NoToneMapping, PerspectiveCamera, RGBAFormat, RGBFormat, Scene, UnsignedInt101111Type, UnsignedIntType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type BatchedMesh, type InstancedMesh, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture } from 'three';
 import { fogU, litU } from './chunks.ts';
 import { Governor } from './governor.ts';
+import { GpuClock } from './gpu.ts';
 import { Lighting, materials } from './light.ts';
 import { memory } from './memory.ts';
 import { plainPost } from './pass.ts';
 import { shared } from './shared.ts';
+import { textures } from './textures.ts';
 import type { Engine, EngineOptions, Frame, Glow, Light, Mood, Post, Quality, Room, System } from './types.ts';
+import type { Memory } from './vram.ts';
 
 export { shared, BEAMS, LAYER_SHADOW } from './shared.ts';
 export { memory } from './memory.ts';
@@ -40,12 +43,17 @@ class Core implements Engine {
     moon: new Color('#9db4c8'), moonPower: 0.32,
     fogLow: 0.035, fogAll: 0.018, fogHeight: 6, beams: 0.002, exposure: 1,
   };
-  readonly stats = { frame: 16.7, js: 0, own: 0, calls: 0, tris: 0, dpr: 1, programs: 0, mb: 0 };
-  time = 0; night = 1; fog = 0.35; auto: boolean; lost = false; post: Post | null = null;
+  readonly stats = { frame: 16.7, js: 0, gpu: 0, own: 0, calls: 0, tris: 0, dpr: 1, programs: 0, mb: 0 };
+  time = 0; night = 1; fog = 0.35; clear = 0; lost = false; post: Post | null = null;
 
+  private _auto: boolean;
   private level: Quality;
+  private ceil: Quality;
+  private readonly defaultCeil: Quality;
+  private readonly mem: Memory;
   private readonly lighting: Lighting;
   private readonly governor = new Governor();
+  private readonly gpu: GpuClock;
   private readonly plain = plainPost();
   private readonly entries: Entry[] = [];
   private readonly inits: Promise<unknown>[] = [];
@@ -65,15 +73,21 @@ class Core implements Engine {
     this.canvas = canvas;
     const ask = new URLSearchParams(location.search);
     this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    // Единый счётчик видеопамяти: ставится до первых буферов и текстур движка.
+    this.mem = textures(this.renderer).memory;
     const r = this.renderer, gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
-    r.info.autoReset = false; r.toneMapping = NoToneMapping;
+    r.info.autoReset = false; r.toneMapping = NoToneMapping; this.gpu = new GpuClock(gl as WebGL2RenderingContext);
     // На сервере рисует процессор: подстраиваться не под что, снимок нужен в полном качестве.
     const soft = /llvmpipe|swiftshader|softpipe/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''));
     const q = (ask.get('q') ?? opts.quality ?? 'auto') as Quality | 'auto', fixed = Number(ask.get('dpr') ?? 0);
-    this.auto = !ORDER.includes(q as Quality) && !soft;
-    this.level = ORDER.includes(q as Quality) ? (q as Quality) : 'high';
-    this.pinned = fixed || opts.dpr || (soft ? devicePixelRatio : 0);
     this.phone = Math.min(screen.width, screen.height) < 500;
+    // На iPad по умолчанию mid (плотность 1,6), high остаётся за 2,0; стол, телефон и карта — high.
+    const touch = (navigator.maxTouchPoints ?? 0) > 0 || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+    this.defaultCeil = touch && !this.phone && !soft ? 'mid' : 'high';
+    const start: Quality = ORDER.includes(q as Quality) ? (q as Quality) : this.defaultCeil;
+    this._auto = !ORDER.includes(q as Quality) && !soft;
+    this.level = start; this.ceil = start;
+    this.pinned = fixed || opts.dpr || (soft ? devicePixelRatio : 0);
     this.onLost = opts.onLost;
     this.packed = ask.get('hdr') !== 'half' && packs(gl as WebGL2RenderingContext);
 
@@ -93,8 +107,17 @@ class Core implements Engine {
     addEventListener('pageshow', this.visible);
   }
 
+  get auto(): boolean { return this._auto; }
+  set auto(v: boolean) {
+    this._auto = v;
+    if (v) {
+      this.ceil = this.defaultCeil;
+      if (ORDER.indexOf(this.level) > ORDER.indexOf(this.ceil)) this.setLevel(this.ceil);
+      else this.resized = true;
+    }
+  }
   get quality(): Quality { return this.level; }
-  set quality(q: Quality) { this.auto = false; this.setLevel(q); }
+  set quality(q: Quality) { this._auto = false; this.ceil = q; if (q !== this.level) this.setLevel(q); else this.resized = true; }
   private setLevel(q: Quality): void { if (q !== this.level) { this.level = q; this.applyLevel(); this.governor.reset(0.84); } }
   private applyLevel(): void {
     const l = LEVEL[this.level], s = this.lighting.key.shadow;
@@ -141,14 +164,39 @@ class Core implements Engine {
   }
   drop(root: Object3D): void { if (root.parent === this.camera) this.camera.remove(root); }
 
-  async start(): Promise<void> {
-    if (this.running) return;
+  async start(ready?: () => void): Promise<void> {
     while (this.inits.length) await Promise.all(this.inits.splice(0));
     this.place(0); this.fit();
-    await this.warm();
+    await this.warm(); ready?.(); this.trial();
+    if (this.running) return;
     this.governor.reset(); this.running = true; this.last = 0; this.visible();
   }
   stop(): void { this.running = false; cancelAnimationFrame(this.raf); this.raf = 0; }
+
+  /** Плёнка и воздух собирают свои программы в первом кадре, у низкого качества они другие. Рисуем оба кадра под экраном загрузки. */
+  private trial(): void {
+    const l = this.level;
+    for (const q of [l === 'low' ? 'high' : 'low', l] as const) { this.level = q; this.place(0); this.draw(0); }
+  }
+
+  /**
+   * Материал тени у three один на всех, а программу он выбирает заново, только когда меняется вид сетки (скелет, копии, пачка). Какая из них соберётся, решает порядок предметов в кадре,
+   * и недостающая вылезет посреди игры. Собираем каждое сочетание, какое есть в сцене.
+   */
+  private shades(root: Object3D): void {
+    const fog = this.scene.fog; this.scene.fog = null; // в проходе тени тумана нет
+    root.traverse((o) => {
+      const m = o as Mesh & Partial<InstancedMesh & SkinnedMesh & BatchedMesh>, g = m.geometry; if (!m.isMesh || !g || m.customDepthMaterial || (!m.castShadow && !m.isBatchedMesh)) return;
+      for (const src of materials(o) as MeshStandardMaterial[]) {
+        if (src.alphaTest > 0) continue;
+        const side = src.shadowSide ?? (src.side === DoubleSide ? DoubleSide : src.side === BackSide ? FrontSide : BackSide), key = [side, !!src.map, src.map?.channel, m.isBatchedMesh, m.isInstancedMesh, !!m.instanceColor, m.isSkinnedMesh, g.morphAttributes.position?.length, !!g.attributes.tangent].join();
+        if (this.shaded.has(key)) continue; this.shaded.add(key);
+        const own = m.material; m.material = new MeshDepthMaterial({ side, map: src.map }); this.renderer.compile(m, this.camera, this.scene); m.material = own;
+      }
+    });
+    this.scene.fog = fog;
+  }
+  private readonly shaded = new Set<string>();
 
   /** Собирает шейдеры всего, что есть в сцене, даже спрятанного, вместе с тенью. Рисует в крошечный буфер. */
   async warm(root?: Object3D): Promise<void> {
@@ -156,7 +204,7 @@ class Core implements Engine {
     if (this.lost) return;
     this.warmTarget ??= new WebGLRenderTarget(8, 8, this.hdr());
     // Цвет и тон входят в ключ шейдера, поэтому собираем при том же виде буфера, что и в игре.
-    r.setRenderTarget(this.warmTarget);
+    r.setRenderTarget(this.warmTarget); this.shades(root ?? this.scene);
     const done = root ? r.compileAsync(root, this.camera, this.scene) : r.compileAsync(this.scene, this.camera);
     r.setRenderTarget(null);
     await done;
@@ -179,16 +227,19 @@ class Core implements Engine {
     // Экран на 120 Гц: рисуем через раз. Ровные 60 и холодный айпад лучше.
     if (gap < 10.5) return;
     this.last = now;
+    this.gpu.peek();
     const t = performance.now(), dt = gap / 1000;
     this.frame(Math.min(dt, MAX_DT));
     const js = performance.now() - t, s = this.stats;
     s.js += (js - s.js) * 0.05;
     if (gap < 250) s.frame += (gap - s.frame) * 0.05;
-    if (this.pinned && !this.auto) return;
+    if (this.pinned && !this._auto) return;
+    const g = this.gpu; g.mark();
+    if (g.fresh) { g.fresh = false; s.gpu += (g.hi - s.gpu) * 0.2; this.governor.gpu(g.lo / 1000, g.hi / 1000); }
     const wish = this.governor.push(dt, js / 1000);
     if (wish === 'none') return;
     if (wish === 'scale') this.resized = true;
-    else if (this.auto) { const i = ORDER.indexOf(this.level) + (wish === 'lower' ? -1 : 1); if (i >= 0 && i < 3) this.setLevel(ORDER[i]!); }
+    else if (this._auto) { const top = ORDER.indexOf(this.ceil), i = ORDER.indexOf(this.level) + (wish === 'lower' ? -1 : 1); if (i >= 0 && i <= top) this.setLevel(ORDER[i]!); }
   };
 
   frame(dt: number): void {
@@ -203,6 +254,11 @@ class Core implements Engine {
     this.place(dt);
     this.stats.own += (performance.now() - t - this.stats.own) * 0.05;
     if (this.lost) return;
+    this.draw(dt);
+    this.focus.setFromMatrixPosition(this.camera.matrixWorld).add(this.origin);
+  }
+
+  private draw(dt: number): void {
     if (this.resized) this.fit();
     const r = this.renderer, post = this.post ?? this.plain;
     if (post !== this.seen) { this.seen = post; this.shapeChanged = true; this.build(); }
@@ -211,8 +267,7 @@ class Core implements Engine {
     r.setRenderTarget(this.target); r.render(this.scene, this.camera);
     post.render(this.shape, this, dt);
     const s = this.stats, i = r.info;
-    s.calls = i.render.calls; s.tris = i.render.triangles; s.programs = i.programs?.length ?? 0; s.mb = (memory.tex + memory.buf) / 1048576;
-    this.focus.setFromMatrixPosition(this.camera.matrixWorld).add(this.origin);
+    s.calls = i.render.calls; s.tris = i.render.triangles; s.programs = i.programs?.length ?? 0; s.mb = this.mem.mb;
   }
 
   /** Всё, что движок ставит в сцену перед отрисовкой. */
@@ -223,12 +278,14 @@ class Core implements Engine {
     if (Math.abs(cx) > CELL || Math.abs(cz) > CELL) {
       const dx = Math.round(cx / CELL) * CELL, dz = Math.round(cz / CELL) * CELL;
       o.x += dx; o.z += dz; this.world.position.set(-o.x, 0, -o.z); this.lighting.shift(dx, dz);
+      // Горы место уже посчитало в старых осях, а рисуем в новых.
+      for (const u of [shared.uCaveA, shared.uCaveB]) { u.value.x -= dx; u.value.y -= dz; } shared.uCaveGlow.value.x -= dx; shared.uCaveGlow.value.z -= dz;
     }
     this.scene.updateMatrixWorld();
     shared.uTime.value = this.time; shared.uNight.value = this.night; shared.uOrigin.value.copy(o);
     for (let i = 0; i < 6; i++) { const w = this.walkers[i]!; shared.uWalkers.value[i]!.set(w.x - o.x, w.y, w.z - o.z, w.w); }
-    this.lighting.update(dt, c, o, this.time, m);
-    const thick = 0.4 + this.fog * 1.7, g = fogU.uFogShape.value, y = c.matrixWorld.elements[13]! - 1.6;
+    this.lighting.clear = this.clear; this.lighting.update(dt, c, o, this.time, m);
+    const thick = (0.4 + this.fog * 1.7) * (1 - 0.35 * this.clear), g = fogU.uFogShape.value, y = c.matrixWorld.elements[13]! - 1.6;
     // Слой тумана плавно едет за землёй под ногами, а не прыгает на кочках.
     g.set(dt === 0 || Math.abs(y - g.x) > 20 ? y : g.x + (y - g.x) * Math.min(1, dt * 1.5), 1 / Math.max(0.5, m.fogHeight), m.fogLow * thick, m.fogAll * thick);
     litU.uHands.value.x = Math.tan((c.fov * Math.PI) / 360) / Math.tan((HANDS_FOV * Math.PI) / 360);
@@ -240,14 +297,13 @@ class Core implements Engine {
     this.resized = false;
     const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight), l = LEVEL[this.level];
     const top = this.pinned || Math.min(devicePixelRatio || 1, this.phone ? l.phone : l.pad), dpr = this.pinned || Math.max(Math.min(top, 0.75), top * this.governor.scale);
-    // Экран держим в полном размере: смена долей разрешения не трогает canvas и не мигает.
-    const full = this.pinned || Math.min(devicePixelRatio || 1, this.phone ? LEVEL.high.phone : LEVEL.high.pad), f = this.shape, r = this.renderer;
+    // Экран держим по потолку этого запуска: на ходу canvas не меняется и не мигает.
+    const c = LEVEL[this.ceil], full = this.pinned || Math.min(devicePixelRatio || 1, this.phone ? c.phone : c.pad), f = this.shape, r = this.renderer;
     const ow = Math.round(w * full), oh = Math.round(h * full), tw = Math.max(1, Math.round(w * dpr)), th = Math.max(1, Math.round(h * dpr));
     if (f.outWidth !== ow || f.outHeight !== oh) { r.setPixelRatio(1); r.setSize(ow, oh, false); f.outWidth = ow; f.outHeight = oh; this.shapeChanged = true; }
     if (this.camera.aspect !== w / h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
     this.stats.dpr = dpr;
-    // Маленький экран может позволить себе сглаживание вчетверо.
-    const samples = l.samples && tw * th < 1.4e6 ? 4 : l.samples;
+    const samples = l.samples;
     if (f.width !== tw || f.height !== th || this.target?.samples !== samples) { f.width = tw; f.height = th; this.build(samples); }
   }
 
@@ -259,9 +315,8 @@ class Core implements Engine {
       this.target = new WebGLRenderTarget(f.width, f.height, { ...this.hdr(), samples, resolveDepthBuffer: deep });
       if (deep) this.target.depthTexture = new DepthTexture(f.width, f.height, UnsignedIntType);
     }
-    // цвет и глубина, сглаживание — те же буферы ещё samples раз; экран дважды по 4, карта теней 4 + 4
-    const px = (this.packed ? 4 : 8) + 4;
-    memory.buf = f.width * f.height * px * (1 + samples) + f.outWidth * f.outHeight * 8 + this.lighting.key.shadow.mapSize.x ** 2 * 8;
+    // Точный счёт идёт через WebGL2-перехват (this.mem); memory.buf не прибавляем, чтобы не считать дважды.
+    memory.buf = 0;
     f.color = this.target!.texture; f.depth = this.target!.depthTexture; this.shapeChanged = true;
   }
 
@@ -269,16 +324,17 @@ class Core implements Engine {
 
   private visible = (): void => {
     const on = this.running && !document.hidden;
+    if (on && this.lost) this.doom(3000); // потерян в фоне: вернётся сам или перезагрузимся
     if (on && !this.raf) { this.last = 0; this.resized = true; this.governor.reset(); this.raf = requestAnimationFrame(this.tick); }
     else if (!on && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
   };
   private lose = (e: Event): void => {
-    e.preventDefault(); this.lost = true;
-    clearTimeout(this.lostTimer);
-    this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, 5000);
+    e.preventDefault(); this.lost = true; this.gpu.drop();
+    this.doom(5000);
   };
+  private doom(ms: number): void { clearTimeout(this.lostTimer); this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, ms); }
   private regain = (): void => {
-    clearTimeout(this.lostTimer); this.lost = false; this.renderer.shadowMap.enabled = true; this.renderer.info.autoReset = false; this.lighting.regain();
+    clearTimeout(this.lostTimer); this.lost = false; this.shaded.clear(); this.renderer.shadowMap.enabled = true; this.renderer.info.autoReset = false; this.lighting.regain();
     this.governor.reset(); this.shapeChanged = true;
     void this.warm();
   };

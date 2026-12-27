@@ -33,6 +33,7 @@ type Rules struct {
 	count  tally
 	near   []spot
 	quest  []proto.Quest
+	worked float64 // when somebody last did a thing: cut, took, built, stoked
 	turnAt float64 // when to tell again whose turn it is
 	talker talker
 
@@ -162,6 +163,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 				if e.Type == r.d.fallen && e.HP > 0 { // or it is sawn through
 					r.tree = e
 				}
+				if e.Frame == 0 && r.nameOf(e) != "" { // older saves have the things of the hut under its floor
+					g.SetFrame(e, 0, e.X, r.above(int(e.Value)-1, e.X, e.Z), e.Z)
+				}
 			}
 		}
 	} else {
@@ -230,10 +234,13 @@ func (r *Rules) begin() {
 	for i := range r.ch.Track.Stops {
 		if s := &r.ch.Track.Stops[i]; s.Forced && r.tree == nil {
 			p := g.Map.Rail.At(s.S + 5)
+			if q, ok := g.Point("tree"); ok { // where the trunk is seen, there it is sawn
+				p[0], p[2] = q.X, q.Z
+			}
 			r.tree = g.Spawn(proto.KindProp, r.d.fallen, p[0], p[2])
 			r.tree.R, r.tree.HP, r.tree.HPMax = 0.6, 100, 100
-			q := g.Map.Rail.At(s.S + 6)
-			r.tree.Yaw = float32(math.Atan2(float64(q[0]-p[0]), float64(q[2]-p[2])))
+			a, b := g.Map.Rail.At(s.S+5), g.Map.Rail.At(s.S+6)
+			r.tree.Yaw = float32(math.Atan2(float64(b[0]-a[0]), float64(b[2]-a[2])))
 			r.trunk(p[0], p[2], 0)
 		}
 	}
@@ -313,7 +320,14 @@ func (v ev) proto() proto.Event {
 	return e
 }
 
-func (r *Rules) emit(v ev)                   { r.sent++; r.g.Emit(v.proto()) }
+func (r *Rules) emit(v ev) {
+	r.sent++
+	switch v.what {
+	case proto.WhatChop, proto.WhatPick, proto.WhatCraft, proto.WhatBuild, proto.WhatStoke, proto.WhatRevive:
+		r.worked = r.g.Now
+	}
+	r.g.Emit(v.proto())
+}
 func (r *Rules) emitTo(p *game.Player, v ev) { r.sent++; r.g.EmitTo(p, v.proto()) }
 
 // fail tells a player why nothing happened: fail.<why>.
@@ -324,6 +338,29 @@ func (r *Rules) fail(p *game.Player, why string) {
 	}
 	h.failed, h.why = r.g.Now, why
 	r.emitTo(p, ev{what: proto.WhatFail, dst: p.ID, key: "fail." + why})
+}
+
+// lack says which of the things is not there, for each lies somewhere else.
+func (r *Rules) lack(p *game.Player, needs []stack) {
+	for _, s := range needs {
+		if count(p.Self.Slots, s.item) >= int(s.n) {
+			continue
+		}
+		switch nails, _ := r.d.item("nails"); s.item {
+		case r.d.wood:
+			r.fail(p, "needs_wood")
+		case r.plank():
+			r.fail(p, "needs_plank")
+		case nails:
+			r.fail(p, "needs_nails")
+		default:
+			break
+		}
+		if h := hero(p); h.failed == r.g.Now {
+			return
+		}
+	}
+	r.fail(p, "needs")
 }
 
 func (r *Rules) log(what string, p *game.Player) {
@@ -338,6 +375,7 @@ func (r *Rules) Tick(dt float32) {
 	r.company(dt)
 	r.light()
 	r.heroes(dt)
+	r.sitting()
 	r.drive(dt)
 	r.siege(dt)
 	r.monsters(dt)

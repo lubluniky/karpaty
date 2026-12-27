@@ -145,7 +145,6 @@ func (c *ch3) restart() {
 }
 
 func (c *ch3) tick(dt float32) {
-	c.sit()
 	c.look(dt)
 	c.lamp()
 	if c.s.Lit && c.s.In.Phase != inDone {
@@ -158,8 +157,6 @@ func (c *ch3) tick(dt float32) {
 
 // ---- a bench has two places
 
-const benchFar, benchNear = 0.93, 0.51 // from the middle of the car: by the window, by the aisle
-
 func (c *ch3) use(p *game.Player, e *game.Entity, _ int) bool {
 	r := c.r
 	if e == nil || e.Kind != proto.KindBuild || e.Type == r.d.lamp && c.fix(p, e) {
@@ -169,57 +166,11 @@ func (c *ch3) use(p *game.Player, e *game.Entity, _ int) bool {
 	if r.d.types[e.Type] != "bench" {
 		return false
 	}
-	if h.Seat == e.ID {
-		h.Seat = 0
-		c.put(p, 0, e.Z, p.Yaw)
-		return true
-	}
-	if !r.reach(p, e) {
+	if h.Seat != e.ID && !r.reach(p, e) {
 		return false
 	}
-	place := uint16(p.Hero & 1)
-	if m := r.mate(p); m != nil && hero(m).Seat == e.ID {
-		place = 1 - m.Value&1
-	}
-	r.touched(e.Type, p)
-	h.hands, h.Seat, p.Value = hands{}, e.ID, place
-	c.put(p, c.placeX(e, place), e.Z, e.Yaw)
-	r.emit(ev{what: proto.WhatClick, src: p.ID, dst: e.ID, at: e})
+	r.bench(p, e)
 	return true
-}
-
-func (c *ch3) placeX(e *game.Entity, place uint16) float32 {
-	x := float32(benchFar)
-	if place == 1 {
-		x = benchNear
-	}
-	if e.X < 0 {
-		x = -x
-	}
-	return x
-}
-
-func (c *ch3) put(p *game.Player, x, z, yaw float32) {
-	p.Yaw = yaw
-	c.r.g.Put(p, 2, x, c.r.d.train.Frames[1].Floor, z)
-	h := hero(p)
-	h.frame, h.px, h.pz = p.Frame, p.X, p.Z
-}
-
-// sit: who walks away does not sit any more.
-func (c *ch3) sit() {
-	for _, p := range c.r.g.Players {
-		h := hero(p)
-		if h.Seat == 0 {
-			continue
-		}
-		e := c.r.g.Get(h.Seat)
-		if e == nil || p.Frame != e.Frame || hyp(p.X-c.placeX(e, p.Value), p.Z-e.Z) > 0.35 {
-			h.Seat = 0
-			continue
-		}
-		p.Target = e.ID
-	}
 }
 
 // ---- the mirror

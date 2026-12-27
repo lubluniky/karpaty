@@ -1,5 +1,6 @@
 /** Лента вокруг рельсов: из описания главы — плитки, путь, предметы. Координаты места: s вдоль пути, d поперёк, +d = местный +x = (cos yaw, −sin yaw). */
 import { EDGE, NAV, nearestS, railAt, railLength, RAIL_STEP, TILE, type Point, type RailPose, type WorldFile } from '../../client/src/world/data.ts';
+import { bareAt, build as dress, carve, occupied, spanAt, walkableAt, type Shape } from '../../client/src/world/biome/shape.ts';
 import { clamp, fbm, mix, noise, random, smooth, type Rnd } from './lib.ts';
 
 export interface Place {
@@ -17,22 +18,24 @@ export interface Design {
   /** [с, по, 1/R]: плюс — yaw растёт */ curves: [number, number, number][]; /** [s, y] */ grade: [number, number][];
   /** высота местности относительно рельса в (s, d) без насыпи */ ground(s: number, d: number, wx: number, wz: number): number;
   /** насколько крутым может быть откос у пути */ bank(s: number): number;
-  /** тупики: стрелка в s, путь отходит на 3,6 м вбок (side: +1 — в сторону +d) и тянется len метров; полотно под ним ровное */ sidings?: { s: number; side: 1 | -1; len: number }[];
+  /** где брёвна не разбрасывать: рядом лежит то, что нельзя спутать */ noLogs?: { s: number; r: number }[];
+  /** тупики: стрелка в s, путь отходит на 3,6 м вбок (side: +1 — в сторону +d) и тянется len метров; полотно под ним ровное. way(u) — свой отход вбок на u метрах от стрелки, готовые в client/src/world/track/siding.ts */ sidings?: { s: number; side: 1 | -1; len: number; way?: (u: number) => number }[];
   creeks: Creek[]; ponds: Pond[]; bridges: { s: number; r: number }[];
-  /** тропы: [s, d][] */ paths: [number, number][][]; /** поляны */ glades: { s: number; d: number; r: number }[];
+  /** тропы: [s, d][] */ paths: [number, number][][]; /** проезжие дороги с колеёй, тоже [s, d][]; деревья в стороне */ roads?: [number, number][][]; /** поляны */ glades: { s: number; d: number; r: number }[];
   /** густота леса 0–1 и чем растёт */ forest(s: number, d: number): { dense: number; dead: number; young: number };
   types: [name: string, r: number][];
   points: Record<string, { s: number; d?: number; yaw?: number; r?: number; rail?: boolean }>;
   things(b: Builder): void;
   /** flat — своё ровное пятно вместо того, что в файле места: например, под двор с забором. */
   places: { id: string; s: number; d: number; yaw?: number; flat?: Place['flat'] }[];
+  /** тоннели и виадуки из data/biomes/chN.json: кладёт main.ts */ biome?: Shape;
 }
 export interface Thing { type: string; variant: number; x: number; z: number; yaw: number; scale: number }
 
 export class Builder {
   rail: Float32Array; len: number; rnd: Rnd; things: Thing[] = []; points: Record<string, Point> = {};
   walls: { x: number; z: number; hx: number; hz: number; yaw: number; y0: number; y1: number }[] = []; floors: object[] = []; placed: object[] = [];
-  private p: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }; private creekPts: { x: number; z: number; lv: number; c: Creek }[] = []; private pathPts: { x: number; z: number }[] = []; private grid = new Map<number, Thing[]>(); private flats: { x: number; z: number; c: number; n: number; y: number; f: NonNullable<Place['flat']>[number] }[] = []; clears: { x: number; z: number; r: number }[] = [];
+  private p: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }; private creekPts: { x: number; z: number; lv: number; c: Creek }[] = []; private pathPts: { x: number; z: number }[] = []; private roadPts: { x: number; z: number }[] = []; roads: number[][] = []; private grid = new Map<number, Thing[]>(); private flats: { x: number; z: number; c: number; n: number; y: number; f: NonNullable<Place['flat']>[number] }[] = []; clears: { x: number; z: number; r: number }[] = [];
   readonly d: Design;
   constructor(d: Design, places: Record<string, Place>) {
     this.d = d; this.rnd = random(d.seed * 7919 + d.chapter); this.rail = this.bendRail(); this.len = railLength(this.rail);
@@ -42,6 +45,7 @@ export class Builder {
       const s = nearestS(this.rail, best.x, best.z), k = railAt(this.rail, s, this.p).y - c.drop - best.lv; for (const q of own) q.lv += k;
     }
     for (const q of d.paths) this.eachStep(q, 0.5, (x, z) => this.pathPts.push({ x, z }));
+    for (const q of d.roads ?? []) { const line: number[] = []; let last = -9; this.eachStep(q, 0.5, (x, z, _, run) => { this.pathPts.push({ x, z }); this.roadPts.push({ x, z }); if (run - last >= 1.5) { line.push(r3(x), r3(z)); last = run; } }); this.roads.push(line); }
     for (const g of d.glades) { const q = this.at(g.s, g.d); this.clears.push({ x: q.x, z: q.z, r: g.r }); }
     for (const q of d.places) {
       const f = places[q.id]; if (!f) { console.log(`место ${q.id}: файла ещё нет, пропускаю`); continue; }
@@ -71,11 +75,15 @@ export class Builder {
       for (let j = 0; j < n; j++) { f(c(p[0]!.x, p[1]!.x, p[2]!.x, p[3]!.x, j / n), c(p[0]!.z, p[1]!.z, p[2]!.z, p[3]!.z, j / n), i, run); run += step; } }
   }
   near(a: { x: number; z: number }[], x: number, z: number, max: number): number { let b = max * max; for (const q of a) { const dx = q.x - x, dz = q.z - z, l = dx * dx + dz * dz; if (l < b) b = l; } return Math.sqrt(b); }
-  onBridge(s: number, more = 0) { return this.d.bridges.some((b) => Math.abs(s - b.s) < b.r + more); }
+  onBridge(s: number, more = 0) { return this.d.bridges.some((b) => Math.abs(s - b.s) < b.r + more) || !!this.d.biome && !!spanAt(this.d.biome, s, more); }
   /** До ближайшей оси пути, своего или тупика. */
   private toRail(s: number, d: number): number {
     let a = Math.abs(d);
-    for (const q of this.d.sidings ?? []) { const u = s - q.s; if (u > 0 && u < q.len + 6) a = mix(Math.min(a, Math.abs(d - q.side * 3.6 * smooth(0, 28, u))), a, smooth(q.len, q.len + 6, u)); }
+    for (const q of this.d.sidings ?? []) { const u = s - q.s; if (u > 0 && u < q.len + 6) {
+      // Ветвь уходит под углом: до её оси ближе, чем вбок до точки напротив.
+      const w = q.way, off = w ? w(u) : 3.6 * smooth(0, 28, u), lean = w ? Math.cos(Math.atan(w(u + 0.5) - w(Math.max(0, u - 0.5)))) : 1;
+      a = mix(Math.min(a, Math.abs(d - q.side * off) * lean), a, smooth(q.len, q.len + 6, u));
+    } }
     return a;
   }
   private raw(x: number, z: number): number {
@@ -86,7 +94,7 @@ export class Builder {
       const pr = a < 1.1 ? -0.45 : a < 2.3 ? mix(-0.45, -0.95, (a - 1.1) / 1.2) : a < 3.3 ? mix(-0.95, -1.28, (a - 2.3)) : a < 4.6 ? mix(-1.28, -0.95, smooth(3.4, 4.6, a)) : -0.95;
       if (a < 4.6) g = y + pr; else { const lim = D.bank(s) * (a - 4.6) + 0.02, e = y - 0.95 + (noise(x * 0.4, z * 0.4, 3) - 0.5) * 0.25 * clamp((a - 4.6) / 3); g = e + clamp(g - e, -lim, lim); }
     }
-    return g;
+    return D.biome ? carve(D.biome, s, d, y, g) : g;
   }
   water = -1e9;
   height(x: number, z: number): number {
@@ -116,7 +124,7 @@ export class Builder {
     const hAt = (x: number, z: number) => look(x, z, H), slope = (x: number, z: number) => Math.hypot(hAt(x + 0.7, z) - hAt(x - 0.7, z), hAt(x, z + 0.7) - hAt(x, z - 0.7)) / 1.4;
     const wet = (x: number, z: number) => { const w = this.waterAt(x, z); return w > -1e8 && w > hAt(x, z); };
 
-    D.things(this);
+    D.things(this); const own = new Set(this.things); // поставленное руками остаётся и под горой, лес и камни — нет
     // Лес: сетка с дрожанием, прореженная густотой; кромка у пути плотная.
     const G = 3.1, R = random(D.seed + 101);
     rows.forEach(([a, n], r) => { for (let gz = 0; gz < TILE / G; gz++) for (let gx = 0; gx < n * TILE / G; gx++) {
@@ -125,7 +133,7 @@ export class Builder {
       const f = D.forest(q.s, q.d), h = hAt(x, z); if (!(h === h) || slope(x, z) > 1.5 || wet(x, z)) continue;
       let near = 1; for (const c of this.clears) { const o = Math.hypot(x - c.x, z - c.z); if (o < c.r + 3) near = Math.min(near, smooth(c.r - 0.5, c.r + 3, o)); }
       const path = this.near(this.pathPts, x, z, 3), clump = 0.45 + 0.9 * fbm(x * 0.06, z * 0.06, 2, 61), far = l > 48 ? 0.62 : 1;
-      if (l < 4.7 + noise(x * 0.12, z * 0.12, 9) * 1.4 || u > f.dense * clump * far * near || path < 1.3) continue;
+      if (l < 4.7 + noise(x * 0.12, z * 0.12, 9) * 1.4 || u > f.dense * clump * far * near || path < 1.3 || path < 2.6 && this.near(this.roadPts, x, z, 3) < 2.4) continue;
       const kind = v < f.dead ? (w < 0.75 ? 'deadwood' : 'stump') : v < f.dead + f.young ? 'sapling' : 'spruce', big = kind === 'spruce' ? 0.72 + 0.6 * e * e + 0.15 * w : 0.7 + 0.6 * e;
       if (!this.free(x, z, kind === 'sapling' ? 1.3 : 2)) continue;
       this.put({ type: kind, variant: Math.floor(w * 251) & 3, x, z, yaw: e * 6.283, scale: big });
@@ -134,7 +142,7 @@ export class Builder {
     const U = random(D.seed + 202);
     rows.forEach(([a, n], r) => { for (let i = 0; i < n * T2 / 26; i++) {
       const x = (a + U() * n) * TILE, z = (z0 + r + U()) * TILE, u = U(), v = U(), e = U(), w = U(), q = this.sd(x, z), l = this.toRail(q.s, q.d); if (l > 62 || l < 3.7 || wet(x, z) || slope(x, z) > 1.1 || this.near(this.pathPts, x, z, 2) < 1.2) continue;
-      const damp = fbm(x * 0.05, z * 0.05, 3, 71), stones = fbm(x * 0.045, z * 0.045, 2, 73), type = u < smooth(0.42, 0.66, damp) * 0.85 ? 'fern' : v < smooth(0.6, 0.74, stones) * 0.35 + (slope(x, z) > 0.8 ? 0.12 : 0) ? 'rock' : v > 0.975 ? 'log' : ''; if (!type) continue;
+      const damp = fbm(x * 0.05, z * 0.05, 3, 71), stones = fbm(x * 0.045, z * 0.045, 2, 73), type = u < smooth(0.42, 0.66, damp) * 0.85 ? 'fern' : v < smooth(0.6, 0.74, stones) * 0.35 + (slope(x, z) > 0.8 ? 0.12 : 0) ? 'rock' : v > 0.975 && !D.noLogs?.some((c) => Math.hypot(q.s - c.s, q.d) < c.r) ? 'log' : ''; if (!type) continue;
       if (this.clears.some((c) => Math.hypot(x - c.x, z - c.z) < c.r * (type === 'fern' ? 0.6 : 1)) || !this.free(x, z, type === 'fern' ? 0.7 : 1.8) || type !== 'fern' && l < 5.5) continue;
       this.put({ type, variant: Math.floor(w * 4) & 3, x, z, yaw: e * 6.283, scale: type === 'rock' ? 0.35 + 1.1 * w * w : 0.65 + 0.6 * w });
     } });
@@ -146,6 +154,7 @@ export class Builder {
         const st = Math.max(Math.abs(H[m]! - H[m + EDGE + 1]!), Math.abs(H[m + 1]! - H[m + EDGE]!)) / 1.414, v = Math.min(255, Math.round(w * 20)); depth[k] = v; if (v) anyWater = true;
         const bridge = this.onBridge(s) && l < 1.6, inside = s > -20 && s < this.len + 8 && l < 62;
         nav[k] = (bridge || inside && st < 1.05 && w < 0.9 ? NAV.walk : 0) | (v ? NAV.water : 0) | (w >= 0.9 ? NAV.deep : 0) | (this.near(this.pathPts, x, z, 3) < 1 ? NAV.path : 0) | (l < 3 || v || st > 0.6 ? NAV.noBuild : 0) | (l < 1.7 ? NAV.track : 0);
+        const own = D.biome && walkableAt(D.biome, s, SD[m * 2 + 1]!); if (own !== undefined) nav[k] = nav[k]! & ~NAV.walk | (own ? NAV.walk : 0) | NAV.noBuild;
       }
       for (let j = 0; j < EDGE; j++) for (let i = 0; i < EDGE; i++) {
         const k = t * E2 + j * EDGE + i, x = X + i, z = Z + j, l = this.toRail(SD[k * 2]!, SD[k * 2 + 1]!), sl = slope(clamp(x, X + 0.8, X + 63.2), clamp(z, Z + 0.8, Z + 63.2)) || 0, n1 = noise(x * 0.5, z * 0.5, 81), lv = WL[k]!, dry = lv > -1e8 ? H[k]! - lv : 9;
@@ -153,21 +162,22 @@ export class Builder {
         const ditch = bridge ? 0 : smooth(2.4, 3.2, l) * (1 - smooth(4, 5.4 + n1, l)), path = 1 - smooth(0.6, 1.7 + n1 * 0.6, this.near(this.pathPts, x, z, 3)), bog = smooth(0.6, 0.74, fbm(x * 0.05, z * 0.05, 3, 71)) * (1 - smooth(0.1, 0.35, sl));
         let glade = 0; for (const c of this.clears) glade = Math.max(glade, 1 - smooth(c.r * 0.5, c.r + 1, Math.hypot(x - c.x, z - c.z)));
         const mud = clamp(Math.max(ditch * 0.75, path, bog * 0.7, glade * n1 * 0.7, dry < 1 ? 0.7 : 0)), moss = smooth(0.42, 0.62, fbm(x * 0.075 + 40, z * 0.075, 3, 83)) * (0.75 + 0.25 * n1);
-        const q = [moss * (1 - mud), (1 - moss) * (1 - mud), mud].map((v) => v * (1 - gravel)); q.push(gravel); const sum = q.reduce((a, b) => a + b, 0) || 1; let bits = 0; q.forEach((v, c) => { bits |= Math.round(v / sum * 15) << (c * 4); }); splat[k] = bits;
+        const q = [moss * (1 - mud), (1 - moss) * (1 - mud), mud].map((v) => v * (1 - gravel)); q.push(gravel); const bare = D.biome && bareAt(D.biome, SD[k * 2]!, SD[k * 2 + 1]!); if (bare) bare.forEach((v, c) => { q[c] = c === 3 ? Math.max(v, gravel) : v * (1 - gravel); }); const sum = q.reduce((a, b) => a + b, 0) || 1; let bits = 0; q.forEach((v, c) => { bits |= Math.round(v / sum * 15) << (c * 4); }); splat[k] = bits;
       } } });
 
     for (const [name, p] of Object.entries(D.points)) { if (this.points[name]) continue; const q = this.at(p.s, p.d ?? 0); this.points[name] = { x: r3(q.x), z: r3(q.z), yaw: r3(q.yaw + (p.yaw ?? 0)), r: p.r ?? 2, ...(p.d === undefined || p.rail ? { s: p.s } : {}) }; }
     for (const [i, b] of D.bridges.entries()) { const q = this.at(b.s, 0); this.points[`bridge${i + 1}`] = { x: r3(q.x), z: r3(q.z), yaw: r3(q.yaw), r: b.r, s: b.s }; }
 
+    if (D.biome) { const o = dress(D.biome, (s, d) => this.at(s, d)); this.walls.push(...o.walls); this.floors.push(...o.floors); Object.assign(this.points, o.points); }
     const names = D.types.map((t) => t[0]), row = (t: Thing) => Math.floor(t.z / TILE) - z0;
-    const list = this.things.filter((t) => { const r = row(t); if (r < 0 || r >= rows.length) return false; const c = Math.floor(t.x / TILE) - rows[r]![0]; return c >= 0 && c < rows[r]![1]; }).map((t, i) => ({ t, i })).sort((a, b) => row(a.t) - row(b.t) || a.i - b.i).map((q) => q.t);
+    const list = this.things.filter((t) => { if (D.biome && !own.has(t)) { const o = this.sd(t.x, t.z); if (occupied(D.biome, o.s, o.d)) return false; } const r = row(t); if (r < 0 || r >= rows.length) return false; const c = Math.floor(t.x / TILE) - rows[r]![0]; return c >= 0 && c < rows[r]![1]; }).map((t, i) => ({ t, i })).sort((a, b) => row(a.t) - row(b.t) || a.i - b.i).map((q) => q.t);
     const objects = new DataView(new ArrayBuffer(list.length * 12));
     list.forEach((t, i) => { const k = names.indexOf(t.type); if (k < 0) throw new Error(`нет типа ${t.type}`); const o = i * 12, yw = ((t.yaw / (Math.PI * 2)) % 1 + 1) % 1; objects.setUint8(o, k); objects.setUint8(o + 1, t.variant); objects.setUint8(o + 2, Math.round(yw * 256) & 255); objects.setUint8(o + 3, clamp(Math.round(t.scale * 64), 1, 255)); objects.setFloat32(o + 4, t.x, true); objects.setFloat32(o + 8, t.z, true); });
     const h16 = new Uint16Array(H.length); for (let i = 0; i < H.length; i++) { const v = Math.round((H[i]! - MIN) / STEP); if (v < 0 || v > 65535) throw new Error(`высота ${H[i]} не влезает`); h16[i] = v; }
     const parts: [string, ArrayBufferView, object?][] = [['height', h16, { min: MIN, step: STEP }], ['splat', splat], ['nav', nav], ...(anyWater ? [['depth', depth] as [string, ArrayBufferView]] : []), ['rail', this.rail], ['objects', objects]];
     const sections: WorldFile['sections'] = {}, chunks: Buffer[] = []; let off = 0;
     for (const [k, v, more] of parts) { const b = Buffer.from(v.buffer, v.byteOffset, v.byteLength); sections[k] = { off, len: b.length, ...more }; chunks.push(b); off += b.length; const pad = (4 - off % 4) % 4; if (pad) { chunks.push(Buffer.alloc(pad)); off += pad; } }
-    const json = { version: 2, chapter: D.chapter, seed: D.seed, z0, rows, objectTypes: names, objectR: D.types.map((t) => t[1]), points: this.points, places: this.placed, walls: this.walls, floors: this.floors, sections } as WorldFile;
+    const json = { version: 2, chapter: D.chapter, seed: D.seed, z0, rows, objectTypes: names, objectR: D.types.map((t) => t[1]), points: this.points, places: this.placed, walls: this.walls, floors: this.floors, ...(this.roads.length ? { roads: this.roads } : {}), sections } as WorldFile;
     return { json, bin: Buffer.concat(chunks), list };
   }
   private waterAt(x: number, z: number) { this.height(x, z); return this.water; }
