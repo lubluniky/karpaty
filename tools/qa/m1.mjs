@@ -25,7 +25,9 @@ async function open(name, hero, width, height, touch) {
   // Помощники живут на странице: место, поезд, прицел.
   await p.evaluate(() => {
     const z = globalThis.karpaty, h = z.game.hero, s = z.net.state;
+    const fails = []; z.net.on('event', (e) => { if (/^fail/.test(e.key ?? '')) fails.push(e.key); });
     globalThis.qa = {
+      fails: () => fails.splice(0).join(' '),
       me: () => ({ id: s.me, frame: h.frame, x: h.x, y: h.y, z: h.z, wx: h.at.x, wy: h.at.y, wz: h.at.z, deed: z.game.reach.deed, hop: h.hop }),
       mate: () => { const m = z.game.beings.mate; return m ? { id: m.id, frame: m.e.frame, x: m.e.x, z: m.e.z, wx: m.x, wz: m.z, anim: m.e.anim } : null; },
       train: () => ({ ...s.train, phase: s.world.phase }), link: () => s.link,
@@ -53,7 +55,7 @@ async function open(name, hero, width, height, touch) {
 const until = async (f, ms = 8000, step = 60) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(step)) { const v = await f(); if (v) return v; } return null; };
 async function step(name, f) {
   const t = Date.now(); let r; try { r = await f(); } catch (e) { r = [false, String(e.message ?? e).split('\n')[0]]; }
-  const [ok, text] = r; if (ok === false) failed++; rows.push([ok === null ? '—' : ok ? 'да' : 'НЕТ', name, text]); console.log(`${rows.at(-1)[0].padEnd(4)}${name}: ${text} (${((Date.now() - t) / 1000).toFixed(1)} с)`);
+  let [ok, text] = r; if (ok === false) failed++; if (a && b) { const f = [await a.q('fails').catch(() => ''), await b.q('fails').catch(() => '')]; if (f[0] || f[1]) text += ` | отказы: ${f[0] || '—'} / ${f[1] || '—'}`; } rows.push([ok === null ? '—' : ok ? 'да' : 'НЕТ', name, text]); console.log(`${rows.at(-1)[0].padEnd(4)}${name}: ${text} (${((Date.now() - t) / 1000).toFixed(1)} с)`);
 }
 /** Идёт к точке своей системы отсчёта, пока не дойдёт или не сменит систему. */
 async function walk(u, x, z, near = 0.35, ms = 9000) {
@@ -87,9 +89,9 @@ try {
   const toShop = async (u) => { if ((await u.q('me')).frame === 1) { await walk(u, 0, -2, 0.25, 4000); await walk(u, 0, -3.6, 0.2, 4000); await land(u); } if ((await u.q('me')).frame === 2) { await walk(u, 0, -5.4, 0.2, 14000); await land(u); } return (await u.q('me')).frame === 3; };
   if (full) {
     await step('каждый взял свою половину билета и показал другому', async () => {
-      await walk(a, 0, 1.6, 0.2); await walk(b, 0, 1.0, 0.2); const [[x], [y]] = await Promise.all([press(a, 2, [-0.72, 1.67, 1.35], 'pick'), press(b, 2, [0.72, 1.67, 1.35], 'pick')]); await sleep(500);
+      await walk(a, 0, 1.6, 0.2); await walk(b, 0, 1.0, 0.2); const [[x, kx], [y, ky]] = await Promise.all([press(a, 2, [-0.72, 1.67, 1.35], 'pick'), press(b, 2, [0.72, 1.67, 1.35], 'pick')]); await sleep(500);
       const h = [await a.q('held'), await b.q('held')]; await both(async (u) => { const m = await u.q('mate'); await u.q('look', m.wx, (await u.q('me')).wy + 1.5, m.wz); }); await shots('1a-tickets');
-      const ok = await quest('radio', 8000); return [x && y && !!ok, `в руках «${h.join('» и «')}», дальше: ${await a.q('quests')}`];
+      const ok = await quest('radio', 8000); return [x && y && !!ok, `${kx} и ${ky}, в руках «${h.join('» и «')}», дальше: ${await a.q('quests')}`];
     });
     await step('оба ответили Вире по рации', async () => {
       const [ka] = [await toCab(a, -0.3, -2)]; const p = await press(a, 1, [-0.9, 2.1, -1.15], 'radio'); await walk(a, 0.5, -2.6, 0.25, 3000); await toCab(b, -0.3, -2); const r = await press(b, 1, [-0.9, 2.1, -1.15], 'radio'); await shots('1b-radio');
