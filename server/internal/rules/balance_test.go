@@ -123,7 +123,7 @@ func mid(l []float64, q float64) float64 {
 //	go test ./internal/rules -run Balance -runs 1000 -report ../../../docs/balance.md
 func TestBalance(t *testing.T) {
 	var b strings.Builder
-	order := []string{"wake", "radio", "axe", "wood", "steam", "depart", "ride", "tree", "go_on"}
+	order := []string{"wake", "radio", "axe", "wood", "windows", "steam", "depart", "ride", "tree", "go_on"}
 	for _, kind := range []struct {
 		name   string
 		heroes int

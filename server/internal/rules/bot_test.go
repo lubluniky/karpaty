@@ -247,7 +247,7 @@ func (b *bot) quest(id string) (int, bool) {
 func (b *bot) pause(job string, sec float64) {
 	if b.job != job {
 		b.job = job
-		b.think = b.g.Now + sec*(1.6-b.skill)*(0.5+b.rnd.Float64())
+		b.think = b.g.Now + sec*(4-3*b.skill)*(0.5+b.rnd.Float64())
 	}
 }
 
@@ -324,21 +324,21 @@ func (b *bot) tick() {
 			b.weapon()
 			b.cut()
 		}
+	case b.on("windows", -1):
+		b.windows(first)
 	case b.on("steam", -1):
 		b.pause("steam", 4)
+		b.think = 0
 		if first {
 			b.stoke(65)
-		} else if count(p.Self.Slots, r.d.wood) > 0 && b.step(1, 0, -2.4, 0.5, false) {
-			for _, e := range r.fix[1] {
-				if r.d.types[e.Type] == "woodbox" {
-					b.useIt(e)
-				}
-			}
+		} else if count(p.Self.Slots, r.d.wood) > 0 {
+			b.fillBox()
 		}
 	case b.on("depart", 0):
 		b.pause("brake", 5)
-		if first {
+		if first && (m != nil || eng.Pressure < 60) {
 			b.stoke(65)
+			return
 		}
 		if g.Now > b.think && (!first || m == nil) && b.step(3, 0, -4.8, 0.5, false) && eng.Hand {
 			b.useIt(ga.hand)
@@ -416,6 +416,54 @@ func (b *bot) cut() {
 		r.look(p.Entity, o.X, o.Z)
 		if hero(p).cool <= 0 {
 			b.do(proto.Act{Do: proto.DoWork, Has: proto.ActHasObj, Obj: uint16(b.target)})
+		}
+	}
+}
+
+// windows: nails from the shop, planks at the bench, boards on two windows of the living car.
+func (b *bot) windows(first bool) {
+	r, p := b.r, b.p
+	if !first {
+		if count(p.Self.Slots, r.d.wood) > 0 {
+			b.fillBox()
+		}
+		return
+	}
+	b.pause("windows", 6)
+	step, _ := b.quest("windows")
+	nails, _ := r.d.item("nails")
+	switch {
+	case b.g.Now < b.think:
+	case step == 0:
+		for _, e := range r.items {
+			if e.Type == nails && b.step(e.Frame, 0.2, e.Z, 0.5, false) {
+				b.useIt(e)
+				return
+			}
+		}
+	case count(p.Self.Slots, r.plank()) < 2:
+		if b.step(3, 0.2, 1.6, 0.4, false) && b.g.Now > b.next {
+			b.next = b.g.Now + 1.5
+			b.do(proto.Act{Do: proto.DoCraft, Has: proto.ActHasN, N: uint16(r.d.recipes.find("plank") + 1)})
+		}
+	default:
+		for _, w := range r.wins {
+			if w.Frame == 2 && w.State&buildBoarded == 0 {
+				if b.step(2, w.X*0.5, w.Z, 0.4, false) {
+					b.useIt(w)
+				}
+				return
+			}
+		}
+	}
+}
+
+func (b *bot) fillBox() {
+	if b.step(1, 0, -2.4, 0.5, false) {
+		for _, e := range b.r.fix[1] {
+			if b.r.d.types[e.Type] == "woodbox" {
+				b.useIt(e)
+			}
 		}
 	}
 }
