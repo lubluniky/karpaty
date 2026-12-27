@@ -6,7 +6,7 @@ from vira.mesh import tris, vnormals
 MID = np.array([0, .030, -.075])         # середина черепа от точки между глаз: лучи отсюда не задевают ушей
 NODE = np.array([0, -.10, -1.])          # куда смотрит узел
 # кромка справа от лба до шеи, м от точки между глаз; левая чуть другая
-EDGE = np.array([(0, .0705, .012), (.017, .0715, .010), (.033, .0690, .004), (.047, .0600, -.006), (.057, .0460, -.016), (.0625, .0310, -.026), (.069, .0110, -.040), (.077, .0090, -.060), (.080, .0040, -.083), (.074, -.0120, -.099), (.064, -.0240, -.106), (.050, -.0440, -.110), (.026, -.0540, -.114), (0, -.0510, -.117)])
+EDGE = np.array([(0, .0660, .014), (.017, .0672, .012), (.033, .0650, .006), (.047, .0565, -.004), (.057, .0435, -.015), (.0625, .0310, -.026), (.069, .0110, -.040), (.077, .0090, -.060), (.080, .0040, -.083), (.074, -.0120, -.099), (.064, -.0240, -.106), (.050, -.0440, -.110), (.026, -.0540, -.114), (0, -.0510, -.117)])
 LIFT = np.array([0, 0, 0, .02, .07, .14, .20, .17, .10, .04, 0, 0, 0, 0])      # насколько прядь поднята над прямой дорогой к узлу: обходит ухо сверху
 ROWS = np.array([0, .022, .055, .10, .16, .235, .315, .395, .475, .56, .645, .735, .83, .92, 1.]); CUT = 296 / 416         # часть листа под зачёс, ниже — узел
 unit = lambda a: a / np.linalg.norm(a, axis=-1)[..., None]
@@ -33,7 +33,7 @@ def shell(h, M=42, rows=ROWS, folds=6):
     return v, F, uv, nn, C, V[-1]
 def knot(h, C, ring, seg=29, k=6):
     """Узел: жгут, свёрнутый улиткой. Лежит на затылке, середина выступает, форма чуть неровная."""
-    K = h.o["height"] / 1.75; z = unit(NODE); x = np.array([1., 0, 0]); y = np.cross(z, x); at = ring.mean(0); a = np.linspace(0, 2 * np.pi * 1.9, seg) + 2.2; t = np.linspace(0, 1, seg); r = (.0275 * (1 - t) ** .8 + .0012) * (1 + .05 * np.sin(a * 1.3 + 1)); thick = (.0178 - .0036 * t) * np.where(t < .1, .55 + 4.5 * t, 1) * (1 + .06 * np.sin(a * 2.1)); out = -.0160 + .0410 * t ** .52
+    K = h.o["height"] / 1.75; z = unit(NODE); x = np.array([1., 0, 0]); y = np.cross(z, x); at = ring.mean(0); a = np.linspace(0, 2 * np.pi * 1.9, seg) + 2.2; t = np.linspace(0, 1, seg); r = (.0335 * (1 - t) ** .8 + .0012) * (1 + .05 * np.sin(a * 1.3 + 1)); thick = (.0205 - .0045 * t) * np.where(t < .1, .55 + 4.5 * t, 1) * (1 + .06 * np.sin(a * 2.1)); out = -.0165 + .0375 * t ** .55
     P = at + K * (np.cos(a) * r)[:, None] * x + K * (np.sin(a) * r * .92)[:, None] * y + K * out[:, None] * z; tg = unit(np.gradient(P, axis=0)); o = unit(np.cross(np.broadcast_to(z, tg.shape), tg)); o *= np.sign(((P - at) * o).sum(1))[:, None]; up = unit(np.cross(tg, o)); up *= np.sign(up @ z)[:, None]; b = 2 * np.pi * np.arange(k + 1) / k; nr = (o[:, None] * np.cos(b)[None, :, None] + up[:, None] * np.sin(b)[None, :, None] * 1.0); v = P[:, None] + nr * (K * thick)[:, None, None] * np.array([1, 1, 1.]); v = v.reshape(-1, 3); W = k + 1
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; uv = np.stack([np.repeat(s / .19, W), np.tile(np.arange(W) / k, seg)], 1); F = []; vs, ns, us = [], [], []; c = 0
     nr = unit(nr).reshape(-1, 3)
@@ -52,7 +52,7 @@ def picture(W=512, H=416, seed=3):
         return np.stack([np.roll(r, int(round(tilt * i))) for i, r in enumerate(a)]) if tilt else a
     def body(n, m, tilt=0): fine, thin, mid, big = (streak(n, m, *x, tilt) for x in ((70, .55), (90, 1.3), (110, 4.), (90, 15.))); return .50 * fine + .55 * thin, .75 * mid, big
     def paint(f, m, b):
-        l = np.exp(.13 * f + .09 * m + .05 * b); z = .75 * f + .50 * m + .20 * b; k = np.clip(.18 + .125 * z, .03, .62)[..., None]; dark = 1 - .24 * np.clip(-(m + .4 * f) - .9, 0, 1); return ((np.array([.245, .185, .145]) * (1 - k) + k * np.array([.56, .545, .525]) * .95) * (l * dark)[..., None])
+        l = np.exp(.115 * f + .075 * m + .05 * b); z = .75 * f + .50 * m + .20 * b; k = np.clip(.18 + .125 * z, .03, .62)[..., None]; dark = 1 - .24 * np.clip(-(m + .4 * f) - .9, 0, 1); return ((np.array([.245, .185, .145]) * (1 - k) + k * np.array([.56, .545, .525]) * .95) * (l * dark)[..., None])
     c = np.zeros((hh, w, 3)); A = np.ones((hh, w)); y = np.arange(h0)[:, None] / h0; f, m, b = body(h0, w); c[:h0] = paint(f, m, b) * (.86 + .14 * np.clip(y / .10, 0, 1))[..., None] * (1 - .42 * np.clip((y - .80) / .20, 0, 1) ** 1.3)[..., None]
     g = lambda s: (lambda a: a / a.std())(gaussian_filter1d(rs.normal(0, 1, w), s * O, mode="wrap")); st = .026 + .012 * g(1.1) + .010 * g(5) + .006 * g(22); A[:h0] = np.clip((y - st[None]) / .012 + .5, 0, 1); A[h0 - 3:h0 + 3] = 1
     n = hh - h0; f, m, b = (x.T[:n] for x in body(w, w, 0)); q = (np.arange(n) + .5) / n * 2 * np.pi; f, m, b = (np.stack([np.roll(r, int(26 * O * np.sin(a / 2))) for r, a in zip(x, q)]) for x in (f, m, b)); top = np.clip(.5 + .5 * np.sin(q - .25), 0, 1); c[h0:] = paint(f, m, b) * (.56 + .50 * top ** .7)[:, None, None]
