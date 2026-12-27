@@ -1,10 +1,11 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
-import { Vector3, type Object3D } from 'three';
+import { Vector3 } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
 import { Do, type Event } from '../net/proto.gen.ts';
 import type { Net } from '../net/types.ts';
 import type { Settings, Ui } from '../ui/types.ts';
+import type { Air } from '../world/air/index.ts';
 import type { World } from '../world/types.ts';
 import { Reach } from './action.ts';
 import type { Art, Audio } from './art.ts';
@@ -17,14 +18,13 @@ import { Hands } from './hands.ts';
 import { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
 import { clamp } from './math.ts';
+import { Breath } from './steam.ts';
 import { car } from './train.ts';
 import { Rolling } from './trainview.ts';
 
 const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
-/** Струя дыма из трубы, поля — client/src/world/air. */
-interface Plume { parent: Object3D; pos: Vector3; up: Vector3; power: number; life: number; radius: number; grow: number; white: number }
 /** Небо и воздух мира, если он их уже поднял. */
-interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: { plumes: Plume[] } }
+interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
 export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Art; audio: Audio; bot?: boolean }
 
 export class Game implements System {
@@ -34,12 +34,12 @@ export class Game implements System {
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
-  private sky = -1; private smoke: Plume | null = null; private hatch = 0; private told = false; private settle = 0;
+  private sky = -1; private readonly breath: Breath; private hatch = 0; private told = false; private settle = 0;
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
-    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.beings = new Beings(engine, net, art, this.roll); this.reach = new Reach(net, ui, this.beings); this.hands = new Hands(engine, art);
+    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.beings = new Beings(engine, net, art, this.roll); this.reach = new Reach(net, ui, this.beings); this.hands = new Hands(engine, art);
     this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.soft = 0.7;
     this.hint = new Lamp(engine); this.hint.color = 0xffd9a0; this.hint.range = 0.75;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffe9cb, angle: 0.4, soft: 0.7, range: 95, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
@@ -57,8 +57,7 @@ export class Game implements System {
   }
   /** Новый мир уже в сцене; состояния предметов накладываем заново. */
   setWorld(w: World | null): void {
-    const old = (this.world as Skies | null)?.air, air = (w as Skies | null)?.air; if (old && this.smoke) { const i = old.plumes.indexOf(this.smoke); if (i >= 0) old.plumes.splice(i, 1); } this.smoke = null; this.sky = -1;
-    if (air) { this.smoke = { parent: this.roll.groups[1]!, pos: new Vector3(0, 3.35, 2.6), up: new Vector3(0, 2.6, 0), power: 0, life: 5, radius: 0.22, grow: 0.42, white: 0.25 }; air.plumes.push(this.smoke); }
+    this.breath.into((w as Skies | null)?.air ?? null); this.sky = -1;
     this.world = w; this.feedback.world = w; if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
   settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = s.leftHanded; }
 
@@ -66,7 +65,7 @@ export class Game implements System {
     const { net, ui, input, audio } = this.q, w = this.world, s = net.state, h = this.hero;
     input.enabled = this.placed && !ui.busy && s.link === 'open'; input.update(dt); net.update(performance.now()); if (!w) return;
     const el = e.renderer.domElement, cw = el.clientWidth, ch = el.clientHeight; if (cw !== this.w || ch !== this.hh) { this.w = cw; this.hh = ch; this.eyes.resize(Math.max(1, cw), Math.max(1, ch)); }
-    this.roll.update(dt, s); if (this.smoke) this.smoke.power = 0.15 + 0.85 * s.train.fire / 100;
+    this.roll.update(dt, s); this.breath.update(dt, s.train);
     if (s.link === 'open' && s.chapter && s.world.weather !== this.sky) { (w as Skies).weather?.set(s.world.weather, 1, this.sky < 0 ? 0 : 20); this.sky = s.world.weather; }
     if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; h.place(f, x, y, z, yaw, s.frames, w); this.placed = true; }
     if (!this.placed) return;
