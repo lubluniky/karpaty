@@ -14,7 +14,7 @@ cd server; CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags '-
 ${OWN:+tar -cf ../site.tar -C internal/web/site .}"
 BIN=$(find "$TMP" -type f -name kintseva); [ -s "$BIN" ] || { echo "сервер не вернул файл"; exit 1; }
 if [ -n "$OWN" ]; then # своя папка и свой кэш Go: оба исчезнут вместе с TMP
-  mkdir "$TMP/b"; git archive HEAD server | tar -x -C "$TMP/b"; tar -xf "$(find "$TMP" -name site.tar)" -C "$TMP/b/server/internal/web/site"
+  mkdir "$TMP/b"; git ls-files -co --exclude-standard server | tar -cf - -T - | tar -x -C "$TMP/b"; tar -xf "$(find "$TMP" -name site.tar)" -C "$TMP/b/server/internal/web/site"
   node tools/personal.mjs "$OWN" "$TMP/b/server/internal/web/site"
   (cd "$TMP/b/server" && GOCACHE="$TMP/cache" CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w -X main.stamp=$STAMP" -o "$BIN" ./cmd/karpaty)
 fi
