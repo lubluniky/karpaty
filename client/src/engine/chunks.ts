@@ -192,13 +192,13 @@ patch('lights_fragment_begin', 'IncidentLight directLight;', /* glsl */`
 #else
   vec4 zRoom = vec4( 0.0 );
 #endif
-vec3 zKeep;
+vec3 zKeep, zShine, zLamp = vec3( 0.0 ), zOpen = vec3( 0.0 );
 IncidentLight directLight;`);
 // Запечённая поверхность уже несёт весь неподвижный свет: ей остаются живые прожекторы и блики ламп.
-patch('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight ); zKeep = reflectedLight.directDiffuse;');
+patch('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight ); zKeep = reflectedLight.directDiffuse; zShine = reflectedLight.directSpecular;');
 {
   const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
-  const s = ShaderChunk.lights_fragment_begin, i = s.indexOf(call), tail = '\n#ifdef USE_LIGHTMAP\nif ( pointLight.decay < 0.0 ) reflectedLight.directDiffuse = zKeep;\n#endif\n';
+  const s = ShaderChunk.lights_fragment_begin, i = s.indexOf(call), tail = '\n#ifdef USE_LIGHTMAP\nif ( pointLight.decay < 0.0 ) { reflectedLight.directDiffuse = zKeep; zLamp += reflectedLight.directSpecular - zShine; reflectedLight.directSpecular = zShine; zOpen += directLight.color * saturate( dot( geometryNormal, directLight.direction ) ); }\n#endif\n';
   if (i < 0) throw new Error('three изменился: нет RE_Direct');
   if (!s.includes(tail)) ShaderChunk.lights_fragment_begin = s.slice(0, i + call.length) + tail + s.slice(i + call.length);
 }
@@ -217,7 +217,16 @@ irradiance = irradiance * ( 1.0 - zRoom.a ) + zRoom.rgb;
 #if NUM_LIGHT_PROBE_GRIDS > 0`);
 // Карта света: R лампы (их мигание — lightMapIntensity от Glow), G улица, B огонь, A затенение. В карте корень, чтобы тени не шли ступенями.
 patch('lights_fragment_maps', 'vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;', `vec3 zBake = lightMapTexel.rgb * lightMapTexel.rgb * 4.0;
-vec3 lightMapIrradiance = zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.g * uBakeLight[ 1 ] + zBake.b * uBakeLight[ 2 ];`);
+vec3 lightMapIrradiance = zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.g * uBakeLight[ 1 ] + zBake.b * uBakeLight[ 2 ];
+// У лампы нет тени, и блик светил бы сквозь стену. В помещении он остаётся как есть, на улице — только там, где лампа есть и в карте:
+// zOpen — сколько её света дошло бы без стен.
+if ( zLamp.r + zLamp.g + zLamp.b > 1e-4 ) {
+  float zSeen = min( 1.0, 3.0 * dot( zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.b * uBakeLight[ 2 ], vec3( 1.0 ) ) / ( dot( zOpen, vec3( 1.0 ) ) + 0.01 ) );
+#ifdef USE_FOG
+  zSeen = mix( zSeen, 1.0, karpatyRoom( vFogWorld, 0.0 ).a );
+#endif
+  reflectedLight.directSpecular += zLamp * zSeen;
+}`);
 patch('lightmap_pars_fragment', 'uniform float lightMapIntensity;', 'uniform float lightMapIntensity;\nuniform vec3 uBakeLight[ 3 ];');
 patch('lights_fragment_maps', 'radiance += iblRadiance;', `#ifdef USE_LIGHTMAP
 iblRadiance *= lightMapTexel.a * min( 1.0, dot( lightMapIrradiance, vec3( 0.6 ) ) + 0.15 );
