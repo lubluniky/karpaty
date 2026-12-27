@@ -2,7 +2,9 @@ package rules
 
 import (
 	"fmt"
+
 	"karpaty/internal/game"
+	"karpaty/internal/proto"
 )
 
 // One row per species. The three weights are independent. Exclusion is
@@ -29,7 +31,7 @@ type nightDef struct {
 	}
 	Ride struct {
 		Release, Rest, Distant [2]float32
-		Skip                   float32
+		Skip, Clear            float32
 	}
 	Pair   struct{ Apart, Hurt, LowFire, Stalled, Relief, Rescue, Recovery float32 }
 	Danger struct{ Waiting, Crowd, Inside, Roof, Down, Rest float32 }
@@ -45,7 +47,7 @@ func (n *nightDef) load(g *game.Game, d *data) error {
 			return fmt.Errorf("director.json: invalid range %v", a)
 		}
 	}
-	if len(n.Cast) == 0 || s.Tries < 1 || s.Clear <= 0 || s.Ahead <= s.Clear || s.Spacing <= 0 || w.Call <= 0 || w.Retry <= 0 || r.Skip < 0 || r.Skip > 1 || p.Relief <= 0 || p.Relief > 1 || p.Apart <= 0 || p.Stalled <= 0 || p.Rescue <= 0 || p.Recovery <= 0 {
+	if len(n.Cast) == 0 || s.Tries < 1 || s.Clear <= 0 || s.Ahead <= s.Clear || s.Spacing <= 0 || w.Call <= 0 || w.Retry <= 0 || r.Clear <= 0 || r.Skip < 0 || r.Skip > 1 || p.Relief <= 0 || p.Relief > 1 || p.Apart <= 0 || p.Stalled <= 0 || p.Rescue <= 0 || p.Recovery <= 0 {
 		return fmt.Errorf("director.json: invalid cast, distance, timing or probability")
 	}
 	for i := range n.Cast {
@@ -85,7 +87,6 @@ func (n *nightDef) load(g *game.Game, d *data) error {
 func (r *Rules) chooseRole(mode int) uint16 {
 	var choice uint16
 	total := 0
-next:
 	for i := range r.d.night.Cast {
 		c := &r.d.night.Cast[i]
 		weight := c.Stop
@@ -98,24 +99,8 @@ next:
 		if weight == 0 || r.d.md(c.typ).Chapter > r.g.World.Chapter {
 			continue
 		}
-		if c.Limit > 0 || len(c.blocked) > 0 {
-			here := 0
-			for _, e := range r.mons {
-				if m := mon(e); m.Mode == modeFade || m.Mode == modeFlee {
-					continue
-				}
-				if e.Type == c.typ {
-					here++
-				}
-				for _, other := range c.blocked {
-					if other == e.Type {
-						continue next
-					}
-				}
-			}
-			if c.Limit > 0 && here >= c.Limit {
-				continue
-			}
+		if (c.Limit > 0 || len(c.blocked) > 0) && !r.roomFor(c, mode) {
+			continue
 		}
 		total += weight
 		if choice == 0 || r.g.Rand.Intn(total) < weight {
@@ -123,4 +108,38 @@ next:
 		}
 	}
 	return choice
+}
+
+// A chapter may own monsters outside r.mons. They participate in exclusions,
+// but querying them must not initialise or replace their script data.
+func (r *Rules) roomFor(c *role, mode int) bool {
+	here, blocked := 0, false
+	r.g.Each(proto.KindMonster, func(e *game.Entity) {
+		if m, _ := e.Data.(*Mon); m != nil && (m.Mode == modeFade || m.Mode == modeFlee) {
+			return
+		}
+		if e.Type == c.typ {
+			here++
+		}
+		for _, other := range c.blocked {
+			if other == e.Type {
+				blocked = true
+			}
+		}
+	})
+	if blocked {
+		return false
+	}
+	if c.Limit == 0 || here < c.Limit {
+		return true
+	}
+	// Calling a watcher already in the woods doesn't add another body.
+	if mode == modeCome {
+		for _, e := range r.mons {
+			if r.canCall(e, c.typ) {
+				return true
+			}
+		}
+	}
+	return false
 }

@@ -1,6 +1,8 @@
 package rules
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"karpaty/internal/game"
@@ -60,6 +62,7 @@ func TestDirectorRide(t *testing.T) {
 	g.Enter("a", 0)
 	g.Enter("b", 1)
 	rideAt(r, 10)
+	r.s.Engine.S += r.d.night.Ride.Clear
 	r.siege(1.0 / game.Rate)
 	if r.s.Night.Rest < g.Now+float64(r.d.night.Ride.Release[0]) {
 		t.Fatal("no release at departure")
@@ -195,5 +198,102 @@ func TestDirectorScene(t *testing.T) {
 	r.s.Fired["done:scene"] = true
 	if r.hush() {
 		t.Fatal("silence did not end")
+	}
+}
+
+func TestDirectorScriptAndLimit(t *testing.T) {
+	g, r := newGame(t, 1)
+	p := g.Enter("a", 0)
+	c := &r.d.night.Cast[0]
+	c.Limit, c.blocked = 1, []uint16{c.typ + 1}
+	guest := g.Spawn(proto.KindMonster, c.typ+1, 0, 0)
+	guest.Data = "chapter"
+	if r.chooseRole(modeCome) != 0 || guest.Data != "chapter" {
+		t.Fatal("ignored or changed a guest owned by a chapter")
+	}
+	g.Remove(guest)
+	e := r.appear(modeWatch, p.WX+30, p.WZ)
+	if r.chooseRole(modeWatch) != 0 || r.chooseRole(modeCome) != c.typ {
+		t.Fatal("watcher should be callable without adding another")
+	}
+	if !r.callFromWood(c.typ) || len(r.mons) != 1 || mon(e).Mode != modeCome {
+		t.Fatal("watcher not called")
+	}
+	if n := testing.AllocsPerRun(100, func() { _ = r.chooseRole(modeCome) }); n != 0 {
+		t.Fatalf("%.1f allocs/selection", n)
+	}
+}
+
+func TestDirectorFalseStart(t *testing.T) {
+	g, r := newGame(t, 12)
+	g.Enter("a", 0)
+	r.s.Calls, r.s.Spawn = 1, 5
+	r.s.Night.Until = g.Now + 12
+	r.siege(1.0 / game.Rate)
+	end := r.s.Night.Until
+	r.s.Phase = proto.PhaseDepart
+	r.s.Engine.S += .1
+	r.siege(1.0 / game.Rate)
+	r.halt()
+	r.siege(1.0 / game.Rate)
+	if a := r.s.Night; a.Rest != 0 || a.Until != end || r.s.Calls != 1 {
+		t.Fatalf("false start erased whistle or wave: %+v calls %d", a, r.s.Calls)
+	}
+	rideAt(r, 10)
+	r.s.Engine.S += r.d.night.Ride.Clear + 1
+	r.siege(1.0 / game.Rate)
+	if r.s.Night.Rest <= g.Now || r.s.Calls != 0 {
+		t.Fatalf("no release on real departure: %+v", r.s.Night)
+	}
+}
+
+func TestDirectorLoadDuringWave(t *testing.T) {
+	for _, ride := range []bool{false, true} {
+		g, r := newGame(t, 11)
+		g.Enter("a", 0)
+		g.Enter("b", 1)
+		if ride {
+			rideAt(r, 10)
+			r.s.Night.Riding = true
+		} else {
+			r.s.Stop, r.s.Night.Stop, r.s.T = 1, 1, 65
+		}
+		r.s.Night.Contact, r.s.Night.Until = true, g.Now+16
+		r.s.Spawn, r.s.Watch = 10, .01
+		step, _, _ := r.siegeNow()
+		x, z := r.beside(r.s.Engine.S, 25)
+		for range step.Watchers {
+			r.appear(modeWatch, x, z)
+		}
+		r.appear(modeCome, x, z)
+		r.monsters(1.0 / game.Rate)
+		raw, err := g.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "night.json")
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		r2 := New()
+		g2, err := game.New(os.DirFS("../../.."), r2, 11, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range g2.Players {
+			p.Online = true
+			r2.Join(p, false)
+		}
+		for i := range 5 {
+			if err := g.Advance(); err != nil {
+				t.Fatal(err)
+			}
+			if err := g2.Advance(); err != nil {
+				t.Fatal(err)
+			}
+			if r.s.Night != r2.s.Night || r.count != r2.count || !r2.s.Night.Contact {
+				t.Fatalf("ride=%t tick=%d, original %+v %+v, loaded %+v %+v", ride, i, r.s.Night, r.count, r2.s.Night, r2.count)
+			}
+		}
 	}
 }
