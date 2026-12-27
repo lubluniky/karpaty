@@ -21,12 +21,13 @@ export function createBeacon(parent: Object3D, offset: readonly [number, number,
   const tint = new Color(color), top = Math.max(tint.r, tint.g, tint.b) || 1; tint.setRGB(tint.r / top, tint.g / top * 0.25, tint.b / top * 0.25).multiplyScalar(power);
   const s = new Sprite(new SpriteMaterial({ map: map(0), color: tint, alphaTest: 0.5, fog: false, transparent: true })), probe = new Sprite(new SpriteMaterial({ colorWrite: false, depthWrite: false, fog: false, transparent: true }));
   const halo = new Sprite(new SpriteMaterial({ map: map(1), color: tint.clone().multiplyScalar(0.5), depthWrite: false, fog: false, transparent: true }));
-  const a = new Vector3(), b = new Vector3(); let query: WebGLQuery | null = null, open = false, wait = false, seen = 0, level = 0;
+  const a = new Vector3(), b = new Vector3(); let query: WebGLQuery | null = null, open = false, wait = false, late = 0, seen = 0, level = 0;
   s.name = 'beacon'; probe.name = 'beacon.probe'; halo.name = 'beacon.halo'; halo.position.set(...offset); halo.renderOrder = 4; halo.frustumCulled = false; s.position.set(...offset); probe.position.set(...offset); s.renderOrder = 5; probe.renderOrder = 4; s.frustumCulled = probe.frustumCulled = false; parent.add(s, probe, halo);
   probe.onBeforeRender = (r, _s, cam) => {
     const gl = r.getContext() as WebGL2RenderingContext, d = a.fromArray(offset).applyMatrix4(parent.matrixWorld).distanceTo(b.setFromMatrixPosition(cam.matrixWorld)), w = Math.max(0.3, 2 * d * 0.006 / cam.projectionMatrix.elements[5]!);
     probe.matrixWorld.makeScale(w, w, w).setPosition(a.sub(b).multiplyScalar(0.99).add(b));
-    if (wait && query && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) { seen = gl.getQueryParameter(query, gl.QUERY_RESULT) ? 1 : 0; wait = false; }
+    if (wait && query && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) { seen = gl.getQueryParameter(query, gl.QUERY_RESULT) ? 1 : 0; wait = false; late = 0; }
+    else if (wait && ++late > 90) { seen = 1; wait = false; late = 0; gl.deleteQuery(query); query = null; } // карта молчит (или контекст пересоздан): лучше огонь сквозь ёлку, чем погасший
     if (!wait && (query ??= gl.createQuery())) { gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, query); open = true; }
   };
   probe.onAfterRender = (r) => { if (open) { (r.getContext() as WebGL2RenderingContext).endQuery(WebGL2RenderingContext.ANY_SAMPLES_PASSED_CONSERVATIVE); open = false; wait = true; } };
