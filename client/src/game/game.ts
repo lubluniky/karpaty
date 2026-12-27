@@ -1,4 +1,5 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
+import { Finale } from './finale.ts';
 import { nearFuel, nearScrap, nearTree } from './near.ts';
 import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
@@ -59,7 +60,7 @@ export class Game implements System {
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; /** насколько луч сведён к прицелу: 0 — идёт рядом со взглядом */ private meet = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
   /** Рассвет последней главы; в остальных молчит. */
-  readonly dawn: Dawn;
+  readonly dawn: Dawn; private readonly finale = new Finale();
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
     this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.beings = new Beings(engine, net, art, this.roll); this.want = new Want(net); this.glint = new Glint(engine); this.wares = new Wares(engine, art); this.reach = new Reach(net, ui, this.beings, this.want); this.hands = new Hands(engine, art); this.carry = new Carry(this.beings, this.hands); this.bench = new Bench(art, this.roll, (p) => { this.sound.saw(p); });
@@ -166,6 +167,7 @@ export class Game implements System {
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
     this.sound.update(dt, this.eyes.pos); hearPlace(audio, this.world, this.beings, s.chapter); if (s.chapter === 4) this.world?.prop('signal', s.quests.some(OPEN) ? 1 : 0); this.freeze();
+    const film = this.finale.update(dt, s, ui.busy, w, e.camera); this.hands.view.root.visible = !film; ui.film?.(film);
     e.camera.updateWorldMatrix(true, false); // иначе метки ставит взгляд прошлого кадра, и в едущем поезде они отстают
     const b = this.q.art.emptyBreath; if (b) this.q.audio.breath?.(b.on ? b.at : null, b.phase); // Порожняк дышит
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
