@@ -531,6 +531,7 @@ func (r *Rules) restart() {
 		r.play.restart()
 	}
 	r.vira("wake_again", nil)
+	r.s.Air.Echo = r.g.Now
 	r.log("restart", nil)
 }
 

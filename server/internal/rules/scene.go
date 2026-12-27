@@ -74,6 +74,7 @@ type air struct {
 	Alone  float32 // seconds one of them sits alone in the cab
 	Apart  float32
 	Halves int
+	Echo   float64 // when both woke up again after a fall, 0 once they heard what there was to hear
 	Figure float64 // when somebody stood behind a window
 	Third  float64 // and one more was in the glass
 }

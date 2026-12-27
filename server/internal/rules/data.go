@@ -257,8 +257,10 @@ type chapter struct {
 		}
 	}
 	Quests []quest
-	Saw    struct{ Both, Alone float32 }
-	Queue  struct {
+	// Echo is what each of the two hears after the second fall of both, the third and so on.
+	Echo  [][2]string
+	Saw   struct{ Both, Alone float32 }
+	Queue struct {
 		From, Till, Gap float32
 		N               int
 	}
