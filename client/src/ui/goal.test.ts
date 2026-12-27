@@ -11,7 +11,7 @@ registerHooks({
   resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
   load: (u, c, next) => u.endsWith('/ui/goal.ts') ? (({ source, ...r }) => ({ ...r, source: String(source).replace('import.meta.glob(', '(() => ({}))(') }))(next(u, c)) : u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
 });
-const { around5, createGoal, hides, lasts } = await import('./goal.ts');
+const { around5, createGoal, hut3, inHut, hides, lasts } = await import('./goal.ts');
 
 /** Поезд стоит вдоль оси z, головой к плюсу: кабина впереди, вагоны за ней. */
 function aim(quest: string, step: number, me: { frame: number; x: number; z: number; yaw?: number }, thing?: { kind: number; typeName: string; frame: number; x: number; z: number }) {
@@ -38,3 +38,10 @@ test('вход с дальнего торца: стрелка ведёт вок�
   assert.ok(n < 400, 'не дошли'); assert.equal(around5(10, 150)!.word, 'ui.goal.room5'); assert.equal(aim('ch5.come', 1, { frame: 0, x: 9, z: 141 })!.word, 'ui.goal.entry5');
 });
 test('проверка: стрелка на том, кто у двери', () => { assert.deepEqual(aim('ch5.check', 0, { frame: 0, x: 10, z: 155 }, { kind: Kind.monster, typeName: 'controller', frame: 0, x: 7, z: 158 }), { x: 7, z: 158, word: 'ui.goal.check5' }); });
+
+test('караулка: ведём входом и ходом, а не сквозь стену; обратно — к станции', () => {
+  assert.ok(inHut(-115.26, 973.73)); assert.equal(hut3(-115.26, 973.73), null); assert.equal(hut3(-114, 973, true)!.x, -109.3);
+  assert.deepEqual(hut3(-91, 958), { x: -94.4, z: 948.6, word: 'ui.goal.enter' }); assert.equal(hut3(-88, 990)!.z, 997.4);
+  assert.equal(hut3(-94.4, 948.6)!.x, -105.6); assert.equal(hut3(-108, 955)!.x, -110.2); assert.equal(hut3(-110, 966)!.x, -109.3); assert.equal(hut3(-109.4, 972.8), null);
+  assert.equal(hut3(-108, 981)!.x, -109.3); assert.equal(hut3(-108, 955, true)!.x, -105.6); assert.equal(hut3(-94.6, 948.6, true), null); assert.equal(hut3(-88, 958, true), null);
+});
