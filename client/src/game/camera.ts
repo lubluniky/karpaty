@@ -3,6 +3,9 @@ import { Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'thre
 import { EYE, LOW, type Hero } from './hero.ts';
 import { clamp, ease, lerp } from './math.ts';
 
+/** Голова сидящего впереди спинки, метры: место на лавке сервер называет по самой спинке. */
+const SEAT = 0.26;
+
 export class Eyes {
   readonly pos = new Vector3(); readonly dir = new Vector3(0, 0, 1);
   /** Настройки: обзор по вертикали в градусах, покачивание, тряска. */
@@ -34,6 +37,7 @@ export class Eyes {
     // three смотрит в −Z, а yaw 0 — это +Z.
     const c = this.cam; c.rotation.set(rx, ry + Math.PI, rz, 'YXZ'); this.look.copy(c.quaternion);
     this.v.set(h.x - Math.cos(h.yaw) * side, h.y + this.eye + up, h.z + Math.sin(h.yaw) * side);
+    if (h.sit > 0.01) { this.v.x += Math.sin(h.sitYaw) * SEAT * h.sit; this.v.z += Math.cos(h.sitYaw) * SEAT * h.sit; }
     if (group) { c.position.copy(this.v).applyMatrix4(group.matrix); this.q.copy(group.quaternion); c.quaternion.copy(this.q).multiply(this.look); }
     else c.position.copy(this.v);
     this.pos.copy(c.position); this.dir.set(0, 0, -1).applyQuaternion(c.quaternion);

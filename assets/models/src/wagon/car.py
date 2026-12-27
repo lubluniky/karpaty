@@ -56,7 +56,6 @@ def curtains(M, w, s):
         nu, nv = 13, 6; v = np.linspace(0, 1, nv); u = np.linspace(0, 1, nu); ph = R.random() * 6; tie = .56 + R.normal(0, .02); wid = np.interp(v, [0, .25, tie, tie + .12, 1], [.20, .17, .055, .085, .125]); inn = np.interp(v, [0, tie, 1], [0, .015, .005]); P = np.zeros((nu, nv, 3)); drop = .80 + R.normal(0, .012)
         for i in range(nu):
             f = np.sin(u[i] * np.pi * 7 + ph + np.sin(v * 3 + ph) * .5); P[i, :, 0] = X - .052 - f * np.interp(v, [0, tie, 1], [.012, .010, .022]) + R.normal(0, .0015, nv); P[i, :, 1] = y + .012 - v * drop; P[i, :, 2] = w + k * (.475 - inn - u[i] * wid)
-        if (s, w, k) in ((1, 2.1, 1), (-1, -.7, 1)): q = np.repeat(u[:, None], nv, 1); P[:, :, 1] -= .34 * q ** 1.6 * (1 - .35 * v); P[:, :, 0] -= .03 * q
         fade = np.outer(.8 + .3 * np.sin(u * np.pi * 7 + ph) , np.linspace(1.08, .78, nv)); UV = np.stack([np.repeat(u[:, None], nv, 1) * .42, np.repeat(v[None], nu, 0) * drop], -1); M.hue = (.62, .27, .20); M.grid(P, UV, "cloth", C=fade, flip=k < 0); M.tube([(X - .015, y - tie * drop + .02, w + k * .47), (X - .066, y - tie * drop + .004, w + k * .465), (X - .078, y - tie * drop, w + k * .43), (X - .06, y - tie * drop - .004, w + k * .398), (X - .03, y - tie * drop, w + k * .41)], .007, "cloth", 5, C=.7); M.hue = (1, 1, 1)
 def stain(x, z):
     """Потолок пожил: копоть кругом над лампами и печкой, рыжие потёки у люка, пятна от протечек."""

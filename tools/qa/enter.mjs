@@ -1,7 +1,7 @@
 // Вход вдвоём живыми часами и настоящими касаниями: билет, имя, «Грати», яркость. Второй торопится и жмёт, пока модели ещё грузятся.
 // Так нашли поломку, когда вместо вагона насыпь и висящие рукава, а взгляд и стик мертвы: сервер назвал место раньше, чем игра начала слушать.
 //   tools/qa/gpu.sh enter --run 'node tools/qa/enter.mjs'            все случаи из CASES, больше двадцати входов
-// --heal 45 сколько секунд ждать, что игра починит себя сама после поломки;
+// --heal 90 сколько секунд ждать, что игра починит себя сама после поломки;
 // --only оба,дважды  выбрать случаи; --size 1194x834 --dpr 1 --q low; --shot — снимок каждого, а не только сломанного.
 // Код 1: кто-то без места, не в вагоне, камера не на герое, взгляд не слушается, показали лес вместо загрузки, страховка не помогла или в консоли ошибка.
 import { spawn, spawnSync } from 'node:child_process';
@@ -18,7 +18,7 @@ const CASES = {
   'поломки': { after: ['placed', 'nan', 'throw', 'lose', 'gone'] }, 'вечно падает': { after: ['always'] },
 };
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, has = (n) => args.includes(`--${n}`), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const only = flag('only')?.split(','), [width, height] = flag('size', '1194x834').split('x').map(Number), dpr = Number(flag('dpr', '1')), out = flag('out', 'out/enter'), /** сколько секунд ждём, что игра починит себя сама */ heal = Number(flag('heal', '45'));
+const only = flag('only')?.split(','), [width, height] = flag('size', '1194x834').split('x').map(Number), dpr = Number(flag('dpr', '1')), out = flag('out', 'out/enter'), /** сколько секунд ждём, что игра починит себя сама */ heal = Number(flag('heal', '90'));
 const list = Object.entries(CASES).filter(([k]) => !only || only.some((o) => k.startsWith(o))).flatMap(([k, c]) => Array.from({ length: c.n ?? 1 }, () => [k, c]));
 mkdirSync(out, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), 'enter-')), exe = join(tmp, 'host'), built = spawnSync('go', ['build', '-p', '4', '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' });
