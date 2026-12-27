@@ -39,7 +39,7 @@ const glass = new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughne
  */
 export const model = (id: string): Promise<Model | null> => once(models, id, async () => {
   const url = `${base}models/${id}`, info = await json<ModelInfo>(`${url}.json`); if (!info) return null;
-  const lm = info.scale ? texture(`models/${id}-lm.ktx2`) : null, set = info.layers ? surfaces(info.layers) : null, g = await need(gltf).loadAsync(`${url}.glb`), root = g.scene;
+  const lm = info.scale ? texture(`models/${id}-lm.ktx2`) : null, set = info.layers || info.scale ? surfaces(info.layers ?? 'train') : null, g = await need(gltf).loadAsync(`${url}.glb`), root = g.scene;
   // GLTFLoader выбрасывает из имён точки; настоящие лежат рядом.
   if (!g.animations.length) root.traverse((o) => { if (typeof o.userData.name === 'string') o.name = o.userData.name; });
   if (set) {
