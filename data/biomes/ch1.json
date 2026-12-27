@@ -2,6 +2,6 @@
   "chapter": 1,
   "moon": [-23.49127, 24.06423],
   "dawn": [53.28507, 0],
-  "view": { "mood": "forest", "mist": 0.16, "beam": 0.0008, "halo": 0.0016, "tall": 2.4, "sound": { "forest": 1 } },
+  "view": { "mood": "forest", "mist": 0.04, "beam": 0.0008, "halo": 0.0016, "tall": 2.4, "sound": { "forest": 1 } },
   "flora": { "cap": [0.4, 0.34, 0.33], "needle": [0.5, 0.53, 0.56] }
 }
