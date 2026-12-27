@@ -13,7 +13,7 @@ console.log(`данные: ${n} файлов читаются`);
 
 // Личное владельца в git не попадает никогда: здесь только пустая заготовка. На машине с картой её может не быть.
 // Содержимое не печатаем, даже если проверка красная.
-const STUB = 'b9e6cbe5bb2a456524efa1b3ce64e9e3a4293d4027652aaff2d3c4c74b240844', stub = join(root, 'data/personal.json');
+const STUB = '454b66657924c56054c340591cf5553d619f7794e1a1aa22f76b752e27a7f2aa', stub = join(root, 'data/personal.json');
 if (existsSync(stub) && createHash('sha256').update(readFileSync(stub)).digest('hex') !== STUB) {
   console.error('ПЛОХО  data/personal.json изменён. В репозитории лежит только пустая заготовка: верни её (git checkout main -- data/personal.json). Настоящее письмо живёт вне репозитория, путь в server/internal/personal.');
   bad = 1;

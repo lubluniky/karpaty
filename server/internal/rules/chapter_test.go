@@ -580,11 +580,64 @@ func TestFirstMinute(t *testing.T) {
 // In the wood both are told once what to do: the one with the axe and the one without.
 func TestTips(t *testing.T) {
 	c := newPair(t, 4, 2, 0.5, "")
-	for !c.r.questDone("wood") && c.g.Now < 900 {
+	for !c.r.questDone("windows") && c.g.Now < 900 {
 		c.tick(t, nil)
 	}
 	log := strings.Join(c.log, "\n") + "\n"
+	if !strings.Contains(log, "tip:hint.to_train") {
+		t.Error("nobody was sent back to the train:\n", c.tail(30))
+	}
+	log = strings.ReplaceAll(log, "tip:hint.to_train", "")
 	if strings.Count(log, "tip:hint.chop0 a\n") != 1 || strings.Count(log, "tip:hint.gather1 b\n") != 1 || strings.Count(log, "tip:") != 2 {
 		t.Error("the tips:\n", c.tail(30))
+	}
+}
+
+// On the way with half a fire the steam runs out. Vira says so before the train crawls.
+func TestSteamRunsOut(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	for !c.r.questDone("depart") && c.g.Now < 900 {
+		c.tick(t, nil)
+	}
+	e := &c.r.s.Engine
+	delete(c.r.s.Air.Said, "low_fire")
+	e.Pressure = 30 // it falls by a quarter a second
+	low := 0
+	for i := 0; i < 20*60 && c.r.s.Air.Said["low_fire"] == 0; i++ {
+		e.Fire, e.Throttle, e.V = 45, 100, max(e.V, 6)
+		c.tick(t, nil)
+		if e.Pressure < 1 {
+			low++
+		}
+	}
+	if c.r.s.Air.Said["low_fire"] == 0 || low > 0 {
+		t.Errorf("said %v, %d ticks without steam:\n%s", c.r.s.Air.Said["low_fire"], low, c.tail(20))
+	}
+}
+
+// Two brakes: who opens the one in the cab while the hand brake holds is told where that one is.
+func TestWrongBrake(t *testing.T) {
+	g, r := newGame(t, 7)
+	p := g.Enter("a", 0)
+	tick(t, g, 1)
+	var log []string
+	r.Log = func(what string, _ *game.Player) { log = append(log, what) }
+	press := func() bool {
+		log = nil
+		r.s.Engine.Brake = 100
+		g.Put(p, 1, 0.3, 1.05, -1.9)
+		use(g, p, r.gauges.brake)
+		tick(t, g, 1)
+		return strings.Contains(strings.Join(log, " "), "wrong_brake")
+	}
+	if r.s.Engine.Pressure = 0; press() {
+		t.Error("told without steam: it is not the hand brake that holds them")
+	}
+	if r.s.Engine.Pressure = 60; !press() {
+		t.Error("not told where the hand brake is")
+	}
+	r.s.Engine.Hand, r.s.Engine.Pressure = false, 60
+	if press() {
+		t.Error("told with the hand brake off")
 	}
 }

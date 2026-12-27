@@ -217,8 +217,11 @@ func (r *Rules) tip(st *step, s *questState) {
 	}
 	for _, p := range r.g.Players {
 		key := st.Tip.Without
-		if count(p.Self.Slots, st.Tip.tool) > 0 {
+		if st.Tip.tool != 0 && count(p.Self.Slots, st.Tip.tool) > 0 {
 			key = st.Tip.With
+		}
+		if st.Tip.Outside != "" && p.Frame == 0 {
+			key = st.Tip.Outside
 		}
 		if id := "tip:" + key + strconv.Itoa(int(p.Hero)); key != "" && r.up(p) && !r.s.Fired[id] {
 			r.s.Fired[id] = true
