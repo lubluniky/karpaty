@@ -39,8 +39,10 @@ type Game struct {
 	serial  uint32
 	grid    [cells * cells][]*Entity
 	flows   []*flow
-	ring    [15][]int32 // for flowTo: cells by distance, a queue for each remainder
-	ways    uint32      // grows when a way opens or closes
+	open    [(span + 2) * (span + 2)]bool // for flood
+	flowAt  uint32                        // the tick of the last flood
+	ring    [15][]int32                   // for flowTo: cells by distance, a queue for each remainder
+	ways    uint32                        // grows when a way opens or closes
 	clients []*Client
 	in      chan input
 	paused  bool

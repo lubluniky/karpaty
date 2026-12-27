@@ -98,14 +98,21 @@ type flow struct {
 	dist   [span * span]uint16
 }
 
+// flowTo gives the ways to a place. Finding them anew is the dearest thing in a tick, so it is
+// done once a tick at most: the next one gets an old way to somewhere near, or nil.
 func (g *Game) flowTo(x, z float32) *flow {
 	cx, cz := idx(x), idx(z)
-	var f, old *flow
+	var f, old, near *flow
+	nd := 7
 	for _, h := range g.flows {
 		// Close to the goal everybody walks straight, so a goal a step away is the same goal.
-		if abs(h.cx-cx) <= 1 && abs(h.cz-cz) <= 1 {
+		d := max(abs(h.cx-cx), abs(h.cz-cz))
+		if d <= 1 {
 			f = h
 			break
+		}
+		if d < nd {
+			near, nd = h, d
 		}
 		if old == nil || h.used < old.used {
 			old = h
@@ -115,6 +122,16 @@ func (g *Game) flowTo(x, z float32) *flow {
 		f.used = g.Tick
 		return f
 	}
+	if g.flowAt == g.Tick && g.Tick != 0 {
+		if f == nil {
+			f = near
+		}
+		if f != nil {
+			f.used = g.Tick
+		}
+		return f
+	}
+	g.flowAt = g.Tick
 	if f == nil {
 		if len(g.flows) < 12 {
 			f = &flow{}
@@ -124,17 +141,29 @@ func (g *Game) flowTo(x, z float32) *flow {
 		}
 	}
 	f.cx, f.cz, f.ways, f.made, f.used = cx, cz, g.ways, g.Tick, g.Tick
+	g.flood(f)
+	return f
+}
+
+// flood fills f.dist: 10 for a step, 14 across, from the goal outwards.
+func (g *Game) flood(f *flow) {
+	const wide = span + 2 // a rim of closed cells all around, so nobody asks where the edge is
+	x0, z0 := f.cx-span/2, f.cz-span/2
+	m, open := g.Map, &g.open
+	for lz := range span {
+		row := open[(lz+1)*wide+1:][:span]
+		for lx := 0; lx < span; { // a piece of a row that lies in one tile
+			n := min(span-lx, tile-(x0+lx)&(tile-1))
+			at := m.cell(x0+lx, z0+lz)
+			nav, solid := m.nav[at:at+n], m.solid[at:at+n]
+			for k, v := range nav {
+				row[lx+k] = v&(navWalk|navTrain) == navWalk && solid[k] == 0
+			}
+			lx += n
+		}
+	}
 	for i := range f.dist {
 		f.dist[i] = far
-	}
-	x0, z0 := cx-span/2, cz-span/2
-	open := func(lx, lz int) bool {
-		wx, wz := lx+x0, lz+z0
-		if lx < 0 || lz < 0 || lx >= span || lz >= span {
-			return false
-		}
-		i := g.Map.cell(wx, wz)
-		return g.Map.nav[i]&(navWalk|navTrain) == navWalk && g.Map.solid[i] == 0
 	}
 	s := int32(span/2*span + span/2)
 	f.dist[s] = 0
@@ -142,36 +171,48 @@ func (g *Game) flowTo(x, z float32) *flow {
 	for d, left := 0, 1; left > 0; d++ {
 		q := &g.ring[d%15]
 		for k := 0; k < len(*q); k++ {
-			c := (*q)[k]
+			c := int((*q)[k])
 			left--
 			if int(f.dist[c]) != d {
 				continue
 			}
-			lx, lz := int(c)%span, int(c)/span
-			for dz := -1; dz <= 1; dz++ {
-				for dx := -1; dx <= 1; dx++ {
-					if dx == 0 && dz == 0 || !open(lx+dx, lz+dz) {
-						continue
-					}
-					w := 10
-					if dx != 0 && dz != 0 {
-						if !open(lx+dx, lz) || !open(lx, lz+dz) {
-							continue // no cutting of corners
-						}
-						w = 14
-					}
-					n := int32((lz+dz)*span + lx + dx)
-					if d+w < int(f.dist[n]) {
-						f.dist[n] = uint16(d + w)
-						g.ring[(d+w)%15] = append(g.ring[(d+w)%15], n)
-						left++
-					}
+			o := (c/span+1)*wide + c%span + 1
+			put := func(to, w int) {
+				if d+w < int(f.dist[to]) {
+					f.dist[to] = uint16(d + w)
+					g.ring[(d+w)%15] = append(g.ring[(d+w)%15], int32(to))
+					left++
 				}
+			}
+			n, s, w, e := open[o-wide], open[o+wide], open[o-1], open[o+1]
+			if n {
+				put(c-span, 10)
+			}
+			if w {
+				put(c-1, 10)
+			}
+			if e {
+				put(c+1, 10)
+			}
+			if s {
+				put(c+span, 10)
+			}
+			// Across only with both sides free: no cutting of corners.
+			if n && w && open[o-wide-1] {
+				put(c-span-1, 14)
+			}
+			if n && e && open[o-wide+1] {
+				put(c-span+1, 14)
+			}
+			if s && w && open[o+wide-1] {
+				put(c+span-1, 14)
+			}
+			if s && e && open[o+wide+1] {
+				put(c+span+1, 14)
 			}
 		}
 		*q = (*q)[:0]
 	}
-	return f
 }
 func abs(v int) int { return max(v, -v) }
 
@@ -253,7 +294,12 @@ func (g *Game) Go(e *Entity, x, z, speed, dt float32) Way {
 func (g *Game) go_(e *Entity, x, z, speed, dt float32, t *Entity) Way {
 	way, tx, tz := Moving, x, z
 	if d := hyp(x-e.X, z-e.Z); e.Frame == 0 && (d > 2.5 || !g.clear(e.X, e.Z, x, z, t)) {
-		ax, az, ok := g.ahead(g.flowTo(x, z), e.X, e.Z)
+		f := g.flowTo(x, z)
+		if f == nil { // the way is found in the next tick
+			g.face(e, x, z)
+			return Moving
+		}
+		ax, az, ok := g.ahead(f, e.X, e.Z)
 		if ok {
 			tx, tz = ax, az
 		} else {
@@ -351,6 +397,9 @@ func push(x, z, ox, oz, r, k float32) (float32, float32) {
 	s := (r - d) / d * k
 	return x + dx*s, z + dz*s
 }
+
+// Clear: nothing stands on the straight way from one on the ground to another.
+func (g *Game) Clear(e, t *Entity) bool { return g.clear(e.WX, e.WZ, t.WX, t.WZ, t) }
 
 // clear: nothing stands on the straight way. t itself does not count.
 func (g *Game) clear(x1, z1, x2, z2 float32, t *Entity) bool {

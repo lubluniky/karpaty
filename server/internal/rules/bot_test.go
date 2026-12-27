@@ -26,6 +26,7 @@ type bot struct {
 	hp     float32
 	target int     // object to cut
 	bored  float64 // seconds when nothing happened around
+	alone  bool    // the friend is here but does nothing: all the work is its own
 	dodged bool
 	short  bool // went for more wood
 }
@@ -218,7 +219,7 @@ func (b *bot) fight() bool {
 	if h := hero(p); h.Off {
 		b.do(proto.Act{Do: proto.DoLight})
 	}
-	r.look(p.Entity, foe.WX, foe.WZ)
+	b.aim(foe)
 	b.weapon()
 	m := mon(foe)
 	reach := max(r.d.it(p.Self.Held).Reach, r.d.Hero.Reach) + foe.R
@@ -243,10 +244,20 @@ func (b *bot) fight() bool {
 		if p.Frame != 0 {
 			x = clamp(x, -0.8, 0.8)
 		}
+		yaw := p.Yaw
 		b.step(p.Frame, x, z, 1.3, false)
-		r.look(p.Entity, foe.WX, foe.WZ)
+		p.Yaw = yaw
 	}
 	return foe.Frame == p.Frame && p.Frame != 0 || bd < 4
+}
+
+// aim turns to somebody like a thumb on the glass does: not at once and never quite there.
+func (b *bot) aim(e *game.Entity) {
+	p := b.p
+	want := math.Atan2(float64(e.WX-p.WX), float64(e.WZ-p.WZ)) - float64(b.g.Pose[p.Frame].Yaw)
+	want += (0.34 - 0.2*b.skill) * math.Sin(b.g.Now*2.3+float64(p.ID)) // the hand wanders
+	most := (2.5 + 5*b.skill) / game.Rate
+	p.Yaw += float32(max(-most, min(most, math.Remainder(want-float64(p.Yaw), 2*math.Pi))))
 }
 
 func (b *bot) quest(id string) (int, bool) {
@@ -284,6 +295,9 @@ func (b *bot) tick() {
 			b.do(proto.Act{Do: proto.DoEat, Has: proto.ActHasItem, Item: it})
 			b.next = g.Now + 1
 		}
+	}
+	if b.alone {
+		m = nil
 	}
 	first := p.Hero == 0 || m == nil
 	ga := &r.gauges
