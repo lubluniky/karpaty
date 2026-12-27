@@ -235,7 +235,7 @@ func (r *Rules) begin() {
 			}
 			w := r.raise(r.d.window, frame, p.X, p.Y, p.Z, yaw)
 			fixed(w).Place = p.ID
-			if n := old.Boards[boardKey(w)]; n > 0 {
+			if n := old.Boards[boardKey(w)]; n > 0 && !(g.World.Chapter == 5 && frame == 2) { // the dawn is seen from there
 				fixed(w).Boards = n
 				w.State |= buildBoarded
 				r.showWindow(w)
