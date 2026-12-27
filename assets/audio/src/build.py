@@ -7,8 +7,7 @@ from scipy import signal
 from scipy.ndimage import minimum_filter1d
 from dsp import SR, S, db
 from reg import SOUNDS
-import sfx  # noqa
-for m in ('voices', 'world', 'music'):
+for m in ('train', 'foley', 'forest', 'people', 'air', 'music'):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m + '.py')):
         __import__(m)
 

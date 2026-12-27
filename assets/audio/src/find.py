@@ -1,6 +1,6 @@
 """Поиск записей CC0 в FSD50K (зеркало на Hugging Face): python find.py get|rank часть/всего
 Берём только клипы, у которых в метаданных стоит CC0. Ранжирует CLAP по описанию нужного звука."""
-import json, os, re, sys, urllib.request
+import json, os, re, shutil, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 HF = 'https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/'
@@ -122,7 +122,7 @@ def embed(part, of):
             np.save(f'{D}/e/{i}.npy', pick(M.get_audio_features(**{k: v for k, v in q.items() if k in ('input_features', 'is_longer')}))[0].numpy())
 
 
-def rank(top=12):
+def rank(top=12, out=None):
     import soundfile as sf
     Z, c = cands()
     T = np.load(f'{D}/text.npy')
@@ -137,6 +137,8 @@ def rank(top=12):
         r.sort(reverse=True)
         print('##', k)
         for s, i in r[:top]:
+            if out:
+                shutil.copy(f'{D}/w/{i}.wav', out)
             x, sr = sf.read(f'{D}/w/{i}.wav')
             n = max(sr // 20, 1)
             e = np.sqrt(np.add.reduceat(x * x, np.arange(0, len(x), n)) / n) + 1e-7
@@ -145,4 +147,4 @@ def rank(top=12):
 
 if __name__ == '__main__':
     a = sys.argv[1]
-    get() if a == 'get' else rank(int(sys.argv[2]) if len(sys.argv) > 2 else 12) if a == 'rank' else embed(*map(int, sys.argv[2].split('/')))
+    get() if a == 'get' else rank(int(sys.argv[2]) if len(sys.argv) > 2 else 12, sys.argv[3] if len(sys.argv) > 3 else None) if a == 'rank' else embed(*map(int, sys.argv[2].split('/')))
