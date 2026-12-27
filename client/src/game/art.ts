@@ -1,0 +1,34 @@
+/** Какими игра видит поезд, людей, эффекты и звук. Делает montage (client/src/art, client/src/audio); та же форма у заглушки stubs/art.ts. */
+import type { Camera, Object3D, Scene, Vector3, WebGLRenderer } from 'three';
+import type { Quality } from '../engine/types.ts';
+
+export type Lod = 0 | 1 | 2;
+export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; dispose(): void }
+export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight?(on: boolean): void; socket?(name: string): Object3D | null | undefined; look?(pitch: number): void }
+/** Руки: root в координатах глаза (−Z вперёд). Рисуются своим углом 50°. */
+export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; update(dt: number): void; dispose(): void }
+export interface TrainView {
+  /** units[0] — паровоз, дальше вагоны. Место и поворот ставит игра. */
+  units: Object3D[];
+  setLamp(unit: number, i: number, k: number): void; setFire(k: number): void; setHeadlight(k: number): void; setDoor(unit: number, id: string, open: number): void;
+  gauge(name: string, k: number): void; setSpeed(v: number): void; update(dt: number): void; dispose(): void;
+}
+export interface PropView { root: Object3D; setLevel(v: number): void; setDamage(v: number): void; hit(): void; update(dt: number): void; dispose(): void }
+export interface Fx { burst(kind: string, pos: Vector3, dir?: Vector3): void }
+export interface Art {
+  initArt(o: { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }): void | Promise<void>;
+  preloadArt(kinds: string[]): Promise<unknown>;
+  createTrain(): TrainView;
+  createHands(): HandsView;
+  createPartner(jacket: 'mustard' | 'navy'): PartnerView;
+  createMonster(kind: string): ActorView;
+  createProp(kind: string, variant?: number): PropView;
+  fx: Fx;
+  updateArt(dt: number, camera: Camera): void;
+}
+export interface Audio {
+  unlock(): void;
+  listener(x: number, y: number, z: number, yaw: number): void;
+  play(name: string, pos?: Vector3, volume?: number): void;
+  scene(name: string, amount?: number): void;
+}

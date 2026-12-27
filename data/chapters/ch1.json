@@ -14,12 +14,13 @@
     "spawn_passenger_*": { "what": "8–12 точек между елями по обе стороны от каждой остановки", "near": "forest", "dist": [35, 60] }
   },
   "stops": {
-    "forest": { "quiet": 150, "siege": [
+    "forest": { "quiet": 330, "rush": "depart", "siege": [
       { "at": 0,   "every": 0,  "max": 0, "watchers": 2 },
-      { "at": 150, "every": 28, "max": 2, "watchers": 4 },
-      { "at": 300, "every": 18, "max": 4, "watchers": 6 },
-      { "at": 480, "every": 11, "max": 7, "watchers": 8 },
-      { "at": 660, "every": 7,  "max": 12, "watchers": 10 } ] },
+      { "at": 90,  "every": 0,  "max": 0, "watchers": 4 },
+      { "at": 150, "every": 0,  "max": 0, "watchers": 9 },
+      { "at": 330, "every": 13, "max": 4, "watchers": 9 },
+      { "at": 450, "every": 9,  "max": 7, "watchers": 9 },
+      { "at": 630, "every": 6,  "max": 12, "watchers": 10 } ] },
     "fallen": { "quiet": 8, "siege": [
       { "at": 0,  "every": 14, "max": 3, "watchers": 6 },
       { "at": 60, "every": 9,  "max": 6, "watchers": 8 },
@@ -32,17 +33,18 @@
     { "id": "wake", "steps": [ { "do": "take", "what": "ticket", "n": 2 }, { "do": "hold_up", "r": 2.5 } ] },
     { "id": "radio", "after": "wake", "steps": [ { "do": "use", "what": "radio", "n": 1 }, { "do": "use", "what": "radio", "n": 2 } ] },
     { "id": "axe", "after": "radio", "steps": [ { "do": "take", "item": "axe", "n": 1 } ] },
-    { "id": "wood", "after": "axe", "steps": [ { "do": "gather", "item": "wood", "n": 12 } ] },
-    { "id": "steam", "after": "wood", "steps": [ { "do": "stoke", "n": 4 }, { "do": "pressure", "n": 45 } ] },
+    { "id": "wood", "after": "axe", "steps": [ { "do": "gather", "item": "wood", "n": 24 } ] },
+    { "id": "windows", "after": "wood", "steps": [ { "do": "take", "item": "nails", "n": 8 }, { "do": "craft", "item": "plank", "n": 2 }, { "do": "build", "build": "shutter", "n": 2 } ] },
+    { "id": "steam", "after": "windows", "steps": [ { "do": "stoke", "n": 4 }, { "do": "pressure", "n": 45 } ] },
     { "id": "depart", "after": "steam", "steps": [ { "do": "use", "what": "handbrake", "n": 1 }, { "do": "aboard" }, { "do": "use", "what": "throttle", "n": 1 } ] },
     { "id": "ride", "after": "depart", "steps": [ { "do": "reach", "stop": "fallen" } ] },
     { "id": "tree", "after": "ride", "steps": [ { "do": "clear", "point": "tree" } ] },
-    { "id": "go_on", "after": "tree", "steps": [ { "do": "aboard" }, { "do": "reach", "stop": "lisova" } ] },
-    { "id": "windows", "after": "radio", "side": true, "steps": [ { "do": "build", "build": "shutter", "n": 2 } ] }
+    { "id": "go_on", "after": "tree", "steps": [ { "do": "aboard" }, { "do": "reach", "stop": "lisova" } ] }
   ],
   "saw": { "both": 14, "alone": 42 },
-  "queue": { "from": 150, "till": 300, "n": 8, "gap": 1.1 },
+  "queue": { "from": 150, "till": 330, "n": 8, "gap": 1.1 },
   "loot": [ { "item": "ticket_left", "frame": 2, "at": [-0.72, 1.55, 1.35], "hero": 0 }, { "item": "ticket_right", "frame": 2, "at": [0.72, 1.55, 1.35], "hero": 1 },
-    { "item": "axe", "frame": 1, "at": [0.72, 1.95, -2.9] }, { "item": "saw", "frame": 3, "at": [0.75, 1.5, 0.6] } ],
+    { "item": "axe", "frame": 1, "at": [0.72, 1.95, -2.9] }, { "item": "saw", "frame": 3, "at": [0.75, 1.5, 0.6] },
+    { "item": "nails", "n": 8, "frame": 3, "at": [0.8, 1.5, 2.3] } ],
   "next": 2
 }
