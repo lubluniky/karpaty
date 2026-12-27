@@ -439,9 +439,9 @@ func BenchmarkTickPass(b *testing.B) {
 	x.c.s.Wait = false
 	x.r.s.Engine.S = 1800
 	x.c.enter(stageLeft)
-	x.c.s.Seen, x.c.s.Gap = true, 100
+	x.c.s.Seen, x.c.s.Gap = true, 25
 	for b.Loop() {
-		x.r.s.Engine.S, x.c.s.Gap = 1800, 100
+		x.r.s.Engine.S, x.c.s.Gap = 1800, 25
 		if err := x.g.Advance(); err != nil {
 			b.Fatal(err)
 		}

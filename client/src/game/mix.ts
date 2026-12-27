@@ -6,9 +6,6 @@ import { stubArt, stubItems } from './stubs/art.ts';
 const UNITS = [['loco-cab', 'loco-ext'], ['wagon', 'wagon-ext'], ['wagon-shop', 'wagon-shop-ext']] as const;
 /** Имена существ у правил и имена моделей. */
 const NAMES: Record<string, string> = { passenger: 'faceless' };
-/** Что звать в эффектах montage: у игры вспышки названы по делу, у них по виду. */
-const FX: Record<string, string> = { chips: 'chop', sparks: 'spark', dust: 'ash', fade: 'ash', glass: 'spark' };
-
 /** missing — ответ preloadArt: имена файлов, которых нет. */
 export function mixArt(real: Art, missing: ReadonlySet<string>): Art {
   const has = (id: string): boolean => !missing.has(id), people = ![...missing].some((id) => id.startsWith('partner'));
@@ -20,7 +17,6 @@ export function mixArt(real: Art, missing: ReadonlySet<string>): Art {
     createPartner: (j, body) => (people ? real : stubArt).createPartner(j, body),
     createMonster: (k) => { const n = NAMES[k] ?? k; return (has(n) ? real : stubArt).createMonster(n); },
     createProp: (k, v) => (has(`props/${k}`) ? real : stubArt).createProp(k, v),
-    fx: { burst: (k, p, d) => real.fx.burst(FX[k] ?? k, p, d) },
   };
 }
 

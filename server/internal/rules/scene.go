@@ -264,7 +264,7 @@ func (r *Rules) vira(name string, p *game.Player) {
 	if o == nil || !r.questDone(r.ch.Radio) {
 		return
 	}
-	if (name == "low_fire" || name == "low_water") && r.scripted() {
+	if (name == "low_fire" || name == "low_water") && r.hush() {
 		return
 	}
 	a := &r.s.Air

@@ -125,7 +125,7 @@ func (r *Rules) watch(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32
 
 // line keeps the queue at the tail and the one who stands apart.
 func (r *Rules) line(dt float32) {
-	if r.s.Phase != proto.PhaseStop || r.g.Tick%10 != 0 || r.moving() {
+	if r.s.Phase != proto.PhaseStop || r.g.Tick%10 != 0 || r.moving() || r.hush() {
 		return
 	}
 	q := &r.ch.Queue
@@ -136,7 +136,7 @@ func (r *Rules) line(dt float32) {
 		}
 	}
 	tail := r.tail()
-	if r.s.T > 4 && r.s.Lone <= r.s.Stop && !r.scripted() {
+	if r.s.T > 4 && r.s.Lone <= r.s.Stop {
 		x, z := r.beside(tail-25, 4)
 		if p, ok := r.g.Point("apart"); ok && r.s.Stop == 0 {
 			x, z = p.X, p.Z
@@ -146,7 +146,7 @@ func (r *Rules) line(dt float32) {
 			r.s.Lone = r.s.Stop + 1
 		}
 	}
-	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.boarding() || r.hush() {
+	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.boarding() {
 		return
 	}
 	// One more every time nobody looks, and not more often than they could come up.
@@ -261,6 +261,9 @@ func (r *Rules) choose(e *game.Entity, m *Mon) {
 		most := b.Grabbers // further from the train there are more of them on one
 		if r.trainFar(p.WX, p.WZ) > b.Far {
 			most = b.GrabbersFar
+		}
+		if between(p.Entity, e) < 20 && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ) { // by the only door they go in one by one
+			most = 1
 		}
 		only := hunt >= most
 		if only {
@@ -379,6 +382,8 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 	keep := float32(1.5)
 	if m.ring {
 		keep = 6.5
+	} else if m.Cool <= 0.2 && !s.lit { // rested: up to where the arm reaches, not just to look
+		keep = 1
 	}
 	if far > keep+3.5 || !m.ring && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ) { // near, but the way is by the door
 		if r.free(e, m, speed, dt) {

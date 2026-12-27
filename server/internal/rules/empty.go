@@ -10,8 +10,9 @@ import (
 
 type chaseDef struct {
 	Quiet  float32 // seconds on the way before it is heard
-	Gap    float32 // metres behind the tail at first
-	Max    float32 // and never more than this: it stays in sight
+	Gap    float32 // metres behind the tail at first, still in the fog
+	Come   float32 // out of the fog it comes this fast, m/s, whatever the train does
+	Max    float32 // and then never more than this: it stays in sight
 	Speed  float32 // how fast it comes to those who stand, m/s
 	Slow   float32 // from this speed on it falls behind
 	Back   float32 // m/s it loses for every m/s above Slow
@@ -68,11 +69,14 @@ func (c *pass) chase(dt float32) {
 			return
 		}
 		v := d.closing(e.V)
+		if s.Gap > d.Max {
+			v = min(v, -d.Come)
+		}
 		if s.Grace > 0 {
 			s.Grace -= dt
 			v = max(v, 0)
 		}
-		s.Gap = min(s.Gap+v*dt, d.Max)
+		s.Gap = min(s.Gap+v*dt, max(s.Gap, d.Max))
 		if s.Gap <= 0 {
 			s.Gap = 0
 			c.enter(stageCaught)
@@ -168,7 +172,7 @@ func (c *pass) showEmpty() {
 	r.look(e, q[0], q[2])
 	e.Value = uint16(s.Gap + 0.5)
 	e.State = 0
-	if v := c.def.Chase.closing(r.s.Engine.V); v < 0 && s.Grace <= 0 && !c.absent() {
+	if d := &c.def.Chase; (s.Gap > d.Max || d.closing(r.s.Engine.V) < 0) && s.Grace <= 0 && !c.absent() {
 		e.State = 1 // it comes nearer
 	}
 }

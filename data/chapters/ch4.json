@@ -25,7 +25,7 @@
   "begin": { "v": 8, "fire": 72, "pressure": 78, "water": 85, "wood": 12 },
   "switch": { "at": 800, "warn": 240, "late": 12, "work": 7, "dark": 5, "alone": 4 },
   "booth": { "pressure": 60, "warm": 3.5, "fill": 25, "spare": 90 },
-  "chase": { "quiet": 45, "gap": 150, "max": 170, "speed": 3, "slow": 2, "back": 0.35, "grace": 6, "near": 60, "away": 2900, "dark": 2, "margin": 1.25 },
+  "chase": { "quiet": 45, "gap": 60, "come": 1.5, "max": 25, "speed": 0.5, "slow": 2, "back": 0.12, "grace": 6, "near": 13, "away": 2900, "dark": 2, "margin": 1.25 },
   "quests": [
     { "id": "brake", "say": "scene.ch4.warned.1", "steps": [ { "do": "event", "what": "stopped" } ] },
     { "id": "lever", "after": "brake", "say": "scene.ch4.stopped.1", "steps": [ { "do": "event", "what": "switched" } ] },

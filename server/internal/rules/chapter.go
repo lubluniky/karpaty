@@ -193,7 +193,7 @@ func (r *Rules) fallBack(dt float32) bool {
 
 // nudge helps those who are stuck: the hint first, then Vira says it again.
 func (r *Rules) nudge(q *quest, s *questState) {
-	if q.Side || r.fighting() || r.scripted() {
+	if q.Side || r.fighting() || r.hush() {
 		return
 	}
 	r.turnOf(q, s)
@@ -268,7 +268,7 @@ func (r *Rules) clock() bool { return r.questDone(r.stopDef().Clock) }
 // brake does so, but not before the queue was seen: it is what the chapter is about.
 func (r *Rules) rush() (t float32) {
 	d := r.stopDef()
-	if !r.clock() || r.scripted() {
+	if !r.clock() || r.hush() {
 		return 0
 	}
 	for k := range r.ch.Quests {

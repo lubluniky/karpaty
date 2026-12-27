@@ -12,7 +12,7 @@ import (
 type quietSpan struct{ From, Until string }
 
 func (r *Rules) hush() bool {
-	if r.scripted() {
+	if r.play != nil && r.play.hush() {
 		return true
 	}
 	for _, span := range r.ch.NightQuiet {
