@@ -427,12 +427,10 @@ func (r *Rules) restart() {
 	st := r.stopDef()
 	e.Hand = e.Hand || st.Rush["handbrake"] > 0 // where taking it off calls them, it is on again
 	r.s.T, r.s.Spawn, r.s.Calls = min(r.s.T, st.Quiet*0.6), 0, 0
-	for _, p := range r.g.Players {
-		if p.Online {
-			r.seat(p)
-			r.raiseHero(p, b.RestartHP, nil)
-			hero(p).Wind = b.SecondWind
-		}
+	for _, p := range r.g.Players { // also those who are away: they come back to the car, not to the snow
+		r.seat(p)
+		r.raiseHero(p, b.RestartHP, nil)
+		hero(p).Wind = b.SecondWind
 	}
 	for _, d := range r.doors {
 		d.State &^= buildOpen

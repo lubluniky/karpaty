@@ -2,6 +2,8 @@
 import { Color, Object3D, Vector3 } from 'three';
 import type { Engine, Room } from '../engine/types.ts';
 import type { ReplicatedState } from '../net/types.ts';
+import { Weather } from '../net/proto.gen.ts';
+import { createGlass, panesOf, type Glass, type Pane } from '../world/glass/index.ts';
 import type { Art, TrainView } from './art.ts';
 import { clamp, ease } from './math.ts';
 import { CARS, car } from './train.ts';
@@ -15,6 +17,8 @@ export class Rolling {
   private readonly seat = new Float32Array((CARS + 1) * 2);
   private readonly bump = new Float32Array(CARS + 1); private readonly last = new Int32Array(CARS + 1);
   private readonly rooms: Room[] = [];
+  /** Стекло вагона по номеру frame: один вызов на вагон. */
+  private readonly glass: { f: number; g: Glass; panes: Pane[] }[] = [];
   private jolt = 0; private v = 0; private t = 0;
   onJoint: ((f: number, power: number) => void) | null = null;
 
@@ -23,6 +27,8 @@ export class Rolling {
     for (let f = 1; f <= CARS; f++) {
       const g = new Object3D(); g.rotation.order = 'YXZ'; const u = this.view.units[f - 1]; if (u) { u.position.set(0, 0, 0); g.add(u); engine.reflects(u); }
       this.groups.push(g); engine.world.add(g);
+      const in0 = car(f)!, win = in0.windows ?? [];
+      if (win.length && f > 1) { const panes = panesOf(win), r = in0.rooms.find((q) => q.roofed && q.z[1] - q.z[0] > 1.5)!, gl = createGlass({ panes, min: new Vector3(r.x[0], in0.floor, r.z[0]), max: new Vector3(r.x[1], in0.roof, r.z[1]), quality: engine.quality }); gl.dirt = 0.55; gl.steam = 0.12; g.add(gl.root); this.glass.push({ f, g: gl, panes }); }
       // Внутри своя погода: ни луны, ни тумана.
       const d = car(f)!; for (const r of d.rooms) if (r.roofed && r.z[1] - r.z[0] > 1.5) { const q: Room = { object: g, min: new Vector3(-d.half, d.floor - 0.1, r.z[0] - 0.08), max: new Vector3(d.half, d.roof, r.z[1] + 0.08), sky: new Color(f === 1 ? '#5a3a24' : '#6b5038'), ground: new Color('#1d130c'), power: 0.25, glow: engine.glow(d.id) }; this.rooms.push(q); engine.room(q); }
     }
@@ -42,7 +48,17 @@ export class Rolling {
       g.position.set(p.x, p.y + this.seat[i]!, p.z); g.rotation.set(-p.pitch + this.jolt + b * 0.0016, p.yaw + Math.sin(w * 0.6) * 0.0022 * k, this.seat[i + 1]!);
       g.updateMatrix();
     }
-    const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.update(dt);
+    const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 : 0.1;
+    for (const w of this.glass) { w.g.rain += (wet - w.g.rain) * ease(0.4, dt); w.g.speed = v; w.g.update(dt, this.engine); }
+    const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', q.throttle / 100); a.lever?.('brake', q.brake / 100); a.update(dt);
   }
-  dispose(): void { for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
+  /** Салоны для отражений в окнах: один раз, когда поезд стоит на месте и лампы горят. */
+  shoot(): void { for (const w of this.glass) w.g.shoot(this.engine.renderer, this.engine.scene); }
+  /** Окно вагона f рядом с точкой: разбито, заколочено. */
+  window(f: number, x: number, z: number, broken: boolean, boarded: boolean): void {
+    for (const w of this.glass) if (w.f === f) for (const p of w.panes) if (Math.abs(p.x - x) < 0.4 && Math.abs(p.z - z) < 0.4) { w.g.crack(p.id, broken ? 1 : 0); w.g.shut(p.id, boarded ? 1 : 0); return; }
+  }
+  /** Ладонь или дыхание на стекле: точка в сцене. */
+  palm(at: Vector3, turn = 0): void { for (const w of this.glass) if (w.g.palm(at, turn)) return; }
+  dispose(): void { for (const w of this.glass) { w.g.root.removeFromParent(); (w.g as { dispose?: () => void }).dispose?.(); } for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
 }

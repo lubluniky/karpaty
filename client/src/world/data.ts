@@ -2,11 +2,19 @@
  * Разобранный мир: одни и те же массивы читают земля, лес, путь и игра. Формат файлов — docs/world.md.
  * Мир — лента квадратных плиток 64×64 м в обычных мировых x, z вокруг рельсов. Путь идёт в сторону +Z и не разворачивается (|yaw| < 1).
  */
+import { RAIL_STEP, railAt, railLength, type RailPoint } from '../net/rail.ts';
+
 export const TILE = 64, EDGE = TILE + 1;
 /** биты nav */
 export const NAV = { walk: 1, water: 2, deep: 4, path: 8, noBuild: 16, track: 32 } as const;
 
-export interface Point { x: number; z: number; yaw: number; r: number; /** место на пути, если точка на рельсах */ s?: number }
+export interface Point { x: number; z: number; yaw: number; r: number; /** высота, если точка не на земле */ y?: number; /** место на пути, если точка на рельсах */ s?: number }
+/** Стена или низкий предмет: повёрнутая коробка, hx и hz — полуразмеры вдоль своих осей, y0…y1 в мире. */
+export interface Wall { x: number; z: number; hx: number; hz: number; yaw: number; y0: number; y1: number }
+/** Пол выше земли. С y1 — ступени или пандус: от y к y1 вдоль своей оси axis, от меньшей координаты к большей. */
+export interface Floor { x: number; z: number; hx: number; hz: number; yaw: number; y: number; y1?: number; axis?: 'x' | 'z' }
+/** Постройка: геометрию по id грузит client/src/world/places. */
+export interface PlaceRef { id: string; x: number; y: number; z: number; yaw: number }
 export interface WorldData {
   chapter: number; seed: number;
   /** Ряд r — это z от (z0+r)·64; в нём плитки со столбца x0[r] по x0[r]+nx[r]−1, их номера с first[r]. */
@@ -29,6 +37,7 @@ export interface WorldData {
   type: Uint8Array; variant: Uint8Array;
   x: Float32Array; y: Float32Array; z: Float32Array; yaw: Float32Array; scale: Float32Array; hp: Uint32Array;
   points: Record<string, Point>;
+  walls: Wall[]; floors: Floor[]; places: PlaceRef[];
 }
 
 /** Номер плитки или −1. */
@@ -50,23 +59,8 @@ export function cellAt(d: WorldData, a: Uint8Array | null, x: number, z: number)
   return a![t * TILE * TILE + Math.floor(z - d.tileZ[t]!) * TILE + Math.floor(x - d.tileX[t]!)]!;
 }
 
-export const RAIL_STEP = 4;
-export const railLength = (rail: ArrayLike<number>) => (rail.length / 3 - 1) * RAIL_STEP;
-export interface RailPose { x: number; y: number; z: number; /** по ходу */ yaw: number; /** уклон, dy/ds */ grade: number }
-/** Место на рельсах в s метрах от начала; за концами путь продолжается по прямой. То же самое считает сервер. */
-export function railAt(rail: ArrayLike<number>, s: number, out: RailPose): RailPose {
-  const n = rail.length / 3 - 1, L = n * RAIL_STEP, q = s < 0 ? 0 : s > L ? L : s, i = Math.min(n - 1, Math.floor(q / RAIL_STEP)), t = q / RAIL_STEP - i;
-  const b = i * 3, c = b + 3, a = i ? b - 3 : -1, e = i < n - 1 ? c + 3 : -1, over = s - q;
-  let dx = 0, dy = 0, dz = 0;
-  for (let k = 0; k < 3; k++) {
-    const p1 = rail[b + k]!, p2 = rail[c + k]!, p0 = a < 0 ? 2 * p1 - p2 : rail[a + k]!, p3 = e < 0 ? 2 * p2 - p1 : rail[e + k]!;
-    const m = (p2 - p0) / 2, w = 2 * p0 - 5 * p1 + 4 * p2 - p3, u = 3 * p1 - p0 - 3 * p2 + p3;
-    const v = p1 + t * (m + t * (w + t * u) / 2), g = (m + t * (w + 1.5 * t * u)) / RAIL_STEP;
-    if (k === 0) { out.x = v; dx = g; } else if (k === 1) { out.y = v; dy = g; } else { out.z = v; dz = g; }
-  }
-  const l = Math.hypot(dx, dz) || 1; out.x += dx * over; out.y += dy * over; out.z += dz * over;
-  out.yaw = Math.atan2(dx, dz); out.grade = dy / l; return out;
-}
+export { RAIL_STEP, railAt, railLength };
+export type RailPose = RailPoint;
 const pose: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 };
 /** Ближайшее место на пути. z вдоль пути только растёт, поэтому хватает деления пополам и нескольких уточнений. */
 export function nearestS(rail: ArrayLike<number>, x: number, z: number): number {
@@ -83,7 +77,7 @@ export function nearestS(rail: ArrayLike<number>, x: number, z: number): number 
 type Section = { off: number; len: number; min?: number; step?: number };
 export interface WorldFile {
   version: number; chapter: number; seed: number; z0: number; /** [x0, nx] по рядам */ rows: [number, number][];
-  objectTypes: string[]; objectR: number[]; points: Record<string, Point>; sections: Record<string, Section | undefined>;
+  objectTypes: string[]; objectR: number[]; points: Record<string, Point>; walls?: Wall[]; floors?: Floor[]; places?: PlaceRef[]; sections: Record<string, Section | undefined>;
 }
 /** chN.json + chN.bin → массивы. hp берётся из data/objects.json. */
 export function parseWorld(f: WorldFile, bin: ArrayBuffer, objects: Record<string, { hp?: number }> = {}): WorldData {
@@ -106,7 +100,7 @@ export function parseWorld(f: WorldFile, bin: ArrayBuffer, objects: Record<strin
     nav: new Uint8Array(bin, part('nav', tiles * TILE * TILE).off, tiles * TILE * TILE), depth: f.sections.depth ? new Uint8Array(bin, part('depth', tiles * TILE * TILE).off, tiles * TILE * TILE) : null,
     rail: new Float32Array(bin, tq.off, tq.len / 4), types: f.objectTypes, radius: f.objectR, count, objFirst: new Int32Array(rows + 1),
     type: new Uint8Array(count), variant: new Uint8Array(count), x: new Float32Array(count), y: new Float32Array(count), z: new Float32Array(count),
-    yaw: new Float32Array(count), scale: new Float32Array(count), hp: new Uint32Array(count), points: f.points,
+    yaw: new Float32Array(count), scale: new Float32Array(count), hp: new Uint32Array(count), points: f.points, walls: f.walls ?? [], floors: f.floors ?? [], places: f.places ?? [],
   };
   for (let r = 0; r < rows; r++) for (let c = 0; c < nx[r]!; c++) { d.tileX[first[r]! + c] = (x0[r]! + c) * TILE; d.tileZ[first[r]! + c] = (f.z0 + r) * TILE; }
   const v = new DataView(bin, oq.off, oq.len);
@@ -138,7 +132,7 @@ export function fakeWorld(seed = 1): WorldData {
     heights: new Float32Array(tiles * E2), splat: new Uint8Array(tiles * E2 * 4), nav: new Uint8Array(tiles * TILE * TILE), depth: null,
     rail: Float32Array.from({ length: 97 * 3 }, (_, k) => [0, 0.35, Math.floor(k / 3) * 4 - 64][k % 3]!), types: ['spruce', 'deadspruce', 'rock', 'log', 'fern'], radius: [0.3, 0.2, 0.8, 0.4, 0], count,
     objFirst: Int32Array.from({ length: rows + 1 }, (_, r) => list.filter((o) => o[3]! < (z0 + r) * 64).length), type: new Uint8Array(count), variant: new Uint8Array(count),
-    x: new Float32Array(count), y: new Float32Array(count), z: new Float32Array(count), yaw: new Float32Array(count), scale: new Float32Array(count), hp: new Uint32Array(count).fill(4),
+    x: new Float32Array(count), y: new Float32Array(count), z: new Float32Array(count), yaw: new Float32Array(count), scale: new Float32Array(count), hp: new Uint32Array(count).fill(4), walls: [], floors: [], places: [],
     points: { start: { x: 4.5, z: 110, yaw: Math.PI / 2, r: 2 }, stop1: { x: 0, z: 116, yaw: 0, r: 4, s: 180 }, clearing: { x: 22, z: 116, yaw: 0, r: 12 } },
   };
   for (let t = 0; t < tiles; t++) for (let j = 0; j < EDGE; j++) for (let i = 0; i < EDGE; i++) {

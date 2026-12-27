@@ -84,7 +84,8 @@ type Object struct {
 type Player struct {
 	*Entity
 	Name   string
-	Hero   uint8 // 0 lad, 1 lass
+	Hero   uint8 // the seat and the jacket: 0 mustard, 1 blue
+	Fig    uint8 // the figure: 0 a man, 1 a woman
 	Online bool
 	Self   proto.Self
 	Quests []proto.Quest
