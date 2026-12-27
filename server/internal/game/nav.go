@@ -525,5 +525,10 @@ func (g *Game) Sees(x1, z1, x2, z2 float32) bool {
 			return false
 		}
 	}
-	return !g.Map.hides(x1, g.Map.level(x1, z1)+1.5, z1, x2, g.Map.level(x2, z2)+1.5, z2)
+	return !g.Walled(x1, z1, x2, z2)
+}
+
+// Walled: a wall is between the eyes of two who stand here. Trunks and hills do not count.
+func (g *Game) Walled(x1, z1, x2, z2 float32) bool {
+	return g.Map.hides(x1, g.Map.level(x1, z1)+1.5, z1, x2, g.Map.level(x2, z2)+1.5, z2)
 }
