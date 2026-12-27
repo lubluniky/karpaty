@@ -63,7 +63,7 @@ PRESETS.edge = {
     path: [4.3, 4.37, 4.39, 4.6, 5.1].flatMap((z) => [{ ...IN, z, yaw: 0 }, { ...IN, z, yaw: 180 }]) },
   window: { page: GAME_URL, kind: 'game', at: { ...IN, x: 0.6, z: 1, yaw: 90, held: 2 }, steps: 45, label: 'Окна в упор', motion: { stepFrames: 3 },
     path: [{ ...IN, x: 1.03, z: 1, yaw: 90 }, { ...IN, x: 1.03, z: 2, yaw: 20 }, { ...IN, x: -1.03, z: 0, yaw: -90 }, { ...IN, x: -1.03, z: -2, yaw: -170 },
-      { frame: 1, x: 0.93, z: -1.1, yaw: 80, pitch: 0 }, { frame: 1, x: 0, z: -3.2, yaw: 180, pitch: 0 }, { frame: 1, x: 0, z: -1.05, yaw: 0, pitch: 5 }] },
+      ...[{ x: 0.93, z: -1.1, yaw: 80 }, { x: 0, z: -3.2, yaw: 180 }, { x: 0, z: -1.05, yaw: 0, pitch: 5 }].map((o) => ({ ...IN, frame: 1, pitch: 0, ...o }))] },
   hull: { page: GAME_URL, kind: 'game', at: { s: 620, frame: 0, near: 607, off: 1.7, yaw: -90, held: 2 }, steps: 45, label: 'Вплотную к вагону снаружи', motion: { stepFrames: 3 },
     path: [{ off: 1.62, yaw: 0 }, { off: 1.62, yaw: 180 }, { off: -1.62, yaw: 90 }, { off: 3, yaw: -90 }, { off: 6, yaw: -120, near: 612 }].map((o) => ({ s: 620, frame: 0, near: 607, ...o })) },
   beams: { page: GAME_URL, kind: 'game', at: { s: 120, frame: 0, near: 128, off: 2.5, yaw: 0, held: 2 }, steps: 45, label: 'Лучи гаснут и горят', motion: { stepFrames: 1 },
@@ -360,7 +360,7 @@ async function profileFrameParts(p, kind) {
       b.calls += it.calls; b.tris += it.tris;
       if (it.pass === 'shadow') { b.shadowCalls += it.calls; b.shadowTris += it.tris; }
     }
-    return { buckets, top: items.slice(0, 18), vramTop: globalThis.karpatyVramTop?.() ?? [] };
+    return { buckets, top: items.slice(0, 18), many: [...items].sort((x, y) => y.calls - x.calls).slice(0, 10), vramTop: globalThis.karpatyVramTop?.() ?? [] };
   }, [kind]);
 }
 
@@ -483,6 +483,7 @@ async function runBudgetLocal(outDir) {
         console.log(`${b.name.padEnd(26)} | ${`${b.calls}/${b.limCalls}${cFlag}`.padEnd(14)} | ${`${b.tris}/${b.limTris}${tFlag}`.padEnd(19)} | ${`${b.shadowCalls}/${b.shadowTris}`.padEnd(14)} | ${b.owner}`);
       }
       console.log('Топ мешей:', s.breakdown.top.slice(0, 8).map((x) => `${x.tag}(${x.pass}):${x.calls}c/${Math.round(x.tris / 1000)}k`).join(', '));
+      console.log('Топ по вызовам:', s.breakdown.many.map((x) => `${x.tag}(${x.pass}):${x.calls}c`).join(', '));
       console.log('Топ VRAM:', s.breakdown.vramTop.slice(0, 6).map((x) => `${x.desc}=${x.mb}MB`).join(', '));
     }
     if (s.errors.length) console.log('Ошибки консоли:', s.errors.join(' | '));
@@ -625,7 +626,7 @@ async function runCaptureLocal(outDir) {
   writeFileSync(join(outDir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   printCaptureSummary(report);
   const allErrs = Object.values(results).flatMap((r) => r.errors.map((e) => `${r.name}: ${e}`));
-  if (allErrs.length) { console.error('\nОшибки консоли:\n' + allErrs.join('\n')); process.exit(1); }
+  if (allErrs.length) { console.error('\nОшибки консоли:\n' + allErrs.join('\n')); if (allErrs.some((e) => !/404/.test(e))) process.exit(1); }
 }
 
 function printCaptureSummary(report) {
@@ -700,7 +701,9 @@ function runCompare(baseDir, afterDir, noisePath) {
     const effSsim = motionWorst ? Math.min(diff.ssim, motionWorst.ssim) : diff.ssim;
     const effBlock = motionWorst ? Math.min(diff.minBlockSsim, motionWorst.minBlockSsim) : diff.minBlockSsim;
     const effMean = motionWorst ? Math.max(diff.meanDiff, motionWorst.meanDiff) : diff.meanDiff;
-    const ok = effSsim >= sMinSsim && effBlock >= sMinBlock && effMean <= sMaxMean && !a.errors.length;
+    // Провал — только новые ошибки: заготовок, которых ещё нет в main, не хватает и «до», и «после».
+    const fresh = a.errors.filter((e) => !b.errors.includes(e)); if (fresh.length) console.error(`${name}: новые ошибки консоли: ${fresh.slice(0, 5).join(' | ')}`);
+    const ok = effSsim >= sMinSsim && effBlock >= sMinBlock && effMean <= sMaxMean && !fresh.length;
     if (!ok) failed++;
 
     const pct = (oldV, newV) => (oldV > 0 ? Number((((newV - oldV) / oldV) * 100).toFixed(1)) : 0);
