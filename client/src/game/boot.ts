@@ -67,7 +67,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   if (o.auto) {
     // Идём тем же путём, что и человек: заполняем билет и отправляем.
     try { localStorage.setItem('kin.lit', '1'); } catch { /* память закрыта */ } // экран яркости при проверках не нужен
-    const form = root.querySelector('form'), name = root.querySelector<HTMLInputElement>('form input:not([type=radio])'), jacket = root.querySelectorAll<HTMLInputElement>('form input[type=radio]')[o.hero ?? 0];
+    const form = root.querySelector('form'), name = root.querySelector<HTMLInputElement>('form input:not([type=radio])'), jacket = root.querySelector<HTMLInputElement>(`form input[name=jacket][value="${o.hero ?? 0}"]`);
     if (form && name) { name.value = o.name ?? 'Гість'; name.dispatchEvent(new Event('input')); jacket?.click(); form.requestSubmit(); } start(o.name ?? 'Гість', o.hero ?? 0);
   }
   return app;
