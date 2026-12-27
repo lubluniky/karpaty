@@ -255,7 +255,8 @@ class Core implements Engine {
     const t = performance.now();
     this.place(dt);
     this.stats.own += (performance.now() - t - this.stats.own) * 0.05;
-    if (this.lost) return;
+    // Карту уже отняли, а событие ещё в очереди: кадр на мёртвой карте может занять полсекунды, и экран со словами всё это время не виден.
+    if (this.lost || this.renderer.getContext().isContextLost()) return;
     this.draw(dt);
     this.focus.setFromMatrixPosition(this.camera.matrixWorld).add(this.origin);
   }
