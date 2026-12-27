@@ -117,7 +117,11 @@ from scipy.ndimage import gaussian_filter as gf, maximum_filter as mf
 q = np.asarray(M.tex['normal'].convert('RGB')).astype(np.float32) / 127.5 - 1; bad = q[..., 2] < .42; w = np.clip(gf(mf(bad.astype(np.float32), 9), 3), 0, 1)[..., None]; q = q * (1 - w) + np.array([0, 0, 1], np.float32) * w; q /= np.linalg.norm(q, axis=2, keepdims=True) + 1e-6; print("нормаль вправлена, доля карты %.4f" % bad.mean()); M.tex['normal'] = Image.fromarray(((q + 1) * 127.5).round().clip(0, 255).astype(np.uint8))
 for k, d in (('normal', 2), ('orm', 4)):      # предел видеопамяти на монстра 3,3 МБ: цвет 2048, нормали 1024, шероховатость 512
     M.tex[k] = M.tex[k].resize((M.tex['color'].width // d,) * 2, Image.LANCZOS)
-moves.faceless(M, only=os.environ["CLIPS"].split(",") if os.environ.get("CLIPS") else None); M.extras = {"look": KIND, "height": 1.77, "melt": 1, **getattr(M, "more", {})}
+# движения считаются пять минут, а зависят только от костей: повторно берём из файла
+import hashlib; CP = f"/tmp/stage-people/{NAME}-clips-{hashlib.md5(b''.join(open(m.__file__, 'rb').read() for m in (moves, RG, sys.modules['kit.anim'])) + open(PK[0], 'rb').read()).hexdigest()[:10]}.pkl"; only = os.environ.get("CLIPS")
+if os.path.exists(CP) and not only: M.clips, M.more = pickle.load(open(CP, "rb")); print("движения из файла")
+else: moves.faceless(M, only=only.split(",") if only else None); only or pickle.dump((M.clips, getattr(M, "more", {})), open(CP, "wb"))
+M.extras = {"look": KIND, "height": 1.77, "melt": 1, **getattr(M, "more", {})}
 def glb(path): b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; return json.loads(b[20:20 + n]), b[28 + n:]
 def graft(path, J, D):
     """Вставить в свежую модель материал и сжатые карты из готовой."""
