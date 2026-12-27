@@ -12,7 +12,7 @@ export interface Grip { /** середина хвата */ at: Vector3; /** вд
 const grip = (at: Vector3, thumb: Vector3, wrist: Vector3, elbow: Vector3, up: Vector3, mirror: boolean): Grip => { thumb.normalize(); return { at, thumb, wrist: wrist.addScaledVector(thumb, -wrist.dot(thumb)).normalize(), elbow: elbow.normalize(), up: up.addScaledVector(thumb, -up.dot(thumb)).normalize(), mirror }; };
 export const POSE = {
   left: grip(v(-0.185, -0.14, -0.5), v(0.17, 0.07, 0.98), v(-0.95, -0.3, 0.15), v(-0.8, -0.52, 0.32), v(-0.16, 1, 0), true),
-  right: grip(v(0.265, -0.19, -0.5), v(0.42, 0.9, -0.1), v(0.3, -0.3, 0.9), v(0.34, -0.4, 0.85), v(-0.3, 0.3, -0.9), false),
+  right: grip(v(0.275, -0.205, -0.5), v(0.42, 0.9, -0.1), v(0.3, -0.3, 0.9), v(0.34, -0.4, 0.85), v(-0.3, 0.3, -0.9), false),
 };
 /** Сгиб запястья: угол между осью кисти и предплечьем, градусы. */
 export const bend = (g: Pick<Grip, 'wrist' | 'elbow'>): number => Math.acos(Math.min(1, g.wrist.dot(g.elbow))) * 180 / Math.PI;

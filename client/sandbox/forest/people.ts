@@ -48,7 +48,7 @@ export function place(g: Grip, what: 'axe' | 'lantern') {
 /** Руки в осях камеры: справа топор, слева фонарь за ручку. lens — где у фонаря стекло. */
 export async function hands(): Promise<{ root: Group; right: Group; left: Group; lens: Vector3 }> {
   sane();
-  const [axe, lamp, skin, cloth] = await Promise.all([thing('axe', { env: 1.2 }), thing('lantern', { env: 1 }), scan('fabric_leather_02', { scale: 9, tri: true, color: '#8a7763', normal: 1.5, rough: 1.9, env: 0.08 }), scan('rough_linen', { scale: 5.5, tri: true, color: '#4a525c', normal: 1.8, rough: 1.15, env: 0.12 })]);
+  const [axe, lamp, skin, cloth] = await Promise.all([thing('axe', { env: 1.2 }), thing('lantern', { env: 1 }), scan('fabric_leather_02', { scale: 9, tri: true, color: '#b9a28a', normal: 0.8, rough: 2.4, env: 0.05 }), scan('rough_linen', { scale: 5.5, tri: true, color: '#4a525c', normal: 1.8, rough: 1.15, env: 0.12 })]);
   const S = sleeve(), root = new Group(), put = (o: Mesh, m: Matrix4) => { m.decompose(o.position, o.quaternion, o.scale); return o; };
   const arm = (g: Grip, what: 'axe' | 'lantern', o: Mesh) => { const m = place(g, what); return new Group().add(put(new Mesh(glove(m.fore, what === 'lantern'), skin), m.hand), put(new Mesh(S, cloth), m.cuff), put(o, m.item)); };
   const right = arm(POSE.right, 'axe', axe), left = arm(POSE.left, 'lantern', lamp);

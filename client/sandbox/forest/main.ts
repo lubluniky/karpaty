@@ -17,7 +17,7 @@ import { createWeather } from '../../src/world/weather/index.ts';
 import { createPost } from '../../src/engine/post/index.ts';
 import { rng } from '../k1/geo.ts';
 import { hands, standers } from './people.ts';
-import { spread } from './pose.ts';
+import { POSE, spread } from './pose.ts';
 import { createTrain, WIN_Y } from './train.ts';
 
 const ask = new URLSearchParams(location.search), num = (k: string, d: number) => Number(ask.get(k) ?? d), rad = Math.PI / 180;
@@ -60,6 +60,8 @@ function forest(): WorldData {
   return w;
 }
 
+/** ?grip=left|right — одна рука во весь кадр. */
+const grip = POSE[ask.get('grip') as keyof typeof POSE] as (typeof POSE)['left'] | undefined;
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { world, camera, mood } = engine, d = forest(), ground = (x: number, z: number) => heightAt(d, x, z);
 shared.uFogLow.value.set('#2a333c'); shared.uFogHigh.value.set('#10161c');
 Object.assign(mood, { ambient: num('sky', 1.15), moonPower: num('moon', 1.5), exposure: num('exp', 1.5), fogLow: 0.03 * num('fog', 1), fogAll: 0.013 * num('fog', 1), fogHeight: 6, beams: 0 });
@@ -97,7 +99,7 @@ const [lx, lz] = ray(0), turn = Math.atan2(-lx, -lz);
 engine.add({ update(_dt, e) {
   const t = e.time, live = ask.has('live') ? 1 : 0;
   camera.position.set(V.x, ground(V.x, V.z) + 1.62 + Math.sin(t * 1.3) * 0.006 * live, V.z); camera.rotation.set((V.pitch + num('pitch', 0)) * rad + Math.sin(t * 0.9) * 0.004 * live, turn + Math.sin(t * 0.6) * 0.006 * live, 0, 'YXZ');
-  const w = spread(camera.aspect); hud.right.position.x = w; hud.left.position.x = -w; hud.root.position.set(0, Math.sin(t * 1.3 + 0.6) * 0.004 * live, 0); e.walkers[0]!.set(V.x, ground(V.x, V.z), V.z, 0.9);
+  const w = spread(camera.aspect); hud.right.position.x = w; hud.left.position.x = -w; hud.root.position.set(0, Math.sin(t * 1.3 + 0.6) * 0.004 * live, 0); if (grip) { hud.right.position.x = hud.left.position.x = 0; hud.root.position.set(-grip.at.x, -grip.at.y, -0.36 - grip.at.z); } e.walkers[0]!.set(V.x, ground(V.x, V.z), V.z, 0.9);
 } });
 engine.post = post;
 
