@@ -673,7 +673,8 @@ func TestKnockOnTheWay(t *testing.T) {
 		if c.g.Tick%20 != 0 {
 			continue
 		}
-		on, heard := c.r.onWay(), said()
+		q, _ := c.r.current()
+		on, heard := c.r.onWay() || q != nil && q.ID == "depart", said()
 		if on && heard {
 			t.Fatalf("%.1f: do not open, and the way is through the door", c.g.Now)
 		}

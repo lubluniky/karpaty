@@ -342,7 +342,7 @@ func (r *Rules) listen(dt float32) {
 // boarding: the queue is over, they come. Until then they stand, whatever the hand brake does.
 func (r *Rules) boarding() bool { return r.s.Air.Siege }
 
-// onWay: the work itself leads them through the doors, to the hand brake or back to the train.
+// onWay: the work itself leads them through the doors, to the hand brake, back to the train and to the throttle.
 // "Do not open" would be heard as an order about the door before them.
 func (r *Rules) onWay() bool {
 	q, s := r.current()
@@ -350,7 +350,7 @@ func (r *Rules) onWay() bool {
 		return false
 	}
 	st := &q.Steps[s.Step]
-	return st.Do == "aboard" || st.Do == "use" && st.What == "handbrake"
+	return st.Do == "aboard" || st.Do == "use" && (st.What == "handbrake" || st.What == "throttle")
 }
 
 // notice sees what nobody reports.
