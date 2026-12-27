@@ -16,5 +16,8 @@ test('у каждой реплики озвученной главы есть з
   const ls = (JSON.parse(readFileSync(new URL('data/voice.json', root), 'utf8')) as { lines: { id: string }[] }).lines; if (!Object.keys(bank.voice).length) return;
   const ch = (id: string) => /^scene\.(ch\d+)\./.exec(id)?.[1], have = new Set(Object.keys(bank.voice).map(ch)), wait = ls.filter(l => !have.has(ch(l.id)));
   if (wait.length) t.diagnostic(`ждут озвучки: ${wait.length} (${[...new Set(wait.map(l => ch(l.id)))].join(', ')})`);
-  for (const { id } of ls) { if (!have.has(ch(id))) continue; const k = bank.voice[id] ? id : `${id}@0`; assert.ok(bank.voice[k] && existsSync(new URL(`assets/audio/voice/${k}.m4a`, root)), id); }
+  // Новый текст едет в main раньше записи: он вписан в wait.json, в игре идёт субтитрами. Записали — строку из списка убрать.
+  const later = new Set(JSON.parse(readFileSync(new URL('wait.json', import.meta.url), 'utf8')) as string[]), ok = (id: string) => bank.voice[id] || bank.voice[`${id}@0`];
+  const soon = ls.filter(l => later.has(l.id) && !ok(l.id)); if (soon.length) t.diagnostic(`без голоса, только субтитры: ${soon.length}`);
+  for (const { id } of ls) { if (!have.has(ch(id)) || (later.has(id) && !ok(id))) continue; const k = bank.voice[id] ? id : `${id}@0`; assert.ok(bank.voice[k] && existsSync(new URL(`assets/audio/voice/${k}.m4a`, root)), id); }
 });

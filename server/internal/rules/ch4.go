@@ -44,6 +44,7 @@ type ch4State struct {
 	Lever  float32 // 0 to 1
 	Alone  float32
 	Seen   bool    // the empty one is there
+	Close  bool    // and has been seen near
 	Gap    float32 // metres from our tail to it
 	Grace  float32
 	Miss   int

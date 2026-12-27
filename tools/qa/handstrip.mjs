@@ -1,6 +1,6 @@
 // Раскадровка движений рук: каждое движение вместе с входом из покоя и возвратом, по 16 кадров, и числом — рывки и рукав у самых глаз. Ловит то, чего не видно на отдельных кадрах.
 //   tools/qa/gpu.sh people --run 'node tools/qa/handstrip.mjs [axe:4,axe:3,wood:26] [--size 1194x834]'   -> out/strip-1.jpg …
-// Пара — вещь:номер движения из proto (0 покой, 2 бег, 3 рубит, 4 бьёт, 5 берёт, 16 чинит, 22 лезет, 26 топит, 27 рычаг). Без вещи — «:5».
+// Пара — вещь:номер движения из proto (0 покой, 2 бег, 3 рубит, 4 бьёт, 5 берёт, 7 лежит, 8 поднимает, 16 чинит, 22 лезет, 26 топит, 27 рычаг). Без вещи — «:5».
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { launch, serve } from './page.mjs';
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, [w, h] = flag('size', '896x626').split('x').map(Number), out = flag('out', 'out');
@@ -12,7 +12,7 @@ await Promise.all(parts.map(async (part, n) => {
   await p.goto(`${srv.url}sandbox/art.html?m=wagon&eye=${flag('eye', '0,2.75,-1.2')}&at=${flag('at', '0,2.55,6')}&fov=66&still=1&q=high&dpr=1&t=0&hands=${items.join(',')}`); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 60000 }); await p.waitForTimeout(600);
   const r = await p.evaluate(async ({ part, w, h }) => {
     const { engine, hand } = globalThis.karpaty, cw = 400, ch = Math.round(cw * h / w), sheet = document.createElement('canvas'), COLS = 8; sheet.width = cw * COLS; sheet.height = part.length * (2 * ch + 24); const g = sheet.getContext('2d'); g.font = '17px system-ui'; const T = Math.tan(25 * Math.PI / 180), notes = [], V = engine.camera.position.constructor;
-    const DUR = { 3: 0.62, 4: 0.62, 5: 0.7, 16: 0.8, 22: 1.1, 26: 0.95, 27: 0.8, 2: 0.72 };
+    const DUR = { 3: 0.62, 4: 0.62, 5: 0.7, 16: 0.8, 22: 1.1, 26: 0.95, 27: 0.8, 2: 0.72, 8: 1.6, 7: 2 };
     for (const [k, { item, anim }] of part.entries()) {
       const run = (s) => { for (let i = 0; i < Math.round(s * 60); i++) hand.update(1 / 60); }; hand.setItem(item || null); hand.setState(0, 0); await new Promise((r) => setTimeout(r, 250)); run(1); hand.setState(anim, 0); // вещь приезжает не сразу
       const end = (DUR[anim] ?? 0.7) + 0.26, y0 = k * (2 * ch + 24); let shot = 0, was = null, vel = {}, worst = 0, when = 0, jerk = 0, jt = 0; const cam = engine.camera; engine.frame(0);
