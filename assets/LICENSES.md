@@ -21,7 +21,7 @@
 | `assets/fonts/ptmono.woff2` | Google Fonts, PT Mono, урезан | ParaType | OFL 1.1, `assets/fonts/ptmono-OFL.txt` |
 | `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
 | `assets/models/hands*` (кисть и предплечье) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`; ткань: Poly Haven [rough_linen](https://polyhaven.com/a/rough_linen), [knitted_fleece](https://polyhaven.com/a/knitted_fleece), [caban](https://polyhaven.com/a/caban) | Blender Studio, Poly Haven | CC0 |
-| `assets/models/faceless-lantern*` | тело: данные [MPFB2 v2.0.18](https://github.com/makehumancommunity/mpfb2) и MakeHuman system assets; фонарь: Poly Haven [Lantern_01](https://polyhaven.com/a/Lantern_01); ткань и кожа: [caban](https://polyhaven.com/a/caban), [knitted_fleece](https://polyhaven.com/a/knitted_fleece), [brown_leather](https://polyhaven.com/a/brown_leather) | MakeHuman Community, Poly Haven | CC0 |
+| `assets/models/faceless-lantern*` | тело: данные [MPFB2 v2.0.18](https://github.com/makehumancommunity/mpfb2) и MakeHuman system assets; фонарь: Poly Haven [Lantern_01](https://polyhaven.com/a/Lantern_01); ткань и кожа: [caban](https://polyhaven.com/a/caban), [brown_leather](https://polyhaven.com/a/brown_leather) | MakeHuman Community, Poly Haven | CC0 |
 | `world/ground-moss.webp` | polyhaven.com/a/forrest_ground_01 | Rob Tuytel | CC0 |
 | `world/ground-needles.webp` | polyhaven.com/a/forest_leaves_04 | Rob Tuytel | CC0 |
 | `world/ground-mud.webp` | polyhaven.com/a/forrest_sand_01 | Rob Tuytel | CC0 |
