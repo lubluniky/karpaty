@@ -115,7 +115,7 @@ func (r *Rules) danger() uint8 {
 }
 
 func (r *Rules) siege(dt float32) {
-	if r.s.Phase == proto.PhaseArrive || r.s.Done || r.scripted() {
+	if r.s.Phase == proto.PhaseArrive || r.s.Done {
 		return
 	}
 	a, d, now := &r.s.Night, &r.d.night, r.g.Now

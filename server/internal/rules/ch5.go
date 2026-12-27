@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"karpaty/internal/game"
+	"karpaty/internal/personal"
 	"karpaty/internal/proto"
 )
 
@@ -601,10 +602,17 @@ func (c *ch5) use(p *game.Player, e *game.Entity, obj int) bool {
 	return false
 }
 
-// letter opens the back of the ticket for one of them, as often as they like. The server knows
-// only that there is such a place: it never reads what is written there.
+// letter opens the back of the ticket for one of them, as often as they like. The words go straight
+// to their page: not into the state, the log or what is repeated after a lost connection.
 func (c *ch5) letter(p *game.Player) {
-	c.r.g.Note(p, "letter", map[string]any{"personal": "letter"})
+	var l personal.Letter
+	if c.r.Letter != nil {
+		l = c.r.Letter()
+	}
+	if l.Text == nil {
+		l.Text = []string{}
+	}
+	c.r.g.Note(p, "letter", l)
 	c.r.log("letter", p)
 }
 
