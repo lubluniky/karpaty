@@ -72,6 +72,8 @@ if (!only.length || only.includes('forks')) {
 if (only.includes('next')) {
   const r = await new Rig('down').start(), no = [], ch = (p) => p.evaluate(() => (globalThis.karpaty.game.placed && globalThis.karpaty.world ? globalThis.karpaty.net.state.chapter : 0));
   await r.b.evaluate(() => { const g = globalThis.karpaty, t = [...g.net.state.entities.values()].find((e) => e.typeName === 'throttle'); setInterval(() => { if (g.net.state.chapter === 4 && !g.net.state.train.throttle) g.net.act({ do: 14, id: t.id, n: 100 }); }, 2000); });
+  // Каждый кадр главы 5 с первого: сколько вызовов и треугольников, и сколько подряд выше потолка (150 и 400 тыс.).
+  for (const p of [r.a, r.b]) await p.evaluate(() => { const l = (globalThis.f5 = []); let t0 = 0; const f = () => { const g = globalThis.karpaty, s = g?.engine?.stats; if (g?.net.state.chapter === 5 && s) { const t = performance.now(); t0 ||= t; if (t - t0 < 25000) l.push([Math.round(t - t0), s.calls, Math.round(s.tris / 1000), +!!g.game.placed, +!!g.ui.busy]); } requestAnimationFrame(f); }; requestAnimationFrame(f); });
   if (!(await until(async () => (await ch(r.a)) === 5 && (await ch(r.b)) === 5, 200000))) no.push('глава 5 не началась'); else {
     await until(() => r.a.evaluate(() => !globalThis.karpaty.ui.busy), 60000); await sleep(3000);
     const at = (p) => p.evaluate(() => { const h = globalThis.karpaty.game.hero; return [h.frame, +h.x.toFixed(2), +h.z.toFixed(2), h.sit ?? 0]; }), was = [await at(r.a), await at(r.b)]; console.log(`   проснулись ${JSON.stringify(was)}, загрузка закрыта`); await r.a.screenshot({ path: `${out}/next-1.jpg`, quality: 88 });
@@ -80,6 +82,8 @@ if (only.includes('next')) {
     // Рывки: длиннейшие кадры за десять секунд взгляда на очередь.
     const slow = await r.a.evaluate(() => new Promise((ok) => { const G = WebGL2RenderingContext.prototype, n3 = { texStorage2D: 0, texStorage3D: 0, linkProgram: 0 }; for (const k of Object.keys(n3)) { const was = G[k]; G[k] = function (...a) { n3[k]++; return was.apply(this, a); }; } const l = [], g = globalThis.karpaty, end = performance.now() + 10000; let t = performance.now(); const f = (n) => { l.push(n - t); t = n; g.game.hero.yaw += 0.02; if (n < end) requestAnimationFrame(f); else { l.sort((a, b) => b - a); ok({ mid: Math.round(l[l.length >> 1]), top: l.slice(0, 5).map(Math.round), n: l.length, n3 }); } }; requestAnimationFrame(f); })); console.log(`   кадров ${slow.n}, медиана ${slow.mid} мс, самые долгие кадры, мс: ${slow.top.join(', ')}; за это время ${JSON.stringify(slow.n3)}`); await r.a.screenshot({ path: `${out}/next-2.jpg`, quality: 88 });
   }
+  for (const [i, p] of [r.a, r.b].entries()) { const l = await p.evaluate(() => globalThis.f5), top = (k) => l.reduce((m, f) => (f[k] > m[k] ? f : m), l[0] ?? [0, 0, 0, 0, 0]), over = l.filter((f) => f[1] > 150 || f[2] > 400), run = over.length ? over.at(-1)[0] - over[0][0] : 0;
+    console.log(`   ${'АБ'[i]}: первые 25 с главы 5, кадров ${l.length}; больше всего вызовов ${JSON.stringify(top(1))}, треугольников ${JSON.stringify(top(2))} [мс, вызовы, тыс., стоит, занавес]; выше потолка ${over.length} кадров за ${run} мс: ${JSON.stringify(over.slice(0, 6))}`); }
   if (r.bad.length) no.push(r.bad[0]); await r.stop(); if (no.length) bad++; console.log(`${no.length ? 'НЕТ' : 'да '} из четвёртой в последнюю: ${no.join('; ') || 'началась, ноги идут'}`);
 }
 for (const [s, w] of jobs) {
