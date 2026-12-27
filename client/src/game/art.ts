@@ -35,6 +35,8 @@ export interface Art {
 }
 export interface Audio {
   unlock(): void;
+  /** После первого кадра: фоново догрузить редкие звуки и реплики главы. */
+  warmup?(chapter?: number): void;
   listener(x: number, y: number, z: number, yaw: number): void;
   play(name: string, pos?: Vector3, volume?: number): void;
   scene(name: string, amount?: number): void;

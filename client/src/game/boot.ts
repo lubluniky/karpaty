@@ -98,7 +98,7 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
     const last = engine.post; if (createPost) { engine.post = createPost({ air: (w as World & { air?: unknown }).air }); last?.dispose?.(); bright(ui.settings.brightness); } setMood?.(engine, `ch${n}`, 1);
     app.world = w; engine.add(w); ui.loading(0.8, 'ui.loading.world');
     if (fake) (net as FakeNet).bind(w); else net.setWorld(w.data.rail, TRAIN.frames, (x, z) => w.height(x, z));
-    if (old) await rehearse(engine, game!, art, n); game!.setWorld(w); if (old && up) show();
+    if (old) await rehearse(engine, game!, art, n); game!.setWorld(w); if (old) { audio.warmup?.(n); if (up) show(); }
   };
   net.on('chapter', () => { if (!up) return; const n = net.state.chapter; busy = busy.then(() => enter(n)).catch((e: unknown) => { console.error('глава не загрузилась', e); ui.loading(1, 'ui.loading.failed'); comeBack('load'); }); });
   do await enter(net.state.chapter || 1); while (chapter !== (net.state.chapter || 1)); // сохранение дальше первой главы: глава приходит, пока грузим
@@ -108,7 +108,7 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   engine.add({ update(dt) { if (!blind.on && card.isContextLost()) blind.lose(); blind.frame(); art.updateArt(dt, engine.camera); if (up && game!.world && bare !== waits()) show(); ui.update(dt); } }); engine.add(new Guard(game, net, { reload: () => leave('guard') }));
   await rehearse(engine, game, art, chapter);
   for (const t of earlyTex.splice(0)) t.release();
-  show(); if (net.state.chapter && net.state.chapter !== chapter) { busy = enter(net.state.chapter); await busy; }
+  show(); audio.warmup?.(chapter); if (net.state.chapter && net.state.chapter !== chapter) { busy = enter(net.state.chapter); await busy; }
 
   document.addEventListener('visibilitychange', () => { (audio as Audio & { pause?: (on: boolean) => void }).pause?.(document.hidden); });
   if (o.auto) {
