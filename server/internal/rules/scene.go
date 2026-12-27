@@ -432,6 +432,7 @@ func (r *Rules) notice(dt float32, fight bool) {
 	if !standing && !fight && r.s.Engine.V > 4 && r.g.Now > a.Free+25 {
 		r.vira("talk", nil)
 	}
+	r.murmur(fight)
 }
 
 // speak gives the air to the next one.

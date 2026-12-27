@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[4]
 D, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 PAT = sys.argv[3] if len(sys.argv) > 3 else '*'
 MODEL = sys.argv[4] if len(sys.argv) > 4 else 'google/gemini-4-neon'
-V = json.loads((ROOT / 'data/voice.json').read_text())
+V = json.loads(Path(next((a[8:] for a in sys.argv if a.startswith('--voice=')), ROOT / 'data/voice.json')).read_text())
 TXT = {q['id']: q['text'] for q in V['lines']}
 ASK = '''Ти — коректор української озвучки. Нижче записи коротких реплік, кожен під номером. Тексту я тобі не показую.
 Для кожного запиши: "t" — дослівно, що чуєш, українською, наголошену голосну в кожному слові з двох і більше складів познач ВЕЛИКОЮ;
