@@ -18,12 +18,16 @@ import type { Want } from './want.ts';
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank';
 const REACH = 2.5, IMPACT = 0.42;
 /** Насколько крупно вещь ловится лучом, метры. */
-const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, look: 0.35, sign: 0.35, speaker: 0.35, place1: 0.45 };
-const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', look: 'use', sign: 'use', speaker: 'use', place1: 'use' };
+const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, look: 0.35, sign: 0.35, speaker: 0.35, place1: 0.45, ticket_wall: 0.7, edges5: 0.35 };
+const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', look: 'use', sign: 'use', speaker: 'use', place1: 'use', ticket_wall: 'use', edges5: 'use', look5: 'use', cup5: 'use', chair5: 'use', place5: 'use', search5: 'use' };
 /** На это только смотрят: уступает любой вещи, с которой есть дело. */
-const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker']);
+const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker', 'look5']);
 /** Косинус 50°: что дальше от взгляда, то за плечом. */
 const LOOK = 0.64;
+/** Модель сдвинута от своей точки: рука целит не в пол под точкой, а в саму вещь. Вверх и вперёд по yaw, метры. */
+const LEAN: Record<string, readonly [number, number]> = { ticket_wall: [1.3, -0.5], edges5: [0.8, 0.65], place5: [1.56, -0.45], chair5: [0.5, 0] };
+/** Люди главы 5: рядом с ними рука не ждёт драки. */
+const CALM: ReadonlySet<string> = new Set(['vira', 'loner']);
 const BARE = new Set(['firebox', 'throttle', 'brake', 'whistle']);
 /** Пока ждут ответа по рации, эти рычаги молчат: второй стоит рядом и видит не то. */
 const LEVERS: ReadonlySet<string> = new Set(['stoke', 'throttle', 'brake', 'whistle', 'fill', 'door']);
@@ -111,14 +115,15 @@ export class Reach {
       if (deed === 'pick') { // точка на самой вещи, на любой её части: топор длинный, шар вокруг середины его концов не накрывает. Вещь задания видна из-за плеча напарника
         const t = touch(v, o, d, 0.02 + this.assist * 0.3); if (t > 0 && t < REACH && (t < wall || asked)) { const q = t * 0.12 - (asked ? 2 : 0); if (q < best) { best = q; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); } continue; }
       }
-      const x = v.x - o.x, y = v.y + up - o.y, z = v.z - o.z, t = x * d.x + y * d.y + z * d.z;
+      const lean = LEAN[v.name]; let vx = v.x, vz = v.z; if (lean) { up = lean[0]; vx += Math.sin(v.e.yaw) * lean[1]; vz += Math.cos(v.e.yaw) * lean[1]; }
+      const x = vx - o.x, y = v.y + up - o.y, z = vz - o.z, t = x * d.x + y * d.y + z * d.z;
       if (deed === 'revive') { // лежит у ног: поднимаем, даже если смотрят поверх него
         const l = Math.hypot(x, z), a = x * d.x + z * d.z, f = Math.hypot(d.x, d.z); if (best > -3 && l < 1.8 && Math.abs(y) < 2 && (l < 0.6 || a > LOOK * l * f)) { best = -3; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); continue; }
       } else if (t * t < LOOK * LOOK * (x * x + y * y + z * z)) continue; // за плечом и сбоку не предлагаем
       if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive' && v.name !== 'place1')) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
       const score = off / lim + t * 0.12 + (deed === 'revive' ? -4 : deed === 'sit' || IDLE.has(v.name) ? 1 : 0) - (asked ? 1.2 : 0); // вещь на лавке важнее лавки
-      if (score < best) { best = score; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); }
+      if (score < best) { best = score; this.set(deed, v); this.spot.set(vx, v.y + up, vz); }
     }
     // Рычаги есть в самом вагоне: если сервер не завёл их существами, берём место из данных.
     const fit = car(h.frame)?.fittings, pose = poses[h.frame];
@@ -205,7 +210,7 @@ export class Reach {
   private foe(eyes: Eyes, reach: number, cone: number): Seen | null {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list; let best: Seen | null = null, score = 1e9;
     for (let i = 0; i < list.length; i++) {
-      const v = list[i]!; if (v.kind !== Kind.monster || (v.anim & 127) === Anim.die) continue;
+      const v = list[i]!; if (v.kind !== Kind.monster || (v.anim & 127) === Anim.die || CALM.has(v.name)) continue;
       const x = v.x + v.sx - o.x, y = v.y + 1.1 - o.y, z = v.z + v.sz - o.z, t = Math.hypot(x, y, z); if (t > reach) continue;
       const c = (x * d.x + y * d.y + z * d.z) / Math.max(t, 0.01); if (c < cone && t > 0.9) continue; const q = t * 0.2 + (1 - c) * 4; if (q < score) { score = q; best = v; }
     }
