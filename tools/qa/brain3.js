@@ -18,7 +18,8 @@
   /** К вагону: из галереи сперва выйти в зал. */
   const home = (f, x, zz, near) => { if (!h.frame && off(h.at.x, h.at.z)[1] < -8.5 && !walk(-1)) return false; way = 0; return step(f, x, zz, near); };
   const seat = () => { const m = me(); return m && m.target && s.entities.get(m.target)?.typeName === 'bench' ? s.entities.get(m.target) : null; };
-  const stand = () => { const b = seat(); if (b) act({ do: Do.use, id: b.id }, 1); return !b; };
+  /** С лавки встают шагом в проход, кнопки для этого нет. */
+  const stand = () => { const b = seat(); if (b) step(2, 0, b.z, 0.1); return !b; };
   const benches = () => all().filter((e) => e.typeName === 'bench' && e.frame === 2);
   const drive = () => {
     if (!first) { home(2, 0, 1, 0.5); return; }
