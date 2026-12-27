@@ -216,7 +216,8 @@ try {
     await step('распилили ель вдвоём', async () => {
       const go = async (u, side) => { const m = await u.q('me'); if (m.frame === 3) { await walk(u, 0, 4.75, 0.25, 9000); await walk(u, side * 1.6, 4.75, 0.2, 3000); } else if (m.frame === 2) { await walk(u, 0, 4.75, 0.25, 9000); await walk(u, side * 1.6, 4.75, 0.2, 3000); } else if (m.frame === 1) { await walk(u, 0, -2, 0.25, 3000); await walk(u, side * 1.6, -2, 0.2, 3000); } await land(u); return (await u.q('me')).frame === 0; };
       const down = [await go(a, 1), await go(b, 1)], tree = await a.q('prop', 'fallen_tree'); if (!tree) return [false, 'ели нет'];
-      const near = async (u, dx) => { const m = await u.q('me'), k = 1.1; return walk(u, tree.wx + dx, tree.wz - k, 0.35, 20000); }; await both((u) => near(u, u === a ? -0.4 : 0.5)); let hits = 0, tries = 0; const deeds = new Set();
+      const near = async (u, dx) => { const m = await u.q('me'), k = 1.1; return walk(u, tree.wx + dx, tree.wz - k, 0.35, 20000); }; await both(async (u) => { const m = await u.q('me'), d = Math.hypot(m.wx - tree.wx, m.wz - tree.wz) || 1; await walk(u, tree.wx + (m.wx - tree.wx) / d * 5, tree.wz + (m.wz - tree.wz) / d * 5, 0.6, 15000); await u.q('look', tree.wx, tree.wy + 0.3, tree.wz); }); await sleep(300); await shots('8a-tree');
+      await both((u) => near(u, u === a ? -0.4 : 0.5)); let hits = 0, tries = 0; const deeds = new Set();
       const ok = await until(async () => {
         const v = await a.q('prop', 'fallen_tree'); if (!v) return true; hits += (await guard(a)) + (await guard(b));
         for (const u of [a, b]) { const m = await u.q('mate'), me = await u.q('me'); void m; if (me.saw) continue; await u.q('look', v.wx, v.wy + 0.3, v.wz); await sleep(80); const d = (await u.q('me')).deed; deeds.add(d); if (d === 'saw' && !(await u.q('sawing'))) { tries++; await u.use(true); await sleep(80); await u.use(false); } }
