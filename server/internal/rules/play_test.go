@@ -93,6 +93,19 @@ func TestStandGoRide(t *testing.T) {
 	if d := g.Now - from; r.tree != nil || d < 12 || d > 30 {
 		t.Fatalf("the tree took %.0f s", d)
 	}
+	n := 0
+	g.NearObjects(x.WX, x.WZ, 8, func(_ int, o *game.Object) bool {
+		if g.Map.ObjectTypes[o.Type] == "fallen" {
+			n++
+			if o.State != 1 {
+				t.Error("the tree is sawn, its trunk is still on the rails")
+			}
+		}
+		return true
+	})
+	if n != 1 {
+		t.Errorf("%d trunks at the stop", n)
+	}
 }
 
 // A window bears so much, boards bear more, and a broken door is mended with a plank.

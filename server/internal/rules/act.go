@@ -592,6 +592,16 @@ func (r *Rules) hasSaw(p *game.Player) bool {
 	return count(p.Self.Slots, r.d.saw) > 0 || m != nil && count(m.Self.Slots, r.d.saw) > 0 && between(p.Entity, m.Entity) < 6
 }
 
+// trunk shows or hides the tree across the rails: it is drawn by the world, ours is what one saws.
+func (r *Rules) trunk(x, z float32, state uint8) {
+	r.g.NearObjects(x, z, 8, func(i int, o *game.Object) bool {
+		if r.g.Map.ObjectTypes[o.Type] == "fallen" && o.State != state {
+			r.g.SetObject(i, state, 0)
+		}
+		return true
+	})
+}
+
 // sawing: two at the ends of one saw are three times as fast.
 func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 	if r.tree == nil || k.id != r.tree.ID {
@@ -614,6 +624,7 @@ func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 		return
 	}
 	r.emit(ev{what: proto.WhatBroke, src: p.ID, dst: r.tree.ID, typ: r.tree.Type, x: r.tree.WX, z: r.tree.WZ})
+	r.trunk(r.tree.WX, r.tree.WZ, 1)
 	r.g.Remove(r.tree)
 	r.tree = nil
 	for _, o := range r.g.Players {

@@ -206,6 +206,7 @@ func (r *Rules) begin() {
 			r.tree.R, r.tree.HP, r.tree.HPMax = 0.6, 100, 100
 			q := g.Map.Rail.At(s.S + 6)
 			r.tree.Yaw = float32(math.Atan2(float64(q[0]-p[0]), float64(q[2]-p[2])))
+			r.trunk(p[0], p[2], 0)
 		}
 	}
 	for _, p := range g.Players {
