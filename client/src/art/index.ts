@@ -1,5 +1,5 @@
 /** Единственная дверь в картинку: поезд, руки, люди, вещи, эффекты. Файла модели ещё нет — предмет пустой, preloadArt называет такие, игра ставит заглушку. */
-import { Group, type Camera, type Object3D, type PerspectiveCamera, type Vector3 } from 'three';
+import { Group, Vector3, type Camera, type Object3D, type PerspectiveCamera } from 'three';
 import { Actor } from './actor.ts';
 import { initAssets, model } from './assets.ts';
 import { getFx, makeBurst } from './fx/index.ts';
@@ -22,7 +22,8 @@ export async function preloadArt(kinds: string[]): Promise<string[]> {
   const ids = kinds.flatMap((k) => FILES[k] ?? [`props/${k}`]), got = await Promise.all(ids.map((i) => model(i).catch((e: unknown) => { console.error(`art: ${i}`, e); return null; }))); return ids.filter((_, i) => !got[i]);
 }
 const item = (id: string): Object3D => { const g = new Group(); g.name = id; void model(`props/${id}`).then((m) => { if (m) g.add(m.root.clone()); }); return g; };
-export const createTrain = (): TrainView => new Train();
+let train: Train | null = null;
+export const createTrain = (): TrainView => train = new Train();
 export const createHands = (): HandsView => new Hands(item);
 /** Чья куртка — цвет, чья фигура — модель; одно от другого не зависит, выбирают игроки. Куртка в модели серая, цвет даём тут. */
 const CLOTH: Record<Jacket, number> = { mustard: 0xc08a2a, navy: 0x2b3f63 };
@@ -38,4 +39,5 @@ export function createProp(kind: string, variant = 0): PropView {
 /** Вспышки: chop, spark, steam, splinter, glass, breath, dust, snow, rust, ash. Точка в настоящих координатах. */
 let blast: Fx['burst'] | null = null;
 export const fx: Fx = { burst(kind, pos, dir) { (blast ??= makeBurst(getFx()))(kind, pos, dir); } };
-export function updateArt(dt: number, camera: Camera): void { height = size?.() ?? height; getFx().update(dt, camera as PerspectiveCamera, height); }
+const eye = new Vector3();
+export function updateArt(dt: number, camera: Camera): void { train?.view(camera.getWorldPosition(eye)); height = size?.() ?? height; getFx().update(dt, camera as PerspectiveCamera, height); }
