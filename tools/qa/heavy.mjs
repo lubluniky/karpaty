@@ -56,6 +56,9 @@ if (!peak) { // обход со стоящим временем: числа вы
     console.log(`\n${size} @${dpr}: максимум ${top.calls} вызовов (${top.name}, ${top.yaw}°), в той же точке ${Math.round(top.tris / 1000)} тыс. треугольников, видеопамять ${top.mb} МБ; треугольников больше всего ${Math.round(t.tris / 1000)} тыс. (${t.name}, ${t.yaw}°)`);
     for (const n of Object.keys(PLACES)) { const l = mine.filter((r) => r.name === n); console.log(`  ${n.padEnd(14)} вызовы ${Math.min(...l.map((r) => r.calls))}–${Math.max(...l.map((r) => r.calls))}, до ${Math.round(Math.max(...l.map((r) => r.tris)) / 1000)} тыс.`); }
     const sum = owners.reduce((a, o) => a + o[1], 0); console.log(`  хозяева (${sum} вызовов):`); for (const [k, c, tr] of owners.slice(0, 40)) console.log(`    ${String(c).padStart(4)}  ${String(Math.round(tr / 1000)).padStart(4)} тыс.  ${k}`);
+    { // то же там, где больше всего треугольников: экран и тень отдельно
+      await stand(p, PLACES[t.name], t.yaw); await p.evaluate(() => globalThis.karpatyStep(6)); const heap = (await who(p)).sort((a, b) => b[2] - a[2]), shade = heap.filter(([k]) => k.endsWith('(тень)')), eye = heap.filter(([k]) => !k.endsWith('(тень)')), all = (l) => Math.round(l.reduce((a, o) => a + o[2], 0) / 1000); report[size].heap = { place: t.name, yaw: t.yaw, eye, shade };
+      console.log(`  треугольники, ${t.name}, ${t.yaw}°: экран ${all(eye)} тыс., тень ${all(shade)} тыс.`); for (const [n, l] of [['экран', eye], ['тень', shade]]) for (const [k, c, tr] of l.slice(0, 10)) console.log(`    ${n.padEnd(5)} ${(tr / 1000).toFixed(1).padStart(6)} тыс. ${String(c).padStart(3)} выз.  ${k.replace(' (тень)', '')}`); }
     for (const e of new Set(p.errors)) bad.push(`${size}: ${e.slice(0, 200)}`);
   } catch (e) { bad.push(`${size}: ${String(e).slice(0, 300)}`); } finally { await b.close(); } }));
 }
