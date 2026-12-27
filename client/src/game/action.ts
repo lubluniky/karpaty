@@ -72,6 +72,7 @@ export class Reach {
       case 'saw': return this.hold > 0 ? 'act.saw.on' : 'act.saw';
       case 'chop': return this.blunt ? 'act.chop.axe' : this.felled ? 'act.chop' : 'act.chop.hold';
       case 'door': return s && s.e.state & 2 ? 'act.door.close' : 'act.door.open';
+      case 'radio': return this.want.has('radio') ? 'act.radio' : 'act.radio.ask'; // ответили — дальше рацией спрашивают совета
       default: return `act.${this.deed}`;
     }
   }

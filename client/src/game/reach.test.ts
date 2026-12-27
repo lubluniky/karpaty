@@ -55,3 +55,4 @@ test('без пилы ствол на путях серый с любого ме
 });
 test('топка без дров серая и просит дрова', () => { for (const d of [1, 1.8, 2.4]) assert.deepEqual(look({ prop: 'firebox' }, d, [], { frame: 1 }), { key: 'msg.need_wood', off: true }); });
 test('ступени рядом важнее ели за ними', () => { assert.deepEqual(look({ object: 'spruce' }, 4, [], { step: true }), { key: 'act.board', off: false }); });
+test('рация: пока просит задание — «натиснути», потом «спитати Віру»', () => { const at = { frame: 1 }; assert.equal(key(look({ prop: 'radio' }, 1, [], { ...at, want: 'radio' })), 'act.radio'); assert.equal(key(look({ prop: 'radio' }, 1, [], at)), 'act.radio.ask'); });

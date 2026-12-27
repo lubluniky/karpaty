@@ -1,4 +1,5 @@
 /** Окна поверх игры: пауза, настройки, подсказка по управлению, яркость при первом запуске. Бумага та же, что у билета. */
+import { again } from '../net/again.ts';
 import { forget } from './resume.ts';
 import type { Net } from '../net/types.ts';
 import { Do } from '../net/proto.gen.ts';
@@ -52,7 +53,7 @@ export function createWindows(parent: Element, d: Deps): Windows {
     pause() {
       const b = paper(t('ui.pause'), false, 'pause'), m = el('nav', '', b), side = el('div', 'side', b), s = d.net.state;
       const go = (key: string, f: () => void, cls = '') => { const x = el('button', cls, m, t(key)); x.type = 'button'; x.onclick = f; };
-      go('ui.pause.go', () => api.back(), 'main'); go('ui.start.settings', () => api.open('settings')); go('ui.help', () => api.open('help')); go('ui.pause.exit', () => { forget(); location.reload(); });
+      go('ui.pause.go', () => api.back(), 'main'); go('ui.start.settings', () => api.open('settings')); go('ui.help', () => api.open('help')); go('ui.pause.exit', () => { forget(); again('exit'); });
       el('small', '', side, t('ui.pause.who')); const who = el('ul', '', side); const world = el('p', 'still', side), wait = el('p', 'both', side), now = el('div', 'now', side);
       live.push(() => {
         who.replaceChildren(...s.mates.map((x) => { const li = el('li', x.online ? '' : 'off'); el('b', '', li, nameOf(x)); el('span', '', li, x.online ? `${t('ui.ticket.seat')} ${x.hero ? 14 : 13}` : t('ui.pause.off')); return li; }));

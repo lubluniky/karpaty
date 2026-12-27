@@ -32,7 +32,7 @@ export class Sound {
   }
   dispose(): void { for (const f of this.off) f(); this.hiss?.stop(); }
   private play(name: string, p?: Spot, volume?: number): void { this.a.play(name, p as Vector3 | undefined, volume); }
-  private after(sec: number, f: () => void): void { this.later.push({ t: this.t + sec, f }); }
+  after(sec: number, f: () => void): void { this.later.push({ t: this.t + sec, f }); }
   /** Всё вокруг уходит на столько секунд. Остаётся то, что рядом, и голос. */
   private still(sec: number): void { this.hush = Math.max(this.hush, this.t + sec); }
 

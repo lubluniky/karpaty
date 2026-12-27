@@ -2,9 +2,6 @@
 Ноль в середине низа, у настенных в середине спинки, лицом +Z. Трубку держат рукой: ноль в хвате, раковинами к −Z, шнур вниз."""
 from lib import *; from car import floor; from items import pair; from PIL import ImageDraw
 from saloon import tone
-def hard(o):
-    """Грани не сглаживать: гранёное стекло должно ломать блик."""
-    m = o.modifiers.new("e", "EDGE_SPLIT"); m.split_angle = math.radians(20); bl.apply(o); return o
 def slab(nm, fn, nu, nv, off, layer, smooth=30):
     """Гнутая доска: лицо fn(u, v), изнанка сдвинута на off. bl.sheet сам выбирает, куда растить толщину, и лёгкая доска расходилась с подробной."""
     bm = bmesh.new(); off = Vector(off); A, B = ([[bm.verts.new(Vector(fn(i / nu, j / nv)) + d) for j in range(nv + 1)] for i in range(nu + 1)] for d in (Vector(), off))
@@ -15,10 +12,10 @@ def slab(nm, fn, nu, nv, off, layer, smooth=30):
         for i in (0, nu): bm.faces.new((A[i][j], A[i][j + 1], B[i][j + 1], B[i][j]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return bl.obj(nm, bm, layer, smooth=smooth)
 def cup5():
-    """Гранёный стакан в простом подстаканнике, чай налит, ложечки нет. Узел socket_steam над чаем."""
-    N = 12; H = .106
+    """Стакан в простом подстаканнике (на него смотрят в упор: 32 грани, сглажен), чай налит, ложечки нет. Узел socket_steam над чаем."""
+    H = .106
     def mk(h):
-        n = 48 if h else 20
+        n = 64 if h else 32
         return [bl.lathe("cup", [(0, .002), (.027, .002), (.035, 0), (.037, .003), (.0355, .007), (.0338, .010), (.0345, .015), (.0345, .056), (.0362, .059), (.0345, .062), (.0332, .061), (.0330, .010), (0, .009)], (0, 0, 0), "steel", n=n),
                 bl.pipe("ear", [(.034, .054, 0), (.052, .058, 0), (.066, .047, 0), (.062, .026, 0), (.048, .017, 0), (.034, .016, 0)], .0027, "steel", bend=.012, n=8 if h else 5),
                 bl.lathe("liq", [(0, .088), (.0288, .088), (.0296, .0886), (.0290, .012), (0, .012)], (0, 0, 0), "leather", n=n)]
@@ -26,7 +23,7 @@ def cup5():
         x, y, z = m.p.T; R = np.hypot(x, z); q = (R < .0300) & (y > .0105) & (y < .0890); m.color = np.where(q[:, None], np.array((.150, .083, .026), F) * (.70 + .5 * step(R, .01, .029))[:, None], sat(m.color, .3) * np.array((1.12, 1.06, .96), F)); band = ~q & (R > .0335) & (R < .0352) & (np.abs(np.abs(y - .0355) - .0165) < .0011); m.color[band] *= .55
         m.nt[q] = (.5, .5, 1); m.rough = np.where(q, .08, np.clip(m.rough * 1.15, .3, .7)); m.metal = np.where(q, 0, m.metal * .9); d = ~q * step(noise(m.p, 60, 4, 4) + (1 - m.ao) * .8, .1, .6); m.color = mix(m.color, m.color * np.array((.42, .37, .30), F), d * .8); m.rough = mix(m.rough, .7, d * .7); grime(m, .3 * (~q), f=60); m.nt[q] = (.5, .5, 1)
     it = pair("cup5", mk, .0012, g, sockets=dict(socket_steam=(0, .094, 0)), steam=[0, .094, 0]); it.density = 1.6
-    it.add("glass.tea", hard(bl.lathe("gt", [(0, .011), (.0298, .011), (.0318, .015), (.0330, H - .018), (.0322, H - .012), (.0326, H), (.0312, H), (.0308, .016)], (0, 0, 0), "steel", n=N))); return it
+    it.add("glass.tea", bl.lathe("gt", [(0, .011), (.0298, .011), (.0318, .015), (.0330, H - .018), (.0322, H - .012), (.0326, H), (.0312, H), (.0308, .016)], (0, 0, 0), "steel", n=32)); return it
 def handset():
     """Трубка путевого телефона: чёрный карболит, латунные кольца, витой шнур свисает вниз, его конец уходит в аппарат."""
     def mk(h):
@@ -68,7 +65,7 @@ def chair5():
         o.append(bl.box("af", (.31, .048, .018), (0, S - .044, D / 2 - .030), "planks", b(.002), grain="x"))
         for i, (y, w) in enumerate(((.585, .050), (.690, .050), (.815, .085))):
             def sl(u, v, y=y, w=w): a = u * 2 - 1; yy = y + (v - .5) * w; return a * .168, yy + (.012 * (1 - a * a) * v if w > .06 else 0), lean(yy) + .009 - .022 * (1 - a * a)
-            o.append(slab(f"sl{i}", sl, 30 if h else 6, 8 if h else 1, (0, 0, -.013), "planks"))
+            o.append(slab(f"sl{i}", sl, 30 if h else 6, 8 if h else 1, (0, 0, -.013), "veneer"))
         return o
     def g(m):
         x, y, z = m.p.T; tone(m, np.ones(len(x), bool), (.175, .098, .050), .35, 9); m.rough[:] = .58; m.metal[:] = 0; top = (m.n[:, 1] > .5) & (y > S - .03) & (y < S + .02)

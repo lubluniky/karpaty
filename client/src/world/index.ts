@@ -46,6 +46,7 @@ export function buildWorld(d: WorldData, b: Biome | null = null): World {
     objectPos(i, out) { out.x = d.x[i]!; out.y = d.y[i]!; out.z = d.z[i]!; },
     setObject(i, state, hp) { if (i >= 0 && i < d.count) { c.state[i] = state; flora.setObject(i, state, hp); } },
     hit(i, dx, dz) { flora.hit(i, dx, dz); },
+    fall: (i, out) => flora.fall(i, out),
     hide(type, on) { flora.hide(type, on); },
     point: (name) => d.points[name],
   };

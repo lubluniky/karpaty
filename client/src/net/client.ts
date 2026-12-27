@@ -1,4 +1,5 @@
 /** Связь с хостом: вход, снимки, сглаживание, возвращение после обрыва. Договор: types.ts. */
+import { again } from './again.ts';
 import { R, W } from './codec.ts';
 import * as P from './proto.gen.ts';
 import { carPose, newPose, toLocal, toWorld } from './rail.ts';
@@ -34,8 +35,7 @@ function reloaded(): boolean {
     if (sessionStorage.getItem('karpaty.reload') === BUILD) return false;
     sessionStorage.setItem('karpaty.reload', BUILD);
   } catch { return false; }
-  location.reload();
-  return true;
+  return again('build');
 }
 
 export class NetClient implements Net {
@@ -147,7 +147,7 @@ export class NetClient implements Net {
     ws.onmessage = (m: MessageEvent<ArrayBuffer>) => {
       if (this.ws !== ws) return;
       this.heard = performance.now();
-      try { this.take(m.data, this.heard); } catch (e) { console.warn('сеть: непонятное сообщение', e); this.again(); }
+      try { this.take(m.data, this.heard); } catch (e) { console.warn('сеть: непонятное сообщение', e instanceof RangeError ? e.message : (e as Error)?.name); this.again(); } // текст чужой ошибки не печатаем: JSON.parse вкладывает в него кусок записки
     };
     // Хост ещё не поднялся: не ждать четырёх секунд тишины, если о закрытии не скажут отдельно.
     ws.onerror = () => { if (this.ws === ws && ws.readyState !== 1) this.again(); };
