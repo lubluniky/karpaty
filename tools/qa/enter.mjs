@@ -4,6 +4,7 @@
 // --heal 90 сколько секунд ждать, что игра починит себя сама после поломки;
 // --only оба,дважды  выбрать случаи; --chapter 2 сразу с этой главы; --size 1194x834 --dpr 1 --q low; --shot — снимок каждого, а не только сломанного.
 // Код 1: кто-то без места, не в вагоне, камера не на герое, взгляд не слушается, показали лес вместо загрузки, страховка не помогла или в консоли ошибка.
+import { NO_POLL } from './chrome.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -11,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch } from './page.mjs';
 import { ours } from './host.mjs';
+import { guard } from './alive.mjs';
 
 /** имя: first/second — сколько мс игрок медлит с билетом; twice — жмёт дважды; hide — страница свёрнута, пока грузится; hold — модели приходят через столько мс; after — что случилось потом. */
 const CASES = {
@@ -74,7 +76,7 @@ let code = 0, good = 0, hurried = 0, entered = 0;
 for (const [n, [name, c]] of list.entries()) {
   const t0 = Date.now(), port = await free(), host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(tmp, `s${n}.json`), '-quiet', '-new', ...(flag('chapter') ? ['-chapter', flag('chapter')] : [])], { stdio: 'ignore' }), url = `http://127.0.0.1:${port}/?q=${flag('q', 'low')}&dpr=${dpr}`, who = (i) => (i ? 'второй' : 'первый');
   await ours(host, port);
-  const b = await launch(), errors = [[], []], notes = [], bad = []; let early = false, extra = '';
+  const b = guard(await launch()), errors = [[], []], notes = [], bad = []; let early = false, extra = '';
   try {
     const two = await Promise.all([0, 1].map(async (i) => {
       const x = await b.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: true, isMobile: true }), p = await x.newPage(); await p.addInitScript(spy);

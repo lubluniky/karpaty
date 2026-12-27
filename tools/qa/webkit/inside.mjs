@@ -7,7 +7,7 @@ import { dirname, extname, join, normalize } from 'node:path';
 import { chromium, webkit } from 'playwright';
 
 const plan = JSON.parse(readFileSync('plan.json', 'utf8')), probe = readFileSync('probe.js', 'utf8'), out = 'out'; mkdirSync(out, { recursive: true });
-for (const [tree, files] of Object.entries(JSON.parse(readFileSync('files.json', 'utf8')))) { for (const [f, h] of Object.entries(files)) { const to = join('trees', tree, f); mkdirSync(dirname(to), { recursive: true }); linkSync(join('blobs', h), to); } if (!existsSync(join('trees', tree, 'data/personal.json'))) writeFileSync(join('trees', tree, 'data/personal.json'), '{}'); }
+for (const [tree, files] of Object.entries(JSON.parse(readFileSync('files.json', 'utf8')))) { for (const [f, h] of Object.entries(files)) { const to = join('trees', tree, f); mkdirSync(dirname(to), { recursive: true }); linkSync(join('blobs', h), to); } }
 const t0 = Date.now(), say = (...a) => console.error(`${((Date.now() - t0) / 1000).toFixed(0)}с`, ...a);
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4' };
 // У каждой копии свой порт: страницы просят /assets от корня, как на настоящем хосте.

@@ -173,3 +173,50 @@ func TestStateSaysWhere(t *testing.T) {
 		t.Errorf("not all of it has happened: %v", seen)
 	}
 }
+
+// Thrown off the train by an axe or by the light, it lies where it fell for more than a second:
+// no walking backwards while it still sits in the snow.
+func TestTheThrownOffLies(t *testing.T) {
+	for _, how := range []string{"window", "roof", "light"} {
+		g, r := newGame(t, 1)
+		quiet(r)
+		r.s.T, r.s.Lone = r.stopDef().Quiet+60, 99
+		a := g.Enter("a", 0)
+		tick(t, g, 0.1)
+		hero(a).Off = how != "light"
+		e := r.appear(modeCome, 0, 0)
+		if r.grab(e, mon(e), 2); how == "roof" {
+			g.SetFrame(e, 2, 0.6, 3.55, 0)
+			r.become(e, modeRoof)
+		}
+		m := mon(e)
+		if m.Knocks = 0; how == "light" {
+			g.Put(a, 2, 0, 1.05, e.Z)
+			for range 5 * game.Rate {
+				quiet(r)
+				m.Cool = 1
+				if r.look(a.Entity, e.WX, e.WZ); e.Frame == 0 {
+					break
+				}
+				tick(t, g, 0.05)
+			}
+			hero(a).Off = true
+		} else {
+			r.wound(e, 1, a)
+		}
+		if e.Frame != 0 || e.Anim&127 != proto.AnimStunned {
+			t.Fatalf("%s: car %d, anim %d", how, e.Frame, e.Anim&127)
+		}
+		x, z, lay := e.X, e.Z, 0
+		for ; lay < 3*game.Rate && e.Anim&127 == proto.AnimStunned; lay++ {
+			if hyp(e.X-x, e.Z-z) > 0.05 {
+				t.Fatalf("%s: it slid %.2f m in %.2f s", how, hyp(e.X-x, e.Z-z), float64(lay)/game.Rate)
+			}
+			quiet(r)
+			tick(t, g, 0.05)
+		}
+		if s := float64(lay) / game.Rate; s < 1.1 || s > 1.5 {
+			t.Errorf("%s: it lay %.2f s", how, s)
+		}
+	}
+}

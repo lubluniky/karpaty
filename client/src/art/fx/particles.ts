@@ -31,10 +31,11 @@ export const LOOKS = {
   /** Пар изо рта на морозе. */
   breath: { cell: CELL.smokeA, cells: 2, g: 0.10, drag: 2.6, turb: 0.06, wind: 0.5, size: [0.030, 0.30], spin: 0.4, a: ['#d8dde2', 1], glow: 0.06, alpha: 0.15, fade: [0.15, 0.8], life: [0.9, 1.7], lit: 1 },
 /** холод от тающего безбілетника: стелется, фонарём не вспыхивает */
-  cold: { cell: CELL.smokeA, cells: 2, g: -0.03, drag: 2.2, turb: 0.10, wind: 0.4, size: [0.10, 0.44], spin: 0.35, a: ['#5c6d80', 1], glow: 0, alpha: 0.085, fade: [0.25, 0.7], life: [0.9, 1.7], lit: 0.22 },
+  cold: { cell: CELL.smokeA, cells: 2, g: -0.03, drag: 2.2, turb: 0.10, wind: 0.4, size: [0.10, 0.44], spin: 0.35, a: ['#3c4754', 1], glow: 0, alpha: 0.085, fade: [0.25, 0.7], life: [0.9, 1.7], lit: 1 },
   dust: { cell: CELL.smokeA, cells: 2, g: -0.05, drag: 2.4, turb: 0.10, wind: 0.3, size: [0.06, 0.55], spin: 0.4, a: ['#5a5148', 1], glow: 0, alpha: 0.26, fade: [0.05, 0.85], life: [0.8, 2.0], lit: 1 },
   /** земля вздрогнула: сырой туман и сор клубом, светлее пыли, ночью видно на тёмной хвое */ haze: { cell: CELL.smokeA, cells: 2, g: -0.03, drag: 1.7, turb: 0.16, wind: 0.4, size: [0.35, 1.7], spin: 0.35, a: ['#9aa09a', 1], b: ['#7d8580', 1], glow: 0.05, alpha: 0.32, fade: [0.04, 0.6], life: [1.3, 2.6], lit: 1 },
   chip: { cell: CELL.chip, g: -9.8, drag: 0.5, size: [0.030, 0.030], spin: 14, flip: 16, a: ['#b48a58', 1], glow: 0, fade: [0.001, 0.12], life: [1.6, 2.8], lit: 1 },
+  /** опилки струйкой: светлые крупинки, в полёте чуть вытянуты */ crumb: { cell: CELL.soot, g: -9.8, drag: 1.6, size: [0.0021, 0.0021], stretch: 0.006, a: ['#cbb592', 1], glow: 0, fade: [0.001, 0.2], life: [0.5, 0.9], lit: 1.5 },
   bark: { cell: CELL.bark, g: -9.8, drag: 0.7, size: [0.026, 0.026], spin: 11, flip: 13, a: ['#4a382a', 1], glow: 0, fade: [0.001, 0.12], life: [1.6, 2.8], lit: 1 },
   shard: { cell: CELL.ice, g: -9.8, drag: 0.25, size: [0.022, 0.022], spin: 12, flip: 17, a: ['#c4d2d6', 1], glow: 0.25, alpha: 0.85, fade: [0.001, 0.15], life: [1.6, 3.0], lit: 1.6 },
   glint: { cell: CELL.ice, g: -9.8, drag: 0.25, size: [0.0065, 0.0045], flip: 21, a: ['#e8f0f2', 1.4], glow: 0.9, alpha: 0.9, fade: [0.001, 0.5], life: [0.5, 1.2], lit: 1.6, twinkle: 0.9 },
@@ -43,6 +44,8 @@ export const LOOKS = {
   flake: { cell: CELL.snow, g: -0.9, drag: 1.3, turb: 0.7, wind: 1, size: [0.016, 0.010], a: ['#dfe6ec', 1], glow: 0, alpha: 0.9, fade: [0.02, 0.4], life: [1.2, 2.8], lit: 1 },
   /** Искры из-под колёс и от удара по железу: летят камнем, отскакивают вниз. */
   grit: { cell: CELL.streak, g: -8.5, drag: 0.6, size: [0.0055, 0.002], stretch: 0.020, a: ['#ffdf9a', 12], b: ['#ff6a18', 4], glow: 1, fade: [0.001, 0.4], life: [0.25, 0.75], twinkle: 0.3 },
+  /** Капля с мокрого: летит вниз чертой, в свете блестит, сама не светится. */
+  drip: { cell: CELL.streak, g: -9.8, drag: 0.25, size: [0.005, 0.004], stretch: 0.009, a: ['#a3b4bd', 1.2], glow: 0.06, alpha: 0.6, fade: [0.02, 0.25], life: [0.45, 0.75], lit: 1 },
 } satisfies Record<string, Look>;
 
 export type Kind = keyof typeof LOOKS;

@@ -175,6 +175,7 @@
 .pad-use.on{opacity:1;color:#20160c;background:rgba(255,197,132,.90);border-color:transparent}
 .pad-use.on .ic{filter:none;stroke-width:1.9}
 .pad-use.off{color:rgba(255,255,255,.6);background:rgba(60,64,68,.72)}
+.hud.peace .pad-attack{display:none}
 .pad-attack{width:68px;height:68px;right:calc(var(--r) + 100px);bottom:calc(var(--b) + 26px)}
 .pad-crouch{width:54px;height:54px;right:calc(var(--r) + 22px);bottom:calc(var(--b) + 6px)}
 .pad-light{width:54px;height:54px;right:calc(var(--r) + 104px);bottom:calc(var(--b) + 116px)}
@@ -314,7 +315,7 @@
 .load-n{position:absolute;right:calc(max(var(--sr),1.4rem) + 5vw);bottom:calc(46% - 5.7em);font:700 1.15em/1.2 Mashynka,monospace;color:var(--lamp)}
 .load-long{position:absolute;left:calc(max(var(--sl),1.4rem) + 5vw);right:calc(max(var(--sr),1.4rem) + 5vw);bottom:calc(46% - 7.9em);margin:0;color:#aeb7b6;opacity:0;animation:load-long 1.2s 20s ease-out forwards}
 @keyframes load-long{to{opacity:1}}
-.load.stuck .way-run,.load.stuck .load-n,.load.stuck .load-long,.load.ready .load-long{display:none}
+.load.stuck .way-run,.load.stuck .load-n,.load.stuck .load-long,.load.ready .load-long,.load:has(>.go:not([hidden])) .load-rule{display:none}
 .load-rule{position:absolute;left:calc(max(var(--sl),1.4rem) + 5vw);right:5vw;bottom:calc(max(var(--sb),1em) + 4vh);margin:0;font:1.02em/1.35 Mashynka,monospace;color:#8f9a9d}
 .load .go{position:absolute;left:calc(max(var(--sl),1.4rem) + 5vw);bottom:calc(46% - 10.6em);width:13em;height:2.9em}
 

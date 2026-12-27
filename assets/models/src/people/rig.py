@@ -94,15 +94,16 @@ def livid(V, seed=5):
         o += w * sum(g[tuple(((i + d) % 32).T)] * np.prod(np.where(d, f, 1 - f), 1) for d in (np.array([a, b, c]) for a in (0, 1) for b in (0, 1) for c in (0, 1)))
     k = np.clip((o - .36) / .28, 0, 1)[:, None]; k = k * k * (3 - 2 * k); return (np.array([1., .90, .88]) * (1 - k) + np.array([.42, .53, .70]) * k).astype(np.float32)
 def shade(names, FA, PID, n, V, legs=.5):
-    """Множитель цвета по вершинам для COLOR_0.rgb: штаны вдвое темнее листа, иначе из-под пальто светится низ тела; на коже холодные пятна."""
+    """Множитель цвета по вершинам для COLOR_0.rgb: штаны вдвое темнее листа, иначе из-под пальто светится низ тела; подол пальто мокрый и тёмный; на коже холодные пятна."""
     a = np.ones((n, 3), np.float32)
     for i, k in enumerate(names):
         q = np.unique(FA[np.asarray(PID) == i])
         if k.startswith("leg"): a[q] = legs
+        if k.startswith("coat"): t = np.clip((.98 - np.asarray(V)[q, 1]) / .45, 0, 1); a[q] = (1 - .52 * t * t * (3 - 2 * t))[:, None]      # подол намок
         if k.startswith(("hand", "head")): a[q] = livid(np.asarray(V)[q])
     return a
 def order(names, FA, PID, n):
-    """Очередь таяния по вершинам для COLOR_0.a: кожа первой, пальто последним (client/src/art/actor.ts)."""
+    """Очередь таяния по вершинам для COLOR_0.a: кожа первой, пальто последним (client/src/art/actor.ts). У кистей 0,04: по нему шейдер отличает их от лица."""
     a = np.ones(n, np.float32)
-    for i, k in enumerate(names): a[np.unique(FA[np.asarray(PID) == i])] = 0. if k.startswith(("hand", "head")) else .3 if k.startswith(("scarf", "leg", "shoes", "shawl", "kepka")) else 1.
+    for i, k in enumerate(names): a[np.unique(FA[np.asarray(PID) == i])] = 0. if k.startswith("head") else .04 if k.startswith("hand") else .3 if k.startswith(("scarf", "leg", "shoes", "shawl", "kepka")) else 1.
     return a

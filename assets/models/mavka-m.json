@@ -1,28 +1,28 @@
 {
  "id": "mavka-m",
  "tris": [
-  12799,
-  4671,
-  1192
+  12153,
+  4416,
+  1114
  ],
  "parts": [
   {
-   "jacket": 3461,
+   "jacket": 2815,
    "body": 8817,
    "hair": 521
   },
   {
-   "jacket": 1258,
+   "jacket": 1003,
    "body": 3242,
    "hair": 171
   },
   {
-   "jacket": 380,
+   "jacket": 302,
    "body": 771,
    "hair": 41
   }
  ],
- "bytes": 242960,
+ "bytes": 231696,
  "clips": {
   "beckon": {
    "dur": 9.2,
@@ -46,6 +46,6 @@
   "bone": "pack"
  },
  "height": 1.79,
- "of": 1589060,
- "mate": "7da79ab764faa767"
+ "of": 1577856,
+ "mate": "4f04fee5ad8506d3"
 }

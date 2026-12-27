@@ -9,12 +9,14 @@ import { cellAt, heightAt, nearestS, parseWorld, railAt, railLength, type WorldD
 import { createBiome, readBiome, type Biome, type Place } from './biome/index.ts';
 import { createFlora } from './flora/index.ts';
 import { tint } from './flora/material.ts';
+import { createLisova } from './lisova.ts';
 import { createLitter } from './litter.ts';
 import { createPlaces } from './places/index.ts';
 import { createSky } from './sky/index.ts';
 import { createTerrain } from './terrain.ts';
 import { createThings } from './things.ts';
 import { createTrack } from './track/index.ts';
+import { lever } from './track/siding.ts';
 import { footing } from './track/footing.ts';
 import type { World } from './types.ts';
 import { createWeather } from './weather/index.ts';
@@ -31,10 +33,11 @@ export async function loadWorld(chapter: number): Promise<World> { const [d, b] 
 export function buildWorld(d: WorldData, b: Biome | null = null): World {
   const soil = (x: number, z: number) => heightAt(d, x, z), height = (x: number, z: number) => footing(d.rail, x, z, soil(x, z)), water = (x: number, z: number) => cellAt(d, d.depth, x, z) / 20;
   const c = createCollide(d), sky = createSky(), weather = createWeather({ height: soil, water }), air = createAir(), post = airPost(air);
-  const land = createTerrain(d), flora = createFlora(d), things = createThings(d, (x, z, y) => Math.max(c.floor(x, z, y), height(x, z))), parts: System[] = [land, createTrack(d), flora, things, createLitter(d, land.canopy), createPlaces(d.places, '/assets/'), sky, weather];
+  const land = createTerrain(d), flora = createFlora(d), things = createThings(d, (x, z, y) => Math.max(c.floor(x, z, y), height(x, z))), track = createTrack(d), parts: System[] = [land, track, flora, things, createLitter(d, land.canopy), createPlaces(d.places, '/assets/'), sky, weather];
   // Ночью зелень глохнет: числа из принятого кадра «лес».
   tint({ cap: new Color().setRGB(0.4, 0.34, 0.33), needle: new Color().setRGB(0.5, 0.53, 0.56) });
   const biome: Place | null = b && createBiome(b, d, { sky, weather, air }); if (biome) parts.push(biome);
+  if (d.chapter === 1) parts.push(createLisova(d));
   let engine: Engine | null = null;
   weather.set(Weather.rain, 0.6, 0);
   return {
@@ -48,6 +51,7 @@ export function buildWorld(d: WorldData, b: Biome | null = null): World {
     objectPos(i, out) { out.x = d.x[i]!; out.y = d.y[i]!; out.z = d.z[i]!; },
     setObject(i, state, hp) { if (i >= 0 && i < d.count) { c.state[i] = state; flora.setObject(i, state, hp); things.setObject(i, state, hp); } },
     hit(i, dx, dz) { flora.hit(i, dx, dz); },
+    prop(type, state) { if (type === 'lever') track.setSwitch('points', lever(state)); else if (type === 'signal') track.setSignal('semaphore1', state > 0); },
     fall: (i, out) => flora.fall(i, out),
     hide(type, on) { flora.hide(type, on); },
     point: (name) => d.points[name],

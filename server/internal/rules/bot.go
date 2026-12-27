@@ -3,6 +3,7 @@ package rules
 import (
 	"math"
 	"math/rand"
+	"slices"
 
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
@@ -54,6 +55,8 @@ type bot struct {
 	around  float64 // until then it goes around what is in the way
 	ax, az  float32
 	stepped uint32  // the tick of its last step
+	went    float32 // seconds on the way to the tree it has chosen
+	shun    []int   // trees it could not get to
 	cover   float32 // seconds it has stayed outside with the friend
 }
 
@@ -656,7 +659,7 @@ func (b *bot) cut() {
 		}
 		g.NearObjects(tx, tz, far, func(i int, o *game.Object) bool {
 			d := r.kinds[o.Type]
-			if o.State != 0 || d == nil || d.gives != r.d.wood {
+			if o.State != 0 || d == nil || d.gives != r.d.wood || slices.Contains(b.shun, i) {
 				return true
 			}
 			side := float32(0)
@@ -668,11 +671,16 @@ func (b *bot) cut() {
 			}
 			return true
 		})
-		b.think = g.Now + 1.5*(1.5-b.skill)
+		b.think, b.went = g.Now+1.5*(1.5-b.skill), 0
+		return
+	}
+	if b.went += 1.0 / game.Rate; b.went > 40 { // it stands behind water or a bank: another one
+		b.shun, b.target = append(b.shun, b.target), -1
 		return
 	}
 	o := &g.Objects[b.target]
 	if b.step(0, o.X, o.Z, o.R+1.3, false) {
+		b.went = 0
 		r.look(p.Entity, o.X, o.Z)
 		if hero(p).cool <= 0 {
 			b.do(proto.Act{Do: proto.DoWork, Has: proto.ActHasObj, Obj: uint16(b.target)})

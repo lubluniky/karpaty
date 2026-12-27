@@ -57,12 +57,14 @@ def guard_log():
         m.color = np.where(pap[:, None], c, m.color); m.rough = np.where(pap, .93, m.rough); m.metal[:] = 0; m.nt[up] = m.nt[up] * .4 + np.array((.3, .3, .6), F); tip = pc & (x > .1185); m.color[pc] = np.array((.30, .10, .05), F) * (.8 + .4 * lum(m.color[pc]) / .3)[:, None]; m.color[pc & (x > .1150)] = (.50, .36, .20); m.color[tip] = (.05, .05, .055); grime(m, .35, f=12)
     it = pair("guard_log", mk, .004, g); it.S = 1024; return floor(it)
 def guard_keys():
-    """Доска с крючками: десять мест, все пустые, кроме одного: там два ключа на одном кольце."""
+    """Доска с крючками: десять мест, все пустые, кроме одного: там два ключа на одном кольце. Стоит на козлах: стена за ней неровная, пол на 1,45 м ниже нуля."""
     W, H = .52, .30; X = [-.200 + i * .100 for i in range(5)]; Yh = (.075, -.050); K = (X[3], Yh[0])
     def key(nm, a, L, h, bit):
         n = 12 if h else 6; o = [bl.pipe(f"{nm}b", [(.0135 * math.sin(t), -.0135 + .0135 * math.cos(t), 0) for t in np.linspace(0, 2 * np.pi, 21 if h else 9)], .0024, "iron", raw=True, n=n if h else 4), bl.cyl(f"{nm}s", (0, -.026, 0), (0, -L, 0), .0030, "iron", n=n if h else 5, bevel=0), bl.cyl(f"{nm}c", (0, -.029, 0), (0, -.0325, 0), .0048, "iron", n=n if h else 5, bevel=0)] + [bl.box(f"{nm}t{i}", (.013 - .004 * (i == 1) * bit, .0045, .0026), (.0075, -L + .004 + i * .0065, 0), "iron", .0003) for i in range(3)]; q = bl.join(nm + str(h), o); q.data.transform(Matrix.Rotation(math.radians(a), 4, "Y")); return move(q, (K[0] + .001 * bit, K[1] - .052, .026 + .005 * bit))
     def mk(h):
-        o = [bl.box("bd", (W, H, .018), (0, 0, .009), "veneer", .004, grain="x")]
+        o = [bl.box("bd", (W, H, .018), (0, 0, .009), "veneer", .004, grain="x")]; b = .003 if h else 0
+        for s in (-1, 1): o += [bl.box(f"st{s}", (.045, 1.64, .040), (s * .185, -.685, -.022), "veneer", b, grain="y"), bl.box(f"ft{s}", (.050, .045, .40), (s * .185, -1.445, -.020), "veneer", b, grain="z"), bl.box(f"br{s}", (.022, .40, .030), (s * .185, -1.27, .075), "veneer", b, grain="y", rot=(-28, 0, 0))]
+        o.append(bl.box("cr", (.40, .060, .020), (0, -.98, -.052), "veneer", b, grain="x"))
         for x in X:
             for y in Yh: o.append(bl.pipe(f"h{x}{y}", [(x, y + .004, .016), (x, y + .002, .034), (x, y - .012, .040), (x, y - .016, .050), (x, y - .006, .054)], .0024, "brass", bend=.006, n=8 if h else 3))
         o.append(bl.pipe("rg", [(K[0] + .021 * math.sin(t), K[1] - .035 + .021 * math.cos(t), .044 - .012 * (1 - math.cos(t)) * .5) for t in np.linspace(0, 2 * np.pi, 33 if h else 13)], .0014, "steel", raw=True, n=8 if h else 3)); o += [key("ka", 13, .088, h, 0), key("kb", -11, .074, h, 1)]
@@ -73,8 +75,9 @@ def guard_keys():
         bd = (m.p[:, 2] < .0186) & (m.metal < .5); fr = bd & (m.n[:, 2] > .5); L = lum(m.color); c = np.array((.20, .135, .085), F)[None] * np.clip(L / max(.02, float(L[bd].mean())), .5, 1.5)[:, None]; m.color = np.where(bd[:, None], c, m.color); m.rough = np.where(bd, .6, m.rough); t = dg(m.p[:, 0], m.p[:, 1]) * fr * np.clip(1 + noise(m.p, 50, 4, 3) * 1.2, .3, 1); m.color = mix(m.color, np.array((.62, .57, .44), F), t)
         for x in X:      # тени от ключей, что висели годами: краска под ними темнее
             for y in Yh: s_ = step(np.abs(m.p[:, 0] - x - .002), .013, .006) * step(np.abs(m.p[:, 1] - y + .055), .040, .030) * fr; m.color = mix(m.color, m.color * .62, s_ * .8)
-        rusty(m, .55, 60, .0, .35, only=(~bd).astype(F)); worn(m, .35, (.36, .27, .17), .6); grime(m, .4, f=16)
-    it = pair("guard_keys", mk, .003, g, keys=[round(K[0], 3), round(K[1] - .06, 3), .035]); it.S = 1024; it.density = 1.; return it
+        rusty(m, .55, 60, .0, .35, only=(~bd).astype(F)); worn(m, .35, (.36, .27, .17), .6); grime(m, .4, f=16); m.color *= (1 - .55 * step(-m.p[:, 1], .95, 1.45))[:, None]
+    def fix(p): q = p.copy(); k = (p[:, 2] < -5e-4) | (p[:, 1] < -.16); q[k] *= (.45, .14, .45); return q      # стойкам хватит малой доли точек, доска с номерами остаётся резкой
+    it = pair("guard_keys", mk, .003, g, keys=[round(K[0], 3), round(K[1] - .06, 3), .035]); it.S = 1024; it.density = 1.; it.uvfix = fix; return it
 def guard_table():
     """Стол караулки 1,10 x 0,66, верх на 0,765: доски, ящик, круги от кружек. Лицом (ящиком) +Z."""
     from saloon import tone

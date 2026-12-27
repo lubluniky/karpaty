@@ -10,7 +10,7 @@
     "dodge": 0.35, "dodgeCost": 25, "dodgeCooldown": 0.9, "hurtGrace": 0.6, "hurtBusy": 2
   },
   "down": {
-    "revive": 3, "reviveReach": 1.9, "hp": 45, "wakeAt": 60, "wakeHp": 40,
+    "revive": 3, "reviveReach": 2.3, "hp": 45, "wakeAt": 60, "wakeHp": 40,
     "secondWind": 1, "secondWindWait": 4, "secondWindHp": 50,
     "restartWait": 4, "restartHp": 80, "ease": 0.85, "easeMin": 0.5,
     "back": 3, "missing": 600

@@ -33,6 +33,12 @@ def photo(i):
     cl = Image.new("L", im.size, 0); ImageDraw.Draw(cl).rectangle((b, b, w * k - b, h * k - b), fill=255); a = np.asarray(im).astype(float) / 255; C = np.asarray(cl)[..., None] / 255.; F = np.asarray(fig.filter(ImageFilter.GaussianBlur(2.2 * k)))[..., None] / 255. * C; P = np.asarray(face.filter(ImageFilter.GaussianBlur(3.6 * k)))[..., None] / 255. * C; a = a * (1 - F * .62); a = a * (1 - P * .95) + np.array([.80, .72, .56]) * P * .95
     y, x = np.mgrid[0:h * k, 0:w * k] / float(h * k); st = np.clip(np.sin(x * 9 + i) * np.sin(y * 7 + i * 2) + .2, 0, 1)[..., None]; a = a * (1 - .25 * st) + np.array([.70, .60, .42]) * .25 * st; a *= 1 - .25 * np.clip(q.random((h * k, w * k, 1)) - .6, 0, 1); im = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).resize((w, h), Image.LANCZOS).convert("RGBA"); o = Image.new("RGBA", (S, S), (150, 128, 96, 0)); o.paste(im, (16, 2)); d = ImageDraw.Draw(o); d.ellipse((61, 6, 67, 12), fill=(52, 46, 42, 255)); return o
 BIG = (0, 512, 272, 192)
+BACKS = {"ticket_left": (288, 512, 192, 192), "ticket_right": (496, 512, 192, 192)}      # обороты пары игроков, крупнее: на них смотрят в упор
+def back(side):
+    """Оборот половинки без строк, в полтора раза светлее, чем в руке: лежит в тени под окном. Линия разрыва та же, что у билета в руке. Лицо зеркально, поэтому столбец x оборота — это W − x лица."""
+    ticket.tear = tears(0); q = 192 / TW * 2; ticket.PX = q; h, w = int(70 * q), int(71 * q); a = np.asarray(ticket.maps()[side]["color"]).astype(float)[4:4 + h, 520:520 + w] / 255; x0 = ticket.span(side, 1)[0]
+    X = 124 - ((np.arange(w) + .5) / q + x0); Y = 70 - (np.arange(h) + .5) / q; t = ticket.tear(Y); m = (X[None] < t[:, None]) if side == "ticket_left" else (X[None] > t[:, None]); e = np.hypot(np.minimum(X, 124 - X)[None], np.minimum(Y, 70 - Y)[:, None]); m = m & (e > .8)
+    c = np.zeros((384, 384, 3)); c[:] = a.mean((0, 1)); c[4:4 + h, :w] = a[:380]; k = np.zeros((384, 384)); k[4:4 + h, :w] = m[:380]; z = (192, 192); im = Image.fromarray((np.clip(c * 1.5, 0, 1) * 255).astype(np.uint8)).resize(z, Image.LANCZOS).convert("RGBA"); im.putalpha(Image.fromarray((k * 255).astype(np.uint8)).resize(z, Image.LANCZOS)); return im
 def pair():
     """Большой снимок: двое со спины на краю перрона, рельсы уходят к свету. Нарисован, никто не настоящий."""
     q = np.random.default_rng(155); k = 4; w, h = BIG[2] * k, BIG[3] * k; b = 9 * k; y, x = np.mgrid[0:h, 0:w].astype(float); X, Y = (x - w * .60) / h, y / h; hor = .47
@@ -65,6 +71,7 @@ def atlas():
     A = Image.new("RGBA", (W, H)); T = [half(*k) for k in KINDS] + [photo(i) for i in range(6)] + [spare(0), spare(1)]
     for i, t in enumerate(T): A.paste(t, (i % 6 * S, i // 6 * S))
     A.paste(pair(), BIG[:2])
+    for k, b in BACKS.items(): A.paste(back(k), b[:2])
     os.makedirs(OUT, exist_ok=True); A.save(OUT + "ticket_wall-paper.png"); return A
 class Paper:
     """Бумажки: по две полосы, верх приколот, низ отстаёт."""
@@ -74,6 +81,12 @@ class Paper:
         for j, (v, z) in enumerate(((0, .0), (.5, curl * .25), (1, curl))):
             for e in (0, 1): x, y = (u[0] + (u[1] - u[0]) * e - .5) * w, (.5 - v) * h; s.P.append(np.asarray(c, float) + M @ np.array([x * ca - y * sa, x * sa + y * ca, z * (1.25 if e else .8)])); n = n0 + up * curl / h * (j * .9); s.N.append(n / np.linalg.norm(n)); s.UV.append(((x0 + 1 + (tw - 2) * (u[0] + (u[1] - u[0]) * e)) / W, 1 - (y0 + 1 + (th - 2) * v) / H)); s.K.append((order, 0))
         s.F += [(k, k + 2, k + 3, k + 1), (k + 2, k + 4, k + 5, k + 3)]
+    def flat(s, box, c, w, h, a, M, z, nx=8, ny=7):
+        """Лист сеткой: z(u, v) — насколько он отстал от стола."""
+        k = len(s.P); ca, sa = math.cos(a), math.sin(a); f = lambda u, v: np.array([(u - .5) * w * ca - (.5 - v) * h * sa, (u - .5) * w * sa + (.5 - v) * h * ca, z(u, v)]); d = 1e-3
+        for j in range(ny + 1):
+            for i in range(nx + 1): u, v = i / nx, j / ny; n = np.cross(f(u + d, v) - f(u - d, v), f(u, v - d) - f(u, v + d)); s.P.append(np.asarray(c, float) + M @ f(u, v)); s.N.append(M @ (n / np.linalg.norm(n))); s.UV.append(((box[0] + 1 + (box[2] - 2) * u) / W, 1 - (box[1] + 1 + (box[3] - 2) * v) / H)); s.K.append((0, 0))
+        s.F += [(q, q + nx + 1, q + nx + 2, q + 1) for j in range(ny) for i in range(nx) for q in [k + j * (nx + 1) + i]]
     def build(s, name, parent=None):
         P, N = np.array(s.P), np.array(s.N); me = bpy.data.meshes.new(name); me.from_pydata(np.c_[P[:, 0], -P[:, 2], P[:, 1]].tolist(), [], s.F); li = np.empty(len(me.loops), np.int64); me.loops.foreach_get("vertex_index", li); [me.uv_layers.new(name=n).data.foreach_set("uv", np.array(v, np.float32)[li].ravel()) for n, v in (("UV0", s.UV), ("UV1", s.K))]; me.normals_split_custom_set_from_vertices(np.c_[N[:, 0], -N[:, 2], N[:, 1]].tolist()); me.materials.append(bpy.data.materials.get("glass") or bpy.data.materials.new("glass")); o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); o.parent = parent; print(name, len(s.F) * 2, "тр."); return o
 E_ = 128 / Q / 1000                                                                                       # плитка целиком, м
@@ -84,7 +97,7 @@ def half_at(P, tile, c, order=0., a=None, d=None, curl=None):
 def empty(name): o = bpy.data.objects.new(name, None); bpy.context.scene.collection.objects.link(o); return o
 def export(name, info):
     raw = f"{scans.TMP}/{name}-raw.glb"; bpy.ops.object.select_all(action="SELECT"); bpy.ops.export_scene.gltf(filepath=raw, use_selection=True, export_format="GLB", export_yup=True, export_apply=True, export_animations=False, export_materials="EXPORT", export_lights=False)
-    r = subprocess.run([scans.KIT + "/gltfpack", "-i", raw, "-o", OUT + name + ".glb", "-kn", "-km", "-ke", "-kv", "-cc", "-vp", "16", "-vtf", "-vn", "8"], capture_output=True, text=True); print(r.stderr[-300:]); cut = {"map": "props/ticket_wall-paper", "rough": .92, "color": 0xa89f92}                                             # под фонарём с метра белая бумага выгорает
+    r = subprocess.run([scans.KIT + "/gltfpack", "-i", raw, "-o", OUT + name + ".glb", "-kn", "-km", "-ke", "-kv", "-cc", "-vp", "16", "-vtf", "-vn", "8"], capture_output=True, text=True); print(r.stderr[-300:]); cut = {"map": "props/ticket_wall-paper", "rough": .92, "color": 0xc8e6ff}                                             # холодная: под жёлтой лампой комнаты тёплая бумага выходит кирпичной
     json.dump({"id": name, "layers": "train", "tris": {o.name: len(o.data.polygons) * 2 for o in bpy.data.objects if o.type == "MESH"}, "lights": [], "mv": {}, "cut": {"glass.tw": cut}, **info}, open(OUT + name + ".json", "w"), ensure_ascii=False, indent=1); print("готово", name, os.path.getsize(OUT + name + ".glb"))
 def wall():
     bl.reset(); A = Paper(); own = []
@@ -110,5 +123,11 @@ def edges():
     for t, g in ((2, -.010), (3, .010)):
         left = t == 2; off = (-.062 + .0355) if left else (-.062 + .0885); P.put(t, c + M @ np.array([off * 1.5 + g, .004, .0012]), E_ * 1.5, E_ * 1.5, 0, .0015, M=M)                # в полтора раза крупнее билета: край читают с 1,5 м
     P.build("glass.tw_1"); export("edges5", {})
+def table():
+    """Пара на столике вагона, сложена край к краю, оборотом вверх. Ноль — на столешнице посреди билета, верх билета к −x (читают из прохода)."""
+    bl.reset(); P = Paper(); M = np.array([[0, -1., 0], [0, 0, 1], [-1, 0, 0]]); g = 1.2; e = TW * g / 1000
+    for side, sg, a in (("ticket_left", 1, .022), ("ticket_right", -1, -.030)):      # на обороте левая лежит справа
+        P.flat(BACKS[side], M @ np.array([sg * (.0265 * g + .0018), .0012 * sg, 0]), e, e, a, M, lambda u, v, sg=sg: .0007 + .0042 * max(0, (u if sg > 0 else 1 - u) - .45) ** 2 * (1.6 - v) * 2 + .0011 * math.sin(v * 5 + sg) ** 2)
+    P.build("glass.tw_1"); export("table5", {})
 if __name__ == "__main__":
-    atlas(); K, env = scans.ktx(); subprocess.run([K, "create", "--format", "R8G8B8A8_SRGB", "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "230", OUT + "ticket_wall-paper.png", OUT + "ticket_wall-paper.ktx2"], env=env, check=True); print("ktx2", os.path.getsize(OUT + "ticket_wall-paper.ktx2")); wall(); edges(); place()
+    atlas(); K, env = scans.ktx(); subprocess.run([K, "create", "--format", "R8G8B8A8_SRGB", "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "230", OUT + "ticket_wall-paper.png", OUT + "ticket_wall-paper.ktx2"], env=env, check=True); print("ktx2", os.path.getsize(OUT + "ticket_wall-paper.ktx2")); wall(); edges(); place(); table()
