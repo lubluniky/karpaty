@@ -44,5 +44,6 @@
  "act.crank": "Крутить",
  "act.fit": "Поставить рукоять",
  "act.mend": "Починить рукоять",
- "ui.radio.controller": "Контролёр"
+ "ui.radio.controller": "Контролёр",
+ "act.nailgun": "Собрать гвоздомёт"
 }

@@ -25,7 +25,7 @@ export async function serve(dist = join(root, 'dist')) {
 let told = false;
 export async function launch({ gpu = false } = {}) {
   const { chromium } = await import('playwright');
-  const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist', '--js-flags=--expose-gc'] });
+  const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist', '--js-flags=--expose-gc', ...(process.env.CHROME_LOG ? ['--enable-logging=stderr'] : [])] });
   if (gpu) {
     const p = await b.newPage(), card = await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), i = g?.getExtension('WEBGL_debug_renderer_info'); return i ? String(g.getParameter(i.UNMASKED_RENDERER_WEBGL)) : 'нет WebGL2'; }); await p.close();
     if (!told) { told = true; console.log('RENDERER', card); }

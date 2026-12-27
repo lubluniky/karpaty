@@ -4,13 +4,16 @@ import type { Engine } from '../engine/types.ts';
 import { shared } from '../engine/shared.ts';
 import type { Net } from '../net/types.ts';
 import type { Beings, Seen } from './beings.ts';
+import { chief } from '../ui/goal.ts';
 import { ease } from './math.ts';
 import { CARS, car, toWorld, type Pose } from './train.ts';
 
 interface StepDef { do: string; item?: string; what?: string }
 const L = { x: 0, y: 0, z: 0 };
 const NONE: readonly string[] = [], BOOK = new Map<string, readonly (readonly string[])[]>();
-const names = (s: StepDef): readonly string[] => s.do === 'take' ? (s.what === 'ticket' ? ['ticket_left', 'ticket_right'] : [s.item ?? s.what ?? '']) : s.do === 'use' ? [s.what ?? ''] : s.do === 'craft' ? ['workbench'] : s.do === 'stoke' ? ['firebox'] : s.do === 'clear' ? ['saw', 'fallen_tree'] : s.do === 'gather' ? ['+gather'] : s.do === 'aboard' ? ['+aboard'] : NONE;
+/** Событие главы: чем его делают. Чего здесь нет, то не вещь: лом стоит в самой карте, на него ведёт метка. */
+const EVENT: Record<string, readonly string[] | undefined> = { stub: ['crank_broken'], crank: ['workbench'], fitted: ['winch'], gate: ['winch'] };
+const names = (s: StepDef): readonly string[] => s.do === 'take' ? (s.what === 'ticket' ? ['ticket_left', 'ticket_right'] : [s.item ?? s.what ?? '']) : s.do === 'use' ? [s.what ?? ''] : s.do === 'craft' ? ['workbench'] : s.do === 'stoke' ? ['firebox'] : s.do === 'clear' ? ['saw', 'fallen_tree'] : s.do === 'gather' ? ['+gather'] : s.do === 'aboard' ? ['+aboard'] : s.do === 'event' ? EVENT[s.what ?? ''] ?? NONE : NONE;
 for (const [path, list] of Object.entries(import.meta.glob('../../../data/chapters/ch*.json', { eager: true, import: 'quests' }) as Record<string, { id: string; steps: StepDef[] }[] | undefined>)) for (const q of list ?? []) BOOK.set(`${/ch\d+/.exec(path)![0]}.${q.id}`, q.steps.map(names));
 
 export class Want {
@@ -19,7 +22,7 @@ export class Want {
   /** Список заданий приходит целиком и редко: разбираем, только когда он новый. */
   update(): void {
     const s = this.net.state; if (s.quests === this.from) return; this.from = s.quests; this.list = NONE; this.hero = s.entities.get(s.me)?.type ?? 0;
-    for (let i = 0; i < s.quests.length; i++) { const q = s.quests[i]!; if (q.done) continue; this.list = BOOK.get(q.id)?.[q.step] ?? NONE; break; }
+    const q = chief(s.quests); if (q) this.list = BOOK.get(q.id)?.[q.step] ?? NONE;
   }
   has(name: string): boolean {
     for (let i = 0; i < this.list.length; i++) if (this.list[i] === name) return name !== (this.hero ? 'ticket_left' : 'ticket_right'); // чужая половина билета не наша забота

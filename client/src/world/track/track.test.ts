@@ -79,7 +79,8 @@ for (const n of chapters) test(`глава ${n}: весь путь свобод�
   assert.deepEqual(low, []);
 });
 for (const n of chapters) for (const at of real(n).places) test(`глава ${n}: постройка ${at.id} не задевает поезд`, async (t) => {
-  const d = real(n), v = await shape(new URL(`../../../../assets/world/places/${at.id}.glb`, import.meta.url)), c = Math.cos(at.yaw), s = Math.sin(at.yaw);
+  const d = real(n), at0 = new URL('../../../../assets/world/places/', import.meta.url), model = (JSON.parse(readFileSync(new URL(`${at.id}.json`, at0), 'utf8')) as { model?: string }).model ?? at.id; // дома посёлка — одна модель на всех
+  const v = await shape(new URL(`${model}.glb`, at0)), c = Math.cos(at.yaw), s = Math.sin(at.yaw);
   const b = nearest(d, (hit) => { for (let i = 0; i < v.length; i += 3) hit(at.x + c * v[i]! + s * v[i + 2]!, at.y + v[i + 1]!, at.z - s * v[i]! + c * v[i + 2]!); });
   t.diagnostic(`до борта ${(b.side - SIDE).toFixed(2)} м (s=${b.s.toFixed(0)}, y=${b.y.toFixed(2)})`);
   // Настил платформы ниже пола вагона, с него шагают в дверь: ему нужна только щель. Сейчас она 3 см.

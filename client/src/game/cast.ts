@@ -20,6 +20,8 @@ export async function rehearse(e: Engine, g: Game, art: Art, n: number): Promise
     const kinds = new Set([...upto(PROPS, n).filter((k) => !BARE.has(k)), ...Object.keys(ITEMS), ...Object.keys(BUILDS).filter((k) => !BUILDS[k]!.fixed && ((BUILDS[k] as { chapter?: number }).chapter ?? 1) <= n)]);
     for (const k of kinds) { const v = art.createProp(k); props.push(v); stage.add(v.root); }
     if (art.createHeld) held.push(art.createHeld('iron')); for (const k of Object.keys(ITEMS)) { if (art.createHeld) held.push(art.createHeld(k)); else { const v = art.createProp(k); props.push(v); held.push(v.root); } }
+    // Существа поздних глав приезжают только к своей главе; без модели репетировать нечего.
+    await art.preloadArt(upto(MONSTERS as unknown as Record<string, { chapter?: number }>, n).filter((k) => k !== 'passenger'));
     g.beings.warm('passenger', CROWD); for (const k of upto(MONSTERS as unknown as Record<string, { chapter?: number }>, n)) g.beings.warm(k, 1);
     g.beings.warmMates(); g.beings.stage(stage); g.roll.stage(stage); stage.add(g.bench.pile());
     shown = n;

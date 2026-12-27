@@ -26,6 +26,7 @@ import { car, toWorld } from './train.ts';
 import { Sound } from './sound.ts';
 import { Rolling } from './trainview.ts';
 import { Glint, Want } from './want.ts';
+import { Wares } from './wares.ts';
 
 /** Рычаги кабины: какая деталь модели отвечает за дело. */
 const LEVER: Record<string, string> = { throttle: 'mv.regulator', brake: 'mv.brake', whistle: 'mv.whistle' };
@@ -44,13 +45,13 @@ export class Game implements System {
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private sky = -1; private readonly breath: Breath; private hatch = 1; private told = false;
-  private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
+  private readonly want: Want; private readonly glint: Glint; private readonly wares: Wares; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
-    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.beings = new Beings(engine, net, art, this.roll); this.want = new Want(net); this.glint = new Glint(engine); this.reach = new Reach(net, ui, this.beings, this.want); this.hands = new Hands(engine, art); this.carry = new Carry(this.beings, this.hands); this.bench = new Bench(art, this.roll, (p) => { this.sound.saw(p); });
+    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.beings = new Beings(engine, net, art, this.roll); this.want = new Want(net); this.glint = new Glint(engine); this.wares = new Wares(engine, art); this.reach = new Reach(net, ui, this.beings, this.want); this.hands = new Hands(engine, art); this.carry = new Carry(this.beings, this.hands); this.bench = new Bench(art, this.roll, (p) => { this.sound.saw(p); });
     this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.hand = true; this.torch.soft = 0.7;
     this.hint = new Lamp(engine); this.hint.color = 0xffd9a0; this.hint.range = 0.75;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffe9cb, angle: 0.4, soft: 0.7, range: 95, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
@@ -72,7 +73,7 @@ export class Game implements System {
         if (this.hero.frame === q.frame && this.roll.saloons.get(q.frame)?.figure(q.window, q.sec)) this.haunt = q.frame;
       }),
       net.on('link', () => { if (net.state.link !== 'open') this.told = false; }), net.on('chapter', () => { this.told = false; }),
-      net.on('object', (i: number, st: number, hp: number) => { this.world?.setObject(i, st, hp); if (st === 1) this.feedback.felled(i); }),
+      net.on('object', (i: number, st: number, hp: number) => { this.world?.setObject(i, st, hp); this.wares.set(i, st, hp); if (st === 1) this.feedback.felled(i); }),
       net.on('place', (frame: number, x: number, y: number, z: number, yaw: number) => { this.placing = [frame, x, y, z, yaw]; }),
     );
   }
@@ -80,7 +81,7 @@ export class Game implements System {
   setWorld(w: World | null): void {
     this.breath.into((w as Skies | null)?.air ?? null); this.sky = -1;
     this.world = w; this.good.ok = false; this.feedback.world = w; this.sound.world = w; if (this.q.art.real?.('props/fallen_tree')) w?.hide?.('fallen'); // ель на путях рисует своя модель, лес уступает
-    if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
+    this.wares.into(w); if (w) for (const [i, o] of this.q.net.state.objects) { w.setObject(i, o.state, o.hp); this.wares.set(i, o.state, o.hp); } }
   /** Места для метки: с карты, а «дрова» — у ближайшего дерева. */
   private readonly wood = { x: 0, y: 0, z: 0, word: '' }; private spots: Record<string, { x: number; z: number; y?: number; word?: string } | undefined> = {}; private spotsOf: World | null = null;
   private places(me: NetEntity | undefined): Record<string, { x: number; z: number; y?: number; word?: string } | undefined> {
@@ -132,7 +133,7 @@ export class Game implements System {
     if ((this.astray = !h.sound)) return;
     this.eyes.kick = h.frame ? this.roll.jerk.tilt(h.frame) : 0; this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null); if ((this.astray = !Number.isFinite(this.eyes.pos.x + this.eyes.pos.y + this.eyes.pos.z + this.eyes.dir.x))) return;
     if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
-    this.fallen(dt); if (this.fresh > 0) this.waken(dt); this.beings.update(dt, h, w); this.want.update(); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
+    this.fallen(dt); if (this.fresh > 0) this.waken(dt); this.beings.update(dt, h, w); this.wares.update(dt); this.want.update(); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
     const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(this.reach.tool ?? item); this.hands.grab = this.goal(); this.hands.job = this.reach.job; this.hands.update(dt, h, this.eyes); this.carry.update(dt, e.camera); this.bench.update(dt, this.eyes.pos); this.whole = true; this.keep();
     const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); this.glint.update(dt, this.want, this.beings, h.frame, this.eyes.pos, s.frames); const far = this.glint.seen !== null && this.glint.seen.d2 < 30;
     if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); else if (far) { g.pos.copy(this.glint.pos).addScaledVector(this.eyes.dir, -0.2); g.pos.y += 0.26; } g.goal = lit && !far ? 0.55 : far ? 1.1 : 0; g.update(dt, 9);
@@ -210,7 +211,8 @@ export class Game implements System {
   private placeMate(e: Engine): Vector3 {
     const m = this.beings.mate, v = this.v; if (!m) return v.set(0, 0, 0); v.set(m.x, m.y + 2.05, m.z); const far = v.distanceTo(this.eyes.pos), down = (m.e.state & 2) !== 0, { x, y, z: edge } = this.screen(e, v);
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
-    const show = down || (edge ? far > 4 : far > 9); return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
+    // Пока рядом Мавка, метки нет ни над кем: она выдала бы, кто из двоих настоящий (docs/story/ch2-design.md).
+    const show = down || (!this.beings.has('mavka') && (edge ? far > 4 : far > 9)); return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
   }
-  dispose(): void { for (const f of this.off) f(); this.sound.dispose(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.bench.dispose(); this.glint.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
+  dispose(): void { for (const f of this.off) f(); this.sound.dispose(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.bench.dispose(); this.glint.dispose(); this.wares.into(null); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
 }
