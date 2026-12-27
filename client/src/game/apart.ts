@@ -9,7 +9,7 @@ import { ease, turn } from './math.ts';
 /** До лица и груди, метры; дальше MOST от места по правилам рисунок не бывает; STEP — шаг, м/с. */
 export const GAP = 0.8, MOST = 0.4, STEP = 1.6;
 /** Сколько ещё отступить, если голова или руки ушли вперёд: иначе в выпаде лицо окажется в камере. */
-const LEAN = 0.95, SPIN = 14, SIDES = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5, 3.1] as const, /** дальше этого от своей стороны не уходит, радианы */ ASIDE = 1, /** ближе этого стороны уже нет: глаза стоят в нём, годится любая */ CORE = 0.15, STAY = 9;
+const LEAN = 0.95, SPIN = 20, SIDES = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5, 3.1] as const, /** дальше этого от своей стороны не уходит, радианы */ ASIDE = 1, /** ближе этого стороны уже нет: глаза стоят в нём, годится любая */ CORE = 0.15, STAY = 9;
 /** Шаг тела до стены: из x, z на dx, dz. */
 export type Slide = (x: number, z: number, dx: number, dz: number, out: { x: number; z: number }) => void;
 const P = { x: 0, z: 0 };
@@ -25,7 +25,7 @@ export class Apart {
   update(dt: number, ex: number, ez: number, x: number, z: number, yaw: number, lean: number, slide: Slide): void {
     const dx = x - ex, dz = z - ez, d = Math.hypot(dx, dz), k = this.fresh ? 1 : ease(30, dt);
     // Игрок сам идёт в него — он пятится и обходит быстрее него, иначе шагом. Появился вплотную — встаёт сразу.
-    this.far = this.fresh ? MOST : STEP * dt + Math.min(0.3, Math.hypot(ex - this.px, ez - this.pz) * 1.5); this.px = ex; this.pz = ez; this.lx = this.x; this.lz = this.z;
+    this.far = this.fresh ? MOST : STEP * dt + Math.min(0.3, Math.hypot(ex - this.px, ez - this.pz) * 2); this.px = ex; this.pz = ez; this.lx = this.x; this.lz = this.z;
     // Сторона. Вплотную она скачет от каждого сантиметра, поэтому держим прошлую; прошлой нет — он пришёл оттуда, куда у него спина. Обходит глаза по дуге, а не сквозь них.
     const to = d < 0.12 ? (this.fresh ? yaw + Math.PI : this.dir) : Math.atan2(dx, dz), w = turn(this.dir, to), most = SPIN * dt, late = !this.fresh && Math.abs(w) > most; this.dir = late ? this.dir + Math.sign(w) * most : to;
     this.lean += (Math.min(LEAN, Math.max(0, lean)) - this.lean) * (this.fresh ? 1 : ease(35, dt)); const need = GAP + this.lean; let tx = 0, tz = 0;
@@ -47,9 +47,15 @@ export class Apart {
   /** Сдвиг sx, sz: не длиннее MOST, не дальше шага от прошлого кадра, не сквозь стену. */
   private go(x: number, z: number, sx: number, sz: number, slide: Slide): void {
     const l = Math.hypot(sx, sz); if (l > MOST) { sx *= MOST / l; sz *= MOST / l; }
-    const w = Math.hypot(sx - this.lx, sz - this.lz); if (w > this.far) { sx = this.lx + (sx - this.lx) * this.far / w; sz = this.lz + (sz - this.lz) * this.far / w; }
+    // Переходит вокруг своего места по дуге: по прямой прошёл бы через глаза того, кто бежит сквозь него.
+    const was = Math.hypot(this.lx, this.lz), now = Math.hypot(sx, sz), w = Math.hypot(sx - this.lx, sz - this.lz);
+    if (w > this.far) {
+      if (was > 0.15 && now > 0.15) { const from = Math.atan2(this.lx, this.lz), by = turn(from, Math.atan2(sx, sz)), most = this.far / was, a = from + Math.max(-most, Math.min(most, by)), r = was + Math.max(-this.far, Math.min(this.far, now - was)); sx = Math.sin(a) * r; sz = Math.cos(a) * r; }
+      else { sx = this.lx + (sx - this.lx) * this.far / w; sz = this.lz + (sz - this.lz) * this.far / w; }
+    }
     if (Math.hypot(sx, sz) < 1e-5) { this.x = this.z = 0; return; }
-    slide(x, z, sx, sz, P); this.x = P.x - x; this.z = P.z - z;
+    // Место по правилам в самой стене (порог, тендер): скольжение выбросило бы его через всю кабину.
+    slide(x, z, sx, sz, P); this.x = P.x - x; this.z = P.z - z; if (Math.hypot(this.x, this.z) > MOST + 0.05) { this.x = sx; this.z = sz; }
   }
   /** В P — место в стороне a от глаз на расстоянии far, насколько пускают стены и MOST. */
   private put(ex: number, ez: number, x: number, z: number, a: number, far: number, slide: Slide): void {

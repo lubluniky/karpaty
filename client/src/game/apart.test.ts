@@ -68,6 +68,6 @@ test('игрок бежит сквозь него: не влезает внут�
     const q = new Apart(); let was = 0, wz = 1, jump = 0, near = 9, first = true;
     for (let t = 0; t < 2; t += dt) { const ez = -2 + t * 3, lean = t > 0.4 && t < 0.9 ? 0.4 : 0; q.update(dt, 0, ez, off, 0, Math.PI, lean, open); const X = off + q.x, Z = q.z; near = Math.min(near, Math.hypot(X, Z - ez)); if (!first) jump = Math.max(jump, Math.hypot(X - was, Z - wz) / dt); was = X; wz = Z; first = false; }
     console.log(`насквозь, мимо на ${off}: подошвы ${near.toFixed(2)} м, рисунок до ${jump.toFixed(1)} м/с`);
-    assert.ok(near >= 0.15, `ближе всего ${near.toFixed(2)}`); assert.ok(jump < 7, `скорость рисунка ${jump.toFixed(1)} м/с`);
+    assert.ok(near >= 0.18, `ближе всего ${near.toFixed(2)}`); assert.ok(jump < 9, `скорость рисунка ${jump.toFixed(1)} м/с`);
   }
 });
