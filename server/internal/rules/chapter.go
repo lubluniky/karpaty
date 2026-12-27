@@ -82,7 +82,7 @@ func (r *Rules) checkQuests() {
 				}
 			}
 		}
-		if q.Until != "" && r.s.Fired[q.Until] {
+		if q.Until != "" && r.s.Fired[q.Until] || q.Loose && i+1 < len(r.ch.Quests) && r.did(i+1) {
 			s.Again, changed = true, true
 			r.finish(i)
 			continue
@@ -119,6 +119,13 @@ func (r *Rules) checkQuests() {
 	if changed {
 		r.showQuests()
 	}
+}
+
+// did: all of a quest is there although nobody asked for it yet.
+func (r *Rules) did(i int) bool {
+	q, s := &r.ch.Quests[i], r.s.Quests[i]
+	s.Step = len(q.Steps) - 1
+	return r.progress(&q.Steps[s.Step], &s) >= r.need(q, &s)
 }
 
 func (r *Rules) finish(i int) {
@@ -327,7 +334,8 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 				n++
 			}
 		}
-		return yes(n >= 2 || n > 0 && r.oneIsEnough(s))
+		// Nobody is held here for ever: the night does not begin before it.
+		return yes(n >= 2 || n > 0 && r.oneIsEnough(s) || s.T > 2*patience)
 	case "use":
 		switch st.What {
 		case "handbrake":

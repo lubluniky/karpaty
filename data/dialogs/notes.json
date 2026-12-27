@@ -34,6 +34,13 @@
    "point": "guard_book",
    "key": "note.ch1.guard",
    "title": "note.ch1.guard.title"
+  },
+  {
+   "id": "booth_log",
+   "chapter": 4,
+   "point": "booth_log",
+   "key": "note.ch4.booth",
+   "title": "note.ch4.booth.title"
   }
  ],
  "looks": [
