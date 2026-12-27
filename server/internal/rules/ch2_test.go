@@ -1,7 +1,6 @@
 package rules
 
 import (
-	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -1095,8 +1094,15 @@ func (f ready) Open(name string) (fs.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	was, now := fmt.Sprintf(`"draft": %v`, !f.draft), fmt.Sprintf(`"draft": %v`, f.draft)
-	return fstest.MapFS{name: {Data: bytes.Replace(raw, []byte(was), []byte(now), 1)}}.Open(name)
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	m["draft"] = json.RawMessage(fmt.Sprint(f.draft))
+	if raw, err = json.Marshal(m); err != nil {
+		return nil, err
+	}
+	return fstest.MapFS{name: {Data: raw}}.Open(name)
 }
 
 // The end of chapter 1 leads here with everything in the bags once the draft is off, and
