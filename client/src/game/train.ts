@@ -1,6 +1,6 @@
 /** Поезд как система отсчёта: размеры из data/train.json, перевод координат, столкновения внутри и снаружи. */
 import raw from '@data/train.json';
-import { clamp } from './math.ts';
+import { clamp, smooth } from './math.ts';
 
 export interface Pose { x: number; y: number; z: number; yaw: number; pitch: number }
 export interface V3 { x: number; y: number; z: number }
@@ -48,6 +48,14 @@ export const SOLID: readonly Float32Array[] = TRAIN.frames.map((f, k) => {
   return new Float32Array(l.flat());
 });
 export const BODY = 0.24;
+
+/** Где рисовать напарника в проходе. Герою у лавки можно встать в 0,28 м от середины, а плечо и рука шире: рукав входит в торец. Поэтому рисунок у самой лавки жмётся к середине, место по правилам прежнее. */
+export function aisle(f: number, x: number, z: number): number {
+  const l = SEATS[f - 1], a = Math.abs(x); if (!l || a <= SLIM || a > 0.5) return x; let k = 0;
+  for (let i = 0; i < l.length; i++) { const q = l[i]!; if (q.x * x > 0) k = Math.max(k, 1 - smooth(0.24, 0.62, Math.abs(z - q.z))); }
+  return x - Math.sign(x) * (a - SLIM) * k * (1 - smooth(0.32, 0.5, a));
+}
+const SLIM = 0.05;
 
 /** Узкие места: ось прохода (z или x), середина поперёк, где узкое начинается и кончается вдоль, на сколько телу можно сойти с середины. */
 interface Pass { z: boolean; mid: number; a: number; b: number; s: number }
@@ -125,3 +133,17 @@ export function pushOutside(poses: readonly Pose[], p: { x: number; z: number },
   return hit;
 }
 const L: V3 = { x: 0, y: 0, z: 0 }, G = { x: 0, z: 0 };
+
+/** Ось тела на лестнице от плоскости перекладин, м: на столько вперёд тянутся руки в клипе climb. */
+export const ARM = 0.28;
+/** За какую лестницу вагона f держится тот, кто полез из x, y, z. Внутренняя за торцевой стеной, с площадки до неё не достать; с крыши — та, чей верх ближе. */
+export function ladderAt(f: number, x: number, y: number, z: number): Ladder | null {
+  const d = car(f); if (!d) return null; const above = y > d.roof - 1; let best = 1e9, out: Ladder | null = null;
+  for (const q of d.ladders) { if (!above && Math.abs(z) < 4.3 !== (q.shaft !== undefined)) continue; const k = above ? Math.hypot(x - q.top[0], z - q.top[1]) : Math.hypot(x - q.x, z - q.z); if (k < best) { best = k; out = q; } }
+  return out;
+}
+/** Где стоит тело на лестнице и куда смотрит: внутри вагона под люком, снаружи — за торцом, лицом к вагону. */
+export function rungs(q: Ladder, out: { x: number; z: number; yaw: number }): void {
+  if (q.shaft) { out.x = q.shaft[0]; out.z = q.shaft[1]; out.yaw = Math.atan2(q.x - out.x, q.z - out.z); return; }
+  const s = Math.sign(q.z); out.x = q.x; out.z = q.z + s * ARM; out.yaw = s > 0 ? Math.PI : 0;
+}

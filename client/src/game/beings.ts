@@ -10,8 +10,9 @@ import { Bed } from './bed.ts';
 import { BUILDS } from './data.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
-import { ease, smooth, turn } from './math.ts';
-import { car, pushOutside, slideInside } from './train.ts';
+import { SEAT } from './camera.ts';
+import { clamp, ease, smooth, turn } from './math.ts';
+import { aisle, car, ladderAt, pushOutside, rungs, slideInside, type Ladder } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
 const UP = new Vector3(0, 1, 0);
@@ -22,6 +23,8 @@ export interface Seen {
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
   acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** насколько рисунок сдвинут от места по правилам, метры мира: вплотную к глазам никого не рисуем */ sx: number; sz: number; apart: Apart | null; near?: boolean; /** куда повёрнут рисунок: убитый падает, как стоял */ face?: number; head: (Object3D | undefined)[] | null; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
 }
+/** Сидящий от середины вагона: ближе — локоть в боковине лавки, дальше — плечо в стене, м. */
+const SIDE = 0.57, WINDOW = 0.88;
 const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки входит 60 поленьев: 6 мест по 10
 /** Взгляд и поворот этих ведёт сервер, и в них смысл: смотрят на Target, а не в камеру. Вплотную их отодвигаем, как напарника, но не поворачиваем. */
 const LED = new Set(['controller', 'switchman', 'vira', 'loner']);
@@ -100,14 +103,16 @@ export class Beings {
       const r = v.root;
       if (r) {
         if (v.frame !== e.frame) { v.frame = e.frame; (g ?? this.engine.world).add(r); }
-        if (g) r.position.set(e.x, e.y, e.z); else r.position.set(v.x, v.y, v.z);
+        if (g) r.position.set(v.partner ? e.x + (aisle(e.frame, e.x, e.z) - e.x) * this.bed.stands : e.x, e.y, e.z); else r.position.set(v.x, v.y, v.z);
         if (v.partner) this.bed.place(r, e, (e.state & 2) !== 0, e.frame ? null : world.height, dt, v.anim < 0); else r.rotation.y = e.yaw;
+        if (v.partner) { this.sitDown(r, e, dt, v.anim < 0); this.climb(r, e, dt, v.anim < 0); }
         if (v.actor) this.keepOff(v, r, g, h, world, dt);
       }
       if (v.actor) {
         const lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, lying = v.partner !== null && (e.state & 2) !== 0, a = lying ? Anim.down : e.anim & 127, seq = lying ? Anim.down : e.anim | e.animSeq << 8; // лежит тот, кто упал, что бы ни прислали о движении: вошёл заново, сохранение, запоздалый шаг
         const first = v.anim < 0; if (seq !== v.anim) { if (v.anim >= 0 && (v.anim & 127) === a) v.actor.setState(Anim.idle, 0); v.anim = seq; }
         if (!v.partner) { const m = v.actor as MonsterView; if (e.hp < v.hp) m.struck?.(); v.hp = e.hp; m.setCase?.((e.state & CASE) !== 0); m.mark?.(e.state, e.value); }
+        if (v.partner) this.mateItem(v, v.partner); // вещь раньше движения: иначе после топки на кадр включается ноша с поленом
         v.actor.setState(a, e.speed); if (first && a === Anim.down) v.actor.settle?.(); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
         const every = v.partner || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; if (v.near) this.keepFace(v, g); }
         v.way += e.speed * dt / (e.speed > 4 ? 1.35 : 0.8); const foot = Math.floor(v.way); if (foot !== v.foot) { v.foot = foot; if (far < 26) this.onFoot?.(v, e.speed > 4); }
@@ -137,7 +142,7 @@ export class Beings {
     const free = v.partner !== null || LED.has(v.name); v.near = false; if (v.partner && this.bed.on) { v.apart?.reset(); v.sx = v.sz = 0; return; } /* лежит и встаёт там, где лёг: его кладёт Bed */ const q = v.apart; r.rotation.x = a === Anim.die && q ? r.rotation.x * (1 - ease(6, dt)) : 0; r.rotation.z = a === Anim.die && q ? r.rotation.z * (1 - ease(6, dt)) : 0; if (a === Anim.die && q) { r.position.x += q.x; r.position.z += q.z; if (v.face !== undefined) r.rotation.y = v.face; v.near = dx * dx + dz * dz < 4; this.f = e.frame; this.w = world; this.y = v.y; return; } // падает там, где его ударили
     // Один в вагоне, другой на земле — между ними стена. Но кто спрыгивает, уже снаружи, хотя числится в вагоне.
     const off = dx * dx + dz * dz > 9 || ((h.frame === 0) !== (e.frame === 0) && Math.abs(h.frame ? h.x : e.x) < car(h.frame || e.frame)!.half - 0.1) || Math.abs(v.y - h.at.y) > 1.6 || v.name === 'deadtrain'
-      || (v.partner ? (e.state & 2) !== 0 || a === Anim.sit || a === Anim.down : a === Anim.die || (v.name === 'vira' && (e.state & 1) !== 0) || (v.name === 'passenger' && (e.state & BEYOND) !== 0));
+      || (v.partner ? (e.state & 2) !== 0 || a === Anim.sit || a === Anim.climb || a === Anim.down : a === Anim.die || (v.name === 'vira' && (e.state & 1) !== 0) || (v.name === 'passenger' && (e.state & BEYOND) !== 0));
     if (off) { if (q) { q.reset(); v.sx = v.sz = 0; } return; }
     const s = v.apart ??= new Apart(), p = this.p.copy(cam); if (g) p.applyMatrix4(this.inv.copy(g.matrix).invert()); const ex = p.x, ez = p.z, x = r.position.x, z = r.position.z;
     // Лицо и руки прошлого кадра: в выпаде они впереди подошв.
@@ -168,10 +173,30 @@ export class Beings {
     if (t) this.p.set(t.x, t.y + ((t.e.state & 16) !== 0 ? 1.15 : 1.62), t.z); else this.p.copy(this.engine.camera.position);
     if (g) this.p.applyMatrix4(this.inv.copy(g.matrix).invert()); this.p.sub(m.root.position).applyAxisAngle(UP, -e.yaw); m.look!(this.p);
   }
-  private mateLook(v: Seen, p: PartnerView, dt: number): void {
-    const e = v.e, down = (e.state & 2) !== 0, item = down ? 0 : e.state >> 8, light = (e.state & 1) !== 0; this.mate = v; // лежит: топор выпал, взгляд никуда
+  private sat = 0; private seatYaw = 0;
+  /** Сидит: место на лавке сервер называет по самой спинке, рисуем его впереди неё и не в боковине. Тело смотрит, как лавка, и за взглядом доворачивает немного. */
+  private sitDown(r: Object3D, e: NetEntity, dt: number, first: boolean): void {
+    const on = (e.anim & 127) === Anim.sit && (e.state & 2) === 0, seat = on && e.target ? this.net.state.entities.get(e.target) : undefined; if (seat) this.seatYaw = seat.yaw; else if (on && this.sat === 0) this.seatYaw = e.yaw;
+    this.sat = first ? (on ? 1 : 0) : this.sat + ((on ? 1 : 0) - this.sat) * ease(8, dt); const k = this.sat; if (k < 0.004) { this.sat = 0; return; }
+    const y = this.seatYaw, x = Math.sign(e.x) * clamp(Math.abs(e.x), SIDE, WINDOW); r.position.x += (x - e.x + Math.sin(y) * SEAT) * k; r.position.z += Math.cos(y) * SEAT * k;
+    r.rotation.y += turn(r.rotation.y, y + clamp(turn(y, e.yaw), -0.45, 0.45)) * k;
+  }
+  private hung = 0; private rail: Ladder | null = null; private downward = false; private readonly hold = { x: 0, z: 0, yaw: 0 };
+  /** Лезет: тело лицом к перекладинам и на длину рук от них, куда бы ни смотрела голова. Наверху снаружи отпускает лестницу, когда пояс выше края крыши. */
+  private climb(r: Object3D, e: NetEntity, dt: number, first: boolean): void {
+    const on = (e.anim & 127) === Anim.climb && (e.state & 2) === 0 && e.frame > 0; if (!on) { if (this.hung < 0.004 || !e.frame) { this.hung = 0; this.rail = null; return; } } else if (!this.rail) { this.rail = ladderAt(e.frame, e.x, e.y, e.z); this.downward = e.y > car(e.frame)!.roof - 1; }
+    const q = this.rail; if (!q) return; this.hung = first ? (on ? 1 : 0) : this.hung + ((on ? 1 : 0) - this.hung) * ease(10, dt);
+    const o = this.hold, top = car(e.frame)!.roof; rungs(q, o); r.rotation.y += turn(r.rotation.y, o.yaw) * this.hung; if (q.shaft) return; // под люк сервер ставит сам
+    const k = this.hung * (this.downward ? 1 : 1 - smooth(top - 0.7, top, e.y)); r.position.x += (o.x - e.x) * k; r.position.z += (o.z - e.z) * k;
+  }
+  /** Что у напарника в руке. */
+  private mateItem(v: Seen, p: PartnerView): void {
+    const e = v.e, down = (e.state & 2) !== 0, item = down || (e.anim & 127) === Anim.climb ? 0 : e.state >> 8; // лежит: топор выпал; лезет: обе руки на перекладинах
     const a = e.anim & 127, saw = a === Anim.pull && this.saws(v), log = a === Anim.stoke && !down, now = saw ? -2 : log ? -3 : item; // в топку суёт полено, а не топор, который выбран
     if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : log ? 'wood' : item > 0 ? this.net.state.items[item] ?? null : null); }
+  }
+  private mateLook(v: Seen, p: PartnerView, dt: number): void {
+    const e = v.e, down = (e.state & 2) !== 0, light = (e.state & 1) !== 0; this.mate = v; // лежит: взгляд никуда
     if (light !== v.light) { v.light = light; p.setLight?.(light); }
     p.look?.(down ? 0 : e.pitch);
     const l = v.lamp!, turn = e.frame ? this.net.state.frames[e.frame]?.yaw ?? 0 : 0;
