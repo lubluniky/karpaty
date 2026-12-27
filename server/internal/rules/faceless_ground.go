@@ -45,6 +45,21 @@ func (r *Rules) free(e *game.Entity, m *Mon, speed, dt float32) bool {
 	return true
 }
 
+// crowded: as many are after them as the siege allows. Whoever only looks on, or is late, does not join in.
+// It counts anew: r.count is being made while they move.
+func (r *Rules) crowded() bool {
+	step, _, _ := r.siegeNow()
+	n := 0
+	for _, e := range r.mons {
+		switch mon(e).Mode {
+		case modeFade, modeFlee, modeWatch, modeJump, modeQueue:
+		default:
+			n++
+		}
+	}
+	return n >= max(step.Max, 3)
+}
+
 // watch: one between the trees. It steps nearer while no light is on it and not both look.
 func (r *Rules) watch(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	e.State |= monStares
@@ -64,7 +79,7 @@ func (r *Rules) watch(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32
 	}
 	near, hush := between(p.Entity, e), r.hush()
 	if near < r.d.Passenger.Shy && p.Frame == 0 {
-		if !hush && r.s.T > r.stopDef().Quiet && near < r.d.Passenger.Shy*0.7 {
+		if !hush && r.s.T > r.stopDef().Quiet && near < r.d.Passenger.Shy*0.7 && !r.crowded() {
 			r.become(e, modeCome) // too close: it was only waiting for that
 			return
 		}
