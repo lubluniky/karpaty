@@ -209,9 +209,10 @@ type step struct {
 }
 
 // tip is told once to each: how it is done, to the one with the tool, and what the other one can do.
+// Outside goes first to whoever is off the train while the work is on it.
 type tip struct {
-	Tool, With, Without string
-	tool                uint16
+	Tool, With, Without, Outside string
+	tool                         uint16
 }
 
 // figure is somebody who stands behind a window for one of the two, once. Nobody is there.
@@ -496,7 +497,7 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 			if s.Do == "event" && s.What == "" {
 				return nil, bad("quest %s: an event without a name", q.ID)
 			}
-			if s.Tip != nil {
+			if s.Tip != nil && s.Tip.Tool != "" {
 				if s.Tip.tool, err = d.item(s.Tip.Tool); err != nil {
 					return nil, err
 				}
