@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Batch } from './batch.ts';
 import { ktx2 } from '../engine/textures.ts';
+import { Keep } from './keep.ts';
 import { surfaceMaterial, surfaceSet, type SurfaceSet } from './surface.ts';
 
 export interface Model { root: Group; clips: AnimationClip[]; info: ModelInfo; batch: Batch | null }
@@ -34,11 +35,27 @@ const once = <T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Pr
 const need = <T>(x: T | null): T => { if (!x) throw new Error('art: сначала initArt'); return x; };
 const json = async <T>(url: string): Promise<T | null> => { const r = await fetch(url); return r.ok && /json/.test(r.headers.get('content-type') ?? 'json') ? await r.json() as T : null; };
 
-export const texture = (path: string): Promise<Texture> => once(maps, path, async () => { const t = await need(ktx).loadAsync(`${base}${path}`); t.anisotropy = anisotropy; return t; });
-export const surfaces = (name: string): Promise<SurfaceSet> => once(sets, name, async () => {
+const picture = (path: string): Promise<Texture> => once(maps, path, async () => { const t = await need(ktx).loadAsync(`${base}${path}`); t.anisotropy = anisotropy; return t; });
+const surface = (name: string): Promise<SurfaceSet> => once(sets, name, async () => {
   const [c, n, i] = await Promise.all([need(ktx).loadAsync(`${base}textures/surf-${name}-color.ktx2`), need(ktx).loadAsync(`${base}textures/surf-${name}-nrm.ktx2`), json<{ layers: string[] }>(`${base}textures/surf-${name}.json`)]);
   return surfaceSet(name, c as unknown as CompressedArrayTexture, n as unknown as CompressedArrayTexture, i?.layers ?? [], anisotropy);
 });
+/** Нужно всегда: поезд, люди, вещи. Такое не отдаём никогда. */
+const kept = new Keep();
+export const texture = (path: string): Promise<Texture> => { kept.add(path); return picture(path); };
+export const surfaces = (name: string): Promise<SurfaceSet> => { kept.add(`набор ${name}`); return surface(name); };
+/** То же, но на время: места главы берут через Hold и отдают вместе с главой. */
+export class Hold {
+  private readonly keys = new Keep();
+  texture(path: string): Promise<Texture> { this.keys.add(path); return picture(path); }
+  surfaces(name: string): Promise<SurfaceSet> { this.keys.add(`набор ${name}`); return surface(name); }
+  free(): void { this.keys.free(); }
+}
+/** Снять с видеокарты и забыть то, что никто уже не держит. Зовут, когда новая глава взяла своё: общее для двух глав второй раз не грузится. */
+export function sweep(): void {
+  for (const [k, p] of maps) if (!Keep.has(k)) { maps.delete(k); void p.then((t) => t.dispose(), () => undefined); }
+  for (const [k, p] of sets) if (!Keep.has(`набор ${k}`)) { sets.delete(k); void p.then((s) => { s.color.dispose(); s.nrm.dispose(); }, () => undefined); }
+}
 
 /** Общий лист мелких вещей: props/<имя>-color|normal|orm.ktx2, в json вещи `sheet`. tint — для сеток с оттенком в вершинах. */
 const sheets = new Map<string, Promise<{ plain: MeshStandardMaterial; tint: MeshStandardMaterial }>>();
