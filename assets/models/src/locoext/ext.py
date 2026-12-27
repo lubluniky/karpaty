@@ -49,7 +49,7 @@ def boiler():
         lath("dynamo", [(0, -.21), (.06, -.21), (.075, -.19), (.075, -.05), (.13, -.02), (.13, .06), (.05, .09), (.05, .12), (0, .12)], (-.16, 2.68, -.50), (0, 0, 1), "paint", 10, fn=grime((.13, .125, .12), 0)); box("dynamo.foot", (.16, .10, .20), (-.16, 2.57, -.53)); pipe("dynamo.exh", [(-.16, 2.78, -.46), (-.16, 2.98, -.46), (-.16, 3.02, -.40)], .022, "rust", (.6, .55, .5), 5, .04, 2)
         pipe("dynamo.steam", [(-.16, 2.68, -.37), (-.16, 2.68, -.22), (-.32, 2.50, -.22), (-.40, 2.40, -.40), (-.40, 2.40, -.93)], .014, "brass", COPPER, 4, .06, 2)
 def smokebox():
-    z0, z1 = 2.43, 3.27; lath("smokebox", [(RS - .035, z0)] + [(RS, z0 + .004 + i * (z1 - z0 - .004) / (3 if not F.Q else 1)) for i in range((3 if not F.Q else 1) + 1)] + [(RS - .012, z1 + .012), (.525, z1 + .012), (.525, z1 + .030), (.500, z1 + .036), (.36, z1 + .066), (.18, z1 + .086), (0, z1 + .092)][::1 if F.Q < 2 else 2], (0, RC, 0), (0, 0, 1), "rust", 32, fn=burnt)
+    z0, z1 = 2.43, 3.27; lath("smokebox", [(RS - .035, z0)] + [(RS, z0 + .004 + i * (z1 - z0 - .004) / (3 if not F.Q else 1)) for i in range((3 if not F.Q else 1) + 1)] + [(RS - .012, z1 + .012), (.525, z1 + .012), (.525, z1 + .030), (.500, z1 + .036), (.36, z1 + .066), (.18, z1 + .086), (0, z1 + .092)][::1 if F.Q < 2 else 2], (0, RC, 0), (0, 0, 1), "rust", 30, fn=burnt)
     if F.Q == 2: return
     for z in (2.475, 3.225): rivs(f"smoke.riv{z}", [on(a, z, RS) for a in np.arange(-117, 118, 13)], lambda c: V(c.x, c.y - RC, 0), "rust", .013, (.34, .28, .25))
     rivs("smoke.riv", [on(a, z1 + .012, .578) for a in np.arange(0, 360, 18)], (0, 0, 1), "rust", .011, (.34, .28, .25))
@@ -60,20 +60,20 @@ def smokebox():
     if not F.Q:
         for z, r, a0 in ((z1 + .125, .13, 40), (z1 + .155, .10, 100)):
             for k in (0, 180): t = math.radians(a0 + k); beam(f"dart{z}{k}", (0, RC, z), (r * math.sin(t), RC + r * math.cos(t), z + .012), .018, .014, "iron", GRIP)
-        o = plate("number", rrect(-.17, RC + .27, .17, RC + .37, .02), [], front(z1 + .082), .010, "brass", base=(.30, .27, .22), back=False); plate("number.in", rrect(-.158, RC + .282, .158, RC + .358, .012), [], front(z1 + .0835), 0, "paint", base=(.32, .06, .045))
+        o = plate("number", rrect(-.17, RC + .27, .17, RC + .37, .02), [], front(z1 + .082), 0, "brass", base=(.30, .27, .22), back=False); plate("number.in", rrect(-.158, RC + .282, .158, RC + .358, .012), [], front(z1 + .0835), 0, "paint", base=(.32, .06, .045))
 def chimney():
     z = 2.92; P = [(.33, 2.46), (.285, 2.57), (.205, 2.625), (.163, 2.71), (.158, 2.94), (.174, 2.955), (.170, 2.99), (.285, 3.16), (.412, 3.33), (.418, 3.385), (.33, 3.475), (.255, 3.55), (.255, 3.585), (.228, 3.585), (.222, 3.48), (0, 3.44)]
     if F.Q == 2: P = [P[i] for i in (0, 3, 6, 8, 9, 12, 15)]
     def fn(p, n): c = burnt(p, n); hot = np.clip((p[:, 1] - 3.30) * 3, 0, 1); r = np.hypot(p[:, 0], p[:, 2] - z); return c * (1 - .45 * hot)[:, None] * np.where((r < .235) & (p[:, 1] > 3.4), .08, 1.)[:, None]
     lath("chimney", P, (0, 0, z), (0, 1, 0), "rust", 22, fn=fn)
     if F.Q: return
-    q = [2 * math.pi * i / 24 for i in range(24)]; rivs("chimney.riv", [(.419 * math.sin(a), 3.36, z + .419 * math.cos(a)) for a in q], lambda c: V(c.x, 0, c.z - z), "rust", .010, (.34, .28, .25)); hexes("chimney.b", [(.262 * math.sin(a), 2.0 + math.sqrt(max(0, (RS + .012) ** 2 - (.262 * math.sin(a)) ** 2)) - .012, z + .262 * math.cos(a)) for a in q[::4]], (0, 1, 0), .017, .02, "rust", (.45, .38, .34))
+    q = [2 * math.pi * i / 24 for i in range(24)]; rivs("chimney.riv", [(.419 * math.sin(a), 3.36, z + .419 * math.cos(a)) for a in q], lambda c: V(c.x, 0, c.z - z), "rust", .010, (.34, .28, .25)); rivs("chimney.b", [(.262 * math.sin(a), 2.0 + math.sqrt(max(0, (RS + .012) ** 2 - (.262 * math.sin(a)) ** 2)) - .012, z + .262 * math.cos(a)) for a in q[::4]], (0, 1, 0), "rust", .021, (.45, .38, .34), h=.9)
     pipe("blower", [(-.10, 2.52, 2.52), (-.10, 2.62, 2.60), (-.12, 2.70, 2.78)], .018, "brass", COPPER, 6)
 def headlight():
     c = V(0, 2.75, 3.40); n = 22
-    lath("lamp.drum", [(0, -.06), (.07, -.055), (.13, -.03), (.175, .02), (.185, .05), (.185, .165), (.200, .170), (.200, .215), (.188, .220), (.172, .220), (.172, .195)], c, (0, 0, 1), "paint", n, fn=grime((.12, .12, .125), 0, .9))
-    lath("lamp.reflector", [(.172, .195), (.150, .130), (.095, .065), (0, .025)], c, (0, 0, 1), "steel", 20, base=(1, .97, .9))
-    o = lath("glass.headlight", [(.174, .198), (.10, .208), (0, .213)], c, (0, 0, 1), "steel", 20); o.data.materials.clear(); o.data.materials.append(bl.glass("glass", .25)); bulb("glow.headlight", c + V(0, 0, .085), .026, (1, .74, .42), 260)
+    lath("lamp.drum", [(0, -.06), (.10, -.045), (.17, .01), (.185, .05), (.185, .165), (.200, .170), (.200, .218), (.172, .218), (.172, .195)], c, (0, 0, 1), "paint", n, fn=grime((.12, .12, .125), 0, .9))
+    lath("lamp.reflector", [(.172, .195), (.150, .130), (.095, .065), (0, .025)], c, (0, 0, 1), "steel", 16, base=(1, .97, .9))
+    o = lath("glass.headlight", [(.174, .198), (.10, .208), (0, .213)], c, (0, 0, 1), "steel", 16); o.data.materials.clear(); o.data.materials.append(bl.glass("glass", .25)); bulb("glow.headlight", c + V(0, 0, .085), .026, (1, .74, .42), 260)
     if F.Q == 2: return
     # козырёк, вытяжка, хомут, кронштейн, кабель
     lath("lamp.hood", [(.204, .160), (.206, .30)], c, (0, 0, 1), "paint", 10, (-72, 72), fn=grime((.12, .12, .125), 0)); lath("lamp.hood2", [(.200, .30), (.200, .160)], c, (0, 0, 1), "paint", 10, (-72, 72), base=(.10, .10, .10))
@@ -85,9 +85,9 @@ def tanks():
     W = [(T0, 1.10), (1.40, 1.10), (1.74, 1.44), (T1, 1.44), (T1, TT), (T0, TT)]
     for s in (-1, 1):
         e = "l" if s > 0 else "r"; fn = grime(BLACK, 1.35, 1., s + 3)
-        plate(f"tank.side.{e}", W, [], side(s, TX1), 0, "paint", .24, fn)
+        plate(f"tank.side.{e}", W, [], side(s, TX1), 0, "paint", .29, fn)
         def tread(p, n): w = np.exp(-((np.abs(p[:, 0]) - .86) / .13) ** 2); return mix((.30, .26, .22), (.85, .82, .78), w * (.3 + .9 * fbm(p, 5., 6))) * (.55 + .7 * fbm(p, 3., 2))[:, None]
-        plate(f"tank.top.{e}", [(TX0, T0), (TX1, T0), (TX1, T1), (TX0, T1)], [], lambda u, v, d, s=s: (s * u, TT - d, v), 0, "iron", .25, tread)
+        plate(f"tank.top.{e}", [(TX0, T0), (TX1, T0), (TX1, T1), (TX0, T1)], [], lambda u, v, d, s=s: (s * u, TT - d, v), 0, "iron", .29, tread)
         plate(f"tank.front.{e}", [(TX0 - .12, 1.44), (TX1, 1.44), (TX1, TT), (TX0, TT)], [], lambda u, v, d, s=s: (s * u, v, T1 - d), 0, "paint", .2, fn)
         for n, a, b in (("slope", (1.40, 1.10), (1.74, 1.44)), ("belly", (1.74, 1.44), (T1, 1.44))): plate(f"tank.{n}.{e}", [(.42, 0), (TX1, 0), (TX1, 1), (.42, 1)], [], lambda u, v, d, a=a, b=b, s=s: (s * u, a[1] + (b[1] - a[1]) * v + d, a[0] + (b[0] - a[0]) * v), 0, "paint", 0, fn)
         plate(f"tank.under.{e}", [(.42, T0), (TX1, T0), (TX1, 1.40), (.42, 1.40)], [], lambda u, v, d, s=s: (s * u, 1.10 + d, v), 0, "paint", 0, base=(.07, .07, .07))
@@ -117,7 +117,7 @@ def rails():
             for k, z in ((0, 2.02),): pipe(f"sand{s}{k}", [(s * .19, 2.62, z), (s * .34, 2.50, z), tuple(on(s * 45, z, RB + .02)), tuple(on(s * 72, z, RB + .022)), tuple(on(s * 100, z + .06, RB + .022)), (s * .56, 1.45, 2.16 + k * .06), (s * .47, .80, 2.05), (s * .40, .22, 1.93)][: 8 if k == 0 else 6], .018, "paint", (.12, .10, .09), 4, .08, 1)
         pipe("steamline", [(-.56, 2.20, ZF), (-.56, 2.20, 2.30), (-.60, 2.18, 2.5), (-.70, 2.10, 2.62)], .021, "rust", (.42, .38, .36), 5, .1, 2)
 def cab():
-    top = lambda x: 3.41 - .25 * abs(x / 1.25) ** 2.2; H = top(WX); fn = grime(BLACK, 1.5, 1., 2); arch = lambda: [(WX - i / 8 * 2 * WX, top(WX - i / 8 * 2 * WX)) for i in range(9)]; Y = 1.0
+    top = lambda x: 3.41 - .25 * abs(x / 1.25) ** 2.2; H = top(WX) - .018; fn = grime(BLACK, 1.5, 1., 2); arch = lambda: [(WX - i / 8 * 2 * WX, top(WX - i / 8 * 2 * WX) - .018) for i in range(9)]; Y = 1.0
     win = lambda c, w, y0, y1, r=.05: rrect(c - w / 2 - .005, y0 - .005, c + w / 2 + .005, y1 + .005, r)
     plate("cab.front", [(-WX, 1.0), (WX, 1.0)] + arch(), [win(s * .83, .46, 2.18, 2.92) for s in (-1, 1)], front(ZF), .008, "paint", .34, fn)
     plate("cab.back", [(-WX, Y), (-.38, Y), (-.38, 3.025), (.38, 3.025), (.38, Y), (WX, Y)] + arch(), [win(s * .74, .38, 2.36, 2.84, .04) for s in (-1, 1)], front(ZB, -1), .008, "paint", .34, fn)
@@ -125,15 +125,14 @@ def cab():
         e = "l" if s > 0 else "r"; plate(f"cab.side.{e}", [(ZB, Y), (-2.325, Y), (-2.325, 2.985), (-1.675, 2.985), (-1.675, Y), (ZF, Y), (ZF, H), (ZB, H)], [win(-1.35, .50, 1.96, 2.65)], side(s, WX), .008, "paint", .30, fn)
         if F.Q == 2: continue
         # рамки, уголки, заклёпки
-        plate(f"cab.frame.{e}", rrect(-1.64, 1.92, -1.06, 2.69, .07), [rrect(-1.60, 1.96, -1.10, 2.65, .05)], side(s, WX + .010), .010, "paint", base=(.17, .13, .11)); beam(f"cab.drip.{e}", (s * (WX + .012), 2.73, -1.68), (s * (WX + .012), 2.73, -1.02), .035, .010); beam(f"cab.gutter.{e}", (s * (WX + .035), 3.06, -2.42), (s * (WX + .035), 3.06, -1.58), .07, .012, "paint", (.16, .13, .11))
+        plate(f"cab.frame.{e}", rrect(-1.64, 1.92, -1.06, 2.69, .07), [rrect(-1.60, 1.96, -1.10, 2.65, .05)], side(s, WX + .008), 0, "paint", base=(.17, .13, .11)); beam(f"cab.drip.{e}", (s * (WX + .012), 2.73, -1.68), (s * (WX + .012), 2.73, -1.02), .035, .010); beam(f"cab.gutter.{e}", (s * (WX + .035), 3.06, -2.42), (s * (WX + .035), 3.06, -1.58), .07, .012, "paint", (.16, .13, .11))
         for z in (-2.35, -1.65): beam(f"cab.post.{z}.{e}", (s * (WX + .008), Y, z), (s * (WX + .008), 3.02, z), .040, .012, "paint", BLACK, (1, 0, 0))
         R = lambda n, a, b, st=.17: rivs(f"cab.riv.{n}.{e}", line(a, b, st), (s, 0, 0), "paint", .012, (.14, .12, .11)); x = s * WX
         R("a", (x, 1.10, ZF - .04), (x, H - .05, ZF - .04)); R("b", (x, 1.10, ZB + .04), (x, H - .05, ZB + .04)); R("c", (x, H - .045, ZF - .16), (x, H - .045, ZB + .16)); R("d", (x, 1.06, ZB + .16), (x, 1.06, -2.42)); R("e", (x, 1.06, -1.56), (x, 1.06, ZF - .16)); R("f", (x, 1.80, -1.58), (x, 1.80, ZF - .15))
-        for z0, z1 in ((-2.45, -3.20),): R("g", (x, 1.95, z0), (x, 1.95, z1))
         rivs(f"cab.riv.fr.{e}", line((s * 1.11, 1.98, ZF), (s * 1.11, 3.08, ZF), .13) , (0, 0, 1), "paint", .012, (.14, .12, .11))
         plate(f"cab.framef.{e}", rrect(s * .83 - .265, 2.145, s * .83 + .265, 2.955, .07), [rrect(s * .83 - .23, 2.18, s * .83 + .23, 2.92, .05)], front(ZF + .010), 0, "paint", base=(.17, .13, .11))
         plate(f"cab.frameb.{e}", rrect(s * .74 - .225, 2.325, s * .74 + .225, 2.875, .06), [rrect(s * .74 - .19, 2.36, s * .74 + .19, 2.84, .04)], front(ZB - .010, -1), 0, "paint", base=(.17, .13, .11))
-        plate(f"cab.plate.{e}", rrect(-3.05, 1.42, -2.57, 1.66, .03), [], side(s, WX + .009), .009, "brass", base=(.32, .28, .22)); plate(f"cab.plate2.{e}", rrect(-3.035, 1.435, -2.585, 1.645, .02), [], side(s, WX + .0102), 0, "paint", base=(.32, .06, .045))
+        plate(f"cab.plate.{e}", rrect(-3.05, 1.42, -2.57, 1.66, .03), [], side(s, WX + .006), 0, "brass", base=(.32, .28, .22)); plate(f"cab.plate2.{e}", rrect(-3.035, 1.435, -2.585, 1.645, .02), [], side(s, WX + .0075), 0, "paint", base=(.32, .06, .045))
     # крыша: лист дугой со свесом, рёбра, вытяжной фонарь
     N = (10, 6, 4)[F.Q]; roofn = lambda p, n: mix((.16, .15, .15), (.62, .46, .36), (fbm(p, 3.2, 21) - .46) * 2.6) * (.5 + .8 * fbm(p, 1.7, 5))[:, None]
     o = bl.sheet("cab.roof", lambda u, v: (1.25 * (2 * u - 1), top(1.25 * (2 * u - 1)), -3.48 + 2.70 * v), N, (6, 3, 1)[F.Q], "rust", -.012 if False else .012); bl.paint(o, (1, 1, 1), 0, fn=roofn)

@@ -10,7 +10,7 @@ R, YA, CR = .35, .35, .18                                   # радиус по 
 AX = (1.55, .50, -.55, -1.60)                               # оси колёс 1–4; ведущая вторая
 XR, XM, XC, XE = .528, .610, .620, .700                     # спарник, шатун, цилиндр, кулиса
 LM, ZX = 1.40, 1.90                                         # длина шатуна, середина хода крейцкопфа
-EC, YL, ZL, LF, RV = .075, .76, 1.20, .30, .10              # эксцентрик, качание кулисы, плечо вниз, плечо золотника
+EC, YL, ZL, LF, RV = .075, .76, 1.20, .41, .14              # эксцентрик, качание кулисы, плечо вниз, плечо золотника; пятка на высоте оси, тогда train.ts точен
 LE = math.hypot(ZL - AX[1], YA - (YL - LF))                 # длина эксцентриковой тяги
 REDW = (.24, .050, .036); OILY = (.86, .80, .74)
 def cd(s, d=0.): t = math.radians((0 if s > 0 else 90) + d); return V(0, math.cos(t), math.sin(t))      # куда смотрит кривошип в покое; правая сторона на 90° вперёд
@@ -38,27 +38,35 @@ def wheelset(i, z):
         if i == 2 and not F.Q:
             e = c + cd(s, -90) * EC; p.append(beam("rc" + k, pin + V(s * .672, 0, 0), e + V(s * .672, 0, 0), .022, .05, "steel", OILY, (0, 1, .01))); p.append(cyl("rcp" + k, e + V(s * .66, 0, 0), e + V(s * .725, 0, 0), .018, "steel", OILY, 8))
     return mv(f"wheel{i}", p, (0, YA, z))
+def tilt(o, at, a):
+    """Повернуть сетку вокруг поперечной оси через точку at: наклон покоя остаётся в сетке, у узла поворота нет, как ждёт train.ts."""
+    bl.origin(o, at); o.data.transform(bl.Matrix.Rotation(a, 4, "X"))
+def moves():
+    """Слова для client/src/art/train.ts: кто как ходит. Фаза 0 — кривошип вверху; правая сторона на 90° впереди."""
+    m = {f"wheel{i}": {"wheel": R} for i in range(1, 5)}; h = math.pi / 2
+    for e, p in (("l", 0.), ("r", h)): m.update({"rod_" + e: {"crank": [CR, p]}, "main_" + e: {"rod": [CR, LM, p]}, "piston_" + e: {"piston": [CR, LM, p]}, "ecc_" + e: {"rod": [EC, LE, p - h]}, "link_" + e: {"swing": [EC, LE, p - h, LF]}, "valve_" + e: {"piston": [EC * RV / LF, 9., p - h]}})
+    return {k: {a: [round(x, 5) for x in b] if isinstance(b, list) else b for a, b in v.items()} for k, v in m.items()}
 def rods():
     for s in (-1, 1):
         e = "l" if s > 0 else "r"; d = cd(s) * CR; o = V(s * XR, YA, AX[1]) + d; p = []; x = V(s, 0, 0)
         # спарник: три звена, головки с маслёнками, выборка по лицу
         for j, (a, b) in enumerate(zip(AX, AX[1:])): p.append(beam(f"cr{e}{j}", V(s * XR, o.y, a + d.z), V(s * XR, o.y, b + d.z), .028, .066, "steel", OILY)); p += [plate(f"crf{e}{j}", rrect(b + d.z + .09, o.y - .017, a + d.z - .09, o.y + .017, .015), [], side(s, XR + .0146), 0, "steel", base=(.20, .17, .14))] if not F.Q else []
-        for j, a in enumerate(AX): p.append(lath(f"crb{e}{j}", [(.054, -.016), (.054, .024), (0, .028)], V(s * XR, o.y, a + d.z), x, "steel", 12, base=OILY)); p += [cyl(f"cro{e}{j}", (s * XR, o.y + .05, a + d.z), (s * XR, o.y + .083, a + d.z), .013, "brass", (.6, .5, .4), 6)] if not F.Q else []
+        for j, a in enumerate(AX): p.append(lath(f"crb{e}{j}", [(.054, -.016), (.054, .024), (0, .028)], V(s * XR, o.y, a + d.z), x, "steel", 10, base=OILY)); p += [cyl(f"cro{e}{j}", (s * XR, o.y + .05, a + d.z), (s * XR, o.y + .083, a + d.z), .013, "brass", (.6, .5, .4), 6)] if not F.Q else []
         mv(f"rod_{e}", p, o)
         # шатун: из пальца к крейцкопфу, в покое наклонён
         q = V(s * XM, YA, AX[1]) + d; t = beam(f"mr{e}", q, q + V(0, 0, LM), .026, .058, "steel", OILY, bevel=.004); p = [t, box(f"mrb{e}", (.046, .118, .14), q, "steel", OILY, .010), lath(f"mre{e}", [(.044, -.020), (.044, .020), (0, .022)], q + V(0, 0, LM), x, "steel", 12, base=OILY)]
         if not F.Q: p += [plate(f"mrf{e}", rrect(q.z + .12, q.y - .014, q.z + LM - .08, q.y + .014, .012), [], side(s, XM + .0136), 0, "steel", base=(.20, .17, .14)), cyl(f"mro{e}", q + V(0, .055, 0), q + V(0, .10, 0), .016, "brass", (.6, .5, .4), 7), box(f"mrk{e}", (.052, .13, .016), q + V(0, 0, .05), "iron", GRIP, .003)]
-        mv(f"main_{e}", p, q, math.asin(d.y / LM)); zc = q.z + math.sqrt(LM ** 2 - d.y ** 2); c = V(s * XC, YA, zc)
+        bl.join("mv.main_" + e, p); tilt(bl.DATA.objects["mv.main_" + e], q, math.asin(d.y / LM)); zc = q.z + math.sqrt(LM ** 2 - d.y ** 2); c = V(s * XC, YA, zc); bl.origin(bl.DATA.objects["mv.main_" + e], V(s * XM, YA, zc))
         # крейцкопф со скалкой
         p = [box(f"xh{e}", (.030, .135, .15), c + V(s * .040, 0, 0), "steel", OILY, .008)] + [box(f"xs{e}{u}", (.080, .022, .19), c + V(0, u * .070, 0), "steel", (.5, .46, .42)) for u in (-1, 1)] + [cyl(f"xr{e}", c + V(0, 0, .05), c + V(0, 0, .50), .023, "steel", (1, .97, .92), 10), lath(f"xp{e}", [(.032, .052), (.032, .068), (0, .070)], c, x, "steel", 10, base=OILY)]
         mv(f"piston_{e}", p, c)
         if F.Q: continue
         # кулиса, тяга эксцентрика, золотниковая тяга
-        E = V(s * XE, YA, AX[1]) + cd(s, -90) * EC; fy = YL - LF; fz = E.z + math.sqrt(LE ** 2 - (fy - E.y) ** 2); dz = fz - ZL; phi = -math.asin(dz / LF)
-        mv(f"ecc_{e}", [beam(f"er{e}", E, E + V(0, 0, LE), .018, .036, "steel", OILY)] + [lath(f"erb{e}{j}", [(.032, -.016), (.032, .016), (0, .017)], E + V(0, 0, j * LE), x, "steel", 8, base=OILY) for j in (0, 1)], E, math.asin((E.y - fy) / LE))
+        E = V(s * XE, YA, AX[1]) + cd(s, -90) * EC; fy = YL - LF; fz = E.z + math.sqrt(LE ** 2 - (fy - E.y) ** 2); dz = fz - ZL; phi = math.asin(dz / LF)
+        mv(f"ecc_{e}", [beam(f"er{e}", E, E + V(0, 0, LE), .018, .036, "steel", OILY)] + [lath(f"erb{e}{j}", [(.032, -.016), (.032, .016), (0, .017)], E + V(0, 0, j * LE), x, "steel", 8, base=OILY) for j in (0, 1)], E); tilt(bl.DATA.objects["mv.ecc_" + e], E, math.asin((E.y - fy) / LE)); bl.origin(bl.DATA.objects["mv.ecc_" + e], V(s * XE, fy, fz))
         L = V(s * XE, YL, ZL); arc = [(ZL + .02 + .035 * ((h / .17) ** 2) + b, YL + h) for b, hs in ((-.030, (-.19, -.10, 0, .10, .19)), (.030, (.19, .10, 0, -.10, -.19))) for h in hs]; slot = [(a - (.018 if j < 5 else -.018) * -1, b * 1.) for j, (a, b) in enumerate(arc)]; slot = [(ZL + .02 + .035 * ((h / .17) ** 2) + b, YL + h) for b, hs in ((-.012, (-.15, 0, .15)), (.012, (.15, 0, -.15))) for h in hs]
-        mv(f"link_{e}", [plate(f"lk{e}", arc, [slot], side(s, XE + .016), .032, "steel", base=OILY, back=True), beam(f"lkf{e}", (s * XE, YL - .17, ZL + .03), (s * XE, fy, ZL), .020, .044, "steel", OILY, (0, 0, 1)), lath(f"lkt{e}", [(.034, .018), (.034, .040), (0, .042)], L, x, "steel", 8, base=OILY), lath(f"lkp{e}", [(.026, -.03), (.026, .03), (0, .032)], V(s * XE, fy, ZL), x, "steel", 8, base=OILY)], L, phi)
-        yv = YL - RV; mv(f"valve_{e}", [beam(f"vr{e}", (s * (XE - .028), yv, ZL + .02), (s * (XE - .028), yv, 2.06), .016, .034, "steel", OILY), cyl(f"vs{e}", (s * (XE - .028), yv, 2.03), (s * (XE - .028), yv, 2.36), .014, "steel", (1, .97, .92), 8), box(f"vx{e}", (.045, .06, .07), (s * (XE - .028), yv, 2.05), "steel", OILY, .006)], (s * (XE - .028), yv, ZL))
+        mv(f"link_{e}", [plate(f"lk{e}", arc, [slot], side(s, XE + .016), .032, "steel", base=OILY, back=True), beam(f"lkf{e}", (s * XE, YL - .17, ZL + .03), (s * XE, fy, ZL), .020, .044, "steel", OILY, (0, 0, 1)), lath(f"lkt{e}", [(.034, .018), (.034, .040), (0, .042)], L, x, "steel", 8, base=OILY), lath(f"lkp{e}", [(.026, -.03), (.026, .03), (0, .032)], V(s * XE, fy, ZL), x, "steel", 8, base=OILY)], L); tilt(bl.DATA.objects["mv.link_" + e], L, -phi)
+        yv = YL - RV; mv(f"valve_{e}", [beam(f"vr{e}", (s * (XE - .028), yv, ZL + .02), (s * (XE - .028), yv, 2.06), .016, .034, "steel", OILY), cyl(f"vs{e}", (s * (XE - .028), yv, 2.03), (s * (XE - .028), yv, 2.36), .014, "steel", (1, .97, .92), 8), box(f"vx{e}", (.045, .06, .07), (s * (XE - .028), yv, 2.05), "steel", OILY)], (s * (XE - .028), yv, ZL)); bl.DATA.objects["mv.valve_" + e].data.transform(bl.Matrix.Translation(bl.G((0, 0, dz * RV / LF))))
 def frame():
     fr = [(-3.52, .56), (-1.95, .56), (-1.80, .44), (1.75, .44), (1.90, .52), (3.44, .52), (3.44, .98), (-3.52, .98)]
     for s in (-1, 1):
@@ -66,7 +74,7 @@ def frame():
         if F.Q == 2: continue
         for i, z in enumerate(AX):
             # рессора и хомут, букса
-            for j, l in enumerate((.60, .42, .22)[::1 if not F.Q else 3]): box(f"leaf{e}{i}{j}", (.055, .013, l), (s * .365, .905 - j * .0145, z), "iron", (.50, .40, .34), 0)
+            for j, l in enumerate((.60, .34)[::1 if not F.Q else 3]): box(f"leaf{e}{i}{j}", (.055, .013, l), (s * .365, .905 - j * .0145, z), "iron", (.50, .40, .34), 0)
             if not F.Q:
                 box(f"buckle{e}{i}", (.070, .085, .055), (s * .365, .885, z), "iron", (.40, .33, .29))
                 for u in (-1, 1): beam(f"hang{e}{i}{u}", (s * .365, .915, z + u * .285), (s * .365, .74, z + u * .285), .016, .026, "iron", (.35, .3, .27), (0, 0, 1), 0)
@@ -79,9 +87,9 @@ def frame():
         for u in (-1, 1): beam(f"guide{e}{u}", (s * XC, YA + u * .094, 1.60), (s * XC, YA + u * .094, 2.24), .050, .024, "steel", (.8, .76, .7))
         box("guideb" + e, (.075, .30, .035), (s * (XC + .010), YA + .02, 1.60), "iron", (.38, .33, .3)); box("guideb2" + e, (.36, .36, .035), (s * .475, .79, 1.60), "iron", (.32, .28, .25))
     # поперечины рамы, зольник с жаром, буксы не видны
-    for z in (-3.0, -1.9, 2.0, 3.3): box(f"cross{z}", (.60, .30, .03), (0, .72, z), "paint", BLACK, 0)
+    for z in (-1.9, 2.0): box(f"cross{z}", (.60, .30, .03), (0, .72, z), "paint", BLACK, 0)
     box("ashpan", (.50, .46, 1.02), (0, .70, -.42), "rust", (.30, .27, .25), .01, taper=(1., .8)); 
-    if F.Q < 2: g = bl.box("glow.ash", (.34, .022, .010), (0, .60, .108), bl.emissive("glow", (1, .32, .06), 14), 0); beam("ashdoor", (-.24, .66, .115), (.24, .66, .115), .012, .09, "rust", (.42, .33, .28))
+    if F.Q < 2: g = bl.box("glow.ember", (.34, .022, .010), (0, .60, .108), bl.emissive("glow", (1, .32, .06), 14), 0); beam("ashdoor", (-.24, .66, .115), (.24, .66, .115), .012, .09, "rust", (.42, .33, .28))
     box("bellyplate", (.62, .03, 2.7), (0, 1.03, .9), "paint", (.05, .05, .05), 0)
 ZF_CAB = -.94
 def cylinders():
@@ -89,7 +97,7 @@ def cylinders():
         e = "l" if s > 0 else "r"; c = V(s * XC, YA, 2.55); fn = grime(BLACK, .55, 1.2, s + 11); lath("cyl" + e, [(.045, -.36), (.06, -.325), (.182, -.305), (.182, -.28), (.202, -.278), (.202, 0), (.202, .278), (.182, .28), (.180, .302), (.11, .318), (.08, .342), (0, .345)] if not F.Q else [(.05, -.33), (.19, -.29), (.20, .29), (.12, .32), (0, .33)], c, (0, 0, 1), "paint", 20, fn=fn)
         lath("chest" + e, [(.03, -.33), (.04, -.27), (.105, -.25), (.105, .25), (.085, .265), (0, .28)] if not F.Q else [(.10, -.26), (.10, .26), (0, .27)], (s * (XC + .015), YL - RV + .01, 2.55), (0, 0, 1), "paint", 13, fn=fn); box("chestweb" + e, (.17, .22, .46), (s * XC, .58, 2.55), "paint", (.07, .068, .068), .01); box("cylweb" + e, (.36, .46, .42), (s * .45, .60, 2.55), "paint", (.06, .058, .058), .01)
         if F.Q == 2: continue
-        for z in (-.255, .235): lath(f"cband{e}{z}", [(.200, z), (.2105, z + .003), (.2105, z + .030)], c, (0, 0, 1), "iron", 20, base=(.42, .36, .32))
+        for z in (.235,): lath(f"cband{e}{z}", [(.200, z), (.2105, z + .003), (.2105, z + .030)], c, (0, 0, 1), "iron", 20, base=(.42, .36, .32))
         for zz, r, n in ((.300, .152, 10),): rivs(f"cnut{e}{zz}", [c + V(r * math.sin(2 * math.pi * (i + .5) / n), r * math.cos(2 * math.pi * (i + .5) / n), zz + .003) for i in range(n)], (0, 0, 1), "rust", .017, (.75, .66, .60), h=.9)
         rivs(f"vnut{e}", [V(s * (XC + .015) + .085 * math.sin(2 * math.pi * i / 6), YL - RV + .01 + .085 * math.cos(2 * math.pi * i / 6), 2.55 + .264) for i in range(6)], (0, 0, 1), "rust", .014, (.75, .66, .60), h=.9)
         pipe("steam" + e, [(s * .42, 1.62, 2.62), (s * .62, 1.42, 2.62), (s * .635, .72, 2.60)], .058, "rust", (1, 1, 1), 9, .22, 3, fn=burnt); flange("steamf" + e, (s * .635, .775, 2.60), (0, 1, 0), .095, .018, 0, "rust", (.34, .28, .25), 9)
@@ -111,16 +119,16 @@ def ends():
         zb = 3.80 if k > 0 else -4.02; plate("bpad" + q, rrect(-.17, .50, .17, .84, .04), [], front(z + k * .022, k), .022, "iron", base=(.42, .32, .27)); cyl("bstem" + q, (0, .67, z), (0, .67, zb - k * .06), .055, "iron", (.55, .46, .40), 12); lath("bhead" + q, [(.055, -.10), (.185, -.030), (.188, -.004), (.11, .008), (0, .010)], (0, .67, zb - k * .010), (0, 0, k), "iron", 16, base=(.72, .62, .54), var=.1); box("bslot" + q, (.15, .055, .012), (0, .67, zb - k * .002), "iron", (.06, .05, .05), 0); cyl("bpin" + q, (0, .60, zb - k * .055), (0, .90, zb - k * .055), .017, "steel", OILY, 8); cyl("bpinh" + q, (0, .895, zb - k * .055), (0, .92, zb - k * .055), .032, "steel", OILY, 8)
         if not F.Q:
             for s in (-1, 1):
-                a, n = V(s * .33, .70, z + k * .02), 5; box(f"eye{q}{s}", (.05, .09, .05), a, "iron", (.45, .36, .31))
+                a, n = V(s * .33, .70, z + k * .02), 4; box(f"eye{q}{s}", (.05, .09, .05), a, "iron", (.45, .36, .31))
                 for j in range(n):
                     t0, t1 = j / n, (j + 1) / n; f = lambda t: V(s * (.33 - .10 * t), .66 - .30 * math.sin(math.pi * t * .62), z + k * (.045 + .05 * t)); u, w = f(t0), f(t1); m = (w - u) * .18; beam(f"ch{q}{s}{j}", u - m, w + m, .012 if j % 2 else .036, .036 if j % 2 else .012, "iron", (.45, .34, .28), (0, 0, 1), 0)
-            pipe("hose" + q, [(-.52, .95, z), (-.52, .95, z + k * .09), (-.52, .70, z + k * .11), (-.44, .52, z + k * .10), (-.36, .62, z + k * .08)], .021, "bakelite", (.5, .5, .5), 5, .07, 2)
+            pipe("hose" + q, [(-.52, .95, z), (-.52, .95, z + k * .09), (-.52, .70, z + k * .11), (-.44, .52, z + k * .10), (-.36, .62, z + k * .08)], .021, "bakelite", (.5, .5, .5), 5, .07, 1)
     # фонари на мостике
     for s in (-1, 1):
         c = V(s * .82, 1.20, 3.38); lath(f"mark{s}", [(0, -.10), (.055, -.10), (.074, -.085), (.074, .035), (.084, .040), (.084, .062), (.066, .062)], c, (0, 0, 1), "paint", 11, fn=grime((.12, .115, .11), 0))
         if F.Q == 2: continue
         lath(f"markv{s}", [(.04, .07), (.055, .105), (0, .137)], c + V(0, 0, -.02), (0, 1, 0), "paint", 8, base=(.12, .11, .10)); beam(f"marki{s}", c + V(0, -.07, -.03), V(s * .82, 1.0, 3.35), .035, .014, "iron", (.4, .34, .3), (0, 0, 1)); box(f"markf{s}", (.10, .012, .12), (s * .82, 1.006, 3.35), "iron", (.4, .34, .3))
-        o = lath(f"tmpg{s}", [(.066, .046), (.04, .058), (0, .062)], c, (0, 0, 1), "steel", 12); o.data.materials.clear(); o.data.materials.append(bl.glass("glass", .25)); GL.append(o); bl.join("glow.markers", [bl.DATA.objects.get("glow.markers"), bulb("glow.m", c + V(0, 0, .012), .016, (1, .55, .22), 30)])
+        o = lath(f"tmpg{s}", [(.066, .046), (.04, .058), (0, .062)], c, (0, 0, 1), "steel", 12); o.data.materials.clear(); o.data.materials.append(bl.glass("glass", .25)); GL.append(o); bl.join("glow.lamp.mark", [bl.DATA.objects.get("glow.lamp.mark"), bulb("glow.m", c + V(0, 0, .012), .016, (1, .55, .22), 30)])
     # скотоотбойник: решётка клином
     if F.Q < 2:
         tip = lambda x: V(x, .115, 3.80 - .24 * (abs(x) / .74) ** 1.15); N = 6 if not F.Q else 3

@@ -1,8 +1,25 @@
 {
  "id": "loco-ext",
+ "layers": "train",
  "tris": {
-  "static": 19162,
-  "glass.headlight": 120
+  "static": 17580,
+  "glass.lamps": 120,
+  "mv.ecc_l": 60,
+  "mv.ecc_r": 60,
+  "mv.link_l": 124,
+  "mv.link_r": 124,
+  "mv.main_l": 202,
+  "mv.main_r": 202,
+  "mv.piston_l": 134,
+  "mv.piston_r": 134,
+  "mv.rod_l": 266,
+  "mv.rod_r": 266,
+  "mv.valve_l": 52,
+  "mv.valve_r": 52,
+  "mv.wheel1": 758,
+  "mv.wheel2": 810,
+  "mv.wheel3": 758,
+  "mv.wheel4": 758
  },
  "lights": [
   {
@@ -42,13 +59,111 @@
    "w": 500.0
   }
  ],
+ "mv": {
+  "wheel1": {
+   "wheel": 0.35
+  },
+  "wheel2": {
+   "wheel": 0.35
+  },
+  "wheel3": {
+   "wheel": 0.35
+  },
+  "wheel4": {
+   "wheel": 0.35
+  },
+  "rod_l": {
+   "crank": [
+    0.18,
+    0.0
+   ]
+  },
+  "main_l": {
+   "rod": [
+    0.18,
+    1.4,
+    0.0
+   ]
+  },
+  "piston_l": {
+   "piston": [
+    0.18,
+    1.4,
+    0.0
+   ]
+  },
+  "ecc_l": {
+   "rod": [
+    0.075,
+    0.7,
+    -1.5708
+   ]
+  },
+  "link_l": {
+   "swing": [
+    0.075,
+    0.7,
+    -1.5708,
+    0.41
+   ]
+  },
+  "valve_l": {
+   "piston": [
+    0.02561,
+    9.0,
+    -1.5708
+   ]
+  },
+  "rod_r": {
+   "crank": [
+    0.18,
+    1.5708
+   ]
+  },
+  "main_r": {
+   "rod": [
+    0.18,
+    1.4,
+    1.5708
+   ]
+  },
+  "piston_r": {
+   "piston": [
+    0.18,
+    1.4,
+    1.5708
+   ]
+  },
+  "ecc_r": {
+   "rod": [
+    0.075,
+    0.7,
+    0.0
+   ]
+  },
+  "link_r": {
+   "swing": [
+    0.075,
+    0.7,
+    0.0,
+    0.41
+   ]
+  },
+  "valve_r": {
+   "piston": [
+    0.02561,
+    9.0,
+    0.0
+   ]
+  }
+ },
  "scale": [
-  1.3704,
-  0.8672,
-  0.0497
+  1.0207,
+  0.7611,
+  0.0294
  ],
  "bytes": {
-  ".glb": 299100,
-  "-lm.ktx2": 1098250
+  ".glb": 420644,
+  "-lm.ktx2": 933221
  }
 }
