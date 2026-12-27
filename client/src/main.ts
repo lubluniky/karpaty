@@ -4,7 +4,7 @@
  *   ?bench=1 — замер на живом устройстве (docs/qa/bench.md)
  *   ?auto=1 — без стартового экрана; ?hero=0|1; ?name=; ?bot=1 — играет сам; ?plain=1 — мир-заглушка; ?q=low|mid|high
  */
-import { boot } from './game/boot.ts';
+import { boot, comeBack } from './game/boot.ts';
 
 const q = new URLSearchParams(location.search), num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
 const hero = q.get('hero') === 'navy' ? 1 : q.get('hero') === 'mustard' ? 0 : num('hero');
@@ -17,4 +17,4 @@ else boot(document.getElementById('view') as HTMLCanvasElement, document.getElem
   (globalThis as unknown as { karpaty: unknown }).karpaty = app;
   // Готов, когда герой на месте и прошло несколько кадров.
   const wait = (n: number): void => { requestAnimationFrame(() => { if (n <= 0) document.documentElement.dataset.ready = '1'; else wait(!q.has('auto') || app.game.placed ? n - 1 : n); }); }; wait(4);
-}).catch((e: unknown) => { console.error('игра не запустилась', e); });
+}).catch((e: unknown) => { console.error('игра не запустилась', e); if (!q.has('fake') && !q.has('bench')) comeBack(); });

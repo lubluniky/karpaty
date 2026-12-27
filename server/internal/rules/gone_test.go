@@ -37,7 +37,7 @@ var cut = []struct {
 func fall(t testing.TB, r *Rules, p *game.Player) {
 	t.Helper()
 	e := r.appear(modeCome, p.WX+1, p.WZ)
-	hero(p).grace, hero(p).back = 0, 0
+	hero(p).grace, hero(p).back, hero(p).HP = 0, 0, 50
 	r.hurt(p, 1e6, e)
 	r.vanish(e)
 	if hero(p).Down == 0 {
@@ -156,6 +156,51 @@ func TestComesBack(t *testing.T) {
 			hero(b).grace = 0
 			if !r.hurt(b, 1, e) {
 				t.Fatalf("%s: never hit again", c.name)
+			}
+		}
+	}
+}
+
+// Away for eleven minutes: the hero is as they were left. For ten of them there is no defeat, then
+// the other one plays by the rules for one, and a defeat takes both to the car.
+func TestAwayForLong(t *testing.T) {
+	for _, c := range cut {
+		for _, down := range []bool{false, true} {
+			g, r, a, b := two(t)
+			r.seat(a)
+			if down {
+				fall(t, r, b)
+			}
+			tick(t, g, 1)
+			c.off(g, b)
+			tick(t, g, 0.2)
+			x, z, hp, on, away := b.X, b.Z, hero(b).HP, hero(b).Down, g.Now
+			stay := func(until float64) {
+				for g.Now-away < until {
+					hero(a).HP = 1e6
+					tick(t, g, 1)
+					if h := hero(b); h.HP < hp || h.Down != on || h.Held || b.X != x || b.Z != z {
+						t.Fatalf("%s, down %v, after %.0f s: HP %.0f of %.0f, down %.2f of %.2f, moved %.1f", c.name, down, g.Now-away, h.HP, hp, h.Down, on, hyp(b.X-x, b.Z-z))
+					}
+				}
+			}
+			stay(r.d.Down.Missing - 30)
+			fall(t, r, a)
+			tick(t, g, float64(r.d.Down.SecondWindWait)+2)
+			if hero(a).Down != 0 || r.s.Stats.Wipes != 0 {
+				t.Fatalf("%s: %d defeats in the tenth minute", c.name, r.s.Stats.Wipes)
+			}
+			stay(r.d.Down.Missing + 60)
+			hero(a).Wind = 0
+			fall(t, r, a)
+			tick(t, g, float64(r.d.Down.RestartWait)+2)
+			if r.s.Stats.Wipes != 1 || hero(a).Down != 0 {
+				t.Fatalf("%s: %d defeats after the tenth minute, down %.1f", c.name, r.s.Stats.Wipes, hero(a).Down)
+			}
+			c.on(g, b)
+			tick(t, g, 1)
+			if h := hero(b); h.Down != 0 || h.HP <= 0 || b.Frame != 2 {
+				t.Fatalf("%s: b came back to frame %d, down %.1f", c.name, b.Frame, h.Down)
 			}
 		}
 	}
