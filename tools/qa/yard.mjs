@@ -1,5 +1,5 @@
 // Двор станции в главе 2: самый тяжёлый поворот головы в каждой точке, кто его рисует и что рисуется зря. Настоящая игра без сервера, время стоит, ворота и лебёдка на местах.
-//   tools/qa/gpu.sh yard --run 'node tools/qa/yard.mjs'          --only ворота,двор   --size 912x420 --dpr 1.75   --who (раскладка по хозяевам)   --list (каждый вызов)   --hide 2000 (прячем по одному всё тяжелее 2000 треугольников и считаем точки)
+//   tools/qa/gpu.sh yard --run 'node tools/qa/yard.mjs'          --only ворота,двор   --size 912x420 --dpr 1.75   --who (раскладка по хозяевам)   --pop (щелчок на границах ступеней)   --list (каждый вызов)   --hide 2000 (прячем по одному всё тяжелее 2000 треугольников и считаем точки)
 //   … yard.mjs --shots out/do          снимки с закреплённых мест; два запуска дают один кадр, поэтому «до» и «после» сверяются точка в точку: --diff out/do,out/posle
 // Код 1: вышли за потолок GAME.md или ошибка в консоли.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -29,7 +29,7 @@ if (has('diff')) { // точки, где хоть один цвет ушёл б�
 // Игра без сервера знает только главу 1: в копии сборки меняем одно число, остальное — ссылки на dist.
 const root = resolve(flag('dist', 'dist')), two = resolve(`dist2-${process.pid}`); mkdirSync(two); let turned = 0;
 const mirror = (from, to) => { for (const e of readdirSync(from, { withFileTypes: true })) { const a = join(from, e.name), b = join(to, e.name); if (e.isDirectory() && e.name !== 'assets') { mkdirSync(b); mirror(a, b); } else if (e.isDirectory()) { mkdirSync(b); for (const q of readdirSync(a)) if (q.endsWith('.js')) copy(join(a, q), join(b, q)); else symlinkSync(join(a, q), join(b, q)); } else if (e.name.endsWith('.js')) copy(a, b); else symlinkSync(a, b); } };
-const copy = (a, b) => { const t = readFileSync(a, 'utf8'), q = t.replace(/chapter:1,place:null/, 'chapter:2,place:null').replace(/chapter:1,phase:/, 'chapter:2,phase:'); if (q !== t) turned++; writeFileSync(b, q); };
+const copy = (a, b) => { const t = readFileSync(a, 'utf8'), q = t.replace(/chapter:1,place:null/, 'chapter:2,place:null').replace(/chapter:1,phase:/, 'chapter:2,phase:').replace('[10,22,40,60]', '(globalThis.karpatyFine??=[10,22,40,60])'); /* границы ступеней построек, для --pop */ if (q !== t) turned++; writeFileSync(b, q); };
 mirror(root, two); if (!turned) { rmSync(two, { recursive: true }); console.error('не нашёл в сборке игру без сервера'); process.exit(2); }
 
 const srv = await serve(two), shots = flag('shots'); if (shots) mkdirSync(shots, { recursive: true });
@@ -49,6 +49,22 @@ const look = (p, min) => p.evaluate((min) => {
   for (const a of all.sort((x, y) => y.t - x.t)) { let px = -1; if (min && a.t >= min) { hide = null; const was = shot(); hide = a.o; side = a.sh; px = diff(was, shot()); } rows.push([name(a.o), a.sh, a.t, px, a.n]); }
   r.renderBufferDirect = old; return { rows, noise };
 }, min);
+if (has('pop')) { // щелчок: герой с фонарём стоит на границе ступени и смотрит на постройку, один и тот же кадр со ступенью до и после
+  const b = await launch({ gpu: true }), jobs = 4, all = []; await Promise.all(Array.from({ length: jobs }, async (_, i) => {
+    const p = await openFrozen(b, srv.url, { page }, { size, dpr }); await goto(p, { at: { ...YARD.платформа, frame: 0, held: 2 } }, 30);
+    all.push(...await p.evaluate(([i, jobs]) => {
+      const z = globalThis.karpaty, e = z.engine, g = z.game, F = globalThis.karpatyFine, E = [...F], c = e.renderer.domElement, spots = [], V = e.camera.position.constructor, seen = new Set(); if (!F) return [{ n: 'границ в сборке нет', px: -1 }];
+      e.world.traverse((o) => { if (!o.name.startsWith('place:')) return; o.updateMatrixWorld(true); o.traverse((m) => { const q = m.geometry?.boundingBox; if (!m.isMesh || !q || m.name === 'тень' || m.geometry.index.count < 3000) return; const l = [], v = new V(); for (const x of [q.min.x, q.max.x]) for (const y of [q.min.y, q.max.y]) for (const w of [q.min.z, q.max.z]) { v.set(x, y, w).applyMatrix4(m.matrixWorld); l.push([v.x + e.origin.x, v.z + e.origin.z]); } const x0 = Math.min(...l.map((a) => a[0])), x1 = Math.max(...l.map((a) => a[0])), z0 = Math.min(...l.map((a) => a[1])), z1 = Math.max(...l.map((a) => a[1])), k = [o.name, x0, z0].join(); if (seen.has(k)) return; seen.add(k); E.forEach((d, n) => [[x0 - d, (z0 + z1) / 2], [x1 + d, (z0 + z1) / 2], [(x0 + x1) / 2, z0 - d], [(x0 + x1) / 2, z1 + d]].forEach(([x, w]) => spots.push({ n: `${o.name.slice(6)} ${d} м (${x.toFixed(0)}; ${w.toFixed(0)})`, x, z: w, tx: (x0 + x1) / 2, tz: (z0 + z1) / 2, d, k: n }))); }); });
+      const grab = () => { for (let q = 0; q < 3; q++) e.frame(0); const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0); return { t, d: x.getImageData(0, 0, t.width, t.height).data }; }, out = [];
+      for (const s of spots.filter((_, q) => q % jobs === i)) {
+        F.splice(0, 4, ...E); g.hero.place(0, s.x, 0, s.z, Math.atan2(s.tx - s.x, s.tz - s.z), z.net.state.frames, z.world); g.hero.pitch = 0; globalThis.karpatyStep(20);
+        F[s.k] = s.d + 4; globalThis.karpatyStep(1); const A = grab(); F[s.k] = s.d - 4; z.world.update(0, e); const B = grab(); let n = 0, m = 0; for (let q = 0; q < A.d.length; q += 4) { const r = Math.max(Math.abs(A.d[q] - B.d[q]), Math.abs(A.d[q + 1] - B.d[q + 1]), Math.abs(A.d[q + 2] - B.d[q + 2])); if (r > 8) n++; if (r > 24) m++; }
+        out.push({ n: s.n, px: n, big: m, of: A.d.length / 4, u: [A.t.toDataURL('image/png'), B.t.toDataURL('image/png')] }); out.sort((a, b) => b.big - a.big || b.px - a.px); for (const o of out.slice(4)) delete o.u;
+      } return out;
+    }, [i, jobs])); await p.close();
+  })); await b.close(); srv.close(); rmSync(two, { recursive: true }); all.sort((a, b) => b.big - a.big || b.px - a.px); console.log(`границ проверено ${all.length}`); for (const o of all.slice(0, 20)) console.log(`${o.n.padEnd(30)} другие точки ${o.px} (${(100 * o.px / o.of).toFixed(3)} %), заметно ${o.big} (${(100 * o.big / o.of).toFixed(3)} %)`);
+  mkdirSync('out/pop-a', { recursive: true }); mkdirSync('out/pop-b', { recursive: true }); all.filter((o) => o.u).slice(0, 8).forEach((o, i) => o.u.forEach((u, k) => writeFileSync(`out/pop-${'ab'[k]}/${i}-${o.n.replace(/[^а-яa-z0-9]+/gi, '-')}.png`, Buffer.from(u.split(',')[1], 'base64')))); process.exit(0);
+}
 const sum = (l, k) => { const m = new Map(); for (const q of l) m.set(k(q), (m.get(k(q)) ?? 0) + q[2]); return [...m].sort((a, b) => b[1] - a[1]); }, th = (n) => (n / 1000).toFixed(1).padStart(6), jobs = Number(flag('jobs', '4')), browsers = await Promise.all([0, 1].slice(0, jobs).map(() => launch({ gpu: true })));
 // Страница открывается дольше, чем снимается точка, поэтому каждая обходит свой постоянный список: у двух сборок одна и та же история, и кадры сверяются честно.
 await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, async (_, i) => {
