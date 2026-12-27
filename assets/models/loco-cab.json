@@ -1,0 +1,277 @@
+{
+ "id": "loco-cab",
+ "layers": "train",
+ "tris": {
+  "static": 26244,
+  "static_near": 3679,
+  "glass.cab": 716,
+  "glass.side_l": 76,
+  "glass.side_r": 76,
+  "mv.brake": 148,
+  "mv.firedoor": 906,
+  "mv.handbrake": 484,
+  "mv.headlight": 96,
+  "mv.needle_boiler": 50,
+  "mv.needle_brake": 50,
+  "mv.needle_pipe": 50,
+  "mv.radio_needle": 12,
+  "mv.regulator": 336,
+  "mv.reverser": 296,
+  "mv.water_l": 28,
+  "mv.water_r": 28,
+  "mv.whistle": 138
+ },
+ "lights": [
+  {
+   "name": "fire.hole",
+   "pos": [
+    0.0,
+    1.645,
+    -1.045
+   ],
+   "w": 60.0
+  },
+  {
+   "name": "lamp.ceil",
+   "pos": [
+    0.0,
+    3.1,
+    -2.0
+   ],
+   "w": 120.0
+  },
+  {
+   "name": "lamp.gauge",
+   "pos": [
+    0.0,
+    2.978,
+    -1.075
+   ],
+   "w": 3.6
+  },
+  {
+   "name": "sky.door",
+   "pos": [
+    1.6,
+    2.1,
+    -2.0
+   ],
+   "w": 3.2
+  },
+  {
+   "name": "sky.door.001",
+   "pos": [
+    -1.6,
+    2.1,
+    -2.0
+   ],
+   "w": 3.2
+  },
+  {
+   "name": "sky.front",
+   "pos": [
+    0.83,
+    2.55,
+    -0.72
+   ],
+   "w": 1.6
+  },
+  {
+   "name": "sky.front.001",
+   "pos": [
+    -0.83,
+    2.55,
+    -0.72
+   ],
+   "w": 1.6
+  },
+  {
+   "name": "sky.rear",
+   "pos": [
+    0.0,
+    2.1,
+    -3.6
+   ],
+   "w": 1.6
+  },
+  {
+   "name": "sky.side",
+   "pos": [
+    1.4,
+    2.3,
+    -1.35
+   ],
+   "w": 2.0
+  },
+  {
+   "name": "sky.side.001",
+   "pos": [
+    -1.4,
+    2.3,
+    -1.35
+   ],
+   "w": 2.0
+  }
+ ],
+ "mv": {
+  "regulator": {
+   "axis": "z",
+   "from": -0.46,
+   "to": 0.65
+  },
+  "reverser": {
+   "axis": "x",
+   "from": 0.42,
+   "to": -0.42
+  },
+  "brake": {
+   "axis": "y",
+   "from": 0,
+   "to": -1.6
+  },
+  "handbrake": {
+   "axis": "y",
+   "from": 0,
+   "to": 9.42
+  },
+  "whistle": {
+   "slide": [
+    0,
+    -0.06,
+    0
+   ]
+  },
+  "headlight": {
+   "axis": "x",
+   "from": -2.6,
+   "to": 0
+  },
+  "needle_boiler": {
+   "axis": "z",
+   "from": -2.356,
+   "to": 2.356
+  },
+  "needle_brake": {
+   "axis": "z",
+   "from": -2.356,
+   "to": 2.356
+  },
+  "needle_pipe": {
+   "axis": "z",
+   "from": -2.356,
+   "to": 2.356
+  },
+  "radio_needle": {
+   "slide": [
+    -0.106,
+    0,
+    0
+   ]
+  },
+  "firedoor": {
+   "axis": "y",
+   "from": 2.06,
+   "to": 0
+  },
+  "water_l": {
+   "slide": [
+    0,
+    0.2,
+    0
+   ]
+  },
+  "water_r": {
+   "slide": [
+    0,
+    0.2,
+    0
+   ]
+  }
+ },
+ "points": {
+  "firebox": [
+   0,
+   1.64,
+   -1.05
+  ],
+  "firedoor_open": [
+   0.53,
+   1.66,
+   -1.42
+  ],
+  "firedoor_shut": [
+   -0.17,
+   1.66,
+   -1.15
+  ],
+  "throttle": [
+   0.38,
+   2.36,
+   -1.12
+  ],
+  "brake": [
+   0.72,
+   2.15,
+   -1.31
+  ],
+  "reverser": [
+   0.7,
+   2.08,
+   -1.44
+  ],
+  "handbrake": [
+   -0.78,
+   2.04,
+   -1.52
+  ],
+  "whistle": [
+   -0.5,
+   2.88,
+   -1.5
+  ],
+  "radio": [
+   -0.86,
+   2.05,
+   -1.2
+  ],
+  "gauge": [
+   0,
+   2.86,
+   -1.04
+  ],
+  "lamp": [
+   0,
+   3.15,
+   -2.0
+  ],
+  "headlight_switch": [
+   0.44,
+   2.56,
+   -1.05
+  ],
+  "woodbox": [
+   -0.72,
+   1.78,
+   -2.7
+  ],
+  "coalbox": [
+   0.74,
+   1.98,
+   -2.75
+  ]
+ },
+ "gauges": {
+  "needle_boiler": 16,
+  "needle_brake": 6,
+  "needle_pipe": 10
+ },
+ "scale": [
+  3.9922,
+  0.3828,
+  3.5775
+ ],
+ "bytes": {
+  ".glb": 680380,
+  "-lm.ktx2": 929385
+ }
+}

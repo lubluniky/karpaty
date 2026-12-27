@@ -90,10 +90,10 @@ export function fern(v: number): Mesh3 {
 }
 const star = (rc: (i: number) => Rect, n: number, w: number, h: number, lean: number, seed: number, dark = 0.3): Mesh3 => {
   const m = new Mesh3(), r = rng(seed);
-  for (let i = 0; i < n; i++) { const a = (i / n) * 3.1416 + r() * 0.5, ox = (r() - 0.5) * w * 0.5, oz = (r() - 0.5) * w * 0.5, l = (r() - 0.5) * lean, k = 0.8 + r() * 0.35, ph = r(); m.strip([v3(ox - Math.sin(a) * l, h * k, oz + Math.cos(a) * l), v3(ox, -0.03, oz)], v3(Math.cos(a) * w / 2, 0, Math.sin(a) * w / 2), UNDER, rc(i), (p, o) => o.set(p.x, h * 1.3, p.z).normalize(), (q) => ({ ao: q ? dark : 1, flutter: q ? 0 : 0.3, phase: ph, bend: q ? 0 : 0.03, push: q ? 0 : 0.8 })); }
+  for (let i = 0; i < n; i++) { const a = (i / n) * 3.1416 + r() * 0.5, ox = (r() - 0.5) * w * 0.5, oz = (r() - 0.5) * w * 0.5, l = (r() - 0.5) * lean, k = 0.8 + r() * 0.35, ph = r(); m.strip([v3(ox - Math.sin(a) * l, h * k, oz + Math.cos(a) * l), v3(ox, -0.03, oz)], v3(Math.cos(a) * w / 2, (r() - 0.5) * w * 0.3, Math.sin(a) * w / 2), UNDER, rc(i), (p, o) => o.set(p.x, h * 1.3, p.z).normalize(), (q) => ({ ao: q ? dark : 1, flutter: q ? 0 : 0.3, phase: ph, bend: q ? 0 : 0.03, push: q ? 0 : 0.8 })); }
   return m;
 };
-export const bilberry = () => star(() => BILB, 6, 0.6, 0.3, 0.3, 130, 0.4);
+export const bilberry = () => star(() => BILB, 6, 0.6, 0.3, 0.3, 130, 0.55);
 export const grass = () => star((i) => GRASS[i % 2]!, 3, 0.5, 0.38, 0.2, 131, 0.25);
 export const tuft = () => star(() => TUFT, 4, 0.4, 0.12, 0.1, 132, 0.45);
 export function flat(v: number): Mesh3 {
