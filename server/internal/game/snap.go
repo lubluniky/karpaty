@@ -107,7 +107,7 @@ func (g *Game) write(c *Client) {
 		c.roster = false
 		m := proto.Roster{}
 		for _, p := range g.Players {
-			m.List = append(m.List, proto.Mate{Id: p.ID, Name: p.Name, Hero: p.Hero, Fig: p.Fig, Online: p.Online})
+			m.List = append(m.List, proto.Mate{Id: p.ID, Name: p.Name, Hero: p.Hero, Fig: p.Fig, Online: p.Online && !g.Silent(p)})
 		}
 		m.Write(w)
 	}

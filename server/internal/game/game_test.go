@@ -334,6 +334,41 @@ func TestLead(t *testing.T) {
 	}
 }
 
+// The others hear at once that somebody has fallen silent, and that they are back.
+func TestSilentInRoster(t *testing.T) {
+	g := fresh(t, 0)
+	var c [2]*Client
+	for i := range c {
+		c[i] = NewClient(func(string) {})
+		g.handle(&input{c: c[i], what: proto.TagHello, hello: proto.Hello{Version: proto.Version, Hero: uint8(i)}})
+	}
+	step := func(n int, both bool) (told bool) {
+		c[0].roster = false
+		for range n {
+			g.handle(&input{c: c[0], what: proto.TagPing})
+			if both {
+				g.handle(&input{c: c[1], what: proto.TagPing})
+			}
+			if err := g.Advance(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return c[0].roster
+	}
+	if step(100, true) || g.Silent(c[1].p) {
+		t.Fatal("silent while they speak")
+	}
+	if !step(2*Rate+2, false) || !g.Silent(c[1].p) || g.World.Paused {
+		t.Fatal("nobody was told, or the world stands for one of two")
+	}
+	if step(100, false) {
+		t.Fatal("told again and again")
+	}
+	if !step(1, true) || g.Silent(c[1].p) {
+		t.Fatal("nobody was told that they are back")
+	}
+}
+
 // Rules see how long a client has been silent and whether it still looks around.
 func TestHeard(t *testing.T) {
 	g := fresh(t, 0)

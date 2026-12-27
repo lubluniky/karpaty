@@ -298,7 +298,7 @@ func (r *Rules) vira(name string, p *game.Player) {
 // fighting: one of them is close to somebody, or was hit just now.
 func (r *Rules) fighting() bool {
 	for _, p := range r.g.Players {
-		if !p.Online {
+		if !r.here(p) {
 			continue
 		}
 		if hero(p).calm < 3 {
