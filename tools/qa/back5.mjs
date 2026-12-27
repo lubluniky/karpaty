@@ -40,6 +40,19 @@ const scenes = {
 };
 let bad = 0; const jobs = []; for (const s of Object.keys(scenes)) for (const w of Object.keys(woes)) if (!only.length || only.includes(`${s}-${w}`) || only.includes(s)) jobs.push([s, w]);
 if (process.argv.includes('--look')) { const r = await new Rig('check').start(); const v = JSON.parse(await r.a.evaluate(() => { const g = globalThis.karpaty, h = g.game.hero; return JSON.stringify({ глаза: g.game.eyes.pos.y, ноги: h.at.y, вещи: g.game.beings.list.filter((v) => /5$|wall|vira|contr|loner/.test(v.name)).map((v) => [v.name, +v.y.toFixed(2), +v.e.wy.toFixed(2), +v.e.y.toFixed(2)]) }); })); const off = v.вещи.filter((q) => Math.abs(q[1] - q[2]) > 0.1); console.log(JSON.stringify(v)); if (off.length) { bad++; console.log(`НЕТ высота вещи и высота её места расходятся: ${off.map((q) => q[0]).join()}`); } await r.stop(); }
+// Письмо без личного файла: свой текст по умолчанию, с руки, клавишей; прочли — подсказка гаснет. И стена половинок на глаз: ни одной, три, сорок пять.
+if (!only.length || only.includes('letter')) {
+  const r = await new Rig('dawn').start(), no = []; await until(async () => (await st(r.a, 'dawn')) > 36, 60000); await r.a.keyboard.press('Digit2'); const tip = () => r.a.evaluate(() => document.querySelector('.tip')?.classList.contains('on') ? document.querySelector('.tip span').textContent : '');
+  const hand = async () => r.a.evaluate(() => { const z = globalThis.karpaty, n = z.net.state, i = n.self.slots.findIndex((q) => (n.items[q.item] ?? '').startsWith('ticket')); return [i, n.items[n.entities.get(n.me).state >> 8]]; }); const [slot, held] = await hand(); if (!String(held).startsWith('ticket')) { await r.a.keyboard.press(`Digit${slot + 1}`); await sleep(500); }
+  await r.a.evaluate(() => { globalThis.karpaty.game.hero.pitch = 0.2; }); const t1 = await until(tip, 6000); if (!t1) no.push('с билетом в руке ничего не предложено'); await r.a.screenshot({ path: `${out}/letter-1.jpg`, quality: 85 }); await r.a.keyboard.press('KeyE', { delay: 80 });
+  const words = await until(() => r.a.evaluate(() => { const e = document.querySelector('.back'); return e && !e.hidden ? e.textContent : ''; }), 5000); if (!words) no.push('письмо не открылось'); else console.log(`   письмо без файла: ${words.length} знаков`); if (words?.includes('letter.')) no.push('вместо письма ключ словаря'); await r.a.screenshot({ path: `${out}/letter-2.jpg`, quality: 85 });
+  await sleep(500); await r.a.mouse.click(500, 400); await sleep(700); if (await r.a.evaluate(() => !document.querySelector('.back').hidden)) no.push('письмо не закрылось'); const t2 = await tip(); if (t2 === t1) no.push(`прочли, а подсказка «${t2}» осталась`); await r.a.evaluate(() => { globalThis.karpaty.game.hero.pitch = -0.6; }); await sleep(500); if ((await tip()) !== t1) no.push('опустил глаза на билет, а перевернуть нечем');
+  if (r.bad.length) no.push(r.bad[0]); await r.stop(); if (no.length) bad++; console.log(`${no.length ? 'НЕТ' : 'да '} письмо без файла: ${no.join('; ') || 'читается, закрывается, подсказка гаснет'}`);
+}
+if (!only.length || only.includes('wall')) {
+  const r = await new Rig('check').start(); for (const n of [0, 3, 45, 45 + 256]) { await r.a.evaluate((n) => { const g = globalThis.karpaty, h = g.game.hero, e = [...g.net.state.entities.values()].find((q) => q.typeName === 'ticket_wall'); clearInterval(globalThis.w5); globalThis.w5 = setInterval(() => { e.state = n; }, 5); h.x = 8.2; h.z = 148.5; h.yaw = Math.PI / 2; h.pitch = -0.05; }, n); await sleep(1200); await r.a.screenshot({ path: `${out}/wall-${n}.jpg`, quality: 85 }); }
+  if (r.bad.length) { bad++; console.log('НЕТ стена:', r.bad[0]); } else console.log('да  стена половинок: снимки 0, 3, 45 и целая'); await r.stop();
+}
 for (const [s, w] of jobs) {
   const t0 = Date.now(), c = scenes[s], no = []; let r;
   try {
