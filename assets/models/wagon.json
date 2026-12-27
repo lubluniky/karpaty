@@ -2,13 +2,14 @@
  "id": "wagon",
  "layers": "train",
  "tris": {
-  "static": 38794,
+  "static": 40536,
   "glass.door_back": 2,
   "glass.door_front": 2,
   "glass.net": 384,
   "glass.windows": 24,
   "mv.door_back": 690,
   "mv.door_front": 690,
+  "mv.hatch": 308,
   "mv.stove_door": 120
  },
  "lights": [
@@ -19,7 +20,7 @@
     1.41,
     3.6
    ],
-   "w": 6.0
+   "w": 13.2
   },
   {
    "name": "lamp.ceiling5",
@@ -28,7 +29,7 @@
     3.251,
     2.1
    ],
-   "w": 40.8
+   "w": 89.8
   },
   {
    "name": "lamp.ceiling6",
@@ -37,7 +38,7 @@
     3.251,
     -2.1
    ],
-   "w": 40.8
+   "w": 89.8
   },
   {
    "name": "lamp.sconce0",
@@ -46,7 +47,7 @@
     2.565,
     2.8
    ],
-   "w": 14.0
+   "w": 30.8
   },
   {
    "name": "lamp.sconce1",
@@ -55,7 +56,7 @@
     2.565,
     2.8
    ],
-   "w": 14.0
+   "w": 30.8
   },
   {
    "name": "lamp.sconce2",
@@ -64,7 +65,7 @@
     2.565,
     -0.0
    ],
-   "w": 14.0
+   "w": 30.8
   },
   {
    "name": "lamp.sconce4",
@@ -73,7 +74,7 @@
     2.565,
     -2.8
    ],
-   "w": 14.0
+   "w": 30.8
   }
  ],
  "mv": {
@@ -91,6 +92,17 @@
    "axis": "y",
    "from": 0,
    "to": -1.9
+  },
+  "hatch": {
+   "axis": "z",
+   "from": 0,
+   "to": 1.75
+  }
+ },
+ "cut": {
+  "glass.net": {
+   "map": "wagon-net",
+   "rough": 0.9
   }
  },
  "seat": [
@@ -107,12 +119,12 @@
   70
  ],
  "scale": [
-  10.7002,
+  4.0,
   0.0069,
-  0.161
+  0.334
  ],
  "bytes": {
-  ".glb": 452424,
-  "-lm.ktx2": 757442
+  ".glb": 506924,
+  "-lm.ktx2": 785520
  }
 }

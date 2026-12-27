@@ -121,7 +121,7 @@ def fittings():
             flange((x, y, ZP), (0, 0, -1), .030, .008, BR, 0, seg=12); cyl((x, y, ZP - .008), (x, y, z), .013, BR, 10); box((x, y, z), (.036, .040, .036), BR, .005); cyl((x, y, z), (x, y - k * .042, z), .015, BR, 6); cyl((x - s * .018, y, z), (x - s * .046, y, z), .011, BR, 6)
             cyl((x + s * .018, y, z), (x + s * .040, y, z), .010, BR, 8); beam((x + s * .044, y - .012, z), (x + s * .044, y + .075 * k, z), .010, .016, BR, .003, (1, 0, 0)); ball((x + s * .044, y + .082 * k, z), .011, RED, 8)
         cyl((x, 1.90, z), (x, 2.20, z), .0085, "glass", 10, 0, name="glass.gauge_" + n)
-        with node("mv.water_" + n, (x, 1.905, z)): cyl((x, 1.700, z), (x, 1.912, z), .0060, "enamel:water", 8, 0)
+        with node("mv.water_" + n, (x, 1.905, z)): cyl((x, 1.700, z), (x, 1.912, z), .0066, "dial:water", 8, 0)["face"] = (x, 1.806, -.0066, 3, .106)      # вода переворачивает полосы, как линза: уровень видно издали
         box((x, 2.05, z + .036), (.075, .25, .003), "dial:chevron", 0, name="glow.dials")["face"] = (x, 2.05, .0375, 3, .125)
         for dx in (-.040, .040): box((x + dx, 2.05, z + .004), (.003, .25, .066), "glass", 0, name="glass.guard_" + n)
         box((x, 2.05, z - .030), (.078, .25, .003), "glass", 0, name="glass.guard_" + n)
@@ -158,8 +158,8 @@ def fittings():
     # манометры
     box((0, 2.86, ZF - .010), (.62, .25, .020), "veneer:board", .006)
     for i, (x, y, r, nm, u) in enumerate(((0, 2.865, .100, "boiler", 0), (-.205, 2.855, .068, "brake", 1), (.205, 2.855, .068, "pipe", 2))):
-        z = ZF - .020; lathe([(r * .98, 0), (r * 1.10, .004), (r * 1.10, .012), (r * .96, .018), (r * .96, .050), (r * 1.04, .054), (r * 1.04, .066), (r * .93, .072), (r * .90, .058)], (x, y, z), (0, 0, -1), BR, 24 if r > .08 else 18, cap=False, end=False)
-        o = lathe([(0, .056), (r * .92, .056)], (x, y, z), (0, 0, -1), "dial:g%d" % i, 20, name="glow.dials"); o["face"] = (x, y, r * .92, i)
+        z = ZF - .020; lathe([(r * .98, 0), (r * 1.10, .004), (r * 1.10, .012), (r * .96, .018), (r * .96, .050), (r * 1.04, .054), (r * 1.04, .066), (r * .93, .072), (r * .90, .058)], (x, y, z), (0, 0, -1), BR, 36 if r > .08 else 28, cap=False, end=False)
+        o = lathe([(0, .056), (r * .92, .056)], (x, y, z), (0, 0, -1), "dial:g%d" % i, 36, name="glow.dials"); o["face"] = (x, y, r * .92, i)
         lathe([(0, .068), (r * .91, .066)], (x, y, z), (0, 0, -1), "glass", 16, name="glass.dial")
         with node("mv.needle_" + nm, (x, y, z - .060)): beam((x, y - r * .22, z - .060), (x, y + r * .72, z - .060), .0045 if r > .08 else .0035, .0015, "black", 0, (0, 0, 1)); lathe([(r * .07, 0), (r * .06, .004), (0, .005)], (x, y, z - .058), (0, 0, -1), "black", 10)
         union((x, y - r * 1.12, z - .025), (0, 1, 0), .009); 
@@ -192,7 +192,7 @@ def radio():
     for i, dx in enumerate((-.108, -.088)): lathe([(.006, 0), (.006, .004), (0, .009)], (x + dx, y + .165, z - .091), (0, 0, -1), "lampglass:%d" % i, 9, name="glow.radio_%d" % i)
     # трубка на крючке и витой шнур
     pipe([(x + .165, y + .16, z - .02), (x + .20, y + .16, z - .02), (x + .20, y + .16, z - .05)], .005, ST, .012, 6); hx0 = x + .20
-    with node("mv.handset", (hx0, y + .14, z - .045)): beam((hx0, y + .13, z - .055), (hx0, y - .03, z - .055), .026, .020, "black", .007); 
+    with node("mv.handset", (hx0, y + .14, z - .045)): beam((hx0, y + .13, z - .055), (hx0, y - .03, z - .055), .026, .020, "black", .007, (0, 0, 1)); 
     for v in (.13, -.03): lathe([(.026, 0), (.028, .014), (.022, .022), (0, .022)], (hx0, y + v, z - .052), (0, 0, -1), "black", 14)
     P = []; a0, b0 = Vector((hx0, y - .05, z - .055)), Vector((x + .10, y - .02, z - .10)); n = 11 * 4
     for i in range(n + 1): t = i / n; p = a0.lerp(b0, t) + Vector((0, -.16 * 4 * t * (1 - t), 0)); a = i / 4 * math.tau; P.append(p + Vector((.009 * math.cos(a), .003 * math.sin(a), .009 * math.sin(a))))

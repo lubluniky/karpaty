@@ -118,7 +118,7 @@ class Mesh:
         """Багет вдоль z: профиль [(x, y)…]."""
         p = np.array(prof, float); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; s.ng += 1; gid = s.ng
         for i in range(len(p) - 1):
-            z = np.linspace(z0, z1, n + 1); P = np.array([[(*p[i], a) for a in z], [(*p[i + 1], a) for a in z]]); s.grid(P, np.array([[(L[i], a) for a in z], [(L[i + 1], a) for a in z]]), mat, C=np.full((2, n + 1), C), flip=flip, gid=gid)
+            z = np.linspace(z0, z1, n + 1); P = np.array([[(*p[i], a) for a in z], [(*p[i + 1], a) for a in z]]); s.grid(P, np.array([[(L[i], a) for a in z], [(L[i + 1], a) for a in z]]), mat, C=np.stack([C(p[k][0], z) for k in (i, i + 1)]) if callable(C) else np.full((2, n + 1), C), flip=flip, gid=gid)
     def pillow(s, w, d, h, mat="leather", c=(0, 0, 0), r=(0, 0, 0), nu=13, nv=8, rim=.035, puff=.012, sag=(), seams=(), C=1.):
         """Подушка: w по x, d по z, толщина h, низ в нуле. sag — [(x, z, радиус, глубина)], seams — x швов."""
         def ax(n, L): k = rim / L * 2; i = np.linspace(-1, 1, n - 6) * (1 - k * 1.05); return np.r_[-1, -1 + k * .12, -1 + k * .45, i, 1 - k * .45, 1 - k * .12, 1]
@@ -130,6 +130,17 @@ class Mesh:
         A, b = s.T; Q = rot(*r); s.push(c, r); s.grid(P, np.stack([X + np.sign(X) * (h - H) * .7, Z + np.sign(Z) * (h - H) * .7], -1), mat, C=wear * C, flip=True); s.pop()
     # --- в Blender
     def tris(s, names=None): return sum(len(f) - 2 for n, m in s.o.items() if (n in names if names else n[:4] != 'tmp.') for ks in m.values() for k in ks for f in k[2])
+    def wrong(s, mid=(0, 2.2, 0)):
+        """Плоские куски, у которых обход грани спорит с нормалью: в карте света они окажутся чёрными."""
+        bad = {}
+        for n, ms in s.o.items():
+            for m, ks in ms.items():
+                for k in ks:
+                    P, N, F = k[:3]
+                    for f in F:
+                        c = np.cross(P[f[1]] - P[f[0]], P[f[2]] - P[f[0]]); L = np.linalg.norm(c)
+                        if L > 1e-7 and c @ N[list(f)].sum(0) < -.1 * L: bad[(n, m)] = bad.get((n, m), 0) + 1
+        return bad
     def bymat(s): d = {}; [d.__setitem__(m, d.get(m, 0) + sum(len(f) - 2 for k in ks for f in k[2])) for ms in s.o.values() for m, ks in ms.items()]; return d
     def pack(s, S, pad=2, fill=.98):
         """Карта света S×S: каждая деталь — прямоугольник в своём масштабе, раскладка полками. Возвращает пикселей на метр."""
@@ -163,7 +174,7 @@ class Mesh:
         for name, ms in s.o.items():
             piv = s.piv.get(name, np.zeros(3)); P, N, UV, C, F, mi, off, U1 = [], [], [], [], [], [], 0, []
             for i, (m, ks) in enumerate(ms.items()):
-                q_ = scans.L.get(m, dict(m=1., grain='v')); fl = q_['grain'] == 'u'
+                q_ = scans.L.get(m, dict(m=.12 if m == 'net' else 1., grain='v')); fl = q_['grain'] == 'u'
                 for p, n, f, uv, c, l_, gi_, lm_ in ks: P.append(p); N.append(n); UV.append((uv[:, ::-1] if fl else uv) / q_['m']); C.append(c); U1.append(l_); F += [[k + off for k in q] for q in f]; mi += [i] * len(f); off += len(p)
             P, N, UV, C = np.concatenate(P), np.concatenate(N), np.concatenate(UV), np.concatenate(C); C = tint(P, N, C) if tint else C
             me = bpy.data.meshes.new(name); q = P - piv; me.from_pydata(np.c_[q[:, 0], -q[:, 2], q[:, 1]].tolist(), [], F); me.polygons.foreach_set("material_index", mi); me.polygons.foreach_set("use_smooth", [True] * len(F)); li = np.empty(len(me.loops), np.int64); me.loops.foreach_get("vertex_index", li)

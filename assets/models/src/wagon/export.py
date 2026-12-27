@@ -19,9 +19,12 @@ def channel(obs, S, n, ch):
 def bake(obs, S, n=64):
     if CH: channel(obs, S, n, CH); bl.log("запечён", CH); os._exit(0)
     for q in kids: assert q.wait() == 0, "канал не запёкся"
-    return np.dstack([np.load(tmp(c)) for c in ALL])
+    E = np.dstack([np.load(tmp(c)) for c in ALL]); print('свет p50/p90/p99/p99.7', *[np.round(np.percentile(E[..., i], (50, 90, 99, 99.7)), 4) for i in range(3)])
+    E[..., 0] = np.minimum(E[..., 0], CAP); return E      # у самого плафона света в десятки раз больше, без потолка на всё остальное не хватит ступеней
+CAP = 4.
 kids = [] if CH else [subprocess.Popen([sys.executable, *sys.argv], env={**os.environ, "CHAN": c}, stdout=subprocess.DEVNULL) for c in ALL]
-bl.reset(); M = car.build(); M.pack(int(a[0])); bl.uv1 = lambda *a, **k: None; bl.bake = bake; M.build(look.mat, look.tint); look.lights(car.LAMPS); look.outside(); bl.export(a[2], lm=int(a[0]), samples=int(a[1]), extras={"mv": car.MV, "seat": look.CAMS["seat"]})
+bl.reset(); M = car.build(); print("вывернуто", M.wrong()); M.pack(int(a[0])); bl.uv1 = lambda *a, **k: None; bl.bake = bake; M.build(look.mat, look.tint); look.lights(car.LAMPS); look.outside(); bl.export(a[2], lm=int(a[0]), samples=int(a[1]), extras={"mv": car.MV, "cut": {"glass.net": {"map": "wagon-net", "rough": .9}}, "seat": look.CAMS["seat"]})
+K, env = scans.ktx(); subprocess.run([K, "create", "--format", "R8G8B8A8_SRGB", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--zstd", "18", "out/wagon-net.png", "out/wagon-net.ktx2"], env=env, check=True)
 def overlap(S=1024):
     """Проверка: сколько точек карты накрыто дважды. Должно быть около нуля."""
     n = np.zeros((S, S), np.int32)

@@ -1,5 +1,5 @@
 /** Движок: сцена, свет, туман, руки, качество и цикл кадра. Договор — types.ts. */
-import { Color, DepthTexture, FogExp2, Group, HalfFloatType, NoToneMapping, PerspectiveCamera, Scene, UnsignedIntType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type Material, type Mesh, type Object3D, type Texture } from 'three';
+import { Color, DepthTexture, FogExp2, Group, HalfFloatType, NoToneMapping, PerspectiveCamera, RGBAFormat, RGBFormat, Scene, UnsignedInt101111Type, UnsignedIntType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type Material, type Mesh, type Object3D, type Texture } from 'three';
 import { fogU, litU } from './chunks.ts';
 import { Governor } from './governor.ts';
 import { Lighting, materials } from './light.ts';
@@ -54,6 +54,8 @@ class Core implements Engine {
   private warmTarget: WebGLRenderTarget | null = null;
   private seen: Post | null = null;
   private readonly canvas: HTMLCanvasElement;
+  /** R11G11B10: 4 байта на точку вместо 8 при той же яркости. Шаг виден только без зерна, а оно у нас есть. */
+  private readonly packed: boolean;
   private readonly phone: boolean; private readonly pinned: number;
   private running = false; private raf = 0; private last = 0; private resized = true; private shapeChanged = true;
   private readonly observer: ResizeObserver; private lostTimer = 0;
@@ -73,6 +75,7 @@ class Core implements Engine {
     this.pinned = fixed || opts.dpr || (soft ? devicePixelRatio : 0);
     this.phone = Math.min(screen.width, screen.height) < 500;
     this.onLost = opts.onLost;
+    this.packed = ask.get('hdr') !== 'half' && packs(gl as WebGL2RenderingContext);
 
     this.scene.background = new Color(); this.scene.fog = new FogExp2(0, 0.01);
     this.lighting = new Lighting(r, this.scene);
@@ -117,7 +120,7 @@ class Core implements Engine {
   unroom(r: Room): void { this.lighting.removeRoom(r); }
   glow(name: string): Glow { return this.lighting.glow(name); }
   reflects(root: Object3D): void { this.lighting.reflects(root); }
-  capture(at: Vector3): Texture { this.place(0); return this.lighting.capture(new Vector3().subVectors(at, this.origin)); }
+  capture(at: Vector3): Texture { this.place(0); return this.lighting.capture(new Vector3().subVectors(at, this.origin), this.camera); }
 
   private readonly inHand = new WeakMap<Material, Material>();
   hold(root: Object3D): void {
@@ -151,7 +154,7 @@ class Core implements Engine {
   async warm(root?: Object3D): Promise<void> {
     const r = this.renderer;
     if (this.lost) return;
-    this.warmTarget ??= new WebGLRenderTarget(8, 8, { type: HalfFloatType });
+    this.warmTarget ??= new WebGLRenderTarget(8, 8, this.hdr());
     // Цвет и тон входят в ключ шейдера, поэтому собираем при том же виде буфера, что и в игре.
     r.setRenderTarget(this.warmTarget);
     const done = root ? r.compileAsync(root, this.camera, this.scene) : r.compileAsync(this.scene, this.camera);
@@ -253,13 +256,16 @@ class Core implements Engine {
     if (t && t.samples === samples && !!t.depthTexture === deep) { if (t.width !== f.width || t.height !== f.height) t.setSize(f.width, f.height); }
     else {
       t?.depthTexture?.dispose(); t?.dispose();
-      this.target = new WebGLRenderTarget(f.width, f.height, { type: HalfFloatType, samples });
+      this.target = new WebGLRenderTarget(f.width, f.height, { ...this.hdr(), samples, resolveDepthBuffer: deep });
       if (deep) this.target.depthTexture = new DepthTexture(f.width, f.height, UnsignedIntType);
     }
-    // цвет 8 байт и глубина 4, сглаживание — те же буферы ещё samples раз; экран 4, карта теней 4 + 4
-    memory.buf = f.width * f.height * (12 + samples * 12) + f.outWidth * f.outHeight * 8 + this.lighting.key.shadow.mapSize.x ** 2 * 8;
+    // цвет и глубина, сглаживание — те же буферы ещё samples раз; экран дважды по 4, карта теней 4 + 4
+    const px = (this.packed ? 4 : 8) + 4;
+    memory.buf = f.width * f.height * px * (1 + samples) + f.outWidth * f.outHeight * 8 + this.lighting.key.shadow.mapSize.x ** 2 * 8;
     f.color = this.target!.texture; f.depth = this.target!.depthTexture; this.shapeChanged = true;
   }
+
+  private hdr() { return this.packed ? { format: RGBFormat, type: UnsignedInt101111Type } as const : { format: RGBAFormat, type: HalfFloatType } as const; }
 
   private visible = (): void => {
     const on = this.running && !document.hidden;
@@ -288,3 +294,16 @@ class Core implements Engine {
 }
 
 function inside(o: Object3D, top: Object3D): boolean { for (let p: Object3D | null = o; p; p = p.parent) if (p === top) return true; return false; }
+
+/** Умеет ли видеокарта рисовать в R11G11B10 со сглаживанием. */
+function packs(gl: WebGL2RenderingContext): boolean {
+  if (!gl.getExtension('EXT_color_buffer_float')) return false;
+  const n = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES) as Int32Array | null;
+  if (!n || !Array.from(n).some((v) => v >= 2)) return false;
+  const t = gl.createTexture(), f = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R11F_G11F_B10F, 4, 4);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null); gl.deleteFramebuffer(f); gl.deleteTexture(t);
+  return ok;
+}

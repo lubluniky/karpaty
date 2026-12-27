@@ -24,7 +24,7 @@ def mat(n):
 def tint(P, N, C):
     """Грязь: у пола, копоть под потолком, пятна."""
     y = P[:, 1] - FL; n = np.sin(P @ np.array([5.1, 3.7, 4.3])) * np.sin(P @ np.array([-3.3, 6.1, 2.9]) + 1) * .5 + np.sin(P @ np.array([13., 9, 11])) * .2; return C * (np.interp(y, [0, .05, .3, 1.2, 1.9, 2.3], [.62, .7, .95, 1, .95, .82]) * (1 + n * .10))[:, None]
-def lights(LS, k=1.):
+def lights(LS, k=2.2):
     for i, (p, e, kind) in enumerate(LS):
         if e: bl.lamp(f"lamp.{kind}{i}", (p[0], p[1] + FL, p[2]), (14 if kind == "sconce" else 24) * e * k, .045, (1, .56, .24))
     bpy.data.objects["glow.lamps"].visible_shadow = False; bl.lamp("fire.stove", (.80 - .27, FL + .36, 3.80 - .20), 6 * k, .06, (1, .32, .07))
@@ -32,5 +32,5 @@ def outside():
     w = bpy.context.scene.world; t = w.node_tree; N, K = t.nodes, t.links.new; b = N["Background"]; tc, sp, r = N.new("ShaderNodeTexCoord"), N.new("ShaderNodeSeparateXYZ"), N.new("ShaderNodeValToRGB"); K(tc.outputs["Generated"], sp.inputs[0]); K(sp.outputs[2], r.inputs[0]); e = r.color_ramp.elements; e[0].position = 0; e[0].color = (.0075, .0105, .0135, 1); e[1].position = .5; e[1].color = (.0018, .0027, .004, 1); K(r.outputs[0], b.inputs[0]); b.inputs[1].default_value = 1.; R = np.random.default_rng(5)
     for i in range(44):                                         # стволы в тумане: чем дальше, тем ближе к цвету тумана
         s = -1 if i % 2 else 1; d = R.uniform(4.5, 18); k = min(1, d / 17); z = R.uniform(-12, 12); m = bl.emissive(f"tree{i}", (.0075 * k, .0105 * k, .0135 * k), 1.); m["layer"] = "tmp"; bl.cyl(f"tmp.tree{i}", (s * d, -2, z), (s * d + R.normal(0, .3), 16, z + R.normal(0, .3)), .13 + R.random() * .12, m, r2=.07, n=9, bevel=0)
-CAMS = {"leather": ((-.45, FL + .95, 2.0), (-.75, FL + .62, 2.75), 40), "wall": ((-.55, FL + 1.35, 1.9), (-1.15, FL + 1.35, 2.75), 45), "seat": ((-.70, FL + 1.20, 1.60), (-.80, FL + .96, 2.8), 70), "aisle": ((.05, FL + 1.62, -3.6), (0, FL + 1.25, 1), 70), "side": ((.78, FL + 1.2, 1.55), (-1.1, 2.15, 2.25), 70), "back": ((0, FL + 1.62, 3.7), (0, 2.1, 0), 70), "seat50": ((-.62, FL + 1.18, 1.50), (-.82, FL + 1.0, 2.8), 50)}
+CAMS = {"rear": ((.05, FL + 1.62, -1.2), (-.45, FL + 1.35, -4.3), 70), "front": ((.05, FL + 1.62, 1.2), (-.1, FL + 1.3, 4.3), 70), "leather": ((-.45, FL + .95, 2.0), (-.75, FL + .62, 2.75), 40), "wall": ((-.55, FL + 1.35, 1.9), (-1.15, FL + 1.35, 2.75), 45), "seat": ((-.70, FL + 1.20, 1.60), (-.80, FL + .96, 2.8), 70), "aisle": ((.05, FL + 1.62, -3.6), (0, FL + 1.25, 1), 70), "side": ((.78, FL + 1.2, 1.55), (-1.1, 2.15, 2.25), 70), "back": ((0, FL + 1.62, 3.7), (0, 2.1, 0), 70), "seat50": ((-.62, FL + 1.18, 1.50), (-.82, FL + 1.0, 2.8), 50)}
 def render(n, w=960, s=64, exp=0.): p, q, f = CAMS[n]; bl.shot(f"out/{n}.png", p, q, f, (w, round(w * 9 / 16)), s, exp)
