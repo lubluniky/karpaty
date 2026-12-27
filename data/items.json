@@ -1,0 +1,2 @@
+{ "wood": {"stack": 20}, "stone": {"stack": 20}, "resin": {"stack": 10}, "berry": {"stack": 10}, "mushroom": {"stack": 10}, "birchbark": {"stack": 20},
+  "torch": {"stack": 5}, "axe": {"stack": 1}, "spear": {"stack": 1}, "stew": {"stack": 5}, "ember": {"stack": 5} }

@@ -27,7 +27,7 @@ function shared(): Plugin {
     closeBundle() {
       for (const d of ['assets', 'data'])
         if (existsSync(join(root, d)))
-          cpSync(join(root, d), join(root, 'dist', d), { recursive: true, filter: (s) => !/\.(md|blend|psd)$/.test(s) && !/\.gitkeep$/.test(s) });
+          cpSync(join(root, d), join(root, 'dist', d), { recursive: true, filter: (s) => !s.includes('/assets/models/src') && !/\.(md|blend|psd)$/.test(s) && !/\.gitkeep$/.test(s) });
     },
   };
 }
@@ -41,7 +41,7 @@ export default defineConfig({
   base: './',
   publicDir: false,
   resolve: { alias: { '@data': join(root, 'data'), '@': join(root, 'client/src') } },
-  server: { port: 5188 },
+  server: { port: 5188, proxy: { '/ws': { target: 'ws://127.0.0.1:7777', ws: true } } },
   build: {
     outDir: join(root, 'dist'), emptyOutDir: true, assetsDir: 'js', target: ['safari17', 'chrome120'],
     sourcemap: false, chunkSizeWarningLimit: 2000,

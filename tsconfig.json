@@ -7,5 +7,6 @@
     "resolveJsonModule": true, "allowImportingTsExtensions": true,
     "paths": { "@data/*": ["./data/*"], "@/*": ["./client/src/*"] }
   },
+  "exclude": ["**/*.test.ts"],
   "include": ["client/src", "client/sandbox", "tools/worldgen", "vite.config.ts"]
 }
