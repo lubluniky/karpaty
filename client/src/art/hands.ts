@@ -43,6 +43,7 @@ class Work {
 export const iron = (): Object3D => { const g = new Group(), b = new CylinderGeometry(0.01, 0.01, 0.02, 5); g.name = 'iron'; g.add(new Mesh(b, IRON), new Mesh(b, STEEL)); near(g); return g; };
 
 const ONCE = new Set(['board', 'attack', 'chop', 'hit', 'throw', 'gather', 'pull', 'stoke', 'shoot', 'dodge']);
+/** Своего клипа нет: держим, как похожую вещь. */ const LIKE: Record<string, string> = { nailgun: 'hammer' };
 export class Hands implements HandsView {
   readonly root = new Group(); ready = false;
   private mixer: AnimationMixer | null = null; private readonly acts = new Map<string, AnimationAction>(); private cur: AnimationAction | null = null; private socket: Object3D | null = null;
@@ -64,7 +65,7 @@ export class Hands implements HandsView {
   /** Рука под кадром: прошлая поза пропадает сразу, иначе она ещё 0,2 с подмешивается к новой. */
   cut(): void { const c = this.cur; if (!c) return; for (const a of this.acts.values()) if (a !== c) a.stop(); c.stopFading(); c.setEffectiveWeight(1); }
   private play(again = false): void {
-    if (!this.mixer) return; const s = this.anim === Anim.climb && this.speed === 2 ? 'board' : AnimNames[this.anim] ?? 'idle', i = this.item, a = this.acts, n = [`${i}_${s}`, ONCE.has(s) && !i ? s : '', `${i}_idle`, s, 'idle'].find((k) => a.has(k)); if (!n) return; this.clip = n; if (!this.rails && (n === 'climb' || n === 'board')) this.root.add((this.rails = new Rails()).root); if (!this.work && (n === 'saw_build' || n === 'hammer_build')) { const w = this.items('wood'); this.root.add((this.work = new Work(w)).root); this.log = w; }
+    if (!this.mixer) return; const s = this.anim === Anim.climb && this.speed === 2 ? 'board' : AnimNames[this.anim] ?? 'idle', i = LIKE[this.item ?? ''] ?? this.item, a = this.acts, n = [`${i}_${s}`, ONCE.has(s) && !i ? s : '', `${i}_idle`, s, 'idle'].find((k) => a.has(k)); if (!n) return; this.clip = n; if (!this.rails && (n === 'climb' || n === 'board')) this.root.add((this.rails = new Rails()).root); if (!this.work && (n === 'saw_build' || n === 'hammer_build')) { const w = this.items('wood'); this.root.add((this.work = new Work(w)).root); this.log = w; }
     const act = a.get(n)!, once = n === 'saw_build' || ONCE.has(n.split('_').pop()!); if (act === this.cur && !(once && again)) return;
     act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.timeScale = this.speed < 0 ? -1 : 1; act.play(); // по лестнице вниз руки идут обратно
     if (this.cur && this.cur !== act) this.cur.crossFadeTo(act, once ? 0.07 : 0.2, false); this.cur = act;

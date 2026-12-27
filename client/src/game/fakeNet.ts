@@ -9,7 +9,7 @@ import { CARS, car, placeCar, toWorld, type Pose, type V3 } from './train.ts';
 
 const TYPES = ['', ...Object.keys(MONSTERS), ...Object.keys(BUILDS), ...Object.keys(PROPS)], ITEM = ['', ...Object.keys(ITEMS)], RECIPE = ['', ...Object.keys(RECIPES)];
 interface Mind { mode: 'watch' | 'run' | 'hang' | 'climb' | 'in' | 'back' | 'dead'; t: number; cd: number; side: number; win: NetEntity | null }
-export interface FakeOptions { passengers?: number; mate?: boolean; hero?: number; calm?: boolean; /** старт: вагон, кабина, место машиниста (вид кадра K1) или лес */ spot?: 'wagon' | 'cab' | 'driver' | 'forest' | 'seat'; /** скорость поезда на старте */ speed?: number; s?: number; night?: boolean; /** в мире дождь, иначе туман */ rain?: boolean; /** глава, чей мир за окнами; погода числом из Weather */ chapter?: number; weather?: number }
+export interface FakeOptions { passengers?: number; mate?: boolean; hero?: number; calm?: boolean; /** старт: вагон, кабина, место машиниста (вид кадра K1) или лес */ spot?: 'wagon' | 'cab' | 'driver' | 'forest' | 'seat'; /** скорость поезда на старте */ speed?: number; s?: number; night?: boolean; /** в мире дождь, иначе туман */ rain?: boolean; /** глава и рассвет 0–100 для снимков */ chapter?: number; dawn?: number; /** погода числом из Weather, главнее rain: 3 — снег */ weather?: number }
 export interface FakeNet extends Net { bind(w: World): void; readonly fake: true; readonly boiler: { fire: number; steam: number } }
 
 export function createFakeNet(o: FakeOptions = {}): FakeNet {
@@ -146,7 +146,8 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
     state.mates = [{ id: me.id, name: 'Я', hero: type, fig: type, online: true }]; if (mate) state.mates.push({ id: mate.id, name: 'Друг', hero: 1 - type, fig: 1 - type, online: true });
     // Ель на путях — как у сервера: в точке tree, вдоль рельсов.
     const tree = world.point('tree'); if (tree) spawn(Kind.prop, 'fallen_tree', 0, tree.x, 0, tree.z, 100).yaw = tree.yaw ?? 0;
-    Object.assign(wd, { chapter: state.chapter, phase: o.speed ? Phase.ride : Phase.stop, stop: 0, t: 20, next: 600, weather: o.weather ?? (o.rain ? Weather.rain : Weather.fog), danger: 0, power: 100, flags: 0, paused: false }); state.quests = state.chapter > 1 ? [] : [{ id: 'ch1.wood', step: 0, n: 0, need: 12, done: false }];
+    if (o.dawn !== undefined) spawn(Kind.prop, 'dawn', 2, 0, 1.05, 0).state = o.dawn;
+    Object.assign(wd, { chapter: o.chapter ?? 1, phase: o.speed ? Phase.ride : Phase.stop, stop: 0, t: 20, next: 600, weather: o.weather ?? (o.rain ? Weather.rain : Weather.fog), danger: 0, power: 100, flags: 0, paused: false }); state.quests = [{ id: 'ch1.wood', step: 0, n: 0, need: 12, done: false }];
     state.link = 'open'; for (const k of ['link', 'chapter', 'mates', 'world', 'quests', 'self']) fire(k); state.place = { frame: F, x, y, z, yaw, chapter: state.chapter }; fire('place', F, x, y, z, yaw);
     if (o.spot === 'seat') { const q = [...state.entities.values()].filter((e) => e.typeName === 'bench' && e.frame === 2).sort((a, b) => Math.abs(a.z) - Math.abs(b.z))[0]; if (q) sit(q); }
   };

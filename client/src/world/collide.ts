@@ -10,6 +10,8 @@ export interface Collide {
   walkable(x: number, z: number): boolean;
   /** y — высота подошв: от неё зависит, какие стены мешают и можно ли ступить на пол. Не задана — по земле. */
   slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }, y?: number): void;
+  /** Преграда, которую ставит и снимает сервер: ворота. hx вдоль, hz поперёк, в осях yaw. */
+  bar(key: number, x: number, z: number, yaw: number, hx: number, hz: number, shut: boolean): void;
   /** На чём стоят ноги: пол постройки не выше STEP над y или земля. */
   floor(x: number, z: number, y: number): number;
   /** Ближайший предмет, до края которого не дальше r. */
@@ -87,8 +89,14 @@ export function createCollide(d: WorldData): Collide {
     }
     return clean;
   };
+  const bars = new Map<number, (typeof boxes)[number]>();
   return {
     state, walkable, floor,
+    bar(key, x, z, yaw, hx, hz, shut) {
+      const b = bars.get(key); if (!b === !shut) return;
+      if (b) { boxes.splice(boxes.indexOf(b), 1); bars.delete(key); return; }
+      const y = heightAt(d, x, z), q = { x, z, yaw, hx, hz, y0: y - 2, y1: y + 6, c: Math.cos(yaw), s: Math.sin(yaw), far: Math.hypot(hx, hz), floor: null }; boxes.push(q); bars.set(key, q);
+    },
     slide(x, z, dx, dz, r, out, y) {
       const len = Math.sqrt(dx * dx + dz * dz), steps = Math.max(1, Math.ceil(len / (r * 0.5))), sx = dx / steps, sz = dz / steps;
       px = x; pz = z; py = y ?? NaN;

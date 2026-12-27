@@ -5,17 +5,17 @@ import (
 	"strings"
 
 	"karpaty/internal/game"
-	"karpaty/internal/personal"
+	"karpaty/internal/own"
 	"karpaty/internal/rules"
 )
 
 // newRules picks the rules of the game. game.Demo is the other choice, to measure the core alone.
 // mate: one who came alone is joined by a hero the server plays, until somebody takes the place.
-// own: the owner's private file, read from the disk of this Mac only.
-func newRules(mate bool, own *personal.File) game.Rules {
+// private: the owner's private file, read from the disk of this Mac only.
+func newRules(mate bool, private *own.File) game.Rules {
 	r := rules.New()
 	r.Mate = mate
-	r.Personal = own
+	r.Personal = private
 	r.Log = func(what string, p *game.Player) {
 		if head, _, _ := strings.Cut(what, " "); told[strings.TrimSuffix(head, ":")] {
 			log.Print("game: ", what)

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Пробы голоса Віри. Запуск: TTS_TOOLS=папка с tts.py OPENROUTER_KEY_FILE=… python3 cast.py speak ПАПКА
+"""Пробы голоса Віри. Запуск: ключ в переменной OPENROUTER_API_KEY, python3 cast.py speak ПАПКА
 Ключ читает общий tts.py; здесь он нигде не печатается и на серверы не уходит."""
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-sys.path.insert(0, __import__('os').environ.get('TTS_TOOLS', '.'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tts import speak  # noqa
 
 TEXT = 'Бачу на пульті дві лампочки. Це ви. Поки горять обидві — їдемо.'

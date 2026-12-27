@@ -103,7 +103,7 @@ def shade(names, FA, PID, n, V, legs=.5):
         if k.startswith(("hand", "head")): a[q] = livid(np.asarray(V)[q])
     return a
 def order(names, FA, PID, n):
-    """Очередь таяния по вершинам для COLOR_0.a: кожа первой, пальто последним (client/src/art/actor.ts)."""
+    """Очередь таяния по вершинам для COLOR_0.a: кожа первой, пальто последним (client/src/art/actor.ts). У кистей 0,04: по нему шейдер отличает их от лица."""
     a = np.ones(n, np.float32)
-    for i, k in enumerate(names): a[np.unique(FA[np.asarray(PID) == i])] = 0. if k.startswith(("hand", "head")) else .3 if k.startswith(("scarf", "leg", "shoes", "shawl", "kepka")) else 1.
+    for i, k in enumerate(names): a[np.unique(FA[np.asarray(PID) == i])] = 0. if k.startswith("head") else .04 if k.startswith("hand") else .3 if k.startswith(("scarf", "leg", "shoes", "shawl", "kepka")) else 1.
     return a
