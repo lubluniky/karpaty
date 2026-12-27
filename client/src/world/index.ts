@@ -31,7 +31,7 @@ export async function loadWorld(chapter: number): Promise<World> { const [d, b] 
 export function buildWorld(d: WorldData, b: Biome | null = null): World {
   const soil = (x: number, z: number) => heightAt(d, x, z), height = (x: number, z: number) => footing(d.rail, x, z, soil(x, z)), water = (x: number, z: number) => cellAt(d, d.depth, x, z) / 20;
   const c = createCollide(d), sky = createSky(), weather = createWeather({ height: soil, water }), air = createAir(), post = airPost(air);
-  const land = createTerrain(d), flora = createFlora(d), things = createThings(d), parts: System[] = [land, createTrack(d), flora, things, createLitter(d, land.canopy), createPlaces(d.places, '/assets/'), sky, weather];
+  const land = createTerrain(d), flora = createFlora(d), things = createThings(d, (x, z, y) => Math.max(c.floor(x, z, y), height(x, z))), parts: System[] = [land, createTrack(d), flora, things, createLitter(d, land.canopy), createPlaces(d.places, '/assets/'), sky, weather];
   // Ночью зелень глохнет: числа из принятого кадра «лес».
   tint({ cap: new Color().setRGB(0.4, 0.34, 0.33), needle: new Color().setRGB(0.5, 0.53, 0.56) });
   const biome: Place | null = b && createBiome(b, d, { sky, weather, air }); if (biome) parts.push(biome);

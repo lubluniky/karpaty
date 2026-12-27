@@ -1,9 +1,9 @@
-/** Вещи карты, у которых своя модель, а не лесная: лом и шкафчики. Лес их не рисует. Вскрытое не пропадает, а стоит вскрытым. */
+/** Лом и шкафчики вблизи: с тенью и дрожью от удара. Дальше SEEN метров их рисует общий лист (world/things.ts, поле from). Вскрытое не пропадает, а стоит вскрытым. */
 import type { Engine } from '../engine/types.ts';
 import type { World } from '../world/types.ts';
 import type { Art, PropView } from './art.ts';
 
-const KINDS = new Set(['scrap', 'locker']), SEEN = 45, SHUT = -1;
+const KINDS = new Set(['scrap', 'locker']), SEEN = 14, SHUT = -1;
 interface Ware { v: PropView; i: number; x: number; z: number; hp: number }
 
 export class Wares {
