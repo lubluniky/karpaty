@@ -11,20 +11,26 @@ import (
 // bot plays like a person who is not in a hurry: it reads the quests, walks on its feet, looks
 // where it goes, thinks between two things and is late with every answer.
 type bot struct {
-	g     *game.Game
-	r     *Rules
-	p     *game.Player
-	rnd   *rand.Rand
-	skill float64 // 0 a beginner, 1 at home here
+	g             *game.Game
+	r             *Rules
+	p             *game.Player
+	rnd           *rand.Rand
+	timid, greedy bool
+	bonusUntil    float64
+	skill         float64 // 0 a beginner, 1 at home here
 
 	think  float64 // until then it stands and thinks
 	job    string
 	next   float64 // the next act
 	foe    *game.Entity
 	seen   float64 // when it saw the foe
+	calm   float64 // the last time a foe was near enough to matter
+	hp     float32
 	target int     // object to cut
 	bored  float64 // seconds when nothing happened around
+	alone  bool    // the friend is here but does nothing: all the work is its own
 	dodged bool
+	short  bool // went for more wood
 }
 
 func (b *bot) do(a proto.Act) { b.g.Do(b.p, &a) }
@@ -195,11 +201,27 @@ func (b *bot) fight() bool {
 		}
 	}
 	if foe == nil {
-		b.foe = nil
+		b.foe, b.calm = nil, b.g.Now
 		return false
 	}
+	if foe.Frame == p.Frame || hero(p).HP < b.hp {
+		b.calm = b.g.Now
+	}
+	b.hp = hero(p).HP
 	if b.foe != foe {
 		b.foe, b.seen, b.dodged = foe, b.g.Now, false
+	}
+	if foe.Frame != p.Frame && b.g.Now-b.calm > 6 {
+		return false // it is out there and we are here: there is work to do
+	}
+	// Timid players keep a beam on anything inside the moving train
+	// and wait for it to leave before risking a close approach.
+	if b.timid && p.Frame != 0 && r.moving() && mon(foe).Mode == modeIn && b.g.Now-b.seen < 10 {
+		if hero(p).Off {
+			b.do(proto.Act{Do: proto.DoLight})
+		}
+		b.aim(foe)
+		return true
 	}
 	late := 0.75 - 0.4*b.skill
 	if b.g.Now-b.seen < late {
@@ -208,7 +230,7 @@ func (b *bot) fight() bool {
 	if h := hero(p); h.Off {
 		b.do(proto.Act{Do: proto.DoLight})
 	}
-	r.look(p.Entity, foe.WX, foe.WZ)
+	b.aim(foe)
 	b.weapon()
 	m := mon(foe)
 	reach := max(r.d.it(p.Self.Held).Reach, r.d.Hero.Reach) + foe.R
@@ -228,15 +250,25 @@ func (b *bot) fight() bool {
 		return true
 	}
 	// Go to them only in the same car or if they are near on the ground.
-	if foe.Frame == p.Frame && bd > 1.4 && (p.Frame != 0 || bd < 5) && m.Beam == 0 {
+	if foe.Frame == p.Frame && bd > 1.4 && (p.Frame != 0 || bd < 5) && (m.Beam == 0 || m.Stun > 0 && p.Frame != 0) { // the light holds it: come and hit
 		x, z := foe.X, foe.Z
 		if p.Frame != 0 {
 			x = clamp(x, -0.8, 0.8)
 		}
+		yaw := p.Yaw
 		b.step(p.Frame, x, z, 1.3, false)
-		r.look(p.Entity, foe.WX, foe.WZ)
+		p.Yaw = yaw
 	}
-	return foe.Frame == p.Frame || bd < 4
+	return foe.Frame == p.Frame && p.Frame != 0 || bd < 4
+}
+
+// aim turns to somebody like a thumb on the glass does: not at once and never quite there.
+func (b *bot) aim(e *game.Entity) {
+	p := b.p
+	want := math.Atan2(float64(e.WX-p.WX), float64(e.WZ-p.WZ)) - float64(b.g.Pose[p.Frame].Yaw)
+	want += (0.34 - 0.2*b.skill) * math.Sin(b.g.Now*2.3+float64(p.ID)) // the hand wanders
+	most := (2.5 + 5*b.skill) / game.Rate
+	p.Yaw += float32(max(-most, min(most, math.Remainder(want-float64(p.Yaw), 2*math.Pi))))
 }
 
 func (b *bot) quest(id string) (int, bool) {
@@ -247,6 +279,9 @@ func (b *bot) quest(id string) (int, bool) {
 func (b *bot) pause(job string, sec float64) {
 	if b.job != job {
 		b.job = job
+		if b.timid && (job == "tree" || job == "brake" || job == "wood") {
+			sec *= 2
+		}
 		b.think = b.g.Now + sec*(4-3*b.skill)*(0.5+b.rnd.Float64())
 	}
 }
@@ -274,6 +309,9 @@ func (b *bot) tick() {
 			b.do(proto.Act{Do: proto.DoEat, Has: proto.ActHasItem, Item: it})
 			b.next = g.Now + 1
 		}
+	}
+	if b.alone {
+		m = nil
 	}
 	first := p.Hero == 0 || m == nil
 	ga := &r.gauges
@@ -325,6 +363,15 @@ func (b *bot) tick() {
 			b.cut()
 		}
 	case b.on("windows", -1):
+		if b.greedy {
+			if b.bonusUntil == 0 {
+				b.bonusUntil = g.Now + 60
+			}
+			if g.Now < b.bonusUntil && count(p.Self.Slots, r.d.wood) < 28 {
+				b.cut()
+				return
+			}
+		}
 		b.windows(first)
 	case b.on("steam", -1):
 		b.pause("steam", 4)
@@ -389,6 +436,9 @@ func (b *bot) cut() {
 	p, r, g := b.p, b.r, b.g
 	if hero(p).Off {
 		b.do(proto.Act{Do: proto.DoLight})
+	}
+	if b.target >= 0 && hyp(g.Objects[b.target].X-p.WX, g.Objects[b.target].Z-p.WZ) > 80 {
+		b.target = -1 // that was at another stop
 	}
 	if b.target < 0 || g.Objects[b.target].State != 0 {
 		b.target = -1
@@ -468,8 +518,25 @@ func (b *bot) fillBox() {
 	}
 }
 
+// fuel is all the wood at hand: in the bag and in the box by the fire.
+func (b *bot) fuel() int {
+	n := count(b.p.Self.Slots, b.r.d.wood)
+	for _, e := range b.r.fix[1] {
+		n += count(fixed(e).Slots, b.r.d.wood)
+	}
+	return n
+}
+
 func (b *bot) stoke(want float32) {
 	r := b.r
+	if b.g.Train.V < 0.1 && (b.short || b.fuel() == 0) { // out of wood: go and get some
+		b.short = count(b.p.Self.Slots, r.d.wood) < 10
+		if b.short {
+			b.weapon()
+			b.cut()
+			return
+		}
+	}
 	if r.s.Engine.Fire > want && b.p.Frame == 1 {
 		return
 	}

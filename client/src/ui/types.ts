@@ -4,12 +4,14 @@ import type { Quality } from '../engine/types.ts';
 
 /** Что сделает умная кнопка. icon — имя значка, key — строка в i18n. */
 export interface ActionHint { icon: string; key: string; /** 0–1, пока держат */ progress: number; danger: boolean }
-export interface Settings { lang: 'uk' | 'ru'; quality: Quality | 'auto'; sound: number; music: number; look: number; leftHanded: boolean; shake: boolean }
+export interface Settings { lang: 'uk' | 'ru'; quality: Quality | 'auto'; sound: number; music: number; /** Скорость обзора, 1 — обычная. */ look: number; /** Угол обзора по вертикали, 60–85°. */ fov: number; /** Покачивание камеры на шаге, 0–1. */ bob: number; /** 0–1, обычная 0.5. Применяет вид через setBrightness. */ brightness: number; leftHanded: boolean; shake: boolean }
 export interface UiHooks {
   net: Net;
   /** Нажали «Грати»: здесь же браузер разрешает звук. */
   onStart(name: string, hero: number): void;
   onSettings(s: Settings): void;
+  /** В крафте выбрали постройку: окно уже закрыто, игра показывает призрак. recipe — номер рецепта из net.state.recipes. */
+  onBuild(recipe: number): void;
 }
 export interface Ui {
   readonly settings: Settings;
