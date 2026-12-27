@@ -5,10 +5,11 @@
  */
 import {
   BufferAttribute, DataArrayTexture, DynamicDrawUsage, FloatType, Frustum, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter,
-  Matrix4, Mesh, MeshStandardMaterial, NearestFilter, NoColorSpace, RedFormat, RGBAFormat, Sphere, UnsignedByteType, Vector2,
+  Matrix4, Mesh, MeshStandardMaterial, NearestFilter, NoColorSpace, RedFormat, RGBAFormat, ShaderChunk, Sphere, UnsignedByteType, Vector2,
 } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import { shared } from '../engine/shared.ts';
+import { createCanopy, moonlit, type Canopy } from './canopy.ts';
 import { EDGE, heightAt, TILE, type WorldData } from './data.ts';
 import { ground, REPEAT } from './ground.ts';
 
@@ -16,7 +17,7 @@ const CHUNK = 32, LODS = 4;
 /** Ближе этого расстояния — уровень i. Разница соседних не меньше 45 м (диагональ куска) плюс переход, иначе пойдут щели. */
 const RANGE = [38, 96, 160, 1e6], MORPH = [12, 12, 16, 1], SEE = 330;
 
-export interface Terrain extends System { readonly root: Group; readonly material: MeshStandardMaterial; tris: number }
+export interface Terrain extends System { readonly root: Group; readonly material: MeshStandardMaterial; readonly canopy: Canopy; tris: number }
 
 export function createTerrain(d: WorldData): Terrain {
   const root = new Group(), g = ground(); root.name = 'terrain';
@@ -25,9 +26,9 @@ export function createTerrain(d: WorldData): Terrain {
     t.format = one ? RedFormat : RGBAFormat; t.type = one ? FloatType : UnsignedByteType; t.colorSpace = NoColorSpace; t.unpackAlignment = 1;
     t.magFilter = t.minFilter = one ? NearestFilter : LinearFilter; t.needsUpdate = true; return t;
   };
-  const hTex = array(d.heights, true), aux = array(bakeAux(d), false), splat = array(d.splat, false), base = new Vector2();
+  const hTex = array(d.heights, true), aux = array(bakeAux(d), false), splat = array(d.splat, false), base = new Vector2(), canopy = createCanopy(d);
   const uniforms = {
-    tHeight: { value: hTex }, tAux: { value: aux }, tSplat: { value: splat }, tGround: g.color, tGroundN: g.normal,
+    tHeight: { value: hTex }, tAux: { value: aux }, tSplat: { value: splat }, tCanopy: { value: canopy.tex }, tGround: g.color, tGroundN: g.normal,
     uEye: { value: new Vector2() }, uBase: { value: base }, uLod: { value: RANGE.map((r, i) => new Vector2(r - MORPH[i]!, 1 / MORPH[i]!)) }, uTime: shared.uTime,
   };
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
@@ -42,7 +43,9 @@ export function createTerrain(d: WorldData): Terrain {
       .replace('#include <common>', `#include <common>\n${FRAG}`)
       .replace('#include <map_fragment>', FRAG_MAP)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = lRough;')
-      .replace('#include <normal_fragment_begin>', FRAG_NORMAL);
+      .replace('#include <normal_fragment_begin>', FRAG_NORMAL)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= lSpec; material.specularColorBlended *= lSpec; material.specularF90 *= lSpec;')
+      .replace('#include <lights_fragment_begin>', moonlit(ShaderChunk.lights_fragment_begin, 'lMoon'));
   };
 
   const total = d.tiles * 4, cx = new Float32Array(total), cz = new Float32Array(total), cy = new Float32Array(total), cr = new Float32Array(total);
@@ -61,12 +64,12 @@ export function createTerrain(d: WorldData): Terrain {
 
   const frustum = new Frustum(), vp = new Matrix4(), ball = new Sphere();
   const self: Terrain = {
-    root, material, tris: 0,
-    async init(e) { e.scene.add(root); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy())); },
+    root, material, canopy, tris: 0,
+    async init(e) { canopy.sync(); e.world.add(root); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy())); },
     update(_dt: number, e: Engine) {
-      const c = e.camera; c.updateMatrixWorld();
+      canopy.sync(); const c = e.camera, o = e.origin; c.updateWorldMatrix(true, false);
       vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(vp);
-      const ex = c.matrixWorld.elements[12]!, ez = c.matrixWorld.elements[14]!;
+      const ex = c.matrixWorld.elements[12]! + o.x, ez = c.matrixWorld.elements[14]! + o.z;
       // Рисуем от ближней плитки: в трёх километрах от нуля точности float в шейдере уже не хватает.
       base.set(Math.round(ex / TILE) * TILE, Math.round(ez / TILE) * TILE); root.position.set(base.x, 0, base.y);
       uniforms.uEye.value.set(ex - base.x, ez - base.y);
@@ -74,16 +77,16 @@ export function createTerrain(d: WorldData): Terrain {
       const r0 = Math.max(0, Math.floor((ez - SEE) / TILE) - d.z0), r1 = Math.min(d.rows - 1, Math.floor((ez + SEE) / TILE) - d.z0);
       if (r0 <= r1) for (let k = d.first[r0]! * 4, end = d.first[r1 + 1]! * 4; k < end; k++) {
         const x = cx[k]!, z = cz[k]!;
-        ball.center.set(x + CHUNK / 2, cy[k]!, z + CHUNK / 2); ball.radius = cr[k]!;
+        ball.center.set(x + CHUNK / 2 - o.x, cy[k]!, z + CHUNK / 2 - o.z); ball.radius = cr[k]!;
         if (!frustum.intersectsSphere(ball)) continue;
         const dx = Math.max(x - ex, 0, ex - x - CHUNK), dz = Math.max(z - ez, 0, ez - z - CHUNK), dist = Math.sqrt(dx * dx + dz * dz);
-        const l = dist < RANGE[0]! ? 0 : dist < RANGE[1]! ? 1 : dist < RANGE[2]! ? 2 : 3, o = lods[l]!, at = o.n++ * 4;
-        o.arr[at] = x - base.x; o.arr[at + 1] = z - base.y; o.arr[at + 2] = l; o.arr[at + 3] = k >> 2;
+        const l = dist < RANGE[0]! ? 0 : dist < RANGE[1]! ? 1 : dist < RANGE[2]! ? 2 : 3, q = lods[l]!, at = q.n++ * 4;
+        q.arr[at] = x - base.x; q.arr[at + 1] = z - base.y; q.arr[at + 2] = l; q.arr[at + 3] = k >> 2;
       }
       self.tris = 0;
       for (const l of lods) { l.m.visible = l.n > 0; l.geo.instanceCount = l.n; self.tris += l.n * l.tris; if (l.n) l.a.needsUpdate = true; }
     },
-    dispose() { root.removeFromParent(); for (const l of lods) l.geo.dispose(); material.dispose(); hTex.dispose(); aux.dispose(); splat.dispose(); },
+    dispose() { root.removeFromParent(); for (const l of lods) l.geo.dispose(); material.dispose(); hTex.dispose(); aux.dispose(); splat.dispose(); canopy.tex.dispose(); },
   };
   return self;
 }
@@ -150,8 +153,10 @@ vec3 land() {
 }`;
 
 const FRAG = /* glsl */`
-uniform highp sampler2DArray tGround, tGroundN; uniform mediump sampler2DArray tAux, tSplat; uniform vec2 uBase; uniform float uTime;
+uniform highp sampler2DArray tGround, tGroundN; uniform mediump sampler2DArray tAux, tSplat, tCanopy; uniform vec2 uBase; uniform float uTime;
 varying vec3 vLand; varying vec2 vLp; flat varying float vTile;
+// Сколько наклона в фактуре слоя и на каком мипе он пропадает: посчитано по самим сканам.
+const vec4 TILT = vec4(.145, .188, .17, .26), FLAT = vec4(4.2, 5.5, 7., 9.);
 const float REP_CLIFF = ${(REPEAT[6]! / 64).toFixed(6)};
 const vec4 REP = vec4(${REPEAT.slice(0, 4).map((r) => r.toFixed(1)).join(', ')}) / 64.;`;
 
@@ -159,7 +164,7 @@ const FRAG_MAP = /* glsl */`
 vec2 lp = vLp;
 vec4 lAux = texture(tAux, vec3((lp + .5) / 65., vTile));
 vec3 lN = vec3(lAux.x * 2. - 1.004, 0., lAux.y * 2. - 1.004); lN.y = sqrt(max(.05, 1. - lN.x * lN.x - lN.z * lN.z));
-float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPuddle = 0.; vec3 lTilt = vec3(0.);
+float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPuddle = 0., lSpec = 1.; vec2 lSky = texture(tCanopy, vec3((lp + .5) / 65., vTile)).rg; float lMoon = lSky.x; vec3 lTilt = vec3(0.);
 {
   vec2 p = vLand.xz, P = p + uBase;
   // Крупные пятна из тех же фактур, растянутых в десятки раз: рвут повтор и край splat.
@@ -193,13 +198,21 @@ float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPu
   float flatland = smoothstep(.985, .998, lN.y);
   float dip = texture(tGround, vec3(P * .031 + .11, 3.)).a;
   lPuddle = smoothstep(.56, .66, big * .42 + dip * .5 + b.z * .22 + clamp((1. - lAux.z * 1.2) * 1.2, -.05, .16) - c.a * .3) * flatland * (b.z * .95 + b.y * .06) * smoothstep(-.02, .12, lAbove);
+  // Просвет в кронах — это рваные пятна, а не мягкая клякса.
+  lMoon *= smoothstep(.12, .75, lMoon * .75 + (mid - .5) * .7 + (big - .5) * .3);
   float wet = max(1. - smoothstep(0., .5 + mid * .3, lAbove + (c.a - .5) * .15), lPuddle);
   c.rgb *= .74 + big * .52;
   c.rgb *= mix(1., .5, wet) * mix(vec3(1.), vec3(.4, .55, .5), clamp(-lAbove, 0., 1.));
   lTilt *= 1. - lPuddle * .96;
-  // После дождя мокро всё: грязь и щебень блестят, хвоя почти нет.
-  lRough = mix(dot(b, vec4(.88, .8, .5, .48)) + (c.a - .5) * .2, .34, wet * .8); lRough = mix(lRough, .06, lPuddle);
-  diffuseColor.rgb *= c.rgb * lAux.z * 1.2 * mix(1., .45, lPuddle);
+  // Блестит вода, а не лес: хвоя и мох матовые, грязь и щебень сырые, вода стоит в ямках фактуры.
+  float seep = b.z * smoothstep(.42, .2, c.a) * flatland * .8; wet = max(wet, seep);
+  lRough = mix(dot(b, vec4(1., .96, .74, .6)) + (c.a - .5) * .12, .3, wet * .8); lRough = mix(lRough, .06, lPuddle);
+  lSpec = mix(dot(b, vec4(.12, .18, .5, .7)) * (.55 + .9 * c.a), 1., wet);
+  // Рельеф, который съели мипы и расстояние, возвращаем шероховатостью: иначе вдали рябит.
+  vec2 major = vec2(length(px), length(py)); float texel = max(min(major.x, major.y), max(major.x, major.y) / 8.) * 1024.;
+  vec4 gone = clamp(log2(max(texel * REP, 1e-4)) / FLAT, 0., 1.); gone *= 2. - gone; float calm = 1. - .7 * smoothstep(12., 45., lDist);
+  float a2 = lRough * lRough; lRough = sqrt(sqrt(a2 * a2 + dot(b, TILT * (1. - (1. - gone) * calm * calm)) * (1. - lPuddle)));
+  diffuseColor.rgb *= c.rgb * lAux.z * 1.2 * lSky.y * mix(1., .45, lPuddle);
 }`;
 
 const FRAG_NORMAL = /* glsl */`
