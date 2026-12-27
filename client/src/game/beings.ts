@@ -141,7 +141,7 @@ export class Beings {
         if (v.kind === Kind.prop) world.prop(v.name, e.state);
         const q = v.lamp && PROPS[v.name]?.light; if (q) { const c = Math.cos(e.yaw), n = Math.sin(e.yaw); v.lamp!.pos.set(v.x + q[0] * c + q[2] * n, v.y + q[1], v.z - q[0] * n + q[2] * c); v.lamp!.goal = 2.2; v.lamp!.update(dt, 4); }
         if (v.name === 'gate') world.bar(e.type, v.x, v.z, e.yaw, 2.8, 0.2, e.state >> 8 < 100);
-        if (v.name === 'table5' && v.root) v.root.visible = this.paper;
+        if (v.name === 'table5' && v.root && v.light === this.paper) { v.light = !this.paper; v.root.visible = this.paper; } // light тут значит «спрятан»: трогаем, только когда сменилось
         v.prop.update(dt);
       } else if (v.lamp) this.fixture(v, dt);
       else if (v.name === 'clock') { if (e.value !== v.level) { v.level = e.value; this.roll.saloons.get(e.frame)?.late(e.value > 0); } }

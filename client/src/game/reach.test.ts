@@ -114,6 +114,41 @@ test('оборот билета: зовём на рассвете, пока не
   const f = fight(null, { ...at, dawn: 60 }); f.run(0.1); f.run(0.1, true); assert.ok(f.acts.includes(Do.use)); f.run(0.1); assert.equal(key(f.run(1)), ''); f.eyes.dir.set(0, -0.6, 1).normalize(); assert.equal(key(f.run(0.1)), 'act.turn');
   const last = fight(null, { ...at, dawn: 100 }); last.quests[0]!.done = true; assert.equal(key(last.run(0.1)), '');
 });
+test('из тамбура сундук за стеной вагона дверь не перебивает, а в самом вагоне открывается', () => {
+  const at = (z: number, thing: number) => { const f = fight(null, { frame: 3, pitch: -0.6 }); f.list.push({ id: 6, kind: Kind.prop, name: 'chest', x: 0, y: 0.3, z: 1.4, sx: 0, sz: 0, d2: 2, anim: 0, e: { frame: 3, x: 0, y: 0, z: thing, state: 0, hp: 100, value: 0 } } as unknown as Seen); f.h.z = z; return key(f.run(0.1)); };
+  assert.equal(at(-2.5, -3.8), 'act.open'); assert.equal(at(-4.9, -3.8), '');
+});
+/** Вагоны как в игре: вещи и двери из train.json и первой главы на своих местах. Глаза в 1,6 м над полом, смотрят прямо в точку. */
+interface Fit { id: string; at: [number, number, number]; yaw?: number }
+const cars = (JSON.parse(readFileSync(new URL('train.json', data), 'utf8')) as { frames: { floor: number; fittings: Fit[]; doors?: { id: string; x: number; z: number }[] }[] }).frames, props1 = (JSON.parse(readFileSync(new URL('chapters/ch1.json', data), 'utf8')) as { props: (Fit & { type: string; frame?: number })[] }).props;
+function cabin(frame: number, open = 0) {
+  const c = cars[frame - 1]!, f = fight(null, { frame }); let id = 20; f.list.length = 0;
+  const put = (name: string, x: number, y: number, z: number, yaw = 0, state = 0): Seen => { const v = { id: ++id, kind: Kind.prop, name, x, y, z, sx: 0, sz: 0, d2: 0, anim: 0, e: { frame, x, y, z, yaw, state, hp: 100, value: 0 } } as unknown as Seen; f.list.push(v); return v; };
+  for (const q of c.fittings) put(q.id, ...q.at, q.yaw); for (const q of props1) if (q.frame === frame) put(q.type, ...q.at, q.yaw); const doors = (c.doors ?? []).filter((q) => Math.abs(q.z) > 4).map((q) => put('door', q.x, c.floor, q.z, 0, open));
+  const poses = Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 })), eye = c.floor + 1.6, world = { nearestObject: () => -1 } as unknown as World, scan = f.reach as unknown as { scan(h: unknown, e: unknown, w: World, p: unknown): void };
+  const see = (x: number, z: number, X: number, Y: number, Z: number): Seen | null => { for (const v of f.list) v.d2 = (v.x - x) ** 2 + (v.z - z) ** 2; scan.scan({ frame, x, z, canLeap: false, leap: {} }, { pos: new Vector3(x, eye, z), dir: new Vector3(X - x, Y - eye, Z - z).normalize() }, world, poses); return f.reach.seen; };
+  return { list: f.list, doors, see };
+}
+/** Смотрят в середину вещи или на ладонь в сторону: рядом со стоп-краном висит схема, и в середине побеждает она. */
+const AIMS = [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]] as const;
+test('оба вагона: всё, что лежит внутри, достаётся изнутри, а из тамбура — ничего', (t) => {
+  for (const frame of [2, 3]) {
+    const c = cabin(frame), inner = c.list.filter((v) => Math.abs(v.z) < 4.32 && /^(chest|scheme|note|look|bench)$/.test(v.name)); assert.ok(inner.length >= 1);
+    for (const v of inner) {
+      let spots = 0, stolen = 0; const h = v.name === 'chest' ? 0.1 : 0; for (const x of [-0.3, 0, 0.3]) for (let z = -4; z <= 4; z += 0.25) if (AIMS.some(([dx, dy]) => c.see(x, z, v.x + dx, v.y + h + dy, v.z) === v)) spots++;
+      for (const x of [-0.6, -0.3, 0, 0.3, 0.6]) for (const z of [-5, -4.8, -4.6, 4.6, 4.8, 5]) if (AIMS.some(([dx, dy]) => c.see(x, z, v.x + dx, v.y + h + dy, v.z) === v)) stolen++;
+      t.diagnostic(`вагон ${frame}: ${v.name} ${v.x}/${v.z}: изнутри с ${spots} мест`); assert.ok(spots >= 3, `вагон ${frame}: ${v.name} у z ${v.z} изнутри берётся только с ${spots} мест`); assert.equal(stolen, 0, `вагон ${frame}: ${v.name} берётся сквозь стену`);
+    }
+  }
+});
+test('оба вагона: торцевая дверь берётся с обеих сторон, закрытая и открытая', () => {
+  for (const frame of [2, 3]) for (const open of [0, 2]) {
+    const c = cabin(frame, open); assert.equal(c.doors.length, 2); for (const d of c.doors) for (const side of [-1, 1]) for (const far of [0.4, 0.6]) {
+      const s = Math.sign(d.z), z = d.z + s * side * far, leaf = open ? [-s * 0.31, d.z + s * 0.35] as const : [0, d.z] as const; // открытая створка стоит на площадке, вдоль вагона
+      for (const y of [1.0, 1.4]) assert.equal(c.see(0, z, leaf[0], 1.05 + y, leaf[1]), d, `вагон ${frame}, дверь z ${d.z}, ${side > 0 ? 'из тамбура' : 'изнутри'} с ${far} м, высота ${y}, открыта ${open}`);
+    }
+  }
+});
 test('столик: билет в руке — на столике пусто, убрали — лежит там и переворачивается', () => {
   const at = { chapter: 5, dawn: 60, table: true, frame: 2 }, out = fight(null, { ...at, held: 'flashlight' }); assert.equal(key(out.run(0.1)), 'act.turn'); out.run(0.1, true); assert.ok(out.acts.includes(Do.use));
   assert.equal(key(fight(null, { ...at, dawn: 0, held: 'flashlight' }).run(0.1)), ''); const own = fight(null, { ...at, held: 'ticket_left' }); own.run(0.1); assert.equal(own.reach.seen, null);
