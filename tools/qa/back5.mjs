@@ -31,11 +31,27 @@ const woes = {
   'сеть': async (r) => { r.px.dead = true; await sleep(9000); const text = await r.a.evaluate(() => document.querySelector('.link')?.textContent.trim() ?? ''); console.log(`   у пропавшего на экране «${text}»`); r.px.revive(); await until(() => r.a.evaluate(() => globalThis.karpaty.net.state.link === 'open'), 15000); return { heard: [], dawn: [] }; },
   'видеокарта': async (r) => { await r.a.evaluate(() => { const e = globalThis.karpaty.engine.renderer.getContext().getExtension('WEBGL_lose_context'); e.loseContext(); setTimeout(() => e.restoreContext(), 1500); }); await sleep(3000); await until(() => r.a.evaluate(() => !!globalThis.karpaty?.game?.placed && !globalThis.karpaty.engine.renderer.getContext().isContextLost()).catch(() => false), 40000); return { heard: [], dawn: [] }; },
 };
+/** Сойти с поезда ногами и кнопкой: к торцевой двери, открыть, на площадку, вбок к ступеням, «Зійти». Отдаёт, на чём встал. */
+async function leave(p) {
+  const h = () => p.evaluate(() => { const g = globalThis.karpaty, h = g.game.hero, d = [...g.net.state.entities.values()].find((e) => e.typeName === 'door' && e.frame === 2 && e.z > 4); return { f: h.frame, x: h.x, z: h.z, open: (d?.state & 2) !== 0 }; });
+  const go = async (x, z) => { await p.evaluate(([x, z]) => { clearInterval(globalThis.w5); globalThis.w5 = setInterval(() => { const h = globalThis.karpaty.game.hero; h.yaw = Math.atan2(x - h.x, z - h.z); h.pitch = 0; }, 16); }, [x, z]); await sleep(80); await p.keyboard.down('KeyW'); const ok = await until(async () => { const v = await h(); return v.f === 0 || Math.hypot(x - v.x, z - v.z) < 0.25; }, 10000); await p.keyboard.up('KeyW'); await p.evaluate(() => clearInterval(globalThis.w5)); return ok; };
+  const look = (yaw, pitch) => p.evaluate(([y, q]) => { const h = globalThis.karpaty.game.hero; h.yaw = y; h.pitch = q; }, [yaw, pitch]);
+  if (!(await go(0, 3.3))) return 'не дошёл до двери'; await look(0, -0.1); await sleep(300);
+  if (!(await until(async () => { if ((await h()).open) return true; await p.keyboard.press('KeyE', { delay: 80 }); await sleep(700); return (await h()).open; }, 9000))) return 'дверь не открылась';
+  if (!(await go(0, 4.75))) return 'не вышел на площадку'; await look(Math.PI / 2, -0.2); await sleep(300);
+  return (await until(async () => { if ((await h()).f === 0) return true; await p.keyboard.press('KeyE', { delay: 80 }); await sleep(900); return (await h()).f === 0; }, 9000)) ? '' : 'не сошёл';
+}
 /** save, когда случается, чем кончается, что обязано прозвучать у второй ровно раз. */
 const scenes = {
   check: { when: async () => sleep(1500), end: async () => { await sleep(3000); return true; }, check: async (r) => ((await st(r.a, 'controller')) & 256 ? 'дверь открылась одному' : '') },
   half: { when: async () => sleep(1200), end: (r) => until(async () => (await st(r.b, 'vira')) & 8 && (await ears(r.b)).heard.includes('scene.ch5.tea.1'), 40000), once: ['scene.ch5.tea.1'] },
   tea: { save: 'half', when: (r) => until(async () => (await ears(r.b)).heard.includes('scene.ch5.tea.1'), 40000), end: (r) => until(async () => r.b.evaluate(() => globalThis.karpaty.net.state.quests.some((q) => q.id === 'ch5.home')), 60000), once: ['scene.ch5.tea.1'] },
+  // Приехали, оба ещё в вагоне: после беды цель та же, сходят сами, страница конца у обоих.
+  arrive: { when: () => sleep(1500).then(() => true), end: async (r) => {
+    const no = []; for (const [i, p] of [r.a, r.b].entries()) if (!(await until(() => p.evaluate(() => globalThis.karpaty.net.state.quests.some((q) => q.id === 'ch5.light' && !q.done && q.step === 1) && document.body.innerText.includes('Приїхали')), 8000))) no.push(`${'АБ'[i]}: цель не «приехали»`);
+    for (const [i, p] of [r.b, r.a].entries()) { const t = await leave(p); if (t) no.push(`${'БА'[i]}: ${t}`); }
+    for (const [i, p] of [r.a, r.b].entries()) if (!(await until(() => p.evaluate(() => !!document.querySelector('.fin:not([hidden])')).catch(() => false), 60000))) no.push(`${'АБ'[i]}: страницы конца нет`);
+    if (no.length) console.log(`   ${no.join('; ')}`); return !no.length; } },
   dawn: { when: (r) => until(async () => (await st(r.b, 'dawn')) >= 20, 40000), end: (r) => until(async () => (await st(r.b, 'dawn')) >= 100, 80000), once: ['scene.ch5.dawn.1', 'scene.ch5.dawn.2', 'scene.ch5.dawn.3', 'scene.ch5.dawn.4'] },
 };
 let bad = 0; const jobs = []; for (const s of Object.keys(scenes)) for (const w of Object.keys(woes)) if (!only.length || only.includes(`${s}-${w}`) || only.includes(s)) jobs.push([s, w]);
