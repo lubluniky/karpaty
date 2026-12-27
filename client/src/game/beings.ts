@@ -133,7 +133,7 @@ export class Beings {
       } else if (v.prop) {
         if (e.hp !== v.hp) { if (e.hp < v.hp) v.prop.hit(); v.hp = e.hp; v.prop.setDamage(e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
         if (v.prop.setState) { if (e.state !== v.state) { v.state = e.state; v.prop.setState(e.state); } } // Value у таких вещей — номер в главе
-        else if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value > 1 ? e.value / 100 : e.value); }
+        else if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value > 1 || v.name === 'fallen_tree' ? e.value / 100 : e.value); }
         if (v.kind === Kind.prop) world.prop(v.name, e.state);
         const q = v.lamp && PROPS[v.name]?.light; if (q) { const c = Math.cos(e.yaw), n = Math.sin(e.yaw); v.lamp!.pos.set(v.x + q[0] * c + q[2] * n, v.y + q[1], v.z - q[0] * n + q[2] * c); v.lamp!.goal = 2.2; v.lamp!.update(dt, 4); }
         if (v.name === 'gate') world.bar(e.type, v.x, v.z, e.yaw, 2.8, 0.2, e.state >> 8 < 100);

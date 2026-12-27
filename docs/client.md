@@ -20,7 +20,7 @@
 | `tools/qa`, `docs/qa`, `client/src/bench` | `forge/qa` | обход, бот-пара, `?bench=1` |
 | `client/src/platform`, `tools/qa/webkit`, `docs/qa/safari.md` | `forge/webkit` | Safari: `keepAudio`, `keepAwake`, `lockPage`, `onTouchesLost`, `watchView`, `slowJs` |
 | `client/src/net` | forge-lead | `Net`, `railAt(s)` в `net/rail.ts` |
-| `client/src/{art,audio}` | montage | `createTrain`, `createHands`, `createPartner('mustard'\|'navy')`, `createMonster('faceless')`, `createProp(id)`, звук |
+| `client/src/{art,audio}` | montage | `createTrain`, `createHands`, `createPartner('mustard'\|'navy')`, `createMonster('faceless')`, `createProp(id)`, звук. У ели на путях (`fallen_tree`) `value` 0–100 — ход распила: по нему `art/kerf.ts` рисует щель, струйку и кучки опилок, у обоих одинаково |
 
 ## Мир и поезд
 
