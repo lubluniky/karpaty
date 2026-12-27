@@ -16,13 +16,13 @@
     "spawn_passenger_*": { "what": "между домами и по краю двора", "near": "lisova", "dist": [30, 50] }
   },
   "stops": {
-    "lisova": { "quiet": 480, "rush": { "steam": 480 }, "siege": [
+    "lisova": { "quiet": 480, "rush": { "steam": 440 }, "siege": [
       { "at": 0,   "every": 0,  "max": 0, "watchers": 0 },
       { "at": 120, "every": 0,  "max": 0, "watchers": 3 },
       { "at": 240, "every": 0,  "max": 0, "watchers": 6 },
       { "at": 480, "every": 14, "max": 3, "watchers": 8 },
-      { "at": 660, "every": 10, "max": 6, "watchers": 8 },
-      { "at": 900, "every": 7,  "max": 10, "watchers": 10 } ] }
+      { "at": 660, "every": 14, "max": 3, "watchers": 8 },
+      { "at": 900, "every": 14, "max": 3, "watchers": 10 } ] }
   },
   "ride": { "jumpers": [
     { "s": 900, "n": 2 }, { "s": 1300, "n": 3 }, { "s": 1600, "n": 2 }, { "s": 1950, "n": 3 } ] },
