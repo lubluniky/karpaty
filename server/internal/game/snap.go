@@ -15,10 +15,12 @@ type sent struct {
 	hp, hpMax                   uint16
 	state, value, target, owner uint16
 	yaw, pitch, anim, r, frame  uint8
+	kind                        uint8
+	typ                         uint16
 }
 
 func (e *Entity) quantize() {
-	e.q = sent{e.serial, proto.Q32(e.X), proto.Q32(e.Z), proto.Q(e.Y), e.HP, e.HPMax, e.State, e.Value, e.Target, e.Owner, proto.QA(e.Yaw), proto.QA(e.Pitch), e.Anim, uint8(clamp(e.R*16, 0, 255)), e.Frame}
+	e.q = sent{e.serial, proto.Q32(e.X), proto.Q32(e.Z), proto.Q(e.Y), e.HP, e.HPMax, e.State, e.Value, e.Target, e.Owner, proto.QA(e.Yaw), proto.QA(e.Pitch), e.Anim, uint8(clamp(e.R*16, 0, 255)), e.Frame, e.Kind, e.Type}
 }
 
 func (q *sent) spot() proto.Spot {
@@ -30,6 +32,7 @@ type Client struct {
 	out      chan []byte // messages of one tick each
 	spare    chan []byte
 	kick     func(reason string)
+	refused  bool
 	p        *Player
 	base     []sent
 	world    proto.World
@@ -104,7 +107,7 @@ func (g *Game) write(c *Client) {
 		c.roster = false
 		m := proto.Roster{}
 		for _, p := range g.Players {
-			m.List = append(m.List, proto.Mate{Id: p.ID, Name: p.Name, Hero: p.Hero, Fig: p.Fig, Online: p.Online})
+			m.List = append(m.List, proto.Mate{Id: p.ID, Name: p.Name, Hero: p.Hero, Fig: p.Fig, Online: p.Online && !g.Silent(p)})
 		}
 		m.Write(w)
 	}
@@ -182,11 +185,11 @@ func (g *Game) diff(c *Client) {
 			continue
 		}
 		m := proto.Ent{Id: e.ID}
-		if b.serial != q.serial {
+		if b.serial != q.serial || b.typ != q.typ || b.kind != q.kind { // another look is another thing
 			m.Has = proto.EntHasBorn | proto.EntHasAt
 			m.Born = proto.Born{Kind: e.Kind, Type: e.Type, Owner: e.Owner, R: q.r}
 			m.At = q.spot()
-			*b = sent{serial: q.serial, frame: q.frame, x: q.x, y: q.y, z: q.z, owner: q.owner, r: q.r}
+			*b = sent{serial: q.serial, frame: q.frame, x: q.x, y: q.y, z: q.z, owner: q.owner, r: q.r, kind: q.kind, typ: q.typ}
 		} else if b.owner != q.owner || b.r != q.r {
 			m.Has = proto.EntHasBorn
 			m.Born = proto.Born{Kind: e.Kind, Type: e.Type, Owner: e.Owner, R: q.r}
@@ -206,11 +209,12 @@ func (g *Game) diff(c *Client) {
 				if b.frame == q.frame && max(sx, -sx, sz, -sz) <= math.MaxInt8 {
 					m.Has |= proto.EntHasStep
 					m.Step = proto.Step{Dx: int8(sx), Dz: int8(sz)}
-				} else {
+					b.x, b.z = q.x, q.z
+				} else if m.Has&proto.EntHasBorn == 0 {
 					m.Has |= proto.EntHasAt
 					m.At = q.spot()
-				}
-				b.x, b.z, b.frame = q.x, q.z, q.frame
+					b.x, b.z, b.frame = q.x, q.z, q.frame
+				} // else the next tick: a new owner and a place together would mean a new thing
 			}
 			if due && b.yaw != q.yaw {
 				m.Has |= proto.EntHasYaw

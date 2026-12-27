@@ -34,6 +34,11 @@ func check(bots []*wsc.Bot) error {
 			}
 			if q, ok := quest(b); ok && !known {
 				was, known = q, true
+				if q.id != "ch1.wake" { // both found the tickets before we looked, or this is a saved game
+					fmt.Printf("глава %d идёт: оба вошли, задание %s.%d, существ %d\n", b.World.Chapter, q.id, q.step, len(b.Ents))
+					b.Mu.Unlock()
+					return nil
+				}
 			} else if ok && q != was {
 				fmt.Printf("глава %d идёт: задание %s.%d → %s.%d за %.1f с, существ %d\n", b.World.Chapter, was.id, was.step, q.id, q.step, time.Since(from).Seconds(), len(b.Ents))
 				b.Mu.Unlock()
@@ -80,4 +85,25 @@ func check(bots []*wsc.Bot) error {
 		return fmt.Errorf("глава не дала ни одного задания")
 	}
 	return fmt.Errorf("глава стоит: билеты не взяты за 30 с")
+}
+
+// alone comes in by themselves and waits for the hero the server plays.
+func alone(b *wsc.Bot) error {
+	for from := time.Now(); time.Since(from) < 20*time.Second; time.Sleep(200 * time.Millisecond) {
+		b.Mu.Lock()
+		err, no := b.Err, b.Refused
+		for _, m := range b.Mates {
+			if me := b.Ents[b.Me]; me != nil && m.Online && m.Hero != uint8(me.Type) {
+				b.Mu.Unlock()
+				fmt.Printf("напарник пришёл через %.0f с\n", time.Since(from).Seconds())
+				return nil
+			}
+		}
+		b.Mu.Unlock()
+		if err != nil || no != "" {
+			return fmt.Errorf("%v %s", err, no)
+		}
+		b.Walk(b.Frame, b.X, b.Y, b.Z, 0, proto.AnimIdle) // a silent client is let go
+	}
+	return fmt.Errorf("напарник не пришёл за 20 с")
 }

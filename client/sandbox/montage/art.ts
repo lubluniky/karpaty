@@ -2,11 +2,11 @@
  * Модель из assets/models в настоящем движке, со своим запечённым светом.
  * ?m=loco-cab,loco-ext — что грузить; ?eye=0.3,2.67,-2.1&at=0,2.4,2&fov=68 — откуда и куда; ?lamp=1&sky=1&fire=1 — каналы света; ?torch=1 — фонарь в руке;
  * ?train=1&v=8&doors=1&lever=0.6 — весь поезд как в игре: колёса, рычаги, стрелки, двери, топка;
- * ?actor=faceless&anim=21&t=0.4 — живой с клипом; ?hands=axe&anim=3 — руки; ?item=axe — вещь; ?dark=1 — без лампы неба.
+ * ?actor=faceless&anim=21&t=0.4 — живой с клипом (&state=4&look=1,1.2,0 — биты State и куда смотрит, в осях фигуры); ?hands=axe&anim=3 — руки (раскадровка всех движений: tools/qa/handstrip.mjs); ?item=axe — вещь; ?dark=1 — без лампы неба.
  */
 import { Color, Object3D, Vector3 } from 'three';
 import { createEngine, shared } from '../../src/engine/index.ts';
-import { createHands, createMonster, createPartner, createProp, createTrain, initArt, model, preloadArt, updateArt } from '../../src/art/index.ts';
+import { createHands, createMonster, createPartner, createProp, createTrain, initArt, model, preloadArt, updateArt, type MonsterView } from '../../src/art/index.ts';
 
 const ask = new URLSearchParams(location.search), num = (k: string, d: number) => Number(ask.get(k) ?? d), vec = (k: string, d: string) => new Vector3(...(ask.get(k) ?? d).split(',').map(Number) as [number, number, number]);
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { world, camera } = engine, say = document.getElementById('say')!;
@@ -28,12 +28,12 @@ if (train) {
 }
 engine.reflects(stage);
 if (stage.children.length) engine.room({ object: stage, min: new Vector3(-1.3, 0.9, -4.4), max: new Vector3(1.3, 3.7, 4.4), sky: new Color('#6a4628'), ground: new Color('#2c1a10'), power: 1, glow, env: engine.capture(new Vector3(eye.x, eye.y, eye.z)) });
-const anim = num('anim', 0), T = num('t', 1), who = ask.get('actor'), hands = ask.get('hands'), item = ask.get('item'), live: { update(dt: number, lod: 0): void }[] = [];
-if (who) { if (!/^(mustard|navy)$/.test(who)) { if (!await model(who)) missing.push(who); } else missing.push(...await preloadArt([who])); const a = who === 'mustard' || who === 'navy' ? createPartner(who) : createMonster(who); a.root.position.copy(vec('stand', '0,0,0')); a.root.rotation.y = num('yaw', 0); world.add(a.root); engine.reflects(a.root); await new Promise((r) => setTimeout(r, 50)); a.setState(anim, num('v', 0)); live.push(a); }
-if (hands !== null) { missing.push(...await preloadArt(['hands', ...(hands ? [hands] : [])])); const h = createHands((ask.get('jacket') ?? undefined) as 'navy' | undefined); h.setItem(hands || null); engine.hold(h.root); await new Promise((r) => setTimeout(r, 50)); h.setState(anim, 0); live.push(h); }
+const anim = num('anim', 0), T = num('t', 1), who = ask.get('actor'), hands = ask.get('hands'), item = ask.get('item'), live: { update(dt: number, lod: 0): void }[] = []; let hand: ReturnType<typeof createHands> | null = null;
+if (who) { if (!/^(mustard|navy|controller|switchman)$/.test(who)) { if (!await model(who)) missing.push(who); } else missing.push(...await preloadArt([who])); const a = who === 'mustard' || who === 'navy' ? createPartner(who) : createMonster(who); a.root.position.copy(vec('stand', '0,0,0')); a.root.rotation.y = num('yaw', 0); world.add(a.root); engine.reflects(a.root); await new Promise((r) => setTimeout(r, 50)); a.setState(anim, num('v', 0)); (a as MonsterView).mark?.(num('state', 0), num('value', 0)); const see = ask.get('look'); if (see && !('setItem' in a && /^(mustard|navy)$/.test(who))) (a as MonsterView).look(vec('look', see)); live.push(a); }
+if (hands !== null) { const list = hands.split(',').filter(Boolean); missing.push(...await preloadArt(['hands', ...list])); const h = createHands((ask.get('jacket') ?? undefined) as 'navy' | undefined); h.setItem(list[0] ?? null); engine.hold(h.root); hand = h; await new Promise((r) => setTimeout(r, 50)); h.setState(anim, 0); live.push(h); }
 if (item) { missing.push(...await preloadArt([item])); const p = createProp(item); if (ask.has('level')) p.setLevel(num('level', 1)); if (ask.has('hurt')) p.setDamage(1); p.root.position.copy(vec('stand', '0,0,0')); p.root.rotation.y = num('yaw', 0); world.add(p.root); engine.reflects(p.root); }
 if (ask.has('torch')) engine.light({ kind: 'spot', pos: new Vector3(-0.22, -0.18, -0.1), dir: new Vector3(0.03, -0.02, -1), parent: camera, color: 0xfff0d2, intensity: 40, range: 30, angle: 0.44, soft: 0.6, key: 1 });
 let left = T; engine.add({ update(dt) { const d = ask.has('live') ? dt : Math.min(left, 1 / 30); left -= d; train?.update(d); for (const a of live) a.update(d, 0); updateArt(dt, camera); } });
-(globalThis as Record<string, unknown>).karpaty = { engine }; await engine.start();
+(globalThis as Record<string, unknown>).karpaty = { engine, hand }; await engine.start();
 if (ask.has('exp')) engine.mood.exposure = num('exp', 1);
 const s = engine.stats; setTimeout(() => { if (missing.length || !ask.has('still')) say.textContent = `${missing.length ? `нет файлов: ${missing.join(', ')}\n` : ''}вызовов ${s.calls}, ${(s.tris / 1000).toFixed(1)} тыс., ${s.mb.toFixed(0)} МБ`; document.documentElement.dataset.ready = '1'; }, 900);

@@ -104,8 +104,8 @@ function bytes(p, ch, srgb, own) {
   return o;
 }
 /** DDS с готовыми мипами: единственный вход basisu, где мипы свои. */
-export function dds(levels, size) {
-  const h = Buffer.alloc(148); h.write('DDS '); [124, 0x2100f, size, size, size * 4, 0, levels.length].forEach((v, i) => h.writeUInt32LE(v, 4 + i * 4)); h.writeUInt32LE(32, 76); h.writeUInt32LE(4, 80); h.write('DX10', 84); h.writeUInt32LE(0x401008, 108); [28, 3, 0, 1, 0].forEach((v, i) => h.writeUInt32LE(v, 128 + i * 4)); return Buffer.concat([h, ...levels]);
+export function dds(levels, size, high = size) {
+  const h = Buffer.alloc(148); h.write('DDS '); [124, 0x2100f, high, size, size * 4, 0, levels.length].forEach((v, i) => h.writeUInt32LE(v, 4 + i * 4)); h.writeUInt32LE(32, 76); h.writeUInt32LE(4, 80); h.write('DX10', 84); h.writeUInt32LE(0x401008, 108); [28, 3, 0, 1, 0].forEach((v, i) => h.writeUInt32LE(v, 128 + i * 4)); return Buffer.concat([h, ...levels]);
 }
 export function flags(c, srgb, alpha) {
   const t = [srgb ? '-srgb' : '-linear', alpha ? '-force_alpha' : '-no_alpha'];
