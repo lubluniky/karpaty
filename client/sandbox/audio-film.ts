@@ -28,6 +28,7 @@ plans.ch4 = { sec: 74, step(t, dt, at) {
   const go = t > 27, v = go ? Math.min(9, (t - 27) * 1.2) : 0, m = Math.max(8, 60 - (t - 38) * 1.9), hunt = t > 38 && t < 70, k = hunt ? clamp01((m - 8) / 14) : 1;
   audio.scene('inside', go ? 1 : 0); audio.scene('ride', v / 14); audio.train({ x: 0, y: 1, z: me.z + 18 }, 0, { v, fire: 0.6, throttle: go ? 0.7 : 0, brake: 0 }); me.way += v * dt; me.z += v * dt; const p = { x: 1.2, y: 1, z: me.z + 1.5 };
   for (let i = 0; i < 6; i++) if (at(1 + i * 1.1)) audio.play('lever', p); if (at(3)) audio.play('scene.ch4.alone.1'); if (at(8)) audio.play('latch', p); if (at(9.5)) audio.play('scene.ch4.not_me.1'); if (at(16)) audio.play('water', { ...p, x: 3 });
+  for (let i = 0; i < 8; i++) if (at(17 + i * 0.55)) audio.play('step_forest', undefined, 0.6);
   if (at(21.5)) audio.play('ratchet', p); if (at(22.1)) audio.play('ratchet', p); if (at(22.7)) audio.play('ratchet', p); if (at(24)) audio.play('gate', { x: 6, y: 3, z: me.z + 12 });
   audio.scene('viaduct', t > 32 && t < 60 ? 1 : 0); audio.scene('bridge', t > 32 && t < 60 ? 1 : 0); const tail = { x: 0, y: 1.5, z: me.z - 14 - m }; audio.chase(hunt ? tail : null, m);
   if (hunt) ph += dt / (3.5 + 1.7 * k); audio.breath(hunt && m < 40 ? { ...tail, z: me.z - 6 - m * 0.4 } : null, ph % 1); for (const s of [48, 53, 57, 60, 62.5, 64.5, 66]) if (at(s)) audio.play('ice_glass', { x: 1.3, y: 1.7, z: me.z + 0.4 });
