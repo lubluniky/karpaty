@@ -1,8 +1,8 @@
 """Поезд слияний. Ветки встают в очередь по времени прихода; первый, кому достался замок, становится машинистом: берёт всех,
 кто ждёт, сливает подряд поверх main и проверяет один раз. Зелёное целиком уходит в main. Красное — каждая ветка проверяется
 отдельно и сразу все, виноватые сходят, остальные едут дальше. Пока поезд в пути, собирается следующий.
-Машиниста убили — замок снимется сам, поезд поведёт другой. Коды: 0 слито, 1 красно, 2 не закоммичено, 4 спор с main."""
-import fcntl, os, re, subprocess, sys, time
+Машиниста убили — замок снимется сам, поезд поведёт другой. Коды: 0 слито, 1 красно, 2 не закоммичено, 4 спор с main, 8 на диске меньше 20 ГБ."""
+import fcntl, os, re, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -63,8 +63,8 @@ def couple(d, base, riders):   # сливает подряд; кто не сце
         if r.returncode == 0: on.append(t)
         else: off.append((t, git('diff', '--name-only', '--diff-filter=U', cwd=d).split() or [r.stderr.strip()[:200]])); run('git', 'merge', '--abort', cwd=d)
     return git('rev-parse', 'HEAD', cwd=d), on, off
-def check(d, base, head):   # код и вывод; 9 — машин нет
-    p = parts(base, head)
+def check(d, base, head, only=None):   # код и вывод; 9 — машин нет
+    p = parts(base, head) & (only or {'server', 'client'})
     if not p: return 0, 'только тексты, проверка не нужна'
     r = run('bash', '-c', f"{CHECK} {'' if len(p) == 2 else p.pop()}", cwd=d)
     return r.returncode, (r.stdout + r.stderr)[-6000:]
@@ -104,9 +104,10 @@ def train(riders):
         return
     if len(on) == 1: on[0].done(1, f'КРАСНО, в main не пошло\n{out}'); return
     red('поезд', out); say(f'  красно за {time.time() - t0:.0f} с, проверяю каждую ветку отдельно')
+    sick = ({'server'} if 'ПЛОХО  go' in out else set()) | ({'client'} if re.search('ПЛОХО  (?!go)', out) else set())   # только упавшая половина
     def alone(n, t):
         h, ok, _ = couple(yard(n), base, [t])
-        return check(yard(n), base, h) if ok else (4, 'спор с main')
+        return check(yard(n), base, h, sick) if ok else (4, 'спор с main')
     for n in range(1, len(on) + 1): yard(n)
     with ThreadPoolExecutor(5) as ex: res = list(ex.map(alone, range(1, len(on) + 1), on))
     good = [t for t, (c, _) in zip(on, res) if c == 0]
@@ -120,6 +121,7 @@ def main():
     top = Path(git('rev-parse', '--show-toplevel')); os.chdir(top)
     b = git('branch', '--show-current')
     if b in ('', 'main'): print('ты в main или без ветки: работай в своей копии'); return 2
+    if (left := shutil.disk_usage(MAIN).free / 1e9) < 20: print(f'на диске {left:.0f} ГБ, меньше 20: не начинаю. Убери своё лишнее и скажи forge-lead'); return 8
     if s := git('status', '--porcelain'): print('сначала закоммить\n' + s); return 2
     sha = git('rev-parse', 'HEAD')
     if run('git', 'merge-base', '--is-ancestor', sha, 'main').returncode == 0: print('сливать нечего'); return 0
