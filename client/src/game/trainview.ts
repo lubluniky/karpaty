@@ -96,8 +96,12 @@ export class Rolling {
   }
   /** Кто и что появится в вагонах потом: стекло кабины сразу на место, гости — на сцену репетиции. Звать, когда модели уже приехали. */
   stage(to: Object3D): void { this.front(); for (const w of this.saloons.values()) to.add(...w.cast()); }
-  /** Снять отражения вагонов. Один раз, под экраном загрузки: в кадре это заметная остановка. */
-  shoot(): void { for (const w of this.saloons.values()) w.shoot(); this.shootFront?.(); }
+  /** Снять отражения вагонов под экраном загрузки или потери видеокарты: в кадре это заметная остановка. Видеокарта ответила ошибкой — отражение вышло бы пустым до конца игры, снимаем ещё, всего до трёх раз. */
+  shoot(left = 2): void {
+    const g = this.engine.renderer.getContext(), wrong = (): boolean => { let n = 0; while (n < 8 && g.getError()) n++; return n > 0; }; wrong();
+    for (const w of this.saloons.values()) w.shoot(); this.shootFront?.();
+    if (wrong() && !g.isContextLost()) { console.warn(`отражения вагонов не сняты: ошибка видеокарты, осталось попыток ${left}`); if (left) setTimeout(() => { if (!g.isContextLost()) this.shoot(left - 1); }, 700); }
+  }
   /** Лампа вагона f: яркость 0–1 ведёт и карту света, и отражения. */
   lamp(f: number, no: number, k: number): void { this.view.setLamp(f - 1, no, k); this.saloons.get(f)?.lamp(no, k); }
   /** Окно вагона f рядом с точкой: разбито, заколочено; wear — насколько щит уже расшатан, 0–1. Щит ставим изнутри, модель смотрит +Z в салон. */
