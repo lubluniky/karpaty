@@ -686,7 +686,7 @@ func (b *bot) fuel() int {
 func (b *bot) stoke(want float32) {
 	r := b.r
 	if b.g.Train.V < 0.1 && (b.short || b.fuel() == 0) { // out of wood: go and get some
-		b.short = count(b.p.Self.Slots, r.d.wood) < 10
+		b.short = count(b.p.Self.Slots, r.d.wood) < 10 && b.fuel() < 10 // the friend may have filled the box
 		if b.short {
 			b.weapon()
 			b.cut()
