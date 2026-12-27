@@ -171,6 +171,18 @@ const gl = (kind) => async (r) => {
   return [ok && lum > before * 0.4, `${word}картинка снова через ${sec} с, яркость ${before.toFixed(1)} → ${lum.toFixed(1)}; ${text}`];
 };
 parts['webgl'] = gl('вернулся'); parts['webgl-нет'] = gl('нет'); parts['webgl-фон'] = gl('фон');
+// Видеокарта отнимает картинку снова и снова: каждый раз назад на место без билета, второй раз уже с низким качеством, а после четырёх раз страница не крутится, а просит нажать.
+parts['webgl-круг'] = async (r) => {
+  await r.start(); const was = await memo(r.a), no = [], secs = []; let loads = 0; r.a.on('framenavigated', (f) => { if (f === r.a.mainFrame()) loads++; });
+  for (let i = 1; i <= 4; i++) {
+    const t = Date.now(); await q(r.a, 'gl', 0); if (!(await until(() => loads === i, 15000))) { no.push(`${i}-й раз не перезагрузилась`); break; }
+    if (!(await until(() => r.a.evaluate(() => !!globalThis.karpaty && globalThis.qa.in()).catch(() => false), 90000, 100))) { no.push(`${i}-й раз не вошла сама`); break; } secs.push(((Date.now() - t) / 1000).toFixed(0)); await sleep(700);
+    const d = same(was, await memo(r.a)); if (d.length) no.push(`${i}-й раз: ${d.join(', ')}`);
+  }
+  if (!no.length) { await q(r.a, 'gl', 0); await sleep(12000); if (loads !== 4) no.push(`пятый раз: перезагрузок ${loads}`); const b = r.a.locator('.load button.go'); if (!(await b.isVisible().catch(() => false))) no.push('кнопки нет'); else { await b.click(); if (!(await until(() => r.a.evaluate(() => !!globalThis.karpaty && globalThis.qa.in()).catch(() => false), 90000, 100))) no.push('после кнопки не вошла'); else { await sleep(700); no.push(...same(was, await memo(r.a))); } } }
+  await sleep(300); const said = r.host.log.split('\n').filter((l) => /page /.test(l)).map((l) => l.replace(/^.*?page /, '')); if (said.filter((l) => l.includes('anew: gl')).length !== 4 || !said.some((l) => l.includes('gives up: gl')) || !said.some((l) => l.includes('back: gl'))) no.push(`в журнале не всё: ${said.join(' | ')}`);
+  return [!no.length, `четыре потери подряд: назад за ${secs.join(', ')} с; ${no.join('; ') || 'всё своё на месте, пятый раз ждёт кнопки, после неё снова в игре'}; журнал: ${said.join(' | ')}`];
+};
 // ---------- 7. хост упал
 const crash = (sig, wait) => async (r) => {
   await r.start(); await sleep(1200); const id = await q(r.a, 'item', 'ticket_left'); await q(r.a, 'act', { do: 2, id }); const got = await until(async () => /ticket_left/.test(await q(r.a, 'bag')), 3000); if (!got) return [false, 'не поднял билет']; await sleep(sig === 'SIGKILL' ? 5600 : 100);

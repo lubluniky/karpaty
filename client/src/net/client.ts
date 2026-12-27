@@ -1,4 +1,5 @@
 /** Связь с хостом: вход, снимки, сглаживание, возвращение после обрыва. Договор: types.ts. */
+import { again } from './again.ts';
 import { R, W } from './codec.ts';
 import * as P from './proto.gen.ts';
 import { carPose, newPose, toLocal, toWorld } from './rail.ts';
@@ -34,8 +35,7 @@ function reloaded(): boolean {
     if (sessionStorage.getItem('karpaty.reload') === BUILD) return false;
     sessionStorage.setItem('karpaty.reload', BUILD);
   } catch { return false; }
-  location.reload();
-  return true;
+  return again('build');
 }
 
 export class NetClient implements Net {
