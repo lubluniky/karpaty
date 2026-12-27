@@ -19,6 +19,7 @@ const EVENTS: Record<string, string[]> = {
   'ch3.mirror': ['~'], 'ch3.taken': ['+spare_lamp'], 'ch3.lamp': ['lamp'], 'ch3.pass': ['bench', '+ticket_left', '+ticket_right'],
   'ch2.stub': ['+crank_broken'], 'ch2.iron': ['*scrap'], 'ch2.crank': ['workbench'], 'ch2.fitted': ['winch'], 'ch2.gate': ['winch'],
   'ch4.warned': ['~'], 'ch4.stopped': ['brake'], 'ch4.switched': ['lever'], 'ch4.stocked': ['firebox', 'woodbox', 'watertower'], 'ch4.left': ['throttle'], 'ch4.away': ['firebox'],
+  'ch5.glass': ['~'], 'ch5.road': ['~'], 'ch5.offer': ['~'], 'ch5.check': ['+ticket_left', '+ticket_right'], 'ch5.pairs': ['~'], 'ch5.out': ['~'],
 };
 
 const button = (name: string): string[] => {
