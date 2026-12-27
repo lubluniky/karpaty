@@ -1,7 +1,7 @@
 // Работает на сервере, его зовёт run.mjs. Собирает деревья, открывает страницы сразу в двух движках, складывает снимки и out/report.json.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { cpSync, createReadStream, linkSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, linkSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, availableParallelism } from 'node:os';
 import { dirname, extname, join, normalize } from 'node:path';
 import { chromium, webkit } from 'playwright';
@@ -63,7 +63,6 @@ await pool(plan.pages.flatMap((page) => Object.keys(engines).map((engine) => ({ 
 
 // Сначала отчёт и сборки, потом склейка: её сбой не должен стоить всего прогона.
 const report = () => writeFileSync(join(out, 'report.json'), JSON.stringify({ sec: (Date.now() - t0) / 1000, cores, broken, rows }, null, 1)); report();
-if (plan.dist) for (const t of new Set(plan.pages.map((p) => p.tree))) if (!broken[t]) cpSync(join('trees', t, 'dist'), join('dists', t), { recursive: true });
 
 // Рядом: WebKit, Хромиум и разница, усиленная вчетверо.
 const b = await engines.chromium(), p = await b.newPage();
