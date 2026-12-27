@@ -46,8 +46,6 @@ export class Sound {
   }
   /** Пила: сервер шлёт ход от каждого из двоих, а полотно у них одно. */
   saw(p: Spot): void { if (this.t - this.sawed < 0.5) return; this.sawed = this.t; this.play('saw', { x: p.x, y: p.y, z: p.z }); }
-  /** Кто-то сейчас пилит: второй держится за ту же пилу, даже если в руке у него был топор. */
-  get sawing(): boolean { return this.t - this.sawed < 2.5; }
   /** Голос, который не Віра: шипение пропадает раньше, чем он заговорит. */
   alone(sec: number): void { this.still(sec + 1.2); }
   /** Чей это шаг и по чему. */
