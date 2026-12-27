@@ -1,0 +1,394 @@
+{
+ "chapter": 1,
+ "scenes": {
+  "call": {
+   "on": "start:radio",
+   "delay": 2,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.call.1",
+     "wait": 5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.call.2",
+     "wait": 3
+    }
+   ]
+  },
+  "first": {
+   "on": "step:radio.1",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.first.1",
+     "wait": 2.5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.first.2",
+     "wait": 3
+    }
+   ]
+  },
+  "second": {
+   "on": "done:radio",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.second.1",
+     "wait": 2.5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.second.2",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.second.3",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.second.4",
+     "wait": 3.5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.second.5",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.second.6",
+     "wait": 3
+    }
+   ]
+  },
+  "axe": {
+   "on": "done:axe",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.axe.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.axe.2",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.axe.3",
+     "wait": 3
+    }
+   ]
+  },
+  "watch": {
+   "on": "at:forest:80",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.watch.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.watch.2",
+     "wait": 3
+    }
+   ]
+  },
+  "speaker": {
+   "on": "at:forest:135",
+   "lines": [
+    {
+     "who": "speaker",
+     "key": "scene.ch1.speaker.1",
+     "wait": 3
+    },
+    {
+     "who": "speaker",
+     "key": "scene.ch1.speaker.2",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.speaker.3",
+     "wait": 3
+    }
+   ]
+  },
+  "queue": {
+   "on": "at:forest:170",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.queue.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.queue.2",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.queue.3",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.queue.4",
+     "wait": 3
+    }
+   ]
+  },
+  "siege": {
+   "on": "siege",
+   "lines": [
+    {
+     "who": "speaker",
+     "key": "scene.ch1.siege.1",
+     "wait": 2
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.siege.2",
+     "wait": 3
+    }
+   ]
+  },
+  "steam": {
+   "on": "step:steam.1",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.steam.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.steam.2",
+     "wait": 3
+    }
+   ]
+  },
+  "brake": {
+   "on": "done:steam",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.brake.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.brake.2",
+     "wait": 3.5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.brake.3",
+     "wait": 3
+    }
+   ]
+  },
+  "board": {
+   "on": "step:depart.1",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.board.1",
+     "wait": 3
+    }
+   ]
+  },
+  "go": {
+   "on": "depart",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.go.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.go.2",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.go.3",
+     "wait": 3
+    }
+   ]
+  },
+  "roof": {
+   "on": "ride:420",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.roof.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.roof.2",
+     "wait": 3
+    }
+   ]
+  },
+  "word": {
+   "on": "ride:800",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.word.1",
+     "wait": 6
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.word.2",
+     "wait": 3
+    }
+   ]
+  },
+  "dawn": {
+   "on": "ride:1130",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.dawn.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.dawn.2",
+     "wait": 3
+    }
+   ]
+  },
+  "fallen": {
+   "on": "ride:1330",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.fallen.1",
+     "wait": 3
+    }
+   ]
+  },
+  "stopped": {
+   "on": "stop:fallen",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.stopped.1",
+     "wait": 3.5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.stopped.2",
+     "wait": 3
+    }
+   ]
+  },
+  "saw": {
+   "on": "start:tree",
+   "delay": 7,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.saw.1",
+     "wait": 7
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.saw.2",
+     "wait": 3
+    }
+   ]
+  },
+  "clear": {
+   "on": "done:tree",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.clear.1",
+     "wait": 3
+    }
+   ]
+  },
+  "after": {
+   "on": "ride:1640",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.after.1",
+     "wait": 6
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.after.2",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.after.3",
+     "wait": 3
+    }
+   ]
+  },
+  "end": {
+   "on": "ride:2600",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.end.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.end.2",
+     "wait": 3
+    }
+   ]
+  },
+  "alone": {
+   "on": "hear:cabin_alone",
+   "solo": true,
+   "lines": [
+    {
+     "who": "voice",
+     "key": "scene.ch1.alone.1",
+     "wait": 3
+    }
+   ]
+  },
+  "not_me": {
+   "on": "after:alone",
+   "delay": 14,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.not_me.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.not_me.2",
+     "wait": 5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.not_me.3",
+     "wait": 3
+    }
+   ]
+  }
+ }
+}
