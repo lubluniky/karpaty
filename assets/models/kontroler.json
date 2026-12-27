@@ -13,6 +13,7 @@
  },
  "stride": 1.4,
  "height": 2.5,
+ "shade": 1,
  "dissolve": "color.a: пиксель исчезает, когда a < uDissolve",
  "clips": {
   "idle": {

@@ -1,0 +1,238 @@
+{
+ "chapter": 2,
+ "scenes": {
+  "arrive": {
+   "on": "start:gate",
+   "until": "done:gate",
+   "delay": 3,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.arrive.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch2.arrive.2",
+     "wait": 3
+    }
+   ]
+  },
+  "lights": {
+   "on": "at:lisova:50",
+   "until": "done:iron",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.lights.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch2.lights.2",
+     "wait": 3
+    }
+   ]
+  },
+  "stub": {
+   "on": "done:gate",
+   "until": "done:iron",
+   "delay": 1,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.stub.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch2.stub.2",
+     "wait": 3
+    }
+   ]
+  },
+  "glimpse": {
+   "on": "ev:glimpse",
+   "until": "done:iron",
+   "delay": 5,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.glimpse.1",
+     "wait": 3.5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch2.glimpse.2",
+     "wait": 3
+    }
+   ]
+  },
+  "iron": {
+   "on": "done:iron",
+   "until": "done:crank",
+   "delay": 1,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.iron.1",
+     "wait": 9
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch2.iron.2",
+     "wait": 3
+    }
+   ]
+  },
+  "lured": {
+   "on": "ev:lured",
+   "until": "done:winch",
+   "delay": 3,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.lured.1",
+     "wait": 3
+    }
+   ]
+  },
+  "caught": {
+   "on": "ev:caught",
+   "until": "done:winch",
+   "delay": 2,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.caught.1",
+     "wait": 3
+    }
+   ]
+  },
+  "crank": {
+   "on": "done:crank",
+   "until": "step:winch.1",
+   "delay": 1,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.crank.1",
+     "wait": 3
+    }
+   ]
+  },
+  "winch": {
+   "on": "step:winch.1",
+   "until": "done:winch",
+   "delay": 1,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.winch.1",
+     "wait": 3
+    }
+   ]
+  },
+  "open": {
+   "on": "done:winch",
+   "until": "depart",
+   "pri": 4,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.open.1",
+     "wait": 3.5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch2.open.2",
+     "wait": 3
+    }
+   ]
+  },
+  "brake": {
+   "on": "done:steam",
+   "until": "step:depart.1",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.brake.1",
+     "wait": 3
+    }
+   ]
+  },
+  "board": {
+   "on": "step:depart.1",
+   "until": "depart",
+   "pri": 4,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.board.1",
+     "wait": 3
+    }
+   ]
+  },
+  "go": {
+   "on": "depart",
+   "delay": 7,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.go.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch2.go.2",
+     "wait": 3
+    }
+   ]
+  },
+  "cup": {
+   "on": "ride:620",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.cup.1",
+     "wait": 5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch2.cup.2",
+     "wait": 3
+    }
+   ]
+  },
+  "know": {
+   "on": "ride:1150",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.know.1",
+     "wait": 5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch2.know.2",
+     "wait": 3
+    }
+   ]
+  },
+  "tunnel": {
+   "on": "ride:2200",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch2.tunnel.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch2.tunnel.2",
+     "wait": 3
+    }
+   ]
+  }
+ }
+}

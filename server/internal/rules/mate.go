@@ -57,6 +57,11 @@ func (r *Rules) company(dt float32) {
 		if r.alone += dt; float64(r.alone) < r.d.Mate.Wait {
 			return
 		}
+		for _, o := range r.g.Players { // somebody was in it a moment ago and wants it back
+			if h := hero(o); o != you && h.Human > 0 && r.g.Now-h.Human < r.d.Mate.Back {
+				return
+			}
+		}
 		r.alone = 0
 		me = r.g.Enter("", 1-you.Hero&1)
 		me.Bot = true

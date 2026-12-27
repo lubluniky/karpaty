@@ -78,24 +78,19 @@ export class Saloon {
     if (on) g.update(dt, 0);
   }
 
+  /** Гость за окном собран заранее: видеокарта готовит его кожу под экраном загрузки. */
+  cast(): Object3D { return (this.ghost ??= this.guest()).root; }
   /**
-   * Отражение салона в окнах и блики на дереве: один раз, когда всё на местах. Улицу и соседей прячем: их в отражении не видно, а рисовать дорого.
-   * Возвращает шаги; поезд делает по одному за кадр, чтобы вход в вагон не дёргался.
+   * Отражение салона в окнах и блики на дереве: один раз, под экраном загрузки, когда шейдеры уже собраны. Улицу и соседей прячем: их в отражении не видно, а рисовать дорого.
    */
-  shoot(): (() => void)[] {
+  shoot(): void {
     const { engine: e, group, glass } = this, off: Object3D[] = [], hide = (o: Object3D): void => { if (o !== group && o !== e.world && o.visible && !(o as { isLight?: boolean }).isLight) { o.visible = false; off.push(o); } };
-    const alone = (f: () => void) => () => {
-      for (const o of e.world.children) hide(o); for (const o of e.scene.children) hide(o);
-      // снимаем при полном свете: потом яркость отражения ведёт inside
-      const shadow = e.renderer.shadowMap, auto = shadow.autoUpdate, a = this.glow.level, b = this.blink.level; shadow.autoUpdate = false; this.glow.level = this.blink.level = 1; group.updateWorldMatrix(true, false);
-      f(); this.glow.level = a; this.blink.level = b; shadow.autoUpdate = auto; for (const o of off) o.visible = true; off.length = 0;
-    };
-    return [
-      alone(() => { glass.root.visible = false; const old = this.room.env; this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true; }),
-      alone(() => { glass.shoot(e.renderer, e.scene); }),
-      // гость собран заранее: иначе в первый раз он опоздает на полсекунды, пока видеокарта готовит его кожу
-      () => { this.ghost ??= this.guest(); void e.warm(this.ghost.root); },
-    ];
+    for (const o of e.world.children) hide(o); for (const o of e.scene.children) hide(o);
+    // снимаем при полном свете: потом яркость отражения ведёт inside
+    const shadow = e.renderer.shadowMap, auto = shadow.autoUpdate, a = this.glow.level, b = this.blink.level; shadow.autoUpdate = false; this.glow.level = this.blink.level = 1; group.updateWorldMatrix(true, false);
+    glass.root.visible = false; const old = this.room.env; this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true;
+    glass.shoot(e.renderer, e.scene);
+    this.glow.level = a; this.blink.level = b; shadow.autoUpdate = auto; for (const o of off) o.visible = true;
   }
   dispose(): void { this.engine.unlight(this.pale); this.ghost?.root.removeFromParent(); this.ghost?.dispose(); for (const q of this.whole) { q.mesh.dispose(); (q.mesh.material as MeshStandardMaterial).dispose(); } for (const v of this.things) v.dispose(); this.steam?.removeFromParent(); (this.steam?.material as ShaderMaterial | undefined)?.dispose(); this.room.env?.dispose(); }
 }
