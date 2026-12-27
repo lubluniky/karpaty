@@ -47,13 +47,41 @@ export const SOLID: readonly Float32Array[] = TRAIN.frames.map((f, k) => {
 });
 export const BODY = 0.24;
 
+/** Узкие места: ось прохода (z или x), середина поперёк, где узкое начинается и кончается вдоль, на сколько телу можно сойти с середины. */
+interface Pass { z: boolean; mid: number; a: number; b: number; s: number }
+const PASS: Pass[][] = TRAIN.frames.map((f) => {
+  const l: Pass[] = [], add = (z: boolean, mid: number, a: number, b: number, half: number) => l.push({ z, mid, a, b, s: half - BODY - 0.02 }), has = (z: number) => f.walls.filter((w) => w[1] === z && w[3] === z);
+  // Стена поперёк вагона с дырой посередине — дверь: косяки берём у самой стены.
+  for (const z of new Set(f.walls.filter((w) => w[1] === w[3]).map((w) => w[1]))) { const w = has(z), r = Math.min(...w.map((q) => q[0]).filter((x) => x > 0)), m = Math.max(...w.map((q) => q[2]).filter((x) => x < 0)); if (r - m < 1.2) add(true, (r + m) / 2, z, z, (r - m) / 2); }
+  // Кабина: коридор между ящиками и две боковые двери, там же сходят на землю.
+  if (f.id === 'loco') { add(true, 0, -3.3, -2.55, 0.375); for (const q of f.steps) { const x = Math.sign(q.x); add(false, q.to[1], x, x, 0.3); } }
+  for (const q of f.fittings) { const h = q.id === 'bench' ? 0.18 : q.id === 'chest' || q.id === 'workbench' ? 0.35 : 0; if (h) add(true, 0, q.at[2] - h, q.at[2] + h, 0.52); }
+  return l;
+});
+/** Как рано начинаем заводить в проём, м, и какой угол к нему ещё считаем «иду туда» (косинус 50°). */
+const EARLY = 0.6, TOWARD = 0.64;
+/** Идёт в проём мимо середины или наискосок: заводим внутрь вместо упора в косяк. Быстрее шага вбок не несём; кто идёт вдоль стены, того не трогаем. */
+function guide(f: number, x: number, z: number, dx: number, dz: number, out: { x: number; z: number }): void {
+  const l = PASS[f - 1]!, go = Math.hypot(dx, dz); out.x = dx; out.z = dz; if (go < 1e-5) return;
+  // Лавка вплотную к двери: оба прохода рядом, слушаемся того, что уже.
+  let room = 9, p: Pass | null = null;
+  for (let i = 0; i < l.length; i++) {
+    const q = l[i]!, u = q.z ? z : x, d = q.z ? dz : dx; if (Math.abs(d) < go * TOWARD) continue;
+    const far = d > 0 ? q.a - u : u - q.b; if (far < q.a - q.b - 0.01 || far > EARLY || Math.abs((q.z ? x : z) - q.mid) > q.s + 0.32 + Math.max(0, far)) continue;
+    const r = q.s + Math.max(0, far - BODY); if (r < room) { room = r; p = q; }
+  }
+  if (!p) return;
+  const w = (p.z ? x : z) - p.mid, d = p.z ? dx : dz, to = clamp(clamp(w + d, -room, room), w - go * 0.8, w + go * 0.8) - w;
+  if (p.z) out.x = to; else out.z = to;
+}
+
 /** Шаг внутри вагона. roof — ходим по крыше. */
 export function slideInside(f: number, x: number, z: number, dx: number, dz: number, roof: boolean, out: { x: number; z: number }): void {
   const d = car(f)!;
   if (roof) { const c = d.half - 0.12; out.x = clamp(x + dx, -c, c); out.z = clamp(z + dz, -d.len / 2 + 0.25, d.len / 2 - 0.25); return; }
   // На 15 кадрах бегом выходит 0,36 м за кадр, больше тела: целым шагом перескочили бы стенку. Идём долями.
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (BODY * 0.5))); out.x = x; out.z = z;
-  for (let i = 0; i < n; i++) nudge(f, d, out.x, out.z, dx / n, dz / n, out);
+  for (let i = 0; i < n; i++) { guide(f, out.x, out.z, dx / n, dz / n, G); nudge(f, d, out.x, out.z, G.x, G.z, out); }
 }
 /** Сколько до края лавки, 0 — внутри неё. */
 const off = (q: { x: number; z: number }, x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x - q.x) - 0.25), Math.max(0, Math.abs(z - q.z) - 0.18));
@@ -92,4 +120,4 @@ export function pushOutside(poses: readonly Pose[], p: { x: number; z: number },
   }
   return hit;
 }
-const L: V3 = { x: 0, y: 0, z: 0 };
+const L: V3 = { x: 0, y: 0, z: 0 }, G = { x: 0, z: 0 };
