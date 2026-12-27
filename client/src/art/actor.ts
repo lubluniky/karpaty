@@ -24,6 +24,8 @@ const FADE = 0.18, q = new Quaternion(), v = new Vector3(), UP = new Vector3(0, 
 
 /** Облики: файлы вид-1, вид-2… с "share" в json. В них только сетка, остальное общее с основной моделью. */
 const LOOKS: Record<string, number> = { faceless: 4 };
+/** Файла модели нет или он не читается: персонажа не видно, глава идёт дальше. Говорим один раз на имя. */
+const said = new Set<string>(), lost = (id: string, why: unknown = 'нет файла'): void => { if (said.has(id)) return; said.add(id); console.warn(`модель ${id || 'без имени'} не загрузилась, персонажа не видно:`, why); };
 /** Кого собрали заранее, те разобрали облики по кругу: на репетиции (game/cast.ts) видеокарта видит все. Сфера одна на сетку: считать её по костям дорого. */
 let born = 0; const round = new WeakMap<BufferGeometry, Sphere>();
 /** Клип down кладёт вперёд, таз в LAY метрах от ступней. Тело отъезжает назад, пока падает: место существа — под поясом, там же подсказка, и в узком вагоне лежащий меньше лезет в стену. RISE — за сколько секунд встаёт. */
@@ -85,7 +87,7 @@ export class Actor implements MonsterView, PartnerView {
   /** Сколько ещё доигрывать удар или срыв, что бы ни прислал сервер. */ private hold = 0;
   private readonly id: string;
   /** id — имя модели, а у Мавки сразу сама модель: своя сетка с картами напарника. */
-  constructor(id: string | Promise<Model | null>, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { this.id = typeof id === 'string' ? id : ''; this.root.castShadow = true; if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; else if (LOOKS[this.id]) this.mark = (state) => { this.place = state; }; void (typeof id === 'string' ? model(id) : id).then((m) => { if (m && !this.gone) this.dress(m); }); }
+  constructor(id: string | Promise<Model | null>, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { this.id = typeof id === 'string' ? id : ''; this.root.castShadow = true; if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; else if (LOOKS[this.id]) this.mark = (state) => { this.place = state; }; void (typeof id === 'string' ? model(id) : id).catch((e: unknown) => { lost(this.id, e); return null; }).then((m) => { if (!m) lost(this.id); else if (!this.gone) this.dress(m); }); }
 
   /** Свой материал живого поверх общего. Мавка отвечает своим. */
   protected skin(src: MeshStandardMaterial, shade: boolean): MeshStandardMaterial { return src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve, shade); }
