@@ -97,6 +97,7 @@ type objectDef struct {
 }
 
 type monsterDef struct {
+	Chapter                 uint8
 	AI                      string
 	HP                      uint16
 	R, Damage, Reach        float32
@@ -206,8 +207,9 @@ type quest struct {
 	key       string
 }
 type chapter struct {
-	Chapter int
-	Track   struct {
+	NightQuiet []quietSpan
+	Chapter    int
+	Track      struct {
 		Len, Start float32
 		Stops      []railStop
 	}
@@ -253,6 +255,7 @@ type chapter struct {
 
 // data is everything from data/ with names turned into numbers.
 type data struct {
+	night    nightDef
 	items    table[itemDef]
 	builds   table[buildDef]
 	recipes  table[recipeDef]
@@ -323,6 +326,9 @@ func load(g *game.Game) (*data, error) {
 	}
 	d.types = []string{""}
 	d.tMonster = 1
+	if err := d.night.load(g, d); err != nil {
+		return nil, err
+	}
 	d.types = append(d.types, d.monsters.names...)
 	d.tBuild = uint16(len(d.types))
 	d.types = append(d.types, d.builds.names...)
@@ -414,6 +420,11 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 	bad := func(f string, a ...any) error { return fmt.Errorf("%s.json: "+f, append([]any{name}, a...)...) }
 	if len(c.Track.Stops) < 2 || !c.Track.Stops[len(c.Track.Stops)-1].End {
 		return nil, bad("the way needs a beginning and an end")
+	}
+	for _, span := range c.NightQuiet {
+		if span.From == "" || span.From == span.Until {
+			return nil, bad("invalid nightQuiet interval %q..%q", span.From, span.Until)
+		}
 	}
 	for i := range c.Track.Stops {
 		s := &c.Track.Stops[i]

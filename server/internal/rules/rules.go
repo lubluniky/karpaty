@@ -51,6 +51,7 @@ type tally struct {
 
 // State is what the save file keeps besides entities.
 type State struct {
+	Night   night
 	Engine  Engine
 	Stop    int     // the last stop we stood at
 	T       float32 // seconds since the train stood still
