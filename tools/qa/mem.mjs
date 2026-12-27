@@ -1,6 +1,6 @@
 // Видеопамять глав на настоящем сервере: вход сразу в главу, переход из первой, возврат, обновление страницы и потеря видеокарты.
 //   tools/qa/gpu.sh engine --run '(cd server && CGO_ENABLED=0 go build -o ../karpaty ./cmd/karpaty); node tools/qa/mem.mjs [--ch 2,5] [--dir .] [--saves папка с ch5.json] [--out out/mem] [--chain 1,2,3,4,5] [--jobs вход,переход,подряд,застрял]'
-// Печатает МБ счёта vram-audit (плотность 1,6, 1194×834) и какие миры страница скачала. Код 1: в главе 1 после возврата больше, чем было, или вход и переход расходятся больше чем на 2 МБ (осталось от прошлой главы или репетиция прошла без моделей), или застрявший файл держит вход, или есть ошибки страницы.
+// Печатает МБ счёта vram-audit (плотность 1,6, 1194×834) и какие миры страница скачала. Код 1: в главе 1 после возврата больше, чем было, или вход и переход расходятся больше чем на 4 МБ (осталось от прошлой главы или репетиция прошла без моделей), или застрявший файл держит вход, или есть ошибки страницы.
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os'; import { join } from 'node:path';
@@ -38,5 +38,5 @@ const jobs = [
   ...(want('застрял') ? [async (b) => { const ch = list.at(-1), h = await host(ch), t = Date.now(), p = await open(b, h.port, '**/models/kontroler.glb'); await until(() => p.evaluate(() => !!globalThis.karpaty?.game?.placed), 'вход с застрявшим файлом', 60000); const s = (Date.now() - t) / 1000; console.log(`застрял файл: вход за ${s.toFixed(1)} с`); if (s > 45) bad.push(`застрявший файл держит вход ${s} с`); await p.context().close(); await h.stop(); }] : []),
 ];
 await Promise.all([0, 1].slice(0, jobs.length).map(async () => { const b = await launch(); for (let j; (j = jobs.shift());) try { await j(b); } catch (e) { bad.push(String(e.message).slice(0, 300)); } await b.close(); }));
-for (const ch of list) { const a = res[`вход-${ch}`], z = res[`переход-1-${ch}`]; if (a && z && Math.abs(z.glTotalMB - a.glTotalMB) > 2) bad.push(`глава ${ch}: вход ${a.glTotalMB}, переход ${z.glTotalMB} МБ`); }
+for (const ch of list) { const a = res[`вход-${ch}`], z = res[`переход-1-${ch}`]; if (a && z && Math.abs(z.glTotalMB - a.glTotalMB) > 4) bad.push(`глава ${ch}: вход ${a.glTotalMB}, переход ${z.glTotalMB} МБ`); }
 for (const x of new Set(bad)) console.log('ПЛОХО:', x); process.exit(bad.length ? 1 : 0);

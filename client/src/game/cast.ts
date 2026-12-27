@@ -19,11 +19,11 @@ let on: ReadonlySet<string> = new Set(), last = 0;
 
 /** Дождаться мира, показать видеокарте всю труппу главы n, снять отражения вагонов и пойти. Второй раз — только новое; ушедших с прошлой главой снимаем с видеокарты. */
 export async function rehearse(e: Engine, g: Game, art: Art, n: number): Promise<void> {
-  const stage = new Group(), props: PropView[] = [], held: Object3D[] = [], flown: Object3D[] = [], first = last === 0;
+  const stage = new Group(), props: PropView[] = [], held: Object3D[] = [], flown: Object3D[] = [], first = last === 0; let rest = (): void => undefined;
   if (n !== last) {
     const things = troupe(PROPS, n).filter((k) => !BARE.has(k)), beings = troupe(MONSTERS as unknown as Record<string, { chapter?: number }>, n), items = Object.keys(ITEMS), built = Object.keys(BUILDS).filter((k) => !BUILDS[k]!.fixed && ((BUILDS[k] as { chapter?: number }).chapter ?? 1) <= n);
     const need = new Set([...things, ...items, ...built, ...beings]), gone = [...on].filter((k) => !need.has(k)), fresh = (k: string): boolean => !on.has(k);
-    if (gone.length) art.rest?.(gone, [...need]);
+    rest = (): void => { g.beings.flush(); if (gone.length) art.rest?.(gone, [...need]); }; rest();
     for (const k of new Set([...things, ...items, ...built])) if (fresh(k)) { const v = art.createProp(k); props.push(v); stage.add(v.root); }
     if (first) {
       for (const k of items) { const v = art.createProp(k); props.push(v); flown.push(v.root); stage.add(v.root); }
@@ -44,4 +44,5 @@ export async function rehearse(e: Engine, g: Game, art: Art, n: number): Promise
     stage.removeFromParent(); stage.clear(); for (const o of held) e.drop(o); for (const v of props) v.dispose();
     if (first) g.roll.shoot();
   });
+  rest(); // пока шла репетиция, сервер мог убрать последние вещи прошлой главы: их ещё рисовали
 }
