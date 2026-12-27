@@ -1,0 +1,6 @@
+.stick{position:fixed;left:0;top:0;width:0;height:0;z-index:6;pointer-events:none;opacity:0;transition:opacity .18s}
+.stick.on{opacity:1;transition:none}
+.stick::before{content:"";position:absolute;left:-58px;top:-58px;width:116px;height:116px;border-radius:50%;border:1.5px solid rgba(255,255,255,.30);background:radial-gradient(circle,rgba(9,12,15,.05) 40%,rgba(9,12,15,.30))}
+.stick i{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.30);border:1.5px solid rgba(255,255,255,.45)}
+.stick.run::before{border-color:rgba(255,197,132,.95);border-width:2px}
+.stick.run i{background:rgba(255,197,132,.55)}
