@@ -1,5 +1,5 @@
 /** Поезд целиком: паровоз и два вагона из моделей, рычаги, стрелки, двери, колёса с шатунами, топка. */
-import { Group, Mesh, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
+import { DoubleSide, Group, Mesh, Vector3, type Material, type MeshStandardMaterial, type Object3D } from 'three';
 import { LAYER_SHADOW, shared } from '../engine/shared.ts';
 import { model, named, type Move } from './assets.ts';
 import type { Batch } from './batch.ts';
@@ -77,7 +77,9 @@ export class Train implements TrainView {
       for (let i = 0; i < steps.length; i++) if (steps[i]) { steps[i]!.visible = (i === n || i === m) && !nose; cast(steps[i]!, i === n ? (m !== n || (home >= 0 && i > 0) ? 1 : 0) : 2); }
     }
     if (this.nose) this.nose.visible = cabin;
-    for (const { u, inner, root, b, dark } of this.bodies) { const cast = inner ? u === home : home < 0 && root.userData.cast !== 1; if (b) b.mesh.castShadow = cast && !dark; if (dark) for (const o of dark) o.visible = cast; if (!inner) continue;
+    // Солнце светит снаружи: одно нутро пропускает его в щели обшивки, поэтому тень даёт и кузов, обеими сторонами стен.
+    const sunny = shared.uSunny.value > 0.5;
+    for (const { u, inner, root, b, dark } of this.bodies) { const cast = inner ? u === home : home < 0 ? root.userData.cast !== 1 : sunny && u === home; if (b) { b.mesh.castShadow = cast && !dark; (b.mesh.material as Material).shadowSide = sunny ? DoubleSide : null; } if (dark) for (const o of dark) o.visible = cast; if (!inner) continue;
       // Нутро, в котором мы не стоим, видно лишь в окна и двери: хватает простой ступени, а нет её — полной вблизи.
       const low = this.far.find((f) => f.inner && f.steps[0] === root)?.steps[1], here = u === home || near[u]! < 1.5, seen = near[u]! < (low ? 40 : home < 0 ? 26 : 6); root.visible = here || (seen && !low); if (low) low.visible = !here && seen;
     }

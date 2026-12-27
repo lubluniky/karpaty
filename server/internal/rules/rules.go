@@ -3,9 +3,10 @@ package rules
 import (
 	"encoding/json"
 	"math"
+	"strconv"
 
 	"karpaty/internal/game"
-	"karpaty/internal/personal"
+	"karpaty/internal/own"
 	"karpaty/internal/proto"
 )
 
@@ -48,7 +49,7 @@ type Rules struct {
 
 	Log func(what string, p *game.Player) // for bots and tests
 
-	Personal *personal.File // what the owner wrote, may be nil: see own.go
+	Personal *own.File // what the owner wrote, may be nil: see own.go
 }
 
 type spot struct {
@@ -89,6 +90,7 @@ type State struct {
 	Stand   float32 // seconds since the train stopped short
 	Over    float32 // seconds since the chapter ended
 	Next    uint8
+	Boards  map[string]uint16 `json:",omitempty"` // of the windows, on the way to the next chapter
 	Air     air
 	Stats   Stats
 	Own     ownState  // no word of it, only how many were said
@@ -143,6 +145,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 		}
 		if len(r.s.Quests) != len(r.ch.Quests) {
 			r.s.Quests = make([]questState, len(r.ch.Quests))
+		}
+		if r.s.Done && r.s.Next == 0 && r.ch.Next != 0 { // there was no next chapter when they got to the end: look again
+			r.s.Over = min(r.s.Over, 6)
 		}
 		// By number: the order of the lists must not depend on how they were read.
 		for id := uint16(1); id < 65535; id++ {
@@ -228,7 +233,13 @@ func (r *Rules) begin() {
 			if p.X < 0 {
 				yaw = -yaw
 			}
-			fixed(r.raise(r.d.window, frame, p.X, p.Y, p.Z, yaw)).Place = p.ID
+			w := r.raise(r.d.window, frame, p.X, p.Y, p.Z, yaw)
+			fixed(w).Place = p.ID
+			if n := old.Boards[boardKey(w)]; n > 0 && !(g.World.Chapter == 5 && frame == 2) { // the dawn is seen from there
+				fixed(w).Boards = n
+				w.State |= buildBoarded
+				r.showWindow(w)
+			}
 		}
 		for i := range c.Doors {
 			p := &c.Doors[i]
@@ -257,12 +268,28 @@ func (r *Rules) begin() {
 			p.Value = 0
 		}
 		h.Down, h.HP, p.Rooted, h.hands = 0, max(h.HP, r.d.Hero.HP*0.8), false, hands{}
+		if g.World.Chapter > 1 { // there is next to no food on the way, and with none the wounds do not close
+			h.Food = max(h.Food, r.d.Hero.Food*0.6)
+		}
 		h.Wind = r.d.Down.SecondWind
 		r.seat(p)
 		r.show(p)
 	}
 	r.dress()
 	r.emit(ev{what: proto.WhatChapter, n: int(g.World.Chapter)})
+}
+
+// boardKey is the name of a window: the cars have l1 and r1 each.
+func boardKey(w *game.Entity) string { return strconv.Itoa(int(w.Frame)) + fixed(w).Place }
+
+// pack takes the boards along: the next chapter puts the cars there anew, and people have worked on these.
+func (r *Rules) pack() {
+	r.s.Boards = map[string]uint16{}
+	for _, w := range r.wins {
+		if n := fixed(w).Boards; n > 0 {
+			r.s.Boards[boardKey(w)] = n
+		}
+	}
 }
 
 func (r *Rules) Save() any { return &r.s }

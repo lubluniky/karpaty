@@ -1,7 +1,7 @@
-// Package personal reads what the owner wrote to the other one. The real file lives outside the
+// Package own reads what the owner wrote to the other one. The real file lives outside the
 // repository, on the Mac where the game runs, and is never copied, packed or served as a file.
 // Nothing here ever prints a word of it, not even a piece of a broken line.
-package personal
+package own
 
 import (
 	"encoding/json"
@@ -18,6 +18,9 @@ import (
 
 // Env names another place for the file; tests use it and never touch the real one.
 const Env = "KINTSEVA_PERSONAL"
+
+// Example is the empty form in the repository. The real file never has this name.
+const Example = "data/personal.example.json"
 
 const most = 64 << 10
 
@@ -66,13 +69,14 @@ func Path() string {
 // A nil File is an empty one.
 type File struct {
 	Path string
-	Stub fs.FS // has the empty data/personal.json of the repository
+	Stub fs.FS // has the empty example of the repository, read only when there is no real file
 	said map[string]bool
 
-	shown // photos.go
+	shown // pics.go
 }
 
-// Book never fails: without a good file it is the empty one, and the page has its own words for that.
+// Book never fails: a file that cannot be read is an empty book, and the page has its own words for that.
+// The log gets the reason and not a word of the file. The example is for no file at all.
 func (f *File) Book() (k Book) {
 	if f == nil {
 		return
@@ -91,8 +95,8 @@ func (f *File) Book() (k Book) {
 		}
 	}
 	f.say(why)
-	if f.Stub != nil {
-		if b, err := fs.ReadFile(f.Stub, "data/personal.json"); err == nil {
+	if why == absent && f.Stub != nil {
+		if b, err := fs.ReadFile(f.Stub, Example); err == nil {
 			_, _ = parse(b, &k)
 		}
 	}

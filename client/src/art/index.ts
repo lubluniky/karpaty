@@ -1,18 +1,24 @@
 /** Единственная дверь в картинку: поезд, руки, люди, вещи, эффекты. Файла модели ещё нет — предмет пустой, preloadArt называет такие, игра ставит заглушку. */
 import { Group, Vector3, type BufferGeometry, type Camera, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
 import { Actor, type Words } from './actor.ts';
-import { initAssets, model, type ModelInfo, type Move } from './assets.ts';
+import { initAssets, model, rest as sleep, type ModelInfo, type Move } from './assets.ts';
+export { arrived } from './assets.ts';
 import { controllerPose, switchmanPose } from './controller.ts';
+import { Empty } from './empty.ts';
 import { getFx, makeBurst } from './fx/index.ts';
 import { Hands, iron } from './hands.ts';
+import { Kerf } from './kerf.ts';
 import { Mavka } from './mavka.ts';
+import { Loner } from './loner.ts';
 import { near } from './near.ts';
 import { createTag } from './tag.ts';
 import { Train, UNITS } from './train.ts';
+import { viraPose } from './vira.ts';
 import type { ArtOptions, Body, Fx, HandsView, Jacket, MavkaView, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
 
 export type * from './types.ts';
 export { model, surfaces, texture } from './assets.ts';
+export { emptyBreath } from './empty.ts';
 export { surfaceMaterial, type SurfaceOptions, type SurfaceSet } from './surface.ts';
 export { createFire, createFlame, getFx } from './fx/index.ts';
 
@@ -20,7 +26,9 @@ let height = 834, size: (() => number) | null = null, opts: ArtOptions | null = 
 export function initArt(o: ArtOptions): void {
   initAssets(o.renderer, o.base.replace(/\/?$/, '/')); const f = getFx(o.quality); opts = o; f.attach(o.scene); size = () => o.renderer.domElement.height;
 }
-const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], mavka: ['mavka-m', 'mavka-f', 'partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'] };
+const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], mavka: ['mavka-m', 'mavka-f', 'partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'], vira: ['vira'], loner: ['loner', 'faceless', 'props/half'], deadtrain: ['loco-dead', 'wagon-dead'], handset: ['props/handset_rest'] };
+/** Вещь в мире — не та же модель, что в руке: трубка на рычаге лежит. */
+const LIES: Record<string, string | undefined> = { handset: 'handset_rest' };
 /** Возвращает то, чего ещё нет в assets/models. Виды: train, hands, mustard, navy, faceless, имена вещей. */
 export async function preloadArt(kinds: string[], /** сколько файлов уже готово, для полосы загрузки */ step?: (done: number, all: number) => void): Promise<string[]> {
   let done = 0;
@@ -39,9 +47,9 @@ export const createPartner = (jacket: Jacket, body: Body = jacket === 'navy' ? '
 /** Та же фигура, куртка, вещь и свет, что у createPartner, и рассыпание, как у чудовищ. Карты и клипы берёт у напарника, поэтому стоит только своей сетки. */
 export const createMavka = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): MavkaView => new Mavka(`mavka-${body}`, item, { jacket: CLOTH[jacket] });
 /** Имена существ у правил и файлы моделей. */
-const POSES: Record<string, Words> = { controller: controllerPose, switchman: switchmanPose };
+const POSES: Record<string, Words> = { controller: controllerPose, switchman: switchmanPose, vira: viraPose };
 const WHO: Record<string, string> = { passenger: 'faceless', controller: 'kontroler', switchman: 'strilochnyk' };
-export const createMonster = (kind: string): MonsterView => new Actor(WHO[kind] ?? kind, undefined, undefined, POSES[kind]);
+export const createMonster = (kind: string): MonsterView => kind === 'deadtrain' ? new Empty() : kind === 'loner' ? new Loner(item) : new Actor(WHO[kind] ?? kind, undefined, undefined, POSES[kind]);
 /** Вещи, которыми сервер ведёт через State, а не Value (data/STATE.md): ход 0–1, какая картина (узлы st.N) видна, whole или broken. Для них у вещи есть setState, и setLevel игра не зовёт. */
 type Show = (state: number) => [move: number, pic: number, hurt?: number, /** подвижной части ещё нет */ bare?: boolean];
 const swing: Show = (s) => [(s & 255) === 1 ? 1 : 0, 0];
@@ -62,15 +70,18 @@ export function createProp(kind: string, variant = 0): PropView {
   const show = SHOWS[kind]; let shake = 0, level = 1, moved = 0, hurt = 0, goal = 0, pic = 0, seen = -1, bare = false; const parts: { o: Object3D; m: Move; p: Vector3 }[] = [], fills: { g: BufferGeometry; n: number; all: number }[] = [];
   // Модель приезжает позже вызова: что велели до неё, применяем, когда приехала.
   const apply = (): void => {
+    kerf?.set(level, hurt >= 0.5);
     root.traverse((o) => { if (o.name.startsWith('lvl.')) o.visible = Number(o.name.slice(4)) / 100 <= level + 1e-3; else if (o.name.startsWith('st.')) o.visible = Number(o.name.slice(3)) === pic; else if (o.name.startsWith('whole') || o.name === 'handset' && show) o.visible = hurt < 0.5; else if (o.name.startsWith('broken')) o.visible = hurt >= 0.5; else if (o.name.startsWith('glow.red')) o.visible = moved < 0.5; else if (o.name.startsWith('glow.green')) o.visible = moved >= 0.5; });
     for (const { g, n, all } of fills) g.setDrawRange(0, Math.min(n, Math.round(level * n)) * all / n);
     for (const { o, m, p } of parts) { o.visible = !bare; if (m.axis) o.rotation[m.axis] = (m.from ?? 0) + ((m.to ?? 1) - (m.from ?? 0)) * moved; if (m.slide) o.position.set(p.x + m.slide[0] * moved, p.y + m.slide[1] * moved, p.z + m.slide[2] * moved); }
   };
-  const root = item(variant ? `${kind}-${variant}` : kind, (o, mv, info) => { if (kind === 'place1') o.add(createTag(0.568, 0.117)); fill(o, info, fills); o.traverse((n) => { const m = n.name.startsWith('mv.') ? mv[n.name.slice(3)] : undefined; if (m) parts.push({ o: n, m, p: n.position.clone() }); }); apply(); });
+  let kerf: Kerf | null = null;
+  const root = item(variant ? `${kind}-${variant}` : LIES[kind] ?? kind, (o, mv, info) => { if (kind === 'place1') o.add(createTag(0.568, 0.117)); kerf?.dress(o); fill(o, info, fills); o.traverse((n) => { const m = n.name.startsWith('mv.') ? mv[n.name.slice(3)] : undefined; if (m) parts.push({ o: n, m, p: n.position.clone() }); }); apply(); });
+  if (kind === 'fallen_tree') { level = 0; kerf = new Kerf(root as Group, (k, at, dir) => fx.burst(k, at, dir)); }
   return {
     root, setLevel(k) { level = moved = k; apply(); }, setDamage(k) { hurt = k; apply(); }, hit() { shake = 1; },
     ...(show && { setState(state: number) { if (state === seen) return; const first = seen < 0; seen = state; [goal, pic, hurt = 0, bare = false] = show(state); level = goal; if (first) moved = goal; apply(); } }),
-    update(dt) { if (show && moved !== goal) { const d = goal - moved; moved = Math.abs(d) < 1e-3 ? goal : moved + d * Math.min(1, dt * 9); apply(); } if (shake <= 0) return; shake = Math.max(0, shake - dt * 4); const c = root.children[0]; if (c) c.rotation.z = Math.sin(shake * 40) * 0.03 * shake; }, dispose() { root.removeFromParent(); root.clear(); },
+    update(dt) { kerf?.update(dt); if (show && moved !== goal) { const d = goal - moved; moved = Math.abs(d) < 1e-3 ? goal : moved + d * Math.min(1, dt * 9); apply(); } if (shake <= 0) return; shake = Math.max(0, shake - dt * 4); const c = root.children[0]; if (c) c.rotation.z = Math.sin(shake * 40) * 0.03 * shake; }, dispose() { root.removeFromParent(); root.clear(); },
   };
 }
 /** Вспышки: chop, spark, steam, splinter, glass, breath, dust, snow, rust, ash. Точка в настоящих координатах. */
@@ -78,3 +89,8 @@ let blast: Fx['burst'] | null = null;
 export const fx: Fx = { burst(kind, pos, dir) { (blast ??= makeBurst(getFx()))(kind, pos, dir); } };
 const eye = new Vector3();
 export function updateArt(dt: number, camera: Camera): void { train?.view(camera.getWorldPosition(eye)); height = size?.() ?? height; if (opts && opts.quality !== level) getFx().setQuality(opts.quality), level = opts.quality; getFx().update(dt, camera as PerspectiveCamera, height); }
+const files = (k: string): readonly string[] => FILES[k] ?? FILES[WHO[k] ?? ''] ?? [`props/${k}`];
+/** gone — кто и что ушло с прошлой главой, need — кто нужен этой. Поезд, руки и напарники нужны всегда. */
+export function rest(gone: readonly string[], need: readonly string[]): void {
+  const off = gone.flatMap(files), on = new Set(['train', 'hands', 'partner', ...need].flatMap(files)); sleep((id) => !on.has(id) && off.some((f) => id === f || id.startsWith(`${f}-`)));
+}

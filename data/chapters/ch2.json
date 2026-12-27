@@ -1,6 +1,6 @@
 {
   "chapter": 2,
-  "draft": true,
+  "draft": false,
   "name": "Лісова",
   "track": { "len": 2600, "start": 150, "stops": [
     { "id": "lisova", "s": 150, "pocket": 60 },
@@ -16,13 +16,13 @@
     "spawn_passenger_*": { "what": "между домами и по краю двора", "near": "lisova", "dist": [30, 50] }
   },
   "stops": {
-    "lisova": { "quiet": 480, "rush": { "steam": 480 }, "siege": [
+    "lisova": { "quiet": 480, "rush": { "steam": 440 }, "siege": [
       { "at": 0,   "every": 0,  "max": 0, "watchers": 0 },
       { "at": 120, "every": 0,  "max": 0, "watchers": 3 },
       { "at": 240, "every": 0,  "max": 0, "watchers": 6 },
       { "at": 480, "every": 14, "max": 3, "watchers": 8 },
-      { "at": 660, "every": 10, "max": 6, "watchers": 8 },
-      { "at": 900, "every": 7,  "max": 10, "watchers": 10 } ] }
+      { "at": 660, "every": 14, "max": 3, "watchers": 8 },
+      { "at": 900, "every": 14, "max": 3, "watchers": 10 } ] }
   },
   "ride": { "jumpers": [
     { "s": 900, "n": 2 }, { "s": 1300, "n": 3 }, { "s": 1600, "n": 2 }, { "s": 1950, "n": 3 } ] },
@@ -32,7 +32,7 @@
     { "id": "crank", "after": "iron", "say": "scene.ch2.iron.1", "steps": [ { "do": "event", "what": "crank" } ] },
     { "id": "tool", "after": "iron", "side": true, "steps": [ { "do": "gather", "item": "iron", "n": 4 }, { "do": "craft", "item": "nailgun", "n": 1 } ] },
     { "id": "winch", "after": "crank", "steps": [ { "do": "event", "what": "fitted", "say": "scene.ch2.crank.1" }, { "do": "event", "what": "gate", "say": "scene.ch2.winch.1" } ] },
-    { "id": "steam", "after": "winch", "steps": [ { "do": "stoke", "n": 4, "say": "vira.low_fire.2" }, { "do": "pressure", "n": 45 } ] },
+    { "id": "steam", "after": "winch", "steps": [ { "do": "stoke", "n": 4, "say": "vira.low_fire.2", "tip": { "outside": "hint.to_train", "idle": [ { "say": "hint.ch2.idle.fire" } ] } }, { "do": "pressure", "n": 45, "tip": { "idle": [ { "say": "hint.ch2.idle.fire" } ] } } ] },
     { "id": "depart", "after": "steam", "live": true, "steps": [ { "do": "use", "what": "handbrake", "n": 1, "say": "scene.ch2.brake.1" }, { "do": "aboard", "say": "vira.left_one.2" }, { "do": "use", "what": "throttle", "n": 1, "say": "vira.aboard.1" } ] },
     { "id": "ride", "after": "depart", "back": "steam", "steps": [ { "do": "reach", "stop": "tunnel" } ] }
   ],

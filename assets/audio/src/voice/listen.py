@@ -5,7 +5,7 @@
 import base64, json, random, re, subprocess, sys, tempfile, urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-sys.path.insert(0, str(Path.home() / 'ensemble-work/montage/engine/tools'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tts import key  # noqa
 
 ASK = '''Ти — носій української мови, диктор і режисер озвучення. Перед тобою {n} записів однієї репліки{extra}. Роль: диспетчерка в рації нічного поїзда, немолода жінка, втомлена, спокійна, жива, ніби щось недоговорює. Не театральна, не солодка, не рекламна.

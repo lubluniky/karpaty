@@ -7,6 +7,8 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch, openFrozen } from './page.mjs';
+import { guard } from './alive.mjs';
+import { ours } from './host.mjs';
 
 const args = process.argv.slice(2), flag = (n) => { const i = args.indexOf(`--${n}`); return i < 0 ? undefined : args[i + 1]; }, out = 'out/roof', bad = [], t0 = Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(out, { recursive: true }); const tmp = mkdtempSync(join(tmpdir(), 'roof-')), exe = join(tmp, 'host');
@@ -16,9 +18,9 @@ const LADDER = [-0.72, 2.2, -4.2], LID = [-0.72, 3.3, -3.95];
 
 async function scene(name, save) {
   const dir = mkdtempSync(join(tmp, 'g-')), file = join(dir, 'save.json'), port = await free(); { const d = JSON.parse(readFileSync(save, 'utf8')); for (const q of d.players) Object.assign(q, name === 'кабина' ? { Frame: 1, X: q.Hero ? 0.35 : -0.35, Y: 1.05, Z: q.Hero ? -2.2 : -1.8, Yaw: 0 } : { Frame: 2, X: q.Hero ? 0.1 : -0.1, Y: 1.05, Z: q.Hero ? -2.4 : -1.4, Yaw: Math.PI }); writeFileSync(file, JSON.stringify(d)); } // оба в салоне: хост не верит прыжку героя из кабины
-  const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', file, '-quiet', '-seed', '7'], { stdio: 'ignore' }), base = `http://127.0.0.1:${port}/`, b = await launch();
+  const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', file, '-quiet', '-seed', '7'], { stdio: 'ignore' }), base = `http://127.0.0.1:${port}/`, b = guard(await launch());
   try {
-    for (let i = 0; i < 100 && !(await fetch(base).then((r) => r.ok, () => false)); i++) await sleep(100);
+    await ours(host, port);
     const sizes = ['1194x834', '912x420'], two = await Promise.all(sizes.map((size, i) => openFrozen(b, base, { page: `index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=high&dpr=1` }, { size, touch: true, frozen: false })));
     await Promise.all(two.map((p) => p.waitForFunction(() => globalThis.karpaty?.game.placed && globalThis.karpaty.net.state.entities.size > 5, null, { timeout: 60000 })));
     // Телепорту хост не верит и возвращает: идём шагами, через сцепку переступаем в торце.

@@ -385,6 +385,15 @@ func TestInspectorMercy(t *testing.T) {
 	if k.n.Tries != 2 || k.n.Blows != 1 {
 		t.Errorf("a blow: %d tries, %d blows", k.n.Tries, k.n.Blows)
 	}
+	z := k.n.z
+	k.run(ctlHold - 0.1)
+	if k.n.Phase != inHit || k.n.struck != 0 || k.n.z != z {
+		t.Errorf("he does not stay over the one he hit: phase %d, hero %d, %.2f m", k.n.Phase, k.n.struck, k.n.z-z)
+	}
+	k.run(0.1 + ctlTurn - 0.1)
+	if k.n.Phase != inBack || k.n.z != z {
+		t.Errorf("he does not turn before he goes: phase %d, %.2f m", k.n.Phase, k.n.z-z)
+	}
 }
 
 // After two blows he waits longer, for one check only.

@@ -161,8 +161,11 @@ func (r *Rules) wound(e *game.Entity, dmg float32, p *game.Player) {
 		return
 	}
 	switch m.Mode {
-	case modeHang, modeRoof:
+	case modeHang, modeRoof: // thrown off: it lies where it fell, and only then gets up
 		r.fall(e)
+		r.backFrom(m, p)
+		m.Back, m.Cool = false, max(m.Cool, 0.6)
+		return
 	case modeWatch, modeQueue, modeJump, modeDrag:
 		r.become(e, modeCome)
 	}

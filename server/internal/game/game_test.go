@@ -342,6 +342,7 @@ func TestSilentInRoster(t *testing.T) {
 		c[i] = NewClient(func(string) {})
 		g.handle(&input{c: c[i], what: proto.TagHello, hello: proto.Hello{Version: proto.Version, Hero: uint8(i)}})
 	}
+	c[0].p.Loading, c[1].p.Loading = false, false // they play
 	step := func(n int, both bool) (told bool) {
 		c[0].roster = false
 		for range n {
@@ -367,6 +368,79 @@ func TestSilentInRoster(t *testing.T) {
 	if !step(1, true) || g.Silent(c[1].p) {
 		t.Fatal("nobody was told that they are back")
 	}
+}
+
+// Whoever loads a chapter is busy, not lost: the friend is told nothing for half a minute. One who
+// plays, or whose line is cut, is gone as soon as ever.
+func TestLoadingIsNotAway(t *testing.T) {
+	enter := func(t *testing.T) (*Game, [2]*Client) {
+		g := fresh(t, 0)
+		var c [2]*Client
+		for i := range c {
+			c[i] = NewClient(func(string) {})
+			g.handle(&input{c: c[i], what: proto.TagHello, hello: proto.Hello{Version: proto.Version, Hero: uint8(i)}})
+		}
+		g.Players[0].Loading = false
+		_ = g.Advance() // at tick 0 nobody has been heard of yet
+		for i := range c {
+			g.handle(&input{c: c[i], what: proto.TagPing})
+		}
+		return g, c
+	}
+	// gone is after how many ticks without a word from the second one the first is told; -1: not within n.
+	gone := func(t *testing.T, g *Game, c [2]*Client, n int) int {
+		for i := range n {
+			c[0].roster = false
+			g.handle(&input{c: c[0], what: proto.TagPing})
+			if err := g.Advance(); err != nil {
+				t.Fatal(err)
+			}
+			if c[0].roster && g.away(c[1].p) {
+				return i + 1
+			}
+		}
+		return -1
+	}
+	t.Run("ten seconds of loading", func(t *testing.T) {
+		g, c := enter(t)
+		if n := gone(t, g, c, 10*Rate); n != -1 {
+			t.Fatalf("away after %d ticks of loading", n)
+		}
+		if g.World.Paused || !g.Silent(c[1].p) {
+			t.Fatal("the world or the rules see it differently than before")
+		}
+		c[0].roster = false
+		g.handle(&input{c: c[1], what: proto.TagAct, act: &proto.Act{Do: proto.DoReady}})
+		if n := gone(t, g, c, 5*Rate); n != 2*Rate+1 {
+			t.Fatalf("once in the game: away after %d ticks, not %d", n, 2*Rate+1)
+		}
+	})
+	t.Run("stuck for ever", func(t *testing.T) {
+		g, c := enter(t)
+		if n := gone(t, g, c, 40*Rate); n != 30*Rate+1 {
+			t.Fatalf("away after %d ticks, not %d", n, 30*Rate+1)
+		}
+	})
+	t.Run("the line is cut while loading", func(t *testing.T) {
+		g, c := enter(t)
+		_ = gone(t, g, c, 3*Rate)
+		c[0].roster = false
+		g.handle(&input{c: c[1], what: 0})
+		if !c[0].roster || !g.away(c[1].p) {
+			t.Fatal("nobody was told at once")
+		}
+	})
+	t.Run("the next chapter", func(t *testing.T) {
+		g, c := enter(t)
+		c[1].p.Loading = false
+		if err := g.enter(g.World.Chapter); err != nil {
+			t.Fatal(err)
+		}
+		c[0].p.Loading = false
+		if n := gone(t, g, c, 10*Rate); n != -1 {
+			t.Fatalf("away after %d ticks of the next chapter", n)
+		}
+	})
 }
 
 // Rules see how long a client has been silent and whether it still looks around.

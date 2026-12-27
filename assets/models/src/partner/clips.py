@@ -31,7 +31,7 @@ def grab(rg, p, **h):
     return p
 def moves_(ks, dur, loop): return [keys(min(i / 30, dur), ks) for i in range(int(round(dur * 30)) + 1)]
 # источник, петля, настройки mocap.take, события
-SRC = dict(run=("jog", True, dict(out=4, fing="soft"), {}), crouch=("crouch-walk", True, dict(out=4, fing="soft"), {}), revive=("fixing-kneeling", True, dict(out=4, fing="hold", a=.9, b=5.5), {}), talk=("idle-talking", True, dict(out=5, lift=.02), {}), hit=("hit-chest", False, dict(out=5, fing="soft"), {}))
+SRC = dict(run=("jog", True, dict(out=4, fing="soft", b=34 / 30), {}), crouch=("crouch-walk", True, dict(out=4, fing="soft"), {}), revive=("fixing-kneeling", True, dict(out=4, fing="hold", a=.9, b=5.5), {}), talk=("idle-talking", True, dict(out=5, lift=.02), {}), hit=("hit-chest", False, dict(out=5, fing="soft"), {}))
 WALK = dict(m="walk-relaxed", f="walk-female")
 def all(r, who, only=None):
     out, pc = {}, {}; k = r.k; need = lambda *n: not only or any(x in only for x in n); say = lambda n, fr, t="": print(f"{n:8s} {(len(fr) - 1) / 30:.2f} с {t}")
@@ -42,20 +42,23 @@ def all(r, who, only=None):
         if n == "revive": fr = mocap.cut(fr, 2.4)
         if n == "crouch": [p.add("chest", -8).add("neck", -16).add("head", -24) for p in fr]      # крадётся и смотрит вперёд, а не в землю
         if loop: fr, gap = mocap.close(fr, 10 if n == "revive" else 6)
+        if n == "run": fr = mocap.tuck(r, mocap.soften(fr), .25, .26)
+        if n == "hit": fr = mocap.tuck(r, fr, loop=False)
+        if n in ("crouch", "talk"): fr = mocap.tuck(r, fr, .235, .25)
         if n in ("run", "crouch") or n[0] == "@": pc[n] = round(mocap.pace(r, fr), 2)
         out[n] = pack(fr, loop, **ev); say(n, fr, f"{s}, стык {gap:.1f}°" + (f", шаг {pc[n]} м/с" if n in pc else ""))
     # стойка: спокойные кисти, дыхание, голова живёт
-    st, gap = mocap.close(mocap.take(r, "idle-a", out=6, lift=.028)); mocap.ease_hands(r, st, .9); calm = st[0].copy(); idle = (st[:-1] * 3) + [st[0]]; idle = mocap.sway(r, [p.copy() for p in idle])
+    st, gap = mocap.close(mocap.take(r, "idle-a", out=6, lift=.028)); st = mocap.tuck(r, st, .215, .225); mocap.ease_hands(r, st, .9); st = mocap.tuck(r, st, .215, .225); calm = st[0].copy(); idle = (st[:-1] * 3) + [st[0]]; idle = mocap.hang(r, mocap.sway(r, [p.copy() for p in idle]), **(dict(out=.14, fwd=11., side=3.2) if who == "m" else {}))
     if need("idle"): out["idle"] = pack(idle, True); say("idle", idle, f"стык {gap:.1f}°")
     if need("walk", "carry"):
-        w0, gap = mocap.close(mocap.take(r, WALK[who], out=3, lift=.01)); mocap.ease_hands(r, w0, .75, .35); w1, _ = mocap.close(mocap.take(r, "run-female", out=4, fing="soft")); w = mocap.gait(r, w0, w1, .5)      # в игре шаг 3,2 м/с: это уже трусца
+        w0, gap = mocap.close(mocap.take(r, WALK[who], out=3, lift=.01)); mocap.ease_hands(r, w0, .75, .35); w1, _ = mocap.close(mocap.take(r, "run-female", out=4, fing="soft")); w = mocap.belt(r, mocap.gait(r, w0, w1, .5), **(dict(y=1.05, z=.32, out=-.12) if who == "m" else dict(y=.99))); w = mocap.hang(r, w, tilt=-48., out=.12, k=.85)      # в игре шаг 3,2 м/с: это уже трусца
         if need("walk"): out["walk"] = pack(w, True); pc["walk"] = round(mocap.pace(r, w), 2); say("walk", w, f"шаг {pc['walk']} м/с, стык {gap:.1f}°")
-        if need("carry"):      # охапка на согнутых руках перед животом: ноги от шага, корпус чуть назад
+        if need("carry"):      # полено поперёк живота на обеих руках (в гнезде оно вдоль нормали ладони): ноги от шага, корпус чуть назад
             c = []
             for p in mocap.gait(r, w0, w1, .3):
                 p.add("spine", -3).add("chest", -4).add("neck", 3).add("head", 3); W = r.fk(p); q, o = W["chest"]; h = {}
-                for s, x in (("l", 1), ("r", -1)): h[s] = ((o + qrot(q, np.array([x * .085, -.235 + .02 * x, .325]) * k)) / k, qrot(q, (-x * .80, .10, .58)), qrot(q, (0, 1, -.25)), "hold")
-                c.append(grab(r, p, **h))
+                for s, x in (("l", 1), ("r", -1)): h[s] = ((o + qrot(q, np.array([x * .08, -.255, .315]) * k)) / k, qrot(q, (-x * .12, .12, 1)), qrot(q, (-x, 0, -x * x * .05)), (30, 42, 30))
+                p = grab(r, p, **h); [mocap.reach(r, p, s, np.array(h[s][0]) * k, h[s][1], h[s][2], pole=(0, -.5, -1)) for s in "lr"]; c.append(p)      # локти назад, а не в стороны
             out["carry"] = pack(c, True); pc["carry"] = round(mocap.pace(r, c), 2); say("carry", c, f"шаг {pc['carry']} м/с")
     if need("chop", "attack"):      # в игре удар раз в 0,70 с, касание на 0,29; начало у плеча, чтобы из стойки руки не шли крыльями
         m = mocap.tool(r, mocap.take(r, "mining", out=2, fing="fist")); m, _ = mocap.close(m); T = (len(m) - 1) / 30

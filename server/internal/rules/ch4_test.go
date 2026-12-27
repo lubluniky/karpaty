@@ -218,6 +218,60 @@ func TestLatch(t *testing.T) {
 	}
 }
 
+// They braked at once and stand far from the lever: there and back on foot, slowly, and nobody
+// wakes up in the car. Whom the train leaves behind the points does.
+func TestLeverFar(t *testing.T) {
+	x := newTrip(t, 7, 2, "")
+	e := &x.r.s.Engine
+	x.until(t, "warned", 200, x.stage(stageWarned))
+	e.S, e.V, e.Throttle, e.Brake = 626, 0, 0, 100
+	tick(t, x.g, 1)
+	b, l := x.bots[1], x.c.lever4
+	walk := func(what string, sec float64, frame uint8, px, pz float32, ok func() bool) {
+		t.Helper()
+		for end := x.g.Now + sec; !ok(); {
+			if x.g.Now > end {
+				t.Fatalf("%s: %.0f m from the train, %s", what, x.r.fromTrain(b.p.Entity), x.state())
+			}
+			b.from()
+			b.step(frame, px, pz, 1.2, false)
+			b.settle()
+			if err := x.g.Advance(); err != nil {
+				t.Fatal(err)
+			}
+			if x.at["lost"] != 0 {
+				t.Fatalf("%s: in the car again, %s", what, x.state())
+			}
+		}
+	}
+	walk("there", 200, 0, l.X, l.Z, func() bool { return b.p.Frame == 0 && between(b.p.Entity, l) < 1.5 })
+	far := x.r.fromTrain(b.p.Entity)
+	if far < farAway+20 {
+		t.Fatalf("the lever is only %.0f m from the train", far)
+	}
+	x.g.Do(b.p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: l.ID})
+	tick(t, x.g, 8)
+	if x.c.s.Stage != stageLocked {
+		t.Fatal(x.state())
+	}
+	tick(t, x.g, 20) // to look around
+	if b.p.Frame != 0 {
+		t.Fatalf("at the lever: in the car again, %s", x.state())
+	}
+	walk("back", 200, 2, 0, 2, func() bool { return b.p.Frame == 2 })
+	if x.at["lost"] != 0 || e.S > 627 {
+		t.Fatal(x.state())
+	}
+	t.Logf("%.0f m from the train and back, from %.0f to %.0f s", far, x.at["warned"], x.g.Now)
+
+	x.g.Put(b.p, 0, l.X, 0, l.Z-3)
+	e.S = 960
+	tick(t, x.g, 18)
+	if x.at["lost"] == 0 || b.p.Frame == 0 {
+		t.Fatalf("left behind, %.0f m from the train", x.r.fromTrain(b.p.Entity))
+	}
+}
+
 // Before the bridge the driver is told what is missing; the paper way is enough for the true one.
 func TestBoothSays(t *testing.T) {
 	x := newTrip(t, 4, 2, "")
