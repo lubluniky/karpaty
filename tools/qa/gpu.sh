@@ -1,0 +1,39 @@
+#!/bin/bash
+# Снимки на настоящей видеокарте (общая RTX PRO 6000, хозяин лид montage). Одна команда из корня своей копии:
+#   tools/qa/gpu.sh <своё-имя> "страница?параметры|файл.png|флаги shot.mjs" ["…" …]
+#   tools/qa/gpu.sh cabin "sandbox/wagon.html|wagon.png|--dpr 2" "sandbox/wagon.html|wagon-phone.png|--size 912x420 --dpr 1.75 --stats"
+# Правки уезжают на карту вместе с незакоммиченными, там же собирается dist, снимки идут по шесть сразу и ложатся в out/. Очереди сервера нет.
+# Вместо снимка можно любую команду: tools/qa/gpu.sh cabin --run 'node tools/qa/walk.mjs --out out'
+# Карту не поднимаем и не гасим. Её ID лежит в ~/ensemble-work/karpaty.shots/gpu.id; карты нет — снимай через builder, как в шапке tools/shot.mjs.
+set -euo pipefail
+N=${1:?имя}; shift; [[ "$N" =~ ^[a-z0-9-]+$ ]] || { echo "имя: латиница, цифры, дефис"; exit 2; }
+[ $# -gt 0 ] || { echo "нечего снимать, пример в шапке $0"; exit 2; }
+cd "$(git rev-parse --show-toplevel)"
+ID=$(cat ~/ensemble-work/karpaty.shots/gpu.id 2>/dev/null || true); F="$HOME/.config/builder/gpu/$ID.conf"
+[ -n "$ID" ] && [ -f "$F" ] || { echo "карты сейчас нет: снимай через builder или спроси лида montage"; exit 3; }
+S=(ssh -o BatchMode=yes -o ConnectTimeout=15 -F "$F" "$ID"); R=/root/shots/w/$N
+# Ключи и личное (письмо владельца) на карту не едут.
+git ls-files -co --exclude-standard | grep -vE '(^|/)\.env|\.(pem|key|p12)$|^data/personal\.json$|^assets/personal/|^assets/models/src/|^(out|builder-out)/' | while read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done > "${TMPDIR:-/tmp}/karpaty-gpu-$N.txt"
+"${S[@]}" "mkdir -p $R && rm -rf $R/out $R/client $R/data"
+rsync -a --files-from="${TMPDIR:-/tmp}/karpaty-gpu-$N.txt" -e "ssh -o BatchMode=yes -F '$F'" ./ "$ID:$R/"
+if [ "$1" = --run ]; then shift; CMD="$*"; else
+  CMD='e=0; p=(); '; i=0
+  for j in "$@"; do IFS='|' read -r page file flags <<<"$j"; [ -n "$page" ] && [ -n "${file:-}" ] || { echo "непонятно: $j"; exit 2; }
+    CMD+="node tools/shot.mjs $(printf %q "$page") $(printf %q "out/$file") --need-gpu ${flags:-} & p+=(\$!); "; i=$((i+1)); [ $((i % 6)) = 0 ] && CMD+='for q in ${p[@]}; do wait $q || e=1; done; p=(); '; done
+  CMD+='for q in ${p[@]}; do wait $q || e=1; done; exit $e'
+fi
+r=0; "${S[@]}" "bash -s" <<E2 || r=$?
+set -euo pipefail
+export PATH=/root/shots/node/bin:\$PATH PLAYWRIGHT_BROWSERS_PATH=/root/shots/pw
+( flock 9; cd /root/shots
+  [ -f ok1 ] || { mkdir -p node; V=\$(curl -sfL https://nodejs.org/dist/latest-v24.x/ | grep -o 'node-v24[0-9.]*-linux-x64.tar.xz' | head -1); curl -sfL https://nodejs.org/dist/latest-v24.x/\$V | tar xJ -C node --strip-components 1
+    npm init -y >/dev/null; npm i --silent --no-audit --no-fund playwright@1.66.1; npx playwright install --with-deps chromium >inst.log 2>&1; touch ok1; }
+) 9>/root/shots/.lock
+cd $R; H=\$(sha1sum package-lock.json | cut -c1-12); M=/root/shots/nm-\$H
+( flock 9; [ -f \$M/ok ] || { mkdir -p \$M; cp package.json package-lock.json \$M/; (cd \$M && npm ci --silent --no-audit --no-fund && touch ok); } ) 9>/root/shots/.lock
+rm -rf node_modules; cp -rs \$M/node_modules node_modules 2>/dev/null || cp -r \$M/node_modules node_modules
+[ -e node_modules/playwright ] || cp -r /root/shots/node_modules/playwright /root/shots/node_modules/playwright-core node_modules/
+npx vite build --logLevel warn; mkdir -p out
+$CMD
+E2
+mkdir -p out; rsync -a -e "ssh -o BatchMode=yes -F '$F'" "$ID:$R/out/" out/; exit $r
