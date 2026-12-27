@@ -8,7 +8,7 @@ import { DOWN } from './gate.ts';
 
 const SITS = 16, TICKET = 32, LINES = 4; // биты героя: data/STATE.md
 const HALF = ['ticket_left', 'ticket_right'];
-export interface Aids { /** Достать половину или убрать и вернуть в руку то, что было. */ ticket(): void; /** Сделать то, что просит рецепт на виду. */ craft(): boolean; /** Сервер сказал, чья очередь. */ turn(key: string): boolean; readonly hasTicket: boolean; update(dt: number): void; dispose(): void }
+export interface Aids { /** Достать половину или убрать и вернуть в руку то, что было. */ ticket(): void; /** Сделать то, что просит рецепт на виду. */ craft(): boolean; /** Сервер сказал, чья очередь. */ turn(key: string): boolean; readonly hasTicket: boolean; /** Ждём напарника: своё уже сделано. */ readonly waits: boolean; update(dt: number): void; dispose(): void }
 export function createAids(parent: Element, net: Net): Aids {
   // билет: предмет рисует игра, здесь только строки с него; вторая половина дописывает их, когда напарник показал свою
   const slip = el('div', 'slip', parent), L = el('div', 'slip-l', slip), R = el('div', 'slip-r', slip), side = [L, R].map((p) => Array.from({ length: LINES }, () => new Txt(el('span', '', p)))), fSlip = new Flag(slip, 'on'), fL = new Flag(L, 'on'), fR = new Flag(R, 'on'), fBoth = new Flag(slip, 'both');
@@ -29,7 +29,7 @@ export function createAids(parent: Element, net: Net): Aids {
     return 0;
   };
   const api: Aids = {
-    get hasTicket() { return has; },
+    get hasTicket() { return has; }, get waits() { return fWait.on && !fMe.on; },
     ticket() {
       const i = slot(isTicket); if (i < 0) return; const held = s.items[s.self.held] ?? '';
       if (!isTicket(held)) { before = s.self.held; net.act({ do: Do.equip, n: i }); return; }
