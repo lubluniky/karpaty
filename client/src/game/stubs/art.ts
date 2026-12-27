@@ -1,4 +1,4 @@
-/** Временные модели нужного размера, пока montage не прислал свои: темнота, силуэты, форма. Стирается целиком, как только придёт client/src/art. */
+/** Временные модели нужного размера, пока нет настоящих: темнота, силуэты, форма. Стирается целиком, как только придёт client/src/art. */
 import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial, Object3D, SphereGeometry, Vector2, Vector3, type BufferGeometry, type Material } from 'three';
 import { Anim } from '../../net/proto.gen.ts';
 import type { ActorView, Art, HandsView, PartnerView, PropView, TrainView } from '../art.ts';
