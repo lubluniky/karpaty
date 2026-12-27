@@ -130,10 +130,10 @@ export class Reach {
     if (best >= 0) this.equip(best);
   }
   private equip(slot: number): void { if (performance.now() - this.armed < 400) return; this.armed = performance.now(); const a = this.clean(Do.equip); a.n = slot; this.net.act(a); }
-  /** Поднял вещь для руки, а рука пустая или с билетом: берём сразу. Сумка приходит отдельно, поэтому ждём её в update. */
+  /** Поднял инструмент, а в руке билет: меняем. В пустую руку вещь кладёт сам сервер, вторая просьба её бы убрала. Сумка приходит отдельно, поэтому ждём её в update. */
   picked(item: string): void { this.got = item; }
   private take(item: string): void {
-    const s = this.net.state, held = s.items[s.self.held] ?? ''; if (ITEMS[item]?.slot !== 'hand' || (held && ITEMS[held]?.kind !== 'quest')) { this.got = ''; return; }
+    const s = this.net.state, held = s.items[s.self.held] ?? ''; if (ITEMS[item]?.slot !== 'hand' || ITEMS[item]?.kind === 'quest' || held === item || ITEMS[held]?.kind !== 'quest') { this.got = ''; return; }
     for (let i = 0; i < s.self.slots.length; i++) if (s.self.slots[i]!.n > 0 && s.items[s.self.slots[i]!.item] === item) { this.got = ''; this.equip(i); return; }
   }
 

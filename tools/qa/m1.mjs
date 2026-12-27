@@ -79,18 +79,19 @@ try {
   });
   const press = async (u, f, at, want, ms = 200) => { await u.q('look', ...(await u.q('at', f, ...at))); await sleep(300); const d = (await u.q('me')).deed; await u.use(true); await sleep(ms); await u.use(false); return [d === want, `кнопка «${d}»`]; };
   const land = (u) => until(async () => (await u.q('me')).hop < 0, 2500), both = (f) => Promise.all([f(a), f(b)]);
-  const quest = (id, ms = 6000) => until(async () => !(await a.q('quests')).includes(id), ms);
+  // Дальше по главе: появился следующий квест.
+  const quest = (next, ms = 6000) => until(async () => (await a.q('quests')).includes(next), ms);
   // Из жилого вагона в рубку и обратно: дверь в торце, перешагивает сам.
   const toCab = async (u, x = 0, z = -2) => { const m = await u.q('me'); if (m.frame === 2) { await walk(u, 0, 5.4, 0.2, 12000); await land(u); } return walk(u, x, z, 0.25, 5000); };
   if (full) {
     await step('каждый взял свою половину билета и показал другому', async () => {
       await walk(a, 0, 1.6, 0.2); await walk(b, 0, 1.0, 0.2); const [[x], [y]] = await Promise.all([press(a, 2, [-0.72, 1.67, 1.35], 'pick'), press(b, 2, [0.72, 1.67, 1.35], 'pick')]); await sleep(500);
       const h = [await a.q('held'), await b.q('held')]; await both(async (u) => { const m = await u.q('mate'); await u.q('look', m.wx, (await u.q('me')).wy + 1.5, m.wz); }); await shots('1a-tickets');
-      const ok = await quest('wake', 8000); return [x && y && !!ok, `в руках «${h.join('» и «')}», дальше: ${await a.q('quests')}`];
+      const ok = await quest('radio', 8000); return [x && y && !!ok, `в руках «${h.join('» и «')}», дальше: ${await a.q('quests')}`];
     });
     await step('оба ответили Вире по рации', async () => {
       const [ka] = [await toCab(a, -0.3, -2)]; const p = await press(a, 1, [-0.9, 2.1, -1.15], 'radio'); await walk(a, 0.5, -2.6, 0.25, 3000); await toCab(b, -0.3, -2); const r = await press(b, 1, [-0.9, 2.1, -1.15], 'radio'); await shots('1b-radio');
-      const ok = await quest('radio', 9000); return [!!ka && !!ok, `${p[1]} и ${r[1]}, дальше: ${await a.q('quests')}`];
+      const ok = await quest('axe', 12000); return [!!ka && !!ok, `${p[1]} и ${r[1]}, дальше: ${await a.q('quests')}`];
     });
   }
   // Настоящие правила: топор лежит в рубке. Без правил он уже в сумке.
@@ -111,13 +112,17 @@ try {
     const t = await chop(); if (t?.ok) await shots('2-chop'); await a.use(false); return t ? [t.ok, `№${t.i} ${t.type}, кнопка «${t.deed}», состояние ${await a.q('object', t.i)} и ${await b.q('object', t.i)}`] : [false, 'рядом нет деревьев'];
   });
   const fuel = () => a.q('count', 'wood');
-  if (full) await step('натаскал дров: 24', async () => { let n = 0; for (let i = 0; i < 12 && (await a.q('quests')).includes('wood'); i++) { const t = await chop('logpile') ?? await chop(); await a.use(false); if (t?.ok) n++; await sleep(200); } return [!(await a.q('quests')).includes('wood'), `подходов ${n}, в сумке ${await fuel()}, дальше: ${await a.q('quests')}`]; });
+  if (full) await step('натаскал дров: 24', async () => { let n = 0; for (let i = 0; i < 12 && !/windows/.test(await a.q('quests')); i++) { const t = await chop('logpile') ?? await chop(); await a.use(false); if (t?.ok) n++; await sleep(200); } return [/windows/.test(await a.q('quests')), `подходов ${n}, в сумке ${await fuel()}, дальше: ${await a.q('quests')}`]; });
   else if (!demo) await step('дров хватает на растопку', async () => { for (let i = 0; i < 6 && (await fuel()) < 5; i++) { const t = await chop(); await a.use(false); if (!t?.ok) break; } const n = await fuel(); return [n >= 4, `в сумке ${n}`]; });
   if (demo) await step('пассажир получает удар и умирает', async () => {
     const foe = await until(async () => { const m = await a.q('me'), l = (await a.q('foes')).filter((f) => f.anim !== 8).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz)); return l[0] && Math.hypot(l[0].wx - m.wx, l[0].wz - m.wz) < 2.4 ? l[0] : null; }, 15000);
     if (!foe) return [false, 'никто не подошёл'];
     const gone = await until(async () => { const f = (await a.q('foes')).find((q) => q.id === foe.id); if (!f) return true; await a.q('look', f.wx, f.wy + 1.2, f.wz); await a.p.mouse.down(); await sleep(60); await a.p.mouse.up(); await sleep(120); return false; }, 12000);
     await shots('3-fight'); const left = await until(async () => !(await b.q('foes')).some((q) => q.id === foe.id), 4000); return [!!gone && !!left, gone ? 'нет у обоих' : 'жив'];
+  });
+  await step('вернулся в рубку', async () => {
+    const [x, , z] = await a.q('at', 1, 2.0, 0, -2), [x2, , z2] = await a.q('at', 1, 0, 0, -2); await walk(a, x, z, 0.3, 25000); await walk(a, x2, z2, 0.3, 4000);
+    const r = await until(async () => { const m = await a.q('me'); return m.frame === 1 && m.hop < 0 ? m : null; }, 3000); return [!!r, r ? 'в рубке' : JSON.stringify(await a.q('me'))];
   });
   if (full) await step('гвозди, доски и щиты на двух окнах', async () => {
     // Из рубки через жилой вагон в мастерскую и назад.
@@ -126,7 +131,7 @@ try {
     await walk(a, 0, 1.6, 0.2, 3000); const p = []; for (let i = 0; i < 2; i++) { p.push((await press(a, 3, [0.75, 1.45, 1.6], 'plank'))[1]); await sleep(1100); }
     const have = `гвоздей ${await a.q('count', 'nails')}, досок ${await a.q('count', 'plank')}`; await walk(a, 0, 5.4, 0.2, 9000); await land(a); await walk(a, 0, -3.375, 0.2, 6000);
     for (const x of [-1.2, 1.2]) { p.push((await press(a, 2, [x, 2.3, -3.375], 'build'))[1]); await sleep(1900); } await shots('3a-shutter');
-    const ok = await quest('windows', 3000); await toCab(a, 0, -1.9); return [!!ok, `${have}, ${p.join(' ')}, дальше: ${await a.q('quests')}`];
+    const ok = await quest('steam', 4000); await toCab(a, 0, -1.9); return [!!ok, `${have}, ${p.join(' ')}, дальше: ${await a.q('quests')}`];
   });
   await step('топит', async () => {
     const was = (await a.q('train')).fire; await walk(a, 0, -1.9, 0.2, 3000); let [ok, text] = await press(a, 1, [0, 1.65, -1], 'stoke'); if (demo) return [ok ? null : false, `${text}; без правил огонь не меняется`];
