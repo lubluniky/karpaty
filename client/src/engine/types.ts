@@ -1,30 +1,128 @@
-/** Договор движка. Реализация рядом, в этой папке; остальные берут отсюда только типы. */
-import type { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+/** Договор движка. Реализация рядом, в этой папке; остальные берут отсюда только типы. Все координаты настоящие, без сдвига: сдвигает движок. */
+import type { Color, DepthTexture, Group, Object3D, PerspectiveCamera, Scene, Texture, Vector3, Vector4, WebGLRenderer } from 'three';
 
 export type Quality = 'low' | 'mid' | 'high';
 
-/** Точечный свет. Движок каждый кадр берёт четыре самых заметных. */
-export interface PointLight { pos: Vector3; color: number; intensity: number; range: number; flicker?: number }
+/** Группа света: одна ручка яркости на запечённое, лампочки и живые лампы вагона. Мигает — крути level. */
+export interface Glow {
+  level: number;
+  /** Собрать с корня материалы, у которых есть lightMap или светящийся emissive. Материал не должен служить двум группам. */
+  add(root: Object3D): void;
+}
+
+/**
+ * Источник света. Поля можно менять на ходу. В шейдере всегда один прожектор с тенью, два без тени и три лампы;
+ * движок выбирает самые заметные и меняет их плавно.
+ */
+export interface Light {
+  kind: 'spot' | 'point';
+  pos: Vector3; color: number; intensity: number; range: number;
+  /** pos и dir заданы в осях этого предмета: лампа едет с вагоном, фонарь — с рукой. */
+  parent?: Object3D;
+  /** 0–1, дрожание. */
+  flicker?: number;
+  glow?: Glow;
+  /** Лампа уже есть в карте света: запечённым поверхностям она даёт только блик, остальным светит целиком. */
+  baked?: boolean;
+  /** Для spot: куда светит, половина угла в радианах, мягкость края 0–1. */
+  dir?: Vector3; angle?: number; soft?: number;
+  /** Право на тень: тень получает прожектор с наибольшим key > 0. Свой фонарь 1, прожектор, пока ты в кабине, 2. */
+  key?: number;
+  /** Рисунок пятна. Работает у того, кто с тенью; без него — обычный фонарь с кольцом. */
+  cookie?: Texture;
+}
+
+/** Помещение: внутри нет луны и уличного света, туман начинается за стенами, у подвижных предметов свой рассеянный свет. Коробка в осях object. Видно три ближайших. */
+export interface Room {
+  object: Object3D; min: Vector3; max: Vector3;
+  sky: Color; ground: Color; power: number;
+  glow?: Glow;
+  /** Отражения внутри, из engine.capture. */
+  env?: Texture;
+}
+
+/** Настроение: чем залита сцена. Пишет engine/mood, движок применяет каждый кадр. Цвет дымки — shared.uFogLow и uFogHigh, направление и доля яркости луны — shared.uMoon. */
+export interface Mood {
+  sky: Color; ground: Color; ambient: number;
+  moon: Color; moonPower: number;
+  /** Плотность тумана у земли и везде, на метр; высота, на которой он редеет в e раз; как ярко светятся в нём лучи. */
+  fogLow: number; fogAll: number; fogHeight: number; beams: number;
+  exposure: number;
+}
+
+/** Готовый кадр сцены: линейный цвет, половинная точность, яркость бывает больше 1. */
+export interface Frame { color: Texture; depth: DepthTexture | null; width: number; height: number; outWidth: number; outHeight: number }
+/** Итоговая обработка. Рисует кадр в renderTarget = null, тон и sRGB на ней. */
+export interface Post {
+  /** Нужна ли глубина сцены. Стоит памяти, поэтому по просьбе. */
+  readonly depth?: boolean;
+  render(f: Frame, e: Engine, dt: number): void;
+  /** Размер кадра сменился: зовётся до render, редко. */
+  resize?(f: Frame, e: Engine): void;
+  dispose?(): void;
+}
 
 export interface Engine {
   readonly renderer: WebGLRenderer;
+  /** Сюда только то, что ездит за камерой, например небо. Всё остальное — в world. */
   readonly scene: Scene;
+  /** Мир в настоящих координатах. Движок держит его сдвиг, чтобы вдали от нуля не дрожало. */
+  readonly world: Group;
+  /** Лежит в world. Можно переложить в вагон. Обзор fov ставит игра. */
   readonly camera: PerspectiveCamera;
+  /** Текущий сдвиг, кратен 64 м. Нужен только тем, кто сам пишет координаты в шейдер. */
+  readonly origin: Vector3;
+  /** Присвоил — закрепил. Чтобы движок снова выбирал сам: auto = true. */
   quality: Quality;
+  auto: boolean;
   /** Секунды с начала, стоит, пока страница свёрнута. */
   time: number;
-  /** 0 — полдень-сумерки, 1 — глухая ночь. Ставит игра из net.state.world. */
+  /** 0 — рассвет, 1 — глухая ночь. Ставит игра из net.state.world. */
   night: number;
   /** 0–1, туман и осадки. */
   fog: number;
+  readonly mood: Mood;
+  post: Post | null;
   add(s: System): void;
   remove(s: System): void;
-  light(l: PointLight): void;
-  unlight(l: PointLight): void;
-  /** Центр внимания: вокруг него тени, LOD и отбор света. Ставит игра, обычно это свой герой. Камерой владеет client/src/game. */
+  light(l: Light): void;
+  unlight(l: Light): void;
+  room(r: Room): void;
+  unroom(r: Room): void;
+  /** Одно имя — одна и та же группа. */
+  glow(name: string): Glow;
+  /** Предмет в руки: свой угол обзора 50°, стены не протыкает, лишнего прохода нет. Координаты — в осях камеры. */
+  hold(root: Object3D): void;
+  drop(root: Object3D): void;
+  /** Блестящим материалам с этого корня — отражения того места, где камера. */
+  reflects(root: Object3D): void;
+  /** Снять отражения из точки. Дорого, на загрузке. */
+  capture(at: Vector3): Texture;
+  /** Кто мнёт траву: xyz и радиус. */
+  readonly walkers: Vector4[];
+  /** Собрать шейдеры заранее. start() делает это сам для всей сцены; для того, что появится позже, зови до появления. */
+  warm(root?: Object3D): Promise<void>;
+  /** Дождаться init всех систем, прогреть шейдеры и пойти. */
+  start(): Promise<void>;
+  stop(): void;
+  /** Один кадр вручную, dt в секундах. */
+  frame(dt: number): void;
+  dispose(): void;
+  /** Видеокарта отобрала контекст: картинки нет, игра идёт. */
+  readonly lost: boolean;
+  /** Где глаза. Пишет движок по камере в конце кадра; вокруг этого LOD, подгрузка и отбор света. */
   readonly focus: Vector3;
-  readonly stats: { frame: number; js: number; calls: number; tris: number; dpr: number };
+  /** frame и js — мс, сглажены; own — сам движок без систем и отрисовки; calls и tris — весь прошлый кадр с тенью и обработкой; mb — текстуры и буферы. */
+  readonly stats: { frame: number; js: number; own: number; calls: number; tris: number; dpr: number; programs: number; mb: number };
 }
 
-/** init один раз до первого кадра, update каждый кадр. В update новых объектов не создавать. */
+export interface EngineOptions {
+  quality?: Quality | 'auto';
+  /** Закрепить плотность пикселей. Без неё движок подбирает сам. */
+  dpr?: number;
+  /** Контекст не вернулся за 5 секунд: пора перезагрузить страницу. */
+  onLost?: () => void;
+}
+
+/** init один раз до первого кадра, update каждый кадр в порядке add. В update новых объектов не создавать. */
 export interface System { init?(e: Engine): void | Promise<void>; update(dt: number, e: Engine): void; dispose?(): void }

@@ -1,15 +1,26 @@
 /** Договор сети. Реализация: client.ts. */
-import type { Act, Event, Mate, Quest, Self, World } from './proto.gen.ts';
+import type { Act, Event, Mate, Quest, Self, Train, World } from './proto.gen.ts';
+import type { Car, Pose } from './rail.ts';
 
-/** Существо, как его рисовать сейчас: x, z, lift, yaw уже сглажены. Один и тот же объект всё время, пока оно есть. */
+/**
+ * Существо, как его рисовать сейчас: всё уже сглажено. Один и тот же объект всё время, пока оно есть.
+ * frame: 0 — мир, 1–3 — паровоз и вагоны. x, y, z, yaw — в своей системе (в мире y — высота над землёй,
+ * в вагоне — над рельсом), wx, wy, wz, wyaw — то же место в мире.
+ */
 export interface NetEntity {
   readonly id: number;
   kind: number; type: number; typeName: string;
-  x: number; z: number; lift: number; yaw: number;
-  /** Скорость по сглаженному пути, м/с: для шага ног. */
+  frame: number;
+  x: number; y: number; z: number; yaw: number;
+  /** Куда смотрит герой: вверх плюс, −π/2…π/2. */
+  pitch: number;
+  wx: number; wy: number; wz: number; wyaw: number;
+  /** Скорость по сглаженному пути в своей системе, м/с: для шага ног. */
   speed: number;
+  /** enum Anim. */
   anim: number;
-  /** Растёт, когда та же анимация начата заново. */
+  /** Меняется, когда анимация началась заново, хотя бы и та же: тогда снова зови setState. */
+  animSeq: number;
   hp: number; hpMax: number; state: number; value: number; target: number; owner: number; r: number;
 }
 export type Link = 'connecting' | 'open' | 'lost' | 'refused';
@@ -22,6 +33,12 @@ export interface ReplicatedState {
   entities: Map<number, NetEntity>;
   objects: Map<number, { state: number; hp: number }>;
   world: World;
+  /** Героя ведёт сервер: тащат, несут. Своё место бери из entities.get(me), ходьбу выключи; sendMove пока молчит. */
+  led: boolean;
+  /** Поезд, как его рисовать сейчас: s и v сглажены. */
+  train: Train;
+  /** Где сейчас мир (нули), паровоз и вагоны: ставь по ним модели и камеру того, кто внутри. */
+  frames: Pose[];
   self: Self;
   quests: Quest[];
   mates: Mate[];
@@ -36,14 +53,19 @@ export interface Net {
   connect(hello: { name: string; hero: number }): void;
   /** Раз в кадр, до отрисовки: сглаживает чужих. */
   update(now: number): void;
-  /** Каждый кадр; уходит 20 раз в секунду и только если изменилось. */
-  sendMove(x: number, z: number, yaw: number, anim: number, lift?: number): void;
+  /** Путь и вагоны (data/train.json, frames) — без них поезд стоит в нуле. ground — высота земли, wy считается от неё. */
+  setWorld(rail: ArrayLike<number>, cars: Car[], ground: (x: number, z: number) => number): void;
+  /**
+   * Каждый кадр; уходит 20 раз в секунду и только если изменилось. Координаты в системе frame. Сел или спрыгнул — просто
+   * другой frame и место в нём (rail.ts: toWorld, toLocal). Не поверил — сервер пришлёт place.
+   */
+  sendMove(frame: number, x: number, y: number, z: number, yaw: number, pitch: number, anim: number): void;
   act(a: Action): void;
   on(what: 'event', f: (e: Event) => void): () => void;
   on(what: 'spawn' | 'vanish', f: (e: NetEntity) => void): () => void;
   on(what: 'object', f: (i: number, state: number, hp: number) => void): () => void;
   /** Сервер переставил героя: возрождение, бросок, отказ в ходе. */
-  on(what: 'place', f: (x: number, z: number, yaw: number) => void): () => void;
+  on(what: 'place', f: (frame: number, x: number, y: number, z: number, yaw: number) => void): () => void;
   on(what: 'chapter' | 'self' | 'quests' | 'world' | 'mates' | 'link', f: () => void): () => void;
   on(what: 'note', f: (topic: string, value: unknown) => void): () => void;
 }
