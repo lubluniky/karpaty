@@ -7,6 +7,7 @@ import { createCollide } from './collide.ts';
 import { cellAt, heightAt, nearestS, parseWorld, railAt, railLength, type WorldData } from './data.ts';
 import { createFlora } from './flora/index.ts';
 import { createLitter } from './litter.ts';
+import { createPlaces } from './places/index.ts';
 import { createSky } from './sky/index.ts';
 import { createTerrain } from './terrain.ts';
 import { createTrack } from './track/index.ts';
@@ -24,7 +25,7 @@ export async function loadWorld(chapter: number): Promise<World> { return buildW
 export function buildWorld(d: WorldData): World {
   const height = (x: number, z: number) => heightAt(d, x, z), water = (x: number, z: number) => cellAt(d, d.depth, x, z) / 20;
   const c = createCollide(d), sky = createSky(), weather = createWeather({ height, water }), air = createAir(), post = airPost(air);
-  const land = createTerrain(d), flora = createFlora(d), parts: System[] = [land, createTrack(d), flora, createLitter(d, land.canopy), sky, weather];
+  const land = createTerrain(d), flora = createFlora(d), parts: System[] = [land, createTrack(d), flora, createLitter(d, land.canopy), createPlaces(d.places, '/assets/'), sky, weather];
   let engine: Engine | null = null;
   weather.set(Weather.rain, 0.6, 0);
   return {
