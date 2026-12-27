@@ -1,6 +1,6 @@
 /** Свой герой от первого лица. Живёт в координатах своей системы отсчёта: мир или вагон. Движение считает клиент, сервер проверяет разумность. */
 import { Anim } from '../net/proto.gen.ts';
-import type { Net2 as Net } from './net.ts';
+import type { Net } from '../net/types.ts';
 import type { Intents } from '../input/types.ts';
 import type { World } from '../world/types.ts';
 import { HERO } from './data.ts';
@@ -154,7 +154,7 @@ export class Hero {
   private land(v: number): void { this.thud = Math.max(this.thud, clamp(v / 7, 0, 1)); this.onLand?.(v); }
 
   private send(net: Net, down: boolean): void {
-    this.anim = down ? Anim.down : this.busyLeft > 0 ? this.busyAnim : this.speed > (WALK + RUN) / 2 ? Anim.run : this.crouch > 0.5 ? (this.speed > 0.3 ? Anim.sneak : Anim.sit) : this.speed > 0.3 ? Anim.walk : Anim.idle;
+    this.anim = down ? Anim.down : this.busyLeft > 0 ? this.busyAnim : this.speed > (WALK + RUN) / 2 ? Anim.run : this.crouch > 0.5 ? (this.speed > 0.3 ? Anim.crouch : Anim.sit) : this.speed > 0.3 ? Anim.walk : Anim.idle;
     // В мире высота считается от земли, в вагоне — от рельса.
     net.sendMove(this.frame, this.x, this.frame ? this.y : Math.max(0, this.y - this.ground), this.z, this.yaw, this.pitch, this.anim | (this.beat & 1) << 7);
   }

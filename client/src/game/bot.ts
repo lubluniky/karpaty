@@ -1,16 +1,16 @@
 /** ?bot=1: играет сам — рубит, топит, отбивается. Для проверок: жмёт те же намерения, что и человек. */
 import { Kind } from '../net/proto.gen.ts';
+import type { Net } from '../net/types.ts';
 import type { Intents } from '../input/types.ts';
 import type { World } from '../world/types.ts';
 import type { Beings, Seen } from './beings.ts';
 import { OBJECTS } from './data.ts';
 import type { Hero } from './hero.ts';
 import { clamp, turn } from './math.ts';
-import type { Net2 } from './net.ts';
 
 export class Bot {
   private obj = -1; private t = 0; private stuck = 0; private readonly p = { x: 0, y: 0, z: 0 };
-  constructor(private readonly net: Net2, private readonly beings: Beings) {}
+  constructor(private readonly net: Net, private readonly beings: Beings) {}
   update(dt: number, it: Intents, h: Hero, world: World): void {
     this.t += dt; const s = this.net.state; let foe: Seen | null = null, d = 7;
     for (const v of this.beings.list) if (v.kind === Kind.monster && Math.sqrt(v.d2) < d && v.e.frame === h.frame) { d = Math.sqrt(v.d2); foe = v; }

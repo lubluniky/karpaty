@@ -26,9 +26,9 @@ class Figure implements PartnerView {
     this.t += dt; this.p += dt * (2 + this.v * 2.1); const s = this.state, a = this.arm, l = this.leg, w = Math.min(1, this.v / 3), k = Math.sin(this.p), h = this.hips; const bend = this.eerie ? 0.25 : 0;
     let y = 0.92 + Math.abs(Math.cos(this.p)) * 0.03 * w, lean = 0.05 + w * 0.12 + bend, ax = [-k * 0.6 * w, k * 0.6 * w], lx = [k * 0.75 * w, -k * 0.75 * w], roll = 0;
     if (s === Anim.chop || s === Anim.attack) { const q = Math.min(1, this.t / 0.5), u = q < 0.4 ? -2.6 * (q / 0.4) : -2.6 + 2.4 * Math.min(1, (q - 0.4) / 0.15); ax = [u, u]; lean += q > 0.4 ? 0.35 * (1 - q) : -0.1; }
-    else if (s === Anim.gather || s === Anim.revive || s === Anim.build) { lean = 0.8; ax = [-0.9, -0.9]; y -= 0.15; lx = [-0.5, 0.35]; } else if (s === Anim.sit || s === Anim.sneak) { y = 0.55; lx = [-1.45, -1.45]; ax = [-0.5, -0.5]; } else if (s === Anim.down) { y = 0.2; lean = 1.5; } else if (s === Anim.die) { const q = Math.min(1, this.t / 1.2); y = 0.92 - q * 0.75; lean = q * 1.4; } else if (s === Anim.hit) { lean = -0.25; }
-    else if (s === Anim.special) { ax = [-2.4, -2]; lean = 0.7; }
-    if (this.eerie && s === Anim.run) { lean = 1.15; y = 0.72; ax = [-1.2 - k * 0.7, -1.2 + k * 0.7]; }
+    else if (s === Anim.gather || s === Anim.revive || s === Anim.build || s === Anim.stoke) { lean = 0.8; ax = [-0.9, -0.9]; y -= 0.15; lx = [-0.5, 0.35]; } else if (s === Anim.sit || s === Anim.crouch) { y = 0.55; lx = [-1.45, -1.45]; ax = [-0.5, -0.5]; } else if (s === Anim.down) { y = 0.2; lean = 1.5; } else if (s === Anim.die) { const q = Math.min(1, this.t / 1.2); y = 0.92 - q * 0.75; lean = q * 1.4; } else if (s === Anim.hit) { lean = -0.25; }
+    else if (s === Anim.climb || s === Anim.bang || s === Anim.hang) { ax = [-2.4, -2]; lean = 0.7; }
+    if (this.eerie && s === Anim.gallop) { lean = 1.15; y = 0.72; ax = [-1.2 - k * 0.7, -1.2 + k * 0.7]; }
     h.position.y = y; h.rotation.set(lean, 0, roll); a[0]!.rotation.x = ax[0]! - lean * 0.6; a[1]!.rotation.x = ax[1]! - lean * 0.6; l[0]!.rotation.x = lx[0]! - lean; l[1]!.rotation.x = lx[1]! - lean; if (this.eerie) this.head.rotation.set(-lean * 0.9, 0, Math.sin(this.t * 0.7) * 0.12 + 0.18);
   }
   setLight(): void {} dispose(): void {}
@@ -44,7 +44,7 @@ class HandStub implements HandsView {
   constructor() { for (const [g, x] of [[this.r, 0.19], [this.l, -0.2]] as const) { const arm = put(pill(0.043, 0.34), M.mustard, g, 0, -0.05, 0.2, false); arm.rotation.x = 1.42; put(new SphereGeometry(0.043, 14, 12), M.skin, g, 0, -0.012, -0.03, false).scale.set(0.95, 0.8, 1.25); g.position.set(x, -0.2, -0.42); this.root.add(g); } this.held.position.set(0, 0.015, -0.05); this.r.add(this.held); }
   setItem(i: string | null): void { this.held.clear(); if (i) { const t = tool(i); if (i === 'flashlight') t.rotation.y = Math.PI; t.traverse((o) => { o.castShadow = false; }); this.held.add(t); } this.l.visible = i !== 'flashlight'; }
   setState(s: number): void { this.s = s; this.t = 0; }
-  update(dt: number): void { this.t += dt; const q = Math.min(1, this.t / 0.5); let rx = 0, z = 0, lift = 0; if (this.s === Anim.chop || this.s === Anim.attack) { rx = q < 0.35 ? 0.9 * q / 0.35 : 0.9 - 2.1 * Math.min(1, (q - 0.35) / 0.12) + 1.2 * Math.max(0, (q - 0.5) / 0.5); z = q > 0.35 ? -0.14 * Math.sin(Math.min(1, (q - 0.35) / 0.65) * Math.PI) : 0.05; lift = rx * 0.12; } else if (this.s === Anim.gather || this.s === Anim.revive) { z = -0.18 * Math.sin(q * Math.PI); } this.r.rotation.x = rx; this.r.position.set(0.19 - Math.abs(rx) * 0.06, -0.2 + lift, -0.42 + z); this.l.position.z = -0.42 + z * 0.7; }
+  update(dt: number): void { this.t += dt; const q = Math.min(1, this.t / 0.5); let rx = 0, z = 0, lift = 0; if (this.s === Anim.chop || this.s === Anim.attack) { rx = q < 0.35 ? 0.9 * q / 0.35 : 0.9 - 2.1 * Math.min(1, (q - 0.35) / 0.12) + 1.2 * Math.max(0, (q - 0.5) / 0.5); z = q > 0.35 ? -0.14 * Math.sin(Math.min(1, (q - 0.35) / 0.65) * Math.PI) : 0.05; lift = rx * 0.12; } else if (this.s === Anim.gather || this.s === Anim.revive || this.s === Anim.stoke || this.s === Anim.pull) { z = -0.18 * Math.sin(q * Math.PI); } this.r.rotation.x = rx; this.r.position.set(0.19 - Math.abs(rx) * 0.06, -0.2 + lift, -0.42 + z); this.l.position.z = -0.42 + z * 0.7; }
   dispose(): void {}
 }
 class TrainStub implements TrainView {

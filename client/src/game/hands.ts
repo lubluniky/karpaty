@@ -15,7 +15,7 @@ export class Hands {
     if (this.item === undefined) { this.item = this.next; this.view.setItem(this.item); }
     const swap = this.next !== this.item; this.down += ((swap || h.hop >= 0 ? 1 : 0) - this.down) * ease(swap ? 16 : 9, dt);
     if (swap && this.down > 0.92) { this.item = this.next; this.view.setItem(this.item); }
-    const a = h.anim & 127, seq = a | (h.beat & 0xffff) << 8; if (seq !== this.anim) { this.anim = seq; this.view.setState(a === Anim.sneak ? Anim.walk : a, h.speed); }
+    const a = h.anim & 127, seq = a | (h.beat & 0xffff) << 8; if (seq !== this.anim) { this.anim = seq; this.view.setState(a === Anim.crouch ? Anim.walk : a, h.speed); }
     this.view.update(dt); const s = eyes.sway, p = eyes.phase; this.run += ((h.speed > 4.4 ? 1 : 0) - this.run) * ease(6, dt);
     this.rig.position.set(Math.sin(p) * 0.011 * s + eyes.lagYaw * 0.12, -Math.abs(Math.cos(p)) * 0.014 * s - this.down * 0.42 - h.thud * 0.05 + Math.sin(this.engine.time * 1.7) * 0.003, 0.01 * s);
     this.rig.rotation.set(-eyes.lagPitch * 0.8 - this.down * 0.5 - this.run * 0.16, -eyes.lagYaw * 0.9, clamp(eyes.lagYaw * 0.7, -0.08, 0.08) + this.run * 0.08);

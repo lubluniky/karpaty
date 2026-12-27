@@ -2,7 +2,8 @@
 import { Vector3 } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
-import type { Event } from '../net/proto.gen.ts';
+import { Do, type Event } from '../net/proto.gen.ts';
+import type { Net } from '../net/types.ts';
 import type { Settings, Ui } from '../ui/types.ts';
 import type { World } from '../world/types.ts';
 import { Reach } from './action.ts';
@@ -16,11 +17,10 @@ import { Hands } from './hands.ts';
 import { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
 import { clamp } from './math.ts';
-import { doing, type Net2 } from './net.ts';
 import { car } from './train.ts';
 import { Rolling } from './trainview.ts';
 
-export interface Parts { engine: Engine; net: Net2; ui: Ui; input: Input; art: Art; audio: Audio; bot?: boolean }
+export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Art; audio: Audio; bot?: boolean }
 
 export class Game implements System {
   readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; readonly feedback: Feedback;
@@ -60,7 +60,7 @@ export class Game implements System {
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
     h.update(dt, input.intents, w, s.frames, s.train.v, net);
     this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null);
-    if (input.intents.light) { net.act({ do: doing('light') }); audio.play('click'); }
+    if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
     this.beings.update(dt, h, w); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames);
     const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; this.hands.set(item); this.hands.update(dt, h, this.eyes);
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
@@ -77,7 +77,7 @@ export class Game implements System {
     this.beam.lerp(e.dir, k).normalize(); this.v.set(-Math.cos(this.hero.wyaw), 0, Math.sin(this.hero.wyaw)); t.pos.copy(e.pos).addScaledVector(this.v, 0.2); t.pos.y -= 0.16;
     t.dir.copy(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? 60 : 0; t.update(dt, 25); void item;
     // В кабине тень важнее от прожектора: он держит весь кадр.
-    l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.lamp ? 420 : 0; l.update(dt, 8);
+    l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.flags & 2 ? 420 : 0; l.update(dt, 8);
   }
   /** Метка напарника в точках экрана; за краем прижата к рамке. z > 0 — показывать. */
   private placeMate(e: Engine): Vector3 {

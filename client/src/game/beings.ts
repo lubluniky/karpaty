@@ -2,17 +2,17 @@
 import { Vector3, type Object3D } from 'three';
 import type { Engine } from '../engine/types.ts';
 import { Anim, Kind } from '../net/proto.gen.ts';
+import type { Net, NetEntity } from '../net/types.ts';
 import type { World } from '../world/types.ts';
 import type { ActorView, Art, Lod, PartnerView, PropView } from './art.ts';
 import { BUILDS } from './data.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
-import type { Being, Net2 } from './net.ts';
 import { TRAIN } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
 export interface Seen {
-  readonly id: number; readonly e: Being; readonly name: string; readonly kind: number;
+  readonly id: number; readonly e: NetEntity; readonly name: string; readonly kind: number;
   root: Object3D | null; actor: ActorView | null; partner: PartnerView | null; prop: PropView | null; lamp: Lamp | null; lampNo: number;
   frame: number; /** место в мире: подошвы или середина вещи */ x: number; y: number; z: number;
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
@@ -31,13 +31,13 @@ export class Beings {
   private readonly p = new Vector3();
   onFoot: ((v: Seen, run: boolean) => void) | null = null;
 
-  constructor(private readonly engine: Engine, private readonly net: Net2, private readonly art: Art, private readonly roll: Rolling) {
-    this.off.push(net.on('spawn', (e: Being) => this.add(e)), net.on('vanish', (e: Being) => this.leave(e.id)));
+  constructor(private readonly engine: Engine, private readonly net: Net, private readonly art: Art, private readonly roll: Rolling) {
+    this.off.push(net.on('spawn', (e: NetEntity) => this.add(e)), net.on('vanish', (e: NetEntity) => this.leave(e.id)));
     for (const e of net.state.entities.values()) this.add(e);
   }
-  static jacket(e: Being): 'mustard' | 'navy' { return e.type === 1 ? 'navy' : 'mustard'; }
+  static jacket(e: NetEntity): 'mustard' | 'navy' { return e.type === 1 ? 'navy' : 'mustard'; }
 
-  private add(e: Being): void {
+  private add(e: NetEntity): void {
     const old = this.map.get(e.id); if (old) { if (old.e === e) return; this.drop(old); }
     const v: Seen = { id: e.id, e, name: e.typeName, kind: e.kind, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, d2: 1e9 };
     if (e.kind === Kind.player) {

@@ -1,6 +1,7 @@
 /** События сервера → искры, звук, тряска, слова. Свои касания уже отыграны в touch(), здесь чужие и итоги. */
 import { Vector3 } from 'three';
 import { Anim, Kind, What, type Event } from '../net/proto.gen.ts';
+import type { Net } from '../net/types.ts';
 import type { Ui } from '../ui/types.ts';
 import type { World } from '../world/types.ts';
 import type { Touch } from './action.ts';
@@ -8,15 +9,14 @@ import type { Art, Audio } from './art.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import type { Hero } from './hero.ts';
-import type { Net2 } from './net.ts';
 import type { Rolling } from './trainview.ts';
 
 export class Feedback {
   world: World | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
-  constructor(private readonly net: Net2, private readonly ui: Ui, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly eyes: Eyes, private readonly hero: Hero, private readonly roll: Rolling) {}
-  private at(v: Seen | null | undefined, e: Event & { frame?: number; y?: number }, up: number): Vector3 {
+  constructor(private readonly net: Net, private readonly ui: Ui, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly eyes: Eyes, private readonly hero: Hero, private readonly roll: Rolling) {}
+  private at(v: Seen | null | undefined, e: Event, up: number): Vector3 {
     if (v && (v.x || v.z)) return this.p.set(v.x, v.y + (v.kind === Kind.build ? 0 : up), v.z);
-    const g = e.frame ? this.roll.groups[e.frame] : undefined; this.p.set(e.at.x, (e.y ?? 0) + up, e.at.z);
+    const g = e.frame ? this.roll.groups[e.frame] : undefined; this.p.set(e.at.x, e.y + up, e.at.z);
     if (g) this.p.applyMatrix4(g.matrix); else this.p.y += this.world?.height(e.at.x, e.at.z) ?? 0; return this.p;
   }
   private away(from: Seen | null, to: Vector3): Vector3 { if (from) this.d.set(to.x - from.x, 0.3, to.z - from.z).normalize(); else this.d.set(0, 1, 0); return this.d; }
@@ -44,7 +44,7 @@ export class Feedback {
       }
       case What.miss: if (!own) a.play('swing', this.at(src, e, 1.2)); break;
       case What.die: { const p = this.at(dst, e, 0.9); fx.burst('fade', p); a.play('passenger_die', p); break; }
-      case What.chop: case What.mine: if (!own) {
+      case What.chop: case What.pry: if (!own) {
         const p = this.at(null, e, 1), i = this.world?.nearestObject(e.at.x, e.at.z, 0.6) ?? -1; this.away(src, p); if (i >= 0) this.world?.hit(i, this.d.x, this.d.z);
         this.d.x *= -1; this.d.z *= -1; fx.burst('chips', p, this.d); a.play('chop', p);
       } break;
@@ -52,21 +52,27 @@ export class Feedback {
       case What.craft: a.play('craft', this.at(src, e, 1)); if (own) { const n = s.items[e.type]; if (n) this.ui.toast(`item.${n}`, Math.max(1, e.n)); } break;
       case What.build: { const p = this.at(dst, e, 0.3); fx.burst('dust', p); a.play('build', p); this.shake(p, 0.1); break; }
       case What.broke: { const p = this.at(dst, e, 0.5), glass = dst?.name === 'window'; fx.burst(glass ? 'glass' : 'chips', p); a.play(glass ? 'glass_break' : 'wood_break', p); this.shake(p, 0.35); break; }
-      case What.feed: if (!own) { const p = this.at(dst, e, 0); fx.burst('sparks', p); a.play('stoke', p); } break;
-      case What.ignite: case What.douse: a.play(e.what === What.ignite ? 'ignite' : 'douse', this.at(dst, e, 0)); break;
+      case What.stoke: if (!own) { const p = this.at(dst, e, 0); fx.burst('sparks', p); a.play('stoke', p); } break;
+      case What.door: a.play('door', this.at(dst, e, 1)); break;
+      case What.steam: a.play('steam', this.at(dst, e, 0)); break;
+      case What.whistle: { const p = this.at(dst ?? src, e, 0); a.play('whistle', p); this.shake(p, 0.2); break; }
+      case What.bang: { const p = this.at(dst ?? src, e, 1); a.play('bang', p); this.shake(p, 0.22); break; }
+      case What.climb: a.play('climb', this.at(src, e, 1)); break;
+      case What.fall: a.play('fall', this.at(dst ?? src, e, 0.3)); break;
+      case What.click: a.play('click', this.at(src, e, 1.2)); break;
+      case What.flicker: a.play('flicker', this.at(dst, e, 0)); break;
+      case What.depart: a.play('depart'); break;
+      case What.arrive: a.play('arrive'); break;
       case What.eat: a.play('eat', this.at(src, e, 1.5)); break;
       case What.heal: if (own || e.dst === s.me) a.play('heal'); break;
       case What.down: { const v = dst ?? src; a.play('down', this.at(v, e, 0.6)); if (v?.id === s.me) { this.eyes.shake(0.7); this.ui.toast('msg.down'); } break; }
       case What.revive: a.play('revive', this.at(dst ?? src, e, 0.8)); break;
-      case What.roar: case What.howl: case What.whisper: { const n = e.what === What.roar ? 'roar' : e.what === What.howl ? 'howl' : 'whisper', p = this.at(src, e, 1.6); a.play(n, p); if (e.what === What.roar) this.shake(p, 0.4); break; }
-      case What.say: if (e.key) { this.ui.say(src?.name || 'vira', e.key); a.play(e.key, src ? this.at(src, e, 0) : undefined); } break;
+      case What.scream: case What.whisper: { const p = this.at(src, e, 1.6); a.play(e.what === What.scream ? 'scream' : 'whisper', p); if (e.what === What.scream) this.shake(p, 0.3); break; }
+      case What.say: case What.radio: if (e.key) { this.ui.say(e.what === What.radio ? 'vira' : src?.name || 'vira', e.key); a.play(e.key, src ? this.at(src, e, 0) : undefined); } break;
       case What.toast: if (e.key) this.ui.toast(e.key, e.n || undefined); break;
       case What.fail: if (e.key) this.ui.toast(e.key.includes('.') ? e.key : `fail.${e.key}`); a.play('fail'); break;
       case What.sound: if (e.key) a.play(e.key, e.has & 8 ? this.at(null, e, 1) : undefined); break;
       case What.quest: a.play('quest'); break;
-      case What.wave: a.play('alarm'); break;
-      case What.lightning: a.play('thunder'); break;
-      case What.splash: { const p = this.at(src, e, 0.1); fx.burst('splash', p); a.play('splash', p); break; }
       case What.trap: { const p = this.at(dst ?? src, e, 0.2); fx.burst('sparks', p); a.play('trap', p); break; }
       case What.shake: this.eyes.shake(Math.min(1, (e.n || 40) / 100)); break;
       case What.gift: if (e.dst === s.me) { const n = s.items[e.type]; if (n) this.ui.toast(`item.${n}`, Math.max(1, e.n)); a.play('pick'); } break;
