@@ -23,6 +23,7 @@ const INIT = () => {
   const ctxs = [], Real = globalThis.AudioContext; if (Real) globalThis.AudioContext = class extends Real { constructor(...a) { super(...a); ctxs.push(this); } };
   try { if (!location.search.includes('bright')) localStorage.setItem('kin.lit', '1'); } catch { /* закрыто */ }
   const z = () => globalThis.karpaty, shown = (q) => { const e = document.querySelector(q); return !!e && !e.hidden && e.getClientRects().length > 0; };
+  document.addEventListener('webglcontextlost', () => console.log('qa: WebGL потерян'), true);
   globalThis.qa = {
     hide(on) { hid = on; document.dispatchEvent(new Event('visibilitychange')); if (on) dispatchEvent(new Event('blur')); else dispatchEvent(new Event('focus')); },
     sound: () => ctxs.map((c) => c.state).join() || 'нет', mute: () => Promise.all(ctxs.map((c) => c.suspend())), time: () => ctxs[0]?.currentTime ?? 0,
@@ -67,9 +68,11 @@ class Rig {
     if (!o.wait) { await until(async () => (await q(this.a, 'mate'))?.online && (await q(this.b, 'mate'))?.online, 10000); await sleep(600); }
     return this;
   }
-  async page(c, proxy, who, more = '') { const p = await c.newPage(); p.on('pageerror', (e) => this.bad.push(`${who}: ${e.message}`)); p.on('crash', () => this.bad.push(`${who}: страница упала`)); p.setDefaultNavigationTimeout(90000); await p.goto(`http://127.0.0.1:${proxy.port}/index.html?q=low${more}`); return p; }
+  async page(c, proxy, who, more = '') { const p = await c.newPage(); p.on('pageerror', (e) => this.bad.push(`${who}: ${e.message}`)); p.on('crash', () => this.bad.push(`${who}: страница упала`)); tale(p, who, this); p.setDefaultNavigationTimeout(90000); await p.goto(`http://127.0.0.1:${proxy.port}/index.html?q=low${more}`); return p; }
   async stop() { await Promise.all([this.ca?.close(), this.cb?.close()]).catch(() => {}); this.pa?.close(); this.pb?.close(); await this.host.down('SIGKILL').catch(() => {}); }
 }
+/** Что было со страницей: переходы, потерянный WebGL, ошибки. Печатаем у провалившейся части. */
+function tale(p, who, r) { const t0 = (r.t0 ??= Date.now()), put = (t) => (r.story ??= []).push(`${((Date.now() - t0) / 1000).toFixed(1)} ${who} ${t}`); p.on('framenavigated', (f) => { if (f === p.mainFrame()) put('страница открыта заново'); }); p.on('console', (m) => { if (m.type() === 'error' || m.text().startsWith('qa:')) put(m.text().slice(0, 200)); }); p.on('requestfailed', (q) => { if (!q.url().endsWith('/stats')) put(`не пришло ${new URL(q.url()).pathname} ${q.failure()?.errorText}`); }); }
 const q = (p, f, ...a) => p.evaluate(([n, v]) => globalThis.qa[n](...v), [f, a]);
 /** Как человек: имя, куртка, кнопка. Вернула страница в игру сама — ничего не жмём. Отдаёт, сколько нажатий понадобилось. */
 async function enter(p, name, hero, ms = 90000) {
@@ -121,7 +124,7 @@ parts['рваный'] = async (r) => {
 parts['сеть'] = async (r) => { await r.start(); const was = await memo(r.a); r.pa.vanish(); const back = await settled(r, 15000); await sleep(4500); return verdict(r, was, await settled(r)); };
 if (long) { parts['фон60'] = back(60); parts['фон600'] = back(600); parts['wifi120'] = wifi(120); }
 // Сеть оборвалась посреди загрузки: запросы упали, страница обязана начать заново сама.
-parts['загрузка'] = async (r) => { await r.start({ wait: 'a' }); await r.a.close(); await r.ca.clearCookies(); const p = (r.a = await r.ca.newPage()); p.setDefaultNavigationTimeout(90000); let cuts = 0; await p.route('**/assets/**', async (route) => { if (cuts < 3) { cuts++; await route.abort('internetdisconnected'); } else await route.continue(); }); await p.goto(`http://127.0.0.1:${r.pa.port}/index.html?q=low`); const t = Date.now(), taps = await enter(p, 'Перший', 0), m = await q(p, 'me'); return [m.hero === 0, `оборвали ${cuts} запроса при загрузке: в игре через ${((Date.now() - t) / 1000).toFixed(0)} с, нажатий ${taps}, руками страницу не обновляли`]; };
+parts['загрузка'] = async (r) => { await r.start({ wait: 'a' }); await r.a.close(); await r.ca.clearCookies(); const p = (r.a = await r.ca.newPage()); p.setDefaultNavigationTimeout(90000); tale(p, 'А', r); let cuts = 0; await p.route('**/assets/**', async (route) => { if (cuts < 3) { cuts++; await route.abort('internetdisconnected'); } else await route.continue(); }); await p.goto(`http://127.0.0.1:${r.pa.port}/index.html?q=low`); const t = Date.now(), taps = await enter(p, 'Перший', 0), m = await q(p, 'me'); return [m.hero === 0, `оборвали ${cuts} запроса при загрузке: в игре через ${((Date.now() - t) / 1000).toFixed(0)} с, нажатий ${taps}, руками страницу не обновляли`]; };
 // ---------- 3. звонок
 parts['звонок'] = async (r) => {
   await r.start(); const p = r.b, cdp = await p.context().newCDPSession(p), no = []; const box = await p.evaluate(() => ({ w: innerWidth, h: innerHeight })), x = 150, y = box.h - 110;
@@ -195,7 +198,7 @@ await Promise.all(Array.from({ length: jobs }, async () => {
     try { [ok, text] = await parts[n](r); } catch (e) { text = `сломалось: ${String(e.message ?? e).split('\n')[0]}`; }
     if (!ok) await Promise.all([r.a, r.b].map((p, i) => p?.screenshot({ path: `${out}/${n}-${'ab'[i]}.png`, timeout: 8000 }).catch(() => {})));
     if (r.bad.length) { ok = false; text += ` | ошибки: ${[...new Set(r.bad)].slice(0, 3).join(' / ')}`; } await r.stop().catch(() => {});
-    const sec = (Date.now() - t) / 1000; rows.push({ name: n, ok: !!ok, text, sec }); console.log(`${ok ? 'да ' : 'НЕТ'} ${n}: ${text} (${sec.toFixed(0)} с)`);
+    const sec = (Date.now() - t) / 1000; rows.push({ name: n, ok: !!ok, text, sec }); console.log(`${ok ? 'да ' : 'НЕТ'} ${n}: ${text} (${sec.toFixed(0)} с)`); if (!ok) for (const l of (r.story ?? []).slice(-14)) console.log(`      ${l}`);
   }
 }));
 rows.sort((x, y) => names.indexOf(x.name) - names.indexOf(y.name)); writeFileSync(`${out}/drop.json`, JSON.stringify(rows, null, 1)); void existsSync;
