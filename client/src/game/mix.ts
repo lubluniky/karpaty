@@ -14,7 +14,7 @@ export function mixArt(real: Art, missing: ReadonlySet<string>): Art {
   const has = (id: string): boolean => !missing.has(id), people = ![...missing].some((id) => id.startsWith('partner'));
   stubItems.make = (id) => (has(`props/${id}`) ? real.createProp(id).root : null);
   return {
-    ...real,
+    ...real, real: has,
     createTrain: () => (UNITS.every((u) => u.every(has)) ? real.createTrain() : new MixTrain(real.createTrain(), stubArt.createTrain(), has)),
     createHands: () => (has('hands') ? real : stubArt).createHands(),
     createHeld: has('hands') ? real.createHeld : undefined,

@@ -5,7 +5,7 @@
 
 /** Живёт в странице, ставится до её кода. Счёт начинается, когда страница сказала «готово». */
 export function watchLate() {
-  const P = WebGL2RenderingContext.prototype, now = performance.now.bind(performance), L = (globalThis.karpatyLate = { on: false, t0: 0, load: 0, step: '', programs: [], textures: [], buffers: [], frames: [], long: [] });
+  const P = WebGL2RenderingContext.prototype, now = performance.now.bind(performance), L = (globalThis.karpatyLate = { on: false, t0: 0, load: 0, step: '', programs: [], textures: [], buffers: [], frames: [], long: [], work: [], busy: [] });
   Error.stackTraceLimit = 40;
   const from = () => (new Error().stack ?? '').split('\n').slice(3).map((q) => (/at (?:async )?(\S+) .*\/([^/:]+?)(?:-[\w-]{8})?\.js:(\d+)/.exec(q) ?? []).slice(1, 4)).filter((q) => q.length && !/^three/.test(q[1]) && !/<computed>/.test(q[0])).slice(0, 4).map((q) => `${q[0]}@${q[1]}:${q[2]}`).join(' < ');
   const wrap = (name, f) => { const old = P[name]; P[name] = function (...a) { if (!L.on) return old.apply(this, a); const t = now(), r = old.apply(this, a); try { f(this, a, now() - t); } catch { /* датчик не ломает игру */ } return r; }; };
@@ -17,21 +17,24 @@ export function watchLate() {
   wrap('texImage2D', (gl, a) => { const s = a.length < 9 ? a[5] : null; tex(gl, a[0], s ? s.width : a[3], s ? s.height : a[4], 1, a[2]); }); wrap('compressedTexImage2D', (gl, a) => tex(gl, a[0], a[3], a[4], 1, a[2]));
   wrap('bufferData', (_gl, [, d]) => { const n = typeof d === 'number' ? d : d?.byteLength ?? 0; if (n > 65536) L.buffers.push({ ...at(), kb: Math.round(n / 1024), from: from() }); });
   let last = 0; const raf = requestAnimationFrame.bind(globalThis);
+  // Промежуток между кадрами на общей машине меряет соседей. Работа самой игры в кадре — отдельно.
+  globalThis.requestAnimationFrame = (f) => raf((t) => { const a = now(); f(t); const d = now() - a; if (L.on) { L.work.push(d); if (d > 33.4) L.busy.push({ ...at(), ms: Math.round(d) }); } });
   const tick = () => { const t = now(); if (L.on) { if (last) { const d = t - last; L.frames.push(d); if (d > 33.4) L.long.push({ ...at(), ms: Math.round(d) }); } last = t; } else last = 0; raf(tick); }; raf(tick);
   new MutationObserver(() => { if (!L.on && document.documentElement?.dataset.ready === '1') { L.load = Math.round(now()); L.t0 = now(); L.on = true; } }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-ready'] });
 }
 /** Отчёт: у программы имя материала и ключ от three, у остального место в коде, откуда позвали. */
 export const late = (p) => p.evaluate(() => {
-  const L = globalThis.karpatyLate, info = globalThis.karpaty?.engine?.renderer.info.programs ?? [], f = [...L.frames].sort((a, b) => a - b), q = (k) => Math.round((f[Math.min(f.length - 1, Math.floor(f.length * k))] ?? 0) * 10) / 10;
-  return { load: L.load, frames: f.length, p50: q(0.5), p99: q(0.99), max: q(1), long: L.long, buffers: L.buffers, textures: L.textures,
+  const L = globalThis.karpatyLate, w = [...L.work].sort((a, b) => a - b), info = globalThis.karpaty?.engine?.renderer.info.programs ?? [], f = [...L.frames].sort((a, b) => a - b), q = (k) => Math.round((f[Math.min(f.length - 1, Math.floor(f.length * k))] ?? 0) * 10) / 10;
+  return { load: L.load, frames: f.length, p50: q(0.5), p99: q(0.99), max: q(1), work: [0.5, 0.99, 1].map((k) => Math.round((w[Math.min(w.length - 1, Math.floor(w.length * k))] ?? 0) * 10) / 10), busy: L.busy, long: L.long, buffers: L.buffers, textures: L.textures,
     programs: L.programs.map(({ o, ...e }) => { const m = info.find((k) => k.program === o); const cut = (k) => k.cacheKey.split(','), near = m && info.filter((k) => k !== m && k.type === m.type && k.name === m.name).map((k) => { const a = cut(m), b = cut(k); return a.map((v, i) => (v === b[i] ? '' : `${i}: ${String(b[i]).slice(0, 40)} → ${v.slice(0, 40)}`)).filter(Boolean); }).sort((a, b) => a.length - b.length)[0];
       return { ...e, name: m?.name ?? '?', type: m?.type, key: m?.cacheKey?.slice(0, 700) ?? '', near: near?.slice(0, 6).join('; ') }; }) };
 });
 export function tell(name, r) {
-  console.log(`${name}: загрузка ${(r.load / 1000).toFixed(1)} с; после неё программ ${r.programs.length}, текстур ${r.textures.length}, больших буферов ${r.buffers.length}; кадров ${r.frames}, половина ${r.p50} мс, 99% ${r.p99} мс, худший ${r.max} мс, дольше 33 мс ${r.long.length}`);
+  console.log(`${name}: загрузка ${(r.load / 1000).toFixed(1)} с; после неё программ ${r.programs.length}, текстур ${r.textures.length}, больших буферов ${r.buffers.length}; кадров ${r.frames}, половина ${r.p50} мс, 99% ${r.p99} мс, худший ${r.max} мс, дольше 33 мс ${r.long.length}; работа игры в кадре: половина ${r.work[0]} мс, 99% ${r.work[1]}, худшая ${r.work[2]}, дольше 33 мс ${r.busy.length}`);
   for (const e of r.programs) console.log(`  программа ${e.t} с [${e.step}] ${e.name} ${e.type ?? ''} | ${e.from}${e.near ? ` | отличие ${e.near}` : ''}`);
   const by = new Map(); for (const e of [...r.textures.filter((q) => q.kpx >= 16).map((q) => ({ ...q, k: `текстура ${q.what}` })), ...r.buffers.map((q) => ({ ...q, k: `буфер ${q.kb} КБ` }))]) { const k = `${e.k} | ${e.from}`, v = by.get(k) ?? { n: 0, e }; v.n++; by.set(k, v); }
   for (const [k, v] of by) console.log(`  ${v.e.t} с [${v.e.step}] ×${v.n} ${k}`);
+  for (const e of [...r.busy].sort((a, b) => b.ms - a.ms).slice(0, 12)) console.log(`  работа ${e.ms} мс на ${e.t} с [${e.step}]`);
   for (const e of [...r.long].sort((a, b) => b.ms - a.ms).slice(0, 12)) console.log(`  кадр ${e.ms} мс на ${e.t} с [${e.step}]`);
 }
 

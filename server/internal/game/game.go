@@ -45,7 +45,6 @@ type Game struct {
 	ways    uint32                         // grows when a way opens or closes
 	clients []*Client
 	in      chan input
-	paused  bool
 	travel  uint8
 	dirty   map[int]bool // objects that differ from the world file
 	stats   Stats
@@ -115,7 +114,26 @@ func (g *Game) enter(chapter uint8) error {
 }
 
 func (g *Game) Travel(chapter uint8) { g.travel = chapter }
-func (g *Game) Pause(on bool)        { g.paused = on }
+
+// Silent: the connection is there, but nothing has come from it for two seconds. That is a tablet
+// that went to sleep or a train that went into a tunnel, long before Online falls.
+func (g *Game) Silent(p *Player) bool {
+	return !p.Bot && p.Heard != 0 && g.Tick > p.Heard+2*Rate
+}
+
+// stands: nobody looks. Everybody who is here has it on pause, or has gone silent.
+func (g *Game) stands() bool {
+	n := 0
+	for _, p := range g.Players {
+		if p.Online && !p.Bot {
+			if !p.Paused && !g.Silent(p) {
+				return false
+			}
+			n++
+		}
+	}
+	return n > 0
+}
 
 func (g *Game) Point(name string) (Point, bool) { p, ok := g.Map.Points[name]; return p, ok }
 
@@ -300,6 +318,7 @@ func (g *Game) Note(p *Player, topic string, v any) {
 func (p *Player) Touch() { p.rev++ }
 
 type pl struct {
+	quiet   bool // Silent, as the others were told
 	token   string
 	rev     uint32
 	epoch   uint8
@@ -369,10 +388,14 @@ func (g *Game) Advance() error {
 		p.budget = min(p.budget+RunSpeed*k*1.15*dt, max(RunSpeed*k*(1.2+max(p.late, g.silence(p))), 1))
 		p.late = max(0, p.late-dt)
 	}
-	if g.paused != g.World.Paused {
-		g.World.Paused = g.paused
+	for _, p := range g.Players {
+		if q := p.Online && g.Silent(p); q != p.quiet {
+			p.quiet = q
+			g.roster()
+		}
 	}
-	if !g.paused {
+	g.World.Paused = g.stands()
+	if !g.World.Paused {
 		g.Now += float64(dt)
 		g.rules.Tick(dt)
 		g.roll()
