@@ -3,6 +3,7 @@
  "scenes": {
   "call": {
    "on": "start:radio",
+   "until": "step:radio.1",
    "delay": 2,
    "lines": [
     {
@@ -19,6 +20,7 @@
   },
   "first": {
    "on": "step:radio.1",
+   "until": "done:radio",
    "lines": [
     {
      "who": "vira",
@@ -69,6 +71,7 @@
   },
   "axe": {
    "on": "done:axe",
+   "until": "start:steam",
    "lines": [
     {
      "who": "vira",
@@ -89,6 +92,7 @@
   },
   "watch": {
    "on": "at:forest:80",
+   "until": "siege:forest",
    "lines": [
     {
      "who": "vira",
@@ -104,6 +108,7 @@
   },
   "speaker": {
    "on": "at:forest:135",
+   "until": "siege:forest",
    "lines": [
     {
      "who": "speaker",
@@ -124,6 +129,7 @@
   },
   "queue": {
    "on": "at:forest:170",
+   "until": "siege:forest",
    "lines": [
     {
      "who": "vira",
@@ -148,7 +154,9 @@
    ]
   },
   "siege": {
-   "on": "siege",
+   "on": "siege:forest",
+   "until": "depart",
+   "pri": 5,
    "lines": [
     {
      "who": "speaker",
@@ -164,6 +172,7 @@
   },
   "steam": {
    "on": "step:steam.1",
+   "until": "done:steam",
    "lines": [
     {
      "who": "vira",
@@ -179,6 +188,7 @@
   },
   "brake": {
    "on": "done:steam",
+   "until": "step:depart.1",
    "lines": [
     {
      "who": "vira",
@@ -199,6 +209,8 @@
   },
   "board": {
    "on": "step:depart.1",
+   "until": "depart",
+   "pri": 4,
    "lines": [
     {
      "who": "vira",
@@ -229,6 +241,7 @@
   },
   "roof": {
    "on": "ride:420",
+   "until": "stop:fallen",
    "lines": [
     {
      "who": "vira",
@@ -244,6 +257,7 @@
   },
   "word": {
    "on": "ride:800",
+   "until": "stop:fallen",
    "lines": [
     {
      "who": "vira",
@@ -259,6 +273,7 @@
   },
   "dawn": {
    "on": "ride:1130",
+   "until": "stop:fallen",
    "lines": [
     {
      "who": "vira",
@@ -274,6 +289,8 @@
   },
   "fallen": {
    "on": "ride:1330",
+   "until": "stop:fallen",
+   "pri": 5,
    "lines": [
     {
      "who": "vira",
@@ -284,6 +301,7 @@
   },
   "stopped": {
    "on": "stop:fallen",
+   "until": "done:tree",
    "lines": [
     {
      "who": "vira",
@@ -299,6 +317,7 @@
   },
   "saw": {
    "on": "start:tree",
+   "until": "done:tree",
    "delay": 7,
    "lines": [
     {
