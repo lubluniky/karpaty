@@ -504,7 +504,7 @@ func (r *Rules) speak(fight bool) {
 // ready: the one who still loads the chapter should not miss the words.
 func (r *Rules) ready() bool {
 	for _, p := range r.g.Players {
-		if p.Online && p.Loading && r.g.Now-hero(p).acted < 30 {
+		if p.Online && p.Loading && r.g.Now-hero(p).acted < 10 {
 			return false
 		}
 	}
