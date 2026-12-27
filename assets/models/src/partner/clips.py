@@ -23,6 +23,7 @@ SRC = dict(
     hit=("hit-chest", False, dict(out=5, fing="soft"), {}), down=("sit-ground-idle", True, dict(out=4), {}), revive=("fixing-kneeling", True, dict(out=4, fing="soft"), {}), talk=("idle-talking", True, dict(out=5), {}))
 def all(r, who, only=None):
     out, pc = {}, {}; bl = 34.
+    SRC.update({n: (n[1:], False, dict(out=3), {}) for n in only or () if n[0] == "@"})      # @имя — посмотреть источник как есть
     if who == "f": SRC["walk"] = ("walk-female", True, dict(out=3), {}); SRC["run"] = ("run-female", True, dict(out=3, fing="soft"), {})
     for n, (s, loop, kw, ev) in SRC.items():
         if only and n not in only: continue
