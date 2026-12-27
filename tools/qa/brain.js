@@ -71,12 +71,14 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     }
     z.world.objectPos(tree, q); if (step(0, q.x, q.z, 1.55)) { look({ wx: q.x, wz: q.z }); act({ do: Do.work, obj: tree }, 0.75); }
   };
+  // Шесть ударов без толку: между нами стена, сервер сквозь неё не бьёт. Восемь секунд идём по делу.
+  const walled = new Map(), last = { id: 0, hp: 0, n: 0 };
   const fight = () => {
-    let foe = null, d = 6; for (const e of all()) { if (e.kind !== 2 || e.typeName === 'controller' || (e.anim & 127) === 11 || (e.anim & 127) === 20) continue; const l = Math.hypot(e.wx - h.at.x, e.wz - h.at.z) * (e.frame === h.frame ? 1 : 1.8); if (l < d) { d = l; foe = e; } }
+    let foe = null, d = 6; for (const e of all()) { if (e.kind !== 2 || e.typeName === 'controller' || (e.anim & 127) === 11 || (e.anim & 127) === 20) continue; if ((walled.get(e.id) ?? 0) > now) continue; const l = Math.hypot(e.wx - h.at.x, e.wz - h.at.z) * (e.frame === h.frame ? 1 : 1.8); if (l < d) { d = l; foe = e; } }
     if (!foe || (foe.frame !== h.frame && d > 3.2) || (!h.frame && d > 4)) return false;
     if (count('axe')) hold('axe'); else hold('flashlight'); look(foe);
-    if (d < 2.1) { press(false); if (act({ do: Do.attack, id: foe.id, yaw: h.yaw }, 0.75)) bot.hits++; } else if (foe.frame === h.frame) go(foe.x, foe.z); else press(false);
-    bot.job = `бой ${d.toFixed(1)} ${foe.typeName}${foe.id} hp ${foe.hp} (${foe.frame}: ${foe.wx.toFixed(1)} ${foe.wz.toFixed(1)}) в руке ${held()}`; return true;
+    if (d < 2.1) { press(false); if (act({ do: Do.attack, id: foe.id, yaw: h.yaw }, 0.75)) { bot.hits++; if (last.id !== foe.id || last.hp !== foe.hp) { last.id = foe.id; last.hp = foe.hp; last.n = 0; } else if (++last.n > 5) { walled.set(foe.id, now + 8); last.n = 0; } } } else if (foe.frame === h.frame) go(foe.x, foe.z); else press(false);
+    bot.job = `бой ${d.toFixed(1)} ${foe.typeName}${foe.id} hp ${foe.hp} (${foe.frame}: ${foe.wx.toFixed(1)} ${foe.wz.toFixed(1)}), в руке ${held()}`; return true;
   };
   const stoke = (want) => {
     const box = find('woodbox'), fuel = count('wood') + (box?.value ?? 0);
