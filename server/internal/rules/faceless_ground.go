@@ -314,15 +314,15 @@ func (r *Rules) trainFar(x, z float32) float32 {
 func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	r.fear(e, m, s, dt)
 	if m.Stun > 0 {
-		if m.Stun -= dt; m.back && m.Stun < r.d.Passenger.BeamHold {
+		if m.Stun -= dt; m.Back && m.Stun < r.d.Passenger.BeamHold {
 			anim(e, proto.AnimFlee)
-			r.g.Flee(e, m.fx, m.fz, d.Speed.Walk*1.8, dt)
-			r.look(e, m.fx, m.fz) // goes back with the face to the light
+			r.g.Flee(e, m.Fx, m.Fz, d.Speed.Walk*1.8, dt)
+			r.look(e, m.Fx, m.Fz) // goes back with the face to the light
 		} else {
 			anim(e, proto.AnimStunned)
 		}
 		if m.Stun <= 0 {
-			m.back = false
+			m.Back = false
 		}
 		return
 	}
@@ -335,7 +335,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		return
 	}
 	if !s.lit {
-		m.around -= dt
+		m.Around -= dt
 	}
 	speed := d.Speed.Run * (0.9 + 0.1*float32(e.Value)/255)
 	if s.lit {
@@ -351,7 +351,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		return
 	}
 	e.Target = p.ID
-	if m.around > 0 && hero(p).Down == 0 { // behind the back, and waits till the beam turns away
+	if m.Around > 0 && hero(p).Down == 0 { // behind the back, and waits till the beam turns away
 		m.ring, m.turn = true, r.facing(p.Entity)+math.Pi
 	}
 	if hero(p).Down > 0 {
@@ -449,8 +449,8 @@ func (r *Rules) drag(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		}
 		r.become(e, mode)
 		if p != nil && m.Stun <= 0 && (s.lit || r.guarded(p)) {
-			m.Stun, m.back = r.d.Passenger.BeamHold, true
-			m.fx, m.fz = p.WX, p.WZ
+			m.Stun, m.Back = r.d.Passenger.BeamHold, true
+			m.Fx, m.Fz = p.WX, p.WZ
 		}
 		return
 	}

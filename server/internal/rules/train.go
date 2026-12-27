@@ -229,6 +229,9 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 			return
 		}
 		e.State ^= buildOpen
+		if e.State&buildOpen != 0 {
+			r.opened(e)
+		}
 		r.emit(ev{what: proto.WhatDoor, src: p.ID, dst: e.ID, at: e, n: int(e.State & buildOpen)})
 	case r.d.window:
 		if c := r.d.bd(r.d.shutter).recipe; fixed(e).Boards == 0 && c != nil {
