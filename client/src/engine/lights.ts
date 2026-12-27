@@ -7,27 +7,27 @@ const KEEP = 1.33;
 const FADE = 0.35;
 
 /** Источник вместе с местом в координатах сцены. */
-export interface Lit { l: Light; pos: Vector3; dir: Vector3 }
+export interface Lit { l: Light; pos: Vector3; dir: Vector3; /** заметность в этом кадре. Поле, а не ответ функции: иначе V8 кладёт в кучу по числу на лампу */ s: number }
 export interface Slot {
   src: Lit | null; /** 0–1 */ fade: number; /** уже с мерцанием, группой и плавностью */ power: number;
   pos: Vector3; dir: Vector3; color: number; range: number; base: number; flicker: number; angle: number; soft: number; baked: boolean; cookie: Texture | null; phase: number;
 }
 
 const wave = (t: number, p: number) => 0.5 * Math.sin(t * 11.3 + p) + 0.3 * Math.sin(t * 6.7 + p * 1.7) + 0.2 * Math.sin(t * 23.9 + p * 2.3);
-export const near = (a: Lit, at: Vector3): number => {
+export const near = (a: Lit, at: Vector3): void => {
   const l = a.l, power = l.intensity * (l.glow ? l.glow.level : 1);
-  return power > 0 && l.range > 0 ? (power * l.range) / (1 + a.pos.distanceToSquared(at) / (l.range * l.range)) : 0;
+  a.s = power > 0 && l.range > 0 ? (power * l.range) / (1 + a.pos.distanceToSquared(at) / (l.range * l.range)) : 0;
 };
-export const rank = (a: Lit): number => (a.l.kind === 'spot' && a.l.intensity > 0 ? (a.l.key ?? 0) : 0);
+export const rank = (a: Lit): void => { a.s = a.l.kind === 'spot' && a.l.intensity > 0 ? (a.l.key ?? 0) : 0; };
 
 export class Picker {
   readonly slots: Slot[];
   private readonly kind: Light['kind'];
-  private readonly score: (a: Lit, at: Vector3) => number;
+  private readonly score: (a: Lit, at: Vector3) => void;
   private readonly top: (Lit | null)[];
   private readonly marks: Float64Array;
 
-  constructor(count: number, kind: Light['kind'], score: (a: Lit, at: Vector3) => number) {
+  constructor(count: number, kind: Light['kind'], score: (a: Lit, at: Vector3) => void) {
     this.kind = kind; this.score = score; this.top = Array.from({ length: count }, () => null); this.marks = new Float64Array(count);
     this.slots = Array.from({ length: count }, (_, i) => ({ src: null, fade: 0, power: 0, pos: new Vector3(0, -999, 0), dir: new Vector3(0, 0, 1), color: 0xffffff, range: 1, base: 0, flicker: 0, angle: 0.4, soft: 0.4, baked: false, cookie: null, phase: i * 2.1 }));
   }
@@ -43,7 +43,7 @@ export class Picker {
     for (let i = 0; i < list.length; i++) {
       const a = list[i]!;
       if (a.l.kind !== this.kind || a === skip) continue;
-      let s = this.score(a, at);
+      this.score(a, at); let s = a.s;
       if (s <= 0) continue;
       for (let k = 0; k < n; k++) if (slots[k]!.src === a) s *= KEEP;
       for (let k = 0; k < n; k++) if (s > marks[k]!) {
