@@ -15,6 +15,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
   const target = (a) => {
     const fit = (id) => { const q = train.frames[h.frame - 1]?.fittings?.find((f) => f.id === id); if (!q) return null; const p = s.frames[h.frame], c = Math.cos(p.yaw), n = Math.sin(p.yaw), [x, y, zz] = q.at; return [p.x + x * c + zz * n, p.y + y, p.z - x * n + zz * c]; };
     if (a.do === Do.stoke) return { deed: 'stoke', at: () => fit('firebox') }; if (a.do === Do.throttle) return { deed: 'throttle', at: () => fit('throttle') };
+    if (s.entities.get(a.id)?.typeName === 'lamp') return { id: a.id, deed: 'use', at: () => { const p = s.frames[2], c = Math.cos(p.yaw), n = Math.sin(p.yaw); return [p.x - 1.025 * c, p.y + 2.55, p.z + 1.025 * n]; } }; // запасную лампу ставят в бра у стола: SCONCE в game/train.ts
     if (a.do === Do.work) { const o = { x: 0, y: 0, z: 0 }; z.world.objectPos(a.obj, o); return { deed: 'chop', at: () => [o.x, o.y + 1.1, o.z], long: true }; }
     if (a.do === Do.craft) a = { ...a, id: find('workbench')?.id };
     const e = s.entities.get(a.id); if (!e) return null; const item = e.kind === me()?.kind ? 'revive' : SEE[e.typeName] ?? 'pick', up = item === 'pick' ? 0.12 : item === 'door' ? 1 : item === 'revive' ? 0.3 : 0;
