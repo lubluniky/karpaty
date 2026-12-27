@@ -14,8 +14,8 @@ import type { Lod, MonsterView, PartnerView } from './types.ts';
 const ONCE = new Set(['attack', 'hit', 'die', 'dodge', 'throw', 'down', 'gather', 'wake', 'shoot']);
 /** Нет своего клипа — ближайший по смыслу. */
 const NEAR: Record<string, string> = { run: 'walk', gallop: 'run', crawl: 'gallop', climb: 'gallop', hang: 'climb', bang: 'attack', chop: 'attack', stoke: 'chop', pull: 'gather', saw: 'pull', build: 'gather', revive: 'gather', warm: 'crouch', carry: 'walk', flee: 'run', stare: 'idle', peek: 'stare', beckon: 'idle', point: 'idle', sleep: 'sit', wake: 'sit', down: 'die', stunned: 'hit', aim: 'idle', shoot: 'aim', cheer: 'idle', special: 'idle', crouch: 'idle', sit: 'idle' };
-/** Сервер шлёт дело, а не чем его делают: «тянет» с пилой в руках — это пилит. */
-const tool = (n: string, item: string | null): string => (item === 'saw' && n === 'pull' ? 'saw' : n);
+/** Сервер шлёт дело, а не чем его делают: «тянет» с пилой в руках — это пилит, «идёт» с поленом — несёт. */
+const tool = (n: string, item: string | null): string => (item === 'saw' && n === 'pull' ? 'saw' : item === 'wood' && n === 'walk' ? 'carry' : n);
 /** С какой скоростью, м/с, снят шаг, если в json модели не сказано. */
 const PACE: Record<string, number> = { walk: 1.4, run: 4.2, gallop: 6.5, crawl: 1.2, carry: 1.2, flee: 5 };
 const FADE = 0.18, q = new Quaternion(), v = new Vector3(), UP = new Vector3(0, 1, 0), RIGHT = new Vector3(1, 0, 0);
@@ -129,7 +129,7 @@ export class Actor implements MonsterView, PartnerView {
     // Встаёт с земли: тот же клип назад, и только потом то, чего просят. Упал снова, не успев встать, — ложится с того же места.
     if (this.rise > 0) { if (n === 'down') this.rise = 0; return; }
     if (this.name === 'down' && this.cur && n !== 'down') { this.rise = RISE; const c = this.cur; c.time = c.getClip().duration; c.paused = false; c.enabled = true; return; }
-    const low = LOW.has(this.was); if (this.melts && n === 'hit' && this.name === 'hit') return;      // вздрогнул раньше, по убыли здоровья
+    const low = LOW.has(this.was); if (this.melts && n === 'hit' && (this.name === 'hit' || this.name === 'fall')) return;      // вздрогнул раньше, по убыли здоровья
     if (this.name === 'rise' && FEET.has(n)) { this.after = n; return; }
     if (low && FEET.has(n) && this.acts.has('rise')) { this.after = n; this.play('rise', 0.1); return; }
     this.play(n, this.solo.has(n) ? low || this.was === 'rise' ? 0.22 : 0.08 : FADE);
@@ -144,7 +144,7 @@ export class Actor implements MonsterView, PartnerView {
     return n === 'hang' ? 'idle' : n === 'bang' ? (this.place & ROOF) !== 0 ? 'pound' : 'knock' : n === 'peek' && (this.place & INSIDE) !== 0 ? 'walk' : n;
   }
   /** Ударили: здоровья стало меньше. Сервер на такт спустя уже зовёт его бежать, поэтому вздрагивает здесь. */
-  struck(): void { if (!this.melts || !this.mixer || this.name === 'die' || this.name === 'fall' || this.high()) return; this.play('hit', LOW.has(this.name) ? 0.16 : 0.05); this.hold = 0.42; }
+  struck(): void { if (!this.melts || !this.mixer || this.name === 'die' || (this.name === 'fall' && this.hold > 0) || this.high()) return; this.play('hit', LOW.has(this.name) ? 0.16 : 0.05); this.hold = 0.42; }
   private high(): boolean { return WALL.has(this.was) || (this.perch & ROOF) !== 0; }
   /** Сервер переставляет разом или за два такта: с подножки на землю, с порога в вагон. Тело доезжает само: вниз падает, как падают, внутрь дотягивается за время перехода клипа. */
   private follow(dt: number): void {
@@ -164,7 +164,8 @@ export class Actor implements MonsterView, PartnerView {
   private play(n: string, fade: number): void {
     const act = this.acts.get(n) ?? this.acts.values().next().value; if (!act) return; const once = this.solo.has(n); if (act === this.cur && !once) return;
     let own = false; for (const l of this.live) { l.from = l.act.getEffectiveWeight(); if (l.act === act) own = true; } if (!own) this.live.push({ act, from: this.live.length ? 0 : 1 });
-    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.play(); if (this.melts && (n === 'fall' || (n === 'die' && this.high()))) { this.drop = true; this.fell = this.stick = 0; this.loose = 0.35; if (n === 'fall') this.hold = 1.05; } else if (this.name === 'mount') this.loose = this.stick = 0.35; this.cur = act; this.name = n; this.mixed = 0; this.mix = fade; this.blend(0); this.show();
+    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.play(); if (n === 'die') this.hold = 0;      // последний удар: вздрогнул и сразу умирает, второй раз смерть не начинаем
+    if (this.melts && (n === 'fall' || (n === 'die' && this.high()))) { this.drop = true; this.fell = this.stick = 0; this.loose = 0.35; if (n === 'fall') this.hold = 1.05; } else if (this.name === 'mount') this.loose = this.stick = 0.35; this.cur = act; this.name = n; this.mixed = 0; this.mix = fade; this.blend(0); this.show();
   }
   private blend(dt: number): void {
     if (this.live.length === 1 && this.mixed > 0) return; this.mixed += dt; const k = this.mix > 0 ? Math.min(1, this.mixed / this.mix) : 1; for (const l of this.live) l.act.setEffectiveWeight(l.act === this.cur ? l.from + (1 - l.from) * k : l.from * (1 - k));

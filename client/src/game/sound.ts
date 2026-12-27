@@ -100,7 +100,7 @@ export class Sound {
     let ride = clamp(Math.abs(s.train.v) / 14, 0, 1), dream = 0; if (this.wake > 0) { this.wake -= dt; const k = this.wake > 2.6 ? 1 : clamp((this.wake - 1.6) / 1, 0, 1); ride = Math.max(ride, 0.38 * k); dream = 0.3 * clamp((this.wake - 1) / 4, 0, 1); if (k > 0.3 && (this.clack -= dt) <= 0) { this.clack = 0.92 / k; this.a.play('rail_joint', undefined, 0.8 * k); } if (this.wake < 1.9 && !this.jolted) { this.jolted = true; this.play('wagon_jolt', { x: eye.x + Math.sin(h.wyaw) * 2.5, y: eye.y - 1, z: eye.z + Math.cos(h.wyaw) * 2.5 }, 1.2); } }
     // Дождь из сна стихает, пока слушают рацию: в лесу остаются только капли.
     const wet = this.wet(), goal = this.asleep() ? Math.max(wet, this.wake > 0.4 ? 0 : 0.42) : wet; this.rain += clamp(goal - this.rain, -dt / 40, dt / 16);
-    a.listener(eye.x, eye.y, eye.z, h.wyaw); a.scene('ride', ride, this.wake > 7.4); a.scene('inside', h.frame > 1 && !h.roof ? 1 : 0); a.scene('cab', h.frame === 1 ? 1 : 0); a.scene('storm', this.rain * (0.78 + 0.22 * Math.sin(t * 0.37) * Math.sin(t * 0.11 + 1))); a.scene('hush', t < this.hush ? 1 : dream);
+    a.listener(eye.x, eye.y, eye.z, h.wyaw); a.scene('ride', ride, this.wake > 7.4); a.scene('inside', h.frame > 1 && !h.roof ? 1 : 0); a.scene('cab', h.frame === 1 && !h.roof ? 1 : 0); a.scene('storm', this.rain * (0.78 + 0.22 * Math.sin(t * 0.37) * Math.sin(t * 0.11 + 1))); a.scene('hush', t < this.hush ? 1 : dream);
     const loco = s.frames[1]; if (loco && a.train) { const q = this.tone, r = s.train; q.v = r.v; q.fire = r.fire / 100; q.pressure = r.pressure / 100; q.throttle = r.throttle / 100; q.brake = r.brake / 100; a.train(loco, loco.yaw, q); }
 
     let near: Seen | null = null, d2 = 1e9; const l = this.beings.list; for (let i = 0; i < l.length; i++) { const v = l[i]!; if (v.kind === Kind.monster && v.hp !== 0 && (v.e.state & 1) === 0 && v.d2 < d2) { d2 = v.d2; near = v; } }
@@ -111,7 +111,7 @@ export class Sound {
     // Очередь у поезда ждёт молча, но не беззвучно: переминается, шуршит билетами, шмыгает носом и вежливо откашливается.
     if (s.world.phase === Phase.stop && t > this.wait && t > this.hush) {
       this.wait = t + 3; let n = 0, pick: Seen | null = null; for (let i = 0; i < l.length; i++) { const v = l[i]!; if (v.kind === Kind.monster && v.hp !== 0 && (v.e.state & 1) !== 0 && v.e.speed < 0.3 && v.d2 > 20 && v.d2 < 1600 && Math.random() * ++n < 1) pick = v; }
-      if (pick && n > 1) { const q = Math.random(); this.play(q < 0.4 ? 'queue_shift' : q < 0.62 ? 'queue_paper' : q < 0.84 ? 'queue_sniff' : 'queue_ahem', { x: pick.x, y: pick.y + (q < 0.4 ? 0 : 1.5), z: pick.z }, 1 + Math.random() * 0.6); this.wait = t + 4 + Math.random() * 11; }
+      if (pick && n > 1) { const q = Math.random(); this.play(q < 0.4 ? 'queue_shift' : q < 0.62 ? 'queue_paper' : q < 0.84 ? 'queue_sniff' : 'queue_ahem', { x: pick.x, y: pick.y + (q < 0.4 ? 0 : 1.5), z: pick.z }, 1 + Math.random() * 0.6); this.wait = t + (4 + Math.random() * 11) * (1 - s.world.danger / 150); } // чем дольше стоим, тем нетерпеливее
     }
     if (this.pole && s.world.phase !== Phase.stop) this.pole = null;
     if (this.pole && t > this.needle && t > this.hush) { this.play('pole_waltz', this.pole); this.needle = t + 17 + Math.random() * 16; }

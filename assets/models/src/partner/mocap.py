@@ -93,11 +93,19 @@ def tool(r, fr, lo=.14, hi=.40, along=None):
         a = g + Y * k - el; a = a / np.linalg.norm(a); f = .3 * f + a      # кисть вокруг черенка идёт за предплечьем, иначе запястье ломается под прямым углом; в ладони он лежит наискось, до 30°
         c = float(np.clip(a @ Y, -.5, .5)); f = f - (f @ Y) * Y; f = f / np.linalg.norm(f) * np.sqrt(1 - c * c) + Y * c; Z = Y - (Y @ f) * f; Z /= np.linalg.norm(Z); q = mat2q(np.stack([f, Z, np.cross(f, Z)], 1) @ M0.T); w = g + Y * k - qrot(q, o["l"]); W = r.fk(p); sh = W["upperarm_l"][1]; r.ik(p, "upperarm_l", "forearm_l", "hand_l", w, el - (sh + w) / 2 + np.array([.15, -.10, 0]), end=q); W = r.fk(p); a = W["hand_l"][1] - W["forearm_l"][1]; bend.append(np.degrees(np.arccos(np.clip(a / np.linalg.norm(a) @ qrot(W["hand_l"][0], f_["l"]), -1, 1))))
     print("запястье левой, градусы: в среднем", round(np.mean(bend)), "до", round(max(bend))); return fr
+def soften(fr, k=.4):
+    """Смягчить самые резкие кадры петли: каждый чуть к середине соседей."""
+    f = fr[:-1]; L = len(f); out = [blend(f[i], blend(f[i - 1], f[(i + 1) % L], .5), k) for i in range(L)]; return out + [out[0].copy()]
 def close(fr, n=6):
-    """Свести конец с началом, чтобы петля не дёргалась."""
+    """Свести конец с началом, чтобы петля не дёргалась. Невязку подмешиваем поправкой, а не тянем к первому кадру: иначе движение у шва замирало и потом прыгало."""
     d = max(np.degrees(2 * np.arccos(min(1, abs(fr[0].get(b, ID) @ fr[-1].get(b, ID))))) for b in fr[0]); out = list(fr)
     if d > .5:
-        for i in range(n): out[-n + i] = blend(fr[-n + i], fr[0], ease((i + 1) / n))
+        a, b = fr[-1], fr[0]
+        for i in range(n):
+            e = ease((i + 1) / n); p = fr[-n + i].copy()
+            for k in {*a, *b}: p[k] = qmul(p.get(k, ID), slerp(ID, qmul(qinv(a.get(k, ID)), b.get(k, ID)), e))
+            for k in {*a.move, *b.move}: p.move[k] = np.asarray(p.move.get(k, (0, 0, 0)), float) + (np.asarray(b.move.get(k, (0, 0, 0)), float) - np.asarray(a.move.get(k, (0, 0, 0)), float)) * e
+            out[-n + i] = p
     out[-1] = fr[0].copy(); return out, d
 def pace(r, fr, fps=30):
     """Скорость шага, м/с: как быстро едет назад стопа, пока стоит на полу."""
@@ -112,6 +120,30 @@ def warp(fr, keys, fps=30):
     return out
 def frame(f, n): f = np.asarray(f, float); f = f / np.linalg.norm(f); n = np.asarray(n, float); n = n - (n @ f) * f; n = n / np.linalg.norm(n); return np.stack([f, n, np.cross(f, n)], 1)
 def hand0(r, s): f = r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]; return frame(f, (-(1 if s == "l" else -1) * .82, -.35, .10))      # покой кисти: куда пальцы, куда ладонь
+TIPS = ("hand", "fingers", "grip", "thumb")
+def width(r, p): W = r.fk(p); return max(abs(W[f"{b}_{s}"][1][0]) for b in TIPS for s in "lr"), max(abs(W[f"forearm_{s}"][1][0]) for s in "lr")
+def calmer(fr, k=.18):
+    """Мах рук слабее: каждый кадр чуть к тому же плечу через полшага. k .18 — остаётся 64 % размаха."""
+    f = fr[:-1]; L = len(f); src = [p.copy() for p in f]
+    for i, p in enumerate(f):
+        o = src[(i + L // 2) % L]
+        for s in "lr":
+            for b in ("upperarm", "forearm"): p[f"{b}_{s}"] = slerp(src[i][f"{b}_{s}"], o[f"{b}_{s}"], k)
+    return f + [f[0].copy()]
+def tuck(r, fr, most=.225, elbow=.235, loop=True, front=0.):
+    """Прижать руки: проход в вагоне узкий, кисть уходила в спинку лавки. Плечо, потом предплечье поворачиваем внутрь целиком, пока сустав не войдёт в предел (м от оси тела); запястье не трогаем. front — насколько теснее кисти, вынесенной вперёд: вполоборота она уходит вбок."""
+    from scipy.ndimage import gaussian_filter1d
+    f = fr[:-1] if loop else fr; Z = (0, 0, 1)
+    for s, x in (("l", 1), ("r", -1)):
+        for bone, par, ends, lim in ((f"upperarm_{s}", r.par[f"upperarm_{s}"], ("forearm",), elbow), (f"forearm_{s}", f"upperarm_{s}", TIPS, most)):
+            th = []
+            for p in f:
+                W = r.fk(p); o = W[bone][1]; V = [W[f"{b}_{s}"][1] - o for b in ends]; t = 0.; l_ = lim - front * float(np.clip((W[f"{ends[0]}_{s}"][1][2] - .06) / .16, 0, 1)) * (ends is TIPS)
+                while t < 60 and max(x * (o + qrot(qaxis(Z, -x * t), v))[0] for v in V) > l_: t += .5
+                th.append(t)
+            th = np.maximum(th, gaussian_filter1d(np.array(th), 1.5, mode="wrap" if loop else "nearest"))
+            for p, t in zip(f, gaussian_filter1d(th, .8, mode="wrap" if loop else "nearest")): W = r.fk(p); p[bone] = qmul(qinv(W[par][0]), qmul(qaxis(Z, -x * float(t)), W[bone][0]))
+    return f + [f[0].copy()] if loop else f
 def ease_hands(r, fr, k=.8, bend=.25, turn=-.35):
     """Спокойная кисть: продолжает предплечье, ладонь к бедру и чуть назад. k — насколько слушаться, bend — сколько оставить от сгиба запястья источника."""
     for p in fr:
@@ -136,7 +168,7 @@ def gait(r, a, b, u=.5):
     for i in range(N): out.append(blend(at(a, n[0], ph[0] + n[0] * i / N), at(b, n[1], ph[1] + n[1] * i / N), u))
     low = np.array([min(W[f"{b}_{s}"][1][1] - r.pos[f"{b}_{s}"][1] for b in ("foot", "toe") for s in "lr") for W in map(r.fk, out)]); from scipy.ndimage import gaussian_filter1d, minimum_filter1d; up = gaussian_filter1d(np.maximum(0, -minimum_filter1d(low, 3, mode="wrap")), 1., mode="wrap")
     for p, u_ in zip(out, up): p.move["hips"] = p.move["hips"] + [0, float(u_), 0]      # смешение опускает стопу в пол: приподнять таз ровно на столько
-    return out + [out[0].copy()]
+    return soften(out + [out[0].copy()])
 def cut(fr, least):
     """Кусок не короче least секунд, у которого конец ближе всего к началу: готовая петля из длинного движения."""
     B = sorted({b for p in fr for b in p}); Q = np.array([[p.get(b, ID) for b in B] for p in fr]); n = len(fr); best = (999., 0, n - 1)
