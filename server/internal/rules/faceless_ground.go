@@ -380,7 +380,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 	if m.ring {
 		keep = 6.5
 	}
-	if far > keep+3.5 {
+	if far > keep+3.5 || !m.ring && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ) { // near, but the way is by the door
 		if r.free(e, m, speed, dt) {
 			anim(e, proto.AnimGallop)
 			r.after(e, p, speed, dt)

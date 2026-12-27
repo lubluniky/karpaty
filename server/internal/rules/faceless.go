@@ -208,7 +208,7 @@ func (r *Rules) watched(e *game.Entity) (s sight) {
 		if d > 0.6 {
 			c = (dx*float32(sy) + dz*float32(cy)) / d
 		}
-		if c < 0.86 || d > 1.5 && !r.sees(p, e, d) { // half a radian to each side
+		if c < 0.86 || (d > 1.5 || p.Frame == 0 && e.Frame == 0) && !r.sees(p, e, d) { // half a radian to each side
 			continue
 		}
 		s.eyes++
@@ -231,7 +231,10 @@ func (r *Rules) sees(p *game.Player, e *game.Entity, d float32) bool {
 			}
 		}
 	}
-	return d < 3 || e.Frame != 0 || r.g.Sees(p.WX, p.WZ, e.WX, e.WZ)
+	if d < 3 && p.Frame == 0 && e.Frame == 0 { // a trunk does not hide one so near, a wall does
+		return !r.g.Walled(p.WX, p.WZ, e.WX, e.WZ)
+	}
+	return e.Frame != 0 || r.g.Sees(p.WX, p.WZ, e.WX, e.WZ)
 }
 
 // crosses: a car stands between two places on the ground.
@@ -446,6 +449,9 @@ func (r *Rules) lost(e *game.Entity) bool {
 func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s sight, dt float32) bool {
 	far := between(e, p.Entity) - e.R - p.R
 	level := e.WY-p.WY < 1.6 && p.WY-e.WY < 1.6
+	if far < d.Reach && e.Frame == 0 && p.Frame == 0 && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ) {
+		far = 1e3 // walls are thinner than an arm is long
+	}
 	if m.Wind > 0 {
 		e.State |= monWindup
 		r.look(e, p.WX, p.WZ)

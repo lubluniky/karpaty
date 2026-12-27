@@ -50,14 +50,17 @@ func TestWatcherWaitsForTheDark(t *testing.T) {
 		comes       bool
 	}{{"nobody looks", false, false, false, true}, {"one looks", true, false, false, true}, {"both look", true, true, false, false}, {"one has a light", true, false, true, false}} {
 		g, r, a, b := field(t, 3)
-		x, z := beside(g, 21, 1)
-		for k := float32(-8); k < 12 && (!g.Sees(a.WX, a.WZ, x, z) || !g.Sees(b.WX, b.WZ, x, z)); k++ {
-			x, z = beside(g, 21, k)
+		open := func(x, z float32) bool {
+			return g.Sees(a.WX, a.WZ, x, z) && g.Sees(b.WX, b.WZ, x, z) && min(hyp(a.WX-x, a.WZ-z), hyp(b.WX-x, b.WZ-z)) > 16.5 && hyp(a.WX-x, a.WZ-z) < 19.5 // the light reaches it
+		}
+		x, z := a.WX, a.WZ
+		for k := 0; k < 400 && !open(x, z); k++ {
+			x, z = beside(g, 18+float32(k%10), float32(k/10)-20)
 		}
 		e := r.appear(modeWatch, x, z)
 		hero(a).Off, hero(b).Off = !c.light, true
 		r.s.T = 600
-		if !g.Sees(a.WX, a.WZ, x, z) || !g.Sees(b.WX, b.WZ, x, z) {
+		if !open(x, z) {
 			t.Fatal("the test needs an open place")
 		}
 		d := between(e, a.Entity)
