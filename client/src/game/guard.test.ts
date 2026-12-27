@@ -10,7 +10,8 @@ function rig(over: Partial<Body> = {}) {
   const net = { state: { link: 'open', me: 1, entities: new Map([[1, {}]]) }, renew: () => log.push(`вход ${t}`) } as unknown as Net, e = { lost: false, torn: 0 };
   const g = new Guard(body, net, { reload: () => log.push(`страница ${t}`), now: () => t, store: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { box.set(k, v); } } });
   const run = (sec: number) => { const warn = console.warn; console.warn = (m: string) => { said.push(m); }; try { for (let i = 0; i < sec * 10; i++) { t = Math.round(t * 10 + 1) / 10; g.update(0.1, e); } } finally { console.warn = warn; } };
-  return { body, net, e, log, said, run };
+  const stall = (sec: number) => { t += sec; };
+  return { body, net, e, log, said, run, stall };
 }
 
 test('здоровую игру не трогает', () => { const r = rig(); r.run(60); assert.deepEqual(r.log, []); });
@@ -36,3 +37,4 @@ test('без здорового места входит заново', () => { c
 test('один упавший кадр не повод, шесть подряд повод', () => { const r = rig(); r.body.falls = 1; r.run(5); assert.equal(r.log.length, 0); r.body.falls = 6; r.run(1); assert.equal(r.log.length, 1); });
 test('нет связи или мира — это загрузка, а не поломка', () => { const r = rig(); r.body.placed = false; r.net.state.link = 'lost'; r.run(20); r.net.state.link = 'open'; r.body.world = null; r.run(20); assert.deepEqual(r.log, []); });
 test('видеокарта не вернулась: страница', () => { const r = rig(); r.e.lost = true; r.run(20); assert.equal(r.log.length, 0); r.run(6); assert.match(r.log[0]!, /^страница/); });
+test('две потери карты без кадров между ними не складываются в одну', () => { const r = rig(); r.e.lost = true; r.run(1); r.stall(30); r.run(20); assert.deepEqual(r.log, []); r.run(6); assert.match(r.log[0]!, /^страница/); });
