@@ -33,7 +33,7 @@ const HANGS = 8, ROOF = 16, INSIDE = 32;
 /** Откуда идёт холодный пар, когда безбілетник тает. */
 const COLD = ['hips', 'chest', 'forearm_l', 'forearm_r', 'calf_l', 'calf_r', 'neck'];
 const ramp = (a: number, b: number, x: number): number => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** Камера вплотную: от NIGH метров до оси тела фигура редеет сеткой, ближе WITHIN её нет, иначе видно полую оболочку. Тень рисует другой материал, она остаётся. */
+/** Камера вплотную: от NIGH метров до оси тела фигура редеет сеткой, ближе WITHIN её нет, иначе видно полую оболочку. Тень рисует другой материал, она остаётся. Чужим границы теснее (0,29 и 0,18): в ударе голова безбилетника в 0,32 м от глаз, и пропасть в этот миг он не должен. */
 const NIGH = 0.48, WITHIN = 0.3, A = new Vector3(), B = new Vector3(), C = new Vector3();
 /** Клип в смеси: from — вес в начале перехода. */
 interface Live { act: AnimationAction; from: number }
@@ -155,7 +155,7 @@ export class Actor implements MonsterView, PartnerView {
   private readonly vanish = (r: WebGLRenderer, _: Scene, eye: Camera): void => {
     const n = r.info.render.frame; if (n === this.seen) return; this.seen = n; const h = this.bones.get('hips'), t = this.head; C.setFromMatrixPosition(eye.matrixWorld);
     if (h && t) { A.setFromMatrixPosition(h.matrixWorld); B.setFromMatrixPosition(t.matrixWorld).sub(A); const k = C.sub(A).dot(B) / Math.max(1e-4, B.lengthSq()); C.addScaledVector(B, -Math.max(0, Math.min(1, k))); } else C.sub(A.setFromMatrixPosition(this.root.matrixWorld)).setY(0);
-    this.whole.value = ramp(WITHIN, NIGH, C.length());
+    const k = this.items ? 1 : 0.6; this.whole.value = ramp(WITHIN * k, NIGH * k, C.length());
   };
   private turn(dt: number): void {
     const h = this.head; if (!h || (!this.hasGaze && Math.abs(this.yaw) + Math.abs(this.pitch - this.tilt) < 1e-3 && this.tilt === 0)) return; let y = 0, p = this.tilt;
