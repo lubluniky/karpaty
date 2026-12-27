@@ -110,7 +110,7 @@ export function uniforms(own: Record<string, IUniform>): Record<string, IUniform
 export const GLSL = /* glsl */ `
 uniform sampler2D tNoise, tGround;
 uniform vec4 uMoon, uDawn, uRains;
-uniform vec4 uBeamPos[3], uBeamDir[3]; uniform vec3 uBeamColor[3], uOrigin; uniform mat4 uRoom[3];
+uniform vec4 uBeamPos[3], uBeamDir[3]; uniform vec4 uBeamColor[3]; uniform vec3 uOrigin; uniform mat4 uRoom[3];
 #ifndef USE_FOG
 uniform vec3 uFogA, uFogB;
 #endif
@@ -141,7 +141,7 @@ vec3 beamAt(vec3 p){
   vec3 c = vec3(0.);
   for (int i = 0; i < 3; i++) if (uBeamPos[i].w > 0.) {
     vec3 v = p - uBeamPos[i].xyz; float d = length(v), k = sat(1. - d / uBeamPos[i].w), e = uBeamDir[i].w;
-    c += uBeamColor[i] * smoothstep(e, mix(e, 1., .6), dot(v, uBeamDir[i].xyz) / max(d, .01)) * k * k / (1. + d * d * .05);
+    c += uBeamColor[i].rgb * smoothstep(e, mix(e, 1., .6), dot(v, uBeamDir[i].xyz) / max(d, .01)) * k * k / (1. + d * d * .05);
   }
   return c;
 }

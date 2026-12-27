@@ -122,17 +122,17 @@ void main(){
     vec3 o = eye - uBeamPos[i].xyz, D = uBeamDir[i].xyz; float c = uBeamDir[i].w, R = uBeamPos[i].w;
     float q = dot(o, v), e = q * q - dot(o, o) + R * R; if (e < 0.) continue;
     vec2 s = cone(o, v, D, c, min(len, -q + sqrt(e))); 
-    float face = dot(D, -v), glow = .16 + .10 * max(-face, 0.) + 1.1 * pow(max(face, 0.), 6.), L = 0.;
+    float face = dot(D, -v), glow = .15 + .02 * max(-face, 0.) + .62 * pow(max(face, 0.), 5.), L = 0.;
     for (int k = 0; k < uSteps; k++) {
       float x = (float(k) + j) / N, t = mix(s.x, s.y, x * x), w = 2. * x * (s.y - s.x) / N;
       vec3 p = o + v * t, wp = eye + v * t; float r = length(p), g = dot(p, D) / max(r, .01), fall = sat(1. - r / R);
       float dens = .16 + 2.1 * pow(smoothstep(.26, .76, ragged(wp * 1.9)), 1.4) * (.45 + uRains.w * .75);
       if (i == 0 && uShaded > .5 && r > .5) dens *= shadeAt(wp);
-      L += w * dens * (.25 * smoothstep(c, mix(c, 1., .6), g) + 1.3 * pow(smoothstep(c, 1., g), 2.4)) * fall * fall / (1. + r * .22 + r * r * .012) * outside(wp) * smoothstep(.15, 1.4, r);
+      L += w * dens * (.3 * smoothstep(c, 1., g) + 1.2 * pow(smoothstep(c, 1., g), 2.6)) * fall * fall / (1. + r * .22 + r * r * .012) * outside(wp) * smoothstep(.15, 1.4, r);
     }
     /* рассеянное вокруг самой фары */
     float bq = -dot(o, v), hq = sqrt(max(dot(o, o) - bq * bq, .02)), near = (atan((len - bq) / hq) + atan(bq / hq)) / hq * exp(-hq * .35);
-    S += uBeamColor[i] * uAir.y * (L * glow * (.35 + .65 * T) + near * .05 * smoothstep(1.5, 3.5, length(o)) * (.35 + max(face, 0.)));
+    S += uBeamColor[i].rgb * uAir.y * (L * glow * (.35 + .65 * T) + near * .045 * smoothstep(1.5, 3.5, length(o)) * (.35 + max(face, 0.)));
   }
   /* ореолы ламп: свет точки вдоль взгляда считается формулой */
   for (int i = 0; i < 3; i++) if (uLamp[i].w > 0.) {
@@ -143,7 +143,7 @@ void main(){
 }`;
 
 export function createAir(): Air {
-  const look = { mist: 0.16, beam: 0.0013, halo: 0.0016, tall: 2.4, shafts: true };
+  const look = { mist: 0.16, beam: 0.0008, halo: 0.0016, tall: 2.4, shafts: true };
   const own = {
     tDepth: { value: null as DepthTexture | null }, uProj: { value: new Matrix4() }, uEye: { value: new Matrix4() }, uNear: { value: new Vector2(0.1, 400) }, uAir: { value: new Vector4() }, uSteps: { value: 10 }, uGrain: { value: 0 }, tShade: { value: null as Texture | null }, uShade: { value: new Matrix4() }, uShaded: { value: 0 },
     uPuffPos: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPuffVel: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPuffShape: { value: [new Vector3(), new Vector3(), new Vector3()] },
