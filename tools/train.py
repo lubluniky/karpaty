@@ -63,8 +63,8 @@ def couple(d, base, riders):   # сливает подряд; кто не сце
         if r.returncode == 0: on.append(t)
         else: off.append((t, git('diff', '--name-only', '--diff-filter=U', cwd=d).split() or [r.stderr.strip()[:200]])); run('git', 'merge', '--abort', cwd=d)
     return git('rev-parse', 'HEAD', cwd=d), on, off
-def check(d, base, head, only=None):   # код и вывод; 9 — машин нет
-    p = parts(base, head) & (only or {'server', 'client'})
+def check(d, base, head, only=None):   # код и вывод; 9 — машин нет. base == head: проверяется сам main
+    p = set(only or ()) if base == head else parts(base, head) & (only or {'server', 'client'})
     if not p: return 0, 'только тексты, проверка не нужна'
     r = run('bash', '-c', f"{CHECK} {'' if len(p) == 2 else p.pop()}", cwd=d)
     return r.returncode, (r.stdout + r.stderr)[-6000:]
@@ -102,17 +102,23 @@ def train(riders):
     if code not in (0, 1):
         for t in on: t.done(9, f'машины для проверки не ответили (код {code}), повтори или tools/merge-old.sh\n{out[-1500:]}')
         return
-    if len(on) == 1: on[0].done(1, f'КРАСНО, в main не пошло\n{out}'); return
-    red('поезд', out); say(f'  красно за {time.time() - t0:.0f} с, проверяю каждую ветку отдельно')
-    sick = ({'server'} if 'ПЛОХО  go' in out else set()) | ({'client'} if re.search('ПЛОХО  (?!go)', out) else set())   # только упавшая половина
+    red('поезд' if len(on) > 1 else on[0].branch, out); say(f'  красно за {time.time() - t0:.0f} с, ' + ('проверяю каждую ветку отдельно' if len(on) > 1 else 'смотрю, не сам ли main'))
+    sick = ({'server'} if 'ПЛОХО  go' in out else set()) | ({'client'} if re.search('ПЛОХО  (?!go)', out) else set()) or {'server', 'client'}   # только упавшая половина
+    if len(on) == 1:
+        d1 = yard(1); couple(d1, base, []); ill = check(d1, base, base, sick)[0] == 1
+        on[0].done(1, ('Красный сам main, не твоя ветка: повтори, когда его починят' if ill else 'КРАСНО, в main не пошло') + f'\n{out}'); return
     def alone(n, t):
         h, ok, _ = couple(yard(n), base, [t])
         return check(yard(n), base, h, sick) if ok else (4, 'спор с main')
-    for n in range(1, len(on) + 1): yard(n)
-    with ThreadPoolExecutor(5) as ex: res = list(ex.map(alone, range(1, len(on) + 1), on))
+    for n in range(1, len(on) + 2): yard(n)
+    with ThreadPoolExecutor(6) as ex:
+        own = ex.submit(lambda n: (couple(yard(n), base, []), check(yard(n), base, base, sick))[1], len(on) + 1)   # а не сам ли main красный
+        res = list(ex.map(alone, range(1, len(on) + 1), on)); ill = own.result()[0] == 1
+    if ill: red('main', own.result()[1]); say(f'  сам main {base[:7]} красный: виноватых не ищу, едут те, с кем он зелёный')
     good = [t for t, (c, _) in zip(on, res) if c == 0]
     for t, (c, o) in zip(on, res):
-        if c == 1: red(t.branch, o); t.done(1, f'КРАСНО, в main не пошло\n{o}')
+        if c == 1 and ill and good: continue   # подождёт починенного main в очереди
+        if c == 1: red(t.branch, o); t.done(1, ('Красный сам main, не твоя ветка: повтори, когда его починят' if ill else 'КРАСНО, в main не пошло') + f'\n{o}')
     if len(good) == len(on):   # порознь хороши, вместе нет: едет первая половина, остальные следом
         say('  порознь зелёные, вместе красные: пополам'); train(on[:len(on) // 2])
     elif good: train(good)
