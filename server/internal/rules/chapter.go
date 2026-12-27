@@ -34,7 +34,7 @@ const (
 // crew is how many the steps for two have to wait for. A page that reloads is still here.
 func (r *Rules) crew() (n int) {
 	for _, p := range r.g.Players {
-		if p.Online || r.g.Now-hero(p).Seen < gone {
+		if r.expected(p) {
 			n++
 		}
 	}
@@ -141,7 +141,7 @@ func (r *Rules) finish(i int) {
 // up1: somebody who can do something looks at the screen.
 func (r *Rules) up1() bool {
 	for _, p := range r.g.Players {
-		if p.Online && !p.Loading {
+		if r.plays(p) {
 			return true
 		}
 	}
@@ -197,6 +197,7 @@ func (r *Rules) nudge(q *quest, s *questState) {
 		return
 	}
 	r.turnOf(q, s)
+	r.tip(&q.Steps[s.Step], s)
 	if s.Told == 0 && s.T > hintAt {
 		s.Told = 1
 		r.emit(ev{what: proto.WhatToast, key: "quest." + q.key + ".hint"})
@@ -205,6 +206,27 @@ func (r *Rules) nudge(q *quest, s *questState) {
 		s.Told++
 		if k := r.reminder(q, s); k != "" {
 			r.talker.push(r, talk{Key: k, Pri: 3, Name: "remind"})
+		}
+	}
+}
+
+// tip goes to each of them once: whoever holds no tool has something to do as well.
+func (r *Rules) tip(st *step, s *questState) {
+	if st.Tip == nil || s.T < 4 {
+		return
+	}
+	for _, p := range r.g.Players {
+		key := st.Tip.Without
+		if st.Tip.tool != 0 && count(p.Self.Slots, st.Tip.tool) > 0 {
+			key = st.Tip.With
+		}
+		if st.Tip.Outside != "" && p.Frame == 0 {
+			key = st.Tip.Outside
+		}
+		if id := "tip:" + key + strconv.Itoa(int(p.Hero)); key != "" && r.up(p) && !r.s.Fired[id] {
+			r.s.Fired[id] = true
+			r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: key})
+			r.log(id, p)
 		}
 	}
 }
@@ -223,9 +245,9 @@ func (r *Rules) turnOf(q *quest, s *questState) {
 	}
 	var yes, no *game.Player
 	for _, p := range r.g.Players {
-		if p.Online && did(p) {
+		if r.here(p) && did(p) {
 			yes = p
-		} else if p.Online {
+		} else if r.here(p) {
 			no = p
 		}
 	}
@@ -343,7 +365,16 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 		case "throttle":
 			return yes(r.s.Engine.Throttle > 0 || r.s.Engine.V > 0.2)
 		}
-		return bits.OnesCount8(r.s.Used[st.What])
+		n = bits.OnesCount8(r.s.Used[st.What])
+		if st.What == "radio" && n == 1 && st.N == 2 && s.Step > 0 && s.T > 12 {
+			// The cab is narrow: who stands at the radio may hide it. The one beside them is heard too.
+			for _, p := range r.g.Players {
+				if m := r.mate(p); m != nil && r.up(p) && r.up(m) && p.Frame == 1 && m.Frame == 1 {
+					return 2
+				}
+			}
+		}
+		return n
 	case "stoke":
 		return r.s.Stoked
 	case "pressure":
@@ -398,14 +429,10 @@ func (r *Rules) showQuests() {
 func (r *Rules) keepSafe() {
 	for _, p := range r.g.Players {
 		h := hero(p)
-		if !p.Online {
+		if !r.here(p) {
 			continue
 		}
-		// They come back to a place the train has long left.
-		if p.Frame == 0 && r.g.Now-h.Seen > 5 && r.fromTrain(p.Entity) > 40 {
-			r.seat(p)
-		}
-		h.Seen = r.g.Now
+		r.seen(p)
 		// One fell asleep on the ground and the other waits for them on the train.
 		if h.speed > 0.3 && h.Down == 0 || r.g.Now-h.acted < 20 || p.Frame != 0 {
 			h.idle = 0

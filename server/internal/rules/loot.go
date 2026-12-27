@@ -77,7 +77,7 @@ func (r *Rules) spent(item uint16) (n int) {
 // owned is how many of an item both have: in the bags and the boxes of the train.
 func (r *Rules) owned(item uint16) (n int) {
 	for _, p := range r.g.Players {
-		if p.Online || r.online() == 0 {
+		if r.expected(p) || r.online() == 0 {
 			n += count(p.Self.Slots, item)
 		}
 	}
@@ -165,7 +165,7 @@ func (r *Rules) take(p *game.Player, e *game.Entity) bool {
 		r.fail(p, "far")
 		return false
 	}
-	if f := loot(e).For; f != 0 && f != p.Hero+1 && r.online() > 1 {
+	if f := loot(e).For; f != 0 && f != p.Hero+1 && r.crew() > 1 && len(r.g.Players) > 1 {
 		r.fail(p, "not_yours")
 		return false
 	}

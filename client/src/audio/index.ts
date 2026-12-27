@@ -24,7 +24,7 @@ let ctx: AudioContext | null = null, bank: Bank | null = null, bankWait: Promise
 const files = new Map<string, Loaded>(), wanted = new Set<string>();
 const me = { x: 0, y: 0, z: 0, sin: 0, cos: 1 };
 /** Чего хочет игра. Сглаживает движок. */
-const want: Record<string, number> = { ride: 0, inside: 0, cab: 0, tunnel: 0, bridge: 0, danger: 0, night: 1, storm: 0 };
+const want: Record<string, number> = { ride: 0, inside: 0, cab: 0, tunnel: 0, bridge: 0, danger: 0, night: 1, storm: 0, viaduct: 0, hush: 0, snow: 0 };
 const now_: Record<string, number> = { ...want };
 const vol = { sound: 1, music: 1 };
 
@@ -138,7 +138,7 @@ const L = {
   roll: new Loop('train.roll', 'world'), rollIn: new Loop('train.roll.in', 'near'), bridge: new Loop('train.bridge', 'world'), body: new Loop('train.body', 'near', 0.5), brake: new Loop('train.brake', 'world', 0.12),
   run: new Loop('loco.run', 'world'), drift: new Loop('loco.drift', 'world'), idle: new Loop('steam.idle', 'world'), fire: new Loop('fire.roar', 'world', 0.4), fireIn: new Loop('fire.roar', 'near', 0.4),
   wind: new Loop('amb.wind', 'amb', 1.2), drops: new Loop('amb.drops', 'amb', 1.6), rush: new Loop('amb.rush', 'amb', 0.5), rain: new Loop('amb.rain', 'amb', 1.5),
-  ghost: new Loop('ghost.breath', 'near', 0.5), emptyIn: new Loop('empty.in', 'world', 0.09), emptyOut: new Loop('empty.out', 'world', 0.09), dread: new Loop('dread.low', 'music', 1.8), heart: new Loop('body.heart', 'voice', 0.6),
+  ghost: new Loop('ghost.breath', 'near', 0.5), wheels: new Loop('empty.wheels', 'near', 0.5), viaduct: new Loop('amb.viaduct', 'amb', 1.2), emptyIn: new Loop('empty.in', 'world', 0.09), emptyOut: new Loop('empty.out', 'world', 0.09), dread: new Loop('dread.low', 'music', 1.8), heart: new Loop('body.heart', 'voice', 0.6),
 };
 const own = Object.values(L), extra: Loop[] = [];
 
@@ -195,7 +195,7 @@ function train(t: number, dt: number): void {
 let scatter = 0, stepAt = 0, tired = 0, puffAt = 0;
 function mood(t: number, dt: number): void {
   const out = 1 - now_.inside!, still = 1 - clamp(now_.ride! * 5), since = t - T.stopAt, d = now_.danger!, hush = 1 - 0.75 * soft((d - 0.35) / 0.5);
-  L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm!);
+  L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm! * (1 - now_.snow!)); L.viaduct.gain(now_.viaduct! * 0.9);
   L.rush.gain(out * Math.pow(now_.ride!, 1.5) * (1 - now_.cab! * 0.6)).rate(0.85 + now_.ride! * 0.3);
   L.dread.gain(soft((d - 0.15) / 0.7) * 0.9); L.heart.gain(soft((d - 0.6) / 0.35) * 0.9).rate(0.85 + clamp((d - 0.6) / 0.4) * 0.45);
   if (still > 0.7 && since > 14 && d < 0.55) {
@@ -238,11 +238,12 @@ let before = 0, opened = 0; const goal = { lp: 0, wg: 0, amb: 0, ag: 0, duck: 0,
 function to(p: AudioParam, k: keyof typeof goal, v: number, t: number, tau: number): void { if (Math.abs(goal[k] - v) > 0.01 * Math.max(Math.abs(v), 0.05)) { goal[k] = v; p.setTargetAtTime(v, t, tau); } }
 function tick(): void {
   if (!ctx || !G || (ctx.state !== 'running' && !filming)) return; const t = ctx.currentTime, dt = Math.min(0.2, t - before); if (dt < 0.012) return; before = t;
-  for (const k in want) { const w = want[k]!, s = k === 'ride' ? 12 : k === 'danger' ? 1.5 : 6; now_[k]! += (w - now_[k]!) * (1 - Math.exp(-s * dt)); if (Math.abs(w - now_[k]!) < 0.002) now_[k] = w; }
+  for (const k in want) { const w = want[k]!, s = k === 'ride' ? 12 : k === 'danger' ? 1.5 : k === 'hush' ? 1.4 : 6; now_[k]! += (w - now_[k]!) * (1 - Math.exp(-s * dt)); if (Math.abs(w - now_[k]!) < 0.002) now_[k] = w; }
   const i = now_.inside!, cab = now_.cab!, open = soft((opened - t) / 1.2), shut = i * (1 - open * 0.7);
   // Стены вагона держат верх: снаружи остаются гул и удары. Открыли дверь — мир ворвался.
-  to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); to(G.worldG.gain, 'wg', 1 - shut * 0.35 - cab * 0.1, t, 0.1);
-  to(G.ambLp.frequency, 'amb', 18000 * Math.pow(620 / 18000, shut) * (1 - cab * 0.5), t, 0.1); to(G.bus.amb.gain, 'ag', 1 - shut * 0.45, t, 0.12);
+  to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); const still = 1 - now_.hush! * 0.97; // тишина по просьбе сюжета: поезд и лес уходят, остаются голос и то, что рядом
+  to(G.worldG.gain, 'wg', (1 - shut * 0.35 - cab * 0.1) * still, t, 0.1);
+  to(G.ambLp.frequency, 'amb', 18000 * Math.pow(620 / 18000, shut) * (1 - cab * 0.5), t, 0.1); to(G.bus.amb.gain, 'ag', (1 - shut * 0.45) * (0.12 + 0.88 * still), t, 0.12);
   to(G.duck.gain, 'duck', t < sayEnd ? 0.56 : 1, t, t < sayEnd ? 0.1 : 0.45); to(G.room.gain, 'room', clamp(i * 0.55 + cab * 0.3), t, 0.15); to(G.forest.gain, 'forest', 0.7 - 0.4 * now_.ride!, t, 0.3); to(G.tunnel.gain, 'tun', now_.tunnel! * 0.6, t, 0.25);
   if (now_.tunnel! > 0.01 !== inTunnel) { inTunnel = !inTunnel; for (const b of [G.bus.world, G.bus.near]) if (inTunnel) b.connect(G.tunnel); else b.disconnect(G.tunnel); }
   train(t, dt); mood(t, dt); talk(t);
@@ -267,18 +268,18 @@ async function load(groups: string[]): Promise<void> {
   }
 }
 // Нужны всегда; остальные группы живут в памяти только в своей главе.
-const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 3: ['ctl'], 4: ['empty'] };
+const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 2: ['ch2'], 3: ['ctl'], 4: ['empty', 'ch4'], 5: ['ch5'] };
 async function preload(chapter: number): Promise<void> {
-  const b = await getBank(); if (!b) return; const need = CHAPTER[chapter] ?? [];
+  want.snow = now_.snow = chapter === 4 ? 1 : 0; const b = await getBank(); if (!b) return; const need = CHAPTER[chapter] ?? [];
   for (const [k, f] of Object.entries(b.files)) if (!GROUPS.includes(f.group) && !need.includes(f.group) && files.delete(k)) wanted.delete(k); // то, что ещё звучит, доиграет: источник держит свой буфер
   await load(need); const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
   let i = 0; const run = async (): Promise<void> => { while (i < keys.length) { const k = keys[i++]!; if (filming) await decodeLine(k); else await fetchLine(k); } }; await Promise.all([run(), run(), run()]);
 }
 
-let all: Promise<void> | null = null;
+let all: Promise<void> | null = null, themeId = 0, tune: { s: AudioBufferSourceNode; g: GainNode } | null = null;
 const wake = (): void => { if (ctx && !filming && ctx.state !== 'running' && !document.hidden) void ctx.resume().catch(() => undefined); };
 
-const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof']);
+const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof', 'step_snow']);
 export const audio = {
   /** Зовётся из касания: до него Safari молчит. */
   unlock(): void {
@@ -297,6 +298,7 @@ export const audio = {
   play(name: string, pos?: Vector3 | P3, volume = 1): void {
     if (!ctx || !bank) return; const t = ctx.currentTime;
     if (name === 'rail_joint') { joint(volume); return; }
+    if (now_.snow! > 0.5 && (name === 'step_forest' || name === 'step_gravel')) name = 'step_snow';
     const say = name in bank.voice ? name : `${name}@0` in bank.voice ? `${name}@${Math.random() < 0.5 && `${name}@1` in bank.voice ? 1 : 0}` : '';
     if (say) { speak(say, pos ? { x: pos.x, y: pos.y, z: pos.z } : null); return; }
     if (DOORS.has(name)) opened = t + 1.5;
@@ -305,7 +307,7 @@ export const audio = {
     const ls = NAMES[name]; if (!ls) { shot(name, { pos: p, gain: volume }); return; }
     for (const [id, g, wait = 0] of ls) shot(id, { pos: p, gain: g * volume, at: t + wait, bus: near ? 'near' : undefined });
   },
-  /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, night, storm. */
+  /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, viaduct, storm, snow (шаги по снегу; preload(4) включает сам) и hush (1 — почти полная тишина вокруг). */
   scene(name: string | Record<string, number>, amount = 1): void {
     if (typeof name === 'string') { want[name] = amount; now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
   },
@@ -322,6 +324,19 @@ export const audio = {
     const i = L.emptyIn, o = L.emptyOut; if (!pos) { i.gain(0); o.gain(0); return; }
     const f = phase - Math.floor(phase), b = clamp(f / 0.34), a = clamp((f - 0.34) / 0.66), dn = Math.sin(Math.PI * Math.pow(b, 0.7)), up = Math.sin(Math.PI * Math.pow(a, 1.25));
     i.move(pos.x, pos.y, pos.z).gain(up * up).rate(0.9 + 0.16 * a); o.move(pos.x, pos.y, pos.z).gain(dn * dn).rate(1.06 - 0.2 * b);
+  },
+  /** Второй ритм колёс за хвостом. Метры — Value у deadtrain: 60 едва слышно, 25 уже не спутаешь, 5 в полный рост. null — никого. */
+  chase(pos: P3 | null, metres = 60): void {
+    const w = L.wheels; if (!pos) { w.gain(0); return; } const dx = pos.x - me.x, dz = pos.z - me.z, d = Math.hypot(dx, dz) || 1, near = Math.min(d, 7);
+    w.move(me.x + dx / d * near, me.y - 1, me.z + dz / d * near).gain(1.25 * Math.pow(clamp(1 - metres / 66), 0.8)).rate(clamp(Math.abs(T.v) / 9, 0.62, 1.5));
+  },
+  /** Тема из трёх нот. open — меню и конец главы, без последней ноты; end — только конец игры; null — тихо увести. */
+  theme(which: 'open' | 'end' | null): void {
+    const mine = ++themeId; if (ctx && tune) { const { s, g } = tune; g.gain.setTargetAtTime(0, ctx.currentTime, 0.5); s.stop(ctx.currentTime + 3); tune = null; } if (!which) return;
+    void getBank().then(() => thaw(`theme.${which}.0`)).then((b) => {
+      const c = bank?.sounds[`theme.${which}`]; if (!b || !c?.v || !ctx || !G || mine !== themeId) return; const s = ctx.createBufferSource(), g = ctx.createGain(), [a, d] = c.v[0]!;
+      s.buffer = b.buf; g.gain.value = c.g; s.connect(g).connect(G.bus.music); s.start(ctx.currentTime, a + b.off, d); s.onended = () => { g.disconnect(); if (tune?.s === s) tune = null; }; tune = { s, g };
+    });
   },
   loop(id: string, pos?: P3, k = 1, bus: Bus = pos ? 'world' : 'near'): LoopHandle {
     const l = new Loop(id, bus); if (pos) l.move(pos.x, pos.y, pos.z); l.gain(k); extra.push(l);

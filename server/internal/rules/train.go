@@ -363,6 +363,10 @@ func (r *Rules) lever(p *game.Player, do uint8, n int) {
 		e.Brake = v
 		if v > 0 {
 			e.Throttle = 0
+		} else if e.Hand && e.V < 0.1 && e.Pressure >= r.d.train.Boiler.DepartAt {
+			// They look for the hand brake and find this one: say where the other is.
+			r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: "fail.handbrake"})
+			r.log("wrong_brake", p)
 		}
 		r.touched(r.d.brake, p)
 	} else {
@@ -441,7 +445,7 @@ func (r *Rules) drive(dt float32) {
 	e.step(&r.d.train.Boiler, r.d.train.MaxSpeed, clamp((a[1]-b[1])/4, -0.03, 0.03), r.wall(), dt)
 	if e.V > 0.3 {
 		for _, p := range r.g.Players { // nobody is left behind
-			if p.Online && p.Frame == 0 && hyp(p.WX-r.g.Pose[2].X, p.WZ-r.g.Pose[2].Z) > 35 {
+			if r.here(p) && p.Frame == 0 && hyp(p.WX-r.g.Pose[2].X, p.WZ-r.g.Pose[2].Z) > 35 {
 				e.Throttle, e.Brake = 0, 100
 				r.vira("left_one", p)
 			}
@@ -472,7 +476,9 @@ func (r *Rules) drive(dt float32) {
 		}
 	}
 	if r.s.Phase != proto.PhaseArrive {
-		if e.Fire < 12 && (e.V > 0.5 || r.s.Stoked > 0) {
+		// On the way with the throttle open the steam holds only from a fire of 65: say so before they crawl.
+		spent := e.V > 0.5 && e.Throttle > 0 && e.Pressure < 25 && e.Fire < 60
+		if spent || e.Fire < 12 && (e.V > 0.5 || r.s.Stoked > 0) {
 			r.vira("low_fire", nil)
 		}
 		if e.Water < 15 {

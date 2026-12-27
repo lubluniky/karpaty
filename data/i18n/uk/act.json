@@ -1,13 +1,17 @@
 {
  "act.chop": "Рубати",
+ "act.chop.hold": "Рубати: тримай",
+ "act.chop.far": "Рубати: підійди ближче",
  "act.pry": "Відірвати",
  "act.gather": "Зібрати",
  "act.pick": "Підняти",
  "act.stoke": "Підкинути в топку",
  "act.throttle": "Дати хід",
  "act.throttle.off": "Прибрати хід",
- "act.brake": "Гальмо",
- "act.brake.off": "Відпустити гальмо",
+ "act.brake": "Гальмо паровоза",
+ "act.brake.off": "Відпустити гальмо паровоза",
+ "act.handbrake": "Затягнути ручне гальмо",
+ "act.handbrake.off": "Відпустити ручне гальмо",
  "act.whistle": "Гудок",
  "act.radio": "Рація",
  "act.door.open": "Відчинити",
@@ -15,7 +19,7 @@
  "act.open": "Відкрити",
  "act.sit": "Сісти",
  "act.use": "Оглянути",
- "act.revive": "Підвести",
+ "act.revive": "Тримай, щоб підняти",
  "act.attack": "Удар",
  "act.board": "На підніжку",
  "act.alight": "Зійти",
@@ -32,5 +36,8 @@
  "ui.radio.speaker": "Гучномовець",
  "ui.radio.passenger": "…",
  "ui.radio.": "",
- "act.plank": "Напиляти дощок"
+ "act.plank": "Напиляти дощок",
+ "act.crank": "Крутити",
+ "act.fit": "Поставити рукоять",
+ "act.mend": "Полагодити рукоять"
 }

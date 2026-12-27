@@ -15,7 +15,7 @@ def walk(R, stoop=0., look=0.):
             w = (u + o) % 1; D = .62
             if w < D: ft.append(.42 - w * STRIDE); lift.append((0., 0.))
             else: s = (w - D) / (1 - D); ft.append(.42 - D * STRIDE + D * STRIDE * ez(s)); lift.append((.055 * np.sin(np.pi * s), 22 * np.sin(np.pi * s) * (1 - s) - 10 * s * np.sin(np.pi * s)))
-        sway = .022 * np.sin(TAU * (u - .06)); p = body(R, drop=.13 + .012 * np.cos(2 * TAU * u) + .16 * stoop, side=sway, lean=14 + 24 * stoop + 8 * abs(look))
+        sway = .022 * np.sin(TAU * (u - .06)); p = body(R, drop=.13 + .012 * np.cos(2 * TAU * u) + .24 * stoop, side=sway, lean=14 + 30 * stoop + 8 * abs(look))
         for s, x, z, (up, pi) in zip("lr", (.10, -.10), ft, lift): foot(R, p, s, x, z, 6 if s == "l" else -6, up, pi)
         cloak(R, p); face(R, p, (-.06 + .9 * look, -.40 - .35 * abs(look), 1 - .45 * abs(look)), (52 + 2 * np.sin(TAU * u)) * (1 - .4 * stoop) * (1 - .35 * abs(look)) * (-1 if look > 0 else 1), .45)
         def reach(u0, z0, d):           # рука: держит спинку, потом переносится на следующую
@@ -67,4 +67,5 @@ def door_(R):
 T_ = STRIDE / PACE; STEP = {"step": [0., T_ / 2], "grab": [0., round(.25 * T_, 3)]}
 CLIPS = {"idle": (12., idle, {}, 1), "walk": (T_, walk, STEP, 1), "leave": (T_, lambda R: walk(R, 1.), STEP, 1), "pass": (T_, lambda R: walk(R, 0., 1.), STEP, 1), "pass_r": (T_, lambda R: walk(R, 0., -1.), STEP, 1), "door": (5., door_, {}, 1), "stare": (1.6, stare, {"turn": .18}, 0), "special": (1.4, special, {"hit": HIT}, 0), "half": (1.6, half, {"stop": .62}, 0), "attack": (1.4, attack, {"hit": .4}, 0), "peek": (7., peek, {}, 0), "point": (6., point, {}, 0)}
 def add(M):
-    for n, (d, fn, ev, lp) in CLIPS.items(): M.clip(n, d, fn(M.rig), events=ev, loop=bool(lp))
+    from kontroler.hi import delt
+    for n, (d, fn, ev, lp) in CLIPS.items(): M.clip(n, d, (lambda f: lambda t: delt(M.rig, f(t)))(fn(M.rig)), events=ev, loop=bool(lp))

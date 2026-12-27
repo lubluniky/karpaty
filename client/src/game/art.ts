@@ -21,11 +21,13 @@ export interface Art {
   initArt(o: { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }): void | Promise<void>;
   preloadArt(kinds: string[]): Promise<unknown>;
   createTrain(): TrainView;
-  createHands(): HandsView;
+  /** Рукав того же цвета, что своя куртка. */
+  createHands(jacket?: 'mustard' | 'navy'): HandsView;
   /** Куртка и фигура выбираются порознь. */
   createPartner(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView;
   createMonster(kind: string): MonsterView;
   createProp(kind: string, variant?: number): PropView;
+  /** Есть ли настоящая модель: «props/fallen_tree». */ real?(id: string): boolean;
   fx: Fx;
   updateArt(dt: number, camera: Camera): void;
 }

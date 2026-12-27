@@ -3,7 +3,7 @@ import { Color, Object3D, Vector3 } from 'three';
 import type { Engine, Room } from '../engine/types.ts';
 import type { ReplicatedState } from '../net/types.ts';
 import { Weather } from '../net/proto.gen.ts';
-import { createGlass, panesOf, type Glass, type Pane } from '../world/glass/index.ts';
+import { createGlass, frontGlass, panesOf, type Glass, type Pane } from '../world/glass/index.ts';
 import type { Art, PropView, TrainView } from './art.ts';
 import { clamp, ease } from './math.ts';
 import { shared } from '../engine/shared.ts';
@@ -39,6 +39,15 @@ export class Rolling {
       const d = car(f)!; for (const r of d.rooms) if (r.roofed && r.z[1] - r.z[0] > 1.5) { const q: Room = { object: g, min: new Vector3(-d.half, d.floor - 0.1, r.z[0] - 0.08), max: new Vector3(d.half, d.roof, r.z[1] + 0.08), sky: new Color(f === 1 ? '#5a3a24' : '#6b5038'), ground: new Color('#1d130c'), power: f === 1 ? 0.16 : 0.25, glow: engine.glow(d.id) }; this.rooms.push(q); engine.room(q); const w = this.glass.find((x) => x.f === f); if (w) this.saloons.set(f, new Saloon(engine, art, f, d, g, u!, q, w.g, w.panes)); }
     }
   }
+  /** Мокрое стекло передних окон кабины. Деталь glass.front есть только в модели паровоза: у болванки окна останутся сухими. */
+  private front(): void {
+    const u = this.view.units[0], d = car(1)!, r = d.rooms.find((q) => q.roofed); if (!u || !r || this.glass.some((w) => w.f === 1)) return;
+    const w = frontGlass(u, new Vector3(r.x[0], d.floor, r.z[0]), new Vector3(r.x[1], d.roof, r.z[1]), this.engine.quality); if (!w) return;
+    this.glass.push({ f: 1, ...w }); this.todo.push(() => { // в отражении только кабина: без героя, вагонов и леса
+      const e = this.engine, off = [...e.world.children, ...e.scene.children, ...this.groups[1]!.children].filter((o) => o !== this.groups[1] && o !== u && o !== e.world && o.visible && !(o as { isLight?: boolean }).isLight);
+      for (const o of off) o.visible = false; w.g.shoot(e.renderer, e.scene); for (const o of off) o.visible = true;
+    });
+  }
   update(dt: number, s: ReplicatedState): void {
     const q = s.train, v = q.v, k = clamp(Math.abs(v) / 14, 0, 1); this.t += dt;
     // Рывок состава, когда трогается или тормозит.
@@ -61,7 +70,7 @@ export class Rolling {
   }
   /** Салоны для отражений в окнах: один раз, когда поезд стоит на месте и лампы горят. */
   /** Снять отражения вагонов: по шагу за кадр. */
-  shoot(): void { this.todo.length = 0; for (const w of this.saloons.values()) this.todo.push(...w.shoot()); }
+  shoot(): void { this.todo.length = 0; for (const w of this.saloons.values()) this.todo.push(...w.shoot()); this.todo.push(() => this.front()); }
   /** Лампа вагона f: яркость 0–1 ведёт и карту света, и отражения. */
   lamp(f: number, no: number, k: number): void { this.view.setLamp(f - 1, no, k); this.saloons.get(f)?.lamp(no, k); }
   /** Окно вагона f рядом с точкой: разбито, заколочено; wear — насколько щит уже расшатан, 0–1. Щит ставим изнутри, модель смотрит +Z в салон. */

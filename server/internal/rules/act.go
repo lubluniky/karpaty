@@ -10,11 +10,8 @@ import (
 // Act is what a player wants. Everything is checked here.
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
-	p.Loading = false                                            // who presses a button sees the game
-	if on := a.Do == proto.DoPause && a.N != 0; on != h.paused { // who does anything else is back
-		h.paused = on
-		r.still()
-	}
+	p.Loading = false                            // who presses a button sees the game
+	p.Paused = a.Do == proto.DoPause && a.N != 0 // who does anything else is back
 	if a.Do == proto.DoPause {
 		return
 	}
@@ -720,10 +717,10 @@ func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 	}
 	r.emit(ev{what: proto.WhatBroke, src: p.ID, dst: r.tree.ID, typ: r.tree.Type, x: r.tree.WX, z: r.tree.WZ})
 	r.trunk(r.tree.WX, r.tree.WZ, 1)
-	r.g.Remove(r.tree)
+	r.tree.HP, r.tree.R = 0, 0 // two halves lie on both sides of the rails
 	r.tree = nil
 	for _, o := range r.g.Players {
-		if o.Online && hero(o).hands.what == proto.DoWork {
+		if r.here(o) && hero(o).hands.what == proto.DoWork {
 			hero(o).hands = hands{}
 			r.gain(o, r.d.wood, 4)
 		}
