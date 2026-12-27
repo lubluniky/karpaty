@@ -1,0 +1,3 @@
+# Листы спектрограмм параллельно: sheets.sh имя=id,id имя2=id …
+cd "$(dirname "$0")"; . /tmp/a/.venv/bin/activate; export OUT=${OUT:-/tmp/a/out} MPLCONFIGDIR=/tmp/a/mpl; mkdir -p ~/look "$OUT/look"
+for a in "$@"; do python look.py "$OUT/look/${a%%=*}.png" $(echo "${a#*=}" | tr , ' ') & done; wait
