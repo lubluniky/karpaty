@@ -69,7 +69,9 @@ function fight(foe: { x: number; y: number; z: number; name?: string; anim?: num
   const eyes = { pos: new Vector3(0, 1.6, 0), dir: new Vector3(0, o.pitch ?? -0.3, 1).normalize() } as unknown as Eyes, world = { nearestObject: () => -1 } as unknown as World;
   const run = (sec: number, use = false): Say => { (it as { use: boolean }).use = use; for (let i = 0; i < sec * 60; i++) reach.update(1 / 60, it, h, eyes, world, poses); return says.at(-1)!; };
   const beat = () => { reach.touchy = true; (it as { attack: boolean }).attack = true; run(0.2); return aims.length > 0; };
-  return { run, acts, hops, him, list, beat };
+  /** Палец на кнопке: сколько держит и на сколько за кадр уводит взгляд. */
+  const thumb = (sec: number, turn: number, v: number, touchy = true): number => { reach.touchy = touchy; Object.assign(net.state.train, { v, throttle: v ? 100 : 0 }); const n = hops.length; Object.assign(it, { lookX: turn, lookY: 0 }); run(sec, true); Object.assign(it, { lookX: 0 }); run(0.2); return hops.length - n; };
+  return { run, acts, hops, him, list, beat, thumb };
 }
 test('чужой перед глазами: кнопка одна, «Удар», и бьёт, а не открывает дверь и не сводит со ступеней', () => {
   for (const o of [{ door: true }, { step: true }]) for (const at of [{ x: 0, y: 0, z: 1.2 }, { x: 0.3, y: 0, z: 2.3 }, { x: 0, y: -1.05, z: 1.5 }]) {
@@ -81,6 +83,12 @@ test('чужой сбоку, за спиной или далеко: дверь �
 });
 test('упал: полсекунды тихо, чтобы нажатие вдогонку не вывело наружу, потом снова дверь', () => {
   const f = fight({ x: 0, y: 0, z: 1.2 }, { step: true }); f.run(0.1); (f.him as { anim: number }).anim = Anim.die; f.run(0.1, true); assert.equal(f.hops.length, 0); f.run(0.1); assert.equal(key(f.run(0.6)), 'act.alight'); f.run(0.1, true); assert.equal(f.hops.length, 1);
+});
+test('с идущего поезда палец сводит касанием, а взмах, начатый на кнопке, только поворачивает', () => {
+  const f = fight(null, { step: true }); f.run(0.1);
+  assert.equal(f.thumb(0.02, 0, 3), 1, 'короткое касание'); f.run(0.5); assert.equal(f.thumb(0.15, 0.003, 3), 1, 'палец дрогнул'); f.run(0.5); assert.equal(f.thumb(1, 0, 3), 1, 'подержал и отпустил'); f.run(0.5);
+  assert.equal(f.thumb(0.15, 0.14, 3), 0, 'взмах'); f.run(0.5); assert.equal(f.thumb(0.7, 0.02, 0.1), 0, 'медленный взмах, поезд только тронулся'); f.run(0.5);
+  assert.equal(f.thumb(0.15, 0.14, 0), 1, 'на стоянке как раньше'); f.run(0.5); assert.equal(f.thumb(0.15, 0.14, 3, false), 1, 'клавиша взгляда не ждёт');
 });
 test('кого не убить, того бить не зовём', () => { assert.equal(key(fight({ x: 0, y: 0, z: 1.5, name: 'controller' }, { door: true }).run(0.1)), 'act.door.open'); });
 test('в проёме рубки сход важнее плаката на дальней стене, а вплотную плакат читают', () => { const at = { frame: 1, step: true }; assert.equal(key(look({ prop: 'note' }, 2, [], at)), 'act.alight'); assert.equal(key(look({ prop: 'note' }, 1, [], at)), 'act.use'); });
