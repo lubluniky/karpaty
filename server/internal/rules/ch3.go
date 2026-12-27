@@ -36,7 +36,8 @@ type ch3Def struct {
 		Item, Point string
 		Y           float32
 		Sconce      [2]float32 // where it goes: the dead one by the table, x and z in car 2
-		Guests      []string // points where they come from
+		Guests      []string   // points where they come from
+		After       float64    // seconds between them: both at once is too much for one who carries it alone
 	}
 }
 
@@ -56,20 +57,22 @@ const (
 
 type ch3 struct {
 	plain
-	r      *Rules
-	d      ch3Def
-	s      *ch3State
-	item   uint16
-	typ    uint16
-	him    *game.Entity
-	mirror *game.Entity
-	show   float32 // seconds of the picture
-	blind  float32 // since somebody looked
-	step   float32 // since his last step and click
-	click  float32
-	seen   []seen
-	glow   float32 // seconds since he is gone: the light comes back
-	right  uint16  // 1: those he passed by sat at his right, x < 0
+	r       *Rules
+	d       ch3Def
+	s       *ch3State
+	item    uint16
+	guests  []string // still to come for the lamp
+	guestAt float64
+	typ     uint16
+	him     *game.Entity
+	mirror  *game.Entity
+	show    float32 // seconds of the picture
+	blind   float32 // since somebody looked
+	step    float32 // since his last step and click
+	click   float32
+	seen    []seen
+	glow    float32 // seconds since he is gone: the light comes back
+	right   uint16  // 1: those he passed by sat at his right, x < 0
 }
 
 func (c *ch3) start() {
@@ -143,6 +146,7 @@ func (c *ch3) restart() {
 	}
 	c.drop()
 	c.lamps(9)
+	c.guests = nil
 }
 
 func (c *ch3) tick(dt float32) {
@@ -248,11 +252,13 @@ func (c *ch3) lamp() {
 		if r.power() < 0.75 {
 			n = (n + 1) / 2
 		}
-		for _, name := range c.d.Lamp.Guests[:n] {
-			if x, z, _, ok := r.spotOf(name); ok {
-				r.appear(modeCome, x, z)
-			}
+		c.guests = c.d.Lamp.Guests[:n]
+	}
+	if len(c.guests) > 0 && r.g.Now >= c.guestAt && !c.s.Lit {
+		if x, z, _, ok := r.spotOf(c.guests[0]); ok {
+			r.appear(modeCome, x, z)
 		}
+		c.guests, c.guestAt = c.guests[1:], r.g.Now+c.d.Lamp.After
 	}
 }
 
