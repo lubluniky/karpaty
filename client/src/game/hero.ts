@@ -29,7 +29,7 @@ export class Hero {
   thud = 0;
   /** Прыжок на подножку, лестница, переход через сцепку: 0–1 или −1. */
   hop = -1; private hopTime = 0.5; private hopKind: HopKind = 'board'; private readonly from: V3 = { x: 0, y: 0, z: 0 }; private readonly goal: V3 = { x: 0, y: 0, z: 0 }; private arc = 0; private goalRoof = false; private was = 0;
-  private leanOut = 0; private ground = 0;
+  private leanOut = 0; private edge = 0; private ground = 0;
   readonly leap: Leap = { kind: 'board', frame: 0, x: 0, y: 0, z: 0, roof: false }; canLeap = false;
   private busyLeft = 0; private busyAnim = 0; private slow = 1;
   private readonly to = { x: 0, z: 0 }; private readonly l: V3 = { x: 0, y: 0, z: 0 };
@@ -135,11 +135,13 @@ export class Hero {
     }
     let side: Step | null = null;
     for (let i = 0; i < d.steps.length; i++) { const q = d.steps[i]!; if (Math.abs(this.z - q.to[1]) < 0.55 && Math.abs(this.x - q.to[0]) < 0.42) { side = q; break; } }
-    if (side) {
+    if (!side) this.edge = 0; else {
       const out = Math.sign(side.x), p = poses[f]!; toWorld(p, side.x + out * 0.35, 0, side.z, this.l);
       // На ходу несёт вперёд вместе с поездом.
       const carry = v * 0.35, x = this.l.x + Math.sin(p.yaw) * carry, z = this.l.z + Math.cos(p.yaw) * carry; this.set('alight', 0, x, world.height(x, z), z);
-      if (Math.abs(v) < 1.2 && push > 0.3 && wx * out > 0.6) { this.go(this.leap, poses); return; }
+      // Сходим сами, только если дошли до края и упёрлись наружу: у выхода лежит топор, случайный шаг вбок не должен ронять на насыпь.
+      this.edge = Math.abs(v) < 1.2 && push > 0.3 && wx * out > 0.75 && this.x * out > side.to[0] * out - 0.04 ? this.edge + dt : 0;
+      if (this.edge > 0.3) { this.edge = 0; this.go(this.leap, poses); return; }
     }
     for (let i = 0; !this.canLeap && i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.hypot(this.x - q.x, this.z - q.z) < 0.95) this.set('climb', f, q.top[0], d.roof, q.top[1], true); }
     this.across(f, poses, wz, push, false);
