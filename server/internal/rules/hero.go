@@ -53,6 +53,7 @@ type Hero struct {
 	acted                       float64
 	looked                      float64
 	lost                        int // seconds far from the train
+	idle                        int // seconds on the ground without a move
 }
 
 // hands are busy with something long. They stop when one steps away, is hit or does something else.

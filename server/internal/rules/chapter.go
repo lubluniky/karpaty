@@ -396,6 +396,16 @@ func (r *Rules) keepSafe() {
 			r.seat(p)
 		}
 		h.Seen = r.g.Now
+		// One fell asleep on the ground and the other waits for them on the train.
+		if h.speed > 0.3 && h.Down == 0 || r.g.Now-h.acted < 20 || p.Frame != 0 {
+			h.idle = 0
+		} else if q, s := r.current(); q != nil && q.Steps[s.Step].Do == "aboard" {
+			if h.idle++; h.idle > 40 && h.Down == 0 {
+				h.idle = 0
+				r.seat(p)
+				r.log("asleep", p)
+			}
+		}
 		// Whoever goes too far into the wood wakes up in the car again. It is that kind of night.
 		if p.Frame != 0 || p.Loading || h.Down > 0 || r.fromTrain(p.Entity) < farAway {
 			h.lost = 0
