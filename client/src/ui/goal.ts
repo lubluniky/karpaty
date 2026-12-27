@@ -19,6 +19,7 @@ const WANT: Record<string, Want> = {
   'ch1.depart.0': { fit: 'handbrake' }, 'ch1.depart.1': { aboard: true }, 'ch1.depart.2': { fit: 'throttle' },
   'ch1.ride.0': { point: 'roof' }, 'ch2.ride.0': { point: 'roof' }, // точка есть, только пока зовут на крышу: game/game.ts, climb()
   'ch1.tree.0': { item: 'saw' }, 'ch1.tree.1': { point: 'tree' }, 'ch1.go_on.0': { aboard: true },
+  'ch5.come.0': { point: 'glass5' }, 'ch5.come.1': { point: 'entry5' }, 'ch5.home.0': { aboard: true }, 'ch5.home.1': { fit: 'throttle' }, // у проверки и у ожидания метки нет: место видно и так
 };
 /** Отказ и вещь, в которой дело. */
 const BLAME: Record<string, Want> = { 'fail.handbrake': { fit: 'handbrake' } };

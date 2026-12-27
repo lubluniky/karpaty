@@ -53,7 +53,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const pads = el('div', 'pads', root);
   // Подпись живёт, пока кнопку не нажали, но не дольше NAMED секунд на экране: значок удара сам себя не объясняет.
   const names: { act: string; t: Txt; on: Flag; left: number }[] = [], pad = (act: string, ic: string) => { const b = el('div', `pad pad-${act}`, pads); b.dataset.act = act; b.append(icon(ic)); if (act !== 'use' && act !== 'pause') names.push({ act, t: new Txt(el('b', '', b)), on: new Flag(b, 'named'), left: act === 'attack' ? Infinity : NAMED }); return b; };
-  const use = pad('use', 'pick'); pad('attack', 'attack'); pad('crouch', 'crouch'); pad('light', 'light'); pad('bag', 'bag'); pad('pause', 'pause'); const fTk = new Flag(pad('ticket', 'ticket'), 'has');
+  const use = pad('use', 'pick'); pad('attack', 'attack'); pad('crouch', 'crouch'); pad('light', 'light'); pad('bag', 'bag'); pad('pause', 'pause'); const fTk = new Flag(pad('ticket', 'ticket'), 'has'), fPeace = new Flag(root, 'peace'); // в последней главе бить некого: кнопки «Удар» нет
   const aids = createAids(root, net), fall = createFall(root, net); const fUse = new Flag(use, 'on'), fUseD = new Flag(use, 'danger'), fUseOff = new Flag(use, 'off'); let hintPart: number | undefined;
 
   let peeked = false, hintKey = '', hintWhat: string | undefined, useIcon = 'pick', hurtK = 0, tRadio = 0, tNote = 0, tQuest = 0, qSeen = '', runK = 0, mx = NaN, my = NaN, gx = NaN, gy = NaN, mateVis = false, sayKey = '';
@@ -120,7 +120,7 @@ export function createHud(parent: Element, net: Net): Hud {
     woke() { after = 3; said = false; fN.set(false); tNote = 0; late.length = 0; },
     hurt(p) { hurtK = Math.min(1, Math.max(hurtK, 0.35 + p * 0.65)); },
     update(dt) {
-      fall.update(dt); aids.update(dt); if (after > 0 && tRadio <= 0 && (after -= dt) <= 2.4 && !said) { said = true; h.toast('ui.woke'); } fTk.set(aids.hasTicket); for (let i = 0; i < names.length; i++) { const n = names[i]!; if (n.left > 0 && (n.act !== 'ticket' || aids.hasTicket)) n.left -= dt; n.on.set(n.left > 0); }
+      fall.update(dt); aids.update(dt); if (after > 0 && tRadio <= 0 && (after -= dt) <= 2.4 && !said) { said = true; h.toast('ui.woke'); } fTk.set(aids.hasTicket); fPeace.set(net.state.chapter === 5); for (let i = 0; i < names.length; i++) { const n = names[i]!; if (n.left > 0 && (n.act !== 'ticket' || aids.hasTicket)) n.left -= dt; n.on.set(n.left > 0); }
       const s = net.state, me = s.self, hp = me.hpMax ? me.hp / me.hpMax : 1;
       const low = Math.max(0, (0.62 - hp) / 0.62); vDim.set(low); fBad.set(hp < 0.3);
       if (hurtK > 0) hurtK = Math.max(0, hurtK - dt * 1.7); vHit.set(hurtK * hurtK);

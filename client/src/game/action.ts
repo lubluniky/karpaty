@@ -26,6 +26,8 @@ const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker']);
 const NEAR2 = 1.88 ** 2;
 /** Косинус 50°: что дальше от взгляда, то за плечом. */
 const LOOK = 0.64;
+/** Последняя глава мирная: очередь стоит спокойно, бить некого, кнопки удара нет. */
+const PEACE = 5;
 /** Модель сдвинута от своей точки: рука целит не в пол под точкой, а в саму вещь. Вверх и вперёд по yaw, метры. */
 const LEAN: Record<string, readonly [number, number]> = { ticket_wall: [1.3, -0.5], edges5: [0.8, 0.65], place5: [1.56, -0.45], chair5: [0.5, 0] };
 /** Люди главы 5: рядом с ними рука не ждёт драки. */
@@ -203,7 +205,7 @@ export class Reach {
 
   /** Кто стоит прямо перед глазами ближе 2,5 м: взгляд упирается в тело от сапог до макушки, а не просто в его сторону. Снизу у подножки тоже он. */
   private front(eyes: Eyes): Seen | null {
-    const o = eyes.pos, d = eyes.dir, list = this.beings.list, l = Math.hypot(d.x, d.z); let best: Seen | null = null, near = 2.5; if (l < 0.15) return null;
+    const o = eyes.pos, d = eyes.dir, list = this.beings.list, l = Math.hypot(d.x, d.z); let best: Seen | null = null, near = 2.5; if (l < 0.15 || this.net.state.chapter === PEACE) return null;
     for (let i = 0; i < list.length; i++) {
       const v = list[i]!; if (v.kind !== Kind.monster || (v.anim & 127) === Anim.die || !(MONSTERS[v.name]?.hp ?? 0)) continue; // кого не убить, тому и удар не предлагаем
       const x = v.x - o.x, z = v.z - o.z, far = Math.hypot(x, z), t = (x * d.x + z * d.z) / l; if (far > near || t < 0 || Math.abs(x * d.z - z * d.x) / l > 0.5) continue;
@@ -212,7 +214,7 @@ export class Reach {
     return best;
   }
   private foe(eyes: Eyes, reach: number, cone: number, mortal = false): Seen | null {
-    const o = eyes.pos, d = eyes.dir, list = this.beings.list; let best: Seen | null = null, score = 1e9;
+    const o = eyes.pos, d = eyes.dir, list = this.beings.list; let best: Seen | null = null, score = 1e9; if (this.net.state.chapter === PEACE) return null;
     for (let i = 0; i < list.length; i++) {
       const v = list[i]!; if (v.kind !== Kind.monster || (v.anim & 127) === Anim.die || CALM.has(v.name) || (mortal && !(MONSTERS[v.name]?.hp ?? 0))) continue;
       const x = v.x + v.sx - o.x, y = v.y + 1.1 - o.y, z = v.z + v.sz - o.z, t = Math.hypot(x, y, z); if (t > reach) continue;
@@ -247,6 +249,7 @@ export class Reach {
   }
 
   private strike(h: Hero, eyes: Eyes, world: World): void {
+    if (this.net.state.chapter === PEACE && this.deed !== 'chop') return;
     if (this.deed !== 'chop') this.arm('damage');
     const q = ITEMS[this.held()], reach = q?.reach ?? HERO.reach, foe = this.foe(eyes, reach + 0.5, q?.ammo ? 0.985 : 0.7) ?? (this.deed === 'attack' ? this.seen : null), t = this.touch;
     // Врага нет, а топор смотрит в ствол — рубим.
