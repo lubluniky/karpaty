@@ -1,0 +1,98 @@
+/**
+ * Салон вагона: одна яркость на карту света, лампочки и отражения, вещи на столике и тот, кого в окне быть не должно.
+ * Поезд и стекло делают другие; здесь они только живут вместе.
+ */
+import { AdditiveBlending, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
+import type { Engine, Glow, Light, Room } from '../engine/types.ts';
+import { shared } from '../engine/shared.ts';
+import { Anim } from '../net/proto.gen.ts';
+import type { Glass, Pane } from '../world/glass/index.ts';
+import type { Art, MonsterView, PropView } from './art.ts';
+import { ease } from './math.ts';
+import type { FrameDef } from './train.ts';
+
+/** Столик у окна r2 в модели вагона. */
+const TABLE = new Vector3(-0.95, 1.767, 2.16);
+/** Мигание перед темнотой: секунда → яркость. */
+const BLINK: [number, number][] = [[0, 1], [0.05, 0.25], [0.14, 0.9], [0.2, 0.12], [0.33, 0.7], [0.4, 0.07]];
+const p = new Vector3();
+
+export class Saloon {
+  readonly glow: Glow;
+  private readonly power = [1, 1]; private readonly things: PropView[] = []; private steam: Mesh | null = null;
+  private lit = false; private level = 1;
+  private ghost: MonsterView | null = null; private readonly pale: Light = { kind: 'point', pos: new Vector3(), color: 0x9fc4ff, intensity: 0, range: 2.4 };
+  private pane: Pane | null = null; private t = 0; private long = 0; private breath = 0;
+
+  constructor(private readonly engine: Engine, private readonly art: Art, private readonly def: FrameDef, private readonly group: Object3D, private readonly unit: Object3D, private readonly room: Room, private readonly glass: Glass, private readonly panes: Pane[]) {
+    this.glow = engine.glow(def.id); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 1.6;
+    room.sky.set('#9a7450'); room.ground.set('#6a4a30'); room.power = 0.55;
+    const clock = def.fittings.find((x) => x.id === 'clock'); if (!clock) return;
+    this.put('clock', clock.at, Math.PI); this.put('tea', [TABLE.x, TABLE.y, TABLE.z], 0.9); this.steam = steam(); this.steam.position.copy(TABLE).y += 0.19; group.add(this.steam);
+  }
+  private put(kind: string, at: readonly number[], yaw: number): void { const v = this.art.createProp(kind); v.root.position.set(at[0]!, at[1]!, at[2]!); v.root.rotation.y = yaw; this.group.add(v.root); this.engine.reflects(v.root); this.things.push(v); }
+
+  /** Лампа номер no горит на k, 0–1. */
+  lamp(no: number, k: number): void { if (no < 2) this.power[no] = k; }
+
+  /** Кто-то стоит за окном: лампа мигает, гаснет, и он виден. Зажглась — за окном пусто, на стекле тает дыхание. sec — вся сцена. */
+  figure(window: string, sec: number): boolean {
+    const w = this.panes.find((x) => x.id === window); if (!w || this.pane) return false;
+    this.pane = w; this.t = 0; this.long = Math.max(1.5, sec); this.breath = 0; return true;
+  }
+  /** Окно заколотили, игрок вышел: видения больше нет. */
+  calm(window?: string): void { if (this.pane && (!window || this.pane.id === window)) this.t = Math.max(this.t, this.long); }
+
+  update(dt: number): void {
+    if (!this.lit) this.collect();
+    let dip = 1;
+    if (this.pane) {
+      const t = this.t += dt, left = this.long - t; for (const [at, k] of BLINK) if (t >= at) dip = k;
+      if (left < 0.12) dip = left < 0 ? 1 : 0.6;
+      const seen = t > 0.4 && left > 0.12; this.stand(this.pane, seen, dt);
+      // Дышит он уже в темноте: след переживёт его самого.
+      if (seen && t > 0.9 && (this.breath -= dt) < 0) { this.breath = 0.7; const w = this.pane; this.glass.breathe(this.group.localToWorld(p.set(w.x, w.y - 0.05, w.z)), 0.085, 0.9); }
+      if (left < -0.5) this.pane = null;
+    }
+    const goal = (this.power[0]! + this.power[1]!) / 2 * dip; this.level += (goal - this.level) * ease(dip < 1 || this.pane ? 45 : 14, dt);
+    this.glow.level = this.glass.inside = this.level;
+    if (this.steam) this.steam.lookAt(this.engine.camera.getWorldPosition(p));
+  }
+  /** Карта света и лампочки приезжают вместе с моделью, поэтому ждём её. */
+  private collect(): void { this.unit.traverse((o) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m && !Array.isArray(m) && m.lightMap) this.lit = true; }); if (this.lit) this.glow.add(this.unit); }
+  private stand(w: Pane, on: boolean, dt: number): void {
+    if (on && !this.ghost) { this.ghost = this.art.createMonster('passenger'); this.ghost.root.traverse((o) => { o.castShadow = false; }); }
+    const g = this.ghost; if (!g) return;
+    if (on && !g.root.parent) {
+      const side = Math.sign(w.x); g.root.position.set(w.x + side * 0.52, w.y - 1.62, w.z); g.root.rotation.set(0, -side * Math.PI / 2, 0); this.group.add(g.root); g.setState(Anim.stare, 0);
+      this.pale.pos.set(w.x + side * 0.12, w.y + 0.75, w.z - 0.45); this.pale.intensity = 0.9; this.engine.light(this.pale);
+    }
+    if (!on && g.root.parent) { g.root.removeFromParent(); this.engine.unlight(this.pale); }
+    if (on) g.update(dt, 0);
+  }
+
+  /** Отражение салона в окнах и блики на дереве: один раз, когда всё на местах и лампы горят. Улицу и соседей прячем: их в отражении не видно, а рисовать дорого. */
+  shoot(): void {
+    const { engine: e, group, glass } = this, off: Object3D[] = [], hide = (o: Object3D): void => { if (o !== group && o !== e.world && o.visible && !(o as { isLight?: boolean }).isLight) { o.visible = false; off.push(o); } };
+    for (const o of e.world.children) hide(o); for (const o of e.scene.children) hide(o);
+    const shadow = e.renderer.shadowMap, auto = shadow.autoUpdate; shadow.autoUpdate = false;
+    glass.shoot(e.renderer, e.scene);
+    glass.root.visible = false; const old = this.room.env; group.updateWorldMatrix(true, false);
+    this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true;
+    shadow.autoUpdate = auto; for (const o of off) o.visible = true;
+  }
+  dispose(): void { this.engine.unlight(this.pale); this.ghost?.root.removeFromParent(); this.ghost?.dispose(); for (const v of this.things) v.dispose(); this.steam?.removeFromParent(); (this.steam?.material as ShaderMaterial | undefined)?.dispose(); this.room.env?.dispose(); }
+}
+
+/** Пар над стаканом: одна карточка лицом к глазам. */
+function steam(): Mesh {
+  const m = new Mesh(new PlaneGeometry(0.11, 0.2), new ShaderMaterial({ uniforms: { uT: shared.uTime, uC: { value: new Color('#ffb878') } }, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+    vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform float uT; uniform vec3 uC; varying vec2 vU;
+float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+void main(){ float y = vU.y, x = vU.x - .5 + (n(vec2(y * 2.6 - uT * .5, 1.)) - .5) * .5 * y, w = .1 + .22 * y;
+float a = smoothstep(w, 0., abs(x)) * n(vec2(x * 9., y * 4. - uT * .9)) * n(vec2(x * 16. + 4., y * 7. - uT * 1.2));
+gl_FragColor = vec4(uC * a * smoothstep(0., .1, y) * smoothstep(1., .25, y) * .11, 1.); }` }));
+  m.renderOrder = 61; m.name = 'steam'; return m;
+}
