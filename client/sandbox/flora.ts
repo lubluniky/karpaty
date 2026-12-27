@@ -60,6 +60,7 @@ engine.mood.beams = num('beams', engine.mood.beams * 0.35); engine.light(torch);
 if (day) { engine.mood.sky.set('#cfd8de'); engine.mood.ground.set('#6d6a5c'); engine.mood.ambient = 2.2; engine.mood.moonPower = 2; engine.mood.fogLow = 0.002; engine.mood.fogAll = 0.002; shared.uFogLow.value.set('#8b979c'); shared.uFogHigh.value.set('#aab6bd'); }
 engine.add(flora);
 if (ask.has('early')) for (let i = 0; i < d.count; i++) if (d.types[d.type[i]!] === ask.get('early')) flora.setObject(i, 1, 0);
+if (ask.has('hide')) flora.hide(ask.get('hide')!);
 let bench = 0;
 /** lookAt не знает о сдвиге начала, поэтому поворот считаем сами. */
 const aim = () => { dir.subVectors(at, pos).normalize(); camera.position.copy(pos); camera.rotation.set(Math.asin(dir.y), Math.atan2(-dir.x, -dir.z), 0, 'YXZ'); };

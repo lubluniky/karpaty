@@ -15,9 +15,9 @@ export const wetUniforms = {
 /** Что видно в мокром: небо, освещённый лучами туман и луна. P — место в осях сцены, dir — отражённый взгляд. */
 export const MIRROR = /* glsl */`
 uniform vec4 kBeamPos[${BEAMS}], kBeamDir[${BEAMS}], kBeamColor[${BEAMS}], kMoon; uniform vec3 kHazeLow, kHazeHigh; uniform float kWet[4];
-vec3 kMirror(vec3 P, vec3 dir, float gloss) {
+vec3 kMirror(vec3 P, vec3 dir, float gloss, float open) {
   // Просвет над путём светлее леса по сторонам.
-  vec3 sum = mix(kHazeLow, kHazeHigh, smoothstep(0., .5, dir.y)) * kWet[1] * smoothstep(-.05, .1, dir.y);
+  vec3 sum = mix(kHazeLow, kHazeHigh, smoothstep(0., .5, dir.y)) * kWet[1] * open * smoothstep(-.05, .1, dir.y);
   for (int i = 0; i < ${BEAMS}; i++) {
     float far = kBeamPos[i].w; if (far <= 0.) continue;
     vec3 axis = kBeamDir[i].xyz, w = P - kBeamPos[i].xyz; float c = kBeamDir[i].w, tn = sqrt(1. - c * c) / c;
@@ -31,12 +31,12 @@ vec3 kMirror(vec3 P, vec3 dir, float gloss) {
     sum += kBeamColor[i].rgb * got * kWet[0];
   }
   float m = max(0., dot(dir, normalize(kMoon.xyz)));
-  sum += vec3(.55, .68, .85) * kMoon.w * kWet[2] * (pow(m, mix(12., 260., gloss)) * mix(.35, 2.2, gloss) + .1 * m * m * m);
+  sum += vec3(.55, .68, .85) * open * kMoon.w * kWet[2] * (pow(m, mix(12., 260., gloss)) * mix(.35, 2.2, gloss) + .1 * m * m * m);
   return sum * kWet[3];
 }`;
 
 export const VERT = /* glsl */`
-attribute vec3 info; attribute vec4 aA, aB, aC, aD;
+attribute vec3 info; attribute vec4 aA, aB, aC, aD, aE;
 uniform vec3 kEye;
 varying vec3 vK, vKW, vKS; varying vec2 vKuv; flat varying vec4 vKi; varying float vKf;
 float kHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
@@ -44,7 +44,7 @@ float kHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 float kWave(float x, float l) { return sin(x * 8.3 + l * 1.31) * sin(l * 5.3 + x * 2.) * .013 + sin(l * 1.7 + x * 1.3) * .014 - .012; }
 vec3 bend(out vec3 nrm) {
   vec3 p = position, n = normal; float seg = aC.x, id = seg * 7. + floor(info.z), mt = info.x; vKf = 1.;
-  bool gone = false;
+  bool gone = false; int flag = int(aE.x + .5);
   if (mt > 4.5) {
     // Камни и трава: метр повторяется, поэтому каждый кусок повёрнут и сдвинут по-своему.
     float cell = seg * 4. + aD.x, h = kHash(cell * 3.17 + 1.), own = kHash(cell + info.y * 91.3 + info.z * 37.1); vec3 c = vec3(info.z, 0., info.y); vec3 q = vec3(p.x - c.x, p.y, p.z - c.z);
@@ -56,9 +56,10 @@ vec3 bend(out vec3 nrm) {
     if (mt > 5.5) { if (on) k = 0.; float w = q.y - 0.; vec2 blow = vec2(sin(kTime * 1.3 + c.z * 2. + c.x), cos(kTime * 1.1 + c.z)) * uv.y * uv.y * .012; q.xz += blow; k *= step(.35, own); }
     else if (on) { if (own > .07) k = 0.; else q.y += .066; }
     q.xz *= k; q.y = mix(-.3, q.y + wave, min(1., k * 1.6)); p = c + q; vKf = own; gone = k <= 0.;
-    if (aC.w > .5 && mt < 5.5 && !on) gone = true;
+    if ((flag & 1) != 0) gone = true;
+    if ((flag & 4) != 0 && p.x * sign(aE.w) > .8) gone = true;     // рядом боковой путь
   } else {
-    if (mt < .5 && aC.w > .5) gone = true;                          // мостик: щебня нет
+    if (mt < .5 && (flag & 1) != 0) gone = true; if ((flag & 2) != 0 && info.z > .5) gone = true;                          // мостик: щебня нет
     if (mt > 2.5 && info.z < .5 && mod(seg, 2.) > .5) gone = true;  // накладки и болты на каждом втором стыке
     if (info.z > .5) {                                              // шпала и её костыли: каждая лежит по-своему
       float r = kHash(id), q = kHash(id + 91.7), a = (r - .5) * .07; vec2 o = vec2(p.x, p.z - info.y);
@@ -67,6 +68,9 @@ vec3 bend(out vec3 nrm) {
         p.x = p.x * (1. + (r - .5) * .06) + (q - .5) * .08; p.y -= q * q * .016 + (kHash(id + 7.) - .5) * .018 * p.x;
       } else p.y -= q * q * .006;
     }
+    // Стрелка: длинные шпалы и насыпь тянутся под уходящий путь, остряк тонкий и ходит от рамного рельса внутрь.
+    float grow = mix(aE.z, aE.w, clamp(p.z * .25, 0., 1.)); if (grow * p.x > 0. && (flag & 8) != 0) { if (mt < .5) p.x += grow * smoothstep(.6, 1.1, abs(p.x)); else if (mt < 1.5) p.x *= 1. + abs(grow) / .76; }
+    if (aE.y * p.x > 0. && mt > 1.5 && mt < 2.5) { float k = 1. - clamp(p.z * .25, 0., 1.), q = sign(p.x), s = q * ${f(RAIL_X)}; p.x = s + (p.x - s) * mix(1., .4, smoothstep(.35, 1., k)) - q * (.03 + .09 * (abs(aE.y) - 1.)) * k; p.y -= .004 * k; }
     if (mt < .5) p.y += kWave(p.x, p.z + seg * 4.) * smoothstep(2.45, 2.1, abs(p.x));
     if (mt > 1.5 && mt < 3.5) {
       // Стык просел, рельс чуть гуляет в стороны.
@@ -87,7 +91,7 @@ vec3 bend(out vec3 nrm) {
 }`;
 
 export const FRAG = /* glsl */`
-uniform highp sampler2DArray tGround, tGroundN; uniform mat3 normalMatrix;
+uniform highp sampler2DArray tGround, tGroundN; uniform mat3 normalMatrix; uniform vec4 uSnowy; uniform vec3 uOrigin;
 varying vec3 vK, vKW, vKS; varying vec2 vKuv; flat varying vec4 vKi; varying float vKf;
 float kH(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 vec4 kTex(vec2 q, float l) { return texture(tGround, vec3(q, l)); }
@@ -111,10 +115,13 @@ float kRough = 1., kMetal = 0., kShine = 0., kGloss = .3, kFlat = 0., kScratch =
     float moss = smoothstep(.5, .7, smoothstep(.8, 1.7, ax) * .55 + wide * .5 + (m.a - .5) * .4 - .12); c.rgb = mix(c.rgb, m.rgb, moss);
     c.rgb *= mix(.45, 1., min(1., by));                             // темно под боком у шпал
     // Лужи между шпалами: вода стоит ниже камней.
-    float level = smoothstep(.5, .72, wide * .62 + kH(floor(l * 1.75 + .5)) * .42) * smoothstep(.72, .5, ax) * .62, pool = smoothstep(.0, .1, level - c.a * .8 - .06);
-    kTilt = vec3(t.x, 0., t.y) * fade * 1.15 * (1. - pool); kRough = mix(mix(.5, .85, max(dirt, moss)) + (c.a - .5) * .25, .07, pool);
+    // Берег считаем по размытой высоте щебня, поэтому он плавный: торчат только самые высокие камни, а вокруг мокрая кайма.
+    float soft = textureLod(tGround, vec3(q, 3.), 5.5).a, level = smoothstep(.5, .72, wide * .62 + kH(floor(l * 1.75 + .5)) * .42) * smoothstep(.72, .4, ax) * .62;
+    float deep = level - mix(soft, c.a, .3) * .7 - .06, pool = smoothstep(.0, .26, deep), damp = smoothstep(-.22, .06, deep);
+    kTilt = vec3(t.x, 0., t.y) * fade * 1.15 * (1. - pool); kRough = mix(mix(.5, .85, max(dirt, moss)) + (c.a - .5) * .25, .34, damp); kRough = mix(kRough, .07, pool);
+    c.rgb *= mix(1., .55, damp);
     c.rgb = mix(c.rgb, c.rgb * vec3(.32, .3, .27), pool); diffuseColor.rgb *= c.rgb;
-    kShine = mix(.05 * (1. - moss) * (1. - dirt), 1., pool); kGloss = mix(.1, .95, pool); kFlat = pool;
+    kShine = mix(.05 * (1. - moss) * (1. - dirt) + .05 * damp, .34, pool * pool); kGloss = mix(.1 + .2 * damp, .95, pool); kFlat = pool;
   } else if (vKi.x < 1.5) {
     float end = step(.25, fract(vKi.w)); vec2 q = vKuv * vec2(1., .55) + vec2(kH(vKi.y + 3.), kH(vKi.y + 7.)); vec4 c = kTex(q, 4.); vec2 t = kNor(q, 4.);
     float old = kH(vKi.y + 11.), low = smoothstep(-.115, -.19, vK.y); c.rgb *= 1.55 * (.6 + .6 * old) * mix(vec3(1.), vec3(1.1, .9, .7), kH(vKi.y));
@@ -149,6 +156,13 @@ float kRough = 1., kMetal = 0., kShine = 0., kGloss = .3, kFlat = 0., kScratch =
   } else {
     float h = vKuv.y; vec3 a = mix(vec3(.028, .034, .014), mix(vec3(.10, .115, .045), vec3(.21, .165, .085), step(.6, vKf)), h); diffuseColor.rgb *= a; kRough = .55; kShine = .02;
   }
+  // Снег (shared.uSnowy) на том, что смотрит вверх. Накат чист, у рельсов сметено, крупные камни торчат. Под горой его нет.
+  if (uSnowy.z + uSnowy.w > 0.) {
+    float s = mix(uSnowy.z, uSnowy.w, smoothstep(uSnowy.x, uSnowy.y, vKS.z + uOrigin.z)) * (1. - step(.01, karpatyCave(vKS))) * (1. - kScratch);
+    float up = inverseTransformDirection(normalize(vNormal), viewMatrix).y, lie = vKi.x < .5 ? .62 + .5 * smoothstep(.7, 1.6, ax) : vKi.x < 1.5 ? .95 : vKi.x < 4.5 ? .2 : vKi.x < 5.5 ? .45 : .5;
+    s *= smoothstep(.35, .75, up * .75 + (big - .5) * .9 + (wide - .5) * .7 + lie * .45 - .3 * (1. - smoothstep(.05, .16, rail)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .54, .585) * (.8 + .4 * big), s); kRough = mix(kRough, .85, s); kMetal *= 1. - s; kShine *= 1. - s; kTilt *= 1. - .75 * s;
+  }
 }`;
 
 export const FRAG_NORMAL = /* glsl */`
@@ -162,5 +176,5 @@ export const FRAG_WET = /* glsl */`
 {
   vec3 V = normalize(vKS - cameraPosition), N = inverseTransformDirection(normal, viewMatrix), R = reflect(V, N); R.y = abs(R.y);
   float fr = pow(1. - max(0., dot(-V, N)), 5.); vec3 F = kF0 + (1. - kF0) * fr * mix(.55, 1., kGloss);
-  totalEmissiveRadiance += kMirror(vKS, R, kGloss) * F * kShine;
+  totalEmissiveRadiance += kMirror(vKS, R, kGloss, 1. - smoothstep(0., 10., karpatyCave(vKS))) * F * kShine;
 }`;

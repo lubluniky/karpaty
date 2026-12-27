@@ -7,8 +7,11 @@ import { astcFormat, pickTarget, workerMain } from './textures.ts';
 import { formatSize, LIMIT_MB, trackMemory } from './vram.ts';
 
 const dir = new URL('../../../assets/textures/', import.meta.url).pathname;
+interface Layer { name: string; url: string; author: string }
 interface MapInfo { size: number; layers: number; disk: number; gpu: number }
-const sets = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')) as { set: string; scene: string; maps?: Record<string, MapInfo>; layers: { name: string; url: string; author: string }[] }).filter((s) => s.maps);
+const sets = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')) as { set: string; scene: string; maps?: Record<string, MapInfo>; flat?: boolean; layers: Layer[]; credits?: Layer[] }).filter((s) => s.maps);
+/** У montage карты лежат рядом, набор-карта, а источники слоёв в credits. */
+const file = (s: { set: string; flat?: boolean }, m: string) => join(dir, `${s.set}${s.flat ? '-' : '/'}${m}.ktx2`);
 
 test('вид распаковки: iPad берёт ASTC, Linux не берёт поддельный ASTC, без сжатия есть запасной путь', () => {
   const has = (...x: string[]) => (e: string) => x.includes(e), A = 'WEBGL_compressed_texture_astc', B = 'EXT_texture_compression_bptc', E = 'WEBGL_compressed_texture_etc';
@@ -19,7 +22,7 @@ test('номера и размеры форматов', () => {
   assert.deepEqual(formatSize(37812), [16, 6, 6]); assert.deepEqual(formatSize(0x93d4), [16, 6, 6]); assert.deepEqual(formatSize(0x8e8d), [16, 4, 4]); assert.deepEqual(formatSize(0x8c43), [4, 1, 1]); assert.deepEqual(formatSize(0x881a), [8, 1, 1]);
 });
 test('файлы наборов на месте, вес совпадает с записанным, у каждого слоя есть источник', () => {
-  for (const s of sets) { for (const [m, q] of Object.entries(s.maps!)) assert.equal(statSync(join(dir, s.set, `${m}.ktx2`)).size, q.disk, `${s.set}/${m}`); for (const l of s.layers) assert.ok(l.url && l.author, `${s.set}: слой ${l.name} без источника`); }
+  for (const s of sets) { for (const [m, q] of Object.entries(s.maps!)) assert.equal(statSync(file(s, m)).size, q.disk, `${s.set}/${m}`); for (const l of s.credits ?? s.layers) assert.ok(l.url && l.author, `${s.set}: слой ${l.name} без источника`); }
 });
 test('потолки: старт до 30 МБ на диске, глава до 12, всё вместе в видеопамяти с запасом', () => {
   const disk: Record<string, number> = {}; let gpu = 0; for (const s of sets) for (const q of Object.values(s.maps!)) { disk[s.scene] = (disk[s.scene] ?? 0) + q.disk; gpu += q.gpu; }
@@ -34,7 +37,7 @@ test('распаковщик: тот самый код воркера отдаё
   workerMain(); const ask = g.onmessage as (e: { data: object }) => void, bytes = (f: string | URL) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }; ask({ data: { wasm: bytes(new URL('basis_transcoder.wasm', at)) } }); let id = 0;
   try {
     for (const s of sets) for (const [m, q] of Object.entries(s.maps!)) for (const target of ['astc', 'bc7', 'rgba']) {
-      const r = await new Promise<Parameters<Parameters<typeof wait.set>[1]>[0]>((ok) => { wait.set(++id, ok); ask({ data: { id, file: bytes(join(dir, s.set, `${m}.ktx2`)), target } }); }); assert.ok(r.data, `${s.set}/${m} ${target}: ${r.error}`);
+      const r = await new Promise<Parameters<Parameters<typeof wait.set>[1]>[0]>((ok) => { wait.set(++id, ok); ask({ data: { id, file: bytes(file(s, m)), target } }); }); assert.ok(r.data, `${s.set}/${m} ${target}: ${r.error}`);
       const { mips, block } = r.data, n = Math.max(1, q.layers), [w, h, b] = target === 'astc' ? [block[0]!, block[1]!, 16] : target === 'bc7' ? [4, 4, 16] : [1, 1, 4]; assert.equal(mips[0]!.width, q.size); assert.equal(mips.at(-1)!.width, 1);
       for (const p of mips) assert.equal(p.data.length, Math.ceil(p.width / w) * Math.ceil(p.height / h) * b * n);
       if (target === 'rgba') for (let l = 0; l < n; l++) { // среднее по слою на крупном и на мелком мипе почти одно: слои не перепутаны и не пусты

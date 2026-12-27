@@ -79,8 +79,18 @@ def hits(ids, n, sec, pre=.008, gap=.12, rise=9, a=0, b=1e9, tail=.35):
             d = min(sec, nx - t - .01, len(x) / SR - t)
             if d < min(.07, sec * .4):
                 continue
-            s = max(0, int((t - pre) * SR))
+            # удар начинается там, где он слышен: иначе шаг отстаёт от ноги
+            e = level(x[int(t * SR):int((t + d) * SR)])
+            t2 = t + max(0, int(np.argmax(e > e.max() - 11)) - 1) * .005
+            d = min(sec, nx - t2 - .01, len(x) / SR - t2)
+            if d < min(.07, sec * .4):
+                continue
+            s = max(0, int((t2 - pre) * SR))
             y = x[s:s + int((d + pre) * SR)].copy()
+            # начало — за 3 мс до первого слышимого отсчёта, иначе звук отстаёт от руки
+            y = y[max(0, int(np.argmax(np.abs(y) > .1 * np.abs(y).max())) - int(.003 * SR)):]
+            if len(y) < .05 * SR:
+                continue
             top = level(y).max()
             floor = level(x[max(0, s - int(.05 * SR)):s + 1200]).min()
             C.append((min(top - floor, 40) + 14 * min(d / sec, 1), y, top, i))
@@ -90,7 +100,7 @@ def hits(ids, n, sec, pre=.008, gap=.12, rise=9, a=0, b=1e9, tail=.35):
         y = y / (np.abs(y).max() + 1e-9)
         f = min(int(tail * len(y)), len(y) - 200)
         y[-f:] *= np.cos(np.linspace(0, np.pi / 2, f)) ** 1.5
-        y[:120] *= np.linspace(0, 1, 120)
+        y[:96] *= np.linspace(0, 1, 96)
         out.append(y)
     if len(out) < n:
         print(f'  ! {ids}: нашлось {len(out)} из {n}')

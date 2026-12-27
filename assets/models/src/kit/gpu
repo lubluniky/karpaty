@@ -6,6 +6,6 @@
 # Личное владельца (data/personal.json, assets/personal) и ключи на карту не едут.
 set -e; N=$1; shift; D=~/ensemble-work/karpaty.shots; ID=$(cat $D/gpu-bake.id 2>/dev/null || cat $D/gpu.id); F="$HOME/.config/builder/gpu/$ID.conf"; R=$(git rev-parse --show-toplevel); cd "$R"
 [ -f "$F" ] || { echo "карты сейчас нет: напиши лиду montage"; exit 1; }
-git ls-files -co --exclude-standard | grep -vE '^assets/(audio|personal)/|^data/personal\.json$|\.(m4a|wav|mp3)$|(^|/)\.env|\.(pem|key|p12)$' | while read -r f; do [ -f "$f" ] && echo "$f"; done | rsync -a --rsync-path='mkdir -p /root/w/'$N' && rsync' --files-from=- -e "ssh -F '$F'" ./ $ID:/root/w/$N/
+git ls-files -co --exclude-standard | grep -vE '^assets/(audio|personal)/|^data/personal\.json$|\.(m4a|wav|mp3)$|(^|/)\.env|\.(pem|key|p12)$' | while read -r f; do [ -f "$f" ] && echo "$f"; done | rsync -a --timeout=60 --rsync-path='mkdir -p /root/w/'$N' && rsync' --files-from=- -e "ssh -F '$F'" ./ $ID:/root/w/$N/
 K=${CORES:-8}; H=$(printf %s "$N" | cksum | cut -d' ' -f1); r=0; ssh -F "$F" $ID "mkdir -p /root/w/$N/out; cd /root/w/$N || exit 9; C=\$(( $H % (\$(nproc --all) / $K) * $K )); taskset -cp \$C-\$((C+$K-1)) \$\$ >/dev/null; . assets/models/src/kit/on; $*" || r=$?
-mkdir -p out; rsync -a -e "ssh -F '$F'" $ID:/root/w/$N/out/ out/; exit $r
+mkdir -p out; rsync -a --timeout=60 -e "ssh -F '$F'" $ID:/root/w/$N/out/ out/; exit $r

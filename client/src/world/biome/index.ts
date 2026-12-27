@@ -80,7 +80,7 @@ export function createBiome(b: Biome, d: WorldData, w: { sky: Sky; weather: Weat
         // Самый сильный луч под горой подсвечивает стены вокруг своего пятна.
         const g = shared.uCaveGlow.value; g.w = 0; for (let i = 0; i < 3; i++) { const P = shared.uBeamPos.value[i]!, C = shared.uBeamColor.value[i]!, D2 = shared.uBeamDir.value[i]!, k = P.w > 0 ? C.x * GLOW : 0; if (k > g.w && inside(best, P.x + e.origin.x, P.z + e.origin.z)) g.set(P.x + D2.x * 5, P.y, P.z + D2.z * 5, k); }
       }
-      if (b.snow && (b.snow.less > 0.5) !== (b.snow.more > 0.5)) { const white = (s > (b.snow.from + b.snow.to) / 2 ? b.snow.more : b.snow.less) > 0.5; if (white !== snowy) { snowy = w.weather.snowy = white; const q = w.weather.want; if (white) { q.snow = Math.max(0.5, q.rain); q.rain = q.leaves = q.motes = 0; } else { q.rain = q.snow; q.snow = q.blizzard = 0; } } }
+      if (b.snow && (b.snow.less > 0.5) !== (b.snow.more > 0.5)) { const white = (s > (b.snow.from + b.snow.to) / 2 ? b.snow.more : b.snow.less) > 0.5; if (white !== snowy) { snowy = w.weather.snowy = white; } }
       let moved = first || shelter !== was; first = false; was = shelter;
       for (const q of zones) { const k = ease(q.from - q.fade, q.from + q.fade, s) * (1 - ease(q.to - q.fade, q.to + q.fade, s)); if (k !== q.w) { q.w = k; moved = true; } }
       if (moved) {
