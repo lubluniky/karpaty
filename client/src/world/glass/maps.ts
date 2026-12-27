@@ -28,29 +28,32 @@ export function tile(n = 256): DataTexture {
     for (let i = 0; i < len; i++) { x += Math.cos(t); y += Math.sin(t); t += turn; const e = Math.sin(Math.PI * i / len) * w, k = (((y | 0) % n + n) % n) * n + (((x | 0) % n + n) % n); scratch[k] = Math.max(scratch[k]!, e); }
   }
   for (let i = 0; i < scratch.length; i++) d[i * 4 + 1] = scratch[i]! * 255;
-  const t = new DataTexture(d, n, n, RGBAFormat); t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; t.needsUpdate = true;
+  const t = new DataTexture(d, n, n, RGBAFormat); t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
   return t;
 }
 
 /** Трещина от удара: R — расстояние до ближайшей линии (0–2 см при ширине 0,9 м), G — номер осколка. */
-export function crack(n = 256): DataTexture {
-  const rnd = dice(1933), rays = 13, rings = [0.045, 0.13, 0.27], steps = 6, segs: number[] = [];
-  const angle: number[][] = Array.from({ length: rays }, (_, i) => { let a = (i + 0.7 * rnd()) / rays * Math.PI * 2; return Array.from({ length: steps + 1 }, () => (a += (rnd() - 0.5) * 0.16)); });
+export function crack(n = 1024): DataTexture {
+  const rnd = dice(1933), rays = 13, rings = [0.045, 0.13, 0.27], steps = 11, segs: number[] = [];
+  const angle: number[][] = Array.from({ length: rays }, (_, i) => { let a = (i + 0.7 * rnd()) / rays * Math.PI * 2; return Array.from({ length: steps + 1 }, () => (a += (rnd() - 0.5) * 0.17)); });
   const at = (i: number, r: number) => { const k = Math.min(steps - 1e-4, r / 0.72 * steps), j = Math.floor(k), a = angle[i]!; return a[j]! + (a[j + 1]! - a[j]!) * (k - j); };
   const reach = Array.from({ length: rays }, (_, i) => (i % 3 === 1 ? 0.14 + rnd() * 0.2 : 0.72));
   for (let i = 0; i < rays; i++) for (let j = 0; j < steps; j++) { const r0 = j / steps * 0.72, r1 = Math.min(reach[i]!, (j + 1) / steps * 0.72); if (r1 > r0) segs.push(Math.cos(at(i, r0)) * r0, Math.sin(at(i, r0)) * r0, Math.cos(at(i, r1)) * r1, Math.sin(at(i, r1)) * r1); }
-  rings.forEach((r) => { let last = r; for (let i = 0; i < rays; i++) { const next = i === rays - 1 ? r : r * (0.75 + rnd() * 0.5), a = at(i, last), b = at((i + 1) % rays, next); if (r < 0.1 || rnd() < 0.62) segs.push(Math.cos(a) * last, Math.sin(a) * last, Math.cos(b) * next, Math.sin(b) * next); last = next; } });
-  const d = new Uint8Array(n * n * 2);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const px = (x + 0.5) / n - 0.5, py = (y + 0.5) / n - 0.5, r = Math.hypot(px, py); let best = 1;
-    for (let s = 0; s < segs.length; s += 4) {
-      const ax = segs[s]!, ay = segs[s + 1]!, ex = segs[s + 2]! - ax, ey = segs[s + 3]! - ay, t = Math.min(1, Math.max(0, ((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey + 1e-9))), dx = px - ax - ex * t, dy = py - ay - ey * t;
-      best = Math.min(best, dx * dx + dy * dy);
+  rings.forEach((r) => { let last = r; for (let i = 0; i < rays; i++) { const next = i === rays - 1 ? r : r * (0.6 + rnd() * 0.8), a = at(i, last), b = at((i + 1) % rays, next); if (r < 0.1 || rnd() < 0.45) segs.push(Math.cos(a) * last, Math.sin(a) * last, Math.cos(b) * next, Math.sin(b) * next); last = next; } });
+  const d = new Uint8Array(n * n * 2), R = 0.02 / 0.9, near = new Float32Array(n * n).fill(R), S = 256, id = new Uint8Array(S * S), T = Math.PI * 2, c = (a: number) => Math.min(n - 1, Math.max(0, Math.floor((a + 0.5) * n)));
+  // Каждая линия трогает только свою полоску.
+  for (let s = 0; s < segs.length; s += 4) {
+    const ax = segs[s]!, ay = segs[s + 1]!, bx = segs[s + 2]!, by = segs[s + 3]!, ex = bx - ax, ey = by - ay, l = ex * ex + ey * ey + 1e-9;
+    for (let y = c(Math.min(ay, by) - R), y1 = c(Math.max(ay, by) + R); y <= y1; y++) for (let x = c(Math.min(ax, bx) - R), x1 = c(Math.max(ax, bx) + R); x <= x1; x++) {
+      const px = (x + 0.5) / n - 0.5 - ax, py = (y + 0.5) / n - 0.5 - ay, t = Math.min(1, Math.max(0, (px * ex + py * ey) / l)), q = Math.hypot(px - ex * t, py - ey * t), i = y * n + x; if (q < near[i]!) near[i] = q;
     }
-    let sector = 0; const a = Math.atan2(py, px), T = Math.PI * 2; let near = 9;
-    for (let i = 0; i < rays; i++) { const g = (((a - at(i, r)) % T) + T) % T; if (g < near) { near = g; sector = i; } }
-    d[(y * n + x) * 2] = Math.min(255, Math.sqrt(best) * 0.9 / 0.02 * 255); d[(y * n + x) * 2 + 1] = ((sector * 7) % 24) / 24 * 255;
   }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const px = (x + 0.5) / S - 0.5, py = (y + 0.5) / S - 0.5, r = Math.hypot(px, py), a = Math.atan2(py, px); let best = 9, sector = 0;
+    for (let i = 0; i < rays; i++) { const g = (((a - at(i, r)) % T) + T) % T; if (g < best) { best = g; sector = i; } }
+    id[y * S + x] = ((sector * 7) % 24) / 24 * 255;
+  }
+  for (let y = 0, q = n / S; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x; d[i * 2] = near[i]! / R * 255; d[i * 2 + 1] = id[Math.floor(y / q) * S + Math.floor(x / q)]!; }
   const t = new DataTexture(d, n, n, RGFormat); t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true;
   return t;
 }

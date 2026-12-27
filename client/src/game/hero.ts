@@ -9,6 +9,8 @@ import { CARS, TRAIN, car, pushOutside, slideInside, toLocal, toWorld, type Pose
 
 export const WALK = 3.2, RUN = 5.4, EYE = 1.62, LOW = 1.0;
 const R = 0.32, NEAR = 0.7;
+/** Полы построек: пока мир без них, стоим на земле. */
+type Floors = Omit<World, 'slide' | 'floor'> & { slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }, y?: number): void; floor?(x: number, z: number, y: number): number };
 export type HopKind = 'board' | 'alight' | 'cross' | 'climb' | 'descend';
 /** Что можно сделать ногами прямо сейчас: подсказка для умной кнопки. */
 export interface Leap { kind: HopKind; frame: number; x: number; y: number; z: number; roof: boolean }
@@ -102,10 +104,10 @@ export class Hero {
   }
 
   private outside(dt: number, world: World, poses: readonly Pose[], v: number, wx: number, wz: number, push: number): void {
-    const to = this.to; world.slide(this.x, this.z, this.vx * dt, this.vz * dt, R, to); const hit = pushOutside(poses, to, this.y + 0.4, R);
+    const to = this.to; (world as Floors).slide(this.x, this.z, this.vx * dt, this.vz * dt, R, to, this.y); const hit = pushOutside(poses, to, this.y + 0.4, R);
     if (hit || world.walkable(to.x, to.z)) { this.x = to.x; this.z = to.z; }
     this.water = world.water(this.x, this.z);
-    const ground = this.ground = world.height(this.x, this.z);
+    this.ground = world.height(this.x, this.z); const ground = (world as Floors).floor?.(this.x, this.z, this.y) ?? this.ground;
     if (this.y > ground + 0.25 || this.vy < 0) {
       this.vy -= 12 * dt; this.y += this.vy * dt;
       if (this.y <= ground) { this.land(-this.vy); this.y = ground; this.vy = 0; }
