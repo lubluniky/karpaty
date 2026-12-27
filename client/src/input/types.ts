@@ -8,6 +8,10 @@ export interface Intents {
   /** Умная кнопка: что она сделает, решает игра по тому, что рядом. */
   use: boolean;
   attack: boolean;
+  /** Присел: держат кнопку или переключили, уже готовое состояние. */
+  crouch: boolean;
+  /** Фонарь: одно нажатие, true один кадр. */
+  light: boolean;
 }
 export interface Input {
   readonly intents: Intents;
@@ -16,6 +20,10 @@ export interface Input {
   /** Открыто окно: всё в ноль. */
   enabled: boolean;
   look: number;
+  /** 0–1: прицел на цели. Обзор пальцем и стиком становится мягче, мышь не трогаем. Ставит игра. */
+  aim: number;
+  /** Кнопки и джойстик меняются сторонами. */
+  leftHanded: boolean;
   readonly kind: 'touch' | 'keys' | 'pad';
   dispose(): void;
 }
