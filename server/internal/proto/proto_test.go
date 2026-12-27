@@ -23,7 +23,7 @@ type message interface {
 	Read(*R)
 }
 
-var tagged = []message{&Hello{}, &Move{}, &Act{}, &Ping{}, &Welcome{}, &Refuse{}, &Snap{}, &Events{}, &Objects{}, &State{}, &Me{}, &Quests{}, &Place{}, &Note{}, &Pong{}, &Roster{}}
+var tagged = []message{&Hello{}, &Move{}, &Act{}, &Ping{}, &Welcome{}, &Refuse{}, &Snap{}, &Events{}, &Objects{}, &State{}, &Me{}, &Quests{}, &Place{}, &Note{}, &Pong{}, &Roster{}, &Rail{}}
 var plain = []message{&Ent{}, &Event{}, &World{}, &Self{}, &Quest{}, &Mate{}, &Slot{}, &Obj{}}
 
 // fill puts something into every field, so that no two neighbours can be swapped unnoticed.
@@ -65,7 +65,7 @@ func known(m message) {
 				walk(v.Field(i))
 			}
 			if f := v.FieldByName("Has"); f.IsValid() {
-				n := map[string]int{"Ent": 11, "Event": 6, "Act": 7}[v.Type().Name()]
+				n := map[string]int{"Ent": 12, "Event": 8, "Act": 7}[v.Type().Name()]
 				f.SetUint(f.Uint() & (1<<n - 1))
 			}
 		case reflect.Slice:
@@ -133,6 +133,14 @@ func TestGolden(t *testing.T) {
 }
 
 func TestQuantum(t *testing.T) {
+	for _, v := range []float32{0, 0.01, -0.01, 3000.7, -2999.99, 9000} {
+		var w W
+		w.Far(v)
+		r := R{B: w.B}
+		if d := math.Abs(float64(r.Far() - v)); d > 0.5/PosUnit+0.001 || r.Err != nil {
+			t.Errorf("far %v is off by %v", v, d)
+		}
+	}
 	for _, v := range []float32{0, 0.01, -0.01, 255.99, -256, 511} {
 		if d := math.Abs(float64(UnQ(Q(v)) - v)); d > 0.5/PosUnit {
 			t.Errorf("%v is off by %v", v, d)

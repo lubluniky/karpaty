@@ -33,6 +33,7 @@ export class W {
   f32(v: number): void { const i = this.room(4); this.view.setFloat32(i, v, true); }
   bool(v: boolean): void { this.u8(v ? 1 : 0); }
   pos(v: number): void { this.i16(Math.floor(Math.max(-32768, Math.min(32767, v * POS_UNIT)) + 0.5)); }
+  far(v: number): void { const q = Math.floor(v * POS_UNIT + 0.5); this.var((q << 1) ^ (q >> 31)); }
   ang(v: number): void { this.u8(Math.floor((v * 128) / Math.PI + 0.5) & 255); }
   var(v: number): void {
     v >>>= 0;
@@ -65,6 +66,7 @@ export class R {
   f32(): number { const v = this.view.getFloat32(this.n, true); this.n += 4; return v; }
   bool(): boolean { return this.u8() !== 0; }
   pos(): number { return this.i16() / POS_UNIT; }
+  far(): number { const v = this.var(); return ((v >>> 1) ^ -(v & 1)) / POS_UNIT; }
   /** [0, 2π) */
   ang(): number { return (this.u8() * TAU) / 256; }
   var(): number {

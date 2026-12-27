@@ -1,7 +1,11 @@
 package game
 
 import (
+	"encoding/json"
+	"flag"
 	"math"
+	"os"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -17,9 +21,19 @@ func fresh(t testing.TB, monsters int) *Game {
 	return g
 }
 
+// meadow is a place with nothing in it, away from the rails.
+func meadow(t testing.TB, g *Game, p *Player) {
+	t.Helper()
+	at := &g.Pose[2]
+	x, _, z := at.Out(40, 0, 0)
+	g.NearObjects(x, z, 25, func(i int, _ *Object) bool { g.SetObject(i, 1, 0); return true })
+	g.Put(p, 0, x, 0, z)
+}
+
 func TestChaseGoesAround(t *testing.T) {
 	g := fresh(t, 0)
 	p := g.Enter("a", 0)
+	meadow(t, g, p)
 	e := g.Spawn(proto.KindMonster, 1, p.X, p.Z-12)
 	e.R = 0.3
 	// A long wall across the way, made of three.
@@ -46,6 +60,7 @@ func TestChaseGoesAround(t *testing.T) {
 func TestWalledIn(t *testing.T) {
 	g := fresh(t, 0)
 	p := g.Enter("a", 0)
+	meadow(t, g, p)
 	for i := range 4 {
 		a := float64(i) * math.Pi / 2
 		w := g.Spawn(proto.KindBuild, 3, p.X+float32(3*math.Sin(a)), p.Z+float32(3*math.Cos(a)))
@@ -81,6 +96,7 @@ func TestNearAndNumbers(t *testing.T) {
 	g := fresh(t, 0)
 	a := g.Spawn(proto.KindItem, 1, 100, 100)
 	g.Spawn(proto.KindItem, 1, 103, 100)
+	g.Spawn(proto.KindItem, 1, 100+512, 100) // the same cell of the folded grid
 	n := 0
 	g.Near(100, 100, 2, func(*Entity) bool { n++; return true })
 	if n != 1 {
@@ -91,8 +107,8 @@ func TestNearAndNumbers(t *testing.T) {
 	if b := g.Spawn(proto.KindItem, 1, 0, 0); b.ID == a.ID || g.Get(a.ID) != nil || a.Alive() {
 		t.Error("the number is used again at once")
 	}
-	if g.CanBuild(g.Map.Points["camp1"].X, g.Map.Points["camp1"].Z, 1) {
-		t.Error("a second fire on top of the first")
+	if p := g.Pose[2]; g.CanBuild(p.X, p.Z, 1) {
+		t.Error("a chest under the train")
 	}
 }
 
@@ -110,7 +126,7 @@ func fight(t testing.TB, monsters int) (*Game, []*Client) {
 func turn(g *Game, cs []*Client) {
 	for i, p := range g.Players {
 		a := float64(g.Tick)*0.05 + float64(i)
-		g.move(p, &proto.Move{X: p.X + float32(0.3*math.Sin(a)), Z: p.Z + float32(0.3*math.Cos(a)), Epoch: p.epoch})
+		g.move(p, &proto.Move{Frame: p.Frame, X: float32(0.4 * math.Sin(a)), Y: p.Y, Z: float32(1.5 * math.Cos(a)), Epoch: p.epoch})
 	}
 	_ = g.Advance()
 	g.send()
@@ -141,5 +157,144 @@ func TestQuietTick(t *testing.T) {
 	}
 	if n := testing.AllocsPerRun(200, func() { turn(g, cs) }); n > 6 {
 		t.Errorf("%v allocations in a tick", n)
+	}
+}
+
+func TestRail(t *testing.T) {
+	g := fresh(t, 0)
+	r := &g.Map.Rail
+	last := r.At(-10)
+	for s := float32(-9.5); s < r.Len()+10; s += 0.5 {
+		p := r.At(s)
+		if d := hyp(p[0]-last[0], p[2]-last[2]); d < 0.47 || d > 0.53 {
+			t.Fatalf("at %v a step of 0.5 m is %v", s, d)
+		}
+		if n := r.Near(p[0], p[2]); s > 0 && s < r.Len() && max(n-s, s-n) > 0.05 {
+			t.Fatalf("near %v is %v", s, n)
+		}
+		last = p
+	}
+	p := g.CarPose(1, 700)
+	x, y, z := p.Out(0.5, 1.2, -4)
+	if x, y, z = p.In(x, y, z); hyp(x-0.5, z+4) > 0.001 || max(y-1.2, 1.2-y) > 0.001 {
+		t.Errorf("there and back: %v %v %v", x, y, z)
+	}
+}
+
+// On a train at full speed somebody walks, jumps off, runs, jumps on; nobody may pull them back.
+func TestRide(t *testing.T) {
+	g := fresh(t, 0)
+	g.rules.(*Demo).Go = true
+	p := g.Enter("a", 0)
+	for range 20 * 25 {
+		if err := g.Advance(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if g.Train.V < 13.9 {
+		t.Fatalf("the train makes %v m/s", g.Train.V)
+	}
+	for i := range 40 {
+		a := float64(i) / 6
+		if !g.Walk(p, 2, float32(0.5*math.Sin(a)), 1, float32(1.4*math.Cos(a)), 0) {
+			t.Fatal("not let to walk in the car")
+		}
+		_ = g.Advance()
+	}
+	if d := hyp(p.WX-g.Pose[2].X, p.WZ-g.Pose[2].Z); d > 3 {
+		t.Errorf("left behind: %v m", d)
+	}
+	// Off the step, seen on the client 150 ms ago.
+	at := g.CarPose(1, g.Train.S-g.Train.V*0.15)
+	x, y, z := at.Out(1.9, 0.5, 4.7)
+	g.Walk(p, 2, 1, 1, 1.5, 0)
+	for i := range 12 {
+		if !g.Walk(p, 2, 1, 1, 1.5+float32(i)*0.28, 0) {
+			t.Fatal("not let to the step")
+		}
+		_ = g.Advance()
+	}
+	at = g.CarPose(1, g.Train.S-g.Train.V*0.15)
+	x, y, z = at.Out(1.9, 0.5, 4.7)
+	if !g.Walk(p, 0, x, y-g.Height(x, z), z, 0) || p.Frame != 0 {
+		t.Error("not let off the train")
+	}
+	if g.Walk(p, 3, 0, 1, 0, 0) && g.Walk(p, 1, 0, 1, 0, 0) {
+		t.Error("into any car from anywhere")
+	}
+	for range 20 * 3 {
+		_ = g.Advance()
+	}
+	if g.Walk(p, 2, 0, 1, 0, 0) {
+		t.Error("onto a train that is gone")
+	}
+}
+
+// The standing train is in the way, the one that left is not.
+func TestAroundTheTrain(t *testing.T) {
+	g := fresh(t, 0)
+	p := g.Enter("a", 0)
+	at := g.Pose[2]
+	g.NearObjects(at.X, at.Z, 40, func(i int, _ *Object) bool { g.SetObject(i, 1, 0); return true })
+	x, _, z := at.Out(6, 0, 0)
+	g.Put(p, 0, x, 0, z)
+	x, _, z = at.Out(-6, 0, 0)
+	e := g.Spawn(proto.KindMonster, 1, x, z)
+	e.R = 0.3
+	for n := range 400 {
+		if g.Chase(e, p.Entity, 5, 0.05) == Arrived {
+			if n < 60 {
+				t.Errorf("through the car in %d ticks", n)
+			}
+			g.Train.V, g.Train.S = 5, g.Train.S+300
+			g.roll()
+			if len(g.under) != 0 || g.Map.nav[g.Map.at(at.X, at.Z)]&navTrain != 0 {
+				t.Error("the place of the train stays closed")
+			}
+			return
+		}
+		lx, _, lz := at.In(e.X, at.Y, e.Z)
+		if max(lx, -lx) < 1 && max(lz, -lz) < 4.8 {
+			t.Fatalf("inside the car at %.1f %.1f", lx, lz)
+		}
+		g.Tick++
+	}
+	t.Fatal("never came")
+}
+
+var update = flag.Bool("update", false, "write proto/rail.json anew")
+
+// The same rails and cars on both sides: client/src/net/rail.test.ts reads this file.
+func TestRailGolden(t *testing.T) {
+	const path = "../../../proto/rail.json"
+	type at struct{ S, X, Y, Z, Yaw, Pitch float32 }
+	type file struct {
+		Rail  []float32
+		Cars  []Car
+		Poses [][]at
+	}
+	g := fresh(t, 0)
+	f := file{Cars: defaultCars}
+	for _, p := range g.Map.Rail.P {
+		f.Rail = append(f.Rail, p[:]...)
+	}
+	g.Cars = defaultCars
+	for c := range f.Cars {
+		var l []at
+		for s := float32(-20); s < g.Map.Rail.Len()+40; s += 77.7 {
+			p := g.CarPose(c, s)
+			l = append(l, at{s, p.X, p.Y, p.Z, p.Yaw, p.Pitch})
+		}
+		f.Poses = append(f.Poses, l)
+	}
+	b, _ := json.Marshal(f)
+	if *update {
+		if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	was, err := os.ReadFile(path)
+	if err != nil || strings.TrimSpace(string(was)) != string(b) {
+		t.Errorf("proto/rail.json is not what the code makes (%v): go test ./internal/game -run Golden -update", err)
 	}
 }
