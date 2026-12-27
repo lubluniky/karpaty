@@ -133,7 +133,7 @@ const L = {
   roll: new Loop('train.roll', 'world'), rollIn: new Loop('train.roll.in', 'near'), bridge: new Loop('train.bridge', 'world'), body: new Loop('train.body', 'near', 0.5), brake: new Loop('train.brake', 'world', 0.12),
   run: new Loop('loco.run', 'world'), drift: new Loop('loco.drift', 'world'), idle: new Loop('steam.idle', 'world'), fire: new Loop('fire.roar', 'world', 0.4), fireIn: new Loop('fire.roar', 'near', 0.4),
   wind: new Loop('amb.wind', 'amb', 1.2), drops: new Loop('amb.drops', 'amb', 1.6), rush: new Loop('amb.rush', 'amb', 0.5), rain: new Loop('amb.rain', 'amb', 1.5),
-  dread: new Loop('dread.low', 'music', 1.8), heart: new Loop('body.heart', 'voice', 0.6),
+  ghost: new Loop('ghost.breath', 'near', 0.5), dread: new Loop('dread.low', 'music', 1.8), heart: new Loop('body.heart', 'voice', 0.6),
 };
 const own = Object.values(L), extra: Loop[] = [];
 
@@ -298,6 +298,8 @@ export const audio = {
     const v = Math.abs(s?.v ?? want.ride! * 14); if (v > 1) { let d = yaw - T.lastYaw; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; T.curve += (clamp(Math.abs(d) * 60 / v, 0, 0.05) - T.curve) * 0.06; } T.lastYaw = yaw;
     if (s?.fire !== undefined) T.fire = s.fire; if (s?.throttle !== undefined) T.throttle = s.throttle; if (s?.brake !== undefined) T.brake = s.brake;
   },
+  /** Необязательное: где ближайший безбілетник. Его дыхание и шорох одежды слышно метров с семи; null — никого. */
+  threat(pos: P3 | null): void { if (!pos) { L.ghost.gain(0); return; } const d = Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z); L.ghost.move(pos.x, pos.y + 1.5, pos.z).gain(soft((8 - d) / 6)); },
   loop(id: string, pos?: P3, k = 1, bus: Bus = pos ? 'world' : 'near'): LoopHandle {
     const l = new Loop(id, bus); if (pos) l.move(pos.x, pos.y, pos.z); l.gain(k); extra.push(l);
     return { move: (x, y, z) => { l.move(x, y, z); }, gain: (g) => { l.gain(g); }, rate: (r) => { l.rate(r); }, stop: () => { l.end(); } };
