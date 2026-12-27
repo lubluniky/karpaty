@@ -1,11 +1,11 @@
 /** Заготовка вагона по размерам montage-wagon. Ноль — верх рельса. Уйдёт, когда ляжет assets/models/wagon.glb. */
-import { DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3, type Material } from 'three';
+import { DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, Vector3, type Material } from 'three';
 import { Geo, V, curve, rng } from './geo.ts';
 import { mat } from './mats.ts';
 
 const FL = 1.05, X = 1.15, Z = 4.3, WZ = [-3.5, -2.1, -0.7, 0.7, 2.1, 3.5], PZ = [-4.2, -2.8, -1.4, 0, 1.4, 2.8, 4.2], W2 = 0.425, Y0 = 0.85, Y1 = 1.65;
 const ceil = (x: number) => 1.99 + 0.36 * Math.sqrt(Math.max(0, 1 - (x / 1.2) ** 2));
-export interface Car { root: Group; panes: Mesh[]; bulb: MeshStandardMaterial; milk: MeshStandardMaterial }
+export interface Car { root: Group; bulb: MeshStandardMaterial; milk: MeshStandardMaterial }
 
 export function standIn(): Car {
   const root = new Group(), r = rng(33), wood = new Geo(), floor = new Geo(), skin = new Geo(), white = new Geo(), metal = new Geo(), cloth = new Geo(), up = new Matrix4().makeTranslation(0, FL, 0);
@@ -53,8 +53,7 @@ export function standIn(): Car {
   const put = (g: Geo, m: Material) => { const o = new Mesh(g.shade(ao).build(), m); o.castShadow = o.receiveShadow = true; root.add(o); };
   put(wood, mat('veneer', { gain: 1.7 })); put(floor, mat('floor', { gain: 1.3 })); put(skin, mat('leather', { color: '#e6cdbb', gain: 1.5, rough: 0.74 })); put(white, mat('enamel')); put(metal, mat('brass')); put(cloth, mat('cloth', { color: '#7a3a30', two: true }));
   root.add(new Mesh(lit.build(), bulb), new Mesh(shade.build(), milk));
-  const panes = [-1, 1].map((s) => { const m = new Mesh(new PlaneGeometry(2 * Z, 0.72)); m.rotation.y = (-s * Math.PI) / 2; m.position.set(s * 1.18, FL + 1.25, 0); m.name = 'glass.windows'; root.add(m); return m; });
-  return { root, panes, bulb, milk };
+  return { root, bulb, milk };
 }
 function sheet(g: Geo, P: Vector3[][], uv: number) {
   const n = P.length, m = P[0]!.length, a = new Vector3(), b = new Vector3(), id: number[][] = [];
