@@ -36,10 +36,12 @@ export function placeCar(def: FrameDef, s: number, rail: (s: number, out: V3) =>
 }
 const A: V3 = { x: 0, y: 0, z: 0 }, C: V3 = { x: 0, y: 0, z: 0 };
 
+/** Лавки: с какого числа в SOLID идут три боковины и где середина. */
+const SEATS: { at: number; x: number; z: number }[][] = TRAIN.frames.map(() => []);
 /** Стены и мебель отрезками: x1, z1, x2, z2. */
-const SEGS: Float32Array[] = TRAIN.frames.map((f) => {
+export const SOLID: readonly Float32Array[] = TRAIN.frames.map((f, k) => {
   const l = f.walls.map((w) => [...w]);
-  for (const q of f.fittings) if (q.id === 'bench') { const [x, , z] = q.at, i = Math.sign(-x) || 1; l.push([x - i * 0.3, z - 0.18, x + i * 0.2, z - 0.18], [x - i * 0.3, z + 0.18, x + i * 0.2, z + 0.18], [x + i * 0.2, z - 0.18, x + i * 0.2, z + 0.18]); }
+  for (const q of f.fittings) if (q.id === 'bench') { const [x, , z] = q.at, i = Math.sign(-x) || 1; SEATS[k]!.push({ at: l.length * 4, x: x - i * 0.05, z }); l.push([x - i * 0.3, z - 0.18, x + i * 0.2, z - 0.18], [x - i * 0.3, z + 0.18, x + i * 0.2, z + 0.18], [x + i * 0.2, z - 0.18, x + i * 0.2, z + 0.18]); }
     else if (q.id === 'chest' || q.id === 'workbench') { const [x, , z] = q.at, i = Math.sign(-x) || 1; l.push([x + i * 0.18, z - 0.35, x + i * 0.18, z + 0.35]); }
   return new Float32Array(l.flat());
 });
@@ -47,10 +49,21 @@ export const BODY = 0.24;
 
 /** Шаг внутри вагона. roof — ходим по крыше. */
 export function slideInside(f: number, x: number, z: number, dx: number, dz: number, roof: boolean, out: { x: number; z: number }): void {
-  const d = car(f)!; let px = x + dx, pz = z + dz;
-  if (roof) { const c = d.half - 0.12; px = clamp(px, -c, c); pz = clamp(pz, -d.len / 2 + 0.25, d.len / 2 - 0.25); out.x = px; out.z = pz; return; }
-  const s = SEGS[f - 1]!;
+  const d = car(f)!;
+  if (roof) { const c = d.half - 0.12; out.x = clamp(x + dx, -c, c); out.z = clamp(z + dz, -d.len / 2 + 0.25, d.len / 2 - 0.25); return; }
+  // На 15 кадрах бегом выходит 0,36 м за кадр, больше тела: целым шагом перескочили бы стенку. Идём долями.
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (BODY * 0.5))); out.x = x; out.z = z;
+  for (let i = 0; i < n; i++) nudge(f, d, out.x, out.z, dx / n, dz / n, out);
+}
+/** Сколько до края лавки, 0 — внутри неё. */
+const off = (q: { x: number; z: number }, x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x - q.x) - 0.25), Math.max(0, Math.abs(z - q.z) - 0.18));
+function nudge(f: number, d: FrameDef, x: number, z: number, dx: number, dz: number, out: { x: number; z: number }): void {
+  let px = x + dx, pz = z + dz;
+  const s = SOLID[f - 1]!, seats = SEATS[f - 1]!;
+  // Встаёт с лавки: боковины держали бы внутри. Пока герой в ней и уходит прочь, она не мешает.
+  let free = -99; for (let i = 0; i < seats.length; i++) { const q = seats[i]!, was = off(q, x, z); if (was < BODY && off(q, px, pz) >= was) free = q.at; }
   for (let pass = 0; pass < 3; pass++) for (let i = 0; i < s.length; i += 4) {
+    if (i >= free && i < free + 12) continue;
     const ax = s[i]!, az = s[i + 1]!, bx = s[i + 2]! - ax, bz = s[i + 3]! - az, l = bx * bx + bz * bz, t = l > 0 ? clamp(((px - ax) * bx + (pz - az) * bz) / l, 0, 1) : 0;
     let ex = px - ax - bx * t, ez = pz - az - bz * t; const q = ex * ex + ez * ez;
     if (q >= BODY * BODY) continue;

@@ -23,6 +23,9 @@ const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки вход
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
 const LAY: Record<string, readonly [number, number]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4] };
 
+/** State 1024, monCase: стоит в очереди с чемоданом. */
+const CASE = 1024;
+
 export class Beings {
   readonly map = new Map<number, Seen>();
   /** Те же виды списком: обход Map в кадре мусорит. */
@@ -58,7 +61,7 @@ export class Beings {
     if (e.kind === Kind.player) {
       if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(v.key = Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.root = v.partner.root; this.torch(v); }
     } else if (sham) { const g = this.guise(e); v.fig = g.fig; v.partner = (this.pool.get(v.key = `mavka-${g.jacket}-${g.fig ? 'f' : 'm'}`)?.pop() as PartnerView | undefined) ?? this.sham(g.jacket, g.fig); v.actor = v.partner; v.root = v.partner.root; this.torch(v); }
-    else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; }
+    else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; (v.actor as MonsterView).setLook?.(e.id); }
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
       if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? e.z < -0.5 ? 1 : 0 : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff9a52; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
@@ -101,6 +104,7 @@ export class Beings {
       if (v.actor) {
         const lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, a = e.anim & 127, seq = e.anim | e.animSeq << 8;
         if (seq !== v.anim) { if (v.anim >= 0 && (v.anim & 127) === a) v.actor.setState(Anim.idle, 0); v.anim = seq; }
+        if (!v.partner) (v.actor as MonsterView).setCase?.((e.state & CASE) !== 0);
         v.actor.setState(a, e.speed); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
         const every = v.partner || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; }
         v.way += e.speed * dt; const foot = Math.floor(v.way / (e.speed > 4 ? 1.35 : 0.8)); if (foot !== v.foot) { v.foot = foot; if (far < 26) this.onFoot?.(v, e.speed > 4); }

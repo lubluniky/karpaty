@@ -24,7 +24,7 @@
   };
   return (q) => {
     let w; const m = mate();
-    if (q('gate')) { const e = find('crank_broken'); if (!first) return guard(LANE, 194); if (e && nav(e.wx - 0.9, e.wz - 0.6, 0.5)) use(e, 0.6); return; }
+    if (q('gate')) { const e = find('crank_broken'); if (!first) return guard(LANE, 194); if (e && nav(e.wx + 0.7, e.wz - 0.8, 0.5)) use(e, 0.6); return; }
     if (q('iron')) { if (!first) return guard(8, 186); for (const p of [[12.5, 183.8, 12.5, 185.2], [12.4, 188.2, 12.4, 186.8], [15, 183.7, 15, 185.2]]) if (work(...p)) return; bot.job = 'лома нет'; return press(false); }
     if (q('crank')) {
       if (!count('crank_broken')) { const e = find('crank_broken'); if (first && e && (e.frame ? home(e.frame, e.x * 0.35, e.z, 0.5) : nav(e.wx - 0.9, e.wz, 0.6))) use(e, 0.6); else if (!first) home(2, 0, 2, 0.8); return; }

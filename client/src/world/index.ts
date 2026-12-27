@@ -14,6 +14,7 @@ import { createPlaces } from './places/index.ts';
 import { createSky } from './sky/index.ts';
 import { createTerrain } from './terrain.ts';
 import { createTrack } from './track/index.ts';
+import { footing } from './track/footing.ts';
 import type { World } from './types.ts';
 import { createWeather } from './weather/index.ts';
 
@@ -26,8 +27,8 @@ export async function readWorld(chapter: number): Promise<WorldData> {
 export async function loadWorld(chapter: number): Promise<World> { const [d, b] = await Promise.all([readWorld(chapter), readBiome(chapter)]); return buildWorld(d, b); }
 
 export function buildWorld(d: WorldData, b: Biome | null = null): World {
-  const height = (x: number, z: number) => heightAt(d, x, z), water = (x: number, z: number) => cellAt(d, d.depth, x, z) / 20;
-  const c = createCollide(d), sky = createSky(), weather = createWeather({ height, water }), air = createAir(), post = airPost(air);
+  const soil = (x: number, z: number) => heightAt(d, x, z), height = (x: number, z: number) => footing(d.rail, x, z, soil(x, z)), water = (x: number, z: number) => cellAt(d, d.depth, x, z) / 20;
+  const c = createCollide(d), sky = createSky(), weather = createWeather({ height: soil, water }), air = createAir(), post = airPost(air);
   const land = createTerrain(d), flora = createFlora(d), parts: System[] = [land, createTrack(d), flora, createLitter(d, land.canopy), createPlaces(d.places, '/assets/'), sky, weather];
   // Ночью зелень глохнет: числа из принятого кадра «лес».
   tint({ cap: new Color().setRGB(0.4, 0.34, 0.33), needle: new Color().setRGB(0.5, 0.53, 0.56) });
@@ -40,7 +41,7 @@ export function buildWorld(d: WorldData, b: Biome | null = null): World {
     update(dt, e) { for (const p of parts) p.update(dt, e); },
     dispose() { for (const p of parts) p.dispose?.(); if (engine?.post === post) engine.post = null; post.dispose?.(); air.dispose(); },
     length: railLength(d.rail), railAt: (s, out) => railAt(d.rail, s, out), nearestS: (x, z) => nearestS(d.rail, x, z),
-    walkable: c.walkable, slide: c.slide, bar: c.bar, floor: c.floor, nearestObject: c.nearest,
+    walkable: c.walkable, slide: c.slide, bar: c.bar, floor: (x, z, y) => Math.max(c.floor(x, z, y), height(x, z)), nearestObject: c.nearest,
     objectType: (i) => d.types[d.type[i]!] ?? '',
     objectPos(i, out) { out.x = d.x[i]!; out.y = d.y[i]!; out.z = d.z[i]!; },
     setObject(i, state, hp) { if (i >= 0 && i < d.count) { c.state[i] = state; flora.setObject(i, state, hp); } },

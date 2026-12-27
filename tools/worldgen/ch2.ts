@@ -39,8 +39,8 @@ export const ch2: Design = {
   types: [['spruce', 0.27], ['deadwood', 0.16], ['stump', 0.3], ['logpile', 0.9], ['crate', 0.45], ['suitcase', 0], ['coalheap', 0.8], ['sapling', 0.12], ['fern', 0], ['rock', 0.72], ['log', 0.3], ['pole', 0.16], ['table', 0.5], ['scrap', 0.45], ['locker', 0.4]],
   points: {
     start: { s: 135.5, r: 2 }, lisova: { s: 150, r: 4 }, tunnel: { s: 2540, r: 4 }, stop1: { s: 150, r: 4 }, stop2: { s: 2540, r: 4 },
-    // Ворота и лебёдка. Рукоять-обломок лежит под лебёдкой.
-    gate: { s: 200.5, d: 0, r: 3, rail: true }, winch: { s: 199, d: 4.5, r: 1, yaw: 0 }, stub: { s: 198, d: 5.6, r: 1 }, lift_scheme: { s: 167.9, d: 12.7, r: 1 },
+    // Ворота и лебёдка. Обломок рукояти лежит на щебне у ворот: в траве у лебёдки его закрывал папоротник.
+    gate: { s: 200.5, d: 0, r: 3, rail: true }, winch: { s: 199, d: 4.5, r: 1, yaw: 0 }, stub: { s: 198.6, d: 2.9, r: 1 }, lift_scheme: { s: 167.9, d: 12.7, r: 1 },
     canteen_in: { s: 148.5, d: 14, r: 1 }, canteen_out: { s: 168.5, d: 14, r: 1 }, around: { s: 160, d: 21, r: 1 }, sink: { s: 165.5, d: 12, r: 1 }, plate1: { s: 153.5, d: 12.5, r: 1 }, plate2: { s: 157.5, d: 15.5, r: 1 }, place2: { s: 161.5, d: 12.5, r: 1 },
     shed_in: { s: 186, d: 8.5, r: 1 }, shed_out: { s: 186, d: 21.5, r: 1 }, iron: { s: 186, d: 15, r: 3 },
     // Мавка. glimpse: первый показ; lure: зовёт меж штабелей; niche: спиной к стене будки.
