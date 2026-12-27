@@ -3,6 +3,6 @@
 # Нужно, если у faceless.glb сдвинулись кости покоя: сама игра скажет об этом в консоли (rest в json).
 set -e; cd "$(git rev-parse --show-toplevel)"; D=~/ensemble-work/karpaty.shots; ID=$(cat $D/gpu-bake.id 2>/dev/null || cat $D/gpu.id); F="$HOME/.config/builder/gpu/$ID.conf"; R=/root/w/mavka-loner
 [ -f "$F" ] || { echo "карты сейчас нет: напиши лиду montage"; exit 1; }
-rsync -aR --timeout=60 --rsync-path="mkdir -p $R && rsync" -e "ssh -F '$F'" assets/models/src/{kit,loner,partner,people} assets/models/faceless.{glb,json} $ID:$R/
+tools/card.sh put $ID $R assets/models/src/{kit,loner,partner,people} assets/models/faceless.{glb,json} -- -a --timeout=60 --rsync-path="mkdir -p $R && rsync"
 ssh -F "$F" $ID "cd $R; mkdir -p out; rm -f out/loner*; taskset -cp 48-53 \$\$ >/dev/null; export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1; . assets/models/src/kit/on; python assets/models/src/loner/build.py"
-mkdir -p out; rsync -a --timeout=60 -e "ssh -F '$F'" "$ID:$R/out/loner.*" out/; cp out/loner.{glb,json} assets/models/; ls -l assets/models/loner.*
+tools/card.sh get $ID "$R/out/loner.*" out/ --timeout=60; cp out/loner.{glb,json} assets/models/; ls -l assets/models/loner.*
