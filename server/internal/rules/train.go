@@ -114,7 +114,8 @@ func (r *Rules) ways() {
 				continue // too small, and the cab is open anyway
 			}
 			side := float32(math.Copysign(1, float64(p.X)))
-			n := entry{frame: uint8(f + 1), x: side * (c.Half + 0.3), y: p.Y - 1.1, z: p.Z, in: [2]float32{side * 0.7, p.Z}, name: p.ID}
+			// Its face is 1.6 m above its feet and 0.3 m from the glass, see assets/models/faceless.json.
+			n := entry{frame: uint8(f + 1), x: side * (c.Half + 0.3), y: p.Y - 1.6, z: p.Z, in: [2]float32{side * 0.7, p.Z}, name: p.ID}
 			for _, w := range r.wins {
 				if int(w.Frame) == f+1 && fixed(w).Place == p.ID {
 					n.win = w

@@ -138,6 +138,8 @@ export class Lighting {
       const hx = (r.max.x - r.min.x) / 2, hy = (r.max.y - r.min.y) / 2, hz = (r.max.z - r.min.z) / 2;
       m.set(1 / hx, 0, 0, -(r.min.x + hx) / hx, 0, 1 / hy, 0, -(r.min.y + hy) / hy, 0, 0, 1 / hz, -(r.min.z + hz) / hz, 0, 0, 0, 1);
       M.premultiply(m);
+      const w = r.windows, row = litU.uRoomRow.value[k]!;
+      if (w) { row.set((w.z - r.min.z - hz) / hz, w.step / hz, w.n - 1, w.w / 2 / hz); litU.uRoomPane.value[k]!.set((w.y - r.min.y - hy) / hy, w.h / 2 / hy, 0.12 / hy, 0.12 / hz); } else row.w = 0;
       const p = r.power * (r.glow ? r.glow.level : 1);
       litU.uRoomSky.value[k]!.copy(r.sky).multiplyScalar(p); litU.uRoomGround.value[k]!.copy(r.ground).multiplyScalar(p);
       v.copy(eye).applyMatrix4(M);
