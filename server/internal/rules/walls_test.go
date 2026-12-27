@@ -137,6 +137,7 @@ func besieged(t testing.TB, c siegeCase, seed int64, skill float64, trace bool) 
 		hp = hero(a).HP
 		ox, oy, oz := a.X, a.Y, a.Z
 		if b.fight() {
+			a.Y = oy                                                       // the bot walks as on the snow, a client says how high it is
 			if dx, dz := a.X-ox, a.Z-oz; a.Frame == 0 && dx*dx+dz*dz > 0 { // the client stops at walls
 				if k := 0.3 / hyp(dx, dz); g.Walled(ox, oz, a.X+dx*k, a.Z+dz*k) {
 					g.SetFrame(a.Entity, 0, ox, oy, oz)
@@ -183,7 +184,7 @@ func TestOneDoor(t *testing.T) {
 				}
 			}
 			t.Logf("%s, skill %.1f: %d of 40 fell, %.1f blows, %.0f s, the longest %.0f, stuck %d", c.name, skill, down, float64(hit)/40, sec/40, worst, stuck)
-			if skill == 0.5 && (down > c.falls || stuck > 0) {
+			if stuck > 0 || skill == 0.5 && down > c.falls {
 				t.Errorf("%s: %d fell, %d never got out", c.name, down, stuck)
 			}
 		}
