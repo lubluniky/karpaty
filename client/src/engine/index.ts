@@ -269,14 +269,15 @@ class Core implements Engine {
 
   private visible = (): void => {
     const on = this.running && !document.hidden;
+    if (on && this.lost) this.doom(3000); // потерян в фоне: вернётся сам или перезагрузимся
     if (on && !this.raf) { this.last = 0; this.resized = true; this.governor.reset(); this.raf = requestAnimationFrame(this.tick); }
     else if (!on && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
   };
   private lose = (e: Event): void => {
     e.preventDefault(); this.lost = true;
-    clearTimeout(this.lostTimer);
-    this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, 5000);
+    this.doom(5000);
   };
+  private doom(ms: number): void { clearTimeout(this.lostTimer); this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, ms); }
   private regain = (): void => {
     clearTimeout(this.lostTimer); this.lost = false; this.renderer.shadowMap.enabled = true; this.renderer.info.autoReset = false; this.lighting.regain();
     this.governor.reset(); this.shapeChanged = true;
