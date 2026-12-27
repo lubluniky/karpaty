@@ -109,6 +109,7 @@ base = spruces(34, 560, 980, 960, .66, .040, 2, base)
 keep = base; base = spruces(17, 800, 1350, 1040, .90, .013, 3, base); hole = np.exp(-(((u - .445) / .060) ** 2 + ((v - (.70 if WIDE else .74)) / .13) ** 4)); base = base * (1 - hole) + keep * hole
 gm = np.clip((v - .80) / .10, 0, 1); base = base * (1 - gm * .85) + .012 * gm
 base += .055 * np.exp(-((v - .80) / .09) ** 2) * (.5 + fbm(bw, bh, 300, 61))
+tq = np.clip((v - .44) / .16, 0, 1); base *= .42 + .58 * tq * tq * (3 - 2 * tq)   # за названием темно, иначе буквы бледнеют
 rgb = np.stack([base * .60, base * .80, base * .98], -1)
 def figure(cx, foot, h, val, a):  # человек, который стоит слишком ровно
     m = Image.new('L', (bw, bh), 0); d = ImageDraw.Draw(m); hh = h / 7.6
@@ -118,7 +119,7 @@ def figure(cx, foot, h, val, a):  # человек, который стоит с
     q = np.asarray(m.filter(ImageFilter.GaussianBlur(5))).astype('f4') / 255 * a; f = Image.new('L', (bw, bh), 0); ImageDraw.Draw(f).ellipse([cx - hh * .22, foot - h + hh * .30, cx + hh * .22, foot - h + hh * .88], fill=255)
     fc = np.asarray(f.filter(ImageFilter.GaussianBlur(7))).astype('f4') / 255
     return q, fc, val
-FX, FY, FH = (1073, 1120, 455) if WIDE else (1065, 1180, 455)
+FX, FY, FH = (1073, 1218, 455) if WIDE else (1065, 1180, 455)
 q, fc, _ = figure(FX, FY, FH, 0, .93); rgb = rgb * (1 - q[..., None]) + np.array([.008, .010, .013]) * q[..., None]; rgb += fc[..., None] * np.array([.066, .074, .074])
 rgb = np.clip(rgb, 0, 1) ** (1 / 2.2); Image.fromarray((rgb * 255).astype('u1')).save('/tmp/out.png')
 
