@@ -23,7 +23,7 @@ const mate = (p) => p.evaluate(() => { const z = globalThis.karpaty, s = z.net.s
 let shared = null;
 const one = async (b, n) => {
   const t = Date.now(), p = single ? (shared ??= await openFrozen(b, srv.url, all.attack ?? all[n], { size, dpr, own, touch: own })) : await openFrozen(b, srv.url, all[n], { size, dpr, own, touch: own }), opened = Date.now(); if (args.includes('--mate')) await mate(p);
-  try { await goto(p, all[n]); const s = await stats(p); if (own) s.dpr = await p.evaluate(() => globalThis.karpaty?.engine.renderer.getPixelRatio()); const png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); if (args.includes('--top')) tops[n] = await heavy(p); p.missing.forEach((f) => missing.add(f)); spent.push([n, opened - t, Date.now() - opened]); return { s, png, errors: [...new Set(p.errors.splice(0))] }; } finally { if (!single) await p.close(); }
+  try { await goto(p, all[n]); const s = await stats(p); if (own) s.dpr = await p.evaluate(() => { const c = document.getElementById('view'); return +(c.width / c.clientWidth).toFixed(2); }); const png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); if (args.includes('--top')) tops[n] = await heavy(p); p.missing.forEach((f) => missing.add(f)); spent.push([n, opened - t, Date.now() - opened]); return { s, png, errors: [...new Set(p.errors.splice(0))] }; } finally { if (!single) await p.close(); }
 };
 await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, async () => {
   const b = await launch({ gpu: true });

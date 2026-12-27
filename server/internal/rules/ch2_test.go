@@ -1058,8 +1058,11 @@ func TestMavkaNot(t *testing.T) {
 	}
 }
 
-// ready is the repository with chapter 2 no longer a draft.
-type ready struct{ fs.FS }
+// ready is the repository with chapter 2 a draft or not, whatever its file says today.
+type ready struct {
+	fs.FS
+	draft bool
+}
 
 func (f ready) Open(name string) (fs.File, error) {
 	if name != "data/chapters/ch2.json" {
@@ -1069,19 +1072,16 @@ func (f ready) Open(name string) (fs.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	return fstest.MapFS{name: {Data: bytes.Replace(raw, []byte(`"draft": true`), []byte(`"draft": false`), 1)}}.Open(name)
+	was, now := fmt.Sprintf(`"draft": %v`, !f.draft), fmt.Sprintf(`"draft": %v`, f.draft)
+	return fstest.MapFS{name: {Data: bytes.Replace(raw, []byte(was), []byte(now), 1)}}.Open(name)
 }
 
 // The end of chapter 1 leads here with everything in the bags once the draft is off, and
 // nowhere while it is on.
 func TestFromCh1(t *testing.T) {
 	for _, draft := range []bool{true, false} {
-		var files fs.FS = os.DirFS("../../..")
-		if !draft {
-			files = ready{files}
-		}
 		r := New()
-		g, err := game.New(files, r, 1, "")
+		g, err := game.New(ready{os.DirFS("../../.."), draft}, r, 1, "")
 		if err != nil {
 			t.Fatal(err)
 		}
