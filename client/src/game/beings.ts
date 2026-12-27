@@ -1,5 +1,5 @@
 /** Все из net.state.entities → то, что видно. Кто в вагоне, висит на группе вагона и едет вместе с ней. */
-import { Group, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3, type Object3D } from 'three';
+import { Group, Matrix4, Float32BufferAttribute, LatheGeometry, Mesh, MeshBasicMaterial, Quaternion, Vector2, Vector3, type Object3D } from 'three';
 import type { Engine } from '../engine/types.ts';
 import { Anim, Kind } from '../net/proto.gen.ts';
 import type { Net, NetEntity } from '../net/types.ts';
@@ -192,12 +192,15 @@ export class Beings {
     if (k && (e.state & 32) !== 0) { const t = v.age * 13 + v.id; k = Math.sin(t) + Math.sin(t * 2.7) > 0.4 ? 0.15 : 0.9; }
     l.goal = k * 4 * (1 - 0.4 * Math.max(0, sw)); l.update(dt, 22); this.roll.lamp(e.frame, v.lampNo, l.intensity / 4); if (e.frame === 2 && v.lampNo === 0) this.sconce(l.intensity / 4, dt);
   }
-  /** Бра у стола: запасную лампу поставили — горит вместе с плафоном над тем же столом. Дальше третьей главы тоже. */
+  /** Бра у стола: запасную лампу поставили — горит до конца главы, гаснет и мигает вместе с ближним плафоном. */
   private spare: Lamp | null = null; private bulb: Mesh | null = null;
   private sconce(k: number, dt: number): void {
-    const s = this.net.state, lit = s.chapter > 3 || (s.chapter === 3 && s.quests.some((q) => q.id === 'ch3.lamp' && q.done)); if (!lit && !this.spare) return;
+    const s = this.net.state, lit = s.chapter === 3 && s.quests.some((q) => q.id === 'ch3.sit' || q.id === 'ch3.leave'); /* сделанные задания сервер не шлёт */ if (!lit && !this.spare) return;
     if (!this.spare) { const g = this.roll.groups[2]!; this.spare = new Lamp(this.engine); Object.assign(this.spare, { color: 0xffb469, range: 3, parent: g }); this.spare.pos.set(SCONCE[0] + 0.05, SCONCE[1] + 0.1, SCONCE[2]);
-      this.bulb = new Mesh(new SphereGeometry(0.045, 10, 8), new MeshBasicMaterial({ color: 0xffd9a0 })); this.bulb.position.set(SCONCE[0], SCONCE[1] + 0.03, SCONCE[2]); this.bulb.name = 'лампа бра'; g.add(this.bulb); }
+      // светится сам плафон, как у соседних бра: та же форма, что в модели (assets/models/src/wagon/car.py, sconce), на волос шире
+      const cup = new LatheGeometry([[0.022, 0.004], [0.036, 0.018], [0.045, 0.042], [0.047, 0.066], [0.052, 0.088], [0.064, 0.106], [0.068, 0.114], [0.058, 0.106], [0.046, 0.088], [0.04, 0.066], [0.038, 0.042], [0.028, 0.018]].map(([x, y]) => new Vector2(x, y)), 14);
+      const p = cup.attributes.position!, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const w = 1.25 - Math.abs(p.getY(i) - 0.055) * 6; c.set([1.5 * w, 1.08 * w, 0.58 * w], i * 3); } cup.setAttribute('color', new Float32BufferAttribute(c, 3));
+      this.bulb = new Mesh(cup, new MeshBasicMaterial({ vertexColors: true })); this.bulb.position.set(SCONCE[0], SCONCE[1] - 0.06, SCONCE[2]); this.bulb.name = 'лампа бра'; g.add(this.bulb); }
     this.spare.goal = lit ? k * 1.4 : 0; this.spare.update(dt, 22); this.bulb!.visible = lit && k > 0.1;
   }
 }
