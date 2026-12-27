@@ -38,6 +38,8 @@ const part = (v: Seen): number => (v.name === 'winch' ? turned(v.e.state) : v.e.
 const LEAN: Record<string, readonly [number, number]> = { ticket_wall: [1.3, -0.5], edges5: [0.8, 0.65], place5: [1.56, -0.45], chair5: [0.5, 0] };
 /** Люди главы 5: рядом с ними рука не ждёт драки. */
 const CALM: ReadonlySet<string> = new Set(['vira', 'loner']);
+/** State чужого, data/STATE.md: висит на вагоне снаружи; стоит на крыше. */
+const HANGS = 8, ONROOF = 16;
 const BARE = new Set(['firebox', 'throttle', 'brake', 'whistle']);
 /** Пока ждут ответа по рации, эти рычаги молчат: второй стоит рядом и видит не то. */
 const LEVERS: ReadonlySet<string> = new Set(['stoke', 'throttle', 'brake', 'whistle', 'fill', 'door']);
@@ -106,7 +108,7 @@ export class Reach {
   private scan(h: Hero, eyes: Eyes, world: World, poses: readonly Pose[]): void {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list, me = this.net.state.me; let best = 1e9; this.set('none'); this.low = this.far = this.blunt = false; const talk = h.frame === 1 && !this.talked && this.want.has('radio');
     // Чужой перед глазами на расстоянии удара: кнопка одна — «Удар». Отвёл взгляд на дверь — кнопка снова дверная: бежать можно всегда.
-    const face = this.front(eyes), foe = face !== null; if (foe) this.lull = 0.4;
+    const face = this.front(eyes, h, poses[h.frame]), foe = face !== null; if (foe) this.lull = 0.4;
     // Напарник загораживает то, что за ним: глядя ему в лицо, на лавку не садимся.
     let wall = 1e9; const m = this.beings.mate; if (m && (m.e.state & 2) === 0) { const x = m.x - o.x, z = m.z - o.z, l = Math.hypot(d.x, d.z); if (l > 0.3) { const t = (x * d.x + z * d.z) / l; if (t > 0.3 && Math.abs(x * d.z - z * d.x) / l < 0.26) wall = t / l + 0.1; } }
     const gate = this.gate(h, o, d, poses[h.frame]); // смотрят в проём кабины: рычаги молчат, предлагаем сойти
@@ -214,14 +216,21 @@ export class Reach {
   }
 
   /** Кто стоит прямо перед глазами ближе 2,5 м: взгляд упирается в тело от сапог до макушки, а не просто в его сторону. Снизу у подножки тоже он. */
-  private front(eyes: Eyes): Seen | null {
+  private front(eyes: Eyes, h: Hero, pose: Pose | undefined): Seen | null {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list, l = Math.hypot(d.x, d.z); let best: Seen | null = null, near = 2.5; if (l < 0.15) return null;
+    // Под крышей: сколько от глаз до потолка у стены. Кто снаружи выше, того загораживает потолок.
+    const c = car(h.frame), under = !!c && !!pose && !h.roof; let top = 9; if (under) { toLocal(pose, o.x, o.y, o.z, this.p); top = c.roof - 0.5 - this.p.y; }
     for (let i = 0; i < list.length; i++) {
       const v = list[i]!; if (v.kind !== Kind.monster || (v.anim & 127) === Anim.die || !(MONSTERS[v.name]?.hp ?? 0)) continue; // кого не убить, тому и удар не предлагаем
       const x = v.x - o.x, z = v.z - o.z, far = Math.hypot(x, z), t = (x * d.x + z * d.z) / l; if (far > near || t < 0 || Math.abs(x * d.z - z * d.x) / l > 0.5) continue;
-      const y = o.y + d.y / l * t - v.y; if (y < -0.3 || y > 2.4 || o.y - v.y > 3.4) continue; near = far; best = v;
+      const y = o.y + d.y / l * t - v.y; if (y < -0.3 || y > 2.4 || o.y - v.y > 3.4 || !this.open(h, v) || (under && (v.e.state & HANGS) !== 0 && d.y / l * t > top)) continue; near = far; best = v;
     }
     return best;
+  }
+  /** Между нами нет стены вагона: те же правила, по которым сервер засчитывает удар (touchable). Плюс крыша: из-под неё до того, кто наверху, не достать. */
+  private open(h: Hero, v: Seen): boolean {
+    const f = v.e.frame, s = v.e.state, c = car(h.frame); if (!c) return f === 0 || (s & HANGS) !== 0; if ((s & ONROOF) !== 0) return h.roof; if (f !== 0) return true;
+    for (let i = 0; i < c.steps.length; i++) { const q = c.steps[i]!.to; if (Math.hypot(h.x - q[0], h.z - q[1]) < 1) return true; } return false;
   }
   private foe(eyes: Eyes, reach: number, cone: number, mortal = false): Seen | null {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list; let best: Seen | null = null, score = 1e9;
