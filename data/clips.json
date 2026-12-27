@@ -7,5 +7,5 @@
   "partner": { "chop": { "len": 0.62, "hit": 0.27 }, "attack": { "len": 0.62, "hit": 0.27 }, "stoke": { "len": 1.1, "hit": 0.6 }, "down": { "len": 1.2 }, "revive": { "len": 2, "loop": true }, "wake": { "len": 3.5 } },
   "faceless": { "attack": { "len": 1.1, "hit": 0.5 }, "bang": { "len": 1, "hit": 0.4, "loop": true }, "hit": { "len": 0.45 }, "die": { "len": 1.6 } },
   "mavka": { "attack": { "len": 1.6, "hit": 0.8 } },
-  "kontroler": { "attack": { "len": 2, "hit": 1.2 }, "special": { "len": 1.4, "hit": 0.7 } }
+  "kontroler": { "attack": { "len": 1.4, "hit": 0.4 }, "special": { "len": 1.4, "hit": 0.7 } }
 }

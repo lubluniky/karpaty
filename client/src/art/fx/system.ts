@@ -12,6 +12,7 @@ export class Fx {
   readonly flames: Flames; readonly particles: Particles; readonly coals = new Coals();
   readonly fires: Fire[] = [];
   /** Доля частиц на этом уровне качества. */ rate = 1;
+  /** Топка: искры рядом с шуровкой значат «подбросили». Ставит createFurnace, зовёт burst. */ hearth: (() => void) | null = null;
   constructor(q: FxQuality = 'high') { this.flames = new Flames(STEPS[q]); this.particles = new Particles(3072); this.rate = RATE[q]; }
   setQuality(q: FxQuality): void { this.flames.steps = STEPS[q]; this.rate = RATE[q]; }
   attach(scene: Scene): void { scene.add(this.coals.mesh, this.flames.mesh, this.particles.mesh); }
