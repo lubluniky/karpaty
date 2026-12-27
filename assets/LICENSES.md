@@ -9,6 +9,7 @@
 | `basis/basis_transcoder.js`, `.wasm` | github.com/BinomialLLC/basis_universal, v2_50 | Binomial LLC | Apache 2.0 |
 
 <!-- текстуры: пишет tools/tex/pack.mjs --docs -->
+| Файл | Источник | Автор | Лицензия |
 | --- | --- | --- | --- |
 | textures/flora/*, слой bark | https://polyhaven.com/a/pine_bark | Poly Haven | CC0 |
 | textures/flora/*, слой rock | https://polyhaven.com/a/mossy_rock | Poly Haven | CC0 |
@@ -22,6 +23,33 @@
 | textures/ground/*, слой wood | https://polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
 | textures/ground/*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
 | textures/ground/*, слой cliff | https://polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
+| textures/surf-train-*, слой veneer | https://polyhaven.com/a/lacquered_cherry_wood | Jenelle van Heerden, Rico Cilliers | CC0 |
+| textures/surf-train-*, слой floor | https://polyhaven.com/a/wood_floor_worn | Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой planks | https://polyhaven.com/a/weathered_planks | Dario Barresi, Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой siding | https://polyhaven.com/a/wood_peeling_paint_weathered | Rob Tuytel, Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой leather | https://polyhaven.com/a/brown_leather | Rob Tuytel | CC0 |
+| textures/surf-train-*, слой boiler | https://ambientcg.com/a/Metal046B | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой paint | https://polyhaven.com/a/green_metal_rust | Rob Tuytel | CC0 |
+| textures/surf-train-*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/surf-train-*, слой iron | https://ambientcg.com/a/Metal021 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой brass | https://ambientcg.com/a/Metal007 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой cloth | https://polyhaven.com/a/rough_linen | colormass, Rico Cilliers | CC0 |
+| textures/surf-train-*, слой enamel | https://polyhaven.com/a/painted_plaster_wall | Amal Kumar | CC0 |
+| textures/surf-train-*, слой coal | https://ambientcg.com/a/Rock035 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой bark | https://polyhaven.com/a/pine_bark | Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой log | https://polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
+| textures/surf-train-*, слой bakelite | https://ambientcg.com/a/Plastic010 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой steel | https://ambientcg.com/a/Metal012 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-world-*, слой gravel | https://polyhaven.com/a/gray_rocks | Dimitrios Savva | CC0 |
+| textures/surf-world-*, слой sleeper | https://polyhaven.com/a/weathered_brown_planks | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/surf-world-*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/surf-world-*, слой iron | https://ambientcg.com/a/Metal021 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-world-*, слой brick | https://polyhaven.com/a/worn_brick_wall | Amal Kumar | CC0 |
+| textures/surf-world-*, слой concrete | https://polyhaven.com/a/concrete_wall_006 | Dario Barresi, Charlotte Baglioni | CC0 |
+| textures/surf-world-*, слой slate | https://polyhaven.com/a/asbestos_sheet | Amal Kumar | CC0 |
+| textures/surf-world-*, слой moss | https://polyhaven.com/a/mossy_rock | Rob Tuytel | CC0 |
+| textures/surf-world-*, слой peeled | https://polyhaven.com/a/peeling_painted_wall | Dimitrios Savva | CC0 |
+| textures/surf-world-*, слой planks | https://polyhaven.com/a/weathered_planks | Dario Barresi, Dimitrios Savva | CC0 |
 <!-- /текстуры -->
 
 Остальное, дописывать в конец:
