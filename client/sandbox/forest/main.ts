@@ -17,6 +17,7 @@ import { createWeather } from '../../src/world/weather/index.ts';
 import { createPost } from '../../src/engine/post/index.ts';
 import { rng } from '../k1/geo.ts';
 import { hands, standers } from './people.ts';
+import { spread } from './pose.ts';
 import { createTrain, WIN_Y } from './train.ts';
 
 const ask = new URLSearchParams(location.search), num = (k: string, d: number) => Number(ask.get(k) ?? d), rad = Math.PI / 180;
@@ -26,7 +27,7 @@ const VIEWS: Record<string, View> = {
   // у насыпи: поезд уходит вперёд слева, лес справа
   edge: { x: -6.4, z: 0, yaw: 17, pitch: 0.5, aim: [5, -3], loco: 33, open: [3, 7, 23, -13], men: [[-12.5, 13, 0, 0], [22.5, 10.5, 1, -0.1], [8, 16, 2, 0], [34, 12, 0, 0]] },
   // из глубины леса назад: они между нами и окнами
-  back: { x: -15.5, z: 5, yaw: -74, pitch: 1.5, aim: [10, -5], loco: 22, men: [[-14, 8.5, 0, 0], [6, 10.8, 2, 0], [23.5, 8.6, 0, 0.3], [-31, 9, 1, 0]] },
+  back: { x: -19, z: 5, yaw: -74, pitch: 1.5, aim: [10, -5], loco: 22, men: [[-13, 14, 0, 0], [6, 15.5, 2, 0], [20, 13.5, 0, 0.3], [-31, 12.5, 1, 0]] },
   // спиной к поезду: только луна и луч
   deep: { x: -9, z: 4, yaw: 62, pitch: 0, aim: [-1, -3], loco: 32, men: [[6.5, 12.5, 2, 0], [-16, 10.5, 0, 0], [21.5, 8.5, 1, 0], [-3.5, 17, 0, 0], [33, 12, 0, 0]] },
   hands: { x: -6.4, z: 0, yaw: 20, pitch: 0, aim: [0, 0], loco: 35, men: [] },
@@ -96,7 +97,7 @@ const [lx, lz] = ray(0), turn = Math.atan2(-lx, -lz);
 engine.add({ update(_dt, e) {
   const t = e.time, live = ask.has('live') ? 1 : 0;
   camera.position.set(V.x, ground(V.x, V.z) + 1.62 + Math.sin(t * 1.3) * 0.006 * live, V.z); camera.rotation.set((V.pitch + num('pitch', 0)) * rad + Math.sin(t * 0.9) * 0.004 * live, turn + Math.sin(t * 0.6) * 0.006 * live, 0, 'YXZ');
-  hud.root.position.set(0, Math.sin(t * 1.3 + 0.6) * 0.004 * live, 0); e.walkers[0]!.set(V.x, ground(V.x, V.z), V.z, 0.9);
+  const w = spread(camera.aspect); hud.right.position.x = w; hud.left.position.x = -w; hud.root.position.set(0, Math.sin(t * 1.3 + 0.6) * 0.004 * live, 0); e.walkers[0]!.set(V.x, ground(V.x, V.z), V.z, 0.9);
 } });
 engine.post = post;
 

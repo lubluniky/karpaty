@@ -3,7 +3,8 @@ import { Color, Group, Matrix4, Mesh, Vector3, type BufferGeometry, type MeshSta
 import { noise3 } from '../k1/geo.ts';
 import { scan, thing } from './mats.ts';
 import { cap, ell, sdfMesh, type Field, type P3, type Prim } from '../k1/sdf.ts';
-import { glove, sleeve } from './glove.ts';
+import { glove, sleeve, WRIST } from './glove.ts';
+import { POSE, sane, type Grip } from './pose.ts';
 
 const C = (s: string) => new Color(s);
 /** Кто стоит: 0 — мужчина в пальто, 1 — женщина в платке и длинной юбке, 2 — высокий и худой, голова набок. Лиц нет: гладко, как на затёртом фото. */
@@ -32,27 +33,25 @@ export async function standers(): Promise<{ geo: BufferGeometry[]; mat: MeshStan
   return { geo: ([0, 1, 2] as const).map(stander), mat: await scan('rough_linen', { scale: 2.2, tri: true, color: '#837f78', normal: 1.2, rough: 1.1, env: 0.1 }) };
 }
 
-/** Оси предмета: куда смотрят его x, y, z. */
-const basis = (o: Mesh | Group, x: Vector3, y: Vector3, z: Vector3, at: Vector3, s = 1) => { o.matrixAutoUpdate = true; new Matrix4().makeBasis(x, y, z).scale(new Vector3(s, s, s)).setPosition(at).decompose(o.position, o.quaternion, o.scale); return o; };
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
+/** Где в предмете середина хвата (его собственные оси): у топора топорище под обухом, у фонаря ручка сверху. */
+const HELD = { axe: v(0, 0.17, 0.003), lantern: v(0, 0.095, -0.02) };
+/** Матрицы кисти, рукава и предмета. Считается без текстур, чтобы позу можно было проверить отдельно. */
+export function place(g: Grip, what: 'axe' | 'lantern') {
+  const z = g.wrist, x = g.thumb.clone().negate(), y = new Vector3().crossVectors(z, x); if (g.mirror) y.negate(); // отражение: decompose сам вернёт минус в масштаб
+  const hand = new Matrix4().makeBasis(x, y, z).setPosition(g.at), e = g.elbow, fore: P3 = [e.dot(x), e.dot(y), e.dot(z)], ex = new Vector3().crossVectors(y, e).normalize(), ey = new Vector3().crossVectors(e, ex);
+  const cuff = new Matrix4().makeBasis(ex, ey, e).setPosition(v(...WRIST).applyMatrix4(hand));
+  // топор: рукоять +y к большому пальцу, лезвие +z; фонарь: стекло +z от большого пальца, верх +y
+  const a = what === 'axe' ? g.thumb : g.up, c = what === 'axe' ? g.up : x, item = new Matrix4().makeBasis(new Vector3().crossVectors(a, c), a, c);
+  item.setPosition(HELD[what].clone().applyMatrix4(item).negate().add(g.at).addScaledVector(y, what === 'axe' ? 0.008 : 0.012).addScaledVector(z, what === 'axe' ? -0.004 : -0.008)); return { hand, cuff, item, fore };
+}
 /** Руки в осях камеры: справа топор, слева фонарь за ручку. lens — где у фонаря стекло. */
 export async function hands(): Promise<{ root: Group; right: Group; left: Group; lens: Vector3 }> {
+  sane();
   const [axe, lamp, skin, cloth] = await Promise.all([thing('axe', { env: 1.2 }), thing('lantern', { env: 1 }), scan('fabric_leather_02', { scale: 9, tri: true, color: '#8a7763', normal: 1.5, rough: 1.9, env: 0.08 }), scan('rough_linen', { scale: 5.5, tri: true, color: '#4a525c', normal: 1.8, rough: 1.15, env: 0.12 })]);
-  const G = glove(), S = sleeve(), root = new Group(), right = new Group(), left = new Group();
-  const arm = (g: Group, thumb: Vector3, wrist: Vector3, elbow: Vector3, at: Vector3, mirror: boolean) => {
-    // большой палец у перчатки смотрит в −x, запястье в +z
-    const z = wrist.clone().addScaledVector(thumb, -wrist.dot(thumb)).normalize(), x = thumb.clone().multiplyScalar(-1).normalize(), h = new Mesh(G, skin), s = new Mesh(S, cloth), y = new Vector3().crossVectors(z, x); if (mirror) y.negate(); // отражение: decompose сам вернёт минус в масштаб
-    basis(h, x, y, z, at); const e = elbow.clone().normalize(), ex = new Vector3().crossVectors(y, e).normalize(), ey = new Vector3().crossVectors(e, ex), cuff = at.clone().addScaledVector(z, 0.135); basis(s, ex, ey, e, cuff.clone().addScaledVector(e, -0.135));
-    g.add(h, s);
-  };
-  { // топор: рукоять вверх-вперёд, лезвие от себя
-    const d = v(-0.1, 0.84, -0.54).normalize(), at = v(0.275, -0.225, -0.5), b = v(-0.62, -0.3, -0.72), z = b.addScaledVector(d, -b.dot(d)).normalize(), x = new Vector3().crossVectors(d, z);
-    basis(axe, x, d, z, at.clone().addScaledVector(d, 0.085)); arm(right, d, v(0.2, -0.3, 0.9), v(0.26, -0.5, 0.85), at, false); right.add(axe);
-  }
-  { // фонарь: ручка под ладонью, стекло вперёд и чуть внутрь
-    const f = v(0.1, -0.07, -1).normalize(), up = v(0.08, 1, -0.05), y = up.addScaledVector(f, -up.dot(f)).normalize(), x = new Vector3().crossVectors(y, f), at = v(-0.225, -0.165, -0.5);
-    basis(lamp, x, y, f, at.clone().addScaledVector(y, -0.127).addScaledVector(f, 0.045)); arm(left, v(0.08, 0.34, -0.93).normalize(), v(-0.5, 0.25, 0.8), v(-0.32, -0.42, 0.85), at, true); left.add(lamp);
-  }
+  const S = sleeve(), root = new Group(), put = (o: Mesh, m: Matrix4) => { m.decompose(o.position, o.quaternion, o.scale); return o; };
+  const arm = (g: Grip, what: 'axe' | 'lantern', o: Mesh) => { const m = place(g, what); return new Group().add(put(new Mesh(glove(m.fore, what === 'lantern'), skin), m.hand), put(new Mesh(S, cloth), m.cuff), put(o, m.item)); };
+  const right = arm(POSE.right, 'axe', axe), left = arm(POSE.left, 'lantern', lamp);
   (lamp.material as MeshStandardMaterial).color.set('#8f8a86'); root.add(right, left);
-  return { root, right, left, lens: v(-0.21, -0.2, -0.72) };
+  return { root, right, left, lens: v(0, 0.105, 0.16).applyMatrix4(place(POSE.left, 'lantern').item) };
 }
