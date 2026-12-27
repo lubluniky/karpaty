@@ -16,13 +16,15 @@ const BACK = 1.15, AISLE = 0.3, BUST = 1.47, CURTAIN = 0.12;
 const at = (l: readonly (readonly [number, number])[], t: number): number => { let k = 1; for (const [s, v] of l) if (t >= s) k = v; return k; };
 const e = new Vector3(), d = new Vector3(), c = new Vector4(), size = new Vector3(), turn = new Quaternion(), back = new Matrix4();
 
+type Guest = MonsterView & { ready?: boolean };
 export interface Stage {
+  /** Есть ли у стекла зеркало: без него снимать не во что. */ on: boolean;
   engine: Engine; art: Art; group: Object3D; glass: Glass; panes: readonly Pane[]; floor: number; z: readonly [number, number]; /** Плоскости спинок по борту: x, z. */ benches: readonly (readonly [number, number])[];
   /** Спрятать улицу и всех людей, кроме keep, сделать f и вернуть как было. */
   alone(f: () => void, keep: Object3D): void;
 }
 export class Third {
-  private who: MonsterView | null = null; private pane: Pane | null = null; private free: () => boolean = () => true;
+  private who: Guest | null = null; private pane: Pane | null = null; private free: () => boolean = () => true;
   private phase: 'off' | 'wait' | 'come' | 'stay' | 'go' = 'off'; private t = 0; private held = 0; private long = 0; private strength = 0;
   private readonly from = new Vector3(); private readonly spot = new Vector3(); private look = 0;
   /** Камера в осях вагона. Поезд уже сдвинут на этот кадр, а камера ещё нет: без last снимок отстал бы на шаг. */ private readonly last = new Matrix4(); private readonly cam = new Matrix4(); private readonly eye = new PerspectiveCamera();
@@ -36,19 +38,22 @@ export class Third {
    * free — рядом никого: напарник на своём экране ничего не увидит, и вдвоём сцена разваливается.
    */
   arm(window: string, sec: number, wait: number, free: () => boolean): boolean {
-    const w = this.q.panes.find((x) => x.id === window); if (!w || this.phase !== 'off') return false;
+    const w = this.q.panes.find((x) => x.id === window); if (!w || !this.q.on || this.phase !== 'off') return false;
     this.pane = w; this.long = sec; this.t = wait; this.held = 0; this.free = free; this.phase = 'wait'; this.fresh = true; void this.prepare(); return true;
   }
-  /** Фигуру собираем и греем заранее: иначе первый показ дёрнет кадр. */
-  private async prepare(): Promise<void> {
-    if (this.who) return; const g = this.who = this.q.art.createMonster('passenger') as MonsterView & { ready?: boolean }; g.setState(Anim.stare, 0);
-    for (let i = 0; i < 100 && g.ready === false; i++) await new Promise((r) => setTimeout(r, 100));
-    // Почти чёрный и без блеска: виден тем, что закрывает собой.
+  /** Под экраном загрузки: видеокарта готовит его вместе со всей труппой. */
+  cast(): Object3D[] { if (!this.q.on) return []; const g = this.who ??= this.guest(); if (g.ready !== false) this.dim(g); return [g.root]; }
+  private guest(): Guest { const g = this.q.art.createMonster('passenger') as Guest; g.setState(Anim.stare, 0); return g; }
+  /** Почти чёрный и без блеска: виден тем, что закрывает собой. */
+  private dim(g: Guest): void {
+    if (this.dark) return; this.dark = true;
     g.root.traverse((o) => { o.castShadow = false; const l = (o as Mesh).material; for (const m of (Array.isArray(l) ? l : l ? [l] : []) as MeshStandardMaterial[]) { m.color?.multiplyScalar(0.07); m.roughness = 1; m.metalness = 0; m.roughnessMap = m.metalnessMap = null; m.envMapIntensity = 0; m.needsUpdate = true; } });
-    for (let i = 0; i < 60; i++) g.update(1 / 30, 0); await this.q.engine.warm(g.root);
-    if (this.who === g) this.warm = true;
   }
-  private warm = false; private fresh = false;
+  private async prepare(): Promise<void> {
+    if (this.warm) return; const g = this.who ??= this.guest(); for (let i = 0; i < 100 && g.ready === false; i++) await new Promise((r) => setTimeout(r, 100));
+    this.dim(g); for (let i = 0; i < 60; i++) g.update(1 / 30, 0); await this.q.engine.warm(g.root); if (this.who === g) this.warm = true;
+  }
+  private warm = false; private dark = false; private fresh = false;
 
   /** Возвращает яркость ламп 0–1. calm — ничего другого в вагоне сейчас не происходит и лампы горят. */
   update(dt: number, calm: boolean): number {
@@ -109,7 +114,7 @@ export class Third {
     for (let i = 0; i < 4; i++) { c.set(w.x, w.y + (i & 1 ? w.h : -w.h) / 2, w.z + (i & 2 ? w.w : -w.w) / 2, 1).applyMatrix4(v).applyMatrix4(m); if (c.w <= 0) behind++; if (c.x < -c.w) l++; if (c.x > c.w) r++; if (c.y < -c.w) b++; if (c.y > c.w) u++; }
     return behind < 4 && l < 4 && r < 4 && u < 4 && b < 4;
   }
-  private end(): void { this.show(false); this.phase = 'off'; this.pane = null; const g = this.who; this.who = null; this.warm = false; g?.dispose(); }
+  private end(): void { this.show(false); this.phase = 'off'; this.pane = null; const g = this.who; this.who = null; this.warm = this.dark = false; g?.dispose(); }
   /** Окно заколотили, игрок вышел. */
   calm(window?: string): void { if (window && this.pane?.id !== window) return; if (this.busy) this.end(); else this.phase = 'off'; }
   dispose(): void { this.phase = 'off'; this.who?.dispose(); this.who = null; }

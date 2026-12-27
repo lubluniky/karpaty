@@ -39,7 +39,7 @@ function tool(item: string): Group {
   const g = new Group(), ready = stubItems.make?.(item); if (ready) { g.add(ready); return g; }
   if (item === 'axe') { put(tube(0.016, 0.62, 10), M.bark, g, 0, 0.18, 0); const b = put(box(0.02, 0.1, 0.17), M.iron, g, 0, 0.44, 0.06); b.scale.y = 1; } else if (item === 'flashlight') { put(tube(0.024, 0.17), M.iron, g, 0, 0, 0.05).rotation.x = 1.57; put(tube(0.038, 0.045), M.brass, g, 0, 0, 0.15).rotation.x = 1.57; }
   else if (item === 'shutter') { for (let i = 0; i < 6; i++) put(box(0.145, 0.86 + (i % 3) * 0.03, 0.022), M.wood, g, -0.385 + i * 0.154, -0.08 + (i % 2) * 0.012, 0.012); for (const y of [0.27, -0.28]) put(box(0.96, 0.11, 0.026), M.wood, g, 0, y - 0.08, 0.036); }
-  else if (item.startsWith('ticket')) put(box(0.075, 0.115, 0.002), M.paper, g, item === 'ticket_left' ? 0.02 : -0.02, 0.07, 0.02); else if (item === 'lantern') { put(tube(0.06, 0.14), M.glow, g, 0, -0.14, 0); } else if (item === 'wood') { for (let i = 0; i < 3; i++) put(tube(0.045, 0.4, 10), M.bark, g, (i - 1) * 0.07, i === 1 ? 0.07 : 0, 0.05).rotation.z = 1.57; } else put(new SphereGeometry(0.05, 12, 10), M.grey, g, 0, 0.02, 0.03);
+  else if (item.startsWith('ticket')) put(box(0.075, 0.115, 0.002), M.paper, g, item === 'ticket_left' ? 0.02 : -0.02, 0.07, 0.02); else if (item === 'lantern') { put(tube(0.06, 0.14), M.glow, g, 0, -0.14, 0); } else if (item === 'wood') { for (let i = 0; i < 3; i++) put(tube(0.045, 0.4, 10), M.bark, g, (i - 1) * 0.07, i === 1 ? 0.07 : 0, 0.05).rotation.z = 1.57; } else if (item === 'nails') { put(box(0.17, 0.07, 0.12), M.wood, g, 0, 0.035, 0); put(box(0.14, 0.02, 0.09), M.iron, g, 0, 0.07, 0); } else if (item === 'note') put(box(0.13, 0.002, 0.18), M.paper, g, 0, 0, 0); else put(new SphereGeometry(0.05, 12, 10), M.grey, g, 0, 0.02, 0.03);
   return g;
 }
 class HandStub implements HandsView {
@@ -72,7 +72,7 @@ class TrainStub implements TrainView {
   setLamp(): void {} setFire(k: number): void { M.fire.emissiveIntensity = k * 7; } setHeadlight(): void {} setDoor(u: number, id: string, k: number): void { const p = this.door.get(`${u}:${id}`); if (p) p.rotation.y = p.userData.yaw as number - k * 1.5; } gauge(): void {} setSpeed(v: number): void { this.v = v; }
   update(dt: number): void { for (const w of this.wheels) w.rotation.x += this.v * dt / 0.33; } dispose(): void {}
 }
-class PropStub implements PropView { readonly root = new Group(); constructor(kind: string) { this.root.add(tool(kind)); this.root.children[0]!.position.y = 0.08; } setLevel(): void {} setDamage(): void {} hit(): void {} update(): void {} dispose(): void {} }
+class PropStub implements PropView { readonly root = new Group(); constructor(kind: string) { if (kind === 'look' || kind === 'speaker' || kind === 'sign') return; /* место для взгляда или вещь уже в модели: шар тут только мешает */ this.root.add(tool(kind)); this.root.children[0]!.position.y = 0.08; } setLevel(): void {} setDamage(): void {} hit(): void {} update(): void {} dispose(): void {} }
 
 export const stubArt: Art = {
   initArt() {}, preloadArt: () => Promise.resolve(), createTrain: () => new TrainStub(), createHands: () => new HandStub(), createPartner: (j) => new Figure(M[j], M.dark, M.skin), createMonster: (): ActorView => new Figure(M.coat, M.coat, M.pale, 0.86, true), createProp: (k) => new PropStub(k), fx: { burst() {} }, updateArt() {},
