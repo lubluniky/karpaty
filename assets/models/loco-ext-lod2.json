@@ -2,7 +2,7 @@
  "id": "loco-ext-lod2",
  "layers": "train",
  "tris": {
-  "static": 1054,
+  "static": 1092,
   "glass.lamps": 18,
   "mv.wheel1": 62,
   "mv.wheel2": 62,
@@ -48,13 +48,21 @@
   }
  ],
  "mv": {},
+ "lm": {
+  "size": 256,
+  "pad": 2,
+  "px_per_cm": 0.154,
+  "util": 0.841,
+  "vis_faces": 0.966,
+  "vis_area": 0.997
+ },
  "scale": [
-  1.6093,
-  0.774,
-  1.3045
+  1.3448,
+  0.7807,
+  0.9579
  ],
  "bytes": {
-  ".glb": 35652,
-  "-lm.ktx2": 63826
+  ".glb": 36356,
+  "-lm.ktx2": 68046
  }
 }
