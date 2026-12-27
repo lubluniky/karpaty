@@ -249,6 +249,8 @@ class Core implements Engine {
     if (Math.abs(cx) > CELL || Math.abs(cz) > CELL) {
       const dx = Math.round(cx / CELL) * CELL, dz = Math.round(cz / CELL) * CELL;
       o.x += dx; o.z += dz; this.world.position.set(-o.x, 0, -o.z); this.lighting.shift(dx, dz);
+      // Горы место уже посчитало в старых осях, а рисуем в новых.
+      for (const u of [shared.uCaveA, shared.uCaveB]) { u.value.x -= dx; u.value.y -= dz; } shared.uCaveGlow.value.x -= dx; shared.uCaveGlow.value.z -= dz;
     }
     this.scene.updateMatrixWorld();
     shared.uTime.value = this.time; shared.uNight.value = this.night; shared.uOrigin.value.copy(o);
@@ -293,14 +295,15 @@ class Core implements Engine {
 
   private visible = (): void => {
     const on = this.running && !document.hidden;
+    if (on && this.lost) this.doom(3000); // потерян в фоне: вернётся сам или перезагрузимся
     if (on && !this.raf) { this.last = 0; this.resized = true; this.governor.reset(); this.raf = requestAnimationFrame(this.tick); }
     else if (!on && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
   };
   private lose = (e: Event): void => {
     e.preventDefault(); this.lost = true; this.gpu.drop();
-    clearTimeout(this.lostTimer);
-    this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, 5000);
+    this.doom(5000);
   };
+  private doom(ms: number): void { clearTimeout(this.lostTimer); this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, ms); }
   private regain = (): void => {
     clearTimeout(this.lostTimer); this.lost = false; this.renderer.shadowMap.enabled = true; this.renderer.info.autoReset = false; this.lighting.regain();
     this.governor.reset(); this.shapeChanged = true;

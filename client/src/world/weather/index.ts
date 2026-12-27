@@ -73,6 +73,7 @@ void main(){
   if (splash < .5 && p.y < g.r) a = 0.;
   /* капля на ходу — полоса в полметра: сухими должны быть оба конца */
   if (a > .004 && drip < .5) a *= dry(p) * dry(p + along) * dry(p - along);
+  if (a > .004) a *= 1. - step(.001, caveAt(p));
   if (a < .004) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
   vQ = position.xy * 2.; vec3 w = p + side * vQ.x + along * vQ.y;
   vec3 view = -to; float m = pow(max(dot(view, uMoon.xyz), 0.), 3.);
@@ -111,7 +112,7 @@ void main(){
   vQ = position.xy * 2.;
   if (uLeaf > .5) {
     a *= smoothstep(0., .4, y) * smoothstep(uBox.y, uBox.y - 1., y);
-    if (a > .01) a *= outside(p);
+    if (a > .01) a *= openSky(p);
     if (a < .01) { vC = vec4(0.); vTurn = 0.; gl_Position = vec4(2., 2., 2., 1.); return; }
     float k = uTime * (2. + 4. * fract(w * 5.)) + w * 40.; vec3 ax = normalize(vec3(sin(w * 70.), .6, cos(w * 45.)));
     x = normalize(cross(ax, vec3(cos(k), sin(k), .3))); u = cross(ax, x); vec3 nn = cross(x, u); vTurn = abs(dot(nn, to));
@@ -156,7 +157,7 @@ const PRESET: Record<Kind, Omit<Amounts, 'ash'>> = {
 export function createWeather(ground?: Ground): WeatherSystem {
   const land = new GroundWindow(ground), uPx = { value: 0.001 }, was = new Vector3(NaN, 0, 0), ride = new Vector3(), tmp = new Vector3(), cam0 = new Vector3(); sky.tGround.value = land.tex;
   const want: Amounts = { ...PRESET[Kind.clear], ash: 0 }, now: Amounts = { ...want }, keys = Object.keys(want) as (keyof Amounts)[], kinds = Object.keys(PRESET[Kind.clear]) as (keyof Omit<Amounts, 'ash'>)[], uAsh = { value: 0 };
-  let speed = 0.25, bolt = 0, boltT = 9, next = 6, stormy = false, seed = 5;
+  let speed = 0.25, bolt = 0, boltT = 9, next = 6, stormy = false, seed = 5, snowy = false, last: [Kind, number] | null = null;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
 
   const quads = (count: number) => {
@@ -178,10 +179,12 @@ export function createWeather(ground?: Ground): WeatherSystem {
   const show = (p: typeof rain, a: number, q: number) => { const n = Math.round(p.count * a * q); p.m.visible = n > 0; (p.m.geometry as InstancedBufferGeometry).instanceCount = n; };
 
   const self: WeatherSystem = {
-    want, now, snowy: false,
+    want, now,
+    /** Въехали в снег или выехали: та же погода, но по-здешнему. */
+    get snowy() { return snowy; }, set snowy(v) { if (v === snowy) return; snowy = v; if (last) self.set(last[0], last[1], 4); },
     moved() { land.reset(); },
     set(kind, power = 1, seconds = 6) {
-      const p = PRESET[kind], c = PRESET[Kind.clear], k = kind === Kind.clear ? 1 : power;
+      last = [kind, power]; const p = PRESET[kind], c = PRESET[Kind.clear], k = kind === Kind.clear ? 1 : power;
       for (const a of kinds) want[a] = c[a] + (p[a] - c[a]) * k;
       if (self.snowy) { want.motes = 0; want.leaves = 0; if (kind === Kind.storm || kind === Kind.rain) { want.snow = Math.max(0.5, k); want.rain = 0; want.blizzard = kind === Kind.storm ? k : 0.3 * k; want.mist = 0.4 + 0.6 * want.blizzard; } }
       stormy = kind === Kind.storm && !self.snowy; next = 2 + rnd() * 5; speed = 1 / Math.max(0.01, seconds);

@@ -5,6 +5,7 @@ import { Group, InstancedMesh, Mesh, PerspectiveCamera, type BufferGeometry, typ
 import type { Engine } from '../../engine/types.ts';
 import { fakeWorld, parseWorld, railAt, railLength, type RailPose, type WorldData, type WorldFile } from '../data.ts';
 import { createTrack } from './index.ts';
+import { MAKE, STAND } from './kit.ts';
 import { away, through } from './siding.ts';
 
 // Цифры пикетов рисуются на canvas: в node хватает пустышки.
@@ -51,6 +52,18 @@ test('стрелка и семафор переходят за секунду и
   const red = () => lights.map((l) => l.color === 0xff1c0a); assert.deepEqual(red(), [true, false, true]); // семафор закрыт, стрелка прямо, упор
   track.setSwitch('switch1', 1); track.setSignal('semaphore1', true); for (let i = 0; i < 60; i++) look(20, 0, 1.7, 0, 0); assert.deepEqual(red(), [false, true, true]);
   track.setSwitch('switch1', 0); for (let i = 0; i < 60; i++) look(20, 0, 1.7, 0, 0); assert.deepEqual(red(), [false, false, true]);
+});
+
+test('устройства у пути стоят вне габарита поезда', () => {
+  // Полуширина вагона 1,25 м, борта в модели шире; берём 1,6 м от шпал до крыши. Второе число — где предмет стоит от оси.
+  for (const [kind, off] of [['stand', 0], ['dwarf', 0], ['semaphore', -2.35], ['picket', -1.95], ['crossing', 0]] as const) for (const state of [0, 0.5, 1]) {
+    const g = MAKE[kind](), p = g.getAttribute('position'), a = g.getAttribute('aPart');
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i), y = p.getY(i); if (a.getX(i) > 2.5) { const t = a.getW(i) * state, u = x - a.getY(i), v = y - a.getZ(i); x = a.getY(i) + u * Math.cos(t) - v * Math.sin(t); y = a.getZ(i) + u * Math.sin(t) + v * Math.cos(t); }
+      assert.ok(Math.abs(x + off) >= 1.6 || y < 0.05 || y > 3.7, `${kind}, ход ${state}: x=${(x + off).toFixed(2)} y=${y.toFixed(2)}`);
+    }
+  }
+  assert.ok(STAND.x >= 1.9);
 });
 
 test('ветвь гладкая, проходит через свои точки и отходит от нуля', () => {

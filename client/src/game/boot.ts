@@ -4,6 +4,7 @@ import { createEngine } from '../engine/index.ts';
 import type { CreateInput } from '../input/types.ts';
 import { createUi } from '../ui/index.ts';
 import type { Net } from '../net/types.ts';
+import { keepAwake } from '../platform/index.ts';
 import type { Ui } from '../ui/types.ts';
 import { buildWorld, loadWorld } from '../world/index.ts';
 import { fakeWorld } from '../world/data.ts';
@@ -23,6 +24,10 @@ const late = import.meta.glob<Record<string, unknown>>(['../art/index.ts', '../a
 const part = async (path: string): Promise<Record<string, unknown> | null> => (late[path] ? late[path]() : null);
 
 export interface BootOptions { fake?: FakeOptions; auto?: boolean; hero?: number; name?: string; quality?: Quality | 'auto'; bot?: boolean; /** мир-заглушка вместо файлов главы */ plain?: boolean }
+/** Загрузка сорвалась, скорее всего пропала сеть: ждём хост и начинаем заново. */
+export function comeBack(): void {
+  const ask = (): void => { void fetch('./stats', { cache: 'no-store' }).then((r) => { if (r.ok) location.reload(); else setTimeout(ask, 2000); }, () => setTimeout(ask, 2000)); }; setTimeout(ask, 3000);
+}
 export interface App { engine: Engine; net: Net; game: Game; ui: Ui; world: World | null }
 
 export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOptions): Promise<App> {
@@ -30,8 +35,8 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   let art = { ...stubArt, ...(a ?? {}) } as Art; const audio = { ...stubAudio, ...((au?.audio as object | undefined) ?? au ?? {}) } as Audio, createInput = (inp?.createInput as CreateInput | undefined) ?? stubInput;
   const engine = createEngine(canvas, { quality: o.quality ?? 'auto', onLost: () => location.reload() });
   const Client = nc?.NetClient as (new () => Net) | undefined, fake = o.fake || !Client, net: Net = fake ? createFakeNet({ hero: o.hero, ...o.fake }) : new Client!();
-  let game: Game | null = null, started = false;
-  const start = (name: string, hero: number, fig?: number) => { if (started) return; started = true; audio.unlock(); net.connect({ name, hero, fig }); };
+  let game: Game | null = null, started = false, join: (() => void) | null = null;
+  const start = (name: string, hero: number, fig?: number) => { if (started) return; started = true; audio.unlock(); keepAwake(true); join = () => net.connect({ name, hero, fig }); if (game) join(); };
   type Film = NonNullable<Engine['post']> & { setBrightness?(v: number): void };
   const bright = (v: number) => (engine.post as Film | null)?.setBrightness?.(v);
   const ui = createUi(root, {
@@ -45,7 +50,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   // Касания ловит вся страница: кнопки рисует интерфейс поверх холста.
   const input = createInput(document.body), app: App = { engine, net, ui, world: null, game: null as unknown as Game };
   game = app.game = new Game({ engine, net, ui, input, art, audio, bot: o.bot }); game.settings(ui.settings);
-  engine.add(game);
+  engine.add(game); (join as (() => void) | null)?.(); // вошли раньше, чем собралась игра: место героя приходит один раз, слушать его уже есть кому
 
   const [mood, film] = await Promise.all([part('../engine/mood/index.ts'), part('../engine/post/index.ts')]), setMood = mood?.setMood as ((e: Engine, name: string, k?: number) => void) | undefined, createPost = film?.createPost as ((o: { air?: unknown }) => NonNullable<Engine['post']>) | undefined;
   let chapter = 0, busy: Promise<void> = Promise.resolve();
@@ -58,7 +63,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
     if (fake) (net as FakeNet).bind(w); else net.setWorld(w.data.rail, TRAIN.frames, (x, z) => w.height(x, z));
     if (old) await engine.warm(); game!.setWorld(w); if (old) ui.loading(1);
   };
-  net.on('chapter', () => { const n = net.state.chapter; busy = busy.then(() => enter(n)).catch((e: unknown) => { console.error('глава не загрузилась', e); ui.loading(1, 'ui.loading.failed'); }); });
+  net.on('chapter', () => { const n = net.state.chapter; busy = busy.then(() => enter(n)).catch((e: unknown) => { console.error('глава не загрузилась', e); ui.loading(1, 'ui.loading.failed'); comeBack(); }); });
   await enter(net.state.chapter || 1);
   engine.add({ update(dt) { art.updateArt(dt, engine.camera); ui.update(dt); } });
   game.beings.warm('passenger', 4); await engine.start(); ui.loading(1);
