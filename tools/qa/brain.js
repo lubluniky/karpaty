@@ -1,11 +1,11 @@
 // Мозг бота в странице игры. Читает задания, ходит клавишами (KeyW), смотрит туда, куда идёт, просит сервер теми же запросами, что и человек.
 // Ставится через page.evaluate; состояние для скрипта — в globalThis.bot. План взят у бота правил (server/internal/rules/bot_test.go).
-globalThis.startBrain = async (first) => {
+globalThis.startBrain = async (first, meek = false) => {
   const z = globalThis.karpaty, h = z.game.hero, s = z.net.state, get = (f) => fetch(`./data/${f}.json`).then((r) => r.json());
   const [train, objects, recipes, items] = await Promise.all(['train', 'objects', 'recipes', 'items'].map(get));
   const Do = { attack: 0, use: 1, pick: 2, work: 3, craft: 4, equip: 7, eat: 9, revive: 10, talk: 12, light: 13, throttle: 14, brake: 15, stoke: 16, door: 18 };
   const bot = (globalThis.bot = { job: '', places: 0, downs: 0, hits: 0, acts: 0, alive: true });
-  z.net.on('place', () => bot.places++);
+  z.net.on('place', () => { if (!wasDown) bot.places++; }); // упавшего тащат в лес: это не возврат на место
   let next = 0, now = 0, tree = -1, barred = new Map(), key = false, lastX = 0, lastZ = 0, stuckAt = 0, dodge = 0, wasDown = false;
   const press = (on) => { if (on === key) return; key = on; window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyW', key: 'w', bubbles: true })); };
   const act = (a, pause = 0.6) => { if (now < next) return false; next = now + pause; bot.acts++; z.net.act(a); return true; };
@@ -62,7 +62,7 @@ globalThis.startBrain = async (first) => {
   const plan = () => {
     const m = mate(), list = s.quests.filter((x) => !x.done), at = list[0]; if (!m) { press(false); bot.job = 'жду напарника'; return; }
     if (m.state & 2) { bot.job = 'поднимаю'; if (step(m.frame, m.x, m.z, 1.1)) { look(m); act({ do: Do.revive, id: m.id }, 6); } return; }
-    if (fight()) return;
+    if (!meek && fight()) return;
     if (s.self.hp < 55 && count('bandage')) act({ do: Do.eat, item: s.items.indexOf('bandage') }, 1);
     // Сервер не начнёт главу, пока оба не скажут «вижу игру». Если клиент промолчал три секунды, говорим за него и записываем это как беду.
     if (!at) { bot.job = 'заданий нет'; press(false); if (!bot.seen && !bot.nudged && now - born > 3) { bot.nudged = true; z.net.act({ do: 19 }); } return; } bot.seen = true; bot.job = `${bare(at.id)}.${at.step}`; let w;
@@ -88,7 +88,7 @@ globalThis.startBrain = async (first) => {
   let born = 0;
   const beat = () => {
     if (!bot.alive) { press(false); return; } requestAnimationFrame(beat); now = performance.now() / 1000; born ||= now; const m = me(); if (s.link !== 'open' || !z.game.placed || !m) { press(false); return; }
-    const down = (m.state & 2) !== 0; if (down && !wasDown) bot.downs++; wasDown = down; if (down) { press(false); return; }
+    const down = (m.state & 2) !== 0; if (down && !wasDown) bot.downs++; if (!down && wasDown) bot.ups = (bot.ups ?? 0) + 1; wasDown = down; if (down) { press(false); return; }
     // Упёрся: полсекунды в сторону; дерево, к которому не пройти, откладываем.
     if (key && Math.hypot(h.x - lastX, h.z - lastZ) < 0.25) { if (now - stuckAt > 1.2) { dodge = now + 0.6; stuckAt = now; bot.stuck = (bot.stuck ?? 0) + 1; if (bot.stuck % 5 === 0 && tree >= 0) { barred.set(tree, now + 60); tree = -1; } } } else { lastX = h.x; lastZ = h.z; stuckAt = now; }
     try { plan(); } catch (e) { bot.error = String(e.stack ?? e).slice(0, 300); }
