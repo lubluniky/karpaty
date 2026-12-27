@@ -395,7 +395,7 @@ func (r *Rules) restart() {
 		}
 	}
 	e.V, e.Throttle, e.Brake = 0, 0, 100
-	e.Fire, e.Pressure = max(e.Fire, 30), max(e.Pressure, 20)
+	e.Fire, e.Pressure, e.Water = max(e.Fire, 30), max(e.Pressure, 20), max(e.Water, 60)
 	r.s.Phase = proto.PhaseStop
 	st := r.stopDef()
 	r.s.T, r.s.Spawn, r.s.Calls = min(r.s.T, st.Quiet*0.6), 0, 0
