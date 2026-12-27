@@ -114,6 +114,14 @@ const parts = {};
 // ---------- 1. фон и блокировка экрана
 const back = (sec) => async (r) => { await r.start(); const was = await memo(r.a); await sleepTab(r.a, true); const t = Date.now(), see = sec > 3 ? await noticed(r.b, Math.min(sec * 1000 - 500, 14000)) : { ok: true, text: '' }; await sleep(Math.max(0, sec * 1000 - (Date.now() - t))); await sleepTab(r.a, false); const [ok, text] = await verdict(r, was, await settled(r)); return [ok && see.ok, `${see.text}; ${text}`]; };
 parts['фон5'] = back(5); parts['фон20'] = back(20);
+// Другая вкладка на компьютере: страница скрыта, но не заморожена, таймеры идут. Друг видит одну пропажу, а не мигание раз в семь секунд.
+parts['вкладка'] = async (r) => {
+  await r.start(); const was = await memo(r.a), socks = () => r.a.evaluate(() => globalThis.qaNet.socks), n0 = await socks();
+  await r.b.evaluate(() => { const w = (globalThis.qaV = { gone: 0, back: 0, on: true }), z = globalThis.karpaty.net; z.on('mates', () => { const m = globalThis.qa.mate(); if (m && m.online !== w.on) { w.on = m.online; w[w.on ? 'back' : 'gone']++; } }); });
+  await q(r.a, 'hide', true); await sleep(26000); const hid = await r.b.evaluate(() => ({ ...globalThis.qaV })), n1 = await socks();
+  await q(r.a, 'hide', false); const [ok, text] = await verdict(r, was, await settled(r)), n2 = await socks();
+  return [ok && hid.gone === 1 && hid.back === 0 && n1 === n0 && n2 === n0 + 1, `скрыта 26 с: у друга пропал ${hid.gone} раз, «вернулся» ${hid.back}, подключений за это время ${n1 - n0}; показали снова: подключений ${n2 - n1}, ${text}`];
+};
 // ---------- 2. Wi-Fi
 const wifi = (sec, kind = 'dead') => async (r) => {
   await r.start(); const was = await memo(r.a); if (kind === 'stall') r.pa.stall(sec * 1000); else r.pa.dead = true;
