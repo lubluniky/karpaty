@@ -148,5 +148,13 @@
  "prop.mirror": "Дзеркало",
  "hint.ch3.seat": "Сядь поруч",
  "hint.ch3.ticket": "Візьми квиток у руку",
- "hint.ch3.look": "Опусти очі"
+ "hint.ch3.look": "Опусти очі",
+ "item.crank_broken": "Уламок рукояті",
+ "item.crank_broken.hint": "Від лебідки. Тримається на чесному слові.",
+ "item.crank": "Рукоять лебідки",
+ "item.crank.hint": "Ще тепла. До воріт.",
+ "prop.winch": "Лебідка",
+ "fail.crank": "Лебідка без рукояті",
+ "fail.iron_first": "Спершу треба залізо",
+ "fail.shut": "Ворота зачинені"
 }

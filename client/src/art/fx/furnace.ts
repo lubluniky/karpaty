@@ -64,7 +64,7 @@ export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
     update(dt) {
       t += dt; flash = Math.max(0, flash - dt * 1.1); uni.uTime.value = t; uni.uHeat.value = heat * (1 + flash * 0.5);
       const w = Math.sin(t * 7.3) * 0.4 + Math.sin(t * 13.7 + 1) * 0.28 + Math.sin(t * 23.9 + 2) * 0.18 + Math.sin(t * 2.9) * 0.4;
-      v.glow = heat * (0.04 + 0.96 * door) * (1 + w * 0.10 + flash * 0.7);
+      v.glow = heat * (0.28 + 0.72 * door) * (1 + w * 0.10 + flash * 0.7);
       for (const f of fires) { f.setLevel(heat); f.update(dt); }
       cab.localToWorld(light.pos.set(w * 0.02, 1.64 + w * 0.015, -1.16)); light.intensity = 9 * v.glow;
     },

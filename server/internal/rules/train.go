@@ -445,7 +445,7 @@ func (r *Rules) drive(dt float32) {
 	e.step(&r.d.train.Boiler, r.d.train.MaxSpeed, clamp((a[1]-b[1])/4, -0.03, 0.03), r.wall(), dt)
 	if e.V > 0.3 {
 		for _, p := range r.g.Players { // nobody is left behind
-			if p.Online && p.Frame == 0 && hyp(p.WX-r.g.Pose[2].X, p.WZ-r.g.Pose[2].Z) > 35 {
+			if r.here(p) && p.Frame == 0 && hyp(p.WX-r.g.Pose[2].X, p.WZ-r.g.Pose[2].Z) > 35 {
 				e.Throttle, e.Brake = 0, 100
 				r.vira("left_one", p)
 			}
