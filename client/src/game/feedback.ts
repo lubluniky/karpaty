@@ -1,6 +1,6 @@
 /** События сервера → искры, звук, тряска, слова. Свои касания уже отыграны в touch(), здесь чужие и итоги. */
 import { Vector3 } from 'three';
-import { Anim, Kind, What, type Event } from '../net/proto.gen.ts';
+import { Anim, EventHas, Kind, What, type Event } from '../net/proto.gen.ts';
 import type { Net } from '../net/types.ts';
 import type { Ui } from '../ui/types.ts';
 import type { World } from '../world/types.ts';
@@ -20,7 +20,7 @@ export class Feedback {
   private at(v: Seen | null | undefined, e: Event, up: number): Vector3 {
     if (v && (v.x || v.z)) return this.p.set(v.x, v.y + (v.kind === Kind.build ? 0 : up), v.z);
     const g = e.frame ? this.roll.groups[e.frame] : undefined; this.p.set(e.at.x, e.y + up, e.at.z);
-    if (g) this.p.applyMatrix4(g.matrix); else this.p.y += this.world?.height(e.at.x, e.at.z) ?? 0; return this.p;
+    if (g) this.p.applyMatrix4(g.matrix); else if (!(e.has & EventHas.y)) this.p.y += this.world?.height(e.at.x, e.at.z) ?? 0; return this.p;
   }
   private away(from: Seen | null, to: Vector3): Vector3 { if (from) this.d.set(to.x - from.x, 0.3, to.z - from.z).normalize(); else this.d.set(0, 1, 0); return this.d; }
   private shake(p: Vector3, power: number): void { const d = p.distanceTo(this.eyes.pos); if (d < 22) this.eyes.shake(power * (1 - d / 22)); }
@@ -37,6 +37,8 @@ export class Feedback {
     }
   }
   event(e: Event): void {
+    // Событие одно на все кадры, сеть пишет в него только пришедшее. Чего в этом нет, осталось от прошлого: стираем.
+    const has = e.has; if (!(has & EventHas.src)) e.src = 0; if (!(has & EventHas.dst)) e.dst = 0; if (!(has & EventHas.type)) e.type = 0; if (!(has & EventHas.n)) e.n = 0; if (!(has & EventHas.key)) e.key = ''; if (!(has & EventHas.frame)) e.frame = 0; if (!(has & EventHas.y)) e.y = 0;
     const s = this.net.state, own = e.src !== 0 && e.src === s.me, src = this.beings.map.get(e.src) ?? null, dst = this.beings.map.get(e.dst) ?? null, fx = this.art.fx, a = this.audio;
     switch (e.what) {
       case What.hit: {
@@ -71,7 +73,7 @@ export class Feedback {
       case What.heal: if (own || e.dst === s.me) a.play('heal'); break;
       case What.down: { const v = dst ?? src; a.play('down', this.at(v, e, 0.6)); if (v?.id === s.me) { this.eyes.shake(0.7); this.ui.toast('msg.down'); } break; }
       case What.revive: a.play('revive', this.at(dst ?? src, e, 0.8)); break;
-      case What.scream: case What.whisper: { const p = this.at(src, e, 1.6); a.play(e.what === What.scream ? 'scream' : 'whisper', p); if (e.what === What.scream) this.shake(p, 0.3); if (e.key) this.ui.say(WHO[e.key] ?? 'passenger', e.key, e.n / 10 || undefined); break; }
+      case What.scream: case What.whisper: { const p = this.at(src, e, 1.6); a.play(e.what === What.scream ? 'scream' : 'whisper', p); if (e.what === What.scream) this.shake(p, 0.3); if (e.has & 32 && e.key) /* без ключа в e.key остаётся прошлый */ this.ui.say(WHO[e.key] ?? 'passenger', e.key, e.n / 10 || undefined); break; }
       case What.say: case What.radio: if (e.key) { this.ui.say(WHO[e.key] ?? (e.what === What.radio ? 'vira' : ''), e.key, e.n / 10 || undefined); if (WHO[e.key]) { if (e.what === What.radio) a.play('radio', src ? this.at(src, e, 0) : undefined); a.play(e.key, src ? this.at(src, e, 0) : undefined); } } break;
       case What.toast: if (e.key) this.ui.toast(e.key, e.n || undefined); break;
       case What.fail: if (e.key === 'fail.busy' || e.key === 'busy' || (e.key === 'fail.gone' && performance.now() - this.worked < 1500)) break; // последний удар долетает, когда ель уже упала

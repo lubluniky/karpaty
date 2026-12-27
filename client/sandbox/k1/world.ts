@@ -4,6 +4,7 @@ import { Geo, V, curve, fbm3, noise3, rng } from './geo.ts';
 import { scan } from './mats.ts';
 import type { Engine } from '../../src/engine/types.ts';
 import type { WorldData } from '../../src/world/data.ts';
+import { ground } from '../../src/world/ground.ts';
 import { createTrack as trackOf } from '../../src/world/track/index.ts';
 import { signalman } from './sdf.ts';
 
@@ -19,7 +20,7 @@ export function landY(x: number, z: number): number {
 export async function createRails(env: Texture, r: WebGLRenderer, cam: PerspectiveCamera): Promise<Group> {
   const G = new Group(), rail: number[] = []; let s = -10, left = 0; for (; s < 96; s += 0.05) { if (left <= 0) { rail.push(-track(s), 0, s); left += 4; } left -= 0.05 * Math.hypot(1, (track(s + 0.05) - track(s)) / 0.05); }
   const t = trackOf({ rail: new Float32Array(rail), points: {} } as unknown as WorldData); G.rotation.y = Math.PI;
-  const e = { scene: G, renderer: r, camera: cam } as unknown as Engine; await t.init!(e); t.update(0, e); t.material.envMap = env; t.material.envMapIntensity = 0.9; return G;
+  const e = { scene: G, renderer: r, camera: cam } as unknown as Engine; await Promise.all([ground().load(8, r), t.init!(e)]); t.update(0, e); t.material.envMap = env; t.material.envMapIntensity = 0.9; return G;
 }
 export function createLand(env: Texture): Mesh {
   const g = new Geo(), A = 74, B = 84; for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { const u = i / A * 2 - 1, x = Math.sign(u) * Math.abs(u) ** 1.5 * 46 - 6 * (j / B) ** 2, z = 8 - (j / B) ** 1.15 * 100; g.v(x, landY(x, z), z, 0, 1, 0, x, z, 0.7 + 0.6 * noise3(x * 0.5, 8, z * 0.5)); }

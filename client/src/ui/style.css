@@ -215,8 +215,8 @@
 .ck .box{stroke:#4a3828;stroke-width:1.6}.ck .x{stroke:var(--red);stroke-width:2.6;opacity:0}
 .ck input:checked~svg .x{opacity:.95}
 .dark{position:relative;height:7.4em;overflow:hidden;background:#000;box-shadow:inset 0 0 0 1px rgba(40,26,16,.8)}
-.dark i{position:absolute;inset:0;background:url('/assets/ui/dark.webp') 50% 62%/cover}
-.set .dark i{background-size:215%;background-position:54% 65%}
+.dark i{position:absolute;inset:0;background:url('/assets/ui/dark.webp') 60% 50%/cover}
+.set .dark i{background-size:165%;background-position:86% 47%}
 .help dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:.2em 2.2em}
 .help dl div{display:flex;align-items:center;gap:.8em;min-height:3em;border-bottom:1px dotted rgba(60,42,28,.45)}
 .help dt{flex:none;width:3.6em;display:flex;justify-content:center;color:var(--red)}
