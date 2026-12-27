@@ -1,0 +1,81 @@
+/** Клиент без хоста: сообщения подаём сами. С настоящим хостом и плохой сетью — tools/net/lab.ts. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { NetClient } from './client.ts';
+import { R, W } from './codec.ts';
+import * as P from './proto.gen.ts';
+
+class Sock {
+  static all: Sock[] = [];
+  readyState = 1; binaryType = ''; sent: Uint8Array[] = [];
+  onopen?: () => void; onmessage?: (m: { data: ArrayBuffer }) => void; onclose?: (e: { reason: string }) => void; onerror?: () => void;
+  constructor() { Sock.all.push(this); }
+  send(b: Uint8Array): void { this.sent.push(b.slice()); }
+  close(): void { this.readyState = 3; }
+  /** Что клиент послал с этой меткой. */
+  got(tag: number): R[] { return this.sent.filter((b) => b[0] === tag).map((b) => { const r = new R(b); r.u8(); return r; }); }
+}
+(globalThis as { WebSocket: unknown }).WebSocket = Sock;
+
+function say(s: Sock, f: (w: W) => void): void { const w = new W(); f(w); s.onmessage!({ data: w.bytes().slice().buffer }); }
+function welcome(s: Sock, token: string): void {
+  say(s, (w) => {
+    P.writeWelcome(w, { ...P.newWelcome(), version: P.VERSION, id: 1, token, rate: 20, chapter: 1, types: ['', 'faceless'] });
+    P.writeState(w, { world: { ...P.newWorld(), chapter: 1 } });
+  });
+}
+function snap(s: Sock, tick: number, x: number, born: boolean): void {
+  const e = P.newEnt(); e.id = 7; e.has = P.EntHas.at; e.at = { frame: 0, x, y: 0, z: 0 };
+  if (born) { e.has |= P.EntHas.born; e.born = { kind: P.Kind.monster, type: 1, owner: 0, r: 5 }; }
+  say(s, (w) => P.writeSnap(w, { ...P.newSnap(), tick, ents: [e], entsN: 1 }));
+}
+function enter(): { c: NetClient; s: Sock } {
+  const c = new NetClient('ws://x/'); c.connect({ name: 'Один', hero: 0 });
+  const s = Sock.all.at(-1)!; s.onopen!(); welcome(s, 'ключ');
+  return { c, s };
+}
+/** Обрыв и новый сокет. */
+function again(c: NetClient): Sock {
+  Sock.all.at(-1)!.onclose!({ reason: '' });
+  (c as unknown as { open(): void }).open();
+  const s = Sock.all.at(-1)!; s.onopen!();
+  return s;
+}
+
+test('после обрыва: свой ключ и без хранилища, ready за уже загруженную главу', () => {
+  const { c, s } = enter();
+  assert.equal(s.got(P.CTag.Act).length, 0, 'сам ready первым не шлёт');
+  c.act({ do: P.Do.ready });
+  const n = again(c);
+  assert.equal(P.readHello(n.got(P.CTag.Hello)[0]!, P.newHello()).token, 'ключ');
+  welcome(n, 'ключ');
+  assert.deepEqual(n.got(P.CTag.Act).map((r) => P.readAct(r, P.newAct()).do), [P.Do.ready]);
+  c.close();
+});
+test('хост не отвечает: следующая попытка скоро, а не через четыре секунды', () => {
+  const c = new NetClient('ws://x/'); c.connect({ name: 'Один', hero: 0 });
+  const s = Sock.all.at(-1)!; s.readyState = 3; s.onerror!();
+  const { retryAt } = c as unknown as { retryAt: number };
+  assert.ok(retryAt > 0 && retryAt < performance.now() + 500, `${retryAt}`);
+  c.close();
+});
+test('ошибка в чужом обработчике не рвёт связь и не теряет остаток сообщения', () => {
+  const { c, s } = enter(), old = console.error; let said = 0;
+  console.error = () => { said++; };
+  c.on('spawn', () => { throw new Error('бум'); });
+  snap(s, 10, 3, true);
+  console.error = old;
+  assert.equal(said, 1);
+  assert.equal(c.state.link, 'open');
+  assert.equal(c.state.entities.get(7)?.x, 3);
+  c.close();
+});
+test('рывок после пробки сглажен и кончается на месте', () => {
+  const { c, s } = enter(); let now = performance.now(), last = 0, top = 0;
+  const run = (ms: number) => { for (const end = now + ms; now < end;) { c.update((now += 16)); const x = c.state.entities.get(7)?.x ?? 0; top = Math.max(top, Math.abs(x - last) / 0.016); last = x; } };
+  snap(s, 100, 0, true); run(300); top = 0;
+  snap(s, 160, 5, false); run(1200);
+  assert.ok(top < 30, `летит на ${top} м/с`);
+  assert.ok(Math.abs(last - 5) < 0.01, `застрял в ${last}`);
+  c.close();
+});
