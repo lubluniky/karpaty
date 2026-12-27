@@ -24,7 +24,7 @@ def mat(n):
 def tint(P, N, C):
     """Грязь: у пола, копоть под потолком, пятна."""
     y = P[:, 1] - FL; n = np.sin(P @ np.array([5.1, 3.7, 4.3])) * np.sin(P @ np.array([-3.3, 6.1, 2.9]) + 1) * .5 + np.sin(P @ np.array([13., 9, 11])) * .2; return C * (np.interp(y, [0, .05, .3, 1.2, 1.9, 2.3], [.62, .7, .95, 1, .95, .82]) * (1 + n * .10))[:, None]
-def lights(LS, k=1.):
+def lights(LS, k=2.2):
     for i, (p, e, kind) in enumerate(LS):
         if e: bl.lamp(f"lamp.{kind}{i}", (p[0], p[1] + FL, p[2]), (14 if kind == "sconce" else 24) * e * k, .045, (1, .56, .24))
     bpy.data.objects["glow.lamps"].visible_shadow = False; bl.lamp("fire.stove", (.80 - .27, FL + .36, 3.80 - .20), 6 * k, .06, (1, .32, .07))
