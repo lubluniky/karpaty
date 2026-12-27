@@ -286,3 +286,48 @@ func TestSecondsOfTheFallen(t *testing.T) {
 		t.Fatalf("not in the car: frame %d, %d s", a.Frame, a.Value)
 	}
 }
+
+// Nobody came in time, and one of them is in the car already, a step from the place where the fallen
+// one wakes: it goes back along the car, and there are four seconds to look round.
+func TestWakeBesideOne(t *testing.T) {
+	for _, ride := range []bool{false, true} {
+		for hero2 := range 2 {
+			g, r, a, b := two(t)
+			quiet(r)
+			if hero2 == 1 {
+				a, b = b, a
+			}
+			if ride {
+				rideAt(r, 8)
+			}
+			g.Put(b, 1, 0, r.d.train.Frames[0].Floor, -1.75)
+			r.seat(a) // where it will be
+			x, z := a.X, a.Z
+			fall(t, r, a)
+			hero(a).Down = r.d.Down.WakeAt - 0.01
+			e := r.appear(modeIn, b.WX, b.WZ)
+			g.SetFrame(e, 2, x*0.5, a.Y, z-side(z)) // from the middle of the car, where there is room to go
+			for i := 0; i < game.Rate && hero(a).Down > 0; i++ {
+				tick(t, g, 1.0/game.Rate)
+			}
+			if hero(a).Down > 0 || a.Frame != 2 || hyp(a.X-x, a.Z-z) > 0.1 {
+				t.Fatalf("ride %t: awake in car %d at %.1f, not at %.1f", ride, a.Frame, a.Z, z)
+			}
+			if d := between(a.Entity, e); d > 1.4 {
+				t.Fatalf("ride %t: it was %.1f m away", ride, d)
+			}
+			hp, far := hero(a).HP, float32(0)
+			for i := range 4*game.Rate - 2 {
+				hero(b).HP = 100
+				tick(t, g, 1.0/game.Rate)
+				far = max(far, between(a.Entity, e))
+				if hero(a).HP < hp {
+					t.Fatalf("ride %t, hero %d: struck %.1f s after waking", ride, a.Hero, float32(i)/game.Rate)
+				}
+			}
+			if far < 2.4 {
+				t.Errorf("ride %t, hero %d: it went only %.1f m away", ride, a.Hero, far)
+			}
+		}
+	}
+}
