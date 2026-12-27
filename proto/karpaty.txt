@@ -14,7 +14,7 @@ enum Kind none player monster build item prop
 # stop — стоим, depart — тронулись, но ещё можно запрыгнуть, ride — едем, arrive — конец главы
 enum Phase stop depart ride arrive
 enum Weather clear fog rain snow storm wind
-# Первые 17 — договор с montage (client/src/art), порядок не менять, новые только в конец.
+# Первые 17 — договор с client/src/art, порядок не менять, новые только в конец.
 enum Anim idle walk run chop attack gather hit down revive warm dodge die special stunned sit cheer build crouch throw carry stare gallop climb hang bang crawl stoke pull aim shoot peek beckon point flee sleep wake talk
 enum Do attack use pick work craft build demolish equip drop eat revive give talk light throttle brake stoke whistle door ready emote dodge move_item throw answer pause
 enum What none hit miss die spawn vanish chop pry pick craft build broke door eat heal down revive scream whisper say radio toast sound quest chapter depart arrive whistle stoke steam bang climb board fall trap shake flicker click emote gift fail

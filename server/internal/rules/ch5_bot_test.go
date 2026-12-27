@@ -65,7 +65,7 @@ func (b *guest) plan(act int) {
 		}
 		maybe(0.4, goal{s: 158, d: 6.9, near: 0.5, wait: 1}) // tries to go out alone
 		maybe(0.2, goal{s: 143, d: 9, near: 1, wait: 5})
-		add(goal{s: 157.5 + side, d: 9.2, near: 0.35, wait: 1e6})
+		add(goal{s: 157.5 + side, d: 9.2, near: 0.2, wait: 1e6}) // near enough to one another for the halves
 	case actHat, actCoat, actHalf, actTea, actPairs:
 		maybe(0.4, goal{s: 155 + side*3, d: 10.5, near: 0.7, wait: 1e6})
 	}

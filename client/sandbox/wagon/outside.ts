@@ -1,4 +1,4 @@
-/** За окном настоящая глава 1: земля и путь forge-2-land, лес forge-2-flora. Вагон ставим на рельсы в точке s. */
+/** За окном настоящая глава 1: земля и путь land, лес flora. Вагон ставим на рельсы в точке s. */
 import type { Object3D } from 'three';
 import type { Engine } from '../../src/engine/index.ts';
 import { railAt, type RailPose } from '../../src/world/data.ts';

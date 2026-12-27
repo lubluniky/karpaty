@@ -22,4 +22,4 @@
 | `mv.link_l/r` кулиса | цапфа (y 0,76; z 1,20) | `swing: [0,075, 0,70, фаза − π/2, плечо 0,41]` | `d = r·sin φ + √(L² − r²cos²φ) − L`, `rotation.x = −asin(d / плечо)` минус покой |
 | `mv.valve_l/r` золотник | — | `piston: [0,026, 9, фаза − π/2]` | ходит на ±26 мм |
 
-`swing` в `train.ts` пока нет; без него кулиса стоит, остальное ходит. Строка для лида: `else if (m.swing) { const [r, len, ph, arm] = m.swing, f = (q: number) => Math.asin((r * Math.sin(q) + Math.sqrt(len * len - (r * Math.cos(q)) ** 2) - len) / arm); o.rotation.x = f(ph) - f(a + ph); }`
+`swing` в `train.ts` пока нет; без него кулиса стоит, остальное ходит. Строка для него: `else if (m.swing) { const [r, len, ph, arm] = m.swing, f = (q: number) => Math.asin((r * Math.sin(q) + Math.sqrt(len * len - (r * Math.cos(q)) ** 2) - len) / arm); o.rotation.x = f(ph) - f(a + ph); }`

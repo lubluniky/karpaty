@@ -295,3 +295,137 @@ func TestBodyAndRules(t *testing.T) {
 		r.vanish(e)
 	}
 }
+
+// aboard puts a hero and one of them into the standing train; the doors are all open or all shut.
+func aboard(t *testing.T, open bool, pf uint8, px, pz float32, ef uint8, ex, ez float32) (*game.Game, *Rules, *game.Player, *game.Entity) {
+	g, r := newGame(t, 5)
+	a := g.Enter("a", 0)
+	tick(t, g, 0.1)
+	quiet(r)
+	for _, o := range r.doors {
+		if o.State &^= buildOpen; open {
+			o.State |= buildOpen
+		}
+	}
+	g.Put(a, pf, px, r.d.train.Frames[pf-1].Floor, pz)
+	hero(a).Off = true
+	e := r.appear(modeIn, a.WX, a.WZ)
+	g.SetFrame(e, ef, ex, r.d.train.Frames[ef-1].Floor, ez)
+	mon(e).Known = 255
+	r.look(a.Entity, e.WX, e.WZ)
+	return g, r, a, e
+}
+
+// In the train too: no blow either way through the end wall of a car or its shut door. Over the
+// rails of the platforms and through an open door there is.
+func TestNoBlowThroughTheCar(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		open   bool
+		pf     uint8
+		px, pz float32
+		ef     uint8
+		ex, ez float32
+		wall   bool
+	}{
+		{"the end wall, hero on the platform", true, 2, 0.8, 4.7, 2, 0.8, 3.7, true},
+		{"the end wall, hero inside", true, 2, 0.8, 3.7, 2, 0.8, 4.7, true},
+		{"the end wall of the last car", true, 3, -0.8, -4.7, 3, -0.8, -3.7, true},
+		{"the shut door", false, 2, 0, 4.8, 2, 0, 3.8, true},
+		{"the shut door, hero inside", false, 2, 0, 3.8, 2, 0, 4.8, true},
+		{"the open door", true, 2, 0, 4.8, 2, 0, 3.8, false},
+		{"the open door, hero inside", true, 2, 0, 3.8, 2, 0, 4.8, false},
+		{"the wall of the next car", true, 2, 0.8, -4.9, 3, 0.8, 4.05, true},
+		{"over the rails to the next car", false, 2, 0.8, -4.8, 3, 0.8, 4.8, false},
+		{"in the same room", false, 2, 0.5, 1, 2, 0.5, 2, false},
+		{"over the locker in the cab", false, 1, 0.8, -2.2, 1, 0.2, -2.9, false},
+	} {
+		g, r, a, e := aboard(t, c.open, c.pf, c.px, c.pz, c.ef, c.ex, c.ez)
+		hp := e.HP
+		g.Do(a, &proto.Act{Do: proto.DoAttack, Has: proto.ActHasId, Id: e.ID})
+		if (e.HP == hp) != c.wall {
+			t.Errorf("%s: the hero's blow took %d", c.name, hp-e.HP)
+		}
+		m, d := mon(e), r.d.md(e.Type)
+		for _, raised := range []bool{false, true} { // before it lifts the arm, and when the arm falls
+			m.Cool, m.Wind, m.Stun, hero(a).HP, hero(a).grace = 0, 0, 0, 100, 0
+			if raised {
+				m.Wind, m.Prey = 0.01, a.ID
+			}
+			struck := r.blow(e, m, d, a, sight{}, 0.05)
+			if raised {
+				struck = hero(a).HP < 100
+			}
+			if far := between(e, a.Entity) - e.R - a.R; struck == c.wall && (raised || far < d.Reach*0.7) {
+				t.Errorf("%s: its blow, arm up %v: %v", c.name, raised, struck)
+			}
+		}
+	}
+}
+
+// Whom the wall keeps from a hero does not stand there: it goes round by the door, breaks it if
+// it is shut, and never steps through the boards.
+func TestRoundByTheDoor(t *testing.T) {
+	for _, open := range []bool{true, false} {
+		for _, out := range []bool{true, false} {
+			pz, ez := float32(4.75), float32(3.9)
+			if !out {
+				pz, ez = ez, pz
+			}
+			g, r, a, e := aboard(t, open, 2, 0.9, pz, 2, 0.9, ez)
+			walls := r.d.train.Frames[1].Walls
+			sec, got := 0.0, false
+			for ; sec < 40 && !got; sec += 1.0 / game.Rate {
+				x, z := e.X, e.Z
+				tick(t, g, 1.0/game.Rate)
+				if e.Frame != 2 {
+					t.Fatalf("open %v out %v: left the car", open, out)
+				}
+				for _, w := range walls {
+					if meet(x, z, e.X, e.Z, w[0], w[1], w[2], w[3]) {
+						t.Fatalf("open %v out %v: through the wall at %.2f %.2f", open, out, e.X, e.Z)
+					}
+				}
+				got = hero(a).HP < 100
+			}
+			if t.Logf("open %v, hero outside %v: struck after %.1f s", open, out, sec); !got {
+				t.Errorf("open %v out %v: stands at %.2f %.2f", open, out, e.X, e.Z)
+			}
+		}
+	}
+}
+
+// The hand brake is on the last platform: it is let go from there or through the open door, not
+// through the boards or the shut door. The chest inside is not opened from the platform either.
+func TestNothingTakenThroughTheCar(t *testing.T) {
+	for _, c := range []struct {
+		what string
+		open bool
+		x, z float32
+		far  bool
+	}{
+		{"handbrake", false, 0.7, -4.6, false},
+		{"handbrake", true, 0.8, -3.9, true},
+		{"handbrake", false, 0, -3.8, true},
+		{"handbrake", true, 0.1, -4.1, false},
+		{"chest", true, -0.75, -4.7, true},
+		{"chest", true, -0.4, -3.2, false},
+	} {
+		_, r, a, _ := aboard(t, c.open, 3, c.x, c.z, 2, 0, 3)
+		for _, o := range r.fix[3] {
+			if o.Type == r.d.handbrake && c.what == "handbrake" || o.Type != r.d.handbrake && c.what == "chest" && o.X == -0.75 && o.Z == -3.8 {
+				if near := between(a.Entity, o)-o.R <= r.d.Hero.UseReach; !near {
+					t.Errorf("%s from %.1f %.1f: too far for the test", c.what, c.x, c.z)
+				}
+				if r.reach(a, o) == c.far {
+					t.Errorf("%s from %.1f %.1f, doors open %v: in reach %v", c.what, c.x, c.z, c.open, !c.far)
+				}
+				c.what = ""
+				break
+			}
+		}
+		if c.what != "" {
+			t.Errorf("no %s", c.what)
+		}
+	}
+}

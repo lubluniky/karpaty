@@ -1,5 +1,6 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
-import { nearFuel, nearScrap, nearTree } from './near.ts';
+import { Finale } from './finale.ts';
+import { lying, nearFuel, nearScrap, nearTree } from './near.ts';
 import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
@@ -36,6 +37,8 @@ const SAWN_TOP = new Vector3(-0.008, 0.648, 0.067), SAWN_ALONG = new Vector3(-0.
 const LEVER: Record<string, string> = { throttle: 'mv.regulator', brake: 'mv.brake', whistle: 'mv.whistle' };
 /** Берутся не за самый кончик: он торчит из кулака, и видно, что в руке. */
 const HOLD = 0.09;
+/** Вещи, которые тянут и крутят: за какую деталь берутся. */
+const HANDLE: Record<string, string> = { winch: 'mv.crank', lever: 'mv.lever' };
 const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill', 'door', 'climb', 'descend']);
 /** Небо и воздух мира, если он их уже поднял. */
 interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
@@ -57,7 +60,7 @@ export class Game implements System {
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; /** насколько луч сведён к прицелу: 0 — идёт рядом со взглядом */ private meet = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
   /** Рассвет последней главы; в остальных молчит. */
-  readonly dawn: Dawn;
+  readonly dawn: Dawn; private readonly finale = new Finale();
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
     this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.beings = new Beings(engine, net, art, this.roll); this.want = new Want(net); this.glint = new Glint(engine); this.wares = new Wares(engine, art); this.reach = new Reach(net, ui, this.beings, this.want); this.hands = new Hands(engine, art); this.carry = new Carry(this.beings, this.hands); this.bench = new Bench(art, this.roll, (p) => { this.sound.saw(p); });
@@ -110,6 +113,7 @@ export class Game implements System {
   private readonly stair = { x: 0, y: 0, z: 0, word: '' }; private called = 0; private lid = 0;
   private hear(e: Event): void { if (e.key.startsWith('scene.ch1.roof') || (e.what === What.bang && e.key === 'roof')) this.called = performance.now() + 60000; }
   private climb(): boolean {
+    if (!this.hero.roof && lying(this.beings.mate)) return false; // сперва поднять, «на дах» подождёт
     const h = this.hero, d = car(h.frame), p = this.q.net.state.frames[h.frame]; if (h.roof) this.called = 0; if (!d || !p || h.hop >= 0) return false;
     const up = this.beings.list.some((v) => v.kind === Kind.monster && (v.e.state & 16) !== 0 && (v.anim & 127) !== Anim.die); if (h.roof ? up : !up && performance.now() > this.called) return false;
     const m = this.beings.mate, f = h.frame > 1 ? h.frame : h.roof || !m || m.e.frame === 1 ? 2 : 0, c = car(f), q = this.q.net.state.frames[f]; if (!c || !q) return false;
@@ -164,6 +168,7 @@ export class Game implements System {
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
     this.sound.update(dt, this.eyes.pos); hearPlace(audio, this.world, this.beings, s.chapter); if (s.chapter === 4) this.world?.prop('signal', s.quests.some(OPEN) ? 1 : 0); this.freeze();
+    const film = this.finale.update(dt, s, ui.busy, w, e.camera); this.hands.view.root.visible = !film; ui.film?.(film);
     e.camera.updateWorldMatrix(true, false); // иначе метки ставит взгляд прошлого кадра, и в едущем поезде они отстают
     const b = this.q.art.emptyBreath; if (b) this.q.audio.breath?.(b.on ? b.at : null, b.phase); // Порожняк дышит
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
@@ -198,21 +203,24 @@ export class Game implements System {
     const t = this.reach.touch, v = t.seen, h = this.hero, a = h.anim & 127, g = this.aim; if (a !== Anim.pull && a !== Anim.gather && a !== Anim.build) return null;
     this.hands.along = null; if (a === Anim.pull && t.deed === 'saw' && v?.root) { v.root.updateWorldMatrix(true, false); this.hands.along = this.cut.copy(SAWN_ALONG).transformDirection(v.root.matrixWorld); return v.root.localToWorld(g.copy(SAWN_TOP)).sub(this.q.engine.camera.getWorldPosition(this.eye)); }
     if (LEVER[t.deed]) return this.lever(v?.name === 'handbrake' ? 'mv.handbrake' : LEVER[t.deed]!, t.pos);
+    if (v && HANDLE[v.name]) return this.lever(HANDLE[v.name]!, t.pos, v.root);
     // Дверь открывают за ручку: она стоит у края полотна и едет вместе с ним.
     if (t.deed === 'door' && v && Math.abs(v.e.x) < 1) { const n = v.e.z > 0 ? 'mv.handle_front' : 'mv.handle_back'; if (this.roll.groups[h.frame]?.getObjectByName(n)) return this.lever(n, t.pos); }
     if (t.deed === 'plank' && v) this.bench.point(v, g); else if (t.deed === 'build' && v) this.roll.nailing(v.e.frame, v.e.x, v.e.y, v.e.z, g);
     else if (v && t.deed === 'pick') { if (this.picked !== v.id) { this.picked = v.id; Carry.middle(v, this.pick); v.root?.parent?.worldToLocal(this.pick); this.pickIn = v.root?.parent ?? null; } g.copy(this.pick); this.pickIn?.localToWorld(g); }
-    else if (a === Anim.gather) return (v ? g.set(v.x, v.y, v.z) : g.copy(t.pos)).sub(this.eyes.pos); else return null; // место дела в осях мира, а камера сдвинута вместе с началом координат
+    else if (a === Anim.gather) { // место дела в осях мира, а камера сдвинута вместе с началом координат. Целим туда, куда смотрел прицел: у ворот и стены точка вещи лежит на полу. От самой вещи, потому что поезд едет
+      if (this.beaten !== h.beat) { this.beaten = h.beat; if (v) this.lean.set(t.pos.x - v.x, t.pos.y - v.y, t.pos.z - v.z); } return (v ? g.set(v.x, v.y, v.z).add(this.lean) : g.copy(t.pos)).sub(this.eyes.pos);
+    } else return null;
     return g.sub(this.q.engine.camera.getWorldPosition(this.eye));
   }
-  private picked = -1; private readonly pick = new Vector3(); private pickIn: Object3D | null = null;
-  /** Рукоять рычага — самая дальняя от оси точка детали, у колеса — ближняя к глазам точка обода: новая модель ничего здесь не ломает. */
-  private lever(name: string, spot: Vector3): Vector3 {
-    const f = this.hero.frame, car = f ? this.roll.groups[f] : null, key = `${f}:${name}`; let t = this.tips.get(key); const o = t?.o ?? car?.getObjectByName(name), cam = this.q.engine.camera.getWorldPosition(this.eye); if (!o) return this.aim.copy(spot).sub(this.eyes.pos);
+  private beaten = -1; private readonly lean = new Vector3(); private picked = -1; private readonly pick = new Vector3(); private pickIn: Object3D | null = null;
+  /** Рукоять рычага — самая дальняя от оси точка детали (у высокого рычага стрелки берёмся ниже, за обмотку: конец уходит из кадра), у колеса — ближняя к глазам точка обода: новая модель ничего здесь не ломает. */
+  private lever(name: string, spot: Vector3, prop: Object3D | null = null): Vector3 {
+    const f = this.hero.frame, car = f ? this.roll.groups[f] : null, key = prop ? prop.uuid : `${f}:${name}`; let t = this.tips.get(key); const o = t?.o ?? (prop ?? car)?.getObjectByName(name), cam = this.q.engine.camera.getWorldPosition(this.eye); if (!o || (prop && !o.visible)) return this.aim.copy(spot).sub(this.eyes.pos);
     if (!t) {
       const at = new Vector3(), p = new Vector3(), q = new Matrix4(), all: Vector3[] = []; let far = 0; o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert();
       o.traverse((m) => { const g = (m as Mesh).geometry?.attributes.position; if (g) { q.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < g.count; i++) { const d = p.fromBufferAttribute(g, i).applyMatrix4(q).lengthSq(); if (name === 'mv.handbrake') all.push(p.clone()); if (d > far) { far = d; at.copy(p); } } } });
-      if (!far) return this.aim.copy(spot).sub(cam); if (name !== 'mv.whistle' && name !== 'mv.handbrake') at.multiplyScalar(Math.max(0.5, 1 - HOLD / Math.sqrt(far))); this.tips.set(key, (t = { o, at, rim: all.filter((k) => k.lengthSq() > far * 0.8) }));
+      if (!far) return this.aim.copy(spot).sub(this.eyes.pos); if (name !== 'mv.whistle' && name !== 'mv.handbrake') at.multiplyScalar(name === 'mv.lever' ? 0.6 : Math.max(0.5, 1 - HOLD / Math.sqrt(far))); this.tips.set(key, (t = { o, at, rim: all.filter((k) => k.lengthSq() > far * 0.8) }));
     }
     if (t.rim.length && this.beat !== this.hero.beat) { let best = 1e9; for (const k of t.rim) { const d = o.localToWorld(this.aim.copy(k)).distanceToSquared(cam); if (d < best) { best = d; t.at.copy(k); } } }
     this.beat = this.hero.beat; return o.localToWorld(this.aim.copy(t.at)).sub(cam);

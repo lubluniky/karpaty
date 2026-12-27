@@ -30,7 +30,7 @@
   const ride = () => { if (fuel() && s.train.v < 0.1) box(); else step(2, 0, 2, 0.8); };
   const pour = () => { const e = find('watertower'); if (!e || !step(0, e.wx, e.wz, 1.6)) return; look(e); if (act({ do: Do.use, id: e.id }, 1.6)) { bot.column++; drops++; } };
   /** Посмотреть на вещь глазами, как человек: снимок и проверка, что её видно. true — ещё смотрит. */
-  const eyed = new Set(); let gaze = '';
+  const eyed = new Set(); let gaze = '', stood = 0;
   const see = (tag, e, up) => { if (!e || (eyed.has(tag) && gaze !== tag)) return false; press(false); aim([e.wx, e.wy + up, e.wz]); if (gaze === tag) { if (bot.peek) return true; gaze = ''; return false; } if (bot.peek) return true; eyed.add(tag); gaze = tag; bot.peek = tag; bot.peekId = e.id; return true; };
   /** Дом в конце пути: слева от рельсов. */
   const home = () => { const w = globalThis.karpaty.world, a = w.railAt(3653, { x: 0, y: 0, z: 0, yaw: 0 }), b = w.railAt(3654, { x: 0, y: 0, z: 0, yaw: 0 }); return { wx: a.x + (b.z - a.z) * 9, wy: a.y, wz: a.z - (b.x - a.x) * 9 }; };
@@ -39,6 +39,7 @@
   const dry = () => s.train.water < 90 && drops < 6;
   return (q) => {
     const t = s.train;
+    if (s.world.phase === 3) { stood ||= clock(); if (clock() - stood > 4) see('титр-дім', home(), 1.5); else press(false); return; } // поезд у дома: кадр снаружи перед страницей конца
     if (q('brake')) {
       if (!first) { step(2, 0, 2, 0.8); return; }
       const post = step(1, 0.62, -1.8, 0.2); if (post && see('красный-из-кабины', find('switchman'), 1.3)) return; // у бокового окна: по оси пути фонарь закрывает средняя стойка

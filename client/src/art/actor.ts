@@ -120,10 +120,10 @@ export class Actor implements MonsterView, PartnerView {
     this.lods = l.lods; this.pace = l.pace; b.scale.setScalar(this.size = l.scale); this.fade();
     this.level();
   }
-  /** Тень рисует следующий уровень, втрое легче: на костях он тот же, и на стене разницы не видно. root.castShadow = false (traverse его тоже достаёт) — тени нет совсем. */
+  /** Тень рисует следующий уровень, втрое легче: на костях он тот же, и на стене разницы не видно. root.castShadow = false (traverse его тоже достаёт) — тени нет совсем. Безбилетник в дальней ступени её не бросает: у деревьев она кончается там же, а каждая тень — лишний вызов. */
   private level(): void {
-    const last = this.lods.length - 1, see = Math.min(this.lod, last), shade = Math.min(see + 1, last);
-    this.lods.forEach((a, i) => { for (const o of a) { o.visible = i === see || i === shade; o.castShadow = i === shade && this.root.castShadow && this.solid && o.userData.cast === true; o.layers.set(i === see ? 0 : LAYER_SHADOW); } });
+    const last = this.lods.length - 1, see = Math.min(this.lod, last), shade = Math.min(see + 1, last), dark = this.root.castShadow && this.solid && !(this.lod === 2 && LOOKS[this.id]);
+    this.lods.forEach((a, i) => { for (const o of a) { o.visible = i === see || i === shade; o.castShadow = i === shade && dark && o.userData.cast === true; o.layers.set(i === see ? 0 : LAYER_SHADOW); } });
   }
   /** Чемодан в правой руке, пока стоит бит monCase. Бит погас — чемодан падает и лежит, пока жив хозяин; рассыпается вместе с ним. */
   setCase(on: boolean): void { if (on === this.cased) return; this.cased = on; if (!on) this.bag?.fall(this.root, this.look0); this.show(); }
@@ -312,10 +312,10 @@ if ( zNear > 0.0 ) {
   }
 }
 #endif`;
-/** Рука у самых глаз на фоне тумана была чёрной дырой. Туман светит на неё со всех сторон, по краю сильнее, поэтому видны кожа и сукно. Дальше метра двадцати этого нет: там он тёмная фигура. В вагоне и в тоннеле тоже нет: там светят лампы. */
+/** Рука у самых глаз на фоне тумана была чёрной дырой. Туман светит на неё со всех сторон, по краю и сверху сильнее, поэтому видны кожа и сукно, а поднятый рукав не чернее груди, на которую светит напарник. Дальше метра двадцати этого нет: там он тёмная фигура. В вагоне и в тоннеле тоже нет: там светят лампы. */
 const HAZE = `
 #if defined( USE_FOG ) && defined( USE_COLOR_ALPHA )
-{ float zArm = 1.0 - smoothstep( 0.45, 1.2, vViewPosition.z ); if ( zArm > 0.0 && uCave.z <= 0.0 && karpatyExit( normalize( vFogWorld - cameraPosition ) ) <= 0.0 ) { float zE = 1.0 - abs( dot( normal, normalize( vViewPosition ) ) ); reflectedLight.indirectDiffuse += diffuseColor.rgb * uFogA * zArm * ( 1.35 + 0.9 * zE * zE ); } }
+{ float zArm = 1.0 - smoothstep( 0.45, 1.2, vViewPosition.z ); if ( zArm > 0.0 && uCave.z <= 0.0 && karpatyExit( normalize( vFogWorld - cameraPosition ) ) <= 0.0 ) { float zE = 1.0 - abs( dot( normal, normalize( vViewPosition ) ) ); float zUp = max( 0.0, dot( normal, viewMatrix[ 1 ].xyz ) ); reflectedLight.indirectDiffuse += diffuseColor.rgb * uFogA * zArm * ( 1.35 + 0.9 * zE * zE + 1.6 * zUp ); } }
 #endif`;
 /** Производные берём вне ветвления, иначе на краях NaN и белая вспышка. */
 const BUMP = `

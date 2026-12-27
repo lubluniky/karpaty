@@ -428,13 +428,17 @@ func (b *bot) fight() bool {
 		return false
 	}
 	// Go to them only in the same car or if they are near on the ground.
-	if foe.Frame == p.Frame && bd > 1.4 && (p.Frame != 0 || bd < 5) && (m.Beam == 0 || m.Stun > 0 && p.Frame != 0 || b.g.Now-b.seen > 6) { // the light holds it: come and hit, or they stand so till morning
+	if behind := p.Frame != 0 && b.r.apart(p.Entity, foe); foe.Frame == p.Frame && (bd > 1.4 || behind) && (p.Frame != 0 || bd < 5) && (m.Beam == 0 || m.Stun > 0 && p.Frame != 0 || b.g.Now-b.seen > 6) { // the light holds it: come and hit, or they stand so till morning
 		x, z := foe.X, foe.Z
 		if p.Frame != 0 {
 			x = clamp(x, -0.8, 0.8)
 		}
 		yaw := p.Yaw
-		b.step(p.Frame, x, z, 1.3, false)
+		near := float32(1.3)
+		if behind { // round the wall, by the door
+			near = 0.3
+		}
+		b.step(p.Frame, x, z, near, false)
 		p.Yaw = yaw
 	}
 	if b.haste && p.Frame == 0 {
