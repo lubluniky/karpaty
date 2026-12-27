@@ -70,10 +70,10 @@ export class Sound {
         case 'hear.knock_in': this.play('knock_three', at(1.8, 0.8, 1), 0.7); break;
         case 'hear.breath': this.play('glass_breath', this.glass() ?? at(1, 1, 1.6), 1, true); break;
         case 'hear.sigh': this.play('sigh', at(0.9, 0.5, 1.5), 2.4, true); break;
-        case 'hear.seat': this.play('seat', at(2.6, 0.8, 0.8), 1.6, true); break;
+        case 'hear.seat': this.play('seat', at(2.6, 0.8, 0.8), 2.4, true); break;
         // Свои шаги уже кончились, а эти ещё идут.
-        case 'hear.steps': for (let i = 0; i < 6; i++) this.after(i * 0.62, () => this.play('step_forest', at(6 - i * 0.55, 1.4, 0), 1.3, true)); break;
-        case 'hear.roof': for (let i = 0; i < 6; i++) this.after(i * 1.05, () => this.play('roof_step', at(3 - i * 1.1, 0.3, 2.4), 0.6, true)); break;
+        case 'hear.steps': for (let i = 0; i < 6; i++) this.after(i * 0.62, () => this.play('step_forest', at(6 - i * 0.55, 1.4, 0), 3.2, true)); break;
+        case 'hear.roof': for (let i = 0; i < 6; i++) this.after(i * 1.05, () => this.play('roof_step', at(3 - i * 1.1, 0.3, 2.4), 1.5, true)); break;
         default: break;
       }
     });

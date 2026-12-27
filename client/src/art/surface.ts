@@ -50,7 +50,7 @@ float zDull = 1.0 - step( 0.5, abs( vLayer - uSurfDull ) ); zNrm.rg = mix( zNrm.
 diffuseColor = vec4( diffuseColor.rgb * texture( uSurfColor, vec3( vTile, vLayer ) ).rgb * vColor.rgb * ( 1.0 - 0.4 * zWet * ( 1.0 - zNrm.a ) ) * ( 1.0 - 0.62 * zDull ), 1.0 );`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * zNrm.b * ( 1.0 - 0.6 * zWet );'],
       ['#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * zNrm.a;'],
-      ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColorBlended *= 1.0 - 0.68 * zDull;'],
+      ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColorBlended *= 1.0 - 0.68 * zDull; material.specularF90 *= 1.0 - 0.68 * zDull;'],
       // Касательные из производных, как у three без атрибута tangent. В скане зелёный смотрит вверх, v в glTF — вниз.
       ['#include <normal_fragment_maps>', `{
   vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ), a = cross( q1, normal ), b = cross( normal, q0 );
