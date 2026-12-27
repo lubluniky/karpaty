@@ -9,7 +9,7 @@
 //   --same: оба оставляют куртку по умолчанию, вторую отказывают и она выбирается сама.
 // --idle 60 вместе с --parts: никто ничего не делает, пишем, что игра подсказывает сама.
 // --meek: второй герой не дерётся, его приходится поднимать. Код 1, если никто не упал или никого не подняли. Одному драться трудно: иная ночь так не проходится, это не поломка.
-// --density 1.6 плотность экрана, --q mid качество: для замера видеопамяти айпада; числа кадра печатаются на каждом снимке.
+// --density 1.6 плотность экрана, --q mid качество: для замера видеопамяти айпада; числа кадра печатаются на каждом снимке. С --short и --heavy ещё и самые тяжёлые текстуры.
 // --short 8 --seed 1,2,…: только старт, столько секунд игры и хватит. --pause 9: на третьей секунде страницы и такты молчат столько секунд жизни, как на перегруженной машине.
 // --poke "12:код;20:код": на такой секунде игры выполнить это на обеих страницах, например karpaty.game.sound.hear('hear.roof', () => {}).
 // --film 4-8,11-15: в эти секунды игры писать на каждый такт ход поезда и угол взгляда относительно вагона в out/pair/<имя>-взгляд.tsv; с --frames 3 ещё и кадр каждые три такта.
@@ -22,7 +22,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { launch, openFrozen, stats, throttle } from './page.mjs';
+import { heavy, launch, openFrozen, stats, throttle } from './page.mjs';
 import { ours } from './host.mjs';
 import { watcher } from './alive.mjs';
 
@@ -141,7 +141,7 @@ async function play(name, from, stopAfter, seed) {
       }
       if (keep && existsSync(save) && statSync(save).mtimeMs > keep.was) { copyFileSync(save, `${out}/save-${keep.now}.json`); keep = null; }
       if (sec === 3 && pause) { await sleep(pause * 1000); pause = 0; }
-      if (short && sec >= short) { await shots('коротко'); say(`${sec} с игры, такты идут; придержек ${held()}; ${eye.told()}`); return { name, bad: bad.filter((e) => /МИРА НЕТ|мир не снялся/.test(e)), seen, done: true }; }
+      if (short && sec >= short) { await shots('коротко'); if (args.includes('--heavy')) for (const [mb, what, who] of await heavy(two[0], 45)) say(`  ${String(mb).padStart(6)} МБ  ${what}  ${who}`); say(`${sec} с игры, такты идут; придержек ${held()}; ${eye.told()}`); return { name, bad: bad.filter((e) => /МИРА НЕТ|мир не снялся/.test(e)), seen, done: true }; }
       if (idle && sec >= idle) { done = true; break; }
       if (tail ? sec >= tail : x.chapter > (home ||= x.chapter) || seen.some(([q]) => q !== 'ничего') && !open.length) {
         if (tail || !hands) { done = true; if (!tail) say(`${sec} с: глава пройдена`); else { for (const [i, r] of [x, y].entries()) if (r.chapter === chapter && !ended[i]) bad.push(`${i ? 'палец' : 'клавиши'}: глава пройдена, а страницы конца за минуту нет`); say(x.chapter > chapter ? `началась глава ${x.chapter}` : `страница конца ${ended.every(Boolean) ? 'есть' : 'НЕ у всех'}, следующая глава не началась: в данных она черновик или её нет`); } break; }
