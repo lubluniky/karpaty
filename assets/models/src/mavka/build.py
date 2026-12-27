@@ -2,7 +2,7 @@
 Берёт assets/models/partner-<кто>.glb, режет на спине рваный проём и загибает края. Карт и чужих клипов в файле нет: игра берёт их у напарника (json: like), поэтому второй раз видеопамять не тратится.
 Вырезанное не выброшено, а помечено: пока на неё смотрят спереди и сбоку (до 100° от лица), крышка на месте и отличий от напарника нет совсем. Открывает её шейдер в client/src/art/mavka.ts, он же не рисует то своё, что видно сквозь проём.
 Цвет вершин — служебный: r крышка (0 — не крышка, иначе насколько глубоко от края), g яркость ткани (изнанка темнеет), b насколько край загнут внутрь, когда проём открыт, a — исчезает ли деталь, если видна сквозь проём."""
-import json, os, subprocess, sys, tempfile, numpy as np
+import hashlib, json, os, subprocess, sys, tempfile, numpy as np
 from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
 from kit.sdf import F as F32; from mavka import read, moves; from partner import glb
 from partner.cloth import noise
@@ -108,7 +108,7 @@ def rim(p, seg, f, rings, own=0.):
         for a, b in inv: i, j, i2, j2 = (base + k * n + a, base + k * n + b, base + (k + 1) * n + a, base + (k + 1) * n + b); T += [(i, j, j2), (i, j2, i2)]
     if not T: return 0
     T = np.array(T); v = p.A[:, :3]; c = np.cross(v[T[:, 1]] - v[T[:, 0]], v[T[:, 2]] - v[T[:, 0]]); w = p.A[T][:, :, 3:6].mean(1); flip = (c * w).sum(1) < 0; T[flip] = T[flip][:, ::-1]; T = T[np.linalg.norm(c, axis=1) > 1e-9]; p.F = np.r_[p.F, T]; return len(T)
-LEVEL = [dict(L=.041 if WHO == "m" else .048, rings=[(.007, .007, .36, 0), (.017, .026, .015, 0)], k=1.), dict(L=.05, rings=[(.008, .010, .12, 0)], k=1.), dict(L=.10, rings=[], k=.5)]
+LEVEL = [dict(L=.041 if WHO == "m" else .053, rings=[(.007, .007, .36, 0), (.017, .026, .015, 0)], k=1.), dict(L=.05, rings=[(.008, .010, .12, 0)], k=1.), dict(L=.10, rings=[], k=.5)]
 lods, stat = [], []
 for l, (src, o) in enumerate(zip(d["lods"], LEVEL)):
     out = []; st = {}
@@ -128,6 +128,6 @@ for l in lods:
 A = np.concatenate(Vs); J, W = glb.top4({b: A[:, 12 + i] for i, b in enumerate(r.names) if A[:, 12 + i].any()}, r.names); mats = {k: dict(color=(1., 1., 1.), rough=1.) for k in ("jacket", "body", "hair")}
 cl = moves.all(d, WHO); raw = f"out/mavka-{WHO}-raw.glb"; path = f"out/mavka-{WHO}.glb"
 hole = dict(w=[round(float(HW(np.linspace(Y0 + .02, Y0 + .6 * H_, 9)).min()), 4), round(float(HW(Y1 - .05)), 4)], za=round(ZA, 4), zb=round(ZB, 4), x=round(float(X), 4), y=[round(float(Y0), 4), round(float(Y1), 4), round(float(neck), 4)], bone="pack")
-glb.write(raw, f"mavka-{WHO}", A[:, :3], A[:, 3:6], J, W, Fs, mats, r, cl, UV=A[:, 6:8], COL=np.clip(A[:, 8:12], 0, 1), extras={"like": f"partner-{WHO}", "hole": hole, "height": info["height"], "of": info["bytes"]}, raw=True)
+glb.write(raw, f"mavka-{WHO}", A[:, :3], A[:, 3:6], J, W, Fs, mats, r, cl, UV=A[:, 6:8], COL=np.clip(A[:, 8:12], 0, 1), extras={"like": f"partner-{WHO}", "hole": hole, "height": info["height"], "of": info["bytes"], "mate": hashlib.sha256(open(SRC + ".glb", "rb").read()).hexdigest()[:16]}, raw=True)
 q = subprocess.run([os.environ["KIT"] + "/gltfpack", "-i", raw, "-o", path, "-kn", "-km", "-ke", "-kv", "-cc", "-vpf", "-vtf", "-vn", "10", "-vc", "8", "-at", "16", "-ar", "12", "-af", "30"], capture_output=True, text=True); print((q.stdout + q.stderr)[-500:]); assert q.returncode == 0
 glb.name_lods(path); j = json.load(open(raw[:-4] + ".json")); j["bytes"] = os.path.getsize(path); json.dump(j, open(path[:-4] + ".json", "w"), ensure_ascii=False, indent=1); os.remove(raw); os.remove(raw[:-4] + ".json"); print("готово", path, j["bytes"], j["tris"], "вершин", len(A), "геометрия на карте, МБ", round((len(A) * (12 + 8 + 4 + 4 + 8 + 4) + sum(j["tris"]) * 6) / 1e6, 2), hole)

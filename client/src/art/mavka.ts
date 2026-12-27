@@ -19,7 +19,7 @@ const cache = new Map<string, Promise<Model | null>>();
 const load = (id: string): Promise<Model | null> => {
   let p = cache.get(id); if (p) return p;
   p = (async () => {
-    const own = await model(id); if (!own) return null; const mate = await model(own.info.like as string); if (!mate) return null; const mats = new Map<string, Material>();
+    const own = await model(id); if (!own) return null; const mate = await model(own.info.like as string); if (!mate) return null; if (own.info.of !== mate.info.bytes) console.error(`${id}: перепечён напарник, запусти assets/models/src/mavka/rebuild`); const mats = new Map<string, Material>();
     mate.root.traverse((o) => { const m = (o as Mesh).material as Material | undefined; if (m) mats.set(m.name, m); });
     own.root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const g = m.geometry as BufferGeometry; if (g.hasAttribute('color')) { g.setAttribute('aHole', g.getAttribute('color')); g.deleteAttribute('color'); } const like = mats.get((m.material as Material).name); if (like) m.material = like; });
     const mine = new Set(own.clips.map((c) => c.name)); return { root: own.root, clips: [...own.clips, ...mate.clips.filter((c) => !mine.has(c.name))], batch: null, info: { ...mate.info, ...own.info, clips: { ...(mate.info.clips as object), ...(own.info.clips as object) } } };
