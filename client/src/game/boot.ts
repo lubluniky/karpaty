@@ -10,7 +10,9 @@ import { fakeWorld } from '../world/data.ts';
 import type { World } from '../world/types.ts';
 import type { Art, Audio } from './art.ts';
 import { createFakeNet, type FakeNet, type FakeOptions } from './fakeNet.ts';
+import { ITEMS, PROPS } from './data.ts';
 import { Game } from './game.ts';
+import { mixArt } from './mix.ts';
 import { stubArt } from './stubs/art.ts';
 import { stubAudio } from './stubs/audio.ts';
 import { stubInput } from './stubs/input.ts';
@@ -25,7 +27,7 @@ export interface App { engine: Engine; net: Net; game: Game; ui: Ui; world: Worl
 
 export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOptions): Promise<App> {
   const [a, au, inp, nc] = await Promise.all([part('../art/index.ts'), part('../audio/index.ts'), part('../input/index.ts'), part('../net/client.ts')]);
-  const art = { ...stubArt, ...(a ?? {}) } as Art, audio = { ...stubAudio, ...((au?.audio as object | undefined) ?? au ?? {}) } as Audio, createInput = (inp?.createInput as CreateInput | undefined) ?? stubInput;
+  let art = { ...stubArt, ...(a ?? {}) } as Art; const audio = { ...stubAudio, ...((au?.audio as object | undefined) ?? au ?? {}) } as Audio, createInput = (inp?.createInput as CreateInput | undefined) ?? stubInput;
   const engine = createEngine(canvas, { quality: o.quality ?? 'auto', onLost: () => location.reload() });
   const Client = nc?.NetClient as (new () => Net) | undefined, fake = o.fake || !Client, net: Net = fake ? createFakeNet({ hero: o.hero, ...o.fake }) : new Client!();
   let game: Game | null = null, started = false;
@@ -37,7 +39,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   });
   ui.loading(0.05);
   await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', quality: engine.quality });
-  ui.loading(0.15); await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'passenger', 'faceless', 'axe', 'flashlight', 'ticket', 'wood']); ui.loading(0.5);
+  ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS), 'shutter']); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
   // Касания ловит вся страница: кнопки рисует интерфейс поверх холста.
   const input = createInput(document.body), app: App = { engine, net, ui, world: null, game: null as unknown as Game };
   game = app.game = new Game({ engine, net, ui, input, art, audio, bot: o.bot }); game.settings(ui.settings);
