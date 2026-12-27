@@ -433,6 +433,11 @@ func (r *Rules) drive(dt float32) {
 	switch r.s.Phase {
 	case proto.PhaseStop:
 		r.s.T += dt
+		if d := r.stopDef(); d.Rush != "" && r.s.T < d.Quiet {
+			if q := r.ch.quest(d.Rush); q >= 0 && r.s.Quests[q].On {
+				r.s.T, r.s.Spawn = d.Quiet, 6
+			}
+		}
 		if e.V > 0.2 {
 			r.s.Phase = proto.PhaseDepart
 			r.emit(ev{what: proto.WhatDepart})
