@@ -1,6 +1,7 @@
 """Глава 1: столб без проводов. Объявление кончилось, а он тихо играет дальше: обрывок вальса, и иголку заедает на одном такте."""
-from cc0 import rec, span
+from cc0 import clean, rec, span
 from dsp import *
+from foley import mix
 from reg import sound
 
 
@@ -38,6 +39,17 @@ def _(r, i):
     x = pitch_(x, .93)
     n = len(x) / SR
     return pole(stuck(x, n * [.52, .4, .6][i], n * [.86, .97, .93][i], [3, 1, 2][i]), r)
+
+
+@sound('breath.glass', 2, group='ch1', lufs=-27, ref=2.2, rate=16000)
+def _(r, i):
+    """Дышат вплотную к стеклу: два медленных выдоха, второй длиннее, стекло чуть отвечает."""
+    v = rec('202271')
+    a, b = [((1.7, 3.3), (7.0, 8.6)), ((5.0, 6.5), (1.7, 3.3))][i]
+    p, q = (hp(clean(pitch_(v[S(u):S(w)], k)), 200) for (u, w), k in ((a, .72), (b, .62)))
+    p, q = (unit(x * np.hanning(len(x)) ** .4) for x in (p, q))
+    x = mix((0, p * .8), (2.0, q))
+    return unit(x) + .25 * unit(resonate(x, [640, 1480, 2900], [.03, .02, .012], [1, .6, .4]))
 
 
 def pitch_(x, k):
