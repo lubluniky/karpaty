@@ -53,6 +53,8 @@ interface Look { lods: Object3D[][]; scale: number; pace: Moving; /** своя �
 /** next — во что переходит разовый клип, когда доиграл: снял фуражку и дальше стоит без неё. */
 export interface Pose {
   clip: string | null; gaze: boolean; next?: string;
+  /** Клип шага в этой позе: сервер прислал Anim walk. Нет такого в модели — остаётся clip. */
+  walk?: string;
   /** Сколько секунд переходить в эту позу; нет — как у всех. */
   fade?: number;
   /** Разовая связка по прежнему клипу: { sit: 'getup' } — из сидячей позы сперва встать, а дальше то, чего просит эта поза. Новое слово Anim связку прерывает. next тут мало: он не знает, откуда пришли, и не пустит шаг. */
@@ -137,7 +139,7 @@ export class Actor implements MonsterView, PartnerView {
   }
   setState(anim: number, speed: number): void {
     this.speed = speed; const a = anim & 127; if (anim === this.seq && a === this.want) return; this.seq = anim; if (a !== this.want) this.link = null; this.want = a; if (!this.mixer || (this.hold > 0 && AnimNames[a] !== 'die')) return;
-    let n: string | undefined = this.link ?? (this.over ? this.pose?.next : null) ?? this.pose?.clip ?? this.where(tool(AnimNames[a] ?? 'idle', this.item)); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
+    let n: string | undefined = this.link ?? (this.over ? this.pose?.next : null) ?? (AnimNames[a] === 'walk' && this.pose?.walk && this.acts.has(this.pose.walk) ? this.pose.walk : this.pose?.clip) ?? this.where(tool(AnimNames[a] ?? 'idle', this.item)); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
     // Встаёт с земли: тот же клип назад, и только потом то, чего просят. Упал снова, не успев встать, — ложится с того же места.
     if (this.rise > 0) { if (n === 'down') this.rise = 0; return; }
     if (this.name === 'down' && this.cur && n !== 'down') { this.rise = RISE; const c = this.cur; c.time = c.getClip().duration; c.paused = false; c.enabled = true; return; }
