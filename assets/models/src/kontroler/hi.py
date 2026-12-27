@@ -42,7 +42,7 @@ def build():
     y = verts(bad)[:, 1] > nk + .10; P_["badge"] = bad, np.eye(len(h.rig.names))[np.where(y, h.rig.names.index("head"), h.rig.names.index("spine_03"))]
     for sd in "lr":
         g = [f"hand_{sd}"] + [f"{a}_{sd}" for a in FNG]; o = GL[sd]; o.data.materials.append(cotton); P_["hand_" + sd] = o, tw(o, only=(*g, f"lowerarm_{sd}"))
-        t = tube(h, "kleg_" + sd, sd, ("thigh", "calf"), .020, .055, .30); t.data.materials.append(wool); k = verts(t); attr(t, "tint", np.full((len(k), 3), 1.3)); attr(t, "wet", np.zeros(len(k))); attr(t, "relief", noise(k.astype(np.float32), (9, 26, 9), 7, 2) * .006); P_["leg_" + sd] = t, tw(t, only=(f"calf_{sd}", f"thigh_{sd}"))
+        t = tube(h, "kleg_" + sd, sd, ("thigh", "calf"), .018, .055, .22); t.data.materials.append(wool); k = verts(t); attr(t, "tint", np.full((len(k), 3), 1.3)); attr(t, "wet", np.zeros(len(k))); attr(t, "relief", noise(k.astype(np.float32), (9, 26, 9), 7, 2) * .006); P_["leg_" + sd] = t, tw(t, only=(f"calf_{sd}", f"thigh_{sd}"))
     sh, _ = shoes(h, "shoes03", "kshoes"); mod(sh, "SUBSURF", levels=1); apply(sh); sh.data.materials.append(mat("k.boot", "brown_leather", .4, (.09, .08, .08), sat=.2, rough=.30, noise=(60, .0008))); P_["shoes"] = sh, tw(sh, only=("foot_l", "foot_r", "calf_l", "calf_r")); return h, P_, steel, brass
 # ---- вытягивание ----
 class Tall:

@@ -1,5 +1,5 @@
 /** Загрузка моделей и текстур. Файл грузится один раз, второй запрос получает тот же. */
-import { DoubleSide, Group, MeshStandardMaterial, NoColorSpace, type AnimationClip, type CompressedArrayTexture, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { DoubleSide, Group, MeshStandardMaterial, NoColorSpace, RepeatWrapping, type AnimationClip, type CompressedArrayTexture, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -48,7 +48,7 @@ export const model = (id: string): Promise<Model | null> => once(models, id, asy
   if (set) {
     const map = lm ? await lm : null; if (map) { map.colorSpace = NoColorSpace; map.anisotropy = 1; }
     const surf = surfaceMaterial(await set, { lightMap: map, scale: info.scale }), glows = new Map<string, MeshStandardMaterial>(), cuts = new Map<string, MeshStandardMaterial>();
-    for (const [n, c] of Object.entries(info.cut ?? {})) cuts.set(n, new MeshStandardMaterial({ name: n, map: await texture(`models/${c.map}.ktx2`), color: c.color ?? 0xffffff, roughness: c.rough ?? 0.9, alphaTest: 0.45, side: DoubleSide }));
+    for (const [n, c] of Object.entries(info.cut ?? {})) { const t = await texture(`models/${c.map}.ktx2`); t.wrapS = t.wrapT = RepeatWrapping; cuts.set(n, new MeshStandardMaterial({ name: n, map: t, color: c.color ?? 0xffffff, roughness: c.rough ?? 0.9, alphaTest: 0.45, side: DoubleSide })); }
     root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const n = named(m), k = kind(n), cut = cuts.get(n) ?? cuts.get(n.replace(/[._]\d+$/, '')); if (cut) { m.material = cut; m.castShadow = m.receiveShadow = true; return; } m.material = k === 'glass' ? glass : k === 'glow' ? bulb(glows, n) : surf; m.castShadow = k === 'surf'; m.receiveShadow = k !== 'glow'; if (k === 'glass') m.renderOrder = 3; });
     // Вещи клонируются и прячут части по одной (lvl.*, whole/broken): им общий вызов не нужен.
     if (!id.startsWith('props/')) batch = Batch.of(root, surf);
