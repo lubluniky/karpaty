@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { late, tell, watchLate } from './late.mjs';
 import { ours } from './host.mjs';
-import { blank, watchCard } from './blank.mjs';
+import { watcher } from './alive.mjs';
+import { voidSpy } from './void.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; }, has = (n) => process.argv.includes(`--${n}`);
 const out = arg('out', 'out/m1'), port = arg('port', '7790'), demo = arg('demo', ''), full = has('full');
@@ -20,6 +21,7 @@ const srv = spawn(arg('server', './karpaty'), ['-dir', '.', '-addr', `127.0.0.1:
 srv.on('error', (e) => { console.error('хост не запустился:', e.message); process.exit(1); });
 const { chromium } = await import('playwright').catch(() => import('playwright-core'));
 const browser = await chromium.launch(has('gpu') ? { channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : { channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
+const blank = [], eye = watcher(out, blank); /** Есть ли мир на экране у обоих: после каждого шага и у каждого снимка. */ const look = (tag) => Promise.all([a, b].map((u) => u && eye(u.p, u === a ? 'a' : 'b', tag)));
 const bad = [], absent = new Set(), rows = []; let failed = 0;
 const cab = JSON.parse(readFileSync('data/train.json', 'utf8')).frames[0].fittings, lies = (id) => { const [x, y, z] = JSON.parse(readFileSync('data/chapters/ch1.json', 'utf8')).loot.find((q) => q.item === id).at; return [x, y + 0.08, z]; }, spot = (id) => cab.find((q) => q.id === id).at;   // приборы кабины переставляют, берём место из данных
 const film = has('film') ? await import('./handfilm.mjs') : null;
@@ -29,7 +31,7 @@ async function open(name, hero, width, height, touch) {
   const c = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), p = await c.newPage();
   p.on('console', (m) => { if (m.type() === 'error' && !/Close received after close|Failed to load resource/.test(m.text())) bad.push(`${name}: ${m.text()}`); }); p.on('response', (r) => { if (r.status() < 400) return; const f = new URL(r.url()).pathname; if (r.status() === 404 && f.startsWith('/assets/models/')) absent.add(f.slice(15).replace('.json', '')); else bad.push(`${name}: ${r.status()} ${f}`); }); p.on('pageerror', (e) => bad.push(`${name}: ${e.message}`));
   if (has('late')) await p.addInitScript(watchLate);
-  await watchCard(p);
+  await p.addInitScript(voidSpy);
   await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${hero}&name=${encodeURIComponent(name)}&q=${arg('q', 'low')}`);
   await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 120000 });
   // Помощники живут на странице: место, поезд, прицел.
@@ -77,6 +79,7 @@ async function step(name, f) {
   if (has('late')) for (const u of [a, b]) await u?.p.evaluate((n) => { globalThis.karpatyLate.step = n; }, name).catch(() => {});
   if (over) return;
   const t = Date.now(); let r; try { r = await f(); } catch (e) { r = [false, String(e.message ?? e).split('\n')[0]]; }
+  if (!(await look(name)).every((q) => q !== false)) r = [false, `${r[1]} | НЕТ КАРТИНКИ`];
   let [ok, text] = r; if (ok === false) failed++; if (a && b) { const f = [await a.q('fails').catch(() => ''), await b.q('fails').catch(() => '')]; if (f[0] || f[1]) text += ` | отказы: ${f[0] || '—'} / ${f[1] || '—'}`; } rows.push([ok === null ? '—' : ok ? 'да' : 'НЕТ', name, text]); console.log(`${rows.at(-1)[0].padEnd(4)}${name}: ${text} (${((Date.now() - t) / 1000).toFixed(1)} с)`); if (last && name.includes(last)) over = true; // --until топор: дальше этого шага не идём
 }
 /** Идёт к точке своей системы отсчёта, пока не дойдёт или не сменит систему. */
@@ -85,7 +88,7 @@ async function walk(u, x, z, near = 0.35, ms = 9000) {
   const r = await until(async () => { const m = await u.q('me'); if (m.frame !== from.frame) return m; if (Math.hypot(m.x - x, m.z - z) < near) return m; await u.q('face', x, z); return null; }, ms, 30);
   await u.go(false); return r;
 }
-const shots = (tag) => Promise.all([a, b].map(async (u) => { await u.p.screenshot({ path: `${out}/${tag}-${u === a ? 'a' : 'b'}.png`, timeout: 60000 }); const w = await blank(u.p); if (w) { failed++; console.log(`НЕТ снимок ${tag}, ${u.name}: ${w}`); } }));
+const shots = async (tag) => { await Promise.all([a, b].map((u) => u.p.screenshot({ path: `${out}/${tag}-${u === a ? 'a' : 'b'}.png`, timeout: 60000 }))); await look(tag); };
 
 let a, b;
 try {
@@ -99,7 +102,8 @@ try {
   const quest = (next, ms = 6000) => until(async () => (await a.q('quests')).includes(next), ms);
   const toCab = async (u, x = 0, z = -2) => { const m = await u.q('me'); if (m.frame === 2) { await walk(u, 0, 5.4, 0.2, 12000); await land(u); } return walk(u, x, z, 0.25, 5000); };
   const toShop = async (u) => { if ((await u.q('me')).frame === 1) { await walk(u, 0, -2, 0.25, 4000); await walk(u, 0, -3.6, 0.2, 4000); await land(u); } if ((await u.q('me')).frame === 2) { await walk(u, 0, -5.4, 0.2, 14000); await land(u); } return (await u.q('me')).frame === 3; };
-  const guard = async (u) => { const m = await u.q('me'), f = (await u.q('foes')).filter((q) => q.anim !== 8 && Math.hypot(q.wx - m.wx, q.wz - m.wz) < 2.4).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz))[0]; if (!f) return 0; await u.q('look', f.wx, f.wy + 1.2, f.wz); await u.hit(); return 1; };
+  let hitShot = false; // один снимок: чужой перед глазами, на главной кнопке «Удар»
+  const guard = async (u) => { const m = await u.q('me'), f = (await u.q('foes')).filter((q) => q.anim !== 8 && Math.hypot(q.wx - m.wx, q.wz - m.wz) < 2.4).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz))[0]; if (!f) return 0; await u.q('look', f.wx, f.wy + 1.2, f.wz); if (!hitShot) { await sleep(60); if ((await u.q('me')).deed === 'attack') { hitShot = true; await shots('5-hit'); } } await u.hit(); return 1; };
   const fuel = () => a.q('count', 'wood');
   if (!from) {
   await step('оба вошли и видят друг друга', async () => {
@@ -218,11 +222,12 @@ try {
     // Едем до ели: первый держит огонь, вторая берёт пилу и караулит.
     await step('доехали до упавшей ели', async () => {
       const t0 = await a.q('train'); if ((await a.q('me')).frame !== 1) await toCab(a, 0, -1.9); else await walk(a, 0, -1.9, 0.2, 3000);
-      const took = []; if (!(await b.q('count', 'saw'))) { await toShop(b); await walk(b, 0, 0.6, 0.2, 9000); const it = await b.q('item', 'saw'); for (let k = 0; it && k < 6 && !(await b.q('count', 'saw')); k++) { await guard(b); await walk(b, 0, 0.6, 0.2, 3000); await b.q('look', it.wx, it.wy + 0.12, it.wz); await sleep(300); took.push((await b.q('me')).deed); await b.use(true); await sleep(200); await b.use(false); await sleep(700); } }
+      const took = []; let busy = true; const watch = (async () => { while (busy) { await guard(a); await sleep(150); } })(); if (!(await b.q('count', 'saw'))) { await toShop(b); await walk(b, 0, 0.6, 0.2, 9000); const it = await b.q('item', 'saw'); for (let k = 0; it && k < 6 && !(await b.q('count', 'saw')); k++) { await guard(b); await walk(b, 0, 0.6, 0.2, 3000); for (let j = 0; j < 4; j++) { const v = await b.q('item', 'saw'); if (v) await b.q('look', v.wx, v.wy + 0.12, v.wz); await sleep(80); } took.push((await b.q('me')).deed); await b.use(true); await sleep(200); await b.use(false); await sleep(700); } }
+      busy = false; await watch;
       const saw = await b.q('count', 'saw'); let stoked = 0, hits = 0; const log = []; let n = 0; const t1 = Date.now();
       const ok = await until(async () => {
         hits += (await guard(a)) + (await guard(b)); const t = await a.q('train'), sec = Math.floor((Date.now() - t1) / 15000); if (sec >= n) { n = sec + 1; log.push(`${sec * 15} с: s=${t.s.toFixed(0)} v=${t.v.toFixed(1)} огонь ${t.fire} пар ${t.pressure}, ${await a.q('trace')} / ${await b.q('trace')}`); }
-        if (Math.abs(t.v) < 0.1 && t.s > 1490) return true;
+        if (Math.abs(t.v) < 0.1 && t.s > 1490) return true; const m = await a.q('me'); if (m.down) return null; if (m.frame !== 1) { await toCab(a, 0, -1.9); return null; }
         if (t.fire < 45 && (await a.q('fuel')) > 0) { if (Math.hypot((await a.q('me')).x, (await a.q('me')).z + 1.9) > 0.5) await walk(a, 0, -1.9, 0.25, 2500); await press(a, 1, spot('firebox'), 'stoke'); stoked++; await sleep(700); }
         else if (t.throttle === 0 && t.s < 1480 && t.flags & 16) await press(a, 1, spot('throttle'), 'throttle');
         return null; }, 210000, 200);
@@ -277,4 +282,5 @@ try {
 for (const e of new Set(bad)) console.error('консоль:', e);
 if (absent.size) console.log(`моделей ещё нет, стоят болванки (${absent.size}): ${[...absent].sort().join(' ')}`);
 console.log(`${rows.filter((r) => r[0] === 'да').length} из ${rows.length} прошло, не прошло ${failed}, ошибок консоли ${new Set(bad).size}`);
-process.exit(failed || bad.length ? 1 : 0);
+console.log(eye.told()); for (const e of blank) console.error('нет картинки:', e); if (a && b && !eye.seen()) { console.error('мир не смотрели ни разу'); process.exit(1); }
+process.exit(failed || bad.length || blank.length ? 1 : 0);

@@ -78,6 +78,8 @@ export class NetClient implements Net {
   private pinged = 0;
   /** Когда сторож смотрел в прошлый раз и когда сами очнулись от долгой работы. */
   private looked = 0; private woke = 0;
+  /** Сколько мс молчит хост, если долгий кадр считать за секунду: письма разбираем между кадрами, и один долгий кадр ещё не тишина. */
+  private mute = 0;
   private on_: Record<string, Set<Listener>> = {};
 
   /** Без адреса — тот же хост, что отдал страницу. */
@@ -137,7 +139,7 @@ export class NetClient implements Net {
     const ws = new WebSocket(this.url);
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
-    this.heard = performance.now();
+    this.heard = performance.now(); this.mute = 0;
     this.retryAt = 0;
     ws.onopen = () => {
       if (this.ws !== ws) return;
@@ -148,7 +150,7 @@ export class NetClient implements Net {
     };
     ws.onmessage = (m: MessageEvent<ArrayBuffer>) => {
       if (this.ws !== ws) return;
-      this.heard = performance.now();
+      this.heard = performance.now(); this.mute = 0;
       try { this.take(m.data, this.heard); } catch (e) { console.warn('сеть: непонятное сообщение', e instanceof RangeError ? e.message : (e as Error)?.name); this.again(); } // текст чужой ошибки не печатаем: JSON.parse вкладывает в него кусок записки
     };
     // Хост ещё не поднялся: не ждать четырёх секунд тишины, если о закрытии не скажут отдельно.
@@ -178,12 +180,14 @@ export class NetClient implements Net {
     const now = performance.now();
     // Поток был занят, например разбирал модели: молчали мы, а не хост, его письма ещё в очереди. Терпение считаем заново.
     if (now - this.looked > 1000) this.woke = now;
+    this.mute += Math.min(1000, now - this.looked);
     this.looked = now;
     if (!this.ws) { if (this.retryAt && now >= this.retryAt) this.open(); return; }
     // Хост шлёт снимок каждые 50 мс. Тишина — мёртвая связь, которую Safari ещё не заметил.
     // Свёрнутая страница молчит: по молчанию хост за две секунды понимает, что человека нет, и бережёт героя.
     if (typeof document !== 'undefined' && document.hidden) return;
-    if (now - Math.max(this.heard, this.woke) > 4000) this.again();
+    // Когда каждый кадр дольше секунды, терпение обновлялось бы вечно и мёртвый сокет не закрылся бы никогда: двенадцать таких взглядов подряд без единого письма — тоже тишина.
+    if (now - Math.max(this.heard, this.woke) > 4000 || this.mute > 12000) this.again();
     else if (this.state.link === 'open' && now - this.pinged > 450) {
       this.pinged = now;
       this.w.reset();

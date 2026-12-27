@@ -253,6 +253,9 @@ func (r *Rules) begin() {
 	}
 	for _, p := range g.Players {
 		h := hero(p)
+		if h.Down > 0 {
+			p.Value = 0
+		}
 		h.Down, h.HP, p.Rooted, h.hands = 0, max(h.HP, r.d.Hero.HP*0.8), false, hands{}
 		h.Wind = r.d.Down.SecondWind
 		r.seat(p)
