@@ -102,7 +102,7 @@ void main(){
   vec3 S = vec3(0.);
   float m = max(dot(v, uMoon.xyz), 0.);
   vec3 dim = hazeColor(v) * mix(1.5, 1.15, uNight) + uMoonColor * uMoon.w * (.004 + .03 * pow(m, 5.)) + vec3(.6, .75, .9) * uFlash * .12;
-  if (uDawn.w > .001) dim += uDawnHigh * uDawn.w * .25 * pow(dot(normalize(v.xz), uDawn.xz) * .5 + .5, 5.);
+  if (uDawn.w > .001) dim += mix(uDawnHigh, uDawnLow, .45) * uDawn.w * .16 * pow(dot(normalize(v.xz), uDawn.xz) * .5 + .5, 5.);
   float N = float(uSteps), last = 0.;
   if (uAir.x * uRains.w > .01) for (int i = 0; i < uSteps; i++) {
     float t = far * pow((float(i) + j) / N, 1.7), dt = far * pow(float(i + 1) / N, 1.7) - last; last += dt;

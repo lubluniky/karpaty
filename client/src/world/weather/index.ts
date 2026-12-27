@@ -37,7 +37,7 @@ void main(){
   vec3 c = cameraPosition - vec3(0., uBox.y * .12, 0.), p = c + mod(base - c - uOrigin, uBox) - .5 * uBox;
   vec2 g = groundAt(p.xz);
   vec3 to = cameraPosition - p; float dist = length(to); to /= dist;
-  float a = smoothstep(.6, 2., dist) * smoothstep(.5, .36, length((p.xz - c.xz) / uBox.xz));
+  float a = smoothstep(.8 + uSnow * .6, 2.4 + uSnow, dist) * smoothstep(.5, .36, length((p.xz - c.xz) / uBox.xz));
   vec3 side, along;
   if (splash > .5) {
     p.y = g.r + .03; float s = (.012 + .035 * ph); side = normalize(vec3(to.z, 0., -to.x)) * s; along = vec3(0., s * .75, 0.); p.y += s * .6; a *= (1. - ph) * .3 * (g.g > 0. ? .4 : 1.);
@@ -112,9 +112,10 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
+/* в тумане дождя нет, но с веток изредка капает */
 const PRESET: Record<Kind, Amounts> = {
   [Kind.clear]: { mist: 0.55, rain: 0, snow: 0, blizzard: 0, motes: 0.7, leaves: 0.05, cover: 0.5, wind: 0.25 },
-  [Kind.fog]: { mist: 1, rain: 0, snow: 0, blizzard: 0, motes: 1, leaves: 0, cover: 0.62, wind: 0.1 },
+  [Kind.fog]: { mist: 1, rain: 0.03, snow: 0, blizzard: 0, motes: 1, leaves: 0, cover: 0.62, wind: 0.1 },
   [Kind.rain]: { mist: 0.6, rain: 0.8, snow: 0, blizzard: 0, motes: 0.1, leaves: 0.08, cover: 0.85, wind: 0.4 },
   [Kind.snow]: { mist: 0.4, rain: 0, snow: 0.7, blizzard: 0, motes: 0.1, leaves: 0, cover: 0.65, wind: 0.2 },
   [Kind.storm]: { mist: 0.65, rain: 1, snow: 0, blizzard: 0, motes: 0, leaves: 0.6, cover: 1, wind: 0.95 },
