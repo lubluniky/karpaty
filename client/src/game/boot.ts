@@ -4,6 +4,7 @@ import { createEngine } from '../engine/index.ts';
 import type { CreateInput } from '../input/types.ts';
 import { createUi } from '../ui/index.ts';
 import type { Net } from '../net/types.ts';
+import { Do } from '../net/proto.gen.ts';
 import { keepAwake } from '../platform/index.ts';
 import type { Ui } from '../ui/types.ts';
 import { buildWorld, loadWorld } from '../world/index.ts';
@@ -15,6 +16,7 @@ import { rehearse } from './cast.ts';
 import { ITEMS, PROPS } from './data.ts';
 import { Game } from './game.ts';
 import { Guard } from './guard.ts';
+import { Blind } from './blind.ts';
 import { BARE, mixArt } from './mix.ts';
 import { stubArt } from './stubs/art.ts';
 import { stubAudio } from './stubs/audio.ts';
@@ -75,10 +77,11 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   };
   net.on('chapter', () => { if (!up) return; const n = net.state.chapter; busy = busy.then(() => enter(n)).catch((e: unknown) => { console.error('глава не загрузилась', e); ui.loading(1, 'ui.loading.failed'); comeBack('load'); }); });
   do await enter(net.state.chapter || 1); while (chapter !== (net.state.chapter || 1)); // сохранение дальше первой главы: глава приходит, пока грузим
-  engine.add({ update(dt) { art.updateArt(dt, engine.camera); if (up && game!.world && bare !== waits()) show(); ui.update(dt); } }); engine.add(new Guard(game, net, { reload: () => leave('guard') }));
+  // Картинку отняли посреди игры: слова вместо пустого экрана, мир обоих стоит, пока снова не пойдут ровные кадры.
+  const blind = new Blind({ show: (k) => ui.blind(k), tell: (n) => { if (net.state.link === 'open') net.act({ do: Do.pause, n }); }, usual: () => engine.stats.frame }), card = engine.renderer.getContext();
+  canvas.addEventListener('webglcontextlost', () => blind.lose()); canvas.addEventListener('webglcontextrestored', () => blind.regain()); net.on('link', () => { if (net.state.link === 'open') blind.again(); });
+  engine.add({ update(dt) { if (!blind.on && card.isContextLost()) blind.lose(); blind.frame(); art.updateArt(dt, engine.camera); if (up && game!.world && bare !== waits()) show(); ui.update(dt); } }); engine.add(new Guard(game, net, { reload: () => leave('guard') }));
   await rehearse(engine, game, art, chapter); show(); if (net.state.chapter && net.state.chapter !== chapter) { busy = enter(net.state.chapter); await busy; }
-  // Картинку отняли посреди игры: вместо белого экрана слова, пока она не вернётся или страница не откроется заново.
-  canvas.addEventListener('webglcontextlost', () => ui.loading(0.9, 'ui.loading.gl')); canvas.addEventListener('webglcontextrestored', show);
 
   document.addEventListener('visibilitychange', () => { (audio as Audio & { pause?: (on: boolean) => void }).pause?.(document.hidden); });
   if (o.auto) {
