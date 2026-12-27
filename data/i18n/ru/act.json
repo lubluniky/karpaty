@@ -27,5 +27,10 @@
  "ui.loading.failed": "Путь оборвался. Обнови страницу",
  "act.build": "Забить окно",
  "act.saw": "Пилить",
- "act.fill": "Сложить в ящик"
+ "act.fill": "Сложить в ящик",
+ "ui.radio.voice": "Вира",
+ "ui.radio.speaker": "Громкоговоритель",
+ "ui.radio.passenger": "…",
+ "ui.radio.": "",
+ "act.plank": "Напилить досок"
 }

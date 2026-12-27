@@ -346,6 +346,35 @@ func TestOneIsMissing(t *testing.T) {
 	}
 }
 
+// They never hold the tickets up. Either they do the next thing, or time goes by.
+func TestTicketInThePocket(t *testing.T) {
+	for _, radio := range []bool{false, true} {
+		c := newPair(t, 3, 2, 0.5, "")
+		wake, end := 0.0, 0.0
+		for end == 0 && c.g.Now < 600 {
+			c.tick(t, func(i int, b *bot) {
+				b.sane()
+				if st := &c.r.s.Quests[0]; !st.Done {
+					b.p.Self.Held = 0
+					b.p.State &^= heroTicket
+					if radio && st.Step == 1 {
+						use(c.g, b.p, c.r.gauges.radio)
+					}
+				}
+			})
+			if wake == 0 && c.r.s.Quests[0].Step == 1 {
+				wake = c.g.Now
+			}
+			if c.r.questDone("wake") {
+				end = c.g.Now
+			}
+		}
+		if t.Logf("radio %v: %.0f s after the tickets", radio, end-wake); end == 0 || radio && end-wake > 5 || end-wake > 2*patience+5 {
+			t.Errorf("radio %v: the chapter waits for the tickets, %s", radio, c.where())
+		}
+	}
+}
+
 // Nobody comes before the hand brake is off, and not before the queue was seen.
 func TestSiegeWaits(t *testing.T) {
 	for _, early := range []bool{false, true} {
