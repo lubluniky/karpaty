@@ -50,9 +50,19 @@ func (r *Rules) dress() {
 		sin, cos := math.Sincos(float64(yaw))
 		x += p.At[0]*float32(cos) + p.At[2]*float32(sin)
 		z += p.At[2]*float32(cos) - p.At[0]*float32(sin)
-		r.g.SetFrame(e, 0, x, p.At[1], z)
+		r.g.SetFrame(e, 0, x, r.above(i, x, z), z)
 		e.Yaw += yaw
 	}
+}
+
+// above is how high over the ground such a thing is: what lies on a table in a hut has a point with
+// a height of its own.
+func (r *Rules) above(i int, x, z float32) float32 {
+	p := &r.ch.Props[i]
+	if q, _ := r.g.Point(p.Point); q.Y != 0 {
+		return p.At[1] + q.Y - r.g.Height(x, z)
+	}
+	return p.At[1]
 }
 
 // spotOf is a point of the world, or, while the world has none, a place that fits its
