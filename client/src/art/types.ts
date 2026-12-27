@@ -11,6 +11,8 @@ export interface MonsterView extends ActorView {
   setDissolve(k: number): void;
   /** Повернуть голову к точке в осях root; null — отпустить. */
   look(at: Vector3 | null): void;
+  /** State и Value с сервера: у кого поз больше, чем слов в Anim (Контролер), сам выбирает по ним клип. */
+  mark?(state: number, value: number): void;
 }
 export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight(on: boolean): void; socket(name: string): Object3D | null; look(pitch: number): void }
 /** root в осях камеры: глаза в нуле, −Z вперёд, угол 50° (engine.hold). */
@@ -29,7 +31,7 @@ export interface ArtOptions { renderer: WebGLRenderer; scene: Scene; base: strin
 export interface Art {
   initArt(o: ArtOptions): void | Promise<void>;
   preloadArt(kinds: string[]): Promise<unknown>;
-  createTrain(): TrainView; createHands(): HandsView; createPartner(jacket: Jacket, body?: Body): PartnerView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
+  createTrain(): TrainView; createHands(jacket?: Jacket): HandsView; createPartner(jacket: Jacket, body?: Body): PartnerView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
   fx: Fx;
   updateArt(dt: number, camera: Camera): void;
 }

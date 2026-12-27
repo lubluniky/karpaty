@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"karpaty/internal/game"
+	"karpaty/internal/proto"
 )
 
 // A save in the middle of a chapter comes back as it was, and the game can be won from there.
@@ -60,6 +61,96 @@ func TestSaveInTheMiddle(t *testing.T) {
 		r2.Join(p, false)
 	}
 	play(g2, r2, func() bool { return r2.s.Done })
+}
+
+// The sawn tree lies on both sides of the rails, also after a save, and nobody saws it again.
+func TestSawnTreeStays(t *testing.T) {
+	g, r := newGame(t, 1)
+	a := g.Enter("a", 0)
+	put(a.Self.Slots, r.d.saw, 1, 1)
+	e := r.tree
+	g.Put(a, 0, e.X+1.4, 0, e.Z)
+	r.s.Saw = 0.99
+	g.Do(a, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: e.ID})
+	tick(t, g, 2)
+	if r.tree != nil || g.Get(e.ID) != e || e.HP != 0 || e.R != 0 {
+		t.Fatalf("tree %v, HP %d", r.tree != nil, e.HP)
+	}
+	raw, err := g.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "save.json")
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r2 := New()
+	g2, err := game.New(os.DirFS("../../.."), r2, 1, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := g2.Get(e.ID); o == nil || o.HP != 0 || r2.tree != nil {
+		t.Fatal("whole again after a save")
+	}
+	a = g2.Enter("a", 0)
+	g2.Do(a, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: e.ID})
+	tick(t, g2, 1)
+	if hero(a).hands.on {
+		t.Fatal("sawn a second time")
+	}
+}
+
+// A door broken before the defeat is a door again: it opens, and they are not locked in.
+func TestDefeatMendsDoors(t *testing.T) {
+	g, r := newGame(t, 1)
+	a := g.Enter("a", 0)
+	tick(t, g, 1)
+	e := r.appear(modeCome, 20, 130)
+	for _, d := range r.doors {
+		r.smash(d, 1e6, e)
+		if d.X == 0 && !r.doorsOpen(d.Frame, d.Z-1, d.Z+1) {
+			t.Errorf("the broken door %s lets nobody through", fixed(d).Place)
+		}
+	}
+	r.restart()
+	for _, d := range r.doors {
+		if d.State&buildBroken != 0 || d.HP == 0 {
+			t.Fatalf("door %s: state %d, HP %d", fixed(d).Place, d.State, d.HP)
+		}
+		g.Put(a, d.Frame, d.X*0.5, 1.05, d.Z+0.5)
+		g.Do(a, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: d.ID})
+		tick(t, g, 1)
+		if d.State&buildOpen == 0 {
+			t.Errorf("door %s does not open", fixed(d).Place)
+		}
+	}
+}
+
+// One fell and lost the connection, then the other fell: who comes back is not left lying there.
+func TestDefeatOfOneAway(t *testing.T) {
+	g, r := newGame(t, 1)
+	a, b := g.Enter("a", 0), g.Enter("b", 1)
+	x, z, _ := r.place(0, 20, 30)
+	for _, p := range []*game.Player{a, b} {
+		g.Put(p, 0, x, 0, z)
+		hero(p).Wind, hero(p).grace = 0, 0
+	}
+	e := r.appear(modeCome, x+1, z)
+	r.hurt(b, 1e6, e)
+	g.Quit(b)
+	r.hurt(a, 1e6, e)
+	if hero(a).Down == 0 || hero(b).Down == 0 {
+		t.Fatal("still on their feet")
+	}
+	tick(t, g, float64(r.d.Down.RestartWait)+90)
+	if r.s.Stats.Wipes == 0 {
+		t.Fatal("no defeat")
+	}
+	g.Enter("b", 1)
+	tick(t, g, 1)
+	if h := hero(b); h.Down > 0 || h.HP <= 0 || b.Frame != 2 {
+		t.Fatalf("down %.2f, HP %.0f, frame %d", h.Down, h.HP, b.Frame)
+	}
 }
 
 // Both down: they wake in the car, keep what they had, and the night is weaker.

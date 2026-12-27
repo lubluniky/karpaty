@@ -346,6 +346,9 @@ func (r *Rules) stoke(p *game.Player, item uint16) {
 }
 
 func (r *Rules) lever(p *game.Player, do uint8, n int) {
+	if r.play != nil && r.play.lever(p, do, n) {
+		return
+	}
 	g := r.gauges.throttle
 	if do == proto.DoBrake {
 		g = r.gauges.brake
@@ -360,6 +363,10 @@ func (r *Rules) lever(p *game.Player, do uint8, n int) {
 		e.Brake = v
 		if v > 0 {
 			e.Throttle = 0
+		} else if e.Hand && e.V < 0.1 && e.Pressure >= r.d.train.Boiler.DepartAt {
+			// They look for the hand brake and find this one: say where the other is.
+			r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: "fail.handbrake"})
+			r.log("wrong_brake", p)
 		}
 		r.touched(r.d.brake, p)
 	} else {
@@ -368,7 +375,7 @@ func (r *Rules) lever(p *game.Player, do uint8, n int) {
 			case e.V < 0.1 && e.Pressure < r.d.train.Boiler.DepartAt:
 				r.fail(p, "pressure")
 				return
-			case r.tree != nil && r.s.Engine.S > r.wall()-3:
+			case r.barred(3):
 				r.fail(p, "blocked")
 				return
 			case e.Hand:
@@ -403,14 +410,18 @@ func (r *Rules) whistle(p *game.Player) {
 // wall is how far the head of the train may go.
 func (r *Rules) wall() float32 {
 	st := r.ch.Track.Stops
+	w := st[len(st)-1].S
+	if r.play != nil {
+		w = min(w, r.play.wall())
+	}
 	if r.tree != nil {
 		for i := range st {
 			if st[i].Forced {
-				return st[i].S
+				return min(w, st[i].S)
 			}
 		}
 	}
-	return st[len(st)-1].S
+	return w
 }
 
 func (r *Rules) stopDef() *stopDef {
@@ -465,7 +476,9 @@ func (r *Rules) drive(dt float32) {
 		}
 	}
 	if r.s.Phase != proto.PhaseArrive {
-		if e.Fire < 12 && (e.V > 0.5 || r.s.Stoked > 0) {
+		// On the way with the throttle open the steam holds only from a fire of 65: say so before they crawl.
+		spent := e.V > 0.5 && e.Throttle > 0 && e.Pressure < 25 && e.Fire < 60
+		if spent || e.Fire < 12 && (e.V > 0.5 || r.s.Stoked > 0) {
 			r.vira("low_fire", nil)
 		}
 		if e.Water < 15 {
@@ -537,7 +550,7 @@ func (r *Rules) publish() {
 	}
 	flag(r.s.Whistle > r.d.bd(r.d.whistle).Cooldown-1.5, 1)
 	flag(r.gauges.headlight != nil && r.gauges.headlight.State&buildOn != 0, 2)
-	flag(r.tree != nil && e.S > r.wall()-60, 4)
+	flag(r.barred(60), 4)
 	flag(e.Vent, 8)
 	flag(e.Pressure >= r.d.train.Boiler.DepartAt && !e.Hand, 16)
 	val := func(g *game.Entity, v uint8) {
@@ -581,7 +594,7 @@ func (r *Rules) publish() {
 	on(r.s.Phase == proto.PhaseStop && r.s.T > r.stopDef().Quiet, 1)
 	on(r.count.roof > 0, 2)
 	on(r.count.inside > 0, 4)
-	on(r.tree != nil && e.S > r.wall()-60, 8)
+	on(r.barred(60), 8)
 	on(r.aboard(), 16)
 	on(r.s.Done, 32)
 	if r.ch.Weather != "" {

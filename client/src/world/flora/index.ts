@@ -21,6 +21,8 @@ export interface Flora extends System {
   setObject(i: number, state: number, hp: number): void;
   /** Удар: ствол вздрагивает, сыплется хвоя. dx, dz — куда бьют. */
   hit(i: number, dx?: number, dz?: number): void;
+  /** Предмет этого вида рисует кто-то другой: звать, когда его модель уже загружена. Целый и распиленный вид, тень и брёвна лес больше не рисует, щепки от hit остаются. */
+  hide(type: string, on?: boolean): void;
   readonly stats: { near: number; mid: number; far: number; under: number; cells: number };
 }
 
@@ -59,7 +61,7 @@ const DEAD = new Set(['deadspruce', 'deadwood']);
 const ALIAS: Record<string, string> = { pine: 'spruce', birch: 'spruce', deadspruce: 'spruce', deadwood: 'spruce', mossrock: 'rock', bush: 'sapling' };
 
 export function createFlora(d: WorldData): Flora {
-  const N = d.count, S = new Float32Array(N * STRIDE), kinds = new Map<string, Kind>(), kindOf: (Kind | null)[] = [], variant = new Uint8Array(N), state = new Uint8Array(N), gone = new Float64Array(N).fill(NEVER), lev = new Uint8Array(N).fill(9), old = new Uint8Array(N), since = new Float32Array(N).fill(-99), lists: List[] = [];
+  const N = d.count, S = new Float32Array(N * STRIDE), kinds = new Map<string, Kind>(), kindOf: (Kind | null)[] = [], variant = new Uint8Array(N), state = new Uint8Array(N), hidden = new Uint8Array(d.types.length), gone = new Float64Array(N).fill(NEVER), lev = new Uint8Array(N).fill(9), old = new Uint8Array(N), since = new Float32Array(N).fill(-99), lists: List[] = [];
   const lods = { tree: new Vector4(-2, -1, 1e8, 1e9), far: new Vector4(0, 0, 130, 150), small: new Vector4(-2, -1, 40, 46) }, underLod = UNDER.map(() => new Vector4(-2, -1, 20, 26));
   const depth = plantDepth(), nothing = new MeshBasicMaterial({ colorWrite: false, depthWrite: false }), frustum = new Frustum(), M = new Matrix4(), F = frustum.planes, stats = { near: 0, mid: 0, far: 0, under: 0, cells: 0 };
   const needles = createNeedles(); let farList: List | null = null, picture: Texture | null = null, engine: Engine | null = null, dirty = true, wake = NEVER, qual: Quality | null = null, lx = 1e9, ly = 0, lz = 0, fx = 0, fy = 0, fz = 0, age = 0, fov = 0, trees: { geo: BufferGeometry; r: number; h: number }[] = [];
@@ -145,14 +147,17 @@ export function createFlora(d: WorldData): Flora {
     }
   }
 
-  const sees = (x: number, y: number, z: number, r: number) => { for (let i = 0; i < 5; i++) { const p = F[i]!, n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < -r) return false; } return true; };
+  // Дробные числа между функциями ходят через V и PL: переданные напрямую, они каждый раз ложились в кучу мусором.
+  /** V: x, y, z, радиус или полуширина, высота. PL: пять плоскостей взгляда подряд. */
+  const V = new Float64Array(5), PL = new Float64Array(20);
+  const sees = () => { for (let i = 0; i < 20; i += 4) if (PL[i]! * V[0]! + PL[i + 1]! * V[1]! + PL[i + 2]! * V[2]! + PL[i + 3]! < -V[3]!) return false; return true; };
 
-  /** Ель узкая и высокая: коробка вместо шара отсекает лишние по бокам экрана. w — полуширина, h — высота. */
-  const tower = (x: number, y: number, z: number, w: number, h: number) => { for (let i = 0; i < 5; i++) { const p = F[i]!, n = p.normal; if (n.x * x + n.z * z + n.y * (n.y > 0 ? y + h : y - 1) + p.constant < -w * (Math.abs(n.x) + Math.abs(n.z))) return false; } return true; };
+  /** Ель узкая и высокая: коробка вместо шара отсекает лишние по бокам экрана. */
+  const tower = () => { for (let i = 0; i < 20; i += 4) { const a = PL[i]!, b = PL[i + 1]!, c = PL[i + 2]!; if (a * V[0]! + c * V[2]! + b * (b > 0 ? V[1]! + V[4]! : V[1]! - 1) + PL[i + 3]! < -V[3]! * (Math.abs(a) + Math.abs(c))) return false; } return true; };
 
   /** Тень нужна только тем, кто стоит в луче с тенью: он первый в shared.uBeam*. Дерево меряем по стволу. */
-  const inBeam = (x: number, y: number, z: number, r: number) => {
-    const P0 = shared.uBeamPos.value[0]!, D = shared.uBeamDir.value[0]!; if (P0.w <= 0) return false; const dx = x - P0.x, dz = z - P0.z, h = Math.hypot(D.x, D.z) || 1, a = (dx * D.x + dz * D.z) / h, b = Math.abs(dx * D.z - dz * D.x) / h; void y;
+  const inBeam = () => {
+    const P0 = shared.uBeamPos.value[0]!, D = shared.uBeamDir.value[0]!; if (P0.w <= 0) return false; const r = V[3]!, dx = V[0]! - P0.x, dz = V[2]! - P0.z, h = Math.sqrt(D.x * D.x + D.z * D.z) || 1, a = (dx * D.x + dz * D.z) / h, b = Math.abs(dx * D.z - dz * D.x) / h;
     return a > -r && a < P0.w + r && b < r + 1 + Math.max(0, a) * Math.sqrt(1 - D.w * D.w) / Math.max(0.2, D.w) * 1.15;
   };
 
@@ -169,13 +174,15 @@ export function createFlora(d: WorldData): Flora {
 
   function collect(e: Engine, ex: number, ey: number, ez: number): void {
     const l = LEVEL[qual!], now = shared.uTime.value, O = shared.uOrigin.value; for (const q of lists) q.n = 0; wake = NEVER; stats.near = stats.mid = stats.far = stats.under = 0;
-    const c = e.camera; M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(M);
+    const c = e.camera; M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(M); for (let i = 0; i < 5; i++) { const p = F[i]!; PL[i * 4] = p.normal.x; PL[i * 4 + 1] = p.normal.y; PL[i * 4 + 2] = p.normal.z; PL[i * 4 + 3] = p.constant; }
     const r0 = Math.max(0, Math.floor((ez - l.far) / TILE) - d.z0), r1 = Math.min(d.rows - 1, Math.floor((ez + l.far) / TILE) - d.z0), timber = kinds.get('timber'), stump = kinds.get('stump');
     for (let i = r0 <= r1 ? d.objFirst[r0]! : 0, end = r0 <= r1 ? d.objFirst[r1 + 1]! : 0; i < end; i++) {
-      const o = i * STRIDE, dx = S[o]! - ex, dz = S[o + 2]! - ez, k = kindOf[d.type[i]!]; if (!k) continue; const y = S[o + 1]!, dy = y - ey, d2 = dx * dx + dz * dz + dy * dy, lim = k.far || (k.tree ? l.far : l.mid + 4); if (d2 > lim * lim) continue;
+      const o = i * STRIDE, dx = S[o]! - ex, dz = S[o + 2]! - ez, k = kindOf[d.type[i]!]; if (!k || hidden[d.type[i]!]) continue; const y = S[o + 1]!, dy = y - ey, d2 = dx * dx + dz * dz + dy * dy, lim = k.far || (k.tree ? l.far : l.mid + 4); if (d2 > lim * lim) continue;
       const dist = Math.sqrt(d2), rad = k.radius * S[o + 3]!, x = S[o]! - O.x, z = S[o + 2]! - O.z, cut = state[i] === 1, falls = cut && k.tree && now < gone[i]! + 6.3;
       // запас по углу: между сборами камера успевает повернуться
-      const seen = dist < 5 || (k.tree && !cut ? tower(x, y, z, 3.4 * S[o + 3]! + 0.4 + 26 * Math.hypot(S[o + 8]!, S[o + 9]!) + dist * 0.06, 27 * S[o + 3]!) : sees(x, y + (k.tree ? 11 * S[o + 3]! : 0), z, rad + 1.5 + dist * 0.07)), v = variant[i]!;
+      const slim = k.tree && !cut, v = variant[i]!; V[0] = x; V[2] = z; V[4] = 27 * S[o + 3]!;
+      if (slim) { V[1] = y; V[3] = 3.4 * S[o + 3]! + 0.4 + 26 * Math.sqrt(S[o + 8]! * S[o + 8]! + S[o + 9]! * S[o + 9]!) + dist * 0.06; } else { V[1] = y + (k.tree ? 11 * S[o + 3]! : 0); V[3] = rad + 1.5 + dist * 0.07; }
+      const seen = dist < 5 || (slim ? tower() : sees());
       if (cut) {
         if (falls) { if (gone[i]! + 6.35 < wake) wake = gone[i]! + 6.35; if (gone[i]! + 3.2 > now && gone[i]! + 3.2 < wake) wake = gone[i]! + 3.2; }
         if (k.tree && seen && dist < l.mid) {
@@ -195,11 +202,11 @@ export function createFlora(d: WorldData): Flora {
           if (now < since[i]! + FADE) { place(k, v, i, old[i]!, since[i]!, -1); place(k, v, i, w, since[i]!, 1); if (since[i]! + FADE < wake) wake = since[i]! + FADE; } else place(k, v, i, w, 0, 0);
         }
       }
-      if (k.shade.length && dist < l.cast && inBeam(x, y, z, k.tree ? 1.2 : rad)) k.shade[v]!.push(S, i);
+      if (k.shade.length && dist < l.cast) { V[3] = k.tree ? 1.2 : rad; if (inBeam()) k.shade[v]!.push(S, i); }
     }
     let cells = 0; const R = l.under + CELL * 0.71;
     for (const s of slots) {
-      if (s.cx > 1e8) continue; const x = (s.cx + 0.5) * CELL, z = (s.cz + 0.5) * CELL, q = Math.hypot(x - ex, z - ez); if (q > R || (q > 9 && !sees(x - O.x, ey - 1, z - O.z, 6.5 + q * 0.07))) continue;
+      if (s.cx > 1e8) continue; const x = (s.cx + 0.5) * CELL, z = (s.cz + 0.5) * CELL, q = Math.sqrt((x - ex) * (x - ex) + (z - ez) * (z - ez)); if (q > R) continue; V[0] = x - O.x; V[1] = ey - 1; V[2] = z - O.z; V[3] = 6.5 + q * 0.07; if (q > 9 && !sees()) continue;
       cells++; for (let u = 0; u < UNDER.length; u++) if (q < l.under * UNDER[u]!.reach + 5.7) { const z = lite[u]; if (!z || q < FERN + 7.7) under[u]!.copy(s.data[u]!, s.n[u]!); if (z && q > FERN - 5.7) z.copy(s.data[u]!, s.n[u]!); stats.under += s.n[u]!; }
     }
     stats.cells = cells; for (const q of lists) q.flush();
@@ -220,7 +227,7 @@ export function createFlora(d: WorldData): Flora {
       const l = LEVEL[qual!], cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), h = (RING - 1) / 2; let left = age < 0.5 || Math.abs(x - lx) + Math.abs(z - lz) > 12 ? 999 : 3;
       for (let j = -h; j <= h && left; j++) for (let i = -h; i <= h && left; i++) {
         const qx = cx + i, qz = cz + j, s = slots[(((qx % RING) + RING) % RING) * RING + (((qz % RING) + RING) % RING)]!; if (s.cx === qx && s.cz === qz) continue;
-        if (Math.hypot((qx + 0.5) * CELL - x, (qz + 0.5) * CELL - z) > l.under + 6) continue; sow(s, qx, qz, l.dense); left--; dirty = true;
+        const sx = (qx + 0.5) * CELL - x, sz = (qz + 0.5) * CELL - z; if (sx * sx + sz * sz > (l.under + 6) * (l.under + 6)) continue; sow(s, qx, qz, l.dense); left--; dirty = true;
       }
       if (!dirty && shared.uTime.value < wake && fov === c.fov && Math.abs(x - lx) + Math.abs(y - ly) + Math.abs(z - lz) < 0.8 && a * fx + b * fy + g * fz > 0.9985) return;
       dirty = false; lx = x; ly = y; lz = z; fx = a; fy = b; fz = g; fov = c.fov; collect(e, x, y, z);
@@ -233,6 +240,7 @@ export function createFlora(d: WorldData): Flora {
       if (k.tree) { let q = 1e9; const O = shared.uOrigin.value; for (const w of shared.uWalkers.value) if (w.w > 0) { const dx = x - w.x - O.x, dz = z - w.z - O.z, r = Math.hypot(dx, dz); if (r < q && r < 5) { q = r; S[o + 10] = Math.atan2(dx, dz) + ((i * 37) % 10 - 5) * 0.06; } } }
       if (live) needles.burst(x, S[o + 1]!, z, k.tree ? 60 : 14, k.tree ? 9 : 1, S[o + 10]!);
     },
+    hide(type, on = true) { const t = d.types.indexOf(type); if (t >= 0) { hidden[t] = on ? 1 : 0; dirty = true; } },
     hit(i, dx = 0, dz = 0) {
       if (i < 0 || i >= N || state[i]) return; const o = i * STRIDE, k = kindOf[d.type[i]!]; if (!k) return; S[o + 6] = shared.uTime.value; if (dx || dz) S[o + 10] = Math.atan2(dx, dz); dirty = true;
       needles.burst(S[o]!, S[o + 1]!, S[o + 2]!, k.tree ? 26 : 8, k.tree ? 6 : 0.8, S[o + 10]!, k.tree ? 10 : 6);

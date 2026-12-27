@@ -2,7 +2,7 @@
  "id": "loco-ext",
  "layers": "train",
  "tris": {
-  "static": 17580,
+  "static": 17880,
   "glass.lamps": 120,
   "mv.ecc_l": 60,
   "mv.ecc_r": 60,
@@ -157,13 +157,21 @@
    ]
   }
  },
+ "lm": {
+  "size": 1024,
+  "pad": 3,
+  "px_per_cm": 0.387,
+  "util": 0.789,
+  "vis_faces": 0.957,
+  "vis_area": 0.974
+ },
  "scale": [
-  1.0207,
-  0.7611,
-  0.0294
+  0.7891,
+  0.7585,
+  0.0286
  ],
  "bytes": {
-  ".glb": 420644,
-  "-lm.ktx2": 933221
+  ".glb": 423152,
+  "-lm.ktx2": 909290
  }
 }
