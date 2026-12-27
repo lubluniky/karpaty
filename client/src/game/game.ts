@@ -46,7 +46,7 @@ export class Game implements System {
   private sky = -1; private readonly breath: Breath; private hatch = 1; private told = false;
   private readonly want: Want; private readonly glint: Glint; private fell = 0; private rise = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
-  private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
+  private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; /** насколько луч сведён к прицелу: 0 — идёт рядом со взглядом */ private meet = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
@@ -180,13 +180,13 @@ export class Game implements System {
     if (t.deed === 'door' && v && Math.abs(v.e.x) < 1) { const n = v.e.z > 0 ? 'mv.handle_front' : 'mv.handle_back'; if (this.roll.groups[h.frame]?.getObjectByName(n)) return this.lever(n, t.pos); }
     if (t.deed === 'plank' && v) this.bench.point(v, g); else if (t.deed === 'build' && v) this.roll.nailing(v.e.frame, v.e.x, v.e.y, v.e.z, g);
     else if (v && t.deed === 'pick') { if (this.picked !== v.id) { this.picked = v.id; Carry.middle(v, this.pick); v.root?.parent?.worldToLocal(this.pick); this.pickIn = v.root?.parent ?? null; } g.copy(this.pick); this.pickIn?.localToWorld(g); }
-    else if (v && a === Anim.gather) g.set(v.x, v.y, v.z); else if (a === Anim.gather) g.copy(t.pos); else return null;
+    else if (a === Anim.gather) return (v ? g.set(v.x, v.y, v.z) : g.copy(t.pos)).sub(this.eyes.pos); else return null; // место дела в осях мира, а камера сдвинута вместе с началом координат
     return g.sub(this.q.engine.camera.getWorldPosition(this.eye));
   }
   private picked = -1; private readonly pick = new Vector3(); private pickIn: Object3D | null = null;
   /** Рукоять рычага — самая дальняя от оси точка детали, у колеса — ближняя к глазам точка обода: новая модель ничего здесь не ломает. */
   private lever(name: string, spot: Vector3): Vector3 {
-    const f = this.hero.frame, car = f ? this.roll.groups[f] : null, key = `${f}:${name}`; let t = this.tips.get(key); const o = t?.o ?? car?.getObjectByName(name), cam = this.q.engine.camera.getWorldPosition(this.eye); if (!o) return this.aim.copy(spot).sub(cam);
+    const f = this.hero.frame, car = f ? this.roll.groups[f] : null, key = `${f}:${name}`; let t = this.tips.get(key); const o = t?.o ?? car?.getObjectByName(name), cam = this.q.engine.camera.getWorldPosition(this.eye); if (!o) return this.aim.copy(spot).sub(this.eyes.pos);
     if (!t) {
       const at = new Vector3(), p = new Vector3(), q = new Matrix4(), all: Vector3[] = []; let far = 0; o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert();
       o.traverse((m) => { const g = (m as Mesh).geometry?.attributes.position; if (g) { q.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < g.count; i++) { const d = p.fromBufferAttribute(g, i).applyMatrix4(q).lengthSq(); if (name === 'mv.handbrake') all.push(p.clone()); if (d > far) { far = d; at.copy(p); } } } });
@@ -199,7 +199,9 @@ export class Game implements System {
   private light(dt: number, on: boolean, item: string | null): void {
     const t = this.torch, q = ITEMS.flashlight, e = this.eyes, l = this.headlight, k = 1 - Math.exp(-dt * 14);
     this.beam.lerp(e.dir, k).normalize(); this.v.set(-Math.cos(this.hero.wyaw), 0, Math.sin(this.hero.wyaw)); t.pos.copy(e.pos).addScaledVector(this.v, 0.2); t.pos.y -= 0.16; t.pos.addScaledVector(e.dir, 0.2); // линза впереди кисти
-    t.dir.copy(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? (this.hero.frame === 1 ? 3 : 11) : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
+    // Линза правее и ниже глаз: в упор луч шёл мимо, в плечо. К живому чужому, что стоит спереди ближе четырёх метров в том же месте, пятно плавно сводится под прицел. Того, кто за спиной, за стеной или на крыше, луч не выдаёт.
+    const h = this.hero; let near = 4; for (const v of this.beings.list) { const a = v.e; if (v.kind === Kind.monster && v.d2 < near * near && (v.anim & 127) !== Anim.die && (a.state & 1) === 0 && (v.x - e.pos.x) * e.dir.x + (v.z - e.pos.z) * e.dir.z > 0.3 && (!h.frame || !a.frame || (a.frame === h.frame && (a.state & 8) === 0 && ((a.state & 16) !== 0) === h.roof)) && this.reach['open'](h, v)) near = Math.sqrt(v.d2); }
+    this.meet += clamp((1 - smooth(2, 4, near)) / Math.max(0.8, near) - this.meet, -2.5 * dt, 2.5 * dt); t.dir.copy(e.pos).sub(t.pos).multiplyScalar(this.meet).add(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? (this.hero.frame === 1 ? 3 : 11) : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
     this.q.engine.clear += ((this.hero.frame === 1 && !this.hero.roof ? 1 : 0) - this.q.engine.clear) * ease(2.5, dt);
     // В кабине тень важнее от прожектора: он держит весь кадр.
     l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.flags & 2 ? 620 + 280 * this.q.engine.clear : 0; l.angle = 0.4 - 0.04 * this.q.engine.clear; l.update(dt, 8);

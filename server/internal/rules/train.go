@@ -294,6 +294,9 @@ func (r *Rules) fill(p *game.Player, e *game.Entity) {
 	r.emit(ev{what: proto.WhatPick, src: p.ID, dst: e.ID, n: n})
 }
 
+// full: the fire takes no more.
+func (r *Rules) full() bool { return r.s.Engine.Fire > r.d.train.Boiler.Fire-6 }
+
 // stoke puts one piece into the fire: from the bag, and if there is none, from the boxes in the cab.
 func (r *Rules) stoke(p *game.Player, item uint16) {
 	h := hero(p)
@@ -305,7 +308,7 @@ func (r *Rules) stoke(p *game.Player, item uint16) {
 	if r.early(p) {
 		return
 	}
-	if r.s.Engine.Fire > r.d.train.Boiler.Fire-6 {
+	if r.full() {
 		r.fail(p, "full")
 		return
 	}
@@ -520,6 +523,10 @@ func (r *Rules) halt() {
 			}
 			r.happen("stop:" + s.ID)
 		}
+	}
+	if q, s := r.current(); q != nil && s.Step > 0 && q.Steps[s.Step].Do == "reach" && q.Steps[s.Step-1].S > 0 && q.Steps[s.Step].stop > r.s.Stop {
+		r.emit(ev{what: proto.WhatToast, key: "hint.closer"}) // they braked as they were told, but too early
+		r.log("closer", nil)
 	}
 	if s := r.ch.Track.Stops[r.s.Stop].S; e.S > s+25 && r.s.Phase == proto.PhaseStop {
 		r.s.T = max(r.s.T, r.stopDef().Quiet) // in the open they come at once
