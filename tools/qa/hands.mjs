@@ -2,7 +2,8 @@
 //   tools/qa/gpu.sh hands --run 'node tools/qa/hands.mjs'          всё на двух экранах: out/hands/*.png, листы out/hands-1194x834.jpg и out/hands-912x420.jpg
 //   … hands.mjs --only axe,ticket_left,axe-chop   --size 912x420
 // Код 1: сгиб больше 25°, ошибка в консоли, вещь не пришла.
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { POINTS, goto, launch, openFrozen, serve } from './page.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, only = flag('only')?.split(','), t0 = Date.now(), out = flag('out', 'out');
@@ -62,8 +63,8 @@ await Promise.all(SIZES.flatMap((size) => ['wood', 'wood+', 'wood++', 'wagon', '
 })));
 const b = await launch();
 for (const size of SIZES) {
-  const w = size === '912x420' ? 3 : 4, p = await b.newPage({ viewport: { width: 1800, height: 900 } }), cells = SHOTS.flatMap((s) => { try { const r = told[`${size} ${s.name}`]; return [`<div><img src="data:image/png;base64,${readFileSync(`${out}/hands/${size}-${s.name}.png`).toString('base64')}">${s.name} · сгиб л ${r.bend.l ?? '—'}° п ${r.bend.r ?? '—'}°</div>`]; } catch { return []; } });
-  await p.setContent(`<style>body{margin:0;background:#111;color:#ddd;font:14px system-ui;display:grid;grid-template-columns:repeat(${w},1fr);gap:6px;padding:6px}img{width:100%;display:block}</style>${cells.join('')}`); await p.screenshot({ path: `${out}/hands-${size}.jpg`, fullPage: true, quality: 84 }); await p.close();
+  const w = size === '912x420' ? 3 : 4, p = await b.newPage({ viewport: { width: 1800, height: 900 } }), cells = SHOTS.flatMap((s) => { const r = told[`${size} ${s.name}`]; if (!r?.bend) return []; return [`<div><img src="${size}-${s.name}.png">${s.name} · сгиб л ${r.bend.l ?? '—'}° п ${r.bend.r ?? '—'}°</div>`]; });
+  const file = resolve(out, 'hands', `sheet-${size}.html`); writeFileSync(file, `<style>body{margin:0;background:#111;color:#ddd;font:14px system-ui;display:grid;grid-template-columns:repeat(${w},1fr);gap:6px;padding:6px}img{width:100%;display:block}</style>${cells.join('')}`); await p.goto(`file://${file}`, { timeout: 90000 }); await p.screenshot({ path: `${out}/hands-${size}.jpg`, fullPage: true, quality: 84 }); await p.close();
 }
 await b.close(); srv.close();
 for (const s of SHOTS) { for (const z of SIZES) { const r = told[`${z} ${s.name}`]; if (r?.bend) console.log(`${z.padEnd(9)}${s.name.padEnd(18)} сгиб л ${r.bend.l} п ${r.bend.r}${r.grip ? ` хват ${r.grip}° z ${r.far}` : ''} вещь ${r.spot.item} всё ${r.spot.all}${r.spot.under.length ? ` под кнопками: ${r.spot.under}` : ''}${r.speed ? ` скорость ${r.speed}` : ''}`); } }

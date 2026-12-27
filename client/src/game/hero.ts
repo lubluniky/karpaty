@@ -168,7 +168,7 @@ export class Hero {
   private land(v: number): void { this.thud = Math.max(this.thud, clamp(v / 7, 0, 1)); this.onLand?.(v); }
 
   private send(net: Net, down: boolean, poses: readonly Pose[]): void {
-    this.anim = down ? Anim.down : this.busyLeft > 0 ? this.busyAnim : this.speed > (WALK + RUN) / 2 ? Anim.run : this.crouch > 0.5 ? (this.speed > 0.3 ? Anim.crouch : Anim.sit) : this.speed > 0.3 ? Anim.walk : Anim.idle;
+    this.anim = down ? Anim.down : this.busyLeft > 0 ? this.busyAnim : this.speed > (WALK + RUN) / 2 ? Anim.run : this.crouch > 0.5 ? Anim.crouch : this.speed > 0.3 ? Anim.walk : Anim.idle;
     // В воздухе за бортом сервер ещё не считает нас пассажиром: пока не дотянулись, называем прежнее место.
     const d = this.hop >= 0 ? car(this.frame) : undefined;
     if (d && (Math.abs(this.x) > d.half + 0.7 || Math.abs(this.z) > d.len / 2 + 0.8 || this.y < -0.5)) {
