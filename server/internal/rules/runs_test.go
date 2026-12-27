@@ -16,12 +16,13 @@ import (
 )
 
 var (
-	runsOf   = flag.Int("chruns", 0, "the chapter TestRuns plays, 2 to 5")
+	runsOf   = flag.Int("chruns", 0, "the chapter TestRuns plays, 1 to 5")
 	runsN    = flag.Int("runsn", 5, "games of every pair for TestRuns")
 	runsBy   = flag.Int("runsfrom", 1, "the first seed of them")
 	runsOut  = flag.String("runsout", "", "where it writes a line of JSON for every game")
 	runsSlow = flag.Float64("chslow", 0, "chapter 4: so many seconds at the booth they only gather, as people do who look around")
 	runsNear = flag.Bool("chnear", false, "they stay together when somebody comes (chapter 2)")
+	runsRest = flag.Float64("chraised", -1, "seconds of rest for the one a friend has raised, instead of those in balance.json")
 	runsLog  = flag.Bool("runslog", false, "with the journal of every game")
 )
 
@@ -45,6 +46,15 @@ type runFall struct {
 	Near  int
 }
 
+// runUp is one who is on their feet again.
+type runUp struct {
+	At, Lay float64
+	Who     string
+	Friend  bool
+	Blow    float64 // seconds to the next blow at anyone, -1: none
+	Again   float64 // seconds till they fall again, -1: they do not
+}
+
 type runLeg struct {
 	Name string
 	Sec  float64
@@ -57,6 +67,7 @@ type run struct {
 	Stuck    string
 	Min      float64
 	Falls    []runFall
+	Ups      []runUp
 	Blows    int
 	Silent   int      // blows with no sign before them
 	Hits     []string // all of them: where, and the line of the journal
@@ -111,6 +122,21 @@ func playRun(t testing.TB, ch int, seed int64, k runPair) (out run) {
 	end := func() bool { return r.s.Done }
 	var scale func() map[string]float64 // what must never go back
 	switch ch {
+	case 1:
+		g, r = newGame(t, seed)
+		var l []*bot
+		for i := range heroes {
+			l = append(l, &bot{g: g, r: r, p: g.Enter(string(rune('a'+i)), uint8(i)), skill: skills[i], target: -1, rnd: rand.New(rand.NewSource(seed*7 + int64(i)))})
+		}
+		step = func() {
+			for _, b := range l {
+				b.tick()
+			}
+			if err := g.Advance(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		scale = func() map[string]float64 { return nil }
 	case 2:
 		c := newCh2(t, seed, heroes, "")
 		g, r = c.g, c.r
@@ -210,7 +236,12 @@ func playRun(t testing.TB, ch int, seed int64, k runPair) (out run) {
 		r.Mate = true
 	}
 
+	if *runsRest >= 0 {
+		r.d.Down.Raised = float32(*runsRest)
+	}
+
 	blow, blowAt := "", -9.0
+	fell, revives := map[string]float64{}, 0
 	trouble := -1.0
 	place := func() string {
 		n := "none"
@@ -244,6 +275,11 @@ func playRun(t testing.TB, ch int, seed int64, k runPair) (out run) {
 			}
 		case what == "hurt":
 			out.Blows++
+			for i := range out.Ups {
+				if u := &out.Ups[i]; u.Blow < 0 {
+					u.Blow = g.Now - u.At
+				}
+			}
 			if trouble >= 0 {
 				if d := g.Now - trouble; out.Soon < 0 || d < out.Soon {
 					out.Soon = d
@@ -253,8 +289,18 @@ func playRun(t testing.TB, ch int, seed int64, k runPair) (out run) {
 		case what == "restart":
 			out.Wipes++
 			trouble = g.Now
+		case what == "up" && p != nil:
+			n := r.s.Stats.Revives
+			out.Ups = append(out.Ups, runUp{At: g.Now, Lay: g.Now - fell[who], Who: who, Friend: n > revives, Blow: -1, Again: -1})
+			revives = n
 		case what == "down" && p != nil:
 			trouble = g.Now
+			fell[who] = g.Now
+			for i := range out.Ups {
+				if u := &out.Ups[i]; u.Who == who && u.Again < 0 {
+					u.Again = g.Now - u.At
+				}
+			}
 			f := runFall{At: g.Now, Who: p.Name, Where: place(), Frame: p.Frame, S: r.s.Engine.S, Mate: -1, Near: r.count.attackers}
 			if m := r.mate(p); m != nil {
 				f.Mate, f.MateF = between(p.Entity, m.Entity), m.Frame
@@ -297,7 +343,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair) (out run) {
 	return
 }
 
-// TestRuns plays one of the chapters 2 to 5 with pairs of every kind, a line of JSON for a game:
+// TestRuns plays one of the chapters 1 to 5 with pairs of every kind, a line of JSON for a game:
 //
 //	go test ./internal/rules -run TestRuns -v -chruns 2 -runsn 400 -runsout /tmp/ch2.jsonl
 //	python3 tools/runs.py /tmp/ch2.jsonl

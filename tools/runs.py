@@ -21,6 +21,10 @@ for (ch,p),l in sorted(G.items(),key=lambda x:x[0][0]):
             w[f"{f['Where']}, вагон {f['Frame']}"]+=1
             far+= f['Mate']>12 or (f['Mate']>=0 and f['MateF']!=f['Frame'])
             by['удар' if f['By'] else 'не удар']+=1
+    u=[x for r in l for x in r.get('Ups') or [] if x['Friend']]
+    if u:
+        z=[x['Blow'] for x in u if x['Blow']>=0]
+        print(f"поднял друг: {len(u)}, снова упал за 15 с: {sum(0<=x['Again']<15 for x in u)}; лежал {q([x['Lay'] for x in u],.5):.0f} с; до удара после подъёма: 10 % {q(z,.1):.1f}, середина {q(z,.5):.1f}; от падения до него: середина {q([x['Lay']+x['Blow'] for x in u if x['Blow']>=0],.5):.0f}")
     if w: print("падения:",dict(w.most_common(8)),"| друг далеко или в другом вагоне:",far,dict(by))
     L=C.defaultdict(list)
     for r in l:
