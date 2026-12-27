@@ -96,11 +96,11 @@ export class Feedback {
       case What.scream: case What.whisper: { const p = this.at(src, e, 1.6); a.play(e.what === What.scream ? 'scream' : (e.has & 32 && e.key) || 'whisper', p); if (e.what === What.scream) this.shake(p, 0.3); if (e.dst === s.me) this.from(src, e.what === What.scream ? 0.9 : 0.75, e.what === What.scream ? 1 : 1.6); if (e.has & 32 && e.key) /* без ключа в e.key остаётся прошлый */ this.ui.say(WHO[e.key] ?? 'passenger', e.key, e.n / 10 || undefined); break; }
       case What.say: case What.radio: if (e.key.startsWith('hear.')) { const k = e.key, n = e.n / 10 || undefined; this.sound.hear(k, () => this.ui.say('', k, n)); break; }
         if (WHO[e.key] === 'voice') this.sound.alone(e.n / 10 || 3);
-        if (e.key) { this.ui.say(WHO[e.key] ?? (e.what === What.radio ? 'vira' : ''), e.key, e.n / 10 || undefined); if (WHO[e.key]) { if (e.what === What.radio && WHO[e.key] !== 'voice') a.play('radio', src ? this.at(src, e, 0) : undefined); const p = src ? this.at(src, e, 0) : undefined; a.play(e.key, p); this.sound.said(e.key, p); } } break;
+        if (e.key) { this.ui.say(WHO[e.key] ?? (e.what === What.radio ? 'vira' : ''), e.key, e.n / 10 || undefined); if (WHO[e.key]) { if (e.what === What.radio && WHO[e.key] !== 'voice') a.play('radio', src ? this.at(src, e, 0) : undefined); const p = src ? this.at(src, e, 0) : undefined; a.play(e.key, p); this.sound.said(e.key, p, e.n / 10 || undefined); } } break;
       case What.toast: if (e.key) this.ui.toast(e.key, e.n || undefined); break;
       case What.fail: if (e.key === 'fail.busy' || e.key === 'busy' || (e.key === 'fail.gone' && performance.now() - this.worked < 1500)) break; // последний удар долетает, когда ель уже упала
         if (e.key) { const k = e.key.includes('.') ? e.key : `fail.${e.key}`; this.ui.toast(k); this.onFail?.(k); } a.play('fail'); break;
-      case What.sound: if (e.key) a.play(e.key, e.has & 8 ? this.at(null, e, 1) : undefined); break;
+      case What.sound: if (e.key) { const p = e.has & 8 ? this.at(null, e, 1) : undefined; if (!this.sound.own(e.key, p)) a.play(e.key, p); } break;
       case What.quest: a.play('quest'); break;
       case What.chapter: if (e.n) this.ui.toast(`chapter.${e.n}`); break;
       case What.trap: { const p = this.at(dst ?? src, e, 0.2); fx.burst('sparks', p); a.play('trap', p); break; }

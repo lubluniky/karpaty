@@ -142,7 +142,7 @@ export class Game implements System {
     { const m = this.beings.mate, up = h.hatch || (!!m && m.e.frame === 2 && m.e.y > 1.5 && m.e.y < 3.3 && m.e.z > -4.3), k = this.lid + ((up ? 1 : 0) - this.lid) * Math.min(1, dt * 9); if (Math.abs(k - this.lid) > 1e-4) { this.lid = k; this.roll.view.setHatch?.(1, k); } }
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
-    const n = Math.floor(h.way); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
+    const n = Math.floor(h.way); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : this.sound.ground(h.at.x, h.at.z, h.at.y), undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
     this.sound.update(dt, this.eyes.pos);
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
     if (ui.goal(this.mark, this.places(net.state.entities.get(net.state.me)))) { const q = this.screen(e, this.v.set(this.mark.x, this.mark.y, this.mark.z)); ui.marker('goal', (q.x + 1) / 2 * this.w, (1 - q.y) / 2 * this.hh, true); } else ui.marker('goal', 0, 0, false);
