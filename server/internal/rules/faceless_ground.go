@@ -129,22 +129,21 @@ func (r *Rules) line(dt float32) {
 		return
 	}
 	q := &r.ch.Queue
-	n, apart := 0, false
+	n := 0
 	for _, e := range r.mons {
 		if m := mon(e); m.Mode == modeQueue {
 			n++
-		} else if m.Still {
-			apart = true
 		}
 	}
 	tail := r.tail()
-	if !apart && r.s.T > 4 && r.s.T < 5 {
+	if r.s.T > 4 && r.s.Lone <= r.s.Stop {
 		x, z := r.beside(tail-25, 4)
 		if p, ok := r.g.Point("apart"); ok && r.s.Stop == 0 {
 			x, z = p.X, p.Z
 		}
 		if e := r.appear(modeWatch, x, z); e != nil {
 			mon(e).Still = true
+			r.s.Lone = r.s.Stop + 1
 		}
 	}
 	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.boarding() {
