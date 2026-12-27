@@ -62,9 +62,9 @@ func (r *Rules) watch(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32
 		anim(e, proto.AnimStare)
 		return
 	}
-	near := between(p.Entity, e)
+	near, hush := between(p.Entity, e), r.hush()
 	if near < r.d.Passenger.Shy && p.Frame == 0 {
-		if r.s.T > r.stopDef().Quiet && near < r.d.Passenger.Shy*0.7 {
+		if !hush && r.s.T > r.stopDef().Quiet && near < r.d.Passenger.Shy*0.7 {
 			r.become(e, modeCome) // too close: it was only waiting for that
 			return
 		}
@@ -99,7 +99,7 @@ func (r *Rules) watch(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32
 	}
 	m.wait = r.pick(r.d.Passenger.Watch) * (1 - 0.6*bold)
 	keep := 24 - 15*bold
-	if near < keep+2 || r.s.Phase != proto.PhaseStop {
+	if hush || near < keep+2 || r.s.Phase != proto.PhaseStop {
 		return
 	}
 	// The next dark place: by the trunk nearest to a point a few steps closer.
@@ -129,25 +129,24 @@ func (r *Rules) line(dt float32) {
 		return
 	}
 	q := &r.ch.Queue
-	n, apart := 0, false
+	n := 0
 	for _, e := range r.mons {
 		if m := mon(e); m.Mode == modeQueue {
 			n++
-		} else if m.Still {
-			apart = true
 		}
 	}
 	tail := r.tail()
-	if !apart && r.s.T > 4 && r.s.T < 5 {
+	if r.s.T > 4 && r.s.Lone <= r.s.Stop {
 		x, z := r.beside(tail-25, 4)
 		if p, ok := r.g.Point("apart"); ok && r.s.Stop == 0 {
 			x, z = p.X, p.Z
 		}
 		if e := r.appear(modeWatch, x, z); e != nil {
 			mon(e).Still = true
+			r.s.Lone = r.s.Stop + 1
 		}
 	}
-	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.boarding() {
+	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.boarding() || r.hush() {
 		return
 	}
 	// One more every time nobody looks, and not more often than they could come up.
@@ -186,7 +185,7 @@ func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
 		e.Target = p.ID
 	}
 	r.look(e, r.g.Pose[3].X, r.g.Pose[3].Z)
-	if r.boarding() || r.s.Phase != proto.PhaseStop {
+	if (r.boarding() || r.s.Phase != proto.PhaseStop) && !r.hush() {
 		if m.wait -= 1.0 / game.Rate; m.wait > 0 && m.wait < 1.2 {
 			return
 		}

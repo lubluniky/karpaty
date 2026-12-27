@@ -160,6 +160,9 @@ func (r *Rules) leap(e *game.Entity, m *Mon, s sight, dt float32) {
 		e.State |= monLit
 		m.Beam += dt
 	}
+	if r.hush() {
+		return
+	}
 	if !r.moving() {
 		if m.T > 6 {
 			r.become(e, modeCome)
