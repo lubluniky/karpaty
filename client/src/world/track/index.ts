@@ -17,6 +17,8 @@ import { away, SIDING, through, type Knot } from './siding.ts';
 export { GAUGE } from './shape.ts';
 export interface Track extends System {
   readonly root: Group; readonly material: MeshStandardMaterial;
+  /** Все устройства у пути: для проверки габарита. */
+  readonly things: readonly Thing[];
   /** своё в прошлом кадре */
   readonly stats: { calls: number; tris: number };
   /** Стрелка: 0 прямо, 1 в тупик. Остряки и рычаг переходят за секунду. */
@@ -110,7 +112,7 @@ export function createTrack(d: WorldData): Track {
   };
   const stats = { calls: 0, tris: 0 };
   return {
-    root, material, stats,
+    root, material, things, stats,
     setSwitch(name, way) { for (const t of things) if ((t.kind === 'stand' || t.kind === 'dwarf') && t.name === name) t.want = way; },
     setSignal(name, open) { for (const t of things) if (t.kind === 'semaphore' && t.name === name) t.want = open ? 1 : 0; },
     async init(e) { ((e as { world?: Group }).world ?? e.scene).add(root); for (const q of lights) e.light?.(q.l); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy())); },

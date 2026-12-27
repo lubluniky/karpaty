@@ -49,7 +49,8 @@ class Spot implements Place {
     this.id = at.id; this.seed = (at.x * 0.37 + at.z * 0.11) % 17; this.root.name = `place:${at.id}`;
     this.root.position.set(at.x, at.y, at.z); this.root.rotation.y = at.yaw; this.root.visible = false; this.root.updateMatrixWorld();
   }
-  async load(e: Engine, base: string): Promise<void> {
+  /** warm: false — греть будет сам движок вместе со всей сценой. */
+  async load(e: Engine, base: string, warm = true): Promise<void> {
     if (this.state) return; this.state = 1;
     const url = `${base}world/places/${this.id}`, r = await fetch(`${url}.json`);
     if (!r.ok) { console.warn(`место ${this.id}: файла нет`); return; }
@@ -69,7 +70,7 @@ class Spot implements Place {
     this.glow = e.glow(`place:${this.id}`); this.glow.add(this.root);
     for (const l of f.lamps ?? []) { const k = KIND[l.kind ?? 'bulb']; this.lights.push({ kind: 'point', pos: new Vector3(...l.at), color: k.color, intensity: l.power ?? k.power, range: l.range, parent: this.root, flicker: k.flicker, glow: this.glow, baked: true }); }
     for (const q of f.rooms ?? []) { const w = q.power ?? 0.5; this.rooms.push({ object: this.root, min: new Vector3(...q.min), max: new Vector3(...q.max), sky: new Color('#ffb880'), ground: new Color('#5a3420'), power: w, glow: this.glow }); }
-    await e.warm(this.root); this.file = f; this.state = 2;
+    if (warm) await e.warm(this.root); this.file = f; this.state = 2;
   }
   private shown = false;
   update(e: Engine, base: string): void {
@@ -117,8 +118,8 @@ export function createPlaces(refs: readonly PlaceRef[], base = './assets/'): Pla
     list, near,
     async init(e) {
       engine = e; initAssets(e.renderer, base); for (const s of list) e.world.add(s.root);
-      // Сначала то, что рядом с камерой; остальное подъедет само.
-      await Promise.all(list.filter((s) => s.root.position.distanceTo(e.camera.position) < LOAD).map((s) => s.load(e, base).catch((x) => console.error(`место ${s.id}`, x)))); done();
+      // Все места главы сразу: подгрузка на ходу останавливала кадр, а весят они меньше одного вагона.
+      await Promise.all(list.map((s) => s.load(e, base, false).catch((x) => console.error(`место ${s.id}`, x)))); done();
     },
     update(_dt, e) { for (let i = 0; i < list.length; i++) list[i]!.update(e, base); },
     dispose() { if (engine) for (const s of list) s.dispose(engine); for (const p of models.values()) void p.then((g) => g.traverse((n) => (n as Mesh).geometry?.dispose())); models.clear(); },
