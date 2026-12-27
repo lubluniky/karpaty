@@ -11,7 +11,10 @@ test('файлы банка на месте, клипы внутри файло�
   for (const [id, c] of Object.entries(bank.sounds)) { const sec = bank.files[c.f]!.sec; for (const [a, d] of c.v ?? []) assert.ok(a > bank.mark && a + d <= sec, id); if (c.loop) assert.ok(c.loop[0] > bank.mark && c.loop[1] < sec, id); }
 });
 test('все петли движка есть в банке', () => { for (const m of readFileSync(new URL('client/src/audio/index.ts', root), 'utf8').matchAll(/new Loop\('([^']+)'/g)) assert.ok(bank.sounds[m[1]!]?.loop || m[1] === 'amb.rain', m[1]); });
-test('у каждой реплики главы есть запись', () => {
+// Глава N проверяется строго с первой своей записи: пока её не озвучили совсем, тексты можно сливать без звука.
+test('у каждой реплики озвученной главы есть запись', t => {
   const ls = (JSON.parse(readFileSync(new URL('data/voice.json', root), 'utf8')) as { lines: { id: string }[] }).lines; if (!Object.keys(bank.voice).length) return;
-  for (const { id } of ls) { const k = bank.voice[id] ? id : `${id}@0`; assert.ok(bank.voice[k] && existsSync(new URL(`assets/audio/voice/${k}.m4a`, root)), id); }
+  const ch = (id: string) => /^scene\.(ch\d+)\./.exec(id)?.[1], have = new Set(Object.keys(bank.voice).map(ch)), wait = ls.filter(l => !have.has(ch(l.id)));
+  if (wait.length) t.diagnostic(`ждут озвучки: ${wait.length} (${[...new Set(wait.map(l => ch(l.id)))].join(', ')})`);
+  for (const { id } of ls) { if (!have.has(ch(id))) continue; const k = bank.voice[id] ? id : `${id}@0`; assert.ok(bank.voice[k] && existsSync(new URL(`assets/audio/voice/${k}.m4a`, root)), id); }
 });

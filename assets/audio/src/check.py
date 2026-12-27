@@ -7,6 +7,8 @@ O = sys.argv[1]
 B = json.load(open(f'{O}/bank.json'))
 F = {k: sf.read(f"{O}/wav/{k}.wav")[0] for k in B['files']}
 bad = []
+# удары и щелчки: звук обязан попасть в кадр касания
+QUICK = ('step.', 'light.', 'window.', 'wood.', 'glass.', 'axe.wood', 'axe.body', 'hand.', 'build.', 'metal.bang', 'train.joint', 'radio.click', 'fire.door', 'forest.knock', 'roof.palm', 'body.', 'trap.', 'nail.')
 print(f"{'звук':16} {'шт':>2} {'сек':>5} {'пик':>5} {'LUFS':>6} {'цель':>5} {'шов':>4}")
 from scipy.signal import resample_poly
 for id, c in B['sounds'].items():
@@ -20,6 +22,9 @@ for id, c in B['sounds'].items():
             bad.append(f'{id}: постоянная {y.mean():.4f}')
         if P[-1] < -60:
             bad.append(f'{id}: тишина')
+        late = np.argmax(np.abs(y) > .1 * np.abs(y).max()) / R * 1000
+        if late > 12 and id.startswith(QUICK):
+            bad.append(f'{id}: опаздывает на {late:.0f} мс')
     if 'loop' in c:
         # скачок на шве против обычных скачков внутри
         d = np.abs(np.diff(y)); seam = abs(y[0] - y[-1]) / (np.quantile(d, .999) + 1e-9)

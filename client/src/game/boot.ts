@@ -40,7 +40,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
     onBuild(recipe) { void recipe; },
   });
   ui.loading(0.05);
-  await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', quality: engine.quality });
+  await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', get quality() { return engine.quality; } });      // уровень меняется на ходу: искры и пламя читают его каждый кадр
   ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS), 'shutter']); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
   // Касания ловит вся страница: кнопки рисует интерфейс поверх холста.
   const input = createInput(document.body), app: App = { engine, net, ui, world: null, game: null as unknown as Game };
@@ -67,7 +67,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   if (o.auto) {
     // Идём тем же путём, что и человек: заполняем билет и отправляем.
     try { localStorage.setItem('kin.lit', '1'); } catch { /* память закрыта */ } // экран яркости при проверках не нужен
-    const form = root.querySelector('form'), name = root.querySelector<HTMLInputElement>('form input:not([type=radio])'), jacket = root.querySelectorAll<HTMLInputElement>('form input[type=radio]')[o.hero ?? 0];
+    const form = root.querySelector('form'), name = root.querySelector<HTMLInputElement>('form input:not([type=radio])'), jacket = root.querySelector<HTMLInputElement>(`form input[name=jacket][value="${o.hero ?? 0}"]`);
     if (form && name) { name.value = o.name ?? 'Гість'; name.dispatchEvent(new Event('input')); jacket?.click(); form.requestSubmit(); } start(o.name ?? 'Гість', o.hero ?? 0);
   }
   return app;
