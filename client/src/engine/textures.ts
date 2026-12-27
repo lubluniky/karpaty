@@ -95,24 +95,94 @@ export function workerMain(): void {
   };
 }
 
+const MAX_WORKERS = 2, WORKER_IDLE_MS = 1500;
+interface Slot { p: Promise<Worker>; busy: number }
+
 class Unpacker {
-  private worker: Promise<Worker> | null = null; private n = 0; private readonly wait = new Map<number, [(d: Unpacked) => void, (e: Error) => void]>();
+  private code: Promise<{ js: string; wasm: ArrayBuffer }> | null = null;
+  private readonly slots: (Slot | null)[];
+  private n = 0; private active = 0;
+  private readonly wait = new Map<number, { ok: (d: Unpacked) => void; no: (e: Error) => void; slot: Slot }>();
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly base: string;
-  constructor(base: string) { this.base = base; }
-  private async open(): Promise<Worker> {
-    const get = async (f: string) => { const r = await fetch(`${this.base}basis/basis_transcoder.${f}`); if (!r.ok) throw new Error(`распаковщик: ${r.status}`); return r; };
-    const [js, wasm] = await Promise.all([get('js').then((r) => r.text()), get('wasm').then((r) => r.arrayBuffer())]);
-    // Воркер из строки: работает по http, без модулей и без разделяемой памяти.
-    const url = URL.createObjectURL(new Blob([js, `\n;(${workerMain.toString()})();`], { type: 'text/javascript' })), w = new Worker(url);
-    w.onmessage = (e: MessageEvent<{ id: number; data?: Unpacked; error?: string }>) => { const p = this.wait.get(e.data.id); this.wait.delete(e.data.id); if (e.data.data) p?.[0](e.data.data); else p?.[1](new Error(e.data.error)); };
-    w.onerror = (e) => { for (const p of this.wait.values()) p[1](new Error(e.message || 'воркер упал')); this.wait.clear(); this.worker = null; w.terminate(); };
-    w.postMessage({ wasm }, [wasm]); URL.revokeObjectURL(url); return w;
+  constructor(base: string, limit = MAX_WORKERS) {
+    this.base = base;
+    this.slots = Array.from({ length: Math.max(1, Math.min(MAX_WORKERS, limit)) }, () => null);
+  }
+  private loadCode(): Promise<{ js: string; wasm: ArrayBuffer }> {
+    return (this.code ??= (async () => {
+      const get = async (f: string) => { const r = await fetch(`${this.base}basis/basis_transcoder.${f}`); if (!r.ok) throw new Error(`распаковщик: ${r.status}`); return r; };
+      const [js, wasm] = await Promise.all([get('js').then((r) => r.text()), get('wasm').then((r) => r.arrayBuffer())]);
+      return { js, wasm };
+    })().catch((e) => { this.code = null; throw e; }));
+  }
+  private spawn(idx: number): Slot {
+    const slot: Slot = { p: null as unknown as Promise<Worker>, busy: 0 };
+    slot.p = this.loadCode().then(({ js, wasm }) => {
+      // Воркер из строки: работает по http, без модулей и без разделяемой памяти.
+      const url = URL.createObjectURL(new Blob([js, `\n;(${workerMain.toString()})();`], { type: 'text/javascript' })), w = new Worker(url);
+      w.onmessage = (e: MessageEvent<{ id: number; data?: Unpacked; error?: string }>) => {
+        const q = this.wait.get(e.data.id); if (!q) return;
+        this.wait.delete(e.data.id); q.slot.busy = Math.max(0, q.slot.busy - 1); this.active = Math.max(0, this.active - 1);
+        if (e.data.data) q.ok(e.data.data); else q.no(new Error(e.data.error));
+        this.armIdle();
+      };
+      w.onerror = (e) => {
+        if (this.slots[idx] === slot) this.slots[idx] = null;
+        for (const [id, q] of [...this.wait]) if (q.slot === slot) { this.wait.delete(id); this.active = Math.max(0, this.active - 1); q.no(new Error(e.message || 'воркер упал')); }
+        slot.busy = 0; w.terminate(); this.armIdle();
+      };
+      const copy = wasm.slice(0);
+      w.postMessage({ wasm: copy }, [copy]); URL.revokeObjectURL(url);
+      return w;
+    }).catch((e) => { if (this.slots[idx] === slot) this.slots[idx] = null; throw e; });
+    this.slots[idx] = slot;
+    return slot;
+  }
+  private pick(): Slot {
+    let best: Slot | null = null, empty = -1;
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (!s) { if (empty < 0) empty = i; continue; }
+      if (s.busy === 0) return s;
+      if (!best || s.busy < best.busy) best = s;
+    }
+    return empty >= 0 ? this.spawn(empty) : best!;
+  }
+  private armIdle(): void {
+    if (this.active || this.idleTimer !== null) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.active) return;
+      // Загрузка кончилась: закрываем воркеры и отдаём память WASM обратно системе (особенно важно для iPad).
+      this.code = null;
+      for (let i = 0; i < this.slots.length; i++) {
+        const s = this.slots[i]; if (!s) continue;
+        this.slots[i] = null;
+        void s.p.then((w) => w.terminate(), () => {});
+      }
+    }, WORKER_IDLE_MS);
   }
   async run(file: ArrayBuffer, target: Target): Promise<Unpacked> {
-    this.worker ??= this.open().catch((e) => { this.worker = null; throw e; });
-    const w = await this.worker, id = ++this.n; return new Promise((ok, no) => { this.wait.set(id, [ok, no]); w.postMessage({ id, file, target }, [file]); });
+    if (this.idleTimer !== null) { clearTimeout(this.idleTimer); this.idleTimer = null; }
+    const slot = this.pick();
+    slot.busy++; this.active++;
+    let w: Worker;
+    try { w = await slot.p; } catch (e) { slot.busy = Math.max(0, slot.busy - 1); this.active = Math.max(0, this.active - 1); this.armIdle(); throw e; }
+    const id = ++this.n;
+    return new Promise((ok, no) => { this.wait.set(id, { ok, no, slot }); w.postMessage({ id, file, target }, [file]); });
   }
-  close(): void { void this.worker?.then((w) => w.terminate(), () => {}); this.worker = null; for (const p of this.wait.values()) p[1](new Error('закрыто')); this.wait.clear(); }
+  close(): void {
+    if (this.idleTimer !== null) { clearTimeout(this.idleTimer); this.idleTimer = null; }
+    this.code = null; this.active = 0;
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i]; if (!s) continue;
+      this.slots[i] = null;
+      void s.p.then((w) => w.terminate(), () => {});
+    }
+    for (const q of this.wait.values()) q.no(new Error('закрыто'));
+    this.wait.clear();
+  }
 }
 
 function setup(t: Texture, o: TexOptions, srgb: boolean): void {
@@ -146,7 +216,9 @@ class Manager implements Textures {
   private readonly renderer: WebGLRenderer; private readonly base: string;
   constructor(renderer: WebGLRenderer, base: string) {
     this.renderer = renderer; this.base = base;
-    this.memory = trackMemory(renderer); this.unpacker = new Unpacker(base);
+    this.memory = trackMemory(renderer);
+    const askW = Number(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('workers') : 0);
+    this.unpacker = new Unpacker(base, askW || MAX_WORKERS);
     const linux = /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent);
     this.format = pickTarget((e) => renderer.extensions.has(e), linux, new URLSearchParams(location.search).get('fmt'));
     renderer.domElement.addEventListener('webglcontextrestored', this.regain);

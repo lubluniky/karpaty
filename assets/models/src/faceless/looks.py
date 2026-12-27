@@ -48,7 +48,7 @@ def hem(v, y1, top=.93):
     m = part("coat") & (v[:, 1] < top) & (D[:, [I(n) for n in R.names if n.startswith("coat")]].sum(1) > .25); y0 = v[part("coat")][:, 1].min(); o = v.copy(); t = (top - v[m, 1]) / (top - y0); o[m, 1] = top - t * (top - y1); return o
 CLOTH = ("coat", "collar"); T = lambda **k: k
 def look(n):
-    v = V0.copy(); c = np.ones((len(v), 3)); add = []; tint = lambda names, rgb: c.__setitem__(part(*names), rgb)
+    v = V0.copy(); c = RG.shade([q for q, _ in B["lod"]], FA0, PID0, len(v), V0).astype(float); add = []; tint = lambda names, rgb: c.__setitem__(part(*names), c[part(*names)] * rgb)
     if n == 1:      # женщина в платке: уже в плечах, пальто длиннее, ноги тонкие
         v = waist(v, ((.3, 1.14), (.85, 1.07), (.98, 1.03), (1.14, .84), (1.30, .92), (1.45, .92)), ((.3, 1.12), (.95, 1.05), (1.14, .84), (1.32, 1.04), (1.45, .95))); v = hem(v, .36)
         for s in "lr": v = limb(v, (f"leg_{s}",), f"calf_{s}", f"foot_{s}", .74); v = limb(v, (f"hand_{s}",), f"forearm_{s}", f"hand_{s}", .88)
@@ -56,7 +56,7 @@ def look(n):
         tint(CLOTH, (.80, .62, .60)); tint(("scarf",), (.5, .45, .45)); add = [("shawl", g, "head", (1., .93, .80)) for g in shawl()]; return v, c, add, T(scale=.925, look="женщина в платке")
     if n == 2:      # старик: живот, кепка, чемодан
         v = waist(v, ((.4, 1.06), (.95, 1.10), (1.12, 1.13), (1.32, 1.04), (1.45, 1.)), ((.4, 1.04), (.95, 1.10), (1.12, 1.14), (1.35, 1.02), (1.45, 1.)), dz=.045); tint(CLOTH, (.62, .55, .48)); add = [("kepka", g, "head", (.62, .60, .60)) for g in kepka()] + [("case", g[:3], "hand_r", np.array([1., .72, .46])[None] * g[3][:, None]) for g in case()]; return v, c, add, T(scale=.955, look="старик с чемоданом")
-    v = waist(v, ((.4, .95), (.95, .93), (1.14, .86), (1.35, .92), (1.45, .97)), ((.4, .97), (.95, .95), (1.14, .86), (1.35, .92), (1.45, .97))); v = hem(v, .43); tint(CLOTH, (1., 1., 1.)); tint(("leg_l", "leg_r"), (.7, .7, .7))
+    v = waist(v, ((.4, .95), (.95, .93), (1.14, .86), (1.35, .92), (1.45, .97)), ((.4, .97), (.95, .95), (1.14, .86), (1.35, .92), (1.45, .97))); v = hem(v, .43); tint(CLOTH, (1., 1., 1.)); tint(("leg_l", "leg_r"), .8)
     for s in "lr": v = limb(v, (f"leg_{s}",), f"thigh_{s}", f"foot_{s}", .80)
     return v, c, [], T(scale=1.095, look="высокий без шапки")
 def build(n):

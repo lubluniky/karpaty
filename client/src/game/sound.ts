@@ -12,18 +12,20 @@ import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
 /** Заглушка умеет меньше настоящего звука, поэтому всё сверх договора зовём через ?. */
-type Ears = Audio & Partial<Pick<typeof Full, 'preload' | 'theme' | 'threat' | 'loop'>> & { scene(name: string, amount?: number, now?: boolean): void };
+type Ears = Audio & Partial<Pick<typeof Full, 'preload' | 'theme' | 'threat' | 'loop'>> & { scene(name: string, amount?: number, now?: boolean): void; play(name: string, pos?: Vector3, volume?: number, close?: boolean): void };
 interface Spot { x: number; y: number; z: number }
 interface Later { t: number; f: () => void }
 export const TREES: ReadonlySet<string> = new Set(['spruce', 'deadwood']);
 const ROOF = 3.2;
 /** Сколько всё молчит до первого стука, с. */
 const HOLD = 2.6;
+/** Тишина держится, пока звук не кончится, с. */
+const LONG: Record<string, number> = { 'hear.breath': 4.6, 'hear.steps': 4.2, 'hear.roof': 6.4 };
 
 export class Sound {
   world: World | null = null;
   private readonly a: Ears; private readonly off: (() => void)[] = []; private readonly later: Later[] = []; private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
-  private t = 0; private chapter = 0; private placed = false; private wake = 0; private rain = 0; private hush = 0; private tick = 0; private knocked = false; private afraid = 0; private relief = 0; private danger = 0; private phase = -1; private sawed = -9; private seen: Seen | null = null; private blank = 0; private groan = 0; private wait = 0; private clack = 0; private jolted = false; private hiss: LoopHandle | null = null; private feet = 0; private footAt = 0;
+  private t = 0; private chapter = 0; private placed = false; private wake = 0; private rain = 0; private hush = 0; private tick = 0; private knocked = false; private afraid = 0; private relief = 0; private pole: Spot | null = null; private needle = 0; private danger = 0; private phase = -1; private sawed = -9; private seen: Seen | null = null; private blank = 0; private groan = 0; private wait = 0; private clack = 0; private jolted = false; private hiss: LoopHandle | null = null; private feet = 0; private footAt = 0;
 
   constructor(private readonly net: Net, audio: Audio, private readonly beings: Beings, private readonly hero: Hero, private readonly roll: Rolling) {
     this.a = audio as Ears;
@@ -32,9 +34,11 @@ export class Sound {
     );
   }
   dispose(): void { for (const f of this.off) f(); this.hiss?.stop(); }
-  private play(name: string, p?: Spot, volume?: number): void { this.a.play(name, p as Vector3 | undefined, volume); }
+  private play(name: string, p?: Spot, volume?: number, close?: boolean): void { this.a.play(name, p as Vector3 | undefined, volume, close); }
   after(sec: number, f: () => void): void { this.later.push({ t: this.t + sec, f }); }
   /** Всё вокруг уходит на столько секунд. Остаётся то, что рядом, и голос. */
+  /** Столб без проводов договорил, но не выключился: заедает на обрывке вальса, пока поезд стоит. */
+  said(key: string, p: Spot | undefined): void { if (key === 'scene.ch1.speaker.2' && p) { this.pole = { x: p.x, y: p.y + 4, z: p.z }; this.needle = this.t + 11; } }
   private still(sec: number): void { this.hush = Math.max(this.hush, this.t + sec); }
 
   // ——— события, у которых есть смысл ———
@@ -57,19 +61,19 @@ export class Sound {
 
   /** hear.*: слышит один. Голоса у этих строк нет: они называют звук, поэтому звучит он сам. true — строку покажем позже, вместе со звуком. */
   hear(key: string, show: () => void): void {
-    const h = this.hero, a = this.a, yaw = h.wyaw, bx = -Math.sin(yaw), bz = -Math.cos(yaw), at = (back: number, side: number, up: number): Spot => ({ x: h.at.x + bx * back + bz * side, y: h.at.y + up, z: h.at.z + bz * back - bx * side });
-    const wait = key === 'hear.knock' && !this.knocked ? HOLD : 0.9; if (key === 'hear.knock') this.knocked = true;
-    this.still(wait + 2.4); this.after(wait + 0.5, show);
+    const h = this.hero, yaw = h.wyaw, bx = -Math.sin(yaw), bz = -Math.cos(yaw), at = (back: number, side: number, up: number): Spot => ({ x: h.at.x + bx * back + bz * side, y: h.at.y + up, z: h.at.z + bz * back - bx * side });
+    const wait = key === 'hear.knock' && !this.knocked ? HOLD : key === 'hear.breath' ? 1.4 : 0.9; if (key === 'hear.knock') this.knocked = true;
+    this.still(wait + (LONG[key] ?? 2.4)); this.after(wait + 0.5, show);
     this.after(wait, () => {
       switch (key) {
-        case 'hear.knock': this.play('window_knock', this.glass() ?? at(1, 1, 1.6)); break;
+        case 'hear.knock': this.play('window_knock', this.glass() ?? at(1, 1, 1.6), 1, true); break;
         case 'hear.knock_in': this.play('knock_three', at(1.8, 0.8, 1), 0.7); break;
-        case 'hear.breath': { const p = this.glass() ?? at(1, 1, 1.6), l = a.loop?.('ghost.breath', p, 1.1, 'near'); if (l) this.after(4.2, () => l.stop()); break; }
-        case 'hear.sigh': this.play('sigh', at(0.9, 0.5, 1.5)); break;
-        case 'hear.seat': this.play('seat', at(2.6, 0.8, 0.8)); break;
+        case 'hear.breath': this.play('glass_breath', this.glass() ?? at(1, 1, 1.6), 1, true); break;
+        case 'hear.sigh': this.play('sigh', at(0.9, 0.5, 1.5), 2.4, true); break;
+        case 'hear.seat': this.play('seat', at(2.6, 0.8, 0.8), 2.4, true); break;
         // Свои шаги уже кончились, а эти ещё идут.
-        case 'hear.steps': for (let i = 0; i < 6; i++) this.after(i * 0.62, () => this.play('step_forest', at(6 - i * 0.55, 1.4, 0), 0.85)); break;
-        case 'hear.roof': for (let i = 0; i < 6; i++) this.after(i * 1.05, () => this.play('roof_step', at(3 - i * 1.1, 0.3, 2.4), 1)); break;
+        case 'hear.steps': for (let i = 0; i < 6; i++) this.after(i * 0.62, () => this.play('step_forest', at(6 - i * 0.55, 1.4, 0), 3.2, true)); break;
+        case 'hear.roof': for (let i = 0; i < 6; i++) this.after(i * 1.05, () => this.play('roof_step', at(3 - i * 1.1, 0.3, 2.4), 1.5, true)); break;
         default: break;
       }
     });
@@ -107,8 +111,10 @@ export class Sound {
     // Очередь у поезда ждёт молча, но не беззвучно: переминается, шуршит билетами, шмыгает носом и вежливо откашливается.
     if (s.world.phase === Phase.stop && t > this.wait && t > this.hush) {
       this.wait = t + 3; let n = 0, pick: Seen | null = null; for (let i = 0; i < l.length; i++) { const v = l[i]!; if (v.kind === Kind.monster && v.hp !== 0 && (v.e.state & 1) !== 0 && v.e.speed < 0.3 && v.d2 > 20 && v.d2 < 1600 && Math.random() * ++n < 1) pick = v; }
-      if (pick && n > 1) { const q = Math.random(); this.play(q < 0.4 ? 'queue_shift' : q < 0.62 ? 'queue_paper' : q < 0.84 ? 'queue_sniff' : 'queue_ahem', { x: pick.x, y: pick.y + (q < 0.4 ? 0 : 1.5), z: pick.z }, 0.7 + Math.random() * 0.5); this.wait = t + 4 + Math.random() * 11; }
+      if (pick && n > 1) { const q = Math.random(); this.play(q < 0.4 ? 'queue_shift' : q < 0.62 ? 'queue_paper' : q < 0.84 ? 'queue_sniff' : 'queue_ahem', { x: pick.x, y: pick.y + (q < 0.4 ? 0 : 1.5), z: pick.z }, 1 + Math.random() * 0.6); this.wait = t + 4 + Math.random() * 11; }
     }
+    if (this.pole && s.world.phase !== Phase.stop) this.pole = null;
+    if (this.pole && t > this.needle && t > this.hush) { this.play('pole_waltz', this.pole); this.needle = t + 17 + Math.random() * 16; }
     // Дорога длинная: вагон то скрипнет над головой, то лязгнет сцепкой, то дрогнет железом. Ровный гул усыпляет и врёт.
     if (Math.abs(s.train.v) > 5 && t > this.groan && t > this.hush) { if (this.groan) { const q = Math.random(), c = h.frame || 2, g = this.roll.groups[c], m = g?.matrix.elements, z = q < 0.55 ? Math.random() * 6 - 3 : q < 0.8 ? -5.4 : Math.random() * 8 - 4, y = q < 0.55 ? 2.2 : 0.2; if (m) this.play(q < 0.55 ? 'wagon_creak' : q < 0.8 ? 'wagon_knock' : 'wagon_rattle', { x: m[4]! * y + m[8]! * z + m[12]!, y: m[5]! * y + m[9]! * z + m[13]!, z: m[6]! * y + m[10]! * z + m[14]! }, 0.6 + Math.random() * 0.6); } this.groan = t + 4 + Math.random() * 9; }
     // Часы в салоне: стрелка дёргается на месте.

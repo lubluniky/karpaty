@@ -146,11 +146,11 @@
 | assets/models/props/lantern.glb (и spare_lamp: та же модель под другим именем) | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, перепечено, состарено | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/radio.glb | [vintage_radio_transceiver](https://polyhaven.com/a/vintage_radio_transceiver), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
 | assets/models/props/shovel.glb | [rusted_spade_01](https://polyhaven.com/a/rusted_spade_01), упрощено, перепечено, состарено | Blemonade (Poly Haven) | CC0 1.0 |
-| assets/models/props/suitcase*.glb, sheet-case-*.ktx2 | [vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), упрощено, перепечено, состарено | Maximilian Schuster (Poly Haven) | CC0 1.0 |
+| assets/models/props/suitcase*.glb, sheet-case-*.ktx2 | [vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), упрощено, перепечено, состарено; у раскрытых подкладка и тряпьё свои, ткань из слоя surf-train выше | Maximilian Schuster (Poly Haven) | CC0 1.0 |
 | assets/models/props/thermos.glb | [modified_thermos](https://polyhaven.com/a/modified_thermos), упрощено, перепечено, состарено | Alex Weber (Poly Haven) | CC0 1.0 |
 | assets/models/props/oil_lamp.glb | [vintage_oil_lamp](https://polyhaven.com/a/vintage_oil_lamp), упрощено, перепечено, состарено | Monsta3D (Poly Haven) | CC0 1.0 |
-| assets/models/props/crate.glb, lamp_box.glb, sheet-crate-*.ktx2 | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
-| assets/models/props/crate-1.glb, sheet-crate-*.ktx2 | [old_military_crate](https://polyhaven.com/a/old_military_crate), упрощено, перепечено, состарено | Jack Mavar (Poly Haven) | CC0 1.0 |
+| assets/models/props/crate.glb, crate-open.glb, lamp_box.glb, sheet-crate-*.ktx2 | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01), упрощено, перепечено, состарено; доски крышки, солома и гвозди свои | James Ray Cock (Poly Haven) | CC0 1.0 |
+| assets/models/props/crate-1.glb, crate-1-open.glb, sheet-crate-*.ktx2 | [old_military_crate](https://polyhaven.com/a/old_military_crate), упрощено, перепечено, состарено; доски крышки, солома и гвозди свои | Jack Mavar (Poly Haven) | CC0 1.0 |
 | assets/models/props/toolbox.glb | [metal_toolbox](https://polyhaven.com/a/metal_toolbox), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
 | assets/models/props/hammer.glb | [cross_pein_hammer](https://polyhaven.com/a/cross_pein_hammer), упрощено, перепечено, состарено | Tics (Poly Haven) | CC0 1.0 |
 | assets/models/props/wrench.glb | [adjustable_wrench](https://polyhaven.com/a/adjustable_wrench), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
@@ -163,7 +163,7 @@
 | assets/models/strilochnyk.glb: фонарь | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, красное стекло | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
 | assets/models/props: saloon-bags, saloon-things, saloon-print, saloon-line, cab-things, cab-print, sheet-saloon-*.ktx2 | свои вещи и таблички; чемоданы и термос те же, что выше ([vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), [modified_thermos](https://polyhaven.com/a/modified_thermos)); буквы набраны Liberation Sans и Serif (Red Hat, OFL 1.1), в игру уходит только картинка | montage; Maximilian Schuster, Alex Weber (Poly Haven) | своё, CC0 1.0 |
-| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun, signboard, searchlight, curtain, guard_log, guard_keys, guard_table, place3, cup5, handset, chair5, search5, sheet-wood | своя лепка, поверхности из слоёв surf-train выше; почерк на search5 нарисован кодом; цифры на guard_keys и place3 набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходит только картинка | montage | своё, сканы CC0 1.0 |
+| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun, signboard, searchlight, curtain, guard_log, guard_keys, guard_table, place3, cup5, handset, chair5, search5, sheet-wood | своя лепка, поверхности из слоёв surf-train выше (у coalheap прямо они, своих картинок нет); почерк на search5 нарисован кодом; цифры на guard_keys и place3 набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходит только картинка | montage | своё, сканы CC0 1.0 |
 
 ## Звук
 
@@ -198,6 +198,11 @@
 | [125403](https://freesound.org/s/125403/) | Man clearing throat, coughing.aif | jasonLON | CC0 |
 | [147589](https://freesound.org/s/147589/) | chain drop | satanicupsman | CC0 |
 | [151088](https://freesound.org/s/151088/) | wood door knock.wav | ripper351 | CC0 |
+| [433845](https://freesound.org/s/433845/) | waltz_op_69_no_2_b_minor_3.flac | Kardithron | CC0 |
+| [433855](https://freesound.org/s/433855/) | waltz_op_posth_a_minor_1.ogg | Kardithron | CC0 |
+| [433850](https://freesound.org/s/433850/) | waltz_op_69_no_2_b_minor_1.ogg | Kardithron | CC0 |
+| [255223](https://freesound.org/s/255223/) | accordion theme | fchemotti | CC0 |
+| [350324](https://freesound.org/s/350324/) | 071416 Victor Victrola starting to play a record 2.wav | thaighaudio | CC0 |
 | [151894](https://freesound.org/s/151894/) | Knocking on door.aif | carroll27 | CC0 |
 | [151921](https://freesound.org/s/151921/) | Clearing throat.aif | carroll27 | CC0 |
 | [166315](https://freesound.org/s/166315/) | Water_drop_3.wav | Adam_N | CC0 |

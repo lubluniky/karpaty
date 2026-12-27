@@ -5,7 +5,7 @@ import { initAssets, model, type ModelInfo, type Move } from './assets.ts';
 import { controllerPose, switchmanPose } from './controller.ts';
 import { Empty } from './empty.ts';
 import { getFx, makeBurst } from './fx/index.ts';
-import { Hands } from './hands.ts';
+import { Hands, iron } from './hands.ts';
 import { Mavka } from './mavka.ts';
 import { near } from './near.ts';
 import { createTag } from './tag.ts';
@@ -26,12 +26,13 @@ const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: [
 /** Вещь в мире — не та же модель, что в руке: трубка на рычаге лежит. */
 const LIES: Record<string, string | undefined> = { handset: 'handset_rest' };
 /** Возвращает то, чего ещё нет в assets/models. Виды: train, hands, mustard, navy, faceless, имена вещей. */
-export async function preloadArt(kinds: string[]): Promise<string[]> {
-  const ids = kinds.flatMap((k) => FILES[k] ?? [`props/${k}`]), got = await Promise.all(ids.map((i) => model(i).catch((e: unknown) => { console.error(`art: ${i}`, e); return null; }))); return ids.filter((_, i) => !got[i]);
+export async function preloadArt(kinds: string[], /** сколько файлов уже готово, для полосы загрузки */ step?: (done: number, all: number) => void): Promise<string[]> {
+  let done = 0;
+  const ids = kinds.flatMap((k) => FILES[k] ?? [`props/${k}`]), got = await Promise.all(ids.map((i) => model(i).catch((e: unknown) => { console.error(`art: ${i}`, e); return null; }).finally(() => step?.(++done, ids.length)))); return ids.filter((_, i) => !got[i]);
 }
 const item = (id: string, then?: (o: Object3D, mv: Record<string, Move>, info: ModelInfo) => void): Object3D => { const g = new Group(); g.name = id; void model(`props/${id}`).then((m) => { if (m) { const o = m.root.clone(); g.add(o); then?.(o, m.info.mv ?? {}, m.info); } }); return g; };
 /** Та же вещь, что покажут руки: материал для света у самых глаз собирается при загрузке, а не в первом кадре. */
-export const createHeld = (id: string): Object3D => item(id, (o) => { near(o); o.traverse((n) => { n.castShadow = false; }); });
+export const createHeld = (id: string): Object3D => id === 'iron' ? iron() : item(id, (o) => { near(o); o.traverse((n) => { n.castShadow = false; }); });
 let train: Train | null = null;
 export const createTrain = (): TrainView => train = new Train();
 /** Чья куртка — цвет, чья фигура — модель; одно от другого не зависит, выбирают игроки. Куртка в модели серая, цвет даём тут. */

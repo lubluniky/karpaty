@@ -8,7 +8,7 @@ import { clamp, ease, lerp, smooth, turn } from './math.ts';
 import { CARS, TRAIN, car, pushOutside, slideInside, toLocal, toWorld, type Ladder, type Pose, type Step, type V3 } from './train.ts';
 
 export const WALK = 3.2, RUN = 5.4, EYE = 1.62, LOW = 1.0;
-const R = 0.32, NEAR = 0.7;
+const R = 0.32, NEAR = 0.7, /** Поезд стоит, м/с. */ STAND = 0.3;
 /** Полы построек: пока мир без них, стоим на земле. */
 type Floors = Omit<World, 'slide' | 'floor'> & { slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }, y?: number): void; floor?(x: number, z: number, y: number): number };
 export type HopKind = 'board' | 'alight' | 'cross' | 'climb' | 'descend';
@@ -121,7 +121,7 @@ export class Hero {
     const ox = this.x, oz = this.z; this.canLeap = false;
     if (this.frame === 0) this.outside(dt, world, poses, trainSpeed, wx, wz, push); else this.inside(dt, world, poses, trainSpeed, wx, wz, push);
     if (this.hop < 0) {
-      const step = Math.hypot(this.x - ox, this.z - oz), real = dt > 0 ? step / dt : 0; this.speed += (Math.min(real, 8) - this.speed) * ease(16, dt); this.way += Math.min(step, 0.5);
+      const step = Math.hypot(this.x - ox, this.z - oz), real = dt > 0 ? step / dt : 0; this.speed += (Math.min(real, 8) - this.speed) * ease(16, dt); this.way += Math.min(step, 0.5) / (this.speed > 4.2 ? 1.6 : 1.25); // в шагах, а не в метрах: смена ходьбы на бег не перескакивает через шаги
     }
     this.sync(poses); this.send(net, down, poses);
   }
@@ -170,7 +170,9 @@ export class Hero {
       const out = Math.sign(side.x), p = poses[f]!; toWorld(p, side.x + out * 0.35, 0, side.z, this.l);
       // На ходу несёт вперёд вместе с поездом.
       const carry = clamp(v, -TRAIN.maxSpeed, TRAIN.maxSpeed) * 0.35, x = this.l.x + Math.sin(p.yaw) * carry, z = this.l.z + Math.cos(p.yaw) * carry; this.set('alight', 0, x, world.height(x, z), z);
-      // Сход только по кнопке: в тесной рубке и у ручного тормоза шаг назад не должен ронять на насыпь.
+      // Кабина на стоянке: идёшь в открытый проём — выходишь ногами. Спиной не вываливаемся, на ходу только кнопка.
+      // В вагонах сход всегда по кнопке: у ручного тормоза шаг в сторону не должен ронять на насыпь.
+      if (f === 1 && Math.abs(v) < STAND && push > 0.3 && Math.abs(this.x) > 0.86 && Math.abs(this.z - side.to[1]) < 0.16 && wx * out > 0.5 && wx * Math.sin(this.yaw) + wz * Math.cos(this.yaw) > -0.1) { this.go(this.leap, poses); return; }
     }
     // Вплотную лестница предлагается сама. Издали — тому, кто смотрит на неё или на люк: такой взгляд главнее схода с подножки. Торцевая стена между салоном и площадкой лестницу прячет.
     for (let i = 0; i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.abs(this.z) < 4.3 !== (q.shaft !== undefined)) continue; const sure = this.eyes(q, d.floor, 1.7); if (sure || (!this.canLeap && Math.hypot(this.x - q.x, this.z - q.z) < 0.95)) this.set('climb', f, q.top[0], d.roof, q.top[1], true, q, sure); }

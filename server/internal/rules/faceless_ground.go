@@ -218,7 +218,7 @@ func (r *Rules) disperse() {
 			r.become(e, modeFlee)
 			m.Around, m.Exit = 8, 0
 			if p := r.nearest(e, false); p != nil {
-				m.Fx, m.Fz = p.WX, p.WZ
+				m.Fx, m.Fz, m.Aboard = p.WX, p.WZ, false
 			}
 		}
 	}
@@ -484,8 +484,8 @@ func (r *Rules) drag(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		}
 		r.become(e, mode)
 		if p != nil && m.Stun <= 0 && (s.lit || r.guarded(p)) {
-			m.Stun, m.Back = r.d.Passenger.BeamHold, true
-			m.Fx, m.Fz = p.WX, p.WZ
+			m.Stun = r.d.Passenger.BeamHold
+			r.backFrom(m, p)
 		}
 		return
 	}

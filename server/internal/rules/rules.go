@@ -195,6 +195,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	}
 	r.publish()
 	r.checkQuests()
+	if saved != nil && r.shown() { // an older save may have it in the hand
+		r.halves(false)
+	}
 	r.showQuests()
 	return nil
 }
@@ -250,6 +253,9 @@ func (r *Rules) begin() {
 	}
 	for _, p := range g.Players {
 		h := hero(p)
+		if h.Down > 0 {
+			p.Value = 0
+		}
 		h.Down, h.HP, p.Rooted, h.hands = 0, max(h.HP, r.d.Hero.HP*0.8), false, hands{}
 		h.Wind = r.d.Down.SecondWind
 		r.seat(p)
