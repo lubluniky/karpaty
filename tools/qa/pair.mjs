@@ -59,6 +59,8 @@ async function enter(two, name, say, bad) {
     }
     for (let k = 0; k < 200 && !(await p.evaluate(() => globalThis.karpaty.game.placed)); k++) { await step(p, 3); await sleep(20); } if (!(await p.evaluate(() => globalThis.karpaty.game.placed))) throw new Error(`${i ? 'палец' : 'клавиши'}: после билета в вагон не попали`);
     await step(p, 40); await snap(p, i, '4-вагон');
+    { // взгляд ещё не трогали: видна ли первая вещь прямо с места пробуждения
+      const t = i ? 'ticket_right' : 'ticket_left', v = await visible(p, t).catch((e) => ({ px: 0, noise: 0, lit: 0, all: 1, why: String(e).slice(0, 120) })); say(`с места пробуждения ${t}: ${v ? `${v.px} точек` : 'вещи нет в игре'}`); if (!v || v.px - v.noise < v.all * SEEN) bad.push(`${i ? 'палец' : 'клавиши'}: проснулся, а ${t} в кадре нет`); }
     // Взгляд настоящей мышью и пальцем: куда-то повернулись?
     const yaw = () => p.evaluate(() => globalThis.karpaty.game.hero.yaw), was = await yaw();
     if (i) { const c = await p.context().newCDPSession(p), t = (type, x) => c.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ id: 1, x, y: 200 }] }); await t('touchStart', 600); for (let x = 600; x < 700; x += 20) { await t('touchMove', x); await step(p, 1); } await t('touchEnd', null); }
@@ -72,7 +74,7 @@ async function play(name, from, stopAfter, seed) {
   const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', seed, ...(from ? [] : ['-new'])], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FILM_TICK: String(beat) } }); let log = ''; host.stdout.on('data', (b) => (log += b)); host.stderr.on('data', (b) => (log += b));
   const cpu = () => { try { const f = readFileSync(`/proc/${host.pid}/stat`, 'utf8').split(') ')[1].split(' '); return (Number(f[11]) + Number(f[12])) / 100; } catch { return 0; } };
   const base = `http://127.0.0.1:${port}/`, b = await launch(), seen = []; let done = false, sec = 0, two = [];
-  let peeks = 0; const shot = async (tag, i) => { const p = two[i]; { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
+  let peeks = 0; const eyed = new Set(); const shot = async (tag, i) => { const p = two[i]; { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
   try {
     for (let i = 0; i < 100; i++) { if (await fetch(base).then((r) => r.ok, () => false)) break; await sleep(100); }
     const sizes = ['1194x834', '912x420'], ctx = await Promise.all(sizes.map((s) => { const [width, height] = s.split('x').map(Number); return b.newContext({ viewport: { width, height } }); })); b.karpaty = {}; for (const [i, c] of ctx.entries()) { await c.addInitScript(pace); b.karpaty[`${sizes[i]}@1false`] = c; }
@@ -87,7 +89,7 @@ async function play(name, from, stopAfter, seed) {
       const r = await Promise.all(two.map((p) => p.evaluate((f) => globalThis.pace.step(f), full))); if (!full) continue;
       [x, y] = r; sec = n / 20; if (sec === 1) { c0 = cpu(); b0 = x.bytes + y.bytes; }
       for (const [i, r] of [x, y].entries()) { const now = new Set(r.words), fresh = r.words.filter((w) => !told[i].has(w)); told[i] = now; if (fresh.length) diary.push(`${String(sec).padStart(4)} с  ${i ? 'палец  ' : 'клавиши'}  ${fresh.join(' | ')}`); }
-      for (const [i, r] of [x, y].entries()) if (r.bot?.peek) { await shot(`жму-${String(++peeks).padStart(2, '0')}-${r.bot.peek}`, i); const v = await visible(two[i]).catch((e) => ({ name: String(e).slice(0, 120), px: 0, all: 1 })); if (v) { say(`видно ли ${v.name}: ${v.px} точек (${r.bot.peek}, ${i ? 'палец' : 'клавиши'}, шум ${v.noise}, кадр ${Math.round(100 * v.lit / v.all)} %)${v.px ? '' : ` ${v.why}`}`); if (!v.lit) bad.push('проверка видимости: кадр пустой, выводов нет'); else if (v.px - v.noise < v.all * 0.0002) bad.push(`${i ? 'палец' : 'клавиши'}: кнопка есть, а ${v.name} не видно (${r.bot.peek}, ${v.px} точек)`); } await two[i].evaluate(() => { globalThis.bot.peek = ''; }); }
+      for (const [i, r] of [x, y].entries()) if (r.bot?.peek) { await shot(`жму-${String(++peeks).padStart(2, '0')}-${r.bot.peek}`, i); const v = await visible(two[i]).catch((e) => ({ name: String(e).slice(0, 120), px: 0, all: 1 })); if (v) { eyed.add(v.name); say(`видно ли ${v.name}: ${v.px} точек (${r.bot.peek}, ${i ? 'палец' : 'клавиши'}, шум ${v.noise}, кадр ${Math.round(100 * v.lit / v.all)} %)${v.px ? '' : ` ${v.why}`}`); if (!v.lit) bad.push('проверка видимости: кадр пустой, выводов нет'); else if (v.px - v.noise < v.all * SEEN) bad.push(`${i ? 'палец' : 'клавиши'}: кнопка есть, а ${v.name} не видно (${r.bot.peek}, ${v.px} точек)`); } await two[i].evaluate(() => { globalThis.bot.peek = ''; }); }
       if (looks[0] && sec >= looks[0].at) await shots(looks.shift().tag);
       const open = x.q.filter((q) => !q[3]), now = open.map((q) => q[0]).join('+') || 'ничего', mark = JSON.stringify([x.q, Math.floor(x.train.s / 30), Math.floor(x.train.p / 10)]);
       const part = open.map((q) => `${q[0]}${q[1]}`).join('+'); if (hands && part !== step1) { if (step1 && now === quest) looks.push({ tag: `шаг-${part}`, at: sec + 1 }); step1 = part; }
@@ -106,6 +108,7 @@ async function play(name, from, stopAfter, seed) {
     say(`${sec} с игры за ${Math.round((Date.now() - t0) / 1000)} с; хост ${load.toFixed(1)} % ядра на секунду игры, ${mb.toFixed(0)} МБ; сеть ${kb.toFixed(1)} КБ/с на игрока; падали ${end.map((e) => e.downs).join(' и ')}, вставали ${end.map((e) => e.ups ?? 0).join(' и ')}, сервер возвращал на место ${end.map((e) => e.places).join(' и ')}, упирались ${end.map((e) => e.stuck ?? 0).join(' и ')}`);
     if (load > 3) bad.push(`хост ${load.toFixed(1)} % ядра, потолок 3 % (на Air проверить отдельно)`); if (mb > 60) bad.push(`хост ${mb.toFixed(0)} МБ, потолок 60`); if (kb > 30) bad.push(`сеть ${kb.toFixed(1)} КБ/с, потолок 30`);
     if (args.includes('--meek') && !parts) { const d = end[0].downs + end[1].downs, u = (end[0].ups ?? 0) + (end[1].ups ?? 0); if (!d) bad.push('никто не упал: подъём не проверен'); else if (!u) bad.push(`упали ${d} раз, никого не подняли`); }
+    if (hands && !parts && done) for (const m of MUST) if (!eyed.has(m)) bad.push(`не проверено, видно ли ${m}`);
     if (hands) for (const [i, e] of end.entries()) { say(`${i ? 'палец' : 'клавиши'}: нажато ${JSON.stringify(e.pressed)}; мимо кнопок ${JSON.stringify(e.cheats)}; кнопка не появилась ${e.missed.length}`); const seenMiss = {}; for (const m of e.missed) { const k = m.replace(/с [\d.]+ м.*?\), /, ''); (seenMiss[k] ??= [0, m])[0]++; } for (const k in seenMiss) bad.push(`${i ? 'палец' : 'клавиши'}: ${seenMiss[k][1]} (раз: ${seenMiss[k][0]})`); }
     for (const e of end) { if (e.error) bad.push(`мозг: ${e.error}`); if (e.nudged) bad.push('клиент не прислал ready, за него это сделал мозг'); } if (!done) bad.push(`не дошли за ${sec} с игры, стоим на ${quest}`);
   } catch (e) { bad.push(String(e.stack ?? e).slice(0, 400)); } finally { for (const p of two) bad.push(...p.errors); await b.close(); host.kill('SIGTERM'); await sleep(200); }
@@ -113,17 +116,21 @@ async function play(name, from, stopAfter, seed) {
   return { name, bad: [...new Set(bad)], seen, done };
 }
 
+/** Порог: доля экрана, которую вещь под кнопкой занимает самое меньшее. 0,0002 — это 200 точек на айпаде, квадрат 14×14: мельче человек вещь не найдёт. */
+const SEEN = 0.0002;
+/** Вещи главы 1, которые человек ищет глазами. Радио, рычаги, тормоз и окна — часть модели поезда, их отдельно не спрятать. */
+const MUST = ['ticket_left', 'ticket_right', 'axe', 'nails', 'saw', 'fallen_tree'];
 /** Видно ли вещь: рисуем кадр с ней и без неё, считаем изменившиеся точки. null — вещь часть поезда, прятать нечего. */
-const visible = (p) => p.evaluate(() => {
+const visible = (p, kind = '') => p.evaluate((kind) => {
   globalThis.pace.blind(false); try {
-  const z = globalThis.karpaty, v = z.game.beings.map.get(globalThis.bot.peekId); if (!v?.root) return null; const e = z.engine, r = e.renderer, g = r.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, was = r.getRenderTarget(), old = v.root.visible;
+  const z = globalThis.karpaty, v = kind ? z.game.beings.list.find((q) => q.name === kind) : z.game.beings.map.get(globalThis.bot.peekId); if (!v?.root) return null; const e = z.engine, r = e.renderer, g = r.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, was = r.getRenderTarget(), old = v.root.visible;
   const grab = (on) => { v.root.visible = on; e.frame(0); const b = new Uint8Array(w * h * 4); g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, b); r.resetState(); return b; };
   grab(true); const a = grab(true), c = grab(true), b = grab(false); v.root.visible = old; r.setRenderTarget(was); let n = 0, noise = 0; for (let i = 0; i < a.length; i += 4) { const d = (x, y) => Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]); if (d(a, b) > 24) n++; if (d(a, c) > 24) noise++; }
   let lit = 0; for (let i = 0; i < a.length; i += 4) if (a[i] + a[i + 1] + a[i + 2] > 6) lit++; const mesh = [], hid = []; let up = true; for (let q = v.root; q; q = q.parent) if (!q.visible) up = false; v.root.traverse((o) => { if (!o.isMesh) return; for (let q = o; q !== v.root; q = q.parent) if (!q.visible) { hid.push(o.name); return; } o.geometry.boundingBox ?? o.geometry.computeBoundingBox(); const x = o.geometry.boundingBox, m = o.matrixWorld.elements, c = [0, 1, 2].map((k) => (x.min.getComponent(k) + x.max.getComponent(k)) / 2), at = [0, 1, 2].map((k) => +(m[k] * c[0] + m[k + 4] * c[1] + m[k + 8] * c[2] + m[k + 12] - e.camera.matrixWorld.elements[12 + k]).toFixed(2)); mesh.push(`${o.name || 'без имени'} от глаза ${at}, размер ${[0, 1, 2].map((k) => (x.max.getComponent(k) - x.min.getComponent(k)).toFixed(2))}`); });
   const m = v.root.matrixWorld.elements, why = `${up ? '' : 'СПРЯТАН; '}корень от глаза ${[0, 1, 2].map((k) => +(m[12 + k] - e.camera.matrixWorld.elements[12 + k]).toFixed(2))}, в вагоне ${v.root.position.toArray().map((q) => +q.toFixed(2))}; сеток ${mesh.length} (${mesh.slice(0, 2).join('; ')}), спрятано ${hid.length}`;
   return { why, name: v.name, px: n, noise, lit, all: w * h };
   } finally { globalThis.pace.blind(true); }
-});
+}, kind);
 
 const list = parts ? readdirSync(parts).filter((f) => /^save-.*\.json$/.test(f)).map((f) => [f.slice(5, -5), join(parts, f)]).filter(([n]) => !only || only.includes(n)) : seeds.map((s) => [`ночь-${s}`, null, s]), queue = [...list], all = []; let code = 0;
 await Promise.all(Array.from({ length: Math.min(Number(flag('jobs', '4')), queue.length) }, async () => { for (let q; (q = queue.shift()); ) all.push(await play(q[0], q[1], !!parts, q[2] ?? seeds[0])); }));

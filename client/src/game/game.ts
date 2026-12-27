@@ -37,7 +37,7 @@ export class Game implements System {
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
-  private sky = -1; private readonly breath: Breath; private hatch = 0; private told = false; private settle = 0;
+  private sky = -1; private readonly breath: Breath; private hatch = 0; private told = false;
   private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
@@ -83,7 +83,6 @@ export class Game implements System {
     if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
     // Видение за окном живёт, пока игрок в том же вагоне.
     if (this.haunt && h.frame !== this.haunt) { this.roll.saloons.get(this.haunt)?.calm(); this.haunt = 0; }
-    if (this.settle < 0.1 && (this.settle += dt) >= 0.1) this.roll.shoot(); // салоны для отражений в окнах, один раз и сразу, пока экран ещё светлеет
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
     h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);

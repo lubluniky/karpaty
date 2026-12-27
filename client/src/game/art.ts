@@ -27,6 +27,8 @@ export interface Art {
   createPartner(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView;
   createMonster(kind: string): MonsterView;
   createProp(kind: string, variant?: number): PropView;
+  /** Вещь такой, какой её держат перед глазами. Нужна заранее, для прогрева. */
+  createHeld?(item: string): Object3D;
   /** Есть ли настоящая модель: «props/fallen_tree». */ real?(id: string): boolean;
   fx: Fx;
   updateArt(dt: number, camera: Camera): void;

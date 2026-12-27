@@ -1,8 +1,9 @@
 /** Живые: скелет, клипы по именам AnimState, плавные переходы, взгляд, рассыпание, упрощение вдали. */
-import { AnimationMixer, Group, LoopOnce, LoopRepeat, Object3D, Quaternion, Vector3, type AnimationAction, type Mesh, type MeshStandardMaterial, type SkinnedMesh } from 'three';
+import { AnimationMixer, Group, LoopOnce, LoopRepeat, Object3D, Quaternion, ShaderChunk, Vector3, type AnimationAction, type Mesh, type MeshStandardMaterial, type SkinnedMesh } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { AnimNames } from '../net/proto.gen.ts';
 import { model, type Model } from './assets.ts';
+import { createBeacon } from './beacon.ts';
 import { swap } from './surface.ts';
 import type { Lod, MonsterView, PartnerView } from './types.ts';
 
@@ -22,6 +23,8 @@ export class Actor implements MonsterView, PartnerView {
   readonly root = new Group();
   /** Пока модель едет, на этом месте ничего: создавать лучше после preloadArt. */
   ready = false;
+  /** Огонь в руке (info.light): свет к нему вешает игра, маяк издалека уже висит. */
+  lamp: { bone: Object3D; offset: readonly [number, number, number]; color: string } | null = null;
   private mixer: AnimationMixer | null = null; private readonly acts = new Map<string, AnimationAction>(); private cur: AnimationAction | null = null; private name = '';
   private want = 0; private seq = -1; private speed = 0; private skip = 0; private owed = 0; private lods: Object3D[][] = []; private lod: Lod = 0; private gone = false;
   private head: Object3D | null = null; private readonly clean = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>(); private readonly gaze = new Vector3(); private hasGaze = false; private yaw = 0; private pitch = 0; private tilt = 0;
@@ -37,11 +40,12 @@ export class Actor implements MonsterView, PartnerView {
       if ((n as { isBone?: boolean }).isBone || /^socket/.test(n.name)) this.bones.set(n.name, n);
       const s = n as SkinnedMesh; if (!(n as Mesh).isMesh) return;
       const k = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; (this.lods[Number(k ?? 0)] ??= []).push(n); if (k) n.visible = k === '0';
-      s.frustumCulled = true; const src = s.material as MeshStandardMaterial; let c = seen.get(src); if (!c) { seen.set(src, c = src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve)); const t = this.tint?.[src.name]; if (t !== undefined) c.color.set(t); this.mine.push(c); } s.material = c;
+      s.frustumCulled = true; const src = s.material as MeshStandardMaterial; let c = seen.get(src); if (!c) { seen.set(src, c = src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve, !!m.info.shade)); const t = this.tint?.[src.name]; if (t !== undefined) c.color.set(t); this.mine.push(c); } s.material = c;
     });
     // Поза уходит далеко от покоя (прыжок, стена), поэтому коробка с запасом. Кости должны стоять на местах, иначе шар уедет и живой пропадёт из кадра.
     o.updateMatrixWorld(true); o.traverse((n) => { const s = n as SkinnedMesh; if (s.isSkinnedMesh) { s.computeBoundingSphere(); if (s.boundingSphere) s.boundingSphere.radius *= 1.5; } });
     const b = this.bones, f = m.info.face as { blink?: number } | undefined; this.eyes = { l: b.get('eye_l'), r: b.get('eye_r'), ll: b.get('lid_l'), lr: b.get('lid_r'), shut: f?.blink ?? 0 };
+    const li = m.info.light as { bone: string; offset: [number, number, number]; color: string } | undefined, lb = li && b.get(li.bone); if (li && lb) { this.lamp = { bone: lb, offset: li.offset, color: li.color }; createBeacon(lb, li.offset, li.color); }
     this.head = b.get('head') ?? null; for (const n of this.words ? ['chest', 'neck', 'head'] : ['head', 'eye_l', 'eye_r', 'lid_l', 'lid_r']) { const x = b.get(n); if (x) this.clean.set(x, x.quaternion.clone()); } this.mixer = new AnimationMixer(o);
     for (const c of m.clips) this.acts.set(c.name, this.mixer.clipAction(c));
     this.root.add(o); this.ready = true; const w = this.want; this.want = -1; this.setState(w, this.speed); if (this.held) this.hang(this.held);
@@ -89,14 +93,16 @@ export class Actor implements MonsterView, PartnerView {
 }
 
 /** Порог рассыпания лежит в альфе карты цвета: 0 исчезает первым. При нуле проверка ничего не выбрасывает. */
-function dissolving(src: MeshStandardMaterial, u: { value: number }): MeshStandardMaterial {
+function dissolving(src: MeshStandardMaterial, u: { value: number }, shade: boolean): MeshStandardMaterial {
   const m = src.clone(); m.transparent = false; if (!m.map) return m;
   m.onBeforeCompile = (p) => {
     p.uniforms.uDissolve = u;
     p.fragmentShader = swap(p.fragmentShader, [
       ['#include <common>', '#include <common>\nuniform float uDissolve;'],
       ['#include <map_fragment>', 'vec4 zMap = texture2D( map, vMapUv );\nif ( zMap.a < uDissolve ) discard;\ndiffuseColor.rgb *= zMap.rgb * ( 1.0 - 0.85 * smoothstep( uDissolve + 0.09, uDissolve, zMap.a ) * step( 0.001, uDissolve ) );'],
+      // "shade": 1 в json модели: альфа цвета вершин гасит лампы, но не фонарь. Лицо под козырьком чёрное, пока на него не посветят.
+      ...(shade ? [['#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', (a) => `${a}\n#ifdef USE_COLOR_ALPHA\ndirectLight.color *= vColor.a;\n#endif\n`)] as [string, string]] : []),
     ]);
   };
-  m.customProgramCacheKey = () => 'actor-1'; return m;
+  m.customProgramCacheKey = () => shade ? 'actor-shade' : 'actor-1'; return m;
 }

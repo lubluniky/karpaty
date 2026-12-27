@@ -6,6 +6,7 @@ import { airPost } from './airpost.ts';
 import { Weather } from '../net/proto.gen.ts';
 import { createCollide } from './collide.ts';
 import { cellAt, heightAt, nearestS, parseWorld, railAt, railLength, type WorldData } from './data.ts';
+import { createBiome, readBiome, type Biome, type Place } from './biome/index.ts';
 import { createFlora } from './flora/index.ts';
 import { tint } from './flora/material.ts';
 import { createLitter } from './litter.ts';
@@ -22,18 +23,19 @@ export async function readWorld(chapter: number): Promise<WorldData> {
   return parseWorld(j, b, o);
 }
 
-export async function loadWorld(chapter: number): Promise<World> { return buildWorld(await readWorld(chapter)); }
+export async function loadWorld(chapter: number): Promise<World> { const [d, b] = await Promise.all([readWorld(chapter), readBiome(chapter)]); return buildWorld(d, b); }
 
-export function buildWorld(d: WorldData): World {
+export function buildWorld(d: WorldData, b: Biome | null = null): World {
   const height = (x: number, z: number) => heightAt(d, x, z), water = (x: number, z: number) => cellAt(d, d.depth, x, z) / 20;
   const c = createCollide(d), sky = createSky(), weather = createWeather({ height, water }), air = createAir(), post = airPost(air);
   const land = createTerrain(d), flora = createFlora(d), parts: System[] = [land, createTrack(d), flora, createLitter(d, land.canopy), createPlaces(d.places, '/assets/'), sky, weather];
   // Ночью зелень глохнет: числа из принятого кадра «лес».
   tint({ cap: new Color().setRGB(0.4, 0.34, 0.33), needle: new Color().setRGB(0.5, 0.53, 0.56) });
+  const biome: Place | null = b && createBiome(b, d, { sky, weather, air }); if (biome) parts.push(biome);
   let engine: Engine | null = null;
   weather.set(Weather.rain, 0.6, 0);
   return {
-    data: d, sky, weather, air, height, water,
+    data: d, sky, weather, air, biome, height, water,
     async init(e: Engine) { engine = e; e.post ??= post; await Promise.all(parts.map((p) => p.init?.(e))); },
     update(dt, e) { for (const p of parts) p.update(dt, e); },
     dispose() { for (const p of parts) p.dispose?.(); if (engine?.post === post) engine.post = null; post.dispose?.(); air.dispose(); },

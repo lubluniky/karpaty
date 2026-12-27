@@ -1,11 +1,12 @@
 // Рубеж M1: двое на настоящем хосте. Две страницы Chromium, у первой клавиши (1194×834), у второй пальцы (912×420).
-//   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--film: видео и журнал рук, см. handfilm.mjs] [--out out/m1] [--port 7790] [--gpu]
+//   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--film: видео и журнал рук, см. handfilm.mjs] [--out out/m1] [--port 7790] [--gpu] [--late: что собралось и залилось после загрузки, late.mjs] [--q high]
 // Каждый шаг печатает числа. Код 1, если хоть один не прошёл или страница ругнулась в консоль.
 // Взгляд скрипт ставит сам, а идёт, рубит, топит и бьёт настоящими нажатиями.
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { late, tell, watchLate } from './late.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; }, has = (n) => process.argv.includes(`--${n}`);
 const out = arg('out', 'out/m1'), port = arg('port', '7790'), demo = arg('demo', ''), full = has('full');
@@ -24,7 +25,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function open(name, hero, width, height, touch) {
   const c = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), p = await c.newPage();
   p.on('console', (m) => { if (m.type() === 'error' && !/Close received after close|Failed to load resource/.test(m.text())) bad.push(`${name}: ${m.text()}`); }); p.on('response', (r) => { if (r.status() < 400) return; const f = new URL(r.url()).pathname; if (r.status() === 404 && f.startsWith('/assets/models/')) absent.add(f.slice(15).replace('.json', '')); else bad.push(`${name}: ${r.status()} ${f}`); }); p.on('pageerror', (e) => bad.push(`${name}: ${e.message}`));
-  await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${hero}&name=${encodeURIComponent(name)}&q=low`);
+  if (has('late')) await p.addInitScript(watchLate);
+  await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${hero}&name=${encodeURIComponent(name)}&q=${arg('q', 'low')}`);
   await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 120000 });
   // Помощники живут на странице: место, поезд, прицел.
   await p.evaluate(() => {
@@ -66,6 +68,7 @@ async function open(name, hero, width, height, touch) {
 const until = async (f, ms = 8000, step = 60) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(step)) { const v = await f(); if (v) return v; } return null; };
 const last = arg('until', ''); let over = false;
 async function step(name, f) {
+  if (has('late')) for (const u of [a, b]) await u?.p.evaluate((n) => { globalThis.karpatyLate.step = n; }, name).catch(() => {});
   if (over) return;
   const t = Date.now(); let r; try { r = await f(); } catch (e) { r = [false, String(e.message ?? e).split('\n')[0]]; }
   let [ok, text] = r; if (ok === false) failed++; if (a && b) { const f = [await a.q('fails').catch(() => ''), await b.q('fails').catch(() => '')]; if (f[0] || f[1]) text += ` | отказы: ${f[0] || '—'} / ${f[1] || '—'}`; } rows.push([ok === null ? '—' : ok ? 'да' : 'НЕТ', name, text]); console.log(`${rows.at(-1)[0].padEnd(4)}${name}: ${text} (${((Date.now() - t) / 1000).toFixed(1)} с)`); if (last && name.includes(last)) over = true; // --until топор: дальше этого шага не идём
@@ -243,7 +246,9 @@ try {
     });
   }
   await step('кадр', async () => { const [x, y] = [await a.q('stats'), await b.q('stats')]; return [null, `${JSON.stringify(x)} | ${JSON.stringify(y)}`]; });
-} catch (e) { failed++; console.error(String(e)); } finally { await film?.finish(browser); await browser.close(); srv.kill('SIGTERM'); await new Promise((r) => { srv.once('exit', r); setTimeout(r, 4000); }); if (existsSync(saved)) copyFileSync(saved, join(out, 'save.json')); }
+} catch (e) { failed++; console.error(String(e)); } finally {
+  if (has('late')) { const all = {}; for (const u of [a, b]) if (u) { const r = await late(u.p).catch(() => null); if (r) tell(u.name, (all[u.name] = r)); } writeFileSync(join(out, 'late.json'), JSON.stringify(all, null, 1)); }
+  await film?.finish(browser); await browser.close(); srv.kill('SIGTERM'); await new Promise((r) => { srv.once('exit', r); setTimeout(r, 4000); }); if (existsSync(saved)) copyFileSync(saved, join(out, 'save.json')); }
 for (const e of new Set(bad)) console.error('консоль:', e);
 if (absent.size) console.log(`моделей ещё нет, стоят болванки (${absent.size}): ${[...absent].sort().join(' ')}`);
 console.log(`${rows.filter((r) => r[0] === 'да').length} из ${rows.length} прошло, не прошло ${failed}, ошибок консоли ${new Set(bad).size}`);
