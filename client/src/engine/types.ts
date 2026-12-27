@@ -17,7 +17,7 @@ export interface Glow {
 export interface Light {
   kind: 'spot' | 'point';
   pos: Vector3; color: number; intensity: number; range: number;
-  /** pos и dir заданы в осях этого предмета: лампа едет с вагоном, фонарь — с рукой. Точечная лампа без parent принадлежит улице: внутрь Room она не светит. */
+  /** pos и dir заданы в осях этого предмета: лампа едет с вагоном, фонарь — с рукой. Точечная лампа без parent принадлежит улице: внутрь Room она светит только через windows. */
   parent?: Object3D;
   /** 0–1, дрожание. */
   flicker?: number;
@@ -37,6 +37,8 @@ export interface Room {
   object: Object3D; min: Vector3; max: Vector3;
   sky: Color; ground: Color; power: number;
   glow?: Glow;
+  /** Окна в боковых стенах (по x), в осях object, ряд с ровным шагом: сквозь них внутрь светят уличные лампы. Без него стены глухие. */
+  windows?: { y: number; h: number; w: number; /** первое окно, шаг, сколько их */ z: number; step: number; n: number };
   /** Отражения внутри, из engine.capture. */
   env?: Texture;
 }
@@ -115,7 +117,7 @@ export interface Engine {
   /** Где глаза. Пишет движок по камере в конце кадра; вокруг этого LOD, подгрузка и отбор света. */
   readonly focus: Vector3;
   /** frame и js — мс, сглажены; own — сам движок без систем и отрисовки; calls и tris — весь прошлый кадр с тенью и обработкой; mb — текстуры и буферы. */
-  readonly stats: { frame: number; js: number; /** сколько мс видеокарта доделывает кадр после скрипта, с запасом до 2–4 мс; 0 — ещё не мерили */ gpu: number; own: number; calls: number; tris: number; dpr: number; programs: number; mb: number };
+  readonly stats: { frame: number; js: number; /** сколько мс видеокарта доделывает кадр после скрипта, с запасом до 2–4 мс; 0 — ещё не мерили; замеры, где процессор опоздал взглянуть, не в счёт */ gpu: number; own: number; calls: number; tris: number; dpr: number; programs: number; mb: number };
 }
 
 export interface EngineOptions {

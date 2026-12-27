@@ -904,7 +904,7 @@ func TestHelpWhenStuck(t *testing.T) {
 // Every refusal of the chapter that asks for a thing says where that thing is.
 func TestRefusalSaysWhere(t *testing.T) {
 	where := map[string][2]string{
-		"handbrake": {"останньому вагоні", "последнем вагоне"}, "saw": {"верстаку", "верстаке"}, "needs_nails": {"верстаку", "верстаке"},
+		"handbrake": {"останньому вагоні", "последнем вагоне"}, "saw": {"верстаку", "верстаке"}, "saw_mate": {"напарника", "напарника"}, "saw_box": {"скрині", "сундуке"}, "needs_nails": {"верстаку", "верстаке"},
 		"needs_plank": {"верстаку", "верстаке"}, "near_workbench": {"останньому вагоні", "последнем вагоне"}, "needs_wood": {"лісі", "лесу"},
 		"fuel": {"лісі", "лесу"}, "pressure": {"топку", "топку"}, "not_yours": {"лавці", "лавке"}, "place": {"раму", "раму"},
 		"bag": {"скриню", "сундук"}, "blocked": {"перед паровозом", "перед паровозом"}, "ammo": {"верстаку", "верстаке"},
@@ -944,5 +944,102 @@ func TestQueueHasCases(t *testing.T) {
 	}
 	if stood == 0 || fell == 0 {
 		t.Fatalf("stood %d, went %d", stood, fell)
+	}
+}
+
+// Who falls inside the moving train is still on it: the goal does not send them to look for the train.
+func TestDownOnTheTrain(t *testing.T) {
+	c := newPair(t, 4, 2, 0.8, "")
+	i := c.r.ch.quest("go_on")
+	q := &c.r.s.Quests[i]
+	for c.g.Now < 900 && !(q.On && q.Step == 1 && c.r.moving()) {
+		c.tick(t, nil)
+	}
+	b := c.g.Players[1]
+	hero(b).Down, b.Rooted = 0.01, true
+	idle := func(int, *bot) {}
+	for range 2 * game.Rate {
+		c.tick(t, idle)
+	}
+	if hero(b).Down == 0 || b.Frame == 0 {
+		t.Fatal("does not lie on the train")
+	}
+	if q.Step != 1 {
+		t.Fatalf("one is down, and the goal is go_on.%d", q.Step)
+	}
+	c.g.Put(b, 0, b.WX+3, c.g.Floor(b.WX+3, b.WZ), b.WZ)
+	for range game.Rate {
+		c.tick(t, idle)
+	}
+	if q.Step != 0 {
+		t.Error("one is out in the snow, and the goal does not call them back")
+	}
+}
+
+// The tree is for the saw only: the axe is refused with the place of the saw, the goal leads to it,
+// and once there is one the goal is the trunk and nobody speaks of the workbench again.
+func TestTreeNeedsTheSaw(t *testing.T) {
+	c := newPair(t, 4, 2, 0.8, "")
+	i := c.r.ch.quest("tree")
+	q := &c.r.s.Quests[i]
+	for c.g.Now < 900 && !q.On {
+		c.tick(t, nil)
+	}
+	r, a, b := c.r, c.g.Players[0], c.g.Players[1]
+	step := func(sec float64) {
+		for end := c.g.Now + sec; c.g.Now < end; {
+			for len(r.mons) > 0 {
+				r.vanish(r.mons[0])
+			}
+			hero(a).HP, hero(b).HP = 1e6, 1e6
+			c.tick(t, func(int, *bot) {})
+		}
+	}
+	for _, p := range c.g.Players {
+		take(p.Self.Slots, r.d.saw, 9)
+	}
+	take(a.Self.Slots, r.d.axe, 1)
+	put(a.Self.Slots, r.d.axe, 1, 1)
+	stand := func(p *game.Player, side float32) {
+		c.g.Put(p, 0, r.tree.X+side, c.g.Floor(r.tree.X+side, r.tree.Z), r.tree.Z)
+	}
+	press := func(p *game.Player) {
+		hero(p).cool = 0
+		c.g.Do(p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: r.tree.ID})
+	}
+	stand(a, 1.4)
+	stand(b, -1.4)
+	step(1)
+	if q.Step != 0 {
+		t.Fatalf("no saw, and the goal is tree.%d", q.Step)
+	}
+	if press(a); hero(a).hands.on {
+		t.Fatal("sawn with an axe")
+	}
+	put(b.Self.Slots, r.d.saw, 1, 1)
+	if step(1); q.Step != 1 {
+		t.Fatalf("they have the saw, and the goal is tree.%d", q.Step)
+	}
+	c.g.Put(b, 0, b.X, b.Y, b.Z-12)
+	if press(a); hero(a).hands.on {
+		t.Fatal("sawn with a saw that is far away")
+	}
+	stand(b, -1.4)
+	press(a)
+	press(b)
+	n := len(c.log)
+	if step(10); !hero(a).hands.on || !hero(b).hands.on || r.s.Saw < 0.3 || r.s.Saw > 0.6 {
+		t.Fatalf("%.2f in ten seconds by two", r.s.Saw)
+	}
+	hero(b).hands = hands{}
+	c.g.Put(b, 0, b.X, b.Y, b.Z+3)
+	r.s.Saw = 0 // the whole trunk alone takes longer than Vira waits
+	if step(41.5); !hero(a).hands.on {
+		t.Fatal("one alone does not go on")
+	}
+	for _, l := range c.log[n:] {
+		if strings.Contains(l, "help:") {
+			t.Error("helped while they saw: ", l)
+		}
 	}
 }

@@ -23,6 +23,14 @@
 | textures/ground/*, слой wood | https://polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
 | textures/ground/*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
 | textures/ground/*, слой cliff | https://polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
+| textures/surf-deep-*, слой tunnel | https://polyhaven.com/a/rock_wall_08 | Amal Kumar | CC0 |
+| textures/surf-deep-*, слой soot | https://polyhaven.com/a/medieval_red_brick | Rob Tuytel | CC0 |
+| textures/surf-deep-*, слой rock | https://polyhaven.com/a/rock_face_03 | Dario Barresi, Rico Cilliers | CC0 |
+| textures/surf-deep-*, слой ice | https://polyhaven.com/a/rock_face_03, лёд https://ambientcg.com/a/Ice003 | Dario Barresi, Rico Cilliers; ambientCG (Lennart Demes) | CC0 |
+| textures/surf-deep-*, слой snow | https://ambientcg.com/a/Snow006 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-deep-*, слой packed | https://polyhaven.com/a/snow_01 | Rob Tuytel | CC0 |
+| textures/surf-deep-*, слой tile | https://polyhaven.com/a/floor_tiles_06 | Rob Tuytel | CC0 |
+| textures/surf-deep-*, слой stucco | https://ambientcg.com/a/PaintedPlaster010 | ambientCG (Lennart Demes) | CC0 |
 | textures/surf-train-*, слой veneer | https://polyhaven.com/a/lacquered_cherry_wood | Jenelle van Heerden, Rico Cilliers | CC0 |
 | textures/surf-train-*, слой floor | https://polyhaven.com/a/wood_floor_worn | Dimitrios Savva | CC0 |
 | textures/surf-train-*, слой planks | https://polyhaven.com/a/weathered_planks | Dario Barresi, Dimitrios Savva | CC0 |
@@ -128,15 +136,6 @@
 | assets/textures/surf-world-*.ktx2, слой moss | [mossy_rock](https://polyhaven.com/a/mossy_rock) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой peeled | [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
-| assets/textures/surf-deep-*.ktx2, слой tunnel | [rock_wall_08](https://polyhaven.com/a/rock_wall_08) | Amal Kumar | CC0 1.0 |
-| assets/textures/surf-deep-*.ktx2, слой soot | [medieval_red_brick](https://polyhaven.com/a/medieval_red_brick) | Rob Tuytel | CC0 1.0 |
-| assets/textures/surf-deep-*.ktx2, слой rock | [rock_face_03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | CC0 1.0 |
-| assets/textures/surf-deep-*.ktx2, слой ice (камень) | [rock_face_03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | CC0 1.0 |
-| assets/textures/surf-deep-*.ktx2, слой ice (лёд) | [Ice003](https://ambientcg.com/a/Ice003) | ambientCG (Lennart Demes) | CC0 1.0 |
-| assets/textures/surf-deep-*.ktx2, слой snow | [Snow006](https://ambientcg.com/a/Snow006) | ambientCG (Lennart Demes) | CC0 1.0 |
-| assets/textures/surf-deep-*.ktx2, слой packed | [snow_01](https://polyhaven.com/a/snow_01) | Rob Tuytel | CC0 1.0 |
-| assets/textures/surf-deep-*.ktx2, слой tile | [floor_tiles_06](https://polyhaven.com/a/floor_tiles_06) | Rob Tuytel | CC0 1.0 |
-| assets/textures/surf-deep-*.ktx2, слой stucco | [PaintedPlaster010](https://ambientcg.com/a/PaintedPlaster010) | ambientCG (Lennart Demes) | CC0 1.0 |
 | `textures/cabin/veneer_*` | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
 | `textures/cabin/iron_*` | [Metal021](https://ambientcg.com/a/Metal021) | ambientCG (Lennart Demes) | CC0 1.0 |
 | `textures/cabin/cloth_*` | [rough_linen](https://polyhaven.com/a/rough_linen) | Poly Haven | CC0 1.0 |
@@ -144,13 +143,13 @@
 | models/loco-cab-dials.ktx2 | нарисовано кодом (`assets/models/src/loco/dials.py`), буквы набраны шрифтом Liberation Sans | Red Hat | SIL OFL 1.1, в игру уходит только картинка |
 | assets/models/props/axe.glb | [wooden_axe_02](https://polyhaven.com/a/wooden_axe_02), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
 | assets/models/props/flashlight.glb | [vintage_flashlight](https://polyhaven.com/a/vintage_flashlight), упрощено, перепечено, состарено | Omar M. El-Safy (Poly Haven) | CC0 1.0 |
-| assets/models/props/lantern.glb | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, перепечено, состарено | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
+| assets/models/props/lantern.glb (и spare_lamp: та же модель под другим именем) | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, перепечено, состарено | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/radio.glb | [vintage_radio_transceiver](https://polyhaven.com/a/vintage_radio_transceiver), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
 | assets/models/props/shovel.glb | [rusted_spade_01](https://polyhaven.com/a/rusted_spade_01), упрощено, перепечено, состарено | Blemonade (Poly Haven) | CC0 1.0 |
 | assets/models/props/suitcase*.glb, sheet-case-*.ktx2 | [vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), упрощено, перепечено, состарено | Maximilian Schuster (Poly Haven) | CC0 1.0 |
 | assets/models/props/thermos.glb | [modified_thermos](https://polyhaven.com/a/modified_thermos), упрощено, перепечено, состарено | Alex Weber (Poly Haven) | CC0 1.0 |
 | assets/models/props/oil_lamp.glb | [vintage_oil_lamp](https://polyhaven.com/a/vintage_oil_lamp), упрощено, перепечено, состарено | Monsta3D (Poly Haven) | CC0 1.0 |
-| assets/models/props/crate.glb, sheet-crate-*.ktx2 | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
+| assets/models/props/crate.glb, lamp_box.glb, sheet-crate-*.ktx2 | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
 | assets/models/props/crate-1.glb, sheet-crate-*.ktx2 | [old_military_crate](https://polyhaven.com/a/old_military_crate), упрощено, перепечено, состарено | Jack Mavar (Poly Haven) | CC0 1.0 |
 | assets/models/props/toolbox.glb | [metal_toolbox](https://polyhaven.com/a/metal_toolbox), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
 | assets/models/props/hammer.glb | [cross_pein_hammer](https://polyhaven.com/a/cross_pein_hammer), упрощено, перепечено, состарено | Tics (Poly Haven) | CC0 1.0 |
@@ -163,8 +162,8 @@
 | assets/models/kontroler.glb, strilochnyk.glb: сукно, перчатки, кожа сумки | [caban](https://polyhaven.com/a/caban), [rough_linen](https://polyhaven.com/a/rough_linen), [brown_leather](https://polyhaven.com/a/brown_leather), запечено в карты | Poly Haven | CC0 1.0 |
 | assets/models/strilochnyk.glb: фонарь | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, красное стекло | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
-| assets/models/props: saloon-bags, saloon-things, saloon-print, cab-things, cab-print, sheet-saloon-*.ktx2 | свои вещи и таблички; чемоданы и термос те же, что выше ([vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), [modified_thermos](https://polyhaven.com/a/modified_thermos)); буквы набраны Liberation Sans и Serif (Red Hat, OFL 1.1), в игру уходит только картинка | montage; Maximilian Schuster, Alex Weber (Poly Haven) | своё, CC0 1.0 |
-| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun, signboard, searchlight, curtain, guard_log, guard_keys, sheet-wood | своя лепка, поверхности из слоёв surf-train выше; цифры на guard_keys набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходит только картинка | montage | своё, сканы CC0 1.0 |
+| assets/models/props: saloon-bags, saloon-things, saloon-print, saloon-line, cab-things, cab-print, sheet-saloon-*.ktx2 | свои вещи и таблички; чемоданы и термос те же, что выше ([vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), [modified_thermos](https://polyhaven.com/a/modified_thermos)); буквы набраны Liberation Sans и Serif (Red Hat, OFL 1.1), в игру уходит только картинка | montage; Maximilian Schuster, Alex Weber (Poly Haven) | своё, CC0 1.0 |
+| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun, signboard, searchlight, curtain, guard_log, guard_keys, guard_table, place3, cup5, handset, chair5, search5, pendant, plates1, plates2, sheet-wood | своя лепка, поверхности из слоёв surf-train выше; почерк на search5 нарисован кодом; цифры на guard_keys и place3 набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходит только картинка | montage | своё, сканы CC0 1.0 |
 
 ## Звук
 
