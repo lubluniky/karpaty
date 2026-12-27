@@ -9,6 +9,7 @@
 | `basis/basis_transcoder.js`, `.wasm` | github.com/BinomialLLC/basis_universal, v2_50 | Binomial LLC | Apache 2.0 |
 
 <!-- текстуры: пишет tools/tex/pack.mjs --docs -->
+| Файл | Источник | Автор | Лицензия |
 | --- | --- | --- | --- |
 | textures/flora/*, слой bark | https://polyhaven.com/a/pine_bark | Poly Haven | CC0 |
 | textures/flora/*, слой rock | https://polyhaven.com/a/mossy_rock | Poly Haven | CC0 |
@@ -22,6 +23,33 @@
 | textures/ground/*, слой wood | https://polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
 | textures/ground/*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
 | textures/ground/*, слой cliff | https://polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
+| textures/surf-train-*, слой veneer | https://polyhaven.com/a/lacquered_cherry_wood | Jenelle van Heerden, Rico Cilliers | CC0 |
+| textures/surf-train-*, слой floor | https://polyhaven.com/a/wood_floor_worn | Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой planks | https://polyhaven.com/a/weathered_planks | Dario Barresi, Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой siding | https://polyhaven.com/a/wood_peeling_paint_weathered | Rob Tuytel, Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой leather | https://polyhaven.com/a/brown_leather | Rob Tuytel | CC0 |
+| textures/surf-train-*, слой boiler | https://ambientcg.com/a/Metal046B | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой paint | https://polyhaven.com/a/green_metal_rust | Rob Tuytel | CC0 |
+| textures/surf-train-*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/surf-train-*, слой iron | https://ambientcg.com/a/Metal021 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой brass | https://ambientcg.com/a/Metal007 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой cloth | https://polyhaven.com/a/rough_linen | colormass, Rico Cilliers | CC0 |
+| textures/surf-train-*, слой enamel | https://polyhaven.com/a/painted_plaster_wall | Amal Kumar | CC0 |
+| textures/surf-train-*, слой coal | https://ambientcg.com/a/Rock035 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой bark | https://polyhaven.com/a/pine_bark | Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой log | https://polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
+| textures/surf-train-*, слой bakelite | https://ambientcg.com/a/Plastic010 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой steel | https://ambientcg.com/a/Metal012 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-world-*, слой gravel | https://polyhaven.com/a/gray_rocks | Dimitrios Savva | CC0 |
+| textures/surf-world-*, слой sleeper | https://polyhaven.com/a/weathered_brown_planks | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/surf-world-*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/surf-world-*, слой iron | https://ambientcg.com/a/Metal021 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-world-*, слой brick | https://polyhaven.com/a/worn_brick_wall | Amal Kumar | CC0 |
+| textures/surf-world-*, слой concrete | https://polyhaven.com/a/concrete_wall_006 | Dario Barresi, Charlotte Baglioni | CC0 |
+| textures/surf-world-*, слой slate | https://polyhaven.com/a/asbestos_sheet | Amal Kumar | CC0 |
+| textures/surf-world-*, слой moss | https://polyhaven.com/a/mossy_rock | Rob Tuytel | CC0 |
+| textures/surf-world-*, слой peeled | https://polyhaven.com/a/peeling_painted_wall | Dimitrios Savva | CC0 |
+| textures/surf-world-*, слой planks | https://polyhaven.com/a/weathered_planks | Dario Barresi, Dimitrios Savva | CC0 |
 <!-- /текстуры -->
 
 Остальное, дописывать в конец:
@@ -50,9 +78,13 @@
 | `assets/fonts/ptmono.woff2` | Google Fonts, PT Mono, урезан | ParaType | OFL 1.1, `assets/fonts/ptmono-OFL.txt` |
 | `assets/models/hands*` (кисть и предплечье) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`; ткань: Poly Haven [rough_linen](https://polyhaven.com/a/rough_linen), [knitted_fleece](https://polyhaven.com/a/knitted_fleece), [caban](https://polyhaven.com/a/caban) | Blender Studio, Poly Haven | CC0 |
 | `assets/models/faceless-lantern*` | тело: данные [MPFB2 v2.0.18](https://github.com/makehumancommunity/mpfb2) и MakeHuman system assets; фонарь: Poly Haven [Lantern_01](https://polyhaven.com/a/Lantern_01); ткань и кожа: [caban](https://polyhaven.com/a/caban), [brown_leather](https://polyhaven.com/a/brown_leather) | MakeHuman Community, Poly Haven | CC0 |
+| `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
+| `assets/models/hands*` (кисть и предплечье) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`; ткань: Poly Haven [rough_linen](https://polyhaven.com/a/rough_linen), [knitted_fleece](https://polyhaven.com/a/knitted_fleece), [caban](https://polyhaven.com/a/caban) | Blender Studio, Poly Haven | CC0 |
+| `assets/models/faceless-lantern*` | тело: данные [MPFB2 v2.0.18](https://github.com/makehumancommunity/mpfb2) и MakeHuman system assets; фонарь: Poly Haven [Lantern_01](https://polyhaven.com/a/Lantern_01); ткань и кожа: [caban](https://polyhaven.com/a/caban), [knitted_fleece](https://polyhaven.com/a/knitted_fleece), [brown_leather](https://polyhaven.com/a/brown_leather) | MakeHuman Community, Poly Haven | CC0 |
 | `world/ground-moss.webp` | polyhaven.com/a/forrest_ground_01 | Rob Tuytel | CC0 |
 | `world/ground-needles.webp` | polyhaven.com/a/forest_leaves_04 | Rob Tuytel | CC0 |
 | `world/ground-mud.webp` | polyhaven.com/a/forrest_sand_01 | Rob Tuytel | CC0 |
+| `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
 | `world/ground-gravel.webp` | polyhaven.com/a/gray_rocks | Dimitrios Savva | CC0 |
 | `world/ground-wood.webp` | polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
 | `world/ground-rust.webp` | polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |

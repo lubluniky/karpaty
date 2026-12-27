@@ -65,7 +65,7 @@ export class Game implements System {
   setWorld(w: World | null): void {
     this.breath.into((w as Skies | null)?.air ?? null); this.sky = -1;
     this.world = w; this.feedback.world = w; if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
-  settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = s.leftHanded; }
+  settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = this.hands.lefty = s.leftHanded; }
 
   update(dt: number, e: Engine): void {
     const { net, ui, input, audio } = this.q, w = this.world, s = net.state, h = this.hero;
@@ -85,7 +85,7 @@ export class Game implements System {
     this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null);
     if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
     this.beings.update(dt, h, w); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
-    const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; this.hands.set(item); this.hands.update(dt, h, this.eyes);
+    const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(item); this.hands.update(dt, h, this.eyes);
     const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); g.goal = lit ? 0.55 : 0; g.update(dt, 9);
     // Дверца топки приоткрывается, когда к ней тянутся с дровами.
     const door = this.reach.deed === 'stoke' ? 1 : 0; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }

@@ -16,7 +16,7 @@ export function mixArt(real: Art, missing: ReadonlySet<string>): Art {
   return {
     ...real,
     createTrain: () => (UNITS.every((u) => u.every(has)) ? real.createTrain() : new MixTrain(real.createTrain(), stubArt.createTrain(), has)),
-    createHands: () => (has('hands') ? real : stubArt).createHands(),
+    createHands: (j) => (has('hands') ? real : stubArt).createHands(j),
     createPartner: (j, body) => (people ? real : stubArt).createPartner(j, body),
     createMonster: (k) => { const n = NAMES[k] ?? k; return (has(n) ? real : stubArt).createMonster(n); },
     createProp: (k, v) => (BARE.has(k) ? nothing() : (has(`props/${k}`) ? real : stubArt).createProp(k, v)),
