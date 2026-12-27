@@ -13,7 +13,7 @@ const res = await p.evaluate(() => {
   const it = { moveX: 0, moveY: 1, lookX: 0, lookY: 0, sprint: false, attack: false, use: false, dodge: false, crouch: false, light: false };
   for (const run of [false, true]) for (const [f, zs] of [[1, [-2.9, -2, -1.5]], [2, [-4.75, -3.4, -2, -0.6, 0.7, 2.1, 3.5, 4.75]], [3, [-4.75, -3.6, -2.2, -0.8, 0.8, 2.4, 3.8, 4.75]]]) for (const z of zs) for (let k = 0; k < 16; k++) {
     h.place(f, 0, 0, z, k / 16 * Math.PI * 2, s.frames, w); it.sprint = run; n++; let out = '';
-    for (let i = 0; i < 180 && !out; i++) { const px = h.x, pz = h.z; h.update(1 / 60, it, w, s.frames, 0, net); if (h.frame === 0) { if (f === 1 && Math.abs(px) > 0.7 && Math.abs(pz + 2) < 0.3) break; out = 'снаружи'; } else if (h.hop < 0 && Math.abs(h.x) > (h.frame === 3 && h.z > -2.95 && h.z < -1.45 ? 1.15 : 1.02))   // у мастерской сбоку проём двери
+    for (let i = 0; i < 180 && !out; i++) { const px = h.x, pz = h.z, pf = h.frame; h.update(1 / 60, it, w, s.frames, 0, net); if (h.frame === 0) { if (pf === 1 && Math.abs(px) > 0.7 && Math.abs(pz + 2) < 0.3) break; out = 'снаружи'; } else if (h.hop < 0 && Math.abs(h.x) > (h.frame === 3 && h.z > -2.95 && h.z < -1.45 ? 1.15 : 1.02))   // у мастерской сбоку проём двери
         out = `в стене x=${h.x.toFixed(2)}`; else if (Math.abs(h.x) > 0.5) near = Math.min(near, 1.2 - Math.abs(h.x)); }
     if (out) bad.push(`вагон ${f} z=${z} сторона ${k}${run ? ' бегом' : ''}: ${out} (${h.x.toFixed(2)}, ${h.z.toFixed(2)})`);
   }

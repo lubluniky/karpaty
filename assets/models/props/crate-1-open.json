@@ -1,0 +1,24 @@
+{
+ "id": "crate-1-open",
+ "sheet": "sheet-crate",
+ "bytes": 36564,
+ "gpu_kb": 0,
+ "items": {
+  "crate-1-open": {
+   "tris": 2471,
+   "nodes": {
+    "crate-1-open": 2471
+   },
+   "min": [
+    -0.403,
+    0.0,
+    -0.242
+   ],
+   "max": [
+    0.419,
+    0.281,
+    0.672
+   ]
+  }
+ }
+}
