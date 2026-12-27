@@ -91,6 +91,26 @@ func TestWatcherWaitsForTheDark(t *testing.T) {
 	}
 }
 
+// Rested and in the dark, two steps from a hero, it strikes. It used to stop a hand's breadth out of
+// reach and stare for as long as nobody moved.
+func TestNearAndRestedItStrikes(t *testing.T) {
+	for k := range 8 {
+		g, r, a, b := field(t, int64(k+1))
+		hero(a).Off, hero(b).Off = true, true
+		s, c := math.Sincos(float64(k) * math.Pi / 4)
+		e := r.appear(modeCome, a.WX+1.8*float32(s), a.WZ+1.8*float32(c))
+		up := false
+		for i := 0; i < 2*game.Rate && !up; i++ {
+			hero(a).HP, hero(b).HP = 100, 100
+			tick(t, g, 0.05)
+			up = mon(e).Wind > 0
+		}
+		if !up {
+			t.Errorf("side %d: it stands %.2f m away and does nothing: %+v", k, between(e, a.Entity), mon(e))
+		}
+	}
+}
+
 // Half a second before every blow the arm is up; from behind there is more time.
 func TestBlowIsSeenBefore(t *testing.T) {
 	g, r, a, b := field(t, 1)
