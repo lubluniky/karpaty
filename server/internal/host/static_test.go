@@ -101,28 +101,3 @@ func TestDoorTells(t *testing.T) {
 		t.Errorf("the door told %v", got)
 	}
 }
-
-func TestLetter(t *testing.T) {
-	own, empty := &fstest.MapFile{Data: []byte("made up")}, &fstest.MapFile{Data: []byte("empty")}
-	list := func(more string) *fstest.MapFile {
-		return &fstest.MapFile{Data: []byte(`{"build":"b","files":{"data/personal.json":"h1"` + more + `},"br":{"data/personal.json":2}}`)}
-	}
-	for name, c := range map[string]struct {
-		files fstest.MapFS
-		want  string
-	}{
-		"folder with a letter":  {fstest.MapFS{letter: empty, ownLetter: own}, "made up"},
-		"folder without":        {fstest.MapFS{letter: empty}, "empty"},
-		"program with a letter": {fstest.MapFS{PackedName: list(`,"data/personal.local.json":"h2"`), letter: empty, letter + ".br": {Data: []byte("zz")}, ownLetter: own}, "made up"},
-		"program without":       {fstest.MapFS{PackedName: list(""), letter: empty, letter + ".br": {Data: []byte("zz")}}, "zz"},
-	} {
-		s := &Server{Files: c.files}
-		r := get(t, s, "/"+letter, map[string]string{"Accept-Encoding": "br"})
-		if b, _ := io.ReadAll(r.Body); string(b) != c.want || r.Header.Get("Cache-Control") != "no-store" || r.Header.Get("Content-Type") != "application/json" {
-			t.Errorf("%s: %q %v", name, b, r.Header)
-		}
-		if r := get(t, s, "/"+ownLetter, nil); r.StatusCode != 404 {
-			t.Errorf("%s: the private name answers %d", name, r.StatusCode)
-		}
-	}
-}

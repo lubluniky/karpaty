@@ -92,6 +92,9 @@
 | assets/textures/surf-world-*.ktx2, слой moss | [mossy_rock](https://polyhaven.com/a/mossy_rock) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой peeled | [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
+| `textures/cabin/veneer_*` | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
+| `textures/cabin/iron_*` | [Metal021](https://ambientcg.com/a/Metal021) | ambientCG (Lennart Demes) | CC0 1.0 |
+| `textures/cabin/cloth_*` | [rough_linen](https://polyhaven.com/a/rough_linen) | Poly Haven | CC0 1.0 |
 
 | models/loco-cab-dials.ktx2 | нарисовано кодом (`assets/models/src/loco/dials.py`), буквы набраны шрифтом Liberation Sans | Red Hat | SIL OFL 1.1, в игру уходит только картинка |
 | assets/models/props/axe.glb | [wooden_axe_02](https://polyhaven.com/a/wooden_axe_02), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
