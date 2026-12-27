@@ -32,7 +32,7 @@ export class Hero {
   thud = 0;
   /** Прыжок на подножку, лестница, переход через сцепку: 0–1 или −1. */
   hop = -1; private hopTime = 0.5; private hopKind: HopKind = 'board'; private readonly from: V3 = { x: 0, y: 0, z: 0 }; private readonly goal: V3 = { x: 0, y: 0, z: 0 }; private arc = 0; private goalRoof = false; private was = 0;
-  private bench: { x: number; z: number } | null = null; private leanOut = 0; private edge = 0; private ground = 0;
+  private bench: { x: number; z: number } | null = null; private leanOut = 0; private ground = 0;
   readonly leap: Leap = { kind: 'board', frame: 0, x: 0, y: 0, z: 0, roof: false }; canLeap = false;
   private busyLeft = 0; private busyAnim = 0; private slow = 1;
   private readonly to = { x: 0, z: 0 }; private readonly l: V3 = { x: 0, y: 0, z: 0 };
@@ -46,6 +46,10 @@ export class Hero {
     this.y = d ? (this.roof ? d.roof : d.floor) : this.ground + Math.max(0, y);
     this.sync(poses);
   }
+  /** Все ли числа — числа. */
+  get sound(): boolean { return Number.isFinite(this.x + this.y + this.z + this.yaw + this.pitch + this.crouch + this.thud + this.breath + this.way + this.speed + this.at.x + this.at.y + this.at.z); }
+  /** Забыть накопленное, кроме места: после поломки в нём могут быть не числа. */
+  reset(): void { this.crouch = this.thud = this.breath = this.way = this.water = this.speed = this.leanOut = 0; this.canLeap = false; }
   play(anim: number, time: number, slow = 0.6): void { this.busyAnim = anim; this.busyLeft = time; this.slow = slow; this.beat++; }
   keep(anim: number, time: number): void { if (this.busyAnim !== anim || this.busyLeft <= 0) this.play(anim, time, 1); else this.busyLeft = time; }
   /** Лезем, держась руками: 1 вверх, -1 вниз, 0 — руки свободны. */

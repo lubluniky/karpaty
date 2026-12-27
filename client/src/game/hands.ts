@@ -22,7 +22,7 @@ const SEAT: Record<string, readonly number[]> = {
 /** Где кулак в клипе pull, пока держит рычаг (0,15–0,50 с), м. */
 const GRIP = [0.035, -0.005, 0.56] as const, turn = new Quaternion();
 /** Билет читают вслух, а лампы обычно за ним: картон чуть просвечивает, иначе лицо чёрное. Материал свой, чтобы не засветить соседей по набору. */
-const paper = (o: Object3D): void => {
+export const paper = (o: Object3D): void => {
   const m = o as Mesh, src = m.material as MeshStandardMaterial | undefined; if (!m.isMesh || !src?.isMeshStandardMaterial || m.userData.paper) return; m.userData.paper = true;
   const c = src.clone(); c.defines = { ...src.defines }; c.onBeforeCompile = src.onBeforeCompile; c.customProgramCacheKey = src.customProgramCacheKey; c.emissiveMap = c.map; c.emissive.set(0xffffff); c.emissiveIntensity = 0.16; m.material = c;
 };
