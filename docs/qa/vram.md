@@ -163,8 +163,8 @@
 | Коммит | Файл | Что сделано | Доказательство (SSIM / `proof=1` / VRAM) |
 | --- | --- | --- | --- |
 | `b603d80` | `client/src/engine/index.ts` | Единый счётчик `textures(this.renderer)` в конструкторе `Core` (без двойного счёта `memory.buf`); потолок `ceil` (iPad `auto` → `mid` DPR 1.6 и canvas `1910×1334`, стол/карта/телефон → `high`, `dpr=N` сильнее всего) | `engine.stats.mb` совпал с WebGL2 + 3×экран до `0,04 МБ` даже после `webglcontextlost`; `proof=1`: `выросло=0`, `ошибка GL=0`, `движок=0,0117 мс`; iPad `auto`: `mid` `1910×1334` (`-16,4 МБ` на 3×экране), стол: `high` `2388×1668` |
-| `005de10` | `client/src/engine/post/index.ts` | Буфер свечения `half` в `R11G11B10F` (когда основной кадр `UnsignedInt101111Type`, иначе откат на `HalfFloatType`) | **-5,07 МБ** (DPR 2) / **-3,24 МБ** (DPR 1.6) / **-1,49 МБ** (iPhone); `SSIM = 0,99923–0,99951`, `maxBlueD ≤ 3/255`, полос в синей дымке нет (`karpaty-shots/neon/post-{hf,r11}-{forest,wagon}.png`) |
-| `03b87a2` | `client/src/engine/index.ts` | `MSAA 2` вместо `MSAA 4` на телефоне (`samples = l.samples`) | **-17,90 МБ** на iPhone `1596×735`; `SSIM = 0,9941–0,9986` (`sky-forest-phone meanD = 0,048`), лесенки на ветках и рельсах вдали глазом не видно (`karpaty-shots/neon/phone-msaa{4,2}.png`) |
+| `005de10` | `client/src/engine/post/index.ts` | Буфер свечения `half` в `R11G11B10F` (когда основной кадр `UnsignedInt101111Type`, иначе откат на `HalfFloatType`) | **-5,07 МБ** (DPR 2) / **-3,24 МБ** (DPR 1.6) / **-1,49 МБ** (iPhone); `SSIM = 0,99923–0,99951`, `maxBlueD ≤ 3/255`, полос в синей дымке нет |
+| `03b87a2` | `client/src/engine/index.ts` | `MSAA 2` вместо `MSAA 4` на телефоне (`samples = l.samples`) | **-17,90 МБ** на iPhone `1596×735`; `SSIM = 0,9941–0,9986` (`sky-forest-phone meanD = 0,048`), лесенки на ветках и рельсах вдали глазом не видно |
 
 Проверка `node tools/check.mjs` на GPU-машине: `типы 0.5 с`, `go vet 1.3 с`, `сборка 1.7 с`, `тесты клиента (8) 6.2 с`, `go test 39.3 с` — всё зелёное.
 
