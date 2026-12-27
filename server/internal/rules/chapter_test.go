@@ -1,0 +1,387 @@
+package rules
+
+import (
+	"flag"
+	"fmt"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"karpaty/internal/game"
+	"karpaty/internal/proto"
+)
+
+var fools = flag.Int("fools", 24, "games of TestFools")
+
+// pair is two bots in one game of chapter 1.
+type pair struct {
+	g    *game.Game
+	r    *Rules
+	bots []*bot
+	log  []string
+	rnd  *rand.Rand
+	mood [2]mood
+}
+
+// mood is what a fool is busy with.
+type mood struct {
+	what string
+	till float64
+	x, z float32
+}
+
+func newPair(t testing.TB, seed int64, heroes int, skill float64, save string) *pair {
+	c := &pair{r: New(), rnd: rand.New(rand.NewSource(seed * 31))}
+	c.r.talker.tape = true
+	g, err := game.New(os.DirFS("../../.."), c.r, seed, save)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.g = g
+	c.r.Log = func(what string, p *game.Player) {
+		who := ""
+		if p != nil {
+			who = " " + p.Name
+		}
+		c.log = append(c.log, fmt.Sprintf("%6.1f %s%s", g.Now, what, who))
+	}
+	c.r.ways()
+	for i := range heroes {
+		p := g.Enter(string(rune('a'+i)), uint8(i))
+		c.bots = append(c.bots, &bot{g: g, r: c.r, p: p, skill: skill, target: -1, rnd: rand.New(rand.NewSource(seed*7 + int64(i)))})
+	}
+	return c
+}
+
+func (c *pair) tick(t testing.TB, think func(i int, b *bot)) {
+	for i, b := range c.bots {
+		if think == nil {
+			b.sane()
+		} else {
+			think(i, b)
+		}
+	}
+	if err := c.g.Advance(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// sane is the bot that also goes for wood when a step needs it and there is none.
+func (b *bot) sane() {
+	r := b.r
+	need := b.on("windows", -1) && count(b.p.Self.Slots, r.plank()) < 2 && count(b.p.Self.Slots, r.d.wood) == 0 ||
+		!b.on("windows", -1) && r.questDone("axe") && r.s.Phase == proto.PhaseStop && r.have(r.d.wood) < 6 && r.s.Engine.Fire < 45
+	_, st := r.current()
+	eng := &r.s.Engine
+	if m := r.mate(b.p); st != nil && b.p.Online && hero(b.p).Down == 0 && (m == nil || hero(m).Down == 0) {
+		if b.p.Frame == 0 && r.s.Phase == proto.PhaseStop && (eng.Pressure > 48 || r.have(r.d.wood) > 5) && (b.on("depart", 1) || b.on("depart", 2) || b.on("go_on", 0)) {
+			if b.rnd.Intn(12) == 0 { // on board first, whoever is in the way gets the axe
+				b.do(proto.Act{Do: proto.DoAttack})
+			}
+			b.step(2, 0, 2, 1, true)
+			return
+		}
+		if f := b.foe; st.T > 200 && f != nil && f.Alive() && mon(f).Mode != modeFade && f.Frame == b.p.Frame && between(b.p.Entity, f) < 6 {
+			if !hero(b.p).Off { // the light only drives them round and round
+				b.do(proto.Act{Do: proto.DoLight})
+			}
+			b.weapon()
+			b.step(f.Frame, clamp(f.X, f.X-9, f.X+9), f.Z, 1, true)
+			r.look(b.p.Entity, f.WX, f.WZ)
+			b.do(proto.Act{Do: proto.DoAttack, Has: proto.ActHasId, Id: f.ID})
+			if b.rnd.Intn(100) == 0 {
+				b.foe = nil
+			}
+			return
+		}
+		if b.fight() {
+			return
+		}
+		switch {
+		case b.on("depart", 0) && st.T > 60: // the other one sleeps
+			if b.step(3, 0, -4.8, 0.5, false) && eng.Hand {
+				b.useIt(r.gauges.hand)
+			}
+			return
+		case r.questDone("axe") && eng.Fire < 20 && st.T > 40 && r.s.Phase == proto.PhaseStop && count(b.p.Self.Slots, r.d.wood) > 0 && b.p.Hero == 1:
+			b.fillBox() // the wood is in the wrong bag
+			return
+		}
+	}
+	if !need || !(b.p.Hero == 0 || r.mate(b.p) != nil) || hero(b.p).Down > 0 || r.s.Done || b.on("tree", -1) {
+		b.tick()
+		return
+	}
+	if m := r.mate(b.p); m != nil && hero(m).Down > 0 {
+		b.tick()
+		return
+	}
+	b.weapon()
+	b.cut()
+}
+
+// run plays until the end of the chapter or so many seconds.
+func (c *pair) run(t testing.TB, sec float64, think func(i int, b *bot)) bool {
+	for end := c.g.Now + sec; c.g.Now < end && !c.r.s.Done; {
+		c.tick(t, think)
+	}
+	return c.r.s.Done
+}
+
+func (c *pair) where() string {
+	r := c.r
+	s := fmt.Sprintf("%.0f s, phase %d, S %.0f V %.1f fire %.0f steam %.0f water %.0f hand %v wood %d tree %v;", c.g.Now, r.s.Phase, r.s.Engine.S, r.s.Engine.V, r.s.Engine.Fire, r.s.Engine.Pressure, r.s.Engine.Water, r.s.Engine.Hand, r.have(r.d.wood), r.tree != nil)
+	if q, st := r.current(); q != nil {
+		s += fmt.Sprintf(" quest %s.%d n %d t %.0f;", q.ID, st.Step, st.N, st.T)
+	}
+	for _, p := range c.g.Players {
+		s += fmt.Sprintf(" %s frame %d (%.1f %.1f) hp %d down %.0f online %v from the train %.0f;", p.Name, p.Frame, p.X, p.Z, p.HP, hero(p).Down, p.Online, r.fromTrain(p.Entity))
+	}
+	for i, b := range c.bots {
+		if f := b.foe; f != nil {
+			s += fmt.Sprintf(" bot %d sees one for %.0f s: mode %d, frame %d (%.1f %.1f), state %d;", i, c.g.Now-b.seen, mon(f).Mode, f.Frame, f.X, f.Z, f.State)
+		}
+	}
+	return s
+}
+
+func (c *pair) tail(n int) string { return strings.Join(c.log[max(0, len(c.log)-n):], "\n") }
+
+// The air: one voice at a time, the story to the end and in its order, no talk in a fight.
+func TestAir(t *testing.T) {
+	c := newPair(t, 3, 2, 0.4, "")
+	if !c.run(t, 40*60, nil) {
+		t.Fatalf("not at the end: %s", c.where())
+	}
+	for range game.Rate * 60 {
+		c.tick(t, nil)
+	}
+	r := c.r
+	keys := map[string]int{}
+	for i, s := range r.talker.last {
+		if i > 0 && s.at < r.talker.last[i-1].till-0.01 {
+			t.Errorf("%s cuts into %s", s.key, r.talker.last[i-1].key)
+		}
+		if _, ok := r.talker.who[s.key]; !ok {
+			t.Errorf("%s has no voice in data/voice.json", s.key)
+		}
+		if s.fight && s.pri < alarm && !strings.HasPrefix(s.key, "scene.") {
+			t.Errorf("%s in a fight", s.key)
+		}
+		keys[s.key]++
+		who := ""
+		if s.to != 0 {
+			who = fmt.Sprintf(" only for %d", s.to)
+		}
+		t.Logf("%6.1f %4.1f %s%s", s.at, s.till-s.at, s.key, who)
+	}
+	for i := range r.talker.scenes {
+		s := &r.talker.scenes[i]
+		n := 0
+		for _, l := range s.Lines {
+			if keys[l.Key] > 0 {
+				n++
+			}
+		}
+		if n < len(s.Lines) {
+			t.Logf("scene %s: %d of %d lines", s.id, n, len(s.Lines))
+		}
+		if n == 0 && !slices.Contains([]string{"alone", "not_me", "axe", "saw", "watch"}, s.id) {
+			t.Errorf("scene %s was not played", s.id)
+		}
+	}
+	if r.s.Over < 100 {
+		t.Errorf("the chapter has no last page: %.0f", r.s.Over)
+	}
+	if testing.Verbose() {
+		for _, l := range c.log {
+			t.Log(l)
+		}
+	}
+}
+
+// fool does something stupid for a while, or plays on.
+func (c *pair) fool(i int, b *bot) {
+	g, r, p, m := c.g, c.r, b.p, &c.mood[i]
+	if g.Now > m.till {
+		if !p.Online {
+			g.Enter(p.Name, p.Hero)
+		}
+		all := []string{"play", "play", "play", "afk", "quit", "forest", "drop", "levers", "whistle", "jump", "run", "swap", "box", "read"}
+		m.what, m.till = all[c.rnd.Intn(len(all))], g.Now+5+c.rnd.Float64()*50
+		c.log = append(c.log, fmt.Sprintf("%6.1f %s: %s", g.Now, p.Name, m.what))
+		m.x, m.z = p.WX+c.rnd.Float32()*160-80, p.WZ+c.rnd.Float32()*160-80
+		switch m.what {
+		case "quit":
+			g.Quit(p)
+			m.till += c.rnd.Float64() * 60
+		case "drop":
+			for k := range p.Self.Slots {
+				g.Do(p, &proto.Act{Do: proto.DoDrop, N: uint16(k), Has: proto.ActHasN})
+			}
+		}
+	}
+	if !p.Online || hero(p).Down > 0 {
+		return
+	}
+	act := c.rnd.Intn(30) == 0
+	switch m.what {
+	case "play", "drop":
+		b.sane()
+	case "forest":
+		if b.step(0, p.WX+(m.x-p.WX)*0.2, p.WZ+(m.z-p.WZ)*0.2, 1, false) && act {
+			b.useIt(p.Entity)
+		}
+	case "levers":
+		if act {
+			for _, e := range []*game.Entity{r.gauges.throttle, r.gauges.brake, r.gauges.hand} {
+				if between(p.Entity, e) < 12 && b.step(e.Frame, 0, e.Z, 1, false) || c.rnd.Intn(3) == 0 {
+					g.Do(p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: e.ID})
+				}
+			}
+		} else {
+			b.step([]uint8{1, 3}[i], 0, []float32{-1.7, -4.8}[i], 0.4, false)
+		}
+	case "whistle":
+		if b.step(1, 0, -1.7, 0.5, false) && act {
+			g.Do(p, &proto.Act{Do: proto.DoWhistle})
+		}
+	case "jump":
+		if p.Frame != 0 {
+			g.Walk(p, 0, p.WX+2.2, 0, p.WZ, 0)
+		}
+	case "run":
+		b.step(0, m.x, m.z, 1, true)
+	case "swap":
+		if o := r.mate(p); o != nil && act {
+			s := p.Self.Slots[c.rnd.Intn(len(p.Self.Slots))]
+			g.Do(p, &proto.Act{Do: proto.DoGive, Has: proto.ActHasId | proto.ActHasItem | proto.ActHasN, Id: o.ID, Item: s.Item, N: 5})
+		}
+	case "box":
+		for _, e := range r.fix[2] {
+			if r.d.types[e.Type] == "chest" && b.step(2, 0, e.Z, 0.4, false) && act {
+				g.Do(p, &proto.Act{Do: proto.DoMoveItem, Has: proto.ActHasId | proto.ActHasN, Id: e.ID, N: uint16(c.rnd.Intn(10)) + uint16(128+c.rnd.Intn(12))<<8})
+			}
+		}
+	case "read":
+		g.Each(proto.KindProp, func(e *game.Entity) {
+			if act && e != r.tree && between(p.Entity, e) < 2.5 {
+				g.Do(p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: e.ID})
+			}
+		})
+		b.step(2, 0, 3.8, 0.5, false)
+	}
+}
+
+// Whatever two fools have done in twelve minutes, two sane people can still get to the end.
+func TestFools(t *testing.T) {
+	bad := 0
+	var worst float64
+	for seed := range int64(*fools) {
+		c := newPair(t, seed+1, 2, 0.5, "")
+		c.run(t, 60*(2+float64(seed%12)), c.fool)
+		for i, b := range c.bots {
+			if !b.p.Online {
+				c.g.Enter(b.p.Name, b.p.Hero)
+			}
+			b.target, c.mood[i] = -1, mood{}
+		}
+		from, state := c.g.Now, c.where()
+		if !c.run(t, 40*60, nil) {
+			if bad++; bad <= 3 {
+				t.Logf("seed %d is stuck.\nfools left: %s\nnow: %s\n%s", seed+1, state, c.where(), c.tail(14))
+			}
+		}
+		worst = max(worst, c.g.Now-from)
+	}
+	t.Logf("%d of %d pairs got out, the longest way out %.0f min", *fools-bad, *fools, worst/60)
+	// Late in a siege they come without a pause and two bots only fight. forge-astra makes the
+	// pauses; then this has to be 0.
+	if bad*10 > *fools {
+		t.Errorf("%d pairs are stuck", bad)
+	}
+}
+
+// One of them does nothing at all, or has gone home, or came alone.
+func TestOneIsMissing(t *testing.T) {
+	for _, k := range []string{"asleep", "asleep outside", "gone at once", "gone on the way", "alone"} {
+		t.Run(k, func(t *testing.T) {
+			n := 2
+			if k == "alone" {
+				n = 1
+			}
+			for seed := range int64(4) {
+				c := newPair(t, seed+1, n, 0.6, "")
+				done := c.run(t, 45*60, func(i int, b *bot) {
+					switch {
+					case i == 0:
+						b.sane()
+					case k == "asleep outside" && !c.r.questDone("wood") && b.p.Frame != 0:
+						b.step(0, b.p.WX+3, b.p.WZ, 1, false)
+					case k == "gone at once" && c.g.Now > 30 && b.p.Online, k == "gone on the way" && c.r.s.Engine.S > 700 && b.p.Online:
+						c.g.Quit(b.p)
+					case k == "gone on the way" && b.p.Online:
+						b.sane()
+					}
+				})
+				if !done {
+					t.Fatalf("seed %d: %s\n%s", seed+1, c.where(), c.tail(25))
+				}
+				t.Logf("%.1f min", c.g.Now/60)
+			}
+		})
+	}
+}
+
+// Nobody comes before the hand brake is off, and not before the queue was seen.
+func TestSiegeWaits(t *testing.T) {
+	for _, early := range []bool{false, true} {
+		c := newPair(t, 2, 2, 0.5, "")
+		if early {
+			c.r.s.Engine.Hand = false
+		}
+		for !c.r.s.Fired["siege:forest"] && c.g.Now < 1200 {
+			c.tick(t, nil)
+			if n := c.r.count.attackers; n > 0 {
+				t.Fatalf("early %v: %d came at %.0f s", early, n, c.g.Now)
+			}
+			if !c.r.questDone("radio") && c.r.s.T > 0 {
+				t.Fatal("the clock runs before the radio")
+			}
+		}
+		if !c.r.s.Fired["after:queue"] || c.r.s.Engine.Hand || !c.r.s.Fired["siege:forest"] {
+			t.Fatalf("early %v: %s\n%s", early, c.where(), c.tail(20))
+		}
+		t.Logf("early %v: the siege at %.0f s", early, c.g.Now)
+	}
+}
+
+// The server is switched off at any moment and goes on from the file.
+func TestSaveAnywhere(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "save.json")
+	c := newPair(t, 5, 2, 0.5, file)
+	parts := 0
+	for ; !c.r.s.Done && c.g.Now < 40*60; parts++ {
+		c.run(t, 47, nil)
+		b, err := c.g.Snapshot()
+		if err == nil {
+			err = os.WriteFile(file, b, 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := c.where()
+		q := fmt.Sprint(c.r.s.Quests)
+		c = newPair(t, 5, 2, 0.5, file)
+		if fmt.Sprint(c.r.s.Quests) != q {
+			t.Fatalf("the quests changed: %s\n%v\n%v", before, q, c.r.s.Quests)
+		}
+	}
+	if !c.r.s.Done {
+		t.Fatal(c.where())
+	}
+	t.Logf("%d pieces, %.1f min", parts, c.g.Now/60)
+}
