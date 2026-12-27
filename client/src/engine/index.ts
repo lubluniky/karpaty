@@ -267,8 +267,7 @@ class Core implements Engine {
     if (f.outWidth !== ow || f.outHeight !== oh) { r.setPixelRatio(1); r.setSize(ow, oh, false); f.outWidth = ow; f.outHeight = oh; this.shapeChanged = true; }
     if (this.camera.aspect !== w / h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
     this.stats.dpr = dpr;
-    // Маленький экран может позволить себе сглаживание вчетверо.
-    const samples = l.samples && tw * th < 1.4e6 ? 4 : l.samples;
+    const samples = l.samples;
     if (f.width !== tw || f.height !== th || this.target?.samples !== samples) { f.width = tw; f.height = th; this.build(samples); }
   }
 
