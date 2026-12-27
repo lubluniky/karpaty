@@ -195,6 +195,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	}
 	r.publish()
 	r.checkQuests()
+	if saved != nil && r.shown() { // an older save may have it in the hand
+		r.halves(false)
+	}
 	r.showQuests()
 	return nil
 }
