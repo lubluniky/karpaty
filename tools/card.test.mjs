@@ -20,9 +20,9 @@ function tree(t) {
   for (const f of GOOD) put(f); cpSync(join(root, 'tools/card.sh'), join(d, 'tools/card.sh')); put('.gitignore', '/data/personal.json\n/assets/personal/\nout/\n');
   git('init', '-q'); rmSync(join(d, 'client/src/new.ts')); put('data/personal.example.json'); git('add', '-A'); git('commit', '-qm', 'x');
   put('client/src/new.ts'); for (const f of [...PRIVATE, ...OTHER]) if (f !== 'client/src/link.ts') put(f); put('client/src/copy.json', '{"_letter": "вигадка"}'); symlinkSync(join(d, 'data/personal.json'), join(d, 'client/src/link.ts'));
-  mkdirSync(join(home, '.config/builder/gpu'), { recursive: true }); writeFileSync(join(home, '.config/builder/gpu/card-t.conf'), ''); mkdirSync(join(home, 'ensemble-work/karpaty.shots'), { recursive: true }); writeFileSync(join(home, 'ensemble-work/karpaty.shots/gpu.id'), 'card-t\n');
-  // Подставной ssh: ключи в сторону, имя карты долой, /root — папка рядом. Ничего, кроме приёма rsync и mkdir, не выполняет.
-  mkdirSync(bin); writeFileSync(join(bin, 'ssh'), `#!/bin/bash\nwhile [ "\${1:0:1}" = - ]; do case $1 in -o|-F|-l|-p) shift 2;; *) shift;; esac; done; shift; c="$*"; c="\${c//\\/root\\//${box}/card/}"; printf '%s\\n' "$c" >> '${log}'\ncase $c in rsync*|mkdir*rsync*) exec bash -c "$c";; *) cat > /dev/null < /dev/null; exit 0;; esac\n`); chmodSync(join(bin, 'ssh'), 0o755);
+  mkdirSync(join(home, '.config/builder/gpu'), { recursive: true }); writeFileSync(join(home, '.config/builder/gpu/card-t.conf'), ''); mkdirSync(d + '.shots'); writeFileSync(d + '.shots/gpu.id', 'card-t\n');
+  // Подставной ssh: ключи в сторону, имя карты долой, /root и домашняя папка карты — папка рядом. Ничего, кроме приёма rsync и mkdir, не выполняет.
+  mkdirSync(bin); writeFileSync(join(bin, 'ssh'), `#!/bin/bash\nwhile [ "\${1:0:1}" = - ]; do case $1 in -o|-F|-l|-p) shift 2;; *) shift;; esac; done; shift; c="$*"; c="\${c//\\/root\\//${box}/card/}"; printf '%s\\n' "$c" >> '${log}'\ncase $c in rsync*|mkdir*rsync*) mkdir -p '${box}/card'; cd '${box}/card'; HOME=$PWD exec bash -c "$c";; *) cat > /dev/null < /dev/null; exit 0;; esac\n`); chmodSync(join(bin, 'ssh'), 0o755);
   // df -g есть только на маке, а проверки поезда идут и на карте.
   writeFileSync(join(bin, 'df'), '#!/bin/sh\necho "x 99 1 99 1% /"\n'); chmodSync(join(bin, 'df'), 0o755);
   const go = (cmd, args, cwd = d) => { const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 30000, env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` } }); return { code: r.status, out: r.stdout, err: r.stderr }; };
@@ -58,12 +58,12 @@ for (const [f, args] of Object.entries(ALL)) test(`${f}: личное не ув�
 });
 
 test('tools/clean.sh: личное не увёз и назвал, даже закоммиченное', { skip: far }, (t) => {
-  const w = tree(t); w.put('tools/clean.sh', readFileSync(join(root, 'tools/clean.sh'))); w.git('add', '-A', '-f'); w.git('commit', '-qm', 'y'); mkdirSync(join(w.box, 'home/ensemble-work/karpaty.wt.noindex')); mkdirSync(join(w.card, 'ci'), { recursive: true });
+  const w = tree(t); w.put('tools/clean.sh', readFileSync(join(root, 'tools/clean.sh'))); w.git('add', '-A', '-f'); w.git('commit', '-qm', 'y'); mkdirSync(w.d + '.wt.noindex'); mkdirSync(join(w.card, 'ci'), { recursive: true });
   const r = w.go('bash', ['tools/clean.sh', 'HEAD']), got = walk(w.card); assert.ok(got.length, `ничего не уехало: ${r.err}`); named(r.err + r.out, PRIVATE); assert.deepEqual(got.filter(bad(w.card)), []);
 });
 
 test('tools/qa/webkit/run.mjs: личное не увёз и назвал', { skip }, (t) => {
-  const w = tree(t), dir = join(w.d, 'tools/qa/webkit'); cpSync(join(root, 'tools/qa/webkit'), dir, { recursive: true }); w.put('client/index.html', '<script type="module" src="./src/main.ts"></script>'); w.put('package-lock.json', '{}'); mkdirSync(join(w.box, 'home/ensemble-work/karpaty.wt.noindex'), { recursive: true });
+  const w = tree(t), dir = join(w.d, 'tools/qa/webkit'); cpSync(join(root, 'tools/qa/webkit'), dir, { recursive: true }); w.put('client/index.html', '<script type="module" src="./src/main.ts"></script>'); w.put('package-lock.json', '{}'); mkdirSync(w.d + '.wt.noindex');
   writeFileSync(join(w.box, 'bin/builder'), `#!/bin/bash\nmkdir -p '${w.card}'; cp -R . '${w.card}/'; exit 1\n`); chmodSync(join(w.box, 'bin/builder'), 0o755);
   const r = w.go('node', ['tools/qa/webkit/run.mjs', '--own']); assert.ok(existsSync(join(w.card, 'files.json')), `ничего не уехало: ${r.err}`); named(r.err + r.out, PRIVATE);
   const went = Object.values(JSON.parse(readFileSync(join(w.card, 'files.json'), 'utf8'))).flatMap(Object.keys); assert.ok(went.includes('client/src/main.ts')); assert.deepEqual(went.filter(bad('')), []);
