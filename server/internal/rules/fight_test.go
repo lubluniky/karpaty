@@ -660,6 +660,34 @@ func TestEndlessLight(t *testing.T) {
 	}
 }
 
+// The light drives one out of a standing car: by the door and down the steps, step by step. It
+// went to the door and was beside the car in one tick, behind the wall: gone before their eyes.
+func TestOutByTheDoor(t *testing.T) {
+	for seed := range 6 {
+		g, r, a, e, _ := car(t, int64(seed+1), 0)
+		g.Put(a, 2, 0, 1.05, 3.5)
+		g.SetFrame(e, 2, 0, 1.05, -2)
+		m := mon(e)
+		m.Around, m.Fx, m.Fz = 8, a.WX, a.WZ
+		x, z := e.X, e.Z
+		for i := 0; e.Frame != 0; i++ {
+			if i > 8*game.Rate {
+				t.Fatalf("seed %d: still inside at %.2f %.2f, %+v", seed, e.X, e.Z, m)
+			}
+			x, z = e.X, e.Z
+			m.Stun, hero(a).HP = 0, 100
+			quiet(r)
+			tick(t, g, 0.05)
+			if e.Frame != 0 && hyp(e.X-x, e.Z-z) > 0.35 {
+				t.Fatalf("seed %d: a jump from %.2f %.2f to %.2f %.2f", seed, x, z, e.X, e.Z)
+			}
+		}
+		if abs32(z) < 4.5 || abs32(x) < 0.55 {
+			t.Errorf("seed %d: it left the car at %.2f %.2f, not from the steps", seed, x, z)
+		}
+	}
+}
+
 // A hero walks round a standing train with sixty after them: nobody stands for three seconds
 // without a reason, even though the way is found to where the hero was some steps ago.
 func TestRoundTheTrain(t *testing.T) {

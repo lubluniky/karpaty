@@ -48,7 +48,7 @@ func TestFallKeepsTheSaw(t *testing.T) {
 	fall(t, r, b)
 	was, shown = r.s.Saw, r.tree.Value
 	tick(t, g, float64(r.d.Down.RestartWait)+1)
-	if r.s.Stats.Wipes != 1 || r.s.Saw != was || r.tree == nil || r.tree.Value != shown {
+	if r.s.Stats.Wipes != 1 || r.s.Stats.Woke != 1 || r.s.Saw != was || r.tree == nil || r.tree.Value != shown {
 		t.Fatalf("%d defeats, sawn %.2f of %.2f", r.s.Stats.Wipes, r.s.Saw, was)
 	}
 	tick(t, g, 1)
@@ -324,6 +324,9 @@ func TestWakeBesideOne(t *testing.T) {
 			}
 			if hero(a).Down > 0 || a.Frame != 2 || hyp(a.X-x, a.Z-z) > 0.1 {
 				t.Fatalf("ride %t: awake in car %d at %.1f, not at %.1f", ride, a.Frame, a.Z, z)
+			}
+			if r.s.Stats.Woke != 1 || r.s.Stats.Wipes != 0 {
+				t.Fatalf("%d times awake, %d defeats", r.s.Stats.Woke, r.s.Stats.Wipes)
 			}
 			if d := between(a.Entity, e); d > 1.4 {
 				t.Fatalf("ride %t: it was %.1f m away", ride, d)
