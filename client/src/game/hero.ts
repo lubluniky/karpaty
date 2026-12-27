@@ -142,7 +142,8 @@ export class Hero {
       // На ходу несёт вперёд вместе с поездом.
       const carry = v * 0.35, x = this.l.x + Math.sin(p.yaw) * carry, z = this.l.z + Math.cos(p.yaw) * carry; this.set('alight', 0, x, world.height(x, z), z);
       // Сходим сами, только если дошли до края и упёрлись наружу: у выхода лежит топор, случайный шаг вбок не должен ронять на насыпь.
-      this.edge = Math.abs(v) < 1.2 && push > 0.3 && wx * out > 0.75 && this.x * out > side.to[0] * out - 0.04 ? this.edge + dt : 0;
+      // А у ручного тормоза в хвосте мастерской — только по кнопке: он стоит прямо в проёме ступеней.
+      this.edge = !(f === 3 && side.z < -4) && Math.abs(v) < 1.2 && push > 0.3 && wx * out > 0.75 && this.x * out > side.to[0] * out - 0.04 ? this.edge + dt : 0;
       if (this.edge > 0.3) { this.edge = 0; this.go(this.leap, poses); return; }
     }
     for (let i = 0; !this.canLeap && i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.hypot(this.x - q.x, this.z - q.z) < 0.95) this.set('climb', f, q.top[0], d.roof, q.top[1], true); }

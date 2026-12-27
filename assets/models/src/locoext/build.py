@@ -21,6 +21,19 @@ print("треугольники", sum(c.values()), ' '.join(f'{a}:{b}' for a, b 
 from locoext import scene
 if "cam" in opt: scene.shoot(opt["cam"].split(","), "fog" in A, int(opt.get("s", 64)), float(opt.get("k", 1)), "dead" in A)
 if "export" in A:
-    from locoext import atlas; bl.uv1 = atlas.uv1; atlas.uv1.__defaults__ = (2 if not F.Q else 1, None)
+    from locoext import atlas; unwrap = bl.uv1
+    def checked(obs, S, **k):
+        r = unwrap(obs, S, **k)
+        for o in obs: o.data.uv_layers.active = o.data.uv_layers["UV1"]
+        atlas.check(obs, S); return r
+    bl.uv1 = checked
     scene.bakelights(); n = ("loco-dead" if "dead" in A else "loco-ext") + ("" if F.Q == 0 else f"-lod{F.Q}"); os.makedirs("out/glb", exist_ok=True)
     bl.export("out/glb/" + n, lm=int(opt.get("lm", (1024, 512, 256)[F.Q])), samples=int(opt.get("bs", 128)), density=scene.density, extras={"mv": gear.moves() if F.Q < 2 else {}})
+if "rays" in A:                                             # что закрывает рельсы от глаза машиниста
+    from mathutils import Vector; from collections import defaultdict; bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); B = lambda x, y, z: Vector((x, -z, y)); e = B(.62, 2.67, -1.86); see = defaultdict(list); who = {}
+    for d in range(6, 121, 2):
+        for n, x in (("левый", .4055), ("правый", -.4055)):
+            v = B(x, 0, d) - e; ok, _, _, _, o, _ = bpy.context.scene.ray_cast(dg, e, v.normalized(), distance=v.length - .1)
+            if ok: who[n, d] = o.name
+            else: see[n].append(d)
+    print("рельсы видны, м от середины паровоза:", dict(see), "закрывают:", {f"{n} {d}": o for (n, d), o in who.items()}, flush=True)

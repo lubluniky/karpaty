@@ -21,6 +21,8 @@ export interface Ui {
   action(h: ActionHint | null): void;
   /** Метка над точкой экрана: имя напарника, стрелка к цели за краем. */
   marker(id: string, x: number, y: number, visible: boolean): void;
+  /** Где вещь из задания, в мире. false — метку сейчас не показывать. Место на экране считает игра и зовёт marker('goal', …). */
+  goal(out: { x: number; y: number; z: number }, points?: Record<string, { x: number; z: number; y?: number } | undefined>): boolean;
   say(who: string, key: string, seconds?: number): void;
   toast(key: string, n?: number): void;
   hurt(power: number): void;
