@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>игра без сервера</title>
+<style>html,body{margin:0;height:100%;background:#06080a;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}canvas{display:block;width:100vw;height:100dvh}</style></head>
+<body><canvas id="view"></canvas><div id="ui"></div>
+<script type="module">if (!/[?&]fake/.test(location.search)) history.replaceState(0, '', location.search ? `${location.search}&fake=1&auto=1` : '?fake=1&auto=1'); await import('../src/main.ts');</script></body></html>
