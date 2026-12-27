@@ -6,7 +6,7 @@ export function stubInput(el: HTMLElement): Input {
   addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('mousemove', move); el.addEventListener('mousedown', press); addEventListener('mouseup', press);
   const axis = (a: string, b: string) => (k.has(a) ? 1 : 0) - (k.has(b) ? 1 : 0);
   return {
-    intents: it, enabled: true, look: 1, kind: 'keys',
+    intents: it, enabled: true, look: 1, aim: 0, leftHanded: false, kind: 'keys',
     update() { const on = this.enabled; it.moveX = on ? axis('KeyD', 'KeyA') : 0; it.moveY = on ? axis('KeyW', 'KeyS') : 0; it.lookX = on ? dx * 0.0022 * this.look : 0; it.lookY = on ? -dy * 0.0022 * this.look : 0; dx = dy = 0; it.sprint = on && k.has('ShiftLeft'); it.dodge = on && k.has('Space'); it.crouch = on && (k.has('KeyC') || k.has('ControlLeft')); it.use = on && k.has('KeyE'); it.attack = on && (mouse || k.has('KeyQ')); it.light = on && light; light = false; },
     dispose() { removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('mousemove', move); el.removeEventListener('mousedown', press); removeEventListener('mouseup', press); },
   };

@@ -38,7 +38,8 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   ui.loading(0.05);
   await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', quality: engine.quality });
   ui.loading(0.15); await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'passenger', 'faceless', 'axe', 'flashlight', 'ticket', 'wood']); ui.loading(0.5);
-  const input = createInput(canvas), app: App = { engine, net, ui, world: null, game: null as unknown as Game };
+  // Касания ловит вся страница: кнопки рисует интерфейс поверх холста.
+  const input = createInput(document.body), app: App = { engine, net, ui, world: null, game: null as unknown as Game };
   game = app.game = new Game({ engine, net, ui, input, art, audio, bot: o.bot }); game.settings(ui.settings);
   engine.add(game);
 

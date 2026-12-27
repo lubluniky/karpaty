@@ -55,13 +55,13 @@ export class Game implements System {
     const el = e.renderer.domElement, cw = el.clientWidth, ch = el.clientHeight; if (cw !== this.w || ch !== this.hh) { this.w = cw; this.hh = ch; this.eyes.resize(Math.max(1, cw), Math.max(1, ch)); }
     this.roll.update(dt, s);
     if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; h.place(f, x, y, z, yaw, s.frames, w); this.placed = true; }
-    if (!this.placed) { ui.update(dt); return; }
+    if (!this.placed) return;
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
     h.update(dt, input.intents, w, s.frames, s.train.v, net);
     this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null);
     if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
-    this.beings.update(dt, h, w); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames);
+    this.beings.update(dt, h, w); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
     const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; this.hands.set(item); this.hands.update(dt, h, this.eyes);
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);

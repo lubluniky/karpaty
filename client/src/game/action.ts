@@ -10,13 +10,14 @@ import type { Eyes } from './camera.ts';
 import { DOWN, HERO, ITEMS, OBJECTS } from './data.ts';
 import type { Hero } from './hero.ts';
 import { clamp, turn } from './math.ts';
-import type { Pose } from './train.ts';
+import { car, toWorld, type Pose } from './train.ts';
 
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend';
 const REACH = 2.5, IMPACT = 0.42;
 /** Насколько крупно вещь ловится лучом, метры. */
 const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3 };
 const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'open', coalbox: 'open', handbrake: 'brake', bench: 'sit', workbench: 'open', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use' };
+const BARE = new Set(['firebox', 'throttle', 'brake', 'whistle']);
 export interface Touch { deed: Deed; obj: number; seen: Seen | null; pos: Vector3; dir: Vector3 }
 
 export class Reach {
@@ -32,7 +33,7 @@ export class Reach {
   update(dt: number, it: Intents, h: Hero, eyes: Eyes, world: World, poses: readonly Pose[]): void {
     this.rest = Math.max(0, this.rest - dt); const use = it.use && !this.wasUse, attack = it.attack && !this.wasAttack; this.wasUse = it.use; this.wasAttack = it.attack;
     const s = this.net.state, me = s.entities.get(s.me), down = !me || (me.state & 2) !== 0;
-    if (down || h.hop >= 0) { this.set('none'); this.hitIn = -1; this.hold = 0; } else this.scan(h, eyes, world);
+    if (down || h.hop >= 0) { this.set('none'); this.hitIn = -1; this.hold = 0; } else this.scan(h, eyes, world, poses);
     if (this.hitIn >= 0 && (this.hitIn -= dt) < 0) { this.hitIn = -1; this.land(eyes); }
     this.hint.progress = 0;
     if (this.hold > 0) {
@@ -57,7 +58,7 @@ export class Reach {
   }
   private set(d: Deed, seen: Seen | null = null, obj = -1): void { this.deed = d; this.seen = seen; this.obj = obj; }
 
-  private scan(h: Hero, eyes: Eyes, world: World): void {
+  private scan(h: Hero, eyes: Eyes, world: World, poses: readonly Pose[]): void {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list, me = this.net.state.me; let best = 1e9; this.set('none'); this.low = false;
     for (let i = 0; i < list.length; i++) {
       const v = list[i]!; if (v.id === me || v.d2 > 16) continue;
@@ -69,6 +70,14 @@ export class Reach {
       const x = v.x - o.x, y = v.y + up - o.y, z = v.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0.05 || t > REACH + size) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
       const score = off / lim + t * 0.12 - (deed === 'revive' ? 2 : 0); if (score < best) { best = score; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); }
+    }
+    // Рычаги есть в самом вагоне: если сервер не завёл их существами, берём место из данных.
+    const fit = car(h.frame)?.fittings, pose = poses[h.frame];
+    if (fit && pose) for (let i = 0; i < fit.length; i++) {
+      const q = fit[i]!; if (!BARE.has(q.id) || this.beings.has(q.id)) continue;
+      toWorld(pose, q.at[0], q.at[1], q.at[2], this.p); const x = this.p.x - o.x, y = this.p.y - o.y, z = this.p.z - o.z, t = x * d.x + y * d.y + z * d.z, size = SIZE[q.id] ?? 0.3; if (t < 0.05 || t > REACH + size) continue;
+      const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
+      const score = off / lim + t * 0.12; if (score < best) { best = score; this.set(DEED[q.id]!); this.spot.set(this.p.x, this.p.y, this.p.z); }
     }
     if (h.frame === 0) {
       const l = Math.hypot(d.x, d.z);
@@ -122,7 +131,7 @@ export class Reach {
       case 'pick': case 'stoke': if (this.low) return; t.deed = d; t.seen = v; t.obj = -1; t.pos.copy(this.spot); h.play(d === 'stoke' ? Anim.stoke : Anim.gather, d === 'stoke' ? 0.6 : 0.4, 0.5); this.rest = d === 'stoke' ? 0.6 : 0.35; this.hitIn = d === 'stoke' ? 0.32 : 0.14; return;
       default: break;
     }
-    const a = this.clean(d === 'radio' ? Do.talk : d === 'throttle' ? Do.throttle : d === 'brake' ? Do.brake : d === 'whistle' ? Do.whistle : d === 'door' ? Do.door : Do.use); a.id = v!.id;
+    const a = this.clean(d === 'radio' ? Do.talk : d === 'throttle' ? Do.throttle : d === 'brake' ? Do.brake : d === 'whistle' ? Do.whistle : d === 'door' ? Do.door : Do.use); a.id = v?.id;
     if (d === 'throttle') a.n = s.train.throttle === 0 ? 100 : 0; if (d === 'brake') a.n = s.train.brake < 50 ? 100 : 0;
     this.net.act(a); h.play(d === 'throttle' || d === 'brake' || d === 'whistle' ? Anim.pull : Anim.gather, 0.35, 0.8); this.rest = 0.35; t.deed = d; t.seen = v; t.pos.copy(this.spot); this.onTouch?.(t);
   }
@@ -130,7 +139,7 @@ export class Reach {
   private land(eyes: Eyes): void {
     const t = this.touch;
     if (t.obj >= 0) { const a = this.clean(Do.work); a.obj = t.obj; this.net.act(a); }
-    else if (t.seen && this.beings.map.has(t.seen.id)) { const a = this.clean(t.deed === 'stoke' ? Do.stoke : Do.pick); a.id = t.seen.id; this.net.act(a); } else return;
+    else if (t.seen && this.beings.map.has(t.seen.id)) { const a = this.clean(t.deed === 'stoke' ? Do.stoke : Do.pick); a.id = t.seen.id; this.net.act(a); } else if (t.deed === 'stoke') this.net.act(this.clean(Do.stoke)); else return;
     t.dir.copy(eyes.dir); if (t.obj >= 0) t.pos.addScaledVector(t.dir, -0.25); this.onTouch?.(t);
   }
 }
