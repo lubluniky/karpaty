@@ -110,7 +110,7 @@ export class Lighting {
       l.intensity = s.power; l.position.copy(s.pos); l.distance = Math.max(0.1, s.range); l.color.setHex(s.color); l.decay = s.baked ? -POINT_DECAY : POINT_DECAY; l.updateMatrixWorld();
     }
     this.placeRooms(dt, eye);
-    this.shade.setRGB(1 - 0.48 * this.clear, 1 - 0.36 * this.clear, 1 - 0.18 * this.clear); fogU.uFogA.value.copy(shared.uFogLow.value).multiply(this.shade); fogU.uFogB.value.copy(shared.uFogHigh.value).multiply(this.shade);
+    this.shade.setRGB(1 - 0.66 * this.clear, 1 - 0.4 * this.clear, 1 - 0.18 * this.clear); fogU.uFogA.value.copy(shared.uFogLow.value).multiply(this.shade); fogU.uFogB.value.copy(shared.uFogHigh.value).multiply(this.shade);
     fogU.uBeamGlow.value.x = mood.beams;
     const b = shared.uBake.value, B = litU.uBakeLight.value;
     B[0]!.copy(LAMP).multiplyScalar(b.x); B[1]!.copy(mood.moon).multiplyScalar(b.y * m.w * flash); B[2]!.copy(FIRE).multiplyScalar(b.z);
@@ -144,7 +144,17 @@ export class Lighting {
       if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; fogU.uFogRoom.value.copy(M); }
     }
     fogU.uBeamGlow.value.y = home ? 1 : 0;
-    litU.uRoomInfo.value.x = count;
+    const info = litU.uRoomInfo.value; info.x = count;
+    // Своя для помещения — лампа с parent в его коробке и в 0,3 м от неё. Лампа без parent принадлежит миру, даже если поезд едет сквозь неё.
+    for (let i = 0; i < 3; i++) {
+      const own = this.lampPick.slots[i]!.src; let out = 1;
+      if (!own) continue;
+      for (let k = 0; own.l.parent && k < count; k++) {
+        const r = best[k]!; v.copy(this.lamps[i]!.position).applyMatrix4(litU.uRoom.value[k]!);
+        if (Math.abs(v.x) < 1 + 0.6 / (r.max.x - r.min.x) && Math.abs(v.y) < 1 + 0.6 / (r.max.y - r.min.y) && Math.abs(v.z) < 1 + 0.6 / (r.max.z - r.min.z)) { out = 0; break; }
+      }
+      info.setComponent(i + 1, out);
+    }
     // Отражения меняются в миг, когда блики притушены.
     const want = home?.env ?? this.outside;
     if (want && want !== this.env) { this.envDip = Math.max(0, this.envDip - dt * 6); if (this.envDip === 0 || dt === 0 || !this.env) { this.env = want; for (const s of this.shiny.keys()) s.envMap = want; } }

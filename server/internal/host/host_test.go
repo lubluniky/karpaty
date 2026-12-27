@@ -127,6 +127,8 @@ func TestSilence(t *testing.T) {
 	a, b := dial(t, addr, "", "Один", 0), dial(t, addr, "", "Дві", 1)
 	defer a.Close()
 	until(t, "both in", b, func() bool { return len(b.Mates) == 2 && b.Mates[0].Online })
+	a.Send(&proto.Act{Do: proto.DoReady})
+	b.Send(&proto.Act{Do: proto.DoReady})
 	from := time.Now()
 	for b.Mu.Lock(); b.Mates[0].Online && time.Since(from) < 3*time.Second; b.Mu.Lock() {
 		b.Mu.Unlock()
@@ -173,5 +175,37 @@ func TestStrangers(t *testing.T) {
 	}
 	if r, _ := http.Get("http://" + addr + "/../../etc/passwd"); r.StatusCode != 404 {
 		t.Errorf("a way out of the files: %d", r.StatusCode)
+	}
+}
+
+// A page that loads is busy and says nothing: it is waited for. Who has seen the game is not.
+func TestLoadingIsWaitedFor(t *testing.T) {
+	defer func(a, b time.Duration) { idle, loads = a, b }(idle, loads)
+	idle, loads = 700*time.Millisecond, 6*time.Second // a tenth of the real ones
+	addr, stop := start(t, "", 0)
+	defer stop()
+	a, b := dial(t, addr, "", "Один", 0), dial(t, addr, "", "Дві", 1)
+	defer a.Close()
+	defer b.Close()
+	until(t, "in", a, func() bool { return a.Me != 0 && len(a.Mates) == 2 })
+	until(t, "in", b, func() bool { return b.Me != 0 })
+	from := time.Now()
+	time.Sleep(2 * time.Second)
+	a.Mu.Lock()
+	err, tick := a.Err, a.Tick
+	a.Mu.Unlock()
+	if err != nil {
+		t.Fatalf("thrown out while loading: %v", err)
+	}
+	a.Send(&proto.Act{Do: proto.DoReady})
+	until(t, "the game goes on", a, func() bool { return a.Err == nil && a.Tick > tick+10 })
+	seen := time.Now()
+	until(t, "silent after ready: gone", a, func() bool { return a.Err != nil })
+	if d := time.Since(seen); d > 3*time.Second {
+		t.Errorf("held for %v after ready", d)
+	}
+	until(t, "loads for ever: gone", b, func() bool { return b.Err != nil })
+	if d := time.Since(from); d < loads-time.Second || d > loads+4*time.Second {
+		t.Errorf("one who never loads was held for %v", d)
 	}
 }
