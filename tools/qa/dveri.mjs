@@ -28,12 +28,14 @@ const go = async () => {
     for (let k = 0; k < 20; k++) await frame(); const me = s.entities.get(s.me); if (me.frame) bad.push(`сервер считает, что герой ${me.frame} в вагоне`); hp = me.hp;
     const q = s.frames[1], c = Math.cos(q.yaw), w = Math.sin(q.yaw), gx = q.x + side * c - 2 * w, gz = q.z - side * w - 2 * c; const t2 = await hold(() => Math.atan2(gx - h.x, gz - h.z), 4000, () => h.frame === 1 && h.hop < 0); if (h.frame !== 1) bad.push(`назад в дверь ${side} не поднялся`); else ins.push(t2);
   }
-  const m = z.game.beings.mate?.e; return { outs, ins, hp, n, bad, back, worst, mate: m && [m.frame, +m.x.toFixed(2), +m.z.toFixed(2)] };
+  // Машинист у котла шагает вбок к рации, тормозу и топке: на насыпь не роняет.
+  let fell = 0; for (let i = 0; i < 20; i++) { const [name, x, y] = [['рация', -0.86, -1.2], ['тормоз', 0.72, -1.31], ['топка', 0, -1.05]][i % 3], from = [[0, -1.63], [0.27, -1.63], [-0.3, -1.63], [0.3, -1.66]][i % 4], run = i % 2 > 0; await to(1, 0, -1.9); await to(1, ...from); if (run) key('ShiftLeft', true); await hold(Math.atan2(x - h.x, y - h.z), 1200, () => !h.frame); if (run) key('ShiftLeft', false); if (!h.frame) { fell++; bad.push(`от котла к «${name}» из ${from}${run ? ' бегом' : ''}: вышел на насыпь`); break; } }
+  const m = z.game.beings.mate?.e; return { fell, outs, ins, hp, n, bad, back, worst, mate: m && [m.frame, +m.x.toFixed(2), +m.z.toFixed(2)] };
 };
 let code = 0;
 await Promise.all([0, 1].map(async (who) => {
   const save = join(dir, `${who}.json`), j = JSON.parse(readFileSync(first, 'utf8')); for (const p of j.players) Object.assign(p, p.Hero === who ? { Frame: 1, X: 0, Y: 1.05, Z: -2 } : { Frame: 1, X: -0.6, Y: 1.05, Z: -1.65 }); writeFileSync(save, JSON.stringify(j));
   const down = host(save, PORT + 1 + who); await wait(1500); const pages = await Promise.all([0, 1].map((n) => open(PORT + 1 + who, n))), r = await pages[who].evaluate(go), errs = pages.flatMap((p) => p.bad);
-  if (r.bad.length || errs.length || !r.mate || Math.max(...r.outs) > 3) code = 1; console.log(`${r.bad.length || errs.length || !r.mate ? 'ПЛОХО ' : 'хорошо'} герой ${who}: проходов ${r.n}, застрял ${r.bad.length}, самый долгий ${r.worst.toFixed(2)} с; ногами на землю ${r.outs.length} из 20, до ${Math.max(...r.outs).toFixed(2)} с, назад ${r.ins.length}, до ${Math.max(...r.ins).toFixed(2)} с, здоровье ${r.hp}; сервер возвращал ${r.back}, второй стоит ${r.mate} ${errs.slice(0, 2).join('; ')}`); for (const q of r.bad) console.log('   ' + q); await down();
+  if (r.bad.length || errs.length || !r.mate || Math.max(...r.outs) > 3) code = 1; console.log(`${r.bad.length || errs.length || !r.mate ? 'ПЛОХО ' : 'хорошо'} герой ${who}: проходов ${r.n}, застрял ${r.bad.length}, самый долгий ${r.worst.toFixed(2)} с; ногами на землю ${r.outs.length} из 20, до ${Math.max(...r.outs).toFixed(2)} с, назад ${r.ins.length}, до ${Math.max(...r.ins).toFixed(2)} с, здоровье ${r.hp}; от котла вбок 20, сошёл ${r.fell}; сервер возвращал ${r.back}, второй стоит ${r.mate} ${errs.slice(0, 2).join('; ')}`); for (const q of r.bad) console.log('   ' + q); await down();
 }));
 await browser.close(); process.exit(code);

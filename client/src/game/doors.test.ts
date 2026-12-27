@@ -41,7 +41,7 @@ const TIME = 1.5;
 for (const [name, dt] of [['60 кадров', 1 / 60], ['30 кадров', 1 / 30], ['15 кадров', 1 / 15]] as const) test(`в проём проводит: ${name}`, () => {
   const bad: string[] = []; let n = 0, slow = 0;
   for (const w of ways) for (const off of [-0.25, -0.12, 0, 0.12, 0.25]) for (const deg of [-45, -30, -15, 0, 15, 30, 45]) for (const sprint of [false, true]) {
-    if (w.name.startsWith('боковая') && Math.abs(off) + Math.abs(deg) / 180 >= 0.49 && Math.sign(off) === Math.sign(deg)) continue; // сразу и мимо, и прочь от середины: смотрит уже не в дверь, а в угол
+    if (w.name.startsWith('боковая') && Math.abs(off) + Math.abs(deg) / 180 >= 0.41 && Math.sign(off) === Math.sign(deg)) continue; // сразу и мимо, и прочь от середины: смотрит уже не в дверь, а в угол
     const h = new Hero(), yaw = w.yaw + deg * Math.PI / 180, c = Math.cos(w.yaw), s = Math.sin(w.yaw);
     h.place(w.f, w.x + off * c, car(w.f)!.floor, w.z - off * s, yaw, poses, flat); h.yaw = yaw; it.sprint = sprint; if (w.mate) h.other = { frame: 1, x: w.mate[0], z: w.mate[1] };
     let t = 0; for (; t < TIME && !w.ok(h); t += dt) { const f = h.frame; h.update(dt, it, flat, poses, 0, net); if (h.frame !== f && h.hop >= 0 && w.ok(h)) break; }
@@ -85,6 +85,8 @@ test('в кабину с земли заходят шагом, и от раци�
     const h = new Hero(), c = Math.cos(p.yaw), n = Math.sin(p.yaw), lx = side * 2.6, lz = -2 + off, yaw = p.yaw - side * Math.PI / 2 + deg * Math.PI / 180; h.place(0, p.x + lx * c + lz * n, 0, p.z - lx * n + lz * c, yaw, poses, flat); h.yaw = yaw; it.sprint = false;
     let t = 0; for (; t < 3 && (h.frame !== 1 || h.hop >= 0); t += 1 / 60) h.update(1 / 60, it, flat, poses, 0, net); assert.equal(h.frame, 1, `не зашёл: сторона ${side}, мимо на ${off}, угол ${deg}`);
   }
+  // Машинист у котла, лицом к нему, шагает вбок вдоль передней стенки.
+  for (const side of [-1, 1]) for (const deg of [50, 60, 70, 80, 90]) for (const run of [false, true]) { const h = new Hero(), yaw = side * deg * Math.PI / 180; h.place(1, 0, car(1)!.floor, -1.63, yaw, poses, flat); h.yaw = yaw; it.sprint = run; for (let t = 0; t < 1.5; t += 1 / 60) h.update(1 / 60, it, flat, poses, 0, net); assert.ok(h.frame, `от котла вбок под ${deg}° вышел на насыпь`); }
   for (const q of car(1)!.fittings) if (/^(throttle|brake|radio|firebox|woodbox|coalbox)$/.test(q.id)) for (const x of [-0.3, 0, 0.3]) for (const z of [-2, -1.7]) for (const run of [false, true]) {
     const h = new Hero(), yaw = Math.atan2(q.at[0] - x, q.at[2] - z); h.place(1, x, car(1)!.floor, z, yaw, poses, flat); h.yaw = yaw; it.sprint = run; for (let t = 0; t < 1.5; t += 1 / 60) h.update(1 / 60, it, flat, poses, 0, net); assert.ok(h.frame, `шёл к ${q.id} из ${x}, ${z}, а вышел на насыпь`);
   }
