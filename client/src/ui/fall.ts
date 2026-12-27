@@ -1,6 +1,7 @@
 /** Экран упавшего: кто идёт, далеко ли, сколько ждать и что можно самому. Всё остальное на это время гаснет. */
 import type { Net, NetEntity } from '../net/types.ts';
 import { DOWN as RULE } from '../game/data.ts';
+import { nameOf } from './who.ts';
 import { el, Flag, Num, Txt } from './dom.ts';
 import { t } from './i18n.ts';
 import { DOWN } from './gate.ts';
@@ -13,7 +14,7 @@ export function createFall(hud: Element, net: Net): Fall {
   const write = (me: NetEntity) => {
     const m = s.mates.find((x) => x.id !== s.me && x.online), o = m ? s.entities.get(m.id) : undefined;
     if (!m || !o) { big.set(t('ui.fall.alone')); where.set(t('ui.fall.alone.more')); can.set(''); return; }
-    const name = m.name, n = Math.round(Math.hypot(o.wx - me.wx, o.wz - me.wz)), left = Math.max(0, Math.ceil(RULE.wakeAt - lie)), up = (o.state & DOWN) === 0;
+    const name = nameOf(m), n = Math.round(Math.hypot(o.wx - me.wx, o.wz - me.wz)), left = Math.max(0, Math.ceil(RULE.wakeAt - lie)), up = (o.state & DOWN) === 0;
     big.set(t(!up ? 'ui.fall.both' : (me.state & HELD) !== 0 ? 'ui.fall.held' : o.target === me.id && n < 4 ? 'ui.fall.lift' : 'ui.fall.comes', { name }));
     where.set(up ? t('ui.fall.where', { name, n, left }) : t('ui.fall.both.more')); can.set(up ? t('ui.fall.can') : '');
   };

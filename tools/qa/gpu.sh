@@ -4,13 +4,14 @@
 #   tools/qa/gpu.sh cabin "sandbox/wagon.html|wagon.png|--dpr 2" "sandbox/wagon.html|wagon-phone.png|--size 912x420 --dpr 1.75 --stats"
 # Правки уезжают на карту вместе с незакоммиченными, там же собирается dist, снимки идут по четыре сразу (у карты всего 27 ядер на всех, рядом запекают) и ложатся в out/. Очереди сервера нет.
 # Вместо снимка можно любую команду: tools/qa/gpu.sh cabin --run 'node tools/qa/walk.mjs --out out'
+# CLEAN=1 перед командой — вторая машина (RTX 4090, ID в gpu-clean.id): там только то, где важно чистое время (слепые проходы, замеры скорости). Её нет — пойдёт на общую.
 # Карту не поднимаем и не гасим. Её ID лежит в ~/ensemble-work/karpaty.shots/gpu.id; карты нет — снимай через builder, как в шапке tools/shot.mjs.
 set -euo pipefail
 [ "$(df -g / | awk 'END{print $4}')" -ge 20 ] || { echo "на диске меньше 20 ГБ: не начинаю. Убери своё лишнее и скажи forge-lead"; exit 8; }
 N=${1:?имя}; shift; [[ "$N" =~ ^[a-z0-9-]+$ ]] || { echo "имя: латиница, цифры, дефис"; exit 2; }
 [ $# -gt 0 ] || { echo "нечего снимать, пример в шапке $0"; exit 2; }
 HERE=$(cd "$(dirname "$0")/.." && pwd); cd "$(git rev-parse --show-toplevel)"
-ID=$(cat ~/ensemble-work/karpaty.shots/gpu.id 2>/dev/null || true); F="$HOME/.config/builder/gpu/$ID.conf"
+D=~/ensemble-work/karpaty.shots; ID=$([ -n "${CLEAN:-}" ] && cat $D/gpu-clean.id 2>/dev/null || cat $D/gpu.id 2>/dev/null || true); F="$HOME/.config/builder/gpu/$ID.conf"
 [ -n "$ID" ] && [ -f "$F" ] || { echo "карты сейчас нет: снимай через builder или спроси лида montage"; exit 3; }
 S=(ssh -o BatchMode=yes -o ConnectTimeout=15 -F "$F" "$ID"); R=/root/shots/w/$N
 # Ключи и личное (письмо владельца) на карту не едут.
@@ -33,6 +34,8 @@ export PATH=/root/shots/node/bin:/root/shots/go/bin:\$PATH GOPATH=/root/shots/go
 ( flock 9; cd /root/shots
   [ -f ok1 ] || { mkdir -p node; V=\$(curl -sfL https://nodejs.org/dist/latest-v24.x/ | grep -o 'node-v24[0-9.]*-linux-x64.tar.xz' | head -1); curl -sfL https://nodejs.org/dist/latest-v24.x/\$V | tar xJ -C node --strip-components 1
     npm init -y >/dev/null; npm i --silent --no-audit --no-fund playwright@1.66.1; npx playwright install --with-deps chromium >inst.log 2>&1; touch ok1; }
+  # Без libEGL Chromium молча рисует процессором: 12 ядер на страницу, карта стоит.
+  ldconfig -p | grep -q libEGL.so.1 && ldconfig -p | grep -q libGLESv2.so.2 || { apt-get update -qq && apt-get install -y -qq libegl1 libgles2; } >egl.log 2>&1
   [ -x go/bin/go ] || curl -sfL https://go.dev/dl/\$(curl -sfL 'https://go.dev/VERSION?m=text' | head -1).linux-amd64.tar.gz | tar xz
 ) 9>/root/shots/.lock
 cd $R; H=\$(sha1sum package-lock.json | cut -c1-12); M=/root/shots/nm-\$H
