@@ -20,13 +20,15 @@ export interface Seen {
   root: Object3D | null; actor: ActorView | null; partner: PartnerView | null; prop: PropView | null; lamp: Lamp | null; lampNo: number;
   frame: number; /** место в мире: подошвы или середина вещи */ x: number; y: number; z: number;
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
-  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** насколько рисунок сдвинут от места по правилам, метры мира: вплотную к глазам никого не рисуем */ sx: number; sz: number; apart: Apart | null; near?: boolean; /** куда повёрнут рисунок: убитый падает, как стоял */ face?: number; head: (Object3D | undefined)[] | null; /** напарник: 0 мужская фигура, 1 женская */ fig: number; /** Мавка: с виду напарник. */ readonly sham: boolean; /** под каким именем фигура ждёт следующего выхода */ key: string;
+  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** насколько рисунок сдвинут от места по правилам, метры мира: вплотную к глазам никого не рисуем */ sx: number; sz: number; apart: Apart | null; near?: boolean; /** 0–1: стоит над сидящим, и отступ от глаз ему не нужен */ rest?: number; /** куда повёрнут рисунок: убитый падает, как стоял */ face?: number; head: (Object3D | undefined)[] | null; /** напарник: 0 мужская фигура, 1 женская */ fig: number; /** Мавка: с виду напарник. */ readonly sham: boolean; /** под каким именем фигура ждёт следующего выхода */ key: string;
 }
 const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки входит 60 поленьев: 6 мест по 10
 /** Порожняк: не ходит, а едет по рельсам составом. */
 const DEAD = 'deadtrain';
 /** Взгляд и поворот этих ведёт сервер, и в них смысл: смотрят на Target, а не в камеру. Вплотную их отодвигаем, как напарника, но не поворачиваем. */
 const LED = new Set(['controller', 'switchman', 'vira', 'loner']);
+/** State Контролера: идёт или уходит (server/internal/rules/ch3.go: ctlWalks, ctlLeaves). */
+const STRIDES = 2 | 16;
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
 const LAY: Record<string, readonly [number, number, number?]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4], spare_lamp: [0, 1, 0.291] /* ноль у кольца: без подъёма лампа внутри ящика */, crank_broken: [-0.5, 1.8] /* из щебня торчит, в вагоне лежит: см. update */ };
 
@@ -168,7 +170,9 @@ export class Beings {
     // Лицо и руки прошлого кадра: в выпаде они впереди подошв.
     const l = Math.hypot(x - ex, z - ez); let lean = 0; if (l < 2) { if (!v.head?.[0]) v.head = LIMBS.map((n) => r.getObjectByName(n)); if (l > 0.05) for (let i = 0; i < 3; i++) { const b = v.head[i]; if (!b) continue; p.setFromMatrixPosition(b.matrixWorld).applyMatrix4(this.inv.copy(r.matrixWorld).invert()); if (free) p.applyAxisAngle(UP, e.yaw); lean = Math.max(lean, (free ? (p.x * (ex - x) + p.z * (ez - z)) / l : p.z) - (i ? REACH : 0)); } } // чужого разворачиваем лицом, поэтому его выпад всегда к глазам
     v.near = l < 2.2; this.f = e.frame; this.w = world; this.y = v.y; s.update(dt, ex, ez, x, z, e.yaw, lean, this.slide);
-    r.position.x += s.x; r.position.z += s.z; const push = Math.hypot(s.x, s.z); v.face = undefined; if (push < 1e-4) { v.sx = v.sz = 0; return; }
+    // Над сидящим он выше на метр: лицо в камеру не попадёт, а сдвинутый держится рукой за воздух вместо спинки. На ходу отступ нужен и тут, иначе он разворачивается сквозь глаза. Вес плавный: сели и встали — без прыжка.
+    if (v.name === 'controller') { const to = h.sit > 0.5 && (e.state & STRIDES) === 0 ? 1 : 0; v.rest = v.rest === undefined ? to : v.rest + (to - v.rest) * ease(6, dt); }
+    const part = 1 - (v.rest ?? 0); r.position.x += s.x * part; r.position.z += s.z * part; const push = Math.hypot(s.x, s.z); v.face = undefined; if (push < 1e-4) { v.sx = v.sz = 0; return; }
     if (!free) v.face = r.rotation.y += turn(r.rotation.y, Math.atan2(ex - r.position.x, ez - r.position.z)) * smooth(0, 0.3, push);
     p.copy(r.position); if (g) p.applyMatrix4(g.matrix); v.sx = p.x - v.x; v.sz = p.z - v.z;
   }
@@ -179,8 +183,8 @@ export class Beings {
     r.updateWorldMatrix(true, true); const p = this.p.setFromMatrixPosition(b.matrixWorld).applyMatrix4(this.inv.copy(r.matrixWorld).invert()), tall = Math.max(0.6, p.y), ahead = p.z; p.applyAxisAngle(UP, r.rotation.y).add(r.position);
     if (Math.abs(p.y - eye.y) > 0.9) return; let dx = p.x - eye.x, dz = p.z - eye.z, d = Math.hypot(dx, dz), ux = r.position.x - eye.x, uz = r.position.z - eye.z; const u = Math.hypot(ux, uz) || 1; ux /= u; uz /= u;
     // Сколько сдвинуть вдоль линии от глаз к подошвам, чтобы лицо вышло на круг FACE.
-    const need = (): number => { if (d >= FACE) return 0; const m = dx * ux + dz * uz; return -m + Math.sqrt(Math.max(0, m * m - d * d + FACE * FACE)); };
-    let k = need(); if (k < 0.005) return; const x = r.position.x, z = r.position.z; s.back(x, z, ux * k, uz * k, this.slide, this.to); const mx = this.to.x - x, mz = this.to.z - z;
+    const rest = v.rest ?? 0, need = (): number => { if (d >= FACE) return 0; const m = dx * ux + dz * uz; return (-m + Math.sqrt(Math.max(0, m * m - d * d + FACE * FACE))) * (1 - rest); };
+    let k = need(); if (k < 0.005) return; const x = r.position.x + s.x * rest, z = r.position.z + s.z * rest; s.back(x, z, ux * k, uz * k, this.slide, this.to); const mx = this.to.x - x, mz = this.to.z - z;
     r.position.x += mx; r.position.z += mz; v.sx += mx; v.sz += mz; dx += mx; dz += mz; d = Math.hypot(dx, dz); k = need(); // поворот вагона для прицела здесь не важен: сантиметры
     if (k <= 0.005) return; const tilt = Math.asin(Math.min(0.95, k / Math.hypot(tall, ahead)));
     r.quaternion.premultiply(this.bend.setFromAxisAngle(this.p.set(uz, 0, -ux), Math.min(v.partner || LED.has(v.name) ? 0.5 : 0.85, tilt))); // клоним прочь от глаз, куда бы он ни смотрел
