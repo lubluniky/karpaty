@@ -23,7 +23,8 @@ export interface Design {
   types: [name: string, r: number][];
   points: Record<string, { s: number; d?: number; yaw?: number; r?: number; rail?: boolean }>;
   things(b: Builder): void;
-  places: { id: string; s: number; d: number; yaw?: number }[];
+  /** flat — своё ровное пятно вместо того, что в файле места: например, под двор с забором. */
+  places: { id: string; s: number; d: number; yaw?: number; flat?: Place['flat'] }[];
 }
 export interface Thing { type: string; variant: number; x: number; z: number; yaw: number; scale: number }
 
@@ -45,11 +46,11 @@ export class Builder {
       const f = places[q.id]; if (!f) { console.log(`место ${q.id}: файла ещё нет, пропускаю`); continue; }
       const o = this.at(q.s, q.d), yaw = o.yaw + (q.yaw ?? 0), y = f.anchor === 'ground' ? this.raw(o.x, o.z) : o.y, c = Math.cos(yaw), n = Math.sin(yaw), W = (x: number, z: number) => ({ x: o.x + x * c + z * n, z: o.z + z * c - x * n });
       this.placed.push({ id: q.id, x: r3(o.x), y: r3(y), z: r3(o.z), yaw: r3(yaw) });
-      for (const e of f.flat ?? []) this.flats.push({ x: o.x, z: o.z, c, n, y: y + e.y, f: e });
+      for (const e of q.flat ?? f.flat ?? []) this.flats.push({ x: o.x, z: o.z, c, n, y: y + e.y, f: e });
       for (const e of f.clear ?? []) this.clears.push({ ...W(e.x, e.z), r: e.r });
       for (const e of f.walls ?? []) { const w = W(e.x, e.z); this.walls.push({ x: r3(w.x), z: r3(w.z), hx: e.hx, hz: e.hz, yaw: r3(e.yaw + yaw), y0: r3(y + e.y0), y1: r3(y + e.y1) }); }
       for (const e of f.floors ?? []) { const w = W((e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2); this.floors.push({ x: r3(w.x), z: r3(w.z), hx: r3((e.x1 - e.x0) / 2), hz: r3((e.z1 - e.z0) / 2), yaw: r3(yaw), y: r3(y + e.y), ...(e.y1 === undefined ? {} : { y1: r3(y + e.y1), axis: e.axis ?? 'z' }) }); }
-      for (const e of f.items ?? []) { const w = W(e.x, e.z); this.points[e.id] = { x: r3(w.x), z: r3(w.z), yaw: r3(e.yaw + yaw), r: 0.5, y: r3(y + e.y) } as Point; }
+      for (const e of f.items ?? []) { const w = W(e.x, e.z); this.points[this.points[e.id] ? `${q.id}_${e.id}` : e.id] = { x: r3(w.x), z: r3(w.z), yaw: r3(e.yaw + yaw), r: 0.5, y: r3(y + e.y) } as Point; }
       f.stands?.forEach((e, i) => { const w = W(e.x, e.z); this.points[`stand_${e.kind}_${q.id}_${i + 1}`] = { x: r3(w.x), z: r3(w.z), yaw: r3(e.yaw + yaw), r: 0.5 }; });
     }
   }
