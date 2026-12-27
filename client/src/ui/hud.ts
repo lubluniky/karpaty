@@ -52,7 +52,7 @@ export function createHud(parent: Element, net: Net): Hud {
   // Подпись живёт, пока кнопку не нажали, но не дольше NAMED секунд на экране: значок удара сам себя не объясняет.
   const names: { act: string; t: Txt; on: Flag; left: number }[] = [], pad = (act: string, ic: string) => { const b = el('div', `pad pad-${act}`, pads); b.dataset.act = act; b.append(icon(ic)); if (act !== 'use' && act !== 'pause') names.push({ act, t: new Txt(el('b', '', b)), on: new Flag(b, 'named'), left: NAMED }); return b; };
   const use = pad('use', 'pick'); pad('attack', 'attack'); pad('crouch', 'crouch'); pad('light', 'light'); pad('bag', 'bag'); pad('pause', 'pause'); const fTk = new Flag(pad('ticket', 'ticket'), 'has');
-  const aids = createAids(root, net), fall = createFall(root, net); const fUse = new Flag(use, 'on'), fUseD = new Flag(use, 'danger');
+  const aids = createAids(root, net), fall = createFall(root, net); const fUse = new Flag(use, 'on'), fUseD = new Flag(use, 'danger'), fUseOff = new Flag(use, 'off'); let hintPart: number | undefined;
 
   let peeked = false, hintKey = '', hintWhat: string | undefined, useIcon = 'pick', hurtK = 0, tRadio = 0, tNote = 0, tQuest = 0, qSeen = '', runK = 0, mx = NaN, my = NaN, gx = NaN, gy = NaN, mateVis = false, sayKey = '';
   const aim = createGoal(net); let age = 0, back = false, floor = 46, hintOf = '', hinted = false, tail = '', tip2 = '', hintUp = false;
@@ -84,10 +84,10 @@ export function createHud(parent: Element, net: Net): Hud {
     show(v) { root.hidden = !v; },
     action(a) {
       if (a && calling() && BUSY.has(a.key)) a = null; hinted = !!a;
-      fOn.set(!!a); fTip.set(!!a); fUse.set(!!a); fDanger.set(!!a?.danger); fUseD.set(!!a?.danger);
+      fOn.set(!!a); fTip.set(!!a); fUse.set(!!a); fDanger.set(!!a?.danger); fUseD.set(!!a?.danger); fUseOff.set(!!a?.off);
       if (!a) { vProg.set(100); return; }
       if (!peeked && aids.hasTicket && a.key.startsWith('act.door')) { peeked = true; h.toast(document.documentElement.dataset.input === 'keys' ? 'ui.ticket.peek.k' : 'ui.ticket.peek'); }
-      if (a.key !== hintKey || a.what !== hintWhat) { hintKey = a.key; hintWhat = a.what; const n = a.what ? t(a.what) : ''; tipT.set(n && n !== a.what ? `${t(a.key)}: ${n[0]!.toLowerCase()}${n.slice(1)}` : t(a.key)); }
+      if (a.key !== hintKey || a.what !== hintWhat || a.percent !== hintPart) { hintKey = a.key; hintWhat = a.what; hintPart = a.percent; const n = a.what ? t(a.what) : ''; tipT.set(n && n !== a.what ? `${t(a.key)}: ${n[0]!.toLowerCase()}${n.slice(1)}` : a.percent === undefined ? t(a.key) : `${t(a.key)} ${a.percent} %`); }
       keyT.set(a.danger ? '●' : 'E');
       if (a.icon !== useIcon) { useIcon = a.icon; use.replaceChildren(icon(a.icon)); }
       vProg.set(100 - 100 * a.progress);

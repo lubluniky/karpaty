@@ -72,6 +72,8 @@ type air struct {
 	Alone  float32 // seconds one of them sits alone in the cab
 	Apart  float32
 	Halves int
+	Figure float64 // when somebody stood behind a window
+	Third  float64 // and one more was in the glass
 }
 
 // spoken is one line as it went out: for tests and the log.
@@ -336,6 +338,7 @@ func (r *Rules) listen(dt float32) {
 	if !fight && now > a.Free+1 {
 		r.sounds()
 		r.figures()
+		r.thirds()
 	}
 }
 

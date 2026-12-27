@@ -74,6 +74,8 @@ export class NetClient implements Net {
   private lastMove = { frame: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, anim: 0, at: 0, sent: false };
   private pending = false;
   private pinged = 0;
+  /** Когда сторож смотрел в прошлый раз и когда сами очнулись от долгой работы. */
+  private looked = 0; private woke = 0;
   private on_: Record<string, Set<Listener>> = {};
 
   /** Без адреса — тот же хост, что отдал страницу. */
@@ -172,11 +174,14 @@ export class NetClient implements Net {
   private watch(): void {
     if (!this.wanted) return;
     const now = performance.now();
+    // Поток был занят, например разбирал модели: молчали мы, а не хост, его письма ещё в очереди. Терпение считаем заново.
+    if (now - this.looked > 1000) this.woke = now;
+    this.looked = now;
     if (!this.ws) { if (this.retryAt && now >= this.retryAt) this.open(); return; }
     // Хост шлёт снимок каждые 50 мс. Тишина — мёртвая связь, которую Safari ещё не заметил.
     // Свёрнутая страница молчит: по молчанию хост за две секунды понимает, что человека нет, и бережёт героя.
     if (typeof document !== 'undefined' && document.hidden) return;
-    if (now - this.heard > 4000) this.again();
+    if (now - Math.max(this.heard, this.woke) > 4000) this.again();
     else if (this.state.link === 'open' && now - this.pinged > 450) {
       this.pinged = now;
       this.w.reset();

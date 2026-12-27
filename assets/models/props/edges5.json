@@ -1,0 +1,16 @@
+{
+ "id": "edges5",
+ "layers": "train",
+ "tris": {
+  "glass.tw_1": 12
+ },
+ "lights": [],
+ "mv": {},
+ "cut": {
+  "glass.tw": {
+   "map": "props/ticket_wall-paper",
+   "rough": 0.92,
+   "color": 11050898
+  }
+ }
+}
