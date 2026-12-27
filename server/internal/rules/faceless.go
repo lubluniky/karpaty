@@ -65,6 +65,7 @@ type Mon struct {
 	Fx, Fz     float32
 	Around     float32 // seconds it still goes round, the light stops them
 	Fling      bool    // a door was opened behind its back: out at once
+	Known      uint8   // the heroes who have seen or heard it, a bit for each
 
 	ring   bool    // only goes round the prey: there are enough of others
 	shown  bool    // the light was on it
@@ -188,7 +189,8 @@ func (r *Rules) scare(x, z, dist, sec float32) {
 // sight is who sees a monster now.
 type sight struct {
 	lit  bool
-	eyes int // how many look its way
+	eyes int   // how many look its way
+	who  uint8 // and which of them, a bit for each hero
 	by   *game.Player
 	far  float32
 }
@@ -213,6 +215,7 @@ func (r *Rules) watched(e *game.Entity) (s sight) {
 			continue
 		}
 		s.eyes++
+		s.who |= 1 << (p.Hero & 1)
 		if i < len(r.beams) && r.beams[i].on && d <= r.beams[i].reach && c >= r.beams[i].cone2 && (!s.lit || d < s.far) {
 			s.lit, s.by, s.far = true, p, d
 		}
@@ -393,6 +396,7 @@ func (r *Rules) monsters(dt float32) {
 			continue
 		}
 		s := r.watched(e)
+		m.Known |= s.who
 		switch m.Mode {
 		case modeWatch:
 			r.count.watchers++
@@ -475,6 +479,12 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 		if n := mon(o); o != e && n.Wind > 0 && n.Prey == p.ID && n.Mode != modeHang {
 			return false
 		}
+	}
+	if bit := uint8(1) << (p.Hero & 1); m.Known&bit == 0 { // nobody is struck by one they do not know of
+		m.Known |= bit
+		m.Cool = r.d.Passenger.Hint
+		r.emit(ev{what: proto.WhatWhisper, src: e.ID, dst: p.ID, at: e})
+		return false
 	}
 	m.Prey, m.Wind = p.ID, d.Windup
 	if r.turn(p.Entity, e.WX, e.WZ) > 1.2 {

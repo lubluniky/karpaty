@@ -35,7 +35,7 @@ export class Rig {
   run(): void { this.host = spawn(this.bin, ['-quiet', '-demo', String(this.monsters), '-addr', `127.0.0.1:${this.at}`, '-save', join(this.dir_, `${this.name}.json`)], { stdio: 'ignore' }); }
   async start(monsters = 5): Promise<void> {
     this.at = await port(); this.monsters = monsters; this.run();
-    for (let i = 0; ; i++) { try { await fetch(`http://127.0.0.1:${this.at}/stats`); break; } catch { if (i > 200) throw new Error('хост не встал'); await sleep(25); } }
+    for (let i = 0; ; i++) { const s = await fetch(`http://127.0.0.1:${this.at}/stats`).then((r) => r.json() as Promise<{ pid?: number }>, () => null); if (s) { if (s.pid !== this.host.pid) throw new Error(`порт ${this.at} занят чужим сервером, pid ${s.pid}`); break; } if (i > 200) throw new Error('хост не встал'); await sleep(25); }
     this.pa = new Proxy(this.at); this.pb = new Proxy(this.at);
     this.a = new NetClient(`ws://127.0.0.1:${await this.pa.listen()}/ws`); this.b = new NetClient(`ws://127.0.0.1:${await this.pb.listen()}/ws`);
     for (const c of [this.a, this.b]) c.setWorld(f.Rail, f.Cars, () => 0);

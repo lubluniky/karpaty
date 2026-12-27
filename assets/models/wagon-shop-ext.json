@@ -2,7 +2,7 @@
  "id": "wagon-shop-ext",
  "layers": "train",
  "tris": {
-  "static": 19776,
+  "static": 19520,
   "mv.handbrake": 426,
   "mv.wheel_1": 1112,
   "mv.wheel_2": 1112,
@@ -30,12 +30,12 @@
   }
  },
  "scale": [
-  0.009,
-  0.8789,
+  0.0089,
+  0.879,
   0.0001
  ],
  "bytes": {
-  ".glb": 314512,
-  "-lm.ktx2": 627578
+  ".glb": 310988,
+  "-lm.ktx2": 631105
  }
 }

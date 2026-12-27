@@ -8,6 +8,7 @@ import type { ActorView, Art, Lod, MonsterView, PartnerView, PropView } from './
 import { BUILDS } from './data.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
+import { ease } from './math.ts';
 import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
@@ -17,7 +18,7 @@ export interface Seen {
   root: Object3D | null; actor: ActorView | null; partner: PartnerView | null; prop: PropView | null; lamp: Lamp | null; lampNo: number;
   frame: number; /** место в мире: подошвы или середина вещи */ x: number; y: number; z: number;
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
-  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
+  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; /** Для лежачего: где был в прошлом кадре и лёг ли уже. */ lx: number; lz: number; lies: boolean; d2: number; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
 }
 const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки входит 60 поленьев: 6 мест по 10
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
@@ -51,13 +52,14 @@ export class Beings {
 
   private add(e: NetEntity): void {
     const old = this.map.get(e.id); if (old) { if (old.e === e) return; this.drop(old); }
-    const v: Seen = { id: e.id, e, name: e.typeName, kind: e.kind, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, d2: 1e9, fig: 0 };
+    const v: Seen = { id: e.id, e, name: e.typeName, kind: e.kind, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, lx: e.x, lz: e.z, lies: false, d2: 1e9, fig: 0 };
     if (e.kind === Kind.player) {
-      if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.root = v.partner.root; v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; }
+      if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.root = v.partner.root; v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; v.lamp.hand = true; }
     } else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; (v.actor as MonsterView).setLook?.(e.id); }
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
       if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? e.z < -0.5 ? 1 : 0 : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff9a52; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
+    } else if (e.typeName === 'note' && e.frame === 1) { // пам'ятка кочегару: читают сам плакат на стене кабины (cab-print), второй листок рядом висел в воздухе
     } else { // value — это счёт, процент распила или положение, но не вариант модели; hp −1: поломку увидит и тот, кто вошёл позже
       v.prop = this.art.createProp(e.typeName); v.root = v.prop.root; v.hp = -1; const q = LAY[e.typeName]; if (q) { const o = new Group(); o.add(v.root); v.root.rotation.x = q[0]; v.root.scale.setScalar(q[1]); v.root = o; } }
     if (v.root) { v.root.rotation.order = 'YXZ'; v.root.visible = true; v.root.scale.setScalar(1); }
@@ -92,13 +94,13 @@ export class Beings {
       if (r) {
         if (v.frame !== e.frame) { v.frame = e.frame; (g ?? this.engine.world).add(r); }
         if (g) r.position.set(e.x, e.y, e.z); else r.position.set(v.x, v.y, v.z);
-        r.rotation.y = e.yaw;
+        r.rotation.y = v.partner && (e.state & 2) !== 0 ? this.dragged(v, dt) : e.yaw; if (v.partner) { v.lx = e.x; v.lz = e.z; }
       }
       if (v.actor) {
         const lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, a = e.anim & 127, seq = e.anim | e.animSeq << 8;
-        if (seq !== v.anim) { if (v.anim >= 0 && (v.anim & 127) === a) v.actor.setState(Anim.idle, 0); v.anim = seq; }
+        const first = v.anim < 0; if (seq !== v.anim) { if (v.anim >= 0 && (v.anim & 127) === a) v.actor.setState(Anim.idle, 0); v.anim = seq; }
         if (!v.partner) { const m = v.actor as MonsterView; m.setCase?.((e.state & CASE) !== 0); m.mark?.(e.state, e.value); }
-        v.actor.setState(a, e.speed); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
+        v.actor.setState(a, e.speed); if (first && a === Anim.down) v.actor.settle?.(); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
         const every = v.partner || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; }
         v.way += e.speed * dt; const foot = Math.floor(v.way / (e.speed > 4 ? 1.35 : 0.8)); if (foot !== v.foot) { v.foot = foot; if (far < 26) this.onFoot?.(v, e.speed > 4); }
         if (!v.partner && far < 30) { const m = v.actor as MonsterView; if (m.look) { if (a === Anim.die) m.look(null); else { this.p.set(cam.x, cam.y, cam.z); if (g) this.p.applyMatrix4(this.inv.copy(g.matrix).invert()); this.p.sub(v.root!.position).applyAxisAngle(UP, -e.yaw); m.look(this.p); } } }
@@ -118,12 +120,20 @@ export class Beings {
     }
     this.threat = Math.sqrt(threat);
   }
+  /** Лежачего тянут за ворот: тело само ложится головой туда, куда едет, и так остаётся. Сервер его не поворачивает. */
+  private dragged(v: Seen, dt: number): number {
+    const e = v.e, dx = e.x - v.lx, dz = e.z - v.lz, l = Math.hypot(dx, dz), was = v.root!.rotation.y; if (!v.lies) { v.lies = true; return e.yaw; } if (l < 0.1 * dt || l > 0.5) return was;
+    const q = Math.atan2(dx, dz) - was; return was + Math.atan2(Math.sin(q), Math.cos(q)) * ease(3, dt);
+  }
   private mateLook(v: Seen, p: PartnerView, dt: number): void {
-    const e = v.e, item = e.state >> 8, light = (e.state & 1) !== 0; this.mate = v;
+    const e = v.e, down = (e.state & 2) !== 0, item = down ? 0 : e.state >> 8, light = (e.state & 1) !== 0; this.mate = v; if (!down) v.lies = false; // лежит: топор выпал, взгляд никуда
     const saw = (e.anim & 127) === Anim.pull && this.saws(v), now = saw ? -2 : item; if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : item > 0 ? this.net.state.items[item] ?? null : null); }
     if (light !== v.light) { v.light = light; p.setLight?.(light); }
-    p.look?.(e.pitch);
-    const l = v.lamp!, yaw = e.frame ? e.yaw + (this.net.state.frames[e.frame]?.yaw ?? 0) : e.yaw, c = Math.cos(e.pitch);
+    p.look?.(down ? 0 : e.pitch);
+    const l = v.lamp!, turn = e.frame ? this.net.state.frames[e.frame]?.yaw ?? 0 : 0;
+    // Упал — фонарь откатился вперёд и светит на него самого: лежачего видно издали и в темноте, даже если шёл без света.
+    if (down) { const yaw = v.root!.rotation.y + turn, s = Math.sin(yaw), c = Math.cos(yaw); l.pos.set(v.x + s * 1.8 - c * 0.5, v.y + 0.55, v.z + c * 1.8 + s * 0.5); l.dir.set(v.x, v.y + 0.2, v.z).sub(l.pos).normalize(); l.goal = e.frame ? 7 : 34; l.update(dt, 5); return; }
+    const yaw = e.yaw + turn, c = Math.cos(e.pitch);
     l.pos.set(v.x + Math.sin(yaw) * 0.4 - Math.cos(yaw) * 0.2, v.y + 1.25, v.z + Math.cos(yaw) * 0.4 + Math.sin(yaw) * 0.2); l.dir.set(Math.sin(yaw) * c, Math.sin(e.pitch), Math.cos(yaw) * c); l.goal = light ? 26 : 0; l.update(dt);
   }
   /** Рядом ель, которую ещё пилят: в руках у обоих одна пила, чья бы она ни была. */

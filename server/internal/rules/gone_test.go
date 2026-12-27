@@ -380,3 +380,97 @@ func TestBadWifi(t *testing.T) {
 		t.Logf("seed %d: %.1f min, away %d times, %d falls, %d defeats", seed, g.Now/60, cuts, r.s.Stats.Downs, r.s.Stats.Wipes)
 	}
 }
+
+// Who opens the page again after the end of a chapter sees its last page and not an idle train.
+func TestLastPageAgain(t *testing.T) {
+	g, r, _, b := two(t)
+	pages := map[*game.Player]int{}
+	r.Log = func(what string, p *game.Player) {
+		if what == "last page" {
+			pages[p]++
+		}
+	}
+	r.Join(b, false)
+	if len(pages) != 0 {
+		t.Fatal("the last page in the middle of the chapter")
+	}
+	r.s.Done = true
+	tick(t, g, 45)
+	if len(pages) != 2 || pages[b] != 1 {
+		t.Fatalf("pages at the end: %v", pages)
+	}
+	r.Join(b, false)
+	if pages[b] != 2 {
+		t.Fatal("no last page after coming back")
+	}
+	g.World.Chapter = 5
+	if r.Join(b, false); pages[b] != 2 {
+		t.Fatal("a last page over the letter")
+	}
+}
+
+// The video card took the picture away from b: the world waits for both, but not for ever, and b is
+// not touched even when it goes on. A page that opens itself anew sees again once it is ready.
+func TestBlind(t *testing.T) {
+	act := func(g *game.Game, p *game.Player, do uint8, n uint16) {
+		g.Do(p, &proto.Act{Do: do, Has: proto.ActHasN, N: n})
+	}
+	g, r, a, b := two(t)
+	for i := range 4 {
+		r.appear(modeCome, b.WX+1+float32(i)*0.2, b.WZ)
+	}
+	act(g, b, proto.DoPause, 2)
+	now, hp, x, z := g.Now, hero(b).HP, b.X, b.Z
+	advance(t, g, 20*game.Rate)
+	if g.Now > now+0.1 || !g.World.Paused {
+		t.Fatalf("the world went on for %.1f s", g.Now-now)
+	}
+	act(g, b, proto.DoPause, 2) // the link hiccuped, the page says it again: the wait is no longer for that
+	act(g, a, proto.DoPause, 0)
+	if g.Quit(b); b.Blind == 0 {
+		t.Error("the page closed to open itself anew, and nobody waits for it")
+	}
+	g.Enter("b", 1)
+	advance(t, g, (blind-20+1)*game.Rate)
+	if g.World.Paused || g.Now < now+0.5 {
+		t.Fatal("the friend waits for ever")
+	}
+	if r.plays(b) || r.prey(b) {
+		t.Fatal("b sees nothing and is prey")
+	}
+	hero(a).grace = 1e6
+	tick(t, g, 10)
+	if hero(b).HP < hp || abs32(b.X-x) > 0.1 && b.Frame == 0 || abs32(b.Z-z) > 0.1 && b.Frame == 0 {
+		t.Errorf("b was touched: %v → %v", hp, hero(b).HP)
+	}
+	act(g, b, proto.DoReady, 0)
+	if b.Blind != 0 || !r.plays(b) {
+		t.Error("b sees again, and nobody believes it")
+	}
+	act(g, b, proto.DoPause, 2)
+	advance(t, g, game.Rate)
+	act(g, b, proto.DoPause, 3)
+	if advance(t, g, 2); g.World.Paused || !r.plays(b) {
+		t.Error("the picture is back and the world stands")
+	}
+}
+
+// It does not matter which of the two has lost the picture, nor when both have.
+func TestBlindEither(t *testing.T) {
+	for _, who := range [][]int{{0}, {1}, {0, 1}} {
+		g, _, _, _ := two(t)
+		for _, i := range who {
+			pause(g, g.Players[i], 2)
+		}
+		now := g.Now
+		for k, i := range who {
+			if advance(t, g, 5*game.Rate); !g.World.Paused || g.Now != now {
+				t.Errorf("%v: the world goes on after %d are back", who, k)
+			}
+			pause(g, g.Players[i], 3)
+		}
+		if advance(t, g, 5); g.World.Paused {
+			t.Errorf("%v: everybody sees and the world stands", who)
+		}
+	}
+}

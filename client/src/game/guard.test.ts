@@ -35,4 +35,4 @@ test('герой без места: две с половиной секунды 
 test('без здорового места входит заново', () => { const r = rig({ mend: () => false }); r.body.placed = false; r.run(4); assert.match(r.log[0]!, /^вход/); });
 test('один упавший кадр не повод, шесть подряд повод', () => { const r = rig(); r.body.falls = 1; r.run(5); assert.equal(r.log.length, 0); r.body.falls = 6; r.run(1); assert.equal(r.log.length, 1); });
 test('нет связи или мира — это загрузка, а не поломка', () => { const r = rig(); r.body.placed = false; r.net.state.link = 'lost'; r.run(20); r.net.state.link = 'open'; r.body.world = null; r.run(20); assert.deepEqual(r.log, []); });
-test('видеокарта не вернулась: страница', () => { const r = rig(); r.e.lost = true; r.run(9); assert.match(r.log[0]!, /^страница/); });
+test('видеокарта не вернулась: страница', () => { const r = rig(); r.e.lost = true; r.run(20); assert.equal(r.log.length, 0); r.run(6); assert.match(r.log[0]!, /^страница/); });

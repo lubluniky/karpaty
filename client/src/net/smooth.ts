@@ -121,6 +121,8 @@ function ahead(d: number): number {
 /** Где был поезд: s по времени. Чуть вперёд он угадывается по скорости, рывка при запоздавшем снимке нет. */
 export class Rolling {
   get last(): number { return this.t[this.head]!; }
+  /** Ход по слову хоста, м/с. */
+  get pace(): number { return this.v[this.head]!; }
   private t = new Float64Array(M);
   private s = new Float64Array(M);
   private v = new Float32Array(M);
@@ -157,7 +159,8 @@ export class Glide {
     if (r.fresh || dt <= 0) { this.off = this.v = 0; r.fresh = false; return real; }
     if (Math.abs(this.off) > 30) this.off = 0;
     // Скачок бывает только от новых точек; всё остальное — настоящий ход.
-    if (news && Math.abs(jump) > 0.15 + 3 * dt) this.off -= jump;
+    // Дальше ждём хода, который назвал хост: на 15 кадрах новая точка есть в каждом, и по прежнему ходу скачком казался бы любой шаг.
+    if (news && Math.abs(jump) > 0.15 + 3 * dt) { this.off -= jump; this.v = r.pace; }
     else this.v = step / dt;
     const by = Math.min(5, Math.abs(this.off) * 3) * dt;
     this.off = Math.abs(this.off) <= Math.max(by, 0.001) ? 0 : this.off - Math.sign(this.off) * by;
