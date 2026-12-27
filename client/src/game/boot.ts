@@ -31,7 +31,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   const engine = createEngine(canvas, { quality: o.quality ?? 'auto', onLost: () => location.reload() });
   const Client = nc?.NetClient as (new () => Net) | undefined, fake = o.fake || !Client, net: Net = fake ? createFakeNet({ hero: o.hero, ...o.fake }) : new Client!();
   let game: Game | null = null, started = false;
-  const start = (name: string, hero: number) => { if (started) return; started = true; audio.unlock(); net.connect({ name, hero }); };
+  const start = (name: string, hero: number, fig?: number) => { if (started) return; started = true; audio.unlock(); net.connect({ name, hero, fig }); };
   type Film = NonNullable<Engine['post']> & { setBrightness?(v: number): void };
   const bright = (v: number) => (engine.post as Film | null)?.setBrightness?.(v);
   const ui = createUi(root, {
