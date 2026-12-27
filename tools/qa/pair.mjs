@@ -87,13 +87,15 @@ async function enter(two, name, say, bad) {
   }));
 }
 
+/** Перед снимком двадцать живых кадров: дальний огонь (art/beacon.ts) ждёт ответа карты и разгорается не сразу, за два кадра его не видно. */
+const wake = (p) => p.evaluate(async () => { globalThis.pace.blind(false); globalThis.karpatyStep(2); for (let k = 0; k < 20; k++) { globalThis.karpaty.engine.frame(0); await new Promise((f) => setTimeout(f, 8)); } });
 async function play(name, from, stopAfter, seed) {
   const say = (t) => console.log(`[${name}] ${t}`), bad = [], dir = mkdtempSync(join(tmp, 'g-')), save = join(dir, 'save.json'), [port, beat] = await Promise.all([free(), free()]); if (from) copyFileSync(from, save);
   const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', seed, ...(from ? [] : ['-new', '-chapter', String(START)])], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FILM_TICK: String(beat), GOTRACEBACK: 'all' } }), held = throttle(), born = Date.now(); let log = ''; host.stdout.on('data', (b) => (log += b)); host.stderr.on('data', (b) => (log += b));
   const cpu = () => { try { const f = readFileSync(`/proc/${host.pid}/stat`, 'utf8').split(') ')[1].split(' '); return (Number(f[11]) + Number(f[12])) / 100; } catch { return 0; } };
   const base = `http://127.0.0.1:${port}/`, b = await launch(), seen = []; let done = false, sec = 0, two = [];
   const eye = watcher(out, bad, say); // мир на экране у обоих при каждом снимке и раз в полминуты
-  let why = '', chapter = 0, tail = 0, peeks = 0, pause = Number(flag('pause', '0')); const eyed = new Set(), ended = [false, false]; const gone = [false, false], bags = [], shot = async (tag, i) => { const p = two[i]; if (gone[i]) { await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); return; } { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await eye(p, i ? 'палец' : 'клавиши', `${name}-${tag}`); await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
+  let why = '', chapter = 0, tail = 0, peeks = 0, pause = Number(flag('pause', '0')); const eyed = new Set(), ended = [false, false]; const gone = [false, false], bags = [], shot = async (tag, i) => { const p = two[i]; if (gone[i]) { await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); return; } { await wake(p); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await eye(p, i ? 'палец' : 'клавиши', `${name}-${tag}`); await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
   try {
     await ours(host, port);
     const sizes = ['1194x834', '912x420'], ctx = await Promise.all(sizes.map((s) => { const [width, height] = s.split('x').map(Number); return b.newContext({ viewport: { width, height } }); })); b.karpaty = {}; for (const [i, c] of ctx.entries()) { await c.addInitScript(pace); if (ear) await ear.hook(c); b.karpaty[`${sizes[i]}@1false`] = c; }
@@ -144,7 +146,7 @@ async function play(name, from, stopAfter, seed) {
         tail = sec + 62; chapter = x.chapter; say(`${sec} с: глава пройдена, смотрим конец ещё минуту`); for (let t = 6; t <= 60; t += 6) looks.push({ tag: `конец-${String(t).padStart(2, '0')}`, at: sec + t }); // Віра договаривает, потом страница конца, потом глава 2
       }
       if (mark !== last) { last = mark; moved = sec; } else if (sec - moved > stall) { bad.push(`застряли на ${now}: ${JSON.stringify(x)} ${JSON.stringify(y)}`); break; }
-      if (sec % 30 === 0) for (const [i, p] of two.entries()) if (!gone[i]) { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await eye(p, i ? 'палец' : 'клавиши', `${name}-${sec}с`); await p.evaluate(() => globalThis.pace.blind(true)); }
+      if (sec % 30 === 0) for (const [i, p] of two.entries()) if (!gone[i]) { await wake(p); await eye(p, i ? 'палец' : 'клавиши', `${name}-${sec}с`); await p.evaluate(() => globalThis.pace.blind(true)); }
       if (sec % 30 === 0) say(`${sec} с ${JSON.stringify(open)} врагов ${x.foes} ${x.bot.job} @${x.at} hp ${x.hp} | ${y.bot.job} @${y.at} hp ${y.hp} | ${JSON.stringify(x.train)}`);
     }
     const load = (cpu() - c0) / Math.max(1, sec - 1) * 100, kb = (x.bytes + y.bytes - b0) / Math.max(1, sec - 1) / 1024 / 2; let mb = 0; try { mb = Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${host.pid}/status`, 'utf8'))[1]) / 1024; } catch { /* не Linux */ }
