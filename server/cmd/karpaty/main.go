@@ -39,6 +39,7 @@ func main() {
 	chapter := flag.Int("chapter", 1, "с какой главы начать новую игру")
 	seed := flag.Int64("seed", time.Now().UnixNano(), "зерно случайностей")
 	demo := flag.Int("demo", 0, "без правил: столько монстров гонятся за игроками")
+	mate := flag.Bool("mate", false, "кто играет один, получает напарника; придёт живой — напарник уступит")
 	quiet := flag.Bool("quiet", false, "для разработки: только localhost, без Tailscale и экрана, журнал сюда же")
 	own := flag.String("personal", personal.Path(), "личный файл владельца, права 600; нет его — пустая заготовка")
 	lang := flag.String("lang", "uk", "язык экрана: uk или ru")
@@ -104,7 +105,7 @@ func main() {
 			}
 		}
 	}
-	rules := newRules(&personal.File{Path: *own, Stub: files})
+	rules := newRules(*mate, &personal.File{Path: *own, Stub: files})
 	if *demo > 0 {
 		rules = &game.Demo{Monsters: *demo}
 	}
