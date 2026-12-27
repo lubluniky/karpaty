@@ -14,6 +14,7 @@ type Rules struct {
 	g    *game.Game
 	d    *data
 	ch   *chapter
+	play script // what only this chapter has, may be nil
 	s    State
 
 	kinds   []*objectDef // by the type of g.Map.ObjectTypes, nil: only stands there
@@ -23,7 +24,6 @@ type Rules struct {
 	fix     [game.Frames][]*game.Entity
 	wins    []*game.Entity // all windows of the train
 	doors   []*game.Entity
-	wasOpen []bool       // the doors a tick ago, faceless_train.go
 	entries []entry      // where one gets in, see ways()
 	tree    *game.Entity // across the rails
 	gauges  struct{ fire, steam, water, throttle, brake, hand, radio, whistle, headlight *game.Entity }
@@ -34,6 +34,11 @@ type Rules struct {
 	quest  []proto.Quest
 	turnAt float64 // when to tell again whose turn it is
 	talker talker
+
+	// Mate: somebody who is here alone gets a friend, played by the server. Set it before the game.
+	Mate   bool
+	helper *helper
+	alone  float32 // seconds somebody has been alone
 
 	Log func(what string, p *game.Player) // for bots and tests
 }
@@ -139,7 +144,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 			case proto.KindBuild:
 				r.keep(e)
 			case proto.KindMonster:
-				r.mons = append(r.mons, e)
+				if !r.d.md(e.Type).Script {
+					r.mons = append(r.mons, e)
+				}
 			case proto.KindItem:
 				r.items = append(r.items, e)
 			case proto.KindProp:
@@ -163,6 +170,11 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	}
 	if r.s.Air.Said == nil {
 		r.s.Air.Said, r.s.Air.Turn = map[string]float64{}, map[string]int{}
+	}
+	r.play = nil
+	if f := scripts[g.World.Chapter]; f != nil {
+		r.play = f(r)
+		r.play.start()
 	}
 	r.publish()
 	r.checkQuests()
@@ -313,12 +325,16 @@ func (r *Rules) log(what string, p *game.Player) {
 
 // Tick of the whole world, 20 times a second.
 func (r *Rules) Tick(dt float32) {
+	r.company(dt)
 	r.light()
 	r.heroes(dt)
 	r.drive(dt)
 	r.siege(dt)
 	r.monsters(dt)
 	r.loot(dt)
+	if r.play != nil {
+		r.play.tick(dt)
+	}
 	if r.g.Tick%5 == 0 {
 		r.supply()
 		r.checkQuests()

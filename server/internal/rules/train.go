@@ -229,6 +229,9 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 			return
 		}
 		e.State ^= buildOpen
+		if e.State&buildOpen != 0 {
+			r.opened(e)
+		}
 		r.emit(ev{what: proto.WhatDoor, src: p.ID, dst: e.ID, at: e, n: int(e.State & buildOpen)})
 	case r.d.window:
 		if c := r.d.bd(r.d.shutter).recipe; fixed(e).Boards == 0 && c != nil {
@@ -343,6 +346,9 @@ func (r *Rules) stoke(p *game.Player, item uint16) {
 }
 
 func (r *Rules) lever(p *game.Player, do uint8, n int) {
+	if r.play != nil && r.play.lever(p, do, n) {
+		return
+	}
 	g := r.gauges.throttle
 	if do == proto.DoBrake {
 		g = r.gauges.brake
@@ -365,7 +371,7 @@ func (r *Rules) lever(p *game.Player, do uint8, n int) {
 			case e.V < 0.1 && e.Pressure < r.d.train.Boiler.DepartAt:
 				r.fail(p, "pressure")
 				return
-			case r.tree != nil && r.s.Engine.S > r.wall()-3:
+			case r.barred(3):
 				r.fail(p, "blocked")
 				return
 			case e.Hand:
@@ -400,14 +406,18 @@ func (r *Rules) whistle(p *game.Player) {
 // wall is how far the head of the train may go.
 func (r *Rules) wall() float32 {
 	st := r.ch.Track.Stops
+	w := st[len(st)-1].S
+	if r.play != nil {
+		w = min(w, r.play.wall())
+	}
 	if r.tree != nil {
 		for i := range st {
 			if st[i].Forced {
-				return st[i].S
+				return min(w, st[i].S)
 			}
 		}
 	}
-	return st[len(st)-1].S
+	return w
 }
 
 func (r *Rules) stopDef() *stopDef {
@@ -534,7 +544,7 @@ func (r *Rules) publish() {
 	}
 	flag(r.s.Whistle > r.d.bd(r.d.whistle).Cooldown-1.5, 1)
 	flag(r.gauges.headlight != nil && r.gauges.headlight.State&buildOn != 0, 2)
-	flag(r.tree != nil && e.S > r.wall()-60, 4)
+	flag(r.barred(60), 4)
 	flag(e.Vent, 8)
 	flag(e.Pressure >= r.d.train.Boiler.DepartAt && !e.Hand, 16)
 	val := func(g *game.Entity, v uint8) {
@@ -578,7 +588,7 @@ func (r *Rules) publish() {
 	on(r.s.Phase == proto.PhaseStop && r.s.T > r.stopDef().Quiet, 1)
 	on(r.count.roof > 0, 2)
 	on(r.count.inside > 0, 4)
-	on(r.tree != nil && e.S > r.wall()-60, 8)
+	on(r.barred(60), 8)
 	on(r.aboard(), 16)
 	on(r.s.Done, 32)
 	if r.ch.Weather != "" {

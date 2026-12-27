@@ -105,6 +105,7 @@ type monsterDef struct {
 	Speed                   struct{ Walk, Creep, Run, Chase, Climb, Roof, Flee float32 }
 	Windup, Cooldown, Sight float32
 	Fear, Breaks            float32
+	Script                  bool // the script of its chapter leads it, not the common rules
 }
 
 type balance struct {
@@ -135,6 +136,14 @@ type balance struct {
 		Detour                     int     // times the light drove it back, then it tries from another side
 		Around                     float32 // seconds it goes round out of the light
 		Eject                      struct{ Hold, Back, Speed, Walk float32 }
+	}
+	Mate struct {
+		Wait, Skill         float64
+		Stuck, Again, Tools float32    // seconds on a step before it does it itself, the next ones, before it goes for the saw
+		Near, Far, Run      float32    // metres to the friend: stops, goes after them, runs
+		Leash               float32    // how far from them it works
+		Fire                [3]float32 // stokes below this, below this if they are at the fire themselves, up to this
+		Wood                int        // carries so much
 	}
 	World struct {
 		MaxMonsters, MaxItems, BuildMax int
@@ -259,6 +268,7 @@ type chapter struct {
 	Radio   string // Vira does not speak by herself before this quest is done
 	Weather string
 	Next    uint8
+	Draft   bool // not ready: the chapter before does not lead here
 	Cold    float32
 }
 
@@ -473,8 +483,11 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 		}
 		for k := range q.Steps {
 			s := &q.Steps[k]
-			if !strings.Contains(" take hold_up use gather stoke pressure aboard reach clear build craft ", " "+s.Do+" ") {
+			if !strings.Contains(" take hold_up use gather stoke pressure aboard reach clear build craft event ", " "+s.Do+" ") {
 				return nil, bad("quest %s: no step %q", q.ID, s.Do)
+			}
+			if s.Do == "event" && s.What == "" {
+				return nil, bad("quest %s: an event without a name", q.ID)
 			}
 			if s.Item != "" {
 				if s.item, err = d.item(s.Item); err != nil {
