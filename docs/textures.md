@@ -1,6 +1,6 @@
 # Текстуры
 
-Держит forge-2-tex. Наборы: `tools/tex/sets.mjs`. Упаковка: `node tools/tex/pack.mjs <набор>`. Загрузчик: `client/src/engine/textures.ts`, счёт видеопамяти: `client/src/engine/vram.ts`.
+Наборы: `tools/tex/sets.mjs`. Упаковка: `node tools/tex/pack.mjs <набор>`. Загрузчик: `client/src/engine/textures.ts`, счёт видеопамяти: `client/src/engine/vram.ts`.
 
 ## Как взять
 
@@ -21,13 +21,13 @@ c.release();                            // кусок мира ушёл: заг�
 ## Как упаковать и проверить
 
 ```sh
-# Сжатие ест ядро на слой, поэтому на сервере, а не на Mini. Ставить ничего не надо: кодировщик basisu 2.50 приезжает готовым WASI
-builder run --as forge-2-ИМЯ --cpu 4 --mem 4 --collect packed -- 'node tools/tex/pack.mjs ground --out packed'
+# Сжатие ест ядро на слой, поэтому на сервере, а не на маке. Ставить ничего не надо: кодировщик basisu 2.50 приезжает готовым WASI
+builder run --as кто-задача --cpu 4 --mem 4 --collect packed -- 'node tools/tex/pack.mjs ground --out packed'
 bun tools/tex/mac.mjs out/ 'land.html?at=s:100&head=1'   # снимок любой песочницы в WebKit на Metal, с настоящим ASTC: секунды, прямо на маке
 node tools/tex/pack.mjs --docs          # переписать таблицу весов ниже и источники в assets/LICENSES.md
 node tools/tex/compare.mjs ground color out/cmp.png   # кодировки на своём наборе: числа и лист кропов, 30 с, нужен magick
 # загрузка в Хромиуме и WebKit, обрыв сети, потеря контекста, утечки; по http и не с localhost, как на iPad
-builder run --as forge-2-ИМЯ --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 3 --mem 5 --collect out -- 'npm ci --silent; npm i --no-save --silent playwright@1.66.1; npx vite build --logLevel warn && node tools/tex/check.mjs out'
+builder run --as кто-задача --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 3 --mem 5 --collect out -- 'npm ci --silent; npm i --no-save --silent playwright@1.66.1; npx vite build --logLevel warn && node tools/tex/check.mjs out'
 ```
 
 Картинки внутри готовой модели, сетка и кости не меняются. Без ключей команда только показывает, что внутри и сколько весит:

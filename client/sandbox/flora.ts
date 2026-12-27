@@ -27,10 +27,10 @@ function forest(): WorldData {
   return w;
 }
 
-// земля и путь настоящие, от forge-land
+// земля и путь настоящие, от land
 engine.add(createTerrain(d)); engine.add(createTrack(d));
 
-// небо: только дымка и лучи, настоящее делает forge-2-sky
+// небо: только дымка и лучи, настоящее делает sky
 const dome = new Mesh(new SphereGeometry(300, 24, 16), new MeshBasicMaterial({ color: 0, side: BackSide, depthWrite: false })); dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome);
 
 if (ask.has('snow')) shared.uSnowy.value.set(num('sz0', -1e4), num('sz1', -9e3), 0, num('snow', 1));

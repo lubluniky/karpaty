@@ -1,4 +1,4 @@
-// Взято у forge-2-film (tools/film/host/ticker.go), чтобы проверка не зависела от съёмки.
+// Взято из съёмки (tools/film/host/ticker.go), чтобы проверка не зависела от съёмки.
 // Для съёмки: такт сервера идёт не от часов, а по зову. Файл подкладывает tools/film/host.sh через go build -overlay, в игре его нет.
 package game
 

@@ -118,6 +118,18 @@ test('из тамбура сундук за стеной вагона дверь
   const at = (z: number, thing: number) => { const f = fight(null, { frame: 3, pitch: -0.6 }); f.list.push({ id: 6, kind: Kind.prop, name: 'chest', x: 0, y: 0.3, z: 1.4, sx: 0, sz: 0, d2: 2, anim: 0, e: { frame: 3, x: 0, y: 0, z: thing, state: 0, hp: 100, value: 0 } } as unknown as Seen); f.h.z = z; return key(f.run(0.1)); };
   assert.equal(at(-2.5, -3.8), 'act.open'); assert.equal(at(-4.9, -3.8), '');
 });
+test('столик: билет в руке — на столике пусто, убрали — лежит там и переворачивается', () => {
+  const at = { chapter: 5, dawn: 60, table: true, frame: 2 }, out = fight(null, { ...at, held: 'flashlight' }); assert.equal(key(out.run(0.1)), 'act.turn'); out.run(0.1, true); assert.ok(out.acts.includes(Do.use));
+  assert.equal(key(fight(null, { ...at, dawn: 0, held: 'flashlight' }).run(0.1)), ''); const own = fight(null, { ...at, held: 'ticket_left' }); own.run(0.1); assert.equal(own.reach.seen, null);
+});
+test('удар только по тому, до кого достать: не сквозь потолок, не с крыши, не сквозь стену вагона', () => {
+  // С o.frame вагон опущен так, что пол под ногами: глаза в 1,6 м над ним, крыша в 2,5.
+  const hit = (at: Parameters<typeof fight>[0], o: Parameters<typeof fight>[1]): boolean => key(fight(at, o).run(0.1)) === 'act.attack', hang = { x: 0, z: 2, state: 8 };
+  assert.equal(hit({ ...hang, y: 1.6 }, { frame: 2, pitch: 0.7 }), false, 'лезет на крышу за потолком'); assert.equal(hit({ ...hang, y: 0.2 }, { frame: 2, pitch: 0 }), true, 'висит за окном');
+  assert.equal(hit({ x: 0, y: 2.5, z: 2, state: 16 }, { frame: 2, pitch: 0.7 }), false, 'на крыше'); assert.equal(hit({ x: 0, y: 0, z: 2, state: 32 }, { frame: 2 }), true, 'в вагоне');
+  assert.equal(hit({ x: 0, y: 1, z: 2, frame: 2, state: 32 }, { frame: 0, pitch: 0.2 }), false, 'он в вагоне, мы на земле'); assert.equal(hit({ x: 0, y: 1, z: 2, frame: 2, state: 8 }, { frame: 0, pitch: 0.2 }), true, 'висит, мы на земле');
+  assert.equal(hit({ x: 0, y: -1, z: 2, frame: 0 }, { frame: 2 }), false, 'он на земле за стеной'); assert.equal(hit({ x: 0, y: 0, z: 2, frame: 0 }, { frame: 0 }), true, 'оба на земле');
+});
 /** Вагоны как в игре: вещи и двери из train.json и первой главы на своих местах. Глаза в 1,6 м над полом, смотрят прямо в точку. */
 interface Fit { id: string; at: [number, number, number]; yaw?: number }
 const cars = (JSON.parse(readFileSync(new URL('train.json', data), 'utf8')) as { frames: { floor: number; fittings: Fit[]; doors?: { id: string; x: number; z: number }[] }[] }).frames, props1 = (JSON.parse(readFileSync(new URL('chapters/ch1.json', data), 'utf8')) as { props: (Fit & { type: string; frame?: number })[] }).props;
@@ -161,7 +173,6 @@ test('удар только по тому, до кого достать: не с
   assert.equal(hit({ x: 0, y: 1, z: 2, frame: 2, state: 32 }, { frame: 0, pitch: 0.2 }), false, 'он в вагоне, мы на земле'); assert.equal(hit({ x: 0, y: 1, z: 2, frame: 2, state: 8 }, { frame: 0, pitch: 0.2 }), true, 'висит, мы на земле');
   assert.equal(hit({ x: 0, y: -1, z: 2, frame: 0 }, { frame: 2 }), false, 'он на земле за стеной'); assert.equal(hit({ x: 0, y: 0, z: 2, frame: 0 }, { frame: 0 }), true, 'оба на земле');
 });
-
 test('рычаг и колонка: золотая кнопка только там, где сервер возьмёт, дальше серая «підійди ближче»', () => {
   for (const [prop, state] of [['lever', 1], ['watertower', 0]] as const) for (const d of [1.2, 1.8, 2.4]) assert.deepEqual(look({ prop }, d, [], { state }), { key: `act.use.${prop}`, off: false }, `${prop} ${d}`);
   for (const [prop, state] of [['lever', 1], ['watertower', 0]] as const) for (const d of [2.6, 3, 3.8]) assert.deepEqual(look({ prop }, d, [], { state }), { key: `act.use.${prop}.far`, off: true }, `${prop} ${d}`);
@@ -184,7 +195,7 @@ test('«Зійти» в бою на ходу не встаёт на место �
   assert.equal(says(back, 1), ''); assert.equal(says(back, 0), 'act.alight'); assert.equal(says(null, 1), 'act.alight'); assert.equal(says(null, 14), '');
 });
 test('пустые руки у топки: спрашиваем сервер один раз за подход, ответ остаётся на кнопке', () => {
-  const f = fight(null, { frame: 1, prop: 'firebox' }), asked = () => f.acts.filter((d) => d === Do.stoke).length; assert.equal(key(f.run(0.3)), 'msg.need_wood'); f.run(3); assert.equal(asked(), 1); f.reach.refused('fail.fuel_mate'); assert.equal(key(f.run(0.2)), 'fail.fuel_mate'); f.run(9); assert.equal(asked(), 1);
+  const f = fight(null, { frame: 1, prop: 'firebox', pitch: -0.77 }), asked = () => f.acts.filter((d) => d === Do.stoke).length; assert.equal(key(f.run(0.3)), 'msg.need_wood'); f.run(3); assert.equal(asked(), 1); f.reach.refused('fail.fuel_mate'); assert.equal(key(f.run(0.2)), 'fail.fuel_mate'); f.run(9); assert.equal(asked(), 1);
 });
 /** Что говорит кнопка у разбитого окна в d метрах, когда взгляд отведён вбок на turn радиан. Взгляд в пол-окна, как у look(). */
 function pane(d: number, turn: number, bag: string[]): Say {
