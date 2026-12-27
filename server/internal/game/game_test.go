@@ -1,7 +1,11 @@
 package game
 
 import (
+	"encoding/json"
+	"flag"
 	"math"
+	"os"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -256,4 +260,41 @@ func TestAroundTheTrain(t *testing.T) {
 		g.Tick++
 	}
 	t.Fatal("never came")
+}
+
+var update = flag.Bool("update", false, "write proto/rail.json anew")
+
+// The same rails and cars on both sides: client/src/net/rail.test.ts reads this file.
+func TestRailGolden(t *testing.T) {
+	const path = "../../../proto/rail.json"
+	type at struct{ S, X, Y, Z, Yaw, Pitch float32 }
+	type file struct {
+		Rail  []float32
+		Cars  []Car
+		Poses [][]at
+	}
+	g := fresh(t, 0)
+	f := file{Cars: defaultCars}
+	for _, p := range g.Map.Rail.P {
+		f.Rail = append(f.Rail, p[:]...)
+	}
+	g.Cars = defaultCars
+	for c := range f.Cars {
+		var l []at
+		for s := float32(-20); s < g.Map.Rail.Len()+40; s += 77.7 {
+			p := g.CarPose(c, s)
+			l = append(l, at{s, p.X, p.Y, p.Z, p.Yaw, p.Pitch})
+		}
+		f.Poses = append(f.Poses, l)
+	}
+	b, _ := json.Marshal(f)
+	if *update {
+		if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	was, err := os.ReadFile(path)
+	if err != nil || strings.TrimSpace(string(was)) != string(b) {
+		t.Errorf("proto/rail.json is not what the code makes (%v): go test ./internal/game -run Golden -update", err)
+	}
 }
