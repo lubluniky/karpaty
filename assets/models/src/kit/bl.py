@@ -222,8 +222,8 @@ def bake(obs, S, samples=256, margin=6, bounces=6):
     w.default_value = w0; s.cycles.samples = max(32, samples // 4); bpy.ops.object.bake(type="AO", use_clear=True); out[..., 3] = grab()
     for m, n in tn: m.node_tree.nodes.remove(n)
     return out
-def export(path, lm=1024, samples=256, density=None, bake_light=True, keep=(), extras=None):
-    """Собрать всё, что есть в сцене: неподвижное -> один объект static, mv.* и glass.* и glow.* отдельно. Пишет path.glb, path-lm.ktx2, path.json."""
+def export(path, lm=1024, samples=256, density=None, bake_light=True, keep=(), extras=None, layers="train"):
+    """Собрать всё, что есть в сцене: неподвижное -> один объект static, mv.* и glass.* и glow.* отдельно. Пишет path.glb, path-lm.ktx2, path.json. layers — какой набор слоёв читает сетка: train или world (scans.SETS)."""
     from PIL import Image; name = os.path.basename(path); ms = [o for o in DATA.objects if o.type == "MESH" and not o.name.startswith("tmp.")]; sp = [o for o in ms if o.name.split(".")[0] in ("mv", "glass", "glow") or o.name in keep]; st = [o for o in ms if o not in sp]
     for o in ms:
         if o.name.split(".")[0] == "glow": continue
@@ -236,15 +236,17 @@ def export(path, lm=1024, samples=256, density=None, bake_light=True, keep=(), e
     for o in st: groups.setdefault(o.name.split(":")[0] if ":" in o.name else "static", []).append(o)      # имя "roof:доска" -> отдельная сетка roof (крышу прячем изнутри)
     stat = [join(k, v) for k, v in groups.items()]; obs = stat + [o for o in sp if o.name.split(".")[0] != "glow"]
     for o in obs: bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free()
-    info = {"id": name, "tris": {o.name: len(o.data.polygons) for o in obs}, "lights": [{"name": o.name, "pos": [round(o.location.x, 3), round(o.location.z, 3), round(-o.location.y, 3)], "w": round(o.data.energy, 1)} for o in DATA.objects if o.type == "LIGHT"], **(extras or {})}; log("треугольников", sum(info["tris"].values()), info["tris"])
+    info = {"id": name, "layers": layers, "tris": {o.name: len(o.data.polygons) for o in obs}, "lights": [{"name": o.name, "pos": [round(o.location.x, 3), round(o.location.z, 3), round(-o.location.y, 3)], "w": round(o.data.energy, 1)} for o in DATA.objects if o.type == "LIGHT"], **(extras or {})}; log("треугольников", sum(info["tris"].values()), info["tris"])
     lit = [o for o in obs if o.name.split(".")[0] != "glass"]; uv1(lit, lm, density=density); solid = [o for o in lit]
     if bake_light:
         E = bake(solid, lm, samples); q = [max(1e-4, float(np.percentile(E[..., i], 99.7))) for i in range(3)]; info["scale"] = [round(x, 4) for x in q]; I = np.dstack([np.sqrt(np.clip(E[..., i] / q[i], 0, 1)) for i in range(3)] + [np.clip(E[..., 3], 0, 1)]); np.save(f"{scans.TMP}/{name}-lm.npy", E.astype(np.float16)); Image.fromarray((I * 255 + .5).astype(np.uint8)).save(path + "-lm.png"); K, env = scans.ktx(); r = subprocess.run([K, "create", "--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1", "--zstd", "18", path + "-lm.png", path + "-lm.ktx2"], env=env, capture_output=True, text=True); print(r.stdout, r.stderr[-400:])
     # слой в альфу цвета вершин, лишние материалы прочь
-    ids = {n: i for i, n in enumerate(scans.SETS["train"])}; one = {k: DATA.materials.new(k) for k in ("surf", "glass", "glow")}
+    ids = {n: i for i, n in enumerate(scans.SETS[layers])}; one = {k: DATA.materials.new(k) for k in ("surf", "glass", "glow")}
     for o in obs + [o for o in sp if o not in obs]:
         me = o.data; k = o.name.split(".")[0]; k = k if k in ("glass", "glow") else "surf"
         if k == "surf":
+            bad = {m.get("layer") for m in me.materials if m} - set(ids)
+            if bad: log("ВНИМАНИЕ", o.name, "слоёв нет в наборе", layers, bad)
             ly = np.array([ids.get(m.get("layer"), 0) if m else 0 for m in me.materials] or [0]); mi = np.empty(len(me.polygons), int); me.polygons.foreach_get("material_index", mi); n = np.empty(len(me.polygons), int); me.polygons.foreach_get("loop_total", n); a = me.color_attributes["tint"]; c = np.empty(len(me.loops) * 4, np.float32); a.data.foreach_get("color", c); c = c.reshape(-1, 4); c[:, 3] = np.repeat(ly[mi], n) / 255.; b = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER"); b.data.foreach_set("color", c.ravel()); me.color_attributes.remove(me.color_attributes["tint"]); me.color_attributes.active_color = me.color_attributes["Color"]; me.color_attributes.render_color_index = 0
         me.materials.clear(); me.materials.append(one[k])
     bpy.ops.object.select_all(action="DESELECT")
