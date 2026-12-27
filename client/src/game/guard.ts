@@ -14,14 +14,15 @@ export type Cure = 'place' | 'link' | 'page';
 interface Hooks { reload?(): void; now?(): number; store?: Pick<Storage, 'getItem' | 'setItem'> | null }
 
 export class Guard implements System {
-  private since = 0; private why = ''; private last = -1e9; private was = ''; private tries = 0; private gone = false;
+  private since = 0; private why = ''; private last = -1e9; private was = ''; private tries = 0; private gone = false; private seen = -1e9;
   private readonly body: Body; private readonly net: Net; private readonly q: Hooks;
   constructor(body: Body, net: Net, q: Hooks = {}) { this.body = body; this.net = net; this.q = q; } // без сокращения: тесты гоняет сам Node
   private now(): number { return this.q.now?.() ?? performance.now() / 1000; }
 
   update(_dt: number, e: Pick<Engine, 'lost' | 'torn'>): void {
-    const [why, wait] = this.ill(e), t = this.now(); if (!why) { this.why = ''; return; }
-    if (why !== this.why) { this.why = why; this.since = t; }
+    const [why, wait] = this.ill(e), t = this.now(), blind = t - this.seen > 2; this.seen = t; if (!why) { this.why = ''; return; }
+    // Кадров не было: спали в фоне или видеокарту перезапускали. Что было за это время, не видели, срок считаем заново.
+    if (blind || why !== this.why) { this.why = why; this.since = t; }
     if (this.gone || t - this.since < wait || t - this.last < REST) return;
     if (t - this.last > WELL || why !== this.was) this.tries = 0;
     this.was = why; this.last = t; this.since = t; this.cure(why, this.tries++);
