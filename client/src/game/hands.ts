@@ -13,8 +13,6 @@ const ONCE: Record<number, number> = { [Anim.chop]: 0.62, [Anim.attack]: 0.62, [
 const BARE = new Set<number>([Anim.pull, Anim.gather, Anim.stoke, Anim.build, Anim.revive, Anim.down, Anim.climb]);
 /** За сколько вещь уходит под кадр перед делом пустой рукой, с. Исчезнуть или появиться на виду она не может, а само движение эти доли секунды догоняет: удар и рычаг приходятся на то же мгновение. */
 const TUCK = 0.1, RISE = 0.12, smooth = (k: number): number => k * k * (3 - 2 * k);
-/** Модель молотка есть. Без неё щит прибивают кулаком. */
-const HAMMER = false;
 /** Место вещи в покое, м в осях камеры: iPad x, y, телефон x, y. Подобрано по снимкам tools/qa/hands.mjs: вещь видна, кнопки свободны, середина экрана пустая. */
 const SEAT: Record<string, readonly number[]> = {
   axe: [0, -0.045, -0.03, -0.04], flashlight: [0, 0, -0.08, 0], ticket_left: [-0.04, 0, -0.06, 0], ticket_right: [0.03, 0, 0.04, 0], wood: [-0.03, 0.03, 0, 0.03], bandage: [-0.05, 0.03, -0.08, 0.03],
@@ -45,7 +43,7 @@ export class Hands {
   private start(todo: number, hand: string | null, pace: number): void {
     const log = hand === 'wood' && hand !== this.item && !this.shown; this.todo = todo; this.hand = hand; this.pace = pace;
     if (hand !== this.shown && !log && this.down < 0.9) { if (this.tuck <= 0) this.tuck = TUCK; return; }
-    if (log) this.down = Math.max(this.down, 0.7); this.tuck = 0; this.show();
+    this.tuck = 0; this.show();
   }
   private show(): void {
     if (this.hand !== this.shown) { this.shown = this.hand; this.view.setItem(this.hand ?? null); } if (this.todo >= 0) this.view.setState(this.todo, this.pace); this.todo = -1;
@@ -56,14 +54,14 @@ export class Hands {
     // Уход под кадр и подъём плавные: разгон и торможение, без скачка в первом кадре.
     if (tuck) this.down = Math.max(this.down, smooth(clamp(1 - (this.tuck - dt) / TUCK, 0, 1))); else if (this.rise < RISE && !swap) { this.rise += dt; this.down = 1 - smooth(clamp(this.rise / RISE, 0, 1)); }
     if (swap && this.down > 0.92) { this.item = this.hand = this.next; this.until = this.tuck = 0; this.rise = 1; this.show(); }
-    if (this.tuck > 0 && (this.tuck -= dt) <= 0) { this.down = 1; this.rise = 0; this.show(); this.view.update(TUCK); }
+    if (this.tuck > 0 && (this.tuck -= dt) <= 0) { const log = this.hand === 'wood' && this.item !== 'wood'; this.down = log ? 0 : 1; this.rise = log ? RISE : 0; this.show(); this.view.cut?.(); /* полено клип сам поднимает из-под кадра */ this.view.update(TUCK); }
     const a = h.rung ? Anim.climb : h.anim & 127, seq = a | (h.beat & 0xffff) << 8, calm = a === Anim.idle || a === Anim.walk || a === Anim.run || a === Anim.crouch;
     // Пилят долго, а движение приходит одно: ход пилы повторяем, пока герой держит дело.
     const plank = a === Anim.build && this.job === 'saw', saw = plank || (a === Anim.pull && this.item === 'saw' && !swap); if (saw && seq === this.anim && this.tuck <= 0 && this.until <= dt) { this.until = ONCE[Anim.chop]! + dt; this.view.setState(Anim.chop, 0); }
     const over = this.until > 0 && (this.until -= dt) <= 0;
     if (seq !== this.anim && !(calm && this.until > 0)) {
       this.anim = seq; this.until = ONCE[saw ? Anim.chop : a] ?? 0; const log = a === Anim.stoke && this.item !== 'wood', bare = log || (BARE.has(a) && !!this.item && !(saw || a === Anim.stoke));
-      this.start(saw ? Anim.chop : a === Anim.crouch ? Anim.walk : a, log ? 'wood' : plank ? 'saw' : a === Anim.build && this.job === 'hammer' && HAMMER ? 'hammer' : bare ? null : this.item, h.rung || h.speed);
+      this.start(saw ? Anim.chop : a === Anim.crouch ? Anim.walk : a, log ? 'wood' : plank ? 'saw' : a === Anim.build && this.job === 'hammer' ? 'hammer' : bare ? null : this.item, h.rung || h.speed);
     } else if (over && this.hand !== this.item) this.start(-1, this.item, 0);
     // Клипы montage сняты для середины экрана. В покое вещь уходит на своё место из SEAT, на дело рука возвращается туда, где её снимали.
     const act = (h.busy || this.until > 0) && (h.hop < 0 || h.rung !== 0); this.busy += ((act ? 1 : 0) - this.busy) * ease(act ? 22 : 5, dt); const low = 1 - this.busy, seat = SEAT[this.item ?? ''] ?? NONE, k = this.engine.camera.aspect > 1.9 ? 2 : 0;

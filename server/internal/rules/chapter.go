@@ -170,8 +170,15 @@ func (r *Rules) halves(up bool) {
 		switch {
 		case up && p.Self.Held != t && count(p.Self.Slots, t) > 0:
 			h.was, p.Self.Held = p.Self.Held, t
-		case !up && h.was != 0 && p.Self.Held == t && count(p.Self.Slots, h.was) > 0:
-			p.Self.Held, h.was = h.was, 0
+		case !up && r.ticket(p.Self.Held):
+			back := h.was // whoever took it with an empty hand gets the lamp: paper is not left before the eyes
+			if back == 0 || r.ticket(back) || count(p.Self.Slots, back) == 0 {
+				back = r.d.flashlight
+			}
+			if count(p.Self.Slots, back) == 0 {
+				back = 0
+			}
+			p.Self.Held, h.was = back, 0
 		default:
 			continue
 		}
@@ -537,6 +544,9 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 	case "event":
 		return yes(r.s.Fired["ev:"+st.What])
 	case "craft":
+		if it, err := r.d.item(st.Item); err == nil && r.have(it) > 0 { // got it some other way: nobody is sent to make it
+			return max(r.s.Crafted[st.Item], int(st.N))
+		}
 		return r.s.Crafted[st.Item]
 	case "build":
 		if st.build == r.d.shutter {

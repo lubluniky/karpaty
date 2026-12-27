@@ -36,9 +36,13 @@ const holes = (ch: string, s: Step): string[] => {
   }
 };
 
+/** Вещи, которым сервер отвечает на руку: записки, личные места, то, на что смотрят. Задание их не просит, но без кнопки их никто не прочтёт. */
+const notes = json<{ notes: { id: string; point: string; chapter: number }[]; looks: { at: string }[]; places: { chapter: number; point: string }[] }>('data/dialogs/notes.json');
+const speaks = (n: number, id: string): boolean => notes.notes.some((x) => x.chapter === n && (x.id === id || x.point === id)) || notes.places.some((x) => x.chapter === n && x.point === id) || notes.looks.some((x) => x.at === id);
+
 for (const f of readdirSync(new URL('data/chapters/', root)).filter((x) => /^ch\d+\.json$/.test(x)).sort()) {
-  const ch = f.slice(0, -5), c = json<{ draft?: boolean; quests?: { id: string; steps: Step[] }[] }>(`data/chapters/${f}`);
-  const no = [...new Set((c.quests ?? []).flatMap((q) => q.steps.flatMap((s, i) => holes(ch, s).map((x) => `${ch}.${q.id}.${i}: ${x}`))))];
+  const ch = f.slice(0, -5), c = json<{ draft?: boolean; quests?: { id: string; steps: Step[] }[]; props?: { id: string; type: string }[] }>(`data/chapters/${f}`);
+  const no = [...new Set((c.quests ?? []).flatMap((q) => q.steps.flatMap((s, i) => holes(ch, s).map((x) => `${ch}.${q.id}.${i}: ${x}`))).concat((c.props ?? []).filter((p) => speaks(Number(ch.slice(2)), p.id)).flatMap((p) => button(p.type).map((x) => `${ch}, вещь ${p.id}: ${x}`))))];
   // Черновик закрыт от игроков: дыры видно в выводе, но чужие слияния они не держат. Снял draft — тест строгий.
-  test(`${ch}: на всё, что просит задание, есть кнопка`, { todo: c.draft && no.length ? 'глава ещё черновик' : false }, () => assert.deepEqual(no, []));
+  test(`${ch}: на всё, что просит задание или отвечает, есть кнопка`, { todo: c.draft && no.length ? 'глава ещё черновик' : false }, () => assert.deepEqual(no, []));
 }

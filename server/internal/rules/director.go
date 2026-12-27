@@ -218,6 +218,11 @@ func (r *Rules) siege(dt float32) {
 	// Limit the whole wave too: continuously replacing the first casualty
 	// can otherwise pin both players at a door forever.
 	if a.Until > 0 && now >= a.Until {
+		// If the last attacker is still circling, the pause hasn't started.
+		// A whistle can still call for more, with its usual delay.
+		if a.Contact && r.s.Calls == 0 {
+			return
+		}
 		a.Until, a.Rest = 0, r.nightAfter(d.Stop.Rest)
 		return
 	}
