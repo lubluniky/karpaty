@@ -153,9 +153,10 @@ export class Game implements System {
   private onTrack(w: World): boolean { const q = w as World & { nearestS?: (x: number, z: number) => number }; void q; for (let f = 1; f < this.q.net.state.frames.length; f++) { const p = this.q.net.state.frames[f]; if (p && Math.hypot(p.x - this.hero.at.x, p.z - this.hero.at.z) < 6) return true; } return false; }
 
   private readonly eye = new Vector3(); private readonly tips = new Map<string, { o: Object3D; at: Vector3; rim: Vector3[] }>(); private beat = -1;
+  private readonly aim = new Vector3();
   /** Куда сейчас тянется рука, от глаз. Цель берём у начатого дела, а не у взгляда: отвёл глаза — кисть осталась на рукояти. */
   private goal(): Vector3 | null {
-    const t = this.reach.touch, v = t.seen, h = this.hero, a = h.anim & 127, g = this.v; if (a !== Anim.pull && a !== Anim.gather && a !== Anim.build) return null;
+    const t = this.reach.touch, v = t.seen, h = this.hero, a = h.anim & 127, g = this.aim; if (a !== Anim.pull && a !== Anim.gather && a !== Anim.build) return null;
     if (LEVER[t.deed]) return this.lever(v?.name === 'handbrake' ? 'mv.handbrake' : LEVER[t.deed]!, t.pos);
     if (t.deed === 'plank' && v) this.bench.point(v, g); else if (t.deed === 'build' && v) this.roll.nailing(v.e.frame, v.e.x, v.e.y, v.e.z, g);
     else if (v && t.deed === 'pick') { if (this.picked !== v.id) { this.picked = v.id; Carry.middle(v, this.pick); v.root?.parent?.worldToLocal(this.pick); this.pickIn = v.root?.parent ?? null; } g.copy(this.pick); this.pickIn?.localToWorld(g); }
@@ -165,14 +166,14 @@ export class Game implements System {
   private picked = -1; private readonly pick = new Vector3(); private pickIn: Object3D | null = null;
   /** Рукоять рычага — самая дальняя от оси точка детали, у колеса — ближняя к глазам точка обода: новая модель ничего здесь не ломает. */
   private lever(name: string, spot: Vector3): Vector3 {
-    const f = this.hero.frame, car = f ? this.roll.groups[f] : null, key = `${f}:${name}`; let t = this.tips.get(key); const o = t?.o ?? car?.getObjectByName(name), cam = this.q.engine.camera.getWorldPosition(this.eye); if (!o) return this.v.copy(spot).sub(cam);
+    const f = this.hero.frame, car = f ? this.roll.groups[f] : null, key = `${f}:${name}`; let t = this.tips.get(key); const o = t?.o ?? car?.getObjectByName(name), cam = this.q.engine.camera.getWorldPosition(this.eye); if (!o) return this.aim.copy(spot).sub(cam);
     if (!t) {
       const at = new Vector3(), p = new Vector3(), q = new Matrix4(), all: Vector3[] = []; let far = 0; o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert();
       o.traverse((m) => { const g = (m as Mesh).geometry?.attributes.position; if (g) { q.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < g.count; i++) { const d = p.fromBufferAttribute(g, i).applyMatrix4(q).lengthSq(); if (name === 'mv.handbrake') all.push(p.clone()); if (d > far) { far = d; at.copy(p); } } } });
-      if (!far) return this.v.copy(spot).sub(cam); this.tips.set(key, (t = { o, at, rim: all.filter((k) => k.lengthSq() > far * 0.8) }));
+      if (!far) return this.aim.copy(spot).sub(cam); this.tips.set(key, (t = { o, at, rim: all.filter((k) => k.lengthSq() > far * 0.8) }));
     }
-    if (t.rim.length && this.beat !== this.hero.beat) { let best = 1e9; for (const k of t.rim) { const d = o.localToWorld(this.v.copy(k)).distanceToSquared(cam); if (d < best) { best = d; t.at.copy(k); } } }
-    this.beat = this.hero.beat; return o.localToWorld(this.v.copy(t.at)).sub(cam);
+    if (t.rim.length && this.beat !== this.hero.beat) { let best = 1e9; for (const k of t.rim) { const d = o.localToWorld(this.aim.copy(k)).distanceToSquared(cam); if (d < best) { best = d; t.at.copy(k); } } }
+    this.beat = this.hero.beat; return o.localToWorld(this.aim.copy(t.at)).sub(cam);
   }
   /** Луч выходит из руки, чуть отстаёт от взгляда и дрожит вместе с шагом. */
   private light(dt: number, on: boolean, item: string | null): void {
