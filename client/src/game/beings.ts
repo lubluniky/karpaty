@@ -1,16 +1,17 @@
 /** Все из net.state.entities → то, что видно. Кто в вагоне, висит на группе вагона и едет вместе с ней. */
-import { Vector3, type Object3D } from 'three';
+import { Matrix4, Vector3, type Object3D } from 'three';
 import type { Engine } from '../engine/types.ts';
 import { Anim, Kind } from '../net/proto.gen.ts';
 import type { Net, NetEntity } from '../net/types.ts';
 import type { World } from '../world/types.ts';
-import type { ActorView, Art, Lod, PartnerView, PropView } from './art.ts';
+import type { ActorView, Art, Lod, MonsterView, PartnerView, PropView } from './art.ts';
 import { BUILDS } from './data.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
 import { TRAIN } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
+const UP = new Vector3(0, 1, 0);
 export interface Seen {
   readonly id: number; readonly e: NetEntity; readonly name: string; readonly kind: number;
   root: Object3D | null; actor: ActorView | null; partner: PartnerView | null; prop: PropView | null; lamp: Lamp | null; lampNo: number;
@@ -18,7 +19,7 @@ export interface Seen {
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
   acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number;
 }
-const LEAVE = 0.3;
+const LEAVE = 0.3, MELT = 1.4;
 
 export class Beings {
   readonly map = new Map<number, Seen>();
@@ -28,7 +29,7 @@ export class Beings {
   /** Метров до ближайшего врага. */
   threat = 1e9;
   private readonly pool = new Map<string, ActorView[]>(); private readonly gone: Seen[] = []; private readonly off: (() => void)[] = []; private frame = 0;
-  private readonly p = new Vector3();
+  private readonly p = new Vector3(); private readonly inv = new Matrix4();
   onFoot: ((v: Seen, run: boolean) => void) | null = null;
 
   constructor(private readonly engine: Engine, private readonly net: Net, private readonly art: Art, private readonly roll: Rolling) {
@@ -54,9 +55,10 @@ export class Beings {
     this.map.set(e.id, v); this.list.push(v);
   }
   private unlist(v: Seen): void { const i = this.list.indexOf(v); if (i >= 0) { this.list[i] = this.list[this.list.length - 1]!; this.list.pop(); } }
-  private leave(id: number): void { const v = this.map.get(id); if (!v) return; this.map.delete(id); this.unlist(v); if (v === this.mate) this.mate = null; if (v.root) { v.leaving = LEAVE; this.gone.push(v); } else this.drop(v); }
+  private leave(id: number): void { const v = this.map.get(id); if (!v) return; this.map.delete(id); this.unlist(v); if (v === this.mate) this.mate = null; if (v.root) { v.leaving = v.kind === Kind.monster ? MELT : LEAVE; this.gone.push(v); } else this.drop(v); }
   private drop(v: Seen): void {
     v.root?.removeFromParent(); v.lamp?.dispose();
+    if (v.kind === Kind.monster && v.actor) { (v.actor as MonsterView).setDissolve?.(0); v.actor.root.scale.setScalar(1); }
     if (v.actor) { const k = v.partner ? Beings.jacket(v.e) : v.name, p = this.pool.get(k); if (p) p.push(v.actor); else this.pool.set(k, [v.actor]); }
     v.prop?.dispose(); if (this.map.get(v.id) === v) { this.map.delete(v.id); this.unlist(v); }
   }
@@ -84,16 +86,18 @@ export class Beings {
         v.actor.setState(a, e.speed); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
         const every = v.partner || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; }
         v.way += e.speed * dt; const foot = Math.floor(v.way / (e.speed > 4 ? 1.35 : 0.8)); if (foot !== v.foot) { v.foot = foot; if (far < 26) this.onFoot?.(v, e.speed > 4); }
+        if (!v.partner && far < 30) { const m = v.actor as MonsterView; if (m.look) { if (a === Anim.die) m.look(null); else { this.p.set(cam.x, cam.y, cam.z); if (g) this.p.applyMatrix4(this.inv.copy(g.matrix).invert()); this.p.sub(v.root!.position).applyAxisAngle(UP, -e.yaw); m.look(this.p); } } }
         if (v.partner) this.mateLook(v, v.partner, dt); else if (a !== Anim.die && (e.state & 1) === 0 && v.d2 < threat) threat = v.d2;
       } else if (v.prop) {
         if (e.hp !== v.hp) { if (e.hp < v.hp) v.prop.hit(); v.hp = e.hp; v.prop.setDamage(e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
         if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value); }
         v.prop.update(dt);
       } else if (v.lamp) this.fixture(v, dt);
+      else if (v.name === 'window' && e.state !== v.state) { v.state = e.state; this.roll.window(e.frame, e.x, e.z, (e.state & 4) !== 0, (e.state & 8) !== 0); }
       else if (v.name === 'door' && e.state !== v.state) { v.state = e.state; this.roll.view.setDoor(e.frame - 1, e.z > 0 ? 'front' : 'back', e.state & 2 ? 1 : 0); }
     }
     for (let i = this.gone.length - 1; i >= 0; i--) {
-      const v = this.gone[i]!; v.leaving -= dt; if (v.kind === Kind.item && v.root) v.root.scale.setScalar(Math.max(0.01, v.leaving / LEAVE)); v.lamp?.update(dt);
+      const v = this.gone[i]!; v.leaving -= dt; if (v.kind === Kind.monster && v.actor) { const m = v.actor as MonsterView, k = 1 - Math.max(0, v.leaving) / MELT; if (m.setDissolve) m.setDissolve(k); else v.root!.scale.set(1 - k * 0.6, Math.max(0.02, 1 - k), 1 - k * 0.6); m.update(dt, 1); } if (v.kind === Kind.item && v.root) v.root.scale.setScalar(Math.max(0.01, v.leaving / LEAVE)); v.lamp?.update(dt);
       if (v.leaving <= 0) { this.gone[i] = this.gone[this.gone.length - 1]!; this.gone.pop(); this.drop(v); }
     }
     this.threat = Math.sqrt(threat);
