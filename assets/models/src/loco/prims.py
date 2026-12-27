@@ -29,14 +29,14 @@ def obj(name, me, m, bevel=0., seg=1, smooth=True, angle=35, fix=False):
     OBJ.append(o); return o
 GREEN, CREAM = (.30, .40, .34), (1.0, .93, .76)
 # деталь -> слой библиотеки, оттенок (умножается на скан), множитель шероховатости
-MAP = {"boiler": ("boiler", (1, 1, 1), .85), "boiler:hot": ("rust", (.40, .33, .30), .8), "boiler:back": ("iron", (.30, .27, .25), .85), "boiler:lag": ("cloth", (.20, .18, .16), 1.2), "paint": ("paint", GREEN, 1), "paint:red": ("paint", (.62, .055, .035), .75), "paint:radio": ("paint", (.34, .40, .40), .9),
-       "enamel": ("enamel", CREAM, 1), "enamel:rib": ("enamel", (.72, .64, .50), 1), "enamel:dark": ("enamel", (.30, .26, .20), 1), "enamel:kettle": ("paint", (.20, .30, .42), .5), "brass": ("brass", (1, 1, 1), 1), "brass:copper": ("brass", (1.0, .60, .44), 1.05), "brass:dark": ("brass", (.62, .56, .46), 1.2), "brass:band": ("brass", (.8, .75, .65), 1),
+MAP = {"boiler": ("boiler", (1, 1, 1), .85), "boiler:hot": ("rust", (.52, .45, .41), .8), "boiler:back": ("paint", (.42, .385, .35), .8), "boiler:lag": ("cloth", (.20, .18, .16), 1.2), "paint": ("paint", GREEN, 1), "paint:red": ("paint", (.62, .055, .035), .75), "paint:radio": ("paint", (.34, .40, .40), .9),
+       "enamel": ("enamel", CREAM, 1), "enamel:rib": ("enamel", (.72, .64, .50), 1), "enamel:dark": ("enamel", (.30, .26, .20), 1), "enamel:water": ("enamel", (.50, .62, .58), .5), "enamel:kettle": ("paint", (.20, .30, .42), .5), "brass": ("brass", (1, 1, 1), 1), "brass:copper": ("brass", (1.0, .60, .44), 1.05), "brass:dark": ("brass", (.62, .56, .46), 1.2), "brass:band": ("brass", (.8, .75, .65), 1),
        "steel": ("steel", (.82, .80, .76), 1), "iron": ("iron", (.85, .83, .80), 1), "iron:dark": ("iron", (.22, .21, .20), 1.1), "iron:floor": ("iron", (.42, .38, .34), 1.1), "iron:step": ("steel", (.8, .77, .72), 1), "iron:cast": ("iron", (.26, .24, .23), 1.1), "iron:hot": ("rust", (.42, .36, .33), .9), "iron:pipe": ("iron", (.45, .42, .39), 1), "iron:grip": ("steel", (1, .97, .92), .9), "iron:worn": ("steel", (.75, .72, .68), 1.1), "iron:face": ("iron", (.55, .56, .54), 1),
        "veneer": ("veneer", (1, 1, 1), 1), "planks": ("planks", (.75, .70, .64), 1), "floor": ("floor", (.75, .70, .64), 1), "coal": ("coal", (1, 1, 1), 1), "bark": ("bark", (1, 1, 1), 1), "bark:split": ("log", (1, 1, 1), 1), "leather": ("leather", (1, 1, 1), 1), "cloth": ("cloth", (.8, .7, .6), 1), "cloth:rag": ("cloth", (.62, .20, .14), 1), "cloth:rope": ("cloth", (.8, .66, .46), 1), "rust": ("rust", (.8, .8, .8), 1), "black": ("bakelite", (1, 1, 1), 1)}
 def mat(m):
     from kit import bl
     if m in ("glass", "water"): return bl.glass()
-    if m == "bulb" or m.startswith("lampglass"): return bl.emissive("glow.bulb", (1, .60, .26), 30)
+    if m == "bulb" or m.startswith("lampglass"): return bl.emissive("glow.bulb" if m == "bulb" else "glow.pilot", (1, .60, .26), 30 if m == "bulb" else 3)
     if m.split(":")[0] == "dial" or m.startswith("fire."): return bpy.data.materials.get(m) or bpy.data.materials.new(m)
     return bl.mat(*(MAP.get(m) or MAP[m.split(":")[0]]))
 def basis(a):
