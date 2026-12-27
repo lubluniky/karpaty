@@ -17,7 +17,7 @@ registerHooks({
   resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
   load: (u, c, next) => u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
 });
-const { Reach } = await import('./action.ts'), { Hero } = await import('./hero.ts'), { car } = await import('./train.ts'), { Anim, Kind } = await import('../net/proto.gen.ts');
+const { Reach } = await import('./action.ts'), { Hero } = await import('./hero.ts'), { ARM, car, ladderAt, rungs } = await import('./train.ts'), { Anim, Kind } = await import('../net/proto.gen.ts');
 
 const poses = [0, 1, 2, 3].map((i) => ({ x: i * 3, y: 0.5, z: -i * 11, yaw: 0.6, pitch: 0.01 })), still = { moveX: 0, moveY: 0, lookX: 0, lookY: 0 } as unknown as Intents;
 const world = { height: () => 0, water: () => 0, walkable: () => true, slide() { /* леса нет */ }, nearestObject: () => -1 } as unknown as World;
@@ -85,4 +85,8 @@ test('топор в углу кабины: точка на любой его ч�
     const to: [number, number, number] = [0.72 + Math.sin(axe) * w, 1.95 - 0.1 + k * 0.068, -2.9 + Math.cos(axe) * w]; assert.equal(cab(x, z, to, { assist, axe, asked: 'axe' }), 'pick', `${x}, ${z}, поворот ${axe}, высота ${to[1].toFixed(2)}`); assert.equal(cab(x, z, to, { assist, axe, asked: 'axe', by: [(x + 0.72) / 2, (z - 2.9) / 2] }), 'pick', 'напарник между нами');
   }
   assert.notEqual(cab(0, -1.8, [-0.9, 2.2, -2.9], { assist: 0.12, axe: 0, asked: 'axe' }), 'pick', 'мимо топора');
+});
+test('на лестнице тело лицом к перекладинам и на длину рук от них', () => {
+  const o = { x: 0, z: 0, yaw: 0 }, face = (f: number, x: number, y: number, z: number) => { const q = ladderAt(f, x, y, z)!; rungs(q, o); assert.ok(Math.hypot(o.x + Math.sin(o.yaw) * ARM - q.x, o.z + Math.cos(o.yaw) * ARM - q.z) < 0.03, `${f} ${q.id}: руки мимо перекладин`); return q.id; };
+  assert.equal(face(2, -0.3, 1.05, -3.6), 'hatch'); assert.equal(face(2, -0.6, 1.05, -4.75), 'back', 'с площадки люка не достать'); assert.equal(face(3, 0.3, 1.05, 4.75), 'front'); assert.equal(face(2, -0.4, 3.55, -3.4), 'hatch'); assert.equal(face(2, 0.7, 3.55, -4.4), 'back'); assert.equal(ladderAt(1, 0, 1.05, 0), null);
 });
