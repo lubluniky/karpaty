@@ -9,5 +9,7 @@
   "switchman":  { "chapter": 4, "ai": "switchman", "script": true, "hp": 0, "r": 0.4, "damage": 0, "reach": 0,
     "speed": { "walk": 0, "creep": 0, "run": 0, "chase": 0, "climb": 0, "roof": 0, "flee": 0 }, "windup": 0, "cooldown": 0, "sight": 200, "fear": 0 },
   "deadtrain":  { "chapter": 4, "ai": "deadtrain", "script": true, "hp": 0, "r": 2, "damage": 200, "reach": 3,
-    "speed": { "walk": 7, "creep": 5, "run": 11, "chase": 12.5, "climb": 0, "roof": 0, "flee": 0 }, "windup": 0, "cooldown": 0, "sight": 1000, "fear": 0 }
+    "speed": { "walk": 7, "creep": 5, "run": 11, "chase": 12.5, "climb": 0, "roof": 0, "flee": 0 }, "windup": 0, "cooldown": 0, "sight": 1000, "fear": 0 },
+  "vira":       { "chapter": 5, "ai": "scene", "hp": 0, "r": 0.35, "speed": { "walk": 1 } },
+  "loner":      { "chapter": 5, "ai": "scene", "hp": 0, "r": 0.35, "speed": { "walk": 1.1 } }
 }

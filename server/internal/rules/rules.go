@@ -81,6 +81,7 @@ type State struct {
 	Next    uint8
 	Air     air
 	Stats   Stats
+	Ch5     *ch5State `json:",omitempty"`
 }
 
 // Stats is for the report and the last page of the story.
