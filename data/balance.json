@@ -13,7 +13,7 @@
     "revive": 3, "reviveReach": 2.3, "hp": 45, "wakeAt": 60, "wakeHp": 40,
     "secondWind": 1, "secondWindWait": 4, "secondWindHp": 50,
     "restartWait": 4, "restartHp": 80, "ease": 0.85, "easeMin": 0.5,
-    "back": 3, "missing": 600, "breath": 4, "breathNear": 9
+    "back": 3, "missing": 600, "breath": 5, "breathNear": 9
   },
   "solo": { "count": 0.6, "damage": 0.75 },
   "passenger": {
