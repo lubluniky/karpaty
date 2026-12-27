@@ -7,7 +7,7 @@ import type { TrainView } from './types.ts';
 
 /** Из каких файлов собрана единица. Чего ещё нет — пропускаем. */
 export const UNITS = [['loco-cab', 'loco-ext'], ['wagon', 'wagon-ext'], ['wagon-shop', 'wagon-shop-ext']] as const;
-interface Part { o: Object3D; m: Move; at: [number, number, number]; k: number }
+interface Part { u: number; o: Object3D; m: Move; at: [number, number, number]; k: number }
 /** Если в json нет слова о детали. */
 const USUAL: [RegExp, Move][] = [[/^door|^stove_door/, { axis: 'y', from: 0, to: 1.65 }], [/^firedoor/, { axis: 'y', from: 0, to: -1.9 }], [/needle/, { axis: 'z', from: 2.3, to: -2.3 }], [/^water/, { slide: [0, 0.2, 0] }], [/^(regulator|reverser|whistle)/, { axis: 'z', from: 0, to: 0.9 }], [/^brake|^handbrake/, { axis: 'y', from: 0, to: 1.6 }]];
 /** Имена от игры и имена деталей в модели. */
@@ -26,7 +26,7 @@ export class Train implements TrainView {
     root.traverse((o) => {
       const n = named(o); if (n.startsWith('glow.headlight') && o instanceof Mesh) this.head.push(o.material as MeshStandardMaterial);
       if (!o.name.startsWith('mv.') || names.has(o.name)) return; names.add(o.name); const id = o.name.slice(3), m = mv[id] ?? USUAL.find(([r]) => r.test(id))?.[1]; if (!m) return;
-      const p: Part = { o, m, at: [o.position.x, o.position.y, o.position.z], k: 0 }; if (m.wheel || m.crank || m.rod || m.piston) this.roll.push(p); else { const k = `${u}:${id}`; const l = this.parts.get(k); if (l) l.push(p); else this.parts.set(k, [p]); }
+      const p: Part = { u, o, m, at: [o.position.x, o.position.y, o.position.z], k: 0 }; if (m.wheel || m.crank || m.rod || m.piston) this.roll.push(p); else { const k = `${u}:${id}`; const l = this.parts.get(k); if (l) l.push(p); else this.parts.set(k, [p]); }
     });
     this.units[u]!.add(root); if (u === 0 && root.getObjectByName('glow.firebed')) { this.furnace = createFurnace(getFx(), root); this.furnace.setHeat(this.fire); } this.setHeadlight(this.beam);
   }
@@ -45,8 +45,8 @@ export class Train implements TrainView {
   setSpeed(v: number): void { this.v = v; }
   update(dt: number): void {
     this.s += this.v * dt; if (this.furnace) { this.furnace.update(dt); shared.uBake.value.z = this.furnace.glow; }
-    // Спарники и шатуны считаем от угла ведущего колеса: радиус берём у первого же колеса паровоза.
-    const w = this.roll.find((p) => p.m.wheel)?.m.wheel ?? 0.4, a = (this.s / w) % (Math.PI * 2);
+    // Спарники и шатуны считаем от угла ведущего колеса: радиус — у колеса паровоза, у вагонных он другой.
+    const w = this.roll.find((p) => p.u === 0 && p.m.wheel)?.m.wheel ?? 0.4, a = (this.s / w) % (Math.PI * 2);
     for (const { o, m, at } of this.roll) {
       if (m.wheel) o.rotation.x = (this.s / m.wheel) % (Math.PI * 2);
       else if (m.crank) { const q = a + m.crank[1]; o.position.set(at[0], at[1] + m.crank[0] * (Math.cos(q) - Math.cos(m.crank[1])), at[2] + m.crank[0] * (Math.sin(q) - Math.sin(m.crank[1]))); }
