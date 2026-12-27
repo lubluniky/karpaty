@@ -1,7 +1,7 @@
 /** Материал леса: Lambert движка плюс ветер, рубка, растворение уровней, мох, блик мокрой коры, просвет хвои. Программа одна на все породы. */
 import { Color, DoubleSide, MeshDepthMaterial, MeshLambertMaterial, Vector4, type Material, type Texture } from 'three';
 import { shared } from '../../engine/shared.ts';
-import { SOLIDS, type Atlas } from './textures.ts';
+import { SOLIDS } from './textures.ts';
 
 /** Экземпляр — 14 чисел: iA мировые x y z и масштаб; iB поворот, зерно, время удара, время падения; iC уклон x z, куда падать, вид картинки вдали, 1 — стоит с наклоном, 2 — исчезает на месте; iD когда началась смена уровня и куда: 1 проявляется, −1 тает, 0 стоит. */
 export const STRIDE = 14, FADE = 0.45, NEVER = 1e9;
@@ -169,5 +169,4 @@ export function farMaterial(lod: Vector4): MeshLambertMaterial {
   m.customProgramCacheKey = () => 'forest-far';
   return m;
 }
-export function bindAtlas(a: Atlas) { common.uAlb.value = a.albedo; common.uNrm.value = a.normal; }
 export const tint = (o: { cap?: Color; moss?: number; needle?: Color; snow?: number }) => { const c = common.uCap.value, n = common.uNeedle.value; if (o.cap) c.set(o.cap.r, o.cap.g, o.cap.b, c.w); if (o.moss !== undefined) c.w = o.moss; if (o.needle) n.set(o.needle.r, o.needle.g, o.needle.b, n.w); if (o.snow !== undefined) n.w = o.snow; };

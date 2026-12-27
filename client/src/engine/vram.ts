@@ -38,7 +38,7 @@ export function formatSize(f: number): [bytes: number, w: number, h: number] {
 const imageBytes = (f: number, w: number, h: number, d = 1) => { const [b, x, y] = formatSize(f); return Math.ceil(w / x) * Math.ceil(h / y) * b * d; };
 const chainBytes = (f: number, levels: number, w: number, h: number, d = 1, volume = false) => { let s = 0; for (let l = 0; l < levels; l++) s += imageBytes(f, Math.max(1, w >> l), Math.max(1, h >> l), volume ? Math.max(1, d >> l) : d); return s; };
 
-interface Rec { bytes: number; kind: Kind; w: number; h: number; d: number; levels?: Map<string, number> }
+interface Rec { bytes: number; kind: Kind; w: number; h: number; d: number; f?: number; levels?: Map<string, number> }
 const MB = 1 / 1048576, known = new WeakMap<object, Memory>();
 
 /** Один учёт на рисовальщик. Звать сразу после new WebGLRenderer. */
@@ -53,7 +53,7 @@ export function trackMemory(renderer: WebGLRenderer): Memory {
   const face = (t: number) => t >= gl.TEXTURE_CUBE_MAP_POSITIVE_X && t <= gl.TEXTURE_CUBE_MAP_NEGATIVE_Z;
   const level = (t: number, l: number, f: number, w: number, h: number, d: number) => {
     const o = bound(t); if (!o) return; const r = rec.get(o) ?? { bytes: 0, kind: 'текстуры' as Kind, w, h, d }, m = (r.levels ??= new Map());
-    m.set(`${face(t) ? t : 0}:${l}`, imageBytes(f, w, h, d)); let s = 0; for (const b of m.values()) s += b; set(o, { ...r, bytes: s, levels: m, ...(l ? {} : { w, h, d }) });
+    m.set(`${face(t) ? t : 0}:${l}`, imageBytes(f, w, h, d)); let s = 0; for (const b of m.values()) s += b; set(o, { ...r, bytes: s, levels: m, ...(l ? {} : { w, h, d, f }) });
   };
   after('texStorage2D', (t, n, f, w, h) => set(bound(t!), { bytes: chainBytes(f!, n!, w!, h!) * (t === gl.TEXTURE_CUBE_MAP ? 6 : 1), kind: 'текстуры', w: w!, h: h!, d: 1 }));
   after('texStorage3D', (t, n, f, w, h, d) => set(bound(t!), { bytes: chainBytes(f!, n!, w!, h!, d!, t === gl.TEXTURE_3D), kind: 'текстуры', w: w!, h: h!, d: d! }));
@@ -61,11 +61,14 @@ export function trackMemory(renderer: WebGLRenderer): Memory {
   after('texImage3D', (t, l, f, w, h, d) => level(t!, l!, f!, w!, h!, d!));
   after('compressedTexImage2D', (t, l, f, w, h) => level(t!, l!, f!, w!, h!, 1));
   after('compressedTexImage3D', (t, l, f, w, h, d) => level(t!, l!, f!, w!, h!, d!));
+  // Мипы, которые дорисовала сама видеокарта: у целей рендера и картинок без texStorage это ещё треть.
+  after('generateMipmap', (t) => { const o = bound(t!), r = o && rec.get(o); if (!r?.levels || r.f === undefined) return; const n = Math.floor(Math.log2(Math.max(r.w, r.h, 1))) + 1, b = chainBytes(r.f, n, r.w, r.h, r.d, t === gl.TEXTURE_3D) * (t === gl.TEXTURE_CUBE_MAP ? 6 : 1); if (b !== r.bytes) set(o, { ...r, bytes: b }); });
   after('deleteTexture', (o) => drop(o as unknown as object));
   after('renderbufferStorage', (_, f, w, h) => set(gl.getParameter(gl.RENDERBUFFER_BINDING) as object, { bytes: imageBytes(f!, w!, h!), kind: 'буферы кадра', w: w!, h: h!, d: 1 }));
   after('renderbufferStorageMultisample', (_, s, f, w, h) => set(gl.getParameter(gl.RENDERBUFFER_BINDING) as object, { bytes: imageBytes(f!, w!, h!) * Math.max(1, s!), kind: 'буферы кадра', w: w!, h: h!, d: 1 }));
   after('deleteRenderbuffer', (o) => drop(o as unknown as object));
   after('framebufferTexture2D', (_t, _a, _x, o) => { const r = o && rec.get(o as unknown as object); if (r) r.kind = 'буферы кадра'; });
+  after('framebufferTextureLayer', (_t, _a, o) => { const r = o && rec.get(o as unknown as object); if (r) r.kind = 'буферы кадра'; });
   after('bufferData', (t, d) => {
     const q = t === gl.ARRAY_BUFFER ? gl.ARRAY_BUFFER_BINDING : t === gl.ELEMENT_ARRAY_BUFFER ? gl.ELEMENT_ARRAY_BUFFER_BINDING : t === gl.UNIFORM_BUFFER ? gl.UNIFORM_BUFFER_BINDING : 0; if (!q) return;
     set(gl.getParameter(q) as object, { bytes: typeof d === 'number' ? d : ((d as unknown as ArrayBufferView | null)?.byteLength ?? 0), kind: 'геометрия', w: 0, h: 0, d: 0 });
