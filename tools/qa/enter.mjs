@@ -13,9 +13,9 @@ import { launch } from './page.mjs';
 
 /** имя: first/second — сколько мс игрок медлит с билетом; twice — жмёт дважды; hide — страница свёрнута, пока грузится; hold — модели приходят через столько мс; after — что случилось потом. */
 const CASES = {
-  'оба спешат': { n: 4, first: 0, second: 0, together: true }, 'второй спешит': { n: 3, second: 0 }, 'через 0,3 с': { second: 300 }, 'через 1,5 с': { second: 1500 }, 'через 4 с': { second: 4000 }, 'никто не спешит': { second: 'ready' },
-  'дважды': { n: 2, second: 0, twice: true }, 'свёрнута': { n: 2, second: 0, hide: true }, 'медленно 30 с': { second: 0, hold: 30000 }, 'обновил страницу': { n: 2, second: 0, after: ['reload'] },
-'поломки': { second: 0, after: ['placed', 'nan', 'throw', 'lose', 'gone'] }, 'вечно падает': { second: 0, after: ['always'] },
+  'оба спешат': { n: 7 }, 'через 0,3 с': { second: 300 }, 'через 1,5 с': { second: 1500 }, 'через 4 с': { second: 4000 }, 'никто не спешит': { first: 'ready', second: 'ready' },
+  'дважды': { n: 3, twice: true }, 'свёрнута': { n: 2, hide: true }, 'медленно 30 с': { hold: 30000 }, 'обновил страницу': { n: 2, after: ['reload'] },
+  'поломки': { after: ['placed', 'nan', 'throw', 'lose', 'gone'] }, 'вечно падает': { after: ['always'] },
 };
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, has = (n) => args.includes(`--${n}`), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const only = flag('only')?.split(','), [width, height] = flag('size', '1194x834').split('x').map(Number), dpr = Number(flag('dpr', '1')), out = flag('out', 'out/enter'), /** сколько секунд ждём, что игра починит себя сама */ heal = Number(flag('heal', '45'));
@@ -81,7 +81,7 @@ for (const [n, [name, c]] of list.entries()) {
       if (c.hold && i) { const until = Date.now() + c.hold; await x.route('**/assets/models/**', async (r) => { await sleep(until - Date.now()); await r.continue().catch(() => {}); }); } return p;
     }));
     const go = async (i, wait) => { const p = two[i]; await p.goto(url); const e = await enter(p, i, wait, c.twice && i === 1); if (c.hide && i) { await p.evaluate(() => globalThis.spy.hide(true)); await sleep(6000); await p.evaluate(() => globalThis.spy.hide(false)); } await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000 }); return e; };
-    if (c.together) early = (await Promise.all([go(0, c.first), go(1, c.second)])).some(Boolean); else { await go(0, 0); early = await go(1, c.second); }
+    early = (await Promise.all([go(0, c.first ?? 0), go(1, c.second ?? 0)])).every(Boolean); // грузятся разом, как двое людей вечером
     if (early) hurried++; entered++; await sleep(1500);
     const check = async (tag) => { for (const [i, p] of two.entries()) { const s = await sick(p); if (s) bad.push(`${tag}${who(i)}: ${s}`); if (has('shot') || s || tag) await p.screenshot({ path: `${out}/${String(n + 1).padStart(2, '0')}${tag ? `-${tag.replace(/после |: /g, '')}` : ''}-${i}.jpg`, quality: 85 }); } };
     await check(''); for (const [i, p] of two.entries()) { const s = await p.evaluate(() => globalThis.spy); if (s.bare > 3) bad.push(`${who(i)}: ${s.bare} кадров леса вместо загрузки`); if (s.socks.length > 1) notes.push(`заметка, ${who(i)} перезаходил сам: ${s.socks.join('; ')}`); }
