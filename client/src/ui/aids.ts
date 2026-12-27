@@ -1,5 +1,5 @@
 /** Подсказки, которые живут, пока нужны: половина билета в руке, чьего действия ждём, рецепт щита на окно. */
-import type { Net, NetEntity } from '../net/types.ts';
+import type { Net } from '../net/types.ts';
 import { Do } from '../net/proto.gen.ts';
 import { RECIPES } from '../game/data.ts';
 import { el, Flag, Txt } from './dom.ts';

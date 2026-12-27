@@ -49,7 +49,11 @@ for s_ in "lr":
     for b_ in ("fingers", "grip"): kn = np.maximum(kn, np.exp(-(np.linalg.norm(hp - P_[f"{b_}_{s_}"] - [0, .004, .0], axis=1) / .022) ** 2))
 face = np.median(c[hd][np.linalg.norm(Pq[hd] - (h.tip + [0, .09, -.03]), axis=1) < .03], 0); ch = ch * (face * [1.0, .95, .93] / np.median(ch, 0)) ** .8; ch = ch * (1 - kn[:, None] * np.array([.02, .15, .13])) * (1 + .05 * noise(hp, 120, 61, 2))[:, None]; c[~hd] = ch; hh[~hd] = .03 * noise(hp, 700, 62, 2); C[q], R[q], H[q] = c, r + .05, hh
 # ---- затенение в цвет, края ----
-skn = on('head', 'hand_l', 'hand_r')[:, None]; C = np.clip(C, 0, 1) * (1 - (1 - Ab[:, None]) * np.where(skn, np.array([[.24, .27, .28]]), .45)); lips = np.exp(-(((Pb - h.mo) / [.030, .012, .03]) ** 2).sum(1)); deep = (np.maximum(step(-Ab, -.42, -.16), step(-Ab, -.74, -.40) * np.clip(lips * 1.6, 0, 1)) * on('head'))[:, None]; C = C * (1 - .93 * deep); R = np.maximum(R, .92 * deep[:, 0]); face_ = on('head') & (Pb[:, 2] > h.eye['l'][0][2] - .02)
+# глазницы и переносица: лампа над головой и так кладёт туда тень, запечённая сверху делала лицо хмурым
+soc = np.zeros(len(Pb), F32)
+for s_ in "lr": soc = np.maximum(soc, np.exp(-(((Pb - h.eye[s_][0] - [0, .009, .012]) / [.021, .013, .03]) ** 2).sum(1)))
+soc = (np.maximum(soc, np.exp(-(((Pb - (h.eye["l"][0] + h.eye["r"][0]) / 2 - [0, .012, .02]) / [.012, .016, .03]) ** 2).sum(1))) * on('head'))[:, None]
+skn = on('head', 'hand_l', 'hand_r')[:, None]; C = np.clip(C, 0, 1) * (1 - (1 - Ab[:, None]) * np.where(skn, np.array([[.24, .27, .28]]) * (1 - .85 * soc), .45)); C = np.clip(C * (1 + (.17 if male else .08) * soc), 0, 1); lips = np.exp(-(((Pb - h.mo) / [.030, .012, .03]) ** 2).sum(1)); deep = (np.maximum(step(-Ab, -.42, -.16), step(-Ab, -.74, -.40) * np.clip(lips * 1.6, 0, 1)) * on('head'))[:, None]; C = C * (1 - .93 * deep); R = np.maximum(R, .92 * deep[:, 0]); face_ = on('head') & (Pb[:, 2] > h.eye['l'][0][2] - .02)
 # верх нижней губы и край нижнего века смотрят в потолок: лампа сверху рисовала там светлую нитку
 rim_ = np.exp(-(((Pb - h.mo) / [.030, .008, .03]) ** 2).sum(1)) * 1.3 * step(h.mo[1] + .003 - Pb[:, 1], 0, .002)
 for s_ in "lr": rim_ = np.maximum(rim_, step(.021 - np.linalg.norm(Pb - h.eye[s_][0], axis=1), 0, .003) * step(h.eye[s_][0][1] - Pb[:, 1], 0, .002))
