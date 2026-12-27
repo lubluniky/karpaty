@@ -1,9 +1,10 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
+import { nearTree } from './near.ts';
 import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
 import { Do, type Event } from '../net/proto.gen.ts';
-import type { Net } from '../net/types.ts';
+import type { Net, NetEntity } from '../net/types.ts';
 import type { Settings, Ui } from '../ui/types.ts';
 import type { Air } from '../world/air/index.ts';
 import type { World } from '../world/types.ts';
@@ -31,6 +32,7 @@ const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake',
 interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
 export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Art; audio: Audio; bot?: boolean }
 
+const WOOD = (q: { id: string; done: boolean }): boolean => !q.done && q.id.endsWith('.wood');
 export class Game implements System {
   readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; readonly feedback: Feedback; readonly sound: Sound;
   /** Фонарь в руке: луч с тенью. */
@@ -74,6 +76,12 @@ export class Game implements System {
     this.breath.into((w as Skies | null)?.air ?? null); this.sky = -1;
     this.world = w; this.good.ok = false; this.feedback.world = w; this.sound.world = w; if (this.q.art.real?.('props/fallen_tree')) w?.hide?.('fallen'); // ель на путях рисует своя модель, лес уступает
     if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
+  /** Места для метки: с карты, а «дрова» — у ближайшего дерева. */
+  private readonly wood = { x: 0, y: 0, z: 0, word: '' }; private spots: Record<string, { x: number; z: number; y?: number; word?: string } | undefined> = {}; private spotsOf: World | null = null;
+  private places(me: NetEntity | undefined): Record<string, { x: number; z: number; y?: number; word?: string } | undefined> {
+    const w = this.world; if (w !== this.spotsOf) { this.spotsOf = w; this.spots = { ...w?.data?.points }; }
+    if (w && me && this.q.net.state.quests.some(WOOD) && nearTree(w, this.q.net.state, me.wx, me.wz, performance.now(), this.wood)) this.spots.logs = this.wood; return this.spots;
+  }
   settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = this.hands.lefty = s.leftHanded; }
 
   /** Для страховки (guard.ts): герой или камера — не числа; сколько кадров подряд игра упала раньше рук. */
@@ -121,7 +129,7 @@ export class Game implements System {
     this.sound.update(dt, this.eyes.pos);
     const b = this.q.art.emptyBreath; if (b) this.q.audio.breath?.(b.on ? b.at : null, b.phase); // Порожняк дышит
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
-    if (ui.goal(this.mark, this.world?.data?.points)) { const q = this.screen(e, this.v.set(this.mark.x, this.mark.y, this.mark.z)); ui.marker('goal', (q.x + 1) / 2 * this.w, (1 - q.y) / 2 * this.hh, true); } else ui.marker('goal', 0, 0, false);
+    if (ui.goal(this.mark, this.places(net.state.entities.get(net.state.me)))) { const q = this.screen(e, this.v.set(this.mark.x, this.mark.y, this.mark.z)); ui.marker('goal', (q.x + 1) / 2 * this.w, (1 - q.y) / 2 * this.hh, true); } else ui.marker('goal', 0, 0, false);
   }
   /** Сервер назвал место. Рядом с тем, где стоим, — не прыжок: взгляд остаётся наш, а тащат — плавно едем за своим снимком. */
   private put(f: number, x: number, y: number, z: number, yaw: number, w: World): void {

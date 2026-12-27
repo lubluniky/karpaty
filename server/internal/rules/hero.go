@@ -109,6 +109,9 @@ func (r *Rules) Join(p *game.Player, first bool) {
 	r.show(p)
 	r.showQuests()
 	r.names(p)
+	if r.s.Done && r.s.Over >= 100 && r.g.World.Chapter < 5 { // the last chapter ends with the letter
+		r.sum(p)
+	}
 	p.Touch()
 }
 

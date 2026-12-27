@@ -7,6 +7,8 @@ import { CanvasTexture, Color, Sprite, SpriteMaterial, Vector3, type ColorRepres
 
 /** Глубина ядра, м от глаза: дальше трубы и прожектора, ближе облака. */
 const FRONT = 7.5;
+/** Ближе 160 м огонь на экране мельче, иначе он закрывает саму фигуру: на 40 м должен читаться силуэт с красной точкой. */
+const small = (d: number): number => 0.38 + 0.62 * Math.min(1, Math.max(0, (d - 40) / 120));
 const maps: CanvasTexture[] = [];
 /** 0 — круг, 1 — мягкое пятно. */
 function map(i: 0 | 1): CanvasTexture {
@@ -34,10 +36,10 @@ export function createBeacon(parent: Object3D, offset: readonly [number, number,
   s.onBeforeRender = (_r, _s, cam) => {
     level += (seen - level) * 0.25;
     const d = a.fromArray(offset).applyMatrix4(parent.matrixWorld).distanceTo(b.setFromMatrixPosition(cam.matrixWorld)), k = Math.min(1, Math.max(0, (d - 18) / 20)), n = Math.min(FRONT, d * 0.67) / d;
-    const w = Math.max(1e-4, 2 * d * size / cam.projectionMatrix.elements[5]! * k * k * (3 - 2 * k) * (level < 0.02 ? 0 : level)) * n; s.matrixWorld.makeScale(w, w, w).setPosition(a.sub(b).multiplyScalar(n).add(b));
+    const w = Math.max(1e-4, 2 * d * size * small(d) / cam.projectionMatrix.elements[5]! * k * k * (3 - 2 * k) * (level < 0.02 ? 0 : level)) * n; s.matrixWorld.makeScale(w, w, w).setPosition(a.sub(b).multiplyScalar(n).add(b));
   };
   halo.onBeforeRender = (_r, _s, cam) => {
-    const d = a.fromArray(offset).applyMatrix4(parent.matrixWorld).distanceTo(b.setFromMatrixPosition(cam.matrixWorld)), k = Math.min(1, Math.max(0, (d - 18) / 20)), w = Math.max(1e-4, 2 * d * size * 4 / cam.projectionMatrix.elements[5]! * k * level) * 0.67;
+    const d = a.fromArray(offset).applyMatrix4(parent.matrixWorld).distanceTo(b.setFromMatrixPosition(cam.matrixWorld)), k = Math.min(1, Math.max(0, (d - 18) / 20)), w = Math.max(1e-4, 2 * d * size * 4 * small(d) / cam.projectionMatrix.elements[5]! * k * level) * 0.67;
     halo.matrixWorld.makeScale(w, w, w).setPosition(a.sub(b).multiplyScalar(0.67).add(b)); // ближе к глазу на треть пути, иначе насыпь срежет низ
   };
   return s;

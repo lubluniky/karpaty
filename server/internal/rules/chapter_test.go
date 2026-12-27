@@ -996,7 +996,7 @@ func TestTreeNeedsTheSaw(t *testing.T) {
 		}
 	}
 	for _, p := range c.g.Players {
-		take(p.Self.Slots, r.d.saw, 9)
+		take(p.Self.Slots, r.d.saw, count(p.Self.Slots, r.d.saw))
 	}
 	take(a.Self.Slots, r.d.axe, 1)
 	put(a.Self.Slots, r.d.axe, 1, 1)
@@ -1080,6 +1080,53 @@ func TestTicketIsNoRiddle(t *testing.T) {
 		if d := c.g.Now - from; d < 3.9 || d > 10 {
 			t.Errorf("%s: %.1f s", name, d)
 		}
+		for _, p := range c.g.Players {
+			if c.r.ticket(p.Self.Held) {
+				t.Errorf("%s: %s still has the ticket before their eyes", name, p.Name)
+			}
+		}
+	}
+}
+
+// After the scene the hand is what it was, and never the ticket: also for whoever took it with an
+// empty hand, or finds it when it is over.
+func TestTicketGoesAway(t *testing.T) {
+	c := newPair(t, 5, 2, 0.5, "")
+	r, a, b := c.r, c.g.Players[0], c.g.Players[1]
+	half := func(p *game.Player) uint16 { return r.d.tickets[p.Hero&1] }
+	for _, p := range c.g.Players {
+		put(p.Self.Slots, half(p), 1, 1)
+		put(p.Self.Slots, r.d.axe, 1, 1)
+		put(p.Self.Slots, r.d.flashlight, 1, 1)
+	}
+	for _, w := range []struct {
+		name            string
+		was, held, want uint16
+	}{
+		{"had the axe", r.d.axe, half(a), r.d.axe},
+		{"empty hand", 0, half(a), r.d.flashlight},
+		{"it was the ticket", half(a), half(a), r.d.flashlight},
+		{"gave it away", r.d.saw, half(a), r.d.flashlight},
+		{"took the axe itself", r.d.flashlight, r.d.axe, r.d.axe},
+	} {
+		hero(a).was, a.Self.Held = w.was, w.held
+		r.halves(false)
+		if a.Self.Held != w.want {
+			t.Errorf("%s: %d in hand, want %d", w.name, a.Self.Held, w.want)
+		}
+	}
+	take(a.Self.Slots, r.d.flashlight, count(a.Self.Slots, r.d.flashlight))
+	hero(a).was, a.Self.Held = 0, half(a)
+	if r.halves(false); a.Self.Held != 0 {
+		t.Errorf("no lamp: %d in hand", a.Self.Held)
+	}
+	take(b.Self.Slots, half(b), count(b.Self.Slots, half(b)))
+	r.s.Quests[0].On, r.s.Quests[0].Done = true, true
+	r.s.Quests[1].On = true
+	b.Self.Held = 0
+	e := r.lay(half(b), 1, b.Frame, b.X, b.Y, b.Z, 0)
+	if !r.take(b, e) || b.Self.Held != 0 {
+		t.Errorf("found late: %d in hand", b.Self.Held)
 	}
 }
 
@@ -1267,5 +1314,62 @@ func TestRadioWaitsForTheOther(t *testing.T) {
 	}
 	if _, s := c.r.current(); s == q {
 		t.Error("no next goal")
+	}
+}
+
+// Nobody fells a whole tree for the last one or two logs: the tree before gives them too.
+func TestNoTreeForOneLog(t *testing.T) {
+	for _, w := range [][3]int{{8, 3, 12}, {7, 3, 12}, {6, 3, 9}, {9, 3, 12}, {10, 3, 13}, {9, 2, 12}, {4, 6, 12}, {0, 3, 3}} {
+		c := newPair(t, 4, 2, 0.5, "")
+		for c.g.Now < 300 && !c.r.s.Quests[c.r.ch.quest("wood")].On {
+			c.tick(t, nil)
+		}
+		r, p := c.r, c.g.Players[0]
+		for _, o := range c.g.Players {
+			take(o.Self.Slots, r.d.wood, count(o.Self.Slots, r.d.wood))
+		}
+		for i := range r.fix {
+			for _, e := range r.fix[i] {
+				take(fixed(e).Slots, r.d.wood, count(fixed(e).Slots, r.d.wood))
+			}
+		}
+		r.s.Stoked = 0
+		put(p.Self.Slots, r.d.wood, uint16(w[0]), 10)
+		i := slices.IndexFunc(c.g.Objects, func(o game.Object) bool {
+			d := r.kinds[o.Type]
+			return o.State == 0 && d != nil && d.gives == r.d.wood && int(d.N) == w[1]
+		})
+		if i < 0 {
+			t.Fatalf("nothing gives %d", w[1])
+		}
+		o := &c.g.Objects[i]
+		c.g.Put(p, 0, o.X+o.R+0.3, 0, o.Z)
+		c.g.SetObject(i, 0, 1)
+		hero(p).cool = 0
+		r.work(p, i)
+		if n := r.have(r.d.wood); n != w[2] {
+			t.Errorf("%d in the bag and a tree of %d: %d, want %d", w[0], w[1], n, w[2])
+		}
+	}
+}
+
+// One log is two planks, that is a shield: with them in hand nobody is asked to saw more.
+func TestPlanksInHand(t *testing.T) {
+	for _, own := range []bool{true, false} {
+		c := newPair(t, 4, 2, 0.5, "")
+		r, p := c.r, c.g.Players[0]
+		i := r.ch.quest("windows")
+		st, s := &r.ch.Quests[i].Steps[1], &questState{On: true, Step: 1}
+		if n := r.progress(st, s); n >= int(st.N) {
+			t.Fatalf("done with nothing: %d", n)
+		}
+		if own {
+			r.s.Crafted["plank"] = 1
+		} else {
+			put(p.Self.Slots, r.plank(), 2, 10)
+		}
+		if n := r.progress(st, s); n < int(st.N) {
+			t.Errorf("sawn %v, two planks and still %d of %d", own, n, st.N)
+		}
 	}
 }
