@@ -257,7 +257,7 @@ if ( zNear > 0.0 ) {
 const BUMP = `
 {
   vec3 zX = dFdx( - vViewPosition ), zY = dFdy( - vViewPosition ); vec2 zH = vec2( dFdx( zBump ), dFdy( zBump ) ); vec3 zR = cross( zY, normal ), zQ = cross( normal, zX ); float zD = dot( zX, zR );
-  if ( zNear > 0.0 && abs( zD ) > 1e-9 ) { vec3 zG = ( zH.x * zR + zH.y * zQ ) / zD; normal = normalize( normal - zG * min( 1.0, 0.7 / max( length( zG ), 1e-4 ) ) ); }
+  if ( zNear > 0.0 && abs( zD ) > 1e-9 ) { vec3 zG = ( zH.x * zR + zH.y * zQ ) / zD; normal = normalize( normal - zG * min( 1.0, 0.7 / max( length( zG ), 1e-4 ) ) * smoothstep( 0.1, 0.45, abs( dot( normal, normalize( vViewPosition ) ) ) ) ); }
 }`;
 /** Сетка по точкам экрана поверх любого материала: слоёв прозрачности нет, глубина честная. */
 function closing(m: MeshStandardMaterial, u: { value: number }): MeshStandardMaterial {
@@ -277,7 +277,9 @@ function dissolving(src: MeshStandardMaterial, u: { value: number }, shade: bool
       ['#include <map_fragment>', shade ? melted('1.0') : `#ifdef USE_COLOR_ALPHA\n#define Z_ORDER vColor.a\n#else\n#define Z_ORDER 1.0\n#endif\n${melted('Z_ORDER')}`],
       // иней: сперва седеет, к концу зерно гаснет, поэтому остаток не рябит
       ['#include <color_fragment>', `#include <color_fragment>${shade ? '' : CLOSE}\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.085, 0.105, 0.13 ) * ( 1.0 - 0.75 * zGone ), zFrost );`],
-      ...(shade ? [] : [['#include <normal_fragment_maps>', `#include <normal_fragment_maps>${BUMP}`] as [string, string]]),
+      ...(shade ? [] : [['#include <normal_fragment_maps>', `#include <normal_fragment_maps>${BUMP}`] as [string, string],
+        // сукно по краю не блестит: лампа за спиной давала белые точки вдоль силуэта
+        ['#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n#ifdef USE_COLOR_ALPHA\nmaterial.specularF90 = vColor.a < 0.1 ? 0.4 : 0.06;\n#endif`] as [string, string]]),
       // "shade": 1 в json модели: альфа цвета вершин гасит лампы, но не фонарь. Лицо под козырьком чёрное, пока на него не посветят.
       ...(shade ? [['#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', (a) => `${a}\n#ifdef USE_COLOR_ALPHA\ndirectLight.color *= vColor.a;\n#endif\n`)] as [string, string]] : []),
     ]);
