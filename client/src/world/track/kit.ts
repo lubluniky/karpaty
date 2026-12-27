@@ -75,15 +75,16 @@ function semaphore(): BufferGeometry {
   k.lathe([0.16, 5.5, -0.2], 2, [[0, 0.03], [0.32, 0.03]], 7, S.iron); k.box([0.125, 2.4, -0.135], [0.012, 6, 0.012], S.iron); k.part = [1, 0.2, -0.13, 0.35]; k.box([0.125, 0.2, 0.12], [0.03, 0.05, 0.6], S.iron); k.lathe([0.125, 0.2, 0.36], 0, [[-0.05, 0.01], [-0.05, 0.1], [0.05, 0.1], [0.05, 0.01]], 10, S.iron); k.part = STILL;
   return k.build();
 }
-/** Станок стрелки сбоку от шпал: рычаг с противовесом и флюгарка-фонарь. */
-export const STAND = { x: 1.28, lamp: 1.12 };
+/** Станок стрелки за габаритом поезда: рычаг с противовесом и флюгарка-фонарь, к острякам идёт тяга. */
+export const STAND = { x: 2.1, lamp: 1.12 };
 function stand(lever = true): BufferGeometry {
   const k = new Kit(), X = STAND.x;
-  for (const z of [-0.2, 0.2]) k.box([X - 0.25, -0.15, z], [1.5, 0.12, 0.17], S.wood);
-  k.box([X, 0.02, 0], [0.4, 0.2, 0.32], S.iron); k.box([X - 0.62, -0.115, 0], [1.3, 0.025, 0.05], S.iron); k.lathe([X, 0.1, -0.3], 2, [[0, 0.026], [0.6, 0.026]], 7, S.iron);
+  // Два длинных бруса лежат на насыпи у шпал, дальше их держат стойки.
+  for (const z of [-0.2, 0.2]) { k.box([X - 0.65, -0.17, z], [2.1, 0.12, 0.17], S.wood); k.box([X + 0.2, -0.65, z], [0.15, 0.9, 0.15], S.wood); }
+  k.box([X, 0.02, 0], [0.4, 0.2, 0.32], S.iron); k.box([X / 2 + 0.17, -0.095, 0], [X - 0.34, 0.025, 0.05], S.iron); k.lathe([X, 0.1, -0.3], 2, [[0, 0.026], [0.6, 0.026]], 7, S.iron);
   k.lathe([X, 0.1, 0.02], 1, [[0, 0.028], [0.86, 0.022]], 7, S.iron); k.box([X, STAND.lamp, 0.02], [0.17, 0.22, 0.17], S.black); k.lathe([X, STAND.lamp + 0.11, 0.02], 1, [[0, 0.1], [0.05, 0.04], [0.09, 0.03], [0.1, 0.001]], 8, S.black); for (const f of [-1, 1]) k.disc([X, STAND.lamp, 0.02 + f * 0.09], 0.055, f, S.lens, 12);
   if (!lever) return k.build();
-  k.part = [3, X, 0.1, 1.9]; const a = -0.95, L = (d: number): V3 => [X + Math.sin(-a) * d, 0.1 + Math.cos(a) * d, -0.24]; k.box(L(0.48), [0.036, 0.96, 0.024], S.iron, a); k.lathe([L(0.62)[0], L(0.62)[1], -0.3], 2, [[0, 0.01], [0, 0.13], [0.06, 0.13], [0.06, 0.01]], 14, S.white); k.lathe([L(0.93)[0], L(0.93)[1], -0.265], 2, [[0, 0.004], [0, 0.028], [0.05, 0.028], [0.05, 0.004]], 7, S.iron); k.part = STILL;
+  k.part = [3, X, 0.1, 0.84]; const a = -0.42, L = (d: number): V3 => [X + Math.sin(-a) * d, 0.1 + Math.cos(a) * d, -0.24]; k.box(L(0.48), [0.036, 0.96, 0.024], S.iron, a); k.lathe([L(0.62)[0], L(0.62)[1], -0.3], 2, [[0, 0.01], [0, 0.13], [0.06, 0.13], [0.06, 0.01]], 14, S.white); k.lathe([L(0.93)[0], L(0.93)[1], -0.265], 2, [[0, 0.004], [0, 0.028], [0.05, 0.028], [0.05, 0.004]], 7, S.iron); k.part = STILL;
   return k.build();
 }
 function picket(): BufferGeometry {
@@ -103,7 +104,7 @@ function buffer(): BufferGeometry {
 }
 
 const dwarf = () => stand(false);
-const MAKE = { pole, semaphore, stand, dwarf, picket, crossing, buffer };
+export const MAKE = { pole, semaphore, stand, dwarf, picket, crossing, buffer };
 export type Kind = keyof typeof MAKE;
 export interface Thing { kind: Kind; name: string; x: number; y: number; z: number; yaw: number; scale: number; state: number; want: number; no: number; r: number }
 /** Огонь в тумане: место, цвет, размер ореола. */
@@ -196,7 +197,7 @@ void main() {
   const glow = new Mesh(halo, new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, uniforms: { kPull: { value: new Vector2(0.25, 0) } }, vertexShader: /* glsl */`
 attribute vec4 aLamp, aTint; varying vec2 vC; varying vec3 vT;
 void main() {
-  vec4 w = modelMatrix * vec4(aLamp.xyz, 1.); vec3 to = cameraPosition - w.xyz; float d = length(to), size = aLamp.w * (1. + d * .012);
+  vec4 w = modelMatrix * vec4(aLamp.xyz, 1.); vec3 to = cameraPosition - w.xyz; float d = length(to), size = aLamp.w * (1. + d * .012) * mix(.4, 1., smoothstep(8., 32., d)); // вблизи ореол мал: иначе у проходящего поезда он протыкает стенку вагона
   vec3 face = vec3(-sin(aTint.w), 0., -cos(aTint.w)); float seen = aTint.w > 8. ? 1. : .12 + .88 * smoothstep(-.15, .5, dot(face, to / d));
   // Туман съедает и огонь, и ореол, но ореол вдали шире.
   vT = aTint.rgb * seen * exp(-d * .021) * smoothstep(.3, 1.6, d); vC = position.xy; vec4 v = viewMatrix * w; v.xyz += normalize(-v.xyz) * .25; v.xy += position.xy * size; gl_Position = projectionMatrix * v;
