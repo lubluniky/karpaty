@@ -65,7 +65,12 @@ async function play(save: string, port: number, f: (a: Page, b: Page) => Promise
   copyFileSync(join(dir!, `${save}.json`), join(tmp, 'save.json'));
   const host = spawn(join(dir!, 'karpaty'), ['-dir', root, '-save', join(tmp, 'save.json'), '-addr', `127.0.0.1:${port}`, '-quiet'], { stdio: ['ignore', 'ignore', 'pipe'] });
   let log = ''; host.stderr.on('data', (b) => (log += b));
-  await sleep(700);
+  for (let i = 0; ; i++) { // порт занят — хост молча встаёт на следующий, а мы проверяли бы чужой
+    const s = await fetch(`http://127.0.0.1:${port}/stats`).then((r) => r.json() as Promise<{ pid?: number }>, () => null);
+    if (s?.pid === host.pid) break;
+    if (s || i > 100) { host.kill(); throw new Error(s ? `порт ${port} занят чужим сервером, pid ${s.pid}` : `хост не встал: ${log.slice(-300)}`); }
+    await sleep(50);
+  }
   const a = new Page(port, 0), b = new Page(port, 1), timer = setInterval(() => { a.frame(b); b.frame(a); }, 16);
   try { await f(a, b); } catch (e) { console.log(log); throw e; } finally { clearInterval(timer); a.leave(); b.leave(); host.kill(); await sleep(300); rmSync(tmp, { recursive: true, force: true }); }
 }
