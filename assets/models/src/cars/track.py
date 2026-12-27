@@ -8,23 +8,24 @@ from cars.ext import rivets
 MV = {}
 WOOD, IRON, RUSTY, BLACK, RED, WHITE = (.62, .54, .46), (.62, .54, .48), (.8, .7, .62), (.13, .125, .12), (.50, .055, .035), (.86, .84, .76)
 def bolt(M, p, n=(0, 0, -1), r=.014): rivets(M, [p], n, r, "iron")
-def up(M, P, F):
+def up(M, P, F, flat=None):
     """Снег: своя сетка glass.snow со своей картой props/snow (в json — cut), в наборе train снега нет. Обход граней правится сам, лицом вверх."""
     P = np.array(P, float); F = [f if np.cross(P[f[1]] - P[f[0]], P[f[2]] - P[f[0]])[1] >= 0 else f[::-1] for f in F]; N = np.zeros_like(P); was = M.name
     for f in F: n = np.cross(P[f[1]] - P[f[0]], P[f[2]] - P[f[0]]); N[list(f)] += n
+    if flat is not None: N /= np.linalg.norm(N, axis=1, keepdims=True); N = N * (1 - flat[:, None]) + np.array([0, 1., 0]) * flat[:, None]
     M.to("glass.snow"); M.add("snowcap", P, N, F, P[:, [0, 2]]); M.to(was)
 def snowmat():
-    """Снег рельефа (client/src/world/terrain.ts): vec3(.5, .54, .585) · 1,2, и ещё · 0,74: под деревьями рельеф гасит небо, а вещи нет. Шероховатость .82."""
-    m = bpy.data.materials.new("snowcap"); m.use_nodes = True; m["layer"] = "net"; b = m.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = (.44, .477, .518, 1); b.inputs["Roughness"].default_value = .82; return m
+    """Снег рельефа (client/src/world/terrain.ts): vec3(.5, .54, .585) · 1,2, и ещё · 0,56: под деревьями рельеф гасит небо, а вещи нет. Шероховатость .82."""
+    m = bpy.data.materials.new("snowcap"); m.use_nodes = True; m["layer"] = "net"; b = m.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = (.335, .366, .402, 1); b.inputs["Roughness"].default_value = .82; return m
 def snowmap(p="out/props/snow.png", S=128):
     from PIL import Image; from kit import scans; import subprocess; os.makedirs("out/props", exist_ok=True); r = np.random.default_rng(4); q = np.fft.fftfreq(S) * S; k = np.hypot(*np.meshgrid(q, q)); f = np.real(np.fft.ifft2(np.fft.fft2(r.normal(size=(S, S))) / (k + 2.) ** 1.1)); f = f / f.std()
-    c = np.array([.44, .477, .518]) * (1 + .055 * np.clip(f, -2.2, 2.2))[..., None]; c = np.where(c < .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055); Image.fromarray(np.dstack([(np.clip(c, 0, 1) * 255 + .5), np.full((S, S), 255.)]).astype(np.uint8)).save(p); K, env = scans.ktx(); subprocess.run([K, "create", "--format", "R8G8B8A8_SRGB", "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "160", p, p[:-3] + "ktx2"], env=env, check=True); print("ktx2", os.path.getsize(p[:-3] + "ktx2"))
-def drift(M, c, rx, rz, top, foot=-.32, n=20, seed=0, sq=.7):
-    """Сугроб вокруг основания: сверху почти ровный, край уходит в землю, поэтому на косогоре не висит."""
-    P, q = [(c[0], c[1] + top, c[2])], np.linspace(0, 2 * np.pi, n, endpoint=False); wob = 1 + .07 * np.sin(q * 3 + seed) + .05 * np.sin(q * 5 + seed * 2.3)
-    for r, h in ((.45, .98), (.68, .84), (.86, .50), (1.02, .18), (1.18, -.20)): P += [(c[0] + np.sign(np.cos(a)) * abs(np.cos(a)) ** sq * rx * r * w, c[1] + top * h + .012 * min(1, h * 2 + .5) * np.sin(a * 4 + r * 9 + seed), c[2] + np.sign(np.sin(a)) * abs(np.sin(a)) ** sq * rz * r * w) for a, w in zip(q, wob)]
-    P += [(c[0] + np.sign(np.cos(a)) * abs(np.cos(a)) ** sq * rx * 1.30 * w, c[1] + foot, c[2] + np.sign(np.sin(a)) * abs(np.sin(a)) ** sq * rz * 1.30 * w) for a, w in zip(q, wob)]
-    F = [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)] + [(1 + k * n + i, 1 + k * n + (i + 1) % n, 1 + (k + 1) * n + (i + 1) % n, 1 + (k + 1) * n + i) for k in range(5) for i in range(n)]; up(M, P, F)
+    c = np.array([.335, .366, .402]) * (1 + .055 * np.clip(f, -2.2, 2.2))[..., None]; c = np.where(c < .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055); Image.fromarray(np.dstack([(np.clip(c, 0, 1) * 255 + .5), np.full((S, S), 255.)]).astype(np.uint8)).save(p); K, env = scans.ktx(); subprocess.run([K, "create", "--format", "R8G8B8A8_SRGB", "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "160", p, p[:-3] + "ktx2"], env=env, check=True); print("ktx2", os.path.getsize(p[:-3] + "ktx2"))
+def drift(M, c, rx, rz, top, foot=-.32, n=24, seed=0, sq=.7):
+    """Сугроб вокруг основания: сверху почти ровный, склон пологий, край уходит в землю, поэтому на косогоре не висит. К краю нормали смотрят вверх, как у рельефа: иначе на снегу видна гранёная кромка."""
+    P, U, q = [(c[0], c[1] + top, c[2])], [0.], np.linspace(0, 2 * np.pi, n, endpoint=False); wob = 1 + .07 * np.sin(q * 3 + seed) + .05 * np.sin(q * 5 + seed * 2.3) + .03 * np.sin(q * 8 + seed)
+    for r, h, k in ((.42, .97, 0.), (.64, .82, .1), (.82, .55, .3), (.98, .27, .6), (1.12, .02, .85), (1.26, -.35, 1.), (1.42, foot / top, 1.)):
+        e = sq + (1 - sq) * min(1, r / 1.4); P += [(c[0] + np.sign(np.cos(a)) * abs(np.cos(a)) ** e * rx * r * w, c[1] + top * h + .010 * min(1, max(0, h) * 2) * np.sin(a * 4 + r * 9 + seed), c[2] + np.sign(np.sin(a)) * abs(np.sin(a)) ** e * rz * r * w) for a, w in zip(q, wob)]; U += [k] * n
+    F = [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)] + [(1 + k * n + i, 1 + k * n + (i + 1) % n, 1 + (k + 1) * n + (i + 1) % n, 1 + (k + 1) * n + i) for k in range(6) for i in range(n)]; up(M, P, F, np.array(U))
 def cap(M, c, w, d, h, r=(0, 0, 0), seed=0, nx=5, nz=4):
     """Шапка снега на полке w×d: к краям круглится, толщина гуляет."""
     ax = lambda n: np.r_[-1, np.linspace(-.9, .9, n - 1), 1]; X, Z = np.meshgrid(ax(nx), ax(nz), indexing="ij"); nx, nz = X.shape; e = np.clip((1 - np.abs(X) ** 6) * (1 - np.abs(Z) ** 6), 0, 1) ** .5; H = h * e * (1 + .25 * np.sin(X * 2.3 + seed) * np.cos(Z * 1.7 + seed)) - .004; ix = np.arange(nx * nz).reshape(nx, nz)
@@ -274,8 +275,56 @@ def locker(M):
     M.hue = (.50, .44, .36); M.box((w - .012, .462, th + .020), (.046, .044, .020), "brass", "y", .005); M.tube([(w - .026, .480, th + .020), (w - .026, .508, th + .020), (w + .002, .508, th + .020), (w + .002, .480, th + .020)], .0042, "steel", 6); M.pop()          # навесной замок
     M.to("broken"); M.hue = G; M.push((hx, 0, F + .003), (0, -1.92, .012)); f = door(.17); M.hue = (.70, .66, .52); M.box((w * .5, .66, th + .003 + f(.5, .74)), (.15, .055, .003), "enamel", "x", 0, r=(0, -.10, .12)); M.hue = IRON; M.tube([(w - .12, .43, f(.82, .45) + th), (w - .12, .43, f(.82, .45) + .04), (w - .12, .57, f(.82, .63) + .04), (w - .12, .57, f(.82, .63) + th)], .007, "steel", 7); M.pop()
     M.hue = IRON; M.box((W / 2 - .035, .50, F + .012), (.060, .032, .005), "iron", "x", .001, r=(0, -.9, .25)); M.hue = (.50, .44, .36); M.box((.20, .012, F + .17), (.046, .020, .044), "brass", "x", .005, r=(0, .7, 0)); M.hue = (1, 1, 1)
-THINGS = {"scrap": (scrap, "train"), "locker": (locker, "train"), "lever": (lever, "train"), "pointer": (pointer, "train"), "repeater": (repeater, "train"), "semaphore": (semaphore, "train"), "switch": (switch, "train"), "watertower": (watertower, "train"), "gate": (gate, "train"), "winch": (winch, "train"), "crank": (lambda M: held(M, True), "train"), "crank_broken": (lambda M: held(M, False), "train")}
-CAMS = {"scrap": [((.75, 1.0, 1.15), (0, .16, 0), 48)], "locker": [((.95, 1.35, 1.75), (0, .45, .1), 50)], "lever": [((1.6, 1.5, -2.0), (0, .55, 0), 52), ((-1.9, 1.3, 1.6), (-.2, .4, 0), 50), ((.6, 1.75, -1.6), (-.8, 1.9, -4.), 62)], "pointer": [((.9, 1.8, -4.4), (0, 1.8, 0), 50), ((-1.0, 1.8, 3.2), (0, 1.9, 0), 58)], "repeater": [((.05, .04, .34), (0, 0, .02), 40)],"semaphore": [((1.9, 1.7, -5.6), (.1, 2.9, 0), 58), ((1.1, 4.3, -1.7), (.15, 4.75, 0), 50), ((-1.6, 1.3, -1.5), (0, 1.1, 0), 55)],
+def letters(M, s, c, size, mat, font="/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", fine=2):
+    """Плоские буквы лицом к +z, середина строки в c."""
+    cu = bpy.data.curves.new("t", "FONT"); cu.body = s; cu.size = size; cu.align_x = "CENTER"; cu.align_y = "CENTER"; cu.resolution_u = fine; cu.font = bpy.data.fonts.load(font, check_existing=True); o = bpy.data.objects.new("t", cu); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); P = np.array([v.co[:] for v in me.vertices]); F = [tuple(q.vertices) for q in me.polygons]; F = [f if np.cross(P[f[1]] - P[f[0]], P[f[2]] - P[f[0]])[2] > 0 else f[::-1] for f in F]; bpy.data.objects.remove(o); bpy.data.meshes.remove(me); bpy.data.curves.remove(cu)
+    M.add(mat, P + np.array(c, float), np.tile([0, 0, 1.], (len(P), 1)), F, P[:, :2])
+def station3(M):
+    """Угол станции в зале (глава 3): вывеска на своих стойках, скамья, расписание без поездов, часы стоят на 03:33, лампа не горит. Лицом к +z, ноль на полу у стены: до 4 м вдоль стены, до 0,9 м от неё. Стекла и блеска нет нарочно."""
+    M.to("static"); X, Y = 1.72, 2.52; stain = lambda k: (lambda P: 1 - .30 * np.clip(np.sin(P[..., 0] * 5.1 + k) * np.sin(P[..., 1] * 9 + k * 2) + .5 * np.sin(P[..., 0] * 17 + k) - .25, 0, 1) - .12 * (np.abs(np.sin(P[..., 0] * 2.7 + k)) > .93))
+    M.hue = (.95, .86, .76)                                                                                # настил на лагах: пол под ним неровный
+    for i in range(6): M.box((.02 * np.sin(i * 7), .030, .015 + i * .148), (3.86 + .05 * np.sin(i * 5), .036, .140), "planks", "x", .005, r=(0, 0, .002 * np.sin(i * 3)), C=.95 + .12 * np.sin(i * 2.3))
+    for x in (-1.75, -.6, .6, 1.75): M.box((x, -.07, .385), (.10, .165, .86), "planks", "z", .006, C=.7)
+    for k in (-1, 1):                                                                                      # стойки с подкосами
+        M.hue = (.80, .70, .60); M.box((k * X, 1.40, -.02), (.12, 2.80, .12), "planks", "y", .010, C=1.1); M.box((k * (X - .25), 2.03, -.02), (.06, .74, .06), "planks", "y", .006, r=(0, 0, k * .78)); M.hue = IRON
+        for y in (.16, 2.30, 2.72): M.box((k * X, y, -.02), (.134, .05, .134), "rust", "x", .004, C=1.2); bolt(M, (k * X, y, .047), (0, 0, 1), .014)
+        M.hue = (.60, .55, .48); M.lathe([(.10, 2.80), (.10, 2.82), (.03, 2.88), (0, 2.885)], "rust", (k * X, 0, -.02), 4, C=1.1)
+    M.hue = (.62, .54, .46); M.box((0, Y, -.005), (3.30, .50, .035), "planks", "x", .006); M.hue = (1, .95, .84); M.quad((-1.60, Y - .215, .0145), (3.20, 0, 0), (0, .43, 0), "enamel", 22, 5, C=stain(1.))      # вывеска
+    M.hue = (.34, .27, .20)
+    for a, b, d in (((0, Y + .245, .012), (3.34, .040, .050), "x"), ((0, Y - .245, .012), (3.34, .040, .050), "x"), ((-1.65, Y, .012), (.040, .53, .050), "y"), ((1.65, Y, .012), (.040, .53, .050), "y")): M.box(a, b, "planks", d, .005, C=1.3)
+    M.hue = (.10, .12, .15); letters(M, "ЗАЛ ОЧІКУВАННЯ", (0, Y - .005, .0165), .30, "enamel"); [M.box((0, Y + k * .185, .0160), (3.06, .008, .002), "enamel", "x", 0) for k in (-1, 1)]
+    # скамья: чугунные боковины, рейки; одна рейка спинки оторвана и висит на одном гвозде
+    M.push((-.42, .048, .30)); 
+    for x in (-.86, 0, .86):
+        M.hue = (.30, .33, .31); M.tube([(x, 0, .22), (x, .20, .16), (x, .40, .21), (x, .425, .20)], .018, "paint", 7, C=1.4, smooth=1); M.tube([(x, 0, -.24), (x, .22, -.17), (x, .42, -.20), (x, .66, -.255), (x, .90, -.30)], .018, "paint", 7, C=1.4, smooth=1); M.box((x, .412, 0), (.030, .024, .42), "paint", "z", .005, C=1.4); M.box((x, .19, 0), (.018, .018, .34), "paint", "z", .004, C=1.4)
+        for z in (.22, -.24): M.lathe([(.040, 0), (.040, .012), (.020, .030)], "paint", (x, 0, z), 8, C=1.4)
+        if abs(x) > .5: M.tube([(x, .425, .19), (x, .60, .20), (x, .645, .12), (x, .64, -.24)], .014, "paint", 6, C=1.4, smooth=1)
+    M.hue = (1, .86, .70)
+    for i, z in enumerate((.185, .095, .005, -.085, -.170)): M.box((0, .436, z), (1.90, .026, .076), "planks", "x", .006, C=1.35 + .12 * np.sin(i * 4))
+    for y, z, t in ((.56, -.212, 0), (.86, -.270, 0)): M.box((0, y, z), (1.90, .090, .024), "planks", "x", .006, r=(-.20, 0, 0), C=1.4)
+    M.box((-.05, .655, -.225), (1.84, .085, .024), "planks", "x", .006, r=(-.20, 0, -.085), C=1.25)
+    M.hue = (.92, .86, .72); M.box((.52, .4535, .05), (.30, .006, .215), "enamel", "x", 0, r=(0, .35, 0), C=.85); M.box((.52, .4585, .05), (.29, .004, .105), "enamel", "x", 0, r=(0, .35, 0), C=.95); M.pop()                   # забытая газета
+    # расписание: рамка, лист, графы есть, поездов нет
+    M.push((-.62, 1.66, -.02)); M.hue = (.62, .54, .46); M.box((0, 0, 0), (1.02, .72, .030), "planks", "x", .004); M.hue = (1, .93, .78); M.quad((-.46, -.31, .0165), (.92, 0, 0), (0, .62, 0), "enamel", 10, 7, C=stain(4.)); M.hue = (.34, .27, .20)
+    for a, b, d in (((0, .345, .012), (1.06, .036, .046), "x"), ((0, -.345, .012), (1.06, .036, .046), "x"), ((-.512, 0, .012), (.036, .72, .046), "y"), ((.512, 0, .012), (.036, .72, .046), "y")): M.box(a, b, "planks", d, .004, C=1.3)
+    M.hue = (.12, .12, .13); letters(M, "РОЗКЛАД", (0, .235, .0185), .105, "enamel"); [M.quad((-.43, .155 - i * .062, .0182), (.86, 0, 0), (0, .0035, 0), "enamel") for i in range(8)]; [M.quad((x, -.279, .0180), (.0035, 0, 0), (0, .4375, 0), "enamel") for x in (-.43, -.18, .10, .4265)]
+    M.hue = IRON; [M.tube([(k * .36, .36, -.004), (k * .36, .62, .0)], .007, "iron", 5) for k in (-1, 1)]; M.pop()
+    # часы: круглый корпус на кронштейне, 03:33
+    M.push((.92, 1.90, .05)); M.hue = (.34, .38, .36); M.lathe([(0, -.075), (.215, -.075), (.232, -.055), (.232, .035), (.246, .045), (.246, .062), (.226, .070), (.214, .052)], "paint", n=36, r=(np.pi / 2, 0, 0), C=1.4, sharp=.75); M.tube([(0, .23, -.01), (0, .40, -.01)], .016, "iron", 7, C=1.4); [M.tube([(k * .11, .385, -.01), (k * .055, .24, -.01)], .008, "iron", 5, C=1.4) for k in (-1, 1)]
+    a = np.linspace(0, 2 * np.pi, 31); rr = (0., .09, .16, .200, .216); M.hue = (1, .94, .80); M.grid(np.array([[(np.sin(q) * r, np.cos(q) * r, .050) for r in rr] for q in a]), np.array([[(np.sin(q) * r, np.cos(q) * r) for r in rr] for q in a]), "enamel", C=np.array([[(1, .98, .95, .84, .62)[k] * (1 - .10 * max(0, np.sin(q * 2 + 1)) * (k > 1)) for k in range(5)] for q in a]), flat=True, flip=False)
+    M.hue = (.08, .08, .085)
+    for i in range(60):
+        q = i * np.pi / 30; L = .034 if i % 5 == 0 else .012; w = .010 if i % 5 == 0 else .0028; d, t = np.array([np.sin(q), np.cos(q), 0]), np.array([np.cos(q), -np.sin(q), 0]); M.quad(d * (.200 - L) - t * w / 2 + [0, 0, .0512], t * w, d * L, "enamel")
+    [letters(M, n, (np.sin(q) * .140, np.cos(q) * .140, .0514), .052, "enamel", fine=1) for n, q in (("12", 0), ("3", np.pi / 2), ("6", np.pi), ("9", -np.pi / 2))]
+    for q, L, w, z in (((3 + 33 / 60) * np.pi / 6, .105, .016, .0535), (33 * np.pi / 30, .168, .010, .0560)): d, t = np.array([np.sin(q), np.cos(q), 0]), np.array([np.cos(q), -np.sin(q), 0]); P = np.array([-d * .035 - t * w * .6, -d * .035 + t * w * .6, d * L * .8 + t * w * .5, d * L, d * L * .8 - t * w * .5]) + [0, 0, z]; M.add("enamel", P, np.tile([0, 0, 1.], (5, 1)), [(0, 1, 2, 3, 4)], P[:, :2])
+    M.hue = IRON; M.lathe([(.012, .052), (.012, .060), (0, .063)], "iron", n=9, r=(np.pi / 2, 0, 0)); M.pop()
+    # лампа на кронштейне: эмалевая тарелка, внутри пустой патрон
+    M.push((-X, 2.30, .04)); M.hue = IRON; M.tube([(0, .10, 0), (0, .28, .10), (0, .30, .30), (0, .22, .42), (0, .12, .43)], .013, "iron", 7, C=1.4, smooth=2); M.hue = (.26, .34, .30); M.lathe([(.034, .12), (.040, .08), (.060, .05), (.175, -.015), (.180, -.022)], "paint", (0, 0, .43), 20, C=1.5, sharp=.8); M.hue = (.95, .92, .84); M.lathe([(.178, -.022), (.058, .043), (0, .046)], "enamel", (0, 0, .43), 20); M.hue = BLACK; M.lathe([(0, -.008), (.020, -.008), (.022, .045)], "bakelite", (0, 0, .43), 9, C=2.); M.pop()
+    # урна
+    M.push((1.28, .048, .28)); M.hue = (.30, .33, .31); M.lathe([(.125, 0), (.125, .02), (.100, .04), (.118, .30), (.150, .44), (.158, .455), (.150, .470), (.134, .455), (.10, .12), (0, .12)], "paint", n=16, C=1.35, sharp=.7); M.pop(); M.hue = (1, 1, 1)
+THINGS = {"station3": (station3, "train"), "scrap": (scrap, "train"), "locker": (locker, "train"), "lever": (lever, "train"), "pointer": (pointer, "train"), "repeater": (repeater, "train"), "semaphore": (semaphore, "train"), "switch": (switch, "train"), "watertower": (watertower, "train"), "gate": (gate, "train"), "winch": (winch, "train"), "crank": (lambda M: held(M, True), "train"), "crank_broken": (lambda M: held(M, False), "train")}
+CAMS = {"station3": [((1.2, 1.62, 5.2), (0, 1.35, 0), 52), ((-1.9, 1.62, 2.2), (-.4, .95, 0), 60), ((1.3, 1.62, 1.5), (.75, 1.8, 0), 52)], "scrap": [((.75, 1.0, 1.15), (0, .16, 0), 48)], "locker": [((.95, 1.35, 1.75), (0, .45, .1), 50)], "lever": [((1.6, 1.5, -2.0), (0, .55, 0), 52), ((-1.9, 1.3, 1.6), (-.2, .4, 0), 50), ((.6, 1.75, -1.6), (-.8, 1.9, -4.), 62)], "pointer": [((.9, 1.8, -4.4), (0, 1.8, 0), 50), ((-1.0, 1.8, 3.2), (0, 1.9, 0), 58)], "repeater": [((.05, .04, .34), (0, 0, .02), 40)],"semaphore": [((1.9, 1.7, -5.6), (.1, 2.9, 0), 58), ((1.1, 4.3, -1.7), (.15, 4.75, 0), 50), ((-1.6, 1.3, -1.5), (0, 1.1, 0), 55)],
         "switch": [((1.5, 1.35, -1.7), (-.15, .6, .05), 50)], "watertower": [((3.6, 1.7, -3.4), (.2, 1.9, .6), 58), ((1.5, 1.5, -1.6), (0, 1.0, 0), 50), ((-1.5, 1.6, .9), (0, .9, 0), 58)], "gate": [((2.2, 1.7, -8.6), (0, 3.6, 0), 60), ((1.6, 1.9, -2.7), (.5, 1.7, 0), 55)], "winch": [((1.3, 1.45, -1.5), (0, .5, 0), 48)], "crank": [((.45, .35, .35), (0, .03, -.1), 40)], "crank_broken": [((.32, .28, .28), (0, .03, -.05), 40)]}
 def clean(P, N, C): return C * (1 + .16 * np.sin(P @ np.array([31., 47, 39])) * np.sin(P @ np.array([-53., 21, 29])))[:, None]
 def tint(P, N, C):

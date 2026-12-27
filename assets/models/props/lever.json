@@ -4,7 +4,7 @@
  "tris": {
   "static": 5084,
   "broken": 168,
-  "glass.snow": 714,
+  "glass.snow": 790,
   "mv.lever": 819,
   "whole": 168
  },
@@ -23,6 +23,6 @@
   }
  },
  "bytes": {
-  ".glb": 85804
+  ".glb": 85844
  }
 }
