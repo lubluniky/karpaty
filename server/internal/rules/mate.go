@@ -97,6 +97,9 @@ func (h *helper) help(you *game.Player) {
 		return
 	}
 	b.haste = h.lead
+	if h.home(you) {
+		return
+	}
 	if b.fight() {
 		return
 	}
@@ -131,6 +134,27 @@ func (h *helper) help(you *game.Player) {
 		return
 	}
 	h.beside(you)
+}
+
+// home: the friend is in the train and only waits for it. There is always one more of them out
+// there, so it does not finish the fight: it runs, and hits only who is in the way.
+func (h *helper) home(you *game.Player) bool {
+	b, r, p := &h.bot, h.r, h.p
+	if p.Frame != 0 || you.Frame == 0 || you.Loading {
+		return false
+	}
+	if q, s := r.current(); h.lead && q != nil && q.Steps[s.Step].Do != "aboard" {
+		return false // it has work out here instead of them
+	}
+	for _, e := range r.mons {
+		if m := mon(e); m.Mode != modeFade && between(p.Entity, e) < 1.6 && r.touchable(p, e) && hero(p).cool <= 0 {
+			b.weapon()
+			b.do(proto.Act{Do: proto.DoAttack, Has: proto.ActHasId, Id: e.ID})
+			break
+		}
+	}
+	b.step(2, 0, 3, 0.5, true)
+	return true
 }
 
 // joint is what takes two: its half of it, after or together with the friend.
