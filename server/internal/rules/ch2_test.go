@@ -184,6 +184,25 @@ type walker struct {
 	brought bool
 }
 
+// slide is what a client does with a step into a wall: in a fight the bot steps straight on.
+func (w *walker) slide(x, z float32) {
+	p := w.p
+	in := func(x, z float32) bool {
+		at := yCell(x, z)
+		return at >= 0 && w.y.solid[at]
+	}
+	if !in(p.X, p.Z) || in(x, z) {
+		return
+	}
+	switch {
+	case !in(p.X, z):
+		x = p.X
+	case !in(x, p.Z):
+		z = p.Z
+	}
+	w.g.Walk(p, 0, x, p.Y, z, p.Yaw)
+}
+
 // goTo walks to a place in the yard or in the train; true when there.
 func (w *walker) goTo(frame uint8, x, z, near float32, run bool) bool {
 	p := w.p
@@ -491,7 +510,11 @@ func (c *pair2) play(t testing.TB, sec float64) bool {
 			return
 		}
 		w.from()
+		f, x, z := w.p.Frame, w.p.X, w.p.Z
 		w.think()
+		if f == 0 && w.p.Frame == 0 {
+			w.slide(x, z)
+		}
 		if at := yCell(w.p.X, w.p.Z); w.p.Frame == 0 && at >= 0 && w.y.solid[at] {
 			t.Fatalf("%s is in a wall at %.2f %.2f, %.0f s", w.p.Name, w.p.X, w.p.Z, w.g.Now)
 		}
