@@ -1,0 +1,50 @@
+{
+  "chapter": 2,
+  "draft": true,
+  "name": "Лісова",
+  "track": { "len": 2600, "start": 150, "stops": [
+    { "id": "lisova", "s": 150, "pocket": 60 },
+    { "id": "tunnel", "s": 2540, "end": true } ] },
+  "points": {
+    "gate":    { "what": "выездные ворота поперёк пути, рядом ручная лебёдка", "near": "lisova", "dist": [0, 5] },
+    "winch":   { "what": "ручная лебёдка ворот", "near": "lisova", "dist": [4, 6] },
+    "stub":    { "what": "обломок рукояти под лебёдкой", "near": "lisova", "dist": [4, 8] },
+    "iron":    { "what": "сарай с ломом, двери с двух сторон", "near": "lisova", "dist": [10, 20] },
+    "glimpse2": { "what": "поворот у штабеля: спина видна сама", "near": "lisova", "dist": [20, 24] },
+    "lure2":   { "what": "между штабелями, спина видна из просвета", "near": "lisova", "dist": [28, 32] },
+    "niche":   { "what": "будка у ворот: спиной к стене, рядом смотровое окно", "near": "lisova", "dist": [10, 14] },
+    "spawn_passenger_*": { "what": "между домами и по краю двора", "near": "lisova", "dist": [30, 50] }
+  },
+  "stops": {
+    "lisova": { "quiet": 480, "rush": { "steam": 480 }, "siege": [
+      { "at": 0,   "every": 0,  "max": 0, "watchers": 0 },
+      { "at": 120, "every": 0,  "max": 0, "watchers": 3 },
+      { "at": 240, "every": 0,  "max": 0, "watchers": 6 },
+      { "at": 480, "every": 14, "max": 3, "watchers": 8 },
+      { "at": 660, "every": 10, "max": 6, "watchers": 8 },
+      { "at": 900, "every": 7,  "max": 10, "watchers": 10 } ] }
+  },
+  "ride": { "jumpers": [
+    { "s": 900, "n": 2 }, { "s": 1300, "n": 3 }, { "s": 1600, "n": 2 }, { "s": 1950, "n": 3 } ] },
+  "quests": [
+    { "id": "gate", "steps": [ { "do": "event", "what": "stub", "say": "scene.ch2.arrive.2" } ] },
+    { "id": "iron", "after": "gate", "say": "scene.ch2.stub.2", "steps": [ { "do": "event", "what": "iron" } ] },
+    { "id": "crank", "after": "iron", "say": "scene.ch2.iron.1", "steps": [ { "do": "event", "what": "crank" } ] },
+    { "id": "tool", "after": "iron", "side": true, "steps": [ { "do": "gather", "item": "iron", "n": 4 }, { "do": "craft", "item": "nailgun", "n": 1 } ] },
+    { "id": "winch", "after": "crank", "steps": [ { "do": "event", "what": "fitted", "say": "scene.ch2.crank.1" }, { "do": "event", "what": "gate", "say": "scene.ch2.winch.1" } ] },
+    { "id": "steam", "after": "winch", "steps": [ { "do": "stoke", "n": 4, "say": "vira.low_fire.2" }, { "do": "pressure", "n": 45 } ] },
+    { "id": "depart", "after": "steam", "live": true, "steps": [ { "do": "use", "what": "handbrake", "n": 1, "say": "scene.ch2.brake.1" }, { "do": "aboard", "say": "vira.left_one.2" }, { "do": "use", "what": "throttle", "n": 1, "say": "vira.aboard.1" } ] },
+    { "id": "ride", "after": "depart", "back": "steam", "steps": [ { "do": "reach", "stop": "tunnel" } ] }
+  ],
+  "props": [
+    { "id": "winch", "type": "winch", "point": "winch" },
+    { "id": "gate", "type": "gate", "point": "gate" },
+    { "id": "lift_scheme", "type": "look", "point": "lift_scheme", "at": [0, 1.5, 0] },
+    { "id": "sink", "type": "look", "point": "sink", "at": [0, 1, 0] },
+    { "id": "plate1", "type": "look", "point": "plate1", "at": [0, 0.85, 0] },
+    { "id": "plate2", "type": "look", "point": "plate2", "at": [0, 0.85, 0] },
+    { "id": "place2", "type": "look", "point": "place2", "at": [0, 1.2, 0] } ],
+  "loot": [ { "item": "gear", "n": 2, "frame": 0, "at": [15, 0.9, 189.1] } ],
+  "crank": { "alone": 22, "both": 14 },
+  "next": 3
+}

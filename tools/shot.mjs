@@ -35,6 +35,7 @@ try {
   browser = await chromium.launch(has('gpu') ? { channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }
     : { channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
   const p = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(flag('dpr', '1')), hasTouch: has('touch'), isMobile: has('touch') });
+  await p.addInitScript(() => { try { localStorage.setItem('kin.lit', '1'); } catch { /* нет хранилища */ } }); // яркость «уже настроена»: каждый evaluate для страницы — касание, и её экран закрыл бы снимок
   p.on('console', (m) => { if (m.type() === 'error') { code = 1; console.error('консоль:', m.text()); } });
   p.on('response', (r) => { if (r.status() >= 400) console.error('нет файла:', r.status(), r.url()); });
   p.on('pageerror', (e) => { code = 1; console.error('ошибка:', e.message); });

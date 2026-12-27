@@ -1,6 +1,6 @@
 /** Поезд целиком: паровоз и два вагона из моделей, рычаги, стрелки, двери, колёса с шатунами, топка. */
 import { Group, Mesh, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
-import { shared } from '../engine/shared.ts';
+import { LAYER_SHADOW, shared } from '../engine/shared.ts';
 import { model, named, type Move } from './assets.ts';
 import type { Batch } from './batch.ts';
 import { createFurnace, getFx, Steam, type FurnaceView } from './fx/index.ts';
@@ -21,12 +21,12 @@ export class Train implements TrainView {
   /** Доехало из файлов: игра прячет заглушку. */
   readonly loaded = new Set<string>();
   private readonly parts = new Map<string, Part[]>(); /** Последнее слово игры о каждой детали: модель приезжает позже и встаёт сразу как надо. */ private readonly want = new Map<string, number>(); private readonly fill = { wood: 1, coal: 1 }; private readonly roll: Part[] = []; private readonly head: MeshStandardMaterial[] = [];
-  private furnace: FurnaceView | null = null; private fire = 0; private s = 0; private v = 0; private beam = 1; private gone = false; private readonly bodies: { u: number; inner: boolean; root: Object3D; b: Batch | null }[] = []; private readonly far: { u: number; at: Object3D; inner: boolean; steps: (Object3D | null)[] }[] = []; /** Низкий нос для глаз в кабине вместо loco-ext: за ним видны рельсы. */ private nose: Object3D | null = null; private readonly steam = new Steam(getFx(), this.units[0]!);
+  private furnace: FurnaceView | null = null; private fire = 0; private s = 0; private v = 0; private beam = 1; private gone = false; private readonly bodies: { u: number; inner: boolean; root: Object3D; b: Batch | null; dark: Object3D[] | null }[] = []; private readonly far: { u: number; at: Object3D; inner: boolean; steps: (Object3D | null)[] }[] = []; /** Низкий нос для глаз в кабине вместо loco-ext: за ним видны рельсы. */ private nose: Object3D | null = null; private readonly steam = new Steam(getFx(), this.units[0]!);
   readonly ready: Promise<void>;
   constructor() {
     // Искры и пепел внутри вагона едут вместе с ним.
     for (const u of [1, 2]) getFx().particles.carry(u + 1, this.units[u]!, new Vector3(-1.25, 0.95, -5.25), new Vector3(1.25, 3.5, 5.25));
-    this.ready = Promise.all(UNITS.flatMap((ids, u) => ids.map(async (id) => { const m = await model(id); if (!m || this.gone) return; this.add(u, m.root, m.info.mv ?? {}, m.batch); this.loaded.add(id); this.bodies.push({ u, inner: !HAS_LOD.test(id), root: m.root, b: m.batch }); void this.distant(u, id, m.root); }))).then(() => undefined);
+    this.ready = Promise.all(UNITS.flatMap((ids, u) => ids.map(async (id) => { const m = await model(id); if (!m || this.gone) return; this.add(u, m.root, m.info.mv ?? {}, m.batch); this.loaded.add(id); const y = { u, inner: !HAS_LOD.test(id), root: m.root, b: m.batch, dark: null }; this.bodies.push(y); void this.distant(u, id, m.root); if (y.inner) void this.shade(id, y); }))).then(() => undefined);
   }
   private wire(u: number, root: Object3D, mv: Record<string, Move>, b: Batch | null): void {
     const names = new Set<string>();
@@ -44,6 +44,13 @@ export class Train implements TrainView {
     if (u === 0) { const seen = new Set<unknown>(); root.traverse((o) => { for (const m of [(o as Mesh).material].flat() as MeshStandardMaterial[]) if (m?.lightMap && !seen.has(m)) { seen.add(m); m.lightMapIntensity *= 0.3; } }); }
     this.units[u]!.add(root); if (u === 0 && root.getObjectByName('glow.firebed')) { this.furnace = createFurnace(getFx(), root); this.furnace.setHeat(this.fire); } this.setHeadlight(this.beam);
   }
+  /** Тень нутра для фонаря: <имя>-shadow вместо полной модели; двери и люк бросают свою, чтобы открытая не загораживала луч, а в стекло он проходил. Нет файла — тень даёт сама модель. */
+  private async shade(id: string, y: { root: Object3D; dark: Object3D[] | null }): Promise<void> {
+    const m = await model(`${id}-shadow`); if (!m || this.gone) return; const dark: Object3D[] = [], leaves = new Set<Mesh>();
+    y.root.traverse((o) => { if (/^mv\.(\w*door|hatch)/.test(o.name)) o.traverse((c) => { if (c instanceof Mesh && !/glass|glow/.test(named(c))) leaves.add(c); }); });
+    for (const l of leaves) { const s = new Mesh(l.geometry, l.material); l.add(s); dark.push(s); }
+    m.root.traverse((o) => { if (o instanceof Mesh) dark.push(o); }); y.root.add(m.root); for (const o of dark) { o.layers.set(LAYER_SHADOW); o.castShadow = true; } y.dark = dark;
+  }
   /** Ступени для взгляда из леса: приезжают после поезда и загрузку не держат. */
   private async distant(u: number, id: string, near: Object3D): Promise<void> {
     if (id === 'loco-ext') { const m = await model('loco-nose'); if (this.gone) return; if (m) { m.root.visible = false; m.root.traverse((o) => { o.castShadow = false; }); this.units[u]!.add(m.root); this.nose = m.root; } }
@@ -58,7 +65,7 @@ export class Train implements TrainView {
     let home = -1, cabin = false; const near = this.units.map((u, i) => { u.worldToLocal(P.copy(eye)); if (i === 0) cabin = Math.abs(P.x) < 1.2 && P.z < -0.9 && P.z > -3.35 && P.y > 0.9 && P.y < 3.3; if (Math.abs(P.x) < 1.3 && Math.abs(P.z) < HALF[i]! && P.y > 0.9 && P.y < 3.7) home = i; return Math.max(0, Math.abs(P.z) - HALF[i]!) + Math.abs(P.x); });
     for (const { u, at, steps, inner } of this.far) { if (inner) continue; const d = at.getWorldPosition(P).distanceTo(eye); let n = d > FAR[1]! ? 2 : d > FAR[0]! || (home >= 0 && u !== home) ? 1 : 0; while (n && !steps[n]) n--; const nose = u === 0 && cabin && this.nose !== null; for (let i = 0; i < steps.length; i++) if (steps[i]) steps[i]!.visible = i === n && !nose; }
     if (this.nose) this.nose.visible = cabin;
-    for (const { u, inner, root, b } of this.bodies) { const cast = inner ? u === home : home < 0; if (b) b.mesh.castShadow = cast; if (!inner) continue;
+    for (const { u, inner, root, b, dark } of this.bodies) { const cast = inner ? u === home : home < 0; if (b) b.mesh.castShadow = cast && !dark; if (dark) for (const o of dark) o.visible = cast; if (!inner) continue;
       // Нутро, в котором мы не стоим, видно лишь в окна и двери: хватает простой ступени, а нет её — полной вблизи.
       const low = this.far.find((f) => f.inner && f.steps[0] === root)?.steps[1], here = u === home || near[u]! < 1.5, seen = near[u]! < (low ? 40 : home < 0 ? 26 : 6); root.visible = here || (seen && !low); if (low) low.visible = !here && seen;
     }

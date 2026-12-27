@@ -22,7 +22,7 @@ export class Rolling {
   /** Стекло вагона по номеру frame: один вызов на вагон. */
   private readonly glass: { f: number; g: Glass; panes: Pane[] }[] = [];
   /** Жилые вагоны по номеру frame: свет, отражения, вещи, видение за окном. */
-  readonly saloons = new Map<number, Saloon>(); private readonly todo: (() => void)[] = [];
+  readonly saloons = new Map<number, Saloon>();
   private jolt = 0; private v = 0; private t = 0;
   onJoint: ((f: number, power: number) => void) | null = null;
 
@@ -43,11 +43,12 @@ export class Rolling {
   private front(): void {
     const u = this.view.units[0], d = car(1)!, r = d.rooms.find((q) => q.roofed); if (!u || !r || this.glass.some((w) => w.f === 1)) return;
     const w = frontGlass(u, new Vector3(r.x[0], d.floor, r.z[0]), new Vector3(r.x[1], d.roof, r.z[1]), this.engine.quality); if (!w) return;
-    this.glass.push({ f: 1, ...w }); this.todo.push(() => { // в отражении только кабина: без героя, вагонов и леса
+    this.glass.push({ f: 1, ...w }); this.shootFront = () => { // в отражении только кабина: без героя, вагонов и леса
       const e = this.engine, off = [...e.world.children, ...e.scene.children, ...this.groups[1]!.children].filter((o) => o !== this.groups[1] && o !== u && o !== e.world && o.visible && !(o as { isLight?: boolean }).isLight);
       for (const o of off) o.visible = false; w.g.shoot(e.renderer, e.scene); for (const o of off) o.visible = true;
-    });
+    };
   }
+  private shootFront: (() => void) | null = null;
   update(dt: number, s: ReplicatedState): void {
     const q = s.train, v = q.v, k = clamp(Math.abs(v) / 14, 0, 1); this.t += dt;
     // Рывок состава, когда трогается или тормозит.
@@ -65,12 +66,13 @@ export class Rolling {
     }
     const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 : 0.1;
     for (const w of this.glass) { w.g.rain += (wet - w.g.rain) * ease(0.4, dt); w.g.speed = v; w.g.update(dt, this.engine); }
-    shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt); this.todo.shift()?.();
+    shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt);
     const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', q.throttle / 100); a.lever?.('brake', q.brake / 100); a.update(dt);
   }
-  /** Салоны для отражений в окнах: один раз, когда поезд стоит на месте и лампы горят. */
-  /** Снять отражения вагонов: по шагу за кадр. */
-  shoot(): void { this.todo.length = 0; for (const w of this.saloons.values()) this.todo.push(...w.shoot()); this.todo.push(() => this.front()); }
+  /** Кто и что появится в вагонах потом: стекло кабины сразу на место, гости — на сцену репетиции. Звать, когда модели уже приехали. */
+  stage(to: Object3D): void { this.front(); for (const w of this.saloons.values()) to.add(w.cast()); }
+  /** Снять отражения вагонов. Один раз, под экраном загрузки: в кадре это заметная остановка. */
+  shoot(): void { for (const w of this.saloons.values()) w.shoot(); this.shootFront?.(); }
   /** Лампа вагона f: яркость 0–1 ведёт и карту света, и отражения. */
   lamp(f: number, no: number, k: number): void { this.view.setLamp(f - 1, no, k); this.saloons.get(f)?.lamp(no, k); }
   /** Окно вагона f рядом с точкой: разбито, заколочено; wear — насколько щит уже расшатан, 0–1. Щит ставим изнутри, модель смотрит +Z в салон. */

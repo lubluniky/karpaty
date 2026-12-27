@@ -63,8 +63,9 @@ func Upgrade(w http.ResponseWriter, q *http.Request) (*Conn, error) {
 // Read returns the next message; it is good until the next Read. Silence longer than idle is an error.
 func (c *Conn) Read(idle time.Duration) ([]byte, error) {
 	c.in = c.in[:0]
+	// Once for the whole message: neither pings nor a byte now and then are a sign of life.
+	_ = c.c.SetReadDeadline(time.Now().Add(idle))
 	for started := false; ; {
-		_ = c.c.SetReadDeadline(time.Now().Add(idle))
 		var h [14]byte
 		if _, err := io.ReadFull(c.r, h[:2]); err != nil {
 			return nil, err
