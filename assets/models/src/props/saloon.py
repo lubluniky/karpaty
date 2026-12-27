@@ -22,7 +22,7 @@ def hangcoat():
     def slv(i, h):
         P = np.array((((-.074, -.046, .034), (-.150, -.145, .052), (-.186, -.330, .070), (-.172, -.510, .094), (-.146, -.665, .122)), ((.072, -.044, .034), (.148, -.140, .052), (.188, -.340, .066), (.194, -.530, .076), (.186, -.700, .088)))[i])
         def q(u, v):
-            a = u * 2 * math.pi; c = [float(np.interp(v * 4, range(5), P[:, k])) for k in range(3)]; r = key(v, 0, .010, .10, .036, .24, .058, .5, .054, .9, .045, 1, .048); r *= 1 + .10 * math.sin(a * 2 + 1 + v * 3)
+            a = u * 2 * math.pi; c = [float(np.interp(v * 4, range(5), P[:, k])) for k in range(3)]; r = key(v, 0, .010, .10, .036, .24, .058, .5, .054, .9, .045, 1, .048); r = r * (1 + .10 * math.sin(a * 2 + 1 + v * 3)) + (0 if h else .005 * cl(v * 5))
             if h: r += .0050 * math.sin(v * 34 + 2.2 * math.sin(a + i)) * math.exp(-((v - .52) / .17) ** 2) + .0030 * math.sin(v * 19 + a * 2) + .0035 * (v > .90)
             return c[0] + r * math.sin(a) * .92, c[1] - r * .55 * math.sin(a) * (1 if i else -1) * (1 - v) + .012 * v * math.cos(a), max(.005, c[2] + r * math.cos(a) * .86)
         return q
@@ -42,7 +42,7 @@ def hangcoat():
         for a, b, c in BT: bt |= (np.hypot(x - a, y - b) < .0132) & (z > c + .001)
         tone(m, ~(bt | hk), (.185, .178, .165), .3, 12); m.rough[:] = np.where(hk, .5, np.where(bt, .45, .96)); m.color[bt] = np.array((.050, .038, .030), F); wet = step(y + .06 * noise(m.p, 9, 3, 3), -.60, -.74); m.color *= (1 - .38 * wet)[:, None]; m.rough -= .22 * wet
         rub = step(m.n[:, 2], .35, .95) * (.5 + .5 * noise(m.p, 16, 5, 3)); m.color *= (.80 + .34 * rub)[:, None]; n = noise(m.p, 260, 5, 2); m.nt[:, 0] += n * .22; m.nt[:, 1] += np.roll(n, 7) * .22
-    it = pair("hangcoat", mk, .022, g); it.S = 1024; return it
+    it = pair("hangcoat", mk, .013, g); it.S = 1024; return it
 def hamper():
     """Поклажа: слева корзина под полотенцем, посередине коробка в бечёвке, справа скатка в ремнях. Разрезает sheets.py по x."""
     def rnd(a, e=.55): c, s = math.cos(a), math.sin(a); return abs(c) ** e * (1 if c > 0 else -1), abs(s) ** e * (1 if s > 0 else -1)
