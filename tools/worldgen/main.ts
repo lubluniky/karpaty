@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createCollide } from '../../client/src/world/collide.ts';
 import { cellAt, heightAt, parseWorld, railAt, railLength, TILE, tileAt, type RailPose, type WorldData } from '../../client/src/world/data.ts';
 import { Builder, type Design, type Place } from './build.ts';
 import { ch1 } from './ch1.ts';
@@ -40,13 +41,33 @@ function check(d: WorldData, b: Builder): string[] {
   }
   let closest = 9, who = ''; for (let i = 0; i < d.count; i++) { const o = b.sd(d.x[i]!, d.z[i]!), t = d.types[d.type[i]!]!, l = Math.abs(o.d) - d.radius[d.type[i]!]! * d.scale[i]!; if (t !== 'fallen' && o.s > 0 && o.s < b.len && l < closest) { closest = l; who = `${t} у s=${o.s.toFixed(0)}`; } }
   if (closest < 2) bad.push(`в габарите поезда: ${who}, ${closest.toFixed(2)} м`);
-  let ok = 0; for (const [k, q2] of Object.entries(d.points)) { if (q2.s !== undefined && !/^(start|stop)/.test(k)) continue; let hit = false; for (let a = 0; a < 16 && !hit; a++) for (const r of [0, 0.5, 0.9]) { const n = id(q2.x + Math.sin(a) * r, q2.z + Math.cos(a) * r); if (n >= 0 && seen[n]) hit = true; } if (hit) ok++; else bad.push(`не дойти до ${k}`); if (cellAt(d, d.depth, q2.x, q2.z) > 8) bad.push(`${k} в воде`); }
+  const climbed = climb(d, (x, z) => { const k = id(x, z); return k >= 0 && !!seen[k]; });
+  let ok = 0; for (const [k, q2] of Object.entries(d.points)) { if (q2.s !== undefined && !/^(start|stop)/.test(k)) continue; let hit = false; for (let a = 0; a < 16 && !hit; a++) for (const r of [0, 0.5, 0.9]) { const n = id(q2.x + Math.sin(a) * r, q2.z + Math.cos(a) * r); if (n >= 0 && seen[n]) hit = true; } if (hit || climbed.has(k)) ok++; else bad.push(`не дойти до ${k}`); if (cellAt(d, d.depth, q2.x, q2.z) > 8) bad.push(`${k} в воде`); }
   // Что просит data/chapters: расстояния до путей.
   const f = join(root, `data/chapters/ch${d.chapter}.json`); if (existsSync(f)) { const c = JSON.parse(readFileSync(f, 'utf8')) as { points: Record<string, { near: string; dist: [number, number] }>; track: { stops: { id: string; s: number }[] } };
     for (const s of c.track.stops) if (d.points[s.id]?.s !== s.s) bad.push(`остановка ${s.id} не на ${s.s}`);
     for (const [k, q2] of Object.entries(c.points)) { const m = Object.keys(d.points).filter((n) => (k.endsWith('*') ? n.startsWith(k.slice(0, -1)) : n === k)); if (!m.length) bad.push(`нет точки ${k}`); } }
   console.log(`проверка: дошли до ${ok} точек, ходить можно по ${(cells / 4).toFixed(0)} м², уклон до ${(steep * 100).toFixed(1)} %, радиус от ${(1 / turn).toFixed(0)} м, ближе всего к поезду ${who}, ${closest.toFixed(2)} м от оси`);
   return bad;
+}
+
+/** У построек ходим по-настоящему, теми же slide и floor, что у героя: ступени, пол, стены. Возвращает точки, до которых можно дотянуться. */
+function climb(d: WorldData, ground: (x: number, z: number) => boolean): Set<string> {
+  const c = createCollide(d), got = new Set<string>(), G = 0.2, out = { x: 0, z: 0 };
+  for (const p of d.places) {
+    const near = Object.entries(d.points).filter(([, q]) => Math.hypot(q.x - p.x, q.z - p.z) < 14), seen = new Set<string>(), q: number[] = [];
+    // Подходим с земли: с любой стороны, куда привела обычная проверка.
+    for (let a = 0; a < 6.28 && !q.length; a += 0.2) { const x = p.x + Math.sin(a) * 13, z = p.z + Math.cos(a) * 13; if (ground(x, z)) q.push(x, z, heightAt(d, x, z)); }
+    for (let h = 0; h < q.length; h += 3) {
+      const x = q[h]!, z = q[h + 1]!, y = q[h + 2]!;
+      for (const [k, t] of near) if (Math.hypot(t.x - x, t.z - z) < 0.9 && (t.y === undefined || t.y - y > -0.4 && t.y - y < 2.3 || /speaker|clock|sign/.test(k) && t.y - y < 4)) got.add(k);
+      for (const [a, b] of [[G, 0], [-G, 0], [0, G], [0, -G]] as const) {
+        c.slide(x, z, a, b, 0.3, out, y); if (Math.hypot(out.x - x - a, out.z - z - b) > 0.02 || Math.hypot(out.x - p.x, out.z - p.z) > 14) continue;
+        const Y = c.floor(out.x, out.z, y), key = `${Math.round(out.x / G)},${Math.round(out.z / G)},${Math.round(Y * 2)}`; if (seen.has(key)) continue; seen.add(key); q.push(out.x, out.z, Y);
+      }
+    }
+  }
+  return got;
 }
 
 /** Карта сверху, путь распрямлён: полосы по 500 м, 2.4 пикселя на метр. */
