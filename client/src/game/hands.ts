@@ -13,7 +13,7 @@ const ONCE: Record<number, number> = { [Anim.chop]: 0.62, [Anim.attack]: 0.62, [
 /** Делается пустой рукой: вещь на это время убираем. В топку летит полено, что бы ни было в руках: дрова берут из сумки. На щит и доски рука берёт свой инструмент, см. job. */
 const BARE = new Set<number>([Anim.pull, Anim.gather, Anim.stoke, Anim.build, Anim.revive, Anim.down, Anim.climb]);
 /** За сколько вещь уходит под кадр перед делом пустой рукой, с. Исчезнуть или появиться на виду она не может, а само движение эти доли секунды догоняет: удар и рычаг приходятся на то же мгновение. После дела спешить некуда: рука опускается за CALM и возвращается за BACK. */
-const TUCK = 0.12, RISE = 0.12, SWAP = 0.2, CALM = 0.2, BACK = 0.3, smooth = (k: number): number => k * k * (3 - 2 * k);
+const TUCK = 0.12, RISE = 0.095, SWAP = 0.2, TAKEN = 0.16 /* за столько до конца подбора рука отдаёт вещь: раньше она ещё на виду */, CALM = 0.2, BACK = 0.3, smooth = (k: number): number => k * k * (3 - 2 * k);
 /** Клип сам уводит руку под кадр: опускать её ещё раз незачем. */
 const SUNK = new Set<number>([Anim.pull, Anim.gather, Anim.stoke]);
 /** Насколько опустить руку, чтобы вещь ушла из кадра вся, доля полного хода. Меньше путь — спокойнее рука. Замерено по вершинам на iPad и телефоне. */
@@ -71,7 +71,7 @@ export class Hands {
   update(dt: number, h: Hero, eyes: Eyes): void {
     if (this.item === undefined) { this.item = this.hand = this.shown = this.next; this.view.setItem(this.item); }
     // Взятая вещь приходит в руку, когда рука её уже унесла: иначе движение обрывалось на полпути.
-    const swap = this.next !== this.item && !(this.item !== undefined && (this.anim & 255) === Anim.gather && this.until > SWAP), hop = h.hop >= 0 && !h.rung, still = Math.min(dt, 1 / 30), under = this.shown ? deep(this.shown) : 1;
+    const swap = this.next !== this.item && !(this.item !== undefined && (this.anim & 255) === Anim.gather && this.until > TAKEN), hop = h.hop >= 0 && !h.rung, still = Math.min(dt, 1 / 30), under = this.shown ? deep(this.shown) : 1;
     // Уход под кадр и подъём плавные: разгон и торможение, без скачка в первом кадре. Длинный кадр руку не перебрасывает.
     if (swap) { if (!this.fall) this.from = this.down; this.fall += dt; this.down = Math.max(this.down, this.from + (under - this.from) * smooth(clamp(this.fall / (h.busy ? TUCK : SWAP), 0, 1))); this.sink = 0; } else this.fall = 0;
     if (this.tuck > 0) { if (!swap) this.down = Math.max(this.down, this.from + (deep(this.shown) - this.from) * smooth(clamp(1 - (this.tuck - dt) / this.span, 0, 1))); this.sink = 0; }
