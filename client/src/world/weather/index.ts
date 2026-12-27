@@ -1,9 +1,9 @@
 /** Погода: дождь, снег, метель, пыль в луче, листья, молния. Частицы двигает шейдер. */
-import { AdditiveBlending, BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NormalBlending, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NormalBlending, ShaderMaterial, Vector3 } from 'three';
 import type { Engine, System } from '../../engine/types.ts';
 import { shared } from '../../engine/shared.ts';
 import { Weather as Kind } from '../../net/proto.gen.ts';
-import { beams, GLSL, GroundWindow, shelter, sky, uniforms } from '../sky/common.ts';
+import { GLSL, GroundWindow, sky, uniforms } from '../sky/common.ts';
 import type { Ground } from '../sky/common.ts';
 
 export interface Amounts { mist: number; rain: number; snow: number; blizzard: number; motes: number; leaves: number; cover: number; wind: number }
@@ -16,8 +16,6 @@ export interface WeatherSystem extends System {
   readonly now: Amounts;
   /** Глава со снегом: дождь и буря становятся снегом и метелью. */
   snowy: boolean;
-  /** Паровоз и вагоны, i = 0..2: матрица кузова в мире и половины размеров. Внутри сухо и без тумана. Звать каждый кадр, если едем. */
-  shelter(i: number, matrixWorld: Matrix4, half: Vector3): void;
   /** Подгрузили новую землю рядом с камерой: перечитать высоты. */
   moved(): void;
   /** Вспышка молнии. Гром играет тот, кто позвал. */
@@ -53,7 +51,7 @@ void main(){
   if (splash < .5 && p.y < g.r) a = 0.;
   vQ = position.xy * 2.; vec3 w = p + side * vQ.x + along * vQ.y;
   vec3 view = -to; float m = pow(max(dot(view, uMoon.xyz), 0.), 3.);
-  vec3 lit = uFogA * (uSnow > .5 ? 3.2 : 2.6) + uMoonColor * uMoon.w * (uSnow > .5 ? .2 + .35 * m : .12 + .5 * m) + vec3(.6, .8, .9) * uFlash + beamAt(p) * (uSnow > .5 ? .8 : .55);
+  vec3 lit = uFogA * (uSnow > .5 ? 3.2 : 2.6) + uMoonColor * uMoon.w * (uSnow > .5 ? .2 + .35 * m : .12 + .5 * m) + vec3(.6, .8, .9) * uFlash + beamAt(p) * (uSnow > .5 ? .05 : .035);
   if (a > .004) a *= outside(p);
   vC = vec4(lit, a);
   gl_Position = a < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(w, 1.);
@@ -91,11 +89,11 @@ void main(){
     x = normalize(cross(ax, vec3(cos(k), sin(k), .3))); u = cross(ax, x); vec3 nn = cross(x, u); vTurn = abs(dot(nn, to));
     s = mix(.035, .065, fract(w * 3.)); u *= .72; a *= smoothstep(0., .4, y) * smoothstep(uBox.y, uBox.y - 1., y);
     vec3 tint = mix(vec3(.30, .24, .15), vec3(.16, .13, .10), fract(w * 11.));
-    col = tint * (uFogA * 5. + uMoonColor * uMoon.w * .3 + beamAt(p) * 1.2 + uFlash * .5);
+    col = tint * (uFogA * 5. + uMoonColor * uMoon.w * .3 + beamAt(p) * .06 + uFlash * .5);
   } else {
     /* пылинку видно, только когда на неё светят */
-    col = beamAt(p) * 1.4; a *= smoothstep(.01, .08, max(col.r, col.g)) * (.35 + .65 * w);
-    s = max(mix(.004, .011, w * w), dist * uPx * .9);
+    col = min(beamAt(p) * .05, .55); a *= smoothstep(.01, .08, max(col.r, col.g)) * (.35 + .65 * w);
+    s = max(mix(.003, .007, w * w), dist * uPx * .7);
   }
   if (a > .01) a *= outside(p);
   vC = vec4(col, a);
@@ -125,7 +123,7 @@ const PRESET: Record<Kind, Amounts> = {
 
 /** ground — World или любая пара height/water; без него земля плоская, y = 0. */
 export function createWeather(ground?: Ground): WeatherSystem {
-  const land = new GroundWindow(ground), uPx = { value: 0.001 }, was = new Vector3(NaN, 0, 0), ride = new Vector3(), tmp = new Vector3(); sky.tGround.value = land.tex;
+  const land = new GroundWindow(ground), uPx = { value: 0.001 }, was = new Vector3(NaN, 0, 0), ride = new Vector3(), tmp = new Vector3(), cam0 = new Vector3(); sky.tGround.value = land.tex;
   const want: Amounts = { ...PRESET[Kind.clear] }, now: Amounts = { ...want }, keys = Object.keys(want) as (keyof Amounts)[];
   let speed = 0.25, bolt = 0, boltT = 9, next = 6, stormy = false, seed = 5;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
@@ -150,7 +148,6 @@ export function createWeather(ground?: Ground): WeatherSystem {
 
   const self: WeatherSystem = {
     want, now, snowy: false,
-    shelter(i, m, half) { shelter.uHalf.value[i]!.copy(half); shelter.uRoom.value[i]!.copy(m).invert(); },
     moved() { land.reset(); },
     set(kind, power = 1, seconds = 6) {
       const p = PRESET[kind], c = PRESET[Kind.clear], k = kind === Kind.clear ? 1 : power;
@@ -171,7 +168,7 @@ export function createWeather(ground?: Ground): WeatherSystem {
       w.z = now.wind;
       uPx.value = 2 * Math.tan(e.camera.fov * Math.PI / 360) / Math.max(1, innerHeight * e.stats.dpr);
       // едем в поезде: капли косят навстречу
-      const cam = e.camera.position; const o = (shared as unknown as typeof beams).uOrigin?.value ?? beams.uOrigin.value; land.update(cam.x + o.x, cam.z + o.z); tmp.subVectors(cam, was).add(o).divideScalar(Math.max(dt, 0.001)); was.copy(cam).add(o);
+      const cam = cam0.setFromMatrixPosition(e.camera.matrixWorld); const o = e.origin; land.update(cam.x + o.x, cam.z + o.z); tmp.subVectors(cam, was).add(o).divideScalar(Math.max(dt, 0.001)); was.copy(cam).add(o);
       if (tmp.lengthSq() < 900) ride.lerp(tmp, Math.min(1, dt * 4));
       const blow = 0.3 + 2.4 * now.wind + 5 * now.blizzard; sky.uDrift.value.x += wx * blow * dt; sky.uDrift.value.y += wz * blow * dt;
       const rw = 1 + 5 * now.wind; move(rain, wx * rw, -15, wz * rw, dt); { const v = rain.u.uShift.value; v.x %= 22; v.y %= 13; v.z %= 22; } show(rain, now.rain, q);
