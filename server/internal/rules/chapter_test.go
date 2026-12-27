@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"karpaty/internal/game"
@@ -278,30 +279,38 @@ func (c *pair) fool(i int, b *bot) {
 
 // Whatever two fools have done in twelve minutes, two sane people can still get to the end.
 func TestFools(t *testing.T) {
-	bad := 0
-	var worst float64
-	for seed := range int64(*fools) {
-		c := newPair(t, seed+1, 2, 0.5, "")
-		c.run(t, 60*(2+float64(seed%12)), c.fool)
-		for i, b := range c.bots {
-			if !b.p.Online {
-				c.g.Enter(b.p.Name, b.p.Hero)
-			}
-			b.target, c.mood[i] = -1, mood{}
+	var bad atomic.Int32
+	var worst atomic.Int64
+	t.Run("all", func(t *testing.T) {
+		for seed := range int64(*fools) {
+			t.Run(fmt.Sprint(seed+1), func(t *testing.T) {
+				t.Parallel()
+				c := newPair(t, seed+1, 2, 0.5, "")
+				c.run(t, 60*(2+float64(seed%12)), c.fool)
+				for i, b := range c.bots {
+					if !b.p.Online {
+						c.g.Enter(b.p.Name, b.p.Hero)
+					}
+					b.target, c.mood[i] = -1, mood{}
+				}
+				from, state := c.g.Now, c.where()
+				if !c.run(t, 40*60, nil) {
+					bad.Add(1)
+					t.Logf("stuck.\nfools left: %s\nnow: %s\n%s", state, c.where(), c.tail(14))
+				}
+				for d := int64(c.g.Now - from); ; {
+					if w := worst.Load(); d <= w || worst.CompareAndSwap(w, d) {
+						break
+					}
+				}
+			})
 		}
-		from, state := c.g.Now, c.where()
-		if !c.run(t, 40*60, nil) {
-			if bad++; bad <= 3 {
-				t.Logf("seed %d is stuck.\nfools left: %s\nnow: %s\n%s", seed+1, state, c.where(), c.tail(14))
-			}
-		}
-		worst = max(worst, c.g.Now-from)
-	}
-	t.Logf("%d of %d pairs got out, the longest way out %.0f min", *fools-bad, *fools, worst/60)
+	})
+	t.Logf("%d of %d pairs got out, the longest way out %.0f min", *fools-int(bad.Load()), *fools, float64(worst.Load())/60)
 	// Late in a siege they come without a pause and two bots only fight. forge-astra makes the
 	// pauses; then this has to be 0.
-	if bad*10 > *fools {
-		t.Errorf("%d pairs are stuck", bad)
+	if n := int(bad.Load()); n*10 > *fools {
+		t.Errorf("%d pairs are stuck", n)
 	}
 }
 
@@ -309,6 +318,7 @@ func TestFools(t *testing.T) {
 func TestOneIsMissing(t *testing.T) {
 	for _, k := range []string{"asleep", "asleep outside", "gone at once", "gone on the way", "alone"} {
 		t.Run(k, func(t *testing.T) {
+			t.Parallel()
 			n := 2
 			if k == "alone" {
 				n = 1
