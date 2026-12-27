@@ -3,7 +3,7 @@ import { R, W } from './codec.ts';
 import * as P from './proto.gen.ts';
 import { carPose, newPose, toLocal, toWorld } from './rail.ts';
 import type { Car, Pose } from './rail.ts';
-import { Clock, Rolling, TAU, Track } from './smooth.ts';
+import { Clock, Glide, Rolling, TAU, Track } from './smooth.ts';
 import type { Spot } from './smooth.ts';
 import type { Action, Net, NetEntity, ReplicatedState } from './types.ts';
 
@@ -12,6 +12,10 @@ interface Ent extends NetEntity {
   /** Точное место по последнему снимку, в шагах протокола: разницы целые, ошибка не копится. */
   qx: number; qy: number; qz: number; qa: number; qp: number;
   raw: number; stale: boolean; moved: boolean; px: number; pz: number;
+  /** Место по точкам, без догонялки. */
+  rx: number; ry: number; rz: number;
+  /** Скачок после пробки: на столько показанное место ещё не догнало настоящее. */
+  ox: number; oy: number; oz: number;
 }
 type Listener = (...a: never[]) => void;
 
@@ -32,6 +36,8 @@ export class NetClient implements Net {
   private url: string;
   private ws: WebSocket | null = null;
   private hello = P.newHello();
+  /** Хранилище бывает закрыто, а вернуться после обрыва надо на своё место. */
+  private token = '';
   private wanted = false;
   private tries = 0;
   private retryAt = 0;
@@ -66,19 +72,21 @@ export class NetClient implements Net {
       addEventListener('pageshow', wake);
       addEventListener('online', wake);
     }
-    // Не в кадре: когда связи нет, игра может и не рисовать.
-    setInterval(() => this.watch(), 250);
   }
 
   connect(h: { name: string; hero: number }): void {
     this.hello.version = P.VERSION;
+    if (h.hero !== this.hello.hero) this.token = '';
     this.hello.name = h.name;
     this.hello.hero = h.hero;
     this.wanted = true;
     this.tries = 0;
+    // Не в кадре: когда связи нет, игра может и не рисовать.
+    this.timer ??= setInterval(() => this.watch(), 250);
     this.open();
   }
-  close(): void { this.wanted = false; this.ws?.close(); this.ws = null; }
+  private timer: ReturnType<typeof setInterval> | null = null;
+  close(): void { this.wanted = false; if (this.timer) clearInterval(this.timer); this.timer = null; this.ws?.close(); this.ws = null; }
 
   on(what: string, f: Listener): () => void {
     const s = (this.on_[what] ??= new Set());
@@ -87,12 +95,13 @@ export class NetClient implements Net {
   }
   private fire(what: string, a?: unknown, b?: unknown, c?: unknown): void {
     const s = this.on_[what];
-    if (s) for (const f of s) (f as (a: unknown, b: unknown, c: unknown) => void)(a, b, c);
+    // Чужая ошибка в обработчике не повод рвать связь: дочитать сообщение важнее.
+    if (s) for (const f of s) try { (f as (a: unknown, b: unknown, c: unknown) => void)(a, b, c); } catch (e) { console.error(`сеть: обработчик ${what}`, e); }
   }
 
   private fire5(what: string, a: number, b: number, c: number, d: number, e: number): void {
     const s = this.on_[what];
-    if (s) for (const f of s) (f as (...n: number[]) => void)(a, b, c, d, e);
+    if (s) for (const f of s) try { (f as (...n: number[]) => void)(a, b, c, d, e); } catch (x) { console.error(`сеть: обработчик ${what}`, x); }
   }
 
   private link(l: ReplicatedState['link'], reason = ''): void {
@@ -114,7 +123,7 @@ export class NetClient implements Net {
     this.retryAt = 0;
     ws.onopen = () => {
       if (this.ws !== ws) return;
-      this.hello.token = store.get(this.hello.hero);
+      this.hello.token = this.token || store.get(this.hello.hero);
       this.w.reset();
       P.writeHello(this.w, this.hello);
       this.flush();
@@ -226,13 +235,15 @@ export class NetClient implements Net {
         }
         case P.STag.Welcome: {
           const m = P.readWelcome(r, P.newWelcome());
-          store.set(this.hello.hero, m.token);
+          store.set(this.hello.hero, (this.token = m.token));
           s.me = m.id; s.types = m.types; s.items = m.items; s.recipes = m.recipes;
           for (const e of s.entities.values()) (e as Ent).stale = true;
           this.fresh = true;
           this.tries = 0;
           this.clock.reset();
+          this.rolling.reset();
           this.link('open');
+          if (this.readyFor === m.chapter) this.act({ do: P.Do.ready }); // глава уже загружена, а сервер этого не помнит
           break;
         }
         case P.STag.Refuse: {
@@ -267,7 +278,7 @@ export class NetClient implements Net {
             born = true;
             e = {
               id: d.id, kind: b.kind, type: b.type, typeName: '', frame: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, wx: 0, wy: 0, wz: 0, wyaw: 0, speed: 0, anim: 0, animSeq: 0, hp: 0, hpMax: 0, state: 0,
-              value: 0, target: 0, owner: 0, r: 0, track: new Track(), qx: 0, qy: 0, qz: 0, qa: 0, qp: 0, raw: 0, stale: false, moved: false, px: 0, pz: 0,
+              value: 0, target: 0, owner: 0, r: 0, track: new Track(), qx: 0, qy: 0, qz: 0, qa: 0, qp: 0, raw: 0, stale: false, moved: false, px: 0, pz: 0, rx: 0, ry: 0, rz: 0, ox: 0, oy: 0, oz: 0,
             };
             all.set(d.id, e);
           }
@@ -302,7 +313,7 @@ export class NetClient implements Net {
         e.moved = true;
       }
       if (born) {
-        e.x = e.px = e.qx / 64; e.z = e.pz = e.qz / 64; e.y = e.qy; e.yaw = e.qa; e.pitch = e.qp;
+        e.x = e.px = e.rx = e.qx / 64; e.z = e.pz = e.rz = e.qz / 64; e.y = e.ry = e.qy; e.yaw = e.qa; e.pitch = e.qp;
         this.toWorld(e);
         this.fire('spawn', e);
       }
@@ -344,7 +355,8 @@ export class NetClient implements Net {
     };
     e.track.rebase(turn);
     turn(this.shown, e);
-    e.px = e.x; e.pz = e.z;
+    e.px = e.rx = e.x; e.ry = e.y; e.pz = e.rz = e.z;
+    e.ox = e.oy = e.oz = 0;
     e.frame = to;
   }
   private poseAt(frame: number, t: number): Pose {
@@ -360,13 +372,27 @@ export class NetClient implements Net {
     const q = e as Ent;
     if (e.id === this.state.me || (!q.moved && q.speed === 0)) { if (e.frame) this.toWorld(e); return; }
     q.track.at(this.shown, q);
+    this.ease(q);
     this.toWorld(q);
     const v = this.dt > 0 ? Math.hypot(q.x - q.px, q.z - q.pz) / this.dt : 0;
     q.speed += (v - q.speed) * Math.min(1, this.dt * 12);
     if (v === 0 && q.speed < 0.02) { q.speed = 0; if (this.shown > q.track.last) q.moved = false; }
     q.px = q.x; q.pz = q.z;
   };
+  /** После пробки место меняется рывком. Рывок догоняем быстрым шагом, далёкий прыжок показываем сразу. */
+  private ease(q: Ent): void {
+    const dx = q.x - q.rx, dy = q.y - q.ry, dz = q.z - q.rz, d = Math.hypot(dx, dz);
+    q.rx = q.x; q.ry = q.y; q.rz = q.z;
+    if (d > 6) q.ox = q.oy = q.oz = 0;
+    else if (d > 0.05 + 12 * this.dt) { q.ox -= dx; q.oy -= dy; q.oz -= dz; }
+    const far = Math.hypot(q.ox, q.oz) + Math.abs(q.oy);
+    if (far === 0) return;
+    const k = Math.max(0, 1 - Math.max(0.02, Math.min(15, far * 9) * this.dt) / far);
+    q.ox *= k; q.oy *= k; q.oz *= k;
+    q.x += q.ox; q.y += q.oy; q.z += q.oz;
+  }
   private shown = 0;
+  private glide = new Glide();
   private dt = 0;
 
   /** now — performance.now(). */
@@ -374,7 +400,8 @@ export class NetClient implements Net {
     this.dt = this.now ? Math.min(0.1, (now - this.now) / 1000) : 0;
     this.now = now;
     this.shown = this.clock.shown(now);
-    const tr = this.state.train, s = this.rolling.at(this.shown);
+    const tr = this.state.train, real = this.rolling.at(this.shown);
+    const s = this.glide.at(real, this.dt, this.rolling);
     if (this.dt > 0) tr.v += ((Math.abs(s - tr.s) > 30 ? this.train.v : (s - tr.s) / this.dt) - tr.v) * Math.min(1, this.dt * 10);
     tr.s = s;
     if (this.rail) for (let i = 0; i < this.cars.length && i < 3; i++) carPose(this.rail, this.cars[i]!, s, this.state.frames[i + 1]!);
@@ -405,7 +432,9 @@ export class NetClient implements Net {
     this.flush();
   }
 
+  private readyFor = -1;
   act(a: Action): void {
+    if (a.do === P.Do.ready) this.readyFor = this.state.chapter;
     if (this.state.link !== 'open') return;
     // Сначала где я, потом что делаю: иначе удар посчитают со старого места.
     if (this.pending) this.sendNow(performance.now());

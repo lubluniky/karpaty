@@ -119,6 +119,12 @@ func (g *Game) save(wait bool) {
 
 // writer keeps the disk away from the game.
 func (g *Game) writer() {
+	// What a killed process has left half written.
+	if old, _ := filepath.Glob(filepath.Join(filepath.Dir(g.saveTo), ".save-*")); g.saveTo != "" {
+		for _, p := range old {
+			_ = os.Remove(p)
+		}
+	}
 	for b := range g.saving {
 		if err := replace(g.saveTo, b); err != nil {
 			log.Printf("the game is not saved: %v", err)

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"log"
 	"slices"
+	"strings"
 	"time"
 
 	"karpaty/internal/proto"
@@ -140,7 +141,7 @@ func (g *Game) online() (n int) {
 func (g *Game) handle(in *input) {
 	c := in.c
 	if in.what == proto.TagHello {
-		if c.p == nil {
+		if c.p == nil && !c.refused {
 			g.hello(c, &in.hello)
 		}
 		return
@@ -172,10 +173,12 @@ func (g *Game) refuse(c *Client, why string) {
 	case c.out <- w.B:
 	default:
 	}
+	c.refused = true
 	c.kick(why)
 }
 
 func (g *Game) hello(c *Client, h *proto.Hello) {
+	h.Hero &= 1
 	if h.Version != proto.Version {
 		g.refuse(c, "version")
 		return
@@ -202,6 +205,7 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 		Types: g.tables.Types, Items: g.tables.Items, Recipes: g.tables.Recipes}).Write(&w)
 	c.out <- w.B
 	p.Loading = true
+	p.moved, p.late = g.Tick, 0
 	g.Put(p, p.Frame, p.X, p.Y, p.Z)
 	p.rev++
 	g.rules.Join(p, first)
@@ -235,6 +239,7 @@ func (g *Game) seat(token, name string, hero uint8) (p *Player, first bool) {
 	if len(name) > 40 {
 		name = name[:40]
 	}
+	name = strings.ToValidUTF8(name, "") // the cut may go through a letter
 	p.Name = cmp.Or(name, p.Name)
 	p.Online = true
 	return p, first

@@ -1,0 +1,153 @@
+/**
+ * Лаборатория связи: настоящий хост, плохой Wi-Fi, два настоящих клиента. Все случаи идут одновременно.
+ *   node tools/net/lab.ts [случай ...]     хост собирается сам, нужен go; около 30 секунд
+ */
+import { spawn, execFileSync } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { NetClient } from '../../client/src/net/client.ts';
+import { Anim, Do } from '../../client/src/net/proto.gen.ts';
+import { toLocal, toWorld } from '../../client/src/net/rail.ts';
+import { Proxy } from './proxy.ts';
+
+const root = new URL('../..', import.meta.url).pathname;
+const f = JSON.parse(readFileSync(join(root, 'proto/rail.json'), 'utf8'));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const until = async (what: string, g: () => boolean, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(10)) if (g()) return; throw new Error(`не дождались: ${what}`); };
+const port = () => new Promise<number>((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = (s.address() as net.AddressInfo).port; s.close(() => r(p)); }); });
+const pct = (a: number[], p: number) => a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))]! : 0;
+
+const WALK = 1.5;
+export class Rig {
+  host!: ChildProcess; at = 0;
+  pa!: Proxy; pb!: Proxy; a!: NetClient; b!: NetClient;
+  frame = 2; x = 0; y = 1; z = 0; dir = 1; walk = true; /** шагает вдоль вагона туда и обратно */
+  fixes = 0; back = 0;
+  // Глазами второго: шаг напарника и ход поезда, м/с.
+  mate: number[] = []; train: number[] = []; delay: number[] = []; watch = false; still = 0; stopT = 0;
+  private lx = NaN; private lz = 0; private ls = 0; private timer!: NodeJS.Timeout; frozen = { a: false, b: false };
+  readonly name: string; private bin: string; private dir_: string;
+  constructor(name: string, bin: string, dir: string) { this.name = name; this.bin = bin; this.dir_ = dir; }
+  async start(monsters = 5): Promise<void> {
+    this.at = await port();
+    this.host = spawn(this.bin, ['-quiet', '-demo', String(monsters), '-addr', `127.0.0.1:${this.at}`, '-save', join(this.dir_, `${this.name}.json`)], { stdio: 'ignore' });
+    for (let i = 0; ; i++) { try { await fetch(`http://127.0.0.1:${this.at}/stats`); break; } catch { if (i > 200) throw new Error('хост не встал'); await sleep(25); } }
+    this.pa = new Proxy(this.at); this.pb = new Proxy(this.at);
+    this.a = new NetClient(`ws://127.0.0.1:${await this.pa.listen()}/ws`); this.b = new NetClient(`ws://127.0.0.1:${await this.pb.listen()}/ws`);
+    for (const c of [this.a, this.b]) c.setWorld(f.Rail, f.Cars, () => 0);
+    this.a.on('place', (fr, x, y, z) => { this.frame = fr; this.x = x; this.y = y; this.z = z; this.fixes++; });
+    this.a.connect({ name: 'Один', hero: 0 });
+    await until('первый вошёл', () => this.a.state.entities.has(this.a.state.me));
+    this.b.connect({ name: 'Дві', hero: 1 });
+    let prev = performance.now();
+    this.timer = setInterval(() => { const now = performance.now(); this.tick(now, (now - prev) / 1000); prev = now; }, 16);
+    await until('второй видит первого', () => this.b.state.entities.has(this.a.state.me));
+    this.fixes = 0;
+  }
+  private tick(now: number, dt: number): void {
+    const { a, b } = this;
+    if (!this.frozen.a) {
+      a.update(now);
+      if (this.walk && a.state.link === 'open') { if (Math.abs(this.z + this.dir * WALK * dt) > 3) this.dir = -this.dir; this.z += this.dir * WALK * dt; }
+      a.sendMove(this.frame, this.x, this.y, this.z, 0, 0, Anim.walk);
+    }
+    if (!this.frozen.b) { b.update(now); b.sendMove(2, 0.5, 1, -1, 0, 0, Anim.idle); }
+    const me = b.state.entities.get(a.state.me), s = b.state.train.s;
+    if (!me || !this.watch) { this.lx = NaN; return; }
+    if (!Number.isNaN(this.lx)) {
+      const v = Math.hypot(me.x - this.lx, me.z - this.lz) / dt;
+      this.mate.push(v); this.train.push((s - this.ls) / dt);
+      this.delay.push((b as unknown as { clock: { delay: number } }).clock.delay);
+      if (v < 0.1) this.stopT += dt * 1000; else { this.still = Math.max(this.still, this.stopT); this.stopT = 0; }
+    }
+    this.lx = me.x; this.lz = me.z; this.ls = s;
+  }
+  async go(): Promise<void> { this.a.act({ do: Do.throttle, n: 14 }); await until('поезд пошёл', () => this.b.state.train.v > 13.5); await sleep(500); }
+  begin(): void { this.mate = []; this.train = []; this.delay = []; this.still = this.stopT = 0; this.lx = NaN; this.watch = true; }
+  end(): string {
+    this.watch = false;
+    const off = this.train.map((v) => Math.abs(v - 14));
+    return `напарник при 1,5: 99% до ${pct(this.mate, 0.99).toFixed(1)}, пик ${pct(this.mate, 1).toFixed(1)} м/с, замер до ${Math.round(Math.max(this.still, this.stopT))} мс | поезд при 14: отход 99% ${pct(off, 0.99).toFixed(1)}, пик ${pct(off, 1).toFixed(1)}, назад ${this.train.filter((v) => v < -0.01).length} кадров | отставание ${Math.round(pct(this.delay, 0.5))}, до ${Math.round(pct(this.delay, 1))} мс | поправок ${this.fixes}`;
+  }
+  stop(): void { clearInterval(this.timer); this.a?.close(); this.b?.close(); this.pa?.close(); this.pb?.close(); this.host?.kill('SIGKILL'); }
+}
+const air = (r: Rig, min: number, max: number, rate = 0) => { r.pa.weather = { min, max, rate: 0 }; r.pb.weather = { min, max, rate }; };
+type Say = (s: string) => void;
+
+const cases: Record<string, (r: Rig, say: Say) => Promise<void>> = {
+  async ровно(r, say) { await r.start(); await r.go(); air(r, 2, 6); await sleep(1500); r.begin(); await sleep(8000); say(r.end()); },
+  async рывки(r, say) { await r.start(); air(r, 5, 75); await r.go(); await sleep(3000); r.begin(); await sleep(10000); say(r.end()); },
+  async тяжело(r, say) { await r.start(60); air(r, 5, 150); await r.go(); await sleep(3000); r.begin(); await sleep(10000); say(r.end()); },
+  async паузы(r, say) {
+    await r.start(); air(r, 5, 20); await r.go(); await sleep(1000);
+    for (const ms of [300, 1000, 3000]) { r.fixes = 0; r.begin(); r.pb.stall(ms); await sleep(ms + 1500); say(`глохнет зритель на ${ms}: ${r.end()}`); }
+    const from = performance.now(); const c = (r.b as unknown as { clock: { delay: number } }).clock;
+    while (c.delay > 110 && performance.now() - from < 20000) await sleep(50);
+    say(`отставание спало до ${Math.round(c.delay)} мс через ${((performance.now() - from) / 1000 + 1.5).toFixed(1)} с после пробки`);
+  },
+  async ходок(r, say) {
+    // Ходит по земле, а его связь замирает: сервер не должен его возвращать.
+    await r.start(); air(r, 5, 20); r.walk = false;
+    const o = { x: 0, y: 0, z: 0 }; for (; r.x < 1.8; r.x += 0.05) await sleep(16);
+    toWorld(r.a.state.frames[2]!, 2.2, 0.5, 0, o); r.frame = 0; r.x = o.x; r.y = 0; r.z = o.z; await sleep(400);
+    for (const ms of [500, 1500, 3000]) {
+      r.fixes = 0; r.pa.stall(ms);
+      const n = Math.round((ms + 800) / 16), dir = ms === 1500 ? -1 : 1; let last = performance.now();
+      for (let i = 0; i < n; i++) { await sleep(16); const now = performance.now(); r.z += (dir * 5.4 * (now - last)) / 1000; last = now; }
+      await sleep(400);
+      say(`бежал при пробке ${ms} мс: поправок ${r.fixes}`);
+    }
+  },
+  async прыжки(r, say) {
+    await r.start(); await r.go(); r.walk = false; const o = { x: 0, y: 0, z: 0 };
+    for (const [min, max, stall] of [[2, 5, 0], [40, 60, 0], [5, 150, 0], [140, 150, 0], [5, 20, 1000]] as const) {
+      air(r, min, max); r.fixes = 0; let on = 0; const n = stall ? 3 : 8;
+      for (let i = 0; i < n; i++) {
+        r.frame = 2; r.x = 1; r.z = 0; r.y = 1; await sleep(450);
+        if (stall) { r.pa.stall(stall); await sleep(stall * 0.6); }
+        toWorld(r.a.state.frames[2]!, 1.9, 0.6, 0, o); r.frame = 0; r.x = o.x; r.y = 0.2; r.z = o.z; await sleep(120);
+        // На ходу обратно: место в мире то же, вагон под ним уже другой.
+        toLocal(r.a.state.frames[2]!, r.x, r.a.state.frames[2]!.y + 0.6, r.z, o);
+        if (Math.abs(o.z) < 5) { r.frame = 2; r.x = 1.5; r.y = 0.8; r.z = o.z; on++; }
+        await sleep(stall ? stall : 300);
+      }
+      say(`задержка ${min}–${max}${stall ? `, пробка ${stall}` : ''}: ${n} раз вниз, ${on} обратно, поправок ${r.fixes}`);
+    }
+  },
+  async душно(r, say) {
+    await r.start(60); air(r, 5, 20, 6000); await r.go(); await sleep(1000); r.begin(); await sleep(12000); const t = r.end();
+    say(`второму 6 КБ/с: ${t}; ping второго ${r.b.state.ping}, первого ${r.a.state.ping} мс, связь ${r.b.state.link}`);
+  },
+  async обрыв(r, say) {
+    await r.start(); air(r, 5, 20); await r.go(); let n = 0; r.b.on('link', () => { if (r.b.state.link === 'open') n++; });
+    let from = performance.now(); r.pb.vanish(); await until('заметил', () => r.b.state.link !== 'open', 9000); const saw = performance.now() - from;
+    await until('вернулся', () => r.b.state.link === 'open' && r.b.state.entities.has(r.a.state.me)); say(`сокет умер молча: замечено через ${Math.round(saw)} мс, снова в игре через ${Math.round(performance.now() - from)}`);
+    from = performance.now(); r.pb.dead = true; await sleep(3500); r.pb.revive(); await until('вернулся', () => n === 2, 15000); say(`сети не было 3,5 с: в игре через ${Math.round(performance.now() - from - 3500)} мс после её возвращения`);
+  },
+  async сон(r, say) {
+    // Safari свёрнут: ни таймеров, ни кадров, сокет мёртв. Потом pageshow. Другой всё это время играет.
+    await r.start(); air(r, 5, 20); await r.go(); const b = r.b as unknown as { watch(): void; wake(): void; ws: WebSocket | null };
+    const watch = b.watch; b.watch = () => {}; r.frozen.b = true; r.pb.vanish(); const snaps = r.a.traffic.snaps; const t0 = performance.now();
+    await sleep(6000);
+    const rate = (r.a.traffic.snaps - snaps) / ((performance.now() - t0) / 1000);
+    b.watch = watch; r.frozen.b = false; const from = performance.now(); b.wake(); b.wake();
+    await until('вернулся', () => r.b.state.link === 'open' && Math.abs(r.b.state.train.s - r.a.state.train.s) < 6 && r.b.state.train.s > 65);
+    say(`6 с сна: в игре через ${Math.round(performance.now() - from)} мс, второй играл при ${rate.toFixed(1)} снимка в секунду, поправок ему ${r.fixes}, поезда расходятся на ${Math.abs(r.b.state.train.s - r.a.state.train.s).toFixed(1)} м`);
+  },
+};
+
+const dir = mkdtempSync(join(tmpdir(), 'karpaty-lab-')), bin = join(dir, 'karpaty');
+execFileSync('go', ['build', '-o', bin, './cmd/karpaty'], { cwd: join(root, 'server'), stdio: 'inherit' });
+const want = process.argv.slice(2), rigs: Rig[] = [];
+const wipe = () => { for (const r of rigs) r.stop(); rmSync(dir, { recursive: true, force: true }); };
+setTimeout(() => { console.log('ПЛОХО: дольше 55 секунд'); wipe(); process.exit(1); }, 55000).unref();
+let bad = 0;
+await Promise.all(Object.entries(cases).filter(([n]) => !want.length || want.includes(n)).map(async ([n, run]) => {
+  const r = new Rig(n, bin, dir); rigs.push(r); const out: string[] = [];
+  try { await run(r, (s) => out.push(s)); } catch (e) { bad = 1; out.push(`ПЛОХО: ${(e as Error).message}`); }
+  if (bad) out.push(`связь: ${r.a?.state.link} ${r.a?.state.reason}, ${r.b?.state.link} ${r.b?.state.reason}`); r.stop(); console.log(`${n}\n  ${out.join('\n  ')}`);
+}));
+wipe(); process.exit(bad);
