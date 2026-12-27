@@ -528,6 +528,7 @@ func TestFigure(t *testing.T) {
 		r.s.Quests[i].On, r.s.Quests[i].Done = true, true
 	}
 	g.Put(b, 2, 0, 1.05, 3)
+	b.Yaw = 0 // along the car, not at a window
 	look(a, 30)
 	look(b, 30)
 	if len(seen) != 1 || seen[0] != "figure:0a" {
