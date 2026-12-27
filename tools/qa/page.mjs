@@ -3,6 +3,7 @@
 //   const srv = await serve(), b = await launch(), p = await openFrozen(b, srv.url, POINTS.cab, { size: '1194x834', dpr: 1 });
 //   await goto(p, POINTS.cab); const s = await stats(p); await p.screenshot({ path: 'out/a.png' })
 // Замороженная страница: часы идут только шагами по 1/60 с, Math.random с зерном, после готовности кадр стоит, пока не позовут step. Два запуска дают один и тот же кадр.
+import { NO_POLL } from './chrome.mjs';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
@@ -20,9 +21,23 @@ export async function serve(dist = join(root, 'dist')) {
   await new Promise((r) => srv.once('listening', r));
   return { url: `http://127.0.0.1:${srv.address().port}/`, close: () => srv.close() };
 }
-export async function launch() {
+/** gpu: замер на настоящей карте. Рисует процессор (llvmpipe, SwiftShader) — падаем сразу: таким числам верить нельзя. */
+let told = false;
+export async function launch({ gpu = false } = {}) {
   const { chromium } = await import('playwright');
-  return chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--js-flags=--expose-gc'] });
+  const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist', '--js-flags=--expose-gc'] });
+  if (gpu) {
+    const p = await b.newPage(), card = await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), i = g?.getExtension('WEBGL_debug_renderer_info'); return i ? String(g.getParameter(i.UNMASKED_RENDERER_WEBGL)) : 'нет WebGL2'; }); await p.close();
+    if (!told) { told = true; console.log('RENDERER', card); }
+    if (/llvmpipe|swiftshader|нет WebGL2/i.test(card)) { await b.close(); console.error('рисует процессор, а не карта: замер не считается'); process.exit(3); }
+  }
+  return b;
+}
+
+/** Сколько отрезков по 100 мс машина придерживала нас по квоте процессора. const t = throttle(); …; t() → доля от 0 до 1 или null, если узнать нельзя. Больше 0,02 — длинные кадры могут быть не от игры. */
+export function throttle() {
+  const look = () => { for (const f of ['/sys/fs/cgroup/cpu.stat', '/sys/fs/cgroup/cpu/cpu.stat']) { try { const t = readFileSync(f, 'utf8'), g = (k) => Number(new RegExp(`^${k} (\\d+)`, 'm').exec(t)?.[1]); if (g('nr_periods') >= 0) return [g('nr_periods'), g('nr_throttled')]; } catch { /* нет такого */ } } return null; };
+  const a = look(); return () => { const b = look(); return a && b && b[0] > a[0] ? +((b[1] - a[1]) / (b[0] - a[0])).toFixed(3) : null; };
 }
 
 /** Живёт в странице. Ставится до её кода. */
@@ -43,7 +58,7 @@ function freeze({ seed, frozen }) {
 const vram = `${stripTypeScriptTypes(readFileSync(join(root, 'client/src/bench/vram.ts'), 'utf8')).replace(/^export /gm, '')}\nglobalThis.karpatyVram = watchVram();`;
 
 /** Открыть страницу точки. errors копит всё, что сказала консоль. */
-export async function openFrozen(browser, base, point, { size = '1194x834', dpr = 1, frozen = true, seed = 333, touch = false, lit = true } = {}) {
+export async function openFrozen(browser, base, point, { size = '1194x834', dpr = 1, frozen = true, seed = 333, touch = false, lit = true, /** плотность выбирает движок по q, как на живом планшете */ own = false } = {}) {
   const [width, height] = size.split('x').map(Number), key = `${size}@${dpr}${touch}`;
   // Один контекст на Хромиум: файлы и шейдеры второй точки берутся из кэша.
   const c = ((browser.karpaty ??= {})[key] ??= await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })), p = await c.newPage();
@@ -52,7 +67,7 @@ export async function openFrozen(browser, base, point, { size = '1194x834', dpr 
   // Яркость «уже настроена»: иначе её экран встанет перед игрой, ведь каждый evaluate для страницы — касание.
   if (lit) await p.addInitScript(() => { try { localStorage.setItem('kin.lit', '1'); } catch { /* нет хранилища */ } });
   await p.addInitScript(freeze, { seed, frozen }); await p.addInitScript({ content: vram });
-  const u = new URL(point.page, base); if (!u.searchParams.has('q')) u.searchParams.set('q', 'high'); if (!u.searchParams.has('dpr')) u.searchParams.set('dpr', String(dpr));
+  const u = new URL(point.page, base); if (!u.searchParams.has('q')) u.searchParams.set('q', 'high'); if (!own && !u.searchParams.has('dpr')) u.searchParams.set('dpr', String(dpr));
   await p.goto(u.href); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000, polling: 50 }); await p.waitForLoadState('networkidle');
   return p;
 }

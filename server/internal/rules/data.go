@@ -118,6 +118,7 @@ type balance struct {
 		Fist, Reach, Arc, Swing, SwingCost, Push     float32
 		Work, WorkCost, WorkReach, UseReach          float32
 		Dodge, DodgeCost, DodgeCooldown, HurtGrace   float32
+		HurtBusy                                     float32 // the same for who was at work and did not look around: time to turn
 	}
 	Down struct {
 		Revive, ReviveReach, HP, WakeAt, WakeHP float32
@@ -129,15 +130,15 @@ type balance struct {
 	}
 	Solo      struct{ Count, Damage float32 }
 	Passenger struct {
-		Think, Beam, BeamHold, Shy float32
-		Watch                      [2]float32
-		Grabbers, GrabbersFar      int
-		Hangs, LampFear            float32
-		LoseAt, Fade, Half, Far    float32
-		Away                       float32
-		Detour                     int     // times the light drove it back, then it tries from another side
-		Around                     float32 // seconds it goes round out of the light
-		Eject                      struct{ Hold, Back, Speed, Walk float32 }
+		Think, Beam, BeamHold, Shy, Hint float32
+		Watch                            [2]float32
+		Grabbers, GrabbersFar            int
+		Hangs, LampFear                  float32
+		LoseAt, Fade, Half, Far          float32
+		Away                             float32
+		Detour                           int     // times the light drove it back, then it tries from another side
+		Around                           float32 // seconds it goes round out of the light
+		Eject                            struct{ Hold, Back, Speed, Walk float32 }
 	}
 	Mate struct {
 		Wait, Skill         float64
@@ -206,7 +207,10 @@ type step struct {
 	Say                                string // what Vira says to those who are stuck here
 	N                                  uint16
 	R                                  float32
+	Least                              float32 // seconds a scene takes, even if all of it is there at once
+	Most                               float32 // and never more: a scene is not a riddle, it goes on by itself
 	Tip                                *tip
+	Help                               []string // what Vira says to those who get nowhere: where it is, then in other words
 	item, build                        uint16
 	stop                               int
 }
@@ -216,6 +220,9 @@ type step struct {
 type tip struct {
 	Tool, With, Without, Outside string
 	tool                         uint16
+	// Idle is for the one who does nothing while the other works or both wait: something to do,
+	// the first of these nobody has heard yet. While: only as long as this quest is open.
+	Idle []struct{ Say, While string }
 }
 
 // figure is somebody who stands behind a window for one of the two, once. Nobody is there.
@@ -235,6 +242,11 @@ type quest struct {
 	key       string
 }
 type chapter struct {
+	// Reserve is laid into a box of the cab after a quest: they need not cut wood for all the way.
+	Reserve struct {
+		After, Box, Item string
+		N                uint16
+	}
 	NightQuiet []quietSpan
 	Chapter    int
 	Track      struct {
@@ -249,8 +261,10 @@ type chapter struct {
 		}
 	}
 	Quests []quest
-	Saw    struct{ Both, Alone float32 }
-	Queue  struct {
+	// Echo is what each of the two hears after the second fall of both, the third and so on.
+	Echo  [][2]string
+	Saw   struct{ Both, Alone float32 }
+	Queue struct {
 		From, Till, Gap float32
 		N               int
 	}
@@ -276,7 +290,9 @@ type chapter struct {
 		Dist [2]float32
 	}
 	Figures []figure
-	Radio   string // Vira does not speak by herself before this quest is done
+	Third   third
+	Kindle  float32 // how much faster the first steam rises, until the quest steam is done
+	Radio   string  // Vira does not speak by herself before this quest is done
 	Weather string
 	Next    uint8
 	Draft   bool // not ready: the chapter before does not lead here

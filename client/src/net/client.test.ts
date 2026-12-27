@@ -1,7 +1,8 @@
 /** Клиент без хоста: сообщения подаём сами. С настоящим хостом и плохой сетью — tools/net/lab.ts. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NetClient } from './client.ts';
+import { readFileSync } from 'node:fs';
+import { NetClient, TOP } from './client.ts';
 import { R, W } from './codec.ts';
 import * as P from './proto.gen.ts';
 
@@ -52,6 +53,26 @@ test('после обрыва: свой ключ и без хранилища, r
   assert.deepEqual(n.got(P.CTag.Act).map((r) => P.readAct(r, P.newAct()).do), [P.Do.ready]);
   c.close();
 });
+test('страница двадцать секунд разбирала модели: молчала она, а не хост, связь не рвём', () => {
+  const { c, s } = enter(), real = performance.now.bind(performance), w = c as unknown as { watch(): void }; let add = 0;
+  performance.now = () => real() + add;
+  try {
+    w.watch(); add += 20000; w.watch();
+    assert.equal(c.state.link, 'open'); assert.equal(Sock.all.at(-1), s); assert.ok(s.got(P.CTag.Ping).length, 'сразу говорит хосту, что жива');
+    for (let i = 0; i < 17; i++) { add += 250; w.watch(); } // а теперь молчит уже хост
+    assert.equal(c.state.link, 'lost');
+  } finally { performance.now = real; c.close(); }
+});
+test('каждый кадр дольше секунды: живую связь не рвём, мёртвую закрываем', () => {
+  const { c, s } = enter(), real = performance.now.bind(performance), w = c as unknown as { watch(): void }; let add = 0;
+  performance.now = () => real() + add;
+  try {
+    w.watch(); for (let i = 1; i < 40; i++) { add += 1300; w.watch(); snap(s, i, 0, i === 1); }
+    assert.equal(c.state.link, 'open'); assert.equal(Sock.all.at(-1), s);
+    let n = 0; while (c.state.link === 'open' && n < 100) { n++; add += 1300; w.watch(); }
+    assert.ok(n >= 10 && n <= 14, `закрыли за ${n} кадров`);
+  } finally { performance.now = real; c.close(); }
+});
 test('хост не отвечает: следующая попытка скоро, а не через четыре секунды', () => {
   const c = new NetClient('ws://x/'); c.connect({ name: 'Один', hero: 0 });
   const s = Sock.all.at(-1)!; s.readyState = 3; s.onerror!();
@@ -78,4 +99,66 @@ test('рывок после пробки сглажен и кончается н
   assert.ok(top < 30, `летит на ${top} м/с`);
   assert.ok(Math.abs(last - 5) < 0.01, `застрял в ${last}`);
   c.close();
+});
+test('непонятная записка: в консоли нет ни слова из неё', () => {
+  const { c, s } = enter(), old = console.warn, said: unknown[] = []; console.warn = (...a: unknown[]) => { said.push(...a); };
+  try { say(s, (w) => P.writeNote(w, { ...P.newNote(), topic: 'x', json: 'тайна' })); } finally { console.warn = old; }
+  assert.ok(said.length); assert.ok(!said.some((x) => typeof x !== 'string' || x.includes('тайна')), String(said));
+  c.close();
+});
+test('место, которое никто не слушал, не пропадает: лежит в состоянии вместе с главой', () => {
+  const { c, s } = enter(); // подписчиков ещё нет: модели грузятся, а билет уже отдан
+  say(s, (w) => P.writePlace(w, { ...P.newPlace(), frame: 2, x: 0.5, y: 1, z: -2, yaw: 1, epoch: 3, chapter: 1 }));
+  const p = c.state.place!; assert.deepEqual([p.frame, p.chapter, Math.round(p.x * 10), Math.round(p.z)], [2, 1, 5, -2]);
+  c.renew(); assert.equal(c.state.place, null, 'после нового входа старому месту не верим');
+  c.close();
+});
+test('не число серверу не уходит', () => {
+  const { c, s } = enter(); c.sendMove(2, NaN, 1, 0, 0, 0, 0); c.sendMove(2, 0, 1, 0, NaN, 0, 0);
+  assert.equal(s.got(P.CTag.Move).length, 0); c.close();
+});
+
+/** Поезд идёт v м/с по слову хоста, кадры и пробка — какие скажем. Отдаёт скорость, которую видит игра, на каждом кадре. */
+function train(v: number, o: { frame?: (t: number) => number; jam?: [number, number]; leap?: number; secs?: number; stop?: number; /** Кадр раньше писем: после долгого кадра браузер волен и так. */ eager?: boolean }): { t: number; v: number; s: number; host: number }[] {
+  const { c, s } = enter(), real = performance.now.bind(performance), t0 = Math.ceil(real()); let now = t0, k = 0, at = 100, was = -1; const out: { t: number; v: number; s: number; host: number }[] = [];
+  performance.now = () => now;
+  try {
+    while (now - t0 < (o.secs ?? 9) * 1000) {
+      now += o.frame?.(now - t0) ?? 16; if (o.eager) c.update(now);
+      for (; ;) {
+        const sent = k * 50 + 5, there = o.jam && sent >= o.jam[0] && sent < o.jam[1] ? o.jam[1] : sent; if (t0 + there > now) break;
+        const go = o.stop !== undefined && sent >= o.stop ? 0 : v; if (k) at += go * 0.05; if (o.leap && was < o.leap && sent >= o.leap) at += 900; was = sent;
+        say(s, (w) => { P.writeRail(w, { train: { ...P.newTrain(), s: at, v: go } }); P.writeSnap(w, { ...P.newSnap(), tick: 1000 + k }); }); k++;
+      }
+      if (!o.eager) c.update(now); out.push({ t: now - t0, v: c.state.train.v, s: c.state.train.s, host: at });
+    }
+  } finally { performance.now = real; c.close(); }
+  return out;
+}
+const range = (q: { v: number }[]): string => `${Math.min(...q.map((x) => x.v)).toFixed(1)}…${Math.max(...q.map((x) => x.v)).toFixed(1)}`;
+test('скорость поезда: рывок, пробка и скачок пути не дают чисел, которых у поезда не бывает', () => {
+  assert.equal(TOP, (JSON.parse(readFileSync(new URL('../../../data/train.json', import.meta.url), 'utf8')) as { maxSpeed: number }).maxSpeed);
+  let froze = false; const once = (t: number) => (t > 3000 && !froze ? ((froze = true), 2500) : 16), fresh = <T>(f: () => T): T => { froze = false; return f(); };
+  const cases: [string, () => { t: number; v: number; s: number }[]][] = [
+    ['ровный ход', () => train(8, {})], ['кадр 2,5 с', () => fresh(() => train(8, { frame: once }))], ['пробка 2,5 с', () => train(8, { jam: [3000, 5500] })], ['по 10 кадров и пробка', () => train(8, { frame: () => 100, jam: [3000, 5500] })],
+    ['по 5 кадров и кадр 2,5 с', () => fresh(() => train(8, { frame: (t) => (once(t) > 16 ? 2500 : 200) }))], ['скачок на 900 м', () => train(8, { leap: 3000 })],
+  ];
+  for (const [name, f] of cases) {
+    const q = f().filter((x) => x.t > 1000); assert.ok(q.every((x) => x.v > -0.01 && x.v < 8.5), `${name}: ${range(q)}`);
+    const end = q.filter((x) => x.t > 7500); assert.ok(end.every((x) => Math.abs(x.v - 8) < 0.3), `${name}, потом: ${range(end)}`);
+  }
+  for (const o of [{ frame: once }, { jam: [3000, 5500] as [number, number] }, { leap: 3000 }]) { froze = false; const q = train(0, o).filter((x) => x.t > 1000); assert.ok(q.every((x) => Math.abs(x.v) < 0.01), `стоит: ${range(q)}`); }
+});
+test('скорость поезда: на экране встал — колёса тоже, хост остановил — тоже', () => {
+  const jam = train(8, { jam: [3000, 7000] }), still = jam.filter((x) => x.t > 5800 && x.t < 6900); assert.ok(still.every((x) => x.v < 0.5), `в долгой пробке: ${range(still)}`);
+  const stop = train(8, { stop: 3000 }).filter((x) => x.t > 4500); assert.ok(stop.every((x) => Math.abs(x.v) < 0.05), `остановка: ${range(stop)}`);
+});
+test('поезд на экране там же, где у хоста, и после долгого кадра, и на 5 кадрах: иначе сход хост отменит', () => {
+  for (const ms of [400, 1000, 2500]) for (const step of [16, 100, 200]) for (const eager of [false, true]) {
+    let froze = false; const q = train(8, { eager, frame: (t) => (t > 3000 && !froze ? ((froze = true), ms) : step) }).filter((x) => x.t > 1000), name = `кадр ${ms} мс, дальше по ${step}, ${eager ? 'письма после' : 'письма до'}`;
+    const ahead = Math.max(...q.map((x) => x.s - x.host)); assert.ok(ahead < 1, `${name}: впереди на ${ahead.toFixed(1)} м`);
+    assert.ok(q.every((x, i) => !i || x.s >= q[i - 1]!.s - 0.01), `${name}: пятится`);
+    const end = q.at(-1)!; assert.ok(Math.abs(end.host - end.s) < 3, // до 0,26 с показа в прошлом и один шаг хоста
+      `${name}: отстал на ${(end.host - end.s).toFixed(1)} м`);
+  }
 });

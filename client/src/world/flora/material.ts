@@ -1,10 +1,19 @@
 /** Материал леса: Lambert движка плюс ветер, рубка, растворение уровней, мох, блик мокрой коры, просвет хвои. Программа одна на все породы. */
 import { Color, DoubleSide, MeshDepthMaterial, MeshLambertMaterial, Vector4, type Material, type Texture } from 'three';
 import { shared } from '../../engine/shared.ts';
-import { SOLIDS } from './textures.ts';
+import { LAYER, SOLIDS } from './textures.ts';
 
-/** Экземпляр — 14 чисел: iA мировые x y z и масштаб; iB поворот, зерно, время удара, время падения; iC уклон x z, куда падать, вид картинки вдали, 1 — стоит с наклоном, 2 — исчезает на месте; iD когда началась смена уровня и куда: 1 проявляется, −1 тает, 0 стоит. */
-export const STRIDE = 14, FADE = 0.45, NEVER = 1e9;
+/**
+ * Экземпляр — 16 чисел: iA мировые x y z и масштаб; iB поворот, зерно, время удара (у падающей — подъём земли по ходу падения), время падения;
+ * iC уклон x z, куда падать, вид картинки вдали, 1 — стоит с наклоном, 2 — исчезает на месте, 3 — пень срубленной (iC.x — его рост);
+ * iD когда началась смена уровня и куда: 1 проявляется, −1 тает, 0 стоит; куда рубили и зарубка: целое — радиус ствола в мм, дробь — глубина в поперечниках, 0 — нет.
+ */
+export const STRIDE = 16, FADE = 0.45, NEVER = 1e9;
+/** Рубка: высота реза у ели роста 1, м; удар о землю, начало и конец таяния, секунды от последнего удара топора. Звук tree_fall выверен по FELL. */
+export const STUMP_H = 0.42, CUT = 1, FELL = 1.5, MELT = 4.2, MELTED = 5.4;
+/** Угол падения: треск, потом разгон до угла a. Обратный счёт в index.ts, соседям нужно знать, когда их заденет. */
+export const FALL_FROM = 0.1, FALL_POW = 2.3;
+const glsl = (n: number) => n.toFixed(3);
 
 export const common = {
   uAlb: { value: null as Texture | null }, uNrm: { value: null as Texture | null },
@@ -21,22 +30,27 @@ const SNOW = 'float zSnow(float z) { return mix(uSnowy.z, uSnowy.w, smoothstep(u
 const ours = (lod: Vector4, low = false) => ({ ...common, uSnowy: snowy, uLow: { value: low ? 1 : 0 }, uTime: shared.uTime, uWind: shared.uWind, uWalkers: shared.uWalkers, uOrigin: shared.uOrigin, uLod: { value: lod } });
 
 const INST = /* glsl */`
-attribute vec4 aA; attribute vec4 aB; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec2 iD;
+attribute vec4 aA; attribute vec4 aB; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec4 iD;
 uniform float uTime; uniform vec3 uWind; uniform vec4 uLod; uniform vec4 uWalkers[6]; uniform vec3 uOrigin; uniform vec4 uSnowy; uniform float uLow;
-varying vec3 vPUv; varying vec4 vPA; varying vec4 vPFade; varying vec3 vPW;
+varying vec3 vPUv; varying vec4 vPA; varying vec4 vPFade; varying vec3 vPW; varying vec4 vCutP; varying vec4 vCutV; varying vec2 zSide;
 ${SNOW}
 void zPlant(inout vec3 p, inout vec3 n) {
-  float s = sin(iB.x), c = cos(iB.x), k = aB.y / 255., cut = .42, fallT = uTime - iB.w;
+  float s = sin(iB.x), c = cos(iB.x), k = aB.y / 255., cut = ${glsl(CUT)}, fallT = uTime - iB.w;
   bool falling = fallT >= 0. && iC.w < 1.5;
-  if (falling && p.y < cut) { p.xz *= .02; p.y = cut; }
-  if (iC.w > 1.5) p *= 1. - smoothstep(0., .45, fallT);
+  // комель острый, как от топора: кольцо под резом сходится в точку
+  if (falling && p.y < cut - .01) { p.xz *= .05; p.y = cut - .16; }
+  if (iC.w > 2.5) { cut = ${glsl(STUMP_H)} * iC.x; if (p.y > 0.) p.y *= iC.x; }
+  if (iC.w > 1.5 && iC.w < 2.5) p *= 1. - smoothstep(0., .45, fallT);
   float snow = zSnow(iA.z); p *= 1. - uLow * smoothstep(.12, .55, snow + (iB.y - .5) * .2 * step(.001, snow)); // мелкая зелень под снегом
   p *= iA.w; cut *= iA.w;
+  vec3 c0 = p, eye = cameraPosition - iA.xyz + uOrigin; vec2 le = vec2(0.); if (iC.w > .5 && iC.w < 1.5 && !falling) le = iC.xy * cut;
+  c0.xz = vec2(c0.x * c + c0.z * s, c0.z * c - c0.x * s); eye.xz += vec2(le.x * c + le.y * s, le.y * c - le.x * s);
   if (iC.w > .5 && iC.w < 1.5) p.xz -= iC.xy * max(0., p.y - cut * step(0., fallT));
   p.xz = vec2(p.x * c + p.z * s, p.z * c - p.x * s); n.xz = vec2(n.x * c + n.z * s, n.z * c - n.x * s);
-  p.y += dot(p.xz, iC.xy);
+  if (iC.w < 2.5) p.y += dot(p.xz, iC.xy);
+  float fq = falling ? clamp((fallT - ${glsl(FALL_FROM)}) / ${glsl(FELL - FALL_FROM)}, 0., 1.) : 0.;
   // макушки ходят медленно и вразнобой, лапы вздыхают
-  float ph = iB.y * 6.2832, gust = .5 + .5 * sin(uTime * .47 - dot(iA.xz, uWind.xy) * .045 + ph * .3), amp = uWind.z * (.35 + .9 * gust * gust);
+  float ph = iB.y * 6.2832, gust = .5 + .5 * sin(uTime * .47 - dot(iA.xz, uWind.xy) * .045 + ph * .3), amp = uWind.z * (.35 + .9 * gust * gust) * (1. - fq);
   vec2 dir = vec2(sin(iC.z), cos(iC.z));
   vec2 sway = uWind.xy * (.5 + .34 * sin(uTime * .83 + ph)) + vec2(-uWind.y, uWind.x) * .3 * sin(uTime * .61 + ph * 2.);
   p.xz += sway * k * k * amp * 2.1 * iA.w;
@@ -45,17 +59,24 @@ void zPlant(inout vec3 p, inout vec3 n) {
   if (aB.w > 0.) for (int i = 0; i < 6; i++) { vec4 w = uWalkers[i]; if (w.w > 0.) {
     vec2 q = p.xz + iA.xz - uOrigin.xz - w.xz; float l = length(q), e = (1. - smoothstep(w.w * .3, w.w, l)) * step(abs(iA.y - w.y), 1.5) * aB.w / 255.; p.xz += q / max(l, .05) * e * .3; p.y *= 1. - .6 * e; } }
   float ht = uTime - iB.z;
-  if (ht >= 0. && ht < 1.4) { float e = exp(-ht * 4.2) * sin(ht * 34.); p.xz += dir * e * (.012 + .4 * k) * min(1., p.y * .5); p += f * vec3(sin(t * 9.), cos(t * 8.), sin(t * 7.)) * .1 * exp(-ht * 3.); }
+  if (!falling && ht >= 0. && ht < 1.4) { float e = exp(-ht * 4.2) * sin(ht * 34.); p.xz += dir * e * (.012 + .4 * k) * min(1., p.y * .5); p += f * vec3(sin(t * 9.), cos(t * 8.), sin(t * 7.)) * .1 * exp(-ht * 3.); }
   if (falling) {
     // трещит, клонится, рушится, отскакивает
-    float q = clamp((fallT - .35) / 2.3, 0., 1.), th = .03 * smoothstep(0., .35, fallT) + 1.5 * q * q * q + (q >= 1. ? -.045 * abs(sin((fallT - 2.65) * 6.)) * exp(-(fallT - 2.65) * 3.4) : 0.);
+    float bt = fallT - ${glsl(FELL)}, th = .04 * smoothstep(0., .12, fallT) * (1. - fq) + (1.54 - atan(iB.z)) * pow(fq, ${glsl(FALL_POW)}) - (bt > 0. ? .05 * abs(sin(bt * 7.)) * exp(-bt * 3.6) : 0.);
     float al = dot(p.xz, dir), y = p.y - cut, cs = cos(th), sn = sin(th), na = dot(n.xz, dir);
-    p.xz += dir * (al * cs + y * sn - al); p.y = y * cs - al * sn + cut * (1. - .45 * q * q); p.y = max(p.y, -.15 + .5 * f * aA.z + dot(p.xz, iC.xy));
+    p.xz += dir * (al * cs + y * sn - al); float py = cut * (1. - .5 * fq * fq); p.y = y * cs - al * sn + py; p.y = max(p.y, -.12 + .5 * f * aA.z + max(0., dot(p.xz, dir)) * iB.z);
+    float ea = dot(eye.xz, dir), ey = eye.y - py; eye.xz += dir * (ea * cs - ey * sn - ea); eye.y = ey * cs + ea * sn + cut;
     n.xz += dir * (na * cs + n.y * sn - na); n.y = n.y * cs - na * sn;
+  }
+  // зарубка: место на стволе и луч от глаза в осях дерева (к рубящему, вверх от реза, вбок), дальше считает фрагмент
+  vCutP = vec4(0.); vCutV = vec4(0.); zSide = -vec2(sin(iD.z), cos(iD.z));
+  if (iD.w > 0. && abs(aB.x - ${LAYER.bark}.) < .5 && f == 0.) {
+    vec2 sd = zSide, sp = vec2(-sd.y, sd.x); vec3 ev = c0 - eye; float R = floor(iD.w) * .001;
+    vCutP = vec4(dot(c0.xz, sd), c0.y - cut, dot(c0.xz, sp), R - fract(iD.w) * 2. * R + 10.); vCutV = vec4(dot(ev.xz, sd), ev.y, dot(ev.xz, sp), falling ? -R : R);
   }
   p += iA.xyz - uOrigin;
   float d = distance(iA.xyz - uOrigin, cameraPosition);
-  vPFade = vec4(smoothstep(uLod.x, uLod.y, d), smoothstep(uLod.z, uLod.w, d), falling ? smoothstep(4.6, 6.2, fallT) : 0., snow);
+  vPFade = vec4(smoothstep(uLod.x, uLod.y, d), smoothstep(uLod.z, uLod.w, d), falling ? smoothstep(${glsl(MELT)}, ${glsl(MELTED)}, fallT) : 0., snow);
   if (iD.y > 0.) vPFade.x = min(vPFade.x, clamp((uTime - iD.x) / ${FADE.toFixed(2)}, 0., 1.)); else if (iD.y < 0.) vPFade.y = max(vPFade.y, clamp((uTime - iD.x) / ${FADE.toFixed(2)}, 0., 1.));
   vPUv = vec3(uv, aB.x); vPA = vec4(aA.x, aA.w, iB.y, aB.z); vPW = p;
 }`;
@@ -64,7 +85,7 @@ const NOISE = 'float zNoise(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += 
 const FRAG = /* glsl */`
 precision highp sampler2DArray;
 uniform sampler2DArray uAlb; uniform sampler2DArray uNrm; uniform vec4 uCap; uniform vec4 uNeedle; uniform float uEdge;
-varying vec3 vPUv; varying vec4 vPA; varying vec4 vPFade; varying vec3 vPW;
+varying vec3 vPUv; varying vec4 vPA; varying vec4 vPFade; varying vec3 vPW; varying vec4 vCutP; varying vec4 vCutV; varying vec2 zSide;
 float gLeaf = 0., gGloss = 0.; vec3 gTrans = vec3(0.);
 ${NOISE}`;
 const LIT = /* glsl */`
@@ -97,16 +118,34 @@ export function plantMaterial(lod: Vector4, low = false): MeshLambertMaterial {
         vec4 zT = texture(uAlb, zu), zM = texture(uAlb, vec3(vPW.xz * .5 + vPW.y * vec2(.31, .43), 2.)); vec3 zN = texture(uNrm, zu).xyz;
         // край листа держит толщину в точку на любом расстоянии
         if (leaf) { float ed = clamp((zT.a - .5) / max(fwidth(zT.a), .001) + .5, 0., 1.); if (ed < uEdge) discard; diffuseColor.a = ed; }
+        // вплотную к глазам хвоя редеет плавно, с полутора метров; ствол остаётся стволом до последнего
         float zR = zNoise(gl_FragCoord.xy);
-        if (zR >= vPFade.x || zR < max(vPFade.y, vPFade.z) || zR < 1. - smoothstep(.22, .55, distance(vPW, cameraPosition))) discard;
+        if (zR >= vPFade.x || zR < max(vPFade.y, vPFade.z) || zR < 1. - (leaf ? smoothstep(.4, 1.7, distance(vPW, cameraPosition)) : smoothstep(.22, .55, distance(vPW, cameraPosition)))) discard;
         vec3 zc = zT.rgb; gLeaf = leaf ? 1. : 0.;
-        if (leaf) {
-          float g = dot(zc, vec3(.3, .55, .15)); bool low = zu.z > 3.5;
+        // зарубка — клин, вынутый из круглого ствола: луч идёт дальше, до одной из двух щёк
+        vec3 zCut = vec3(0.); float zDeep = 0.;
+        if (vCutP.w > 0.) {
+          vec3 q = vCutP.xyz, r = vCutV.xyz; vec4 zW = textureLod(uAlb, vec3(q.z * 1.7 + vPA.z, q.y * .5 + q.x * .3, 2.), 1.); q.y += .03 * (zW.a - .5);
+          float R = abs(vCutV.w), s0 = vCutP.w - 10. + .05 * (zW.a - .5) + .01 * sin(q.z * 57. + vPA.z * 40.) + .007 * sin(q.z * 131. + vPA.z * 90.);
+          // четыре грани: косой верх (1,1), почти ровный низ (6) и обе сходятся к бокам, чтобы кора там осталась целой
+          vec3 k0 = vec3(1., -1.1, -.4), k1 = vec3(1., -1.1, .4), k2 = vec3(1., 6., -.4), k3 = vec3(1., 6., .4); vec4 g = vec4(dot(q, k0), dot(q, k1), dot(q, k2), dot(q, k3)) - s0;
+          if (vCutV.w < 0. && vCutP.y < -.004) { zCut = vec3(.8, .6, 0.); zDeep = 1.; }
+          else if (min(min(g.x, g.y), min(g.z, g.w)) > 0.) {
+            if (!cutWood && dot(q.xz, r.xz) > 0.) discard;
+            vec4 a = vec4(dot(r, k0), dot(r, k1), dot(r, k2), dot(r, k3)), t4 = mix(vec4(1e3), -g / min(a, vec4(-1e-4)), step(a, vec4(-1e-4))); float t = min(min(t4.x, t4.y), min(t4.z, t4.w)); q += r * t;
+            if (dot(q.xz, q.xz) > R * R * 1.3) discard;
+            bool top = min(t4.x, t4.y) < min(t4.z, t4.w); zCut = top ? vec3(.95, -.3, 0.) : vec3(.16, .98, 0.); zDeep = mix(.4, 1., smoothstep(0., .14, q.x - s0)) * (top ? .8 : 1.);
+          }
+          if (zDeep > 0.) { float chop = fract(q.y * 13. + 2.3 * sin(q.z * 19. + vPA.z * 9.)), gr = .5 + .5 * sin(q.z * 190. + 14. * zW.a); zc = mix(vec3(.15, .09, .046), vec3(.28, .185, .1), .22 + .22 * gr + .5 * zW.a + .2 * chop) * zDeep; cutWood = true; }
+        }
+        if (zDeep > 0.) {}
+        else if (leaf) {
+          bool low = zu.z > 3.5; if (!low) zc = max(zc, vec3(.04, .053, .02)); float g = dot(zc, vec3(.3, .55, .15)); // в провалах между иглами цвет почти чёрный: без пола лапа рвётся на клочья
           // подлесок глуше хвои: зелень выцвела, каждый третий куст рыжеет
           zc = mix(vec3(g), zc, low ? .46 : .72) * uNeedle.rgb * (.82 + .36 * vPA.z); if (low) zc *= 1.35 * mix(vec3(1.), vec3(1.3, .92, .66), smoothstep(.6, 1., fract(vPA.z * 7.3)));
         }
         else if (zu.z > 1.5) zc *= uCap.rgb * 1.15;
-        else if (cutWood) { float r = length(vPUv.xy), a = atan(vPUv.y, vPUv.x), w = r + .03 * sin(a * 3. + vPA.z * 9.) + .012 * sin(a * 11.); zc = mix(vec3(.4, .27, .15), vec3(.56, .41, .25), .5 + .32 * sin(w * 74. + 2.5 * sin(w * 9.)) + .3 * (zM.a - .5)) * (.6 + .7 * zM.a) * (1. - .55 * smoothstep(.965, .995, sin(a * 5. + w * 3.)) * smoothstep(.15, .5, r)); zc = mix(zc, vec3(.05, .035, .025), smoothstep(.9, .95, r)); }
+        else if (cutWood) { float r = length(vPUv.xy), a = atan(vPUv.y, vPUv.x), w = r + .03 * sin(a * 3. + vPA.z * 9.) + .012 * sin(a * 11.); zc = mix(vec3(.24, .155, .083), vec3(.34, .24, .14), .5 + .32 * sin(w * 74. + 2.5 * sin(w * 9.)) + .3 * (zM.a - .5)) * (.6 + .7 * zM.a) * (1. - .55 * smoothstep(.965, .995, sin(a * 5. + w * 3.)) * smoothstep(.15, .5, r)); zc = mix(zc, vec3(.05, .035, .025), smoothstep(.9, .95, r)); }
         diffuseColor.rgb *= zc;`)
       .replace('#include <normal_fragment_begin>', /* glsl */`
         float faceDirection = 1.; vec3 normal = normalize(vNormal), up = normalize(viewMatrix[1].xyz);
@@ -114,6 +153,7 @@ export function plantMaterial(lod: Vector4, low = false): MeshLambertMaterial {
           vec3 a = cross(q1, normal), b = cross(normal, q0), tT = a * u0.x + b * u1.x, tB = -(a * u0.y + b * u1.y); float k = inversesqrt(max(max(dot(tT, tT), dot(tB, tB)), 1e-20));
           vec3 mn = vec3(zN.xy * 2. - 1., 0.) * (leaf ? .8 : 1.35); mn.z = sqrt(max(.05, 1. - min(.9, dot(mn.xy, mn.xy)))); if (cutWood) mn = vec3(0., 0., 1.);
           normal = normalize(tT * k * mn.x + tB * k * mn.y + normal * mn.z);
+          if (zDeep > 0.) normal = normalize((viewMatrix * vec4(zCut.x * zSide.x, zCut.y, zCut.x * zSide.y, 0.)).xyz);
           float upn = dot(normal, up), h = zT.a, cap;
           if (leaf) { cap = max(uNeedle.w, vPFade.w) * smoothstep(.1, .6, upn); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.72, .77, .82), cap); }
           else {
@@ -150,7 +190,7 @@ export function farMaterial(lod: Vector4): MeshLambertMaterial {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, ours(lod), far);
     s.vertexShader = s.vertexShader.replace('#include <common>', /* glsl */`#include <common>
-      attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec2 iD; uniform vec3 uOrigin; uniform vec3 uWind; uniform float uTime; uniform vec4 uLod; uniform vec4 uSize[${SORTS}]; uniform vec4 uSnowy;
+      attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec4 iD; uniform vec3 uOrigin; uniform vec3 uWind; uniform float uTime; uniform vec4 uLod; uniform vec4 uSize[${SORTS}]; uniform vec4 uSnowy;
       varying vec4 vFar; varying vec4 vFar2; varying vec3 vTurn; ${SNOW}`)
       .replace('#include <beginnormal_vertex>', /* glsl */`
         vec3 base = iA.xyz - uOrigin; vec2 c2 = cameraPosition.xz - base.xz; float az = atan(c2.x, c2.y), d = distance(base, cameraPosition), ph = iB.y * 6.2832; vec2 w = normalize(c2); vec4 z = uSize[int(iC.w)];

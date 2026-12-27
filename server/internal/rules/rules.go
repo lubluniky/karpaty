@@ -29,12 +29,16 @@ type Rules struct {
 	tree    *game.Entity // across the rails
 	gauges  struct{ fire, steam, water, throttle, brake, hand, radio, whistle, headlight *game.Entity }
 
-	beams  [2]beam
-	count  tally
-	near   []spot
-	quest  []proto.Quest
-	turnAt float64 // when to tell again whose turn it is
-	talker talker
+	beams   [2]beam
+	count   tally
+	near    []spot
+	quest   []proto.Quest
+	worked  float64 // when somebody last did a thing: cut, took, built, stoked
+	turnAt  float64 // when to tell again whose turn it is
+	turnFor string  // the step it was told for
+	pane    uint8   // the car where the last window was broken
+	paneAt  float64 // and when both were told where
+	talker  talker
 
 	// Mate: somebody who is here alone gets a friend, played by the server. Set it before the game.
 	Mate   bool
@@ -162,6 +166,10 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 				if e.Type == r.d.fallen && e.HP > 0 { // or it is sawn through
 					r.tree = e
 				}
+				r.again(e)
+				if e.Frame == 0 && r.nameOf(e) != "" { // older saves have the things of the hut under its floor
+					g.SetFrame(e, 0, e.X, r.above(int(e.Value)-1, e.X, e.Z), e.Z)
+				}
 			}
 		}
 	} else {
@@ -187,6 +195,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	}
 	r.publish()
 	r.checkQuests()
+	if saved != nil && r.shown() { // an older save may have it in the hand
+		r.halves(false)
+	}
 	r.showQuests()
 	return nil
 }
@@ -242,6 +253,9 @@ func (r *Rules) begin() {
 	}
 	for _, p := range g.Players {
 		h := hero(p)
+		if h.Down > 0 {
+			p.Value = 0
+		}
 		h.Down, h.HP, p.Rooted, h.hands = 0, max(h.HP, r.d.Hero.HP*0.8), false, hands{}
 		h.Wind = r.d.Down.SecondWind
 		r.seat(p)
@@ -316,7 +330,23 @@ func (v ev) proto() proto.Event {
 	return e
 }
 
-func (r *Rules) emit(v ev)                   { r.sent++; r.g.Emit(v.proto()) }
+func (r *Rules) emit(v ev) {
+	r.sent++
+	switch v.what {
+	case proto.WhatChop, proto.WhatPick, proto.WhatCraft, proto.WhatBuild, proto.WhatStoke, proto.WhatRevive:
+		r.worked = r.g.Now
+		if p := r.playerOf(r.g.Get(v.src)); p != nil {
+			hero(p).did = r.g.Now
+		}
+	case proto.WhatScream, proto.WhatWhisper:
+		if p := r.playerOf(r.g.Get(v.dst)); p != nil {
+			if h := hero(p); h.signBy != v.src || r.g.Now-h.signAt > 4 { // the first sign before this blow
+				h.signBy, h.signAt = v.src, r.g.Now
+			}
+		}
+	}
+	r.g.Emit(v.proto())
+}
 func (r *Rules) emitTo(p *game.Player, v ev) { r.sent++; r.g.EmitTo(p, v.proto()) }
 
 // fail tells a player why nothing happened: fail.<why>.
@@ -327,6 +357,29 @@ func (r *Rules) fail(p *game.Player, why string) {
 	}
 	h.failed, h.why = r.g.Now, why
 	r.emitTo(p, ev{what: proto.WhatFail, dst: p.ID, key: "fail." + why})
+}
+
+// lack says which of the things is not there, for each lies somewhere else.
+func (r *Rules) lack(p *game.Player, needs []stack) {
+	for _, s := range needs {
+		if count(p.Self.Slots, s.item) >= int(s.n) {
+			continue
+		}
+		switch nails, _ := r.d.item("nails"); s.item {
+		case r.d.wood:
+			r.fail(p, "needs_wood")
+		case r.plank():
+			r.fail(p, "needs_plank")
+		case nails:
+			r.fail(p, "needs_nails")
+		default:
+			break
+		}
+		if h := hero(p); h.failed == r.g.Now {
+			return
+		}
+	}
+	r.fail(p, "needs")
 }
 
 func (r *Rules) log(what string, p *game.Player) {
@@ -341,6 +394,7 @@ func (r *Rules) Tick(dt float32) {
 	r.company(dt)
 	r.light()
 	r.heroes(dt)
+	r.sitting()
 	r.drive(dt)
 	r.siege(dt)
 	r.monsters(dt)

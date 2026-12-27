@@ -56,7 +56,6 @@ def curtains(M, w, s):
         nu, nv = 13, 6; v = np.linspace(0, 1, nv); u = np.linspace(0, 1, nu); ph = R.random() * 6; tie = .56 + R.normal(0, .02); wid = np.interp(v, [0, .25, tie, tie + .12, 1], [.20, .17, .055, .085, .125]); inn = np.interp(v, [0, tie, 1], [0, .015, .005]); P = np.zeros((nu, nv, 3)); drop = .80 + R.normal(0, .012)
         for i in range(nu):
             f = np.sin(u[i] * np.pi * 7 + ph + np.sin(v * 3 + ph) * .5); P[i, :, 0] = X - .052 - f * np.interp(v, [0, tie, 1], [.012, .010, .022]) + R.normal(0, .0015, nv); P[i, :, 1] = y + .012 - v * drop; P[i, :, 2] = w + k * (.475 - inn - u[i] * wid)
-        if (s, w, k) in ((1, 2.1, 1), (-1, -.7, 1)): q = np.repeat(u[:, None], nv, 1); P[:, :, 1] -= .34 * q ** 1.6 * (1 - .35 * v); P[:, :, 0] -= .03 * q
         fade = np.outer(.8 + .3 * np.sin(u * np.pi * 7 + ph) , np.linspace(1.08, .78, nv)); UV = np.stack([np.repeat(u[:, None], nv, 1) * .42, np.repeat(v[None], nu, 0) * drop], -1); M.hue = (.62, .27, .20); M.grid(P, UV, "cloth", C=fade, flip=k < 0); M.tube([(X - .015, y - tie * drop + .02, w + k * .47), (X - .066, y - tie * drop + .004, w + k * .465), (X - .078, y - tie * drop, w + k * .43), (X - .06, y - tie * drop - .004, w + k * .398), (X - .03, y - tie * drop, w + k * .41)], .007, "cloth", 5, C=.7); M.hue = (1, 1, 1)
 def stain(x, z):
     """Потолок пожил: копоть кругом над лампами и печкой, рыжие потёки у люка, пятна от протечек."""
@@ -136,6 +135,7 @@ def endwall(M, sz):
     for k in (-1, 1): M.box((k * .345, .98, -.050), (.05, 1.96, .016), "veneer", "y", .003)
     M.box((0, 1.95, -.050), (.70, .05, .016), "veneer", "x", .003); M.box((0, .012, -.050), (.70, .024, .016), "veneer", "x", .003); M.pop()
 def door(M, sz):
+    """Дверь. Ручка лепится у петель — это старая ошибка: готовый glb после сборки обязательно прогнать через doors.mjs, он переносит ручку к свободному краю, делает её отдельной деталью mv.handle_* и ставит вторую снаружи."""
     n = M.name; dn = "mv.door_front" if sz > 0 else "mv.door_back"; h = -sz * .345; M.to("mv.door_front" if sz > 0 else "mv.door_back", (h, 0, sz * (Z + .02))); M.push((0, 0, sz * (Z + .02)), (0, np.pi if sz > 0 else 0, 0)); t = .038
     for k in (-1, 1): M.box((k * .295, .975, 0), (.10, 1.93, t), "veneer", "y", .006)
     for y, hh in ((.10, .19), (.80, .13), (1.885, .11)): M.box((0, y, 0), (.49, hh, t), "veneer", "x", .006, j=.0005)
@@ -193,7 +193,7 @@ def runner(M):
         for j, b in enumerate(x): P[i, j] = (b + sh, .007 + w * 3 + (.012 * max(0, abs(b) / .235 - .8) * 5 * (a > 3.2)) + R.normal(0, .0007), a); C[i, j] = (.80 + .5 * np.exp(-(b / .11) ** 2)) * (1.45 if abs(abs(b) - .157) < .02 else 1) + R.normal(0, .04)
     L = np.r_[0, np.cumsum(np.diff(x))]; M.hue = (.95, .50, .38); M.lm = 1.3; M.grid(P, np.array([[(q, a) for q in L] for a in z]), "cloth", C=C); M.lm = 1.; M.hue = (1, 1, 1)
 def plates(M):
-    """Пустые эмалевые овалы номеров мест на торцах скамей."""
+    """Бляшки на торцах скамей. Белая эмаль двоилась в окне бледными «лепестками», поэтому doors.mjs делает из них латунные гвозди."""
     for s, zs in ((-1, (2.8, 1.4, 0, -1.4)), (1, (2.8, 1.4, 0, -1.4, -2.8))):
         for z in zs: M.hue = (.95, .92, .82); M.push((s * .2825, .98, z), (0, 0, s * np.pi / 2)); M.lathe([(.027, 0), (.024, .003), (0, .0042)], "enamel", n=12); M.pop(); M.hue = (1, 1, 1)
 def shell(M, wz=WZ, door=None):

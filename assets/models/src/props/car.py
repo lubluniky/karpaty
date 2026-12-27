@@ -111,7 +111,7 @@ def stove():
 ALL = {"suitcase": lambda: suitcase("suitcase", 1., (.17, .10, .055), .9), "suitcase_small": lambda: suitcase("suitcase_small", .74, (.085, .095, .075), .6), "hat": hat, "newspaper": newspaper, "thermos": thermos, "tea": tea, "clock": clock, "oil_lamp": oil_lamp, "sack": sack, "stove": stove,
   "crate": lambda: simple("crate", "wooden_crate_01", 1300, .7, .8, (0, 90, 0), dens=.7),
   "toolbox": lambda: simple("toolbox", "metal_toolbox", 1500, .5, .8, wear=.5, rust=.4),
-  "hammer": lambda: simple("hammer", "cross_pein_hammer", 500, .7, .8, zero=False),
+
   "wrench": lambda: simple("wrench", "adjustable_wrench", 700, .6, .8, rust=.4),
   "oilcan": lambda: simple("oilcan", "small_oil_can_01", 1300, .5, .7, rust=.5),
   "bucket": lambda: simple("bucket", "wooden_bucket_01", 1500, .7, .8),

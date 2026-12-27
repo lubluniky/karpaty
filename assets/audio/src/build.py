@@ -7,14 +7,14 @@ from scipy import signal
 from scipy.ndimage import minimum_filter1d
 from dsp import SR, S, db
 from reg import SOUNDS
-for m in ('train', 'foley', 'real', 'forest', 'people', 'ctl', 'empty', 'pass4', 'pass5', 'music'):
+for m in ('train', 'foley', 'real', 'forest', 'people', 'ctl', 'empty', 'pass4', 'pass5', 'pass6', 'pass7', 'music'):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m + '.py')):
         __import__(m)
 
 # удары и щелчки: звук обязан попасть в кадр касания
-QUICK = ('step.', 'light.', 'window.', 'wood.', 'glass.', 'axe.wood', 'axe.body', 'hand.', 'build.', 'metal.bang', 'train.joint', 'radio.click', 'fire.door', 'forest.knock', 'roof.palm', 'body.fall', 'body.hit', 'trap.', 'nail.', 'ctl.punch', 'ctl.step', 'latch', 'ratchet', 'gate', 'lever', 'clack', 'minute', 'half')
+QUICK = ('step.', 'light.', 'window.', 'wood.', 'glass.', 'axe.wood', 'axe.body', 'hand.', 'build.', 'metal.bang', 'train.joint', 'radio.click', 'fire.door', 'forest.knock', 'roof.palm', 'body.fall', 'body.hit', 'trap.', 'nail.', 'ctl.punch', 'ctl.step', 'latch', 'ratchet', 'gate', 'lever', 'clack', 'minute', 'half', 'suitcase', 'door.knock', 'clock.', 'saw')
 # длинные и редкие: лежат сжатыми, каждый вариант в своём файле, движок раскрывает их по требованию
-RARE = {'loco.whistle', 'ghost.out', 'ghost.whisper', 'metal.settle', 'train.flange', 'steam.burst', 'steam.injector', 'forest.owl', 'forest.creak', 'forest.twig', 'forest.knock', 'ctl.breath', 'cloth.wrap', 'roof.nails', 'breath.down', 'lamp.flicker', 'water', 'gate', 'theme.open', 'theme.end'}
+RARE = {'loco.whistle', 'ghost.out', 'ghost.whisper', 'metal.settle', 'train.flange', 'steam.burst', 'steam.injector', 'forest.owl', 'forest.creak', 'forest.twig', 'forest.knock', 'ctl.breath', 'cloth.wrap', 'roof.nails', 'breath.down', 'lamp.flicker', 'water', 'gate', 'theme.open', 'theme.end', 'tree.fall'}
 OUT = os.environ.get('OUT', 'out')
 PEAK, MARK, PAD, EDGE = db(-2.2), .1, .03, .16
 KBPS = {('core', 32000): 72, 'music': 56, 'bed': 44}
@@ -100,7 +100,7 @@ def make(a):
             x = x[max(0, int(np.argmax(np.abs(x) > .1 * np.abs(x).max())) - S(.003)):]
             x[:96] *= np.linspace(0, 1, 96)
         # тишина по краям: спереди это опоздание, сзади память
-        m = np.flatnonzero(np.abs(x) > .012 * np.abs(x).max())
+        m = np.flatnonzero(np.abs(x) > d.get('tail', .012) * np.abs(x).max())  # tail меньше — звук слышат в полной тишине, хвост не резать
         x = x[max(0, m[0] - S(.004)):m[-1] + S(.02)]
         k = min(S(.012), len(x) // 4)
         x[-k:] *= np.linspace(1, 0, k)
@@ -140,7 +140,7 @@ def main():
         if id not in clips:
             continue
         xs = clips[id]
-        R = d['rate'] if d['group'] == 'music' else max(cheap(x, d['rate'], d['lufs']) for x in xs)
+        R = d['rate'] if d['group'] == 'music' else max(d.get('least', 0), *(cheap(x, d['rate'], d['lufs']) for x in xs))  # least — ниже не опускать: в полной тишине слышен и слабый верх
         size.append((sum(len(x) for x in xs) / SR * R * 4e-6 * (id not in RARE), id, R))
         if id in RARE:
             up = min(PEAK / max(np.max(np.abs(x)) for x in xs), db(24))

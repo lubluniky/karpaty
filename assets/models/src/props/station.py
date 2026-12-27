@@ -1,4 +1,4 @@
-"""Станция, крыша и караулка: python assets/models/src/props/station.py [signboard searchlight curtain guard_log guard_keys]
+"""Станция, крыша и караулка: python assets/models/src/props/station.py [signboard searchlight curtain guard_log guard_keys guard_table place3]
 Ноль в середине низа, у настенных в середине спинки, лицом +Z."""
 from lib import *; from car import floor; from items import pair; from PIL import ImageDraw, ImageFont
 FONT = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
@@ -75,5 +75,42 @@ def guard_keys():
             for y in Yh: s_ = step(np.abs(m.p[:, 0] - x - .002), .013, .006) * step(np.abs(m.p[:, 1] - y + .055), .040, .030) * fr; m.color = mix(m.color, m.color * .62, s_ * .8)
         rusty(m, .55, 60, .0, .35, only=(~bd).astype(F)); worn(m, .35, (.36, .27, .17), .6); grime(m, .4, f=16)
     it = pair("guard_keys", mk, .003, g, keys=[round(K[0], 3), round(K[1] - .06, 3), .035]); it.S = 1024; it.density = 1.; return it
-ALL = {f.__name__: f for f in (signboard, searchlight, curtain, guard_log, guard_keys)}
+def guard_table():
+    """Стол караулки 1,10 x 0,66, верх на 0,765: доски, ящик, круги от кружек. Лицом (ящиком) +Z."""
+    from saloon import tone
+    W, D, H = 1.10, .66, .765
+    def mk(h):
+        o = [bl.box(f"t{i}", (W + (i - 1) * .006, .032, .217), (0, H - .016, (i - 1) * .2205), "planks", .004 if h else 0, grain="x") for i in range(3)] if h else [bl.box("t", (W, .032, D), (0, H - .016, 0), "planks", 0, grain="x")]
+        o += [bl.box(f"l{x}{z}", (.062, H - .032, .062), (x * (W / 2 - .075), (H - .032) / 2, z * (D / 2 - .070)), "planks", .005 if h else 0, grain="y") for x in (-1, 1) for z in (-1, 1)]
+        o += [bl.box(f"a{s}", (W - .21, .105, .022), (0, H - .085, s * (D / 2 - .062)), "planks", .002 if h else 0, grain="x") for s in (-1, 1)] + [bl.box(f"b{s}", (.022, .105, D - .20), (s * (W / 2 - .068), H - .085, 0), "planks", .002 if h else 0, grain="z") for s in (-1, 1)] + [bl.box(f"c{s}", (.026, .045, D - .20), (s * (W / 2 - .075), .155, 0), "planks", .003 if h else 0, grain="z") for s in (-1, 1)] + [bl.box("d", (W - .17, .040, .026), (0, .158, 0), "planks", .003 if h else 0, grain="x")]
+        o += [bl.box("dr", (.40, .082, .016), (.12, H - .086, D / 2 - .046), "planks", .003 if h else 0, grain="x"), bl.lathe("kn", [(.006, 0), (.006, .010), (.014, .016), (.013, .024), (0, .027)], (.12, H - .086, D / 2 - .038), "iron", n=16 if h else 6, rot=(90, 0, 0))]
+        if h: o.append(bl.rivets("nl", [(x * (W / 2 - .075), H, z * .22 + q * .05) for x in (-1, 1) for z in (-1, 0, 1) for q in (-1, 1)], .0035, "iron", (0, 1, 0), n=8, h=.15))
+        return o
+    def g(m):
+        x, y, z = m.p.T; w = m.metal < .5; top = w & (m.n[:, 1] > .6) & (y > H - .01); tone(m, w, (.150, .092, .050), .35, 7); m.rough[w] = .78; use = top * step(np.hypot(x * .8, (z - .12) * 1.3), .42, .10); m.color = mix(m.color, np.array((.27, .20, .135), F) * (.75 + .6 * np.clip(lum(m.color) / .11, .5, 1.5))[:, None] * .75, use * .6); m.rough = mix(m.rough, .5, use)
+        for cx, cz, r in ((-.33, -.10, .041), (-.29, -.06, .041), (.36, .14, .038), (.05, -.22, .062)): m.color = mix(m.color, m.color * .42, step(np.abs(np.hypot(x - cx, z - cz) - r), .0048, .0015) * step(noise(m.p, 40, 9, 2), -.3, .1) * top * .85)
+        bl_ = step(np.hypot(x - .24, (z + .15) * 1.2) + noise(m.p, 60, 3, 3) * .02, .030, .022) * top; m.color = mix(m.color, np.array((.018, .020, .035), F), bl_ * .9); burn = step(np.hypot((x + .12) * .3, z - .27), .012, .004) * top; m.color = mix(m.color, np.array((.03, .02, .015), F), burn * .8); foot = w * step(y, .16, .0); m.color *= (1 - .5 * foot)[:, None]; worn(m, .5, (.30, .21, .12), .7); grime(m, .55, f=9)
+    it = pair("guard_table", mk, .008, g, top=round(H, 3)); it.S = 1024; return floor(it)
+def place3():
+    """Камера хранения: 3 x 4 дверцы, средняя в третьем ряду приоткрыта, внутри пусто. Ноль в середине низа, лицом +Z, ячейка на высоте 1,20."""
+    from saloon import tone
+    CW, CH, D, B = .44, .42, .46, .15; W = CW * 3 + .04; H = B + CH * 4 + .03; T = plate(W, H, 1400, lambda d, q: [d.text(((W / 2 + (i - 1) * CW) * q, (H - (B + CH * (j + .5) + .112)) * q), str(41 + (3 - j) * 3 + i), fill=255, font=ImageFont.truetype(FONT, int(.062 * q)), anchor="mm") for i in range(3) for j in range(4)])
+    cells = [((i - 1) * CW, B + CH * (j + .5), (i, j) == (1, 2)) for i in range(3) for j in range(4)]
+    def mk(h):
+        bv = .003 if h else 0; z = D / 2; y0 = B + CH * 2; o = [bl.box("sl", (CW + .02, H - .0, D - .02), (-CW, H / 2, -.01), "boiler", bv), bl.box("sr", (CW + .02, H, D - .02), (CW, H / 2, -.01), "boiler", bv), bl.box("lo", (CW - .02, y0, D - .02), (0, y0 / 2, -.01), "boiler", bv), bl.box("hi", (CW - .02, H - y0 - CH, D - .02), (0, (H + y0 + CH) / 2, -.01), "boiler", bv), bl.box("bk", (CW - .02, CH, .01), (0, y0 + CH / 2, -D / 2 + .006), "boiler", 0), bl.box("cp", (W + .03, .022, D + .03), (0, H + .011, 0), "boiler", bv), bl.box("pl", (W + .012, .09, D - .005), (0, .045, .004), "iron", bv)]
+        for k, (x, y, op) in enumerate(cells):
+            q = [bl.box(f"d{k}", (CW - .030, CH - .030, .020), (0, 0, .010), "boiler", .004 if h else 0), bl.lathe(f"n{k}", [(.007, .018), (.007, .032), (.017, .038), (.017, .046), (0, .050)], (.150, -.015, 0), "brass", n=18 if h else 6, rot=(90, 0, 0))]
+            if h: q += [bl.box(f"e{k}", (CW - .10, CH - .10, .004), (0, 0, .0205), "boiler", .002), bl.box(f"p{k}", (.120, .076, .003), (0, .112, .0235), "enamel", .001), bl.cyl(f"r{k}", (.150, -.070, .018), (.150, -.070, .0235), .013, "brass", n=18, bevel=.001), bl.box(f"kh{k}", (.0035, .013, .001), (.150, -.071, .0242), "bakelite", 0)] + [bl.cyl(f"hg{k}{s}", (-CW / 2 + .012, s * .12 - .025, .014), (-CW / 2 + .012, s * .12 + .025, .014), .007, "iron", n=10) for s in (-1, 1)]
+            jn = bl.join(f"dr{k}{h}", q)
+            if op: jn.data.transform(Matrix.Translation(G((CW / 2 - .015, 0, 0)))); jn.data.transform(Matrix.Rotation(math.radians(-52), 4, "Z")); o.append(move(jn, (x - CW / 2 + .015, y, z - .012)))
+            else: o.append(move(jn, (x, y, z - .012)))
+        return o
+    def g(m):
+        x, y, z = m.p.T; brs = (m.metal > .5) & (m.color[:, 0] > m.color[:, 2] * 1.5) & (z > D / 2 - .01); L = lum(m.color); pnt = ~brs & (y > .088); inn = (np.abs(x) < CW / 2 - .008) & (np.abs(y - 1.20) < CH / 2 - .001) & (z < D / 2 - .021); tone(m, pnt & ~inn, (.135, .175, .150), .3, 5); tone(m, inn, (.10, .105, .095), .4, 9); m.rough[pnt] = .52; m.rough[inn] = .8
+        fr = (z > D / 2 + .004) & (z < D / 2 + .018) & (m.n[:, 2] > .5)
+        for cx, cy, op in cells:
+            if not op: pl = fr & (np.abs(x - cx) < .060) & (np.abs(y - cy - .112) < .038); m.color[pl] = np.array((.50, .47, .38), F); m.rough[pl] = .3; m.metal[pl] = 0
+        t = T(x, y - H / 2) * fr * ~(np.abs(x) < CW / 2) + T(x, y - H / 2) * fr * (np.abs(y - 1.20) > CH / 2) * (np.abs(x) < CW / 2); m.color = mix(m.color, np.array((.05, .05, .055), F), np.clip(t, 0, 1)); n = noise(m.p, 19, 4, 5) + noise(m.p, 70, 8, 3) * .25 + step(m.edge, .08, .3) * .3 + step(y, .45, .12) * .12; a = step(n, .47, .50) * (pnt & ~inn); b = step(n, .51, .56) * (pnt & ~inn); m.color = mix(m.color, np.array((.05, .048, .045), F), a); m.color = mix(m.color, np.array((.165, .100, .062), F), b); m.rough = mix(m.rough, .9, b); run = step(noise(m.p * np.array((1, .1, 1), F), 30, 6, 3), .16, .42) * pnt; m.color = mix(m.color, m.color * np.array((.72, .56, .42), F), run * .45); grip = step(np.minimum.reduce([np.hypot(x - cx - .150, y - cy + .02) for cx, cy, _ in cells]), .075, .02) * pnt * (z > D / 2 - .01); m.color = mix(m.color, m.color * .55, grip * .7); grime(m, .55, f=6)
+    it = pair("place3", mk, .010, g, cell=[0, 1.2, 0]); it.S = 1024; it.density = 1.; return it
+ALL = {f.__name__: f for f in (signboard, searchlight, curtain, guard_log, guard_keys, guard_table, place3)}
 if __name__ == "__main__": run(__file__, list(ALL), ALL)

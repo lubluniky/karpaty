@@ -55,19 +55,20 @@ const glass = new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughne
  */
 export const model = (id: string): Promise<Model | null> => once(models, id, async () => {
   const url = `${base}models/${id}`, info = await json<ModelInfo>(`${url}.json`); if (!info) return null;
+  if (typeof info.same === 'string') return model(info.same); // та же вещь под другим именем: ни сетка, ни текстуры не грузятся второй раз
   const lm = info.scale ? texture(`models/${id}-lm.ktx2`) : null, set = info.layers || info.scale ? surfaces(info.layers ?? 'train') : null, g = await need(gltf).loadAsync(`${url}.glb`), root = g.scene; let batch: Batch | null = null;
   // GLTFLoader выбрасывает из имён точки; настоящие лежат рядом.
   if (!g.animations.length) root.traverse((o) => { if (typeof o.userData.name === 'string') o.name = o.userData.name; });
   if (set) {
     const map = lm ? await lm : null; if (map) { map.colorSpace = NoColorSpace; map.anisotropy = 1; }
-    const surf = surfaceMaterial(await set, { lightMap: map, scale: info.scale }), glows = new Map<string, MeshStandardMaterial>(), cuts = new Map<string, Material>();
+    const surf = surfaceMaterial(await set, { lightMap: map, scale: info.scale, rain: /-ext(-|$)/.test(id) ? 0.75 : 0 }), glows = new Map<string, MeshStandardMaterial>(), cuts = new Map<string, Material>();
     for (const [n, c] of Object.entries(info.cut ?? {})) { const t = await texture(`models/${c.map}.ktx2`); t.wrapS = t.wrapT = RepeatWrapping; cuts.set(n, c.leaf ? leafy(n, t, c) : new MeshStandardMaterial({ name: n, map: t, color: c.color ?? 0xffffff, roughness: c.rough ?? 0.9, alphaTest: 0.45, side: DoubleSide })); }
     root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const n = named(m), k = kind(n), cut = cuts.get(n) ?? cuts.get(n.replace(/[._]\d+$/, '')); if (cut) { m.material = cut; m.castShadow = m.receiveShadow = true; return; } m.material = k === 'glass' ? glass : k === 'glow' ? bulb(glows, n) : surf; m.castShadow = k === 'surf'; m.receiveShadow = k !== 'glow'; if (k === 'glass') m.renderOrder = 3; });
     // Вещи клонируются и прячут части по одной (lvl.*, whole/broken): им общий вызов не нужен.
     if (!id.startsWith('props/')) batch = Batch.of(root, surf);
   } else {
     const sh = typeof info.sheet === 'string' ? await sheet(info.sheet) : null;
-    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.castShadow = info.shadow !== false; m.receiveShadow = true; if (sh) m.material = m.geometry.hasAttribute('color') ? sh.tint : sh.plain; });
+    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.castShadow = info.shadow !== false; m.receiveShadow = true; if (sh && !(m.material as MeshStandardMaterial).name.startsWith('glow')) m.material = m.geometry.hasAttribute('color') ? sh.tint : sh.plain; });
   }
   return { root, clips: g.animations, info, batch };
 });
@@ -76,7 +77,21 @@ export function named(o: Object3D): string { let p: Object3D | null = o; while (
 /** Лампочки одного рода делят материал: glow.lamp.1 и glow.lamp.2 мигают вместе, glow.dials отдельно. */
 function bulb(m: Map<string, MeshStandardMaterial>, name: string): MeshStandardMaterial {
   const k = name.split('.')[1]?.replace(/[_\d]*$/, '') || 'lamp'; let g = m.get(k);
-  if (!g) { const [c, p] = BULB[k] ?? BULB.lamp!; m.set(k, g = new MeshStandardMaterial({ name: `glow.${k}`, color: 0x000000, emissive: c, emissiveIntensity: p })); } return g;
+  if (!g) { const [c, p] = BULB[k] ?? BULB.lamp!; m.set(k, g = new MeshStandardMaterial({ name: `glow.${k}`, color: 0x000000, emissive: c, emissiveIntensity: p })); if (k === 'lamps') milky(g); } return g;
+}
+/** 1 — лампы снимают для бликов, и они светят в полную силу; 0 — на них смотрит глаз. */
+export const bulbHot = { value: 0 };
+/** Молочный плафон: середина тёплая и светлая, к краю стекло толще и рыжее, по кругу еле видные грани. Глазу яркость держим ниже среза в белое: иначе пропадает и форма, и сглаживание края. */
+function milky(m: MeshStandardMaterial): void {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uHot = bulbHot;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMilk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMilk = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMilk; uniform float uHot;').replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+      { float f = saturate(dot(normal, normalize(vViewPosition))), a = atan(vMilk.x, vMilk.z) * 14., w = fwidth(a); f *= f;
+        vec3 k = mix(vec3(.075, .058, .05), vec3(.22, .27, .36), f) * (1. - .16 * (.5 - .5 * cos(a)) * smoothstep(2.2, .6, w));
+        totalEmissiveRadiance *= mix(k, vec3(1.), uHot); }`);
+  };
+  m.customProgramCacheKey = () => 'milky';
 }
 const BULB: Record<string, [number, number]> = { lamp: [0xffb066, 9], lamps: [0xffb066, 9], bulb: [0xffb066, 9], dials: [0xffc890, 0.5], gauge: [0xffc890, 0.5], radio: [0xffa040, 1.2], ember: [0xff5a1a, 3], headlight: [0xffe2b0, 24], red: [0xff0a04, 5], green: [0x14c85a, 5] };
 function kind(n: string): 'surf' | 'glass' | 'glow' { return n.startsWith('glass') ? 'glass' : n.startsWith('glow') ? 'glow' : 'surf'; }

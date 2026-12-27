@@ -2,13 +2,14 @@
  "id": "loco-cab",
  "layers": "train",
  "tris": {
-  "static": 27025,
-  "static_near": 3944,
-  "glass.cab": 588,
+  "static": 22154,
+  "static_near": 3870,
+  "glass.cab": 264,
   "glass.front": 112,
   "glass.side_l": 76,
   "glass.side_r": 76,
   "mv.brake": 148,
+  "mv.coal": 1464,
   "mv.firedoor": 906,
   "mv.handbrake": 484,
   "mv.headlight": 96,
@@ -20,7 +21,8 @@
   "mv.reverser": 296,
   "mv.water_l": 28,
   "mv.water_r": 28,
-  "mv.whistle": 138
+  "mv.whistle": 138,
+  "mv.wood": 360
  },
  "lights": [
   {
@@ -135,6 +137,20 @@
   }
  ],
  "mv": {
+  "wood": {
+   "slide": [
+    0,
+    -0.5,
+    0
+   ]
+  },
+  "coal": {
+   "slide": [
+    0,
+    -0.72,
+    0
+   ]
+  },
   "regulator": {
    "axis": "z",
    "from": 0.42,
@@ -287,12 +303,12 @@
   "needle_pipe": 10
  },
  "scale": [
-  4.4985,
-  0.3859,
-  3.6467
+  4.6186,
+  0.3694,
+  2.8598
  ],
  "bytes": {
-  ".glb": 658124,
-  "-lm.ktx2": 924157
+  ".glb": 632648,
+  "-lm.ktx2": 933320
  }
 }

@@ -1,0 +1,20 @@
+{
+ "id": "faceless-1",
+ "tris": [
+  8045,
+  2859,
+  905
+ ],
+ "clips": {},
+ "look": "женщина в платке",
+ "height": 1.64,
+ "share": "faceless",
+ "size": 0.925,
+ "pace": {
+  "walk": 1.295,
+  "gallop": 6.013,
+  "crawl": 1.11,
+  "climb": 1.48,
+  "pull": 0.74
+ }
+}

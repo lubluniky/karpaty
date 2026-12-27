@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Color, Group, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
+import { density, deviceOf } from './level.ts';
 import { Lighting } from './light.ts';
 import { near, Picker, rank, type Lit } from './lights.ts';
 import { Governor } from './governor.ts';
@@ -65,9 +66,36 @@ test('на пределе не дёргается: за десять минут 
   const g = new Governor(), log = play(g, () => 0.021, 600).filter((l) => l.wish === 'scale'), late = log.filter((l) => l.t > 300).length;
   assert.ok(late <= 8, `во второй половине ${late} смен, всего ${log.length}`);
 });
-test('тормозит скрипт: разрешение не трогает, просит качество ниже', () => {
-  const log = play(new Governor(), () => 0.005, 4, 0.02);
-  assert.ok(log.length && log.every((l) => l.wish === 'lower'), JSON.stringify(log));
+test('тормозит скрипт: ни плотность, ни качество не падают', () => {
+  const log = play(new Governor(), () => 0.005, 60, 0.02);
+  assert.deepEqual(log, []);
+});
+/** То же, но с замером видеокарты; hold — чем ещё занят кадр: загрузка, соседняя вкладка, экономия. */
+function clocked(g: Governor, gpu: (t: number) => number, sec: number, hold: (t: number) => number = () => 0, js = 0.004) {
+  const log: { t: number; scale: number; wish: string }[] = []; let t = 0, i = 0;
+  while (t < sec) {
+    const need = gpu(t) * g.scale * g.scale, dt = Math.ceil(Math.max(js, need, hold(t)) * 60 - 0.02) / 60; t += dt;
+    if (++i % 5 === 0) { const late = Math.max(0.0005, need - 0.002); g.gpu(Math.floor(late / 0.002) * 0.002, Math.ceil(late / 0.002) * 0.002 + 0.001); }
+    const wish = g.push(dt, js); if (wish !== 'none') log.push({ t, scale: g.scale, wish });
+  }
+  return log;
+}
+test('заминка 150 мс раз в десять секунд: плотность полная', () => {
+  let next = 10; const g = new Governor(), log = clocked(g, () => 0.006, 180, (t) => { if (t < next) return 0; next += 10; return 0.15; });
+  assert.equal(g.scale, 1); assert.ok(log.every((l) => l.wish !== 'lower') && log.filter((l) => l.wish === 'scale').length <= 2, JSON.stringify(log));
+});
+test('видеокарта свободна, кадры держит чужое: скрипт 25 мс, экономия 30 кадров', () => {
+  for (const [hold, js] of [[0, 0.025], [1 / 30, 0.004]] as const) { const g = new Governor(); clocked(g, () => 0.006, 20, () => hold, js); assert.equal(g.scale, 1, `${hold} ${js}`); }
+});
+test('тяжёлая сцена прошла: плотность вернулась за десять секунд', () => {
+  const g = new Governor(), low: number[] = []; clocked(g, (t) => (t < 30 ? 0.03 : 0.006), 30); low.push(g.scale); clocked(g, () => 0.006, 10);
+  assert.ok(low[0]! < 0.78, `в тяжёлой ${low[0]}`); assert.equal(g.scale, 1);
+});
+test('видеокарта на пределе: с замером тоже не дёргается', () => {
+  for (const load of [0.017, 0.019, 0.021, 0.024]) {
+    const g = new Governor(), log = clocked(g, () => load, 600).filter((l) => l.wish === 'scale'), late = log.filter((l) => l.t > 300).length;
+    assert.ok(late <= 8, `${load}: во второй половине ${late}, всего ${log.length}`); assert.ok(load * g.scale ** 2 < 0.0195, `${load}: доля ${g.scale}`);
+  }
 });
 test('дно: просит качество ниже', () => {
   const g = new Governor(), log = play(g, () => 0.09, 6);
@@ -76,6 +104,17 @@ test('дно: просит качество ниже', () => {
 test('одиночная заминка ничего не меняет', () => {
   const g = new Governor(); g.scale = 1;
   for (let i = 0; i < 300; i++) assert.equal(g.push(i % 100 === 50 ? 0.4 : 1 / 60, 0.002), 'none');
+});
+
+test('в кабине топка и лампа горят всегда: вагон и огни станции их места не отбирают', () => {
+  const scene = new Scene(), cam = new PerspectiveCamera(), cab = new Group(), car = new Group(), L = new Lighting({ shadowMap: {} } as WebGLRenderer, scene); car.position.z = -9; scene.add(cam, cab, car);
+  const c = () => new Color(1, 1, 1), mood = { sky: c(), ground: c(), ambient: 1, moon: c(), moonPower: 1, fogLow: 0, fogAll: 0, fogHeight: 1, beams: 1, exposure: 1 };
+  L.addRoom({ object: cab, min: new Vector3(-1.2, 0.9, -3.4), max: new Vector3(1.2, 3.5, -0.9), sky: c(), ground: c(), power: 1 });
+  const own = [new Vector3(0, 3.15, -2), new Vector3(0, 1.64, -1.05)]; L.add({ kind: 'point', pos: own[0]!, color: 1, intensity: 4, range: 6, parent: cab }); L.add({ kind: 'point', pos: own[1]!, color: 2, intensity: 2.4, range: 5, parent: cab });
+  for (const z of [2, -2]) L.add({ kind: 'point', pos: new Vector3(0, 3.2, z), color: 3, intensity: 4, range: 6, parent: car });
+  for (const x of [4, -4, 6]) L.add({ kind: 'point', pos: new Vector3(x, 3, 8), color: 4, intensity: 8, range: 24 });
+  cam.position.set(0.6, 2.67, -1.86); cam.updateMatrixWorld(); scene.updateMatrixWorld(true); for (let i = 0; i < 180; i++) L.update(1 / 60, cam, new Vector3(), i / 60, mood);
+  const lit = scene.children.filter((o) => (o as { isPointLight?: boolean }).isPointLight).map((o) => (o as unknown as { color: Color }).color.getHex()); assert.ok(lit.includes(1) && lit.includes(2), `горят ${lit.join(' ')}`);
 });
 
 // Остаток — дробные числа, которые V8 сам кладёт в кучу; новых объектов нет.
@@ -91,4 +130,11 @@ test('мусора в кадре нет: 24 огня и 5 помещений', (
   // Сборщик может вмешаться, поэтому берём лучший из нескольких прогонов.
   for (let k = 0; k < 6; k++) { const a = process.memoryUsage().heapUsed; step(2000); const b = process.memoryUsage().heapUsed; if (b >= a) least = Math.min(least, (b - a) / 2000); }
   assert.ok(least < 400, `${least.toFixed(0)} байт на кадр`); console.log(`мусор света: ${least.toFixed(1)} байт на кадр`);
+});
+
+test('плотность high: iPad 1,7, MacBook 2,0, iPhone 1,75; mid и low на iPad и MacBook прежние', () => {
+  const pad = deviceOf(834, true), desk = deviceOf(900, false), phone = deviceOf(420, true);
+  assert.deepEqual([pad, desk, phone].map((d) => density('high', d)), [1.7, 2, 1.75]);
+  assert.deepEqual([pad, desk, phone].map((d) => density('mid', d)), [1.6, 1.6, 1.5]);
+  assert.deepEqual([pad, desk, phone].map((d) => density('low', d)), [1.3, 1.3, 1.25]);
 });

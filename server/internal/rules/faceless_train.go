@@ -219,6 +219,9 @@ func (r *Rules) fall(e *game.Entity) {
 	r.log("fall", nil)
 }
 
+// knock is the time from one blow at the glass to the next, palm from the start of the clip to the glass.
+const knock, palm = 1.4, 0.4
+
 // hang: outside at a window or a step. First it only looks in.
 func (r *Rules) hang(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	if m.Entry < 0 || m.Entry >= len(r.entries) {
@@ -232,8 +235,7 @@ func (r *Rules) hang(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		e.Target = p.ID
 	}
 	if r.fear(e, m, s, dt) {
-		r.fall(e)
-		m.Back = true
+		r.fall(e) // and lies there first
 		return
 	}
 	if m.Knocks > 0 {
@@ -265,6 +267,12 @@ func (r *Rules) hang(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		return
 	}
 	if m.Cool > 0 {
+		if m.Cool <= knock-palm && m.Cool+dt > knock-palm && w.win != nil && e.Anim&127 == proto.AnimBang { // now the palm is at the glass
+			if r.smash(w.win, d.Breaks, e) {
+				m.Wind = 1.8
+			}
+			return
+		}
 		if m.T < 0.6 || e.Anim&127 != proto.AnimBang {
 			anim(e, proto.AnimHang)
 		}
@@ -274,11 +282,8 @@ func (r *Rules) hang(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		m.Wind = 0.9
 		return
 	}
-	m.Cool = 1.4
+	m.Cool = knock
 	e.Play(proto.AnimBang)
-	if r.smash(w.win, d.Breaks, e) {
-		m.Wind = 1.8
-	}
 }
 
 // roof: goes to where somebody is below and knocks. Sometimes that is all it wants.
@@ -416,9 +421,20 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 		anim(e, proto.AnimStunned)
 		if m.Back && m.Stun < r.d.Passenger.BeamHold && r.g.Tick%2 == 0 { // back along the car
 			_, _, z := r.g.LocalOf(e.Frame, m.Fx, r.g.Pose[e.Frame].Y, m.Fz)
+			if m.Aboard {
+				z = m.Fs - r.g.Cars[e.Frame-1].Offset
+			}
 			c := &r.d.train.Frames[e.Frame-1]
 			lim := c.Len/2 - 1.2
-			if to := clamp(e.Z+side(e.Z-z)*0.1, -lim, lim); r.doorsOpen(e.Frame, e.Z, to) && e.Frame != 1 {
+			if e.Frame == 1 { // the cab is small: only towards the back door, and between the lockers
+				if to := max(e.Z-0.1, -3); e.Z <= z && to < e.Z {
+					x := e.X
+					if to < -2.4 {
+						x = clamp(x, -0.3, 0.3)
+					}
+					r.g.SetFrame(e, 1, x, e.Y, to)
+				}
+			} else if to := clamp(e.Z+side(e.Z-z)*0.1, -lim, lim); r.doorsOpen(e.Frame, e.Z, to) {
 				r.g.SetFrame(e, e.Frame, clamp(e.X, -0.6, 0.6), e.Y, to)
 			}
 		}
@@ -724,6 +740,7 @@ func (r *Rules) dragOut(e *game.Entity, m *Mon, p *game.Player, speed, dt float3
 	to := e.Z + clamp(s.To[1]-e.Z, -speed*dt, speed*dt)
 	x := e.X * 0.9
 	r.g.SetFrame(e, e.Frame, x, c.Floor, to)
+	r.look(e, p.WX, p.WZ)
 	if l := hyp(p.X-e.X, p.Z-e.Z); l > 0.8 {
 		q := (l - 0.8) / l
 		r.lead(p, e.Frame, p.X+(e.X-p.X)*q, c.Floor, p.Z+(e.Z-p.Z)*q)

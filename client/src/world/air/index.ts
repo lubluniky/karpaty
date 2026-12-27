@@ -30,7 +30,7 @@ export interface Air {
   readonly uniforms: Record<string, IUniform>;
   readonly glsl: string;
   /** Ручки вида: клубы, яркость лучей, ореолы, высота слоя в метрах, тени стволов в луче. */
-  readonly look: { mist: number; beam: number; halo: number; tall: number; shafts: boolean; /** ореол прожектора: во сколько раз шире по площади и какой силы */ aura: number; spill: number };
+  readonly look: { mist: number; beam: number; halo: number; tall: number; shafts: boolean; /** ореол прожектора: во сколько раз шире по площади и какой силы */ aura: number; spill: number; /** прожектор из кабины: где свет в тумане начинается и где в полную силу, м; сила; ореол */ far: number[]; /** стоишь у луча прожектора: во сколько раз слабее светится туман у самых глаз и с какого метра снова в полную силу */ close: [number, number] };
   dispose(): void;
 }
 
@@ -72,7 +72,7 @@ void main(){
 }`;
 const FRAG = /* glsl */ `
 ${GLSL}
-uniform sampler2D tDepth; uniform mat4 uEye; uniform vec2 uNear; uniform vec4 uAir; uniform vec2 uAura; uniform int uSteps; uniform float uGrain, uVeil;
+uniform sampler2D tDepth; uniform mat4 uEye; uniform vec2 uNear; uniform vec4 uAir; uniform vec2 uAura; uniform vec4 uFar; uniform float uClear; uniform int uSteps; uniform float uGrain, uVeil; uniform vec3 uClose;
 uniform vec4 uPuffPos[3], uPuffVel[3]; uniform vec3 uPuffShape[3];
 uniform vec4 uLamp[3]; uniform vec3 uLampColor[3];
 uniform highp sampler2DShadow tShade; uniform mat4 uShade; uniform float uShaded;
@@ -153,6 +153,7 @@ void main(){
       vec3 wp = eye + v * x, q = o + v * x; float s = dot(q, a), age = s / L; if (s < 0. || age > 1.) continue;
       float r = uPuffShape[i].x + uPuffShape[i].y * sqrt(s); vec3 off = (q - a * s) / r; float n = ragged((wp - a * uTime * min(sp, 6.) * .5) * (3.4 / (1. + r * .7)));
       float d = smoothstep(1.05, .15, length(off) + (n - .5) * 2.1) * (1. - age) * (1. - age) * uPuffPos[i].w / (.3 + r * .55);
+      if (uClose.z > 0.) d *= mix(1., mix(uClose.x * uClose.x, 1., smoothstep(1.5, uClose.y * .75, x)), uClose.z); // пар цилиндров стоящего поезда не встаёт стеной перед тем, кто пилит
       float al = 1. - exp(-d * dt * 2.4 * outP); if (al < .002) continue;
       /* бок к луне светлее, низ и нутро темнее */
       float lit = .62 + .3 * clamp(dot(off, uMoon.xyz), -1., 1.) + .3 * n;
@@ -181,12 +182,15 @@ void main(){
         if (i == 0 && uShaded > .5 && r > .5) { vec4 sq = shO + shV * t; vec3 su = sq.xyz / sq.w; su.z -= .0008; if (sq.w > 0. && su.z < 1.) shade = texture(tShade, su); }
         float sc = smoothstep(c, 1., g);
         float wide = big ? smoothstep(ca, 1., g) : 0.;
-        L += w * dens * (shade * (big ? .62 * sc * sc : .3 * sc + 1.2 * pow(sc, 2.6)) + uAura.y * wide * wide) * fall * fall / (1. + r * .22 + r * r * .012) * outP * smoothstep(.15, 1.4, r);
+        L += w * dens * (shade * (big ? .62 * sc * sc : .3 * sc + 1.2 * pow(sc, 2.6)) + mix(uAura.y, uFar.w, uClear) * wide * wide) * fall * outP * smoothstep(.15, 1.4, r)
+          * (uClose.z > 0. ? mix(1., mix(uClose.x, 1., smoothstep(1., uClose.y, t)), uClose.z) : 1.)
+          * mix(fall / (1. + r * .22 + r * r * .012), big ? uFar.z * mix(.05, 1., smoothstep(uFar.x, uFar.y, r)) / (1. + r * .035) : 0., big ? uClear : 0.);
       }
     }
+    /* из кабины туман у фары почти не светится, а сила набирается вдали: видно путь, и бока остаются чёрными */
     /* рассеянное вокруг самой фары */
     float bq = -dot(o, v), hq = sqrt(max(dot(o, o) - bq * bq, .02)), near = (atan((len - bq) / hq) + atan(bq / hq)) / hq * exp(-hq * .35);
-    S += uBeamColor[i].rgb * uAir.y * (L * glow * (.35 + .65 * T) + near * .045 * smoothstep(1.5, 3.5, length(o)) * (.35 + max(face, 0.)));
+    S += uBeamColor[i].rgb * uAir.y * (L * glow * (.35 + .65 * T) + near * .045 * (big ? 1. - uClear : 1.) * smoothstep(1.5, 3.5, length(o)) * (.35 + max(face, 0.)));
   }
   /* ореолы ламп: свет точки вдоль взгляда считается формулой */
   for (int i = 0; i < 3; i++) if (uLamp[i].w > 0.) {
@@ -197,9 +201,9 @@ void main(){
 }`;
 
 export function createAir(): Air {
-  const look = { mist: 0.16, beam: 0.0008, halo: 0.0016, tall: 2.4, shafts: true, aura: 6, spill: 0.2 };
+  const look = { mist: 0.16, beam: 0.0008, halo: 0.0016, tall: 2.4, shafts: true, aura: 6, spill: 0.2, far: [18, 50, 0.46, 0.015], close: [0.08, 26] as [number, number] };
   const own = {
-    tDepth: { value: null as DepthTexture | null }, uProj: { value: new Matrix4() }, uEye: { value: new Matrix4() }, uNear: { value: new Vector2(0.1, 400) }, uAura: { value: new Vector2(3.6, 0.35) }, uAir: { value: new Vector4() }, uSteps: { value: 10 }, uGrain: { value: 0 }, tShade: { value: null as Texture | null }, uShade: { value: new Matrix4() }, uShaded: { value: 0 },
+    tDepth: { value: null as DepthTexture | null }, uProj: { value: new Matrix4() }, uEye: { value: new Matrix4() }, uNear: { value: new Vector2(0.1, 400) }, uAura: { value: new Vector2(3.6, 0.35) }, uFar: { value: new Vector4() }, uClear: { value: 0 }, uClose: { value: new Vector3() }, uAir: { value: new Vector4() }, uSteps: { value: 10 }, uGrain: { value: 0 }, tShade: { value: null as Texture | null }, uShade: { value: new Matrix4() }, uShaded: { value: 0 },
     uPuffPos: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPuffVel: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPuffShape: { value: [new Vector3(), new Vector3(), new Vector3()] },
     uLamp: { value: [new Vector4(), new Vector4(), new Vector4()] }, uLampColor: { value: [new Color(), new Color(), new Color()] },
   };
@@ -221,8 +225,11 @@ export function createAir(): Air {
       own.uProj.value.copy(cam.projectionMatrix); own.uEye.value.copy(cam.matrixWorld); own.uNear.value.set(cam.near, cam.far);
       own.uSteps.value = e.quality === 'low' ? 7 : e.quality === 'mid' ? 10 : 13;
       own.uGrain.value = (own.uGrain.value + 0.754877) % 1; // рисунок сетки каждый кадр другой, глаз его усредняет
-      own.uAura.value.set(look.aura, look.spill);
-      own.uAir.value.set(look.mist, look.beam, look.halo, look.tall * (1 + sky.uRains.value.z));
+      own.uAura.value.set(look.aura, look.spill); own.uFar.value.fromArray(look.far); own.uClear.value = e.clear ?? 0;
+      own.uAir.value.set(look.mist * (1 - 0.8 * (e.clear ?? 0)), look.beam, look.halo, look.tall * (1 + sky.uRains.value.z));
+      // У ели игрок стоит в луче прожектора: светящийся туман в первых метрах закрывал ствол. Дальше девяти метров от луча всё прежнее.
+      let by = 0; for (let i = 0; i < 3; i++) { const P = shared.uBeamPos.value[i]!, D = shared.uBeamDir.value[i]!; if (P.w <= 60) continue; v.setFromMatrixPosition(cam.matrixWorld).sub(at.set(P.x, P.y, P.z)); const a = Math.min(45, Math.max(0, v.x * D.x + v.y * D.y + v.z * D.z)), d = Math.hypot(v.x - D.x * a, v.y - D.y * a, v.z - D.z * a), k = Math.min(1, Math.max(0, (9 - d) / 4)); by = Math.max(by, k * k * (3 - 2 * k)); }
+      own.uClose.value.set(look.close[0], look.close[1], by * Math.max(0, 1 - 2 * (e.clear ?? 0)));
       key ??= e.scene.children.find((o): o is SpotLight => (o as SpotLight).isSpotLight && o.castShadow);
       const map = key?.shadow.map; own.uShaded.value = look.shafts && map?.depthTexture ? 1 : 0; own.tShade.value = map?.depthTexture ?? null; if (key) own.uShade.value.copy(key.shadow.matrix);
       const dt = Math.min(0.1, Math.max(0.001, e.time - then)), wind = shared.uWind.value; then = e.time;
@@ -231,7 +238,7 @@ export function createAir(): Air {
         at.copy(p.pos); if (p.parent) at.applyMatrix4(p.parent.matrixWorld).add(e.origin);
         // скорость источника по его же следу: на ходу дым остаётся позади
         v.subVectors(at, was[i]!).divideScalar(dt); if (v.lengthSq() < 900) ride[i]!.lerp(v, Math.min(1, dt * 2)); was[i]!.copy(at);
-        u.set(at.x - e.origin.x, at.y, at.z - e.origin.z, p.power);
+        u.set(at.x - e.origin.x, at.y, at.z - e.origin.z, p.power * (1 - 0.88 * (e.clear ?? 0))); // из кабины столб дыма стоит прямо перед глазами и закрыл бы просеку
         const blow = 0.25 + 2 * wind.z; own.uPuffVel.value[i]!.set(p.up.x + wind.x * blow - ride[i]!.x, p.up.y - ride[i]!.y * 0.5, p.up.z + wind.y * blow - ride[i]!.z, p.life);
         own.uPuffShape.value[i]!.set(p.radius, p.grow, 0.12 + p.white * 1.1);
       }

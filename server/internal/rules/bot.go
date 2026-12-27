@@ -3,6 +3,7 @@ package rules
 import (
 	"math"
 	"math/rand"
+	"slices"
 
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
@@ -21,6 +22,11 @@ type bot struct {
 	timid, greedy bool
 	bonusUntil    float64
 	skill         float64 // 0 a beginner, 1 at home here
+	bare          bool    // boards no window
+	runs          bool    // to the cab at once, the friend may follow as they can
+	eyes          bool    // knows only of those it saw, heard or felt, as people do
+	dark          bool    // never lights the lamp
+	knows         map[uint16]float64
 
 	think  float64 // until then it stands and thinks
 	job    string
@@ -48,7 +54,10 @@ type bot struct {
 	still   float64
 	around  float64 // until then it goes around what is in the way
 	ax, az  float32
-	stepped uint32 // the tick of its last step
+	stepped uint32  // the tick of its last step
+	went    float32 // seconds on the way to the tree it has chosen
+	shun    []int   // trees it could not get to
+	cover   float32 // seconds it has stayed outside with the friend
 }
 
 const (
@@ -270,6 +279,11 @@ func (b *bot) step(frame uint8, x, z, near float32, run bool) bool {
 			b.g.Walk(p, n.frame, n.in[0], r.d.train.Frames[n.frame-1].Floor, n.in[1], p.Yaw)
 			return false
 		}
+		// Half a metre before the step: the way to a point right at the wall may end next to it.
+		ox, oz := n.x-n.in[0], n.z-n.in[1]
+		if l := hyp(ox, oz); l > 0 {
+			ex, _, ez = b.g.WorldOf(n.frame, n.x+ox/l*0.5, n.y, n.z+oz/l*0.5)
+		}
 		walk(ex, ez)
 		return false
 	}
@@ -343,6 +357,9 @@ func (b *bot) fight() bool {
 		if m.Mode == modeWatch || m.Mode == modeQueue || m.Mode == modeFade || m.Mode == modeFlee || m.Mode == modeJump {
 			continue
 		}
+		if b.eyes && !b.aware(e) {
+			continue
+		}
 		d := between(p.Entity, e)
 		if e.Frame != p.Frame {
 			d *= 1.8
@@ -383,7 +400,7 @@ func (b *bot) fight() bool {
 	if b.g.Now-b.seen < late {
 		return true
 	}
-	if h := hero(p); h.Off {
+	if h := hero(p); h.Off && !b.dark {
 		b.do(proto.Act{Do: proto.DoLight})
 	}
 	b.aim(foe)
@@ -424,6 +441,20 @@ func (b *bot) fight() bool {
 		return bd < 2.5
 	}
 	return foe.Frame == p.Frame && p.Frame != 0 || bd < 4
+}
+
+// aware: e is before the eyes, or gave a sign or a blow just now. It is remembered for a while.
+func (b *bot) aware(e *game.Entity) bool {
+	p, h, now := b.p, hero(b.p), b.g.Now
+	if b.knows == nil {
+		b.knows = map[uint16]float64{}
+	}
+	to := math.Atan2(float64(e.WX-p.WX), float64(e.WZ-p.WZ)) - float64(b.g.Pose[p.Frame].Yaw) - float64(p.Yaw)
+	if math.Abs(math.Remainder(to, 2*math.Pi)) < 0.8 && between(p.Entity, e) < 7 || h.signBy == e.ID && now-h.signAt < 1 {
+		b.knows[e.ID] = now
+	}
+	t, ok := b.knows[e.ID]
+	return ok && now-t < 4
 }
 
 // aim turns to somebody like a thumb on the glass does: not at once and never quite there.
@@ -530,7 +561,7 @@ func (b *bot) play() {
 			b.weapon()
 			b.cut()
 		}
-	case b.on("windows", -1):
+	case !b.bare && b.on("windows", -1):
 		if b.greedy {
 			if b.bonusUntil == 0 {
 				b.bonusUntil = g.Now + 60
@@ -560,6 +591,16 @@ func (b *bot) play() {
 		}
 	case b.on("depart", -1), b.on("ride", -1), b.on("go_on", -1), r.tree == nil && !r.s.Done && r.ch.quest("tree") >= 0:
 		b.pause("go", 4)
+		if p.Frame != 0 {
+			b.cover = 0
+		}
+		if first && !b.runs && m != nil && m.Online && m.Frame == 0 && p.Frame == 0 && r.s.Phase == proto.PhaseStop && b.cover < 30 {
+			// Nobody runs to the cab and leaves the friend out there with them: to the train together.
+			if b.cover += 1.0 / game.Rate; between(p.Entity, m.Entity) > 2.5 {
+				b.step(0, m.X, m.Z, 2, true)
+				return
+			}
+		}
 		if first {
 			if eng.Throttle == 0 && r.aboard() && eng.Pressure > r.d.train.Boiler.DepartAt+3 && !eng.Hand && g.Now > b.think {
 				if b.step(1, 0.3, -1.8, 0.4, false) {
@@ -573,7 +614,7 @@ func (b *bot) play() {
 		} else {
 			b.step(2, 0, 3*float32(math.Sin(g.Now/9)), 0.6, false) // up and down the car
 		}
-	case b.on("tree", 0):
+	case b.on("tree", -1):
 		b.pause("tree", 7)
 		if g.Now < b.think {
 			return
@@ -618,7 +659,7 @@ func (b *bot) cut() {
 		}
 		g.NearObjects(tx, tz, far, func(i int, o *game.Object) bool {
 			d := r.kinds[o.Type]
-			if o.State != 0 || d == nil || d.gives != r.d.wood {
+			if o.State != 0 || d == nil || d.gives != r.d.wood || slices.Contains(b.shun, i) {
 				return true
 			}
 			side := float32(0)
@@ -630,11 +671,16 @@ func (b *bot) cut() {
 			}
 			return true
 		})
-		b.think = g.Now + 1.5*(1.5-b.skill)
+		b.think, b.went = g.Now+1.5*(1.5-b.skill), 0
+		return
+	}
+	if b.went += 1.0 / game.Rate; b.went > 40 { // it stands behind water or a bank: another one
+		b.shun, b.target = append(b.shun, b.target), -1
 		return
 	}
 	o := &g.Objects[b.target]
 	if b.step(0, o.X, o.Z, o.R+1.3, false) {
+		b.went = 0
 		r.look(p.Entity, o.X, o.Z)
 		if hero(p).cool <= 0 {
 			b.do(proto.Act{Do: proto.DoWork, Has: proto.ActHasObj, Obj: uint16(b.target)})
@@ -690,13 +736,20 @@ func (b *bot) fillBox() {
 	}
 }
 
-// fuel is all the wood at hand: in the bag and in the box by the fire.
-func (b *bot) fuel() int {
-	n := count(b.p.Self.Slots, b.r.d.wood)
-	for _, e := range b.r.fix[1] {
-		n += count(fixed(e).Slots, b.r.d.wood)
+// fuel is all that burns at hand: in the bag and in the boxes by the fire, as DoStoke takes it.
+func (b *bot) fuel() (n int) {
+	add := func(l []proto.Slot) {
+		for i := range l {
+			if it := l[i].Item; it != 0 && (it == b.r.d.wood || b.r.d.it(it).Fire >= 10) {
+				n += int(l[i].N)
+			}
+		}
 	}
-	return n
+	add(b.p.Self.Slots)
+	for _, e := range b.r.fix[1] {
+		add(fixed(e).Slots)
+	}
+	return
 }
 
 func (b *bot) stoke(want float32) {

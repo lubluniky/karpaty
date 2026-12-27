@@ -9,7 +9,7 @@ import { CARS, car, placeCar, toWorld, type Pose, type V3 } from './train.ts';
 
 const TYPES = ['', ...Object.keys(MONSTERS), ...Object.keys(BUILDS), ...Object.keys(PROPS)], ITEM = ['', ...Object.keys(ITEMS)], RECIPE = ['', ...Object.keys(RECIPES)];
 interface Mind { mode: 'watch' | 'run' | 'hang' | 'climb' | 'in' | 'back' | 'dead'; t: number; cd: number; side: number; win: NetEntity | null }
-export interface FakeOptions { passengers?: number; mate?: boolean; hero?: number; calm?: boolean; /** старт: вагон, кабина, место машиниста (вид кадра K1) или лес */ spot?: 'wagon' | 'cab' | 'driver' | 'forest'; /** скорость поезда на старте */ speed?: number; s?: number; night?: boolean; /** в мире дождь, иначе туман */ rain?: boolean }
+export interface FakeOptions { passengers?: number; mate?: boolean; hero?: number; calm?: boolean; /** старт: вагон, кабина, место машиниста (вид кадра K1) или лес */ spot?: 'wagon' | 'cab' | 'driver' | 'forest' | 'seat'; /** скорость поезда на старте */ speed?: number; s?: number; night?: boolean; /** в мире дождь, иначе туман */ rain?: boolean }
 export interface FakeNet extends Net { bind(w: World): void; readonly fake: true; readonly boiler: { fire: number; steam: number } }
 
 export function createFakeNet(o: FakeOptions = {}): FakeNet {
@@ -17,7 +17,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
   const subs: Record<string, ((...a: never[]) => void)[]> = {}, fire = (k: string, ...a: unknown[]) => { for (const f of subs[k] ?? []) (f as (...x: unknown[]) => void)(...a); };
   const self = newSelf(), wd = newWorld(), pose = (): Pose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
   const state: ReplicatedState = {
-    link: 'connecting', reason: '', led: false, me: 0, chapter: 1, entities: new Map(), objects: new Map(), world: wd, self, quests: [], mates: [], types: TYPES, items: ITEM, recipes: RECIPE, ping: 12,
+    link: 'connecting', reason: '', led: false, me: 0, chapter: 1, place: null, entities: new Map(), objects: new Map(), world: wd, self, quests: [], mates: [], types: TYPES, items: ITEM, recipes: RECIPE, ping: 12,
     train: { s: o.s ?? 120, v: o.speed ?? 0, fire: 38, water: 80, pressure: 40, throttle: o.speed ? 100 : 0, brake: 0, flags: 2 }, frames: Array.from({ length: CARS + 1 }, pose),
   };
   let world: World | null = null, next = 1, last = 0, me: NetEntity | null = null, mate: NetEntity | null = null, box: NetEntity | null = null, ready = false, wood = 0, mateObj = -1, busy = 0, mateDown = 0, reviving = 0, calmHp = 0, spawnIn = 2;
@@ -52,9 +52,12 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
   };
   const drop = (e: NetEntity) => { if (!e.frame) return; toWorld(state.frames[e.frame]!, e.x + Math.sign(e.x || 1) * 0.6, e.y, e.z, L); e.yaw += state.frames[e.frame]!.yaw; e.frame = 0; e.x = L.x; e.z = L.z; e.y = 0; e.state = 0; };
 
+  // Лавка, как у сервера (rules/seat.go): сел — она в target, ушёл с места дальше 0,35 м — встал.
+  const SEAT = 0.51, sit = (e: NetEntity) => { if (!me) return; const up = me.target === e.id; me.target = up ? 0 : e.id; me.state = up ? me.state & ~16 : me.state | 16; me.frame = e.frame; me.x = up ? 0 : Math.sign(e.x) * SEAT; me.z = e.z; me.yaw = e.yaw; state.place = { frame: e.frame, x: me.x, y: car(e.frame)!.floor, z: me.z, yaw: me.yaw, chapter: state.chapter }; fire('place', e.frame, me.x, state.place.y, me.z, me.yaw); };
   const act = (a: Action) => {
     if (!me || !world) return; const t = a.id ? state.entities.get(a.id) : undefined;
     if (a.obj !== undefined) { strike(me, a.obj); return; }
+    if (a.do === Do.use && t?.typeName === 'bench') { sit(t); return; }
     if (a.do === Do.attack) {
       const it = ITEMS[held()], reach = (it?.reach ?? HERO.reach) + 0.7; let hit = false;
       for (const e of [...state.entities.values()]) if (e.kind === Kind.monster && gap(e, me) < reach) { where(e, L); const x = L.x, z = L.z; where(me, L); const yaw = (me.frame ? me.yaw + state.frames[me.frame]!.yaw : me.yaw); if (e.id === a.id || Math.abs(turn(yaw, Math.atan2(x - L.x, z - L.z))) < 0.8) { after(0.16, () => me && wound(e, it?.damage ?? HERO.fist, me)); hit = true; } }
@@ -131,18 +134,21 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
     if (!world || !ready) return; state.entities.clear(); minds.clear(); railTick(0);
     Object.assign(self, { hp: 100, hpMax: 100, stamina: 100, food: 80, warmth: 90, held: 1, effects: 0, speed: 100 }); self.slots = Array.from({ length: HERO.slots }, () => ({ item: 0, n: 0, wear: 0 }));
     const put = (i: number, n: string, k: number) => { self.slots[i]!.item = ITEM.indexOf(n); self.slots[i]!.n = k; }; put(0, 'axe', 1); put(1, 'flashlight', 1); put(2, 'wood', 6); put(3, 'ticket', 1); put(4, 'bandage', 2);
-    const drive = o.spot === 'driver', spot = drive ? 'cab' : o.spot ?? 'wagon', type = o.hero ?? 0; if (spot === 'wagon') self.held = 4; if (spot === 'cab') self.held = 0;
+    const drive = o.spot === 'driver', spot = drive ? 'cab' : o.spot === 'seat' ? 'wagon' : o.spot ?? 'wagon', type = o.hero ?? 0; if (spot === 'wagon') self.held = 4; if (spot === 'cab') self.held = 0;
     let F = spot === 'cab' ? 1 : spot === 'wagon' ? 2 : 0, x = drive ? 0.62 : 0, z = drive ? -1.86 : spot === 'cab' ? -2.2 : 0.2, y = car(Math.max(1, F))!.floor, yaw = drive ? -0.085 : 0;
     if (!F) { toWorld(state.frames[2]!, 5.5, 0, 2, L); x = L.x; z = L.z; y = 0; yaw = state.frames[2]!.yaw + 0.5; }
-    me = spawn(Kind.player, '', F, x, y, z, 100, type); me.state = 1 | (self.slots[self.held - 1]?.item ?? 0) << 8; state.me = me.id;
+    me = spawn(Kind.player, '', F, x, y, z, 100, type); me.state = (drive ? 0 : 1) | (self.slots[self.held - 1]?.item ?? 0) << 8; state.me = me.id;
     if (o.mate !== false) { const f = F || 0; let mx = 0.25, mz = 1.9, my = 1.05; if (F === 1) { mx = -0.6; mz = -1.8; } if (!F) { toWorld(state.frames[2]!, 8, 0, 5, L); mx = L.x; mz = L.z; my = 0; } mate = spawn(Kind.player, '', f, mx, my, mz, 100, 1 - type); mate.yaw = F ? Math.PI : 0; mate.state = 1 | ITEM.indexOf(F ? 'flashlight' : 'axe') << 8; }
     for (let f = 1; f <= CARS; f++) {
       const c = car(f)!; for (const q of c.fittings) { const e = spawn(Kind.build, q.id, f, q.at[0], q.at[1], q.at[2]); e.yaw = q.yaw; if (q.id === 'lamp') e.state = 1; if (q.id === 'firebox') { e.state = 1; box = e; } }
       for (const w of c.windows ?? []) spawn(Kind.build, 'window', f, w.x, w.y, w.z, BUILDS.window!.hp ?? 30).yaw = w.x > 0 ? Math.PI / 2 : -Math.PI / 2; for (const d of c.doors ?? []) { const e = spawn(Kind.build, 'door', f, d.x, c.floor, d.z, 120); e.state = 2; e.yaw = d.yaw; }
     }
     state.mates = [{ id: me.id, name: 'Я', hero: type, fig: type, online: true }]; if (mate) state.mates.push({ id: mate.id, name: 'Друг', hero: 1 - type, fig: 1 - type, online: true });
+    // Ель на путях — как у сервера: в точке tree, вдоль рельсов.
+    const tree = world.point('tree'); if (tree) spawn(Kind.prop, 'fallen_tree', 0, tree.x, 0, tree.z, 100).yaw = tree.yaw ?? 0;
     Object.assign(wd, { chapter: 1, phase: o.speed ? Phase.ride : Phase.stop, stop: 0, t: 20, next: 600, weather: o.rain ? Weather.rain : Weather.fog, danger: 0, power: 100, flags: 0, paused: false }); state.quests = [{ id: 'ch1.wood', step: 0, n: 0, need: 12, done: false }];
-    state.link = 'open'; for (const k of ['link', 'chapter', 'mates', 'world', 'quests', 'self']) fire(k); fire('place', F, x, y, z, yaw);
+    state.link = 'open'; for (const k of ['link', 'chapter', 'mates', 'world', 'quests', 'self']) fire(k); state.place = { frame: F, x, y, z, yaw, chapter: state.chapter }; fire('place', F, x, y, z, yaw);
+    if (o.spot === 'seat') { const q = [...state.entities.values()].filter((e) => e.typeName === 'bench' && e.frame === 2).sort((a, b) => Math.abs(a.z) - Math.abs(b.z))[0]; if (q) sit(q); }
   };
   return {
     fake: true, state, get boiler() { return { fire: fireK, steam }; },
@@ -154,7 +160,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
       mateTick(dt); foeTick(dt);
       for (const e of state.entities.values()) { const p = state.frames[e.frame]!; if (e.frame) { toWorld(p, e.x, e.y, e.z, L); e.wx = L.x; e.wy = L.y; e.wz = L.z; e.wyaw = e.yaw + p.yaw; } else { e.wx = e.x; e.wy = world.height(e.x, e.z) + e.y; e.wz = e.z; e.wyaw = e.yaw; } }
     },
-    sendMove(frame: number, x: number, y: number, z: number, yaw: number, pitch: number, a: number) { if (!me) return; me.frame = frame; me.x = x; me.y = y; me.z = z; me.yaw = yaw; me.pitch = pitch; me.anim = a & 127; },
+    sendMove(frame: number, x: number, y: number, z: number, yaw: number, pitch: number, a: number) { if (!me) return; me.frame = frame; me.x = x; me.y = y; me.z = z; me.yaw = yaw; me.pitch = pitch; me.anim = a & 127; const b = me.target ? state.entities.get(me.target) : undefined; if (b && (frame !== b.frame || Math.hypot(x - Math.sign(b.x) * SEAT, z - b.z) > 0.35)) { me.target = 0; me.state &= ~16; } },
     act, on(what: string, f: (...a: never[]) => void) { (subs[what] ??= []).push(f); return () => { subs[what] = subs[what]!.filter((g) => g !== f); }; },
   } as unknown as FakeNet;
 }

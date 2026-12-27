@@ -8,41 +8,58 @@
 //   --same: оба оставляют куртку по умолчанию, вторую отказывают и она выбирается сама.
 // --idle 60 вместе с --parts: никто ничего не делает, пишем, что игра подсказывает сама.
 // --meek: второй герой не дерётся, его приходится поднимать. Код 1, если никто не упал или никого не подняли. Одному драться трудно: иная ночь так не проходится, это не поломка.
+// --short 8 --seed 1,2,…: только старт, столько секунд игры и хватит. --pause 9: на третьей секунде страницы и такты молчат столько секунд жизни, как на перегруженной машине.
+// --poke "12:код;20:код": на такой секунде игры выполнить это на обеих страницах, например karpaty.game.sound.hear('hear.roof', () => {}).
+// --film 4-8,11-15: в эти секунды игры писать на каждый такт ход поезда и угол взгляда относительно вагона в out/pair/<имя>-взгляд.tsv; с --frames 3 ещё и кадр каждые три такта.
+//   Трогание и остановка поезда: --parts … --only depart --idle 20 --poke "4:karpaty.net.act({do:14,id:…,n:100})".
+// --ear: записать звук обеих страниц, как его слышит игрок, в out/pair/<имя>-звук-0.wav и журнал .tsv: время, что прозвучало, громкость, метры. Разбор: python3 assets/audio/src/ear.py.
+// --hands --parts dir --only go_on: только конец главы и страница итогов: первый жмёт «Лишитися», второй «Вийти до квитка»; --swap наоборот, --leave выходят оба. Потом вышедшие садятся обратно.
 // Код 1: глава не пройдена, застряли, ошибка в консоли, хост или сеть вышли за потолки GAME.md.
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { launch, openFrozen } from './page.mjs';
+import { launch, openFrozen, throttle } from './page.mjs';
+import { ours } from './host.mjs';
+import { watcher } from './alive.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const cap = Number(flag('cap', '1500')), stall = Number(flag('stall', '240')), seeds = flag('seed', '7').split(','), out = flag('out', 'out/pair'), parts = flag('parts'), only = flag('only')?.split(','), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(out, { recursive: true });
-const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), quality = hands || idle ? 'high' : 'low';
+const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), short = Number(flag('short', '0')), quality = hands || (idle && !args.includes('--ear')) ? 'high' : 'low', film = (flag('film') ?? '').split(',').filter(Boolean).map((q) => q.split('-').map(Number)), frames = Number(flag('frames', '0'));
 const free = () => new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); });
 
 // Сервер тот же, подменён только источник тактов: ticker.go.txt (имя с .txt, чтобы Go не принял его за пакет).
 const tmp = mkdtempSync(join(tmpdir(), 'pair-')), exe = join(tmp, 'host'), pkg = join(process.cwd(), 'server/internal/game'), loop = readFileSync(join(pkg, 'loop.go'), 'utf8'), swapped = loop.replace('time.NewTicker(time.Second / Rate)', 'newFilmTicker(time.Second / Rate)');
 if (swapped === loop) { console.error('loop.go изменился: не нашёл тактов'); process.exit(1); }
-copyFileSync(new URL('./ticker.go.txt', import.meta.url), join(tmp, 'ticker.go')); writeFileSync(join(tmp, 'loop.go'), swapped); writeFileSync(join(tmp, 'o.json'), JSON.stringify({ Replace: { [join(pkg, 'loop.go')]: join(tmp, 'loop.go'), [join(pkg, 'film_ticker.go')]: join(tmp, 'ticker.go') } }));
+copyFileSync(new URL('./ticker.go.txt', import.meta.url), join(tmp, 'ticker.go')); writeFileSync(join(tmp, 'loop.go'), swapped); 
+// Страница с остановленными часами молчит, а хост отпускает молчащего через 7 с. На занятой карте загрузка дольше, и пара «уходила» до первого такта.
+const door = join(process.cwd(), 'server/internal/host/host.go'), patient = readFileSync(door, 'utf8').replace(/var idle = \d+ \* time\.Second/, 'var idle = 600 * time.Second'); writeFileSync(join(tmp, 'host.go'), patient);
+writeFileSync(join(tmp, 'o.json'), JSON.stringify({ Replace: { [door]: join(tmp, 'host.go'), [join(pkg, 'loop.go')]: join(tmp, 'loop.go'), [join(pkg, 'film_ticker.go')]: join(tmp, 'ticker.go') } }));
 const built = spawnSync('go', ['build', '-overlay', join(tmp, 'o.json'), '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status !== 0) { console.error('хост не собрался', built.error ?? built.stderr); process.exit(1); }
+const ear = args.includes('--ear') ? await import('../../assets/audio/src/ear.mjs') : null;
 const brain = readFileSync(new URL('./brain.js', import.meta.url), 'utf8');
 
 /** В странице: сообщения сети ждут начала шага, рисование выключено, пока не нужен снимок. */
 function pace() {
   const Real = globalThis.WebSocket, P = (globalThis.pace = { heard: 0, bytes: 0, held: false }); let box = [], sock = null;
   globalThis.WebSocket = class extends Real { constructor(...a) { super(...a); sock = this; let f = null; Object.defineProperty(this, 'onmessage', { get: () => f, set: (g) => { f = g; } }); super.addEventListener('message', (e) => { P.heard++; P.bytes += e.data.byteLength ?? e.data.length; if (P.held) box.push(e.data); else f?.({ data: e.data }); }); } };
-  P.blind = (on) => { const r = globalThis.karpaty.engine.renderer; if (on && !P.draw) { P.draw = r.render; r.render = () => {}; } else if (!on && P.draw) { r.render = P.draw; P.draw = null; } };
+  // Вслепую холст пуст нарочно: сторож движка (sight.ts) на это время молчит, иначе он отберёт у страницы карту.
+  P.blind = (on) => { const e = globalThis.karpaty.engine, r = e.renderer, g = e.sight; if (on && !P.draw) { P.draw = r.render; r.render = () => {}; if (g) g.look = () => false; } else if (!on && P.draw) { r.render = P.draw; P.draw = null; if (g) { delete g.look; g.empty = 0; } } };
   /** Всё, что сейчас можно прочесть на экране. */
   P.words = () => { const out = []; for (const e of document.querySelectorAll('#ui *')) { if (e.childElementCount || !e.textContent.trim() || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue; let o = 1; for (let q = e; q && q.id !== 'ui'; q = q.parentElement) o *= Number(getComputedStyle(q).opacity); const r = e.getBoundingClientRect(); if (o > 0.35 && r.width && r.right > 0 && r.bottom > 0 && r.x < innerWidth && r.y < innerHeight) out.push(e.textContent.trim()); } return out; };
-  let was = 0;
+  /** Что в сумке и что в руке, словами. */
+  P.bag = () => { const s = globalThis.karpaty?.net.state, items = {}; if (!s) return null; for (const q of s.self.slots) if (q.n) items[s.items[q.item]] = (items[s.items[q.item]] ?? 0) + q.n; return { held: s.items[s.self.held] || '', items }; };
+  let was = 0, own = null; P.got = [];
   /** Дождаться ответа сервера на такт и прожить три кадра. */
   P.step = async (full) => {
     P.held = true; for (let k = 0; k < 60 && P.heard === was; k++) await new Promise((r) => setTimeout(r, 1)); was = P.heard;
-    const a = box; box = []; for (const d of a) sock?.onmessage?.({ data: d }); globalThis.karpatyStep(3); if (!full) return null;
+    const a = box; box = []; for (const d of a) sock?.onmessage?.({ data: d }); globalThis.karpatyStep(3); if (globalThis.karpatyEar) await globalThis.karpatyEar.step(0.05);
+    // Инструмент только что взят: что было в руке и что в ней в тот же такт.
+    const now = P.bag(); if (own && now) for (const k of ['axe', 'saw', 'crowbar', 'nailgun']) if (now.items[k] && !own.items[k]) P.got.push([k, own.held, now.held]); own = now; if (!full) return null;
     const s = globalThis.karpaty.net.state, h = globalThis.karpaty.game.hero, t = s.train;
-    return { q: s.quests.map((q) => [q.id.replace(/^ch\d+\./, ''), q.step, q.n, q.done]), chapter: s.chapter, link: s.link, bot: { ...globalThis.bot }, at: [h.frame, +h.x.toFixed(1), +h.z.toFixed(1)], hp: s.self.hp, words: globalThis.pace.words(), deed: globalThis.karpaty.game.reach.deed, foes: [...s.entities.values()].filter((e) => e.kind === 2).length, bytes: P.bytes, train: { s: Math.round(t.s), v: +t.v.toFixed(1), p: Math.round(t.pressure), fire: Math.round(t.fire) } };
+    return { q: s.quests.map((q) => [q.id.replace(/^ch\d+\./, ''), q.step, q.n, q.done]), chapter: s.chapter, link: s.link, got: P.got.splice(0), bot: { ...globalThis.bot }, at: [h.frame, +h.x.toFixed(1), +h.z.toFixed(1)], hp: s.self.hp, words: globalThis.pace.words(), deed: globalThis.karpaty.game.reach.deed, foes: [...s.entities.values()].filter((e) => e.kind === 2).length, bytes: P.bytes, train: { s: Math.round(t.s), v: +t.v.toFixed(1), p: Math.round(t.pressure), fire: Math.round(t.fire) } };
   };
 }
 
@@ -59,8 +76,8 @@ async function enter(two, name, say, bad) {
     }
     for (let k = 0; k < 200 && !(await p.evaluate(() => globalThis.karpaty.game.placed)); k++) { await step(p, 3); await sleep(20); } if (!(await p.evaluate(() => globalThis.karpaty.game.placed))) throw new Error(`${i ? 'палец' : 'клавиши'}: после билета в вагон не попали`);
     await step(p, 40); await snap(p, i, '4-вагон');
-    { // взгляд ещё не трогали: видна ли первая вещь прямо с места пробуждения
-      const t = i ? 'ticket_right' : 'ticket_left', v = await visible(p, t).catch((e) => ({ px: 0, noise: 0, lit: 0, all: 1, why: String(e).slice(0, 120) })); say(`с места пробуждения ${t}: ${v ? `${v.px} точек` : 'вещи нет в игре'}`); if (!v || v.px - v.noise < v.all * SEEN) bad.push(`${i ? 'палец' : 'клавиши'}: проснулся, а ${t} в кадре нет`); }
+    { // взгляд ещё не трогали; герой просыпается и сам опускает глаза, даём ему три секунды. Видна ли первая вещь прямо с места пробуждения
+      await step(p, 180); await snap(p, i, '5-проснулся'); const t = i ? 'ticket_right' : 'ticket_left', v = await visible(p, t).catch((e) => ({ px: 0, noise: 0, lit: 0, all: 1, why: String(e).slice(0, 120) })); say(`с места пробуждения ${t}: ${v ? `${v.px} точек` : 'вещи нет в игре'}`); if (!v || v.px - v.noise < v.all * SEEN) bad.push(`${i ? 'палец' : 'клавиши'}: проснулся, а ${t} в кадре нет`); }
     // Взгляд настоящей мышью и пальцем: куда-то повернулись?
     const yaw = () => p.evaluate(() => globalThis.karpaty.game.hero.yaw), was = await yaw();
     if (i) { const c = await p.context().newCDPSession(p), t = (type, x) => c.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ id: 1, x, y: 200 }] }); await t('touchStart', 600); for (let x = 600; x < 700; x += 20) { await t('touchMove', x); await step(p, 1); } await t('touchEnd', null); }
@@ -71,51 +88,84 @@ async function enter(two, name, say, bad) {
 
 async function play(name, from, stopAfter, seed) {
   const say = (t) => console.log(`[${name}] ${t}`), bad = [], dir = mkdtempSync(join(tmp, 'g-')), save = join(dir, 'save.json'), [port, beat] = await Promise.all([free(), free()]); if (from) copyFileSync(from, save);
-  const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', seed, ...(from ? [] : ['-new'])], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FILM_TICK: String(beat) } }); let log = ''; host.stdout.on('data', (b) => (log += b)); host.stderr.on('data', (b) => (log += b));
+  const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', seed, ...(from ? [] : ['-new'])], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FILM_TICK: String(beat), GOTRACEBACK: 'all' } }), held = throttle(), born = Date.now(); let log = ''; host.stdout.on('data', (b) => (log += b)); host.stderr.on('data', (b) => (log += b));
   const cpu = () => { try { const f = readFileSync(`/proc/${host.pid}/stat`, 'utf8').split(') ')[1].split(' '); return (Number(f[11]) + Number(f[12])) / 100; } catch { return 0; } };
   const base = `http://127.0.0.1:${port}/`, b = await launch(), seen = []; let done = false, sec = 0, two = [];
-  let peeks = 0; const eyed = new Set(); const shot = async (tag, i) => { const p = two[i]; { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
+  const eye = watcher(out, bad, say); // мир на экране у обоих при каждом снимке и раз в полминуты
+  let why = '', chapter = 0, tail = 0, peeks = 0, pause = Number(flag('pause', '0')); const eyed = new Set(), ended = [false, false]; const gone = [false, false], bags = [], shot = async (tag, i) => { const p = two[i]; if (gone[i]) { await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); return; } { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await eye(p, i ? 'палец' : 'клавиши', `${name}-${tag}`); await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
   try {
-    for (let i = 0; i < 100; i++) { if (await fetch(base).then((r) => r.ok, () => false)) break; await sleep(100); }
-    const sizes = ['1194x834', '912x420'], ctx = await Promise.all(sizes.map((s) => { const [width, height] = s.split('x').map(Number); return b.newContext({ viewport: { width, height } }); })); b.karpaty = {}; for (const [i, c] of ctx.entries()) { await c.addInitScript(pace); b.karpaty[`${sizes[i]}@1false`] = c; }
-    if (hands || idle) { await ctx[1].close(); ctx[1] = await b.newContext({ viewport: { width: 912, height: 420 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); await ctx[1].addInitScript(pace); b.karpaty[`${sizes[1]}@1true`] = ctx[1]; }
+    await ours(host, port);
+    const sizes = ['1194x834', '912x420'], ctx = await Promise.all(sizes.map((s) => { const [width, height] = s.split('x').map(Number); return b.newContext({ viewport: { width, height } }); })); b.karpaty = {}; for (const [i, c] of ctx.entries()) { await c.addInitScript(pace); if (ear) await ear.hook(c); b.karpaty[`${sizes[i]}@1false`] = c; }
+    if (hands || idle) { await ctx[1].close(); ctx[1] = await b.newContext({ viewport: { width: 912, height: 420 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); await ctx[1].addInitScript(pace); if (ear) await ear.hook(ctx[1]); b.karpaty[`${sizes[1]}@1true`] = ctx[1]; }
     const front = hands && !from; two = await Promise.all(sizes.map((size, i) => openFrozen(b, base, { page: front ? `index.html?q=${quality}&dpr=1` : `index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=${quality}&dpr=1` }, { size, touch: !!(hands || idle) && i === 1, lit: !front })));
     if (front) await enter(two, name, say, bad);
     await Promise.all(two.map(async (p, i) => { await p.addScriptTag({ content: brain }); await p.evaluate(async ([first, meek, hands, idle]) => { globalThis.pace.blind(true); if (idle) return; await globalThis.startBrain(first, meek, hands); }, [i === 0, i === 1 && args.includes('--meek'), hands ? (i ? 'touch' : 'keys') : '', idle]); }));
-    const t0 = Date.now(); let step1 = '', c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null, looks = []; const told = [new Set(), new Set()], diary = [];
+    const gaze = []; const t0 = Date.now(); let step1 = '', c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null, looks = []; const pokes = (flag('poke') ?? '').split(';').filter(Boolean).map((q) => { const i = q.indexOf(':'); return [Number(q.slice(0, i)), q.slice(i + 1)]; }); const told = [new Set(), new Set()], diary = [];
     for (let n = 1; sec < cap; n++) {
       const full = n % 20 === 0;
-      for (let k = 0; ; k++) { if ((await fetch(`http://127.0.0.1:${beat}/tick`)).ok) break; if (k > 20) throw new Error('сервер не делает такт'); }
-      const r = await Promise.all(two.map((p) => p.evaluate((f) => globalThis.pace.step(f), full))); if (!full) continue;
+      for (let k = 0; !(gone[0] && gone[1]); k++) { const beatOk = await fetch(`http://127.0.0.1:${beat}/tick`).then((r) => r.ok, (e) => { why = `${e.cause?.code ?? e.cause ?? e}`; return false; }); if (beatOk) break; if (host.exitCode !== null || host.signalCode || k > 20) {
+          const links = await Promise.all(two.map((p) => p.evaluate(() => { const n = globalThis.karpaty.net; return `${n.state.link} ${n.state.reason}, сокет ${n.ws?.readyState ?? 'нет'}, скрыта ${document.hidden}, слышно ${Math.round(performance.now() - n.heard)} мс назад`; }).catch((e) => String(e).slice(0, 80)))), life = ((Date.now() - born) / 1000).toFixed(1), hold = held(), alive = host.exitCode === null;
+          host.kill('SIGQUIT'); await sleep(700); const f = `${out}/${name}-host.txt`; writeFileSync(f, `секунда игры ${sec}, жизни ${life}, придержек ${hold}\nклавиши: ${links[0]}\nпалец: ${links[1]}\n\n${log}`);
+          throw new Error(`сервер не делает такт на ${n}-м такте (${life} с жизни, ${why ? `зов: ${why}, ` : ''}хост ${alive ? 'жив' : `умер ${host.exitCode} ${host.signalCode ?? ''}`}, придержек ${hold}); связь: ${links.join(' / ')}; стеки ${f}`);
+        } }
+      const r = await Promise.all(two.map((p, i) => (gone[i] ? [x, y][i] : p.evaluate((f) => globalThis.pace.step(f), full))));
+      if (film.some(([a, z]) => n / 20 >= a && n / 20 < z)) { const v = await Promise.all(two.map((p) => p.evaluate(look))); gaze.push([(n / 20).toFixed(2), v[0][0], v[0][1], v[1][1]].join('\t')); if (frames && n % frames === 0) await shots(`кадр-${(n / 20).toFixed(2)}`); }
+      if (!full) continue;
       [x, y] = r; sec = n / 20; if (sec === 1) { c0 = cpu(); b0 = x.bytes + y.bytes; }
-      for (const [i, r] of [x, y].entries()) { const now = new Set(r.words), fresh = r.words.filter((w) => !told[i].has(w)); told[i] = now; if (fresh.length) diary.push(`${String(sec).padStart(4)} с  ${i ? 'палец  ' : 'клавиши'}  ${fresh.join(' | ')}`); }
-      for (const [i, r] of [x, y].entries()) if (r.bot?.peek) { await shot(`жму-${String(++peeks).padStart(2, '0')}-${r.bot.peek}`, i); const v = await visible(two[i]).catch((e) => ({ name: String(e).slice(0, 120), px: 0, all: 1 })); if (v) { eyed.add(v.name); say(`видно ли ${v.name}: ${v.px} точек (${r.bot.peek}, ${i ? 'палец' : 'клавиши'}, шум ${v.noise}, кадр ${Math.round(100 * v.lit / v.all)} %)${v.px ? '' : ` ${v.why}`}`); if (!v.lit) bad.push('проверка видимости: кадр пустой, выводов нет'); else if (v.px - v.noise < v.all * SEEN) bad.push(`${i ? 'палец' : 'клавиши'}: кнопка есть, а ${v.name} не видно (${r.bot.peek}, ${v.px} точек)`); } await two[i].evaluate(() => { globalThis.bot.peek = ''; }); }
+      for (const [i, r] of [x, y].entries()) { const now = new Set(r.words), fresh = r.words.filter((w) => !told[i].has(w)); told[i] = now; if (tail && r.words.some((w) => /Лишитися в поїзді|^Наступна зупинка/.test(w))) ended[i] = true; if (fresh.length) diary.push(`${String(sec).padStart(4)} с  ${i ? 'палец  ' : 'клавиши'}  ${fresh.join(' | ')}`); }
+      for (const [i, r] of [x, y].entries()) for (const [k, had, has] of r.got.splice(0)) { say(`${sec} с: ${i ? 'палец' : 'клавиши'} взял ${k}; в руке было «${had}», стало «${has}»`); if (has !== k && /^(|flashlight|lantern)$/.test(had)) bad.push(`${i ? 'палец' : 'клавиши'}: взял ${k}, а в руке «${has || 'пусто'}»`); }
+      for (const [i, r] of [x, y].entries()) if (r.bot?.peek) { await shot(`жму-${String(++peeks).padStart(2, '0')}-${r.bot.peek}`, i); const v = await visible(two[i]).catch((e) => ({ name: String(e).slice(0, 120), px: 0, all: 1 })); if (v) { eyed.add(v.name); say(`видно ли ${v.name}: ${v.px} точек (${r.bot.peek}, ${i ? 'палец' : 'клавиши'}, шум ${v.noise}, кадр ${Math.round(100 * v.lit / v.all)} %)${v.px ? '' : ` ${v.why}`}`); if (!v.lit) bad.push('проверка видимости: кадр пустой, выводов нет'); else if (v.px - v.noise < v.all * SEEN && !r.bot.peek.endsWith('attack')) bad.push(`${i ? 'палец' : 'клавиши'}: кнопка есть, а ${v.name} не видно (${r.bot.peek}, ${v.px} точек)`); } await two[i].evaluate(() => { globalThis.bot.peek = ''; }); }
+      while (pokes[0] && sec >= pokes[0][0]) { const [, js] = pokes.shift(); await Promise.all(two.map((p) => p.evaluate(js))); }
       if (looks[0] && sec >= looks[0].at) await shots(looks.shift().tag);
+      if (tail && hands && sec === tail - 41) for (const [i, p] of two.entries()) { bags[i] = await p.evaluate(() => globalThis.pace.bag()); say(`${i ? 'палец' : 'клавиши'}: сумка до итогов ${JSON.stringify(bags[i])}`); }
+      if (tail && hands && (sec === tail - 40 || sec === tail - 20)) for (const [i, p] of two.entries()) { if (gone[i]) continue; // страница итогов: каждый жмёт свою кнопку по-настоящему, потом оставшуюся
+        const all = p.locator('.fin button:visible'), names = (await all.allTextContents()).map((t) => t.trim()), k = names.length > 1 && (args.includes('--leave') || i === (args.includes('--swap') ? 0 : 1)) ? 1 : 0, was = await p.evaluate(() => location.href); if (!names.length) { say(`${i ? 'палец' : 'клавиши'}, ${sec} с: кнопок на странице итогов нет`); continue; }
+        if (k === 1) await p.evaluate(() => { const u = new URL(location.href); u.searchParams.delete('auto'); history.replaceState(null, '', u); }); // в отрезках адрес с auto=1: страница села бы сама и кнопку «Сісти в потяг» никто бы не проверил
+        try { await (i ? all.nth(k).tap({ timeout: 3000 }) : all.nth(k).click({ timeout: 3000 })); } catch (e) { bad.push(`${i ? 'палец' : 'клавиши'}: кнопка итогов «${names[k]}» не нажалась: ${String(e).slice(0, 120)}`); continue; }
+        await sleep(2500); gone[i] = await p.evaluate(() => !globalThis.pace?.step || !globalThis.karpaty?.game).catch(() => true); const now = await p.evaluate((gone) => ({ url: location.href, end: !!document.querySelector('.fin:not([hidden])'), link: globalThis.karpaty?.net.state.link ?? 'игры нет', words: gone ? document.body.innerText.replace(/\s*\n\s*/g, ' | ').slice(0, 260) : globalThis.pace.words().join(' | ').slice(0, 260) }), gone[i]).catch((e) => ({ why: String(e).slice(0, 100) })); say(`${i ? 'палец' : 'клавиши'}, ${sec} с: кнопки «${names.join('», «')}», нажал «${names[k]}» → ${now.url !== was ? `ушли на ${now.url}; ` : ''}${JSON.stringify(now)}`); await shot(`итог-${sec === tail - 40 ? 1 : 2}`, i).catch(() => {});
+      }
+      if (tail && sec === tail - 10) for (const [i, p] of two.entries()) if (gone[i]) { // вышедший садится обратно; часы страниц тут стоят, поэтому такты и кадры даём сами
+        const go = p.locator('button:visible', { hasText: 'Сісти в потяг' }); await go.first()[i ? 'tap' : 'click']({ timeout: 20000 }).catch((e) => bad.push(`${i ? 'палец' : 'клавиши'}: обратно в поезд не нажалось: ${String(e).slice(0, 100)}`)); let in1 = false;
+        for (let k = 0; k < 600 && !in1; k++) { await fetch(`http://127.0.0.1:${beat}/tick`).catch(() => {}); for (const [j, q] of two.entries()) if (j === i || gone[j]) await q.evaluate(() => globalThis.karpatyStep?.(3)).catch(() => {}); else await q.evaluate(() => globalThis.pace.step(false)).catch(() => {}); await sleep(30); in1 = await p.evaluate(() => !!globalThis.karpaty?.game?.placed && globalThis.karpaty.net.state.link === 'open').catch(() => false); }
+        const now = await p.evaluate(() => { const z = globalThis.karpaty; return { chapter: z?.net.state.chapter, link: z?.net.state.link, frame: z?.game?.hero.frame, slots: z?.net.state.self.slots.filter((q) => q.n).length, words: document.body.innerText.replace(/\s*\n\s*/g, ' | ').slice(0, 260) }; }).catch((e) => ({ why: String(e).slice(0, 100) })); say(`${i ? 'палец' : 'клавиши'}: обратно в поезд ${in1 ? 'сел' : 'НЕ СЕЛ'} ${JSON.stringify(now)}`); if (!in1) bad.push(`${i ? 'палец' : 'клавиши'}: вышел к билету и не смог вернуться`); else { const b = await p.evaluate(() => globalThis.pace.bag()), flat = (q) => JSON.stringify(Object.entries(q?.items ?? {}).sort()), same = flat(b) === flat(bags[i]); say(`${i ? 'палец' : 'клавиши'}: сумка после возвращения ${same ? 'та же' : 'ДРУГАЯ'} ${JSON.stringify(b)}`); if (!same) bad.push(`${i ? 'палец' : 'клавиши'}: сумка после возвращения другая: было ${JSON.stringify(bags[i])}, стало ${JSON.stringify(b)}`); } await p.evaluate(() => globalThis.karpatyStep?.(60)).catch(() => {}); await p.screenshot({ path: `${out}/${name}-вернулся-${i}.jpg`, quality: 88 }).catch(() => {});
+      }
       const open = x.q.filter((q) => !q[3]), now = open.map((q) => q[0]).join('+') || 'ничего', mark = JSON.stringify([x.q, Math.floor(x.train.s / 30), Math.floor(x.train.p / 10)]);
       const part = open.map((q) => `${q[0]}${q[1]}`).join('+'); if (hands && part !== step1) { if (step1 && now === quest) looks.push({ tag: `шаг-${part}`, at: sec + 1 }); step1 = part; }
-      if (now !== quest) {
-        if (quest) { seen.push([quest, sec]); say(`${sec} с: ${quest} → ${now} (${Math.round((Date.now() - t0) / 1000)} с жизни)`); if (hands) looks.push({ tag: now, at: sec + 2 }); else await shots(now); if (!from && seed === seeds[0] && open.length) keep = { now, was: existsSync(save) ? statSync(save).mtimeMs : 0 }; if (stopAfter && quest !== 'ничего') { done = true; break; } }
+      if (now !== quest && !tail) {
+        if (quest) { seen.push([quest, sec]); say(`${sec} с: ${quest} → ${now} (${Math.round((Date.now() - t0) / 1000)} с жизни)`); if (hands) looks.push({ tag: now, at: sec + 2 }); else await shots(now); if (!from && seed === seeds[0] && open.length) keep = { now, was: existsSync(save) ? statSync(save).mtimeMs : 0 }; if (stopAfter && !film.length && quest !== 'ничего' && !(hands && now === 'ничего')) { done = true; break; } }
         quest = now; if (idle) looks.push({ tag: `${now}-сразу`, at: sec + 3 });
       }
       if (keep && existsSync(save) && statSync(save).mtimeMs > keep.was) { copyFileSync(save, `${out}/save-${keep.now}.json`); keep = null; }
+      if (sec === 3 && pause) { await sleep(pause * 1000); pause = 0; }
+      if (short && sec >= short) { await shots('коротко'); say(`${sec} с игры, такты идут; придержек ${held()}; ${eye.told()}`); return { name, bad: bad.filter((e) => /МИРА НЕТ|мир не снялся/.test(e)), seen, done: true }; }
       if (idle && sec >= idle) { done = true; break; }
-      if (x.chapter > 1 || seen.some(([q]) => q !== 'ничего') && !open.length) { done = true; say(`${sec} с: глава пройдена`); break; }
+      if (tail ? sec >= tail : x.chapter > 1 || seen.some(([q]) => q !== 'ничего') && !open.length) {
+        if (tail || !hands) { done = true; if (!hands) say(`${sec} с: глава пройдена`); else { for (const [i, r] of [x, y].entries()) if (r.chapter === chapter && !ended[i]) bad.push(`${i ? 'палец' : 'клавиши'}: глава пройдена, а страницы конца за минуту нет`); say(x.chapter > chapter ? `началась глава ${x.chapter}` : `страница конца ${ended.every(Boolean) ? 'есть' : 'НЕ у всех'}, следующая глава не началась: в данных она черновик или её нет`); } break; }
+        tail = sec + 62; chapter = x.chapter; say(`${sec} с: глава пройдена, смотрим конец ещё минуту`); for (let t = 6; t <= 60; t += 6) looks.push({ tag: `конец-${String(t).padStart(2, '0')}`, at: sec + t }); // Віра договаривает, потом страница конца, потом глава 2
+      }
       if (mark !== last) { last = mark; moved = sec; } else if (sec - moved > stall) { bad.push(`застряли на ${now}: ${JSON.stringify(x)} ${JSON.stringify(y)}`); break; }
+      if (sec % 30 === 0) for (const [i, p] of two.entries()) if (!gone[i]) { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await eye(p, i ? 'палец' : 'клавиши', `${name}-${sec}с`); await p.evaluate(() => globalThis.pace.blind(true)); }
       if (sec % 30 === 0) say(`${sec} с ${JSON.stringify(open)} врагов ${x.foes} ${x.bot.job} @${x.at} hp ${x.hp} | ${y.bot.job} @${y.at} hp ${y.hp} | ${JSON.stringify(x.train)}`);
     }
     const load = (cpu() - c0) / Math.max(1, sec - 1) * 100, kb = (x.bytes + y.bytes - b0) / Math.max(1, sec - 1) / 1024 / 2; let mb = 0; try { mb = Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${host.pid}/status`, 'utf8'))[1]) / 1024; } catch { /* не Linux */ }
-    writeFileSync(`${out}/${name}-слова.txt`, diary.join('\n') + '\n'); await shots('end'); if (idle) { say(`${sec} с простоя, слова в ${name}-слова.txt`); return { name, bad: [...new Set([...bad, ...two.flatMap((p) => p.errors)])], seen, done }; } const end = [x.bot, y.bot];
+    if (gaze.length) writeFileSync(`${out}/${name}-взгляд.tsv`, `секунда\tход м/с\tвзгляд первого, °\tвзгляд второй, °\n${gaze.join('\n')}\n`);
+    if (ear) await ear.save(two, `${out}/${name}`); writeFileSync(`${out}/${name}-слова.txt`, diary.join('\n') + '\n'); await shots('end'); say(eye.told()); if (!eye.seen()) bad.push('мир на экране не смотрели ни разу'); if (idle) { say(`${sec} с простоя, слова в ${name}-слова.txt`); return { name, bad: [...new Set([...bad, ...two.flatMap((p) => p.errors)])], seen, done }; } const end = [x.bot, y.bot];
     say(`${sec} с игры за ${Math.round((Date.now() - t0) / 1000)} с; хост ${load.toFixed(1)} % ядра на секунду игры, ${mb.toFixed(0)} МБ; сеть ${kb.toFixed(1)} КБ/с на игрока; падали ${end.map((e) => e.downs).join(' и ')}, вставали ${end.map((e) => e.ups ?? 0).join(' и ')}, сервер возвращал на место ${end.map((e) => e.places).join(' и ')}, упирались ${end.map((e) => e.stuck ?? 0).join(' и ')}`);
     if (load > 3) bad.push(`хост ${load.toFixed(1)} % ядра, потолок 3 % (на Air проверить отдельно)`); if (mb > 60) bad.push(`хост ${mb.toFixed(0)} МБ, потолок 60`); if (kb > 30) bad.push(`сеть ${kb.toFixed(1)} КБ/с, потолок 30`);
     if (args.includes('--meek') && !parts) { const d = end[0].downs + end[1].downs, u = (end[0].ups ?? 0) + (end[1].ups ?? 0); if (!d) bad.push('никто не упал: подъём не проверен'); else if (!u) bad.push(`упали ${d} раз, никого не подняли`); }
     if (hands && !parts && done) for (const m of MUST) if (!eyed.has(m)) bad.push(`не проверено, видно ли ${m}`);
     if (hands) for (const [i, e] of end.entries()) { say(`${i ? 'палец' : 'клавиши'}: нажато ${JSON.stringify(e.pressed)}; мимо кнопок ${JSON.stringify(e.cheats)}; кнопка не появилась ${e.missed.length}`); const seenMiss = {}; for (const m of e.missed) { const k = m.replace(/с [\d.]+ м.*?\), /, ''); (seenMiss[k] ??= [0, m])[0]++; } for (const k in seenMiss) bad.push(`${i ? 'палец' : 'клавиши'}: ${seenMiss[k][1]} (раз: ${seenMiss[k][0]})`); }
     for (const e of end) { if (e.error) bad.push(`мозг: ${e.error}`); if (e.nudged) bad.push('клиент не прислал ready, за него это сделал мозг'); } if (!done) bad.push(`не дошли за ${sec} с игры, стоим на ${quest}`);
-  } catch (e) { bad.push(String(e.stack ?? e).slice(0, 400)); } finally { for (const p of two) bad.push(...p.errors); await b.close(); host.kill('SIGTERM'); await sleep(200); }
+  } catch (e) { bad.push(String(e.stack ?? e).slice(0, 400)); say(`оборвалось: ${String(e).slice(0, 300)}`); } finally { for (const p of two) bad.push(...p.errors); await b.close(); host.kill('SIGTERM'); await sleep(200); }
   if (/panic|fatal/i.test(log)) bad.push(`хост: ${log.slice(-600)}`);
   return { name, bad: [...new Set(bad)], seen, done };
 }
 
+/** Ход поезда и на сколько градусов взгляд сейчас повёрнут внутри вагона против первого замера: герой стоит, значит это только толчок. */
+const look = () => {
+  const z = globalThis.karpaty, h = z.game.hero, c = z.engine.camera.quaternion.clone(); if (h.frame) c.premultiply(z.game.roll.groups[h.frame].quaternion.clone().invert()); const was = (globalThis.gaze0 ??= c.clone());
+  return [+z.net.state.train.v.toFixed(2), +(was.angleTo(c) * 57.2958).toFixed(2)];
+};
 /** Порог: доля экрана, которую вещь под кнопкой занимает самое меньшее. 0,0002 — это 200 точек на айпаде, квадрат 14×14: мельче человек вещь не найдёт. */
 const SEEN = 0.0002;
 /** Вещи главы 1, которые человек ищет глазами. Радио, рычаги, тормоз и окна — часть модели поезда, их отдельно не спрятать. */

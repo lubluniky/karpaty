@@ -1,0 +1,97 @@
+/** Кнопка не обещает того, чего не выйдет: нет нужной вещи — серая и говорит, чего не хватает, с любого расстояния, где вообще видна. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { Vector3 } from 'three';
+import type { Intents } from '../input/types.ts';
+import type { Net } from '../net/types.ts';
+import type { ActionHint, Ui } from '../ui/types.ts';
+import type { World } from '../world/types.ts';
+import type { Beings, Seen } from './beings.ts';
+import type { Eyes } from './camera.ts';
+import type { Hero } from './hero.ts';
+import type { Want } from './want.ts';
+
+const data = new URL('../../../data/', import.meta.url).href; // @data знает только сборщик, см. walls.test.ts
+registerHooks({
+  resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
+  load: (u, c, next) => u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
+});
+const { Reach } = await import('./action.ts'), { OBJECTS } = await import('./data.ts'), { Anim, Do, Kind } = await import('../net/proto.gen.ts');
+
+type Say = { key: string; off: boolean } | null;
+/** Герой в начале координат смотрит на вещь в d метрах. bag — что в сумке, step — рядом ступени вагона. */
+function look(what: { object?: string; prop?: string }, d: number, bag: string[], o: { frame?: number; step?: boolean; want?: string } = {}): Say {
+  const frame = o.frame ?? 0, items = ['', ...bag], low = what.prop ? 0.45 : 0.9, me = { state: 0, frame };
+  const net = { act() { /* сети нет */ }, state: { me: 1, entities: new Map([[1, me]]), objects: new Map(), items, recipes: [], train: { throttle: 0, brake: 0 }, self: { held: 0, slots: bag.map((_, i) => ({ item: i + 1, n: 5 })) } } } as unknown as Net;
+  const thing = what.prop ? { id: 9, kind: Kind.prop, name: what.prop, x: 0, y: 0, z: d, d2: d * d, anim: 0, e: { frame, state: 0, hp: 100, value: 0 } } as unknown as Seen : null, list = thing ? [thing] : [];
+  const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: (n: string) => n === 'saw' && !bag.includes('saw') } as unknown as Beings; // пилы в сумке нет — значит, лежит в вагоне
+  const want = { gather: !what.prop, has: (n: string) => n === o.want } as unknown as Want;
+  const world = { nearestObject: (x: number, z: number, r: number) => what.object && Math.hypot(x, z - d) < r ? 0 : -1, objectType: () => what.object, objectPos: (_: number, p: { x: number; y: number; z: number }) => { p.x = 0; p.y = 0; p.z = d; } } as unknown as World;
+  const h = { frame, x: 0, z: 0, at: { x: 0, z: 0 }, hop: -1, still: false, canLeap: !!o.step, leap: { kind: frame ? 'alight' : 'board' }, play() { /* рук нет */ }, keep() { /* рук нет */ } } as unknown as Hero;
+  let said: Say = null; const ui = { action: (a: ActionHint | null) => { said = a && { key: a.key, off: !!a.off }; } } as unknown as Ui, pos = new Vector3(0, 1.6, 0);
+  const it = { moveX: 0, moveY: 0, use: false, attack: false } as unknown as Intents, poses = Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }));
+  new Reach(net, ui, beings, want).update(0.016, it, h, { pos, dir: new Vector3(0, low - 1.6, d).normalize() } as unknown as Eyes, world, poses);
+  return said;
+}
+const way = Array.from({ length: 60 }, (_, i) => 0.6 + i * 0.1), key = (s: Say) => s?.key ?? '';
+
+test('без топора «підійди ближче» не появляется ни у одного дерева, которому он нужен', () => {
+  const need = Object.keys(OBJECTS).filter((k) => OBJECTS[k]!.tool); assert.ok(need.includes('spruce'));
+  for (const object of need) for (const bag of [[], ['ticket_left'], ['wood']]) {
+    const said = way.map((d) => look({ object }, d, bag)), seen = said.filter((s) => s !== null); assert.ok(seen.length > 20, `${object}: подсказка видна`);
+    assert.ok(way.some((d, i) => d > 3 && said[i]), `${object}: видна и издалека`); for (const s of seen) assert.deepEqual(s, { key: 'act.chop.axe', off: true }, object);
+  }
+});
+test('с топором: издалека серая «ближче», вплотную золотая «рубати»', () => {
+  const near = look({ object: 'spruce' }, 1.2, ['axe']), far = look({ object: 'spruce' }, 4, ['axe']);
+  assert.deepEqual(near, { key: 'act.chop.hold', off: false }); assert.deepEqual(far, { key: 'act.chop.far', off: true });
+});
+test('сухостою топор не нужен: голыми руками тоже можно', () => { assert.deepEqual(look({ object: 'deadwood' }, 1.2, []), { key: 'act.chop.hold', off: false }); assert.equal(key(look({ object: 'deadwood' }, 4, [])), 'act.chop.far'); });
+test('без пилы ствол на путях серый с любого места, с пилой золотой', () => {
+  const none = way.map((d) => look({ prop: 'fallen_tree' }, d, ['axe'])).filter((s) => s !== null), has = way.map((d) => look({ prop: 'fallen_tree' }, d, ['saw'])).filter((s) => s !== null);
+  assert.ok(none.length > 10 && has.length === none.length); for (const s of none) assert.equal(s!.off, true); for (const s of has) assert.equal(s!.off, false);
+});
+test('топка без дров серая и просит дрова', () => { for (const d of [1, 1.8, 2.4]) assert.deepEqual(look({ prop: 'firebox' }, d, [], { frame: 1 }), { key: 'msg.need_wood', off: true }); });
+test('ступени рядом важнее ели за ними', () => { assert.deepEqual(look({ object: 'spruce' }, 4, [], { step: true }), { key: 'act.board', off: false }); });
+test('рация: пока просит задание — «натиснути», потом «спитати Віру»', () => { const at = { frame: 1 }; assert.equal(key(look({ prop: 'radio' }, 1, [], { ...at, want: 'radio' })), 'act.radio'); assert.equal(key(look({ prop: 'radio' }, 1, [], at)), 'act.radio.ask'); });
+
+/** Дверь или ступени прямо по курсу и чужой рядом: что скажет кнопка и что уйдёт на сервер, если её нажать. foe — где стоит чужой относительно героя. */
+function fight(foe: { x: number; y: number; z: number; name?: string; anim?: number; frame?: number; state?: number } | null, o: { door?: boolean; step?: boolean; sit?: number; frame?: number; pitch?: number } = {}) {
+  const acts: number[] = [], hops: number[] = [], aims: number[] = [], frame = o.frame ?? (o.door ? 2 : 1), me = { state: 0, frame }, says: Say[] = [];
+  const mk = (id: number, kind: number, name: string, p: { x: number; y: number; z: number }, anim = 0) => ({ id, kind, name, ...p, sx: 0, sz: 0, d2: p.x * p.x + p.z * p.z, anim, e: { frame, x: 0, y: 0, z: -4.3, state: 0, hp: 100, value: 0 } }) as unknown as Seen;
+  const list: Seen[] = []; if (o.door) list.push(mk(5, Kind.prop, 'door', { x: 0, y: 0, z: 1.8 })); const him = foe && mk(7, Kind.monster, foe.name ?? 'passenger', foe, foe.anim ?? 0); if (him) { list.push(him); Object.assign(him.e, { frame: foe!.frame ?? frame, state: foe!.state ?? 0 }); }
+  const net = { act: (a: { do: number }) => { acts.push(a.do); }, state: { me: 1, entities: new Map([[1, me]]), objects: new Map(), items: [''], recipes: [], train: { throttle: 0, brake: 0 }, self: { held: 0, slots: [] } } } as unknown as Net;
+  const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: () => false } as unknown as Beings, want = { gather: false, has: () => false } as unknown as Want;
+  const h = { frame, x: 0, z: 0, at: { x: 0, z: 0 }, hop: -1, still: false, canLeap: !!o.step, leap: { kind: 'alight' }, play() { /* рук нет */ }, keep() { /* рук нет */ }, jump: () => { hops.push(1); }, yaw: 0, wyaw: 0, sit: o.sit ?? 0, aim: (y: number) => { aims.push(y); } } as unknown as Hero;
+  const ui = { action: (a: ActionHint | null) => { says.push(a && { key: a.key, off: !!a.off }); } } as unknown as Ui, reach = new Reach(net, ui, beings, want), it = { moveX: 0, moveY: 0, use: false, attack: false } as unknown as Intents, /* торцевая дверь вагона в 1,8 м */ poses = Array.from({ length: 4 }, () => ({ x: 0, y: o.frame ? -1.05 : 0, z: 6.1, yaw: 0, pitch: 0 }));
+  const eyes = { pos: new Vector3(0, 1.6, 0), dir: new Vector3(0, o.pitch ?? -0.3, 1).normalize() } as unknown as Eyes, world = { nearestObject: () => -1 } as unknown as World;
+  const run = (sec: number, use = false): Say => { (it as { use: boolean }).use = use; for (let i = 0; i < sec * 60; i++) reach.update(1 / 60, it, h, eyes, world, poses); return says.at(-1)!; };
+  const beat = () => { reach.touchy = true; (it as { attack: boolean }).attack = true; run(0.2); return aims.length > 0; };
+  return { run, acts, hops, him, list, beat };
+}
+test('чужой перед глазами: кнопка одна, «Удар», и бьёт, а не открывает дверь и не сводит со ступеней', () => {
+  for (const o of [{ door: true }, { step: true }]) for (const at of [{ x: 0, y: 0, z: 1.2 }, { x: 0.3, y: 0, z: 2.3 }, { x: 0, y: -1.05, z: 1.5 }]) {
+    const f = fight(at, o); assert.deepEqual(f.run(0.1), { key: 'act.attack', off: false }, JSON.stringify([o, at])); f.run(0.1, true); assert.ok(f.acts.includes(Do.attack) && !f.acts.includes(Do.door)); assert.equal(f.hops.length, 0);
+  }
+});
+test('чужой сбоку, за спиной или далеко: дверь и ступени на месте, бежать можно', () => {
+  for (const at of [{ x: 1.4, y: 0, z: 0.6 }, { x: 0, y: 0, z: -0.8 }, { x: 0, y: 0, z: 3 }]) { assert.equal(key(fight(at, { door: true }).run(0.1)), 'act.door.open', JSON.stringify(at)); assert.equal(key(fight(at, { step: true }).run(0.1)), 'act.alight', JSON.stringify(at)); }
+});
+test('упал: полсекунды тихо, чтобы нажатие вдогонку не вывело наружу, потом снова дверь', () => {
+  const f = fight({ x: 0, y: 0, z: 1.2 }, { step: true }); f.run(0.1); (f.him as { anim: number }).anim = Anim.die; f.run(0.1, true); assert.equal(f.hops.length, 0); f.run(0.1); assert.equal(key(f.run(0.6)), 'act.alight'); f.run(0.1, true); assert.equal(f.hops.length, 1);
+});
+test('кого не убить, того бить не зовём', () => { assert.equal(key(fight({ x: 0, y: 0, z: 1.5, name: 'controller' }, { door: true }).run(0.1)), 'act.door.open'); });
+test('в проёме рубки сход важнее плаката на дальней стене, а вплотную плакат читают', () => { const at = { frame: 1, step: true }; assert.equal(key(look({ prop: 'note' }, 2, [], at)), 'act.alight'); assert.equal(key(look({ prop: 'note' }, 1, [], at)), 'act.use'); });
+test('палец: взгляд тянется к безбилетнику, но не к Контролеру, а у сидящего не доворачивается вообще', () => {
+  const at = { x: 0.4, y: 0, z: 2 }; assert.equal(fight(at).beat(), true); assert.equal(fight({ ...at, name: 'controller' }).beat(), false); assert.equal(fight(at, { sit: 1 }).beat(), false);
+});
+test('удар только по тому, до кого достать: не сквозь потолок, не с крыши, не сквозь стену вагона', () => {
+  // С o.frame вагон опущен так, что пол под ногами: глаза в 1,6 м над ним, крыша в 2,5.
+  const hit = (at: Parameters<typeof fight>[0], o: Parameters<typeof fight>[1]): boolean => key(fight(at, o).run(0.1)) === 'act.attack', hang = { x: 0, z: 2, state: 8 };
+  assert.equal(hit({ ...hang, y: 1.6 }, { frame: 2, pitch: 0.7 }), false, 'лезет на крышу за потолком'); assert.equal(hit({ ...hang, y: 0.2 }, { frame: 2, pitch: 0 }), true, 'висит за окном');
+  assert.equal(hit({ x: 0, y: 2.5, z: 2, state: 16 }, { frame: 2, pitch: 0.7 }), false, 'на крыше'); assert.equal(hit({ x: 0, y: 0, z: 2, state: 32 }, { frame: 2 }), true, 'в вагоне');
+  assert.equal(hit({ x: 0, y: 1, z: 2, frame: 2, state: 32 }, { frame: 0, pitch: 0.2 }), false, 'он в вагоне, мы на земле'); assert.equal(hit({ x: 0, y: 1, z: 2, frame: 2, state: 8 }, { frame: 0, pitch: 0.2 }), true, 'висит, мы на земле');
+  assert.equal(hit({ x: 0, y: -1, z: 2, frame: 0 }, { frame: 2 }), false, 'он на земле за стеной'); assert.equal(hit({ x: 0, y: 0, z: 2, frame: 0 }, { frame: 0 }), true, 'оба на земле');
+});

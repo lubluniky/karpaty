@@ -1,5 +1,5 @@
 /** Свет сцены: полусфера, луна, прожектор с единственной картой теней, два без тени, три лампы. Плюс помещения, группы яркости и отражения. */
-import { Color, DataTexture, DirectionalLight, HemisphereLight, LinearFilter, MathUtils, Matrix4, PMREMGenerator, PointLight as Lamp, Scene, SpotLight, Vector3, type Camera, type Material, type MeshStandardMaterial, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { Color, DataTexture, DirectionalLight, HemisphereLight, LinearFilter, MathUtils, Matrix4, PMREMGenerator, PointLight as Lamp, Scene, SpotLight, Vector3, type Vector4, type Camera, type Material, type MeshStandardMaterial, type Object3D, type Texture, type WebGLRenderer } from 'three';
 import { fogU, litU, nowhere, ROOMS } from './chunks.ts';
 import { near, Picker, rank, type Lit, type Slot } from './lights.ts';
 import { BEAMS, LAYER_SHADOW, shared } from './shared.ts';
@@ -7,7 +7,7 @@ import type { Glow, Light, Mood, Room } from './types.ts';
 
 const POINT_DECAY = 1.8, SPOT_DECAY = 1.5, ENV = 128;
 /** Цвет запечённых ламп и топки: в карте лежит только сила. */
-const LAMP = new Color('#ffb46a'), FIRE = new Color('#ff6a24');
+const LAMP = new Color('#ffb46a'), FIRE = new Color('#e78c3f');
 
 class Group implements Glow {
   level = 1; private seen = NaN;
@@ -33,13 +33,16 @@ export class Lighting {
   private readonly list: Lit[] = [];
   private readonly keyPick = new Picker(1, 'spot', rank);
   private readonly spotPick = new Picker(BEAMS - 1, 'spot', near);
-  private readonly lampPick = new Picker(3, 'point', near);
+  /** Лампы того помещения, где глаза, всегда первые: иначе лампы соседнего вагона или станции отбирали место у топки, и она загоралась рывком. */
+  private readonly lampPick = new Picker(3, 'point', (a, at) => { near(a, at); if (this.home !== null && a.l.parent === this.home) a.s *= 60; }); private home: Object3D | null = null;
   private readonly rooms: Room[] = [];
   private readonly nearRooms: (Room | null)[] = Array.from({ length: ROOMS }, () => null);
   private readonly roomRank = new Float64Array(ROOMS);
   private readonly groups = new Map<string, Group>(); private readonly groupList: Group[] = [];
   private readonly shiny = new Map<MeshStandardMaterial, number>();
   private outside: Texture | null = null; private env: Texture | null = null; private envDip = 1;
+  /** 1 — глаза в кабине паровоза: дымка темнее и синее, на ней светится только луч. */
+  clear = 0; private readonly shade = new Color();
   private readonly cookie = flashlight();
   private readonly renderer: WebGLRenderer; private readonly scene: Scene;
   private readonly m = new Matrix4(); private readonly v = new Vector3(); private readonly s = new Vector3();
@@ -108,14 +111,14 @@ export class Lighting {
       l.intensity = s.power; l.position.copy(s.pos); l.distance = Math.max(0.1, s.range); l.color.setHex(s.color); l.decay = s.baked ? -POINT_DECAY : POINT_DECAY; l.updateMatrixWorld();
     }
     this.placeRooms(dt, eye);
-    fogU.uFogA.value.copy(shared.uFogLow.value); fogU.uFogB.value.copy(shared.uFogHigh.value);
+    this.shade.setRGB(1 - 0.66 * this.clear, 1 - 0.4 * this.clear, 1 - 0.18 * this.clear); fogU.uFogA.value.copy(shared.uFogLow.value).multiply(this.shade); fogU.uFogB.value.copy(shared.uFogHigh.value).multiply(this.shade);
     fogU.uBeamGlow.value.x = mood.beams;
     const b = shared.uBake.value, B = litU.uBakeLight.value;
     B[0]!.copy(LAMP).multiplyScalar(b.x); B[1]!.copy(mood.moon).multiplyScalar(b.y * m.w * flash); B[2]!.copy(FIRE).multiplyScalar(b.z);
   }
 
   private aim(l: SpotLight, s: Slot): void {
-    l.color.setHex(s.color); l.intensity = s.power; l.distance = Math.max(0.2, s.range); l.angle = MathUtils.clamp(s.angle, 0.05, 1.4); l.penumbra = s.soft;
+    l.color.setHex(s.color); l.intensity = s.power; l.distance = Math.max(0.2, s.range); l.angle = MathUtils.clamp(s.angle, 0.05, 1.4); l.penumbra = s.soft; l.decay = s.hand ? -SPOT_DECAY : SPOT_DECAY;
     l.position.copy(s.pos); l.target.position.copy(s.pos).add(s.dir); l.updateMatrixWorld(); l.target.updateMatrixWorld();
   }
 
@@ -126,7 +129,7 @@ export class Lighting {
       const r = rooms[i]!, d = v.addVectors(r.min, r.max).multiplyScalar(0.5).applyMatrix4(r.object.matrixWorld).distanceToSquared(eye);
       for (let k = 0; k < ROOMS; k++) if (d < far[k]!) { for (let j = ROOMS - 1; j > k; j--) { far[j] = far[j - 1]!; best[j] = best[j - 1]!; } far[k] = d; best[k] = r; break; }
     }
-    let home: Room | null = null, count = 0; nowhere(fogU.uFogRoom.value);
+    let home: Room | null = null, at = 0, count = 0; nowhere(fogU.uFogRoom.value);
     for (let k = 0; k < ROOMS; k++) {
       const r = best[k], M = litU.uRoom.value[k]!;
       if (!r) { nowhere(M); continue; }
@@ -136,13 +139,29 @@ export class Lighting {
       const hx = (r.max.x - r.min.x) / 2, hy = (r.max.y - r.min.y) / 2, hz = (r.max.z - r.min.z) / 2;
       m.set(1 / hx, 0, 0, -(r.min.x + hx) / hx, 0, 1 / hy, 0, -(r.min.y + hy) / hy, 0, 0, 1 / hz, -(r.min.z + hz) / hz, 0, 0, 0, 1);
       M.premultiply(m);
+      const w = r.windows, row = litU.uRoomRow.value[k]!;
+      if (w) { row.set((w.z - r.min.z - hz) / hz, w.step / hz, w.n - 1, w.w / 2 / hz); litU.uRoomPane.value[k]!.set((w.y - r.min.y - hy) / hy, w.h / 2 / hy, 0.12 / hy, 0.12 / hz); } else row.w = 0;
       const p = r.power * (r.glow ? r.glow.level : 1);
       litU.uRoomSky.value[k]!.copy(r.sky).multiplyScalar(p); litU.uRoomGround.value[k]!.copy(r.ground).multiplyScalar(p);
       v.copy(eye).applyMatrix4(M);
-      if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; fogU.uFogRoom.value.copy(M); }
+      if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; at = k; fogU.uFogRoom.value.copy(M); }
     }
-    fogU.uBeamGlow.value.y = home ? 1 : 0;
-    litU.uRoomInfo.value.x = count;
+    if (dt > 0) { // руки: свет помещения перетекает за 0,3–0,4 с
+      const [a, b] = litU.uHandRoom.value as [Vector4, Vector4], s = litU.uRoomSky.value[at]!, g = litU.uRoomGround.value[at]!, on = home ? 1 : 0, e = 1 - Math.exp(-dt * 7);
+      a.set(a.x + (s.r * on - a.x) * e, a.y + (s.g * on - a.y) * e, a.z + (s.b * on - a.z) * e, a.w + (on - a.w) * e); b.set(b.x + (g.r * on - b.x) * e, b.y + (g.g * on - b.y) * e, b.z + (g.b * on - b.z) * e, 0);
+    }
+    fogU.uBeamGlow.value.y = home ? 1 : 0; this.home = home ? home.object : null;
+    const info = litU.uRoomInfo.value; info.x = count;
+    // Своя для помещения — лампа с parent в его коробке и в 0,3 м от неё. Лампа без parent принадлежит миру, даже если поезд едет сквозь неё.
+    for (let i = 0; i < 3; i++) {
+      const own = this.lampPick.slots[i]!.src; let out = 1;
+      if (!own) continue;
+      for (let k = 0; own.l.parent && k < count; k++) {
+        const r = best[k]!; v.copy(this.lamps[i]!.position).applyMatrix4(litU.uRoom.value[k]!);
+        if (Math.abs(v.x) < 1 + 0.6 / (r.max.x - r.min.x) && Math.abs(v.y) < 1 + 0.6 / (r.max.y - r.min.y) && Math.abs(v.z) < 1 + 0.6 / (r.max.z - r.min.z)) { out = 0; break; }
+      }
+      info.setComponent(i + 1, out);
+    }
     // Отражения меняются в миг, когда блики притушены.
     const want = home?.env ?? this.outside;
     if (want && want !== this.env) { this.envDip = Math.max(0, this.envDip - dt * 6); if (this.envDip === 0 || dt === 0 || !this.env) { this.env = want; for (const s of this.shiny.keys()) s.envMap = want; } }

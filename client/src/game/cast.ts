@@ -5,6 +5,7 @@ import type { Engine } from '../engine/types.ts';
 import type { Art, PropView } from './art.ts';
 import { BUILDS, ITEMS, MONSTERS, PROPS } from './data.ts';
 import type { Game } from './game.ts';
+import { paper } from './hands.ts';
 import { BARE } from './mix.ts';
 
 /** Безбилетников в лесу бывает до десяти разом. */
@@ -18,12 +19,13 @@ export async function rehearse(e: Engine, g: Game, art: Art, n: number): Promise
   if (n > shown) {
     const kinds = new Set([...upto(PROPS, n).filter((k) => !BARE.has(k)), ...Object.keys(ITEMS), ...Object.keys(BUILDS).filter((k) => !BUILDS[k]!.fixed && ((BUILDS[k] as { chapter?: number }).chapter ?? 1) <= n)]);
     for (const k of kinds) { const v = art.createProp(k); props.push(v); stage.add(v.root); }
-    // В руке у вещи свой шейдер: свет у самых глаз мягче.
-    for (const k of Object.keys(ITEMS)) { if (art.createHeld) stage.add(art.createHeld(k)); else { const v = art.createProp(k); props.push(v); e.hold(v.root); held.push(v.root); } }
+    if (art.createHeld) held.push(art.createHeld('iron')); for (const k of Object.keys(ITEMS)) { if (art.createHeld) held.push(art.createHeld(k)); else { const v = art.createProp(k); props.push(v); held.push(v.root); } }
     g.beings.warm('passenger', CROWD); for (const k of upto(MONSTERS as unknown as Record<string, { chapter?: number }>, n)) g.beings.warm(k, 1);
-    g.beings.warmMates(); g.beings.stage(stage); g.roll.stage(stage);
+    g.beings.warmMates(); g.beings.stage(stage); g.roll.stage(stage); stage.add(g.bench.pile());
     shown = n;
   }
+  // Модели уже скачаны, но на места встают в следующий миг. В руке у вещи свой шейдер: угол 50° и мягкий свет у самых глаз.
+  await new Promise((ok) => setTimeout(ok)); for (const o of held) { e.hold(o); if (o.name.startsWith('ticket')) o.traverse(paper); }
   e.world.add(stage);
   await e.start(() => {
     stage.removeFromParent(); stage.clear(); for (const o of held) e.drop(o); for (const v of props) v.dispose();

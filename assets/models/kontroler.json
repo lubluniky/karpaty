@@ -1,9 +1,9 @@
 {
  "id": "kontroler",
  "tris": [
-  7873,
-  2774,
-  871
+  7951,
+  2803,
+  890
  ],
  "pace": {
   "walk": 0.933,
@@ -99,6 +99,23 @@
   "point": {
    "dur": 6.0,
    "loop": false
+  },
+  "bar": {
+   "dur": 6.0,
+   "loop": true
+  },
+  "cap": {
+   "dur": 3.2,
+   "loop": false,
+   "off": 1.35
+  },
+  "bare": {
+   "dur": 6.0,
+   "loop": true
+  },
+  "aside": {
+   "dur": 6.0,
+   "loop": true
   }
  }
 }

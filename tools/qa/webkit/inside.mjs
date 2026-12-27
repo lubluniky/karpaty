@@ -1,7 +1,7 @@
 // Работает на сервере, его зовёт run.mjs. Собирает деревья, открывает страницы сразу в двух движках, складывает снимки и out/report.json.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { cpSync, createReadStream, linkSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, linkSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, availableParallelism } from 'node:os';
 import { dirname, extname, join, normalize } from 'node:path';
 import { chromium, webkit } from 'playwright';
@@ -47,22 +47,22 @@ async function visit({ page, engine }) {
     p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') add(`${m.type()}: ${m.text()}`); });
     let fell; const early = new Promise((r) => (fell = r)); p.on('pageerror', (e) => { add('ошибка: ' + e.message); setTimeout(fell, 8000); }); p.on('crash', () => add('ВКЛАДКА УПАЛА'));
     p.on('response', (r) => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) add(`${r.status()} ${new URL(r.url()).pathname}`); });
-    await p.goto(`${base(page.tree)}/${page.page}${page.query ? '?' + page.query : ''}`);
+    await p.goto(`${base(page.tree)}/${page.page}${page.query ? '?' + page.query : ''}`, { waitUntil: 'commit' }); // load ждёт весь модуль, а он бывает долгим
     // Упала с ошибкой — до конца срока не ждём.
-    const ready = p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: plan.timeout, polling: 250 }).then(() => (row.ok = true), () => add(`не готова за ${plan.timeout / 1000} с`));
+    if (page.tap) await p.tap(page.tap, { timeout: 30000 });
+    const ready = p.waitForFunction((tap) => tap ? !document.querySelector(tap) : document.documentElement.dataset.ready === '1', page.tap ?? null, { timeout: plan.timeout, polling: 250 }).then(() => (row.ok = true), () => add(`не готова за ${plan.timeout / 1000} с`));
     await Promise.race([ready, early]); if (!row.ok && !row.console.some((x) => x.startsWith('не готова'))) add('не готова после ошибки');
-    row.sec = (Date.now() - from) / 1000; await p.waitForTimeout(700);
+    row.sec = (Date.now() - from) / 1000; await p.waitForTimeout(page.tap ? 4000 : 700);
     row.probe = await p.evaluate(() => globalThis.__probe?.collect?.() ?? null); row.png = `${page.id}.${engine}.png`;
     await p.screenshot({ path: join(out, row.png), timeout: 90000 });
     if (plan.lose && row.ok && engine === 'webkit') { row.lose = await p.evaluate(() => globalThis.__probe.lose()); row.lostPng = `${page.id}.lost.png`; await p.screenshot({ path: join(out, row.lostPng), timeout: 90000 }); }
   } catch (e) { row.ok = false; row.console.push(String(e).slice(0, 400)); } finally { await b?.close().catch(() => {}); }
   say(engine, page.id, row.ok ? 'готово' : 'НЕТ', row.sec.toFixed(0) + 'с', row.ok ? '' : row.console.slice(0, 3).join(' | ').slice(0, 300));
 }
-await pool(plan.pages.flatMap((page) => Object.keys(engines).map((engine) => ({ page, engine }))), Math.max(2, Math.min(cores, plan.parallel ?? cores)), visit);
+await pool(plan.pages.flatMap((page) => Object.keys(engines).map((engine) => ({ page, engine }))), plan.parallel ?? Math.max(1, cores >> 1), visit);
 
 // Сначала отчёт и сборки, потом склейка: её сбой не должен стоить всего прогона.
 const report = () => writeFileSync(join(out, 'report.json'), JSON.stringify({ sec: (Date.now() - t0) / 1000, cores, broken, rows }, null, 1)); report();
-if (plan.dist) for (const t of new Set(plan.pages.map((p) => p.tree))) if (!broken[t]) cpSync(join('trees', t, 'dist'), join('dists', t), { recursive: true });
 
 // Рядом: WebKit, Хромиум и разница, усиленная вчетверо.
 const b = await engines.chromium(), p = await b.newPage();

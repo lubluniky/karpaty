@@ -45,6 +45,15 @@ def lip(v, f, sel, dirn, depth, inset):
 def snap(v, f, hv, hf, far=.03):
     """Край лёгкой сетки посадить на край тяжёлой: после упрощения манжеты, подол и ворот шли зубцами."""
     v = np.array(v, float); e = rim(np.asarray(f)); H_ = hv[rim(hf)]; d, i = cKDTree(H_).query(v[e]); k = d < far; v[e[k]] = H_[i[k]]; return v
+def plug(f, most=9):
+    """Заклеить мелкие дырки, которые оставляет упрощение: петли края не длиннее most рёбер."""
+    E = {(a, b) for t in f for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0]))}; nx = {a: b for a, b in E if (b, a) not in E}; new = []
+    while nx:
+        a = next(iter(nx)); L = [a]; b = nx.pop(a)
+        while b != a and b in nx: L.append(b); b = nx.pop(b)
+        if b == a and 3 <= len(L) <= most: new += [(L[0], L[i + 1], L[i]) for i in range(1, len(L) - 1)]
+    if new: print("заклеено треугольников", len(new))
+    return np.r_[np.asarray(f), np.array(new, np.asarray(f).dtype).reshape(-1, 3)]
 load = lambda n: Z.setdefault(n, dict(np.load(f"{D}/{WHO}-{n}.npz")))
 def high(n): q = load(n); return q["v"], q["f"]
 # ---------- лёгкие сетки ----------
@@ -59,19 +68,20 @@ ear = sum(g(vv, np.array([sx * np.abs(h.v[h.W["head"] > .5][:, 0]).max() * .97, 
 W = near(lv, np.ones(len(h.v), bool), 4); parts.append(Part("head", lv, lf, dens=2.35, high="head", uv=lu, W=W, grp=2))
 # кисти
 for sd in "lr":
-    hw = sum(h.W[f"{b}_{sd}"] for b in ("hand", "fingers", "grip", "thumb")); w0 = P[f"hand_{sd}"]; ud = w0 - P[f"forearm_{sd}"]; ud /= np.linalg.norm(ud); m = (hw > .5) | ((h.W[f"forearm_{sd}"] > .3) & ((h.v - w0) @ ud > -.040 * K)); q = [i for i, t in enumerate(h.faces) if m[list(t)].all()]; t = tris([h.faces[i] for i in q]); tu = tris([h.fuv[i] for i in q]); u = np.unique(t); r = np.full(len(h.v), -1); r[u] = np.arange(len(u)); lv, lf, lu = dec(h.v[u], r[t], 640, None, h.uv, tu); parts.append(Part("hand_" + sd, lv, lf, dens=1.35, high="hands", W=near(lv, m, 4), grp=1))
+    hw = sum(h.W[f"{b}_{sd}"] for b in ("hand", "fingers", "grip", "thumb")); w0 = P[f"hand_{sd}"]; ud = w0 - P[f"forearm_{sd}"]; ud /= np.linalg.norm(ud); m = (hw > .5) | ((h.W[f"forearm_{sd}"] > .3) & ((h.v - w0) @ ud > -.040 * K)); q = [i for i, t in enumerate(h.faces) if m[list(t)].all()]; t = tris([h.faces[i] for i in q]); tu = tris([h.fuv[i] for i in q]); u = np.unique(t); r = np.full(len(h.v), -1); r[u] = np.arange(len(u)); lv, lf, lu = dec(h.v[u], r[t], 640, None, h.uv, tu); W = near(lv, m, 4); t_ = (lv - w0) @ ud; c_ = w0 + t_[:, None] * ud; lv = c_ + (lv - c_) * (.66 + .34 * step(t_, -.012, .008))[:, None]; parts.append(Part("hand_" + sd, lv, lf, dens=1.35, high="hands", W=W, grp=1))      # под рукавом рука тоньше: при согнутом запястье кожа лезла сквозь манжету
 # куртка: сетка по тяжёлой, загнутые края
 v, f = reduce(jk["v"].astype(F32), jk["f"], 2600 if male else 2450, 7); v = snap(v, f, jk["v"], jk["f"]); j = cKDTree(jk["v"]).query(v, workers=8)[1]; k = jk["k"][j]; al = isarm; W1, W2 = near(v, al > .35), near(v, (al < .25) & (h.W["head"] < .2)); a = (jk["along"][j] > .0) & (np.isin(k, (1,)) | ((k == 6) & (v[:, 1] > 1.0 * K) | (np.abs(v[:, 0]) > .30 * K))); W = {b: np.where(a, W1[b], W2[b]) for b in h.W}; col = k == 2; tc = np.clip(((v - c) @ ax) / (.07 * K), 0, 1); 
 for b in W: W[b] = np.where(col, 0, W[b])
 W["chest"] = np.where(col, 1 - .45 * tc, W["chest"]); W["neck"] = np.where(col, .45 * tc, W["neck"]); W = smooth(W, f, 7)
-for s_ in "lr": W[f"hips"] = W["hips"] + .45 * W[f"thigh_{s_}"]; W[f"thigh_{s_}"] = W[f"thigh_{s_}"] * .55
+q_ = .55 + .30 * (1 - step(v[:, 1], v[:, 1].min() + .02, v[:, 1].min() + .14))      # подол идёт за бедром сильнее, чем поясница
+for s_ in "lr": W[f"hips"] = W["hips"] + (1 - q_) * W[f"thigh_{s_}"]; W[f"thigh_{s_}"] = W[f"thigh_{s_}"] * q_
 v, f = np.asarray(v, float), np.asarray(f); e = rim(f); iu = {s_: (P[f"hand_{s_}"] - P[f"forearm_{s_}"]) / np.linalg.norm(P[f"hand_{s_}"] - P[f"forearm_{s_}"]) for s_ in "lr"}
 into = lambda p: -ax if (p - c) @ ax > .03 and abs(p[0]) < .13 else np.array([0, 1., 0]) if abs(p[0]) < .24 * K and p[1] < 1.0 * K else -iu["l" if p[0] > 0 else "r"]
 v2, lq = lip(v, f, np.ones(len(v), bool), into, .020, .010); parts.append(Part("jacket", v, f, "jacket", 1., high="jacket", W=W, grp=0)); W_ = {b: np.r_[a, a[e]] for b, a in W.items()}; u = np.unique(lq); r = np.full(len(v2), -1); r[u] = np.arange(len(u)); parts.append(Part("lining", v2[u], r[lq], "body", .55, W={b: a[u] for b, a in W_.items()}))
 q = load("hood"); v, f = reduce(q["v"].astype(F32), q["f"], 520, 6); one = np.ones(len(v)); parts.append(Part("hood", v, f, "jacket", .95, high="hood", W={"chest": .85 * one, "neck": .15 * one}, grp=1))
 q = load("jeans"); keep = q["v"][:, 1] < .955 * K; hv_, hf_ = take(q["v"], q["f"], keep); v, f = reduce(hv_.astype(F32), hf_, 1180 if male else 1080, 6); v = snap(v, f, hv_, hf_); W = smooth(near(v, (isarm < .05) & (h.v[:, 1] < 1.12 * K)), f, 5); parts.append(Part("jeans", v, f, "body", .82, high="jeans", W=W, grp=1))
 q = load("boots"); v, f = reduce(q["v"].astype(F32), q["f"], 840 if male else 800, 6); W = near(v, h.v[:, 1] < .3 * K); W = {b: (a if b.split("_")[0] in ("foot", "toe", "calf") else a * 0) for b, a in W.items()}; parts.append(Part("boots", v, f, "body", .72, high="boots", W=smooth(W, f, 2), grp=0))
-q = load("beanie"); v, f = reduce(q["v"].astype(F32), q["f"], 640, 6); parts.append(Part("beanie", v, f, "body", 1.15, high="beanie", W={"head": np.ones(len(v))}, grp=0))
+q = load("beanie"); v, f = reduce(q["v"].astype(F32), q["f"], 636, 6); f = plug(np.asarray(f)); parts.append(Part("beanie", v, f, "body", 1.15, high="beanie", W={"head": np.ones(len(v))}, grp=0))
 q = load("pack"); v, f = reduce(q["v"].astype(F32), q["f"], 980 if male else 940, 6); parts.append(Part("pack", v, f, "body", .92, high="pack", W={"pack": np.ones(len(v))}, grp=2)); packc = np.array([0, q["v"][:int(q["n0"][0])].mean(0)[1], q["v"][:int(q["n0"][0]), 2].max()])
 # глаза: полусфера с роговицей; ресницы MakeHuman; волосы
 for s_ in "lr":
@@ -134,6 +144,7 @@ def grab(): a = np.empty(S * S * 4, F32); img.pixels.foreach_get(a); return a.re
 Pb, Nb, Ab = P0.copy(), N0.copy(), np.ones(len(P0)); hit = np.zeros(len(P0), bool)
 for gr in range(3):
     ps = [p for p in parts if p.high and p.grp == gr]; ids = [parts.index(p) for p in ps]; ff = F_[np.isin(PID, ids)]; u = np.unique(ff); r = np.full(len(V_), -1); r[u] = np.arange(len(u)); lo_ = put("lo", V_[u], r[ff]); lo_.data.polygons.foreach_set("use_smooth", [True] * len(ff)); lo_.data.materials.append(lm); l = lo_.data.uv_layers.new(name="UV"); q = U_[u][r[ff].ravel()].copy(); q[:, 1] = 1 - q[:, 1]; l.data.foreach_set("uv", q.ravel()); w = N_[u]; lo_.data.normals_split_custom_set_from_vertices(np.stack([w[:, 0], -w[:, 2], w[:, 1]], 1).tolist()); bpy.ops.object.select_all(action="DESELECT")
+    hobj["pack"].hide_render = gr == 0      # на лавке рюкзак снят: его тень на куртку не запекаем
     for n in {p.high for p in ps}: hobj[n].select_set(True)
     lo_.select_set(True); bpy.context.view_layer.objects.active = lo_; mm = np.isin(pid, ids); cage = .012 if gr else .016; s.render.bake.cage_extrusion = cage; s.render.bake.max_ray_distance = cage * 2.6
     s.cycles.samples = 1; bpy.ops.object.bake(type="EMIT"); q = grab(); ok = (q.sum(1) > .5) & mm; hit |= ok; q = q - 3; Pb[ok] = np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1)[ok]; s.cycles.samples = 4; bpy.ops.object.bake(type="NORMAL"); q = grab() * 2 - 1; q = np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1); L_ = np.linalg.norm(q, axis=1); ok2 = ok & (L_ > .3); Nb[ok2] = (q / np.maximum(L_, 1e-6)[:, None])[ok2]; s.cycles.samples = 48; bpy.ops.object.bake(type="AO"); q = grab()[:, 0]; Ab[ok] = q[ok]; bpy.data.objects.remove(lo_); bl.log("запечена группа", gr, "попали", f"{ok[mm].mean() * 100:.1f}%" if mm.any() else "")

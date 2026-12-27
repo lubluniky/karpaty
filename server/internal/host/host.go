@@ -14,6 +14,8 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,6 +52,7 @@ type Server struct {
 	Seen     func(who Guest, here bool) // somebody came in or went away; called from many goroutines
 	Personal http.Handler               // pictures of the owner, by addresses the game has told to the players; may be nil
 	open     atomic.Int32
+	told     atomic.Int32
 	once     sync.Once
 	packed   Packed
 }
@@ -71,6 +74,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	switch q.URL.Path {
 	case "/ws":
 		s.play(w, q)
+	case "/why":
+		s.why(w, q)
 	case "/stats":
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -89,8 +94,39 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	}
 }
 
+var whys = []string{"gl", "load", "start", "guard", "build", "hand", "exit", "other", "script"}
+
+// why writes down that a page opens itself anew: one word of ours and numbers, nothing a person wrote.
+func (s *Server) why(w http.ResponseWriter, q *http.Request) {
+	if q.Method != http.MethodPost {
+		http.Error(w, "POST", http.StatusMethodNotAllowed)
+		return
+	}
+	if _, h, _ := strings.Cut(q.Header.Get("Origin"), "://"); q.Header.Get("Origin") != "" && !s.ours(h) {
+		http.Error(w, "not from there", http.StatusForbidden)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+	v := q.URL.Query()
+	num := func(k string) int { n, _ := strconv.Atoi(v.Get(k)); return min(max(n, 0), 9999) }
+	if i := slices.Index(whys, v.Get("w")); i >= 0 && s.told.Add(1) <= 500 { // a page gone mad must not fill the disk
+		switch {
+		case v.Has("back"):
+			log.Printf("page is back: %s, %d s", whys[i], num("back"))
+		case v.Has("stop"):
+			log.Printf("page gives up: %s, a person has to press", whys[i])
+		default:
+			log.Printf("page opens itself anew: %s, %d in five minutes", whys[i], num("n"))
+		}
+	}
+}
+
 // idle is how long a client may be silent; its own patience is four seconds.
 var idle = 7 * time.Second
+
+// loads is the same for one who still loads the chapter: a tablet that unpacks the models does nothing
+// else, not even a ping.
+var loads = 60 * time.Second
 
 func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 	if o := q.Header.Get("Origin"); o != "" {
@@ -157,7 +193,11 @@ func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 	for first := true; ; first = false {
 		// A playing client says something every second, a page in the background nothing. The
 		// socket itself proves nothing: behind `tailscale serve` it outlives the device.
+		from := time.Now()
 		b, err := c.Read(idle)
+		for errors.Is(err, ws.ErrQuiet) && cl.Loading() && time.Since(from) < loads {
+			b, err = c.Read(idle)
+		}
 		if first {
 			var h proto.Hello
 			if r := (proto.R{B: b}); err == nil && r.U8() == proto.TagHello {

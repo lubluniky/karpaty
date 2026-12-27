@@ -1,9 +1,10 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
-import { Vector3 } from 'three';
+import { nearTree } from './near.ts';
+import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
-import { Do, type Event } from '../net/proto.gen.ts';
-import type { Net } from '../net/types.ts';
+import { Anim, Do, Kind, What, type Event } from '../net/proto.gen.ts';
+import type { Net, NetEntity } from '../net/types.ts';
 import type { Settings, Ui } from '../ui/types.ts';
 import type { Air } from '../world/air/index.ts';
 import type { World } from '../world/types.ts';
@@ -17,68 +18,109 @@ import { Feedback } from './feedback.ts';
 import { Hands } from './hands.ts';
 import { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
-import { clamp, turn } from './math.ts';
+import { clamp, ease, smooth, turn } from './math.ts';
+import { Bench } from './bench.ts';
+import { Carry } from './carry.ts';
 import { Breath } from './steam.ts';
 import { car, toWorld } from './train.ts';
+import { Sound } from './sound.ts';
 import { Rolling } from './trainview.ts';
 import { Glint, Want } from './want.ts';
 
-/** Конец рычага от его точки в train.json, м: отпущен и дожат. Замерено по модели кабины. */
-const LEVER: Record<string, readonly (readonly [number, number, number])[]> = { throttle: [[0.06, 0.09, -0.23], [0.07, -0.37, -0.23]], brake: [[-0.04, 0, -0.03], [0.29, 0, -0.04]], whistle: [[0, -0.05, 0], [0, -0.11, 0]] };
-const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
+/** Рычаги кабины: какая деталь модели отвечает за дело. */
+const LEVER: Record<string, string> = { throttle: 'mv.regulator', brake: 'mv.brake', whistle: 'mv.whistle' };
+/** Берутся не за самый кончик: он торчит из кулака, и видно, что в руке. */
+const HOLD = 0.09;
+const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill', 'door', 'climb', 'descend']);
 /** Небо и воздух мира, если он их уже поднял. */
 interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
 export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Art; audio: Audio; bot?: boolean }
 
+const WOOD = (q: { id: string; done: boolean }): boolean => !q.done && q.id.endsWith('.wood');
 export class Game implements System {
-  readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; readonly feedback: Feedback;
+  readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; private readonly carry: Carry; readonly bench: Bench; readonly feedback: Feedback; readonly sound: Sound;
   /** Фонарь в руке: луч с тенью. */
   readonly torch: Lamp; readonly headlight: Lamp; /** Вещь под взглядом чуть теплеет. */ readonly hint: Lamp;
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
-  private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
-  private sky = -1; private readonly breath: Breath; private hatch = 0; private told = false;
+  private sky = -1; private readonly breath: Breath; private hatch = 1; private told = false;
   private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
-    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.beings = new Beings(engine, net, art, this.roll); this.want = new Want(net); this.glint = new Glint(engine); this.reach = new Reach(net, ui, this.beings, this.want); this.hands = new Hands(engine, art);
-    this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.soft = 0.7;
+    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.beings = new Beings(engine, net, art, this.roll); this.want = new Want(net); this.glint = new Glint(engine); this.reach = new Reach(net, ui, this.beings, this.want); this.hands = new Hands(engine, art); this.carry = new Carry(this.beings, this.hands); this.bench = new Bench(art, this.roll, (p) => { this.sound.saw(p); });
+    this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.hand = true; this.torch.soft = 0.7;
     this.hint = new Lamp(engine); this.hint.color = 0xffd9a0; this.hint.range = 0.75;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffe9cb, angle: 0.4, soft: 0.7, range: 95, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
-    this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll); this.bot = q.bot ? new Bot(net, this.beings) : null;
-    this.feedback.onPicked = (n) => this.reach.picked(n); this.reach.onTouch = (t) => this.feedback.touch(t); this.reach.onSwing = () => audio.play('swing');
+    this.sound = new Sound(net, audio, this.beings, this.hero, this.roll); this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll, this.sound); this.bot = q.bot ? new Bot(net, this.beings) : null;
+    this.feedback.onPicked = (n) => this.reach.picked(n); this.feedback.onFail = (k) => this.reach.refused(k); this.reach.onTouch = (t) => { this.feedback.touch(t); if (t.deed === 'pick' && t.seen) this.carry.take(t.seen); }; this.reach.onSaw = (v) => { if (v) this.bench.start(v); else this.bench.stop(); }; this.reach.onSwing = () => audio.play('swing');
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
-    this.beings.onFoot = (s) => audio.play(s.e.frame ? 'step_wood' : 'step_forest', this.v.set(s.x, s.y, s.z), s.partner ? 0.7 : 0.9);
+    this.beings.onFoot = (s) => this.sound.foot(s);
+    this.feedback.onJerk = (k) => { this.roll.jerk.go(k); this.breath.gasp(Math.abs(k)); this.roll.view.lever?.('gasp', Math.abs(k)); };
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
     this.off.push(
-      net.on('event', (e: Event) => this.feedback.event(e)),
+      net.on('event', (e: Event) => { this.hear(e); this.feedback.event(e); }),
       net.on('note', (topic: string, value: unknown) => {
+        if (topic === 'third') { // напарник на своём экране его не увидит, поэтому только в одиночку
+          const q = value as { frame: number; window: string; sec: number; wait: number };
+          this.roll.saloons.get(q.frame)?.third(q.window, q.sec, q.wait, () => { const m = this.beings.mate, h = this.hero; return h.frame === q.frame && (!m || m.e.frame !== q.frame || Math.hypot(m.x - h.at.x, m.z - h.at.z) > 5); }); return;
+        }
         if (topic !== 'figure') return;
         const q = value as { frame: number; window: string; sec: number };
         if (this.hero.frame === q.frame && this.roll.saloons.get(q.frame)?.figure(q.window, q.sec)) this.haunt = q.frame;
       }),
       net.on('link', () => { if (net.state.link !== 'open') this.told = false; }), net.on('chapter', () => { this.told = false; }),
-      net.on('object', (i: number, st: number, hp: number) => this.world?.setObject(i, st, hp)),
+      net.on('object', (i: number, st: number, hp: number) => { this.world?.setObject(i, st, hp); if (st === 1) this.feedback.felled(i); }),
       net.on('place', (frame: number, x: number, y: number, z: number, yaw: number) => { this.placing = [frame, x, y, z, yaw]; }),
     );
   }
   /** Новый мир уже в сцене; состояния предметов накладываем заново. */
   setWorld(w: World | null): void {
     this.breath.into((w as Skies | null)?.air ?? null); this.sky = -1;
-    this.world = w; this.feedback.world = w; if (this.q.art.real?.('props/fallen_tree')) w?.hide?.('fallen'); // ель на путях рисует своя модель, лес уступает
+    this.world = w; this.good.ok = false; this.feedback.world = w; this.sound.world = w; if (this.q.art.real?.('props/fallen_tree')) w?.hide?.('fallen'); // ель на путях рисует своя модель, лес уступает
     if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
+  /** Места для метки: с карты, а «дрова» — у ближайшего дерева. */
+  private readonly wood = { x: 0, y: 0, z: 0, word: '' }; private spots: Record<string, { x: number; z: number; y?: number; word?: string } | undefined> = {}; private spotsOf: World | null = null;
+  private places(me: NetEntity | undefined): Record<string, { x: number; z: number; y?: number; word?: string } | undefined> {
+    const w = this.world; if (w !== this.spotsOf) { this.spotsOf = w; this.spots = { ...w?.data?.points }; }
+    if (w && me && this.q.net.state.quests.some(WOOD) && nearTree(w, this.q.net.state, me.wx, me.wz, performance.now(), this.wood)) this.spots.logs = this.wood; this.spots.roof = this.climb() ? this.stair : undefined; return this.spots;
+  }
+  /** Дорога на крышу и обратно. Зовут голос по рации, стук и тот, кто там сидит; побывал наверху — зов забыт. Машиниста с напарником метка от рычагов не уводит. */
+  private readonly stair = { x: 0, y: 0, z: 0, word: '' }; private called = 0; private lid = 0;
+  private hear(e: Event): void { if (e.key.startsWith('scene.ch1.roof') || (e.what === What.bang && e.key === 'roof')) this.called = performance.now() + 60000; }
+  private climb(): boolean {
+    const h = this.hero, d = car(h.frame), p = this.q.net.state.frames[h.frame]; if (h.roof) this.called = 0; if (!d || !p || h.hop >= 0) return false;
+    const up = this.beings.list.some((v) => v.kind === Kind.monster && (v.e.state & 16) !== 0 && (v.anim & 127) !== Anim.die); if (h.roof ? up : !up && performance.now() > this.called) return false;
+    const m = this.beings.mate, f = h.frame > 1 ? h.frame : h.roof || !m || m.e.frame === 1 ? 2 : 0, c = car(f), q = this.q.net.state.frames[f]; if (!c || !q) return false;
+    let best = 1e9; const s = this.stair; for (const l of c.ladders) { const x = h.roof ? l.top[0] : l.x, z = h.roof ? l.top[1] : l.z, k = f === h.frame ? Math.hypot(x - h.x, z - h.z) : 0; if (k >= best) continue; best = k; s.word = h.roof ? 'ui.goal.down' : l.shaft ? 'ui.goal.hatch' : 'ui.goal.roof'; toWorld(q, x, h.roof ? c.roof + 0.25 : c.floor + 1.5, z, s); }
+    return best < 1e9;
+  }
   settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = this.hands.lefty = s.leftHanded; }
 
-  update(dt: number, e: Engine): void {
+  /** Для страховки (guard.ts): герой или камера — не числа; сколько кадров подряд игра упала раньше рук. */
+  astray = false; falls = 0; private whole = false; private readonly good = { ok: false, frame: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  update(dt: number, e: Engine): void { this.whole = false; let fell = true; try { this.step(dt, e); fell = false; } finally { this.falls = fell && !this.whole ? this.falls + 1 : 0; } }
+  /** Вернуть героя туда, где он в последний раз был здоров, и забыть всё накопленное. */
+  mend(): boolean {
+    const g = this.good, w = this.world, h = this.hero; if (!g.ok || !w) return false;
+    this.fresher(); h.place(g.frame, g.x, g.frame ? g.y : g.y - w.height(g.x, g.z), g.z, g.yaw, this.q.net.state.frames, w); h.pitch = g.pitch; this.astray = false; this.placed = true; return true;
+  }
+  /** Забыть накопленное: в нём могли остаться не числа, и одного нового места мало. */
+  private fresher(): void { this.hero.reset(); this.eyes.reset(); this.beam.set(0, 0, 1); }
+  /** Место, куда вернёмся: в прыжке и когда тащат, не запоминаем. */
+  private keep(): void { const g = this.good, h = this.hero; if (h.hop >= 0 || this.q.net.state.led) return; g.ok = true; g.frame = h.frame; g.x = h.x; g.y = h.y; g.z = h.z; g.yaw = h.yaw; g.pitch = h.pitch; }
+
+  private step(dt: number, e: Engine): void {
     const { net, ui, input, audio } = this.q, w = this.world, s = net.state, h = this.hero;
     input.enabled = this.placed && !ui.busy && s.link === 'open'; input.update(dt); net.update(performance.now()); if (!w) return;
     const el = e.renderer.domElement, cw = el.clientWidth, ch = el.clientHeight; if (cw !== this.w || ch !== this.hh) { this.w = cw; this.hh = ch; this.eyes.resize(Math.max(1, cw), Math.max(1, ch)); }
     this.roll.update(dt, s); this.breath.update(dt, s.train);
     if (s.link === 'open' && s.chapter && s.world.weather !== this.sky) { (w as Skies).weather?.set(s.world.weather, 1, this.sky < 0 ? 0 : 20); this.sky = s.world.weather; }
-    if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; this.put(f, x, y, z, yaw, w); this.placed = true; }
+    // place могли не услышать: пришёл раньше игры или до смены главы. Последнее место этой главы лежит в состоянии сети.
+    if (!this.placed && !this.placing && s.place && s.place.chapter === s.chapter) { const p = s.place; this.placing = [p.frame, p.x, p.y, p.z, p.yaw]; }
+    if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; if (!this.placed) this.fresher(); this.put(f, x, y, z, yaw, w); this.placed = true; }
     if (!this.placed) return;
     if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
     // Видение за окном живёт, пока игрок в том же вагоне.
@@ -86,21 +128,25 @@ export class Game implements System {
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
     h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);
-    this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null);
+    // Не число дальше героя не пускаем: на экране остаётся прошлый кадр, место вернёт страховка.
+    if ((this.astray = !h.sound)) return;
+    this.eyes.kick = h.frame ? this.roll.jerk.tilt(h.frame) : 0; this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null); if ((this.astray = !Number.isFinite(this.eyes.pos.x + this.eyes.pos.y + this.eyes.pos.z + this.eyes.dir.x))) return;
     if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
     this.fallen(dt); if (this.fresh > 0) this.waken(dt); this.beings.update(dt, h, w); this.want.update(); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
-    const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(item); this.hands.grab = this.lever(); this.hands.update(dt, h, this.eyes);
-    const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); this.glint.update(dt, this.want, this.beings, h.frame, this.eyes.pos); const far = this.glint.seen !== null && this.glint.seen.d2 < 30;
+    const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(this.reach.tool ?? item); this.hands.grab = this.goal(); this.hands.job = this.reach.job; this.hands.update(dt, h, this.eyes); this.carry.update(dt, e.camera); this.bench.update(dt, this.eyes.pos); this.whole = true; this.keep();
+    const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); this.glint.update(dt, this.want, this.beings, h.frame, this.eyes.pos, s.frames); const far = this.glint.seen !== null && this.glint.seen.d2 < 30;
     if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); else if (far) { g.pos.copy(this.glint.pos).addScaledVector(this.eyes.dir, -0.2); g.pos.y += 0.26; } g.goal = lit && !far ? 0.55 : far ? 1.1 : 0; g.update(dt, 9);
-    // Дверца топки приоткрывается, когда к ней тянутся с дровами.
-    const door = this.reach.deed === 'stoke' ? 1 : 0; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }
+    // Дверца топки приоткрыта всегда: огонь держит кабину. Тянутся с дровами — распахивается.
+    const door = this.reach.deed === 'stoke' ? 1 : 0.5; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }
+    // Люк на крышу откинут, пока кто-то из двоих лезет через него.
+    { const m = this.beings.mate, up = h.hatch || (!!m && m.e.frame === 2 && m.e.y > 1.5 && m.e.y < 3.3 && m.e.z > -4.3), k = this.lid + ((up ? 1 : 0) - this.lid) * Math.min(1, dt * 9); if (Math.abs(k - this.lid) > 1e-4) { this.lid = k; this.roll.view.setHatch?.(1, k); } }
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
-    const n = Math.floor(h.way / (h.speed > 4.2 ? 1.6 : 1.25)); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
-    audio.listener(this.eyes.pos.x, this.eyes.pos.y, this.eyes.pos.z, h.wyaw); audio.scene('ride', clamp(Math.abs(s.train.v) / 14, 0, 1)); audio.scene('inside', h.frame > 1 && !h.roof ? 1 : 0); audio.scene('cab', h.frame === 1 ? 1 : 0); const loco = s.frames[1]; if (loco && audio.train) { const q = this.tone, t = s.train; q.v = t.v; q.fire = t.fire / 100; q.pressure = t.pressure / 100; q.throttle = t.throttle / 100; q.brake = t.brake / 100; audio.train(loco, loco.yaw, q); }
-    audio.scene('danger', clamp(1 - this.beings.threat / 16, 0, 1));
+    const n = Math.floor(h.way); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
+    this.sound.update(dt, this.eyes.pos);
+    e.camera.updateWorldMatrix(true, false); // иначе метки ставит взгляд прошлого кадра, и в едущем поезде они отстают
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
-    if (ui.goal(this.mark, this.world?.data?.points)) { const q = this.screen(e, this.v.set(this.mark.x, this.mark.y, this.mark.z)); ui.marker('goal', (q.x + 1) / 2 * this.w, (1 - q.y) / 2 * this.hh, true); } else ui.marker('goal', 0, 0, false);
+    if (ui.goal(this.mark, this.places(net.state.entities.get(net.state.me)))) { const q = this.screen(e, this.v.set(this.mark.x, this.mark.y, this.mark.z)); ui.marker('goal', (q.x + 1) / 2 * this.w, (1 - q.y) / 2 * this.hh, true); } else ui.marker('goal', 0, 0, false);
   }
   /** Сервер назвал место. Рядом с тем, где стоим, — не прыжок: взгляд остаётся наш, а тащат — плавно едем за своим снимком. */
   private put(f: number, x: number, y: number, z: number, yaw: number, w: World): void {
@@ -122,18 +168,39 @@ export class Game implements System {
   }
   private onTrack(w: World): boolean { const q = w as World & { nearestS?: (x: number, z: number) => number }; void q; for (let f = 1; f < this.q.net.state.frames.length; f++) { const p = this.q.net.state.frames[f]; if (p && Math.hypot(p.x - this.hero.at.x, p.z - this.hero.at.z) < 6) return true; } return false; }
 
-  /** Конец рычага, к которому тянемся, от глаз: кисть ложится на рукоять, а не на подпись. */
-  private lever(): Vector3 | null {
-    const d = this.reach.deed, t = this.q.net.state.train, l = LEVER[d], a = l?.[(d === 'throttle' ? t.throttle : d === 'brake' ? t.brake : 0) > 50 ? 1 : 0], car = this.hero.frame ? this.roll.groups[this.hero.frame] : null;
-    return a && car ? this.v.set(a[0], a[1], a[2]).applyQuaternion(car.quaternion).add(this.reach.spot).sub(this.eyes.pos) : null;
+  private readonly eye = new Vector3(); private readonly tips = new Map<string, { o: Object3D; at: Vector3; rim: Vector3[] }>(); private beat = -1;
+  private readonly aim = new Vector3();
+  /** Куда сейчас тянется рука, от глаз. Цель берём у начатого дела, а не у взгляда: отвёл глаза — кисть осталась на рукояти. */
+  private goal(): Vector3 | null {
+    const t = this.reach.touch, v = t.seen, h = this.hero, a = h.anim & 127, g = this.aim; if (a !== Anim.pull && a !== Anim.gather && a !== Anim.build) return null;
+    if (LEVER[t.deed]) return this.lever(v?.name === 'handbrake' ? 'mv.handbrake' : LEVER[t.deed]!, t.pos);
+    // Дверь открывают за ручку: она стоит у края полотна и едет вместе с ним.
+    if (t.deed === 'door' && v && Math.abs(v.e.x) < 1) { const n = v.e.z > 0 ? 'mv.handle_front' : 'mv.handle_back'; if (this.roll.groups[h.frame]?.getObjectByName(n)) return this.lever(n, t.pos); }
+    if (t.deed === 'plank' && v) this.bench.point(v, g); else if (t.deed === 'build' && v) this.roll.nailing(v.e.frame, v.e.x, v.e.y, v.e.z, g);
+    else if (v && t.deed === 'pick') { if (this.picked !== v.id) { this.picked = v.id; Carry.middle(v, this.pick); v.root?.parent?.worldToLocal(this.pick); this.pickIn = v.root?.parent ?? null; } g.copy(this.pick); this.pickIn?.localToWorld(g); }
+    else if (v && a === Anim.gather) g.set(v.x, v.y, v.z); else if (a === Anim.gather) g.copy(t.pos); else return null;
+    return g.sub(this.q.engine.camera.getWorldPosition(this.eye));
+  }
+  private picked = -1; private readonly pick = new Vector3(); private pickIn: Object3D | null = null;
+  /** Рукоять рычага — самая дальняя от оси точка детали, у колеса — ближняя к глазам точка обода: новая модель ничего здесь не ломает. */
+  private lever(name: string, spot: Vector3): Vector3 {
+    const f = this.hero.frame, car = f ? this.roll.groups[f] : null, key = `${f}:${name}`; let t = this.tips.get(key); const o = t?.o ?? car?.getObjectByName(name), cam = this.q.engine.camera.getWorldPosition(this.eye); if (!o) return this.aim.copy(spot).sub(cam);
+    if (!t) {
+      const at = new Vector3(), p = new Vector3(), q = new Matrix4(), all: Vector3[] = []; let far = 0; o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert();
+      o.traverse((m) => { const g = (m as Mesh).geometry?.attributes.position; if (g) { q.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < g.count; i++) { const d = p.fromBufferAttribute(g, i).applyMatrix4(q).lengthSq(); if (name === 'mv.handbrake') all.push(p.clone()); if (d > far) { far = d; at.copy(p); } } } });
+      if (!far) return this.aim.copy(spot).sub(cam); if (name !== 'mv.whistle' && name !== 'mv.handbrake') at.multiplyScalar(Math.max(0.5, 1 - HOLD / Math.sqrt(far))); this.tips.set(key, (t = { o, at, rim: all.filter((k) => k.lengthSq() > far * 0.8) }));
+    }
+    if (t.rim.length && this.beat !== this.hero.beat) { let best = 1e9; for (const k of t.rim) { const d = o.localToWorld(this.aim.copy(k)).distanceToSquared(cam); if (d < best) { best = d; t.at.copy(k); } } }
+    this.beat = this.hero.beat; return o.localToWorld(this.aim.copy(t.at)).sub(cam);
   }
   /** Луч выходит из руки, чуть отстаёт от взгляда и дрожит вместе с шагом. */
   private light(dt: number, on: boolean, item: string | null): void {
     const t = this.torch, q = ITEMS.flashlight, e = this.eyes, l = this.headlight, k = 1 - Math.exp(-dt * 14);
     this.beam.lerp(e.dir, k).normalize(); this.v.set(-Math.cos(this.hero.wyaw), 0, Math.sin(this.hero.wyaw)); t.pos.copy(e.pos).addScaledVector(this.v, 0.2); t.pos.y -= 0.16; t.pos.addScaledVector(e.dir, 0.2); // линза впереди кисти
     t.dir.copy(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? (this.hero.frame === 1 ? 3 : 11) : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
+    this.q.engine.clear += ((this.hero.frame === 1 && !this.hero.roof ? 1 : 0) - this.q.engine.clear) * ease(2.5, dt);
     // В кабине тень важнее от прожектора: он держит весь кадр.
-    l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.flags & 2 ? 620 : 0; l.update(dt, 8);
+    l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.flags & 2 ? 620 + 280 * this.q.engine.clear : 0; l.angle = 0.4 - 0.04 * this.q.engine.clear; l.update(dt, 8);
   }
   /** Метка напарника в точках экрана; за краем прижата к рамке. z > 0 — показывать. */
   /** Точка мира в долях экрана −1…1; z = 1, если она не в кадре: тогда прижата к краю. */
@@ -142,9 +209,9 @@ export class Game implements System {
     const over = Math.max(Math.abs(x) / 0.94, Math.abs(y) / 0.86), edge = back || over > 1; return edge ? v.set(x / over, y / over, 1) : v.set(x, y, 0);
   }
   private placeMate(e: Engine): Vector3 {
-    const m = this.beings.mate, v = this.v; if (!m) return v.set(0, 0, 0); v.set(m.x, m.y + 2.05, m.z); const far = v.distanceTo(this.eyes.pos), down = (m.e.state & 2) !== 0, { x, y, z: edge } = this.screen(e, v);
+    const m = this.beings.mate, v = this.v; if (!m) return v.set(0, 0, 0); const down = (m.e.state & 2) !== 0; if (down) { this.beings.body(m, 0, v); v.y += 0.35; } else v.set(m.x, m.y + 2.05, m.z); /* метка упавшего на нём самом, а не там, где была голова */ const far = v.distanceTo(this.eyes.pos), { x, y, z: edge } = this.screen(e, v);
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
-    const show = down || (edge ? far > 4 : far > 9); return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
+    const show = down || (edge ? far > 4 : far > 9), lift = down && !edge ? 52 * smooth(2.5, 7, far) : 0; /* издали значок с подписью крупнее тела: поднимаем, чтобы тело было видно под ними */ return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh - lift, show ? 1 : 0);
   }
-  dispose(): void { for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.glint.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
+  dispose(): void { for (const f of this.off) f(); this.sound.dispose(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.bench.dispose(); this.glint.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
 }
