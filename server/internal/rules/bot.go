@@ -35,17 +35,18 @@ type bot struct {
 	dodged bool
 	short  bool // went for more wood
 
-	guard  *game.Player // whom it looks after
-	leash  float32      // how far from them it goes to work, 0: as far as it likes
-	act    uint8        // what the hands show, until busy
-	busy   float64
-	yaw    float32 // before this tick
-	frame  uint8
-	ox, oz float32
-	sx, sz float32 // where it was a second ago, to see that it is stuck
-	still  float64
-	around float64 // until then it goes around what is in the way
-	ax, az float32
+	guard   *game.Player // whom it looks after
+	leash   float32      // how far from them it goes to work, 0: as far as it likes
+	act     uint8        // what the hands show, until busy
+	busy    float64
+	yaw     float32 // before this tick
+	frame   uint8
+	ox, oz  float32
+	sx, sz  float32 // where it was a second ago, to see that it is stuck
+	still   float64
+	around  float64 // until then it goes around what is in the way
+	ax, az  float32
+	stepped uint32 // the tick of its last step
 }
 
 const (
@@ -141,6 +142,10 @@ func (b *bot) walk(tx, tz, d float32) bool {
 	if l < 0.05 {
 		return true
 	}
+	if b.stepped == g.Tick {
+		return false // two wishes in one tick are not two steps
+	}
+	b.stepped = g.Tick
 	if p.Frame != 0 {
 		k := min(1, d/l)
 		if x, z := p.X+dx*k, p.Z+dz*k; b.free(p.Frame, p.X, p.Z, x, z) {

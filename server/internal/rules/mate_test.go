@@ -3,7 +3,10 @@ package rules
 import (
 	"math"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"karpaty/internal/game"
 )
@@ -92,8 +95,8 @@ func (w *watch) look(t *testing.T, g *game.Game, r *Rules, m, you *game.Player) 
 	if d > 2 {
 		return // put somewhere by the rules: woke up in the car
 	}
-	if d > game.RunSpeed*1.8/game.Rate {
-		t.Errorf("%.1f: %.2f m in a tick", g.Now, d)
+	if d > game.RunSpeed*1.7/game.Rate {
+		t.Errorf("%.1f: %.2f m in a tick, frame %d [%.2f %.2f] to [%.2f %.2f], train %.1f m/s, dodging %.2f, SpeedK %.2f", g.Now, d, m.Frame, w.x, w.z, m.X, m.Z, r.s.Engine.V, hero(m).dodging, m.SpeedK)
 	}
 	if turn := math.Abs(math.Remainder(float64(m.Yaw-w.yaw), 2*math.Pi)); turn > botTurn/game.Rate+0.01 {
 		t.Errorf("%.1f: turned by %.2f in a tick", g.Now, turn)
@@ -152,4 +155,69 @@ func TestMatePlays(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The save of a game without a helper is read by one with it, and the other way round.
+func TestMateAndSaves(t *testing.T) {
+	for _, now := range []bool{true, false} {
+		g, r := newGame(t, 1)
+		r.Mate = !now
+		g.Enter("a", 0)
+		tick(t, g, 20)
+		raw, err := g.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "save.json")
+		if err := os.WriteFile(path, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r = New()
+		r.Mate = now
+		if g, err = game.New(os.DirFS("../../.."), r, 1, path); err != nil {
+			t.Fatal(err)
+		}
+		g.Enter("a", 0)
+		tick(t, g, 20)
+		if (helperOf(g) != nil) != now {
+			t.Errorf("helper: want %v after a save with %v", now, !now)
+		}
+		if b := g.Enter("b", 1); b.Bot || r.online() != 2 {
+			t.Error("the second one is not let in")
+		}
+	}
+}
+
+// The helper with sixty of them around, half of the time on the ground.
+func BenchmarkMate(b *testing.B) {
+	g, r, a := newAlone(b, 1)
+	tick(b, g, 8)
+	r.d.World.MaxMonsters = 60
+	slow := 0 // ticks over the budget of 0.3 ms
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		for k := 0; len(r.mons) < 60 && k < 200; k++ {
+			if x, z, ok := r.place(0, 20, 45); ok {
+				r.appear([]int{modeWatch, modeCome}[k%2], x, z)
+			}
+		}
+		if i%1200 == 0 {
+			if x, z, ok := r.place(0, 5, 15); ok {
+				g.Put(a, 0, x, g.Height(x, z), z)
+			}
+		} else if i%1200 == 600 {
+			r.seat(a)
+		}
+		for _, p := range g.Players {
+			hero(p).HP = 1e6
+		}
+		from := time.Now()
+		if err := g.Advance(); err != nil {
+			b.Fatal(err)
+		}
+		if time.Since(from) > 300*time.Microsecond {
+			slow++
+		}
+	}
+	b.ReportMetric(100*float64(slow)/float64(b.N), "%slow")
 }
