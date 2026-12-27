@@ -2,7 +2,7 @@
  "id": "wagon",
  "layers": "train",
  "tris": {
-  "static": 29428,
+  "static": 29442,
   "glass.door_back": 2,
   "glass.door_front": 2,
   "glass.net": 384,
@@ -124,7 +124,7 @@
   0.9954
  ],
  "bytes": {
-  ".glb": 400788,
+  ".glb": 401136,
   "-lm.ktx2": 786209
  }
 }
