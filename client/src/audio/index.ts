@@ -240,7 +240,7 @@ function line(key: string, pos: P3 | null, wait: boolean): Promise<void> | void 
   const b = ready.get(key); if (b) { sound(key, b, pos, wait); return; } return decodeLine(key).then((q) => { if (q) sound(key, q, pos, wait); });
 }
 function sound(key: string, buf: AudioBuffer, pos: P3 | null, wait: boolean): void {
-  const whisper = key.startsWith('passenger'), far = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, end = shot('', { name: key, buf: { buf, off: 0 }, dur: buf.duration, bus: whisper ? 'near' : 'voice', pos, head: whisper, ref: whisper ? 1.2 : clamp(far * 0.62, 4, 90), dry: !whisper }); // рацию и столб слышно и издалека: тише, но не тише −4 дБ
+  const whisper = key.startsWith('passenger'), far = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, end = shot('', { name: key, buf: { buf, off: 0 }, dur: buf.duration, bus: whisper ? 'near' : 'voice', pos, head: whisper, ref: whisper ? 1.8 : clamp(far * 0.62, 4, 90), dry: !whisper }); // рацию и столб слышно и издалека: тише, но не тише −4 дБ
   if (wait && end) sayEnd = end;
 }
 function speak(key: string, pos: P3 | null): void {
@@ -333,7 +333,7 @@ export const audio = {
   },
   /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, viaduct, storm, snow (шаги по снегу; preload(4) включает сам) и hush (1 — почти полная тишина вокруг). now — сразу, без разгона. */
   scene(name: string | Record<string, number>, amount = 1, now = false): void {
-    if (typeof name === 'string') { want[name] = amount; if (now) now_[name] = amount; else now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
+    if (typeof name === 'string') { want[name] = amount; if (now) { now_[name] = amount; if (name === 'ride') { T.v = amount * 14; T.a = 0; } /* уже едем, а не тронулись рывком */ } else now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
   },
   /** Необязательное: где паровоз и как он идёт. С ним выхлоп и топка стоят на своём месте. pos — середина паровоза, yaw — куда едет, доли 0…1. */
   train(pos: P3, yaw: number, s?: Partial<TrainSound>): void {
