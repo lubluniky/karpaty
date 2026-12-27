@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Color, Group, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
+import { density, deviceOf } from './level.ts';
 import { Lighting } from './light.ts';
 import { near, Picker, rank, type Lit } from './lights.ts';
 import { Governor } from './governor.ts';
@@ -129,4 +130,11 @@ test('мусора в кадре нет: 24 огня и 5 помещений', (
   // Сборщик может вмешаться, поэтому берём лучший из нескольких прогонов.
   for (let k = 0; k < 6; k++) { const a = process.memoryUsage().heapUsed; step(2000); const b = process.memoryUsage().heapUsed; if (b >= a) least = Math.min(least, (b - a) / 2000); }
   assert.ok(least < 400, `${least.toFixed(0)} байт на кадр`); console.log(`мусор света: ${least.toFixed(1)} байт на кадр`);
+});
+
+test('плотность high: iPad 1,7, MacBook 2,0, iPhone 1,75; mid и low на iPad и MacBook прежние', () => {
+  const pad = deviceOf(834, true), desk = deviceOf(900, false), phone = deviceOf(420, true);
+  assert.deepEqual([pad, desk, phone].map((d) => density('high', d)), [1.7, 2, 1.75]);
+  assert.deepEqual([pad, desk, phone].map((d) => density('mid', d)), [1.6, 1.6, 1.5]);
+  assert.deepEqual([pad, desk, phone].map((d) => density('low', d)), [1.3, 1.3, 1.25]);
 });
