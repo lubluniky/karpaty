@@ -33,7 +33,8 @@ export class Lighting {
   private readonly list: Lit[] = [];
   private readonly keyPick = new Picker(1, 'spot', rank);
   private readonly spotPick = new Picker(BEAMS - 1, 'spot', near);
-  private readonly lampPick = new Picker(3, 'point', near);
+  /** Лампы того помещения, где глаза, всегда первые: иначе лампы соседнего вагона или станции отбирали место у топки, и она загоралась рывком. */
+  private readonly lampPick = new Picker(3, 'point', (a, at) => { near(a, at); if (this.home !== null && a.l.parent === this.home) a.s *= 60; }); private home: Object3D | null = null;
   private readonly rooms: Room[] = [];
   private readonly nearRooms: (Room | null)[] = Array.from({ length: ROOMS }, () => null);
   private readonly roomRank = new Float64Array(ROOMS);
@@ -149,7 +150,7 @@ export class Lighting {
       const [a, b] = litU.uHandRoom.value as [Vector4, Vector4], s = litU.uRoomSky.value[at]!, g = litU.uRoomGround.value[at]!, on = home ? 1 : 0, e = 1 - Math.exp(-dt * 7);
       a.set(a.x + (s.r * on - a.x) * e, a.y + (s.g * on - a.y) * e, a.z + (s.b * on - a.z) * e, a.w + (on - a.w) * e); b.set(b.x + (g.r * on - b.x) * e, b.y + (g.g * on - b.y) * e, b.z + (g.b * on - b.z) * e, 0);
     }
-    fogU.uBeamGlow.value.y = home ? 1 : 0;
+    fogU.uBeamGlow.value.y = home ? 1 : 0; this.home = home ? home.object : null;
     const info = litU.uRoomInfo.value; info.x = count;
     // Своя для помещения — лампа с parent в его коробке и в 0,3 м от неё. Лампа без parent принадлежит миру, даже если поезд едет сквозь неё.
     for (let i = 0; i < 3; i++) {

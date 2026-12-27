@@ -14,3 +14,4 @@ server/internal/web/site/*
 /data/personal.local.json
 /assets/personal/
 /assets/world/places/*.png
+__pycache__/

@@ -146,7 +146,7 @@ func (r *Rules) read(p *game.Player, e *game.Entity) {
 	}
 	for i := range b.Places {
 		if n := &b.Places[i]; n.Chapter == int(r.g.World.Chapter) && n.Point == id {
-			r.unfold(n.Key, n.Personal)
+			r.unfold(p, n.Key, n.Personal)
 			r.log("place:"+id, p)
 			return
 		}
