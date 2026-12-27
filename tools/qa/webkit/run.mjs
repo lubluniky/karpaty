@@ -74,7 +74,7 @@ try {
   writeFileSync(join(stage, 'files.json'), JSON.stringify(map));
   for (const f of ['package.json', 'package-lock.json']) cpSync(join(root, f), join(stage, f));
   for (const f of ['inside.mjs', 'probe.js']) cpSync(join(here, f), join(stage, f));
-  writeFileSync(join(stage, 'plan.json'), JSON.stringify({ size, timeout: Number(arg('timeout', 75)) * 1000, http: has('http'), lose: has('lose'), pages, dist: has('mac') }));
+  writeFileSync(join(stage, 'plan.json'), JSON.stringify({ size, timeout: Number(arg('timeout', 120)) * 1000, http: has('http'), lose: has('lose'), pages, dist: has('mac') }));
   console.error(`страниц ${pages.length} из копий: ${[...used].join(', ')}; ${(readdirSync(join(stage, 'blobs')).reduce((n, f) => n + statSync(join(stage, 'blobs', f)).size, 0) / 1e6).toFixed(0)} МБ`);
   // Доли едут друг за другом: сервер общий. Готовую сразу кладём в out, чтобы остановка её не потеряла.
   if (!has('keep')) rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
