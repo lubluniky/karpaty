@@ -26,9 +26,10 @@ export class Hands implements HandsView {
   private play(again = false): void {
     if (!this.mixer) return; const s = AnimNames[this.anim] ?? 'idle', i = this.item, a = this.acts, n = [`${i}_${s}`, ONCE.has(s) && !i ? s : '', `${i}_idle`, s, 'idle'].find((k) => a.has(k)); if (!n) return;
     const act = a.get(n)!, once = ONCE.has(n.split('_').pop()!); if (act === this.cur && !(once && again)) return;
-    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.play(); if (this.cur && this.cur !== act) this.cur.crossFadeTo(act, once ? 0.07 : 0.2, false); this.cur = act;
+    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.timeScale = this.speed < 0 ? -1 : 1; act.play(); // по лестнице вниз руки идут обратно
+    if (this.cur && this.cur !== act) this.cur.crossFadeTo(act, once ? 0.07 : 0.2, false); this.cur = act;
   }
   /** Вещь догружается позже рук: без тени и с мягким светом она становится, только когда приехала. */
-  update(dt: number): void { this.mixer?.update(dt); void this.speed; const h = this.held; if (h?.children.length && !h.userData.soft) { h.userData.soft = true; near(h); h.traverse((o) => { o.castShadow = false; o.frustumCulled = false; }); } }
+  update(dt: number): void { this.mixer?.update(dt); const h = this.held; if (h?.children.length && !h.userData.soft) { h.userData.soft = true; near(h); h.traverse((o) => { o.castShadow = false; o.frustumCulled = false; }); } }
   dispose(): void { this.gone = true; this.mixer?.stopAllAction(); this.root.removeFromParent(); this.root.clear(); }
 }
