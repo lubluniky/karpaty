@@ -1,0 +1,70 @@
+# Протокол игры. Из этого файла `go run ./cmd/protogen` (в server/) делает код для Go и TypeScript.
+# Поменял — подними version и перегенерируй: чужая версия получит отказ при входе.
+#
+# Типы: u8 u16 u32 i8 i16 f32 str bool; pos — метры с шагом 1/64 в i16; ang — радианы в u8.
+# T[] — список. T[*] — список, который в TS читается в старые объекты, без мусора.
+# «?» — поле шлётся, только когда поднят его бит в has. Числа из нескольких байт — little endian.
+version 1
+
+enum Kind none player monster build item prop
+enum Phase day evening night dawn
+enum Weather clear fog rain snow storm wind
+# Первые 17 — договор с montage (client/src/art), порядок не менять, новые только в конец.
+enum Anim idle walk run chop attack gather hit down revive warm dodge die special stunned sit cheer build sneak throw carry swim row talk stare emerge howl flee
+enum Do attack use pick chop mine craft build demolish equip drop eat feed ignite revive talk trade travel ready emote dodge move_item throw answer pause
+enum What none hit miss die spawn vanish chop mine pick craft build broke ignite douse feed eat heal down revive roar howl whisper say toast sound quest chapter wave dawn night lightning splash trap shake emote gift fail
+
+struct Vec { x pos  z pos }
+struct Step { dx i8  dz i8 }
+struct Slot { item u16  n u16  wear u8 }
+struct Born { kind u8  type u16  owner u16  r u8 }
+
+# Одно существо. Чаще всего идут step и yaw: 6 байт на монстра.
+struct Ent {
+  id u16
+  step Step?
+  yaw ang?
+  anim u8?
+  hp u16?
+  at Vec?
+  state u16?
+  value u16?
+  target u16?
+  lift pos?
+  hpMax u16?
+  born Born?
+}
+
+struct Obj { i u16  state u8  hp u8 }
+
+struct Event { what u8  src u16?  dst u16?  type u16?  at Vec?  n i16?  key str? }
+
+struct World { chapter u8  day u8  phase u8  t f32  len f32  weather u8  power u8  wave u8  waves u8  flags u32  paused bool }
+
+struct Self {
+  hp u16  hpMax u16  stamina u16  food u16  warmth u16  light u16  held u16  effects u32  speed u8
+  slots Slot[]
+}
+
+struct Quest { id str  step u8  n u16  need u16  done bool }
+
+# ---- клиент → сервер
+message c Hello { version u16  token str  name str  hero u8 }
+message c Move { seq u8  x pos  z pos  lift pos  yaw ang  anim u8  epoch u8 }
+message c Act { do u8  seq u8  id u16?  obj u16?  item u16?  n u16?  at Vec?  yaw ang?  key str? }
+message c Ping { t u32 }
+
+# ---- сервер → клиент
+message s Welcome { version u16  id u16  token str  tick u32  rate u8  chapter u8  types str[]  items str[]  recipes str[] }
+message s Refuse { reason str }
+message s Snap { tick u32  gone u16[*]  ents Ent[*] }
+message s Events { list Event[*] }
+message s Objects { reset bool  list Obj[*] }
+message s State { world World }
+message s Me { self Self }
+message s Quests { list Quest[] }
+message s Place { x pos  z pos  lift pos  yaw ang  epoch u8  chapter u8 }
+message s Note { topic str  json str }
+message s Pong { t u32  tick u32 }
+message s Roster { list Mate[] }
+struct Mate { id u16  name str  hero u8  online bool }

@@ -1,0 +1,32 @@
+{
+  "wood":       { "stack": 20, "chapter": 1, "kind": "resource", "fuel": 18 },
+  "stone":      { "stack": 20, "chapter": 1, "kind": "resource", "throw": 6 },
+  "resin":      { "stack": 10, "chapter": 1, "kind": "resource", "fuel": 40 },
+  "berry":      { "stack": 10, "chapter": 1, "kind": "food", "food": 14, "hp": 6 },
+  "mushroom":   { "stack": 10, "chapter": 1, "kind": "food", "food": 8, "hp": 2 },
+  "birchbark":  { "stack": 20, "chapter": 1, "kind": "resource", "fuel": 10 },
+  "torch":      { "stack": 5,  "chapter": 1, "kind": "tool", "slot": "hand", "damage": 9, "reach": 1.9, "light": 7, "burns": 150, "scares": true },
+  "axe":        { "stack": 1,  "chapter": 1, "kind": "tool", "slot": "hand", "damage": 13, "reach": 1.9, "chop": 2, "mine": 1 },
+  "spear":      { "stack": 1,  "chapter": 1, "kind": "tool", "slot": "hand", "damage": 17, "reach": 2.7, "chop": 1, "mine": 1 },
+  "stew":       { "stack": 5,  "chapter": 1, "kind": "food", "food": 55, "hp": 40, "warmth": 25 },
+  "ember":      { "stack": 5,  "chapter": 1, "kind": "resource", "fuel": 60, "throw": 20, "scares": true },
+
+  "fiber":      { "stack": 20, "chapter": 2, "kind": "resource", "fuel": 4 },
+  "rope":       { "stack": 10, "chapter": 2, "kind": "resource" },
+  "glowcap":    { "stack": 10, "chapter": 2, "kind": "resource", "throw": 2, "light": 4 },
+  "pickaxe":    { "stack": 1,  "chapter": 2, "kind": "tool", "slot": "hand", "damage": 12, "reach": 1.9, "chop": 1, "mine": 3 },
+  "bow":        { "stack": 1,  "chapter": 2, "kind": "tool", "slot": "hand", "damage": 20, "reach": 22, "ammo": "arrow" },
+  "arrow":      { "stack": 30, "chapter": 2, "kind": "ammo" },
+
+  "reed":       { "stack": 20, "chapter": 3, "kind": "resource", "fuel": 5 },
+  "moss":       { "stack": 10, "chapter": 3, "kind": "resource" },
+  "oil":        { "stack": 5,  "chapter": 3, "kind": "resource", "fuel": 50, "dry": 120 },
+  "potion_heal":  { "stack": 3, "chapter": 3, "kind": "food", "hp": 80 },
+  "potion_flame": { "stack": 3, "chapter": 3, "kind": "food", "glow": 60, "warmth": 40 },
+
+  "fur":        { "stack": 10, "chapter": 4, "kind": "resource" },
+  "coat":       { "stack": 1,  "chapter": 4, "kind": "wear", "slot": "body", "cold": 0.35 },
+  "tea":        { "stack": 5,  "chapter": 4, "kind": "food", "food": 10, "warmth": 70 },
+
+  "sunshard":   { "stack": 5,  "chapter": 5, "kind": "quest", "throw": 60, "scares": true, "light": 6 }
+}
