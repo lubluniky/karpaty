@@ -342,6 +342,17 @@ func (r *Rules) listen(dt float32) {
 // boarding: the queue is over, they come. Until then they stand, whatever the hand brake does.
 func (r *Rules) boarding() bool { return r.s.Air.Siege }
 
+// onWay: the work itself leads them through the doors, to the hand brake, back to the train and to the throttle.
+// "Do not open" would be heard as an order about the door before them.
+func (r *Rules) onWay() bool {
+	q, s := r.current()
+	if q == nil {
+		return false
+	}
+	st := &q.Steps[s.Step]
+	return st.Do == "aboard" || st.Do == "use" && (st.What == "handbrake" || st.What == "throttle")
+}
+
 // notice sees what nobody reports.
 func (r *Rules) notice(dt float32, fight bool) {
 	a := &r.s.Air
@@ -383,7 +394,7 @@ func (r *Rules) notice(dt float32, fight bool) {
 		r.vira("crowd", nil)
 	default:
 		for _, e := range r.mons {
-			if m := mon(e); m.Mode == modeHang && m.T > 1 {
+			if m := mon(e); m.Mode == modeHang && m.T > 1 && !r.onWay() {
 				r.vira("knock", nil)
 			}
 		}
@@ -432,6 +443,7 @@ func (r *Rules) notice(dt float32, fight bool) {
 	if !standing && !fight && r.s.Engine.V > 4 && r.g.Now > a.Free+25 {
 		r.vira("talk", nil)
 	}
+	r.murmur(fight)
 }
 
 // speak gives the air to the next one.
