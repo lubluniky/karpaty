@@ -2,15 +2,18 @@
 //   tools/qa/gpu.sh down --run 'node tools/qa/down.mjs save-depart.json'   [--only track,cab] [--places папка с местами прошлого прогона out/места-N.json: минутой быстрее]   → out/down-<место>-<кто лёг>-<миг>-<чей экран>.jpg
 // Место и падение ставим правкой сохранения, остальное настоящее. Код 1: кость выше или ниже земли, кнопки нет на теле, есть спиной к нему, не встал.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch, openFrozen } from './page.mjs';
 const args = process.argv.slice(2), only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), bad = [], out = 'out'; mkdirSync(out, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), 'down-')), exe = join(tmp, 'host'), built = spawnSync('go', ['build', '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status) { console.error(built.stderr); process.exit(1); }
+// Пока грузится второй, правила успели бы поднять упавшего сами: серверу даём копию данных, где они ждут минуту.
+const site = join(tmp, 'site'); mkdirSync(site); for (const f of readdirSync('.')) if (f !== 'data') symlinkSync(join(process.cwd(), f), join(site, f)); cpSync('data', join(site, 'data'), { recursive: true });
+{ const f = join(site, 'data/balance.json'), was = readFileSync(f, 'utf8'), now = was.replace(/"secondWindWait": \d+/, '"secondWindWait": 60').replace(/"wakeAt": \d+/, '"wakeAt": 600'); if (now === was) throw new Error('balance.json изменился'); writeFileSync(f, now); }
 const free = () => new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); }), b = await launch();
-async function host(save, extra = []) { const port = await free(), url = `http://127.0.0.1:${port}/`, h = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '7', ...extra], { stdio: 'ignore' }); for (let i = 0; i < 100; i++) { if (await fetch(url).then((r) => r.ok, () => false)) break; await sleep(50); } return { url, stop: () => new Promise((r) => { h.once('exit', r); h.kill('SIGTERM'); }) }; }
+async function host(save, extra = []) { const port = await free(), url = `http://127.0.0.1:${port}/`, h = spawn(exe, ['-dir', site, '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '7', ...extra], { stdio: 'ignore' }); for (let i = 0; i < 100; i++) { if (await fetch(url).then((r) => r.ok, () => false)) break; await sleep(50); } return { url, stop: () => new Promise((r) => { h.once('exit', r); h.kill('SIGTERM'); }) }; }
 const enter = (url, i) => openFrozen(b, url, { page: `index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=high&dpr=1` }, { size: i ? '912x420' : '1194x834', touch: i === 1, frozen: false });
 /** Рельсы и высоты главы: спрашиваем у самой игры. */
 async function survey(chapter, from) {
@@ -48,5 +51,5 @@ async function scene(name, who) {
   } catch (e) { bad.push(`${tag}: ${String(e.stack ?? e).slice(0, 300)}`); } finally { for (const q of two) { bad.push(...q.errors.map((e) => `${tag}: ${e.slice(0, 160)}`)); await q.close().catch(() => {}); } await h.stop(); }
 }
 const list = Object.keys(PLACES).filter((k) => PLACES[k] && (!only || only.includes(k))).flatMap((k) => [[k, 0], [k, 1]]);
-await Promise.all(Array.from({ length: 7 }, async () => { for (let q; (q = list.shift()); ) await scene(...q); })); await b.close(); rmSync(tmp, { recursive: true, force: true });
+await Promise.all(Array.from({ length: Number(args.includes('--jobs') ? args[args.indexOf('--jobs') + 1] : 4) }, async () => { for (let q; (q = list.shift()); ) await scene(...q).catch((e) => bad.push(`${q}: ${String(e.stack ?? e).slice(0, 300)}`)); })); await b.close(); rmSync(tmp, { recursive: true, force: true });
 for (const e of new Set(bad)) console.log('беда:', e); process.exit(bad.length ? 1 : 0);
