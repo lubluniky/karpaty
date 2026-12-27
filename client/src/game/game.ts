@@ -38,7 +38,7 @@ export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Ar
 
 const WOOD = (q: { id: string; done: boolean }): boolean => !q.done && q.id.endsWith('.wood');
 export class Game implements System {
-  readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; private readonly carry: Carry; private readonly bench: Bench; readonly feedback: Feedback; readonly sound: Sound;
+  readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; private readonly carry: Carry; readonly bench: Bench; readonly feedback: Feedback; readonly sound: Sound;
   /** Фонарь в руке: луч с тенью. */
   readonly torch: Lamp; readonly headlight: Lamp; /** Вещь под взглядом чуть теплеет. */ readonly hint: Lamp;
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;

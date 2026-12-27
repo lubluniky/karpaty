@@ -79,7 +79,9 @@ export class Hands {
     // Кисть приходит туда, где дело на экране: у рук угол свой, поэтому сводим по лучу взгляда.
     const c = this.engine.camera, w = swap ? null : a === Anim.build ? this.job : this.until <= 0 || saw ? null : a === Anim.pull ? 'pull' : a === Anim.gather ? 'gather' : null; this.miss = false;
     if (w && this.grab) {
-      const t = this.to.copy(this.grab).applyQuaternion(c.getWorldQuaternion(turn).invert()), g = POINT[w], d = g[2] - this.gz, q = d * TAN / Math.tan(c.fov * Math.PI / 360) / Math.max(0.2, -t.z), x = t.x * q - g[0], y = t.y * q - g[1], e = ease(22, dt);
+      const t = this.to.copy(this.grab).applyQuaternion(c.getWorldQuaternion(turn).invert()), g = POINT[w], d = g[2] - this.gz, q = d * TAN / Math.tan(c.fov * Math.PI / 360) / Math.max(0.2, -t.z), e = ease(22, dt); let x = t.x * q - g[0], y = t.y * q - g[1];
+      // Вещь у самых ног ниже кадра: кулак всё равно мелькает у нижнего края.
+      if (w === 'gather') { if (t.z > -0.2) { x = 0; y = -0.2; } t.z = Math.min(t.z, -0.3); x = clamp(x, SPAN[0] * 0.95, SPAN[1] * 0.95); y = clamp(y, -0.2, SPAN[3] * 0.95); }
       this.miss = t.z > -0.2 || x < SPAN[0] || x > SPAN[1] || y < SPAN[2] || y > SPAN[3]; if (!this.miss) { this.gx += (x - this.gx) * e; this.gy += (y - this.gy) * e; } this.gz += ((w === 'saw' ? 0 : FAR) - this.gz) * e;
     } else if (this.until <= 0 || !w) { const e = ease(8, dt); this.gx -= this.gx * e; this.gy -= this.gy * e; this.gz -= this.gz * e; }
     this.view.update(dt); this.count = 0; this.rig.traverse(this.tally); if (this.count !== this.meshes) { this.meshes = this.count; this.engine.hold(this.rig); if (this.item?.startsWith('ticket')) this.rig.getObjectByName(this.item)?.traverse(paper); } // модель и вещь приезжают позже: им тоже нужен угол рук, и тени от них быть не должно
