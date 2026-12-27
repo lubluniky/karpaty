@@ -544,6 +544,9 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 	case "event":
 		return yes(r.s.Fired["ev:"+st.What])
 	case "craft":
+		if it, err := r.d.item(st.Item); err == nil && r.have(it) > 0 { // got it some other way: nobody is sent to make it
+			return max(r.s.Crafted[st.Item], int(st.N))
+		}
 		return r.s.Crafted[st.Item]
 	case "build":
 		if st.build == r.d.shutter {
