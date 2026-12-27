@@ -21,7 +21,7 @@ export class Train implements TrainView {
   /** Доехало из файлов: игра прячет заглушку. */
   readonly loaded = new Set<string>();
   private readonly parts = new Map<string, Part[]>(); private readonly roll: Part[] = []; private readonly head: MeshStandardMaterial[] = [];
-  private furnace: FurnaceView | null = null; private fire = 0; private s = 0; private v = 0; private beam = 1; private gone = false; private readonly bodies: { u: number; inner: boolean; root: Object3D; b: Batch | null }[] = []; private readonly far: { at: Object3D; inner: boolean; steps: (Object3D | null)[] }[] = []; private readonly steam = new Steam(getFx(), this.units[0]!);
+  private furnace: FurnaceView | null = null; private fire = 0; private s = 0; private v = 0; private beam = 1; private gone = false; private readonly bodies: { u: number; inner: boolean; root: Object3D; b: Batch | null }[] = []; private readonly far: { u: number; at: Object3D; inner: boolean; steps: (Object3D | null)[] }[] = []; private readonly steam = new Steam(getFx(), this.units[0]!);
   readonly ready: Promise<void>;
   constructor() {
     // Искры и пепел внутри вагона едут вместе с ним.
@@ -39,16 +39,16 @@ export class Train implements TrainView {
   }
   /** Ступени для взгляда из леса: приезжают после поезда и загрузку не держат. */
   private async distant(u: number, id: string, near: Object3D): Promise<void> {
-    const steps: (Object3D | null)[] = [near]; const inner = !HAS_LOD.test(id); this.far.push({ at: this.units[u]!, inner, steps });
+    const steps: (Object3D | null)[] = [near]; const inner = !HAS_LOD.test(id); this.far.push({ u, at: this.units[u]!, inner, steps });
     for (const n of inner ? [1] : [1, 2]) { const m = await model(`${id}-lod${n}`); if (this.gone) return; steps[n] = m?.root ?? null; if (m) { m.root.visible = false; this.units[u]!.add(m.root); } }
   }
   /**
-   * Зовёт updateArt: где глаза. Далёкое берёт ступень проще. Внутри вагона тень бросает только его нутро, снаружи — только кузова:
+   * Зовёт updateArt: где глаза. Далёкое берёт ступень проще, и чужие кузова, пока мы внутри, тоже: их видно лишь краем в окне. Внутри вагона тень бросает только его нутро, снаружи — только кузова:
    * иначе фонарь второй раз рисует весь поезд. Нутро чужого вагона издалека не видно вовсе.
    */
   view(eye: Vector3): void {
-    for (const { at, steps, inner } of this.far) { if (inner) continue; const d = at.getWorldPosition(P).distanceTo(eye); let n = d > FAR[1]! ? 2 : d > FAR[0]! ? 1 : 0; while (n && !steps[n]) n--; for (let i = 0; i < steps.length; i++) if (steps[i]) steps[i]!.visible = i === n; }
     let home = -1; const near = this.units.map((u, i) => { u.worldToLocal(P.copy(eye)); if (Math.abs(P.x) < 1.3 && Math.abs(P.z) < HALF[i]! && P.y > 0.9 && P.y < 3.7) home = i; return Math.max(0, Math.abs(P.z) - HALF[i]!) + Math.abs(P.x); });
+    for (const { u, at, steps, inner } of this.far) { if (inner) continue; const d = at.getWorldPosition(P).distanceTo(eye); let n = d > FAR[1]! ? 2 : d > FAR[0]! || (home >= 0 && u !== home) ? 1 : 0; while (n && !steps[n]) n--; for (let i = 0; i < steps.length; i++) if (steps[i]) steps[i]!.visible = i === n; }
     for (const { u, inner, root, b } of this.bodies) { const cast = inner ? u === home : home < 0; if (b) b.mesh.castShadow = cast; if (!inner) continue;
       // Нутро, в котором мы не стоим, видно лишь в окна и двери: хватает простой ступени, а нет её — полной вблизи.
       const low = this.far.find((f) => f.inner && f.steps[0] === root)?.steps[1], here = u === home || near[u]! < 1.5, seen = near[u]! < (low ? 40 : home < 0 ? 26 : 6); root.visible = here || (seen && !low); if (low) low.visible = !here && seen;
