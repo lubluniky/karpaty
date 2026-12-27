@@ -130,8 +130,14 @@ func (r *Rules) Leave(p *game.Player) {
 func (r *Rules) seat(p *game.Player) {
 	// Each by the bench with their own half of the ticket and turned to it: nobody stands in the way.
 	side := 2*float32(p.Hero&1) - 1
-	r.g.Put(p, 2, 0.2*side, r.d.train.Frames[1].Floor, 1.35+0.45*side)
-	p.Yaw = float32(math.Atan2(float64(side*0.52), float64(-side*0.45)))
+	x, z := 0.72*side, 1.4+0.25*side
+	for i := range r.ch.Loot {
+		if l := &r.ch.Loot[i]; l.Hero != nil && *l.Hero == p.Hero && l.Frame == 2 {
+			x, z = l.At[0], l.At[2]
+		}
+	}
+	r.g.Put(p, 2, 0.2*side, r.d.train.Frames[1].Floor, z+0.6*side) // a step away: closer it is under their chin
+	p.Yaw = float32(math.Atan2(float64(x-0.2*side), float64(-0.6*side)))
 	h := hero(p)
 	h.frame, h.px, h.pz = p.Frame, p.X, p.Z
 }
