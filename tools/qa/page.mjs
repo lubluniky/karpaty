@@ -55,7 +55,7 @@ function freeze({ seed, frozen }) {
   new MutationObserver(() => { if (document.documentElement?.dataset.ready === '1') held = true; }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-ready'] });
   globalThis.karpatyStep = (n = 1) => { held = true; for (let i = 0; i < n; i++) run(); };
 }
-const vram = `${stripTypeScriptTypes(readFileSync(join(root, 'client/src/bench/vram.ts'), 'utf8')).replace(/^export /gm, '')}\nglobalThis.karpatyVram = watchVram();`;
+export const vram = `${stripTypeScriptTypes(readFileSync(join(root, 'client/src/bench/vram.ts'), 'utf8')).replace(/^export /gm, '')}\nglobalThis.karpatyVram = watchVram();`;
 
 /** Открыть страницу точки. errors копит всё, что сказала консоль. */
 export async function openFrozen(browser, base, point, { size = '1194x834', dpr = 1, frozen = true, seed = 333, touch = false, lit = true, /** плотность выбирает движок по q, как на живом планшете */ own = false } = {}) {
