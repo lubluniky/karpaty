@@ -710,8 +710,8 @@ func along(l []at, m float32) (p at, dir at) {
 // set puts one of the cast on their place, with the face along dir.
 func (c *ch5) set(e *game.Entity, p, dir at, walks bool) {
 	x, z := c.r.beside(p[0], p[1])
-	if e.X != x || e.Z != z {
-		c.r.g.SetFrame(e, 0, x, 0, z)
+	if y := c.r.g.Floor(x, z); e.X != x || e.Z != z || e.Y != y {
+		c.r.g.SetFrame(e, 0, x, y, z)
 	}
 	if dir != (at{}) {
 		u, v := c.r.beside(p[0]+dir[0], p[1]+dir[1])

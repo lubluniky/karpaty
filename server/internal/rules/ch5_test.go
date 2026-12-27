@@ -509,6 +509,9 @@ func TestCh5Rise(t *testing.T) {
 		if v.Anim&127 == proto.AnimWalk {
 			walked++
 		}
+		if math.Abs(float64(v.WY)+0.95) > 0.001 {
+			t.Fatalf("her feet are at %.3f, the floor of the house is at -0.95", v.WY)
+		}
 		if x, z = v.X, v.Z; f.c.s.T > 0 && f.c.s.T < riseTime && v.State != 0 {
 			t.Fatalf("still sits at %.1f", f.c.s.T)
 		}
