@@ -36,14 +36,14 @@ def _(r, i):
     return mix((0, unit(pitch(a, .6)) * .8), (0, unit(box) * .6), (0, thud(r, 78, .12) * .7), (.004, unit(g) * .5), (.01, unit(hp(lock, 1200)) * .22), (d, unit(pitch(a, .7)) * .35), (d, unit(box) * .22), (d + .01, unit(hp(lock, 1500)) * .12))
 
 
-@sound('door.knock', 5, group='ch1', lufs=-22, ref=6, rate=24000, tail=.0015)
+@sound('door.knock', 5, group='ch1', lufs=-22, ref=6, rate=24000, least=24000, tail=.0015)
 def _(r, i):
     """Костяшками в дощатую дверь, один удар. Без подклада снизу: глухой удар в тишине ухо принимает за сердце."""
     t = [.43, .79, 1.14, 1.51, 1.87][i]
     return hp(unit(span(151894, t - .012, t + .3, .002, .12)), 130)
 
 
-@sound('knock.three', 1, group='ch1', lufs=-20, ref=6, rate=24000, tail=.0015)
+@sound('knock.three', 1, group='ch1', lufs=-20, ref=6, rate=24000, least=24000, tail=.0015)
 def _(r, i):
     """Самый первый стук: три удара одной руки, как записаны, только паузы чуть длиннее. Чемно."""
     k = [hp(span(151088, t - .012, t + .29, .002, .14), 120) for t in (.24, .55, .86)]
