@@ -100,6 +100,11 @@ export class Rolling {
       w.g.crack(p.id, broken ? 1 : 0); w.g.shut(p.id, boarded ? 1 : 0); if (boarded) this.saloons.get(f)?.calm(p.id); this.boards.get(f)?.set(p.id, boarded, wear); return;
     }
   }
+  /** Точка доски, которую сейчас прибивают к окну у (x, z), в мире. Щита у окна нет — середина окна. */
+  nailing(f: number, x: number, y: number, z: number, to: Vector3): Vector3 {
+    let ok = false; for (const w of this.glass) if (!ok && w.f === f) for (const p of w.panes) if (!ok && Math.abs(p.x - x) < 0.4 && Math.abs(p.z - z) < 0.4) ok = this.boards.get(f)?.nail(p.id, to) ?? false;
+    if (!ok) to.set(x, y, z); const g = this.groups[f]; return g ? g.localToWorld(to) : to;
+  }
   /** Ладонь или дыхание на стекле: точка в сцене. */
   palm(at: Vector3, turn = 0): void { for (const w of this.glass) if (w.g.palm(at, turn)) return; }
   dispose(): void { this.engine.remove(this.parts); for (const w of this.saloons.values()) w.dispose(); for (const v of this.boards.values()) v.dispose(); this.boards.clear(); for (const w of this.glass) { w.g.root.removeFromParent(); (w.g as { dispose?: () => void }).dispose?.(); } for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
