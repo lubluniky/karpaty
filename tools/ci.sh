@@ -57,7 +57,7 @@ esac
 r=9; id=; [ "${CI:-}" = box ] || id=$(cat ~/ensemble-work/karpaty.shots/gpu.id 2>/dev/null || true) # CI=box — сразу на машину Builder
 [ -n "$id" ] && [ -f "$HOME/.config/builder/gpu/$id.conf" ] || id=; b=$(cat "$BOX" 2>/dev/null || true)
 here(){ # сервер на этом маке, 20 с и 4 ядра, по одному, если мак свободен: в тестах настоящие часы, на забитой машине они врут
-  command -v go > /dev/null && mac-load 2> /dev/null | grep -q '^ok' && slot here 1 now || return 9
+  command -v go > /dev/null && mac-load 2> /dev/null | grep -q '^ok' && slot here 1 || return 9 # подождать здесь быстрее: на машине Builder то же идёт 90 с
   local r=0; GOMAXPROCS=4 GOFLAGS=-p=2 node tools/check.mjs server || r=$?; free; return $r; }
 half(){ # серверная половина: этот мак, машина Builder; 9 — остаётся карта
   local r=0; here || r=$?; [ $r = 9 ] && [ -n "$b" ] || return $r; r=0; PART=server box "$b" || r=$?; return $r; }
