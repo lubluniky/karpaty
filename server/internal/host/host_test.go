@@ -1,0 +1,144 @@
+package host
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"karpaty/internal/game"
+	"karpaty/internal/proto"
+	"karpaty/internal/wsc"
+)
+
+func start(t *testing.T, save string, monsters int) (addr string, stop func()) {
+	t.Helper()
+	g, err := game.New(fstest.MapFS{}, &game.Demo{Monsters: monsters}, 1, save)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- g.Run(ctx) }()
+	s := httptest.NewServer(&Server{Game: g, Files: fstest.MapFS{"index.html": {Data: []byte("жар")}}})
+	return s.Listener.Addr().String(), func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+		s.CloseClientConnections()
+	}
+}
+func dial(t *testing.T, addr, token, name string, hero uint8) *wsc.Bot {
+	t.Helper()
+	b, err := wsc.Dial(addr, token, name, hero)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+func until(t *testing.T, what string, b *wsc.Bot, f func() bool) {
+	t.Helper()
+	for range 300 {
+		b.Mu.Lock()
+		ok := f()
+		b.Mu.Unlock()
+		if ok {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("%s: did not come (%v, refused %q)", what, b.Err, b.Refused)
+}
+
+func TestTwoSeeEachOther(t *testing.T) {
+	addr, stop := start(t, "", 3)
+	defer stop()
+	a, b := dial(t, addr, "", "Один", 0), dial(t, addr, "", "Дві", 1)
+	until(t, "both in", b, func() bool { return b.Me != 0 && len(b.Ents) == 6 && len(b.Mates) == 2 })
+	until(t, "place", a, func() bool { return a.Places == 1 })
+	x, z := a.X, a.Z
+	for i := 1; i <= 10; i++ {
+		a.Walk(x+float32(i)*0.2, z, 1.5, proto.AnimWalk)
+		time.Sleep(50 * time.Millisecond)
+	}
+	until(t, "the step", b, func() bool {
+		e := b.Ents[a.Me]
+		return e != nil && e.X > x+1.95 && e.Anim == proto.AnimWalk && e.Yaw > 1.4 && e.Yaw < 1.6
+	})
+	// A jump across the map is not a step.
+	a.Walk(x+100, z, 0, 0)
+	until(t, "the correction", a, func() bool { return a.Places == 2 && a.X < x+3 })
+}
+
+func TestComesBack(t *testing.T) {
+	save := filepath.Join(t.TempDir(), "save.json")
+	addr, stop := start(t, save, 5)
+	a, b := dial(t, addr, "", "Один", 0), dial(t, addr, "", "Дві", 1)
+	until(t, "in", a, func() bool { return a.Me != 0 && a.Places == 1 })
+	until(t, "in", b, func() bool { return b.Me != 0 && len(b.Ents) > 0 })
+	for i := 1; i <= 5; i++ {
+		a.Walk(a.X+0.25, a.Z, 0, 1)
+		time.Sleep(50 * time.Millisecond)
+	}
+	at, me, token := a.X, a.Me, a.Token
+	a.Close()
+	until(t, "the friend is away", b, func() bool { return !b.Mates[0].Online })
+	// The same hero without the key, as from the home screen.
+	c := dial(t, addr, "", "Один", 0)
+	until(t, "back", c, func() bool { return c.Me == me && c.Places == 1 && c.X == at })
+	// Somebody else for a hero that plays.
+	d := dial(t, addr, "wrong", "Чужий", 1)
+	until(t, "refusal", d, func() bool { return d.Refused == "hero_taken" })
+	// The same page twice: the new one stays.
+	e := dial(t, addr, c.Token, "Один", 0)
+	until(t, "again", e, func() bool { return e.Me == me })
+	until(t, "the old one ends", c, func() bool { return c.Err != nil })
+	_ = token
+	stop()
+
+	addr, stop = start(t, save, 5)
+	defer stop()
+	f := dial(t, addr, e.Token, "", 0)
+	until(t, "after a restart", f, func() bool {
+		return f.Me == me && f.X == at && f.Token == e.Token && len(f.Ents) == 8 && f.Self.HpMax == 100
+	})
+}
+
+func TestStrangers(t *testing.T) {
+	for a, want := range map[string]bool{"192.168.1.5": true, "10.0.0.2": true, "172.16.3.1": true, "127.0.0.1": true, "169.254.1.1": true, "100.64.1.2": false, "8.8.8.8": false, "::ffff:192.168.0.1": true} {
+		if home(netip.MustParseAddr(a)) != want {
+			t.Errorf("home(%s) is not %v", a, want)
+		}
+	}
+	for h, want := range map[string]bool{"192.168.1.5:7777": true, "air.local:7777": true, "localhost": true, "evil.example": false, "8.8.8.8:7777": false, "evil.local.example:80": false} {
+		if asked(h) != want {
+			t.Errorf("asked(%s) is not %v", h, want)
+		}
+	}
+	addr, stop := start(t, "", 0)
+	defer stop()
+	q, _ := http.NewRequest("GET", "http://"+addr+"/ws", nil)
+	for k, v := range map[string]string{"Origin": "https://evil.example", "Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA=="} {
+		q.Header.Set(k, v)
+	}
+	if r, err := http.DefaultClient.Do(q); err != nil || r.StatusCode != 403 {
+		t.Errorf("a foreign page got in: %v %v", r, err)
+	}
+	r, err := http.Get("http://" + addr + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := io.ReadAll(r.Body); string(b) != "жар" || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/html") {
+		t.Errorf("%q %v", b, r.Header)
+	}
+	if r, _ := http.Get("http://" + addr + "/../../etc/passwd"); r.StatusCode != 404 {
+		t.Errorf("a way out of the files: %d", r.StatusCode)
+	}
+}

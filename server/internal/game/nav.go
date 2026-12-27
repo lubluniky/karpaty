@@ -1,0 +1,357 @@
+package game
+
+import (
+	"math"
+
+	"karpaty/internal/proto"
+)
+
+type Way uint8
+
+const (
+	Moving Way = iota
+	Arrived
+	Walled
+)
+
+// segment gives the ends of a wall; for a round thing both are its middle.
+func (e *Entity) segment() (ax, az, bx, bz float32) {
+	s, c := math.Sincos(float64(e.Yaw))
+	dx, dz := float32(c)*e.Long, -float32(s)*e.Long
+	return e.X - dx, e.Z - dz, e.X + dx, e.Z + dz
+}
+
+// dist is from a point to the middle line of an entity.
+func dist(e *Entity, x, z float32) float32 {
+	if e.Long == 0 {
+		return hyp(e.X-x, e.Z-z)
+	}
+	px, pz := closest(e, x, z)
+	return hyp(px-x, pz-z)
+}
+func closest(e *Entity, x, z float32) (float32, float32) {
+	if e.Long == 0 {
+		return e.X, e.Z
+	}
+	ax, az, bx, bz := e.segment()
+	dx, dz := bx-ax, bz-az
+	t := clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz), 0, 1)
+	return ax + t*dx, az + t*dz
+}
+func hyp(x, z float32) float32 { return float32(math.Sqrt(float64(x*x + z*z))) }
+
+// Dist is from the skin of one to the skin of the other.
+func Dist(a, b *Entity) float32 {
+	if b.Long != 0 {
+		return dist(b, a.X, a.Z) - a.R - b.R
+	}
+	return dist(a, b.X, b.Z) - a.R - b.R
+}
+
+func (g *Game) mark(x, z float32, n int) {
+	i := at(x, z)
+	g.Map.solid[i] = uint8(max(0, int(g.Map.solid[i])+n))
+	g.ways++
+}
+
+func (g *Game) wall(e *Entity, n int) {
+	if e.Long == 0 {
+		g.mark(e.X, e.Z, n)
+		return
+	}
+	ax, az, bx, bz := e.segment()
+	last, k := -1, int(e.Long*4)+1
+	for i := 0; i <= k; i++ {
+		t := float32(i) / float32(k)
+		x, z := ax+(bx-ax)*t, az+(bz-az)*t
+		if c := at(x, z); c != last {
+			last = c
+			g.mark(x, z, n)
+		}
+	}
+}
+
+func (g *Game) Block(e *Entity) {
+	if !e.Solid && !e.gone {
+		e.Solid = true
+		g.wall(e, 1)
+	}
+}
+func (g *Game) Unblock(e *Entity) {
+	if e.Solid {
+		e.Solid = false
+		g.wall(e, -1)
+	}
+}
+
+// flow knows the way to one place from everywhere around it.
+const (
+	span = 128
+	far  = math.MaxUint16
+)
+
+type flow struct {
+	cx, cz int    // cell of the place
+	ways   uint32 // of the game when it was made
+	made   uint32 // tick
+	used   uint32
+	dist   [span * span]uint16
+}
+
+func (g *Game) flowTo(x, z float32) *flow {
+	cx, cz := idx(x), idx(z)
+	var f, old *flow
+	for _, h := range g.flows {
+		// Close to the goal everybody walks straight, so a goal a step away is the same goal.
+		if abs(h.cx-cx) <= 1 && abs(h.cz-cz) <= 1 {
+			f = h
+			break
+		}
+		if old == nil || h.used < old.used {
+			old = h
+		}
+	}
+	if f != nil && (f.ways == g.ways || g.Tick-f.made < Rate/4) {
+		f.used = g.Tick
+		return f
+	}
+	if f == nil {
+		if len(g.flows) < 12 {
+			f = &flow{}
+			g.flows = append(g.flows, f)
+		} else {
+			f = old
+		}
+	}
+	f.cx, f.cz, f.ways, f.made, f.used = cx, cz, g.ways, g.Tick, g.Tick
+	for i := range f.dist {
+		f.dist[i] = far
+	}
+	x0, z0 := cx-span/2, cz-span/2
+	open := func(lx, lz int) bool {
+		wx, wz := lx+x0, lz+z0
+		if lx < 0 || lz < 0 || lx >= span || lz >= span || wx < 0 || wz < 0 || wx >= side || wz >= side {
+			return false
+		}
+		i := wz*side + wx
+		return g.Map.nav[i]&navWalk != 0 && g.Map.solid[i] == 0
+	}
+	s := int32(span/2*span + span/2)
+	f.dist[s] = 0
+	g.ring[0] = append(g.ring[0], s)
+	for d, left := 0, 1; left > 0; d++ {
+		q := &g.ring[d%15]
+		for k := 0; k < len(*q); k++ {
+			c := (*q)[k]
+			left--
+			if int(f.dist[c]) != d {
+				continue
+			}
+			lx, lz := int(c)%span, int(c)/span
+			for dz := -1; dz <= 1; dz++ {
+				for dx := -1; dx <= 1; dx++ {
+					if dx == 0 && dz == 0 || !open(lx+dx, lz+dz) {
+						continue
+					}
+					w := 10
+					if dx != 0 && dz != 0 {
+						if !open(lx+dx, lz) || !open(lx, lz+dz) {
+							continue // no cutting of corners
+						}
+						w = 14
+					}
+					n := int32((lz+dz)*span + lx + dx)
+					if d+w < int(f.dist[n]) {
+						f.dist[n] = uint16(d + w)
+						g.ring[(d+w)%15] = append(g.ring[(d+w)%15], n)
+						left++
+					}
+				}
+			}
+		}
+		*q = (*q)[:0]
+	}
+	return f
+}
+func abs(v int) int { return max(v, -v) }
+
+// ahead gives the point to walk to from x, z; ok is false without a way.
+func (f *flow) ahead(x, z float32) (float32, float32, bool) {
+	lx, lz := idx(x)-f.cx+span/2, idx(z)-f.cz+span/2
+	if lx < 1 || lz < 1 || lx >= span-1 || lz >= span-1 {
+		return float32(f.cx) - half + 0.5, float32(f.cz) - half + 0.5, true // too far to know: straight on
+	}
+	best := f.dist[lz*span+lx]
+	moved := false
+	var ox, oz int
+	for n := range 2 {
+		bx, bz := lx, lz
+		for dz := -1; dz <= 1; dz++ {
+			for dx := -1; dx <= 1; dx++ {
+				nx, nz := lx+dx, lz+dz
+				if nx < 0 || nz < 0 || nx >= span || nz >= span {
+					continue
+				}
+				if d := f.dist[nz*span+nx]; d < best {
+					best, bx, bz = d, nx, nz
+				}
+			}
+		}
+		// Two cells ahead only on a straight way: across a turn stands the corner itself.
+		if bx == lx && bz == lz || n > 0 && (bx-lx != ox || bz-lz != oz) {
+			break
+		}
+		ox, oz = bx-lx, bz-lz
+		lx, lz, moved = bx, bz, true
+	}
+	return float32(lx+f.cx-span/2) - half + 0.5, float32(lz+f.cz-span/2) - half + 0.5, moved || best < 20
+}
+
+// Chase takes a step towards t.
+func (g *Game) Chase(e, t *Entity, speed, dt float32) Way {
+	if Dist(e, t) <= 0.1 {
+		g.face(e, t.X, t.Z)
+		return Arrived
+	}
+	x, z := closest(t, e.X, e.Z)
+	return g.go_(e, x, z, speed, dt, t)
+}
+
+// Go takes a step towards a point.
+func (g *Game) Go(e *Entity, x, z, speed, dt float32) Way {
+	if hyp(x-e.X, z-e.Z) <= max(e.R, 0.3) {
+		return Arrived
+	}
+	return g.go_(e, x, z, speed, dt, nil)
+}
+
+func (g *Game) go_(e *Entity, x, z, speed, dt float32, t *Entity) Way {
+	way, tx, tz := Moving, x, z
+	if d := hyp(x-e.X, z-e.Z); d > 2.5 || !g.clear(e.X, e.Z, x, z, t) {
+		ax, az, ok := g.flowTo(x, z).ahead(e.X, e.Z)
+		if ok {
+			tx, tz = ax, az
+		} else {
+			way = Walled
+		}
+	}
+	dx, dz := tx-e.X, tz-e.Z
+	d := hyp(dx, dz)
+	if d < 0.01 {
+		return way
+	}
+	s := min(speed*dt, max(d, 0.02))
+	g.face(e, tx, tz)
+	g.Step(e, dx/d*s, dz/d*s)
+	return way
+}
+
+func (g *Game) Flee(e *Entity, x, z, speed, dt float32) {
+	dx, dz := e.X-x, e.Z-z
+	d := max(hyp(dx, dz), 0.01)
+	g.face(e, e.X+dx, e.Z+dz)
+	bx, bz := e.X, e.Z
+	g.Step(e, dx/d*speed*dt, dz/d*speed*dt)
+	if hyp(e.X-bx, e.Z-bz) < speed*dt*0.3 { // against something: along it
+		g.Step(e, dz/d*speed*dt, -dx/d*speed*dt)
+	}
+}
+
+// face turns towards a point, not faster than one can.
+func (g *Game) face(e *Entity, x, z float32) {
+	if want := math.Atan2(float64(x-e.X), float64(z-e.Z)); hyp(x-e.X, z-e.Z) > 0.02 {
+		d := math.Remainder(want-float64(e.Yaw), 2*math.Pi)
+		e.Yaw += float32(max(-0.45, min(0.45, d)))
+	}
+}
+
+// Step moves by dx, dz, slides along what it hits and keeps out of others.
+func (g *Game) Step(e *Entity, dx, dz float32) {
+	x, z := e.X+dx, e.Z+dz
+	if !g.Walkable(x, z) && g.Walkable(e.X, e.Z) {
+		switch {
+		case g.Walkable(e.X+dx, e.Z):
+			z = e.Z
+		case g.Walkable(e.X, e.Z+dz):
+			x = e.X
+		default:
+			x, z = e.X, e.Z
+		}
+	}
+	wx, wz := x, z
+	if e.R > 0 {
+		g.NearObjects(x, z, e.R+1.6, func(_ int, o *Object) bool {
+			if o.State == 0 && o.R > 0 {
+				x, z = push(x, z, o.X, o.Z, e.R+o.R, 1)
+			}
+			return true
+		})
+		g.Near(x, z, e.R+3, func(o *Entity) bool {
+			if o == e || o.R == 0 {
+				return true
+			}
+			if o.Solid {
+				px, pz := closest(o, x, z)
+				x, z = push(x, z, px, pz, e.R+o.R, 1)
+			} else if o.Kind == proto.KindMonster || o.Kind == proto.KindPlayer {
+				x, z = push(x, z, o.X, o.Z, e.R+o.R, 0.35)
+			}
+			return true
+		})
+	}
+	if (x != wx || z != wz) && !g.Walkable(x, z) {
+		x, z = e.X, e.Z
+	}
+	e.X, e.Z = clamp(x, -half+1, half-1), clamp(z, -half+1, half-1)
+	g.place(e)
+}
+
+// push moves x, z out of a circle, k is how much of the way.
+func push(x, z, ox, oz, r, k float32) (float32, float32) {
+	dx, dz := x-ox, z-oz
+	d2 := dx*dx + dz*dz
+	if d2 >= r*r {
+		return x, z
+	}
+	d := float32(math.Sqrt(float64(d2)))
+	if d < 0.001 {
+		return x + r*k, z
+	}
+	s := (r - d) / d * k
+	return x + dx*s, z + dz*s
+}
+
+// clear: nothing stands on the straight way. t itself does not count.
+func (g *Game) clear(x1, z1, x2, z2 float32, t *Entity) bool {
+	d := hyp(x2-x1, z2-z1)
+	n := int(d*2) + 1
+	end := -1
+	if t != nil {
+		end = at(x2, z2)
+	}
+	for i := 1; i <= n; i++ {
+		k := float32(i) / float32(n)
+		c := at(x1+(x2-x1)*k, z1+(z2-z1)*k)
+		if c != end && (g.Map.solid[c] != 0 || g.Map.nav[c]&navWalk == 0) {
+			return false
+		}
+	}
+	return true
+}
+
+// Sees: eyes at 1.5 m, no hill, trunk or wall between.
+func (g *Game) Sees(x1, z1, x2, z2 float32) bool {
+	d := hyp(x2-x1, z2-z1)
+	h1, h2 := g.Height(x1, z1)+1.5, g.Height(x2, z2)+1.5
+	n := int(d) + 1
+	from, to := at(x1, z1), at(x2, z2)
+	for i := 1; i < n; i++ {
+		k := float32(i) / float32(n)
+		x, z := x1+(x2-x1)*k, z1+(z2-z1)*k
+		c := at(x, z)
+		if c != from && c != to && g.Map.solid[c] != 0 || g.Height(x, z) > h1+(h2-h1)*k {
+			return false
+		}
+	}
+	return true
+}
