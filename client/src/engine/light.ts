@@ -132,7 +132,7 @@ export class Lighting {
       const r = rooms[i]!, d = v.addVectors(r.min, r.max).multiplyScalar(0.5).applyMatrix4(r.object.matrixWorld).distanceToSquared(eye);
       for (let k = 0; k < ROOMS; k++) if (d < far[k]!) { for (let j = ROOMS - 1; j > k; j--) { far[j] = far[j - 1]!; best[j] = best[j - 1]!; } far[k] = d; best[k] = r; break; }
     }
-    let home: Room | null = null, at = 0, count = 0; nowhere(fogU.uFogRoom.value);
+    let home: Room | null = null, at = 0, count = 0; litU.uRoomUneven.value.x = 0; nowhere(fogU.uFogRoom.value);
     for (let k = 0; k < ROOMS; k++) {
       const r = best[k], M = litU.uRoom.value[k]!;
       if (!r) { nowhere(M); continue; }
@@ -147,6 +147,7 @@ export class Lighting {
       const p = r.power * (r.glow ? r.glow.level : 1), two = r.lamps, half = litU.uRoomLamp.value[k]!, mean = two ? (two.level[0] + two.level[1]) / 2 : 0;
       // обе погасли — делить нечего, доли ровные; место k переходит от комнаты к комнате, поэтому пишем его всегда
       if (two && mean > 1e-3) half.set(two.level[0] / mean, two.level[1] / mean, (two.z[0] - r.min.z - hz) / hz, (two.z[1] - r.min.z - hz) / hz); else half.set(1, 1, 0, 1);
+      if (Math.abs(half.x - half.y) > 1e-3) litU.uRoomUneven.value.x = 1;
       litU.uRoomSky.value[k]!.copy(r.sky).multiplyScalar(p); litU.uRoomGround.value[k]!.copy(r.ground).multiplyScalar(p);
       litU.uRoomFire.value[k]!.copy(BOUNCE).multiplyScalar((r.fire ?? 0) * shared.uBake.value.z);
       v.copy(eye).applyMatrix4(M);

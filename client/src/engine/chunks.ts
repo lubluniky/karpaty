@@ -44,6 +44,8 @@ export const litU = {
   uRoomPane: { value: many(ROOMS, () => new Vector4(0, 1, 1, 1)) },
   /** две лампы помещения: доли яркости от средней (задняя, передняя) и их z в осях коробки; 1 1 — ровно */
   uRoomLamp: { value: many(ROOMS, () => new Vector4(1, 1, 0, 1)) },
+  /** x = 1 — хоть в одном помещении лампы горят неровно; почти всегда 0, и стены долю не считают */
+  uRoomUneven: { value: one(new Vector2(0, 0)) },
   /** отсвет топки: отдельно, потому что от ламп он не зависит; на пол идёт 0,6 */
   uRoomFire: { value: many(ROOMS, () => new Color(0)) },
   /** Свет помещения для рук: небо и доля «внутри», пол. Сглажен по времени, иначе на пороге вагона рука меняет цвет за кадр. */
@@ -246,6 +248,7 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
   uniform vec4 uRoomPane[ ${ROOMS} ];
   uniform vec4 uRoomLamp[ ${ROOMS} ];
   uniform vec3 uRoomFire[ ${ROOMS} ];
+  uniform vec2 uRoomUneven;
 #ifdef HANDS
   uniform vec4 uHandRoom[ 2 ];
 #endif
@@ -253,6 +256,7 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
   float karpatyHalf( vec4 l, float z ) { return l.x + ( l.y - l.x ) * smoothstep( l.z, l.w, z ); }
   // То же для стен, потолка и плафона: доля от той комнаты, где точка глубже. Стены стоят на самой границе коробки, поэтому край мягче и дальше, чем у karpatyRoom; по длине захвачены и тамбуры.
   float karpatyTilt( vec3 p ) {
+    if ( uRoomUneven.x < 0.5 ) return 1.0;
     int n = int( uRoomInfo.x + 0.5 ); float best = 0.0, tilt = 1.0;
     for ( int i = 0; i < ${ROOMS}; i ++ ) {
       if ( i >= n ) break;
