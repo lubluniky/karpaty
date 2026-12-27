@@ -36,6 +36,7 @@ type Hero struct {
 	Wind                      int     // how many times one may get up alone
 	Off                       bool    // the flashlight is off
 	Seat                      uint16
+	sat                       float64 // since when
 	Seen                      float64 // when they were here last
 	Human                     float64 // when a person was in this hero last, not the helper
 	Gone                      bool    // the connection is cut or silent, see gone.go
