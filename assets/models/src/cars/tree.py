@@ -101,5 +101,5 @@ def main(do):
     for o in obs.values(): o.hide_render = False
     bl.uv1 = lambda *a, **k: None; obs["fw"].parent, obs["fb"].parent = obs["whole"], obs["broken"]
     for k in ("whole", "broken"): obs[k].data.uv_layers.remove(obs[k].data.uv_layers["UV1"])
-    bl.export("out/props/" + NAME, bake_light=False, keep=("whole", "broken"), extras={"mv": {}, "lights": [], "cut": {"glass.fir": {"map": "props/fallen_tree-fir", "rough": .95}}}, layers="train"); K, env = scans.ktx(); subprocess.run([K, "create", "--format", "R8G8B8A8_SRGB", "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "220", firpng(), "out/props/fallen_tree-fir.ktx2"], env=env, check=True); print("ktx2", os.path.getsize("out/props/fallen_tree-fir.ktx2"))
+    bl.export("out/props/" + NAME, bake_light=False, keep=("whole", "broken"), extras={"mv": {}, "lights": [], "cut": {"glass.fir": {"map": "props/fallen_tree-fir", "rough": .95, "leaf": True}}}, layers="train"); K, env = scans.ktx(); subprocess.run([K, "create", "--format", "R8G8B8A8_SRGB", "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "220", firpng(), "out/props/fallen_tree-fir.ktx2"], env=env, check=True); print("ktx2", os.path.getsize("out/props/fallen_tree-fir.ktx2"))
 if __name__ == "__main__": main(sys.argv[1])

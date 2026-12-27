@@ -190,10 +190,16 @@ patch('lights_pars_begin', 'return smoothstep( coneCosine, penumbraCosine, angle
 	float k = saturate( ( angleCosine - coneCosine ) / ( 1.0 - coneCosine ) );
 	return smoothstep( coneCosine, penumbraCosine, angleCosine ) * ( 0.22 + 0.78 * k * k );`);
 // Отрицательное затухание — метка лампы, которая уже есть в карте света.
-patch('lights_pars_begin', 'pow( lightDistance, decayExponent )', 'pow( lightDistance, abs( decayExponent ) )');
+patch('lights_pars_begin', 'pow( lightDistance, decayExponent )', 'pow( max( lightDistance, LAMP_NEAR ), abs( decayExponent ) )');
 
 // Помещения и запечённое.
+// Руки в двух ладонях от своего фонаря: ближе LAMP_NEAR лампа для них не разгорается, иначе свет режется в белое и чёрное.
 patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
+#ifdef HANDS
+  #define LAMP_NEAR 2.4
+#else
+  #define LAMP_NEAR 0.0
+#endif
 #ifdef USE_FOG
   uniform mat4 uRoom[ ${ROOMS} ];
   uniform vec3 uRoomSky[ ${ROOMS} ];
