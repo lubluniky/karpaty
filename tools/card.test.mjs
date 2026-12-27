@@ -23,6 +23,8 @@ function tree(t) {
   mkdirSync(join(home, '.config/builder/gpu'), { recursive: true }); writeFileSync(join(home, '.config/builder/gpu/card-t.conf'), ''); mkdirSync(join(home, 'ensemble-work/karpaty.shots'), { recursive: true }); writeFileSync(join(home, 'ensemble-work/karpaty.shots/gpu.id'), 'card-t\n');
   // Подставной ssh: ключи в сторону, имя карты долой, /root — папка рядом. Ничего, кроме приёма rsync и mkdir, не выполняет.
   mkdirSync(bin); writeFileSync(join(bin, 'ssh'), `#!/bin/bash\nwhile [ "\${1:0:1}" = - ]; do case $1 in -o|-F|-l|-p) shift 2;; *) shift;; esac; done; shift; c="$*"; c="\${c//\\/root\\//${box}/card/}"; printf '%s\\n' "$c" >> '${log}'\ncase $c in rsync*|mkdir*rsync*) exec bash -c "$c";; *) cat > /dev/null < /dev/null; exit 0;; esac\n`); chmodSync(join(bin, 'ssh'), 0o755);
+  // df -g есть только на маке, а проверки поезда идут и на карте.
+  writeFileSync(join(bin, 'df'), '#!/bin/sh\necho "x 99 1 99 1% /"\n'); chmodSync(join(bin, 'df'), 0o755);
   const go = (cmd, args, cwd = d) => { const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 30000, env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` } }); return { code: r.status, out: r.stdout, err: r.stderr }; };
   return { box, d, go, put, git, card: join(box, 'card') };
 }
