@@ -325,7 +325,13 @@ func (r *Rules) work(p *game.Player, i int) {
 		r.emit(ev{what: what, src: p.ID, x: o.X, z: o.Z, n: int(hp - pow)})
 		return
 	}
-	r.g.SetObject(i, 1, 0)
+	// A cut tree has no health left: the byte says which way it was struck, so both players see the same fall.
+	way := uint8(0)
+	if d.Act == "chop" {
+		_, f := math.Modf(math.Atan2(float64(o.X-p.WX), float64(o.Z-p.WZ))/(2*math.Pi) + 1)
+		way = 1 + uint8(f*254.99)
+	}
+	r.g.SetObject(i, 1, way)
 	r.emit(ev{what: what, src: p.ID, x: o.X, z: o.Z})
 	r.s.Stats.Chopped++
 	r.log("cut", p)

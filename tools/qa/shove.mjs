@@ -1,5 +1,6 @@
 // Стены поезда в живой игре: двое толкаются во все стены и лавки шагом, бегом и присев, на 15 кадрах, с рывками и провалами связи. Без кнопки наружу не выходит никто.
 //   tools/qa/gpu.sh shove --run '(cd server && go build -o ../karpaty-host ./cmd/karpaty) && node tools/qa/shove.mjs'      итог в out/shove.json, SEC=60 — сколько секунд толкаться
+// Сцены 4–6 — сход сразу после рывка: по десять раз на стоянке, на малом ходу и на полном (SCENE=4,5,6). Нечётный раз страница замирает на 2,5 с, чётный — связь.
 // То же перебором из каждой точки, без браузера: client/src/game/walls.test.ts.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,7 +10,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 
 const SEC = Number(process.env.SEC ?? 60), wait = (ms) => new Promise((f) => setTimeout(f, ms)), dir = mkdtempSync(join(tmpdir(), 'shove-')), rows = []; mkdirSync('out', { recursive: true });
-const NAMES = ['', 'кабина', 'салон', 'мастерская'], SCENES = [{ go: 0, cars: [2, 3] }, { go: 0, cars: [1, 2] }, { go: 1, cars: [2, 3] }, { go: 1, cars: [1, 3] }];
+const NAMES = ['', 'кабина', 'салон', 'мастерская'], SCENES = [{ go: 0, cars: [2, 3] }, { go: 0, cars: [1, 2] }, { go: 1, cars: [2, 3] }, { go: 1, cars: [1, 3] }, { off: 1, go: 0, cars: [2, 3] }, { off: 1, go: 1, v: 4, gas: 17, cars: [2, 3] }, { off: 1, go: 1, v: 8, gas: 30, cars: [2, 3] }];
 const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
 
 /** Посредник сети: freeze держит всё в обе стороны, cut рвёт соединения. */
@@ -44,19 +45,44 @@ const shove = async ([own, sec, seed]) => {
   key('KeyW', false); key('ShiftLeft', false); squat(false); globalThis.shoving = false; for (let i = 0; i < 20; i++) await frame(); const me = s.entities.get(s.me), sec1 = (performance.now() - t0) / 1000; return { ...t, end: h.frame, host: me?.frame, fps: t.frames / sec1, way: z.net.train.s - s0 };
 };
 const PORT = 20000 + (process.pid % 2000) * 5, hosts = []; process.on('exit', () => { for (const p of hosts) p.kill('SIGKILL'); }); // занятый порт хост молча меняет на следующий
+/** Встать у подножки, пережить рывок, сразу сойти, вернуться. Меряет, где подножка и где герой. */
+const stepoff = async ([own, times, moving]) => {
+  const z = globalThis.karpaty, h = z.game.hero, s = z.net.state, d = (await (await fetch('/data/train.json')).json()).frames[own - 1], frame = () => new Promise((f) => requestAnimationFrame(f)), key = (code, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, key: code, bubbles: true }));
+  const foot = (q, out) => { const p = s.frames[own], x = q.x + Math.sign(q.x) * out, c = Math.cos(p.yaw), n = Math.sin(p.yaw); return [p.x + x * c + q.z * n, p.z - x * n + q.z * c]; }, rows = []; let back = 0, vMax = 0; z.net.on('place', () => { back++; });
+  const walk = async (x, y, ms, near) => { const t0 = performance.now(); key('KeyW', true); while (h.frame === own && performance.now() - t0 < ms && Math.hypot(x - h.x, y - h.z) > near) { h.yaw = Math.atan2(x - h.x, y - h.z); await frame(); } key('KeyW', false); };
+  const steps = d.steps.filter((q) => Math.abs(q.z) > 4);
+  for (let i = 0; i < times && h.frame === own; i++) {
+    const q = steps[Math.floor(i / 2) % steps.length]; await walk(0, h.z, 2500, 0.3); await walk(0, q.z, 6000, 0.25); await walk(q.to[0], q.z, 2500, 0.2); for (let k = 0; k < 6; k++) await frame();
+    const kind = i % 2 ? 'связь' : 'кадр'; if (i % 2) await globalThis.ice(2500); else { const end = performance.now() + 2500; while (performance.now() < end); }
+    let k = 0; do await frame(); while (!(h.canLeap && h.leap.kind === 'alight') && ++k < 60); if (!h.canLeap) { rows.push({ kind, ok: false, why: `у ${q.id} сойти не предлагает, герой ${h.frame}: ${h.x.toFixed(2)}, ${h.z.toFixed(2)}` }); continue; }
+    const [fx, fz] = foot(q, 0.35), v = s.train.v, hv = z.net.train.v, aim = Math.hypot(h.leap.x - fx, h.leap.z - fz), b0 = back; h.jump(s.frames); vMax = Math.max(vMax, Math.abs(v));
+    let t0 = performance.now(); while (h.hop >= 0 && performance.now() - t0 < 3000) { await frame(); vMax = Math.max(vMax, Math.abs(s.train.v)); } const [lx, lz] = foot(q, 0.35), land = Math.hypot(h.x - lx, h.z - lz), out = h.frame === 0;
+    // На стоянке даём хосту время возразить, на ходу поезд ждать не будет: сразу назад.
+    if (!moving) for (t0 = performance.now(); performance.now() - t0 < 900; ) await frame(); let hurry = performance.now(), home = false; key('KeyW', true); key('ShiftLeft', true);
+    while (performance.now() - hurry < 9000) { if (h.frame && h.hop < 0) { home = h.frame === own; break; } if (!h.frame) { let b = null, m = 1e9; for (const e of steps) { const w = foot(e, 0), g = Math.hypot(w[0] - h.x, w[1] - h.z); if (g < m) { m = g; b = w; } } h.yaw = Math.atan2(b[0] - h.x, b[1] - h.z); if (h.canLeap && h.leap.kind === 'board' && h.leap.frame === own) h.jump(s.frames); } await frame(); vMax = Math.max(vMax, Math.abs(s.train.v)); }
+    key('KeyW', false); key('ShiftLeft', false); for (t0 = performance.now(); performance.now() - t0 < 700; ) await frame(); const me = s.entities.get(s.me);
+    rows.push({ kind, ok: out && back === b0 && aim < Math.min(14, Math.abs(hv) + 1) * 0.35 + 0.1 && land < 0.6 + Math.abs(hv) * 0.35, step: q.id, v: +v.toFixed(1), host: +hv.toFixed(1), aim: +aim.toFixed(2), land: +land.toFixed(2), back: back - b0, home, hp: me?.hp });
+  }
+  return { rows, vMax, end: h.frame, host: s.entities.get(s.me)?.frame };
+};
 const host = (save, port, ...a) => { const p = spawn('./karpaty-host', ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '3', ...a], { stdio: ['ignore', 'ignore', 'pipe'] }); p.log = ''; p.stderr.on('data', (b) => { p.log = (p.log + b).slice(-600); }); p.once('exit', (c) => { if (c) console.log(`хост вышел с кодом ${c}: ${p.log}`); }); hosts.push(p); return { p, down: () => new Promise((f) => { p.once('exit', f); p.kill('SIGTERM'); }) }; };
 const open = async (port, n) => { const c = await browser.newContext({ viewport: { width: 480, height: 320 } }), p = await c.newPage(); await p.addInitScript(SLOW); p.bad = []; p.on('pageerror', (e) => p.bad.push(e.message)); await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&q=low&hero=${n}`, { timeout: 110000 }); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000 }).catch(async () => { throw new Error(`страница ${n} не собралась: ${await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 200))} ${p.bad.join('; ')}`); }); await p.waitForFunction(() => globalThis.karpaty.game.placed && globalThis.karpaty.net.state.entities.get(globalThis.karpaty.net.state.me), null, { timeout: 30000 }); return p; };
 
 // Одно настоящее сохранение на двоих, дальше правим числа: кто в каком вагоне и едет ли поезд.
 const first = join(dir, 'first.json'); { const h = host(first, PORT, '-new'); await wait(1500); await Promise.all([open(PORT, 0), open(PORT, 1)]); await wait(2500); await h.down(); const j = JSON.parse(readFileSync(first, 'utf8')); if (j.players?.length !== 2) { console.log('ПЛОХО  в сохранении не двое:', JSON.stringify(j.players)?.slice(0, 300), Object.keys(j).join(' ')); process.exit(1); } }
 const only = process.env.SCENE?.split(',').map(Number); // сцены по номерам: на занятой карте восемь страниц сразу не собираются
-await Promise.all(SCENES.map(async ({ go, cars }, i) => {
-  if (only && !only.includes(i)) return;
+await Promise.all(SCENES.map(async ({ go, cars, off, v = 8, gas = 60 }, i) => {
+  if (only ? !only.includes(i) : i > 3) return;
   const save = join(dir, `${i}.json`), j = JSON.parse(readFileSync(first, 'utf8')); let h; const nets = [];
   try {
     for (const p of j.players) Object.assign(p, { Frame: cars[p.Hero], X: 0, Y: 1.05, Z: cars[p.Hero] === 1 ? -2 : 0 });
-    if (go) { Object.assign(j.rules.Engine, { Fire: 95, Pressure: 100, Water: 95, Hand: false, Throttle: 60, Brake: 0, S: 200, V: 8 }); j.train.S = 200; } writeFileSync(save, JSON.stringify(j));
+    if (go) { Object.assign(j.rules.Engine, { Fire: 95, Pressure: 100, Water: 95, Hand: false, Throttle: gas, Brake: 0, S: 200, V: v }); j.train.S = 200; } writeFileSync(save, JSON.stringify(j));
     h = host(save, PORT + 1 + i); await wait(1500); for (const _ of cars) nets.push(await proxy(PORT + 1 + i)); const pages = await Promise.all(cars.map((_, n) => open(nets[n].port, n))); let on = true;
+    if (off) {
+      await Promise.all(pages.map((p, n) => p.exposeFunction('ice', async (ms) => { nets[n].freeze(true); await wait(ms); nets[n].freeze(false); })));
+      const got = await Promise.all(pages.map((p, n) => p.evaluate(stepoff, [cars[n], 10, go])));
+      got.forEach((t, n) => { const good = t.rows.filter((q) => q.ok).length, ok = good === 10 && t.vMax <= 14.01 && !pages[n].bad.length; rows.push({ ok, off, go, car: cars[n], ...t }); console.log(`${ok ? 'хорошо' : 'ПЛОХО '} сход, ${NAMES[cars[n]]}, ${go ? `ход около ${v} м/с` : 'стоит'}: верно ${good} из ${t.rows.length}, видимая скорость до ${t.vMax.toFixed(1)}, в конце ${t.end} ${pages[n].bad.slice(0, 2).join('; ')}`); for (const q of t.rows) console.log(`   ${q.ok ? '+' : '-'} ${q.kind} ${q.why ?? `${q.step}: скорость ${q.v}, у хоста ${q.host}; целит в ${q.aim} м от подножки, встал в ${q.land} м, возвратов ${q.back}, назад ${q.home ? 'сел' : 'НЕ сел'}, здоровье ${q.hp}`}`); }); return;
+    }
     // Связь: раз в восемь секунд замирает на две с половиной, на середине рвётся совсем.
     const storm = Promise.all(nets.map(async (q, n) => { await wait(3000 + n * 2500); for (let k = 0; on; k++) { if (k === 3) q.cut(); else { q.freeze(true); await wait(2500); q.freeze(false); } for (let w = 0; on && w < 55; w++) await wait(100); } }));
     const got = await Promise.all(pages.map((p, n) => p.evaluate(shove, [cars[n], SEC, 11 + i * 7 + n]))); on = false; await storm;

@@ -41,7 +41,7 @@ def coatfall(r, stiff=46., damp=7., keep=.10):
     """Полы догоняют тело и не проваливаются в бёдра. Для clip(post=...)."""
     ch = [(p, s) for p in "fsb" for s in "lr"]
     def f(frames, fps):
-        loop = f.loop
+        loop = f.loop; warm = 0 if loop else 24; frames = [frames[0].copy() for _ in range(warm)] + list(frames)      # разовый клип начинается с уже осевших пол
         for p, s in ch: r.swing(frames, fps, [f"coat_{p}1_{s}", f"coat_{p}2_{s}"], loop, stiff=stiff, damp=damp, grav=9., keep=keep)
         for q in frames:
             hw = r.fk(q)["hips"][0]; up = sm(qrot(hw, (0, 1, 0))[1], .35, .8)
@@ -52,7 +52,7 @@ def coatfall(r, stiff=46., damp=7., keep=.10):
                     u = qrot(q.get(b, ID), (0, -1, 0)); p2 = np.clip(np.degrees(np.arctan2(u[2], -u[1])), -45, 62 if p == "b" else 45 if p == "s" else 20); q[b] = R(-p2, 0, x * np.clip(np.degrees(np.arctan2(u[0] * x, 1)), -8, 20))
                     if p != "b" and de > 0: T = q.get(f"thigh_{s}", ID); T = qmul(R(max(0, th - 105) * (.8 if p == "f" else .35), 0, 0), T); o = r.pos[a] - r.pos[f"thigh_{s}"]; q[a], q[b] = slerp(q[a], T, de), slerp(q[b], ID, de); q.move[a] = de * (qrot(T, o) - o)      # вокруг сустава бедра, а не вокруг своей точки
                     if p != "b": hd = up * sm(np.degrees(np.arccos(np.clip(-d[1] / (np.linalg.norm(d) + 1e-9), -1, 1))), 48, 75); hd > 0 and q.__setitem__(b, slerp(q[b], qfrom(np.array([0, -1., 0]), qrot(qinv(qmul(hw, q[a])), np.array([0, -1., 0]))), .85 * hd))      # тело прямо, бедро задрано: край полы свисает с него вниз
-        return frames
+        return frames[warm:]
     f.loop = True; return f
 def clip(m, name, dur, fn, fps=30, loop=True, coat=True, **ev):
     """Клип с полами. ev: hit=…, pace=…, step=[…] уходят в json."""
@@ -150,16 +150,52 @@ def attack(r, hit=.5):
 def hurt(r):
     a = still(r); b = stand(r, width=.10, drop=.05, lean=-9); b.add("spine", -12, 14, 0).add("chest", -14, 16, 6); plant(r, b, "r", (-.12, 0, -.24), yaw=-14, pole=(-.1, 0, 1)); [arm(r, b, s, (.45, -.8, .35), (.2, -.6, .7), (.1, -.5, .9)) for s in "lr"]; b.add("neck", -16, 30, 14).add("head", -14, 46, 26); return lambda t: keys(t, [(0, a), (.07, b, "out"), (.20, b), (.23, blend(b, a, .55)), (.34, blend(b, a, .6)), (.38, a), (.45, a)])
 def die(r):
-    """Опадает, как пустое пальто: колени, спина, голова последней. Рассыпание ведёт игра по uDissolve с секунды crumble."""
-    a = still(r); b = Pose(); b.move["hips"] = np.array([0, -.44, -.04]); b.add("hips", 8, 0, 0).add("spine", 18, 0, 5).add("chest", 14, 0, 4).add("neck", -8, 0, 0).add("head", -20, 0, 22)
-    for s, x in (("l", 1), ("r", -1)): plant(r, b, s, (x * .11, 0, -.30), yaw=x * 16, pitch=62, pole=(x * .35, 0, 1)); arm(r, b, s, (.16, -1, .12), (.05, -1, .12))
-    c = Pose(); c.move["hips"] = np.array([.02, -.74, -.12]); c.add("hips", 38, 6, 0).add("spine", 42, 0, 8).add("chest", 36, 0, 6).add("neck", 22, 0, 0).add("head", 12, 20, 30)
-    for s, x in (("l", 1), ("r", -1)): r.ik(c, f"thigh_{s}", f"calf_{s}", f"foot_{s}", (x * .30, .06, -.40), (x * 1., .10, .7), end=qmul(R(0, x * 50, 0), R(75, 0, 0))); arm(r, c, s, (.55, -.35, .65), (.35, -.18, .8), (.2, -.10, 1))
-    return lambda t: keys(t, [(0, a), (.10, blend(a, b, .12), "out"), (.50, b, "in"), (.64, blend(b, c, .10)), (1.22, c, "in"), (1.34, blend(c, b, .05), "out"), (1.6, c)])
+    """Оседает внутрь пальто: колени подламываются, голова уходит в ворот, кисти в рукава, пальто ложится кучей. Таяние и осадку до пола ведёт actor.ts по времени клипа."""
+    a = still(r); x_ = (("l", 1), ("r", -1)); h0 = r.pos["hips"][1]
+    def sink(p, k):      # голова в ворот, кисти в рукава
+        p.move["neck"] = np.array([0, -.045, .0]) * k; p.move["head"] = np.array([0, -.10, -.01]) * k
+        for s, _ in x_: e = r.pos[f"hand_{s}"] - r.pos[f"forearm_{s}"]; p.move[f"hand_{s}"] = -e / np.linalg.norm(e) * .11 * k
+        return p
+    b = Pose(); b.move["hips"] = np.array([0, .47 - h0, -.06]); b.add("hips", 4, 0, 0).add("spine", 16, 0, 4).add("chest", 18, 0, 3).add("neck", 18, 0, 0).add("head", 14, 0, 16)      # на коленях, голова упала
+    for s, x in x_: plant(r, b, s, (x * .12, 0, -.40), yaw=x * 14, pitch=70, pole=(x * .30, -.2, 1)); arm(r, b, s, (.08, -1, .06), (.04, -1, .06), (0, -1, .05))
+    c = Pose(); c.move["hips"] = np.array([.0, .24 - h0, -.16]); c.add("hips", 30, 0, 0).add("spine", 34, 0, 6).add("chest", 26, 0, 4).add("neck", 24, 0, 0).add("head", 10, 0, 20)      # сел на пятки, спина складывается
+    d = Pose(); d.move["hips"] = np.array([.0, .17 - h0, -.20]); d.add("hips", 62, 4, 0).add("spine", 26, 0, 5).add("chest", 8, 0, 5).add("neck", 0, 0, 0).add("head", -4, 0, 14)      # легло
+    for p, w, y in ((c, .13, .10), (d, .14, .07)):
+        for s, x in x_: r.ik(p, f"thigh_{s}", f"calf_{s}", f"foot_{s}", (x * w, y, -.38), (x * .35, .0, 1), end=qmul(R(0, x * 24, 0), R(75, 0, 0)))
+    for s, x in x_: arm(r, c, s, (.30, -1, .30), (.25, -.75, .55), (.2, -.6, .7)); arm(r, d, s, (.85, -.18, .45), (.55, -.10, .85), (.5, -.05, 1))
+    sink(b, .45); sink(c, .8); sink(d, 1.)
+    return lambda t: keys(t, [(0, a), (.10, blend(a, b, .10), "out"), (.46, b, "in"), (.56, blend(b, c, .14)), (.92, c, "in"), (1.30, d, "io"), (1.6, d)])
+def rise(r):
+    """С четверенек на ноги, 0,8 с: руки толкают, нога под себя, спина разгибается, голова последней."""
+    x_ = (("l", 1), ("r", -1)); a = crawl_pose(r, .58, .5, (.20, .16), (-.04, -.12)); h0 = r.pos["hips"][1]; b = Pose(); b.move["hips"] = np.array([0, .66 - h0, -.22]); b.add("hips", 74, 0, 4).add("spine", 6, 0, 0).add("chest", 4, 0, 0)
+    ground(r, b, "l", (.20, 0, .24)); ground(r, b, "r", (-.20, 0, .20)); plant(r, b, "l", (.12, 0, -.06), yaw=12, pitch=18, pole=(.5, 0, 1)); plant(r, b, "r", (-.16, 0, -.42), yaw=-14, pitch=52, pole=(-.5, 0, 1)); look(r, b, (0, -.1, 1))
+    c = Pose(); c.move["hips"] = np.array([.02, .78 - h0, -.10]); c.add("hips", 42, 0, 3).add("spine", 22, 0, 2).add("chest", 16, 0, 0); plant(r, c, "l", (.10, 0, -.03), yaw=9, pole=(.3, 0, 1)); plant(r, c, "r", (-.10, .02, -.16), yaw=-10, pitch=30, pole=(-.3, 0, 1)); [arm(r, c, s, (.10, -1, .22), (.03, -1, .10), (0, -1, .1)) for s, _ in x_]; c.add("neck", 6, 0, 4).add("head", -6, 0, 10)
+    d = stand(r, width=.085, drop=.035, lean=9); d.add("spine", 15, 0, 2).add("chest", 16, 0, 0).add("neck", 14, 0, 6).add("head", 16, 0, 14); e = still(r); return lambda t: keys(t, [(0, a), (.20, b), (.44, c), (.64, d, "out"), (.70, blend(d, e, .25)), (.80, e, "out")])
+def knock(r):
+    """Стучит ладонью в закрытую дверь: стоит вплотную, лоб почти у доски. Удар на .40, как у bang."""
+    a = still(r); u = still(r); u.add("spine", 4, 8, 0).add("chest", 2, 10, 0); arm(r, u, "r", (.30, -.35, .75), (.02, .85, .35), (0, 1, .10)); h = still(r); h.add("spine", 8, -6, 0).add("chest", 5, -8, 0); arm(r, h, "r", (.16, -.18, 1), (-.02, .42, 1), (0, 1, .35))
+    for p in (u, h): p["head"] = qmul(p["head"], qaxis((0, 0, 1), 8))
+    return lambda t: keys(t, [(0, a), (.26, u, "out"), (.33, u), (.40, h, "in"), (.52, h), (.60, blend(h, u, .5)), (.68, h, "in"), (.80, h), (1.15, a)])
+def pound(r):
+    """На крыше: на четвереньках бьёт ладонью вниз. Удар на .40."""
+    a = crawl_pose(r, .50, .44, (.24, .10), (.10, -.20), (0, -.55, 1)); u = a.copy(); arm(r, u, "r", (.45, .15, 1), (.0, .75, .75), (0, .5, 1)); u.add("chest", -10, 8, 0); look(r, u, (0, -.45, 1)); h = a.copy(); ground(r, h, "r", (-.24, 0, .34)); look(r, h, (.0, -.75, 1)); return lambda t: keys(t, [(0, a), (.27, u, "out"), (.33, u), (.40, h, "in"), (.60, h), (1.0, a)])
+def pull(r, T, v):
+    """Тащит упавшего за ворот: лицом к нему, согнут, пятится мелкими шагами, на каждом шаге рывок."""
+    L = v * T * .62
+    def f(t):
+        ph = t / T; p = Pose(); w = {s: (ph + o) % 1 for s, o in (("l", 0.), ("r", .5))}; tug = sum(np.exp(-((w[s] - .10) / .07) ** 2) for s in "lr"); sw = np.sin(2 * np.pi * ph); p.move["hips"] = np.array([.018 * sw, -.17 - .02 * tug, -.16 - .02 * tug]); p.add("hips", 34, 3 * sw, 2 * sw).add("spine", 20 - 5 * tug, 0, -2 * sw).add("chest", 14 - 5 * tug, -3 * sw, 0)
+        for s, x in (("l", 1), ("r", -1)):
+            u = w[s]
+            if u < .62: k = u / .62; plant(r, p, s, (x * .12, 0, -.14 - L / 2 + L * k), yaw=x * 12, pitch=20 * (1 - sm(k, 0, .3)), pole=(x * .25, 0, 1))
+            else: k = (u - .62) / .38; g = k * k * (3 - 2 * k); plant(r, p, s, (x * .13, .05 * np.sin(np.pi * g), -.14 + L / 2 - L * g), yaw=x * 12, pitch=20 * g, pole=(x * .25, 0, 1))
+            palm(r, p, s, (x * .085, .50 + .025 * tug, .40 - .03 * tug), (-x * .15, -.75, .65), (-x * .9, .1, -.1), (x * 1., .1, -.6))
+        look(r, p, (.03 * sw, -.45, 1), neck=.45); p["head"] = qmul(p["head"], qaxis((0, 0, 1), 12)); return p
+    return f
 def faceless(m, only=None):
     r = m.rig; C = {"idle": lambda: clip(m, "idle", 8., idle(r)), "stare": lambda: clip(m, "stare", 12., stare(r)), "walk": lambda: clip(m, "walk", 50 / 60, walk(r, 50 / 60, 1.4), 60, pace=1.4, step=[.02, .44]),
         "gallop": lambda: clip(m, "gallop", 25 / 60, quad(r, 25 / 60, 6.5, (.46, .32, .0, .86), .22, .60, 97., reach=(.18, -.46)), 60, pace=6.5, step=[.0, .11, .21, .28]), "crawl": lambda: clip(m, "crawl", .80, quad(r, .80, 1.2, (.0, .5, .5, .0), .62, .46, 93., reach=(.24, -.48), bounce=.012, flex=3., lift=(.07, .05), head_roll=16., jerky=True), 60, pace=1.2),
-        "climb": lambda: clip(m, "climb", 37 / 60, spider(r, 37 / 60, 1.6), 60, pace=1.6, wall=.34), "hang": lambda: clip(m, "hang", 7., window(r), wall=.30, face=1.60), "bang": lambda: clip(m, "bang", 1.0, window(r, True), 60, wall=.30, face=1.60, hit=.40), "peek": lambda: clip(m, "peek", 8.5, peek(r)),
-        "attack": lambda: clip(m, "attack", 1.1, attack(r), loop=False, hit=.5), "hit": lambda: clip(m, "hit", .45, hurt(r), 60, loop=False), "die": lambda: clip(m, "die", 1.6, die(r), loop=False, crumble=.6)}
+        "climb": lambda: clip(m, "climb", 37 / 60, spider(r, 37 / 60, 1.6, .30), 60, pace=1.6, wall=.30), "hang": lambda: clip(m, "hang", 7., window(r), wall=.30, face=1.60), "bang": lambda: clip(m, "bang", 1.4, window(r, True), 60, wall=.30, face=1.60, hit=.40), "peek": lambda: clip(m, "peek", 8.5, peek(r)),
+        "attack": lambda: clip(m, "attack", 1.1, attack(r), loop=False, hit=.5), "hit": lambda: clip(m, "hit", .45, hurt(r), 60, loop=False), "die": lambda: clip(m, "die", 1.6, die(r), loop=False),
+        "pull": lambda: clip(m, "pull", .9, pull(r, .9, .8), 60, pace=.8), "rise": lambda: clip(m, "rise", .8, rise(r), loop=False), "knock": lambda: clip(m, "knock", 1.15, knock(r), 60, loop=False, hit=.4), "pound": lambda: clip(m, "pound", 1.0, pound(r), 60, loop=False, hit=.4)}
     for n, f in C.items():
         if not only or n in only: f()
