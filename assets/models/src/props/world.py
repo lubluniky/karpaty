@@ -91,23 +91,29 @@ def board(name, w, h, t, at, rz=0., top=0., bot=0., seed=0, nx=4, layer="planks"
     for i in range(n): bm.faces.new((fb[i], fb[i + 1], ft[i + 1], ft[i])); bm.faces.new((bb[i + 1], bb[i], bt[i], bt[i + 1])); bm.faces.new((ft[i], ft[i + 1], bt[i + 1], bt[i])); bm.faces.new((bb[i], bb[i + 1], fb[i + 1], fb[i]))
     bm.faces.new((bb[0], fb[0], ft[0], bt[0])); bm.faces.new((fb[n], bb[n], bt[n], ft[n])); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return bl.obj(name, bm, layer, at, (0, 0, rz), "x" if abs(rz) > 45 else "y", smooth=30)
 def shutter():
-    """Щит на окно 0,95 x 0,90: две поперечины и крайние доски целы всегда, середина — узел whole или broken. Ноль в середине, наружу +Z."""
+    """Щит на окно 0,95 x 0,90: две поперечины и крайние доски целы всегда, середина — узел whole или broken; worn — только две обломанные доски побитого щита, остальное к ним добавит stages.py. Ноль в середине, наружу +Z.
+    Ничего не парит: каждый обломок заходит на поперечину (y 0,27 и −0,28, ширина 0,11) и другим концом лежит на раме окна, там и там гвозди."""
+    BROKEN, WORN = ((.27, .42), (.33, .25), (.27, .0), (.30, .36)), {2: (.40, .29), 3: (.80, .0)}      # сколько осталось сверху и снизу
     def make(p, n):      # p — приставка имён, n — сколько колонок у доски
-        r = np.random.RandomState(4); W = (.150, .165, .155, .160, .170, .150); x = -.475; o = {"": [], "whole": [], "broken": []}; nm = lambda k, i: f"{p}{i}" if not k else f"{k}@{p}{i}" if p == "h" else f"{p}{k}{i}"
+        r = np.random.RandomState(4); W = (.150, .165, .155, .160, .170, .150); x = -.475; o = {"": [], "whole": [], "broken": [], "worn": []}; nm = lambda k, i: f"{p}{i}" if not k else f"{k}@{p}{i}" if p == "h" else f"{p}{k}{i}"
+        def nails(k, i, q):      # гвозди в раму, по два на конец; в игру идут рисунком, поэтому лепим их только у подробной сетки
+            if p == "h": o[k].append(bl.rivets(nm(k, i), q, .0075, "iron", n=8))
         for i, w in enumerate(W):
-            c = (x + w / 2, r.uniform(-.012, .012), .011 + r.uniform(0, .003)); x += w; h = .90 + r.uniform(-.05, .05); a = r.uniform(-1, 1); b = dict(nx=n, seed=i)
-            if i in (0, 5): o[""].append(board(nm("", i), w - .006, h, .022, c, a, .006, .006, **b)); continue
-            o["whole"].append(board(nm("whole", i), w - .006, h, .022, c, a, .006, .006, **b)); T, B = ((.0, .36), (.20, .13), (.30, .0), (.12, .30))[i - 1]      # сколько осталось сверху и снизу
-            if T: o["broken"].append(board(nm("broken", f"t{i}"), w - .006, T, .022, (c[0], h / 2 - T / 2, c[2]), a * 2, .004, .05, **b))
-            if B: o["broken"].append(board(nm("broken", f"b{i}"), w - .006, B, .022, (c[0] + .008 * a, -h / 2 + B / 2, c[2]), a * 3, .055, .004, **b))
-        o["broken"].append(board(nm("broken", "x"), .13, .46, .022, (-.17, -.10, .064), 63, .05, .012, nx=n, seed=9))      # сорванная доска висит на одном гвозде
-        for j, (y, a) in enumerate(((.27, 91.5), (-.28, 88.))): o[""].append(board(nm("", f"c{j}"), .11, .985, .026, (0, y, .036), a, .003, .003, nx=n, seed=20 + j))
+            c = (x + w / 2, r.uniform(-.004, .004), .011 + r.uniform(0, .002)); x += w; h = .905 + r.uniform(-.010, .010); a = r.uniform(-.3, .3); b = dict(nx=n, seed=i); z = c[2] + .0115; end = lambda s: [(c[0] + k * .034, c[1] + s * (h / 2 - .030), z) for k in (-1, 1)]
+            if i in (0, 5): o[""].append(board(nm("", i), w - .003, h, .022, c, a, .003, .003, **b)); nails("", f"q{i}", end(1) + end(-1)); continue
+            o["whole"].append(board(nm("whole", i), w - .003, h, .022, c, a, .003, .003, **b)); nails("whole", f"q{i}", end(1) + end(-1))
+            for k, (T, B) in (("broken", BROKEN[i - 1]), ("worn", WORN.get(i, (0, 0)))):
+                if T: o[k].append(board(nm(k, f"t{i}"), w - .003, T, .022, (c[0], c[1] + h / 2 - T / 2, c[2]), a, .003, .045, **b)); nails(k, f"u{i}", end(1))
+                if B: o[k].append(board(nm(k, f"b{i}"), w - .003, B, .022, (c[0], c[1] - h / 2 + B / 2, c[2]), a, .045, .003, **b)); nails(k, f"d{i}", end(-1))
+        # нижняя часть третьей доски держится на одном гвозде в верхней поперечине и отвисла вбок
+        t = math.radians(17); o["broken"].append(board(nm("broken", "x"), .15, .50, .022, (.045 + math.sin(t) * .20, .275 - math.cos(t) * .20, .0605), 17, .035, .04, nx=n, seed=9)); nails("broken", "y", [(.045, .275, .0720)])
+        for j, (y, a) in enumerate(((.27, 90.6), (-.28, 89.5))): o[""].append(board(nm("", f"c{j}"), .11, .985, .026, (0, y, .036), a, .003, .003, nx=n, seed=20 + j))
         return o, r
     H, r = make("h", 4); L, _ = make("l", 4); it = Item("shutter")
-    for y in (.27, -.28): H[""].append(bl.rivets(f"n{y}", [(x + r.uniform(-.02, .02), y + s * .028, .049) for x in (-.40, -.24, -.08, .08, .24, .40) for s in (-1, 1)], .006, "iron", n=8))
-    it.hi = sum(H.values(), []); it.lo = bl.join("lo", L[""]); [it.add(k, bl.join(k, L[k]), "atlas") for k in ("whole", "broken")]; it.ext = .006; it.S = 1024
+    for y in (.27, -.28): H[""].append(bl.rivets(f"n{y}", [(x + r.uniform(-.02, .02), y + s * .028, .049) for x in (-.40, -.24, -.08, .08, .24, .40) for s in (-1, 1)], .0075, "iron", n=8))
+    it.hi = sum(H.values(), []); it.lo = bl.join("lo", L[""]); [it.add(k, bl.join(k, L[k]), "atlas") for k in ("whole", "broken", "worn")]; it.ext = .006; it.S = 1024
     def g(m):
-        m.color *= .95; rusty(m, .3, 30, .15, .45, only=1 - step(m.metal, .3, .1)); fr = step(np.abs(m.n[:, 1]), .5, .8); m.color = mix(m.color, np.array((.46, .33, .19), F) * (.8 + .7 * noise(m.p * np.array((1, .1, 1), F), 160, 4, 3))[:, None], fr * (m.part == "broken") * .85); grime(m, .45, f=9)      # свежий излом светлый
+        m.color *= .95; rusty(m, .3, 30, .15, .45, only=1 - step(m.metal, .3, .1)); fr = step(np.abs(m.n[:, 1]), .5, .8); m.color = mix(m.color, np.array((.46, .33, .19), F) * (.8 + .7 * noise(m.p * np.array((1, .1, 1), F), 160, 4, 3))[:, None], fr * ((m.part == "broken") | (m.part == "worn")) * .85); grime(m, .45, f=9)      # свежий излом светлый
     it.grade = g; return it
 ALL = {"suitcase": lambda: suitcase("suitcase", 1., (.17, .10, .055), .9), "suitcase-1": lambda: suitcase("suitcase-1", .74, (.085, .095, .075), .6), "suitcase-2": lambda: suitcase("suitcase-2", .86, (.16, .04, .035), .9), "suitcase-3": lambda: suitcase("suitcase-3", .92, (.075, .07, .07), .9), "crate-1": lambda: simple("crate-1", "old_military_crate", 1400, .5, .7, pick=lambda k: k == "a", wear=.4, rust=.3), "logpile": logpile, "log": log, "log-1": lambda: log("log-1", 3.1, .14, 23), "coalheap": coalheap, "notes": notes, "kettle": kettle, "plaid": plaid, "scheme": scheme, "shutter": shutter}
 if __name__ == "__main__": run(__file__, list(ALL), ALL)

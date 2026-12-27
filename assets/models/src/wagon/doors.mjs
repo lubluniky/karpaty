@@ -1,5 +1,5 @@
 // Правка готовых glb вагона без перепечки: ручка двери отдельной деталью (mv.handle_*), вторая такая же снаружи; эмалевые бляшки на скамьях — в латунные гвозди.
-//   node doors.mjs вход.glb выход.glb   (нужен meshoptimizer)
+//   node doors.mjs вход.glb выход.glb   (нужен meshoptimizer 1.1.1: он закреплён в package-lock.json, ставит npm ci)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MeshoptDecoder as D, MeshoptEncoder as E } from 'meshoptimizer';
 await D.ready; await E.ready; const [, , src, dst] = process.argv, b = readFileSync(src), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), bin = b.subarray(28 + n), FL = 1.05;

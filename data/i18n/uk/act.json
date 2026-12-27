@@ -22,6 +22,9 @@
  "act.open": "Відкрити",
  "act.sit": "Сісти",
  "act.use": "Оглянути",
+ "act.use.lever": "Перевести стрілку",
+ "act.use.watertower": "Набрати води",
+ "act.use.lamp": "Поставити лампу",
  "act.turn": "Перегорнути квиток",
  "act.tag": "Прочитати бирку",
  "act.revive": "Тримай, щоб підняти",
@@ -45,5 +48,6 @@
  "act.crank": "Крутити",
  "act.fit": "Поставити рукоять",
  "act.mend": "Полагодити рукоять",
- "ui.radio.controller": "Контролер"
+ "ui.radio.controller": "Контролер",
+ "act.nailgun": "Зібрати цвяхомет"
 }

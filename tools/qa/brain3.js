@@ -43,7 +43,7 @@
     if ((w = q('lamp'))) {
       if (w.step === 0) { if (!walk(1)) return; const e = find('spare_lamp'); if (e && first) use(e, 0.3); else press(false); return; }
       way = way === 1 ? 0 : way; if (!count('spare_lamp')) { home(2, 0, 0.5, 0.5); return; }
-      const e = find('lamp', (x) => x.frame === 2 && x.z > 0); if (e && home(2, 0, 1.6, 0.4)) { k.aim([e.wx, e.wy, e.wz]); act({ do: Do.use, id: e.id }, 1.5); } return;
+      const e = find('lamp', (x) => x.frame === 2 && x.z > 0); if (e && home(2, -0.1, 0.35, 0.3)) { const f = s.frames[2], c = Math.cos(f.yaw), n = Math.sin(f.yaw); k.aim([f.x - 1.025 * c, f.y + 2.55, f.z + 1.025 * n]); act({ do: Do.use, id: e.id }, 1.5); } return;
     }
     if (q('sit')) {
       if (h.frame !== 2) { home(2, 0, 1.2, 0.5); return; }

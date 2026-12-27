@@ -33,7 +33,9 @@ const load = (): Promise<Model | null> => made ??= (async () => {
   return { root: like.root, clips: own.clips, batch: null, info: { ...like.info, ...own.info } };
 })();
 /** Вещь светлая, её видно через всю комнату: у этой копии свой материал. Остальные такие же вещи в игре остаются как были. */
-function bright(o: Object3D): void { o.traverse((n) => { const m = n as Mesh; if (!m.isMesh) return; const src = m.material as MeshStandardMaterial, c = src.clone(); c.onBeforeCompile = src.onBeforeCompile; c.customProgramCacheKey = src.customProgramCacheKey; c.color.multiplyScalar(2.8); c.emissive.setRGB(0.095, 0.068, 0.034); m.material = c; }); }
+/** Свечение и цвет подобраны под половину в руке у vira (src/vira/paint.py): при передаче тон не прыгает. Меняешь тут — меняй и там. */
+const GLOW = [0.2, 0.16, 0.08] as const;
+function bright(o: Object3D): void { o.traverse((n) => { const m = n as Mesh; if (!m.isMesh) return; const src = m.material as MeshStandardMaterial, c = src.clone(); c.onBeforeCompile = src.onBeforeCompile; c.customProgramCacheKey = src.customProgramCacheKey; c.color.multiplyScalar(2.8); c.emissive.setRGB(...GLOW); m.material = c; }); }
 interface Card { bone: string; at: [number, number, number]; turn: [number, number, number, number] }
 
 export class Loner extends Actor {
@@ -48,7 +50,7 @@ export class Loner extends Actor {
     const p = getFx().particles, r = (k: number): number => (p.rnd() * 2 - 1) * k; this.drops = Math.min(3, this.drops + dt * DRIPS * p.rnd() * 2);
     for (; this.drops >= 1; this.drops--) {
       const n = WET[Math.floor(p.rnd() * WET.length)]!, b = this.socket(n); if (!b) return; v.set(r(0.06), n === 'hand_l' ? -0.04 : -0.22, r(0.03)); b.localToWorld(v); const floor = this.root.getWorldPosition(at).y + shared.uOrigin.value.y; v.add(shared.uOrigin.value);
-      p.spawn('glint', v.x, v.y, v.z, r(0.05), -0.1, r(0.05), 1.5, 0.8, floor + 0.01, p.frameOf(v));
+      p.spawn('drip', v.x, v.y, v.z, r(0.03), -0.1, r(0.03), 1, 1, floor + 0.01, p.frameOf(v));
     }
   }
   /** Он не тает: уходит из кадра целым. */

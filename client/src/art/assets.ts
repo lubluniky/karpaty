@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Batch } from './batch.ts';
 import { ktx2 } from '../engine/textures.ts';
-import { Keep } from './keep.ts';
+import { assetsOf, Flight, Keep, type Asset } from './keep.ts';
 import { surfaceMaterial, surfaceSet, type SurfaceSet } from './surface.ts';
 
 export interface Model { root: Group; clips: AnimationClip[]; info: ModelInfo; batch: Batch | null }
@@ -31,7 +31,10 @@ export function initAssets(r: WebGLRenderer, at: string): void {
   base = at; anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy());
   ktx = ktx2(r); gltf = new GLTFLoader().setKTX2Loader(ktx as never).setMeshoptDecoder(MeshoptDecoder);
 }
-const once = <T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Promise<T> => { let p = m.get(k); if (!p) m.set(k, p = f()); return p; };
+const flight = new Flight();
+const once = <T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Promise<T> => { let p = m.get(k); if (!p) m.set(k, p = flight.add(f())); return p; };
+/** Все начатые модели и картинки приехали. Не успели за ms — false, и ждать дальше не надо. */
+export const arrived = (ms: number): Promise<boolean> => flight.landed(ms);
 const need = <T>(x: T | null): T => { if (!x) throw new Error('art: сначала initArt'); return x; };
 const json = async <T>(url: string): Promise<T | null> => { const r = await fetch(url); return r.ok && /json/.test(r.headers.get('content-type') ?? 'json') ? await r.json() as T : null; };
 
@@ -84,11 +87,17 @@ export const model = (id: string): Promise<Model | null> => once(models, id, asy
     // Вещи клонируются и прячут части по одной (lvl.*, whole/broken): им общий вызов не нужен.
     if (!id.startsWith('props/')) batch = Batch.of(root, surf);
   } else {
-    const sh = typeof info.sheet === 'string' ? await sheet(info.sheet) : null;
-    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.castShadow = info.shadow !== false; m.receiveShadow = true; if (sh && !(m.material as MeshStandardMaterial).name.startsWith('glow')) m.material = m.geometry.hasAttribute('color') ? sh.tint : sh.plain; });
+    const sh = typeof info.sheet === 'string' ? await sheet(info.sheet) : null, gain = Number(info.gain ?? 1), tint = sh && gain !== 1 ? sh.tint.clone() : sh?.tint; if (tint && gain !== 1) tint.color.setScalar(gain); // gain: цвет вершин в файле поделён на него, поэтому днища бывают светлее самого листа
+    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.castShadow = info.shadow !== false; m.receiveShadow = true; if (sh && !(m.material as MeshStandardMaterial).name.startsWith('glow')) m.material = m.geometry.hasAttribute('color') ? tint! : sh.plain; });
   }
-  return { root, clips: g.animations, info, batch };
+  const out = { root, clips: g.animations, info, batch }; here.set(id, out); return out;
 });
+const here = new Map<string, Model>();
+/** Снять с видеокарты модели, на которые в этой главе никто не посмотрит. В памяти они остаются и зальются сами, если понадобятся. Общее с остальными не трогаем. */
+export function rest(asleep: (id: string) => boolean): void {
+  const used = new Set<Asset>(), off = new Set<Asset>(); for (const [id, m] of here) assetsOf(m.root, asleep(id) ? off : used);
+  for (const x of off) if (!used.has(x)) x.dispose();
+}
 /** gltfpack иногда вешает сетку на безымянного потомка: имя берём с ближайшего названного родителя. */
 export function named(o: Object3D): string { let p: Object3D | null = o; while (p && !/^(mv|glass|glow|static|roof)/.test(p.name)) p = p.parent; return p?.name ?? ''; }
 /** Лампочки одного рода делят материал: glow.lamp.1 и glow.lamp.2 мигают вместе, glow.dials отдельно. */

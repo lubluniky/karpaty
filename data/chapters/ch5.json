@@ -1,6 +1,6 @@
 {
   "chapter": 5,
-  "draft": true,
+  "draft": false,
   "name": "Кінцева",
   "track": { "len": 2600, "start": 200, "stops": [
     { "id": "terminal", "s": 200, "pocket": 45 },

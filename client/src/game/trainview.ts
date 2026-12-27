@@ -56,7 +56,7 @@ export class Rolling {
       const in0 = car(f)!, win = in0.windows ?? [];
       if (win.length && f > 1) { const panes = panesOf(win), r = in0.rooms.find((q) => q.roofed && q.z[1] - q.z[0] > 1.5)!, gl = createGlass({ panes, min: new Vector3(r.x[0], in0.floor, r.z[0]), max: new Vector3(r.x[1], in0.roof, r.z[1]), quality: engine.quality, mirror: f === 2 }); gl.dirt = 0.55; gl.steam = 0.12; g.add(gl.root); this.glass.push({ f, g: gl, panes }); this.boards.set(f, new Boards(g, art.createProp('shutter'), panes.map((p) => [p.id, boardAt(p.x, p.y, p.z)] as const))); }
       // Внутри своя погода: ни луны, ни тумана.
-      const d = car(f)!; for (const r of d.rooms) if (r.roofed && r.z[1] - r.z[0] > 1.5) { const q: Room = { object: g, min: new Vector3(-d.half, d.floor - 0.1, r.z[0] - 0.08), max: new Vector3(d.half, d.roof, r.z[1] + 0.08), sky: new Color(f === 1 ? '#5a3a24' : '#6b5038'), ground: new Color('#1d130c'), power: f === 1 ? 0.16 : 0.25, glow: engine.glow(d.id) }; const row = win.filter((o) => o.x < 0).sort((a, b) => a.z - b.z), one = row[0]; if (one) q.windows = { y: one.y, h: one.h, w: one.w, z: one.z, step: row[1] ? row[1].z - one.z : 1, n: row.length }; this.rooms.push(q); engine.room(q); const w = this.glass.find((x) => x.f === f); if (w) this.saloons.set(f, new Saloon(engine, art, f, d, g, u!, q, w.g, w.panes)); }
+      const d = car(f)!; for (const r of d.rooms) if (r.roofed && r.z[1] - r.z[0] > 1.5) { const q: Room = { object: g, min: new Vector3(-d.half, d.floor - 0.1, r.z[0] - 0.08), max: new Vector3(d.half, d.roof, r.z[1] + 0.08), sky: new Color('#6b5038'), ground: new Color('#1d130c'), power: f === 1 ? 1.4 : 0.25, fire: f === 1 ? 1 : 0, glow: engine.glow(d.id) }; const row = win.filter((o) => o.x < 0).sort((a, b) => a.z - b.z), one = row[0]; if (one) q.windows = { y: one.y, h: one.h, w: one.w, z: one.z, step: row[1] ? row[1].z - one.z : 1, n: row.length }; this.rooms.push(q); engine.room(q); const w = this.glass.find((x) => x.f === f); if (w) this.saloons.set(f, new Saloon(engine, art, f, d, g, u!, q, w.g, w.panes)); }
     }
     engine.add(this.parts);
   }
@@ -99,8 +99,12 @@ export class Rolling {
   }
   /** Кто и что появится в вагонах потом: стекло кабины сразу на место, гости — на сцену репетиции. Звать, когда модели уже приехали. */
   stage(to: Object3D): void { this.front(); for (const w of this.saloons.values()) to.add(...w.cast()); }
-  /** Снять отражения вагонов. Один раз, под экраном загрузки: в кадре это заметная остановка. */
-  shoot(): void { for (const w of this.saloons.values()) w.shoot(); this.shootFront?.(); }
+  /** Снять отражения вагонов под экраном загрузки или потери видеокарты: в кадре это заметная остановка. Видеокарта ответила ошибкой — отражение вышло бы пустым до конца игры, снимаем ещё, всего до трёх раз. */
+  shoot(left = 2): void {
+    const g = this.engine.renderer.getContext(), wrong = (): boolean => { let n = 0; while (n < 8 && g.getError()) n++; return n > 0; }; wrong();
+    for (const w of this.saloons.values()) w.shoot(); this.shootFront?.();
+    if (wrong() && !g.isContextLost()) { console.warn(`отражения вагонов не сняты: ошибка видеокарты, осталось попыток ${left}`); if (left) setTimeout(() => { if (!g.isContextLost()) this.shoot(left - 1); }, 700); }
+  }
   /** Лампа вагона f: яркость 0–1 ведёт и карту света, и отражения. */
   lamp(f: number, no: number, k: number): void { this.view.setLamp(f - 1, no, k); this.saloons.get(f)?.lamp(no, k); }
   /** Окно вагона f рядом с точкой: разбито, заколочено; wear — насколько щит уже расшатан, 0–1. Щит ставим изнутри, модель смотрит +Z в салон. */
@@ -114,6 +118,8 @@ export class Rolling {
     let ok = false; for (const w of this.glass) if (!ok && w.f === f) for (const p of w.panes) if (!ok && Math.abs(p.x - x) < 0.4 && Math.abs(p.z - z) < 0.4) ok = this.boards.get(f)?.nail(p.id, to) ?? false;
     if (!ok) to.set(x, y, z); const g = this.groups[f]; return g ? g.localToWorld(to) : to;
   }
+  /** Иней на окнах вагона f, 0–1: 1 паровоз (лобовые), 2 вагон, 3 мастерская. Можно звать каждый кадр; now — сразу, без нарастания; id — одно окно. */
+  frost(f: number, power: number, now = false, id: string | null = null): void { for (const w of this.glass) if (w.f === f) w.g.frost(id, power, now); }
   /** Ладонь или дыхание на стекле: точка в сцене. */
   palm(at: Vector3, turn = 0): void { for (const w of this.glass) if (w.g.palm(at, turn)) return; }
   dispose(): void { this.engine.remove(this.parts); if (this.gate) { this.gate.geometry.dispose(); (this.gate.material as Material).dispose(); this.gate = null; } for (const w of this.saloons.values()) w.dispose(); for (const v of this.boards.values()) v.dispose(); this.boards.clear(); for (const w of this.glass) { w.g.root.removeFromParent(); (w.g as { dispose?: () => void }).dispose?.(); } for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }

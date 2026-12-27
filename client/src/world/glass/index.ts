@@ -48,6 +48,8 @@ export interface Glass extends System {
   crack(id: string, power: number): void;
   /** Щит снаружи 0–1: улицы и дождя не видно. */
   shut(id: string, power: number): void;
+  /** Иней 0–1: растёт от рамы, середина чистая и при 1. Сам нарастает за 40 с и тает за 12 с, now — сразу. id null — все окна. */
+  frost(id: string | null, power: number, now?: boolean): void;
   /** Провели пальцем: точка в мире (координаты сцены). Соседние касания соединяются. false — до стекла далеко. */
   touch(at: Vector3, radius?: number): boolean;
   /** Отпечаток ладони, turn — поворот в радианах. */
@@ -137,12 +139,12 @@ export function createGlass(o: GlassOptions): Glass {
   geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('aT', new BufferAttribute(aT, 3)); geo.setAttribute('aN', new BufferAttribute(aN, 3)); geo.setAttribute('aPane', new BufferAttribute(aP, 4)); geo.setAttribute('aId', new BufferAttribute(aId, 1)); geo.setIndex(index);
 
   const ink = new Uint8Array(N * N * 2), mask = new DataTexture(ink, N, N, RGFormat); mask.minFilter = mask.magFilter = LinearFilter; mask.wrapS = mask.wrapT = ClampToEdgeWrapping; mask.needsUpdate = true;
-  const live = new Uint8Array(PANES);
+  const live = new Uint8Array(PANES), cold = new Float32Array(PANES);
   const blank = new WebGLCubeRenderTarget(1), at = new Vector3().addVectors(o.min, o.max).multiplyScalar(0.5);
   let cube: WebGLCubeRenderTarget | null = null, snap: WebGLRenderTarget | null = null, eye: PerspectiveCamera | null = null;
   const u = {
     ...UniformsUtils.clone(UniformsLib.lights), ...fogUniforms(), uTime: shared.uTime, uFogLow: shared.uFogLow, uFogHigh: shared.uFogHigh, uMoon: shared.uMoon, uFlash: shared.uFlash, uMoonC: { value: new Color('#8ea6c4').multiplyScalar(0.6) },
-    uPane: { value: own }, uRain: { value: 0 }, uSteam: { value: 0 }, uDirt: { value: 0 }, uFast: { value: 0 }, uInside: { value: 1 }, uMirror: { value: 1 }, uVeil: { value: 0 },
+    uPane: { value: own }, uFrost: { value: new Float32Array(PANES) }, uRain: { value: 0 }, uSteam: { value: 0 }, uDirt: { value: 0 }, uFast: { value: 0 }, uInside: { value: 1 }, uMirror: { value: 1 }, uVeil: { value: 0 },
     uRun: { value: [0, 0] }, uFlow: { value: [new Vector4(0, -1, 0, -1), new Vector4(0, -1, 0, -1)] }, uTurn: { value: new Vector4(1, 1, 0, 0) },
     uBoxMin: { value: o.min.clone() }, uBoxMax: { value: o.max.clone() }, uAt: { value: at.clone() }, uEnv: { value: blank.texture },
     uTile: { value: maps.tile }, uCrack: { value: maps.crack }, uMask: { value: mask }, uSnap: { value: null as WebGLRenderTarget['texture'] | null }, uSnapM: { value: new Matrix4() }, uSnapOn: { value: 0 },
@@ -185,6 +187,7 @@ export function createGlass(o: GlassOptions): Glass {
     root, rain: 0, speed: 0, steam: 0.25, inside: 1, mirrored: 1, veil: 0, dirt: 0.4,
     crack(id, k) { const i = panes.findIndex((p) => p.id === id); if (i >= 0) own[i]!.x = k; },
     shut(id, k) { const i = panes.findIndex((p) => p.id === id); if (i >= 0) own[i]!.y = k; },
+    frost(id, k, now = false) { k = Math.min(1, Math.max(0, k)); for (let i = 0; i < n; i++) if (id === null || panes[i]!.id === id) { cold[i] = k; if (now) u.uFrost.value[i] = k; } },
     touch(p, r = 0.012) {
       const i = hit(p); if (i < 0) { last.pane = -1; return false; }
       const near = last.pane === i && clock - last.t < 0.2, ax = near ? last.x : v.x, ay = near ? last.y : v.y, bx = v.x, by = v.y;
@@ -234,7 +237,8 @@ export function createGlass(o: GlassOptions): Glass {
     },
     setQuality(q) { const low = q === 'low'; if (low === (mat.defines.LOW !== undefined)) return; if (low) mat.defines.LOW = ''; else delete mat.defines.LOW; mat.needsUpdate = true; },
     update(dt) {
-      clock += dt; const s = Math.abs(self.speed), wet = self.rain;
+      clock += dt; const s = Math.abs(self.speed), wet = self.rain, ice = u.uFrost.value;
+      for (let i = 0; i < n; i++) if (ice[i] !== cold[i]) ice[i] = ice[i]! < cold[i]! ? Math.min(cold[i]!, ice[i]! + dt / 40) : Math.max(cold[i]!, ice[i]! - dt / 12);
       u.uRain.value = wet; u.uFast.value = Math.min(1, s / 13); u.uSteam.value = self.steam; u.uDirt.value = self.dirt; u.uInside.value = self.inside; u.uMirror.value = self.mirrored; u.uVeil.value = self.veil;
       // Дождя нет — остались капли и сухие следы, никуда не бегут.
       const go = Math.min(1, Math.max(0, (wet - 0.3) / 0.3)) * dt; u.uRun.value[0]! += go * (0.02 + 0.05 * wet + 0.03 * s); u.uRun.value[1]! += go * (0.02 + 0.05 * wet + 0.025 * s);

@@ -20,11 +20,17 @@ export interface Fx { burst(kind: string, pos: Vector3, dir?: Vector3): void }
 export interface Art {
   initArt(o: { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }): void | Promise<void>;
   preloadArt(kinds: string[], step?: (done: number, all: number) => void): Promise<unknown>;
+  /** Дождаться начатых моделей, но не дольше ms. */
+  arrived?(ms: number): Promise<boolean>;
+  /** Снять с видеокарты тех, кто ушёл с прошлой главой. */
+  rest?(gone: readonly string[], need: readonly string[]): void;
   createTrain(): TrainView;
   /** Рукав того же цвета, что своя куртка. */
   createHands(jacket?: 'mustard' | 'navy'): HandsView;
   /** Куртка и фигура выбираются порознь. */
   createPartner(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView;
+  /** Мавка: напарник спереди, со спины сквозь неё виден мир. Нет её модели — обычный напарник. */
+  createMavka?(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView & MonsterView;
   createMonster(kind: string): MonsterView;
   createProp(kind: string, variant?: number): PropView;
   /** Вещь такой, какой её держат перед глазами. Нужна заранее, для прогрева. */
@@ -42,6 +48,10 @@ export interface Audio {
   listener(x: number, y: number, z: number, yaw: number): void;
   play(name: string, pos?: Vector3, volume?: number): void;
   scene(name: string, amount?: number): void;
+  /** Реплики и звуки главы в память, чужие главы — вон. */
+  preload?(chapter: number): Promise<void>;
+  /** Второй ритм колёс за хвостом: место и метры до него. null — никого. */
+  chase?(pos: { x: number; y: number; z: number } | null, metres?: number): void;
   /** Дыхание Порожняка: phase 0–1, сначала выдох. null — его нет. */
   breath?(pos: { x: number; y: number; z: number } | null, phase: number): void;
   /** Где паровоз и как идёт, доли 0–1: выхлоп и топка звучат со своего места. */
