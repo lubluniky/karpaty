@@ -77,7 +77,7 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
     return buildWorld(fakeWorld());
   });
   earlyWorld?.catch(() => undefined);
-  ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS).filter((k) => !BARE.has(k)), 'shutter']); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
+  ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS).filter((k) => !BARE.has(k)), 'shutter'], (k, n) => ui.loading(0.15 + 0.35 * k / n)); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
   // Касания ловит вся страница: кнопки рисует интерфейс поверх холста.
   const input = createInput(document.body), app: App = { engine, net, ui, world: null, game: null as unknown as Game };
   game = app.game = new Game({ engine, net, ui, input, art, audio, bot: o.bot }); game.settings(ui.settings);

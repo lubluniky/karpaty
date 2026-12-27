@@ -19,7 +19,7 @@ export interface PropView { root: Object3D; setLevel(v: number): void; setDamage
 export interface Fx { burst(kind: string, pos: Vector3, dir?: Vector3): void }
 export interface Art {
   initArt(o: { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }): void | Promise<void>;
-  preloadArt(kinds: string[]): Promise<unknown>;
+  preloadArt(kinds: string[], step?: (done: number, all: number) => void): Promise<unknown>;
   createTrain(): TrainView;
   /** Рукав того же цвета, что своя куртка. */
   createHands(jacket?: 'mustard' | 'navy'): HandsView;
