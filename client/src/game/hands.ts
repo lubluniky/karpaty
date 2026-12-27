@@ -1,5 +1,5 @@
 /** Руки: отставание от взгляда, шаг, дыхание, смена предмета. Свой угол 50° и глубину даёт движок (engine.hold), координаты — в осях камеры. */
-import { Object3D, type Mesh } from 'three';
+import { Object3D, type Mesh, type MeshStandardMaterial } from 'three';
 import type { Engine } from '../engine/types.ts';
 import { Anim } from '../net/proto.gen.ts';
 import type { Art, HandsView } from './art.ts';
@@ -11,9 +11,21 @@ import { clamp, ease } from './math.ts';
 const ONCE: Record<number, number> = { [Anim.chop]: 0.62, [Anim.attack]: 0.62, [Anim.pull]: 0.8, [Anim.stoke]: 1.1, [Anim.gather]: 0.7 };
 /** Делается пустой рукой: вещь на это время убираем. С дровами топку кормят дровами. */
 const BARE = new Set<number>([Anim.pull, Anim.gather, Anim.stoke]);
+/** Место вещи в покое, м в осях камеры: iPad x, y, телефон x, y. Подобрано по снимкам tools/qa/hands.mjs: вещь видна, кнопки свободны, середина экрана пустая. */
+const SEAT: Record<string, readonly number[]> = {
+  axe: [0, -0.045, -0.03, -0.04], flashlight: [0, 0, -0.08, 0], ticket_left: [-0.04, 0, -0.06, 0], ticket_right: [0.03, 0, 0.04, 0], wood: [-0.03, 0.03, 0, 0.03], bandage: [-0.05, 0.03, -0.08, 0.03],
+  saw: [0.03, 0.01, 0.04, 0.01], lantern: [0, 0.06, -0.08, 0.06], tin: [-0.05, 0.02, -0.09, 0.02], flare: [-0.05, -0.03, -0.06, -0.05], crowbar: [-0.06, 0, -0.03, 0],
+}, NONE = [0, 0, 0, 0] as const;
+
+/** Билет читают вслух, а лампы обычно за ним: картон чуть просвечивает, иначе лицо чёрное. Материал свой, чтобы не засветить соседей по набору. */
+const paper = (o: Object3D): void => {
+  const m = o as Mesh, src = m.material as MeshStandardMaterial | undefined; if (!m.isMesh || !src?.isMeshStandardMaterial || m.userData.paper) return; m.userData.paper = true;
+  const c = src.clone(); c.defines = { ...src.defines }; c.onBeforeCompile = src.onBeforeCompile; c.customProgramCacheKey = src.customProgramCacheKey; c.emissiveMap = c.map; c.emissive.set(0xffffff); c.emissiveIntensity = 0.16; m.material = c;
+};
 
 type Jacket = 'mustard' | 'navy';
 export class Hands {
+  /** Кнопки слева: вещь к ним не двигаем. */ lefty = false;
   view: HandsView; private jacket: Jacket = 'mustard'; private meshes = 0; private count = 0; private readonly tally = (o: Object3D) => { if ((o as Mesh).isMesh) this.count++; }; private until = 0; private bare = false; private readonly rig = new Object3D(); private item: string | null | undefined; private down = 1; private next: string | null = null; private anim = -1; private run = 0; private busy = 0;
   constructor(private readonly engine: Engine, private readonly art: Art) { this.view = art.createHands(this.jacket); this.rig.rotation.order = 'YXZ'; this.rig.add(this.view.root); engine.hold(this.rig); }
   set(item: string | null): void { this.next = item; }
@@ -31,12 +43,12 @@ export class Hands {
       this.anim = seq; this.until = ONCE[a] ?? 0; const bare = BARE.has(a) && !!this.item && !(a === Anim.stoke && this.item === 'wood');
       if (bare !== this.bare) { this.bare = bare; this.view.setItem(bare ? null : this.item); } this.view.setState(a === Anim.crouch ? Anim.walk : a, h.speed);
     }
-    // Билет держим на виду: его читают вслух. В покое руки внизу и по краям: середина экрана — для того, кто стоит между елями. Вверх идут только на дело.
-    const act = (h.busy || this.until > 0) && h.hop < 0; this.busy += ((act ? 1 : 0) - this.busy) * ease(act ? 22 : 5, dt); const paper = this.item?.startsWith('ticket') ?? false, low = paper ? -0.9 : 1 - this.busy, wide = this.engine.camera.aspect > 1.9 ? 1 : 0;
-    this.view.update(dt); this.count = 0; this.rig.traverse(this.tally); if (this.count !== this.meshes) { this.meshes = this.count; this.engine.hold(this.rig); } // модель и вещь приезжают позже: им тоже нужен угол рук, и тени от них быть не должно
+    // Клипы montage сняты для середины экрана. В покое вещь уходит на своё место из SEAT, на дело рука возвращается туда, где её снимали.
+    const act = (h.busy || this.until > 0) && h.hop < 0; this.busy += ((act ? 1 : 0) - this.busy) * ease(act ? 22 : 5, dt); const low = 1 - this.busy, seat = SEAT[this.item ?? ''] ?? NONE, k = this.engine.camera.aspect > 1.9 ? 2 : 0;
+    this.view.update(dt); this.count = 0; this.rig.traverse(this.tally); if (this.count !== this.meshes) { this.meshes = this.count; this.engine.hold(this.rig); if (this.item?.startsWith('ticket')) this.rig.getObjectByName(this.item)?.traverse(paper); } // модель и вещь приезжают позже: им тоже нужен угол рук, и тени от них быть не должно
     const s = eyes.sway, p = eyes.phase; this.run += ((h.speed > 4.4 ? 1 : 0) - this.run) * ease(6, dt);
-    this.rig.position.set(low * (0.05 + wide * 0.05) + Math.sin(p) * 0.011 * s + eyes.lagYaw * 0.12, low * (-0.055 - wide * 0.03) - Math.abs(Math.cos(p)) * 0.014 * s - this.down * 0.42 - h.thud * 0.05 + Math.sin(this.engine.time * 1.7) * 0.003, 0.01 * s);
-    this.rig.rotation.set(-eyes.lagPitch * 0.8 - this.down * 0.5 - this.run * 0.16, -eyes.lagYaw * 0.9, clamp(eyes.lagYaw * 0.7, -0.08, 0.08) + this.run * 0.08);
+    this.rig.position.set(low * (this.lefty ? Math.max(0, seat[k]!) : seat[k]!) + Math.sin(p) * 0.011 * s + eyes.lagYaw * 0.12, low * seat[k + 1]! - Math.abs(Math.cos(p)) * 0.014 * s - this.down * 0.42 - h.thud * 0.05 + Math.sin(this.engine.time * 1.7) * 0.003, 0.01 * s);
+    this.rig.rotation.set(-eyes.lagPitch * 0.8 - this.down * 0.5 - this.run * 0.07, -eyes.lagYaw * 0.9, clamp(eyes.lagYaw * 0.7, -0.08, 0.08) + this.run * 0.08);
   }
   dispose(): void { this.engine.drop(this.rig); this.view.dispose(); }
 }

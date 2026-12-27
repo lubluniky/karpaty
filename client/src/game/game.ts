@@ -65,7 +65,7 @@ export class Game implements System {
   setWorld(w: World | null): void {
     this.breath.into((w as Skies | null)?.air ?? null); this.sky = -1;
     this.world = w; this.feedback.world = w; if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
-  settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = s.leftHanded; }
+  settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = this.hands.lefty = s.leftHanded; }
 
   update(dt: number, e: Engine): void {
     const { net, ui, input, audio } = this.q, w = this.world, s = net.state, h = this.hero;
