@@ -1,0 +1,27 @@
+{
+  "campfire":  { "chapter": 1, "build": "campfire", "needs": { "wood": 4, "stone": 2 }, "time": 1.2 },
+  "torch":     { "chapter": 1, "item": "torch", "n": 1, "needs": { "wood": 1, "birchbark": 1 }, "time": 0.6 },
+  "axe":       { "chapter": 1, "item": "axe", "n": 1, "needs": { "wood": 2, "stone": 2 }, "time": 1 },
+  "spear":     { "chapter": 1, "item": "spear", "n": 1, "needs": { "wood": 4, "stone": 1 }, "time": 1 },
+  "wall":      { "chapter": 1, "build": "wall", "needs": { "wood": 4 }, "time": 0.8 },
+  "spikes":    { "chapter": 1, "build": "spikes", "needs": { "wood": 3 }, "time": 0.8 },
+  "stew":      { "chapter": 1, "item": "stew", "n": 1, "needs": { "berry": 3, "mushroom": 1 }, "near": "campfire", "time": 1.5 },
+  "crate":     { "chapter": 1, "build": "crate", "needs": { "wood": 6 }, "time": 1 },
+
+  "rope":      { "chapter": 2, "item": "rope", "n": 1, "needs": { "fiber": 3 }, "time": 0.6 },
+  "pickaxe":   { "chapter": 2, "item": "pickaxe", "n": 1, "needs": { "wood": 3, "stone": 4, "rope": 1 }, "time": 1 },
+  "bow":       { "chapter": 2, "item": "bow", "n": 1, "needs": { "wood": 4, "rope": 2 }, "time": 1.2 },
+  "arrow":     { "chapter": 2, "item": "arrow", "n": 6, "needs": { "wood": 1, "stone": 1 }, "time": 0.6 },
+  "brazier":   { "chapter": 2, "build": "brazier", "needs": { "stone": 4, "resin": 1 }, "time": 1 },
+  "snare":     { "chapter": 2, "build": "snare", "needs": { "rope": 2, "wood": 2 }, "time": 1 },
+
+  "bridge":    { "chapter": 3, "build": "bridge", "needs": { "wood": 6, "rope": 1 }, "time": 1.5 },
+  "boat":      { "chapter": 3, "build": "boat", "needs": { "wood": 10, "rope": 3, "resin": 2 }, "time": 2 },
+  "oil":       { "chapter": 3, "item": "oil", "n": 1, "needs": { "resin": 1, "moss": 1 }, "near": "campfire", "time": 1 },
+  "potion_heal":  { "chapter": 3, "item": "potion_heal", "n": 1, "needs": { "moss": 2, "berry": 2 }, "near": "campfire", "time": 1.5 },
+  "potion_flame": { "chapter": 3, "item": "potion_flame", "n": 1, "needs": { "glowcap": 2, "resin": 1 }, "near": "campfire", "time": 1.5 },
+
+  "coat":      { "chapter": 4, "item": "coat", "n": 1, "needs": { "fur": 4, "rope": 1 }, "time": 1.5 },
+  "tea":       { "chapter": 4, "item": "tea", "n": 2, "needs": { "berry": 2, "moss": 1 }, "near": "campfire", "time": 1 },
+  "tent":      { "chapter": 4, "build": "tent", "needs": { "wood": 6, "fur": 3 }, "time": 1.5 }
+}

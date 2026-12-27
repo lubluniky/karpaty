@@ -21,9 +21,8 @@ export interface Engine {
   remove(s: System): void;
   light(l: PointLight): void;
   unlight(l: PointLight): void;
-  /** Куда смотрит камера и насколько трясётся. */
-  follow(target: Vector3): void;
-  shake(power: number): void;
+  /** Центр внимания: вокруг него тени, LOD и отбор света. Ставит игра, обычно это свой герой. Камерой владеет client/src/game. */
+  readonly focus: Vector3;
   readonly stats: { frame: number; js: number; calls: number; tris: number; dpr: number };
 }
 

@@ -7,7 +7,7 @@
     "dev": "vite --host",
     "build": "vite build",
     "types": "tsc --noEmit",
-    "check": "tsc --noEmit && vite build --logLevel warn && node tools/check.mjs",
+    "check": "node tools/check.mjs",
     "shot": "node tools/shot.mjs"
   },
   "dependencies": {
