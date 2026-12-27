@@ -40,9 +40,10 @@ void main(){
   float a = smoothstep(.8 + uSnow * .6, 2.4 + uSnow, dist) * smoothstep(.5, .36, length((p.xz - c.xz) / uBox.xz));
   vec3 side, along;
   if (splash > .5) {
-    p.y = g.r + .03; float s = (.012 + .035 * ph); side = normalize(vec3(to.z, 0., -to.x)) * s; along = vec3(0., s * .75, 0.); p.y += s * .6; a *= (1. - ph) * .3 * (g.g > 0. ? .4 : 1.);
+    p.y = g.r + .03; float s = (.012 + .035 * ph); side = normalize(vec3(to.z, 0., -to.x)) * s; along = normalize(vec3(to.x, 0., to.z)) * s; a *= (1. - ph) * .3 * (g.g > 0. ? .4 : 1.);
   } else if (uSnow < .5) {
-    side = normalize(cross(uVel, to)) * max(.0045, dist * uPx * .55); along = uVel * mix(.011, .02, aR.w); a *= .42;
+    /* ближе метра капли нет, вблизи она тонкая и прозрачная: иначе у глаз висит белая палка */
+    side = normalize(cross(uVel, to)) * max(.0014, dist * uPx * .5); along = uVel * mix(.006, .012, aR.w); a *= .4 * smoothstep(1., 4.5, dist);
   } else {
     float s = mix(.006, .017, aR.w * aR.w); s = max(s, dist * uPx * .8);
     vec3 v = uVel - to * dot(uVel, to); float sp = length(v); v = sp > .01 ? v / sp : vec3(0., 1., 0.);
@@ -51,7 +52,7 @@ void main(){
   if (splash < .5 && p.y < g.r) a = 0.;
   vQ = position.xy * 2.; vec3 w = p + side * vQ.x + along * vQ.y;
   vec3 view = -to; float m = pow(max(dot(view, uMoon.xyz), 0.), 3.);
-  vec3 lit = uFogA * (uSnow > .5 ? 3.2 : 2.6) + uMoonColor * uMoon.w * (uSnow > .5 ? .2 + .35 * m : .12 + .5 * m) + vec3(.6, .8, .9) * uFlash + beamAt(p) * (uSnow > .5 ? .05 : .035);
+  vec3 lit = uFogA * (uSnow > .5 ? 3.2 : 2.2) + uMoonColor * uMoon.w * (uSnow > .5 ? .2 + .35 * m : .12 + .5 * m) + vec3(.6, .8, .9) * uFlash + min(beamAt(p) * (uSnow > .5 ? .05 : .045), vec3(uSnow > .5 ? 1.6 : 1.1));
   if (a > .004) a *= outside(p);
   vC = vec4(lit, a);
   gl_Position = a < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(w, 1.);
@@ -60,7 +61,7 @@ const FALL_F = /* glsl */ `
 uniform float uSnow; varying vec2 vQ; varying vec4 vC; varying float vSplash;
 void main(){
   float a, r2 = dot(vQ, vQ);
-  if (vSplash > .5) { float r = sqrt(r2); a = smoothstep(.35, .8, r) * smoothstep(1., .85, r) * step(-.35, vQ.y); }
+  if (vSplash > .5) { float r = sqrt(r2); a = smoothstep(.35, .8, r) * smoothstep(1., .85, r); }
   else if (uSnow > .5) a = max(0., 1. - r2); else a = (1. - abs(vQ.x)) * (1. - vQ.y * vQ.y);
   gl_FragColor = vec4(vC.rgb, vC.a * a);
   #include <tonemapping_fragment>
