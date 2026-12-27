@@ -7,18 +7,6 @@ import type { Builder, Design } from './build.ts';
 import { fbm, mix, noise, smooth } from './lib.ts';
 
 const band = (a: number, b: number, soft: number, s: number) => smooth(a - soft, a + soft, s) * (1 - smooth(b - soft, b + soft, s));
-type Hole = { at: 'n' | 's' | 'w' | 'e'; from: number; to: number; y0?: number; y1?: number };
-interface House { x0: number; z0: number; x1: number; z1: number; h: number; solid?: boolean; holes?: Hole[] }
-const win = (at: Hole['at'], from: number, to: number): Hole => ({ at, from, to, y0: 0.95, y1: 2.05 }), house = (x0: number, z0: number): House => ({ x0, z0, x1: x0 + 8, z1: z0 + 6, h: 3, solid: true });
-/** Дома двора. Линия стены проходит по x0, x1, z0, z1; n — дальняя по ходу сторона (z1), s — ближняя, e — +x. Проём без y0 — дверь. */
-export const HOUSES: Record<string, House> = {
-  canteen: { x0: 10.5, z0: 150.5, x1: 17.5, z1: 167.5, h: 3, holes: [{ at: 's', from: 13, to: 15 }, { at: 'n', from: 13, to: 15 }, win('n', 15.6, 17), win('n', 11, 12.4), ...[152, 155.4, 158.8, 162.2].flatMap((z) => [win('e', z, z + 2), win('w', z, z + 2)])] },
-  shed: { x0: 10.5, z0: 182.5, x1: 19.5, z1: 189.5, h: 3.2, holes: [{ at: 'w', from: 185, to: 187 }, { at: 'e', from: 185, to: 187 }] },
-  booth: { x0: 9.5, z0: 193.5, x1: 13.5, z1: 197.5, h: 2.6, holes: [{ at: 'w', from: 195, to: 197 }, win('e', 194.1, 195.4)] },
-  stack_a1: { x0: 26, z0: 184, x1: 31, z1: 187, h: 2.5, solid: true }, stack_a2: { x0: 34, z0: 184, x1: 39, z1: 187, h: 2.5, solid: true }, stack_b: { x0: 26, z0: 192, x1: 39, z1: 195, h: 2.5, solid: true },
-  house1: house(-28, 92), house2: house(-44, 112), house3: house(-27, 134), house4: house(-46, 150), house5: house(-30, 172), house6: house(26, 118),
-};
-const FLOOR = -0.95, T = 0.12;
 
 export const ch2: Design = {
   chapter: 2, seed: 334, length: 2600,
@@ -51,9 +39,9 @@ export const ch2: Design = {
   types: [['spruce', 0.27], ['deadwood', 0.16], ['stump', 0.3], ['logpile', 0.9], ['crate', 0.45], ['suitcase', 0], ['coalheap', 0.8], ['sapling', 0.12], ['fern', 0], ['rock', 0.72], ['log', 0.3], ['pole', 0.16], ['table', 0.5], ['scrap', 0.45], ['locker', 0.4]],
   points: {
     start: { s: 135.5, r: 2 }, lisova: { s: 150, r: 4 }, tunnel: { s: 2540, r: 4 }, stop1: { s: 150, r: 4 }, stop2: { s: 2540, r: 4 },
-    // Ворота и лебёдка. Рукоять-обломок лежит под лебёдкой.
-    gate: { s: 200.5, d: 0, r: 3, rail: true }, winch: { s: 199, d: 4.5, r: 1, yaw: 0 }, stub: { s: 198, d: 5.6, r: 1 }, lift_scheme: { s: 167.9, d: 12.7, r: 1 },
-    canteen_in: { s: 148.5, d: 14, r: 1 }, canteen_out: { s: 168.5, d: 14, r: 1 }, around: { s: 160, d: 21, r: 1 }, sink: { s: 165.5, d: 12, r: 1 }, plate1: { s: 153.9, d: 13.2, r: 1 }, plate2: { s: 157.9, d: 14.8, r: 1 }, place2: { s: 161.5, d: 13.2, r: 1 },
+    // Ворота и лебёдка. Обломок рукояти лежит на щебне у ворот: в траве у лебёдки его закрывал папоротник.
+    gate: { s: 200.5, d: 0, r: 3, rail: true }, winch: { s: 199, d: 4.5, r: 1, yaw: 0 }, stub: { s: 198.6, d: 2.9, r: 1 }, lift_scheme: { s: 167.9, d: 12.7, r: 1 },
+    canteen_in: { s: 148.5, d: 14, r: 1 }, canteen_out: { s: 168.5, d: 14, r: 1 }, around: { s: 160, d: 21, r: 1 }, sink: { s: 165.5, d: 12, r: 1 }, plate1: { s: 153.5, d: 12.5, r: 1 }, plate2: { s: 157.5, d: 15.5, r: 1 }, place2: { s: 161.5, d: 12.5, r: 1 },
     shed_in: { s: 186, d: 8.5, r: 1 }, shed_out: { s: 186, d: 21.5, r: 1 }, iron: { s: 186, d: 15, r: 3 },
     // Мавка. glimpse: первый показ; lure: зовёт меж штабелей; niche: спиной к стене будки.
     hide1: { s: 191.7, d: 17, r: 1 }, hide2: { s: 197.3, d: 36, r: 1 }, lure0: { s: 197, d: 24.2, r: 1 },
@@ -66,23 +54,12 @@ export const ch2: Design = {
     side_gate: { s: 185, d: 46, r: 1 }, back_lane: { s: 178, d: 34, r: 2 }, train_view: { s: 172, d: 22, r: 2 },
     ...Object.fromEntries([[100, -40], [118, -48], [136, -42], [160, -34], [184, -40], [96, 30], [110, 44], [134, 42], [146, 34], [168, 44]].map(([s, d], i) => [`spawn_passenger_${i + 1}`, { s: s!, d: d!, r: 3 }])),
   },
-  places: [],
+  // Стены, полы и заборы приходят из assets/world/places/<id>.json (forge/depot), лицо домов посёлка — к пути.
+  places: [
+    { id: 'lisova', s: 133, d: 0 }, { id: 'canteen', s: 159, d: 14 }, { id: 'shed', s: 186, d: 15 }, { id: 'booth', s: 195.5, d: 11.5 }, { id: 'yard', s: 189.5, d: 33 }, { id: 'sawmill', s: 173, d: 29 },
+    { id: 'house1', s: 95, d: -24 }, { id: 'house2', s: 115, d: -40 }, { id: 'house3', s: 137, d: -23 }, { id: 'house4', s: 153, d: -42 }, { id: 'house5', s: 175, d: -26 }, { id: 'house6', s: 121, d: 30, yaw: Math.PI },
+  ],
   things(b: Builder) {
-    const wall = (x0: number, z0: number, x1: number, z1: number, y0: number, y1: number) => { if (x1 - x0 > 0.01 && z1 - z0 > 0.01) b.walls.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, yaw: 0, y0: FLOOR + y0, y1: FLOOR + y1 }); };
-    for (const q of Object.values(HOUSES)) {
-      if (q.solid) { wall(q.x0, q.z0, q.x1, q.z1, -0.3, q.h); continue; }
-      for (const at of ['n', 's', 'w', 'e'] as const) {
-        const along = at === 'n' || at === 's', c = { n: q.z1, s: q.z0, w: q.x0, e: q.x1 }[at], end = along ? q.x1 : q.z1, put = (a: number, e: number, y0: number, y1: number) => (along ? wall(a, c - T, e, c + T, y0, y1) : wall(c - T, a, c + T, e, y0, y1));
-        let a = along ? q.x0 : q.z0;
-        for (const o of (q.holes ?? []).filter((o) => o.at === at).sort((u, v) => u.from - v.from)) { put(a, o.from, -0.3, q.h); if (o.y0) put(o.from, o.to, -0.3, o.y0); put(o.from, o.to, o.y1 ?? 2.15, q.h); a = o.to; }
-        put(a, end, -0.3, q.h);
-      }
-    }
-    // Забор: тупик меж штабелей с боковой калиткой, дальше вдоль двора и до ворот.
-    const fence = (x0: number, z0: number, x1: number, z1: number) => wall(Math.min(x0, x1) - T, Math.min(z0, z1) - T, Math.max(x0, x1) + T, Math.max(z0, z1) + T, -0.3, 1.95);
-    fence(50.5, 186.5, 50.5, 192.5); fence(39, 192.5, 50.5, 192.5); fence(39, 186.5, 45, 186.5); fence(47, 186.5, 50.5, 186.5);
-    fence(39.5, 195, 39.5, 200.5); fence(3, 200.5, 39.5, 200.5); fence(-14, 200.5, -3, 200.5);
-    for (const [x, z] of [[12.5, 153.5], [15.5, 157.5], [12.5, 161.5]] as const) b.add('table', z, x);
     // Лом: у обеих дверей сарая.
     for (const [x, z] of [[12.5, 183.8], [12.4, 188.2], [15, 183.7], [17.6, 183.8], [17.5, 188.2]] as const) b.add('scrap', z, x, x + z, 1, Math.floor(x) & 3);
     b.add('locker', 189.1, 15, Math.PI); b.add('locker', 161.5, 17.1, -Math.PI / 2, 1, 1); // спиной к стене, лицо при yaw 0 на +z

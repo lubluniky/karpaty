@@ -1,4 +1,4 @@
-package personal
+package own
 
 import (
 	"crypto/rand"

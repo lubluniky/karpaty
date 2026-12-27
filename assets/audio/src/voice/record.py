@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Озвучка главы из data/voice.json. Запуск: TTS_TOOLS=папка с tts.py OPENROUTER_KEY_FILE=… python3 record.py ПАПКА [id-шаблон] [--again] [--voice=voice.json]
+"""Озвучка главы из data/voice.json. Запуск: ключ в переменной OPENROUTER_API_KEY, python3 record.py ПАПКА [id-шаблон] [--again] [--voice=voice.json]
 Сухие дубли ложатся в ПАПКА/<id>.mp3, готовые не повторяет. Рация, плёнка и шёпот накладываются на сервере (fx.py)."""
 import fnmatch, json, re, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-sys.path.insert(0, __import__('os').environ.get('TTS_TOOLS', '.'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tts import speak  # noqa
 ROOT = Path(__file__).resolve().parents[4]
 VIRA = 'matilda'

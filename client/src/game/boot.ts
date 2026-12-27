@@ -47,7 +47,7 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   const asked = o.fake || o.plain ? Promise.resolve(1) : chapterNow();
   const [a, au, inp, nc] = await Promise.all([part('../art/index.ts'), part('../audio/index.ts'), part('../input/index.ts'), part('../net/client.ts')]);
   let art = { ...stubArt, ...(a ?? {}) } as Art; const audio = { ...stubAudio, ...((au?.audio as object | undefined) ?? au ?? {}) } as Audio, createInput = (inp?.createInput as CreateInput | undefined) ?? stubInput;
-  const engine = createEngine(canvas, { quality: o.quality ?? (weak() ? 'low' : 'auto'), onLost: () => { console.warn('картинка сломалась: видеокарта не вернулась, обновляю страницу'); leave('gl'); } });
+  const engine = createEngine(canvas, { quality: o.quality ?? (weak() ? 'low' : 'auto'), onLost: () => { console.warn('картинка сломалась: видеокарта не вернулась, обновляю страницу'); leave('gl'); }, onBack: () => game?.roll.shoot() });
   /** Открыть страницу заново; пробовали уже слишком часто — пусть решит человек, кнопкой. */
   const leave = (w: 'gl' | 'guard'): void => { if (!again(w)) ui.loading(1, 'ui.loading.failed'); };
   const Client = nc?.NetClient as (new () => Net) | undefined, fake = o.fake || !Client, net: Net = fake ? createFakeNet({ hero: o.hero, ...o.fake }) : new Client!();
@@ -114,7 +114,6 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   for (const t of earlyTex.splice(0)) t.release();
   show(); audio.warmup?.(chapter); if (net.state.chapter && net.state.chapter !== chapter) { busy = enter(net.state.chapter); await busy; }
 
-  document.addEventListener('visibilitychange', () => { (audio as Audio & { pause?: (on: boolean) => void }).pause?.(document.hidden); });
   if (o.auto) {
     // Идём тем же путём, что и человек: заполняем билет и отправляем.
     try { localStorage.setItem('kin.lit', '1'); } catch { /* память закрыта */ } // экран яркости при проверках не нужен

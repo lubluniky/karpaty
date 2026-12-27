@@ -126,17 +126,25 @@ func TestSilence(t *testing.T) {
 	defer stop()
 	a, b := dial(t, addr, "", "Один", 0), dial(t, addr, "", "Дві", 1)
 	defer a.Close()
-	until(t, "both in", b, func() bool { return len(b.Mates) == 2 && b.Mates[0].Online })
+	one := func() bool { // by name: who dialled first is not always first in the list
+		for _, m := range b.Mates {
+			if m.Name == "Один" {
+				return m.Online
+			}
+		}
+		return false
+	}
+	until(t, "both in", b, func() bool { return len(b.Mates) == 2 && one() })
 	a.Send(&proto.Act{Do: proto.DoReady})
 	b.Send(&proto.Act{Do: proto.DoReady})
 	from := time.Now()
-	for b.Mu.Lock(); b.Mates[0].Online && time.Since(from) < 3*time.Second; b.Mu.Lock() {
+	for b.Mu.Lock(); one() && time.Since(from) < 3*time.Second; b.Mu.Lock() {
 		b.Mu.Unlock()
 		b.Send(&proto.Ping{})
 		time.Sleep(50 * time.Millisecond)
 	}
 	defer b.Mu.Unlock()
-	if b.Mates[0].Online || b.Err != nil || time.Since(from) < 300*time.Millisecond {
+	if one() || b.Err != nil || time.Since(from) < 300*time.Millisecond {
 		t.Errorf("away after %v: %+v %v", time.Since(from), b.Mates, b.Err)
 	}
 }

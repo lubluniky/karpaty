@@ -63,7 +63,7 @@ class Core implements Engine {
   private readonly device: Device; private readonly pinned: number;
   private running = false; private raf = 0; private last = 0; private resized = true; private shapeChanged = true;
   private readonly observer: ResizeObserver; private lostTimer = 0;
-  private readonly onLost?: () => void;
+  private readonly onLost?: () => void; private readonly onBack?: () => void;
 
   constructor(canvas: HTMLCanvasElement, opts: EngineOptions) {
     this.canvas = canvas;
@@ -83,7 +83,7 @@ class Core implements Engine {
     this._auto = !ORDER.includes(q as Quality) && !soft;
     this.level = start; this.ceil = start;
     this.pinned = fixed || opts.dpr || (soft ? devicePixelRatio : 0);
-    this.onLost = opts.onLost;
+    this.onLost = opts.onLost; this.onBack = opts.onBack;
     this.packed = ask.get('hdr') !== 'half' && packs(gl as WebGL2RenderingContext);
 
     this.scene.background = new Color(); this.scene.fog = new FogExp2(0, 0.01);
@@ -348,7 +348,7 @@ class Core implements Engine {
   private regain = (): void => {
     clearTimeout(this.lostTimer); this.lost = false; this.shaded.clear(); this.renderer.shadowMap.enabled = true; this.renderer.info.autoReset = false; this.lighting.regain();
     this.governor.reset(); this.shapeChanged = true;
-    void this.warm();
+    void this.warm().then(() => { if (!this.lost) this.onBack?.(); });
   };
 
   dispose(): void {

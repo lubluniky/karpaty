@@ -14,7 +14,7 @@ async function real(ch: number): Promise<WorldData> { const [j, b] = await Promi
 const d = q.has('ch') ? await real(num('ch', 1)) : fakeWorld(), S0 = num('s', 60);
 // ?add=switch:12,semaphore:30 — поставить устройство в стольких метрах впереди, ?set=1 — перевести все
 for (const a of (q.get('add') ?? '').split(',').filter(Boolean)) { const [k, u] = a.split(':') as [string, string], p = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }, s = S0 + Number(u); railAt(d.rail, s, p); d.points[`${k}9`] = { x: p.x + Math.cos(p.yaw) * num('side', -1), z: p.z - Math.sin(p.yaw) * num('side', -1), yaw: p.yaw, r: num('r', 6), s }; }
-const track = createTrack(d); if (q.has('set')) for (const k of Object.keys(d.points)) { track.setSwitch(k, 1); track.setSignal(k, true); }
+const track = createTrack(d); if (q.has('set')) for (const k of Object.keys(d.points)) { track.setSwitch(k, num('set', 1) || 1); track.setSignal(k, true); }
 if (day) { engine.mood.ambient = 1.6; engine.mood.moonPower = 2.4; engine.mood.fogAll = engine.mood.fogLow = 0.002; }
 engine.add(createTerrain(d)); engine.add(track);
 

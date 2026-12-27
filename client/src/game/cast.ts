@@ -30,6 +30,8 @@ export async function rehearse(e: Engine, g: Game, art: Art, n: number): Promise
       if (art.createHeld) held.push(art.createHeld('iron')); for (const k of items) { if (art.createHeld) held.push(art.createHeld(k)); else { const v = art.createProp(k); props.push(v); held.push(v.root); } }
       g.beings.warmMates();
     }
+    // Существа поздних глав приезжают только к своей главе; без модели репетировать нечего.
+    await art.preloadArt(beings.filter((k) => k !== 'passenger' && fresh(k)));
     g.beings.warm('passenger', CROWD); for (const k of beings) g.beings.warm(k, 1);
     g.beings.stage(stage, new Set(Object.keys(MONSTERS).filter((k) => !need.has(k)))); g.roll.stage(stage); stage.add(g.bench.pile());
     on = need; last = n;

@@ -1,0 +1,12 @@
+{
+ "id": "station3",
+ "layers": "train",
+ "tris": {
+  "static": 5842
+ },
+ "lights": [],
+ "mv": {},
+ "bytes": {
+  ".glb": 71800
+ }
+}

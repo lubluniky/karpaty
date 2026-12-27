@@ -1,8 +1,8 @@
 /** Небо: ночь, звёзды, Млечный Путь, луна с ореолом, облака, полоса рассвета. Два вызова отрисовки. */
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Mesh, Points, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Mesh, Points, ShaderMaterial, Vector3 } from 'three';
 import type { Engine, System } from '../../engine/types.ts';
 import { shared } from '../../engine/shared.ts';
-import { GLSL, noiseAt, sky, uniforms } from './common.ts';
+import { fogU, GLSL, noiseAt, sky, uniforms } from './common.ts';
 
 export interface Sky extends System {
   /** Сила рассвета 0–1: узкая полоса в первой главе, половина неба в последней. */
@@ -10,8 +10,12 @@ export interface Sky extends System {
   /** Где на горизонте рассвет и где луна, радианы: yaw как у героя, 0 смотрит на +Z. */
   setDawn(yaw: number): void;
   setMoon(yaw: number, height: number): void;
+  /** Восход от 0 до 1 одним числом, без разгона: какое дали, такое и небо. Сначала гаснет луна, с SUNUP над краем земли встаёт солнце. null — обычная ночь. */
+  rise(k: number | null): void;
 }
 
+/** С какой доли рассвета виден край солнца; до неё только полоса зари. */
+export const SUNUP = 0.36;
 const DOME_V = /* glsl */ `
 varying vec3 vDir;
 void main(){
@@ -32,23 +36,30 @@ void main(){
     float dust = textureLod(tNoise, d.xz * .55 + .2, 1.).r, clear = uNight * up * (1. - uMoon.w * .45);
     c += vec3(.55, .8, .85) * band * (.25 + .75 * smoothstep(.3, .8, dust)) * .011 * clear;
     /* луна */
-    float m = dot(d, uMoon.xyz), r = acos(min(m, 1.));
+    bool day = uSun.w > 0.; vec3 L = day ? uSun.xyz : uMoon.xyz; float m = dot(d, L), r = acos(min(m, 1.));
     const float R = .031;
-    vec3 t = normalize(cross(vec3(0., 1., 0.), uMoon.xyz)), b = cross(uMoon.xyz, t);
+    vec3 t = normalize(cross(vec3(0., 1., 0.), L)), b = cross(L, t);
     vec2 q = vec2(dot(d, t), dot(d, b)) / R;
     float disc = smoothstep(1.03, .97, r / R), spots = textureLod(tNoise, q * .17 + .37, 1.).r, limb = sqrt(max(0., 1. - dot(q, q)));
-    vec3 moon = vec3(.93, .96, 1.) * mix(.62, 1.12, smoothstep(.3, .62, spots)) * (.6 + .4 * limb) * 1.5;
-    float halo = exp(-max(r - R, 0.) * 21.) * .2 + smoothstep(.055, 0., abs(r - .2)) * .006;
+    vec3 moon = vec3(.93, .96, 1.) * mix(.62, 1.12, smoothstep(.3, .62, spots)) * (.6 + .4 * limb) * 1.5; disc *= uDisc;
+    float halo = exp(-max(r - R, 0.) * 21.) * .2 + smoothstep(.055, 0., abs(r - .2)) * .006; halo *= uDisc;
+    /* солнце: у земли сплющено и красное, дымка съедает низ диска */
+    if (day) {
+      vec2 e = vec2(dot(d, t), dot(d, b) * mix(1.22, 1.04, sat(uSun.y * 8.))) / .0235; float w = length(e), low = exp(-max(d.y, 0.) * 20.);
+      disc = smoothstep(1.04, .95, w) * smoothstep(-.002, .012, d.y);
+      moon = mix(vec3(1., .78, .5), vec3(1., .42, .16), low) * (3.2 + 3.4 * sqrt(max(0., 1. - w * w))) * mix(1., .42, low);
+      halo = (exp(-max(r - .02, 0.) * 26.) * .9 + exp(-r * 7.) * .22) * uSun.w * smoothstep(-.02, .05, d.y);
+    }
     /* облака */
     vec2 p = cloudPlane(d);
     float n = cloudAt(p), k = max(cloudShape(n), uCover * (.5 + .6 * n)) * smoothstep(.015, .2, d.y);
-    vec2 toMoon = normalize(cloudPlane(uMoon.xyz) - p + 1e-4) * .022;
+    vec2 toMoon = normalize(cloudPlane(L) - p + 1e-4) * .022;
     float lit = sat((n - textureLod(tNoise, p + toMoon, 0.).r * .68 - .15) * 2.6 + .35), near = pow(max(m, 0.), 7.), thin = 1. - smoothstep(.15, .95, k);
     c += uMoonColor * halo * (1. - k * .35);
     c = mix(c, moon, disc * (1. - k * .8));
     vec3 cloud = mix(uFogB * .85, uFogA * .8, lit * .6) * mix(1.5, 1., uNight);
     cloud += uMoonColor * (near * (.05 + .3 * thin) * lit + .012 * lit);
-    if (uDawn.w > .001) { float s = dot(normalize(d.xz), uDawn.xz) * .5 + .5; cloud += uDawnHigh * pow(s, 6.) * uDawn.w * exp(-d.y * 3.5) * (1.1 - lit * .5) * .55; }
+    if (uDawn.w > .001) { float s = sat(dot(normalize(d.xz), uDawn.xz) * .5 + .5); cloud += uDawnHigh * pow(s, 6.) * uDawn.w * exp(-d.y * 3.5) * (1.1 - lit * .5) * .55; }
     cloud += vec3(.6, .8, .9) * uFlash * (.15 + .85 * n * n);
     c = mix(c, cloud, k * .88 * (1. - disc * .7));
   }
@@ -103,10 +114,24 @@ export function createSky(): Sky {
   stars.frustumCulled = false; stars.renderOrder = -100; stars.name = 'stars';
 
   const moon = shared.uMoon.value, at = shared.uDawn.value;
-  const self: Sky = {
+  const warm = new Color('#ff9a4e'), gold = new Color('#ffd09a'), cold = sky.uMoonColor.value.clone(); let up: number | null = null; const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const night = { x: 0, y: 0, z: 0 }; const self: Sky = {
     dawn: 0,
     setDawn(yaw) { at.x = Math.sin(yaw); at.y = 0; at.z = Math.cos(yaw); },
     setMoon(yaw, h) { moon.x = Math.sin(yaw) * Math.cos(h); moon.y = Math.sin(h); moon.z = Math.cos(yaw) * Math.cos(h); },
+    rise(k) {
+      if (k === null && up === null) return; // рассвета и не было: цвет луны мог задать файл места
+      if (up === null && k !== null) { night.x = moon.x; night.y = moon.y; night.z = moon.z; } else if (up !== null && k === null) { moon.x = night.x; moon.y = night.y; moon.z = night.z; }
+      up = k; const sun = sky.uSun.value, c = fogU.uFogSun.value;
+      if (k === null) { sun.w = 0; sky.uDisc.value = 1; c.setScalar(0); sky.uMoonColor.value.copy(cold); return; }
+      at.w = self.dawn = 0.12 + 0.42 * ss(0, 0.7, k); sky.uDisc.value = 1 - ss(0.05, SUNUP - 0.06, k);
+      const day = k > SUNUP - 0.04, y = -0.03 + 0.108 * ss(SUNUP - 0.04, 1.1, k), t = ss(SUNUP, 0.95, k), far = Math.hypot(1, y);
+      sun.set(at.x / far, y / far, at.z / far, day ? Math.max(0.001, t) : 0);
+      // Свет сразу идёт оттуда, где солнце будет в конце: иначе тени крон пришлось бы пересчитывать на ходу.
+      if (day) { moon.x = at.x * 0.9957; moon.y = 0.093; moon.z = at.z * 0.9957; moon.w = t; sky.uMoonColor.value.lerpColors(warm, gold, t); }
+      else { moon.x = night.x; moon.y = night.y; moon.z = night.z; moon.w = sky.uDisc.value; sky.uMoonColor.value.copy(cold); }
+      fogU.uFogSunDir.value.set(at.x, 0.03, at.z).normalize(); c.setRGB(0.62, 0.27, 0.1).multiplyScalar(0.07 * ss(0.08, SUNUP, k) + 0.3 * t);
+    },
     init(e) { e.scene.add(dome, stars); },
     update(dt, e) {
       const wind = shared.uWind.value, u = sky.uCloud.value, run = dt * (0.0011 + 0.0035 * wind.z);
@@ -115,12 +140,11 @@ export function createSky(): Sky {
       const k = 0.085 / (Math.max(0, moon.y) + 0.16), x = moon.x * k + u.x, z = moon.z * k + u.y;
       const n = noiseAt(x, z) * 0.68 + noiseAt(x * 3.1 + u.x * 0.7, z * 3.1 + u.y * 0.7) * 0.32, edge = 0.74 - 0.54 * sky.uCover.value, t = Math.min(1, Math.max(0, (n - edge) / 0.3));
       const want = (1 - 0.8 * t * t * (3 - 2 * t)) * (0.45 + 0.55 * shared.uNight.value) * (1 - 0.6 * at.w);
-      moon.w += (want - moon.w) * Math.min(1, dt * 1.5);
-      at.w += (self.dawn - at.w) * Math.min(1, dt * 0.8);
+      if (up === null) { moon.w += (want - moon.w) * Math.min(1, dt * 1.5); at.w += (self.dawn - at.w) * Math.min(1, dt * 0.8); }
       uPixel.value = e.stats.dpr;
       stars.visible = shared.uNight.value > 0.15;
     },
-    dispose() { for (const m of [dome, stars]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },
+    dispose() { self.rise(null); for (const m of [dome, stars]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },
   };
   self.setMoon(-0.41, 0.42); self.setDawn(0.93);
   return self;
