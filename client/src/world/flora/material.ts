@@ -10,7 +10,7 @@ import { LAYER, SOLIDS } from './textures.ts';
  */
 export const STRIDE = 16, FADE = 0.45, NEVER = 1e9;
 /** Рубка: высота реза у ели роста 1, м; удар о землю, начало и конец таяния, секунды от последнего удара топора. Звук tree_fall выверен по FELL. */
-export const CUT = 0.7, FELL = 1.5, MELT = 4.2, MELTED = 5.4;
+export const STUMP_H = 0.42, CUT = 1, FELL = 1.5, MELT = 4.2, MELTED = 5.4;
 /** Угол падения: треск, потом разгон до угла a. Обратный счёт в index.ts, соседям нужно знать, когда их заденет. */
 export const FALL_FROM = 0.1, FALL_POW = 2.3;
 const glsl = (n: number) => n.toFixed(3);
@@ -39,7 +39,7 @@ void zPlant(inout vec3 p, inout vec3 n) {
   bool falling = fallT >= 0. && iC.w < 1.5;
   // комель острый, как от топора: кольцо под резом сходится в точку
   if (falling && p.y < cut - .01) { p.xz *= .05; p.y = cut - .16; }
-  if (iC.w > 2.5 && p.y > 0.) p.y *= iC.x;
+  if (iC.w > 2.5) { cut = ${glsl(STUMP_H)} * iC.x; if (p.y > 0.) p.y *= iC.x; }
   if (iC.w > 1.5 && iC.w < 2.5) p *= 1. - smoothstep(0., .45, fallT);
   float snow = zSnow(iA.z); p *= 1. - uLow * smoothstep(.12, .55, snow + (iB.y - .5) * .2 * step(.001, snow)); // мелкая зелень под снегом
   p *= iA.w; cut *= iA.w;
@@ -125,16 +125,18 @@ export function plantMaterial(lod: Vector4, low = false): MeshLambertMaterial {
         // зарубка — клин, вынутый из круглого ствола: луч идёт дальше, до одной из двух щёк
         vec3 zCut = vec3(0.); float zDeep = 0.;
         if (vCutP.w > 0.) {
-          vec3 q = vCutP.xyz, r = vCutV.xyz; vec4 zW = textureLod(uAlb, vec3(q.z * 1.7 + vPA.z, q.y * .5 + q.x * .3, 2.), 1.); q.y += .05 * (zW.a - .5);
-          float R = abs(vCutV.w), s0 = vCutP.w - 10. + .09 * (zW.a - .5), g1 = q.x - s0 - 1.7 * q.y, g2 = q.x - s0 + 1.7 * q.y;
-          if (vCutV.w < 0. && vCutP.y < -.004) { zCut = vec3(.7, -.7, 0.); zDeep = .85; }
-          else if (g1 > 0. && g2 > 0.) {
+          vec3 q = vCutP.xyz, r = vCutV.xyz; vec4 zW = textureLod(uAlb, vec3(q.z * 1.7 + vPA.z, q.y * .5 + q.x * .3, 2.), 1.); q.y += .03 * (zW.a - .5);
+          float R = abs(vCutV.w), s0 = vCutP.w - 10. + .05 * (zW.a - .5) + .01 * sin(q.z * 57. + vPA.z * 40.) + .007 * sin(q.z * 131. + vPA.z * 90.);
+          // четыре грани: косой верх (1,1), почти ровный низ (6) и обе сходятся к бокам, чтобы кора там осталась целой
+          vec3 k0 = vec3(1., -1.1, -.4), k1 = vec3(1., -1.1, .4), k2 = vec3(1., 6., -.4), k3 = vec3(1., 6., .4); vec4 g = vec4(dot(q, k0), dot(q, k1), dot(q, k2), dot(q, k3)) - s0;
+          if (vCutV.w < 0. && vCutP.y < -.004) { zCut = vec3(.8, .6, 0.); zDeep = 1.; }
+          else if (min(min(g.x, g.y), min(g.z, g.w)) > 0.) {
             if (!cutWood && dot(q.xz, r.xz) > 0.) discard;
-            float a1 = r.x - 1.7 * r.y, a2 = r.x + 1.7 * r.y, t1 = a1 < 0. ? -g1 / a1 : 1e3, t2 = a2 < 0. ? -g2 / a2 : 1e3, t = min(t1, t2); q += r * t;
+            vec4 a = vec4(dot(r, k0), dot(r, k1), dot(r, k2), dot(r, k3)), t4 = mix(vec4(1e3), -g / min(a, vec4(-1e-4)), step(a, vec4(-1e-4))); float t = min(min(t4.x, t4.y), min(t4.z, t4.w)); q += r * t;
             if (dot(q.xz, q.xz) > R * R * 1.3) discard;
-            zCut = normalize(vec3(1., t1 < t2 ? -1.7 : 1.7, 0.)); zDeep = mix(.42, 1., smoothstep(0., .16, q.x - s0));
+            bool top = min(t4.x, t4.y) < min(t4.z, t4.w); zCut = top ? vec3(.95, -.3, 0.) : vec3(.16, .98, 0.); zDeep = mix(.4, 1., smoothstep(0., .14, q.x - s0)) * (top ? .8 : 1.);
           }
-          if (zDeep > 0.) { float chop = fract(q.y * 13. + 2.3 * sin(q.z * 19. + vPA.z * 9.)), gr = .5 + .5 * sin(q.z * 190. + 14. * zW.a); zc = mix(vec3(.27, .165, .085), vec3(.5, .335, .185), .22 + .22 * gr + .5 * zW.a + .2 * chop) * zDeep; cutWood = true; }
+          if (zDeep > 0.) { float chop = fract(q.y * 13. + 2.3 * sin(q.z * 19. + vPA.z * 9.)), gr = .5 + .5 * sin(q.z * 190. + 14. * zW.a); zc = mix(vec3(.15, .09, .046), vec3(.28, .185, .1), .22 + .22 * gr + .5 * zW.a + .2 * chop) * zDeep; cutWood = true; }
         }
         if (zDeep > 0.) {}
         else if (leaf) {
@@ -143,7 +145,7 @@ export function plantMaterial(lod: Vector4, low = false): MeshLambertMaterial {
           zc = mix(vec3(g), zc, low ? .46 : .72) * uNeedle.rgb * (.82 + .36 * vPA.z); if (low) zc *= 1.35 * mix(vec3(1.), vec3(1.3, .92, .66), smoothstep(.6, 1., fract(vPA.z * 7.3)));
         }
         else if (zu.z > 1.5) zc *= uCap.rgb * 1.15;
-        else if (cutWood) { float r = length(vPUv.xy), a = atan(vPUv.y, vPUv.x), w = r + .03 * sin(a * 3. + vPA.z * 9.) + .012 * sin(a * 11.); zc = mix(vec3(.4, .27, .15), vec3(.56, .41, .25), .5 + .32 * sin(w * 74. + 2.5 * sin(w * 9.)) + .3 * (zM.a - .5)) * (.6 + .7 * zM.a) * (1. - .55 * smoothstep(.965, .995, sin(a * 5. + w * 3.)) * smoothstep(.15, .5, r)); zc = mix(zc, vec3(.05, .035, .025), smoothstep(.9, .95, r)); }
+        else if (cutWood) { float r = length(vPUv.xy), a = atan(vPUv.y, vPUv.x), w = r + .03 * sin(a * 3. + vPA.z * 9.) + .012 * sin(a * 11.); zc = mix(vec3(.24, .155, .083), vec3(.34, .24, .14), .5 + .32 * sin(w * 74. + 2.5 * sin(w * 9.)) + .3 * (zM.a - .5)) * (.6 + .7 * zM.a) * (1. - .55 * smoothstep(.965, .995, sin(a * 5. + w * 3.)) * smoothstep(.15, .5, r)); zc = mix(zc, vec3(.05, .035, .025), smoothstep(.9, .95, r)); }
         diffuseColor.rgb *= zc;`)
       .replace('#include <normal_fragment_begin>', /* glsl */`
         float faceDirection = 1.; vec3 normal = normalize(vNormal), up = normalize(viewMatrix[1].xyz);

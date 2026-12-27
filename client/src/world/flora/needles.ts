@@ -26,7 +26,7 @@ export function createNeedles() {
       const t = shared.uTime.value + wait;
       for (let i = 0; i < n + chips; i++) {
         const k = head++ % CAP, chip = i >= n, a = Math.random() * 6.283, r = chip ? 0.25 : 0.4 + Math.random() * 1.8, q = dir + Math.PI + (Math.random() - 0.5) * 1.7, v = chip ? 1.2 + Math.random() * 2.6 : Math.random() * 0.5;
-        A.setXYZW(k, x + Math.sin(chip ? q : a) * r, y + (chip ? 0.62 + Math.random() * 0.2 : up * (0.35 + Math.random() * 0.65)), z + Math.cos(chip ? q : a) * r, t + (chip ? 0 : Math.random() * 0.5)); B.setXYZW(k, Math.sin(q) * v, chip ? 1 + Math.random() * 2.4 : 0, Math.cos(q) * v, chip ? -(0.004 + Math.random() * Math.random() * 0.013) : 0.014 + Math.random() * 0.012);
+        A.setXYZW(k, x + Math.sin(chip ? q : a) * r, y + (chip ? 0.95 + Math.random() * 0.15 : up * (0.35 + Math.random() * 0.65)), z + Math.cos(chip ? q : a) * r, t + (chip ? 0 : Math.random() * 0.5)); B.setXYZW(k, Math.sin(q) * v, chip ? 1 + Math.random() * 2.4 : 0, Math.cos(q) * v, chip ? -(0.004 + Math.random() * Math.random() * 0.013) : 0.014 + Math.random() * 0.012);
       }
       A.needsUpdate = B.needsUpdate = true; until = Math.max(until, t + LIFE + 0.6); g.instanceCount = CAP;
     },
