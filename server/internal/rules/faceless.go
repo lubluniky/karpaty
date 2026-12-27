@@ -63,6 +63,8 @@ type Mon struct {
 	Exit       uint16  // the door or the window it backs to, 0 not chosen
 	Back       bool    // stunned by fear: steps away from Fx, Fz
 	Fx, Fz     float32
+	Fs         float32 // the same along the train, Aboard: a place in the world stays behind when it moves
+	Aboard     bool
 	Around     float32 // seconds it still goes round, the light stops them
 	Fling      bool    // a door was opened behind its back: out at once
 	Known      uint8   // the heroes who have seen or heard it, a bit for each
@@ -161,12 +163,21 @@ func (r *Rules) wound(e *game.Entity, dmg float32, p *game.Player) {
 	case modeWatch, modeQueue, modeJump, modeDrag:
 		r.become(e, modeCome)
 	}
-	m.Stun, m.Wind, m.Back, m.Fx, m.Fz = 0.5, 0, true, p.WX, p.WZ
+	m.Stun, m.Wind = 0.5, 0
+	r.backFrom(m, p)
 	m.Cool = max(m.Cool, 0.6)
 	e.Play(proto.AnimStunned)
 	if d := hyp(e.WX-p.WX, e.WZ-p.WZ); e.Frame == 0 && d > 0.05 {
 		k := r.d.Hero.Push / d
 		r.g.Step(e, (e.WX-p.WX)*k, (e.WZ-p.WZ)*k)
+	}
+}
+
+// backFrom: it starts back from this one.
+func (r *Rules) backFrom(m *Mon, p *game.Player) {
+	m.Back, m.Fx, m.Fz, m.Aboard = true, p.WX, p.WZ, p.Frame != 0
+	if m.Aboard {
+		m.Fs = r.along(p.Frame, p.Z)
 	}
 }
 
@@ -181,7 +192,7 @@ func (r *Rules) scare(x, z, dist, sec float32) {
 			case modeDrag:
 				r.become(e, modeCome)
 			}
-			m.Stun, m.Wind, m.Back, m.Fx, m.Fz = max(m.Stun, sec), 0, true, x, z
+			m.Stun, m.Wind, m.Back, m.Fx, m.Fz, m.Aboard = max(m.Stun, sec), 0, true, x, z, false
 		}
 	}
 }
@@ -349,8 +360,8 @@ func (r *Rules) fear(e *game.Entity, m *Mon, s sight, dt float32) bool {
 	if m.Beam < b.Beam*(1+0.35*float32(min(m.Nerve, 4))) {
 		return false
 	}
-	m.Beam, m.Wind, m.Stun, m.Back = 0, 0, b.BeamHold, true
-	m.Fx, m.Fz = s.by.WX, s.by.WZ
+	m.Beam, m.Wind, m.Stun = 0, 0, b.BeamHold
+	r.backFrom(m, s.by)
 	m.Nerve++
 	r.log("drove", s.by)
 	n := b.Detour
