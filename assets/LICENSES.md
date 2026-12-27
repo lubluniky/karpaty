@@ -117,6 +117,7 @@
 | assets/models/props/crowbar.glb | [crowbar_01](https://polyhaven.com/a/crowbar_01), упрощено, перепечено, состарено | Alexander Otterbeck (Poly Haven) | CC0 1.0 |
 | assets/models/props/jerrycan.glb | [metal_jerrycan_green](https://polyhaven.com/a/metal_jerrycan_green), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
+| assets/models/props: saloon-bags, saloon-things, saloon-print, cab-things, cab-print, sheet-saloon-*.ktx2 | свои вещи и таблички; чемоданы и термос те же, что выше ([vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), [modified_thermos](https://polyhaven.com/a/modified_thermos)); буквы набраны Liberation Sans и Serif (Red Hat, OFL 1.1), в игру уходит только картинка | montage; Maximilian Schuster, Alex Weber (Poly Haven) | своё, CC0 1.0 |
 | assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun, signboard, searchlight, curtain, guard_log, guard_keys, sheet-wood | своя лепка, поверхности из слоёв surf-train выше; цифры на guard_keys набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходит только картинка | montage | своё, сканы CC0 1.0 |
 
 ## Звук
