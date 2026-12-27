@@ -35,6 +35,8 @@ export const litU = {
   uBakeLight: { value: many(3, () => new Color(1, 1, 1)) },
   /** x — число активных помещений 0..ROOMS */
   uRoomInfo: { value: one(new Vector4(0, 0, 0, 0)) },
+  /** Свет помещения для рук: небо и доля «внутри», пол. Сглажен по времени, иначе на пороге вагона рука меняет цвет за кадр. */
+  uHandRoom: { value: many(2, () => new Vector4(0, 0, 0, 0)) },
   /** x — растяжение под свой угол обзора, y — доля глубины */
   uHands: { value: one(new Vector2(1, 0.02)) },
 };
@@ -206,8 +208,14 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
   uniform vec3 uRoomGround[ ${ROOMS} ];
   // x — сколько помещений, y z w — лампа 0 1 2 стоит на улице
   uniform vec4 uRoomInfo;
+#ifdef HANDS
+  uniform vec4 uHandRoom[ 2 ];
+#endif
   // rgb — рассеянный свет помещения, a — насколько мы внутри
   vec4 karpatyRoom( vec3 p, float up ) {
+#ifdef HANDS
+    return vec4( mix( uHandRoom[ 1 ].rgb, uHandRoom[ 0 ].rgb, up * 0.5 + 0.5 ), uHandRoom[ 0 ].a );
+#endif
     vec4 sum = vec4( 0.0 );
     int n = int( uRoomInfo.x + 0.5 );
     for ( int i = 0; i < ${ROOMS}; i ++ ) {
