@@ -1,5 +1,5 @@
 // Руки в живом прохождении: видео обоих экранов, журнал клипов и лист кадров на каждое новое движение. Подключает m1.mjs --film.
-// Журнал ищет: рывок (кисть прыгнула за кадр), срез рукава в кадре, вещь в руке после броска, движение без своего клипа.
+// Журнал ищет: рывок (кисть прыгнула за кадр на смене движения; сам замах не в счёт), срез рукава в кадре, вещь в руке после броска, движение без своего клипа.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -8,17 +8,17 @@ import { pathToFileURL } from 'node:url';
 const pages = [];
 /** В странице: после каждого шага рук смотрим, что вышло. Координаты — в осях камеры. */
 function watch() {
-  const g = globalThis.karpaty.game, H = g.hands, up = H.update, log = (globalThis.handlog = []), cam = globalThis.karpaty.engine.camera; let was = null, key = '', anim = -1, beat = -1; const cut = { l: 0, r: 0 };
+  const g = globalThis.karpaty.game, H = g.hands, up = H.update, log = (globalThis.handlog = []), cam = globalThis.karpaty.engine.camera; let was = null, key = '', anim = -1, beat = -1, turn = 0; const cut = { l: 0, r: 0 };
   H.update = function (dt, h, eyes) {
     up.call(this, dt, h, eyes); const root = this.view.root, clip = this.view.cur?.getClip?.().name ?? '—', item = this.item ?? '', now = Date.now(), k = `${clip}|${item}`, V = root.position.constructor, name = h.anim & 127;
-    if (k !== key || name !== anim || h.beat !== beat) { if (k !== key || name !== anim) log.push({ t: now, kind: 'clip', clip, item, anim: name, deed: g.reach.deed ?? '', from: key, hop: +(h.hop ?? -1).toFixed(2), swap: this.next !== this.item }); key = k; anim = name; beat = h.beat; }
+    if (k !== key || name !== anim || h.beat !== beat) { if (k !== key || name !== anim) log.push({ t: now, kind: 'clip', clip, item, anim: name, deed: g.reach.deed ?? '', from: key, hop: +(h.hop ?? -1).toFixed(2), swap: this.next !== this.item }); key = k; anim = name; beat = h.beat; turn = now; }
     root.updateWorldMatrix(true, true); const inv = root.parent.parent ? cam.matrixWorldInverse : cam.matrixWorldInverse, at = {}, T = Math.tan(25 * Math.PI / 180);
     for (const s of ['l', 'r']) {
       const b = root.getObjectByName(`hand_${s}`), u = root.getObjectByName(`upper_${s}`); if (!b || !u) continue; at[s] = b.getWorldPosition(new V()).applyMatrix4(inv);
       let seen = 0; for (let i = 0; i < 8; i++) { const p = new V(Math.cos(i * 0.785) * 0.065, Math.sin(i * 0.785) * 0.065, 0.33).applyMatrix4(u.matrixWorld).applyMatrix4(inv); if (p.z < -0.03 && Math.abs(p.x / -p.z / T / cam.aspect) < 1 && Math.abs(p.y / -p.z / T) < 1) seen++; }
       if (seen && now - cut[s] > 700) { cut[s] = now; log.push({ t: now, kind: 'срез', side: s, clip, item, seen, at: at[s].toArray().map((x) => +x.toFixed(2)) }); }
     }
-    if (was) for (const s of ['l', 'r']) if (at[s] && was[s]) { const d = at[s].clone().sub(was[s]), j = d.clone().sub(was[`v${s}`] ?? d).length(), k2 = Math.max(1, dt * 60), vis = (p) => p.z < -0.03 && Math.abs(p.y / -p.z / T) < 1.25; at[`v${s}`] = d; if (j / k2 > 0.045 && (vis(at[s]) || vis(was[s]))) log.push({ t: now, kind: 'рывок', side: s, cm: Math.round(j * 100), dt: +dt.toFixed(3), clip, item, from: was[s].toArray().map((x) => +x.toFixed(2)), to: at[s].toArray().map((x) => +x.toFixed(2)) }); }
+    if (was) for (const s of ['l', 'r']) if (at[s] && was[s]) { const d = at[s].clone().sub(was[s]), j = d.clone().sub(was[`v${s}`] ?? d).length(), k2 = Math.max(1, dt * 60), vis = (p) => p.z < -0.03 && Math.abs(p.y / -p.z / T) < 1.25; at[`v${s}`] = d; if (j / k2 > 0.045 && now - turn < 250 && (vis(at[s]) || vis(was[s]))) log.push({ t: now, kind: 'рывок', side: s, cm: Math.round(j * 100), dt: +dt.toFixed(3), clip, item, from: was[s].toArray().map((x) => +x.toFixed(2)), to: at[s].toArray().map((x) => +x.toFixed(2)) }); }
     was = at;
   };
 }
