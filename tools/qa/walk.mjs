@@ -1,11 +1,11 @@
 // Обход: закреплённые точки и весь путь главы, каждая точка — своя страница с остановленным временем, поэтому числа повторяются от запуска к запуску.
 //   tools/qa/gpu.sh walk --run 'node tools/qa/walk.mjs'                          все точки, итог out/walk.json, снимки out/walk/, общий лист out/walk.jpg
-//   … walk.mjs --only cab,torch,wagon   --size 912x420 --dpr 1.75   --jobs 4 (сколько Хромиумов сразу)   --twice (снять каждую дважды и сверить пиксели)   --page 'sandbox/k1.html?view=cab' (своя страница вместо точек)
+//   … walk.mjs --only cab,torch,wagon   --size 912x420 --dpr 1.75   --jobs 4 (сколько Хромиумов сразу)   --twice (снять каждую дважды и сверить пиксели)   --page 'sandbox/k1.html?view=cab' (своя страница вместо точек)   --top (что сколько весит в видеопамяти)
 // Сравнивает с docs/qa/walk.json. Принять новые числа за норму: cp out/walk.json docs/qa/walk.json
 // Код 1: вышли за потолок GAME.md, ошибка в консоли, чёрный кадр, точка не открылась. Скорость здесь не меряем: часы остановлены.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { POINTS, goto, launch, openFrozen, serve, stats } from './page.mjs';
+import { POINTS, goto, heavy, launch, openFrozen, serve, stats } from './page.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, t0 = Date.now();
 const out = flag('out', 'out'), size = flag('size', '1194x834'), dpr = Number(flag('dpr', '1')), jobs = Number(flag('jobs', '4')), only = flag('only')?.split(','), page = flag('page');
@@ -15,10 +15,10 @@ if (unknown.length) { console.error('нет точек:', unknown.join(', '), '\
 const names = Object.keys(all).filter((n) => !only || only.includes(n)), was = existsSync('docs/qa/walk.json') ? JSON.parse(readFileSync('docs/qa/walk.json', 'utf8'))[key] ?? {} : {};
 mkdirSync(`${out}/walk`, { recursive: true });
 
-const srv = await serve(), got = {}, bad = [], queue = [...names], spent = [], missing = new Set();
+const srv = await serve(), got = {}, bad = [], queue = [...names], spent = [], missing = new Set(), tops = {};
 const one = async (b, n) => {
   const t = Date.now(), p = await openFrozen(b, srv.url, all[n], { size, dpr }), opened = Date.now();
-  try { await goto(p, all[n]); const s = await stats(p), png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); p.missing.forEach((f) => missing.add(f)); spent.push([n, opened - t, Date.now() - opened]); return { s, png, errors: [...new Set(p.errors)] }; } finally { await p.close(); }
+  try { await goto(p, all[n]); const s = await stats(p), png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); if (args.includes('--top')) tops[n] = await heavy(p); p.missing.forEach((f) => missing.add(f)); spent.push([n, opened - t, Date.now() - opened]); return { s, png, errors: [...new Set(p.errors)] }; } finally { await p.close(); }
 };
 await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, async () => {
   const b = await launch();
@@ -45,6 +45,7 @@ for (const n of shot) { const s = got[n]; console.log(`${n.padEnd(10)} вызо�
 const old = existsSync('docs/qa/walk.json') ? JSON.parse(readFileSync('docs/qa/walk.json', 'utf8')) : {};
 writeFileSync(`${out}/walk.json`, JSON.stringify({ ...old, [key]: only || page ? { ...was, ...got } : got }, null, 1).replace(/\n {3,}/g, ' ').replace(/\n {2}\}/g, ' }') + '\n');
 if (args.includes('--times')) for (const [n, a, c] of spent) console.log(`${n}: открытие ${a} мс, кадр ${c} мс`);
+for (const n in tops) { console.log(`\n${n}: самые тяжёлые текстуры, МБ`); for (const [mb, what, who] of tops[n]) console.log(`  ${String(mb).padStart(6)}  ${what}  ${who}`); }
 if (missing.size) console.log(`вместо моделей заглушки: ${[...missing].join(', ')}`);
 console.log(`снято ${shot.length} из ${names.length} за ${((Date.now() - t0) / 1000).toFixed(0)} с, ${key}`);
 if (bad.length) { console.error(`\nБеды: ${bad.length}\n` + bad.sort().join('\n')); process.exit(1); }

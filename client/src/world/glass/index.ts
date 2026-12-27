@@ -5,8 +5,8 @@
  * Лампы и прожекторы берёт из сцены сам.
  */
 import {
-  BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, CubeCamera, CustomBlending, DataTexture, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter,
-  Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, Plane, RGFormat, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, Vector4, WebGLCubeRenderTarget, WebGLRenderTarget,
+  BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, CubeCamera, CustomBlending, DataTexture, DoubleSide, HalfFloatType, LinearFilter,
+  Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, Plane, RGFormat, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, Vector4, WebGLCubeRenderTarget, WebGLRenderTarget, RGBFormat, UnsignedInt101111Type,
   type Camera, type Object3D, type Scene, type WebGLRenderer,
 } from 'three';
 import { fogUniforms } from '../../engine/index.ts';
@@ -37,6 +37,8 @@ export interface Glass extends System {
   inside: number;
   /** Сила отражения, 1 — как у настоящего стекла. */
   mirrored: number;
+  /** Насколько темнеет улица, когда внутри горит лампа, 0–1: глаз привык к свету. Лампа гаснет — улица видна целиком. Только для того, кто внутри. */
+  veil: number;
   /** Грязь и царапины 0–1. */
   dirt: number;
   /** Трещина на окне 0–1. */
@@ -58,6 +60,18 @@ export interface Glass extends System {
 
 /** Окна из data/train.json: стоят в бортах и смотрят от оси вагона. */
 export const panesOf = (list: { id: string; x: number; y: number; z: number; w: number; h: number }[]): Pane[] => list.map((p) => ({ ...p, out: [Math.sign(p.x), 0, 0] }));
+
+/** Снимкам прозрачность не нужна: 4 байта на точку вместо 8, на глаз то же самое (SSIM 0,9996). Не умеет устройство — берём прежний формат. */
+const colour = (r: WebGLRenderer) => r.extensions.has('EXT_color_buffer_float') ? { format: RGBFormat, type: UnsignedInt101111Type } as const : { type: HalfFloatType } as const;
+/** Снимок сделан — оставляем один цвет: глубина и сглаживание нужны только пока рисуем, а висели бы в памяти всю игру. */
+function keep(renderer: WebGLRenderer, draft: WebGLRenderTarget | WebGLCubeRenderTarget, to: WebGLRenderTarget | WebGLCubeRenderTarget): void {
+  renderer.initRenderTarget(to);
+  if (to instanceof WebGLCubeRenderTarget) { // three копировать в грань куба не умеет
+    const gl = renderer.getContext(), own = (renderer.properties.get(to.texture) as { __webglTexture: WebGLTexture }).__webglTexture;
+    for (let i = 0; i < 6; i++) { renderer.setRenderTarget(draft, i); renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_CUBE_MAP, own); gl.copyTexSubImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, 0, 0, 0, 0, to.width, to.height); }
+  } else renderer.copyTextureToTexture(draft.texture, to.texture);
+  draft.dispose();
+}
 
 /** Окна из меша модели: каждый связный кусок — окно. to — корень вагона, в его осях получатся числа. */
 export function panesFrom(mesh: Mesh, to: Object3D, name = 'w'): Pane[] {
@@ -101,7 +115,7 @@ export function createGlass(o: GlassOptions): Glass {
   let cube: WebGLCubeRenderTarget | null = null, snap: WebGLRenderTarget | null = null, eye: PerspectiveCamera | null = null;
   const u = {
     ...UniformsUtils.clone(UniformsLib.lights), ...fogUniforms(), uTime: shared.uTime, uFogLow: shared.uFogLow, uFogHigh: shared.uFogHigh, uMoon: shared.uMoon, uFlash: shared.uFlash, uMoonC: { value: new Color('#8ea6c4').multiplyScalar(0.6) },
-    uPane: { value: own }, uRain: { value: 0 }, uSteam: { value: 0 }, uDirt: { value: 0 }, uFast: { value: 0 }, uInside: { value: 1 }, uMirror: { value: 1 },
+    uPane: { value: own }, uRain: { value: 0 }, uSteam: { value: 0 }, uDirt: { value: 0 }, uFast: { value: 0 }, uInside: { value: 1 }, uMirror: { value: 1 }, uVeil: { value: 0 },
     uRun: { value: [0, 0] }, uFlow: { value: [new Vector4(0, -1, 0, -1), new Vector4(0, -1, 0, -1)] }, uTurn: { value: new Vector4(1, 1, 0, 0) },
     uBoxMin: { value: o.min.clone() }, uBoxMax: { value: o.max.clone() }, uAt: { value: at.clone() }, uEnv: { value: blank.texture },
     uTile: { value: maps.tile }, uCrack: { value: maps.crack }, uMask: { value: mask }, uSnap: { value: null as WebGLRenderTarget['texture'] | null }, uSnapM: { value: new Matrix4() }, uSnapOn: { value: 0 },
@@ -141,7 +155,7 @@ export function createGlass(o: GlassOptions): Glass {
   let clock = 0, ripe = 0;
 
   const self: Glass = {
-    root, rain: 0, speed: 0, steam: 0.25, inside: 1, mirrored: 1, dirt: 0.4,
+    root, rain: 0, speed: 0, steam: 0.25, inside: 1, mirrored: 1, veil: 0, dirt: 0.4,
     crack(id, k) { const i = panes.findIndex((p) => p.id === id); if (i >= 0) own[i]!.x = k; },
     shut(id, k) { const i = panes.findIndex((p) => p.id === id); if (i >= 0) own[i]!.y = k; },
     touch(p, r = 0.012) {
@@ -165,19 +179,20 @@ export function createGlass(o: GlassOptions): Glass {
       return true;
     },
     shoot(renderer, scene, p) {
-      const size = mat.defines.LOW === undefined ? 512 : 256; root.visible = false; u.uEnv.value = blank.texture;
+      // Мипы не нужны: на экране куб всегда растянут. 384² — 3,4 МБ, 256² — 1,5 МБ.
+      const size = mat.defines.LOW === undefined ? 384 : 256; root.visible = false; u.uEnv.value = blank.texture;
       if (cube && cube.width !== size) { cube.dispose(); cube = null; }
-      cube ??= new WebGLCubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
-      const cam = new CubeCamera(0.05, 12, cube), was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate;
+      cube ??= new WebGLCubeRenderTarget(size, { ...colour(renderer), depthBuffer: false });
+      const draft = new WebGLCubeRenderTarget(size, colour(renderer)), cam = new CubeCamera(0.05, 12, draft), was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate;
       cam.position.copy(p ?? at); u.uAt.value.copy(cam.position); scene.updateMatrixWorld(); (root.parent ?? scene).add(cam); cam.updateMatrixWorld(true);
-      cam.update(renderer, scene); cam.removeFromParent();
+      cam.update(renderer, scene); cam.removeFromParent(); keep(renderer, draft, cube);
       renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; root.visible = true; u.uEnv.value = cube.texture;
     },
     mirror(renderer, scene, camera, id, width = 640) {
       const i = id === undefined ? 0 : panes.findIndex((p) => p.id === id); if (!camera || i < 0) { u.uSnapOn.value = 0; return; }
       if (mat.defines.MIRROR === undefined) throw new Error('createGlass({ mirror: true })');
       const h = Math.round(width / camera.aspect); if (snap && (snap.width !== width || snap.height !== h)) { snap.dispose(); snap = null; }
-      snap ??= new WebGLRenderTarget(width, h, { type: HalfFloatType, samples: 2 }); eye ??= new PerspectiveCamera();
+      snap ??= new WebGLRenderTarget(width, h, { ...colour(renderer), depthBuffer: false }); eye ??= new PerspectiveCamera();
       scene.updateMatrixWorld(); camera.updateMatrixWorld();
       // Глаз за стеклом: отражаем камеру и режем всё, что ближе плоскости окна.
       const f = frames[i]!, wn = f.out.clone().transformDirection(root.matrixWorld), wp = f.c.clone().applyMatrix4(root.matrixWorld), flip = (a: Vector3, on: Vector3 | null) => a.addScaledVector(wn, -2 * (on ? v.copy(a).sub(on).dot(wn) : a.dot(wn)));
@@ -186,14 +201,14 @@ export function createGlass(o: GlassOptions): Glass {
       eye.projectionMatrix.copy(camera.projectionMatrix); eye.near = camera.near; eye.far = camera.far;
       const cut = new Plane().setFromNormalAndCoplanarPoint(wn.clone().negate(), wp).applyMatrix4(eye.matrixWorldInverse), c = new Vector4(cut.normal.x, cut.normal.y, cut.normal.z, cut.constant), e = eye.projectionMatrix.elements;
       const q = new Vector4((Math.sign(c.x) + e[8]!) / e[0]!, (Math.sign(c.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!); c.multiplyScalar(2 / c.dot(q)); e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
-      const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; root.visible = false;
-      renderer.setRenderTarget(snap); renderer.clear(); renderer.render(scene, eye as Camera); renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; root.visible = true;
+      const draft = new WebGLRenderTarget(width, h, { ...colour(renderer), samples: 2 }), was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; root.visible = false;
+      renderer.setRenderTarget(draft); renderer.clear(); renderer.render(scene, eye as Camera); keep(renderer, draft, snap); renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; root.visible = true;
       u.uSnap.value = snap.texture; u.uSnapM.value.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse).multiply(root.matrixWorld); u.uSnapOn.value = 1;
     },
     setQuality(q) { const low = q === 'low'; if (low === (mat.defines.LOW !== undefined)) return; if (low) mat.defines.LOW = ''; else delete mat.defines.LOW; mat.needsUpdate = true; },
     update(dt) {
       clock += dt; const s = Math.abs(self.speed), wet = self.rain;
-      u.uRain.value = wet; u.uFast.value = Math.min(1, s / 13); u.uSteam.value = self.steam; u.uDirt.value = self.dirt; u.uInside.value = self.inside; u.uMirror.value = self.mirrored;
+      u.uRain.value = wet; u.uFast.value = Math.min(1, s / 13); u.uSteam.value = self.steam; u.uDirt.value = self.dirt; u.uInside.value = self.inside; u.uMirror.value = self.mirrored; u.uVeil.value = self.veil;
       u.uRun.value[0]! += dt * (0.02 + 0.05 * wet + 0.03 * s); u.uRun.value[1]! += dt * (0.02 + 0.05 * wet + 0.025 * s);
       lean(0, -0.22 * s, -1, dt); if (s < 4) lean(1, 0, -1, dt); else lean(1, 0.1, 1, dt);
       ripe += dt; if (ripe < TICK) return; ripe = 0; let any = false;

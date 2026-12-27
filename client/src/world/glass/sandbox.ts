@@ -94,7 +94,7 @@ if (ask.get('at')) { const a = ask.get('at')!.split(',').map(Number); camera.pos
 mine.position.copy(camera.position).add(new Vector3(0.15, -0.2, 0)); mine.target.position.set(at[3], at[4], at[5]);
 if (ask.has('face')) { if (cab) someone(0.35, -0.3, 15, Math.PI); else { someone(-1.62, 0.44, 2.2, 1.5); const l = lamp ? 0 : 0.35; if (l) hemi.intensity = 0.8; } }
 const pane = cab ? 'f_l' : view === 'seat' ? 'r2' : 'r3';
-if (ask.has('crack')) glass.crack(pane, num('crack', 1)); if (ask.has('shut')) glass.shut('r4', 1);
+if (ask.has('crack')) glass.crack(pane, num('crack', 1)); if (ask.has('shut')) glass.shut(pane, num('shut', 1));
 
 const fit = () => { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }; fit(); addEventListener('resize', fit);
 /** Первый вызов только что собранного шейдера видеокарта может потерять, и предмет пропадёт из снимка. Игру спасает engine.start(), здесь греем сами. */

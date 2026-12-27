@@ -21,10 +21,10 @@
       { "at": 600, "every": 13, "max": 4, "watchers": 9 },
       { "at": 720, "every": 9,  "max": 7, "watchers": 9 },
       { "at": 900, "every": 6,  "max": 12, "watchers": 10 } ] },
-    "fallen": { "quiet": 8, "siege": [
-      { "at": 0,  "every": 14, "max": 3, "watchers": 6 },
-      { "at": 60, "every": 9,  "max": 6, "watchers": 8 },
-      { "at": 150, "every": 6, "max": 10, "watchers": 10 } ] }
+    "fallen": { "quiet": 38, "siege": [
+      { "at": 0,  "every": 3, "max": 5, "watchers": 6 },
+      { "at": 60, "every": 3, "max": 7, "watchers": 8 },
+      { "at": 150, "every": 3, "max": 10, "watchers": 10 } ] }
   },
   "ride": { "jumpers": [
     { "s": 420, "n": 1 }, { "s": 700, "n": 2 }, { "s": 1000, "n": 2 }, { "s": 1250, "n": 3 },
@@ -58,7 +58,7 @@
     { "id": "hut_stove", "type": "look", "point": "hut_stove" },
     { "id": "hut_bed", "type": "look", "point": "hut_bed" },
     { "id": "hut_bucket", "type": "look", "point": "hut_bucket" } ],
-  "saw": { "both": 14, "alone": 42 },
+  "saw": { "both": 24, "alone": 42 },
   "queue": { "from": 150, "till": 330, "n": 8, "gap": 1.1 },
   "loot": [ { "item": "ticket_left", "keep": "wake", "frame": 2, "at": [-0.72, 1.55, 1.35], "hero": 0 }, { "item": "ticket_right", "keep": "wake", "frame": 2, "at": [0.72, 1.55, 1.35], "hero": 1 },
     { "item": "axe", "keep": "wood", "frame": 1, "at": [0.72, 1.95, -2.9] }, { "item": "saw", "keep": "tree", "frame": 3, "at": [0.75, 1.5, 0.6] },

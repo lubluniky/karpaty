@@ -26,7 +26,7 @@ export interface NetEntity {
 export type Link = 'connecting' | 'open' | 'lost' | 'refused';
 export interface ReplicatedState {
   link: Link;
-  /** Почему отказали: версия, занято. */
+  /** Почему отказали: version и build — страница старая и новая не взялась, reload — уже перезагружается, hero_taken — занято, replaced — открыли в другом месте. */
   reason: string;
   me: number;
   chapter: number;
