@@ -714,7 +714,6 @@ func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 		*k = hands{}
 		return
 	}
-	r.worked = r.g.Now
 	rate := 1 / r.ch.Saw.Alone
 	if m := r.mate(p); m != nil && hero(m).hands.on && hero(m).hands.id == k.id {
 		rate = 0.5 / r.ch.Saw.Both
