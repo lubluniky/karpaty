@@ -8,6 +8,9 @@ import (
 	"karpaty/internal/proto"
 )
 
+// The one who plays without a screen: both heroes in the tests, the second one for somebody who
+// is here alone (mate.go). It sees and does no more than a client can: Walk and Act.
+
 // bot plays like a person who is not in a hurry: it reads the quests, walks on its feet, looks
 // where it goes, thinks between two things and is late with every answer.
 type bot struct {
@@ -31,9 +34,151 @@ type bot struct {
 	alone  bool    // the friend is here but does nothing: all the work is its own
 	dodged bool
 	short  bool // went for more wood
+
+	guard   *game.Player // whom it looks after
+	leash   float32      // how far from them it goes to work, 0: as far as it likes
+	act     uint8        // what the hands show, until busy
+	busy    float64
+	yaw     float32 // before this tick
+	frame   uint8
+	ox, oz  float32
+	sx, sz  float32 // where it was a second ago, to see that it is stuck
+	still   float64
+	around  float64 // until then it goes around what is in the way
+	ax, az  float32
+	stepped uint32 // the tick of its last step
 }
 
-func (b *bot) do(a proto.Act) { b.g.Do(b.p, &a) }
+const (
+	botTurn = 5.5 // radians a second: a head does not turn at once
+	botHand = 0.45
+)
+
+func (b *bot) do(a proto.Act) {
+	b.g.Do(b.p, &a)
+	show, sec := uint8(0), botHand
+	switch a.Do {
+	case proto.DoAttack:
+		show = proto.AnimAttack
+	case proto.DoWork:
+		show, sec = proto.AnimChop, 0.6
+	case proto.DoStoke:
+		show, sec = proto.AnimStoke, 1
+	case proto.DoCraft, proto.DoBuild:
+		show, sec = proto.AnimBuild, 1.2
+	case proto.DoUse, proto.DoPick, proto.DoGive:
+		show = proto.AnimGather
+	case proto.DoThrottle, proto.DoBrake, proto.DoWhistle:
+		show = proto.AnimPull
+	}
+	if show != 0 && (b.act != show || b.g.Now > b.busy) {
+		b.act, b.busy = show, b.g.Now+sec
+		b.p.Play(show)
+	}
+}
+
+// tick is a twentieth of a second of a whole life: the bot plays the chapter by itself.
+func (b *bot) tick() {
+	b.from()
+	b.play()
+	b.settle()
+}
+
+func (b *bot) from() { b.yaw, b.frame, b.ox, b.oz = b.p.Yaw, b.p.Frame, b.p.X, b.p.Z }
+
+// settle turns the head no faster than a neck can and shows what the body does.
+func (b *bot) settle() {
+	p, g := b.p, b.g
+	if p.Frame != b.frame {
+		b.yaw += g.Pose[b.frame].Yaw - g.Pose[p.Frame].Yaw
+	}
+	const most = botTurn / game.Rate
+	d := math.Remainder(float64(p.Yaw-b.yaw), 2*math.Pi)
+	p.Yaw = float32(math.Remainder(float64(b.yaw)+max(-most, min(most, d)), 2*math.Pi))
+	h := hero(p)
+	if h.Down > 0 {
+		return
+	}
+	v := float32(0)
+	if p.Frame == b.frame {
+		v = hyp(p.X-b.ox, p.Z-b.oz) * game.Rate
+	}
+	a := uint8(proto.AnimIdle)
+	switch {
+	case h.hands.on && h.hands.what == proto.DoRevive:
+		a = proto.AnimRevive
+	case h.hands.on:
+		a = proto.AnimChop
+	case g.Now < b.busy && v < 0.3:
+		a = b.act
+	case v > (b.r.d.Hero.Walk+b.r.d.Hero.Run)/2:
+		a = proto.AnimRun
+	case v > 0.3:
+		a = proto.AnimWalk
+	}
+	if p.Anim&127 != a {
+		p.Anim = a
+	}
+}
+
+// free: no wall of the car and no shut door on a short way.
+func (b *bot) free(frame uint8, x1, z1, x2, z2 float32) bool {
+	c := &b.r.d.train.Frames[frame-1]
+	side := func(px, pz, qx, qz, x, z float32) bool { return (qx-px)*(z-pz) > (qz-pz)*(x-px) }
+	for i := range c.Walls {
+		w := &c.Walls[i]
+		if side(x1, z1, x2, z2, w[0], w[1]) != side(x1, z1, x2, z2, w[2], w[3]) && side(w[0], w[1], w[2], w[3], x1, z1) != side(w[0], w[1], w[2], w[3], x2, z2) {
+			return false
+		}
+	}
+	return b.r.doorsOpen(frame, z1, z2)
+}
+
+// walk goes straight in a car and around everything on the ground; true when there.
+func (b *bot) walk(tx, tz, d float32) bool {
+	p, g := b.p, b.g
+	dx, dz := tx-p.X, tz-p.Z
+	l := hyp(dx, dz)
+	if l < 0.05 {
+		return true
+	}
+	if b.stepped == g.Tick {
+		return false // two wishes in one tick are not two steps
+	}
+	b.stepped = g.Tick
+	if p.Frame != 0 {
+		k := min(1, d/l)
+		if x, z := p.X+dx*k, p.Z+dz*k; b.free(p.Frame, p.X, p.Z, x, z) {
+			g.Walk(p, p.Frame, x, p.Y, z, float32(math.Atan2(float64(dx), float64(dz))))
+			return l <= d
+		}
+		return false
+	}
+	if g.Now > b.still { // a second later in the same place: something is in the way
+		if hyp(p.X-b.sx, p.Z-b.sz) < 0.3 && g.Now < b.still+0.2 {
+			s, c := math.Sincos(b.rnd.Float64() * 2 * math.Pi)
+			b.around, b.ax, b.az = g.Now+0.8, p.X+float32(s)*4, p.Z+float32(c)*4
+		}
+		b.still, b.sx, b.sz = g.Now+1, p.X, p.Z
+	}
+	if g.Now < b.around {
+		tx, tz = b.ax, b.az
+	} else if l > 2.4 && g.Clear(p.X, p.Z, tx, tz) { // nobody has to look for a way that is seen
+		tx, tz = p.X+dx/l*2.4, p.Z+dz/l*2.4
+	}
+	// The core knows the way around trees and cars; the step itself goes through the same check
+	// as that of a client.
+	x, z := p.X, p.Z
+	g.Go(p.Entity, tx, tz, d*game.Rate, 1.0/game.Rate)
+	nx, nz := p.X, p.Z
+	g.SetFrame(p.Entity, 0, x, p.Y, z)
+	if hyp(nx-x, nz-z) > d { // pushed aside by somebody
+		k := d / hyp(nx-x, nz-z)
+		nx, nz = x+(nx-x)*k, z+(nz-z)*k
+	}
+	g.Walk(p, 0, nx, 0, nz, p.Yaw)
+	return l <= d
+}
 
 func (b *bot) useIt(e *game.Entity) {
 	if b.g.Now < b.next {
@@ -50,18 +195,8 @@ func (b *bot) step(frame uint8, x, z, near float32, run bool) bool {
 	if run && !hero(p).Tired {
 		speed = r.d.Hero.Run
 	}
-	speed *= min(1, p.SpeedK*6.5/r.d.Hero.Run)
-	d := speed / game.Rate
-	walk := func(tx, tz float32) bool {
-		dx, dz := tx-p.X, tz-p.Z
-		l := hyp(dx, dz)
-		if l < 0.05 {
-			return true
-		}
-		k := min(1, d/l)
-		b.g.Walk(p, p.Frame, p.X+dx*k, p.Y, p.Z+dz*k, float32(math.Atan2(float64(dx), float64(dz))))
-		return l <= d
-	}
+	d := min(speed, p.SpeedK*game.RunSpeed) / game.Rate
+	walk := func(tx, tz float32) bool { return b.walk(tx, tz, d) }
 	if p.Frame == frame {
 		if hyp(x-p.X, z-p.Z) <= near {
 			return true
@@ -127,6 +262,9 @@ func (b *bot) step(frame uint8, x, z, near float32, run bool) bool {
 	ex, _, ez := b.g.WorldOf(n.frame, n.x, n.y, n.z)
 	if p.Frame == 0 {
 		if hyp(ex-p.X, ez-p.Z) < 0.7 {
+			if b.shut(n) {
+				return false
+			}
 			b.g.Walk(p, n.frame, n.in[0], r.d.train.Frames[n.frame-1].Floor, n.in[1], p.Yaw)
 			return false
 		}
@@ -134,7 +272,7 @@ func (b *bot) step(frame uint8, x, z, near float32, run bool) bool {
 		return false
 	}
 	if hyp(n.in[0]-p.X, n.in[1]-p.Z) < 0.5 {
-		if b.g.Train.V < 1 {
+		if b.g.Train.V < 1 && !b.shut(n) {
 			b.g.Walk(p, 0, ex, 0, ez, p.Yaw)
 		}
 		return false
@@ -148,6 +286,17 @@ func (b *bot) step(frame uint8, x, z, near float32, run bool) bool {
 		}
 	} else {
 		walk(n.in[0], n.in[1])
+	}
+	return false
+}
+
+// shut: the side door at this step is closed yet; opens it.
+func (b *bot) shut(n *entry) bool {
+	for _, d := range b.r.doors {
+		if d.Frame == n.frame && d.X*n.x > 0 && max(d.Z-n.z, n.z-d.Z) < 0.8 && d.State&(buildOpen|buildBroken) == 0 {
+			b.useIt(d)
+			return true
+		}
 	}
 	return false
 }
@@ -195,6 +344,8 @@ func (b *bot) fight() bool {
 		d := between(p.Entity, e)
 		if e.Frame != p.Frame {
 			d *= 1.8
+		} else if b.guard != nil && e.Frame == b.guard.Frame { // who comes at the friend is a foe too
+			d = min(d, between(b.guard.Entity, e)+1.5)
 		}
 		if d < bd {
 			foe, bd = e, d
@@ -286,7 +437,8 @@ func (b *bot) pause(job string, sec float64) {
 	}
 }
 
-func (b *bot) tick() {
+// play does whatever the chapter asks for.
+func (b *bot) play() {
 	g, r, p := b.g, b.r, b.p
 	h := hero(p)
 	if h.Down > 0 || !p.Online {
@@ -444,7 +596,11 @@ func (b *bot) cut() {
 		b.target = -1
 		best := float32(1e9)
 		tx, _, tz := g.WorldOf(2, 0, 0, 0)
-		g.NearObjects(tx, tz, 55, func(i int, o *game.Object) bool {
+		far := float32(55)
+		if b.leash > 0 {
+			tx, tz, far = b.guard.WX, b.guard.WZ, b.leash
+		}
+		g.NearObjects(tx, tz, far, func(i int, o *game.Object) bool {
 			d := r.kinds[o.Type]
 			if o.State != 0 || d == nil || d.gives != r.d.wood {
 				return true
@@ -530,7 +686,7 @@ func (b *bot) fuel() int {
 func (b *bot) stoke(want float32) {
 	r := b.r
 	if b.g.Train.V < 0.1 && (b.short || b.fuel() == 0) { // out of wood: go and get some
-		b.short = count(b.p.Self.Slots, r.d.wood) < 10
+		b.short = count(b.p.Self.Slots, r.d.wood) < 10 && b.fuel() < 10 // the friend may have filled the box
 		if b.short {
 			b.weapon()
 			b.cut()
