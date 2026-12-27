@@ -2,8 +2,8 @@
  "id": "partner-f",
  "tris": [
   11983,
-  3527,
-  1156
+  3526,
+  1195
  ],
  "parts": [
   {
@@ -13,16 +13,16 @@
   },
   {
    "jacket": 938,
-   "body": 2215,
+   "body": 2214,
    "hair": 374
   },
   {
    "jacket": 324,
-   "body": 687,
+   "body": 726,
    "hair": 145
   }
  ],
- "bytes": 1608676,
+ "bytes": 1603776,
  "clips": {
   "run": {
    "dur": 1.167,
@@ -80,6 +80,11 @@
    "dur": 0.8,
    "loop": true,
    "hit": 0.24
+  },
+  "saw": {
+   "dur": 0.933,
+   "loop": true,
+   "hit": 0.4
   },
   "gather": {
    "dur": 0.8,
