@@ -32,7 +32,7 @@
     { "id": "crank", "after": "iron", "say": "scene.ch2.iron.1", "steps": [ { "do": "event", "what": "crank" } ] },
     { "id": "tool", "after": "iron", "side": true, "steps": [ { "do": "gather", "item": "iron", "n": 4 }, { "do": "craft", "item": "nailgun", "n": 1 } ] },
     { "id": "winch", "after": "crank", "steps": [ { "do": "event", "what": "fitted", "say": "scene.ch2.crank.1" }, { "do": "event", "what": "gate", "say": "scene.ch2.winch.1" } ] },
-    { "id": "steam", "after": "winch", "steps": [ { "do": "stoke", "n": 4, "say": "vira.low_fire.2" }, { "do": "pressure", "n": 45 } ] },
+    { "id": "steam", "after": "winch", "steps": [ { "do": "stoke", "n": 4, "say": "vira.low_fire.2", "tip": { "outside": "hint.to_train", "idle": [ { "say": "hint.ch2.idle.fire" } ] } }, { "do": "pressure", "n": 45, "tip": { "idle": [ { "say": "hint.ch2.idle.fire" } ] } } ] },
     { "id": "depart", "after": "steam", "live": true, "steps": [ { "do": "use", "what": "handbrake", "n": 1, "say": "scene.ch2.brake.1" }, { "do": "aboard", "say": "vira.left_one.2" }, { "do": "use", "what": "throttle", "n": 1, "say": "vira.aboard.1" } ] },
     { "id": "ride", "after": "depart", "back": "steam", "steps": [ { "do": "reach", "stop": "tunnel" } ] }
   ],

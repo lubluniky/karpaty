@@ -73,7 +73,7 @@ export class Beings {
     const v: Seen = { id: e.id, e, name: e.typeName, kind: sham ? Kind.player : e.kind, sham, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, d2: 1e9, sx: 0, sz: 0, apart: null, head: null, fig: 0, key: e.typeName };
     if (e.kind === Kind.player) {
       if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(v.key = Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.partner.fresh?.(); this.bed.reset(); v.root = v.partner.root; this.torch(v); }
-    } else if (sham) { const g = this.guise(e); v.fig = g.fig; v.partner = (this.pool.get(v.key = `mavka-${g.jacket}-${g.fig ? 'f' : 'm'}`)?.pop() as PartnerView | undefined) ?? this.sham(g.jacket, g.fig); v.actor = v.partner; v.root = v.partner.root; this.torch(v); }
+    } else if (sham) { const g = this.guise(e); v.fig = g.fig; v.partner = (this.pool.get(v.key = `mavka-${g.jacket}-${g.fig ? 'f' : 'm'}`)?.pop() as PartnerView | undefined) ?? this.sham(g.jacket, g.fig); v.actor = v.partner; v.partner.fresh?.(); v.root = v.partner.root; this.torch(v); }
     else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; (v.actor as MonsterView).setLook?.(e.id); }
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
@@ -115,7 +115,7 @@ export class Beings {
       if (r) {
         if (v.frame !== e.frame) { v.frame = e.frame; (g ?? this.engine.world).add(r); if (v.name === 'crank_broken') { const m = r.children[0]!; m.rotation.x = g ? 0 : -0.5; m.position.y = g ? 0.07 : 0.16; } }
         if (g) r.position.set(e.x, e.y, e.z); else r.position.set(v.x, v.y, v.z);
-        if (v.partner) this.bed.place(r, e, (e.state & 2) !== 0, e.frame ? null : world.height, dt, v.anim < 0); else r.rotation.y = e.yaw;
+        if (v.partner && !v.sham) this.bed.place(r, e, (e.state & 2) !== 0, e.frame ? null : world.height, dt, v.anim < 0); else r.rotation.y = e.yaw;
         if (v.actor) this.keepOff(v, r, g, h, world, dt);
       }
       if (v.actor) {
@@ -159,7 +159,7 @@ export class Beings {
   /** Никто не рисуется вплотную к глазам. Где он стоит по правилам, не меняется: v.x, v.z прежние. */
   private keepOff(v: Seen, r: Object3D, g: Object3D | undefined, h: Hero, world: World, dt: number): void {
     const e = v.e, a = e.anim & 127, cam = this.engine.camera.position, dx = v.x - cam.x, dz = v.z - cam.z;
-    const free = v.partner !== null || LED.has(v.name); v.near = false; if (v.partner && this.bed.on) { v.apart?.reset(); v.sx = v.sz = 0; return; } /* лежит и встаёт там, где лёг: его кладёт Bed */ const q = v.apart; r.rotation.x = a === Anim.die && q ? r.rotation.x * (1 - ease(6, dt)) : 0; r.rotation.z = a === Anim.die && q ? r.rotation.z * (1 - ease(6, dt)) : 0; if (a === Anim.die && q) { r.position.x += q.x; r.position.z += q.z; if (v.face !== undefined) r.rotation.y = v.face; v.near = dx * dx + dz * dz < 4; this.f = e.frame; this.w = world; this.y = v.y; return; } // падает там, где его ударили
+    const free = v.partner !== null || LED.has(v.name); v.near = false; if (v.partner && !v.sham && this.bed.on) { v.apart?.reset(); v.sx = v.sz = 0; return; } /* лежит и встаёт там, где лёг: его кладёт Bed */ const q = v.apart; r.rotation.x = a === Anim.die && q ? r.rotation.x * (1 - ease(6, dt)) : 0; r.rotation.z = a === Anim.die && q ? r.rotation.z * (1 - ease(6, dt)) : 0; if (a === Anim.die && q) { r.position.x += q.x; r.position.z += q.z; if (v.face !== undefined) r.rotation.y = v.face; v.near = dx * dx + dz * dz < 4; this.f = e.frame; this.w = world; this.y = v.y; return; } // падает там, где его ударили
     // Один в вагоне, другой на земле — между ними стена. Но кто спрыгивает, уже снаружи, хотя числится в вагоне.
     const off = dx * dx + dz * dz > 9 || ((h.frame === 0) !== (e.frame === 0) && Math.abs(h.frame ? h.x : e.x) < car(h.frame || e.frame)!.half - 0.1) || Math.abs(v.y - h.at.y) > 1.6 || v.name === DEAD
       || (v.partner ? (e.state & 2) !== 0 || a === Anim.sit || a === Anim.down : a === Anim.die || (v.name === 'vira' && (e.state & 1) !== 0) || (v.name === 'passenger' && (e.state & BEYOND) !== 0));
