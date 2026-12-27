@@ -21,6 +21,8 @@ export interface MonsterView extends ActorView {
   readonly lamp?: { bone: Object3D; offset: readonly [number, number, number]; color: string } | null;
 }
 export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight(on: boolean): void; socket(name: string): Object3D | null; look(pitch: number): void }
+/** Мавка: всё, что умеет напарник, и рассыпание. Проём на спине открывается сам, когда смотрят сзади (с 100° от лица). */
+export interface MavkaView extends PartnerView { setDissolve(k: number): void }
 /** root в осях камеры: глаза в нуле, −Z вперёд, угол 50° (engine.hold). */
 export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; update(dt: number): void; dispose(): void }
 export interface TrainView {
@@ -39,7 +41,7 @@ export interface ArtOptions { renderer: WebGLRenderer; scene: Scene; base: strin
 export interface Art {
   initArt(o: ArtOptions): void | Promise<void>;
   preloadArt(kinds: string[]): Promise<unknown>;
-  createTrain(): TrainView; createHands(jacket?: Jacket): HandsView; createPartner(jacket: Jacket, body?: Body): PartnerView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
+  createTrain(): TrainView; createHands(jacket?: Jacket): HandsView; createPartner(jacket: Jacket, body?: Body): PartnerView; createMavka?(jacket: Jacket, body?: Body): MavkaView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
   fx: Fx;
   updateArt(dt: number, camera: Camera): void;
 }
