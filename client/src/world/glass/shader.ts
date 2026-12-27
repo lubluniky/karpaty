@@ -329,7 +329,7 @@ void main() {
   { float s = steam * .9; vec3 c = lit * .17 + ( in_ > .5 ? night * .55 : vec3( 0. ) ) + vAhead * .15; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
   rgb += fine.g * uDirt * lit * .035;
   // иней светится насквозь: ночью синим, от лампы и топки тёплым, грани ярче
-  if ( ice > .001 ) { vec3 glow = mix( lit, vec3( dot( lit, vec3( .3, .5, .2 ) ) ), .6 ), c = glow * ( .1 + .34 * facet ) + ( in_ > .5 ? night : vNight ) * ( .8 + 1.1 * facet ) + vAhead * .3; float s = ice * .92; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
+  if ( ice > .001 ) { vec3 glow = mix( lit, vec3( dot( lit, vec3( .3, .5, .2 ) ) ), .6 ), c = glow * ( in_ > .5 ? .1 + .34 * facet : .3 + .8 * facet ) + ( in_ > .5 ? night : vNight ) * ( .8 + 1.1 * facet ) + vAhead * .3; float s = ice * .92; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
 
   // а при горящей лампе глаз привык к лампе: улица для него почти чёрная, пока свет не мигнёт
   if ( in_ > .5 ) a = 1. - ( 1. - a ) * ( 1. - veil );
