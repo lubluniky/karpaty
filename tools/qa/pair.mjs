@@ -45,7 +45,8 @@ const brain = readFileSync(new URL('./brain.js', import.meta.url), 'utf8');
 function pace() {
   const Real = globalThis.WebSocket, P = (globalThis.pace = { heard: 0, bytes: 0, held: false }); let box = [], sock = null;
   globalThis.WebSocket = class extends Real { constructor(...a) { super(...a); sock = this; let f = null; Object.defineProperty(this, 'onmessage', { get: () => f, set: (g) => { f = g; } }); super.addEventListener('message', (e) => { P.heard++; P.bytes += e.data.byteLength ?? e.data.length; if (P.held) box.push(e.data); else f?.({ data: e.data }); }); } };
-  P.blind = (on) => { const r = globalThis.karpaty.engine.renderer; if (on && !P.draw) { P.draw = r.render; r.render = () => {}; } else if (!on && P.draw) { r.render = P.draw; P.draw = null; } };
+  // Вслепую холст пуст нарочно: сторож движка (sight.ts) на это время молчит, иначе он отберёт у страницы карту.
+  P.blind = (on) => { const e = globalThis.karpaty.engine, r = e.renderer, g = e.sight; if (on && !P.draw) { P.draw = r.render; r.render = () => {}; if (g) g.look = () => false; } else if (!on && P.draw) { r.render = P.draw; P.draw = null; if (g) { delete g.look; g.empty = 0; } } };
   /** Всё, что сейчас можно прочесть на экране. */
   P.words = () => { const out = []; for (const e of document.querySelectorAll('#ui *')) { if (e.childElementCount || !e.textContent.trim() || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue; let o = 1; for (let q = e; q && q.id !== 'ui'; q = q.parentElement) o *= Number(getComputedStyle(q).opacity); const r = e.getBoundingClientRect(); if (o > 0.35 && r.width && r.right > 0 && r.bottom > 0 && r.x < innerWidth && r.y < innerHeight) out.push(e.textContent.trim()); } return out; };
   /** Что в сумке и что в руке, словами. */
