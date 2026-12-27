@@ -3,6 +3,7 @@ package rules
 import (
 	"math"
 	"slices"
+	"strconv"
 
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
@@ -218,6 +219,37 @@ func (r *Rules) sounds() {
 			r.emitTo(p, ev{what: proto.WhatSay, src: p.ID, dst: p.ID, key: l.Key, n: 30})
 			r.log(l.Key, p)
 			return
+		}
+	}
+}
+
+// figures: the lamp goes out for a moment, and there is somebody at the window one looks through.
+// Only that one is told; the other one has not seen a thing.
+func (r *Rules) figures() {
+	now := r.g.Now
+	if now <= r.s.Air.Free+1 || r.s.Phase != proto.PhaseStop {
+		return
+	}
+	for i := range r.ch.Figures {
+		f, id := &r.ch.Figures[i], "figure:"+strconv.Itoa(i)
+		if r.s.Fired[id] || r.ch.Track.Stops[r.s.Stop].ID != f.Stop || !r.questDone(f.After) || f.Until != "" && r.s.Fired[f.Until] {
+			continue
+		}
+		for _, p := range r.g.Players {
+			me := "figure:hero" + strconv.Itoa(int(p.Hero))
+			if r.s.Fired[me] || !r.up(p) || p.Frame < 2 {
+				continue
+			}
+			for _, w := range r.wins {
+				if w.Frame != p.Frame || w.State != 0 || between(p.Entity, w) > 1.8 || r.turn(p.Entity, w.WX, w.WZ) > 0.6 || !r.roll(0.15) {
+					continue
+				}
+				r.s.Fired[id], r.s.Fired[me] = true, true
+				r.s.Air.Free = now + float64(f.Sec)
+				r.g.Note(p, "figure", map[string]any{"frame": w.Frame, "window": fixed(w).Place, "sec": f.Sec})
+				r.log(id, p)
+				return
+			}
 		}
 	}
 }
