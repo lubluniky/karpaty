@@ -95,6 +95,7 @@ export class Mavka extends Actor implements MavkaView {
     super.dress(m); const h = m.info.hole as Hole, d = this.depth; d.push(this.coat.shade(false), this.coat.shade(true)); let spine = 0;
     this.root.traverse((o) => { const s = o as SkinnedMesh; if (!s.isSkinnedMesh) return; const i = s.skeleton.bones.findIndex((b) => b.name === h.bone); if (i >= 0) spine = i; s.customDepthMaterial = d[(s.material as MeshStandardMaterial).alphaTest ? 1 : 0]; s.onBeforeShadow = (_r, o, eye) => { this.coat.watch(o, eye); }; }); this.coat.set(h, spine);
   }
-  override setDissolve(v: number): void { super.setDissolve(v); this.crumble.value = Math.min(1, Math.max(0, v)); }
+  /** Вещь зерном не тает: пропадает вместе с кистью, иначе ещё полсекунды висит в воздухе одна. */
+  override setDissolve(v: number): void { super.setDissolve(v); this.crumble.value = Math.min(1, Math.max(0, v)); if (this.held) this.held.visible = v < 0.5; }
   override dispose(): void { super.dispose(); for (const d of this.depth) d.dispose(); }
 }
