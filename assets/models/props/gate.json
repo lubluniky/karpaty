@@ -1,0 +1,21 @@
+{
+ "id": "gate",
+ "layers": "train",
+ "tris": {
+  "static": 2048,
+  "mv.gate": 1694
+ },
+ "lights": [],
+ "mv": {
+  "gate": {
+   "slide": [
+    0,
+    4.35,
+    0
+   ]
+  }
+ },
+ "bytes": {
+  ".glb": 60360
+ }
+}
