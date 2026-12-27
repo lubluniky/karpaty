@@ -50,7 +50,7 @@ export class Actor implements MonsterView, PartnerView {
   private eyes: { l?: Object3D; r?: Object3D; ll?: Object3D; lr?: Object3D; shut: number } = { shut: 0 }; private blink = 2; private dart = 0; private ex = 0; private ey = 0;
   private readonly dissolve = { value: 0 }; private pace: Moving = PACE; private solo: ReadonlySet<string> = ONCE; private pose: Pose | null = null; private tall = 1.6; private held: Object3D | null = null; private readonly mine: MeshStandardMaterial[] = [];
   private body: Group | null = null; private readonly looks: (Look | null)[] = []; private look0 = born++; private shown = -1; private bag: Luggage | null = null; private cased = false;
-  private live: Live[] = []; private mixed = 0; private mix = 0; private was = ''; private after = ''; private place = -1; private melts = false; private melt = 0; private mist = 0; private size = 1;
+  private live: Live[] = []; private mixed = 0; private mix = 0; private was = ''; private after = ''; private place = -1; private melts = false; private melt = 0; private mist = 0; private size = 1; private solid = true; private near = true;
   constructor(private readonly id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; else if (LOOKS[id]) this.mark = (state) => { this.place = state; }; void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
 
   private dress(m: Model): void {
@@ -126,7 +126,7 @@ export class Actor implements MonsterView, PartnerView {
     if (!this.mixer) return;
     if (lod !== this.lod) { this.lod = lod; for (let i = 0; i < this.lods.length; i++) { const on = i === Math.min(lod, this.lods.length - 1); for (const o of this.lods[i] ?? []) o.visible = on; } }
     // Вдали хватает 20 и 12 кадров движения в секунду.
-    this.owed += dt; if (this.skip-- > 0) return; this.skip = lod === 0 ? 0 : lod === 1 ? 2 : 4; const d = this.owed; this.owed = 0;
+    if (this.melt === 0) this.near = lod === 0; this.owed += dt; if (this.skip-- > 0) return; this.skip = lod === 0 ? 0 : lod === 1 ? 2 : 4; const d = this.owed; this.owed = 0;
     if (this.name === 'rise' && this.cur && this.cur.time > 0.62) this.play(this.after, 0.2); this.was = this.name; this.blend(d); const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = this.name === 'crouch' && this.speed < 0.2 ? 0 : p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
     // three пишет в кость, только когда значение клипа изменилось. Взгляд мы домножаем сверху, поэтому сперва возвращаем чистую позу, иначе поворот копится.
     for (const [o, r] of this.clean) o.quaternion.copy(r); this.mixer.update(d); for (const [o, r] of this.clean) r.copy(o.quaternion);
@@ -153,15 +153,15 @@ export class Actor implements MonsterView, PartnerView {
   }
   /** Человек тает внутри пальто ещё до того, как сервер его убрал, пальто — после. Опустевшее пальто оседает к полу. */
   private fade(): void {
-    const t = this.name === 'die' && this.cur ? this.cur.time : 0, k = this.melt, a = this.melts ? 0.5 * ramp(0.5, 1.55, t) : 0; this.dissolve.value = this.melts ? a + (1 - a) * k : k > 0 ? 0.417 + 0.583 * k : 0;
+    const t = this.name === 'die' && this.cur ? this.cur.time : 0, k = this.melt, a = this.melts ? 0.5 * ramp(0.5, 1.55, t) : 0; this.dissolve.value = this.melts ? a + (1 - a) * k : k > 0 ? 0.417 + 0.583 * k : 0; const solid = this.dissolve.value < 0.52; if (solid !== this.solid) { this.solid = solid; for (const l of this.lods) for (const o of l) o.castShadow = solid; }      // тает — тени уже нет, иначе в просветах зерна она чёрная
     if (this.body && this.melts) this.body.scale.y = this.size * (1 - 0.25 * ramp(0.95, 1.6, t) - (t > 0 ? 0.45 * k : 0));
   }
   private cold(dt: number): void {
     const t = this.name === 'die' && this.cur ? this.cur.time : 0; if ((t < 0.45 && this.melt === 0) || this.melt > 0.8) { this.mist = 0; return; }
-    const p = getFx().particles, r = (): number => p.rnd() * 2 - 1; this.mist = Math.min(4, this.mist + dt * 26);
+    const p = getFx().particles, r = (): number => p.rnd() * 2 - 1; this.mist = Math.min(4, this.mist + dt * 22);
     for (; this.mist >= 1; this.mist--) {
       const b = this.bones.get(COLD[Math.floor(p.rnd() * COLD.length)]!); if (!b) continue; v.setFromMatrixPosition(b.matrixWorld).add(shared.uOrigin.value); const f = p.frameOf(v), y = v.y + 0.04;
-      if (p.rnd() < 0.55) p.spawn('breath', v.x + r() * 0.14, y, v.z + r() * 0.14, r() * 0.35, 0.05 + p.rnd() * 0.12, r() * 0.35, 1.1 + p.rnd() * 0.9, 1.1, -1e4, f); else p.spawn('flake', v.x + r() * 0.2, y, v.z + r() * 0.2, r() * 0.25, 0.25 + p.rnd() * 0.3, r() * 0.25, 0.3 + p.rnd() * 0.3, 0.7, -1e4, f);
+if (p.rnd() < 0.8 || !this.near) p.spawn('cold', v.x + r() * 0.18, y + 0.08, v.z + r() * 0.18, r() * 0.5, 0.1 + p.rnd() * 0.15, r() * 0.5, 0.8 + p.rnd() * 0.7, 1, -1e4, f); else p.spawn('flake', v.x + r() * 0.2, y, v.z + r() * 0.2, r() * 0.25, 0.25 + p.rnd() * 0.3, r() * 0.25, 0.3 + p.rnd() * 0.3, 0.7, -1e4, f);
     }
   }
   socket(name: string): Object3D | null { return this.bones.get(`socket_${name}`) ?? this.bones.get(name) ?? null; }
@@ -172,7 +172,8 @@ export class Actor implements MonsterView, PartnerView {
 }
 
 /**
- * Таяние: зерно 4 мм считает шейдер по развёртке, карты порога нет, поэтому не бывает ни дыр, ни лоскутов. Сначала ткань белеет от инея, потом редеет до пустоты.
+ * Таяние: зерно от 2 мм считает шейдер по развёртке, карты порога нет, поэтому не бывает ни дыр, ни лоскутов. Сначала ткань седеет от инея, потом редеет до пустоты.
+ * Зерно не мельче двух-четырёх пикселей экрана, а иней виден только вблизи: иначе издали тающий рябит белыми точками. Вдали это тёмная фигура, которая редеет.
  * Очередь лежит в альфе цвета вершин: 0 — кожа, 1 — пальто. Кому очередь не нужна, у того альфа 1, и setDissolve начинает сразу с его доли.
  */
 const GRAIN = `
@@ -180,10 +181,35 @@ uniform float uDissolve;
 float zHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 float zNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( zHash( i ), zHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( zHash( i + vec2( 0.0, 1.0 ) ), zHash( i + 1.0 ), f.x ), f.y ); }`;
 const melted = (order: string): string => `diffuseColor.rgb *= texture2D( map, vMapUv ).rgb;
-float zFrost = 0.0;
+float zFrost = 0.0, zGone = 0.0;
 if ( uDissolve > 0.0 ) {
-  float zP = uDissolve * 2.4 - 0.4 - ${order};
-  if ( zP > -0.4 ) { float g = smoothstep( 0.12, 0.88, 0.62 * zNoise( vMapUv * 700.0 ) + 0.38 * zNoise( vMapUv * 1730.0 ) ); if ( g < zP ) discard; zFrost = 0.85 * ( 1.0 - smoothstep( 0.0, 0.4, g - zP ) ); }
+  float zP = uDissolve * 2.4 - 0.4 - ${order}, zL = log2( max( 1.0, 1400.0 * 2.0 * max( length( dFdx( vMapUv ) ), length( dFdy( vMapUv ) ) ) ) ), zN = 1400.0 / exp2( floor( zL ) ); if ( ! gl_FrontFacing ) zP = max( zP, zP * 2.2 );
+  if ( zP > -0.4 ) {
+    float g = smoothstep( 0.10, 0.90, mix( zNoise( vMapUv * zN ), zNoise( vMapUv * zN * 0.5 ), fract( zL ) ) ); if ( g < zP ) discard;
+    zGone = clamp( zP, 0.0, 1.0 ); zFrost = 0.62 * smoothstep( -0.4, 0.15, zP ) * ( 1.0 - smoothstep( 3.0, 9.0, vViewPosition.z ) );
+  }
+}`;
+/** Вблизи: у кожи поры, мурашки и холодные пятна, у сукна волокно. В карте полмиллиметра на точку у лица и 1,3 мм у пальто, туда это не помещается; дальше двух метров не считается. */
+const CLOSE = `
+float zNear = 0.0, zBump = 0.0;
+#ifdef USE_COLOR_ALPHA
+zNear = 1.0 - smoothstep( 0.9, 2.2, vViewPosition.z );
+if ( zNear > 0.0 ) {
+  if ( vColor.a < 0.1 ) {
+    float zB = zNoise( vMapUv * 620.0 + 7.0 ), zPore = smoothstep( 0.62, 0.86, zNoise( vMapUv * 1500.0 ) ), zC = 0.6 * zNoise( vMapUv * 26.0 + 3.0 ) + 0.4 * zNoise( vMapUv * 75.0 + 11.0 );
+    zBump = zNear * ( 0.00010 * zB - 0.00005 * zPore );
+    diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 1.02, 0.92, 0.90 ), vec3( 0.40, 0.52, 0.72 ), smoothstep( 0.36, 0.64, zC ) ) * ( 0.90 + 0.20 * zB ) * ( 1.0 - 0.22 * zPore ), zNear );
+  } else {
+    float zW = 0.5 * zNoise( vMapUv * vec2( 700.0, 2700.0 ) ) + 0.5 * zNoise( vMapUv * vec2( 2500.0, 800.0 ) + 5.0 );
+    zBump = zNear * 0.00022 * zW; diffuseColor.rgb *= mix( 1.0, 0.45 + 1.1 * zW, zNear );
+  }
+}
+#endif`;
+/** Производные берём вне ветвления, иначе на краях NaN и белая вспышка. */
+const BUMP = `
+{
+  vec3 zX = dFdx( - vViewPosition ), zY = dFdy( - vViewPosition ); vec2 zH = vec2( dFdx( zBump ), dFdy( zBump ) ); vec3 zR = cross( zY, normal ), zQ = cross( normal, zX ); float zD = dot( zX, zR );
+  if ( zNear > 0.0 && abs( zD ) > 1e-9 ) { vec3 zG = ( zH.x * zR + zH.y * zQ ) / zD; normal = normalize( normal - zG * min( 1.0, 0.7 / max( length( zG ), 1e-4 ) ) ); }
 }`;
 function dissolving(src: MeshStandardMaterial, u: { value: number }, shade: boolean): MeshStandardMaterial {
   const m = src.clone(); m.transparent = false; if (!m.map) return m;
@@ -192,7 +218,9 @@ function dissolving(src: MeshStandardMaterial, u: { value: number }, shade: bool
     p.fragmentShader = swap(p.fragmentShader, [
       ['#include <common>', `#include <common>${GRAIN}`],
       ['#include <map_fragment>', shade ? melted('1.0') : `#ifdef USE_COLOR_ALPHA\n#define Z_ORDER vColor.a\n#else\n#define Z_ORDER 1.0\n#endif\n${melted('Z_ORDER')}`],
-      ['#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.50, 0.58, 0.68 ), zFrost );'],
+      // иней: сперва седеет, к концу зерно гаснет, поэтому остаток не рябит
+      ['#include <color_fragment>', `#include <color_fragment>${shade ? '' : CLOSE}\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.20, 0.235, 0.28 ) * ( 1.0 - 0.75 * zGone ), zFrost );`],
+      ...(shade ? [] : [['#include <normal_fragment_maps>', `#include <normal_fragment_maps>${BUMP}`] as [string, string]]),
       // "shade": 1 в json модели: альфа цвета вершин гасит лампы, но не фонарь. Лицо под козырьком чёрное, пока на него не посветят.
       ...(shade ? [['#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', (a) => `${a}\n#ifdef USE_COLOR_ALPHA\ndirectLight.color *= vColor.a;\n#endif\n`)] as [string, string]] : []),
     ]);
