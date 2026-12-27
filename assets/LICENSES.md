@@ -57,8 +57,10 @@
 Остальное, дописывать в конец:
 
 | --- | --- | --- | --- |
-| `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
+| `assets/models/faceless*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
 | `assets/models/faceless*` (тело, крой, кисти, ботинки) | [MPFB2 2.0.18](https://github.com/makehumancommunity/mpfb2) (данные тела), [MakeHuman system assets](http://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip): кожа `old_lightskinned_male`, `shoes03` | MakeHuman Community | CC0 |
+| `assets/models/partner*` (тело, черты лица, кожа, брови, ресницы) | [MPFB2 2.0.18](https://github.com/makehumancommunity/mpfb2) (данные тела), [MakeHuman system assets](http://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip): кожа `young_caucasian_male2`, `young_caucasian_female`, `eyebrow004`, `eyebrow008`, `eyelashes02`; мимика [faceunits01](https://files.makehumancommunity.org/functional/faceunits01.zip) | MakeHuman Community (Data Collection AB, Joel Palmius, Jonas Hauquier), Mika Suominen | CC0 |
+| `assets/models/partner*` (движение) | [Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app), мокап человека, папка `animations` | Scott Petrovic и авторы набора | CC0 |
 | `assets/models/faceless*` (ткань, шарф) | [caban](https://polyhaven.com/a/caban), [knitted_fleece](https://polyhaven.com/a/knitted_fleece), перепечено | colormass, Rico Cilliers (Poly Haven) | CC0 |
 | `assets/models/faceless*` (ботинки) | [brown_leather](https://polyhaven.com/a/brown_leather), перепечено | Rob Tuytel (Poly Haven) | CC0 |
 | `assets/textures/k1/fir_twigs*.webp` | https://polyhaven.com/a/fir_tree_01 | Poly Haven | CC0 |
