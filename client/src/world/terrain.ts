@@ -214,7 +214,7 @@ float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPu
   if (uSnowy.z + uSnowy.w > 0.) {
     float s = mix(uSnowy.z, uSnowy.w, smoothstep(uSnowy.x, uSnowy.y, P.y)) * (1. - step(.01, karpatyCave(vFogWorld)));
     s *= smoothstep(.5, .74, lN.y + (big - .5) * .3 + (mid - .5) * .22 - (c.a - .5) * .16);
-    c.rgb = mix(c.rgb, vec3(.6, .645, .69) * (.84 + .3 * mid), s); lTilt *= 1. - .82 * s; lRough = mix(lRough, .82, s); lSpec = mix(lSpec, .3, s); lPuddle *= 1. - s;
+    c.rgb = mix(c.rgb, vec3(.5, .54, .585) * (.84 + .3 * mid), s); lTilt *= 1. - .82 * s; lRough = mix(lRough, .82, s); lSpec = mix(lSpec, .3, s); lPuddle *= 1. - s;
   }
   // Рельеф, который съели мипы и расстояние, возвращаем шероховатостью: иначе вдали рябит.
   vec2 major = vec2(length(px), length(py)); float texel = max(min(major.x, major.y), max(major.x, major.y) / 8.) * 1024.;

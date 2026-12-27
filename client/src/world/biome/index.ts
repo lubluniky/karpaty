@@ -39,7 +39,7 @@ function flat(v: View): Flat {
 const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-6))); return t * t * (3 - 2 * t); };
 
 /** Доля силы прожектора, которая возвращается от стен рассеянным светом. */
-const GLOW = 0.0011;
+const GLOW = 0.0016;
 /** Дальше этого камень не рисуем, метры. */
 const FAR = 230;
 interface Gate { a: RailPose; b: RailPose }

@@ -217,11 +217,14 @@ patch('lights_fragment_begin', 'IncidentLight directLight;', /* glsl */`
 #if defined( USE_FOG ) && !defined( USE_LIGHTMAP )
   vec4 zRoom = karpatyRoom( vFogWorld, dot( geometryNormal, viewMatrix[ 1 ].xyz ) );
   // x — сколько рассеянного света съела гора, y — сколько луны
-  vec2 zCave = vec2( 0.0 );
-  if ( uCave.x > 0.0 ) { float deep = karpatyCave( vFogWorld ); zCave = vec2( smoothstep( 0.0, 10.0, deep ), smoothstep( 0.0, 2.5, deep ) ); }
+  vec2 zCave = vec2( 0.0 ); vec3 zGlow = vec3( 0.0 );
+  if ( uCave.x > 0.0 ) {
+    float deep = karpatyCave( vFogWorld ); vec3 v = vFogWorld - uCaveGlow.xyz;
+    zCave = vec2( smoothstep( 0.0, 10.0, deep ), smoothstep( 0.0, 2.5, deep ) ); zGlow = vec3( 1.0, 0.8, 0.55 ) * uCaveGlow.w / ( 1.0 + dot( v, v ) * 0.012 );
+  }
 #else
   vec4 zRoom = vec4( 0.0 );
-  vec2 zCave = vec2( 0.0 );
+  vec2 zCave = vec2( 0.0 ); vec3 zGlow = vec3( 0.0 );
 #endif
 vec3 zKeep, zShine, zLamp = vec3( 0.0 ), zOpen = vec3( 0.0 );
 IncidentLight directLight;`);
@@ -244,14 +247,12 @@ directLight.color *= 1.0 - zCave.y;
 patch('lights_fragment_begin', '#if NUM_LIGHT_PROBE_GRIDS > 0', `#ifdef USE_LIGHTMAP
 irradiance = vec3( 0.0 );
 #else
-#ifdef USE_FOG
-if ( zCave.x > 0.0 ) { vec3 v = vFogWorld - uCaveGlow.xyz; irradiance = mix( irradiance, uCaveSky + vec3( 1.0, 0.8, 0.55 ) * uCaveGlow.w / ( 1.0 + dot( v, v ) * 0.012 ), zCave.x ); }
-#endif
+irradiance = mix( irradiance, uCaveSky + zGlow, zCave.x );
 irradiance = irradiance * ( 1.0 - zRoom.a ) + zRoom.rgb;
 #endif
 #if NUM_LIGHT_PROBE_GRIDS > 0`);
-// three отражает полусферу неба ещё и бликом, под горой ему взяться неоткуда.
-patch('lights_fragment_begin', 'vec3 clearcoatRadiance = vec3( 0.0 );', 'radiance = mix( radiance, uCaveSky * 0.05, zCave.x );\n\tvec3 clearcoatRadiance = vec3( 0.0 );');
+// three отражает полусферу неба ещё и бликом, под горой вместо неба отсвечивает прожектор.
+patch('lights_fragment_begin', 'vec3 clearcoatRadiance = vec3( 0.0 );', 'radiance = mix( radiance, uCaveSky * 0.05 + zGlow * 0.42 * ( 1.0 - zRoom.a ), zCave.x );\n\tvec3 clearcoatRadiance = vec3( 0.0 );');
 // Карта света: R лампы (их мигание — lightMapIntensity от Glow), G улица, B огонь, A затенение. В карте корень, чтобы тени не шли ступенями.
 patch('lights_fragment_maps', 'vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;', `vec3 zBake = lightMapTexel.rgb * lightMapTexel.rgb * 4.0;
 vec3 lightMapIrradiance = zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.g * uBakeLight[ 1 ] * ( 1.0 - zCave.x ) + zBake.b * uBakeLight[ 2 ];
