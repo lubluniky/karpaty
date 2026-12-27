@@ -29,7 +29,7 @@ export class Guard implements System {
   /** Чем болеет и сколько секунд это терпеть. */
   private ill(e: Pick<Engine, 'lost' | 'torn'>): [string, number] {
     const b = this.body, s = this.net.state;
-    if (e.lost) return ['видеокарта не вернулась', 8]; // обычно раньше успевает сам движок: onLost
+    if (e.lost) return ['видеокарта не вернулась', 25]; // обычно раньше успевает сам движок: onLost
     if (!b.world || s.link !== 'open') return ['', 0];
     if (b.astray) return ['место героя — не число', 0];
     if (b.falls > 5) return ['кадр падает раз за разом', 0];
