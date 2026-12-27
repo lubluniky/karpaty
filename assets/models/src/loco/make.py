@@ -11,13 +11,34 @@ def nz(p, f, s=0.): x, y, z = (p * f).T; return .5 + .5 * (np.sin(x * 1.7 + np.s
 def sm(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def grime(p, n):
     """Копоть под потолком и над топкой, грязь у пола, подтёки, рыжина внизу. Множитель цвета."""
-    y = p[:, 1]; k = np.ones((len(p), 3)); a = nz(p, 3.1, .4); b = nz(p, 9., 2.); soot = sm(y, 2.35, 3.25) * (.30 + .45 * a) * (.55 + .45 * np.exp(-((p[:, 0] / .8) ** 2))) * (1 - .4 * sm(-p[:, 2], 1.6, 3.2)); floor = (1 - sm(y, 1.05, 1.75)) * (.35 + .4 * b); hot = np.exp(-((p[:, 0] / .45) ** 2 + ((y - 2.0) / .55) ** 2 + ((p[:, 2] + 1.0) / .25) ** 2)) * .35
+    y = p[:, 1]; k = np.ones((len(p), 3)); a = nz(p, 3.1, .4); b = nz(p, 9., 2.); soot = sm(y, 2.35, 3.25) * (.30 + .45 * a) * (.55 + .45 * np.exp(-((p[:, 0] / .8) ** 2))) * (1 - .4 * sm(-p[:, 2], 1.6, 3.2)); floor = (1 - sm(y, 1.05, 1.75)) * (.35 + .4 * b); hot = np.exp(-((p[:, 0] / .45) ** 2 + ((y - 2.0) / .55) ** 2 + ((p[:, 2] + 1.0) / .25) ** 2)) * .10
     k *= (1 - np.clip(soot + floor + hot, 0, .82))[:, None]; k *= (1 - .22 * sm(b * a, .3, .7))[:, None]; k[:, 1] *= 1 - .10 * floor; k[:, 2] *= 1 - .22 * floor - .12 * soot; return k
+NEAR = {"boiler:back", "boiler:hot", "iron:hot", "enamel:front", "veneer:board", "enamel"}          # видно в упор: этим кускам карта света гуще
+def cull():
+    """Убрать грани, которых не видно ни из кабины, ни с подножек, ни через окна: изнанка листов, спрятанное за котлом, низ ящиков."""
+    from mathutils.bvhtree import BVHTree; import random, bmesh; t = time.time(); r = random.Random(5); st = [o for o in OBJ if not o["node"] and not o.name.startswith("glass")]; V, F = [], []
+    for o in st: k = len(V); V += [v.co.copy() for v in o.data.vertices]; F += [[i + k for i in p.vertices] for p in o.data.polygons]
+    tree = BVHTree.FromPolygons(V, F); u = r.uniform; P = [(u(-1.0, 1.0), u(1.7, 3.12), u(-3.15, -1.35)) for _ in range(170)] + [(u(-.6, .6), u(1.15, 1.7), u(-2.4, -1.3)) for _ in range(50)] + [(s * u(1.25, 2.6), u(1.5, 2.9), u(-2.4, -1.0)) for s in (1, -1) for _ in range(22)] + [(u(-.4, .4), u(1.5, 2.9), u(-4.4, -3.4)) for _ in range(20)] + [(s * u(.62, 1.04), u(2.2, 2.9), u(-.9, -.4)) for s in (1, -1) for _ in range(12)]; r.shuffle(P); P = [B(p) for p in P]; cut = tot = 0
+    for o in st:
+        if o.name.startswith("glow"): continue
+        me = o.data; dead = []
+        for p in me.polygons:
+            n, c, tot = p.normal, p.center, tot + 1; Q = [c] + [c.lerp(me.vertices[i].co, .82) for i in p.vertices][:8]; ok = False
+            for e in P:
+                if n.dot(e - c) < 1e-4: continue
+                for q in Q:
+                    d = e - q
+                    if tree.ray_cast(q + n * .0006, d.normalized(), d.length)[0] is None: ok = True; break
+                if ok: break
+            if not ok: dead.append(p.index)
+        if dead: b = bmesh.new(); b.from_mesh(me); b.faces.ensure_lookup_table(); bmesh.ops.delete(b, geom=[b.faces[i] for i in dead], context="FACES"); b.to_mesh(me); b.free(); cut += len(dead)
+    for o in [o for o in st if not len(o.data.polygons)]: OBJ.remove(o); bpy.data.objects.remove(o)
+    print(f"не видно {cut} граней из {tot}", round(time.time() - t, 1), flush=True)
 def finish():
     """Фаски применить, развёртка, оттенок и грязь, собрать узлы."""
     piv = prims.node.ALL; groups = {}; t = time.time(); dg = bpy.context.evaluated_depsgraph_get(); md = [o for o in OBJ if o.modifiers]; new = [bpy.data.meshes.new_from_object(o.evaluated_get(dg)) for o in md]      # все фаски за один проход
     for o, me in zip(md, new): o.modifiers.clear(); o.data = me
-    print("фаски", round(time.time() - t, 1), flush=True); by = {}
+    print("фаски", round(time.time() - t, 1), flush=True); cull(); by = {}
     for o in OBJ: o.data.calc_loop_triangles(); k = (o.name.split(".")[0], o["m"]); by[k] = by.get(k, 0) + len(o.data.loop_triangles)
     print(sorted(by.items(), key=lambda x: -x[1])[:26], flush=True)
     for i, o in enumerate(OBJ):
@@ -32,16 +53,15 @@ def finish():
         groups.setdefault(nm, []).append(o)
     for nm, os_ in groups.items():
         if nm == "static":
-            for o in os_: o.name = "s." + o.name
+            for o in os_: o.name = ("static_near:" if o["m"] in NEAR else "s.") + o.name
             continue
         o = bl.join(nm, os_)
         if nm in piv:
             if nm == "mv.firedoor": p = B(piv[nm]); o.data.transform(Matrix.Translation(p) @ Matrix.Rotation(math.radians(-118), 4, "Z") @ Matrix.Translation(-p))      # в покое открыта; закрыть = повернуть на +118° вокруг Y
             bl.origin(o, piv[nm])
-        if nm.startswith("mv.water"): o.name = nm.replace("mv.", "glass.")
     from collections import Counter; c = Counter()
     for o in bpy.data.objects:
-        if o.type == "MESH": o.data.calc_loop_triangles(); c["static" if o.name.startswith("s.") else o.name] += len(o.data.loop_triangles)
+        if o.type == "MESH": o.data.calc_loop_triangles(); c["static" if o.name.startswith("s.") else o.name.split(":")[0]] += len(o.data.loop_triangles)
     print("ТРЕУГОЛЬНИКИ", sum(c.values()), c.most_common(14), flush=True)
 def special():
     """Материалы для пробы: циферблаты с листа, жар топки."""
@@ -55,6 +75,10 @@ def lights():
     c = (.42, .58, .78)
     for s in (1, -1): bl.area("sky.front", (s * .83, 2.55, -.72), (s * .55, 2.2, -2.4), (.40, .62), 1.6, c); bl.area("sky.side", (s * 1.40, 2.3, -1.35), (0, 1.9, -1.5), (.55, .72), 2.0, c); bl.area("sky.door", (s * 1.6, 2.1, -2.0), (0, 1.6, -2.0), (.62, 1.8), 3.2, c)
     bl.area("sky.rear", (0, 2.1, -3.6), (0, 1.6, -2.2), (.72, 1.9), 1.6, c); w = bpy.context.scene.world.node_tree.nodes["Background"]; w.inputs[0].default_value = (.020, .034, .052, 1); w.inputs[1].default_value = .6
+# ход подвижного, радианы и метры при 0 и 1; оси игры. Поворот +z ведёт стрелку по часовой, если смотреть вперёд
+MV = {"regulator": {"axis": "z", "from": -.46, "to": .65}, "reverser": {"axis": "x", "from": .42, "to": -.42}, "brake": {"axis": "y", "from": 0, "to": -1.6}, "handbrake": {"axis": "y", "from": 0, "to": 9.42}, "whistle": {"slide": [0, -.06, 0]}, "headlight": {"axis": "x", "from": -2.6, "to": 0},
+      "needle_boiler": {"axis": "z", "from": -2.356, "to": 2.356}, "needle_brake": {"axis": "z", "from": -2.356, "to": 2.356}, "needle_pipe": {"axis": "z", "from": -2.356, "to": 2.356}, "radio_needle": {"slide": [-.106, 0, 0]}, "firedoor": {"axis": "y", "from": 2.06, "to": 0}, "water_l": {"slide": [0, .20, 0]}, "water_r": {"slide": [0, .20, 0]},
+      "injector_l": {"axis": "z", "from": 0, "to": .9}, "injector_r": {"axis": "z", "from": 0, "to": -.9}, "damper_0": {"axis": "x", "from": 0, "to": -.35}, "damper_1": {"axis": "x", "from": 0, "to": -.35}, **{f"valve_{i}": {"axis": "z", "from": 0, "to": 4.7} for i in range(5)}}
 SHOTS = {"eye": ((.30, 2.67, -2.10), (.34, 2.36, 0), 70), "k1": ((.10, 2.67, -2.20), (-.10, 2.30, 0), 70), "front": ((0, 2.67, -2.80), (0, 2.12, -1.0), 72), "driver": ((.50, 2.67, -2.15), (.38, 2.15, -.6), 72), "fireman": ((-.50, 2.67, -2.1), (-.45, 2.1, -.7), 72), "back": ((.1, 2.67, -1.25), (0, 2.0, -3.3), 78), "hole": ((-.12, 2.1, -1.95), (0, 1.74, -1.0), 48), "gauges": ((.05, 2.70, -1.75), (0, 2.66, -1.0), 42), "radio": ((-.55, 2.45, -1.75), (-.86, 2.12, -1.1), 40)}
 def scene():
     """Собранная кабина хранится рядом: пока не менялась форма, свет и ракурсы крутим без пересборки."""
@@ -67,5 +91,7 @@ if sys.argv[1] == "shot":
     W = int(sys.argv[3]) if len(sys.argv) > 3 else 1280
     for k in (sys.argv[2] if len(sys.argv) > 2 else "front").split(","): a, b, f = SHOTS[k]; bl.shot(f"{OUT}/loco-{k}.png", a, b, f, (W, W * 9 // 16), int(sys.argv[4]) if len(sys.argv) > 4 else 96, float(os.environ.get("EV", "0.6")))
 elif sys.argv[1] == "export":
-    bl.export(os.path.abspath(OUT + "/loco-cab"), lm=int(sys.argv[2]) if len(sys.argv) > 2 else 1024, samples=int(sys.argv[3]) if len(sys.argv) > 3 else 128)
+    import subprocess; K, env = bl.scans.ktx(); d = OUT + "/loco-cab-dials"
+    job = subprocess.Popen([K, "create", "--format", "R8G8B8_SRGB", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1.5", "--zstd", "18", d + ".png", d + ".ktx2"], env=env)
+    bl.export(os.path.abspath(OUT + "/loco-cab"), lm=int(sys.argv[2]) if len(sys.argv) > 2 else 1024, samples=int(sys.argv[3]) if len(sys.argv) > 3 else 256, density=lambda o: 1.7 if o.name.startswith("static_near") else 1., extras={"mv": MV, "gauges": {"needle_boiler": 16, "needle_brake": 6, "needle_pipe": 10}}); print("циферблаты", job.wait())
 print("всего", round(time.time() - t0, 1))
