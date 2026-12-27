@@ -8,6 +8,6 @@ cd "$(git rev-parse --show-toplevel)"; B=$(git branch --show-current); MAIN=~/en
 for i in $(seq 180); do mkdir "$L" 2>/dev/null && break; [ $i = 180 ] && { echo "замок занят 15 минут: $(cat "$L/who" 2>/dev/null)"; exit 3; }; sleep 5; done
 trap 'rm -rf "$L"' EXIT; echo "$B $(date +%T)" > "$L/who"
 git merge -q --no-edit main || { echo "конфликт с main: разреши, закоммить, повтори"; exit 4; }
-builder run --as "$(echo "$B" | tr / - | tr -cd 'a-z0-9-')" --cpu 4 --mem 6 --timeout 10m -- 'export PATH=$PATH:/usr/local/go/bin; npm ci --silent --no-audit --no-fund && npm run --silent check'
+builder run --as "$(echo "$B" | tr / - | tr -cd 'a-z0-9-')" --cpu 2 --mem 3 --timeout 10m -- 'export PATH=$PATH:/usr/local/go/bin; npm ci --silent --no-audit --no-fund && npm run --silent check'
 git -C "$MAIN" merge -q --no-edit --no-ff "$B" -m "Слияние $B"
 echo "в main: $(git -C "$MAIN" rev-parse --short HEAD)"
