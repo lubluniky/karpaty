@@ -4,13 +4,14 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import * as pw from 'playwright';
+import { ours } from '../host.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; }, has = (n) => process.argv.includes('--' + n);
 const out = arg('out', 'out/desk'), engine = arg('engine', 'webkit'), port = Number(arg('port', 7871)), sleep = (ms) => new Promise((r) => setTimeout(r, ms)); mkdirSync(out, { recursive: true });
 let bad = 0; const t0 = Date.now(), ok = (n, v, x = '') => { if (!v) bad++; console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}с  ${v ? 'хорошо' : 'ПЛОХО '}  ${n}${x === '' ? '' : '  ' + (typeof x === 'string' ? x : JSON.stringify(x))}`); return !!v; };
 rmSync('/tmp/desk', { recursive: true, force: true }); mkdirSync('/tmp/desk');
 const srv = spawn(arg('server', 'lin/karpaty'), ['-quiet', '-dir', '.', '-addr', `127.0.0.1:${port}`, '-new', '-save', '/tmp/desk/save.json', '-seed', '333'], { stdio: ['ignore', 'ignore', 'inherit'] });
-const base = `http://127.0.0.1:${port}/`; for (let i = 0; i < 100; i++) { if (await fetch(base).then((r) => r.ok, () => false)) break; await sleep(100); }
+const base = `http://127.0.0.1:${port}/`; await ours(srv, port);
 
 /** Ставится до игры: пишет, что браузер на самом деле прислал. */
 const spy = () => {
