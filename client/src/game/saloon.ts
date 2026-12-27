@@ -97,7 +97,7 @@ export class Saloon {
 }
 
 /** Пар над стаканом: одна карточка лицом к глазам. */
-function steam(): Mesh {
+export function steam(): Mesh {
   const m = new Mesh(new PlaneGeometry(0.11, 0.2), new ShaderMaterial({ uniforms: { uT: shared.uTime, uC: { value: new Color('#ffb878') } }, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
     vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `uniform float uT; uniform vec3 uC; varying vec2 vU;

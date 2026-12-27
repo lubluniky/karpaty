@@ -9,18 +9,19 @@ import { loaded } from './mats.ts';
 import { outside } from './outside.ts';
 import { handWithTicket } from './people.ts';
 import { outsider, sleeper, wagon } from './real.ts';
-import { clock, tea } from './props.ts';
-import { initArt } from '../../src/art/index.ts';
+import { createProp, initArt, preloadArt } from '../../src/art/index.ts';
+import { steam } from '../../src/game/saloon.ts';
 import { createGlass } from '../../src/world/glass/index.ts';
 
 const ask = new URLSearchParams(location.search), num = (k: string, d: number) => Number(ask.get(k) ?? d), B = num('b', 0) > 0, view = ask.get('view') ?? 'seat', FL = 1.05;
 const S0 = num('s', 900);
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { world, camera, mood } = engine;
-shared.uFogLow.value.set(ask.get('fog') ?? (B ? '#22323c' : '#141f26')); shared.uFogHigh.value.set(ask.get('fog2') ?? (B ? '#0c141a' : '#070c10')); Object.assign(mood, { ambient: 0.05, moonPower: num('moon', B ? 0.3 : 0.2), fogLow: num('fl', 0.04), fogAll: num('fa', 0.035), beams: 0.004, exposure: num('exp', 1.25) }); engine.post = createPost();
+shared.uFogLow.value.set(ask.get('fog') ?? (B ? '#22323c' : '#141f26')); shared.uFogHigh.value.set(ask.get('fog2') ?? (B ? '#0c141a' : '#070c10')); Object.assign(mood, { ambient: 0.05, moonPower: num('moon', B ? 0.3 : 0.2), fogLow: num('fl', 0.04), fogAll: num('fa', 0.035), beams: 0.004, exposure: num('exp', 1.5) }); engine.post = createPost();
 
 initArt({ renderer: engine.renderer, scene: engine.scene, base: new URL('../assets/', location.href).href, quality: engine.quality });
-const car = await wagon(), mate = await sleeper(num('t', 0.8)), who = await outsider(), cup = tea(shared.uTime), time = clock(), hand = handWithTicket(), all = new Group(); all.add(car.root, mate, cup, time, who.root, camera); world.add(all);
-mate.position.set(num('px', -0.74), FL, 2.59); mate.rotation.y = Math.PI; cup.position.set(-0.95, FL + 0.716, 2.16); cup.rotation.y = 0.9; time.position.set(0, FL + 2.13, 4.255);
+const cupOfTea = async () => { await preloadArt(['tea', 'clock']); const o = new Group(), s = steam(); s.position.y = 0.19; s.scale.setScalar(1.2); o.add(createProp('tea').root, s); return o; };
+const car = await wagon(), mate = await sleeper(num('t', 0.8)), who = await outsider(), cup = await cupOfTea(), time = createProp('clock').root, hand = handWithTicket(), all = new Group(); all.add(car.root, mate, cup, time, who.root, camera); world.add(all);
+mate.position.set(num('px', -0.74), FL, 2.59); mate.rotation.y = Math.PI; cup.position.set(-0.95, FL + 0.716, 2.16); cup.rotation.y = 0.9; time.position.set(0, FL + 2.13, 4.255); time.rotation.y = Math.PI;
 const WHO = B ? new Vector3(-1.46, 2.33, 2.42) : new Vector3(num('wx', -2.5), 2.36, num('wz', 3)), EYE = new Vector3(-0.56, FL + 1.2, 1.5);
 who.root.position.copy(WHO); who.root.rotation.y = Math.atan2(EYE.x - 0.05 - WHO.x, EYE.z - WHO.z); who.root.rotation.z += 0.05; who.light(num('warm', B ? 0.1 : 0.08), num('cold', B ? 0.34 : 0.05));
 

@@ -29,4 +29,19 @@ if (!only.length || only.includes('cost')) {
     await new Promise((r) => setTimeout(r, 4000)); return rows.join('; ') + `; сама игра за 4 с сняла ещё ${again} раз`;
   })]); await b.close();
 }
+// событие сервера и мигающая лампа: слушателя «figure» ловим при подписке и шлём ему то же, что шлёт сеть
+if (!only.length || only.includes('note')) {
+  const b = await launch(), c = await b.newContext({ viewport: { width: 1194, height: 834 } }), q = { page, at: VIEW.ghost };
+  await c.addInitScript(() => { const push = Array.prototype.push; Array.prototype.push = function (...a) { for (const f of a) if (typeof f === 'function' && String(f).includes('figure')) push.call((globalThis.heard ??= []), f); return push.apply(this, a); }; });
+  b.karpaty = { '1194x834@1false': c }; const p = await openFrozen(b, srv.url, q); await goto(p, q, 90);
+  out.push(['событие', await p.evaluate(() => {
+    const g = globalThis.karpaty.game, n = globalThis.karpaty.net, w = g.roll.saloons.get(2), step = globalThis.karpatyStep, say = (v) => { for (const f of globalThis.heard) f('figure', v); }, r = [], on = () => (w.pane ? w.pane.id : 'пусто');
+    r.push(`слушателей ${globalThis.heard?.length}`); say({ frame: 3, window: 'r3', sec: 4 }); r.push(`чужой вагон: ${on()}`); say({ frame: 2, window: 'zz', sec: 4 }); r.push(`нет такого окна: ${on()}`);
+    say({ frame: 2, window: 'r3', sec: 4 }); step(60); r.push(`своё: ${on()}, за стеклом ${!!w.ghost.root.parent}, свет ${w.level.toFixed(2)}`);
+    g.hero.place(1, 0.55, 1.05, -2.2, 0, n.state.frames, globalThis.karpaty.world); step(45); r.push(`вышел из вагона: ${on()}, за стеклом ${!!w.ghost.root.parent}, свет ${w.level.toFixed(2)}`);
+    g.hero.place(2, 0.1, 1.05, 1, 0, n.state.frames, globalThis.karpaty.world); step(10); say({ frame: 2, window: 'r3', sec: 4 }); step(60); g.roll.saloons.get(2).calm('r3'); step(45); r.push(`заколотили: ${on()}`);
+    const lamps = [...n.state.entities.values()].filter((e) => e.typeName === 'lamp' && e.frame === 2), was = lamps.map((e) => e.state); lamps.forEach((e) => { e.state |= 33; }); const row = []; for (let i = 0; i < 36; i++) { step(5); row.push(w.level.toFixed(2)); } r.push(`ламп ${lamps.length}, мигают 3 с: ${row.join(' ')}`);
+    lamps.forEach((e) => { e.state = 4; }); step(60); r.push(`погасли: ${w.level.toFixed(2)}`); lamps.forEach((e, i) => { e.state = was[i]; }); step(60); r.push(`снова горят: ${w.level.toFixed(2)}`); return r.join('; ');
+  }), [...new Set(p.errors)].join(' | ')]); await b.close();
+}
 srv.close(); for (const l of out) console.log(l.join('  '));
