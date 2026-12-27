@@ -289,7 +289,8 @@ type pl struct {
 	strikes int
 }
 
-const runSpeed = 6.5
+// RunSpeed is what SpeedK 1 means, m/s, from GAME.md.
+const RunSpeed = 5.4
 
 // move takes a step of a client after a look at whether it is possible.
 func (g *Game) move(p *Player, m *proto.Move) {
@@ -335,7 +336,7 @@ func (g *Game) Advance() error {
 	for _, p := range g.Players {
 		// A second of running may come at once after the Wi-Fi hiccuped.
 		k := max(p.SpeedK, 0)
-		p.budget = min(p.budget+runSpeed*k*1.15*dt, max(runSpeed*k*1.2, 1))
+		p.budget = min(p.budget+RunSpeed*k*1.15*dt, max(RunSpeed*k*1.2, 1))
 	}
 	if g.paused != g.World.Paused {
 		g.World.Paused = g.paused
