@@ -6,10 +6,12 @@
   "glass.door_back": 2,
   "glass.door_front": 2,
   "glass.windows": 12,
-  "mv.door_back": 690,
-  "mv.door_front": 690,
+  "mv.door_back": 496,
+  "mv.door_front": 496,
   "mv.door_side_l": 1028,
-  "mv.door_side_r": 1028
+  "mv.door_side_r": 1028,
+  "mv.handle_front": 388,
+  "mv.handle_back": 388
  },
  "lights": [
   {
@@ -55,6 +57,16 @@
     0,
     1.42
    ]
+  },
+  "handle_front": {
+   "axis": "z",
+   "from": 0,
+   "to": 0.75
+  },
+  "handle_back": {
+   "axis": "z",
+   "from": 0,
+   "to": -0.75
   }
  },
  "seat": [

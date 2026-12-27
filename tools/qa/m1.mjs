@@ -102,7 +102,8 @@ try {
   const quest = (next, ms = 6000) => until(async () => (await a.q('quests')).includes(next), ms);
   const toCab = async (u, x = 0, z = -2) => { const m = await u.q('me'); if (m.frame === 2) { await walk(u, 0, 5.4, 0.2, 12000); await land(u); } return walk(u, x, z, 0.25, 5000); };
   const toShop = async (u) => { if ((await u.q('me')).frame === 1) { await walk(u, 0, -2, 0.25, 4000); await walk(u, 0, -3.6, 0.2, 4000); await land(u); } if ((await u.q('me')).frame === 2) { await walk(u, 0, -5.4, 0.2, 14000); await land(u); } return (await u.q('me')).frame === 3; };
-  const guard = async (u) => { const m = await u.q('me'), f = (await u.q('foes')).filter((q) => q.anim !== 8 && Math.hypot(q.wx - m.wx, q.wz - m.wz) < 2.4).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz))[0]; if (!f) return 0; await u.q('look', f.wx, f.wy + 1.2, f.wz); await u.hit(); return 1; };
+  let hitShot = false; // один снимок: чужой перед глазами, на главной кнопке «Удар»
+  const guard = async (u) => { const m = await u.q('me'), f = (await u.q('foes')).filter((q) => q.anim !== 8 && Math.hypot(q.wx - m.wx, q.wz - m.wz) < 2.4).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz))[0]; if (!f) return 0; await u.q('look', f.wx, f.wy + 1.2, f.wz); if (!hitShot) { await sleep(60); if ((await u.q('me')).deed === 'attack') { hitShot = true; await shots('5-hit'); } } await u.hit(); return 1; };
   const fuel = () => a.q('count', 'wood');
   if (!from) {
   await step('оба вошли и видят друг друга', async () => {
@@ -221,11 +222,12 @@ try {
     // Едем до ели: первый держит огонь, вторая берёт пилу и караулит.
     await step('доехали до упавшей ели', async () => {
       const t0 = await a.q('train'); if ((await a.q('me')).frame !== 1) await toCab(a, 0, -1.9); else await walk(a, 0, -1.9, 0.2, 3000);
-      const took = []; if (!(await b.q('count', 'saw'))) { await toShop(b); await walk(b, 0, 0.6, 0.2, 9000); const it = await b.q('item', 'saw'); for (let k = 0; it && k < 6 && !(await b.q('count', 'saw')); k++) { await guard(b); await walk(b, 0, 0.6, 0.2, 3000); await b.q('look', it.wx, it.wy + 0.12, it.wz); await sleep(300); took.push((await b.q('me')).deed); await b.use(true); await sleep(200); await b.use(false); await sleep(700); } }
+      const took = []; let busy = true; const watch = (async () => { while (busy) { await guard(a); await sleep(150); } })(); if (!(await b.q('count', 'saw'))) { await toShop(b); await walk(b, 0, 0.6, 0.2, 9000); const it = await b.q('item', 'saw'); for (let k = 0; it && k < 6 && !(await b.q('count', 'saw')); k++) { await guard(b); await walk(b, 0, 0.6, 0.2, 3000); for (let j = 0; j < 4; j++) { const v = await b.q('item', 'saw'); if (v) await b.q('look', v.wx, v.wy + 0.12, v.wz); await sleep(80); } took.push((await b.q('me')).deed); await b.use(true); await sleep(200); await b.use(false); await sleep(700); } }
+      busy = false; await watch;
       const saw = await b.q('count', 'saw'); let stoked = 0, hits = 0; const log = []; let n = 0; const t1 = Date.now();
       const ok = await until(async () => {
         hits += (await guard(a)) + (await guard(b)); const t = await a.q('train'), sec = Math.floor((Date.now() - t1) / 15000); if (sec >= n) { n = sec + 1; log.push(`${sec * 15} с: s=${t.s.toFixed(0)} v=${t.v.toFixed(1)} огонь ${t.fire} пар ${t.pressure}, ${await a.q('trace')} / ${await b.q('trace')}`); }
-        if (Math.abs(t.v) < 0.1 && t.s > 1490) return true;
+        if (Math.abs(t.v) < 0.1 && t.s > 1490) return true; const m = await a.q('me'); if (m.down) return null; if (m.frame !== 1) { await toCab(a, 0, -1.9); return null; }
         if (t.fire < 45 && (await a.q('fuel')) > 0) { if (Math.hypot((await a.q('me')).x, (await a.q('me')).z + 1.9) > 0.5) await walk(a, 0, -1.9, 0.25, 2500); await press(a, 1, spot('firebox'), 'stoke'); stoked++; await sleep(700); }
         else if (t.throttle === 0 && t.s < 1480 && t.flags & 16) await press(a, 1, spot('throttle'), 'throttle');
         return null; }, 210000, 200);
