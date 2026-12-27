@@ -1,5 +1,5 @@
 /** Топка паровоза: раскалённый слой угля, обмуровка и пламя за шуровкой. Ничего прозрачного, кроме самих языков. */
-import { Matrix4, MeshBasicMaterial, Vector3, type Mesh, type Object3D } from 'three';
+import { DoubleSide, Matrix4, MeshBasicMaterial, Vector3, type Mesh, type Object3D } from 'three';
 import type { Fx } from './system.ts';
 import type { Fire, FireLight } from './fire.ts';
 import { noise3 } from './noise.ts';
@@ -7,7 +7,7 @@ import { dressDials } from './dials.ts';
 
 const head = /* glsl */ `uniform sampler3D uNoise; uniform float uTime, uHeat; varying vec3 vOP;
 vec2 h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }`;
-/** bed: куски угля по 6–8 см, корка тёмная с пеплом, жар светит из щелей и гуляет пятнами; wall: кирпич, накал сильнее у огня и пляшет вместе с ним. */
+/** bed: куски угля по 6–8 см, корка тёмная с пеплом, жар светит из щелей и гуляет пятнами; wall: кирпич, накал сильнее у огня и пляшет вместе с ним; изнанка тёмная: снаружи её видно между котлом и баком. */
 const bed = /* glsl */ `
   vec2 p = vOP.xz * 13.0 + (texture(uNoise, vOP * 1.9).rg - 0.5) * 1.6, i = floor(p), f = p - i; float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0);
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), r = o + h2(i + o + 40.0) - f; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; id = i + o; } else if (d < d2) d2 = d; }
@@ -19,7 +19,7 @@ const bed = /* glsl */ `
 const wall = /* glsl */ `
   float a = texture(uNoise, vOP * 1.7).b, b = texture(uNoise, vOP * 6.1).b, fl = texture(uNoise, vOP * 0.9 + vec3(0.0, -uTime * 0.55, 0.0)).r;
   float h = smoothstep(2.35, 1.30, vOP.y) * (0.30 + 0.60 * smoothstep(-1.00, -0.62, vOP.z)), g = h * (0.35 + 1.1 * smoothstep(0.30, 0.70, fl)) * (0.6 + 0.8 * a) * uHeat;
-  vec3 col = (vec3(0.030, 0.012, 0.006) + vec3(1.0, 0.10, 0.008) * smoothstep(0.05, 0.60, g) * 1.4 + vec3(2.6, 0.85, 0.12) * smoothstep(0.50, 1.10, g)) * (0.6 + 0.8 * b);`;
+  vec3 col = (vec3(0.030, 0.012, 0.006) + vec3(1.0, 0.10, 0.008) * smoothstep(0.05, 0.60, g) * 1.4 + vec3(2.6, 0.85, 0.12) * smoothstep(0.50, 1.10, g)) * (0.6 + 0.8 * b); if (!gl_FrontFacing) col = vec3(0.012, 0.011, 0.010);`;
 
 export interface FurnaceView {
   /** Свет из открытой дверцы: в сцену его ставит кабина. */ readonly light: FireLight;
@@ -43,7 +43,7 @@ export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
     m.customProgramCacheKey = () => code;
     return Object.assign(m, { rel: rel.value });
   };
-  const bedM = make(bed), wallM = make(wall), dials = dressDials(cab), is = (o: Object3D, n: string) => o.name.startsWith(n) || !!o.parent?.name.startsWith(n);
+  const bedM = make(bed), wallM = Object.assign(make(wall), { side: DoubleSide, fog: true }), dials = dressDials(cab), is = (o: Object3D, n: string) => o.name.startsWith(n) || !!o.parent?.name.startsWith(n);
   cab.updateWorldMatrix(true, true); const inv = cab.matrixWorld.clone().invert();
   cab.traverse((o) => { const q = o as Mesh; if (!q.isMesh) return; const m = is(o, 'glow.firebed') ? bedM : is(o, 'glow.furnace') ? wallM : null; if (m) { q.material = m; m.rel.multiplyMatrices(inv, q.matrixWorld);        // узор привязан к паровозу: на поворотах не ползёт
     q.castShadow = q.receiveShadow = false; } });

@@ -17,7 +17,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
   const subs: Record<string, ((...a: never[]) => void)[]> = {}, fire = (k: string, ...a: unknown[]) => { for (const f of subs[k] ?? []) (f as (...x: unknown[]) => void)(...a); };
   const self = newSelf(), wd = newWorld(), pose = (): Pose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
   const state: ReplicatedState = {
-    link: 'connecting', reason: '', led: false, me: 0, chapter: o.chapter ?? 1, entities: new Map(), objects: new Map(), world: wd, self, quests: [], mates: [], types: TYPES, items: ITEM, recipes: RECIPE, ping: 12,
+    link: 'connecting', reason: '', led: false, me: 0, chapter: o.chapter ?? 1, place: null, entities: new Map(), objects: new Map(), world: wd, self, quests: [], mates: [], types: TYPES, items: ITEM, recipes: RECIPE, ping: 12,
     train: { s: o.s ?? 120, v: o.speed ?? 0, fire: 38, water: 80, pressure: 40, throttle: o.speed ? 100 : 0, brake: 0, flags: 2 }, frames: Array.from({ length: CARS + 1 }, pose),
   };
   let world: World | null = null, next = 1, last = 0, me: NetEntity | null = null, mate: NetEntity | null = null, box: NetEntity | null = null, ready = false, wood = 0, mateObj = -1, busy = 0, mateDown = 0, reviving = 0, calmHp = 0, spawnIn = 2;
@@ -143,7 +143,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
     state.mates = [{ id: me.id, name: 'Я', hero: type, fig: type, online: true }]; if (mate) state.mates.push({ id: mate.id, name: 'Друг', hero: 1 - type, fig: 1 - type, online: true });
     if (o.dawn !== undefined) spawn(Kind.prop, 'dawn', 2, 0, 1.05, 0).state = o.dawn;
     Object.assign(wd, { chapter: o.chapter ?? 1, phase: o.speed ? Phase.ride : Phase.stop, stop: 0, t: 20, next: 600, weather: o.rain ? Weather.rain : Weather.fog, danger: 0, power: 100, flags: 0, paused: false }); state.quests = [{ id: 'ch1.wood', step: 0, n: 0, need: 12, done: false }];
-    state.link = 'open'; for (const k of ['link', 'chapter', 'mates', 'world', 'quests', 'self']) fire(k); fire('place', F, x, y, z, yaw);
+    state.link = 'open'; for (const k of ['link', 'chapter', 'mates', 'world', 'quests', 'self']) fire(k); state.place = { frame: F, x, y, z, yaw, chapter: state.chapter }; fire('place', F, x, y, z, yaw);
   };
   return {
     fake: true, state, get boiler() { return { fire: fireK, steam }; },
