@@ -13,7 +13,7 @@ import type { Rolling } from './trainview.ts';
 /** Откуда солнце: справа по ходу, над долиной, чуть впереди. */
 const YAW = -1.25;
 /** Прожектор-солнце стоит в стольких метрах и освещает круг вокруг героя. */
-const FAR = 90, WIDE = 11, POWER = 7, INSIDE = 42;
+const FAR = 90, WIDE = 11, POWER = 7, INSIDE = 42, CAB = 20;
 const ss = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class Dawn {
@@ -36,7 +36,7 @@ export class Dawn {
       // В вагоне круг света держится за вагон, на улице идёт за героем.
       const c = hero.at as Vector3; l.dir.set(-m.x, -m.y, -m.z).normalize(); l.pos.set(c.x, c.y + 1, c.z).addScaledVector(l.dir, -FAR);
     }
-    l.goal = on * (hero.frame > 0 && !hero.roof ? INSIDE : POWER) * FAR ** 1.5; if (jump) l.intensity = l.goal; l.update(dt, 4);
+    l.goal = on * (hero.frame > 0 && !hero.roof ? (hero.frame === 1 ? CAB : INSIDE) : POWER) * FAR ** 1.5; if (jump) l.intensity = l.goal; l.update(dt, 4);
     // Пятна в салоне ярче честных, а туман за окном от этого гореть не должен.
     if (this.air && l.intensity > 0) this.air.look.sun[0] = 0.0025 * Math.min(1, on * POWER * FAR ** 1.5 / l.intensity);
   }
