@@ -1,5 +1,5 @@
 // Звук главы 1 в WebKit: вход пальцем, первое касание, первая реплика, все файлы, прерывание, немой 'running', сворачивание.
-//   node tools/qa/webkit/sound.mjs [--server lin/karpaty-amd64] [--engine webkit|chromium] [--sec 8] [--out out/sound] [--part voice: без файлов и подделок]
+//   node tools/qa/webkit/sound.mjs [--server lin/karpaty-amd64] [--engine webkit|chromium] [--sec 8] [--out out/sound] [--part voice: без файлов и подделок; music: тема при сворачивании; memory: пять глав подряд]
 // Нужны dist/ и сервер под эту машину. Прерывание и немой 'running' подделаны: проверяют игру, а не Safari. AAC здесь раскрывает не Apple, поэтому время и сдвиг на айпаде другие.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -41,6 +41,21 @@ try {
   await p.goto(`${base}?q=low&dpr=0.5`, { waitUntil: 'commit' }); await p.waitForSelector('.start .go'); await sleep(800);
   ok('до касания звука нет', await p.evaluate(() => spy.made === 0));
   await p.touchscreen.tap(600, 60); await sleep(1500); const a = await p.evaluate(() => ({ made: spy.made, st: spy.st, ev: spy.ev, t: spy.ctx?.currentTime, state: spy.ctx?.state, woke: spy.woke })); ok('первое касание титула: контекст один и идёт', a.made === 1 && a.state === 'running' && a.t > 0, a);
+  if (arg('part') === 'music') {
+    const themes = () => p.evaluate(() => ({ t: spy.ctx.currentTime, раз: globalThis.ear.starts.filter(([, d]) => d > 22 && d < 24).length })), hear = () => p.evaluate(() => globalThis.level(1500));
+    await p.waitForFunction(() => globalThis.karpaty?.game?.q?.audio?.stats().tap && globalThis.ear.starts.some(([, d]) => d > 22 && d < 24), null, { timeout: 120000 }); await p.evaluate(() => { const a = globalThis.karpaty.game.q.audio; a.theme(null); globalThis.ear.starts.length = 0; a.theme('open'); }); await sleep(2500); /* первая за время загрузки уже доиграла */ const before = await themes(), l0 = await hear(); await p.evaluate(() => globalThis.fold(true)); await sleep(500); const x = await themes(), hid = await p.evaluate(() => spy.ctx.state); await sleep(4000); const y = await themes(); await p.evaluate(() => globalThis.fold(false)); await sleep(500); const l1 = await hear(), z = await themes();
+    ok('тема: свернули на 4,5 с и вернули, продолжилась с места и одна', before.раз === 1 && z.раз === 1 && hid === 'suspended' && y.t === x.t && z.t > y.t && l1 > -60, { before, свёрнуто: [x, y], z, дБ: [l0, l1] });
+    // Свернули, пока тема ещё едет: просим заново и тут же уходим.
+    await p.evaluate(() => { const a = globalThis.karpaty.game.q.audio; a.theme(null); a.theme('open'); globalThis.fold(true); }); await sleep(2500); await p.evaluate(() => globalThis.fold(false)); await sleep(4500); const w = await themes(), l2 = await hear(); ok('тема: свернули сразу после просьбы, звучит одна', w.раз === 2 && l2 > -60, { w, дБ: l2 });
+    await p.evaluate(() => globalThis.karpaty.game.q.audio.theme(null)); await sleep(4500); const l3 = await hear(); ok('тема убрана: второй копии под ней не было', l3 < l2 - 15, { дБ: l3 }); throw null;
+  }
+  if (arg('part') === 'memory') {
+    await p.waitForFunction(() => globalThis.karpaty?.game?.q?.audio?.stats().tap, null, { timeout: 120000 });
+    const rows = await p.evaluate(async () => { const a = globalThis.karpaty.game.q.audio, r = [], size = new Map(), f0 = globalThis.fetch; let ever = 0; const wait = (ms) => new Promise((q) => setTimeout(q, ms));
+      globalThis.fetch = async (...q) => { const x = await f0(...q), k = /audio\/(?:voice|rare)\/(.+)\.m4a/.exec(String(q[0]))?.[1]; if (k && x.ok && !size.has(k)) { size.set(k, (await x.clone().arrayBuffer()).byteLength / 1e6); ever += size.get(k); } return x; };
+      for (const n of [1, 2, 3, 4, 5, 1]) { a.warmup(n); await a.preload(n); const v = a.stats().bank.voice, own = Object.keys(v).filter((k) => k.startsWith(`scene.ch${n}.`)).slice(0, 8); for (const k of own) a.play(k); await wait(2500); const s = a.stats(), g = {}; for (const k of s.files) { const q = s.bank.files[k].group; g[q] = (g[q] ?? 0) + 1; } r.push({ глава: n, раскрыто: +s.pcm.toFixed(1), реплики: +s.said.toFixed(1), сжато: +s.held.reduce((q, k) => q + (size.get(k) ?? 0), 0).toFixed(2), безОчистки: +ever.toFixed(2), файлов: s.held.length, чужое: s.held.filter((k) => k.startsWith('scene.') && !k.startsWith(`scene.ch${n}.`)).length, группы: g }); } return r; });
+    for (const q of rows) say('память', q); ok('прошлые главы отпущены', rows.every((q) => !q.чужое) && Math.abs(rows[5].раскрыто - rows[0].раскрыто) < 3 && Math.abs(rows[5].сжато - rows[0].сжато) < 0.5); throw null;
+  }
   await mid('.tk-punch input'); await p.keyboard.type('Тарас'); await mid('.start .go'); if (await p.waitForSelector('.brightbar .go', { timeout: 8000 }).catch(() => null)) await mid('.brightbar .go'); const enter = Date.now();
   await p.waitForFunction(() => globalThis.ear.t0 > 0, null, { timeout: 180000 }); say('от входа до игры, с', (Date.now() - enter) / 1000);
   say('раскрыто к первому кадру', await p.evaluate(() => ({ ...spy.dec, pcm: globalThis.karpaty.game.q.audio.stats().pcm })));
