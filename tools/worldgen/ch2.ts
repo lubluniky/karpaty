@@ -85,7 +85,7 @@ export const ch2: Design = {
     for (const [x, z] of [[12.5, 153.5], [15.5, 157.5], [12.5, 161.5]] as const) b.add('table', z, x);
     // Лом: у обеих дверей сарая.
     for (const [x, z] of [[12.5, 183.8], [12.4, 188.2], [15, 183.7], [17.6, 183.8], [17.5, 188.2]] as const) b.add('scrap', z, x, x + z, 1, Math.floor(x) & 3);
-    b.add('locker', 188.3, 15, 0); b.add('locker', 161.5, 16.4, -Math.PI / 2, 1, 1);
+    b.add('locker', 189.1, 15, Math.PI); b.add('locker', 161.5, 17.1, -Math.PI / 2, 1, 1); // спиной к стене, лицо при yaw 0 на +z
     // Топливо: уголь у платформы, дрова во дворе.
     b.add('coalheap', 139, 7.5, 0.4); b.add('coalheap', 133, 8, 1.7, 0.9, 1); b.add('logpile', 146, 6.6, 0.1); b.add('logpile', 176, 8, 0.9, 1, 1); b.add('logpile', 142, -8, 0.3, 0.9, 2);
     for (const [s, d] of [[172, 29], [175.5, 40], [180, 24], [136, 20], [150, -12]] as const) b.add('log', s, d, s, 1, Math.round(d) & 3);

@@ -5,22 +5,23 @@ import { RECIPES } from '../game/data.ts';
 import { el, Flag, Txt } from './dom.ts';
 import { onLang, t } from './i18n.ts';
 import { DOWN } from './gate.ts';
+import { half } from './ticket.ts';
 
 const SITS = 16, TICKET = 32, LINES = 4; // биты героя: data/STATE.md
 const HALF = ['ticket_left', 'ticket_right'];
 export interface Aids { /** Достать половину или убрать и вернуть в руку то, что было. */ ticket(): void; /** Сделать то, что просит рецепт на виду. */ craft(): boolean; /** Сервер сказал, чья очередь. */ turn(key: string): boolean; readonly hasTicket: boolean; /** Ждём напарника: своё уже сделано. */ readonly waits: boolean; update(dt: number): void; dispose(): void }
 export function createAids(parent: Element, net: Net): Aids {
-  // билет: предмет рисует игра, здесь только строки с него; вторая половина дописывает их, когда напарник показал свою
-  const slip = el('div', 'slip', parent), L = el('div', 'slip-l', slip), R = el('div', 'slip-r', slip), side = [L, R].map((p) => Array.from({ length: LINES }, () => new Txt(el('span', '', p)))), fSlip = new Flag(slip, 'on'), fL = new Flag(L, 'on'), fR = new Flag(R, 'on'), fBoth = new Flag(slip, 'both');
+  // билет крупно, на той же бумаге, что на старте. Своя половина уходит сама, вторая приезжает, когда напарник показал свою
+  const slip = el('div', 'slip', parent), L = el('div', 'slip-l', slip), R = el('div', 'slip-r', slip), side = [L, R].map((p, k) => { const h = half(p); h.root.classList.toggle('right', k === 1); return Array.from({ length: LINES }, () => new Txt(el('span', '', h.body))); }), fSlip = new Flag(slip, 'on'), fL = new Flag(L, 'on'), fR = new Flag(R, 'on'), fBoth = new Flag(slip, 'both');
   const wait = el('div', 'wait', parent), wT = new Txt(el('span', '', wait)), fWait = new Flag(wait, 'on'), fMe = new Flag(wait, 'me'); el('i', '', wait);
   const card = el('div', 'card', parent), cT = new Txt(el('b', '', card)), rows = el('div', '', card), need = Object.entries(RECIPES.shutter?.needs ?? {}).map(([item, n]) => { const r = el('p', '', rows); return { item, n, name: new Txt(el('span', '', r)), have: new Txt(el('em', '', r)), ok: new Flag(r, 'ok') }; });
   const how = new Txt(el('small', '', card)), make = el('button', '', card), key = el('kbd', '', make, 'R'), mT = new Txt(el('span', '', make)), fCard = new Flag(card, 'on'), fMake = new Flag(card, 'can'); make.type = 'button'; void key;
-  let before = -1, told = '', tTold = 0, tick = 0, near = false, has = false;
+  let atQ = '', atS = 0, before = -1, told = '', tTold = 0, tick = 0, near = false, has = false, stay = 0, seenT = 0, had = false, fused = false, ax = 0, az = 0, af = 0;
   const s = net.state, count = (item: string) => { let n = 0; for (let i = 0; i < s.self.slots.length; i++) { const q = s.self.slots[i]!; if (q.n > 0 && s.items[q.item] === item) n += q.n; } return n; };
   const slot = (ok: (name: string) => boolean) => { for (let i = 0; i < s.self.slots.length; i++) { const q = s.self.slots[i]!; if (q.n > 0 && ok(s.items[q.item] ?? '')) return i; } return -1; };
   const isTicket = (n: string) => HALF.includes(n) || n === 'ticket', mateOf = () => { for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id !== s.me && m.online) return m; } return null; };
   const words = () => { // вторая строка — одно слово, разорванное пополам: СВІТА|НОК
-    for (const [k, name] of ['left', 'right'].entries()) side[k]!.forEach((x, i) => x.set(t(`ticket.${name}.${i + 1}`) + (k || i === 1 ? '' : ' '))); cT.set(t('ui.card.shutter')); for (const n of need) n.name.set(t(`item.${n.item}`)); how.set(t('ui.card.how')); mT.set(t('ui.card.saw')); };
+    for (const [k, name] of ['left', 'right'].entries()) side[k]!.forEach((x, i) => x.set(t(`ticket.${name}.${i + 1}`) )); cT.set(t('ui.card.shutter')); for (const n of need) n.name.set(t(`item.${n.item}`)); how.set(t('ui.card.how')); mT.set(t('ui.card.saw')); };
   /** Чей ход виден и без сервера: билеты показывают вместе, на поезд садятся вместе. 1 — мой, 2 — напарника. */
   const whose = (me: NetEntity, o: NetEntity): number => {
     for (let i = 0; i < s.quests.length; i++) { const q = s.quests[i]!; if (q.done) continue; const k = `${q.id}.${q.step}`;
@@ -40,11 +41,15 @@ export function createAids(parent: Element, net: Net): Aids {
     update(dt) {
       const me = s.entities.get(s.me), m = mateOf(), o = m ? s.entities.get(m.id) : undefined; if (!me) { fSlip.set(false); fWait.set(false); fCard.set(false); return; }
       const mine = (me.state & TICKET) !== 0, held = s.items[s.self.held] ?? '', my = held === 'ticket_right' ? 1 : held === 'ticket_left' ? 0 : ((s.mates.find((x) => x.id === s.me)?.hero ?? 0) & 1);
-      const both = mine && !!o && (o.state & TICKET) !== 0 && Math.hypot(o.wx - me.wx, o.wz - me.wz) < 2.6; fSlip.set(mine); if (mine) { fBoth.set(both); fL.set(my === 0 || both); fR.set(my === 1 || both); }
+      const both = mine && !!o && (o.state & TICKET) !== 0 && Math.hypot(o.wx - me.wx, o.wz - me.wz) < 2.6; // На виду семь секунд, а с первых шагов меньше: читать дают хотя бы две. Сошлись две половины — показываем снова.
+      if (mine && (!had || (both && !fused))) { stay = 7; seenT = 0; ax = me.x; az = me.z; af = me.frame; } had = mine; fused = mine && both;
+      if (stay > 0) { stay -= dt; seenT += dt; if (seenT > (both ? 3.5 : 2) && (me.frame !== af || Math.hypot(me.x - ax, me.z - az) > 0.7)) stay = 0; }
+      fSlip.set(mine && stay > 0); if (mine) { fBoth.set(both); fL.set(my === 0 || both); fR.set(my === 1 || both); }
+      let now = null; for (let i = 0; i < s.quests.length; i++) if (!s.quests[i]!.done) { now = s.quests[i]!; break; } if ((now?.id ?? '') !== atQ || (now?.step ?? 0) !== atS) { atQ = now?.id ?? ''; atS = now?.step ?? 0; tTold = 0; } // дело сделано: «чекаємо» больше не о чем
       if (tTold > 0) tTold -= dt; let w = o ? whose(me, o) : 0; if (!w && tTold > 0) w = told === 'hint.your_turn' ? 1 : 2; if (me.state & DOWN) w = 0;
       if (w && m) { wT.set(t(w === 1 ? 'hint.your_turn' : 'hint.mate_turn', { name: m.name })); fMe.set(w === 1); } fWait.set(w > 0 && !!m);
       if ((tick -= dt) > 0) return; tick = 0.2; has = slot(isTicket) >= 0;
-      const q = s.quests.find((x) => !x.done && x.id.endsWith('.windows')); fCard.set(!!q); if (!q) return;
+      const q = s.quests.find((x) => !x.done && x.id.endsWith('.windows')); fCard.set(!!q && me.frame > 0); if (!q || me.frame === 0) return;
       let short = false; for (const n of need) { const h = count(n.item); n.have.set(`${Math.min(h, 99)}/${n.n}`); n.ok.set(h >= n.n); if (n.item === 'plank' && h < n.n) short = true; }
       near = false; for (const e of s.entities.values()) if (e.typeName === 'workbench' && Math.hypot(e.wx - me.wx, e.wz - me.wz) < 2.4) { near = true; break; } fMake.set(short && near && count('wood') > 0);
     },

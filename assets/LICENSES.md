@@ -57,8 +57,10 @@
 Остальное, дописывать в конец:
 
 | --- | --- | --- | --- |
-| `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
+| `assets/models/faceless*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
 | `assets/models/faceless*` (тело, крой, кисти, ботинки) | [MPFB2 2.0.18](https://github.com/makehumancommunity/mpfb2) (данные тела), [MakeHuman system assets](http://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip): кожа `old_lightskinned_male`, `shoes03` | MakeHuman Community | CC0 |
+| `assets/models/partner*` (тело, черты лица, кожа, брови, ресницы) | [MPFB2 2.0.18](https://github.com/makehumancommunity/mpfb2) (данные тела), [MakeHuman system assets](http://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip): кожа `young_caucasian_male2`, `young_caucasian_female`, `eyebrow004`, `eyebrow008`, `eyelashes02`; мимика [faceunits01](https://files.makehumancommunity.org/functional/faceunits01.zip) | MakeHuman Community (Data Collection AB, Joel Palmius, Jonas Hauquier), Mika Suominen | CC0 |
+| `assets/models/partner*` (движение) | [Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app), мокап человека, папка `animations` | Scott Petrovic и авторы набора | CC0 |
 | `assets/models/faceless*` (ткань, шарф) | [caban](https://polyhaven.com/a/caban), [knitted_fleece](https://polyhaven.com/a/knitted_fleece), перепечено | colormass, Rico Cilliers (Poly Haven) | CC0 |
 | `assets/models/faceless*` (ботинки) | [brown_leather](https://polyhaven.com/a/brown_leather), перепечено | Rob Tuytel (Poly Haven) | CC0 |
 | `assets/textures/k1/fir_twigs*.webp` | https://polyhaven.com/a/fir_tree_01 | Poly Haven | CC0 |
@@ -161,6 +163,7 @@
 | assets/models/kontroler.glb, strilochnyk.glb: сукно, перчатки, кожа сумки | [caban](https://polyhaven.com/a/caban), [rough_linen](https://polyhaven.com/a/rough_linen), [brown_leather](https://polyhaven.com/a/brown_leather), запечено в карты | Poly Haven | CC0 1.0 |
 | assets/models/strilochnyk.glb: фонарь | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, красное стекло | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
+| assets/models/props: saloon-bags, saloon-things, saloon-print, cab-things, cab-print, sheet-saloon-*.ktx2 | свои вещи и таблички; чемоданы и термос те же, что выше ([vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), [modified_thermos](https://polyhaven.com/a/modified_thermos)); буквы набраны Liberation Sans и Serif (Red Hat, OFL 1.1), в игру уходит только картинка | montage; Maximilian Schuster, Alex Weber (Poly Haven) | своё, CC0 1.0 |
 | assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun, signboard, searchlight, curtain, guard_log, guard_keys, sheet-wood | своя лепка, поверхности из слоёв surf-train выше; цифры на guard_keys набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходит только картинка | montage | своё, сканы CC0 1.0 |
 
 ## Звук
@@ -204,9 +207,11 @@
 | [177045](https://freesound.org/s/177045/) | Log Split | Veridiansunrise | CC0 |
 | [182359](https://freesound.org/s/182359/) | MrM_Gas_Steam_Escape.wav | mrmccormack | CC0 |
 | [187136](https://freesound.org/s/187136/) | BodyFall.wav | 000600 | CC0 |
+| [187381](https://freesound.org/s/187381/) | Foley Snow Footsteps .wav | jamesrodavidson | CC0 |
 | [202271](https://freesound.org/s/202271/) | breathing | dragdark | CC0 |
 | [203175](https://freesound.org/s/203175/) | Jacobite Steam Train.wav | BenNevis | CC0 |
 | [209772](https://freesound.org/s/209772/) | Metal Boom | Johnnyfarmer | CC0 |
+| [231852](https://freesound.org/s/231852/) | Walk Snow | alegemaate | CC0 |
 | [234735](https://freesound.org/s/234735/) | oven door 1.wav | FenrirFangs | CC0 |
 | [238494](https://freesound.org/s/238494/) | 6_veryheavybreath.wav | mariiao2 | CC0 |
 | [238495](https://freesound.org/s/238495/) | 5_Heavy_Breath.wav | mariiao2 | CC0 |
@@ -282,6 +287,7 @@
 | [421134](https://freesound.org/s/421134/) | Footstep_Metal_1.wav | GiocoSound | CC0 |
 | [421147](https://freesound.org/s/421147/) | Footstep_Metal_Crouch_1.wav | GiocoSound | CC0 |
 | [421791](https://freesound.org/s/421791/) | Walking through leaves | markbolden | CC0 |
+| [422630](https://freesound.org/s/422630/) | Steps on snow passing by | Aurelon | CC0 |
 | [422687](https://freesound.org/s/422687/) | footsteps on metal floor.wav | niamhd00145229 | CC0 |
 | [423355](https://freesound.org/s/423355/) | Train Rythms_2.wav | troycavas | CC0 |
 | [423356](https://freesound.org/s/423356/) | Train Rythms_1.wav | troycavas | CC0 |
