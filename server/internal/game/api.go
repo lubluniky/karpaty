@@ -84,11 +84,14 @@ type Object struct {
 type Player struct {
 	*Entity
 	Name   string
-	Hero   uint8 // 0 lad, 1 lass
+	Hero   uint8 // the seat and the jacket: 0 mustard, 1 blue
+	Fig    uint8 // the figure: 0 a man, 1 a woman
 	Online bool
 	Self   proto.Self
 	Quests []proto.Quest
 	Data   any     // of the rules; saved through NewData(p.Entity)
+	Heard  uint32  // tick of the last word from their client, 0 without a network; a sleeping tablet is silent long before Online falls
+	Moves  uint32  // counts what came from their client: no new ones, and nobody knows where they look
 	SpeedK float32 // how fast they may go now, 1 is a normal run. The core checks moves by it, the client reads Self.Speed: keep that at SpeedK·100
 	Rooted bool    // must not move: down, caught
 	// Loading: the client still loads the chapter and shows nothing. Keep the monsters off.

@@ -2,7 +2,7 @@
 
 package proto
 
-const Version = 3
+const Version = 4
 
 const (
 	KindNone    uint8 = 0
@@ -72,9 +72,10 @@ const (
 	AnimFlee    uint8 = 33
 	AnimSleep   uint8 = 34
 	AnimWake    uint8 = 35
+	AnimTalk    uint8 = 36
 )
 
-var AnimNames = []string{"idle", "walk", "run", "chop", "attack", "gather", "hit", "down", "revive", "warm", "dodge", "die", "special", "stunned", "sit", "cheer", "build", "crouch", "throw", "carry", "stare", "gallop", "climb", "hang", "bang", "crawl", "stoke", "pull", "aim", "shoot", "peek", "beckon", "point", "flee", "sleep", "wake"}
+var AnimNames = []string{"idle", "walk", "run", "chop", "attack", "gather", "hit", "down", "revive", "warm", "dodge", "die", "special", "stunned", "sit", "cheer", "build", "crouch", "throw", "carry", "stare", "gallop", "climb", "hang", "bang", "crawl", "stoke", "pull", "aim", "shoot", "peek", "beckon", "point", "flee", "sleep", "wake", "talk"}
 
 const (
 	DoAttack   uint8 = 0
@@ -617,6 +618,7 @@ type Hello struct {
 	Token   string
 	Name    string
 	Hero    uint8
+	Fig     uint8
 }
 
 func (m *Hello) Write(w *W) {
@@ -625,6 +627,7 @@ func (m *Hello) Write(w *W) {
 	w.Str(m.Token)
 	w.Str(m.Name)
 	w.U8(m.Hero)
+	w.U8(m.Fig)
 }
 
 // Read takes the message after its tag. Errors stay in r.
@@ -633,6 +636,7 @@ func (m *Hello) Read(r *R) {
 	m.Token = r.Str()
 	m.Name = r.Str()
 	m.Hero = r.U8()
+	m.Fig = r.U8()
 }
 
 const TagMove uint8 = 2
@@ -1142,6 +1146,7 @@ type Mate struct {
 	Id     uint16
 	Name   string
 	Hero   uint8
+	Fig    uint8
 	Online bool
 }
 
@@ -1149,6 +1154,7 @@ func (m *Mate) Write(w *W) {
 	w.U16(m.Id)
 	w.Str(m.Name)
 	w.U8(m.Hero)
+	w.U8(m.Fig)
 	w.Bool(m.Online)
 }
 
@@ -1157,6 +1163,7 @@ func (m *Mate) Read(r *R) {
 	m.Id = r.U16()
 	m.Name = r.Str()
 	m.Hero = r.U8()
+	m.Fig = r.U8()
 	m.Online = r.Bool()
 }
 

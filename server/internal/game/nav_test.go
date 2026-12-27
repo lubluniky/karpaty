@@ -34,6 +34,11 @@ func (g *Game) slow(f *flow) {
 						continue
 					}
 				}
+				if i := g.Map.cell(lx+x0, lz+z0); g.Map.gate != nil {
+					if b := g.Map.gate[i]; b&bit(dx, dz) != 0 || dx != 0 && dz != 0 && b&(bit(dx, 0)|bit(0, dz)) != 0 {
+						continue
+					}
+				}
 				if n := (lz+dz)*span + lx + dx; int(f.dist[c])+w < int(f.dist[n]) {
 					f.dist[n] = f.dist[c] + uint16(w)
 					q = append(q, n)
@@ -41,6 +46,15 @@ func (g *Game) slow(f *flow) {
 			}
 		}
 	}
+}
+
+func bit(dx, dz int) uint8 {
+	for k, d := range sides {
+		if d == [2]int{dx, dz} {
+			return 1 << k
+		}
+	}
+	return 0
 }
 
 // The quick way gives the same distances to the last one, on the real map and past its edge.

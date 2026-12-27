@@ -152,6 +152,7 @@ func (g *Game) handle(in *input) {
 	if c.p == nil || !slices.Contains(g.clients, c) {
 		return
 	}
+	c.p.Heard = g.Tick
 	switch in.what {
 	case proto.TagMove:
 		g.move(c.p, &in.move)
@@ -189,6 +190,7 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 		}
 	}
 	p, first := g.seat(h.Token, h.Name, h.Hero)
+	p.Fig = h.Fig & 1
 	for _, o := range slices.Clone(g.clients) {
 		if o.p == p {
 			g.clients = slices.DeleteFunc(g.clients, func(x *Client) bool { return x == o })
@@ -196,6 +198,7 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 		}
 	}
 	c.p = p
+	p.Heard = g.Tick
 	g.clients = append(g.clients, c)
 	w := proto.W{}
 	(&proto.Welcome{Version: proto.Version, Id: p.ID, Token: p.token, Tick: g.Tick, Rate: Rate, Chapter: g.World.Chapter,
