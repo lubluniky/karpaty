@@ -7,7 +7,7 @@ import { clamp, ease } from './math.ts';
 export class Breath {
   private readonly stack: Plume; private readonly cocks: Plume[]; private air: Air | null = null; private t = 0; private blow = 0;
   constructor(loco: Object3D) {
-    this.stack = { parent: loco, pos: new Vector3(0, 3.58, 2.92), up: new Vector3(0, 2.8, 0), power: 0, life: 6.5, radius: 0.24, grow: 0.5, white: 0.42 };
+    this.stack = { parent: loco, pos: new Vector3(0, 3.58, 2.92), up: new Vector3(0, 2.8, 0), power: 0, life: 6.5, radius: 0.24, grow: 0.5, white: 0.12 };
     this.cocks = [1, -1].map((s) => ({ parent: loco, pos: new Vector3(s * 0.7, 0.14, 3.0), up: new Vector3(s * 0.75, 0.5, 2.3), power: 0, life: 2.6, radius: 0.07, grow: 0.55, white: 1 }));
   }
   /** Воздух у каждой главы свой. */
