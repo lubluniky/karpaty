@@ -2,8 +2,7 @@
 import { Group, type Camera, type Object3D, type PerspectiveCamera, type Vector3 } from 'three';
 import { Actor } from './actor.ts';
 import { initAssets, model } from './assets.ts';
-import { getFx } from './fx/index.ts';
-import type { Kind } from './fx/particles.ts';
+import { getFx, makeBurst } from './fx/index.ts';
 import { Hands } from './hands.ts';
 import { Train, UNITS } from './train.ts';
 import type { ArtOptions, Body, Fx, HandsView, Jacket, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
@@ -36,12 +35,7 @@ export function createProp(kind: string, variant = 0): PropView {
     update(dt) { if (shake <= 0) return; shake = Math.max(0, shake - dt * 4); const c = root.children[0]; if (c) c.rotation.z = Math.sin(shake * 40) * 0.03 * shake; }, dispose() { root.removeFromParent(); root.clear(); },
   };
 }
-/** Временные вспышки, пока loco не дал свои: что летит, сколько, скорость, размер, жизнь. */
-const BURST: Record<string, [Kind, number, number, number, number]> = { chop: ['ember', 0, 0, 0, 0], spark: ['spark', 22, 2.6, 0.8, 0.6], steam: ['smoke', 14, 1.6, 0.7, 0.7], ash: ['smoke', 22, 0.5, 0.6, 1.1], breath: ['smoke', 2, 0.35, 0.18, 0.4] };
-export const fx: Fx = {
-  burst(kind: string, pos: Vector3, dir?: Vector3) {
-    const b = BURST[kind]; if (!b) return; const p = getFx().particles, [k, n, v, size, life] = b;
-    for (let i = 0; i < n; i++) p.spawn(k, pos.x, pos.y, pos.z, ((dir?.x ?? 0) + p.rnd() - 0.5) * v, ((dir?.y ?? 0.4) + p.rnd() * 0.6) * v, ((dir?.z ?? 0) + p.rnd() - 0.5) * v, size, life);
-  },
-};
+/** Вспышки: chop, spark, steam, splinter, glass, breath, dust, snow, rust, ash. Точка в настоящих координатах. */
+let blast: Fx['burst'] | null = null;
+export const fx: Fx = { burst(kind, pos, dir) { (blast ??= makeBurst(getFx()))(kind, pos, dir); } };
 export function updateArt(dt: number, camera: Camera): void { height = size?.() ?? height; getFx().update(dt, camera as PerspectiveCamera, height); }
