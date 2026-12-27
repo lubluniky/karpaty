@@ -9,6 +9,6 @@ import (
 // newRules picks the rules of the game. game.Demo is the other choice, to measure the core alone.
 func newRules(own *personal.File) game.Rules {
 	r := rules.New()
-	r.Letter = own.Letter
+	r.Personal = own
 	return r
 }
