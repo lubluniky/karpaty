@@ -139,15 +139,43 @@ const cases: Record<string, (r: Rig, say: Say) => Promise<void>> = {
   },
 };
 
+/** Пять минут кутерьмы, записанной сервером (soak_test.go): клиент обязан прийти к тому же миру до последнего существа. */
+async function mirror(dir: string): Promise<string[]> {
+  const file = join(dir, 'mirror');
+  await new Promise<void>((ok, no) => { const p = spawn('go', ['test', './internal/game', '-run', '^TestMirror$', '-count=1', '-args', '-dump', file], { cwd: join(root, 'server') }); let o = ''; p.stdout.on('data', (b) => (o += b)); p.on('close', (c) => (c ? no(new Error(o)) : ok())); });
+  const b = readFileSync(file), want = JSON.parse(readFileSync(`${file}.json`, 'utf8')), c = new NetClient('ws://127.0.0.1:1/'), bad: string[] = [];
+  c.setWorld(f.Rail, f.Cars, () => 0);
+  let spawned = 0, now = 1000, n = 0;
+  c.on('spawn', () => spawned++); c.on('vanish', () => spawned--);
+  const heap = () => { (globalThis as { gc?: () => void }).gc?.(); return process.memoryUsage().heapUsed / 1e6; };
+  for (let i = 0; i < b.length; n++) { const l = b.readUInt32LE(i); i += 4; if (l) (c as unknown as { take(b: ArrayBuffer, now: number): void }).take(b.buffer.slice(b.byteOffset + i, b.byteOffset + i + l) as ArrayBuffer, now); i += l; now += 50; c.update(now); }
+  for (let i = 0; i < 100; i++) c.update((now += 16));
+  const st = c.state;
+  if (st.entities.size !== want.ents.length || spawned !== want.ents.length) bad.push(`существ ${st.entities.size}, рождений без смертей ${spawned}, надо ${want.ents.length}`);
+  if (st.objects.size !== want.objects) bad.push(`деревьев ${st.objects.size}, надо ${want.objects}`);
+  const last = (c as unknown as { train: { s: number } }).train.s; // на экране он уже уехал вперёд по догадке
+  if (Math.abs(last - want.s) > 0.01) bad.push(`поезд ${last}, надо ${want.s}`);
+  for (const w of want.ents) {
+    const e = st.entities.get(w.ID);
+    if (!e) { bad.push(`нет ${w.ID}`); continue; }
+    const got: Record<string, number> = { Kind: e.kind, Type: e.type, Owner: e.owner, HP: e.hp, HPMax: e.hpMax, State: e.state, Value: e.value, Target: e.target, R: Math.round(e.r * 16) };
+    if (!w.Mine) Object.assign(got, { Frame: e.frame, Anim: e.anim, X: e.x, Y: e.y, Z: e.z, Yaw: e.yaw });
+    for (const k in got) if (Math.abs(k === 'Yaw' ? Math.sin((got[k]! - w[k]) / 2) : got[k]! - w[k]) > 0.002) bad.push(`${w.ID} ${k}: ${got[k]}, надо ${w[k]}`);
+  }
+  if (bad.length) throw new Error(`мир разошёлся:\n    ${bad.slice(0, 12).join('\n    ')}`);
+  return [`${n} сообщений, ${want.ents.length} существ и ${want.objects} деревьев совпали с сервером до последнего, куча ${heap().toFixed(0)} МБ`];
+}
+
 const dir = mkdtempSync(join(tmpdir(), 'karpaty-lab-')), bin = join(dir, 'karpaty');
 execFileSync('go', ['build', '-o', bin, './cmd/karpaty'], { cwd: join(root, 'server'), stdio: 'inherit' });
 const want = process.argv.slice(2), rigs: Rig[] = [];
 const wipe = () => { for (const r of rigs) r.stop(); rmSync(dir, { recursive: true, force: true }); };
 setTimeout(() => { console.log('ПЛОХО: дольше 55 секунд'); wipe(); process.exit(1); }, 55000).unref();
 let bad = 0;
+const mirrored = !want.length || want.includes('сверка') ? mirror(dir).then((o) => console.log(`сверка\n  ${o.join('\n  ')}`), (e) => { bad = 1; console.log(`сверка\n  ПЛОХО: ${e.message}`); }) : null;
 await Promise.all(Object.entries(cases).filter(([n]) => !want.length || want.includes(n)).map(async ([n, run]) => {
   const r = new Rig(n, bin, dir); rigs.push(r); const out: string[] = [];
   try { await run(r, (s) => out.push(s)); } catch (e) { bad = 1; out.push(`ПЛОХО: ${(e as Error).message}`); }
   if (bad) out.push(`связь: ${r.a?.state.link} ${r.a?.state.reason}, ${r.b?.state.link} ${r.b?.state.reason}`); r.stop(); console.log(`${n}\n  ${out.join('\n  ')}`);
 }));
-wipe(); process.exit(bad);
+await mirrored; wipe(); process.exit(bad);

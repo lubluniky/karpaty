@@ -118,7 +118,7 @@ func (g *Game) Run(ctx context.Context) error {
 		}
 		g.send()
 		if g.Now > g.nextSav {
-			g.nextSav = g.Now + 20
+			g.nextSav = g.Now + 5 // takes a tenth of a millisecond
 			g.save(false)
 		}
 		d := time.Since(from)

@@ -24,6 +24,10 @@ type Ent struct {
 	Anim         uint8
 	HP, State    uint16
 	Value, Owner uint16
+	HPMax        uint16
+	Target       uint16
+	Pitch        float32
+	R            uint8
 }
 
 type Bot struct {
@@ -138,13 +142,16 @@ func (b *Bot) read() {
 		b.Mu.Lock()
 		b.Bytes += n + 2
 		if h[0]&15 == 2 {
-			b.take(p)
+			b.Take(p)
 		}
 		b.Mu.Unlock()
 	}
 }
 
-func (b *Bot) take(p []byte) {
+// Mirror believes what it is told by Take, without a connection.
+func Mirror() *Bot { return &Bot{Ents: map[uint16]*Ent{}, Objects: map[uint16]proto.Obj{}} }
+
+func (b *Bot) Take(p []byte) {
 	r := proto.R{B: p}
 	for len(r.B) > 0 && r.Err == nil {
 		switch t := r.U8(); t {
@@ -226,11 +233,11 @@ func (b *Bot) take(p []byte) {
 func (b *Bot) ent(m *proto.Ent) {
 	e := b.Ents[m.Id]
 	if m.Has&proto.EntHasBorn != 0 {
-		if e == nil || m.Has&proto.EntHasAt != 0 && e.Kind != m.Born.Kind {
+		if e == nil || m.Has&proto.EntHasAt != 0 { // with a place it is somebody new
 			e = &Ent{}
 			b.Ents[m.Id] = e
 		}
-		e.Kind, e.Type, e.Owner = m.Born.Kind, m.Born.Type, m.Born.Owner
+		e.Kind, e.Type, e.Owner, e.R = m.Born.Kind, m.Born.Type, m.Born.Owner, m.Born.R
 	}
 	if e == nil {
 		panic(fmt.Sprintf("news of %d, who was never born", m.Id))
@@ -256,6 +263,15 @@ func (b *Bot) ent(m *proto.Ent) {
 	}
 	if m.Has&proto.EntHasState != 0 {
 		e.State = m.State
+	}
+	if m.Has&proto.EntHasHpMax != 0 {
+		e.HPMax = m.HpMax
+	}
+	if m.Has&proto.EntHasTarget != 0 {
+		e.Target = m.Target
+	}
+	if m.Has&proto.EntHasPitch != 0 {
+		e.Pitch = m.Pitch
 	}
 	if m.Has&proto.EntHasValue != 0 {
 		e.Value = m.Value

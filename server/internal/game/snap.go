@@ -209,11 +209,12 @@ func (g *Game) diff(c *Client) {
 				if b.frame == q.frame && max(sx, -sx, sz, -sz) <= math.MaxInt8 {
 					m.Has |= proto.EntHasStep
 					m.Step = proto.Step{Dx: int8(sx), Dz: int8(sz)}
-				} else {
+					b.x, b.z = q.x, q.z
+				} else if m.Has&proto.EntHasBorn == 0 {
 					m.Has |= proto.EntHasAt
 					m.At = q.spot()
-				}
-				b.x, b.z, b.frame = q.x, q.z, q.frame
+					b.x, b.z, b.frame = q.x, q.z, q.frame
+				} // else the next tick: a new owner and a place together would mean a new thing
 			}
 			if due && b.yaw != q.yaw {
 				m.Has |= proto.EntHasYaw

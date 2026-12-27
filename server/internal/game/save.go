@@ -170,6 +170,9 @@ func (g *Game) restore() (json.RawMessage, error) {
 			err = fmt.Errorf("version %d", s.Version)
 		}
 		if err == nil {
+			err = s.sound()
+		}
+		if err == nil {
 			break
 		}
 		log.Printf("%s cannot be read: %v", p, err)
@@ -179,6 +182,31 @@ func (g *Game) restore() (json.RawMessage, error) {
 		return nil, nil
 	}
 	return s.Rules, g.load(&s)
+}
+
+// sound looks for what would break the game later.
+func (s *saved) sound() error {
+	ids := map[uint16]bool{0: true}
+	see := func(e *savedEntity) error {
+		if ids[e.ID] || e.Frame >= Frames || e.ID > maxEnts*4 {
+			return fmt.Errorf("entity %d in frame %d", e.ID, e.Frame)
+		}
+		ids[e.ID] = true
+		return nil
+	}
+	var err error
+	for i := range s.Ents {
+		err = errors.Join(err, see(&s.Ents[i]))
+	}
+	for i := range s.Players {
+		err = errors.Join(err, see(&s.Players[i].savedEntity))
+	}
+	for _, o := range s.Objects {
+		if o.I < 0 {
+			err = errors.Join(err, fmt.Errorf("object %d", o.I))
+		}
+	}
+	return err
 }
 
 func (g *Game) load(s *saved) error {
