@@ -132,7 +132,7 @@ export class Lighting {
       const r = rooms[i]!, d = v.addVectors(r.min, r.max).multiplyScalar(0.5).applyMatrix4(r.object.matrixWorld).distanceToSquared(eye);
       for (let k = 0; k < ROOMS; k++) if (d < far[k]!) { for (let j = ROOMS - 1; j > k; j--) { far[j] = far[j - 1]!; best[j] = best[j - 1]!; } far[k] = d; best[k] = r; break; }
     }
-    let home: Room | null = null, at = 0, count = 0; nowhere(fogU.uFogRoom.value);
+    let home: Room | null = null, at = 0, count = 0; litU.uRoomUneven.value.x = 0; nowhere(fogU.uFogRoom.value);
     for (let k = 0; k < ROOMS; k++) {
       const r = best[k], M = litU.uRoom.value[k]!;
       if (!r) { nowhere(M); continue; }
@@ -144,15 +144,19 @@ export class Lighting {
       M.premultiply(m);
       const w = r.windows, row = litU.uRoomRow.value[k]!;
       if (w) { row.set((w.z - r.min.z - hz) / hz, w.step / hz, w.n - 1, w.w / 2 / hz); litU.uRoomPane.value[k]!.set((w.y - r.min.y - hy) / hy, w.h / 2 / hy, 0.12 / hy, 0.12 / hz); } else row.w = 0;
-      const p = r.power * (r.glow ? r.glow.level : 1);
+      const p = r.power * (r.glow ? r.glow.level : 1), two = r.lamps, half = litU.uRoomLamp.value[k]!, mean = two ? (two.level[0] + two.level[1]) / 2 : 0;
+      // обе погасли — делить нечего, доли ровные; место k переходит от комнаты к комнате, поэтому пишем его всегда
+      if (two && mean > 1e-3) half.set(two.level[0] / mean, two.level[1] / mean, (two.z[0] - r.min.z - hz) / hz, (two.z[1] - r.min.z - hz) / hz); else half.set(1, 1, 0, 1);
+      if (Math.abs(half.x - half.y) > 1e-3) litU.uRoomUneven.value.x = 1;
       litU.uRoomSky.value[k]!.copy(r.sky).multiplyScalar(p); litU.uRoomGround.value[k]!.copy(r.ground).multiplyScalar(p);
-      if (r.fire) { const q = r.fire * shared.uBake.value.z; litU.uRoomSky.value[k]!.add(this.shade.copy(BOUNCE).multiplyScalar(q)); litU.uRoomGround.value[k]!.add(this.shade.multiplyScalar(0.6)); }
+      litU.uRoomFire.value[k]!.copy(BOUNCE).multiplyScalar((r.fire ?? 0) * shared.uBake.value.z);
       v.copy(eye).applyMatrix4(M);
       if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; at = k; fogU.uFogRoom.value.copy(M); }
     }
     if (dt > 0) { // руки: свет помещения перетекает за 0,3–0,4 с
-      const [a, b] = litU.uHandRoom.value as [Vector4, Vector4], s = litU.uRoomSky.value[at]!, g = litU.uRoomGround.value[at]!, on = home ? 1 : 0, e = 1 - Math.exp(-dt * 7);
-      a.set(a.x + (s.r * on - a.x) * e, a.y + (s.g * on - a.y) * e, a.z + (s.b * on - a.z) * e, a.w + (on - a.w) * e); b.set(b.x + (g.r * on - b.x) * e, b.y + (g.g * on - b.y) * e, b.z + (g.b * on - b.z) * e, 0);
+      const [a, b] = litU.uHandRoom.value as [Vector4, Vector4], s = litU.uRoomSky.value[at]!, g = litU.uRoomGround.value[at]!, h = litU.uRoomLamp.value[at]!, f = litU.uRoomFire.value[at]!, on = home ? 1 : 0, lamp = home ? h.x + (h.y - h.x) * MathUtils.smoothstep(v.copy(eye).applyMatrix4(litU.uRoom.value[at]!).z, h.z, h.w) : 0, e = 1 - Math.exp(-dt * 7);
+      a.set(a.x + (s.r * lamp + f.r * on - a.x) * e, a.y + (s.g * lamp + f.g * on - a.y) * e, a.z + (s.b * lamp + f.b * on - a.z) * e, a.w + (on - a.w) * e);
+      b.set(b.x + (g.r * lamp + f.r * 0.6 * on - b.x) * e, b.y + (g.g * lamp + f.g * 0.6 * on - b.y) * e, b.z + (g.b * lamp + f.b * 0.6 * on - b.z) * e, 0);
     }
     fogU.uBeamGlow.value.y = home ? 1 : 0; this.home = home ? home.object : null;
     const info = litU.uRoomInfo.value; info.x = count;

@@ -1,0 +1,11 @@
+// Напарник на лестнице глазами второго: до и во время, у люка и снаружи за торцом. tools/qa/gpu.sh <имя> --run 'node tools/qa/climb.mjs' → out/climb/{1,2,3,4}.png
+import { mkdirSync } from 'node:fs';
+import { launch, serve } from './page.mjs';
+const srv = await serve(), b = await launch(), p = await b.newPage({ viewport: { width: 700, height: 800 } }); mkdirSync('out/climb', { recursive: true }); p.on('pageerror', (e) => console.log('ошибка', e.message));
+await p.goto(`${srv.url}/index.html?auto=1&fake=1&calm=1&n=0&mate=1&spot=wagon&speed=0&q=high`.replace(/([^:])\/\//g, '$1/'));
+await p.waitForFunction(() => globalThis.karpaty?.game?.placed && globalThis.karpaty.game.beings.mate, null, { timeout: 60000 }); await p.waitForTimeout(2500);
+const set = (m, h) => p.evaluate(([m, h]) => { const g = globalThis.karpaty.game, e = g.beings.mate.e, fix = (o, k, v) => Object.defineProperty(o, k, { configurable: true, get: () => v, set() { /* держим */ } }); for (const [k, v] of Object.entries({ speed: 0, pitch: 0, target: 0, ...m })) fix(e, k, v); const u = g.hero; if (h) { if (h.frame && u.frame !== h.frame) u.place(h.frame, h.x, 1.05, h.z, h.yaw, globalThis.karpaty.net.state.frames, g.world); u.x = h.x; u.z = h.z; u.yaw = h.yaw; u.pitch = h.pitch; } }, [m, h]);
+// 1, 2 — люк, напарник смотрит вбок; 3, 4 — лестница за задним торцом вагона 2, глядим с его площадки
+const S = [['1', { frame: 2, x: -0.5, y: 1.05, z: -3.6, yaw: 0.8, anim: 0 }, { frame: 2, x: 0.15, z: -2.3, yaw: Math.PI + 0.45, pitch: 0.05 }], ['2', { frame: 2, x: -0.72, y: 1.7, z: -3.93, yaw: 0.8, anim: 22 }, null], ['3', { frame: 2, x: 0.5, y: 1.05, z: -4.75, yaw: 1.2, anim: 0 }, { frame: 2, x: -0.3, z: -4.6, yaw: 2.2, pitch: 0.05 }], ['4', { frame: 2, x: 0.5, y: 2.1, z: -4.75, yaw: 1.2, anim: 22 }, null]];
+for (const [n, m, h] of S) { await set(m, h); await p.waitForTimeout(1300); console.log(n, JSON.stringify(await p.evaluate(() => { const g = globalThis.karpaty.game, m = g.beings.mate, q = m.root; return [+q.position.x.toFixed(2), +q.position.y.toFixed(2), +q.position.z.toFixed(2), +q.rotation.y.toFixed(2), m.anim & 127, 'я', g.hero.frame, +g.hero.x.toFixed(2), +g.hero.z.toFixed(2)]; }))); await p.screenshot({ path: `out/climb/${n}.png` }); }
+await b.close(); srv.close(); process.exit();

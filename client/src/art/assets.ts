@@ -115,7 +115,10 @@ function milky(m: MeshStandardMaterial): void {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMilk; uniform float uHot;').replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
       { float f = saturate(dot(normal, normalize(vViewPosition))), a = atan(vMilk.x, vMilk.z) * 14., w = fwidth(a); f *= f;
         vec3 k = mix(vec3(.075, .058, .05), vec3(.22, .27, .36), f) * (1. - .16 * (.5 - .5 * cos(a)) * smoothstep(2.2, .6, w));
-        totalEmissiveRadiance *= mix(k, vec3(1.), uHot); }`);
+        totalEmissiveRadiance *= mix(k, vec3(1.), uHot); }
+      #ifdef USE_FOG
+        totalEmissiveRadiance *= karpatyTilt(vFogWorld); // плафоны — одна сетка на вагон, каждый гаснет со своей лампой
+      #endif`);
   };
   m.customProgramCacheKey = () => 'milky';
 }
