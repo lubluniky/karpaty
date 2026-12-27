@@ -10,7 +10,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
   // ——— Руки: hands='keys' или 'touch' — действует только видимой кнопкой, как человек. Без них просьба уходит серверу напрямую. ———
   const finger = (type, id, x, y, to) => to.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 })), pad = (a) => { const el = document.querySelector(`[data-act=${a}]`), r = el?.getBoundingClientRect(); return el && r.width && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? [el, r.x + r.width / 2, r.y + r.height / 2] : null; };
   const SEE = { throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', workbench: 'plank', window: 'build' };
-  let want = null, holding = null; bot.pressed = {}; bot.missed = []; bot.cheats = {};
+  let want = null, holding = null; const peeked = new Set(); bot.peek = ''; bot.pressed = {}; bot.missed = []; bot.cheats = {};
   /** Что человек увидел бы под прицелом для этой просьбы: точка и ожидаемая кнопка. */
   const target = (a) => {
     const fit = (id) => { const q = train.frames[h.frame - 1]?.fittings?.find((f) => f.id === id); if (!q) return null; const p = s.frames[h.frame], c = Math.cos(p.yaw), n = Math.sin(p.yaw), [x, y, zz] = q.at; return [p.x + x * c + zz * n, p.y + y, p.z - x * n + zz * c]; };
@@ -25,6 +25,9 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
   const work = () => {
     if (holding) { if (now > holding.till) { push(holding.act, false); holding = null; } else if (holding.at) aim(holding.at()); return holding !== null; }
     if (!want) return false; const p = want.at(); if (!p) { want = null; return false; } aim(p); const got = z.game.reach.deed, hit = want.deed === 'attack';
+    if (hands && (hit || got === want.deed)) { // первое нажатие этого рода на этом шаге: ждём, пока снимут то, что видит человек
+      const q = s.quests.find((x) => !x.done), k = `${(q?.id ?? 'нет').replace(/^ch\d+\./, '')}${q?.step ?? ''}-${want.deed}`; if (!peeked.has(k)) { peeked.add(k); bot.peek = k; } if (bot.peek) { want.from = now; return true; }
+    }
     if ((hit || got === want.deed) && now - want.from > 0.12) { if (push(hit ? 'attack' : 'use', true)) { bot.pressed[want.deed] = (bot.pressed[want.deed] ?? 0) + 1; holding = { act: hit ? 'attack' : 'use', till: now + (want.long && want.deed === 'chop' ? 0.65 : 0.12), at: want.at }; } else bot.missed.push(`${now.toFixed(0)} с: кнопки «${want.deed}» нет на экране`); want = null; return true; }
     if (now - want.from > 1.5) { const d = Math.hypot(p[0] - h.at.x, p[2] - h.at.z).toFixed(1); bot.missed.push(`${s.quests.find((q) => !q.done)?.id}: смотрю на «${want.deed}» с ${d} м (вагон ${h.frame}, ${h.x.toFixed(1)} ${h.z.toFixed(1)}), кнопка «${got}»`); want = null; return false; }
     return true;
@@ -89,7 +92,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     if (s.self.hp < 55 && count('bandage')) act({ do: Do.eat, item: s.items.indexOf('bandage') }, 1);
     // Сервер не начнёт главу, пока оба не скажут «вижу игру». Если клиент промолчал три секунды, говорим за него и записываем это как беду.
     if (!at) { bot.job = 'заданий нет'; press(false); if (!bot.seen && !bot.nudged && now - born > 3) { bot.nudged = true; z.net.act({ do: 19 }); } return; } bot.seen = true; bot.job = `${bare(at.id)}.${at.step}`; let w;
-    if ((w = q('wake'))) { const t = first ? 'ticket_left' : 'ticket_right'; if (w.step === 0) { const e = find(t) ?? all().find((x) => x.typeName.startsWith('ticket') && x.kind === 3); if (e && !s.self.slots.some((x) => x.n && s.items[x.item].startsWith('ticket'))) use(e, 0.45); else press(false); } else { const mine = s.items.find((n, i) => n.startsWith('ticket') && s.self.slots.some((x) => x.n && x.item === i)); if (mine) hold(mine); if (step(m.frame, m.x, m.z, 1.3)) look(m); } return; }
+    if ((w = q('wake'))) { const t = first ? 'ticket_left' : 'ticket_right'; if (w.step === 0) { const e = find(t) ?? all().find((x) => x.typeName.startsWith('ticket') && x.kind === 3); if (e && !s.self.slots.some((x) => x.n && s.items[x.item].startsWith('ticket'))) use(e, 0.45); else press(false); } else { const mine = s.items.find((n, i) => n.startsWith('ticket') && s.self.slots.some((x) => x.n && x.item === i)); if (mine && held() !== mine && now > next) { next = now + 2; if (hands === 'touch') { const b = pad('ticket'); if (b) { b[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else bot.missed.push('кнопки билета нет на экране'); } else if (hands) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else hold(mine); } if (step(m.frame, m.x, m.z, 1.3)) look(m); } return; }
     if (q('radio')) { const r = find('radio'); if (r && step(1, first ? -0.3 : 0.3, -1.7, 0.45) ) { look(r); act({ do: Do.talk, id: r.id }, 3); } return; }
     if (q('axe')) { const e = find('axe'); if (e && first) use(e, 0.5); else press(false); return; }
     if (q('wood')) return cut();
