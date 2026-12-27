@@ -50,7 +50,7 @@ await b.close(); host.kill('SIGTERM'); rmSync(tmp, { recursive: true, force: tru
 
 for (const [i, q] of r.entries()) {
   const w = who[i], gone = q.tex.find(([, l]) => !l.length)?.[0] ?? null, begin = q.tex[0]?.[1].length ?? 0;
-  console.log(`${w}: игра показана через ${q.load} с; текстур в пути при показе ${begin}${begin ? `, последняя встала на ${gone} с` : ''}; тема скачана на ${q.theme} с`);
+  console.log(`${w}: игра показана через ${q.load} с; до показа скачано ${q.net.mb} МБ, ${q.net.files} файлов, последний на ${q.net.end} с (${Object.entries(q.net.kind).map((e) => e.join(' ')).join(', ')}); текстур в пути при показе ${begin}${begin ? `, последняя встала на ${gone} с` : ''}; тема скачана на ${q.theme} с`);
   for (const [s, f] of log[i]) console.log(`   ${String(s).padStart(4)} с: вызовы ${f.calls}, треугольники ${f.tris}, текстуры ${f.textures}, сетки ${f.geometries}, программы ${f.programs}`);
   tellEar(w, q, bad);
   if (gone === null) bad.push(`${w}: текстуры не доехали за ${sec} с: ${q.tex.at(-1)?.[1].join(', ')}`); else if (gone > 3) bad.push(`${w}: текстуры доехали только на ${gone} с, при показе не хватало ${q.tex[0][1].slice(0, 8).join(', ')}`);
