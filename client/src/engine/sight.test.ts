@@ -15,4 +15,4 @@ test('прозрачный холст замечен за три секунды'
 test('одна пустая проверка не считается', () => { const r = rig(); r.run(4); r.c.alpha = 0; let hit = r.run(1); r.c.alpha = 255; hit += r.run(5); assert.equal(hit, 0); });
 test('карта молчит: не ждём вечно и не путаем с пустотой', () => { const r = rig(); r.c.ready = false; r.c.alpha = 0; assert.equal(r.run(20), 0); r.c.ready = true; assert.ok(r.run(4) > 0); });
 test('идёт сборка, кадры рвутся — молчим; пошли ровно — видим пустоту', () => { const r = rig(); r.c.alpha = 0; assert.equal(r.run(9, 700), 0); assert.equal(r.c.reads, 0); assert.ok(r.run(6) > 0); });
-test('после потери карты буфер новый, счёт с нуля', () => { const r = rig(); r.c.alpha = 0; r.run(4.5); assert.equal(r.s.empty, 1); r.s.drop(); assert.equal(r.s.empty, 0); r.c.alpha = 255; assert.equal(r.run(5), 0); assert.equal(r.c.made, 2); });
+test('после потери карты буфер новый, счёт с нуля', () => { const r = rig(); r.c.alpha = 0; r.run(3.5); assert.equal(r.s.empty, 1); r.s.drop(); assert.equal(r.s.empty, 0); r.c.alpha = 255; assert.equal(r.run(5), 0); assert.equal(r.c.made, 2); });
