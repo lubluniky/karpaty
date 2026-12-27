@@ -23,9 +23,19 @@ def speaker(x, r):
     return room(unit(x), 'pass', .55, tail=1.6)
 
 
+def breathless(x):
+    """Чужая Віра не дышит: всё, что между словами тише речи на 24 дБ, гаснет до полной тишины. И стоит на полшага ближе, чем можно."""
+    n = S(.01)
+    e = np.sqrt(np.convolve(x * x, np.ones(n) / n, 'same')) + 1e-9
+    k = (e > np.percentile(e, 90) * db(-24)).astype(float)
+    k = signal.fftconvolve(np.convolve(k, np.ones(S(.05)), 'same') > .5, np.hanning(S(.03)) / np.hanning(S(.03)).sum(), 'same')
+    x = x * np.clip(k, 0, 1)
+    return x + .35 * bp(x, 130, 290)
+
+
 def one(f):
     k = os.path.basename(f)[:-4]
-    w = WHO[k.split('@')[0]]
+    w = WHO[k.split('@')[0].split('#')[0]]
     x, s = sf.read(f)
     x = x if x.ndim == 1 else x.mean(1)
     x = trim(signal.resample_poly(x, SR, s), -46, .06)
@@ -33,7 +43,7 @@ def one(f):
     if w == 'vira':
         y, L = radio(x, r, .5), -19
     elif w in ('voice', 'controller'):  # ничего поверх: страшно от того, что чисто
-        y, L = hp(x, 60), -20 if w == 'voice' else -22
+        y, L = hp(breathless(x) if w == 'voice' else x, 60), -20 if w == 'voice' else -22
     elif w == 'speaker':
         y, L = speaker(x, r), -20
     else:
