@@ -38,7 +38,7 @@
     { "id": "windows", "after": "wood", "side": true, "until": "siege:forest", "steps": [ { "do": "take", "item": "nails", "n": 8 }, { "do": "craft", "item": "plank", "n": 2 }, { "do": "build", "build": "shutter", "n": 2 } ] },
     { "id": "depart", "after": "steam", "live": true, "steps": [ { "do": "use", "what": "handbrake", "n": 1, "say": "scene.ch1.brake.2", "help": ["vira.help.depart.0.1", "vira.help.depart.0.2"] }, { "do": "aboard", "say": "vira.left_one.2", "help": ["vira.help.depart.1.1", "vira.help.depart.1.2"] }, { "do": "use", "what": "throttle", "n": 1, "say": "vira.aboard.1", "help": ["vira.help.depart.2.1", "vira.help.depart.2.2"] } ] },
     { "id": "ride", "after": "depart", "back": "steam", "steps": [ { "do": "reach", "stop": "fallen", "help": ["vira.help.ride.0.1", "vira.help.ride.0.2"] } ] },
-    { "id": "tree", "after": "ride", "say": "scene.ch1.stopped.2", "steps": [ { "do": "clear", "point": "tree", "help": ["vira.help.tree.0.1", "vira.help.tree.0.2"] } ] },
+    { "id": "tree", "after": "ride", "steps": [ { "do": "take", "item": "saw", "help": ["vira.help.tree.0.1", "vira.help.tree.0.3"] }, { "do": "clear", "point": "tree", "help": ["vira.help.tree.1.1", "vira.help.tree.1.2"] } ] },
     { "id": "go_on", "after": "tree", "live": true, "steps": [ { "do": "aboard", "say": "scene.ch1.clear.1", "help": ["vira.help.go_on.0.1", "vira.help.go_on.0.2"] }, { "do": "reach", "stop": "lisova", "say": "vira.answer.4", "help": ["vira.help.go_on.1.1", "vira.help.go_on.1.2"] } ] }
   ],
   "kindle": 2,

@@ -198,6 +198,16 @@ func (r *Rules) aboard() bool {
 	return n > 0
 }
 
+// inside: everybody who plays is on the train, also who is down.
+func (r *Rules) inside() bool {
+	for _, p := range r.g.Players {
+		if r.expected(p) && p.Frame == 0 {
+			return false
+		}
+	}
+	return true
+}
+
 func (r *Rules) heroes(dt float32) {
 	standing, down, safe := 0, 0, false
 	for _, p := range r.g.Players {
