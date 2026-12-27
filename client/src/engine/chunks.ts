@@ -35,6 +35,10 @@ export const litU = {
   uBakeLight: { value: many(3, () => new Color(1, 1, 1)) },
   /** x — число активных помещений 0..ROOMS */
   uRoomInfo: { value: one(new Vector4(0, 0, 0, 0)) },
+  /** ряд окон помещения в осях коробки: первое по z, шаг, последний номер, половина ширины; w = 0 — окон нет */
+  uRoomRow: { value: many(ROOMS, () => new Vector4()) },
+  /** середина по y, половина высоты, мягкость края по y и по z */
+  uRoomPane: { value: many(ROOMS, () => new Vector4(0, 1, 1, 1)) },
   /** x — растяжение под свой угол обзора, y — доля глубины */
   uHands: { value: one(new Vector2(1, 0.02)) },
 };
@@ -206,6 +210,8 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
   uniform vec3 uRoomGround[ ${ROOMS} ];
   // x — сколько помещений, y z w — лампа 0 1 2 стоит на улице
   uniform vec4 uRoomInfo;
+  uniform vec4 uRoomRow[ ${ROOMS} ];
+  uniform vec4 uRoomPane[ ${ROOMS} ];
   // rgb — рассеянный свет помещения, a — насколько мы внутри
   vec4 karpatyRoom( vec3 p, float up ) {
     vec4 sum = vec4( 0.0 );
@@ -217,6 +223,26 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
       sum = max( sum, vec4( mix( uRoomGround[ i ], uRoomSky[ i ], up * 0.5 + 0.5 ), 1.0 ) * k );
     }
     return sum;
+  }
+  // Сколько света уличной лампы доходит до точки p, to — вектор до лампы: в помещение только через окна боковых стен.
+  float karpatyPane( vec3 p, vec3 to ) {
+    int n = int( uRoomInfo.x + 0.5 );
+    for ( int i = 0; i < ${ROOMS}; i ++ ) {
+      if ( i >= n ) break;
+      vec3 q = ( uRoom[ i ] * vec4( p, 1.0 ) ).xyz;
+      if ( max( abs( q.x ), max( abs( q.y ), abs( q.z ) ) ) >= 1.03 ) continue;
+      vec3 d = mat3( uRoom[ i ] ) * to;
+      if ( uRoomRow[ i ].w <= 0.0 || abs( d.x ) < 1e-4 ) return 0.0;
+      // где луч к лампе выходит сквозь стену; лампа ближе стены — стоит в самой стене
+      float t = ( sign( d.x ) - q.x ) / d.x;
+      if ( t < 0.0 || t > 1.0 ) return 0.0;
+      vec3 h = q + d * t;
+      float k = clamp( floor( ( h.z - uRoomRow[ i ].x ) / uRoomRow[ i ].y + 0.5 ), 0.0, uRoomRow[ i ].z );
+      vec2 e = vec2( uRoomPane[ i ].y - abs( h.y - uRoomPane[ i ].x ), uRoomRow[ i ].w - abs( h.z - uRoomRow[ i ].x - k * uRoomRow[ i ].y ) );
+      vec2 s = smoothstep( vec2( 0.0 ), uRoomPane[ i ].zw, e );
+      return s.x * s.y;
+    }
+    return 0.0;
   }
 #endif
 float getDistanceAttenuation`);
@@ -244,7 +270,7 @@ float zIn = zRoom.a;
 vec3 zKeep, zShine, zLamp = vec3( 0.0 ), zOpen = vec3( 0.0 );
 IncidentLight directLight;`);
 // Запечённая поверхность уже несёт весь неподвижный свет: ей остаются живые прожекторы и блики ламп.
-patch('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight );\n#ifdef USE_FOG\ndirectLight.color *= 1.0 - zIn * uRoomInfo[ UNROLLED_LOOP_INDEX + 1 ];\n#endif\nzKeep = reflectedLight.directDiffuse; zShine = reflectedLight.directSpecular;');
+patch('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight );\n#ifdef USE_FOG\nif ( directLight.visible && zIn * uRoomInfo[ UNROLLED_LOOP_INDEX + 1 ] > 0.0 ) directLight.color *= mix( 1.0, karpatyPane( vFogWorld, ( vec4( pointLight.position - geometryPosition, 0.0 ) * viewMatrix ).xyz ), zIn );\n#endif\nzKeep = reflectedLight.directDiffuse; zShine = reflectedLight.directSpecular;');
 {
   const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
   const s = ShaderChunk.lights_fragment_begin, i = s.indexOf(call), tail = '\n#ifdef USE_LIGHTMAP\nif ( pointLight.decay < 0.0 ) { reflectedLight.directDiffuse = zKeep; zLamp += reflectedLight.directSpecular - zShine; reflectedLight.directSpecular = zShine; zOpen += directLight.color * saturate( dot( geometryNormal, directLight.direction ) ); }\n#endif\n';
