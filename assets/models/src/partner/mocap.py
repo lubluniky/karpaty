@@ -101,3 +101,28 @@ def pace(r, fr, fps=30):
     z = {s: np.array([r.fk(p)[f"foot_{s}"][1] for p in fr]) for s in "lr"}; v = []
     for s in "lr": q = z[s]; dz = np.diff(q[:, 2]) * fps; lo = (q[:-1, 1] < q[:, 1].min() + .02) & (dz < 0); v += list(-dz[lo])
     return float(np.median(v)) if v else 0.
+def warp(fr, keys, fps=30):
+    """Переложить движение по времени: keys = [(секунда клипа, секунда источника)…]. Источник закольцован, секунды могут идти за его конец."""
+    from scipy.interpolate import PchipInterpolator
+    a, b = np.array(keys, float).T; f = PchipInterpolator(a, b); n = int(round(a[-1] * fps)); L = len(fr) - 1; out = []
+    for i in range(n + 1): x = float(f(min(i / fps, a[-1]))) * 30 % L; j = int(x); out.append(blend(fr[j], fr[min(j + 1, L)], x - j))
+    return out
+def frame(f, n): f = np.asarray(f, float); f = f / np.linalg.norm(f); n = np.asarray(n, float); n = n - (n @ f) * f; n = n / np.linalg.norm(n); return np.stack([f, n, np.cross(f, n)], 1)
+def hand0(r, s): f = r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]; return frame(f, (-(1 if s == "l" else -1) * .82, -.35, .10))      # покой кисти: куда пальцы, куда ладонь
+def ease_hands(r, fr, k=.8, bend=.25, turn=-.35):
+    """Спокойная кисть: продолжает предплечье, ладонь к бедру и чуть назад. k — насколько слушаться, bend — сколько оставить от сгиба запястья источника."""
+    for p in fr:
+        W = r.fk(p)
+        for s, x in (("l", 1), ("r", -1)):
+            a = W[f"hand_{s}"][1] - W[f"forearm_{s}"][1]; a = a / np.linalg.norm(a); qh, qf = W[f"hand_{s}"][0], W[f"forearm_{s}"][0]; M0 = hand0(r, s); q = mat2q(frame(a * (1 - bend) + qrot(qh, M0[:, 0]) * bend, (-x, 0, turn)) @ M0.T); q = slerp(qh, q, k); d = qmul(q, qinv(qh)); t = np.degrees(2 * np.arctan2(d[:3] @ a, d[3])); t = (t + 180) % 360 - 180; q2 = qmul(qaxis(a, t * .5), qf); p[f"forearm_{s}"] = qmul(qinv(W[f"upperarm_{s}"][0]), q2); p[f"hand_{s}"] = qmul(qinv(q2), q)
+    return fr
+def reach(r, p, s, at, dirn, normal, pole=None):
+    """Ладонь в точку мира at (середина ладони, не запястье): dirn — куда пальцы, normal — куда ладонь."""
+    x = 1 if s == "l" else -1; M0 = hand0(r, s); q = mat2q(frame(dirn, normal) @ M0.T); w = np.asarray(at, float) - qrot(q, (r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]) * .85 + M0[:, 1] * .02); return r.ik(p, f"upperarm_{s}", f"forearm_{s}", f"hand_{s}", w, (x * .55, -1, -.35) if pole is None else pole, end=q)
+def sway(r, fr, breath=1., turn=1., n=3):
+    """Жизнь поверх стойки: дыхание и медленные повороты головы. n — вдохов на клип."""
+    L = len(fr) - 1
+    for i, p in enumerate(fr):
+        u = 2 * np.pi * i / L; b = np.sin(n * u) * breath; y = (np.sin(u + .6) * 7 + np.sin(2 * u + 2.1) * 4) * turn; p.add("spine", -.5 * b, 0, .5 * np.sin(u) * turn).add("chest", -1.1 * b, y * .12, 0).add("neck", .6 * b, y * .35, 0).add("head", .5 * b + 1.6 * np.sin(2 * u + .4) * turn, y * .55, 1.4 * np.sin(u + 1.9) * turn)
+        for s, x in (("l", 1), ("r", -1)): p.add(f"clavicle_{s}", 0, 0, x * .9 * b)
+    return fr

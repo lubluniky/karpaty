@@ -37,3 +37,4 @@ def turn(t):                                     # медленно находи
     q = idle(t % 6); a = np.clip((t - .6) / 3.2, 0, 1); a = a * a * (3 - 2 * a); q["neck_01"] = qmul(R_(0, 26 * a, 0), q["neck_01"]); q["head"] = qmul(R_(0, 48 * a, 9 * a), q["head"]); return q
 from kit.anim import R as R_
 M.clip("idle", 6, idle); M.clip("stare", 5, turn, loop=False); M.extras = {"light": {"bone": "lantern", "offset": (lc - piv).round(4).tolist(), "color": "#ff2a12"}, "height": 1.86}; M.save(OUT, etc1s="color emit attrib")
+if os.environ.get("TEX") != "0": import subprocess; subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../tools/tex/glb.mjs"), OUT, "--color", "8x8", "--normal", "6x6", "--orm", "8x8", "--emissive", "8x8"], check=True)
