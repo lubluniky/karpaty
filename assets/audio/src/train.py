@@ -15,7 +15,7 @@ def rail_hit(N, at, r, hard=1.0):
     return hard * x
 
 
-@sound('train.joint', n=8, lufs=-22)
+@sound('train.joint', group='train', ref=6, n=8, lufs=-22)
 def joint(r, i):
     N = S(.34)
     x = rail_hit(N, .003, r)
@@ -24,7 +24,7 @@ def joint(r, i):
     return trim(room(np.tanh(x * .8), 'forest', .12, tail=.12), -48)
 
 
-@sound('train.joint.in', n=8, lufs=-21)
+@sound('train.joint.in', group='train', ref=6, n=8, lufs=-21)
 def joint_in(r, i):
     """Тот же удар из вагона: тележка, рессора, пол, доски, тронутое стекло."""
     N = S(.5)
@@ -38,7 +38,7 @@ def joint_in(r, i):
     return trim(room(x, 'box', .45, tail=.1), -46)
 
 
-@sound('train.switch', n=3, lufs=-18)
+@sound('train.switch', group='train', ref=6, n=3, lufs=-18)
 def switch(r, i):
     """Стрелка: крестовина и перья, лязг пачкой под одной тележкой."""
     N = S(1.0)
@@ -52,7 +52,7 @@ def switch(r, i):
     return trim(room(np.tanh(x * .7), 'forest', .2, tail=.2), -48)
 
 
-@sound('train.roll', loop=True, sec=13, lufs=-26, rate=32000)
+@sound('train.roll', group='train', ref=6, loop=True, sec=13, lufs=-26, rate=32000)
 def roll(r, i):
     """Качение: сталь по стали. Движок меняет громкость и высоту от скорости."""
     N = S(13)
@@ -68,7 +68,7 @@ def roll(r, i):
     return room(x, 'forest', .12, loop=True)
 
 
-@sound('train.roll.in', loop=True, sec=17, lufs=-25)
+@sound('train.roll.in', group='train', ref=6, loop=True, sec=17, lufs=-25)
 def roll_in(r, i):
     """Гул под полом вагона."""
     N = S(17)
@@ -80,7 +80,7 @@ def roll_in(r, i):
     return room(x, 'box', .4, loop=True)
 
 
-@sound('train.bridge', loop=True, sec=11, lufs=-23)
+@sound('train.bridge', group='train', ref=6, loop=True, sec=11, lufs=-23)
 def bridge(r, i):
     """Мост: балки подхватывают гул, пустота под ногами."""
     N = S(11)
@@ -92,7 +92,7 @@ def bridge(r, i):
 
 # ---------- паровоз ----------
 
-@sound('loco.chuff', n=8, lufs=-18)
+@sound('loco.chuff', group='train', ref=6, n=8, lufs=-18)
 def chuff(r, i):
     """Выхлоп: отсечка пара рвётся в трубу. Четыре такта оборота слегка разные (i % 4), как у живой машины."""
     k = i % 4
@@ -108,7 +108,7 @@ def chuff(r, i):
     return trim(room(np.tanh(1.3 * unit(x)), 'forest', .3, tail=.45), -44)
 
 
-@sound('loco.drift', loop=True, sec=9, lufs=-28, rate=32000)
+@sound('loco.drift', group='train', ref=6, loop=True, sec=9, lufs=-28, rate=32000)
 def drift(r, i):
     """Без пара: клапаны, шатуны, масло. Такт привязан к обороту, движок крутит rate."""
     L, n = 9, 18
@@ -124,7 +124,7 @@ def drift(r, i):
     return room(x, 'forest', .15, loop=True)
 
 
-@sound('steam.idle', loop=True, sec=15, lufs=-29, rate=32000)
+@sound('steam.idle', group='train', ref=6, loop=True, sec=15, lufs=-29, rate=32000)
 def steam_idle(r, i):
     """Стоит под паром: сифон тянет, пар подтекает, вода под давлением звенит."""
     N = S(15)
@@ -136,7 +136,7 @@ def steam_idle(r, i):
     return room(x, 'forest', .15, loop=True)
 
 
-@sound('steam.burst', n=4, lufs=-19)
+@sound('steam.burst', group='train', ref=6, n=4, lufs=-19)
 def steam_burst(r, i):
     """Продувка цилиндров: струя бьёт в щебень."""
     d = r.uniform(1.1, 1.9)
@@ -148,7 +148,7 @@ def steam_burst(r, i):
     return room(x, 'forest', .3, tail=.5)
 
 
-@sound('steam.injector', n=2, lufs=-24)
+@sound('steam.injector', group='train', ref=6, n=2, lufs=-24)
 def injector(r, i):
     """Инжектор: захлебнулся, схватил, запел."""
     N = S(4.2)
@@ -161,7 +161,7 @@ def injector(r, i):
     return room(x, 'camp', .3, tail=.3)
 
 
-@sound('loco.whistle', n=3, lufs=-13)
+@sound('loco.whistle', group='train', ref=6, n=3, lufs=-13)
 def whistle(r, i):
     """Гудок узкоколейки: три колокола аккордом, пар рвётся раньше тона, эхо по горам."""
     d = [1.9, .7, 3.2][i]
@@ -179,7 +179,7 @@ def whistle(r, i):
     return room(np.tanh(x * .55), 'pass', .5, tail=1.6)
 
 
-@sound('train.brake', loop=True, sec=8, lufs=-22, rate=32000)
+@sound('train.brake', group='train', ref=6, loop=True, sec=8, lufs=-22, rate=32000)
 def brake(r, i):
     """Чугунная колодка по бандажу: визг из нескольких тонов, который бродит, и шорох металла."""
     N = S(8)
@@ -189,12 +189,12 @@ def brake(r, i):
         k = np.round(np.sum(w) / SR)
         q = TAU * (np.cumsum(w) / SR) * k / (np.sum(w) / SR)
         g = np.clip(.45 + .8 * lfo(N, r, 2.6, .1), 0, 2) ** 1.7
-        x += a * (np.sin(q) + .3 * np.sin(2 * q + .4)) * g * (1 + .4 * lfo(N, r, 70, 15, .3))
+        x += 2.2 * a * (np.sin(q) + .3 * np.sin(2 * q + .4)) * g * (1 + .4 * lfo(N, r, 70, 15, .3))
     x += .9 * noise(N, r, [(150, -14), (420, 0), (1400, -4), (4000, -8), (11000, -22)]) * np.exp(.4 * lfo(N, r, 18, 1))
     return room(x, 'forest', .25, loop=True)
 
 
-@sound('train.flange', n=4, lufs=-24)
+@sound('train.flange', group='train', ref=6, n=4, lufs=-24)
 def flange(r, i):
     """Реборда в кривой: сухой стон рельса."""
     N = S(2.4)
@@ -207,7 +207,7 @@ def flange(r, i):
     return room(x, 'forest', .4, tail=.5)
 
 
-@sound('train.couple', n=4, lufs=-16)
+@sound('train.couple', group='train', ref=6, n=4, lufs=-16)
 def couple(r, i):
     """Рывок состава: зазоры в сцепке выбираются один за другим."""
     N = S(1.7)
@@ -226,7 +226,7 @@ def couple(r, i):
 
 # ---------- остановились: металл остывает ----------
 
-@sound('metal.tick', n=8, lufs=-33)
+@sound('metal.tick', group='train', ref=6, n=8, lufs=-33)
 def tick(r, i):
     """Котёл и печные трубы остывают: сухие щелчки, у каждого своё железо."""
     N = S(.5)
@@ -240,7 +240,7 @@ def tick(r, i):
     return trim(room(x, 'camp', .3, tail=.15), -50)
 
 
-@sound('metal.settle', n=4, lufs=-28)
+@sound('metal.settle', group='train', ref=6, n=4, lufs=-28)
 def settle(r, i):
     """Рама осела: низкий вздох железа."""
     N = S(1.9)

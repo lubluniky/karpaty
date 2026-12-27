@@ -7,7 +7,7 @@ from scipy import signal
 from scipy.ndimage import minimum_filter1d
 from dsp import SR, S, db
 from reg import SOUNDS
-for m in ('train', 'foley', 'forest', 'people', 'air', 'music'):
+for m in ('train', 'foley', 'real', 'forest', 'people', 'music'):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m + '.py')):
         __import__(m)
 
@@ -47,6 +47,15 @@ def limit(x, thr, loop):
 
 
 def one(a):
+    try:
+        return make(a)
+    except Exception as e:
+        import traceback
+        print('СЛОМАН', a, repr(e), traceback.format_exc().splitlines()[-3].strip(), flush=True)
+        return *a, None
+
+
+def make(a):
     id, i = a
     d = SOUNDS[id]
     from dsp import rng
@@ -88,10 +97,14 @@ def main():
         return
     clips = {}
     for id, i, x in res:
+        if x is None:
+            continue
         clips.setdefault(id, []).append(x)
     files, sounds = {}, {}
     os.makedirs(f'{OUT}/wav', exist_ok=True)
     for id, d in SOUNDS.items():
+        if id not in clips:
+            continue
         f = files.setdefault(f"{d['group']}{d['rate'] // 1000}", dict(group=d['group'], rate=d['rate'], parts=[], at=.2, kbps=0))
         xs = clips[id]
         # у звука одна громкость на все варианты: файл пишем громче, а в игре возвращаем
@@ -111,7 +124,7 @@ def main():
                 f['parts'].append((f['at'], x * up))
                 e['v'].append([round(f['at'], 5), round(len(x) / SR, 4)])
                 f['at'] = q(f['at'] + len(x) / SR + PAD)
-        for k in ('bus', 'hrtf', 'ref', 'far'):
+        for k in ('flat', 'hrtf', 'ref'):
             if k in d:
                 e[k] = d[k]
         sounds[id] = e

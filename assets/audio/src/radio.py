@@ -17,7 +17,7 @@ def static(N, r, g=1.0):
     c = rings(np.zeros(N), t, logu(r, 500, 2800, len(t)), logu(r, .0004, .004, len(t)), pareto(r, len(t), 1.5), r)
     x += 1.5 * shape(c, BAND)
     tt = T(N)
-    hum = sum(a * np.sin(TAU * 50 * k * tt + p) for k, a, p in ((2, .5, .3), (6, .35, 1.1), (7, .2, 2), (10, .22, .4), (14, .12, 1.7)))
+    hum = sum(a * np.sin(TAU * 50 * k * tt + p) for k, a, p in ((6, .35, 1.1), (7, .2, 2), (10, .22, .4), (14, .12, 1.7)))
     f = 1130 * np.exp(.012 * lfo(N, r, .5, .02))
     x += .1 * hum + .05 * np.sin(TAU * np.cumsum(f) / SR) * (.5 + .5 * lfo(N, r, .7, .05))
     return g * x
