@@ -107,7 +107,7 @@ export function frontGlass(unit: Object3D, min: Vector3, max: Vector3, quality?:
   const mid = (min.z + max.z) / 2, panes = found.flatMap((m, i) => panesFrom(m, unit, `front${i}_`)).map((p): Pane => { const s = Math.sign(p.z - mid); return { ...p, z: p.z + s * 0.004, out: [0, 0, s] }; }); // внутрь толщины стены: проём скруглён, лишние углы прячет она
   const wall = panes[0]!.z, lo = min.clone(), hi = max.clone(); if (wall > mid) hi.z = wall; else lo.z = wall;
   const g = createGlass({ panes, min: lo, max: hi, quality, clear: true }); for (const m of found) m.visible = false;
-  g.dirt = 0.3; g.steam = 0.14; g.mirrored = 0.55; unit.add(g.root); return { g, panes };
+  g.dirt = 0.3; g.steam = 0.06; g.mirrored = 0.55; unit.add(g.root); return { g, panes };
 }
 
 const T = 128, SIDE = 4, N = T * SIDE, TICK = 0.25;

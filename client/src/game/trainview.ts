@@ -24,7 +24,7 @@ export class Rolling {
   private readonly glass: { f: number; g: Glass; panes: Pane[] }[] = [];
   /** Жилые вагоны по номеру frame: свет, отражения, вещи, видение за окном. */
   readonly saloons = new Map<number, Saloon>();
-  private jolt = 0; private v = 0; private t = 0;
+  private jolt = 0; private v = 0; private t = 0; private toot = 0; private cord = 0;
   onJoint: ((f: number, power: number) => void) | null = null;
 
   /** Щиты вагона по номеру frame: все окна одним вызовом. */
@@ -60,6 +60,8 @@ export class Rolling {
     };
   }
   private shootFront: (() => void) | null = null;
+  /** Кто-то из двоих дёрнул гудок: шнур натянут, из свистка бьёт пар. */
+  blow(sec = 2.6): void { this.toot = sec; }
   update(dt: number, s: ReplicatedState): void {
     const q = s.train, v = q.v, k = clamp(Math.abs(v) / 14, 0, 1); this.t += dt;
     // Рывок состава, когда трогается или тормозит.
@@ -78,7 +80,7 @@ export class Rolling {
     const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 : 0.1;
     for (const w of this.glass) { w.g.rain += (wet - w.g.rain) * ease(0.4, dt); w.g.speed = v; w.g.update(dt, this.engine); }
     shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt);
-    const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', q.throttle / 100); a.lever?.('brake', q.brake / 100); a.update(dt);
+    const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', q.throttle / 100); a.lever?.('brake', q.brake / 100); this.toot = Math.max(0, this.toot - dt); this.cord += ((this.toot > 0 ? 1 : 0) - this.cord) * ease(14, dt); a.lever?.('whistle', this.cord < 0.02 ? 0 : this.cord); a.update(dt);
   }
   /** Кто и что появится в вагонах потом: стекло кабины сразу на место, гости — на сцену репетиции. Звать, когда модели уже приехали. */
   stage(to: Object3D): void { this.front(); for (const w of this.saloons.values()) to.add(...w.cast()); }

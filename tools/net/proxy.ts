@@ -1,7 +1,7 @@
 /** Плохой Wi-Fi: TCP-посредник, который задерживает, замирает, душит и рвёт. Порядок байтов цел, как у настоящего TCP. */
 import net from 'node:net';
 
-export interface Weather { /** в одну сторону, мс */ min: number; max: number; /** байт в секунду к клиенту, 0 — без предела */ rate: number }
+export interface Weather { /** в одну сторону, мс */ min: number; max: number; /** байт в секунду к клиенту, 0 — без предела */ rate: number; /** доля потерянных пакетов: в TCP это не дыра, а пауза всего потока, пока пакет не пошлют снова, rto мс */ loss?: number; rto?: number }
 interface Pipe { q: { at: number; b: Buffer }[]; size: number; free: number; from: net.Socket; to: net.Socket; down: boolean; over: boolean }
 
 export class Proxy {
@@ -15,7 +15,7 @@ export class Proxy {
   private waiting: net.Socket[] = [];
   private srv: net.Server;
   private timer: NodeJS.Timeout;
-  port = 0;
+  port = 0; sent = 0; lost = 0;
   private target: number;
   constructor(target: number) {
     this.target = target;
@@ -31,7 +31,8 @@ export class Proxy {
       this.pipes.add(p);
       from.on('data', (b: Buffer) => {
         const w = this.weather, last = p.q.at(-1)?.at ?? 0;
-        p.q.push({ at: Math.max(last, performance.now() + w.min + Math.random() * (w.max - w.min)), b });
+        let late = w.min + Math.random() * (w.max - w.min); if (w.loss && Math.random() < w.loss) { late += w.rto ?? 250; this.lost++; } this.sent++;
+        p.q.push({ at: Math.max(last, performance.now() + late), b });
         // Радио держит немного, остальное копится у отправителя.
         if ((p.size += b.length) > 32768) from.pause();
       });

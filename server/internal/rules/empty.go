@@ -12,7 +12,9 @@ type chaseDef struct {
 	Quiet  float32 // seconds on the way before it is heard
 	Gap    float32 // metres behind the tail at first, still in the fog
 	Come   float32 // out of the fog it comes this fast, m/s, whatever the train does
-	Max    float32 // and then never more than this: it stays in sight
+	Max    float32 // and then no more than this: it stays in sight
+	Far    float32 // with a good pressure they win this much, and it melts into the fog
+	Good   float32 // the pressure that is good, %
 	Speed  float32 // how fast it comes to those who stand, m/s
 	Slow   float32 // from this speed on it falls behind
 	Back   float32 // m/s it loses for every m/s above Slow
@@ -29,6 +31,20 @@ func (d *chaseDef) closing(v float32) float32 {
 		return -d.Speed * (1 - v/d.Slow)
 	}
 	return (v - d.Slow) * d.Back
+}
+
+// pace is how the distance changes in a second now. It must be seen once before they can get away.
+func (c *pass) pace() (v, most float32) {
+	d, e := &c.def.Chase, &c.r.s.Engine
+	most = d.Max
+	if c.s.Close && e.V >= d.Slow && e.Pressure >= d.Good {
+		most = d.Far
+	}
+	v = d.closing(e.V)
+	if c.s.Gap > most {
+		v = min(v, -d.Come)
+	}
+	return v, max(most, c.s.Gap)
 }
 
 // tail is how long our train is.
@@ -68,15 +84,13 @@ func (c *pass) chase(dt float32) {
 			s.Grace = d.Grace
 			return
 		}
-		v := d.closing(e.V)
-		if s.Gap > d.Max {
-			v = min(v, -d.Come)
-		}
+		v, most := c.pace()
 		if s.Grace > 0 {
 			s.Grace -= dt
 			v = max(v, 0)
 		}
-		s.Gap = min(s.Gap+v*dt, max(s.Gap, d.Max))
+		s.Gap = min(s.Gap+v*dt, most)
+		s.Close = s.Close || s.Gap <= d.Max
 		if s.Gap <= 0 {
 			s.Gap = 0
 			c.enter(stageCaught)
@@ -131,7 +145,7 @@ func (c *pass) lights(frame int, on bool) {
 func (c *pass) wake() {
 	r, s := c.r, c.s
 	s.Caught++
-	s.Seen, s.Gap, s.Grace = false, 0, 0
+	s.Seen, s.Close, s.Gap, s.Grace = false, false, 0, 0
 	if c.empty != nil {
 		r.g.Remove(c.empty)
 		c.empty = nil
@@ -172,7 +186,7 @@ func (c *pass) showEmpty() {
 	r.look(e, q[0], q[2])
 	e.Value = uint16(s.Gap + 0.5)
 	e.State = 0
-	if d := &c.def.Chase; (s.Gap > d.Max || d.closing(r.s.Engine.V) < 0) && s.Grace <= 0 && !c.absent() {
+	if v, _ := c.pace(); v < 0 && s.Grace <= 0 && !c.absent() {
 		e.State = 1 // it comes nearer
 	}
 }
