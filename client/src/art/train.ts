@@ -87,7 +87,7 @@ export class Train implements TrainView {
     for (const [k, d] of this.swing) { if (d.t >= SWING) continue; d.t = Math.min(SWING, d.t + dt); const s = swing(d.t, d.to < d.from); this.set(k, d.from + (d.to - d.from) * s.leaf); this.set(d.grip, s.grip); }
   }
   gauge(name: string, k: number): void { if (name === 'pressure') this.steam.pressure = k; this.set(`0:${ALIAS[name] ?? name}`, k); if (name === 'water') this.set('0:water_r', k); }
-  lever(name: string, k: number): void { const n = ALIAS[name] ?? name; if (n === 'regulator') this.steam.throttle = k; else if (n === 'whistle') this.steam.whistle = k; else if (n === 'brake') this.steam.brake = k; this.set(`0:${n}`, k); if (name === 'handbrake') { this.set('1:handbrake', k); this.set('2:handbrake', k); } }
+  lever(name: string, k: number): void { if (name === 'gasp') { this.steam.gasp = Math.max(this.steam.gasp, k); return; } const n = ALIAS[name] ?? name; if (n === 'regulator') this.steam.throttle = k; else if (n === 'whistle') this.steam.whistle = k; else if (n === 'brake') this.steam.brake = k; this.set(`0:${n}`, k); if (name === 'handbrake') { this.set('1:handbrake', k); this.set('2:handbrake', k); } }
   /** Топливо в ящиках кабины, 0–1: куча опускается в ящик, при нуле её нет. */
   setFill(kind: 'wood' | 'coal', k: number): void { this.fill[kind] = k; const key = `0:${kind}`; for (const p of this.parts.get(key) ?? []) { const s = k > 0 ? 1 : 0; if (p.o.scale.x !== s) { p.o.scale.setScalar(s); p.k = -1; } } this.set(key, 1 - Math.min(1, Math.max(0, k))); }
   stoke(): void { this.furnace?.stoke(); }
