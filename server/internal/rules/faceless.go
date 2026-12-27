@@ -57,9 +57,9 @@ type Mon struct {
 	Prey       uint16 // the hero it is after
 	Knocks     int    // how many times more on the roof
 
-	ring   bool    // only goes round the prey: there are enough of others
-	back   bool    // stunned by fear: steps away from fx, fz
-	shown  bool    // the light was on it
+	ring   bool // only goes round the prey: there are enough of others
+	back   bool // stunned by fear: steps away from fx, fz
+	shown  bool // the light was on it
 	fx, fz float32
 	gx, gz float32 // where it steps to
 	step   float32 // seconds left for the step
