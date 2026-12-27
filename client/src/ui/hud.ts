@@ -16,7 +16,7 @@ const FAR = 28, NAMED = 20, PADS = 196;
 const LEVER: Record<string, string | undefined> = { 'build.brake': 'act.brake', 'build.throttle': 'act.throttle' };
 /** До преграды около десяти секунд: где тормоз, говорим сразу, а не через 14 с. */
 const RUSH = /^ch1\.ride\.1\./;
-const EARLY = /^(ch1\.(wake|radio|axe|wood|windows|steam|depart|tree)|ch4\.(brake|lever|board|stock|go))\b/;
+const EARLY = /^(ch1\.(wake|radio|axe|wood|windows|steam|depart|tree)|ch3\.(mirror|lamp)|ch4\.(brake|lever|board|stock|go))\b/;
 /** Пока говорит рация или её ждут, рычаги рядом молчат. */
 const BUSY: ReadonlySet<string> = new Set(['act.throttle', 'act.throttle.off', 'act.brake', 'act.brake.off', 'act.stoke', 'msg.need_wood']);
 export interface Hud {

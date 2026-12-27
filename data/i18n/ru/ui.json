@@ -35,6 +35,7 @@
  "ui.goal.lever": "рычаг стрелки",
  "ui.goal.window": "разбитое окно",
  "ui.goal.mirror": "зеркало",
+ "ui.goal.sconce": "погасшее бра",
  "ui.goal.lamp": "караулка",
  "ui.go.m": "До огней ещё {n} м",
  "ui.go.km": "До огней ещё {n} км",
