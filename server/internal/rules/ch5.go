@@ -40,7 +40,7 @@ type ch5State struct {
 	Line  int     // the next line of the act
 	Fold  float32 // how far the halves have come together, 0 to 1
 	Wall  int     // halves of others put in their places
-	Phone float32
+	Phone float32 // see phoneTime
 	Off   float32 // seconds both stand outside at the end of the way
 	Apart bool
 	Whom  uint16 // whom the heads follow
@@ -63,6 +63,16 @@ const (
 	lonerGives
 )
 const riseTime = 1.2 // seconds Vira gets up from the chair
+
+// The telephone of Vira. Phone counts down from phoneTime while it is at her ear, then below zero
+// while she puts it back; 0 is rest. The moments are those of her clips.
+const (
+	phoneTime = 7
+	phoneTake = 0.46 // after she began, it is in her hand
+	phoneDrop = 0.68 // after she stopped, it lies again
+	phoneMove = 1.1  // either way as a whole
+)
+const gazeTime = 2.5 // seconds Vira looks at one of them at least
 
 var ahead = at{1, 0} // the way the chair stands: to the desk, along the rails
 
@@ -146,6 +156,7 @@ type ch5 struct {
 	cues  []cue
 	part  float32
 	bar   float32
+	gaze  float32 // seconds until she may look at another
 	pics  [2]bool // has read the letter, the pictures are to come
 }
 
@@ -232,9 +243,8 @@ func (c *ch5) tick(dt float32) {
 	if r.g.Tick%game.Rate == 0 {
 		c.tickets()
 	}
-	if c.s.Phone > 0 {
-		c.s.Phone -= dt
-	}
+	c.ring(dt)
+	c.watch(dt)
 	c.doorway(dt)
 	c.heed(dt)
 	c.play(dt)
@@ -347,7 +357,7 @@ func (c *ch5) play(dt float32) {
 	switch s.Act {
 	case actRoad:
 		// Beyond the wall is not in the room, however near it is.
-		if near(c.d.Room.R) && min(c.side(a), c.side(b)) > c.d.Door.D && r.talker.idle(r) {
+		if near(c.d.Room.R) && min(c.side(a), c.side(b)) > c.d.Door.D && r.talker.idle(r) && s.Phone == 0 {
 			c.next()
 		}
 		return
@@ -438,6 +448,53 @@ func (c *ch5) fold(a, b *game.Player, ok bool, dt float32) {
 	s.Fold = 1
 	c.next()
 	c.tell(ev{what: proto.WhatSound, key: "clack", src: c.man.ID, at: c.man})
+}
+
+// ring lets the telephone go its way.
+func (c *ch5) ring(dt float32) {
+	s := c.s
+	if s.Phone == 0 {
+		return
+	}
+	if s.Phone -= dt; s.Phone == 0 {
+		s.Phone = -0.001 // she has yet to put it back
+	} else if s.Phone <= -phoneMove {
+		s.Phone = 0
+	}
+}
+
+// lifted: the telephone is in her hand, not on the hook.
+func (c *ch5) lifted() bool {
+	return c.s.Phone != 0 && c.s.Phone <= phoneTime-phoneTake && c.s.Phone > -phoneDrop
+}
+
+// watch: Vira looks at the nearest of those who are in the room; from her chair also at one behind
+// the glass or in the doorway. With a half or a cup in her hands she looks where her clip does.
+func (c *ch5) watch(dt float32) {
+	if c.vera == nil {
+		return
+	}
+	c.gaze = max(0, c.gaze-dt)
+	d, whom, best := &c.d, uint16(0), float32(far)
+	if c.vera.State&(veraHolds|veraCup) == 0 {
+		for _, p := range c.r.g.Players {
+			if !p.Online || p.Loading || p.Frame != 0 {
+				continue
+			}
+			here := c.from(p, d.Room.At) < d.Room.R && c.side(p) > d.Door.D
+			if c.s.Act == actRoad {
+				here = here || c.from(p, d.Glass) < 3 || c.from(p, d.Door.At) < d.Door.Hand
+			}
+			if m := between(p.Entity, c.vera); here && m < best {
+				whom, best = p.ID, m
+			}
+		}
+	} else {
+		c.gaze = 0
+	}
+	if whom != c.vera.Target && c.gaze == 0 {
+		c.vera.Target, c.gaze = whom, gazeTime
+	}
 }
 
 // doorway: before the click one does not go through. After it the way is free for everybody.
@@ -595,7 +652,11 @@ func (c *ch5) use(p *game.Player, e *game.Entity, obj int) bool {
 		c.letter(p)
 		return true
 	case e.Type == r.d.radio && c.s.Act < actOffer:
-		c.s.Phone = 7
+		if c.lifted() {
+			c.s.Phone = phoneTime - phoneMove // it is in her hand already
+		} else {
+			c.s.Phone = phoneTime
+		}
 		if !r.s.Fired["ev:phone"] {
 			r.happen("ev:phone")
 		}
@@ -751,6 +812,12 @@ func (c *ch5) show() {
 		e.State = uint16(min(s.Wall, 255))
 		if s.Act > actTea {
 			e.State |= wallWhole
+		}
+	}
+	if e := r.prop("handset5"); e != nil {
+		e.State = 0
+		if c.lifted() {
+			e.State = 1
 		}
 	}
 	if e := r.prop("dawn"); e != nil {
