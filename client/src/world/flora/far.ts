@@ -1,11 +1,11 @@
-/** Снимки елей для дали: на загрузке каждую рисуем с четырёх сторон и складываем в общий лист 1536×1024. Глубина нужна только на время съёмки. */
+/** Снимки елей для дали: на загрузке каждую рисуем с четырёх сторон и складываем в общий лист 1536×1536. Глубина нужна только на время съёмки. */
 import { Color, DoubleSide, FramebufferTexture, GLSL3, LinearFilter, LinearMipmapLinearFilter, Mesh, OrthographicCamera, RawShaderMaterial, Scene, Vector2, WebGLRenderTarget, type BufferGeometry, type Texture, type WebGLRenderer } from 'three';
-import { common, far, VIEWS } from './material.ts';
+import { common, far, ROWS, VIEWS } from './material.ts';
 import { SOLIDS } from './textures.ts';
 
 const W = 192, H = 512;
 export function shootFar(r: WebGLRenderer, trees: { geo: BufferGeometry; r: number; h: number }[], old: Texture | null): Texture {
-  old?.dispose(); const rt = new WebGLRenderTarget(W, H, { depthBuffer: true }), sheet = new FramebufferTexture(W * 8, H * 2), corner = new Vector2();
+  old?.dispose(); const rt = new WebGLRenderTarget(W, H, { depthBuffer: true }), sheet = new FramebufferTexture(W * 8, H * ROWS), corner = new Vector2();
   sheet.minFilter = LinearMipmapLinearFilter; sheet.magFilter = LinearFilter; sheet.generateMipmaps = true; sheet.anisotropy = 2; sheet.flipY = false;
   const mat = new RawShaderMaterial({ glslVersion: GLSL3, side: DoubleSide, uniforms: { uAlb: common.uAlb, uNeedle: common.uNeedle, uCap: common.uCap }, vertexShader: /* glsl */`
     in vec3 position; in vec2 uv; in vec4 aA; in vec4 aB; uniform mat4 modelViewMatrix; uniform mat4 projectionMatrix; out vec3 vU; out vec2 vA;

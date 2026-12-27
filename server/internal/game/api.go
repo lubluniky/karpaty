@@ -90,6 +90,8 @@ type Player struct {
 	Self   proto.Self
 	Quests []proto.Quest
 	Data   any     // of the rules; saved through NewData(p.Entity)
+	Heard  uint32  // tick of the last word from their client, 0 without a network; a sleeping tablet is silent long before Online falls
+	Moves  uint32  // counts what came from their client: no new ones, and nobody knows where they look
 	SpeedK float32 // how fast they may go now, 1 is a normal run. The core checks moves by it, the client reads Self.Speed: keep that at SpeedK·100
 	Rooted bool    // must not move: down, caught
 	// Loading: the client still loads the chapter and shows nothing. Keep the monsters off.
@@ -116,6 +118,7 @@ type Player struct {
 //	g.Block(e) / g.Unblock(e)        a wall is up / down: the ways are found anew
 //	g.Height(x, z)  g.Water(x, z)    metres; depth of water, 0 on land
 //	g.Walkable(x, z)  g.CanBuild(x, z, r)
+//	g.Clear(e, t)                    nothing to walk around between two on the ground
 //	g.Sees(x1, z1, x2, z2)           no hill, tree or wall between
 //	                                 Chase, Go, Flee and Step are for the ground, t may ride the train. In a car: straight on,
 //	                                 no walls, x and z are of the car.

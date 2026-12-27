@@ -9,4 +9,8 @@ dist/
 builder-out/
 server/internal/web/site/*
 !server/internal/web/site/README
+
+# Личное владельца: письмо и снимки. Настоящий текст живёт только здесь, в git и на серверы не попадает.
+/data/personal.local.json
+/assets/personal/
 /assets/world/places/*.png
