@@ -152,7 +152,7 @@ export class Beings {
     let k = need(); if (k < 0.005) return; const x = r.position.x, z = r.position.z; s.back(x, z, ux * k, uz * k, this.slide, this.to); const mx = this.to.x - x, mz = this.to.z - z;
     r.position.x += mx; r.position.z += mz; v.sx += mx; v.sz += mz; dx += mx; dz += mz; d = Math.hypot(dx, dz); k = need(); // поворот вагона для прицела здесь не важен: сантиметры
     if (k <= 0.005) return; const tilt = Math.asin(Math.min(0.95, k / Math.hypot(tall, ahead)));
-    r.quaternion.premultiply(this.bend.setFromAxisAngle(this.p.set(uz, 0, -ux), Math.min(v.partner || LED.has(v.name) ? 0.4 : 0.6, tilt))); // клоним прочь от глаз, куда бы он ни смотрел
+    r.quaternion.premultiply(this.bend.setFromAxisAngle(this.p.set(uz, 0, -ux), Math.min(v.partner || LED.has(v.name) ? 0.5 : 0.85, tilt))); // клоним прочь от глаз, куда бы он ни смотрел
   }
   private f = 0; private w: World | null = null; private y = 0;
   private readonly slide = (x: number, z: number, dx: number, dz: number, o: { x: number; z: number }): void => { if (this.f) slideInside(this.f, x, z, dx, dz, false, o); else { this.w!.slide(x, z, dx, dz, 0.3, o, this.y); pushOutside(this.net.state.frames, o, this.y + 0.4, 0.3); } };
