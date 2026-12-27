@@ -15,11 +15,11 @@ def boilerskin(p, n):
 def burnt(p, n):
     """Дымовая коробка и труба: краска выгорела, сажа и ржавчина."""
     a = fbm(p * np.array([1, .35, 1.]), 4.5, 11); b = fbm(p, 2., 4); return mix((.20, .21, .23), (.85, .72, .62), (a - .50) * 2.4 + (b - .6) * .8) * (.55 + .7 * b)[:, None]
-def drip(name, a, z, L, w, layer="rust", base=(.42, .36, .30)):
+def drip(name, a, z, L, w, layer="rust", base=(.27, .24, .21)):
     """Накипь или мазут потёком по котлу: рваный узкий язык вниз от точки (угол, z)."""
     if F.Q: return
     import bmesh; rnd = random.Random(name); bm = bmesh.new(); s = 1 if a > 0 else -1; q = []; n = 5
-    for i in range(n + 1): t = i / n; ww = w * (.35 + .65 * (1 - t) ** 1.5) * (1 if i < n else .1) * (.55 + .8 * rnd.random()) / 2; zz = z + rnd.uniform(-.2, .2) * w; b = a + s * math.degrees(L * t / RB); q.append((bm.verts.new(on(b, zz - ww - .0008, RB + .0016)), bm.verts.new(on(b, zz + ww + .0008, RB + .0016))))
+    for i in range(n + 1): t = i / n; ww = w * (.35 + .65 * (1 - t) ** 1.5) * (1 if i < n else .1) * (.8 + .4 * rnd.random()) / 2.6; zz = z + rnd.uniform(-.2, .2) * w; b = a + s * math.degrees(L * t / RB); q.append((bm.verts.new(on(b, zz - ww - .0008, RB + .0016)), bm.verts.new(on(b, zz + ww + .0008, RB + .0016))))
     for (c, d), (e, f) in zip(q, q[1:]): bm.faces.new((c, d, f, e) if s > 0 else (c, e, f, d))
     o = bl.obj(name, bm, layer); bl.paint(o, base, .2, fn=lambda p, n: .55 + .6 * noise(p, 30.))
 def bulb(name, at, r, color, power):
