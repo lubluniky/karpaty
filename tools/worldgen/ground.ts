@@ -11,7 +11,7 @@ import { join } from 'node:path';
 const SETS: Record<string, { from: 'polyhaven' | 'ambientcg'; id: string; tone: [number, number, number]; gamma: number; level?: string }> = {
   moss: { from: 'polyhaven', id: 'forrest_ground_01', tone: [84, 88, 103], gamma: 0.95 },
   needles: { from: 'polyhaven', id: 'forest_leaves_04', tone: [80, 62, 99], gamma: 0.86 },
-  mud: { from: 'polyhaven', id: 'brown_mud_03', tone: [96, 85, 98], gamma: 0.95 },
+  mud: { from: 'polyhaven', id: 'forrest_sand_01', tone: [58, 92, 98], gamma: 0.9 },
   gravel: { from: 'polyhaven', id: 'gray_rocks', tone: [66, 45, 100], gamma: 0.8 },
   wood: { from: 'polyhaven', id: 'rough_wood', tone: [66, 80, 98], gamma: 0.95 },
   rust: { from: 'polyhaven', id: 'rust_coarse_01', tone: [72, 70, 99], gamma: 0.8 },
