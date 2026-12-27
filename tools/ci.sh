@@ -68,7 +68,7 @@ up) id=$(builder up --as forge-ci --cpu "${CPU:-8}" --mem "${MEM:-10}" --disk 14
   builder exec "$id" -- 'git init -q --bare r.git; git --git-dir=r.git fetch -q $PWD/all.bundle +main:refs/have/main && rm all.bundle'
   echo "$h" > "$G/warm.have.$id"; echo "$id" > "$BOX"; echo "машина $id готова"; exit;;
 fill) id=$(cat "$BOX"); h=$(cat "$G/warm.have.$id"); c=$(git commit-tree "main^{tree}" -p "$h" -m all); git branch -f "ci/fill-$$" "$c"; git -C "$T" init -q; git bundle create -q "$T/fill.bundle" "ci/fill-$$" "^$h"; git branch -qD "ci/fill-$$"; ls -lh "$T/fill.bundle" | awk '{print $5}'
-  (cd "$T"; builder push "$id"); builder exec "$id" -- "cd /work; git --git-dir=r.git fetch -q /work/fill.bundle +refs/heads/ci/fill-$$:refs/have/fill && rm fill.bundle"; echo "$c" > "$G/warm.have.$id.all"; echo "модели и звук на $id"; exit;;
+  (cd "$T"; builder push "$id"); slot "$id" 1; builder exec "$id" -- "cd /work; git --git-dir=r.git fetch -q /work/fill.bundle +refs/heads/ci/fill-$$:refs/have/fill && rm fill.bundle"; echo "$c" > "$G/warm.have.$id.all"; echo "модели и звук на $id"; exit;;
 down) id=$(cat "$BOX"); rm -f "$BOX" "$G/warm.have.$id" "$G/warm.have.$id.light" "$G/warm.have.$id.all"; builder rm "$id"; exit;;
 esac
 MINE=; case $PWD in */train[0-9]*) MINE="1 2 3 4 5 6";; esac # места 1 и 2 держим для поезда, запущенным руками — остальные
