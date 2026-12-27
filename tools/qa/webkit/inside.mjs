@@ -1,12 +1,13 @@
 // Работает на сервере, его зовёт run.mjs. Собирает деревья, открывает страницы сразу в двух движках, складывает снимки и out/report.json.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, createReadStream, linkSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, availableParallelism } from 'node:os';
-import { extname, join, normalize } from 'node:path';
+import { dirname, extname, join, normalize } from 'node:path';
 import { chromium, webkit } from 'playwright';
 
 const plan = JSON.parse(readFileSync('plan.json', 'utf8')), probe = readFileSync('probe.js', 'utf8'), out = 'out'; mkdirSync(out, { recursive: true });
+for (const [tree, files] of Object.entries(JSON.parse(readFileSync('files.json', 'utf8')))) { for (const [f, h] of Object.entries(files)) { const to = join('trees', tree, f); mkdirSync(dirname(to), { recursive: true }); linkSync(join('blobs', h), to); } if (!existsSync(join('trees', tree, 'data/personal.json'))) writeFileSync(join('trees', tree, 'data/personal.json'), '{}'); }
 const t0 = Date.now(), say = (...a) => console.error(`${((Date.now() - t0) / 1000).toFixed(0)}с`, ...a);
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4' };
 const srv = createServer((q, s) => {
@@ -15,9 +16,9 @@ const srv = createServer((q, s) => {
   s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream', 'content-length': statSync(f).size }); createReadStream(f).pipe(s);
 }).listen(0, '0.0.0.0');
 await new Promise((r) => srv.once('listening', r));
-// Не loopback: для страницы это «небезопасный» адрес, как у айпада в домашней сети.
+// loopback — безопасный контекст, как у игры по https. --http: адрес сети, как если бы открыли без https.
 const ip = Object.values(networkInterfaces()).flat().find((a) => a.family === 'IPv4' && !a.internal)?.address ?? '127.0.0.1';
-const base = `http://${ip}:${srv.address().port}`;
+const base = `http://${plan.http ? ip : '127.0.0.1'}:${srv.address().port}`;
 
 async function pool(items, n, f) { const q = [...items]; await Promise.all(Array.from({ length: n }, async () => { for (let x; (x = q.shift());) await f(x); })); }
 const cores = availableParallelism(), broken = {};
@@ -42,15 +43,17 @@ async function visit({ page, engine }) {
     const [width, height] = plan.size, ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true });
     await ctx.addInitScript(probe); const p = await ctx.newPage(), add = (s) => { s = s.slice(0, 900); if (row.console.length < 40 && !row.console.includes(s)) row.console.push(s); };
     p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') add(`${m.type()}: ${m.text()}`); });
-    p.on('pageerror', (e) => add('ошибка: ' + e.message)); p.on('crash', () => add('ВКЛАДКА УПАЛА'));
+    let fell; const early = new Promise((r) => (fell = r)); p.on('pageerror', (e) => { add('ошибка: ' + e.message); setTimeout(fell, 8000); }); p.on('crash', () => add('ВКЛАДКА УПАЛА'));
     p.on('response', (r) => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) add(`${r.status()} ${new URL(r.url()).pathname}`); });
     await p.goto(`${base}/${page.tree}/${page.page}${page.query ? '?' + page.query : ''}`);
-    await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: plan.timeout, polling: 250 }).then(() => (row.ok = true), () => add(`не готова за ${plan.timeout / 1000} с`));
+    // Упала с ошибкой — до конца срока не ждём.
+    const ready = p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: plan.timeout, polling: 250 }).then(() => (row.ok = true), () => add(`не готова за ${plan.timeout / 1000} с`));
+    await Promise.race([ready, early]); if (!row.ok && !row.console.some((x) => x.startsWith('не готова'))) add('не готова после ошибки');
     row.sec = (Date.now() - from) / 1000; await p.waitForTimeout(700);
     row.probe = await p.evaluate(() => globalThis.__probe?.collect?.() ?? null); row.png = `${page.id}.${engine}.png`;
     await p.screenshot({ path: join(out, row.png), timeout: 90000 });
   } catch (e) { row.ok = false; row.console.push(String(e).slice(0, 400)); } finally { await b?.close().catch(() => {}); }
-  say(engine, page.id, row.ok ? 'готово' : 'НЕТ', row.sec.toFixed(0) + 'с');
+  say(engine, page.id, row.ok ? 'готово' : 'НЕТ', row.sec.toFixed(0) + 'с', row.ok ? '' : row.console.slice(0, 3).join(' | ').slice(0, 300));
 }
 await pool(plan.pages.flatMap((page) => Object.keys(engines).map((engine) => ({ page, engine }))), Math.max(2, Math.min(cores, plan.parallel ?? cores)), visit);
 
@@ -68,4 +71,5 @@ for (const page of plan.pages) {
   writeFileSync(join(out, `${page.id}.pair.jpg`), Buffer.from(r.jpg.split(',')[1], 'base64')); w.diff = { mean: r.mean, far: r.far, light: r.light };
 }
 await b.close(); srv.close();
+if (plan.dist) for (const t of new Set(plan.pages.map((p) => p.tree))) if (!broken[t]) cpSync(join('trees', t, 'dist'), join('dists', t), { recursive: true });
 writeFileSync(join(out, 'report.json'), JSON.stringify({ sec: (Date.now() - t0) / 1000, cores, broken, rows }, null, 1)); say('всё');

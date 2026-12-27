@@ -1,0 +1,126 @@
+// Все страницы client/sandbox в WebKit рядом с Хромиумом. Запускать на маке из своей копии:
+//   node tools/qa/webkit/run.mjs                 свои страницы и то, что в копиях соседей отличается от моей
+//   node tools/qa/webkit/run.mjs --own           только свои;  --only engine,k1  страницы по имени;  --trees forge-sky,forge-look  чьи копии
+//   … --mac      ещё и системный WebKit этого Мака (Metal, как на айпаде), те же сборки, по одной странице под общим замком видеокарты
+//   … --http     открыть без https;  --size 912x420;  --shards 2 --cpu 4 --mem 6;  --out папка (по умолчанию ~/ensemble-work/karpaty-shots/webkit)
+// Сборка и оба браузера работают на сервере через Builder. Чужие копии только читаются, вместе с незакоммиченным.
+// Код 1 — есть страница, где WebKit хуже: не открылась, ругается или не собрал шейдер.
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync, createReadStream } from 'node:fs';
+import { createServer } from 'node:http';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, extname, join, normalize, resolve } from 'node:path';
+
+const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; }, has = (n) => process.argv.includes('--' + n), list = (v) => (v ? v.split(',') : null);
+const here = import.meta.dirname, root = resolve(here, '../../..'), WT = join(homedir(), 'ensemble-work/karpaty.wt.noindex'), out = resolve(arg('out', join(homedir(), 'ensemble-work/karpaty-shots/webkit')));
+const size = arg('size', '1194x834').split('x').map(Number), only = list(arg('only')), trees = list(arg('trees'));
+/** Виды страниц: без списка страница открывается один раз. */
+const VIEWS = { engine: ['view=forest', 'view=car', 'view=cab'] };
+/** Чья страница. У остальных лежат её старые копии, их не открываем; кого нет в списке, того ищем по имени forge-<страница>. */
+const OWNER = { k1: 'forge-look', wagon: 'forge-cabin', forest: 'forge-forest', index: 'forge-play' };
+const PIN = 'q=high&dpr=1';
+
+/** Файлы страницы вместе со всем, что она тянет: по ним видно, отличается ли она от моей. */
+function closure(tree, page) {
+  const seen = new Map(), base = join(tree, 'client'), queue = [join(tree, 'client', page)];
+  const find = (f) => [f, f + '.ts', join(f, 'index.ts')].find((x) => existsSync(x) && statSync(x).isFile());
+  while (queue.length) {
+    const f = queue.pop(); if (seen.has(f)) continue;
+    const text = readFileSync(f, 'utf8'); seen.set(f, text);
+    for (const m of text.matchAll(/(?:from\s*|import\s*\(?\s*|src=|href=)["']([^"']+)["']/g)) {
+      const s = m[1].split('?')[0], to = s.startsWith('.') ? resolve(dirname(f), s) : s.startsWith('@/') ? join(base, 'src', s.slice(2)) : s.startsWith('@data/') ? join(tree, 'data', s.slice(6)) : null, hit = to && find(to);
+      if (hit && /\.(ts|js|css|json|html)$/.test(hit)) queue.push(hit);
+    }
+  }
+  const files = [...seen.keys()].sort(), h = createHash('sha1'); for (const f of files) h.update(f.slice(tree.length)).update(seen.get(f)); return { hash: h.digest('hex'), live: seen.size > 1, files: files.map((f) => f.slice(tree.length + 1)) };
+}
+const git = (tree, ...a) => execFileSync('git', ['-C', tree, ...a], { maxBuffer: 1 << 26 }).toString().split('\0').filter(Boolean);
+/** Что сосед поменял сам, вместе с незакоммиченным. Просто отставшая от main копия сюда не попадёт. */
+const changed = (tree) => new Set([...git(tree, 'diff', '--name-only', '-z', execFileSync('git', ['-C', tree, 'merge-base', 'HEAD', 'main']).toString().trim()), ...git(tree, 'ls-files', '-oz', '--exclude-standard')]);
+const pagesOf = (tree) => { const d = join(tree, 'client/sandbox'); return [...(existsSync(d) ? readdirSync(d).filter((f) => f.endsWith('.html')).map((f) => 'sandbox/' + f) : []), 'index.html'].filter((p) => existsSync(join(tree, 'client', p))); };
+
+const mine = basename(root), known = new Set(), pages = [], used = new Set(), skipped = [];
+const names = trees ?? [mine, ...(has('own') ? [] : readdirSync(WT).filter((n) => n !== mine && existsSync(join(WT, n, 'client'))))];
+for (const name of names) {
+  const tree = name === mine ? root : join(WT, name); if (!existsSync(join(tree, 'client'))) { console.error('нет копии', name); continue; }
+  const his = name === mine ? null : changed(tree);
+  for (const page of pagesOf(tree)) {
+    const short = basename(page, '.html'); if (only && !only.includes(short)) continue;
+    const c = closure(tree, page); if (!c.live) { if (name === mine) skipped.push(page + ' (пустая)'); continue; } // заготовка без скрипта
+    const owner = OWNER[short] ?? 'forge-' + short; if (his && !trees && name !== owner && existsSync(join(WT, owner, 'client', page))) continue;
+    if (his && !c.files.some((f) => his.has(f))) continue;
+    if (known.has(page + c.hash)) continue; known.add(page + c.hash); used.add(name);
+    for (const v of VIEWS[short] ?? ['']) pages.push({ id: [name, short, v.replace(/\W+/g, '-')].filter(Boolean).join('--'), tree: name, page, query: [PIN, v].filter(Boolean).join('&') });
+  }
+}
+if (!pages.length) { console.error('нечего открывать'); process.exit(2); }
+
+const stage = mkdtempSync(join(tmpdir(), 'karpaty-webkit-')); let code = 1;
+try {
+  // Ключи и письмо владельца на сервер не едут; модели-исходники и снимки не нужны.
+  const no = /(^|\/)\.env|\.(pem|key|p12)$|^data\/personal\.json$|^assets\/models\/src\/|^(out|builder-out|dist|server|proto|docs)\/|\.(blend|psd|exr)$/;
+  // Одинаковые файлы разных копий едут один раз: карта мира и сканы лежат у всех.
+  const map = {}; mkdirSync(join(stage, 'blobs'));
+  for (const name of used) {
+    const tree = name === mine ? root : join(WT, name), m = (map[name] = {});
+    for (const f of git(tree, 'ls-files', '-coz', '--exclude-standard')) {
+      if (no.test(f) || f.endsWith('.gitignore') || !existsSync(join(tree, f)) || !statSync(join(tree, f)).isFile()) continue;
+      const b = readFileSync(join(tree, f)), h = createHash('sha1').update(b).digest('hex'); m[f] = h; if (!existsSync(join(stage, 'blobs', h))) writeFileSync(join(stage, 'blobs', h), b);
+    }
+  }
+  writeFileSync(join(stage, 'files.json'), JSON.stringify(map));
+  for (const f of ['package.json', 'package-lock.json']) cpSync(join(root, f), join(stage, f));
+  for (const f of ['inside.mjs', 'probe.js']) cpSync(join(here, f), join(stage, f));
+  writeFileSync(join(stage, 'plan.json'), JSON.stringify({ size, timeout: Number(arg('timeout', 75)) * 1000, http: has('http'), pages, dist: has('mac') }));
+  console.error(`страниц ${pages.length} из копий: ${[...used].join(', ')}; ${(readdirSync(join(stage, 'blobs')).reduce((n, f) => n + statSync(join(stage, 'blobs', f)).size, 0) / 1e6).toFixed(0)} МБ`);
+  // Доли едут разными запусками: на одном сервере браузеры ждут друг друга, а Metal на маке идёт следом за первой готовой сборкой.
+  const n = Math.min(Number(arg('shards', 2)), pages.length), all = pages.map((p, i) => ({ ...p, shard: i % n }));
+  const parts = await Promise.all(Array.from({ length: n }, (_, k) => new Promise((ok, no) => {
+    const dir = join(stage, 'shard' + k), mineOnly = all.filter((p) => p.shard === k), files = JSON.parse(readFileSync(join(stage, 'files.json'), 'utf8')), need = new Set(mineOnly.map((p) => p.tree)); mkdirSync(dir);
+    const map = Object.fromEntries(Object.entries(files).filter(([t]) => need.has(t))); mkdirSync(join(dir, 'blobs')); for (const h of new Set(Object.values(map).flatMap((m) => Object.values(m)))) linkSync(join(stage, 'blobs', h), join(dir, 'blobs', h));
+    for (const f of ['package.json', 'package-lock.json', 'inside.mjs', 'probe.js']) cpSync(join(stage, f), join(dir, f));
+    writeFileSync(join(dir, 'files.json'), JSON.stringify(map)); writeFileSync(join(dir, 'plan.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(stage, 'plan.json'), 'utf8')), pages: mineOnly })); execFileSync('git', ['init', '-q'], { cwd: dir });
+    const got = join(stage, 'back' + k), kid = spawn('builder', ['run', '--as', 'forge-2-webkit', '--image', 'mcr.microsoft.com/playwright:v1.66.1-noble', '--cpu', arg('cpu', '4'), '--mem', arg('mem', '6'), '--timeout', '15m', '--wait', '12m', '--collect', 'out', ...(has('mac') ? ['--collect', 'dists'] : []), '--out', got, '--',
+      'npm ci --silent --no-audit --no-fund && npm i --no-save --silent --no-audit --no-fund playwright@1.66.1 && node inside.mjs'], { cwd: dir, stdio: ['ignore', 'inherit', 'inherit'] });
+    kid.on('close', (c) => { const f = join(got, 'out/report.json'); existsSync(f) ? ok({ got, r: JSON.parse(readFileSync(f, 'utf8')) }) : no(new Error('сервер не вернул отчёт, код ' + c)); });
+  })));
+  rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true }); const dists = join(stage, 'dists');
+  const r = { sec: Math.max(...parts.map((p) => p.r.sec)), cores: parts.reduce((s, p) => s + p.r.cores, 0), broken: Object.assign({}, ...parts.map((p) => p.r.broken)), rows: parts.flatMap((p) => p.r.rows) };
+  for (const p of parts) { cpSync(join(p.got, 'out'), out, { recursive: true }); if (existsSync(join(p.got, 'dists'))) cpSync(join(p.got, 'dists'), dists, { recursive: true }); }
+  if (has('mac')) await mac(r, dists);
+  writeFileSync(join(out, 'report.json'), JSON.stringify(r, null, 1)); code = table(r);
+} finally { rmSync(stage, { recursive: true, force: true }); }
+process.exit(code);
+
+/** Те же сборки в системном WebKit: Metal, настоящие пределы видеокарты Apple. */
+async function mac(r, dists) {
+  const bin = join(tmpdir(), 'karpaty-wk-' + createHash('sha1').update(readFileSync(join(here, 'mac.swift'))).digest('hex').slice(0, 10));
+  if (!existsSync(bin)) execFileSync('swiftc', ['-O', '-suppress-warnings', join(here, 'mac.swift'), '-o', bin], { stdio: 'inherit' });
+  const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+  const srv = createServer((q, s) => { const f = join(dists, normalize('/' + decodeURIComponent(q.url.split('?')[0]))); if (!existsSync(f) || !statSync(f).isFile()) return void s.writeHead(404).end(); s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream', 'content-length': statSync(f).size }); createReadStream(f).pipe(s); }).listen(0, '127.0.0.1'); await new Promise((ok) => srv.once('listening', ok));
+  const lock = '/tmp/karpaty-gpu.lock', port = srv.address().port;
+  for (const p of pages) {
+    const row = { ...p, engine: 'metal', console: [], ok: false, sec: 0 }; r.rows.push(row); if (r.broken[p.tree]) continue;
+    for (let i = 0; ; i++) { try { mkdirSync(lock); break; } catch { if (i > 180) throw new Error('видеокарта занята: ' + lock); await new Promise((ok) => setTimeout(ok, 1000)); } }
+    try {
+      const text = await new Promise((ok) => { let s = ''; const k = spawn(bin, [`http://127.0.0.1:${port}/${p.tree}/${p.page}?${p.query}`, join(out, p.id + '.metal.png'), '--size', size.join('x'), '--timeout', '30', '--inject', join(here, 'probe.js'), '--eval', '__probe.collect()']); k.stdout.on('data', (d) => (s += d)); k.on('close', () => ok(s)); });
+      const v = JSON.parse(text || '{"ok":false,"sec":0,"console":["системный WebKit не ответил"]}'); Object.assign(row, { ok: v.ok, sec: v.sec, console: v.console, probe: v.value ?? null });
+    } finally { rmdirSync(lock); }
+  }
+  srv.close();
+}
+
+function table(r) {
+  const bad = (x) => [...(x.probe?.shaderLogs ?? []), ...(x.probe?.programLogs ?? []), ...(x.probe?.fb ?? []).map((f) => 'неполный буфер ' + f), ...(x.probe?.glErrors ?? []).map((e) => 'ошибка GL ' + e), ...x.console], pad = (s, n) => String(s).slice(0, n).padEnd(n);
+  const E = { webkit: 'WebKit', chromium: 'Хромиум', metal: 'Metal' }; let worst = 0;
+  console.log(`\n${pad('страница', 38)}${pad('движок', 9)}${pad('итог', 9)}${pad('сек', 6)}${pad('шейд.', 7)}${pad('жалоб', 7)}${pad('varying', 9)}${pad('карт', 6)}${pad('проходов', 10)}разница с Хромиумом`);
+  for (const p of pages) for (const x of r.rows.filter((y) => y.id === p.id).sort((a, b) => Object.keys(E).indexOf(a.engine) - Object.keys(E).indexOf(b.engine))) {
+    const n = bad(x).length, q = x.probe; if (x.engine !== 'chromium' && (!x.ok || n)) worst = 1;
+    console.log(pad(p.id, 38) + pad(E[x.engine], 9) + pad(x.ok ? 'открылась' : 'НЕТ', 9 + 1) + pad(x.sec.toFixed(1), 6) + pad(q?.programs ?? '-', 6) + pad(n || '-', 7) + pad(q?.maxVarying?.[0] || '-', 9) + pad(q?.maxSamplers?.[0] || '-', 6) + pad(q?.frame?.length || '-', 10) + (x.diff ? `${x.diff.mean.toFixed(1)} из 255, заметно ${x.diff.far.toFixed(1)} %` : ''));
+  }
+  const notes = new Map(); for (const x of r.rows) for (const s of bad(x)) { const k = `[${E[x.engine]}] ${s}`; notes.set(k, [...(notes.get(k) ?? []), x.id]); }
+  if (notes.size) { console.log('\nЖалобы:'); for (const [k, v] of notes) console.log(`- ${v.length > 2 ? v.length + ' страниц, ' + v[0] : v.join(', ')}\n  ${k.slice(0, 500).replace(/\n/g, '\n  ')}`); }
+  if (skipped.length) console.log('\nПропущены:', skipped.join(', '));
+  console.log(`\nна сервере ${r.sec.toFixed(0)} с, ядер ${r.cores}. Снимки и report.json: ${out}`); return worst;
+}
