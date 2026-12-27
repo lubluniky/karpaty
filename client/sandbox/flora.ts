@@ -12,13 +12,13 @@ const engine = createEngine(document.getElementById('view') as HTMLCanvasElement
 
 /** Плотный лес вплотную к рельсам: шаг неровный, есть просветы. */
 function forest(): WorldData {
-  const w = fakeWorld(3); let q = 77; const r = () => { q = (Math.imul(q, 1664525) + 1013904223) >>> 0; return q / 4294967296; }, o: number[][] = [], types = ['spruce', 'sapling', 'rock', 'fallen', 'stump', 'deadwood'];
+  const w = fakeWorld(3); let q = 77; const r = () => { q = (Math.imul(q, 1664525) + 1013904223) >>> 0; return q / 4294967296; }, o: number[][] = [], types = ['spruce', 'sapling', 'rock', 'log', 'stump', 'deadwood', 'fern'];
   for (let z = -60; z < 316; z += 2.9) for (let x = -124; x < 124; x += 2.9) {
     const a = x + (r() - 0.5) * 2.7, b = z + (r() - 0.5) * 2.7, k = r(), s = r(), v = r(), y = r(), l = Math.abs(a), gap = Math.sin(a * 0.19 + 1.7) * Math.sin(b * 0.15) + 0.4 * Math.sin(a * 0.43 + b * 0.31); if (l < 4.6 || Math.hypot(a - 9, b - 60) < 3.2) continue;
-    const t = k < (l < 7 ? 0.3 : 0.62) * (gap > 0.62 ? 0.25 : 1) ? 0 : k < 0.7 ? (k > 0.65 ? 1 : -1) : k < 0.735 ? 2 : k < 0.75 ? 3 : k < 0.765 ? 4 : k < 0.8 ? 5 : -1; if (t >= 0) o.push([t, (v * 4) | 0, a, b, y * 6.283, t === 2 ? 0.4 + s * 1.1 : 0.78 + s * 0.42]);
+    const t = k < (l < 7 ? 0.3 : 0.62) * (gap > 0.62 ? 0.25 : 1) ? 0 : k < 0.7 ? (k > 0.65 ? 1 : -1) : k < 0.735 ? 2 : k < 0.75 ? 3 : k < 0.765 ? 4 : k < 0.8 ? 5 : k < 0.9 ? 6 : -1; if (t >= 0) o.push([t, (v * 4) | 0, a, b, y * 6.283, t === 2 ? 0.4 + s * 1.1 : 0.78 + s * 0.42]);
   }
   o.sort((a, b) => Math.floor(a[3]! / TILE) - Math.floor(b[3]! / TILE)); const n = o.length;
-  Object.assign(w, { types, radius: [0.3, 0, 0.8, 0.4, 0.4, 0], count: n, objFirst: Int32Array.from({ length: w.rows + 1 }, (_, k) => o.filter((e) => e[3]! < (w.z0 + k) * TILE).length), type: Uint8Array.from(o, (e) => e[0]!), variant: Uint8Array.from(o, (e) => e[1]!), x: Float32Array.from(o, (e) => e[2]!), z: Float32Array.from(o, (e) => e[3]!), y: Float32Array.from(o, (e) => heightAt(w, e[2]!, e[3]!)), yaw: Float32Array.from(o, (e) => e[4]!), scale: Float32Array.from(o, (e) => e[5]!), hp: new Uint32Array(n).fill(6) });
+  Object.assign(w, { types, radius: [0.3, 0, 0.8, 0.4, 0.4, 0, 0], count: n, objFirst: Int32Array.from({ length: w.rows + 1 }, (_, k) => o.filter((e) => e[3]! < (w.z0 + k) * TILE).length), type: Uint8Array.from(o, (e) => e[0]!), variant: Uint8Array.from(o, (e) => e[1]!), x: Float32Array.from(o, (e) => e[2]!), z: Float32Array.from(o, (e) => e[3]!), y: Float32Array.from(o, (e) => heightAt(w, e[2]!, e[3]!)), yaw: Float32Array.from(o, (e) => e[4]!), scale: Float32Array.from(o, (e) => e[5]!), hp: new Uint32Array(n).fill(6) });
   // подстилка и мох пятнами
   for (let t = 0; t < w.tiles; t++) for (let j = 0; j < EDGE; j++) for (let i = 0; i < EDGE; i++) { const x = w.tileX[t]! + i, z = w.tileZ[t]! + j, l = Math.abs(x), k = (t * EDGE * EDGE + j * EDGE + i) * 4, b = Math.max(0, Math.min(1, (3.4 - l) / 1.2)), m = Math.max(0, Math.min(1, 0.5 + 0.9 * Math.sin(x * 0.21 + 2) * Math.sin(z * 0.17) + 0.3 * Math.sin(x * 0.7 + z * 0.5))); w.splat[k] = m * (1 - b) * 255; w.splat[k + 1] = (1 - m) * (1 - b) * 255; w.splat[k + 2] = 0; w.splat[k + 3] = b * 255; }
   return w;
@@ -44,6 +44,8 @@ if (view === 'trunk') { eye(T.x + 1.5, T.z - 1.3); at.set(T.x, T.y + 1.35, T.z);
 else if (view === 'chop') { eye(T.x + 5.5, T.z - 7.5); at.set(T.x - 1, T.y + 3.4, T.z); }
 else if (view === 'bough') { eye(T.x + 3, T.z - 9, 7.5); at.set(T.x, T.y + 10, T.z); }
 else if (view === 'under') { eye(-7.4, 57, 1.1); at.set(-10.5, pos.y - 1.15, 61); }
+else if (view === 'fern') { const i = nearest(-9, 62, 6); eye(d.x[i]! + 0.9, d.z[i]! - 1.2, 1.25); at.set(d.x[i]!, d.y[i]! + 0.25, d.z[i]!); }
+else if (view === 'log') { const i = nearest(-9, 62, num('type', 3)); eye(d.x[i]! + 2.2, d.z[i]! - 3.2, 1.5); at.set(d.x[i]!, d.y[i]! + 0.3, d.z[i]!); }
 else if (view === 'wall') { eye(3, 40); at.set(-20, pos.y + 2, 75); }
 else if (view === 'up') { eye(-8, 66); at.set(-9.5, pos.y + 12, 73); }
 else if (view === 'cab') { pos.set(0.5, 2.7, 20); at.set(0, 2.2, 60); }
