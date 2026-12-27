@@ -2,6 +2,7 @@
 import { Color, DepthTexture, FogExp2, Group, HalfFloatType, NoToneMapping, PerspectiveCamera, RGBAFormat, RGBFormat, Scene, UnsignedInt101111Type, UnsignedIntType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type Material, type Mesh, type Object3D, type Texture } from 'three';
 import { fogU, litU } from './chunks.ts';
 import { Governor } from './governor.ts';
+import { GpuClock } from './gpu.ts';
 import { Lighting, materials } from './light.ts';
 import { memory } from './memory.ts';
 import { plainPost } from './pass.ts';
@@ -40,12 +41,13 @@ class Core implements Engine {
     moon: new Color('#9db4c8'), moonPower: 0.32,
     fogLow: 0.035, fogAll: 0.018, fogHeight: 6, beams: 0.002, exposure: 1,
   };
-  readonly stats = { frame: 16.7, js: 0, own: 0, calls: 0, tris: 0, dpr: 1, programs: 0, mb: 0 };
+  readonly stats = { frame: 16.7, js: 0, gpu: 0, own: 0, calls: 0, tris: 0, dpr: 1, programs: 0, mb: 0 };
   time = 0; night = 1; fog = 0.35; auto: boolean; lost = false; post: Post | null = null;
 
   private level: Quality;
   private readonly lighting: Lighting;
   private readonly governor = new Governor();
+  private readonly gpu: GpuClock;
   private readonly plain = plainPost();
   private readonly entries: Entry[] = [];
   private readonly inits: Promise<unknown>[] = [];
@@ -66,7 +68,7 @@ class Core implements Engine {
     const ask = new URLSearchParams(location.search);
     this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     const r = this.renderer, gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
-    r.info.autoReset = false; r.toneMapping = NoToneMapping;
+    r.info.autoReset = false; r.toneMapping = NoToneMapping; this.gpu = new GpuClock(gl as WebGL2RenderingContext);
     // На сервере рисует процессор: подстраиваться не под что, снимок нужен в полном качестве.
     const soft = /llvmpipe|swiftshader|softpipe/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''));
     const q = (ask.get('q') ?? opts.quality ?? 'auto') as Quality | 'auto', fixed = Number(ask.get('dpr') ?? 0);
@@ -185,6 +187,8 @@ class Core implements Engine {
     s.js += (js - s.js) * 0.05;
     if (gap < 250) s.frame += (gap - s.frame) * 0.05;
     if (this.pinned && !this.auto) return;
+    const g = this.gpu; g.mark();
+    if (g.fresh) { g.fresh = false; s.gpu += (g.hi - s.gpu) * 0.2; this.governor.gpu(g.lo / 1000, g.hi / 1000); }
     const wish = this.governor.push(dt, js / 1000);
     if (wish === 'none') return;
     if (wish === 'scale') this.resized = true;
@@ -273,7 +277,7 @@ class Core implements Engine {
     else if (!on && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
   };
   private lose = (e: Event): void => {
-    e.preventDefault(); this.lost = true;
+    e.preventDefault(); this.lost = true; this.gpu.drop();
     clearTimeout(this.lostTimer);
     this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, 5000);
   };

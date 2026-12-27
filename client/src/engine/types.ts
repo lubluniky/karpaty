@@ -113,7 +113,7 @@ export interface Engine {
   /** Где глаза. Пишет движок по камере в конце кадра; вокруг этого LOD, подгрузка и отбор света. */
   readonly focus: Vector3;
   /** frame и js — мс, сглажены; own — сам движок без систем и отрисовки; calls и tris — весь прошлый кадр с тенью и обработкой; mb — текстуры и буферы. */
-  readonly stats: { frame: number; js: number; own: number; calls: number; tris: number; dpr: number; programs: number; mb: number };
+  readonly stats: { frame: number; js: number; /** сколько мс видеокарта доделывает кадр после скрипта, с запасом до 2–4 мс; 0 — ещё не мерили */ gpu: number; own: number; calls: number; tris: number; dpr: number; programs: number; mb: number };
 }
 
 export interface EngineOptions {
