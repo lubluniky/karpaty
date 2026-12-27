@@ -395,3 +395,54 @@ func TestSaveAnywhere(t *testing.T) {
 	}
 	t.Logf("%d pieces, %.1f min", parts, c.g.Now/60)
 }
+
+// Whatever one presses, something comes back: an event, a note, or a reason why not.
+func TestNothingIsSilent(t *testing.T) {
+	g, r := newGame(t, 5)
+	p := g.Enter("a", 0)
+	g.Enter("b", 1)
+	tick(t, g, 1)
+	h := hero(p)
+	acts := []proto.Act{}
+	for do := uint8(0); int(do) < len(proto.DoNames); do++ {
+		if do == proto.DoReady || do == proto.DoEmote || do == proto.DoPause {
+			continue
+		}
+		acts = append(acts, proto.Act{Do: do}, proto.Act{Do: do, Has: proto.ActHasId, Id: 64000}, proto.Act{Do: do, Has: proto.ActHasId, Id: g.Players[1].ID},
+			proto.Act{Do: do, Has: proto.ActHasObj, Obj: 1}, proto.Act{Do: do, N: 200, Item: 3})
+	}
+	for _, down := range []float32{0, 5} {
+		for _, a := range acts {
+			h.Down, h.failed, h.why, h.cool, h.dodge, h.waits = down, -9, "", 0, 0, false
+			slots, held, off, n := fmt.Sprint(p.Self.Slots), p.Self.Held, h.Off, r.sent
+			g.Do(p, &a)
+			if h.why == "" && r.sent == n && fmt.Sprint(p.Self.Slots) == slots && p.Self.Held == held && h.Off == off && !h.hands.on &&
+				h.dodge <= 0 && (a.Do != proto.DoMoveItem || a.N != 0) { // a dodge is seen, and from a pocket to the same one is nothing
+				t.Errorf("down %v: %s %+v is silent", down, proto.DoNames[a.Do], a)
+			}
+		}
+	}
+}
+
+// A page that never says it is ready, and fingers faster than the hands.
+func TestRealClient(t *testing.T) {
+	g, r := newGame(t, 6)
+	p := g.Enter("a", 0)
+	g.Enter("b", 1)
+	p.Loading = true
+	tick(t, g, 1)
+	put(p.Self.Slots, r.d.wood, 9, 10)
+	g.Put(p, 1, 0, 1.05, -1.9)
+	r.s.Engine.Fire = 0
+	for range 12 { // the client rests 0.6 s after a log, the hands need 1.1
+		g.Do(p, &proto.Act{Do: proto.DoStoke, Has: proto.ActHasId, Id: r.gauges.fire.ID})
+		tick(t, g, 0.6)
+	}
+	if r.s.Stoked < 6 {
+		t.Errorf("only %d logs in 7 seconds", r.s.Stoked)
+	}
+	use(g, p, r.gauges.hand)
+	if r.s.Engine.Hand {
+		t.Error("the hand brake did not hear it")
+	}
+}

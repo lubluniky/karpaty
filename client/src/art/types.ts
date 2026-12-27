@@ -4,6 +4,7 @@ import type { Quality } from '../engine/types.ts';
 
 export type Lod = 0 | 1 | 2;
 export type Jacket = 'mustard' | 'navy';
+export type Body = 'm' | 'f';
 export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; dispose(): void }
 export interface MonsterView extends ActorView {
   /** 0 — целый, 1 — рассыпался. */
@@ -28,7 +29,7 @@ export interface ArtOptions { renderer: WebGLRenderer; scene: Scene; base: strin
 export interface Art {
   initArt(o: ArtOptions): void | Promise<void>;
   preloadArt(kinds: string[]): Promise<unknown>;
-  createTrain(): TrainView; createHands(): HandsView; createPartner(jacket: Jacket): PartnerView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
+  createTrain(): TrainView; createHands(): HandsView; createPartner(jacket: Jacket, body?: Body): PartnerView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
   fx: Fx;
   updateArt(dt: number, camera: Camera): void;
 }

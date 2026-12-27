@@ -23,5 +23,15 @@
  "ui.radio.vira": "Віра",
  "demo.radio": "Двое в лесу, а лампочка горит одна. Где второй?",
  "ui.quest.now": "Сейчас",
- "demo.quest": "Дрова для топки"
+ "act.chop": "Рубить",
+ "act.mine": "Долбить",
+ "act.gather": "Собрать",
+ "act.pick": "Поднять",
+ "act.feed": "Подкинуть в топку",
+ "act.ignite": "Разжечь",
+ "act.revive": "Поднять",
+ "act.talk": "Ответить",
+ "act.attack": "Удар",
+ "act.open": "Открыть",
+ "act.travel": "Трогаемся"
 }
