@@ -1,0 +1,11 @@
+import sys; sys.path.insert(0, "assets/models/src")
+from kit.sdf import *; from kit.model import *; from kit.anim import *
+r = Rig(); r.bone("hips", None, (0, .5, 0)); r.bone("spine", "hips", (0, .75, 0)); r.bone("head", "spine", (0, 1., 0))
+m = Model("imp", r)
+def body(p): return smin(ell(p, (0, .5, 0), (.25, .4, .2)), sph(p, (0, 1.1, 0), .22), .1) - .01 * noise(p, 14, 3, 2)
+m.add(Part("body", body, (-.4, 0, -.4), (.4, 1.5, .4), .008, 3000, color=lambda p, n: mix(hexc("8a4a2a"), hexc("e0c090"), step(noise(p, 9, 1, 2), -.2, .3)), detail=lambda p: .0015 * noise(p, (300, 40, 300), 5, 2), skin=chain(["hips", "spine", "head"], .1)))
+m.add(Part("eye", lambda p: sph(mx(p), (.08, 1.12, .19), .05), (-.2, 1, .1), (.2, 1.3, .3), .004, 400, color=lambda p, n: mix(hexc("ffffff"), hexc("101010"), step(p[:, 2], .225, .23)), rough=.1, density=2.5, skin="head", emit=lambda p, n: mix((0, 0, 0), (1, .5, .1), step(p[:, 2], .225, .23))))
+m.mesh(); m.atlas(1024); m.bake()
+m.clip("idle", 2., lambda t: Pose().add("spine", 6 * np.sin(np.pi * t), 0, 8 * np.sin(np.pi * t)).add("head", 0, 25 * np.sin(np.pi * t)))
+for k in m.tex: m.tex[k].resize((512, 512)).save(f"out/imp-{k}.png")
+m.save("out/imp.glb")
