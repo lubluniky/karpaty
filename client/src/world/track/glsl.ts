@@ -14,7 +14,7 @@ export const wetUniforms = {
 
 /** Что видно в мокром: небо, освещённый лучами туман и луна. P — место в осях сцены, dir — отражённый взгляд. */
 export const MIRROR = /* glsl */`
-uniform vec4 kBeamPos[${BEAMS}], kBeamDir[${BEAMS}], kBeamColor[${BEAMS}], kMoon; uniform vec3 kHazeLow, kHazeHigh; uniform float kWet[4];
+uniform vec4 kBeamPos[${BEAMS}], kBeamDir[${BEAMS}], kBeamColor[${BEAMS}], kMoon; uniform vec3 kHazeLow, kHazeHigh; uniform float kWet[4], uRainWet;
 vec3 kMirror(vec3 P, vec3 dir, float gloss, float open) {
   // Просвет над путём светлее леса по сторонам.
   vec3 sum = mix(kHazeLow, kHazeHigh, smoothstep(0., .5, dir.y)) * kWet[1] * open * smoothstep(-.05, .1, dir.y);
@@ -116,7 +116,7 @@ float kRough = 1., kMetal = 0., kShine = 0., kGloss = .3, kFlat = 0., kScratch =
     c.rgb *= mix(.45, 1., min(1., by));                             // темно под боком у шпал
     // Лужи между шпалами: вода стоит ниже камней.
     // Берег считаем по размытой высоте щебня, поэтому он плавный: торчат только самые высокие камни, а вокруг мокрая кайма.
-    float soft = textureLod(tGround, vec3(q, 3.), 5.5).a, level = smoothstep(.5, .72, wide * .62 + kH(floor(l * 1.75 + .5)) * .42) * smoothstep(.72, .4, ax) * .62;
+    float soft = textureLod(tGround, vec3(q, 3.), 5.5).a, level = smoothstep(.5, .72, wide * .62 + kH(floor(l * 1.75 + .5)) * .42) * smoothstep(.72, .4, ax) * .62 + uRainWet * .09 * smoothstep(1.6, .4, ax);
     float deep = level - mix(soft, c.a, .3) * .7 - .06, pool = smoothstep(.0, .26, deep), damp = smoothstep(-.22, .06, deep);
     kTilt = vec3(t.x, 0., t.y) * fade * 1.15 * (1. - pool); kRough = mix(mix(.5, .85, max(dirt, moss)) + (c.a - .5) * .25, .34, damp); kRough = mix(kRough, .07, pool);
     c.rgb *= mix(1., .55, damp);
@@ -128,7 +128,7 @@ float kRough = 1., kMetal = 0., kShine = 0., kGloss = .3, kFlat = 0., kScratch =
     c.rgb = mix(c.rgb, c.rgb * vec3(1.25, .74, .5), (1. - smoothstep(.04, .15, rail)) * .75); // потёки ржавчины у подкладок
     c.rgb *= (1. - low * .7) * mix(1., .55, end) * (1. - .55 * (1. - smoothstep(.02, .05, rail)));
     vec4 m = kTex(mix(vKuv + vKi.yy * .37, vKW.xz, step(-.125, vK.y)) * .8, 0.); float moss = smoothstep(.42, .62, big * .55 + smoothstep(.42, .8, ax) * .3 + (1. - c.a) * .4 + (m.a - .5) * .45 + (old - .5) * .4 - .12); c.rgb = mix(c.rgb, m.rgb * vec3(.9, 1.15, .8), moss * .9);
-    float film = smoothstep(.55, .85, wide * .6 + c.a * .5) * (1. - moss) * (1. - low);
+    float film = smoothstep(.55, .85, wide * .6 + c.a * .5 + uRainWet * .3) * (1. - moss) * (1. - low);
     kTilt = vec3(t.y, 0., t.x) * fade * 1.5 * step(-.13, vK.y); kRough = mix(mix(.62, .34, film), .92, moss); diffuseColor.rgb *= c.rgb * mix(1., .7, film);
     kShine = film * .55; kGloss = .45;
   } else if (vKi.x < 4.5) {
@@ -142,7 +142,7 @@ float kRough = 1., kMetal = 0., kShine = 0., kGloss = .3, kFlat = 0., kScratch =
       float pit = smoothstep(.72, .82, spots) * .55; band *= 1. - pit * fade;
       // Мокрый накат рваный: плёнка воды блестит, между пятнами сталь тусклая и тёмная, местами бурый налёт.
       float sd = sign(vK.x) * 3.7, w1 = kTex(vec2(l * .071 + sd, .31 + sd * .3), 2.).a, w2 = kTex(vec2(l * .43 + sd, vK.x * 1.1), 4.).a, w3 = kTex(vec2(l * 1.9, vK.x * 6. + sd), 2.).a;
-      float film = smoothstep(.34, .72, w1 * .55 + w2 * .22 + w3 * .38 - .06), streak = smoothstep(.2, .75, grain * .6 + w3 * .5);
+      float film = smoothstep(.34, .72, w1 * .55 + w2 * .22 + w3 * .38 - .06 + uRainWet * .2), streak = smoothstep(.2, .75, grain * .6 + w3 * .5);
       float lit = mix(.07, 1., film * (.35 + .65 * streak)); band *= mix(.55, 1., film); vec3 steel = mix(vec3(.30, .285, .27), vec3(.58, .59, .6), film);
       diffuseColor.rgb *= mix(rusty, steel * lit, band); kMetal = mix(kMetal, 1., band); kRough = mix(kRough, mix(.42, .2, film) + (grain - .5) * .16, band);
       kShine = mix(kShine, mix(.3, 1., film) * (.55 + .45 * streak), band); kGloss = mix(kGloss, mix(.35, .9, film), band); kF0 = mix(kF0, steel, band); kScratch = band; kTilt *= 1. - band; kTilt.x += inner * 5. * band * fade + (grain - .5) * .12 * band * fade;

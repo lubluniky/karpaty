@@ -4,6 +4,7 @@
  */
 import { AdditiveBlending, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type MeshStandardMaterial, type Object3D, type PointLight, type SpotLight } from 'three';
 import type { Engine, Glow, Light, Quality, Room } from '../engine/types.ts';
+import { bulbHot } from '../art/assets.ts';
 import { shared } from '../engine/shared.ts';
 import { Anim } from '../net/proto.gen.ts';
 import type { Glass, Pane } from '../world/glass/index.ts';
@@ -104,7 +105,7 @@ export class Saloon {
     if (!this.lit) this.collect();
     this.alone(() => {
       const { engine: e, group, glass } = this, old = this.room.env;
-      glass.root.visible = false; this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true;
+      glass.root.visible = false; bulbHot.value = 1; this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); bulbHot.value = 0; old?.dispose(); glass.root.visible = true;
       // Сразу следом: полный свет до материалов доносит именно capture, а при погашенных лампах отражение вышло бы чёрным.
       // Живой свет (фонарь в руке, огни у пути) сейчас здесь, а через минуту нет: в стекле остаются только лампы вагона. Силу вернёт следующий кадр.
       e.scene.traverse((o) => { const l = o as PointLight | SpotLight; if ('isSpotLight' in l || ('isPointLight' in l && l.decay > 0)) l.intensity = 0; });

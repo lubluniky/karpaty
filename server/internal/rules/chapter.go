@@ -289,6 +289,12 @@ func (r *Rules) pending(step string) bool {
 	return false
 }
 
+// onRoad: the step is to get somewhere, so its help is for a train that stands.
+func (r *Rules) onRoad(step string) bool {
+	q, s := r.current()
+	return q != nil && of(q, s) == step && q.Steps[s.Step].Do == "reach"
+}
+
 // stuck counts how long they get nowhere and has Vira say where to look, twice at most for a step.
 // Whoever cuts, carries, stokes or comes nearer to the place is about it and hears nothing.
 func (r *Rules) stuck(q *quest, s *questState) {
@@ -408,7 +414,7 @@ func (r *Rules) turnOf(q *quest, s *questState) {
 }
 
 func (r *Rules) reminder(q *quest, s *questState) string {
-	if h := q.Steps[s.Step].Help; len(h) > 0 && strings.HasPrefix(h[0], "vira.") { // who asks hears where it is
+	if h := q.Steps[s.Step].Help; len(h) > 0 && !(q.Steps[s.Step].Do == "reach" && r.moving()) && strings.HasPrefix(h[0], "vira.") { // who asks hears where it is
 		return h[min(s.Told, len(h)-1)]
 	}
 	if k := q.Steps[s.Step].Say; k != "" {
