@@ -1,5 +1,5 @@
 // Второй экран — MacBook: WebKit, 1440×900, плотность 2, мышь и клавиатура, настоящий сервер игры.
-//   node tools/qa/webkit/desk.mjs [--server lin/karpaty] [--out out/desk] [--engine webkit|chromium] [--shots] [--part mouse|keys]
+//   node tools/qa/webkit/desk.mjs [--server lin/karpaty] [--out out/desk] [--engine webkit|chromium] [--shots] [--part mouse|keys|sight]
 // Запускать под xvfb-run: захват мыши WebKit даёт только странице с окном. Нужны dist/ и сервер под эту машину. Живой Safari это не заменяет: чего не доказывает, написано в docs/qa/safari.md.
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
@@ -16,6 +16,8 @@ const base = `http://127.0.0.1:${port}/`; await ours(srv, port);
 /** Ставится до игры: пишет, что браузер на самом деле прислал. */
 const spy = () => {
   globalThis.noDraw = true; for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'clear', 'blitFramebuffer', 'generateMipmap']) { const f = WebGL2RenderingContext.prototype[k]; WebGL2RenderingContext.prototype[k] = function (...a) { if (!globalThis.noDraw) return f.apply(this, a); }; }
+  // Без рисования игра приняла бы холст за сломанный и обновила страницу: отвечаем, что кадр есть. С рисованием ответ настоящий, его и смотрит --part sight.
+  globalThis.sight = []; const read = WebGL2RenderingContext.prototype.getBufferSubData; WebGL2RenderingContext.prototype.getBufferSubData = function (t, o, a, ...r) { read.call(this, t, o, a, ...r); if (a instanceof Uint8Array) { if (globalThis.noDraw) a.fill(255); else globalThis.sight.push(a.some((v, i) => i % 4 === 3 && v > 0)); } };
   const s = globalThis.spy = { keys: [], moves: 0, dx: 0, lock: [], lockErr: 0, audio: [], unload: 0, scroll: 0 };
   addEventListener('keydown', (e) => setTimeout(() => s.keys.push([e.code, e.key, e.defaultPrevented, e.isTrusted])), true);
   addEventListener('pointermove', (e) => { if (document.pointerLockElement) { s.moves++; s.dx += e.movementX; } }, true);
@@ -41,7 +43,7 @@ const watch = () => p.evaluate(() => { const i = globalThis.karpaty.game.q.input
 const seen = () => p.evaluate(() => globalThis.seen), hold = async (k, n = 3) => { await watch(); await p.keyboard.down(k); await frames(n); const r = await seen(); await p.keyboard.up(k); await frames(2); return r; };
 
 try {
-  const PART = arg('part', ''), mouse = PART !== 'keys', keys = PART !== 'mouse', lock = async (v, ms = 5000) => until(async () => (await me()).lock === v, ms); let m, n;
+  const PART = arg('part', ''), mouse = !PART || PART === 'mouse', keys = !PART || PART === 'keys', lock = async (v, ms = 5000) => until(async () => (await me()).lock === v, ms); let m, n;
   if (mouse) {
   console.log('— 1. вход');
   await p.goto(`${base}?q=${arg('q', 'low')}&dpr=${arg('dpr', '0.5')}`, { waitUntil: 'commit' }); await p.waitForSelector('.start .go');
@@ -100,6 +102,12 @@ try {
   const q = await p.evaluate(() => ({ y: scrollY, body: document.body.scrollTop, scroll: globalThis.spy.scroll, unload: globalThis.spy.unload, keys: globalThis.spy.keys.map((k) => [k[0], k[2]]), url: location.pathname, focus: document.activeElement?.tagName })); ok('пробел, Backspace, стрелки страницу не листают и не закрывают', q.y === 0 && q.body === 0 && !q.unload, q);
   const ui = await p.evaluate(() => { const vis = (s) => [...document.querySelectorAll(s)].map((e) => getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0); const d = (s) => { const e = document.querySelector(s); return e && getComputedStyle(e).display; }; return { пады: vis('.pads').some(Boolean), стик: d('.stick'), kbd: d('.tip kbd') }; }); ok('кнопок для пальцев нет, у подсказки видна клавиша', !ui.пады && ui.kbd !== 'none', ui);
   if ((await me()).lock) { await p.keyboard.press('Escape'); } else if (!(await me()).page) await p.keyboard.press('KeyP'); await until(async () => (await me()).page === 'pause', 4000); await sleep(350); await p.click('.pause nav button:nth-child(3)'); await frames(2); const help = await p.evaluate(() => [...document.querySelectorAll('.help kbd')].map((e) => e.textContent)); ok('памятка показывает клавиши', help.includes('W') && help.includes('Tab'), help.join(' ')); await shot('3-help');
+  }
+  if (PART === 'sight') {
+    // Настоящее рисование в маленьком окне: видит ли сторож пустого холста в WebKit живую картинку. Ошибётся — страница обновится посреди игры.
+    await p.setViewportSize({ width: 480, height: 300 }); await p.goto(`${base}?q=low&dpr=0.5&auto=1&name=Тарас&hero=0`, { waitUntil: 'commit' }); await until(async () => { const q = await me(); return q?.placed && !q.busy && q.link === 'open'; }, 150000);
+    await p.evaluate(() => { globalThis.stays = true; }); await draw(true); const t = Date.now(); await until(() => p.evaluate(() => globalThis.sight.length >= 12), 90000); const [n, blind, stays, fps] = await p.evaluate(async () => { const a = performance.now(); let k = 0; await new Promise((f) => { const go = () => (++k < 20 ? requestAnimationFrame(go) : f()); go(); }); return [globalThis.sight.length, globalThis.sight.filter((v) => !v).length, globalThis.stays, 20000 / (performance.now() - a)]; });
+    ok('сторож холста видит живую картинку', n >= 12 && !blind, `проверок ${n}, пустых ${blind}, за ${((Date.now() - t) / 1000).toFixed(0)} с, ${fps.toFixed(1)} кадра в секунду`); ok('страница не обновилась сама', stays); await p.screenshot({ path: `${out}/4-sight.png` });
   }
   ok('страница не ругалась', !errors.length, [...new Set(errors)].slice(0, 5));
 } catch (e) { ok('сценарий дошёл до конца', false, String(e.message ?? e).split('\n')[0]); await shot('x-fail'); if (errors.length) console.log([...new Set(errors)].slice(0, 6)); }
