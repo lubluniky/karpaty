@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { webkit } from 'playwright';
 import { openFrozen } from '../page.mjs';
+import { ours } from '../host.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; }, FPS = 60, [from, to] = arg('trace', '0-0').split('-').map((x) => x * FPS), max = Number(arg('sec', 420)) * FPS, read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 const swap = (s, a, b) => { if (!s.includes(a)) throw new Error('водитель изменился: нет «' + a + '»'); return s.replace(a, () => b); };
@@ -37,7 +38,7 @@ const hands = (touch) => {
 const free = () => new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); });
 const [port, beat] = await Promise.all([free(), free()]), t0 = Date.now(), base = `http://127.0.0.1:${port}/`; rmSync('/tmp/duo', { recursive: true, force: true }); mkdirSync('/tmp/duo');
 const srv = spawn(arg('server', 'lin/karpaty-film'), ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', '/tmp/duo/save.json', '-new', '-quiet', '-seed', arg('seed', '333')], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, FILM_TICK: String(beat) } });
-for (let i = 0; i < 100; i++) { if (await fetch(base).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 100)); }
+await ours(srv, port);
 const open = async (hero) => {
   const touch = hero === 1, size = touch ? '1194x834' : '1440x900', [width, height] = size.split('x').map(Number), b = await webkit.launch({ headless: touch });
   const c = await b.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch }); await c.addInitScript(still); await c.addInitScript({ content: `(${film})(${JSON.stringify({ mode: 'record', frames: 60, rate: 48000, fps: FPS })});\n(${pilot})(${JSON.stringify({ hero, fps: FPS, story: hero })});` }); await c.addInitScript(hands, touch);

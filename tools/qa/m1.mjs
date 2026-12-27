@@ -7,6 +7,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { late, tell, watchLate } from './late.mjs';
+import { ours } from './host.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; }, has = (n) => process.argv.includes(`--${n}`);
 const out = arg('out', 'out/m1'), port = arg('port', '7790'), demo = arg('demo', ''), full = has('full');
@@ -85,7 +86,7 @@ const shots = (tag) => Promise.all([a, b].map((u) => u.p.screenshot({ path: `${o
 
 let a, b;
 try {
-  await until(() => fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false), 10000);
+  await ours(srv, port);
   [a, b] = await Promise.all([open('Перший', 0, 1194, 834, false), open('Друга', 1, 912, 420, true)]);
 
   const press = async (u, f, at, want, ms = 200) => { await u.q('look', ...(await u.q('at', f, ...at))); await sleep(300); const d = (await u.q('me')).deed; await u.use(true); await sleep(ms); await u.use(false); return [d === want, `кнопка «${d}»`]; };

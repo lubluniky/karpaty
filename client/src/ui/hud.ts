@@ -119,8 +119,8 @@ export function createHud(parent: Element, net: Net): Hud {
       const st = Math.min(1, me.stamina / 100); if (st < 0.98) runK = 0.9; else runK = Math.max(0, runK - dt); fRun.set(runK > 0); vRun.set(100 - st * 100);
       if (tRadio > 0 && (tRadio -= dt) <= 0) { fR.set(false); sayKey = ''; }
       if (tNote > 0 && (tNote -= dt) <= 0) fN.set(false); if (late.length && tRadio <= 0 && tNote <= 0) { const q = late.shift()!; h.toast(q[0], q[1]); /* устаревшие отсеет toast */ }
-      // Внизу по центру бывают голос и билет: метки держим выше них.
-      const base = aids.paper ? (H < 500 ? 150 : 200) : tRadio > 0 ? 140 : 46; if (base !== floor) { floor = base; mx = gx = NaN; }
+      // Внизу по центру бывает голос: метки держим выше них.
+      const base = tRadio > 0 ? 140 : 46; if (base !== floor) { floor = base; mx = gx = NaN; }
       // напарник: знак только если лежит или далеко
       let need = false; const mine = s.entities.get(s.me);
       for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) continue; const e: NetEntity | undefined = s.entities.get(m.id); if (!e || !mine) continue;
