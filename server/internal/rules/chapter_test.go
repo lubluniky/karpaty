@@ -475,3 +475,62 @@ func TestRealClient(t *testing.T) {
 		t.Error("the hand brake did not hear it")
 	}
 }
+
+// What the gauge shows is what there is: at 45 the throttle works.
+func TestGaugeIsHonest(t *testing.T) {
+	g, r := newGame(t, 7)
+	g.Enter("a", 0)
+	tick(t, g, 0.1)
+	at := r.d.train.Boiler.DepartAt
+	for _, p := range []float32{at - 1, at - 0.5, at - 0.01, at, at + 0.4} {
+		r.s.Engine.Pressure = p
+		r.publish()
+		if shown := float32(g.Train.Pressure) >= at; shown != (p >= at) {
+			t.Errorf("%.2f is shown as %d", p, g.Train.Pressure)
+		}
+	}
+}
+
+// Somebody behind the window: for one of them, once, and never twice for the same one.
+func TestFigure(t *testing.T) {
+	g, r := newGame(t, 8)
+	a, b := g.Enter("a", 0), g.Enter("b", 1)
+	tick(t, g, 1)
+	seen := []string{}
+	r.Log = func(what string, p *game.Player) {
+		if strings.HasPrefix(what, "figure:") {
+			seen = append(seen, what+p.Name)
+		}
+	}
+	look := func(p *game.Player, sec float64) {
+		for end := g.Now + sec; g.Now < end; {
+			w := r.wins[slices.IndexFunc(r.wins, func(e *game.Entity) bool { return e.Frame == 2 && fixed(e).Place == "r3" })]
+			g.Put(p, 2, -0.4, 1.05, w.Z)
+			r.look(p.Entity, w.WX, w.WZ)
+			r.s.Air.Queue, r.s.Air.Free = nil, min(r.s.Air.Free, g.Now-2)
+			hero(p).calm = 99
+			tick(t, g, 0.25)
+		}
+	}
+	if look(a, 20); len(seen) > 0 {
+		t.Fatal("too early: ", seen)
+	}
+	for i := range 3 {
+		r.s.Quests[i].On, r.s.Quests[i].Done = true, true
+	}
+	g.Put(b, 2, 0, 1.05, 3)
+	look(a, 30)
+	look(b, 30)
+	if len(seen) != 1 || seen[0] != "figure:0a" {
+		t.Fatal("at the first stop: ", seen)
+	}
+	r.s.Stop = 1
+	for i := range r.ch.quest("ride") + 1 {
+		r.s.Quests[i].On, r.s.Quests[i].Done = true, true
+	}
+	look(a, 30)
+	look(b, 60)
+	if len(seen) != 2 || seen[1] != "figure:1b" {
+		t.Fatal("at the second stop: ", seen)
+	}
+}
