@@ -7,7 +7,7 @@
     "foodDrain": 0.05,
     "fist": 5, "reach": 1.6, "arc": 0.75, "swing": 0.62, "swingCost": 9, "push": 0.9,
     "work": 0.7, "workCost": 4, "workReach": 2.5, "useReach": 2.6,
-    "dodge": 0.35, "dodgeCost": 25, "dodgeCooldown": 0.9, "hurtGrace": 0.6
+    "dodge": 0.35, "dodgeCost": 25, "dodgeCooldown": 0.9, "hurtGrace": 0.6, "hurtBusy": 2
   },
   "down": {
     "revive": 3, "reviveReach": 1.9, "hp": 45, "wakeAt": 60, "wakeHp": 40,
