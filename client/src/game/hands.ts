@@ -41,6 +41,8 @@ export class Hands {
   view: HandsView; private jacket: Jacket = 'mustard'; private meshes = 0; private count = 0; private readonly tally = (o: Object3D) => { if ((o as Mesh).isMesh) this.count++; }; private until = 0; private readonly rig = new Object3D(); private item: string | null | undefined; private down = 1; private next: string | null = null; /** Что должно быть в руке и что в ней видно сейчас. */ private hand: string | null | undefined; private shown: string | null | undefined; private tuck = 0; private rise = 1; private fall = 0; private todo = -1; private pace = 0; private anim = -1; private run = 0; private busy = 0;
   constructor(private readonly engine: Engine, private readonly art: Art) { this.view = art.createHands(this.jacket); this.rig.rotation.order = 'YXZ'; this.rig.add(this.view.root); engine.hold(this.rig); }
   set(item: string | null): void { this.next = item; }
+  /** Руки уже скачаны: пусть прогрев увидит их такими, какими они выйдут в первом кадре. */
+  hold(): void { this.engine.hold(this.rig); }
   /** Где на экране сжатый кулак (x, y от −1 до 1): за ним уходит взятая вещь. */
   fist(to: Vector3): boolean {
     const a = this.view.root.getObjectByName('middle_01_r'), b = this.view.root.getObjectByName('middle_03_r'), c = this.engine.camera; if (!a || !b) return false;
