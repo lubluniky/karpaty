@@ -14,6 +14,8 @@ const ROUTES = {
   tank: { place: 'tank', way: [{ to: [7, 5] }, { to: [6.6, 0.4], shot: 'side' }, { push: [3.55, 0.9] }, { to: [6.6, -4] }, { to: [3.6, -4.4] }, { push: [3.55, 0] }, { to: [3.6, -4.4] }, { to: [1.6, -3.6] }, { to: [1.6, 3.6] }, { to: [3.55, 3.6] }, { push: [3.55, 0], shot: 'under' }, { to: [3.55, 0.7] }, { to: [5.6, 0] }, { to: [6.6, 0.2] }, { to: [6.6, 3.6] }, { to: [3.55, 3.6] }, { to: [3.55, 0.7] }, { to: [1.7, 0] }, { to: [1.6, -4] }, { to: [4, -10], run: 1 }, { home: 1 }] },
   // то же место после пилы: по рельсам проход свободен, комель и крона держат
   sawn: { place: 'windfall', s: 1486, sawn: 1, way: [{ to: [5, -9], run: 1 }, { to: [0, -9] }, { to: [0, -5], shot: 'before' }, { to: [0, 5], shot: 'after' }, { to: [0, 9] }, { to: [0, 5], shot: 'back' }, { to: [0, -4] }, { to: [5, -4] }, { push: [5, 5] }, { to: [5, -4] }, { to: [-1, -4] }, { to: [-1, 4] }, { to: [-5, 4.5] }, { push: [-5, -5] }, { to: [-1, 4] }, { to: [0.5, -5] }, { to: [4.5, -6] }, { home: 1 }] },
+  // пила лежит на шпалах, герой берёт её, пилит один до конца (42 с) и идёт сквозь пропил
+  saw: { place: 'windfall', s: 1486, saw: [0.4, -8.2], way: [{ to: [5, -10], run: 1 }, { to: [0.4, -10.2] }, { act: 'saw' }, { to: [0.4, -4], shot: 'whole' }, { push: [0.4, 6] }, { act: 'fallen_tree', shot: 'cut' }, { to: [0.2, 5] }, { to: [0, 9] }, { to: [0, 4], shot: 'back' }, { to: [0, -5] }, { push: [6, 4] }, { to: [4.5, -6] }, { home: 1 }] },
   windfall: { place: 'windfall', s: 1486, way: [{ to: [5, -9], run: 1 }, { to: [0.4, -9] }, { to: [0.4, -4], shot: 'rails' }, { push: [0.4, 6], shot: 'touch' }, { to: [0.4, -4] }, { to: [5, -5] }, { push: [5, 5], shot: 'trunk' }, { to: [5, -4] }, { to: [10, -3] }, { to: [10, 5], shot: 'crown' }, { to: [5, 5] }, { push: [5, -5] }, { to: [-3, 4] }, { push: [-3, -5], shot: 'far' }, { to: [-5, 4.5] }, { to: [-9.5, 3.6], shot: 'root' }, { push: [-9, -4] }, { to: [-9.5, 3.6] }, { to: [-12.5, 4] }, { to: [-12.5, -4] }, { to: [-9.4, -6] }, { push: [-9.4, 4], shot: 'pit' }, { to: [-4, -5] }, { push: [-4, 5] }, { to: [-4, -5] }, { to: [4.5, -6] }, { home: 1 }] },
 };
 const only = process.argv[2]?.split(','), out = 'out/places'; mkdirSync(out, { recursive: true });
@@ -41,6 +43,18 @@ const hike = async (r) => {
   if (q.y !== undefined && Math.abs(up - q.y) > 0.12) ok = false;
   return { ok, at, step: JSON.stringify(q.home ? 'к поезду' : q.to ?? { push: q.push }), sec: +((performance.now() - t0) / 1000).toFixed(1), want: q.y, shot: q.shot, y: h.y, down: !!(s.entities.get(s.me)?.state & 2) };
 };
+/** Взять вещь или пилить: смотрит на неё, жмёт E и ждёт, пока пропадёт или сломается. */
+const deed = async (name) => {
+  const z = globalThis.karpaty, h = z.game.hero, frame = () => new Promise((f) => requestAnimationFrame(f)), find = () => [...z.net.state.entities.values()].find((q) => q.typeName === name), key = (on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyE', key: 'e', bubbles: true }));
+  const t0 = performance.now(); let tries = 0, last = -9e9, done = false, max = 0;
+  while (performance.now() - t0 < 75000) {
+    const e = find(); if (!e || e.hpMax > 1 && e.hp === 0) { done = true; break; } max = Math.max(max, e.value);
+    const dx = e.wx - h.x, dz = e.wz - h.z; h.yaw = Math.atan2(dx, dz); h.pitch = Math.atan2(e.wy + 0.25 - h.y - 1.6, Math.hypot(dx, dz));
+    if (performance.now() - last > 2500 && e.value === (globalThis.sawn ?? -1)) { tries++; last = performance.now(); for (let i = 0; i < 6; i++) await frame(); key(true); for (let i = 0; i < 6; i++) await frame(); key(false); } globalThis.sawn = e.value; await frame();
+  }
+  for (let i = 0; i < 30; i++) await frame(); return { ok: done, step: name, at: [`нажатий ${tries}`, `видел ${max} %`], sec: +((performance.now() - t0) / 1000).toFixed(1), y: h.y };
+};
+const LOOK = () => { const z = globalThis.karpaty, e = [...z.net.state.entities.values()].find((q) => q.typeName === 'fallen_tree'); let whole = 0, broken = 0; z.engine.scene.traverse((o) => { if (!o.name) return; const on = () => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; }; if (o.name.startsWith('whole') && on()) whole++; if (o.name.startsWith('broken') && on()) broken++; }); return { hp: e?.hp, hpMax: e?.hpMax, whole, broken }; };
 const off = async () => { // из вагона наружу: к боковой двери и с подножки
   const z = globalThis.karpaty, h = z.game.hero, car = h.frame, key = (on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyW', key: 'w', bubbles: true })), frame = () => new Promise((f) => requestAnimationFrame(f));
   for (const [x, zz] of [[0, 4.75], [1.6, 4.75]]) { const t0 = performance.now(); key(true); while (h.frame && performance.now() - t0 < 14000 && Math.hypot(x - h.x, zz - h.z) > 0.2) { h.yaw = Math.atan2(x - h.x, zz - h.z); await frame(); } key(false); }
@@ -57,11 +71,16 @@ await Promise.all(Object.entries(ROUTES).filter(([k]) => !only || only.includes(
     if (r.s) { // поезд сразу у нужного места: правим сохранение
       await wait(1500); await new Promise((f) => { srv.once('exit', f); srv.kill('SIGTERM'); }); const j = JSON.parse(readFileSync(save, 'utf8')), put = (o) => { for (const k in o) if (o[k] && typeof o[k] === 'object') { if (k === 'Engine') { o[k].S = r.s; o[k].V = 0; } else put(o[k]); } };
       put(j.rules); j.train.S = r.s; if ('s' in j.train) j.train.s = r.s; if (r.sawn) { const w = parseWorld(JSON.parse(readFileSync('assets/world/ch1.json', 'utf8')), readFileSync('assets/world/ch1.bin').buffer.slice(0)); j.objects = [{ I: w.type.findIndex((t) => w.types[t] === 'fallen'), State: 1, HP: 0 }]; const e = j.entities.find((q) => j.tables.Types[q.Type] === 'fallen_tree'); e.HP = e.R = 0; }
+      if (r.saw) { const o = JSON.parse(readFileSync('assets/world/ch1.json', 'utf8')).places.find((q) => q.id === r.place), c = Math.cos(o.yaw), n = Math.sin(o.yaw), [x, q] = r.saw; Object.assign(j.entities.find((e) => e.Kind === 4 && j.tables.Items[e.Type] === 'saw'), { Frame: 0, X: o.x + x * c + q * n, Y: o.y - 0.4, Z: o.z + q * c - x * n }); }
       writeFileSync(save, JSON.stringify(j)); srv = host(); await wait(1500);
     }
-    const p = await page(0), mate = await page(1), a = await p.evaluate(off); rows.push({ ok: a[0] === 0, step: 'сошёл с поезда', at: a.slice(1, 4).map((v) => +v.toFixed(2)) }); let apart = 0, where = '';
+    const p = await page(0), mate = await page(1), a = await p.evaluate(off); rows.push({ ok: a[0] === 0, step: 'сошёл с поезда', at: a.slice(1, 4).map((v) => +v.toFixed(2)) });
+    if (r.s) { // видна та ель, что надо: одна, целая или половины
+      const seen = await p.evaluate(LOOK);
+      rows.push({ ok: r.sawn ? !seen.whole && !!seen.broken : !!seen.whole && !seen.broken, step: 'ель', at: [JSON.stringify(seen)] });
+    } let apart = 0, where = '';
     for (const _ of r.way) {
-      const q = await p.evaluate(hike, r); rows.push(q); if (q.shot) await p.screenshot({ path: `${out}/${name}-${q.shot}.png` }); if (!q.ok && !q.step.includes('push')) { await p.screenshot({ path: `${out}/${name}-stuck.png` }); break; }
+      const q = _.act ? { ...(await p.evaluate(deed, _.act)), shot: _.shot } : await p.evaluate(hike, r); rows.push(q); if (_.act) { await p.evaluate(() => globalThis.hike.i++); if (_.act === 'fallen_tree') { const seen = [await p.evaluate(LOOK), await mate.evaluate(LOOK)]; rows.push({ ok: seen.every((v) => !v.whole && v.broken), step: 'после пилы: герой и напарник', at: seen.map((v) => JSON.stringify(v)) }); } } if (q.shot) await p.screenshot({ path: `${out}/${name}-${q.shot}.png` }); if (!q.ok && !q.step.includes('push')) { await p.screenshot({ path: `${out}/${name}-stuck.png` }); break; }
       if (!q.home) { await wait(350); const y = await mate.evaluate(() => globalThis.karpaty.game.beings.mate?.y), d = y === undefined ? 0 : Math.abs(y - q.y); if (y === undefined) q.blind = 1; if (d > apart) { apart = d; where = q.step; } } // напарник видит ноги на той же высоте?
     }
     const t = await p.evaluate(() => globalThis.hike), blind = rows.filter((q) => q.blind).length, bad = rows.filter((q) => !q.ok).length || t.back || t.gap < 0.28 || t.sink > 0.35 || apart > 0.08 || blind || errors.length; if (bad) red++; report[name] = { ok: !bad, ...t, apart, where, blind, rows, errors };
