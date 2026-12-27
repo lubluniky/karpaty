@@ -17,6 +17,7 @@ var (
 	roads    = flag.Int("road", 1, "seeds of TestRoad for two and for one")
 	roadFrom = flag.Int("road-from", 1, "the first of them")
 	roadTo   = flag.Int("road-to", 5, "the last chapter to play")
+	roadFull = flag.Bool("road-boards", false, "every window has boards when chapter 1 ends")
 	roadOne  = flag.Bool("road-mate", false, "the helper sits by the one who is alone")
 )
 
@@ -200,6 +201,13 @@ func (x *road) check(ok bool, f string, a ...any) {
 // over goes from the end of a chapter into the next one; how: what happens on the way.
 func (x *road) over(how int) {
 	from := x.g.World.Chapter
+	if *roadFull && from == 1 {
+		for _, w := range x.r.wins {
+			fixed(w).Boards = 130
+			w.State |= buildBoarded
+			x.r.showWindow(w)
+		}
+	}
 	var bags []string
 	for end := x.g.Now + 120; x.r.s.Over < 111; x.tick() {
 		if x.g.Now > end {
