@@ -37,7 +37,7 @@ export class Lighting {
   private readonly rooms: Room[] = [];
   private readonly nearRooms: (Room | null)[] = Array.from({ length: ROOMS }, () => null);
   private readonly roomRank = new Float64Array(ROOMS);
-  private readonly groups = new Map<string, Group>();
+  private readonly groups = new Map<string, Group>(); private readonly groupList: Group[] = [];
   private readonly shiny = new Map<MeshStandardMaterial, number>();
   private outside: Texture | null = null; private env: Texture | null = null; private envDip = 1;
   private readonly cookie = flashlight();
@@ -58,7 +58,7 @@ export class Lighting {
     scene.add(this.hemi, this.moon, this.moon.target);
   }
 
-  add(l: Light): void { if (!this.list.some((a) => a.l === l)) this.list.push({ l, pos: new Vector3(), dir: new Vector3(0, 0, 1) }); }
+  add(l: Light): void { if (!this.list.some((a) => a.l === l)) this.list.push({ l, pos: new Vector3(), dir: new Vector3(0, 0, 1), s: 0.5 }); }
   remove(l: Light): void {
     const i = this.list.findIndex((a) => a.l === l);
     if (i < 0) return;
@@ -67,7 +67,7 @@ export class Lighting {
   }
   addRoom(r: Room): void { if (!this.rooms.includes(r)) this.rooms.push(r); }
   removeRoom(r: Room): void { const i = this.rooms.indexOf(r); if (i >= 0) this.rooms.splice(i, 1); }
-  glow(name: string): Glow { let g = this.groups.get(name); if (!g) this.groups.set(name, (g = new Group())); return g; }
+  glow(name: string): Glow { let g = this.groups.get(name); if (!g) { this.groups.set(name, (g = new Group())); this.groupList.push(g); } return g; }
 
   /** Начало координат сдвинулось: гаснущие лампы помнят старые места. */
   shift(dx: number, dz: number): void {
@@ -76,7 +76,7 @@ export class Lighting {
 
   update(dt: number, camera: Camera, origin: Vector3, time: number, mood: Mood): void {
     const { hemi, moon, list, spots, lamps } = this, eye = this.s.setFromMatrixPosition(camera.matrixWorld);
-    for (const g of this.groups.values()) g.apply();
+    for (let i = 0; i < this.groupList.length; i++) this.groupList[i]!.apply();
     const flash = 1 + shared.uFlash.value * 6, m = shared.uMoon.value;
     hemi.color.copy(mood.sky); hemi.groundColor.copy(mood.ground); hemi.intensity = mood.ambient * flash;
     moon.color.copy(mood.moon); moon.intensity = mood.moonPower * m.w * flash;
@@ -126,10 +126,11 @@ export class Lighting {
       const r = rooms[i]!, d = v.addVectors(r.min, r.max).multiplyScalar(0.5).applyMatrix4(r.object.matrixWorld).distanceToSquared(eye);
       for (let k = 0; k < ROOMS; k++) if (d < far[k]!) { for (let j = ROOMS - 1; j > k; j--) { far[j] = far[j - 1]!; best[j] = best[j - 1]!; } far[k] = d; best[k] = r; break; }
     }
-    let home: Room | null = null; nowhere(fogU.uFogRoom.value);
+    let home: Room | null = null, count = 0; nowhere(fogU.uFogRoom.value);
     for (let k = 0; k < ROOMS; k++) {
       const r = best[k], M = litU.uRoom.value[k]!;
       if (!r) { nowhere(M); continue; }
+      count++;
       // мир → оси предмета → коробка от −1 до 1
       M.copy(r.object.matrixWorld).invert();
       const hx = (r.max.x - r.min.x) / 2, hy = (r.max.y - r.min.y) / 2, hz = (r.max.z - r.min.z) / 2;
@@ -140,6 +141,8 @@ export class Lighting {
       v.copy(eye).applyMatrix4(M);
       if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; fogU.uFogRoom.value.copy(M); }
     }
+    fogU.uBeamGlow.value.y = home ? 1 : 0;
+    litU.uRoomInfo.value.x = count;
     // Отражения меняются в миг, когда блики притушены.
     const want = home?.env ?? this.outside;
     if (want && want !== this.env) { this.envDip = Math.max(0, this.envDip - dt * 6); if (this.envDip === 0 || dt === 0 || !this.env) { this.env = want; for (const s of this.shiny.keys()) s.envMap = want; } }
@@ -154,9 +157,11 @@ export class Lighting {
     root.traverse((o) => { for (const s of materials(o) as MeshStandardMaterial[]) if (s.isMeshStandardMaterial && !this.shiny.has(s)) { this.shiny.set(s, s.envMapIntensity); s.envMap = this.env; s.needsUpdate = true; } });
   }
   /** at — в координатах сцены. */
-  capture(at: Vector3, near = 0.1, far = 80): Texture {
+  capture(at: Vector3, camera: Camera, near = 0.1, far = 80): Texture {
+    // Рук в отражении нет, а туман и комната считаются от этой точки.
+    const seen = camera.visible; camera.visible = false; this.placeRooms(0, at);
     const g = new PMREMGenerator(this.renderer), t = g.fromScene(this.scene, 0, near, far, { size: ENV, position: at }).texture;
-    g.dispose();
+    g.dispose(); camera.visible = seen; this.placeRooms(0, this.s.setFromMatrixPosition(camera.matrixWorld));
     return t;
   }
   /** Ночь за окном: тёмный низ, чуть светлее верх. */

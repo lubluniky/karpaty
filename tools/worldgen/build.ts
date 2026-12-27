@@ -17,13 +17,15 @@ export interface Design {
   /** [с, по, 1/R]: плюс — yaw растёт */ curves: [number, number, number][]; /** [s, y] */ grade: [number, number][];
   /** высота местности относительно рельса в (s, d) без насыпи */ ground(s: number, d: number, wx: number, wz: number): number;
   /** насколько крутым может быть откос у пути */ bank(s: number): number;
+  /** тупики: стрелка в s, путь отходит на 3,6 м вбок (side: +1 — в сторону +d) и тянется len метров; полотно под ним ровное */ sidings?: { s: number; side: 1 | -1; len: number }[];
   creeks: Creek[]; ponds: Pond[]; bridges: { s: number; r: number }[];
   /** тропы: [s, d][] */ paths: [number, number][][]; /** поляны */ glades: { s: number; d: number; r: number }[];
   /** густота леса 0–1 и чем растёт */ forest(s: number, d: number): { dense: number; dead: number; young: number };
   types: [name: string, r: number][];
   points: Record<string, { s: number; d?: number; yaw?: number; r?: number; rail?: boolean }>;
   things(b: Builder): void;
-  places: { id: string; s: number; d: number; yaw?: number }[];
+  /** flat — своё ровное пятно вместо того, что в файле места: например, под двор с забором. */
+  places: { id: string; s: number; d: number; yaw?: number; flat?: Place['flat'] }[];
 }
 export interface Thing { type: string; variant: number; x: number; z: number; yaw: number; scale: number }
 
@@ -45,11 +47,11 @@ export class Builder {
       const f = places[q.id]; if (!f) { console.log(`место ${q.id}: файла ещё нет, пропускаю`); continue; }
       const o = this.at(q.s, q.d), yaw = o.yaw + (q.yaw ?? 0), y = f.anchor === 'ground' ? this.raw(o.x, o.z) : o.y, c = Math.cos(yaw), n = Math.sin(yaw), W = (x: number, z: number) => ({ x: o.x + x * c + z * n, z: o.z + z * c - x * n });
       this.placed.push({ id: q.id, x: r3(o.x), y: r3(y), z: r3(o.z), yaw: r3(yaw) });
-      for (const e of f.flat ?? []) this.flats.push({ x: o.x, z: o.z, c, n, y: y + e.y, f: e });
+      for (const e of q.flat ?? f.flat ?? []) this.flats.push({ x: o.x, z: o.z, c, n, y: y + e.y, f: e });
       for (const e of f.clear ?? []) this.clears.push({ ...W(e.x, e.z), r: e.r });
       for (const e of f.walls ?? []) { const w = W(e.x, e.z); this.walls.push({ x: r3(w.x), z: r3(w.z), hx: e.hx, hz: e.hz, yaw: r3(e.yaw + yaw), y0: r3(y + e.y0), y1: r3(y + e.y1) }); }
       for (const e of f.floors ?? []) { const w = W((e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2); this.floors.push({ x: r3(w.x), z: r3(w.z), hx: r3((e.x1 - e.x0) / 2), hz: r3((e.z1 - e.z0) / 2), yaw: r3(yaw), y: r3(y + e.y), ...(e.y1 === undefined ? {} : { y1: r3(y + e.y1), axis: e.axis ?? 'z' }) }); }
-      for (const e of f.items ?? []) { const w = W(e.x, e.z); this.points[e.id] = { x: r3(w.x), z: r3(w.z), yaw: r3(e.yaw + yaw), r: 0.5, y: r3(y + e.y) } as Point; }
+      for (const e of f.items ?? []) { const w = W(e.x, e.z); this.points[this.points[e.id] ? `${q.id}_${e.id}` : e.id] = { x: r3(w.x), z: r3(w.z), yaw: r3(e.yaw + yaw), r: 0.5, y: r3(y + e.y) } as Point; }
       f.stands?.forEach((e, i) => { const w = W(e.x, e.z); this.points[`stand_${e.kind}_${q.id}_${i + 1}`] = { x: r3(w.x), z: r3(w.z), yaw: r3(e.yaw + yaw), r: 0.5 }; });
     }
   }
@@ -70,8 +72,14 @@ export class Builder {
   }
   near(a: { x: number; z: number }[], x: number, z: number, max: number): number { let b = max * max; for (const q of a) { const dx = q.x - x, dz = q.z - z, l = dx * dx + dz * dz; if (l < b) b = l; } return Math.sqrt(b); }
   onBridge(s: number, more = 0) { return this.d.bridges.some((b) => Math.abs(s - b.s) < b.r + more); }
+  /** До ближайшей оси пути, своего или тупика. */
+  private toRail(s: number, d: number): number {
+    let a = Math.abs(d);
+    for (const q of this.d.sidings ?? []) { const u = s - q.s; if (u > 0 && u < q.len + 6) a = mix(Math.min(a, Math.abs(d - q.side * 3.6 * smooth(0, 28, u))), a, smooth(q.len, q.len + 6, u)); }
+    return a;
+  }
   private raw(x: number, z: number): number {
-    const { s, d, y } = this.sd(x, z), a = Math.abs(d), D = this.d; let g = y + D.ground(s, d, x, z);
+    const { s, d, y } = this.sd(x, z), a = this.toRail(s, d), D = this.d; let g = y + D.ground(s, d, x, z);
     // Насыпь: щебень рисует путь, земля под ним ниже; потом канава и откос не круче bank(s).
     const over = this.onBridge(s) ? 1 : 0;
     if (!over && a < 30) {
@@ -112,7 +120,7 @@ export class Builder {
     // Лес: сетка с дрожанием, прореженная густотой; кромка у пути плотная.
     const G = 3.1, R = random(D.seed + 101);
     rows.forEach(([a, n], r) => { for (let gz = 0; gz < TILE / G; gz++) for (let gx = 0; gx < n * TILE / G; gx++) {
-      const x = a * TILE + (gx + R()) * G, z = (z0 + r) * TILE + (gz + R()) * G, u = R(), v = R(), w = R(), e = R(), q = this.sd(x, z), l = Math.abs(q.d);
+      const x = a * TILE + (gx + R()) * G, z = (z0 + r) * TILE + (gz + R()) * G, u = R(), v = R(), w = R(), e = R(), q = this.sd(x, z), l = this.toRail(q.s, q.d);
       if (z >= (z0 + r + 1) * TILE || x >= (a + n) * TILE || q.s < -58 && l < 3) continue;
       const f = D.forest(q.s, q.d), h = hAt(x, z); if (!(h === h) || slope(x, z) > 1.5 || wet(x, z)) continue;
       let near = 1; for (const c of this.clears) { const o = Math.hypot(x - c.x, z - c.z); if (o < c.r + 3) near = Math.min(near, smooth(c.r - 0.5, c.r + 3, o)); }
@@ -125,7 +133,7 @@ export class Builder {
     // Подлесок и камни: папоротник гуще в сырых низинах, валуны кучками.
     const U = random(D.seed + 202);
     rows.forEach(([a, n], r) => { for (let i = 0; i < n * T2 / 26; i++) {
-      const x = (a + U() * n) * TILE, z = (z0 + r + U()) * TILE, u = U(), v = U(), e = U(), w = U(), q = this.sd(x, z), l = Math.abs(q.d); if (l > 62 || l < 3.7 || wet(x, z) || slope(x, z) > 1.1 || this.near(this.pathPts, x, z, 2) < 1.2) continue;
+      const x = (a + U() * n) * TILE, z = (z0 + r + U()) * TILE, u = U(), v = U(), e = U(), w = U(), q = this.sd(x, z), l = this.toRail(q.s, q.d); if (l > 62 || l < 3.7 || wet(x, z) || slope(x, z) > 1.1 || this.near(this.pathPts, x, z, 2) < 1.2) continue;
       const damp = fbm(x * 0.05, z * 0.05, 3, 71), stones = fbm(x * 0.045, z * 0.045, 2, 73), type = u < smooth(0.42, 0.66, damp) * 0.85 ? 'fern' : v < smooth(0.6, 0.74, stones) * 0.35 + (slope(x, z) > 0.8 ? 0.12 : 0) ? 'rock' : v > 0.975 ? 'log' : ''; if (!type) continue;
       if (this.clears.some((c) => Math.hypot(x - c.x, z - c.z) < c.r * (type === 'fern' ? 0.6 : 1)) || !this.free(x, z, type === 'fern' ? 0.7 : 1.8) || type !== 'fern' && l < 5.5) continue;
       this.put({ type, variant: Math.floor(w * 4) & 3, x, z, yaw: e * 6.283, scale: type === 'rock' ? 0.35 + 1.1 * w * w : 0.65 + 0.6 * w });
@@ -134,13 +142,13 @@ export class Builder {
     const nav = new Uint8Array(tiles * T2), depth = new Uint8Array(tiles * T2), splat = new Uint16Array(tiles * E2); let anyWater = false;
     rows.forEach(([a, n], r) => { for (let c = 0; c < n; c++) { const t = first[r]! + c, X = (a + c) * TILE, Z = (z0 + r) * TILE;
       for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) {
-        const k = t * T2 + j * TILE + i, m = t * E2 + j * EDGE + i, x = X + i + 0.5, z = Z + j + 0.5, h = (H[m]! + H[m + 1]! + H[m + EDGE]! + H[m + EDGE + 1]!) / 4, lv = Math.max(WL[m]!, WL[m + 1]!, WL[m + EDGE]!, WL[m + EDGE + 1]!), w = Math.max(0, lv - h), s = SD[m * 2]!, dd = SD[m * 2 + 1]!, l = Math.abs(dd);
+        const k = t * T2 + j * TILE + i, m = t * E2 + j * EDGE + i, x = X + i + 0.5, z = Z + j + 0.5, h = (H[m]! + H[m + 1]! + H[m + EDGE]! + H[m + EDGE + 1]!) / 4, lv = Math.max(WL[m]!, WL[m + 1]!, WL[m + EDGE]!, WL[m + EDGE + 1]!), w = Math.max(0, lv - h), s = SD[m * 2]!, l = this.toRail(s, SD[m * 2 + 1]!);
         const st = Math.max(Math.abs(H[m]! - H[m + EDGE + 1]!), Math.abs(H[m + 1]! - H[m + EDGE]!)) / 1.414, v = Math.min(255, Math.round(w * 20)); depth[k] = v; if (v) anyWater = true;
         const bridge = this.onBridge(s) && l < 1.6, inside = s > -20 && s < this.len + 8 && l < 62;
         nav[k] = (bridge || inside && st < 1.05 && w < 0.9 ? NAV.walk : 0) | (v ? NAV.water : 0) | (w >= 0.9 ? NAV.deep : 0) | (this.near(this.pathPts, x, z, 3) < 1 ? NAV.path : 0) | (l < 3 || v || st > 0.6 ? NAV.noBuild : 0) | (l < 1.7 ? NAV.track : 0);
       }
       for (let j = 0; j < EDGE; j++) for (let i = 0; i < EDGE; i++) {
-        const k = t * E2 + j * EDGE + i, x = X + i, z = Z + j, l = Math.abs(SD[k * 2 + 1]!), sl = slope(clamp(x, X + 0.8, X + 63.2), clamp(z, Z + 0.8, Z + 63.2)) || 0, n1 = noise(x * 0.5, z * 0.5, 81), lv = WL[k]!, dry = lv > -1e8 ? H[k]! - lv : 9;
+        const k = t * E2 + j * EDGE + i, x = X + i, z = Z + j, l = this.toRail(SD[k * 2]!, SD[k * 2 + 1]!), sl = slope(clamp(x, X + 0.8, X + 63.2), clamp(z, Z + 0.8, Z + 63.2)) || 0, n1 = noise(x * 0.5, z * 0.5, 81), lv = WL[k]!, dry = lv > -1e8 ? H[k]! - lv : 9;
         const bridge = this.onBridge(SD[k * 2]!), gravel = clamp(Math.max(bridge ? 0 : 1 - smooth(1.7, 3 + n1 * 1.1, l), smooth(0.85, 1.25, sl), dry < 9 ? (1 - smooth(-0.1, 0.5, dry)) * (0.35 + 0.65 * n1) : 0));
         const ditch = bridge ? 0 : smooth(2.4, 3.2, l) * (1 - smooth(4, 5.4 + n1, l)), path = 1 - smooth(0.6, 1.7 + n1 * 0.6, this.near(this.pathPts, x, z, 3)), bog = smooth(0.6, 0.74, fbm(x * 0.05, z * 0.05, 3, 71)) * (1 - smooth(0.1, 0.35, sl));
         let glade = 0; for (const c of this.clears) glade = Math.max(glade, 1 - smooth(c.r * 0.5, c.r + 1, Math.hypot(x - c.x, z - c.z)));

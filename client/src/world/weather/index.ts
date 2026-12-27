@@ -52,7 +52,7 @@ void main(){
   if (splash > .5) {
     p.y = g.r + .03; float s = (.012 + .035 * ph); side = normalize(vec3(to.z, 0., -to.x)) * s; along = normalize(vec3(to.x, 0., to.z)) * s; a *= (1. - ph) * .3 * (g.g > 0. ? .4 : 1.);
   } else if (drip > .5) {
-    side = normalize(vec3(to.z, 0., -to.x)) * max(.003, dist * uPx * .8); along = vec3(0., .012 + .014 * fall * 9.8, 0.); a = .8 * smoothstep(.5, 1.6, dist) * smoothstep(26., 14., dist);
+    side = normalize(vec3(to.z, 0., -to.x)) * max(.003, dist * uPx * .8); along = vec3(0., .012 + .014 * fall * 9.8, 0.); a = .6 * smoothstep(.6, 2.5, dist) * smoothstep(20., 7., dist);
   } else if (uSnow < .5) {
     /* ближе метра капли нет, вблизи она тонкая и прозрачная: иначе у глаз висит белая палка */
     side = normalize(cross(uVel, to)) * max(.0014, dist * uPx * .5); along = uVel * mix(.006, .012, aR.w); a *= .4 * smoothstep(1., 4.5, dist);
@@ -64,13 +64,14 @@ void main(){
     if (uAsh > aR.y) { side *= 2.2 * (.25 + .75 * abs(sin(uTime * (1.5 + 3. * aR.x) + aR.w * 50.))); along *= 1.9; ash = .3; }
   }
   if (splash < .5 && p.y < g.r) a = 0.;
+  if (a > .004 && drip < .5) a *= outside(p);
+  if (a < .004) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
   vQ = position.xy * 2.; vec3 w = p + side * vQ.x + along * vQ.y;
   vec3 view = -to; float m = pow(max(dot(view, uMoon.xyz), 0.), 3.);
   vec3 lit = uFogA * (uSnow > .5 ? 3.2 : 2.2) + uMoonColor * uMoon.w * (uSnow > .5 ? .2 + .35 * m : .12 + .5 * m) + vec3(.6, .8, .9) * uFlash + min(beamAt(p) * (uSnow > .5 ? .05 : .045), vec3(uSnow > .5 ? 1.6 : 1.1));
   if (drip > .5) lit *= 1.7;
-  if (a > .004 && drip < .5) a *= outside(p);
   vC = vec4(lit * ash, a);
-  gl_Position = a < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(w, 1.);
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
 }`;
 const FALL_F = /* glsl */ `
 uniform float uSnow; varying vec2 vQ; varying vec4 vC; varying float vSplash;
@@ -101,19 +102,24 @@ void main(){
   vec3 x = normalize(vec3(to.z, 0., -to.x)), u = cross(to, x), col;
   vQ = position.xy * 2.;
   if (uLeaf > .5) {
+    a *= smoothstep(0., .4, y) * smoothstep(uBox.y, uBox.y - 1., y);
+    if (a > .01) a *= outside(p);
+    if (a < .01) { vC = vec4(0.); vTurn = 0.; gl_Position = vec4(2., 2., 2., 1.); return; }
     float k = uTime * (2. + 4. * fract(w * 5.)) + w * 40.; vec3 ax = normalize(vec3(sin(w * 70.), .6, cos(w * 45.)));
     x = normalize(cross(ax, vec3(cos(k), sin(k), .3))); u = cross(ax, x); vec3 nn = cross(x, u); vTurn = abs(dot(nn, to));
-    s = mix(.035, .065, fract(w * 3.)); u *= .72; a *= smoothstep(0., .4, y) * smoothstep(uBox.y, uBox.y - 1., y);
+    s = mix(.035, .065, fract(w * 3.)); u *= .72;
     vec3 tint = mix(vec3(.30, .24, .15), vec3(.16, .13, .10), fract(w * 11.));
     col = tint * (uFogA * 5. + uMoonColor * uMoon.w * .3 + beamAt(p) * .06 + uFlash * .5);
   } else {
+    if (a > .01) a *= outside(p);
+    if (a < .01) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
     /* пылинку видно, только когда на неё светят */
     col = min(beamAt(p) * .05, .55); a *= smoothstep(.01, .08, max(col.r, col.g)) * (.35 + .65 * w);
+    if (a < .01) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
     s = max(mix(.003, .007, w * w), dist * uPx * .7);
   }
-  if (a > .01) a *= outside(p);
   vC = vec4(col, a);
-  gl_Position = a < .01 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(p + (x * vQ.x + u * vQ.y) * s, 1.);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p + (x * vQ.x + u * vQ.y) * s, 1.);
 }`;
 const DRIFT_F = /* glsl */ `
 uniform float uLeaf; varying vec2 vQ; varying vec4 vC; varying float vTurn;

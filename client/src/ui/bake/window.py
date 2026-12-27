@@ -77,6 +77,10 @@ pm = np.asarray(patch.filter(ImageFilter.GaussianBlur(6))).astype('f4') / 255
 streak = noise(gw, gh, 14, 91) * .5 + np.asarray(Image.fromarray((rng.random((gh // 5, 14)) * 255).astype('u1')).resize((gw, gh), Image.BICUBIC)).astype('f4') / 255 * .5
 pm = np.clip(pm * 1.55 - .22 - .50 * streak * (1.2 - pm), 0, 1) * .95
 yy, xx = np.mgrid[0:gh, 0:gw].astype('f4'); yy /= gh; xx /= gw
+# низ пятна уже снова запотевает: чем ниже, тем мягче край и гуще туман, фигура в нём тает
+wide = np.asarray(patch.filter(ImageFilter.GaussianBlur(.034 * S))).astype('f4') / 255
+ym = yy * PH - HY + .05 * (fbm(gw, gh, 160, 95) - .5); sst = lambda a, b: (lambda q: q * q * (3 - 2 * q))(np.clip((ym - a) / (b - a), 0, 1))
+k = sst(-.030, .045); pm = (pm * (1 - k) + np.clip(wide * 1.15, 0, .95) * k) * (1 - sst(-.005, .15))
 edge = np.minimum(np.minimum(xx * PW, (1 - xx) * PW), np.minimum(yy * PH, (1 - yy) * PH))
 fog = .80 + .22 * (fbm(gw, gh, 300, 11) - .5) + .10 * np.exp(-edge / .10) + .10 * yy
 grainy = noise(gw, gh, 3, 21) * .5 + noise(gw, gh, 6, 22) * .5
