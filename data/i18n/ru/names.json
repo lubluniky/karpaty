@@ -148,5 +148,13 @@
  "prop.mirror": "Зеркало",
  "hint.ch3.seat": "Сядь рядом",
  "hint.ch3.ticket": "Возьми билет в руку",
- "hint.ch3.look": "Опусти глаза"
+ "hint.ch3.look": "Опусти глаза",
+ "item.crank_broken": "Обломок рукояти",
+ "item.crank_broken.hint": "От лебёдки. Держится на честном слове.",
+ "item.crank": "Рукоять лебёдки",
+ "item.crank.hint": "Ещё тёплая. К воротам.",
+ "prop.winch": "Лебёдка",
+ "fail.crank": "Лебёдка без рукояти",
+ "fail.iron_first": "Сначала нужно железо",
+ "fail.shut": "Ворота закрыты"
 }
