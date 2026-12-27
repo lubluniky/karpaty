@@ -4,6 +4,8 @@
 
 | Файл | Источник | Автор | Лицензия |
 | --- | --- | --- | --- |
+| `assets/fonts/sofia.woff2` | Google Fonts, Sofia Sans Condensed, урезан `client/src/ui/bake/font.sh` | Lettersoup | OFL 1.1, `assets/fonts/sofia-OFL.txt` |
+| `assets/fonts/ptmono.woff2` | Google Fonts, PT Mono, урезан | ParaType | OFL 1.1, `assets/fonts/ptmono-OFL.txt` |
 | `world/ground-moss.webp` | polyhaven.com/a/forrest_ground_01 | Rob Tuytel | CC0 |
 | `world/ground-needles.webp` | polyhaven.com/a/forest_leaves_04 | Rob Tuytel | CC0 |
 | `world/ground-mud.webp` | polyhaven.com/a/brown_mud_03 | Rob Tuytel | CC0 |
