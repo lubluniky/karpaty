@@ -20,10 +20,11 @@ const CALM = 5.2, FAST = 3.5, FROM = 22, TO = 8;
 const FAR = [[13, 45], [20, 45], [20, 45]] as const;
 /** Что у вагона своё: back — стоит задом наперёд, lean — осел набок, рад; hz — частота качки; joints — длины волн пути, м; phase — чтобы не в ногу. */
 interface Way { back: boolean; lean: number; hz: number; joints: readonly [number, number]; phase: number }
+/** tint больше единицы: в тумане перевала небо даёт мало, без прибавки с 12 м видно ровное чёрное пятно. */
 const CARS: { ids: string; car: Car; tint: [number, number, number]; own: Way }[] = [
-  { ids: 'loco-dead', car: { id: 'loco', len: 7.6, half: 1.2, offset: -3.8, bogies: 3.2, floor: 1.05, roof: 3.45 }, tint: [1, 1, 1], own: { back: false, lean: 0, hz: 1.25, joints: [9.1, 5.3], phase: 0 } },
-  { ids: 'wagon-dead', car: { id: 'home', len: 10.4, half: 1.25, offset: -13.25, bogies: 6.6, floor: 1.05, roof: 3.55 }, tint: [1, 1, 1], own: { back: false, lean: 0.030, hz: 0.72, joints: [12.7, 7.3], phase: 1.9 } },
-  { ids: 'wagon-dead', car: { id: 'shop', len: 10.4, half: 1.25, offset: -24.1, bogies: 6.6, floor: 1.05, roof: 3.55 }, tint: [0.74, 0.70, 0.70], own: { back: true, lean: -0.046, hz: 0.93, joints: [10.9, 6.1], phase: 4.4 } },
+  { ids: 'loco-dead', car: { id: 'loco', len: 7.6, half: 1.2, offset: -3.8, bogies: 3.2, floor: 1.05, roof: 3.45 }, tint: [2.6, 2.5, 2.4], own: { back: false, lean: 0, hz: 1.25, joints: [9.1, 5.3], phase: 0 } },
+  { ids: 'wagon-dead', car: { id: 'home', len: 10.4, half: 1.25, offset: -13.25, bogies: 6.6, floor: 1.05, roof: 3.55 }, tint: [2.2, 2.1, 2.0], own: { back: false, lean: 0.030, hz: 0.72, joints: [12.7, 7.3], phase: 1.9 } },
+  { ids: 'wagon-dead', car: { id: 'shop', len: 10.4, half: 1.25, offset: -24.1, bogies: 6.6, floor: 1.05, roof: 3.55 }, tint: [1.6, 1.45, 1.4], own: { back: true, lean: -0.046, hz: 0.93, joints: [10.9, 6.1], phase: 4.4 } },
 ];
 /** Окна мёртвого вагона: места по длине и выбитые по бортам (x > 0 первым), сзади слева вместо окна дверь. Близнец OUT и WZ в assets/models/src/wagon-dead/car.py. */
 const WZ = [-3.5, -2.1, -0.7, 0.7, 2.1, 3.5], OUT: readonly (readonly number[])[] = [[0.7, 3.5], [-3.5, -0.7, 2.1]], DOOR_AT = -2.1;
@@ -75,7 +76,7 @@ if ( vPane.z > - 0.5 ) {
 }
 float inner = step( - 1.5, vPane.z ) * step( vPane.z, - 0.5 );
 diffuseColor.rgb = mix( inner > 0.5 ? vec3( 0.002 ) : vec3( 0.006, 0.008, 0.009 ), diffuseColor.rgb, fogged );`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = inner > 0.5 ? 1.0 : mix( 0.07, roughness, fogged );');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = inner > 0.5 ? 1.0 : mix( 0.34, roughness, fogged );'); // чистое стекло тоже мутное: гладкое возвращало игроку его фонарь, и в мёртвой кабине горел огонёк
   };
   m.customProgramCacheKey = () => 'empty-glass'; return m;
 }
@@ -151,7 +152,7 @@ export class Empty implements MonsterView {
         if (Math.abs(lag) > SLACK) { const q = u - c.u; c.rel = rel - Math.sign(lag) * SLACK; if (q * lag > 0) { if (Math.abs(q) > KNOCK) hit = q; c.u = u + 0.22 * q; } }
       } else hit = -a * dt * 0.12;
       rel = c.rel; u = c.u;
-      const k = this.way * TAU, soft = i ? 0.038 : 0.009, want = o.lean + soft * v * (Math.sin(k / o.joints[0] + o.phase) + 0.6 * Math.sin(k / o.joints[1] + o.phase * 1.7)), w = o.hz * TAU, z = w * 1.9;
+      const k = this.way * TAU, soft = i ? 0.030 : 0.008, want = o.lean + soft * v * (Math.sin(k / o.joints[0] + o.phase) + 0.6 * Math.sin(k / o.joints[1] + o.phase * 1.7)), w = o.hz * TAU, z = w * 1.9;
       const ra = w * w * (want - c.roll) - 0.36 * w * c.rollV; c.rollV += ra * dt + hit * 0.05 * (i % 2 ? 1 : -1); c.roll += c.rollV * dt;
       c.nodV += (z * z * (0.005 * v * Math.sin(k / 4.1 + o.phase * 2.3) - c.nod) - 0.30 * z * c.nodV) * dt - hit * 0.16; c.nod += c.nodV * dt;
       // Встречный воздух прижимает дверь, а у вагона задом наперёд распахивает.

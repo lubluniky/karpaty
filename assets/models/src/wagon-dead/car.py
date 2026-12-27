@@ -61,11 +61,11 @@ def sheet(M, at, ax, wide, L, bend, a0, mat="rust", n=7):
     """Лист, который ветер отогнул от крыши. at — точка корня, ax — ('x', знак) или ('z', знак): куда лист лежал. wide — (от, до) вдоль другой оси. Угол у одного края закручен круче."""
     n = (n, 5, 4)[K.q]; m = (4, 3, 2)[K.q]; u = np.linspace(0, 1, n); v = np.linspace(0, 1, m); P = np.zeros((n, m, 3)); t, sg = ax
     for j, q in enumerate(v):
-        b = bend * (.72 + .56 * q); a = a0 + b * u; dx = np.r_[0, np.cumsum((np.cos(a[1:]) + np.cos(a[:-1])) / 2)] * L / (n - 1); dy = np.r_[0, np.cumsum((np.sin(a[1:]) + np.sin(a[:-1])) / 2)] * L / (n - 1); c = wide[0] + q * (wide[1] - wide[0])
+        b = bend * (.72 + .56 * q); a = a0 + b * u; l = L * (1 + .16 * wob(q * 5 + L, 3)); dx = np.r_[0, np.cumsum((np.cos(a[1:]) + np.cos(a[:-1])) / 2)] * l / (n - 1); dy = np.r_[0, np.cumsum((np.sin(a[1:]) + np.sin(a[:-1])) / 2)] * l / (n - 1); c = wide[0] + q * (wide[1] - wide[0]); dy = dy + .05 * wob(q * 3 + L, 9) * u
         for i in range(n): P[i, j] = (at[0] + sg * dx[i], at[1] + dy[i], c) if t == "x" else (c, float(roof_y(c)) + at[1] + dy[i], at[2] + sg * dx[i])
-    UV = np.stack(np.meshgrid(u * L, v * (wide[1] - wide[0]), indexing="ij"), -1); C = 1 - .25 * np.outer(u, np.ones(m)); M.hue = TIN; M.grid(P, UV, mat, C=C); Q = P + (0, -.006, 0); M.grid(Q, UV, mat, C=C * .7, flip=True); M.hue = (1, 1, 1)
+    UV = np.stack(np.meshgrid(u * L, v * (wide[1] - wide[0]), indexing="ij"), -1); C = 1 - .25 * np.outer(u, np.ones(m)); up = sg * (wide[1] - wide[0]) * (-1 if t == "x" else 1) > 0; M.hue = TIN; M.grid(P, UV, mat, C=C, flip=not up); Q = P + (0, -.006, 0); M.grid(Q, UV, mat, C=C * .7, flip=up); M.hue = (1, 1, 1)
 def roof(M):
-    zs = sorted({-ZE - .02, ZE + .02, *(min(q, ZE + .02) for h in ROOF for q in h[:2]), *((np.arange(-4.6, 5, .8)) if K.q < 2 else (-2.0, -.7, .4))}); nx = (15, 9, 7)[K.q]
+    zs = sorted({-ZE - .02, ZE + .02, *(min(q, ZE + .02) for h in ROOF for q in h[:2]), *(q for q in (np.arange(-4.6, 5, .8) if K.q < 2 else (-2.0, -.7, .4)) if all(abs(q - v) > .3 for h in ROOF for v in h[:2]))}); nx = (15, 9, 7)[K.q]
     for z0, z1 in zip(zs, zs[1:]):
         h = [q for q in ROOF if q[0] - .01 <= z0 and z1 <= min(q[1], ZE + .02) + .01]; e = [-1.42, *(v for q in h for v in q[2:]), 1.42]
         for a, b in zip(e[::2], e[1::2]):
@@ -83,7 +83,7 @@ def roof(M):
     for i, c in enumerate(np.arange(-4.4, 4.6, .98)):            # мостки: половины досок нет
         for k in (-1, 0, 1):
             if (i * 3 + k) % 5 not in (1, 3) and K.q < 2: big(M, (k * .17, t + .05 + .015 * wob(i + k), c), (.15, .028, .97), "planks", "z", (.42, .39, .36), r=(.02 * wob(i, k), .03 * wob(k, i), 0))
-    sheet(M, (.24, float(roof_y(.24)) + .01, 0), ("x", 1), (.95, 1.95), 1.0, 1.55, .35); sheet(M, (0, .01, 4.45), ("z", 1), (-.38, -1.24), 1.05, 1.25, .30); sheet(M, (-.36, float(roof_y(.36)) + .01, 0), ("x", -1), (-3.62, -2.95), .72, 1.7, .25)
+    sheet(M, (.24, float(roof_y(.24)) + .01, 0), ("x", 1), (.95, 2.22), 1.08, .62, .16); sheet(M, (0, .01, 4.45), ("z", 1), (-.34, -1.30), 1.0, .78, .24); sheet(M, (-.36, float(roof_y(.36)) + .01, 0), ("x", -1), (-3.66, -2.80), .80, .55, .02)
     M.hue = (.5, .42, .36); y = float(roof_y(.8)); Mesh.tube(M, [(.80, y - .05, 3.8), (.80, y + .30, 3.8), (.90, y + .44, 3.72), (1.20, y + .50, 3.52)], .062, "rust", (10, 6, 4)[K.q]); M.hue = (1, 1, 1)
 def ends(M):
     for s in (1, -1): ext.end(M, s)

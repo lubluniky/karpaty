@@ -2,7 +2,7 @@
  "id": "wagon-dead",
  "layers": "train",
  "tris": {
-  "static": 10244,
+  "static": 9876,
   "mv.door": 696,
   "mv.trucks": 784,
   "mv.wheel_1": 468,
@@ -10,7 +10,35 @@
   "mv.wheel_3": 468,
   "mv.wheel_4": 468
  },
- "lights": [],
+ "lights": [
+  {
+   "name": "sky.moon",
+   "pos": [
+    -7.0,
+    12.0,
+    5.0
+   ],
+   "w": 500.0
+  },
+  {
+   "name": "sky.wet-1",
+   "pos": [
+    -2.7,
+    0.12,
+    -0.0
+   ],
+   "w": 34.0
+  },
+  {
+   "name": "sky.wet1",
+   "pos": [
+    2.7,
+    0.12,
+    -0.0
+   ],
+   "w": 34.0
+  }
+ ],
  "mv": {
   "wheel_1": {
    "wheel": 0.3
@@ -30,7 +58,13 @@
    "to": -1.95
   }
  },
+ "scale": [
+  0.0001,
+  0.8691,
+  0.0001
+ ],
  "bytes": {
-  ".glb": 229020
+  ".glb": 223760,
+  "-lm.ktx2": 193091
  }
 }
