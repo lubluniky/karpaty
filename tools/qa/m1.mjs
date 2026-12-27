@@ -102,7 +102,7 @@ try {
   // Пока ждём, не стоим столбом: кто подошёл на удар, того бьём. Возвращает, сколько раз ударили.
   if (full) {
     await step('каждый взял свою половину билета и показал другому', async () => {
-      await walk(a, 0, 1.6, 0.2); await walk(b, 0, 1.0, 0.2); const [[x, kx], [y, ky]] = await Promise.all([press(a, 2, [-0.72, 1.67, 1.35], 'pick'), press(b, 2, [0.72, 1.67, 1.35], 'pick')]); await sleep(500);
+      await walk(a, -0.15, 0.8, 0.2); await walk(b, 0.15, 2.0, 0.2); const [[x, kx], [y, ky]] = await Promise.all([press(a, 2, [-0.62, 1.58, 1.15], 'pick'), press(b, 2, [0.62, 1.64, 1.7], 'pick')]); await sleep(500);
       const h = [await a.q('held'), await b.q('held')]; await both(async (u) => { const m = await u.q('mate'); await u.q('look', m.wx, (await u.q('me')).wy + 1.5, m.wz); }); await shots('1a-tickets');
       const ok = await quest('radio', 8000); return [x && y && !!ok, `${kx} и ${ky}, в руках «${h.join('» и «')}», дальше: ${await a.q('quests')}`];
     });
