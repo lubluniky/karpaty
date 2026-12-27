@@ -2,7 +2,7 @@
 Ноль — середина сруба, y=0 — земля у порога, дверь на +Z. python tools/places/hut.py [day] [night] [draft] [bake]"""
 import sys; sys.path[:0] = ["tools/places"]
 from lib import *
-start("hut", "ground"); FL = .32; HX, HZ = 2.2, 1.8; H = 2.35; TOP = FL + H; ri = .105; out = grime(0, .9, .5, .6); ins = grime(FL, .5, .35, 0); GREY = (.72, .69, .66)
+start("hut", "ground"); FL = .32; HX, HZ = 2.2, 1.8; H = 2.35; TOP = FL + H; ri = .105; out = grime(0, .9, .5, .6); ins = grime(FL, .5, .35, 0); GREY = (.72, .69, .66); mossy0 = grime(-.1, .5, .5, .7)
 # ---------- сруб ----------
 n = 12; P = H / n; DX0, DX1 = -1.55, -.70; WY0, WY1 = FL + .85, FL + 1.62                      # дверь в +Z слева; окна: +Z справа и −X
 def run(name, a, b, y, cuts, axis):
@@ -30,6 +30,9 @@ for x in (1, -1): log(f"sill{x}", (x * HX, FL - .045, -HZ - .2), (x * HX, FL - .
 for i in range(17): plank(f"fl{i}", (.235, .04, 3.6), (-2.0 + i * .25, FL - .02 + u(-.003, .003), 0), "floor", t=tuple(np.array((1, .95, .9)) * u(.85, 1.1)), f=None, bevel=.004)
 for z in (-1.1, 0, 1.1): plank(f"beam{z}", (4.5, .16, .14), (0, TOP - .10, z), "planks", t=(.55, .47, .40), bevel=.012)
 for i in range(16): plank(f"ce{i}", (.27, .025, 3.7), (-2.05 + i * .273, TOP - .005, 0), "planks", t=tuple(np.array((.62, .54, .46)) * u(.8, 1.15)))
+bl.box("sub", (2 * HX, .02, 2 * HZ), (0, FL - .06, 0), "planks", 0, tint=(.25, .22, .2))
+for s_ in (1, -1):
+    for y in (.02, .15): plank(f"skz{s_}{y}", (2 * HX + .1, .15, .03), (0, y, s_ * (HZ + .02)), "planks", t=tuple(np.array(GREY) * u(.6, .85)), f=mossy0); plank(f"skx{s_}{y}", (.03, .15, 2 * HZ + .1), (s_ * (HX + .02), y, 0), "planks", t=tuple(np.array(GREY) * u(.6, .85)), f=mossy0)
 # ---------- крыша: два ската, дранка заменена шифером и ржавой жестью ----------
 RH, EV, SLP = TOP + 1.45, 2.45, 34.; tn = math.tan(math.radians(SLP)); mossy = grime(-9, 1, 0, .8)
 for s in (1, -1):
@@ -70,14 +73,17 @@ def curtain(name, x0, x1, at, ax, gap):
     m = (x0 + x1) / 2
     for a, b, g in ((x0 - .10, m - gap / 2, 0), (m + gap / 2, x1 + .10, 1)):
         ph = u(0, 6); f = lambda i, j, a=a, b=b, ph=ph: ((a + (b - a) * i) + .02 * math.sin(i * 9 + ph) * (1 - j), WY1 + .10 - (WY1 - WY0 + .20) * (1 - j), at + (.028 * math.sin(i * 26 + ph) + .01 * math.sin(i * 61)) * (1.25 - .7 * j)); fn = f if ax == "z" else (lambda i, j, f=f: (f(i, j)[2], f(i, j)[1], f(i, j)[0]))
-        o = bl.sheet(f"{name}{g}", fn, 26, 5, "cloth", tint=(1.25, 1.15, .98)); bl.paint(o, var=.05, seed=1)
+        o = bl.sheet(f"{name}{g}", fn, 26, 5, "cloth", .004, tint=(1.25, 1.15, .98)); bl.paint(o, var=.05, seed=1)
     p = [(x0 - .16, WY1 + .12, at), (x1 + .16, WY1 + .115, at)]; bl.pipe(name + "rod", p if ax == "z" else [(q[2], q[1], q[0]) for q in p], .008, "brass", n=6)
 curtain("cur", .45, 1.35, HZ - .17, "z", .07); curtain("cux", -.45, .40, -HX + .17, "x", .02)
 # ---------- печь: кирпичная, побеленная, с плитой ----------
 sx, sz = 1.52, -1.10; bl.box("st.body", (1.10, .86, 1.10), (sx, FL + .43, sz), "peeled", .025, seg=2, tint=(.92, 1.10, 1.10)); bl.box("st.base", (1.18, .12, 1.18), (sx, FL + .06, sz), "brick", .015, tint=(.85, .8, .8)); bl.box("st.col", (.56, H - .86, .60), (sx + .25, FL + .86 + (H - .86) / 2, sz - .24), "peeled", .02, seg=2, tint=(.88, 1.05, 1.05)); bl.box("st.top", (.62, .02, .92), (sx - .24, FL + .87, sz), "iron", .005, tint=(.5, .5, .5))
 for z in (-.2, .2): bl.lathe(f"st.ring{z}", [(0, .014), (.05, .014), (.052, .008), (.095, .008), (.097, .014), (.13, .014), (.135, 0)], (sx - .24, FL + .88, sz + z), "iron", n=20, tint=(.45, .45, .45))
 fx = sx - .555; bl.box("st.fr", (.02, .30, .34), (fx, FL + .52, sz + .12), "iron", .004, tint=(.55, .5, .48)); bl.box("st.door", (.018, .22, .25), (fx - .055, FL + .52, sz - .02), "iron", .006, (0, 38, 0), tint=(.5, .47, .45)); bl.box("st.hole", (.005, .20, .23), (fx - .012, FL + .52, sz + .12), "coal", 0, tint=(.3, .3, .3)); bl.box("st.ash", (.02, .12, .24), (fx, FL + .24, sz + .12), "iron", .004, tint=(.5, .48, .45))
-for i in range(9): bl.obj(f"glow.ember{i}", (lambda b: (bmesh.ops.create_icosphere(b, subdivisions=1, radius=u(.012, .026)), b)[1])(bmesh.new()), bl.emissive("glow"), (fx - .022, FL + .44 + u(0, .03), sz + .12 + u(-.09, .09)))
+for i in range(26):
+    q = R.random(); b_ = bmesh.new(); bmesh.ops.create_icosphere(b_, subdivisions=1, radius=u(.007, .017))
+    for v in b_.verts: v.co *= u(.7, 1.25)
+    o = bl.obj(f"glow.ember{i}", b_, bl.emissive("glow"), (fx - .012 - u(0, .02), FL + .428 + u(0, .035) * (1 - q * .5), sz + .12 + u(-.10, .10))); bl.paint(o, var=0, fn=lambda p, n, q=q: np.tile(np.array((.12 + .30 * q, .008 + .05 * q * q, .002)), (len(p), 1)))
 bl.lathe("kettle", [(0, 0), (.10, 0), (.118, .02), (.125, .07), (.105, .13), (.06, .16), (.055, .17), (.02, .18), (.018, .195), (.026, .21), (0, .222)], (sx - .26, FL + .89, sz - .2), "iron", n=22, tint=(.7, .72, .75)); bl.pipe("kettle.s", [(sx - .37, FL + .94, sz - .17), (sx - .44, FL + 1.0, sz - .15), (sx - .47, FL + 1.06, sz - .14)], .014, "iron", taper=.6, n=7); bl.pipe("kettle.h", [(sx - .26 + .11 * math.cos(a), FL + 1.02 + .13 * math.sin(a), sz - .2) for a in np.linspace(.1, 3.04, 9)], .006, "iron", raw=True, n=5)
 bl.box("tinfl", (.62, .004, .55), (fx - .36, FL + .003, sz + .10), "rust", 0, tint=(.8, .75, .7))
 for i in range(7): a = (fx - .30 + u(-.03, .03), FL + .05 + (i // 4) * .085, sz + .62 + (i % 4) * .095 + (i // 4) * .045); log(f"split{i}", a, (a[0] + .36, a[1] + u(-.01, .01), a[2] + u(-.02, .02)), .044, "bark" if i % 3 else "log", n=6, seg=1, rough=.12, t=(.95, .9, .85))
@@ -90,16 +96,21 @@ for x in (-2.02, -1.18): plank(f"bd.s{x}", (.03, .16, 1.42 + .0), (x, BY - .10, 
 for z in (-1.68, -.27):
     plank(f"bd.e{z}", (.88, .30 if z > -1 else .52, .035), (-1.60, BY + (.0 if z > -1 else .10), z), "planks", t=(.75, .62, .50), bevel=.008)
     for x in (-2.02, -1.18): plank(f"bd.l{x}{z}", (.06, BY - FL + (.18 if z > -1 else .38), .06), (x, FL + (BY - FL + (.18 if z > -1 else .38)) / 2, z), "planks", t=(.7, .58, .47), grain="y", bevel=.008)
+def up(o):
+    """Мягкий лист лежит лицом вверх, как бы его ни построили."""
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    if sum(f.normal.z * f.calc_area() for f in bm.faces) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    bm.to_mesh(o.data); bm.free(); return o
 def soft(name, x0, x1, z0, z1, y, h, layer, t, bump=.02, nx=16, nz=22, over=0.):
     s = R.random() * 50
     def f(a, b):
         x, z = x0 + (x1 - x0) * a, z0 + (z1 - z0) * b; e = min(1, min(a, 1 - a) * 7) ** .5 * min(1, min(b, 1 - b) * 9) ** .5; fall = over * max(0, (a - .82) / .18) ** 1.3; return (x - fall * .25 * (x1 - x0) * .4, y + h * e + bump * noise.noise(Vector((x * 7, z * 7, s))) + bump * .5 * noise.noise(Vector((x * 19, z * 15, s))) - fall, z)
-    return bl.sheet(name, f, nx, nz, layer, tint=t)
+    return up(bl.sheet(name, f, nx, nz, layer, tint=t))
 soft("mattr", -2.0, -1.2, -1.65, -.30, BY - .02, .12, "cloth", (1.35, 1.3, 1.15)); soft("pillow", -1.95, -1.28, -1.64, -1.30, BY + .08, .11, "cloth", (1.6, 1.55, 1.42), .012, 12, 9)
 soft("blank", -2.02, -1.60, -1.22, -.28, BY + .10, .035, "leather" if False else "cloth", (.36, .24, .19), .022, 14, 24)     # лежит у стены
 def flap(a, b):                                                                    # откинутый край, валиком через середину койки
     z = -1.24 + .96 * b; t = a * math.pi * 1.25; r = .075 + .015 * math.sin(b * 7); return (-1.62 - r * math.cos(t) * 1.7 + .03 * math.sin(b * 5), BY + .165 + r * math.sin(t) * .9 + .008 * noise.noise(Vector((a * 9, b * 14, 3))), z + .015 * math.sin(a * 6))
-bl.sheet("blank2", flap, 14, 22, "cloth", tint=(.42, .28, .22))
+bl.sheet("blank2", flap, 14, 22, "cloth", .012, tint=(.42, .28, .22))
 # ---------- стол у окна: тетрадь, лампа, очки, кружка ----------
 tx, tz = .86, 1.10; TY = FL + .76
 for i in range(5): plank(f"tb{i}", (1.05, .032, .125), (tx, TY - .016, tz - .26 + i * .128), "floor", t=(.95, .82, .68), bevel=.006, wear=.002)
@@ -158,8 +169,9 @@ def fence(x0, z0, x1, z1, gone=()):
 fence(-6.2, 4.4, -2.3, 4.6, (14, 15)); fence(-.7, 4.6, 5.6, 4.3, (22,)); fence(-6.2, -1.6, -6.2, 4.3)
 for i in range(18): moss(f"moss.g{i}", R.choice(((u(-2.4, 2.4), u(.0, .06), -HZ - .14), (-HX - .15, u(0, .06), u(-1.8, 1.8)), (u(1.4, 5), .0, u(1.9, 2.4)))), u(.05, .13), .45, t=(.7, .78, .5))
 # ---------- свет ----------
-lamp("oil", (L_[0], L_[1] + .175, L_[2]), 26, 5.5, r=.02); META["lamps"][-1]["kind"] = "oil"; bl.lamp("fire.stove", (fx - .10, FL + .50, sz + .12), 5, .05); META["rooms"] = [dict(min=[-HX + .1, FL - .05, -HZ + .1], max=[HX - .1, TOP, HZ - .1], power=.35)]; META["wet"] = .25
-DENS.update({"log": .75, "caulk": .15, "stone": .25, "r1": .3, "r-1": .3, "raf": .25, "moss": .2, "ridge": .2, "gab": .3, "chim": .3, "tin": .5, "por": .4, "wd": .3, "ws": .3, "wl": .35, "fp": .15, "fr": .6, "pk": .2, "block": .4, "text": 2.2, "fl": 1.2, "ce": .8, "tb": 1.6, "st.": 1.2, "bk": 1.5, "mattr": 1.1, "pillow": 1.4, "blank": 1.4, "cur": 1.4, "cux": 1.2, "peg": .4, "jar": .8, "kettle": .8, "lp": .9})
+lamp("oil", (L_[0], L_[1] + .175, L_[2]), 44, 5.5, r=.02); META["lamps"][-1]["kind"] = "oil"; bl.lamp("fire.stove", (fx - .12, FL + .50, sz + .12), 22, .05); bl.lamp("fire.top", (sx - .24, FL + .97, sz + .2), 3, .03)
+for nm, at, lk, w in (("z", (.9, (WY0 + WY1) / 2, HZ - .03), (.9, (WY0 + WY1) / 2, 0), 5), ("x", (-HX + .03, (WY0 + WY1) / 2, 0), (0, (WY0 + WY1) / 2, 0), 1.5)): bl.area(f"lamp.cur{nm}", at, lk, (.85, .75), w, (1, .58, .27)); META["rooms"] = [dict(min=[-HX + .1, FL - .05, -HZ + .1], max=[HX - .1, TOP, HZ - .1], power=.35)]; META["wet"] = .25
+DENS.update({"log": .75, "caulk": .15, "stone": .25, "r1": .3, "r-1": .3, "raf": .25, "moss": .2, "ridge": .2, "gab": .3, "chim": .3, "tin": .5, "por": .4, "wd": .3, "ws": .3, "wl": .35, "fp": .15, "fr": .6, "pk": .2, "block": .4, "text": 2.2, "fl": 1.2, "ce": .8, "tb": 1.6, "st.": 1.2, "bk": 1.5, "mattr": 1.1, "pillow": 1.4, "blank": 1.4, "cur": 1.4, "cux": 1.2, "sk": .3, "sub": .1, "peg": .4, "jar": .8, "kettle": .8, "lp": .9})
 for o in list(bpy.data.objects):
     if o.name.startswith("fl"): hide(o, (0, -1, 0))
     elif o.name.startswith("ce"): hide(o, (0, 1, 0))
