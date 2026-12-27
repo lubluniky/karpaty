@@ -1373,3 +1373,93 @@ func TestPlanksInHand(t *testing.T) {
 		}
 	}
 }
+
+// What is said to a train that stands is not said to one that goes: not from the queue, nor to who asks.
+func TestNoStopWordsOnTheWay(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	for c.g.Now < 10 {
+		c.tick(t, nil)
+	}
+	r, a := c.r, &c.r.s.Air
+	for _, w := range []struct {
+		id   string
+		step int
+	}{{"ride", 0}, {"go_on", 1}} {
+		i := r.ch.quest(w.id)
+		for j := range r.s.Quests {
+			r.s.Quests[j] = questState{On: j <= i, Done: j < i}
+		}
+		q, s := &r.ch.Quests[i], &r.s.Quests[i]
+		s.Step = w.step
+		for _, going := range []bool{false, true} {
+			for _, how := range []string{"remind", "long_stop", "ask"} {
+				clear(a.Said)
+				a.Said["answer"], a.Said["asked"] = -99, -99
+				a.Queue, a.Free, r.worked, r.talker.last, r.s.Engine.V = nil, 0, -99, nil, 0
+				switch how {
+				case "remind":
+					s.Told, s.Idle, s.Near = 0, helpAt, 0.01
+					r.stuck(q, s)
+				case "long_stop":
+					r.vira("long_stop", nil)
+				}
+				if going {
+					r.s.Engine.V = 5
+				}
+				if how == "ask" {
+					r.vira("answer", nil)
+				}
+				if len(a.Queue) != 1 {
+					t.Fatalf("%s, %s: %+v", w.id, how, a.Queue)
+				}
+				a.Free = r.g.Now - 5
+				r.speak(false)
+				key := ""
+				if l := r.talker.last; len(l) > 0 {
+					key = l[0].key
+				}
+				stands := strings.HasPrefix(key, "vira.help.") || strings.HasPrefix(key, "vira.long_stop")
+				if stands == going || how == "ask" && key == "" {
+					t.Errorf("%s, %s, going %v: %q", w.id, how, going, key)
+				}
+			}
+		}
+	}
+}
+
+// The rule of the night is told when they first see who comes, not after they have left; who left
+// before that hears it on the way, and nobody hears it twice.
+func TestRuleComesFirst(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	when := map[string]float64{}
+	n := map[string]int{}
+	left := 0.0
+	for c.g.Now < 900 && !c.r.s.Fired["stop:fallen"] {
+		c.tick(t, nil)
+		for _, l := range c.r.talker.last {
+			if when[l.key] == 0 {
+				when[l.key] = l.at
+			}
+		}
+		if left == 0 && c.r.s.Fired["depart"] {
+			left = c.g.Now
+		}
+	}
+	for _, l := range c.r.talker.last {
+		n[l.key]++
+	}
+	t.Logf("queue %.0f, rule %.0f %.0f, left %.0f, red %.0f", when["scene.ch1.queue.4"], when["scene.ch1.go.2"], when["scene.ch1.go.3"], left, when["scene.ch1.red.1"])
+	if n["scene.ch1.go.2"] != 1 || n["scene.ch1.go.3"] != 1 || n["scene.ch1.red.1"] != 1 {
+		t.Errorf("said %d, %d and %d times", n["scene.ch1.go.2"], n["scene.ch1.go.3"], n["scene.ch1.red.1"])
+	}
+	if d := when["scene.ch1.go.1"] - left; d < 0 || d > 6 {
+		t.Errorf("they left, and Vira is glad %.0f s later", d)
+	}
+	c.r.s.Engine.S = 329
+	if c.r.past("ride:330") || !c.r.past("ride:320") || c.r.past("") {
+		t.Error("the words for the signal do not end at the signal")
+	}
+	if c.r.s.Fired["after:rule"] && when["scene.ch1.go.3"] > left {
+		t.Error("the rule is told after they left")
+	}
+}
