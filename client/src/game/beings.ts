@@ -19,7 +19,7 @@ export interface Seen {
   root: Object3D | null; actor: ActorView | null; partner: PartnerView | null; prop: PropView | null; lamp: Lamp | null; lampNo: number;
   frame: number; /** место в мире: подошвы или середина вещи */ x: number; y: number; z: number;
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
-  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; /** Для лежачего: где был в прошлом кадре и лёг ли уже. */ lx: number; lz: number; lies: boolean; d2: number; /** насколько рисунок сдвинут от места по правилам, метры мира: вплотную к глазам никого не рисуем */ sx: number; sz: number; apart: Apart | null; near?: boolean; head: (Object3D | undefined)[] | null; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
+  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; /** Для лежачего: где был в прошлом кадре и лёг ли уже. */ lx: number; lz: number; lies: boolean; d2: number; /** насколько рисунок сдвинут от места по правилам, метры мира: вплотную к глазам никого не рисуем */ sx: number; sz: number; apart: Apart | null; near?: boolean; /** куда повёрнут рисунок: убитый падает, как стоял */ face?: number; head: (Object3D | undefined)[] | null; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
 }
 const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки входит 60 поленьев: 6 мест по 10
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
@@ -118,7 +118,8 @@ export class Beings {
       else if (v.name === 'door' && e.state !== v.state) { v.state = e.state; const q = car(e.frame)?.doors?.find((k) => Math.abs(k.x - e.x) < 0.7 && Math.abs(k.z - e.z) < 0.7); this.roll.view.setDoor(e.frame - 1, q?.id ?? (e.z > 0 ? 'front' : 'back'), e.state & 2 ? 1 : 0); }
     }
     for (let i = this.gone.length - 1; i >= 0; i--) {
-      const v = this.gone[i]!; v.leaving -= dt; if (v.kind === Kind.monster && v.actor) { const m = v.actor as MonsterView, k = 1 - Math.max(0, v.leaving) / MELT; if (m.setDissolve) m.setDissolve(k); else v.root!.scale.set(1 - k * 0.6, Math.max(0.02, 1 - k), 1 - k * 0.6); m.update(dt, 1); } if (v.kind === Kind.item && v.root) v.root.scale.setScalar(Math.max(0.01, v.leaving / LEAVE)); v.lamp?.update(dt);
+      const v = this.gone[i]!; v.leaving -= dt; if (v.kind === Kind.monster && v.actor) { const m = v.actor as MonsterView, k = 1 - Math.max(0, v.leaving) / MELT, e = v.e, q = v.root!, g = e.frame ? this.roll.groups[e.frame] : undefined; if (g) { this.p.set(e.x, e.y, e.z).applyMatrix4(g.matrix); v.x = this.p.x; v.y = this.p.y; v.z = this.p.z; q.position.set(e.x, e.y, e.z); } else q.position.set(v.x, v.y, v.z); q.rotation.y = e.yaw; this.keepOff(v, q, g, h, world, dt); // и в тающего не войти: изнутри видны одни клочья
+        if (m.setDissolve) m.setDissolve(k); else v.root!.scale.set(1 - k * 0.6, Math.max(0.02, 1 - k), 1 - k * 0.6); m.update(dt, 1); if (v.near) this.keepFace(v, g); } if (v.kind === Kind.item && v.root) v.root.scale.setScalar(Math.max(0.01, v.leaving / LEAVE)); v.lamp?.update(dt);
       if (v.leaving <= 0) { this.gone[i] = this.gone[this.gone.length - 1]!; this.gone.pop(); this.drop(v); }
     }
     this.threat = Math.sqrt(threat);
@@ -126,7 +127,7 @@ export class Beings {
   /** Никто не рисуется вплотную к глазам. Где он стоит по правилам, не меняется: v.x, v.z прежние. */
   private keepOff(v: Seen, r: Object3D, g: Object3D | undefined, h: Hero, world: World, dt: number): void {
     const e = v.e, a = e.anim & 127, cam = this.engine.camera.position, dx = v.x - cam.x, dz = v.z - cam.z;
-    v.near = false; const q = v.apart; r.rotation.x = a === Anim.die && q ? r.rotation.x * (1 - ease(6, dt)) : 0; if (a === Anim.die && q) { r.position.x += q.x; r.position.z += q.z; return; } // падает там, где его ударили
+    v.near = false; const q = v.apart; r.rotation.x = a === Anim.die && q ? r.rotation.x * (1 - ease(6, dt)) : 0; if (a === Anim.die && q) { r.position.x += q.x; r.position.z += q.z; if (v.face !== undefined) r.rotation.y = v.face; v.near = dx * dx + dz * dz < 4; this.f = e.frame; this.w = world; this.y = v.y; return; } // падает там, где его ударили
     const off = dx * dx + dz * dz > 9 || (h.frame === 0) !== (e.frame === 0) || Math.abs(v.y - h.at.y) > 1.6 || v.name === 'deadtrain'
       || (v.partner ? (e.state & 2) !== 0 || a === Anim.sit || a === Anim.down : a === Anim.die || (v.name === 'passenger' && (e.state & BEYOND) !== 0));
     if (off) { if (q) { q.reset(); v.sx = v.sz = 0; } return; }
@@ -134,8 +135,8 @@ export class Beings {
     // Лицо и руки прошлого кадра: в выпаде они впереди подошв.
     const l = Math.hypot(x - ex, z - ez); let lean = 0; if (l < 2) { if (!v.head?.[0]) v.head = LIMBS.map((n) => r.getObjectByName(n)); if (l > 0.05) for (let i = 0; i < 3; i++) { const b = v.head[i]; if (!b) continue; p.setFromMatrixPosition(b.matrixWorld).applyMatrix4(this.inv.copy(r.matrixWorld).invert()); if (v.partner) p.applyAxisAngle(UP, e.yaw); lean = Math.max(lean, (v.partner ? (p.x * (ex - x) + p.z * (ez - z)) / l : p.z) - (i ? REACH : 0)); } } // чужого разворачиваем лицом, поэтому его выпад всегда к глазам
     v.near = l < 2.2; this.f = e.frame; this.w = world; this.y = v.y; s.update(dt, ex, ez, x, z, e.yaw, lean, this.slide);
-    r.position.x += s.x; r.position.z += s.z; const push = Math.hypot(s.x, s.z); if (push < 1e-4) { v.sx = v.sz = 0; return; }
-    if (!v.partner) r.rotation.y += turn(r.rotation.y, Math.atan2(ex - r.position.x, ez - r.position.z)) * smooth(0, 0.3, push);
+    r.position.x += s.x; r.position.z += s.z; const push = Math.hypot(s.x, s.z); v.face = undefined; if (push < 1e-4) { v.sx = v.sz = 0; return; }
+    if (!v.partner) v.face = r.rotation.y += turn(r.rotation.y, Math.atan2(ex - r.position.x, ez - r.position.z)) * smooth(0, 0.3, push);
     p.copy(r.position); if (g) p.applyMatrix4(g.matrix); v.sx = p.x - v.x; v.sz = p.z - v.z;
   }
   /** Поза этого кадра уже встала: лицо в выпаде упирается в FACE от глаз. Сначала шаг назад, сколько пускает стена, остаток — откинуть корпус. */
