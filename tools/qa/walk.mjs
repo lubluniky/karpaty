@@ -15,10 +15,10 @@ if (unknown.length) { console.error('нет точек:', unknown.join(', '), '\
 const names = Object.keys(all).filter((n) => !only || only.includes(n)), was = existsSync('docs/qa/walk.json') ? JSON.parse(readFileSync('docs/qa/walk.json', 'utf8'))[key] ?? {} : {};
 mkdirSync(`${out}/walk`, { recursive: true });
 
-const srv = await serve(), got = {}, bad = [], queue = [...names], spent = [];
+const srv = await serve(), got = {}, bad = [], queue = [...names], spent = [], missing = new Set();
 const one = async (b, n) => {
   const t = Date.now(), p = await openFrozen(b, srv.url, all[n], { size, dpr }), opened = Date.now();
-  try { await goto(p, all[n]); const s = await stats(p), png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); spent.push([n, opened - t, Date.now() - opened]); return { s, png, errors: [...new Set(p.errors)] }; } finally { await p.close(); }
+  try { await goto(p, all[n]); const s = await stats(p), png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); p.missing.forEach((f) => missing.add(f)); spent.push([n, opened - t, Date.now() - opened]); return { s, png, errors: [...new Set(p.errors)] }; } finally { await p.close(); }
 };
 await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, async () => {
   const b = await launch();
@@ -45,6 +45,7 @@ for (const n of shot) { const s = got[n]; console.log(`${n.padEnd(10)} вызо�
 const old = existsSync('docs/qa/walk.json') ? JSON.parse(readFileSync('docs/qa/walk.json', 'utf8')) : {};
 writeFileSync(`${out}/walk.json`, JSON.stringify({ ...old, [key]: only || page ? { ...was, ...got } : got }, null, 1).replace(/\n {3,}/g, ' ').replace(/\n {2}\}/g, ' }') + '\n');
 if (args.includes('--times')) for (const [n, a, c] of spent) console.log(`${n}: открытие ${a} мс, кадр ${c} мс`);
+if (missing.size) console.log(`вместо моделей заглушки: ${[...missing].join(', ')}`);
 console.log(`снято ${shot.length} из ${names.length} за ${((Date.now() - t0) / 1000).toFixed(0)} с, ${key}`);
 if (bad.length) { console.error(`\nБеды: ${bad.length}\n` + bad.sort().join('\n')); process.exit(1); }
 console.log('в потолках');

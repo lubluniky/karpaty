@@ -36,6 +36,7 @@ await Promise.all(names.map(async (name) => {
     report[name] = { minutes: last.min, heapPerMinute: heap, garbagePerFrame: garbage, top, rows };
     console.log(`${name}: ${last.min.toFixed(1)} мин игры, куча ${rows[0].heap.toFixed(1)} → ${last.heap.toFixed(1)} МБ, ${heap >= 0 ? '+' : ''}${heap.toFixed(2)} МБ/мин; геометрии ${first.geometries} → ${last.geometries}, текстуры ${first.textures} → ${last.textures}, программы ${rows[0].programs} → ${last.programs}, видеопамять ${first.vram.toFixed(1)} → ${last.vram.toFixed(1)} МБ, существа ${last.entities}`);
     console.log(`  мусор ${garbage} байт на кадр: ${top.map(([k, v]) => `${k} ${v}`).join('; ')}`);
+    if (p.missing.size) console.log(`  вместо моделей заглушки: ${p.missing.size}`);
     if (last.min < minutes) console.log(`  не успели: пройдено ${last.min.toFixed(1)} из ${minutes} мин`);
     if (tail.length < 3) bad.push(`${name}: замеров мало (${tail.length}), вывода нет`);
     else { if (heap > 0.5) bad.push(`${name}: куча растёт на ${heap.toFixed(2)} МБ в минуту игры`); for (const k of ['geometries', 'textures', 'vram']) { const g = slope(tail, k); if (g > (k === 'vram' ? 0.5 : 0.5) && last[k] > first[k]) bad.push(`${name}: ${k} растёт на ${g.toFixed(1)} в минуту`); } }
