@@ -13,7 +13,7 @@ L = {
  "planks":  dict(src="ph:weathered_planks", m=1.6, grain="v", tone=(.72, .7, (1, .98, .95)), rough=(1., 0), metal=0),
  "siding":  dict(src="ph:wood_peeling_paint_weathered", m=1.6, grain="u", tone=(.7, .8, (1, 1, 1)), rough=(1., 0), metal=0),
  "leather": dict(src="ph:brown_leather", m=.8, grain="", tone=(.62, .9, (1., .86, .78)), rough=(.85, 0), metal=0),
- "boiler":  dict(src="acg:Metal046B", m=1.0, grain="", tone=(.20, .3, (1, .97, .93)), rough=(1., .12), metal=.6),
+ "boiler":  dict(src="acg:Metal046B", m=1.0, grain="", tone=(.36, .35, (1, .97, .93)), rough=(.9, .16), metal=.3),      # закопчённая краска по железу: с metal=1 ночью просто чёрная дыра
  "paint": dict(src="ph:green_metal_rust", m=1.6, grain="", tone=(1.9, .22, (1, 1, 1)), rough=(1., 0), metal=.05),
  "rust": dict(src="ph:rust_coarse_01", m=1.0, grain="", tone=(.62, .8, (1, .96, .92)), rough=(1., .05), metal=.15),
  "iron": dict(src="acg:Metal021", m=.9, grain="", tone=(.55, .55, (1, .97, .93)), rough=(1., .05), metal=.8),
@@ -75,7 +75,7 @@ def arrays(s, out="assets/textures"):
     ns = SETS[s]; getall(ns); t = TMP + "/arr"; os.makedirs(t, exist_ok=True); os.makedirs(out, exist_ok=True); A, B = [], []; K, env = ktx()
     for n in ns:
         d = get(n); Image.open(d + "/color.jpg").convert("RGB").save(f"{t}/{n}-c.png"); nm = np.asarray(Image.open(d + "/normal.jpg"), np.uint8); r = np.asarray(Image.open(d + "/rough.jpg").convert("L")); m = np.asarray(Image.open(d + "/metal.jpg").convert("L")); Image.fromarray(np.dstack([nm[..., 0], nm[..., 1], r, m])).save(f"{t}/{n}-n.png"); A.append(f"{t}/{n}-c.png"); B.append(f"{t}/{n}-n.png")
-    job = [([K, "create", "--format", "R8G8B8_SRGB", "--layers", str(len(ns)), "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "200", "--threads", "16", *A, f"{out}/surf-{s}-color.ktx2"]), ([K, "create", "--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--layers", str(len(ns)), "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "1", "--uastc-rdo", "--uastc-rdo-l", "3", "--zstd", "18", "--threads", "16", *B, f"{out}/surf-{s}-nrm.ktx2"])]
+    job = [([K, "create", "--format", "R8G8B8_SRGB", "--layers", str(len(ns)), "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "200", "--threads", str(max(4, len(os.sched_getaffinity(0)))), *A, f"{out}/surf-{s}-color.ktx2"]), ([K, "create", "--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--layers", str(len(ns)), "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "1", "--uastc-rdo", "--uastc-rdo-l", "3", "--zstd", "18", "--threads", str(max(4, len(os.sched_getaffinity(0)))), *B, f"{out}/surf-{s}-nrm.ktx2"])]
     for r in ThreadPoolExecutor(2).map(lambda c: subprocess.run(c, env=env, capture_output=True, text=True), job): print(r.stdout[-300:], r.stderr[-600:])
     json.dump({"layers": ns, "metres": [L[n]["m"] for n in ns], "source": [L[n]["src"] for n in ns]}, open(f"{out}/surf-{s}.json", "w"), indent=1); print({f: round(os.path.getsize(f"{out}/{f}") / 1e6, 2) for f in os.listdir(out) if f.startswith("surf-" + s)})
 if __name__ == "__main__":
