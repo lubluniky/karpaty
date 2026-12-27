@@ -6,7 +6,8 @@
 | --- | --- | --- |
 | `client/src/engine` (кроме `post`, `mood`) | `forge/engine` | `createEngine(canvas, opts)` → `Engine`; `shared`, туман, лампы, запечённый свет, KTX2 |
 | `client/src/engine/{post,mood}`, `sandbox/k1*` | `forge/look` | плёнка, цвет, настроения; кадры K1 |
-| `client/src/world/{index,data,terrain,collide,track}.ts`, `tools/worldgen`, `assets/world` | `forge/land` | `loadWorld(глава)` → `World`, рельеф, путь, `nearestS(x, z)` |
+| `client/src/world/{index,data,terrain,collide,ground}.ts`, `tools/worldgen`, `assets/world` | `forge/land` | `loadWorld(глава)` → `World`, рельеф, путь, `nearestS(x, z)` |
+| `client/src/world/track`, `sandbox/track*` | `forge/track` | `createTrack(d)` → `Track`: рельсы, шпалы, насыпь; `stats` — свои вызовы и треугольники |
 | `client/src/world/flora` | `forge/flora` | ели, подлесок, камни; `setObject(i, state, hp)`, `hit(i)` |
 | `client/src/world/{sky,weather,air,glass}` | `forge/sky` | небо, луна, туман и лучи, дождь, стекло |
 | `client/src/ui`, `client/src/input`, `data/i18n/{uk,ru}/ui.json` | `forge/ui` | `createUi`, `createInput` |

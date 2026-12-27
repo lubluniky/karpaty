@@ -4,7 +4,7 @@ import type { Engine } from '../src/engine/types.ts';
 import { shared } from '../src/engine/shared.ts';
 import { fakeWorld, heightAt, railAt, type WorldData } from '../src/world/data.ts';
 import { createTerrain } from '../src/world/terrain.ts';
-import { createTrack } from '../src/world/track.ts';
+import { createTrack } from '../src/world/track/index.ts';
 import { readWorld } from '../src/world/index.ts';
 
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d), day = num('day', 0) > 0;
