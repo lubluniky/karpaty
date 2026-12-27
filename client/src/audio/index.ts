@@ -95,7 +95,7 @@ function variant(id: string, n: number, every = 1, at = 0): number {
 
 interface Shot { pos?: P3 | null; gain?: number; at?: number; rate?: number; bus?: Bus; beat?: number; dry?: boolean; buf?: Loaded; dur?: number; ref?: number; head?: boolean; pick?: number; name?: string }
 function shot(id: string, o: Shot = {}): number {
-  if (!ctx || !G) return 0;
+  if (!ctx || !G) return 0; if (asked > 1 && bank?.sounds['late.' + id]) id = 'late.' + id; // вне главы 1 группы ch1 в памяти нет, у этих звуков своя маленькая копия
   const c: Clip | undefined = bank?.sounds[id], pick = c?.rare && c.v && !o.buf ? o.pick ?? variant(id, c.v.length) : -1, key = pick < 0 ? c?.f ?? '' : `${id}.${pick}`, b = o.buf ?? files.get(key);
   if (!b || (!c && !o.buf)) {
     if (!c || !bank) return 0; if (pick < 0) { void load([bank.files[c.f]!.group]); return 0; }
@@ -214,14 +214,14 @@ function train(t: number, dt: number): void {
 let scatter = 0, stepAt = 0, tired = 0, puffAt = 0;
 function mood(t: number, dt: number): void {
   const out = 1 - now_.inside!, still = 1 - clamp(now_.ride! * 5), since = t - T.stopAt, d = now_.danger!, hush = 1 - 0.75 * soft((d - 0.35) / 0.5);
-  L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm! * (1 - now_.snow!)); L.roof.gain(now_.inside! * now_.storm! * (1 - now_.snow!) * (1 - now_.tunnel!) * (1 - 0.94 * now_.hush!)); L.viaduct.gain(now_.viaduct! * 0.9);
+  L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * (1 - now_.tunnel!) * (1 - now_.snow!) * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm! * (1 - now_.snow!)); L.roof.gain(now_.inside! * now_.storm! * (1 - now_.snow!) * (1 - now_.tunnel!) * (1 - 0.94 * now_.hush!)); L.viaduct.gain(now_.viaduct! * 0.9);
   L.rush.gain(out * Math.pow(now_.ride!, 1.5) * (1 - now_.cab! * 0.6) * TRIP).rate(0.85 + now_.ride! * 0.3);
   const mute = 1 - 0.97 * now_.hush!; L.dread.gain(soft((d - 0.15) / 0.7) * 0.9 * mute); L.heart.gain(soft((d - 0.6) / 0.35) * 0.9 * mute).rate(0.85 + clamp((d - 0.6) / 0.4) * 0.45);
-  if (still > 0.7 && since > 14 && d < 0.55) {
+  if (still > 0.7 && since > 14 && d < 0.55 && now_.tunnel! < 0.5 && now_.viaduct! < 0.5) {
     if (!scatter) scatter = t + rnd(3, 8);
     if (t > scatter) {
       scatter = t + rnd(7, 21); const a = rnd(0, Math.PI * 2), r = rnd(14, 48), q = Math.random(), p = { x: me.x + Math.sin(a) * r, y: me.y + rnd(-1, 3), z: me.z + Math.cos(a) * r };
-      shot(q < 0.4 ? 'forest.twig' : q < 0.7 ? 'forest.creak' : q < 0.84 ? 'forest.knock' : 'forest.owl', { pos: p, gain: rnd(0.6, 1), ref: 9 });
+      shot(q < 0.4 && now_.snow! < 0.5 ? 'forest.twig' : q < 0.7 ? 'forest.creak' : q < 0.84 ? 'forest.knock' : 'forest.owl', { pos: p, gain: rnd(0.6, 1), ref: 9 });
     }
   } else scatter = 0;
   tired = Math.max(0, tired - dt * 0.14);
@@ -294,7 +294,7 @@ async function load(groups: string[], withRare = filming || background): Promise
   }
 }
 // Нужны всегда; остальные группы живут в памяти только в своей главе.
-const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 1: ['ch1'], 2: ['ch2'], 3: ['ctl'], 4: ['empty', 'ch4'], 5: ['ch5'] };
+const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 1: ['ch1'], 2: ['ch2', 'late'], 3: ['ctl', 'ch3', 'late'], 4: ['empty', 'ch4', 'late'], 5: ['ch5', 'late'] };
 // Порядок предзагрузки первых 45 секунд главы 1 (по data/chapters/ch1.json и журналу прохода):
 // 1) theme.open.0, 2) steam.burst + metal.settle, 3) ch1 (часы, стук, пила), 4) первые реплики,
 // 5) tree.fall + лес + мигание лампы, 6) реплики 30–45 с, затем всё остальное.
@@ -350,7 +350,9 @@ async function preload(chapter: number): Promise<void> {
 let all: Promise<void> | null = null, themeId = 0, tune: { s: AudioBufferSourceNode; g: GainNode } | null = null;
 const wake = (): void => { if (ctx && !filming && ctx.state !== 'running' && !document.hidden) void ctx.resume().catch(() => undefined); };
 
-const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof', 'step_snow']);
+/** По чему идём сами вне поезда: доски, камень. Снег важнее. */
+let under = 'step_forest';
+const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof', 'step_snow', 'step_stone']);
 export const audio = {
   /** Зовётся из касания: до него Safari молчит. До первого кадра грузим только основные паки, редкие и реплики — после него. */
   unlock(): void {
@@ -372,6 +374,7 @@ export const audio = {
     const base = all ?? load(GROUPS, false);
     all = base.then(() => preload(asked));
   },
+  floor(name: string): void { under = name; },
   listener(x: number, y: number, z: number, yaw: number): void {
     if (!T.known) { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); if (want.ride! > 0.05 && d > 0.02 && d < 3) { T.dx += (dx / d - T.dx) * 0.1; T.dz += (dz / d - T.dz) * 0.1; const n = Math.hypot(T.dx, T.dz) || 1; T.dx /= n; T.dz /= n; } if (want.ride! > 0.05 || want.inside! > 0.5 || !T.seen) { T.x = x + T.dx * 9; T.y = y - 1.7; T.z = z + T.dz * 9; } }
     me.x = x; me.y = y; me.z = z; me.sin = Math.sin(yaw); me.cos = Math.cos(yaw); tick();
@@ -380,7 +383,7 @@ export const audio = {
   play(name: string, pos?: Vector3 | P3, volume = 1, close = false): void {
     if (!ctx || !bank) return; const t = ctx.currentTime;
     if (name === 'rail_joint') { joint(volume); return; } if (name === 'depart') { start(t); return; } if (name === 'arrive') { halt(t); return; }
-    if (now_.snow! > 0.5 && (name === 'step_forest' || name === 'step_gravel')) name = 'step_snow';
+    if (now_.snow! > 0.5 && (name === 'step_forest' || name === 'step_gravel')) name = 'step_snow'; if (!pos && name === 'step_forest') name = under;
     const say = name in bank.voice ? name : `${name}@0` in bank.voice ? `${name}@${Math.random() < 0.5 && `${name}@1` in bank.voice ? 1 : 0}` : '';
     if (say) { speak(say, pos ? { x: pos.x, y: pos.y, z: pos.z } : null); return; }
     if (DOORS.has(name)) opened = t + 1.5;
