@@ -62,12 +62,13 @@ test('ступени рядом важнее ели за ними', () => { asse
 test('рация: пока просит задание — «натиснути», потом «спитати Віру»', () => { const at = { frame: 1 }; assert.equal(key(look({ prop: 'radio' }, 1, [], { ...at, want: 'radio' })), 'act.radio'); assert.equal(key(look({ prop: 'radio' }, 1, [], at)), 'act.radio.ask'); });
 
 /** Дверь или ступени прямо по курсу и чужой рядом: что скажет кнопка и что уйдёт на сервер, если её нажать. foe — где стоит чужой относительно героя. */
-function fight(foe: { x: number; y: number; z: number; name?: string; anim?: number; frame?: number; state?: number } | null, o: { door?: boolean; step?: boolean; sit?: number; frame?: number; pitch?: number; chapter?: number; held?: string; dawn?: number; table?: boolean; /** упавший напарник, м перед героем */ fallen?: number; /** рычаг в полутора метрах */ prop?: string } = {}) {
+function fight(foe: { x: number; y: number; z: number; name?: string; anim?: number; frame?: number; state?: number } | null, o: { door?: boolean; step?: boolean; sit?: number; frame?: number; pitch?: number; chapter?: number; held?: string; dawn?: number; table?: boolean; /** упавший напарник, м перед героем */ fallen?: number; /** рычаг в полутора метрах */ prop?: string; /** окна вагона: место и State */ windows?: { x: number; z: number; state: number }[] } = {}) {
   const acts: number[] = [], aimed: number[] = [], hops: number[] = [], aims: number[] = [], frame = o.frame ?? (o.door ? 2 : 1), me = { state: 0, frame }, says: Say[] = [];
   const mk = (id: number, kind: number, name: string, p: { x: number; y: number; z: number }, anim = 0) => ({ id, kind, name, ...p, sx: 0, sz: 0, d2: p.x * p.x + p.z * p.z, anim, e: { frame, x: 0, y: 0, z: -4.3, state: 0, hp: 100, value: 0 } }) as unknown as Seen;
   const list: Seen[] = []; if (o.door) list.push(mk(5, Kind.prop, 'door', { x: 0, y: 0, z: 1.8 })); if (o.table) list.push(mk(6, Kind.prop, 'table5', { x: 0, y: 1.2, z: 1.2 })); const him = foe && mk(7, Kind.monster, foe.name ?? 'passenger', foe, foe.anim ?? 0); if (him) { list.push(him); Object.assign(him.e, { frame: foe!.frame ?? frame, state: foe!.state ?? 0 }); }
   if (o.prop) { const m = mk(8, Kind.prop, o.prop, { x: 0, y: 0, z: 1.5 }); m.e.state = 1; list.push(m); }
   if (o.fallen) { const m = mk(8, Kind.player, 'hero', { x: 0, y: 0, z: o.fallen }); m.e.state = 2; list.push(m); }
+  for (const w of o.windows ?? []) { const q = mk(20 + list.length, Kind.build, 'window', { x: 9, y: 0, z: 9 }); Object.assign(q.e, { frame, ...w }); list.push(q); } if (him && o.windows) Object.assign(him.e, { x: 1.55, z: 0.7 });
   const quests = [{ id: 'x', done: false }];
   const net = { act: (a: { do: number; id?: number }) => { acts.push(a.do); if (a.do === Do.attack && a.id) aimed.push(a.id); }, state: { chapter: o.chapter ?? 1, quests, me: 1, entities: new Map([[1, me]]), objects: new Map(), items: [o.held ?? ''], recipes: [], train: { throttle: 0, brake: 0 }, self: { held: 0, slots: [] } } } as unknown as Net;
   const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: () => false, body: (v: Seen, _: number, out: Vector3) => out.set(v.x, v.y, v.z), dawn: o.dawn ?? -1, paper: (o.dawn ?? -1) > 0 && !(o.held ?? '').startsWith('ticket') } as unknown as Beings, want = { gather: false, has: () => false } as unknown as Want;
@@ -184,6 +185,11 @@ test('«Зійти» в бою на ходу не встаёт на место �
 });
 test('пустые руки у топки: спрашиваем сервер один раз за подход, ответ остаётся на кнопке', () => {
   const f = fight(null, { frame: 1, prop: 'firebox', pitch: -0.77 }), asked = () => f.acts.filter((d) => d === Do.stoke).length; assert.equal(key(f.run(0.3)), 'msg.need_wood'); f.run(3); assert.equal(asked(), 1); f.reach.refused('fail.fuel_mate'); assert.equal(key(f.run(0.2)), 'fail.fuel_mate'); f.run(9); assert.equal(asked(), 1);
+});
+test('за забитым окном «Удар» не горит, за соседним и за разбитым горит', () => {
+  const hit = (windows: { x: number; z: number; state: number }[], at: { frame?: number } = {}, frame = 2): boolean => key(fight({ x: 0, y: 0.2, z: 2, state: 8, frame: 2, ...at }, { frame, pitch: 0, windows }).run(0.1)) === 'act.attack';
+  assert.equal(hit([{ x: 1.2, z: 0.7, state: 8 }]), false, 'щит'); assert.equal(hit([{ x: 1.2, z: 0.7, state: 4 | 8 }]), false, 'щит на разбитом'); assert.equal(hit([{ x: 1.2, z: 0.7, state: 4 }]), true, 'разбито, щита нет');
+  assert.equal(hit([{ x: 1.2, z: 2.1, state: 8 }, { x: -1.2, z: 0.7, state: 8 }]), true, 'забиты соседнее и напротив'); assert.equal(hit([{ x: 1.2, z: 0.7, state: 8 }], {}, 0), true, 'снаружи щит не мешает');
 });
 /** Что говорит кнопка у разбитого окна в d метрах, когда взгляд отведён вбок на turn радиан. Взгляд в пол-окна, как у look(). */
 function pane(d: number, turn: number, bag: string[]): Say {

@@ -631,20 +631,22 @@ func TestCh5Aside(t *testing.T) {
 		t.Errorf("in the doorway he looks %.2f", m.Yaw)
 	}
 	walked, last := 0, float64(m.Yaw)
-	for f.c.s.Act == actHat {
+	for f.c.s.Act == actHat || f.c.s.Act == actCoat && f.c.s.T < 0.7 {
 		f.run(0.05)
-		if k := f.c.s.T - f.c.long(actHat) + 2; f.c.s.Act == actHat && k > 0.35 && k < 1.55 {
+		if f.c.s.Act == actCoat && m.Anim&127 == proto.AnimWalk {
+			t.Fatal("he turns with his legs still going")
+		}
+		if k := f.c.s.T - f.c.long(actHat) + 2; f.c.s.Act == actHat && k > 0.35 && k < 1.95 {
 			if walked++; off(yaw(d.Door.At, d.Door.Aside)) > 0.01 || m.Anim&127 != proto.AnimWalk {
 				t.Fatalf("%.2f s on his way he looks %.2f, anim %d", k, m.Yaw, m.Anim&127)
 			}
 		}
-		if step := off(last); step > 0.35 {
+		if step := off(last); step > 0.2 {
 			t.Errorf("turned %.2f at once at %.2f", step, f.c.s.T)
 		}
 		last = float64(m.Yaw)
 	}
-	f.run(0.1)
-	if walked < 20 || off(yaw(d.Door.Aside, d.Room.At)) > 0.01 || m.Anim&127 == proto.AnimWalk {
+	if walked < 28 || off(yaw(d.Door.Aside, d.Room.At)) > 0.01 || m.Anim&127 == proto.AnimWalk {
 		t.Errorf("%d ticks on his way, aside he looks %.2f, anim %d", walked, m.Yaw, m.Anim&127)
 	}
 }

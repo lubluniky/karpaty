@@ -43,7 +43,7 @@ const LEAN: Record<string, readonly [number, number]> = { ticket_wall: [1.3, -0.
 /** Люди главы 5: рядом с ними рука не ждёт драки. */
 const CALM: ReadonlySet<string> = new Set(['vira', 'loner']);
 /** State чужого, data/STATE.md: висит на вагоне снаружи; стоит на крыше. */
-const HANGS = 8, ONROOF = 16;
+const HANGS = 8, ONROOF = 16, /** State окна: забито щитом */ BOARDED = 8;
 const BARE = new Set(['firebox', 'throttle', 'brake', 'whistle']);
 /** Пока ждут ответа по рации, эти рычаги молчат: второй стоит рядом и видит не то. */
 const LEVERS: ReadonlySet<string> = new Set(['stoke', 'throttle', 'brake', 'whistle', 'fill', 'door']);
@@ -262,8 +262,12 @@ export class Reach {
   }
   /** Между нами нет стены вагона: те же правила, по которым сервер засчитывает удар (touchable). Плюс крыша: из-под неё до того, кто наверху, не достать. */
   private open(h: Hero, v: Seen): boolean {
-    const f = v.e.frame, s = v.e.state, c = car(h.frame); if (!c) return f === 0 || (s & HANGS) !== 0; if ((s & ONROOF) !== 0) return h.roof; if (f !== 0) return true;
+    const f = v.e.frame, s = v.e.state, c = car(h.frame); if (!c) return f === 0 || (s & HANGS) !== 0; if ((s & ONROOF) !== 0) return h.roof; if (f !== 0) return f !== h.frame || (s & HANGS) === 0 || !this.nailed(v.e);
     for (let i = 0; i < c.steps.length; i++) { const q = c.steps[i]!.to; if (Math.hypot(h.x - q[0], h.z - q[1]) < 1) return true; } return false;
+  }
+  /** Окно, за которым он висит, забито: щит держит и наш удар. */
+  private nailed(e: Seen['e']): boolean {
+    const l = this.beings.list; for (let i = 0; i < l.length; i++) { const q = l[i]!; if (q.name === 'window' && q.e.frame === e.frame && (q.e.state & BOARDED) !== 0 && q.e.x * e.x > 0 && Math.abs(q.e.z - e.z) < 0.5) return true; } return false;
   }
   private foe(eyes: Eyes, reach: number, cone: number, mortal = false): Seen | null {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list; let best: Seen | null = null, score = 1e9; if (this.net.state.chapter === PEACE) return null;
