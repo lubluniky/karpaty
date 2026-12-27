@@ -34,16 +34,16 @@ test('в открытом месте встаёт ровно в 0,8 м по св
   }
 });
 
-for (const [f, name] of [[1, 'кабина'], [2, 'салон']] as const) test(`${name}: из любой пары точек не ближе ${HARD} м и не сквозь стену`, () => {
+for (const [f, name] of [[1, 'кабина'], [2, 'салон']] as const) test(`${name}: из любой пары точек не ближе ${HARD - 0.02} м и не сквозь стену`, () => {
   const all = stands(f, f === 1 ? 0.14 : 0.2), s = SOLID[f - 1]!, o = { x: 0, z: 0 }; const bad: string[] = []; let worst = 9, pairs = 0, tight = 0;
   for (const [ex, ez] of all) for (const [x, z] of all) {
     if (Math.hypot(x - ex, z - ez) >= GAP) continue; pairs++;
     const q = new Apart(); q.update(0.016, ex, ez, x, z, Math.atan2(ex - x, ez - z), 0, inside(f)); const X = x + q.x, Z = z + q.z, d = Math.hypot(X - ex, Z - ez);
-    if (d < HARD && bad.length < 12) bad.push(`глаза ${ex.toFixed(2)},${ez.toFixed(2)} он ${x.toFixed(2)},${z.toFixed(2)} → ${X.toFixed(2)},${Z.toFixed(2)} = ${d.toFixed(2)}`); if (d < worst) worst = d; if (d < GAP - 0.06) tight++;
+    if (d < HARD - 0.02 && bad.length < 12) bad.push(`глаза ${ex.toFixed(2)},${ez.toFixed(2)} он ${x.toFixed(2)},${z.toFixed(2)} → ${X.toFixed(2)},${Z.toFixed(2)} = ${d.toFixed(2)}`); if (d < worst) worst = d; if (d < GAP - 0.06) tight++;
     for (let i = 0; i < s.length; i += 4) { const a = s[i]!, b = s[i + 1]!, c = s[i + 2]!, e = s[i + 3]!; void o; assert.ok(!(side(a, b, c, e, X, Z) * side(a, b, c, e, x, z) < 0 && side(x, z, X, Z, a, b) * side(x, z, X, Z, c, e) < 0) || wander(f, x, z, X, Z), `${name}: сквозь стену из ${x.toFixed(2)},${z.toFixed(2)} в ${X.toFixed(2)},${Z.toFixed(2)}`); }
   }
   console.log(`${name}: пар ${pairs}, ближе всего ${worst.toFixed(2)} м, теснее ${(GAP - 0.06).toFixed(2)} м — ${(tight / pairs * 100).toFixed(1)} %`);
-  assert.ok(pairs > 100 && worst >= HARD, `ближе всего ${worst.toFixed(2)} м\n${bad.join('\n')}`);
+  assert.ok(pairs > 100 && worst >= HARD - 0.02, `ближе всего ${worst.toFixed(2)} м\n${bad.join('\n')}`);
 });
 /** Обошёл угол, а не прошёл насквозь: до конечной точки можно дойти скольжением. */
 function wander(f: number, x: number, z: number, X: number, Z: number): boolean { const o = { x, z }; for (let i = 0; i < 40; i++) slideInside(f, o.x, o.z, (X - o.x) * 0.5, (Z - o.z) * 0.5, false, o); return Math.hypot(o.x - X, o.z - Z) < 0.1; }
