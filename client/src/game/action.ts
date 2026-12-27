@@ -11,7 +11,7 @@ import type { Eyes } from './camera.ts';
 import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, RECIPES } from './data.ts';
 import type { Hero } from './hero.ts';
 import { clamp, turn } from './math.ts';
-import { car, toLocal, toWorld, type Pose } from './train.ts';
+import { car, SCONCE, toLocal, toWorld, type Pose } from './train.ts';
 import { touch } from './touch.ts';
 import type { Want } from './want.ts';
 
