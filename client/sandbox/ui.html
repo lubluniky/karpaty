@@ -6,8 +6,8 @@
 <script type="module">
 // Песочница интерфейса: ?s=start|calm|bad &lang=uk|ru &name=… &hero=0|1 &input=touch|keys &notch=1
 import { createUi } from '../src/ui/index.ts';
+import { createInput } from '../src/input/index.ts';
 const q = new URLSearchParams(location.search), s = q.get('s') ?? 'start';
-document.documentElement.dataset.input = q.get('input') ?? 'touch';
 if (q.has('name') || q.has('hero')) localStorage.setItem('kin.me', JSON.stringify({ name: q.get('name') ?? '', hero: Number(q.get('hero') ?? 0) }));
 localStorage.setItem('kin.set', JSON.stringify({ lang: q.get('lang') ?? 'uk' }));
 if (q.has('notch')) { const r = document.getElementById('ui').style; setTimeout(() => { r.setProperty('--sl', '62px'); r.setProperty('--sr', '62px'); r.setProperty('--sb', '20px'); }); }
@@ -15,7 +15,8 @@ const ent = (id, x, z, state) => ({ id, kind: 1, type: 0, typeName: 'player', x,
 const bad = s === 'bad';
 const state = { link: 'open', reason: '', me: 1, chapter: 1, entities: new Map([[1, ent(1, 0, 0, 0)], [2, ent(2, 9, 12, bad ? 8 : 0)]]), objects: new Map(), world: {}, self: { hp: bad ? 24 : 100, hpMax: 100, stamina: bad ? 38 : 100, slots: [] }, quests: s === 'calm' ? [{ id: 'demo', step: 0, n: 3, need: 8, done: false }] : [], mates: [{ id: 1, name: 'Я', hero: 0, online: true }, { id: 2, name: q.get('mate') ?? 'Напарник', hero: 1, online: true }], types: [], items: [], recipes: [], ping: 9 };
 const ui = createUi(document.getElementById('ui'), { net: { state, act() {}, on: () => () => {} }, onStart() {}, onSettings() {}, onBuild() {} });
-globalThis.karpatyUi = { ui, state };
+const input = createInput(document.body); document.documentElement.dataset.input = q.get('input') ?? 'touch';
+globalThis.karpatyUi = { ui, state, input };
 if (s !== 'start') {
   document.getElementById('under').hidden = false; document.querySelector('.start').hidden = true; document.querySelector('.hud').hidden = false;
   if (s === 'calm') ui.action({ icon: 'chop', key: 'act.chop', progress: 0, danger: false });

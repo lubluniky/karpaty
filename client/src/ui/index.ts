@@ -6,7 +6,7 @@ import { createStart } from './start.ts';
 import { createHud } from './hud.ts';
 
 const KEY = 'kin.set';
-export const defaults: Settings = { lang: 'uk', quality: 'auto', sound: 0.9, music: 0.7, look: 1, fov: 70, bob: 0.6, leftHanded: false, shake: true };
+export const defaults: Settings = { lang: 'uk', quality: 'auto', sound: 0.9, music: 0.7, look: 1, fov: 70, bob: 0.6, brightness: 0.5, leftHanded: false, shake: true };
 export const createUi: CreateUi = (root, hooks) => {
   let settings: Settings = { ...defaults };
   try { settings = { ...defaults, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>) }; } catch { /* частный режим */ }
