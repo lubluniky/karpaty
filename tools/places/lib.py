@@ -104,25 +104,29 @@ def export(name, lm=1024, samples=192, gain=(1., 1., 1.), light=True, pads=(2, 1
     from PIL import Image; os.makedirs(OUT, exist_ok=True); ms = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("tmp.")]; G = {}
     for o in ms:
         k = "glow" if o.name.startswith("glow") else None; ly = str(o.data.materials[0].get("layer", "")) if len(o.data.materials) else ""
-        if not k: k = "text" if ly == "text" else "train" if ly in T else "world" if ly in W else None
+        if not k: k = "text" if ly == "text" else "train" if ly in T else "world" if ly in W else "glass" if ly == "glass" else None
         if not k: raise SystemExit(f"{o.name}: слой {ly}?")
         if k != "glow" and not o.data.uv_layers.get("UV0"): bl.boxuv(o)
         if not o.data.color_attributes.get("tint"): bl.paint(o, var=0)
         for l in [l for l in o.data.uv_layers if l.name != "UV0"]: o.data.uv_layers.remove(l)
         o.data.transform(Matrix.Translation(o.location)); o.location = (0, 0, 0); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); G.setdefault(k, []).append(o)
-    pre = [o for k, v in G.items() if k != "glow" for o in v]; bl.log("деталей", len(pre), "граней", sum(len(o.data.polygons) for o in pre))
+    pre = [o for k, v in G.items() if k not in ("glow", "glass") for o in v]; bl.log("деталей", len(pre), "граней", sum(len(o.data.polygons) for o in pre))
     for pad in pads:
         try: bl.uv1(pre, lm, pad=pad, density=dens); break
         except AttributeError: bl.log("карта света: не влезло с отступом", pad)
     obs = []
     for k, v in G.items():
         obs.append(bl.join(k, v))
-    lit = [o for o in obs if o.name != "glow"]; tris = {o.name: len(o.data.polygons) for o in obs}; bl.log("треугольников", sum(tris.values()), tris)
+    lit = [o for o in obs if o.name not in ("glow", "glass")]; tris = {o.name: len(o.data.polygons) for o in obs}; bl.log("треугольников", sum(tris.values()), tris)
     if light:
-        E = bl.bake(lit, lm, samples); q = [max(1e-4, float(np.percentile(E[..., i], 99.7))) for i in range(3)]; META["scale"] = [round(q[i] * gain[i], 4) for i in range(3)]; bl.log("единица карты света", META["scale"]); I = np.dstack([np.sqrt(np.clip(E[..., i] / q[i], 0, 1)) for i in range(3)] + [np.clip(E[..., 3], 0, 1)]); Image.fromarray((I * 255 + .5).astype(np.uint8)).save(f"{OUT}/{name}-lm.png")
+        for o in lit: v = o.data.uv_layers["UV1"]; o.data.uv_layers.active = v; v.active_render = True       # иначе Blender печёт таблички по UV0
+        E = bl.bake(lit, lm, samples); from scipy.ndimage import median_filter
+        for o in lit: v = o.data.uv_layers["UV0"]; o.data.uv_layers.active = v; v.active_render = True
+        for i in range(3): m = median_filter(E[..., i], 3); E[..., i] = np.where(E[..., i] > m * 1.6 + 1e-3, m, E[..., i])
+        q = [max(1e-4, float(np.percentile(E[..., i], 99.7))) for i in range(3)]; META["scale"] = [round(q[i] * gain[i], 4) for i in range(3)]; bl.log("единица карты света", META["scale"]); I = np.dstack([np.sqrt(np.clip(E[..., i] / q[i], 0, 1)) for i in range(3)] + [np.clip(E[..., 3], 0, 1)]); Image.fromarray((I * 255 + .5).astype(np.uint8)).save(f"{OUT}/{name}-lm.png")
     K, env = scans.ktx(); J = [["--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1", "--zstd", "18", f"{OUT}/{name}-lm.png", f"{OUT}/{name}-lm.ktx2"], ["--format", "R8G8B8_SRGB", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1.5", "--zstd", "18", f"{OUT}/signs.png", f"{OUT}/signs.ktx2"]]
     P = [subprocess.Popen([K, "create", *j], env=env) for j in J if os.path.exists(j[-2])]; [q.wait() for q in P]
-    one = {k: bpy.data.materials.new(k) for k in ("surf", "text", "glow")}
+    one = {k: bpy.data.materials.new(k) for k in ("surf", "text", "glow", "glass")}
     for o in obs:
         me = o.data
         if o.name in ("train", "world"):
@@ -147,4 +151,4 @@ def shots(name, views, args):
     bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 1.
 def finish(name, views, lm=1024, samples=256, gain=(1., 1., 1.), pads=(2, 1)):
     a = sys.argv[1:]; shots(name, views, a)
-    if "bake" in a: export(name, lm, samples, gain, pads=pads); import shutil; [shutil.copy(f"{OUT}/{f}", "out/") for f in os.listdir(OUT) if f.startswith(name) or f == "signs.png"]
+    if "bake" in a: export(name, lm, samples, gain, pads=pads); import shutil; [shutil.copy(f"{OUT}/{f}", "out/") for f in os.listdir(OUT) if f.startswith(name) or f.startswith("signs")]
