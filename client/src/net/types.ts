@@ -33,6 +33,8 @@ export interface ReplicatedState {
   entities: Map<number, NetEntity>;
   objects: Map<number, { state: number; hp: number }>;
   world: World;
+  /** Героя ведёт сервер: тащат, несут. Своё место бери из entities.get(me), ходьбу выключи; sendMove пока молчит. */
+  led: boolean;
   /** Поезд, как его рисовать сейчас: s и v сглажены. */
   train: Train;
   /** Где сейчас мир (нули), паровоз и вагоны: ставь по ним модели и камеру того, кто внутри. */
