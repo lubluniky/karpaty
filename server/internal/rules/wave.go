@@ -34,6 +34,9 @@ func (r *Rules) danger() uint8 {
 }
 
 func (r *Rules) siege(dt float32) {
+	if r.scripted() {
+		return
+	}
 	pow := r.power()
 	switch r.s.Phase {
 	case proto.PhaseStop:

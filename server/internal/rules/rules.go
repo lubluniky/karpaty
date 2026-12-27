@@ -14,6 +14,7 @@ type Rules struct {
 	g    *game.Game
 	d    *data
 	ch   *chapter
+	play script // what only this chapter has, may be nil
 	s    State
 
 	kinds   []*objectDef // by the type of g.Map.ObjectTypes, nil: only stands there
@@ -141,7 +142,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 			case proto.KindBuild:
 				r.keep(e)
 			case proto.KindMonster:
-				r.mons = append(r.mons, e)
+				if !r.d.md(e.Type).Script {
+					r.mons = append(r.mons, e)
+				}
 			case proto.KindItem:
 				r.items = append(r.items, e)
 			case proto.KindProp:
@@ -164,6 +167,11 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	}
 	if r.s.Air.Said == nil {
 		r.s.Air.Said, r.s.Air.Turn = map[string]float64{}, map[string]int{}
+	}
+	r.play = nil
+	if f := scripts[g.World.Chapter]; f != nil {
+		r.play = f(r)
+		r.play.start()
 	}
 	r.publish()
 	r.checkQuests()
@@ -321,6 +329,9 @@ func (r *Rules) Tick(dt float32) {
 	r.siege(dt)
 	r.monsters(dt)
 	r.loot(dt)
+	if r.play != nil {
+		r.play.tick(dt)
+	}
 	if r.g.Tick%5 == 0 {
 		r.supply()
 		r.checkQuests()
