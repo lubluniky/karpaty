@@ -1,10 +1,10 @@
 """Вещи для рук. python assets/models/src/props/hand.py [id …]  — каждая отдельным процессом, все сразу."""
-import sys, subprocess
-ALL = ['tickets', 'axe', 'flashlight', 'lantern', 'radio', 'shovel', 'saw', 'wood', 'bandage', 'tin', 'flare']
+import os, sys, subprocess
+ALL = ['tickets', 'axe', 'flashlight', 'lantern', 'radio', 'shovel', 'saw', 'wood', 'bandage', 'tin', 'flare', 'coal']
 def axe():
     it = Item("axe"); it.hi = list(parts("wooden_axe_02").values()); it.low(2200); c = it.center(y=-.17); it.place((0, -.17, c[2])); it.extra = dict(grip2=[0, .33, .03], radius=.017)
     def g(m):
-        iron = m.p[:, 1] > .47; m.color = np.where(iron[:, None], sat(m.color, .4) * 1.7, sat(m.color, .75) * np.array((.80, .70, .60), F)); grime(m, .45); hand(m, (0, 0, 0), .16, .7); hand(m, (0, .33, .02), .13, .5); bit = step(m.p[:, 2], .165, .20) * iron; m.color = mix(m.color, np.array((.50, .49, .47), F), bit * .8); m.rough = mix(m.rough, .28, bit); m.metal = mix(m.metal, 1., bit)
+        iron = (m.p[:, 1] > .47) & (m.metal > .4) | (m.p[:, 1] > .53) & (np.abs(m.p[:, 0]) > .012); m.color = np.where(iron[:, None], sat(m.color, .4) * 1.7, sat(m.color, .75) * np.array((.80, .70, .60), F)); grime(m, .45); hand(m, (0, 0, 0), .16, .7); hand(m, (0, .33, .02), .13, .5); bit = step(m.p[:, 2], .165, .20) * iron; m.color = mix(m.color, np.array((.50, .49, .47), F), bit * .8); m.rough = mix(m.rough, .28, bit); m.metal = mix(m.metal, 1., bit)
     it.grade = g; build("axe", [it])
 def flashlight():
     p = parts("vintage_flashlight"); b, gl = split_mat(p["main"], "glass"); it = Item("flashlight"); it.hi = [b]; it.low(2350, drop=.006); it.add("glass.lens", gl); it.place((0, .108, -.02))
@@ -18,9 +18,14 @@ def lantern():
     def g(m): m.color = sat(m.color, .55) * .85; rusty(m, .55, lo=.05); grime(m, .5)
     it.grade = g; it.extra = dict(radius=.0025, light=[0, -.20, 0], glow={"glow.flame": (1, .50, .16)}); build("lantern", [it])
 def shovel():
-    it = Item("shovel"); it.hi = list(parts("rusted_spade_01").values()); it.low(2300); it.extra = dict(radius=.016); build("shovel", [it])
+    it = Item("shovel"); it.hi = list(parts("rusted_spade_01", rot=(0, 0, 180)).values()); it.low(2300); it.place((0, -.585, 0)); it.extra = dict(radius=.016, grip2=[0, .55, 0]); build("shovel", [it], nrm=512)
 def radio():
-    p = parts("vintage_radio_transceiver"); it = Item("radio"); it.hi = [p["main"], p["dial"]]; it.low(2000, drop=.005); build("radio", [it])
+    p = parts("vintage_radio_transceiver"); it = Item("radio"); it.flip = False; y, z = .150, .062; mic = p["microphone"]; mic.name = "mv.mic@hi"; keep = [p["main"], p["dial"], p["speaker"], mic]; [bpy.data.objects.remove(o) for o in p.values() if o not in keep]
+    L = [bl.box("lb", (.150, .034, .040), (.075, y, z), "boiler", .004, seg=2)] + [bl.lathe(f"bz{x}", [(.0165, 0), (.0175, .002), (.0165, .007), (.0135, .008), (.0125, .005), (0, .004)], (x, y, z + .020), "brass", n=24, rot=(90, 0, 0)) for x in (.040, .110)] + [bl.rivets("sc", [(x, y, z + .020) for x in (.008, .075, .142)], .0032, "steel", n=6)]
+    fins = dup(p["main"], "f"); cut(fins, lambda c: c[:, 2] < -.092); back = bl.box("backlo", (.300, .122, .034), (0, .068, -.108), "boiler", .004); it.hi = keep[:3] + L; a = it.low(3300, src=[fins, p["dial"], p["speaker"]], drop=.005); lb = [dup(o, "t") for o in L]; it.lo = bl.join("lo", [a, back] + lb); bpy.data.objects.remove(fins); it.hi.append(mic); m = dup(mic, "mlo"); it2 = Item("t"); it2.hi = [mic]; bpy.data.objects.remove(m); m = it2.low(1000, drop=.004); it.add("mv.mic", m, "atlas"); it.ext = .012; it.sharp = 38
+    for n, x in (("glow.radio_a", .040), ("glow.radio_b", .110)): it.add(n, bl.lathe(n, [(.0126, .004), (.0122, .008), (.0095, .0125), (.005, .0150), (0, .0157)], (x, y, z + .020), bl.emissive(n), n=16, rot=(90, 0, 0)))
+    def g(m): m.color = sat(m.color, .8) * .8; worn(m, .55); rusty(m, .3); grime(m, .5)
+    it.grade = g; it.extra = dict(glow={"glow.radio_a": (.95, .50, .07), "glow.radio_b": (.07, .24, 1.)}, pivot={"mv.mic": (.19, .11, .17)}, lamps=dict(radio_a="mustard", radio_b="navy")); build("radio", [it], nrm=512)
 def wood():
     n, w, L = 170, 140, .43; bm = bmesh.new(); R = .078; ap = np.array((-.012, -.03)); th = np.linspace(-1.05, 1.0, 71); arc = np.stack([ap[1] + R * np.cos(th), ap[0] + R * np.sin(th)], 1); q = np.array([ap[1], ap[0]]); s1 = arc[-1] + (q - arc[-1]) * np.linspace(0, 1, 36)[1:, None]; s2 = q + (arc[0] - q) * np.linspace(0, 1, 36)[1:-1, None]; c = np.concatenate([arc, s1, s2]); w = len(c)      # поперечник (y, z): кора дугой и два скола
     ctr = c.mean(0); X = np.linspace(-L / 2, L / 2, n); P = np.stack([np.repeat(X, w), np.tile(c[:, 0], n), np.tile(c[:, 1], n)], 1).astype(F); d = np.gradient(c, axis=0); nr = np.stack([d[:, 1], -d[:, 0]], 1); nr /= np.linalg.norm(nr, axis=1)[:, None]; nr *= np.sign((nr * (c - ctr)).sum(1))[:, None]; N = np.tile(nr, (n, 1)); bark = np.tile(np.arange(w) < 71, n)
@@ -51,7 +56,7 @@ def saw():
     def g(m):
         w = (np.abs(m.p[:, 0]) < .0015); u = (m.p[:, 2] - z0) / (z1 - z0); teeth = w & (m.p[:, 1] < yb(np.clip(u, 0, 1)) + .006); m.color = np.where(w[:, None], m.color * .62, m.color); m.rough = np.where(w, .42, m.rough); rusty(m, .85, 14, -.15, .4, only=w * 1.); m.color = np.where(teeth[:, None], mix(m.color, np.array((.55, .54, .52), F), .6), m.color); grime(m, .45)
         for z in (0, z0 + z1): hand(m, (0, .03, z), .07, .6)
-    it.grade = g; it.extra = dict(grip2=[0, 0, round(z0 + z1, 3)], radius=.016); build("saw", [it])
+    it.grade = g; it.extra = dict(grip2=[0, 0, round(z0 + z1, 3)], radius=.016); build("saw", [it], nrm=512)
 def bandage():
     r, h = .026, .072; H = [bl.lathe("roll", [(.0045, -h / 2 + .002), (.010, -h / 2 + .0015), (r - .002, -h / 2), (r, -h / 2 + .002), (r + .0006, -.01), (r, h / 2 - .002), (r - .002, h / 2), (.010, h / 2 - .0015), (.0045, h / 2 - .002)], (0, 0, 0), "cloth", n=36)]
     def tail(u, v): a = u * 2.2; k = r + .0012 + .012 * u ** 2 + .01 * max(0, u - .5); return (k * math.sin(a) + .002 * math.sin(v * 9 + u * 7) * u, (v - .5) * h * (1 - .02 * u) + .002 * math.sin(u * 11), k * math.cos(a) + .022 * u ** 3)
@@ -70,12 +75,18 @@ def flare():
     def g(m):
         y = m.p[:, 1]; R = np.hypot(m.p[:, 0], m.p[:, 2]); tube = (R < .0142) & (y > -.0865) & (y < .1215); a = np.arctan2(m.p[:, 0], m.p[:, 2]); seam = np.abs(((a * .0135 + y * .55) % .034) - .001) < .0006; c = np.where(((y > .055) & (y < .072))[:, None], np.array((.50, .44, .32), F), np.array((.33, .055, .035), F)) * (.75 + .55 * noise(m.p, 60, 3, 4) + .1)[:, None]; c = np.where(seam[:, None], c * .55, c); m.color = np.where(tube[:, None], c, m.color * .7); m.rough = np.where(tube, .55 + .25 * noise(m.p, 50, 8, 3), m.rough); m.metal = np.where(tube, 0, m.metal); rusty(m, .8, 45, .02, .3, only=1. - tube); grime(m, .55, f=50); hand(m, (0, 0, 0), .05, .3)
     it.grade = g; tip = bl.lathe("glow.tip", [(.0080, .149), (.0088, .154), (.0060, .159), (0, .161)], (0, 0, 0), bl.emissive("glow.tip"), n=8); it.add("glow.tip", tip); it.extra = dict(radius=.0135, light=[0, .165, 0], glow={"glow.tip": (1, .10, .04)}); build("flare", [it], 512)
+def coal():
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=6, radius=1); c = np.array([v.co for v in bm.verts], F); r = np.random.RandomState(5); d = r.normal(size=(22, 3)); d /= np.linalg.norm(d, axis=1)[:, None]; h = r.uniform(.62, .95, 22); q = c @ d.T; k = np.min(np.where(q > .05, h / np.maximum(q, .05), 9), 1); k = np.minimum(k, 1.05) * (1 + noise(c, 3, 2, 4) * .10 + ridged(c, 9, 3, 3) * .025); P = c * k[:, None] * np.array((.075, .058, .062), F)
+    for v, x in zip(bm.verts, P): v.co = Vector(x)
+    it = Item("coal"); it.hi = [bl.obj("c", bm, "coal", smooth=60)]; it.low(500); it.ext = .006; lo = pts(it.lo)[:, 1].min()
+    def g(m): L = lum(m.color); m.color = np.array((.055, .055, .06), F)[None] * (.6 + L / L.mean() * .5)[:, None]; gl = step(noise(m.p, 38, 3, 3), .0, .15); m.rough = .62 - .40 * gl; m.metal[:] = 0; du = step(m.n[:, 1] + noise(m.p, 60, 5, 3), .5, 1.1); m.color = mix(m.color, np.array((.16, .15, .14), F), du * .35); m.rough = mix(m.rough, .9, du * .6)
+    it.grade = g; it.place((0, lo, 0)); build("coal", [it], 512)
 def tickets(): import ticket; ticket.run()
 if __name__ == "__main__":
     ids = sys.argv[1:] or ALL
     if len(ids) > 1:
         from concurrent.futures import ThreadPoolExecutor, as_completed
-        def one(n): c = 130 + n * 4; r = subprocess.run(["taskset", "-c", f"{c}-{c + 3}", sys.executable, __file__, ids[n]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); return ids[n], r.returncode, r.stdout      # квота 27 ядер на всех: каждой вещи по четыре
+        def one(n): N = os.cpu_count(); c = (N // 2 + n * 4) % (N - 3); r = subprocess.run(["taskset", "-c", f"{c}-{c + 3}", sys.executable, __file__, ids[n]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); return ids[n], r.returncode, r.stdout      # квота 27 ядер на всех: каждой вещи по четыре
         with ThreadPoolExecutor(6) as ex:
             for f in as_completed([ex.submit(one, n) for n in range(len(ids))]): i, c, o = f.result(); print(f"== {i} код {c}\n" + ("\n".join(l for l in o.splitlines() if l.startswith("[") and "OptiX" not in l) if not c else o[-1500:]), flush=True)
     else: from lib import *; bl.reset(); globals()[ids[0]]()

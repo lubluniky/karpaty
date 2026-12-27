@@ -1,2 +1,2 @@
 # Только снять готовые glb: assets/models/src/kit/gpu props 'bash assets/models/src/props/shot out/x.jpg [--views …] a b c' (имена без пути)
-. assets/models/src/kit/on; export PLAYWRIGHT_BROWSERS_PATH=/root/shots/pw PATH=/root/shots/node/bin:$PATH; a=(); for i in "$@"; do [ -f out/props/$i.glb ] && a+=(out/props/$i.glb) || a+=("$i"); done; node assets/models/src/props/sheet.mjs "${a[@]}"
+. assets/models/src/kit/on; a=(); for i in "$@"; do [ -f out/props/$i.glb ] && a+=(out/props/$i.glb) || a+=("$i"); done; node assets/models/src/props/sheet.mjs "${a[@]}"

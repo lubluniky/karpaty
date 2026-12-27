@@ -42,7 +42,7 @@ def islands(o):
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
     me = o.data; n = len(me.vertices); e = np.empty(len(me.edges) * 2, int); me.edges.foreach_get("vertices", e); e = e.reshape(-1, 2); return connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)), False)[1]
 class Item:
-    def __init__(s, id): s.id = id; s.hi = []; s.lo = None; s.sub = []; s.density = 1.; s.ext = .004; s.grade = None; s.extra = {}; s.uvfix = None; s.paint = None; s.sharp = 42
+    def __init__(s, id): s.id = id; s.hi = []; s.lo = None; s.sub = []; s.density = 1.; s.ext = .004; s.grade = None; s.extra = {}; s.uvfix = None; s.sharp = 42; s.flip = sys.argv[0].endswith("hand.py")      # вещи для рук отдаём в осях камеры: вперёд −Z
     def low(s, tris, src=None, weld=2e-4, drop=0):
         """Лёгкая сетка из подробной. drop — выкинуть куски мельче стольких метров (их нарисует карта нормалей)."""
         o = bl.join("lo", [dup(q, "t") for q in (src or s.hi)]); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=weld); bm.to_mesh(o.data); bm.free()
@@ -62,7 +62,7 @@ class Item:
         p = np.concatenate([pts(o) for o in s.hi]); k = np.abs(p[:, 1] - y) < w if y is not None else np.abs(p[:, 2] - z) < w; q = p[k]; return (q.min(0) + q.max(0)) / 2
 def _prep(o, sharp):
     bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-6); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); me = o.data; me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(sharp))
-    for l in list(me.uv_layers): me.uv_layers.remove(l)
+    for n in [l.name for l in me.uv_layers if not l.name.startswith('.')]: me.uv_layers.remove(me.uv_layers[n])
     for a in list(me.color_attributes): me.color_attributes.remove(a)
     me.uv_layers.new(name="UV"); me.materials.clear()
 def _arr(o):
@@ -110,6 +110,8 @@ def _bake(o, hi, S, kind, samples, ext, others):
     bpy.ops.object.bake(type=kind, use_clear=True, use_selected_to_active=kind != "AO", cage_extrusion=ext, max_ray_distance=ext * 2.5) if kind != "AO" else bpy.ops.object.bake(type="AO", use_clear=True)
     a = np.empty(S * S * 4, F); img.pixels.foreach_get(a); bpy.data.images.remove(img); o.data.materials.clear(); bpy.data.materials.remove(m); return a.reshape(S, S, 4)[..., :3]      # строки снизу вверх, как uv
 class Maps: pass
+def each(items, S=512, **k):
+    for it in items: build(it.id, [it], getattr(it, 'S', S), **k)
 def build(name, items, S=1024, pad=4, nrm=1024, orm=512, q=8):
     """Развёртка, запечка, старение, glb. items с одним атласом."""
     if DRAFT: S //= 2; pad = 2
@@ -139,8 +141,14 @@ def build(name, items, S=1024, pad=4, nrm=1024, orm=512, q=8):
     return export(name, items, img, S, d, q)
 MATS = {"glass": {"pbrMetallicRoughness": {"baseColorFactor": [.55, .58, .52, .16], "metallicFactor": 0, "roughnessFactor": .06}, "alphaMode": "BLEND"}}
 def export(name, items, img, S, dens, q=8):
-    M = {k: bpy.data.materials.new(k) for k in ("atlas",)}; sel = []; info = {"id": name, "atlas": S, "px_mm": round(dens / 1000, 2), "items": {}}
+    M = {k: bpy.data.materials.get(k) or bpy.data.materials.new(k) for k in ("atlas",)}; sel = []; info = {"id": name, "atlas": S, "px_mm": round(dens / 1000, 2), "items": {}}
     for it in items:
+        for o in [it.lo] + [o for _, o, _ in it.sub]: move(o, (0, 0, 0))      # сдвиг внутрь сетки: узел стоит ровно в точке хвата
+        if it.flip:
+            for o in [it.lo] + [o for _, o, _ in it.sub]: move(o, (0, 0, 0)); o.data.transform(Matrix.Rotation(math.pi, 4, "Z"))
+            tn = lambda v: [round(-float(v[0]), 4) + 0., v[1], round(-float(v[2]), 4) + 0.]
+            for k in ("grip2", "light", "beam", "join"): it.extra.update({k: tn(it.extra[k])} if k in it.extra else {})
+            it.extra["pivot"] = {k: tn(v) for k, v in it.extra.get("pivot", {}).items()}
         root = it.lo; root.name = it.id; root.data.name = it.id; root.data.materials.clear(); root.data.materials.append(M["atlas"]); sel.append(root); tr = {it.id: len(root.data.polygons)}
         for n, o, k in it.sub:
             if k != "atlas": _prep(o, 60)
@@ -161,14 +169,14 @@ def export(name, items, img, S, dens, q=8):
         else: c = next((it.extra["glow"][k] for it in items if k in it.extra.get("glow", {})), (1, .62, .28)); m |= {"pbrMetallicRoughness": {"baseColorFactor": [*[x * .25 for x in c], 1], "metallicFactor": 0, "roughnessFactor": .25}, "emissiveFactor": list(c)}
     while len(B) % 4: B.append(0)
     g["buffers"][0]["byteLength"] = len(B); j = json.dumps(g).encode(); j += b" " * (-len(j) % 4); raw = struct.pack("<III", 0x46546C67, 2, 28 + len(j) + len(B)) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(B), 0x4E4942) + bytes(B); open(t, "wb").write(raw); path = f"{OUT}/{name}.glb"
-    r = subprocess.run([scans.KIT + "/gltfpack", "-i", t, "-o", path, "-kn", "-km", "-ke", "-cc", "-vt", "14", "-vn", "10", "-tc", "-tq", str(q), "-tu", "normal,attrib"], capture_output=True, text=True); print(r.stdout[-300:], r.stderr[-600:])
+    r = subprocess.run([scans.KIT + "/gltfpack", "-i", t, "-o", path, "-kn", "-km", "-ke", "-cc", "-vt", "14", "-vn", "10", "-tc", "-tq", str(q if q != 8 else 10), "-tu", "normal,attrib"], capture_output=True, text=True); print(r.stdout[-300:], r.stderr[-600:])
     if r.returncode: raise SystemExit("gltfpack не справился")
     info["bytes"] = os.path.getsize(path); info["gpu_kb"] = round(sum(i.width * i.height * 4 / 3 for i in img.values()) / 1024); json.dump(info, open(path[:-4] + ".json", "w"), ensure_ascii=False, indent=1); log("ГОТОВО", name, {k: v["tris"] for k, v in info["items"].items()}, f"{info['bytes'] / 1024:.0f} КБ, видеопамять {info['gpu_kb']} КБ"); return info
 def run(file, sets, g):
     """Общий запуск: python файл.py [набор …] — каждый набор своим процессом на четырёх ядрах."""
     from concurrent.futures import ThreadPoolExecutor, as_completed; ids = sys.argv[1:] or sets
-    if len(ids) == 1: bl.reset(); bpy.context.scene.render.threads_mode = "FIXED"; bpy.context.scene.render.threads = 4; return g[ids[0].replace("-", "_")]()
-    def one(n): c = 130 + n * 4; r = subprocess.run(["taskset", "-c", f"{c}-{c + 3}", sys.executable, file, ids[n]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); return ids[n], r.returncode, r.stdout
+    if len(ids) == 1: bl.reset(); bpy.context.scene.render.threads_mode = "FIXED"; bpy.context.scene.render.threads = 4; f = g[ids[0]]; it = f(); return build(it.id, [it], getattr(it, "S", 512), nrm=getattr(it, "N", 512), orm=256) if isinstance(it, Item) else it
+    def one(n): N = os.cpu_count(); c = (N // 2 + n * 4) % (N - 3); r = subprocess.run(["taskset", "-c", f"{c}-{c + 3}", sys.executable, file, ids[n]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); return ids[n], r.returncode, r.stdout
     with ThreadPoolExecutor(6) as ex:
         for f in as_completed([ex.submit(one, n) for n in range(len(ids))]): i, c, o = f.result(); print(f"== {i} код {c}\n" + ("\n".join(l for l in o.splitlines() if l.startswith("[") and "OptiX" not in l) if not c else o[-1500:]), flush=True)
 # ---------- старение ----------
