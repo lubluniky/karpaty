@@ -19,7 +19,7 @@ const REACH = 2.5, IMPACT = 0.42;
 const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, ticket_wall: 0.7, edges5: 0.35 };
 const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', ticket_wall: 'use', edges5: 'use', look5: 'use', cup5: 'use', chair5: 'use', place5: 'use', search5: 'use' };
 /** Модель сдвинута от своей точки: рука целит не в пол под точкой, а в саму вещь. Вверх и вперёд по yaw, метры. */
-const LEAN: Record<string, readonly [number, number]> = { ticket_wall: [1.3, -0.5], edges5: [0.8, 0.65] };
+const LEAN: Record<string, readonly [number, number]> = { ticket_wall: [1.3, -0.5], edges5: [0.8, 0.65], place5: [1.56, -0.45] };
 /** Люди главы 5: рядом с ними рука не ждёт драки. */
 const CALM: ReadonlySet<string> = new Set(['vira', 'loner']);
 const BARE = new Set(['firebox', 'throttle', 'brake', 'whistle']);
