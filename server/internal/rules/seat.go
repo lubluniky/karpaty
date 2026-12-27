@@ -69,6 +69,7 @@ func (r *Rules) sitting() {
 
 // third is one more in the dark glass: once in a game, for one who sits alone and looks at it.
 type third struct {
+	After      string       // this was already
 	Sec, Wait  float32      // how long he stands there; how long the client waits for the eyes
 	Sat, Apart float32      // seconds on the bench; how far the friend is
 	Turn       float32      // the eyes to the middle of the glass
@@ -78,7 +79,7 @@ type third struct {
 
 func (r *Rules) thirds() {
 	d, now := &r.ch.Third, r.g.Now
-	if d.Sec <= 0 || r.s.Fired["third"] || now < r.s.Air.Figure+d.Gap && r.s.Air.Figure > 0 ||
+	if d.Sec <= 0 || r.s.Fired["third"] || !r.s.Fired[d.After] || !r.moving() || now < r.s.Air.Free+5 || now < r.s.Air.Figure+d.Gap && r.s.Air.Figure > 0 ||
 		r.hush() || r.boarding() || r.count.attackers > 0 || len(r.s.Air.Queue) > 0 {
 		return
 	}
@@ -89,9 +90,14 @@ func (r *Rules) thirds() {
 	if !on {
 		return
 	}
+	for _, e := range r.mons {
+		if e.Frame != 0 && mon(e).Mode != modeFade { // nobody else is on the train
+			return
+		}
+	}
 	for _, p := range r.g.Players {
 		h := hero(p)
-		if h.Seat == 0 || !r.up(p) || now < h.sat+float64(d.Sat) {
+		if h.Seat == 0 || p.Frame != 2 || !r.up(p) || now < h.sat+float64(d.Sat) {
 			continue
 		}
 		if m := r.mate(p); m != nil && m.Frame == p.Frame && between(m.Entity, p.Entity) < d.Apart {

@@ -75,8 +75,9 @@ func (c *pair) tick(t testing.TB, think func(i int, b *bot)) {
 // sane is the bot that also goes for wood when a step needs it and there is none.
 func (b *bot) sane() {
 	r := b.r
+	coal, _ := r.d.item("coal")
 	need := b.on("windows", -1) && count(b.p.Self.Slots, r.plank()) < 2 && count(b.p.Self.Slots, r.d.wood) == 0 ||
-		!b.on("windows", -1) && r.questDone("axe") && r.s.Phase == proto.PhaseStop && r.have(r.d.wood) < 6 && r.s.Engine.Fire < 45
+		!b.on("windows", -1) && r.questDone("axe") && r.s.Phase == proto.PhaseStop && r.have(r.d.wood)+r.have(coal) < 6 && r.s.Engine.Fire < 45
 	_, st := r.current()
 	eng := &r.s.Engine
 	if m := r.mate(b.p); st != nil && b.p.Online && hero(b.p).Down == 0 && (m == nil || hero(m).Down == 0) {
@@ -922,5 +923,26 @@ func TestRefusalSaysWhere(t *testing.T) {
 				t.Errorf("%s fail.%s: no %q in %q", l, k, w[i], s)
 			}
 		}
+	}
+}
+
+// Who stands in the queue has a suitcase; the bit goes out in the tick the suitcase falls.
+func TestQueueHasCases(t *testing.T) {
+	c := newPair(t, 3, 2, 0.5, "")
+	stood, fell := 0, 0
+	for c.g.Now < 600 && fell == 0 {
+		c.tick(t, nil)
+		for _, e := range c.r.mons {
+			if q := mon(e).Mode == modeQueue; q != (e.State&monCase != 0) {
+				t.Fatalf("%.1f: mode %d, state %d", c.g.Now, mon(e).Mode, e.State)
+			} else if q {
+				stood++
+			} else if stood > 0 && mon(e).Mode == modeCome {
+				fell++
+			}
+		}
+	}
+	if stood == 0 || fell == 0 {
+		t.Fatalf("stood %d, went %d", stood, fell)
 	}
 }

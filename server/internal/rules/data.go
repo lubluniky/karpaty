@@ -284,7 +284,8 @@ type chapter struct {
 	}
 	Figures []figure
 	Third   third
-	Radio   string // Vira does not speak by herself before this quest is done
+	Kindle  float32 // how much faster the first steam rises, until the quest steam is done
+	Radio   string  // Vira does not speak by herself before this quest is done
 	Weather string
 	Next    uint8
 	Draft   bool // not ready: the chapter before does not lead here

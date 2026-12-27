@@ -41,9 +41,10 @@
     { "id": "tree", "after": "ride", "say": "scene.ch1.stopped.2", "steps": [ { "do": "clear", "point": "tree", "help": ["vira.help.tree.0.1", "vira.help.tree.0.2"] } ] },
     { "id": "go_on", "after": "tree", "live": true, "steps": [ { "do": "aboard", "say": "scene.ch1.clear.1", "help": ["vira.help.go_on.0.1", "vira.help.go_on.0.2"] }, { "do": "reach", "stop": "lisova", "say": "vira.answer.4", "help": ["vira.help.go_on.1.1", "vira.help.go_on.1.2"] } ] }
   ],
+  "kindle": 2,
   "reserve": { "after": "steam", "box": "coalbox", "item": "coal", "n": 6 },
   "radio": "radio",
-  "third": { "sec": 5, "wait": 20, "sat": 3, "apart": 5, "turn": 1.05, "gap": 120, "s": [[0, 1250], [1640, 2600]] },
+  "third": { "sec": 5, "wait": 20, "sat": 3, "after": "scene:go", "apart": 6, "turn": 1.05, "gap": 120, "s": [[120, 1250], [1640, 2600]] },
   "figures": [ { "stop": "forest", "after": "axe", "until": "siege:forest", "sec": 4 }, { "stop": "fallen", "after": "ride", "sec": 4 } ],
   "props": [
     { "id": "stoker", "type": "note", "frame": 1, "at": [-0.95, 2.2, -2.3], "yaw": 1.57 },

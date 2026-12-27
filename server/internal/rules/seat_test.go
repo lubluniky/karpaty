@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"karpaty/internal/game"
+	"karpaty/internal/proto"
 )
 
 // One more in the glass: once, for the one who sits alone, looks at that window and has been there a while.
@@ -21,14 +22,22 @@ func TestThird(t *testing.T) {
 			}
 		}
 		g.Put(b, 3, 0, 1.05, 0)
+		r.s.Fired["scene:go"] = true
+		r.s.Engine.S = 300
 		i := slices.IndexFunc(r.fix[2], func(e *game.Entity) bool {
 			return r.d.types[e.Type] == "bench" && e.X < 0 && abs32(e.Z-1.4) < 0.1
 		})
 		return g, r, a, b, r.fix[2][i], log
 	}
+	v := float32(5)
 	quiet := func(g *game.Game, r *Rules, p *game.Player, w *game.Entity, sec float64) {
+		at := r.s.Engine.S
 		for end := g.Now + sec; g.Now < end; {
-			r.s.Air.Queue, r.s.Air.Free = nil, min(r.s.Air.Free, g.Now-2)
+			r.s.Air.Queue, r.s.Air.Free = nil, min(r.s.Air.Free, g.Now-6)
+			r.s.Phase, r.s.Engine.V, r.s.Engine.S = proto.PhaseRide, v, at
+			for len(r.mons) > 0 {
+				r.vanish(r.mons[0])
+			}
 			hero(p).calm = 99
 			if w != nil {
 				r.look(p.Entity, w.WX, w.WZ)
@@ -46,6 +55,8 @@ func TestThird(t *testing.T) {
 		{"too early", func(*game.Game, *Rules, *game.Player, *game.Player, *game.Entity) {}, 2.5, 0},
 		{"the friend is near", func(g *game.Game, r *Rules, a, b *game.Player, w *game.Entity) { g.Put(b, 2, 0, 1.05, 0) }, 6, 0},
 		{"a shutter", func(g *game.Game, r *Rules, a, b *game.Player, w *game.Entity) { fixed(w).Boards = 3 }, 6, 0},
+		{"it stands", func(*game.Game, *Rules, *game.Player, *game.Player, *game.Entity) { v = 0 }, 6, 0},
+		{"before the way began", func(g *game.Game, r *Rules, a, b *game.Player, w *game.Entity) { r.s.Fired["scene:go"] = false }, 6, 0},
 		{"no light", func(g *game.Game, r *Rules, a, b *game.Player, w *game.Entity) {
 			for _, e := range r.fix[2] {
 				if e.Type == r.d.lamp {
@@ -59,6 +70,7 @@ func TestThird(t *testing.T) {
 		{"two minutes after a figure", func(g *game.Game, r *Rules, a, b *game.Player, w *game.Entity) { r.s.Air.Figure = g.Now }, 125, 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			v = 5
 			g, r, a, b, e, log := set(t)
 			w := r.across(e)
 			if w == nil || fixed(w).Place != "r2" {
@@ -92,6 +104,7 @@ func TestThird(t *testing.T) {
 		})
 	}
 	t.Run("looks away", func(t *testing.T) {
+		v = 5
 		g, r, a, _, e, log := set(t)
 		r.putIn(a, 2, e.X*0.3, e.Z, 0)
 		r.use(a, e, -1)
