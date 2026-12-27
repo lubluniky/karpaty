@@ -3,3 +3,8 @@ dist/
 *.log
 .DS_Store
 /out/
+
+/builder-out/
+*.tsbuildinfo
+builder-out/
+server/internal/web/dist/

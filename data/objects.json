@@ -1,0 +1,1 @@
+{ "birch": {"gives": "wood", "hp": 4, "tool": "axe"}, "pine": {"gives": "wood", "hp": 5, "tool": "axe"}, "rock": {"gives": "stone", "hp": 5}, "bush": {"gives": "berry", "hp": 1}, "log": {"gives": "wood", "hp": 2} }
