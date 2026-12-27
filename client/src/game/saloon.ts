@@ -2,8 +2,8 @@
  * Салон вагона: одна яркость на карту света, лампочки и отражения, вещи на столике и тот, кого в окне быть не должно.
  * Поезд и стекло делают другие; здесь они только живут вместе.
  */
-import { AdditiveBlending, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
-import type { Engine, Glow, Light, Room } from '../engine/types.ts';
+import { AdditiveBlending, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type MeshStandardMaterial, type Object3D, type PointLight, type SpotLight } from 'three';
+import type { Engine, Glow, Light, Quality, Room } from '../engine/types.ts';
 import { shared } from '../engine/shared.ts';
 import { Anim } from '../net/proto.gen.ts';
 import type { Glass, Pane } from '../world/glass/index.ts';
@@ -23,12 +23,13 @@ export class Saloon {
   private readonly power = [1, 1]; private readonly things: PropView[] = []; private readonly whole: Whole[] = []; private steam: Mesh | null = null;
   private lit = false; private level = 1;
   private ghost: MonsterView | null = null; private readonly pale: Light = { kind: 'point', pos: new Vector3(), color: 0x9fc4ff, intensity: 0, range: 2.4 };
-  private pane: Pane | null = null; private t = 0; private long = 0; private breath = 0;
+  private quality: Quality; private pane: Pane | null = null; private t = 0; private long = 0; private breath = 0;
 
   constructor(private readonly engine: Engine, private readonly art: Art, frame: number, private readonly def: FrameDef, private readonly group: Object3D, private readonly unit: Object3D, private readonly room: Room, private readonly glass: Glass, private readonly panes: Pane[]) {
-    this.glow = engine.glow(def.id); this.blink = engine.glow(`blink${frame}`); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 3; glass.veil = 0.8;
+    this.quality = engine.quality; this.glow = engine.glow(def.id); this.blink = engine.glow(`blink${frame}`); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 3; glass.veil = 0.8;
     room.sky.set('#9a7450'); room.ground.set('#6a4a30'); room.power = 0.55;
     const clock = def.fittings.find((x) => x.id === 'clock'); if (!clock) return;
+    for (const k of ['saloon-bags', 'saloon-things', 'saloon-print']) this.put(k, [0, 0, 0], 0); // багаж, вещи, таблички: уже в координатах вагона
     this.put('clock', clock.at, Math.PI); this.put('tea', [TABLE.x, TABLE.y, TABLE.z], 0.9); this.steam = steam(); this.steam.position.copy(TABLE).y += 0.19; group.add(this.steam);
   }
   private put(kind: string, at: readonly number[], yaw: number): void { const v = this.art.createProp(kind); v.root.position.set(at[0]!, at[1]!, at[2]!); v.root.rotation.y = yaw; this.group.add(v.root); this.engine.reflects(v.root); this.things.push(v); }
@@ -49,6 +50,7 @@ export class Saloon {
 
   update(dt: number): void {
     if (!this.lit) this.collect();
+    if (this.quality !== this.engine.quality) this.glass.setQuality(this.quality = this.engine.quality);
     let dip = 1;
     if (this.pane) {
       const t = this.t += dt, left = this.long - t; for (const [at, k] of BLINK) if (t >= at) dip = k;
@@ -80,17 +82,29 @@ export class Saloon {
 
   /** Гость за окном собран заранее: видеокарта готовит его кожу под экраном загрузки. */
   cast(): Object3D { return (this.ghost ??= this.guest()).root; }
-  /**
-   * Отражение салона в окнах и блики на дереве: один раз, под экраном загрузки, когда шейдеры уже собраны. Улицу и соседей прячем: их в отражении не видно, а рисовать дорого.
-   */
-  shoot(): void {
+  /** Снять что-то в пустом салоне при полном свете; keep — кого из стоящих в вагоне всё-таки оставить. */
+  alone(f: () => void, keep?: Object3D): void {
     const { engine: e, group, glass } = this, off: Object3D[] = [], hide = (o: Object3D): void => { if (o !== group && o !== e.world && o.visible && !(o as { isLight?: boolean }).isLight) { o.visible = false; off.push(o); } };
     for (const o of e.world.children) hide(o); for (const o of e.scene.children) hide(o);
+    // в самом вагоне остаются стены и вещи салона: человек у точки съёмки вышел бы в стекле великаном
+    for (const o of group.children) if (o !== keep && o !== this.unit && o !== glass.root && o !== this.steam && !this.things.some((v) => v.root === o)) hide(o);
     // снимаем при полном свете: потом яркость отражения ведёт inside
     const shadow = e.renderer.shadowMap, auto = shadow.autoUpdate, a = this.glow.level, b = this.blink.level; shadow.autoUpdate = false; this.glow.level = this.blink.level = 1; group.updateWorldMatrix(true, false);
-    glass.root.visible = false; const old = this.room.env; this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true;
-    glass.shoot(e.renderer, e.scene);
-    this.glow.level = a; this.blink.level = b; shadow.autoUpdate = auto; for (const o of off) o.visible = true;
+    f(); this.glow.level = a; this.blink.level = b; shadow.autoUpdate = auto; for (const o of off) o.visible = true;
+  }
+  /**
+   * Отражение салона в окнах и блики на дереве: один раз, под экраном загрузки, когда шейдеры уже собраны. Улицу, соседние вагоны и всех людей прячем: в отражении только пустой салон, и от того, кто где стоит, оно не зависит.
+   */
+  shoot(): void {
+    if (!this.lit) this.collect();
+    this.alone(() => {
+      const { engine: e, group, glass } = this, old = this.room.env;
+      glass.root.visible = false; this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true;
+      // Сразу следом: полный свет до материалов доносит именно capture, а при погашенных лампах отражение вышло бы чёрным.
+      // Живой свет (фонарь в руке, огни у пути) сейчас здесь, а через минуту нет: в стекле остаются только лампы вагона. Силу вернёт следующий кадр.
+      e.scene.traverse((o) => { const l = o as PointLight | SpotLight; if ('isSpotLight' in l || ('isPointLight' in l && l.decay > 0)) l.intensity = 0; });
+      glass.shoot(e.renderer, e.scene);
+    });
   }
   dispose(): void { this.engine.unlight(this.pale); this.ghost?.root.removeFromParent(); this.ghost?.dispose(); for (const q of this.whole) { q.mesh.dispose(); (q.mesh.material as MeshStandardMaterial).dispose(); } for (const v of this.things) v.dispose(); this.steam?.removeFromParent(); (this.steam?.material as ShaderMaterial | undefined)?.dispose(); this.room.env?.dispose(); }
 }
