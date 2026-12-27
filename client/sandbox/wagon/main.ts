@@ -21,12 +21,14 @@ shared.uFogLow.value.set(ask.get('fog') ?? (B ? '#22323c' : '#141f26')); shared.
 initArt({ renderer: engine.renderer, scene: engine.scene, base: new URL('../assets/', location.href).href, quality: engine.quality });
 const car = await wagon(), mate = await sleeper(num('t', 0.8)), who = await outsider(), cup = tea(shared.uTime), time = clock(), hand = handWithTicket(), all = new Group(); all.add(car.root, mate, cup, time, who.root, camera); world.add(all);
 mate.position.set(num('px', -0.74), FL, 2.59); mate.rotation.y = Math.PI; cup.position.set(-0.95, FL + 0.716, 2.16); cup.rotation.y = 0.9; time.position.set(0, FL + 2.13, 4.255);
-const WHO = B ? new Vector3(-1.46, 2.33, 2.42) : new Vector3(num('wx', -2.5), 2.36, num('wz', 2.57)), EYE = new Vector3(-0.56, FL + 1.2, 1.5);
-who.root.position.copy(WHO); who.root.rotation.y = Math.atan2(EYE.x - 0.05 - WHO.x, EYE.z - WHO.z); who.root.rotation.z += 0.05; who.light(num('warm', B ? 0.1 : 0.07), num('cold', B ? 0.34 : 0.05));
+const WHO = B ? new Vector3(-1.46, 2.33, 2.42) : new Vector3(num('wx', -2.5), 2.36, num('wz', 3)), EYE = new Vector3(-0.56, FL + 1.2, 1.5);
+who.root.position.copy(WHO); who.root.rotation.y = Math.atan2(EYE.x - 0.05 - WHO.x, EYE.z - WHO.z); who.root.rotation.z += 0.05; who.light(num('warm', B ? 0.1 : 0.08), num('cold', B ? 0.34 : 0.05));
 
 const glow = engine.glow('car'), level = B ? 0.1 : 1, SHOT = 20; glow.level = 1;
 // лампы есть в карте света: вагону от них только блик, напарнику и руке — весь свет
 for (const l of car.info.lights ?? []) if (l.name.startsWith('lamp')) engine.light({ kind: 'point', pos: new Vector3(...l.pos), color: 0xffb46e, intensity: l.w / num('div', 16), range: 7, flicker: 0.05, glow, baked: true, parent: car.root });
+// блик печки на пол в карту не попал: живая лампа у дверцы
+if (num('stove', 1) > 0) engine.light({ kind: 'point', pos: new Vector3(0.53, 1.41, 3.6), color: 0xff7a2e, intensity: num('stove', 1), range: 3, flicker: 0.25, parent: car.root });
 // и один слабый прожектор сверху ради тени напарника на скамье и рук на столе: другой карты теней в игре нет
 const white = new DataTexture(new Uint8Array(16).fill(255), 2, 2); white.needsUpdate = true; engine.light({ kind: 'spot', pos: new Vector3(0, FL + 2.16, 2.1), dir: new Vector3(0, -1, 0), parent: car.root, color: 0xffb873, intensity: num('key', 5), range: 9, angle: 1.36, soft: 0.95, flicker: 0.04, glow, key: 3, cookie: white });
 shared.uBake.value.set(num('lamp', 2), num('sky', B ? 6 : 2), num('fire', 0.6));
