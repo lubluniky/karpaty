@@ -1,5 +1,5 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
-import { Vector3 } from 'three';
+import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
 import { Do, type Event } from '../net/proto.gen.ts';
@@ -23,8 +23,8 @@ import { car, toWorld } from './train.ts';
 import { Rolling } from './trainview.ts';
 import { Glint, Want } from './want.ts';
 
-/** Конец рычага от его точки в train.json, м: отпущен и дожат. Замерено по модели кабины. */
-const LEVER: Record<string, readonly (readonly [number, number, number])[]> = { throttle: [[-0.05, 0.06, 0], [0.07, -0.06, 0]], brake: [[-0.04, 0, -0.03], [0.29, 0, -0.04]], whistle: [[0, -0.05, 0], [0, -0.11, 0]] };
+/** Рычаги кабины: какая деталь модели отвечает за дело. */
+const LEVER: Record<string, string> = { throttle: 'mv.regulator', brake: 'mv.brake', whistle: 'mv.whistle' };
 const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
 /** Небо и воздух мира, если он их уже поднял. */
 interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
@@ -126,10 +126,17 @@ export class Game implements System {
   }
   private onTrack(w: World): boolean { const q = w as World & { nearestS?: (x: number, z: number) => number }; void q; for (let f = 1; f < this.q.net.state.frames.length; f++) { const p = this.q.net.state.frames[f]; if (p && Math.hypot(p.x - this.hero.at.x, p.z - this.hero.at.z) < 6) return true; } return false; }
 
-  /** Конец рычага, к которому тянемся, от глаз: кисть ложится на рукоять, а не на подпись. */
+  private readonly eye = new Vector3(); private readonly tips = new Map<string, { o: Object3D; at: Vector3 }>();
+  /** Конец рычага, к которому тянемся, от глаз: кисть ложится на рукоять, а не на подпись. Рукоять — самая дальняя от оси точка детали, поэтому новая кабина ничего здесь не ломает. */
   private lever(): Vector3 | null {
-    const d = this.reach.deed, t = this.q.net.state.train, l = LEVER[d], a = l?.[(d === 'throttle' ? t.throttle : d === 'brake' ? t.brake : 0) > 50 ? 1 : 0], car = this.hero.frame ? this.roll.groups[this.hero.frame] : null;
-    return a && car ? this.v.set(a[0], a[1], a[2]).applyQuaternion(car.quaternion).add(this.reach.spot).sub(this.eyes.pos) : null;
+    const name = LEVER[this.reach.deed], car = this.hero.frame ? this.roll.groups[this.hero.frame] : null; if (!name || !car) return null;
+    let t = this.tips.get(name); const o = t?.o ?? car.getObjectByName(name); if (!o) return this.v.copy(this.reach.spot).sub(this.eyes.pos);
+    if (!t) {
+      const at = new Vector3(), p = new Vector3(), q = new Matrix4(); let far = 0; o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert();
+      o.traverse((m) => { const g = (m as Mesh).geometry?.attributes.position; if (g) { q.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < g.count; i++) { const d = p.fromBufferAttribute(g, i).applyMatrix4(q).lengthSq(); if (d > far) { far = d; at.copy(p); } } } });
+      if (!far) return this.v.copy(this.reach.spot).sub(this.eyes.pos); this.tips.set(name, (t = { o, at }));
+    }
+    return o.localToWorld(this.v.copy(t.at)).sub(this.q.engine.camera.getWorldPosition(this.eye));
   }
   /** Луч выходит из руки, чуть отстаёт от взгляда и дрожит вместе с шагом. */
   private light(dt: number, on: boolean, item: string | null): void {

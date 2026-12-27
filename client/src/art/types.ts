@@ -11,6 +11,10 @@ export interface MonsterView extends ActorView {
   setDissolve(k: number): void;
   /** Повернуть голову к точке в осях root; null — отпустить. */
   look(at: Vector3 | null): void;
+  /** Облик по номеру существа (e.id): у обоих игроков один и тот же. */
+  setLook?(id: number): void;
+  /** Чемодан в руке: бит monCase (1024) в State. Погас — чемодан падает на землю сам. */
+  setCase?(on: boolean): void;
   /** State и Value с сервера: у кого поз больше, чем слов в Anim (Контролер), сам выбирает по ним клип. */
   mark?(state: number, value: number): void;
   /** Огонь в руке: точечный свет вешает игра. null — нет или модель ещё едет. */
