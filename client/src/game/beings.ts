@@ -5,6 +5,7 @@ import { Anim, Kind } from '../net/proto.gen.ts';
 import type { Net, NetEntity } from '../net/types.ts';
 import type { World } from '../world/types.ts';
 import type { ActorView, Art, Lod, MonsterView, PartnerView, PropView } from './art.ts';
+import { Bed } from './bed.ts';
 import { BUILDS } from './data.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
@@ -18,7 +19,7 @@ export interface Seen {
   root: Object3D | null; actor: ActorView | null; partner: PartnerView | null; prop: PropView | null; lamp: Lamp | null; lampNo: number;
   frame: number; /** место в мире: подошвы или середина вещи */ x: number; y: number; z: number;
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
-  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; /** Для лежачего: где был в прошлом кадре и лёг ли уже. */ lx: number; lz: number; lies: boolean; d2: number; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
+  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
 }
 const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки входит 60 поленьев: 6 мест по 10
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
@@ -50,11 +51,12 @@ export class Beings {
   /** Есть ли на свете существо с таким именем типа. */
   has(name: string): boolean { for (let i = 0; i < this.list.length; i++) if (this.list[i]!.name === name) return true; return false; }
 
+  private readonly bed = new Bed();
   private add(e: NetEntity): void {
     const old = this.map.get(e.id); if (old) { if (old.e === e) return; this.drop(old); }
-    const v: Seen = { id: e.id, e, name: e.typeName, kind: e.kind, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, lx: e.x, lz: e.z, lies: false, d2: 1e9, fig: 0 };
+    const v: Seen = { id: e.id, e, name: e.typeName, kind: e.kind, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, d2: 1e9, fig: 0 };
     if (e.kind === Kind.player) {
-      if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.root = v.partner.root; v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; v.lamp.hand = true; }
+      if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.partner.fresh?.(); this.bed.reset(); v.root = v.partner.root; v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; v.lamp.hand = true; }
     } else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; (v.actor as MonsterView).setLook?.(e.id); }
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
@@ -94,10 +96,10 @@ export class Beings {
       if (r) {
         if (v.frame !== e.frame) { v.frame = e.frame; (g ?? this.engine.world).add(r); }
         if (g) r.position.set(e.x, e.y, e.z); else r.position.set(v.x, v.y, v.z);
-        r.rotation.y = v.partner && (e.state & 2) !== 0 ? this.dragged(v, dt) : e.yaw; if (v.partner) { v.lx = e.x; v.lz = e.z; }
+        if (v.partner) this.bed.place(r, e, (e.state & 2) !== 0, e.frame ? null : world.height, dt, v.anim < 0); else r.rotation.y = e.yaw;
       }
       if (v.actor) {
-        const lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, a = e.anim & 127, seq = e.anim | e.animSeq << 8;
+        const lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, lying = v.partner !== null && (e.state & 2) !== 0, a = lying ? Anim.down : e.anim & 127, seq = lying ? Anim.down : e.anim | e.animSeq << 8; // лежит тот, кто упал, что бы ни прислали о движении: вошёл заново, сохранение, запоздалый шаг
         const first = v.anim < 0; if (seq !== v.anim) { if (v.anim >= 0 && (v.anim & 127) === a) v.actor.setState(Anim.idle, 0); v.anim = seq; }
         if (!v.partner) { const m = v.actor as MonsterView; m.setCase?.((e.state & CASE) !== 0); m.mark?.(e.state, e.value); }
         v.actor.setState(a, e.speed); if (first && a === Anim.down) v.actor.settle?.(); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
@@ -120,13 +122,10 @@ export class Beings {
     }
     this.threat = Math.sqrt(threat);
   }
-  /** Лежачего тянут за ворот: тело само ложится головой туда, куда едет, и так остаётся. Сервер его не поворачивает. */
-  private dragged(v: Seen, dt: number): number {
-    const e = v.e, dx = e.x - v.lx, dz = e.z - v.lz, l = Math.hypot(dx, dz), was = v.root!.rotation.y; if (!v.lies) { v.lies = true; return e.yaw; } if (l < 0.1 * dt || l > 0.5) return was;
-    const q = Math.atan2(dx, dz) - was; return was + Math.atan2(Math.sin(q), Math.cos(q)) * ease(3, dt);
-  }
+  /** Точка на теле лежачего: along метров от пояса к голове (меньше нуля — к ногам). */
+  body(v: Seen, along: number, out: Vector3): Vector3 { const r = v.root!, g = v.e.frame ? this.roll.groups[v.e.frame] : undefined; out.set(0, 0.18, along).applyQuaternion(r.quaternion).add(r.position); return g ? out.applyMatrix4(g.matrix) : out; }
   private mateLook(v: Seen, p: PartnerView, dt: number): void {
-    const e = v.e, down = (e.state & 2) !== 0, item = down ? 0 : e.state >> 8, light = (e.state & 1) !== 0; this.mate = v; if (!down) v.lies = false; // лежит: топор выпал, взгляд никуда
+    const e = v.e, down = (e.state & 2) !== 0, item = down ? 0 : e.state >> 8, light = (e.state & 1) !== 0; this.mate = v; // лежит: топор выпал, взгляд никуда
     const saw = (e.anim & 127) === Anim.pull && this.saws(v), now = saw ? -2 : item; if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : item > 0 ? this.net.state.items[item] ?? null : null); }
     if (light !== v.light) { v.light = light; p.setLight?.(light); }
     p.look?.(down ? 0 : e.pitch);

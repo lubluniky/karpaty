@@ -179,7 +179,7 @@ export class Game implements System {
     const over = Math.max(Math.abs(x) / 0.94, Math.abs(y) / 0.86), edge = back || over > 1; return edge ? v.set(x / over, y / over, 1) : v.set(x, y, 0);
   }
   private placeMate(e: Engine): Vector3 {
-    const m = this.beings.mate, v = this.v; if (!m) return v.set(0, 0, 0); v.set(m.x, m.y + 2.05, m.z); const far = v.distanceTo(this.eyes.pos), down = (m.e.state & 2) !== 0, { x, y, z: edge } = this.screen(e, v);
+    const m = this.beings.mate, v = this.v; if (!m) return v.set(0, 0, 0); const down = (m.e.state & 2) !== 0; if (down) { this.beings.body(m, 0, v); v.y += 0.35; } else v.set(m.x, m.y + 2.05, m.z); /* метка упавшего на нём самом, а не там, где была голова */ const far = v.distanceTo(this.eyes.pos), { x, y, z: edge } = this.screen(e, v);
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
     const show = down || (edge ? far > 4 : far > 9); return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
   }

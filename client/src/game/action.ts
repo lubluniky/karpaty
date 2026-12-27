@@ -14,7 +14,7 @@ import { car, toWorld, type Pose } from './train.ts';
 import type { Want } from './want.ts';
 
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank';
-const REACH = 2.5, IMPACT = 0.42;
+const REACH = 2.5, IMPACT = 0.42; /** Дальше сервер поднимать не даёт (reviveReach 1,9), в квадрате. */ const NEAR2 = 1.85 ** 2;
 /** Насколько крупно вещь ловится лучом, метры. */
 const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, look: 0.35, sign: 0.35, speaker: 0.35, place1: 0.45 };
 const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', look: 'use', sign: 'use', speaker: 'use', place1: 'use' };
@@ -82,6 +82,11 @@ export class Reach {
   }
   private set(d: Deed, seen: Seen | null = null, obj = -1): void { this.deed = d; this.seen = seen; this.obj = obj; }
 
+  private readonly aim = new Vector3(); private readonly part = new Vector3();
+  /** Ближайшее к взгляду место на теле лежачего: поднимать можно, глядя и на голову, и на ноги, но не поверх него. */
+  private lying(v: Seen, o: Vector3, d: Vector3): Vector3 {
+    let low = 1e9; const q = this.part, r = this.aim; for (let k = -0.6; k < 0.7; k += 0.3) { this.beings.body(v, k, q); const x = q.x - o.x, y = q.y - o.y, z = q.z - o.z, t = x * d.x + y * d.y + z * d.z, l = t > 0 ? x * x + y * y + z * z - t * t : 1e6; if (l < low) { low = l; r.copy(q); } } return r;
+  }
   private scan(h: Hero, eyes: Eyes, world: World, poses: readonly Pose[]): void {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list, me = this.net.state.me; let best = 1e9; this.set('none'); this.low = this.far = this.blunt = false; const talk = h.frame === 1 && !this.talked && this.want.has('radio');
     // Чужой перед глазами на расстоянии удара: кнопка одна — «Удар». Отвёл взгляд на дверь — кнопка снова дверная: бежать можно всегда.
@@ -91,7 +96,7 @@ export class Reach {
     for (let i = 0; i < list.length; i++) {
       const v = list[i]!; if (v.id === me || v.d2 > 16) continue;
       let deed: Deed = 'none', size = 0.3, up = 0;
-      if (v.kind === Kind.player) { if ((v.e.state & 2) === 0) continue; deed = 'revive'; size = 0.6; up = 0.3; }
+      if (v.kind === Kind.player) { if ((v.e.state & 2) === 0) continue; if (v.d2 > NEAR2) continue; deed = 'revive'; size = 0.4; }
       else if (v.kind === Kind.item) { if (v.e.frame !== h.frame) continue; deed = 'pick'; size = 0.28; up = 0.12; }
       else if (v.kind === Kind.build || v.kind === Kind.prop) { if (v.e.frame !== h.frame) continue; deed = v.name === 'window' ? ((v.e.state & 8) === 0 && this.boards() ? 'build' : 'none') : DEED[v.name] ?? 'none'; size = SIZE[v.name] ?? 0.3; up = v.name === 'door' ? 1 : v.name === 'fallen_tree' ? 0.42 : v.name === 'place1' ? 0.38 : 0; }
       if (deed === 'fill' && !this.fuel()) deed = 'none'; // пустыми руками ящик не трогаем
@@ -101,10 +106,10 @@ export class Reach {
       if (talk && LEVERS.has(deed)) deed = 'none';
       const asked = this.want.has(v.name); if (asked) size *= 1.5; // то, что просит задание, ловится легче
       if (deed === 'none' || (foe && deed !== 'revive' && deed !== 'saw')) continue;
-      const x = v.x - o.x, y = v.y + up - o.y, z = v.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive' && v.name !== 'place1')) continue;
-      const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
+      const p = deed === 'revive' ? this.lying(v, o, d) : this.aim.set(v.x, v.y + up, v.z), x = p.x - o.x, y = p.y - o.y, z = p.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive' && v.name !== 'place1')) continue;
+      const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * (deed === 'revive' ? 1 : 2); if (off > lim) continue;
       const score = off / lim + t * 0.12 + (deed === 'revive' ? -2 : deed === 'sit' || IDLE.has(v.name) ? 1 : 0) - (asked ? 1.2 : 0); // вещь на лавке важнее лавки
-      if (score < best) { best = score; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); }
+      if (score < best) { best = score; this.set(deed, v); this.spot.copy(p); }
     }
     // Рычаги есть в самом вагоне: если сервер не завёл их существами, берём место из данных.
     const fit = car(h.frame)?.fittings, pose = poses[h.frame];
