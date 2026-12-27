@@ -38,7 +38,8 @@ interface Live { act: AnimationAction; from: number }
 interface Moving { [clip: string]: number }
 interface Look { lods: Object3D[][]; scale: number; pace: Moving; /** своя сетка облика; у основного она уже в теле */ on: Group | null }
 /** Поза по битам State, когда слов Anim мало. clip null — решает anim; gaze — можно ли смотреть на того, кого дал look. Готовые константы, без мусора. */
-export interface Pose { clip: string | null; gaze: boolean }
+/** next — во что переходит разовый клип, когда доиграл: снял фуражку и дальше стоит без неё. */
+export interface Pose { clip: string | null; gaze: boolean; next?: string }
 export type Words = (state: number, value: number) => Pose;
 export class Actor implements MonsterView, PartnerView {
   readonly root = new Group();
@@ -106,7 +107,7 @@ export class Actor implements MonsterView, PartnerView {
   }
   setState(anim: number, speed: number): void {
     this.speed = speed; const a = anim & 127; if (anim === this.seq && a === this.want) return; this.seq = anim; this.want = a; if (!this.mixer) return;
-    let n: string | undefined = this.pose?.clip ?? this.where(AnimNames[a] ?? 'idle'); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
+    let n: string | undefined = (this.over ? this.pose?.next : null) ?? this.pose?.clip ?? this.where(AnimNames[a] ?? 'idle'); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
     // Встаёт с земли: тот же клип назад, и только потом то, чего просят. Упал снова, не успев встать, — ложится с того же места.
     if (this.rise > 0) { if (n === 'down') this.rise = 0; return; }
     if (this.name === 'down' && this.cur && n !== 'down') { this.rise = RISE; const c = this.cur; c.time = c.getClip().duration; c.paused = false; c.enabled = true; return; }
@@ -135,12 +136,14 @@ export class Actor implements MonsterView, PartnerView {
   settle(): void { this.settled = !this.mixer; if (this.cur && this.solo.has(this.name)) this.cur.time = this.cur.getClip().duration; }
   /** State и Value существа. Есть только у тех, у кого есть words: по нему игра отличает, чей взгляд ведёт сервер. */
   readonly mark?: (state: number, value: number) => void;
-  private pick(w: Pose): void { const old = this.pose; if (w === old) return; this.pose = w; if (!w.gaze) this.hasGaze = false; if (w.clip === (old?.clip ?? null)) return; this.seq = -1; this.setState(this.want, this.speed); }
+  private over = false;
+  private pick(w: Pose): void { const old = this.pose; if (w === old) return; this.pose = w; if (!w.gaze) this.hasGaze = false; if (w.clip === (old?.clip ?? null)) return; this.over = false; this.seq = -1; this.setState(this.want, this.speed); }
   update(dt: number, lod: Lod): void {
     if (!this.mixer) return;
     if (lod !== this.lod) { this.lod = lod; this.level(); }
     // Вдали хватает 20 и 12 кадров движения в секунду.
     if (this.melt === 0) this.near = lod === 0; this.owed += dt; if (this.skip-- > 0) return; this.skip = lod === 0 ? 0 : lod === 1 ? 2 : 4; const d = this.owed; this.owed = 0;
+    if (this.pose?.next && !this.over && this.name === this.pose.clip && this.cur?.paused) { this.over = true; this.seq = -1; this.setState(this.want, this.speed); }
     if (this.name === 'rise' && this.cur && this.cur.time > 0.62) this.play(this.after, 0.2); this.was = this.name; this.blend(d); const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = this.rise > 0 ? -this.cur.getClip().duration / RISE : this.name === 'crouch' && this.speed < 0.2 ? 0 : p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
     if (this.rise > 0 && (this.rise -= d) <= 0) { this.rise = 0; this.name = ''; this.seq = -1; this.setState(this.want, this.speed); }
     if (this.body) { const c = this.cur, t = c && this.name === 'down' ? Math.min(1, c.time / (c.getClip().duration * 0.7)) : 0; this.body.position.z = -LAY * t * t * (3 - 2 * t); }
