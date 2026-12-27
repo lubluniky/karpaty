@@ -462,7 +462,7 @@ func (g *Game) indoors(e *Entity, tx, tz float32) (float32, float32) {
 	x, z, feet := e.X, e.Z, g.Height(e.X, e.Z)+e.Y
 	n := int(hyp(tx-x, tz-z)/piece) + 1
 	for i := n; i > 0; i-- {
-		x, z = g.Map.shove(x+(tx-x)/float32(i), z+(tz-z)/float32(i), feet, max(e.R, 0.1))
+		x, z = g.Map.shove(x+(tx-x)/float32(i), z+(tz-z)/float32(i), feet, clamp(e.R, 0.1, body)) // no wider than the way was looked for
 	}
 	// Who falls or climbs higher up is led by the rules, not by the floor.
 	if y := g.Map.floorAt(x, z, feet) - g.Height(x, z); e.Y-y < 1.7 {
