@@ -382,7 +382,11 @@ func (r *Rules) lever(p *game.Player, do uint8, n int) {
 				r.fail(p, "pressure")
 				return
 			case r.barred(3):
-				r.fail(p, "blocked")
+				why := "blocked"
+				if r.s.Ch3 != nil { // nothing lies there: the signal is dead
+					why = "signal"
+				}
+				r.fail(p, why)
 				return
 			case e.Hand:
 				r.fail(p, "handbrake")

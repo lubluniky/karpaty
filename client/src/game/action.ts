@@ -96,7 +96,7 @@ export class Reach {
       case 'chop': return this.blunt ? 'act.chop.axe' : this.felled ? 'act.chop' : 'act.chop.hold';
       case 'door': return s && s.e.state & 2 ? 'act.door.close' : 'act.door.open';
       case 'radio': return this.want.has('radio') ? 'act.radio' : 'act.radio.ask'; // ответили — дальше рацией спрашивают совета
-      case 'use': return s?.name === 'place1' ? 'act.tag' : s?.name === 'lever' || s?.name === 'watertower' ? `act.use.${s.name}` : 'act.use';
+      case 'use': return s?.name === 'place1' ? 'act.tag' : s?.name === 'lever' || s?.name === 'watertower' || s?.name === 'lamp' ? `act.use.${s.name}` : 'act.use';
       default: return `act.${this.deed}`;
     }
   }
