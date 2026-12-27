@@ -3,7 +3,7 @@
 # Клиент, сжатие и Go собирает сервер через Builder, на маке остаётся только подпись.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-AS=$(git branch --show-current | tr / - | tr -cd 'a-z0-9-'); AS=${AS:-forge-host}; [[ $AS == *-* ]] || AS=forge-$AS
+AS=$(git branch --show-current | tr / - | tr -cd 'a-z0-9-'); AS=${AS:-kintseva-host}; [[ $AS == *-* ]] || AS=kintseva-$AS
 STAMP="$(git rev-parse --short HEAD)$([ -z "$(git status --porcelain)" ] || echo +)-$(date +%m%d-%H%M)"
 OUT=out/host; TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 builder run --as "$AS" --cpu 2 --mem 2 --disk 6 --timeout 15m --wait 30m --boat never --collect kintseva --out "$TMP" -- "set -e; export PATH=\$PATH:/usr/local/go/bin

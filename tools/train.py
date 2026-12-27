@@ -132,7 +132,7 @@ def main():
     top = Path(git('rev-parse', '--show-toplevel')); os.chdir(top)
     b = git('branch', '--show-current')
     if b in ('', 'main'): print('ты в main или без ветки: работай в своей копии'); return 2
-    if (left := shutil.disk_usage(MAIN).free / 1e9) < 20: print(f'на диске {left:.0f} ГБ, меньше 20: не начинаю. Убери своё лишнее и скажи forge-lead'); return 8
+    if (left := shutil.disk_usage(MAIN).free / 1e9) < 20: print(f'на диске {left:.0f} ГБ, меньше 20: не начинаю. Убери своё лишнее и скажи лиду'); return 8
     if s := git('status', '--porcelain'): print('сначала закоммить\n' + s); return 2
     sha = git('rev-parse', 'HEAD')
     if run('git', 'merge-base', '--is-ancestor', sha, 'main').returncode == 0: print('сливать нечего'); return 0

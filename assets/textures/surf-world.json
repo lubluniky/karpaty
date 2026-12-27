@@ -5,61 +5,61 @@
  "maps": {
   "color": {
    "size": 1024,
-   "layers": 10,
+   "layers": 6,
    "srgb": true,
    "ch": "r g b 1",
    "code": "xuastc 8x8",
-   "disk": 2738126,
-   "gpu": 3495680,
-   "raw": 55924160
+   "disk": 1674246,
+   "gpu": 2097408,
+   "raw": 33554496
   },
   "nrm": {
    "size": 512,
-   "layers": 10,
+   "layers": 6,
    "srgb": false,
    "ch": "nx ny rough metal",
    "code": "xuastc 5x5",
-   "disk": 1593154,
-   "gpu": 2276800,
-   "raw": 13981120
+   "disk": 970299,
+   "gpu": 1366080,
+   "raw": 8388672
   }
  },
  "flat": true,
+ "slots": [
+  0,
+  -1,
+  -1,
+  -1,
+  1,
+  2,
+  3,
+  4,
+  5,
+  -1
+ ],
  "layers": [
   "gravel",
-  "sleeper",
-  "rust",
-  "iron",
   "brick",
   "concrete",
   "slate",
   "moss",
-  "peeled",
-  "planks"
+  "peeled"
  ],
  "metres": [
   1.2,
   1.6,
-  1,
-  0.9,
-  1.6,
   2,
   1.6,
   1.2,
-  1.6,
   1.6
  ],
  "source": [
   "ph:gray_rocks",
-  "ph:weathered_brown_planks",
-  "ph:rust_coarse_01",
-  "acg:Metal021",
   "ph:worn_brick_wall",
   "ph:concrete_wall_006",
   "ph:asbestos_sheet",
   "ph:mossy_rock",
-  "ph:peeling_painted_wall",
-  "ph:weathered_planks"
+  "ph:peeling_painted_wall"
  ],
  "credits": [
   {
@@ -68,27 +68,6 @@
    "metres": 1.2,
    "author": "Dimitrios Savva",
    "url": "https://polyhaven.com/a/gray_rocks"
-  },
-  {
-   "name": "sleeper",
-   "src": "ph:weathered_brown_planks",
-   "metres": 1.6,
-   "author": "Dimitrios Savva, Rico Cilliers",
-   "url": "https://polyhaven.com/a/weathered_brown_planks"
-  },
-  {
-   "name": "rust",
-   "src": "ph:rust_coarse_01",
-   "metres": 1,
-   "author": "Dimitrios Savva, Rico Cilliers",
-   "url": "https://polyhaven.com/a/rust_coarse_01"
-  },
-  {
-   "name": "iron",
-   "src": "acg:Metal021",
-   "metres": 0.9,
-   "author": "ambientCG (Lennart Demes)",
-   "url": "https://ambientcg.com/a/Metal021"
   },
   {
    "name": "brick",
@@ -124,13 +103,6 @@
    "metres": 1.6,
    "author": "Dimitrios Savva",
    "url": "https://polyhaven.com/a/peeling_painted_wall"
-  },
-  {
-   "name": "planks",
-   "src": "ph:weathered_planks",
-   "metres": 1.6,
-   "author": "Dario Barresi, Dimitrios Savva",
-   "url": "https://polyhaven.com/a/weathered_planks"
   }
  ]
 }

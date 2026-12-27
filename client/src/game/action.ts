@@ -17,7 +17,7 @@ import { touch } from './touch.ts';
 import type { Want } from './want.ts';
 
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank' | 'mend' | 'nailgun' | 'crank';
-const REACH = 2.5, IMPACT = 0.42;
+const REACH = 2.5, IMPACT = 0.42, /** Торцевая стена вагона по z, за ней тамбур. */ WALL = 4.32;
 /** Насколько крупно вещь ловится лучом, метры. */
 /** Столько радиан взгляда за одно касание — уже взмах. */ const SLID = 0.12;
 const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, look: 0.35, sign: 0.35, speaker: 0.35, place1: 0.45, lamp: 0.35, mirror: 0.6, guard_log: 0.3, guard_keys: 0.3, place3: 0.5, winch: 0.55, gate: 1, ticket_wall: 0.7, edges5: 0.35, look5: 0.35, table5: 0.35, search5: 0.3, cup5: 0.28, chair5: 0.35, place5: 0.45, lever: 0.55, watertower: 0.6 };
@@ -130,6 +130,7 @@ export class Reach {
       const dead = v.name === 'lamp', at = poses[v.e.frame]; if (dead && (v.e.frame !== 2 || !at || this.count('spare_lamp') < 1)) deed = 'none'; // лампу вагона трогают, только когда есть чем заменить
       if (deed === 'sit' && this.held().startsWith('ticket')) deed = 'none'; // читают билет: лавка не перебивает
       if (deed === 'saw' && v.e.hp <= 0) deed = 'none'; // уже распилена
+      if (deed !== 'door' && deed !== 'revive' && deed !== 'pick' && h.frame > 1 && Math.abs(h.z) > WALL && Math.abs(v.e.z) < WALL) deed = 'none'; // мы в тамбуре, вещь за стеной вагона: сундук не перебивает дверь
       if (v.name === 'table5' && !this.beings.paper) deed = 'none'; // билет в руке, на столике пусто
       if ((talk && LEVERS.has(deed)) || (gate && deed !== 'pick' && deed !== 'revive')) deed = 'none';
       const asked = this.want.has(v.name); if (asked) size *= 1.5; // то, что просит задание, ловится легче

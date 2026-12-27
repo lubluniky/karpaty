@@ -688,6 +688,58 @@ func TestCh5Silence(t *testing.T) {
 	})
 }
 
+// The last stop is in the woods and the train stops there by itself. The page has to say that this
+// is it, the lever and the radio answer, and nobody is stuck, however early they step out.
+func TestCh5Arrive(t *testing.T) {
+	step := func(f *five) int {
+		for _, q := range f.a.Quests {
+			if q.Id == "ch5.light" && !q.Done {
+				return int(q.Step)
+			}
+		}
+		return -1
+	}
+	for _, early := range []bool{false, true} {
+		f := newFive(t, 1, 0)
+		f.door()
+		f.meet()
+		f.ride()
+		if f.run(1); step(f) != 0 {
+			t.Fatalf("on the way: step %d", step(f))
+		}
+		if early { // the sun is not up yet when they come
+			f.c.s.Act, f.c.s.T, f.c.s.Line = actDawn, 0, 0
+			f.r.s.Engine.S = 2500
+		}
+		f.until("the last stop", 300, func() bool { return f.r.s.Done })
+		f.until("the word about it", 1, func() bool { return step(f) == 1 })
+		if early && f.c.s.Act != actDawn {
+			t.Fatalf("not early: %s", actNames[f.c.s.Act])
+		}
+		// They do not understand: the lever, then the radio.
+		for do, e := range map[uint8]*game.Entity{proto.DoThrottle: f.r.gauges.throttle, proto.DoTalk: f.g.Get(f.c.fit("radio"))} {
+			f.g.Put(f.a, e.Frame, e.X*0.4, f.g.Cars[e.Frame-1].Floor, e.Z-0.5)
+			hero(f.a).failed = -10
+			f.g.Do(f.a, &proto.Act{Do: do, Has: proto.ActHasN | proto.ActHasId, Id: e.ID, N: 100})
+			if h := hero(f.a); h.why != "arrived" || h.failed != f.r.g.Now {
+				t.Errorf("early %v, act %d: %q", early, do, h.why)
+			}
+		}
+		out := func(p *game.Player, d float32) {
+			x, z := f.r.beside(f.r.s.Engine.S-12, d)
+			f.g.Put(p, 0, x, 0, z)
+		}
+		out(f.a, 4)
+		if f.run(20); f.r.s.Fired["ev:out"] || f.r.s.Over > 1 {
+			t.Fatal("one alone has ended it for two")
+		}
+		out(f.b, 5)
+		f.until("the last page", 90, func() bool { return f.r.s.Over >= 100 })
+		f.one("last page a")
+		f.one("last page b")
+	}
+}
+
 // Halves of the ticket cannot be lost, whatever they do with them.
 func TestCh5Tickets(t *testing.T) {
 	f := newFive(t, 1, 0)

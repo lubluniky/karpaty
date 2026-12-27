@@ -1,4 +1,4 @@
-"""Клипы рук. Позы в осях камеры: at — середина хвата, thumb — вдоль рукояти к большому пальцу, wrist — от костяшек к запястью, elbow — от запястья к локтю (формат общий с forge). Запястье не гнётся дальше BEND."""
+"""Клипы рук. Позы в осях камеры: at — середина хвата, thumb — вдоль рукояти к большому пальцу, wrist — от костяшек к запястью, elbow — от запястья к локтю (формат общий с игрой). Запястье не гнётся дальше BEND."""
 import pickle, os, numpy as np; from hand import *; from kit.anim import ease, slerp, mat2q, qinv; from glb import spine
 BEND = 24.; unit = lambda v: np.asarray(v, float) / np.linalg.norm(v); V3 = lambda *a: np.array(a, float); MX = V3(-1, 1, 1); MQ = np.array([1., -1, -1, 1])
 def grip(h, r, along=False, **k):
@@ -55,7 +55,7 @@ class Two:
         return P
 def clips(M, h):
     T = Two(h, M.rig); ax = grip(h, .0165); fl = grip(h, .0105); rg = grip(h, .0170); big = grip(h, .043)
-    # поза фонарика и топора согласована с forge-2-forest
+    # поза фонарика и топора согласована с лесом
     L0 = key((-.185, -.14, -.5), (.17, .07, .98), (-.88, -.44, .12), (-.78, -.54, .32), (-.28, 1, 0));  # ручка фонаря 21×8 мм, под ней до корпуса 36 мм: кулак вокруг ручки, тыл кисти и предплечье одной линией снизу слева, фонарь накренён от ладони
     A0 = key((.275, -.205, -.5), (.42, .9, -.1), (.3, -.3, .9), (.34, -.4, .85), (-.3, .3, -.9))
     M.clip("flashlight_idle", 4, lambda t: (lambda k: T.pose(None, T.hand(k, fl, "l"), (k["at"], item(k, "z"))))(sway(L0, t, 4)))

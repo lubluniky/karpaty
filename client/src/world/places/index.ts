@@ -1,7 +1,7 @@
 /**
  * Постройки у пути: полустанок, хижина, водокачка… Модель, запечённый свет и точки лежат в assets/world/places/<id>.{glb,-lm.ktx2,json}, лепит их tools/places.
  * Где что стоит, решает worldgen (places в chN.json), он же переносит в мир стены, полы и точки. Здесь только картинка: загрузка на подъезде, лампы, мигание.
- * Место целиком — до пяти вызовов: сетки train и world (массивы сканов montage), text (таблички), glow (лампочки), glass.
+ * Место целиком — до пяти вызовов: сетки train и world (массивы сканов), text (таблички), glow (лампочки), glass.
  */
 import { Box3, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, ShaderChunk, Vector3, type BufferGeometry, type Texture } from 'three';
 import { LAYER_SHADOW } from '../../engine/shared.ts';

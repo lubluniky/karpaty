@@ -1,4 +1,4 @@
-/** Черновики montage: вагон со своей картой света и напарник, который спит на скамье. Лежат в assets/models, как в игре. */
+/** Черновики моделей: вагон со своей картой света и напарник, который спит на скамье. Лежат в assets/models, как в игре. */
 import { AnimationMixer, BufferAttribute, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, TorusGeometry, NoColorSpace, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, type BufferGeometry, type Object3D, type Texture } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { model } from '../../src/art/index.ts';

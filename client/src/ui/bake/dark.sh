@@ -1,5 +1,5 @@
 #!/bin/bash
-# Образец яркости: безбилетник в лесу главы 1. Кадр: tools/qa/gpu.sh forge-ui-dark "sandbox/dark.html?s=60&off=9&back=220&far=8&fov=33&side=-1.3&turn=25&lean=4|a.png|--size 1824x1026 --dpr 1 --wait 1500"
+# Образец яркости: безбилетник в лесу главы 1. Кадр: tools/qa/gpu.sh ui-dark "sandbox/dark.html?s=60&off=9&back=220&far=8&fov=33&side=-1.3&turn=25&lean=4|a.png|--size 1824x1026 --dpr 1 --wait 1500"
 # Здесь закрашены просвет в шве рукава и клин у манжеты, ноги уходят в туман, кадр темнеет вдвое и холодеет; остальное (BASE и ползунок) делает windows.ts.
 # bash client/src/ui/bake/dark.sh out/a.png assets/ui/dark.webp
 set -e; T=$(mktemp -d)

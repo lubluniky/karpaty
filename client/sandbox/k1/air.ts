@@ -1,4 +1,4 @@
-/** Воздух кадра K1: четверть кадра, марш по глубине сквозь карту тени прожектора. Форма стыка — как у forge-sky, его проход встанет на это место. */
+/** Воздух кадра K1: четверть кадра, марш по глубине сквозь карту тени прожектора. Форма стыка — как у sky, его проход встанет на это место. */
 import { DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NearestFilter, RGBAFormat, RepeatWrapping, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, type SpotLight, type Texture } from 'three';
 import { FULL_V, full, type Air } from '../../src/engine/post/index.ts';
 import { fbm3 } from './geo.ts';
