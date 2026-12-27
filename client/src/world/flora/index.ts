@@ -1,7 +1,7 @@
 /**
  * Лес: ели, молодняк, камни, валежник, пни и подлесок вокруг глаз.
  * Всё лежит в готовых массивах главы, поэтому на ходу ничего не грузится: раз в несколько кадров собираем списки видимого, один список — один вызов.
- * Полная модель до ~16 м, упрощённая до ~48, дальше картинка; уровни сменяются растворением в шейдере.
+ * Полная модель до ~11 м, упрощённая до ~35, дальше картинка; уровень меняется с запасом и растворяется за полсекунды.
  */
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Frustum, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, MeshBasicMaterial, Vector4, type Material, type WebGLRenderTarget } from 'three';
 import { shared } from '../../engine/shared.ts';
@@ -9,7 +9,7 @@ import type { Engine, Quality, System } from '../../engine/types.ts';
 import { heightAt, tileAt, EDGE, TILE, type WorldData } from '../data.ts';
 import { shootFar } from './far.ts';
 import { createNeedles } from './needles.ts';
-import { bindAtlas, farMaterial, NEVER, plantDepth, plantMaterial, STRIDE } from './material.ts';
+import { bindAtlas, common, farMaterial, FADE, NEVER, plantDepth, plantMaterial, STRIDE } from './material.ts';
 import { Mesh3, sharing } from './mesh.ts';
 import * as P from './plants.ts';
 import { rng, smooth, tileNoise } from './rand.ts';
@@ -28,55 +28,57 @@ class List {
   readonly mesh: Mesh; readonly geo: InstancedBufferGeometry; readonly data: Float32Array; private readonly buf: InstancedInterleavedBuffer; private readonly span = { start: 0, count: 0 }; n = 0;
   constructor(geo: InstancedBufferGeometry, mat: Material, readonly cap: number, name: string) {
     this.geo = geo; this.data = new Float32Array(cap * STRIDE); this.buf = new InstancedInterleavedBuffer(this.data, STRIDE); this.buf.setUsage(DynamicDrawUsage);
-    ['iA', 'iB', 'iC'].forEach((k, i) => geo.setAttribute(k, new InterleavedBufferAttribute(this.buf, 4, i * 4)));
+    ['iA', 'iB', 'iC', 'iD'].forEach((k, i) => geo.setAttribute(k, new InterleavedBufferAttribute(this.buf, i < 3 ? 4 : 2, i * 4)));
     geo.instanceCount = 0; this.mesh = new Mesh(geo, mat); this.mesh.frustumCulled = false; this.mesh.name = name; this.mesh.matrixAutoUpdate = false;
   }
   push(src: Float32Array, i: number): number { if (this.n >= this.cap) return -1; const o = this.n++ * STRIDE, k = i * STRIDE, d = this.data; for (let q = 0; q < STRIDE; q++) d[o + q] = src[k + q]!; return o; }
   copy(src: Float32Array, n: number): void { const m = Math.min(n, this.cap - this.n); for (let q = 0, o = this.n * STRIDE, e = m * STRIDE; q < e; q++) this.data[o + q] = src[q]!; this.n += m; }
   flush(): void { this.geo.instanceCount = this.n; if (!this.n) return; this.buf.updateRanges.length = 0; this.span.count = this.n * STRIDE; this.buf.updateRanges.push(this.span); this.buf.needsUpdate = true; }
 }
-interface Kind { full: List[]; mid: List[]; shade: List[]; tree: boolean; far: number; radius: number; slope: number; sink: number }
+interface Kind { full: List[]; mid: List[]; shade: List[]; tree: boolean; tall: boolean; far: number; radius: number; slope: number; sink: number }
 
 /** near/mid — границы уровней, far — докуда картинки, under — радиус подлеска, dense — его густота, cast — докуда тени. */
 const LEVEL: Record<Quality, { near: number; mid: number; far: number; under: number; dense: number; cast: number }> = {
-  low: { near: 8, mid: 25, far: 110, under: 15, dense: 0.55, cast: 26 }, mid: { near: 11, mid: 32, far: 130, under: 20, dense: 0.8, cast: 34 }, high: { near: 13, mid: 38, far: 150, under: 26, dense: 1, cast: 40 },
+  low: { near: 7, mid: 22, far: 110, under: 15, dense: 0.5, cast: 24 }, mid: { near: 9, mid: 29, far: 130, under: 20, dense: 0.8, cast: 30 }, high: { near: 11, mid: 35, far: 150, under: 26, dense: 1, cast: 34 },
 };
 const CELL = 8, RING = 9;
+/** Ближе — папоротник со всеми вайями, дальше — простой. */
+const FERN = 7;
 /** Подлесок: что, сколько на клетку 8×8 м, вес по видам земли [мох, подстилка, грязь, щебень], размер, кучность, доля радиуса. */
 const UNDER = [
-  { make: () => P.fern(0), n: 22, w: [0.85, 1, 0.06, 0], s: [0.7, 1.45], noise: 0.45, scale: 0.13, reach: 1 }, { make: () => P.bilberry(), n: 52, w: [1, 0.7, 0.03, 0], s: [0.55, 1.15], noise: 0.42, scale: 0.17, reach: 0.9 },
-  { make: () => P.grass(), n: 26, w: [0.7, 0.25, 0.35, 0.07], s: [0.6, 1.3], noise: 0.45, scale: 0.21, reach: 1 }, { make: () => P.tuft(), n: 90, w: [1, 0.55, 0.05, 0.04], s: [0.6, 1.5], noise: 0.34, scale: 0.29, reach: 0.62 },
+  { make: () => P.fern(0), lite: () => P.fern(2), n: 58, w: [0.85, 1, 0.05, 0], s: [0.55, 1.5], noise: 0.4, scale: 0.13, reach: 1 }, { make: () => P.bilberry(), n: 84, w: [1, 0.75, 0.03, 0], s: [0.5, 1.2], noise: 0.36, scale: 0.17, reach: 0.9 },
+  { make: () => P.grass(), n: 30, w: [0.7, 0.25, 0.35, 0.07], s: [0.6, 1.3], noise: 0.45, scale: 0.21, reach: 1 }, { make: () => P.tuft(), n: 60, w: [1, 0.55, 0.05, 0.04], s: [0.5, 1.2], noise: 0.34, scale: 0.29, reach: 0.62 },
   { make: () => P.flat(0), n: 30, w: [0.5, 1, 0.5, 0.18], s: [0.7, 1.5], noise: 0.2, scale: 0.4, reach: 0.6 }, { make: () => P.flat(1), n: 16, w: [1, 0.35, 0.02, 0], s: [0.7, 1.4], noise: 0.58, scale: 0.19, reach: 0.6 },
 ] as const;
 /** Как называются предметы в файле мира. */
 const ALIAS: Record<string, string> = { pine: 'spruce', birch: 'spruce', deadspruce: 'deadwood', mossrock: 'rock', bush: 'sapling' };
 
 export function createFlora(d: WorldData): Flora {
-  const N = d.count, S = new Float32Array(N * STRIDE), kinds = new Map<string, Kind>(), kindOf: (Kind | null)[] = [], variant = new Uint8Array(N), state = new Uint8Array(N), gone = new Float64Array(N).fill(NEVER), lists: List[] = [];
-  const lods = { full: new Vector4(-2, -1, 14, 17), mid: new Vector4(14, 17, 42, 48), far: new Vector4(42, 48, 130, 150), small: new Vector4(-2, -1, 40, 46) }, underLod = UNDER.map(() => new Vector4(-2, -1, 20, 26));
+  const N = d.count, S = new Float32Array(N * STRIDE), kinds = new Map<string, Kind>(), kindOf: (Kind | null)[] = [], variant = new Uint8Array(N), state = new Uint8Array(N), gone = new Float64Array(N).fill(NEVER), lev = new Uint8Array(N).fill(9), old = new Uint8Array(N), since = new Float32Array(N).fill(-99), lists: List[] = [];
+  const lods = { tree: new Vector4(-2, -1, 1e8, 1e9), far: new Vector4(0, 0, 130, 150), small: new Vector4(-2, -1, 40, 46) }, underLod = UNDER.map(() => new Vector4(-2, -1, 20, 26));
   const depth = plantDepth(), nothing = new MeshBasicMaterial({ colorWrite: false, depthWrite: false }), frustum = new Frustum(), M = new Matrix4(), F = frustum.planes, stats = { near: 0, mid: 0, far: 0, under: 0, cells: 0 };
   const needles = createNeedles(); let farList: List | null = null, picture: WebGLRenderTarget | null = null, engine: Engine | null = null, dirty = true, wake = NEVER, qual: Quality | null = null, lx = 1e9, ly = 0, lz = 0, fx = 0, fy = 0, fz = 0, age = 0, fov = 0, trees: { geo: BufferGeometry; r: number; h: number }[] = [];
-  const under: List[] = [], slots = Array.from({ length: RING * RING }, () => ({ cx: 1e9, cz: 1e9, n: new Uint16Array(UNDER.length), data: UNDER.map((u) => new Float32Array(u.n * STRIDE)) }));
+  const under: List[] = [], lite: (List | null)[] = [], liteLod = new Vector4(FERN, FERN + 2, 20, 26), slots = Array.from({ length: RING * RING }, () => ({ cx: 1e9, cz: 1e9, n: new Uint16Array(UNDER.length), data: UNDER.map((u) => new Float32Array(u.n * STRIDE)) }));
 
   const slopeAt = (x: number, z: number, o: number, k: number) => { S[o] = (heightAt(d, x + 0.6, z) - heightAt(d, x - 0.6, z)) / 1.2 * k; S[o + 1] = (heightAt(d, x, z + 0.6) - heightAt(d, x, z - 0.6)) / 1.2 * k; };
   function count(name: string): number { let n = 0; for (let t = 0; t < d.types.length; t++) if ((ALIAS[d.types[t]!] ?? d.types[t]) === name) for (let i = 0; i < N; i++) if (d.type[i] === t) n++; return n; }
 
   function build(e: Engine): void {
-    const mat = { full: plantMaterial(lods.full), mid: plantMaterial(lods.mid), small: plantMaterial(lods.small), far: farMaterial(lods.far) }, scene = e.scene;
+    const mat = { tree: plantMaterial(lods.tree), small: plantMaterial(lods.small), far: farMaterial(lods.far) }, scene = e.scene;
     const list = (m: Mesh3 | InstancedBufferGeometry, material: Material, cap: number, name: string) => { const l = new List(m instanceof Mesh3 ? m.geometry() : m, material, cap, name); l.mesh.receiveShadow = true; lists.push(l); scene.add(l.mesh); return l; };
     // тень рисует упрощённая форма: в обычном проходе у неё ноль экземпляров, в проходе тени — сколько надо
     const shade = (src: List, cap: number) => { const l = list(sharing(src.geo), nothing, cap, `${src.mesh.name}:тень`), m = l.mesh; m.castShadow = true; m.receiveShadow = false; m.customDepthMaterial = depth; m.onBeforeRender = () => { l.geo.instanceCount = 0; }; m.onBeforeShadow = () => { l.geo.instanceCount = l.n; }; m.onAfterRender = () => { l.geo.instanceCount = l.n; }; return l; };
     const add = (name: string, o: { v: number; full: (v: number) => Mesh3; mid?: (v: number) => Mesh3; far?: number; slope?: number; sink?: number; shade?: boolean; extra?: number; radius: number }) => {
-      const n = count(name) + (o.extra ?? 0); if (!n) return; const k: Kind = { full: [], mid: [], shade: [], tree: name === 'spruce', far: o.far ?? 0, radius: o.radius, slope: o.slope ?? 0, sink: o.sink ?? 0 };
+      const n = count(name) + (o.extra ?? 0); if (!n) return; const k: Kind = { full: [], mid: [], shade: [], tree: name === 'spruce', tall: !!o.mid, far: o.far ?? 0, radius: o.radius, slope: o.slope ?? 0, sink: o.sink ?? 0 };
       for (let v = 0; v < o.v; v++) {
-        const f = o.full(v), a = list(f, o.mid ? mat.full : mat.small, Math.min(n, 96), `${name}${v}`); k.full.push(a);
-        const b = o.mid ? list(o.mid(v), mat.mid, Math.min(n, 220), `${name}${v}:упр`) : a; if (o.mid) k.mid.push(b); if (o.shade !== false) k.shade.push(shade(b, Math.min(n, 120)));
+        const f = o.full(v), a = list(f, o.mid ? mat.tree : mat.small, Math.min(n, 96), `${name}${v}`); k.full.push(a);
+        const b = o.mid ? list(o.mid(v), mat.tree, Math.min(n, 220), `${name}${v}:упр`) : a; if (o.mid) k.mid.push(b); if (o.shade !== false) k.shade.push(shade(b, Math.min(n, 120)));
         if (k.tree) { const q = f.bounds(); trees.push({ geo: f.into(new BufferGeometry()), r: q.r * 1.02, h: q.y + 0.2 }); }
       }
       kinds.set(name, k);
     };
     add('spruce', { v: 4, full: (v) => P.spruce(v, 0), mid: (v) => P.spruce(v, 1), radius: 14 });
-    add('sapling', { v: 2, full: (v) => P.sapling(v, 0), mid: (v) => P.sapling(v, 1), radius: 2.2 });
+    add('sapling', { v: 3, full: (v) => P.sapling(v, 0), mid: (v) => P.sapling(v, 1), radius: 2.2 });
     add('rock', { v: 4, full: P.rock, far: 46, slope: 0.7, sink: 0.12, radius: 1.8 });
     add('log', { v: 1, full: () => P.log(0), far: 46, slope: 1, radius: 3.6 });
     add('fallen', { v: 1, full: () => P.log(2), far: 60, slope: 0.5, radius: 9 });
@@ -85,18 +87,22 @@ export function createFlora(d: WorldData): Flora {
     add('stump', { v: 2, full: P.stump, far: 46, extra: 60, radius: 1 });
     add('deadwood', { v: 1, full: () => P.stick(), far: 30, slope: 1, radius: 1.2, shade: false });
     farList = list(quad(), mat.far, Math.min(count('spruce'), 2600), 'ели вдали'); farList.mesh.receiveShadow = false;
-    UNDER.forEach((u, i) => { under.push(list(u.make(), plantMaterial(underLod[i]!), u.n * RING * RING, `подлесок${i}`)); });
+    UNDER.forEach((u, i) => { lite.push('lite' in u ? list(u.lite(), plantMaterial(liteLod), u.n * RING * RING, `подлесок${i}:упр`) : null); under.push(list(u.make(), plantMaterial(underLod[i]!), u.n * RING * RING, `подлесок${i}`)); });
     for (let t = 0; t < d.types.length; t++) kindOf[t] = kinds.get(ALIAS[d.types[t]!] ?? d.types[t]!) ?? null;
     for (let i = 0; i < N; i++) {
-      const k = kindOf[d.type[i]!]; if (!k) continue; const o = i * STRIDE, h = Math.imul(i + 1, 2654435761) >>> 0; let v = d.variant[i]!; if (k.tree) v = h % 17 === 0 || d.types[d.type[i]!] === 'deadspruce' ? 3 : v % 3;
+      const k = kindOf[d.type[i]!]; if (!k) continue; const o = i * STRIDE, h = Math.imul(i + 1, 2654435761) >>> 0; let v = d.variant[i]!; if (k.tree) v = h % 17 === 0 || d.types[d.type[i]!] === 'deadspruce' ? 3 : young(d.x[i]!, d.z[i]!, v);
       variant[i] = v % k.full.length; S[o] = d.x[i]!; S[o + 1] = d.y[i]! - k.sink * d.scale[i]!; S[o + 2] = d.z[i]!; S[o + 3] = d.scale[i]! || 1; S[o + 4] = d.yaw[i]!; S[o + 5] = (h % 997) / 997; S[o + 6] = -99; S[o + 7] = NEVER; if (k.slope) slopeAt(d.x[i]!, d.z[i]!, o + 8, k.slope); S[o + 10] = d.yaw[i]!; S[o + 11] = 0;
+      if (k.tall) { const g = ((h >>> 9) % 1009) / 1009, a = ((h >>> 5) % 628) / 100, q = 0.012 + 0.05 * g * g + (g > 0.94 ? 0.09 : 0); S[o + 8] = Math.cos(a) * q; S[o + 9] = Math.sin(a) * q; S[o + 11] = 1; }
     }
     scene.add(needles.mesh);
   }
 
+  /** Возраст пятнами: старые ели держатся своих, тонкие жердинки — своих. */
+  function young(x: number, z: number, v: number): number { const g = tileNoise(x * 0.055 + 40, z * 0.055, 4096, 4096, 5); return g > 0.56 ? (v % 4 ? 2 : 1) : g < 0.42 ? (v % 4 ? 0 : 1) : v % 3; }
+
   function level(q: Quality): void {
-    qual = q; const l = LEVEL[q], w = l.near * 0.2; lods.full.set(-2, -1, l.near - w, l.near + w); lods.mid.set(l.near - w, l.near + w, l.mid * 0.88, l.mid * 1.08); lods.far.set(l.mid * 0.88, l.mid * 1.08, l.far * 0.85, l.far); lods.small.set(-2, -1, l.mid * 0.8, l.mid);
-    UNDER.forEach((u, i) => underLod[i]!.set(-2, -1, l.under * u.reach * 0.72, l.under * u.reach)); for (const s of slots) s.cx = 1e9; dirty = true;
+    qual = q; common.uEdge.value = q === 'low' ? 0.5 : 0.04; const l = LEVEL[q]; lods.far.set(0, 0, l.far * 0.85, l.far); lods.small.set(-2, -1, l.mid * 0.8, l.mid);
+    UNDER.forEach((u, i) => { const far = l.under * u.reach; if ('lite' in u) { underLod[i]!.set(-2, -1, FERN, FERN + 2); liteLod.set(FERN, FERN + 2, far * 0.72, far); } else underLod[i]!.set(-2, -1, far * 0.72, far); }); for (const s of slots) s.cx = 1e9; dirty = true;
   }
 
   /** Рассадка одной клетки подлеска: одно и то же место всегда выглядит одинаково. */
@@ -123,33 +129,43 @@ export function createFlora(d: WorldData): Flora {
     return a > -r && a < P0.w + r && b < r + 1 + Math.max(0, a) * Math.sqrt(1 - D.w * D.w) / Math.max(0.2, D.w) * 1.15;
   };
 
+  function place(k: Kind, v: number, i: number, level: number, at: number, way: number): void {
+    const q = level === 0 ? k.full[v]! : level === 1 ? k.mid[v]! : k.tree ? farList : null; if (!q) return; const a = q.push(S, i); if (a < 0) return;
+    q.data[a + 12] = at; q.data[a + 13] = way; if (level === 2) { q.data[a + 11] = v; stats.far++; } else if (level) stats.mid++; else stats.near++;
+  }
+
   function collect(e: Engine, ex: number, ey: number, ez: number): void {
     const l = LEVEL[qual!], now = shared.uTime.value, O = shared.uOrigin.value; for (const q of lists) q.n = 0; wake = NEVER; stats.near = stats.mid = stats.far = stats.under = 0;
     const c = e.camera; M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(M);
     const r0 = Math.max(0, Math.floor((ez - l.far) / TILE) - d.z0), r1 = Math.min(d.rows - 1, Math.floor((ez + l.far) / TILE) - d.z0), timber = kinds.get('timber'), stump = kinds.get('stump');
     for (let i = r0 <= r1 ? d.objFirst[r0]! : 0, end = r0 <= r1 ? d.objFirst[r1 + 1]! : 0; i < end; i++) {
-      const o = i * STRIDE, dx = S[o]! - ex, dz = S[o + 2]! - ez, k = kindOf[d.type[i]!]; if (!k) continue; const y = S[o + 1]!, dy = y - ey, d2 = dx * dx + dz * dz + dy * dy, lim = k.far || (k.tree ? l.far : l.mid * 1.08); if (d2 > lim * lim) continue;
+      const o = i * STRIDE, dx = S[o]! - ex, dz = S[o + 2]! - ez, k = kindOf[d.type[i]!]; if (!k) continue; const y = S[o + 1]!, dy = y - ey, d2 = dx * dx + dz * dz + dy * dy, lim = k.far || (k.tree ? l.far : l.mid + 4); if (d2 > lim * lim) continue;
       const dist = Math.sqrt(d2), rad = k.radius * S[o + 3]!, x = S[o]! - O.x, z = S[o + 2]! - O.z, cut = state[i] === 1, falls = cut && k.tree && now < gone[i]! + 6.3;
       // запас по углу: между сборами камера успевает повернуться
       const seen = dist < 5 || sees(x, y + (k.tree ? 11 * S[o + 3]! : 0), z, rad + 1.5 + dist * 0.07), v = variant[i]!;
       if (cut) {
         if (falls) { if (gone[i]! + 6.35 < wake) wake = gone[i]! + 6.35; if (gone[i]! + 3.2 > now && gone[i]! + 3.2 < wake) wake = gone[i]! + 3.2; }
         if (k.tree && seen && dist < l.mid) {
-          const w = 0, p = stump!.full[w]!, a = p.push(S, i); if (a >= 0) { p.data[a + 7] = NEVER; if (stump!.shade[w] && dist < l.cast) stump!.shade[w]!.copy(p.data.subarray(a, a + STRIDE), 1); }
-          if (now > gone[i]! + 3.2) { const b = timber!.full[0]!.push(S, i), D = timber!.full[0]!.data, an = S[o + 10]!; if (b >= 0) { const sx = Math.sin(an), sz = Math.cos(an), q = S[o]! + sx * 2.9, u = S[o + 2]! + sz * 2.9; D[b] = q; D[b + 1] = heightAt(d, q, u); D[b + 2] = u; D[b + 3] = 1; D[b + 4] = an; D[b + 7] = NEVER; D[b + 8] = (heightAt(d, q + 0.8, u) - heightAt(d, q - 0.8, u)) / 1.6; D[b + 9] = (heightAt(d, q, u + 0.8) - heightAt(d, q, u - 0.8)) / 1.6; } }
+          const w = 0, p = stump!.full[w]!, a = p.push(S, i); if (a >= 0) { p.data[a + 7] = NEVER; p.data[a + 8] = p.data[a + 9] = p.data[a + 11] = 0; if (stump!.shade[w] && dist < l.cast) stump!.shade[w]!.copy(p.data.subarray(a, a + STRIDE), 1); }
+          if (now > gone[i]! + 3.2) { const b = timber!.full[0]!.push(S, i), D = timber!.full[0]!.data, an = S[o + 10]!; if (b >= 0) { const sx = Math.sin(an), sz = Math.cos(an), q = S[o]! + sx * 2.9, u = S[o + 2]! + sz * 2.9; D[b] = q; D[b + 1] = heightAt(d, q, u); D[b + 2] = u; D[b + 3] = 1; D[b + 4] = an; D[b + 7] = NEVER; D[b + 11] = 0; D[b + 8] = (heightAt(d, q + 0.8, u) - heightAt(d, q - 0.8, u)) / 1.6; D[b + 9] = (heightAt(d, q, u + 0.8) - heightAt(d, q, u - 0.8)) / 1.6; } }
         }
         if (k.tree ? !falls : now > gone[i]! + 0.5) continue; if (!k.tree && gone[i]! + 0.55 < wake) wake = gone[i]! + 0.55;
       }
       if (seen) {
-        if (k.mid.length) { if (dist < lods.full.w) { k.full[v]!.push(S, i); stats.near++; } if (dist > lods.mid.x && dist < lods.mid.w) { k.mid[v]!.push(S, i); stats.mid++; } } else k.full[v]!.push(S, i);
-        if (k.tree && dist > lods.far.x && farList) { const a = farList.push(S, i); if (a >= 0) farList.data[a + 11] = v; stats.far++; }
+        if (!k.tall) k.full[v]!.push(S, i);
+        else {
+          // уровень меняется с запасом и растворяется по времени: пока стоишь, ни одно дерево не в крапинку
+          const was = lev[i]!, w = dist < l.near - 0.7 ? 0 : dist > l.mid + 1.2 ? 2 : dist > l.near + 0.7 && dist < l.mid - 1.2 ? 1 : was < 3 ? was : dist < l.near ? 0 : dist < l.mid ? 1 : 2;
+          if (w !== was) { lev[i] = w; old[i] = was; since[i] = was > 2 || age < 0.5 ? -99 : now; }
+          if (now < since[i]! + FADE) { place(k, v, i, old[i]!, since[i]!, -1); place(k, v, i, w, since[i]!, 1); if (since[i]! + FADE < wake) wake = since[i]! + FADE; } else place(k, v, i, w, 0, 0);
+        }
       }
       if (k.shade.length && dist < l.cast && inBeam(x, y, z, k.tree ? 1.2 : rad)) k.shade[v]!.push(S, i);
     }
     let cells = 0; const R = l.under + CELL * 0.71;
     for (const s of slots) {
       if (s.cx > 1e8) continue; const x = (s.cx + 0.5) * CELL, z = (s.cz + 0.5) * CELL, q = Math.hypot(x - ex, z - ez); if (q > R || (q > 9 && !sees(x - O.x, ey - 1, z - O.z, 6.5 + q * 0.07))) continue;
-      cells++; for (let u = 0; u < UNDER.length; u++) if (q < l.under * UNDER[u]!.reach + 5.7) { under[u]!.copy(s.data[u]!, s.n[u]!); stats.under += s.n[u]!; }
+      cells++; for (let u = 0; u < UNDER.length; u++) if (q < l.under * UNDER[u]!.reach + 5.7) { const z = lite[u]; if (!z || q < FERN + 7.7) under[u]!.copy(s.data[u]!, s.n[u]!); if (z && q > FERN - 5.7) z.copy(s.data[u]!, s.n[u]!); stats.under += s.n[u]!; }
     }
     stats.cells = cells; for (const q of lists) q.flush();
   }
@@ -175,9 +191,9 @@ export function createFlora(d: WorldData): Flora {
     },
     setObject(i, s, _hp) {
       if (i < 0 || i >= N || state[i] === s) return; const o = i * STRIDE, k = kindOf[d.type[i]!]; state[i] = s; dirty = true; if (!k) return;
-      if (!s) { gone[i] = NEVER; S[o + 7] = NEVER; S[o + 11] = 0; return; }
+      if (!s) { gone[i] = NEVER; S[o + 7] = NEVER; S[o + 11] = k.tall ? 1 : 0; return; }
       // при входе в игру и вдали — сразу пень, без представления
-      const now = shared.uTime.value, x = S[o]!, z = S[o + 2]!, live = age > 1 && Math.hypot(x - lx, z - lz) < 70, at = live ? now : now - 60; gone[i] = at; S[o + 7] = at; S[o + 11] = k.tree ? 0 : 2;
+      const now = shared.uTime.value, x = S[o]!, z = S[o + 2]!, live = age > 1 && Math.hypot(x - lx, z - lz) < 70, at = live ? now : now - 60; gone[i] = at; S[o + 7] = at; S[o + 11] = k.tall ? 1 : 2;
       if (k.tree) { let q = 1e9; const O = shared.uOrigin.value; for (const w of shared.uWalkers.value) if (w.w > 0) { const dx = x - w.x - O.x, dz = z - w.z - O.z, r = Math.hypot(dx, dz); if (r < q && r < 5) { q = r; S[o + 10] = Math.atan2(dx, dz) + ((i * 37) % 10 - 5) * 0.06; } } }
       if (live) needles.burst(x, S[o + 1]!, z, k.tree ? 60 : 14, k.tree ? 9 : 1, S[o + 10]!);
     },

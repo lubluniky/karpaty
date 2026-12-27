@@ -61,26 +61,28 @@ def spruce():
     tw = [Sprite(rgb, m, nor, (x0, y0, x1, y1)) for x0, y0, x1, y1, m in cut(rgb, a, nor, 420, 4000, mask)]
     big = [t for t in tw if t.h > 480]; small = [t for t in tw if t.h <= 480]; tall = [t for t in small if t.h > 230] or small
     print('веточек', len(tw), [(t.w, t.h) for t in tw])
-    W = Layer(S, S)
-    # слева: лапа сверху, комель внизу (y=1023), кончик вверху
-    cx = lambda f: 256 + 16 * math.sin(f * 4.2)
-    for under in (1, 0):
-        for i in range(30):
-            f = .03 + .93 * (i + R() * .5) / 30; y = 1016 - f * 990; ln = (250 * math.sin(math.pi * min(1, .3 + f * .62)) ** .8 * (1 - f * .45) + 24) * (.8 + .35 * R())
+    long = [t for t in tw if t.h > 330] or big; W = Layer(S, S)
+    # слева: лапа сверху, комель внизу (y=1023), кончик вверху. Веточки стоят врозь: между ними просветы, край рваный
+    cx = lambda f: 256 + 20 * math.sin(f * 4.2)
+    for deep in (1, 0):
+        n = 8 if deep else 13
+        for i in range(n):
             for sd in (-1, 1):
-                an = sd * (1.08 - .5 * f + (R() - .5) * .35); t = random.choice(big if ln > 150 else tall)
-                W.put(t, cx(f), y, ln * (1.08 if under else 1), an, (.5 if under else .78 + .4 * R()), R() < .5, .9)
-    W.stem([(cx(f / 40), 1022 - f / 40 * 960) for f in range(41)], 11, 3, (62, 47, 36))
-    for i in range(16): f = .1 + .85 * i / 16; W.put(random.choice(tall), cx(f), 1016 - f * 975, 95 + 50 * R(), (R() - .5) * .9, .85 + .35 * R(), R() < .5, .8)
-    W.put(big[0], cx(.93), 1016 - .9 * 990, 118, 0, 1.1)
-    # справа: та же лапа сбоку, стебель по левому краю, веточки свисают вправо (вниз в мире)
+                f = .05 + .88 * (i + (.5 if sd > 0 else 0) + (R() - .5) * .5) / n; y = 1016 - f * 990; ln = min(252, (285 * math.sin(math.pi * min(1, .26 + f * .66)) ** .8 * (1 - f * .42) + 26) * (.62 + .55 * R())) * (.8 if deep else 1)
+                an = sd * (1.12 - .52 * f + (R() - .5) * .5); W.put(random.choice(long if ln > 120 else tall), cx(f), y, ln / max(.72, abs(math.sin(an))) ** .4, an, (.42 if deep else .74 + .44 * R()), R() < .5, .86)
+    W.stem([(cx(f / 40), 1022 - f / 40 * 975) for f in range(41)], 11, 3, (62, 47, 36))
+    for i in range(9): f = .12 + .8 * i / 9; W.put(random.choice(tall), cx(f), 1016 - f * 975, 80 + 50 * R(), (R() - .5) * 1.1, .8 + .35 * R(), R() < .5, .75)
+    W.put(long[0], cx(.93), 1016 - .88 * 990, 128, .06, 1.1)
+    # справа: та же лапа сбоку, стебель по левому краю, плети свисают вправо (вниз в мире) гребёнкой, каждая своей длины
     H = Layer(S, S)
-    for under in (1, 0):
-        for i in range(34):
-            f = .02 + .95 * (i + R() * .7) / 34; y = 1016 - f * 990; full = (430 * math.sin(math.pi * min(1, .34 + f * .55)) ** .9 * (1 - f * .35) + 30) * (.55 + .5 * R()); x = 536.; an = 1.57 - .22 - .3 * f + (R() - .5) * .3; n = max(1, round(full / 120)); seg = full / n
-            for k in range(n):
-                t = random.choice(tall if k < n - 1 or full < 150 else big); H.put(t, x, y, min(210, seg * 1.55), an, (.42 if under else .72 + .42 * R()), R() < .5, .62)
-                x += math.sin(an) * seg; y -= math.cos(an) * seg; an += (1.62 - an) * .4
+    for deep in (1, 0):
+        n = 12 if deep else 19
+        for i in range(n):
+            f = .02 + .95 * (i + R() * .8) / n; y = 1016 - f * 990; full = (455 * math.sin(math.pi * min(1, .34 + f * .55)) ** .9 * (1 - f * .4) + 26) * (.28 + .72 * R() ** .8) * (.75 if deep else 1); x = 535.; an = 1.57 - .3 - .3 * f + (R() - .5) * .35; m = max(1, round(full / 95)); seg = full / m
+            for k in range(m):
+                q = 1 - .45 * k / m; H.put(random.choice(tall), x, y, min(180, seg * 1.5) * (.75 + .25 * q), an + (R() - .5) * .2, (.38 if deep else .7 + .44 * R()), R() < .5, .5 * q + .12)
+                if k and R() < .4: H.put(random.choice(tall), x, y, seg * .8, an + (.7 if R() < .5 else -.7), .7, R() < .5, .5)
+                x += math.sin(an) * seg; y -= math.cos(an) * seg; an += (1.62 - an) * .4 + (R() - .5) * .12
     H.stem([(534 + 3 * math.sin(f), 1022 - f / 20 * 985) for f in range(21)], 11, 3, (58, 44, 34))
     box = (512, 0, 1024, 1024); W.a.paste(0, box); W.c.paste(H.c.crop(box), box); W.a.paste(H.a.crop(box), box); W.n.paste(H.n.crop(box), box)
     leaf('bough', W)
@@ -124,7 +126,7 @@ def under():
         for k in range(n):
             x += math.sin(an) * ln / n; y -= math.cos(an) * ln / n; an += (R() - .5) * .26 + (.02 if d else 0); pts.append((x, y))
             if d < 3 and R() < (.62 if d == 0 else .42) and k > 0: dead(x, y, an + (1 if k % 2 else -1) * (.6 + .5 * R()), ln * (.5 - .22 * k / n) * (.6 + .6 * R()), w * .5, d + 1)
-        g = .55 + .5 * R(); W.stem(pts, max(2.4, w), max(2., w * .3), (int(104 * g), int(92 * g), int(80 * g)))
+        g = .55 + .5 * R(); W.stem(pts, max(3.6, w), max(3., w * .3), (int(104 * g), int(92 * g), int(80 * g)))
     dead(256, 1022, 0, 470, 9, 0); 
     a = np.asarray(W.a).copy(); W.a = Image.fromarray(a)
     W.box = (514, 514, 766, 766)
