@@ -62,8 +62,8 @@ def snap(p, mark, f, k=.34):
         if z[b]: continue
         p.A[a] = old[a] * (1 - w) + old[b] * w; p.A[a, 3:6] /= np.linalg.norm(p.A[a, 3:6]) + 1e-12; z[a] = True
     return z
-def cut(p, mark, f, deep, hide=None):
-    """Разрезать по f = 0. Внутри — крышка (r > 0). Возвращает отрезки края на оставшейся стороне. hide — какие крышки не видны никогда, их выбросить."""
+def cut(p, mark, f, deep):
+    """Разрезать по f = 0. Внутри — крышка (r > 0). Возвращает отрезки края на оставшейся стороне. Вся крышка нужна: сбоку, в щель между рюкзаком и курткой, видна даже середина спины."""
     z = snap(p, mark, f); m = mark(p); g = f(p.V); g[z] = 0; g = np.where(~z & (np.abs(g) < 1e-5), 1e-5, g); keep, lid, new, memo, n0 = list(map(tuple, p.F[~m])), [], [], {}, len(p.A)
     def on(a, b):
         k = (min(a, b), max(a, b))
@@ -86,7 +86,6 @@ def cut(p, mark, f, deep, hide=None):
     # дырочки меньше 12 см² — не прореха, а сор: они возвращаются в ткань
     if lid: K = np.array(lid, np.int64).reshape(-1, 3); k = q[K]; lab = connected_components(coo_matrix((np.ones(len(k) * 2), (np.r_[k[:, 0], k[:, 1]], np.r_[k[:, 1], k[:, 2]])), (nq, nq)), directed=False)[1][k[:, 0]]; area = np.bincount(lab, np.linalg.norm(np.cross(P_[K[:, 1]] - P_[K[:, 0]], P_[K[:, 2]] - P_[K[:, 0]]), axis=1) / 2); pin = (area < .0012)[lab]; keep += list(map(tuple, K[pin])); lid = list(map(tuple, K[~pin]))
     p.A = np.r_[p.A, np.array(new).reshape(-1, p.A.shape[1])]; zero = np.r_[z, np.ones(len(new), bool)]; ed = lambda T: {(min(a, b), max(a, b)) for t in T for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])) if zero[a] and zero[b]}; seg = sorted(ed(keep) & ed(lid)); L_ = np.array(lid, np.int64).reshape(-1, 3)
-    if hide is not None and len(L_): L_ = L_[~hide(p.V[L_].mean(1))]
     u = np.unique(L_); rm = np.full(len(p.A), -1); rm[u] = len(p.A) + np.arange(len(u)); B = p.A[u].copy(); B[:, 8] = np.clip(.06 + .94 * -f(B[:, :3]) / deep, .06, 1); p.A = np.r_[p.A, B]; K = np.array(keep, np.int64).reshape(-1, 3); p.F = np.r_[K, rm[L_]] if len(L_) else K; return seg, len(L_)
 def bend(p, m, f, flaps):
     """b: насколько вершина загнута внутрь, когда проём открыт. Край чуть, лоскуты сильно, к кончику больше."""
@@ -117,7 +116,7 @@ for l, (src, o) in enumerate(zip(d["lods"], LEVEL)):
         p = Part(q); tn = lambda p: p.N[p.F].mean(1); tc = lambda p: p.V[p.F].mean(1); a, b = (lambda P: fA(P, o["k"])), (lambda P: fB(P, o["k"]))
         if p.mat == "body":      # только сам рюкзак: лямки и петля висят как висели
             lab, cnt = pieces(p); own = p.W[:, ix("pack")] > .5; c_ = np.array([abs(p.V[lab == i][:, 0].mean()) if (lab == i).any() else 9 for i in range(len(cnt))]); strap = c_ > .05; pack = own & ~strap[lab]; p.C[pack, 3] = 0; idp = pack.astype(float); idp_ = lambda p: p.A[:, -1] > .99; p.A = np.hstack([p.A, idp[:, None]]); mark = lambda p: (p.A[p.F][:, :, -1].min(1) > .99) & (tn(p)[:, 2] < .30); split(p, o["L"], mark, a); seg, n = cut(p, mark, a, X * .8); l < 2 and bend(p, idp_(p), a, True); st["рюкзак"] = (n, rim(p, seg, a, o["rings"])); p.A = p.A[:, :-1]
-        if p.mat == "jacket": arm = p.W[:, ARM].sum(1); p.C[:, 3] = 1 - .5 * np.clip(arm * 2.2, 0, 1); mark = lambda p: (tn(p)[:, 2] < .25) & (tc(p)[:, 2] < -.045); split(p, o["L"] * 1.35, mark, b); seg, n = cut(p, mark, b, X * .8, lambda c: (np.abs(c[:, 0]) < X - .075) & (c[:, 1] > Y0 + .07) & (c[:, 1] < Y1 - .08)); st["куртка"] = (n, rim(p, seg, b, o["rings"][-1:], .5))
+        if p.mat == "jacket": arm = p.W[:, ARM].sum(1); p.C[:, 3] = 1 - .5 * np.clip(arm * 2.2, 0, 1); mark = lambda p: (tn(p)[:, 2] < .25) & (tc(p)[:, 2] < -.045); split(p, o["L"] * 1.9, mark, b); seg, n = cut(p, mark, b, X * .8); st["куртка"] = (n, rim(p, seg, b, o["rings"][-1:], .5))
         out.append(p)
     lods.append(out); stat.append(st); print("ступень", l, {p.mat: len(p.F) for p in out}, sum(len(p.F) for p in out), "крышка, край:", st)
 # ---------- один набор вершин на все ступени, как у напарника ----------

@@ -1,28 +1,28 @@
 {
  "id": "mavka-f",
  "tris": [
-  12987,
-  4766,
-  1397
+  13063,
+  4697,
+  1390
  ],
  "parts": [
   {
-   "jacket": 3324,
+   "jacket": 3400,
    "body": 8433,
    "hair": 1230
   },
   {
-   "jacket": 1319,
+   "jacket": 1250,
    "body": 3122,
    "hair": 325
   },
   {
-   "jacket": 383,
+   "jacket": 376,
    "body": 888,
    "hair": 126
   }
  ],
- "bytes": 249696,
+ "bytes": 249168,
  "clips": {
   "beckon": {
    "dur": 3.067,
