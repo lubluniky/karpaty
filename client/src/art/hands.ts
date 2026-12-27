@@ -42,6 +42,8 @@ export class Hands implements HandsView {
     if (item) { const h = this.held = this.items(item); (this.socket ?? this.root).add(h); } this.play();
   }
   setState(anim: number, speed: number): void { this.anim = anim & 127; this.speed = speed; this.play(true); }
+  /** Рука под кадром: прошлая поза пропадает сразу, иначе она ещё 0,2 с подмешивается к новой. */
+  cut(): void { const c = this.cur; if (!c) return; for (const a of this.acts.values()) if (a !== c) a.stop(); c.stopFading(); c.setEffectiveWeight(1); }
   private play(again = false): void {
     if (!this.mixer) return; const s = this.anim === Anim.climb && this.speed === 2 ? 'board' : AnimNames[this.anim] ?? 'idle', i = this.item, a = this.acts, n = [`${i}_${s}`, ONCE.has(s) && !i ? s : '', `${i}_idle`, s, 'idle'].find((k) => a.has(k)); if (!n) return; this.clip = n; if (!this.rails && (n === 'climb' || n === 'board')) this.root.add((this.rails = new Rails()).root);
     const act = a.get(n)!, once = ONCE.has(n.split('_').pop()!); if (act === this.cur && !(once && again)) return;

@@ -8,7 +8,7 @@ export interface PartnerView extends ActorView { setItem(item: string | null): v
 /** Безбилетник: тает и поворачивает голову к точке в осях root. */
 export interface MonsterView extends ActorView { setDissolve?(k: number): void; setLook?(id: number): void; setCase?(on: boolean): void; look?(at: Vector3 | null): void }
 /** Руки: root в координатах глаза (−Z вперёд). Рисуются своим углом 50°. */
-export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; update(dt: number): void; dispose(): void }
+export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; /** Рука скрыта: прошлую позу убрать сразу. */ cut?(): void; update(dt: number): void; dispose(): void }
 export interface TrainView {
   /** units[0] — паровоз, дальше вагоны. Место и поворот ставит игра. */
   units: Object3D[];
