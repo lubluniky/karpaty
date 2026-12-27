@@ -46,6 +46,7 @@ type Hero struct {
 	frame                       uint8
 	speed                       float32
 	yaw                         float32
+	ax, az                      float32 // where they were when the way to them was last found
 	idle                        float32 // seconds with the hands off, see away
 	near                        bool    // the other one is near
 	hunters                     int     // who is after them

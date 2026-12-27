@@ -369,7 +369,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		}
 		if r.free(e, m, speed, dt) {
 			anim(e, proto.AnimGallop)
-			r.g.Go(e, p.WX, p.WZ, speed, dt)
+			r.after(e, p, speed, dt)
 		}
 		return
 	}
@@ -384,7 +384,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 	if far > keep+3.5 {
 		if r.free(e, m, speed, dt) {
 			anim(e, proto.AnimGallop)
-			r.g.Go(e, p.WX, p.WZ, speed, dt)
+			r.after(e, p, speed, dt)
 		}
 		return
 	}
@@ -413,6 +413,24 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 
 // lead moves a hero who does not walk by themselves.
 func (r *Rules) lead(p *game.Player, frame uint8, x, y, z float32) { r.g.Lead(p, frame, x, y, z) }
+
+// after runs to a hero on the ground: straight if nothing is between, or by the way the core
+// knows to where the hero was some steps ago: that way is not found anew at every step of theirs.
+func (r *Rules) after(e *game.Entity, p *game.Player, speed, dt float32) {
+	h := hero(p)
+	if between(e, p.Entity) < 12 && r.g.Clear(e, p.Entity) {
+		r.look(e, p.WX, p.WZ)
+		r.walk(e, p.WX, p.WZ, speed, dt)
+		return
+	}
+	if hyp(h.ax-p.WX, h.az-p.WZ) > 4 {
+		h.ax, h.az = p.WX, p.WZ
+	}
+	if hyp(h.ax-e.WX, h.az-e.WZ) < 1 { // it stands where the hero was, and they are behind something
+		h.ax, h.az = p.WX, p.WZ
+	}
+	r.g.Go(e, h.ax, h.az, speed, dt)
+}
 
 // guarded: somebody on their feet is with the fallen, or raises them already.
 func (r *Rules) guarded(p *game.Player) bool {
