@@ -11,4 +11,4 @@ bl.pipe("rail", [(-1.05, 2.9, -1.3), (-1.05, 2.9, 1.3)], .012, "brass", flanges=
 bl.lathe("shade", [(.02, .10), (.04, .09), (.11, .0), (.115, .0)], (0, 3.05, -.3), "brass"); bl.lamp("lamp.a", (0, 3.02, -.3), 60); bl.glow("glow.a", (0, 3.05, -.3), .025); bl.area("sky.a", (3, 3.0, 0), (0, 1.5, 0), (3, 2), 12)
 bl.asset("case", "vintage_suitcase", (-.6, 1.05, -.8), (0, 30, 0), tris=2000) if "asset" in sys.argv else 0
 bl.shot("out/room.png", (-.7, 2.5, 1.4), (.45, 1.75, -1), size=(1280, 720), samples=96)
-if "export" in sys.argv: bl.export("out/room", lm=512, samples=48)
+if "export" in sys.argv: bl.export("out/room", lm=512, samples=512)

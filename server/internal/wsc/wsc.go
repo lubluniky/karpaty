@@ -19,7 +19,8 @@ import (
 type Ent struct {
 	Kind         uint8
 	Type         uint16
-	X, Z, Yaw    float32
+	Frame        uint8
+	X, Y, Z, Yaw float32
 	Anim         uint8
 	HP, State    uint16
 	Value, Owner uint16
@@ -30,7 +31,9 @@ type Bot struct {
 	Token   string
 	Tables  proto.Welcome
 	Epoch   uint8
-	X, Z    float32
+	Frame   uint8
+	X, Y, Z float32
+	Train   proto.Train
 	World   proto.World
 	Self    proto.Self
 	Quests  []proto.Quest
@@ -94,11 +97,11 @@ func (b *Bot) Send(m message) {
 }
 
 // Walk says where the hero is now.
-func (b *Bot) Walk(x, z, yaw float32, anim uint8) {
+func (b *Bot) Walk(frame uint8, x, y, z, yaw float32, anim uint8) {
 	b.Mu.Lock()
-	b.X, b.Z = x, z
+	b.Frame, b.X, b.Y, b.Z = frame, x, y, z
 	b.seq++
-	m := proto.Move{Seq: b.seq, X: x, Z: z, Yaw: yaw, Anim: anim, Epoch: b.Epoch}
+	m := proto.Move{Seq: b.seq, Frame: frame, X: x, Y: y, Z: z, Yaw: yaw, Anim: anim, Epoch: b.Epoch}
 	b.Mu.Unlock()
 	b.Send(&m)
 }
@@ -194,8 +197,12 @@ func (b *Bot) take(p []byte) {
 		case proto.TagPlace:
 			var m proto.Place
 			m.Read(&r)
-			b.X, b.Z, b.Epoch = m.X, m.Z, m.Epoch
+			b.Frame, b.X, b.Y, b.Z, b.Epoch = m.Frame, m.X, m.Y, m.Z, m.Epoch
 			b.Places++
+		case proto.TagRail:
+			var m proto.Rail
+			m.Read(&r)
+			b.Train = m.Train
 		case proto.TagNote:
 			var m proto.Note
 			m.Read(&r)
@@ -229,11 +236,14 @@ func (b *Bot) ent(m *proto.Ent) {
 		panic(fmt.Sprintf("news of %d, who was never born", m.Id))
 	}
 	if m.Has&proto.EntHasAt != 0 {
-		e.X, e.Z = m.At.X, m.At.Z
+		e.Frame, e.X, e.Y, e.Z = m.At.Frame, m.At.X, m.At.Y, m.At.Z
 	}
 	if m.Has&proto.EntHasStep != 0 {
 		e.X += float32(m.Step.Dx) / proto.PosUnit
 		e.Z += float32(m.Step.Dz) / proto.PosUnit
+	}
+	if m.Has&proto.EntHasY != 0 {
+		e.Y = m.Y
 	}
 	if m.Has&proto.EntHasYaw != 0 {
 		e.Yaw = m.Yaw
