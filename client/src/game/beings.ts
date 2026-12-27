@@ -117,6 +117,7 @@ export class Beings {
         const q = v.lamp && PROPS[v.name]?.light; if (q) { const c = Math.cos(e.yaw), n = Math.sin(e.yaw); v.lamp!.pos.set(v.x + q[0] * c + q[2] * n, v.y + q[1], v.z - q[0] * n + q[2] * c); v.lamp!.goal = 2.2; v.lamp!.update(dt, 4); }
         v.prop.update(dt);
       } else if (v.lamp) this.fixture(v, dt);
+      else if (v.name === 'clock') { if (e.value !== v.level) { v.level = e.value; this.roll.saloons.get(e.frame)?.late(e.value > 0); } }
       else if (v.name === 'window' && (e.state !== v.state || e.hp !== v.hp)) { v.state = e.state; v.hp = e.hp; this.roll.window(e.frame, e.x, e.z, (e.state & 4) !== 0, (e.state & 8) !== 0, e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
       else if ((v.name === 'woodbox' || v.name === 'coalbox') && e.value !== v.state) { v.state = e.value; this.roll.view.setFill?.(v.name === 'coalbox' ? 'coal' : 'wood', Math.min(1, e.value / BOX)); }
       else if (v.name === 'door' && e.state !== v.state) { v.state = e.state; const q = car(e.frame)?.doors?.find((k) => Math.abs(k.x - e.x) < 0.7 && Math.abs(k.z - e.z) < 0.7); this.roll.view.setDoor(e.frame - 1, q?.id ?? (e.z > 0 ? 'front' : 'back'), e.state & 2 ? 1 : 0); }
