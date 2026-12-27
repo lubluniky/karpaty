@@ -22,6 +22,7 @@ def ground(rail=True):
     for s in (-1, 1): bl.box(f"tmp.rail{s}", (.045, .13, 60), (s * .4025, -.066, 0), "steel", .006)
 def moon(k=1.):
     w = bpy.context.scene.world.node_tree.nodes["Background"]; w.inputs[0].default_value = (1, 1, 1, 1); w.inputs[1].default_value = .5 * k; bl.area("sky.moon", (-7, 12, 5), (0, 1, 0), (4, 4), 500 * k, (1, 1, 1))
+    for x in (-1, 1): bl.area(f"sky.wet{x}", (x * 2.7, .12, 0), (x * .6, .42, 0), (9, .25), 34 * k, (1, 1, 1))      # отсвет мокрой насыпи и тумана: иначе тележки ночью сплошной силуэт
 def view(day):
     w = bpy.context.scene.world.node_tree.nodes["Background"]; ground()
     if day: w.inputs[0].default_value = (.55, .62, .72, 1); w.inputs[1].default_value = 1.1; bl.area("sky.key", (7, 9, 8), (0, 1.4, 0), (5, 5), 4200, (1, .95, .88))

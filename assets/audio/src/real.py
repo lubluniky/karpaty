@@ -1,5 +1,5 @@
 """Поезд по записям: настоящие выхлопы, стыки и гудок поверх синтеза из train.py. Синтез держит низ и такт, запись даёт правду."""
-from cc0 import clean, hits, loopify, rec, span
+from cc0 import clean, hits, loopify, rec, span, untone
 from dsp import *
 from foley import H, mix, pitch, thud
 from reg import SOUNDS, sound
@@ -33,7 +33,7 @@ def _(r, i):
     a = loopify(rec('352418')[S(.1):S(9.9)], 8.2, 1.4, .8)
     # на айфоне нет низа: середину берём с наружной записи, иначе вагон на нём молчит
     n = len(a)
-    m = loopify(bp(rec('346957')[S(.4):S(9.2)], 350, 2400), 7.2, 1.4, .25)
+    m = untone(loopify(bp(rec('346957')[S(.4):S(9.2)], 350, 2000), 7.2, 1.4, .25), 1.4)
     m = np.tile(m, 2)[:n + S(1)]
     t = np.linspace(0, np.pi / 2, S(1))
     m[:S(1)] = m[:S(1)] * np.sin(t) + m[n:n + S(1)] * np.cos(t)

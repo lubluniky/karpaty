@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"log"
 	"slices"
+	"strings"
 	"time"
 
 	"karpaty/internal/proto"
@@ -117,7 +118,7 @@ func (g *Game) Run(ctx context.Context) error {
 		}
 		g.send()
 		if g.Now > g.nextSav {
-			g.nextSav = g.Now + 20
+			g.nextSav = g.Now + 5 // takes a tenth of a millisecond
 			g.save(false)
 		}
 		d := time.Since(from)
@@ -140,7 +141,7 @@ func (g *Game) online() (n int) {
 func (g *Game) handle(in *input) {
 	c := in.c
 	if in.what == proto.TagHello {
-		if c.p == nil {
+		if c.p == nil && !c.refused {
 			g.hello(c, &in.hello)
 		}
 		return
@@ -173,10 +174,12 @@ func (g *Game) refuse(c *Client, why string) {
 	case c.out <- w.B:
 	default:
 	}
+	c.refused = true
 	c.kick(why)
 }
 
 func (g *Game) hello(c *Client, h *proto.Hello) {
+	h.Hero &= 1
 	if h.Version != proto.Version {
 		g.refuse(c, "version")
 		return
@@ -184,7 +187,9 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 	// A hero is a place at the table. The one who comes with the key of it, or finds it
 	// empty, takes it: a page on the home screen does not know the key of the same page in Safari.
 	for _, o := range g.clients {
-		if o.p.Hero == h.Hero && o.p.token != h.Token {
+		// A living client sends something every second. A dead one may look alive for long: the
+		// Tailscale proxy on this Mac keeps its connection open.
+		if o.p.Hero == h.Hero && o.p.token != h.Token && g.Tick-o.p.Heard < Rate*5/2 {
 			g.refuse(c, "hero_taken")
 			return
 		}
@@ -205,6 +210,7 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 		Types: g.tables.Types, Items: g.tables.Items, Recipes: g.tables.Recipes}).Write(&w)
 	c.out <- w.B
 	p.Loading = true
+	p.moved, p.Heard, p.late = g.Tick, g.Tick, 0
 	g.Put(p, p.Frame, p.X, p.Y, p.Z)
 	p.rev++
 	g.rules.Join(p, first)
@@ -238,6 +244,7 @@ func (g *Game) seat(token, name string, hero uint8) (p *Player, first bool) {
 	if len(name) > 40 {
 		name = name[:40]
 	}
+	name = strings.ToValidUTF8(name, "") // the cut may go through a letter
 	p.Name = cmp.Or(name, p.Name)
 	p.Online, p.Bot = true, false
 	return p, first

@@ -8,7 +8,7 @@ SMALL = "nails half note cloth key fuse bulb".split()      # мелочь: ка�
 METAL = "axe flashlight lantern radio shovel saw tin flare iron tea crowbar bucket nailgun gear key fuse bulb kettle clock stove thermos oil_lamp oilcan jerrycan toolbox hammer wrench vice".split()
 def keys(n):
     """Ключи сжатия. Цвет ETC1S (на Apple ложится в ETC2, полбайта на точку), нормали UASTC (ASTC 4x4, байт на точку). Грубость ETC1S на гладком металле идёт квадратами, ему UASTC."""
-    b = n.split("-")[0]; q = lambda *a: [str(x) for x in a]; c, r, o = (1024, 512, 256) if n in NEAR else (256, 256, 128) if n in SMALL else (512, 256, 256)
+    b = n.split("-")[0]; q = lambda *a: [str(x) for x in a]; c, r, o = (1024, 256, 256) if n == "radio" else (512, 256, 128) if n in "tin flare iron saw tea".split() else (1024, 512, 256) if n in NEAR else (256, 256, 128) if n in SMALL else (512, 256, 256)
     return q("-tq", "color", 10, "-tl", "color", c, "-tl", "normal", r, "-tl", "attrib", o, "-tu", "normal", "-tq", "normal", 8) + (q("-tu", "attrib", "-tq", "attrib", 8) if b in METAL else q("-tc", "attrib", "-tq", "attrib", 10))
 def dims(f):
     """Размеры и вид карт внутри сжатого glb. ETC1S (supercompressionScheme 1) на iPad занимает полбайта на точку, UASTC байт."""

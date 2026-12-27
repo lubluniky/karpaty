@@ -56,6 +56,9 @@ func (d *Demo) Act(p *Player, a *proto.Act) {
 		}
 	case proto.DoThrottle:
 		d.Go = !d.Go
+		if a.Has&proto.ActHasN != 0 { // at full speed at once, for tests
+			d.g.Train.V = float32(a.N)
+		}
 	case proto.DoAttack:
 		d.g.Near(p.WX, p.WZ, 2.2, func(e *Entity) bool {
 			if e.Kind == proto.KindMonster {
