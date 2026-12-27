@@ -51,7 +51,8 @@ export const ch1: Design = {
     semaphore1: { s: 330, r: 2 }, crossing1: { s: 760, r: 4 }, hut: { s: 91, d: 26.5, r: 4 }, switch1: { s: 932, d: 1, r: 2, rail: true }, semaphore2: { s: 2860, r: 2 },
     ...Object.fromEntries([[86, -42], [112, 38], [142, -44], [64, 40], [170, 45], [58, -48], [128, -52], [100, 52], [1462, 38], [1478, -41], [1508, 45], [1536, -39], [1522, 50], [1490, -52], [1548, 40], [1470, -50]].map(([s, d], i) => [`spawn_passenger_${i + 1}`, { s: s!, d: d!, r: 3 }])),
   },
-  places: [{ id: 'platform', s: 155, d: 0 }, { id: 'hut', s: 92, d: 32, yaw: -Math.PI / 2, flat: [{ x0: -6.6, z0: -2.7, x1: 5.9, z1: 5.1, y: 0, soft: 5 }] }],
+  // tank — водокачка напротив хижины, windfall — корень и крона к ели на путях
+  places: [{ id: 'platform', s: 155, d: 0 }, { id: 'tank', s: 92, d: 0 }, { id: 'windfall', s: 1503, d: 0 }, { id: 'hut', s: 92, d: 32, yaw: -Math.PI / 2, flat: [{ x0: -6.6, z0: -2.7, x1: 5.9, z1: 5.1, y: 0, soft: 5 }] }],
   things(b: Builder) {
     // Поленница, сухостой и свежие пни: сюда ходят за дровами, отсюда видно окна.
     b.add('logpile', 97, -27.5, 0.25); b.add('logpile', 101.2, -29, 0.4, 0.95, 1); b.add('log', 93, -23, 1.1); b.add('log', 104.5, -22, 2.4, 0.9, 2);
