@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import { Anim, EventHas, Kind, What, type Event } from '../net/proto.gen.ts';
 import type { Net } from '../net/types.ts';
 import type { Ui } from '../ui/types.ts';
+import { AHEAD, side } from '../ui/side.ts';
 import type { World } from '../world/types.ts';
 import type { Touch } from './action.ts';
 import type { Art, Audio } from './art.ts';
@@ -16,7 +17,7 @@ import voice from '@data/voice.json';
 /** Кто говорит строку: voice.json. Нет там — строка без голоса. */
 const WHO: Record<string, string> = {}; for (const l of voice.lines as readonly { id: string; who: string }[]) WHO[l.id] = l.who;
 export class Feedback {
-  world: World | null = null; private worked = -1e9; onPicked: ((item: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
+  world: World | null = null; private worked = -1e9; onPicked: ((item: string) => void) | null = null; onFail: ((key: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
   constructor(private readonly net: Net, private readonly ui: Ui, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly eyes: Eyes, private readonly hero: Hero, private readonly roll: Rolling, private readonly sound: Sound) {}
   private at(v: Seen | null | undefined, e: Event, up: number): Vector3 {
     if (v && (v.x || v.z)) return this.p.set(v.x, v.y + (v.kind === Kind.build ? 0 : up), v.z);
@@ -24,8 +25,18 @@ export class Feedback {
     if (g) this.p.applyMatrix4(g.matrix); else if (!(e.has & EventHas.y)) this.p.y += this.world?.height(e.at.x, e.at.z) ?? 0; return this.p;
   }
   private away(from: Seen | null, to: Vector3): Vector3 { if (from) this.d.set(to.x - from.x, 0.3, to.z - from.z).normalize(); else this.d.set(0, 1, 0); return this.d; }
+  /** Тень у края экрана со стороны src. Кого видно перед собой, о том предупреждать незачем. */
+  private from(src: Seen | null, power: number, seconds: number, tail = 0): void {
+    if (!src) return; const h = this.hero, at = () => (this.beings.map.get(src.id) === src ? side(h.wyaw, src.x - h.at.x, src.z - h.at.z) : 0);
+    if (tail || Math.abs(at()) > AHEAD) this.ui.strike(src.id, at, power, seconds, tail);
+  }
   private shake(p: Vector3, power: number): void { const d = p.distanceTo(this.eyes.pos); if (d < 22) this.eyes.shake(power * (1 - d / 22)); }
 
+  /** Ель пошла вниз: через полторы секунды земля вздрагивает и вдоль ствола встаёт пыль. */
+  felled(i: number): void {
+    const w = this.world, to = new Vector3(), at = new Vector3(), len = w?.fall?.(i, to) ?? 0; if (!w || !len) return;
+    this.sound.after(1.5, () => { w.objectPos(i, at); this.d.set(0, 1, 0); for (const k of [0.12, 0.34, 0.56, 0.78]) { this.p.set(at.x + to.x * len * k, at.y + to.y * len * k + 0.25, at.z + to.z * len * k); this.art.fx.burst('dust', this.p, this.d); if (k < 0.4) this.shake(this.p, 0.42); } });
+  }
   touch(t: Touch): void {
     if (t.obj >= 0) this.worked = performance.now();
     const fx = this.art.fx, a = this.audio;
@@ -46,14 +57,14 @@ export class Feedback {
     switch (e.what) {
       case What.hit: {
         const p = this.at(dst, e, 1.1);
-        if (e.dst === s.me) { if (e.src) this.striker = e.src; this.ui.hurt(Math.min(1, 0.3 + e.n / 40)); this.eyes.shake(0.35 + Math.min(0.3, e.n / 80)); a.play('hurt'); if (!this.hero.busy) this.hero.play(Anim.hit, 0.25, 0.6); }
+        if (e.dst === s.me) { if (e.src) this.striker = e.src; this.ui.hurt(Math.min(1, 0.3 + e.n / 40)); this.from(src, 1, 0.7, 3.5); this.eyes.shake(0.35 + Math.min(0.3, e.n / 80)); a.play('hurt'); if (!this.hero.busy) this.hero.play(Anim.hit, 0.25, 0.6); }
         else if (dst?.name === 'window' || dst?.name === 'shutter' || dst?.name === 'door') { const glass = dst.name === 'window' && (dst.e.state & 8) === 0; fx.burst(glass ? 'glass' : 'chips', p, this.away(src, p)); a.play(glass ? (e.n < 8 ? 'window_knock' : 'glass_hit') : 'wood_hit', p); this.shake(p, 0.12); }
         else { fx.burst('dust', p, this.away(src, p)); a.play('hit', p); if (dst) dst.stop = 0.06; if (own) this.eyes.shake(0.24); }
         break;
       }
       case What.miss: if (!own) a.play('swing', this.at(src, e, 1.2)); break;
       case What.die: { const p = this.at(dst, e, 0.9); fx.burst('fade', p); a.play('passenger_die', p); break; }
-      case What.chop: case What.pry: if (dst?.name === 'fallen_tree') { const p = this.at(dst, e, 0.6); if (s.items[(src?.e.state ?? 0) >> 8] === 'axe') a.play('chop', p); else this.sound.saw(p); } else if (!own) {
+      case What.chop: case What.pry: if (dst?.name === 'fallen_tree') this.sound.saw(this.at(dst, e, 0.6)); else if (!own) {
         const p = this.at(null, e, 1), i = this.world?.nearestObject(e.at.x, e.at.z, 0.6) ?? -1; this.away(src, p); if (i >= 0) this.world?.hit(i, this.d.x, this.d.z);
         this.d.x *= -1; this.d.z *= -1; fx.burst('chips', p, this.d); a.play('chop', p);
       } break;
@@ -79,13 +90,13 @@ export class Feedback {
       case What.heal: if (own || e.dst === s.me) a.play('heal'); break;
       case What.down: { const v = dst ?? src; a.play('down', this.at(v, e, 0.6)); if (v?.id === s.me) { this.eyes.shake(0.7); this.ui.toast('msg.down'); } break; }
       case What.revive: a.play('revive', this.at(dst ?? src, e, 0.8)); break;
-      case What.scream: case What.whisper: { const p = this.at(src, e, 1.6); a.play(e.what === What.scream ? 'scream' : e.key || 'whisper', p); if (e.what === What.scream) this.shake(p, 0.3); if (e.has & 32 && e.key) /* без ключа в e.key остаётся прошлый */ this.ui.say(WHO[e.key] ?? 'passenger', e.key, e.n / 10 || undefined); break; }
+      case What.scream: case What.whisper: { const p = this.at(src, e, 1.6); a.play(e.what === What.scream ? 'scream' : (e.has & 32 && e.key) || 'whisper', p); if (e.what === What.scream) this.shake(p, 0.3); if (e.dst === s.me) this.from(src, e.what === What.scream ? 0.9 : 0.55, e.what === What.scream ? 1 : 1.6); if (e.has & 32 && e.key) /* без ключа в e.key остаётся прошлый */ this.ui.say(WHO[e.key] ?? 'passenger', e.key, e.n / 10 || undefined); break; }
       case What.say: case What.radio: if (e.key.startsWith('hear.')) { const k = e.key, n = e.n / 10 || undefined; this.sound.hear(k, () => this.ui.say('', k, n)); break; }
         if (WHO[e.key] === 'voice') this.sound.alone(e.n / 10 || 3);
         if (e.key) { this.ui.say(WHO[e.key] ?? (e.what === What.radio ? 'vira' : ''), e.key, e.n / 10 || undefined); if (WHO[e.key]) { if (e.what === What.radio && WHO[e.key] !== 'voice') a.play('radio', src ? this.at(src, e, 0) : undefined); a.play(e.key, src ? this.at(src, e, 0) : undefined); } } break;
       case What.toast: if (e.key) this.ui.toast(e.key, e.n || undefined); break;
       case What.fail: if (e.key === 'fail.busy' || e.key === 'busy' || (e.key === 'fail.gone' && performance.now() - this.worked < 1500)) break; // последний удар долетает, когда ель уже упала
-        if (e.key) this.ui.toast(e.key.includes('.') ? e.key : `fail.${e.key}`); a.play('fail'); break;
+        if (e.key) { const k = e.key.includes('.') ? e.key : `fail.${e.key}`; this.ui.toast(k); this.onFail?.(k); } a.play('fail'); break;
       case What.sound: if (e.key) a.play(e.key, e.has & 8 ? this.at(null, e, 1) : undefined); break;
       case What.quest: a.play('quest'); break;
       case What.chapter: if (e.n) this.ui.toast(`chapter.${e.n}`); break;

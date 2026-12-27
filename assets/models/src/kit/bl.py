@@ -13,7 +13,10 @@ C = bpy.context; DATA = bpy.data; T0 = time.time(); os.makedirs(scans.TMP, exist
 def log(*a): print(f"[{time.time() - T0:6.1f}s]", *a, flush=True)
 def G(p): return Vector((p[0], -p[2], p[1]))
 def reset():
-    bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = "CYCLES"; s.unit_settings.system = "METRIC"; w = DATA.worlds.new("w"); s.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[1].default_value = 0; gpu(s); return s
+    bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = "CYCLES"; s.unit_settings.system = "METRIC"; w = DATA.worlds.new("w"); s.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[1].default_value = 0; threads(s); gpu(s); return s
+def threads(s):
+    """Потоков столько, сколько дал kit/gpu: Blender видит 256 ядер, а наших 27."""
+    n = int(os.environ.get("THREADS", 0)); s.render.threads_mode = "FIXED" if n else "AUTO"; s.render.threads = n or s.render.threads
 def gpu(s):
     p = bpy.context.preferences.addons["cycles"].preferences
     try:

@@ -116,15 +116,26 @@ from scipy.ndimage import gaussian_filter as gf, maximum_filter as mf
 q = np.asarray(M.tex['normal'].convert('RGB')).astype(np.float32) / 127.5 - 1; bad = q[..., 2] < .42; w = np.clip(gf(mf(bad.astype(np.float32), 9), 3), 0, 1)[..., None]; q = q * (1 - w) + np.array([0, 0, 1], np.float32) * w; q /= np.linalg.norm(q, axis=2, keepdims=True) + 1e-6; print("нормаль вправлена, доля карты %.4f" % bad.mean()); M.tex['normal'] = Image.fromarray(((q + 1) * 127.5).round().clip(0, 255).astype(np.uint8))
 for k, d in (('normal', 2), ('orm', 4)):      # предел видеопамяти на монстра 3,3 МБ: цвет 2048, нормали 1024, шероховатость 512
     M.tex[k] = M.tex[k].resize((M.tex['color'].width // d,) * 2, Image.LANCZOS)
-moves.faceless(M, only=os.environ["CLIPS"].split(",") if os.environ.get("CLIPS") else None); M.extras = {"look": KIND, "height": 1.77, **getattr(M, "more", {})}
+moves.faceless(M, only=os.environ["CLIPS"].split(",") if os.environ.get("CLIPS") else None); M.extras = {"look": KIND, "height": 1.77, "melt": 1, **getattr(M, "more", {})}
+def glb(path): b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; return json.loads(b[20:20 + n]), b[28 + n:]
+def graft(path, J, D):
+    """Вставить в свежую модель материал и сжатые карты из готовой."""
+    j, d = glb(path); d = bytearray(d); im = [dict(x) for x in J["images"]]
+    for x in im: v = J["bufferViews"][x["bufferView"]]; d += b"\0" * (-len(d) % 16); o = v.get("byteOffset", 0); x["bufferView"] = len(j["bufferViews"]); j["bufferViews"].append({"buffer": 0, "byteOffset": len(d), "byteLength": v["byteLength"]}); d += D[o:o + v["byteLength"]]
+    d += b"\0" * (-len(d) % 4); j.update({k: J[k] for k in ("materials", "textures", "samplers") if k in J}, images=im); j["buffers"][0]["byteLength"] = len(d)
+    for k in ("extensionsUsed", "extensionsRequired"): e = sorted({*j.get(k, []), *(x for x in J.get(k, []) if "texture" in x or "material" in x)}); e and j.__setitem__(k, e)
+    t = json.dumps(j).encode(); t += b" " * (-len(t) % 4); open(path, "wb").write(struct.pack("<III", 0x46546C67, 2, 28 + len(t) + len(d)) + struct.pack("<II", len(t), 0x4E4F534A) + t + struct.pack("<II", len(d), 0x4E4942) + bytes(d))
 def export(path):
     """Как Model.save, но материал двусторонний: полы пальто видно изнутри."""
-    raw = path + ".raw"; M.save(raw + ".glb", lods=(.36, .10), raw=True); b = open(raw + ".glb", "rb").read(); n = struct.unpack("<I", b[12:16])[0]; j = json.loads(b[20:20 + n]); j["materials"][0]["doubleSided"] = True; D_ = bytearray(b[28 + n:]); D_ += b"\0" * (-len(D_) % 4); o = len(D_); k = len(M.V); D_ += np.ones((k, 4), np.float32).tobytes()
-    # белый цвет вершин и развёртка в float: у обликов (looks.py) тот же материал и тот же лист
+    raw = path + ".raw"; M.save(raw + ".glb", lods=(.36, .10), raw=True); b = open(raw + ".glb", "rb").read(); n = struct.unpack("<I", b[12:16])[0]; j = json.loads(b[20:20 + n]); j["materials"][0]["doubleSided"] = True; D_ = bytearray(b[28 + n:]); D_ += b"\0" * (-len(D_) % 4); o = len(D_); k = len(M.V); D_ += np.c_[np.ones((k, 3), np.float32), RG.order([p.name for p in M.parts], M.FA, M.PID, k)].tobytes()
+    # цвет вершин белый, в альфе очередь таяния; развёртка в float: у обликов (looks.py) тот же материал и тот же лист
     j["bufferViews"].append({"buffer": 0, "byteOffset": o, "byteLength": len(D_) - o, "target": 34962}); j["accessors"].append({"bufferView": len(j["bufferViews"]) - 1, "componentType": 5126, "count": k, "type": "VEC4"}); [p["attributes"].__setitem__("COLOR_0", len(j["accessors"]) - 1) for m in j["meshes"] for p in m["primitives"]]; j["buffers"][0]["byteLength"] = len(D_)
+    keep = glb("assets/models/faceless.glb") if os.environ.get("TEX") == "keep" else None      # менялись только клипы или сетка: карты берём сжатыми из готовой модели, это минуты против секунд
+    if keep: [j.pop(k, None) for k in ("images", "textures", "samplers")]; j["materials"] = [{"name": j["materials"][0].get("name", "faceless"), "doubleSided": True}]
     t = json.dumps(j).encode(); t += b" " * (-len(t) % 4); open(raw + ".glb", "wb").write(struct.pack("<III", 0x46546C67, 2, 28 + len(t) + len(D_)) + struct.pack("<II", len(t), 0x4E4F534A) + t + struct.pack("<II", len(D_), 0x4E4942) + bytes(D_))
     q = subprocess.run([os.environ["KIT"] + "/gltfpack", "-i", raw + ".glb", "-o", path, "-kn", "-km", "-ke", "-kv", "-cc", "-vtf", "-vn", "10", "-tc", "-tq", "9", "-tj", "8", "-tu", "normal"], capture_output=True, text=True); print(q.stdout[-300:], q.stderr[-500:]); q.returncode and sys.exit("gltfpack"); d = tempfile.mkdtemp(); [M.tex[k].save(f"{d}/{k}.png") for k in M.tex]
     # сжатие forge-2-tex, но из исходных карт, а не из уже сжатых: цвет не портится дважды
-    os.environ.get("TEX") != "0" and subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../tools/tex/glb.mjs"), path, "--color", "8x8", "--normal", "6x6", "--orm", "8x8", *[x for k in M.tex for x in (f"--from-{k}", f"{d}/{k}.png")]], check=True); [os.remove(f"{d}/{k}.png") for k in M.tex]; os.rmdir(d)
+    if keep: graft(path, *keep)
+    os.environ.get("TEX") not in ("0", "keep") and subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../tools/tex/glb.mjs"), path, "--color", "8x8", "--normal", "6x6", "--orm", "8x8", *[x for k in M.tex for x in (f"--from-{k}", f"{d}/{k}.png")]], check=True); [os.remove(f"{d}/{k}.png") for k in M.tex]; os.rmdir(d)
     os.replace(raw + ".json", path[:-4] + ".json"); os.remove(raw + ".glb"); i = json.load(open(path[:-4] + ".json")); i["pace"] = {k: c["pace"] for k, c in i["clips"].items() if "pace" in c}; json.dump(i, open(path[:-4] + ".json", "w"), ensure_ascii=False, indent=1); M.log(path, f"{os.path.getsize(path) / 1e6:.2f} МБ", i["tris"], {k: c["dur"] for k, c in i["clips"].items()})
 export(OUT); [M.tex[k].convert("RGB").resize((1024, 1024)).save(f"out/{NAME}-{k}.jpg") for k in M.tex]

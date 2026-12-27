@@ -316,18 +316,38 @@ func (r *Rules) work(p *game.Player, i int) {
 		r.emit(ev{what: what, src: p.ID, x: o.X, z: o.Z, n: int(hp - pow)})
 		return
 	}
-	r.g.SetObject(i, 1, 0)
+	// A cut tree has no health left: the byte says which way it was struck, so both players see the same fall.
+	way := uint8(0)
+	if d.Act == "chop" {
+		_, f := math.Modf(math.Atan2(float64(o.X-p.WX), float64(o.Z-p.WZ))/(2*math.Pi) + 1)
+		way = 1 + uint8(f*254.99)
+	}
+	r.g.SetObject(i, 1, way)
 	r.emit(ev{what: what, src: p.ID, x: o.X, z: o.Z})
 	r.s.Stats.Chopped++
 	r.log("cut", p)
 	r.found(p, r.g.Map.ObjectTypes[o.Type])
 	if d.gives != 0 {
-		r.gain(p, d.gives, d.N)
+		r.gain(p, d.gives, d.N+r.rest(d.gives, d.N))
 	}
 	for k, it := range d.loot {
 		n := d.Loot.defs[k]
 		r.gain(p, it, uint16(n[0]+r.g.Rand.Intn(n[1]-n[0]+1)))
 	}
+}
+
+// rest is what the goal would still lack after n more, if that is not worth one more tree: this one
+// gives it too.
+func (r *Rules) rest(item, n uint16) uint16 {
+	q, s := r.current()
+	if q == nil || q.Steps[s.Step].Do != "gather" || q.Steps[s.Step].item != item {
+		return 0
+	}
+	st := &q.Steps[s.Step]
+	if left := int(st.N) - r.progress(st, s) - int(n); left == 1 || left == 2 {
+		return uint16(left)
+	}
+	return 0
 }
 
 func (r *Rules) nearBuild(p *game.Player, what string) bool {

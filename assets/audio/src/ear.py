@@ -23,6 +23,8 @@ def look(p):
     h = r // 10
     n = len(y) // h
     e = 10 * np.log10((y[:n * h] ** 2).sum(1).reshape(n, h).mean(1) + 1e-10)
+    b = signal.sosfilt(signal.butter(4, [300, 3400], 'band', fs=r, output='sos'), x, axis=0)
+    b = 10 * np.log10((b[:n * h] ** 2).sum(1).reshape(n, h).mean(1) + 1e-10)
     peak = np.abs(x).max()
     bad = []
     say = [v for v in ev if v[1].startswith('голос')]
@@ -58,18 +60,18 @@ def look(p):
             continue
         if c.max() > 6:
             bad.append(f'{i}: {c.max()} раз за секунду на {q[c.argmax()]:.1f} с')
-    # речь против фона: секунда до неё и громкая половина её самой
+    # речь против фона, обе в полосе голоса 300–3400 Гц: громкая половина реплики и паузы между её словами
     low = []
     for t, i, g, d, v in say:
         o = int(t * 10)
         L = int(float(v) * 10) if v.replace('.', '', 1).isdigit() else 20
         if o < 10 or o + L >= n:
             continue
-        s, f = np.sort(e[o:o + L])[-max(3, L // 2):].mean(), np.median(e[o - 10:o])
+        s, f = np.sort(b[o:o + L])[-max(3, L // 2):].mean(), np.sort(b[o:o + L])[:max(2, L // 8)].mean()
         low.append((s - f, t, s, f, d))
     for q, t, s, f, d in sorted(low)[:8]:
         if q < 5:
-            bad.append(f'{t:.1f} с {N[t]}: речь {s:.0f} дБ, фон до неё {f:.0f}, разница {q:.0f} (от нас {d:.0f} м)')
+            bad.append(f'{t:.1f} с {N[t]}: речь {s:.0f} дБ, фон в паузах {f:.0f}, разница {q:.0f} (от нас {d:.0f} м)')
     if peak > .97:
         bad.append(f'перегруз: пик {peak:.2f}')
     m = e[: n // 10 * 10].reshape(-1, 10)
