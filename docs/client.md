@@ -8,6 +8,7 @@
 | `client/src/engine/{post,mood}`, `sandbox/k1*` | `forge/look` | плёнка, цвет, настроения; кадры K1 |
 | `client/src/world/{index,data,terrain,collide,ground}.ts`, `tools/worldgen`, `assets/world` | `forge/land` | `loadWorld(глава)` → `World`, рельеф, путь, `nearestS(x, z)` |
 | `client/src/world/track`, `sandbox/track*` | `forge/track` | `createTrack(d)` → `Track`: рельсы, шпалы, насыпь; `stats` — свои вызовы и треугольники |
+| `client/src/world/places`, `assets/world/places`, `tools/places` | `forge/depot` | `createPlaces(places из chN.json)` → `System`: постройки, их лампы и помещения; `list[i].power` гасит свет места. Стены, полы и точки worldgen берёт из `<id>.json` |
 | `client/src/world/flora` | `forge/flora` | ели, подлесок, камни; `setObject(i, state, hp)`, `hit(i)` |
 | `client/src/world/{sky,weather,air}` | `forge/sky` | небо, луна, туман и лучи, дождь |
 | `client/src/world/{glass,wet}` | `forge/glass` | `createGlass({ panes, min, max })` → стекло всех окон вагона одним вызовом: `rain`, `speed`, `steam`, `inside`, `touch`, `palm`, `crack`, `shut`, `shoot` |
@@ -25,6 +26,14 @@
 - **Размеры поезда** (модель montage; ноль — центр по длине, y=0 — верх рельса, вперёд +Z), колея 0.76, зазор сцепки 0.45. Числа для столкновений — `data/train.json`.
   - Паровоз-танк, z ±3.8. Кабина: пол 1.05, внутри x ±1.10, z −3.30…−1.00, потолок +2.20 от пола. Котёл с z=−1.00. Задний проём 0.75 по центру ведёт на площадку вагона, боковые со ступеньками x=±1.15, z −2.0. Прожектор (0; 2.75; 3.6).
   - Вагоны, z ±5.2, площадки по 0.9, кузов z ±4.3. Внутри x ±1.15, пол 1.05, потолок +2.35. Двери в торцах 0.70×1.95, по 6 окон с борта 0.85×0.80, низ +0.85 от пола. Проход 0.60.
+
+## Игра целиком
+
+- **Открыть без сервера:** `index.html?fake=1&auto=1`, дальше по вкусу `&spot=wagon|cab|forest`, `&speed=8`, `&s=120`, `&calm=1`, `&n=3` (безбилетники), `&hero=0|1`, `&bot=1` (играет сам), `&q=low|mid|high`. На настоящем хосте то же без `fake`.
+- **Вдвоём:** `tools/qa/m1.mjs` поднимает хост и две страницы, у первой клавиши, у второй пальцы; каждый шаг печатает числа. Программу хоста для Linux собирает `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o karpaty ./cmd/karpaty`. С `--demo 6` правил нет, без него играем главу 1.
+- **Части подхватываются сами:** `game/boot.ts` ищет `art/index.ts`, `audio/index.ts`, `engine/post`, `engine/mood`. Пока их нет, работают болванки из `game/stubs`.
+- **Луч взаимодействия** — `game/action.ts`: по имени типа решает, что сделает кнопка (`DEED`), и как крупно вещь ловится (`SIZE`). Новая вещь — строка в этих двух таблицах и подпись `act.<действие>` в `data/i18n/{uk,ru}/act.json`.
+- `globalThis.karpaty = { engine, net, game, ui, world }` — для проверок.
 
 ## Свет, туман, материалы
 

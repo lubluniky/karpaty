@@ -1,0 +1,40 @@
+{
+ "id": "lantern",
+ "atlas": 1024,
+ "px_mm": 1.9,
+ "items": {
+  "lantern": {
+   "tris": 2896,
+   "nodes": {
+    "lantern": 2449,
+    "glass.chimney": 399,
+    "glow.flame": 48
+   },
+   "min": [
+    -0.061,
+    -0.291,
+    -0.049
+   ],
+   "max": [
+    0.061,
+    0.003,
+    0.049
+   ],
+   "radius": 0.0025,
+   "light": [
+    0.0,
+    -0.2,
+    0.0
+   ],
+   "glow": {
+    "glow.flame": [
+     1,
+     0.5,
+     0.16
+    ]
+   }
+  }
+ },
+ "bytes": 1737372,
+ "gpu_kb": 3072
+}
