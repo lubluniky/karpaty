@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { noise3 } from './geo.ts';
 export type P3 = readonly [number, number, number];
 export type Field = (x: number, y: number, z: number) => number;
-export interface Prim { d: Field; c: Color; k: number }
+export interface Prim { d: Field; c: Color; k: number; /** пальцы: каждый сам по себе, с ладонью сливаются мягко */ g?: number }
 const len = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);
 export const cap = (a: P3, b: P3, r0: number, r1: number): Field => { const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], q = bx * bx + by * by + bz * bz; return (x, y, z) => { const px = x - a[0], py = y - a[1], pz = z - a[2], t = Math.min(1, Math.max(0, (px * bx + py * by + pz * bz) / q)); return len(px - bx * t, py - by * t, pz - bz * t) - (r0 + (r1 - r0) * t); }; };
 export const ell = (c: P3, r: P3): Field => { const m = Math.min(...r); return (x, y, z) => { const a = (x - c[0]) / r[0], b = (y - c[1]) / r[1], e = (z - c[2]) / r[2], k = len(a, b, e), g = len(a / r[0], b / r[1], e / r[2]); return g < 1e-6 ? -m : k * (k - 1) / g; }; };
@@ -11,7 +11,7 @@ export const box = (c: P3, h: P3, r: number): Field => (x, y, z) => { const a = 
 /** Сетка по нулю поля: вершина на клетку, цвет от ближайшей детали. */
 export function sdfMesh(P: Prim[], lo: P3, hi: P3, h: number, bump: (x: number, y: number, z: number) => number = () => 0): BufferGeometry {
   const nx = Math.ceil((hi[0] - lo[0]) / h), ny = Math.ceil((hi[1] - lo[1]) / h), nz = Math.ceil((hi[2] - lo[2]) / h), F = new Float32Array(nx * ny * nz);
-  const field = (x: number, y: number, z: number) => { let d = 1e3; for (const p of P) { const q = p.d(x, y, z), t = Math.max(0, p.k - Math.abs(q - d)) / p.k; d = Math.min(d, q) - t * t * p.k * 0.25; } return Math.abs(d) < h * 6 ? d + bump(x, y, z) : d; };
+  const field = (x: number, y: number, z: number) => { let d = 1e3, f = 1e3, cur = 0, w = 1e3; for (const p of P) { const q = p.d(x, y, z), g = p.g ?? 0; if (g && g !== cur) { f = Math.min(f, w); w = 1e3; cur = g; } const o = g ? w : d, t = Math.max(0, p.k - Math.abs(q - o)) / p.k, v = Math.min(o, q) - t * t * p.k * 0.25; if (g) w = v; else d = v; } f = Math.min(f, w); if (f < 1e2) { const t = Math.max(0, 0.009 - Math.abs(f - d)) / 0.009; d = Math.min(f, d) - t * t * 0.00225; } return Math.abs(d) < h * 6 ? d + bump(x, y, z) : d; };
   // блоками 4×4×4: далеко от поверхности хватает знака в середине
   for (let K = 0; K < nz; K += 4) for (let J = 0; J < ny; J += 4) for (let I = 0; I < nx; I += 4) {
     const m = field(lo[0] + (I + 1.5) * h, lo[1] + (J + 1.5) * h, lo[2] + (K + 1.5) * h), far = Math.abs(m) > h * 5.5;
@@ -41,9 +41,9 @@ export function signalman(): BufferGeometry {
 }
 /** Кисть в кожаной перчатке на рукояти. Рукоять — ось X, запястье уходит в +Z. */
 export function glove(): BufferGeometry {
-  const g = C('#ffffff'), seam = C('#8a8a8a'), P: Prim[] = [], add = (d: Field, k = 0.008, c = g) => P.push({ d, c, k });
-  const F = [[-0.034, 0.0, 0.0112], [-0.0115, 0.0035, 0.0118], [0.0115, 0.002, 0.0114], [0.0335, -0.004, 0.0102]] as const;
-  for (const [x, up, r] of F) { const m: P3 = [x * 0.96, 0.031 + up, 0.041], p: P3 = [x, 0.0375 + up, -0.004], d: P3 = [x, 0.013 + up * 0.4, -0.0335], t: P3 = [x * 0.98, -0.0155, -0.0245], e: P3 = [x * 0.98, -0.024, -0.008]; add(cap(m, p, r * 1.16, r * 1.06), 0.006); add(cap(p, d, r * 1.05, r * 0.98), 0.004); add(cap(d, t, r * 0.98, r * 0.93), 0.004); add(cap(t, e, r * 0.93, r * 0.85), 0.004); add(ell([x * 0.97, 0.0365 + up, 0.0405], [0.0125, 0.0115, 0.013]), 0.007); }
+  const g = C('#ffffff'), seam = C('#8a8a8a'), P: Prim[] = [], add = (d: Field, k = 0.008, c = g, n = 0) => P.push({ d, c, k, g: n });
+  const F = [[-0.0365, -0.001, 0.0113], [-0.0123, 0.003, 0.0118], [0.0122, 0.0015, 0.0115], [0.0355, -0.005, 0.0103]] as const;
+  for (const [x, up, r] of F) { const m: P3 = [x * 0.96, 0.031 + up, 0.041], p: P3 = [x, 0.0375 + up, -0.004], d: P3 = [x, 0.013 + up * 0.4, -0.0335], t: P3 = [x * 0.98, -0.0155, -0.0245], e: P3 = [x * 0.98, -0.024, -0.008]; const n = Math.round(x * 1000) + 50; add(cap(m, p, r * 1.04, r * 0.98), 0.004, g, n); add(cap(p, d, r * 1.02, r * 0.95), 0.003, g, n); add(cap(d, t, r * 0.95, r * 0.9), 0.003, g, n); add(cap(t, e, r * 0.9, r * 0.82), 0.003, g, n); add(ell([x * 0.95, 0.0335 + up, 0.0425], [0.0118, 0.0098, 0.0135]), 0.009); }
   const palm = box([0.0, 0.0105, 0.066], [0.027, 0.0045, 0.03], 0.0155); add(palm, 0.012); add(cap([-0.03, 0.008, 0.06], [-0.012, 0.004, 0.1], 0.018, 0.021), 0.014); add(cap([0.03, 0.007, 0.055], [0.014, 0.003, 0.1], 0.016, 0.021), 0.014);
   add(cap([-0.02, 0.0, 0.088], [-0.0465, -0.004, 0.052], 0.0185, 0.0155), 0.014); add(cap([-0.0465, -0.004, 0.052], [-0.043, -0.0195, 0.022], 0.0148, 0.0128), 0.006); add(cap([-0.043, -0.0195, 0.022], [-0.021, -0.0275, 0.002], 0.0128, 0.011), 0.005);
   add(cap([0, 0.004, 0.095], [0, 0, 0.15], 0.0265, 0.031), 0.014); add(cap([-0.0265, 0.004, 0.148], [0.0265, 0.004, 0.148], 0.0055, 0.0055), 0.004, seam); // манжета
@@ -53,6 +53,6 @@ export function glove(): BufferGeometry {
 /** Рукав куртки: плотная ткань, складки у запястья и вязаная манжета. */
 export function sleeve(): BufferGeometry {
   const cloth = C('#ffffff'), knit = C('#3a3530'), P: Prim[] = [], ax: P3 = [0, 0.002, 0.15], el: P3 = [0.03, -0.045, 0.52];
-  P.push({ d: cap([0, 0.002, 0.128], [0.002, -0.002, 0.185], 0.0375, 0.041), c: knit, k: 0.004 }, { d: cap([0.001, -0.002, 0.2], el, 0.05, 0.07), c: cloth, k: 0.006 }); void ax;
-  return sdfMesh(P, [-0.1, -0.15, 0.08], [0.13, 0.09, 0.6], 0.0056, (x, y, z) => { const a = Math.atan2(y + 0.02, x), t = Math.exp(-Math.max(0, z - 0.17) * 9); return z < 0.166 ? Math.sin(a * 44) * 0.0011 : -(Math.sin(z * 120 + Math.sin(a * 2 + z * 14) * 2.2 + noise3(x * 20, y * 20, z * 14) * 5) * 0.0042 * (0.35 + t)) + (noise3(x * 26, y * 26, z * 18) - 0.5) * 0.01; });
+  P.push({ d: cap([0, 0.002, 0.128], [0.002, -0.002, 0.165], 0.0375, 0.041), c: knit, k: 0.004 }, { d: cap([0.001, -0.002, 0.182], el, 0.05, 0.07), c: cloth, k: 0.006 }); void ax;
+  return sdfMesh(P, [-0.1, -0.15, 0.08], [0.13, 0.09, 0.6], 0.0056, (x, y, z) => { const a = Math.atan2(y + 0.02, x), t = Math.exp(-Math.max(0, z - 0.15) * 9); return z < 0.146 ? Math.sin(a * 44) * 0.0011 : -(Math.sin(z * 120 + Math.sin(a * 2 + z * 14) * 2.2 + noise3(x * 20, y * 20, z * 14) * 5) * 0.0042 * (0.35 + t)) + (noise3(x * 26, y * 26, z * 18) - 0.5) * 0.01; });
 }
