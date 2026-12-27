@@ -120,7 +120,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
   };
   let born = 0;
   const beat = () => {
-    if (!bot.alive) { press(false); return; } requestAnimationFrame(beat); now = performance.now() / 1000; born ||= now; const m = me(); if (s.link !== 'open' || !z.game.placed || !m) { press(false); return; }
+    if (!bot.alive) { press(false); return; } requestAnimationFrame(beat); now = performance.now() / 1000; born ||= now; const m = me(); if (s.link !== 'open' || !z.game.placed || !z.game.q.input.enabled || !m) { /* под экраном загрузки игра нажатий не слышит */ press(false); return; }
     const down = (m.state & 2) !== 0; if (down && !wasDown) bot.downs++; if (!down && wasDown) bot.ups = (bot.ups ?? 0) + 1; wasDown = down; if (down) { press(false); return; }
     // Упёрся: полсекунды в сторону; дерево, к которому не пройти, откладываем.
     if (key && Math.hypot(h.x - lastX, h.z - lastZ) < 0.25) { if (now - stuckAt > 1.2) { dodge = now + 0.6; stuckAt = now; bot.stuck = (bot.stuck ?? 0) + 1; if (bot.stuck % 5 === 0 && tree >= 0) { barred.set(tree, now + 60); tree = -1; } } } else { lastX = h.x; lastZ = h.z; stuckAt = now; }
