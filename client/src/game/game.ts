@@ -1,5 +1,5 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
-import { Vector3 } from 'three';
+import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
 import { Do, type Event } from '../net/proto.gen.ts';
@@ -17,14 +17,14 @@ import { Feedback } from './feedback.ts';
 import { Hands } from './hands.ts';
 import { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
-import { clamp, turn } from './math.ts';
+import { clamp, ease, turn } from './math.ts';
 import { Breath } from './steam.ts';
 import { car, toWorld } from './train.ts';
 import { Rolling } from './trainview.ts';
 import { Glint, Want } from './want.ts';
 
-/** Конец рычага от его точки в train.json, м: отпущен и дожат. Замерено по модели кабины. */
-const LEVER: Record<string, readonly (readonly [number, number, number])[]> = { throttle: [[0.06, 0.09, -0.23], [0.07, -0.37, -0.23]], brake: [[-0.04, 0, -0.03], [0.29, 0, -0.04]], whistle: [[0, -0.05, 0], [0, -0.11, 0]] };
+/** Рычаги кабины: какая деталь модели отвечает за дело. */
+const LEVER: Record<string, string> = { throttle: 'mv.regulator', brake: 'mv.brake', whistle: 'mv.whistle' };
 const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
 /** Небо и воздух мира, если он их уже поднял. */
 interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
@@ -122,18 +122,26 @@ export class Game implements System {
   }
   private onTrack(w: World): boolean { const q = w as World & { nearestS?: (x: number, z: number) => number }; void q; for (let f = 1; f < this.q.net.state.frames.length; f++) { const p = this.q.net.state.frames[f]; if (p && Math.hypot(p.x - this.hero.at.x, p.z - this.hero.at.z) < 6) return true; } return false; }
 
-  /** Конец рычага, к которому тянемся, от глаз: кисть ложится на рукоять, а не на подпись. */
+  private readonly eye = new Vector3(); private readonly tips = new Map<string, { o: Object3D; at: Vector3 }>();
+  /** Конец рычага, к которому тянемся, от глаз: кисть ложится на рукоять, а не на подпись. Рукоять — самая дальняя от оси точка детали, поэтому новая кабина ничего здесь не ломает. */
   private lever(): Vector3 | null {
-    const d = this.reach.deed, t = this.q.net.state.train, l = LEVER[d], a = l?.[(d === 'throttle' ? t.throttle : d === 'brake' ? t.brake : 0) > 50 ? 1 : 0], car = this.hero.frame ? this.roll.groups[this.hero.frame] : null;
-    return a && car ? this.v.set(a[0], a[1], a[2]).applyQuaternion(car.quaternion).add(this.reach.spot).sub(this.eyes.pos) : null;
+    const name = LEVER[this.reach.deed], car = this.hero.frame ? this.roll.groups[this.hero.frame] : null; if (!name || !car) return null;
+    let t = this.tips.get(name); const o = t?.o ?? car.getObjectByName(name); if (!o) return this.v.copy(this.reach.spot).sub(this.eyes.pos);
+    if (!t) {
+      const at = new Vector3(), p = new Vector3(), q = new Matrix4(); let far = 0; o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert();
+      o.traverse((m) => { const g = (m as Mesh).geometry?.attributes.position; if (g) { q.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < g.count; i++) { const d = p.fromBufferAttribute(g, i).applyMatrix4(q).lengthSq(); if (d > far) { far = d; at.copy(p); } } } });
+      if (!far) return this.v.copy(this.reach.spot).sub(this.eyes.pos); this.tips.set(name, (t = { o, at }));
+    }
+    return o.localToWorld(this.v.copy(t.at)).sub(this.q.engine.camera.getWorldPosition(this.eye));
   }
   /** Луч выходит из руки, чуть отстаёт от взгляда и дрожит вместе с шагом. */
   private light(dt: number, on: boolean, item: string | null): void {
     const t = this.torch, q = ITEMS.flashlight, e = this.eyes, l = this.headlight, k = 1 - Math.exp(-dt * 14);
     this.beam.lerp(e.dir, k).normalize(); this.v.set(-Math.cos(this.hero.wyaw), 0, Math.sin(this.hero.wyaw)); t.pos.copy(e.pos).addScaledVector(this.v, 0.2); t.pos.y -= 0.16; t.pos.addScaledVector(e.dir, 0.2); // линза впереди кисти
     t.dir.copy(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? (this.hero.frame === 1 ? 3 : 11) : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
+    this.q.engine.clear += ((this.hero.frame === 1 && !this.hero.roof ? 1 : 0) - this.q.engine.clear) * ease(2.5, dt);
     // В кабине тень важнее от прожектора: он держит весь кадр.
-    l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.flags & 2 ? 620 : 0; l.update(dt, 8);
+    l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.flags & 2 ? 620 + 280 * this.q.engine.clear : 0; l.angle = 0.4 - 0.04 * this.q.engine.clear; l.update(dt, 8);
   }
   /** Метка напарника в точках экрана; за краем прижата к рамке. z > 0 — показывать. */
   /** Точка мира в долях экрана −1…1; z = 1, если она не в кадре: тогда прижата к краю. */
