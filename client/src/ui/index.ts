@@ -20,10 +20,10 @@ export const createUi: CreateUi = (root, hooks) => {
   const net = hooks.net, hud = createHud(root, net), keys = () => document.documentElement.dataset.input === 'keys';
   let opened = 0;
   const win = createWindows(root, { net, build(r) { hooks.onBuild(net.state.recipes.indexOf(r)); if (BUILDS[r]?.on === 'window') hud.toast('ui.build.window'); }, get: () => settings, set, inGame: () => playing, changed(on) { opened = performance.now(); if (!on && playing && keys()) try { void (document.body.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* захватит следующий щелчок */ } } });
-  const begin = (name: string, hero: number) => { playing = true; start.show(false); hud.show(true); gate.start(); hooks.onStart(name, hero); };
-  const start = createStart(root, (name, hero) => {
+  const begin = (name: string, hero: number, fig: number) => { playing = true; start.show(false); hud.show(true); gate.start(); hooks.onStart(name, hero, fig); };
+  const start = createStart(root, (name, hero, fig) => {
     // Яркость показываем один раз и только живому человеку: проверки заполняют билет сами.
-    if (mem.get(LIT) || new URLSearchParams(location.search).has('auto') || navigator.userActivation?.hasBeenActive === false) begin(name, hero); else win.open('bright', () => { mem.set(LIT, '1'); set({}); begin(name, hero); });
+    if (mem.get(LIT) || new URLSearchParams(location.search).has('auto') || navigator.userActivation?.hasBeenActive === false) begin(name, hero, fig); else win.open('bright', () => { mem.set(LIT, '1'); set({}); begin(name, hero, fig); });
   }, () => win.open('settings'), (lang) => set({ lang }));
   const gate = createGate(root, net, (p) => start.progress(p), () => start.swap());
 
