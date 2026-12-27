@@ -8,7 +8,7 @@
 set -euo pipefail
 N=${1:?имя}; shift; [[ "$N" =~ ^[a-z0-9-]+$ ]] || { echo "имя: латиница, цифры, дефис"; exit 2; }
 [ $# -gt 0 ] || { echo "нечего снимать, пример в шапке $0"; exit 2; }
-cd "$(git rev-parse --show-toplevel)"
+HERE=$(cd "$(dirname "$0")/.." && pwd); cd "$(git rev-parse --show-toplevel)"
 ID=$(cat ~/ensemble-work/karpaty.shots/gpu.id 2>/dev/null || true); F="$HOME/.config/builder/gpu/$ID.conf"
 [ -n "$ID" ] && [ -f "$F" ] || { echo "карты сейчас нет: снимай через builder или спроси лида montage"; exit 3; }
 S=(ssh -o BatchMode=yes -o ConnectTimeout=15 -F "$F" "$ID"); R=/root/shots/w/$N
@@ -16,6 +16,8 @@ S=(ssh -o BatchMode=yes -o ConnectTimeout=15 -F "$F" "$ID"); R=/root/shots/w/$N
 git ls-files -co --exclude-standard | grep -vE '(^|/)\.env|\.(pem|key|p12)$|^data/personal\.json$|^assets/personal/|^assets/models/src/|^(out|builder-out)/' | while read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done > "${TMPDIR:-/tmp}/karpaty-gpu-$N.txt"
 "${S[@]}" "mkdir -p $R && rm -rf $R/out $R/client $R/data"
 rsync -a --files-from="${TMPDIR:-/tmp}/karpaty-gpu-$N.txt" -e "ssh -o BatchMode=yes -F '$F'" ./ "$ID:$R/"
+# Съёмщик всегда тот, что рядом с этим файлом: в чужой копии он может быть старым.
+rsync -a -e "ssh -o BatchMode=yes -F '$F'" "$HERE/shot.mjs" "$ID:$R/tools/shot.mjs"
 if [ "$1" = --run ]; then shift; CMD="$*"; else
   CMD='e=0; p=(); '; i=0
   for j in "$@"; do IFS='|' read -r page file flags <<<"$j"; [ -n "$page" ] && [ -n "${file:-}" ] || { echo "непонятно: $j"; exit 2; }
