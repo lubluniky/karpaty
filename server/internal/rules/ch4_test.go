@@ -346,7 +346,22 @@ func TestCaughtTwice(t *testing.T) {
 // A dry boiler on the climb: weak, but there is always a way on.
 func TestDryBoiler(t *testing.T) {
 	x := chasing(t, 7, 2, "")
-	x.r.s.Engine.Water = 0
+	e := &x.r.s.Engine
+	e.Water, e.Pressure = 0, 0
+	from := x.g.Now
+	x.until(t, "it stands", 120, func() bool { return e.V == 0 })
+	stood := x.g.Now
+	if x.c.s.Stage != stageLeft {
+		t.Fatalf("caught before it stood: %s", x.state())
+	}
+	x.until(t, "it comes", 180, func() bool { return x.c.s.Caught > 0 })
+	t.Logf("stands after %.0f s, caught %.0f s later", stood-from, x.g.Now-stood)
+	if x.g.Now-stood < 30 {
+		t.Error("no time to see what is wrong")
+	}
+	if e.Water < 50 || e.S > 1100 {
+		t.Fatalf("not at the booth with water: %s", x.state())
+	}
 	x.until(t, "the end", 25*60, x.done)
 	t.Logf("caught %d times, %s", x.c.s.Caught, x.state())
 }
