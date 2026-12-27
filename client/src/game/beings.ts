@@ -19,7 +19,7 @@ export interface Seen {
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
   acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
 }
-const LEAVE = 0.3, MELT = 1.4;
+const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки входит 60 поленьев: 6 мест по 10
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
 const LAY: Record<string, readonly [number, number]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4] };
 
@@ -105,6 +105,7 @@ export class Beings {
         v.prop.update(dt);
       } else if (v.lamp) this.fixture(v, dt);
       else if (v.name === 'window' && (e.state !== v.state || e.hp !== v.hp)) { v.state = e.state; v.hp = e.hp; this.roll.window(e.frame, e.x, e.z, (e.state & 4) !== 0, (e.state & 8) !== 0, e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
+      else if ((v.name === 'woodbox' || v.name === 'coalbox') && e.value !== v.state) { v.state = e.value; this.roll.view.setFill?.(v.name === 'coalbox' ? 'coal' : 'wood', Math.min(1, e.value / BOX)); }
       else if (v.name === 'door' && e.state !== v.state) { v.state = e.state; const q = car(e.frame)?.doors?.find((k) => Math.abs(k.x - e.x) < 0.7 && Math.abs(k.z - e.z) < 0.7); this.roll.view.setDoor(e.frame - 1, q?.id ?? (e.z > 0 ? 'front' : 'back'), e.state & 2 ? 1 : 0); }
     }
     for (let i = this.gone.length - 1; i >= 0; i--) {
@@ -115,12 +116,14 @@ export class Beings {
   }
   private mateLook(v: Seen, p: PartnerView, dt: number): void {
     const e = v.e, item = e.state >> 8, light = (e.state & 1) !== 0; this.mate = v;
-    if (item !== v.held) { v.held = item; p.setItem(item > 0 ? this.net.state.items[item] ?? null : null); }
+    const saw = (e.anim & 127) === Anim.pull && this.saws(v), now = saw ? -2 : item; if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : item > 0 ? this.net.state.items[item] ?? null : null); }
     if (light !== v.light) { v.light = light; p.setLight?.(light); }
     p.look?.(e.pitch);
     const l = v.lamp!, yaw = e.frame ? e.yaw + (this.net.state.frames[e.frame]?.yaw ?? 0) : e.yaw, c = Math.cos(e.pitch);
     l.pos.set(v.x + Math.sin(yaw) * 0.4 - Math.cos(yaw) * 0.2, v.y + 1.25, v.z + Math.cos(yaw) * 0.4 + Math.sin(yaw) * 0.2); l.dir.set(Math.sin(yaw) * c, Math.sin(e.pitch), Math.cos(yaw) * c); l.goal = light ? 26 : 0; l.update(dt);
   }
+  /** Рядом ель, которую ещё пилят: в руках у обоих одна пила, чья бы она ни была. */
+  private saws(v: Seen): boolean { const l = this.list; for (let i = 0; i < l.length; i++) { const q = l[i]!; if (q.name === 'fallen_tree') return q.e.hp > 0 && !this.has('saw') && Math.hypot(q.x - v.x, q.z - v.z) < 4; } return false; }
   private fixture(v: Seen, dt: number): void {
     const l = v.lamp!, e = v.e; if (!l.parent && e.frame) { l.parent = this.roll.groups[e.frame]; l.glow = this.engine.glow(v.name === 'firebox' ? 'fire' : `blink${e.frame}`); l.baked = true; }
     if (v.name === 'firebox') { l.pos.set(e.x, e.y - 0.1, e.z - 0.45); l.goal = e.value > 0 ? 1 + e.value * 0.05 : 0; l.update(dt, 4); return; }
