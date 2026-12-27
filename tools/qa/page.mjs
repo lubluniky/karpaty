@@ -33,6 +33,12 @@ export async function launch({ gpu = false } = {}) {
   return b;
 }
 
+/** Сколько отрезков по 100 мс машина придерживала нас по квоте процессора. const t = throttle(); …; t() → доля от 0 до 1 или null, если узнать нельзя. Больше 0,02 — длинные кадры могут быть не от игры. */
+export function throttle() {
+  const look = () => { for (const f of ['/sys/fs/cgroup/cpu.stat', '/sys/fs/cgroup/cpu/cpu.stat']) { try { const t = readFileSync(f, 'utf8'), g = (k) => Number(new RegExp(`^${k} (\\d+)`, 'm').exec(t)?.[1]); if (g('nr_periods') >= 0) return [g('nr_periods'), g('nr_throttled')]; } catch { /* нет такого */ } } return null; };
+  const a = look(); return () => { const b = look(); return a && b && b[0] > a[0] ? +((b[1] - a[1]) / (b[0] - a[0])).toFixed(3) : null; };
+}
+
 /** Живёт в странице. Ставится до её кода. */
 function freeze({ seed, frozen }) {
   if (!frozen) return;

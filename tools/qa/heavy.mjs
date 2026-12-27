@@ -4,7 +4,7 @@
 // 2) время живое: в самой тяжёлой точке меряем JS кадра и промежутки между кадрами, одна страница и две рядом, плотность при этом выбирает движок.
 // JS здесь — процессор сервера, а не Мака: сравнивать до и после можно, с потолком 3 мс — примерно.
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { goto, launch, openFrozen, serve, stats } from './page.mjs';
+import { goto, launch, openFrozen, serve, stats, throttle } from './page.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const N = Number(flag('n', '10')), B = Number(flag('boards', '9')), secs = Number(flag('secs', '12')), out = flag('out', 'out'), sizes = flag('size', '1194x834@1.6,912x420@1.75').split(',').map((s) => s.split('@'));
@@ -60,7 +60,7 @@ if (!peak) { // обход со стоящим временем: числа вы
   } catch (e) { bad.push(`${size}: ${String(e).slice(0, 300)}`); } finally { await b.close(); } }));
 }
 if (secs && peak) { // живое: сначала одна страница, потом две рядом, как в проходе вдвоём
-  const run = async (list) => { const l = await Promise.all(list.map(([s, d]) => open(s, d))); try { await Promise.all(l.map(async ({ p }) => { await stage(p); await stand(p, peak.q, peak.yaw); })); const r = await Promise.all(l.map(({ p }) => honest(p, secs))); if (l.length === 1) report.profile = await profile(l[0].p); return r; } finally { await Promise.all(l.map(({ b }) => b.close())); } };
+  const run = async (list) => { const l = await Promise.all(list.map(([s, d]) => open(s, d))); try { await Promise.all(l.map(async ({ p }) => { await stage(p); await stand(p, peak.q, peak.yaw); })); const held = throttle(), r = await Promise.all(l.map(({ p }) => honest(p, secs))), hold = held(); for (const x of r) x.held = hold; if (l.length === 1) report.profile = await profile(l[0].p); return r; } finally { await Promise.all(l.map(({ b }) => b.close())); } };
   const one = await run([sizes[0]]), two = await run(sizes); report.live = { one, two }; console.log('\nживой замер в тяжёлой точке'); console.log(`  одна  ${sizes[0].join('@')}: ${JSON.stringify(one[0])}`); console.log(`  скрипт, мс на кадр: ${report.profile.map(([k, v]) => `${k} ${v}`).join('; ')}`); two.forEach((r, i) => console.log(`  две   ${sizes[i].join('@')}: ${JSON.stringify(r)}`));
 }
 srv.close(); writeFileSync(`${out}/heavy.json`, JSON.stringify({ ...report, rows }, null, 1));
