@@ -129,7 +129,7 @@ export class Actor implements MonsterView, PartnerView {
     // Встаёт с земли: тот же клип назад, и только потом то, чего просят. Упал снова, не успев встать, — ложится с того же места.
     if (this.rise > 0) { if (n === 'down') this.rise = 0; return; }
     if (this.name === 'down' && this.cur && n !== 'down') { this.rise = RISE; const c = this.cur; c.time = c.getClip().duration; c.paused = false; c.enabled = true; return; }
-    const low = LOW.has(this.was); if (this.melts && n === 'hit' && this.name === 'hit') return;      // вздрогнул раньше, по убыли здоровья
+    const low = LOW.has(this.was); if (this.melts && n === 'hit' && (this.name === 'hit' || this.name === 'fall')) return;      // вздрогнул раньше, по убыли здоровья
     if (this.name === 'rise' && FEET.has(n)) { this.after = n; return; }
     if (low && FEET.has(n) && this.acts.has('rise')) { this.after = n; this.play('rise', 0.1); return; }
     this.play(n, this.solo.has(n) ? low || this.was === 'rise' ? 0.22 : 0.08 : FADE);
@@ -144,7 +144,7 @@ export class Actor implements MonsterView, PartnerView {
     return n === 'hang' ? 'idle' : n === 'bang' ? (this.place & ROOF) !== 0 ? 'pound' : 'knock' : n === 'peek' && (this.place & INSIDE) !== 0 ? 'walk' : n;
   }
   /** Ударили: здоровья стало меньше. Сервер на такт спустя уже зовёт его бежать, поэтому вздрагивает здесь. */
-  struck(): void { if (!this.melts || !this.mixer || this.name === 'die' || this.name === 'fall' || this.high()) return; this.play('hit', LOW.has(this.name) ? 0.16 : 0.05); this.hold = 0.42; }
+  struck(): void { if (!this.melts || !this.mixer || this.name === 'die' || (this.name === 'fall' && this.hold > 0) || this.high()) return; this.play('hit', LOW.has(this.name) ? 0.16 : 0.05); this.hold = 0.42; }
   private high(): boolean { return WALL.has(this.was) || (this.perch & ROOF) !== 0; }
   /** Сервер переставляет разом или за два такта: с подножки на землю, с порога в вагон. Тело доезжает само: вниз падает, как падают, внутрь дотягивается за время перехода клипа. */
   private follow(dt: number): void {
