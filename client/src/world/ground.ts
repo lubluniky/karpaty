@@ -3,7 +3,7 @@ import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace,
 
 export const LAYERS = ['moss', 'needles', 'mud', 'gravel', 'wood', 'rust', 'cliff'] as const;
 /** Сколько раз слой повторяется на 64 м: целое число, чтобы сдвиг начала координат по плиткам не сдвигал рисунок. */
-export const REPEAT = [30, 42, 48, 36, 64, 32, 15];
+export const REPEAT = [30, 42, 32, 36, 64, 32, 15];
 export interface Ground { color: { value: DataArrayTexture }; normal: { value: DataArrayTexture }; load(aniso: number): Promise<void> }
 const S = 1024, N = LAYERS.length, FLAT = [[52, 56, 40], [58, 44, 32], [70, 60, 48], [84, 84, 84], [54, 50, 46], [70, 42, 28], [66, 62, 58]];
 

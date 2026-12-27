@@ -1,0 +1,5 @@
+#!/bin/bash
+# На видеокарте, из корня копии: assets/models/src/locoext/run "cam=34,wheels s=48" "fog cam=front" "export" …  — каждый набор аргументов отдельным процессом.
+# Кэш шейдеров OptiX свой: общий держит замок, пока его пишут соседи. Больше трёх процессов сразу не давать: на имя 8 ядер.
+C=""; for a in "$@"; do n=$(echo "$a" | tr -c 'a-z0-9\n' '_'); C="$C (python assets/models/src/locoext/build.py $a > /tmp/lx-$n.log 2>&1; echo \"[$n] \$(grep -E 'треугольники|кадр|готово|карта света|нахл|Error:' /tmp/lx-$n.log | grep -v HIPEW | cut -c1-330)\") &"; done
+exec assets/models/src/kit/gpu locoext "export OPTIX_CACHE_PATH=/root/w/locoext-optix; mkdir -p \$OPTIX_CACHE_PATH; rm -f /tmp/lx-*; $C wait"
