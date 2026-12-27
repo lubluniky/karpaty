@@ -40,6 +40,7 @@ def all(r, who, only=None):
         if only and n not in only: continue
         fr = mocap.take(r, s, **kw); gap = 0.
         if n == "revive": fr = mocap.cut(fr, 2.4)
+        if n == "crouch": [p.add("chest", -8).add("neck", -16).add("head", -24) for p in fr]      # крадётся и смотрит вперёд, а не в землю
         if loop: fr, gap = mocap.close(fr, 10 if n == "revive" else 6)
         if n in ("run", "crouch") or n[0] == "@": pc[n] = round(mocap.pace(r, fr), 2)
         out[n] = pack(fr, loop, **ev); say(n, fr, f"{s}, стык {gap:.1f}°" + (f", шаг {pc[n]} м/с" if n in pc else ""))
@@ -61,13 +62,16 @@ def all(r, who, only=None):
         if need("chop"): out["chop"] = pack(mocap.warp(m, [(0, 1.08), (.17, T + .33), (.29, T + .60), (.37, T + .69), (.70, T + 1.08)]), True, hit=.29); say("chop", out["chop"]["frames"], f"источник {T:.2f} с")
         if need("attack"): out["attack"] = pack(mocap.warp(m, [(0, 1.12), (.13, T + .36), (.23, T + .60), (.32, T + .72), (.62, T + 1.05)]), False, hit=.23)
     if need("stoke"):      # полено в топку: взял к поясу, толкнул вперёд; игра даёт 0,6 с, касание на 0,32
-        H = lambda x, z, y: dict(l=((.095, y + .015, z), (-.25, -.10, 1), (-.75, .65, .1), "hold"), r=((-.095, y, z - .03), (.25, -.10, 1), (.75, .65, .1), "fist"))
+        H = lambda x, z, y: dict(r=((-.06, y, z), (.10, .93, .25), (.05, -.25, .95), "hold"), l=((.01, y - .065, z + .12), (-.75, .10, .60), (0, 1, -.1), "soft"))      # полено в гнезде лежит вдоль нормали ладони: правая толкает сзади, левая держит снизу
         a, b, c = grab(r, lean(r, calm, .07, -.02, 9, 9), **H(0, .32, .96)), grab(r, lean(r, calm, .12, -.04, 16, 12, -6), **H(0, .28, .84)), grab(r, lean(r, calm, .14, .10, 24, 16, 4), **H(0, .70, .80)); out["stoke"] = pack(moves_([(0, a), (.17, b), (.32, c, "in"), (.38, c), (.60, a)], .60, True), True, hit=.32)
     if need("pull"):       # рычаг перед грудью: рука уже на ручке, рывок на себя; игра даёт 0,35 с
         a = grab(r, lean(r, calm, .02, .05, 7, 7, 10), r=((-.13, 1.31, .66), (.10, .35, 1), (.1, -1, .45), "fist")); b = grab(r, lean(r, calm, .05, -.08, -7, -5, -16), r=((-.20, 1.16, .20), (.10, .45, 1), (.1, -1, .55), "fist")); out["pull"] = pack(moves_([(0, a), (.05, a), (.27, b, "io"), (.40, b), (.80, a)], .80, True), True, hit=.27)
     if need("build"):      # доска и ставень: левая прижала, правая бьёт дважды; игра даёт 0,8..1,6 с, первое касание на 0,3 доли
         L_ = ((.17, 1.24, .47), (-.30, 1, .20), (-.1, -.15, 1), "open"); U = lambda y, z, d, *a_: grab(r, lean(r, calm, .06, .02, *a_), l=L_, r=((-.17, y, z), d, (1, .05, .15), "fist"))
         a, b = U(1.47, .27, (.05, .95, .45), 5, 4, -8), U(1.27, .45, (.10, .12, 1), 11, 8, 4); out["build"] = pack(moves_([(0, a), (.10, a), (.24, b, "in"), (.29, b), (.46, a), (.50, a), (.64, b, "in"), (.69, b), (.80, a)], .80, True), True, hit=.24)
+    if need("saw"):        # двуручная пила на поваленном дереве: ручка стоит, полотно вперёд (в гнезде это -Z), обе руки на ручке, тянет корпусом
+        G = lambda p, y, z: grab(r, p, r=((-.028, y, z), (.06, -.10, 1), (1, .0, -.04), "fist"), l=((.028, y - .085, z - .01), (-.06, -.02, 1), (-1, .0, -.04), "fist"))
+        a, b = G(lean(r, calm, .13, .07, 26, 14, 0), .86, .66), G(lean(r, calm, .11, -.09, 12, 8, 0), .90, .27); out["saw"] = pack(moves_([(0, a), (.40, b, "io"), (.46, b), (.86, a, "io"), (.92, a)], .92, True), True, hit=.40)
     if need("gather"):     # поднять, открыть, тронуть: рука вперёд-вниз
         a = grab(r, lean(r, calm, .12, .05, 26, 16, 10), r=((-.10, .74, .52), (.05, -.55, .85), (.15, -.85, -.5), "hold")); b = grab(r, lean(r, calm, .02, 0, 6, 5, 2), r=((-.12, 1.02, .34), (.35, .1, .9), (.5, .8, 0), "soft")); out["gather"] = pack(moves_([(0, calm), (.18, a, "out"), (.26, a), (.48, b), (.80, calm)], .80, False), False, hit=.18)
     if need("point"):
