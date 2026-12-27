@@ -197,3 +197,26 @@ func TestDirectorScene(t *testing.T) {
 		t.Fatal("silence did not end")
 	}
 }
+
+func TestDirectorScriptAndLimit(t *testing.T) {
+	g, r := newGame(t, 1)
+	p := g.Enter("a", 0)
+	c := &r.d.night.Cast[0]
+	c.Limit, c.blocked = 1, []uint16{c.typ + 1}
+	guest := g.Spawn(proto.KindMonster, c.typ+1, 0, 0)
+	guest.Data = "chapter"
+	if r.chooseRole(modeCome) != 0 || guest.Data != "chapter" {
+		t.Fatal("ignored or changed a guest owned by a chapter")
+	}
+	g.Remove(guest)
+	e := r.appear(modeWatch, p.WX+30, p.WZ)
+	if r.chooseRole(modeWatch) != 0 || r.chooseRole(modeCome) != c.typ {
+		t.Fatal("watcher should be callable without adding another")
+	}
+	if !r.callFromWood(c.typ) || len(r.mons) != 1 || mon(e).Mode != modeCome {
+		t.Fatal("watcher not called")
+	}
+	if n := testing.AllocsPerRun(100, func() { _ = r.chooseRole(modeCome) }); n != 0 {
+		t.Fatalf("%.1f allocs/selection", n)
+	}
+}

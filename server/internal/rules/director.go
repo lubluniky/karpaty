@@ -3,6 +3,7 @@ package rules
 import (
 	"math"
 
+	"karpaty/internal/game"
 	"karpaty/internal/proto"
 )
 
@@ -244,14 +245,19 @@ func (r *Rules) passing() {
 
 // No cut into the queue. A watcher previously seen between the trees can
 // move first, but not one already at arm's length or the one standing apart.
+func (r *Rules) canCall(e *game.Entity, typ uint16) bool {
+	if m := mon(e); e.Type != typ || m.Mode != modeWatch || m.Still {
+		return false
+	}
+	p := r.nearest(e, false)
+	return p == nil || between(e, p.Entity) >= r.d.Passenger.Shy
+}
+
 func (r *Rules) callFromWood(typ uint16) bool {
 	who := -1
 	n := 0
 	for i, e := range r.mons {
-		if m := mon(e); e.Type != typ || m.Mode != modeWatch || m.Still {
-			continue
-		}
-		if p := r.nearest(e, false); p != nil && between(e, p.Entity) < r.d.Passenger.Shy {
+		if !r.canCall(e, typ) {
 			continue
 		}
 		n++
