@@ -13,6 +13,7 @@ import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, RECIPES } from './data.ts';
 import type { Hero } from './hero.ts';
 import { clamp, turn } from './math.ts';
 import { car, toLocal, toWorld, type Pose } from './train.ts';
+import { touch } from './touch.ts';
 import type { Want } from './want.ts';
 
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank' | 'mend' | 'nailgun' | 'crank';
@@ -114,6 +115,9 @@ export class Reach {
       const asked = this.want.has(v.name); if (asked) size *= 1.5; // то, что просит задание, ловится легче
       if ((deed === 'door' || deed === 'sit') && h.canLeap && h.leap.sure) continue; if (deed === 'door') { if (!foe) { const t = this.leaf(v, o, d, poses[v.e.frame]); if (t > 0 && t < REACH && t < wall && 0.4 + t * 0.12 < best) { best = 0.4 + t * 0.12; this.set(deed, v); this.spot.copy(d).multiplyScalar(t).add(o); } continue; } } // смотрят на лестницу или в люк: дверь и лавка рядом молчат
       if (deed === 'none' || (foe && deed !== 'revive' && !HOLDS.has(deed))) continue;
+      if (deed === 'pick') { // точка на самой вещи, на любой её части: топор длинный, шар вокруг середины его концов не накрывает. Вещь задания видна из-за плеча напарника
+        const t = touch(v, o, d, 0.02 + this.assist * 0.3); if (t > 0 && t < REACH && (t < wall || asked)) { const q = t * 0.12 - (asked ? 2 : 0); if (q < best) { best = q; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); } continue; }
+      }
       const x = v.x - o.x, y = v.y + up - o.y, z = v.z - o.z, t = x * d.x + y * d.y + z * d.z;
       if (deed === 'revive') { // лежит у ног: поднимаем, даже если смотрят поверх него
         const l = Math.hypot(x, z), a = x * d.x + z * d.z, f = Math.hypot(d.x, d.z); if (best > -3 && l < 1.8 && Math.abs(y) < 2 && (l < 0.6 || a > LOOK * l * f)) { best = -3; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); continue; }

@@ -1,5 +1,5 @@
 // Рубеж M1: двое на настоящем хосте. Две страницы Chromium, у первой клавиши (1194×834), у второй пальцы (912×420).
-//   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--film: видео и журнал рук, см. handfilm.mjs] [--out out/m1] [--port 7790] [--gpu] [--late: что собралось и залилось после загрузки, late.mjs] [--q high]
+//   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--film: видео и журнал рук, см. handfilm.mjs] [--out out/m1] [--port 7790] [--gpu] [--late: что собралось и залилось после загрузки, late.mjs] [--ear: немые и опоздавшие звуки, ear.mjs] [--net 50: канал в мегабитах] [--q high]
 // Каждый шаг печатает числа. Код 1, если хоть один не прошёл или страница ругнулась в консоль.
 // Взгляд скрипт ставит сам, а идёт, рубит, топит и бьёт настоящими нажатиями.
 import { NO_POLL } from './chrome.mjs';
@@ -8,6 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { late, tell, watchLate } from './late.mjs';
+import { ear, heard, slow, tellEar } from './ear.mjs';
 import { ours } from './host.mjs';
 import { watcher } from './alive.mjs';
 import { voidSpy } from './void.mjs';
@@ -33,6 +34,7 @@ async function open(name, hero, width, height, touch) {
   p.on('console', (m) => { if (m.type() === 'error' && !/Close received after close|Failed to load resource/.test(m.text())) bad.push(`${name}: ${m.text()}`); }); p.on('response', (r) => { if (r.status() < 400) return; const f = new URL(r.url()).pathname; if (r.status() === 404 && f.startsWith('/assets/models/')) absent.add(f.slice(15).replace('.json', '')); else bad.push(`${name}: ${r.status()} ${f}`); }); p.on('pageerror', (e) => bad.push(`${name}: ${e.message}`));
   if (has('late')) await p.addInitScript(watchLate);
   await p.addInitScript(voidSpy);
+  if (has('ear')) await p.addInitScript(ear); if (arg('net', '')) await slow(p, Number(arg('net', '')));
   await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${hero}&name=${encodeURIComponent(name)}&q=${arg('q', 'low')}`);
   await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 120000 });
   // Помощники живут на странице: место, поезд, прицел.
@@ -42,7 +44,7 @@ async function open(name, hero, width, height, touch) {
     const fails = []; z.net.on('event', (e) => { if (/^fail/.test(e.key ?? '')) fails.push(e.key); });
     globalThis.qa = {
       fails: () => fails.splice(0).join(' '),
-      me: () => ({ id: s.me, frame: h.frame, x: h.x, y: h.y, z: h.z, wx: h.at.x, wy: h.at.y, wz: h.at.z, deed: z.game.reach.deed, hop: h.hop, down: ((s.entities.get(s.me)?.state ?? 0) & 2) !== 0 }),
+      me: () => ({ id: s.me, frame: h.frame, x: h.x, y: h.y, z: h.z, wx: h.at.x, wy: h.at.y, wz: h.at.z, deed: z.game.reach.deed, hop: h.hop, yaw: +h.yaw.toFixed(2), leap: h.canLeap ? h.leap.kind + (h.leap.sure ? "!" : "") : "", down: ((s.entities.get(s.me)?.state ?? 0) & 2) !== 0 }),
       // Коротко о себе: где, сколько здоровья, упал ли, тащат ли.
       trace: () => { const e = s.entities.get(s.me); return `${h.frame}:${h.x.toFixed(0)},${h.z.toFixed(0)} hp${e?.hp ?? '?'}${e && e.state & 2 ? ' упал' : ''}${s.led ? ' тащат' : ''} чужих ${globalThis.qa.foes().filter((f) => f.anim !== 8).length}`; },
       mate: () => { const m = z.game.beings.mate; return m ? { id: m.id, frame: m.e.frame, x: m.e.x, z: m.e.z, wx: m.x, wz: m.z, anim: m.e.anim, down: (m.e.state & 2) !== 0 } : null; },
@@ -98,7 +100,7 @@ try {
 
   const press = async (u, f, at, want, ms = 200) => { await u.q('look', ...(await u.q('at', f, ...at))); await sleep(300); const d = (await u.q('me')).deed; await u.use(true); await sleep(ms); await u.use(false); return [d === want, `кнопка «${d}»`]; };
   // Сходят с поезда только кнопкой: дошли до ступеней, увидели «Зійти», нажали.
-  const off = async (u, side, z) => { await walk(u, side * 0.8, z, 0.12, 1500); return until(async () => { const m = await u.q('me'); if (!m.frame) return true; if (m.deed === 'alight') { await u.use(true); await sleep(90); await u.use(false); await sleep(500); } return null; }, 5000, 100); };
+  const off = async (u, side, z) => { const seen = []; await walk(u, side * 0.8, z, 0.12, 1500); return until(async () => { const m = await u.q('me'); if (!m.frame) return true; if (m.deed === 'alight') { await u.use(true); await sleep(90); await u.use(false); await sleep(500); } else if (seen.at(-1) !== `${m.deed} ${m.leap} ${m.x.toFixed(1)},${m.z.toFixed(1)} yaw ${m.yaw}`) seen.push(`${m.deed} ${m.leap} ${m.x.toFixed(1)},${m.z.toFixed(1)} yaw ${m.yaw}`); return null; }, 5000, 100) || (console.log(`${u.name} не сошёл: ${seen.slice(0, 12).join(' | ')}`), null); };
   const land = (u) => until(async () => (await u.q('me')).hop < 0, 2500), both = (f) => Promise.all([f(a), f(b)]);
   const quest = (next, ms = 6000) => until(async () => (await a.q('quests')).includes(next), ms);
   const toCab = async (u, x = 0, z = -2) => { const m = await u.q('me'); if (m.frame === 2) { await walk(u, 0, 5.4, 0.2, 12000); await land(u); } return walk(u, x, z, 0.25, 5000); };
@@ -203,15 +205,21 @@ try {
   if (full) await step('чужие на ходу: первый отбивается', async () => {
     // Ждём, кто полезет, и бьём ближнего, пока не исчезнет у обоих. Поезд едет сам.
     const met = await until(async () => { const l = (await a.q('foes')).filter((f) => f.frame && f.anim !== 8); return l.length ? l : null; }, 100000, 250); // отставшие у места отхода не в счёт, ждём тех, кто залез if (!met) return [false, `за 100 с никто не пришёл, s=${(await a.q('train')).s.toFixed(0)}`];
-    await shots('6-foes'); let hits = 0, gone = null, told = -9; const t0 = Date.now(), trail = [];
+    await shots('6-foes'); let hits = 0, fell = 0, gone = null, told = -9; const t0 = Date.now(), trail = [];
     while (Date.now() - t0 < 60000 && !gone) {
+      const lie = await a.q('me'); if (lie.down) { // лёжа не бьют: вторая бросает своё, подходит и держит «Підняти»
+        const at = ((Date.now() - t0) / 1000).toFixed(0), n = trail.push(`первого сбили на ${at} с`); fell++;
+        while (Date.now() - t0 < 60000 && (await a.q('me')).down) { const v = await b.q('me'), w = await b.q('mate'); if (v.down) { trail[n - 1] = `на ${at} с лежат оба`; await sleep(500); continue; }
+          if (w && v.frame !== w.frame) { if (v.frame === 1) await walk(b, 0, -4.3, 0.2, 2500); else if (v.frame === 2) await walk(b, 0, w.frame === 1 ? 5.4 : -5.6, 0.2, 2500); else await sleep(300); continue; }
+          if (w && Math.hypot(w.x - v.x, w.z - v.z) > 1.2) { await walk(b, w.x, w.z, 1.1, 2500); continue; } if (w) await b.q('look', w.wx, v.wy + 0.3, w.wz); await sleep(200); if ((await b.q('me')).deed !== 'revive') continue; await b.use(true); await until(async () => !(await a.q('me')).down || (await b.q('me')).down, 6000, 100); await b.use(false); }
+        trail[n - 1] += (await a.q('me')).down ? ', так и не подняли' : `, встал на ${((Date.now() - t0) / 1000).toFixed(0)} с`; continue; }
       const m = await a.q('me'), l = (await a.q('foes')).filter((f) => f.anim !== 8).map((f) => ({ ...f, d: Math.hypot(f.wx - m.wx, f.wz - m.wz) })).sort((p, q) => p.d - q.d), f = l[0]; if (!f) { await sleep(200); continue; }
       if (Date.now() - t0 - told > 5000) { told = Date.now() - t0; trail.push(`${(told / 1000).toFixed(0)} с: ${l.slice(0, 3).map((q) => `${q.frame}:${q.x.toFixed(0)},${q.z.toFixed(0)} до ${q.d.toFixed(0)}`).join(' / ')}`); }
       if (f.d > 2.2) { if (f.frame === m.frame && f.frame) await walk(a, f.x, f.z, 1.6, 1500); else if (m.frame === 1 && f.frame > 1 && Date.now() - t0 > 6000) { await walk(a, 0, -2.6, 0.25, 2500); await walk(a, 0, -4.3, 0.2, 1500); } else if (m.frame === 2 && f.frame === 3) await walk(a, 0, -5.6, 0.2, 2500); else await sleep(150); continue; } // чужой стоит в хвосте и ждёт: идём к нему сами
       await a.q('look', f.wx, f.wy + 1.2, f.wz); await a.hit(); hits++; await sleep(140); if (hits === 3) await shots('7-fight');
       if (!(await a.q('foes')).some((q) => q.id === f.id && q.anim !== 8)) gone = f.id;
     }
-    const both = gone && await until(async () => !(await b.q('foes')).some((q) => q.id === gone && q.anim !== 8), 4000); return [!!both, `пришло ${met.length}, ударов ${hits}, ${gone ? 'один исчез у обоих' : 'никого не достал'}, s=${(await a.q('train')).s.toFixed(0)} м, задание ${await a.q('quests')}${gone ? '' : ' | ' + trail.join('; ')}`];
+    const both = gone && await until(async () => !(await b.q('foes')).some((q) => q.id === gone && q.anim !== 8), 4000); return [!!both, `пришло ${met.length}, ударов ${hits}, ${gone ? 'один исчез у обоих' : 'никого не достал'}${fell ? `, первый падал ${fell}` : ''}, s=${(await a.q('train')).s.toFixed(0)} м, задание ${await a.q('quests')}${gone && !fell ? '' : ' | ' + trail.join('; ')}`];
   });
   await step('связь оборвалась и вернулась', async () => {
     await b.p.evaluate(() => globalThis.karpaty.net.ws.close()); const lost = await until(async () => (await b.q('link')) !== 'open', 2000, 10), t = Date.now(), ok = await until(async () => (await b.q('link')) === 'open' && (await b.q('mate')), 8000); await sleep(500);
@@ -288,6 +296,7 @@ try {
   }
   await step('кадр', async () => { const [x, y] = [await a.q('stats'), await b.q('stats')]; return [null, `${JSON.stringify(x)} | ${JSON.stringify(y)}`]; });
 } catch (e) { failed++; console.error(String(e)); } finally {
+  if (has('ear')) for (const u of [a, b]) if (u) { const q = await heard(u.p).catch((e) => { blank.push(`${u.name}: звук не посчитан: ${e}`); return null; }); if (q) { const deaf = []; tellEar(u.name, q, deaf); for (const t of deaf) { console.log(`   ! ${t}`); bad.push(t); } } }
   if (has('late')) { const all = {}; for (const u of [a, b]) if (u) { const r = await late(u.p).catch(() => null); if (r) tell(u.name, (all[u.name] = r)); } writeFileSync(join(out, 'late.json'), JSON.stringify(all, null, 1)); }
   await film?.finish(browser); await browser.close(); srv.kill('SIGTERM'); await new Promise((r) => { srv.once('exit', r); setTimeout(r, 4000); }); if (existsSync(saved)) copyFileSync(saved, join(out, 'save.json')); }
 for (const e of new Set(bad)) console.error('консоль:', e);

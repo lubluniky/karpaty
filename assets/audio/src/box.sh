@@ -1,4 +1,4 @@
-# Машина для звука: builder up --as montage-audio --cpu 2 --mem 6 --hold 3h, потом builder exec ID -- 'bash assets/audio/src/box.sh'
+# Готовит чистую машину для сборки звука: bash assets/audio/src/box.sh
 # «ear» вторым словом добавляет нейросеть-слухача (torch и две модели, 3 ГБ).
 set -e
 mkdir -p /tmp/a && cd /tmp/a
