@@ -43,6 +43,8 @@ export const LOOKS = {
   flake: { cell: CELL.snow, g: -0.9, drag: 1.3, turb: 0.7, wind: 1, size: [0.016, 0.010], a: ['#dfe6ec', 1], glow: 0, alpha: 0.9, fade: [0.02, 0.4], life: [1.2, 2.8], lit: 1 },
   /** Искры из-под колёс и от удара по железу: летят камнем, отскакивают вниз. */
   grit: { cell: CELL.streak, g: -8.5, drag: 0.6, size: [0.0055, 0.002], stretch: 0.020, a: ['#ffdf9a', 12], b: ['#ff6a18', 4], glow: 1, fade: [0.001, 0.4], life: [0.25, 0.75], twinkle: 0.3 },
+  /** Капля с мокрого: летит вниз чертой, в свете блестит, сама не светится. */
+  drip: { cell: CELL.streak, g: -9.8, drag: 0.25, size: [0.005, 0.004], stretch: 0.009, a: ['#a3b4bd', 1.2], glow: 0.06, alpha: 0.6, fade: [0.02, 0.25], life: [0.45, 0.75], lit: 1 },
 } satisfies Record<string, Look>;
 
 export type Kind = keyof typeof LOOKS;
