@@ -1,0 +1,55 @@
+{
+ "version": 1,
+ "notes": [
+  {
+   "id": "ch1.1",
+   "chapter": 1,
+   "point": "note1",
+   "key": "note.ch1.1"
+  },
+  {
+   "id": "ch1.2",
+   "chapter": 1,
+   "point": "note2",
+   "key": "note.ch1.2"
+  },
+  {
+   "id": "ch1.3",
+   "chapter": 1,
+   "point": "note3",
+   "key": "note.ch1.3"
+  }
+ ],
+ "secrets": [
+  {
+   "id": "boat",
+   "chapter": 1,
+   "point": "secret_boat",
+   "key": "secret.boat"
+  },
+  {
+   "id": "tree",
+   "chapter": 2,
+   "point": "secret_tree",
+   "key": "secret.tree"
+  },
+  {
+   "id": "island",
+   "chapter": 3,
+   "point": "secret_island",
+   "key": "secret.island"
+  },
+  {
+   "id": "hut",
+   "chapter": 4,
+   "point": "secret_hut",
+   "key": "secret.hut"
+  },
+  {
+   "id": "lens",
+   "chapter": 5,
+   "point": "secret_lens",
+   "key": "secret.lens"
+  }
+ ]
+}

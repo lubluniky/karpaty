@@ -1,0 +1,335 @@
+package game
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"log"
+	"math"
+	"math/rand"
+	"slices"
+
+	"karpaty/internal/proto"
+)
+
+const (
+	half     = 256 // the map goes from -half to half
+	cellSize = 8
+	cells    = 2 * half / cellSize
+	maxEnts  = 4000
+)
+
+type Game struct {
+	World   proto.World
+	Now     float64
+	Players []*Player
+	Objects []Object
+	Map     *Map
+	Rand    *rand.Rand
+	Tick    uint32
+
+	fs      fs.FS
+	rules   Rules
+	tables  Tables
+	byID    []*Entity
+	ents    []*Entity
+	free    []freed
+	serial  uint32
+	grid    [cells * cells][]*Entity
+	flows   []*flow
+	ring    [15][]int32 // for flowTo: cells by distance, a queue for each remainder
+	ways    uint32      // grows when a way opens or closes
+	clients []*Client
+	in      chan input
+	paused  bool
+	travel  uint8
+	dirty   map[int]bool // objects that differ from the world file
+	stats   Stats
+	saveTo  string
+	saving  chan []byte
+	nextSav float64
+}
+type freed struct {
+	id   uint16
+	tick uint32
+}
+
+// New loads data and rules and either the save or a new game.
+func New(files fs.FS, rules Rules, seed int64, save string) (*Game, error) {
+	g := &Game{fs: files, rules: rules, Rand: rand.New(rand.NewSource(seed)), byID: make([]*Entity, 1, 512), in: make(chan input, 256), saveTo: save}
+	g.World.Chapter = 1
+	var err error
+	if g.tables, err = rules.Tables(g); err != nil {
+		return nil, fmt.Errorf("rules: %w", err)
+	}
+	raw, err := g.restore()
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		if err := g.enter(1); err != nil {
+			return nil, err
+		}
+	}
+	return g, rules.Start(g, raw)
+}
+
+// enter loads the map of a chapter and forgets everything but the heroes.
+func (g *Game) enter(chapter uint8) error {
+	m, err := LoadMap(g.fs, chapter)
+	if err != nil {
+		return err
+	}
+	for i := len(g.ents) - 1; i >= 0; i-- {
+		if g.ents[i].Kind != proto.KindPlayer {
+			g.Remove(g.ents[i])
+		}
+	}
+	g.Map, g.Objects, g.dirty, g.flows = m, m.objects, map[int]bool{}, nil
+	g.ways++
+	g.World.Chapter = chapter
+	for _, c := range g.clients {
+		c.objReset = true
+	}
+	start := m.Points["start"]
+	for i, p := range g.Players {
+		p.Loading = p.Online
+		g.Put(p, start.X+float32(i)*1.5, start.Z)
+	}
+	return nil
+}
+
+func (g *Game) Travel(chapter uint8) { g.travel = chapter }
+func (g *Game) Pause(on bool)        { g.paused = on }
+
+func (g *Game) Point(name string) (Point, bool) { p, ok := g.Map.Points[name]; return p, ok }
+
+// Data reads data/<name>.json.
+func (g *Game) Data(name string, v any) error {
+	b, err := fs.ReadFile(g.fs, "data/"+name+".json")
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("data/%s.json: %w", name, err)
+	}
+	return nil
+}
+
+func (g *Game) Get(id uint16) *Entity {
+	if int(id) < len(g.byID) {
+		return g.byID[id]
+	}
+	return nil
+}
+
+func (g *Game) Each(kind uint8, f func(*Entity)) {
+	for i := len(g.ents) - 1; i >= 0; i-- { // f may remove the one it got
+		if i < len(g.ents) && g.ents[i].Kind == kind {
+			f(g.ents[i])
+		}
+	}
+}
+
+func clamp(v, lo, hi float32) float32 { return max(lo, min(hi, v)) }
+func cellOf(v float32) int            { return int(clamp((v+half)/cellSize, 0, cells-1)) }
+
+// Near calls f for the entities whose middle is within r. f may move and remove them.
+func (g *Game) Near(x, z, r float32, f func(*Entity) bool) {
+	for cz := cellOf(z - r); cz <= cellOf(z+r); cz++ {
+		for cx := cellOf(x - r); cx <= cellOf(x+r); cx++ {
+			l := g.grid[cz*cells+cx]
+			for i := len(l) - 1; i >= 0; i-- {
+				e := l[i]
+				if dx, dz := e.X-x, e.Z-z; !e.gone && dx*dx+dz*dz <= r*r && !f(e) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (g *Game) place(e *Entity) {
+	c := int32(cellOf(e.Z)*cells + cellOf(e.X))
+	if e.cell == c {
+		return
+	}
+	g.lift(e)
+	e.cell, e.slot = c, int32(len(g.grid[c]))
+	g.grid[c] = append(g.grid[c], e)
+}
+func (g *Game) lift(e *Entity) {
+	if e.cell < 0 {
+		return
+	}
+	l := g.grid[e.cell]
+	last := l[len(l)-1]
+	l[e.slot], last.slot = last, e.slot
+	l[len(l)-1] = nil
+	g.grid[e.cell] = l[:len(l)-1]
+	e.cell = -1
+}
+
+// Spawn never fails: past the limit it returns an entity that nobody sees, and says so in the log.
+func (g *Game) Spawn(kind uint8, typ uint16, x, z float32) *Entity {
+	g.serial++
+	e := &Entity{Kind: kind, Type: typ, X: clamp(x, -half+1, half-1), Z: clamp(z, -half+1, half-1), HP: 1, HPMax: 1, serial: g.serial, cell: -1}
+	if len(g.ents) >= maxEnts {
+		log.Printf("too many entities: %d", len(g.ents))
+		e.gone = true
+		return e
+	}
+	// A number rests for a while, so nobody takes a new thing for the old one.
+	if len(g.free) > 0 && g.free[0].tick+Rate*10 < g.Tick {
+		e.ID = g.free[0].id
+		g.free = g.free[1:]
+	} else {
+		e.ID = uint16(len(g.byID))
+		g.byID = append(g.byID, nil)
+	}
+	g.byID[e.ID] = e
+	e.list = int32(len(g.ents))
+	g.ents = append(g.ents, e)
+	g.place(e)
+	return e
+}
+
+func (g *Game) Remove(e *Entity) {
+	if e.gone || g.Get(e.ID) != e {
+		return
+	}
+	if e.Solid {
+		g.Unblock(e)
+	}
+	g.lift(e)
+	e.gone = true
+	g.byID[e.ID] = nil
+	g.free = append(g.free, freed{e.ID, g.Tick})
+	last := g.ents[len(g.ents)-1]
+	g.ents[e.list], last.list = last, e.list
+	g.ents[len(g.ents)-1] = nil
+	g.ents = g.ents[:len(g.ents)-1]
+}
+
+// Alive is false once an entity was removed: ask before using one kept in Data.
+func (e *Entity) Alive() bool { return e != nil && !e.gone }
+
+func (g *Game) SetObject(i int, state, hp uint8) {
+	o := &g.Objects[i]
+	if o.State == state && o.HP == hp {
+		return
+	}
+	if (o.State == 0) != (state == 0) && o.R > 0 {
+		g.mark(o.X, o.Z, map[bool]int{true: 1, false: -1}[state == 0])
+	}
+	o.State, o.HP = state, hp
+	g.dirty[i] = true
+	for _, c := range g.clients {
+		if !c.objReset && !slices.Contains(c.objs, i) {
+			c.objs = append(c.objs, i)
+		}
+	}
+}
+
+// Put moves a hero where the client did not lead them.
+func (g *Game) Put(p *Player, x, z float32) {
+	p.X, p.Z, p.Lift = clamp(x, -half+1, half-1), clamp(z, -half+1, half-1), 0
+	p.budget = 1
+	p.epoch++
+	g.place(p.Entity)
+}
+
+func (g *Game) Emit(ev proto.Event) {
+	for _, c := range g.clients {
+		c.event(ev)
+	}
+}
+func (g *Game) EmitTo(p *Player, ev proto.Event) {
+	for _, c := range g.clients {
+		if c.p == p {
+			c.event(ev)
+		}
+	}
+}
+
+func (g *Game) Note(p *Player, topic string, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		log.Printf("note %s: %v", topic, err)
+		return
+	}
+	for _, c := range g.clients {
+		if p == nil || c.p == p {
+			c.notes = append(c.notes, proto.Note{Topic: topic, Json: string(b)})
+		}
+	}
+}
+
+// Touch sends Self and Quests of the player anew after this tick.
+func (p *Player) Touch() { p.rev++ }
+
+type pl struct {
+	token   string
+	rev     uint32
+	epoch   uint8
+	budget  float32 // metres they may still go
+	moved   uint32  // tick of the last move
+	strikes int
+}
+
+const runSpeed = 6.5
+
+// move takes a step of a client after a look at whether it is possible.
+func (g *Game) move(p *Player, m *proto.Move) {
+	if m.Epoch != p.epoch {
+		return // sent before they heard where they are now
+	}
+	p.Yaw, p.Lift = m.Yaw, clamp(m.Lift, -4, 6)
+	p.Anim = m.Anim
+	dx, dz := m.X-p.X, m.Z-p.Z
+	d := float32(math.Hypot(float64(dx), float64(dz)))
+	if d < 1.0/proto.PosUnit {
+		return
+	}
+	if !g.allowed(p, m.X, m.Z, d) {
+		p.strikes++
+		g.Put(p, p.X, p.Z)
+		return
+	}
+	p.budget -= d
+	p.X, p.Z = m.X, m.Z
+	g.place(p.Entity)
+}
+
+func (g *Game) allowed(p *Player, x, z, d float32) bool {
+	return !(p.Rooted && d > 0.3) && d <= p.budget && g.standable(x, z)
+}
+
+// Advance is one tick without the network. See sim.go for a game without a network.
+func (g *Game) Advance() error {
+	const dt = float32(1) / Rate
+	g.Tick++
+	for _, p := range g.Players {
+		// A second of running may come at once after the Wi-Fi hiccuped.
+		k := max(p.SpeedK, 0)
+		p.budget = min(p.budget+runSpeed*k*1.15*dt, max(runSpeed*k*1.2, 1))
+	}
+	if g.paused != g.World.Paused {
+		g.World.Paused = g.paused
+	}
+	if !g.paused {
+		g.Now += float64(dt)
+		g.rules.Tick(dt)
+	}
+	if g.travel != 0 {
+		c := g.travel
+		g.travel = 0
+		if err := g.enter(c); err != nil {
+			return err
+		}
+		if err := g.rules.Start(g, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
