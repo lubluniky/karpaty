@@ -117,6 +117,13 @@ uniform vec3 uFogA, uFogB;
 uniform vec3 uWind, uMoonColor, uDawnLow, uDawnHigh, uZenithNight, uZenithDusk;
 uniform vec2 uCloud, uDrift;
 uniform float uTime, uNight, uFlash, uCover;
+uniform vec4 uCaveA, uCaveB, uCaveTop, uCave; uniform vec3 uCaveHaze;
+/* метров до портала изнутри горы, 0 снаружи: та же формула у движка */
+float caveAt(vec3 p){
+  if (uCave.x <= 0.) return 0.;
+  float a = dot(p.xz - uCaveA.xy, uCaveA.zw), b = dot(p.xz - uCaveB.xy, uCaveB.zw), d = min(a, b); vec2 t = a < b ? uCaveTop.xy : uCaveTop.zw;
+  return d > 0. && p.y < t.x + (t.y + .03) * d ? d : 0.;
+}
 float sat(float x){ return clamp(x, 0., 1.); }
 /* дымка вдали: только от направления взгляда, та же формула у движка */
 vec3 hazeColor(vec3 d){ return mix(uFogA, uFogB, smoothstep(0., .35, d.y)); }
@@ -152,6 +159,8 @@ float outside(vec3 p){
   for (int i = 0; i < 3; i++) { if (i >= n) break; vec3 q = abs((uRoom[i] * vec4(p, 1.)).xyz); o *= smoothstep(.99, 1.04, max(q.x, max(q.y, q.z))); }
   return o;
 }
+/* под открытым небом: не в вагоне и не в тоннеле */
+float openSky(vec3 p){ return outside(p) * (1. - step(.001, caveAt(p))); }
 /* R высота земли или воды, G глубина воды */
 vec2 groundAt(vec2 p){ return textureLod(tGround, (p + uOrigin.xz) / 128., 0.).rg; }
 `;

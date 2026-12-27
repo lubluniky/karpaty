@@ -21,11 +21,15 @@ export interface Art {
   initArt(o: { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }): void | Promise<void>;
   preloadArt(kinds: string[]): Promise<unknown>;
   createTrain(): TrainView;
-  createHands(): HandsView;
+  /** Рукав того же цвета, что своя куртка. */
+  createHands(jacket?: 'mustard' | 'navy'): HandsView;
   /** Куртка и фигура выбираются порознь. */
   createPartner(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView;
   createMonster(kind: string): MonsterView;
   createProp(kind: string, variant?: number): PropView;
+  /** Вещь такой, какой её держат перед глазами. Нужна заранее, для прогрева. */
+  createHeld?(item: string): Object3D;
+  /** Есть ли настоящая модель: «props/fallen_tree». */ real?(id: string): boolean;
   fx: Fx;
   /** Дыхание Порожняка, одно на игру: его слышно там же, где видно. */
   emptyBreath?: { readonly on: boolean; readonly phase: number; readonly at: Vector3 };

@@ -1,0 +1,11 @@
+{
+ "chapter": 4,
+ "moon": [-23, 24], "dawn": [53, 0],
+ "view": { "mood": "snow", "mist": 0.16, "beam": 0.0013, "halo": 0.0016, "tall": 2.4, "gust": 0.35, "sound": { "forest": 0.4, "wind": 0.6 } },
+ "snowy": true,
+ "snow": { "from": 100, "to": 160, "less": 0.6, "more": 1 },
+ "zones": [
+  { "id": "viaduct", "from": 1150, "to": 2350, "fade": 20, "view": { "gust": 0.7, "sound": { "forest": 0, "wind": 1, "bridge": 1 } } }
+ ],
+ "spans": [{ "id": "viaduct", "from": 1150, "to": 2350, "half": 2.5, "bay": 14, "pier": 2.4 }]
+}

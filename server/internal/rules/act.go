@@ -10,11 +10,8 @@ import (
 // Act is what a player wants. Everything is checked here.
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
-	p.Loading = false                                            // who presses a button sees the game
-	if on := a.Do == proto.DoPause && a.N != 0; on != h.paused { // who does anything else is back
-		h.paused = on
-		r.still()
-	}
+	p.Loading = false                            // who presses a button sees the game
+	p.Paused = a.Do == proto.DoPause && a.N != 0 // who does anything else is back
 	if a.Do == proto.DoPause {
 		return
 	}
@@ -362,7 +359,7 @@ func (r *Rules) craft(p *game.Player, n int) {
 		r.fail(p, "later")
 		return
 	case !has(p.Self.Slots, c.needs):
-		r.fail(p, "needs")
+		r.lack(p, c.needs)
 		return
 	case c.Near != "" && !r.nearBuild(p, c.Near):
 		r.fail(p, "near_"+c.Near)
@@ -396,7 +393,7 @@ func (r *Rules) build(p *game.Player, n int, on *game.Entity, key string, x, z, 
 	}
 	d := r.d.bd(c.build)
 	if !has(p.Self.Slots, c.needs) {
-		r.fail(p, "needs")
+		r.lack(p, c.needs)
 		return
 	}
 	var made *game.Entity
@@ -723,7 +720,7 @@ func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 	r.tree.HP, r.tree.R = 0, 0 // two halves lie on both sides of the rails
 	r.tree = nil
 	for _, o := range r.g.Players {
-		if o.Online && hero(o).hands.what == proto.DoWork {
+		if r.here(o) && hero(o).hands.what == proto.DoWork {
 			hero(o).hands = hands{}
 			r.gain(o, r.d.wood, 4)
 		}

@@ -1,5 +1,5 @@
 /** Все из net.state.entities → то, что видно. Кто в вагоне, висит на группе вагона и едет вместе с ней. */
-import { Matrix4, Vector3, type Object3D } from 'three';
+import { Group, Matrix4, Vector3, type Object3D } from 'three';
 import type { Engine } from '../engine/types.ts';
 import { Anim, Kind } from '../net/proto.gen.ts';
 import type { Net, NetEntity } from '../net/types.ts';
@@ -22,6 +22,8 @@ export interface Seen {
 const LEAVE = 0.3, MELT = 1.4;
 /** Порожняк: не ходит, а едет по рельсам составом. */
 const DEAD = 'deadtrain';
+/** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
+const LAY: Record<string, readonly [number, number]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4] };
 
 export class Beings {
   readonly map = new Map<number, Seen>();
@@ -55,7 +57,8 @@ export class Beings {
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
       if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? e.z < -0.5 ? 1 : 0 : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff7a2c; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
-    } else { v.prop = this.art.createProp(e.typeName, e.value); v.root = v.prop.root; }
+    } else { // value — это счёт, процент распила или положение, но не вариант модели; hp −1: поломку увидит и тот, кто вошёл позже
+      v.prop = this.art.createProp(e.typeName); v.root = v.prop.root; v.hp = -1; const q = LAY[e.typeName]; if (q) { const o = new Group(); o.add(v.root); v.root.rotation.x = q[0]; v.root.scale.setScalar(q[1]); v.root = o; } }
     if (v.root) { v.root.rotation.order = 'YXZ'; v.root.visible = true; v.root.scale.setScalar(1); }
     this.map.set(e.id, v); this.list.push(v);
   }
@@ -69,6 +72,10 @@ export class Beings {
   }
   /** Собрать монстров заранее: первая волна не дёрнет кадр. */
   warm(kind: string, n: number): void { const p = this.pool.get(kind) ?? []; this.pool.set(kind, p); while (p.length < n) p.push(this.art.createMonster(kind)); }
+  /** Напарник любой фигуры в любой куртке: кто сядет рядом, до входа неизвестно. */
+  warmMates(): void { for (const j of ['mustard', 'navy'] as const) for (const b of ['m', 'f'] as const) { const k = `${j}-${b}`; if (!this.pool.get(k)?.length) this.pool.set(k, [this.art.createPartner(j, b)]); } }
+  /** Всех, кто ждёт выхода, — на сцену репетиции. */
+  stage(to: Object3D): void { for (const l of this.pool.values()) for (const a of l) to.add(a.root); }
   clear(): void { for (const v of [...this.map.values(), ...this.gone]) this.drop(v); this.gone.length = 0; this.mate = null; }
   dispose(): void { for (const f of this.off) f(); this.clear(); for (const p of this.pool.values()) for (const a of p) a.dispose(); this.pool.clear(); }
 
@@ -97,7 +104,7 @@ export class Beings {
         if (v.partner) this.mateLook(v, v.partner, dt); else if (a !== Anim.die && (e.state & 1) === 0 && v.d2 < threat) threat = v.d2;
       } else if (v.prop) {
         if (e.hp !== v.hp) { if (e.hp < v.hp) v.prop.hit(); v.hp = e.hp; v.prop.setDamage(e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
-        if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value); }
+        if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value > 1 ? e.value / 100 : e.value); }
         v.prop.update(dt);
       } else if (v.lamp) this.fixture(v, dt);
       else if (v.name === 'window' && (e.state !== v.state || e.hp !== v.hp)) { v.state = e.state; v.hp = e.hp; this.roll.window(e.frame, e.x, e.z, (e.state & 4) !== 0, (e.state & 8) !== 0, e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }

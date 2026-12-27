@@ -30,6 +30,7 @@ const (
 	monHurt
 	monTrapped
 	monHalf
+	monCase // in the queue, with a suitcase in hand
 )
 
 // What one of them is doing.

@@ -1,0 +1,62 @@
+{
+ "id": "searchlight",
+ "atlas": 512,
+ "px_mm": 0.29,
+ "items": {
+  "searchlight": {
+   "tris": 1654,
+   "nodes": {
+    "searchlight": 736,
+    "mv.head": 786,
+    "glass.lens": 72,
+    "glow.lamp": 60
+   },
+   "min": [
+    -0.24,
+    0.0,
+    -0.155
+   ],
+   "max": [
+    0.24,
+    0.366,
+    0.155
+   ],
+   "glow": {
+    "glow.lamp": [
+     1.0,
+     0.86,
+     0.62
+    ]
+   },
+   "light": [
+    0,
+    0.34,
+    0.05
+   ],
+   "beam": [
+    0,
+    0,
+    1
+   ]
+  }
+ },
+ "bytes": 163652,
+ "maps": [
+  [
+   512,
+   512,
+   "etc1s"
+  ],
+  [
+   256,
+   256,
+   "uastc"
+  ],
+  [
+   256,
+   256,
+   "etc1s"
+  ]
+ ],
+ "gpu_kb": 299
+}

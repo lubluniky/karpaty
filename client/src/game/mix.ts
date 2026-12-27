@@ -1,22 +1,26 @@
 /** Модели montage приходят по одной. Чего ещё нет, вместо того болванка нужного размера: игра видна всегда. */
 import { Object3D } from 'three';
-import type { Art, TrainView } from './art.ts';
+import type { Art, PropView, TrainView } from './art.ts';
 import { stubArt, stubItems } from './stubs/art.ts';
 
 const UNITS = [['loco-cab', 'loco-ext'], ['wagon', 'wagon-ext'], ['wagon-shop', 'wagon-shop-ext']] as const;
 /** Имена существ у правил и имена моделей. */
 const NAMES: Record<string, string> = { passenger: 'faceless' };
+/** Без модели нарочно: на что смотрят, рассвет, а табличка и громкоговоритель уже есть в самой платформе. Ни файла, ни болванки. */
+export const BARE: ReadonlySet<string> = new Set(['look', 'dawn', 'sign', 'speaker']);
+const nothing = (): PropView => ({ root: new Object3D(), setLevel() {}, setDamage() {}, hit() {}, update() {}, dispose() {} });
 /** missing — ответ preloadArt: имена файлов, которых нет. */
 export function mixArt(real: Art, missing: ReadonlySet<string>): Art {
   const has = (id: string): boolean => !missing.has(id), people = ![...missing].some((id) => id.startsWith('partner'));
   stubItems.make = (id) => (has(`props/${id}`) ? real.createProp(id).root : null);
   return {
-    ...real,
+    ...real, real: has,
     createTrain: () => (UNITS.every((u) => u.every(has)) ? real.createTrain() : new MixTrain(real.createTrain(), stubArt.createTrain(), has)),
-    createHands: () => (has('hands') ? real : stubArt).createHands(),
+    createHands: (j) => (has('hands') ? real : stubArt).createHands(j),
+    createHeld: has('hands') ? real.createHeld : undefined,
     createPartner: (j, body) => (people ? real : stubArt).createPartner(j, body),
     createMonster: (k) => { const n = NAMES[k] ?? k; return (has(n) ? real : stubArt).createMonster(n); },
-    createProp: (k, v) => (has(`props/${k}`) ? real : stubArt).createProp(k, v),
+    createProp: (k, v) => (BARE.has(k) ? nothing() : (has(`props/${k}`) ? real : stubArt).createProp(k, v)),
   };
 }
 

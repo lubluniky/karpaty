@@ -36,7 +36,11 @@ type Hero struct {
 	Wind                      int     // how many times one may get up alone
 	Off                       bool    // the flashlight is off
 	Seat                      uint16
+	sat                       float64 // since when
 	Seen                      float64 // when they were here last
+	Human                     float64 // when a person was in this hero last, not the helper
+	Gone                      bool    // the connection is cut or silent, see gone.go
+	LeftS                     float32 // where the train was then
 	Tired                     bool
 	Held                      bool // one of them drags the fallen away, faceless.go
 
@@ -50,6 +54,7 @@ type Hero struct {
 	ax, az                      float32 // where they were when the way to them was last found
 	off                         float32 // seconds with the hands off, see away
 	near                        bool    // the other one is near
+	back                        float32 // seconds to go in which nobody touches who came back
 	hunters                     int     // who is after them
 	failed                      float64
 	why                         string
@@ -57,9 +62,8 @@ type Hero struct {
 	waits                       bool
 	now, next                   proto.Act // what they do, and what waits for the hands
 	looked, called              float64
-	paused                      bool // sits in the menu, see still()
-	lost                        int  // seconds far from the train
-	idle                        int  // seconds on the ground without a move
+	lost                        int // seconds far from the train
+	idle                        int // seconds on the ground without a move
 }
 
 // hands are busy with something long. They stop when one steps away, is hit or does something else.
@@ -80,7 +84,7 @@ func hero(p *game.Player) *Hero {
 	return h
 }
 
-func (r *Rules) up(p *game.Player) bool { return p.Online && !p.Loading && hero(p).Down == 0 }
+func (r *Rules) up(p *game.Player) bool { return r.plays(p) && hero(p).Down == 0 }
 
 func (r *Rules) Join(p *game.Player, first bool) {
 	b := &r.d.Hero
@@ -95,34 +99,22 @@ func (r *Rules) Join(p *game.Player, first bool) {
 		r.seat(p)
 	}
 	h.frame, h.px, h.pz, h.calm = p.Frame, p.X, p.Z, 99
-	h.paused = false
-	r.still()
+	p.Paused = false
+	if !first { // whoever opens the page again was away, even if nobody has noticed
+		r.leave(p, h)
+	}
 	r.show(p)
 	r.showQuests()
+	r.names(p)
 	p.Touch()
 }
 
-// still: the world stands while everybody who is here has it on pause. No clock runs then, and
-// whoever comes back sets it going for both. The helper has no menu and is not asked.
-func (r *Rules) still() {
-	all := false
-	for _, p := range r.g.Players {
-		if p.Online && !p.Bot {
-			if !hero(p).paused {
-				all = false
-				break
-			}
-			all = true
-		}
-	}
-	r.g.Pause(all)
-}
-
 func (r *Rules) Leave(p *game.Player) {
-	hero(p).hands = hands{}
-	hero(p).Seen = r.g.Now
-	hero(p).paused = false
-	r.still()
+	if h := hero(p); !h.Gone {
+		r.seen(p)
+		r.leave(p, h)
+	}
+	p.Paused = false
 	for _, o := range r.g.Players {
 		if o.Online && !o.Bot {
 			return
@@ -139,8 +131,14 @@ func (r *Rules) Leave(p *game.Player) {
 func (r *Rules) seat(p *game.Player) {
 	// Each by the bench with their own half of the ticket and turned to it: nobody stands in the way.
 	side := 2*float32(p.Hero&1) - 1
-	r.g.Put(p, 2, 0.2*side, r.d.train.Frames[1].Floor, 1.35+0.45*side)
-	p.Yaw = float32(math.Atan2(float64(side*0.52), float64(-side*0.45)))
+	x, z := 0.72*side, 1.4+0.25*side
+	for i := range r.ch.Loot {
+		if l := &r.ch.Loot[i]; l.Hero != nil && *l.Hero == p.Hero && l.Frame == 2 {
+			x, z = l.At[0], l.At[2]
+		}
+	}
+	r.g.Put(p, 2, 0.2*side, r.d.train.Frames[1].Floor, z+0.6*side) // a step away: closer it is under their chin
+	p.Yaw = float32(math.Atan2(float64(x-0.2*side), float64(-0.6*side)))
 	h := hero(p)
 	h.frame, h.px, h.pz = p.Frame, p.X, p.Z
 }
@@ -148,7 +146,7 @@ func (r *Rules) seat(p *game.Player) {
 // mate is the other hero, if they are here.
 func (r *Rules) mate(p *game.Player) *game.Player {
 	for _, o := range r.g.Players {
-		if o != p && o.Online {
+		if o != p && r.here(o) {
 			return o
 		}
 	}
@@ -171,7 +169,7 @@ func (r *Rules) away(p *game.Player) bool { return hero(p).off > r.d.Passenger.A
 // active counts the heroes somebody plays with now.
 func (r *Rules) active() (n int) {
 	for _, p := range r.g.Players {
-		if p.Online && !r.away(p) {
+		if r.here(p) && !r.away(p) {
 			n++
 		}
 	}
@@ -190,7 +188,7 @@ func (r *Rules) power() float32 {
 func (r *Rules) aboard() bool {
 	n := 0
 	for _, p := range r.g.Players {
-		if p.Online {
+		if r.expected(p) {
 			if p.Frame == 0 || hero(p).Down > 0 {
 				return false
 			}
@@ -201,12 +199,20 @@ func (r *Rules) aboard() bool {
 }
 
 func (r *Rules) heroes(dt float32) {
-	standing, down, wind := 0, 0, false
+	standing, down, safe := 0, 0, false
 	for _, p := range r.g.Players {
-		if !p.Online {
+		h := hero(p)
+		if !r.here(p) {
+			r.leave(p, h)
+			r.show(p)
 			continue
 		}
-		h := hero(p)
+		if h.Gone {
+			r.comeBack(p, h)
+		}
+		if h.back -= dt; p.Loading {
+			h.back = r.d.Down.Back // it is counted from when they see something
+		}
 		h.cool, h.dodge, h.dodging, h.grace = h.cool-dt, h.dodge-dt, h.dodging-dt, h.grace-dt
 		if h.waits && h.cool <= 0 {
 			h.waits = false
@@ -241,9 +247,14 @@ func (r *Rules) heroes(dt float32) {
 			}
 		}
 		if h.Down > 0 {
-			down++
-			wind = wind || h.Wind > 0
-			r.lie(p, h, m, dt)
+			if p.Loading {
+				p.Rooted = true
+			} else {
+				down++
+				lacks := r.lacks(p)
+				safe = safe || h.Wind > 0 && m == nil || lacks
+				r.lie(p, h, m, lacks, dt)
+			}
 		} else {
 			standing++
 			r.body(p, h, dt)
@@ -251,7 +262,7 @@ func (r *Rules) heroes(dt float32) {
 		}
 		r.show(p)
 	}
-	if standing > 0 || down == 0 || down == 1 && wind {
+	if standing > 0 || down == 0 || safe {
 		r.s.Wipe = 0
 	} else if r.s.Wipe += dt; r.s.Wipe > r.d.Down.RestartWait {
 		r.restart()
@@ -385,10 +396,10 @@ func (r *Rules) show(p *game.Player) {
 // hurt is a wound from e. It returns false if it missed.
 func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	h := hero(p)
-	if h.Down > 0 || !p.Online || p.Loading {
+	if h.Down > 0 || !r.plays(p) {
 		return false
 	}
-	if h.dodging > 0 || h.grace > 0 {
+	if h.dodging > 0 || h.grace > 0 || h.back > 0 {
 		r.emit(ev{what: proto.WhatMiss, src: e.ID, dst: p.ID})
 		return false
 	}
@@ -429,10 +440,13 @@ func (r *Rules) callMate(p *game.Player) {
 }
 
 // lie: on the ground. A friend raises them; if nobody can, they come round in the car.
-func (r *Rules) lie(p *game.Player, h *Hero, m *game.Player, dt float32) {
+func (r *Rules) lie(p *game.Player, h *Hero, m *game.Player, lacks bool, dt float32) {
 	h.Down += dt
 	p.Rooted, p.SpeedK = true, 0.2
 	b := &r.d.Down
+	if m != nil && !r.plays(m) {
+		m = nil
+	}
 	switch {
 	case m == nil && h.Wind > 0:
 		if h.Down > b.SecondWindWait {
@@ -440,7 +454,8 @@ func (r *Rules) lie(p *game.Player, h *Hero, m *game.Player, dt float32) {
 			r.raiseHero(p, b.SecondWindHP, nil)
 			r.scare(p.WX, p.WZ, 9, 4)
 		}
-	case m != nil && hero(m).Down == 0 && h.Down > b.WakeAt:
+	case (m == nil || hero(m).Down > 0) && lacks && h.Down > b.SecondWindWait, // see lacks
+		m != nil && hero(m).Down == 0 && h.Down > b.WakeAt:
 		r.seat(p)
 		r.raiseHero(p, b.WakeHP, nil)
 		r.vira("wake_again", p)

@@ -124,6 +124,8 @@ type balance struct {
 		SecondWind                              int
 		SecondWindWait, SecondWindHP            float32
 		RestartWait, RestartHP, Ease, EaseMin   float32
+		Back                                    float32 // seconds nobody touches who was cut off and came back
+		Missing                                 float64 // seconds after a friend was cut off without a defeat
 	}
 	Solo      struct{ Count, Damage float32 }
 	Passenger struct {
@@ -139,6 +141,7 @@ type balance struct {
 	}
 	Mate struct {
 		Wait, Skill         float64
+		Back                float64    // seconds it leaves the hero to a person who was cut off
 		Stuck, Again, Tools float32    // seconds on a step before it does it itself, the next ones, before it goes for the saw
 		Near, Far, Run      float32    // metres to the friend: stops, goes after them, runs
 		Leash               float32    // how far from them it works
@@ -203,15 +206,18 @@ type step struct {
 	Say                                string // what Vira says to those who are stuck here
 	N                                  uint16
 	R                                  float32
+	Least                              float32 // seconds a scene takes, even if all of it is there at once
 	Tip                                *tip
+	Help                               []string // what Vira says to those who get nowhere: where it is, then in other words
 	item, build                        uint16
 	stop                               int
 }
 
 // tip is told once to each: how it is done, to the one with the tool, and what the other one can do.
+// Outside goes first to whoever is off the train while the work is on it.
 type tip struct {
-	Tool, With, Without string
-	tool                uint16
+	Tool, With, Without, Outside string
+	tool                         uint16
 }
 
 // figure is somebody who stands behind a window for one of the two, once. Nobody is there.
@@ -231,6 +237,11 @@ type quest struct {
 	key       string
 }
 type chapter struct {
+	// Reserve is laid into a box of the cab after a quest: they need not cut wood for all the way.
+	Reserve struct {
+		After, Box, Item string
+		N                uint16
+	}
 	NightQuiet []quietSpan
 	Chapter    int
 	Track      struct {
@@ -272,7 +283,9 @@ type chapter struct {
 		Dist [2]float32
 	}
 	Figures []figure
-	Radio   string // Vira does not speak by herself before this quest is done
+	Third   third
+	Kindle  float32 // how much faster the first steam rises, until the quest steam is done
+	Radio   string  // Vira does not speak by herself before this quest is done
 	Weather string
 	Next    uint8
 	Draft   bool // not ready: the chapter before does not lead here
@@ -496,7 +509,7 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 			if s.Do == "event" && s.What == "" {
 				return nil, bad("quest %s: an event without a name", q.ID)
 			}
-			if s.Tip != nil {
+			if s.Tip != nil && s.Tip.Tool != "" {
 				if s.Tip.tool, err = d.item(s.Tip.Tool); err != nil {
 					return nil, err
 				}

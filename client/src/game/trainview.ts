@@ -1,10 +1,11 @@
 /** Поезд на рельсах: ставит вагоны по готовым местам из сети и качает их. Качание — только картинка: в координаты и в сеть оно не попадает. */
 import { Color, Object3D, Vector3 } from 'three';
-import type { Engine, Room } from '../engine/types.ts';
+import type { Engine, Room, System } from '../engine/types.ts';
 import type { ReplicatedState } from '../net/types.ts';
 import { Weather } from '../net/proto.gen.ts';
-import { createGlass, panesOf, type Glass, type Pane } from '../world/glass/index.ts';
-import type { Art, PropView, TrainView } from './art.ts';
+import { createGlass, frontGlass, panesOf, type Glass, type Pane } from '../world/glass/index.ts';
+import type { Art, TrainView } from './art.ts';
+import { boardAt, Boards } from './gather.ts';
 import { clamp, ease } from './math.ts';
 import { shared } from '../engine/shared.ts';
 import { Saloon } from './saloon.ts';
@@ -22,23 +23,43 @@ export class Rolling {
   /** Стекло вагона по номеру frame: один вызов на вагон. */
   private readonly glass: { f: number; g: Glass; panes: Pane[] }[] = [];
   /** Жилые вагоны по номеру frame: свет, отражения, вещи, видение за окном. */
-  readonly saloons = new Map<number, Saloon>(); private readonly todo: (() => void)[] = [];
+  readonly saloons = new Map<number, Saloon>();
   private jolt = 0; private v = 0; private t = 0;
   onJoint: ((f: number, power: number) => void) | null = null;
 
-  private readonly boards = new Map<string, PropView>();
+  /** Щиты вагона по номеру frame: все окна одним вызовом. */
+  private readonly boards = new Map<number, Boards>();
+  /** Щиты, часы и стакан собираются в партии до прогрева: движок ждёт init, прежде чем показать первый кадр. */
+  private readonly parts: System = { init: () => this.gather(), update() {} };
 
   constructor(private readonly engine: Engine, private readonly art: Art) {
     this.view = art.createTrain();
     for (let f = 1; f <= CARS; f++) {
       const g = new Object3D(); g.rotation.order = 'YXZ'; const u = this.view.units[f - 1]; if (u) { u.position.set(0, 0, 0); g.add(u); engine.reflects(u); }
       this.groups.push(g); engine.world.add(g);
+      if (f === 1) for (const k of ['cab-things', 'cab-print']) { const v = art.createProp(k); g.add(v.root); engine.reflects(v.root); } // куртка, кружка, пам'ятка кочегару
       const in0 = car(f)!, win = in0.windows ?? [];
-      if (win.length && f > 1) { const panes = panesOf(win), r = in0.rooms.find((q) => q.roofed && q.z[1] - q.z[0] > 1.5)!, gl = createGlass({ panes, min: new Vector3(r.x[0], in0.floor, r.z[0]), max: new Vector3(r.x[1], in0.roof, r.z[1]), quality: engine.quality }); gl.dirt = 0.55; gl.steam = 0.12; g.add(gl.root); this.glass.push({ f, g: gl, panes }); }
+      if (win.length && f > 1) { const panes = panesOf(win), r = in0.rooms.find((q) => q.roofed && q.z[1] - q.z[0] > 1.5)!, gl = createGlass({ panes, min: new Vector3(r.x[0], in0.floor, r.z[0]), max: new Vector3(r.x[1], in0.roof, r.z[1]), quality: engine.quality }); gl.dirt = 0.55; gl.steam = 0.12; g.add(gl.root); this.glass.push({ f, g: gl, panes }); this.boards.set(f, new Boards(g, art.createProp('shutter'), panes.map((p) => [p.id, boardAt(p.x, p.y, p.z)] as const))); }
       // Внутри своя погода: ни луны, ни тумана.
       const d = car(f)!; for (const r of d.rooms) if (r.roofed && r.z[1] - r.z[0] > 1.5) { const q: Room = { object: g, min: new Vector3(-d.half, d.floor - 0.1, r.z[0] - 0.08), max: new Vector3(d.half, d.roof, r.z[1] + 0.08), sky: new Color(f === 1 ? '#5a3a24' : '#6b5038'), ground: new Color('#1d130c'), power: f === 1 ? 0.16 : 0.25, glow: engine.glow(d.id) }; this.rooms.push(q); engine.room(q); const w = this.glass.find((x) => x.f === f); if (w) this.saloons.set(f, new Saloon(engine, art, f, d, g, u!, q, w.g, w.panes)); }
     }
+    engine.add(this.parts);
   }
+  /** Модели уже скачаны, но в вещь приезжают чуть позже вызова. */
+  private async gather(): Promise<void> {
+    const left = new Set<{ build(): boolean }>([...this.boards.values(), ...this.saloons.values()]);
+    for (let i = 0; i < 100 && left.size; i++) { for (const q of left) if (q.build()) left.delete(q); if (left.size) await new Promise((r) => setTimeout(r, 20)); }
+  }
+  /** Мокрое стекло передних окон кабины. Деталь glass.front есть только в модели паровоза: у болванки окна останутся сухими. */
+  private front(): void {
+    const u = this.view.units[0], d = car(1)!, r = d.rooms.find((q) => q.roofed); if (!u || !r || this.glass.some((w) => w.f === 1)) return;
+    const w = frontGlass(u, new Vector3(r.x[0], d.floor, r.z[0]), new Vector3(r.x[1], d.roof, r.z[1]), this.engine.quality); if (!w) return;
+    this.glass.push({ f: 1, ...w }); this.shootFront = () => { // в отражении только кабина: без героя, вагонов и леса
+      const e = this.engine, off = [...e.world.children, ...e.scene.children, ...this.groups[1]!.children].filter((o) => o !== this.groups[1] && o !== u && o !== e.world && o.visible && !(o as { isLight?: boolean }).isLight);
+      for (const o of off) o.visible = false; w.g.shoot(e.renderer, e.scene); for (const o of off) o.visible = true;
+    };
+  }
+  private shootFront: (() => void) | null = null;
   update(dt: number, s: ReplicatedState): void {
     const q = s.train, v = q.v, k = clamp(Math.abs(v) / 14, 0, 1); this.t += dt;
     // Рывок состава, когда трогается или тормозит.
@@ -56,23 +77,22 @@ export class Rolling {
     }
     const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 : 0.1;
     for (const w of this.glass) { w.g.rain += (wet - w.g.rain) * ease(0.4, dt); w.g.speed = v; w.g.update(dt, this.engine); }
-    shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt); this.todo.shift()?.();
+    shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt);
     const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', q.throttle / 100); a.lever?.('brake', q.brake / 100); a.update(dt);
   }
-  /** Салоны для отражений в окнах: один раз, когда поезд стоит на месте и лампы горят. */
-  /** Снять отражения вагонов: по шагу за кадр. */
-  shoot(): void { this.todo.length = 0; for (const w of this.saloons.values()) this.todo.push(...w.shoot()); }
+  /** Кто и что появится в вагонах потом: стекло кабины сразу на место, гости — на сцену репетиции. Звать, когда модели уже приехали. */
+  stage(to: Object3D): void { this.front(); for (const w of this.saloons.values()) to.add(w.cast()); }
+  /** Снять отражения вагонов. Один раз, под экраном загрузки: в кадре это заметная остановка. */
+  shoot(): void { for (const w of this.saloons.values()) w.shoot(); this.shootFront?.(); }
   /** Лампа вагона f: яркость 0–1 ведёт и карту света, и отражения. */
   lamp(f: number, no: number, k: number): void { this.view.setLamp(f - 1, no, k); this.saloons.get(f)?.lamp(no, k); }
   /** Окно вагона f рядом с точкой: разбито, заколочено; wear — насколько щит уже расшатан, 0–1. Щит ставим изнутри, модель смотрит +Z в салон. */
   window(f: number, x: number, z: number, broken: boolean, boarded: boolean, wear = 0): void {
     for (const w of this.glass) if (w.f === f) for (const p of w.panes) if (Math.abs(p.x - x) < 0.4 && Math.abs(p.z - z) < 0.4) {
-      w.g.crack(p.id, broken ? 1 : 0); w.g.shut(p.id, boarded ? 1 : 0); if (boarded) this.saloons.get(f)?.calm(p.id); const id = `${f}:${p.id}`; let v = this.boards.get(id);
-      if (!v && boarded) { v = this.art.createProp('shutter'); v.root.position.set(p.x - Math.sign(p.x) * 0.045, p.y, p.z); v.root.rotation.y = -Math.sign(p.x) * Math.PI / 2; this.groups[f]!.add(v.root); this.boards.set(id, v); }
-      if (v) { v.root.visible = boarded; v.setDamage(wear); } return;
+      w.g.crack(p.id, broken ? 1 : 0); w.g.shut(p.id, boarded ? 1 : 0); if (boarded) this.saloons.get(f)?.calm(p.id); this.boards.get(f)?.set(p.id, boarded, wear); return;
     }
   }
   /** Ладонь или дыхание на стекле: точка в сцене. */
   palm(at: Vector3, turn = 0): void { for (const w of this.glass) if (w.g.palm(at, turn)) return; }
-  dispose(): void { for (const w of this.saloons.values()) w.dispose(); for (const v of this.boards.values()) v.dispose(); this.boards.clear(); for (const w of this.glass) { w.g.root.removeFromParent(); (w.g as { dispose?: () => void }).dispose?.(); } for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
+  dispose(): void { this.engine.remove(this.parts); for (const w of this.saloons.values()) w.dispose(); for (const v of this.boards.values()) v.dispose(); this.boards.clear(); for (const w of this.glass) { w.g.root.removeFromParent(); (w.g as { dispose?: () => void }).dispose?.(); } for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
 }

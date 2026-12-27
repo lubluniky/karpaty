@@ -224,7 +224,7 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 				p.Touch()
 				r.emit(ev{what: proto.WhatBuild, src: p.ID, dst: e.ID, typ: e.Type, at: e})
 			} else {
-				r.fail(p, "needs")
+				r.fail(p, "needs_plank")
 			}
 			return
 		}
@@ -251,11 +251,7 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 		case d.Slots > 0:
 			r.showBox(p, e)
 		case d.Seats > 0:
-			if h.Seat == e.ID {
-				h.Seat = 0
-			} else {
-				h.Seat = e.ID
-			}
+			r.bench(p, e)
 		}
 	}
 }
@@ -363,6 +359,10 @@ func (r *Rules) lever(p *game.Player, do uint8, n int) {
 		e.Brake = v
 		if v > 0 {
 			e.Throttle = 0
+		} else if e.Hand && e.V < 0.1 && e.Pressure >= r.d.train.Boiler.DepartAt {
+			// They look for the hand brake and find this one: say where the other is.
+			r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: "fail.handbrake"})
+			r.log("wrong_brake", p)
 		}
 		r.touched(r.d.brake, p)
 	} else {
@@ -438,10 +438,14 @@ func (r *Rules) drive(dt float32) {
 	e := &r.s.Engine
 	r.s.Whistle -= dt
 	a, b := r.g.Map.Rail.At(e.S+2), r.g.Map.Rail.At(e.S-2)
-	e.step(&r.d.train.Boiler, r.d.train.MaxSpeed, clamp((a[1]-b[1])/4, -0.03, 0.03), r.wall(), dt)
+	boiler := r.d.train.Boiler
+	if k := r.ch.Kindle; k > 0 && !r.questDone("steam") { // the first steam: nobody stands by the fire for a minute
+		boiler.Heat *= k
+	}
+	e.step(&boiler, r.d.train.MaxSpeed, clamp((a[1]-b[1])/4, -0.03, 0.03), r.wall(), dt)
 	if e.V > 0.3 {
 		for _, p := range r.g.Players { // nobody is left behind
-			if p.Online && p.Frame == 0 && hyp(p.WX-r.g.Pose[2].X, p.WZ-r.g.Pose[2].Z) > 35 {
+			if r.here(p) && p.Frame == 0 && hyp(p.WX-r.g.Pose[2].X, p.WZ-r.g.Pose[2].Z) > 35 {
 				e.Throttle, e.Brake = 0, 100
 				r.vira("left_one", p)
 			}
@@ -472,7 +476,9 @@ func (r *Rules) drive(dt float32) {
 		}
 	}
 	if r.s.Phase != proto.PhaseArrive {
-		if e.Fire < 12 && (e.V > 0.5 || r.s.Stoked > 0) {
+		// On the way with the throttle open the steam holds only from a fire of 65: say so before they crawl.
+		spent := e.V > 0.5 && e.Throttle > 0 && e.Pressure < 25 && e.Fire < 60
+		if spent || e.Fire < 12 && (e.V > 0.5 || r.s.Stoked > 0) {
 			r.vira("low_fire", nil)
 		}
 		if e.Water < 15 {

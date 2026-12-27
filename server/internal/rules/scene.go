@@ -72,6 +72,8 @@ type air struct {
 	Alone  float32 // seconds one of them sits alone in the cab
 	Apart  float32
 	Halves int
+	Figure float64 // when somebody stood behind a window
+	Third  float64 // and one more was in the glass
 }
 
 // spoken is one line as it went out: for tests and the log.
@@ -298,7 +300,7 @@ func (r *Rules) vira(name string, p *game.Player) {
 // fighting: one of them is close to somebody, or was hit just now.
 func (r *Rules) fighting() bool {
 	for _, p := range r.g.Players {
-		if !p.Online {
+		if !r.here(p) {
 			continue
 		}
 		if hero(p).calm < 3 {
@@ -336,11 +338,23 @@ func (r *Rules) listen(dt float32) {
 	if !fight && now > a.Free+1 {
 		r.sounds()
 		r.figures()
+		r.thirds()
 	}
 }
 
 // boarding: the queue is over, they come. Until then they stand, whatever the hand brake does.
 func (r *Rules) boarding() bool { return r.s.Air.Siege }
+
+// onWay: the work itself leads them through the doors, to the hand brake, back to the train and to the throttle.
+// "Do not open" would be heard as an order about the door before them.
+func (r *Rules) onWay() bool {
+	q, s := r.current()
+	if q == nil {
+		return false
+	}
+	st := &q.Steps[s.Step]
+	return st.Do == "aboard" || st.Do == "use" && (st.What == "handbrake" || st.What == "throttle")
+}
 
 // notice sees what nobody reports.
 func (r *Rules) notice(dt float32, fight bool) {
@@ -383,7 +397,7 @@ func (r *Rules) notice(dt float32, fight bool) {
 		r.vira("crowd", nil)
 	default:
 		for _, e := range r.mons {
-			if m := mon(e); m.Mode == modeHang && m.T > 1 {
+			if m := mon(e); m.Mode == modeHang && m.T > 1 && !r.onWay() {
 				r.vira("knock", nil)
 			}
 		}
@@ -432,6 +446,7 @@ func (r *Rules) notice(dt float32, fight bool) {
 	if !standing && !fight && r.s.Engine.V > 4 && r.g.Now > a.Free+25 {
 		r.vira("talk", nil)
 	}
+	r.murmur(fight)
 }
 
 // speak gives the air to the next one.
@@ -517,10 +532,9 @@ func (r *Rules) ready() bool {
 	return true
 }
 
-func (r *Rules) say(who, key string, wait float32, k *talk, fight bool) {
-	long := max(wait, r.talker.long[key]+0.4, 1.5)
-	r.s.Air.Free = r.g.Now + float64(long)
-	v := ev{what: proto.WhatRadio, key: key, n: int(long * 10), dst: k.From}
+// aired is a line and where it is heard from: the radio, unless the one who speaks is right there.
+func (r *Rules) aired(who, key string, long float32) ev {
+	v := ev{what: proto.WhatRadio, key: key, n: int(long * 10)}
 	if r.gauges.radio != nil {
 		v.src = r.gauges.radio.ID
 	}
@@ -530,6 +544,17 @@ func (r *Rules) say(who, key string, wait float32, k *talk, fight bool) {
 			v.src, v.at = e.ID, e
 		}
 	}
+	if c, ok := r.play.(*ch5); ok && who == "vira" && c.host() != nil {
+		v.what, v.src, v.at = proto.WhatSay, c.host().ID, c.host()
+	}
+	return v
+}
+
+func (r *Rules) say(who, key string, wait float32, k *talk, fight bool) {
+	long := max(wait, r.talker.long[key]+0.4, 1.5)
+	r.s.Air.Free = r.g.Now + float64(long)
+	v := r.aired(who, key, long)
+	v.dst = k.From
 	if r.talker.tape {
 		r.talker.last = append(r.talker.last, spoken{r.g.Now, r.s.Air.Free, key, k.To, fight, k.Pri, k.Name})
 	}

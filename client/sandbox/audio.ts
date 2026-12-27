@@ -46,5 +46,5 @@ function frame(t: number): void {
   $('s').textContent = `${s.state}  голосов ${s.shots}  петли ${s.loops.join(' ')}\nпамять ${s.pcm.toFixed(1)} МБ  файлы ${s.files.join(' ')}  кадр ${cost.toFixed(2)} мс  пик ${peak.toFixed(2)}`;
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame); (globalThis as { audio?: unknown; peaks?: string[] }).audio = audio; (globalThis as { peaks?: string[] }).peaks = log;
+document.documentElement.dataset.ready = '1'; requestAnimationFrame(frame); (globalThis as { audio?: unknown; peaks?: string[] }).audio = audio; (globalThis as { peaks?: string[] }).peaks = log;
 if (location.search.includes('auto')) unlock();

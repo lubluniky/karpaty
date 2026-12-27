@@ -15,16 +15,21 @@ try {
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) bad.push(m.text()); }); p.on('pageerror', (e) => bad.push(e.message));
   p.on('response', (r) => { const f = new URL(r.url()).pathname; if (r.status() < 400 || f === '/favicon.ico') return; if (/^\/assets\//.test(f)) lost.add(f); else bad.push(`${r.status()} ${f}`); }); // вместо моделей, которых ещё нет, клиент ставит болванки
   const me = () => p.evaluate(() => { const z = globalThis.karpaty, h = z?.game?.hero, s = z?.net?.state; return h && s ? { frame: h.frame, x: h.x, z: h.z, link: s.link, placed: z.game.placed, chapter: s.chapter, quests: s.quests.length } : null; });
-  const enter = async (name) => {
-    const t = Date.now(); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000 });
-    const form = p.locator('form').first(), box = form.locator('input:not([type=radio])').first(); await box.waitFor({ timeout: 15000 });
-    const had = await box.inputValue(); if (!had) await box.fill(name);
-    await form.locator('button[type=submit]').click();
-    for (let i = 0; i < 200; i++) { const m = await me(); if (m?.placed && m.link === 'open') return { ...m, had, sec: ((Date.now() - t) / 1000).toFixed(1) }; await sleep(100); }
+  let early = false; const enter = async (name) => {
+    // Жмём, как только билет виден, не дожидаясь загрузки: однажды такие игроки оставались стоять. После перезагрузки билета может не быть, игра сама сажает на место.
+    const t = Date.now(), form = p.locator('form').first(), box = form.locator('input:not([type=radio])').first(); let had = '';
+    for (let i = 0; !(await box.isVisible().catch(() => false)) && !(await me().catch(() => null))?.placed; i++) { if (i > 900) throw new Error('нет ни билета, ни игры'); await sleep(100); }
+    if (await box.isVisible()) {
+      had = await box.inputValue(); if (!had) await box.fill(name); early ||= await p.evaluate(() => document.documentElement.dataset.ready !== '1');
+      await form.locator('button[type=submit]').click();
+    } else had = name;
+    // Первый вход спрашивает яркость: жмём то же, что и человек.
+    for (let i = 0; i < 600; i++) { const m = await me(), more = p.locator('button.go:visible'); if (!m?.placed) for (const x of await more.all()) if (!(await x.evaluate((e) => !!e.closest('form'), null, { timeout: 300 }).catch(() => true))) await x.click({ timeout: 2000 }).catch(() => {}); if (m?.placed && m.link === 'open') return { ...m, had, sec: ((Date.now() - t) / 1000).toFixed(1) }; await sleep(100); }
     throw new Error(`не вошёл: ${JSON.stringify(await me())}`);
   };
-  const t0 = Date.now(); await p.goto(url, { timeout: 60000 }); const a = await enter('Гість');
-  console.log(`вошёл за ${((Date.now() - t0) / 1000).toFixed(1)} с: глава ${a.chapter}, вагон ${a.frame}`);
+  const net = await p.context().newCDPSession(p), slow = (v) => net.send('Network.emulateNetworkConditions', { offline: false, latency: v ? 5 : 0, downloadThroughput: v, uploadThroughput: v }); await net.send('Network.enable'); await slow(8e6); // как домашний Wi-Fi, 64 Мбит/с
+  const t0 = Date.now(); await p.goto(url, { timeout: 60000 }); const a = await enter('Гість'); await slow(-1);
+  console.log(`вошёл за ${((Date.now() - t0) / 1000).toFixed(1)} с: глава ${a.chapter}, вагон ${a.frame}${early ? ', нажал ещё во время загрузки' : ''}`);
   await sleep(1000);
   let far = 0, b = a; for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) { await p.keyboard.down(k); await sleep(900); await p.keyboard.up(k); await sleep(200); b = await me(); far = Math.max(far, Math.hypot(b.x - a.x, b.z - a.z)); if (far > 0.8) break; }
   if (far < 0.5) throw new Error(`не ходит: сдвинулся на ${far.toFixed(2)} м`);

@@ -176,7 +176,7 @@ func (r *Rules) beside(s, off float32) (x, z float32) {
 // wait: in the queue. The body faces the door, the head follows who goes by. When
 // the boarding begins, all the suitcases fall at once.
 func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
-	e.State |= monStares
+	e.State |= monStares | monCase
 	if s.lit {
 		e.State |= monLit
 	}
@@ -194,6 +194,7 @@ func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
 			return
 		}
 		r.become(e, modeCome)
+		e.State &^= monCase
 		e.Play(proto.AnimGallop)
 		r.emit(ev{what: proto.WhatFall, src: e.ID, at: e, key: "suitcase"})
 	} else {
@@ -240,7 +241,7 @@ func (r *Rules) choose(e *game.Entity, m *Mon) {
 	var best *game.Player
 	bs, ring := float32(1e9), false
 	for _, p := range r.g.Players {
-		if !p.Online || p.Loading || p.Frame != 0 {
+		if !r.prey(p) || p.Frame != 0 {
 			continue
 		}
 		h := hero(p)
@@ -345,7 +346,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		speed *= 0.35
 	}
 	p := r.playerOf(r.g.Get(m.Prey))
-	if p == nil || p.Frame != 0 || !p.Online {
+	if p == nil || p.Frame != 0 || !r.prey(p) {
 		if m.Prey = 0; r.moving() {
 			r.gallop(e, m, d, s, dt)
 		} else {
@@ -446,7 +447,7 @@ func (r *Rules) guarded(p *game.Player) bool {
 // a friend beside them is enough to let go.
 func (r *Rules) drag(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	p := r.playerOf(r.g.Get(m.Prey))
-	if p == nil || !p.Online || hero(p).Down == 0 || p.Frame != e.Frame || r.guarded(p) || s.lit || m.Stun > 0 || e.Frame != 0 && r.moving() {
+	if p == nil || !r.prey(p) || hero(p).Down == 0 || p.Frame != e.Frame || r.guarded(p) || s.lit || m.Stun > 0 || e.Frame != 0 && r.moving() {
 		r.release(e)
 		mode := modeCome
 		if e.Frame != 0 {
