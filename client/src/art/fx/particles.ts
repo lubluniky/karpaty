@@ -3,14 +3,15 @@
  * дальше её путь целиком считает вершинный шейдер по формуле от времени: в кадре ничего не перебирается и не создаётся.
  */
 import {
-  BufferAttribute, Color, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, ShaderMaterial, Sphere, Vector3, Vector4,
+  BufferAttribute, Color, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, ShaderMaterial, Sphere, Vector3, Vector4, type Object3D,
 } from 'three';
+import { shared } from '../../engine/shared.ts';
 import { atlas, CELL } from './atlas.ts';
 
 interface Look {
   cell: number; cells?: number;
   /** рост вверх положительный */ g: number; drag: number; turb?: number; wind?: number;
-  size: [number, number]; stretch?: number; spin?: number;
+  size: [number, number]; stretch?: number; spin?: number; /** кувырок, рад/с */ flip?: number;
   a: [string, number]; b?: [string, number];
   /** 1 — светится, 0 — обычная, со светом сцены */ glow: number; alpha?: number;
   fade?: [number, number]; life: [number, number]; lit?: number; twinkle?: number;
@@ -20,8 +21,25 @@ interface Look {
 export const LOOKS = {
   spark: { cell: CELL.streak, g: 0.75, drag: 0.7, turb: 0.55, wind: 0.8, size: [0.017, 0.006], stretch: 0.030, a: ['#ffb057', 9], b: ['#e8330c', 3], glow: 1, fade: [0.02, 0.55], life: [0.9, 2.6], twinkle: 0.5 },
   ember: { cell: CELL.glow, g: 0.32, drag: 1.1, turb: 0.8, wind: 1, size: [0.026, 0.010], a: ['#ff8a2b', 7], b: ['#c51d06', 2], glow: 1, fade: [0.05, 0.5], life: [2.2, 5], twinkle: 0.7 },
-  smoke: { cell: CELL.smokeA, cells: 2, g: 0.42, drag: 0.5, turb: 0.16, wind: 1, size: [0.28, 1.25], spin: 0.35, a: ['#5b5551', 1], b: ['#31484a', 1], glow: 0.12, alpha: 0.20, fade: [0.22, 0.75], life: [3.2, 5.5], lit: 1.4 },
-  mist: { cell: CELL.smokeA, cells: 2, g: 0, drag: 1, turb: 0.25, wind: 0.05, size: [3.2, 4.2], spin: 0.02, a: ['#5f9a97', 1], glow: 0.35, alpha: 0.10, fade: [0.2, 0.3], life: [14, 22], lit: 0.5 },
+  smoke: { cell: CELL.smokeA, cells: 2, g: 0.42, drag: 0.5, turb: 0.16, wind: 1, size: [0.28, 1.25], spin: 0.35, a: ['#4a4642', 1], b: ['#3a3a3a', 1], glow: 0.05, alpha: 0.20, fade: [0.22, 0.75], life: [3.2, 5.5], lit: 1 },
+  /** Дым из трубы: густой, чёрный, стелется над составом. */
+  plume: { cell: CELL.smokeA, cells: 2, g: 0.55, drag: 0.75, turb: 0.45, wind: 0.7, size: [0.30, 2.9], spin: 0.5, a: ['#2b2826', 1], b: ['#38383a', 1], glow: 0.02, alpha: 0.42, fade: [0.05, 0.8], life: [3.4, 6.2], lit: 1 },
+  /** Отработанный пар: белый, тает за секунды. */
+  steam: { cell: CELL.smokeA, cells: 2, g: 0.65, drag: 1.5, turb: 0.35, wind: 0.8, size: [0.12, 1.35], spin: 0.7, a: ['#e4e6e8', 1], b: ['#b9bec4', 1], glow: 0.10, alpha: 0.34, fade: [0.04, 0.85], life: [1.1, 2.4], lit: 1 },
+  /** Струя из-под клапана: узкая и злая, потом клубится. */
+  jet: { cell: CELL.smokeB, g: 0.2, drag: 4.2, turb: 0.2, size: [0.035, 0.55], spin: 0.9, a: ['#eef0f2', 1], b: ['#b9bec4', 1], glow: 0.10, alpha: 0.42, fade: [0.02, 0.8], life: [0.45, 1.0], lit: 1 },
+  /** Пар изо рта на морозе. */
+  breath: { cell: CELL.smokeA, cells: 2, g: 0.10, drag: 2.6, turb: 0.06, wind: 0.5, size: [0.030, 0.30], spin: 0.4, a: ['#d8dde2', 1], glow: 0.06, alpha: 0.15, fade: [0.15, 0.8], life: [0.9, 1.7], lit: 1 },
+  dust: { cell: CELL.smokeA, cells: 2, g: -0.05, drag: 2.4, turb: 0.10, wind: 0.3, size: [0.06, 0.55], spin: 0.4, a: ['#5a5148', 1], glow: 0, alpha: 0.26, fade: [0.05, 0.85], life: [0.8, 2.0], lit: 1 },
+  chip: { cell: CELL.chip, g: -9.8, drag: 0.5, size: [0.030, 0.030], spin: 14, flip: 16, a: ['#b48a58', 1], glow: 0, fade: [0.001, 0.12], life: [1.6, 2.8], lit: 1 },
+  bark: { cell: CELL.bark, g: -9.8, drag: 0.7, size: [0.026, 0.026], spin: 11, flip: 13, a: ['#4a382a', 1], glow: 0, fade: [0.001, 0.12], life: [1.6, 2.8], lit: 1 },
+  shard: { cell: CELL.ice, g: -9.8, drag: 0.25, size: [0.022, 0.022], spin: 12, flip: 17, a: ['#c4d2d6', 1], glow: 0.25, alpha: 0.85, fade: [0.001, 0.15], life: [1.6, 3.0], lit: 1.6 },
+  glint: { cell: CELL.glint, g: -9.8, drag: 0.25, size: [0.012, 0.008], flip: 21, a: ['#e8f0f2', 1.4], glow: 0.9, alpha: 0.9, fade: [0.001, 0.5], life: [0.5, 1.2], lit: 1.6, twinkle: 0.9 },
+  /** Хлопья: безбілетник рассыпается сгоревшей бумагой. */
+  ash: { cell: CELL.soot, g: -0.42, drag: 1.7, turb: 1.1, wind: 0.7, size: [0.016, 0.009], spin: 5, flip: 6, a: ['#3b3836', 1], b: ['#1c1a19', 1], glow: 0, fade: [0.02, 0.4], life: [1.8, 4.6], lit: 1 },
+  flake: { cell: CELL.snow, g: -0.9, drag: 1.3, turb: 0.7, wind: 1, size: [0.016, 0.010], a: ['#dfe6ec', 1], glow: 0, alpha: 0.9, fade: [0.02, 0.4], life: [1.2, 2.8], lit: 1 },
+  /** Искры из-под колёс и от удара по железу: летят камнем, отскакивают вниз. */
+  grit: { cell: CELL.streak, g: -8.5, drag: 0.6, size: [0.0055, 0.002], stretch: 0.020, a: ['#ffdf9a', 12], b: ['#ff6a18', 4], glow: 1, fade: [0.001, 0.4], life: [0.25, 0.75], twinkle: 0.3 },
 } satisfies Record<string, Look>;
 
 export type Kind = keyof typeof LOOKS;
@@ -31,20 +49,21 @@ const id = Object.fromEntries(names.map((n, i) => [n, i])) as Record<Kind, numbe
 const STRIDE = 12;
 
 const vert = /* glsl */ `
-attribute vec4 p0, p1, p2; // место+рождение; скорость+жизнь; вид, зерно, размер, пол
+attribute vec4 p0, p1, p2; // место+рождение; скорость+жизнь; вид + 64 × система отсчёта, зерно, размер, пол
 uniform vec4 K[KINDS * 6];
 uniform float uTime, uPx;
 uniform vec3 uWind, uAmb;
 uniform vec4 uFire[4]; uniform vec3 uFireC[4];
+uniform mat4 uFrame[4]; uniform vec4 uBeamPos[3], uBeamDir[3], uBeamColor[3];
 varying vec2 vUv; varying vec4 vC; varying vec3 vE;
 float h1(float x) { return fract(sin(x * 127.1) * 43758.5453); }
 void main() {
   float age = uTime - p0.w, u = age / p1.w;
   if (u < 0.0 || u >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  int k = int(p2.x) * 6;
+  int fr = int(p2.x) / 64, k = (int(p2.x) - fr * 64) * 6; mat4 M = uFrame[fr]; vec3 wind = fr == 0 ? uWind : vec3(0.0);
   vec4 A = K[k], B = K[k + 1], C = K[k + 2], D = K[k + 3], E = K[k + 4], F = K[k + 5];
   float sd = p2.y, dr = A.y, e = exp(-dr * age), s1 = (1.0 - e) / dr;
-  vec3 g = vec3(0.0, A.x, 0.0) + uWind * A.w * dr, vt = g / dr;
+  vec3 g = vec3(0.0, A.x, 0.0) + wind * A.w * dr, vt = g / dr;
   vec3 pos = p0.xyz + (p1.xyz - vt) * s1 + vt * age, vel = (p1.xyz - vt) * e + vt;
   // завихрение: сдвиг и его производная, чтобы искра летела носом по дуге
   float w1 = 2.1 + 1.7 * h1(sd), w2 = 3.3 + 2.1 * h1(sd + 3.1), ph = sd * 40.0;
@@ -55,6 +74,7 @@ void main() {
   float grounded = step(pos.y, p2.w);
   pos.y = max(pos.y, p2.w); vel *= 1.0 - grounded;
   float size = mix(B.x, B.y, E.w > 0.5 ? sqrt(u) : u) * p2.z;
+  pos = (M * vec4(pos, 1.0)).xyz; vel = mat3(M) * vel;      // дальше — координаты сцены
   vec4 mv = viewMatrix * vec4(pos, 1.0);
   // меньше пикселя не рисуем: гасим яркость вместо мерцания
   float px = size * uPx / max(-mv.z, 0.05), dim = min(1.0, px / 1.2); size *= max(1.0, 1.2 / max(px, 1e-3));
@@ -78,6 +98,8 @@ void main() {
   if (E.z > 0.0) {
     vec3 li = uAmb;
     for (int i = 0; i < 4; i++) { vec3 d = uFire[i].xyz - pos; li += uFireC[i] * uFire[i].w / (0.35 + dot(d, d)); }
+    // фонарь и прожектор: пар и пыль в луче видно сразу
+    for (int i = 0; i < 3; i++) if (uBeamPos[i].w > 0.0) { vec3 d = pos - uBeamPos[i].xyz; float q = dot(d, d), l = sqrt(q); li += uBeamColor[i].rgb * smoothstep(uBeamDir[i].w, uBeamColor[i].w, dot(d, uBeamDir[i].xyz) / max(l, 1e-3)) * (1.0 - smoothstep(0.7, 1.0, l / uBeamPos[i].w)) * 0.22 / (0.6 + q * 0.6); }
     col *= mix(vec3(1.0), li, min(E.z, 1.0)) * max(E.z, 1.0);
   }
   vC = vec4(col, al); vE = vec3(u, F.w, max(size, 0.02));
@@ -117,24 +139,47 @@ export class Particles {
       K.push(new Vector4(l.g, Math.max(l.drag, 0.01), l.turb ?? 0, l.wind ?? 0), new Vector4(l.size[0], l.size[1], l.stretch ?? 0, l.spin ?? 0));
       c.set(l.a[0]).multiplyScalar(l.a[1]); K.push(new Vector4(c.r, c.g, c.b, l.alpha ?? 1));
       c.set(b[0]).multiplyScalar(b[1]); K.push(new Vector4(c.r, c.g, c.b, l.fade?.[0] ?? 0.02));
-      K.push(new Vector4(l.cell, l.cells ?? 1, l.lit ?? 0, l.size[1] > l.size[0] ? 1 : 0), new Vector4(0, l.fade?.[1] ?? 0.3, l.twinkle ?? 0, l.glow));
+      K.push(new Vector4(l.cell, l.cells ?? 1, l.lit ?? 0, l.size[1] > l.size[0] ? 1 : 0), new Vector4(l.flip ?? 0, l.fade?.[1] ?? 0.3, l.twinkle ?? 0, l.glow));
     }
     const m = new ShaderMaterial({
       vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false, premultipliedAlpha: true, toneMapped: false, defines: { KINDS: looks.length },
       uniforms: {
-        K: { value: K }, uTime: { value: 0 }, uPx: { value: 1000 }, uWind: { value: new Vector3() }, uAmb: { value: new Color(0.10, 0.17, 0.18) }, uAtlas: { value: atlas() },
+        K: { value: K }, uTime: { value: 0 }, uPx: { value: 1000 }, uWind: { value: new Vector3() }, uAmb: { value: new Color(0.05, 0.06, 0.07) },
+        uFrame: { value: this.frames }, uBeamPos: shared.uBeamPos, uBeamDir: shared.uBeamDir, uBeamColor: shared.uBeamColor, uAtlas: { value: atlas() },
         uFire: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] }, uFireC: { value: [new Color(), new Color(), new Color(), new Color()] },
       },
     });
     this.mesh = new Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 21; this.mesh.name = 'fx-particles';
+    // Движок двигает ноль уже после обновления систем, поэтому места считаем в последний миг перед отрисовкой.
+    this.mesh.onBeforeRender = () => {
+      const o = shared.uOrigin.value, h = shared.uFogLow.value, k = 0.9 * (0.35 + 0.65 * shared.uMoon.value.w); this.frames[0]!.makeTranslation(-o.x, -o.y, -o.z); (m.uniforms.uAmb!.value as Color).setRGB(0.008 + h.r * k, 0.009 + h.g * k, 0.011 + h.b * k);
+      for (let i = 1; i < 4; i++) { const c = this.carriers[i]; if (c) this.frames[i]!.copy(c.o.matrixWorld); } m.uniformsNeedUpdate = true;
+    };
+  }
+  /** 0 — земля в настоящих координатах, 1–3 — вагоны: частица живёт в их осях и едет вместе с ними. */
+  readonly frames = [new Matrix4(), new Matrix4(), new Matrix4(), new Matrix4()];
+  private readonly carriers: ({ o: Object3D; min: Vector3; max: Vector3 } | undefined)[] = [];
+  private inv = new Matrix4();
+  /** Вагон i (1–3) и его помещение в своих осях: что родилось внутри, поедет с ним. */
+  carry(i: number, o: Object3D, min: Vector3, max: Vector3): void { this.carriers[i] = { o, min, max }; }
+  leave(i: number): void { this.carriers[i] = undefined; }
+  /** Перевести точку из настоящих координат (p) в оси вагона, если она внутри. Меняет p и d, возвращает номер системы. */
+  frameOf(p: Vector3, d?: Vector3): number {
+    const o = shared.uOrigin.value;
+    for (let i = 1; i < 4; i++) {
+      const c = this.carriers[i]; if (!c) continue; this.inv.copy(c.o.matrixWorld).invert(); const x = p.x, y = p.y, z = p.z; p.sub(o).applyMatrix4(this.inv);
+      if (p.x > c.min.x && p.x < c.max.x && p.y > c.min.y && p.y < c.max.y && p.z > c.min.z && p.z < c.max.z) { if (d) { const l = d.length(); d.transformDirection(this.inv).multiplyScalar(l); } return i; }
+      p.set(x, y, z);
+    }
+    return 0;
   }
   rnd(): number { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0; return (this.seed >>> 8) / 16777216; }
-  /** Одна частица. Скорость в м/с, size — множитель, life — множитель, floor — высота земли. */
-  spawn(kind: Kind, x: number, y: number, z: number, vx: number, vy: number, vz: number, size = 1, life = 1, floor = -1e4): void {
+  /** Одна частица. Скорость в м/с, size — множитель, life — множитель, floor — высота земли, frame — чьи это координаты: 0 — настоящие, 1–3 — оси вагона. */
+  spawn(kind: Kind, x: number, y: number, z: number, vx: number, vy: number, vz: number, size = 1, life = 1, floor = -1e4, frame = 0): void {
     const k = id[kind], l = looks[k]!, d = this.data, o = this.head * STRIDE;
     d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = this.time;
     d[o + 4] = vx; d[o + 5] = vy; d[o + 6] = vz; d[o + 7] = (l.life[0] + (l.life[1] - l.life[0]) * this.rnd()) * life;
-    d[o + 8] = k; d[o + 9] = this.rnd(); d[o + 10] = size; d[o + 11] = floor;
+    d[o + 8] = k + frame * 64; d[o + 9] = this.rnd(); d[o + 10] = size; d[o + 11] = floor;
     this.head = (this.head + 1) % this.capacity; this.fresh++; this.used = Math.max(this.used, this.head || this.capacity);
   }
   set wind(v: { x: number; z: number }) { (this.mesh.material.uniforms.uWind!.value as Vector3).set(v.x, 0, v.z); }

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"karpaty/internal/game"
@@ -129,6 +130,10 @@ type balance struct {
 		Grabbers, GrabbersFar      int
 		Hangs, LampFear            float32
 		LoseAt, Fade, Half, Far    float32
+		Away                       float32
+		Detour                     int     // times the light drove it back, then it tries from another side
+		Around                     float32 // seconds it goes round out of the light
+		Eject                      struct{ Hold, Back, Speed, Walk float32 }
 	}
 	World struct {
 		MaxMonsters, MaxItems, BuildMax int
@@ -191,6 +196,12 @@ type step struct {
 	item, build                        uint16
 	stop                               int
 }
+
+// figure is somebody who stands behind a window for one of the two, once. Nobody is there.
+type figure struct {
+	Stop, After, Until string // at this stop, after this quest, before this event
+	Sec                float32
+}
 type quest struct {
 	ID, After string
 	Side      bool
@@ -242,6 +253,7 @@ type chapter struct {
 		Near string
 		Dist [2]float32
 	}
+	Figures []figure
 	Radio   string // Vira does not speak by herself before this quest is done
 	Weather string
 	Next    uint8
@@ -478,6 +490,11 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 				return nil, bad("quest %s: no stop %q", q.ID, s.Stop)
 			}
 			s.N = max(s.N, 1)
+		}
+	}
+	for _, f := range c.Figures {
+		if !slices.ContainsFunc(c.Track.Stops, func(s railStop) bool { return s.ID == f.Stop }) || f.After != "" && c.quest(f.After) < 0 || f.Sec <= 0 {
+			return nil, bad("figure %+v: no such stop or quest, or no time", f)
 		}
 	}
 	return c, nil

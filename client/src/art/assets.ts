@@ -1,18 +1,21 @@
 /** Загрузка моделей и текстур. Файл грузится один раз, второй запрос получает тот же. */
-import { Group, MeshStandardMaterial, NoColorSpace, type AnimationClip, type CompressedArrayTexture, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { DoubleSide, Group, MeshStandardMaterial, NoColorSpace, type AnimationClip, type CompressedArrayTexture, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { Batch } from './batch.ts';
 import { surfaceMaterial, surfaceSet, type SurfaceSet } from './surface.ts';
 
-export interface Model { root: Group; clips: AnimationClip[]; info: ModelInfo }
-export interface ModelInfo { id: string; layers?: string; scale?: number[]; mv?: Record<string, Move>; lights?: { name: string; pos: [number, number, number]; w: number }[]; [k: string]: unknown }
+export interface Model { root: Group; clips: AnimationClip[]; info: ModelInfo; batch: Batch | null }
+export interface ModelInfo { id: string; layers?: string; scale?: number[]; mv?: Record<string, Move>; cut?: Record<string, Cut>; lights?: { name: string; pos: [number, number, number]; w: number }[]; [k: string]: unknown }
 
+/** Сетка, кружево, трава: плоскость с вырезом по альфе. Ключ — имя детали (glass.net), map — путь без .ktx2 внутри assets/models. */
+export interface Cut { map: string; color?: number; rough?: number }
 /**
  * Как ходит деталь mv.<имя>; пишется в json модели рядом с glb (extras у bl.export).
- * axis/from/to — поворот в радианах при 0 и 1; slide — сдвиг при 1; wheel — радиус колеса; crank — спарник: радиус кривошипа и фаза; rod — шатун от крейцкопфа, piston — поршень со штоком (r, len, phase).
+ * axis/from/to — поворот в радианах при 0 и 1; slide — сдвиг при 1; wheel — радиус колеса; crank — спарник: радиус кривошипа и фаза; rod — шатун от крейцкопфа, piston — поршень со штоком (r, len, phase); swing — кулиса: качается от эксцентрика на плече arm.
  */
-export interface Move { axis?: 'x' | 'y' | 'z'; from?: number; to?: number; slide?: [number, number, number]; wheel?: number; crank?: [r: number, phase: number]; rod?: [r: number, len: number, phase: number]; piston?: [r: number, len: number, phase: number] }
+export interface Move { axis?: 'x' | 'y' | 'z'; from?: number; to?: number; slide?: [number, number, number]; wheel?: number; crank?: [r: number, phase: number]; rod?: [r: number, len: number, phase: number]; piston?: [r: number, len: number, phase: number]; swing?: [r: number, len: number, phase: number, arm: number] }
 
 let gltf: GLTFLoader | null = null, ktx: KTX2Loader | null = null, base = './assets/', anisotropy = 4;
 const models = new Map<string, Promise<Model | null>>(), sets = new Map<string, Promise<SurfaceSet>>(), maps = new Map<string, Promise<Texture>>();
@@ -39,15 +42,18 @@ const glass = new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughne
  */
 export const model = (id: string): Promise<Model | null> => once(models, id, async () => {
   const url = `${base}models/${id}`, info = await json<ModelInfo>(`${url}.json`); if (!info) return null;
-  const lm = info.scale ? texture(`models/${id}-lm.ktx2`) : null, set = info.layers ? surfaces(info.layers) : null, g = await need(gltf).loadAsync(`${url}.glb`), root = g.scene;
+  const lm = info.scale ? texture(`models/${id}-lm.ktx2`) : null, set = info.layers || info.scale ? surfaces(info.layers ?? 'train') : null, g = await need(gltf).loadAsync(`${url}.glb`), root = g.scene; let batch: Batch | null = null;
   // GLTFLoader выбрасывает из имён точки; настоящие лежат рядом.
   if (!g.animations.length) root.traverse((o) => { if (typeof o.userData.name === 'string') o.name = o.userData.name; });
   if (set) {
     const map = lm ? await lm : null; if (map) { map.colorSpace = NoColorSpace; map.anisotropy = 1; }
-    const surf = surfaceMaterial(await set, { lightMap: map, scale: info.scale }), glows = new Map<string, MeshStandardMaterial>();
-    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const n = named(m), k = kind(n); m.material = k === 'glass' ? glass : k === 'glow' ? bulb(glows, n) : surf; m.castShadow = k === 'surf'; m.receiveShadow = k !== 'glow'; if (k === 'glass') m.renderOrder = 3; });
+    const surf = surfaceMaterial(await set, { lightMap: map, scale: info.scale }), glows = new Map<string, MeshStandardMaterial>(), cuts = new Map<string, MeshStandardMaterial>();
+    for (const [n, c] of Object.entries(info.cut ?? {})) cuts.set(n, new MeshStandardMaterial({ name: n, map: await texture(`models/${c.map}.ktx2`), color: c.color ?? 0xffffff, roughness: c.rough ?? 0.9, alphaTest: 0.45, side: DoubleSide }));
+    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const n = named(m), k = kind(n), cut = cuts.get(n) ?? cuts.get(n.replace(/[._]\d+$/, '')); if (cut) { m.material = cut; m.castShadow = m.receiveShadow = true; return; } m.material = k === 'glass' ? glass : k === 'glow' ? bulb(glows, n) : surf; m.castShadow = k === 'surf'; m.receiveShadow = k !== 'glow'; if (k === 'glass') m.renderOrder = 3; });
+    // Вещи клонируются и прячут части по одной (lvl.*, whole/broken): им общий вызов не нужен.
+    if (!id.startsWith('props/')) batch = Batch.of(root, surf);
   } else root.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; });
-  return { root, clips: g.animations, info };
+  return { root, clips: g.animations, info, batch };
 });
 /** gltfpack иногда вешает сетку на безымянного потомка: имя берём с ближайшего названного родителя. */
 export function named(o: Object3D): string { let p: Object3D | null = o; while (p && !/^(mv|glass|glow|static|roof)/.test(p.name)) p = p.parent; return p?.name ?? ''; }

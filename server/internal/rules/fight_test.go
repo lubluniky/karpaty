@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"testing"
+	"time"
 
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
@@ -48,7 +49,7 @@ func TestWatcherWaitsForTheDark(t *testing.T) {
 	}{{"nobody looks", false, false, false, true}, {"one looks", true, false, false, true}, {"both look", true, true, false, false}, {"one has a light", true, false, true, false}} {
 		g, r, a, b := field(t, 3)
 		x, z := beside(g, 21, 1)
-		for k := float32(-8); k < 12 && (!g.Sees(a.WX, a.WZ, x, z) || !g.Sees(b.WX, b.WZ, x, z)); k++ {
+		for k := float32(-8); k < 20 && (min(hyp(a.WX-x, a.WZ-z), hyp(b.WX-x, b.WZ-z)) < 16.1 || !g.Sees(a.WX, a.WZ, x, z) || !g.Sees(b.WX, b.WZ, x, z)); k++ { // nearer than 16 m it has no step to make
 			x, z = beside(g, 21, k)
 		}
 		e := r.appear(modeWatch, x, z)
@@ -398,5 +399,266 @@ func TestNobodyIsStuck(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// car: one of them inside the living car that goes at v, a hero with a light by the other end.
+func car(t testing.TB, seed int64, v float32) (g *game.Game, r *Rules, a *game.Player, e *game.Entity, run func(lit bool, sec float32) bool) {
+	g, r = newGame(t, seed)
+	a = g.Enter("a", 0)
+	b := g.Enter("b", 1)
+	quiet(r)
+	tick(t, g, 0.2)
+	r.s.Jumper = 99
+	if v > 0 {
+		rideAt(r, v)
+	}
+	g.Put(a, 2, 0, 1.05, -2)
+	g.Put(b, 3, 0, 1.05, 0)
+	hero(a).Off, hero(b).Off = false, true
+	x, z := beside(g, 9, 0)
+	e = r.appear(modeCome, x, z)
+	g.SetFrame(e, 2, 0, 1.05, 1.5)
+	r.become(e, modeIn)
+	run = func(lit bool, sec float32) bool { // false: it is out
+		for range int(sec * game.Rate) {
+			hero(a).HP, hero(b).HP = 100, 100
+			quiet(r)
+			if v > 0 {
+				rideAt(r, v)
+			}
+			if !e.Alive() || e.Frame == 0 {
+				return false
+			}
+			if lit {
+				r.look(a.Entity, e.WX, e.WZ)
+			} else {
+				away(r, a, e)
+			}
+			tick(t, g, 0.05)
+		}
+		return e.Alive() && e.Frame != 0
+	}
+	return
+}
+
+// On the way five seconds of light drive one out of the car. The beam gone, the count goes back,
+// not to nothing. With a door opened by the other it flies out at once. At a stop it only holds.
+func TestLightDrivesOut(t *testing.T) {
+	_, r, _, _, run := car(t, 1, 10)
+	hold := r.d.Passenger.Eject.Hold
+	if !run(true, hold-0.5) {
+		t.Error("alone: out before the time")
+	}
+	if run(true, 1.5) {
+		t.Error("alone: it stays in the light")
+	}
+
+	_, _, _, e, run := car(t, 1, 10)
+	run(true, 3)
+	was := mon(e).Out
+	run(false, 1)
+	if m := mon(e); m.Out >= was-0.2 || m.Out < was-1 {
+		t.Errorf("the beam was away for a second: %.1f after %.1f", m.Out, was)
+	}
+	if run(true, hold-mon(e).Out+1.2) {
+		t.Error("the beam came back, and the count did not go on")
+	}
+
+	_, r, _, e, run = car(t, 1, 10)
+	run(true, 1)
+	for _, o := range r.doors {
+		if o.Frame == 2 && o.Z > 0 {
+			o.State |= buildOpen // the other one throws it open
+		}
+	}
+	if run(true, 1.2) {
+		t.Errorf("two with a door: still inside, %+v", mon(e))
+	}
+
+	_, _, _, e, run = car(t, 1, 0)
+	if !run(true, 12) {
+		t.Errorf("at a stop the light drove it out: %+v", mon(e))
+	}
+}
+
+// Where to: a door within reach before whole glass; boards are no way out.
+func TestWayOut(t *testing.T) {
+	for _, c := range []struct {
+		z      float32
+		boards bool
+		glass  int
+	}{{1.5, false, 0}, {0.1, false, 1}, {0.1, true, 0}} {
+		g, r, _, e, run := car(t, 1, 10)
+		g.SetFrame(e, 2, 0, 1.05, c.z)
+		for _, w := range r.wins {
+			if c.boards {
+				w.State |= buildBoarded
+				fixed(w).Boards = 100
+			}
+		}
+		if run(true, 9) {
+			t.Fatalf("%+v: still inside: %+v", c, mon(e))
+		}
+		if n := r.s.Stats.Broken; n != c.glass {
+			t.Errorf("%+v: %d windows broken", c, n)
+		}
+	}
+}
+
+// Light without an end at a stop: two games of sixty stood for forty minutes, with a monster in
+// the corner of the car (alone, seeds 5 and 38) or two steps away on the ground (seed 32). It has
+// to go round and come from another side, and it stays among the attackers.
+func TestEndlessLight(t *testing.T) {
+	for seed := range 6 {
+		g, r, a, e, run := car(t, int64(seed+1), 0)
+		g.Put(a, 2, 0, 1.05, 0)
+		g.SetFrame(e, 2, 0, 1.05, -4)
+		if run(true, 40) || !e.Alive() || mon(e).Mode == modeFlee {
+			t.Fatalf("seed %d: after 40 s of light in the corner: alive %v, %+v", seed, e.Alive(), mon(e))
+		}
+		back := false
+		for range 60 * game.Rate {
+			hero(a).HP = 100
+			away(r, a, e)
+			quiet(r)
+			if tick(t, g, 0.05); e.Frame != 0 {
+				back = true
+				break
+			}
+		}
+		if !back {
+			t.Fatalf("seed %d: it did not come from another side: alive %v %+v", seed, e.Alive(), mon(e))
+		}
+
+		g, r, a, b := field(t, int64(seed+1))
+		g.Put(b, 3, 0, 1.05, 0)
+		hero(a).Off = false
+		x, z := beside(g, 10, 0)
+		e = r.appear(modeCome, x, z)
+		x0, z0, still, most := e.X, e.Z, 0, 0
+		for range 60 * game.Rate {
+			hero(a).HP = 100
+			r.look(a.Entity, e.WX, e.WZ)
+			quiet(r)
+			if tick(t, g, 0.05); hyp(e.X-x0, e.Z-z0) > 1 {
+				x0, z0, still = e.X, e.Z, 0
+			}
+			still++
+			most = max(most, still)
+		}
+		if most > 12*game.Rate || !e.Alive() {
+			t.Fatalf("seed %d: %d s in one place under the light, alive %v %+v", seed, most/game.Rate, e.Alive(), mon(e))
+		}
+	}
+}
+
+// A hero walks round a standing train with sixty after them: nobody stands for three seconds
+// without a reason, even though the way is found to where the hero was some steps ago.
+func TestRoundTheTrain(t *testing.T) {
+	g, r, a, b := field(t, 4)
+	r.d.World.MaxMonsters = 60
+	r.d.Passenger.Grabbers, r.d.Passenger.GrabbersFar = 60, 60 // all of them after the two
+	hero(a).Off, hero(b).Off = true, true
+	for i := 0; len(r.mons) < 60 && i < 400; i++ {
+		if x, z, ok := r.place(0, 20, 45); ok {
+			r.appear(modeCome, x, z)
+		}
+	}
+	type was struct {
+		x, z float32
+		n    int
+	}
+	at := map[uint16]*was{}
+	bad := 0
+	s := float32(0)
+	for range 90 * game.Rate {
+		s += 3.2 / game.Rate // along a frame of 38 by 9 m around the train
+		k := float32(math.Mod(float64(s), 94))
+		var x, z float32
+		switch {
+		case k < 38:
+			x, z = 4.5, k-26
+		case k < 47:
+			x, z = 4.5-(k-38), 12
+		case k < 85:
+			x, z = -4.5, 12-(k-47)
+		default:
+			x, z = -4.5+(k-85), -26
+		}
+		wx, _, wz := g.WorldOf(2, x, 0, z)
+		g.SetFrame(a.Entity, 0, wx, 0, wz)
+		wx, _, wz = g.WorldOf(2, -x, 0, z)
+		g.SetFrame(b.Entity, 0, wx, 0, wz)
+		hero(a).HP, hero(b).HP = 1e6, 1e6
+		quiet(r)
+		tick(t, g, 0.05)
+		for _, e := range r.mons {
+			m := mon(e)
+			w := at[e.ID]
+			if w == nil {
+				w = &was{}
+				at[e.ID] = w
+			}
+			p := r.g.Get(m.Prey)
+			if m.Mode != modeCome || p == nil || hyp(e.X-w.x, e.Z-w.z) > 0.4 || between(e, p) < 5 || m.Stun > 0 {
+				*w = was{e.X, e.Z, 0}
+			} else if w.n++; w.n == 3*game.Rate {
+				if bad++; bad < 4 {
+					t.Errorf("stands at %.1f %.1f, %.1f m from the prey: %+v", e.X, e.Z, between(e, p), m)
+				}
+			}
+		}
+	}
+	if len(r.mons) < 40 {
+		t.Errorf("only %d of 60 are left", len(r.mons))
+	}
+}
+
+// Sixty of them after two who run around the train: the ways are found anew all the time.
+//
+//	go test ./internal/rules -run xxx -bench Sixty -benchtime 6000x
+func BenchmarkSixty(b *testing.B) {
+	for _, v := range []float32{0, 7} {
+		b.Run(fmt.Sprintf("%.0fms", v), func(b *testing.B) {
+			g, r, p, q := field(b, 1)
+			r.d.World.MaxMonsters = 60
+			hero(p).Off, hero(q).Off = false, false
+			times := make([]float64, 0, 1<<14)
+			b.ReportAllocs()
+			for b.Loop() {
+				for i := 0; len(r.mons) < 60 && i < 200; i++ {
+					if x, z, ok := r.place(0, 20, 45); ok {
+						r.appear([]int{modeWatch, modeCome, modeCome}[i%3], x, z)
+					}
+				}
+				quiet(r)
+				if v > 0 {
+					rideAt(r, v)
+					r.s.Engine.S = 300 + float32(g.Tick%4000)*v/game.Rate
+				}
+				for i, h := range g.Players {
+					hero(h).HP = 1e6
+					a := float64(g.Tick)/60 + float64(i)*3
+					x, z := beside(g, 9*float32(math.Sin(a)), 14*float32(math.Cos(a)))
+					if v == 0 {
+						g.SetFrame(h.Entity, 0, x, 0, z)
+					} else {
+						g.SetFrame(h.Entity, uint8(2+i), 0, 1.05, float32(3*math.Sin(a)))
+					}
+					h.Yaw = float32(a)
+				}
+				from := time.Now()
+				if err := g.Advance(); err != nil {
+					b.Fatal(err)
+				}
+				if len(times) < cap(times) {
+					times = append(times, float64(time.Since(from).Nanoseconds())/1000)
+				}
+			}
+			b.ReportMetric(mid(times, 0.5), "p50-us")
+			b.ReportMetric(mid(times, 0.99), "p99-us")
+			b.ReportMetric(mid(times, 1), "max-us")
+		})
 	}
 }
