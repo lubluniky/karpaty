@@ -132,9 +132,9 @@ export class Beings {
   private fixture(v: Seen, dt: number): void {
     const l = v.lamp!, e = v.e; if (!l.parent && e.frame) { l.parent = this.roll.groups[e.frame]; l.glow = this.engine.glow(v.name === 'firebox' ? 'fire' : `blink${e.frame}`); l.baked = true; }
     if (v.name === 'firebox') { l.pos.set(e.x, e.y - 0.1, e.z - 0.45); l.goal = e.value > 0 ? 0.6 + e.value * 0.03 : 0; l.update(dt, 4); return; }
-    l.pos.set(e.x, e.y - 0.18, e.z);
+    const sw = this.roll.jerk.swing(e.frame); l.pos.set(e.x, e.y - 0.18, e.z - sw * 0.3); // плафон в модели стоит, качается его свет
     let k = (e.state & 1) !== 0 && (e.state & 4) === 0 ? 1 : 0;
     if (k && (e.state & 32) !== 0) { const t = v.age * 13 + v.id; k = Math.sin(t) + Math.sin(t * 2.7) > 0.4 ? 0.15 : 0.9; }
-    l.goal = k * 4; l.update(dt, 22); this.roll.lamp(e.frame, v.lampNo, l.intensity / 4);
+    l.goal = k * 4 * (1 - 0.22 * Math.abs(sw)); l.update(dt, 22); this.roll.lamp(e.frame, v.lampNo, l.intensity / 4);
   }
 }

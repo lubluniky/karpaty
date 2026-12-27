@@ -54,6 +54,7 @@ export class Game implements System {
     this.feedback.onPicked = (n) => this.reach.picked(n); this.feedback.onFail = (k) => this.reach.refused(k); this.reach.onTouch = (t) => this.feedback.touch(t); this.reach.onSwing = () => audio.play('swing');
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
     this.beings.onFoot = (s) => this.sound.foot(s);
+    this.feedback.onJerk = (k) => { this.roll.jerk.go(k); this.breath.gasp(Math.abs(k)); };
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
     this.off.push(
       net.on('event', (e: Event) => this.feedback.event(e)),
@@ -115,7 +116,7 @@ export class Game implements System {
     h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);
     // Не число дальше героя не пускаем: на экране остаётся прошлый кадр, место вернёт страховка.
     if ((this.astray = !h.sound)) return;
-    this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null); if ((this.astray = !Number.isFinite(this.eyes.pos.x + this.eyes.pos.y + this.eyes.pos.z + this.eyes.dir.x))) return;
+    this.eyes.kick = h.frame ? this.roll.jerk.tilt(h.frame) : 0; this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null); if ((this.astray = !Number.isFinite(this.eyes.pos.x + this.eyes.pos.y + this.eyes.pos.z + this.eyes.dir.x))) return;
     if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
     this.fallen(dt); if (this.fresh > 0) this.waken(dt); this.beings.update(dt, h, w); this.want.update(); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
     const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(this.reach.tool ?? item); this.hands.grab = this.lever(); this.hands.job = this.reach.job; this.hands.update(dt, h, this.eyes); this.whole = true; this.keep();

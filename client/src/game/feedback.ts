@@ -17,7 +17,7 @@ import voice from '@data/voice.json';
 /** Кто говорит строку: voice.json. Нет там — строка без голоса. */
 const WHO: Record<string, string> = {}; for (const l of voice.lines as readonly { id: string; who: string }[]) WHO[l.id] = l.who;
 export class Feedback {
-  world: World | null = null; private worked = -1e9; onPicked: ((item: string) => void) | null = null; onFail: ((key: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
+  world: World | null = null; /** Поезд тронулся (1) или встал (меньше нуля). */ onJerk: ((k: number) => void) | null = null; private worked = -1e9; onPicked: ((item: string) => void) | null = null; onFail: ((key: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
   constructor(private readonly net: Net, private readonly ui: Ui, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly eyes: Eyes, private readonly hero: Hero, private readonly roll: Rolling, private readonly sound: Sound) {}
   private at(v: Seen | null | undefined, e: Event, up: number): Vector3 {
     if (v && (v.x || v.z)) return this.p.set(v.x, v.y + (v.kind === Kind.build ? 0 : up), v.z);
@@ -79,8 +79,8 @@ export class Feedback {
       case What.fall: a.play(e.key === 'suitcase' ? 'suitcase' : 'fall', this.at(dst ?? src, e, 0.3)); break;
       case What.click: a.play('click', this.at(src, e, 1.2)); break;
       case What.flicker: a.play('flicker', this.at(dst, e, 0)); break;
-      case What.depart: a.play('depart'); break;
-      case What.arrive: a.play('arrive'); break;
+      case What.depart: a.play('depart'); this.onJerk?.(1); break;
+      case What.arrive: a.play('arrive'); this.onJerk?.(-0.55); break;
       case What.eat: a.play('eat', this.at(src, e, 1.5)); break;
       case What.heal: if (own || e.dst === s.me) a.play('heal'); break;
       case What.down: { const v = dst ?? src; a.play('down', this.at(v, e, 0.6)); if (v?.id === s.me) { this.eyes.shake(0.7); this.ui.toast('msg.down'); } break; }

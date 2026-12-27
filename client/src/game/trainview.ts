@@ -6,6 +6,7 @@ import { Weather } from '../net/proto.gen.ts';
 import { createGlass, frontGlass, panesOf, type Glass, type Pane } from '../world/glass/index.ts';
 import type { Art, TrainView } from './art.ts';
 import { boardAt, Boards } from './gather.ts';
+import { Jerk } from './jerk.ts';
 import { clamp, ease } from './math.ts';
 import { shared } from '../engine/shared.ts';
 import { Saloon } from './saloon.ts';
@@ -30,6 +31,8 @@ export class Rolling {
     const a = this.arms, i = n * 4; if (a[i]! < 0) a[i] = a[i + 1] = a[i + 2] = goal; if (goal !== a[i + 2]) { a[i + 1] = a[i]!; a[i + 2] = goal; a[i + 3] = 0; }
     const t = (a[i + 3] = Math.min(9, a[i + 3]! + dt)), k = clamp((t - 0.2) / 0.26, 0, 1); return (a[i] = a[i + 1]! + (a[i + 2]! - a[i + 1]!) * k * k * (3 - 2 * k));
   }
+  /** Рывок по вагонам, когда трогаемся и встаём: его же читают взгляд и лампы. */
+  readonly jerk = new Jerk();
   private jolt = 0; private v = 0; private t = 0; private toot = 0; private cord = 0;
   onJoint: ((f: number, power: number) => void) | null = null;
 
@@ -69,7 +72,7 @@ export class Rolling {
   /** Кто-то из двоих дёрнул гудок: шнур натянут, из свистка бьёт пар. */
   blow(sec = 2.6): void { this.toot = sec; }
   update(dt: number, s: ReplicatedState): void {
-    const q = s.train, v = q.v, k = clamp(Math.abs(v) / 14, 0, 1); this.t += dt;
+    const q = s.train, v = q.v, k = clamp(Math.abs(v) / 14, 0, 1); this.t += dt; this.jerk.update(dt);
     // Рывок состава, когда трогается или тормозит.
     const acc = dt > 0 ? (v - this.v) / dt : 0; this.v = v; this.jolt += (clamp(acc * 0.004, -0.02, 0.02) - this.jolt) * ease(5, dt);
     for (let f = 1; f <= CARS; f++) {
@@ -80,7 +83,7 @@ export class Rolling {
       const w = at * 0.42 + f * 1.7, b = this.bump[f]!, i = f * 2;
       this.seat[i] = -b * 0.011 * (0.4 + k) + Math.sin(this.t * 9 + f) * 0.0009 * Math.min(1, q.pressure / 60);
       this.seat[i + 1] = (Math.sin(w) * 0.6 + Math.sin(w * 0.37 + 2) * 0.4) * 0.011 * k + b * 0.003 * (n & 1 ? 1 : -1);
-      g.position.set(p.x, p.y + this.seat[i]!, p.z); g.rotation.set(-p.pitch + this.jolt + b * 0.0016, p.yaw + Math.sin(w * 0.6) * 0.0022 * k, this.seat[i + 1]!);
+      const lag = this.jerk.lag(f); g.position.set(p.x - Math.sin(p.yaw) * lag, p.y + this.seat[i]!, p.z - Math.cos(p.yaw) * lag); g.rotation.set(-p.pitch + this.jolt + b * 0.0016, p.yaw + Math.sin(w * 0.6) * 0.0022 * k, this.seat[i + 1]!);
       g.updateMatrix();
     }
     const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 : 0.1;
