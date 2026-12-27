@@ -1,4 +1,4 @@
-"""Вещи дальних глав: python assets/models/src/props/far.py [cup5 handset chair5 search5]
+"""Вещи дальних глав: python assets/models/src/props/far.py [cup5 handset handset_rest chair5 search5]
 Ноль в середине низа, у настенных в середине спинки, лицом +Z. Трубку держат рукой: ноль в хвате, раковинами к −Z, шнур вниз."""
 from lib import *; from car import floor; from items import pair; from PIL import ImageDraw
 from saloon import tone
@@ -48,6 +48,34 @@ def handset():
     it = pair("handset", mk, .0016, g, radius=.0135, ear=[0, .106, .045], mic=[0, -.106, .050]); it.flip = True; it.density = 1.
     for k in ("ear", "mic"): it.extra[k] = [0, it.extra[k][1], -it.extra[k][2]]      # после переворота раковины смотрят в −Z
     return it
+def handset_rest():
+    """Та же трубка с теми же картами, но лежит раковинами вниз на рогатках: длинная ось по X, микрофон к +X, лицом +Z. Ноль посередине, на верху рогаток.
+    Сетка берётся готовая из out/raw/handset.glb: корпус повёрнут и опущен до касания, витки шнура переложены на новую линию, развёртка прежняя."""
+    b = bytearray(open("out/raw/handset.glb", "rb").read()); n = struct.unpack("<I", b[12:16])[0]; g = json.loads(b[20:20 + n]); o = 28 + n; pr = g["meshes"][0]["primitives"][0]
+    assert len(g["meshes"]) == 1 and not {"translation", "rotation", "scale", "matrix"} & set(g["nodes"][0])
+    def arr(i, t, c): a = g["accessors"][i]; v = g["bufferViews"][a["bufferView"]]; return np.frombuffer(b, t, a["count"] * c, o + v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, c)
+    P, N = (arr(pr["attributes"][k], "<f4", 3) for k in ("POSITION", "NORMAL")); I = arr(pr["indices"], {5123: "<u2", 5125: "<u4"}[g["accessors"][pr["indices"]]["componentType"]], 1).reshape(-1, 3).astype(int); cord = P[:, 1] < -.1515; p = P.astype(float); nn = N.astype(float)
+    # корпус: лёг и опустился так, чтобы обе рогатки (±0,060–0,090 по X, ±0,035 по Z) касались его без зазора
+    M = np.array(((0, -1, 0), (0, 0, 1), (-1, 0, 0)), float); body = I[~cord[I].any(1)]; X, Z = (a.ravel() for a in np.meshgrid(np.linspace(.060, .090, 31), np.linspace(-.035, .035, 36)))
+    rot = lambda a: np.array(((math.cos(a), -math.sin(a), 0), (math.sin(a), math.cos(a), 0), (0, 0, 1))) @ M
+    def low(q, s):      # самая низкая точка корпуса над рогаткой
+        t = q[body]; x, z = s * X[:, None], Z[:, None]; A, B, C = t[None, :, 0], t[None, :, 1], t[None, :, 2]; d = (B[..., 2] - C[..., 2]) * (A[..., 0] - C[..., 0]) + (C[..., 0] - B[..., 0]) * (A[..., 2] - C[..., 2]); d = np.where(np.abs(d) < 1e-12, np.nan, d)
+        u = ((B[..., 2] - C[..., 2]) * (x - C[..., 0]) + (C[..., 0] - B[..., 0]) * (z - C[..., 2])) / d; v = ((C[..., 2] - A[..., 2]) * (x - C[..., 0]) + (A[..., 0] - C[..., 0]) * (z - C[..., 2])) / d; w = 1 - u - v; y = u * A[..., 1] + v * B[..., 1] + w * C[..., 1]; return float(np.nanmin(np.where((u >= 0) & (v >= 0) & (w >= 0), y, np.nan)))
+    a = 0.
+    for _ in range(12): q = p @ rot(a).T; l, r = low(q, -1), low(q, 1); a -= (r - l) / .16
+    R = rot(a); dy = -min(l, r); q = p @ R.T + (0, dy, 0); m = nn @ R.T; print("наклон", round(math.degrees(a), 2), "зазор на рогатках, мм", round((l + dy) * 1e3, 3), round((r + dy) * 1e3, 3))
+    # шнур: старая винтовая линия из handset() после переворота, новая сбегает назад и на стол, конец уходит в заднюю стенку ящика
+    T = 30; Q = 150; u = np.arange(Q + 1) / Q; f = 2 * math.pi * T * u; r = .0062 * np.minimum(1, np.minimum(u * 14, (1 - u) * 14)); c0 = np.stack([-.018 * np.sin(u * 2.4), -.152 - .30 * u, -.020 + .05 * u * u], 1); e0 = np.stack([-np.cos(f), 0 * f, -np.sin(f)], 1); old = c0 + e0 * r[:, None]
+    s0 = R @ np.array((0, -.152, -.020)) + (0, dy, 0); K = np.array([s0, s0 + (.022, -.004, -.002), (.196, -.010, -.016), (.198, -.070, -.044), (.182, -.118, -.082), (.148, -.1338, -.112), (.106, -.1338, -.128), (.066, -.1338, -.126), (.046, -.130, -.112), (.044, -.128, -.099)])
+    from scipy.interpolate import CubicSpline; k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(K, axis=0), axis=1))]; S = CubicSpline(k, K); t = np.linspace(0, k[-1], 3000); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(S(t), axis=0), axis=1))]; w = np.interp(u * L[-1], L, t); c1 = S(w); tg = S(w, 1); tg /= np.linalg.norm(tg, axis=1)[:, None]; tg0 = np.gradient(c0, axis=0); tg0 /= np.linalg.norm(tg0, axis=1)[:, None]
+    F0, F1 = [], []; h = R @ np.array((-1., 0, 0))
+    for i in range(Q + 1):      # рамка без закрутки вдоль новой линии
+        h = h - tg[i] * (h @ tg[i]); h /= np.linalg.norm(h); e = h * math.cos(f[i]) + np.cross(tg[i], h) * math.sin(f[i]); F1.append(np.stack([e, tg[i], np.cross(e, tg[i])], 1)); d = e0[i] - tg0[i] * (e0[i] @ tg0[i]); d /= np.linalg.norm(d); F0.append(np.stack([d, tg0[i], np.cross(d, tg0[i])], 1))
+    F0, F1 = np.array(F0), np.array(F1); new = c1 + F1[:, :, 0] * r[:, None]; j = np.nonzero(cord)[0]; D = np.linalg.norm(p[j][:, None] - old[None], axis=2); i = D.argmin(1); assert D.min(1).max() < .0035, D.min(1).max(); G_ = F1[i] @ F0[i].transpose(0, 2, 1); q[j] = new[i] + (G_ @ (p[j] - old[i])[..., None])[..., 0]; m[j] = (G_ @ nn[j][..., None])[..., 0]
+    box = (np.abs(q[:, 0]) < .12) & (np.abs(q[:, 2]) < .0995) & (q[:, 1] < -.0325); print("шнур, м", round(float(L[-1]), 3), "вершин в ящике", int(box.sum()), "ниже стола", int((q[:, 1] < -.1425).sum()), "зад", round(float(q[:, 2].min()), 3))
+    for k_, v in (("POSITION", q), ("NORMAL", m)): a_ = g["accessors"][pr["attributes"][k_]]; st = o + g["bufferViews"][a_["bufferView"]].get("byteOffset", 0) + a_.get("byteOffset", 0); d = v.astype("<f4").tobytes(); b[st:st + len(d)] = d
+    a_ = g["accessors"][pr["attributes"]["POSITION"]]; a_["min"], a_["max"] = ([float(x) for x in e(q.astype("<f4"), 0)] for e in (np.min, np.max)); js = json.dumps(g).encode(); js += b" " * (-len(js) % 4); B = b[o - 8:]; open("out/raw/handset_rest.glb", "wb").write(struct.pack("<III", 0x46546C67, 2, 20 + len(js) + len(B)) + struct.pack("<II", len(js), 0x4E4F534A) + js + B)
+    json.dump({"id": "handset_rest", "atlas": 512, "px_mm": 1.07, "items": {"handset": {"tris": len(I), "nodes": {"handset": len(I)}, "min": [round(float(x), 3) for x in q.min(0)], "max": [round(float(x), 3) for x in q.max(0)]}}}, open(f"{OUT}/handset_rest.json", "w"), ensure_ascii=False, indent=1); import repack; return repack.final("handset_rest", "out/raw/handset_rest.glb", OUT)
 def chair5():
     """Простой деревянный стул: сиденье вытерто до светлого, краска на перекладине сбита каблуками. Сиденьем к +Z, 0,42 x 0,87 x 0,45."""
     W, D, S, H = .42, .40, .450, .87
@@ -103,5 +131,5 @@ def search5():
         gr = np.clip(.95 + noise(m.p, 420, 8, 2) * .9, .35, 1); c = mix(c, np.array((.085, .080, .085), F), T[j, i] * gr * fr); hole = pap & (np.hypot(x - .0043, y - H / 2 + .0125) < .0045); c = mix(c, np.array((.24, .13, .07), F), hole * .7)
         m.color = np.where(pap[:, None], c, m.color * .7); m.rough = np.where(pap, .92, m.rough); m.metal = np.where(pap, 0, m.metal); m.nt[pap] = m.nt[pap] * .35 + np.array((.325, .325, .65), F)
     it = pair("search5", mk, .0025, g); it.density = 1.; return it
-ALL = {f.__name__: f for f in (cup5, handset, chair5, search5)}
+ALL = {f.__name__: f for f in (cup5, handset, handset_rest, chair5, search5)}
 if __name__ == "__main__": run(__file__, list(ALL), ALL)
