@@ -1,7 +1,7 @@
 /** Единственная дверь в картинку: поезд, руки, люди, вещи, эффекты. Файла модели ещё нет — предмет пустой, preloadArt называет такие, игра ставит заглушку. */
 import { Group, Vector3, type Camera, type Object3D, type PerspectiveCamera } from 'three';
 import { Actor } from './actor.ts';
-import { initAssets, model } from './assets.ts';
+import { initAssets, model, type Move } from './assets.ts';
 import { getFx, makeBurst } from './fx/index.ts';
 import { Hands } from './hands.ts';
 import { Train, UNITS } from './train.ts';
@@ -21,7 +21,7 @@ const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: [
 export async function preloadArt(kinds: string[]): Promise<string[]> {
   const ids = kinds.flatMap((k) => FILES[k] ?? [`props/${k}`]), got = await Promise.all(ids.map((i) => model(i).catch((e: unknown) => { console.error(`art: ${i}`, e); return null; }))); return ids.filter((_, i) => !got[i]);
 }
-const item = (id: string): Object3D => { const g = new Group(); g.name = id; void model(`props/${id}`).then((m) => { if (m) g.add(m.root.clone()); }); return g; };
+const item = (id: string, then?: (o: Object3D, mv: Record<string, Move>) => void): Object3D => { const g = new Group(); g.name = id; void model(`props/${id}`).then((m) => { if (m) { const o = m.root.clone(); g.add(o); then?.(o, m.info.mv ?? {}); } }); return g; };
 let train: Train | null = null;
 export const createTrain = (): TrainView => train = new Train();
 /** Чья куртка — цвет, чья фигура — модель; одно от другого не зависит, выбирают игроки. Куртка в модели серая, цвет даём тут. */
@@ -30,10 +30,17 @@ const CLOTH: Record<Jacket, number> = { mustard: 0xc08a2a, navy: 0x2b3f63 };
 export const createHands = (jacket?: Jacket): HandsView => new Hands(item, jacket && { jacket: CLOTH[jacket] });
 export const createPartner = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): PartnerView => new Actor(`partner-${body}`, item, { jacket: CLOTH[jacket] });
 export const createMonster = (kind: string): MonsterView => new Actor(kind);
+/** setLevel: куча тает (узлы lvl.NN), а у предметов с подвижным (семафор, стрелка, ворота, хобот, лебёдка) ходят части mv.*: 0 — как стоит, 1 — до конца. */
 export function createProp(kind: string, variant = 0): PropView {
-  const root = item(variant ? `${kind}-${variant}` : kind); let shake = 0;
+  let shake = 0, level = 1, moved = 0, hurt = 0; const parts: { o: Object3D; m: Move; p: Vector3 }[] = [];
+  // Модель приезжает позже вызова: что велели до неё, применяем, когда приехала.
+  const apply = (): void => {
+    root.traverse((o) => { if (o.name.startsWith('lvl.')) o.visible = Number(o.name.slice(4)) / 100 <= level + 1e-3; else if (o.name.startsWith('whole')) o.visible = hurt < 0.5; else if (o.name.startsWith('broken')) o.visible = hurt >= 0.5; else if (o.name.startsWith('glow.red')) o.visible = moved < 0.5; else if (o.name.startsWith('glow.green')) o.visible = moved >= 0.5; });
+    for (const { o, m, p } of parts) { if (m.axis) o.rotation[m.axis] = (m.from ?? 0) + ((m.to ?? 1) - (m.from ?? 0)) * moved; if (m.slide) o.position.set(p.x + m.slide[0] * moved, p.y + m.slide[1] * moved, p.z + m.slide[2] * moved); }
+  };
+  const root = item(variant ? `${kind}-${variant}` : kind, (o, mv) => { o.traverse((n) => { const m = n.name.startsWith('mv.') ? mv[n.name.slice(3)] : undefined; if (m) parts.push({ o: n, m, p: n.position.clone() }); }); apply(); });
   return {
-    root, setLevel(k) { root.traverse((o) => { if (o.name.startsWith('lvl.')) o.visible = Number(o.name.slice(4)) / 100 <= k + 1e-3; }); }, setDamage(k) { root.traverse((o) => { if (o.name.startsWith('whole')) o.visible = k < 0.5; else if (o.name.startsWith('broken')) o.visible = k >= 0.5; }); }, hit() { shake = 1; },
+    root, setLevel(k) { level = moved = k; apply(); }, setDamage(k) { hurt = k; apply(); }, hit() { shake = 1; },
     update(dt) { if (shake <= 0) return; shake = Math.max(0, shake - dt * 4); const c = root.children[0]; if (c) c.rotation.z = Math.sin(shake * 40) * 0.03 * shake; }, dispose() { root.removeFromParent(); root.clear(); },
   };
 }
