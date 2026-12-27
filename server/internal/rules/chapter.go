@@ -55,6 +55,9 @@ func (r *Rules) oneIsEnough(s *questState) bool { return s.One || r.crew() < 2 |
 
 func (r *Rules) checkQuests() {
 	const dt = 5.0 / game.Rate
+	if !r.up1() {
+		return // nobody looks: a train without people is not a step back
+	}
 	changed := r.fallBack(dt)
 	r.overtake()
 	for i := range r.ch.Quests {
@@ -69,12 +72,10 @@ func (r *Rules) checkQuests() {
 			s.On, changed = true, true
 			r.happen("start:" + q.ID)
 		}
-		if r.up1() {
-			s.T += dt
-		}
+		s.T += dt
 		if q.Live { // what was undone has to be done again
 			for k := range s.Step {
-				if r.progress(&q.Steps[k], s) < int(q.Steps[k].N) && !(q.Steps[k].N == 2 && r.oneIsEnough(s)) {
+				if r.progress(&q.Steps[k], s) < int(q.Steps[k].N) && !(q.Steps[k].N == 2 && s.One && r.progress(&q.Steps[k], s) > 0) {
 					s.Step, s.N, changed = k, 0, true
 					break
 				}
@@ -232,7 +233,7 @@ func (r *Rules) have(item uint16) (n int) {
 }
 
 // progress counts how much of a step there is now, up to N.
-func (r *Rules) progress(st *step, s *questState) int {
+func (r *Rules) progress(st *step, s *questState) (n int) {
 	yes := func(b bool) int {
 		if b {
 			return int(st.N)
@@ -242,20 +243,31 @@ func (r *Rules) progress(st *step, s *questState) int {
 	switch st.Do {
 	case "take":
 		if st.What == "ticket" {
-			return r.have(r.d.tickets[0]) + r.have(r.d.tickets[1])
+			for _, p := range r.g.Players { // in a chest nobody reads it
+				for _, t := range r.d.tickets {
+					if p.Online && count(p.Self.Slots, t) > 0 {
+						n++
+					}
+				}
+			}
+			return min(n, 2)
 		}
 		return r.have(st.item)
 	case "gather":
-		n := r.have(st.item)
+		n = r.have(st.item)
 		if st.item == r.d.wood {
 			n += r.s.Stoked // what is in the fire was gathered too
 		}
 		return n
 	case "hold_up":
-		n := 0
 		for _, p := range r.g.Players {
 			m := r.mate(p)
-			if p.Online && p.State&heroTicket != 0 && (m == nil || between(p.Entity, m.Entity) < st.R && r.turn(p.Entity, m.WX, m.WZ) < 0.7) {
+			if !p.Online || p.State&heroTicket == 0 {
+				continue
+			}
+			if d := float32(0); m == nil || r.oneIsEnough(s) {
+				n++
+			} else if d = between(p.Entity, m.Entity); d < 0.8 || d < st.R && r.turn(p.Entity, m.WX, m.WZ) < 0.7 {
 				n++
 			}
 		}
@@ -281,7 +293,6 @@ func (r *Rules) progress(st *step, s *questState) int {
 	case "craft":
 		return r.s.Crafted[st.Item]
 	case "build":
-		n := 0
 		if st.build == r.d.shutter {
 			for _, w := range r.wins {
 				if w.State&buildBoarded != 0 {
@@ -379,7 +390,7 @@ func (r *Rules) within(item uint16) bool {
 	}
 	for f := range r.fix {
 		for _, e := range r.fix[f] {
-			if count(fixed(e).Slots, item) > 0 {
+			if count(fixed(e).Slots, item) > 0 && item != r.d.tickets[0] && item != r.d.tickets[1] {
 				return true
 			}
 		}

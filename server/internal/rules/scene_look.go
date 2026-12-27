@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"math"
 	"slices"
 
 	"karpaty/internal/game"
@@ -40,7 +41,14 @@ func (r *Rules) dress() {
 			r.g.SetFrame(e, p.Frame, p.At[0], p.At[1], p.At[2])
 			continue
 		}
-		x, z, yaw := r.spotOf(p.Point)
+		x, z, yaw, ok := r.spotOf(p.Point)
+		if !ok { // not in this world yet, and the way does not need it
+			r.g.Remove(e)
+			continue
+		}
+		sin, cos := math.Sincos(float64(yaw))
+		x += p.At[0]*float32(cos) + p.At[2]*float32(sin)
+		z += p.At[2]*float32(cos) - p.At[0]*float32(sin)
 		r.g.SetFrame(e, 0, x, p.At[1], z)
 		e.Yaw += yaw
 	}
@@ -48,11 +56,14 @@ func (r *Rules) dress() {
 
 // spotOf is a point of the world, or, while the world has none, a place that fits its
 // description in points of the chapter.
-func (r *Rules) spotOf(name string) (x, z, yaw float32) {
+func (r *Rules) spotOf(name string) (x, z, yaw float32, ok bool) {
 	if q, ok := r.g.Point(name); ok {
-		return q.X, q.Z, q.Yaw
+		return q.X, q.Z, q.Yaw, true
 	}
-	d := r.ch.Points[name]
+	d, ok := r.ch.Points[name]
+	if !ok {
+		return 0, 0, 0, false
+	}
 	s := r.ch.Track.Start - 6
 	for i := range r.ch.Track.Stops {
 		if r.ch.Track.Stops[i].ID == d.Near {
@@ -69,7 +80,7 @@ func (r *Rules) spotOf(name string) (x, z, yaw float32) {
 	if h&16 != 0 {
 		off = -off
 	}
-	return a[0] + (b[2]-a[2])*off, a[2] - (b[0]-a[0])*off, 0
+	return a[0] + (b[2]-a[2])*off, a[2] - (b[0]-a[0])*off, 0, true
 }
 
 func (r *Rules) nameOf(e *game.Entity) string {
