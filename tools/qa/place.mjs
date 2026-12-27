@@ -24,7 +24,7 @@ async function run(name, full, bad, b) {
     const q = await b.newPage({ viewport: { width: 900, height: 600 } }); await q.setContent('<body style="margin:0;background:linear-gradient(#e8b45c,#5a7d9a);font:64px sans-serif;color:#222;display:grid;place-items:center;height:100vh">ТЕСТ-ФОТО</body>'); mkdirSync(join(dir, 'photos')); await q.screenshot({ path: join(dir, 'photos', 'test.jpg'), type: 'jpeg' }); await q.close();
     writeFileSync(own, JSON.stringify({ places: { ch1: { text: WORDS, photo: 'test.jpg' } } }), { mode: 0o600 });
   }
-  const s = JSON.parse(readFileSync(flag('save'), 'utf8')); s.players.forEach((p) => { const i = p.Hero; p.Frame = 0; p.X = i ? -2.6 : -2; p.Y = 0; p.Z = i ? 115.6 : 114; }); writeFileSync(save, JSON.stringify(s));
+  const s = JSON.parse(readFileSync(flag('save'), 'utf8')); s.players.forEach((p) => { const i = p.Hero; p.Frame = 0; p.X = i ? -1.9 : -2; p.Y = 0; p.Z = i ? 112.6 : 114; }); writeFileSync(save, JSON.stringify(s));
   const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '7', '-personal', own], { stdio: ['ignore', 'pipe', 'pipe'] }); let log = ''; host.stdout.on('data', (d) => (log += d)); host.stderr.on('data', (d) => (log += d));
   const base = `http://127.0.0.1:${port}/`, ctx = [], two = [];
   try {
@@ -38,6 +38,9 @@ async function run(name, full, bad, b) {
     const at = await me(two[0]); say(`первый у паровоза: ${at.x.toFixed(1)}, ${at.z.toFixed(1)}, вагон ${at.frame}; чемодан ${point.x}, ${point.z}`);
     // Как его видит идущий за дровами: смотрит на поленницу, не на чемодан.
     await Promise.all(two.map((p) => aim(p, -23, 99, 1))); await sleep(1500); await Promise.all(two.map((p, i) => p.screenshot({ path: `${out}/${name}-1-тропа-${i}.jpg`, quality: 88 })));
+    // То же с фонарём, как ходят на самом деле: от ступеней и через секунду пути.
+    await two[0].keyboard.press('KeyF', { delay: 60 }); await two[1].locator('.pad-light').tap(); await sleep(900); await Promise.all(two.map((p, i) => p.screenshot({ path: `${out}/${name}-1-фонарь-${i}.jpg`, quality: 88 })));
+    await two[0].keyboard.down('KeyW'); await sleep(450); await two[0].keyboard.up('KeyW'); await sleep(500); await two[0].screenshot({ path: `${out}/${name}-1-фонарь-ближе-0.jpg`, quality: 88 });
     for (const i of [0, 1]) {
       const p = two[i], far = async () => { const m = await me(p); return Math.hypot(m.x - point.x, m.z - point.z); };
       if (i) { // палец: стик с середины левой половины
