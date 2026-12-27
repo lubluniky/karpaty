@@ -53,7 +53,7 @@ export class Feedback {
       }
       case What.miss: if (!own) a.play('swing', this.at(src, e, 1.2)); break;
       case What.die: { const p = this.at(dst, e, 0.9); fx.burst('fade', p); a.play('passenger_die', p); break; }
-      case What.chop: case What.pry: if (dst?.name === 'fallen_tree') { const p = this.at(dst, e, 0.6); if (s.items[(src?.e.state ?? 0) >> 8] === 'axe') a.play('chop', p); else this.sound.saw(p); } else if (!own) {
+      case What.chop: case What.pry: if (dst?.name === 'fallen_tree') { const p = this.at(dst, e, 0.6); if (s.items[(src?.e.state ?? 0) >> 8] !== 'axe' || (own && s.self.slots.some((q) => s.items[q.item] === 'saw'))) this.sound.saw(p); else if (!this.sound.sawing) a.play('chop', p); } else if (!own) {
         const p = this.at(null, e, 1), i = this.world?.nearestObject(e.at.x, e.at.z, 0.6) ?? -1; this.away(src, p); if (i >= 0) this.world?.hit(i, this.d.x, this.d.z);
         this.d.x *= -1; this.d.z *= -1; fx.burst('chips', p, this.d); a.play('chop', p);
       } break;

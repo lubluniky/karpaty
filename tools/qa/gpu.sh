@@ -42,6 +42,8 @@ cd $R; H=\$(sha1sum package-lock.json | cut -c1-12); M=/root/shots/nm-\$H
 ( flock 9; [ -f \$M/ok ] || { mkdir -p \$M; cp package.json package-lock.json \$M/; (cd \$M && npm ci --silent --no-audit --no-fund && touch ok); } ) 9>/root/shots/.lock
 rm -rf node_modules; cp -rs \$M/node_modules node_modules 2>/dev/null || cp -r \$M/node_modules node_modules
 [ -e node_modules/playwright ] || cp -r /root/shots/node_modules/playwright /root/shots/node_modules/playwright-core node_modules/
+# Процессов на карте 16 896 на всех, браузер берёт под сотню. Тесно — ждём до пяти минут, а не валим соседей и поезд.
+for i in \$(seq 60); do U=\$(cat /sys/fs/cgroup/pids.current 2>/dev/null || cat /sys/fs/cgroup/pids/pids.current 2>/dev/null || echo 0); [ "\$U" -gt 12000 ] || break; [ \$i != 1 ] || echo "на карте тесно: \$U процессов, жду"; sleep 5; done
 npx vite build --logLevel warn; mkdir -p out
 $CMD
 E2
