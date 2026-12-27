@@ -94,11 +94,7 @@ func main() {
 		}
 		_ = os.Remove(*save + ".bak")
 	}
-<<<<<<< HEAD
-	rules := newRules(*mate)
-=======
-	rules := newRules(&personal.File{Path: *own, Stub: files})
->>>>>>> main
+	rules := newRules(*mate, &personal.File{Path: *own, Stub: files})
 	if *demo > 0 {
 		rules = &game.Demo{Monsters: *demo}
 	}
