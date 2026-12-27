@@ -40,6 +40,8 @@ export class Lighting {
   private readonly groups = new Map<string, Group>(); private readonly groupList: Group[] = [];
   private readonly shiny = new Map<MeshStandardMaterial, number>();
   private outside: Texture | null = null; private env: Texture | null = null; private envDip = 1;
+  /** 1 — глаза в кабине паровоза: дымка темнее и синее, на ней светится только луч. */
+  clear = 0; private readonly shade = new Color();
   private readonly cookie = flashlight(); private readonly plain = white();
   private readonly renderer: WebGLRenderer; private readonly scene: Scene;
   private readonly m = new Matrix4(); private readonly v = new Vector3(); private readonly s = new Vector3();
@@ -111,7 +113,7 @@ export class Lighting {
       l.intensity = s.power; l.position.copy(s.pos); l.distance = Math.max(0.1, s.range); l.color.setHex(s.color); l.decay = s.baked ? -POINT_DECAY : POINT_DECAY; l.updateMatrixWorld();
     }
     this.placeRooms(dt, eye);
-    fogU.uFogA.value.copy(shared.uFogLow.value); fogU.uFogB.value.copy(shared.uFogHigh.value);
+    this.shade.setRGB(1 - 0.66 * this.clear, 1 - 0.4 * this.clear, 1 - 0.18 * this.clear); fogU.uFogA.value.copy(shared.uFogLow.value).multiply(this.shade); fogU.uFogB.value.copy(shared.uFogHigh.value).multiply(this.shade);
     fogU.uBeamGlow.value.x = mood.beams;
     const b = shared.uBake.value, B = litU.uBakeLight.value;
     B[0]!.copy(LAMP).multiplyScalar(b.x); B[1]!.copy(mood.moon).multiplyScalar(b.y * m.w * flash); B[2]!.copy(FIRE).multiplyScalar(b.z);

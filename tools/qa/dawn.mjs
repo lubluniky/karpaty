@@ -6,7 +6,7 @@ const pick = process.argv[process.argv.indexOf('--only') + 1], only = process.ar
 const P = {
   sit: { in: 2, x: -0.35, z: 0.45, yaw: -70, pitch: 3, low: 0.75 },
   seat: { in: 2, x: 0.3, z: 1.2, yaw: -75, pitch: 0 }, table: { in: 2, x: 0.75, z: 2.6, yaw: -110, pitch: -12 }, aisle: { in: 2, x: 0, z: -2.6, yaw: 0, pitch: -4 }, mate: { in: 2, x: -0.1, z: 0.3, yaw: 8, pitch: -4 },
-  valley: { near: -2, off: -5, yaw: -80, pitch: 3 }, back: { near: 6, off: -9, yaw: 100, pitch: 4 }, station: { s: 2540, near: -22, off: -6, yaw: -30, pitch: 2 }, ride: { in: 2, x: 0.3, z: 1.2, yaw: -75, pitch: 0, v: 13 },
+  valley: { near: -2, off: -5, yaw: -80, pitch: 3 }, back: { near: 6, off: -9, yaw: 100, pitch: 4 }, station: { s: 2540, near: -22, off: -6, yaw: -30, pitch: 2 }, ride: { in: 2, x: 0.3, z: 1.2, yaw: -75, pitch: 0, v: 13 }, driver: { in: 1, x: 0.62, z: -1.86, yaw: -5, pitch: 0, v: 13 },
 };
 const set = (p, k) => p.evaluate((k) => { for (const e of globalThis.karpaty.net.state.entities.values()) if (e.typeName === 'dawn') e.state = k; }, k);
 const state = (p) => p.evaluate(() => { const z = globalThis.karpaty, m = z.engine.mood, d = z.game.dawn, l = d.sun, sk = z.world.sky; return JSON.stringify([d.now, z.engine.night, m.ambient, m.moonPower, m.exposure, m.moon.getHex(), sk.dawn, Math.round(l.intensity / 50), z.engine.scene.children.filter((o) => o.isDirectionalLight).map((o) => [o.position.toArray().map(Math.round), +o.intensity.toFixed(3)])]); });

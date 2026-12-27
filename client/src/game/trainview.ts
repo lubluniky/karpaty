@@ -40,6 +40,7 @@ export class Rolling {
     for (let f = 1; f <= CARS; f++) {
       const g = new Object3D(); g.rotation.order = 'YXZ'; const u = this.view.units[f - 1]; if (u) { u.position.set(0, 0, 0); g.add(u); engine.reflects(u); }
       this.groups.push(g); engine.world.add(g);
+      if (f === 1) for (const k of ['cab-things', 'cab-print']) { const v = art.createProp(k); g.add(v.root); engine.reflects(v.root); } // куртка, кружка, пам'ятка кочегару
       const in0 = car(f)!, win = in0.windows ?? [];
       if (win.length && f > 1) { const panes = panesOf(win), r = in0.rooms.find((q) => q.roofed && q.z[1] - q.z[0] > 1.5)!, gl = createGlass({ panes, min: new Vector3(r.x[0], in0.floor, r.z[0]), max: new Vector3(r.x[1], in0.roof, r.z[1]), quality: engine.quality }); gl.dirt = 0.55; gl.steam = 0.12; g.add(gl.root); this.glass.push({ f, g: gl, panes }); this.boards.set(f, new Boards(g, art.createProp('shutter'), panes.map((p) => [p.id, boardAt(p.x, p.y, p.z)] as const))); }
       // Внутри своя погода: ни луны, ни тумана.

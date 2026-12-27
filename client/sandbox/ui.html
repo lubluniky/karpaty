@@ -9,7 +9,7 @@ import { createUi } from '../src/ui/index.ts';
 import { createInput } from '../src/input/index.ts';
 const q = new URLSearchParams(location.search), s = q.get('s') ?? 'start';
 if (q.has('name') || q.has('hero')) localStorage.setItem('kin.me', JSON.stringify({ name: q.get('name') ?? '', hero: Number(q.get('hero') ?? 0) }));
-localStorage.setItem('kin.set', JSON.stringify({ lang: q.get('lang') ?? 'uk' }));
+localStorage.setItem('kin.set', JSON.stringify({ lang: q.get('lang') ?? 'uk', leftHanded: q.has('lefty') }));
 if (q.has('notch')) { const r = document.getElementById('ui').style; setTimeout(() => { r.setProperty('--sl', '62px'); r.setProperty('--sr', '62px'); r.setProperty('--sb', '20px'); }); }
 const ent = (id, x, z, state) => ({ id, kind: 1, type: 0, typeName: 'player', x, z, wx: x, wz: z, frame: 0, lift: 0, yaw: 0, speed: 0, anim: 0, hp: 100, hpMax: 100, state, value: 0, target: 0, owner: 0, r: 0 });
 const bad = s === 'bad', on = {}, fire = (k) => (on[k] ?? []).forEach((f) => f());
@@ -23,7 +23,7 @@ if (q.has('card') || s === 'bag') state.entities.set(9, { ...ent(9, 1, 0, 0), ty
 const ui = createUi(document.getElementById('ui'), { net: { state, act: (a) => log.push(a), on: (k, f) => { (on[k] ??= []).push(f); return () => { on[k] = on[k].filter((x) => x !== f); }; } }, onStart: (name, hero, fig) => log.push({ start: [name, hero, fig] }), onSettings: (v) => { log.last = v; }, onBuild() {}, onTheme: (k) => (globalThis.themes ??= []).push(k) });
 const input = createInput(document.body); document.documentElement.dataset.input = q.get('input') ?? 'touch';
 globalThis.karpatyUi = { ui, state, input, log, fire, note: (k, v) => (on.note ?? []).forEach((f) => f(k, v)) };
-if (s === 'start') ui.loading(1);
+if (s === 'start') ui.loading(1); if (q.has('ask')) setTimeout(() => document.querySelector('.start .go').click(), 300);
 if (s !== 'start') {
   // Тем же путём, что и человек: билет, кнопка, дальше состояние сети.
   document.getElementById('under').hidden = false; const me = state.me; if (s === 'load') { state.link = 'connecting'; state.me = 0; }
