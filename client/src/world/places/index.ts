@@ -45,16 +45,16 @@ class Spot implements Place {
     const url = `${base}world/places/${this.id}`, r = await fetch(`${url}.json`);
     if (!r.ok) { console.warn(`место ${this.id}: файла нет`); return; }
     const f = await r.json() as PlaceFile, [lm, signs, train, world, g] = await Promise.all([texture(`world/places/${this.id}-lm.ktx2`), texture('world/places/signs.ktx2'), surfaces('train'), surfaces('world'), gltf.loadAsync(`${url}.glb`)]);
-    lm.anisotropy = 1;
+    const deep = g.scene.children.some((n) => n.name.startsWith('deep')) ? await surfaces('deep') : null; lm.anisotropy = 1;
     const o = { lightMap: lm, scale: f.scale, wet: f.wet ?? 0 }, mats: Record<string, () => MeshStandardMaterial> = {
-      train: () => surfaceMaterial(train, o), world: () => surfaceMaterial(world, o), text: () => paper(signs, lm, f.scale),
+      train: () => surfaceMaterial(train, o), world: () => surfaceMaterial(world, o), ...(deep && { deep: () => surfaceMaterial(deep, o) }), text: () => paper(signs, lm, f.scale),
       glow: ember,
       glass: () => new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false }),
     };
     g.scene.traverse((n) => {
       const m = n as Mesh; if (!m.isMesh) return;
       let k = '', p: typeof n | null = n; while (p && !(k = Object.keys(mats).find((q) => p!.name.startsWith(q)) ?? '')) p = p.parent;
-      m.material = (mats[k] ?? mats.train!)(); m.castShadow = k === 'train' || k === 'world'; m.receiveShadow = k !== 'glow';
+      m.material = (mats[k] ?? mats.train!)(); m.castShadow = k === 'train' || k === 'world' || k === 'deep'; m.receiveShadow = k !== 'glow';
     });
     this.root.add(g.scene); this.root.updateMatrixWorld(true);
     this.glow = e.glow(`place:${this.id}`); this.glow.add(this.root);

@@ -41,7 +41,7 @@ export const ch5: Design = {
     wall5: { s: 148.5, d: 9.9, r: 1, yaw: -Math.PI / 2 }, empty5: { s: 151, d: 9.9, r: 1, yaw: -Math.PI / 2 },
     search5: { s: 152, d: 7.1, r: 1, yaw: Math.PI / 2 }, cup5: { s: 160.2, d: 9.5, r: 1 }, chair5: { s: 159.6, d: 13.4, r: 1 }, edges5: { s: 159.4, d: 10.6, r: 1 }, place5: { s: 154.5, d: 14.9, r: 1, yaw: -Math.PI / 2 },
   },
-  places: [],
+  places: [{ id: 'office', s: 153, d: 0 }],
   things(b: Builder) {
     const H = HOUSE, wall = (d0: number, s0: number, d1: number, s1: number, y0: number, y1: number) => { if (d1 - d0 > 0.01 && s1 - s0 > 0.01) { const p = b.at((s0 + s1) / 2, (d0 + d1) / 2); b.walls.push({ x: p.x, z: p.z, hx: (d1 - d0) / 2, hz: (s1 - s0) / 2, yaw: 0, y0: FLOOR + y0, y1: FLOOR + y1 }); } };
     const along = (d0: number, d1: number, s: number, y0 = -0.3, y1: number = H.h) => wall(d0, s - T, d1, s + T, y0, y1), across = (s0: number, s1: number, d: number, y0 = -0.3, y1: number = H.h) => wall(d - T, s0, d + T, s1, y0, y1);

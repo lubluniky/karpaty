@@ -5,7 +5,7 @@ import numpy as np, bpy, bmesh
 from mathutils import Vector, Matrix, noise
 from kit import bl, scans
 import signs
-OUT = "assets/world/places"; T, W = scans.SETS["train"], scans.SETS["world"]; IDS = {**{n: len(T) + i for i, n in enumerate(W)}, **{n: i for i, n in enumerate(T)}}
+OUT = "assets/world/places"; T, W, D = (scans.SETS[k] for k in ("train", "world", "deep"))
 R = random.Random(333); META = {}
 def start(name, anchor):
     global R; bl.reset(); R = random.Random(name); META.clear(); META.update(id=name, anchor=anchor, flat=[], clear=[], floors=[], walls=[], doors=[], items=[], stands=[], rooms=[], lamps=[], glass=0)
@@ -104,7 +104,7 @@ def export(name, lm=1024, samples=192, gain=(1., 1., 1.), light=True, pads=(2, 1
     from PIL import Image; os.makedirs(OUT, exist_ok=True); ms = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("tmp.")]; G = {}
     for o in ms:
         k = "glow" if o.name.startswith("glow") else None; ly = str(o.data.materials[0].get("layer", "")) if len(o.data.materials) else ""
-        if not k: k = "text" if ly == "text" else "train" if ly in T else "world" if ly in W else "glass" if ly == "glass" else None
+        if not k: k = "text" if ly == "text" else "train" if ly in T else "world" if ly in W else "deep" if ly in D else "glass" if ly == "glass" else None
         if not k: raise SystemExit(f"{o.name}: слой {ly}?")
         if k != "glow" and not o.data.uv_layers.get("UV0"): bl.boxuv(o)
         if not o.data.color_attributes.get("tint"): bl.paint(o, var=0)
@@ -129,8 +129,8 @@ def export(name, lm=1024, samples=192, gain=(1., 1., 1.), light=True, pads=(2, 1
     one = {k: bpy.data.materials.new(k) for k in ("surf", "text", "glow", "glass")}
     for o in obs:
         me = o.data
-        if o.name in ("train", "world"):
-            ly = np.array([IDS[m["layer"]] - (len(T) if o.name == "world" else 0) for m in me.materials]); mi = np.empty(len(me.polygons), int); me.polygons.foreach_get("material_index", mi); al = np.repeat(ly[mi], 3) / 255.
+        if o.name in ("train", "world", "deep"):
+            ly = np.array([scans.SETS[o.name].index(m["layer"]) for m in me.materials]); mi = np.empty(len(me.polygons), int); me.polygons.foreach_get("material_index", mi); al = np.repeat(ly[mi], 3) / 255.
         else: al = np.zeros(len(me.loops))
         c = np.empty(len(me.loops) * 4, np.float32); me.color_attributes["tint"].data.foreach_get("color", c); c = c.reshape(-1, 4); c[:, 3] = al; b = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER"); b.data.foreach_set("color", c.ravel()); me.color_attributes.remove(me.color_attributes["tint"]); me.color_attributes.active_color = me.color_attributes["Color"]; me.color_attributes.render_color_index = 0; me.materials.clear(); me.materials.append(one[o.name if o.name in one else "surf"])
     bpy.ops.object.select_all(action="DESELECT"); [o.select_set(True) for o in obs]; t = f"{scans.TMP}/{name}-raw.glb"; os.makedirs(scans.TMP, exist_ok=True)
