@@ -18,6 +18,8 @@ const NEAR: Record<string, string> = { run: 'walk', gallop: 'run', crawl: 'gallo
 const tool = (n: string, item: string | null): string => (item === 'saw' && n === 'pull' ? 'saw' : item === 'wood' && n === 'walk' ? 'carry' : n);
 /** С какой скоростью, м/с, снят шаг, если в json модели не сказано. */
 const PACE: Record<string, number> = { walk: 1.4, run: 4.2, gallop: 6.5, crawl: 1.2, carry: 1.2, flee: 5 };
+/** Что остаётся голове: глаза берут свою долю, но не больше удобного им угла. Иначе на игрока сбоку смотрят искоса. */
+const rest = (a: number, part: number, most: number): number => a - Math.max(-most, Math.min(most, a * part));
 const FADE = 0.18, q = new Quaternion(), v = new Vector3(), UP = new Vector3(0, 1, 0), RIGHT = new Vector3(1, 0, 0);
 
 /** Облики: файлы вид-1, вид-2… с "share" в json. В них только сетка, остальное общее с основной моделью. */
@@ -214,7 +216,7 @@ export class Actor implements MonsterView, PartnerView {
   };
   private turn(dt: number): void {
     const h = this.head, calm = this.pose?.calm, eyes = this.pose?.eyes; if (!h || (!this.hasGaze && Math.abs(this.yaw) + Math.abs(this.pitch - this.tilt) < 1e-3 && this.tilt === 0)) return; let y = 0, p = this.tilt;
-    if (this.hasGaze) { v.copy(this.gaze); v.y -= this.tall; const m = calm ? 1.05 : this.words ? 1.75 : 1.35; y = Math.max(-m, Math.min(m, Math.atan2(v.x, v.z))); p = Math.max(-0.7, Math.min(0.7, Math.atan2(v.y, Math.hypot(v.x, v.z)))); if (calm && this.sight()) { y = Math.max(-m, Math.min(m, v.x)) * (1 - (eyes ?? 0)); p = Math.max(-0.7, Math.min(0.7, v.y)) * (1 - (eyes ?? 0)); } }
+    if (this.hasGaze) { v.copy(this.gaze); v.y -= this.tall; const m = calm ? 1.05 : this.words ? 1.75 : 1.35; y = Math.max(-m, Math.min(m, Math.atan2(v.x, v.z))); p = Math.max(-0.7, Math.min(0.7, Math.atan2(v.y, Math.hypot(v.x, v.z)))); if (calm && this.sight()) { y = Math.max(-m, Math.min(m, rest(v.x, eyes ?? 0, 0.4))); p = Math.max(-0.7, Math.min(0.7, rest(v.y, eyes ?? 0, 0.25))); } }
     const k = 1 - Math.exp(-dt * (this.words && this.hasGaze && !calm ? 11 : 3.2)); this.yaw += (y - this.yaw) * k; this.pitch += (p - this.pitch) * k; let own = this.yaw;
     // У кого поворот головы — событие, у того он рывком и всем верхом: 40° берут шея и голова, остальное грудь, иначе на шее скрутка.
     if (this.words) { const c = this.bones.get('chest'), n = this.bones.get('neck'), far = Math.sign(own) * Math.max(0, Math.abs(own) - 0.7); if (c) { c.quaternion.premultiply(q.setFromAxisAngle(UP, far)); own -= far; } if (n) { n.quaternion.premultiply(q.setFromAxisAngle(UP, own * 0.4)); own *= 0.6; } }
