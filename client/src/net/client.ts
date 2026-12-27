@@ -21,6 +21,19 @@ const store = {
   set(hero: number, v: string): void { try { localStorage.setItem(KEY + hero, v); } catch { /* частное окно */ } },
 };
 
+/** Сборка этой страницы: ставит tools/pack.mjs, в разработке пусто. */
+const BUILD = typeof document === 'undefined' ? '' : document.querySelector<HTMLMetaElement>('meta[name=build]')?.content ?? '';
+/** На хосте другая сборка: взять новую страницу. Один раз из каждой старой, иначе при застрявшем кэше выйдет круг. */
+function reloaded(): boolean {
+  if (!BUILD) return false;
+  try {
+    if (sessionStorage.getItem('karpaty.reload') === BUILD) return false;
+    sessionStorage.setItem('karpaty.reload', BUILD);
+  } catch { return false; }
+  location.reload();
+  return true;
+}
+
 export class NetClient implements Net {
   readonly state: ReplicatedState = {
     link: 'connecting', reason: '', me: 0, led: false, chapter: 0, entities: new Map(), objects: new Map(), world: P.newWorld(), train: P.newTrain(), frames: [newPose(), newPose(), newPose(), newPose()], self: P.newSelf(),
@@ -59,7 +72,7 @@ export class NetClient implements Net {
 
   /** Без адреса — тот же хост, что отдал страницу. */
   constructor(url?: string) {
-    this.url = url ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+    this.url = url ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${BUILD && `?build=${BUILD}`}`;
     if (typeof document !== 'undefined') {
       const wake = () => { if (document.visibilityState === 'visible') this.wake(); };
       document.addEventListener('visibilitychange', wake);
@@ -130,6 +143,7 @@ export class NetClient implements Net {
       if (this.state.link === 'refused') return;
       // Этого же героя открыли в другом месте: не отбирать его обратно по кругу.
       if (e.reason === 'replaced') { this.wanted = false; this.link('refused', 'replaced'); return; }
+      if (e.reason === 'build') { this.wanted = false; this.link('refused', reloaded() ? 'reload' : 'build'); return; }
       this.again();
     };
   }
@@ -240,7 +254,7 @@ export class NetClient implements Net {
         case P.STag.Refuse: {
           const m = P.readRefuse(r, P.newRefuse());
           this.wanted = false;
-          this.link('refused', m.reason);
+          this.link('refused', m.reason === 'version' && reloaded() ? 'reload' : m.reason);
           break;
         }
         default: throw new RangeError(`метка ${tag}`);
