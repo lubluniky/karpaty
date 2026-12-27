@@ -6,7 +6,8 @@ import { el, Flag, Txt } from './dom.ts';
 import { onLang, t } from './i18n.ts';
 import { DOWN } from './gate.ts';
 import { half } from './ticket.ts';
-import { chief, nameOf } from './goal.ts';
+import { chief } from './goal.ts';
+import { nameOf } from './who.ts';
 
 const SITS = 16, TICKET = 32, LINES = 4; // биты героя: data/STATE.md
 const HALF = ['ticket_left', 'ticket_right'];
