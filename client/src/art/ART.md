@@ -36,11 +36,17 @@
 
 | Кто | Файлы |
 | --- | --- |
-| лид | `client/src/art/{index,types,surface,actor,assets}.ts`, `assets/models/src/kit/`, `assets/textures/`, предметы |
-| loco | `client/src/art/fx/`, `assets/models/src/loco/`, `assets/models/loco*` |
+| лид | `client/src/art/{index,types,surface,actor,assets}.ts`, `assets/models/src/kit/`, `assets/textures/` |
+| loco | `client/src/art/fx/`, `assets/models/src/loco/`, `assets/models/loco-cab*`: кабина изнутри, топка, пар |
+| locoext | `assets/models/src/locoext/`, `assets/models/loco-ext*`: паровоз снаружи, ходовая |
 | wagon | `assets/models/src/wagon/`, `assets/models/wagon*` |
-| people | `assets/models/src/people/`, `assets/models/{hands,partner,faceless}*` |
+| people | `assets/models/src/hands/`, `assets/models/hands*`: силуэт с фонарём, потом руки |
+| faceless | `assets/models/src/people/{rig,moves}.py`, `assets/models/src/faceless/`, `assets/models/faceless*` |
+| partner | `assets/models/src/partner/`, `assets/models/partner*` |
+| props | `assets/models/src/props/`, `assets/models/props/` |
 | audio | `client/src/audio/`, `assets/audio/` |
+
+**Скелет людей один** (`people/rig.py`, хозяин faceless): `root, hips, spine, chest, neck, head, clavicle_l/r, upperarm_l/r, forearm_l/r, hand_l/r, fingers_l/r, thumb_l/r, thigh_l/r, calf_l/r, foot_l/r, toe_l/r` плюс свои кости одежды (`coat_*`, `hair_*`). Покой — поза A, оси костей совпадают с осями мира (как в `kit/anim.py`), рост 1,75. Клипы из `people/moves.py` подходят всем. У рук от первого лица свой скелет с полными пальцами.
 
 Потолки: руки с предметом до 12 тыс. треугольников, напарник до 12 тыс., монстр до 8 тыс. с упрощением вдали, вагон изнутри до 40 тыс. и 10 вызовов, кабина до 30 тыс. и 8 вызовов.
 
@@ -49,8 +55,10 @@
 ## Как работаем
 
 - Своя копия: `git -C ~/ensemble-work/karpaty worktree add ~/ensemble-work/karpaty.wt.noindex/montage-<имя> -b montage/<имя> montage/lead`. Коммить мелко, лид сливает.
-- Всё тяжёлое на сервере: `builder run --cpu 2..4`, долгая машина не больше 2 ядер и сразу `builder rm`. Правка туда `builder push`, картинки назад `builder pull`. На Mini пакеты не ставим и не рендерим.
-- Черновой просмотр: Cycles на процессоре, 640 точек, 16–32 луча с шумоподавлением. Видеокарта RTX PRO 6000 (OptiX) — у лида: сцена готова к запеканию или к чистовому кадру, пиши мне, пущу.
+- **Набор ставить не надо**, он общий: `. assets/models/src/kit/on` (bpy 5.0.1, three, gltfpack, ktx, сканы в кэше).
+  - Рендер и запекание — на видеокарте, она общая и быстрая: `assets/models/src/kit/gpu <имя> 'python assets/models/src/…'`. Папка `out/` сама возвращается к тебе. Команды разных людей идут одновременно; не жди очереди, но и не бросай там зависшее.
+  - Лепка, экспорт, сжатие, снимки glb — на сервере: `builder run --as montage-<имя> --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 4 --mem 8 --collect out -- '. assets/models/src/kit/on; …'`. Свою `builder up` не держим.
+  - На Mini пакеты не ставим и не рендерим.
 - **Смотри на каждый кадр глазами** и сравнивай с фотографией такого же места. Правь, пока не поверишь, что это снято камерой. «Скрипт отработал» не результат.
 - Кадры на проверку — `~/ensemble-work/karpaty.shots/<имя>/`, не в репозиторий.
 - На доску пиши сам: `vb say claim|finding|done "…" --as montage-<имя>`. Можно с юмором.
