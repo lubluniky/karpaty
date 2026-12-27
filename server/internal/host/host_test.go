@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,6 +16,8 @@ import (
 	"karpaty/internal/wsc"
 )
 
+var theDoor *Server // of the last start
+
 func start(t *testing.T, save string, monsters int) (addr string, stop func()) {
 	t.Helper()
 	g, err := game.New(fstest.MapFS{}, &game.Demo{Monsters: monsters}, 1, save)
@@ -26,7 +27,8 @@ func start(t *testing.T, save string, monsters int) (addr string, stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- g.Run(ctx) }()
-	s := httptest.NewServer(&Server{Game: g, Files: fstest.MapFS{"index.html": {Data: []byte("жар")}}})
+	theDoor = &Server{Game: g, Files: fstest.MapFS{"index.html": {Data: []byte("жар")}}}
+	s := httptest.NewServer(theDoor)
 	return s.Listener.Addr().String(), func() {
 		cancel()
 		if err := <-done; err != nil {
@@ -45,7 +47,8 @@ func dial(t *testing.T, addr, token, name string, hero uint8) *wsc.Bot {
 }
 func until(t *testing.T, what string, b *wsc.Bot, f func() bool) {
 	t.Helper()
-	for range 300 {
+	// Generous: a busy machine is not a broken game, and what has come ends the wait at once.
+	for end := time.Now().Add(40 * time.Second); time.Now().Before(end); {
 		b.Mu.Lock()
 		ok := f()
 		b.Mu.Unlock()
@@ -113,15 +116,15 @@ func TestComesBack(t *testing.T) {
 }
 
 func TestStrangers(t *testing.T) {
-	for a, want := range map[string]bool{"192.168.1.5": true, "10.0.0.2": true, "172.16.3.1": true, "127.0.0.1": true, "169.254.1.1": true, "100.64.1.2": false, "8.8.8.8": false, "::ffff:192.168.0.1": true} {
-		if home(netip.MustParseAddr(a)) != want {
-			t.Errorf("home(%s) is not %v", a, want)
+	d := &Server{Name: func() string { return "air.tail1.ts.net" }}
+	for h, want := range map[string]bool{"air.tail1.ts.net:7777": true, "AIR.tail1.ts.net.": true, "other.tail1.ts.net": false, "air.tail1.ts.net.evil.example": false, "localhost:5188": true, "127.0.0.1:7777": true, "[::1]:7777": true,
+		"192.168.1.5:7777": false, "air.local:7777": false, "100.64.1.2:7777": false, "evil.example": false, "": false} {
+		if d.ours(h) != want {
+			t.Errorf("ours(%s) is not %v", h, want)
 		}
 	}
-	for h, want := range map[string]bool{"192.168.1.5:7777": true, "air.local:7777": true, "localhost": true, "evil.example": false, "8.8.8.8:7777": false, "evil.local.example:80": false} {
-		if asked(h) != want {
-			t.Errorf("asked(%s) is not %v", h, want)
-		}
+	if (&Server{Name: func() string { return "" }}).ours("") {
+		t.Error("no name let an empty one in")
 	}
 	addr, stop := start(t, "", 0)
 	defer stop()
@@ -138,6 +141,11 @@ func TestStrangers(t *testing.T) {
 	}
 	if b, _ := io.ReadAll(r.Body); string(b) != "жар" || !strings.HasPrefix(r.Header.Get("Content-Type"), "text/html") {
 		t.Errorf("%q %v", b, r.Header)
+	}
+	q, _ = http.NewRequest("GET", "http://"+addr+"/", nil)
+	q.Header.Set("Tailscale-Funnel-Request", "?1")
+	if r, err := http.DefaultClient.Do(q); err != nil || r.StatusCode != 403 {
+		t.Errorf("the internet got in through a funnel: %v %v", r, err)
 	}
 	if r, _ := http.Get("http://" + addr + "/../../etc/passwd"); r.StatusCode != 404 {
 		t.Errorf("a way out of the files: %d", r.StatusCode)
