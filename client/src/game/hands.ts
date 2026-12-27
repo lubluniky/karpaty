@@ -1,6 +1,6 @@
 /** Руки: отставание от взгляда, шаг, дыхание, смена предмета. Свой угол 50° и глубину даёт движок (engine.hold), координаты — в осях камеры. */
 import { SAWING } from './bench.ts';
-import { Object3D, Quaternion, Vector3, type Mesh, type MeshStandardMaterial } from 'three';
+import { Matrix4, Object3D, Quaternion, Vector3, type Mesh, type MeshStandardMaterial } from 'three';
 import type { Engine } from '../engine/types.ts';
 import { Anim } from '../net/proto.gen.ts';
 import type { Art, HandsView } from './art.ts';
@@ -17,10 +17,10 @@ const TUCK = 0.12, RISE = 0.095, SWAP = 0.2, TAKEN = 0.16 /* за столько
 /** Клип сам уводит руку под кадр: опускать её ещё раз незачем. */
 const SUNK = new Set<number>([Anim.pull, Anim.gather, Anim.stoke]);
 /** Насколько опустить руку, чтобы вещь ушла из кадра вся, доля полного хода. Меньше путь — спокойнее рука. Замерено по вершинам на iPad и телефоне. */
-const DEEP: Record<string, number> = { axe: 0.6, flashlight: 0.35, ticket_left: 0.3, ticket_right: 0.3, wood: 0.25, bandage: 0.2, saw: 0.7, hammer: 0.7, lantern: 0.5, crowbar: 0.65, tin: 0.25, flare: 0.4, coal: 0.3 }, deep = (item: string | null | undefined): number => (item ? DEEP[item] ?? 1 : 0.6);
+const DEEP: Record<string, number> = { axe: 0.6, flashlight: 0.4, ticket_left: 0.3, ticket_right: 0.3, wood: 0.25, bandage: 0.2, saw: 0.7, hammer: 0.7, lantern: 0.5, crowbar: 0.65, tin: 0.25, flare: 0.4, coal: 0.3 }, deep = (item: string | null | undefined): number => (item ? DEEP[item] ?? 1 : 0.6);
 /** Место вещи в покое, м в осях камеры: iPad x, y, телефон x, y. Подобрано по снимкам tools/qa/hands.mjs: вещь видна, кнопки свободны, середина экрана пустая. */
 const SEAT: Record<string, readonly number[]> = {
-  axe: [0, -0.045, -0.03, -0.04], flashlight: [0, 0, -0.08, 0], ticket_left: [-0.04, 0, -0.06, 0], ticket_right: [0.03, 0, 0.04, 0], wood: [-0.03, 0.03, 0, 0.03], bandage: [-0.05, 0.03, -0.08, 0.03],
+  axe: [0, -0.045, -0.03, -0.04], flashlight: [0.08, 0.02, -0.03, 0.02], ticket_left: [-0.04, 0, -0.06, 0], ticket_right: [0.03, 0, 0.04, 0], wood: [-0.03, 0.03, 0, 0.03], bandage: [-0.05, 0.03, -0.08, 0.03],
   saw: [0.03, 0.01, 0.04, 0.01], lantern: [0, 0.06, -0.08, 0.06], tin: [-0.05, 0.02, -0.09, 0.02], flare: [-0.05, -0.03, -0.06, -0.05], crowbar: [-0.06, 0, -0.03, 0],
 }, NONE = [0, 0, 0, 0] as const;
 
@@ -38,7 +38,16 @@ export const paper = (o: Object3D): void => {
 };
 
 type Jacket = 'mustard' | 'navy';
+/** Пила у ели, оси рук (клип saw_chop): куда смотрит полотно и какой точкой зубьев оно лежит на стволе. */
+const EDGE = new Vector3(-0.1, 0, -0.995).normalize(), BLADE = new Quaternion().setFromUnitVectors(new Vector3(0, 0, -1), EDGE), TEETH = new Vector3(0.034, -0.383, -1.11);
+/** Строго поперёк ствола полотно видно ребром, а кисть его закрывает. Поэтому за пропилом идём наполовину и разворачиваем полотно плоскостью к глазам. */
+const LAY = 0.5, SHOW = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 0.35).multiply(new Quaternion().setFromAxisAngle(EDGE, 0.5));
+/** Удар: после касания (t = 0) топор отскакивает и гаснет; мимо — рука проносит его дальше и ниже. м, м, рад. */
+const HIT = 0.27, bounce = (t: number): number => (t < 0 || t > 0.3 ? 0 : Math.min(1, t / 0.035) * Math.exp(-t * 11) * (1 - t / 0.3)), carry = (t: number): number => (t < 0 || t > 0.35 ? 0 : Math.sin(Math.PI * Math.sqrt(t / 0.35)) ** 2);
 export class Hands {
+  /** Пропил на ели: куда идёт полотно, в осях мира. null — пилят не её. */ along: Vector3 | null = null; private lay = 0; private readonly rest = new Quaternion(); private readonly tilt = new Quaternion(); private readonly axis = new Vector3(); private readonly side = new Vector3(); private readonly basis = new Matrix4(); private readonly teeth = new Vector3(); /** Пропил в осях камеры: отпустил пилу — рука уходит от него плавно. */ private readonly mark = new Vector3(); private readonly way = new Vector3();
+  /** Сколько прошло с начала удара и с касания, с. */ private blow = -1; private since = -1; private past = 0;
+  /** Свой удар пришёлся. Ответ сервера бывает и раньше касания, и позже: отдача ждёт касания, взмах идёт своим чередом. */ struck(): void { if (this.blow >= 0 && this.since < 0) this.since = 0; }
   /** Куда тянется рука: точка от глаз, в осях мира. null — руке хватает своего места. */ grab: Vector3 | null = null; private readonly to = new Vector3(); private gx = 0; private gy = 0; private gz = 0; /** До цели не дотянуться: руку не показываем. */ private miss = false; private readonly mid = new Vector3();
   /** Инструмент на время работы: пила у верстака, молоток у окна. Топор в это время убран. */ job: 'saw' | 'hammer' | null = null;
   /** Кнопки слева: вещь к ним не двигаем. */ lefty = false;
@@ -86,7 +95,7 @@ export class Hands {
     const over = this.until > 0 && (this.until -= dt) <= 0;
     const sunk = calm && this.until <= 0 && SUNK.has(this.anim & 255) && this.shown !== this.item; this.rush = this.tuck > 0 ? this.rush : false;
     if (seq !== this.anim && !(calm && this.until > 0)) {
-      this.rush = !calm;
+      this.rush = !calm; if (a === Anim.attack || (a === Anim.chop && !saw)) { this.blow = 0; this.since = -1; } else if (!calm) this.blow = -1;
       this.anim = seq; this.until = plank ? SAWING : ONCE[saw ? Anim.chop : a] ?? 0; const log = a === Anim.stoke && this.item !== 'wood', bare = log || (BARE.has(a) && !!this.item && !(saw || a === Anim.stoke));
       this.start(saw ? Anim.chop : a === Anim.crouch ? Anim.walk : a, log ? 'wood' : plank ? 'saw' : a === Anim.build && this.job === 'hammer' ? 'hammer' : bare ? null : this.item, h.rung || h.speed, sunk);
     } else if (over && this.hand !== this.item) { this.rush = false; this.start(-1, this.item, 0, sunk); }
@@ -105,6 +114,22 @@ export class Hands {
     const s = eyes.sway, p = eyes.phase; this.run += ((h.speed > 4.4 ? 1 : 0) - this.run) * ease(6, dt);
     this.rig.position.set(this.gx + low * (this.lefty ? Math.max(0, seat[k]!) : seat[k]!) + Math.sin(p) * 0.011 * s + eyes.lagYaw * 0.12, this.gy + low * seat[k + 1]! - Math.abs(Math.cos(p)) * 0.014 * s - this.down * 0.42 - h.thud * 0.05 + Math.sin(this.engine.time * 1.7) * 0.003, 0.01 * s + this.gz);
     this.rig.rotation.set(-eyes.lagPitch * 0.8 - this.down * 0.5 - this.run * 0.07, -eyes.lagYaw * 0.9, clamp(eyes.lagYaw * 0.7, -0.08, 0.08) + this.run * 0.08);
+    if (this.blow >= 0) {
+      this.blow += dt; if (this.since >= 0 && this.blow > HIT) this.since += dt; if (this.blow > 0.66) this.blow = -1;
+      const k = this.since > 0 ? bounce(this.since) : 0, m = this.past += ((this.since < 0 ? carry(this.blow - HIT - 0.02) : 0) - this.past) * ease(this.since < 0 ? 60 : 30, dt);
+      this.rig.position.x -= m * 0.05; this.rig.position.y += k * 0.035 - m * 0.02; this.rig.position.z += k * 0.07; this.rig.rotation.x += k * 0.16 - m * 0.05; this.rig.rotation.z += m * 0.1;
+    } else this.past = 0;
+    { const on = saw && !!this.along && !!this.grab; if (fresh) this.lay = on ? 1 : 0; else if (!hide && !swap) this.lay += ((on ? 1 : 0) - this.lay) * ease(on ? 14 : 6, dt); this.place(on); } // за кадром ставим сразу, на виду ведём плавно
+  }
+  /** Полотно лежит на стволе: зубья на луче взгляда к пропилу. */
+  private place(on: boolean): void {
+    if (this.lay < 0.003) { this.lay = 0; return; }
+    const c = this.engine.camera, t = this.mark, inv = c.getWorldQuaternion(turn).invert();
+    if (on) { t.copy(this.grab!).applyQuaternion(inv); t.z = Math.min(t.z, -0.3); this.way.copy(this.along!).applyQuaternion(inv); if (this.way.z > 0) this.way.negate(); }
+    const z = this.axis.copy(this.way).negate(), x = this.side.set(0, 1, 0).applyQuaternion(inv).cross(z).normalize(), y = this.teeth.crossVectors(z, x);
+    this.rest.setFromRotationMatrix(this.basis.makeBasis(x, y, z)).multiply(this.tilt.copy(BLADE).invert()); this.tilt.identity().slerp(this.rest, LAY).multiply(SHOW); this.rest.identity().slerp(this.tilt, this.lay);
+    const d = clamp(-t.z, 0.85, 1.4), q = d * TAN / Math.tan(c.fov * Math.PI / 360) / -t.z, p = this.teeth.copy(TEETH).applyQuaternion(this.rest), r = this.rig, k = this.lay;
+    r.position.x += (t.x * q - p.x - this.gx) * k; r.position.y += (t.y * q - p.y - this.gy) * k; r.position.z += (-d - p.z - this.gz) * k; r.quaternion.premultiply(this.rest);
   }
   dispose(): void { this.engine.drop(this.rig); this.view.dispose(); }
 }
