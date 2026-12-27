@@ -16,7 +16,7 @@ free(){ [ -z "$S" ] || rm -rf "$S"; S=; }
 card(){ # папка места живёт на машине постоянно, rsync досылает разницу
   local f="$HOME/.config/builder/gpu/$1.conf" r=0 d; local s=(ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=10 -F "$f" "$1")
   slot "$1" 3 || return 9; d=/root/ci/t$N
-  git ls-files | grep -vE '(^|/)\.env|\.(pem|key|p12)$|^assets/personal/|^assets/models/src/' > "$T/files"
+  git ls-files | grep -vE '(^|/)\.env|\.(pem|key|p12)$|^data/personal|^assets/personal/|^assets/models/src/' > "$T/files" # личное на карту не едет никогда, даже заглушка
   "${s[@]}" "mkdir -p $d; [ -e $d/package.json ] || cp -r /root/ci/t1/. $d/ 2>/dev/null || cp -r /root/shots/w/forge-2/. $d/ 2>/dev/null || true
     cd $d; rm -rf node_modules dist out; cat > ../t$N.files; find . -type f | sed 's|^\./||' | sort > ../t$N.have; sort ../t$N.files | comm -13 - ../t$N.have | tr '\n' '\0' | xargs -0r rm -f" < "$T/files" || { free; return 9; }
   rsync -rlpc --files-from="$T/files" -e "ssh -o BatchMode=yes -o ConnectTimeout=8 -F '$f'" ./ "$1:$d/" || { free; return 9; }
