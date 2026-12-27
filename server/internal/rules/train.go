@@ -229,6 +229,9 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 			return
 		}
 		e.State ^= buildOpen
+		if e.State&buildOpen != 0 {
+			r.opened(e)
+		}
 		r.emit(ev{what: proto.WhatDoor, src: p.ID, dst: e.ID, at: e, n: int(e.State & buildOpen)})
 	case r.d.window:
 		if c := r.d.bd(r.d.shutter).recipe; fixed(e).Boards == 0 && c != nil {
@@ -524,7 +527,8 @@ func (r *Rules) publish() {
 	t := &r.g.Train
 	pc := func(v float32) uint8 { return uint8(clamp(v, 0, 100) + 0.5) }
 	t.S, t.V = e.S, e.V
-	t.Fire, t.Water, t.Pressure, t.Throttle, t.Brake = pc(e.Fire), pc(e.Water), pc(e.Pressure), pc(e.Throttle), pc(e.Brake)
+	t.Fire, t.Water, t.Pressure, t.Throttle, t.Brake = pc(e.Fire), pc(e.Water), uint8(clamp(e.Pressure, 0, 100)), pc(e.Throttle), pc(e.Brake)
+	// Not rounded up: 45 on the gauge has to be enough for the throttle.
 	t.Flags = 0
 	flag := func(on bool, bit uint8) {
 		if on {

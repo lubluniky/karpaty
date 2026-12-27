@@ -193,12 +193,13 @@ def uv1(obs, S, pad=3, density=None):
         key = np.unique(np.hstack([lv[:, None], np.round(uv * 1e5).astype(np.int64)]), axis=0, return_inverse=True)[1].ravel(); n = key.max() + 1; F_ = key[f]; e = np.vstack([F_[:, :2], F_[:, 1:]]); _, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)), False); isl = lab[F_[:, 0]]
         a3 = np.linalg.norm(np.cross(co[lv[f[:, 1]]] - co[lv[f[:, 0]]], co[lv[f[:, 2]]] - co[lv[f[:, 0]]]), axis=1) / 2; d1, d2 = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]; a2 = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / 2; m = lab.max() + 1; k = np.sqrt(np.bincount(isl, a3, m) / np.maximum(np.bincount(isl, a2, m), 1e-14)) * (density(o) if density else 1.); u = np.zeros((n, 2)); u[key] = uv; u *= k[lab][:, None]; tot += float((a3).sum()) * (density(o) if density else 1.) ** 2; P.append((o, key, u.astype(np.float32), F_.astype(np.uint32)))
     d = S * (.72 / max(tot, 1e-6)) ** .5; best = None
-    for _ in range(14):
+    for _ in range(40):      # мелочь (заклёпки, гайки) ест место отступами: сначала ужимаем быстро, потом точно
         A = xatlas.Atlas()
         for o, key, u, F_ in P: A.add_uv_mesh(u, F_)
         c, p = xatlas.ChartOptions(), xatlas.PackOptions(); p.padding = pad; p.resolution = S; p.texels_per_unit = d; p.bilinear = True; p.rotate_charts = True; A.generate(c, p)
         if A.atlas_count == 1 and max(A.width, A.height) <= S: best = A; break
-        d *= .95
+        d *= .95 if A.atlas_count < 3 else .8
+    if not best: raise SystemExit(f"карта света {S}: кусков слишком много, не лезет")
     A = best; log(f"карта света {S}: {d / 100:.2f} пикс/см, занято {A.utilization * 100:.0f}%")
     for i, (o, key, u, F_) in enumerate(P): m, ix, uv = A[i]; a = np.asarray(uv)[np.asarray(ix).reshape(-1)] * np.array([A.width, A.height]) / S; a[:, 1] = 1 - a[:, 1]; o.data.uv_layers["UV1"].data.foreach_set("uv", a.astype(np.float32).ravel())
 def bake(obs, S, samples=256, margin=6, bounces=6):

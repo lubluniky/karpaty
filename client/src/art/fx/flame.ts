@@ -6,6 +6,7 @@
 import {
   BufferAttribute, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, ShaderMaterial, Sphere, Vector3,
 } from 'three';
+import { shared } from '../../engine/shared.ts';
 import { noise3 } from './noise.ts';
 
 const STRIDE = 12;
@@ -15,24 +16,25 @@ const vert = /* glsl */ `
 attribute vec4 f0; // xyz низ огня, w высота
 attribute vec4 f1; // радиус в долях высоты, жар, зерно, частота языков
 attribute vec4 f2; // ветер xz, болтанка, прозрачность
+uniform vec3 uShift; // насколько уехал ноль сцены с тех пор, как огни записаны
 varying vec3 vW;
 flat varying vec4 vA, vB, vC;
 void main() {
-  vA = f0; vB = f1; vC = f2;
+  vec3 base = f0.xyz + uShift; vA = vec4(base, f0.w); vB = f1; vC = f2;
   float Rm = f1.x * 1.3 + 0.10 + length(f2.xy);
-  vec3 c = vec3(0.0, 0.52, 0.0), view = cameraPosition - (f0.xyz + c * f0.w);
+  vec3 c = vec3(0.0, 0.52, 0.0), view = cameraPosition - (base + c * f0.w);
   float dist = length(view); view /= dist;
   vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), view + vec3(1e-4, 0.0, 0.0))), up = cross(view, right);
   float ce = max(up.y, 0.0), se = abs(view.y);
   float ext = 0.56 * ce + Rm * se;
   // низ уже, верх чуть шире: пустых пикселей по углам меньше
   vec2 q = position.xy;
-  vec3 w = f0.xyz + (c + right * q.x * Rm + up * q.y * ext) * f0.w;
+  vec3 w = base + (c + right * q.x * Rm + up * q.y * ext) * f0.w;
   vW = w;
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
   // глубина — от оси огня с запасом к камере: передние поленья закрывают пламя, задние им накрыты, земля не режет
   float ay = clamp(0.52 + q.y * ext / max(ce, 0.35), 0.0, 1.0);
-  vec3 dp = f0.xyz + vec3(0.0, ay * f0.w, 0.0) + view * f1.x * f0.w * 0.55;
+  vec3 dp = base + vec3(0.0, ay * f0.w, 0.0) + view * f1.x * f0.w * 0.55;
   vec4 dc = projectionMatrix * viewMatrix * vec4(dp, 1.0);
   gl_Position.z = dc.z / dc.w * gl_Position.w;
   if (f1.y <= 0.001) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -91,7 +93,7 @@ void main() {
 export class Flames {
   readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   readonly data = new Float32Array(MAX_FLAMES * STRIDE);
-  private buf: InstancedInterleavedBuffer;
+  private buf: InstancedInterleavedBuffer; private readonly at = new Vector3();
   constructor(steps: number) {
     const g = new InstancedBufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
@@ -101,13 +103,14 @@ export class Flames {
     g.boundingSphere = new Sphere(new Vector3(), 1e6); g.instanceCount = 0;
     const m = new ShaderMaterial({
       vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false, premultipliedAlpha: true, toneMapped: false,
-      defines: { STEPS: steps }, uniforms: { uNoise: { value: noise3() }, uTime: { value: 0 } },
+      defines: { STEPS: steps }, uniforms: { uNoise: { value: noise3() }, uTime: { value: 0 }, uShift: { value: new Vector3() } },
     });
     this.mesh = new Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; this.mesh.name = 'fx-flames';
+    this.mesh.onBeforeRender = () => { (m.uniforms.uShift!.value as Vector3).copy(this.at).sub(shared.uOrigin.value); m.uniformsNeedUpdate = true; };
   }
   set steps(n: number) { const m = this.mesh.material; if (m.defines.STEPS !== n) { m.defines.STEPS = n; m.needsUpdate = true; } }
   commit(count: number, time: number): void {
     this.mesh.geometry.instanceCount = count; this.mesh.visible = count > 0;
-    this.buf.needsUpdate = true; this.mesh.material.uniforms.uTime!.value = time;
+    this.buf.needsUpdate = true; this.at.copy(shared.uOrigin.value); this.mesh.material.uniforms.uTime!.value = time;
   }
 }

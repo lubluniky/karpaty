@@ -1,0 +1,57 @@
+/** Всё, что закрывает игру само: загрузка, обрыв связи, отказ, поворот телефона, оба упали. */
+import type { Net } from '../net/types.ts';
+import { el, Flag, Num, svg, Txt } from './dom.ts';
+import { icon } from './icons.ts';
+import { onLang, t } from './i18n.ts';
+
+export const DOWN = 2; // state героя, server/internal/rules: heroDown
+const STOPS = 5, RULES = 6;
+export interface Gate { /** Игру сейчас не видно или она не слушает. */ readonly closed: boolean; start(): void; loading(part: number, key?: string): void; update(dt: number): void; dispose(): void }
+export function createGate(parent: Element, net: Net, progress: (p: number) => void, back: () => void): Gate {
+  // загрузка: чёрный экран, линия с пятью остановками и огонёк, который едет к следующей
+  const load = el('section', 'load', parent); load.hidden = true; load.dataset.ui = '';
+  const name = new Txt(el('h2', '', load)), time = new Txt(el('span', 'load-time', load)), way = el('div', 'way', load), done = el('i', 'way-done', way), lamp = el('i', 'way-lamp', way), stops = Array.from({ length: STOPS }, () => new Flag(el('b', '', way), 'been'));
+  const what = new Txt(el('p', 'load-what', load)), rule = new Txt(el('p', 'load-rule', load)), again = el('button', 'go', load), againT = new Txt(el('span', '', again)); again.type = 'button'; again.hidden = true; again.onclick = () => location.reload();
+  const vWay = new Num(way, '--p', 0.004); void done; void lamp;
+  // связь: узкая полоса со шкалой приёмника, мир под ней замер
+  const link = el('section', 'link', parent); link.hidden = true; link.dataset.ui = ''; const box = el('div', 'link-box', link); box.append(svg(`<svg class="dial" viewBox="0 0 300 34" aria-hidden="true"><path d="${Array.from({ length: 31 }, (_, i) => `M${i * 10} ${i % 5 ? 22 : 13}V32`).join('')}"/><path class="needle" d="M0 4V34"/></svg>`));
+  const lT = new Txt(el('h2', '', box)), lP = new Txt(el('p', '', box)), lB = el('button', 'go', box), lBT = new Txt(el('span', '', lB)); lB.type = 'button';
+  // поворот: решает CSS, здесь только слова
+  const turn = el('section', 'turn', parent); turn.dataset.ui = ''; turn.append(icon('rotate')); const tT = new Txt(el('p', '', turn)), tall = matchMedia('(orientation:portrait) and (pointer:coarse) and (max-width:700px)');
+  // оба упали: темнеет, репродуктор объявляет конечную, потом снова 03:33
+  const end = el('section', 'end', parent); end.hidden = true; const eT = new Txt(el('h2', '', end)), eP = new Txt(el('p', '', end)), eC = new Txt(el('b', '', end)), fSay = new Flag(end, 'say'), fClock = new Flag(end, 'clock'), vEnd = new Num(end, 'opacity', 0.02);
+
+  let started = false, part = 0, key = '', wait = 0, lost = 0, seen = false, wipe = 0, hold = 0, ruleN = Math.floor(Math.random() * RULES), ruleT = 0, linkKey = '';
+  const failed = () => key === 'ui.loading.failed', here = () => net.state.link !== 'connecting' && net.state.entities.has(net.state.me);
+  const showLoad = () => {
+    const on = failed() || (started && net.state.link !== 'refused' && (part < 1 || (!seen && !here()))); if (load.hidden === on) load.hidden = !on; if (!on) { if (started && here()) seen = true; wait = 0; return; }
+    const c = Math.max(1, net.state.chapter || 1); name.set(t(`chapter.${c}`)); const tm = t(`chapter.${c}.time`); time.set(tm.startsWith('chapter.') ? '03:33' : tm); stops.forEach((s, i) => s.set(i < c - 1)); vWay.set((c - 1 + (failed() ? 0.4 : part)) / STOPS);
+    what.set(t(failed() ? key : part < 1 ? 'ui.loading.world' : wait > 8 ? 'ui.loading.nobody' : 'ui.loading.link')); rule.set(failed() ? '' : t(`ui.rule.${ruleN + 1}`)); againT.set(t('ui.reload')); if (again.hidden === failed()) again.hidden = !failed();
+  };
+  const showLink = () => {
+    const s = net.state, no = s.link === 'refused', on = no || (seen && lost > 0.8); if (link.hidden === on) link.hidden = !on; if (!on) return;
+    const why = no ? (['version', 'hero_taken', 'replaced'].includes(s.reason) ? s.reason : 'other') : lost > 15 ? 'long' : 'lost'; if (why === linkKey) return; linkKey = why;
+    link.className = no ? 'link no' : 'link'; lT.set(t(`ui.link.${why}`)); lP.set(t(`ui.link.${why}.more`)); lB.hidden = why === 'lost'; lBT.set(t(why === 'hero_taken' ? 'ui.link.swap' : why === 'replaced' ? 'ui.link.here' : 'ui.reload'));
+  };
+  lB.onclick = () => { if (linkKey === 'hero_taken') back(); location.reload(); };
+  const showEnd = (dt: number) => {
+    const s = net.state, me = s.entities.get(s.me); let all = seen && s.link === 'open' && !!me && (me.state & DOWN) !== 0;
+    if (all) for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me || !m.online) continue; const e = s.entities.get(m.id); if (e && (e.state & DOWN) === 0) { all = false; break; } }
+    if (all) { wipe = Math.min(1, wipe + dt / 3); hold = 2.6; } else if (hold > 0 && wipe > 0.5) { wipe = Math.min(1, wipe + dt * 3); hold -= dt; } else if (wipe > 0) wipe = Math.max(0, wipe - dt / 1.8); else return;
+    const on = wipe > 0; if (end.hidden === on) end.hidden = !on; vEnd.set(wipe * wipe * (3 - 2 * wipe)); fSay.set(all && wipe > 0.45); fClock.set(!all && hold > 0);
+  };
+  const words = () => { tT.set(t('ui.turn')); eT.set(t('ui.end')); eP.set(t('ui.end.more')); eC.set('03:33'); linkKey = ''; showLoad(); showLink(); };
+  words(); const offs = [onLang(words), net.on('link', () => { if (net.state.link === 'open') lost = 0; linkKey = ''; showLoad(); showLink(); })];
+  return {
+    get closed() { return !load.hidden || !link.hidden || tall.matches; },
+    start() { started = true; showLoad(); showLink(); },
+    loading(p, k) { part = p; key = k ?? ''; progress(p); showLoad(); },
+    update(dt) {
+      if (started && !load.hidden) { wait += dt; if ((ruleT += dt) > 6) { ruleT = 0; ruleN = (ruleN + 1) % RULES; } }
+      if (started && (!seen || !load.hidden)) showLoad();
+      const l = net.state.link; if (l === 'lost' || (seen && l === 'connecting')) { lost += dt; showLink(); } else if (!link.hidden) showLink();
+      showEnd(dt);
+    },
+    dispose() { for (const f of offs) f(); load.remove(); link.remove(); turn.remove(); end.remove(); },
+  };
+}
