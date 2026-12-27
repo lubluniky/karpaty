@@ -1,0 +1,32 @@
+{
+ "id": "flashlight",
+ "atlas": 1024,
+ "px_mm": 1.86,
+ "items": {
+  "flashlight": {
+   "tris": 2462,
+   "nodes": {
+    "flashlight": 2350,
+    "glass.lens": 112
+   },
+   "min": [
+    -0.048,
+    -0.108,
+    -0.167
+   ],
+   "max": [
+    0.048,
+    0.036,
+    0.133
+   ],
+   "radius": 0.012,
+   "beam": [
+    0.0,
+    0.0,
+    -0.13
+   ]
+  }
+ },
+ "bytes": 1516208,
+ "gpu_kb": 3072
+}

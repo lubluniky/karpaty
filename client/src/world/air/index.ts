@@ -91,7 +91,7 @@ bool within(vec3 o, vec3 v, vec3 d, float c, float t){ vec3 q = o + v * t; retur
 vec2 cone(vec3 o, vec3 v, vec3 d, float c, float end){
   float dv = dot(v, d), dc = dot(o, d), A = dv * dv - c * c, B = dv * dc - c * c * dot(v, o), C = dc * dc - c * c * dot(o, o), D = B * B - A * C;
   float a = 0., b = 0.;
-  if (D > 0. && abs(A) > 1e-6) { D = sqrt(D); a = (-B - D) / A; b = (-B + D) / A; if (a > b) { float t = a; a = b; b = t; } a = clamp(a, 0., end); b = clamp(b, 0., end); }
+  if (D > 0.) { if (abs(A) < 1e-7) A = A < 0. ? -1e-7 : 1e-7; D = B < 0. ? sqrt(D) - B : -sqrt(D) - B; a = D / A; b = C / D; if (a > b) { float t = a; a = b; b = t; } a = clamp(a, 0., end); b = clamp(b, 0., end); }
   if (a > .001 && within(o, v, d, c, a * .5)) return vec2(0., a);
   if (b > a + .001 && within(o, v, d, c, (a + b) * .5)) return vec2(a, b);
   if (end > b + .001 && within(o, v, d, c, (b + end) * .5)) return vec2(b, end);
