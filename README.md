@@ -8,7 +8,7 @@ Two friends doze off on a night train through the Carpathians. They wake up in a
 
 **Status:** work in progress. The first commit is from 27 December 2026.
 
-> **Spoilers:** `data/voice.json` and `data/i18n` contain the whole plot. Don't open them if you want to play.
+> **Spoilers:** the whole `data` folder and the voice files in `assets/audio/voice` tell the full story, up to the ending. If you want to play, don't open them.
 
 ## What is inside
 
