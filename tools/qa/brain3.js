@@ -10,16 +10,16 @@
   /** Идти по галерее: dir 1 к караулке, −1 к вагону. true — путь кончился. */
   const walk = (dir) => {
     if (h.frame) { leg = -1; step(0, ...at(...path[0]), 0.7); return false; }
-    if (way !== dir || leg < 0) { way = dir; const [a, b] = off(h.at.x, h.at.z); leg = 0; let best = 1e9; path.forEach((p, i) => { const l = Math.hypot(p[0] - a, p[1] - b); if (l < best) { best = l; leg = i; } }); }
+    if (way !== dir || leg < 0) { way = dir; const [a, b] = off(h.at.x, h.at.z); leg = 0; let best = 1e9; const cave = b < -8.9; path.forEach((p, i) => { if (cave !== (p[1] < -8.9)) return; const l = Math.hypot(p[0] - a, p[1] - b); if (l < best) { best = l; leg = i; } }); }
     if (leg >= path.length) return true;
     if (step(0, ...at(...path[leg]), 0.7)) { leg += dir; if (leg < 0) leg = path.length; }
     return leg >= path.length;
   };
   /** К вагону: из галереи сперва выйти в зал. */
-  const home = (f, x, zz, near) => { if (!h.frame && off(h.at.x, h.at.z)[1] < -8.5 && !walk(-1)) return false; way = 0; return step(f, x, zz, near); };
+  const home = (f, x, zz, near) => { if (!h.frame && off(h.at.x, h.at.z)[1] < -8.9 && !walk(-1)) return false; way = 0; return step(f, x, zz, near); };
   const seat = () => { const m = me(); return m && m.target && s.entities.get(m.target)?.typeName === 'bench' ? s.entities.get(m.target) : null; };
-  /** С лавки встают шагом в проход, кнопки для этого нет. */
-  const stand = () => { const b = seat(); if (b) step(2, 0, b.z, 0.1); return !b; };
+  /** С лавки встают шагом в проход и дальше по нему: остановишься рядом — клиент посадит обратно, а сосед у окна не выйдет. */
+  const stand = () => { const b = seat(); if (b) step(2, 0, b.z + (first ? 1.5 : -1.5), 0.3); return !b; };
   const benches = () => all().filter((e) => e.typeName === 'bench' && e.frame === 2);
   const drive = () => {
     if (!first) { home(2, 0, 1, 0.5); return; }
