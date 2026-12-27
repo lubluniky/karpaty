@@ -381,7 +381,7 @@ func TestTicketInThePocket(t *testing.T) {
 				end = c.g.Now
 			}
 		}
-		if t.Logf("radio %v: %.0f s after the tickets", radio, end-wake); end == 0 || radio && end-wake > 5 || end-wake > 2*patience+5 {
+		if t.Logf("radio %v: %.0f s after the tickets", radio, end-wake); end == 0 || radio && end-wake > 5 || end-wake > 10 {
 			t.Errorf("radio %v: the chapter waits for the tickets, %s", radio, c.where())
 		}
 	}
@@ -1041,5 +1041,62 @@ func TestTreeNeedsTheSaw(t *testing.T) {
 		if strings.Contains(l, "help:") {
 			t.Error("helped while they saw: ", l)
 		}
+	}
+}
+
+// The ticket is a moment, not a riddle: the halves are in hand by themselves, and whatever the two do
+// the step is over in ten seconds.
+func TestTicketIsNoRiddle(t *testing.T) {
+	stay := func(*pair, *game.Player) {}
+	for name, do := range map[string]func(c *pair, p *game.Player){
+		"stand": stay,
+		"apart": func(c *pair, p *game.Player) { c.g.Put(p, 2, 0, 1.05, 6*float32(p.Hero)-3) },
+		"away":  func(c *pair, p *game.Player) { c.g.Put(p, 1+2*p.Hero, 0, c.r.d.train.Frames[2*p.Hero].Floor, 0) },
+		"hide":  func(c *pair, p *game.Player) { p.Self.Held = 0 },
+		"drop":  func(c *pair, p *game.Player) { take(p.Self.Slots, c.r.d.tickets[p.Hero&1], 1) },
+		"one off": func(c *pair, p *game.Player) {
+			if p.Hero == 1 && p.Online {
+				c.g.Quit(p)
+			}
+		},
+	} {
+		c := newPair(t, 5, 2, 0.5, "")
+		q := &c.r.s.Quests[0]
+		for c.g.Now < 60 && q.Step == 0 {
+			c.tick(t, nil)
+		}
+		for _, p := range c.g.Players {
+			if p.Self.Held != c.r.d.tickets[p.Hero&1] {
+				t.Errorf("%s: %s has no ticket in hand", name, p.Name)
+			}
+		}
+		from := c.g.Now
+		for c.g.Now < from+30 && !q.Done {
+			for _, p := range c.g.Players {
+				do(c, p)
+			}
+			c.tick(t, func(int, *bot) {})
+		}
+		if d := c.g.Now - from; d < 3.9 || d > 10 {
+			t.Errorf("%s: %.1f s", name, d)
+		}
+	}
+}
+
+// A hint of one step is not shown on the next one: where a quest has several, each has its own or none.
+func TestStepHints(t *testing.T) {
+	raw, err := os.ReadFile("../../../data/i18n/uk/story.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var words map[string]string
+	if err := json.Unmarshal(raw, &words); err != nil {
+		t.Fatal(err)
+	}
+	if h, ok := words["quest.ch1.wake.1.hint"]; !ok || h == words["quest.ch1.wake.hint"] || strings.Contains(h, "лавці") {
+		t.Errorf("the second step of the ticket says %q", h)
+	}
+	if h, ok := words["quest.ch1.windows.2.hint"]; !ok || h != "" {
+		t.Errorf("with the boards in hand they are sent to the workbench: %q", h)
 	}
 }
