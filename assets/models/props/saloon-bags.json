@@ -1,8 +1,8 @@
 {
  "id": "saloon-bags",
- "shadow": false,
  "sheet": "sheet-case",
- "bytes": 138856,
+ "shadow": false,
+ "bytes": 138456,
  "gpu_kb": 0,
  "items": {
   "saloon-bags": {

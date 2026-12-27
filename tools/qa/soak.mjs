@@ -5,10 +5,13 @@
 // Итог: out/soak.json и график out/soak.png. Код 1 — растёт. Первые четыре минуты прогрев: вещи показываются впервые.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { heavy, launch, openFrozen, serve } from './page.mjs';
+import { watcher } from './alive.mjs';
+import { voidSpy } from './void.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const minutes = Number(flag('minutes', '20')), out = flag('out', 'out'), STOPS = [120, 700, 1480, 2600], MB = 1048576; mkdirSync(out, { recursive: true });
-const srv = await serve(), b = await launch({ gpu: true }), p = await openFrozen(b, srv.url, { page: 'index.html?auto=1&fake=1&spot=wagon&n=6' }, { size: flag('size', '1194x834'), frozen: false }), cdp = await p.context().newCDPSession(p); await cdp.send('HeapProfiler.enable'); await cdp.send('Performance.enable');
+const srv = await serve(), b = await launch({ gpu: true }), nc = b.newContext.bind(b); b.newContext = async (o) => { const c = await nc(o); await c.addInitScript(voidSpy); return c; };
+const p = await openFrozen(b, srv.url, { page: 'index.html?auto=1&fake=1&spot=wagon&n=6' }, { size: flag('size', '1194x834'), frozen: false }), cdp = await p.context().newCDPSession(p); await cdp.send('HeapProfiler.enable'); await cdp.send('Performance.enable');
 await p.waitForFunction(() => globalThis.karpaty.game.placed, null, { timeout: 60000 });
 await p.evaluate(([STOPS, FROM]) => {
   const z = globalThis.karpaty, h = z.game.hero, w = z.world, s = z.net.state, spot = { x: 0, y: 0, z: 0, yaw: 0 }, say = globalThis.karpatySoak = { laps: 0, frames: 0, leg: '', long: 0 }; let leg = -1, t0 = performance.now(), last = t0, swing = 0;
@@ -24,7 +27,8 @@ await p.evaluate(([STOPS, FROM]) => {
     s.self.hp = 100; old(dt); watch();
   };
 }, [STOPS, Number(flag('from', '0'))]);
-const rows = [], look = async (min) => {
+const blank = [], eye = watcher(out, blank), rows = [], look = async (min) => {
+  await eye(p, 'память', `${min}-мин`);
   await cdp.send('HeapProfiler.collectGarbage'); const u = await cdp.send('Runtime.getHeapUsage'), { metrics } = await cdp.send('Performance.getMetrics'), m = (n) => metrics.find((q) => q.name === n)?.value ?? 0;
   const r = { min, heap: u.usedSize / MB, nodes: m('Nodes'), listeners: m('JSEventListeners'), ...(await p.evaluate(() => { const i = karpaty.engine.renderer.info, v = karpatyVram; return { vram: (v.tex + v.buf + v.rb) / 1048576, tex: v.tex / 1048576, textures: i.memory.textures, geometries: i.memory.geometries, programs: i.programs.length, entities: karpaty.net.state.entities.size, calls: karpaty.engine.stats.calls, ...karpatySoak }; })) };
   rows.push(r); for (const q of await p.evaluate(() => karpatyEv.splice(0))) console.log(`  ${q}`); console.log(`${String(min).padStart(2)} мин (${r.leg}): видеопамять ${r.vram.toFixed(1)} МБ, куча ${r.heap.toFixed(2)} МБ, текстуры ${r.textures}, сетки ${r.geometries}, программы ${r.programs}, узлы ${r.nodes}, слушатели ${r.listeners}, существа ${r.entities}, кадров ${r.frames}, длиннее 100 мс ${r.long}`); writeFileSync(`${out}/soak.json`, JSON.stringify(rows, null, 1));
@@ -38,7 +42,7 @@ for (let i = 1; i <= minutes; i++) { await p.waitForTimeout(Math.max(0, t0 + i *
 const bad = [], KEYS = { vram: ['видеопамять, МБ', 1], heap: ['куча, МБ', 1.5], textures: ['текстуры', 0], geometries: ['сетки', 0], programs: ['программы', 0], nodes: ['узлы страницы', 20] };
 const mean = (a, k) => a.reduce((q, r) => q + r[k], 0) / a.length;
 if (minutes >= 12) for (const [k, [name, slack]] of Object.entries(KEYS)) { const a = rows.slice(5, 9), z = rows.slice(-4), d = mean(z, k) - mean(a, k), per = d / (mean(z, 'min') - mean(a, 'min')); console.log(`${name}: минуты 5–8 ${mean(a, k).toFixed(2)}, последние четыре ${mean(z, k).toFixed(2)}, ${d >= 0 ? '+' : ''}${d.toFixed(2)} (${per.toFixed(3)} в минуту)`); if (d > slack) bad.push(`${name} растёт: +${d.toFixed(2)}`); }
-for (const e of new Set(p.errors)) bad.push(`консоль: ${e.slice(0, 200)}`); if (rows.at(-1).frames < minutes * 60 * 20) bad.push(`кадров мало: ${rows.at(-1).frames}, прогон нечестный`);
+bad.push(...blank); console.log(eye.told()); if (eye.seen() < rows.length) bad.push(`мир смотрели ${eye.seen()} раз из ${rows.length}`); for (const e of new Set(p.errors)) bad.push(`консоль: ${e.slice(0, 200)}`); if (rows.at(-1).frames < minutes * 60 * 20) bad.push(`кадров мало: ${rows.at(-1).frames}, прогон нечестный`);
 { // график: свой ряд для каждой величины, шкала от нуля
   const W = 1200, H = 150, line = (k, [name], n) => { const top = Math.max(...rows.map((r) => r[k])) * 1.15 || 1, x = (m) => 190 + (m / Math.max(1, minutes)) * (W - 290), y = (v) => H - 22 - (v / top) * (H - 46); return `<g transform="translate(0,${n * H})"><text x="16" y="34" class="n">${name}</text><text x="16" y="58" class="s">${rows[0][k].toFixed(k === 'vram' || k === 'heap' ? 1 : 0)} → ${rows.at(-1)[k].toFixed(k === 'vram' || k === 'heap' ? 1 : 0)}</text><line x1="190" x2="${W - 100}" y1="${y(0)}" y2="${y(0)}" class="a"/><polyline points="${rows.map((r) => `${x(r.min).toFixed(1)},${y(r[k]).toFixed(1)}`).join(' ')}"/>${rows.map((r) => `<circle cx="${x(r.min).toFixed(1)}" cy="${y(r[k]).toFixed(1)}" r="3"/>`).join('')}${rows.filter((r) => r.min % 5 === 0).map((r) => `<text x="${x(r.min)}" y="${H - 5}" class="t">${r.min}</text>`).join('')}</g>`; };
   const q = await b.newPage({ viewport: { width: W, height: H * 6 + 20 } }); await q.setContent(`<style>body{margin:0;background:#fff}text{font:14px system-ui,sans-serif;fill:#333}.n{font-weight:600}.s{fill:#666}.t{fill:#888;font-size:12px;text-anchor:middle}.a{stroke:#ccc}polyline{fill:none;stroke:#1f6feb;stroke-width:2}circle{fill:#1f6feb}</style><svg width="${W}" height="${H * 6 + 20}">${Object.entries(KEYS).map(([k, v], n) => line(k, v, n)).join('')}</svg>`); await q.screenshot({ path: `${out}/soak.png` });

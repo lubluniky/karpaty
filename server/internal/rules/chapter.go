@@ -170,20 +170,40 @@ func (r *Rules) halves(up bool) {
 		switch {
 		case up && p.Self.Held != t && count(p.Self.Slots, t) > 0:
 			h.was, p.Self.Held = p.Self.Held, t
-		case !up && r.ticket(p.Self.Held):
-			back := h.was // whoever took it with an empty hand gets the lamp: paper is not left before the eyes
-			if back == 0 || r.ticket(back) || count(p.Self.Slots, back) == 0 {
-				back = r.d.flashlight
-			}
-			if count(p.Self.Slots, back) == 0 {
-				back = 0
-			}
-			p.Self.Held, h.was = back, 0
-		default:
-			continue
+			p.Touch()
+		case !up:
+			r.pocket(p)
 		}
-		p.Touch()
 	}
+}
+
+// pocket puts the ticket away. Whoever took it with an empty hand gets the lamp: paper is not left
+// before the eyes.
+func (r *Rules) pocket(p *game.Player) {
+	h := hero(p)
+	if !r.ticket(p.Self.Held) {
+		return
+	}
+	back := h.was
+	if back == 0 || r.ticket(back) || count(p.Self.Slots, back) == 0 {
+		back = r.d.flashlight
+	}
+	if count(p.Self.Slots, back) == 0 {
+		back = 0
+	}
+	p.Self.Held, h.was, h.paper = back, 0, 0
+	p.Touch()
+}
+
+// shown: the chapter had its scene with the ticket, and it is over. From then on the ticket is only
+// read: it goes back by itself, and no save or new page finds it in the hand.
+func (r *Rules) shown() bool {
+	for i := range r.ch.Quests {
+		if q := &r.ch.Quests[i]; q.Steps[len(q.Steps)-1].Do == "hold_up" && r.s.Quests[i].Done {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Rules) finish(i int) {
