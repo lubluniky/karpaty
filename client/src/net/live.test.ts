@@ -63,6 +63,7 @@ test('двое едут, ходят, прыгают, теряют связь', {
     const off = Math.hypot(me.wx - o.x, me.wz - o.z);
     console.log(`спрыгнул: у второго он в ${off.toFixed(2)} м от правды, поправок ${fixes}`);
     assert.ok(off < 0.1 && fixes === 0);
+    await sleep(700);
     toLocal(b.state.frames[2]!, me.wx, me.wy, me.wz, o);
     assert.ok(o.z < -3, 'поезд ушёл вперёд без него');
 

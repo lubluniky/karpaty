@@ -65,6 +65,9 @@ func TestStandGoRide(t *testing.T) {
 	}
 	for i := 0; i < 300 && g.World.Phase != proto.PhaseStop; i++ {
 		r.s.Engine.Fire = max(r.s.Engine.Fire, 60)
+		for _, p := range g.Players { // this one is about the train, not about the fight
+			hero(p).HP = 1e6
+		}
 		tick(t, g, 1)
 	}
 	if s := r.ch.Track.Stops[1]; r.s.Stop != 1 || g.Train.S < s.S-3 || g.Train.S > s.S+1 {
@@ -84,6 +87,9 @@ func TestStandGoRide(t *testing.T) {
 		p.HP = 60000
 	}
 	for r.tree != nil && g.Now < from+60 {
+		for len(r.mons) > 0 { // a blow stops the hands
+			r.vanish(r.mons[0])
+		}
 		for _, p := range g.Players {
 			hero(p).HP = 1e6
 			g.Do(p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: x.ID})
