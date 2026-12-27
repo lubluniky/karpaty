@@ -94,7 +94,7 @@ export class Game implements System {
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way / (h.speed > 4.2 ? 1.6 : 1.25)); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
     audio.listener(this.eyes.pos.x, this.eyes.pos.y, this.eyes.pos.z, h.wyaw); audio.scene('ride', clamp(Math.abs(s.train.v) / 14, 0, 1)); audio.scene('inside', h.frame > 1 && !h.roof ? 1 : 0); audio.scene('cab', h.frame === 1 ? 1 : 0); const loco = s.frames[1]; if (loco && audio.train) { const q = this.tone, t = s.train; q.v = t.v; q.fire = t.fire / 100; q.pressure = t.pressure / 100; q.throttle = t.throttle / 100; q.brake = t.brake / 100; audio.train(loco, loco.yaw, q); }
-    audio.scene('danger', clamp(1 - this.beings.threat / 16, 0, 1));
+    audio.scene('danger', clamp(1 - this.beings.threat / 16, 0, 1)); const b = this.q.art.emptyBreath; if (b) audio.breath?.(b.on ? b.at : null, b.phase);
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
   }
   private onTrack(w: World): boolean { const q = w as World & { nearestS?: (x: number, z: number) => number }; void q; for (let f = 1; f < this.q.net.state.frames.length; f++) { const p = this.q.net.state.frames[f]; if (p && Math.hypot(p.x - this.hero.at.x, p.z - this.hero.at.z) < 6) return true; } return false; }
