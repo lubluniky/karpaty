@@ -246,8 +246,19 @@ func (g *Game) SetObject(i int, state, hp uint8) {
 
 // Put moves a hero where the client did not lead them.
 func (g *Game) Put(p *Player, frame uint8, x, y, z float32) {
-	p.budget = 1
+	p.budget, p.led = 1, false
 	p.epoch++
+	g.SetFrame(p.Entity, frame, x, y, z)
+}
+
+// Lead moves a hero step by step: somebody drags or carries them. The client follows as it
+// follows everybody else and sends no moves until a tick passes without Lead.
+func (g *Game) Lead(p *Player, frame uint8, x, y, z float32) {
+	if !p.led {
+		p.led = true
+		p.epoch++
+	}
+	p.ledAt = g.Tick
 	g.SetFrame(p.Entity, frame, x, y, z)
 }
 
@@ -287,6 +298,8 @@ type pl struct {
 	budget  float32 // metres they may still go
 	moved   uint32  // tick of the last move
 	strikes int
+	led     bool
+	ledAt   uint32
 }
 
 // RunSpeed is what SpeedK 1 means, m/s, from GAME.md.
@@ -294,7 +307,7 @@ const RunSpeed = 5.4
 
 // move takes a step of a client after a look at whether it is possible.
 func (g *Game) move(p *Player, m *proto.Move) {
-	if m.Epoch != p.epoch {
+	if m.Epoch != p.epoch || p.led {
 		return // sent before they heard where they are now
 	}
 	ok := g.walk(p, m.Frame, m.X, m.Y, m.Z)
@@ -345,6 +358,13 @@ func (g *Game) Advance() error {
 		g.Now += float64(dt)
 		g.rules.Tick(dt)
 		g.roll()
+		for _, p := range g.Players {
+			if p.led && p.ledAt != g.Tick {
+				p.led = false
+				p.budget = 1
+				p.epoch++
+			}
+		}
 	}
 	if g.travel != 0 {
 		c := g.travel

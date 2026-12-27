@@ -8,7 +8,7 @@
 # местное: начало посередине вагона на уровне рельса, +Z вперёд по ходу.
 # T[] — список. T[*] — список, который в TS читается в старые объекты, без мусора.
 # «?» — поле шлётся, только когда поднят его бит в has. Числа из нескольких байт — little endian.
-version 2
+version 3
 
 enum Kind none player monster build item prop
 # stop — стоим, depart — тронулись, но ещё можно запрыгнуть, ride — едем, arrive — конец главы
@@ -74,7 +74,8 @@ message s Objects { reset bool  list Obj[*] }
 message s State { world World }
 message s Me { self Self }
 message s Quests { list Quest[] }
-message s Place { frame u8  x far  z far  y pos  yaw ang  epoch u8  chapter u8 }
+# led — героя ведёт сервер (тащат, несут): своё место клиент берёт из снимков, пока не придёт Place без led
+message s Place { frame u8  x far  z far  y pos  yaw ang  epoch u8  chapter u8  led bool }
 message s Note { topic str  json str }
 message s Pong { t u32  tick u32 }
 message s Roster { list Mate[] }
