@@ -38,14 +38,16 @@ export class Game implements System {
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
-  private sky = -1; private readonly breath: Breath; readonly dawn: Dawn; private hatch = 1; private told = false;
+  private sky = -1; private readonly breath: Breath; private hatch = 1; private told = false;
   private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
+  /** Рассвет последней главы; в остальных молчит. */
+  readonly dawn: Dawn;
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
-    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.dawn = new Dawn(engine, this.roll); this.beings = new Beings(engine, net, art, this.roll); this.want = new Want(net); this.glint = new Glint(engine); this.reach = new Reach(net, ui, this.beings, this.want); this.hands = new Hands(engine, art);
+    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.beings = new Beings(engine, net, art, this.roll); this.want = new Want(net); this.glint = new Glint(engine); this.reach = new Reach(net, ui, this.beings, this.want); this.hands = new Hands(engine, art);
     this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.soft = 0.7;
     this.hint = new Lamp(engine); this.hint.color = 0xffd9a0; this.hint.range = 0.75;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffe9cb, angle: 0.4, soft: 0.7, range: 95, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
@@ -54,6 +56,7 @@ export class Game implements System {
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
     this.beings.onFoot = (s) => audio.play(s.e.frame ? 'step_wood' : 'step_forest', this.v.set(s.x, s.y, s.z), s.partner ? 0.7 : 0.9);
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
+    this.dawn = new Dawn(engine, this.roll);
     this.off.push(
       net.on('event', (e: Event) => this.feedback.event(e)),
       net.on('note', (topic: string, value: unknown) => {
@@ -72,7 +75,8 @@ export class Game implements System {
   }
   /** Новый мир уже в сцене; состояния предметов накладываем заново. */
   setWorld(w: World | null): void {
-    this.breath.into((w as Skies | null)?.air ?? null); this.dawn.world(w, (w as Skies | null)?.air ?? null); this.sky = -1;
+    this.dawn.world(w, (w as Skies | null)?.air ?? null);
+    this.breath.into((w as Skies | null)?.air ?? null); this.sky = -1;
     this.world = w; this.feedback.world = w; if (this.q.art.real?.('props/fallen_tree')) w?.hide?.('fallen'); // ель на путях рисует своя модель, лес уступает
     if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
   settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = this.hands.lefty = s.leftHanded; }
@@ -160,5 +164,7 @@ export class Game implements System {
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
     const show = down || (edge ? far > 4 : far > 9); return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
   }
-  dispose(): void { for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.glint.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); this.dawn.dispose(); }
+  dispose(): void {
+    this.dawn.dispose();
+    for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.glint.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
 }
