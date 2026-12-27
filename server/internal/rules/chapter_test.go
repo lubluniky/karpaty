@@ -475,3 +475,18 @@ func TestRealClient(t *testing.T) {
 		t.Error("the hand brake did not hear it")
 	}
 }
+
+// What the gauge shows is what there is: at 45 the throttle works.
+func TestGaugeIsHonest(t *testing.T) {
+	g, r := newGame(t, 7)
+	g.Enter("a", 0)
+	tick(t, g, 0.1)
+	at := r.d.train.Boiler.DepartAt
+	for _, p := range []float32{at - 1, at - 0.5, at - 0.01, at, at + 0.4} {
+		r.s.Engine.Pressure = p
+		r.publish()
+		if shown := float32(g.Train.Pressure) >= at; shown != (p >= at) {
+			t.Errorf("%.2f is shown as %d", p, g.Train.Pressure)
+		}
+	}
+}
