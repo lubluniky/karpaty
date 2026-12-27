@@ -23,10 +23,17 @@ def build():
     for y in (nk - .09, nk - .20, nk - .31, nk - .42):
         for x in (-.035, .075): i = tr.query([x, y, .16])[1]; q, m = v[fr][i], n[fr][i]; a = np.cross(m, (0, 1, 0)); a /= np.linalg.norm(a); b = np.cross(m, a); t = np.arange(14) / 14 * 2 * np.pi; btn.append(rings("btn", [q + m * d + (np.cos(t)[:, None] * a + np.sin(t)[:, None] * b) * s * .0125 for s, d in ((1, .001), (1.05, .005), (.8, .0075), (.4, .0085))]))
     btn = join("kbuttons", *btn); btn.data.materials.append(brass)
-    hd, _ = head(h, blur=30, name="khead"); hd.data.materials.append(mat("k.skin", None, tint=(.66, .65, .66), rough=.55, attrs=("tint", "relief"))); band, crown, vis, bad = cap(h, name="kcap", tilt=.16, drop=.012); k = len(crown.data.vertices); attr(crown, "tint", np.ones((k, 3))); attr(crown, "wet", np.zeros(k)); attr(crown, "relief", np.zeros(k)); crown.data.materials.append(wool); band.data.materials.append(mat("k.band", "caban", .33, (.052, .011, .010), sat=0., rough=.8)); vis.data.materials.append(mat("k.patent", None, tint=(.010, .010, .011), rough=.20, noise=(40, .0004))); bad.data.materials.append(brass)
-    u, f, uv = h.part("body"); skin = mat("k.hand", image=f"{SYS}/skins/old_caucasian_male/old_lightskinned_male_diffuse.png", tint=(.50, .49, .50), rough=.5); P_ = {}
+    hd, _ = head(h, blur=30, name="khead"); hd.data.materials.append(mat("k.skin", None, tint=(.56, .60, .62), rough=.55, attrs=("tint", "relief"))); band, crown, vis, bad = cap(h, name="kcap", tilt=.16, drop=.012); k = len(crown.data.vertices); attr(crown, "tint", np.ones((k, 3))); attr(crown, "wet", np.zeros(k)); attr(crown, "relief", np.zeros(k)); crown.data.materials.append(wool); band.data.materials.append(mat("k.band", "caban", .33, (.052, .011, .010), sat=0., rough=.8)); vis.data.materials.append(mat("k.patent", None, tint=(.010, .010, .011), rough=.20, noise=(40, .0004))); bad.data.materials.append(brass)
+    # ремень закрывает шов юбки, манжеты — край рукава
+    leather = mat("k.belt", "brown_leather", .3, (.10, .085, .08), sat=.2, rough=.36, noise=(60, .0006)); W0 = sel(transfer(h, v), h, "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", *hs); q = v[(np.abs(v[:, 1] - 1.105) < .04) & (W0 < .3)]; cc = (q.min(0) + q.max(0)) / 2; an = np.arctan2(q[:, 0] - cc[0], q[:, 2] - cc[2]); rr = np.hypot(q[:, 0] - cc[0], q[:, 2] - cc[2]); th = np.arange(72) / 72 * 2 * np.pi; from scipy.ndimage import gaussian_filter1d
+    rad = gaussian_filter1d(np.array([np.percentile(rr[np.abs((an - t + np.pi) % (2 * np.pi) - np.pi) < .09], 92) for t in th]), 2, mode="wrap") + .003; ring = lambda y, d: np.stack([cc[0] + np.sin(th) * (rad + d), 0 * th + y, cc[2] + np.cos(th) * (rad + d)], 1); belt = rings("kbelt", [ring(1.080, -.012), ring(1.079, .002), ring(1.082, .005), ring(1.106, .0055), ring(1.130, .005), ring(1.133, .002), ring(1.132, -.012)], cap=False); belt.data.materials.append(leather)
+    fz = cc[2] + rad[0] + .006; bx = lambda x0, x1, y0, y1, z: rings("bk", [np.array([(x, y, z + d) for x, y in ((x0 + e, y0 + e), (x1 - e, y0 + e), (x1 - e, y1 - e), (x0 + e, y1 - e))]) for e, d in ((0, -.004), (0, .003), (.003, .006))]); buck = bx(-.030, .034, 1.074, 1.138, fz); mod(buck, "BEVEL", width=.004, segments=2); apply(buck); buck.data.materials.append(brass); cuffs = []
+    for sd in "lr": a_, b_ = r[f"lowerarm_{sd}"], r[f"hand_{sd}"]; d = (b_ - a_) / np.linalg.norm(b_ - a_); e1 = np.cross(d, (0, 0, 1)); e1 /= np.linalg.norm(e1); e2 = np.cross(d, e1); t = np.arange(40) / 40 * 2 * np.pi; cuffs.append(rings("cuff", [b_ + d * k + (np.cos(t)[:, None] * e1 + np.sin(t)[:, None] * e2) * q for k, q in ((-.062, .050), (-.064, .062), (-.060, .0655), (.034, .064), (.040, .0615), (.038, .055), (-.02, .052))], cap=False))
+    cuff = join("kcuffs", *cuffs); mod(cuff, "SUBSURF", levels=1); apply(cuff); k = len(cuff.data.vertices); attr(cuff, "tint", np.ones((k, 3))); attr(cuff, "wet", np.zeros(k)); attr(cuff, "relief", np.zeros(k)); cuff.data.materials.append(wool)
+    u, f, uv = h.part("body"); skin = mat("k.hand", image=f"{SYS}/skins/old_caucasian_male/old_lightskinned_male_diffuse.png", tint=(.37, .44, .50), rough=.5); P_ = {}
     pad = lambda W: W; tw = lambda o, **k: transfer(h, verts(o), smooth=6, f=tris(o), **k); one = lambda o, b: np.eye(len(h.rig.names))[[h.rig.names.index(b)] * len(o.data.vertices)]
     P_["coat"] = c, tw(c, drop=("head", *hs)); P_["collar"] = col, tw(col, only=("neck_01", "spine_03")); P_["buttons"] = btn, one(btn, "spine_02"); P_["head"] = hd, tw(hd, only=("head", "neck_01"))
+    P_["belt"] = belt, one(belt, "spine_01"); P_["buckle"] = buck, one(buck, "spine_01"); cx = verts(cuff)[:, 0] > 0; P_["cuffs"] = cuff, np.eye(len(h.rig.names))[np.where(cx, h.rig.names.index("lowerarm_l"), h.rig.names.index("lowerarm_r"))]
     for k, o in (("band", band), ("crown", crown), ("visor", vis), ("badge", bad)): P_[k] = o, one(o, "head")
     for sd in "lr":
         g = [f"hand_{sd}"] + [f"{a}_{sd}" for a in FNG]; o = mesh("khand_" + sd, h.v[u], f, uv); keep(o, sel(h.w[u], h, *g) + sel(h.w[u], h, f"lowerarm_{sd}") * (h.v[u][:, 1] < r[f"hand_{sd}"][1] + .05) > .45); mod(o, "SUBSURF", levels=2); apply(o); o.data.materials.append(skin); P_["hand_" + sd] = o, tw(o, only=(*g, f"lowerarm_{sd}"))
@@ -34,8 +41,8 @@ def build():
     sh, _ = shoes(h, "shoes03", "kshoes"); mod(sh, "SUBSURF", levels=1); apply(sh); sh.data.materials.append(mat("k.boot", "brown_leather", .4, (.09, .08, .08), sat=.2, rough=.30, noise=(60, .0008))); P_["shoes"] = sh, tw(sh, only=("foot_l", "foot_r", "calf_l", "calf_r")); return h, P_, steel, brass
 # ---- вытягивание ----
 class Tall:
-    """Ноги в 1,5 раза длиннее, туловище в 1,25, руки в 1,65. Голова и фуражка своего размера, кисти на пятую часть больше, пальцы длиннее ещё на 15 %."""
-    ARM = {"upperarm": 1.45, "lowerarm": 1.62}
+    """Ноги в 1,5 раза длиннее, туловище в 1,25, руки в 1,8. Голова и фуражка своего размера, кисти на пятую часть больше, пальцы длиннее ещё на 15 %."""
+    ARM = {"upperarm": 1.68, "lowerarm": 1.92}
     def __init__(s, h):
         r = h.rig.pos; s.h = h; s.nm = h.rig.names; ny, hy = r["neck_01"][1], r["head"][1]; hip = r["thigh_l"][1]; k = [(-.05, -.05), (0, 0), (.09, .10), (hip, 1.40), (1.02 * hip + .16, 1.40 + .22), (ny, 2.06), (hy, 2.06 + (hy - ny) * 1.45), (hy + .5, 2.06 + (hy - ny) * 1.45 + .5)]; s.fy = PchipInterpolator(*zip(*k)); s.hip, s.ny = hip, ny; s.J, s.M = {}, {}
         for n in s.nm:
@@ -81,7 +88,7 @@ def rod(name, pts, rad, n=10):
     P_ = np.asarray(pts, float); d = np.gradient(P_, axis=0); d /= np.linalg.norm(d, axis=1)[:, None]; a = np.cross(d, (.3, .1, .95)); a /= np.linalg.norm(a, axis=1)[:, None]; b = np.cross(d, a); t = np.arange(n) / n * 2 * np.pi; return rings(name, [p + (np.cos(t)[:, None] * x + np.sin(t)[:, None] * y) * q for p, x, y, q in zip(P_, a, b, np.broadcast_to(rad, len(P_)))])
 def punch(R, steel):
     """Компостер: щипцы в правой руке. Ось щипцов вдоль ладони к большому пальцу, рычаг под пальцами на своей кости."""
-    n, f, t = palm(R, "r"); c = R.pos["hand_r"] + f * .100 + n * .036; X = lambda x, y, z=0.: c + t * x + n * y + f * z    # x к большому пальцу, y от ладони
+    n, f, t = palm(R, "r"); c = R.pos["hand_r"] + f * .100 + n * .036; X = lambda x, y, z=0.: c + (t * x + n * y + f * z) * 1.3    # x к большому пальцу, y от ладони
     R.bone("punch", "hand_r", X(.070, .004)); R.bone("lever", "punch", X(.070, .006)); k = np.linspace(0, 1, 9)
     a = [rod("a", [X(-.075 + .145 * q, -.016 + .012 * q ** 3) for q in k], .0062 + .0015 * np.sin(k * 3)), rod("j", [X(.062, -.006), X(.082, -.013), X(.108, -.015), X(.140, -.010), X(.146, -.008)], [.009, .011, .010, .009, .006]), rod("d", [X(.128, -.016), X(.128, -.002), X(.128, .001)], [.012, .012, .009], 14), rod("p", [X(.070, .003, -.013), X(.070, .003, .013)], .0085, 12)]
     b = [rod("b", [X(-.070 + .140 * q, .026 - .020 * q ** 2) for q in k], .0060 + .0015 * np.sin(k * 3)), rod("k", [X(.062, .008), X(.082, .019), X(.108, .022), X(.138, .016)], [.009, .011, .010, .007]), rod("e", [X(.128, .020), X(.128, .009)], [.010, .007], 14)]
@@ -117,4 +124,4 @@ def pose(R, D, p, at=(0, 0, 0), yaw=0.):
         q = q @ np.stack([qrot(Q, e) for e in np.eye(3)], 1).T + np.asarray(at, float); setv(o, q); lo.append(q.min(0)); hi.append(q.max(0))
     return dict(zip(D, zip(lo, hi)))
 from kit.anim import R as R_
-if __name__ == "__main__": reset(); R, D = make(); save(R, D); view("out/k-hi.png", views=("front", "34", "back"), light="day", size=(320, 640), spp=16); view("out/k-hand.png", obs=[D["hand_r"][0], D["punch"][0], D["lever"][0]], views=("front", "side", "34l"), light="day", size=(420, 420), spp=16)
+if __name__ == "__main__": reset(); R, D = make(); save(R, D); view("out/k-hi.png", views=("front", "34", "back"), light="day", size=(300, 600), spp=16); view("out/k-hand.png", obs=[D["hand_r"][0], D["punch"][0], D["lever"][0]], views=("front", "side", "34l"), light="day", size=(420, 420), spp=16)

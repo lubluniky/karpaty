@@ -12,8 +12,8 @@ def lamps(on):
     bl.lamp("fire.stove", (.53, FL + .36, 3.60), 4, .06, (1, .32, .07))
 print("лампы", [(i, l) for i, l in enumerate(car.LAMPS)]); look.outside(); R, D = hi.load()
 if w_ == "aisle":
-    at = (0, FL, .25); bb = hi.pose(R, D, poses.aisle(R), at); lamps({6: .55, 4: .30, 1: .10, 2: .05}); eye, to, fov = (-.44, FL + 1.12, 2.42), (.03, FL + 1.50, .3), 66
+    at = (0, FL, .56); bb = hi.pose(R, D, poses.aisle(R), at); lamps({6: 2.6, 4: 1.6, 5: .55, 2: .9, 0: .35}); eye, to, fov = (-.30, FL + 1.18, 2.40), (.05, FL + 1.52, .5), 68
 else:
-    at = (0, FL, -4.86); bb = hi.pose(R, D, poses.door(R), at); lamps({5: .10, 2: .05}); eye, to, fov = (-.10, FL + 1.30, -1.55), (0, FL + 1.36, -4.3), 42; bl.area("sky.back", (.7, FL + 2.5, -7.2), (0, FL + 1.3, -4.8), (1.6, 1.6), 55, (.55, .72, .9))
+    at = (0, FL, -4.86); bb = hi.pose(R, D, poses.door(R), at); lamps({6: .45, 2: .2}); eye, to, fov = (-.22, FL + 1.18, -2.75), (.02, FL + 1.34, -4.3), 50; bl.box("tmp.fog", (9, 7, .02), (0, FL + 1.5, -9), None); bpy.data.objects["tmp.fog"].data.materials.clear(); bpy.data.objects["tmp.fog"].data.materials.append(bl.emissive("fogwall", (.42, .58, .75), .07)); bl.area("sky.back", (.9, FL + 2.6, -7.2), (0, FL + 1.3, -4.8), (1.4, 1.4), 60, (.55, .72, .9))
 for k in ("crown", "head", "coat", "hand_l", "hand_r", "shoes"): log(k, "низ", (bb[k][0] - [0, FL, 0]).round(2), "верх", (bb[k][1] - [0, FL, 0]).round(2))
 c = verts(D["crown"][0]); log("зазор фуражки до потолка", (car.ceil(np.clip(c[:, 0], -1.15, 1.15)) - .034 + FL - c[:, 1]).min().round(3)); bl.shot(f"out/k-{w_}.png", eye, to, fov, (W0, round(W0 * .7)), SP, EX)

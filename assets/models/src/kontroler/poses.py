@@ -23,8 +23,11 @@ def curl(R, p, s, a, spread=0., thumb=(0, 0, 0)):
 def foot(R, p, s, x, z, yaw=0., up=0., pitch=0.):
     f = R.pos[f"foot_{s}"]; q = R_(pitch, yaw, 0); return R.ik(p, f"thigh_{s}", f"calf_{s}", f"foot_{s}", np.array([x, f[1] + up, z]), (0, 0, 1), end=q)
 from kit.anim import R as R_
+def face(R, p, d, roll, k=.45):
+    """Лицом в направлении d (мир), голова завалена на roll градусов к правому плечу; шея берёт долю k."""
+    d = np.asarray(d, float); d /= np.linalg.norm(d); x = np.cross((0, 1, 0), d); x /= np.linalg.norm(x); q = qmul(qaxis(d, roll), mat2q(np.stack([x, np.cross(d, x), d], 1))); W = R.fk(p); p["neck"] = slerp(ID, qmul(qinv(W["chest"][0]), q), k); R.set_world(p, "head", q); return p
 GRIP = {"index": (48, 62, 34), "middle": (54, 64, 36), "ring": (58, 64, 36), "pinky": (62, 62, 36)}
-def body(R, drop=.10, lean=9., side=0., neck=(16, 0, 26), head=(8, 0, 34), feet=((.10, .10), (-.10, -.12))):
+def body(R, drop=.0, lean=9., side=0., neck=(16, 0, 26), head=(8, 0, 34), feet=((.10, .10), (-.10, -.12))):
     """Тело под потолком: колени чуть согнуты, спина дугой, голова лежит на плече."""
     p = Pose(); p.move["hips"] = np.array([side, -drop, -.02 - lean * .004]); p.add("hips", 2, 0, 0).add("spine", lean * .45, 0, 0).add("chest", lean * .55, 0, 0).add("neck", *neck).add("head", *head)
     for s, (x, z), y in zip("lr", feet, (8, -8)): foot(R, p, s, x, z, y)
@@ -38,8 +41,8 @@ def hold_punch(R, p, k=0.):
     a = 1 + .22 * k; curl(R, p, "r", {g: tuple(np.array(v) * a) for g, v in {"index": (38, 56, 30), "middle": (42, 58, 32), "ring": (46, 58, 32), "pinky": (48, 58, 32)}.items()}, thumb=(16, 22, 20)); n, f, t = palm0(R, "r"); p["lever"] = qaxis(f, 9 * k); return p
 def aisle(R):
     """Идёт к тебе: левая рука уже на следующей спинке, правая несёт компостер."""
-    p = body(R); hand(R, p, "l", (.37, 1.30, .98), (.10, -.42, 1), (0, -1, -.35), (1, .35, -.5)); curl(R, p, "l", {"index": (18, 40, 30), "middle": (26, 46, 30), "ring": (34, 50, 32), "pinky": (12, 30, 24)}, 7, thumb=(10, 10, 8))
-    hand(R, p, "r", (-.25, 1.18, .62), (.12, -.25, 1), (1, .1, 0), (-1, -.2, -.5)); return hold_punch(R, p)
+    p = face(R, body(R, drop=-.015), (-.10, -.42, 1), 52); hand(R, p, "l", (.37, 1.30, .74), (.06, -.55, 1), (0, -1, -.5), (1, .35, -.5)); curl(R, p, "l", {"index": (18, 40, 30), "middle": (26, 46, 30), "ring": (34, 50, 32), "pinky": (12, 30, 24)}, 7, thumb=(10, 10, 8))
+    hand(R, p, "r", (-.24, 1.20, .60), (.12, -.15, 1), (1, .1, 0), (-1, -.2, -.5)); return hold_punch(R, p)
 def door(R):
     """В тамбуре: согнулся, чтобы заглянуть в стекло; ладонь на раме."""
-    p = body(R, drop=.34, lean=34, neck=(8, 0, 30), head=(-6, 0, 30), feet=((.13, .02), (-.12, -.14))); hand(R, p, "l", (.24, 1.50, .43), (-.05, 1, .15), (0, .1, 1), (1, -.6, -.2)); curl(R, p, "l", 10, 9, thumb=(0, 0, 4)); hand(R, p, "r", (-.30, .85, .20), (0, -1, .15), (1, 0, 0), (-1, 0, -1)); return hold_punch(R, p)
+    p = body(R, drop=.30, lean=34, side=.05, feet=((.13, .02), (-.12, -.14))); face(R, p, (.02, -.22, 1), 38); hand(R, p, "l", (.21, 1.17, .50), (-.10, 1, .03), (0, 0, 1), (1, -.6, -.2)); curl(R, p, "l", 10, 9, thumb=(0, 0, 4)); hand(R, p, "r", (-.30, .85, .20), (0, -1, .15), (1, 0, 0), (-1, 0, -1)); return hold_punch(R, p)
