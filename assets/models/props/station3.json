@@ -2,11 +2,11 @@
  "id": "station3",
  "layers": "train",
  "tris": {
-  "static": 5866
+  "static": 5842
  },
  "lights": [],
  "mv": {},
  "bytes": {
-  ".glb": 72936
+  ".glb": 71800
  }
 }
