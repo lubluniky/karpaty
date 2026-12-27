@@ -193,7 +193,7 @@ func (r *Rules) fallBack(dt float32) bool {
 
 // nudge helps those who are stuck: the hint first, then Vira says it again.
 func (r *Rules) nudge(q *quest, s *questState) {
-	if q.Side || r.fighting() {
+	if q.Side || r.fighting() || r.hush() {
 		return
 	}
 	r.turnOf(q, s)
@@ -268,7 +268,7 @@ func (r *Rules) clock() bool { return r.questDone(r.stopDef().Clock) }
 // brake does so, but not before the queue was seen: it is what the chapter is about.
 func (r *Rules) rush() (t float32) {
 	d := r.stopDef()
-	if !r.clock() {
+	if !r.clock() || r.hush() {
 		return 0
 	}
 	for k := range r.ch.Quests {
@@ -354,6 +354,8 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 		return yes(r.s.Stop >= st.stop)
 	case "clear":
 		return yes(r.tree == nil)
+	case "event":
+		return yes(r.s.Fired["ev:"+st.What])
 	case "craft":
 		return r.s.Crafted[st.Item]
 	case "build":
@@ -447,7 +449,8 @@ func (r *Rules) theEnd(dt float32) {
 	next := r.ch.Next
 	if was < 100 {
 		r.s.Over = 100
-		if next != 0 && r.g.Data("chapters/ch"+strconv.Itoa(int(next)), &struct{}{}) != nil {
+		var c struct{ Draft bool }
+		if next != 0 && (r.g.Data("chapters/ch"+strconv.Itoa(int(next)), &c) != nil || c.Draft) {
 			next = 0
 		}
 		r.s.Next = next

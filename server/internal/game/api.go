@@ -96,6 +96,8 @@ type Player struct {
 	Rooted bool    // must not move: down, caught
 	// Loading: the client still loads the chapter and shows nothing. Keep the monsters off.
 	Loading bool
+	// Bot: the server plays this hero until somebody comes for them. See Enter in sim.go.
+	Bot bool
 	pl
 }
 
