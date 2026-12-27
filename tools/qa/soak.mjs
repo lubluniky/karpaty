@@ -8,7 +8,7 @@ import { heavy, launch, openFrozen, serve } from './page.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const minutes = Number(flag('minutes', '20')), out = flag('out', 'out'), STOPS = [120, 700, 1480, 2600], MB = 1048576; mkdirSync(out, { recursive: true });
-const srv = await serve(), b = await launch(), p = await openFrozen(b, srv.url, { page: 'index.html?auto=1&fake=1&spot=wagon&n=6' }, { size: flag('size', '1194x834'), frozen: false }), cdp = await p.context().newCDPSession(p); await cdp.send('HeapProfiler.enable'); await cdp.send('Performance.enable');
+const srv = await serve(), b = await launch({ gpu: true }), p = await openFrozen(b, srv.url, { page: 'index.html?auto=1&fake=1&spot=wagon&n=6' }, { size: flag('size', '1194x834'), frozen: false }), cdp = await p.context().newCDPSession(p); await cdp.send('HeapProfiler.enable'); await cdp.send('Performance.enable');
 await p.waitForFunction(() => globalThis.karpaty.game.placed, null, { timeout: 60000 });
 await p.evaluate(([STOPS, FROM]) => {
   const z = globalThis.karpaty, h = z.game.hero, w = z.world, s = z.net.state, spot = { x: 0, y: 0, z: 0, yaw: 0 }, say = globalThis.karpatySoak = { laps: 0, frames: 0, leg: '', long: 0 }; let leg = -1, t0 = performance.now(), last = t0, swing = 0;

@@ -85,7 +85,7 @@ async function play(name, from, stopAfter, seed) {
     const t0 = Date.now(); let step1 = '', c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null, looks = []; const told = [new Set(), new Set()], diary = [];
     for (let n = 1; sec < cap; n++) {
       const full = n % 20 === 0;
-      for (let k = 0; ; k++) { if ((await fetch(`http://127.0.0.1:${beat}/tick`)).ok) break; if (k > 20) throw new Error('сервер не делает такт'); }
+      for (let k = 0; ; k++) { if ((await fetch(`http://127.0.0.1:${beat}/tick`)).ok) break; if (k > 20) { host.kill('SIGQUIT'); await sleep(700); writeFileSync(`${out}/${name}-host.txt`, log); throw new Error(`сервер не делает такт, его стеки в ${out}/${name}-host.txt: ${host.exitCode ?? 'жив'} ${log.split('\n').filter((l) => /panic|fatal|error|internal\/(rules|game)/.test(l)).slice(0, 12).join(' | ').slice(0, 1200)}`); } }
       const r = await Promise.all(two.map((p) => p.evaluate((f) => globalThis.pace.step(f), full))); if (!full) continue;
       [x, y] = r; sec = n / 20; if (sec === 1) { c0 = cpu(); b0 = x.bytes + y.bytes; }
       for (const [i, r] of [x, y].entries()) { const now = new Set(r.words), fresh = r.words.filter((w) => !told[i].has(w)); told[i] = now; if (fresh.length) diary.push(`${String(sec).padStart(4)} с  ${i ? 'палец  ' : 'клавиши'}  ${fresh.join(' | ')}`); }
