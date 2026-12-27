@@ -6,7 +6,7 @@ import { nearestS, railAt, railLength, type RailPose } from '../data.ts';
 import { bedY } from './shape.ts';
 
 /** До этого места стоят на шпалах, дальше плавно сходят к земле; у края платформы (1,28 м) поправки уже нет: там высоту сверяют с сервером. */
-const FLAT = 1, EDGE = 1.27;
+const FLAT = 0.9, EDGE = 1.27;
 /** Верх шпал −0,106, щебень между ними −0,17: ступня посередине. Выше LIFT над землёй — это мост, а не насыпь. */
 const FOOT = -0.135, LIFT = 0.7;
 const p: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 };

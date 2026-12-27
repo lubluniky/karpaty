@@ -12,8 +12,8 @@ for (const n of [1, 2, 3, 4, 5].filter((n) => existsSync(file(n, 'json')))) test
     let last = NaN; for (let o = 0; o <= 1.6; o += 0.05) {
       railAt(d.rail, s, p); const x = p.x + Math.cos(p.yaw) * o * k, z = p.z - Math.sin(p.yaw) * o * k, land = heightAt(d, x, z), y = footing(d.rail, x, z, land); assert.ok(y >= land - 1e-9);
       if (o > 1.28) assert.equal(y, land); if (land < p.y - 0.84) { last = NaN; continue; } // мост: земля далеко внизу
-      if (o < 0.95) { n0++; was = Math.max(was, p.y - 0.135 - land); far = Math.max(far, Math.abs(y - (p.y - 0.135))); } if (last === last) step = Math.max(step, Math.abs(y - last)); last = y;
+      if (o < 0.88) { n0++; was = Math.max(was, p.y - 0.135 - land); far = Math.max(far, Math.abs(y - (p.y - 0.135))); } if (last === last) step = Math.max(step, Math.abs(y - last)); last = y;
     }
   }
-  t.diagnostic(`земля была ниже шпал до ${was.toFixed(2)} м, теперь расхождение до ${far.toFixed(3)} м (${n0} точек), ступенька на 5 см не больше ${step.toFixed(3)} м`); assert.ok(far < 0.04, `${far}`); assert.ok(step < 0.12, `${step}`);
+  t.diagnostic(`земля была ниже шпал до ${was.toFixed(2)} м, теперь расхождение до ${far.toFixed(3)} м (${n0} точек), ступенька на 5 см не больше ${step.toFixed(3)} м`); assert.ok(far < 0.04, `${far}`); assert.ok(step < 0.15, `${step}`);
 });
