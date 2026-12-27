@@ -18,18 +18,20 @@ const ss = (a: number, b: number, x: number): number => { const t = Math.min(1, 
 
 export class Dawn {
   /** Что на экране сейчас, 0–100; −1 — ночь. */ now = -1;
-  private readonly sun: Lamp; private sky: Sky | null = null; private air: Air | null = null; private shown = -2;
+  private readonly sun: Lamp; private sky: Sky | null = null; private air: Air | null = null; private shown = -2; private warm = 0;
   constructor(private readonly engine: Engine, private readonly roll: Rolling) {
     this.sun = new Lamp(engine, 'spot'); Object.assign(this.sun, { sun: true, color: 0xffb878, key: 3, soft: 0.35, range: 260, angle: Math.atan(WIDE / FAR) });
   }
-  world(w: World | null, air: Air | null): void { this.air = air; this.sky = w?.sky ?? null; this.now = -1; this.shown = -2; this.sky?.setDawn(YAW); }
+  world(w: World | null, air: Air | null): void { this.air = air; this.sky = w?.sky ?? null; this.now = -1; this.shown = -2; this.warm = 0; this.sky?.setDawn(YAW); }
 
   /** goal — число с сервера. Идёт к нему ровно; далеко или впервые — встаёт сразу. */
   update(dt: number, goal: number, hero: Hero): void {
     const jump = goal < 0 || this.now < 0 || Math.abs(goal - this.now) > 6;
     if (jump) this.now = goal; else { const d = goal - this.now; this.now += Math.sign(d) * Math.min(Math.abs(d), dt * Math.max(2, Math.abs(d) * 2)); }
     if (this.now !== this.shown) this.show(jump);
-    const l = this.sun, k = this.now / 100, m = shared.uMoon.value, on = this.now >= 0 ? ss(SUNUP, 0.9, k) : 0;
+    const l = this.sun, k = this.now / 100, m = shared.uMoon.value, sunup = this.now >= 0 ? ss(SUNUP, 0.9, k) : 0;
+    // Первая тень от солнца собирает шейдеры, это заметный рывок. Делаем его в начале главы, еле светя, а не в миг восхода.
+    const heat = this.now >= 0 && this.warm < 0.6; if (heat) this.warm += dt; const on = heat ? Math.max(sunup, 0.004) : sunup;
     if (on > 0) {
       // В вагоне круг света держится за вагон, на улице идёт за героем.
       const c = hero.at as Vector3; l.dir.set(-m.x, -m.y, -m.z).normalize(); l.pos.set(c.x, c.y + 1, c.z).addScaledVector(l.dir, -FAR);
