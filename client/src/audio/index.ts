@@ -269,8 +269,10 @@ async function load(groups: string[]): Promise<void> {
 }
 // Нужны всегда; остальные группы живут в памяти только в своей главе.
 const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 2: ['ch2'], 3: ['ctl'], 4: ['empty', 'ch4'], 5: ['ch5'] };
+/** Последняя глава, которую просили: игра могла назвать её раньше первого касания. */
+let stage = 1;
 async function preload(chapter: number): Promise<void> {
-  want.snow = now_.snow = chapter === 4 ? 1 : 0; const b = await getBank(); if (!b) return; const need = CHAPTER[chapter] ?? [];
+  stage = chapter; want.snow = now_.snow = chapter === 4 ? 1 : 0; const b = await getBank(); if (!b) return; const need = CHAPTER[chapter] ?? [];
   for (const [k, f] of Object.entries(b.files)) if (!GROUPS.includes(f.group) && !need.includes(f.group) && files.delete(k)) wanted.delete(k); // то, что ещё звучит, доиграет: источник держит свой буфер
   await load(need); const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
   let i = 0; const run = async (): Promise<void> => { while (i < keys.length) { const k = keys[i++]!; if (filming) await decodeLine(k); else await fetchLine(k); } }; await Promise.all([run(), run(), run()]);
@@ -289,7 +291,7 @@ export const audio = {
     const film = given(); filming = !!film; ctx = film ?? new AudioContext({ latencyHint: 'interactive' }); G = build(ctx); pools.flat = pool(ctx, 10, ''); pools.world = pool(ctx, 24, 'equalpower'); pools.head = pool(ctx, 5, 'HRTF'); audio.volume(vol.sound, vol.music);
     const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 128, ctx.sampleRate); q.connect(ctx.destination); q.start(); wake();
     for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, wake, { passive: true }); document.addEventListener('visibilitychange', wake);
-    all = load(GROUPS).then(() => preload(1));
+    all = load(GROUPS).then(() => preload(stage));
   },
   listener(x: number, y: number, z: number, yaw: number): void {
     if (!T.known) { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); if (want.ride! > 0.05 && d > 0.02 && d < 3) { T.dx += (dx / d - T.dx) * 0.1; T.dz += (dz / d - T.dz) * 0.1; const n = Math.hypot(T.dx, T.dz) || 1; T.dx /= n; T.dz /= n; } if (want.ride! > 0.05 || want.inside! > 0.5 || !T.seen) { T.x = x + T.dx * 9; T.y = y - 1.7; T.z = z + T.dz * 9; } }

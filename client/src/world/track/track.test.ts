@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Quaternion, Vector3, type BufferGeometry, type InstancedBufferAttribute } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Engine } from '../../engine/types.ts';
-import { fakeWorld, nearestS, parseWorld, railAt, railLength, type RailPose, type WorldData, type WorldFile } from '../data.ts';
+import { fakeWorld, heightAt, nearestS, parseWorld, railAt, railLength, type RailPose, type WorldData, type WorldFile } from '../data.ts';
 import { createTrack } from './index.ts';
 import { MAKE } from './kit.ts';
 import { away, lever, through } from './siding.ts';
@@ -85,6 +85,19 @@ for (const n of chapters) for (const at of real(n).places) test(`глава ${n}
   t.diagnostic(`до борта ${(b.side - SIDE).toFixed(2)} м (s=${b.s.toFixed(0)}, y=${b.y.toFixed(2)})`);
   // Настил платформы ниже пола вагона, с него шагают в дверь: ему нужна только щель. Сейчас она 3 см.
   assert.ok(b.side >= SIDE + (at.id === 'platform' ? 0.02 : GAP), `${b.side.toFixed(2)} м от оси, y=${b.y.toFixed(2)}`);
+});
+/** Вещи, которые ставит сервер (server/internal/rules/scene_look.go, dress): точка мира, сдвиг вдоль её осей, свой поворот. */
+interface Prop { id: string; type: string; frame?: number; point?: string; at?: [number, number, number]; yaw?: number }
+for (const n of chapters) test(`глава ${n}: вещи сервера не ближе ${GAP} м к борту`, async (t) => {
+  const d = real(n), low: string[] = [], { props = [] } = JSON.parse(readFileSync(new URL(`../../../../data/chapters/ch${n}.json`, import.meta.url), 'utf8')) as { props?: Prop[] };
+  for (const q of props) {
+    const o = q.point ? d.points[q.point] : undefined, f = new URL(`../../../../assets/models/props/${q.type}.glb`, import.meta.url); if (q.frame || !o || !existsSync(f)) continue;
+    const [ax, ay, az] = q.at ?? [0, 0, 0], yaw = o.yaw ?? 0, x = o.x + ax * Math.cos(yaw) + az * Math.sin(yaw), z = o.z + az * Math.cos(yaw) - ax * Math.sin(yaw), y = heightAt(d, x, z) + ay, w = yaw + (q.yaw ?? 0), c = Math.cos(w), s = Math.sin(w), v = await shape(f);
+    // Подвижное качается вокруг своей оси и дальше модели не уходит больше чем на вынос: берём модель как стоит.
+    const b = nearest(d, (hit) => { for (let i = 0; i < v.length; i += 3) hit(x + c * v[i]! + s * v[i + 2]!, y + v[i + 1]!, z - s * v[i]! + c * v[i + 2]!); });
+    if (b.side > 50) continue; t.diagnostic(`${q.id} (${q.type}): до борта ${(b.side - SIDE).toFixed(2)} м (s=${b.s.toFixed(0)}, y=${b.y.toFixed(2)})`); if (b.side < SIDE + GAP) low.push(`${q.id}: ${b.side.toFixed(2)} м от оси`);
+  }
+  assert.deepEqual(low, []);
 });
 /** Вершины модели в её метрах. Сжатие meshopt, координаты целые: распаковываем сами, картинок в node нет. */
 async function shape(file: URL): Promise<number[]> {

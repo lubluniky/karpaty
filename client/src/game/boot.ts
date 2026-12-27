@@ -56,7 +56,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   const [mood, film] = await Promise.all([part('../engine/mood/index.ts'), part('../engine/post/index.ts')]), setMood = mood?.setMood as ((e: Engine, name: string, k?: number) => void) | undefined, createPost = film?.createPost as ((o: { air?: unknown }) => NonNullable<Engine['post']>) | undefined;
   let chapter = 0, busy: Promise<void> = Promise.resolve();
   const enter = async (n: number): Promise<void> => {
-    if (n === chapter || !n) return; chapter = n; const old = app.world; game!.setWorld(null); game!.placed = false; if (old) { ui.loading(0.1, 'ui.loading.world'); engine.remove(old); app.world = null; }
+    if (n === chapter || !n) return; chapter = n; const old = app.world; if (n > 1 || old) void audio.preload?.(n); game!.setWorld(null); game!.placed = false; if (old) { ui.loading(0.1, 'ui.loading.world'); engine.remove(old); app.world = null; }
     const w = o.plain ? buildWorld(fakeWorld()) : await loadWorld(n).catch((e: unknown) => { if (!o.fake) throw e; console.warn('файлов главы нет, беру заглушку', e); return buildWorld(fakeWorld()); });
     // Плёнка рисует и воздух главы, поэтому у каждой главы она своя.
     const last = engine.post; if (createPost) { engine.post = createPost({ air: (w as World & { air?: unknown }).air }); last?.dispose?.(); bright(ui.settings.brightness); } setMood?.(engine, `ch${n}`, 1);
