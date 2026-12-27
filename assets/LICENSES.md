@@ -109,7 +109,7 @@
 | assets/models/props/crowbar.glb | [crowbar_01](https://polyhaven.com/a/crowbar_01), упрощено, перепечено, состарено | Alexander Otterbeck (Poly Haven) | CC0 1.0 |
 | assets/models/props/jerrycan.glb | [metal_jerrycan_green](https://polyhaven.com/a/metal_jerrycan_green), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
-| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, plaid, scheme, shutter | своя лепка, поверхности из слоёв surf-train выше | montage | своё, сканы CC0 1.0 |
+| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun | своя лепка, поверхности из слоёв surf-train выше | montage | своё, сканы CC0 1.0 |
 
 ## Звук
 
@@ -212,4 +212,3 @@
 | [431980](https://freesound.org/s/431980/) | Ghost sigh2.wav | DissingCreeps | CC0 |
 | [433599](https://freesound.org/s/433599/) | Typewriter Button SLIDE 1B.wav | mincedbeats | CC0 |
 
-| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun | своя лепка, поверхности из слоёв surf-train выше | montage | своё, сканы CC0 1.0 |
