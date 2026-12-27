@@ -2,13 +2,14 @@
  * Салон вагона: одна яркость на карту света, лампочки и отражения, вещи на столике и тот, кого в окне быть не должно.
  * Поезд и стекло делают другие; здесь они только живут вместе.
  */
-import { AdditiveBlending, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
-import type { Engine, Glow, Light, Room } from '../engine/types.ts';
+import { AdditiveBlending, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type PointLight, type SpotLight, type MeshStandardMaterial, type Object3D } from 'three';
+import type { Engine, Glow, Light, Quality, Room } from '../engine/types.ts';
 import { shared } from '../engine/shared.ts';
 import { Anim } from '../net/proto.gen.ts';
 import type { Glass, Pane } from '../world/glass/index.ts';
 import type { Art, MonsterView, PropView } from './art.ts';
 import { ease } from './math.ts';
+import { Third } from './third.ts';
 import type { FrameDef } from './train.ts';
 
 /** Столик у окна r2 в модели вагона. */
@@ -22,10 +23,12 @@ export class Saloon {
   private readonly power = [1, 1]; private readonly things: PropView[] = []; private steam: Mesh | null = null;
   private lit = false; private level = 1;
   private ghost: MonsterView | null = null; private readonly pale: Light = { kind: 'point', pos: new Vector3(), color: 0x9fc4ff, intensity: 0, range: 2.4 };
-  private pane: Pane | null = null; private t = 0; private long = 0; private breath = 0;
+  private quality: Quality; private pane: Pane | null = null; private t = 0; private long = 0; private breath = 0;
+  /** Отражение того, кого нет. quiet — сколько секунд за окном никого не было: две страшилки подряд не показываем. */ private readonly ghostly: Third; private quiet = 999;
 
   constructor(private readonly engine: Engine, private readonly art: Art, frame: number, private readonly def: FrameDef, private readonly group: Object3D, private readonly unit: Object3D, private readonly room: Room, private readonly glass: Glass, private readonly panes: Pane[]) {
-    this.glow = engine.glow(def.id); this.blink = engine.glow(`blink${frame}`); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 3; glass.veil = 0.8;
+    this.quality = engine.quality; this.glow = engine.glow(def.id); this.blink = engine.glow(`blink${frame}`); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 3; glass.veil = 0.8;
+    this.ghostly = new Third({ engine, art, group, glass, panes, floor: def.floor, z: [room.min.z, room.max.z], benches: def.fittings.filter((x) => x.id === 'bench').map((x) => [x.at[0], x.at[2]] as const), alone: (f, keep) => this.alone(f, keep) });
     room.sky.set('#9a7450'); room.ground.set('#6a4a30'); room.power = 0.55;
     const clock = def.fittings.find((x) => x.id === 'clock'); if (!clock) return;
     this.put('clock', clock.at, Math.PI); this.put('tea', [TABLE.x, TABLE.y, TABLE.z], 0.9); this.steam = steam(); this.steam.position.copy(TABLE).y += 0.19; group.add(this.steam);
@@ -37,15 +40,18 @@ export class Saloon {
 
   /** Кто-то стоит за окном: лампа мигает, гаснет, и он виден. Зажглась — за окном пусто, на стекле тает дыхание. sec — вся сцена. */
   figure(window: string, sec: number): boolean {
-    const w = this.panes.find((x) => x.id === window); if (!w || this.pane) return false;
+    const w = this.panes.find((x) => x.id === window); if (!w || this.pane || this.ghostly.busy) return false;
     this.pane = w; this.t = 0; this.long = Math.max(1.5, sec); this.breath = 0; return true;
   }
+  /** Он может отразиться в окне, когда игрок сядет у него один: миг выбирает сам. wait — сколько секунд ждать, free — рядом никого. */
+  third(window: string, sec: number, wait: number, free: () => boolean): boolean { return this.ghostly.arm(window, sec, wait, free); }
   /** Окно заколотили, игрок вышел: видения больше нет. */
-  calm(window?: string): void { if (this.pane && (!window || this.pane.id === window)) this.t = Math.max(this.t, this.long); }
+  calm(window?: string): void { this.ghostly.calm(window); if (this.pane && (!window || this.pane.id === window)) this.t = Math.max(this.t, this.long); }
 
   update(dt: number): void {
     if (!this.lit) this.collect();
-    let dip = 1;
+    if (this.quality !== this.engine.quality) this.glass.setQuality(this.quality = this.engine.quality);
+    this.quiet = this.pane ? 0 : this.quiet + dt; let dip = this.ghostly.update(dt, this.quiet > 120 && this.power[0]! + this.power[1]! > 1.6);
     if (this.pane) {
       const t = this.t += dt, left = this.long - t; for (const [at, k] of BLINK) if (t >= at) dip = k;
       if (left < 0.12) dip = left < 0 ? 1 : 0.6;
@@ -54,7 +60,7 @@ export class Saloon {
       if (seen && t > 0.9 && (this.breath -= dt) < 0) { this.breath = 0.7; const w = this.pane; this.glass.breathe(this.group.localToWorld(p.set(w.x, w.y - 0.05, w.z)), 0.085, 0.9); }
       if (left < -0.5) this.pane = null;
     }
-    const goal = (this.power[0]! + this.power[1]!) / 2 * dip; this.level += (goal - this.level) * ease(dip < 1 || this.pane ? 45 : 14, dt);
+    const goal = (this.power[0]! + this.power[1]!) / 2 * dip; this.level += (goal - this.level) * ease(dip < 1 || this.pane || this.ghostly.busy ? 45 : 14, dt);
     this.glow.level = this.glass.inside = this.level; this.blink.level += (dip - this.blink.level) * ease(45, dt);
     // туман за окном рисует воздух поверх кадра, поэтому глаз в салоне приглушает и его
     const eye = this.group.worldToLocal(this.engine.camera.getWorldPosition(p)), { min, max } = this.room;
@@ -74,26 +80,36 @@ export class Saloon {
     if (on) g.update(dt, 0);
   }
 
-  /**
-   * Отражение салона в окнах и блики на дереве: один раз, когда всё на местах. Улицу и соседей прячем: их в отражении не видно, а рисовать дорого.
-   * Возвращает шаги; поезд делает по одному за кадр, чтобы вход в вагон не дёргался.
-   */
-  shoot(): (() => void)[] {
+  /** Снять что-то в пустом салоне при полном свете; keep — кого из стоящих в вагоне всё-таки оставить. */
+  alone(f: () => void, keep?: Object3D): void {
     const { engine: e, group, glass } = this, off: Object3D[] = [], hide = (o: Object3D): void => { if (o !== group && o !== e.world && o.visible && !(o as { isLight?: boolean }).isLight) { o.visible = false; off.push(o); } };
-    const alone = (f: () => void) => () => {
-      for (const o of e.world.children) hide(o); for (const o of e.scene.children) hide(o);
-      // снимаем при полном свете: потом яркость отражения ведёт inside
-      const shadow = e.renderer.shadowMap, auto = shadow.autoUpdate, a = this.glow.level, b = this.blink.level; shadow.autoUpdate = false; this.glow.level = this.blink.level = 1; group.updateWorldMatrix(true, false);
-      f(); this.glow.level = a; this.blink.level = b; shadow.autoUpdate = auto; for (const o of off) o.visible = true; off.length = 0;
-    };
+    for (const o of e.world.children) hide(o); for (const o of e.scene.children) hide(o);
+    // в самом вагоне остаются стены и вещи салона: человек у точки съёмки вышел бы в стекле великаном
+    for (const o of group.children) if (o !== keep && o !== this.unit && o !== glass.root && o !== this.steam && !this.things.some((v) => v.root === o)) hide(o);
+    // снимаем при полном свете: потом яркость отражения ведёт inside
+    const shadow = e.renderer.shadowMap, auto = shadow.autoUpdate, a = this.glow.level, b = this.blink.level; shadow.autoUpdate = false; this.glow.level = this.blink.level = 1; group.updateWorldMatrix(true, false);
+    f(); this.glow.level = a; this.blink.level = b; shadow.autoUpdate = auto; for (const o of off) o.visible = true;
+  }
+
+  /**
+   * Отражение салона в окнах и блики на дереве: один раз, когда всё на местах. Улицу, соседние вагоны и всех людей прячем: в отражении только пустой салон, и от того, кто где стоит, оно не зависит.
+   * Возвращает шаги; поезд делает по одному за кадр, чтобы вход в вагон не дёргался. Шаг ответил false — модель ещё едет, повторить в следующем кадре.
+   */
+  shoot(): (() => unknown)[] {
+    const { engine: e, group, glass } = this, alone = (f: () => void) => () => this.alone(f);
+    let waits = 0;
     return [
-      alone(() => { glass.root.visible = false; const old = this.room.env; this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true; }),
-      alone(() => { glass.shoot(e.renderer, e.scene); }),
+      () => this.lit || ++waits > 120, // у болванки карты света нет, её не дождаться
+      alone(() => { glass.root.visible = false; const old = this.room.env; this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true;
+        // тем же шагом: полный свет до материалов доносит именно capture, а при погашенных лампах отражение вышло бы чёрным
+        // Живой свет (фонарь в руке, огни у пути) сейчас здесь, а через минуту нет: в стекле остаются только лампы вагона. Силу вернёт следующий кадр.
+        e.scene.traverse((o) => { const l = o as PointLight | SpotLight; if ('isSpotLight' in l || ('isPointLight' in l && l.decay > 0)) l.intensity = 0; });
+        glass.shoot(e.renderer, e.scene); }),
       // гость собран заранее: иначе в первый раз он опоздает на полсекунды, пока видеокарта готовит его кожу
       () => { this.ghost ??= this.guest(); void e.warm(this.ghost.root); },
     ];
   }
-  dispose(): void { this.engine.unlight(this.pale); this.ghost?.root.removeFromParent(); this.ghost?.dispose(); for (const v of this.things) v.dispose(); this.steam?.removeFromParent(); (this.steam?.material as ShaderMaterial | undefined)?.dispose(); this.room.env?.dispose(); }
+  dispose(): void { this.ghostly.dispose(); this.engine.unlight(this.pale); this.ghost?.root.removeFromParent(); this.ghost?.dispose(); for (const v of this.things) v.dispose(); this.steam?.removeFromParent(); (this.steam?.material as ShaderMaterial | undefined)?.dispose(); this.room.env?.dispose(); }
 }
 
 /** Пар над стаканом: одна карточка лицом к глазам. */

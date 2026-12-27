@@ -22,7 +22,7 @@ export class Rolling {
   /** Стекло вагона по номеру frame: один вызов на вагон. */
   private readonly glass: { f: number; g: Glass; panes: Pane[] }[] = [];
   /** Жилые вагоны по номеру frame: свет, отражения, вещи, видение за окном. */
-  readonly saloons = new Map<number, Saloon>(); private readonly todo: (() => void)[] = [];
+  readonly saloons = new Map<number, Saloon>(); private readonly todo: (() => unknown)[] = [];
   private jolt = 0; private v = 0; private t = 0;
   onJoint: ((f: number, power: number) => void) | null = null;
 
@@ -34,7 +34,7 @@ export class Rolling {
       const g = new Object3D(); g.rotation.order = 'YXZ'; const u = this.view.units[f - 1]; if (u) { u.position.set(0, 0, 0); g.add(u); engine.reflects(u); }
       this.groups.push(g); engine.world.add(g);
       const in0 = car(f)!, win = in0.windows ?? [];
-      if (win.length && f > 1) { const panes = panesOf(win), r = in0.rooms.find((q) => q.roofed && q.z[1] - q.z[0] > 1.5)!, gl = createGlass({ panes, min: new Vector3(r.x[0], in0.floor, r.z[0]), max: new Vector3(r.x[1], in0.roof, r.z[1]), quality: engine.quality }); gl.dirt = 0.55; gl.steam = 0.12; g.add(gl.root); this.glass.push({ f, g: gl, panes }); }
+      if (win.length && f > 1) { const panes = panesOf(win), r = in0.rooms.find((q) => q.roofed && q.z[1] - q.z[0] > 1.5)!, gl = createGlass({ panes, min: new Vector3(r.x[0], in0.floor, r.z[0]), max: new Vector3(r.x[1], in0.roof, r.z[1]), quality: engine.quality, mirror: f === 2 }); gl.dirt = 0.55; gl.steam = 0.12; g.add(gl.root); this.glass.push({ f, g: gl, panes }); }
       // Внутри своя погода: ни луны, ни тумана.
       const d = car(f)!; for (const r of d.rooms) if (r.roofed && r.z[1] - r.z[0] > 1.5) { const q: Room = { object: g, min: new Vector3(-d.half, d.floor - 0.1, r.z[0] - 0.08), max: new Vector3(d.half, d.roof, r.z[1] + 0.08), sky: new Color(f === 1 ? '#5a3a24' : '#6b5038'), ground: new Color('#1d130c'), power: f === 1 ? 0.16 : 0.25, glow: engine.glow(d.id) }; this.rooms.push(q); engine.room(q); const w = this.glass.find((x) => x.f === f); if (w) this.saloons.set(f, new Saloon(engine, art, f, d, g, u!, q, w.g, w.panes)); }
     }
@@ -65,7 +65,7 @@ export class Rolling {
     }
     const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 : 0.1;
     for (const w of this.glass) { w.g.rain += (wet - w.g.rain) * ease(0.4, dt); w.g.speed = v; w.g.update(dt, this.engine); }
-    shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt); this.todo.shift()?.();
+    shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt); if (this.todo.length && this.todo[0]!() !== false) this.todo.shift();
     const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', q.throttle / 100); a.lever?.('brake', q.brake / 100); a.update(dt);
   }
   /** Салоны для отражений в окнах: один раз, когда поезд стоит на месте и лампы горят. */
