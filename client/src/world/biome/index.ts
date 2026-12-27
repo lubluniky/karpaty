@@ -40,6 +40,8 @@ const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.m
 
 /** Доля силы прожектора, которая возвращается от стен рассеянным светом. */
 const GLOW = 0.0011;
+/** Дальше этого камень не рисуем, метры. */
+const FAR = 230;
 interface Gate { a: RailPose; b: RailPose }
 const inside = ({ a, b }: Gate, x: number, z: number) => (x - a.x) * Math.sin(a.yaw) + (z - a.z) * Math.cos(a.yaw) > -2 && (b.x - x) * Math.sin(b.yaw) + (b.z - z) * Math.cos(b.yaw) > -2;
 
@@ -65,6 +67,8 @@ export function createBiome(b: Biome, d: WorldData, w: { sky: Sky; weather: Weat
     },
     update(_dt, e) {
       const eye = e.camera.matrixWorld.elements, x = eye[12]! + e.origin.x, y = eye[13]!, z = eye[14]! + e.origin.z, s = nearestS(d.rail, x, z), u = shared.uCave.value;
+      // Дальше FAR камень и так съеден дымкой.
+      for (const m of meshes) { const r = FAR + (m.geometry.boundingSphere?.radius ?? 0), dx = m.position.x - x, dz = m.position.z - z; m.visible = dx * dx + dz * dz < r * r; }
       // Гора рядом: порталы, потолок, глаза внутри или снаружи.
       let deep = 0; if (caves.length) {
         let best = caves[0]!, far = 1e9; for (const q of caves) { const o = Math.max(q.c.from - s, s - q.c.to, 0); if (o < far) { far = o; best = q; } }
@@ -79,7 +83,7 @@ export function createBiome(b: Biome, d: WorldData, w: { sky: Sky; weather: Weat
       if (b.snow && (b.snow.less > 0.5) !== (b.snow.more > 0.5)) { const white = (s > (b.snow.from + b.snow.to) / 2 ? b.snow.more : b.snow.less) > 0.5; if (white !== snowy) { snowy = w.weather.snowy = white; const q = w.weather.want; if (white) { q.snow = Math.max(0.5, q.rain); q.rain = q.leaves = q.motes = 0; } else { q.rain = q.snow; q.snow = q.blizzard = 0; } } }
       let moved = first || shelter !== was; first = false; was = shelter;
       for (const q of zones) { const k = ease(q.from - q.fade, q.from + q.fade, s) * (1 - ease(q.to - q.fade, q.to + q.fade, s)); if (k !== q.w) { q.w = k; moved = true; } }
-      if (zones.length || caves.length) if (moved) {
+      if (moved) {
         now.n.set(base.n); for (let i = 0; i < TINTS; i++) if (now.c[i] && base.c[i]) now.c[i]!.copy(base.c[i]!);
         for (const q of zones) if (q.w > 0) { for (let i = 0; i < NUMS; i++) { const v = q.flat.n[i]!, o = now.n[i]!; if (v === v) now.n[i] = o === o ? o + (v - o) * q.w : v; } for (let i = 0; i < TINTS; i++) { const v = q.flat.c[i]; if (v && now.c[i]) now.c[i]!.lerp(v, q.w); } }
         if (caves.length && shelter > 0) { const i = MOOD.indexOf('exposure'); now.n[i]! += (caves[0]!.exposure - now.n[i]!) * shelter; }
