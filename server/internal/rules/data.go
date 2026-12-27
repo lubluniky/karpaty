@@ -207,6 +207,7 @@ type step struct {
 	Say                                string // what Vira says to those who are stuck here
 	N                                  uint16
 	R                                  float32
+	S                                  float32 // reach: this metre of the track instead of a stop
 	Least                              float32 // seconds a scene takes, even if all of it is there at once
 	Most                               float32 // and never more: a scene is not a riddle, it goes on by itself
 	Tip                                *tip
@@ -542,7 +543,7 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 					s.stop = j
 				}
 			}
-			if s.Do == "reach" && s.stop < 0 {
+			if s.Do == "reach" && s.stop < 0 && s.S <= 0 {
 				return nil, bad("quest %s: no stop %q", q.ID, s.Stop)
 			}
 			s.N = max(s.N, 1)

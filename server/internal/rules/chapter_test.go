@@ -853,6 +853,9 @@ func TestGoalAlways(t *testing.T) {
 			if q.Side {
 				continue
 			}
+			if k > 0 && q.Steps[k-1].S > 0 && len(h) == 0 && q.Steps[k].Say != "" {
+				continue // to brake is a matter of seconds: whoever stands is sent on by the quest before
+			}
 			if len(h) != 2 || seen[h[0]] || seen[h[1]] || h[0] == h[1] {
 				t.Errorf("%s.%d: help %v", q.ID, k, h)
 				continue
