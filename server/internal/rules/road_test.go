@@ -174,3 +174,25 @@ func TestBoardsGoAlong(t *testing.T) {
 		}
 	}
 }
+
+// The dawn is seen through the windows of the living car: there the boards of chapter 4 are off, elsewhere they stay.
+func TestNoBoardsBeforeTheDawn(t *testing.T) {
+	g, r := roadGame(t, false, "")
+	g.Enter("a", 0)
+	g.Enter("b", 1)
+	tick(t, g, 1)
+	for _, w := range r.wins {
+		fixed(w).Boards = 130
+	}
+	r.pack()
+	g.Travel(5)
+	tick(t, g, 1)
+	if g.World.Chapter != 5 || len(r.wins) != 20 {
+		t.Fatalf("chapter %d, %d windows", g.World.Chapter, len(r.wins))
+	}
+	for _, w := range r.wins {
+		if on := w.State&buildBoarded != 0; on != (w.Frame != 2) || on != (fixed(w).Boards > 0) {
+			t.Errorf("window %s: boards %v", boardKey(w), on)
+		}
+	}
+}
