@@ -89,10 +89,10 @@ def scene():
 def main(do):
     obs = build(); scene()
     if do == "shot":
-        w = bpy.context.scene.world.node_tree.nodes["Background"]; w.inputs[0].default_value = (.55, .62, .72, 1); w.inputs[1].default_value = .8; bl.area("sky.key", (5, 9, -11), (0, 0, -2), (4, 4), 3200, (1, .95, .88))
+        w = bpy.context.scene.world.node_tree.nodes["Background"]; w.inputs[0].default_value = (.55, .62, .72, 1); w.inputs[1].default_value = .8; bl.area("sky.key", (5, 9, -9), (0, 0, 0), (4, 4), 3200, (1, .95, .88))
         for part in ("whole", "broken"):
             for k, o in obs.items(): o.hide_render = k not in (part, "f" + part[0])
-            for i, (e, l, f) in enumerate((((-1.2, 2., -9.5), (.8, .2, -2), 62), ((4.6, 2., -6.2), (3.6, .2, -1.4), 60), ((-3.4, 1.9, -5.2), (-1.7, .1, -2), 55))): bl.shot(f"out/tree-{part}-{i}.png", e, l, f, (900, 620), 40)
+            for i, (e, l, f) in enumerate((((-1.2, 2., -7.5), (.8, .2, 0), 62), ((4.6, 2., -4.2), (3.6, .2, .6), 60), ((-3.4, 1.9, -3.2), (-1.7, .1, 0), 55))): bl.shot(f"out/tree-{part}-{i}.png", e, l, f, (900, 620), 40)
         return
     os.makedirs("out/props", exist_ok=True)
     for part in ("whole", "broken"):

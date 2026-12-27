@@ -11,6 +11,10 @@ export interface MonsterView extends ActorView {
   setDissolve(k: number): void;
   /** Повернуть голову к точке в осях root; null — отпустить. */
   look(at: Vector3 | null): void;
+  /** Облик по номеру существа (e.id): у обоих игроков один и тот же. */
+  setLook?(id: number): void;
+  /** Чемодан в руке: бит monCase (1024) в State. Погас — чемодан падает на землю сам. */
+  setCase?(on: boolean): void;
   /** State и Value с сервера: у кого поз больше, чем слов в Anim (Контролер), сам выбирает по ним клип. */
   mark?(state: number, value: number): void;
   /** Огонь в руке: точечный свет вешает игра. null — нет или модель ещё едет. */
@@ -24,6 +28,8 @@ export interface TrainView {
   units: Object3D[];
   setLamp(unit: number, i: number, k: number): void; setFire(k: number): void; setHeadlight(k: number): void; setDoor(unit: number, id: string, open: number): void;
   gauge(name: string, k: number): void; setSpeed(v: number): void; update(dt: number): void; dispose(): void;
+  /** Топливо в ящиках кабины, 0 — пусто, 1 — с верхом. */
+  setFill(kind: 'wood' | 'coal', k: number): void;
   /** Рычаг: throttle, brake, whistle, handbrake; 0–1. */
   lever(name: string, k: number): void;
 }

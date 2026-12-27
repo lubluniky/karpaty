@@ -4,7 +4,7 @@
  "tris": {
   "static": 2884,
   "broken": 168,
-  "mv.lever": 340,
+  "mv.lever": 724,
   "whole": 168
  },
  "lights": [],
@@ -16,6 +16,6 @@
   }
  },
  "bytes": {
-  ".glb": 46056
+  ".glb": 49148
  }
 }
