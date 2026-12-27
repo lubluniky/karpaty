@@ -93,6 +93,12 @@ horn(); bl.pipe("horn.a", [(sx - .02, 3.52, sz + .02), (H[0] + .12, 3.60, H[2] -
 bl.lathe("bucket", [(0, .012), (.105, .012), (.108, 0), (.114, .0), (.148, .27), (.154, .275), (.154, .285), (.143, .28), (.108, .02), (0, .02)], (3.05, Y, -2.72), "rust", n=20, rot=(0, 0, 0), tint=(.8, .8, .8)); bl.pipe("bucket.h", [(3.05 + .15 * math.cos(a), Y + .275 - .11 * math.sin(a) * .3, -2.72 + .15 * math.sin(a)) for a in np.linspace(0, math.pi, 9)], .004, "iron", raw=True, n=5)
 plank("lean", (.022, 1.9, .14), (4.02, Y + .92, 1.55), "planks", rot=(0, 0, 9), t=(.8, .75, .68), grain="y"); bl.box("stone", (.10, .045, .075), (3.86, 1.045, -.35), "concrete", .02, (4, 25, 0), seg=2, tint=(.6, .6, .58)); sign("text.note", "note", (.14, .177), (3.83, 1.0225, -.36), (-90, 0, 62), .02, 4)
 for i in range(22): e = R.choice(((X1 - .06, u(Z0, Z1), .5), (u(2, X1), Z0 + .05, .5), (u(X0, X1), u(-4.4, 4.4), .35))); moss(f"moss{i}", (e[0], Y - .005, e[1]), u(.03, .10) * (1 if e[2] > .4 else .5), .32, t=(.75, .8, .55))
+DENS.update({"post": .3, "bear": .3, "brace": .3, "str": .4, "step": .7, "end": .4, "edge": .6, "pole": .35, "cross": .3, "ins": .3, "cut": .2, "wire": .2, "bat": .5, "raft": .8, "plate": .8, "rl": .55, "ru": .55, "moss": .4, "nail": .3, "sn": .3, "girt": .4, "text": 1.8, "seat": 1.5, "back": 1.3, "shade": 1.6, "horn": .8, "clk": .7, "bw": 1.2, "sw": 1.1, "nb": .5, "lamp": .6, "socket": .5})
+for o in list(bpy.data.objects):
+    if o.name.startswith("deck"): hide(o, (0, -1, 0))
+    elif o.name.startswith(("bear", "bat")): hide(o, (0, 1, 0))
+    elif o.name.startswith(("post", "pole", "np", "str")): hide(o, below=-.75)
+    elif o.name.startswith("bw"): pass
 # земля и вагон рядом — только для света
 bl.box("tmp.ground", (40, .2, 40), (0, -.62, 0), "gravel", 0, tint=(.55, .55, .5)); bl.box("tmp.bed", (2.6, .4, 40), (0, -.34, 0), "gravel", 0, tint=(.7, .7, .7))
 # ---------- для мира ----------
