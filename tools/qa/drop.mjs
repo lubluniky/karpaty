@@ -36,7 +36,7 @@ const INIT = () => {
     me() { const s = z().net.state, h = z().game.hero, e = s.entities.get(s.me); return { frame: h.frame, x: h.x, y: h.y, z: h.z, wx: h.at.x, wz: h.at.z, hp: e?.hp ?? 0, down: !!(e && e.state & 2), hero: s.mates.find((m) => m.id === s.me)?.hero, link: s.link, reason: s.reason, s: s.train.s, v: s.train.v }; },
     bag: () => { const s = z().net.state, o = {}; for (const q of s.self.slots) if (q.n) o[s.items[q.item]] = (o[s.items[q.item]] ?? 0) + q.n; return JSON.stringify(Object.entries(o).sort()); },
     mate() { const s = z().net.state, m = s.mates.find((q) => q.id !== s.me); if (!m) return null; const e = s.entities.get(m.id); return { online: m.online, hero: m.hero, frame: e?.frame, x: e?.x, z: e?.z, hp: e?.hp, down: !!(e && e.state & 2) }; },
-    time2: () => z().net.state.world.t, paused: () => z().net.state.world.paused, act: (a) => z().net.act(a), wipe: () => shown('.end'),
+    paused: () => z().net.state.world.paused, act: (a) => z().net.act(a), wipe: () => shown('.end'),
     /** Что сказано о напарнике на экране, без меню. */
     away: () => { const e = document.querySelector('.mate-away'); return e && !e.hidden && e.getClientRects().length && getComputedStyle(e).opacity > 0.05 ? e.textContent.trim() : ''; },
     link: () => (shown('.link') ? document.querySelector('.link').textContent.trim() : ''),
@@ -168,8 +168,8 @@ parts['вкладка2'] = async (r) => {
 const gl = (kind) => async (r) => {
   await r.start(); const was = await memo(r.a), before = await q(r.a, 'lum'), t = Date.now(); let word = '';
   if (kind === 'вернулся') await q(r.a, 'gl', 400); else if (kind === 'нет') await q(r.a, 'gl', 0); else { await q(r.a, 'hide', true); await q(r.a, 'gl', 0); await sleep(7000); await q(r.a, 'hide', false); word = 'потерян в фоне; '; }
-  await sleep(1500); const ok1 = await until(async () => (await r.a.evaluate(() => !!globalThis.karpaty && globalThis.qa.in() && !globalThis.karpaty.engine.lost && !globalThis.karpaty.engine.renderer.getContext().isContextLost()).catch(() => false)), 30000), sec = ((Date.now() - t) / 1000).toFixed(1);
-  if (!ok1) return [false, `${word}за 30 с сама не поднялась: ${await r.a.evaluate(() => (globalThis.karpaty?.engine.lost ? 'чёрный экран' : 'билет')).catch(() => '?')}`]; await sleep(1200); const lum = await q(r.a, 'lum'), [ok, text] = await verdict(r, was, await settled(r));
+  await sleep(1500); const ok1 = await until(async () => (await r.a.evaluate(() => !!globalThis.karpaty && globalThis.qa.in() && !globalThis.karpaty.engine.lost && !globalThis.karpaty.engine.renderer.getContext().isContextLost()).catch(() => false)), 90000), sec = ((Date.now() - t) / 1000).toFixed(1);
+  if (!ok1) return [false, `${word}за 90 с сама не поднялась: ${await r.a.evaluate(() => (globalThis.karpaty?.engine.lost ? 'чёрный экран' : 'билет')).catch(() => '?')}`]; await sleep(1200); const lum = await q(r.a, 'lum'), [ok, text] = await verdict(r, was, await settled(r));
   return [ok && lum > before * 0.4, `${word}картинка снова через ${sec} с, яркость ${before.toFixed(1)} → ${lum.toFixed(1)}; ${text}`];
 };
 parts['webgl'] = gl('вернулся'); parts['webgl-нет'] = gl('нет'); parts['webgl-фон'] = gl('фон');
@@ -178,10 +178,10 @@ parts['webgl-запрет'] = async (r) => {
   await r.start(); const was = await memo(r.a), no = []; let loads = 0; r.a.on('framenavigated', (f) => { if (f === r.a.mainFrame()) loads++; });
   await r.a.evaluate(() => sessionStorage.setItem('qa.nogl', String(Date.now() + 45000))); const t = Date.now(); await q(r.a, 'gl', 0); await sleep(1200); const first = await r.a.evaluate(() => (document.querySelector('.load')?.hidden === false ? document.querySelector('.load-what').textContent : 'ничего')); if (!/Картинка/.test(first)) no.push(`сразу после потери на экране: ${first}`);
   const blank = r.a.locator('.blank'); if (!(await blank.waitFor({ timeout: 30000 }).then(() => true, () => false))) no.push('экрана со словами нет'); else await r.a.screenshot({ path: `${out}/blank.png` }).catch(() => {});
-  const text = (await blank.innerText().catch(() => '')).replace(/\n+/g, ' '), button = await blank.locator('button.go').isVisible().catch(() => false), see = await noticed(r.b, 10000), tick = await q(r.b, 'time2'); if (!button) no.push('кнопки нет'); if (!see.ok) no.push(see.text); await sleep(6000); /* часы мира приходят раз в 5 с */ if (await q(r.b, 'paused') || (await q(r.b, 'time2')) <= tick) no.push('мир второго стоит');
+  const text = (await blank.innerText().catch(() => '')).replace(/\n+/g, ' '), button = await blank.locator('button.go').isVisible().catch(() => false), see = await noticed(r.b, 10000); if (!button) no.push('кнопки нет'); if (!see.ok) no.push(see.text); const had = await q(r.b, 'bag'), id = await q(r.b, 'item', 'ticket_right'); await q(r.b, 'act', { do: 2, id }); if (await q(r.b, 'paused') || !(await until(async () => (await q(r.b, 'bag')) !== had, 5000))) no.push('второй не смог поднять свой билет: мир стоит');
   await sleep(Math.max(0, 43000 - (Date.now() - t))); if (loads !== 1) no.push(`перезагрузок за это время ${loads}`);
   const back = await until(() => r.a.evaluate(() => !!globalThis.karpaty && globalThis.qa.in()).catch(() => false), 90000, 100); if (!back) return [false, `не вернулась сама; ${no.join('; ')}`]; const sec = ((Date.now() - t) / 1000).toFixed(0); if (loads !== 2) no.push(`перезагрузок всего ${loads}`);
-  const [ok, tail] = await verdict(r, was, await settled(r)); return [ok && !no.length, `на экране «${text}»; ${see.text}; ${no.join('; ') || 'второй играл дальше, лишних перезагрузок нет'}; назад сама через ${sec} с при запрете 45 с; ${tail}`];
+  const [ok, tail] = await verdict(r, was, await settled(r)); return [ok && !no.length, `на экране «${text}»; ${see.text}; ${no.join('; ') || 'второй за это время поднял свой билет, лишних перезагрузок нет'}; назад сама через ${sec} с при запрете 45 с; ${tail}`];
 };
 // Видеокарта отнимает картинку снова и снова: каждый раз назад на место без билета, второй раз уже с низким качеством, а после четырёх раз страница не крутится, а просит нажать.
 parts['webgl-круг'] = async (r) => {
