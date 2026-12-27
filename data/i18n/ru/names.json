@@ -129,5 +129,13 @@
  "fail.saw": "Нужна пила или топор",
  "fail.not_yours": "Это не твоя половина",
  "fail.near_workbench": "Только у верстака",
- "fail.near_stove": "Только у печки"
+ "fail.near_stove": "Только у печки",
+ "item.crank_broken": "Обломок рукояти",
+ "item.crank_broken.hint": "От лебёдки. Держится на честном слове.",
+ "item.crank": "Рукоять лебёдки",
+ "item.crank.hint": "Ещё тёплая. К воротам.",
+ "prop.winch": "Лебёдка",
+ "fail.crank": "Лебёдка без рукояти",
+ "fail.iron_first": "Сначала нужно железо",
+ "fail.shut": "Ворота закрыты"
 }

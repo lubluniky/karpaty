@@ -129,5 +129,13 @@
  "fail.saw": "Потрібна пилка або сокира",
  "fail.not_yours": "Це не твоя половина",
  "fail.near_workbench": "Тільки біля верстака",
- "fail.near_stove": "Тільки біля печі"
+ "fail.near_stove": "Тільки біля печі",
+ "item.crank_broken": "Уламок рукояті",
+ "item.crank_broken.hint": "Від лебідки. Тримається на чесному слові.",
+ "item.crank": "Рукоять лебідки",
+ "item.crank.hint": "Ще тепла. До воріт.",
+ "prop.winch": "Лебідка",
+ "fail.crank": "Лебідка без рукояті",
+ "fail.iron_first": "Спершу треба залізо",
+ "fail.shut": "Ворота зачинені"
 }

@@ -111,7 +111,11 @@
    "keys": [
     "look.hut.bucket"
    ]
-  }
+  },
+  {"at": "lift_scheme", "keys": ["look.ch2.scheme"]},
+  {"at": "sink", "keys": ["look.ch2.sink"]},
+  {"at": "plate1", "keys": ["look.ch2.plate1"]},
+  {"at": "plate2", "keys": ["look.ch2.plate2"]}
  ],
  "finds": {
   "suitcase": [
@@ -128,6 +132,7 @@
    "point": "place1",
    "key": "place.ch1",
    "personal": "ch1"
-  }
+  },
+  {"chapter": 2, "point": "place2", "key": "place.ch2", "personal": "ch2"}
  ]
 }

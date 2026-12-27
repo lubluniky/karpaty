@@ -24,5 +24,7 @@
   "bucket":     { "stack": 1,  "chapter": 2, "kind": "tool", "slot": "hand", "water": 25 },
   "fuse":       { "stack": 3,  "chapter": 3, "kind": "resource" },
   "key":        { "stack": 3,  "chapter": 2, "kind": "quest" },
-  "coat":       { "stack": 1,  "chapter": 4, "kind": "wear", "slot": "body", "cold": 0.35 }
+  "coat":       { "stack": 1,  "chapter": 4, "kind": "wear", "slot": "body", "cold": 0.35 },
+  "crank_broken": {"stack": 1, "chapter": 2, "kind": "quest"},
+  "crank": {"stack": 1, "chapter": 2, "kind": "quest"}
 }
