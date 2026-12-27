@@ -4,13 +4,14 @@
  */
 import { BackSide, Mesh, type InstancedBufferGeometry, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three';
 import { createEngine, shared, type Light } from '../src/engine/index.ts';
-import { EDGE, fakeWorld, heightAt, TILE, type WorldData } from '../src/world/data.ts';
+import { EDGE, fakeWorld, heightAt, railAt, TILE, type RailPose, type WorldData } from '../src/world/data.ts';
 import { createFlora } from '../src/world/flora/index.ts';
+import { readWorld } from '../src/world/index.ts';
 import { createTerrain } from '../src/world/terrain.ts';
 import { createTrack } from '../src/world/track.ts';
 
 const ask = new URLSearchParams(location.search), num = (k: string, v: number) => Number(ask.get(k) ?? v), view = ask.get('view') ?? 'walk', day = num('day', 0) > 0;
-const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { scene, camera } = engine, d = forest();
+const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { scene, camera } = engine, d = ask.has('ch') ? await readWorld(num('ch', 1)) : forest();
 
 /** Плотный лес вплотную к рельсам: шаг неровный, есть просветы. */
 function forest(): WorldData {
@@ -42,6 +43,10 @@ else if (view === 'bough') { eye(T.x + 3, T.z - 9, 7.5); at.set(T.x, T.y + 10, T
 else if (view === 'under') { eye(-7.4, 57, 1.1); at.set(-10.5, pos.y - 1.15, 61); }
 else if (view === 'fern') { const i = nearest(-9, 62, 6); eye(d.x[i]! + 0.9, d.z[i]! - 1.2, 1.25); at.set(d.x[i]!, d.y[i]! + 0.25, d.z[i]!); }
 else if (view === 'log') { const i = nearest(-9, 62, num('type', 3), num('v', -1)); eye(d.x[i]! + 2.2, d.z[i]! - 3.2, 1.5); at.set(d.x[i]!, d.y[i]! + 0.3, d.z[i]!); }
+else if (view === 'at') { // настоящая глава: s — метр пути, dx — шаг в сторону, a — поворот от хода поезда
+  const p = { x: 0, y: 0, z: 0 } as RailPose, q = { x: 0, y: 0, z: 0 } as RailPose, k = num('s', 300); railAt(d.rail, k, p); railAt(d.rail, k + 1, q); const h = Math.atan2(q.x - p.x, q.z - p.z), g = h + num('a', 30) * Math.PI / 180, o = num('dx', 7);
+  if (o) eye(p.x + Math.cos(h) * o, p.z - Math.sin(h) * o); else pos.set(p.x, p.y + 2.7, p.z); at.set(pos.x + Math.sin(g) * 10, pos.y + num('ly', -0.6), pos.z + Math.cos(g) * 10);
+}
 else if (view === 'wall') { eye(3, 40); at.set(-20, pos.y + 2, 75); }
 else if (view === 'up') { eye(-8, 66); at.set(-9.5, pos.y + 12, 73); }
 else if (view === 'cab') { pos.set(0.5, 2.7, 20); at.set(0, 2.2, 60); }
