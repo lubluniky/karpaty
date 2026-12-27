@@ -107,7 +107,7 @@ func (r *Rules) danger() uint8 {
 		n += d.Roof
 	}
 	for _, p := range r.g.Players {
-		if p.Online && hero(p).Down > 0 {
+		if r.here(p) && hero(p).Down > 0 {
 			n += d.Down
 		}
 	}
@@ -159,7 +159,7 @@ func (r *Rules) siege(dt float32) {
 	}
 	ready := false
 	for _, p := range r.g.Players {
-		if !p.Online {
+		if !r.here(p) {
 			continue
 		}
 		h := hero(p)

@@ -35,10 +35,17 @@ export const SETS = {
   // Поезд и постройки. Слои и их правка — в assets/models/src/kit/scans.py, хозяин montage. nx и ny, шероховатость и металл в одной карте, как ждёт client/src/art/surface.ts. nrm в 512²: montage-neon сверил на кабине, SSIM 0,998.
   'surf-train': kit('train', 'поезд'),
   'surf-world': kit('world', 'станции'),
+  // Главы 3–5. Воду и наледь дорисовывает scans.py (wet, ice), поэтому слои берём готовыми: сперва `scans.py ready deep out/surf-deep`, потом pack.mjs.
+  'surf-deep': {
+    size: 1024, scene: 'глава 3–5', owner: 'тоннель, перевал, станция', flat: true,
+    get layers() { const { L, SETS } = scans(); return SETS.deep.map((n) => { const [k, id] = L[n].src.split(':'), at = (f) => `out/surf-deep/${n}/${f}.jpg`; return { name: n, src: L[n].src, metres: L[n].m, author: DEEP[n], url: (k === 'ph' ? 'https://polyhaven.com/a/' : 'https://ambientcg.com/a/') + id + (L[n].ice ? `, лёд https://ambientcg.com/a/${L[n].ice[0].slice(4)}` : ''), files: { c: at('color'), n: at('normal'), rough: at('rough'), metal: at('metal') } }; }); },
+    maps: { color: { srgb: true, ch: ['r', 'g', 'b', 1], code: CODE.color }, nrm: { size: 512, ch: ['nx', 'ny', 'rough', 'metal'], code: CODE.leaf } },
+  },
 };
 function kit(name, owner) {
-  return { size: 1024, scene: 'старт', owner, get layers() { const { L, SETS } = scans(); return SETS[name].map((n) => ({ name: n, src: L[n].src, metres: L[n].m, kit: L[n] })); }, maps: { color: { srgb: true, ch: ['r', 'g', 'b', 1], code: CODE.smooth }, nrm: { size: 512, ch: ['nx', 'ny', 'rough', 'metal'], code: CODE.leaf } } };
+  return { size: 1024, scene: 'старт', owner, flat: true, get layers() { const { L, SETS } = scans(); return SETS[name].map((n) => ({ name: n, src: L[n].src, metres: L[n].m, kit: L[n] })); }, maps: { color: { srgb: true, ch: ['r', 'g', 'b', 1], code: CODE.smooth }, nrm: { size: 512, ch: ['nx', 'ny', 'rough', 'metal'], code: CODE.leaf } } };
 }
+const DEEP = { tunnel: 'Amal Kumar', soot: 'Rob Tuytel', rock: 'Dario Barresi, Rico Cilliers', ice: 'Dario Barresi, Rico Cilliers; ambientCG (Lennart Demes)', snow: 'ambientCG (Lennart Demes)', packed: 'Rob Tuytel', tile: 'Rob Tuytel', stucco: 'ambientCG (Lennart Demes)' };
 let read;
 /** Таблицы L и SETS из scans.py: питон разбирает файл, не исполняя его целиком. */
 function scans() {

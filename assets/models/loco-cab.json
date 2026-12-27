@@ -2,20 +2,21 @@
  "id": "loco-cab",
  "layers": "train",
  "tris": {
-  "static": 26888,
-  "static_near": 3749,
-  "glass.cab": 716,
+  "static": 27025,
+  "static_near": 3944,
+  "glass.cab": 588,
+  "glass.front": 112,
   "glass.side_l": 76,
   "glass.side_r": 76,
   "mv.brake": 148,
   "mv.firedoor": 906,
   "mv.handbrake": 484,
   "mv.headlight": 96,
-  "mv.needle_boiler": 50,
-  "mv.needle_brake": 50,
-  "mv.needle_pipe": 50,
+  "mv.needle_boiler": 66,
+  "mv.needle_brake": 66,
+  "mv.needle_pipe": 66,
   "mv.radio_needle": 12,
-  "mv.regulator": 336,
+  "mv.regulator": 884,
   "mv.reverser": 296,
   "mv.water_l": 28,
   "mv.water_r": 28,
@@ -43,9 +44,9 @@
   {
    "name": "lamp.gauge",
    "pos": [
-    0.0,
-    2.978,
-    -1.075
+    1.0,
+    2.507,
+    -1.125
    ],
    "w": 3.6
   },
@@ -70,20 +71,20 @@
   {
    "name": "sky.front",
    "pos": [
-    0.83,
-    2.55,
+    0.535,
+    2.76,
     -0.72
    ],
-   "w": 1.6
+   "w": 1.3
   },
   {
    "name": "sky.front.001",
    "pos": [
-    -0.83,
-    2.55,
+    -0.535,
+    2.76,
     -0.72
    ],
-   "w": 1.6
+   "w": 1.3
   },
   {
    "name": "sky.rear",
@@ -113,11 +114,31 @@
    "w": 2.0
   }
  ],
+ "panes": [
+  {
+   "id": "front_l",
+   "mesh": "glass.front",
+   "x": 0.535,
+   "y": 2.785,
+   "z": -0.9615,
+   "w": 0.93,
+   "h": 0.75
+  },
+  {
+   "id": "front_r",
+   "mesh": "glass.front",
+   "x": -0.535,
+   "y": 2.785,
+   "z": -0.9615,
+   "w": 0.93,
+   "h": 0.75
+  }
+ ],
  "mv": {
   "regulator": {
    "axis": "z",
-   "from": -0.46,
-   "to": 0.65
+   "from": 0.42,
+   "to": 0
   },
   "reverser": {
    "axis": "x",
@@ -142,8 +163,8 @@
    ]
   },
   "headlight": {
-   "axis": "x",
-   "from": -2.6,
+   "axis": "z",
+   "from": 2.6,
    "to": 0
   },
   "needle_boiler": {
@@ -205,9 +226,9 @@
    -1.15
   ],
   "throttle": [
-   0.38,
-   2.36,
-   -1.12
+   0.32,
+   2.44,
+   -1.34
   ],
   "brake": [
    0.72,
@@ -235,9 +256,9 @@
    -1.2
   ],
   "gauge": [
-   0,
-   2.86,
-   -1.04
+   0.7,
+   2.33,
+   -1.08
   ],
   "lamp": [
    0,
@@ -245,9 +266,9 @@
    -2.0
   ],
   "headlight_switch": [
-   0.44,
-   2.56,
-   -1.05
+   1.05,
+   2.98,
+   -1.06
   ],
   "woodbox": [
    -0.72,
@@ -266,12 +287,12 @@
   "needle_pipe": 10
  },
  "scale": [
-  4.3188,
-  0.3763,
-  4.1777
+  4.4985,
+  0.3859,
+  3.6467
  ],
  "bytes": {
-  ".glb": 690532,
-  "-lm.ktx2": 925503
+  ".glb": 658124,
+  "-lm.ktx2": 924157
  }
 }

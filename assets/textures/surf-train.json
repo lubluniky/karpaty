@@ -1,4 +1,30 @@
 {
+ "set": "surf-train",
+ "scene": "старт",
+ "owner": "поезд",
+ "maps": {
+  "color": {
+   "size": 1024,
+   "layers": 17,
+   "srgb": true,
+   "ch": "r g b 1",
+   "code": "xuastc 8x8",
+   "disk": 4216132,
+   "gpu": 5942656,
+   "raw": 95071072
+  },
+  "nrm": {
+   "size": 512,
+   "layers": 17,
+   "srgb": false,
+   "ch": "nx ny rough metal",
+   "code": "xuastc 5x5",
+   "disk": 2572906,
+   "gpu": 3870560,
+   "raw": 23767904
+  }
+ },
+ "flat": true,
  "layers": [
   "veneer",
   "floor",
@@ -20,19 +46,19 @@
  ],
  "metres": [
   1.2,
-  2.0,
+  2,
   1.6,
   1.6,
   0.8,
-  1.0,
+  1,
   1.6,
-  1.0,
+  1,
   0.9,
   0.6,
   0.5,
   1.6,
   0.6,
-  1.0,
+  1,
   0.8,
   0.6,
   0.6
@@ -55,5 +81,126 @@
   "ph:rough_wood",
   "acg:Plastic010",
   "acg:Metal012"
+ ],
+ "credits": [
+  {
+   "name": "veneer",
+   "src": "ph:lacquered_cherry_wood",
+   "metres": 1.2,
+   "author": "Jenelle van Heerden, Rico Cilliers",
+   "url": "https://polyhaven.com/a/lacquered_cherry_wood"
+  },
+  {
+   "name": "floor",
+   "src": "ph:wood_floor_worn",
+   "metres": 2,
+   "author": "Dimitrios Savva",
+   "url": "https://polyhaven.com/a/wood_floor_worn"
+  },
+  {
+   "name": "planks",
+   "src": "ph:weathered_planks",
+   "metres": 1.6,
+   "author": "Dario Barresi, Dimitrios Savva",
+   "url": "https://polyhaven.com/a/weathered_planks"
+  },
+  {
+   "name": "siding",
+   "src": "ph:wood_peeling_paint_weathered",
+   "metres": 1.6,
+   "author": "Rob Tuytel, Dimitrios Savva",
+   "url": "https://polyhaven.com/a/wood_peeling_paint_weathered"
+  },
+  {
+   "name": "leather",
+   "src": "ph:brown_leather",
+   "metres": 0.8,
+   "author": "Rob Tuytel",
+   "url": "https://polyhaven.com/a/brown_leather"
+  },
+  {
+   "name": "boiler",
+   "src": "acg:Metal046B",
+   "metres": 1,
+   "author": "ambientCG (Lennart Demes)",
+   "url": "https://ambientcg.com/a/Metal046B"
+  },
+  {
+   "name": "paint",
+   "src": "ph:green_metal_rust",
+   "metres": 1.6,
+   "author": "Rob Tuytel",
+   "url": "https://polyhaven.com/a/green_metal_rust"
+  },
+  {
+   "name": "rust",
+   "src": "ph:rust_coarse_01",
+   "metres": 1,
+   "author": "Dimitrios Savva, Rico Cilliers",
+   "url": "https://polyhaven.com/a/rust_coarse_01"
+  },
+  {
+   "name": "iron",
+   "src": "acg:Metal021",
+   "metres": 0.9,
+   "author": "ambientCG (Lennart Demes)",
+   "url": "https://ambientcg.com/a/Metal021"
+  },
+  {
+   "name": "brass",
+   "src": "acg:Metal007",
+   "metres": 0.6,
+   "author": "ambientCG (Lennart Demes)",
+   "url": "https://ambientcg.com/a/Metal007"
+  },
+  {
+   "name": "cloth",
+   "src": "ph:rough_linen",
+   "metres": 0.5,
+   "author": "colormass, Rico Cilliers",
+   "url": "https://polyhaven.com/a/rough_linen"
+  },
+  {
+   "name": "enamel",
+   "src": "ph:painted_plaster_wall",
+   "metres": 1.6,
+   "author": "Amal Kumar",
+   "url": "https://polyhaven.com/a/painted_plaster_wall"
+  },
+  {
+   "name": "coal",
+   "src": "acg:Rock035",
+   "metres": 0.6,
+   "author": "ambientCG (Lennart Demes)",
+   "url": "https://ambientcg.com/a/Rock035"
+  },
+  {
+   "name": "bark",
+   "src": "ph:pine_bark",
+   "metres": 1,
+   "author": "Dimitrios Savva",
+   "url": "https://polyhaven.com/a/pine_bark"
+  },
+  {
+   "name": "log",
+   "src": "ph:rough_wood",
+   "metres": 0.8,
+   "author": "Rob Tuytel",
+   "url": "https://polyhaven.com/a/rough_wood"
+  },
+  {
+   "name": "bakelite",
+   "src": "acg:Plastic010",
+   "metres": 0.6,
+   "author": "ambientCG (Lennart Demes)",
+   "url": "https://ambientcg.com/a/Plastic010"
+  },
+  {
+   "name": "steel",
+   "src": "acg:Metal012",
+   "metres": 0.6,
+   "author": "ambientCG (Lennart Demes)",
+   "url": "https://ambientcg.com/a/Metal012"
+  }
  ]
 }
