@@ -1,13 +1,13 @@
 {
  "id": "logpile",
  "sheet": "sheet-wood",
- "bytes": 74368,
+ "bytes": 73336,
  "gpu_kb": 0,
  "items": {
   "logpile": {
-   "tris": 6192,
+   "tris": 6193,
    "nodes": {
-    "lvl.25": 1560,
+    "lvl.25": 1561,
     "lvl.50": 1524,
     "lvl.75": 1584,
     "lvl.100": 1524

@@ -20,7 +20,7 @@ def final(n, src=None, out="out/props"):
 PACK = ["-kn", "-km", "-ke", "-cc", "-vt", "14", "-vn", "10", "-tj", "4", "-tc"]; KIT = os.environ.get("KIT", "/root/kit")
 def head(f): b = open(f, "rb").read(); return json.loads(b[20:20 + struct.unpack("<I", b[12:16])[0]])
 def pack(src, dst, keys):
-    r = subprocess.run([KIT + "/gltfpack", "-i", src, "-o", dst, *PACK, *keys], capture_output=True, text=True)
+    r = subprocess.run([KIT + "/gltfpack", "-i", src, "-o", dst, *PACK, *(("-vn", "8") if "coalheap" in src else ()), *keys], capture_output=True, text=True)
     if r.returncode: raise SystemExit(f"gltfpack: {src}\n{r.stdout[-300:]}{r.stderr[-600:]}")
     return os.path.getsize(dst)
 def sizes(f): g = head(f); return {i.get("name", n): g["bufferViews"][i["bufferView"]]["byteLength"] // 1024 for n, i in enumerate(g.get("images", []))}

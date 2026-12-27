@@ -146,11 +146,11 @@
 | assets/models/props/lantern.glb (и spare_lamp: та же модель под другим именем) | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, перепечено, состарено | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/radio.glb | [vintage_radio_transceiver](https://polyhaven.com/a/vintage_radio_transceiver), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
 | assets/models/props/shovel.glb | [rusted_spade_01](https://polyhaven.com/a/rusted_spade_01), упрощено, перепечено, состарено | Blemonade (Poly Haven) | CC0 1.0 |
-| assets/models/props/suitcase*.glb, sheet-case-*.ktx2 | [vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), упрощено, перепечено, состарено | Maximilian Schuster (Poly Haven) | CC0 1.0 |
+| assets/models/props/suitcase*.glb, sheet-case-*.ktx2 | [vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), упрощено, перепечено, состарено; у раскрытых подкладка и тряпьё свои, ткань из слоя surf-train выше | Maximilian Schuster (Poly Haven) | CC0 1.0 |
 | assets/models/props/thermos.glb | [modified_thermos](https://polyhaven.com/a/modified_thermos), упрощено, перепечено, состарено | Alex Weber (Poly Haven) | CC0 1.0 |
 | assets/models/props/oil_lamp.glb | [vintage_oil_lamp](https://polyhaven.com/a/vintage_oil_lamp), упрощено, перепечено, состарено | Monsta3D (Poly Haven) | CC0 1.0 |
-| assets/models/props/crate.glb, lamp_box.glb, sheet-crate-*.ktx2 | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
-| assets/models/props/crate-1.glb, sheet-crate-*.ktx2 | [old_military_crate](https://polyhaven.com/a/old_military_crate), упрощено, перепечено, состарено | Jack Mavar (Poly Haven) | CC0 1.0 |
+| assets/models/props/crate.glb, crate-open.glb, lamp_box.glb, sheet-crate-*.ktx2 | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01), упрощено, перепечено, состарено; доски крышки, солома и гвозди свои | James Ray Cock (Poly Haven) | CC0 1.0 |
+| assets/models/props/crate-1.glb, crate-1-open.glb, sheet-crate-*.ktx2 | [old_military_crate](https://polyhaven.com/a/old_military_crate), упрощено, перепечено, состарено; доски крышки, солома и гвозди свои | Jack Mavar (Poly Haven) | CC0 1.0 |
 | assets/models/props/toolbox.glb | [metal_toolbox](https://polyhaven.com/a/metal_toolbox), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
 | assets/models/props/hammer.glb | [cross_pein_hammer](https://polyhaven.com/a/cross_pein_hammer), упрощено, перепечено, состарено | Tics (Poly Haven) | CC0 1.0 |
 | assets/models/props/wrench.glb | [adjustable_wrench](https://polyhaven.com/a/adjustable_wrench), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
