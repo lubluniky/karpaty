@@ -26,7 +26,7 @@ const WANT: Record<string, Want> = {
   'ch2.steam.0': { fit: 'firebox' }, 'ch2.depart.0': { fit: 'handbrake' }, 'ch2.depart.1': { aboard: true }, 'ch2.depart.2': { fit: 'throttle' },
   'ch3.tunnel.0': { fit: 'throttle' }, 'ch3.mirror.0': { point: 'mirror', keen: true }, 'ch3.lamp.0': { item: 'spare_lamp', then: { point: 'lamp' }, keen: true }, 'ch3.lamp.1': { fit: 'lamp', car: 2, on: SCONCE, keen: true },
   'ch3.sit.0': { aboard: true }, 'ch3.leave.0': { aboard: true }, 'ch3.leave.1': { fit: 'throttle' },
-  'ch4.brake.0': { fit: 'brake' }, 'ch4.lever.0': { point: 'lever' }, 'ch4.board.0': { aboard: true }, 'ch4.board.1': { aboard: true, then: { fit: 'throttle', still: true } }, 'ch4.stock.0': { point: 'fuel' }, // топливо или колонка: game/game.ts, places()
+  'ch4.brake.0': { fit: 'brake' }, 'ch4.lever.0': { point: 'lever', keen: true }, 'ch4.board.0': { aboard: true }, 'ch4.board.1': { aboard: true, then: { fit: 'throttle', still: true } }, 'ch4.stock.0': { point: 'fuel', keen: true }, // топливо или колонка: game/game.ts, places()
   'ch4.go.0': { aboard: true }, 'ch4.go.1': { aboard: true, then: { fit: 'firebox' } }, 'ch4.go.2': { aboard: true, then: { fit: 'throttle' } }, 'ch4.chase.0': { fit: 'firebox' },
   'ch5.come.0': { point: 'glass5' }, 'ch5.come.1': { point: 'entry5' }, 'ch5.home.0': { aboard: true }, 'ch5.home.1': { fit: 'throttle' }, // у проверки и у ожидания метки нет: место видно и так
 };
