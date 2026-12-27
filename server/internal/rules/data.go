@@ -203,6 +203,7 @@ type step struct {
 type quest struct {
 	ID, After string
 	Side      bool
+	Loose     bool   // who did the next one already is not asked for this one
 	Live      bool   // a step that was undone comes back
 	Back      string // standing on the way opens everything from this quest on again
 	Until     string // after this event nobody waits for it any more
