@@ -5,7 +5,7 @@ import type { Quality } from '../engine/types.ts';
 export type Lod = 0 | 1 | 2;
 export type Jacket = 'mustard' | 'navy';
 export type Body = 'm' | 'f';
-export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; dispose(): void }
+export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; /** Разовый клип сразу на последний кадр. */ settle?(): void; dispose(): void }
 export interface MonsterView extends ActorView {
   /** 0 — целый, 1 — рассыпался. */
   setDissolve(k: number): void;
