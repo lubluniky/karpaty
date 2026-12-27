@@ -24,6 +24,8 @@ const size = arg('size', '1194x834').split('x').map(Number), only = list(arg('on
 const VIEWS = { engine: ['view=forest', 'view=car', 'view=cab', 'proof'] };
 /** Чья страница. У остальных лежат её старые копии, их не открываем; кого нет в списке, тот forge-<страница>. */
 const OWNER = { k1: 'forge-look', wagon: 'forge-cabin', cab: 'montage-fx', places: 'forge-depot', wet: 'forge-glass', audio: 'montage-audio', 'audio-film': 'montage-audio', art: 'montage-lead', index: 'forge-play' };
+/** Страницы, которые ждут касания и сами о готовности не говорят. */
+const TAP = { audio: '#go' };
 const PIN = 'q=high&dpr=1';
 /** Сборки для Metal, без assets и data: их отдаём из копии хозяина. */
 const DISTS = out + '-dists';
@@ -59,7 +61,7 @@ for (const name of names) {
     const owner = OWNER[short] ?? 'forge-' + short; if (his && !trees && name !== owner) continue; // черновые копии и чужие старые страницы: только по --trees
     if (his && !c.files.some((f) => his.has(f))) continue;
     if (known.has(page + c.hash)) continue; known.add(page + c.hash); used.add(name);
-    for (const v of VIEWS[short] ?? ['']) pages.push({ id: [name, short, v.replace(/\W+/g, '-')].filter(Boolean).join('--'), tree: name, page, query: [PIN, v].filter(Boolean).join('&') });
+    for (const v of VIEWS[short] ?? ['']) pages.push({ id: [name, short, v.replace(/\W+/g, '-')].filter(Boolean).join('--'), tree: name, page, tap: TAP[short], query: [PIN, v].filter(Boolean).join('&') });
   }
 }
 if (!pages.length) { console.error('нечего открывать'); process.exit(2); }
@@ -116,7 +118,7 @@ async function metal() {
   const bin = join(tmpdir(), 'karpaty-wk-' + createHash('sha1').update(readFileSync(join(here, 'mac.swift'))).digest('hex').slice(0, 10));
   if (!existsSync(bin)) execFileSync('swiftc', ['-O', '-suppress-warnings', join(here, 'mac.swift'), '-o', bin], { stdio: 'inherit' });
   const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
-  const pages = []; for (const x of r.rows) if (existsSync(join(DISTS, x.tree)) && !pages.some((p) => p.id === x.id) && (!only || only.some((o) => x.id.includes(o)))) pages.push({ id: x.id, tree: x.tree, page: x.page, query: x.query });
+  const pages = []; for (const x of r.rows) if (existsSync(join(DISTS, x.tree)) && !pages.some((p) => p.id === x.id) && (!only || only.some((o) => x.id.includes(o)))) pages.push({ id: x.id, tree: x.tree, page: x.page, tap: x.tap, query: x.query });
   const done = new Set(has('again') ? [] : r.rows.filter((x) => x.engine === 'metal').map((x) => x.id)), left = pages.filter((p) => !done.has(p.id)), ports = {}, servers = [];
   for (const t of new Set(left.map((p) => p.tree))) {
     const src = t === basename(root) ? root : join(WT, t), srv = createServer((q, s) => { const u = normalize('/' + decodeURIComponent(q.url.split('?')[0])), f = /^\/(assets|data)\//.test(u) && u !== '/data/personal.json' ? join(src, u) : join(DISTS, t, u); if (!existsSync(f) || !statSync(f).isFile()) return void s.writeHead(404).end(); s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream', 'content-length': statSync(f).size }); createReadStream(f).pipe(s); }).listen(0, '127.0.0.1');
@@ -129,7 +131,7 @@ async function metal() {
     for (let i = 0; ; i++) { try { mkdirSync(lock); break; } catch { if (i > 180) throw new Error('видеокарта занята: ' + lock); await sleep(1000); } }
     since ||= Date.now(); const row = { ...p, engine: 'metal', console: [], ok: false, sec: 0 };
     try {
-      const text = await new Promise((ok) => { let s = ''; const k = spawn(bin, [`http://127.0.0.1:${ports[p.tree]}/${p.page}?${p.query}`, join(out, p.id + '.metal.png'), '--size', size.join('x'), '--timeout', '25', '--inject', join(here, 'probe.js'), '--eval', '__probe.collect()']); k.stdout.on('data', (d) => (s += d)); k.on('close', () => ok(s)); });
+      const text = await new Promise((ok) => { let s = ''; const k = spawn(bin, [`http://127.0.0.1:${ports[p.tree]}/${p.page}?${p.query}`, join(out, p.id + '.metal.png'), '--size', size.join('x'), '--timeout', '25', ...(p.tap ? ['--ready', `!!document.querySelector('${p.tap}')`] : []), '--inject', join(here, 'probe.js'), '--eval', '__probe.collect()']); k.stdout.on('data', (d) => (s += d)); k.on('close', () => ok(s)); });
       const v = JSON.parse(text || '{"ok":false,"sec":0,"console":["системный WebKit не ответил"]}'); Object.assign(row, { ok: v.ok, sec: v.sec, console: v.console, probe: v.value ?? null, load: loadavg()[0] });
     } finally { rmdirSync(lock); }
     r.rows = [...r.rows.filter((x) => x.id !== p.id || x.engine !== 'metal'), row]; writeFileSync(file, JSON.stringify(r, null, 1)); console.error('metal', p.id, row.ok ? 'готово' : 'НЕТ', row.sec.toFixed(0) + 'с');

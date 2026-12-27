@@ -49,9 +49,10 @@ async function visit({ page, engine }) {
     p.on('response', (r) => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) add(`${r.status()} ${new URL(r.url()).pathname}`); });
     await p.goto(`${base(page.tree)}/${page.page}${page.query ? '?' + page.query : ''}`, { waitUntil: 'commit' }); // load ждёт весь модуль, а он бывает долгим
     // Упала с ошибкой — до конца срока не ждём.
-    const ready = p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: plan.timeout, polling: 250 }).then(() => (row.ok = true), () => add(`не готова за ${plan.timeout / 1000} с`));
+    if (page.tap) await p.tap(page.tap, { timeout: 30000 });
+    const ready = p.waitForFunction((tap) => tap ? !document.querySelector(tap) : document.documentElement.dataset.ready === '1', page.tap ?? null, { timeout: plan.timeout, polling: 250 }).then(() => (row.ok = true), () => add(`не готова за ${plan.timeout / 1000} с`));
     await Promise.race([ready, early]); if (!row.ok && !row.console.some((x) => x.startsWith('не готова'))) add('не готова после ошибки');
-    row.sec = (Date.now() - from) / 1000; await p.waitForTimeout(700);
+    row.sec = (Date.now() - from) / 1000; await p.waitForTimeout(page.tap ? 4000 : 700);
     row.probe = await p.evaluate(() => globalThis.__probe?.collect?.() ?? null); row.png = `${page.id}.${engine}.png`;
     await p.screenshot({ path: join(out, row.png), timeout: 90000 });
     if (plan.lose && row.ok && engine === 'webkit') { row.lose = await p.evaluate(() => globalThis.__probe.lose()); row.lostPng = `${page.id}.lost.png`; await p.screenshot({ path: join(out, row.lostPng), timeout: 90000 }); }
