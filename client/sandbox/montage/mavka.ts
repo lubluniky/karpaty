@@ -40,7 +40,9 @@ for (const a of live) { if (ask.has('held')) { a.setItem('flashlight'); a.setLig
 if (ask.has('melt')) (her as Partial<MavkaView>).setDissolve?.(num('melt', 0));
 if (ask.has('torch')) lit({ kind: 'spot', pos: new Vector3(0.2, -0.22, -0.1), dir: new Vector3(-0.03, 0.02, -1), parent: camera, color: 0xfff0d2, intensity: num('torch', 1) * 40, range: 30, angle: 0.44, soft: 0.6, key: 1 });
 if (ask.has('lamp')) { const [a = 0, d = 3] = ask.get('lamp')!.split(',').map(Number), p = new Vector3(Math.sin(a * rad) * d, 1.35, Math.cos(a * rad) * d); lit({ kind: 'spot', pos: p, dir: new Vector3(0, 1.1, 0).sub(p).normalize(), color: 0xfff0d2, intensity: 40, range: 30, angle: 0.5, soft: 0.6, key: 2 }); }
-left = num('t', 1);
+left = num('t', 1); camera.updateMatrixWorld(true);
+// Лампы движка разгораются и гаснут плавно; кадру нужен уже установившийся свет.
+const e = engine as unknown as { lighting: { update(dt: number, c: typeof camera, o: Vector3, t: number, m: typeof engine.mood): void }; origin: Vector3 }; for (let i = 0; i < 60; i++) e.lighting.update(0.05, camera, e.origin, 1, engine.mood);
 }
 stage(location.search); engine.add({ update(dt) { let d = ask.has('live') ? dt : left; if (!ask.has('live')) left = 0; do { const s = Math.min(d, 1 / 30); for (const a of live) a.update(s, num('lod', 0) as 0); d -= s; } while (d > 1e-6); updateArt(dt, camera); } });
 (globalThis as Record<string, unknown>).karpaty = { engine, stage }; await engine.start();
