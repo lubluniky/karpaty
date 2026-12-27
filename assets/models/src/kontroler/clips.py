@@ -64,8 +64,51 @@ def half(R):
 def door_(R):
     def f(t): return door(R, t, .8 * np.sin(TAU * t / 5))
     return f
+# ---- комната: рука поперёк прохода, фуражка снята, отошёл ----
+RELAX = {"index": (16, 24, 14), "middle": (20, 28, 16), "ring": (24, 32, 18), "pinky": (26, 34, 20)}; HOLD = {"index": (34, 40, 24), "middle": (38, 44, 26), "ring": (42, 46, 28), "pinky": (44, 46, 28)}
+mix = lambda a, b, k: np.asarray(a, float) * (1 - k) + np.asarray(b, float) * k
+def low_r(R, p, k=1.):
+    """Правая с компостером опущена вдоль полы."""
+    hand(R, p, "r", mix((-.25, 1.18, .44), (-.33, 1.10, .16), k), mix((.12, -.25, 1), (.05, -1, .35), k), (1, .1, 0), (-1, -.2, -.6)); return hold_punch(R, p)
+def bar(R):
+    """Рука поперёк прохода на высоте груди, ладонью к идущему. Почти не дышит, пальцы иногда перебирают."""
+    def f(t):
+        b = np.sin(TAU * t / 6); p = body(R, drop=.06 + .006 * b, lean=11 + .8 * b); face(R, p, (.05, -.46, 1), 46 + 2 * b); hand(R, p, "l", (.84, 1.40 + .004 * b, .30), (1, -.06, .12), (0, -.35, 1), (.1, -1, -.3)); curl(R, p, "l", {g: tuple(np.array(v) * (1 - .5 * max(0, np.sin(TAU * t / 3 - i * .8)) ** 4)) for i, (g, v) in enumerate(RELAX.items())}, 4, thumb=(10, 8, 6)); return low_r(R, p)
+    return f
+GO, OFF_, DOWN = 1.1, 1.35, 2.7
+def bowed(R, k, b=0.):
+    """k — насколько выпрямил голову и опустил взгляд после фуражки."""
+    p = body(R, drop=.06 + .05 * k, lean=11 + 5 * k + .8 * b); face(R, p, (.05 * (1 - k), -.46 - .10 * k, 1), 46 - 36 * k + b); return p
+def grip(R, p):
+    """Запястье и кисть у козырька сбоку, пока фуражка на голове; возвращает и саму фуражку относительно кисти."""
+    q, o = R.fk(p)["cap"]; h = R.fk(p)["head"][0]; V = lambda *v: qrot(h, np.array(v, float)); return o + V(.17, .02, .13), V(-.75, .15, -.45), V(-.3, -.55, -.7)
+def cap_(R):
+    """Рука уходит с прохода, берёт фуражку за козырёк и опускает её к груди. Последний кадр — первый кадр bare."""
+    p0 = bowed(R, 0.); a0, f0, n0 = grip(R, p0); hand(R, p0, "l", a0, f0, n0, (1, -.4, .1)); W = R.fk(p0); hq, ho = W["hand_l"]; cq, co = W["cap"]; RQ, RO = qmul(qinv(hq), cq), qrot(qinv(hq), co - ho); A, FA_, NA = np.array([.84, 1.40, .30]), np.array([1, -.06, .12]), np.array([0, -.35, 1]); C_, FC, NC = np.array([.20, 1.34, .42]), np.array([-.80, -.25, .35]), np.array([-.25, -.3, -1])
+    def f(t, b=0.):
+        k = ez((t - OFF_) / (DOWN - OFF_ + .3)); g = ez(t / GO); d = ez((t - OFF_) / (DOWN - OFF_)); p = bowed(R, k, b); arc = np.sin(np.pi * d); v = lambda a, m, c: mix(mix(a, m, g), mix(m, c, g), g); at = mix(v(A, (.62, 1.72, .62), a0), C_, d) + np.array([.10, .06, .20]) * arc
+        hand(R, p, "l", at, mix(v(FA_, (.25, 1., .45), f0), FC, d), mix(v(NA, (-1., .1, .35), n0), NC, d), mix((.1, -1, -.3), (1, -.5, -.1), g)); c = ez((t - GO + .15) / .3); curl(R, p, "l", {i: tuple(mix(RELAX[i], HOLD[i], c)) for i in RELAX}, 4, thumb=(10 + 14 * c, 8, 6)); low_r(R, p)
+        if t >= OFF_ - .05: q, o = R.fk(p)["hand_l"]; place(R, p, "cap", qmul(q, RQ), o + qrot(q, RO))
+        return bald(R, p) if t >= OFF_ - .05 else p
+    return f
+CAP = 3.2
+def bare(R):
+    g = cap_(R); return lambda t: g(CAP, np.sin(TAU * t / 6))
+def aside(R):
+    """Посторонился: вес на дальней ноге, корпус повёрнут боком к проходу, фуражка у груди, голова опущена."""
+    g = cap_(R)
+    def f(t):
+        b = np.sin(TAU * t / 6); p = g(CAP, b); q = body(R, drop=.09, lean=13 + .8 * b, side=-.05, feet=((.08, .02), (-.16, -.06))); face(R, q, (.30, -.62, 1), -8 + b); hand(R, q, "l", (.17, 1.36 + .004 * b, .40), (-.80, -.25, .35), (-.25, -.3, -1), (1, -.5, -.1))
+        for n in p:
+            if n.split("_")[0] in ("index", "middle", "ring", "pinky", "thumb") and n.endswith("_l"): q[n] = p[n]
+        low_r(R, q); W = R.fk(p); hq, ho = W["hand_l"]; cq, co = W["cap"]; w, o = R.fk(q)["hand_l"]; place(R, q, "cap", qmul(w, qmul(qinv(hq), cq)), o + qrot(w, qrot(qinv(hq), co - ho))); return bald(R, q)
+    return f
 T_ = STRIDE / PACE; STEP = {"step": [0., T_ / 2], "grab": [0., round(.25 * T_, 3)]}
-CLIPS = {"idle": (12., idle, {}, 1), "walk": (T_, walk, STEP, 1), "leave": (T_, lambda R: walk(R, 1.), STEP, 1), "pass": (T_, lambda R: walk(R, 0., 1.), STEP, 1), "pass_r": (T_, lambda R: walk(R, 0., -1.), STEP, 1), "door": (5., door_, {}, 1), "stare": (1.6, stare, {"turn": .18}, 0), "special": (1.4, special, {"hit": HIT}, 0), "half": (1.6, half, {"stop": .62}, 0), "attack": (1.4, attack, {"hit": .4}, 0), "peek": (7., peek, {}, 0), "point": (6., point, {}, 0)}
+CLIPS = {"idle": (12., idle, {}, 1), "walk": (T_, walk, STEP, 1), "leave": (T_, lambda R: walk(R, 1.), STEP, 1), "pass": (T_, lambda R: walk(R, 0., 1.), STEP, 1), "pass_r": (T_, lambda R: walk(R, 0., -1.), STEP, 1), "door": (5., door_, {}, 1), "stare": (1.6, stare, {"turn": .18}, 0), "special": (1.4, special, {"hit": HIT}, 0), "half": (1.6, half, {"stop": .62}, 0), "attack": (1.4, attack, {"hit": .4}, 0), "peek": (7., peek, {}, 0), "point": (6., point, {}, 0), "bar": (6., bar, {}, 1), "cap": (CAP, cap_, {"off": OFF_}, 0), "bare": (6., bare, {}, 1), "aside": (6., aside, {}, 1)}
+def tuck(R, p):
+    """Темя под фуражкой не нужно: лежит боком глубоко в груди (в покое оно длиннее, чем грудь толщиной, и протыкало сукно)."""
+    if "scalp" not in p: o = R.pos["scalp"]; q = R_(0, 90, 0); p["scalp"] = q; p.move["scalp"] = np.array([0, 1.58, .02]) - o - qrot(q, np.array([0, 1.942, .052]) - o)
+    return p
 def add(M):
     from kontroler.hi import delt
-    for n, (d, fn, ev, lp) in CLIPS.items(): M.clip(n, d, (lambda f: lambda t: delt(M.rig, f(t)))(fn(M.rig)), events=ev, loop=bool(lp))
+    for n, (d, fn, ev, lp) in CLIPS.items(): M.clip(n, d, (lambda f: lambda t: delt(M.rig, tuck(M.rig, f(t))))(fn(M.rig)), events=ev, loop=bool(lp))

@@ -26,10 +26,10 @@ export class Saloon {
   private lit = false; private level = 1;
   private ghost: MonsterView | null = null; private readonly pale: Light = { kind: 'point', pos: new Vector3(), color: 0x9fc4ff, intensity: 0, range: 2.4 };
   private quality: Quality; private pane: Pane | null = null; private t = 0; private long = 0; private breath = 0;
-  /** Отражение того, кого нет. quiet — сколько секунд за окном никого не было: две страшилки подряд не показываем. */ private readonly ghostly: Third; private quiet = 999;
+  /** Отражение того, кого нет. quiet — сколько секунд за окном никого не было: две страшилки подряд не показываем. */ private readonly ghostly: Third; private quiet = 999; private shown = 0;
 
   constructor(private readonly engine: Engine, private readonly art: Art, frame: number, private readonly def: FrameDef, private readonly group: Object3D, private readonly unit: Object3D, private readonly room: Room, private readonly glass: Glass, private readonly panes: Pane[]) {
-    this.quality = engine.quality; this.glow = engine.glow(def.id); this.blink = engine.glow(`blink${frame}`); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 3; glass.veil = 0.8;
+    this.quality = engine.quality; this.glow = engine.glow(def.id); this.blink = engine.glow(`blink${frame}`); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 2; glass.veil = 0.45;
     this.ghostly = new Third({ on: frame === 2, engine, art, group, glass, panes, floor: def.floor, z: [room.min.z, room.max.z], benches: def.fittings.filter((x) => x.id === 'bench').map((x) => [x.at[0], x.at[2]] as const), alone: (f, keep) => this.alone(f, keep) });
     room.sky.set('#9a7450'); room.ground.set('#6a4a30'); room.power = 0.55;
     const clock = def.fittings.find((x) => x.id === 'clock'); if (!clock) return;
@@ -67,6 +67,8 @@ export class Saloon {
       if (left < -0.5) this.pane = null;
     }
     const goal = (this.power[0]! + this.power[1]!) / 2 * dip; this.level += (goal - this.level) * ease(dip < 1 || this.pane || this.ghostly.busy ? 45 : 14, dt);
+    // лес за окном угадывается силуэтами; когда в стекле кто-то стоит, отражение берёт верх
+    this.shown += ((this.ghostly.busy ? 1 : 0) - this.shown) * ease(30, dt); this.glass.mirrored = 2 + this.shown; this.glass.veil = 0.45 + 0.35 * this.shown;
     this.glow.level = this.glass.inside = this.level; this.blink.level += (dip - this.blink.level) * ease(45, dt);
     // туман за окном рисует воздух поверх кадра, поэтому глаз в салоне приглушает и его
     const eye = this.group.worldToLocal(this.engine.camera.getWorldPosition(p)), { min, max } = this.room;
