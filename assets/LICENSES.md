@@ -93,6 +93,15 @@
 | assets/textures/surf-world-*.ktx2, слой moss | [mossy_rock](https://polyhaven.com/a/mossy_rock) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой peeled | [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой tunnel | [rock_wall_08](https://polyhaven.com/a/rock_wall_08) | Amal Kumar | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой soot | [medieval_red_brick](https://polyhaven.com/a/medieval_red_brick) | Rob Tuytel | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой rock | [rock_face_03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой ice (камень) | [rock_face_03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой ice (лёд) | [Ice003](https://ambientcg.com/a/Ice003) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой snow | [Snow006](https://ambientcg.com/a/Snow006) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой packed | [snow_01](https://polyhaven.com/a/snow_01) | Rob Tuytel | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой tile | [floor_tiles_06](https://polyhaven.com/a/floor_tiles_06) | Rob Tuytel | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой stucco | [PaintedPlaster010](https://ambientcg.com/a/PaintedPlaster010) | ambientCG (Lennart Demes) | CC0 1.0 |
 | `textures/cabin/veneer_*` | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
 | `textures/cabin/iron_*` | [Metal021](https://ambientcg.com/a/Metal021) | ambientCG (Lennart Demes) | CC0 1.0 |
 | `textures/cabin/cloth_*` | [rough_linen](https://polyhaven.com/a/rough_linen) | Poly Haven | CC0 1.0 |

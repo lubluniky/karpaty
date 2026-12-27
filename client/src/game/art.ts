@@ -6,7 +6,7 @@ export type Lod = 0 | 1 | 2;
 export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; dispose(): void }
 export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight?(on: boolean): void; socket?(name: string): Object3D | null | undefined; look?(pitch: number): void }
 /** Безбилетник: тает и поворачивает голову к точке в осях root. */
-export interface MonsterView extends ActorView { setDissolve?(k: number): void; look?(at: Vector3 | null): void }
+export interface MonsterView extends ActorView { setDissolve?(k: number): void; look?(at: Vector3 | null): void; /** State и Value: у кого поз больше, чем слов в Anim. Есть mark — смотрит не на камеру, а на того, кто в Target. */ mark?(state: number, value: number): void; /** Порожняк: путь главы и метры до нашего хвоста. */ rail?: ArrayLike<number> | null; gap?: number }
 /** Руки: root в координатах глаза (−Z вперёд). Рисуются своим углом 50°. */
 export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; update(dt: number): void; dispose(): void }
 export interface TrainView {
@@ -27,6 +27,8 @@ export interface Art {
   createMonster(kind: string): MonsterView;
   createProp(kind: string, variant?: number): PropView;
   fx: Fx;
+  /** Дыхание Порожняка, одно на игру: его слышно там же, где видно. */
+  emptyBreath?: { readonly on: boolean; readonly phase: number; readonly at: Vector3 };
   updateArt(dt: number, camera: Camera): void;
 }
 export interface Audio {
@@ -34,6 +36,8 @@ export interface Audio {
   listener(x: number, y: number, z: number, yaw: number): void;
   play(name: string, pos?: Vector3, volume?: number): void;
   scene(name: string, amount?: number): void;
+  /** Дыхание Порожняка: phase 0–1, сначала выдох. null — его нет. */
+  breath?(pos: { x: number; y: number; z: number } | null, phase: number): void;
   /** Где паровоз и как идёт, доли 0–1: выхлоп и топка звучат со своего места. */
   train?(pos: { x: number; y: number; z: number }, yaw: number, s: { v: number; fire: number; pressure: number; throttle: number; brake: number }): void;
 }
