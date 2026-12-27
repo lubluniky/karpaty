@@ -130,7 +130,8 @@ export class Beings {
   private keepOff(v: Seen, r: Object3D, g: Object3D | undefined, h: Hero, world: World, dt: number): void {
     const e = v.e, a = e.anim & 127, cam = this.engine.camera.position, dx = v.x - cam.x, dz = v.z - cam.z;
     const free = v.partner !== null || LED.has(v.name); v.near = false; const q = v.apart; r.rotation.x = a === Anim.die && q ? r.rotation.x * (1 - ease(6, dt)) : 0; r.rotation.z = a === Anim.die && q ? r.rotation.z * (1 - ease(6, dt)) : 0; if (a === Anim.die && q) { r.position.x += q.x; r.position.z += q.z; if (v.face !== undefined) r.rotation.y = v.face; v.near = dx * dx + dz * dz < 4; this.f = e.frame; this.w = world; this.y = v.y; return; } // падает там, где его ударили
-    const off = dx * dx + dz * dz > 9 || (h.frame === 0) !== (e.frame === 0) || Math.abs(v.y - h.at.y) > 1.6 || v.name === 'deadtrain'
+    // Один в вагоне, другой на земле — между ними стена. Но кто спрыгивает, уже снаружи, хотя числится в вагоне.
+    const off = dx * dx + dz * dz > 9 || ((h.frame === 0) !== (e.frame === 0) && Math.abs(h.frame ? h.x : e.x) < car(h.frame || e.frame)!.half - 0.1) || Math.abs(v.y - h.at.y) > 1.6 || v.name === 'deadtrain'
       || (v.partner ? (e.state & 2) !== 0 || a === Anim.sit || a === Anim.down : a === Anim.die || (v.name === 'vira' && (e.state & 1) !== 0) || (v.name === 'passenger' && (e.state & BEYOND) !== 0));
     if (off) { if (q) { q.reset(); v.sx = v.sz = 0; } return; }
     const s = v.apart ??= new Apart(), p = this.p.copy(cam); if (g) p.applyMatrix4(this.inv.copy(g.matrix).invert()); const ex = p.x, ez = p.z, x = r.position.x, z = r.position.z;
