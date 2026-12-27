@@ -131,5 +131,13 @@ def search5():
         gr = np.clip(.95 + noise(m.p, 420, 8, 2) * .9, .35, 1); c = mix(c, np.array((.085, .080, .085), F), T[j, i] * gr * fr); hole = pap & (np.hypot(x - .0043, y - H / 2 + .0125) < .0045); c = mix(c, np.array((.24, .13, .07), F), hole * .7)
         m.color = np.where(pap[:, None], c, m.color * .7); m.rough = np.where(pap, .92, m.rough); m.metal = np.where(pap, 0, m.metal); m.nt[pap] = m.nt[pap] * .35 + np.array((.325, .325, .65), F)
     it = pair("search5", mk, .0025, g); it.density = 1.; return it
-ALL = {f.__name__: f for f in (cup5, handset, handset_rest, chair5, search5)}
+# Комнату освещают очень тёплые лампы (0xffb066): красное горит, синее гаснет, и бумага выходит кирпичной. Поэтому цвет вещей холоднее и светлее, чем на снимках.
+COOL = {"cup5": (1.45, 1.62, 1.85), "handset": (1.55, 1.75, 1.95), "chair5": (1.22, 1.42, 1.60), "search5": (1.32, 1.52, 1.85)}
+def cool(f):
+    def g():
+        it = f(); old = it.grade
+        def grade(m): old(m); m.color = np.clip(m.color * np.array(COOL[it.id], F), 0, 1)
+        it.grade = grade; return it
+    return g
+ALL = {f.__name__: cool(f) if f.__name__ in COOL else f for f in (cup5, handset, handset_rest, chair5, search5)}
 if __name__ == "__main__": run(__file__, list(ALL), ALL)

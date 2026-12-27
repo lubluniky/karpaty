@@ -84,7 +84,7 @@ def half_at(P, tile, c, order=0., a=None, d=None, curl=None):
 def empty(name): o = bpy.data.objects.new(name, None); bpy.context.scene.collection.objects.link(o); return o
 def export(name, info):
     raw = f"{scans.TMP}/{name}-raw.glb"; bpy.ops.object.select_all(action="SELECT"); bpy.ops.export_scene.gltf(filepath=raw, use_selection=True, export_format="GLB", export_yup=True, export_apply=True, export_animations=False, export_materials="EXPORT", export_lights=False)
-    r = subprocess.run([scans.KIT + "/gltfpack", "-i", raw, "-o", OUT + name + ".glb", "-kn", "-km", "-ke", "-kv", "-cc", "-vp", "16", "-vtf", "-vn", "8"], capture_output=True, text=True); print(r.stderr[-300:]); cut = {"map": "props/ticket_wall-paper", "rough": .92, "color": 0xa89f92}                                             # под фонарём с метра белая бумага выгорает
+    r = subprocess.run([scans.KIT + "/gltfpack", "-i", raw, "-o", OUT + name + ".glb", "-kn", "-km", "-ke", "-kv", "-cc", "-vp", "16", "-vtf", "-vn", "8"], capture_output=True, text=True); print(r.stderr[-300:]); cut = {"map": "props/ticket_wall-paper", "rough": .92, "color": 0xc8e6ff}                                             # холодная: под жёлтой лампой комнаты тёплая бумага выходит кирпичной
     json.dump({"id": name, "layers": "train", "tris": {o.name: len(o.data.polygons) * 2 for o in bpy.data.objects if o.type == "MESH"}, "lights": [], "mv": {}, "cut": {"glass.tw": cut}, **info}, open(OUT + name + ".json", "w"), ensure_ascii=False, indent=1); print("готово", name, os.path.getsize(OUT + name + ".glb"))
 def wall():
     bl.reset(); A = Paper(); own = []
