@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter, distance_transform_edt
 from scipy.spatial import cKDTree
 from kit import bl; from kit.anim import *; from kit.model import _raster, normals, reduce; from kit.sdf import step, voro, F as F32; from kit._simplify import simplify
-from vira import human, skin, hair, glb, src, things, gear, poses; from vira.cloth import D, noise, put, rim, dense, ARMS, G; from vira.mesh import tris, vnormals, take
+from vira import human, skin, hair, glb, src, things, updo, gear, poses; from vira.cloth import D, noise, put, rim, dense, ARMS, G; from vira.mesh import tris, vnormals, take
 WHO = sys.argv[1]; S = int(sys.argv[2]) if len(sys.argv) > 2 else 2048; bl.reset(); h = human.make(WHO); K = h.o["height"] / 1.75; P = h.rig.pos; hf = tris(h.faces); hn = vnormals(h.v, hf); male = WHO == "m"
 class Part:
     def __init__(s, name, v, f, mat="body", dens=1., high=None, n=None, uv=None, W=None, grp=0): s.name, s.v, s.f, s.mat, s.dens, s.high, s.n, s.uv, s.W, s.grp = name, np.asarray(v, float), np.asarray(f), mat, dens, high, n, uv, W, grp
@@ -99,10 +99,7 @@ for s_ in "lr":
     q = HV[(np.abs(HV[:, 0] - C[0]) < .0025) & (np.linalg.norm(HV - C, axis=1) < R_ * 1.4) & (HV[:, 2] > C[2] + .3 * R_)]; y = np.sort(q[:, 1]); i = int(np.argmax(np.diff(y))); y0, y1 = y[i], y[i + 1]; aim = min(y0 + .0057, (y0 + y1) / 2 + .0010); pt = float(np.degrees(np.arcsin(np.clip((aim - C[1]) / R_, -.4, .4)))); print("глаз", s_, "раскрытие мм", round((y1 - y0) * 1e3, 1), "наклон", round(pt, 1)); V_ = [C + qrot(qaxis((1, 0, 0), -pt), v - C) for v in V_]
     F_ = [(0, 1 + i, 1 + (i + 1) % na) for i in range(na)] + [t for r_ in range(nr - 1) for i in range(na) for t in ((1 + r_ * na + i, 1 + (r_ + 1) * na + i, 1 + (r_ + 1) * na + (i + 1) % na), (1 + r_ * na + i, 1 + (r_ + 1) * na + (i + 1) % na, 1 + r_ * na + (i + 1) % na))]; p = Part("eye_" + s_, V_, F_, uv=np.array(UV_), W={f"eye_{s_}": np.ones(len(V_))}); p.fix = "eye"; parts.append(p)
 lvv, lff, lT, lFT, _ = things.lashes(h); lt, ltu = tris(lff), tris(lFT); up = np.array([lvv[t][:, 1].mean() > h.eye["l" if lvv[t][0, 0] > 0 else "r"][0][1] - .004 for t in lt]); lt, ltu = lt[up], ltu[up]; ku = np.unique(np.stack([lt.ravel(), ltu.ravel()], 1), axis=0); ix = {tuple(a): i for i, a in enumerate(ku)}; F_ = np.array([[ix[(a, b)] for a, b in zip(t, q)] for t, q in zip(lt, ltu)]); V_ = lvv[ku[:, 0]]; m = h.v[:, 2] > eyeC[2] - .02; p = Part("lash", V_, F_, uv=lT[ku[:, 1]], W=near(V_, m & (h.v[:, 1] > eyeC[1] - .003), 2)); p.fix = "lash"; p.mat = "hair"; parts.append(p)
-hv_, hq, hu_, hfu_, _ = things.hairdo(h); hv_, hq, hu_, hfu_ = things.finer(hv_, hq, hu_, hfu_); t_ = tris(hq); tu_ = tris(hfu_); kk = things.parts(hq, len(hv_)); d0 = cKDTree(h.bunv).query(hv_[t_[:, 0]])[0]; bun = np.isin(kk[t_[:, 0]], [i for i in np.unique(kk) if np.median(d0[kk[t_[:, 0]] == i]) < .004]); vs, fs, us, ns, o_ = [], [], [], [], 0
-for m_, n_ in ((bun, 360), (~bun, 1200)):
-    u = np.unique(t_[m_]); r = np.full(len(hv_), -1); r[u] = np.arange(len(u)); a, b, d = dec(hv_[u], r[t_[m_]], n_, None, hu_, tu_[m_]); key = np.concatenate([b.reshape(-1, 1), np.round(d.reshape(-1, 2) * 1e5)], 1); _, i0, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); vs.append(a[b.ravel()[i0]]); us.append(d.reshape(-1, 2)[i0]); ns.append(vnormals(a, b)[b.ravel()[i0]]); fs.append(inv.reshape(-1, 3) + o_); o_ += len(i0)
-wv, wf, wn = things.wisps(h); top = us[1][np.argmax(vs[1][:, 1])]; vs.append(wv); fs.append(wf + o_); ns.append(wn); us.append(top + np.c_[0 * wv[:, 0], (wv[:, 1] - wv[:, 1].min()) * .1]); V_, U_ = np.concatenate(vs), np.concatenate(us); U_ = np.stack([U_[:, 0], 1 - U_[:, 1]], 1); p = Part("hair", V_, np.concatenate(fs), uv=U_, n=np.concatenate(ns), W={"head": np.ones(len(V_))}); p.fix = "hair"; p.mat = "hair"; parts.append(p)
+v, f, u, n, _ = updo.mesh(h); p = Part("hair", v, f, uv=u, n=n, W={"head": np.ones(len(v))}); p.fix = "hair"; p.mat = "hair"; parts.append(p)
 print("треугольники", {p.name: len(p.f) for p in parts}, sum(len(p.f) for p in parts))
 # ---------- атлас ----------
 import xatlas

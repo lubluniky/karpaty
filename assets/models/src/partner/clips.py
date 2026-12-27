@@ -77,6 +77,19 @@ def all(r, who, only=None):
         a, b = G(lean(r, calm, .13, .07, 26, 14, 0), .86, .66), G(lean(r, calm, .11, -.09, 12, 8, 0), .90, .27); out["saw"] = pack(moves_([(0, a), (.40, b, "io"), (.46, b), (.86, a, "io"), (.92, a)], .92, True), True, hit=.40)
     if need("gather"):     # поднять, открыть, тронуть: рука вперёд-вниз
         a = grab(r, lean(r, calm, .12, .05, 26, 16, 10), r=((-.10, .74, .52), (.05, -.55, .85), (.15, -.85, -.5), "hold")); b = grab(r, lean(r, calm, .02, 0, 6, 5, 2), r=((-.12, 1.02, .34), (.35, .1, .9), (.5, .8, 0), "soft")); out["gather"] = pack(moves_([(0, calm), (.18, a, "out"), (.26, a), (.48, b), (.80, calm)], .80, False), False, hit=.18)
+    if need("climb"):      # лестница: перекладины в 0,29 м перед осью тела у обоих, рука и нога накрест, вверх ведёт игра
+        fr, T = [], 18; F0 = r.fk(calm); ez = lambda u: u * u * (3 - 2 * u)
+        def beat(u, lo, hi, z, off):      # .6 круга держится и уезжает вниз вместе с перекладиной, .4 — отпустил, перехватил выше
+            u %= 1.; return (hi + (lo - hi) * u / .6, z, 0.) if u < .6 else (lo + (hi - lo) * ez((u - .6) / .4), z - off * np.sin(np.pi * (u - .6) / .4), np.sin(np.pi * (u - .6) / .4))
+        for i in range(T):
+            u = i / T; w = np.sin(2 * np.pi * (u - .05)); p = calm.copy(); p.move["hips"] = p.move["hips"] + np.array([-.02 * w, -.05 + .012 * np.cos(4 * np.pi * u), -.05]) * k; p["hips"] = R(7, 5 * w, 3 * w); p.add("spine", 1, -4 * w).add("chest", -3, -6 * w).add("neck", -9, 3 * w).add("head", -13, 4 * w); h = {}
+            for s, x, o in (("r", -1, 0.), ("l", 1, .5)):
+                y, z, m = beat(u + o, 1.30, 1.74, .29 / k, .10); h[s] = ((x * .15, y, z - .02), (-x * .10, 1, .35 - .5 * m), (-x * .05, -.35, 1), "hold" if m > .5 else "fist")
+            p = grab(r, p, **h)
+            for s, x, o in (("r", -1, .5), ("l", 1, 0.)):      # носок на перекладине, пятка чуть ниже, колено наружу
+                y, z, m = beat(u + o, .10, .50, .15, .13); r.ik(p, f"thigh_{s}", f"calf_{s}", f"foot_{s}", np.array([x * .11, y + .085, z]) * k, (x * .45, .1, 1), end=qmul(R(-6 + 26 * m, x * 12, 0), F0[f"foot_{s}"][0]))
+            fr.append(p)
+        out["climb"] = pack(fr + [fr[0].copy()], True); say("climb", out["climb"]["frames"])
     if need("point"):
         a = grab(r, lean(r, calm, 0, .02, 1, 3, 10), r=((-.20, 1.44, .66), (-.04, .06, 1), (.35, -1, 0), (6, 8, 30))); fr = mocap.sway(r, [a.copy() for _ in range(91)], 1., .25, 1); out["point"] = pack(fr, True)
     if need("down"):       # подкосились ноги, лёг лицом вниз; дальше держим последний кадр

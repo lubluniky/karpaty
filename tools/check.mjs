@@ -41,7 +41,9 @@ const run = (name, cmd, args, cwd = root) => new Promise((done) => {
 async function goTests() {
   const t = performance.now(), slow = ['rules', 'game'], tmp = mkdtempSync(join(tmpdir(), 'karpaty-go-')), fails = [], times = [];
   const go = (cmd, args, cwd) => new Promise((done) => { let out = ''; const p = spawn(cmd, args, { cwd }); p.stdout.on('data', (b) => (out += b)); p.stderr.on('data', (b) => (out += b)); p.on('error', (e) => done([1, String(e)])); p.on('close', (c) => done([c, out])); });
-  const list = (await go('go', ['list', './...'], server))[1].trim().split('\n').filter((p) => !slow.some((s) => p.endsWith(`internal/${s}`)));
+  // На пустом кэше go пишет сюда же «go: downloading …»: берём только строки с именем пакета.
+  const [lc, lo] = await go('go', ['list', './...'], server); if (lc) fails.push(lo);
+  const list = lo.split('\n').filter((p) => p.startsWith('karpaty/') && !slow.some((s) => p.endsWith(`internal/${s}`)));
   const queue = [];
   const rest = go('go', ['test', '-count=1', ...list], server).then(([c, out]) => { if (c) fails.push(out); });
   await Promise.all(slow.map(async (s) => {
