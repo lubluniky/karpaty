@@ -60,6 +60,41 @@ func TestDirectorRecovery(t *testing.T) {
 	}
 }
 
+func TestDirectorLastAttacker(t *testing.T) {
+	g, r := newGame(t, 11)
+	g.Enter("a", 0)
+	g.Enter("b", 1)
+	r.s.Stop, r.s.Night.Stop, r.s.T = 1, 1, 80
+	r.s.Watch = 1e6
+	r.s.Night.Until = 1
+	r.count.attackers = 1
+	g.Now = r.s.Night.Until
+	const dt = 1.0 / game.Rate
+	r.siege(dt)
+	g.Now += float64(r.d.night.Stop.Rest[1]) + 1
+	for range 5 * game.Rate {
+		r.siege(dt)
+		g.Now += dt
+	}
+	if len(r.mons) != 0 {
+		t.Fatal("sent another wave while the last attacker was still circling")
+	}
+	r.count.attackers = 0
+	r.siege(dt)
+	if r.s.Night.Until != 0 || r.s.Night.Rest < g.Now+float64(r.d.night.Stop.Rest[0]) {
+		t.Fatalf("no pause after last attacker: %+v", r.s.Night)
+	}
+	g.Now = r.s.Night.Rest
+	for range 5 * game.Rate {
+		r.siege(dt)
+		if len(r.mons) != 0 {
+			return
+		}
+		g.Now += dt
+	}
+	t.Fatal("new wave never started")
+}
+
 func TestDirectorRide(t *testing.T) {
 	g, r := newGame(t, 4)
 	g.Enter("a", 0)
@@ -255,6 +290,10 @@ func TestDirectorLoadDuringWave(t *testing.T) {
 		g, r := newGame(t, 11)
 		g.Enter("a", 0)
 		g.Enter("b", 1)
+		// Align the cars with the chapter start even on the fallback track.
+		if err := g.Advance(); err != nil {
+			t.Fatal(err)
+		}
 		if ride {
 			rideAt(r, 10)
 			r.s.Night.Riding = true
@@ -270,6 +309,9 @@ func TestDirectorLoadDuringWave(t *testing.T) {
 		}
 		r.appear(modeCome, x, z)
 		r.monsters(1.0 / game.Rate)
+		if r.count.attackers != 1 {
+			t.Fatalf("ride=%t: expected one attacker before saving, got %+v", ride, r.count)
+		}
 		raw, err := g.Snapshot()
 		if err != nil {
 			t.Fatal(err)

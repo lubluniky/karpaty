@@ -29,13 +29,14 @@ type Rules struct {
 	tree    *game.Entity // across the rails
 	gauges  struct{ fire, steam, water, throttle, brake, hand, radio, whistle, headlight *game.Entity }
 
-	beams  [2]beam
-	count  tally
-	near   []spot
-	quest  []proto.Quest
-	worked float64 // when somebody last did a thing: cut, took, built, stoked
-	turnAt float64 // when to tell again whose turn it is
-	talker talker
+	beams   [2]beam
+	count   tally
+	near    []spot
+	quest   []proto.Quest
+	worked  float64 // when somebody last did a thing: cut, took, built, stoked
+	turnAt  float64 // when to tell again whose turn it is
+	turnFor string  // the step it was told for
+	talker  talker
 
 	// Mate: somebody who is here alone gets a friend, played by the server. Set it before the game.
 	Mate   bool
@@ -325,6 +326,12 @@ func (r *Rules) emit(v ev) {
 	switch v.what {
 	case proto.WhatChop, proto.WhatPick, proto.WhatCraft, proto.WhatBuild, proto.WhatStoke, proto.WhatRevive:
 		r.worked = r.g.Now
+	case proto.WhatScream, proto.WhatWhisper:
+		if p := r.playerOf(r.g.Get(v.dst)); p != nil {
+			if h := hero(p); h.signBy != v.src || r.g.Now-h.signAt > 4 { // the first sign before this blow
+				h.signBy, h.signAt = v.src, r.g.Now
+			}
+		}
 	}
 	r.g.Emit(v.proto())
 }

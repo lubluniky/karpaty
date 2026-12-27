@@ -20,9 +20,23 @@ export async function serve(dist = join(root, 'dist')) {
   await new Promise((r) => srv.once('listening', r));
   return { url: `http://127.0.0.1:${srv.address().port}/`, close: () => srv.close() };
 }
-export async function launch() {
+/** gpu: замер на настоящей карте. Рисует процессор (llvmpipe, SwiftShader) — падаем сразу: таким числам верить нельзя. */
+let told = false;
+export async function launch({ gpu = false } = {}) {
   const { chromium } = await import('playwright');
-  return chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--js-flags=--expose-gc'] });
+  const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--js-flags=--expose-gc'] });
+  if (gpu) {
+    const p = await b.newPage(), card = await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), i = g?.getExtension('WEBGL_debug_renderer_info'); return i ? String(g.getParameter(i.UNMASKED_RENDERER_WEBGL)) : 'нет WebGL2'; }); await p.close();
+    if (!told) { told = true; console.log('RENDERER', card); }
+    if (/llvmpipe|swiftshader|нет WebGL2/i.test(card)) { await b.close(); console.error('рисует процессор, а не карта: замер не считается'); process.exit(3); }
+  }
+  return b;
+}
+
+/** Сколько отрезков по 100 мс машина придерживала нас по квоте процессора. const t = throttle(); …; t() → доля от 0 до 1 или null, если узнать нельзя. Больше 0,02 — длинные кадры могут быть не от игры. */
+export function throttle() {
+  const look = () => { for (const f of ['/sys/fs/cgroup/cpu.stat', '/sys/fs/cgroup/cpu/cpu.stat']) { try { const t = readFileSync(f, 'utf8'), g = (k) => Number(new RegExp(`^${k} (\\d+)`, 'm').exec(t)?.[1]); if (g('nr_periods') >= 0) return [g('nr_periods'), g('nr_throttled')]; } catch { /* нет такого */ } } return null; };
+  const a = look(); return () => { const b = look(); return a && b && b[0] > a[0] ? +((b[1] - a[1]) / (b[0] - a[0])).toFixed(3) : null; };
 }
 
 /** Живёт в странице. Ставится до её кода. */

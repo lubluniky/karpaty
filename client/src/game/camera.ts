@@ -18,6 +18,8 @@ export class Eyes {
   shake(power: number): void { if (this.shakes) this.trauma = Math.min(1, this.trauma + power); }
   resize(w: number, h: number): void { this.w = w; this.h = h; this.shown = 0; }
 
+  /** Забыть всё накопленное: после поломки в нём могут быть не числа. */
+  reset(): void { this.lagYaw = this.lagPitch = this.phase = this.sway = this.trauma = this.t = this.wide = this.roll = this.lastYaw = this.lastPitch = this.shown = 0; }
   /** group — вагон, в котором стоит герой, или null на земле. */
   update(dt: number, h: Hero, group: Object3D | null): void {
     this.t += dt;

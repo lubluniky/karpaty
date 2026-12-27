@@ -1,4 +1,4 @@
-"""Один лист на несколько файлов: python assets/models/src/props/sheets.py [wood cases crates saloon]
+"""Один лист на несколько файлов: python assets/models/src/props/sheets.py [wood cases crates lamp_box saloon]
 Картинки лежат отдельно (sheet-<имя>-color/normal/orm.ktx2), в glb вещи только сетка с цветом в вершинах, в json — "sheet": "sheet-<имя>".
 Дрова: кора и торцы лежат на листе крупно, брёвна берут их зеркальными повторами; затенение и мох в вершинах. Blender не нужен."""
 import json, math, os, struct, sys, tempfile, numpy as np
@@ -8,7 +8,7 @@ F = np.float32; OUT = "out/props"; S = 1024
 def step(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def mix(a, b, t): t = np.asarray(t, F); t = t[..., None] if np.ndim(t) else t; return np.asarray(a, F) * (1 - t) + np.asarray(b, F) * t
 def im(a): return Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
-def glb(path, prims, name, maps=None):
+def glb(path, prims, name, maps=None, glow=()):
     """prims: [(P, N, UV, C или None, idx)] одним узлом name."""
     B = bytearray(); g = dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(name=name, mesh=0)], meshes=[dict(name=name, primitives=[])], materials=[dict(name="atlas", pbrMetallicRoughness={})], accessors=[], bufferViews=[], buffers=[])
     def put(a, kind, comp, **k):
@@ -18,6 +18,9 @@ def glb(path, prims, name, maps=None):
         P = np.asarray(P, F); at = dict(POSITION=put(P, "VEC3", 5126, min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=put(np.asarray(N, F), "VEC3", 5126), TEXCOORD_0=put(np.asarray(U, F), "VEC2", 5126))
         if C is not None: at["COLOR_0"] = put(np.asarray(C, F), "VEC3", 5126)
         g["meshes"][0]["primitives"].append(dict(attributes=at, indices=put(np.asarray(ix, np.uint32).ravel(), "SCALAR", 5125), material=0))
+    for nm, P, N, ix, c, k in glow:      # светящиеся куски отдельными узлами: (glow.имя, точки, нормали, треугольники, цвет, сила)
+        P = np.asarray(P, F); g["materials"].append(dict(name=nm, pbrMetallicRoughness=dict(baseColorFactor=[*c, 1], metallicFactor=0, roughnessFactor=.6), emissiveFactor=list(c), extensions=dict(KHR_materials_emissive_strength=dict(emissiveStrength=k)))); g["extensionsUsed"] = ["KHR_materials_emissive_strength"]
+        g["meshes"].append(dict(name=nm, primitives=[dict(attributes=dict(POSITION=put(P, "VEC3", 5126, min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=put(np.asarray(N, F), "VEC3", 5126)), indices=put(np.asarray(ix, np.uint32).ravel(), "SCALAR", 5125), material=len(g["materials"]) - 1)])); g["nodes"].append(dict(name=nm, mesh=len(g["meshes"]) - 1)); g["nodes"][0].setdefault("children", []).append(len(g["nodes"]) - 1)
     if maps:
         g["images"] = []; g["textures"] = []; m = g["materials"][0]
         for k in ("color", "normal", "orm"):
@@ -44,8 +47,8 @@ def textures(name, maps, c, r, o, metal=False):
     for i, k in zip(g["images"], ("color", "normal", "orm")): v = g["bufferViews"][i["bufferView"]]; a = v.get("byteOffset", 0); x = D[a:a + v["byteLength"]]; assert x[1:4] == b"KTX"; open(f"{OUT}/{name}-{k}.ktx2", "wb").write(x); tot += len(x)
     w = repack.dims(t + "/b.glb"); j = dict(id=name, maps=[list(x) for x in w], bytes=tot, gpu_kb=round(sum(a * b_ * (.5 if k == "etc1s" else 1) * 4 / 3 for a, b_, k in w) / 1024), items={}); json.dump(j, open(f"{OUT}/{name}.json", "w"), ensure_ascii=False, indent=1); print(f"[лист] {name}: {tot // 1024} КБ, видео {j['gpu_kb']} КБ", w, flush=True)
 FLAT = lambda id: dict(shadow=False) if id.startswith(("saloon-", "cab-")) else {}      # тень салону не нужна: каждый файл стоил бы ещё одного вызова
-def mesh(id, sheet, P, N, U, C, ix, **extra):
-    src = f"out/raw/{id}.mesh.glb"; glb(src, [(P, N, U, C, ix)], id); d = f"{OUT}/{id}.glb"; import subprocess
+def mesh(id, sheet, P, N, U, C, ix, glow=(), **extra):
+    src = f"out/raw/{id}.mesh.glb"; glb(src, [(P, N, U, C, ix)], id, glow=glow); d = f"{OUT}/{id}.glb"; import subprocess
     r = subprocess.run([repack.KIT + "/gltfpack", "-i", src, "-o", d, "-kn", "-km", "-ke", "-kv", "-cc", "-vtf", "-vn", "10", "-vc", "8"], capture_output=True, text=True)
     if r.returncode: raise SystemExit(r.stderr)
     n = len(np.ravel(ix)) // 3; j = dict(id=id, sheet=sheet, **FLAT(id), bytes=os.path.getsize(d), gpu_kb=0, items={id: dict(tris=n, nodes={id: n}, min=np.round(P.min(0), 3).tolist(), max=np.round(P.max(0), 3).tolist(), **extra)}); json.dump(j, open(f"{OUT}/{id}.json", "w"), ensure_ascii=False, indent=1); print(f"[сетка] {id}: {n} треуг., {j['bytes'] // 1024} КБ", flush=True)
@@ -124,6 +127,15 @@ def cases():
 def crates():
     A = [read(f"out/raw/{n}.glb") for n in ("crate", "crate-1")]; textures("sheet-crate", {k: im(np.hstack([a[4][k] if a[4][k].shape[0] == A[0][4][k].shape[0] else np.asarray(im(a[4][k]).resize(A[0][4][k].shape[1::-1], Image.LANCZOS), F) / 255 for a in A])) for k in ("color", "normal", "orm")}, 768, 384, 256)
     for i, (n, (P, N, U, ix, _)) in enumerate(zip(("crate", "crate-1"), A)): U = U.copy(); U[:, 0] = U[:, 0] / 2 + i * .5; mesh(n, "sheet-crate", P, N, U, None, ix.reshape(-1, 3))
+def spin(prof, at, n=10):
+    """Тело вращения для светящихся мелочей: [(радиус, высота)] снизу вверх."""
+    p = np.array(prof, float); t = np.linspace(0, 2 * np.pi, n + 1); d = np.gradient(p, axis=0); nr = np.stack([d[:, 1], -d[:, 0]], 1); nr /= np.linalg.norm(nr, axis=1)[:, None] + 1e-9; P = np.stack([p[:, :1] * np.sin(t), np.repeat(p[:, 1:], n + 1, 1), p[:, :1] * np.cos(t)], -1).reshape(-1, 3) + np.array(at); N = np.stack([nr[:, :1] * np.sin(t), np.repeat(nr[:, 1:], n + 1, 1), nr[:, :1] * np.cos(t)], -1).reshape(-1, 3); w = n + 1; return P, N, [q for i in range(len(p) - 1) for j in range(n) for q in ((i * w + j, i * w + j + 1, (i + 1) * w + j + 1), (i * w + j, (i + 1) * w + j + 1, (i + 1) * w + j))]
+def lamp_box():
+    """Два ящика друг на друге, верх ровно 0,80; на углу догорает огарок (glow.wax, glow.flame). Место под лампу — середина верха."""
+    P, N, U, ix, _ = read("out/raw/crate.glb"); P = P - np.array(((P[:, 0].min() + P[:, 0].max()) / 2, P[:, 1].min(), (P[:, 2].min() + P[:, 2].max()) / 2)); k = .40 / P[:, 1].max(); U = U.copy(); U[:, 0] /= 2; g = Geo(); Q = turn(y=90)
+    for y, a, c, dx in ((0, 0, .80, 0), (.40, 7, 1., .012)): R = turn(y=a) @ Q; g.add((P * k) @ R.T + np.array((dx, y, 0)), N @ R.T, U, np.ones_like(P) * c * (1 - .4 * step(P[:, 1], .06, 0))[:, None], ix.reshape(-1, 3))
+    at = (.30, .7985, .10); w = spin([(.034, 0), (.030, .004), (.019, .007), (.0175, .026), (.0150, .0285), (.006, .0265), (0, .026)], at); f = spin([(0, .029), (.0032, .032), (.0045, .037), (.0028, .046), (0, .056)], at, 8); P, N, U, C, I = g.out(); mesh("lamp_box", "sheet-crate", P, N, U, C, I, glow=(("glow.wax", *w, (.62, .24, .08), .12), ("glow.flame", *f, (1., .52, .17), 7.)), light=[at[0], .85, at[2]], top=.8)
+    json.dump(dict(id="spare_lamp", same="props/lantern", bytes=0, gpu_kb=0, items={}), open(f"{OUT}/spare_lamp.json", "w"), ensure_ascii=False, indent=1)
 # ---------- салон: следы людей ----------
 FL, WX = 1.05, 1.15      # пол вагона над рельсом и внутренняя грань борта
 def raw(path):
@@ -159,9 +171,9 @@ def saloon():
     P, N, U, C, I = g.out(); mesh("saloon-things", "sheet-saloon", P, N, U, C, I)
     # кабина: куртка и кепка на стене над углём, термос и кружка на подоконниках
     g = Geo(); put("hangcoat", (1.122, FL + 1.86, -2.98), turn(y=-90) @ turn(z=2), .94, c=np.array((.80, .86, 1.05))); put("hat", (1.040, FL + 1.70, -2.56), turn(y=-90) @ turn(x=70), .92, c=.7); put("thermos", (-1.078, FL + .912, -1.50), turn(y=70), .95); put("snack", (1.080, FL + .912, -1.22), turn(y=165), 1., mug)
-    P, N, U, C, I = g.out(); mesh("cab-things", "sheet-saloon", P, N, U, C, I); prints(); memo()
-def prints():
-    """Таблички, схема и крашеные виды на пустых филёнках. Только цвет, 1024 x 512."""
+    P, N, U, C, I = g.out(); mesh("cab-things", "sheet-saloon", P, N, U, C, I); prints(); prints(True); memo()
+def prints(line=False):
+    """Таблички, схема и крашеные виды на пустых филёнках. Только цвет, 1024 x 512. line — отдельный кусок схемы с ещё одной остановкой, ложится поверх (saloon-line)."""
     from PIL import ImageDraw, ImageFont, ImageFilter
     D = "/usr/share/fonts/truetype/liberation/"; k = 3; W, H = 1024, 512; I = Image.new("RGB", (W * k, H * k), (0, 0, 0)); d = ImageDraw.Draw(I); f = lambda n, s: ImageFont.truetype(D + n + ".ttf", int(s * k)); B, SE = "LiberationSans-Bold", "LiberationSerif-Bold"; rc = lambda x0, y0, x1, y1, **q: d.rectangle([x0 * k, y0 * k, x1 * k, y1 * k], **q); t = lambda x, y, s, fn, c, a="mm": d.text((x * k, y * k), s, fill=c, font=fn, anchor=a)
     INK, PAP, BLUE = (52, 44, 36), (168, 150, 112), (38, 54, 74)
@@ -171,6 +183,7 @@ def prints():
     for j in range(5): d.line([(x * k, (150 + j * 34 + 13 * math.sin(x * .021 + j * 1.7) + 7 * math.sin(x * .05 + j)) * k) for x in range(16, 466, 4)], fill=(146, 134, 100), width=k)
     d.line([(150 * k, 345 * k), (178 * k, 300 * k), (196 * k, 262 * k), (260 * k, 206 * k), (276 * k, 150 * k), (250 * k, 100 * k)], fill=(104, 122, 122), width=4 * k, joint="curve"); d.line([(x * k, y * k) for x, y in pt], fill=(122, 34, 26), width=6 * k, joint="curve")
     for x, y, a, b, s in st: d.ellipse([(x - 8) * k, (y - 8) * k, (x + 8) * k, (y + 8) * k], fill=PAP, outline=INK, width=3 * k); t(x + (18 if x < 80 else 0), y + 25 * s, a, f(SE, 19), INK); b and t(x + 18, y + 25 * s + 18, b, f(SE, 16), INK)
+    if line: d.line([(x * k, y * k) for x, y in ((396, 206), (430, 214), (449, 234), (450, 262), (434, 284), (396, 292))], fill=(122, 34, 26), width=6 * k, joint="curve"); [d.ellipse([(396 - 8) * k, (y - 8) * k, (396 + 8) * k, (y + 8) * k], fill=PAP, outline=INK, width=3 * k) for y in (206, 292)]; t(390, 317, "Світанок", f(SE, 19), INK)
     # над дверью 0,60 x 0,165: 540 x 148
     for y0, a in ((0, None), (152, "ТРИМАЙТЕСЯ ЗА ПОРУЧЕНЬ")):
         rc(484, y0, 1024, y0 + 148, fill=(170, 160, 132)); rc(492, y0 + 8, 1016, y0 + 140, outline=BLUE, width=4 * k)
@@ -191,6 +204,9 @@ def prints():
     fly = step(n(14., 12, 2), .46, .52); a = a * (1 - .7 * fly)[..., None]; g = Geo()
     def quad(o, ex, ey, uv_, c=1.):      # o — середина, ex и ey — полуоси (вправо и вверх, если смотреть на лист)
         o, ex, ey = (np.array(v, float) for v in (o, ex, ey)); nn = np.cross(ex, ey); nn /= np.linalg.norm(nn); x0, y0_, x1, y1 = uv_; g.add([o - ex - ey, o + ex - ey, o + ex + ey, o - ex + ey], np.tile(nn, (4, 1)), np.array(((x0, y1), (x1, y1), (x1, y0_), (x0, y0_))) / (W, H), np.ones((4, 3)) * c, [(0, 1, 2), (0, 2, 3)])
+    if line:      # точки 336–464 x 196–348 того же листа, на 0,8 мм перед ним
+        x0, y0, x1, y1 = 336, 196, 464, 348; e = .010; ux, uy = np.array((-math.cos(e), -math.sin(e), 0)), np.array((-math.sin(e), math.cos(e), 0)); c = np.array((-.755, FL + 1.42, 4.2757)); at = lambda x, y: c + ux * ((x - 1) / 478 * 2 - 1) * .198 + uy * (1 - (y - 1) / 358 * 2) * .148
+        P = np.array([at(x, y) for x, y in ((x0, y1), (x1, y1), (x1, y0), (x0, y0))]); nn = np.cross(ux, uy); return glb1("saloon-line", P.astype(F), np.tile(nn, (4, 1)), np.array(((0, 1), (1, 1), (1, 0), (0, 0)), F), np.ones((4, 3)) * .92, [(0, 1, 2), (0, 2, 3)], im(a[y0:y1, x0:x1]))
     for s in (1, -1):
         for j, z in enumerate((-3.5, -2.1, -.7, .7, 2.1, 3.5)): m = (j + (s > 0)) % 2; quad((s * 1.1380, FL + 1.865, z), (0, 0, s * .572), (0, .083, 0), (1022, 361, 2, 511) if m else (2, 361, 1022, 511), (.80, .88, .74, .84, .78, .86)[(j * 2 + (s > 0)) % 6])
         for z in ((2.1, -.7) if s > 0 else (.7, -2.1)): quad((s * 1.1210, FL + 1.725, z), (0, 0, s * .185), (0, .0192, 0), (485, 305, 1023, 359), .9)
@@ -214,4 +230,4 @@ def glb1(id, P, N, U, C, ix, col):
     d = f"{OUT}/{id}.glb"; repack.pack(src, d, ["-tq", "color", "10", "-tl", "color", "1024"]); w = repack.dims(d); n = len(ix); json.dump(dict(id=id, **FLAT(id), maps=[list(x) for x in w], bytes=os.path.getsize(d), gpu_kb=round(sum(a * b * (.5 if k == "etc1s" else 1) * 4 / 3 for a, b, k in w) / 1024), items={id: dict(tris=n, nodes={id: n}, min=np.round(P.min(0), 3).tolist(), max=np.round(P.max(0), 3).tolist())}), open(f"{OUT}/{id}.json", "w"), ensure_ascii=False, indent=1); print(f"[сетка] {id}: {n} треуг., {os.path.getsize(d) // 1024} КБ", w, flush=True)
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for n in sys.argv[1:] or ("wood", "cases", "crates", "saloon"): globals()[n]()
+    for n in sys.argv[1:] or ("wood", "cases", "crates", "lamp_box", "saloon"): globals()[n]()
