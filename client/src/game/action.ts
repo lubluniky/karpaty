@@ -40,7 +40,7 @@ export class Reach {
   /** Запас прицела: на пальце больше, на мыши меньше. */
   assist = 0.05; touchy = false;
   private readonly hint: ActionHint = { icon: '', key: '', progress: 0, danger: false }; private readonly ask: Action = { do: 0 };
-  private wasUse = false; private useIn = 0; private hitWant = 0; private wasAttack = false; private rest = 0; private hitIn = -1; private hold = 0; private holdX = 0; private holdZ = 0; private low = false; private blunt = false; private quit = 0; private back = 0; private sawn = -1; private dry = 0; private tries = 0; private armed = -1e9; private lull = 0; private got = ''; private drop = false; private slid = 0;
+  private wasUse = false; private useIn = 0; private hitWant = 0; private wasAttack = false; private rest = 0; private hitIn = -1; private hold = 0; private holdX = 0; private holdZ = 0; private low = false; private blunt = false; private quit = 0; private back = 0; private sawn = -1; private dry = 0; private tries = 0; private armed = -1e9; private lull = 0; private got = ''; private drop = false; private slid = 0; private why = '';
   /** Дело, за которое взялись последним: по нему рука находит цель. */ readonly touch: Touch = { deed: 'none', obj: -1, seen: null, pos: new Vector3(), dir: new Vector3() }; private readonly p = { x: 0, y: 0, z: 0 };
   private far = false; private felled = false; private talked = false;
   onTouch: ((t: Touch) => void) | null = null; onSwing: ((d: Deed) => void) | null = null; /** Взялись пилить у верстака; null — бросили. */ onSaw: ((v: Seen | null) => void) | null = null;
@@ -86,7 +86,7 @@ export class Reach {
       case 'stoke': return this.low ? 'msg.need_wood' : 'act.stoke';
       case 'throttle': return t.throttle === 0 ? 'act.throttle' : 'act.throttle.off';
       case 'brake': if (s?.name === 'handbrake') return s.e.state & 1 ? 'act.handbrake.off' : 'act.handbrake'; return t.brake < 50 ? 'act.brake' : 'act.brake.off';
-      case 'saw': return this.hold > 0 ? 'act.saw.on' : 'act.saw';
+      case 'saw': return this.hold > 0 ? 'act.saw.on' : this.blunt && this.why || 'act.saw';
       case 'chop': return this.blunt ? 'act.chop.axe' : this.felled ? 'act.chop' : 'act.chop.hold';
       case 'door': return s && s.e.state & 2 ? 'act.door.close' : 'act.door.open';
       case 'radio': return this.want.has('radio') ? 'act.radio' : 'act.radio.ask'; // ответили — дальше рацией спрашивают совета
@@ -154,7 +154,7 @@ export class Reach {
     if (h.frame === 0 && this.deed === 'none' && !foe && this.want.gather) { const i = this.trees(o, d, world); this.far = i >= 0; this.blunt = i >= 0 && this.lacks(world, i); }
     if (this.deed === 'stoke' && !this.fuel() && !this.stock()) this.low = true;
     if (this.deed === 'chop' && this.obj >= 0 && this.lacks(world, this.obj)) this.blunt = true;
-    if (this.deed === 'saw' && !this.sawNear(h)) this.blunt = true;
+    if (this.deed === 'saw' && !this.sawNear(h)) this.blunt = true; if (this.deed !== 'saw' || !this.blunt) this.why = '';
     if (foe) { if (this.deed !== 'revive') { this.set('attack', face); this.far = this.low = this.blunt = false; this.spot.set(face.x, face.y + 1.1, face.z); } return; }
     if (this.lull > 0 && (this.deed === 'door' || this.deed === 'none')) { this.set('none'); this.far = false; return; } // только что бились: нажатие вдогонку не откроет дверь и не столкнёт со ступеней
     if (this.deed === 'use' && h.canLeap && h.leap.kind === 'alight' && this.seen && this.seen.d2 > 1.7) this.set('none'); // стоят в самом проёме: плакат через всю рубку читать не зовём, сход важнее
@@ -190,7 +190,7 @@ export class Reach {
   /** Пила одна на двоих: своя, у напарника рядом или ушла вместе с тем, кто вышел из игры. Последнее слово за сервером. */
   private sawNear(h: Hero): boolean { if (this.count('saw') > 0) return true; if (this.beings.has('saw')) return false; const m = this.beings.mate; return !m || (m.e.frame === 0 && Math.hypot(m.x - h.at.x, m.z - h.at.z) < 6); }
   /** Сервер отказал: руки пустые, сами больше не берёмся, пока не нажмут снова. */
-  refused(key: string): void { if (this.hold > 0 && this.touch.deed === 'saw' && key.startsWith('fail.saw')) { this.hold = 0; this.back = 0; this.quit = 1; } }
+  refused(key: string): void { if (this.deed === 'saw' && key.startsWith('fail.saw')) this.why = key; /* сказать мало: пока пилы нет, причина остаётся на кнопке */ if (this.hold > 0 && this.touch.deed === 'saw' && key.startsWith('fail.saw')) { this.hold = 0; this.back = 0; this.quit = 1; } }
   private chops(): boolean { const s = this.net.state, l = s.self.slots; for (let i = 0; i < l.length; i++) if (l[i]!.n > 0 && (ITEMS[s.items[l[i]!.item] ?? '']?.chop ?? 0) > 1) return true; return false; }
   private fuel(): boolean { const s = this.net.state, l = s.self.slots; for (let i = 0; i < l.length; i++) if (l[i]!.n > 0 && (ITEMS[s.items[l[i]!.item] ?? '']?.fire ?? 0) > 0) return true; return false; }
 
