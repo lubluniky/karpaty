@@ -6,13 +6,13 @@
 const code = (codec, o) => ({ codec, ...o });
 /** Проверенные настройки по роду карты. */
 export const CODE = {
-  color: code('xuastc', { block: '6x6', q: 80, effort: 5 }),
-  leaf: code('xuastc', { block: '5x5', q: 85, effort: 5 }),
-  normal: code('xuastc', { block: '6x6', q: 80, effort: 5 }),
-  mask: code('xuastc', { block: '6x6', q: 75, effort: 5 }),
+  color: code('xuastc', { block: '6x6' }),
+  leaf: code('xuastc', { block: '5x5' }),
+  normal: code('xuastc', { block: '6x6' }),
+  mask: code('xuastc', { block: '6x6' }),
 };
 export const SETS = {
-  // Земля и путь. Тон слоёв подобрал forge-2-land. Нормаль: x в rgb, y в альфе — у ASTC для них отдельные плоскости.
+  // Земля и путь. Тон слоёв подобрал forge-2-land. Нормаль в r и g: при 6×6 не хуже раскладки rgb + альфа, а файл легче.
   ground: {
     size: 1024, scene: 'старт', owner: 'земля',
     layers: [
@@ -21,12 +21,12 @@ export const SETS = {
       { name: 'wood', src: 'ph:rough_wood', mod: [66, 80, 98], gamma: 0.95 }, { name: 'rust', src: 'ph:rust_coarse_01', mod: [72, 70, 99], gamma: 0.8 },
       { name: 'cliff', src: 'ph:cliff_side', mod: [70, 26, 100], gamma: 0.72 },
     ].map((l) => ({ ao: [0.1, 0.95], stretch: true, ...l })),
-    maps: { color: { srgb: true, ch: ['r', 'g', 'b', 'h'], code: CODE.color }, normal: { ch: ['nx', 'nx', 'nx', '-ny'], code: CODE.normal } },
+    maps: { color: { srgb: true, ch: ['r', 'g', 'b', 'h'], code: CODE.color }, normal: { ch: ['nx', '-ny', 0, 1], code: CODE.normal } },
   },
   // Лес. Картинки печёт tools/flora/atlas.py, здесь только сжатие и мипы. Слои по порядку LAYER из flora/textures.ts.
   flora: {
     size: 1024, scene: 'старт', owner: 'лес',
     layers: [['bark', 'pine_bark'], ['rock', 'mossy_rock'], ['moss', 'moss_01'], ['bough', 'fir_tree_01', true], ['under', 'fern_02', true]].map(([name, id, leaf]) => ({ name, files: { c: `assets/textures/flora/${name}_c.webp`, n: `assets/textures/flora/${name}_n.webp` }, alpha: 'n.b', leaf, url: `https://polyhaven.com/a/${id}`, author: 'Poly Haven' })),
-    maps: { color: { srgb: true, ch: ['r', 'g', 'b', 'a'], code: CODE.leaf }, normal: { size: 512, ch: ['nx', 'nx', 'nx', 'ny'], code: CODE.normal } },
+    maps: { color: { srgb: true, ch: ['r', 'g', 'b', 'a'], code: CODE.leaf }, normal: { size: 512, ch: ['nx', 'ny', 0, 1], code: CODE.normal } },
   },
 };

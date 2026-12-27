@@ -1,16 +1,17 @@
 // Сравнение кодировок на настоящем наборе: числа и лист кропов самых тёмных гладких мест, свет подкручен, увеличение ×4.
-//   node tools/tex/compare.mjs ground color out/tex-color.png      (нужен sharp, как у pack.mjs)
+//   node tools/tex/compare.mjs ground color out/tex-color.png      (полминуты на Mini, нужен magick)
 // Раскодирует тем же распаковщиком, что в игре, в RGBA из ASTC: это картинка, которую покажет iPad.
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { cpus, tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { SETS } from './sets.mjs';
 import { dds, encode, encoder, sources } from './pack.mjs';
 
 const [set = 'ground', map = 'color', out = 'out/tex.png', only] = process.argv.slice(2), S = SETS[set], q = S.maps[map], full = q.size ?? S.size, size = 512, normal = q.ch.some((c) => /n[xy]/.test(c)), tmp = join(tmpdir(), `cmp-${set}-${map}-${process.pid}`);
-const base = [['ETC1S q255', { codec: 'etc1s', q: 255 }], ['UASTC rdo1', { codec: 'uastc', rdo: 1 }], ['UASTC rdo3', { codec: 'uastc', rdo: 3 }], ['XUASTC 4x4 q80', { codec: 'xuastc', block: '4x4', q: 80, effort: 4 }], ['XUASTC 5x5 q80', { codec: 'xuastc', block: '5x5', q: 80, effort: 4 }], ['XUASTC 6x6', { codec: 'xuastc', block: '6x6', effort: 4 }], ['XUASTC 6x6 q90', { codec: 'xuastc', block: '6x6', q: 90, effort: 4 }], ['XUASTC 6x6 q75', { codec: 'xuastc', block: '6x6', q: 75, effort: 4 }], ['XUASTC 6x6 q50', { codec: 'xuastc', block: '6x6', q: 50, effort: 4 }], ['XUASTC 8x8 q80', { codec: 'xuastc', block: '8x8', q: 80, effort: 4 }]].filter(([n]) => !only || new RegExp(only).test(n));
-if (process.env.RG && normal) q.ch = [q.ch[0], q.ch[3], 0, 1]; const Y = process.env.RG ? 1 : 3; // RG=1 — нормаль в r, g вместо rgb, a
+const X = (block, q, effort) => ({ codec: 'xuastc', block, q, effort }), base = [['ETC1S q255', { codec: 'etc1s', q: 255 }], ['UASTC 4x4', { codec: 'uastc' }], ['UASTC 4x4 rdo2', { codec: 'uastc', rdo: 2 }], ['XUASTC 4x4', X('4x4')], ['XUASTC 5x5', X('5x5')], ['XUASTC 6x6', X('6x6')], ['XUASTC 6x6 усилие 4', X('6x6', 0, 4)], ['XUASTC 6x6 q50', X('6x6', 50)], ['XUASTC 8x8', X('8x8')]].filter(([n]) => !only || new RegExp(only).test(n));
+const Y = 1; // нормаль в r, g
 S.layers = S.layers.slice(0, Number(process.env.LAYERS ?? 2)); S.maps = { [map]: q };
 const bin = await encoder(), { files } = await sources(set, tmp), F = files[map], n = F.length, alpha = q.ch[3] !== undefined && q.ch[3] !== 1, require = createRequire(import.meta.url);
 // Кусок 512² без мипов: настройки сравниваются за минуту, а не за десять.
@@ -22,18 +23,18 @@ const ref = F.map((f) => new Uint8Array(readFileSync(f).subarray(148, 148 + size
 const lin = Float64Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }), gam = (v) => 255 * Math.min(1, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), lum = (d, i) => 0.2126 * lin[d[i]] + 0.7152 * lin[d[i + 1]] + 0.0722 * lin[d[i + 2]];
 /** Самое тёмное и гладкое окно 96×96 слоя. */
 function spot(d) { const W = 96; let best = 1e9, at = [0, 0]; for (let y = 0; y + W <= size; y += 32) for (let x = 0; x + W <= size; x += 32) { let s = 0, e = 0, k = 0; for (let j = y; j < y + W; j += 3) for (let i = x; i < x + W; i += 3, k++) { const p = (j * size + i) * 4, a = normal ? d[p] / 255 : lum(d, p), b = normal ? d[p + 4 < d.length ? p + 4 : p] / 255 : lum(d, p + 4 < d.length ? p + 4 : p); s += a; e += Math.abs(a - b); } const v = normal ? e : s / k + e / k * 2; if (v < best) { best = v; at = [x, y]; } } return at; }
-const spots = ref.map(spot), sharp = (await import('sharp')).default, W = 96, Z = 4, tiles = [];
+const spots = ref.map(spot), W = 96, Z = 4, sheet = [];
 function tile(d, l) {
   const [X, Y] = spots[l], o = Buffer.alloc(W * W * 3); let mean = 0; for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) mean += lum(ref[l], ((Y + y) * size + X + x) * 4) / W / W;
   // Свет слева направо гаснет, как у фонаря в темноте: видно и освещённое, и почти чёрное.
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const p = ((Y + y) * size + X + x) * 4, t = (y * W + x) * 3; if (normal) { const nx = d[p] / 127.5 - 1.004, ny = d[p + Y] / 127.5 - 1.004, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)), v = gam(Math.max(0, nx * 0.75 + ny * 0.35 + nz * 0.45) ** 1.5 * 0.7); o[t] = o[t + 1] = o[t + 2] = v; } else { const k = 0.35 / mean * (1.6 - 1.45 * x / W); for (let c = 0; c < 3; c++) o[t + c] = gam(lin[d[p + c]] * k); } }
-  return sharp(o, { raw: { width: W, height: W, channels: 3 } }).resize(W * Z, W * Z, { kernel: 'nearest' }).png().toBuffer();
+  return o;
 }
-const row = async (d, name, i) => { for (let l = 0; l < n; l++) tiles.push({ input: await tile(d[l], l), left: l * (W * Z + 6), top: i * (W * Z + 28) + 24 }); tiles.push({ input: Buffer.from(`<svg width="1100" height="24"><text x="4" y="17" font-size="15" font-family="monospace" fill="#fff">${name}</text></svg>`), left: 0, top: i * (W * Z + 28) }); };
-const jobs = base.map(([name, code], i) => ({ name, code, f: join(tmp, `v${i}.ktx2`) })), T = Math.max(1, Math.floor(cpus().length / 2)), queue = [...jobs]; await Promise.all([0, 1].map(async () => { for (let j; (j = queue.shift());) { try { j.s = await encode(bin, F, j.code, !!q.srgb, alpha, j.f, T); } catch (e) { j.err = String(e); } } }));
-await row(ref, 'исходник', 0); let line = 1; console.log('кодировка | диск МБ/слой | память МБ/слой | ' + (normal ? 'ошибка угла, °: средняя, p95' : 'PSNR цвета | альфы | тёмная четверть, отн. ошибка % ') + ' | швы блоков | сек');
+const names = [], row = (d, name) => { sheet.push(d.map((x, l) => tile(x, l))); names.push(name); };
+const jobs = base.map(([name, code], i) => ({ name, code, f: join(tmp, `v${i}.ktx2`) })), queue = [...jobs]; await Promise.all([0, 1].map(async () => { for (let j; (j = queue.shift());) { try { j.s = await encode(bin, F, j.code, !!q.srgb, alpha, j.f); } catch (e) { j.err = String(e); } } }));
+row(ref, 'исходник'); console.log('кодировка | диск МБ/слой | память МБ/слой | ' + (normal ? 'ошибка угла, °: средняя, p95' : 'PSNR цвета | альфы | тёмная четверть, отн. ошибка % ') + ' | швы блоков | сек');
 for (const j of jobs) {
-  if (j.err) { console.log(j.name, '— сбой', j.err.slice(0, 500)); continue; } const { o, block } = decode(j.f), disk = statSync(j.f).size / n / 1e6 * (full / size) ** 2 * 4 / 3, mem = j.code.codec === 'etc1s' ? (alpha ? 1 : 0.5) : 16 / block[0] / block[1]; let se = 0, sa = 0, dark = 0, dn = 0, ang = [], bin2 = [0, 0, 0, 0];
+  if (j.err) { console.log(j.name, '— сбой', j.err.slice(0, 300)); continue; } const { o, block } = decode(j.f), disk = statSync(j.f).size / n / 1e6 * (full / size) ** 2 * 4 / 3, mem = j.code.codec === 'etc1s' ? (alpha ? 1 : 0.5) : 16 / block[0] / block[1]; let se = 0, sa = 0, dark = 0, dn = 0, ang = [], bin2 = [0, 0, 0, 0];
   for (let l = 0; l < n; l++) { const r = ref[l], d = o[l], ls = new Float32Array(size * size); for (let i = 0; i < ls.length; i++) ls[i] = lum(r, i * 4); const cut = Float32Array.from(ls).sort()[ls.length >> 2];
     for (let i = 0, p = 0; p < r.length; i++, p += 4) {
       if (normal) { if (i % 7 === 0) { const v = (z) => { const x = z[p] / 127.5 - 1.004, y = z[p + Y] / 127.5 - 1.004; return [x, y, Math.sqrt(Math.max(0, 1 - x * x - y * y))]; }, a = v(r), b = v(d); ang.push(Math.acos(Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b)))) * 57.2958); } }
@@ -41,6 +42,11 @@ for (const j of jobs) {
       const x = i % size; if (x < size - 1) { const g = Math.abs((d[p] - r[p]) - (d[p + 4] - r[p + 4])), k = (x + 1) % block[0] === 0 ? 0 : 2; bin2[k] += g; bin2[k + 1]++; }
     } }
   const N = n * size * size, ps = (s, k) => (10 * Math.log10(65025 / (s / (N * k) || 1e-9))).toFixed(1); ang.sort((a, b) => a - b); const seam = (bin2[0] / bin2[1]) / (bin2[2] / bin2[3]);
-  const text = `${j.name} | ${disk.toFixed(3)} | ${(mem * full * full * 4 / 3 / 1048576).toFixed(2)} | ${normal ? `${(ang.reduce((a, b) => a + b, 0) / ang.length).toFixed(2)}, ${ang[Math.floor(ang.length * 0.95)].toFixed(2)}` : `${ps(se, 3)} | ${ps(sa, 1)} | ${(100 * Math.sqrt(dark / dn)).toFixed(1)}`} | ${seam.toFixed(2)} | ${j.s.toFixed(0)}`; console.log(text); await row(o, text, line++);
+  const text = `${j.name} | ${disk.toFixed(3)} | ${(mem * full * full * 4 / 3 / 1048576).toFixed(2)} | ${normal ? `${(ang.reduce((a, b) => a + b, 0) / ang.length).toFixed(2)}, ${ang[Math.floor(ang.length * 0.95)].toFixed(2)}` : `${ps(se, 3)} | ${ps(sa, 1)} | ${(100 * Math.sqrt(dark / dn)).toFixed(1)}`} | ${seam.toFixed(2)} | ${j.s.toFixed(0)}`; console.log(text); row(o, text);
 }
-mkdirSync(dirname(out), { recursive: true }); await sharp({ create: { width: n * (W * Z + 6), height: line * (W * Z + 28), channels: 3, background: '#111' } }).composite(tiles).png().toFile(out); rmSync(tmp, { recursive: true });
+// Лист: по два варианта в строке, внутри варианта слои рядом.
+const H = 22, TW = n * (W * Z + 6), TH = W * Z + H, cols = 2, rows = Math.ceil(sheet.length / cols), im = Buffer.alloc(TW * cols * TH * rows * 3, 16);
+sheet.forEach((t, k) => t.forEach((b, l) => { const X0 = (k % cols) * TW + l * (W * Z + 6), Y0 = Math.floor(k / cols) * TH + H; for (let y = 0; y < W * Z; y++) for (let x = 0; x < W * Z; x++) b.copy(im, ((Y0 + y) * TW * cols + X0 + x) * 3, ((y / Z | 0) * W + (x / Z | 0)) * 3, ((y / Z | 0) * W + (x / Z | 0)) * 3 + 3); }));
+mkdirSync(dirname(out), { recursive: true }); writeFileSync(join(tmp, 's.ppm'), Buffer.concat([Buffer.from(`P6 ${TW * cols} ${TH * rows} 255
+`), im]));
+execFileSync('magick', [join(tmp, 's.ppm'), '-font', ['/System/Library/Fonts/Supplemental/Arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'].find(existsSync) ?? 'Helvetica', '-fill', 'white', '-pointsize', '15', ...names.flatMap((t, k) => ['-annotate', `+${(k % cols) * TW + 4}+${Math.floor(k / cols) * TH + 16}`, t.replaceAll('%', '%%')]), out]); rmSync(tmp, { recursive: true });

@@ -23,7 +23,7 @@ const material = new ShaderMaterial({
   fragmentShader: /* glsl */`
 precision highp float; precision highp sampler2DArray; in vec3 vP; out vec4 o; uniform sampler2DArray tColor, tNormal; uniform vec3 uEye, uDir; uniform float uN;
 void main(){
-  float w = 1.1, k = floor(vP.x / w + 3.5), l = clamp(k, 0., uN - 1.); vec2 q = vP.xz * .72; vec4 c = texture(tColor, vec3(q, l)); vec2 t = texture(tNormal, vec3(q, l)).${old ? 'xy' : 'xw'} * 2. - 1.004;
+  float w = 1.1, k = floor(vP.x / w + 3.5), l = clamp(k, 0., uN - 1.); vec2 q = vP.xz * .72; vec4 c = texture(tColor, vec3(q, l)); vec2 t = texture(tNormal, vec3(q, l)).xy * 2. - 1.004;
   vec3 n = normalize(vec3(t.x, sqrt(max(.05, 1. - dot(t, t))), t.y)), d = uEye - vP; float r = length(d); d /= r; vec3 v = normalize(cameraPosition - vP), h = normalize(d + v);
   float spot = smoothstep(.86, .97, dot(-d, uDir)), lit = spot * 5.5 / (1. + r * r * .7), wet = mix(60., 8., c.a), s = pow(max(0., dot(n, h)), wet) * (wet + 8.) * .012;
   vec3 x = c.rgb * (vec3(.012, .017, .022) * (.4 + n.y) + vec3(1., .86, .66) * lit * max(0., dot(n, d))) + vec3(1., .86, .66) * lit * s * .5;

@@ -1,26 +1,19 @@
 // Сканы CC0 → массивы текстур KTX2 для игры. Наборы — tools/tex/sets.mjs, почему такие кодировки — docs/textures.md.
-//   builder run --as forge-2-ИМЯ --cpu 4 --mem 6 --collect out -- 'npm i --no-save --silent sharp@0.34 && node tools/tex/pack.mjs ground --out out/textures'
+//   node tools/tex/pack.mjs ground     минута на Mini: ставить нечего, картинки читает magick (или sharp, если он есть), кодировщик — готовый wasm
 //   node tools/tex/pack.mjs --docs     таблицы весов и лицензий из assets/textures/*.json (можно на маке, ничего не ставит)
-// Без --out кладёт сразу в assets/textures. Кодировщик basisu 2.50 ищет в $BASISU и /cache/tex, иначе собирает сам (минуты три). Сканы кэшируются в /cache/tex или $TMPDIR.
-import { execFile, spawnSync } from 'node:child_process';
+// --out ПАПКА — положить не в assets/textures. Кодировщик и сканы кэшируются в /cache/tex или $TMPDIR/karpaty-tex.
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { cpus, tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { SETS } from './sets.mjs';
 
 const root = new URL('../../', import.meta.url).pathname, KEEP = existsSync('/cache') ? '/cache/tex' : join(tmpdir(), 'karpaty-tex'), UA = { 'user-agent': 'asset-fetch/1.0' }, sh = promisify(execFile);
-const VERSION = '2_50';
 
 // ————— кодировщик
-export async function encoder() {
-  for (const p of [process.env.BASISU, join(KEEP, 'basisu-2.50')]) if (p && existsSync(p)) return p;
-  console.log('собираю basisu', VERSION); const d = join(tmpdir(), 'basisu-src'); mkdirSync(d, { recursive: true }); mkdirSync(KEEP, { recursive: true });
-  const r = spawnSync('bash', ['-ec', `cd ${d}; curl -sfL https://github.com/BinomialLLC/basis_universal/archive/refs/tags/v${VERSION}.tar.gz | tar xz --strip-components 1; cmake -S . -B b -DCMAKE_BUILD_TYPE=Release -DBASISU_EXAMPLES=OFF -DBASISU_OPENCL=OFF -DBASISU_SSE=ON >/dev/null; cmake --build b -j${cpus().length} --target basisu >/dev/null`], { stdio: 'inherit' });
-  if (r.status) throw new Error('basisu не собрался');
-  const f = [join(d, 'bin/basisu'), join(d, 'b/basisu'), join(d, 'b/bin/basisu')].find(existsSync), to = join(KEEP, 'basisu-2.50'); writeFileSync(`${to}.${process.pid}`, readFileSync(f), { mode: 0o755 }); renameSync(`${to}.${process.pid}`, to); return to;
-}
+export const encoder = () => grab(`https://raw.githubusercontent.com/BinomialLLC/basis_universal/v2_50/bin/basisu_st.wasm`, join(KEEP, 'basisu_st-2.50.wasm'));
 
 // ————— сканы
 const grab = async (url, file) => { if (!existsSync(file)) { const r = await fetch(url, { headers: UA }); if (!r.ok) throw new Error(`${url}: ${r.status}`); mkdirSync(dirname(file), { recursive: true }); const t = `${file}.${process.pid}`; writeFileSync(t, Buffer.from(await r.arrayBuffer())); renameSync(t, file); } return file; };
@@ -41,10 +34,10 @@ async function scan(src, size) {
 
 // ————— картинки: Float32, 4 канала, 0–1
 let sharp;
+async function magick(file) { const o = { encoding: 'buffer', maxBuffer: 1 << 28 }, [w, h] = (await sh('magick', ['identify', '-format', '%w %h', file])).stdout.split(' ').map(Number); return { data: (await sh('magick', [file, '-colorspace', 'sRGB', '-depth', '8', 'rgba:-'], o)).stdout, info: { width: w, height: h, channels: 4 } }; }
 async function image(file, size) {
-  sharp ??= (await import('sharp').catch(() => { throw new Error('нужен sharp: npm i --no-save sharp@0.34'); })).default;
-  // Каналы по одному: иначе sharp умножает цвет на альфу при уменьшении.
-  const { data, info } = await sharp(file).toColourspace('srgb').raw().toBuffer({ resolveWithObject: true }), n = info.channels, src = new Float32Array(info.width * info.height * 4);
+  sharp ??= await import('sharp').then((m) => m.default, () => 'magick');
+  const { data, info } = sharp === 'magick' ? await magick(file) : await sharp(file).toColourspace('srgb').raw().toBuffer({ resolveWithObject: true }), n = info.channels, src = new Float32Array(info.width * info.height * 4);
   for (let i = 0, k = 0; i < data.length; i += n, k += 4) { src[k] = data[i] / 255; src[k + 1] = data[i + (n > 2 ? 1 : 0)] / 255; src[k + 2] = data[i + (n > 2 ? 2 : 0)] / 255; src[k + 3] = n === 4 || n === 2 ? data[i + n - 1] / 255 : 1; }
   let w = info.width, a = src; if (w !== info.height) throw new Error(`${file}: не квадрат ${w}×${info.height}`);
   while (w > size) { a = halve(a, w); w >>= 1; } if (w !== size) throw new Error(`${file}: ${info.width}, надо ${size}`); return a;
@@ -112,7 +105,7 @@ export function flags(c, srgb, alpha) {
   const t = [srgb ? '-srgb' : '-linear', alpha ? '-force_alpha' : '-no_alpha'];
   if (c.codec === 'etc1s') return [...t, '-etc1s', '-q', c.q, '-comp_level', c.effort ?? 1];
   if (c.codec === 'uastc') return [...t, '-uastc', '-uastc_level', c.effort ?? 1, ...(c.rdo ? ['-uastc_rdo_l', c.rdo] : []), '-ktx2_zstandard_level', 19];
-  return [...t, `-ldr_${c.block}${c.codec === 'xuastc' ? 'i' : ''}`, '-effort', c.effort ?? 5, ...(c.q ? ['-quality', c.q] : []), ...(c.codec === 'xuastc' ? ['-xuastc_arith'] : ['-ktx2_zstandard_level', 19])];
+  return [...t, `-ldr_${c.block}${c.codec === 'xuastc' ? 'i' : ''}`, '-effort', c.effort ?? 1, ...(c.q ? ['-quality', c.q] : []), ...(c.codec === 'xuastc' ? ['-xuastc_arith'] : ['-ktx2_zstandard_level', 19])];
 }
 /** Исходники карты: по файлу DDS на слой. */
 export async function sources(set, dir) {
@@ -123,9 +116,30 @@ export async function sources(set, dir) {
   }
   return { info, files };
 }
-export async function encode(bin, files, code, srgb, alpha, out, threads = 0) {
-  const a = [...files, ...(files.length > 1 ? ['-tex_array'] : []), ...flags(code, srgb, alpha).map(String), ...(threads ? ['-max_threads', String(threads)] : []), '-output_file', out], t = performance.now();
-  const r = await sh(bin, a, { maxBuffer: 1 << 26 }).catch((e) => { throw new Error(`basisu ${a.slice(files.length).join(' ')}\n${(e.stdout ?? '').slice(-1500)}${e.stderr ?? e}`); }); if (!existsSync(out)) throw new Error(r.stdout.slice(-1500)); return (performance.now() - t) / 1000;
+/** Слои кодируются по одному, по четыре сразу: семь вместе не влезают в память wasm. Потом сшиваются в один массив. */
+let slots = 4; const wait = [];
+export async function encode(bin, files, code, srgb, alpha, out) {
+  const array = code.codec !== 'xuastc' && files.length > 1, t = performance.now(), parts = await Promise.all((array ? [files] : files).map(async (f, i) => {
+    if (!slots) await new Promise((r) => wait.push(r)); else slots--;
+    try {
+      const to = files.length > 1 && !array ? `${out}.${i}` : out, a = [f, array ? '-tex_array' : [], ...flags(code, srgb, alpha).map(String), '-output_file', to].flat();
+      // node 22 изредка падает в сборщике мусора, пока идёт wasm (SIGSEGV в IterateTurbofanOptimizedFrame). Файл берём только при коде 0, упавший слой повторяем.
+      for (let k = 1; ; k++) try { await sh(process.execPath, ['--no-warnings', join(import.meta.dirname, 'basisu.mjs'), bin, ...a], { maxBuffer: 1 << 26 }); break; } catch (e) {
+        const crash = e.signal === 'SIGSEGV' || e.signal === 'SIGBUS' || e.code === 139; if (!crash || k > 3) throw new Error(`basisu ${a.slice(1).join(' ')}\nкод ${e.code}, сигнал ${e.signal}\n${(e.stdout ?? '').slice(-900)}${e.stderr ?? e}`); console.warn(`  ${to.split('/').slice(-2).join('/')}: node упал (${e.signal ?? e.code}), повтор ${k}`);
+      } return to;
+    } finally { const n = wait.shift(); if (n) n(); else slots++; }
+  }));
+  if (parts.length > 1) { writeFileSync(out, stitch(parts.map((p) => readFileSync(p)))); for (const p of parts) rmSync(p); } return (performance.now() - t) / 1000;
+}
+/** N одиночных KTX2 одного вида → один с N слоями. У XUASTC в общем блоке по записи (смещение, длина, профиль) на картинку: сперва по мипам, внутри по слоям. */
+export function stitch(B) {
+  const N = B.length, h = B[0], L = h.readUInt32LE(40), sc = h.readUInt32LE(44); if (sc !== 5) throw new Error(`сшиваю только XUASTC, а тут схема ${sc}`);
+  const [dfd, dfdN, kvd, kvdN] = [48, 52, 56, 60].map((o) => h.readUInt32LE(o)), head = Buffer.alloc(80 + 24 * L); h.copy(head, 0, 0, 80); head.writeUInt32LE(N, 32);
+  const sgd = Buffer.alloc(12 * N * L), levels = []; for (let l = 0; l < L; l++) { let at = 0; levels.push([]); B.forEach((b, k) => { if (b.readUInt32LE(40) !== L || b.readUInt32LE(20) !== h.readUInt32LE(20)) throw new Error('слои разного размера'); const g = Number(b.readBigUInt64LE(64)) + 12 * l, o = Number(b.readBigUInt64LE(80 + 24 * l)) + b.readUInt32LE(g), n = b.readUInt32LE(g + 4), d = 12 * (l * N + k); sgd.writeUInt32LE(at, d); sgd.writeUInt32LE(n, d + 4); sgd.writeUInt32LE(b.readUInt32LE(g + 8), d + 8); levels[l].push(b.subarray(o, o + n)); at += n; }); }
+  const o = [head]; let at = head.length; const put = (b) => { const p = at; o.push(b); at += b.length; return p; }; const pad = () => put(Buffer.alloc((8 - (at % 8)) % 8));
+  head.writeUInt32LE(put(h.subarray(dfd, dfd + dfdN)), 48); head.writeUInt32LE(put(h.subarray(kvd, kvd + kvdN)), 56); pad(); head.writeBigUInt64LE(BigInt(put(sgd)), 64); head.writeBigUInt64LE(BigInt(sgd.length), 72);
+  for (let l = L - 1; l >= 0; l--) { const b = Buffer.concat(levels[l]); head.writeBigUInt64LE(BigInt(put(b)), 80 + 24 * l); head.writeBigUInt64LE(BigInt(b.length), 88 + 24 * l); }
+  return Buffer.concat(o);
 }
 const gpu = (size, n, [w, h]) => { let s = 0; for (let k = size; k >= 1; k >>= 1) s += Math.ceil(k / w) * Math.ceil(k / h) * 16; return s * n; };
 
@@ -134,7 +148,7 @@ async function pack(set, out) {
   const tmp = join(tmpdir(), `tex-${set}-${process.pid}`), bin = await encoder(), t0 = performance.now(), { info, files } = await sources(set, tmp), n = S.layers.length; mkdirSync(join(out, set), { recursive: true });
   const maps = {}; await Promise.all(Object.entries(S.maps).map(async ([m, q]) => {
     const f = join(out, set, `${m}.ktx2`), alpha = q.ch[3] !== undefined && q.ch[3] !== 1, s = await encode(bin, files[m], q.code, !!q.srgb, alpha, f), size = q.size ?? S.size, block = (q.code.block ?? '4x4').split('x').map(Number);
-    maps[m] = { size, layers: n > 1 ? n : 0, srgb: !!q.srgb, ch: q.ch.join(' '), code: `${q.code.codec} ${q.code.block ?? '4x4'} q${q.code.q ?? '—'}`, disk: statSync(f).size, gpu: gpu(size, n, block), raw: gpu(size, n, [2, 2]) }; console.log(`${set}/${m}: ${(maps[m].disk / 1e6).toFixed(2)} МБ на диске, ${(maps[m].gpu / 1048576).toFixed(1)} МБ в памяти, ${s.toFixed(0)} с`);
+    maps[m] = { size, layers: n > 1 ? n : 0, srgb: !!q.srgb, ch: q.ch.join(' '), code: `${q.code.codec} ${q.code.block ?? '4x4'}${q.code.q ? ` q${q.code.q}` : ''}`, disk: statSync(f).size, gpu: gpu(size, n, block), raw: gpu(size, n, [2, 2]) }; console.log(`${set}/${m}: ${(maps[m].disk / 1e6).toFixed(2)} МБ на диске, ${(maps[m].gpu / 1048576).toFixed(1)} МБ в памяти, ${s.toFixed(0)} с`);
   }));
   writeFileSync(join(out, `${set}.json`), JSON.stringify({ set, scene: S.scene, owner: S.owner, maps: Object.fromEntries(Object.keys(S.maps).map((m) => [m, maps[m]])), layers: info }, null, 1) + '\n'); rmSync(tmp, { recursive: true }); console.log(`${set}: ${((performance.now() - t0) / 1000).toFixed(0)} с`);
 }

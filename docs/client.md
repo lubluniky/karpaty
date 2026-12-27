@@ -4,7 +4,8 @@
 
 | Папка | Ветка | Наружу |
 | --- | --- | --- |
-| `client/src/engine` (кроме `post`, `mood`) | `forge/engine` | `createEngine(canvas, opts)` → `Engine`; `shared`, туман, лампы, запечённый свет, KTX2 |
+| `client/src/engine` (кроме `post`, `mood`) | `forge/engine` | `createEngine(canvas, opts)` → `Engine`; `shared`, туман, лампы, запечённый свет |
+| `client/src/engine/textures.ts`, `vram.ts`, `tools/tex` | `forge/tex` | `textures(renderer)` → `load(path, { owner, priority })`, `ktx2(renderer)` для моделей, счёт видеопамяти. Как взять: [textures.md](textures.md) |
 | `client/src/engine/{post,mood}`, `sandbox/k1*` | `forge/look` | плёнка, цвет, настроения; кадры K1 |
 | `client/src/world/{index,data,terrain,collide,track}.ts`, `tools/worldgen`, `assets/world` | `forge/land` | `loadWorld(глава)` → `World`, рельеф, путь, `nearestS(x, z)` |
 | `client/src/world/flora` | `forge/flora` | ели, подлесок, камни; `setObject(i, state, hp)`, `hit(i)` |
