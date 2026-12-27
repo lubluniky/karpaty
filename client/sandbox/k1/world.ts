@@ -4,7 +4,7 @@ import { Geo, V, curve, fbm3, noise3, rng } from './geo.ts';
 import { scan } from './mats.ts';
 import type { Engine } from '../../src/engine/types.ts';
 import type { WorldData } from '../../src/world/data.ts';
-import { createTrack as trackOf } from '../../src/world/track.ts';
+import { createTrack as trackOf } from '../../src/world/track/index.ts';
 import { signalman } from './sdf.ts';
 
 /** Ось пути: 32 м прямо, дальше уходит влево. s — метры вперёд, вперёд это −Z. */

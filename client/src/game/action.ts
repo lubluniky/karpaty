@@ -12,11 +12,11 @@ import type { Hero } from './hero.ts';
 import { clamp, turn } from './math.ts';
 import { car, toWorld, type Pose } from './train.ts';
 
-export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill';
+export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank';
 const REACH = 2.5, IMPACT = 0.42;
 /** Насколько крупно вещь ловится лучом, метры. */
 const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9 };
-const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'open', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use' };
+const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use' };
 const BARE = new Set(['firebox', 'throttle', 'brake', 'whistle']);
 export interface Touch { deed: Deed; obj: number; seen: Seen | null; pos: Vector3; dir: Vector3 }
 
@@ -67,6 +67,7 @@ export class Reach {
       else if (v.kind === Kind.item) { if (v.e.frame !== h.frame) continue; deed = 'pick'; size = 0.28; up = 0.12; }
       else if (v.kind === Kind.build || v.kind === Kind.prop) { if (v.e.frame !== h.frame) continue; deed = v.name === 'window' ? ((v.e.state & 8) === 0 && this.boards() ? 'build' : 'none') : DEED[v.name] ?? 'none'; size = SIZE[v.name] ?? 0.3; up = v.name === 'door' ? 1 : 0; }
       if (deed === 'fill' && !this.fuel()) deed = 'none'; // пустыми руками ящик не трогаем
+      if (deed === 'plank' && this.count('wood') < 1) deed = 'none';
       if (deed === 'none') continue;
       const x = v.x - o.x, y = v.y + up - o.y, z = v.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0.05 || t > REACH + size) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
@@ -94,6 +95,7 @@ export class Reach {
     if (this.deed === 'stoke' && !this.fuel() && !this.stock()) this.low = true;
     if (this.deed === 'none' && h.canLeap) this.set(h.leap.kind === 'cross' ? 'none' : h.leap.kind);
   }
+  private count(item: string): number { const s = this.net.state, l = s.self.slots; let n = 0; for (let i = 0; i < l.length; i++) if (s.items[l[i]!.item] === item) n += l[i]!.n; return n; }
   private fuel(): boolean { const s = this.net.state, l = s.self.slots; for (let i = 0; i < l.length; i++) if (l[i]!.n > 0 && (ITEMS[s.items[l[i]!.item] ?? '']?.fire ?? 0) > 0) return true; return false; }
 
   /** Лежит ли что-нибудь в ящиках рубки: сервер возьмёт оттуда сам. */
@@ -128,10 +130,10 @@ export class Reach {
     if (best >= 0) this.equip(best);
   }
   private equip(slot: number): void { if (performance.now() - this.armed < 400) return; this.armed = performance.now(); const a = this.clean(Do.equip); a.n = slot; this.net.act(a); }
-  /** Поднял вещь для руки, а рука пустая или с билетом: берём сразу. Сумка приходит отдельно, поэтому ждём её в update. */
+  /** Поднял инструмент, а в руке билет: меняем. В пустую руку вещь кладёт сам сервер, вторая просьба её бы убрала. Сумка приходит отдельно, поэтому ждём её в update. */
   picked(item: string): void { this.got = item; }
   private take(item: string): void {
-    const s = this.net.state, held = s.items[s.self.held] ?? ''; if (ITEMS[item]?.slot !== 'hand' || (held && ITEMS[held]?.kind !== 'quest')) { this.got = ''; return; }
+    const s = this.net.state, held = s.items[s.self.held] ?? ''; if (ITEMS[item]?.slot !== 'hand' || ITEMS[item]?.kind === 'quest' || held === item || ITEMS[held]?.kind !== 'quest') { this.got = ''; return; }
     for (let i = 0; i < s.self.slots.length; i++) if (s.self.slots[i]!.n > 0 && s.items[s.self.slots[i]!.item] === item) { this.got = ''; this.equip(i); return; }
   }
 
@@ -154,6 +156,7 @@ export class Reach {
       case 'revive': { const a = this.clean(Do.revive); a.id = v!.id; this.net.act(a); t.deed = d; t.seen = v; this.hold = DOWN.revive; this.holdX = h.x; this.holdZ = h.z; return; }
       case 'saw': { const a = this.clean(Do.use); a.id = v!.id; this.net.act(a); t.deed = d; t.seen = v; this.hold = 90; this.holdX = h.x; this.holdZ = h.z; return; }
       case 'pick': case 'stoke': if (this.low) return; t.deed = d; t.seen = v; t.obj = -1; t.pos.copy(this.spot); h.play(d === 'stoke' ? Anim.stoke : Anim.gather, d === 'stoke' ? 0.6 : 0.4, 0.5); this.rest = d === 'stoke' ? 0.6 : 0.35; this.hitIn = d === 'stoke' ? 0.32 : 0.14; return;
+      case 'plank': { const a = this.clean(Do.craft), time = RECIPES.plank?.time ?? 0.8; a.n = s.recipes.indexOf('plank'); this.net.act(a); h.play(Anim.build, time, 0.3); this.rest = time + 0.05; t.deed = d; t.seen = v; t.pos.copy(this.spot); return; }
       case 'build': { const a = this.clean(Do.build), time = RECIPES.shutter?.time ?? 1.6; a.do = Do.use; a.id = v!.id; this.net.act(a); h.play(Anim.build, time, 0.3); this.rest = time; t.deed = d; t.seen = v; t.pos.copy(this.spot); this.onTouch?.(t); return; }
       default: break;
     }
