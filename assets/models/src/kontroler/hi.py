@@ -75,7 +75,18 @@ def skeleton(T):
     hy = R.pos["hips"][1]
     for s, sx in (("l", 1), ("r", -1)):
         for q, x, z in (("f", .09, .13), ("s", .19, 0), ("b", .09, -.13)): R.bone(f"coat_{q}1_{s}", "hips", (x * sx, 1.44, z)); R.bone(f"coat_{q}2_{s}", f"coat_{q}1_{s}", (x * sx * 1.1, .88, z * 1.1))
+    for s in "lr": R.bone(f"delt_{s}", par[f"upperarm_{s}"], R.pos[f"upperarm_{s}"]); R.bone(f"sleeve_{s}", f"delt_{s}", R.pos[f"forearm_{s}"])
     R.tail = tail; return R
+def delt(R, p):
+    """Кости рукава: идут за рукой, но без закрутки вокруг её оси. Рукав круглый, закрутка ему не нужна, а у обычных костей она пережимает его жгутом. Стык у запястья закрыт манжетой."""
+    for s in "lr":
+        q, f = (np.asarray(p.get(f"{b}_{s}", (0, 0, 0, 1)), float) for b in ("upperarm", "forearm")); a = R.pos[f"forearm_{s}"] - R.pos[f"upperarm_{s}"]; a = a / np.linalg.norm(a); t = np.append(a * (q[:3] @ a), q[3]); t /= max(np.linalg.norm(t), 1e-9); p[f"delt_{s}"] = qmul(q, qinv(t)); d = R.pos[f"hand_{s}"] - R.pos[f"forearm_{s}"]; d = d / np.linalg.norm(d); p[f"sleeve_{s}"] = qfrom(d, qrot(qmul(t, f), d))
+    return p
+def share(W, R):
+    W = W.copy(); ix = R.names.index
+    for s in "lr":
+        for a, b in (("upperarm", "delt"), ("forearm", "sleeve")): i = ix(f"{a}_{s}"); W[:, ix(f"{b}_{s}")] += W[:, i]; W[:, i] = 0
+    return W
 def weights(T, R, W):
     o = np.zeros((len(W), len(R.names)))
     for i, n in enumerate(T.nm): o[:, R.names.index(MAP.get(n, n))] += W[:, i]
@@ -86,6 +97,12 @@ def skirt(v, W, R, sf, sb):
     arm = sum(W[:, ix(f"{b}_{s}")] for b in ("upperarm", "forearm", "hand", "fingers") for s in "lr"); f = f * (arm < .5); W = W * (1 - f)[:, None]
     for i, n in enumerate(nm): W[:, ix(n)] = w[:, i] * f * (1 - lo); W[:, ix(n.replace("1_", "2_"))] = w[:, i] * f * lo
     return W
+def soften(o, W, R, r0=.17, r1=.30, n=70):
+    """Веса у плеч плавнее: иначе рукав при опущенной руке подворачивается под плечо складкой."""
+    from scipy.sparse import coo_matrix
+    v = verts(o); f = tris(o); e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); A = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(v),) * 2).tocsr(); A.data[:] = 1; A = A.multiply(1 / np.maximum(np.asarray(A.sum(1)), 1)).tocsr(); d = np.minimum(*(np.linalg.norm(v - R.pos[f"upperarm_{s}"], axis=1) for s in "lr")); k = np.clip((r1 - d) / (r1 - r0), 0, 1)[:, None]; Q = W.copy()
+    for _ in range(n): Q = Q * (1 - k * .8) + (A @ Q) * k * .8
+    return Q / Q.sum(1, keepdims=True)
 def palm(R, s):
     h, i, m, p = (R.pos[f"{n}_{s}"] for n in ("hand", "index_01", "middle_01", "pinky_01")); f = m - h; f = f / np.linalg.norm(f); t = i - p; t = t - (t @ f) * f; t /= np.linalg.norm(t); return np.cross(f, t) * (-1 if s == "r" else 1), f, t
 def rod(name, pts, rad, n=10):
@@ -103,7 +120,7 @@ def punch(R, steel):
 def make():
     h, P_, steel, brass = build(); T = Tall(h); R = skeleton(T); D = {}
     for k, (o, W) in P_.items():
-        v0 = verts(o); sf, sb = (np.where(np.abs(v0[:, 0] - x) < .03, sides(o, x, 1), np.sign(v0[:, 0] - x)) for x in (SLIT, 0.)) if k == "coat" else (0, 0); v = T(v0, W); W = weights(T, R, W); W = skirt(v, W, R, sf, sb) if k == "coat" else W; setv(o, v); D[k] = (o, W)
+        v0 = verts(o); sf, sb = (np.where(np.abs(v0[:, 0] - x) < .03, sides(o, x, 1), np.sign(v0[:, 0] - x)) for x in (SLIT, 0.)) if k == "coat" else (0, 0); v = T(v0, W); W = weights(T, R, W); W = skirt(v, W, R, sf, sb) if k == "coat" else W; setv(o, v); W = share(soften(o, W, R), R) if k == "coat" else W; D[k] = (o, W)
     # изнанка: видна в разрезах и под подолом
     c, W = D["coat"]; o = c.copy(); o.data = c.data.copy(); bpy.context.collection.objects.link(o); v = verts(o); keep(o, v[:, 1] < 1.38); b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.reverse_faces(b, faces=b.faces[:]); b.to_mesh(o.data); b.free(); q = verts(o); m = normals(q.astype(F), tris(o)); W2 = W[cKDTree(v).query(q)[1]]; setv(o, q + m * .006); o.data.materials.clear(); o.data.materials.append(mat("k.lining", "rough_linen", .3, (.05, .048, .05), sat=.0, rough=.75)); D["lining"] = o, W2
     leather = mat("k.leather", "brown_leather", .35, (.42, .30, .20), sat=.7, rough=.50, noise=(60, .0008), attrs=("tint", "relief", "wet")); D |= bag(c, W, R, leather, brass)
@@ -123,7 +140,7 @@ def load():
     return R, D
 def pose(R, D, p, at=(0, 0, 0), yaw=0.):
     """Поставить подробные части в позу. at — точка пола."""
-    G_ = R.fk(p); Q = R_(0, yaw, 0); lo, hi = [], []
+    G_ = R.fk(delt(R, p)); Q = R_(0, yaw, 0); lo, hi = [], []
     for k, (o, W) in D.items():
         v = verts(o).astype(float); q = np.zeros_like(v)
         for i, n in enumerate(R.names):
@@ -131,7 +148,7 @@ def pose(R, D, p, at=(0, 0, 0), yaw=0.):
             if m.any(): a, t = G_[n]; M = np.stack([qrot(a, e) for e in np.eye(3)], 1); q[m] += W[m, i:i + 1] * ((v[m] - R.pos[n]) @ M.T + t)
         q = q @ np.stack([qrot(Q, e) for e in np.eye(3)], 1).T + np.asarray(at, float); setv(o, q); lo.append(q.min(0)); hi.append(q.max(0))
     return dict(zip(D, zip(lo, hi)))
-from kit.anim import R as R_
+from kit.anim import R as R_, qmul, qinv, qfrom
 if __name__ == "__main__":
     reset()
     if len(sys.argv) < 2: save(*make()); sys.exit()

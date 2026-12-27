@@ -3,10 +3,10 @@
  "layers": "train",
  "tris": {
   "static": 17594,
-  "mv.wheel_1": 1092,
-  "mv.wheel_2": 1092,
-  "mv.wheel_3": 1092,
-  "mv.wheel_4": 1092
+  "mv.wheel_1": 1112,
+  "mv.wheel_2": 1112,
+  "mv.wheel_3": 1112,
+  "mv.wheel_4": 1112
  },
  "lights": [],
  "mv": {
@@ -24,12 +24,12 @@
   }
  },
  "scale": [
-  0.0468,
+  0.0485,
   0.8812,
   0.0001
  ],
  "bytes": {
-  ".glb": 285508,
-  "-lm.ktx2": 578493
+  ".glb": 285892,
+  "-lm.ktx2": 602673
  }
 }

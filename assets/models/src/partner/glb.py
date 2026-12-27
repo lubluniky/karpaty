@@ -3,7 +3,7 @@ kit/model.py умеет один непрозрачный материал, по
 import io, json, os, struct, subprocess, tempfile, numpy as np
 from kit.anim import ID
 F = np.float32
-def write(path, name, V, N, J, W, lods, mats, rig, clips, UV=None, COL=None, extras=None, tq=9, etc1s=("color",), raw=False):
+def write(path, name, V, N, J, W, lods, mats, rig, clips, UV=None, COL=None, extras=None, tq=9, etc1s=("color", "attrib"), raw=False):
     """lods — список уровней, уровень — [(имя материала, треугольники (K,3)), …]. mats[имя] = dict(color=Image или (r,g,b), normal=, orm=, rough=, alpha=порог или None, double=)."""
     B = bytearray(); views, acc = [], []
     def view(b, target=None):
@@ -15,7 +15,7 @@ def write(path, name, V, N, J, W, lods, mats, rig, clips, UV=None, COL=None, ext
     if UV is not None: at["TEXCOORD_0"] = ac(UV.astype(F), "VEC2", 5126, 34962)
     if COL is not None: at["COLOR_0"] = ac(COL.astype(F), "VEC3" if COL.shape[1] == 3 else "VEC4", 5126, 34962)
     nodes, meshes, roots, tl = [], [], [], []
-    for b in rig.names: nodes.append({"name": b, "translation": [float(x) for x in rig.rest(b)], "children": []})
+    for b in rig.names: nodes.append({"name": b, "translation": [float(x) for x in rig.rest(b)], **({"rotation": [float(x) for x in rig.rot[b]]} if b in getattr(rig, "rot", {}) else {}), "children": []})
     for i, b in enumerate(rig.names): (nodes[rig.names.index(rig.par[b])]["children"] if rig.par[b] else roots).append(i)
     for n in nodes: n["children"] or n.pop("children")
     ib = np.tile(np.eye(4, dtype=F), (len(rig.names), 1, 1)); ib[:, 3, :3] = [-rig.pos[b] for b in rig.names]; skin = {"inverseBindMatrices": ac(ib.reshape(-1, 16), "MAT4", 5126), "joints": list(range(len(rig.names)))}
@@ -46,6 +46,8 @@ def write(path, name, V, N, J, W, lods, mats, rig, clips, UV=None, COL=None, ext
                 q /= np.linalg.norm(q, axis=1)[:, None]; sm.append({"input": tm, "output": ac(q.astype(F), "VEC4", 5126), "interpolation": "LINEAR"}); ch.append({"sampler": len(sm) - 1, "target": {"node": i, "path": "rotation"}})
             mv = np.array([f.move.get(b, (0, 0, 0)) for f in fr], float)
             if np.abs(mv).max() > 1e-6: sm.append({"input": tm, "output": ac((mv + rig.rest(b)).astype(F), "VEC3", 5126), "interpolation": "LINEAR"}); ch.append({"sampler": len(sm) - 1, "target": {"node": i, "path": "translation"}})
+            sc = np.array([getattr(f, "scale", {}).get(b, (1, 1, 1)) for f in fr], float)
+            if np.abs(sc - 1).max() > 1e-6: sm.append({"input": tm, "output": ac(sc.astype(F), "VEC3", 5126), "interpolation": "LINEAR"}); ch.append({"sampler": len(sm) - 1, "target": {"node": i, "path": "scale"}})
         if ch: anims.append({"name": cn, "samplers": sm, "channels": ch})
     info = {k: {"dur": round(c["dur"], 3), "loop": c["loop"], **c["events"]} for k, c in clips.items()}
     g = {"asset": {"version": "2.0", "generator": "kinceva people"}, "scene": 0, "scenes": [{"nodes": roots}], "nodes": nodes, "meshes": meshes, "materials": M, "accessors": acc, "bufferViews": views, "buffers": [{"byteLength": 0}], "skins": [skin], **({"textures": tex, "images": imgs, "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}]} if imgs else {}), **({"animations": anims} if anims else {})}
@@ -57,7 +59,16 @@ def write(path, name, V, N, J, W, lods, mats, rig, clips, UV=None, COL=None, ext
             open(d + "/a.glb", "wb").write(b); uastc = [x for x in ("color", "normal", "attrib") if x not in etc1s]; cmd = [os.environ["KIT"] + "/gltfpack", "-i", d + "/a.glb", "-o", path, "-kn", "-km", "-ke", "-kv", "-cc", "-vp", "16", "-vt", "14", "-vn", "10", "-at", "16", "-ar", "12", "-af", "30"] + (["-tc", "-tq", str(tq), "-tj", "8", "-tu", ",".join(uastc)] if imgs else [])
             r = subprocess.run(cmd, capture_output=True, text=True); print((r.stdout + r.stderr)[-600:])
             if r.returncode: raise SystemExit("gltfpack не справился")
+            name_lods(path)
     n = [sum(x.values()) for x in tl]; out = {"id": name, "tris": n, "parts": tl, "bytes": os.path.getsize(path), "clips": info, **(extras or {})}; json.dump(out, open(path[:-4] + ".json", "w"), ensure_ascii=False, indent=1); print("готово", path, f"{out['bytes'] / 1e6:.2f} МБ", "треугольники", n, "клипов", len(clips)); return out
+def name_lods(path):
+    """gltfpack прячет сетку в безымянный узел под lodN, а игра узнаёт уровень по имени родителя сетки: называем и его, иначе видны все уровни сразу."""
+    b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; g = json.loads(b[20:20 + n]); k = 0
+    for q in g["nodes"]:
+        if q.get("name", "").startswith("lod") and "mesh" not in q:
+            for c in q.get("children", []):
+                if "mesh" in g["nodes"][c]: g["nodes"][c]["name"] = q["name"] + "_mesh"; k += 1
+    j = json.dumps(g, separators=(",", ":")).encode(); j += b" " * (-len(j) % 4); r = b[20 + n:]; open(path, "wb").write(struct.pack("<III", 0x46546C67, 2, 20 + len(j) + len(r)) + struct.pack("<II", len(j), 0x4E4F534A) + j + r); print("уровни названы:", k)
 def top4(W, names):
     """{кость: веса} -> (J, W) по четыре на вершину."""
     ix = {b: i for i, b in enumerate(names)}; K = list(W); M = np.stack([W[k] for k in K], 1); o = np.argsort(-M, 1)[:, :4]; w = np.take_along_axis(M, o, 1); w[w < w[:, :1] * .02] = 0; w /= np.maximum(w.sum(1), 1e-9)[:, None]; j = np.array([ix[k] for k in K], np.uint8)[o]; j[w == 0] = 0; return j, w.astype(F)
