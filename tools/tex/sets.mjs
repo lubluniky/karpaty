@@ -32,12 +32,12 @@ export const SETS = {
     layers: [['bark', 'pine_bark'], ['rock', 'mossy_rock'], ['moss', 'moss_01'], ['bough', 'fir_tree_01', true], ['under', 'fern_02', true]].map(([name, id, leaf]) => ({ name, files: { c: `assets/textures/flora/${name}_c.webp`, n: `assets/textures/flora/${name}_n.webp` }, alpha: 'n.b', leaf, url: `https://polyhaven.com/a/${id}`, author: 'Poly Haven' })),
     maps: { color: { srgb: true, ch: ['r', 'g', 'b', 'a'], code: CODE.leaf }, normal: { size: 512, ch: ['nx', 'ny', 0, 1], code: CODE.normal } },
   },
-  // Поезд и постройки. Слои и их правка — в assets/models/src/kit/scans.py, хозяин montage. nx и ny, шероховатость и металл в одной карте, как ждёт client/src/art/surface.ts.
+  // Поезд и постройки. Слои и их правка — в assets/models/src/kit/scans.py, хозяин montage. nx и ny, шероховатость и металл в одной карте, как ждёт client/src/art/surface.ts. nrm в 512²: montage-neon сверил на кабине, SSIM 0,998.
   'surf-train': kit('train', 'поезд'),
   'surf-world': kit('world', 'станции'),
 };
 function kit(name, owner) {
-  return { size: 1024, scene: 'старт', owner, get layers() { const { L, SETS } = scans(); return SETS[name].map((n) => ({ name: n, src: L[n].src, metres: L[n].m, kit: L[n] })); }, maps: { color: { srgb: true, ch: ['r', 'g', 'b', 1], code: CODE.smooth }, nrm: { ch: ['nx', 'ny', 'rough', 'metal'], code: CODE.mask } } };
+  return { size: 1024, scene: 'старт', owner, get layers() { const { L, SETS } = scans(); return SETS[name].map((n) => ({ name: n, src: L[n].src, metres: L[n].m, kit: L[n] })); }, maps: { color: { srgb: true, ch: ['r', 'g', 'b', 1], code: CODE.smooth }, nrm: { size: 512, ch: ['nx', 'ny', 'rough', 'metal'], code: CODE.leaf } } };
 }
 let read;
 /** Таблицы L и SETS из scans.py: питон разбирает файл, не исполняя его целиком. */

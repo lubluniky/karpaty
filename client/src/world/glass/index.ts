@@ -2,7 +2,7 @@
  * Стекло вагона и кабины: одна геометрия и один вызов на весь вагон, фон не перечитывается.
  *   const glass = createGlass({ panes: panesOf(train.frames[1].windows), min, max, quality });
  *   car.add(glass.root); engine.add(glass); glass.shoot(engine.renderer, engine.scene);
- * Нужен scene.fog. Лампы и прожекторы берёт из сцены сам.
+ * Лампы и прожекторы берёт из сцены сам.
  */
 import {
   BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, CubeCamera, CustomBlending, DataTexture, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter,
@@ -49,7 +49,7 @@ export interface Glass extends System {
   palm(at: Vector3, turn?: number, power?: number): boolean;
   /** Кто-то дышит на стекло. */
   breathe(at: Vector3, radius?: number, power?: number): boolean;
-  /** Снять салон для отражения. Дорого, на загрузке и когда внутри что-то переставили. inside считается от этого света. */
+  /** Снять салон для отражения. Дорого, на загрузке и когда внутри что-то переставили. Звать после engine.start(): непрогретый шейдер в первый раз может не нарисоваться, и вещь пропадёт из отражения. inside считается от этого света. */
   shoot(renderer: WebGLRenderer, scene: Scene, at?: Vector3): void;
   /** Точный снимок отражения того окна, на которое смотрим. Ещё один рендер сцены, поэтому по вызову. Нужен mirror: true. null — выключить. */
   mirror(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera | null, id?: string, width?: number): void;
@@ -81,15 +81,16 @@ let maps: { tile: DataTexture; crack: DataTexture } | null = null;
 export function createGlass(o: GlassOptions): Glass {
   const { panes } = o; if (panes.length > PANES) throw new Error(`окон больше ${PANES}: ${panes.length}`);
   maps ??= { tile: tile(), crack: crack() };
-  const n = panes.length, pos = new Float32Array(n * 12), aT = new Float32Array(n * 12), aN = new Float32Array(n * 12), aP = new Float32Array(n * 16), aId = new Float32Array(n * 4), index: number[] = [];
+  // Сетка 6×6: свет ламп считают вершины.
+  const n = panes.length, G = 6, K = (G + 1) ** 2, pos = new Float32Array(n * K * 3), aT = new Float32Array(n * K * 3), aN = new Float32Array(n * K * 3), aP = new Float32Array(n * K * 4), aId = new Float32Array(n * K), index: number[] = [];
   const own = Array.from({ length: PANES }, (_, i) => new Vector4(0, 0, 1, i * 3.7 + 1)), frames = panes.map((p) => ({ c: new Vector3(p.x, p.y, p.z), out: new Vector3(...p.out).normalize(), t: Math.abs(p.out[0]) > 0.7 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0) }));
   panes.forEach((p, i) => {
     const f = frames[i]!; own[i]!.z = p.shelter === undefined ? 1 : 1 - p.shelter;
-    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], k) => {
-      const j = i * 4 + k, x = a! * p.w / 2, y = b! * p.h / 2;
+    for (let k = 0; k < K; k++) {
+      const j = i * K + k, x = ((k % (G + 1)) / G - 0.5) * p.w, y = (Math.floor(k / (G + 1)) / G - 0.5) * p.h;
       pos.set([p.x + f.t.x * x, p.y + y, p.z + f.t.z * x], j * 3); f.t.toArray(aT, j * 3); f.out.toArray(aN, j * 3); aP.set([x, y, p.w / 2, p.h / 2], j * 4); aId[j] = i;
-    });
-    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+      if (k % (G + 1) < G && k < K - G - 1) index.push(j, j + 1, j + G + 2, j, j + G + 2, j + G + 1);
+    }
   });
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('aT', new BufferAttribute(aT, 3)); geo.setAttribute('aN', new BufferAttribute(aN, 3)); geo.setAttribute('aPane', new BufferAttribute(aP, 4)); geo.setAttribute('aId', new BufferAttribute(aId, 1)); geo.setIndex(index);
@@ -106,7 +107,7 @@ export function createGlass(o: GlassOptions): Glass {
     uTile: { value: maps.tile }, uCrack: { value: maps.crack }, uMask: { value: mask }, uSnap: { value: null as WebGLRenderTarget['texture'] | null }, uSnapM: { value: new Matrix4() }, uSnapOn: { value: 0 },
   };
   const mat = new ShaderMaterial({
-    name: 'glass', uniforms: u, vertexShader: VERT, fragmentShader: FRAG, defines: o.mirror ? { MIRROR: '' } : {}, lights: true, fog: true, side: DoubleSide, transparent: true, depthWrite: false,
+    name: 'glass', uniforms: u, vertexShader: VERT, fragmentShader: FRAG, defines: o.mirror ? { MIRROR: '' } : {}, lights: true, side: DoubleSide, transparent: true, depthWrite: false,
     premultipliedAlpha: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, forceSinglePass: true,
   });
   const root = new Mesh(geo, mat); root.name = 'glass'; root.renderOrder = 60;
