@@ -172,11 +172,21 @@
    "dur": 0.717,
    "loop": true
   },
+  "board": {
+   "dur": 0.6,
+   "loop": false,
+   "hit": 0.12
+  },
   "climb": {
    "dur": 1.1,
    "loop": true
   },
   "axe_build": {
+   "dur": 0.8,
+   "loop": true,
+   "hit": 0.66
+  },
+  "hammer_build": {
    "dur": 0.8,
    "loop": true,
    "hit": 0.66
@@ -215,6 +225,10 @@
    "loop": true
   },
   "crowbar_idle": {
+   "dur": 4.0,
+   "loop": true
+  },
+  "hammer_idle": {
    "dur": 4.0,
    "loop": true
   },
