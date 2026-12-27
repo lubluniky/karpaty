@@ -8,6 +8,7 @@ import { DynamicDrawUsage, Frustum, Group, InstancedBufferAttribute, Matrix4, Me
 import type { Engine, Light, System } from '../../engine/types.ts';
 import { nearestS, railAt, RAIL_STEP, TILE, type RailPose, type WorldData } from '../data.ts';
 import { ground } from '../ground.ts';
+import { shared } from '../../engine/shared.ts';
 import { FRAG, FRAG_MAP, FRAG_NORMAL, FRAG_WET, VERT, wetUniforms } from './glsl.ts';
 import { createDevices, SIGNAL, STAND, type Kind, type Lamp, type Thing } from './kit.ts';
 import { bedY, link, rubble, span } from './shape.ts';
@@ -80,7 +81,7 @@ export function createTrack(d: WorldData): Track {
   if (kind >= 0) for (let i = 0; i < d.count; i++) if (d.type[i] === kind) { const s = nearestS(d.rail, d.x[i]!, d.z[i]!); railAt(d.rail, s, pose); const t: Thing = { kind: 'pole', name: '', x: d.x[i]!, y: d.y[i]!, z: d.z[i]!, yaw: pose.yaw, scale: 1, state: 0, want: 0, no: i % 97, r: 0 }; things.push(t); row.push({ t, s }); }
   row.sort((a, b) => a.s - b.s); for (let i = 1; i < row.length; i++) if (row[i]!.s - row[i - 1]!.s < 90) wires.push({ a: row[i - 1]!.t, b: row[i]!.t });
 
-  const uniforms = { tGround: g.color, tGroundN: g.normal, kEye: { value: new Vector3() }, kPix: { value: 0.0016 }, ...wetUniforms };
+  const uniforms = { tGround: g.color, tGroundN: g.normal, kEye: { value: new Vector3() }, kPix: { value: 0.0016 }, uSnowy: shared.uSnowy, uOrigin: shared.uOrigin, ...wetUniforms };
   const material = new MeshStandardMaterial({ color: 0xffffff });
   material.customProgramCacheKey = () => 'kintseva-track';
   material.onBeforeCompile = (s) => {

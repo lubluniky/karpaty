@@ -1,7 +1,7 @@
 #!/bin/bash
 # tools/ci.sh [client|server] — проверить закоммиченное в этой копии на тёплой машине: node_modules и кэш Go там уже есть, едут
-# только изменённые файлы. Сначала процессор машины с видеокартой (хозяин montage, картинки и запечка главнее: у нас nice и 5 ядер
-# на проверку, пять мест, последнее только для клиентских: так разрешил хозяин карты), нет её — постоянная машина Builder. Запускает это tools/merge.sh, руками обычно не нужно.
+# только изменённые файлы. Сначала процессор машины с видеокартой (хозяин montage, картинки и запечка главнее: у нас nice, шесть мест
+# по 4 ядра: так разрешил хозяин карты, её потолок 27 ядер на всех), нет её — постоянная машина Builder. Запускает это tools/merge.sh, руками обычно не нужно.
 # Код 0 — хорошо, 1 — красно, 9 — ни одной машины нет. tools/ci.sh up — поднять машину Builder, одну на всех; down — снять её.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"; G=$(git rev-parse --path-format=absolute --git-common-dir); BOX=$G/warm.box; PART=${1:-}
@@ -18,17 +18,17 @@ free(){ exec 8>&-; }
 
 card(){ # папка места живёт на машине постоянно, rsync досылает разницу
   local f="$HOME/.config/builder/gpu/$1.conf" r=0 d; local s=(ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=10 -F "$f" "$1")
-  slot "$1" "$([ "$PART" = client ] && echo 5 4 3 2 1 || echo 1 2 3 4)" || return 9; d=/root/ci/u$N
+  slot "$1" "1 2 3 4 5 6" || return 9; d=/root/ci/u$N
   git ls-files | grep -vE '(^|/)\.env|\.(pem|key|p12)$|^data/personal|^assets/personal/|^assets/models/src/' > "$T/files" # личное на карту не едет никогда, даже заглушка
   "${s[@]}" "mkdir -p $d; [ -e $d/package.json ] || cp -r /root/ci/u1/. $d/ 2>/dev/null || cp -r /root/ci/t1/. $d/ 2>/dev/null || cp -r /root/shots/w/forge-2/. $d/ 2>/dev/null || true
-    cd $d; rm -rf node_modules dist out; cat > ../u$N.files; find . -type f | sed 's|^\./||' | sort > ../u$N.have; sort ../u$N.files | comm -13 - ../u$N.have | tr '\n' '\0' | xargs -0r rm -f" < "$T/files" || { free; return 9; }
+    cd $d; exec 9> ../u$N.lock; flock 9; rm -rf node_modules dist out; cat > ../u$N.files; find . -type f | sed 's|^\./||' | sort > ../u$N.have; sort ../u$N.files | comm -13 - ../u$N.have | tr '\n' '\0' | xargs -0r rm -f" < "$T/files" || { free; return 9; }
   rsync -rlpc --files-from="$T/files" -e "ssh -o BatchMode=yes -o ConnectTimeout=8 -F '$f'" ./ "$1:$d/" || { free; return 9; }
   "${s[@]}" bash -s <<R || r=$?
-set -e; cd $d; export PATH=/root/shots/go/bin:/root/shots/node/bin:\$PATH GOCACHE=/root/shots/gocache GOMAXPROCS=5
+set -e; cd $d; export PATH=/root/shots/go/bin:/root/shots/node/bin:\$PATH GOCACHE=/root/shots/gocache GOMAXPROCS=4
 K=\$(sha1sum package-lock.json | cut -c1-12); M=/root/shots/nm-\$K
 ( flock 9; [ -f \$M/ok ] || { mkdir -p \$M; cp package.json package-lock.json \$M/; (cd \$M && npm ci --silent --no-audit --no-fund && touch ok); } ) 9> /root/shots/.lock || exit 9
 ln -sfn \$M/node_modules node_modules
-c=\$(( $N * 5 + 180 )); exec timeout 300 nice -n 10 taskset -c \$c-\$((c+4)) node tools/check.mjs $PART
+c=\$(( $N * 4 + 180 )); exec flock ../u$N.lock timeout 300 nice -n 10 taskset -c \$c-\$((c+3)) node tools/check.mjs $PART
 R
   free; [ $r -le 1 ] || return 9; return $r; }
 
@@ -57,7 +57,7 @@ esac
 r=9; id=; [ "${CI:-}" = box ] || id=$(cat ~/ensemble-work/karpaty.shots/gpu.id 2>/dev/null || true) # CI=box — сразу на машину Builder
 [ -n "$id" ] && [ -f "$HOME/.config/builder/gpu/$id.conf" ] || id=; b=$(cat "$BOX" 2>/dev/null || true)
 here(){ # сервер на этом маке, 20 с и 4 ядра, по одному, если мак свободен: в тестах настоящие часы, на забитой машине они врут
-  command -v go > /dev/null && mac-load 2> /dev/null | grep -q '^ok' && slot here 1 now || return 9
+  command -v go > /dev/null && mac-load 2> /dev/null | grep -q '^ok' && slot here 1 || return 9 # подождать здесь быстрее: на машине Builder то же идёт 90 с
   local r=0; GOMAXPROCS=4 GOFLAGS=-p=2 node tools/check.mjs server || r=$?; free; return $r; }
 half(){ # серверная половина: этот мак, машина Builder; 9 — остаётся карта
   local r=0; here || r=$?; [ $r = 9 ] && [ -n "$b" ] || return $r; r=0; PART=server box "$b" || r=$?; return $r; }
