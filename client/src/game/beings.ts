@@ -135,6 +135,6 @@ export class Beings {
     const sw = this.roll.jerk.swing(e.frame); l.pos.set(e.x, e.y - 0.18, e.z - sw * 0.3); // плафон в модели стоит, качается его свет
     let k = (e.state & 1) !== 0 && (e.state & 4) === 0 ? 1 : 0;
     if (k && (e.state & 32) !== 0) { const t = v.age * 13 + v.id; k = Math.sin(t) + Math.sin(t * 2.7) > 0.4 ? 0.15 : 0.9; }
-    l.goal = k * 4 * (1 - 0.22 * Math.abs(sw)); l.update(dt, 22); this.roll.lamp(e.frame, v.lampNo, l.intensity / 4);
+    l.goal = k * 4 * (1 - 0.4 * Math.max(0, sw)); l.update(dt, 22); this.roll.lamp(e.frame, v.lampNo, l.intensity / 4);
   }
 }

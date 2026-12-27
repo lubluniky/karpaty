@@ -54,7 +54,7 @@ export class Game implements System {
     this.feedback.onPicked = (n) => this.reach.picked(n); this.feedback.onFail = (k) => this.reach.refused(k); this.reach.onTouch = (t) => this.feedback.touch(t); this.reach.onSwing = () => audio.play('swing');
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
     this.beings.onFoot = (s) => this.sound.foot(s);
-    this.feedback.onJerk = (k) => { this.roll.jerk.go(k); this.breath.gasp(Math.abs(k)); };
+    this.feedback.onJerk = (k) => { this.roll.jerk.go(k); this.breath.gasp(Math.abs(k)); this.roll.view.lever?.('gasp', Math.abs(k)); };
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
     this.off.push(
       net.on('event', (e: Event) => this.feedback.event(e)),

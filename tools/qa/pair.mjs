@@ -10,6 +10,8 @@
 // --meek: второй герой не дерётся, его приходится поднимать. Код 1, если никто не упал или никого не подняли. Одному драться трудно: иная ночь так не проходится, это не поломка.
 // --short 8 --seed 1,2,…: только старт, столько секунд игры и хватит. --pause 9: на третьей секунде страницы и такты молчат столько секунд жизни, как на перегруженной машине.
 // --poke "12:код;20:код": на такой секунде игры выполнить это на обеих страницах, например karpaty.game.sound.hear('hear.roof', () => {}).
+// --film 4-8,11-15: в эти секунды игры писать на каждый такт ход поезда и угол взгляда относительно вагона в out/pair/<имя>-взгляд.tsv; с --frames 3 ещё и кадр каждые три такта.
+//   Трогание и остановка поезда: --parts … --only depart --idle 20 --poke "4:karpaty.net.act({do:14,id:…,n:100})".
 // --ear: записать звук обеих страниц, как его слышит игрок, в out/pair/<имя>-звук-0.wav и журнал .tsv: время, что прозвучало, громкость, метры. Разбор: python3 assets/audio/src/ear.py.
 // Код 1: глава не пройдена, застряли, ошибка в консоли, хост или сеть вышли за потолки GAME.md.
 import { spawn, spawnSync } from 'node:child_process';
@@ -22,7 +24,7 @@ import { launch, openFrozen, throttle } from './page.mjs';
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const cap = Number(flag('cap', '1500')), stall = Number(flag('stall', '240')), seeds = flag('seed', '7').split(','), out = flag('out', 'out/pair'), parts = flag('parts'), only = flag('only')?.split(','), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(out, { recursive: true });
-const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), short = Number(flag('short', '0')), quality = hands || (idle && !args.includes('--ear')) ? 'high' : 'low';
+const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), short = Number(flag('short', '0')), quality = hands || (idle && !args.includes('--ear')) ? 'high' : 'low', film = (flag('film') ?? '').split(',').filter(Boolean).map((q) => q.split('-').map(Number)), frames = Number(flag('frames', '0'));
 const free = () => new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); });
 
 // Сервер тот же, подменён только источник тактов: ticker.go.txt (имя с .txt, чтобы Go не принял его за пакет).
@@ -89,7 +91,7 @@ async function play(name, from, stopAfter, seed) {
     const front = hands && !from; two = await Promise.all(sizes.map((size, i) => openFrozen(b, base, { page: front ? `index.html?q=${quality}&dpr=1` : `index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=${quality}&dpr=1` }, { size, touch: !!(hands || idle) && i === 1, lit: !front })));
     if (front) await enter(two, name, say, bad);
     await Promise.all(two.map(async (p, i) => { await p.addScriptTag({ content: brain }); await p.evaluate(async ([first, meek, hands, idle]) => { globalThis.pace.blind(true); if (idle) return; await globalThis.startBrain(first, meek, hands); }, [i === 0, i === 1 && args.includes('--meek'), hands ? (i ? 'touch' : 'keys') : '', idle]); }));
-    const t0 = Date.now(); let step1 = '', c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null, looks = []; const pokes = (flag('poke') ?? '').split(';').filter(Boolean).map((q) => { const i = q.indexOf(':'); return [Number(q.slice(0, i)), q.slice(i + 1)]; }); const told = [new Set(), new Set()], diary = [];
+    const gaze = []; const t0 = Date.now(); let step1 = '', c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null, looks = []; const pokes = (flag('poke') ?? '').split(';').filter(Boolean).map((q) => { const i = q.indexOf(':'); return [Number(q.slice(0, i)), q.slice(i + 1)]; }); const told = [new Set(), new Set()], diary = [];
     for (let n = 1; sec < cap; n++) {
       const full = n % 20 === 0;
       for (let k = 0; ; k++) { const beatOk = await fetch(`http://127.0.0.1:${beat}/tick`).then((r) => r.ok, (e) => { why = `${e.cause?.code ?? e.cause ?? e}`; return false; }); if (beatOk) break; if (host.exitCode !== null || host.signalCode || k > 20) {
@@ -97,7 +99,9 @@ async function play(name, from, stopAfter, seed) {
           host.kill('SIGQUIT'); await sleep(700); const f = `${out}/${name}-host.txt`; writeFileSync(f, `секунда игры ${sec}, жизни ${life}, придержек ${hold}\nклавиши: ${links[0]}\nпалец: ${links[1]}\n\n${log}`);
           throw new Error(`сервер не делает такт на ${n}-м такте (${life} с жизни, ${why ? `зов: ${why}, ` : ''}хост ${alive ? 'жив' : `умер ${host.exitCode} ${host.signalCode ?? ''}`}, придержек ${hold}); связь: ${links.join(' / ')}; стеки ${f}`);
         } }
-      const r = await Promise.all(two.map((p) => p.evaluate((f) => globalThis.pace.step(f), full))); if (!full) continue;
+      const r = await Promise.all(two.map((p) => p.evaluate((f) => globalThis.pace.step(f), full)));
+      if (film.some(([a, z]) => n / 20 >= a && n / 20 < z)) { const v = await Promise.all(two.map((p) => p.evaluate(look))); gaze.push([(n / 20).toFixed(2), v[0][0], v[0][1], v[1][1]].join('\t')); if (frames && n % frames === 0) await shots(`кадр-${(n / 20).toFixed(2)}`); }
+      if (!full) continue;
       [x, y] = r; sec = n / 20; if (sec === 1) { c0 = cpu(); b0 = x.bytes + y.bytes; }
       for (const [i, r] of [x, y].entries()) { const now = new Set(r.words), fresh = r.words.filter((w) => !told[i].has(w)); told[i] = now; if (tail && r.words.some((w) => /Лишитися в поїзді|^Наступна зупинка/.test(w))) ended[i] = true; if (fresh.length) diary.push(`${String(sec).padStart(4)} с  ${i ? 'палец  ' : 'клавиши'}  ${fresh.join(' | ')}`); }
       for (const [i, r] of [x, y].entries()) if (r.bot?.peek) { await shot(`жму-${String(++peeks).padStart(2, '0')}-${r.bot.peek}`, i); const v = await visible(two[i]).catch((e) => ({ name: String(e).slice(0, 120), px: 0, all: 1 })); if (v) { eyed.add(v.name); say(`видно ли ${v.name}: ${v.px} точек (${r.bot.peek}, ${i ? 'палец' : 'клавиши'}, шум ${v.noise}, кадр ${Math.round(100 * v.lit / v.all)} %)${v.px ? '' : ` ${v.why}`}`); if (!v.lit) bad.push('проверка видимости: кадр пустой, выводов нет'); else if (v.px - v.noise < v.all * SEEN && !r.bot.peek.endsWith('attack')) bad.push(`${i ? 'палец' : 'клавиши'}: кнопка есть, а ${v.name} не видно (${r.bot.peek}, ${v.px} точек)`); } await two[i].evaluate(() => { globalThis.bot.peek = ''; }); }
@@ -111,7 +115,7 @@ async function play(name, from, stopAfter, seed) {
       const open = x.q.filter((q) => !q[3]), now = open.map((q) => q[0]).join('+') || 'ничего', mark = JSON.stringify([x.q, Math.floor(x.train.s / 30), Math.floor(x.train.p / 10)]);
       const part = open.map((q) => `${q[0]}${q[1]}`).join('+'); if (hands && part !== step1) { if (step1 && now === quest) looks.push({ tag: `шаг-${part}`, at: sec + 1 }); step1 = part; }
       if (now !== quest && !tail) {
-        if (quest) { seen.push([quest, sec]); say(`${sec} с: ${quest} → ${now} (${Math.round((Date.now() - t0) / 1000)} с жизни)`); if (hands) looks.push({ tag: now, at: sec + 2 }); else await shots(now); if (!from && seed === seeds[0] && open.length) keep = { now, was: existsSync(save) ? statSync(save).mtimeMs : 0 }; if (stopAfter && quest !== 'ничего') { done = true; break; } }
+        if (quest) { seen.push([quest, sec]); say(`${sec} с: ${quest} → ${now} (${Math.round((Date.now() - t0) / 1000)} с жизни)`); if (hands) looks.push({ tag: now, at: sec + 2 }); else await shots(now); if (!from && seed === seeds[0] && open.length) keep = { now, was: existsSync(save) ? statSync(save).mtimeMs : 0 }; if (stopAfter && !film.length && quest !== 'ничего') { done = true; break; } }
         quest = now; if (idle) looks.push({ tag: `${now}-сразу`, at: sec + 3 });
       }
       if (keep && existsSync(save) && statSync(save).mtimeMs > keep.was) { copyFileSync(save, `${out}/save-${keep.now}.json`); keep = null; }
@@ -126,6 +130,7 @@ async function play(name, from, stopAfter, seed) {
       if (sec % 30 === 0) say(`${sec} с ${JSON.stringify(open)} врагов ${x.foes} ${x.bot.job} @${x.at} hp ${x.hp} | ${y.bot.job} @${y.at} hp ${y.hp} | ${JSON.stringify(x.train)}`);
     }
     const load = (cpu() - c0) / Math.max(1, sec - 1) * 100, kb = (x.bytes + y.bytes - b0) / Math.max(1, sec - 1) / 1024 / 2; let mb = 0; try { mb = Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${host.pid}/status`, 'utf8'))[1]) / 1024; } catch { /* не Linux */ }
+    if (gaze.length) writeFileSync(`${out}/${name}-взгляд.tsv`, `секунда\tход м/с\tвзгляд первого, °\tвзгляд второй, °\n${gaze.join('\n')}\n`);
     if (ear) await ear.save(two, `${out}/${name}`); writeFileSync(`${out}/${name}-слова.txt`, diary.join('\n') + '\n'); await shots('end'); if (idle) { say(`${sec} с простоя, слова в ${name}-слова.txt`); return { name, bad: [...new Set([...bad, ...two.flatMap((p) => p.errors)])], seen, done }; } const end = [x.bot, y.bot];
     say(`${sec} с игры за ${Math.round((Date.now() - t0) / 1000)} с; хост ${load.toFixed(1)} % ядра на секунду игры, ${mb.toFixed(0)} МБ; сеть ${kb.toFixed(1)} КБ/с на игрока; падали ${end.map((e) => e.downs).join(' и ')}, вставали ${end.map((e) => e.ups ?? 0).join(' и ')}, сервер возвращал на место ${end.map((e) => e.places).join(' и ')}, упирались ${end.map((e) => e.stuck ?? 0).join(' и ')}`);
     if (load > 3) bad.push(`хост ${load.toFixed(1)} % ядра, потолок 3 % (на Air проверить отдельно)`); if (mb > 60) bad.push(`хост ${mb.toFixed(0)} МБ, потолок 60`); if (kb > 30) bad.push(`сеть ${kb.toFixed(1)} КБ/с, потолок 30`);
@@ -138,6 +143,11 @@ async function play(name, from, stopAfter, seed) {
   return { name, bad: [...new Set(bad)], seen, done };
 }
 
+/** Ход поезда и на сколько градусов взгляд сейчас повёрнут внутри вагона против первого замера: герой стоит, значит это только толчок. */
+const look = () => {
+  const z = globalThis.karpaty, h = z.game.hero, c = z.engine.camera.quaternion.clone(); if (h.frame) c.premultiply(z.game.roll.groups[h.frame].quaternion.clone().invert()); const was = (globalThis.gaze0 ??= c.clone());
+  return [+z.net.state.train.v.toFixed(2), +(was.angleTo(c) * 57.2958).toFixed(2)];
+};
 /** Порог: доля экрана, которую вещь под кнопкой занимает самое меньшее. 0,0002 — это 200 точек на айпаде, квадрат 14×14: мельче человек вещь не найдёт. */
 const SEEN = 0.0002;
 /** Вещи главы 1, которые человек ищет глазами. Радио, рычаги, тормоз и окна — часть модели поезда, их отдельно не спрятать. */
