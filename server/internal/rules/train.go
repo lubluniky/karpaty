@@ -182,6 +182,7 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 	h := hero(p)
 	d := r.d.bd(e.Type)
 	r.touched(e.Type, p)
+	r.regard(p, e)
 	switch e.Type {
 	case r.d.firebox:
 		r.stoke(p, 0)
@@ -198,11 +199,14 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 		}
 		r.lever(p, proto.DoBrake, n)
 	case r.d.handbrake:
-		if h.cool <= 0 {
-			r.s.Engine.Hand = !r.s.Engine.Hand
-			h.cool = 0.8
-			r.emit(ev{what: proto.WhatClick, src: p.ID, dst: e.ID, at: e})
+		// It has its own time: a finger that stays on it must not turn it back and forth.
+		if r.g.Now-h.pulled < 0.8 {
+			r.fail(p, "busy")
+			return
 		}
+		h.pulled = r.g.Now
+		r.s.Engine.Hand = !r.s.Engine.Hand
+		r.emit(ev{what: proto.WhatClick, src: p.ID, dst: e.ID, at: e})
 	case r.d.whistle:
 		r.whistle(p)
 	case r.d.radio:
@@ -210,7 +214,10 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 		r.vira("answer", p)
 	case r.d.door:
 		if e.State&buildBroken != 0 {
-			if h.cool <= 0 && take(p.Self.Slots, r.plank(), 1) { // a board across it will do
+			if r.early(p) {
+				return
+			}
+			if take(p.Self.Slots, r.plank(), 1) { // a board across it will do
 				e.State &^= buildBroken | buildOpen
 				e.HP = e.HPMax / 2
 				h.cool = 1.2
@@ -282,11 +289,11 @@ func (r *Rules) fill(p *game.Player, e *game.Entity) {
 func (r *Rules) stoke(p *game.Player, item uint16) {
 	h := hero(p)
 	g := r.gauges.fire
-	if g == nil || h.cool > 0 {
+	if g == nil || !r.reach(p, g) {
+		r.fail(p, "far")
 		return
 	}
-	if !r.reach(p, g) {
-		r.fail(p, "far")
+	if r.early(p) {
 		return
 	}
 	if r.s.Engine.Fire > r.d.train.Boiler.Fire-6 {
@@ -432,10 +439,12 @@ func (r *Rules) drive(dt float32) {
 	}
 	switch r.s.Phase {
 	case proto.PhaseStop:
-		r.s.T += dt
-		if d := r.stopDef(); d.Rush != "" && r.s.T < d.Quiet {
-			if q := r.ch.quest(d.Rush); q >= 0 && r.s.Quests[q].On {
-				r.s.T, r.s.Spawn = d.Quiet, 6
+		if r.clock() {
+			r.s.T += dt
+		}
+		if t := r.rush(); t > r.s.T {
+			if r.s.T = t; t >= r.stopDef().Quiet {
+				r.s.Spawn = 6
 			}
 		}
 		if e.V > 0.2 {
