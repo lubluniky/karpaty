@@ -5,7 +5,7 @@
 import { MeshStandardMaterial, NoColorSpace, RepeatWrapping, ShaderChunk, SRGBColorSpace, Vector3, type CompressedArrayTexture, type Texture } from 'three';
 import { uRainWet } from '../world/wet/knob.ts';
 
-export interface SurfaceSet { name: string; color: CompressedArrayTexture; nrm: CompressedArrayTexture; layers: string[] }
+export interface SurfaceSet { name: string; color: CompressedArrayTexture; nrm: CompressedArrayTexture; layers: string[]; /** Номер слоя в вершине → место в массиве: в файл набора идут только слои, которые кто-то читает (keep в tools/tex/sets.mjs). */ slots: number[] }
 export interface SurfaceOptions {
   lightMap?: Texture | null;
   /** Чему равна единица в каждом канале карты света. Пишет bl.export в json рядом с моделью. */
@@ -16,9 +16,12 @@ export interface SurfaceOptions {
   rain?: number;
 }
 
-export function surfaceSet(name: string, color: CompressedArrayTexture, nrm: CompressedArrayTexture, layers: string[], anisotropy: number): SurfaceSet {
+/** Сколько номеров слоёв знает шейдер. */
+const SLOTS = 24;
+export function surfaceSet(name: string, color: CompressedArrayTexture, nrm: CompressedArrayTexture, layers: string[], anisotropy: number, slots?: readonly number[]): SurfaceSet {
+  if ((slots ?? layers).length > SLOTS) throw new Error(`surface: в наборе ${name} больше ${SLOTS} слоёв`);
   for (const t of [color, nrm]) { t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = anisotropy; t.needsUpdate = true; }
-  color.colorSpace = SRGBColorSpace; nrm.colorSpace = NoColorSpace; return { name, color, nrm, layers };
+  color.colorSpace = SRGBColorSpace; nrm.colorSpace = NoColorSpace; return { name, color, nrm, layers, slots: Array.from({ length: SLOTS }, (_, i) => (slots ? Math.max(0, slots[i] ?? 0) : i)) };
 }
 
 /** Движок читает карту как sqrt(свет / 4), Blender отдаёт яркость белой стены, то есть свет / π. Множитель до возведения в квадрат. */
@@ -33,14 +36,14 @@ const METAL = `
 
 export function surfaceMaterial(set: SurfaceSet, o: SurfaceOptions = {}): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 1, metalness: 1, vertexColors: true }), s = o.scale ?? [1, 1, 1], wet = { value: o.wet ?? 0 };
-  const u = { uSurfColor: { value: set.color }, uSurfNrm: { value: set.nrm }, uSurfWet: wet, uRainWet, uSurfRain: { value: o.rain ?? 0 }, uSurfDull: { value: set.layers.indexOf('coal') }, uSurfBake: { value: new Vector3(toEngine(s[0]), toEngine(s[1]), toEngine(s[2])) } };
+  const u = { uSurfColor: { value: set.color }, uSurfNrm: { value: set.nrm }, uSurfSlot: { value: set.slots }, uSurfWet: wet, uRainWet, uSurfRain: { value: o.rain ?? 0 }, uSurfDull: { value: set.layers.indexOf('coal') }, uSurfBake: { value: new Vector3(toEngine(s[0]), toEngine(s[1]), toEngine(s[2])) } };
   if (o.lightMap) { o.lightMap.channel = 1; o.lightMap.colorSpace = NoColorSpace; m.lightMap = o.lightMap; }
   m.name = `surf-${set.name}`; m.userData.wet = wet;
   m.onBeforeCompile = (p) => {
     Object.assign(p.uniforms, u);
     p.vertexShader = swap(p.vertexShader, [
-      ['#include <common>', '#include <common>\nflat varying float vLayer;\nvarying vec2 vTile;'],
-      ['#include <uv_vertex>', '#include <uv_vertex>\nvLayer = floor( color.a * 255.0 + 0.5 );\nvTile = uv;'],
+      ['#include <common>', `#include <common>\nflat varying float vLayer;\nvarying vec2 vTile;\nuniform float uSurfSlot[${SLOTS}];`],
+      ['#include <uv_vertex>', `#include <uv_vertex>\nvLayer = uSurfSlot[ min( int( color.a * 255.0 + 0.5 ), ${SLOTS - 1} ) ];\nvTile = uv;`],
     ]);
     p.fragmentShader = swap(p.fragmentShader, [
       ['#include <common>', '#include <common>\nflat varying float vLayer;\nvarying vec2 vTile;\nuniform mediump sampler2DArray uSurfColor;\nuniform mediump sampler2DArray uSurfNrm;\nuniform float uSurfWet, uRainWet, uSurfRain;\nuniform vec3 uSurfBake;\nuniform float uSurfDull;'],
@@ -62,7 +65,7 @@ diffuseColor = vec4( diffuseColor.rgb * texture( uSurfColor, vec3( vTile, vLayer
       ['#include <lights_fragment_maps>', swap(ShaderChunk.lights_fragment_maps, [[TEXEL, `${TEXEL}\nlightMapTexel.rgb *= uSurfBake;`]]) + METAL],
     ]);
   };
-  m.customProgramCacheKey = () => 'surface-3';
+  m.customProgramCacheKey = () => 'surface-4';
   return m;
 }
 

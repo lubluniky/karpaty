@@ -7,7 +7,7 @@ import (
 	"karpaty/internal/proto"
 )
 
-// Those without a ticket. Owned by forge-ai. What a player can learn about them:
+// Those without a ticket. What a player can learn about them:
 //   - they come closer only while no light is on them and not both of you look;
 //   - the light holds one off, each time later, then it
 //     tries from another side; on the way it drives one out of the car to the
@@ -487,7 +487,7 @@ func (r *Rules) lost(e *game.Entity) bool {
 func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s sight, dt float32) bool {
 	far := between(e, p.Entity) - e.R - p.R
 	level := e.WY-p.WY < 1.6 && p.WY-e.WY < 1.6
-	if far < d.Reach && e.Frame == 0 && p.Frame == 0 && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ) {
+	if far < d.Reach && (e.Frame|p.Frame != 0 && r.apart(e, p.Entity) || e.Frame|p.Frame == 0 && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ)) {
 		far = 1e3 // walls are thinner than an arm is long
 	}
 	if m.Wind > 0 {

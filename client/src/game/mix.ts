@@ -1,4 +1,4 @@
-/** Модели montage приходят по одной. Чего ещё нет, вместо того болванка нужного размера: игра видна всегда. */
+/** Модели приходят по одной. Чего ещё нет, вместо того болванка нужного размера: игра видна всегда. */
 import { Object3D } from 'three';
 import type { Art, PropView, TrainView } from './art.ts';
 import { stubArt, stubItems } from './stubs/art.ts';

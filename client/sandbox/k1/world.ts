@@ -16,7 +16,7 @@ export function landY(x: number, z: number): number {
   const d = side(x, z), r = Math.min(1, Math.max(0, (d - 1.5) / 1.6)), bank = Math.min(1, Math.max(0, (d - 3.2) / 9)), n = fbm3(x * 0.16, 3, z * 0.16, 4) - 0.5;
   return -0.62 + n * 1.1 * r + bank * bank * (x < track(-z) ? 3.4 : 1.5) + (noise3(x * 1.4, 1, z * 1.4) - 0.5) * 0.16 * r;
 }
-/** Путь делает forge-2-track. Он идёт по +Z, кадр смотрит в −Z: кладём его в повёрнутую группу и показываем ему повёрнутую камеру. */
+/** Путь делает track. Он идёт по +Z, кадр смотрит в −Z: кладём его в повёрнутую группу и показываем ему повёрнутую камеру. */
 export async function createRails(env: Texture, r: WebGLRenderer, cam: PerspectiveCamera): Promise<Group> {
   const G = new Group(), rail: number[] = []; let s = -10, left = 0; for (; s < 96; s += 0.05) { if (left <= 0) { rail.push(-track(s), 0, s); left += 4; } left -= 0.05 * Math.hypot(1, (track(s + 0.05) - track(s)) / 0.05); }
   const t = trackOf({ rail: new Float32Array(rail), points: {} } as unknown as WorldData); G.rotation.y = Math.PI;

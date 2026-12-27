@@ -4,7 +4,7 @@ import { EYE, LOW, SAT, type Hero } from './hero.ts';
 import { clamp, ease, lerp } from './math.ts';
 
 /** Голова сидящего впереди спинки, метры: место на лавке сервер называет по самой спинке. */
-const SEAT = 0.26;
+export const SEAT = 0.26;
 
 export class Eyes {
   readonly pos = new Vector3(); readonly dir = new Vector3(0, 0, 1);

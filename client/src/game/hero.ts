@@ -201,14 +201,16 @@ export class Hero {
 
   private send(net: Net, down: boolean, poses: readonly Pose[]): void {
     this.anim = down ? Anim.down : this.busyLeft > 0 ? this.busyAnim : this.speed > (WALK + RUN) / 2 ? Anim.run : this.crouch > 0.5 ? Anim.crouch : this.speed > 0.3 ? Anim.walk : Anim.idle;
+    // Напарнику показываем, что сидим. Свои руки об этом не знают: у них движения «сидит» нет.
+    const show = (!down && this.busyLeft <= 0 && this.bench ? Anim.sit : this.anim) | (this.beat & 1) << 7;
     // В воздухе за бортом сервер ещё не считает нас пассажиром: пока не дотянулись, называем прежнее место.
     const d = this.hop >= 0 ? car(this.frame) : undefined;
     if (d && (Math.abs(this.x) > d.half + 0.7 || Math.abs(this.z) > d.len / 2 + 0.8 || this.y < -0.5)) {
       const p = this.was ? poses[this.was] : undefined, l = this.l; if (p) toLocal(p, this.at.x, this.at.y, this.at.z, l); else { l.x = this.at.x; l.y = clamp(this.at.y - this.ground, 0, 3); l.z = this.at.z; }
-      net.sendMove(this.was, l.x, l.y, l.z, this.wyaw - (p?.yaw ?? 0), this.pitch, this.anim | (this.beat & 1) << 7); return;
+      net.sendMove(this.was, l.x, l.y, l.z, this.wyaw - (p?.yaw ?? 0), this.pitch, show); return;
     }
     // В мире высота считается от земли, в вагоне — от рельса.
-    net.sendMove(this.frame, this.x, this.frame ? this.y : Math.max(0, this.y - this.ground), this.z, this.yaw, this.pitch, this.anim | (this.beat & 1) << 7);
+    net.sendMove(this.frame, this.x, this.frame ? this.y : Math.max(0, this.y - this.ground), this.z, this.yaw, this.pitch, show);
   }
   /** Довернуть взгляд к цели: помощь прицелу на касании. */
   aim(yaw: number, pitch: number, k: number): void { this.yaw += turn(this.yaw, yaw) * k; this.pitch += (pitch - this.pitch) * k; }

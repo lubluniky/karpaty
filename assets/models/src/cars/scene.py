@@ -5,7 +5,7 @@ from wagon import car, look
 from . import ext
 def inside(shop):
     """Нутро того же вагона: заслон для света и вид в окнах. В файл не идёт (tmp.*)."""
-    if shop: from wagon import shop as src                     # нутро мастерской ведёт montage-wagon
+    if shop: from wagon import shop as src                     # нутро мастерской — в wagon/shop.py
     else: src = car
     I = src.build(); I.o.pop("tmp.shell", None); LAMPS[:] = src.LAMPS
     f = lambda k: k if k.startswith("glow.") else "tmp.in." + k; I.o = {f(k): v for k, v in I.o.items()}; I.piv = {f(k): v for k, v in I.piv.items()}; return I

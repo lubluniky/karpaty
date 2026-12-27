@@ -5,7 +5,7 @@
 # тоже сливаем, если git не спорит, и сразу проверяем уже слитый main. Красный — чинишь ты, первым делом.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-cd "$(git rev-parse --show-toplevel)"; B=$(git branch --show-current); MAIN=~/ensemble-work/karpaty; L=$MAIN/.git/merge.lock
+cd "$(git rev-parse --show-toplevel)"; B=$(git branch --show-current); MAIN=$(git rev-parse --path-format=absolute --git-common-dir); MAIN=${MAIN%/.git}; L=$MAIN/.git/merge.lock
 [ "$B" != main ] || { echo "ты в main, работай в своей копии"; exit 2; }
 clean(){ [ -z "$(git status --porcelain)" ] || { echo "сначала закоммить"; git status --short; exit 2; }; }
 take(){ local i; for i in $(seq 4500); do mkdir "$L" 2>/dev/null && { echo "$B $(date +%T) $$" > "$L/who"; trap 'rm -rf "$L"' EXIT; return; }; sleep 0.2

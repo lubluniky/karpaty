@@ -1,4 +1,4 @@
-/** Заглушки людей: напарник, рука с билетом, тот, кто снаружи. Уйдут, когда ляжут partner-sit.glb, hands.glb и безбилетник montage. */
+/** Заглушки людей: напарник, рука с билетом, тот, кто снаружи. Уйдут, когда ляжут partner-sit.glb, hands.glb и готовый безбилетник. */
 import { BufferAttribute, CanvasTexture, Color, DoubleSide, Euler, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector3, type BufferGeometry } from 'three';
 import { fbm3, noise3 } from './geo.ts';
 import { mat } from './mats.ts';
