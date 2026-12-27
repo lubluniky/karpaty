@@ -22,6 +22,9 @@ export class Rolling {
   /** Стекло вагона по номеру frame: один вызов на вагон. */
   private readonly glass: { f: number; g: Glass; panes: Pane[] }[] = [];
   /** Жилые вагоны по номеру frame: свет, отражения, вещи, видение за окном. */
+  private dry = 0;
+  /** 0–1: солнце сушит окна, туман их больше не мочит. now — сразу, без высыхания. */
+  dryness(k: number, now: boolean): void { this.dry = k; if (now) for (const w of this.glass) w.g.rain = Math.min(w.g.rain, 0.25 * (1 - k)); }
   readonly saloons = new Map<number, Saloon>(); private readonly todo: (() => void)[] = [];
   private jolt = 0; private v = 0; private t = 0;
   onJoint: ((f: number, power: number) => void) | null = null;
@@ -63,7 +66,7 @@ export class Rolling {
       g.position.set(p.x, p.y + this.seat[i]!, p.z); g.rotation.set(-p.pitch + this.jolt + b * 0.0016, p.yaw + Math.sin(w * 0.6) * 0.0022 * k, this.seat[i + 1]!);
       g.updateMatrix();
     }
-    const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 : 0.1;
+    const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 * (1 - this.dry) : 0.1 * (1 - this.dry);
     for (const w of this.glass) { w.g.rain += (wet - w.g.rain) * ease(0.4, dt); w.g.speed = v; w.g.update(dt, this.engine); }
     shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt); this.todo.shift()?.();
     const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', q.throttle / 100); a.lever?.('brake', q.brake / 100); a.update(dt);

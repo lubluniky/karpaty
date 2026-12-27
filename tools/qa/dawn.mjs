@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { goto, launch, openFrozen, serve } from './page.mjs';
 const pick = process.argv[process.argv.indexOf('--only') + 1], only = process.argv.includes('--only') ? pick.split(',') : null, shots = process.argv.includes('--shots'), srv = await serve(), b = await launch(); let bad = 0; mkdirSync('out', { recursive: true });
 const P = {
+  sit: { in: 2, x: -0.35, z: 0.45, yaw: -70, pitch: 3, low: 0.75 },
   seat: { in: 2, x: 0.3, z: 1.2, yaw: -75, pitch: 0 }, table: { in: 2, x: 0.75, z: 2.6, yaw: -110, pitch: -12 }, aisle: { in: 2, x: 0, z: -2.6, yaw: 0, pitch: -4 }, mate: { in: 2, x: -0.1, z: 0.3, yaw: 8, pitch: -4 },
   valley: { near: -2, off: -5, yaw: -80, pitch: 3 }, back: { near: 6, off: -9, yaw: 100, pitch: 4 }, station: { s: 2540, near: -22, off: -6, yaw: -30, pitch: 2 }, ride: { in: 2, x: 0.3, z: 1.2, yaw: -75, pitch: 0, v: 13 },
 };
@@ -17,6 +18,7 @@ await Promise.all([...Object.entries(P).filter(([n]) => !only || only.includes(n
   const p = await openFrozen(b, srv.url, { page: 'index.html?auto=1&fake=1&calm=1&n=0&spot=wagon&ch=5&dawn=0' }), S = q.s ?? 1350, line = [];
   for (const k of [0, 45, 75, 100]) {
     await set(p, k); await goto(p, { at: { s: S, v: q.v ?? 0, frame: q.in ?? 0, x: q.x, z: q.z, near: S + (q.near ?? 0), off: q.off, yaw: q.yaw, pitch: q.pitch, held: 0 } }, 40);
+    if (q.low) await p.evaluate((l) => { Object.defineProperty(globalThis.karpaty.game.hero, 'crouch', { get: () => l, set() {}, configurable: true }); globalThis.karpatyStep(12); }, q.low); // сидя: стоя глаза на уровне верха окна
     if (shots) await p.screenshot({ path: `out/dawn-${n}-${String(k).padStart(3, '0')}.png` });
     const c = await pixels(p); line.push(`${k}: бел ${c.white} чёрн ${c.black} ср ${c.mean}`); if (c.white > 2 || c.black > 0.02) bad++;
   }

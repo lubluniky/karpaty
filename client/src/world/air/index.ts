@@ -205,7 +205,7 @@ void main(){
 }`;
 
 export function createAir(): Air {
-  const look = { mist: 0.16, beam: 0.0008, halo: 0.0016, tall: 2.4, shafts: true, aura: 6, spill: 0.42, sun: [0.0025, 0.0055, 0.00117] as [number, number, number] };
+  const look = { mist: 0.16, beam: 0.0008, halo: 0.0016, tall: 2.4, shafts: true, aura: 6, spill: 0.42, sun: [0.0025, 0.0042, 0.00117] as [number, number, number] };
   const own = {
     tDepth: { value: null as DepthTexture | null }, uProj: { value: new Matrix4() }, uEye: { value: new Matrix4() }, uNear: { value: new Vector2(0.1, 400) }, uAura: { value: new Vector2(3.6, 0.35) }, uShaft: { value: new Vector3() }, uAir: { value: new Vector4() }, uSteps: { value: 10 }, uGrain: { value: 0 }, tShade: { value: null as Texture | null }, uShade: { value: new Matrix4() }, uShaded: { value: 0 },
     uPuffPos: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPuffVel: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPuffShape: { value: [new Vector3(), new Vector3(), new Vector3()] },

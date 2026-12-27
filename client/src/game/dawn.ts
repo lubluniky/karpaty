@@ -28,7 +28,7 @@ export class Dawn {
   update(dt: number, goal: number, hero: Hero): void {
     const jump = goal < 0 || this.now < 0 || Math.abs(goal - this.now) > 6;
     if (jump) this.now = goal; else { const d = goal - this.now; this.now += Math.sign(d) * Math.min(Math.abs(d), dt * Math.max(2, Math.abs(d) * 2)); }
-    if (this.now !== this.shown) this.show();
+    if (this.now !== this.shown) this.show(jump);
     const l = this.sun, k = this.now / 100, m = shared.uMoon.value, on = this.now >= 0 ? ss(SUNUP, 0.9, k) : 0;
     if (on > 0) {
       // В вагоне круг света держится за вагон, на улице идёт за героем.
@@ -38,10 +38,11 @@ export class Dawn {
     // Пятна в салоне ярче честных, а туман за окном от этого гореть не должен.
     if (this.air && l.intensity > 0) this.air.look.sun[0] = 0.0025 * Math.min(1, on * POWER * FAR ** 1.5 / l.intensity);
   }
-  private show(): void {
+  private show(jump: boolean): void {
     this.shown = this.now; const e = this.engine, k = this.now / 100; this.sky?.rise(this.now < 0 ? null : k);
-    if (this.now < 0) { e.night = 1; return; }
+    if (this.now < 0) { e.night = 1; this.roll.dryness(0, false); return; }
     e.night = 1 - 0.95 * ss(0, 0.9, k); setMood(e, 'terminus', 1); setMood(e, 'dawn', k);
+    this.roll.dryness(ss(0.05, 0.5, k), jump);
     for (const s of this.roll.saloons.values()) s.daylight(ss(0.1, 0.75, k));
   }
   dispose(): void { this.sun.dispose(); this.sky?.rise(null); }
