@@ -12,6 +12,7 @@ import { Mavka } from './mavka.ts';
 import { Loner } from './loner.ts';
 import { near } from './near.ts';
 import { createTag } from './tag.ts';
+import { Glint } from './glint.ts';
 import { Train, UNITS } from './train.ts';
 import { viraPose } from './vira.ts';
 import type { ArtOptions, Body, Fx, HandsView, Jacket, MavkaView, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
@@ -76,12 +77,13 @@ export function createProp(kind: string, variant = 0): PropView {
     for (const { o, m, p } of parts) { o.visible = !bare; if (m.axis) o.rotation[m.axis] = (m.from ?? 0) + ((m.to ?? 1) - (m.from ?? 0)) * moved; if (m.slide) o.position.set(p.x + m.slide[0] * moved, p.y + m.slide[1] * moved, p.z + m.slide[2] * moved); }
   };
   let kerf: Kerf | null = null;
-  const root = item(variant ? `${kind}-${variant}` : LIES[kind] ?? kind, (o, mv, info) => { if (kind === 'place1') o.add(createTag(0.568, 0.117)); kerf?.dress(o); fill(o, info, fills); o.traverse((n) => { const m = n.name.startsWith('mv.') ? mv[n.name.slice(3)] : undefined; if (m) parts.push({ o: n, m, p: n.position.clone() }); }); apply(); });
+  let glint: Glint | null = null;
+  const root = item(variant ? `${kind}-${variant}` : LIES[kind] ?? kind, (o, mv, info) => { if (kind === 'place1') o.add(createTag(0.568, 0.117)); if (kind === 'crank_broken') glint = new Glint(o, [0, 0.02, 0.1]); kerf?.dress(o); fill(o, info, fills); o.traverse((n) => { const m = n.name.startsWith('mv.') ? mv[n.name.slice(3)] : undefined; if (m) parts.push({ o: n, m, p: n.position.clone() }); }); apply(); });
   if (kind === 'fallen_tree') { level = 0; kerf = new Kerf(root as Group, (k, at, dir) => fx.burst(k, at, dir)); }
   return {
     root, setLevel(k) { level = moved = k; apply(); }, setDamage(k) { hurt = k; apply(); }, hit() { shake = 1; },
     ...(show && { setState(state: number) { if (state === seen) return; const first = seen < 0; seen = state; [goal, pic, hurt = 0, bare = false] = show(state); level = goal; if (first) moved = goal; apply(); } }),
-    update(dt) { kerf?.update(dt); if (show && moved !== goal) { const d = goal - moved; moved = Math.abs(d) < 1e-3 ? goal : moved + d * Math.min(1, dt * 9); apply(); } if (shake <= 0) return; shake = Math.max(0, shake - dt * 4); const c = root.children[0]; if (c) c.rotation.z = Math.sin(shake * 40) * 0.03 * shake; }, dispose() { root.removeFromParent(); root.clear(); },
+    update(dt) { kerf?.update(dt); glint?.update(dt, root.rotation.x < 0); /* наклонён — торчит из щебня: game/beings.ts */ if (show && moved !== goal) { const d = goal - moved; moved = Math.abs(d) < 1e-3 ? goal : moved + d * Math.min(1, dt * 9); apply(); } if (shake <= 0) return; shake = Math.max(0, shake - dt * 4); const c = root.children[0]; if (c) c.rotation.z = Math.sin(shake * 40) * 0.03 * shake; }, dispose() { glint?.dispose(); root.removeFromParent(); root.clear(); },
   };
 }
 /** Вспышки: chop, spark, steam, splinter, glass, breath, dust, snow, rust, ash. Точка в настоящих координатах. */

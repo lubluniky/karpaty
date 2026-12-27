@@ -102,7 +102,7 @@ type State struct {
 
 // Stats is for the report and the last page of the story.
 type Stats struct {
-	Downs, Wipes, Revives, Faded, Chopped, Built, Stoked, Broken int
+	Downs, Wipes, Woke, Revives, Faded, Chopped, Built, Stoked, Broken int
 	Together, Apart                                              float64
 }
 
