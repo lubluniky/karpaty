@@ -40,6 +40,8 @@ export interface Light {
 export interface Room {
   object: Object3D; min: Vector3; max: Vector3;
   sky: Color; ground: Color; power: number;
+  /** Отсвет топки от стен на людях и вещах: доля цвета огня. Стенам его даёт карта света, а подвижным без него спиной к огню темно. Множится на shared.uBake.z, поэтому дрожит и гаснет вместе с пламенем. */
+  fire?: number;
   glow?: Glow;
   /** Окна в боковых стенах (по x), в осях object, ряд с ровным шагом: сквозь них внутрь светят уличные лампы. Без него стены глухие. */
   windows?: { y: number; h: number; w: number; /** первое окно, шаг, сколько их */ z: number; step: number; n: number };
