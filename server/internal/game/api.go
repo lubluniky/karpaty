@@ -115,6 +115,7 @@ type Player struct {
 //	g.Block(e) / g.Unblock(e)        a wall is up / down: the ways are found anew
 //	g.Height(x, z)  g.Water(x, z)    metres; depth of water, 0 on land
 //	g.Walkable(x, z)  g.CanBuild(x, z, r)
+//	g.Clear(e, t)                    nothing to walk around between two on the ground
 //	g.Sees(x1, z1, x2, z2)           no hill, tree or wall between
 //	                                 Chase, Go, Flee and Step are for the ground, t may ride the train. In a car: straight on,
 //	                                 no walls, x and z are of the car.

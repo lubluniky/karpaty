@@ -1,5 +1,5 @@
 {
-  "passenger":  { "chapter": 1, "ai": "passenger", "hp": 60, "r": 0.35, "damage": 9, "reach": 1.3,
+  "passenger":  { "chapter": 1, "ai": "passenger", "hp": 60, "r": 0.35, "damage": 22, "reach": 1.3,
     "speed": { "walk": 1.4, "creep": 0.8, "run": 5.8, "chase": 9.5, "climb": 1.6, "roof": 2.4, "flee": 6.5 },
     "windup": 0.5, "cooldown": 1.8, "sight": 45, "fear": 1, "breaks": 12 },
   "mavka":      { "chapter": 2, "ai": "mavka", "hp": 90, "r": 0.35, "damage": 22, "reach": 1.4,

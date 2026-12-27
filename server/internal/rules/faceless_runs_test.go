@@ -38,17 +38,17 @@ type fight struct {
 	stuck  string
 }
 
-// pair of players for the runs. afk: the second one takes the hands off after the first quests.
-type pair struct {
+// fightPair is two players for the runs. afk: the second one takes the hands off after the first quests.
+type fightPair struct {
 	name   string
 	a, b   float64
 	afk    bool
 	heroes int
 }
 
-var pairs = []pair{{"средняя", 0.5, 0.5, false, 2}, {"плохая", 0, 0, false, 2}, {"идеальная", 1, 1, false, 2}, {"средний и новичок", 0.6, 0, false, 2}, {"средний и АФК", 0.5, 0.5, true, 2}, {"один", 0.5, 0, false, 1}}
+var fightPairs = []fightPair{{"средняя", 0.5, 0.5, false, 2}, {"плохая", 0, 0, false, 2}, {"идеальная", 1, 1, false, 2}, {"средний и новичок", 0.6, 0, false, 2}, {"средний и АФК", 0.5, 0.5, true, 2}, {"один", 0.5, 0, false, 1}}
 
-func playFight(seed int64, k pair) (out fight) {
+func playFight(seed int64, k fightPair) (out fight) {
 	r := New()
 	g, err := game.New(os.DirFS("../../.."), r, seed, "")
 	if err != nil {
@@ -126,25 +126,25 @@ func playFight(seed int64, k pair) (out fight) {
 	return
 }
 
-// TestFights plays chapter 1 with pairs of every kind and counts what a fight feels like. Many games:
+// TestFights plays chapter 1 with fightPairs of every kind and counts what a fight feels like. Many games:
 //
 //	go test ./internal/rules -run Fights -v -fights 400 -fightout ../../../docs/fights.md
 func TestFights(t *testing.T) {
-	all := make([][]fight, len(pairs))
+	all := make([][]fight, len(fightPairs))
 	type job struct{ k, i int }
 	jobs := make(chan job)
 	var wg sync.WaitGroup
-	for k := range pairs {
+	for k := range fightPairs {
 		all[k] = make([]fight, *fights)
 	}
 	for range runtime.GOMAXPROCS(0) {
 		wg.Go(func() {
 			for j := range jobs {
-				all[j.k][j.i] = playFight(int64(j.i+1), pairs[j.k])
+				all[j.k][j.i] = playFight(int64(j.i+1), fightPairs[j.k])
 			}
 		})
 	}
-	for k := range pairs {
+	for k := range fightPairs {
 		for i := range *fights {
 			jobs <- job{k, i}
 		}
@@ -189,7 +189,7 @@ func TestFights(t *testing.T) {
 			}
 			p := func(v int) float64 { return 100 * float64(v) / float64(max(1, n)) }
 			fmt.Fprintf(&b, "| %s | %s | %.0f %% | %.0f %% | %.2f | %.0f %% | %.0f %% | %.0f %% | %.1f | %.0f / %.0f | %.1f | %.0f | %.1f | %.0f |\n",
-				pairs[k].name, where, p(one), p(two), avg(downs), p(d0), p(d1), p(d2), avg(hits), mid(low, 0.5), mid(low, 0.1), mid(sec, 0.5), mid(wood, 0.5), avg(hold), mid(lull, 0.5))
+				fightPairs[k].name, where, p(one), p(two), avg(downs), p(d0), p(d1), p(d2), avg(hits), mid(low, 0.5), mid(low, 0.1), mid(sec, 0.5), mid(wood, 0.5), avg(hold), mid(lull, 0.5))
 		}
 	}
 	b.WriteString("\n| Пара | Дошли до конца | Минут | Застряли |\n|---|---|---|---|\n")
@@ -203,9 +203,9 @@ func TestFights(t *testing.T) {
 				stuck[l[i].stuck]++
 			}
 		}
-		fmt.Fprintf(&b, "| %s | %.0f %% | %.1f | %v |\n", pairs[k].name, 100*float64(won)/float64(len(l)), mid(sec, 0.5), stuck)
+		fmt.Fprintf(&b, "| %s | %.0f %% | %.1f | %v |\n", fightPairs[k].name, 100*float64(won)/float64(len(l)), mid(sec, 0.5), stuck)
 		if won < len(l)*8/10 {
-			t.Errorf("%s: %d of %d got through, stuck: %v", pairs[k].name, won, len(l), stuck)
+			t.Errorf("%s: %d of %d got through, stuck: %v", fightPairs[k].name, won, len(l), stuck)
 		}
 	}
 	t.Log("\n" + b.String())

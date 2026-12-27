@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"testing"
+	"time"
 
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
@@ -549,5 +550,115 @@ func TestEndlessLight(t *testing.T) {
 		if most > 12*game.Rate || !e.Alive() {
 			t.Fatalf("seed %d: %d s in one place under the light, alive %v %+v", seed, most/game.Rate, e.Alive(), mon(e))
 		}
+	}
+}
+
+// A hero walks round a standing train with sixty after them: nobody stands for three seconds
+// without a reason, even though the way is found to where the hero was some steps ago.
+func TestRoundTheTrain(t *testing.T) {
+	g, r, a, b := field(t, 4)
+	r.d.World.MaxMonsters = 60
+	r.d.Passenger.Grabbers, r.d.Passenger.GrabbersFar = 60, 60 // all of them after the two
+	hero(a).Off, hero(b).Off = true, true
+	for i := 0; len(r.mons) < 60 && i < 400; i++ {
+		if x, z, ok := r.place(0, 20, 45); ok {
+			r.appear(modeCome, x, z)
+		}
+	}
+	type was struct {
+		x, z float32
+		n    int
+	}
+	at := map[uint16]*was{}
+	bad := 0
+	s := float32(0)
+	for range 90 * game.Rate {
+		s += 3.2 / game.Rate // along a frame of 38 by 9 m around the train
+		k := float32(math.Mod(float64(s), 94))
+		var x, z float32
+		switch {
+		case k < 38:
+			x, z = 4.5, k-26
+		case k < 47:
+			x, z = 4.5-(k-38), 12
+		case k < 85:
+			x, z = -4.5, 12-(k-47)
+		default:
+			x, z = -4.5+(k-85), -26
+		}
+		wx, _, wz := g.WorldOf(2, x, 0, z)
+		g.SetFrame(a.Entity, 0, wx, 0, wz)
+		wx, _, wz = g.WorldOf(2, -x, 0, z)
+		g.SetFrame(b.Entity, 0, wx, 0, wz)
+		hero(a).HP, hero(b).HP = 1e6, 1e6
+		quiet(r)
+		tick(t, g, 0.05)
+		for _, e := range r.mons {
+			m := mon(e)
+			w := at[e.ID]
+			if w == nil {
+				w = &was{}
+				at[e.ID] = w
+			}
+			p := r.g.Get(m.Prey)
+			if m.Mode != modeCome || p == nil || hyp(e.X-w.x, e.Z-w.z) > 0.4 || between(e, p) < 5 || m.Stun > 0 {
+				*w = was{e.X, e.Z, 0}
+			} else if w.n++; w.n == 3*game.Rate {
+				if bad++; bad < 4 {
+					t.Errorf("stands at %.1f %.1f, %.1f m from the prey: %+v", e.X, e.Z, between(e, p), m)
+				}
+			}
+		}
+	}
+	if len(r.mons) < 40 {
+		t.Errorf("only %d of 60 are left", len(r.mons))
+	}
+}
+
+// Sixty of them after two who run around the train: the ways are found anew all the time.
+//
+//	go test ./internal/rules -run xxx -bench Sixty -benchtime 6000x
+func BenchmarkSixty(b *testing.B) {
+	for _, v := range []float32{0, 7} {
+		b.Run(fmt.Sprintf("%.0fms", v), func(b *testing.B) {
+			g, r, p, q := field(b, 1)
+			r.d.World.MaxMonsters = 60
+			hero(p).Off, hero(q).Off = false, false
+			times := make([]float64, 0, 1<<14)
+			b.ReportAllocs()
+			for b.Loop() {
+				for i := 0; len(r.mons) < 60 && i < 200; i++ {
+					if x, z, ok := r.place(0, 20, 45); ok {
+						r.appear([]int{modeWatch, modeCome, modeCome}[i%3], x, z)
+					}
+				}
+				quiet(r)
+				if v > 0 {
+					rideAt(r, v)
+					r.s.Engine.S = 300 + float32(g.Tick%4000)*v/game.Rate
+				}
+				for i, h := range g.Players {
+					hero(h).HP = 1e6
+					a := float64(g.Tick)/60 + float64(i)*3
+					x, z := beside(g, 9*float32(math.Sin(a)), 14*float32(math.Cos(a)))
+					if v == 0 {
+						g.SetFrame(h.Entity, 0, x, 0, z)
+					} else {
+						g.SetFrame(h.Entity, uint8(2+i), 0, 1.05, float32(3*math.Sin(a)))
+					}
+					h.Yaw = float32(a)
+				}
+				from := time.Now()
+				if err := g.Advance(); err != nil {
+					b.Fatal(err)
+				}
+				if len(times) < cap(times) {
+					times = append(times, float64(time.Since(from).Nanoseconds())/1000)
+				}
+			}
+			b.ReportMetric(mid(times, 0.5), "p50-us")
+			b.ReportMetric(mid(times, 0.99), "p99-us")
+			b.ReportMetric(mid(times, 1), "max-us")
+		})
 	}
 }
