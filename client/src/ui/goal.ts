@@ -36,15 +36,24 @@ export function createGoal(net: Net): Goal {
     if (w.point) { const p = points?.[w.point]; word = p?.word || `ui.goal.${w.point}`; return p ? put(out, p.x, p.y ?? me.wy + 1, p.z, me) : false; }
     if (w.aboard && me.frame === 0) { word = 'ui.goal.enter'; return enter(0, out, me); } return w.then ? at(w.then, out, me, points) : false;
   };
+  /** Разбитое окно: 4 — разбито, 8 — забито. Метка на том, что разбили при нас, пока не забьют или задание не сменится. */
+  const shot = new Set<number>(); let hole: NetEntity | null = null, holeAt = '', scan = 0, first = true;
+  const windows = (me: NetEntity): void => {
+    if (hole && (s.entities.get(hole.id) !== hole || (hole.state & 12) !== 4 || holeAt !== step)) hole = null;
+    if (performance.now() < scan) return; scan = performance.now() + 400; let d = 1e9;
+    for (const e of s.entities.values()) { if (e.typeName !== 'window' || !e.frame) continue; if ((e.state & 12) !== 4) { shot.delete(e.id); continue; } if (shot.has(e.id)) continue; shot.add(e.id); if (first) continue; const k = Math.hypot(e.wx - me.wx, e.wz - me.wz); if (k < d) { d = k; hole = e; holeAt = step; } }
+    first = false;
+  };
   return {
     get step() { return step; }, get far() { return far; }, get word() { return word; },
-    get blamed() { return why !== null; },
+    get blamed() { return why !== null || hole !== null; },
     blame(k) { const w = BLAME[k]; if (w) { why = w; until = performance.now() + 10000; seen = null; } },
     find(out, points) {
       if (why && performance.now() > until) { why = null; seen = null; }
       const q = chief(s.quests);
       const me = s.entities.get(s.me); if (why && me) return at(why, out, me, points);
       if (!q) { step = id = ''; return false; } if (q.id !== id || q.step !== n) { id = q.id; n = q.step; step = `${id}.${n}`; seen = null; }
+      if (me) windows(me); if (hole && me) { if (!me.frame && enter(hole.frame, out, me)) { word = 'ui.goal.enter'; return true; } word = 'ui.goal.window'; return put(out, hole.wx, hole.wy, hole.wz, me); }
       const w = WANT[step]; return !!w && !!me && at(w, out, me, points);
     },
   };
