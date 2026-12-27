@@ -1,4 +1,4 @@
-/** Лес forge-2-flora в кадре K1: ели, молодняк, папоротник, валежник на рельефе landY. Вызов: const forest = await createWoods(r, scene, cam, beam); в кадре — forest.update(1 / 60, время). */
+/** Лес flora в кадре K1: ели, молодняк, папоротник, валежник на рельефе landY. Вызов: const forest = await createWoods(r, scene, cam, beam); в кадре — forest.update(1 / 60, время). */
 import { Color, type PerspectiveCamera, type Scene, type SpotLight, type WebGLRenderer } from 'three';
 import { shared } from '../../src/engine/shared.ts';
 import type { Engine } from '../../src/engine/types.ts';

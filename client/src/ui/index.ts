@@ -6,6 +6,7 @@ import { getLang, setLang } from './i18n.ts';
 import { createStart } from './start.ts';
 import { createHud } from './hud.ts';
 import { createWindows } from './windows.ts';
+import { WHY } from './fate.ts';
 import { createGate } from './gate.ts';
 import { createPapers } from './papers.ts';
 import { createAway } from './away.ts';
@@ -35,7 +36,7 @@ export const createUi: CreateUi = (root, hooks) => {
   const papers = createPapers(root, net, { theme: (k) => hooks.onTheme?.(k), line: (w, n, who) => hud.line(w, n, who), radio: () => hooks.onRadio?.(), finished: () => mem.set(DONE, '1'), stay: () => hud.rest(), exit: () => { resume.forget(); location.reload(); } });
   // Тема в меню: один раз, с первого касания. Кто уже доехал, у того тихо.
   const hum = () => { root.removeEventListener('pointerdown', hum, true); removeEventListener('keydown', hum, true); if (!playing && !mem.get(DONE)) hooks.onTheme?.('open'); }; root.addEventListener('pointerdown', hum, true); addEventListener('keydown', hum, true);
-  const under = new Flag(hud.root, 'under'), dawn = new Flag(hud.root, 'dawn'), reads = new Flag(hud.root, 'reads');
+  const under = new Flag(hud.root, 'under'), dawn = new Flag(hud.root, 'dawn'), reads = new Flag(hud.root, 'reads'), film = new Flag(hud.root, 'film');
   const free = () => playing && !win.page && !gate.closed && !papers.busy;
   const kd = (e: KeyboardEvent) => {
     if (free() && !e.repeat && !e.metaKey && !e.ctrlKey) { if (e.code === 'KeyB') hud.aids.ticket(); else if (e.code === 'KeyR') hud.aids.craft(); else if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); win.open('bag'); return; } }
@@ -54,7 +55,7 @@ export const createUi: CreateUi = (root, hooks) => {
     get settings() { return settings; },
     get busy() { return !playing || win.page !== null || gate.closed || papers.busy; },
     update(dt) { hud.update(dt); strike.update(dt); const seen = warn.turned(); if (seen) hud.hush(seen); gate.update(dt); away.update(dt); if (playing && net.state.link === 'open') resume.keep(); papers.update(dt); reads.set(papers.note); const k = gate.dark; under.set(win.page !== null || gate.closed || papers.busy || k === 1); if (k === 2 && !dawn.on) hud.woke(); dawn.set(k === 2); }, action: (h) => hud.action(h), marker: (i, x, y, v) => hud.marker(i, x, y, v),
-    goal: (o, p) => free() && !papers.note && hud.goal(o, p), say: (w, k, s) => hud.say(w, k, s), fold: () => papers.fold(), toast: (k, n) => hud.toast(k, n), hurt: (p) => hud.hurt(p), strike: (id, from, p, s, tail) => { strike.from(id, from, p, s, tail); const k = tail ? warn.hit(performance.now() / 1000, from) : ''; if (k) hud.toast(k); /* ударили, а его не видно */ },
+    goal: (o, p) => free() && !papers.note && hud.goal(o, p), say: (w, k, s) => hud.say(w, k, s), fold: () => papers.fold(), toast: (k, n) => { if (k.startsWith(WHY)) gate.lost(k); else hud.toast(k, n); }, film: (on) => film.set(on), hurt: (p) => hud.hurt(p), strike: (id, from, p, s, tail) => { strike.from(id, from, p, s, tail); const k = tail ? warn.hit(performance.now() / 1000, from) : ''; if (k) hud.toast(k); /* ударили, а его не видно */ },
     loading: (p, k) => gate.loading(p, k), blind: (k) => gate.blind(k),
     dispose() { offLink(); removeEventListener('keydown', kd); document.removeEventListener('pointerlockchange', lock); root.removeEventListener('pointerup', tap); start.dispose(); away.dispose(); hud.dispose(); win.dispose(); gate.dispose(); papers.dispose(); },
   };

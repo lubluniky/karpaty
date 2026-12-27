@@ -1,4 +1,4 @@
-/** Материалы заготовки: сканы CC0 из assets/textures/cabin. Когда придут общие слои montage, останутся только имена. */
+/** Материалы заготовки: сканы CC0 из assets/textures/cabin. Когда придут общие слои, останутся только имена. */
 import { Color, DoubleSide, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, type Texture } from 'three';
 const loader = new TextureLoader(), wait: Promise<unknown>[] = [], cache = new Map<string, Texture>();
 function tex(name: string, srgb: boolean, metres: number): Texture {
