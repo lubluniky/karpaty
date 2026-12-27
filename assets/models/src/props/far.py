@@ -1,10 +1,19 @@
-"""Вещи дальних глав: python assets/models/src/props/far.py [cup5 handset chair5 search5 pendant plates1 plates2]
+"""Вещи дальних глав: python assets/models/src/props/far.py [cup5 handset chair5 search5]
 Ноль в середине низа, у настенных в середине спинки, лицом +Z. Трубку держат рукой: ноль в хвате, раковинами к −Z, шнур вниз."""
 from lib import *; from car import floor; from items import pair; from PIL import ImageDraw
 from saloon import tone
 def hard(o):
     """Грани не сглаживать: гранёное стекло должно ломать блик."""
     m = o.modifiers.new("e", "EDGE_SPLIT"); m.split_angle = math.radians(20); bl.apply(o); return o
+def slab(nm, fn, nu, nv, off, layer, smooth=30):
+    """Гнутая доска: лицо fn(u, v), изнанка сдвинута на off. bl.sheet сам выбирает, куда растить толщину, и лёгкая доска расходилась с подробной."""
+    bm = bmesh.new(); off = Vector(off); A, B = ([[bm.verts.new(Vector(fn(i / nu, j / nv)) + d) for j in range(nv + 1)] for i in range(nu + 1)] for d in (Vector(), off))
+    for i in range(nu):
+        for j in range(nv): bm.faces.new((A[i][j], A[i + 1][j], A[i + 1][j + 1], A[i][j + 1])); bm.faces.new((B[i][j + 1], B[i + 1][j + 1], B[i + 1][j], B[i][j]))
+        for j in (0, nv): bm.faces.new((A[i][j], B[i][j], B[i + 1][j], A[i + 1][j]))
+    for j in range(nv):
+        for i in (0, nu): bm.faces.new((A[i][j], A[i][j + 1], B[i][j + 1], B[i][j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return bl.obj(nm, bm, layer, smooth=smooth)
 def cup5():
     """Гранёный стакан в простом подстаканнике, чай налит, ложечки нет. Узел socket_steam над чаем."""
     N = 12; H = .106
@@ -14,7 +23,7 @@ def cup5():
                 bl.pipe("ear", [(.034, .054, 0), (.052, .058, 0), (.066, .047, 0), (.062, .026, 0), (.048, .017, 0), (.034, .016, 0)], .0027, "steel", bend=.012, n=8 if h else 5),
                 bl.lathe("liq", [(0, .088), (.0288, .088), (.0296, .0886), (.0290, .012), (0, .012)], (0, 0, 0), "leather", n=n)]
     def g(m):
-        x, y, z = m.p.T; R = np.hypot(x, z); q = (R < .0300) & (y > .0105) & (y < .0890); m.color = np.where(q[:, None], np.array((.205, .118, .040), F) * (.70 + .5 * step(R, .01, .029))[:, None], sat(m.color, .3) * np.array((1.12, 1.06, .96), F)); band = ~q & (R > .0335) & (R < .0352) & (np.abs(np.abs(y - .0355) - .0165) < .0011); m.color[band] *= .55
+        x, y, z = m.p.T; R = np.hypot(x, z); q = (R < .0300) & (y > .0105) & (y < .0890); m.color = np.where(q[:, None], np.array((.150, .083, .026), F) * (.70 + .5 * step(R, .01, .029))[:, None], sat(m.color, .3) * np.array((1.12, 1.06, .96), F)); band = ~q & (R > .0335) & (R < .0352) & (np.abs(np.abs(y - .0355) - .0165) < .0011); m.color[band] *= .55
         m.nt[q] = (.5, .5, 1); m.rough = np.where(q, .08, np.clip(m.rough * 1.15, .3, .7)); m.metal = np.where(q, 0, m.metal * .9); d = ~q * step(noise(m.p, 60, 4, 4) + (1 - m.ao) * .8, .1, .6); m.color = mix(m.color, m.color * np.array((.42, .37, .30), F), d * .8); m.rough = mix(m.rough, .7, d * .7); grime(m, .3 * (~q), f=60); m.nt[q] = (.5, .5, 1)
     it = pair("cup5", mk, .0012, g, sockets=dict(socket_steam=(0, .094, 0)), steam=[0, .094, 0]); it.density = 1.6
     it.add("glass.tea", hard(bl.lathe("gt", [(0, .011), (.0298, .011), (.0318, .015), (.0330, H - .018), (.0322, H - .012), (.0326, H), (.0312, H), (.0308, .016)], (0, 0, 0), "steel", n=N))); return it
@@ -48,7 +57,7 @@ def chair5():
     def mk(h):
         b = lambda v: v if h else 0; o = []
         def seat(u, v): a, c = u * 2 - 1, v * 2 - 1; return a * (W / 2) * (1 - .10 * (c < 0) * c * c), S - .012 * max(0, 1 - a * a) * max(0, 1 - c * c * .8), c * D / 2 + .012
-        nu, nv = (40, 40) if h else (7, 6); o.append(bl.sheet("st", seat, nu, nv, "veneer", .022, smooth=30))
+        nu, nv = (40, 40) if h else (7, 6); o.append(slab("st", seat, nu, nv, (0, -.022, 0), "veneer"))
         lean = lambda y: -D / 2 + .020 - .085 * max(0, (y - S) / (H - S)) ** 1.2 - .030 * max(0, 1 - y / S)
         for s in (-1, 1):
             o.append(bl.cyl(f"f{s}", (s * .176, 0, D / 2 - .014), (s * .168, S - .016, D / 2 - .030), .0145, "planks", r2=.0185, n=20 if h else 7, bevel=b(.003)))
@@ -58,8 +67,8 @@ def chair5():
         for s in (-1, 1): o.append(bl.box(f"as{s}", (.018, .048, D - .07), (s * .162, S - .044, -.004), "planks", b(.002), grain="z"))
         o.append(bl.box("af", (.31, .048, .018), (0, S - .044, D / 2 - .030), "planks", b(.002), grain="x"))
         for i, (y, w) in enumerate(((.585, .050), (.690, .050), (.815, .085))):
-            def sl(u, v, y=y, w=w): a = u * 2 - 1; yy = y + (v - .5) * w; return a * .168, yy + (.012 * (1 - a * a) * v if w > .06 else 0), lean(yy) + .002 - .022 * (1 - a * a)
-            o.append(bl.sheet(f"sl{i}", sl, 30 if h else 6, 8 if h else 1, "planks", .013, smooth=30))
+            def sl(u, v, y=y, w=w): a = u * 2 - 1; yy = y + (v - .5) * w; return a * .168, yy + (.012 * (1 - a * a) * v if w > .06 else 0), lean(yy) + .009 - .022 * (1 - a * a)
+            o.append(slab(f"sl{i}", sl, 30 if h else 6, 8 if h else 1, (0, 0, -.013), "planks"))
         return o
     def g(m):
         x, y, z = m.p.T; tone(m, np.ones(len(x), bool), (.175, .098, .050), .35, 9); m.rough[:] = .58; m.metal[:] = 0; top = (m.n[:, 1] > .5) & (y > S - .03) & (y < S + .02)
@@ -97,41 +106,5 @@ def search5():
         gr = np.clip(.95 + noise(m.p, 420, 8, 2) * .9, .35, 1); c = mix(c, np.array((.085, .080, .085), F), T[j, i] * gr * fr); hole = pap & (np.hypot(x - .0043, y - H / 2 + .0125) < .0045); c = mix(c, np.array((.24, .13, .07), F), hole * .7)
         m.color = np.where(pap[:, None], c, m.color * .7); m.rough = np.where(pap, .92, m.rough); m.metal = np.where(pap, 0, m.metal); m.nt[pap] = m.nt[pap] * .35 + np.array((.325, .325, .65), F)
     it = pair("search5", mk, .0025, g); it.density = 1.; return it
-def pendant():
-    """Лампа над столом: эмалевая тарелка на шнуре, glow.lamp горит и гаснет. Ноль у потолка, лампочка на 0,62 м ниже."""
-    Y = -.62
-    def mk(h):
-        n = 56 if h else 20; return [bl.lathe("rs", [(0, 0), (.046, 0), (.046, -.008), (.030, -.022), (.007, -.026), (0, -.026)][::-1], (0, 0, 0), "bakelite", n=n // 2), bl.pipe("cd", [(0, -.02, 0), (.002, -.25, .001), (0, Y + .10, 0)], .0032, "cloth", raw=True, n=8 if h else 4), bl.lathe("sk", [(0, Y + .045), (.019, Y + .045), (.021, Y + .055), (.021, Y + .085), (.012, Y + .100), (0, Y + .102)], (0, 0, 0), "bakelite", n=n // 2), bl.lathe("sh", [(.0215, Y + .078), (.034, Y + .074), (.060, Y + .060), (.120, Y + .030), (.168, Y + .004), (.174, Y + .000), (.172, Y - .003), (.165, Y + .001), (.118, Y + .026), (.058, Y + .055), (.030, Y + .066), (.0195, Y + .066)], (0, 0, 0), "enamel", n=n)]
-    def g(m):
-        x, y, z = m.p.T; R = np.hypot(x, z); s = (R > .0225) & (y < Y + .085); inn = s & (m.n[:, 1] < -.05); out = s & ~inn; m.color = np.where(inn[:, None], np.array((.72, .69, .60), F), np.where(out[:, None], np.array((.085, .155, .125), F), m.color * .6)); m.rough = np.where(s, .22, m.rough); m.metal = np.where(s, 0, m.metal); m.nt[s] = m.nt[s] * .3 + np.array((.35, .35, .7), F); n = noise(m.p, 26, 5, 4) + step(R, .155, .173) * .28; ch = step(n, .34, .38) * s; m.color = mix(m.color, np.array((.045, .035, .03), F), ch); m.color = mix(m.color, np.array((.24, .11, .05), F), step(n, .40, .46) * s); m.rough = mix(m.rough, .85, ch); soot = inn * step(R, .11, .03); m.color = mix(m.color, m.color * np.array((.62, .52, .40), F), soot * .6); dust = out * step(m.n[:, 1], .5, .9) * .5; m.color = mix(m.color, np.array((.30, .27, .22), F), dust * (.6 + noise(m.p, 20, 3, 3))); grime(m, .35, f=18)
-    it = pair("pendant", mk, .006, g, glow={"glow.lamp": (1., .74, .42)}, light=[0, Y + .012, 0]); it.add("glow.lamp", bl.lathe("bu", [(0, Y - .022), (.014, Y - .018), (.0235, Y - .002), (.0240, Y + .010), (.018, Y + .028), (.0125, Y + .046)], (0, 0, 0), bl.emissive("glow.lamp"), n=14)); return it
-# ---------- посуда: эмаль с синим кантом, алюминиевые ложки ----------
-RIM = .112
-def bowl(nm, x, z, h): n = 56 if h else 18; return bl.lathe(nm, [(0, .004), (.052, .004), (.056, 0), (.060, .003), (.082, .018), (.100, .034), (RIM - .001, .0375), (RIM, .0392), (RIM - .001, .0408), (.099, .0372), (.080, .0215), (.058, .0068), (0, .0062)], (x, 0, z), "enamel", n=n)
-def mug(nm, x, z, h, a=0.):
-    n = 40 if h else 14; e = bl.pipe(nm + "e", [(.036, .066, 0), (.054, .068, 0), (.063, .056, 0), (.060, .034, 0), (.046, .020, 0), (.036, .019, 0)], .0036, "enamel", bend=.012, n=8 if h else 4); q = bl.join(nm, [bl.lathe(nm + "b", [(0, .003), (.036, .003), (.038, 0), (.0395, .003), (.0395, .078), (.0410, .080), (.0395, .082), (.0375, .080), (.0375, .006), (0, .0055)], (0, 0, 0), "enamel", n=n), e]); q.data.transform(Matrix.Rotation(math.radians(a), 4, "Z")); return move(q, (x, 0, z))
-def spoon(nm, at, yaw, tilt, h, L=.185):
-    """Ложка от черпала к концу ручки: at — середина черпала, yaw вокруг вертикали, tilt — подъём ручки в градусах."""
-    def f(u, v):
-        s = u * L; c = v * 2 - 1
-        if s < .058: t = s / .058 * 2 - 1; w = .0195 * max(.02, 1 - t * t) ** .5; w = max(w, .0042 * (t > .5)); y = -.0065 * max(0, 1 - t * t) * (1 - c * c) + .0012 * t
-        else: k = (s - .058) / (L - .058); w = .0042 + .0050 * k ** 3; y = .0012 + .010 * math.sin(k * 2.6) * .6 - .0012 * c * c
-        return c * w, y, -(s - .029)
-    o = bl.sheet(nm, f, 70 if h else 14, 12 if h else 3, "steel", .0012, smooth=70); o.data.transform(Matrix.Rotation(math.radians(yaw), 4, "Z") @ Matrix.Rotation(math.radians(tilt), 4, "X")); return move(o, at)
-def dishes(m, used):
-    """Белёсая эмаль, синий кант, сколы до чёрного; used — (x, z) тарелки, из которой ели."""
-    x, y, z = m.p.T; en = m.metal < .5; m.color[en] = np.array((.60, .575, .50), F) * (1 + .1 * noise(m.p[en], 30, 3, 3))[:, None]; m.rough[en] = .20; m.nt[en] = m.nt[en] * .4 + np.array((.3, .3, .6), F)
-    rim = en & ((np.abs(y - .0392) < .0021) & (np.minimum.reduce([np.abs(np.hypot(x - a, z - b) - RIM) for a, b in used[1]]) < .0022) | (y > .0795)); m.color[rim] = (.055, .085, .17); n = noise(m.p, 70, 6, 4) + rim * .16 + step(m.edge, .1, .4) * .2; ch = step(n, .42, .46) * en; m.color = mix(m.color, np.array((.035, .03, .03), F), ch); m.color = mix(m.color, np.array((.20, .10, .055), F), step(n, .40, .44) * en * (1 - ch) * .5); m.rough = mix(m.rough, .85, ch)
-    for a, b in used[0]:
-        R = np.hypot(x - a, z - b); d = en & (R < .100) & (y > .0055) & (y < .036); q = d * step(noise(m.p, 38, 11, 4) + .55 * step(y, .026, .006), .22, .46); m.color = mix(m.color, np.array((.25, .165, .085), F) * (.8 + .5 * np.clip(noise(m.p, 160, 5, 3), -.6, .6))[:, None], q * .9); m.rough = mix(m.rough, .75, q); ln = d * step(np.abs(y - .0245 - .0015 * np.sin(np.arctan2(x - a, z - b) * 5)), .0016, .0004); m.color = mix(m.color, np.array((.30, .20, .11), F), ln * .6)
-    al = ~en; m.color[al] = sat(m.color[al], .3) * 1.05; m.rough[al] = np.clip(m.rough[al], .32, .6); grime(m, .32, f=26)
-def plates1():
-    """Две эмалированные тарелки, ложка только в одной. Из неё ели."""
-    A, B = (-.135, .015), (.130, -.020)
-    return floor(pair("plates1", lambda h: [bowl("a", *A, h), bowl("b", *B, h), spoon("s", (A[0] + .030, .0205, A[1] + .020), -52, 14, h)], .0016, lambda m: dishes(m, ([A], [A, B]))))
-def plates2():
-    """Стол накрыт на двоих: у левого прибора еда засохла, правый чистый и нетронутый."""
-    A, B = (-.215, .02), (.215, .02)
-    return floor(pair("plates2", lambda h: [bowl("a", *A, h), bowl("b", *B, h), mug("ma", A[0] + .075, -.135, h, 35), mug("mb", B[0] + .075, -.135, h, 20), spoon("sa", (A[0] + .034, .0205, A[1] + .024), -46, 14, h), spoon("sb", (B[0] + .150, .0075, .045), 4, 0, h)], .0016, lambda m: dishes(m, ([A], [A, B]))))
-ALL = {f.__name__: f for f in (cup5, handset, chair5, search5, pendant, plates1, plates2)}
+ALL = {f.__name__: f for f in (cup5, handset, chair5, search5)}
 if __name__ == "__main__": run(__file__, list(ALL), ALL)

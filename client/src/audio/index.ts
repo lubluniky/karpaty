@@ -86,6 +86,7 @@ function aim(p: PannerNode, x: number, y: number, z: number): void {
   const dx = x - me.x, dz = z - me.z; // yaw 0 смотрит в +Z, правая рука — в −X
   p.positionX.value = -dx * me.cos + dz * me.sin; p.positionY.value = y - me.y; p.positionZ.value = -(dx * me.sin + dz * me.cos);
 }
+const FAR: Record<string, number> = { knock_three: 16, door_knock: 9 };
 const last = new Map<string, number>();
 function variant(id: string, n: number, every = 1, at = 0): number {
   const m = Math.max(1, Math.floor(n / every)); let k = Math.floor(Math.random() * m); const key = every > 1 ? id + at : id;
@@ -148,13 +149,13 @@ const own = Object.values(L), extra: Loop[] = [];
 
 // ——— поезд ———
 /** Паровоз: место, ход, нагрузка. Пока игра не зовёт train(), догадываемся по движению слушателя. */
-const T = { x: 0, y: 0, z: 0, dx: 0, dz: 1, v: 0, a: 0, fire: 0.6, throttle: -1, brake: 0, known: false, seen: false, beat: 0, left: 0.1, moving: false, stopAt: -1e3, tick: 0, front: false, lastYaw: 0, curve: 0, turn: 0 };
+const T = { x: 0, y: 0, z: 0, dx: 0, dz: 1, v: 0, a: 0, fire: 0.6, pressure: 1, throttle: -1, brake: 0, known: false, seen: false, beat: 0, left: 0.1, moving: false, stopAt: -1e3, tick: 0, front: false, lastYaw: 0, curve: 0, turn: 0 };
 const at: P3 = { x: 0, y: 0, z: 0 };
 /** Точка поезда в dist метрах позади будки. */
 function back(dist: number, up = 0.6): P3 { at.x = T.x - T.dx * dist; at.y = T.y + up; at.z = T.z - T.dz * dist; return at; }
 
 function joint(power: number): void {
-  if (!ctx) return; power *= TRIP; const t = ctx.currentTime, v = Math.max(1, T.v), inside = now_.inside! > 0.5, gap = AXLE / v; T.front = !T.front;
+  if (!ctx) return; power *= TRIP * (1 - 0.85 * now_.hush!); const t = ctx.currentTime, v = Math.max(1, T.v), inside = now_.inside! > 0.5, gap = AXLE / v; T.front = !T.front;
   const side = T.front ? 3 : -3; at.x = me.x + T.dx * side; at.y = me.y - 1.6; at.z = me.z + T.dz * side; const x = at.x, y = at.y, z = at.z;
   for (let i = 0; i < 2; i++) { const o: Shot = { gain: power * (i ? 0.8 : 1), at: t + i * gap, pos: { x, y, z }, ref: 4 }; if (inside) shot('train.joint.in', { ...o, bus: 'near' }); else shot('train.joint', o); }
   // Те же стыки под соседними вагонами: их слышно раньше и позже нашего.
@@ -185,9 +186,9 @@ function train(t: number, dt: number): void {
     if (load > 0.02 && g > 0.05) shot('loco.chuff', { at: t + Math.max(0, T.left) / v, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 }); T.left += BEAT;
   }
   const nose = back(-5.5, 2.6); L.run.move(nose.x, nose.y, nose.z).gain(clamp((v - 4.5) / 4) * (0.35 + 0.65 * load) * TRIP).rate(clamp(v / 10, 0.55, 1.45)); L.drift.move(nose.x, nose.y, nose.z).gain(clamp(v / 3) * (1 - load) * 0.8).rate(0.8 + k * 0.4);
-  const boiler = back(-2, 1.2); L.idle.move(boiler.x, boiler.y, boiler.z).gain(0.75 - 0.45 * clamp(v / 4));
-  const box = back(0.2, 1.4), roar = 0.25 + 0.75 * T.fire; L.fire.move(box.x, box.y, box.z).gain(roar * (1 - cab)); L.fireIn.move(box.x, box.y, box.z).gain(roar * cab);
-  L.roll.gain(out * Math.pow(k, 0.8) * (1 - cab * 0.35) * TRIP).rate(0.72 + 0.5 * k); L.rollIn.gain(inside * Math.pow(k, 0.8) * TRIP).rate(0.75 + 0.42 * k); L.body.gain((inside + cab * 0.5) * clamp(k * 1.6) * TRIP).rate(0.9 + 0.2 * k);
+  const boiler = back(-2, 1.2); L.idle.move(boiler.x, boiler.y, boiler.z).gain((0.75 - 0.45 * clamp(v / 4)) * (0.06 + 0.94 * Math.sqrt(clamp(T.pressure))));
+  const box = back(0.2, 1.4), roar = 0.05 + 0.95 * Math.sqrt(clamp(T.fire)), close = 1 - 0.96 * now_.hush!; L.fire.move(box.x, box.y, box.z).gain(roar * (1 - cab)); L.fireIn.move(box.x, box.y, box.z).gain(roar * cab * close);
+  L.roll.gain(out * Math.pow(k, 0.8) * (1 - cab * 0.35) * TRIP).rate(0.72 + 0.5 * k); L.rollIn.gain(inside * Math.pow(k, 0.8) * TRIP * close).rate(0.75 + 0.42 * k); L.body.gain((inside + cab * 0.5) * clamp(k * 1.6) * TRIP * close).rate(0.9 + 0.2 * k);
   L.bridge.gain(now_.bridge! * clamp(v / 3)).rate(0.8 + 0.4 * k);
   L.brake.move(at.x, at.y - 1, at.z).gain(v > 0.2 ? clamp((-T.a - 0.35) / 1.1 + T.brake * 0.5) * clamp(v / 1.2) * (0.35 + 0.65 * Math.exp(-v / 5)) : 0).rate(0.92 + 0.12 * k);
   if (v > 3 && T.curve > 0.004 && t > T.turn) { T.turn = t + rnd(1.4, 5); shot('train.flange', { pos: { ...back(rnd(2, 26), 0.2) }, gain: clamp(T.curve * 90, 0.2, 0.8) }); }
@@ -243,7 +244,7 @@ let before = 0, opened = 0, numbFrom = 0, numbTill = 0; const goal = { lp: 0, wg
 function to(p: AudioParam, k: keyof typeof goal, v: number, t: number, tau: number): void { if (Math.abs(goal[k] - v) > 0.01 * Math.max(Math.abs(v), 0.05)) { goal[k] = v; p.setTargetAtTime(v, t, tau); } }
 function tick(): void {
   if (!ctx || !G || (ctx.state !== 'running' && !filming)) return; const t = ctx.currentTime, dt = Math.min(0.2, t - before); if (dt < 0.012) return; before = t;
-  for (const k in want) { const w = want[k]!, s = k === 'ride' ? 12 : k === 'danger' ? 1.5 : k === 'hush' ? 1.4 : 6; now_[k]! += (w - now_[k]!) * (1 - Math.exp(-s * dt)); if (Math.abs(w - now_[k]!) < 0.002) now_[k] = w; }
+  for (const k in want) { const w = want[k]!, s = k === 'ride' ? 12 : k === 'danger' ? 1.5 : k === 'hush' ? (w > now_[k]! ? 2.2 : 0.9) : 6; now_[k]! += (w - now_[k]!) * (1 - Math.exp(-s * dt)); if (Math.abs(w - now_[k]!) < 0.002) now_[k] = w; }
   const i = now_.inside!, cab = now_.cab!, open = soft((opened - t) / 1.2), shut = i * (1 - open * 0.7);
   // Стены вагона держат верх: снаружи остаются гул и удары. Открыли дверь — мир ворвался.
   to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); const still = 1 - now_.hush! * 0.97; // тишина по просьбе сюжета: поезд и лес уходят, остаются голос и то, что рядом
@@ -310,10 +311,11 @@ export const audio = {
     if (say) { speak(say, pos ? { x: pos.x, y: pos.y, z: pos.z } : null); return; }
     if (DOORS.has(name)) opened = t + 1.5;
     if (STEPS.has(name) && !pos) { const gap = t - stepAt; stepAt = t; tired = gap < 0.42 ? Math.min(1, tired + 0.09) : tired; }
-    if (now_.inside! < 0.5 && (name === 'chop' || name === 'tree_fall')) { numbFrom = t + (name === 'chop' ? 0 : 2.7); numbTill = numbFrom + (name === 'chop' ? 1.5 : 3); }
+    if (now_.inside! < 0.5 && (name === 'chop' || name === 'tree_fall')) { numbFrom = t + (name === 'chop' ? 0 : 1.6); numbTill = numbFrom + (name === 'chop' ? 1.5 : 3); }
     const p = pos ? { x: pos.x, y: pos.y, z: pos.z } : null, near = p && name !== 'roof_step' && (now_.inside! > 0.5 || now_.cab! > 0.5) && Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) < 7;
     const ls = NAMES[name]; if (!ls) { shot(name, { pos: p, gain: volume }); return; }
-    for (const [id, g, wait = 0] of ls) shot(id, { pos: p, gain: g * volume, at: t + wait, bus: near ? 'near' : undefined });
+    const far = FAR[name]; // стук в дверь слышен через весь поезд и сквозь тишину, которую сам же и принёс
+    for (const [id, g, wait = 0] of ls) shot(id, { pos: p, gain: g * volume, at: t + wait, bus: near || far ? 'near' : undefined, ref: far });
   },
   /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, viaduct, storm, snow (шаги по снегу; preload(4) включает сам) и hush (1 — почти полная тишина вокруг). now — сразу, без разгона. */
   scene(name: string | Record<string, number>, amount = 1, now = false): void {
@@ -323,7 +325,7 @@ export const audio = {
   train(pos: P3, yaw: number, s?: Partial<TrainSound>): void {
     T.known = true; T.dx = Math.sin(yaw); T.dz = Math.cos(yaw); T.x = pos.x - T.dx; T.y = pos.y; T.z = pos.z - T.dz;
     const v = Math.abs(s?.v ?? want.ride! * 14); if (v > 1) { let d = yaw - T.lastYaw; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; T.curve += (clamp(Math.abs(d) * 60 / v, 0, 0.05) - T.curve) * 0.06; } T.lastYaw = yaw;
-    if (s?.fire !== undefined) T.fire = s.fire; if (s?.throttle !== undefined) T.throttle = s.throttle; if (s?.brake !== undefined) T.brake = s.brake;
+    if (s?.fire !== undefined) T.fire = s.fire; if (s?.pressure !== undefined) T.pressure = s.pressure; if (s?.throttle !== undefined) T.throttle = s.throttle; if (s?.brake !== undefined) T.brake = s.brake;
   },
   /** Необязательное: где ближайший безбілетник. Его дыхание и шорох одежды слышно метров с семи; null — никого. */
   threat(pos: P3 | null): void { if (!pos) { L.ghost.gain(0); return; } const d = Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z); L.ghost.move(pos.x, pos.y + 1.5, pos.z).gain(soft((8 - d) / 6)); },
@@ -340,6 +342,7 @@ export const audio = {
   },
   /** Тема из трёх нот. open — меню и конец главы, без последней ноты; end — только конец игры; null — тихо увести. */
   theme(which: 'open' | 'end' | null): void {
+    if (which && !ctx) audio.unlock(); // меню просит тему первым касанием, до него звука ещё нет
     const mine = ++themeId; if (ctx && tune) { const { s, g } = tune; g.gain.setTargetAtTime(0, ctx.currentTime, 0.5); s.stop(ctx.currentTime + 3); tune = null; } if (!which) return;
     void getBank().then(() => thaw(`theme.${which}.0`)).then((b) => {
       const c = bank?.sounds[`theme.${which}`]; if (!b || !c?.v || !ctx || !G || mine !== themeId) return; const s = ctx.createBufferSource(), g = ctx.createGain(), [a, d] = c.v[0]!;
