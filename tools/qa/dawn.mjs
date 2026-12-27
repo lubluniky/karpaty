@@ -10,8 +10,8 @@ const P = {
 };
 const set = (p, k) => p.evaluate((k) => { for (const e of globalThis.karpaty.net.state.entities.values()) if (e.typeName === 'dawn') e.state = k; }, k);
 const state = (p) => p.evaluate(() => { const z = globalThis.karpaty, m = z.engine.mood, d = z.game.dawn, l = d.sun, sk = z.world.sky; return JSON.stringify([d.now, z.engine.night, m.ambient, m.moonPower, m.exposure, m.moon.getHex(), sk.dawn, Math.round(l.intensity / 50), z.engine.scene.children.filter((o) => o.isDirectionalLight).map((o) => [o.position.toArray().map(Math.round), +o.intensity.toFixed(3)])]); });
-const pixels = async (p) => { // доли чёрных и белых точек готового кадра
-  const s = (await p.screenshot()).toString('base64');
+const pixels = async (p, file) => { // доли чёрных и белых точек готового кадра
+  const s = (await p.screenshot(file ? { path: file } : {})).toString('base64'); // один снимок на кадр: без нового кадра второй бывает пустым
   return p.evaluate(async (s) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; let w = 0, k = 0, sum = 0; for (let j = 0; j < d.length; j += 4) { const m = Math.min(d[j], d[j + 1], d[j + 2]), M = Math.max(d[j], d[j + 1], d[j + 2]); if (m > 245) w++; if (M < 2) k++; sum += M; } const n = d.length / 4; return { white: +(100 * w / n).toFixed(2), black: +(100 * k / n).toFixed(2), mean: Math.round(sum / n) }; }, s);
 };
 const jobs = [...Object.entries(P).filter(([n]) => !only || only.includes(n)).map(([n, q]) => async () => {
@@ -19,8 +19,7 @@ const jobs = [...Object.entries(P).filter(([n]) => !only || only.includes(n)).ma
   for (const k of [0, 45, 75, 100]) {
     await set(p, k); await goto(p, { at: { s: S, v: q.v ?? 0, frame: q.in ?? 0, x: q.x, z: q.z, near: S + (q.near ?? 0), off: q.off, yaw: q.yaw, pitch: q.pitch, held: 0 } }, 40);
     if (q.low) await p.evaluate((l) => { Object.defineProperty(globalThis.karpaty.game.hero, 'crouch', { get: () => l, set() {}, configurable: true }); globalThis.karpatyStep(12); }, q.low); // сидя: стоя глаза на уровне верха окна
-    if (shots) await p.screenshot({ path: `out/dawn-${n}-${String(k).padStart(3, '0')}.png` });
-    const c = await pixels(p); line.push(`${k}: бел ${c.white} чёрн ${c.black} ср ${c.mean}`); if (c.white > 2 || c.black > 0.02) bad++;
+    const c = await pixels(p, shots && `out/dawn-${n}-${String(k).padStart(3, '0')}.png`); line.push(`${k}: бел ${c.white} чёрн ${c.black} ср ${c.mean}`); if (c.white > 2 || c.black > 0.02) bad++;
   }
   console.log(n.padEnd(8), line.join(' | ')); for (const e of new Set(p.errors)) { bad++; console.error('консоль', e.slice(0, 300)); } await p.close();
 }), ...(!only || only.includes('jump') ? [async () => {
