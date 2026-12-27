@@ -4,12 +4,14 @@ package wsc
 import (
 	"bufio"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -62,7 +64,14 @@ type Bot struct {
 
 // Dial enters the game.
 func Dial(addr, token, name string, hero uint8) (*Bot, error) {
-	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	var c net.Conn
+	var err error
+	if h, ok := strings.CutPrefix(addr, "https://"); ok { // the link the players open
+		addr = strings.TrimSuffix(h, "/")
+		c, err = tls.DialWithDialer(&net.Dialer{Timeout: 10 * time.Second}, "tcp", addr, nil)
+	} else {
+		c, err = net.DialTimeout("tcp", addr, 5*time.Second)
+	}
 	if err != nil {
 		return nil, err
 	}

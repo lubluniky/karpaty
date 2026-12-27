@@ -230,10 +230,13 @@ func (r *Rules) begin() {
 	for i := range r.ch.Track.Stops {
 		if s := &r.ch.Track.Stops[i]; s.Forced && r.tree == nil {
 			p := g.Map.Rail.At(s.S + 5)
+			if q, ok := g.Point("tree"); ok { // where the trunk is seen, there it is sawn
+				p[0], p[2] = q.X, q.Z
+			}
 			r.tree = g.Spawn(proto.KindProp, r.d.fallen, p[0], p[2])
 			r.tree.R, r.tree.HP, r.tree.HPMax = 0.6, 100, 100
-			q := g.Map.Rail.At(s.S + 6)
-			r.tree.Yaw = float32(math.Atan2(float64(q[0]-p[0]), float64(q[2]-p[2])))
+			a, b := g.Map.Rail.At(s.S+5), g.Map.Rail.At(s.S+6)
+			r.tree.Yaw = float32(math.Atan2(float64(b[0]-a[0]), float64(b[2]-a[2])))
 			r.trunk(p[0], p[2], 0)
 		}
 	}

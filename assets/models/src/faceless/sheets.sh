@@ -1,3 +1,3 @@
 # Листы движений, по одному процессу на клип: bash sheets.sh ИМЯ клип:вид:кадров …
-N=$1; shift; i=0; T=$(nproc --all); for c in "$@"; do taskset -c $((i * 3 % (T - 3)))-$((i * 3 % (T - 3) + 2)) python assets/models/src/people/sheet.py $N $c > out/_s$i.log 2>&1 & i=$((i + 1)); [ $((i % 8)) = 0 ] && wait; done; wait
-grep -L "кадр" out/_s*.log | while read -r f; do echo "== $f"; grep -v HIP $f | tail -4 | cut -c1-600; done; rm -f out/_s*.log
+N=$1; shift; i=0; T=$(nproc --all); for c in "$@"; do taskset -c $((i * 3 % (T - 3)))-$((i * 3 % (T - 3) + 2)) python assets/models/src/people/sheet.py $N $c > out/_s$N-$i.log 2>&1 & i=$((i + 1)); [ $((i % 8)) = 0 ] && wait; done; wait
+grep -L "кадр" out/_s$N-*.log | while read -r f; do echo "== $f"; grep -v HIP $f | tail -4 | cut -c1-600; done; rm -f out/_s$N-*.log
