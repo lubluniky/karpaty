@@ -32,9 +32,11 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   const Client = nc?.NetClient as (new () => Net) | undefined, fake = o.fake || !Client, net: Net = fake ? createFakeNet({ hero: o.hero, ...o.fake }) : new Client!();
   let game: Game | null = null, started = false;
   const start = (name: string, hero: number) => { if (started) return; started = true; audio.unlock(); net.connect({ name, hero }); };
+  type Film = NonNullable<Engine['post']> & { setBrightness?(v: number): void };
+  const bright = (v: number) => (engine.post as Film | null)?.setBrightness?.(v);
   const ui = createUi(root, {
     net, onStart: start,
-    onSettings(s) { game?.settings(s); if (s.quality === 'auto') engine.auto = true; else engine.quality = s.quality; (audio as Audio & { volume?: (sound: number, music: number) => void }).volume?.(s.sound, s.music); },
+    onSettings(s) { game?.settings(s); bright(s.brightness); if (s.quality === 'auto') engine.auto = true; else engine.quality = s.quality; (audio as Audio & { volume?: (sound: number, music: number) => void }).volume?.(s.sound, s.music); },
     onBuild(recipe) { void recipe; },
   });
   ui.loading(0.05);
@@ -51,7 +53,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
     if (n === chapter || !n) return; chapter = n; const old = app.world; game!.setWorld(null); game!.placed = false; if (old) { ui.loading(0.1, 'ui.loading.world'); engine.remove(old); app.world = null; }
     const w = o.plain ? buildWorld(fakeWorld()) : await loadWorld(n).catch((e: unknown) => { if (!o.fake) throw e; console.warn('файлов главы нет, беру заглушку', e); return buildWorld(fakeWorld()); });
     // Плёнка рисует и воздух главы, поэтому у каждой главы она своя.
-    const last = engine.post; if (createPost) { engine.post = createPost({ air: (w as World & { air?: unknown }).air }); last?.dispose?.(); } setMood?.(engine, `ch${n}`, 1);
+    const last = engine.post; if (createPost) { engine.post = createPost({ air: (w as World & { air?: unknown }).air }); last?.dispose?.(); bright(ui.settings.brightness); } setMood?.(engine, `ch${n}`, 1);
     app.world = w; engine.add(w); ui.loading(0.8, 'ui.loading.world');
     if (fake) (net as FakeNet).bind(w); else net.setWorld(w.data.rail, TRAIN.frames, (x, z) => w.height(x, z));
     if (old) await engine.warm(); game!.setWorld(w); if (old) ui.loading(1);
