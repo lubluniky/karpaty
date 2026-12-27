@@ -1,0 +1,57 @@
+/** Поезд целиком: паровоз и два вагона из моделей, рычаги, стрелки, двери, колёса с шатунами, топка. */
+import { Group, Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { shared } from '../engine/shared.ts';
+import { model, named, type Move } from './assets.ts';
+import { createFurnace, getFx, type FurnaceView } from './fx/index.ts';
+import type { TrainView } from './types.ts';
+
+/** Из каких файлов собрана единица. Чего ещё нет — пропускаем. */
+export const UNITS = [['loco-cab', 'loco-ext'], ['wagon', 'wagon-ext'], ['wagon-shop', 'wagon-shop-ext']] as const;
+interface Part { o: Object3D; m: Move; at: [number, number, number]; k: number }
+/** Если в json нет слова о детали. */
+const USUAL: [RegExp, Move][] = [[/^door|^stove_door/, { axis: 'y', from: 0, to: 1.65 }], [/^firedoor/, { axis: 'y', from: 0, to: -1.9 }], [/needle/, { axis: 'z', from: 2.3, to: -2.3 }], [/^water/, { slide: [0, 0.2, 0] }], [/^(regulator|reverser|whistle)/, { axis: 'z', from: 0, to: 0.9 }], [/^brake|^handbrake/, { axis: 'y', from: 0, to: 1.6 }]];
+/** Имена от игры и имена деталей в модели. */
+const ALIAS: Record<string, string> = { throttle: 'regulator', pressure: 'needle_boiler', water: 'water_l', brakes: 'needle_brake' };
+
+export class Train implements TrainView {
+  readonly units: Object3D[] = UNITS.map((_, i) => { const g = new Group(); g.name = `unit${i}`; return g; });
+  /** Доехало из файлов: игра прячет заглушку. */
+  readonly loaded = new Set<string>();
+  private readonly parts = new Map<string, Part[]>(); private readonly roll: Part[] = []; private readonly head: MeshStandardMaterial[] = [];
+  private furnace: FurnaceView | null = null; private fire = 0; private s = 0; private v = 0; private beam = 1; private gone = false;
+  readonly ready: Promise<void>;
+  constructor() { this.ready = Promise.all(UNITS.flatMap((ids, u) => ids.map(async (id) => { const m = await model(id); if (m && !this.gone) { this.add(u, m.root, m.info.mv ?? {}); this.loaded.add(id); } }))).then(() => undefined); }
+  private add(u: number, root: Object3D, mv: Record<string, Move>): void {
+    const names = new Set<string>();
+    root.traverse((o) => {
+      const n = named(o); if (n.startsWith('glow.headlight') && o instanceof Mesh) this.head.push(o.material as MeshStandardMaterial);
+      if (!o.name.startsWith('mv.') || names.has(o.name)) return; names.add(o.name); const id = o.name.slice(3), m = mv[id] ?? USUAL.find(([r]) => r.test(id))?.[1]; if (!m) return;
+      const p: Part = { o, m, at: [o.position.x, o.position.y, o.position.z], k: 0 }; if (m.wheel || m.crank || m.rod || m.piston) this.roll.push(p); else { const k = `${u}:${id}`; const l = this.parts.get(k); if (l) l.push(p); else this.parts.set(k, [p]); }
+    });
+    this.units[u]!.add(root); if (u === 0 && root.getObjectByName('glow.firebed')) { this.furnace = createFurnace(getFx(), root); this.furnace.setHeat(this.fire); } this.setHeadlight(this.beam);
+  }
+  private set(key: string, k: number): void {
+    const l = this.parts.get(key); if (!l) return;
+    for (const { o, m, at } of l) { if (m.axis) o.rotation[m.axis] = (m.from ?? 0) + ((m.to ?? 1) - (m.from ?? 0)) * k; if (m.slide) o.position.set(at[0] + m.slide[0] * k, at[1] + m.slide[1] * k, at[2] + m.slide[2] * k); }
+  }
+  /** Яркость лампочек и карты света ведёт engine.glow; тут нечего делать, пока лампы вагона не гаснут по одной. */
+  setLamp(): void {}
+  setFire(k: number): void { this.fire = k; this.furnace?.setHeat(k); }
+  setHeadlight(k: number): void { this.beam = k; for (const m of this.head) m.emissiveIntensity = 24 * k; }
+  setDoor(unit: number, id: string, open: number): void { if (id === 'fire') { this.set('0:firedoor', open); this.furnace?.setDoor(open); } else this.set(`${unit}:door_${id}`, open); }
+  gauge(name: string, k: number): void { this.set(`0:${ALIAS[name] ?? name}`, k); if (name === 'water') this.set('0:water_r', k); }
+  lever(name: string, k: number): void { const n = ALIAS[name] ?? name; this.set(`0:${n}`, k); if (name === 'handbrake') { this.set('1:handbrake', k); this.set('2:handbrake', k); } }
+  stoke(): void { this.furnace?.stoke(); }
+  setSpeed(v: number): void { this.v = v; }
+  update(dt: number): void {
+    this.s += this.v * dt; if (this.furnace) { this.furnace.update(dt); shared.uBake.value.z = this.furnace.glow; }
+    // Спарники и шатуны считаем от угла ведущего колеса: радиус берём у первого же колеса паровоза.
+    const w = this.roll.find((p) => p.m.wheel)?.m.wheel ?? 0.4, a = (this.s / w) % (Math.PI * 2);
+    for (const { o, m, at } of this.roll) {
+      if (m.wheel) o.rotation.x = (this.s / m.wheel) % (Math.PI * 2);
+      else if (m.crank) { const q = a + m.crank[1]; o.position.set(at[0], at[1] + m.crank[0] * (Math.cos(q) - Math.cos(m.crank[1])), at[2] + m.crank[0] * (Math.sin(q) - Math.sin(m.crank[1]))); }
+      else { const [r, len, ph] = (m.rod ?? m.piston)!, q = a + ph, y = r * Math.cos(q), y0 = r * Math.cos(ph); o.position.z = at[2] + r * (Math.sin(q) - Math.sin(ph)) + Math.sqrt(len * len - y * y) - Math.sqrt(len * len - y0 * y0); if (m.rod) o.rotation.x = Math.asin(y / len) - Math.asin(y0 / len); }
+    }
+  }
+  dispose(): void { this.gone = true; this.furnace?.dispose(); for (const u of this.units) { u.removeFromParent(); u.clear(); } }
+}
