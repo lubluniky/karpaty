@@ -143,13 +143,13 @@ def ease_hands(r, fr, k=.8, bend=.25, turn=-.35):
         for s, x in (("l", 1), ("r", -1)):
             a = W[f"hand_{s}"][1] - W[f"forearm_{s}"][1]; a = a / np.linalg.norm(a); qh, qf = W[f"hand_{s}"][0], W[f"forearm_{s}"][0]; M0 = hand0(r, s); q = mat2q(frame(a * (1 - bend) + qrot(qh, M0[:, 0]) * bend, (-x, 0, turn)) @ M0.T); q = slerp(qh, q, k); d = qmul(q, qinv(qh)); t = np.degrees(2 * np.arctan2(d[:3] @ a, d[3])); t = (t + 180) % 360 - 180; q2 = qmul(qaxis(a, t * .5), qf); p[f"forearm_{s}"] = qmul(qinv(W[f"upperarm_{s}"][0]), q2); p[f"hand_{s}"] = qmul(qinv(q2), q)
     return fr
-def belt(r, fr, y, x=.165, z=.28, swing=.45, out=.22):
-    """Руки трусцы у пояса: кисть на высоте y, в x от оси и в z перед телом, от маха остаётся доля swing. Раньше обе кисти сходились перед пахом, и вещь в правой казалась взятой двумя руками."""
+def belt(r, fr, y, x=(.15, .085), z=.30, swing=.38, out=.10):
+    """Руки трусцы у пояса: кисть на высоте y, в x от оси (левая, правая) и в z перед телом, от маха остаётся доля swing. Раньше обе кисти сходились перед пахом, и вещь в правой казалась взятой двумя руками."""
     f = fr[:-1]; W = [r.fk(p) for p in f]
-    for s, sg in (("l", 1), ("r", -1)):
+    for s, sg, x_ in (("l", 1, x[0]), ("r", -1, x[1])):
         H = np.array([w[f"fingers_{s}"][1] for w in W]); m = H.mean(0); a = r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]
         for p, w, h in zip(f, W, H):
-            to = np.array([sg * x, y, z]) + (h - m) * [.25, .5, swing]; el = w[f"forearm_{s}"][1]; d = to - el; d /= np.linalg.norm(d); r.ik(p, f"upperarm_{s}", f"forearm_{s}", f"hand_{s}", to - d * np.linalg.norm(a) * .97, (sg * out, -.55, -1))
+            to = np.array([sg * x_, y, z]) + (h - m) * [.25, .5, swing]; el = w[f"forearm_{s}"][1]; d = to - el; d /= np.linalg.norm(d); r.ik(p, f"upperarm_{s}", f"forearm_{s}", f"hand_{s}", to - d * np.linalg.norm(a) * .97, (sg * out, -.55, -1))
     ease_hands(r, f, .95, .1, -.12); return f + [f[0].copy()]
 def hang(r, fr, tilt=28., out=.10, k=.88, fwd=0., side=0.):
     """Вещь в опущенной правой руке: топорище вперёд-вниз вдоль бедра и чуть наружу, а не перед животом. fwd, side — вынести руку вперёд и вбок, градусы, если кисть за бедром или в нём."""
