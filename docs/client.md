@@ -48,3 +48,6 @@
 - **Числа** по закреплённым точкам с остановленным временем: `tools/qa/walk.mjs`, утечки `tools/qa/leaks.mjs`, беды `docs/qa/issues.md`, замер на устройстве `docs/qa/bench.md`. Проверка ставит героя через `karpaty.game.hero.place` и `karpaty.net.state.train`: меняешь их, скажи forge-2-qa.
 - **На части** (вызовы / тысячи треугольников, вместе с тенью): земля и путь 25/80, лес 50/180, воздух и погода 12/15, поезд, руки, люди и монстры 45/110, обработка и запас 18/15. Всего 150/400, видеопамять 250 МБ.
 - **Строки интерфейса** — `data/i18n/{uk,ru}/ui.json`, сюжет рядом своими файлами.
+- **Управление:** `createInput(document.body)` — корень должен содержать и холст, и `#ui`: кнопки рисует интерфейс, нажатия по `data-act` читает управление. `crouch` — готовое состояние, `light` и `dodge` — один кадр. `input.aim` (0–1) ставит игра, когда прицел на цели: обзор пальцем мягче. `input.look`, `input.leftHanded` и `input.enabled = !ui.busy` ставит игра из `ui.settings`. На `<html data-input>` лежит, чем играют: `touch`, `keys`, `pad`.
+- **Интерфейс:** `onBuild(recipe)` — выбрали постройку в крафте. В `Settings` есть `fov`, `bob`, `brightness`. Слова действий `act.*` — в `ui.json`.
+- **Проверка интерфейса:** `node client/src/ui/check.mjs` и снимки `node client/src/ui/shots.mjs out/ui` на готовой `dist/`.
