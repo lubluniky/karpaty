@@ -49,6 +49,8 @@ export async function openFrozen(browser, base, point, { size = '1194x834', dpr 
   const c = ((browser.karpaty ??= {})[key] ??= await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })), p = await c.newPage();
   p.errors = []; /** Моделей ещё нет в сборке, вместо них заглушки: это заметка, а не поломка. */ p.missing = new Set();
   p.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) p.errors.push(m.text()); }); p.on('pageerror', (e) => p.errors.push(e.message)); p.on('response', (r) => { if (r.status() < 400) return; const f = new URL(r.url()).pathname; if (f.startsWith('/assets/models/')) p.missing.add(f.slice(15)); else p.errors.push(`${r.status()} ${f}`); });
+  // Яркость «уже настроена»: иначе её экран встанет перед игрой, ведь каждый evaluate для страницы — касание.
+  await p.addInitScript(() => { try { localStorage.setItem('kin.lit', '1'); } catch { /* нет хранилища */ } });
   await p.addInitScript(freeze, { seed, frozen }); await p.addInitScript({ content: vram });
   const u = new URL(point.page, base); if (!u.searchParams.has('q')) u.searchParams.set('q', 'high'); if (!u.searchParams.has('dpr')) u.searchParams.set('dpr', String(dpr));
   await p.goto(u.href); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000, polling: 50 }); await p.waitForLoadState('networkidle');
