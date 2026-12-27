@@ -35,6 +35,7 @@ export class Game implements System {
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
   private sky = -1; private smoke: Plume | null = null; private hatch = 0; private told = false; private settle = 0;
+  private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
@@ -50,6 +51,11 @@ export class Game implements System {
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
     this.off.push(
       net.on('event', (e: Event) => this.feedback.event(e)),
+      net.on('note', (topic: string, value: unknown) => {
+        if (topic !== 'figure') return;
+        const q = value as { frame: number; window: string; sec: number };
+        if (this.hero.frame === q.frame && this.roll.saloons.get(q.frame)?.figure(q.window, q.sec)) this.haunt = q.frame;
+      }),
       net.on('link', () => { if (net.state.link !== 'open') this.told = false; }), net.on('chapter', () => { this.told = false; }),
       net.on('object', (i: number, st: number, hp: number) => this.world?.setObject(i, st, hp)),
       net.on('place', (frame: number, x: number, y: number, z: number, yaw: number) => { this.placing = [frame, x, y, z, yaw]; }),
@@ -71,8 +77,9 @@ export class Game implements System {
     if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; h.place(f, x, y, z, yaw, s.frames, w); this.placed = true; }
     if (!this.placed) return;
     if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
-    // Лампы разгорелись — снимаем салоны для отражений в окнах, один раз.
-    if (this.settle < 0.8 && h.frame > 0 && (this.settle += dt) >= 0.8) this.roll.shoot();
+    // Видение за окном живёт, пока игрок в том же вагоне.
+    if (this.haunt && h.frame !== this.haunt) { this.roll.saloons.get(this.haunt)?.calm(); this.haunt = 0; }
+    if (this.settle < 0.1 && (this.settle += dt) >= 0.1) this.roll.shoot(); // салоны для отражений в окнах, один раз и сразу, пока экран ещё светлеет
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
     h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);
