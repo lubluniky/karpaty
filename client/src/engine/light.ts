@@ -7,7 +7,7 @@ import type { Glow, Light, Mood, Room } from './types.ts';
 
 const POINT_DECAY = 1.8, SPOT_DECAY = 1.5, ENV = 128;
 /** Цвет запечённых ламп и топки: в карте лежит только сила. */
-const LAMP = new Color('#ffb46a'), FIRE = new Color('#e78c3f');
+const LAMP = new Color('#ffb46a'), FIRE = new Color('#e78c3f'), /** отсвет огня от зелёных стен и досок */ BOUNCE = new Color('#c08a58');
 
 class Group implements Glow {
   level = 1; private seen = NaN;
@@ -43,7 +43,7 @@ export class Lighting {
   private outside: Texture | null = null; private env: Texture | null = null; private envDip = 1;
   /** 1 — глаза в кабине паровоза: дымка темнее и синее, на ней светится только луч. */
   clear = 0; private readonly shade = new Color();
-  private readonly cookie = flashlight();
+  private readonly cookie = flashlight(); private readonly plain = white();
   private readonly renderer: WebGLRenderer; private readonly scene: Scene;
   private readonly m = new Matrix4(); private readonly v = new Vector3(); private readonly s = new Vector3();
   /** Одно и то же число ламп в сцене навсегда: иначе three пересобирает шейдеры. */
@@ -105,7 +105,10 @@ export class Lighting {
     const lit = kp.slots[0]!.power > 0.01, sh = this.key.shadow;
     // Фонарь выключен — тень не рисуем вовсе.
     sh.autoUpdate = lit; if (sh.map === null) sh.needsUpdate = true;
-    this.key.map = kp.slots[0]!.cookie ?? this.cookie;
+    // Солнце светит издалека: ближняя граница тени у самой цели, иначе не хватит точности.
+    const sun = kp.slots[0]!.sun; shared.uSunny.value = sun && lit ? 1 : 0;
+    if (sun !== (sh.camera.near > 1)) { sh.camera.near = sun ? 68 : 0.12; sh.bias = sun ? -0.0003 : -0.0015; sh.camera.updateProjectionMatrix(); }
+    this.key.map = kp.slots[0]!.cookie ?? (sun ? this.plain : this.cookie);
     for (let i = 0; i < 3; i++) {
       const s = this.lampPick.slots[i]!, l = lamps[i]!;
       l.intensity = s.power; l.position.copy(s.pos); l.distance = Math.max(0.1, s.range); l.color.setHex(s.color); l.decay = s.baked ? -POINT_DECAY : POINT_DECAY; l.updateMatrixWorld();
@@ -143,6 +146,7 @@ export class Lighting {
       if (w) { row.set((w.z - r.min.z - hz) / hz, w.step / hz, w.n - 1, w.w / 2 / hz); litU.uRoomPane.value[k]!.set((w.y - r.min.y - hy) / hy, w.h / 2 / hy, 0.12 / hy, 0.12 / hz); } else row.w = 0;
       const p = r.power * (r.glow ? r.glow.level : 1);
       litU.uRoomSky.value[k]!.copy(r.sky).multiplyScalar(p); litU.uRoomGround.value[k]!.copy(r.ground).multiplyScalar(p);
+      if (r.fire) { const q = r.fire * shared.uBake.value.z; litU.uRoomSky.value[k]!.add(this.shade.copy(BOUNCE).multiplyScalar(q)); litU.uRoomGround.value[k]!.add(this.shade.multiplyScalar(0.6)); }
       v.copy(eye).applyMatrix4(M);
       if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; at = k; fogU.uFogRoom.value.copy(M); }
     }
@@ -192,9 +196,10 @@ export class Lighting {
   }
   /** Контекст вернулся: снятые отражения пропали вместе с ним. */
   regain(): void { for (const s of this.shiny.keys()) s.envMap = null; this.env = null; if (this.outside) { this.outside = this.night(); this.env = this.outside; for (const s of this.shiny.keys()) { s.envMap = this.env; } } }
-  dispose(): void { this.key.shadow.dispose(); this.outside?.dispose(); this.cookie.dispose(); }
+  dispose(): void { this.key.shadow.dispose(); this.outside?.dispose(); this.cookie.dispose(); this.plain.dispose(); }
 }
 
+function white(): DataTexture { const t = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; }
 /** Пятно старого фонаря: яркая середина, тёмное кольцо, светлый ободок, пыль на стекле. */
 function flashlight(n = 128): DataTexture {
   const d = new Uint8Array(n * n * 4), ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

@@ -20,10 +20,10 @@ free(){ exec 8>&-; }
 card(){ # папка места живёт на машине постоянно, rsync досылает разницу
   local f="$HOME/.config/builder/gpu/$1.conf" r=0 d; local s=(ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=10 -F "$f" "$1")
   slot "$1" "${MINE:-3 4 5 6}" || return 9; [ ! -e "$T/gone" ] || { free; return 9; }; d="~/ci/u$N"
-  git ls-files | grep -vE '(^|/)\.env|\.(pem|key|p12)$|^data/personal|^assets/personal/|^assets/models/src/' > "$T/files" # личное на карту не едет никогда, даже заглушка
+  tools/card.sh list -c ':!assets/models/src' > "$T/files" || { free; return 9; } # личное на карту не едет никогда, даже заготовка: отказы называет сам card.sh
   "${s[@]}" "mkdir -p $d; [ -e $d/package.json ] || cp -r ~/ci/u1/. $d/ 2>/dev/null || cp -r ~/ci/t1/. $d/ 2>/dev/null || { s=\$(ls -dt ~/shots/w/*/ 2>/dev/null | head -1); [ -z \"\$s\" ] || cp -r \"\$s.\" $d/ 2>/dev/null; } || true
     cd $d; exec 9> ../u$N.lock; flock 9; rm -rf node_modules dist out; cat > ../u$N.files; find . -type f | sed 's|^\./||' | sort > ../u$N.have; sort ../u$N.files | comm -13 - ../u$N.have | tr '\n' '\0' | xargs -0r rm -f" < "$T/files" || { free; return 9; }
-  rsync -rlpc --files-from="$T/files" -e "ssh -o BatchMode=yes -o ConnectTimeout=8 -F '$f'" ./ "$1:${d#\~/}/" || { free; return 9; }
+  QUIET=1 WAIT=8 tools/card.sh put "$1" "${d#\~/}" -c ':!assets/models/src' -- -rlpc || { free; return 9; }
   local LOW="nice -n 10 taskset -c \$c-\$((c+3))"; [ -z "$MINE" ] || LOW= # поезд едет без nice и на любых ядрах: так разрешил хозяин карты
   "${s[@]}" bash -s <<R || r=$?
 set -e; cd $d; export PATH=~/shots/go/bin:~/shots/node/bin:\$PATH GOCACHE=~/shots/gocache GOMAXPROCS=4

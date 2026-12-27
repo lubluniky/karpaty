@@ -7,14 +7,14 @@ from scipy import signal
 from scipy.ndimage import minimum_filter1d
 from dsp import SR, S, db
 from reg import SOUNDS
-for m in ('train', 'foley', 'real', 'forest', 'people', 'ctl', 'empty', 'pass4', 'pass5', 'pass6', 'pass7', 'music'):
+for m in ('train', 'foley', 'real', 'forest', 'people', 'ctl', 'empty', 'pass4', 'pass5', 'pass6', 'pass7', 'pass8', 'music'):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m + '.py')):
         __import__(m)
 
 # удары и щелчки: звук обязан попасть в кадр касания
-QUICK = ('step.', 'light.', 'window.', 'wood.', 'glass.', 'axe.wood', 'axe.body', 'hand.', 'build.', 'metal.bang', 'train.joint', 'radio.click', 'fire.door', 'forest.knock', 'roof.palm', 'body.fall', 'body.hit', 'trap.', 'nail.', 'ctl.punch', 'ctl.step', 'latch', 'ratchet', 'gate', 'lever', 'clack', 'minute', 'half', 'suitcase', 'door.knock', 'clock.', 'saw')
+QUICK = ('step.', 'light.', 'window.', 'wood.', 'glass.', 'axe.wood', 'axe.body', 'hand.', 'build.', 'metal.bang', 'train.joint', 'radio.click', 'fire.door', 'forest.knock', 'roof.palm', 'body.fall', 'body.hit', 'trap.', 'nail.', 'ctl.punch', 'ctl.step', 'latch', 'ratchet', 'gate', 'lever', 'clack', 'minute', 'half', 'suitcase', 'door.knock', 'clock.', 'saw', 'late.clock.', 'late.door.', 'late.suitcase', 'plate', 'cup')
 # длинные и редкие: лежат сжатыми, каждый вариант в своём файле, движок раскрывает их по требованию
-RARE = {'loco.whistle', 'ghost.out', 'ghost.whisper', 'metal.settle', 'train.flange', 'steam.burst', 'steam.injector', 'forest.owl', 'forest.creak', 'forest.twig', 'forest.knock', 'ctl.breath', 'cloth.wrap', 'roof.nails', 'breath.down', 'lamp.flicker', 'water', 'gate', 'theme.open', 'theme.end', 'tree.fall'}
+RARE = {'loco.whistle', 'ghost.out', 'ghost.whisper', 'metal.settle', 'train.flange', 'steam.burst', 'steam.injector', 'forest.owl', 'forest.creak', 'forest.twig', 'forest.knock', 'ctl.breath', 'cloth.wrap', 'roof.nails', 'breath.down', 'lamp.flicker', 'water', 'gate', 'theme.open', 'theme.end', 'tree.fall', 'bird', 'feet', 'late.breath.glass', 'late.breath.relief', 'late.queue.ahem'}
 OUT = os.environ.get('OUT', 'out')
 PEAK, MARK, PAD, EDGE = db(-2.2), .1, .03, .16
 KBPS = {('core', 32000): 72, 'music': 56, 'bed': 44}

@@ -1,0 +1,6 @@
+#!/bin/bash
+# Быстрый запуск на общей карте: едут только исходники моделей и инструменты картинок, не вся копия.  assets/models/src/vira/run 'python assets/models/src/vira/preview.py'
+set -e; cd "$(git rev-parse --show-toplevel)"; D=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)").shots; ID=$(cat $D/gpu-bake.id 2>/dev/null || cat $D/gpu.id); F="$HOME/.config/builder/gpu/$ID.conf"; N=figure; K=${CORES:-4}
+tools/card.sh put $ID /root/w/$N assets/models/src/kit assets/models/src/people assets/models/src/vira tools/tex assets/models/props/handset.glb assets/models/props/ticket_left.glb assets/models/props/ticket_right.glb -- -a --timeout=60 --rsync-path="mkdir -p /root/w/$N && rsync"
+r=0; ssh -F "$F" $ID "mkdir -p /root/w/$N/out; cd /root/w/$N; taskset -cp \$(python3 assets/models/src/vira/quiet.py $K) \$\$ >/dev/null; export THREADS=$K OMP_NUM_THREADS=$K OPENBLAS_NUM_THREADS=$K NUMBA_NUM_THREADS=$K MKL_NUM_THREADS=$K; . assets/models/src/kit/on; renice -n 10 \$\$ >/dev/null; $*" || r=$?
+tools/card.sh get $ID /root/w/$N/out/ out/ --timeout=60 --exclude 'h_*' --exclude 't_*'; exit $r

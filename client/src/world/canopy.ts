@@ -48,24 +48,30 @@ export function createCanopy(d: WorldData): Canopy {
       }
     }
   }
-  function bake(): void {
+  // Пересчёт стоит полтораста миллисекунд. Первый идёт разом, на загрузке, остальные по кусочку за кадр: солнце встаёт без рывка.
+  const FRAMES = 60; let work: Generator<void> | null = null;
+  function* bake(): Generator<void> {
+    const pack = Math.ceil(d.count / (FRAMES * 0.6)), row = Math.ceil(d.tiles / (FRAMES * 0.4));
     const moon = new Float32Array(d.tiles * CELLS), sky = new Float32Array(d.tiles * CELLS), low = Math.max(0.12, now.y), dx = -now.x / low, dz = -now.z / low;
     for (let i = 0; i < d.count; i++) {
+      if (i % pack === pack - 1) yield;
       if (!spruce[d.type[i]!]) continue; const s = d.scale[i]!, x = d.x[i]!, z = d.z[i]!;
       blob(sky, x, z, SKY, 0.34);
       for (let k = 0; k < STEPS; k++) { const f = (k + 0.5) / STEPS, h = (LIVE + (H - LIVE) * f) * s; blob(moon, x + dx * h, z + dz * h, Math.max(0.9, SPREAD * s * (1 - f) ** 0.72), 0.5); }
     }
-    for (let t = 0; t < d.tiles; t++) for (let j = 0; j < EDGE; j++) for (let i = 0; i < EDGE; i++) {
+    const out = new Uint8Array(d.tiles * EDGE * EDGE * 2);
+    for (let t = 0; t < d.tiles; t++) { if (t % row === row - 1) yield; for (let j = 0; j < EDGE; j++) for (let i = 0; i < EDGE; i++) {
       // Последний ряд и столбец — это начало соседа, иначе на стыке плиток шов.
-      const c = i < TILE && j < TILE ? t * CELLS + j * TILE + i : cell(d.tileX[t]! + i, d.tileZ[t]! + j), o = ((t * EDGE + j) * EDGE + i) * 4;
-      data[o] = c < 0 ? 40 : Math.round(255 * Math.exp(-moon[c]!)); data[o + 1] = c < 0 ? 128 : Math.round(255 * (0.42 + 0.58 * Math.exp(-sky[c]!)));
-    }
+      const c = i < TILE && j < TILE ? t * CELLS + j * TILE + i : cell(d.tileX[t]! + i, d.tileZ[t]! + j), o = ((t * EDGE + j) * EDGE + i) * 2;
+      out[o] = c < 0 ? 40 : Math.round(255 * Math.exp(-moon[c]!)); out[o + 1] = c < 0 ? 128 : Math.round(255 * (0.42 + 0.58 * Math.exp(-sky[c]!)));
+    } }
+    for (let i = 0, o = 0; i < out.length; i += 2, o += 4) { data[o] = out[i]!; data[o + 1] = out[i + 1]!; }
     tex.needsUpdate = true;
   }
   return {
     tex, data,
     moon(x, z) { const r = Math.floor(z / TILE) - d.z0; if (r < 0 || r >= d.rows) return 0; const c = Math.floor(x / TILE) - d.x0[r]!; if (c < 0 || c >= d.nx[r]!) return 0; const t = d.first[r]! + c; return data[((t * EDGE + Math.round(z - d.tileZ[t]!)) * EDGE + Math.round(x - d.tileX[t]!)) * 4]! / 255; },
-    sync() { const m = shared.uMoon.value; now.set(m.x, m.y, m.z).normalize(); if (now.dot(was) > 0.998) return; was.copy(now); bake(); },
+    sync() { const m = shared.uMoon.value; now.set(m.x, m.y, m.z).normalize(); if (now.dot(was) <= 0.998) { const first = was.lengthSq() === 0; was.copy(now); work = bake(); if (first) while (!work.next().done); } if (work?.next().done) work = null; },
   };
 }
 

@@ -61,14 +61,14 @@ if (has('list')) { for (const p of pages) console.log(p.id); process.exit(0); }
 
 const stage = mkdtempSync(join(tmpdir(), 'karpaty-webkit-')); let code = 1;
 try {
-  // Ключи и письмо владельца на сервер не едут; модели-исходники и снимки не нужны.
-  const no = /(^|\/)\.env|\.(pem|key|p12)$|^data\/personal\.json$|^assets\/models\/src\/|^(out|builder-out|dist|server|proto|docs)\/|\.(blend|psd|exr)$/;
+  // Ключи и письмо владельца не едут: что можно брать, решает tools/card.sh. Модели-исходники и снимки не нужны.
+  const load = (tree) => execFileSync(join(root, 'tools/card.sh'), ['list', '.', ...['assets/models/src', 'server', 'proto', 'docs', '*.blend', '*.psd', '*.exr'].map((x) => ':!' + x)], { cwd: tree, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'inherit'] }).toString().split('\n').filter(Boolean);
   // Одинаковые файлы разных копий едут один раз: карта мира и сканы лежат у всех.
   const map = {}; mkdirSync(join(stage, 'blobs'));
   for (const name of used) {
     const tree = name === mine ? root : join(WT, name), m = (map[name] = {});
-    for (const f of git(tree, 'ls-files', '-coz', '--exclude-standard')) {
-      if (no.test(f) || f.endsWith('.gitignore') || !existsSync(join(tree, f)) || !statSync(join(tree, f)).isFile()) continue;
+    for (const f of load(tree)) {
+      if (f.endsWith('.gitignore')) continue;
       const b = readFileSync(join(tree, f)), h = createHash('sha1').update(b).digest('hex'); m[f] = h; if (!existsSync(join(stage, 'blobs', h))) writeFileSync(join(stage, 'blobs', h), b);
     }
   }

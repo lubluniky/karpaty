@@ -11,17 +11,16 @@ set -euo pipefail
 N=${1:?имя}; shift; [[ "$N" =~ ^[a-z0-9-]+$ ]] || { echo "имя: латиница, цифры, дефис"; exit 2; }
 [ $# -gt 0 ] || { echo "нечего снимать, пример в шапке $0"; exit 2; }
 HERE=$(cd "$(dirname "$0")/.." && pwd); cd "$(git rev-parse --show-toplevel)"
-D=$(git rev-parse --path-format=absolute --git-common-dir); D=${D%/.git}.shots; ID=$([ -n "${CLEAN:-}" ] && cat "$D/gpu-clean.id" 2>/dev/null || cat "$D/gpu.id" 2>/dev/null || true); F="$HOME/.config/builder/gpu/$ID.conf"
+D=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)").shots; ID=$([ -n "${CLEAN:-}" ] && cat $D/gpu-clean.id 2>/dev/null || cat $D/gpu.id 2>/dev/null || true); F="$HOME/.config/builder/gpu/$ID.conf"
 [ -n "$ID" ] && [ -f "$F" ] || { echo "карты сейчас нет: снимай через builder или спроси, кто её поднимает"; exit 3; }
 S=(ssh -o BatchMode=yes -o ConnectTimeout=15 -F "$F" "$ID"); R="~/shots/w/$N"
-# Ключи и личное (письмо владельца) на карту не едут.
-git ls-files -co --exclude-standard | grep -vE '(^|/)\.env|\.(pem|key|p12)$|^data/personal\.json$|^assets/personal/|^assets/models/src/|^(out|builder-out)/' | while read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done > "${TMPDIR:-/tmp}/karpaty-gpu-$N.txt"
 "${S[@]}" "mkdir -p $R && rm -rf $R/out $R/client $R/data"
 # С мака едет только то, чего на карте ещё нет ни у кого: такие же файлы берём из шести свежих папок соседей (сверка по содержимому).
 NEAR=(); while read -r d; do NEAR+=(--copy-dest="$d"); done < <("${S[@]}" "ls -dt ~/shots/w/*/ 2>/dev/null | grep -v '/$N/' | head -6")
-rsync -ac ${NEAR[@]+"${NEAR[@]}"} --files-from="${TMPDIR:-/tmp}/karpaty-gpu-$N.txt" -e "ssh -o BatchMode=yes -F '$F'" ./ "$ID:${R#\~/}/"
+# Ключи и личное (письмо владельца) на карту не едут: список папок и отказы в tools/card.sh.
+"$HERE/card.sh" put "$ID" "${R#\~/}" . ':!assets/models/src' -- -ac ${NEAR[@]+"${NEAR[@]}"}
 # Съёмщик всегда тот, что рядом с этим файлом: в чужой копии он может быть старым.
-rsync -a -e "ssh -o BatchMode=yes -F '$F'" "$HERE/shot.mjs" "$ID:${R#\~/}/tools/shot.mjs"
+(cd "$HERE" && ./card.sh put "$ID" "${R#\~/}" tools/shot.mjs)
 if [ "$1" = --run ]; then shift; CMD="$*"; else
   CMD='e=0; p=(); '; i=0
   for j in "$@"; do IFS='|' read -r page file flags <<<"$j"; [ -n "$page" ] && [ -n "${file:-}" ] || { echo "непонятно: $j"; exit 2; }
@@ -47,4 +46,4 @@ for i in \$(seq 60); do U=\$(cat /sys/fs/cgroup/pids.current 2>/dev/null || cat 
 npx vite build --logLevel warn; mkdir -p out
 $CMD
 E2
-mkdir -p out; rsync -a -e "ssh -o BatchMode=yes -F '$F'" "$ID:${R#\~/}/out/" out/; exit $r
+"$HERE/card.sh" get "$ID" "${R#\~/}/out/" out/; exit $r
