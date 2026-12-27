@@ -1,6 +1,6 @@
 // Тёмные углы вагона, мастерской и кабины в любой главе; щит целый, побитый, сломанный; вещи, которые строят игроки; лампы по одной; дыры в стенах.
 //   tools/qa/gpu.sh wagon-third --run 'node client/sandbox/montage/nooks.mjs [--ch 4] [что …]'   → out/k<глава>-<что>.png; что: имя вида, board, things, lamps, holes. Без списка — всё
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { goto, launch, openFrozen, serve } from '../../../tools/qa/page.mjs';
 
 const args = process.argv.slice(2), ci = args.indexOf('--ch'), ch = ci < 0 ? 1 : Number(args.splice(ci, 2)[1]), only = args, want = (n) => !only.length || only.some((o) => n.startsWith(o));
@@ -11,7 +11,7 @@ const VIEW = {
   blind: at(-0.62, -0.62, 205, 0), blind2: at(-0.75, -0.2, 190, 2), hat1: at(-0.15, -0.55, 230, 0), hat2: at(-0.05, -1.35, 270, 5), hat3: at(-0.2, -2.0, 315, 5), hat4: at(-0.4, -1.3, 270, 30, true), rack1: at(0, 2.9, 200, 38), rack2: at(0, 0.6, 150, 40), rack3: at(0, -1.6, 20, 40), rack4: at(0.1, 1.3, 250, 45, true),
   low1: at(0, 2.0, 200, -12, true), low2: at(0, 0.0, 120, -10, true), low3: at(0, -2.8, 40, -10, true), pit: at(-0.35, -0.2, 200, 55), pit2: at(0.3, 2.9, 160, 55), low4: at(0, -2.6, 240, -15, true), up1: at(0, 3.4, 180, 25, true), up2: at(0, -3.4, 0, 25, true), cab: { ...at(0.1, -1.7, 130, 5, false, 1), wait: 150 },
   long1: at(0, 3.7, 180, -4), long2: at(0, -3.9, 0, -4), front: at(0, 4.85, 100, 0), back: at(0, -4.85, 260, 0),
-  shop1: at(0, 3.7, 180, -4, false, 3), shop2: at(0, -3.7, 0, -4, false, 3), shop3: at(-0.4, 1.6, 90, -18, false, 3), shop4: at(0, 2.8, 200, -14, true, 3), shop5: at(0, -2.2, 320, 22, true, 3), shop6: at(0.1, -3.0, 220, -20, false, 3), shop7: at(0, 0.2, 90, 40, true, 3), shopend: at(0, -4.75, 180, -10, false, 3) };
+  shop1: at(0, 3.7, 180, -4, false, 3), shop2: at(0, -3.7, 0, -4, false, 3), shop3: at(-0.4, 1.6, 90, -18, false, 3), shop4: at(0, 2.8, 200, -14, true, 3), shop5: at(0, -2.2, 320, 22, true, 3), shop6: at(0.1, -3.0, 220, -20, false, 3), shop7: at(0, 0.2, 90, 40, true, 3), shopcap1: at(0, 3.0, 0, 32, false, 3), shopcap2: at(0, -3.0, 180, 32, false, 3), shopend: at(0, -4.75, 180, -10, false, 3) };
 /** Щит: wear — доля урона. Окна r* справа по ходу (x > 0); out — с насыпи, окно разбито. */
 const BOARD = { whole: 0, worn: 0.5, broken: 0.9 }, FROM = { in: at(0.05, 2.1, 90, -6), side: at(0.25, 2.75, 128, -4), out: { ...at(3.1, 0.7, 270, 33), ground: true } };
 /** Что строят со второй главы: [вещь, вагон, x, y, z, yaw, откуда смотреть]. */
@@ -39,21 +39,25 @@ if (want('board')) for (const [n, wear] of Object.entries(BOARD)) for (const [k,
  * Стороны как в игре: стена, у которой есть только наружная сторона, изнутри дыра. Глаза на трёх высотах через каждые 0,6 м, шесть сторон куба.
  */
 if (want('holes')) {
-  await open(VIEW.long1); await goto(p, { page, at: VIEW.long1 }, 10); const src = (f) => readFileSync(`node_modules/three/build/${f}`, 'utf8');
+  await open(VIEW.long1); await p.evaluate(() => { for (const e of globalThis.karpaty.net.state.entities.values()) if (e.typeName === 'door') e.state = 0; globalThis.karpatyStep(150); }); await goto(p, { page, at: VIEW.long1 }, 10); const src = (f) => readFileSync(`node_modules/three/build/${f}`, 'utf8');
   for (const f of ['three.module.js', 'three.core.js']) await p.route(`**/${f}`, (r) => r.fulfill({ contentType: 'text/javascript', body: src(f) }));
   const found = await p.evaluate(async () => {
     const T = await import('/three.module.js'), { engine: E, game: { roll } } = globalThis.karpaty, R = E.renderer, N = 200, rt = new T.WebGLRenderTarget(N, N), cam = new T.PerspectiveCamera(90, 1, 0.03, 60), px = new Uint8Array(N * N * 4), out = [], hid = [], own = [];
     const kids = new Set(roll.groups); for (const o of [...E.world.children, ...E.scene.children]) if (o !== E.world && !kids.has(o) && o.visible) { o.visible = false; hid.push(o); }
     const paint = [T.FrontSide, T.BackSide, T.DoubleSide].map((side) => new T.MeshBasicMaterial({ color: 0xffffff, side, fog: false, toneMapped: false }));
-    for (const g of roll.groups) g?.traverse((o) => { if (!o.isMesh) return; own.push([o, o.material, o.frustumCulled]); const m = [o.material].flat()[0]; o.material = paint[m.side === 1 ? 1 : m.side === 2 ? 2 : 0]; o.frustumCulled = false; });
+    for (const g of roll.groups) g?.traverse((o) => { if (!o.isMesh) return; const m = [o.material].flat()[0]; if (m.transparent && !/glass/.test(`${o.name} ${o.parent?.name} ${m.name}`) && !roll.glass.some((w) => w.g.root === o || w.g.root === o.parent)) { if (o.visible) { o.visible = false; hid.push(o); } return; } own.push([o, o.material, o.frustumCulled]); o.material = paint[m.side === 1 ? 1 : m.side === 2 ? 2 : 0]; o.frustumCulled = false; });
     const back = E.scene.background, fog = E.scene.fog, was = R.getRenderTarget(), ac = R.autoClear, info = new T.Color(), a0 = R.getClearAlpha(); R.getClearColor(info); E.scene.background = null; E.scene.fog = null; R.autoClear = true; R.setClearColor(0x000000, 0); cam.matrixAutoUpdate = cam.matrixWorldAutoUpdate = false;
     const local = new T.Matrix4(), q = new T.Quaternion(), one = new T.Vector3(1, 1, 1), SIDE = { вперёд: [0, Math.PI, 0], назад: [0, 0, 0], право: [0, -Math.PI / 2, 0], лево: [0, Math.PI / 2, 0], вверх: [Math.PI / 2, 0, 0], вниз: [-Math.PI / 2, 0, 0] };
     for (const [f, z0, z1] of [[1, -2.9, -1.7], [2, -4.9, 4.9], [3, -3.9, 4.9]]) for (let z = z0; z <= z1 + 0.01; z += 0.6) for (const y of [2.0, 2.67, 3.1]) for (const [n, e] of Object.entries(SIDE)) {
       const g = roll.groups[f]; if (!g) continue; local.compose(new T.Vector3(0, y, z), q.setFromEuler(new T.Euler(...e, 'YXZ')), one); cam.matrixWorld.multiplyMatrices(g.matrixWorld, local); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); R.setRenderTarget(rt); R.render(E.scene, cam); R.readRenderTargetPixels(rt, 0, 0, N, N, px);
-      let k = 0, sx = 0, sy = 0; for (let i = 0; i < N * N; i++) if (px[i * 4] < 128) { k++; sx += i % N; sy += (i / N) | 0; } if (k > 3) out.push({ f, z: +z.toFixed(1), y, n, k, u: +(sx / k / N * 2 - 1).toFixed(2), v: +(sy / k / N * 2 - 1).toFixed(2) });
+      const seen = new Uint8Array(N * N), hole = (i) => px[i * 4] < 128 && !seen[i];
+      for (let i0 = 0; i0 < N * N; i0++) { if (!hole(i0)) continue; const st = [i0]; seen[i0] = 1; let k = 0, sx = 0, sy = 0; while (st.length) { const i = st.pop(), x = i % N, yy = (i / N) | 0; k++; sx += x; sy += yy; for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = yy + c, j = Y * N + X; if (X >= 0 && X < N && Y >= 0 && Y < N && hole(j)) { seen[j] = 1; st.push(j); } } } if (k < 5) continue;
+        const u = (sx / k + 0.5) / N * 2 - 1, v = (sy / k + 0.5) / N * 2 - 1, d = new T.Vector3(u, v, -1).applyQuaternion(q), ends = f === 1 ? [-3.3, -1] : [-4.3, 4.3], t = Math.min(d.x ? 1.2 / Math.abs(d.x) : 1e9, d.y > 0 ? (3.45 - y) / d.y : d.y < 0 ? (y - 1.05) / -d.y : 1e9, d.z > 0 ? (ends[1] - z) / d.z : d.z < 0 ? (ends[0] - z) / d.z : 1e9); out.push({ f, z: +z.toFixed(1), y, n, k, at: [d.x * t, y + d.y * t, z + d.z * t].map((x) => +x.toFixed(2)), cm2: Math.round(k * (2 * t / N) ** 2 * 1e4) }); }
     }
     for (const [o, m, c] of own) { o.material = m; o.frustumCulled = c; } for (const o of hid) o.visible = true; E.scene.background = back; E.scene.fog = fog; R.autoClear = ac; R.setClearColor(info, a0); R.setRenderTarget(was); rt.dispose(); return out;
   });
-  console.log(`дыр: ${found.length} направлений`); for (const h of found.sort((a, b) => b.k - a.k).slice(0, 24)) console.log(`  вагон ${h.f}, z ${h.z}, y ${h.y}, ${h.n}: ${h.k} точек из 40000, середина ${h.u} ${h.v}`);
+  // Одну дыру видно с нескольких мест: складываем по точке на стене, 12 см.
+  writeFileSync('out/holes.json', JSON.stringify(found)); const spots = []; for (const h of found) { if (h.f > 1 && Math.abs(h.z) > 4.2) continue; const q = spots.find((w) => w.f === h.f && Math.hypot(...w.at.map((x, i) => x - h.at[i])) < 0.12); if (q) { q.n++; if (h.cm2 > q.cm2) q.cm2 = h.cm2; } else spots.push({ f: h.f, at: h.at, cm2: h.cm2, n: 1, from: `z ${h.z}, y ${h.y}, ${h.n}` }); }
+  console.log(`сквозных мест: ${spots.length}`); for (const w of spots.filter((w) => w.n > 1).sort((a, b) => a.f - b.f || b.n - a.n).slice(0, 60)) console.log(`  вагон ${w.f}: точка ${w.at.join(' ')}, до ${w.cm2} см², видно с ${w.n} мест, первый взгляд ${w.from}`);
 }
 for (const e of p.errors) err.add(e); console.log(`глава ${ch}:`, [...err].join(' | ').slice(0, 400) || 'без ошибок', 'моделей нет:', [...p.missing].join(', ') || 'все на месте'); await b.close(); srv.close(); process.exit(0);
