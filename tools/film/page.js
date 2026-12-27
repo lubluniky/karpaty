@@ -54,6 +54,8 @@
   /** Один кадр игры: сеть → сценарий → игра → звук. */
   film.tick = async () => {
     const h = hero(), t = film.tape, n = film.step; ready = true;
+    // Сторож пустого экрана (engine/sight.ts) обновил бы страницу: при записи и промотке мы нарочно не рисуем. Пустые кадры при съёмке ловит film.mjs.
+    const eye = globalThis.karpaty?.engine?.sight; if (eye && !eye.film) { eye.film = true; eye.look = () => false; } if (n === 0 && !eye) console.error('кино: не нашёл engine.sight');
     if (mode === 'record') { for (const d of inbox) { t.net.push([n + 1, b64(d)]); give(d); } inbox = []; }
     if (mode === 'replay') { if (!next) next = t.net.findIndex((m) => m[0] > 0); while (next >= 0 && next < t.net.length && t.net[next][0] <= n + 1) give(un(t.net[next++][1])); const was = t.me[n]; if (h && was) for (let i = 0; i < KEEP.length; i++) h[KEEP[i]] = was[i]; }
     if (mode === 'record' && h) t.me.push(KEEP.map((k) => Math.round(h[k] * 1e5) / 1e5));
