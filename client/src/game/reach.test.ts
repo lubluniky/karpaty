@@ -149,5 +149,5 @@ test('«Зійти» в бою на ходу не встаёт на место �
   assert.equal(says(back, 1), ''); assert.equal(says(back, 0), 'act.alight'); assert.equal(says(null, 1), 'act.alight'); assert.equal(says(null, 14), '');
 });
 test('пустые руки у топки: спрашиваем сервер один раз за подход, ответ остаётся на кнопке', () => {
-  const f = fight(null, { frame: 1, prop: 'firebox' }), asked = () => f.acts.filter((d) => d === Do.stoke).length; assert.equal(key(f.run(0.3)), 'msg.need_wood'); f.run(3); assert.equal(asked(), 1); f.reach.refused('fail.fuel_mate'); assert.equal(key(f.run(0.2)), 'fail.fuel_mate'); f.run(9); assert.equal(asked(), 1);
+  const f = fight(null, { frame: 1, prop: 'firebox', pitch: -0.77 }), asked = () => f.acts.filter((d) => d === Do.stoke).length; assert.equal(key(f.run(0.3)), 'msg.need_wood'); f.run(3); assert.equal(asked(), 1); f.reach.refused('fail.fuel_mate'); assert.equal(key(f.run(0.2)), 'fail.fuel_mate'); f.run(9); assert.equal(asked(), 1);
 });
