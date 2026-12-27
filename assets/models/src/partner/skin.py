@@ -15,8 +15,9 @@ def field(h, S, box):
     """Точки и нормали тела в каждом пикселе развёртки. box = (u0, v0, u1, v1) — часть развёртки на картинке."""
     t, tu = tri(h.faces, h.fuv); u = (h.uv - [box[0], box[1]]) / [box[2] - box[0], box[3] - box[1]]; u = np.stack([u[:, 0], 1 - u[:, 1]], 1); k = ((u[tu] > -.02).all(2) & (u[tu] < 1.02).all(2)).all(1); t, tu = t[k], tu[k]; T = np.full((S, S), -1, np.int64); B = np.zeros((S, S, 3)); _raster(u, tu, S, 0., T, B); _raster(u, tu, S, 2.5, T, B); m = T >= 0; f = t[T[m]]; b = B[m][..., None]; from partner.mesh import vnormals; n = vnormals(h.v, tri(h.faces, h.fuv)[0]); P = (h.v[f] * b).sum(1); N = (n[f] * b).sum(1); N /= np.linalg.norm(N, axis=1)[:, None]; uv = (h.uv[tu[T[m]]] * b).sum(1); return m, P, N, uv
 BROW = {"m": ("eyebrows/eyebrow008", (.16, .105, .07), .85), "f": ("eyebrows/eyebrow004", (.22, .145, .09), .72)}
-def paint(h, S=2048, box=(.5, .3, 1., .8)):
-    m, P, N, uv = field(h, S, box); g = lambda c, s, w=1.: w * np.exp(-(((P - c) / s) ** 2).sum(1)); p = P.astype(F); male = h.who == "m"; L, Rr = h.eye["l"][0], h.eye["r"][0]; tip = h.v[np.argmax(h.v[:, 2] * (np.abs(h.v[:, 0]) < .02) * (h.v[:, 1] > L[1] - .07) * (h.v[:, 1] < L[1]))]; mo = np.array([tip[0] * .5, tip[1] - .034 * (h.o["height"] / 1.75), tip[2] - .016]); h.tip, h.mo = tip, mo
+def paint(h, S=2048, box=(.5, .3, 1., .8), at=None):
+    """at=(точки, нормали, развёртка MakeHuman) — посчитать только в них и вернуть цвет, шероховатость и рельеф в мм без картинки."""
+    m, P, N, uv = at if at else field(h, S, box); g = lambda c, s, w=1.: w * np.exp(-(((P - c) / s) ** 2).sum(1)); p = P.astype(F); male = h.who == "m"; L, Rr = h.eye["l"][0], h.eye["r"][0]; tip = h.v[np.argmax(h.v[:, 2] * (np.abs(h.v[:, 0]) < .02) * (h.v[:, 1] > L[1] - .07) * (h.v[:, 1] < L[1]))]; mo = np.array([tip[0] * .5, tip[1] - .034 * (h.o["height"] / 1.75), tip[2] - .016]); h.tip, h.mo = tip, mo
     im = np.asarray(Image.open(tex("mh/skins/" + h.o["skin"])).convert("RGB"), F) / 255; c = sample(im, uv); lum = c @ np.array([.3, .59, .11]); red = c[:, 0] - (c[:, 1] + c[:, 2]) / 2
     # губы: там, где в скане красное рядом со ртом
     base = np.median(c[(np.linalg.norm(P - (tip + [0, .10, -.03]), axis=1) < .03)], 0); lip = step(red - (base[0] - (base[1] + base[2]) / 2), .035, .11) * step(-np.linalg.norm((P - mo) / [.034, .017, .03], axis=1), -1.15, -.75); low = gaussian_noise = noise(p, 28, 3, 2)
@@ -44,6 +45,7 @@ def paint(h, S=2048, box=(.5, .3, 1., .8)):
     # край век: тёмная линия ресниц и влажный красноватый край
     from partner.mesh import vnormals
     for e, s_ in ((L, "l"), (Rr, "r")): q = P - e; rr = np.linalg.norm(q, axis=1); on = step(-(rr - h.eye[s_][1]), -.0022, -.0004) * (P[:, 2] > e[2]); c = c * (1 - .22 * on[:, None] * np.array([.8, 1., 1.]))
+    if at: return np.clip(c, .01, 1), np.clip(rough, .3, .9), H
     out = np.zeros((S, S, 3), F) + c.mean(0); R_, H_ = np.full((S, S), .62, F), np.zeros((S, S), F); out[m] = np.clip(c, .01, 1); R_[m] = np.clip(rough, .3, .9); H_[m] = H; from scipy.ndimage import distance_transform_edt; ii = distance_transform_edt(~m, return_distances=False, return_indices=True); return out[ii[0], ii[1]], R_[ii[0], ii[1]], H_[ii[0], ii[1]]
 def save(h, S=2048, box=(.5, .3, 1., .8)):
     c, r, H = paint(h, S, box); d = f"{src.KIT}/partner"; os.makedirs(d, exist_ok=True); Image.fromarray((c * 255 + .5).astype(np.uint8)).save(f"{d}/skin-{h.who}.png"); Image.fromarray((r * 255).astype(np.uint8)).save(f"{d}/skin-{h.who}-r.png"); np.save(f"{d}/skin-{h.who}-h.npy", H); Image.fromarray((np.clip(H / .3 + .5, 0, 1) * 65535).astype(np.uint16)).save(f"{d}/skin-{h.who}-h.png"); return d

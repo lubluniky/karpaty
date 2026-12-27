@@ -29,7 +29,7 @@ def dec(v, f, n, prot=None, uv=None, fuv=None):
     if prot is not None:
         g = o.vertex_groups.new(name="p")
         for lv in range(1, 11): ix = np.where(np.round(prot * 10) == lv)[0]; g.add(ix.tolist(), lv / 10, "REPLACE") if len(ix) else None
-        m.vertex_group = "p"; m.invert_vertex_group = True; m.vertex_group_factor = 1.
+        m.vertex_group = "p"; m.invert_vertex_group = True; m.vertex_group_factor = .55
     bpy.context.view_layer.update(); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); e.calc_loop_triangles(); w = np.empty(len(e.vertices) * 3); e.vertices.foreach_get("co", w); w = w.reshape(-1, 3)[:, [0, 2, 1]] * [1, 1, -1]; q = np.empty(len(e.loop_triangles) * 3, np.int64); e.loop_triangles.foreach_get("vertices", q); u = None
     if uv is not None: lp = np.empty(len(q), np.int64); e.loop_triangles.foreach_get("loops", lp); a = np.empty(len(e.loops) * 2); e.uv_layers[0].data.foreach_get("uv", a); u = a.reshape(-1, 2)[lp].reshape(-1, 3, 2)
     bpy.data.objects.remove(o); return w, q.reshape(-1, 3), u
@@ -51,13 +51,13 @@ isarm = sum(h.W[b] for b in ARMS)
 Lb = lambda p: p[:, 1] - (eyeC[1] + (.043 if male else .050) + (p[:, 2] - eyeC[2]) * (.36 if male else .33)); face = np.array([(Lb(h.v[list(q)]).min() < .020) and (((h.v[list(q)] - c) @ ax).min() > .010 * K) and isarm[list(q)].max() < .3 for q in h.faces]); hv, hfq, hfu = h.v, [q for q, k in zip(h.faces, face) if k], [q for q, k in zip(h.fuv, face) if k]
 o = put("tmp.h", hv, hfq); l = o.data.uv_layers.new(name="u"); l.data.foreach_set("uv", np.array([h.uv[i] for q in hfu for i in q]).ravel()); m = o.modifiers.new("s", "SUBSURF"); m.levels = 2; m.uv_smooth = "NONE" if hasattr(m, "uv_smooth") else m.uv_smooth; bpy.context.view_layer.update(); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); HV = np.empty(len(e.vertices) * 3); e.vertices.foreach_get("co", HV); HV = HV.reshape(-1, 3)[:, [0, 2, 1]] * [1, 1, -1]; e.calc_loop_triangles(); HF = np.empty(len(e.loop_triangles) * 3, np.int64); e.loop_triangles.foreach_get("vertices", HF); HL = np.empty(len(HF), np.int64); e.loop_triangles.foreach_get("loops", HL); a = np.empty(len(e.loops) * 2); e.uv_layers[0].data.foreach_get("uv", a); HU = a.reshape(-1, 2)[HL].reshape(-1, 3, 2); HF = HF.reshape(-1, 3); bpy.data.objects.remove(o)
 mo = eyeC + [0, -.072 * K, .0]; g = lambda p, c, r: np.exp(-(((p - c) / r) ** 2).sum(1)); u = np.unique(np.concatenate([list(q) for q in hfq])); r = np.full(len(hv), -1); r[u] = np.arange(len(u)); vv = hv[u]; tf = np.array([(r[q[0]], r[q[i]], r[q[i + 1]]) for q in hfq for i in range(1, len(q) - 1)]); tu = np.array([(q[0], q[i], q[i + 1]) for q in hfu for i in range(1, len(q) - 1)])
-prot = np.clip(1.0 * (g(vv, h.eye["l"][0], (.026, .018, .03)) + g(vv, h.eye["r"][0], (.026, .018, .03))) + .85 * g(vv, mo + [0, 0, .02], (.036, .024, .06)) + .7 * g(vv, eyeC + [0, -.036 * K, .03], (.024, .028, .05)) + .30 * (vv[:, 2] > eyeC[2] - .06), 0, 1); lv, lf, lu = dec(vv, tf, 2750, prot, h.uv, tu)
+prot = np.clip(1.0 * (g(vv, h.eye["l"][0], (.026, .018, .03)) + g(vv, h.eye["r"][0], (.026, .018, .03))) + .85 * g(vv, mo + [0, 0, .02], (.036, .024, .06)) + .7 * g(vv, eyeC + [0, -.036 * K, .03], (.024, .028, .05)) + .30 * (vv[:, 2] > eyeC[2] - .06), 0, 1); lv, lf, lu = dec(vv, tf, 2700 if male else 2550, prot, h.uv, tu)
 W = near(lv, np.ones(len(h.v), bool), 4); parts.append(Part("head", lv, lf, dens=2.35, high="head", uv=lu, W=W, grp=2))
 # кисти
 for sd in "lr":
     hw = sum(h.W[f"{b}_{sd}"] for b in ("hand", "fingers", "grip", "thumb")); w0 = P[f"hand_{sd}"]; ud = w0 - P[f"forearm_{sd}"]; ud /= np.linalg.norm(ud); m = (hw > .5) | ((h.W[f"forearm_{sd}"] > .3) & ((h.v - w0) @ ud > -.040 * K)); q = [i for i, t in enumerate(h.faces) if m[list(t)].all()]; t = tris([h.faces[i] for i in q]); tu = tris([h.fuv[i] for i in q]); u = np.unique(t); r = np.full(len(h.v), -1); r[u] = np.arange(len(u)); lv, lf, lu = dec(h.v[u], r[t], 640, None, h.uv, tu); parts.append(Part("hand_" + sd, lv, lf, dens=1.35, high="hands", W=near(lv, m, 4), grp=1))
 # куртка: сетка по тяжёлой, загнутые края
-v, f = reduce(jk["v"].astype(F32), jk["f"], 2600, 7); j = cKDTree(jk["v"]).query(v, workers=8)[1]; k = jk["k"][j]; al = isarm; W1, W2 = near(v, al > .35), near(v, (al < .25) & (h.W["head"] < .2)); a = (jk["along"][j] > .0) & (np.isin(k, (1,)) | ((k == 6) & (v[:, 1] > 1.0 * K) | (np.abs(v[:, 0]) > .30 * K))); W = {b: np.where(a, W1[b], W2[b]) for b in h.W}; col = k == 2; tc = np.clip(((v - c) @ ax) / (.07 * K), 0, 1); 
+v, f = reduce(jk["v"].astype(F32), jk["f"], 2600 if male else 2450, 7); j = cKDTree(jk["v"]).query(v, workers=8)[1]; k = jk["k"][j]; al = isarm; W1, W2 = near(v, al > .35), near(v, (al < .25) & (h.W["head"] < .2)); a = (jk["along"][j] > .0) & (np.isin(k, (1,)) | ((k == 6) & (v[:, 1] > 1.0 * K) | (np.abs(v[:, 0]) > .30 * K))); W = {b: np.where(a, W1[b], W2[b]) for b in h.W}; col = k == 2; tc = np.clip(((v - c) @ ax) / (.07 * K), 0, 1); 
 for b in W: W[b] = np.where(col, 0, W[b])
 W["chest"] = np.where(col, 1 - .45 * tc, W["chest"]); W["neck"] = np.where(col, .45 * tc, W["neck"]); W = smooth(W, f, 7)
 for s_ in "lr": W[f"hips"] = W["hips"] + .45 * W[f"thigh_{s_}"]; W[f"thigh_{s_}"] = W[f"thigh_{s_}"] * .55
@@ -65,13 +65,13 @@ v, f = np.asarray(v, float), np.asarray(f); e = rim(f); iu = {s_: (P[f"hand_{s_}
 into = lambda p: -ax if (p - c) @ ax > .03 and abs(p[0]) < .13 else np.array([0, 1., 0]) if abs(p[0]) < .24 * K and p[1] < 1.0 * K else -iu["l" if p[0] > 0 else "r"]
 v2, lq = lip(v, f, np.ones(len(v), bool), into, .020, .010); parts.append(Part("jacket", v, f, "jacket", 1., high="jacket", W=W, grp=0)); W_ = {b: np.r_[a, a[e]] for b, a in W.items()}; u = np.unique(lq); r = np.full(len(v2), -1); r[u] = np.arange(len(u)); parts.append(Part("lining", v2[u], r[lq], "body", .55, W={b: a[u] for b, a in W_.items()}))
 q = load("hood"); v, f = reduce(q["v"].astype(F32), q["f"], 520, 6); one = np.ones(len(v)); parts.append(Part("hood", v, f, "jacket", .95, high="hood", W={"chest": .85 * one, "neck": .15 * one}, grp=1))
-q = load("jeans"); keep = q["v"][:, 1] < .955 * K; hv_, hf_ = take(q["v"], q["f"], keep); v, f = reduce(hv_.astype(F32), hf_, 1180, 6); W = smooth(near(v, (isarm < .05) & (h.v[:, 1] < 1.12 * K)), f, 5); parts.append(Part("jeans", v, f, "body", .82, high="jeans", W=W, grp=1))
-q = load("boots"); v, f = reduce(q["v"].astype(F32), q["f"], 840, 6); W = near(v, h.v[:, 1] < .3 * K); W = {b: (a if b.split("_")[0] in ("foot", "toe", "calf") else a * 0) for b, a in W.items()}; parts.append(Part("boots", v, f, "body", .72, high="boots", W=smooth(W, f, 2), grp=0))
+q = load("jeans"); keep = q["v"][:, 1] < .955 * K; hv_, hf_ = take(q["v"], q["f"], keep); v, f = reduce(hv_.astype(F32), hf_, 1180 if male else 1080, 6); W = smooth(near(v, (isarm < .05) & (h.v[:, 1] < 1.12 * K)), f, 5); parts.append(Part("jeans", v, f, "body", .82, high="jeans", W=W, grp=1))
+q = load("boots"); v, f = reduce(q["v"].astype(F32), q["f"], 840 if male else 800, 6); W = near(v, h.v[:, 1] < .3 * K); W = {b: (a if b.split("_")[0] in ("foot", "toe", "calf") else a * 0) for b, a in W.items()}; parts.append(Part("boots", v, f, "body", .72, high="boots", W=smooth(W, f, 2), grp=0))
 q = load("beanie"); v, f = reduce(q["v"].astype(F32), q["f"], 640, 6); parts.append(Part("beanie", v, f, "body", 1.15, high="beanie", W={"head": np.ones(len(v))}, grp=0))
-q = load("pack"); v, f = reduce(q["v"].astype(F32), q["f"], 980, 6); parts.append(Part("pack", v, f, "body", .92, high="pack", W={"pack": np.ones(len(v))}, grp=2)); packc = np.array([0, q["v"][:int(q["n0"][0])].mean(0)[1], q["v"][:int(q["n0"][0]), 2].max()])
+q = load("pack"); v, f = reduce(q["v"].astype(F32), q["f"], 980 if male else 940, 6); parts.append(Part("pack", v, f, "body", .92, high="pack", W={"pack": np.ones(len(v))}, grp=2)); packc = np.array([0, q["v"][:int(q["n0"][0])].mean(0)[1], q["v"][:int(q["n0"][0]), 2].max()])
 # глаза: полусфера с роговицей; ресницы MakeHuman; волосы
 for s_ in "lr":
-    C, R_ = h.eye[s_]; nr, na = 7, 14; V_, UV_ = [C + [0, 0, R_ + .0006]], [(0, 0)]
+    C, R_ = h.eye[s_]; nr, na = 6, 12; V_, UV_ = [C + [0, 0, R_ + .0006]], [(0, 0)]
     for i in range(1, nr + 1): th = np.radians(78) * (i / nr) ** 1.15; rr = R_ + .0006 * np.exp(-(np.degrees(th) / 19) ** 4); [V_.append(C + rr * np.array([np.sin(th) * np.cos(p), np.sin(th) * np.sin(p), np.cos(th)])) or UV_.append((np.degrees(th) * np.cos(p), np.degrees(th) * np.sin(p))) for p in 2 * np.pi * np.arange(na) / na]
     F_ = [(0, 1 + i, 1 + (i + 1) % na) for i in range(na)] + [t for r_ in range(nr - 1) for i in range(na) for t in ((1 + r_ * na + i, 1 + (r_ + 1) * na + i, 1 + (r_ + 1) * na + (i + 1) % na), (1 + r_ * na + i, 1 + (r_ + 1) * na + (i + 1) % na, 1 + r_ * na + (i + 1) % na))]; p = Part("eye_" + s_, V_, F_, uv=np.array(UV_), W={f"eye_{s_}": np.ones(len(V_))}); p.fix = "eye"; parts.append(p)
 lvv, lff, lT, lFT, _ = human.mhclo(h, "mh/eyelashes/eyelashes02/eyelashes02.mhclo"); lt, ltu = tris(lff), tris(lFT); up = np.array([lvv[t][:, 1].mean() > h.eye["l" if lvv[t][0, 0] > 0 else "r"][0][1] - .004 for t in lt]); lt, ltu = lt[up], ltu[up]; ku = np.unique(np.stack([lt.ravel(), ltu.ravel()], 1), axis=0); ix = {tuple(a): i for i, a in enumerate(ku)}; F_ = np.array([[ix[(a, b)] for a, b in zip(t, q)] for t, q in zip(lt, ltu)]); V_ = lvv[ku[:, 0]]; m = h.v[:, 2] > eyeC[2] - .02; p = Part("lash", V_, F_, uv=lT[ku[:, 1]], W=near(V_, m & (h.v[:, 1] > eyeC[1] - .003), 2)); p.fix = "lash"; parts.append(p)
@@ -84,12 +84,13 @@ def pack(d):
     A = xatlas.Atlas(); ps = [p for p in parts if not hasattr(p, "fix")]
     for p in ps:
         if p.uv is None: A.add_mesh((p.v * p.dens).astype(F32), p.f.astype(np.uint32), normals(p.v.astype(F32), p.f))
-    c_, o_ = xatlas.ChartOptions(), xatlas.PackOptions(); c_.max_cost = 4.; c_.normal_deviation_weight = 1.; o_.texels_per_unit = d; o_.padding = 3; o_.create_image = False; A.generate(c_, o_); B = xatlas.Atlas(); out = []; i = 0
+    c_, o_ = xatlas.ChartOptions(), xatlas.PackOptions(); c_.max_cost = 4.; c_.normal_deviation_weight = 1.; o_.texels_per_unit = d; o_.padding = 3; o_.create_image = False; A.generate(c_, o_); B = xatlas.Atlas(); out = []; i = 0; keepv = []
     for p in ps:
-        if p.uv is None: m, ix, uv = A[i]; i += 1; uv = uv * [A.width, A.height]; out.append((p, m, ix, uv)); B.add_uv_mesh(uv.astype(F32), ix.astype(np.uint32))
+        if p.uv is None: m, ix, uv = A[i]; i += 1; uv = uv * [A.width, A.height]; out.append((p, m, ix, uv)); keepv.append((uv.astype(F32), ix.astype(np.uint32))); B.add_uv_mesh(*keepv[-1])
         else:
-            t = p.v[p.f]; q = p.uv; w3 = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum(); w2 = np.abs(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])).sum(); s_ = (w3 / w2) ** .5 * p.dens * d; key = np.concatenate([p.f.reshape(-1, 1), np.round(q.reshape(-1, 2) * 1e5)], 1); uq, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); uv = q.reshape(-1, 2)[first] * s_; out.append((p, p.f.ravel()[first], inv.reshape(-1, 3), uv)); B.add_uv_mesh(uv.astype(F32), inv.reshape(-1, 3).astype(np.uint32))
-    for k, (w, h_) in FIX.items(): B.add_uv_mesh(np.array([(0, 0), (w, 0), (w, h_), (0, h_)], F32), np.array([(0, 1, 2), (0, 2, 3)], np.uint32))
+            t = p.v[p.f]; q = p.uv; w3 = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum(); w2 = np.abs(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])).sum(); s_ = (w3 / w2) ** .5 * p.dens * d; key = np.concatenate([p.f.reshape(-1, 1), np.round(q.reshape(-1, 2) * 1e5)], 1); uq, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); uv = q.reshape(-1, 2)[first] * s_; p.mu = q.reshape(-1, 2)[first]; out.append((p, p.f.ravel()[first], inv.reshape(-1, 3), uv)); keepv.append((uv.astype(F32), inv.reshape(-1, 3).astype(np.uint32))); B.add_uv_mesh(*keepv[-1])
+    sq = {k: (np.array([(0, 0), (w, 0), (w, h_), (0, h_)], F32), np.array([(0, 1, 2), (0, 2, 3)], np.uint32)) for k, (w, h_) in FIX.items()}      # держим живыми: xatlas сравнивает адреса и одинаковые считает одной сеткой
+    for v_, i_ in sq.values(): B.add_uv_mesh(v_, i_)
     o2 = xatlas.PackOptions(); o2.padding = 3; o2.resolution = S; o2.texels_per_unit = 1.; o2.bilinear = True; o2.rotate_charts = True; o2.create_image = False; B.generate(xatlas.ChartOptions(), o2); return A, B, out
 lo, hi, best = 500., 1700., None
 for _ in range(9):
@@ -98,12 +99,12 @@ for _ in range(9):
     else: hi = d
     if best and hi / lo < 1.03: break
 d, B, out = best; print(f"атлас {S}: {d / 1000:.2f} пикс/мм на куртке, занято {B.utilization * 100:.0f}%", B.width, B.height)
-Vs, Ns, Us, Fs, Pid, WW, o = [], [], [], [], [], [], 0; names = h.rig.names + ["pack"]
-def add(p, idx, ff, uv, n=None):
-    global o
+Vs, Ns, Us, Fs, Pid, WW, o = [], [], [], [], [], [], 0; MU = []; names = h.rig.names + ["pack"]
+def add(p, idx, ff, uv, n=None, mu=None):
+    global o; MU.append(np.zeros((len(idx), 2)) - 1 if mu is None else mu)
     n = normals(p.v.astype(F32), p.f)[idx] if n is None else n; Vs.append(p.v[idx]); Ns.append(n); Us.append(uv / S); Fs.append(ff + o); Pid.append(np.full(len(ff), parts.index(p))); J_, w_ = glb.top4({b: np.asarray(a, float)[idx] for b, a in p.W.items() if b in names}, names); k4 = 4 - J_.shape[1]; WW.append((np.pad(J_, ((0, 0), (0, k4))), np.pad(w_, ((0, 0), (0, k4)))) if k4 > 0 else (J_, w_)); p.rng = (o, o + len(idx)); o += len(idx)
 box = {}
-for i, (p, m, ix, uv0) in enumerate(out): m2, ix2, uv = B[i]; add(p, np.asarray(m)[m2], np.asarray(ix2).astype(np.int64), uv * [B.width, B.height])
+for i, (p, m, ix, uv0) in enumerate(out): m2, ix2, uv = B[i]; add(p, np.asarray(m)[m2], np.asarray(ix2).astype(np.int64), uv * [B.width, B.height], mu=p.mu[m2] if p.uv is not None else None)
 for i, k in enumerate(FIX): m2, ix2, uv = B[len(out) + i]; q = uv * [B.width, B.height]; c0 = np.array([q[list(m2).index(j)] for j in range(4)]); box[k] = c0
 def inbox(k, uv): c0 = box[k]; e = 1.5; a, b = c0[1] - c0[0], c0[3] - c0[0]; la, lb = np.linalg.norm(a), np.linalg.norm(b); uu = np.clip(uv[:, 0], 0, 1) * (1 - 2 * e / la) + e / la; vv_ = np.clip(uv[:, 1], 0, 1) * (1 - 2 * e / lb) + e / lb; return c0[0] + uu[:, None] * a + vv_[:, None] * b
 for p in parts:
@@ -125,4 +126,4 @@ for gr in range(3):
     for n in {p.high for p in ps}: hobj[n].select_set(True)
     lo_.select_set(True); bpy.context.view_layer.objects.active = lo_; mm = np.isin(pid, ids); cage = .012 if gr else .016; s.render.bake.cage_extrusion = cage; s.render.bake.max_ray_distance = cage * 2.6
     s.cycles.samples = 1; bpy.ops.object.bake(type="EMIT"); q = grab(); ok = (q.sum(1) > .5) & mm; hit |= ok; q = q - 3; Pb[ok] = np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1)[ok]; s.cycles.samples = 4; bpy.ops.object.bake(type="NORMAL"); q = grab() * 2 - 1; q = np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1); L_ = np.linalg.norm(q, axis=1); ok2 = ok & (L_ > .3); Nb[ok2] = (q / np.maximum(L_, 1e-6)[:, None])[ok2]; s.cycles.samples = 48; bpy.ops.object.bake(type="AO"); q = grab()[:, 0]; Ab[ok] = q[ok]; bpy.data.objects.remove(lo_); bl.log("запечена группа", gr, "попали", f"{ok[mm].mean() * 100:.1f}%" if mm.any() else "")
-np.savez(f"{D}/{WHO}-bake.npz", V=V_, N=N_, U=U_, F=F_, PID=PID, J=J_, W=W_, Pb=Pb, Nb=Nb, Ab=Ab, hit=hit, names=np.array([p.name for p in parts]), mats=np.array([p.mat for p in parts]), bones=np.array(names), packc=packc, d=d, S=S, HV=HV, HF=HF, HU=HU, **{"box_" + k: a for k, a in box.items()}); bl.log("сетка и запечка сохранены")
+np.savez(f"{D}/{WHO}-bake.npz", V=V_, N=N_, U=U_, F=F_, PID=PID, J=J_, W=W_, Pb=Pb, Nb=Nb, Ab=Ab, hit=hit, MU=np.concatenate(MU), names=np.array([p.name for p in parts]), mats=np.array([p.mat for p in parts]), bones=np.array(names), packc=packc, d=d, S=S, **{"box_" + k: a for k, a in box.items()}); bl.log("сетка и запечка сохранены")

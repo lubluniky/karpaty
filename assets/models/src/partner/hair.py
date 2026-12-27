@@ -33,7 +33,7 @@ def cards(h):
         o += 3 * (seg + 1)
     if who == "f":
         for sg in (-1, 1):
-            for lay, (cnt, off, wd) in enumerate(((8, .004, .044), (6, .011, .038), (4, .018, .024))):
+            for lay, (cnt, off, wd) in enumerate(((8, .004, .044), (6, .011, .038), (2, .018, .026))):
                 for i in range(cnt): a = 52 + (180 - 52) * (i + .5 * (lay % 2) + rs.uniform(-.2, .2)) / cnt; ln = rs.uniform(.30, .37) * K * (1 - .12 * lay) * (.86 if a > 140 else 1); strand(sg * a, ln, wd * rs.uniform(.85, 1.15), off, 7, rs.randint(0, 3) if lay < 2 else 3, side=sg * .05 * (a < 100))
             for a, ln, wd in ((40, .20, .012), (47, .26, .016), (33, .11, .009)): strand(sg * (a + rs.uniform(-3, 3)), ln * rs.uniform(.85, 1.1), wd, .006, 5, 3, out=.25, side=sg * .25)
     else:
