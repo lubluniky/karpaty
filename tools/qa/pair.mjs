@@ -19,6 +19,7 @@
 // --ear: записать звук обеих страниц, как его слышит игрок, в out/pair/<имя>-звук-0.wav и журнал .tsv: время, что прозвучало, громкость, метры. Разбор: python3 assets/audio/src/ear.py.
 // Есть watch<глава>.js — раз в секунду игры он сверяет картинку с сервером, а в конце полного прохода говорит, чего так и не проверил.
 // --hands --parts dir --only go_on: только конец главы и страница итогов: первый жмёт «Лишитися», второй «Вийти до квитка»; --swap наоборот, --leave выходят оба. Потом вышедшие садятся обратно.
+// --both: на каждом такте сверить, видят ли обе страницы одних и тех же чужих и там же (both.js).
 // Код 1: глава не пройдена, застряли, ошибка в консоли, хост или сеть вышли за потолки GAME.md.
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -32,7 +33,7 @@ import { watcher } from './alive.mjs';
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const cap = Number(flag('cap', '1500')), stall = Number(flag('stall', '240')), seeds = flag('seed', '7').split(','), out = flag('out', 'out/pair'), parts = flag('parts'), only = flag('only')?.split(','), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(out, { recursive: true });
-const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), short = Number(flag('short', '0')), density = flag('density', '1'), quality = flag('q') ?? (hands || (idle && !args.includes('--ear')) ? 'high' : 'low'), film = (flag('film') ?? '').split(',').filter(Boolean).map((q) => q.split('-').map(Number)), frames = Number(flag('frames', '0'));
+const both = args.includes('--both'), hands = args.includes('--hands'), idle = Number(flag('idle', '0')), short = Number(flag('short', '0')), density = flag('density', '1'), quality = flag('q') ?? (hands || (idle && !args.includes('--ear')) ? 'high' : 'low'), film = (flag('film') ?? '').split(',').filter(Boolean).map((q) => q.split('-').map(Number)), frames = Number(flag('frames', '0'));
 const free = () => new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); });
 
 // Сервер тот же, подменён только источник тактов: ticker.go.txt (имя с .txt, чтобы Go не принял его за пакет).
@@ -102,6 +103,7 @@ const ready = (n) => { const f = `data/chapters/ch${n}.json`; return existsSync(
 /** Перед снимком двадцать живых кадров: дальний огонь (art/beacon.ts) ждёт ответа карты и разгорается не сразу, за два кадра его не видно. */
 const wake = (p) => p.evaluate(async () => { globalThis.pace.blind(false); globalThis.karpatyStep(2); for (let k = 0; k < 20; k++) { globalThis.karpaty.engine.frame(0); await new Promise((f) => setTimeout(f, 8)); } });
 async function play(name, from, stopAfter, seed) {
+  const seenBy = { ticks: 0, foes: 0, bad: new Map(), kinds: new Map(), far: 0, near: 0, max: 0 };
   const say = (t) => console.log(`[${name}] ${t}`), bad = [], dir = mkdtempSync(join(tmp, 'g-')), save = join(dir, 'save.json'), [port, beat] = await Promise.all([free(), free()]); if (from) copyFileSync(from, save);
   const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', seed, '-personal', args.includes('--plain') ? '' : personal, ...(from ? [] : ['-new', '-chapter', String(START)])], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FILM_TICK: String(beat), GOTRACEBACK: 'all' } }), held = throttle(), born = Date.now(); let log = ''; host.stdout.on('data', (b) => (log += b)); host.stderr.on('data', (b) => (log += b));
   const cpu = () => { try { const f = readFileSync(`/proc/${host.pid}/stat`, 'utf8').split(') ')[1].split(' '); return (Number(f[11]) + Number(f[12])) / 100; } catch { return 0; } };
@@ -117,6 +119,7 @@ async function play(name, from, stopAfter, seed) {
     for (const [i, p] of two.entries()) { const who = i ? 'палец' : 'клавиши'; p.on('console', (m) => { if (/^(картинка сломалась|сеть:)|context lost/i.test(m.text())) say(`${sec} с, ${who}: ${m.text().slice(0, 300)}`); }); p.on('framenavigated', (q) => { if (q === p.mainFrame()) say(`${sec} с, ${who}: страница открыта заново`); }); p.on('crash', () => say(`${sec} с, ${who}: вкладка упала`)); }
     for (const p of two) { p.said = []; p.on('console', (m) => { if (m.text().includes(MARK)) p.said.push(m.text()); }); }
     if (front) await enter(two, name, say, bad);
+    if (both) for (const p of two) await p.addScriptTag({ content: readFileSync(new URL('./both.js', import.meta.url), 'utf8') });
     await Promise.all(two.map(async (p, i) => { await p.evaluate((n) => { globalThis.night = n; }, Number(seed)); await p.addScriptTag({ content: brain }); if (watch) await p.addScriptTag({ content: watch }); await p.evaluate(async ([first, meek, hands, idle]) => { globalThis.pace.blind(true); if (idle) return; await globalThis.startBrain(first, meek, hands); }, [i === 0, i === 1 && args.includes('--meek'), hands ? (i ? 'touch' : 'keys') : '', idle]); }));
     const gaze = []; const t0 = Date.now(); let home = 0, home0 = 0, step1 = '', c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null, looks = []; const pokes = (flag('poke') ?? '').split(';').filter(Boolean).map((q) => { const i = q.indexOf(':'); return [Number(q.slice(0, i)), q.slice(i + 1)]; }); const told = [new Set(), new Set()], diary = [], proved = [new Set(), new Set()], must = watch ? await two[0].evaluate(() => globalThis.watchMust) : []; let act5 = '', dawn5 = 0;
     for (let n = 1; sec < cap; n++) {
@@ -127,6 +130,7 @@ async function play(name, from, stopAfter, seed) {
           throw new Error(`сервер не делает такт на ${n}-м такте (${life} с жизни, ${why ? `зов: ${why}, ` : ''}хост ${alive ? 'жив' : `умер ${host.exitCode} ${host.signalCode ?? ''}`}, придержек ${hold}); связь: ${links.join(' / ')}; стеки ${f}`);
         } }
       const r = await Promise.all(two.map((p, i) => (gone[i] ? [x, y][i] : p.evaluate((f) => globalThis.pace.step(f), full))));
+      if (both) await pairSees(two, n / 20, say, seenBy, gone);
       if (film.some(([a, z]) => n / 20 >= a && n / 20 < z)) { const v = await Promise.all(two.map((p) => p.evaluate(look))); gaze.push([(n / 20).toFixed(2), v[0][0], v[0][1], v[1][1]].join('\t')); if (frames && n % frames === 0) await shots(`кадр-${(n / 20).toFixed(2)}`); }
       if (!full) continue;
       [x, y] = r; sec = n / 20; if (sec === 1) { c0 = cpu(); b0 = x.bytes + y.bytes; }
@@ -185,6 +189,7 @@ async function play(name, from, stopAfter, seed) {
     if (load > 3) bad.push(`хост ${load.toFixed(1)} % ядра, потолок 3 % (на Air проверить отдельно)`); if (mb > 60) bad.push(`хост ${mb.toFixed(0)} МБ, потолок 60`); if (kb > 30) bad.push(`сеть ${kb.toFixed(1)} КБ/с, потолок 30`);
     if (args.includes('--meek') && !parts) { const d = end[0].downs + end[1].downs, u = (end[0].ups ?? 0) + (end[1].ups ?? 0); if (!d) bad.push('никто не упал: подъём не проверен'); else if (!u) bad.push(`упали ${d} раз, никого не подняли`); }
     if (watch) { for (const [i, set] of proved.entries()) { say(`${i ? 'палец' : 'клавиши'}: сторож проверил ${[...set].join(', ')}`); if (!from && !parts && done) for (const m of must) if (!set.has(m)) bad.push(`${i ? 'палец' : 'клавиши'}: сторож не увидел «${m}»`); } }
+    if (both) say(`сверка двоих: тактов ${seenBy.ticks}, пар «чужой на такте» ${seenBy.foes}, у самых глаз ${seenBy.near}, самое большое расхождение ${seenBy.max.toFixed(2)} м; ${[...seenBy.bad].map(([k, o]) => `${k} ×${o.n}`).join('; ') || 'расхождений нет'}; сферы: ${[...seenBy.kinds].map(([k, n]) => `${k} ×${n}`).sort().join(', ')}`);
     if (hands && !parts && done && chapter === 1) for (const m of MUST) if (!eyed.has(m)) bad.push(`не проверено, видно ли ${m}`);
     if (hands) for (const [i, e] of end.entries()) { say(`${i ? 'палец' : 'клавиши'}: нажато ${JSON.stringify(e.pressed)}; мимо кнопок ${JSON.stringify(e.cheats)}; кнопка не появилась ${e.missed.length}; напарник успел раньше ${JSON.stringify(e.late ?? [])}`); const seenMiss = {}; for (const m of e.missed) { const k = m.replace(/с [\d.]+ м.*?\), /, '').replace(/; .*/, ''); (seenMiss[k] ??= [0, m])[0]++; } for (const k in seenMiss) bad.push(`${i ? 'палец' : 'клавиши'}: ${seenMiss[k][1]} (раз: ${seenMiss[k][0]})`); }
     for (const [i, p] of two.entries()) { const kept = await p.evaluate((m) => JSON.stringify({ ...localStorage, ...sessionStorage }).includes(m), MARK).catch(() => false); if (kept) bad.push(`${i ? 'палец' : 'клавиши'}: слова личного файла остались в памяти браузера`); if (p.said?.length) bad.push(`${i ? 'палец' : 'клавиши'}: слова личного файла в консоли`); if (hands && START === 5) say(`${i ? 'палец' : 'клавиши'}: акты ${JSON.stringify(end[i].acts5)}, письмо закрывал ${end[i].read ?? 0}, снимки листал ${end[i].pics ?? 0}`); }
@@ -203,6 +208,13 @@ const look = () => {
   return [+z.net.state.train.v.toFixed(2), +(was.angleTo(c) * 57.2958).toFixed(2)];
 };
 /** Порог: доля экрана, которую вещь под кнопкой занимает самое меньшее. 0,0002 — это 200 точек на айпаде, квадрат 14×14: мельче человек вещь не найдёт. */
+/** --both: один такт, две страницы. Чужой есть у одного и нет у другого, не нарисован, отсечён или стоит у двоих в разных местах. */
+async function pairSees(two, t, say, S, gone) {
+  if (gone[0] || gone[1]) return; const [a, b] = await Promise.all(two.map((p) => p.evaluate(() => globalThis.both()))); if (a.link !== 'open' || b.link !== 'open') return; S.ticks++;
+  const note = (k, q) => { const o = S.bad.get(k) ?? { n: 0, at: [] }; o.n++; if (o.at.length < 6) { o.at.push(t); say(`${t} с СВЕРКА ${k}: ${q}`); } S.bad.set(k, o); }, B = new Map(b.list.map((q) => [q.id, q]));
+  for (const q of a.list) { const w = B.get(q.id); if (!w) { note('есть только у первого', JSON.stringify(q)); continue; } B.delete(q.id); S.foes++; for (const [i, r] of [q, w].entries()) { if (r.w) note(`${i ? 'второй' : 'первый'}: ${r.w.replace(/[\d.]+/g, 'N')}`, JSON.stringify(r)); if (r.d < 0.29 && r.in) S.near++; for (const k of r.k ?? []) S.kinds.set(k, (S.kinds.get(k) ?? 0) + 1); } if (q.x !== undefined && w.x !== undefined) { const d = Math.hypot(q.x - w.x, q.z - w.z, q.y - w.y); S.max = Math.max(S.max, d); if (d > 0.85) { S.far++; note('стоит в разных местах', `${d.toFixed(2)} м ${JSON.stringify([q, w])}`); } } }
+  for (const q of B.values()) note('есть только у второго', JSON.stringify(q));
+}
 const SEEN = 0.0002;
 /** Вещи главы 1, которые человек ищет глазами. Радио, рычаги, тормоз и окна — часть модели поезда, их отдельно не спрятать. */
 const MUST = ['ticket_left', 'ticket_right', 'axe', 'nails', 'saw', 'fallen_tree'];
