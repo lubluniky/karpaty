@@ -37,7 +37,7 @@ const basis = (o: Mesh | Group, x: Vector3, y: Vector3, z: Vector3, at: Vector3,
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 /** Руки в осях камеры: справа топор, слева фонарь за ручку. lens — где у фонаря стекло. */
 export async function hands(): Promise<{ root: Group; right: Group; left: Group; lens: Vector3 }> {
-  const [axe, lamp, skin, cloth] = await Promise.all([thing('axe', { env: 1.2 }), thing('lantern', { env: 1 }), scan('fabric_leather_02', { scale: 9, tri: true, color: '#8a7763', normal: 0.9, rough: 0.95, env: 0.5 }), scan('rough_linen', { scale: 5.5, tri: true, color: '#4a525c', normal: 1.8, rough: 1.15, env: 0.12 })]);
+  const [axe, lamp, skin, cloth] = await Promise.all([thing('axe', { env: 1.2 }), thing('lantern', { env: 1 }), scan('fabric_leather_02', { scale: 9, tri: true, color: '#8a7763', normal: 1.5, rough: 1.9, env: 0.08 }), scan('rough_linen', { scale: 5.5, tri: true, color: '#4a525c', normal: 1.8, rough: 1.15, env: 0.12 })]);
   const G = glove(), S = sleeve(), root = new Group(), right = new Group(), left = new Group();
   const arm = (g: Group, thumb: Vector3, wrist: Vector3, elbow: Vector3, at: Vector3, mirror: boolean) => {
     // большой палец у перчатки смотрит в −x, запястье в +z

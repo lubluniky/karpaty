@@ -90,7 +90,7 @@ Object.assign(air.look, { mist: num('mist', 0.16), beam: num('beam', 0.0013), ha
 Object.assign(post.look, { grain: num('grain', 0.55), vignette: num('vig', 0.5), glow: num('bloom', 0.5) });
 for (const s of [createTerrain(d), createTrack(d), createFlora(d), weather, sky]) engine.add(s);
 weather.set(Weather.fog, num('power', 1), 0); weather.want.cover = weather.now.cover = num('cover', 0.35);
-{ const [mx, mz] = ray(num('moonat', name === 'back' ? 30 : -21)); sky.setMoon(Math.atan2(mx, mz), num('moonup', 0.5)); }
+{ const [mx, mz] = ray(num('moonat', name === 'back' ? 30 : -25)); sky.setMoon(Math.atan2(mx, mz), num('moonup', 0.5)); }
 camera.fov = num('fov', 70); camera.near = 0.08; camera.updateProjectionMatrix();
 const [lx, lz] = ray(0), turn = Math.atan2(-lx, -lz);
 engine.add({ update(_dt, e) {
