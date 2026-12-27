@@ -22,7 +22,7 @@ export class Dawn {
   constructor(private readonly engine: Engine, private readonly roll: Rolling) {
     this.sun = new Lamp(engine, 'spot'); Object.assign(this.sun, { sun: true, color: 0xffb878, key: 3, soft: 0.35, range: 260, angle: Math.atan(WIDE / FAR) });
   }
-  world(w: World | null, air: Air | null): void { this.air = air; this.sky = w?.sky ?? null; this.now = -1; this.shown = -2; this.warm = 0; this.sky?.setDawn(YAW); }
+  world(w: World | null, air: Air | null): void { this.air = air; this.sky = w?.sky ?? null; this.now = -1; this.shown = -2; this.warm = 0; }
 
   /** goal — число с сервера. Идёт к нему ровно; далеко или впервые — встаёт сразу. */
   update(dt: number, goal: number, hero: Hero): void {
@@ -41,6 +41,7 @@ export class Dawn {
     if (this.air && l.intensity > 0) this.air.look.sun[0] = 0.0025 * Math.min(1, on * POWER * FAR ** 1.5 / l.intensity);
   }
   private show(jump: boolean): void {
+    if (this.now >= 0 && this.shown < 0) this.sky?.setDawn(YAW); // в других главах сторону зари задаёт файл места
     this.shown = this.now; const e = this.engine, k = this.now / 100; this.sky?.rise(this.now < 0 ? null : k);
     if (this.now < 0) { e.night = 1; this.roll.dryness(0, false); return; }
     e.night = 1 - 0.95 * ss(0, 0.9, k); setMood(e, 'terminus', 1); setMood(e, 'dawn', k);

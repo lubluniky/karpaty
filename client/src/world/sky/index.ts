@@ -120,6 +120,7 @@ export function createSky(): Sky {
     setDawn(yaw) { at.x = Math.sin(yaw); at.y = 0; at.z = Math.cos(yaw); },
     setMoon(yaw, h) { moon.x = Math.sin(yaw) * Math.cos(h); moon.y = Math.sin(h); moon.z = Math.cos(yaw) * Math.cos(h); },
     rise(k) {
+      if (k === null && up === null) return; // рассвета и не было: цвет луны мог задать файл места
       if (up === null && k !== null) { night.x = moon.x; night.y = moon.y; night.z = moon.z; } else if (up !== null && k === null) { moon.x = night.x; moon.y = night.y; moon.z = night.z; }
       up = k; const sun = sky.uSun.value, c = fogU.uFogSun.value;
       if (k === null) { sun.w = 0; sky.uDisc.value = 1; c.setScalar(0); sky.uMoonColor.value.copy(cold); return; }
