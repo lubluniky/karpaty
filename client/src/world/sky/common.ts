@@ -94,8 +94,8 @@ export const sky = {
   /** куда уплыл туман, м */
   uDrift: { value: new Vector2() },
   uMoonColor: { value: new Color('#c4d2de') },
-  uDawnLow: { value: new Color('#ffc98f') },
-  uDawnHigh: { value: new Color('#c9603f') },
+  uDawnLow: { value: new Color('#ffdcae') },
+  uDawnHigh: { value: new Color('#a9705a') },
   uZenithNight: { value: new Color('#07090c') },
   uZenithDusk: { value: new Color('#39454f') },
   /** силы: дождь, снег, метель, туман у земли */
