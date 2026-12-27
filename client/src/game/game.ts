@@ -46,7 +46,7 @@ export class Game implements System {
   private sky = -1; private readonly breath: Breath; private hatch = 1; private told = false;
   private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
-  private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
+  private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; /** где сходятся взгляд и луч, метры */ private meet = 4; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
@@ -197,7 +197,9 @@ export class Game implements System {
   private light(dt: number, on: boolean, item: string | null): void {
     const t = this.torch, q = ITEMS.flashlight, e = this.eyes, l = this.headlight, k = 1 - Math.exp(-dt * 14);
     this.beam.lerp(e.dir, k).normalize(); this.v.set(-Math.cos(this.hero.wyaw), 0, Math.sin(this.hero.wyaw)); t.pos.copy(e.pos).addScaledVector(this.v, 0.2); t.pos.y -= 0.16; t.pos.addScaledVector(e.dir, 0.2); // линза впереди кисти
-    t.dir.copy(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? (this.hero.frame === 1 ? 3 : 11) : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
+    // Линза правее и ниже глаз: в упор луч шёл мимо, в плечо. К чужому, что стоит спереди ближе четырёх метров, пятно сводится под прицел; того, кто за спиной, луч не выдаёт.
+    let near = 4; for (const v of this.beings.list) if (v.kind === Kind.monster && v.d2 < near * near && (v.x - e.pos.x) * e.dir.x + (v.z - e.pos.z) * e.dir.z > 0.3) near = Math.sqrt(v.d2);
+    this.meet += (near - this.meet) * ease(10, dt); const m = Math.max(0.8, this.meet); t.dir.copy(e.pos).sub(t.pos).multiplyScalar((1 - smooth(2, 4, m)) / m).add(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? (this.hero.frame === 1 ? 3 : 11) : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
     this.q.engine.clear += ((this.hero.frame === 1 && !this.hero.roof ? 1 : 0) - this.q.engine.clear) * ease(2.5, dt);
     // В кабине тень важнее от прожектора: он держит весь кадр.
     l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.flags & 2 ? 620 + 280 * this.q.engine.clear : 0; l.angle = 0.4 - 0.04 * this.q.engine.clear; l.update(dt, 8);
