@@ -1,0 +1,71 @@
+{
+ "set": "ground",
+ "scene": "старт",
+ "owner": "земля",
+ "maps": {
+  "color": {
+   "size": 1024,
+   "layers": 7,
+   "srgb": true,
+   "ch": "r g b h",
+   "code": "xuastc 6x6",
+   "disk": 3355484,
+   "gpu": 4384016,
+   "raw": 39146912
+  },
+  "normal": {
+   "size": 1024,
+   "layers": 7,
+   "srgb": false,
+   "ch": "nx -ny 0 1",
+   "code": "xuastc 6x6",
+   "disk": 3358056,
+   "gpu": 4384016,
+   "raw": 39146912
+  }
+ },
+ "layers": [
+  {
+   "name": "moss",
+   "src": "ph:forrest_ground_01",
+   "author": "Rob Tuytel",
+   "url": "https://polyhaven.com/a/forrest_ground_01"
+  },
+  {
+   "name": "needles",
+   "src": "ph:forest_leaves_04",
+   "author": "Rob Tuytel",
+   "url": "https://polyhaven.com/a/forest_leaves_04"
+  },
+  {
+   "name": "mud",
+   "src": "ph:forrest_sand_01",
+   "author": "Rob Tuytel",
+   "url": "https://polyhaven.com/a/forrest_sand_01"
+  },
+  {
+   "name": "gravel",
+   "src": "ph:gray_rocks",
+   "author": "Dimitrios Savva",
+   "url": "https://polyhaven.com/a/gray_rocks"
+  },
+  {
+   "name": "wood",
+   "src": "ph:rough_wood",
+   "author": "Rob Tuytel",
+   "url": "https://polyhaven.com/a/rough_wood"
+  },
+  {
+   "name": "rust",
+   "src": "ph:rust_coarse_01",
+   "author": "Dimitrios Savva, Rico Cilliers",
+   "url": "https://polyhaven.com/a/rust_coarse_01"
+  },
+  {
+   "name": "cliff",
+   "src": "ph:cliff_side",
+   "author": "James Ray Cock, Jenelle van Heerden, Dario Barresi",
+   "url": "https://polyhaven.com/a/cliff_side"
+  }
+ ]
+}
