@@ -11,6 +11,11 @@
 <!-- текстуры: пишет tools/tex/pack.mjs --docs -->
 | Файл | Источник | Автор | Лицензия |
 | --- | --- | --- | --- |
+| textures/flora/*, слой bark | https://polyhaven.com/a/pine_bark | Poly Haven | CC0 |
+| textures/flora/*, слой rock | https://polyhaven.com/a/mossy_rock | Poly Haven | CC0 |
+| textures/flora/*, слой moss | https://polyhaven.com/a/moss_01 | Poly Haven | CC0 |
+| textures/flora/*, слой bough | https://polyhaven.com/a/fir_tree_01 | Poly Haven | CC0 |
+| textures/flora/*, слой under | https://polyhaven.com/a/fern_02 | Poly Haven | CC0 |
 | textures/ground/*, слой moss | https://polyhaven.com/a/forrest_ground_01 | Rob Tuytel | CC0 |
 | textures/ground/*, слой needles | https://polyhaven.com/a/forest_leaves_04 | Rob Tuytel | CC0 |
 | textures/ground/*, слой mud | https://polyhaven.com/a/forrest_sand_01 | Rob Tuytel | CC0 |
@@ -19,6 +24,8 @@
 | textures/ground/*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
 | textures/ground/*, слой cliff | https://polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
 <!-- /текстуры -->
+
+Остальное, дописывать в конец:
 
 Остальное, дописывать в конец:
 
@@ -208,3 +215,4 @@
 | [426783](https://freesound.org/s/426783/) | Oven Open_Close.wav | cMilan | CC0 |
 | [431980](https://freesound.org/s/431980/) | Ghost sigh2.wav | DissingCreeps | CC0 |
 | [433599](https://freesound.org/s/433599/) | Typewriter Button SLIDE 1B.wav | mincedbeats | CC0 |
+

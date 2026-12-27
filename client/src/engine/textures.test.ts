@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { astcFormat, pickTarget, workerMain } from './textures.ts';
-import { formatSize, LIMIT_MB } from './vram.ts';
+import { formatSize, LIMIT_MB, trackMemory } from './vram.ts';
 
 const dir = new URL('../../../assets/textures/', import.meta.url).pathname;
 interface MapInfo { size: number; layers: number; disk: number; gpu: number }
@@ -42,4 +42,15 @@ test('распаковщик: тот самый код воркера отдаё
       }
     }
   } finally { delete g.BASIS; delete g.postMessage; delete g.onmessage; }
+});
+
+test('счёт видеопамяти: мипы от видеокарты, кубы, буферы, удаление, потеря контекста', () => {
+  let tex: object | null = null, rb: object | null = null, lost = () => {}; const none = () => {}, E = { TEXTURE_2D: 1, TEXTURE_2D_ARRAY: 2, TEXTURE_3D: 3, TEXTURE_CUBE_MAP: 4, TEXTURE_BINDING_2D: 11, TEXTURE_BINDING_CUBE_MAP: 14, TEXTURE_CUBE_MAP_POSITIVE_X: 20, TEXTURE_CUBE_MAP_NEGATIVE_Z: 25, RENDERBUFFER_BINDING: 30 };
+  const gl: Record<string, any> = { ...E, drawingBufferWidth: 0, drawingBufferHeight: 0, canvas: { addEventListener: (_: string, f: () => void) => { lost = f; } }, getParameter: (p: number) => (p === 30 ? rb : tex) }; // eslint-disable-line
+  for (const f of ['texStorage2D', 'texStorage3D', 'texImage2D', 'texImage3D', 'compressedTexImage2D', 'compressedTexImage3D', 'generateMipmap', 'deleteTexture', 'renderbufferStorage', 'renderbufferStorageMultisample', 'deleteRenderbuffer', 'framebufferTexture2D', 'framebufferTextureLayer', 'bufferData', 'deleteBuffer']) gl[f] = none;
+  const m = trackMemory({ getContext: () => gl, properties: { get: () => ({}) } } as never), kb = () => Math.round(m.mb * 1024), RGBA8 = 0x8058, a = {}, b = {}, c = {};
+  tex = a; gl.texImage2D(1, 0, RGBA8, 512, 512, 0, 0, 0, null); assert.equal(kb(), 1024); gl.generateMipmap(1); assert.equal(kb(), 1365); gl.generateMipmap(1); assert.equal(kb(), 1365);
+  tex = b; for (let f = 20; f < 26; f++) gl.texImage2D(f, 0, RGBA8, 256, 256, 0, 0, 0, null); assert.equal(kb(), 1365 + 1536); gl.generateMipmap(4); assert.equal(kb(), 1365 + 2048);
+  tex = c; gl.texStorage2D(1, 10, RGBA8, 512, 512); assert.equal(kb(), 2731 + 2048); gl.generateMipmap(1); assert.equal(kb(), 2731 + 2048); // место под мипы уже посчитано
+  gl.deleteTexture(c); gl.deleteTexture(b); rb = {}; gl.renderbufferStorageMultisample(0, 4, RGBA8, 256, 256); assert.equal(kb(), 1365 + 1024); lost(); assert.equal(kb(), 0);
 });

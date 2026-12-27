@@ -9,10 +9,11 @@ import type { Engine, Quality, System } from '../../engine/types.ts';
 import { heightAt, tileAt, EDGE, TILE, type WorldData } from '../data.ts';
 import { shootFar } from './far.ts';
 import { createNeedles } from './needles.ts';
-import { bindAtlas, common, farMaterial, FADE, NEVER, plantDepth, plantMaterial, STRIDE } from './material.ts';
+import { common, farMaterial, FADE, NEVER, plantDepth, plantMaterial, STRIDE } from './material.ts';
 import { Mesh3, sharing } from './mesh.ts';
 import * as P from './plants.ts';
 import { rng, smooth, tileNoise } from './rand.ts';
+import { textures } from '../../engine/textures.ts';
 import { loadAtlas } from './textures.ts';
 
 export interface Flora extends System {
@@ -204,11 +205,12 @@ export function createFlora(d: WorldData): Flora {
     stats.cells = cells; for (const q of lists) q.flush();
   }
 
-  const restore = () => { if (engine && trees.length) picture = shootFar(engine.renderer, trees, picture); };
+  /** Контекст вернулся: сперва атлас приезжает заново, потом с него снимается дальний лес. */
+  const restore = async () => { const r = engine?.renderer; if (!r || !trees.length) return; await textures(r).idle(); if (engine) picture = shootFar(r, trees, picture); };
   return {
     stats,
     async init(e) {
-      engine = e; bindAtlas(await loadAtlas()); build(e); if (trees.length) picture = shootFar(e.renderer, trees, picture);
+      engine = e; await loadAtlas(e.renderer, common.uAlb, common.uNrm); build(e); if (trees.length) picture = shootFar(e.renderer, trees, picture);
       e.renderer.domElement.addEventListener('webglcontextrestored', restore); level(e.quality); this.update(0, e);
     },
     update(dt, e) {
