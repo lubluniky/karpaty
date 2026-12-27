@@ -66,7 +66,7 @@ def onsets(x, gap=.12, rise=9):
     return out
 
 
-def hits(ids, n, sec, pre=.008, gap=.12, rise=9, a=0, b=1e9, tail=.35):
+def hits(ids, n, sec, pre=.008, gap=.12, rise=9, a=0, b=1e9, tail=.35, body=0):
     """n самых чистых ударов из записей: громких, с тихим местом перед ними и без соседа внутри."""
     C = []
     for i in ids:
@@ -92,6 +92,9 @@ def hits(ids, n, sec, pre=.008, gap=.12, rise=9, a=0, b=1e9, tail=.35):
             if len(y) < .05 * SR:
                 continue
             top = level(y).max()
+            # одинокий камешек — не шаг: у шага есть тело
+            if body and (level(y)[:60] > top - 22).sum() * .005 < body:
+                continue
             floor = level(x[max(0, s - int(.05 * SR)):s + 1200]).min()
             C.append((min(top - floor, 40) + 14 * min(d / sec, 1), y, top, i))
     C.sort(key=lambda q: -q[0])
@@ -134,6 +137,21 @@ def loopify(x, sec, x_fade=1.2, flat=1.5):
     t = np.linspace(0, np.pi / 2, k)
     y[:k] = y[:k] * np.sin(t) + y[n:n + k] * np.cos(t)
     return y[:n]
+
+
+def untone(x, over=1.8, lo=300):
+    """Убрать ровный свист и гудение из петли: линии спектра, торчащие над соседями, прижать к их уровню."""
+    from scipy.ndimage import median_filter
+    X = np.fft.rfft(x)
+    m = np.abs(X)
+    k = int(120 * len(x) / SR) | 1
+    top = median_filter(m, k) * over
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    # ширина линии: соседние полосы сравниваем сглаженно, иначе шум станет ровным
+    w = max(3, int(4 * len(x) / SR)) | 1
+    s = np.convolve(m, np.ones(w) / w, 'same')
+    g = np.where((s > top) & (f > lo), top / (s + 1e-12), 1)
+    return np.fft.irfft(X * g, len(x))
 
 
 def clean(x, dep=14, q=.12):

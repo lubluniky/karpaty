@@ -1,20 +1,19 @@
 """check.py ПАПКА: пики, постоянная составляющая, громкость, швы петель, длины. Код возврата 1, если что-то не так."""
 import json, sys
 import numpy as np, soundfile as sf
-from build import SR, loud
+from build import QUICK, SR, loud
 from reg import SOUNDS
 O = sys.argv[1]
 B = json.load(open(f'{O}/bank.json'))
-F = {k: sf.read(f"{O}/wav/{k}.wav")[0] for k in B['files']}
+F = {k: sf.read(f"{O}/wav/{f['url'][:-4]}.wav")[0] for k, f in B['files'].items()}
 bad = []
-# удары и щелчки: звук обязан попасть в кадр касания
-QUICK = ('step.', 'light.', 'window.', 'wood.', 'glass.', 'axe.wood', 'axe.body', 'hand.', 'build.', 'metal.bang', 'train.joint', 'radio.click', 'fire.door', 'forest.knock', 'roof.palm', 'body.', 'trap.', 'nail.')
 print(f"{'звук':16} {'шт':>2} {'сек':>5} {'пик':>5} {'LUFS':>6} {'цель':>5} {'шов':>4}")
 from scipy.signal import resample_poly
 for id, c in B['sounds'].items():
-    x, R = F[c['f']], B['files'][c['f']]['rate']
+    R = B['files'][c['f']]['rate']
     P, U, L, seam = [], [], [], 0
-    for a, d in c.get('v') or [(c['loop'][0], c['loop'][1] - c['loop'][0])]:
+    for i, (a, d) in enumerate(c.get('v') or [(c['loop'][0], c['loop'][1] - c['loop'][0])]):
+        x = F[f'{id}.{i}' if c.get('rare') else c['f']]
         y = x[round(a * R):round((a + d) * R)] * c['g']
         P.append(20 * np.log10(np.abs(y).max() + 1e-9)); L.append(d)
         U.append(loud(resample_poly(y, SR, R), 'loop' in c))

@@ -34,8 +34,8 @@ def host(q, big):
         for i in p.loop_indices: l[i].uv = at[c]
 def install():
     uv0, bake0 = bl.uv1, bl.bake
-    def uv1(obs, S, pad=2, density=None):
-        HID.clear(); bpy.context.view_layer.update(); HID.extend((o, q) for o in obs for q in [split(o)] if q); uv0(obs, S, pad, density); st = [o for o in obs if o.name.startswith("static")]
+    def uv1(obs, S, pad=2, density=None, eyes=None, occ=None):         # невидимое уже выбросил cull(), второй раз набору искать нечего
+        HID.clear(); bpy.context.view_layer.update(); HID.extend((o, q) for o in obs for q in [split(o)] if q); uv0(obs, S, pad, density, eyes=None); st = [o for o in obs if o.name.startswith("static")]
         for o, q in HID: host(q, st if o in st else [o]); q.hide_render = True
         bl.log("мелочь без своей карты:", sum(len(q.data.polygons) for _, q in HID), "треугольников")
     def bake(obs, *a, **k):

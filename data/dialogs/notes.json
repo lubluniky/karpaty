@@ -40,6 +40,20 @@
    "chapter": 5,
    "point": "search5",
    "key": "note.ch1.search"
+  },
+  {
+   "id": "booth_log",
+   "chapter": 4,
+   "point": "guard_book",
+   "key": "note.ch4.booth",
+   "title": "note.ch4.booth.title"
+  },
+  {
+   "id": "guard3",
+   "chapter": 3,
+   "point": "guard_log",
+   "key": "note.ch3.guard",
+   "title": "note.ch3.guard.title"
   }
  ],
  "looks": [
@@ -148,6 +162,18 @@
    "keys": [
     "look.ch5.edges"
    ]
+  },
+  {
+   "at": "guard_keys",
+   "keys": [
+    "look.ch3.keys"
+   ]
+  },
+  {
+   "at": "mirror",
+   "keys": [
+    "look.ch3.mirror"
+   ]
   }
  ],
  "finds": {
@@ -171,6 +197,12 @@
    "point": "place5",
    "key": "place.ch5",
    "personal": "ch5"
+  },
+  {
+   "chapter": 3,
+   "point": "place3",
+   "key": "place.ch3",
+   "personal": "ch3"
   }
  ]
 }

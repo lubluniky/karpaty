@@ -76,6 +76,8 @@
 | `assets/textures/k1/Metal053C_*.webp` | https://ambientcg.com/view?id=Metal053C | ambientCG | CC0 |
 | `assets/fonts/sofia.woff2` | Google Fonts, Sofia Sans Condensed, урезан `client/src/ui/bake/font.sh` | Lettersoup | OFL 1.1, `assets/fonts/sofia-OFL.txt` |
 | `assets/fonts/ptmono.woff2` | Google Fonts, PT Mono, урезан | ParaType | OFL 1.1, `assets/fonts/ptmono-OFL.txt` |
+| `assets/models/hands*` (кисть и предплечье) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`; ткань: Poly Haven [rough_linen](https://polyhaven.com/a/rough_linen), [knitted_fleece](https://polyhaven.com/a/knitted_fleece), [caban](https://polyhaven.com/a/caban) | Blender Studio, Poly Haven | CC0 |
+| `assets/models/faceless-lantern*` | тело: данные [MPFB2 v2.0.18](https://github.com/makehumancommunity/mpfb2) и MakeHuman system assets; фонарь: Poly Haven [Lantern_01](https://polyhaven.com/a/Lantern_01); ткань и кожа: [caban](https://polyhaven.com/a/caban), [brown_leather](https://polyhaven.com/a/brown_leather) | MakeHuman Community, Poly Haven | CC0 |
 | `world/ground-moss.webp` | polyhaven.com/a/forrest_ground_01 | Rob Tuytel | CC0 |
 | `world/ground-needles.webp` | polyhaven.com/a/forest_leaves_04 | Rob Tuytel | CC0 |
 | `world/ground-mud.webp` | polyhaven.com/a/forrest_sand_01 | Rob Tuytel | CC0 |
@@ -93,6 +95,42 @@
 | `models/forest/axe*` | polyhaven.com/a/wooden_axe | Ulan Cabanilla | CC0 |
 | `models/forest/lantern*` (краска перекрашена) | polyhaven.com/a/vintage_flashlight | Omar M. El-Safy | CC0 |
 | `assets/textures/k1/wool_boucle*.webp` | https://polyhaven.com/a/wool_boucle | Poly Haven | CC0 |
+| assets/textures/surf-train-*.ktx2, слой veneer | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой floor | [wood_floor_worn](https://polyhaven.com/a/wood_floor_worn) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой siding | [wood_peeling_paint_weathered](https://polyhaven.com/a/wood_peeling_paint_weathered) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой leather | [brown_leather](https://polyhaven.com/a/brown_leather) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой boiler | [Metal046B](https://ambientcg.com/a/Metal046B) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой paint | [green_metal_rust](https://polyhaven.com/a/green_metal_rust) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой rust | [rust_coarse_01](https://polyhaven.com/a/rust_coarse_01) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой iron | [Metal021](https://ambientcg.com/a/Metal021) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой brass | [Metal007](https://ambientcg.com/a/Metal007) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой cloth | [rough_linen](https://polyhaven.com/a/rough_linen) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой enamel | [painted_plaster_wall](https://polyhaven.com/a/painted_plaster_wall) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой coal | [Rock035](https://ambientcg.com/a/Rock035) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой bark | [pine_bark](https://polyhaven.com/a/pine_bark) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой log | [rough_wood](https://polyhaven.com/a/rough_wood) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой bakelite | [Plastic010](https://ambientcg.com/a/Plastic010) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-train-*.ktx2, слой steel | [Metal012](https://ambientcg.com/a/Metal012) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-world-*.ktx2, слой gravel | [gray_rocks](https://polyhaven.com/a/gray_rocks) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-world-*.ktx2, слой sleeper | [weathered_brown_planks](https://polyhaven.com/a/weathered_brown_planks) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-world-*.ktx2, слой rust | [rust_coarse_01](https://polyhaven.com/a/rust_coarse_01) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-world-*.ktx2, слой iron | [Metal021](https://ambientcg.com/a/Metal021) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-world-*.ktx2, слой brick | [worn_brick_wall](https://polyhaven.com/a/worn_brick_wall) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-world-*.ktx2, слой concrete | [concrete_wall_006](https://polyhaven.com/a/concrete_wall_006) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-world-*.ktx2, слой slate | [asbestos_sheet](https://polyhaven.com/a/asbestos_sheet) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-world-*.ktx2, слой moss | [mossy_rock](https://polyhaven.com/a/mossy_rock) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-world-*.ktx2, слой peeled | [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-world-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой tunnel | [rock_wall_08](https://polyhaven.com/a/rock_wall_08) | Amal Kumar | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой soot | [medieval_red_brick](https://polyhaven.com/a/medieval_red_brick) | Rob Tuytel | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой rock | [rock_face_03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой ice (камень) | [rock_face_03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой ice (лёд) | [Ice003](https://ambientcg.com/a/Ice003) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой snow | [Snow006](https://ambientcg.com/a/Snow006) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой packed | [snow_01](https://polyhaven.com/a/snow_01) | Rob Tuytel | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой tile | [floor_tiles_06](https://polyhaven.com/a/floor_tiles_06) | Rob Tuytel | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой stucco | [PaintedPlaster010](https://ambientcg.com/a/PaintedPlaster010) | ambientCG (Lennart Demes) | CC0 1.0 |
 | `textures/cabin/veneer_*` | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
 | `textures/cabin/iron_*` | [Metal021](https://ambientcg.com/a/Metal021) | ambientCG (Lennart Demes) | CC0 1.0 |
 | `textures/cabin/cloth_*` | [rough_linen](https://polyhaven.com/a/rough_linen) | Poly Haven | CC0 1.0 |
@@ -103,11 +141,11 @@
 | assets/models/props/lantern.glb | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, перепечено, состарено | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/radio.glb | [vintage_radio_transceiver](https://polyhaven.com/a/vintage_radio_transceiver), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
 | assets/models/props/shovel.glb | [rusted_spade_01](https://polyhaven.com/a/rusted_spade_01), упрощено, перепечено, состарено | Blemonade (Poly Haven) | CC0 1.0 |
-| assets/models/props/suitcase*.glb | [vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), упрощено, перепечено, состарено | Maximilian Schuster (Poly Haven) | CC0 1.0 |
+| assets/models/props/suitcase*.glb, sheet-case-*.ktx2 | [vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), упрощено, перепечено, состарено | Maximilian Schuster (Poly Haven) | CC0 1.0 |
 | assets/models/props/thermos.glb | [modified_thermos](https://polyhaven.com/a/modified_thermos), упрощено, перепечено, состарено | Alex Weber (Poly Haven) | CC0 1.0 |
 | assets/models/props/oil_lamp.glb | [vintage_oil_lamp](https://polyhaven.com/a/vintage_oil_lamp), упрощено, перепечено, состарено | Monsta3D (Poly Haven) | CC0 1.0 |
-| assets/models/props/crate.glb | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
-| assets/models/props/crate-1.glb | [old_military_crate](https://polyhaven.com/a/old_military_crate), упрощено, перепечено, состарено | Jack Mavar (Poly Haven) | CC0 1.0 |
+| assets/models/props/crate.glb, sheet-crate-*.ktx2 | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
+| assets/models/props/crate-1.glb, sheet-crate-*.ktx2 | [old_military_crate](https://polyhaven.com/a/old_military_crate), упрощено, перепечено, состарено | Jack Mavar (Poly Haven) | CC0 1.0 |
 | assets/models/props/toolbox.glb | [metal_toolbox](https://polyhaven.com/a/metal_toolbox), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
 | assets/models/props/hammer.glb | [cross_pein_hammer](https://polyhaven.com/a/cross_pein_hammer), упрощено, перепечено, состарено | Tics (Poly Haven) | CC0 1.0 |
 | assets/models/props/wrench.glb | [adjustable_wrench](https://polyhaven.com/a/adjustable_wrench), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
@@ -115,25 +153,42 @@
 | assets/models/props/bucket.glb | [wooden_bucket_01](https://polyhaven.com/a/wooden_bucket_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
 | assets/models/props/crowbar.glb | [crowbar_01](https://polyhaven.com/a/crowbar_01), упрощено, перепечено, состарено | Alexander Otterbeck (Poly Haven) | CC0 1.0 |
 | assets/models/props/jerrycan.glb | [metal_jerrycan_green](https://polyhaven.com/a/metal_jerrycan_green), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
+| assets/models/kontroler.glb, strilochnyk.glb: тела, обувь, форма фуражки, кожа | [MakeHuman / MPFB2](https://static.makehumancommunity.org/mpfb.html) и системный набор MakeHuman, перешито, вытянуто, перепечено | MakeHuman Community | CC0 1.0 |
+| assets/models/kontroler.glb, strilochnyk.glb: сукно, перчатки, кожа сумки | [caban](https://polyhaven.com/a/caban), [rough_linen](https://polyhaven.com/a/rough_linen), [brown_leather](https://polyhaven.com/a/brown_leather), запечено в карты | Poly Haven | CC0 1.0 |
+| assets/models/strilochnyk.glb: фонарь | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, красное стекло | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
-| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun | своя лепка, поверхности из слоёв surf-train выше | montage | своё, сканы CC0 1.0 |
+| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun, signboard, searchlight, curtain, guard_log, guard_keys, sheet-wood | своя лепка, поверхности из слоёв surf-train выше; цифры на guard_keys набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходит только картинка | montage | своё, сканы CC0 1.0 |
 
 ## Звук
 
-Куски этих записей с freesound.org (набор FSD50K) смешаны в `audio/*.m4a`. Какой звук из чего собран — `audio/src/{foley,real,forest,people}.py`.
+Куски этих записей с freesound.org (набор FSD50K) смешаны в `audio/*.m4a`. Какой звук из чего собран — `audio/src/{foley,real,forest,people,ctl,empty,pass4,music}.py`.
 Голоса `audio/voice/*.m4a` — синтез ElevenLabs v4, это не чужая запись.
 
 | Freesound | Название | Автор | Лицензия |
 | [9922](https://freesound.org/s/9922/) | steam_locomotive_close.aif | Heigh-hoo | CC0 |
 | [39473](https://freesound.org/s/39473/) | 0129_Walking on Metal 1.wav | hello_flowers | CC0 |
+| [54269](https://freesound.org/s/54269/) | gate_1.wav | jaava73 | CC0 |
 | [69509](https://freesound.org/s/69509/) | ruin wind.wav | Zixem | CC0 |
 | [71778](https://freesound.org/s/71778/) | Steam Whistle.mp3 | Bidone | CC0 |
 | [72718](https://freesound.org/s/72718/) | Tawny Owl (echoed).wav | nigelcoop | CC0 |
 | [79253](https://freesound.org/s/79253/) | Wind in Stanford Trees.wav | RoofDog | CC0 |
+| [82414](https://freesound.org/s/82414/) | Filling water in metalbox.wav | Vampirella17 | CC0 |
 | [82802](https://freesound.org/s/82802/) | stick snap.wav | payattention | CC0 |
+| [83116](https://freesound.org/s/83116/) | Manthey-A2.WAV | Meg | CC0 |
+| [83118](https://freesound.org/s/83118/) | Manthey-A4.WAV | Meg | CC0 |
+| [83122](https://freesound.org/s/83122/) | Manthey-C3.WAV | Meg | CC0 |
+| [83124](https://freesound.org/s/83124/) | Manthey-C5.WAV | Meg | CC0 |
+| [83127](https://freesound.org/s/83127/) | Manthey-D#2.WAV | Meg | CC0 |
+| [83129](https://freesound.org/s/83129/) | Manthey-D#4.WAV | Meg | CC0 |
+| [83131](https://freesound.org/s/83131/) | Manthey-F#1.WAV | Meg | CC0 |
+| [83132](https://freesound.org/s/83132/) | Manthey-F#2.WAV | Meg | CC0 |
+| [83133](https://freesound.org/s/83133/) | Manthey-F#3.WAV | Meg | CC0 |
 | [83507](https://freesound.org/s/83507/) | Metal door in MU 1.WAV | bsumusictech | CC0 |
 | [91114](https://freesound.org/s/91114/) | fire_crackling_oven.WAV | Fasolt | CC0 |
+| [94133](https://freesound.org/s/94133/) | SqueakyClick1.wav | BMacZero | CC0 |
+| [113173](https://freesound.org/s/113173/) | wind_howling_01.wav | Fasolt | CC0 |
 | [119914](https://freesound.org/s/119914/) | Footsteps on Wooden Floor.aif | ftpalad | CC0 |
+| [147589](https://freesound.org/s/147589/) | chain drop | satanicupsman | CC0 |
 | [166315](https://freesound.org/s/166315/) | Water_drop_3.wav | Adam_N | CC0 |
 | [166316](https://freesound.org/s/166316/) | Water_drop_2.wav | Adam_N | CC0 |
 | [166317](https://freesound.org/s/166317/) | Water_drop_1.wav | Adam_N | CC0 |
@@ -141,6 +196,7 @@
 | [166320](https://freesound.org/s/166320/) | Water_drop_6.wav | Adam_N | CC0 |
 | [166321](https://freesound.org/s/166321/) | Water_drop_5.wav | Adam_N | CC0 |
 | [166325](https://freesound.org/s/166325/) | Water_drop_9.wav | Adam_N | CC0 |
+| [171510](https://freesound.org/s/171510/) | Rollercoaster ratchet.wav | esperar | CC0 |
 | [177045](https://freesound.org/s/177045/) | Log Split | Veridiansunrise | CC0 |
 | [182359](https://freesound.org/s/182359/) | MrM_Gas_Steam_Escape.wav | mrmccormack | CC0 |
 | [187136](https://freesound.org/s/187136/) | BodyFall.wav | 000600 | CC0 |
@@ -154,6 +210,7 @@
 | [249158](https://freesound.org/s/249158/) | SplittingWood.wav | MHockett | CC0 |
 | [250653](https://freesound.org/s/250653/) | wind.wav | pieltain | CC0 |
 | [259697](https://freesound.org/s/259697/) | footsteps over dry leaves .WAV | jesusXXX | CC0 |
+| [262635](https://freesound.org/s/262635/) | Ice Crack 1 | j_p_higgins | CC0 |
 | [267499](https://freesound.org/s/267499/) | Footsteps_On_Rough_Gravel.wav | purplewalrus23 | CC0 |
 | [317832](https://freesound.org/s/317832/) | Flames.wav | PapercutterJohn | CC0 |
 | [318077](https://freesound.org/s/318077/) | Whimper_Gasp_1_Male | Drkvixn91 | CC0 |
@@ -166,10 +223,13 @@
 | [321139](https://freesound.org/s/321139/) | Breaking glass | jsbarrett | CC0 |
 | [328525](https://freesound.org/s/328525/) | Fork scraping metal 3 | humanoide7000 | CC0 |
 | [332661](https://freesound.org/s/332661/) | big thud.wav | Reitanna | CC0 |
+| [334683](https://freesound.org/s/334683/) | Metal Shed Door Close 1 | Yoyodaman234 | CC0 |
 | [336392](https://freesound.org/s/336392/) | door knocking light pounding.wav | ghaelen | CC0 |
+| [336888](https://freesound.org/s/336888/) | Gate-Heavy-OpenClose-WAV.wav | Omnisis | CC0 |
 | [338372](https://freesound.org/s/338372/) | Rain in the woods | Trollarch2 | CC0 |
 | [340490](https://freesound.org/s/340490/) | Metal_Jar_Banging.wav | mickyman5000 | CC0 |
 | [341068](https://freesound.org/s/341068/) | bottle clink | Sevin7 | CC0 |
+| [342546](https://freesound.org/s/342546/) | Ice cracking | timbreknight | CC0 |
 | [344403](https://freesound.org/s/344403/) | Knife Swish 1.wav | jawbutch | CC0 |
 | [346173](https://freesound.org/s/346173/) | Glass Break 001.wav | VSokorelos | CC0 |
 | [346692](https://freesound.org/s/346692/) | Body fall_04.wav | Adam_N | CC0 |
@@ -187,6 +247,8 @@
 | [371786](https://freesound.org/s/371786/) | G8_breaking window.mp3 | Iamgiorgio | CC0 |
 | [380133](https://freesound.org/s/380133/) | Typewriter - Very Old Typing Sounds.wav | yottasounds | CC0 |
 | [381656](https://freesound.org/s/381656/) | oblékání a svlékání bundy - dressing and undressing jackets.wav | 13FPanska_Prochazkova_Lucie | CC0 |
+| [384181](https://freesound.org/s/384181/) | Filling bucket with water | XiiiSamples | CC0 |
+| [386172](https://freesound.org/s/386172/) | Chain pulley 750kg - Pulled up 1 short | ldezem | CC0 |
 | [386196](https://freesound.org/s/386196/) | Leg vise - Clang | ldezem | CC0 |
 | [386205](https://freesound.org/s/386205/) | Ratchet - Stahlwille - Tighten 4 | ldezem | CC0 |
 | [386222](https://freesound.org/s/386222/) | Wood - Chopping 4 | ldezem | CC0 |
@@ -200,6 +262,8 @@
 | [395368](https://freesound.org/s/395368/) | Swish 5 | ihitokage | CC0 |
 | [395562](https://freesound.org/s/395562/) | Jogging in a forest.MP3 | SoundsForHim | CC0 |
 | [398396](https://freesound.org/s/398396/) | Knife scrape | Caitlin_100 | CC0 |
+| [399453](https://freesound.org/s/399453/) | cemeterygate3.aif | celadon_noise | CC0 |
+| [399622](https://freesound.org/s/399622/) | Sigh #4.MP3 | SoundsForHim | CC0 |
 | [405705](https://freesound.org/s/405705/) | found matress hit.wav | apinasaundi | CC0 |
 | [407394](https://freesound.org/s/407394/) | Steam Whistle.wav | mike_stranks | CC0 |
 | [411070](https://freesound.org/s/411070/) | Crumpling Leaves | Hjkloom11 | CC0 |
