@@ -1,57 +1,52 @@
 {
  "set": "surf-deep",
  "scene": "глава 3–5",
- "owner": "тоннель, перевал, станция",
+ "owner": "станция",
  "maps": {
   "color": {
    "size": 1024,
-   "layers": 8,
+   "layers": 3,
    "srgb": true,
    "ch": "r g b 1",
    "code": "xuastc 6x6",
-   "disk": 3771329,
-   "gpu": 5010304,
-   "raw": 44739328
+   "disk": 1450716,
+   "gpu": 1878864,
+   "raw": 16777248
   },
   "nrm": {
    "size": 512,
-   "layers": 8,
+   "layers": 3,
    "srgb": false,
    "ch": "nx ny rough metal",
    "code": "xuastc 5x5",
-   "disk": 1338869,
-   "gpu": 1821440,
-   "raw": 11184896
+   "disk": 479948,
+   "gpu": 683040,
+   "raw": 4194336
   }
  },
  "flat": true,
+ "slots": [
+  0,
+  -1,
+  -1,
+  -1,
+  -1,
+  -1,
+  1,
+  2
+ ],
  "layers": [
   "tunnel",
-  "soot",
-  "rock",
-  "ice",
-  "snow",
-  "packed",
   "tile",
   "stucco"
  ],
  "metres": [
   2.4,
-  2,
-  2.7,
-  2.7,
-  2,
-  2,
   1.6,
   2.2
  ],
  "source": [
   "ph:rock_wall_08",
-  "ph:medieval_red_brick",
-  "ph:rock_face_03",
-  "ph:rock_face_03",
-  "acg:Snow006",
-  "ph:snow_01",
   "ph:floor_tiles_06",
   "acg:PaintedPlaster010"
  ],
@@ -62,41 +57,6 @@
    "metres": 2.4,
    "author": "Amal Kumar",
    "url": "https://polyhaven.com/a/rock_wall_08"
-  },
-  {
-   "name": "soot",
-   "src": "ph:medieval_red_brick",
-   "metres": 2,
-   "author": "Rob Tuytel",
-   "url": "https://polyhaven.com/a/medieval_red_brick"
-  },
-  {
-   "name": "rock",
-   "src": "ph:rock_face_03",
-   "metres": 2.7,
-   "author": "Dario Barresi, Rico Cilliers",
-   "url": "https://polyhaven.com/a/rock_face_03"
-  },
-  {
-   "name": "ice",
-   "src": "ph:rock_face_03",
-   "metres": 2.7,
-   "author": "Dario Barresi, Rico Cilliers; ambientCG (Lennart Demes)",
-   "url": "https://polyhaven.com/a/rock_face_03, лёд https://ambientcg.com/a/Ice003"
-  },
-  {
-   "name": "snow",
-   "src": "acg:Snow006",
-   "metres": 2,
-   "author": "ambientCG (Lennart Demes)",
-   "url": "https://ambientcg.com/a/Snow006"
-  },
-  {
-   "name": "packed",
-   "src": "ph:snow_01",
-   "metres": 2,
-   "author": "Rob Tuytel",
-   "url": "https://polyhaven.com/a/snow_01"
   },
   {
    "name": "tile",

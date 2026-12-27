@@ -54,7 +54,7 @@ export const ch2: Design = {
     side_gate: { s: 185, d: 46, r: 1 }, back_lane: { s: 178, d: 34, r: 2 }, train_view: { s: 172, d: 22, r: 2 },
     ...Object.fromEntries([[100, -40], [118, -48], [136, -42], [160, -34], [184, -40], [96, 30], [110, 44], [134, 42], [146, 34], [168, 44]].map(([s, d], i) => [`spawn_passenger_${i + 1}`, { s: s!, d: d!, r: 3 }])),
   },
-  // Стены, полы и заборы приходят из assets/world/places/<id>.json (forge/depot), лицо домов посёлка — к пути.
+  // Стены, полы и заборы приходят из assets/world/places/<id>.json, лицо домов посёлка — к пути.
   places: [
     { id: 'lisova', s: 133, d: 0 }, { id: 'canteen', s: 159, d: 14 }, { id: 'shed', s: 186, d: 15 }, { id: 'booth', s: 195.5, d: 11.5 }, { id: 'yard', s: 189.5, d: 33 }, { id: 'sawmill', s: 173, d: 29 },
     { id: 'house1', s: 95, d: -24 }, { id: 'house2', s: 115, d: -40 }, { id: 'house3', s: 137, d: -23 }, { id: 'house4', s: 153, d: -42 }, { id: 'house5', s: 175, d: -26 }, { id: 'house6', s: 121, d: 30, yaw: Math.PI },

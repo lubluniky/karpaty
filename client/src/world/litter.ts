@@ -34,7 +34,7 @@ export function createLitter(d: WorldData, canopy: Canopy): System {
     const m = new Mesh(geo, material); m.frustumCulled = false; m.receiveShadow = true; m.visible = false; m.name = `litter-${k.make.name}`; root.add(m); return { geo, arr, buf, m, n: 0 };
   });
   const slots = Array.from({ length: RING * RING }, () => ({ x: NaN, z: NaN, y: 0, n: new Uint16Array(KINDS.length), data: KINDS.map((k) => new Float32Array(k.n * STRIDE)) }));
-  const frustum = new Frustum(), vp = new Matrix4(), ball = new Sphere(); let quality: Quality | null = null;
+  const frustum = new Frustum(), vp = new Matrix4(), ball = new Sphere(), one = new Sphere(new Vector3(), 0.45); let quality: Quality | null = null;
 
   /** Одно и то же место всегда выглядит одинаково. Координаты от угла клетки. */
   function sow(s: (typeof slots)[number], cx: number, cz: number, dense: number): void {
@@ -69,13 +69,14 @@ export function createLitter(d: WorldData, canopy: Canopy): System {
         const s = slots[((j % RING) + RING) % RING * RING + ((i % RING) + RING) % RING]!;
         // Не больше четырёх новых клеток за кадр: край в 12 м и так ещё не виден.
         if (s.x !== i || s.z !== j) { if (fresh >= 4 && s.x === s.x) continue; fresh++; sow(s, i, j, DENSE[quality]); }
-        ball.center.set((i + 0.5) * CELL - o.x, s.y, (j + 0.5) * CELL - o.z); ball.radius = 3.6; if (!frustum.intersectsSphere(ball)) continue;
+        ball.center.set((i + 0.5) * CELL - o.x, s.y, (j + 0.5) * CELL - o.z); ball.radius = 3.6; if (!frustum.intersectsSphere(ball)) continue; ball.radius = -3.6; const whole = frustum.intersectsSphere(ball); /* клетка в кадре целиком */
         const ax = i * CELL - bx, az = j * CELL - bz, dax = i * CELL - ex, daz = j * CELL - ez;
         for (let u = 0; u < lists.length; u++) {
           const l = lists[u]!, src = s.data[u]!, to = l.arr; let w = l.n * STRIDE;
           for (let k = 0, end = s.n[u]! * STRIDE; k < end; k += STRIDE) {
             // Дальше FAR шейдер сожмёт её в точку: на карту не отправляем.
             const dx = src[k]! + dax, dz = src[k + 2]! + daz; if (dx * dx + dz * dz >= FAR * FAR) continue;
+            if (!whole) { one.center.set(i * CELL + src[k]! - o.x, src[k + 1]!, j * CELL + src[k + 2]! - o.z); if (!frustum.intersectsSphere(one)) continue; }
             to[w] = src[k]! + ax; to[w + 1] = src[k + 1]!; to[w + 2] = src[k + 2]! + az; for (let v = 3; v < STRIDE; v++) to[w + v] = src[k + v]!;
             w += STRIDE;
           }

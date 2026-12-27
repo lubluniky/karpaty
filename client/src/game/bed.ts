@@ -23,6 +23,7 @@ export class Bed {
   private lies = false; private k = 0; private up = 0; private yaw = 0; private lx = 0; private lz = 0; private f = -1; private sx = 0; private sz = 0; private rx = 0; private rz = 0; private dy = 0;
   private readonly s: Spot = { x: 0, z: 0, across: -1 };
   /** Лежит или ещё поднимается. */ get on(): boolean { return this.lies || this.up > 0; }
+  /** Насколько стоит: 1 — на ногах, 0 — лежит. */ get stands(): number { return 1 - this.k; }
   reset(): void { this.lies = false; this.k = this.up = this.sx = this.sz = this.rx = this.rz = this.dy = 0; this.f = -1; }
   /** Место r уже стоит на точке существа. height — земля под ногами, null в вагоне. first — только что появился: укладывать не на глазах, а сразу. */
   place(r: Object3D, e: NetEntity, down: boolean, height: ((x: number, z: number) => number) | null, dt: number, first: boolean): void {

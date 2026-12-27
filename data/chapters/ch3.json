@@ -27,7 +27,8 @@
     {"id": "guard_table", "type": "guard_table", "point": "guard_log", "at": [0, 0, -0.3]},
     {"id": "guard3", "type": "guard_log", "point": "guard_log", "at": [0, 0.765, -0.25]},
     {"id": "guard_keys", "type": "guard_keys", "point": "guard_keys", "at": [0, 1.45, -0.66]},
-    {"id": "place3", "type": "place3", "point": "place3"} ],
+    {"id": "place3", "type": "place3", "point": "place3"},
+    {"id": "station3", "type": "station3", "point": "mirror", "at": [-10, 0, 0]} ],
   "saw": {"both": 14, "alone": 42},
   "loot": [
     {"item": "ticket_left", "keep": "leave", "frame": 2, "at": [-0.62, 1.6, 1.7], "hero": 0},

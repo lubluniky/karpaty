@@ -1,5 +1,5 @@
 """Половинки билетов в ячейках стены, снимки на доске и лист с двумя краями: python assets/models/src/cars/wall.py
-Комната (решётка, доска, пульт) — tools/places/office.py у montage-locoext. Ноль ticket_wall — точка wall5 на полу, +x вдоль пути (s), +z от стены к игроку. place5 — большой снимок посреди доски, ноль — его точка на полу, оси как у стены. Ноль edges5 — точка edges5 на полу, +z вдоль пути, +x — d.
+Комната (решётка, доска, пульт) — tools/places/office.py. Ноль ticket_wall — точка wall5 на полу, +x вдоль пути (s), +z от стены к игроку. place5 — большой снимок посреди доски, ноль — его точка на полу, оси как у стены. Ноль edges5 — точка edges5 на полу, +z вдоль пути, +x — d.
 Узлы: glass.tw_1 — старые половинки и снимки, lvl.02 — сорок ячеек игроков (glass.tw_2, показывать по одной: json fill, порядок в uv1.x), whole и broken — выбранная пара врозь и вместе."""
 import sys, os, json, math, subprocess, numpy as np, bpy
 sys.path[:0] = ["assets/models/src/props"]
