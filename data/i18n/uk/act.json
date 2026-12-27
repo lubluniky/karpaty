@@ -27,5 +27,9 @@
  "ui.loading.failed": "Колія обірвалась. Онови сторінку",
  "act.build": "Забити вікно",
  "act.saw": "Пиляти",
- "act.fill": "Скласти в ящик"
+ "act.fill": "Скласти в ящик",
+ "ui.radio.voice": "Віра",
+ "ui.radio.speaker": "Гучномовець",
+ "ui.radio.passenger": "…",
+ "ui.radio.": ""
 }
