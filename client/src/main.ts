@@ -16,7 +16,7 @@ const bench = import.meta.glob<{ startBench(b: typeof boot): void }>('./bench/in
 if (bench && q.has('bench')) void bench().then((b) => b.startBench(boot));
 else boot(document.getElementById('view') as HTMLCanvasElement, document.getElementById('ui')!, {
   auto: q.has('auto'), hero, name: q.get('name') ?? undefined, bot: q.has('bot'), plain: q.has('plain'),
-  fake: q.has('fake') ? { spot: (q.get('spot') as 'wagon' | null) ?? 'wagon', speed: num('speed'), s: num('s'), calm: q.has('calm'), passengers: num('n'), rain: q.has('rain') && q.get('rain') !== '0' } : undefined,
+  fake: q.has('fake') ? { spot: (q.get('spot') as 'wagon' | null) ?? 'wagon', speed: num('speed'), s: num('s'), calm: q.has('calm'), passengers: num('n'), rain: q.has('rain') && q.get('rain') !== '0', chapter: num('ch'), weather: num('weather') } : undefined,
 }).then((app) => {
   (globalThis as unknown as { karpaty: unknown }).karpaty = app;
   const back = setInterval(() => { if (app.game.placed) { clearInterval(back); returned(known); } }, 500);
