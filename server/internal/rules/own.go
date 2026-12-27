@@ -28,9 +28,10 @@ func (r *Rules) names(p *game.Player) {
 	}
 }
 
-// unfold: they found the place of this chapter.
-func (r *Rules) unfold(key, name string) {
-	v := map[string]any{"key": key, "personal": name}
+// unfold: one of them found the place of this chapter, both see it. By is who: that one closes the page by
+// walking away at once, the other may be on the move and gets some seconds.
+func (r *Rules) unfold(p *game.Player, key, name string) {
+	v := map[string]any{"key": key, "personal": name, "by": p.ID}
 	if o := r.Personal.Book().Places[name]; o.Text != "" || o.Photo != "" {
 		v["text"], v["photo"] = o.Text, r.Personal.Show(o.Photo)
 	}

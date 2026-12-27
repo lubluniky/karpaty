@@ -170,8 +170,15 @@ func (r *Rules) halves(up bool) {
 		switch {
 		case up && p.Self.Held != t && count(p.Self.Slots, t) > 0:
 			h.was, p.Self.Held = p.Self.Held, t
-		case !up && h.was != 0 && p.Self.Held == t && count(p.Self.Slots, h.was) > 0:
-			p.Self.Held, h.was = h.was, 0
+		case !up && r.ticket(p.Self.Held):
+			back := h.was // whoever took it with an empty hand gets the lamp: paper is not left before the eyes
+			if back == 0 || r.ticket(back) || count(p.Self.Slots, back) == 0 {
+				back = r.d.flashlight
+			}
+			if count(p.Self.Slots, back) == 0 {
+				back = 0
+			}
+			p.Self.Held, h.was = back, 0
 		default:
 			continue
 		}
@@ -282,6 +289,12 @@ func (r *Rules) pending(step string) bool {
 	return false
 }
 
+// onRoad: the step is to get somewhere, so its help is for a train that stands.
+func (r *Rules) onRoad(step string) bool {
+	q, s := r.current()
+	return q != nil && of(q, s) == step && q.Steps[s.Step].Do == "reach"
+}
+
 // stuck counts how long they get nowhere and has Vira say where to look, twice at most for a step.
 // Whoever cuts, carries, stokes or comes nearer to the place is about it and hears nothing.
 func (r *Rules) stuck(q *quest, s *questState) {
@@ -365,6 +378,29 @@ func (r *Rules) tip(st *step, s *questState) {
 			r.log(id, p)
 		}
 	}
+	r.idle(st, s)
+}
+
+// idle gives the one who does nothing something to do, to each their own and once.
+func (r *Rules) idle(st *step, s *questState) {
+	if len(st.Tip.Idle) == 0 || s.T < 10 || st.Do != "pressure" && r.g.Now-r.worked > 6 {
+		return
+	}
+	for _, p := range r.g.Players {
+		if !r.up(p) || r.g.Now-hero(p).did < 10 || r.g.Now-hero(p).told < 25 {
+			continue
+		}
+		for _, t := range st.Tip.Idle {
+			if i := r.ch.quest(t.While); r.s.Fired["idle:"+t.Say] || i >= 0 && (!r.s.Quests[i].On || r.s.Quests[i].Done) {
+				continue
+			}
+			r.s.Fired["idle:"+t.Say] = true
+			hero(p).told = r.g.Now
+			r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: t.Say})
+			r.log("idle:"+t.Say, p)
+			break
+		}
+	}
 }
 
 // turnOf: one of two did it. Both are told whose turn it is, for they may sit in two rooms.
@@ -401,7 +437,7 @@ func (r *Rules) turnOf(q *quest, s *questState) {
 }
 
 func (r *Rules) reminder(q *quest, s *questState) string {
-	if h := q.Steps[s.Step].Help; len(h) > 0 && strings.HasPrefix(h[0], "vira.") { // who asks hears where it is
+	if h := q.Steps[s.Step].Help; len(h) > 0 && !(q.Steps[s.Step].Do == "reach" && r.moving()) && strings.HasPrefix(h[0], "vira.") { // who asks hears where it is
 		return h[min(s.Told, len(h)-1)]
 	}
 	if k := q.Steps[s.Step].Say; k != "" {
@@ -537,6 +573,9 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 	case "event":
 		return yes(r.s.Fired["ev:"+st.What])
 	case "craft":
+		if it, err := r.d.item(st.Item); err == nil && r.have(it) > 0 { // got it some other way: nobody is sent to make it
+			return max(r.s.Crafted[st.Item], int(st.N))
+		}
 		return r.s.Crafted[st.Item]
 	case "build":
 		if st.build == r.d.shutter {

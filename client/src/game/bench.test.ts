@@ -6,11 +6,11 @@ import { bench, turned, winch } from './bench.ts';
 const read = (f: string) => JSON.parse(readFileSync(new URL(`../../../data/${f}`, import.meta.url), 'utf8')), recipes = read('recipes.json');
 const at = (bag: Record<string, number>, chapter = 2, mend = false) => bench({ count: (k) => bag[k] ?? 0, chapter, mend, nailgun: recipes.nailgun });
 
-test('верстак главы 1 тот же: доски, если есть дерево, и ничего без него', () => {
+test('верстак главы 1 тот же: доски, если есть дерево, и ничего без него или когда досок уже на щит', () => {
   // Всё, что можно носить, кроме обломка и полного набора на гвоздомёт.
   for (const item of Object.keys(read('items.json'))) if (item !== 'crank_broken') for (const chapter of [1, 2]) for (const n of [1, 99]) {
     if (item !== 'wood') assert.equal(at({ [item]: n }, chapter), 'none', item);
-    assert.equal(at({ [item]: n, wood: 3 }, chapter), 'plank', item);
+    assert.equal(at({ [item]: n, wood: 3 }, chapter), item === 'plank' && n > 1 ? 'none' : 'plank', item);
   }
   assert.equal(at({ iron: 3, gear: 9, wood: 1 }), 'plank'); assert.equal(at({ iron: 99, gear: 1, wood: 1 }), 'plank');
   assert.equal(at({ iron: 99, gear: 99, wood: 1 }, 1), 'plank', 'в главе 1 гвоздомёта нет, сколько железа ни носи'); assert.equal(at({ iron: 99, gear: 99 }, 1), 'none');

@@ -7,7 +7,7 @@ export interface Bag { /** Сколько такого в сумке. */ count(i
 export function bench(b: Bag): Bench {
   if (b.count('crank_broken') > 0 && (b.mend || b.count('wood') < 1)) return 'mend';
   if (b.chapter >= (b.nailgun.chapter ?? 1) && b.count('nailgun') < 1 && enough(b)) return 'nailgun';
-  return b.count('wood') > 0 ? 'plank' : 'none';
+  return b.count('wood') > 0 && b.count('plank') < 2 ? 'plank' : 'none'; // двух досок уже на щит
 }
 function enough(b: Bag): boolean { for (const k in b.nailgun.needs) if (b.count(k) < b.nailgun.needs[k]!) return false; return true; }
 

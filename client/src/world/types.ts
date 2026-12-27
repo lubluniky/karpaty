@@ -34,6 +34,8 @@ export interface World extends System {
   setObject(i: number, state: number, hp: number): void;
   /** Удар: дерево вздрагивает. dx, dz — куда ударили. */
   hit(i: number, dx?: number, dz?: number): void;
+  /** Только что срубленная ель: в out её направление (x, z) и подъём земли по ходу (y), ответ — длина, м; 0 — не падает. О землю бьёт через FELL = 1,5 с. */
+  fall?(i: number, out: { x: number; y: number; z: number }): number;
   /** Предмет такого типа рисует кто-то другой: лес его прячет, стволом он остаётся. */
   hide?(type: string, on?: boolean): void;
   point(name: string): Point | undefined;

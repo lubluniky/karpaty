@@ -206,15 +206,28 @@ patch('lights_pars_begin', 'light.color *= getDistanceAttenuation( lightDistance
 #endif
 			light.color *= zFall;`);
 
+// Лампа из карты света (отрицательное затухание) на людях и вещах без своей карты: в 30–60 см от плафона не ярче LAMP_TOP, иначе от лица и вязки остаётся белый лист. Стенам её свет уже запечён, они прежние.
+patch('lights_pars_begin', 'light.color *= getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay );', `float zFall = getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay );
+#if ! defined( HANDS ) && ! defined( USE_LIGHTMAP )
+		if ( pointLight.decay < 0.0 ) { float hot = max( pointLight.color.r, max( pointLight.color.g, pointLight.color.b ) ) * zFall / LAMP_TOP; hot *= hot; zFall /= sqrt( sqrt( 1.0 + hot * hot ) ); }
+#endif
+		light.color *= zFall;
+#ifdef HANDS
+		if ( pointLight.decay < 0.0 ) light.color = mix( light.color, vec3( dot( light.color, vec3( 0.35, 0.5, 0.15 ) ) ), LAMP_PALE );
+#endif`);
+
 // Помещения и запечённое.
 // Руки в двух ладонях от своего фонаря: ближе LAMP_NEAR лампа для них не разгорается, иначе свет режется в белое и чёрное.
 patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
 #ifdef HANDS
   #define LAMP_NEAR 2.4
+  // Кожа рыжая сама: под рыжей лампой и топкой кисти в кабине выходили кирпичными. Их свет для рук бледнее, но тёплый.
+  #define LAMP_PALE 0.45
 #else
   #define LAMP_NEAR 0.0
 #endif
 #define HAND_TOP 4.3
+#define LAMP_TOP 3.0
 #ifdef USE_FOG
   uniform mat4 uRoom[ ${ROOMS} ];
   uniform vec3 uRoomSky[ ${ROOMS} ];

@@ -4,7 +4,7 @@
  * До 100° от лица проём закрыт крышкой из его же ткани, поэтому отличий нет ни в силуэте, ни в свете, ни в тени. Дальше крышка уходит от середины к краям, и всё своё, что видно сквозь проём
  * (перед куртки, рукав, лямки), не рисуется: остаются загнутый край и мир за ней. Угол считает сама видеокарта, для каждого смотрящего свой. То же правило у тени, только «смотрит» лампа: смотрят и светят сзади — тени нет.
  */
-import { DoubleSide, Matrix4, MeshDepthMaterial, Vector3, type BufferGeometry, type Camera, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
+import { DoubleSide, MathUtils, Matrix4, MeshDepthMaterial, Vector3, type BufferGeometry, type Camera, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
 import { Actor } from './actor.ts';
 import { model, type Model } from './assets.ts';
 import { swap } from './surface.ts';
@@ -57,7 +57,7 @@ class Skin {
   constructor(melt: { value: number }) { this.u = { uDissolve: melt, uHole: { value: [0, 0, 0, 0] }, uTear: { value: [0, 0, 0, 0] }, uSpine: { value: 0 }, uTaper: { value: 1 }, uWatch: { value: 0 } }; }
   set(h: Hole, spine: number): void { const [a, b, n] = h.y; this.u.uHole.value = [h.za, h.zb, h.w[0] - 0.008, h.w[0] - 0.042]; this.u.uTaper.value = h.w[1] / h.w[0]; this.u.uTear.value = [a + 0.013, b + 0.02, a + 0.05, n - 0.035]; this.u.uSpine.value = spine; }
   /** Открыта ли она тому, чей это экран. Тень рисуется глазами лампы, сама она зрителя не знает. */
-  watch(o: Object3D, eye: Camera): void { E.setFromMatrixPosition(eye.matrixWorld).applyMatrix4(M.copy(o.matrixWorld).invert()); this.u.uWatch.value = -E.z / Math.hypot(E.x, E.z) > 0.27 ? 1 : 0; }
+  watch(o: Object3D, eye: Camera): void { E.setFromMatrixPosition(eye.matrixWorld).applyMatrix4(M.copy(o.matrixWorld).invert()); this.u.uWatch.value = MathUtils.smoothstep(-E.z / Math.hypot(E.x, E.z), 0.18, 0.36); }
   private vertex(p: Shader): void { Object.assign(p.uniforms, this.u); p.vertexShader = swap(p.vertexShader, [['#include <common>', `#include <common>${HEAD}`], ['#include <skinning_vertex>', `${EYE}#include <skinning_vertex>${BODY}`]]); }
   dress(src: MeshStandardMaterial): MeshStandardMaterial {
     const m = src.clone(); const thin = src.side === DoubleSide; m.transparent = false; m.shadowSide = m.side = DoubleSide;
@@ -65,32 +65,36 @@ class Skin {
       this.vertex(p);
       p.fragmentShader = swap(p.fragmentShader, [
         ['#include <common>', `#include <common>${FRAG}`],
-        ['#include <map_fragment>', `#include <map_fragment>\nfloat zFace = ${thin ? '1.0' : 'gl_FrontFacing ? 1.0 : 0.0; if ( zFace < 0.5 && vOpen < 0.05 ) discard'}; float zP = zPort( zFace ); if ( zGone( zP ) ) discard;\nfloat zM = zMelt(), zK = ( 0.1 + uDissolve * ( 0.6 + 0.25 * uDissolve ) ); if ( zM < zK - 0.001 && uDissolve > 0.0 ) discard;\ndiffuseColor.rgb *= mix( 1.0, vHole.g, vOpen ) * mix( 0.04, 1.0, smoothstep( 0.0, 0.012, zP ) ) * ( 1.0 - 0.85 * smoothstep( zK + 0.09, zK, zM ) * step( 0.001, uDissolve ) ) * mix( 0.05, 1.0, zFace );`],
+        // Изнанка тёмная везде, кроме рукавов: на сгибе плеча ткань выворачивается, и чёрное там читалось бы дырой.
+        ['#include <map_fragment>', `#include <map_fragment>\nfloat zFace = ${thin ? '1.0' : 'gl_FrontFacing || abs( vHole.a - 0.5 ) < 0.25 ? 1.0 : 0.0; if ( ! gl_FrontFacing && vOpen < 0.05 ) discard'}; float zP = zPort( zFace ); if ( zGone( zP ) ) discard;\nfloat zM = zMelt(), zK = ( 0.1 + uDissolve * ( 0.6 + 0.25 * uDissolve ) ); if ( zM < zK - 0.001 && uDissolve > 0.0 ) discard;\ndiffuseColor.rgb *= mix( 1.0, vHole.g, vOpen ) * mix( 0.04, 1.0, smoothstep( 0.0, 0.012, zP ) ) * ( 1.0 - 0.85 * smoothstep( zK + 0.09, zK, zM ) * step( 0.001, uDissolve ) ) * mix( 0.05, 1.0, zFace );`],
         // Изнанка не блестит: там нет ни лампы, ни неба.
         ['#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 1.0, max( 1.0 - zFace, ( 1.0 - vHole.g ) * vOpen ) );'],
       ]);
     };
-    m.customProgramCacheKey = () => `mavka-3${thin}`; return m;
+    m.customProgramCacheKey = () => `mavka-4${thin}`; return m;
   }
-  /** Тень. Обычно ровно тень напарника: у него в неё идут обратные грани. И смотрят, и светят сзади — тени нет вовсе, иначе всё, что видно в проёме, осталось бы тёмным. Кто смотрит спереди, тот видит обычную тень, откуда бы ни светили. */
+  /** Тень. Обычно ровно тень напарника: у него в неё идут обратные грани. И смотрят, и светят сзади — тени нет вовсе (тает точками вместе с крышкой, край карты теней их размывает), иначе всё, что видно в проёме, осталось бы тёмным. Кто смотрит спереди, тот видит обычную тень, откуда бы ни светили. */
   shade(thin: boolean): MeshDepthMaterial {
     const m = new MeshDepthMaterial({ side: DoubleSide });
     m.onBeforeCompile = (p) => {
       this.vertex(p);
-      p.fragmentShader = swap(p.fragmentShader, [['#include <common>', `#include <common>${FRAG}\nuniform float uWatch;`], ['#include <map_fragment>', `#include <map_fragment>\nif ( vOpen > 0.5 && uWatch > 0.5 ${thin ? '' : '|| gl_FrontFacing '}|| ( uDissolve > 0.0 && zMelt() < ( 0.1 + uDissolve * ( 0.6 + 0.25 * uDissolve ) ) ) ) discard;`]]);
+      p.fragmentShader = swap(p.fragmentShader, [['#include <common>', `#include <common>${FRAG}\nuniform float uWatch;`], ['#include <map_fragment>', `#include <map_fragment>\nif ( vOpen * uWatch > fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) + 0.002 ${thin ? '' : '|| gl_FrontFacing '}|| ( uDissolve > 0.0 && zMelt() < ( 0.1 + uDissolve * ( 0.6 + 0.25 * uDissolve ) ) ) ) discard;`]]);
     };
-    m.customProgramCacheKey = () => `mavka-shade-3${thin}`; return m;
+    m.customProgramCacheKey = () => `mavka-shade-4${thin}`; return m;
   }
 }
 
 export class Mavka extends Actor implements MavkaView {
   private look3: Skin | null = null; private readonly depth: MeshDepthMaterial[] = [];
+  /** Доля рассыпания как её задала игра: у напарника порог сдвинут под его зерно. */
+  private readonly crumble = { value: 0 };
   constructor(id: string, items?: ConstructorParameters<typeof Actor>[1], tint?: Record<string, number>) { super(load(id), items, tint); }
-  private get coat(): Skin { return this.look3 ??= new Skin(this.dissolve); }
+  private get coat(): Skin { return this.look3 ??= new Skin(this.crumble); }
   protected override skin(src: MeshStandardMaterial): MeshStandardMaterial { return this.coat.dress(src); }
   protected override dress(m: Model): void {
     super.dress(m); const h = m.info.hole as Hole, d = this.depth; d.push(this.coat.shade(false), this.coat.shade(true)); let spine = 0;
     this.root.traverse((o) => { const s = o as SkinnedMesh; if (!s.isSkinnedMesh) return; const i = s.skeleton.bones.findIndex((b) => b.name === h.bone); if (i >= 0) spine = i; s.customDepthMaterial = d[(s.material as MeshStandardMaterial).alphaTest ? 1 : 0]; s.onBeforeShadow = (_r, o, eye) => { this.coat.watch(o, eye); }; }); this.coat.set(h, spine);
   }
+  override setDissolve(v: number): void { super.setDissolve(v); this.crumble.value = Math.min(1, Math.max(0, v)); }
   override dispose(): void { super.dispose(); for (const d of this.depth) d.dispose(); }
 }

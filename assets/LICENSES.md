@@ -195,7 +195,11 @@
 | [94773](https://freesound.org/s/94773/) | Door Knock.wav | taylorsyoung@gmail.com | CC0 |
 | [113173](https://freesound.org/s/113173/) | wind_howling_01.wav | Fasolt | CC0 |
 | [119914](https://freesound.org/s/119914/) | Footsteps on Wooden Floor.aif | ftpalad | CC0 |
+| [125403](https://freesound.org/s/125403/) | Man clearing throat, coughing.aif | jasonLON | CC0 |
 | [147589](https://freesound.org/s/147589/) | chain drop | satanicupsman | CC0 |
+| [151088](https://freesound.org/s/151088/) | wood door knock.wav | ripper351 | CC0 |
+| [151894](https://freesound.org/s/151894/) | Knocking on door.aif | carroll27 | CC0 |
+| [151921](https://freesound.org/s/151921/) | Clearing throat.aif | carroll27 | CC0 |
 | [166315](https://freesound.org/s/166315/) | Water_drop_3.wav | Adam_N | CC0 |
 | [166316](https://freesound.org/s/166316/) | Water_drop_2.wav | Adam_N | CC0 |
 | [166317](https://freesound.org/s/166317/) | Water_drop_1.wav | Adam_N | CC0 |
@@ -213,6 +217,8 @@
 | [202271](https://freesound.org/s/202271/) | breathing | dragdark | CC0 |
 | [203175](https://freesound.org/s/203175/) | Jacobite Steam Train.wav | BenNevis | CC0 |
 | [209772](https://freesound.org/s/209772/) | Metal Boom | Johnnyfarmer | CC0 |
+| [218307](https://freesound.org/s/218307/) | Girl, female, sniffing.wav | SpliceSound | CC0 |
+| [219768](https://freesound.org/s/219768/) | Female Ehem | MadamVicious | CC0 |
 | [231852](https://freesound.org/s/231852/) | Walk Snow | alegemaate | CC0 |
 | [234735](https://freesound.org/s/234735/) | oven door 1.wav | FenrirFangs | CC0 |
 | [238494](https://freesound.org/s/238494/) | 6_veryheavybreath.wav | mariiao2 | CC0 |
@@ -224,6 +230,7 @@
 | [259697](https://freesound.org/s/259697/) | footsteps over dry leaves .WAV | jesusXXX | CC0 |
 | [262635](https://freesound.org/s/262635/) | Ice Crack 1 | j_p_higgins | CC0 |
 | [267499](https://freesound.org/s/267499/) | Footsteps_On_Rough_Gravel.wav | purplewalrus23 | CC0 |
+| [272031](https://freesound.org/s/272031/) | Male Sniff | aldenroth2 | CC0 |
 | [317832](https://freesound.org/s/317832/) | Flames.wav | PapercutterJohn | CC0 |
 | [318077](https://freesound.org/s/318077/) | Whimper_Gasp_1_Male | Drkvixn91 | CC0 |
 | [318084](https://freesound.org/s/318084/) | Sigh_1_Female | Drkvixn91 | CC0 |
@@ -282,6 +289,8 @@
 | [398396](https://freesound.org/s/398396/) | Knife scrape | Caitlin_100 | CC0 |
 | [398944](https://freesound.org/s/398944/) | 151920_carroll27_exhale_mono.aif | carroll27 | CC0 |
 | [399453](https://freesound.org/s/399453/) | cemeterygate3.aif | celadon_noise | CC0 |
+| [399618](https://freesound.org/s/399618/) | Clearing throat #2.MP3 | SoundsForHim | CC0 |
+| [399619](https://freesound.org/s/399619/) | Clearing throat #1.MP3 | SoundsForHim | CC0 |
 | [399622](https://freesound.org/s/399622/) | Sigh #4.MP3 | SoundsForHim | CC0 |
 | [405705](https://freesound.org/s/405705/) | found matress hit.wav | apinasaundi | CC0 |
 | [407394](https://freesound.org/s/407394/) | Steam Whistle.wav | mike_stranks | CC0 |
