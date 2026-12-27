@@ -20,7 +20,7 @@ for (ax, s), ho in HO.items():
     for k, h in enumerate(ho):
         d = h[2] < 0; casing(f"cs{ax}{s}{k}", ax, s * at, h[0], h[1], 0 if d else h[2], h[3], .31, .07, t=FR, f=out if not d else None, sill=not d)
         if d: continue
-        sash(f"ss{ax}{s}{k}", ax, s * (at + .03), h[0], h[1], h[2], h[3], 2 if h[1] - h[0] < 1.8 else 3, 2, t=FR)
+        sash(f"ss{ax}{s}{k}", ax, s * (at + .03), h[0], h[1], h[2], h[3], 2 if h[1] - h[0] < 1.8 else 3, 2, t=FR, n=s)
         for j, (a, b) in enumerate(((h[0] - .10, h[0] + .20), (h[1] - .20, h[1] + .10))):                # занавески стянуты к краям
             ph = u(0, 6); f = lambda i, q, a=a, b=b, ph=ph, j=j: (((a + (b - a) * i - (a + .05 if j == 0 else b - .05)) * (.45 + .55 * abs(q - .42) ** .6 * 1.3 if q < .99 else 1) + (a + .05 if j == 0 else b - .05)), WY1 + .10 - (WY1 - WY0 + .16) * (1 - q), s * (at - .17) + .022 * math.sin(i * 22 + ph)); fn = f if ax == "x" else (lambda i, q, f=f: (f(i, q)[2], f(i, q)[1], f(i, q)[0])); o = bl.sheet(f"cu{ax}{s}{k}{j}", fn, 9, 4, "cloth", .004, tint=(1., .95, .82)); bl.paint(o, var=.05, seed=1)
         p = [(h[0] - .16, WY1 + .12), (h[1] + .16, WY1 + .115)]; bl.pipe(f"cr{ax}{s}{k}", [(a, y, s * (at - .17)) if ax == "x" else (s * (at - .17), y, a) for a, y in p], .007, "brass", n=5)
@@ -86,7 +86,7 @@ bl.lathe("stv", [(0, .16), (.19, .16), (.21, .19), (.21, .78), (.22, .79), (.22,
 # ---------- снаружи: вывеска, схема, фонари ----------
 plank("sg.b", (2.62, .76, .03), (0, 2.66, -HZ - .145), "planks", t=G3(.5), bevel=.004, twist=0, wear=0); sign("text.sign", "canteen", (2.5, .679), (0, 2.66, -HZ - .165), (0, 180, 0), .006, 3)
 sign("text.scheme", "scheme", (.42, .563), (-1.30, 1.52, HZ + .135), (0, 0, .8), .010, 4); q = bracket("lbs", (1.62, 2.62, -HZ - .12), (0, -1)); lamp("canteen_s", (q[0], q[1] - .03, q[2]), 80, 9.); q = bracket("lbn", (1.30, 2.62, HZ + .12), (0, 1)); lamp("canteen_n", (q[0], q[1] - .03, q[2]), 60, 9.)
-for i, z in enumerate((-4.9, .0, 4.9)): lampshade((0, 2.34, z), .20, t=(.80, .84, .80)); bl.cyl(f"cord{i}", (0, 2.49, z), (0, H, z), .006, "bakelite", n=5); lamp(f"canteen{i + 1}", (0, 2.305, z), 190, 8.)
+for i, z in enumerate((-4.9, .0, 4.9)): lampshade((0, 2.34, z), .20, t=(.80, .84, .80)); bl.cyl(f"cord{i}", (0, 2.49, z), (0, H, z), .006, "bakelite", n=5); lamp(f"canteen{i + 1}", (0, 2.305, z), 330, 8.)
 META["rooms"] = [dict(min=[-HX + .12, -.05, -HZ + .12], max=[HX - .12, H, HZ - .12], power=.4)]; META["wet"] = .06
 DENS.update({"wo": .55, "wb": .5, "wi": .9, "wp": 1., "ln": .5, "sk": .5, "cs": .7, "ss": .7, "cu": .9, "cr": .3, "fl": 1.05, "ce": .55, "cb": .5, "sub": .05, "rf": .14, "moss": .15, "gab": .25, "gbt": .3, "fas": .2, "chim": .3, "text": 1.7, "tb": 1.3, "tl": .7, "sl": .8, "pl": 1.3, "bo": 1.2, "mg": 1., "sp": .8, "sll": .4, "dl": .7, "dp": .7, "st": .8, "rk": .3, "rack": .4, "twig": .2})
 for o in list(bpy.data.objects):

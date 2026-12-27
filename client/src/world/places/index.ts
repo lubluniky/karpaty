@@ -16,6 +16,10 @@ export interface PlaceFile {
   id: string; anchor: 'rail' | 'ground';
   /** Чему равна единица в каждом канале карты света. */
   scale?: number[];
+  /** Чужая модель и карта света: шесть домов посёлка — одна house. */
+  model?: string;
+  /** С какой яркостью стоит сначала, 0 — окна темны. */
+  power?: number;
   /** Атлас надписей главы, без него signs. */
   signs?: string;
   /** 0–1, насколько всё мокрое. */
@@ -49,8 +53,8 @@ class Spot implements Place {
     if (this.state) return; this.state = 1;
     const url = `${base}world/places/${this.id}`, r = await fetch(`${url}.json`);
     if (!r.ok) { console.warn(`место ${this.id}: файла нет`); return; }
-    const f = await r.json() as PlaceFile, [lm, signs, train, world, g] = await Promise.all([texture(`world/places/${this.id}-lm.ktx2`), texture(`world/places/${f.signs ?? 'signs'}.ktx2`), surfaces('train'), surfaces('world'), shape(`${url}.glb`)]);
-    const deep = g.children.some((n) => n.name.startsWith('deep')) ? await surfaces('deep') : null; lm.anisotropy = 1;
+    const f = await r.json() as PlaceFile, [lm, signs, train, world, g] = await Promise.all([texture(`world/places/${f.model ?? this.id}-lm.ktx2`), texture(`world/places/${f.signs ?? 'signs'}.ktx2`), surfaces('train'), surfaces('world'), shape(`${base}world/places/${f.model ?? this.id}.glb`)]);
+    this.power *= f.power ?? 1; const deep = g.children.some((n) => n.name.startsWith('deep')) ? await surfaces('deep') : null; lm.anisotropy = 1;
     const o = { lightMap: lm, scale: f.scale, wet: f.wet ?? 0 }, mats: Record<string, () => MeshStandardMaterial> = {
       train: () => surfaceMaterial(train, o), world: () => surfaceMaterial(world, o), ...(deep && { deep: () => surfaceMaterial(deep, o) }), text: () => paper(signs, lm, f.scale),
       glow: ember,

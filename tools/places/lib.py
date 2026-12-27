@@ -110,12 +110,12 @@ def casing(name, ax, at, x0, x1, y0, y1, d=.30, w=.07, layer="siding", t=(.78, .
     """Коробка проёма насквозь: верх, бока, подоконник."""
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; Q = [("t", x1 - x0 + 2 * w, w, cx, y1 + w / 2 - over), ("l", w, y1 - y0, x0 - w / 2 + over, cy), ("r", w, y1 - y0, x1 + w / 2 - over, cy)] + ([("b", x1 - x0 + 2 * w, w * .7, cx, y0 - w * .35 + over)] if sill else [])
     for k, sx, sy, a, b in Q: e = d + (.10 if k == "b" else 0); plank(f"{name}{k}", (sx, sy, e) if ax == "x" else (e, sy, sx), (a, b, at) if ax == "x" else (at, b, a), layer, t=t, f=f, bevel=.006, grain="y" if k in "lr" else ax)
-def sash(name, ax, at, x0, x1, y0, y1, cols=2, rows=2, layer="siding", t=(.8, .88, .92), pane=True, b=.035):
-    """Переплёт и стекло."""
+def sash(name, ax, at, x0, x1, y0, y1, cols=2, rows=2, layer="siding", t=(.8, .88, .92), pane=True, b=.035, n=1):
+    """Переплёт и стекло, лицом к n: изнанка в Blender зеркалит, а в игре не видна."""
     P = lambda a, y: (a, y, at) if ax == "x" else (at, y, a); Z = lambda sa, sy, d: (sa, sy, d) if ax == "x" else (d, sy, sa)
     for i in range(cols + 1): a = x0 + (x1 - x0) * i / cols + (b / 2 if i == 0 else -b / 2 if i == cols else 0); bl.box(f"{name}v{i}", Z(b, y1 - y0, .045), P(a, (y0 + y1) / 2), layer, 0, tint=t)
     for j in range(rows + 1): y = y0 + (y1 - y0) * (j / rows if j in (0, rows) else .68 if rows == 2 else j / rows) + (b / 2 if j == 0 else -b / 2 if j == rows else 0); bl.box(f"{name}h{j}", Z(x1 - x0, b, .04), P((x0 + x1) / 2, y), layer, 0, tint=t)
-    if pane: bm = bmesh.new(); bm.faces.new([bm.verts.new(P(a, y)) for a, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]); bl.obj(f"glass.{name}", bm, bl.glass(), smooth=0)
+    if pane: bm = bmesh.new(); bm.faces.new([bm.verts.new(P(a, y)) for a, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))[::1 if (n > 0) == (ax == "x") else -1]]); bl.obj(f"glass.{name}", bm, bl.glass(), smooth=0)
 def boards(name, ax, at, n, a0, a1, y0, y1, holes=(), w=.16, th=.022, gap=.006, layer="planks", t=(.7, .68, .66), f=None, miss=0., var=.35, top=0., lean=.4):
     """Обшивка вертикальными досками с проёмами. miss — доля выпавших, top — неровный верх."""
     m = max(1, round((a1 - a0) / w)); w = (a1 - a0) / m
@@ -195,8 +195,8 @@ def export(name, lm=1024, samples=192, gain=(1., 1., 1.), light=True, pads=(2, 1
     for o in ms: q = re.match(r"[a-zA-Z.]+", o.name).group(); top[q] = top.get(q, 0) + len(o.data.polygons)
     bl.log("по деталям", *[f"{k}:{v}" for k, v in sorted(top.items(), key=lambda q: -q[1])[:14]]); pre = [o for k, v in G.items() if k not in ("glow", "glass") for o in v]; bl.log("деталей", len(pre), "граней", sum(len(o.data.polygons) for o in pre))
     for pad in pads:
-        try: bl.uv1(pre, lm, pad=pad, density=dens); break
-        except AttributeError: bl.log("карта света: не влезло с отступом", pad)
+        try: bl.uv1(pre, lm, pad=pad, density=dens, eyes=None); break                    # поиск невидимых граней дал бы местам 2–4 % карты за минуты счёта
+        except (AttributeError, RuntimeError): bl.log("карта света: не влезло с отступом", pad)
     obs = []
     for k, v in G.items():
         obs.append(bl.join(k, v))

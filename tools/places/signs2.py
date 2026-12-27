@@ -17,7 +17,7 @@ def build(root=".", out="assets/world/places/signs2.png"):
         C(372, 322, 24, 4); C(372, 322, 6, 3); [L([(372 + 24 * math.cos(a), 322 + 24 * math.sin(a)), (372 + 31 * math.cos(a), 322 + 31 * math.sin(a))], 3) for a in np.linspace(0, math.tau, 13)[:-1]]
         L([(110, 420), (110, 400), (146, 400), (146, 420), (110, 420)], 4); L([(146, 410), (250, 410), (268, 428), (268, 510)], 9); L([(268, 500), (268, 540)], 18); L([(300, 380), (330, 350)], 2); d.arc([215 * 4, 380 * 4, 330 * 4, 495 * 4], -70, 20, fill=235, width=10)                                    # целая рукоять крупно
         for i, (x, y) in enumerate(((60, 104), (212, 96), (352, 358), (90, 440), (286, 520))): write(m, str(i + 1), x, y, 17, 2.6)
-    put("scheme", paper(w, h, mask(w, h, sc), 141, ink=(.05, .08, .20), tone=(.62, .60, .50), damp=.8))
+    put("scheme", paper(w, h, mask(w, h, sc), 141, ink=(.02, .035, .10), tone=(.30, .29, .23), damp=.8))
     w, h = RECT["rule"][2:]; L_ = T.get("place.lisova.rule", "СТІЙ!\nВОРОТА ЗАЧИНЕНО").split("\n"); put("rule", plate(w, h, (.62, .55, .20), (.04, .04, .04), mask(w, h, lambda m: [center(l, w, 24 + i * 58, fit(l, 40, w - 50), 5.6)(m) for i, l in enumerate(L_)]), 151, .85))
     w, h = RECT["menu"][2:]; M = T.get("place.canteen.menu", "МЕНЮ\nБОРЩ\nКАША\nХЛІБ\nУЗВАР").split("\n")
     def mn(m):
