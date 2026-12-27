@@ -1352,3 +1352,24 @@ func TestNoTreeForOneLog(t *testing.T) {
 		}
 	}
 }
+
+// One log is two planks, that is a shield: with them in hand nobody is asked to saw more.
+func TestPlanksInHand(t *testing.T) {
+	for _, own := range []bool{true, false} {
+		c := newPair(t, 4, 2, 0.5, "")
+		r, p := c.r, c.g.Players[0]
+		i := r.ch.quest("windows")
+		st, s := &r.ch.Quests[i].Steps[1], &questState{On: true, Step: 1}
+		if n := r.progress(st, s); n >= int(st.N) {
+			t.Fatalf("done with nothing: %d", n)
+		}
+		if own {
+			r.s.Crafted["plank"] = 1
+		} else {
+			put(p.Self.Slots, r.plank(), 2, 10)
+		}
+		if n := r.progress(st, s); n < int(st.N) {
+			t.Errorf("sawn %v, two planks and still %d of %d", own, n, st.N)
+		}
+	}
+}
