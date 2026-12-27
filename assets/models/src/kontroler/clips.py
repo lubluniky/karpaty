@@ -6,15 +6,22 @@ def drum(t, k=1.): return {g: tuple(np.array(v) * (1 - k * .55 * max(0, np.sin(T
 def rest_hands(R, p, t=0., lz=.52, rz=.44, k=1., clack=0.):
     """Левая на спинке, правая с компостером чуть ниже груди."""
     hand(R, p, "l", (.37, 1.29, lz), (.08, -.5, 1), (0, -1, -.4), (1, .3, -.6)); curl(R, p, "l", drum(t, k), 6, thumb=(10, 10, 8)); hand(R, p, "r", (-.25, 1.18, rz), (.12, -.25, 1), (1, .1, 0), (-1, -.2, -.6)); return hold_punch(R, p, clack)
+def drop_l(R, p):
+    """Левая опущена за сумку. На спинке она в half и attack висела бы в 25 см от глаз сидящего: там игра отодвигает его от камеры на 0,4 м."""
+    hand(R, p, "l", (.33, 1.08, -.06), (.03, -1, .22), (-1, 0, .1), (1, .1, -.8)); curl(R, p, "l", RELAX, 4, thumb=(10, 8, 6)); return p
+def gait(u):
+    """Стопы за шаг u: где стоят по z и насколько подняты."""
+    ft = []; lift = []
+    for o in (0., .5):
+        w = (u + o) % 1; D = .62
+        if w < D: ft.append(.42 - w * STRIDE); lift.append((0., 0.))
+        else: s = (w - D) / (1 - D); ft.append(.42 - D * STRIDE + D * STRIDE * ez(s)); lift.append((.055 * np.sin(np.pi * s), 22 * np.sin(np.pi * s) * (1 - s) - 10 * s * np.sin(np.pi * s)))
+    return ft, lift
 def walk(R, stoop=0., look=0.):
     """stoop — пригнулся под притолоку; look — лицо к сидящему: +1 слева от него, -1 справа."""
     T = STRIDE / PACE
     def f(t):
-        u = (t / T) % 1; ft = []; lift = []
-        for o in (0., .5):
-            w = (u + o) % 1; D = .62
-            if w < D: ft.append(.42 - w * STRIDE); lift.append((0., 0.))
-            else: s = (w - D) / (1 - D); ft.append(.42 - D * STRIDE + D * STRIDE * ez(s)); lift.append((.055 * np.sin(np.pi * s), 22 * np.sin(np.pi * s) * (1 - s) - 10 * s * np.sin(np.pi * s)))
+        u = (t / T) % 1; ft, lift = gait(u)
         sway = .022 * np.sin(TAU * (u - .06)); p = body(R, drop=.13 + .012 * np.cos(2 * TAU * u) + .24 * stoop, side=sway, lean=14 + 30 * stoop + 8 * abs(look))
         for s, x, z, (up, pi) in zip("lr", (.10, -.10), ft, lift): foot(R, p, s, x, z, 6 if s == "l" else -6, up, pi)
         cloak(R, p); face(R, p, (-.06 + .9 * look, -.40 - .35 * abs(look), 1 - .45 * abs(look)), (52 + 2 * np.sin(TAU * u)) * (1 - .4 * stoop) * (1 - .35 * abs(look)) * (-1 if look > 0 else 1), .45)
@@ -49,7 +56,7 @@ def point(R):
 def attack(R):
     """Из позы stare: рука с компостером взлетает и на 0,4 с падает на билет. Один обычный удар, потом обратно в stare. Оборвать до удара можно в любой момент: тело и голова до 0,28 с почти не двигаются."""
     def f(t):
-        u = ez(t / .26) * (1 - ez((t - .28) / .12)); d = ez((t - .28) / .12) ** 1.5 * (1 - ez((t - .62) / .7)); c = hump(t, .34, .4, .5, .62); p = body(R, drop=.05 + .05 * d, lean=16 + 14 * d); face(R, p, (.04 * d, -.58, 1), 64 - 6 * d); rest_hands(R, p, 0, k=0); hand(R, p, "r", np.array([-.25, 1.18, .44]) + np.array([-.05, .55, .02]) * u + np.array([.10, .08, .46]) * d, (.12, -.25 + 1. * u - .2 * d, 1), (1, .1, 0), (-1, -.2 - .5 * u, -.6)); return hold_punch(R, p, c)
+        u = ez(t / .26) * (1 - ez((t - .28) / .12)); d = ez((t - .28) / .12) ** 1.5 * (1 - ez((t - .62) / .7)); c = hump(t, .34, .4, .5, .62); p = body(R, drop=.05 + .05 * d, lean=16 + 14 * d); face(R, p, (.04 * d, -.58, 1), 64 - 6 * d); drop_l(R, p); hand(R, p, "r", np.array([-.25, 1.18, .44]) + np.array([-.05, .55, .02]) * u + np.array([.10, .08, .46]) * d, (.12, -.25 + 1. * u - .2 * d, 1), (1, .1, 0), (-1, -.2 - .5 * u, -.6)); return hold_punch(R, p, c)
     return f
 def stare(R):
     """Щелчки смолкли, голова рывком повернулась к герою и замерла. Замирает весь: ни дыхания, ни пальцев."""
@@ -59,7 +66,7 @@ def stare(R):
 def half(R):
     """Замахнулся щёлкнуть и не щёлкнул: компостер поднят к самому козырьку, рычаг идёт, дрожит на половине и отпускает."""
     def f(t):
-        k = hump(t, .02, .42, 1.15, 1.6); c = .55 * hump(t, .42, .62, .98, 1.15) + .07 * np.sin(t * 74) * hump(t, .55, .65, .95, 1.05); p = body(R, lean=9 + 2 * k); face(R, p, (-.10 - .12 * k, -.42, 1), 52 - 16 * k); rest_hands(R, p, 0, k=0); hand(R, p, "r", (-.25 + .03 * k, 1.18 + .52 * k, .44 + .08 * k), (.12, -.25 + .75 * k, 1), (1, .1, 0), (-1, -.2 - .5 * k, -.6)); return hold_punch(R, p, c)
+        k = hump(t, .02, .42, 1.15, 1.6); c = .55 * hump(t, .42, .62, .98, 1.15) + .07 * np.sin(t * 74) * hump(t, .55, .65, .95, 1.05); p = body(R, lean=9 + 2 * k); face(R, p, (-.10 - .12 * k, -.42, 1), 52 - 16 * k); drop_l(R, p); hand(R, p, "r", (-.25 + .03 * k, 1.18 + .52 * k, .44 + .08 * k), (.12, -.25 + .75 * k, 1), (1, .1, 0), (-1, -.2 - .5 * k, -.6)); return hold_punch(R, p, c)
     return f
 def door_(R):
     def f(t): return door(R, t, .8 * np.sin(TAU * t / 5))
@@ -103,11 +110,22 @@ def aside(R):
             if n.split("_")[0] in ("index", "middle", "ring", "pinky", "thumb") and n.endswith("_l"): q[n] = p[n]
         low_r(R, q); W = R.fk(p); hq, ho = W["hand_l"]; cq, co = W["cap"]; w, o = R.fk(q)["hand_l"]; place(R, q, "cap", qmul(w, qmul(qinv(hq), cq)), o + qrot(w, qrot(qinv(hq), co - ho))); return bald(R, q)
     return f
+SKIRT = (.02, .1, .4, .4, 4, .12); FEET = .07
+def aside_walk(R):
+    """Отходит от двери: шаг как в walk, рук на спинки не кладёт, голова опущена, фуражка у груди, как в aside. Сервер ведёт его 1,28 м/с, движок ускоряет клип в 1,37 раза."""
+    g = cap_(R); p = g(CAP); W = R.fk(p); hq, ho = W["hand_l"]; cq, co = W["cap"]; T = STRIDE / PACE; fin = {n: p[n] for n in p if n.split("_")[0] in ("index", "middle", "ring", "pinky", "thumb") and n.endswith("_l")}
+    def f(t):
+        u = (t / T) % 1; ft, lift = gait(u); bob = np.cos(2 * TAU * u); q = body(R, drop=.13 + .012 * bob, side=.022 * np.sin(TAU * (u - .06)), lean=16)
+        for s, x, z, (up, pi) in zip("lr", (FEET, -FEET), ft, lift): foot(R, q, s, x, z, 6 if s == "l" else -6, up, pi)
+        cloak(R, q, *SKIRT); face(R, q, (.05, -.60, 1), 8 + 2 * np.sin(TAU * u)); hand(R, q, "l", (.17, 1.36 - .006 * bob, .40), (-.80, -.25, .35), (-.25, -.3, -1), (1, -.5, -.1)); q.update(fin)
+        sw = np.sin(TAU * (u - .25)); hand(R, q, "r", (-.33, 1.09 - .01 * bob, .12 + .07 * sw), (.05, -1, .35 + .15 * sw), (1, .1, 0), (-1, -.2, -.6)); hold_punch(R, q)
+        w, o = R.fk(q)["hand_l"]; place(R, q, "cap", qmul(w, qmul(qinv(hq), cq)), o + qrot(w, qrot(qinv(hq), co - ho))); return bald(R, q)
+    return f
 T_ = STRIDE / PACE; STEP = {"step": [0., T_ / 2], "grab": [0., round(.25 * T_, 3)]}
-CLIPS = {"idle": (12., idle, {}, 1), "walk": (T_, walk, STEP, 1), "leave": (T_, lambda R: walk(R, 1.), STEP, 1), "pass": (T_, lambda R: walk(R, 0., 1.), STEP, 1), "pass_r": (T_, lambda R: walk(R, 0., -1.), STEP, 1), "door": (5., door_, {}, 1), "stare": (1.6, stare, {"turn": .18}, 0), "special": (1.4, special, {"hit": HIT}, 0), "half": (1.6, half, {"stop": .62}, 0), "attack": (1.4, attack, {"hit": .4}, 0), "peek": (7., peek, {}, 0), "point": (6., point, {}, 0), "bar": (6., bar, {}, 1), "cap": (CAP, cap_, {"off": OFF_}, 0), "bare": (6., bare, {}, 1), "aside": (6., aside, {}, 1)}
+CLIPS = {"idle": (12., idle, {}, 1), "walk": (T_, walk, STEP, 1), "leave": (T_, lambda R: walk(R, 1.), STEP, 1), "pass": (T_, lambda R: walk(R, 0., 1.), STEP, 1), "pass_r": (T_, lambda R: walk(R, 0., -1.), STEP, 1), "door": (5., door_, {}, 1), "stare": (1.6, stare, {"turn": .18}, 0), "special": (1.4, special, {"hit": HIT}, 0), "half": (1.6, half, {"stop": .62}, 0), "attack": (1.4, attack, {"hit": .4}, 0), "peek": (7., peek, {}, 0), "point": (6., point, {}, 0), "bar": (6., bar, {}, 1), "cap": (CAP, cap_, {"off": OFF_}, 0), "bare": (6., bare, {}, 1), "aside": (6., aside, {}, 1), "aside_walk": (T_, aside_walk, {"step": STEP["step"]}, 1)}
 def tuck(R, p):
-    """Темя под фуражкой не нужно: лежит боком глубоко в груди (в покое оно длиннее, чем грудь толщиной, и протыкало сукно)."""
-    if "scalp" not in p: o = R.pos["scalp"]; q = R_(0, 90, 0); p["scalp"] = q; p.move["scalp"] = np.array([0, 1.58, .02]) - o - qrot(q, np.array([0, 1.942, .052]) - o)
+    """Темя под фуражкой не нужно: лежит боком глубоко в груди (в покое оно длиннее, чем грудь толщиной, и протыкало сукно). Место выбрано по inside.py: ближе 30 мм к сукну не подходит ни в одном клипе."""
+    if "scalp" not in p: o = R.pos["scalp"]; q = R_(0, 90, 0); p["scalp"] = q; p.move["scalp"] = np.array([0, 1.74, .04]) - o - qrot(q, np.array([0, 1.942, .052]) - o)
     return p
 def add(M):
     from kontroler.hi import delt

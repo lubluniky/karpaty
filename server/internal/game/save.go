@@ -314,7 +314,7 @@ var last atomic.Pointer[Stats]
 
 func (g *Game) publish() {
 	s := g.stats
-	s.Ents, s.Online = len(g.ents), g.online()
+	s.Ents, s.Online, s.Chapter = len(g.ents), g.online(), g.World.Chapter
 	for _, p := range g.Players {
 		s.Refused += p.strikes
 	}

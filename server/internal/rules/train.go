@@ -385,7 +385,11 @@ func (r *Rules) lever(p *game.Player, do uint8, n int) {
 				r.fail(p, "pressure")
 				return
 			case r.barred(3):
-				r.fail(p, "blocked")
+				why := "blocked"
+				if r.s.Ch3 != nil { // nothing lies there: the signal is dead
+					why = "signal"
+				}
+				r.fail(p, why)
 				return
 			case e.Hand:
 				r.fail(p, "handbrake")
@@ -519,6 +523,10 @@ func (r *Rules) halt() {
 			}
 			r.happen("stop:" + s.ID)
 		}
+	}
+	if q, s := r.current(); q != nil && s.Step > 0 && q.Steps[s.Step].Do == "reach" && q.Steps[s.Step-1].S > 0 && q.Steps[s.Step].stop > r.s.Stop {
+		r.emit(ev{what: proto.WhatToast, key: "hint.closer"}) // they braked as they were told, but too early
+		r.log("closer", nil)
 	}
 	if s := r.ch.Track.Stops[r.s.Stop].S; e.S > s+25 && r.s.Phase == proto.PhaseStop {
 		r.s.T = max(r.s.T, r.stopDef().Quiet) // in the open they come at once
