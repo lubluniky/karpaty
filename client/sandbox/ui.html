@@ -40,6 +40,7 @@ if (s !== 'start') {
   if (['lost', 'long', 'version', 'hero_taken', 'replaced'].includes(s)) setTimeout(() => { state.link = s === 'lost' || s === 'long' ? 'lost' : 'refused'; state.reason = state.link === 'lost' ? '' : s; fire('link'); if (s === 'long') for (let k = 0; k < 400; k++) ui.update(0.05); }, 200);
   if (s === 'calm' && !q.has('ticket')) ui.action({ icon: 'chop', key: 'act.chop', progress: 0, danger: false });
   if (q.has('goal')) { const [x, y] = q.get('goal').split(',').map(Number); if (q.has('far')) Object.assign(state.entities.get(2), { wx: 30, wz: 4 }); const o = { x: 0, y: 0, z: 0 }; setInterval(() => { ui.goal(o, { logs: { x: 25, z: 5 }, tree: { x: 5, z: 40 } }); if (q.has('far')) ui.marker('mate', innerWidth * 0.95, innerHeight * 0.95, true); ui.marker('goal', innerWidth * x, innerHeight * y, true); }, 50); }
+  if (q.has('strike')) for (const [i, d] of q.get('strike').split(',').entries()) setInterval(() => ui.strike(i, () => Number(d) * Math.PI / 180, Number(q.get('power') ?? 0.9), 2), 500); // откуда бьют, градусы: 90 справа, 180 сзади
   if (q.has('note')) setTimeout(() => ui.toast(q.get('note')), 5500);
   if (q.has('radio')) ui.say('vira', 'scene.ch1.call.1', 60);
   if (bad) { setInterval(() => ui.marker('mate', innerWidth * (q.has('back') ? 1 : 0.30), innerHeight * 0.40, true), 50); ui.say('vira', 'demo.radio', 60); }

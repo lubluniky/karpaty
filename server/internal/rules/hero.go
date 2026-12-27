@@ -421,6 +421,9 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	dmg *= 0.6 + 0.4*r.s.Ease
 	h.HP -= dmg
 	h.calm, h.grace = 0, r.d.Hero.HurtGrace
+	if h.hands.on {
+		h.grace = r.d.Hero.HurtBusy
+	}
 	h.hands, h.Seat = hands{}, 0
 	r.emit(ev{what: proto.WhatHit, src: e.ID, dst: p.ID, at: p.Entity, n: int(dmg + 0.5)})
 	r.log("hurt", p)
