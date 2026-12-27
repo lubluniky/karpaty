@@ -1,7 +1,9 @@
 /** Договор мира. Формат файлов: docs/world.md. */
 import type { System } from '../engine/types.ts';
+import type { Point, RailPose, WorldData } from './data.ts';
 
 export interface World extends System {
+  readonly data: WorldData;
   /** Высота земли в метрах, без обращения к картинке. */
   height(x: number, z: number): number;
   /** Глубина воды, 0 на суше. */
@@ -9,12 +11,19 @@ export interface World extends System {
   walkable(x: number, z: number): boolean;
   /** Сдвиг героя с учётом стволов, камней и воды; пишет в out. */
   slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }): void;
-  /** Номер предмета из файла мира, до которого можно дотянуться, или -1. */
+  /** Номер предмета из файла мира, до края которого не дальше r, или -1. Срубленное и обобранное не считается. */
   nearestObject(x: number, z: number, r: number): number;
   objectType(i: number): string;
   objectPos(i: number, out: { x: number; y: number; z: number }): void;
-  /** Состояние с сервера: 0 как было, 1 срублено. */
+  /** Состояние с сервера: 0 как было, 1 срублено, 2 обобрано. */
   setObject(i: number, state: number, hp: number): void;
-  point(name: string): { x: number; z: number; yaw: number; r: number } | undefined;
+  /** Удар: дерево вздрагивает. dx, dz — куда ударили. */
+  hit(i: number, dx?: number, dz?: number): void;
+  point(name: string): Point | undefined;
+  /** Длина пути, м. */
+  readonly length: number;
+  /** Место на рельсах в s метрах от начала: x, z оси, y головки рельса, yaw по ходу. */
+  railAt(s: number, out: RailPose): RailPose;
+  nearestS(x: number, z: number): number;
 }
 export type LoadWorld = (chapter: number) => Promise<World>;
