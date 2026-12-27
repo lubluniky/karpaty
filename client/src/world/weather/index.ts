@@ -72,7 +72,8 @@ void main(){
   }
   if (splash < .5 && p.y < g.r) a = 0.;
   /* капля на ходу — полоса в полметра: сухими должны быть оба конца */
-  if (a > .004 && drip < .5) a *= dry(p) * dry(p + along) * dry(p - along) * (1. - step(.001, caveAt(p)));
+  if (a > .004 && drip < .5) a *= dry(p) * dry(p + along) * dry(p - along);
+  if (a > .004) a *= 1. - step(.001, caveAt(p));
   if (a < .004) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
   vQ = position.xy * 2.; vec3 w = p + side * vQ.x + along * vQ.y;
   vec3 view = -to; float m = pow(max(dot(view, uMoon.xyz), 0.), 3.);
@@ -119,7 +120,7 @@ void main(){
     vec3 tint = mix(vec3(.30, .24, .15), vec3(.16, .13, .10), fract(w * 11.));
     col = tint * (uFogA * 5. + uMoonColor * uMoon.w * .3 + beamAt(p) * .06 + uFlash * .5);
   } else {
-    if (a > .01) a *= openSky(p);
+    if (a > .01) a *= outside(p);
     if (a < .01) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
     /* пылинку видно, только когда на неё светят */
     col = min(beamAt(p) * .05, .55); a *= smoothstep(.01, .08, max(col.r, col.g)) * (.35 + .65 * w);

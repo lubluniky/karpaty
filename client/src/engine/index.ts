@@ -223,6 +223,8 @@ class Core implements Engine {
     if (Math.abs(cx) > CELL || Math.abs(cz) > CELL) {
       const dx = Math.round(cx / CELL) * CELL, dz = Math.round(cz / CELL) * CELL;
       o.x += dx; o.z += dz; this.world.position.set(-o.x, 0, -o.z); this.lighting.shift(dx, dz);
+      // Горы место уже посчитало в старых осях, а рисуем в новых.
+      for (const u of [shared.uCaveA, shared.uCaveB]) { u.value.x -= dx; u.value.y -= dz; } shared.uCaveGlow.value.x -= dx; shared.uCaveGlow.value.z -= dz;
     }
     this.scene.updateMatrixWorld();
     shared.uTime.value = this.time; shared.uNight.value = this.night; shared.uOrigin.value.copy(o);
