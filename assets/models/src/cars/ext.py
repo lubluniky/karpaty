@@ -84,7 +84,7 @@ def end(M, sz):
     M.quad((-.37, FL + 1.97, ZO - .012), (.74, 0, 0), (0, .45, 0), "planks"); M.lm = 1.; M.hue = K.paint
     for k in (-1, 1):
         n = (8, 2, 1)[K.q]; w = (XO - .36) / n
-        for i in range(n): xx = k * (.36 + (i + .5) * w); h = float(roof_y(xx)) - (.09 if K.q else .05); M.box((xx, (FL + h) / 2, ZO), (w - .003, h - FL, .024), "siding", "y", .006, skip="-z-y+y", v=.16)
+        for i in range(n): xx = k * (.36 + (i + .5) * w); h = float(roof_y(xx)) - (.09 if K.q else .05); M.box((xx, (FL + h) / 2, ZO), (w - .003, h - FL, .024), "siding", "y", .0015, skip="-x+x-z-y+y", v=.16)                      # без боков: фаска ловила свет фонаря площадки и светилась ниткой
         M.box((k * .375, FL + .99, ZO + .012), (.06, 2.0, .04), "siding", "y", .006, skip="-z"); M.box((k * (XO - .02), FL + 1.02, ZO + .006), (.06, 2.2, .05), "siding", "y", .008)
     M.box((0, FL + 2.02, ZO + .012), (.82, .08, .04), "siding", "x", .006, skip="-z"); M.box((0, FL + 2.2, ZO), (.74, .30, .024), "siding", "x", .004, skip="-z"); M.hue = (1, 1, 1)
     nb = (6, 1, 1)[K.q]
