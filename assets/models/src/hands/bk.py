@@ -134,7 +134,7 @@ class Man(Model):
         hid = {o: o.hide_render for o in bpy.data.objects if o.type == "MESH"}; grp = [(e, [i for i, p in enumerate(s.parts) if p.ext == e]) for e in EX]; far = [(e, low(ix, True), high(ix, True)) for e, ix in grp]; near = [(e, low(ix, False), high(ix, False)) for e, ix in grp]; [setattr(o, "hide_render", True) for o in hid]
         sc.world.light_settings.distance = ao_dist; bk = sc.render.bake; bk.use_selected_to_active = True; bk.use_clear = False; bk.margin = 4; bk.margin_type = "EXTEND"; s.log("к запеканию готово")
         for k, kind, n in (("color", "EMIT", 4), ("orm", "EMIT", 4), *((("emit", "EMIT", 4),) if emit else ()), ("normal", "NORMAL", 8), ("ao", "AO", 16 if DRAFT else 64)):
-            use(k); tn.image = im[k]; sc.cycles.samples = n; sc.cycles.device = os.environ.get("BAKE", "CPU")
+            use(k); tn.image = im[k]; sc.cycles.samples = n; sc.cycles.device = "GPU" if k == "ao" else os.environ.get("BAKE", "CPU")
             if k == "ao": [setattr(g, "hide_render", False) for _, _, g in near]
             for e, o, g in (near if k == "ao" else far):
                 bk.cage_extrusion = e; bk.max_ray_distance = e * 2.2; bpy.ops.object.select_all(action="DESELECT"); g.select_set(True); g.hide_render = False; o.hide_render = False; o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type=kind, use_clear=False); o.hide_render = True; g.hide_render = k != "ao"
