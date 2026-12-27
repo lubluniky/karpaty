@@ -51,7 +51,7 @@ def all(r, who, only=None):
     st, gap = mocap.close(mocap.take(r, "idle-a", out=6, lift=.028)); st = mocap.tuck(r, st, .215, .225); mocap.ease_hands(r, st, .9); st = mocap.tuck(r, st, .215, .225); calm = st[0].copy(); idle = (st[:-1] * 3) + [st[0]]; idle = mocap.hang(r, mocap.sway(r, [p.copy() for p in idle]), **(dict(out=.14, fwd=11., side=3.2) if who == "m" else {}))
     if need("idle"): out["idle"] = pack(idle, True); say("idle", idle, f"стык {gap:.1f}°")
     if need("walk", "carry"):
-        w0, gap = mocap.close(mocap.take(r, WALK[who], out=3, lift=.01)); mocap.ease_hands(r, w0, .75, .35); w1, _ = mocap.close(mocap.take(r, "run-female", out=4, fing="soft")); w = mocap.tuck(r, mocap.calmer(mocap.gait(r, w0, w1, .5), .26 if who == "m" else .2), .205, .215, front=.075)      # в игре шаг 3,2 м/с: это уже трусца
+        w0, gap = mocap.close(mocap.take(r, WALK[who], out=3, lift=.01)); mocap.ease_hands(r, w0, .75, .35); w1, _ = mocap.close(mocap.take(r, "run-female", out=4, fing="soft")); w = mocap.belt(r, mocap.gait(r, w0, w1, .5), **(dict(y=1.05, x=.15, out=-.12) if who == "m" else dict(y=.99))); w = mocap.hang(r, w, tilt=-48., out=.12, k=.85)      # в игре шаг 3,2 м/с: это уже трусца
         if need("walk"): out["walk"] = pack(w, True); pc["walk"] = round(mocap.pace(r, w), 2); say("walk", w, f"шаг {pc['walk']} м/с, стык {gap:.1f}°")
         if need("carry"):      # полено поперёк живота на обеих руках (в гнезде оно вдоль нормали ладони): ноги от шага, корпус чуть назад
             c = []
