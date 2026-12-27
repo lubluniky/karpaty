@@ -1,8 +1,8 @@
 // Упавший напарник вдвоём на настоящем сервере: лежит сразу после загрузки сохранения, лежит у другого после входа заново, поднимают по телу, встаёт.
-//   tools/qa/gpu.sh down --run 'node tools/qa/down.mjs save-depart.json'   [--only track,cab]   → out/down-<место>-<кто лёг>-<миг>-<чей экран>.jpg
+//   tools/qa/gpu.sh down --run 'node tools/qa/down.mjs save-depart.json'   [--only track,cab] [--places папка с местами прошлого прогона out/места-N.json: минутой быстрее]   → out/down-<место>-<кто лёг>-<миг>-<чей экран>.jpg
 // Место и падение ставим правкой сохранения, остальное настоящее. Код 1: кость выше или ниже земли, кнопки нет на теле, есть спиной к нему, не встал.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,9 +14,10 @@ async function host(save, extra = []) { const port = await free(), url = `http:/
 const enter = (url, i) => openFrozen(b, url, { page: `index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=high&dpr=1` }, { size: i ? '912x420' : '1194x834', touch: i === 1, frozen: false });
 /** Рельсы и высоты главы: спрашиваем у самой игры. */
 async function survey(chapter, from) {
+  const kept = `${args[args.indexOf('--places') + 1]}/места-${chapter}.json`; if (args.includes('--places') && existsSync(kept)) { const q = JSON.parse(readFileSync(kept, 'utf8')); return { map: q.map, save: join(tmp, `s${chapter}.json`), ...(writeFileSync(join(tmp, `s${chapter}.json`), JSON.stringify(q.save)), {}) }; }
   const save = join(tmp, `s${chapter}.json`); if (from) writeFileSync(save, readFileSync(from)); const h = await host(save, from ? [] : ['-new', '-chapter', String(chapter)]), two = await Promise.all([enter(h.url, 0), enter(h.url, 1)]); await sleep(800);
   const map = await two[0].evaluate(() => { const z = globalThis.karpaty, s = z.net.state.train.s, q = {}, at = (n, ds, off) => { const r = { x: 0, y: 0, z: 0, yaw: 0 }; z.world.railAt(s + ds, r); q[n] = [r.x + Math.cos(r.yaw) * off, r.z - Math.sin(r.yaw) * off, r.yaw]; }; at('track', 22, 0); at('trackBy', 23.3, 0.3); at('bank', 20, 2.4); at('bankBy', 21.3, 2.1); at('far', 30, 3.6); at('farBy', 15, 3.6); return q; });
-  for (const p of two) await p.close(); await h.stop(); return { map, save };
+  for (const p of two) await p.close(); await h.stop(); writeFileSync(`${out}/места-${chapter}.json`, JSON.stringify({ map, save: JSON.parse(readFileSync(save, 'utf8')) })); return { map, save };
 }
 /** В странице спасателя: где кости лежачего против земли под ними и какая кнопка под взглядом. */
 const probe = (p) => p.evaluate(async () => {
@@ -32,7 +33,7 @@ const t0 = Date.now(), [A, S] = await Promise.all([survey(1, args[0]), !only || 
 const PLACES = { track: [A, [0, 'track', 0.6], [0, 'trackBy']], bank: [A, [0, 'bank', 1.2], [0, 'bankBy']], far: [A, [0, 'far', 1], [0, 'farBy']], cab: [A, [1, 0.6, -1.9, 0.4], [1, 0, -2.9]], saloon: [A, [2, 0.1, 1.2, 1.4], [2, 0, -0.2]], end: [A, [2, 0.3, 4.7, 0.2], [2, 0, 3.6]], snow: S && [S, [0, 'bank', 2.2], [0, 'bankBy']] };
 async function scene(name, who) {
   const [src, d, r] = PLACES[name], save = join(tmp, `${name}-${who}.json`), j = JSON.parse(readFileSync(src.save, 'utf8')), put = (p, [f, x, z, yaw]) => { const q = typeof x === 'string' ? src.map[x] : null; Object.assign(p, { Frame: f, X: q ? q[0] : x, Y: f ? 1.05 : 0, Z: q ? q[1] : z, Yaw: (q ? z : yaw) ?? 0 }); };
-  const down = j.players.find((p) => p.Hero === who), up = j.players.find((p) => p.Hero !== who); put(down, d); put(up, r); const h0 = typeof down.PData === 'string' ? JSON.parse(down.PData) : down.PData; h0.Down = 0.5; h0.HP = 0; h0.Seat = 0; down.PData = h0; down.Data = down.Data ?? undefined; Object.assign(j.rules, { T: 0, Spawn: 0 }); writeFileSync(save, JSON.stringify(j));
+  const down = j.players.find((p) => p.Hero === who), up = j.players.find((p) => p.Hero !== who); put(down, d); put(up, r); const h0 = typeof down.PData === 'string' ? JSON.parse(down.PData) : down.PData; h0.Down = 0.5; h0.HP = 0; h0.Seat = 0; h0.Wind = 0; /* без второго дыхания: иначе встанет сам, пока грузится напарник */ down.PData = h0; down.Data = down.Data ?? undefined; Object.assign(j.rules, { T: 0, Spawn: 0 }); writeFileSync(save, JSON.stringify(j));
   const h = await host(save), tag = `${name}-${who ? 'она' : 'он'}`, two = await Promise.all([enter(h.url, 0), enter(h.url, 1)]), shot = (m) => Promise.all(two.map((p, i) => p.screenshot({ path: `${out}/down-${tag}-${m}-${i}.jpg`, quality: 85 }))), me = 1 - who; let p = two[me];
   try {
     await sleep(700); const a = await probe(p); await sleep(250); await shot('1-загрузка'); console.log(tag, 'после загрузки', JSON.stringify(a)); const say = (t) => bad.push(`${tag}: ${t}`);
@@ -47,5 +48,5 @@ async function scene(name, who) {
   } catch (e) { bad.push(`${tag}: ${String(e.stack ?? e).slice(0, 300)}`); } finally { for (const q of two) { bad.push(...q.errors.map((e) => `${tag}: ${e.slice(0, 160)}`)); await q.close().catch(() => {}); } await h.stop(); }
 }
 const list = Object.keys(PLACES).filter((k) => PLACES[k] && (!only || only.includes(k))).flatMap((k) => [[k, 0], [k, 1]]);
-await Promise.all(Array.from({ length: 4 }, async () => { for (let q; (q = list.shift()); ) await scene(...q); })); await b.close(); rmSync(tmp, { recursive: true, force: true });
+await Promise.all(Array.from({ length: 7 }, async () => { for (let q; (q = list.shift()); ) await scene(...q); })); await b.close(); rmSync(tmp, { recursive: true, force: true });
 for (const e of new Set(bad)) console.log('беда:', e); process.exit(bad.length ? 1 : 0);
