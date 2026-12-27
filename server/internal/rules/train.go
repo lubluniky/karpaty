@@ -182,6 +182,7 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 	h := hero(p)
 	d := r.d.bd(e.Type)
 	r.touched(e.Type, p)
+	r.regard(p, e)
 	switch e.Type {
 	case r.d.firebox:
 		r.stoke(p, 0)
@@ -432,7 +433,9 @@ func (r *Rules) drive(dt float32) {
 	}
 	switch r.s.Phase {
 	case proto.PhaseStop:
-		r.s.T += dt
+		if r.clock() {
+			r.s.T += dt
+		}
 		if d := r.stopDef(); d.Rush != "" && r.s.T < d.Quiet {
 			if q := r.ch.quest(d.Rush); q >= 0 && r.s.Quests[q].On {
 				r.s.T, r.s.Spawn = d.Quiet, 6

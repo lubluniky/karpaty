@@ -36,6 +36,7 @@ type Hero struct {
 	Wind                      int     // how many times one may get up alone
 	Off                       bool    // the flashlight is off
 	Seat                      uint16
+	Seen                      float64 // when they were here last
 	Tired                     bool
 	Held                      bool // one of them drags the fallen away, faceless.go
 
@@ -50,6 +51,7 @@ type Hero struct {
 	failed                      float64
 	why                         string
 	acted                       float64
+	looked                      float64
 }
 
 // hands are busy with something long. They stop when one steps away, is hit or does something else.
@@ -90,7 +92,10 @@ func (r *Rules) Join(p *game.Player, first bool) {
 	p.Touch()
 }
 
-func (r *Rules) Leave(p *game.Player) { hero(p).hands = hands{} }
+func (r *Rules) Leave(p *game.Player) {
+	hero(p).hands = hands{}
+	hero(p).Seen = r.g.Now
+}
 
 // seat puts a hero where they wake up: in the living car, each by their bench.
 func (r *Rules) seat(p *game.Player) {

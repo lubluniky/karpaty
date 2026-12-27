@@ -171,6 +171,7 @@ type siegeStep struct {
 }
 type stopDef struct {
 	Quiet float32
+	Clock string // the time here runs once this quest is done
 	Rush  string // with this quest the quiet is over
 	Siege []siegeStep
 }
@@ -183,6 +184,7 @@ type railStop struct {
 
 type step struct {
 	Do, Item, Build, Point, Stop, What string
+	Say                                string // what Vira says to those who are stuck here
 	N                                  uint16
 	R                                  float32
 	item, build                        uint16
@@ -191,6 +193,9 @@ type step struct {
 type quest struct {
 	ID, After string
 	Side      bool
+	Live      bool   // a step that was undone comes back
+	Back      string // standing on the way opens everything from this quest on again
+	Say       string
 	Steps     []step
 	key       string
 }
@@ -221,6 +226,18 @@ type chapter struct {
 		Hero  *uint8
 		item  uint16
 	}
+	Props []struct {
+		ID, Type, Point string
+		Frame           uint8
+		At              [3]float32
+		Yaw             float32
+		typ             uint16
+	}
+	Points map[string]struct {
+		Near string
+		Dist [2]float32
+	}
+	Radio   string // Vira does not speak by herself before this quest is done
 	Weather string
 	Next    uint8
 	Cold    float32
@@ -404,13 +421,21 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 		}
 		l.N = max(l.N, 1)
 	}
+	for i := range c.Props {
+		p := &c.Props[i]
+		k := d.props.find(p.Type)
+		if k < 0 || int(p.Frame) >= game.Frames {
+			return nil, bad("props: %s of type %q", p.ID, p.Type)
+		}
+		p.typ = d.tProp + uint16(k)
+	}
 	if c.Weather != "" && index(proto.WeatherNames, c.Weather) == 255 {
 		return nil, bad("no weather %q", c.Weather)
 	}
 	for i := range c.Quests {
 		q := &c.Quests[i]
 		q.key = fmt.Sprintf("ch%d.%s", n, q.ID)
-		if q.After != "" && c.quest(q.After) < 0 || len(q.Steps) == 0 {
+		if q.After != "" && c.quest(q.After) < 0 || q.Back != "" && c.quest(q.Back) < 0 || len(q.Steps) == 0 {
 			return nil, bad("quest %s: wrong after or no steps", q.ID)
 		}
 		for k := range q.Steps {
