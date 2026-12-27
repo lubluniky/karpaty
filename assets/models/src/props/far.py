@@ -108,7 +108,7 @@ PEN = {   # клетка: 0 — верх заглавной, .45 — верх с
     "г": (.34, [[(.05, 1), (.05, .47), (.33, .45)]]), "р": (.42, [[(.05, .46), (.04, 1.42)], [(.05, .60), (.22, .45), (.39, .60), (.38, .86), (.22, 1), (.05, .90)]]), "я": (.42, [[(.38, 1), (.38, .46), (.16, .47), (.07, .60), (.16, .74), (.37, .75)], [(.22, .75), (.02, 1)]]), "ч": (.40, [[(.04, .46), (.05, .68), (.18, .78), (.37, .72)], [(.37, .46), (.36, 1)]]), "т": (.38, [[(.0, .48), (.38, .45)], [(.19, .47), (.18, 1)]]), "е": (.40, [[(.04, .74), (.36, .70), (.32, .50), (.18, .45), (.05, .62), (.06, .88), (.20, 1), (.38, .92)]]),
     "б": (.42, [[(.40, -.02), (.16, .14), (.05, .55), (.06, .85), (.20, 1), (.36, .88), (.36, .62), (.22, .50), (.07, .62)]]), "н": (.42, [[(.05, .46), (.04, 1)], [(.05, .73), (.37, .70)], [(.38, .45), (.37, 1)]]), "м": (.52, [[(.02, 1), (.08, .46), (.25, .86), (.43, .45), (.49, 1)]]), "д": (.46, [[(-.02, 1.16), (.0, 1), (.44, .99), (.46, 1.15)], [(.07, 1), (.17, .47), (.36, .46), (.38, 1)]]), "у": (.40, [[(.03, .46), (.19, .86)], [(.38, .45), (.16, 1.30), (.02, 1.38)]]), "ш": (.62, [[(.04, .46), (.05, .98), (.58, .98), (.58, .45)], [(.31, .46), (.31, .98)]]), "к": (.38, [[(.05, .46), (.04, 1)], [(.35, .45), (.06, .74), (.38, 1)]]),
     "0": (.46, [_o(.23, .5, .20, .49, -10, 360)]), "3": (.44, [[(.04, .12), (.20, 0), (.38, .14), (.32, .36), (.15, .46), (.40, .58), (.40, .86), (.20, 1), (.02, .88)]]), ":": (.14, [[(.06, .48), (.08, .52)], [(.06, .92), (.08, .97)]]), ".": (.14, [[(.05, .95), (.08, 1)]]), ",": (.14, [[(.07, .94), (.02, 1.14)]]), " ": (.34, [])}
-def pencil(text, W, H, q, x0, y0, cap, gap, seed=7):
+def pencil(text, W, H, q, x0, y0, cap, gap, seed=7, pen=.00085):
     """Рукопись карандашом: строки text на листе W x H метров, q точек на метр. Возвращает силу следа 0–1, строки сверху вниз."""
     r = np.random.RandomState(seed); k = 3; im = Image.new("L", (int(W * q * k), int(H * q * k)), 0); d = ImageDraw.Draw(im); y = y0
     for ln in text:
@@ -116,19 +116,19 @@ def pencil(text, W, H, q, x0, y0, cap, gap, seed=7):
         for ch in ln:
             w, S_ = PEN[ch]; c = cap * r.uniform(.93, 1.07); dy = r.uniform(-.03, .03)
             for s in S_:
-                p = np.array(s, float) + r.normal(0, .012, (len(s), 2)); n = max(2, len(p) * 6); t = np.linspace(0, len(p) - 1, n); i = np.clip(t.astype(int), 0, len(p) - 2); f = (t - i)[:, None]; P = lambda j: p[np.clip(j, 0, len(p) - 1)]; a, b, c_, e = P(i - 1), P(i), P(i + 1), P(i + 2); v = .5 * (2 * b + (c_ - a) * f + (2 * a - 5 * b + 4 * c_ - e) * f ** 2 + (3 * b - a - 3 * c_ + e) * f ** 3); X = x + (v[:, 0] - (v[:, 1] - 1) * .16) * c; Y = y + (v[:, 1] + dy) * c + (X - x0) * sl; d.line([(a_ * q * k, b_ * q * k) for a_, b_ in zip(X, Y)], fill=int(r.uniform(190, 255)), width=max(1, int(.00085 * q * k)), joint="curve")
+                p = np.array(s, float) + r.normal(0, .012, (len(s), 2)); n = max(2, len(p) * 6); t = np.linspace(0, len(p) - 1, n); i = np.clip(t.astype(int), 0, len(p) - 2); f = (t - i)[:, None]; P = lambda j: p[np.clip(j, 0, len(p) - 1)]; a, b, c_, e = P(i - 1), P(i), P(i + 1), P(i + 2); v = .5 * (2 * b + (c_ - a) * f + (2 * a - 5 * b + 4 * c_ - e) * f ** 2 + (3 * b - a - 3 * c_ + e) * f ** 3); X = x + (v[:, 0] - (v[:, 1] - 1) * .16) * c; Y = y + (v[:, 1] + dy) * c + (X - x0) * sl; d.line([(a_ * q * k, b_ * q * k) for a_, b_ in zip(X, Y)], fill=int(r.uniform(190, 255)), width=max(1, int(pen * q * k)), joint="curve")
             x += (w + .15) * c
         y += gap
     return np.asarray(im.resize((int(W * q), int(H * q)), Image.LANCZOS), F) / 255
 def search5():
     """Листок на гвозде, 0,15 x 0,20: слова из data/i18n/uk/story.json, note.ch1.search, карандашом от руки."""
-    W, H = .150, .200; q = 5000; T = pencil(("Досі 03:33.", "Чай гарячий,", "тебе нема.", "Іду шукати.", "В."), W, H, q, .016, .030, .0140, .0300)
+    W, H = .150, .200; q = 5000; T = pencil(("Досі 03:33.", "Чай гарячий,", "тебе нема.", "Іду шукати.", "В."), W, H, q, .011, .024, .0178, .0335, pen=.0017)
     def pg(u, v): x = (u - .5) * W; y = H / 2 - (1 - v) * H; k = 1 - v; return x + .002 * math.sin(k * 5), y, .0045 + .012 * k ** 2 * (.4 + .6 * u) + .0035 * math.sin(u * 5 + 1) * k + .010 * max(0, k - .8) * 5 * max(0, u - .6)
     def mk(h): return [bl.sheet("p", pg, 48 if h else 6, 64 if h else 9, "cloth", .0005, smooth=70), bl.cyl("nl", (.004, H / 2 - .014, -.004), (.0045, H / 2 - .011, .017), .0013, "iron", n=12 if h else 5, bevel=0), bl.cyl("nh", (.0045, H / 2 - .011, .0165), (.0046, H / 2 - .0108, .0182), .0036, "iron", n=16 if h else 7, bevel=0)]
     def g(m):
         x, y, z = m.p.T; k = np.clip((H / 2 - y) / H, 0, 1); nail = np.hypot(x - .0043, y - H / 2 + .0118) < .0042; nail &= z > .0062; pap = ~nail; fr = pap & (m.n[:, 2] > .2); i = np.clip((W / 2 + x - .002 * np.sin(k * 5)) * q, 0, T.shape[1] - 1).astype(int); j = np.clip((H / 2 - y) * q, 0, T.shape[0] - 1).astype(int)
         c = np.array((.60, .54, .40), F)[None] * (1 + .16 * noise(m.p, 16, 3, 4))[:, None]; ln = np.abs(((H / 2 - y) / .0100) % 1 - .5) < .035; c = np.where((fr & ln)[:, None], c * np.array((.80, .84, .92), F), c); s = step(noise(m.p, 9, 14, 4), .08, .3); c = mix(c, c * np.array((.76, .66, .50), F), s * .7); ed = step(np.minimum(W / 2 - np.abs(x), H / 2 - np.abs(y)), .012, .0) * (.6 + noise(m.p, 40, 6, 3)); c = mix(c, c * np.array((.62, .50, .36), F), np.clip(ed, 0, 1) * .7); fold = np.minimum(np.abs(y + .004), np.abs(x + .003)); c = mix(c, c * .72, step(fold, .0009, .0002) * .7)
-        gr = np.clip(.95 + noise(m.p, 420, 8, 2) * .9, .35, 1); c = mix(c, np.array((.085, .080, .085), F), T[j, i] * gr * fr); hole = pap & (np.hypot(x - .0043, y - H / 2 + .0125) < .0045); c = mix(c, np.array((.24, .13, .07), F), hole * .7)
+        gr = np.clip(1.05 + noise(m.p, 420, 8, 2) * .6, .6, 1); c = mix(c, np.array((.022, .021, .026), F), T[j, i] * gr * fr); hole = pap & (np.hypot(x - .0043, y - H / 2 + .0125) < .0045); c = mix(c, np.array((.24, .13, .07), F), hole * .7)
         m.color = np.where(pap[:, None], c, m.color * .7); m.rough = np.where(pap, .92, m.rough); m.metal = np.where(pap, 0, m.metal); m.nt[pap] = m.nt[pap] * .35 + np.array((.325, .325, .65), F)
     it = pair("search5", mk, .0025, g); it.density = 1.; return it
 # Комнату освещают очень тёплые лампы (0xffb066): красное горит, синее гаснет, и бумага выходит кирпичной. Поэтому цвет вещей холоднее и светлее, чем на снимках.
@@ -140,4 +140,7 @@ def cool(f):
         it.grade = grade; return it
     return g
 ALL = {f.__name__: cool(f) if f.__name__ in COOL else f for f in (cup5, handset, handset_rest, chair5, search5)}
-if __name__ == "__main__": run(__file__, list(ALL), ALL)
+GLOW = {"search5": (.008, .027, .042)}
+if __name__ == "__main__":
+    run(__file__, list(ALL), ALL); import repack
+    for n in [n for n in GLOW if n in (sys.argv[1:] or ALL)]: repack.glow(n, GLOW[n])
