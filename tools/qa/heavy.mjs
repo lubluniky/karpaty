@@ -1,5 +1,5 @@
 // Самая тяжёлая точка главы 1: поезд отходит под дождём, вокруг десять безбилетников, окна забиты, в вагоне двое.
-//   tools/qa/gpu.sh heavy --run 'node tools/qa/heavy.mjs'     --n 10 безбилетников;  --size 1194x834@1.6,912x420@1.75;  --secs 12 живого замера;  --shots
+//   tools/qa/gpu.sh heavy --run 'node tools/qa/heavy.mjs'     --n 10 безбилетников;  --size 1194x834@1.6,912x420@1.75;  --secs 12 живого замера;  --shots;  --live
 // 1) время стоит: обходим места, крутим голову по 45°, ищем максимум вызовов и треугольников, раскладываем его по хозяевам и проходам;
 // 2) время живое: в самой тяжёлой точке меряем JS кадра и промежутки между кадрами, одна страница и две рядом, плотность при этом выбирает движок.
 // JS здесь — процессор сервера, а не Мака: сравнивать до и после можно, с потолком 3 мс — примерно.
@@ -28,8 +28,8 @@ const who = (p) => p.evaluate(() => {
   for (const v of z.game.beings.list) if (v.root) own.set(v.root, v.kind === 2 ? 'безбилетники' : v.partner ? 'напарник' : `вещь ${v.name}`);
   z.game.roll.groups.forEach((g, i) => g && own.set(g, `вагон ${i}`));
   const name = (o) => { let last = o, car = '', part = ''; for (let q = o; q; q = q.parent) { const n = own.get(q); if (n && !n.startsWith('вагон')) return n; if (n) return `${n}: ${part || o.name || o.type}`; if (q === z.engine.camera) return 'руки'; if (q === z.engine.scene || q === z.engine.world) return `мир: ${last.name || o.name || last.type}`; if (q.name) part = q.name; last = q; } return `полный экран: ${o.material?.name || o.name || 'проход'}`; };
-  r.renderBufferDirect = function (c, s, g, m, o, k) { const b = r.info.render.triangles, sh = m.isMeshDepthMaterial || m.isMeshDistanceMaterial || c.isShadowCamera || m.name?.includes('epth') || (c !== z.engine.camera && !c.isPerspectiveCamera && o.castShadow), key = `${name(o)}${sh ? ' (тень)' : ''}`; old.call(this, c, s, g, m, o, k); const q = by.get(key) ?? [0, 0]; q[0]++; q[1] += r.info.render.triangles - b; by.set(key, q); };
-  globalThis.karpatyStep(1); r.renderBufferDirect = old; return [...by].map(([k, v]) => [k, ...v]).sort((a, b) => b[1] - a[1]);
+  r.renderBufferDirect = function (c, s, g, m, o, k) { const b = r.info.render.triangles, was = r.info.render.calls, sh = m.isMeshDepthMaterial || m.isMeshDistanceMaterial || c.isShadowCamera || m.name?.includes('epth') || (c !== z.engine.camera && !c.isPerspectiveCamera && o.castShadow), key = `${name(o)}${sh ? ' (тень)' : ''}`; old.call(this, c, s, g, m, o, k); const q = by.get(key) ?? [0, 0]; q[0] += r.info.render.calls - was; q[1] += r.info.render.triangles - b; by.set(key, q); };
+  globalThis.karpatyStep(1); r.renderBufferDirect = old; return [...by].filter(([, v]) => v[0]).map(([k, v]) => [k, ...v]).sort((a, b) => b[1] - a[1]);
 });
 /** Живое время: JS кадра, промежутки, плотность. */
 /** На что уходит скрипт: выборка процессора за три секунды, мс на кадр. */
@@ -45,11 +45,12 @@ const honest = async (p, secs) => { const c = await p.context().newCDPSession(p)
 async function open(size, dpr) { const b = await launch(), [width, height] = size.split('x').map(Number), c = await b.newContext({ viewport: { width, height }, deviceScaleFactor: Number(dpr) }), p = await c.newPage(); await p.addInitScript(() => localStorage.setItem('kin.lit', '1')); await p.goto(`${srv.url}${page}`); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000 }); await p.waitForFunction(() => [...globalThis.karpaty.net.state.entities.values()].some((e) => e.kind === 2), null, { timeout: 30000 }); return { b, p }; }
 const stand = (p, q, yaw) => p.evaluate(([q, yaw, S]) => { const a = globalThis.karpaty, h = a.game.hero, w = a.world, f = a.net.state.frames; a.net.state.train.s = S; if (q.held && a.net.state.self.held !== q.held) a.net.act({ do: 7, n: q.held - 1 }); if (q.frame) h.place(q.frame, q.x, 1.05, q.z, yaw / 57.3, f, w); else { const r = { x: 0, y: 0, z: 0, yaw: 0 }; w.railAt(q.near, r); h.place(0, r.x + Math.cos(r.yaw) * q.off, 0, r.z - Math.sin(r.yaw) * q.off, r.yaw + yaw / 57.3, f, w); } h.pitch = -0.05; }, [q, yaw, S]);
 
-let peak = null; const rows = [];
-{ // обход со стоящим временем: числа вызовов от размера окна почти не зависят, но у телефона шире кадр
+// --live: только живой замер, в месте «за поездом», где вызовов больше всего
+let peak = args.includes('--live') ? { q: PLACES['за поездом'], yaw: 0 } : null; const rows = [];
+if (!peak) { // обход со стоящим временем: числа вызовов от размера окна почти не зависят, но у телефона шире кадр
   await Promise.all(sizes.map(async ([size, dpr]) => { const b = await launch(); try {
     const p = await openFrozen(b, srv.url, { page }, { size, dpr: Number(dpr) }); await goto(p, {}, 240); const crowd = await stage(p); if (crowd < N) bad.push(`${size}: безбилетников ${crowd} из ${N}`); await goto(p, {}, 30);
-    let top = null; for (const [name, q] of Object.entries(PLACES)) for (let yaw = 0; yaw < 360; yaw += 45) { await stand(p, q, yaw); await p.evaluate(() => globalThis.karpatyStep(6)); const s = await stats(p); rows.push({ size, name, yaw, calls: s.calls, tris: s.tris }); if (!top || s.calls > top.calls) top = { ...s, name, q, yaw }; }
+    let top = null; for (const [name, q] of Object.entries(PLACES)) for (let yaw = 0; yaw < 360; yaw += 45) { await stand(p, q, yaw); const most = await p.evaluate(() => { const e = globalThis.karpaty.engine; let c = 0, t = 0; globalThis.karpatyStep(3); for (let i = 0; i < 4; i++) { globalThis.karpatyStep(1); c = Math.max(c, e.stats.calls); t = Math.max(t, e.stats.tris); } return [c, t]; }), s = { ...(await stats(p)), calls: most[0], tris: most[1] }; rows.push({ size, name, yaw, calls: s.calls, tris: s.tris }); if (!top || s.calls > top.calls) top = { ...s, name, q, yaw }; }
     const mine = rows.filter((r) => r.size === size), t = mine.reduce((a, r) => (r.tris > a.tris ? r : a)); await stand(p, top.q, top.yaw); await p.evaluate(() => globalThis.karpatyStep(6)); const owners = await who(p); if (args.includes('--shots')) await p.screenshot({ path: `${out}/heavy-${size}.png` });
     report[size] = { dpr, crowd, top, tris: t, owners }; if (!peak || top.calls > peak.calls) peak = top;
     console.log(`\n${size} @${dpr}: максимум ${top.calls} вызовов (${top.name}, ${top.yaw}°), в той же точке ${Math.round(top.tris / 1000)} тыс. треугольников, видеопамять ${top.mb} МБ; треугольников больше всего ${Math.round(t.tris / 1000)} тыс. (${t.name}, ${t.yaw}°)`);
@@ -58,7 +59,7 @@ let peak = null; const rows = [];
     for (const e of new Set(p.errors)) bad.push(`${size}: ${e.slice(0, 200)}`);
   } catch (e) { bad.push(`${size}: ${String(e).slice(0, 300)}`); } finally { await b.close(); } }));
 }
-if (peak && secs) { // живое: сначала одна страница, потом две рядом, как в проходе вдвоём
+if (secs && peak) { // живое: сначала одна страница, потом две рядом, как в проходе вдвоём
   const run = async (list) => { const l = await Promise.all(list.map(([s, d]) => open(s, d))); try { await Promise.all(l.map(async ({ p }) => { await stage(p); await stand(p, peak.q, peak.yaw); })); const r = await Promise.all(l.map(({ p }) => honest(p, secs))); if (l.length === 1) report.profile = await profile(l[0].p); return r; } finally { await Promise.all(l.map(({ b }) => b.close())); } };
   const one = await run([sizes[0]]), two = await run(sizes); report.live = { one, two }; console.log('\nживой замер в тяжёлой точке'); console.log(`  одна  ${sizes[0].join('@')}: ${JSON.stringify(one[0])}`); console.log(`  скрипт, мс на кадр: ${report.profile.map(([k, v]) => `${k} ${v}`).join('; ')}`); two.forEach((r, i) => console.log(`  две   ${sizes[i].join('@')}: ${JSON.stringify(r)}`));
 }
