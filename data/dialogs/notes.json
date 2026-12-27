@@ -95,14 +95,6 @@
    ]
   },
   {
-   "at": "window",
-   "keys": [
-    "look.window.1",
-    "look.window.2"
-   ],
-   "solo": true
-  },
-  {
    "at": "sign",
    "keys": [
     "look.sign"
