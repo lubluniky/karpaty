@@ -39,7 +39,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const tip = el('div', 'tip', root), key = el('kbd', '', tip, 'E'), tipT = new Txt(el('span', '', tip)), fTip = new Flag(tip, 'on'), keyT = new Txt(key);
 
   const mate = el('div', 'mate', root), mIcon = el('i', '', mate); mIcon.append(icon('revive')); const mS = el('span', '', mate), mT = new Txt(mS), vShift = new Num(mS, '--dx', 1, 'px'), mEdge = new Flag(mate, 'edge'), mTurn = new Num(mate, '--a', 4, 'deg'), fMate = new Flag(mate, 'on'), fDown = new Flag(mate, 'down');
-  const goal = el('div', 'goal', root), fGoal = new Flag(goal, 'on'), fEdge = new Flag(goal, 'edge'), vTurn = new Num(goal, '--a', 6, 'deg'); for (const e of [goal, mate]) e.append(svg('<svg class="way" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l9 8-9 8"/></svg>'));
+  const goal = el('div', 'goal', root), fGoal = new Flag(goal, 'on'), fEdge = new Flag(goal, 'edge'), vTurn = new Num(goal, '--a', 6, 'deg'); for (const e of [goal, mate]) e.append(svg('<svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l9 8-9 8"/></svg>'));
 
   const quest = el('div', 'quest', root), qT = new Txt(el('span', '', quest)), qN = new Txt(el('b', '', quest)), fQ = new Flag(quest, 'on'), qH = new Txt(el('small', '', quest)), fQH = new Flag(quest, 'more'), fQC = new Flag(quest, 'count');
   const radio = el('div', 'radio', root); const rWho = new Txt(el('b', '', radio)), rT = new Txt(el('p', '', radio)), fR = new Flag(radio, 'on');
