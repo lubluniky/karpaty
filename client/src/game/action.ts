@@ -1,11 +1,12 @@
 /** Луч из центра экрана до 2.5 м: что под ним и что с этим сделать. Руки откликаются сразу, просьба уходит на сервер, итог приходит событием. */
 import { Vector3 } from 'three';
+import { SAWING, SAWN } from './bench.ts';
 import type { Intents } from '../input/types.ts';
 import { Anim, Do, Kind } from '../net/proto.gen.ts';
 import type { Action, Net } from '../net/types.ts';
 import type { ActionHint, Ui } from '../ui/types.ts';
 import type { World } from '../world/types.ts';
-import { bench, turned, winch } from './bench.ts';
+import { bench, turned, winch } from './craft.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, RECIPES } from './data.ts';
@@ -38,9 +39,9 @@ export class Reach {
   assist = 0.05; touchy = false;
   private readonly hint: ActionHint = { icon: '', key: '', progress: 0, danger: false }; private readonly ask: Action = { do: 0 };
   private wasUse = false; private useIn = 0; private hitWant = 0; private wasAttack = false; private rest = 0; private hitIn = -1; private hold = 0; private holdX = 0; private holdZ = 0; private low = false; private blunt = false; private quit = 0; private back = 0; private sawn = -1; private dry = 0; private tries = 0; private armed = -1e9; private lull = 0; private got = '';
-  private readonly touch: Touch = { deed: 'none', obj: -1, seen: null, pos: new Vector3(), dir: new Vector3() }; private readonly p = { x: 0, y: 0, z: 0 };
+  /** Дело, за которое взялись последним: по нему рука находит цель. */ readonly touch: Touch = { deed: 'none', obj: -1, seen: null, pos: new Vector3(), dir: new Vector3() }; private readonly p = { x: 0, y: 0, z: 0 };
   private far = false; private felled = false; private talked = false;
-  onTouch: ((t: Touch) => void) | null = null; onSwing: ((d: Deed) => void) | null = null;
+  onTouch: ((t: Touch) => void) | null = null; onSwing: ((d: Deed) => void) | null = null; /** Взялись пилить у верстака; null — бросили. */ onSaw: ((v: Seen | null) => void) | null = null;
   private readonly net: Net; private readonly ui: Ui; private readonly beings: Beings; private readonly want: Want;
   constructor(net: Net, ui: Ui, beings: Beings, want: Want) { this.net = net; this.ui = ui; this.beings = beings; this.want = want; } // полями, а не в скобках: так файл читают и тесты в node
 
@@ -48,10 +49,11 @@ export class Reach {
     this.rest = Math.max(0, this.rest - dt); this.lull = Math.max(0, this.lull - dt); if (this.got) this.take(this.got); // Нажали, пока рука занята, — помним полсекунды: торопливое нажатие не пропадает.
     this.useIn = it.use && !this.wasUse ? 0.5 : Math.max(0, this.useIn - dt); this.hitWant = it.attack && !this.wasAttack ? 0.35 : Math.max(0, this.hitWant - dt); this.wasUse = it.use; this.wasAttack = it.attack;
     const s = this.net.state, me = s.entities.get(s.me), down = !me || (me.state & 2) !== 0;
-    if (down) this.useIn = this.hitWant = 0; if (down || h.hop >= 0) { this.set('none'); this.hitIn = -1; this.hold = 0; } else this.scan(h, eyes, world, poses);
+    if (down) this.useIn = this.hitWant = 0; if (down || h.hop >= 0) { this.set('none'); if (this.hitIn >= 0 && this.touch.deed === 'plank') this.onSaw?.(null); this.hitIn = -1; this.hold = 0; } else this.scan(h, eyes, world, poses);
     if (this.hitIn >= 0 && (this.hitIn -= dt) < 0) { this.hitIn = -1; this.land(eyes); }
     if (this.deed === 'attack' && (this.useIn > 0 || (it.use && this.hold <= 0))) { this.useIn = 0; this.hitWant = 0.35; } // главная кнопка сейчас и есть удар, держать тоже можно
     this.hint.progress = 0; if (!this.felled && this.touch.obj >= 0 && (s.objects.get(this.touch.obj)?.state ?? 0) !== 0) this.felled = true; if (this.talked && !this.want.has('radio')) this.talked = false;
+    if (this.hitIn > 0 && this.touch.deed === 'plank') this.hint.progress = 1 - this.hitIn / SAWN;
     if (this.hold > 0) {
       if (this.hitWant > 0 && HOLDS.has(this.touch.deed)) { this.hold = 0.001; this.back = 6; } // отбиться важнее: бросил, ударил, взялся снова
       this.quit = Math.hypot(it.moveX, it.moveY) > 0.6 ? this.quit + dt : 0; // случайный шаг работу не бросает, уходят нарочно
@@ -208,14 +210,14 @@ export class Reach {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list; let best: Seen | null = null, score = 1e9;
     for (let i = 0; i < list.length; i++) {
       const v = list[i]!; if (v.kind !== Kind.monster || (v.anim & 127) === Anim.die) continue;
-      const x = v.x - o.x, y = v.y + 1.1 - o.y, z = v.z - o.z, t = Math.hypot(x, y, z); if (t > reach) continue;
+      const x = v.x + v.sx - o.x, y = v.y + 1.1 - o.y, z = v.z + v.sz - o.z, t = Math.hypot(x, y, z); if (t > reach) continue;
       const c = (x * d.x + y * d.y + z * d.z) / Math.max(t, 0.01); if (c < cone && t > 0.9) continue; const q = t * 0.2 + (1 - c) * 4; if (q < score) { score = q; best = v; }
     }
     return best;
   }
   /** Палец не мышь: пока бьём, взгляд сам тянется к врагу. */
   private pull(dt: number, h: Hero, eyes: Eyes): void {
-    const v = this.foe(eyes, 4.5, 0.82); if (!v) return; const x = v.x - eyes.pos.x, y = v.y + 1.2 - eyes.pos.y, z = v.z - eyes.pos.z, yaw = Math.atan2(x, z);
+    const v = this.foe(eyes, 4.5, 0.82); if (!v) return; const x = v.x + v.sx - eyes.pos.x, y = v.y + 1.2 - eyes.pos.y, z = v.z + v.sz - eyes.pos.z, yaw = Math.atan2(x, z);
     h.aim(h.yaw + turn(h.wyaw, yaw), Math.atan2(y, Math.hypot(x, z)), Math.min(1, dt * 5));
   }
   /** Чем занята рука вместо предмета из сумки: пилят пилой, она одна на двоих; осталась лежать в вагоне — рубят своим топором. */
@@ -259,7 +261,9 @@ export class Reach {
       case 'saw': case 'crank': { const a = this.clean(Do.use); a.id = v!.id; this.net.act(a); if (this.blunt) { this.rest = 0.6; return; } // на серую сервер ответит, где пила
         t.deed = d; t.seen = v; this.hold = 90; this.quit = 0; this.sawn = -1; this.dry = this.tries = 0; this.holdX = h.x; this.holdZ = h.z; return; }
       case 'pick': case 'stoke': if (this.low) return; t.deed = d; t.seen = v; t.obj = -1; t.pos.copy(this.spot); h.play(d === 'stoke' ? Anim.stoke : Anim.gather, d === 'stoke' ? 0.6 : 0.4, 0.5); this.rest = d === 'stoke' ? 0.6 : 0.35; this.hitIn = d === 'stoke' ? 0.32 : 0.14; return;
-      case 'plank': case 'mend': case 'nailgun': { const a = this.clean(Do.craft), what = d === 'mend' ? 'crank' : d, time = RECIPES[what]?.time ?? 0.8; a.n = s.recipes.indexOf(what); this.net.act(a); h.play(Anim.build, time, 0.3); this.rest = time + 0.05; t.deed = d; t.seen = v; t.pos.copy(this.spot); return; }
+      // Доски появляются, когда полено распилено: просьба уходит в конце, поэтому и счёт растёт в конце.
+      case 'plank': h.play(Anim.build, SAWING, 0.3); this.rest = SAWING + 0.05; this.hitIn = SAWN; t.deed = d; t.seen = v; t.obj = -1; t.pos.copy(this.spot); this.onSaw?.(v!); return;
+      case 'mend': case 'nailgun': { const a = this.clean(Do.craft), what = d === 'mend' ? 'crank' : d, time = RECIPES[what]?.time ?? 0.8; a.n = s.recipes.indexOf(what); this.net.act(a); h.play(Anim.build, time, 0.3); this.rest = time + 0.05; t.deed = d; t.seen = v; t.pos.copy(this.spot); return; }
       case 'build': { const a = this.clean(Do.build), time = RECIPES.shutter?.time ?? 1.6; a.do = Do.use; a.id = v!.id; this.net.act(a); h.play(Anim.build, time, 0.3); this.rest = time; t.deed = d; t.seen = v; t.pos.copy(this.spot); this.onTouch?.(t); return; }
       case 'use': if (this.ui.fold?.()) { this.rest = 0.35; return; } break;
       default: break;
@@ -272,6 +276,7 @@ export class Reach {
   /** Касание: отсюда уходит просьба, чтобы ель вздрагивала от топора, а не раньше него. */
   private land(eyes: Eyes): void {
     const t = this.touch;
+    if (t.deed === 'plank') { const a = this.clean(Do.craft); a.n = this.net.state.recipes.indexOf('plank'); this.net.act(a); return; }
     if (t.obj >= 0) { const a = this.clean(Do.work); a.obj = t.obj; this.net.act(a); }
     else if (t.seen && this.beings.map.has(t.seen.id)) { const a = this.clean(t.deed === 'stoke' ? Do.stoke : Do.pick); a.id = t.seen.id; this.net.act(a); } else if (t.deed === 'stoke') this.net.act(this.clean(Do.stoke)); else return;
     t.dir.copy(eyes.dir); if (t.obj >= 0) t.pos.addScaledVector(t.dir, -0.25); this.onTouch?.(t);

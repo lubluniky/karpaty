@@ -86,6 +86,21 @@ if __name__ == "__main__":
     r = human(extra=COAT); W = r.fk(Pose())
     for n in r.names: assert np.allclose(W[n][1], r.pos[n]); print(f"{n:12s} <- {str(r.par[n]):12s} {np.round(r.pos[n], 3)}")
     for s in "lr": print(s, "плечо–локоть–кисть", *(round(float(np.linalg.norm(r.rest(f'{n}_{s}'))), 3) for n in ("forearm", "hand")), "бедро–колено–стопа", *(round(float(np.linalg.norm(r.rest(f'{n}_{s}'))), 3) for n in ("calf", "foot")))
+def livid(V, seed=5):
+    """Холодные пятна на коже: гладкий шум по месту в теле, поэтому на швах развёртки не рвётся. Возвращает множитель цвета."""
+    g = np.random.default_rng(seed).random((32, 32, 32)); o = np.zeros(len(V))
+    for size, w in ((.036, .6), (.014, .4)):
+        p = np.asarray(V, float) / size + 100; i = np.floor(p).astype(int); f = p - i; f = f * f * (3 - 2 * f)
+        o += w * sum(g[tuple(((i + d) % 32).T)] * np.prod(np.where(d, f, 1 - f), 1) for d in (np.array([a, b, c]) for a in (0, 1) for b in (0, 1) for c in (0, 1)))
+    k = np.clip((o - .36) / .28, 0, 1)[:, None]; k = k * k * (3 - 2 * k); return (np.array([1., .90, .88]) * (1 - k) + np.array([.42, .53, .70]) * k).astype(np.float32)
+def shade(names, FA, PID, n, V, legs=.5):
+    """Множитель цвета по вершинам для COLOR_0.rgb: штаны вдвое темнее листа, иначе из-под пальто светится низ тела; на коже холодные пятна."""
+    a = np.ones((n, 3), np.float32)
+    for i, k in enumerate(names):
+        q = np.unique(FA[np.asarray(PID) == i])
+        if k.startswith("leg"): a[q] = legs
+        if k.startswith(("hand", "head")): a[q] = livid(np.asarray(V)[q])
+    return a
 def order(names, FA, PID, n):
     """Очередь таяния по вершинам для COLOR_0.a: кожа первой, пальто последним (client/src/art/actor.ts)."""
     a = np.ones(n, np.float32)

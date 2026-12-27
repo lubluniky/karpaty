@@ -3,6 +3,7 @@
 //   const srv = await serve(), b = await launch(), p = await openFrozen(b, srv.url, POINTS.cab, { size: '1194x834', dpr: 1 });
 //   await goto(p, POINTS.cab); const s = await stats(p); await p.screenshot({ path: 'out/a.png' })
 // Замороженная страница: часы идут только шагами по 1/60 с, Math.random с зерном, после готовности кадр стоит, пока не позовут step. Два запуска дают один и тот же кадр.
+import { NO_POLL } from './chrome.mjs';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
@@ -24,7 +25,7 @@ export async function serve(dist = join(root, 'dist')) {
 let told = false;
 export async function launch({ gpu = false } = {}) {
   const { chromium } = await import('playwright');
-  const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--js-flags=--expose-gc'] });
+  const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist', '--js-flags=--expose-gc', ...(process.env.CHROME_LOG ? ['--enable-logging=stderr'] : [])] });
   if (gpu) {
     const p = await b.newPage(), card = await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), i = g?.getExtension('WEBGL_debug_renderer_info'); return i ? String(g.getParameter(i.UNMASKED_RENDERER_WEBGL)) : 'нет WebGL2'; }); await p.close();
     if (!told) { told = true; console.log('RENDERER', card); }

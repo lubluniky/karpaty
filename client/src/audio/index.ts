@@ -240,7 +240,7 @@ function line(key: string, pos: P3 | null, wait: boolean): Promise<void> | void 
   const b = ready.get(key); if (b) { sound(key, b, pos, wait); return; } return decodeLine(key).then((q) => { if (q) sound(key, q, pos, wait); });
 }
 function sound(key: string, buf: AudioBuffer, pos: P3 | null, wait: boolean): void {
-  const whisper = key.startsWith('passenger'), far = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, end = shot('', { name: key, buf: { buf, off: 0 }, dur: buf.duration, bus: whisper ? 'near' : 'voice', pos, head: whisper, ref: whisper ? 1.2 : clamp(far * 0.62, 4, 90), dry: !whisper }); // рацию и столб слышно и издалека: тише, но не тише −4 дБ
+  const whisper = key.startsWith('passenger'), far = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, end = shot('', { name: key, buf: { buf, off: 0 }, dur: buf.duration, bus: whisper ? 'near' : 'voice', pos, head: whisper, ref: whisper ? 3 : clamp(far * 0.62, 4, 90), dry: !whisper }); // рацию и столб слышно и издалека: тише, но не тише −4 дБ
   if (wait && end) sayEnd = end;
 }
 function speak(key: string, pos: P3 | null): void {
@@ -279,21 +279,71 @@ async function thaw(key: string): Promise<Loaded | null> {
   const f = bank?.files[key]; if (!f || !bank) return null; const d = await fetchLine(key, f.url), was = files.get(key); if (was) return was; if (!d) return null;
   try { const buf = await decode('', f.rate, d.slice(0)), q = { buf, off: markAt(buf, bank.mark) }; files.set(key, q); warm.push(key); if (warm.length > 4 && !filming) files.delete(warm.shift()!); return q; } catch (e) { console.warn('звук не раскрылся', key, e); return null; }
 }
-async function load(groups: string[]): Promise<void> {
+async function load(groups: string[], withRare = filming || background): Promise<void> {
   const b = await getBank(); if (!b) return;
   for (const g of groups) for (const [k, f] of Object.entries(b.files)) {
-    if (f.group !== g || wanted.has(k)) continue; wanted.add(k);
-    if (f.rare) { if (filming) await thaw(k); else void fetchLine(k, f.url); continue; }
+    if (f.group !== g || wanted.has(k)) continue;
+    if (f.rare) {
+      if (!withRare) continue;
+      wanted.add(k);
+      if (filming) await thaw(k); else void fetchLine(k, f.url);
+      continue;
+    }
+    wanted.add(k);
     try { const buf = await decode(BASE + f.url, f.rate); files.set(k, { buf, off: markAt(buf, b.mark) }); } catch (e) { wanted.delete(k); console.warn('звук не загрузился', k, e); }
   }
 }
 // Нужны всегда; остальные группы живут в памяти только в своей главе.
 const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 1: ['ch1'], 2: ['ch2'], 3: ['ctl'], 4: ['empty', 'ch4'], 5: ['ch5'] };
-let asked = 1;
+// Порядок предзагрузки первых 45 секунд главы 1 (по data/chapters/ch1.json и журналу прохода):
+// 1) theme.open.0, 2) steam.burst + metal.settle, 3) ch1 (часы, стук, пила), 4) первые реплики,
+// 5) tree.fall + лес + мигание лампы, 6) реплики 30–45 с, затем всё остальное.
+const CH1_VOICE_P1 = ['scene.ch1.call.', 'scene.ch1.first.', 'vira.help.radio.', 'scene.ch1.second.1'];
+const CH1_VOICE_P2 = ['scene.ch1.second.', 'scene.ch1.axe.', 'vira.help.axe.', 'vira.help.wood.', 'scene.ch1.speaker.'];
+const CH1_RARE_P1 = ['theme.open.', 'steam.burst.', 'metal.settle.'];
+const CH1_RARE_P2 = ['tree.fall.', 'forest.creak.', 'forest.twig.', 'forest.knock.', 'forest.owl.', 'lamp.flicker.'];
+const rankOf = (key: string, lists: readonly (readonly string[])[]): number => {
+  for (let i = 0; i < lists.length; i++) if (lists[i]!.some((p) => key.startsWith(p))) return i;
+  return lists.length;
+};
+let asked = 1, background = false;
+async function fetchRare(keys: string[], b: Bank): Promise<void> {
+  let i = 0;
+  const run = async (): Promise<void> => {
+    while (i < keys.length) {
+      const k = keys[i++]!, f = b.files[k];
+      if (!f || !f.rare || wanted.has(k)) continue;
+      wanted.add(k);
+      if (filming) await thaw(k); else await fetchLine(k, f.url);
+    }
+  };
+  await Promise.all([run(), run()]);
+}
 async function preload(chapter: number): Promise<void> {
-  asked = chapter;   want.snow = now_.snow = chapter === 4 ? 1 : 0; const b = await getBank(); if (!b || asked !== chapter) return; const need = CHAPTER[chapter] ?? [];
+  asked = chapter; want.snow = now_.snow = chapter === 4 ? 1 : 0; const b = await getBank(); if (!b || asked !== chapter) return; const need = CHAPTER[chapter] ?? [];
   for (const [k, f] of Object.entries(b.files)) if (!GROUPS.includes(f.group) && !need.includes(f.group) && files.delete(k)) wanted.delete(k); // то, что ещё звучит, доиграет: источник держит свой буфер
-  await load(need); if (asked !== chapter) return; const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
+  const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
+  if (chapter === 1) keys.sort((a, z) => rankOf(a, [CH1_VOICE_P1, CH1_VOICE_P2]) - rankOf(z, [CH1_VOICE_P1, CH1_VOICE_P2]));
+  if (chapter === 1 && !filming) {
+    // 1–2: тема + остановка поезда (6-я секунда), 3: ch1 (часы с 1-й секунды), 4: первые реплики, 5: ель/лес, 6: остальные реплики и редкие.
+    const rares = Object.entries(b.files).filter(([k, f]) => f.rare && (GROUPS.includes(f.group) || need.includes(f.group) || k === 'theme.open.0')).map(([k]) => k);
+    await fetchRare(rares.filter((k) => rankOf(k, [CH1_RARE_P1]) === 0), b);
+    if (asked !== chapter) return;
+    await load(need, false);
+    if (asked !== chapter) return;
+    const earlyV = keys.filter((k) => rankOf(k, [CH1_VOICE_P1]) === 0);
+    await Promise.all(earlyV.map((k) => fetchLine(k)));
+    if (asked !== chapter) return;
+    await fetchRare(rares.filter((k) => rankOf(k, [CH1_RARE_P2]) === 0), b);
+    if (asked !== chapter) return;
+    const restV = keys.filter((k) => rankOf(k, [CH1_VOICE_P1]) > 0);
+    let i = 0; const runV = async (): Promise<void> => { while (i < restV.length && asked === chapter) { const k = restV[i++]!; await fetchLine(k); } };
+    await Promise.all([runV(), runV(), runV()]);
+    if (asked !== chapter) return;
+    await fetchRare(rares.filter((k) => rankOf(k, [CH1_RARE_P1, CH1_RARE_P2]) === 2), b);
+    return;
+  }
+  await load([...GROUPS, ...need], true); if (asked !== chapter) return;
   let i = 0; const run = async (): Promise<void> => { while (i < keys.length) { const k = keys[i++]!; if (filming) await decodeLine(k); else await fetchLine(k); } }; await Promise.all([run(), run(), run()]);
 }
 
@@ -302,7 +352,7 @@ const wake = (): void => { if (ctx && !filming && ctx.state !== 'running' && !do
 
 const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof', 'step_snow']);
 export const audio = {
-  /** Зовётся из касания: до него Safari молчит. */
+  /** Зовётся из касания: до него Safari молчит. До первого кадра грузим только основные паки, редкие и реплики — после него. */
   unlock(): void {
     if (ctx) { wake(); return; }
     // Иначе на айфоне с выключенным звонком игра была бы немой.
@@ -310,8 +360,17 @@ export const audio = {
     const film = given(); filming = !!film; ctx = film ?? new AudioContext({ latencyHint: 'interactive' }); G = build(ctx); pools.flat = pool(ctx, 10, ''); pools.world = pool(ctx, 24, 'equalpower'); pools.head = pool(ctx, 5, 'HRTF'); audio.volume(vol.sound, vol.music);
     const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 128, ctx.sampleRate); q.connect(ctx.destination); q.start(); wake();
     for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, wake, { passive: true }); document.addEventListener('visibilitychange', wake);
-    all = load(GROUPS).then(() => preload(asked)); // глава могла смениться, пока банк ехал
+    if (filming || background) all = load(GROUPS, true).then(() => preload(asked));
+    else all = load(GROUPS, false); // редкие и реплики главы стартуют после первого кадра через warmup()
     if (film) (film as AudioContext & { karpatyReady?: Promise<void> }).karpatyReady = all;
+  },
+  /** После первого кадра: догрузить редкие звуки и реплики главы в порядке первых 45 секунд, не мешая загрузке сцены. */
+  warmup(chapter = asked): void {
+    asked = chapter;
+    if (background) { void preload(chapter); return; }
+    background = true;
+    const base = all ?? load(GROUPS, false);
+    all = base.then(() => preload(asked));
   },
   listener(x: number, y: number, z: number, yaw: number): void {
     if (!T.known) { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); if (want.ride! > 0.05 && d > 0.02 && d < 3) { T.dx += (dx / d - T.dx) * 0.1; T.dz += (dz / d - T.dz) * 0.1; const n = Math.hypot(T.dx, T.dz) || 1; T.dx /= n; T.dz /= n; } if (want.ride! > 0.05 || want.inside! > 0.5 || !T.seen) { T.x = x + T.dx * 9; T.y = y - 1.7; T.z = z + T.dz * 9; } }
@@ -333,7 +392,7 @@ export const audio = {
   },
   /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, viaduct, storm, snow (шаги по снегу; preload(4) включает сам) и hush (1 — почти полная тишина вокруг). now — сразу, без разгона. */
   scene(name: string | Record<string, number>, amount = 1, now = false): void {
-    if (typeof name === 'string') { want[name] = amount; if (now) now_[name] = amount; else now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
+    if (typeof name === 'string') { want[name] = amount; if (now) { now_[name] = amount; if (name === 'ride') { T.v = amount * 14; T.a = 0; } /* уже едем, а не тронулись рывком */ } else now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
   },
   /** Необязательное: где паровоз и как он идёт. С ним выхлоп и топка стоят на своём месте. pos — середина паровоза, yaw — куда едет, доли 0…1. */
   train(pos: P3, yaw: number, s?: Partial<TrainSound>): void {
@@ -369,7 +428,7 @@ export const audio = {
   },
   load, preload,
   /** Банк, все группы и реплики главы скачаны; на съёмке ещё и раскодированы. */
-  async ready(chapter = 1): Promise<void> { if (all) await all; else await load(GROUPS); await preload(chapter); },
+  async ready(chapter = 1): Promise<void> { background = true; if (all) await all; await load(GROUPS, true); await preload(chapter); },
   volume(sound: number, music: number): void { vol.sound = sound; vol.music = music; if (!G || !ctx) return; const t = ctx.currentTime; G.sfx.gain.setTargetAtTime(sound * sound, t, 0.05); G.say.gain.setTargetAtTime(sound, t, 0.05); G.music.gain.setTargetAtTime(music * music, t, 0.05); },
   pause(on: boolean): void { if (on) void ctx?.suspend().catch(() => undefined); else wake(); },
   /** Для песочницы. */

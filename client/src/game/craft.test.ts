@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bench, turned, winch } from './bench.ts';
+import { bench, turned, winch } from './craft.ts';
 
 const read = (f: string) => JSON.parse(readFileSync(new URL(`../../../data/${f}`, import.meta.url), 'utf8')), recipes = read('recipes.json');
 const at = (bag: Record<string, number>, chapter = 2, mend = false) => bench({ count: (k) => bag[k] ?? 0, chapter, mend, nailgun: recipes.nailgun });
