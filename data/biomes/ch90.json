@@ -26,24 +26,10 @@
  },
  "zones": [
   {
-   "id": "tunnel",
-   "from": 170,
-   "to": 410,
-   "fade": 12,
-   "view": {
-    "mood": "tunnel",
-    "mist": 0.05,
-    "sound": {
-     "forest": 0,
-     "tunnel": 1
-    }
-   }
-  },
-  {
    "id": "pass",
-   "from": 410,
+   "from": 330,
    "to": 960,
-   "fade": 12,
+   "fade": 40,
    "view": {
     "mood": "snow",
     "gust": 0.7,

@@ -29,7 +29,7 @@ export function createTerrain(d: WorldData): Terrain {
   const hTex = array(d.heights, true), aux = array(bakeAux(d), false), splat = array(d.splat, false), base = new Vector2(), canopy = createCanopy(d);
   const uniforms = {
     tHeight: { value: hTex }, tAux: { value: aux }, tSplat: { value: splat }, tCanopy: { value: canopy.tex }, tGround: g.color, tGroundN: g.normal,
-    uEye: { value: new Vector2() }, uBase: { value: base }, uLod: { value: RANGE.map((r, i) => new Vector2(r - MORPH[i]!, 1 / MORPH[i]!)) }, uTime: shared.uTime,
+    uEye: { value: new Vector2() }, uBase: { value: base }, uLod: { value: RANGE.map((r, i) => new Vector2(r - MORPH[i]!, 1 / MORPH[i]!)) }, uTime: shared.uTime, uSnowy: shared.uSnowy,
   };
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   material.customProgramCacheKey = () => 'kintseva-terrain';
@@ -153,7 +153,7 @@ vec3 land() {
 }`;
 
 const FRAG = /* glsl */`
-uniform highp sampler2DArray tGround, tGroundN; uniform mediump sampler2DArray tAux, tSplat, tCanopy; uniform vec2 uBase; uniform float uTime;
+uniform highp sampler2DArray tGround, tGroundN; uniform mediump sampler2DArray tAux, tSplat, tCanopy; uniform vec2 uBase; uniform float uTime; uniform vec4 uSnowy;
 varying vec3 vLand; varying vec2 vLp; flat varying float vTile;
 // Сколько наклона в фактуре слоя и на каком мипе он пропадает: посчитано по самим сканам.
 const vec4 TILT = vec4(.145, .188, .17, .26), FLAT = vec4(4.2, 5.5, 7., 9.);
@@ -208,6 +208,12 @@ float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPu
   float seep = b.z * smoothstep(.42, .2, c.a) * flatland * .8; wet = max(wet, seep);
   lRough = mix(dot(b, vec4(1., .96, .74, .6)) + (c.a - .5) * .12, .3, wet * .8); lRough = mix(lRough, .06, lPuddle);
   lSpec = mix(dot(b, vec4(.12, .18, .5, .7)) * (.55 + .9 * c.a), 1., wet);
+  // Снег: ложится на пологое, гасит лужи и блеск. Сила идёт вдоль мировой z, под горой его нет.
+  if (uSnowy.z + uSnowy.w > 0.) {
+    float s = mix(uSnowy.z, uSnowy.w, smoothstep(uSnowy.x, uSnowy.y, P.y)) * (1. - step(.01, karpatyCave(vFogWorld)));
+    s *= smoothstep(.5, .74, lN.y + (big - .5) * .3 + (mid - .5) * .22 - (c.a - .5) * .16);
+    c.rgb = mix(c.rgb, vec3(.6, .645, .69) * (.84 + .3 * mid), s); lTilt *= 1. - .82 * s; lRough = mix(lRough, .82, s); lSpec = mix(lSpec, .3, s); lPuddle *= 1. - s;
+  }
   // Рельеф, который съели мипы и расстояние, возвращаем шероховатостью: иначе вдали рябит.
   vec2 major = vec2(length(px), length(py)); float texel = max(min(major.x, major.y), max(major.x, major.y) / 8.) * 1024.;
   vec4 gone = clamp(log2(max(texel * REP, 1e-4)) / FLAT, 0., 1.); gone *= 2. - gone; float calm = 1. - .7 * smoothstep(12., 45., lDist);

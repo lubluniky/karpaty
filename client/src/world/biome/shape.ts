@@ -10,7 +10,7 @@ export interface Hall { from: number; to: number; side: 1 | -1; wide: number; to
 /** Боковой ход по точкам [s, d]. Конец на стене тоннеля или зала — проём, на другом ходе — дверной проём, иначе глухая стена. Углы скругляются сами. */
 export interface Drift { id: string; pts: [number, number][]; half: number; top: number }
 /** Закрытое место: тоннель, галерея. half — от оси до стены, wall — где начинается свод, top — верх свода, lining — полуширина горы без рельефа. */
-export interface Closed { id: string; from: number; to: number; half: number; wall: number; top: number; lining: number; niches?: Niches; halls?: Hall[]; drifts?: Drift[] }
+export interface Closed { id: string; from: number; to: number; half: number; wall: number; top: number; lining: number; niches?: Niches; halls?: Hall[]; drifts?: Drift[]; /** настроение под горой из engine/mood, по умолчанию tunnel; light — доля его рассеянного света, fog — дымка на метр */ mood?: string; light?: number; fog?: number }
 /** Каменный виадук: bay — шаг арок, pier — толщина опоры, half — от оси до парапета. */
 export interface Span { id: string; from: number; to: number; half: number; bay: number; pier: number }
 export interface Shape { closed?: Closed[]; spans?: Span[] }
@@ -28,7 +28,7 @@ export interface View {
 export interface Zone { id: string; from: number; to: number; /** метров перехода по обе стороны границы */ fade: number; view: View }
 /** Снег на земле и ветках: less до from, more после to, между ними плавно. */
 export interface Snow { from: number; to: number; less: number; more: number }
-export interface Flora { cap?: [number, number, number]; moss?: [number, number, number]; needle?: [number, number, number]; snow?: number }
+export interface Flora { cap?: [number, number, number]; needle?: [number, number, number]; moss?: number }
 export interface Biome extends Shape {
   chapter: number;
   /** [yaw, высота] луны и [yaw, сила] рассвета, градусы; yaw 0 смотрит на +Z */ moon: [number, number]; dawn: [number, number];
