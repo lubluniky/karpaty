@@ -62,3 +62,30 @@ test('к рации, рычагам и ящикам подпускает на 0,
   }
   assert.ok(n > 40); assert.equal(bad.length, 0, bad.join('\n'));
 });
+
+/** Из кабины ногами: из любого места, откуда проём видно, повернулся к нему и пошёл. ms — сколько до земли. */
+function leave(x: number, z: number, side: number, o: { v?: number; run?: boolean; dt?: number; off?: number; mate?: boolean; back?: boolean }): { out: boolean; t: number; at: string } {
+  const h = new Hero(), dt = o.dt ?? 1 / 60, yaw = Math.atan2(side * 1.15 - x, -2 + (o.off ?? 0) - z); h.place(1, x, car(1)!.floor, z, yaw, poses, flat); h.yaw = o.back ? yaw + Math.PI : yaw; it.sprint = !!o.run; it.moveY = o.back ? -1 : 1; if (o.mate) h.other = { frame: 1, x: -0.6, z: -1.65 };
+  let t = 0; for (; t < 3 && (h.frame || h.hop >= 0); t += dt) h.update(dt, it, flat, poses, o.v ?? 0, net); it.moveY = 1; return { out: !h.frame, t, at: `${h.x.toFixed(2)}, ${h.z.toFixed(2)}` };
+}
+const CAB: [number, number][] = []; for (const x of [-0.6, -0.3, 0, 0.3, 0.6]) for (const z of [-1.65, -1.85, -2, -2.2, -2.3]) CAB.push([x, z]);
+test('на стоянке из кабины выходят ногами в открытый проём, на ходу и спиной — нет', () => {
+  const bad: string[] = []; let n = 0, slow = 0;
+  for (const [x, z] of [...CAB, [0, -2.9], [0.27, -1.62]] as [number, number][]) for (const side of [-1, 1]) for (const run of [false, true]) for (const dt of [1 / 60, 1 / 15]) for (const off of [-0.25, 0, 0.25]) for (const mate of [false, true]) {
+    if (z < -2.5 && Math.abs(off) > 0 || mate && Math.hypot(x + 0.6, z + 1.65) < 0.45) continue; // из коридора дверь видно только краем; внутри напарника не стоят
+    const q = leave(x, z, side, { run, dt, off, mate }); n++; slow = Math.max(slow, q.t); if (!q.out) bad.push(`из ${x}, ${z} в дверь ${side}, мимо на ${off}${run ? ', бегом' : ''}${mate ? ', второй у рации' : ''}: ${q.at}`);
+  }
+  console.log(`из кабины ногами: ${n}, не вышел ${bad.length}, самый долгий ${slow.toFixed(2)} с`);
+  assert.equal(bad.length, 0, `${bad.length} из ${n}:\n${bad.slice(0, 20).join('\n')}`);
+  for (const [x, z] of CAB) for (const side of [-1, 1]) for (const run of [false, true]) { assert.ok(!leave(x, z, side, { v: 1, run }).out, `выпал на ходу из ${x}, ${z}`); assert.ok(!leave(x, z, side, { back: true }).out, `вывалился спиной из ${x}, ${z}`); }
+});
+test('в кабину с земли заходят шагом, и от рации, рычагов и ящиков на насыпь не роняет', () => {
+  const p = poses[1]!;
+  for (const side of [-1, 1]) for (const off of [-0.5, 0, 0.5]) for (const deg of [-30, 0, 30]) {
+    const h = new Hero(), c = Math.cos(p.yaw), n = Math.sin(p.yaw), lx = side * 2.6, lz = -2 + off, yaw = p.yaw - side * Math.PI / 2 + deg * Math.PI / 180; h.place(0, p.x + lx * c + lz * n, 0, p.z - lx * n + lz * c, yaw, poses, flat); h.yaw = yaw; it.sprint = false;
+    let t = 0; for (; t < 3 && (h.frame !== 1 || h.hop >= 0); t += 1 / 60) h.update(1 / 60, it, flat, poses, 0, net); assert.equal(h.frame, 1, `не зашёл: сторона ${side}, мимо на ${off}, угол ${deg}`);
+  }
+  for (const q of car(1)!.fittings) if (/^(throttle|brake|radio|firebox|woodbox|coalbox)$/.test(q.id)) for (const x of [-0.3, 0, 0.3]) for (const z of [-2, -1.7]) for (const run of [false, true]) {
+    const h = new Hero(), yaw = Math.atan2(q.at[0] - x, q.at[2] - z); h.place(1, x, car(1)!.floor, z, yaw, poses, flat); h.yaw = yaw; it.sprint = run; for (let t = 0; t < 1.5; t += 1 / 60) h.update(1 / 60, it, flat, poses, 0, net); assert.ok(h.frame, `шёл к ${q.id} из ${x}, ${z}, а вышел на насыпь`);
+  }
+});

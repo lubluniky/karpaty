@@ -1,4 +1,4 @@
-// Стены поезда в живой игре: двое толкаются во все стены и лавки шагом, бегом и присев, на 15 кадрах, с рывками и провалами связи. Без кнопки наружу не выходит никто.
+// Стены поезда в живой игре: двое толкаются во все стены и лавки шагом, бегом и присев, на 15 кадрах, с рывками и провалами связи. Без кнопки наружу не выходит никто, кроме как в открытый проём кабины на стоянке.
 //   tools/qa/gpu.sh shove --run '(cd server && go build -o ../karpaty-host ./cmd/karpaty) && node tools/qa/shove.mjs'      итог в out/shove.json, SEC=60 — сколько секунд толкаться
 // Сцены 4–8 — сход сразу после рывка (SCENE=4,5,6,7,8): 4 — стоянка, по десять раз; 5 и 6 — ход 4 м/с, по пять; 7 и 8 — от 8 м/с, по разу: догнать такой поезд нельзя. То страница замирает на 2,5 с, то связь.
 // То же перебором из каждой точки, без браузера: client/src/game/walls.test.ts.
@@ -27,6 +27,7 @@ const shove = async ([own, sec, seed]) => {
     await frame(); const now = performance.now(); t.frames++; if (now - was > 90) t.slow++; was = now; const v = z.net.train.v; t.v[0] = Math.min(t.v[0], v); t.v[1] = Math.max(t.v[1], v); // слово хоста: сглаженная s.train.v после рывка врёт в разы
     t.cars[h.frame] = (t.cars[h.frame] ?? 0) + 1; const me = s.entities.get(s.me);
     if (s.led || me?.state & 2) { t.led++; stats.f = -1; return; }
+    if (!h.frame && stats.f === 1 && Math.abs(v) < 0.3 && Math.abs(stats.x) > 0.45 && Math.abs(stats.y + 2) < 0.4) { t.door = (t.door ?? 0) + 1; throw new Error('снаружи'); } // стоянка, открытый проём кабины: ногами можно
     if (!h.frame) { t.out.push(`из ${stats.f}: ${stats.x.toFixed(2)}, ${stats.y.toFixed(2)} на ${((now - t0) / 1000).toFixed(1)} с`); throw new Error('снаружи'); }
     const d = def[h.frame - 1]; if (h.hop < 0 && (Math.abs(h.x) > d.half || Math.abs(h.z) > d.len / 2)) t.far++;
     if (h.hop < 0 && !stats.hop && stats.f === h.frame && Math.hypot(h.x - stats.x, h.z - stats.y) < 1.2) for (const [a, b, c, e] of segs[h.frame - 1]) if (side(a, b, c, e, stats.x, stats.y) * side(a, b, c, e, h.x, h.z) < 0 && side(stats.x, stats.y, h.x, h.z, a, b) * side(stats.x, stats.y, h.x, h.z, c, e) < 0) t.through.push(`${d.id} [${a}, ${b}, ${c}, ${e}] ${stats.x.toFixed(2)}, ${stats.y.toFixed(2)} → ${h.x.toFixed(2)}, ${h.z.toFixed(2)}`);

@@ -8,7 +8,7 @@ import { clamp, ease, lerp, smooth, turn } from './math.ts';
 import { CARS, TRAIN, car, pushOutside, slideInside, toLocal, toWorld, type Pose, type Step, type V3 } from './train.ts';
 
 export const WALK = 3.2, RUN = 5.4, EYE = 1.62, LOW = 1.0;
-const R = 0.32, NEAR = 0.7;
+const R = 0.32, NEAR = 0.7, /** Поезд стоит, м/с. */ STAND = 0.3;
 /** Полы построек: пока мир без них, стоим на земле. */
 type Floors = Omit<World, 'slide' | 'floor'> & { slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }, y?: number): void; floor?(x: number, z: number, y: number): number };
 export type HopKind = 'board' | 'alight' | 'cross' | 'climb' | 'descend';
@@ -157,7 +157,9 @@ export class Hero {
       const out = Math.sign(side.x), p = poses[f]!; toWorld(p, side.x + out * 0.35, 0, side.z, this.l);
       // На ходу несёт вперёд вместе с поездом.
       const carry = clamp(v, -TRAIN.maxSpeed, TRAIN.maxSpeed) * 0.35, x = this.l.x + Math.sin(p.yaw) * carry, z = this.l.z + Math.cos(p.yaw) * carry; this.set('alight', 0, x, world.height(x, z), z);
-      // Сход только по кнопке: в тесной рубке и у ручного тормоза шаг назад не должен ронять на насыпь.
+      // Кабина на стоянке: идёшь в открытый проём — выходишь ногами. Спиной не вываливаемся, на ходу только кнопка.
+      // В вагонах сход всегда по кнопке: у ручного тормоза шаг в сторону не должен ронять на насыпь.
+      if (f === 1 && Math.abs(v) < STAND && push > 0.3 && Math.abs(this.x) > 0.86 && Math.abs(this.z - side.to[1]) < 0.16 && wx * out > 0.5 && wx * Math.sin(this.yaw) + wz * Math.cos(this.yaw) > -0.1) { this.go(this.leap, poses); return; }
     }
     for (let i = 0; !this.canLeap && i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.hypot(this.x - q.x, this.z - q.z) < 0.95) this.set('climb', f, q.top[0], d.roof, q.top[1], true); }
     this.across(f, poses, wz, push, false);
