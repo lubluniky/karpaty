@@ -495,6 +495,30 @@ func TestCh5Nobody(t *testing.T) {
 }
 
 // After the one line about the tea there is silence until they are free to go: not a sound from anybody.
+// She never jumps while they look at her: gets up, walks, stands.
+func TestCh5Rise(t *testing.T) {
+	f := newFive(t, 1, 0)
+	f.put(f.a, 157.4, 9.4)
+	f.put(f.b, 158.4, 9.4)
+	v := f.c.vera
+	x, z, far, walked := v.X, v.Z, 0.0, 0
+	sx, sz := f.r.beside(f.c.d.Vera.Stand[0], f.c.d.Vera.Stand[1])
+	f.act(actOffer, 60)
+	for f.c.s.Act < actCheck {
+		far = max(far, math.Hypot(float64(v.X-x), float64(v.Z-z)))
+		if v.Anim&127 == proto.AnimWalk {
+			walked++
+		}
+		if x, z = v.X, v.Z; f.c.s.T > 0 && f.c.s.T < riseTime && v.State != 0 {
+			t.Fatalf("still sits at %.1f", f.c.s.T)
+		}
+		f.run(0.05)
+	}
+	if far > 0.06 || walked < 20 || walked > 26 || math.Hypot(float64(v.X-sx), float64(v.Z-sz)) > 0.01 {
+		t.Errorf("the longest step %.2f m, %d ticks on the way, stands at %.2f %.2f of %.2f %.2f", far, walked, v.X, v.Z, sx, sz)
+	}
+}
+
 // In the room she speaks herself, before it and after it by the radio.
 func TestCh5Voice(t *testing.T) {
 	f := newFive(t, 1, 0)

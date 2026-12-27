@@ -62,6 +62,8 @@ const (
 	lonerHolds = 1 << iota
 	lonerGives
 )
+const riseTime = 1.2 // seconds Vira gets up from the chair
+
 const wallWhole = 256 // two strange edges on the wall have met
 
 type at [2]float32 // metres of the rails, metres to the left of them
@@ -770,7 +772,7 @@ func (c *ch5) stage() {
 	s, d := c.s, &c.d
 	room := c.d.Room.At
 
-	v, st := d.Vera.Stand, uint16(0)
+	v, st, walks := d.Vera.Stand, uint16(0), false
 	face := to(v, room)
 	switch {
 	case s.Act == actRoad:
@@ -778,6 +780,14 @@ func (c *ch5) stage() {
 		face = to(v, d.Glass)
 		if s.Phone > 0 {
 			st |= veraPhone
+		}
+	case s.Act == actOffer: // they are looking: she gets up where she sat and only then comes nearer
+		way := []at{d.Vera.Sit, d.Vera.Stand}
+		if m := s.T - riseTime; m <= 0 {
+			v, face = d.Vera.Sit, to(d.Vera.Sit, room)
+		} else if m < c.length(way) { // a metre a second
+			v, face = along(way, m)
+			walks = true
 		}
 	case s.Act == actHalf || s.Act == actTea && s.T < 2:
 		face = to(v, d.Loner.Way[len(d.Loner.Way)-1])
@@ -788,7 +798,7 @@ func (c *ch5) stage() {
 		st = veraHolds | veraCup
 		face = to(v, d.Vera.Cup)
 	}
-	c.set(c.vera, v, face, false)
+	c.set(c.vera, v, face, walks)
 	c.vera.State = st
 
 	st, v, face = 0, d.Door.At, to(d.Door.At, room)
