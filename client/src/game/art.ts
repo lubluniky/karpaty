@@ -22,7 +22,8 @@ export interface Art {
   preloadArt(kinds: string[]): Promise<unknown>;
   createTrain(): TrainView;
   createHands(): HandsView;
-  createPartner(jacket: 'mustard' | 'navy'): PartnerView;
+  /** Куртка и фигура выбираются порознь. */
+  createPartner(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView;
   createMonster(kind: string): MonsterView;
   createProp(kind: string, variant?: number): PropView;
   fx: Fx;
