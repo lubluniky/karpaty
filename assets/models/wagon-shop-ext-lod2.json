@@ -1,0 +1,35 @@
+{
+ "id": "wagon-shop-ext-lod2",
+ "layers": "train",
+ "tris": {
+  "static": 1858,
+  "mv.wheel_1": 140,
+  "mv.wheel_2": 140,
+  "mv.wheel_3": 140,
+  "mv.wheel_4": 140
+ },
+ "lights": [],
+ "mv": {
+  "wheel_1": {
+   "wheel": 0.3
+  },
+  "wheel_2": {
+   "wheel": 0.3
+  },
+  "wheel_3": {
+   "wheel": 0.3
+  },
+  "wheel_4": {
+   "wheel": 0.3
+  }
+ },
+ "scale": [
+  0.0042,
+  0.8835,
+  0.0001
+ ],
+ "bytes": {
+  ".glb": 55400,
+  "-lm.ktx2": 55386
+ }
+}
