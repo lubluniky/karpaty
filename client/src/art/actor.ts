@@ -211,7 +211,7 @@ export class Actor implements MonsterView, PartnerView {
   look(at: Vector3 | number | null): void { if (typeof at === 'number') { this.tilt = at * 0.7; return; } this.hasGaze = at !== null && (!this.words || !!this.pose?.gaze); if (at) this.gaze.copy(at); }
   setDissolve(k: number): void {
     this.melt = k; this.root.visible = k < 0.999; if (k > 0) { this.fade(); return; }
-    this.bag?.clear(); this.cased = false; this.hold = this.left = this.loose = 0; this.drop = false; this.slip.set(0, 0, 0); this.home = null; this.place = -1; this.perch = 0; if (this.name === 'die') { for (const l of this.live) l.act.stop(); this.live.length = 0; this.cur = null; this.name = this.was = ''; this.want = this.seq = -1; } this.home = null; this.late = 1; this.fade();
+    this.bag?.clear(); this.cased = false; this.hold = this.left = this.loose = 0; this.drop = false; this.slip.set(0, 0, 0); this.home = null; this.place = -1; this.perch = 0; if (this.name === 'die') { for (const l of this.live) l.act.stop(); this.live.length = 0; this.cur = null; this.name = this.was = ''; this.want = this.seq = -1; } this.fade();
   }
   /** Человек тает внутри пальто ещё до того, как сервер его убрал, пальто — после. Опустевшее пальто оседает к полу. */
   private fade(): void {
