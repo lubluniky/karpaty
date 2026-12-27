@@ -1,0 +1,131 @@
+"""Клипы рук. Позы в осях камеры: at — середина хвата, thumb — вдоль рукояти к большому пальцу, wrist — от костяшек к запястью, elbow — от запястья к локтю (формат общий с forge). Запястье не гнётся дальше BEND."""
+import pickle, os, numpy as np; from hand import *; from kit.anim import ease, slerp, mat2q, qinv; from glb import spine
+BEND = 24.; unit = lambda v: np.asarray(v, float) / np.linalg.norm(v); V3 = lambda *a: np.array(a, float); MX = V3(-1, 1, 1); MQ = np.array([1., -1, -1, 1])
+def grip(h, r, along=False, **k):
+    p = f"/tmp/stage-people/grip-{r}-{along}-{'-'.join(f'{a}{b}' for a, b in k.items())}.pkl"
+    if not os.path.exists(p) or os.environ.get("REGRIP"): pickle.dump(h.grasp(r, along, **k), open(p, "wb"))
+    return pickle.load(open(p, "rb"))
+def legal(wrist, elbow, lim=BEND):
+    """Повернуть предплечье так, чтобы сгиб не превышал предела."""
+    w, e = unit(wrist), unit(elbow); a = np.degrees(np.arccos(np.clip(w @ e, -1, 1)))
+    if a <= lim: return e
+    return unit(w * np.sin(np.radians(a - lim)) / np.sin(np.radians(a)) + e * np.sin(np.radians(lim)) / np.sin(np.radians(a)))
+def key(at, thumb, wrist, elbow, up=None, **k):
+    t = unit(thumb); w = np.asarray(wrist, float); w = unit(w - (w @ t) * t); u = np.asarray(up if up is not None else (0, 1, 0), float); return dict(at=V3(*at), thumb=t, wrist=w, elbow=legal(w, elbow), up=unit(u - (u @ t) * t), **k)
+def lerp(a, b, t):
+    o = {k: a[k] * (1 - t) + b[k] * t for k in ("at",)}; F_ = lambda q: mat2q(np.stack([q["thumb"], q["wrist"], np.cross(q["thumb"], q["wrist"])], 1)); q = slerp(F_(a), F_(b), t); o["thumb"], o["wrist"] = qrot(q, (1, 0, 0)), qrot(q, (0, 1, 0)); e = unit(a["elbow"] * (1 - t) + b["elbow"] * t); o["elbow"] = legal(o["wrist"], e); u = a["up"] * (1 - t) + b["up"] * t; o["up"] = unit(u - (u @ o["thumb"]) * o["thumb"]); return o
+def track(ks, t):
+    """ks: [(секунда, поза key(), плавность)]."""
+    if t <= ks[0][0]: return ks[0][1]
+    for a, b in zip(ks, ks[1:]):
+        if t <= b[0]: return lerp(a[1], b[1], ease((t - a[0]) / (b[0] - a[0]), b[2] if len(b) > 2 else "io"))
+    return ks[-1][1]
+def sway(k, t, dur, a=.0022, seed=0.):
+    """Дыхание: целое число периодов в клипе."""
+    w = 2 * np.pi * t / dur; k = dict(k); k["at"] = k["at"] + a * V3(np.sin(w + seed) * .6, np.sin(2 * w + seed), .5 * np.cos(w + seed)); return k
+def item(k, along="y"):
+    """Поворот вещи: along — какая её ось идёт вдоль большого пальца. y: рукоять вверх, up — куда смотрит лезвие (−Z вещи). z: ручка вдоль +Z, up — верх вещи."""
+    t, u = k["thumb"], k["up"]
+    if along == "y": z = -u; return mat2q(np.stack([np.cross(t, z), t, z], 1))
+    if along == "z": return mat2q(np.stack([np.cross(u, t), u, t], 1))
+    if along == "-x": return mat2q(np.stack([-t, u, np.cross(-t, u)], 1))
+PROPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../props/")
+def mixg(a, b, t):
+    """Между двумя хватами: углы пальцев, середина, ось."""
+    x = unit(a[2] * (1 - t) + b[2] * t); return {g: tuple(np.array((*a[0][g], 0, 0)[:5]) * (1 - t) + np.array((*b[0][g], 0, 0)[:5]) * t) for g in a[0]}, a[1] * (1 - t) + b[1] * t, x
+class Two:
+    """Поза обеих рук. Скелет: grip (вещь) -> socket_r и кисти -> предплечье -> плечо. Кисть — ребёнок вещи, поэтому между ключами она с рукояти не съезжает."""
+    def __init__(s, h, rig):
+        s.h, s.rig, s.worst = h, rig, 0.; rel = dict(index=(26, 34, 18), middle=(32, 40, 20), ring=(38, 44, 22), pinky=(40, 42, 22, 10), thumb=(0, 4, 0, 14, 16)); s.free = (rel, V3(0, -.03, -.07), V3(-1, 0, 0)); s.off = s.hand(key((.26, -.66, -.20), (-.30, .90, -.30), (.30, -.30, .90), (.30, -.60, .74)), s.free, "r")
+    def hand(s, k, g, side): p, b, a = s.h.place(*g, k["at"], k["thumb"], k["wrist"], k["elbow"], side); s.worst = max(s.worst, b); return p
+    def pose(s, r=None, l=None, it=None, loose=None, sl=None):
+        """r, l — позы кистей (правая каноническая), it — (точка, поворот) вещи, loose — вещь уже отпустили и она летит сама."""
+        g = it or (V3(0, 0, 0), np.array([0, 0, 0, 1.])); W = {"root": (np.array([0, 0, 0, 1.]), V3(0, 0, 0)), "grip": g[::-1], "socket_r": (loose or g)[::-1], "socket_l": (sl or g)[::-1]}
+        for sd, p in (("r", r), ("l", l)):
+            F_ = s.h.rig.fk(p if p is not None else s.off); F_["forearm_r"] = (F_["forearm_r"][0], F_["hand_r"][1])
+            for n, (q, x) in F_.items():
+                if n != "root": W[n[:-1] + sd] = (q * MQ, x * MX) if sd == "l" else (q, x)
+        P = Pose()
+        for n in s.rig.names:
+            a = s.rig.par[n]; q, x = W[n]
+            if a: Q, X = W[a]; P[n] = qmul(qinv(Q), q); P.move[n] = qrot(qinv(Q), x - X) - s.rig.rest(n)
+            else: P[n], P.move[n] = q, x
+        return P
+def clips(M, h):
+    T = Two(h, M.rig); ax = grip(h, .0165); fl = grip(h, .0125, True); rg = grip(h, .0170); big = grip(h, .043)
+    # поза фонарика и топора согласована с forge-2-forest
+    L0 = key((-.185, -.14, -.5), (.17, .07, .98), (-.95, -.3, .15), (-.8, -.52, .32), (-.16, 1, 0)); A0 = key((.275, -.205, -.5), (.42, .9, -.1), (.3, -.3, .9), (.34, -.4, .85), (-.3, .3, -.9))
+    M.clip("flashlight_idle", 4, lambda t: (lambda k: T.pose(None, T.hand(k, fl, "l"), (k["at"], item(k, "z"))))(sway(L0, t, 4)))
+    # ---- топор двумя руками: кривая топорища снята с самой модели, левая у низа, правая скользит ----
+    ys = np.arange(-.10, .455, .015); C, H = spine(PROPS + "axe.glb", ys); mid = lambda y: V3(*[np.interp(y, ys, C[:, i]) for i in range(3)]); tan = lambda y: unit(mid(y + .03) - mid(y - .03)); print("топорище: середина z", C[::6, 2].round(3).tolist(), "полуразмеры", H[::6].round(4).tolist())
+    def two(k):
+        """k: at — точка топорища на высоте 0, thumb — к обуху, up — куда лезвие; r и l — (запястье, локоть) рук; y — где на топорище верхняя рука."""
+        q = item(k); o = k["at"] - qrot(q, mid(0)); on = lambda y, a: key(o + qrot(q, mid(y)), qrot(q, tan(y)), *a); return T.pose(T.hand(on(k["y"], k["r"]), ax, "r"), T.hand(on(0., k["l"]), ax, "l"), (o, q))
+    def axe(at, thumb, blade, r, l, y=.30): k = key(at, thumb, (0, 0, 1) if abs(unit(thumb)[2]) < .9 else (0, 1, 0), (0, 0, 1), blade); k["r"], k["l"], k["y"] = [unit(x) for x in r], [unit(x) for x in l], y; return k
+    def mixk(a, b, t): o = lerp(a, b, t); o["y"] = a["y"] * (1 - t) + b["y"] * t; [o.__setitem__(s_, [unit(x * (1 - t) + y * t) for x, y in zip(a[s_], b[s_])]) for s_ in "rl"]; return o
+    def run(ks, t):
+        for a, b in zip(ks, ks[1:]):
+            if t <= b[0]: return mixk(a[1], b[1], ease((t - a[0]) / (b[0] - a[0]), b[2] if len(b) > 2 else "io"))
+        return ks[-1][1]
+    A2 = axe((-.055, -.235, -.42), (.80, .50, -.33), (.10, .42, -.90), ((.10, -.52, .85), (.36, -.62, .70)), ((-.42, -.30, .86), (-.58, -.52, .62)))
+    M.clip("axe_idle", 4, lambda t: two({**sway(A2, t, 4, seed=1.), "r": A2["r"], "l": A2["l"], "y": A2["y"]}))
+    up = axe((.095, -.115, -.37), (.40, .82, .41), (-.28, .55, -.79), ((.15, -.72, .68), (.34, -.86, .38)), ((-.30, -.55, .78), (-.50, -.74, .45)), .32); hit = axe((.045, -.215, -.42), (-.22, .44, -.87), (-.30, -.85, -.42), ((.55, -.72, .42), (.52, -.84, .16)), ((-.55, -.66, .50), (-.52, -.82, .24)), .125); rest = axe((.045, -.222, -.415), (-.22, .42, -.88), (-.30, -.85, -.42), ((.55, -.72, .42), (.52, -.84, .16)), ((-.55, -.66, .50), (-.52, -.82, .24)), .125)
+    K = [(0, A2), (.15, up, "out"), (.27, hit, "in"), (.37, rest, "out"), (.62, A2)]; M.clip("axe_chop", .62, lambda t: two(run(K, t)), fps=60, loop=False, events={"hit": .27})
+    side = axe((.03, -.150, -.38), (.86, .36, .36), (-.38, .10, -.92), ((.10, -.62, .78), (.36, -.78, .52)), ((-.40, -.46, .79), (-.56, -.62, .55)), .30); cut_ = axe((.055, -.205, -.42), (-.36, .34, -.87), (-.90, -.30, .28), ((.55, -.70, .46), (.54, -.82, .18)), ((-.55, -.66, .50), (-.52, -.82, .24)), .14); past = axe((.02, -.225, -.40), (-.80, .22, -.56), (-.58, -.10, .81), ((.46, -.74, .49), (.52, -.82, .24)), ((-.36, -.72, .59), (-.46, -.82, .34)), .14)
+    K2 = [(0, A2), (.15, side, "out"), (.27, cut_, "in"), (.38, past, "out"), (.62, A2)]; M.clip("axe_attack", .62, lambda t: two(run(K2, t)), fps=60, loop=False, events={"hit": .27})
+    # ---- билет: щепоть в нижнем внешнем углу, лист лицом к глазам. Правая рука и ticket_right — основа, левая — зеркало ----
+    pz = f"/tmp/stage-people/grip-pinch.pkl"
+    if not os.path.exists(pz) or os.environ.get("REGRIP"): pickle.dump(h.pinch(dict(index=(48, 86, 38, -3), middle=(58, 90, 42, 0), ring=(64, 92, 44, 4), pinky=(68, 90, 44, 9)), back=.5), open(pz, "wb"))
+    PA, PQ, PN = pickle.load(open(pz, "rb")); fw = unit(V3(0, 0, 1) - PN[2] * PN); sd_ = np.cross(PN, fw); al = np.radians(-62)          # предплечье в плоскости листа: на столько ниже оси +X листа
+    TX = fw * np.cos(al) - sd_ * np.sin(al); TY = np.cross(PN, TX); TH = np.stack([TX, TY, PN], 1)
+    def card(at, face, roll, elbow):
+        """Правая рука держит лист: at — угол под пальцем, face — куда смотрит лицо, roll — наклон листа по часовой."""
+        z = unit(face); x = unit(np.cross((0, 1, 0), z)); y = np.cross(z, x); c, s_ = np.cos(np.radians(roll)), np.sin(np.radians(roll)); Rt = np.stack([x * c - y * s_, y * c + x * s_, z], 1); Rh = Rt @ TH.T; p, b = h.arm(PA, Rh, np.asarray(at, float) - Rh @ PQ, elbow); T.worst = max(T.worst, b); return p, (np.asarray(at, float), mat2q(Rt))
+    mir = lambda g: (g[0] * MX, g[1] * MQ)
+    def breath(t, s_=0.): w = 2 * np.pi * t / 5; return V3(np.sin(w + s_) * .0007, np.sin(2 * w + s_) * .0013, np.cos(w) * .0006)
+    def tick(t, left):
+        p, g = card(V3(.036, -.072, -.262) + breath(t, 0 if left else 1.3), (.05, .46, .88), 5 + .5 * np.sin(2 * np.pi * t / 5), (.42, -.80, .42)); return T.pose(None, p, mir(g)) if left else T.pose(p, None, g)
+    for n_, lf in (("ticket_left_idle", True), ("ticket_right_idle", False)): M.clip(n_, 5, lambda t, lf=lf: tick(t, lf))
+    # ---- рука на регуляторе: рычаг почти поперёк взгляда, ладонь сверху ----
+    R0 = key((.115, -.120, -.50), (-.985, -.13, -.11), (.16, -.38, .91), (.34, -.52, .78)); [M.clip(n_, 4, lambda t: (lambda k: T.pose(T.hand(k, rg, "r"), None, (k["at"], item(k, "-x"))))(sway(R0, t, 4, .0012))) for n_ in ("regulator", "regulator_idle")]
+    op = ({**{g: tuple(np.array(rg[0][g][:3]) * (.42, .40, .45)) + ((rg[0][g][3] * .5,) if len(rg[0][g]) > 3 else ()) for g in LONG}, "thumb": tuple(np.array(rg[0]["thumb"]) * (.6, .5, .5, .3, .3))}, rg[1], rg[2])
+    low = key((.24, -.52, -.30), (-.80, .45, -.30), (.20, -.45, .87), (.34, -.62, .70))
+    # гудок и рычаг: рука вверх из-под кадра, схватила к 0,28, рванула к 0,40, отпустила
+    p1 = key((.105, .045, -.50), (-.98, .10, -.10), (.10, -.62, .78), (.26, -.80, .52)); p2 = key((.112, -.085, -.44), (-.98, .06, -.12), (.12, -.50, .86), (.30, -.70, .62)); kp = [(0, low), (.26, p1, "out"), (.30, p1), (.42, p2, "in"), (.52, p2), (.80, low, "in")]
+    def cl(t, a, b, c, d): return float(np.clip((t - a) / (b - a), 0, 1) * (1 - np.clip((t - c) / (d - c), 0, 1)))
+    M.clip("pull", .8, lambda t: (lambda k: T.pose(T.hand(k, mixg(op, rg, ease(cl(t, .20, .29, .50, .58))), "r"), None, (k["at"], item(k, "-x"))))(track(kp, t)), fps=60, loop=False, events={"hit": .40})
+    g1 = key((.075, -.130, -.56), (-.92, .30, -.25), (.12, -.10, .98), (.34, -.40, .85)); g2 = key((.12, -.20, -.44), (-.88, .42, -.20), (.14, -.35, .92), (.36, -.56, .74)); kg = [(0, low), (.33, g1, "out"), (.38, g1), (.50, g2), (.70, low, "in")]
+    M.clip("gather", .7, lambda t: T.pose(T.hand(track(kg, t), mixg(op, ax, ease(cl(t, .27, .37, 2, 3))), "r"), None), fps=60, loop=False, events={"hit": .35})
+    # ---- полено: поперёк, ладони снизу; в броске разворачивается торцом к дверце, в 0,60 уходит в топку ----
+    LC, LR = V3(0, .040, .012), .043
+    def logp(at, d, rr, ll, open_=0., fly=None):
+        """at — середина полена, d — ось полена вправо; ладони снизу, большие пальцы наружу."""
+        d = unit(d); y = unit(V3(0, 1, 0) - d[1] * d); q = mat2q(np.stack([d, y, np.cross(d, y)], 1)); o = np.asarray(at, float) - qrot(q, LC); hr = key(at + d * .105, d, *rr); hl = key(at - d * .115, -d, *ll); gg = mixg(big, op, open_) if open_ else big; return T.pose(T.hand(hr, gg, "r"), T.hand(hl, gg, "l"), (o, q), None if fly is None else (o + fly, q))
+    rr = ((.05, -.42, .91), (.30, -.62, .72)); ll = ((-.05, -.42, .91), (-.30, -.62, .72)); at0, d0 = V3(.0, -.205, -.44), V3(.955, .05, -.29); M.clip("wood_idle", 4, lambda t: logp(at0 + V3(0, np.sin(np.pi * t / 2) * .0025, 0), d0, rr, ll))
+    def stoke(t):
+        e = ease; w = e(np.clip(t / .28, 0, 1)); f_ = e(np.clip((t - .28) / .32, 0, 1), "in"); pos = at0 + V3(.02, .015, .085) * w * (1 - f_) + V3(-.02, .085, -.20) * f_; b = float(np.clip((t - .585) / .10, 0, 1)); r_ = e(np.clip((t - .68) / .42, 0, 1)); pos = pos + (at0 + V3(0, -.40, .10) - pos) * r_; f = None if t < .60 else V3(-.05, .02, -1.) * (t - .60) * 5 if t < .85 else V3(0, -60, 0); return logp(pos, unit(d0 + V3(-.10, .03, -.42) * f_ * (1 - r_)), rr, ll, e(b), f)
+    for n_ in ("wood_stoke", "stoke"): M.clip(n_, 1.1, stoke, fps=60, loop=False, events={"hit": .60})
+    # ---- пустые руки: в покое их не видно, на бегу мелькают кулаки, на лестнице перехват ----
+    fist = mixg(op, ax, .92); M.clip("idle", 2, lambda t: T.pose(None, None))
+    def jog(t, sd):
+        w = 2 * np.pi * t / .72 + (0 if sd == "r" else np.pi); f = np.sin(w); k = key((.205 - .035 * f, -.300 + .085 * f + .010 * np.cos(2 * w), -.40 - .07 * f), (-.36, .88, -.30), (.24, -.42, .87), (.34, -.66, .67)); return T.hand({**k, "at": k["at"] * (MX if sd == "l" else 1), **{a: k[a] * (MX if sd == "l" else 1) for a in ("thumb", "wrist", "elbow")}}, fist, sd)
+    M.clip("run", .72, lambda t: T.pose(jog(t, "r"), jog(t, "l")), fps=60)
+    def rung(t, sd):
+        u = (t / 1.1 + (0 if sd == "r" else .5)) % 1; h_ = .62; e = ease(np.clip((u - h_) / (1 - h_), 0, 1)); y = .055 - .27 * u / h_ if u < h_ else -.215 + .27 * e; z = -.43 + .055 * np.sin(np.pi * e) * (u > h_); g = cl(u, -1, -.9, h_ - .02, h_ + .06) if u < .85 else ease(np.clip((u - .88) / .1, 0, 1)); m = MX if sd == "l" else 1; k = key((.130, y, z), (-.99, .08, -.06), (.10, -.62, .78), (.22, -.80, .55)); return T.hand({**k, "at": k["at"] * m, **{a: k[a] * m for a in ("thumb", "wrist", "elbow")}}, mixg(op, rg, float(g)), sd)
+    M.clip("climb", 1.1, lambda t: T.pose(rung(t, "r"), rung(t, "l")), fps=60)
+    # ---- вещи в одной руке ----
+    def one(n_, k, r, dur=4., side="r", along="y", a=.0022, along_=False, g=None): g = g or grip(h, r, along_); M.clip(n_, dur, lambda t: (lambda q: T.pose(*((T.hand(q, g, side), None) if side == "r" else (None, T.hand(q, g, side))), (q["at"], item(q, along))))(sway(k, t, dur, a)))
+    def swing(n_, ks, g, side="r", along="y", dur=.62, hit=.27, other=None): M.clip(n_, dur, lambda t: (lambda q: (lambda p, o: T.pose(*((p, o) if side == "r" else (o, p)), (q["at"], item(q, along))))(T.hand(q, g, side), other(t) if other else None))(track(ks, t)), fps=60, loop=False, events={"hit": hit})
+    one("bandage_idle", key((.135, -.170, -.40), (-.25, .95, .18), (.45, -.30, .84), (.50, -.52, .69), (-.5, .1, -.85)), .0275); one("tin_idle", key((.150, -.170, -.42), (-.12, .97, .20), (.50, -.20, .84), (.52, -.50, .69), (-.35, .1, -.93)), .038); one("flare_idle", key((.215, -.130, -.50), (-.16, .93, -.32), (.30, -.30, .90), (.36, -.52, .77), (0, .3, -.95)), .0140)
+    LN = key((-.205, .010, -.52), (.97, -.06, -.22), (-.10, -.22, .97), (-.36, -.62, .70), (0, 1, 0)); gl = grip(h, .0045)
+    def lamp(t):
+        k = sway(LN, t, 5, .0030); w = 2 * np.pi * t / 5; q = qmul(qaxis((0, 0, 1), 2.2 * np.sin(w + .6)), qmul(qaxis((1, 0, 0), 1.6 * np.sin(2 * w)), qaxis((0, 1, 0), 18))); return T.pose(None, T.hand(k, gl, "l"), (k["at"], q))
+    M.clip("lantern_idle", 5, lamp)
+    CB = key((.225, -.215, -.46), (.10, .94, -.32), (.30, -.26, .92), (.36, -.46, .81), (-.35, .25, -.90)); cg = grip(h, .0120); one("crowbar_idle", CB, .0120)
+    cu_ = key((.215, -.030, -.36), (.34, .80, .50), (.12, -.62, .77), (.30, -.80, .52), (-.25, .52, -.81)); ch_ = key((.075, -.165, -.52), (-.30, .36, -.88), (.42, -.78, .46), (.46, -.80, .38), (-.30, -.88, -.36)); swing("crowbar_attack", [(0, CB), (.15, cu_, "out"), (.27, ch_, "in"), (.37, ch_), (.62, CB)], cg)
+    SW = key((.085, -.215, -.40), (-.12, .985, -.05), (.30, -.10, .95), (.36, -.42, .83), (-.10, 0, -.99)); sg = grip(h, .0160); one("saw_idle", SW, .0160); S2 = {**SW, "at": SW["at"] + V3(-.012, .010, -.150)}; swing("saw_chop", [(0, SW), (.27, S2), (.62, SW)], sg)
+    # кулак и удар фонарём: левая при ударе прикрывает
+    ff = mixg(op, ax, 1.); j0 = key((.150, -.235, -.36), (-.62, .74, -.26), (.24, -.46, .86), (.34, -.62, .70)); j1 = key((.020, -.070, -.62), (-.92, .36, -.14), (.18, -.22, .96), (.34, -.40, .85)); gd = key((-.155, -.215, -.40), (.50, .84, -.22), (-.20, -.52, .83), (-.34, -.68, .65)); lo_ = key((-.24, -.52, -.30), (.50, .84, -.22), (-.20, -.52, .83), (-.34, -.66, .67))
+    M.clip("attack", .62, lambda t: T.pose(T.hand(track([(0, low), (.14, j0, "out"), (.27, j1, "in"), (.33, j1), (.45, j0, "out"), (.62, low, "in")], t), ff, "r"), T.hand(track([(0, lo_), (.14, gd, "out"), (.45, gd), (.62, lo_, "in")], t), ff, "l")), fps=60, loop=False, events={"hit": .27})
+    f1 = key((-.150, .030, -.38), (.10, .52, .85), (-.62, -.60, .50), (-.62, -.72, .30), (-.10, .85, -.52)); f2 = key((-.035, -.120, -.56), (.24, -.30, .92), (-.80, -.22, .55), (-.72, -.50, .48), (-.10, .95, .30)); swing("flashlight_attack", [(0, L0), (.15, f1, "out"), (.27, f2, "in"), (.36, f2), (.62, L0)], fl, "l", "z")
+    print("наибольший сгиб запястья во всех клипах:", round(T.worst, 1)); assert T.worst <= 25.; J = lambda k: {a: [round(float(x), 4) for x in b] for a, b in k.items()}; M.extras = {"grips": {"flashlight": J(L0), "axe_one": J(A0), "axe": {k: J({k: A2[k]})[k] for k in ("at", "thumb", "up")}, "regulator": {**J(R0), "radius": .017}}, "fov": 50}
