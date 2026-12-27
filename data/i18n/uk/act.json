@@ -1,5 +1,7 @@
 {
  "act.chop": "Рубати",
+ "act.chop.hold": "Рубати: тримай",
+ "act.chop.far": "Рубати: підійди ближче",
  "act.pry": "Відірвати",
  "act.gather": "Зібрати",
  "act.pick": "Підняти",
@@ -34,5 +36,8 @@
  "ui.radio.speaker": "Гучномовець",
  "ui.radio.passenger": "…",
  "ui.radio.": "",
- "act.plank": "Напиляти дощок"
+ "act.plank": "Напиляти дощок",
+ "act.crank": "Крутити",
+ "act.fit": "Поставити рукоять",
+ "act.mend": "Полагодити рукоять"
 }

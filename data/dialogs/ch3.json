@@ -1,0 +1,136 @@
+{
+ "chapter": 3,
+ "scenes": {
+  "in": {
+   "on": "start:tunnel",
+   "delay": 3,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch3.in.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch3.in.2",
+     "wait": 3
+    }
+   ]
+  },
+  "dark": {
+   "on": "ride:330",
+   "until": "stop:station",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch3.dark.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch3.dark.2",
+     "wait": 3
+    }
+   ]
+  },
+  "station": {
+   "on": "stop:station",
+   "until": "ev:mirror",
+   "delay": 2,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch3.station.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch3.station.2",
+     "wait": 3
+    }
+   ]
+  },
+  "lamp": {
+   "on": "ev:mirror",
+   "until": "ev:taken",
+   "delay": 1.5,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch3.lamp.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch3.lamp.2",
+     "wait": 3
+    }
+   ]
+  },
+  "taken": {
+   "on": "ev:taken",
+   "until": "ev:lamp",
+   "delay": 6,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch3.taken.1",
+     "wait": 3
+    }
+   ]
+  },
+  "lit": {
+   "on": "ev:lamp",
+   "until": "ev:pass",
+   "delay": 3,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch3.lit.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch3.lit.2",
+     "wait": 3
+    }
+   ]
+  },
+  "after": {
+   "on": "ev:pass",
+   "delay": 4,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch3.after.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch3.after.2",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch3.after.3",
+     "wait": 3
+    }
+   ]
+  },
+  "out": {
+   "on": "ride:1780",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch3.out.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch3.out.2",
+     "wait": 3
+    }
+   ]
+  }
+ }
+}
