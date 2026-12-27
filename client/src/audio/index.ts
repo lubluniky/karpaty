@@ -3,6 +3,7 @@
 import type { Vector3 } from 'three';
 import { decode, markAt, type Bank, type Clip, type Loaded } from './bank.ts';
 import { NAMES, WAVE } from './names.ts';
+import { keepAudio } from '../platform/audio.ts';
 
 export interface TrainSound { v: number; fire?: number; pressure?: number; throttle?: number; brake?: number }
 export interface LoopHandle { move(x: number, y: number, z: number): void; gain(k: number): void; rate(k: number): void; stop(): void }
@@ -348,7 +349,6 @@ async function preload(chapter: number): Promise<void> {
 }
 
 let all: Promise<void> | null = null, themeId = 0, tune: { s: AudioBufferSourceNode; g: GainNode } | null = null;
-const wake = (): void => { if (ctx && !filming && ctx.state !== 'running' && !document.hidden) void ctx.resume().catch(() => undefined); };
 
 /** По чему идём сами вне поезда: доски, камень. Снег важнее. */
 let under = 'step_forest';
@@ -356,12 +356,10 @@ const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 's
 export const audio = {
   /** Зовётся из касания: до него Safari молчит. До первого кадра грузим только основные паки, редкие и реплики — после него. */
   unlock(): void {
-    if (ctx) { wake(); return; }
-    // Иначе на айфоне с выключенным звонком игра была бы немой.
-    const s = (navigator as Navigator & { audioSession?: { type: string } }).audioSession; if (s) s.type = 'playback';
+    if (ctx) return;
     const film = given(); filming = !!film; ctx = film ?? new AudioContext({ latencyHint: 'interactive' }); G = build(ctx); pools.flat = pool(ctx, 10, ''); pools.world = pool(ctx, 24, 'equalpower'); pools.head = pool(ctx, 5, 'HRTF'); audio.volume(vol.sound, vol.music);
-    const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 128, ctx.sampleRate); q.connect(ctx.destination); q.start(); wake();
-    for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, wake, { passive: true }); document.addEventListener('visibilitychange', wake);
+    const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 128, ctx.sampleRate); q.connect(ctx.destination); q.start();
+    if (!filming) keepAudio(ctx); // первое касание, звонок, блокировка, сворачивание, бесшумный режим: всё там, второго будильника нет
     if (filming || background) all = load(GROUPS, true).then(() => preload(asked));
     else all = load(GROUPS, false); // редкие и реплики главы стартуют после первого кадра через warmup()
     if (film) (film as AudioContext & { karpatyReady?: Promise<void> }).karpatyReady = all;
@@ -434,7 +432,6 @@ export const audio = {
   /** Банк, все группы и реплики главы скачаны; на съёмке ещё и раскодированы. */
   async ready(chapter = 1): Promise<void> { background = true; if (all) await all; await load(GROUPS, true); await preload(chapter); },
   volume(sound: number, music: number): void { vol.sound = sound; vol.music = music; if (!G || !ctx) return; const t = ctx.currentTime; G.sfx.gain.setTargetAtTime(sound * sound, t, 0.05); G.say.gain.setTargetAtTime(sound, t, 0.05); G.music.gain.setTargetAtTime(music * music, t, 0.05); },
-  pause(on: boolean): void { if (on) void ctx?.suspend().catch(() => undefined); else wake(); },
   /** Для песочницы. */
   stats(): { state: string; shots: number; loops: string[]; levels: Record<string, number>; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
     const t = ctx?.currentTime ?? 0; let n = 0, pcm = 0; for (const p of Object.values(pools)) for (const v of p) if (v.end > t) n++; for (const f of files.values()) pcm += f.buf.length * 4 / 1e6;

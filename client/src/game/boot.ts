@@ -110,7 +110,6 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   for (const t of earlyTex.splice(0)) t.release();
   show(); audio.warmup?.(chapter); if (net.state.chapter && net.state.chapter !== chapter) { busy = enter(net.state.chapter); await busy; }
 
-  document.addEventListener('visibilitychange', () => { (audio as Audio & { pause?: (on: boolean) => void }).pause?.(document.hidden); });
   if (o.auto) {
     // Идём тем же путём, что и человек: заполняем билет и отправляем.
     try { localStorage.setItem('kin.lit', '1'); } catch { /* память закрыта */ } // экран яркости при проверках не нужен
