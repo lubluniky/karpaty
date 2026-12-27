@@ -164,12 +164,15 @@ export class Actor implements MonsterView, PartnerView {
   private play(n: string, fade: number): void {
     const act = this.acts.get(n) ?? this.acts.values().next().value; if (!act) return; const once = this.solo.has(n); if (act === this.cur && !once) return;
     let own = false; for (const l of this.live) { l.from = l.act.getEffectiveWeight(); if (l.act === act) own = true; } if (!own) this.live.push({ act, from: this.live.length ? 0 : 1 });
-    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.play(); if (this.melts && (n === 'fall' || (n === 'die' && this.high()))) { this.drop = true; this.fell = this.stick = 0; this.loose = 0.35; if (n === 'fall') this.hold = 1.05; } else if (this.name === 'mount') this.loose = this.stick = 0.35; this.cur = act; this.name = n; this.mixed = 0; this.mix = fade; this.blend(0); this.show();
+    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.play(); if (n === 'die') this.hold = 0;      // последний удар: вздрогнул и сразу умирает, второй раз смерть не начинаем
+    if (this.melts && (n === 'fall' || (n === 'die' && this.high()))) { this.drop = true; this.fell = this.stick = 0; this.loose = 0.35; if (n === 'fall') this.hold = 1.05; } else if (this.name === 'mount') this.loose = this.stick = 0.35; this.cur = act; this.name = n; this.mixed = 0; this.mix = fade; this.blend(0); this.show();
   }
   private blend(dt: number): void {
     if (this.live.length === 1 && this.mixed > 0) return; this.mixed += dt; const k = this.mix > 0 ? Math.min(1, this.mixed / this.mix) : 1; for (const l of this.live) l.act.setEffectiveWeight(l.act === this.cur ? l.from + (1 - l.from) * k : l.from * (1 - k));
     if (k < 1) return; for (const l of this.live) if (l.act !== this.cur) l.act.stop(); this.live = this.live.filter((l) => l.act === this.cur); this.mixed = 1;
   }
+  /** Из запаса на сцену: ни позы, ни подъёма от прошлого раза. */
+  fresh(): void { for (const l of this.live) l.act.stop(); this.live.length = 0; this.cur = null; this.name = this.was = ''; this.want = this.seq = -1; this.rise = 0; this.settled = false; if (this.body) this.body.position.z = 0; }
   /** Разовый клип сразу на последний кадр: вошёл в видимость, а человек уже лежит. */
   settle(): void { this.settled = !this.mixer; if (this.cur && this.solo.has(this.name)) this.cur.time = this.cur.getClip().duration; }
   /** State и Value существа. Есть только у тех, у кого есть words: по нему игра отличает, чей взгляд ведёт сервер. */
