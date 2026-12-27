@@ -38,3 +38,11 @@
 | assets/textures/surf-world-*.ktx2, слой moss | [mossy_rock](https://polyhaven.com/a/mossy_rock) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой peeled | [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
+| `textures/flora/bark_*`, `bough_*` (еловые лапы собраны из веточек) | polyhaven.com/a/fir_tree_01 | Rob Tuytel, Rico Cilliers | CC0 |
+| `textures/flora/rock_*` | polyhaven.com/a/mossy_rock | Rob Tuytel | CC0 |
+| `textures/flora/moss_*` | polyhaven.com/a/moss_wood | Rob Tuytel | CC0 |
+| `textures/flora/under_*`: папоротник | polyhaven.com/a/fern_02 | Rob Tuytel, Rico Cilliers | CC0 |
+| `textures/flora/under_*`: трава | polyhaven.com/a/grass_medium_01 | Rob Tuytel, Rico Cilliers | CC0 |
+| `textures/flora/under_*`: мох | polyhaven.com/a/moss_01 | Rob Tuytel | CC0 |
+| `textures/flora/under_*`: листья черники | polyhaven.com/a/periwinkle_plant | Amal Kumar | CC0 |
+| `textures/flora/under_*`: кислица | polyhaven.com/a/shrub_sorrel_01 | Rico Cilliers | CC0 |

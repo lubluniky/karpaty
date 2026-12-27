@@ -49,7 +49,7 @@ const UNDER = [
   { make: () => P.flat(0), n: 30, w: [0.5, 1, 0.5, 0.18], s: [0.7, 1.5], noise: 0.2, scale: 0.4, reach: 0.6 }, { make: () => P.flat(1), n: 16, w: [1, 0.35, 0.02, 0], s: [0.7, 1.4], noise: 0.58, scale: 0.19, reach: 0.6 },
 ] as const;
 /** Как называются предметы в файле мира. */
-const ALIAS: Record<string, string> = { pine: 'spruce', birch: 'spruce', deadspruce: 'deadwood', log: 'fallen', mossrock: 'rock', bush: 'sapling' };
+const ALIAS: Record<string, string> = { pine: 'spruce', birch: 'spruce', deadspruce: 'deadwood', mossrock: 'rock', bush: 'sapling' };
 
 export function createFlora(d: WorldData): Flora {
   const N = d.count, S = new Float32Array(N * STRIDE), kinds = new Map<string, Kind>(), kindOf: (Kind | null)[] = [], variant = new Uint8Array(N), state = new Uint8Array(N), gone = new Float64Array(N).fill(NEVER), lists: List[] = [];
@@ -78,7 +78,9 @@ export function createFlora(d: WorldData): Flora {
     add('spruce', { v: 4, full: (v) => P.spruce(v, 0), mid: (v) => P.spruce(v, 1), radius: 14 });
     add('sapling', { v: 2, full: (v) => P.sapling(v, 0), mid: (v) => P.sapling(v, 1), radius: 2.2 });
     add('rock', { v: 4, full: P.rock, far: 46, slope: 0.7, sink: 0.12, radius: 1.8 });
-    add('fallen', { v: 1, full: () => P.log(0), far: 46, slope: 1, radius: 4 });
+    add('log', { v: 1, full: () => P.log(0), far: 46, slope: 1, radius: 3.6 });
+    add('fallen', { v: 1, full: () => P.log(2), far: 60, slope: 0.5, radius: 9 });
+    add('fern', { v: 2, full: P.fern, far: 30, slope: 1, radius: 1.2, shade: false });
     add('timber', { v: 1, full: () => P.log(1), far: 46, slope: 1, extra: 40, radius: 2.4 });
     add('stump', { v: 2, full: P.stump, far: 46, extra: 60, radius: 1 });
     add('deadwood', { v: 1, full: () => P.stick(), far: 30, slope: 1, radius: 1.2, shade: false });
@@ -134,7 +136,7 @@ export function createFlora(d: WorldData): Flora {
         if (falls) { if (gone[i]! + 6.35 < wake) wake = gone[i]! + 6.35; if (gone[i]! + 3.2 > now && gone[i]! + 3.2 < wake) wake = gone[i]! + 3.2; }
         if (k.tree && seen && dist < l.mid) {
           const w = 0, p = stump!.full[w]!, a = p.push(S, i); if (a >= 0) { p.data[a + 7] = NEVER; if (stump!.shade[w] && dist < l.cast) stump!.shade[w]!.copy(p.data.subarray(a, a + STRIDE), 1); }
-          if (now > gone[i]! + 3.2) { const b = timber!.full[0]!.push(S, i), D = timber!.full[0]!.data, an = S[o + 10]!; if (b >= 0) { const sx = Math.sin(an), sz = Math.cos(an), q = S[o]! + sx * 2.9, u = S[o + 2]! + sz * 2.9; D[b] = q; D[b + 1] = heightAt(d, q, u); D[b + 2] = u; D[b + 3] = 1; D[b + 4] = an - Math.PI / 2; D[b + 7] = NEVER; D[b + 8] = (heightAt(d, q + 0.8, u) - heightAt(d, q - 0.8, u)) / 1.6; D[b + 9] = (heightAt(d, q, u + 0.8) - heightAt(d, q, u - 0.8)) / 1.6; } }
+          if (now > gone[i]! + 3.2) { const b = timber!.full[0]!.push(S, i), D = timber!.full[0]!.data, an = S[o + 10]!; if (b >= 0) { const sx = Math.sin(an), sz = Math.cos(an), q = S[o]! + sx * 2.9, u = S[o + 2]! + sz * 2.9; D[b] = q; D[b + 1] = heightAt(d, q, u); D[b + 2] = u; D[b + 3] = 1; D[b + 4] = an; D[b + 7] = NEVER; D[b + 8] = (heightAt(d, q + 0.8, u) - heightAt(d, q - 0.8, u)) / 1.6; D[b + 9] = (heightAt(d, q, u + 0.8) - heightAt(d, q, u - 0.8)) / 1.6; } }
         }
         if (k.tree ? !falls : now > gone[i]! + 0.5) continue; if (!k.tree && gone[i]! + 0.55 < wake) wake = gone[i]! + 0.55;
       }
