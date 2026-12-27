@@ -16,14 +16,14 @@ def ends(m, k=.95):
     e = np.abs(m.n[:, 0]) > .8; r = noise(m.p * np.array((.02, 1, 1), F), 9, 3, 2) * 14; ring = np.sin(r * 9); c = mix(np.array((.47, .35, .22), F)[None], np.array((.30, .20, .12), F)[None], step(ring, -.4, .9)) * (.8 + .5 * noise(m.p, 40, 8, 3))[:, None]; m.color = np.where(e[:, None], mix(m.color, c, .75), m.color); m.rough = np.where(e, .9, m.rough); return e
 def logpile():
     """Поленница 2,4 x 1,0 x 0,8, поленья вдоль Z (торцами к смотрящему)."""
-    r = np.random.RandomState(3); H = []; y = 0.; row = 0; W = 2.3
+    r = np.random.RandomState(3); H = []; lows = []; y = 0.; row = 0; W = 2.3
     while y < .92:
         x = -W / 2 + r.uniform(0, .08); hh = 0
         while x < W / 2 - .06:
-            R = r.uniform(.060, .092); o = logbm(.74 + r.uniform(-.05, .05), R, len(H) + 1, r.choice([0, .38, .5]), n=14, w=22, a0=r.uniform(0, 6.28)); sag = .92 - .12 * (abs(x) / (W / 2)) ** 3; place(o, (x + R, y + R * .95 + r.uniform(-.008, .008), r.uniform(-.03, .03)), ry=90 + r.uniform(-2.5, 2.5)); H.append(o); x += R * 1.93; hh = max(hh, R)
+            R = r.uniform(.060, .092); o = logbm(.74 + r.uniform(-.05, .05), R, len(H) + 1, r.choice([0, .38, .5]), n=14, w=22, a0=r.uniform(0, 6.28)); sag = .92 - .12 * (abs(x) / (W / 2)) ** 3; place(o, (x + R, y + R * .95 + r.uniform(-.008, .008), r.uniform(-.03, .03)), ry=90 + r.uniform(-2.5, 2.5)); H.append(o); ys = pts(o); c_ = ys.mean(0); ez = (ys[:, 2].min(), ys[:, 2].max()); lows.append(bl.cyl(f'lo{len(H)}', (c_[0], c_[1], ez[0]), (c_[0], c_[1], ez[1]), R * .97, 'bark', n=8, bevel=0, uv=False, smooth=60)); x += R * 1.93; hh = max(hh, R)
         y += .128; row += 1
-    core = bl.box("core", (W * .93, y * .86, .56), (0, y * .43, 0), "bark", .01); lows = []
-    it = Item("logpile"); it.hi = H + [core]; vis = [o for o in H]; it.low(3000, src=vis); it.lo = bl.join("lo", [it.lo, dup(core, "c")]); it.ext = .02; it.S = 1024; it.density = .8
+    core = bl.box("core", (W * .93, y * .86, .56), (0, y * .43, 0), "bark", .01)
+    it = Item("logpile"); it.hi = [bl.join("hiall", H)]; it.lo = bl.join("lo", lows); bpy.data.objects.remove(core); it.ext = .03; it.S = 1024; it.density = .8
     def g(m): q = m.p.copy(); e = np.abs(m.n[:, 2]) > .8; ring = np.sin(noise(m.p * np.array((1, 1, .02), F), 11, 3, 2) * 110); c = mix(np.array((.46, .34, .21), F)[None], np.array((.29, .195, .12), F)[None], step(ring, -.4, .9)) * (.8 + .5 * noise(m.p, 40, 8, 3))[:, None]; m.color = np.where(e[:, None], mix(m.color, c, .7), m.color); wet = step(m.p[:, 1], .55, 1.0); m.color *= (1 - .3 * wet)[:, None]; m.rough = mix(m.rough, .45, wet * .5); grime(m, .55, f=9)
     it.grade = g; return floor(it)
 def log(id="log", L=2.6, R=.17, seed=11):
