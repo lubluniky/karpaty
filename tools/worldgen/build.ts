@@ -19,7 +19,7 @@ export interface Design {
   /** высота местности относительно рельса в (s, d) без насыпи */ ground(s: number, d: number, wx: number, wz: number): number;
   /** насколько крутым может быть откос у пути */ bank(s: number): number;
   /** где брёвна не разбрасывать: рядом лежит то, что нельзя спутать */ noLogs?: { s: number; r: number }[];
-  /** тупики: стрелка в s, путь отходит на 3,6 м вбок (side: +1 — в сторону +d) и тянется len метров; полотно под ним ровное */ sidings?: { s: number; side: 1 | -1; len: number }[];
+  /** тупики: стрелка в s, путь отходит на 3,6 м вбок (side: +1 — в сторону +d) и тянется len метров; полотно под ним ровное. way(u) — свой отход вбок на u метрах от стрелки, готовые в client/src/world/track/siding.ts */ sidings?: { s: number; side: 1 | -1; len: number; way?: (u: number) => number }[];
   creeks: Creek[]; ponds: Pond[]; bridges: { s: number; r: number }[];
   /** тропы: [s, d][] */ paths: [number, number][][]; /** проезжие дороги с колеёй, тоже [s, d][]; деревья в стороне */ roads?: [number, number][][]; /** поляны */ glades: { s: number; d: number; r: number }[];
   /** густота леса 0–1 и чем растёт */ forest(s: number, d: number): { dense: number; dead: number; young: number };
@@ -79,7 +79,11 @@ export class Builder {
   /** До ближайшей оси пути, своего или тупика. */
   private toRail(s: number, d: number): number {
     let a = Math.abs(d);
-    for (const q of this.d.sidings ?? []) { const u = s - q.s; if (u > 0 && u < q.len + 6) a = mix(Math.min(a, Math.abs(d - q.side * 3.6 * smooth(0, 28, u))), a, smooth(q.len, q.len + 6, u)); }
+    for (const q of this.d.sidings ?? []) { const u = s - q.s; if (u > 0 && u < q.len + 6) {
+      // Ветвь уходит под углом: до её оси ближе, чем вбок до точки напротив.
+      const w = q.way, off = w ? w(u) : 3.6 * smooth(0, 28, u), lean = w ? Math.cos(Math.atan(w(u + 0.5) - w(Math.max(0, u - 0.5)))) : 1;
+      a = mix(Math.min(a, Math.abs(d - q.side * off) * lean), a, smooth(q.len, q.len + 6, u));
+    } }
     return a;
   }
   private raw(x: number, z: number): number {
