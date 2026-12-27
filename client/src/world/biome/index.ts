@@ -38,6 +38,11 @@ function flat(v: View): Flat {
 }
 const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-6))); return t * t * (3 - 2 * t); };
 
+/** Доля силы прожектора, которая возвращается от стен рассеянным светом. */
+const GLOW = 0.0011;
+interface Gate { a: RailPose; b: RailPose }
+const inside = ({ a, b }: Gate, x: number, z: number) => (x - a.x) * Math.sin(a.yaw) + (z - a.z) * Math.cos(a.yaw) > -2 && (b.x - x) * Math.sin(b.yaw) + (b.z - z) * Math.cos(b.yaw) > -2;
+
 export function createBiome(b: Biome, d: WorldData, w: { sky: Sky; weather: WeatherSystem; air: Air }): Place {
   const base = flat(b.view), zones = (b.zones ?? []).map((z) => ({ ...z, flat: flat(z.view), w: -1 })), now: Flat = { n: base.n.slice(), c: base.c.map((c) => c?.clone() ?? null) };
   const caves = (b.closed ?? []).map((c) => { const at = (s: number) => railAt(d.rail, s, { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }), m = flat({ mood: c.mood ?? 'tunnel' }), t = MOODS[(c.mood ?? 'tunnel') as MoodName]; return { c, a: at(c.from), b: at(c.to), exposure: m.n[MOOD.indexOf('exposure')]!, fog: c.fog ?? t.fogAll, light: t.sky.clone().lerp(t.ground, 0.5).multiplyScalar(t.ambient * (c.light ?? 1)), haze: t.low.clone().lerp(t.high, 0.5) }; });
@@ -63,11 +68,13 @@ export function createBiome(b: Biome, d: WorldData, w: { sky: Sky; weather: Weat
       // Гора рядом: порталы, потолок, глаза внутри или снаружи.
       let deep = 0; if (caves.length) {
         let best = caves[0]!, far = 1e9; for (const q of caves) { const o = Math.max(q.c.from - s, s - q.c.to, 0); if (o < far) { far = o; best = q; } }
-        const { a, b: o, c } = best; u.x = far < 300 ? 1 : 0; u.y = best.fog;
+        const { a, b: o, c } = best; u.x = far < 300 ? 1 : 0; u.y = best.fog; u.w = c.beam ?? 0.35;
         const na = Math.sin(a.yaw), ma = Math.cos(a.yaw), nb = -Math.sin(o.yaw), mb = -Math.cos(o.yaw); shared.uCaveA.value.set(a.x - e.origin.x, a.z - e.origin.z, na, ma); shared.uCaveB.value.set(o.x - e.origin.x, o.z - e.origin.z, nb, mb);
         shared.uCaveTop.value.set(a.y + c.top + 1.6, a.grade, o.y + c.top + 1.6, -o.grade); shared.uCaveSky.value.copy(best.light); shared.uCaveHaze.value.copy(best.haze);
         const da = (x - a.x) * na + (z - a.z) * ma, db = (x - o.x) * nb + (z - o.z) * mb, D = Math.min(da, db); deep = D > 0 && y < (da < db ? a.y + (a.grade + 0.03) * D : o.y + (0.03 - o.grade) * D) + c.top + 1.6 ? D : 0; u.z = deep > 0 ? 1 : 0;
         shelter = ease(0, 9, deep);
+        // Самый сильный луч под горой подсвечивает стены вокруг своего пятна.
+        const g = shared.uCaveGlow.value; g.w = 0; for (let i = 0; i < 3; i++) { const P = shared.uBeamPos.value[i]!, C = shared.uBeamColor.value[i]!, D2 = shared.uBeamDir.value[i]!, k = P.w > 0 ? C.x * GLOW : 0; if (k > g.w && inside(best, P.x + e.origin.x, P.z + e.origin.z)) g.set(P.x + D2.x * 5, P.y, P.z + D2.z * 5, k); }
       }
       if (b.snow && (b.snow.less > 0.5) !== (b.snow.more > 0.5)) { const white = (s > (b.snow.from + b.snow.to) / 2 ? b.snow.more : b.snow.less) > 0.5; if (white !== snowy) { snowy = w.weather.snowy = white; const q = w.weather.want; if (white) { q.snow = Math.max(0.5, q.rain); q.rain = q.leaves = q.motes = 0; } else { q.rain = q.snow; q.snow = q.blizzard = 0; } } }
       let moved = first || shelter !== was; first = false; was = shelter;

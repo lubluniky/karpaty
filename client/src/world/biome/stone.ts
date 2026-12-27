@@ -23,12 +23,12 @@ vec3 stone() {
   vec4 big = texture(tGround, vec3(p.yx * .031 + .37, 6.)), a = texture(tGround, vec3(p * ${rep(6)} + big.rg * .02, 6.)), b = texture(tGround, vec3(p.yx * vec2(.71, -.71) * ${rep(6)} + .4, 6.));
   float pick = smoothstep(.42, .58, big.a + (a.a - b.a) * .35); vec4 c = mix(a, b, pick);
   vec2 n = mix(texture(tGroundN, vec3(p * ${rep(6)} + big.rg * .02, 6.)).rg * 2. - 1., (texture(tGroundN, vec3(p.yx * vec2(.71, -.71) * ${rep(6)} + .4, 6.)).gr * 2. - 1.) * vec2(-1., 1.), pick);
-  float rough = .92 - c.a * .12, cut = vK.x; vec3 col = c.rgb * (.62 + big.a * .7);
+  float rough = .92 - c.a * .12, cut = vK.x; vec3 col = c.rgb * (.8 + big.a * .8);
   if (cut > .01) {
     vec4 q = bBlock(p + (big.rg - .5) * .05); float own = bHash(q.zw), e = min(abs(q.x), abs(q.y)) + (c.a - .5) * .022, fade = 1. - smoothstep(14., 40., far);
     float seam = (1. - smoothstep(.006, .02, e)) * mix(.45, 1., fade), edge = (1. - smoothstep(.012, .05, e)) * fade; vec2 out_ = abs(q.x) < abs(q.y) ? vec2(-sign(q.x), 0.) : vec2(0., -sign(q.y));
     vec4 face = texture(tGround, vec3(p * ${rep(6)} * 1.7 + own * 7., 6.)); vec2 fn = texture(tGroundN, vec3(p * ${rep(6)} * 1.7 + own * 7., 6.)).rg * 2. - 1.;
-    vec3 brick = mix(face.rgb, vec3(dot(face.rgb, vec3(.4))) * vec3(1.06, 1., .9), .5) * (.72 + .55 * own) * (.75 + big.a * .5);
+    vec3 brick = mix(face.rgb, vec3(dot(face.rgb, vec3(.4))) * vec3(1.06, 1., .9), .5) * (.85 + .6 * own) * (.8 + big.a * .55);
     brick = mix(brick, vec3(.05, .047, .042), seam * .8); col = mix(col, brick, cut); n = mix(n, fn * .55 + out_ * edge * .55, cut); rough = mix(rough, .9 + seam * .08, cut);
   }
   // Потёки: вода идёт сверху вниз полосами и собирается у подошвы.
@@ -44,7 +44,7 @@ vec3 stone() {
   col *= mix(1., .45, wet); rough = mix(rough, .24 + .1 * c.a, wet * .95); n *= mix(1., .7, wet);
   float white = uSnowy.w + uSnowy.z; if (white > 0.) {
     white = mix(uSnowy.z, uSnowy.w, smoothstep(uSnowy.x, uSnowy.y, vAt.z)) * (1. - step(.01, karpatyCave(vFogWorld)));
-    float s = smoothstep(.18, .5, bUp.y + (c.a - .5) * .35 + (big.a - .5) * .5 - .12) * white; col = mix(col, vec3(.62, .66, .7) * (.92 + .16 * big.a), s); rough = mix(rough, .8, s); n *= 1. - .8 * s;
+    float s = smoothstep(.4, .7, bUp.y + ((c.a - .5) * .35 + (big.a - .5) * .5) * smoothstep(.1, .5, bUp.y)) * white; col = mix(col, vec3(.62, .66, .7) * (.92 + .16 * big.a), s); rough = mix(rough, .8, s); n *= 1. - .8 * s;
   }
   bRough = rough; bTilt = n; return col;
 }`;

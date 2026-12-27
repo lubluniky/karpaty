@@ -140,6 +140,7 @@ void main(){
       float x = (float(k) + j) / N, t = mix(s.x, s.y, x * x), w = 2. * x * (s.y - s.x) / N;
       vec3 p = o + v * t, wp = eye + v * t; float r = length(p), g = dot(p, D) / max(r, .01), fall = sat(1. - r / R);
       float dens = .16 + 2.1 * pow(smoothstep(.26, .76, ragged(wp * 1.9)), 1.4) * (.45 + uRains.w * .75);
+      if (uCave.x > 0. && caveAt(wp) > 0.) dens *= uCave.w;
       if (i == 0 && uShaded > .5 && r > .5) dens *= shadeAt(wp);
       L += w * dens * (.3 * smoothstep(c, 1., g) + 1.2 * pow(smoothstep(c, 1., g), 2.6)) * fall * fall / (1. + r * .22 + r * r * .012) * outside(wp) * smoothstep(.15, 1.4, r);
     }

@@ -48,7 +48,7 @@ export function buildStone(d: WorldData, b: Shape): Mesh[] {
         for (const h of own) if ((x > m0) === (h.side > 0)) k = Math.max(k, (1 - smooth(0.45, 1.1, Math.max(h.from - s, s - h.to))) * (1 - smooth(0.4, 1, y - FLOOR - h.tall))); return k;
       };
       const wall = (i: number, j: number): Dot => {
-        const s = cols[i]!, [x, y] = prof[j]!, k = cut(s, x, y), v = len[j]!, q = (1 - k) * (0.03 + 0.5 * Math.max(0, noise(s * 0.45, v * 0.6, seed) - 0.3) + 0.16 * noise(s * 1.6, v * 1.7, seed + 5)) * smooth(-1.2, -0.5, y);
+        const s = cols[i]!, [x, y] = prof[j]!, k = cut(s, x, y), v = len[j]!, q = (1 - k) * (0.03 + 0.5 * Math.max(0, noise(s * 0.45, v * 0.6, seed) - 0.3) + 0.14 * noise(s * 0.8, v * 1.3, seed + 5)) * smooth(-1.2, -0.5, y);
         const nx = y > W ? (x - m0) / ((R + L) / 2) : x < m0 ? -1 : 1, ny = y > W ? (y - W) / (top - W) : 0, soot = smooth(W + 0.5, top, y) * 0.5 * (1 - 0.6 * smooth(3, 8, Math.abs(x)));
         const f = x < m0 ? v : len[len.length - 1]! - v; return dot(s, x + nx * q, y + ny * q, s, f + BASE, [k, 0, 0, soot]);
       };

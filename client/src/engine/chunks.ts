@@ -22,7 +22,7 @@ export const fogU = {
   /** помещение, в котором камера: мир → коробка от −1 до 1 */
   uFogRoom: { value: one(nowhere(new Matrix4())) },
   uCaveA: { value: one(shared.uCaveA.value) }, uCaveB: { value: one(shared.uCaveB.value) }, uCaveTop: { value: one(shared.uCaveTop.value) }, uCave: { value: one(shared.uCave.value) },
-  uCaveSky: { value: one(shared.uCaveSky.value) }, uCaveHaze: { value: one(shared.uCaveHaze.value) },
+  uCaveSky: { value: one(shared.uCaveSky.value) }, uCaveGlow: { value: one(shared.uCaveGlow.value) }, uCaveHaze: { value: one(shared.uCaveHaze.value) },
   uBeamPos: { value: shared.uBeamPos.value.map(one) },
   uBeamDir: { value: shared.uBeamDir.value.map(one) },
   uBeamColor: { value: shared.uBeamColor.value.map(one) },
@@ -69,7 +69,7 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
   uniform vec4 uBeamPos[ ${BEAMS} ];
   uniform vec4 uBeamDir[ ${BEAMS} ];
   uniform vec4 uBeamColor[ ${BEAMS} ];
-  uniform vec4 uCaveA, uCaveB, uCaveTop, uCave;
+  uniform vec4 uCaveA, uCaveB, uCaveTop, uCave, uCaveGlow;
   uniform vec3 uCaveSky, uCaveHaze;
   varying vec3 vFogWorld;
 
@@ -216,7 +216,7 @@ patch('lights_fragment_begin', '#if NUM_LIGHT_PROBE_GRIDS > 0', `#ifdef USE_LIGH
 irradiance = vec3( 0.0 );
 #else
 #ifdef USE_FOG
-irradiance = mix( irradiance, uCaveSky, zCave.x );
+if ( zCave.x > 0.0 ) { vec3 v = vFogWorld - uCaveGlow.xyz; irradiance = mix( irradiance, uCaveSky + vec3( 1.0, 0.8, 0.55 ) * uCaveGlow.w / ( 1.0 + dot( v, v ) * 0.012 ), zCave.x ); }
 #endif
 irradiance = irradiance * ( 1.0 - zRoom.a ) + zRoom.rgb;
 #endif
@@ -225,7 +225,7 @@ irradiance = irradiance * ( 1.0 - zRoom.a ) + zRoom.rgb;
 patch('lights_fragment_maps', 'vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;', `vec3 zBake = lightMapTexel.rgb * lightMapTexel.rgb * 4.0;
 vec3 lightMapIrradiance = zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.g * uBakeLight[ 1 ] * ( 1.0 - zCave.x ) + zBake.b * uBakeLight[ 2 ];`);
 patch('lightmap_pars_fragment', 'uniform float lightMapIntensity;', 'uniform float lightMapIntensity;\nuniform vec3 uBakeLight[ 3 ];');
-patch('lights_fragment_maps', 'radiance += iblRadiance;', `iblRadiance *= 1.0 - 0.85 * zCave.x;
+patch('lights_fragment_maps', 'radiance += iblRadiance;', `radiance = mix( radiance, uCaveSky * 0.3, zCave.x ); iblRadiance *= 1.0 - zCave.x;
 #ifdef USE_LIGHTMAP
 iblRadiance *= lightMapTexel.a * min( 1.0, dot( lightMapIrradiance, vec3( 0.6 ) ) + 0.15 );
 #endif

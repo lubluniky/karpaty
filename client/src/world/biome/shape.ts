@@ -8,9 +8,9 @@ export interface Niches { /** шаг, м */ every: number; wide: number; tall: n
 /** Расширение тоннеля в зал: на стороне side (1 это +d) стена стоит в wide метрах от оси. */
 export interface Hall { from: number; to: number; side: 1 | -1; wide: number; top: number }
 /** Боковой ход по точкам [s, d]. Конец на стене тоннеля или зала — проём, на другом ходе — дверной проём, иначе глухая стена. Углы скругляются сами. */
-export interface Drift { id: string; pts: [number, number][]; half: number; top: number }
+export interface Drift { id: string; pts: [number, number][]; half: number; top: number; /** ширина двери в другой ход, м; без неё 1,24 */ door?: number }
 /** Закрытое место: тоннель, галерея. half — от оси до стены, wall — где начинается свод, top — верх свода, lining — полуширина горы без рельефа. */
-export interface Closed { id: string; from: number; to: number; half: number; wall: number; top: number; lining: number; niches?: Niches; halls?: Hall[]; drifts?: Drift[]; /** настроение под горой из engine/mood, по умолчанию tunnel; light — доля его рассеянного света, fog — дымка на метр */ mood?: string; light?: number; fog?: number }
+export interface Closed { id: string; from: number; to: number; half: number; wall: number; top: number; lining: number; niches?: Niches; halls?: Hall[]; drifts?: Drift[]; /** настроение под горой из engine/mood, по умолчанию tunnel; light — доля его рассеянного света, fog — дымка на метр, beam — доля лучей в воздухе */ mood?: string; light?: number; fog?: number; beam?: number }
 /** Каменный виадук: bay — шаг арок, pier — толщина опоры, half — от оси до парапета. */
 export interface Span { id: string; from: number; to: number; half: number; bay: number; pier: number }
 export interface Shape { closed?: Closed[]; spans?: Span[] }
@@ -58,7 +58,6 @@ function toLine(p: [number, number][], s: number, d: number): number {
 export interface End { on: 'wall' | 'drift' | 'blind'; half: number }
 /** Готовый боковой ход: ось, метры вдоль неё, двери в его стенах (side как у пути: +1 — справа от направления x, z по ходу оси). */
 export interface Gallery { q: Drift; line: [number, number][]; run: number[]; ends: [End, End]; gaps: { side: 1 | -1; from: number; to: number }[] }
-export const DOOR = 0.62;
 const plans = new WeakMap<Closed, Gallery[]>();
 export function galleries(c: Closed): Gallery[] {
   let all = plans.get(c); if (all) return all;
@@ -70,7 +69,7 @@ export function galleries(c: Closed): Gallery[] {
       // Начинаем от стены чужого хода, а не от его оси.
       const dense: [number, number][] = []; for (let i = 0; i < p.length - 1; i++) for (let j = 0; j < 12; j++) dense.push([mix(p[i]![0], p[i + 1]![0], j / 12), mix(p[i]![1], p[i + 1]![1], j / 12)]); dense.push(p[p.length - 1]!); if (k) dense.reverse();
       const at = dense.find((o) => toLine(other.line, o[0], o[1]) >= other.q.half) ?? dense[0]!; const rest = p.filter((o) => toLine(other.line, o[0], o[1]) > other.q.half + 0.25); p = k ? [...rest, at] : [at, ...rest];
-      return { on: 'drift', half: Math.min(DOOR, q.half) };
+      return { on: 'drift', half: Math.min((q.door ?? 1.24) / 2, q.half) };
     }) as [End, End];
     return { q, line: p, run: [], ends, gaps: [] };
   });
@@ -124,6 +123,8 @@ export function carve(b: Shape, s: number, d: number, y: number, h: number): num
 export function occupied(b: Shape, s: number, d: number): boolean {
   const c = closedAt(b, s, 3), v = spanAt(b, s, 1), a = Math.abs(d); return !!c && a < reach(c, s) + 2.5 || !!v && a < v.half + 1.5;
 }
+/** Под горой ни мха, ни хвои: веса земли [мох, хвоя, грязь, щебень] или undefined. */
+export const bareAt = (b: Shape, s: number, d: number): [number, number, number, number] | undefined => { const c = closedAt(b, s, 1); return c && Math.abs(d) < reach(c, s) ? [0, 0, 0.6, 0.4] : undefined; };
 /** Можно ли идти: в тоннеле, залах, нишах и ходах, на виадуке до парапета. Точную границу держат стены. undefined — решает земля. */
 export function walkableAt(b: Shape, s: number, d: number): boolean | undefined {
   const c = closedAt(b, s), v = spanAt(b, s), a = Math.abs(d);

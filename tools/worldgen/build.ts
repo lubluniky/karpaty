@@ -1,6 +1,6 @@
 /** Лента вокруг рельсов: из описания главы — плитки, путь, предметы. Координаты места: s вдоль пути, d поперёк, +d = местный +x = (cos yaw, −sin yaw). */
 import { EDGE, NAV, nearestS, railAt, railLength, RAIL_STEP, TILE, type Point, type RailPose, type WorldFile } from '../../client/src/world/data.ts';
-import { build as dress, carve, occupied, spanAt, walkableAt, type Shape } from '../../client/src/world/biome/shape.ts';
+import { bareAt, build as dress, carve, occupied, spanAt, walkableAt, type Shape } from '../../client/src/world/biome/shape.ts';
 import { clamp, fbm, mix, noise, random, smooth, type Rnd } from './lib.ts';
 
 export interface Place {
@@ -110,7 +110,7 @@ export class Builder {
     const hAt = (x: number, z: number) => look(x, z, H), slope = (x: number, z: number) => Math.hypot(hAt(x + 0.7, z) - hAt(x - 0.7, z), hAt(x, z + 0.7) - hAt(x, z - 0.7)) / 1.4;
     const wet = (x: number, z: number) => { const w = this.waterAt(x, z); return w > -1e8 && w > hAt(x, z); };
 
-    D.things(this);
+    D.things(this); const own = new Set(this.things); // поставленное руками остаётся и под горой, лес и камни — нет
     // Лес: сетка с дрожанием, прореженная густотой; кромка у пути плотная.
     const G = 3.1, R = random(D.seed + 101);
     rows.forEach(([a, n], r) => { for (let gz = 0; gz < TILE / G; gz++) for (let gx = 0; gx < n * TILE / G; gx++) {
@@ -148,7 +148,7 @@ export class Builder {
         const ditch = bridge ? 0 : smooth(2.4, 3.2, l) * (1 - smooth(4, 5.4 + n1, l)), path = 1 - smooth(0.6, 1.7 + n1 * 0.6, this.near(this.pathPts, x, z, 3)), bog = smooth(0.6, 0.74, fbm(x * 0.05, z * 0.05, 3, 71)) * (1 - smooth(0.1, 0.35, sl));
         let glade = 0; for (const c of this.clears) glade = Math.max(glade, 1 - smooth(c.r * 0.5, c.r + 1, Math.hypot(x - c.x, z - c.z)));
         const mud = clamp(Math.max(ditch * 0.75, path, bog * 0.7, glade * n1 * 0.7, dry < 1 ? 0.7 : 0)), moss = smooth(0.42, 0.62, fbm(x * 0.075 + 40, z * 0.075, 3, 83)) * (0.75 + 0.25 * n1);
-        const q = [moss * (1 - mud), (1 - moss) * (1 - mud), mud].map((v) => v * (1 - gravel)); q.push(gravel); const sum = q.reduce((a, b) => a + b, 0) || 1; let bits = 0; q.forEach((v, c) => { bits |= Math.round(v / sum * 15) << (c * 4); }); splat[k] = bits;
+        const q = [moss * (1 - mud), (1 - moss) * (1 - mud), mud].map((v) => v * (1 - gravel)); q.push(gravel); const bare = D.biome && bareAt(D.biome, SD[k * 2]!, SD[k * 2 + 1]!); if (bare) bare.forEach((v, c) => { q[c] = c === 3 ? Math.max(v, gravel) : v * (1 - gravel); }); const sum = q.reduce((a, b) => a + b, 0) || 1; let bits = 0; q.forEach((v, c) => { bits |= Math.round(v / sum * 15) << (c * 4); }); splat[k] = bits;
       } } });
 
     for (const [name, p] of Object.entries(D.points)) { if (this.points[name]) continue; const q = this.at(p.s, p.d ?? 0); this.points[name] = { x: r3(q.x), z: r3(q.z), yaw: r3(q.yaw + (p.yaw ?? 0)), r: p.r ?? 2, ...(p.d === undefined || p.rail ? { s: p.s } : {}) }; }
@@ -156,7 +156,7 @@ export class Builder {
 
     if (D.biome) { const o = dress(D.biome, (s, d) => this.at(s, d)); this.walls.push(...o.walls); this.floors.push(...o.floors); Object.assign(this.points, o.points); }
     const names = D.types.map((t) => t[0]), row = (t: Thing) => Math.floor(t.z / TILE) - z0;
-    const list = this.things.filter((t) => { if (D.biome) { const o = this.sd(t.x, t.z); if (occupied(D.biome, o.s, o.d)) return false; } const r = row(t); if (r < 0 || r >= rows.length) return false; const c = Math.floor(t.x / TILE) - rows[r]![0]; return c >= 0 && c < rows[r]![1]; }).map((t, i) => ({ t, i })).sort((a, b) => row(a.t) - row(b.t) || a.i - b.i).map((q) => q.t);
+    const list = this.things.filter((t) => { if (D.biome && !own.has(t)) { const o = this.sd(t.x, t.z); if (occupied(D.biome, o.s, o.d)) return false; } const r = row(t); if (r < 0 || r >= rows.length) return false; const c = Math.floor(t.x / TILE) - rows[r]![0]; return c >= 0 && c < rows[r]![1]; }).map((t, i) => ({ t, i })).sort((a, b) => row(a.t) - row(b.t) || a.i - b.i).map((q) => q.t);
     const objects = new DataView(new ArrayBuffer(list.length * 12));
     list.forEach((t, i) => { const k = names.indexOf(t.type); if (k < 0) throw new Error(`нет типа ${t.type}`); const o = i * 12, yw = ((t.yaw / (Math.PI * 2)) % 1 + 1) % 1; objects.setUint8(o, k); objects.setUint8(o + 1, t.variant); objects.setUint8(o + 2, Math.round(yw * 256) & 255); objects.setUint8(o + 3, clamp(Math.round(t.scale * 64), 1, 255)); objects.setFloat32(o + 4, t.x, true); objects.setFloat32(o + 8, t.z, true); });
     const h16 = new Uint16Array(H.length); for (let i = 0; i < H.length; i++) { const v = Math.round((H[i]! - MIN) / STEP); if (v < 0 || v > 65535) throw new Error(`высота ${H[i]} не влезает`); h16[i] = v; }

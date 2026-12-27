@@ -23,5 +23,5 @@ export const probe: Design = {
   types: [['spruce', 0.27], ['deadwood', 0.16], ['stump', 0.3], ['sapling', 0.12], ['fern', 0], ['rock', 0.72], ['log', 0.3], ['pole', 0.16]],
   points: { start: { s: 60, r: 2 }, stop1: { s: 60, r: 4 } },
   places: [],
-  things(b) { for (let s = 14; s < 900; s += 42) b.add('pole', s, 5.7, 0, 1, s & 3); },
+  things(b) { for (let s = 14; s < 900; s += 42) if (s < TUNNEL[0] - 4 || s > TUNNEL[1] + 4 && (s < GORGE[0] - 4 || s > GORGE[1] + 4)) b.add('pole', s, 5.7, 0, 1, s & 3); },
 };
