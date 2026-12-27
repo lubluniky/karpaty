@@ -30,6 +30,7 @@ type Rules struct {
 	count  tally
 	near   []spot
 	quest  []proto.Quest
+	turnAt float64 // when to tell again whose turn it is
 	talker talker
 
 	Log func(what string, p *game.Player) // for bots and tests

@@ -404,6 +404,7 @@ func (r *Rules) restart() {
 	e.Fire, e.Pressure, e.Water = max(e.Fire, 30), max(e.Pressure, 20), max(e.Water, 60)
 	r.s.Phase = proto.PhaseStop
 	st := r.stopDef()
+	e.Hand = e.Hand || st.Rush["handbrake"] > 0 // where taking it off calls them, it is on again
 	r.s.T, r.s.Spawn, r.s.Calls = min(r.s.T, st.Quiet*0.6), 0, 0
 	for _, p := range r.g.Players {
 		if p.Online {

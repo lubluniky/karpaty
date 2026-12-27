@@ -187,6 +187,7 @@ func (r *Rules) nudge(q *quest, s *questState) {
 	if q.Side || r.fighting() {
 		return
 	}
+	r.turnOf(q, s)
 	if s.Told == 0 && s.T > hintAt {
 		s.Told = 1
 		r.emit(ev{what: proto.WhatToast, key: "quest." + q.key + ".hint"})
@@ -197,6 +198,35 @@ func (r *Rules) nudge(q *quest, s *questState) {
 			r.talker.push(r, talk{Key: k, Pri: 3, Name: "remind"})
 		}
 	}
+}
+
+// turnOf: one of two did it. Both are told whose turn it is, for they may sit in two rooms.
+func (r *Rules) turnOf(q *quest, s *questState) {
+	st := &q.Steps[s.Step]
+	if s.T < 20 || r.g.Now < r.turnAt || r.need(q, s) != 2 {
+		return
+	}
+	did := func(p *game.Player) bool {
+		if st.What == "ticket" {
+			return count(p.Self.Slots, r.d.tickets[p.Hero&1]) > 0
+		}
+		return r.s.Used[st.What]&(1<<(p.Hero&7)) != 0
+	}
+	var yes, no *game.Player
+	for _, p := range r.g.Players {
+		if p.Online && did(p) {
+			yes = p
+		} else if p.Online {
+			no = p
+		}
+	}
+	if yes == nil || no == nil {
+		return
+	}
+	r.turnAt = r.g.Now + 25
+	r.emitTo(yes, ev{what: proto.WhatToast, dst: no.ID, key: "hint.mate_turn"})
+	r.emitTo(no, ev{what: proto.WhatToast, dst: no.ID, key: "hint.your_turn"})
+	r.log("turn", no)
 }
 
 func (r *Rules) reminder(q *quest, s *questState) string {
@@ -224,6 +254,24 @@ func (r *Rules) questDone(id string) bool {
 
 // clock: the time of a stop runs. The night does not come before somebody has told of it.
 func (r *Rules) clock() bool { return r.questDone(r.stopDef().Clock) }
+
+// rush is the least the clock of the stop may show: some things call them sooner. The hand
+// brake does so, but not before the queue was seen: it is what the chapter is about.
+func (r *Rules) rush() (t float32) {
+	d := r.stopDef()
+	if !r.clock() {
+		return 0
+	}
+	for k := range r.ch.Quests {
+		if r.s.Quests[k].On {
+			t = max(t, d.Rush[r.ch.Quests[k].ID])
+		}
+	}
+	if q := r.talker.byID["queue"]; !r.s.Engine.Hand && r.ch.Track.Stops[r.s.Stop].siege == d && (q == nil || q.at != r.ch.Track.Stops[r.s.Stop].ID || r.s.Fired["after:queue"]) {
+		t = max(t, d.Rush["handbrake"])
+	}
+	return
+}
 
 // have counts an item in all bags and boxes.
 func (r *Rules) have(item uint16) (n int) {

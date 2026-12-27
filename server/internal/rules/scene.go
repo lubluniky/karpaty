@@ -25,6 +25,7 @@ type scene struct {
 	Until string // after this it makes no sense any more
 	Delay float32
 	Solo  bool // only the one it happened to hears it
+	Pri   int  // 3 if not said; from alarm on it is said in a fight too
 	Lines []line
 
 	id, at string // at: the stop of at:
@@ -244,7 +245,7 @@ func (r *Rules) begins(s *scene, p *game.Player) {
 		return
 	}
 	r.s.Fired["scene:"+s.id] = true
-	k := talk{Scene: s.id, Pri: 3, At: r.g.Now + float64(s.Delay), Till: r.g.Now + float64(s.Delay) + 150}
+	k := talk{Scene: s.id, Pri: max(s.Pri, 3), At: r.g.Now + float64(s.Delay), Till: r.g.Now + float64(s.Delay) + 150}
 	if s.kind != "" {
 		k.Till = k.At + 60 // it was about that very place
 	}
@@ -332,6 +333,9 @@ func (r *Rules) listen(dt float32) {
 	}
 }
 
+// boarding: the queue is over, they come. Until then they stand, whatever the hand brake does.
+func (r *Rules) boarding() bool { return r.s.Air.Siege }
+
 // notice sees what nobody reports.
 func (r *Rules) notice(dt float32, fight bool) {
 	a := &r.s.Air
@@ -375,6 +379,18 @@ func (r *Rules) notice(dt float32, fight bool) {
 		for _, e := range r.mons {
 			if m := mon(e); m.Mode == modeHang && m.T > 1 {
 				r.vira("knock", nil)
+			}
+		}
+	}
+
+	// They want to leave before they know what they came with.
+	if q, s := r.current(); q != nil && q.Steps[0].What == "ticket" && !r.s.Fired["ticket?"] {
+		for _, p := range r.g.Players {
+			if r.up(p) && s.T > 5 && (p.Frame != 2 || abs32(p.Z) > r.d.train.Frames[1].Len/2-1.5) {
+				r.s.Fired["ticket?"] = true
+				r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: "quest." + q.key + ".hint"})
+				r.log("ticket?", p)
+				break
 			}
 		}
 	}

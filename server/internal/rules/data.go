@@ -171,7 +171,7 @@ type siegeStep struct {
 }
 type stopDef struct {
 	Quiet float32
-	Clock string // the time here runs once this quest is done
+	Clock string             // the time here runs once this quest is done
 	Rush  map[string]float32 // once this quest begins the time here is at least so late
 	Siege []siegeStep
 }

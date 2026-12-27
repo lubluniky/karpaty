@@ -436,13 +436,9 @@ func (r *Rules) drive(dt float32) {
 		if r.clock() {
 			r.s.T += dt
 		}
-		d := r.stopDef()
-		for k := range r.ch.Quests {
-			if t := d.Rush[r.ch.Quests[k].ID]; t > r.s.T && r.s.Quests[k].On && r.clock() {
-				r.s.T = t
-				if t >= d.Quiet {
-					r.s.Spawn = 6
-				}
+		if t := r.rush(); t > r.s.T {
+			if r.s.T = t; t >= r.stopDef().Quiet {
+				r.s.Spawn = 6
 			}
 		}
 		if e.V > 0.2 {

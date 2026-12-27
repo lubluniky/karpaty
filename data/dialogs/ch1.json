@@ -156,6 +156,7 @@
   "siege": {
    "on": "siege:forest",
    "until": "depart",
+   "pri": 5,
    "lines": [
     {
      "who": "speaker",
@@ -209,6 +210,7 @@
   "board": {
    "on": "step:depart.1",
    "until": "depart",
+   "pri": 4,
    "lines": [
     {
      "who": "vira",
@@ -288,6 +290,7 @@
   "fallen": {
    "on": "ride:1330",
    "until": "stop:fallen",
+   "pri": 5,
    "lines": [
     {
      "who": "vira",

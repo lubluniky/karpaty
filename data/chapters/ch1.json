@@ -14,13 +14,13 @@
     "spawn_passenger_*": { "what": "8–12 точек между елями по обе стороны от каждой остановки", "near": "forest", "dist": [35, 60] }
   },
   "stops": {
-    "forest": { "clock": "radio", "quiet": 330, "rush": { "steam": 150, "depart": 330 }, "siege": [
+    "forest": { "clock": "radio", "quiet": 600, "rush": { "steam": 150, "handbrake": 600 }, "siege": [
       { "at": 0,   "every": 0,  "max": 0, "watchers": 2 },
       { "at": 90,  "every": 0,  "max": 0, "watchers": 4 },
       { "at": 150, "every": 0,  "max": 0, "watchers": 9 },
-      { "at": 330, "every": 13, "max": 4, "watchers": 9 },
-      { "at": 450, "every": 9,  "max": 7, "watchers": 9 },
-      { "at": 630, "every": 6,  "max": 12, "watchers": 10 } ] },
+      { "at": 600, "every": 13, "max": 4, "watchers": 9 },
+      { "at": 720, "every": 9,  "max": 7, "watchers": 9 },
+      { "at": 900, "every": 6,  "max": 12, "watchers": 10 } ] },
     "fallen": { "quiet": 8, "siege": [
       { "at": 0,  "every": 14, "max": 3, "watchers": 6 },
       { "at": 60, "every": 9,  "max": 6, "watchers": 8 },

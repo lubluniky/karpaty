@@ -334,6 +334,29 @@ func TestOneIsMissing(t *testing.T) {
 	}
 }
 
+// Nobody comes before the hand brake is off, and not before the queue was seen.
+func TestSiegeWaits(t *testing.T) {
+	for _, early := range []bool{false, true} {
+		c := newPair(t, 2, 2, 0.5, "")
+		if early {
+			c.r.s.Engine.Hand = false
+		}
+		for !c.r.s.Fired["siege:forest"] && c.g.Now < 1200 {
+			c.tick(t, nil)
+			if n := c.r.count.attackers; n > 0 {
+				t.Fatalf("early %v: %d came at %.0f s", early, n, c.g.Now)
+			}
+			if !c.r.questDone("radio") && c.r.s.T > 0 {
+				t.Fatal("the clock runs before the radio")
+			}
+		}
+		if !c.r.s.Fired["after:queue"] || c.r.s.Engine.Hand || !c.r.s.Fired["siege:forest"] {
+			t.Fatalf("early %v: %s\n%s", early, c.where(), c.tail(20))
+		}
+		t.Logf("early %v: the siege at %.0f s", early, c.g.Now)
+	}
+}
+
 // The server is switched off at any moment and goes on from the file.
 func TestSaveAnywhere(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "save.json")
