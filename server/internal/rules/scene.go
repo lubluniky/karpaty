@@ -335,6 +335,7 @@ func (r *Rules) listen(dt float32) {
 	r.speak(fight || now < a.Calm)
 	if !fight && now > a.Free+1 {
 		r.sounds()
+		r.figures()
 	}
 }
 

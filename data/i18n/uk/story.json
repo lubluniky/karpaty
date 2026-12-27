@@ -205,6 +205,8 @@
  "look.hut.stove": "Піч ще тепла.",
  "look.hut.bed": "Ковдру відгорнуто. З одного боку.",
  "look.hut.bucket": "Відро. Сухе.",
+ "hint.your_turn": "Тепер ти",
+ "hint.mate_turn": "Тепер не ти. Скажи вголос.",
  "chapter.2": "Лісова",
  "chapter.2.time": "03:33",
  "quest.ch2.gate": "Гляньте, що з воротами",

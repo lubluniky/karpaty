@@ -3,7 +3,7 @@
 //   --minutes 5  сколько игры в каждом сценарии;  --only ride,attack,stream;  --cap 55  секунд на всё: не успели — пишем, сколько прошли на самом деле
 // Сценарии идут одновременно: ride — едем в вагоне, attack — отбиваемся в лесу, stream — поезд пробегает главу кругами, куски мира грузятся и освобождаются.
 // Без ссылок на assets и data мир молча подменяется заглушкой; такой прогон считается проваленным.
-// Код 1: после прогрева куча растёт быстрее 0,5 МБ за минуту игры, растут геометрии, текстуры или видеопамять, появились новые программы шейдеров.
+// Код 1: после прогрева куча растёт быстрее 0,5 МБ за минуту игры, растут геометрии, текстуры или видеопамять (хотя бы в трёх замерах: одна ступенька — это вещь, показанная впервые), появились новые программы шейдеров.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { POINTS, goto, launch, openFrozen, serve } from './page.mjs';
 
@@ -39,7 +39,7 @@ await Promise.all(names.map(async (name) => {
     if (p.missing.size) console.log(`  вместо моделей заглушки: ${p.missing.size}`);
     if (last.min < minutes) console.log(`  не успели: пройдено ${last.min.toFixed(1)} из ${minutes} мин`);
     if (tail.length < 3) bad.push(`${name}: замеров мало (${tail.length}), вывода нет`);
-    else { if (heap > 0.5) bad.push(`${name}: куча растёт на ${heap.toFixed(2)} МБ в минуту игры`); for (const k of ['geometries', 'textures', 'vram']) { const g = slope(tail, k); if (g > (k === 'vram' ? 0.5 : 0.5) && last[k] > first[k]) bad.push(`${name}: ${k} растёт на ${g.toFixed(1)} в минуту`); } }
+    else { if (heap > 0.5) bad.push(`${name}: куча растёт на ${heap.toFixed(2)} МБ в минуту игры`); for (const k of ['geometries', 'textures', 'vram']) { const g = slope(tail, k), ups = tail.filter((r, i) => i && r[k] > tail[i - 1][k]).length; if (g > 0.5 && last[k] > first[k] && ups >= 3) bad.push(`${name}: ${k} растёт на ${g.toFixed(1)} в минуту`); } }
     if (last.programs > rows[0].programs) bad.push(`${name}: в игре собрались новые шейдеры: ${rows[0].programs} → ${last.programs}`);
     for (const e of new Set(p.errors)) bad.push(`${name}: консоль: ${e.slice(0, 200)}`);
   } catch (e) { bad.push(`${name}: ${String(e).split('\n')[0].slice(0, 300)}`); } finally { await b.close(); }

@@ -205,6 +205,8 @@
  "look.hut.stove": "Печь ещё тёплая.",
  "look.hut.bed": "Одеяло откинуто. С одной стороны.",
  "look.hut.bucket": "Ведро. Сухое.",
+ "hint.your_turn": "Теперь ты",
+ "hint.mate_turn": "Теперь не ты. Скажи вслух.",
  "chapter.2": "Лесная",
  "chapter.2.time": "03:33",
  "quest.ch2.gate": "Посмотрите, что с воротами",

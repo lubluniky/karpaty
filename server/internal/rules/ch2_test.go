@@ -474,7 +474,7 @@ func newCh2(t testing.TB, seed int64, heroes int, save string) *pair2 {
 	}
 	c.y = loadYard(t, c.g)
 	for i, b := range c.bots {
-		b.target = -1
+		b.target, b.p.Loading = -1, false // a client says so itself
 		c.w = append(c.w, &walker{bot: b, y: c.y, trusts: (seed+int64(i))%2 == 0})
 	}
 	return c
@@ -485,9 +485,6 @@ func (c *pair2) play(t testing.TB, sec float64) bool {
 		w := c.w[i]
 		w.from()
 		w.think()
-		if testing.Verbose() && i == 0 && c.g.Tick%400 == 0 && !c.r.s.Fired["ev:stub"] {
-			t.Logf("%s", c.where())
-		}
 		if at := yCell(w.p.X, w.p.Z); w.p.Frame == 0 && at >= 0 && w.y.solid[at] {
 			t.Fatalf("%s is in a wall at %.2f %.2f, %.0f s", w.p.Name, w.p.X, w.p.Z, w.g.Now)
 		}
