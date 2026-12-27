@@ -46,7 +46,7 @@ export const ch1: Design = {
     start: { s: 105.5, r: 2 }, forest: { s: 120, r: 4 }, fallen: { s: 1500, r: 4 }, lisova: { s: 2940, r: 4 },
     stop1: { s: 120, r: 4 }, stop2: { s: 1500, r: 4 }, stop3: { s: 2940, r: 4 },
     logs: { s: 99, d: -23, r: 6 }, axe: { s: 113, d: -4.4, r: 1 }, suitcases: { s: 66, d: -5.4, r: 8 }, note2: { s: 52, d: -6.2, r: 1, yaw: 1.9 }, place1: { s: 71, d: 4.9, r: 1, yaw: -1.2 }, apart: { s: 60, d: 9, r: 1, yaw: 2.6 },
-    platform: { s: 155, d: 5.6, r: 4 }, tree: { s: 1503, d: 0, r: 3, rail: true },
+    platform: { s: 155, d: 5.6, r: 4 }, note1: { s: 157, d: 5.2, r: 1 }, tree: { s: 1503, d: 0, r: 3, rail: true },
     semaphore1: { s: 330, r: 2 }, crossing1: { s: 760, r: 4 }, hut: { s: 980, d: 11, r: 4 }, semaphore2: { s: 2860, r: 2 },
     ...Object.fromEntries([[86, -42], [112, 38], [142, -44], [64, 40], [170, 45], [58, -48], [128, -52], [100, 52], [1462, 38], [1478, -41], [1508, 45], [1536, -39], [1522, 50], [1490, -52], [1548, 40], [1470, -50]].map(([s, d], i) => [`spawn_passenger_${i + 1}`, { s: s!, d: d!, r: 3 }])),
   },

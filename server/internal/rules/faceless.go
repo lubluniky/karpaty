@@ -7,8 +7,14 @@ import (
 	"karpaty/internal/proto"
 )
 
-// Those without a ticket. Owned by forge-ai: what is here is the simplest that lives, the names
-// and what they mean to the others are the contract.
+// Those without a ticket. Owned by forge-ai. What a player can learn about them:
+//   - they come closer only while no light is on them and not both of you look;
+//   - the light holds one off, each time for less; an axe needs three blows, but one blow is
+//     enough to throw them off the train;
+//   - a blow is seen and heard half a second before it falls;
+//   - they do not finish the fallen, they drag them away into the dark.
+//
+// faceless_ground.go is what they do on foot, faceless_train.go on the train.
 
 // Bits of State of a monster, see data/STATE.md.
 const (
@@ -35,30 +41,55 @@ const (
 	modeIn // inside a car
 	modeFlee
 	modeFade // beaten, sinks into a wet coat
+	modeDrag // pulls the fallen away from the train
 )
 
 // Mon is what the rules know of a monster, saved with it.
 type Mon struct {
 	Mode       int
 	T          float32 // seconds in this mode
-	Entry      int     // of r.entries
+	Entry      int     // of r.entries, -1 none
 	Cool, Wind float32
 	Beam       float32 // how long the light was on it
-	Nerve      int     // how many times it came back
+	Nerve      int     // how many times the light drove it back
 	Stun       float32
-	Still      bool // the one who stands apart and never comes
+	Still      bool   // the one who stands apart and never comes
+	Prey       uint16 // the hero it is after
+	Knocks     int    // how many times more on the roof
+
+	ring   bool // only goes round the prey: there are enough of others
+	back   bool // stunned by fear: steps away from fx, fz
+	shown  bool // the light was on it
+	fx, fz float32
+	gx, gz float32 // where it steps to
+	step   float32 // seconds left for the step
+	wait   float32
+	think  float32
+	turn   float32 // the side of the prey it keeps to, radians in the world
+	px, pz float32 // where it was a second ago
+	stuck  float32
+	tries  int
 }
 
 func mon(e *game.Entity) *Mon {
 	m, _ := e.Data.(*Mon)
 	if m == nil {
-		m = &Mon{}
+		m = &Mon{Entry: -1}
 		e.Data = m
 	}
 	return m
 }
 
-func (r *Rules) become(e *game.Entity, mode int) { m := mon(e); m.Mode, m.T, m.Wind = mode, 0, 0 }
+func (r *Rules) become(e *game.Entity, mode int) {
+	m := mon(e)
+	m.Mode, m.T, m.Wind, m.Beam, m.think, m.stuck, m.tries, m.step = mode, 0, 0, 0, 0, 0, 0, 0
+}
+
+func anim(e *game.Entity, a uint8) {
+	if e.Anim&127 != a {
+		e.Play(a)
+	}
+}
 
 // appear puts a new one on the ground. nil when there are too many.
 func (r *Rules) appear(mode int, x, z float32) *game.Entity {
@@ -69,22 +100,36 @@ func (r *Rules) appear(mode int, x, z float32) *game.Entity {
 	d := r.d.md(e.Type)
 	e.R, e.HP, e.HPMax = d.R, d.HP, d.HP
 	e.Value = uint16(r.g.Rand.Intn(256))
-	e.Data = &Mon{Mode: mode}
+	e.Data = &Mon{Mode: mode, Entry: -1, wait: 2 + r.g.Rand.Float32()*4}
+	if p := r.nearest(e, false); p != nil {
+		r.look(e, p.WX, p.WZ)
+	}
+	e.Play(proto.AnimStare)
 	r.mons = append(r.mons, e)
 	return e
 }
 
 // vanish takes one away without a trace.
 func (r *Rules) vanish(e *game.Entity) {
+	r.release(e)
 	r.mons = without(r.mons, e)
 	r.g.Remove(e)
 }
 
+// release lets go of the one it drags.
+func (r *Rules) release(e *game.Entity) {
+	if m := mon(e); m.Mode == modeDrag {
+		if p := r.playerOf(r.g.Get(m.Prey)); p != nil {
+			hero(p).Held = false
+		}
+	}
+}
+
 // rouse makes one who stands and waits come: from the queue first. false: nobody stands.
 func (r *Rules) rouse() bool {
-	for _, want := range []int{modeQueue, modeWatch} {
+	for want := range 2 {
 		for _, e := range r.mons {
-			if m := mon(e); m.Mode == want && !m.Still {
+			if m := mon(e); !m.Still && (want == 0 && m.Mode == modeQueue || want == 1 && m.Mode == modeWatch) {
 				r.become(e, modeCome)
 				return true
 			}
@@ -99,26 +144,216 @@ func (r *Rules) wound(e *game.Entity, dmg float32, p *game.Player) {
 	if m.Mode == modeFade {
 		return
 	}
-	e.HP -= min(e.HP, uint16(dmg))
-	m.Stun, m.Wind = 0.4, 0
-	r.emit(ev{what: proto.WhatHit, src: p.ID, dst: e.ID, at: e, n: int(dmg)})
-	if e.HP > 0 {
+	if m.Still { // there was nobody there
+		r.emit(ev{what: proto.WhatVanish, dst: e.ID, at: e})
+		r.vanish(e)
 		return
 	}
-	r.become(e, modeFade)
-	e.Play(proto.AnimDie)
-	r.s.Stats.Faded++
-	r.emit(ev{what: proto.WhatDie, src: p.ID, dst: e.ID, at: e})
-	r.log("fade", p)
+	r.release(e)
+	e.HP -= min(e.HP, uint16(dmg))
+	r.emit(ev{what: proto.WhatHit, src: p.ID, dst: e.ID, at: e, n: int(dmg)})
+	if e.HP == 0 {
+		r.become(e, modeFade)
+		e.Play(proto.AnimDie)
+		r.s.Stats.Faded++
+		r.emit(ev{what: proto.WhatDie, src: p.ID, dst: e.ID, at: e})
+		r.log("fade", p)
+		return
+	}
+	switch m.Mode {
+	case modeHang, modeRoof:
+		r.fall(e)
+	case modeWatch, modeQueue, modeJump, modeDrag:
+		r.become(e, modeCome)
+	}
+	m.Stun, m.Wind, m.back, m.fx, m.fz = 0.5, 0, true, p.WX, p.WZ
+	m.Cool = max(m.Cool, 0.6)
+	e.Play(proto.AnimStunned)
+	if d := hyp(e.WX-p.WX, e.WZ-p.WZ); e.Frame == 0 && d > 0.05 {
+		k := r.d.Hero.Push / d
+		r.g.Step(e, (e.WX-p.WX)*k, (e.WZ-p.WZ)*k)
+	}
 }
 
 // scare makes everybody within dist of a place in the world start back for some seconds.
 func (r *Rules) scare(x, z, dist, sec float32) {
 	for _, e := range r.mons {
-		if m := mon(e); m.Mode != modeFade && hyp(e.WX-x, e.WZ-z) < dist {
-			m.Stun = max(m.Stun, sec)
+		if m := mon(e); m.Mode != modeFade && !m.Still && hyp(e.WX-x, e.WZ-z) < dist {
+			r.release(e)
+			switch m.Mode {
+			case modeHang, modeRoof:
+				r.fall(e)
+			case modeDrag:
+				r.become(e, modeCome)
+			}
+			m.Stun, m.Wind, m.back, m.fx, m.fz = max(m.Stun, sec), 0, true, x, z
 		}
 	}
+}
+
+// sight is who sees a monster now.
+type sight struct {
+	lit  bool
+	eyes int // how many look its way
+	by   *game.Player
+	far  float32
+}
+
+func (r *Rules) watched(e *game.Entity) (s sight) {
+	for i, p := range r.g.Players {
+		if !r.up(p) {
+			continue
+		}
+		dx, dz := e.WX-p.WX, e.WZ-p.WZ
+		d2 := dx*dx + dz*dz
+		if d2 > 45*45 {
+			continue
+		}
+		d := sqrt(d2)
+		sy, cy := math.Sincos(float64(r.facing(p.Entity)))
+		c := float32(1)
+		if d > 0.6 {
+			c = (dx*float32(sy) + dz*float32(cy)) / d
+		}
+		if c < 0.86 || d > 1.5 && !r.sees(p, e, d) { // half a radian to each side
+			continue
+		}
+		s.eyes++
+		if i < len(r.beams) && r.beams[i].on && d <= r.beams[i].reach && c >= r.beams[i].cone2 && (!s.lit || d < s.far) {
+			s.lit, s.by, s.far = true, p, d
+		}
+	}
+	return
+}
+
+// sees: neither a trunk nor the train is between a hero and one of them.
+func (r *Rules) sees(p *game.Player, e *game.Entity, d float32) bool {
+	if p.Frame != 0 && !r.through(p, e) {
+		return false
+	}
+	if p.Frame == 0 && e.Frame == 0 {
+		for f := 1; f < game.Frames; f++ {
+			if r.crosses(f, p.WX, p.WZ, e.WX, e.WZ) {
+				return false
+			}
+		}
+	}
+	return d < 3 || e.Frame != 0 || r.g.Sees(p.WX, p.WZ, e.WX, e.WZ)
+}
+
+// crosses: a car stands between two places on the ground.
+func (r *Rules) crosses(f int, x1, z1, x2, z2 float32) bool {
+	c, q := &r.d.train.Frames[f-1], &r.g.Pose[f]
+	if hyp((x1+x2)/2-q.X, (z1+z2)/2-q.Z) > hyp(x1-x2, z1-z2)/2+c.Len/2+c.Half {
+		return false
+	}
+	ax, _, az := q.In(x1, q.Y, z1)
+	bx, _, bz := q.In(x2, q.Y, z2)
+	lo, hi := float32(0), float32(1)
+	cut := func(a, b, w float32) bool {
+		if b == a {
+			return max(a, -a) < w
+		}
+		u, v := (-w-a)/(b-a), (w-a)/(b-a)
+		lo, hi = max(lo, min(u, v)), min(hi, max(u, v))
+		return lo < hi
+	}
+	return cut(ax, bx, c.Half) && cut(az, bz, c.Len/2)
+}
+
+// through: from inside a car one sees out only by the windows without boards, the open doors
+// and from the platforms. The cab is open on the sides.
+func (r *Rules) through(p *game.Player, e *game.Entity) bool {
+	c := &r.d.train.Frames[p.Frame-1]
+	if p.Y > c.Roof-0.6 {
+		return true
+	}
+	if e.Frame != 0 && mon(e).Mode == modeRoof {
+		return false
+	}
+	x, z := e.X, e.Z
+	if e.Frame != p.Frame {
+		x, _, z = r.g.LocalOf(p.Frame, e.WX, e.WY, e.WZ)
+	} else if mon(e).Mode == modeIn {
+		return r.doorsOpen(p.Frame, p.Z, e.Z)
+	}
+	if p.Frame == 1 {
+		return true
+	}
+	if max(p.Z, -p.Z) > 4.3 { // a platform: everything but along the car
+		return max(x, -x) > c.Half || z*p.Z > 0 && max(z, -z) > 4.3 || r.doorsOpen(p.Frame, p.Z, 0)
+	}
+	if max(x, -x) > c.Half {
+		k := (float32(math.Copysign(float64(c.Half), float64(x))) - p.X) / (x - p.X)
+		if at := p.Z + (z-p.Z)*k; max(at, -at) < 4.3 {
+			for _, w := range r.wins {
+				if w.Frame == p.Frame && w.X*x > 0 && w.State&buildBoarded == 0 && max(at-w.Z, w.Z-at) < 0.6 {
+					return true
+				}
+			}
+			for _, o := range r.doors {
+				if o.Frame == p.Frame && o.X*x > 0 && o.State&buildOpen != 0 && max(at-o.Z, o.Z-at) < 0.8 {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	return r.doorsOpen(p.Frame, p.Z, z)
+}
+
+// doorsOpen: no shut door on the way along a car.
+func (r *Rules) doorsOpen(frame uint8, a, b float32) bool {
+	for _, o := range r.doors {
+		if o.Frame == frame && o.X == 0 && (a-o.Z)*(b-o.Z) < 0 && o.State&buildOpen == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// unseen: nobody looks at a place on the ground, so somebody may appear there or be gone.
+func (r *Rules) unseen(x, z float32) bool {
+	for _, p := range r.g.Players {
+		if r.up(p) && (hyp(x-p.WX, z-p.WZ) < 5 || hyp(x-p.WX, z-p.WZ) < 60 && r.turn(p.Entity, x, z) < 0.9) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *Rules) nearest(e *game.Entity, ground bool) (t *game.Player) {
+	for _, p := range r.g.Players {
+		if r.up(p) && (!ground || p.Frame == 0) && (t == nil || between(p.Entity, e) < between(t.Entity, e)) {
+			t = p
+		}
+	}
+	return
+}
+
+// bold is how much they dare: 0 when the train has just stopped, 1 at the end of the siege table.
+func (r *Rules) bold() float32 {
+	l := r.stopDef().Siege
+	return clamp(r.s.T/max(1, l[len(l)-1].At), 0, 1)
+}
+
+// fear takes the light: true when it is too much and one starts back. Every time it takes longer.
+func (r *Rules) fear(e *game.Entity, m *Mon, s sight, dt float32) bool {
+	if !s.lit {
+		m.Beam = max(0, m.Beam-dt*0.7)
+		return false
+	}
+	b := &r.d.Passenger
+	e.State |= monLit
+	m.Beam += dt * r.d.md(e.Type).Fear
+	if m.Beam < b.Beam*(1+0.35*float32(min(m.Nerve, 4))) {
+		return false
+	}
+	m.Beam, m.Wind, m.Stun, m.back = 0, 0, b.BeamHold, true
+	m.fx, m.fz = s.by.WX, s.by.WZ
+	m.Nerve++
+	r.log("drove", s.by)
+	return true
 }
 
 // monsters moves all of them and counts them for the others: r.count.
@@ -127,75 +362,115 @@ func (r *Rules) monsters(dt float32) {
 		r.ways()
 	}
 	r.count = tally{}
+	r.line(dt)
 	for i := len(r.mons) - 1; i >= 0; i-- {
+		if i >= len(r.mons) {
+			continue
+		}
 		e := r.mons[i]
 		m := mon(e)
 		d := r.d.md(e.Type)
 		m.T += dt
 		m.Cool -= dt
-		switch m.Mode {
-		case modeFade:
+		m.think -= dt
+		e.State = 0
+		if e.HP < e.HPMax {
+			e.State = monHurt
+		}
+		if m.Mode == modeFade {
 			if m.T > r.d.Passenger.Fade {
 				r.vanish(e)
 			}
 			continue
-		case modeWatch, modeQueue, modeJump:
-			r.count.watchers++
-			e.State = monStares
-			if m.T > 1 && between(e, r.g.Players[0].Entity) > 90 {
-				r.vanish(e)
-			}
-			continue
-		case modeFlee:
+		}
+		if r.lost(e) {
 			r.vanish(e)
 			continue
 		}
-		r.count.attackers++
-		if m.Stun > 0 {
-			m.Stun -= dt
-			continue
-		}
-		var t *game.Player
-		for _, p := range r.g.Players {
-			if r.up(p) && (t == nil || between(p.Entity, e) < between(t.Entity, e)) {
-				t = p
+		s := r.watched(e)
+		switch m.Mode {
+		case modeWatch:
+			r.count.watchers++
+			r.watch(e, m, d, s, dt)
+		case modeQueue:
+			r.count.queue++
+			r.wait(e, m, s)
+		case modeJump:
+			r.count.watchers++
+			r.leap(e, m, s, dt)
+		case modeFlee:
+			r.flee(e, m, d, dt)
+		default:
+			r.count.attackers++
+			if e.Frame != 0 && m.Mode == modeCome {
+				m.Mode = modeIn
+			}
+			switch m.Mode {
+			case modeCome:
+				r.count.onGround++
+				r.come(e, m, d, s, dt)
+			case modeDrag:
+				r.drag(e, m, d, s, dt)
+			case modeHang:
+				r.hang(e, m, d, s, dt)
+			case modeRoof:
+				r.count.roof++
+				r.roof(e, m, d, dt)
+			case modeIn:
+				r.count.inside++
+				r.in(e, m, d, s, dt)
 			}
 		}
-		if t == nil {
-			continue
-		}
-		e.Target = t.ID
-		if e.Frame != 0 {
-			r.count.inside++
-		}
-		if e.Frame == t.Frame || e.Frame == 0 && t.Frame == 0 {
-			if r.g.Chase(e, t.Entity, d.Speed.Run, dt) == game.Arrived && m.Cool <= 0 {
-				m.Cool = d.Cooldown
-				r.hurt(t, d.Damage, e)
-			}
-			continue
-		}
-		if e.Frame == 0 { // straight to the nearest step
-			k, bd := 0, float32(1e9)
-			for n := range r.entries {
-				w := &r.entries[n]
-				x, _, z := r.g.WorldOf(w.frame, w.x, w.y, w.z)
-				if dd := hyp(x-e.WX, z-e.WZ); dd < bd && (w.win == nil || w.win.State&buildBroken != 0) {
-					k, bd = n, dd
-				}
-			}
-			w := &r.entries[k]
-			x, _, z := r.g.WorldOf(w.frame, w.x, w.y, w.z)
-			r.g.Go(e, x, z, d.Speed.Run, dt)
-			if bd < 1.2 {
-				r.g.SetFrame(e, w.frame, w.in[0], r.d.train.Frames[w.frame-1].Floor, w.in[1])
-				r.become(e, modeIn)
-			} else if bd > r.d.Passenger.LoseAt {
-				r.vanish(e)
-			}
-			continue
-		}
-		r.g.SetFrame(e, 0, e.WX+2.5*float32(math.Copysign(1, float64(e.X))), 0, e.WZ)
-		r.become(e, modeCome)
 	}
+}
+
+// lost: so far from everybody and from the train that it is of no use.
+func (r *Rules) lost(e *game.Entity) bool {
+	if e.Frame != 0 {
+		return false
+	}
+	far := r.d.Passenger.LoseAt
+	if hyp(e.WX-r.g.Pose[2].X, e.WZ-r.g.Pose[2].Z) < far {
+		return false
+	}
+	for _, p := range r.g.Players {
+		if p.Online && between(p.Entity, e) < far {
+			return false
+		}
+	}
+	return true
+}
+
+// blow is a stroke at a hero: the arm goes up, half a second later it falls. True while it lasts.
+func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s sight, dt float32) bool {
+	far := between(e, p.Entity) - e.R - p.R
+	level := e.WY-p.WY < 1.6 && p.WY-e.WY < 1.6
+	if m.Wind > 0 {
+		e.State |= monWindup
+		r.look(e, p.WX, p.WZ)
+		if m.Wind -= dt; m.Wind > 0 {
+			return true
+		}
+		m.Wind, m.Cool = 0, d.Cooldown*(0.8+0.6*r.g.Rand.Float32())
+		if far > d.Reach || !level || !r.hurt(p, d.Damage, e) {
+			r.emit(ev{what: proto.WhatMiss, src: e.ID, dst: p.ID})
+		}
+		return true
+	}
+	if m.Cool > 0 || far > d.Reach*0.7 || !level || s.lit && m.Nerve < 3 || hero(p).Down > 0 {
+		return false
+	}
+	for _, o := range r.mons { // one at a time: the other hand is raised when this one falls
+		if n := mon(o); o != e && n.Wind > 0 && n.Prey == p.ID && n.Mode != modeHang {
+			return false
+		}
+	}
+	m.Prey, m.Wind = p.ID, d.Windup
+	if r.turn(p.Entity, e.WX, e.WZ) > 1.2 {
+		m.Wind += 0.3 // from behind: time to turn round at the cry
+	}
+	e.State |= monWindup
+	e.Play(proto.AnimAttack)
+	r.emit(ev{what: proto.WhatScream, src: e.ID, dst: p.ID, at: e})
+	return true
 }
