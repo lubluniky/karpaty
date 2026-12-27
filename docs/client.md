@@ -8,6 +8,7 @@
 | `client/src/engine/{post,mood}`, `sandbox/k1*` | `forge/look` | плёнка, цвет, настроения; кадры K1 |
 | `client/src/world/{index,data,terrain,collide,ground}.ts`, `tools/worldgen`, `assets/world` | `forge/land` | `loadWorld(глава)` → `World`, рельеф, путь, `nearestS(x, z)` |
 | `client/src/world/track`, `sandbox/track*` | `forge/track` | `createTrack(d)` → `Track`: рельсы, шпалы, насыпь; `stats` — свои вызовы и треугольники |
+| `client/src/world/places`, `assets/world/places`, `tools/places` | `forge/depot` | `createPlaces(places из chN.json)` → `System`: постройки, их лампы и помещения; `list[i].power` гасит свет места. Стены, полы и точки worldgen берёт из `<id>.json` |
 | `client/src/world/flora` | `forge/flora` | ели, подлесок, камни; `setObject(i, state, hp)`, `hit(i)` |
 | `client/src/world/{sky,weather,air}` | `forge/sky` | небо, луна, туман и лучи, дождь |
 | `client/src/world/{glass,wet}` | `forge/glass` | `createGlass({ panes, min, max })` → стекло всех окон вагона одним вызовом: `rain`, `speed`, `steam`, `inside`, `touch`, `palm`, `crack`, `shut`, `shoot` |
@@ -54,6 +55,7 @@
 
 - **Кадр:** `input.update` → `net.update` → игра → системы мира → `updateArt` → `ui.update` → отрисовка.
 - **Песочница** ставит `document.documentElement.dataset.ready = '1'`, когда кадр готов, и кладёт `globalThis.karpaty = { engine }`: так его находит `tools/shot.mjs --stats`.
+- **Адрес для проверки:** `index.html?fake=1&auto=1&spot=wagon|cab|forest`. `auto=1` обязателен: он сам заполняет билет. Без него открыт стартовый экран, героя в мире ещё нет, и `spot` ни на что не влияет: все три кадра одинаковые, так задумано.
 - **Снимки** на настоящей видеокарте: `tools/qa/gpu.sh <имя> "страница|файл.png|флаги"`. `tools/shot.mjs` сам ставит `q=high` и `dpr`, отмена `--auto`.
 - **Числа** по закреплённым точкам с остановленным временем: `tools/qa/walk.mjs`, утечки `tools/qa/leaks.mjs`, беды `docs/qa/issues.md`, замер на устройстве `docs/qa/bench.md`. Проверка ставит героя через `karpaty.game.hero.place` и `karpaty.net.state.train`: меняешь их, скажи forge-2-qa.
 - **На части** (вызовы / тысячи треугольников, вместе с тенью): земля и путь 25/80, лес 50/180, воздух и погода 12/15, поезд, руки, люди и монстры 45/110, обработка и запас 18/15. Всего 150/400, видеопамять 250 МБ.
