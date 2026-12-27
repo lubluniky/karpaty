@@ -7,8 +7,9 @@ from reg import sound
 _C = {}
 
 
-def thud(r, f, tau):
-    return dsp.thud(S(tau * 7), .001, f, tau, r)
+def thud(r, f, sec):
+    """Глухой низ удара; sec — сколько его слышно. Длиннее он гудит, как барабан-машина."""
+    return dsp.thud(S(sec * 2), .001, f, sec * .3, r)
 
 
 def modal(r, f, t60, a, spread=0):

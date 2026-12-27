@@ -2,7 +2,7 @@
  * Тёмная комната: паровоз в настоящем движке, топка горит, одна лампа, фонарь в руке. Леса и рельсов нет, они у forge.
  * ?view=eye|k1|front|driver|fireman|back|hole|gauges|radio|out   ?lamp=1 ?sky=0.5 ?fire=1 ?door=1   ?torch=1   ?ext=1 — вместе с loco-ext
  * ?v=6 — едем, камера вместе с паровозом; ?view=side|tail|stack — снаружи: дым, пар, искры
- * ?gas=0.4 ?brake=0 ?p=0.7 ?water=0.6 — рычаги и приборы   ?t=3 — секунд прожить до снимка   ?live=1 — идёт само   ?burst=spark&n=1 — вспышка в топке
+ * ?gas=0.4 ?brake=0 ?p=0.7 ?water=0.6 — рычаги и приборы   ?t=3 — секунд прожить до снимка   ?live=1 — идёт само   ?burst=spark&n=1&at=0,1.72,-1.25 — вспышка за n секунд до снимка
  */
 import { Color, Vector3 } from 'three';
 import { createEngine, shared } from '../../src/engine/index.ts';
@@ -30,11 +30,11 @@ if (ask.has('torch')) engine.light({ kind: 'spot', pos: new Vector3(-0.22, -0.18
 train.setFire(num('fire', 1)); train.setDoor(0, 'fire', num('door', 1));
 for (const [k, d] of [['brake', 'brake'], ['reverser', 'rev'], ['headlight', 'head'], ['whistle', 'whistle']] as const) train.lever(k, num(d, 0));
 for (const [k, d, v] of [['pressure', 'p', 0.72], ['water', 'water', 0.6], ['brakes', 'pb', 0.8], ['needle_pipe', 'pp', 0.5], ['radio_needle', 'mhz', 0.33]] as const) train.gauge(k, num(d, v));
-train.setSpeed(speed); train.lever('throttle', num('gas', 0));
+train.setSpeed(speed); train.lever('throttle', num('gas', 0)); train.lever('whistle', num('whistle', 0));
 let left = num('t', 3), shot = ask.get('burst');
 engine.add({ update(dt) {
   // Снимок всегда одного и того же мига: мир доживает до t и замирает.
-  for (let k = ask.has('live') ? 1 : 3; k > 0; k--) { const d = ask.has('live') ? dt : Math.min(left, 1 / 30); left -= d; if (shot && left < num('n', 0.35)) { fx.burst(shot, V([0, 1.72, -1.25]), new Vector3(0, 0.4, -1)); shot = null; } loco.position.z += speed * d; loco.updateMatrixWorld(true); train.update(d); updateArt(d, camera); }
+  for (let k = ask.has('live') ? 1 : 3; k > 0; k--) { const d = ask.has('live') ? dt : Math.min(left, 1 / 30); left -= d; if (shot && left < num('n', 0.35)) { fx.burst(shot, V((ask.get('at') ?? '0,1.72,-1.25').split(',').map(Number)).add(loco.position), new Vector3(0, 0.4, -1)); shot = null; } loco.position.z += speed * d; loco.updateMatrixWorld(true); train.update(d); updateArt(d, camera); }
   mouth.intensity = 9 * shared.uBake.value.z;
 } });
 (globalThis as Record<string, unknown>).karpaty = { engine, train }; await engine.start();
