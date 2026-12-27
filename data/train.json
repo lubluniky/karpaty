@@ -107,6 +107,6 @@
         {"id": "roof_shop", "for": ["nailgun_mount"], "at": [0, 3.55, 0]},
         {"id": "tail", "for": ["searchlight"], "at": [0, 3.55, -4.8]} ] }
   ],
-  "boiler": {"fire": 100, "water": 100, "pressure": 100, "startFire": 8, "startWater": 80, "startPressure": 0, "burn": 0.22, "burnRun": 0.8, "heat": 1.6, "heatFrom": 10, "leak": 0.15, "steam": 0.8, "boil": 0.14, "departAt": 45, "accel": 0.75, "drag": 0.018, "roll": 0.05, "brake": 1.5, "grade": 9.8, "blow": 97},
+  "boiler": {"fire": 100, "water": 100, "pressure": 100, "startFire": 8, "startWater": 80, "startPressure": 0, "burn": 0.22, "burnRun": 0.8, "heat": 1.6, "heatFrom": 10, "leak": 0.15, "steam": 0.8, "boil": 0.14, "dry": 10, "departAt": 45, "accel": 0.75, "drag": 0.018, "roll": 0.05, "brake": 1.5, "grade": 9.8, "blow": 97},
   "board": {"reach": 1.8, "maxSpeed": 5.5, "fall": 6}
 }
