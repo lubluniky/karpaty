@@ -14,7 +14,7 @@ registerHooks({
   resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
   load: (u, c, next) => u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
 });
-const { Hero } = await import('./hero.ts'), { Eyes } = await import('./camera.ts'), { CARS, car } = await import('./train.ts');
+const { Hero } = await import('./hero.ts'), { Eyes } = await import('./camera.ts'), { CARS, aisle, car, slideInside } = await import('./train.ts');
 const EYE = (JSON.parse(readFileSync(new URL('chapters/ch3.json', data), 'utf8')) as { inspector: { eye: number } }).inspector.eye, FAR = 0.35; // FAR — дальше сервер ссаживает: rules/seat.go, sitting
 
 function sat(x: number) {
@@ -33,4 +33,11 @@ test('стик поднимает с любого места, а случайн�
     const s = sat(x); s.run(1); s.h.yaw = -Math.sign(x) * Math.PI / 2; s.it.moveY = 1; s.run(0.05); s.it.moveY = 0; s.run(0.5); assert.equal(s.me.target, 9, `${x}: касание ссадило`);
     s.it.moveY = 1; s.run(1.5); assert.equal(s.me.target, 0, `${x}: не встал`); s.it.moveY = 0; s.run(1); assert.ok(s.up() > 1.5, `${x}: глаза остались внизу`);
   }
+});
+
+test('напарник в проходе: рукав не в торце лавки, рисунок не прыгает, сидящего и стоящего у окна не трогаем', () => {
+  const EDGE = 0.3, ARM = 0.25, to = { x: 0, z: 0 }, benches = car(2)!.fittings.filter((q) => q.id === 'bench'); assert.ok(benches.length > 8);
+  for (const q of benches) { const i = Math.sign(q.at[0]); assert.ok(aisle(2, i * 0.28, q.at[2]) * i + ARM <= EDGE + 0.001, `лавка ${q.at}`); for (const x of [0.51, 0.93]) assert.equal(aisle(2, i * x, q.at[2]), i * x); }
+  // Идёт вдоль всего вагона, прижавшись к лавкам, шагами по сантиметру: рисунок за шаг уходит не дальше полутора.
+  for (const side of [-1, 1]) { let x = side * 0.28, z = -4, was = aisle(2, x, z), far = 0; for (let n = 0; n < 900 && z < 4; n++) { slideInside(2, x, z, side * 0.002, 0.01, false, to); const go = Math.abs(to.x - x); x = to.x; z = to.z; const now = aisle(2, x, z); far = Math.max(far, Math.abs(now - was) - go); assert.ok(Math.abs(now) <= Math.abs(x) + 1e-9 && now * x >= 0); was = now; } assert.ok(z > 3.9, `дошёл до ${z.toFixed(2)}`); assert.ok(far < 0.015, `рывок ${far.toFixed(3)}`); }
 });

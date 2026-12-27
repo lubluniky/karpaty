@@ -11,7 +11,7 @@ import { BUILDS } from './data.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
 import { ease, smooth, turn } from './math.ts';
-import { car, pushOutside, slideInside } from './train.ts';
+import { aisle, car, pushOutside, slideInside } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
 const UP = new Vector3(0, 1, 0);
@@ -100,7 +100,7 @@ export class Beings {
       const r = v.root;
       if (r) {
         if (v.frame !== e.frame) { v.frame = e.frame; (g ?? this.engine.world).add(r); }
-        if (g) r.position.set(e.x, e.y, e.z); else r.position.set(v.x, v.y, v.z);
+        if (g) r.position.set(v.partner ? e.x + (aisle(e.frame, e.x, e.z) - e.x) * this.bed.stands : e.x, e.y, e.z); else r.position.set(v.x, v.y, v.z);
         if (v.partner) this.bed.place(r, e, (e.state & 2) !== 0, e.frame ? null : world.height, dt, v.anim < 0); else r.rotation.y = e.yaw;
         if (v.actor) this.keepOff(v, r, g, h, world, dt);
       }

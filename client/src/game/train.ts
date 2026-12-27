@@ -1,6 +1,6 @@
 /** Поезд как система отсчёта: размеры из data/train.json, перевод координат, столкновения внутри и снаружи. */
 import raw from '@data/train.json';
-import { clamp } from './math.ts';
+import { clamp, smooth } from './math.ts';
 
 export interface Pose { x: number; y: number; z: number; yaw: number; pitch: number }
 export interface V3 { x: number; y: number; z: number }
@@ -48,6 +48,14 @@ export const SOLID: readonly Float32Array[] = TRAIN.frames.map((f, k) => {
   return new Float32Array(l.flat());
 });
 export const BODY = 0.24;
+
+/** Где рисовать напарника в проходе. Герою у лавки можно встать в 0,28 м от середины, а плечо и рука шире: рукав входит в торец. Поэтому рисунок у самой лавки жмётся к середине, место по правилам прежнее. */
+export function aisle(f: number, x: number, z: number): number {
+  const l = SEATS[f - 1], a = Math.abs(x); if (!l || a <= SLIM || a > 0.5) return x; let k = 0;
+  for (let i = 0; i < l.length; i++) { const q = l[i]!; if (q.x * x > 0) k = Math.max(k, 1 - smooth(0.24, 0.62, Math.abs(z - q.z))); }
+  return x - Math.sign(x) * (a - SLIM) * k * (1 - smooth(0.32, 0.5, a));
+}
+const SLIM = 0.05;
 
 /** Узкие места: ось прохода (z или x), середина поперёк, где узкое начинается и кончается вдоль, на сколько телу можно сойти с середины. */
 interface Pass { z: boolean; mid: number; a: number; b: number; s: number }
