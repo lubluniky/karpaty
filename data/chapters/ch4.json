@@ -1,0 +1,49 @@
+{
+  "chapter": 4,
+  "name": "Перевал",
+  "draft": true,
+  "track": { "len": 3760, "start": 180, "stops": [
+    { "id": "tunnel", "s": 180, "pocket": 40 },
+    { "id": "signal", "s": 760, "pocket": 45 },
+    { "id": "booth", "s": 1010, "pocket": 60 },
+    { "id": "dispatch", "s": 3700, "end": true } ] },
+  "points": {
+    "lever":       { "what": "лебёдка стрелки с защёлкой, рядом большой указатель", "near": "signal", "dist": [3, 6] },
+    "switchman":   { "what": "где стоит человек с красным фонарём, виден с прямой за 240 м", "near": "signal", "dist": [2, 4] },
+    "hut_stove":   { "what": "печь в будке, у неё тепло", "near": "booth", "dist": [8, 16] },
+    "column":      { "what": "водяная колонка у паровоза", "near": "booth", "dist": [3, 4] }
+  },
+  "stops": {
+    "tunnel": { "quiet": 100000, "siege": [ { "at": 0, "every": 0, "max": 0, "watchers": 0 } ] },
+    "signal": { "quiet": 100000, "siege": [ { "at": 0, "every": 0, "max": 0, "watchers": 0 }, { "at": 60, "every": 0, "max": 0, "watchers": 2 } ] },
+    "booth":  { "quiet": 70, "siege": [
+      { "at": 0,   "every": 0,  "max": 0, "watchers": 2 },
+      { "at": 70,  "every": 11, "max": 3, "watchers": 4 },
+      { "at": 130, "every": 0,  "max": 0, "watchers": 0 } ] }
+  },
+  "ride": { "jumpers": [] },
+  "begin": { "v": 8, "fire": 72, "pressure": 78, "water": 85, "wood": 12 },
+  "switch": { "at": 800, "warn": 240, "late": 12, "work": 7, "dark": 5, "alone": 4 },
+  "booth": { "pressure": 60, "warm": 3.5, "fill": 25, "spare": 90 },
+  "chase": { "quiet": 45, "gap": 60, "come": 1.5, "max": 25, "speed": 0.5, "slow": 2, "back": 0.12, "grace": 6, "near": 13, "away": 2900, "dark": 2, "margin": 1.25 },
+  "quests": [
+    { "id": "brake", "say": "scene.ch4.warned.1", "steps": [ { "do": "event", "what": "stopped" } ] },
+    { "id": "lever", "after": "brake", "say": "scene.ch4.stopped.1", "steps": [ { "do": "event", "what": "switched" } ] },
+    { "id": "board", "after": "lever", "live": true, "say": "scene.ch4.stay.4", "steps": [ { "do": "aboard" }, { "do": "reach", "stop": "booth" } ] },
+    { "id": "stock", "after": "board", "say": "scene.ch4.booth.1", "steps": [ { "do": "event", "what": "stocked" } ] },
+    { "id": "go", "after": "stock", "live": true, "say": "scene.ch4.booth.3", "steps": [ { "do": "aboard" }, { "do": "pressure", "n": 60, "say": "scene.ch4.low.1" }, { "do": "event", "what": "left" } ] },
+    { "id": "chase", "after": "go", "steps": [ { "do": "event", "what": "away" } ] },
+    { "id": "down", "after": "chase", "steps": [ { "do": "reach", "stop": "dispatch" } ] }
+  ],
+  "props": [
+    { "id": "repeater", "type": "repeater", "frame": 1, "at": [0.2, 2.86, -1.06], "yaw": 3.14 },
+    { "id": "switch", "type": "lever", "point": "lever" },
+    { "id": "pointer", "type": "pointer", "point": "lever", "at": [0, 0, 2.2] },
+    { "id": "column", "type": "watertower", "point": "column" },
+    { "id": "speaker", "type": "speaker", "point": "lever", "at": [0, 0, 4] },
+    { "id": "booth_log", "type": "note", "point": "guard_book" } ],
+  "loot": [ { "item": "coat", "frame": 2, "at": [1.0, 1.6, 3.9] }, { "item": "coat", "frame": 2, "at": [-1.0, 1.6, 3.9] } ],
+  "cold": 0.35,
+  "weather": "snow",
+  "next": 5
+}
