@@ -195,7 +195,7 @@ func TestMateComesHome(t *testing.T) {
 		tick(t, g, 8)
 		m := helperOf(g)
 		x, z, _ := r.place(0, 8, 14)
-		g.Put(m, 0, x, g.Height(x, z), z)
+		g.Put(m, 0, x, 0, z)
 		for range 10 {
 			if x, z, ok := r.place(0, 10, 25); ok {
 				r.appear(modeCome, x, z)
@@ -259,7 +259,7 @@ func BenchmarkMate(b *testing.B) {
 		}
 		if i%1200 == 0 {
 			if x, z, ok := r.place(0, 5, 15); ok {
-				g.Put(a, 0, x, g.Height(x, z), z)
+				g.Put(a, 0, x, 0, z)
 			}
 		} else if i%1200 == 600 {
 			r.seat(a)
