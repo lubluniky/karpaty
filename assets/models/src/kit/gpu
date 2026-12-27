@@ -1,0 +1,11 @@
+#!/bin/bash
+# Общая видеокарта montage и forge (RTX PRO 6000, Blender Cycles с OptiX). Запуск с Mini из корня своей копии:
+#   assets/models/src/kit/gpu loco 'python assets/models/src/loco/cab.py'      → правка уезжает, команда считается, папка out/ возвращается в out/ (она в .gitignore)
+# Первое слово — своё имя (папка на карте). Несколько команд разных людей идут одновременно. Карту поднимает и удаляет лид montage; ID лежит в ~/ensemble-work/karpaty.shots: gpu-bake.id — запечка, нет такого — общая gpu.id
+# У контейнера квота 27 ядер, а видно 256: без taskset каждая программа заводит сотни потоков и все стоят. У каждого имени свои 8 ядер; нужно больше — CORES=16.
+# Личное владельца (data/personal.json, assets/personal) и ключи на карту не едут.
+set -e; N=$1; shift; D=~/ensemble-work/karpaty.shots; ID=$(cat $D/gpu-bake.id 2>/dev/null || cat $D/gpu.id); F="$HOME/.config/builder/gpu/$ID.conf"; R=$(git rev-parse --show-toplevel); cd "$R"
+[ -f "$F" ] || { echo "карты сейчас нет: напиши лиду montage"; exit 1; }
+git ls-files -co --exclude-standard | grep -vE '^assets/(audio|personal)/|^data/personal\.json$|\.(m4a|wav|mp3)$|(^|/)\.env|\.(pem|key|p12)$' | while read -r f; do [ -f "$f" ] && echo "$f"; done | rsync -a --rsync-path='mkdir -p /root/w/'$N' && rsync' --files-from=- -e "ssh -F '$F'" ./ $ID:/root/w/$N/
+K=${CORES:-8}; C=$(( $(printf %s "$N" | cksum | cut -d' ' -f1) % (256 / K) * K )); r=0; ssh -F "$F" $ID "mkdir -p /root/w/$N/out; cd /root/w/$N || exit 9; taskset -cp $C-$((C+K-1)) \$\$ >/dev/null; . assets/models/src/kit/on; $*" || r=$?
+mkdir -p out; rsync -a -e "ssh -F '$F'" $ID:/root/w/$N/out/ out/; exit $r
