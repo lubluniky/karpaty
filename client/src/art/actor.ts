@@ -13,7 +13,9 @@ import type { Lod, MonsterView, PartnerView } from './types.ts';
 /** Играются один раз и замирают на последнем кадре; дальше состояние меняет сервер. */
 const ONCE = new Set(['attack', 'hit', 'die', 'dodge', 'throw', 'down', 'gather', 'wake', 'shoot']);
 /** Нет своего клипа — ближайший по смыслу. */
-const NEAR: Record<string, string> = { run: 'walk', gallop: 'run', crawl: 'gallop', climb: 'gallop', hang: 'climb', bang: 'attack', chop: 'attack', stoke: 'chop', pull: 'gather', build: 'gather', revive: 'gather', warm: 'crouch', carry: 'walk', flee: 'run', stare: 'idle', peek: 'stare', beckon: 'idle', point: 'idle', sleep: 'sit', wake: 'sit', down: 'die', stunned: 'hit', aim: 'idle', shoot: 'aim', cheer: 'idle', special: 'idle', crouch: 'idle', sit: 'idle' };
+const NEAR: Record<string, string> = { run: 'walk', gallop: 'run', crawl: 'gallop', climb: 'gallop', hang: 'climb', bang: 'attack', chop: 'attack', stoke: 'chop', pull: 'gather', saw: 'pull', build: 'gather', revive: 'gather', warm: 'crouch', carry: 'walk', flee: 'run', stare: 'idle', peek: 'stare', beckon: 'idle', point: 'idle', sleep: 'sit', wake: 'sit', down: 'die', stunned: 'hit', aim: 'idle', shoot: 'aim', cheer: 'idle', special: 'idle', crouch: 'idle', sit: 'idle' };
+/** Сервер шлёт дело, а не чем его делают: «тянет» с пилой в руках — это пилит. */
+const tool = (n: string, item: string | null): string => (item === 'saw' && n === 'pull' ? 'saw' : n);
 /** С какой скоростью, м/с, снят шаг, если в json модели не сказано. */
 const PACE: Record<string, number> = { walk: 1.4, run: 4.2, gallop: 6.5, crawl: 1.2, carry: 1.2, flee: 5 };
 const FADE = 0.18, q = new Quaternion(), v = new Vector3(), UP = new Vector3(0, 1, 0), RIGHT = new Vector3(1, 0, 0);
@@ -60,7 +62,7 @@ export class Actor implements MonsterView, PartnerView {
   private head: Object3D | null = null; private readonly clean = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>(); private readonly gaze = new Vector3(); private hasGaze = false; private yaw = 0; private pitch = 0; private tilt = 0;
   private eyes: { l?: Object3D; r?: Object3D; ll?: Object3D; lr?: Object3D; shut: number } = { shut: 0 }; private blink = 2; private dart = 0; private ex = 0; private ey = 0;
   private readonly dissolve = { value: 0 }; private pace: Moving = PACE; private solo: ReadonlySet<string> = ONCE; private pose: Pose | null = null; private tall = 1.6; private held: Object3D | null = null; private readonly mine: MeshStandardMaterial[] = [];
-  /** Сколько ещё вставать, с. */ private rise = 0; private settled = false;
+  /** Что в руке: от этого зависит, каким клипом делать то же дело. */ private item: string | null = null; /** Сколько ещё вставать, с. */ private rise = 0; private settled = false;
   private body: Group | null = null; private readonly looks: (Look | null)[] = []; private look0 = born++; private shown = -1; private bag: Luggage | null = null; private cased = false;
   private live: Live[] = []; private mixed = 0; private mix = 0; private was = ''; private after = ''; private place = -1; private perch = 0; private melts = false; private melt = 0; private mist = 0; private size = 1; private solid = true; private near = true;
   /** 1 — фигура целая, 0 — камера внутри неё. */ private readonly whole = { value: 1 }; private seen = -1;
@@ -122,7 +124,7 @@ export class Actor implements MonsterView, PartnerView {
   }
   setState(anim: number, speed: number): void {
     this.speed = speed; const a = anim & 127; if (anim === this.seq && a === this.want) return; this.seq = anim; this.want = a; if (!this.mixer) return;
-    let n: string | undefined = (this.over ? this.pose?.next : null) ?? this.pose?.clip ?? this.where(AnimNames[a] ?? 'idle'); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
+    let n: string | undefined = (this.over ? this.pose?.next : null) ?? this.pose?.clip ?? this.where(tool(AnimNames[a] ?? 'idle', this.item)); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
     // Встаёт с земли: тот же клип назад, и только потом то, чего просят. Упал снова, не успев встать, — ложится с того же места.
     if (this.rise > 0) { if (n === 'down') this.rise = 0; return; }
     if (this.name === 'down' && this.cur && n !== 'down') { this.rise = RISE; const c = this.cur; c.time = c.getClip().duration; c.paused = false; c.enabled = true; return; }
@@ -217,7 +219,10 @@ export class Actor implements MonsterView, PartnerView {
     }
   }
   socket(name: string): Object3D | null { return this.bones.get(`socket_${name}`) ?? this.bones.get(name) ?? null; }
-  setItem(item: string | null): void { this.held?.removeFromParent(); this.held = item && this.items ? this.items(item) : null; if (this.held) this.hang(this.held); }
+  setItem(item: string | null): void {
+    this.held?.removeFromParent(); this.held = item && this.items ? this.items(item) : null; if (this.held) this.hang(this.held);
+    const n = AnimNames[this.want] ?? 'idle', old = this.item; this.item = item; if (this.mixer && tool(n, old) !== tool(n, item)) { this.seq = -1; this.setState(this.want, this.speed); }
+  }
   private hang(o: Object3D): void { this.socket('hand_r')?.add(o); }
   setLight(on: boolean): void { this.held?.traverse((o) => { if (o.name.startsWith('glow')) o.visible = on; }); }
   dispose(): void { this.gone = true; this.mixer?.stopAllAction(); this.root.removeFromParent(); this.root.clear(); for (const m of this.mine) m.dispose(); }
