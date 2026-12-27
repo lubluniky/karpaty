@@ -21,6 +21,10 @@ type bot struct {
 	timid, greedy bool
 	bonusUntil    float64
 	skill         float64 // 0 a beginner, 1 at home here
+	bare          bool    // boards no window
+	eyes          bool    // knows only of those it saw, heard or felt, as people do
+	dark          bool    // never lights the lamp
+	knows         map[uint16]float64
 
 	think  float64 // until then it stands and thinks
 	job    string
@@ -270,6 +274,11 @@ func (b *bot) step(frame uint8, x, z, near float32, run bool) bool {
 			b.g.Walk(p, n.frame, n.in[0], r.d.train.Frames[n.frame-1].Floor, n.in[1], p.Yaw)
 			return false
 		}
+		// Half a metre before the step: the way to a point right at the wall may end next to it.
+		ox, oz := n.x-n.in[0], n.z-n.in[1]
+		if l := hyp(ox, oz); l > 0 {
+			ex, _, ez = b.g.WorldOf(n.frame, n.x+ox/l*0.5, n.y, n.z+oz/l*0.5)
+		}
 		walk(ex, ez)
 		return false
 	}
@@ -343,6 +352,9 @@ func (b *bot) fight() bool {
 		if m.Mode == modeWatch || m.Mode == modeQueue || m.Mode == modeFade || m.Mode == modeFlee || m.Mode == modeJump {
 			continue
 		}
+		if b.eyes && !b.aware(e) {
+			continue
+		}
 		d := between(p.Entity, e)
 		if e.Frame != p.Frame {
 			d *= 1.8
@@ -383,7 +395,7 @@ func (b *bot) fight() bool {
 	if b.g.Now-b.seen < late {
 		return true
 	}
-	if h := hero(p); h.Off {
+	if h := hero(p); h.Off && !b.dark {
 		b.do(proto.Act{Do: proto.DoLight})
 	}
 	b.aim(foe)
@@ -424,6 +436,20 @@ func (b *bot) fight() bool {
 		return bd < 2.5
 	}
 	return foe.Frame == p.Frame && p.Frame != 0 || bd < 4
+}
+
+// aware: e is before the eyes, or gave a sign or a blow just now. It is remembered for a while.
+func (b *bot) aware(e *game.Entity) bool {
+	p, h, now := b.p, hero(b.p), b.g.Now
+	if b.knows == nil {
+		b.knows = map[uint16]float64{}
+	}
+	to := math.Atan2(float64(e.WX-p.WX), float64(e.WZ-p.WZ)) - float64(b.g.Pose[p.Frame].Yaw) - float64(p.Yaw)
+	if math.Abs(math.Remainder(to, 2*math.Pi)) < 0.8 && between(p.Entity, e) < 7 || h.signBy == e.ID && now-h.signAt < 1 {
+		b.knows[e.ID] = now
+	}
+	t, ok := b.knows[e.ID]
+	return ok && now-t < 4
 }
 
 // aim turns to somebody like a thumb on the glass does: not at once and never quite there.
@@ -530,7 +556,7 @@ func (b *bot) play() {
 			b.weapon()
 			b.cut()
 		}
-	case b.on("windows", -1):
+	case !b.bare && b.on("windows", -1):
 		if b.greedy {
 			if b.bonusUntil == 0 {
 				b.bonusUntil = g.Now + 60

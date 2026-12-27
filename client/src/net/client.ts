@@ -1,4 +1,5 @@
 /** Связь с хостом: вход, снимки, сглаживание, возвращение после обрыва. Договор: types.ts. */
+import { again } from './again.ts';
 import { R, W } from './codec.ts';
 import * as P from './proto.gen.ts';
 import { carPose, newPose, toLocal, toWorld } from './rail.ts';
@@ -34,10 +35,11 @@ function reloaded(): boolean {
     if (sessionStorage.getItem('karpaty.reload') === BUILD) return false;
     sessionStorage.setItem('karpaty.reload', BUILD);
   } catch { return false; }
-  location.reload();
-  return true;
+  return again('build');
 }
 
+/** Быстрее поезд не едет: maxSpeed из data/train.json, сверяет тест. */
+export const TOP = 14;
 export class NetClient implements Net {
   readonly state: ReplicatedState = {
     link: 'connecting', reason: '', me: 0, led: false, chapter: 0, place: null, entities: new Map(), objects: new Map(), world: P.newWorld(), train: P.newTrain(), frames: [newPose(), newPose(), newPose(), newPose()], self: P.newSelf(),
@@ -147,7 +149,7 @@ export class NetClient implements Net {
     ws.onmessage = (m: MessageEvent<ArrayBuffer>) => {
       if (this.ws !== ws) return;
       this.heard = performance.now();
-      try { this.take(m.data, this.heard); } catch (e) { console.warn('сеть: непонятное сообщение', e); this.again(); }
+      try { this.take(m.data, this.heard); } catch (e) { console.warn('сеть: непонятное сообщение', e instanceof RangeError ? e.message : (e as Error)?.name); this.again(); } // текст чужой ошибки не печатаем: JSON.parse вкладывает в него кусок записки
     };
     // Хост ещё не поднялся: не ждать четырёх секунд тишины, если о закрытии не скажут отдельно.
     ws.onerror = () => { if (this.ws === ws && ws.readyState !== 1) this.again(); };
@@ -422,6 +424,8 @@ export class NetClient implements Net {
   }
   private shown = 0;
   private glide = new Glide();
+  /** Сколько секунд поезд на экране не двигается. */
+  private idle = 0;
   private dt = 0;
 
   /** now — performance.now(). */
@@ -429,9 +433,13 @@ export class NetClient implements Net {
     this.dt = this.now ? Math.min(0.1, (now - this.now) / 1000) : 0;
     this.now = now;
     this.shown = this.clock.shown(now);
-    const tr = this.state.train, real = this.rolling.at(this.shown);
+    const tr = this.state.train, real = this.rolling.at(this.shown), leap = this.rolling.fresh;
     const s = this.glide.at(real, this.dt, this.rolling);
-    if (this.dt > 0) tr.v += ((Math.abs(s - tr.s) > 30 ? this.train.v : (s - tr.s) / this.dt) - tr.v) * Math.min(1, this.dt * 10);
+    // Скорость называет хост. Из разницы мест её не считаем: длинный кадр, пробка и новая глава дают там сотни метров в секунду.
+    // Одно решает картинка: поезд на экране замер (пауза, связи нет) — колёса, качка и стрелка тоже замирают.
+    this.idle = Math.abs(s - tr.s) > 0.05 * this.dt ? 0 : this.idle + this.dt;
+    const v = this.idle > 0.25 ? 0 : Math.max(-TOP, Math.min(TOP, this.train.v || 0));
+    tr.v = leap ? v : tr.v + (v - tr.v) * Math.min(1, this.dt * 10);
     tr.s = s;
     if (this.rail) for (let i = 0; i < this.cars.length && i < 3; i++) carPose(this.rail, this.cars[i]!, s, this.state.frames[i + 1]!);
     this.state.entities.forEach(this.frame);

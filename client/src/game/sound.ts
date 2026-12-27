@@ -32,7 +32,7 @@ export class Sound {
   }
   dispose(): void { for (const f of this.off) f(); this.hiss?.stop(); }
   private play(name: string, p?: Spot, volume?: number): void { this.a.play(name, p as Vector3 | undefined, volume); }
-  private after(sec: number, f: () => void): void { this.later.push({ t: this.t + sec, f }); }
+  after(sec: number, f: () => void): void { this.later.push({ t: this.t + sec, f }); }
   /** Всё вокруг уходит на столько секунд. Остаётся то, что рядом, и голос. */
   private still(sec: number): void { this.hush = Math.max(this.hush, this.t + sec); }
 
@@ -62,6 +62,7 @@ export class Sound {
     this.after(wait, () => {
       switch (key) {
         case 'hear.knock': this.play('window_knock', this.glass() ?? at(1, 1, 1.6)); break;
+        case 'hear.knock_in': this.play('knock_three', at(1.8, 0.8, 1), 0.7); break;
         case 'hear.breath': { const p = this.glass() ?? at(1, 1, 1.6), l = a.loop?.('ghost.breath', p, 1.1, 'near'); if (l) this.after(4.2, () => l.stop()); break; }
         case 'hear.sigh': this.play('sigh', at(0.9, 0.5, 1.5)); break;
         case 'hear.seat': this.play('seat', at(2.6, 0.8, 0.8)); break;
