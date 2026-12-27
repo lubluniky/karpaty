@@ -22,6 +22,7 @@ type bot struct {
 	bonusUntil    float64
 	skill         float64 // 0 a beginner, 1 at home here
 	bare          bool    // boards no window
+	runs          bool    // to the cab at once, the friend may follow as they can
 	eyes          bool    // knows only of those it saw, heard or felt, as people do
 	dark          bool    // never lights the lamp
 	knows         map[uint16]float64
@@ -52,7 +53,8 @@ type bot struct {
 	still   float64
 	around  float64 // until then it goes around what is in the way
 	ax, az  float32
-	stepped uint32 // the tick of its last step
+	stepped uint32  // the tick of its last step
+	cover   float32 // seconds it has stayed outside with the friend
 }
 
 const (
@@ -586,6 +588,16 @@ func (b *bot) play() {
 		}
 	case b.on("depart", -1), b.on("ride", -1), b.on("go_on", -1), r.tree == nil && !r.s.Done && r.ch.quest("tree") >= 0:
 		b.pause("go", 4)
+		if p.Frame != 0 {
+			b.cover = 0
+		}
+		if first && !b.runs && m != nil && m.Online && m.Frame == 0 && p.Frame == 0 && r.s.Phase == proto.PhaseStop && b.cover < 30 {
+			// Nobody runs to the cab and leaves the friend out there with them: to the train together.
+			if b.cover += 1.0 / game.Rate; between(p.Entity, m.Entity) > 2.5 {
+				b.step(0, m.X, m.Z, 2, true)
+				return
+			}
+		}
 		if first {
 			if eng.Throttle == 0 && r.aboard() && eng.Pressure > r.d.train.Boiler.DepartAt+3 && !eng.Hand && g.Now > b.think {
 				if b.step(1, 0.3, -1.8, 0.4, false) {

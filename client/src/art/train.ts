@@ -3,6 +3,7 @@ import { Group, Mesh, Vector3, type MeshStandardMaterial, type Object3D } from '
 import { LAYER_SHADOW, shared } from '../engine/shared.ts';
 import { model, named, type Move } from './assets.ts';
 import type { Batch } from './batch.ts';
+import { SWING, swing } from './swing.ts';
 import { createFurnace, getFx, Steam, type FurnaceView } from './fx/index.ts';
 import type { TrainView } from './types.ts';
 
@@ -17,6 +18,7 @@ const USUAL: [RegExp, Move][] = [[/^door|^stove_door/, { axis: 'y', from: 0, to:
 const ALIAS: Record<string, string> = { throttle: 'regulator', pressure: 'needle_boiler', water: 'water_l', brakes: 'needle_brake' };
 
 export class Train implements TrainView {
+  private readonly swing = new Map<string, { from: number; to: number; t: number; grip: string }>();
   readonly units: Object3D[] = UNITS.map((_, i) => { const g = new Group(); g.name = `unit${i}`; return g; });
   /** Доехало из файлов: игра прячет заглушку. */
   readonly loaded = new Set<string>();
@@ -32,7 +34,8 @@ export class Train implements TrainView {
     const names = new Set<string>();
     root.traverse((o) => {
       const n = named(o); if (n.startsWith('glow.headlight') && o instanceof Mesh) this.head.push(o.material as MeshStandardMaterial);
-      if (!o.name.startsWith('mv.') || names.has(o.name)) return; names.add(o.name); const id = o.name.slice(3), m = mv[id] ?? USUAL.find(([r]) => r.test(id))?.[1]; if (!m) return;
+      // стекло двери — отдельная деталь с тем же именем: без этого оно оставалось висеть в открытом проёме
+      const id = /^(?:mv\.|glass\.(?=door_))(.+)/.exec(o.name)?.[1]; if (!id || names.has(o.name)) return; names.add(o.name); const m = mv[id] ?? USUAL.find(([r]) => r.test(id))?.[1]; if (!m) return;
       const p: Part = { u, b, o, m, at: [o.position.x, o.position.y, o.position.z], k: -1 }; if (m.wheel || m.crank || m.rod || m.piston || m.swing) this.roll.push(p); else { const k = `${u}:${id}`; const l = this.parts.get(k); if (l) l.push(p); else this.parts.set(k, [p]); }
     });
     for (const [k, v] of this.want) if (k.startsWith(`${u}:`)) this.set(k, v);
@@ -78,15 +81,21 @@ export class Train implements TrainView {
   setLamp(): void {}
   setFire(k: number): void { this.fire = this.steam.fire = k; this.furnace?.setHeat(k); }
   setHeadlight(k: number): void { this.beam = k; for (const m of this.head) m.emissiveIntensity = 24 * k; }
-  setDoor(unit: number, id: string, open: number): void { if (id === 'fire') { this.set('0:firedoor', open); this.furnace?.setDoor(open); } else this.set(`${unit}:door_${id}`, open); }
+  setDoor(unit: number, id: string, open: number): void { if (id === 'fire') { this.set('0:firedoor', open); this.furnace?.setDoor(open); } else { const k = `${unit}:door_${id}`, d = this.swing.get(k); if (!d) { this.swing.set(k, { from: open, to: open, t: SWING, grip: k.replace(':door_', ':handle_') }); this.set(k, open); } else if (d.to !== open) { d.from = this.want.get(k) ?? d.to; d.to = open; d.t = 0; } } }
+  /** Двери: сначала ручка, потом полотно; закрываясь, полотно разгоняется и встаёт в раму. */
+  private doors(dt: number): void {
+    for (const [k, d] of this.swing) { if (d.t >= SWING) continue; d.t = Math.min(SWING, d.t + dt); const s = swing(d.t, d.to < d.from); this.set(k, d.from + (d.to - d.from) * s.leaf); this.set(d.grip, s.grip); }
+  }
+  /** Люк на крышу: 0 закрыт, 1 откинут наверх. */
+  setHatch(unit: number, open: number): void { this.set(`${unit}:hatch`, open); }
   gauge(name: string, k: number): void { if (name === 'pressure') this.steam.pressure = k; this.set(`0:${ALIAS[name] ?? name}`, k); if (name === 'water') this.set('0:water_r', k); }
-  lever(name: string, k: number): void { const n = ALIAS[name] ?? name; if (n === 'regulator') this.steam.throttle = k; else if (n === 'whistle') this.steam.whistle = k; else if (n === 'brake') this.steam.brake = k; this.set(`0:${n}`, k); if (name === 'handbrake') { this.set('1:handbrake', k); this.set('2:handbrake', k); } }
+  lever(name: string, k: number): void { if (name === 'gasp') { this.steam.gasp = Math.max(this.steam.gasp, k); return; } const n = ALIAS[name] ?? name; if (n === 'regulator') this.steam.throttle = k; else if (n === 'whistle') this.steam.whistle = k; else if (n === 'brake') this.steam.brake = k; this.set(`0:${n}`, k); if (name === 'handbrake') { this.set('1:handbrake', k); this.set('2:handbrake', k); } }
   /** Топливо в ящиках кабины, 0–1: куча опускается в ящик, при нуле её нет. */
   setFill(kind: 'wood' | 'coal', k: number): void { this.fill[kind] = k; const key = `0:${kind}`; for (const p of this.parts.get(key) ?? []) { const s = k > 0 ? 1 : 0; if (p.o.scale.x !== s) { p.o.scale.setScalar(s); p.k = -1; } } this.set(key, 1 - Math.min(1, Math.max(0, k))); }
   stoke(): void { this.furnace?.stoke(); }
   setSpeed(v: number): void { this.v = this.steam.speed = v; }
   update(dt: number): void {
-    this.s += this.v * dt; this.steam.update(dt); if (this.furnace) { this.furnace.update(dt); shared.uBake.value.z = this.furnace.glow; }
+    this.s += this.v * dt; this.steam.update(dt); this.doors(dt); if (this.furnace) { this.furnace.update(dt); shared.uBake.value.z = this.furnace.glow; }
     // Спарники и шатуны считаем от угла ведущего колеса: радиус — у колеса паровоза, у вагонных он другой.
     const w = this.roll.find((p) => p.u === 0 && p.m.wheel)?.m.wheel ?? 0.4, a = (this.s / w) % (Math.PI * 2);
     if (this.v === 0) return;
