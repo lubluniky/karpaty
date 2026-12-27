@@ -26,15 +26,16 @@ SKIRT = COAT
 HAIR = [("hair_b1", "head", (0, 1.60, -.10)), ("hair_b2", "hair_b1", (0, 1.48, -.12))]
 # куда смотрит сгиб: локти назад, колени вперёд (для Rig.ik)
 HINT = {**{f"upperarm_{s}": np.array([0, 0, -1.]) for s in "lr"}, **{f"thigh_{s}": np.array([0, 0, 1.]) for s in "lr"}}
-def human(height=H, extra=()):
-    r, k = Rig(), height / H
-    def put(n, p, at): r.bone(n, p, np.asarray(at, float) * k)
+def human(height=H, extra=(), at=None, tip=None):
+    """at — свои точки суставов {кость: точка} для тела с другими пропорциями; у extra тогда сдвиг вместе с тазом."""
+    r, k = Rig(), height / H; at0 = at or {}
+    def put(n, p, at): r.bone(n, p, at0[n] if n in at0 else np.asarray(at, float) * k + ((r.pos["hips"] - np.array([0, .960, .005])) if at0 and n.startswith("coat") else 0))
     for n, p, at in MID: put(n, p, at)
     for t in (ARM, LEG):
         for s, sx in (("l", 1), ("r", -1)):
             for n, p, at in t: put(f"{n}_{s}", p if p in ("chest", "hips") else f"{p}_{s}", (at[0] * sx, at[1], at[2]))
     for n, p, at in extra: put(n, p, at)
-    assert r.names[:len(BASE)] == BASE; r.hint = HINT; r.k = k; r.tip = {n: np.asarray(p, float) * k for n, p in TIP.items()}; return r
+    assert r.names[:len(BASE)] == BASE; r.hint = HINT; r.k = k; r.tip = {n: np.asarray(p, float) * k for n, p in TIP.items()} | (tip or {}); return r
 def fit(pose, k):
     """Клип для роста 1,75 -> другой рост: повороты те же, сдвиги умножить."""
     p = pose.copy(); p.move = {n: np.asarray(v, float) * k for n, v in pose.move.items()}; return p

@@ -50,7 +50,9 @@ type Hero struct {
 	hunters                     int  // who is after them
 	failed                      float64
 	why                         string
-	acted                       float64
+	acted, pulled               float64
+	waits                       bool
+	now, next                   proto.Act // what they do, and what waits for the hands
 	looked                      float64
 	lost                        int // seconds far from the train
 	idle                        int // seconds on the ground without a move
@@ -155,6 +157,14 @@ func (r *Rules) heroes(dt float32) {
 		}
 		h := hero(p)
 		h.cool, h.dodge, h.dodging, h.grace = h.cool-dt, h.dodge-dt, h.dodging-dt, h.grace-dt
+		if h.waits && h.cool <= 0 {
+			h.waits = false
+			if a := h.next; r.up(p) {
+				seen := h.acted // the hands go on, but nobody touched a button
+				r.Act(p, &a)
+				h.acted = seen
+			}
+		}
 		h.calm += dt
 		h.rest += dt
 		h.speed = 0

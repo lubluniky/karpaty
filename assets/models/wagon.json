@@ -1,0 +1,130 @@
+{
+ "id": "wagon",
+ "layers": "train",
+ "tris": {
+  "static": 40536,
+  "glass.door_back": 2,
+  "glass.door_front": 2,
+  "glass.net": 384,
+  "glass.windows": 24,
+  "mv.door_back": 690,
+  "mv.door_front": 690,
+  "mv.hatch": 308,
+  "mv.stove_door": 120
+ },
+ "lights": [
+  {
+   "name": "fire.stove",
+   "pos": [
+    0.53,
+    1.41,
+    3.6
+   ],
+   "w": 13.2
+  },
+  {
+   "name": "lamp.ceiling5",
+   "pos": [
+    0.0,
+    3.251,
+    2.1
+   ],
+   "w": 89.8
+  },
+  {
+   "name": "lamp.ceiling6",
+   "pos": [
+    0.0,
+    3.251,
+    -2.1
+   ],
+   "w": 89.8
+  },
+  {
+   "name": "lamp.sconce0",
+   "pos": [
+    -1.025,
+    2.565,
+    2.8
+   ],
+   "w": 30.8
+  },
+  {
+   "name": "lamp.sconce1",
+   "pos": [
+    1.025,
+    2.565,
+    2.8
+   ],
+   "w": 30.8
+  },
+  {
+   "name": "lamp.sconce2",
+   "pos": [
+    1.025,
+    2.565,
+    -0.0
+   ],
+   "w": 30.8
+  },
+  {
+   "name": "lamp.sconce4",
+   "pos": [
+    -1.025,
+    2.565,
+    -2.8
+   ],
+   "w": 30.8
+  }
+ ],
+ "mv": {
+  "door_front": {
+   "axis": "y",
+   "from": 0,
+   "to": -1.65
+  },
+  "door_back": {
+   "axis": "y",
+   "from": 0,
+   "to": -1.65
+  },
+  "stove_door": {
+   "axis": "y",
+   "from": 0,
+   "to": -1.9
+  },
+  "hatch": {
+   "axis": "z",
+   "from": 0,
+   "to": 1.75
+  }
+ },
+ "cut": {
+  "glass.net": {
+   "map": "wagon-net",
+   "rough": 0.9
+  }
+ },
+ "seat": [
+  [
+   -0.7,
+   2.25,
+   1.6
+  ],
+  [
+   -0.8,
+   2.01,
+   2.8
+  ],
+  70
+ ],
+ "scale": [
+  4.0,
+  0.0069,
+  0.334
+ ],
+ "bytes": {
+  ".glb": 506924,
+  "-lm.ktx2": 785520
+ }
+}
