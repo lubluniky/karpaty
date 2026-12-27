@@ -18,7 +18,7 @@ def glb(path, prims, name, maps=None, glow=(), nodes=()):
     for e, (P, N, U, C, ix) in enumerate(prims):
         if nodes: g["meshes"].append(dict(name=nodes[e][0], primitives=[])); g["nodes"].append(dict(name=nodes[e][0], mesh=e)); g["nodes"][0].setdefault("children", []).append(e + 1)
         P = np.asarray(P, F); at = dict(POSITION=put(P, "VEC3", 5126, min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=put(np.asarray(N, F), "VEC3", 5126), TEXCOORD_0=put(np.asarray(U, F), "VEC2", 5126))
-        if C is not None: at["COLOR_0"] = put(np.asarray(C, F), "VEC3", 5126)
+        if C is not None: at["COLOR_0"] = put(np.asarray(C, F), f"VEC{np.shape(C)[1]}", 5126)
         g["meshes"][-1]["primitives"].append(dict(attributes=at, indices=put(np.asarray(ix, np.uint32).ravel(), "SCALAR", 5125), material=0))
     for nm, P, N, ix, c, k in glow:      # светящиеся куски отдельными узлами: (glow.имя, точки, нормали, треугольники, цвет, сила)
         P = np.asarray(P, F); g["materials"].append(dict(name=nm, pbrMetallicRoughness=dict(baseColorFactor=[*c, 1], metallicFactor=0, roughnessFactor=.6), emissiveFactor=list(c), extensions=dict(KHR_materials_emissive_strength=dict(emissiveStrength=k)))); g["extensionsUsed"] = ["KHR_materials_emissive_strength"]

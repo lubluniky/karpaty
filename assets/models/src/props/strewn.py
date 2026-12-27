@@ -1,7 +1,7 @@
 """Вещи у насыпи, которые обобрали: python assets/models/src/props/strewn.py [cases crates tag coal]
 Сначала sheets.py cases crates (листы sheet-case, sheet-crate). Blender не нужен. Ноль — середина низа закрытой вещи.
 suitcase*-open: корпус разрезан по своим же кускам на дно и крышку, внутри подкладка, тряпьё и ямка от взятого. crate*-open: крышка на три доски, солома, гвозди.
-coal: куча угля по порциям (узлы lvl.*), сетка разрезана из out/raw/coalheap.glb, картинки прежние."""
+coal: рассыпная куча угля по порциям (узлы lvl.*), без своих картинок: слои surf-train."""
 import json, math, os, sys, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from PIL import Image, ImageDraw, ImageFilter
 import sheets as s; from sheets import F, Geo, step, mix, im, noise, ridged, turn
@@ -128,13 +128,31 @@ def crate(n, i):
     for j in range(9): p = ctr + W_ * (Wd / 2 - t / 2) + (D @ np.array((0, 0, 1.))) * r.uniform(-.8, .8) * Lh; blade((p[0], y1 + .006, p[2]), math.atan2(W_[2], W_[0]) + r.normal(0, .5), -.25, r.uniform(.09, .15), .005, r.uniform(.7, 1.), .03)
     P, N, U, C, I = g.out(); s.mesh(n + "-open", "sheet-crate", P, N, U, C * wet(P), I)
 # ---------- уголь по порциям ----------
+COAL, SOOT, GLOSS, TILE = 12, 5, 15, .45      # слои surf-train: уголь (в surface.ts он нарочно без блеска), закопчённая краска — скол чуть светлее, чёрный бакелит — редкая блестящая грань; TILE — метров на плитку
+FACES = np.array(((0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)))
+def chunk(r, size):
+    """Откатившийся кусок целиком: брус с косыми гранями, 12 треугольников."""
+    c = np.array([(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float); c *= 1 + r.uniform(-.38, .10, (8, 3)); c *= np.array((r.uniform(.9, 1.25), r.uniform(.60, .85), r.uniform(.70, 1.))) * size / 2; R = turn(r.uniform(-28, 28), r.uniform(0, 360), r.uniform(-28, 28)); c = c @ R.T; c[:, 1] -= c[:, 1].min(); return c[FACES]
 def coal():
-    P, N, U, ix, M = s.read("out/raw/coalheap.glb"); I = ix.reshape(-1, 3); lab = pieces(P, I); cnt = np.bincount(lab); heap = lab == cnt.argmax(); C = np.ones_like(P) * .6; print("куски", len(cnt), "горка", int(heap.sum())); ND = 3; H = pick((P, N, U, C, I), heap); LU = [pick((P, N, U, C, I), lab == l) for l in np.unique(lab[~heap])]; r = np.random.RandomState(3); part = r.permutation(len(LU)) % ND; nodes = []
+    """Рассыпная куча: три осыпи бок о бок, каждый удар уносит одну; полная — до 600 треугольников. Своих картинок нет: слои surf-train, уголь тот же, что в рубке и тендере."""
+    r = np.random.RandomState(21); nodes = []; ND = 3; C0 = ((-.30, -.16), (.36, -.10), (.02, .28)); H = (.25, .20, .30); RX = (.50, .46, .50); RZ = (.44, .42, .42)
+    def flat(g, T, k, L):
+        """Плоские грани: у каждого треугольника свои вершины, развёртка — по главной оси грани."""
+        T = np.asarray(T, float); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12; P = T.reshape(-1, 3); ax = np.abs(n).argmax(1).repeat(3); uv = np.where((ax == 0)[:, None], P[:, [2, 1]], np.where((ax == 1)[:, None], P[:, [0, 2]], P[:, [0, 1]])) / TILE + r.uniform(0, 1, 2); put(g, P, n.repeat(3, 0), uv, np.repeat(k, 3), np.repeat(L, 3))
+    def put(g, P, N, U, k, L): C = np.ones((len(P), 4)) * k[:, None]; C[:, 3] = L / 255; g.P.append(P); g.N.append(N); g.U.append(U); g.C.append(C); g.I.append(np.arange(len(P)).reshape(-1, 3) + g.n); g.n += len(P)
+    def lump(g, c, size, sink):
+        T = chunk(r, size) + c - (0, sink * size, 0); f = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); bad = (f * (T.mean(1) - T.mean((0, 1)))).sum(1) < 0; T[bad] = T[bad][:, ::-1]; f[bad] *= -1; T = T[np.argsort(f[:, 1] / np.linalg.norm(f, axis=1))[2 if sink > .12 else 0:]]; q = r.uniform(0, 1, len(T)); flat(g, T, np.where(q < .06, .8, np.where(q < .30, r.uniform(.10, .24, len(q)), r.uniform(.6, 1., len(q)))), np.where(q < .06, GLOSS, np.where(q < .30, SOOT, COAL)))
+    from scipy.spatial import Delaunay
     for k in range(ND):
-        f = (k + 1) / ND; S = np.array((.70 + .30 * f, f ** .42, .70 + .30 * f)) if k < ND - 1 else np.ones(3); sh = np.array((-.10, 0, -.06)) * (1 - f); g = Geo(); warp = lambda p: p * S + sh; n_ = H[1] / S; n_ /= np.linalg.norm(n_, axis=1)[:, None]; R = turn(y=k * 67. if k < ND - 1 else 0) if False else np.eye(3); g.add(warp(H[0]), n_, *H[2:])
-        for j, q in enumerate(LU):
-            if part[j] == k: c = q[0].mean(0); g.add(q[0] - c + warp(c), *q[1:])
-        p, n_, u, c, i_ = g.out(); nodes.append((f"lvl.{int(f * 100 + 1e-6)}", (p, n_, u, c * wet(p, .10, .35), i_)))
-    A = np.concatenate([q[0] for _, q in nodes]); tri = {a: len(q[4]) for a, q in nodes}; s.glb("out/raw/coalheap-lvl.glb", [], "coalheap", {k: im(v) for k, v in M.items()}, nodes=nodes); f = f"{s.OUT}/coalheap.json"; J = json.load(open(f)); J["items"]["coalheap"] |= dict(tris=sum(tri.values()), nodes=tri, min=np.round(A.min(0), 3).tolist(), max=np.round(A.max(0), 3).tolist()); json.dump(J, open(f, "w"), ensure_ascii=False, indent=1); s.repack.final("coalheap", "out/raw/coalheap-lvl.glb"); print(tri)
+        # насыпь: редкая сетка с мягкой нормалью, мелочь на ней рисует щебень; край рваный и уходит в землю
+        g = Geo(); c0 = np.array((C0[k][0], 0, C0[k][1])); d = .20; gx, gz = np.meshgrid(np.arange(-4, 5), np.arange(-4, 5)); q = np.stack([(gx + .5 * (gz % 2)) * d, gz * d * .866], -1).reshape(-1, 2) + r.uniform(-.05, .05, (81, 2)); t = np.arctan2(q[:, 1], q[:, 0]); edge = 1 + .14 * np.sin(2 * t + k * 2) + .12 * np.sin(5 * t + k); e = np.hypot(q[:, 0] / (RX[k] + .1), q[:, 1] / (RZ[k] + .1)) / edge; m = e < 1.; q, e = q[m], e[m]; tri = Delaunay(q).simplices
+        top = lambda e: H[k] * np.clip(1 - e ** 1.4, 0, 1); y = top(e) + r.uniform(-.03, .03, len(q)); y[e > .72] = r.uniform(-.075, -.03, (e > .72).sum()); V = np.stack([q[:, 0], y, q[:, 1]], 1) + c0; T = V[tri]; f = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); bad = f[:, 1] < 0; tri[bad] = tri[bad][:, ::-1]; f[bad] *= -1; vn = np.zeros_like(V); [np.add.at(vn, tri[:, j], f) for j in range(3)]; vn /= np.linalg.norm(vn, axis=1)[:, None]; f /= np.linalg.norm(f, axis=1)[:, None]; n = vn[tri] * .6 + f[:, None] * .4; n /= np.linalg.norm(n, axis=2)[..., None]; P = V[tri].reshape(-1, 3); D_ = P[:, [0, 2]] - c0[[0, 2]]; D_ /= np.linalg.norm(D_, axis=1)[:, None] + .05; put(g, P, n.reshape(-1, 3), (P[:, [0, 2]] + D_ * (H[k] - P[:, [1]]) * .85) / TILE, r.uniform(.45, .75, len(V))[tri].ravel(), np.full(len(P), COAL))
+        def at(t, f): return np.array((c0[0] + math.cos(t) * RX[k] * f, float(top(np.array(min(f, 1.) * .84))) if f < 1 else -.005, c0[2] + math.sin(t) * RZ[k] * f))
+        for j in range(12): lump(g, at(j * 2.4 + k, (.95, .55, .80, .25, .98, .68)[j % 6] + r.uniform(-.08, .08)), r.uniform(.09, .14), r.uniform(.13, .38))
+        out = math.atan2(c0[2], c0[0])
+        for j in range(3 if k < 2 else 2): lump(g, at(out + (j - 1) * .75 + r.uniform(-.2, .2), r.uniform(1.15, 1.6)), r.uniform(.05, .10), .12)
+        P, N, U, C, I = g.out(); C[:, :3] *= wet(P, .06, .30); nodes.append((f"lvl.{int((k + 1) / ND * 100 + 1e-6)}", (P, N, U, C, I)))
+    P = np.concatenate([q[0] for _, q in nodes]); tri = {a: len(q[4]) for a, q in nodes}; src = "out/raw/coalheap-lvl.glb"; d = f"{s.OUT}/coalheap.glb"; s.glb(src, [], "coalheap", nodes=nodes); import subprocess; e = subprocess.run([s.repack.KIT + "/gltfpack", "-i", src, "-o", d, "-kn", "-km", "-ke", "-kv", "-cc", "-vtf", "-vn", "8", "-vc", "8"], capture_output=True, text=True); assert not e.returncode, e.stderr
+    json.dump(dict(id="coalheap", layers="train", tris=tri, items=dict(coalheap=dict(tris=sum(tri.values()), nodes=tri, min=np.round(P.min(0), 3).tolist(), max=np.round(P.max(0), 3).tolist())), lights=[], mv={}, bytes={".glb": os.path.getsize(d)}), open(f"{s.OUT}/coalheap.json", "w"), ensure_ascii=False, indent=1); print("уголь", tri, sum(tri.values()), "треуг.", os.path.getsize(d) // 1024, "КБ", P.min(0).round(2), P.max(0).round(2))
 if __name__ == "__main__":
     for n in sys.argv[1:] or ("cases", "crates", "tag", "coal"): globals()[n]()
