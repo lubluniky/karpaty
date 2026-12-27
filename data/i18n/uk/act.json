@@ -28,6 +28,11 @@
  "act.build": "Забити вікно",
  "act.saw": "Пиляти",
  "act.fill": "Скласти в ящик",
+ "ui.radio.voice": "Віра",
+ "ui.radio.speaker": "Гучномовець",
+ "ui.radio.passenger": "…",
+ "ui.radio.": "",
+ "act.plank": "Напиляти дощок",
  "act.crank": "Крутити",
  "act.fit": "Поставити рукоять",
  "act.mend": "Полагодити рукоять"

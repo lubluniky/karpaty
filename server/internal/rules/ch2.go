@@ -153,10 +153,10 @@ func (c *ch2) shelf(item uint16, frame uint8, x, y, z float32) {
 	l.Till, l.Still = 1e12, true
 }
 
-// lies: it is somewhere one can go and take it.
+// lies: it is somewhere one can go and take it. The winch is far from the cars.
 func (c *ch2) lies(item uint16) bool {
 	for _, e := range c.r.items {
-		if e.Type == item && (e.Frame != 0 || c.r.close(e)) {
+		if e.Type == item && (e.Frame != 0 || c.r.close(e) || c.winch != nil && between(e, c.winch) < 70) {
 			return true
 		}
 	}
@@ -258,6 +258,93 @@ func (c *ch2) work(p *game.Player, h *Hero, dt float32) bool {
 		r.emit(ev{what: proto.WhatSound, src: c.gate.ID, at: c.gate, key: "gate"})
 	}
 	r.happen("ev:gate")
+	return true
+}
+
+// help is the friend the server plays: at the winch with the person, and the whole step for
+// somebody who is stuck.
+func (c *ch2) help(b *bot, you *game.Player, lead bool) bool {
+	r, p := c.r, b.p
+	if r.s.Phase != proto.PhaseStop || c.winch == nil {
+		return false
+	}
+	crank := func() {
+		if hero(p).hands.on {
+			return
+		}
+		if b.step(0, c.winch.X+0.5, c.winch.Z-0.9, 0.4, false) {
+			r.look(p.Entity, c.winch.WX, c.winch.WZ)
+			b.useIt(c.winch)
+		}
+	}
+	if k := &hero(you).hands; !c.s.Open && c.s.Fitted && k.on && k.id == c.winch.ID {
+		crank()
+		return true
+	}
+	if !lead {
+		return false
+	}
+	fetch := func(item uint16) bool {
+		for _, e := range r.items {
+			if e.Type == item {
+				if b.step(e.Frame, e.X, e.Z, 0.8, false) {
+					b.useIt(e)
+				}
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case c.s.Open: // from here on it is the same as everywhere
+		b.alone = true
+		b.play()
+		b.alone = false
+		return true
+	case c.s.Fitted, count(p.Self.Slots, c.crank) > 0:
+		crank()
+		return true
+	case c.s.Made:
+		return fetch(c.crank)
+	case !r.s.Fired["ev:stub"]:
+		return fetch(c.broken)
+	case !c.s.Kept:
+		return c.dig(b)
+	case count(p.Self.Slots, c.broken) > 0:
+		for _, e := range r.fix[3] {
+			if r.d.types[e.Type] == "workbench" && b.step(3, e.X*0.4, e.Z, 0.5, false) {
+				b.useIt(e)
+			}
+		}
+		return true
+	}
+	return fetch(c.broken)
+}
+
+// dig: the nearest scrap of the shed.
+func (c *ch2) dig(b *bot) bool {
+	r, p := c.r, b.p
+	q, _ := r.g.Point("iron")
+	best, bd := -1, float32(1e9)
+	r.g.NearObjects(q.X, q.Z, 7, func(i int, o *game.Object) bool {
+		if d := r.kinds[o.Type]; o.State == 0 && d != nil && d.gives == c.iron {
+			if l := hyp(o.X-p.WX, o.Z-p.WZ); l < bd {
+				best, bd = i, l
+			}
+		}
+		return true
+	})
+	if best < 0 {
+		return false
+	}
+	b.weapon()
+	o := &r.g.Objects[best]
+	if b.step(0, o.X, o.Z, o.R+0.9, false) {
+		r.look(p.Entity, o.X, o.Z)
+		if hero(p).cool <= 0 {
+			b.do(proto.Act{Do: proto.DoWork, Has: proto.ActHasObj, Obj: uint16(best)})
+		}
+	}
 	return true
 }
 

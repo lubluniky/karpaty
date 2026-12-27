@@ -20,6 +20,7 @@ var ch2From = flag.Int("ch2from", 1, "the first seed of them")
 type yard struct {
 	Walls []struct{ X, Z, Hx, Hz, Yaw, Y0, Y1 float32 }
 	block []bool
+	solid []bool // only the walls, without the train and the trees
 	ways  map[int][]int32
 }
 
@@ -42,7 +43,7 @@ func yAt(c int) (x, z float32) {
 }
 
 func loadYard(t testing.TB, g *game.Game) *yard {
-	y := &yard{block: make([]bool, yw*yh), ways: map[int][]int32{}}
+	y := &yard{block: make([]bool, yw*yh), solid: make([]bool, yw*yh), ways: map[int][]int32{}}
 	raw, err := os.ReadFile("../../../assets/world/ch2.json")
 	if err == nil {
 		err = json.Unmarshal(raw, y)
@@ -50,14 +51,14 @@ func loadYard(t testing.TB, g *game.Game) *yard {
 	if err != nil || len(y.Walls) == 0 {
 		t.Fatal("no walls: ", err)
 	}
-	const r = 0.31
+	const r = 0.31 // of a hero
 	for c := range y.block {
 		x, z := yAt(c)
 		for i := range y.Walls {
 			w := &y.Walls[i] // none of them is turned
 			if w.Y0 < floorY+1.75 && w.Y1 > floorY+0.45 && x > w.X-w.Hx-r && x < w.X+w.Hx+r && z > w.Z-w.Hz-r && z < w.Z+w.Hz+r {
 				y.block[c] = true
-				break
+				y.solid[c] = y.solid[c] || x > w.X-w.Hx-0.1 && x < w.X+w.Hx+0.1 && z > w.Z-w.Hz-0.1 && z < w.Z+w.Hz+0.1
 			}
 		}
 		if x > -1.9 && x < 1.9 && z < 152 || z > 200.2 || !g.Walkable(x, z) {
@@ -177,14 +178,13 @@ type walker struct {
 	y       *yard
 	trusts  bool // goes after the friend it sees
 	bad     string
-	lx, lz  float32
 	brought bool
 }
 
 // goTo walks to a place in the yard or in the train; true when there.
 func (w *walker) goTo(frame uint8, x, z, near float32, run bool) bool {
 	p := w.p
-	if p.Frame != 0 {
+	if p.Frame != 0 || w.g.Train.S > 202 {
 		return w.step(frame, x, z, near, run)
 	}
 	if frame == 0 && hyp(x-p.X, z-p.Z) <= near {
@@ -305,7 +305,7 @@ func (w *walker) think() {
 		return
 	}
 	if w.fight() {
-		if at := yCell(p.X, p.Z); p.Frame == 0 && (at < 0 || w.y.block[at]) { // not through a wall
+		if at := yCell(p.X, p.Z); p.Frame == 0 && (at >= 0 && w.y.block[at]) { // not through a wall
 			g.Walk(p, 0, x, p.Y, z, p.Yaw)
 		}
 		return
@@ -422,6 +422,10 @@ func (w *walker) fire(want float32) {
 // cut2: trees and logs on this side of the walls.
 func (w *walker) cut2() {
 	g, r, p := w.g, w.r, w.p
+	if g.Train.S > 202 {
+		w.cut()
+		return
+	}
 	if w.target < 0 || g.Objects[w.target].State != 0 {
 		w.target = -1
 		best := float32(1e9)
@@ -481,17 +485,19 @@ func (c *pair2) play(t testing.TB, sec float64) bool {
 		w := c.w[i]
 		w.from()
 		w.think()
-		if at := yCell(w.p.X, w.p.Z); w.p.Frame == 0 && at >= 0 && w.y.block[at] && w.y.block[max(0, yCell(w.lx, w.lz))] == false {
-			w.bad = fmt.Sprintf("in a wall at %.2f %.2f", w.p.X, w.p.Z)
+		if testing.Verbose() && i == 0 && c.g.Tick%400 == 0 && !c.r.s.Fired["ev:stub"] {
+			t.Logf("%s", c.where())
 		}
-		w.lx, w.lz = w.p.X, w.p.Z
+		if at := yCell(w.p.X, w.p.Z); w.p.Frame == 0 && at >= 0 && w.y.solid[at] {
+			t.Fatalf("%s is in a wall at %.2f %.2f, %.0f s", w.p.Name, w.p.X, w.p.Z, w.g.Now)
+		}
 	})
 }
 
 func (c *pair2) report(t testing.TB) string {
 	s := c.where()
 	for _, w := range c.w {
-		s += "\n" + w.bad
+		s += fmt.Sprintf("\n%s: target %d, short %v, %s", w.p.Name, w.target, w.short, w.bad)
 	}
 	return s + "\n" + c.tail(40)
 }
@@ -693,10 +699,11 @@ func TestMavkaLures(t *testing.T) {
 	c.s.Kept = true
 	q, _ := g.Point("shed_out")
 	g.Put(a, 0, q.X, 0, q.Z)
+	a.Yaw = math.Pi
 	hp := hero(a).HP
 	n := 0
 	for g.Now < 120 && !r.s.Fired["ev:lured"] {
-		if m := c.mavka; m != nil && between(m.e, a.Entity) > 3.5 {
+		if m := c.mavka; m != nil && m.leg > 1 && between(m.e, a.Entity) > 3.5 {
 			k := 3 / between(m.e, a.Entity) / game.Rate
 			g.Put(a, 0, a.X+(m.e.X-a.X)*k, 0, a.Z+(m.e.Z-a.Z)*k)
 		}
@@ -739,6 +746,7 @@ func TestMavkaLeaves(t *testing.T) {
 	s.s.Kept, s.s.Shown = true, 1<<showGlimpse
 	q, _ := c.g.Point("shed_out")
 	c.g.Put(a, 0, q.X, 0, q.Z)
+	a.Yaw = math.Pi
 	for c.g.Now < 10 && s.mavka == nil {
 		tick(t, c.g, 0.05)
 	}
@@ -915,4 +923,22 @@ func TestCh2Broken(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The friend the server plays gets somebody through who only stands there: the steps of the yard
+// are its own, on board they have to go themselves.
+func TestCh2Mate(t *testing.T) {
+	g, r := ch2Game(t)
+	r.Mate = true
+	a := g.Enter("a", 0)
+	c := r.play.(*ch2)
+	for g.Now < 40*60 && !c.s.Open {
+		hero(a).HP, hero(a).Food, hero(a).Warmth = 100, 100, 100
+		tick(t, g, 1)
+	}
+	if !c.s.Open {
+		q, st := r.current()
+		t.Fatalf("%.0f s, quest %s.%d, %+v", g.Now, q.ID, st.Step, c.s)
+	}
+	t.Logf("the gate is open after %.0f s", g.Now)
 }

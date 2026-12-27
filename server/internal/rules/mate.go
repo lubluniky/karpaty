@@ -96,6 +96,7 @@ func (h *helper) help(you *game.Player) {
 		}
 		return
 	}
+	b.haste = h.lead
 	if b.fight() {
 		return
 	}
@@ -118,6 +119,22 @@ func (h *helper) help(you *game.Player) {
 		limit = d.Again
 	}
 	h.lead = s.T > limit && !r.moving() && !(step.Do == "aboard" && you.Frame == 0)
+	if r.play != nil { // the story is told elsewhere, and its script knows the half of the friend
+		lead := h.lead
+		h.lead, b.leash = false, d.Leash
+		if lead {
+			b.leash = 0
+		}
+		if r.play.help(b, you, lead) {
+			h.led = h.led || lead
+			return
+		}
+		b.leash = d.Leash
+		if !h.chore(q, s, you) {
+			h.beside(you)
+		}
+		return
+	}
 	if h.lead {
 		h.led = true
 		b.leash, b.alone = 0, true

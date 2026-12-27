@@ -1,7 +1,7 @@
 // Сделано protogen из proto/karpaty.txt. Руками не править.
 import type { R, W } from './codec.ts';
 
-export const VERSION = 3;
+export const VERSION = 4;
 
 export const Kind = { none: 0, player: 1, monster: 2, build: 3, item: 4, prop: 5 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
@@ -15,9 +15,9 @@ export const Weather = { clear: 0, fog: 1, rain: 2, snow: 3, storm: 4, wind: 5 }
 export type Weather = (typeof Weather)[keyof typeof Weather];
 export const WeatherNames = ['clear', 'fog', 'rain', 'snow', 'storm', 'wind'] as const;
 
-export const Anim = { idle: 0, walk: 1, run: 2, chop: 3, attack: 4, gather: 5, hit: 6, down: 7, revive: 8, warm: 9, dodge: 10, die: 11, special: 12, stunned: 13, sit: 14, cheer: 15, build: 16, crouch: 17, throw: 18, carry: 19, stare: 20, gallop: 21, climb: 22, hang: 23, bang: 24, crawl: 25, stoke: 26, pull: 27, aim: 28, shoot: 29, peek: 30, beckon: 31, point: 32, flee: 33, sleep: 34, wake: 35 } as const;
+export const Anim = { idle: 0, walk: 1, run: 2, chop: 3, attack: 4, gather: 5, hit: 6, down: 7, revive: 8, warm: 9, dodge: 10, die: 11, special: 12, stunned: 13, sit: 14, cheer: 15, build: 16, crouch: 17, throw: 18, carry: 19, stare: 20, gallop: 21, climb: 22, hang: 23, bang: 24, crawl: 25, stoke: 26, pull: 27, aim: 28, shoot: 29, peek: 30, beckon: 31, point: 32, flee: 33, sleep: 34, wake: 35, talk: 36 } as const;
 export type Anim = (typeof Anim)[keyof typeof Anim];
-export const AnimNames = ['idle', 'walk', 'run', 'chop', 'attack', 'gather', 'hit', 'down', 'revive', 'warm', 'dodge', 'die', 'special', 'stunned', 'sit', 'cheer', 'build', 'crouch', 'throw', 'carry', 'stare', 'gallop', 'climb', 'hang', 'bang', 'crawl', 'stoke', 'pull', 'aim', 'shoot', 'peek', 'beckon', 'point', 'flee', 'sleep', 'wake'] as const;
+export const AnimNames = ['idle', 'walk', 'run', 'chop', 'attack', 'gather', 'hit', 'down', 'revive', 'warm', 'dodge', 'die', 'special', 'stunned', 'sit', 'cheer', 'build', 'crouch', 'throw', 'carry', 'stare', 'gallop', 'climb', 'hang', 'bang', 'crawl', 'stoke', 'pull', 'aim', 'shoot', 'peek', 'beckon', 'point', 'flee', 'sleep', 'wake', 'talk'] as const;
 
 export const Do = { attack: 0, use: 1, pick: 2, work: 3, craft: 4, build: 5, demolish: 6, equip: 7, drop: 8, eat: 9, revive: 10, give: 11, talk: 12, light: 13, throttle: 14, brake: 15, stoke: 16, whistle: 17, door: 18, ready: 19, emote: 20, dodge: 21, move_item: 22, throw: 23, answer: 24, pause: 25 } as const;
 export type Do = (typeof Do)[keyof typeof Do];
@@ -361,20 +361,22 @@ export function readQuest(r: R, m: Quest): Quest {
   return m;
 }
 
-export interface Hello { version: number; token: string; name: string; hero: number }
-export function newHello(): Hello { return { version: 0, token: '', name: '', hero: 0 }; }
+export interface Hello { version: number; token: string; name: string; hero: number; fig: number }
+export function newHello(): Hello { return { version: 0, token: '', name: '', hero: 0, fig: 0 }; }
 export function writeHello(w: W, m: Hello): void {
   w.u8(1);
   w.u16(m.version);
   w.str(m.token);
   w.str(m.name);
   w.u8(m.hero);
+  w.u8(m.fig);
 }
 export function readHello(r: R, m: Hello): Hello {
   m.version = r.u16();
   m.token = r.str();
   m.name = r.str();
   m.hero = r.u8();
+  m.fig = r.u8();
   return m;
 }
 
@@ -664,18 +666,20 @@ export function readRoster(r: R, m: Roster): Roster {
   return m;
 }
 
-export interface Mate { id: number; name: string; hero: number; online: boolean }
-export function newMate(): Mate { return { id: 0, name: '', hero: 0, online: false }; }
+export interface Mate { id: number; name: string; hero: number; fig: number; online: boolean }
+export function newMate(): Mate { return { id: 0, name: '', hero: 0, fig: 0, online: false }; }
 export function writeMate(w: W, m: Mate): void {
   w.u16(m.id);
   w.str(m.name);
   w.u8(m.hero);
+  w.u8(m.fig);
   w.bool(m.online);
 }
 export function readMate(r: R, m: Mate): Mate {
   m.id = r.u16();
   m.name = r.str();
   m.hero = r.u8();
+  m.fig = r.u8();
   m.online = r.bool();
   return m;
 }
