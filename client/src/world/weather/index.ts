@@ -141,7 +141,7 @@ const PRESET: Record<Kind, Omit<Amounts, 'ash'>> = {
 /** ground — World или любая пара height/water; без него земля плоская, y = 0. */
 export function createWeather(ground?: Ground): WeatherSystem {
   const land = new GroundWindow(ground), uPx = { value: 0.001 }, was = new Vector3(NaN, 0, 0), ride = new Vector3(), tmp = new Vector3(), cam0 = new Vector3(); sky.tGround.value = land.tex;
-  const want: Amounts = { ...PRESET[Kind.clear], ash: 0 }, now: Amounts = { ...want }, keys = Object.keys(want) as (keyof Amounts)[], kinds = Object.keys(PRESET[Kind.clear]) as (keyof typeof PRESET[Kind.clear])[], uAsh = { value: 0 };
+  const want: Amounts = { ...PRESET[Kind.clear], ash: 0 }, now: Amounts = { ...want }, keys = Object.keys(want) as (keyof Amounts)[], kinds = Object.keys(PRESET[Kind.clear]) as (keyof Omit<Amounts, 'ash'>)[], uAsh = { value: 0 };
   let speed = 0.25, bolt = 0, boltT = 9, next = 6, stormy = false, seed = 5;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
 

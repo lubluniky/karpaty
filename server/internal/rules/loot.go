@@ -158,6 +158,7 @@ func (r *Rules) loot(dt float32) {
 // take a thing into the bag; true if nothing is left of it.
 func (r *Rules) take(p *game.Player, e *game.Entity) bool {
 	if e.Kind != proto.KindItem || !e.Alive() || loot(e).Glow > 0 {
+		r.fail(p, "nothing")
 		return false
 	}
 	if between(p.Entity, e) > r.d.Hero.UseReach {
@@ -204,7 +205,8 @@ func (r *Rules) gain(p *game.Player, item, n uint16) {
 }
 
 func (r *Rules) drop(p *game.Player, slot, n int) {
-	if slot >= len(p.Self.Slots) || p.Self.Slots[slot].Item == 0 {
+	if slot < 0 || slot >= len(p.Self.Slots) || p.Self.Slots[slot].Item == 0 {
+		r.fail(p, "nothing")
 		return
 	}
 	s := &p.Self.Slots[slot]
@@ -227,9 +229,14 @@ func (r *Rules) drop(p *game.Player, slot, n int) {
 func (r *Rules) toss(p *game.Player, item uint16, x, z float32) {
 	h := hero(p)
 	d := r.d.it(item)
-	if h.cool > 0 || d.Throw == 0 || !take(p.Self.Slots, item, 1) {
+	if d.Throw == 0 || count(p.Self.Slots, item) == 0 {
+		r.fail(p, "nothing")
 		return
 	}
+	if r.early(p) {
+		return
+	}
+	take(p.Self.Slots, item, 1)
 	if d := hyp(x-p.WX, z-p.WZ); d > 18 {
 		x, z = p.WX+(x-p.WX)*18/d, p.WZ+(z-p.WZ)*18/d
 	}
