@@ -52,7 +52,7 @@ export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
   for (const [x, y, z, k] of [[-0.10, 1.38, -0.80, 0.62], [0.11, 1.37, -0.76, 0.54], [0.0, 1.34, -0.42, 1.1]] as const) { const f = fx.flame('furnace'); f.root.position.set(x, y, z); f.root.scale.setScalar(k); cab.add(f.root); f.frame = 1; f.carrier = cab; fires.push(f); }
   fx.particles.carry(1, cab, new Vector3(-1.2, 0.9, -3.45), new Vector3(1.2, 3.4, 0.25));
   const mouth = new Vector3(0, 1.64, -1.16), light: FireLight = { pos: mouth.clone(), color: 0xff7a2e, intensity: 0, range: 7 };
-  let heat = 1, door = 1, flash = 0, t = 0;
+  let heat = 1, door = 0, flash = 0, t = 0;
   const v: FurnaceView = {
     light, glow: 1,
     setHeat(x) { heat = x; }, setDoor(x) { door = x; },
@@ -64,7 +64,7 @@ export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
     update(dt) {
       t += dt; flash = Math.max(0, flash - dt * 1.1); uni.uTime.value = t; uni.uHeat.value = heat * (1 + flash * 0.5);
       const w = Math.sin(t * 7.3) * 0.4 + Math.sin(t * 13.7 + 1) * 0.28 + Math.sin(t * 23.9 + 2) * 0.18 + Math.sin(t * 2.9) * 0.4;
-      v.glow = heat * (0.04 + 0.96 * door) * (1 + w * 0.10 + flash * 0.7);
+      v.glow = heat * (0.28 + 0.72 * door) * (1 + w * 0.10 + flash * 0.7);
       for (const f of fires) { f.setLevel(heat); f.update(dt); }
       cab.localToWorld(light.pos.set(w * 0.02, 1.64 + w * 0.015, -1.16)); light.intensity = 9 * v.glow;
     },
