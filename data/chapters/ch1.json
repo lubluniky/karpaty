@@ -30,7 +30,7 @@
     { "s": 420, "n": 1 }, { "s": 700, "n": 2 }, { "s": 1000, "n": 2 }, { "s": 1250, "n": 3 },
     { "s": 1850, "n": 2 }, { "s": 2150, "n": 3 }, { "s": 2450, "n": 4 } ] },
   "quests": [
-    { "id": "wake", "live": true, "loose": true, "steps": [ { "do": "take", "what": "ticket", "n": 2, "help": ["vira.help.wake.0.1", "vira.help.wake.0.2"] }, { "do": "hold_up", "r": 2.5, "least": 4, "help": ["vira.help.wake.1.1", "vira.help.wake.1.2"] } ] },
+    { "id": "wake", "live": true, "loose": true, "steps": [ { "do": "take", "what": "ticket", "n": 2, "help": ["hint.help.wake.0.1", "hint.help.wake.0.2"] }, { "do": "hold_up", "r": 2.5, "least": 4, "help": ["hint.help.wake.1.1", "hint.help.wake.1.2"] } ] },
     { "id": "radio", "after": "wake", "steps": [ { "do": "use", "what": "radio", "n": 1, "say": "scene.ch1.call.1", "help": ["vira.help.radio.0.1", "vira.help.radio.0.2"] }, { "do": "use", "what": "radio", "n": 2, "say": "scene.ch1.first.2", "help": ["vira.help.radio.1.1", "vira.help.radio.1.2"] } ] },
     { "id": "axe", "after": "radio", "say": "scene.ch1.second.6", "steps": [ { "do": "take", "item": "axe", "n": 1, "help": ["vira.help.axe.0.1", "vira.help.axe.0.2"] } ] },
     { "id": "wood", "after": "axe", "say": "scene.ch1.axe.1", "steps": [ { "do": "gather", "item": "wood", "n": 12, "tip": { "tool": "axe", "with": "hint.chop", "without": "hint.gather" }, "help": ["vira.help.wood.0.1", "vira.help.wood.0.2"] } ] },
@@ -43,6 +43,7 @@
   ],
   "reserve": { "after": "steam", "box": "coalbox", "item": "coal", "n": 6 },
   "radio": "radio",
+  "third": { "sec": 5, "wait": 20, "sat": 3, "apart": 5, "turn": 1.05, "gap": 120, "s": [[0, 1250], [1640, 2600]] },
   "figures": [ { "stop": "forest", "after": "axe", "until": "siege:forest", "sec": 4 }, { "stop": "fallen", "after": "ride", "sec": 4 } ],
   "props": [
     { "id": "stoker", "type": "note", "frame": 1, "at": [-0.95, 2.2, -2.3], "yaw": 1.57 },

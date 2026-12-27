@@ -3,6 +3,7 @@ package rules
 import (
 	"math/bits"
 	"strconv"
+	"strings"
 
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
@@ -257,7 +258,11 @@ func (r *Rules) stuck(st *step, s *questState) {
 	if s.Idle += dt; s.Idle < helpAt || s.Told >= len(st.Help) {
 		return
 	}
-	r.talker.push(r, talk{Key: st.Help[s.Told], Pri: 3, Name: "remind"})
+	if k := st.Help[s.Told]; strings.HasPrefix(k, "hint.") { // there is no radio yet, nobody says it
+		r.emit(ev{what: proto.WhatToast, key: k})
+	} else {
+		r.talker.push(r, talk{Key: k, Pri: 3, Name: "remind"})
+	}
 	r.log("help:"+st.Help[s.Told], nil)
 	s.Told, s.Idle, s.Near = s.Told+1, 0, 0
 }
@@ -353,7 +358,7 @@ func (r *Rules) turnOf(q *quest, s *questState) {
 }
 
 func (r *Rules) reminder(q *quest, s *questState) string {
-	if h := q.Steps[s.Step].Help; len(h) > 0 { // who asks hears where it is
+	if h := q.Steps[s.Step].Help; len(h) > 0 && strings.HasPrefix(h[0], "vira.") { // who asks hears where it is
 		return h[min(s.Told, len(h)-1)]
 	}
 	if k := q.Steps[s.Step].Say; k != "" {

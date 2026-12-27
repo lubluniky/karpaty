@@ -283,6 +283,7 @@ type chapter struct {
 		Dist [2]float32
 	}
 	Figures []figure
+	Third   third
 	Radio   string // Vira does not speak by herself before this quest is done
 	Weather string
 	Next    uint8

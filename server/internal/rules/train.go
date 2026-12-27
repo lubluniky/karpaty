@@ -251,11 +251,7 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 		case d.Slots > 0:
 			r.showBox(p, e)
 		case d.Seats > 0:
-			if h.Seat == e.ID {
-				h.Seat = 0
-			} else {
-				h.Seat = e.ID
-			}
+			r.bench(p, e)
 		}
 	}
 }

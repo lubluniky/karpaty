@@ -845,6 +845,9 @@ func TestGoalAlways(t *testing.T) {
 				continue
 			}
 			seen[h[0]], seen[h[1]] = true, true
+			if voice := strings.HasPrefix(h[0], "vira."); voice == (q.ID == "wake") {
+				t.Errorf("%s.%d: %s, and Vira is not heard before the radio", q.ID, k, h[0])
+			}
 		}
 	}
 }
