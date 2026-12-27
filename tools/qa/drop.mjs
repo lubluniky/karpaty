@@ -3,6 +3,7 @@
 //   На карте одной командой: tools/qa/gpu.sh drop --run 'cd server && CGO_ENABLED=0 go build -o ../karpaty ./cmd/karpaty && cd .. && node tools/qa/drop.mjs --server ./karpaty'
 // Каждая часть — свой хост, своё сохранение, свои посредники сети, не дольше минуты; итог в out/drop/drop.json. Код 1, если хоть одна не прошла.
 // Входим как человек: заполняем билет и жмём кнопку, без auto=1: он прячет половину бед.
+import { NO_POLL } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +16,7 @@ mkdirSync(out, { recursive: true });
 const dir = mkdtempSync(join(tmpdir(), 'drop-')), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 8000, step = 50) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(step)) { const v = await f(); if (v) return v; } return null; };
 const { chromium } = await import('playwright').catch(() => import('playwright-core'));
-const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--autoplay-policy=document-user-activation-required'] });
+const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist', '--autoplay-policy=document-user-activation-required'] });
 
 /** Живёт на странице до её кода: фон понарошку, звуковые контексты, помощники. */
 const INIT = () => {
