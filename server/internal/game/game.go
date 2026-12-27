@@ -39,8 +39,10 @@ type Game struct {
 	serial  uint32
 	grid    [cells * cells][]*Entity
 	flows   []*flow
-	ring    [15][]int32 // for flowTo: cells by distance, a queue for each remainder
-	ways    uint32      // grows when a way opens or closes
+	open    [(span + 2) * (span + 2)]uint8 // for flood
+	flowAt  uint32                         // the tick of the last flood
+	ring    [15][]int32                    // for flowTo: cells by distance, a queue for each remainder
+	ways    uint32                         // grows when a way opens or closes
 	clients []*Client
 	in      chan input
 	paused  bool
@@ -203,6 +205,7 @@ func (g *Game) Spawn(kind uint8, typ uint16, x, z float32) *Entity {
 	g.byID[e.ID] = e
 	e.list = int32(len(g.ents))
 	g.ents = append(g.ents, e)
+	e.Y = g.Floor(x, z)
 	g.place(e)
 	return e
 }
@@ -251,6 +254,9 @@ func (g *Game) Put(p *Player, frame uint8, x, y, z float32) {
 	g.SetFrame(p.Entity, frame, x, y, z)
 }
 
+// Epoch changes when the hero was put somewhere, led or let go: what the client showed before is no more.
+func (p *Player) Epoch() uint8 { return p.epoch }
+
 // Lead moves a hero step by step: somebody drags or carries them. The client follows as it
 // follows everybody else and sends no moves until a tick passes without Lead.
 func (g *Game) Lead(p *Player, frame uint8, x, y, z float32) {
@@ -296,7 +302,6 @@ type pl struct {
 	rev     uint32
 	epoch   uint8
 	budget  float32 // metres they may still go
-	moved   uint32  // tick of the last move
 	strikes int
 	led     bool
 	ledAt   uint32
@@ -312,6 +317,7 @@ func (g *Game) move(p *Player, m *proto.Move) {
 	}
 	ok := g.walk(p, m.Frame, m.X, m.Y, m.Z)
 	p.Yaw, p.Pitch, p.Anim = m.Yaw, m.Pitch, m.Anim
+	p.Moves++
 	if !ok {
 		p.strikes++
 		g.Put(p, p.Frame, p.X, p.Y, p.Z)

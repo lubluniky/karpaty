@@ -1,0 +1,313 @@
+/** Звук «Кінцевої». Игра зовёт unlock, listener, play, scene; остальное движок додумывает сам: стук колёс, выхлоп, тишину после остановки.
+ *  Слушатель всегда стоит в нуле, а мир двигаем вокруг него: так не нужны AudioListener.positionX, которых нет в части Safari. */
+import type { Vector3 } from 'three';
+import { decode, markAt, type Bank, type Clip, type Loaded } from './bank.ts';
+import { NAMES } from './names.ts';
+
+export interface TrainSound { v: number; fire?: number; pressure?: number; throttle?: number; brake?: number }
+export interface LoopHandle { move(x: number, y: number, z: number): void; gain(k: number): void; rate(k: number): void; stop(): void }
+interface P3 { x: number; y: number; z: number }
+type Bus = 'world' | 'near' | 'amb' | 'voice' | 'music';
+
+let inTunnel = false;
+const clamp = (x: number, a = 0, b = 1): number => (x < a ? a : x > b ? b : x);
+const soft = (x: number): number => { const t = clamp(x); return t * t * (3 - 2 * t); };
+const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
+const BASE = typeof location !== 'undefined' && location.pathname.includes('/sandbox/') ? '../assets/audio/' : './assets/audio/';
+/** Окружность колеса на четыре выхлопа, стык рельса, шаг вагонов, база тележки, м. */
+const BEAT = 2.36 / 4, JOINT = 9, CAR = 10.85, AXLE = 1.1;
+
+/** Съёмка ролика кладёт сюда OfflineAudioContext и шагает по кадрам: время тогда стоит, пока его не сдвинут. */
+const given = (): AudioContext | undefined => (globalThis as { karpatyAudioContext?: AudioContext }).karpatyAudioContext;
+let filming = false;
+let ctx: AudioContext | null = null, bank: Bank | null = null, bankWait: Promise<Bank | null> | null = null;
+const files = new Map<string, Loaded>(), wanted = new Set<string>();
+const me = { x: 0, y: 0, z: 0, sin: 0, cos: 1 };
+/** Чего хочет игра. Сглаживает движок. */
+const want: Record<string, number> = { ride: 0, inside: 0, cab: 0, tunnel: 0, bridge: 0, danger: 0, night: 1, storm: 0 };
+const now_: Record<string, number> = { ...want };
+const vol = { sound: 1, music: 1 };
+
+// ——— граф ———
+interface Graph { bus: Record<Bus, GainNode>; lp: BiquadFilterNode; worldG: GainNode; ambLp: BiquadFilterNode; duck: GainNode; sfx: GainNode; say: GainNode; music: GainNode; forest: GainNode; room: GainNode; tunnel: GainNode; out: GainNode }
+let G: Graph | null = null;
+
+/** Отклик места: редкие ранние отражения и хвост. dark — насколько хвост глуше к концу. */
+function impulse(c: BaseAudioContext, sec: number, dark: number, taps: number, spread: number, pre = 0): AudioBuffer {
+  const r = c.sampleRate, n = Math.ceil(sec * r), b = c.createBuffer(2, n, r);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch); let y = 0;
+    for (let i = Math.floor(pre * r); i < n; i++) { const t = i / r, k = Math.exp(-6.9 * t / sec), a = Math.min(0.98, dark * (0.35 + 0.65 * t / sec)); y += (1 - a) * ((Math.random() * 2 - 1) - y); d[i] = y * k * Math.min(1, (t - pre) / 0.02) / Math.sqrt(1 - a + 0.02); }
+    for (let i = 0; i < taps; i++) { const t = pre + spread * (i + Math.random()) / taps; d[Math.min(n - 1, Math.floor(t * r))]! += (Math.random() < 0.5 ? -1 : 1) * 3 * Math.exp(-3 * t / spread); }
+    let e = 0; for (let i = 0; i < n; i++) e += d[i]! * d[i]!; const g = 1 / Math.sqrt(e); for (let i = 0; i < n; i++) d[i]! *= g;
+  }
+  return b;
+}
+
+function build(c: AudioContext): Graph {
+  const gain = (v = 1): GainNode => { const g = c.createGain(); g.gain.value = v; return g; };
+  const low = (f: number): BiquadFilterNode => { const q = c.createBiquadFilter(); q.type = 'lowpass'; q.frequency.value = f; q.Q.value = 0.5; return q; };
+  const conv = (b: AudioBuffer): ConvolverNode => { const q = c.createConvolver(); q.normalize = false; q.buffer = b; return q; };
+  const out = gain(0.9), lim = c.createDynamicsCompressor(), sfx = gain(), say = gain(), music = gain(), duck = gain(), worldG = gain(), lp = low(18000), ambLp = low(18000);
+  lim.threshold.value = -7; lim.knee.value = 5; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.16;
+  lim.connect(out).connect(c.destination);
+  const bus: Graph['bus'] = { world: gain(), near: gain(), amb: gain(), voice: gain(), music: gain() };
+  bus.world.connect(lp).connect(worldG).connect(duck); bus.near.connect(duck); bus.amb.connect(ambLp).connect(duck); duck.connect(sfx).connect(lim);
+  bus.voice.connect(say).connect(lim); bus.music.connect(music).connect(lim);
+  const forest = gain(), room = gain(0), tunnel = gain(0);
+  // Лес отвечает поздно и глухо, вагон — сразу и коротко, тоннель — долго.
+  forest.connect(conv(impulse(c, 1.9, 0.86, 9, 0.5, 0.05))).connect(bus.world);
+  room.connect(conv(impulse(c, 0.24, 0.6, 14, 0.03))).connect(duck);
+  tunnel.connect(conv(impulse(c, 2.6, 0.7, 20, 0.12))).connect(duck);
+  return { bus, lp, worldG, ambLp, duck, sfx, say, music, forest, room, tunnel, out };
+}
+
+// ——— голоса: постоянный запас, на звук создаётся только источник ———
+interface Voice { g: GainNode; send: GainNode; p: PannerNode | null; bus: AudioNode | null; room: AudioNode | null; src: AudioBufferSourceNode | null; end: number; loud: number; x: number; y: number; z: number; /** едет вместе с нами: x, y, z — сдвиг от слушателя */ ride: boolean }
+const pools: { flat: Voice[]; world: Voice[]; head: Voice[] } = { flat: [], world: [], head: [] };
+function pool(c: AudioContext, n: number, kind: '' | PanningModelType): Voice[] {
+  return Array.from({ length: n }, () => {
+    const g = c.createGain(), send = c.createGain(); let p: PannerNode | null = null; g.connect(send);
+    if (kind) { p = c.createPanner(); p.panningModel = kind; p.distanceModel = 'inverse'; p.rolloffFactor = 1; p.maxDistance = 1000; g.connect(p); }
+    return { g, send, p, bus: null, room: null, src: null, end: 0, loud: 0, x: 0, y: 0, z: 0, ride: false };
+  });
+}
+/** Свободный голос, а если все заняты — самый тихий. Громче нас никого не глушим. */
+function take(from: Voice[], loud: number, t: number): Voice | null {
+  let best: Voice | null = null, low = loud * 1.1;
+  for (const v of from) { if (v.end <= t) return v; const k = v.loud * clamp((v.end - t) * 3, 0.2, 1); if (k < low) { low = k; best = v; } }
+  return best;
+}
+function aim(p: PannerNode, x: number, y: number, z: number): void {
+  const dx = x - me.x, dz = z - me.z; // yaw 0 смотрит в +Z, правая рука — в −X
+  p.positionX.value = -dx * me.cos + dz * me.sin; p.positionY.value = y - me.y; p.positionZ.value = -(dx * me.sin + dz * me.cos);
+}
+const last = new Map<string, number>();
+function variant(id: string, n: number, every = 1, at = 0): number {
+  const m = Math.max(1, Math.floor(n / every)); let k = Math.floor(Math.random() * m); const key = every > 1 ? id + at : id;
+  if (m > 1 && k === last.get(key)) k = (k + 1) % m; last.set(key, k); return k * every + at;
+}
+
+interface Shot { pos?: P3 | null; gain?: number; at?: number; rate?: number; bus?: Bus; beat?: number; dry?: boolean; buf?: Loaded; dur?: number; ref?: number; head?: boolean }
+function shot(id: string, o: Shot = {}): number {
+  if (!ctx || !G) return 0;
+  const c: Clip | undefined = bank?.sounds[id], b = o.buf ?? (c ? files.get(c.f) : undefined); if (!b || (!c && !o.buf)) return 0;
+  const t = Math.max(ctx.currentTime, o.at ?? 0), v = c?.v, cut = v ? v[variant(id, v.length, o.beat === undefined ? 1 : 4, o.beat ?? 0) % v.length]! : [0, o.dur ?? b.buf.duration] as [number, number];
+  const pos = c?.flat ? null : o.pos ?? null, ref = o.ref ?? c?.ref ?? 2.5, d = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, att = pos ? ref / Math.max(d, ref) : 1;
+  const g = (o.gain ?? 1) * (c?.g ?? 1), loud = (o.gain ?? 1) * att; if (loud < 0.003) return 0;
+  const from = !pos ? pools.flat : c?.hrtf || o.head ? pools.head : pools.world, q = take(from, loud, t); if (!q) return 0;
+  if (q.src) { q.src.onended = null; try { q.src.stop(); } catch { /* уже кончился */ } q.src.disconnect(); }
+  const bus = G.bus[o.bus ?? (pos ? 'world' : 'near')], room = o.bus === 'near' || !pos ? G.room : G.forest;
+  if (q.bus !== bus) { const n = q.p ?? q.g; if (q.bus) n.disconnect(q.bus); n.connect(bus); q.bus = bus; }
+  if (q.room !== room) { if (q.room) q.send.disconnect(q.room); q.send.connect(room); q.room = room; }
+  const rate = (o.rate ?? 1) * (o.buf ? 1 : rnd(0.965, 1.035)), s = ctx.createBufferSource(); s.buffer = b.buf; s.playbackRate.value = rate; s.connect(q.g);
+  q.g.gain.cancelScheduledValues(0); q.g.gain.value = g * (o.buf ? 1 : rnd(0.86, 1.08)); q.send.gain.value = o.dry ? 0 : clamp(0.14 + d / 70) * Math.sqrt(att); // чем дальше, тем больше леса и меньше самого звука
+  if (q.p && pos) { q.p.refDistance = ref; q.ride = now_.ride! > 0.04 && d < 40; q.x = pos.x; q.y = pos.y; q.z = pos.z; aim(q.p, q.x, q.y, q.z); if (q.ride) { q.x -= me.x; q.y -= me.y; q.z -= me.z; } }
+  s.start(t, cut[0] + b.off, cut[1]); q.src = s; q.end = t + cut[1] / rate; q.loud = loud; s.onended = () => { if (q.src === s) { s.disconnect(); q.src = null; } };
+  return q.end;
+}
+
+// ——— петли ———
+class Loop {
+  private src: AudioBufferSourceNode | null = null; private g: GainNode | null = null; private p: PannerNode | null = null; private set = -1; private idle = 0; private to = 0; private speed = 1; private was = 1;
+  private at: P3 | null = null; dead = false;
+  constructor(readonly id: string, private readonly bus: Bus, private readonly tau = 0.25) {}
+  gain(k: number): this { this.to = k; return this; }
+  rate(k: number): this { this.speed = k; return this; }
+  move(x: number, y: number, z: number): this { if (this.at) { this.at.x = x; this.at.y = y; this.at.z = z; } else this.at = { x, y, z }; return this; }
+  tick(t: number): void {
+    const c = bank?.sounds[this.id], b = c && files.get(c.f); if (!ctx || !G || !c?.loop || !b) return;
+    if (this.to < 0.0015) { if (!this.src) return; if (this.set !== 0) { this.g!.gain.setTargetAtTime(0, t, this.tau); this.set = 0; this.idle = t + this.tau * 7; } else if (t > this.idle) { this.src.stop(); this.src.disconnect(); this.src = null; } return; }
+    if (!this.g) { this.g = ctx.createGain(); this.g.gain.value = 0; if (this.at) { this.p = ctx.createPanner(); this.p.panningModel = 'equalpower'; this.p.distanceModel = 'inverse'; this.p.refDistance = c.ref ?? 4; this.g.connect(this.p).connect(G.bus[this.bus]); } else this.g.connect(G.bus[this.bus]); }
+    if (!this.src) { const s = this.src = ctx.createBufferSource(), [a, z] = c.loop; s.buffer = b.buf; s.loop = true; s.loopStart = a + b.off; s.loopEnd = z + b.off; s.playbackRate.value = this.was = this.speed; s.connect(this.g); s.start(t, a + b.off + Math.random() * (z - a)); this.set = -1; }
+    if (Math.abs(this.to - this.set) > 0.012 * Math.max(this.to, this.set)) { this.g.gain.setTargetAtTime(this.to * c.g, t, this.tau); this.set = this.to; }
+    if (Math.abs(this.speed - this.was) > 0.004) { this.src.playbackRate.setTargetAtTime(this.speed, t, 0.12); this.was = this.speed; }
+    if (this.p && this.at) aim(this.p, this.at.x, this.at.y, this.at.z);
+  }
+  end(): void { this.to = 0; this.dead = true; }
+  get on(): boolean { return !!this.src; }
+  get done(): boolean { return this.dead && !this.src; }
+}
+const L = {
+  roll: new Loop('train.roll', 'world'), rollIn: new Loop('train.roll.in', 'near'), bridge: new Loop('train.bridge', 'world'), body: new Loop('train.body', 'near', 0.5), brake: new Loop('train.brake', 'world', 0.12),
+  run: new Loop('loco.run', 'world'), drift: new Loop('loco.drift', 'world'), idle: new Loop('steam.idle', 'world'), fire: new Loop('fire.roar', 'world', 0.4), fireIn: new Loop('fire.roar', 'near', 0.4),
+  wind: new Loop('amb.wind', 'amb', 1.2), drops: new Loop('amb.drops', 'amb', 1.6), rush: new Loop('amb.rush', 'amb', 0.5), rain: new Loop('amb.rain', 'amb', 1.5),
+  dread: new Loop('dread.low', 'music', 1.8), heart: new Loop('body.heart', 'voice', 0.6),
+};
+const own = Object.values(L), extra: Loop[] = [];
+
+// ——— поезд ———
+/** Паровоз: место, ход, нагрузка. Пока игра не зовёт train(), догадываемся по движению слушателя. */
+const T = { x: 0, y: 0, z: 0, dx: 0, dz: 1, v: 0, a: 0, fire: 0.6, throttle: -1, brake: 0, known: false, seen: false, beat: 0, next: 0, moving: false, stopAt: -1e3, tick: 0, front: false, lastYaw: 0, curve: 0, turn: 0 };
+const at: P3 = { x: 0, y: 0, z: 0 };
+/** Точка поезда в dist метрах позади будки. */
+function back(dist: number, up = 0.6): P3 { at.x = T.x - T.dx * dist; at.y = T.y + up; at.z = T.z - T.dz * dist; return at; }
+
+function joint(power: number): void {
+  if (!ctx) return; const t = ctx.currentTime, v = Math.max(1, T.v), inside = now_.inside! > 0.5, gap = AXLE / v; T.front = !T.front;
+  const side = T.front ? 3 : -3; at.x = me.x + T.dx * side; at.y = me.y - 1.6; at.z = me.z + T.dz * side; const x = at.x, y = at.y, z = at.z;
+  for (let i = 0; i < 2; i++) { const o: Shot = { gain: power * (i ? 0.8 : 1), at: t + i * gap, pos: { x, y, z }, ref: 4 }; if (inside) shot('train.joint.in', { ...o, bus: 'near' }); else shot('train.joint', o); }
+  // Те же стыки под соседними вагонами: их слышно раньше и позже нашего.
+  for (const k of v > 9 ? [1, -1] : [1, -1, 2]) {
+    const wait = ((((k * CAR) % JOINT) + JOINT) % JOINT) / v, p = { x: me.x - T.dx * k * CAR, y, z: me.z - T.dz * k * CAR };
+    shot('train.joint', { gain: power * 0.8, at: t + wait, pos: p }); shot('train.joint', { gain: power * 0.6, at: t + wait + gap, pos: p });
+  }
+}
+
+function halt(t: number): void {
+  // Всё обрывается слоями: буфера, пар, потом металл остывает, и только потом возвращается лес.
+  T.stopAt = t; T.tick = t + 3.2;
+  for (let i = 0; i < 3; i++) shot('train.couple', { at: t + 0.04 + i * 0.19, pos: { ...back(8 + i * CAR) }, gain: 0.8 - i * 0.15 });
+  shot('steam.burst', { at: t + 0.8, pos: { ...back(-3) }, gain: 0.9 }); shot('steam.burst', { at: t + 3.1, pos: { ...back(-2) }, gain: 0.4 });
+  shot('metal.settle', { at: t + 2.2, pos: { ...back(9) }, gain: 0.8 }); shot('metal.settle', { at: t + 6.5, pos: { ...back(1) }, gain: 0.6 });
+}
+function start(t: number): void { for (let i = 0; i < 3; i++) shot('train.couple', { at: t + 0.05 + i * 0.24, pos: { ...back(5 + i * CAR) }, gain: 0.85 - i * 0.12 }); }
+
+function train(t: number, dt: number): void {
+  const v = now_.ride! * 14, a = dt > 0 ? (v - T.v) / dt : 0; T.v = v; T.a += (a - T.a) * clamp(dt * 3);
+  if (!T.moving && v > 0.35) { T.moving = true; if (T.seen) start(t); } else if (T.moving && v < 0.12) { T.moving = false; halt(t); } T.seen = true;
+  const inside = now_.inside!, cab = now_.cab!, out = 1 - inside, k = v / 14, load = T.throttle >= 0 ? clamp(T.throttle * 1.2 + (T.a > 0.05 ? 0.25 : 0)) : T.a > 0.04 ? 1 : T.a < -0.25 ? 0 : 0.55;
+  // Выхлоп: четыре на оборот, пока ухо их различает, дальше сливаются.
+  if (v > 0.12 && load > 0.02) {
+    if (T.next < t) T.next = t + 0.02;
+    while (T.next < t + 0.1) { const g = (0.45 + 0.55 * load) * (1 - 0.75 * clamp((v - 5) / 4)); T.beat = (T.beat + 1) & 3; if (g > 0.05) shot('loco.chuff', { at: T.next, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 }); T.next += BEAT / v; }
+  }
+  const nose = back(-5.5, 2.6); L.run.move(nose.x, nose.y, nose.z).gain(clamp((v - 4.5) / 4) * (0.35 + 0.65 * load)).rate(clamp(v / 10, 0.55, 1.45)); L.drift.move(nose.x, nose.y, nose.z).gain(clamp(v / 3) * (1 - load) * 0.8).rate(0.8 + k * 0.4);
+  const boiler = back(-2, 1.2); L.idle.move(boiler.x, boiler.y, boiler.z).gain(0.75 - 0.45 * clamp(v / 4));
+  const box = back(0.2, 1.4), roar = 0.25 + 0.75 * T.fire; L.fire.move(box.x, box.y, box.z).gain(roar * (1 - cab)); L.fireIn.move(box.x, box.y, box.z).gain(roar * cab);
+  L.roll.gain(out * Math.pow(k, 0.8) * (1 - cab * 0.35)).rate(0.72 + 0.5 * k); L.rollIn.gain(inside * Math.pow(k, 0.8)).rate(0.75 + 0.42 * k); L.body.gain((inside + cab * 0.5) * clamp(k * 1.6)).rate(0.9 + 0.2 * k);
+  L.bridge.gain(now_.bridge! * clamp(v / 3)).rate(0.8 + 0.4 * k);
+  L.brake.move(at.x, at.y - 1, at.z).gain(v > 0.2 ? clamp((-T.a - 0.35) / 1.1 + T.brake * 0.5) * clamp(v / 1.2) * (0.35 + 0.65 * Math.exp(-v / 5)) : 0).rate(0.92 + 0.12 * k);
+  if (v > 3 && T.curve > 0.004 && t > T.turn) { T.turn = t + rnd(1.4, 5); shot('train.flange', { pos: { ...back(rnd(2, 26), 0.2) }, gain: clamp(T.curve * 90, 0.2, 0.8) }); }
+  // Остывает: щелчки всё реже, минуты полторы.
+  const since = t - T.stopAt; if (!T.moving && since < 95 && t > T.tick) { T.tick = t + rnd(0.25, 1.3) * (1 + since / 9); shot('metal.tick', { pos: { ...back(rnd(-4, 16), rnd(0.3, 2)) }, gain: rnd(0.3, 0.9) * (1 - since / 140) }); }
+}
+
+// ——— лес, страх, дыхание ———
+let scatter = 0, stepAt = 0, tired = 0, puffAt = 0;
+function mood(t: number, dt: number): void {
+  const out = 1 - now_.inside!, still = 1 - clamp(now_.ride! * 5), since = t - T.stopAt, d = now_.danger!, hush = 1 - 0.75 * soft((d - 0.35) / 0.5);
+  L.wind.gain((0.35 + 0.65 * still) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm!);
+  L.rush.gain(out * Math.pow(now_.ride!, 1.5) * (1 - now_.cab! * 0.6)).rate(0.85 + now_.ride! * 0.3);
+  L.dread.gain(soft((d - 0.15) / 0.7) * 0.9); L.heart.gain(soft((d - 0.6) / 0.35) * 0.9).rate(0.85 + clamp((d - 0.6) / 0.4) * 0.45);
+  if (still > 0.7 && since > 14 && d < 0.55) {
+    if (!scatter) scatter = t + rnd(3, 8);
+    if (t > scatter) {
+      scatter = t + rnd(7, 21); const a = rnd(0, Math.PI * 2), r = rnd(14, 48), q = Math.random(), p = { x: me.x + Math.sin(a) * r, y: me.y + rnd(-1, 3), z: me.z + Math.cos(a) * r };
+      shot(q < 0.4 ? 'forest.twig' : q < 0.7 ? 'forest.creak' : q < 0.84 ? 'forest.knock' : 'forest.owl', { pos: p, gain: rnd(0.6, 1), ref: 9 });
+    }
+  } else scatter = 0;
+  tired = Math.max(0, tired - dt * 0.14);
+  if (tired > 0.45 && t > puffAt) { puffAt = t + 1.5 - tired * 0.55; shot('breath.run', { gain: 0.35 + tired * 0.5, bus: 'voice' }); }
+}
+
+// ——— голоса ———
+const raw = new Map<string, Promise<ArrayBuffer | null>>(), queue: { key: string; pos: P3 | null }[] = []; let sayEnd = 0, busy = false;
+const fetchLine = (key: string): Promise<ArrayBuffer | null> => { let p = raw.get(key); if (!p) raw.set(key, p = fetch(`${BASE}voice/${key}.m4a`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => { raw.delete(key); return null; })); return p; };
+const ready = new Map<string, AudioBuffer>();
+async function decodeLine(key: string): Promise<AudioBuffer | null> {
+  const b = await fetchLine(key); if (!b) return null; const buf = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(b.slice(0));
+  ready.delete(key); ready.set(key, buf); if (!filming && ready.size > 8) ready.delete(ready.keys().next().value!); return buf;
+}
+function line(key: string, pos: P3 | null, wait: boolean): Promise<void> | void {
+  const b = ready.get(key); if (b) { sound(key, b, pos, wait); return; } return decodeLine(key).then((q) => { if (q) sound(key, q, pos, wait); });
+}
+function sound(key: string, buf: AudioBuffer, pos: P3 | null, wait: boolean): void {
+  const whisper = key.startsWith('passenger'), end = shot('', { buf: { buf, off: 0 }, dur: buf.duration, bus: whisper ? 'near' : 'voice', pos, head: whisper, ref: whisper ? 1.2 : 4, dry: !whisper });
+  if (wait && end) sayEnd = end;
+}
+function speak(key: string, pos: P3 | null): void {
+  if (key.startsWith('passenger')) { void line(key, pos, false); return; }
+  if (queue.length > 3) queue.shift(); queue.push({ key, pos });
+}
+function talk(t: number): void {
+  if (busy || t < sayEnd + 0.12 || !queue.length) return; const q = queue.shift()!, w = line(q.key, q.pos, true); if (!w) return; busy = true;
+  void w.catch(() => undefined).finally(() => { busy = false; });
+}
+
+// ——— каждый кадр ———
+let before = 0, opened = 0; const goal = { lp: 0, wg: 0, amb: 0, ag: 0, duck: 0, room: 0, tun: 0, forest: 0 };
+function to(p: AudioParam, k: keyof typeof goal, v: number, t: number, tau: number): void { if (Math.abs(goal[k] - v) > 0.01 * Math.max(Math.abs(v), 0.05)) { goal[k] = v; p.setTargetAtTime(v, t, tau); } }
+function tick(): void {
+  if (!ctx || !G || (ctx.state !== 'running' && !filming)) return; const t = ctx.currentTime, dt = Math.min(0.2, t - before); if (dt < 0.012) return; before = t;
+  for (const k in want) { const w = want[k]!, s = k === 'ride' ? 12 : k === 'danger' ? 1.5 : 6; now_[k]! += (w - now_[k]!) * (1 - Math.exp(-s * dt)); if (Math.abs(w - now_[k]!) < 0.002) now_[k] = w; }
+  const i = now_.inside!, cab = now_.cab!, open = soft((opened - t) / 1.2), shut = i * (1 - open * 0.7);
+  // Стены вагона держат верх: снаружи остаются гул и удары. Открыли дверь — мир ворвался.
+  to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); to(G.worldG.gain, 'wg', 1 - shut * 0.35 - cab * 0.1, t, 0.1);
+  to(G.ambLp.frequency, 'amb', 18000 * Math.pow(620 / 18000, shut) * (1 - cab * 0.5), t, 0.1); to(G.bus.amb.gain, 'ag', 1 - shut * 0.45, t, 0.12);
+  to(G.duck.gain, 'duck', t < sayEnd ? 0.56 : 1, t, t < sayEnd ? 0.1 : 0.45); to(G.room.gain, 'room', clamp(i * 0.55 + cab * 0.3), t, 0.15); to(G.forest.gain, 'forest', 0.7 - 0.4 * now_.ride!, t, 0.3); to(G.tunnel.gain, 'tun', now_.tunnel! * 0.6, t, 0.25);
+  if (now_.tunnel! > 0.01 !== inTunnel) { inTunnel = !inTunnel; for (const b of [G.bus.world, G.bus.near]) if (inTunnel) b.connect(G.tunnel); else b.disconnect(G.tunnel); }
+  train(t, dt); mood(t, dt); talk(t);
+  for (const l of own) l.tick(t); for (let k = extra.length - 1; k >= 0; k--) { extra[k]!.tick(t); if (extra[k]!.done) extra.splice(k, 1); }
+  for (const l of [pools.world, pools.head]) for (const v of l) if (v.end > t) { if (v.ride) aim(v.p!, me.x + v.x, me.y + v.y, me.z + v.z); else aim(v.p!, v.x, v.y, v.z); }
+}
+
+// ——— загрузка ———
+const getBank = (): Promise<Bank | null> => (bankWait ??= fetch(BASE + 'bank.json').then((r) => (r.ok ? r.json() as Promise<Bank> : null)).then((b) => (bank = b)).catch(() => { bankWait = null; return null; }));
+async function load(groups: string[]): Promise<void> {
+  const b = await getBank(); if (!b) return;
+  for (const g of groups) for (const [k, f] of Object.entries(b.files)) {
+    if (f.group !== g || wanted.has(k)) continue; wanted.add(k);
+    try { const buf = await decode(BASE + f.url, f.rate); files.set(k, { buf, off: markAt(buf, b.mark) }); } catch (e) { wanted.delete(k); console.warn('звук не загрузился', k, e); }
+  }
+}
+async function preload(chapter: number): Promise<void> {
+  const b = await getBank(); if (!b) return; const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
+  let i = 0; const run = async (): Promise<void> => { while (i < keys.length) { const k = keys[i++]!; if (filming) await decodeLine(k); else await fetchLine(k); } }; await Promise.all([run(), run(), run()]);
+}
+let all: Promise<void> | null = null;
+const wake = (): void => { if (ctx && !filming && ctx.state !== 'running' && !document.hidden) void ctx.resume().catch(() => undefined); };
+
+const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof']);
+export const audio = {
+  /** Зовётся из касания: до него Safari молчит. */
+  unlock(): void {
+    if (ctx) { wake(); return; }
+    // Иначе на айфоне с выключенным звонком игра была бы немой.
+    const s = (navigator as Navigator & { audioSession?: { type: string } }).audioSession; if (s) s.type = 'playback';
+    const film = given(); filming = !!film; ctx = film ?? new AudioContext({ latencyHint: 'interactive' }); G = build(ctx); pools.flat = pool(ctx, 10, ''); pools.world = pool(ctx, 24, 'equalpower'); pools.head = pool(ctx, 5, 'HRTF'); audio.volume(vol.sound, vol.music);
+    const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 128, ctx.sampleRate); q.connect(ctx.destination); q.start(); wake();
+    for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, wake, { passive: true }); document.addEventListener('visibilitychange', wake);
+    all = load(['core', 'train', 'bed', 'more']).then(() => preload(1));
+  },
+  listener(x: number, y: number, z: number, yaw: number): void {
+    if (!T.known) { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); if (want.ride! > 0.05 && d > 0.02 && d < 3) { T.dx += (dx / d - T.dx) * 0.1; T.dz += (dz / d - T.dz) * 0.1; const n = Math.hypot(T.dx, T.dz) || 1; T.dx /= n; T.dz /= n; } if (want.ride! > 0.05 || want.inside! > 0.5 || !T.seen) { T.x = x + T.dx * 9; T.y = y - 1.7; T.z = z + T.dz * 9; } }
+    me.x = x; me.y = y; me.z = z; me.sin = Math.sin(yaw); me.cos = Math.cos(yaw); tick();
+  },
+  play(name: string, pos?: Vector3 | P3, volume = 1): void {
+    if (!ctx || !bank) return; const t = ctx.currentTime;
+    if (name === 'rail_joint') { joint(volume); return; }
+    const say = name in bank.voice ? name : `${name}@0` in bank.voice ? `${name}@${Math.random() < 0.5 && `${name}@1` in bank.voice ? 1 : 0}` : '';
+    if (say) { speak(say, pos ? { x: pos.x, y: pos.y, z: pos.z } : null); return; }
+    if (DOORS.has(name)) opened = t + 1.5;
+    if (STEPS.has(name) && !pos) { const gap = t - stepAt; stepAt = t; tired = gap < 0.42 ? Math.min(1, tired + 0.09) : tired; }
+    const p = pos ? { x: pos.x, y: pos.y, z: pos.z } : null, near = p && (now_.inside! > 0.5 || now_.cab! > 0.5) && Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) < 7;
+    const ls = NAMES[name]; if (!ls) { shot(name, { pos: p, gain: volume }); return; }
+    for (const [id, g, wait = 0] of ls) shot(id, { pos: p, gain: g * volume, at: t + wait, bus: near ? 'near' : undefined });
+  },
+  /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, night, storm. */
+  scene(name: string | Record<string, number>, amount = 1): void {
+    if (typeof name === 'string') { want[name] = amount; now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
+  },
+  /** Необязательное: где паровоз и как он идёт. С ним выхлоп и топка стоят на своём месте. pos — середина паровоза, yaw — куда едет, доли 0…1. */
+  train(pos: P3, yaw: number, s?: Partial<TrainSound>): void {
+    T.known = true; T.dx = Math.sin(yaw); T.dz = Math.cos(yaw); T.x = pos.x - T.dx; T.y = pos.y; T.z = pos.z - T.dz;
+    const v = Math.abs(s?.v ?? want.ride! * 14); if (v > 1) { let d = yaw - T.lastYaw; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; T.curve += (clamp(Math.abs(d) * 60 / v, 0, 0.05) - T.curve) * 0.06; } T.lastYaw = yaw;
+    if (s?.fire !== undefined) T.fire = s.fire; if (s?.throttle !== undefined) T.throttle = s.throttle; if (s?.brake !== undefined) T.brake = s.brake;
+  },
+  loop(id: string, pos?: P3, k = 1, bus: Bus = pos ? 'world' : 'near'): LoopHandle {
+    const l = new Loop(id, bus); if (pos) l.move(pos.x, pos.y, pos.z); l.gain(k); extra.push(l);
+    return { move: (x, y, z) => { l.move(x, y, z); }, gain: (g) => { l.gain(g); }, rate: (r) => { l.rate(r); }, stop: () => { l.end(); } };
+  },
+  load, preload,
+  /** Банк, все группы и реплики главы скачаны; на съёмке ещё и раскодированы. */
+  async ready(chapter = 1): Promise<void> { if (all) await all; else await load(['core', 'train', 'bed', 'more']); await preload(chapter); },
+  volume(sound: number, music: number): void { vol.sound = sound; vol.music = music; if (!G || !ctx) return; const t = ctx.currentTime; G.sfx.gain.setTargetAtTime(sound * sound, t, 0.05); G.say.gain.setTargetAtTime(sound, t, 0.05); G.music.gain.setTargetAtTime(music * music, t, 0.05); },
+  pause(on: boolean): void { if (on) void ctx?.suspend().catch(() => undefined); else wake(); },
+  /** Для песочницы. */
+  stats(): { state: string; shots: number; loops: string[]; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
+    const t = ctx?.currentTime ?? 0; let n = 0, pcm = 0; for (const p of Object.values(pools)) for (const v of p) if (v.end > t) n++; for (const f of files.values()) pcm += f.buf.length * 4 / 1e6;
+    return { state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
+  },
+};
+if (typeof window !== 'undefined') void load(['core']);

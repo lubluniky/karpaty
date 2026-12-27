@@ -8,6 +8,7 @@ import { cellAt, heightAt, nearestS, parseWorld, railAt, railLength, type WorldD
 import { createBiome, readBiome, type Biome, type Place } from './biome/index.ts';
 import { createFlora } from './flora/index.ts';
 import { createLitter } from './litter.ts';
+import { createPlaces } from './places/index.ts';
 import { createSky } from './sky/index.ts';
 import { createTerrain } from './terrain.ts';
 import { createTrack } from './track/index.ts';
@@ -25,7 +26,7 @@ export async function loadWorld(chapter: number): Promise<World> { const [d, b] 
 export function buildWorld(d: WorldData, b: Biome | null = null): World {
   const height = (x: number, z: number) => heightAt(d, x, z), water = (x: number, z: number) => cellAt(d, d.depth, x, z) / 20;
   const c = createCollide(d), sky = createSky(), weather = createWeather({ height, water }), air = createAir(), post = airPost(air);
-  const land = createTerrain(d), flora = createFlora(d), parts: System[] = [land, createTrack(d), flora, createLitter(d, land.canopy), sky, weather];
+  const land = createTerrain(d), flora = createFlora(d), parts: System[] = [land, createTrack(d), flora, createLitter(d, land.canopy), createPlaces(d.places, '/assets/'), sky, weather];
   const biome: Place | null = b && createBiome(b, d, { sky, weather, air }); if (biome) parts.push(biome);
   let engine: Engine | null = null;
   weather.set(Weather.rain, 0.6, 0);

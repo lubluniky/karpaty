@@ -147,12 +147,12 @@ func (r *Rules) line(dt float32) {
 			mon(e).Still = true
 		}
 	}
-	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.s.Engine.Hand == false {
+	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.boarding() {
 		return
 	}
 	// One more every time nobody looks, and not more often than they could come up.
 	want := int(float32(q.N)*clamp((r.s.T-q.From)/max(1, q.Till-q.From), 0, 1)) + 1
-	if r.s.T > q.Till+90 || n >= min(want, q.N) || r.g.Tick%60 != 0 {
+	if n >= min(want, q.N) || r.g.Tick%60 != 0 {
 		return
 	}
 	if x, z := r.beside(tail-1.2-float32(n)*q.Gap, 0); r.unseen(x, z) {
@@ -174,8 +174,8 @@ func (r *Rules) beside(s, off float32) (x, z float32) {
 	return a[0] + (b[2]-a[2])*off, a[2] - (b[0]-a[0])*off
 }
 
-// wait: in the queue. The body faces the door, the head follows who goes by. When the hand
-// brake is off, the boarding begins: all the suitcases fall at once.
+// wait: in the queue. The body faces the door, the head follows who goes by. When
+// the boarding begins, all the suitcases fall at once.
 func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
 	e.State |= monStares
 	if s.lit {
@@ -186,7 +186,7 @@ func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
 		e.Target = p.ID
 	}
 	r.look(e, r.g.Pose[3].X, r.g.Pose[3].Z)
-	if !r.s.Engine.Hand || r.s.Phase != proto.PhaseStop {
+	if r.boarding() || r.s.Phase != proto.PhaseStop {
 		if m.wait -= 1.0 / game.Rate; m.wait > 0 && m.wait < 1.2 {
 			return
 		}
@@ -335,6 +335,9 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		r.vanish(e)
 		return
 	}
+	if !s.lit {
+		m.around -= dt
+	}
 	speed := d.Speed.Run * (0.9 + 0.1*float32(e.Value)/255)
 	if s.lit {
 		speed *= 0.35
@@ -344,11 +347,14 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		if m.Prey = 0; r.moving() {
 			r.gallop(e, m, d, s, dt)
 		} else {
-			r.approach(e, m, speed, dt)
+			r.approach(e, m, s, speed, dt)
 		}
 		return
 	}
 	e.Target = p.ID
+	if m.around > 0 && hero(p).Down == 0 { // behind the back, and waits till the beam turns away
+		m.ring, m.turn = true, r.facing(p.Entity)+math.Pi
+	}
 	if hero(p).Down > 0 {
 		m.Wind = 0
 		if between(e, p.Entity) < 1.1 {
@@ -363,7 +369,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		}
 		if r.free(e, m, speed, dt) {
 			anim(e, proto.AnimGallop)
-			r.g.Go(e, p.WX, p.WZ, speed, dt)
+			r.after(e, p, speed, dt)
 		}
 		return
 	}
@@ -378,7 +384,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 	if far > keep+3.5 {
 		if r.free(e, m, speed, dt) {
 			anim(e, proto.AnimGallop)
-			r.g.Go(e, p.WX, p.WZ, speed, dt)
+			r.after(e, p, speed, dt)
 		}
 		return
 	}
@@ -406,7 +412,25 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 }
 
 // lead moves a hero who does not walk by themselves.
-func (r *Rules) lead(p *game.Player, frame uint8, x, y, z float32) { r.g.Put(p, frame, x, y, z) }
+func (r *Rules) lead(p *game.Player, frame uint8, x, y, z float32) { r.g.Lead(p, frame, x, y, z) }
+
+// after runs to a hero on the ground: straight if nothing is between, or by the way the core
+// knows to where the hero was some steps ago: that way is not found anew at every step of theirs.
+func (r *Rules) after(e *game.Entity, p *game.Player, speed, dt float32) {
+	h := hero(p)
+	if between(e, p.Entity) < 12 && r.g.Clear(e, p.Entity) {
+		r.look(e, p.WX, p.WZ)
+		r.walk(e, p.WX, p.WZ, speed, dt)
+		return
+	}
+	if hyp(h.ax-p.WX, h.az-p.WZ) > 4 {
+		h.ax, h.az = p.WX, p.WZ
+	}
+	if hyp(h.ax-e.WX, h.az-e.WZ) < 1 { // it stands where the hero was, and they are behind something
+		h.ax, h.az = p.WX, p.WZ
+	}
+	r.g.Go(e, h.ax, h.az, speed, dt)
+}
 
 // guarded: somebody on their feet is with the fallen, or raises them already.
 func (r *Rules) guarded(p *game.Player) bool {

@@ -1,0 +1,86 @@
+{
+ "id": "faceless",
+ "tris": [
+  7023,
+  2493,
+  836
+ ],
+ "clips": {
+  "idle": {
+   "dur": 8.0,
+   "loop": true
+  },
+  "stare": {
+   "dur": 12.0,
+   "loop": true
+  },
+  "walk": {
+   "dur": 0.833,
+   "loop": true,
+   "pace": 1.4,
+   "step": [
+    0.02,
+    0.44
+   ]
+  },
+  "gallop": {
+   "dur": 0.417,
+   "loop": true,
+   "pace": 6.5,
+   "step": [
+    0.0,
+    0.11,
+    0.21,
+    0.28
+   ]
+  },
+  "crawl": {
+   "dur": 0.8,
+   "loop": true,
+   "pace": 1.2
+  },
+  "climb": {
+   "dur": 0.617,
+   "loop": true,
+   "pace": 1.6,
+   "wall": 0.34
+  },
+  "hang": {
+   "dur": 7.0,
+   "loop": true,
+   "wall": 0.3,
+   "face": 1.6
+  },
+  "bang": {
+   "dur": 1.0,
+   "loop": true,
+   "wall": 0.3,
+   "face": 1.6,
+   "hit": 0.4
+  },
+  "peek": {
+   "dur": 8.5,
+   "loop": true
+  },
+  "attack": {
+   "dur": 1.1,
+   "loop": false,
+   "hit": 0.5
+  },
+  "hit": {
+   "dur": 0.467,
+   "loop": false
+  },
+  "die": {
+   "dur": 1.6,
+   "loop": false,
+   "crumble": 0.6
+  }
+ },
+ "pace": {
+  "walk": 1.4,
+  "gallop": 6.5,
+  "crawl": 1.2,
+  "climb": 1.6
+ }
+}

@@ -52,7 +52,7 @@ void main(){
   if (splash > .5) {
     p.y = g.r + .03; float s = (.012 + .035 * ph); side = normalize(vec3(to.z, 0., -to.x)) * s; along = normalize(vec3(to.x, 0., to.z)) * s; a *= (1. - ph) * .3 * (g.g > 0. ? .4 : 1.);
   } else if (drip > .5) {
-    side = normalize(vec3(to.z, 0., -to.x)) * max(.003, dist * uPx * .8); along = vec3(0., .012 + .014 * fall * 9.8, 0.); a = .8 * smoothstep(.5, 1.6, dist) * smoothstep(26., 14., dist);
+    side = normalize(vec3(to.z, 0., -to.x)) * max(.003, dist * uPx * .8); along = vec3(0., .012 + .014 * fall * 9.8, 0.); a = .6 * smoothstep(.6, 2.5, dist) * smoothstep(20., 7., dist);
   } else if (uSnow < .5) {
     /* ближе метра капли нет, вблизи она тонкая и прозрачная: иначе у глаз висит белая палка */
     side = normalize(cross(uVel, to)) * max(.0014, dist * uPx * .5); along = uVel * mix(.006, .012, aR.w); a *= .4 * smoothstep(1., 4.5, dist);
