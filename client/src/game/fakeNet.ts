@@ -134,7 +134,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
     const drive = o.spot === 'driver', spot = drive ? 'cab' : o.spot ?? 'wagon', type = o.hero ?? 0; if (spot === 'wagon') self.held = 4; if (spot === 'cab') self.held = 0;
     let F = spot === 'cab' ? 1 : spot === 'wagon' ? 2 : 0, x = drive ? 0.62 : 0, z = drive ? -1.86 : spot === 'cab' ? -2.2 : 0.2, y = car(Math.max(1, F))!.floor, yaw = drive ? -0.085 : 0;
     if (!F) { toWorld(state.frames[2]!, 5.5, 0, 2, L); x = L.x; z = L.z; y = 0; yaw = state.frames[2]!.yaw + 0.5; }
-    me = spawn(Kind.player, '', F, x, y, z, 100, type); me.state = 1 | (self.slots[self.held - 1]?.item ?? 0) << 8; state.me = me.id;
+    me = spawn(Kind.player, '', F, x, y, z, 100, type); me.state = (drive ? 0 : 1) | (self.slots[self.held - 1]?.item ?? 0) << 8; state.me = me.id;
     if (o.mate !== false) { const f = F || 0; let mx = 0.25, mz = 1.9, my = 1.05; if (F === 1) { mx = -0.6; mz = -1.8; } if (!F) { toWorld(state.frames[2]!, 8, 0, 5, L); mx = L.x; mz = L.z; my = 0; } mate = spawn(Kind.player, '', f, mx, my, mz, 100, 1 - type); mate.yaw = F ? Math.PI : 0; mate.state = 1 | ITEM.indexOf(F ? 'flashlight' : 'axe') << 8; }
     for (let f = 1; f <= CARS; f++) {
       const c = car(f)!; for (const q of c.fittings) { const e = spawn(Kind.build, q.id, f, q.at[0], q.at[1], q.at[2]); e.yaw = q.yaw; if (q.id === 'lamp') e.state = 1; if (q.id === 'firebox') { e.state = 1; box = e; } }

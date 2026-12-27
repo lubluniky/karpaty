@@ -9,13 +9,13 @@ import { POINTS, goto, launch, openFrozen, serve } from './page.mjs';
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, only = flag('only')?.split(','), t0 = Date.now(), out = flag('out', 'out');
 const page = 'index.html?auto=1&fake=1&calm=1&spot=forest', wood = { page, at: { ...POINTS.torch.at, held: undefined } }, wagon = { page: 'index.html?auto=1&fake=1&calm=1&spot=wagon&speed=12', at: { ...POINTS.wagon.at, held: undefined } }, cab = { page: wagon.page, at: { ...POINTS.cab.at } };
 const ITEMS = ['axe', 'flashlight', 'ticket_left', 'ticket_right', 'wood', 'bandage', 'crowbar', 'saw', 'lantern', 'tin', 'flare', 'coal'];
-/** anim и t — движение и секунда от его начала; move — идём: [вперёд, бег, секунды]. */
+/** anim и t — движение и секунда от его начала; hop — лезем (climb, descend, board); move — идём: [вперёд, бег, секунды]. */
 const SHOTS = [
   ...ITEMS.map((i) => ({ name: i, where: 'wood', item: i })), { name: 'empty', where: 'wood', item: '' },
   ...[0.15, 0.27, 0.42].map((t) => ({ name: `axe-chop-${t}`, where: 'wood', item: 'axe', anim: 3, t })), ...[0.15, 0.27, 0.42].map((t) => ({ name: `axe-hit-${t}`, where: 'wood', item: 'axe', anim: 4, t })),
-  { name: 'fist-0.2', where: 'wood', item: '', anim: 4, t: 0.2 }, { name: 'fist-0.27', where: 'wood', item: '', anim: 4, t: 0.27 }, { name: 'crowbar-hit-0.27', where: 'wood', item: 'crowbar', anim: 4, t: 0.27 }, { name: 'saw-chop-0.27', where: 'wood', item: 'saw', anim: 3, t: 0.27 }, { name: 'torch-hit-0.2', where: 'wood', item: 'flashlight', anim: 4, t: 0.2 },
+  ...[0.89, 1.02, 1.16].map((t) => ({ name: `sawing-${t}`, where: 'wood', item: 'saw', keep: 27, t })), { name: 'fist-0.2', where: 'wood', item: '', anim: 4, t: 0.2 }, { name: 'fist-0.27', where: 'wood', item: '', anim: 4, t: 0.27 }, { name: 'crowbar-hit-0.27', where: 'wood', item: 'crowbar', anim: 4, t: 0.27 }, { name: 'saw-chop-0.27', where: 'wood', item: 'saw', anim: 3, t: 0.27 }, { name: 'torch-hit-0.2', where: 'wood', item: 'flashlight', anim: 4, t: 0.2 },
   ...['axe', 'flashlight'].flatMap((i) => [{ name: `${i}-walk-a`, where: 'wood', item: i, move: [1, false, 0.9] }, { name: `${i}-walk-b`, where: 'wood', item: i, move: [1, false, 1.25] }, { name: `${i}-run-a`, where: 'wood', item: i, move: [1, true, 1.1] }, { name: `${i}-run-b`, where: 'wood', item: i, move: [1, true, 1.35] }]),
-  { name: 'wagon-ticket', where: 'wagon', item: 'ticket_left' }, { name: 'wagon-flashlight', where: 'wagon', item: 'flashlight' },
+  { name: 'wagon-ticket', where: 'wagon', item: 'ticket_left' }, { name: 'wagon-flashlight', where: 'wagon', item: 'flashlight' }, ...[0.25, 0.5, 0.75, 1].map((t) => ({ name: `climb-${t}`, where: 'wagon', item: 'axe', hop: 'climb', t })), ...[0.12, 0.25, 0.4].map((t) => ({ name: `board-${t}`, where: 'wagon', item: 'axe', hop: 'board', t })), ...[0.3, 0.8].map((t) => ({ name: `descend-${t}`, where: 'wagon', item: 'axe', hop: 'descend', t })),
   { name: 'cab-empty', where: 'cab', item: '' }, { name: 'cab-throttle-0.2', where: 'cab', item: '', use: 'throttle', t: 0.2 }, { name: 'cab-brake-0.2', where: 'cab', item: '', use: 'brake', t: 0.2 }, { name: 'cab-whistle-0.2', where: 'cab', item: '', use: 'whistle', t: 0.2 }, { name: 'cab-throttle-0.4', where: 'cab', item: '', use: 'throttle', t: 0.4 }, { name: 'cab-stoke-0.25', where: 'cab', item: 'wood', anim: 26, t: 0.25 },
 ].filter((s) => !only || only.some((o) => s.name === o || s.name.startsWith(`${o}-`)));
 const PLACE = { wood, wagon, cab }, SIZES = flag('size') ? [flag('size')] : ['1194x834', '912x420'], bad = [];
@@ -31,7 +31,9 @@ const pose = (p, s) => p.evaluate(([s]) => {
   const a = globalThis.karpaty, g = a.game, st = a.net.state, step = globalThis.karpatyStep, me = st.entities.get(st.me), id = s.item ? st.items.indexOf(s.item) : 0; document.getElementById('ui').style.visibility = '';
   if (s.item && id < 0) return { none: true };
   me.state = (me.state & 254) | 1 | id << 8; g.hero.play(0, 0); step(50); const T = Math.max(1, Math.round((s.t ?? 0) * 60));
+  if (s.keep) for (let i = 0; i < T; i++) { g.hero.keep(s.keep, 0.2); step(1); }
   if (s.anim) { g.hero.play(s.anim, 0.62, 0.7); step(T); }
+  if (s.hop) { const h = g.hero; for (const k of ['x', 'y', 'z']) h.from[k] = h.goal[k] = h[k]; h.goal.y += s.hop === 'descend' ? -1.9 : s.hop === 'climb' ? 1.9 : 0.9; Object.assign(h, { hop: 0, hopKind: s.hop, hopTime: s.hop === 'board' ? 0.52 : 1.15, goalRoof: false, was: h.frame }); h.beat++; step(T); }
   if (s.use) { const f = [...st.entities.values()].find((e) => e.typeName === s.use && e.frame === g.hero.frame), h = g.hero, dx = f.x - h.x, dz = f.z - h.z; h.yaw = Math.atan2(dx, dz); h.pitch = Math.atan2(f.y - h.y - 1.62, Math.hypot(dx, dz)); step(40); s.deed = g.reach.deed; h.play(27, 0.35, 0.8); step(T); }
   if (s.move) { const it = g.q.input, up = it.update, h = g.hero, x = h.x, z = h.z; it.update = (dt) => { up.call(it, dt); it.intents.moveY = s.move[0]; it.intents.sprint = s.move[1]; }; step(Math.round(s.move[2] * 60)); it.update = up; const seen = h.speed; s.back = [x, z]; s.speed = +seen.toFixed(1); }
   // Сгиб: кисть (сустав → основание среднего пальца) против предплечья. Кость среднего чуть в стороне от оси, поэтому ±3°.

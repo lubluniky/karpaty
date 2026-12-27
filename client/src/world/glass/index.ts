@@ -56,7 +56,7 @@ export interface Glass extends System {
   breathe(at: Vector3, radius?: number, power?: number): boolean;
   /** Снять салон для отражения. Дорого, на загрузке и когда внутри что-то переставили. Звать после engine.start(): непрогретый шейдер в первый раз может не нарисоваться, и вещь пропадёт из отражения. inside считается от этого света. */
   shoot(renderer: WebGLRenderer, scene: Scene, at?: Vector3): void;
-  /** Точный снимок отражения того окна, на которое смотрим. Ещё один рендер сцены, поэтому по вызову. Нужен mirror: true. null — выключить. */
+  /** Точный снимок отражения того окна, на которое смотрим. Ещё один рендер сцены, поэтому по вызову. Нужен mirror: true. null — выключить и отдать память. */
   mirror(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera | null, id?: string, width?: number): void;
   setQuality(q: Quality): void;
 }
@@ -107,7 +107,7 @@ export function frontGlass(unit: Object3D, min: Vector3, max: Vector3, quality?:
   const mid = (min.z + max.z) / 2, panes = found.flatMap((m, i) => panesFrom(m, unit, `front${i}_`)).map((p): Pane => { const s = Math.sign(p.z - mid); return { ...p, z: p.z + s * 0.004, out: [0, 0, s] }; }); // внутрь толщины стены: проём скруглён, лишние углы прячет она
   const wall = panes[0]!.z, lo = min.clone(), hi = max.clone(); if (wall > mid) hi.z = wall; else lo.z = wall;
   const g = createGlass({ panes, min: lo, max: hi, quality, clear: true }); for (const m of found) m.visible = false;
-  g.dirt = 0.3; g.steam = 0.14; g.mirrored = 0.55; unit.add(g.root); return { g, panes };
+  g.dirt = 0.3; g.steam = 0.06; g.mirrored = 0.55; unit.add(g.root); return { g, panes };
 }
 
 const T = 128, SIDE = 4, N = T * SIDE, TICK = 0.25;
@@ -210,7 +210,7 @@ export function createGlass(o: GlassOptions): Glass {
       renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; root.visible = true; u.uEnv.value = cube.texture;
     },
     mirror(renderer, scene, camera, id, width = 640) {
-      const i = id === undefined ? 0 : panes.findIndex((p) => p.id === id); if (!camera || i < 0) { u.uSnapOn.value = 0; return; }
+      const i = id === undefined ? 0 : panes.findIndex((p) => p.id === id); if (!camera || i < 0) { u.uSnapOn.value = 0; u.uSnap.value = null; snap?.dispose(); snap = null; return; }
       if (mat.defines.MIRROR === undefined) throw new Error('createGlass({ mirror: true })');
       const h = Math.round(width / camera.aspect); if (snap && (snap.width !== width || snap.height !== h)) { snap.dispose(); snap = null; }
       snap ??= new WebGLRenderTarget(width, h, { ...colour(renderer), depthBuffer: false }); eye ??= new PerspectiveCamera();

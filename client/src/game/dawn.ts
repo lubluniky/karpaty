@@ -44,7 +44,7 @@ export class Dawn {
     if (this.now >= 0 && this.shown < 0) this.sky?.setDawn(YAW); // в других главах сторону зари задаёт файл места
     this.shown = this.now; const e = this.engine, k = this.now / 100; this.sky?.rise(this.now < 0 ? null : k);
     if (this.now < 0) { e.night = 1; this.roll.dryness(0, false); return; }
-    e.night = 1 - 0.95 * ss(0, 0.9, k); setMood(e, 'terminus', 1); setMood(e, 'dawn', k);
+    e.night = 1 - 0.95 * ss(0, 0.9, k); setMood(e, 'terminus', 1); setMood(e, 'dawn', k); if (this.air) e.mood.beams = 0; // луч рисует воздух, второй раз не нужен
     this.roll.dryness(ss(0.05, 0.5, k), jump);
     for (const s of this.roll.saloons.values()) s.daylight(ss(0.1, 0.75, k));
   }

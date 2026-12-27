@@ -1,6 +1,7 @@
 /** Глава 4, «Перевал»: из тоннеля к стрелке, будка, виадук с подъёмом, спуск к диспетчерской. s — метры пути, d — вбок (+ это +x, слева по ходу). */
 import type { Builder, Design } from './build.ts';
 import { fbm, mix, noise, smooth } from './lib.ts';
+import { through } from '../../client/src/world/track/siding.ts';
 
 const band = (a: number, b: number, soft: number, s: number) => smooth(a - soft, a + soft, s) * (1 - smooth(b - soft, b + soft, s));
 /** Стрелка, тупик за ней, будка, мост: те же метры стоят в data/chapters/ch4.json. */
@@ -23,6 +24,8 @@ export const ch4: Design = {
   },
   bank: (s) => mix(0.9, 4, Math.max(1 - smooth(140, 170, s), band(SPAN[0], SPAN[1], 20, s))),
   creeks: [], ponds: [],
+  // Тупик у стрелки: те же точки, что stub1, stub2 и buffer ниже; рельсы по ним кладёт client/src/world/track.
+  sidings: [{ s: AT, side: 1, len: 46, way: through([[0, 0], [14, 1.2], [28, 4.6], [46, 10.5, 0.331]]) }],
   bridges: [], // виадук — spans в data/biomes/ch4.json
   paths: [
     [[756, -4.8], [775, -5.4], [792, -5], [804, -4.6]],                      // от поезда к рычагу

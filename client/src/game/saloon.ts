@@ -10,6 +10,7 @@ import type { Glass, Pane } from '../world/glass/index.ts';
 import type { Art, MonsterView, PropView } from './art.ts';
 import { gather, type Whole } from './gather.ts';
 import { ease } from './math.ts';
+import { Third } from './third.ts';
 import type { FrameDef } from './train.ts';
 
 /** Столик у окна r2 в модели вагона. */
@@ -24,9 +25,11 @@ export class Saloon {
   private lit = false; private level = 1;
   private ghost: MonsterView | null = null; private readonly pale: Light = { kind: 'point', pos: new Vector3(), color: 0x9fc4ff, intensity: 0, range: 2.4 };
   private quality: Quality; private pane: Pane | null = null; private t = 0; private long = 0; private breath = 0;
+  /** Отражение того, кого нет. quiet — сколько секунд за окном никого не было: две страшилки подряд не показываем. */ private readonly ghostly: Third; private quiet = 999;
 
   constructor(private readonly engine: Engine, private readonly art: Art, frame: number, private readonly def: FrameDef, private readonly group: Object3D, private readonly unit: Object3D, private readonly room: Room, private readonly glass: Glass, private readonly panes: Pane[]) {
     this.quality = engine.quality; this.glow = engine.glow(def.id); this.blink = engine.glow(`blink${frame}`); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 3; glass.veil = 0.8;
+    this.ghostly = new Third({ on: frame === 2, engine, art, group, glass, panes, floor: def.floor, z: [room.min.z, room.max.z], benches: def.fittings.filter((x) => x.id === 'bench').map((x) => [x.at[0], x.at[2]] as const), alone: (f, keep) => this.alone(f, keep) });
     room.sky.set('#9a7450'); room.ground.set('#6a4a30'); room.power = 0.55;
     const clock = def.fittings.find((x) => x.id === 'clock'); if (!clock) return;
     for (const k of ['saloon-bags', 'saloon-things', 'saloon-print']) this.put(k, [0, 0, 0], 0); // багаж, вещи, таблички: уже в координатах вагона
@@ -44,16 +47,18 @@ export class Saloon {
 
   /** Кто-то стоит за окном: лампа мигает, гаснет, и он виден. Зажглась — за окном пусто, на стекле тает дыхание. sec — вся сцена. */
   figure(window: string, sec: number): boolean {
-    const w = this.panes.find((x) => x.id === window); if (!w || this.pane) return false;
+    const w = this.panes.find((x) => x.id === window); if (!w || this.pane || this.ghostly.busy) return false;
     this.pane = w; this.t = 0; this.long = Math.max(1.5, sec); this.breath = 0; return true;
   }
+  /** Он может отразиться в окне, когда игрок сядет у него один: миг выбирает сам. wait — сколько секунд ждать, free — рядом никого. */
+  third(window: string, sec: number, wait: number, free: () => boolean): boolean { return this.ghostly.arm(window, sec, wait, free); }
   /** Окно заколотили, игрок вышел: видения больше нет. */
-  calm(window?: string): void { if (this.pane && (!window || this.pane.id === window)) this.t = Math.max(this.t, this.long); }
+  calm(window?: string): void { this.ghostly.calm(window); if (this.pane && (!window || this.pane.id === window)) this.t = Math.max(this.t, this.long); }
 
   update(dt: number): void {
     if (!this.lit) this.collect();
     if (this.quality !== this.engine.quality) this.glass.setQuality(this.quality = this.engine.quality);
-    let dip = 1;
+    this.quiet = this.pane ? 0 : this.quiet + dt; let dip = this.ghostly.update(dt, this.quiet > 120 && this.power[0]! + this.power[1]! > 1.6);
     if (this.pane) {
       const t = this.t += dt, left = this.long - t; for (const [at, k] of BLINK) if (t >= at) dip = k;
       if (left < 0.12) dip = left < 0 ? 1 : 0.6;
@@ -62,7 +67,7 @@ export class Saloon {
       if (seen && t > 0.9 && (this.breath -= dt) < 0) { this.breath = 0.7; const w = this.pane; this.glass.breathe(this.group.localToWorld(p.set(w.x, w.y - 0.05, w.z)), 0.085, 0.9); }
       if (left < -0.5) this.pane = null;
     }
-    const goal = (this.power[0]! + this.power[1]!) / 2 * dip; this.level += (goal - this.level) * ease(dip < 1 || this.pane ? 45 : 14, dt);
+    const goal = (this.power[0]! + this.power[1]!) / 2 * dip; this.level += (goal - this.level) * ease(dip < 1 || this.pane || this.ghostly.busy ? 45 : 14, dt);
     this.glow.level = this.glass.inside = this.level; this.blink.level += (dip - this.blink.level) * ease(45, dt);
     // туман за окном рисует воздух поверх кадра, поэтому глаз в салоне приглушает и его
     const eye = this.group.worldToLocal(this.engine.camera.getWorldPosition(p)), { min, max } = this.room;
@@ -82,8 +87,8 @@ export class Saloon {
     if (on) g.update(dt, 0);
   }
 
-  /** Гость за окном собран заранее: видеокарта готовит его кожу под экраном загрузки. */
-  cast(): Object3D { return (this.ghost ??= this.guest()).root; }
+  /** Кого видеокарта готовит под экраном загрузки: гость за окном и тот, кто отразится в стекле. */
+  cast(): Object3D[] { return [(this.ghost ??= this.guest()).root, ...this.ghostly.cast()]; }
   /** Снять что-то в пустом салоне при полном свете; keep — кого из стоящих в вагоне всё-таки оставить. */
   alone(f: () => void, keep?: Object3D): void {
     const { engine: e, group, glass } = this, off: Object3D[] = [], hide = (o: Object3D): void => { if (o !== group && o !== e.world && o.visible && !(o as { isLight?: boolean }).isLight) { o.visible = false; off.push(o); } };
@@ -108,7 +113,7 @@ export class Saloon {
       glass.shoot(e.renderer, e.scene);
     });
   }
-  dispose(): void { this.engine.unlight(this.pale); this.ghost?.root.removeFromParent(); this.ghost?.dispose(); for (const q of this.whole) { q.mesh.dispose(); (q.mesh.material as MeshStandardMaterial).dispose(); } for (const v of this.things) v.dispose(); this.steam?.removeFromParent(); (this.steam?.material as ShaderMaterial | undefined)?.dispose(); this.room.env?.dispose(); }
+  dispose(): void { this.ghostly.dispose(); this.engine.unlight(this.pale); this.ghost?.root.removeFromParent(); this.ghost?.dispose(); for (const q of this.whole) { q.mesh.dispose(); (q.mesh.material as MeshStandardMaterial).dispose(); } for (const v of this.things) v.dispose(); this.steam?.removeFromParent(); (this.steam?.material as ShaderMaterial | undefined)?.dispose(); this.room.env?.dispose(); }
 }
 
 /** Пар над стаканом: одна карточка лицом к глазам. */
