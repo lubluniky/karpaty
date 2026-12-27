@@ -8,7 +8,9 @@ import soundfile as sf
 from dsp import *
 from radio import radio
 A, B = sys.argv[1], sys.argv[2]
-WHO = {q['id']: q['who'] for q in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../../data/voice.json')))['lines']}
+# строки ещё не слитой главы можно положить рядом с записями: ПАПКА/voice.json
+V = f'{A}/voice.json' if os.path.exists(f'{A}/voice.json') else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../../data/voice.json')
+WHO = {q['id']: q['who'] for q in json.load(open(V))['lines']}
 
 
 def speaker(x, r):
@@ -30,8 +32,8 @@ def one(f):
     r = rng(k)
     if w == 'vira':
         y, L = radio(x, r, .5), -19
-    elif w == 'voice':
-        y, L = hp(x, 60), -20
+    elif w in ('voice', 'controller'):  # ничего поверх: страшно от того, что чисто
+        y, L = hp(x, 60), -20 if w == 'voice' else -22
     elif w == 'speaker':
         y, L = speaker(x, r), -20
     else:
