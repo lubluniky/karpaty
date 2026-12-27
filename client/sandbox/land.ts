@@ -1,6 +1,8 @@
-/** Песочница земли от первого лица. ?ch=1 (0 — заглушка) &at=точка | s:120 | x,z &off=м вбок &yaw= &pitch= (градусы) &eye=1.62 &up= &day=1 &torch=0 &head=1 &wire=1 &weather=rain &fog=0.01. WASD и мышь. */
+/** Песочница земли от первого лица, с плёнкой и настроением главы, как в игре (&film=0 — без них). ?ch=1 (0 — заглушка) &at=точка | s:120 | x,z &off=м вбок &yaw= &pitch= (градусы) &eye=1.62 &up= &day=1 &torch=0 &head=1 &wire=1 &weather=rain &fog=0.01. WASD и мышь. */
 import { type Mesh, type MeshStandardMaterial, Vector3 } from 'three';
 import { createEngine, shared, type Light } from '../src/engine/index.ts';
+import { setMood } from '../src/engine/mood/index.ts';
+import { createPost } from '../src/engine/post/index.ts';
 import { Weather } from '../src/net/proto.gen.ts';
 import { fakeWorld, heightAt, railAt, type WorldData } from '../src/world/data.ts';
 import { buildWorld, readWorld } from '../src/world/index.ts';
@@ -15,6 +17,7 @@ const t0 = performance.now(), world = buildWorld(d), built = performance.now() -
 const torch: Light = { kind: 'spot', pos: new Vector3(-0.22, -0.2, -0.1), dir: new Vector3(0.03, -0.01, -1), parent: camera, color: 0xffedd0, intensity: num('torch', day ? 0 : 1) * 45, range: 42, angle: 0.42, soft: 0.65, key: 1 };
 const head: Light = { kind: 'spot', pos: new Vector3(0, 1, -1), dir: new Vector3(0, -0.04, -1), parent: camera, color: 0xffdca8, intensity: num('head', 0) * 700, range: 120, angle: 0.26, soft: 0.7, key: num('head', 0) ? 2 : 0 };
 engine.light(torch); engine.light(head); camera.fov = num('fov', 70); camera.near = 0.08; camera.updateProjectionMatrix();
+if (num('film', 1) && !day) { engine.post = createPost({ air: world.air }); setMood(engine, `ch${num('ch', 1) || 1}` as 'ch1', 1); }
 if (day) { const m = engine.mood; m.sky.set('#cfd8de'); m.ground.set('#6d6a5c'); m.ambient = 2.2; m.moonPower = 2; m.fogLow = m.fogAll = 0.002; shared.uFogLow.value.set('#8b979c'); shared.uFogHigh.value.set('#aab6bd'); }
 if (num('fog', -1) >= 0) engine.mood.fogLow = engine.mood.fogAll = num('fog', 0);
 world.weather.set((Weather as unknown as Record<string, Weather>)[q.get('weather') ?? 'clear'] ?? Weather.clear, 1, 0);
