@@ -1,7 +1,7 @@
 /** Экран упавшего: кто идёт, далеко ли, сколько ждать и что можно самому. Всё остальное на это время гаснет. */
 import type { Net, NetEntity } from '../net/types.ts';
 import { DOWN as RULE } from '../game/data.ts';
-import { nameOf } from './goal.ts';
+import { nameOf } from './who.ts';
 import { el, Flag, Num, Txt } from './dom.ts';
 import { t } from './i18n.ts';
 import { DOWN } from './gate.ts';

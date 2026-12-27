@@ -13,6 +13,8 @@ export interface UiHooks {
   /** В крафте выбрали постройку: окно уже закрыто, игра показывает призрак. recipe — номер рецепта из net.state.recipes. */
   onBuild(recipe: number): void;
   /** Тема из трёх нот (docs/story/README.md): когда её начать и когда убрать, решает интерфейс. */
+  /** Віра говорит словами владельца: голоса нет, нужен только шум рации. */
+  onRadio?(): void;
   onTheme?(which: 'open' | 'end' | null): void;
 }
 export interface Ui {
