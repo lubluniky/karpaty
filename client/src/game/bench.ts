@@ -11,7 +11,8 @@ const DUST = [0.3, 0.42, 0.54, 0.66, 0.78, 0.9, 1.02, 1.14], LIE = 1.6, TAKE = 0
 const TOP = 0.44, LOG = [0.11, TOP + 0.08, -0.18] as const;
 export class Bench {
   private t = -1; private next = 0; private left = 0; private seen: Seen | null = null; private readonly boards: Object3D[] = []; private readonly p = new Vector3(); private readonly d = new Vector3();
-  constructor(private readonly art: Art, private readonly roll: Rolling, private readonly saw: (at: Vector3) => void) {}
+  private readonly art: Art; private readonly roll: Rolling; private readonly saw: (at: Vector3) => void;
+  constructor(art: Art, roll: Rolling, saw: (at: Vector3) => void) { this.art = art; this.roll = roll; this.saw = saw; } // полями: файл читают и тесты в node
   /** Где пила касается полена, в мире. */
   point(v: Seen, to: Vector3, up = 0): Vector3 { to.set(v.e.x + Math.sign(v.e.x) * LOG[0], v.e.y + LOG[1] + up, v.e.z + LOG[2]); const g = this.roll.groups[v.e.frame]; return g ? g.localToWorld(to) : to; }
   start(v: Seen): void { this.t = this.next = 0; this.seen = v; this.clear(); if (!this.boards.length) for (let i = 0; i < 2; i++) this.boards.push(this.art.createProp('plank').root); }

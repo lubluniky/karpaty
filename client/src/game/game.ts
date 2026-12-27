@@ -3,7 +3,7 @@ import { nearTree } from './near.ts';
 import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
-import { Do, type Event } from '../net/proto.gen.ts';
+import { Anim, Do, type Event } from '../net/proto.gen.ts';
 import type { Net, NetEntity } from '../net/types.ts';
 import type { Settings, Ui } from '../ui/types.ts';
 import type { Air } from '../world/air/index.ts';
