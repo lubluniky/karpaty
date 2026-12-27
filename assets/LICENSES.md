@@ -115,6 +115,9 @@
 | assets/models/props/bucket.glb | [wooden_bucket_01](https://polyhaven.com/a/wooden_bucket_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
 | assets/models/props/crowbar.glb | [crowbar_01](https://polyhaven.com/a/crowbar_01), упрощено, перепечено, состарено | Alexander Otterbeck (Poly Haven) | CC0 1.0 |
 | assets/models/props/jerrycan.glb | [metal_jerrycan_green](https://polyhaven.com/a/metal_jerrycan_green), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
+| assets/models/kontroler.glb, strilochnyk.glb: тела, обувь, форма фуражки, кожа | [MakeHuman / MPFB2](https://static.makehumancommunity.org/mpfb.html) и системный набор MakeHuman, перешито, вытянуто, перепечено | MakeHuman Community | CC0 1.0 |
+| assets/models/kontroler.glb, strilochnyk.glb: сукно, перчатки, кожа сумки | [caban](https://polyhaven.com/a/caban), [rough_linen](https://polyhaven.com/a/rough_linen), [brown_leather](https://polyhaven.com/a/brown_leather), запечено в карты | Poly Haven | CC0 1.0 |
+| assets/models/strilochnyk.glb: фонарь | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, красное стекло | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
 | assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun | своя лепка, поверхности из слоёв surf-train выше | montage | своё, сканы CC0 1.0 |
 
