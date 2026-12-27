@@ -22,8 +22,9 @@ export class Actor implements MonsterView, PartnerView {
   private mixer: AnimationMixer | null = null; private readonly acts = new Map<string, AnimationAction>(); private cur: AnimationAction | null = null; private name = '';
   private want = 0; private seq = -1; private speed = 0; private skip = 0; private owed = 0; private lods: Object3D[][] = []; private lod: Lod = 0; private gone = false;
   private head: Object3D | null = null; private readonly bones = new Map<string, Object3D>(); private readonly gaze = new Vector3(); private hasGaze = false; private yaw = 0; private pitch = 0; private tilt = 0;
+  private eyes: { l?: Object3D; r?: Object3D; ll?: Object3D; lr?: Object3D; shut: number } = { shut: 0 }; private blink = 2; private dart = 0; private ex = 0; private ey = 0;
   private readonly dissolve = { value: 0 }; private pace: Moving = PACE; private held: Object3D | null = null; private readonly mine: MeshStandardMaterial[] = [];
-  constructor(id: string, private readonly items?: (id: string) => Object3D) { void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
+  constructor(id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>) { void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
 
   private dress(m: Model): void {
     const o = clone(m.root) as Group; this.pace = { ...PACE, ...(m.info.pace as Moving | undefined) }; const seen = new Map<MeshStandardMaterial, MeshStandardMaterial>();
@@ -31,11 +32,12 @@ export class Actor implements MonsterView, PartnerView {
       if ((n as { isBone?: boolean }).isBone || /^socket/.test(n.name)) this.bones.set(n.name, n);
       const s = n as SkinnedMesh; if (!(n as Mesh).isMesh) return;
       const k = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; (this.lods[Number(k ?? 0)] ??= []).push(n); if (k) n.visible = k === '0';
-      s.frustumCulled = true; const src = s.material as MeshStandardMaterial; let c = seen.get(src); if (!c) { seen.set(src, c = dissolving(src, this.dissolve)); this.mine.push(c); } s.material = c;
+      s.frustumCulled = true; const src = s.material as MeshStandardMaterial; let c = seen.get(src); if (!c) { seen.set(src, c = src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve)); const t = this.tint?.[src.name]; if (t !== undefined) c.color.set(t); this.mine.push(c); } s.material = c;
     });
-    // Поза уходит далеко от покоя (прыжок, стена), поэтому коробка с запасом.
-    o.traverse((n) => { const s = n as SkinnedMesh; if (s.isSkinnedMesh) { s.computeBoundingSphere(); if (s.boundingSphere) s.boundingSphere.radius *= 1.5; } });
-    this.head = this.bones.get('head') ?? null; this.mixer = new AnimationMixer(o);
+    // Поза уходит далеко от покоя (прыжок, стена), поэтому коробка с запасом. Кости должны стоять на местах, иначе шар уедет и живой пропадёт из кадра.
+    o.updateMatrixWorld(true); o.traverse((n) => { const s = n as SkinnedMesh; if (s.isSkinnedMesh) { s.computeBoundingSphere(); if (s.boundingSphere) s.boundingSphere.radius *= 1.5; } });
+    const b = this.bones, f = m.info.face as { blink?: number } | undefined; this.eyes = { l: b.get('eye_l'), r: b.get('eye_r'), ll: b.get('lid_l'), lr: b.get('lid_r'), shut: f?.blink ?? 0 };
+    this.head = b.get('head') ?? null; this.mixer = new AnimationMixer(o);
     for (const c of m.clips) this.acts.set(c.name, this.mixer.clipAction(c));
     this.root.add(o); this.ready = true; const w = this.want; this.want = -1; this.setState(w, this.speed); if (this.held) this.hang(this.held);
   }
@@ -51,12 +53,18 @@ export class Actor implements MonsterView, PartnerView {
     // Вдали хватает 20 и 12 кадров движения в секунду.
     this.owed += dt; if (this.skip-- > 0) return; this.skip = lod === 0 ? 0 : lod === 1 ? 2 : 4; const d = this.owed; this.owed = 0;
     const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
-    this.mixer.update(d); this.turn(d);
+    this.mixer.update(d); this.turn(d); if (lod === 0 && this.eyes.l) this.face(d);
   }
   private turn(dt: number): void {
     const h = this.head; if (!h || (!this.hasGaze && Math.abs(this.yaw) + Math.abs(this.pitch - this.tilt) < 1e-3 && this.tilt === 0)) return; let y = 0, p = this.tilt;
     if (this.hasGaze) { v.copy(this.gaze); v.y -= 1.6; y = Math.max(-1.35, Math.min(1.35, Math.atan2(v.x, v.z))); p = Math.max(-0.7, Math.min(0.7, Math.atan2(v.y, Math.hypot(v.x, v.z)))); }
     const k = 1 - Math.exp(-dt * 3.2); this.yaw += (y - this.yaw) * k; this.pitch += (p - this.pitch) * k; h.quaternion.premultiply(q.setFromAxisAngle(UP, this.yaw)); h.quaternion.multiply(q.setFromAxisAngle(RIGHT, -this.pitch));
+  }
+  /** Живые глаза: мелкие скачки взгляда и моргание раз в 2–6 секунд. */
+  private face(dt: number): void {
+    const e = this.eyes; if ((this.dart -= dt) < 0) { this.dart = 0.4 + Math.random() * 2.2; this.ex = (Math.random() - 0.5) * 0.12; this.ey = (Math.random() - 0.5) * 0.24; }
+    for (const o of [e.l, e.r]) if (o) o.quaternion.multiply(q.setFromAxisAngle(UP, this.ey)).multiply(q.setFromAxisAngle(RIGHT, this.ex));
+    if ((this.blink -= dt) < -0.16) this.blink = 2 + Math.random() * 4; const k = this.blink < 0 ? Math.sin(-this.blink / 0.16 * Math.PI) * e.shut : 0; if (k) for (const o of [e.ll, e.lr]) if (o) o.quaternion.multiply(q.setFromAxisAngle(RIGHT, k));
   }
   look(at: Vector3 | number | null): void { if (typeof at === 'number') { this.tilt = at * 0.7; return; } this.hasGaze = at !== null; if (at) this.gaze.copy(at); }
   setDissolve(k: number): void { this.dissolve.value = k; this.root.visible = k < 0.999; }

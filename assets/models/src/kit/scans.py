@@ -13,7 +13,7 @@ L = {
  "planks":  dict(src="ph:weathered_planks", m=1.6, grain="v", tone=(.72, .7, (1, .98, .95)), rough=(1., 0), metal=0),
  "siding":  dict(src="ph:wood_peeling_paint_weathered", m=1.6, grain="u", tone=(.7, .8, (1, 1, 1)), rough=(1., 0), metal=0),
  "leather": dict(src="ph:brown_leather", m=.8, grain="", tone=(.62, .9, (1., .86, .78)), rough=(.85, 0), metal=0),
- "boiler":  dict(src="acg:Metal046B", m=1.0, grain="", tone=(.20, .3, (1, .97, .93)), rough=(1., .12), metal=.6),
+ "boiler":  dict(src="acg:Metal046B", m=1.0, grain="", tone=(.36, .35, (1, .97, .93)), rough=(.9, .16), metal=.3),      # закопчённая краска по железу: с metal=1 ночью просто чёрная дыра
  "paint": dict(src="ph:green_metal_rust", m=1.6, grain="", tone=(1.9, .22, (1, 1, 1)), rough=(1., 0), metal=.05),
  "rust": dict(src="ph:rust_coarse_01", m=1.0, grain="", tone=(.62, .8, (1, .96, .92)), rough=(1., .05), metal=.15),
  "iron": dict(src="acg:Metal021", m=.9, grain="", tone=(.55, .55, (1, .97, .93)), rough=(1., .05), metal=.8),
@@ -78,7 +78,7 @@ def _nrm_png(d, dst, sz):
     if sz != nm.width: nm, r, m = nm.resize((sz, sz), Image.LANCZOS), r.resize((sz, sz), Image.LANCZOS), m.resize((sz, sz), Image.LANCZOS)
     nm = np.asarray(nm, np.uint8); Image.fromarray(np.dstack([nm[..., 0], nm[..., 1], np.asarray(r, np.uint8), np.asarray(m, np.uint8)])).save(dst)
 def arrays(s, out="assets/textures", nrm=512, rdo=2, split=False):
-    ns = SETS[s]; getall(ns); t = TMP + "/arr"; os.makedirs(t, exist_ok=True); os.makedirs(out, exist_ok=True); K, env = ktx(); th = os.environ.get("KTX_THREADS", "8")
+    ns = SETS[s]; getall(ns); t = TMP + "/arr"; os.makedirs(t, exist_ok=True); os.makedirs(out, exist_ok=True); K, env = ktx(); th = os.environ.get("KTX_THREADS", str(max(4, len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else 8)))
     A, Alo, B = [], [], []; hi, lo, mp = [], [], []
     for n in ns:
         d = get(n); c = Image.open(d + "/color.jpg").convert("RGB")

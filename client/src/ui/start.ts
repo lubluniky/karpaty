@@ -1,0 +1,55 @@
+/** Стартовый экран: окно ночного вагона и половина билета. Выбор куртки меняет половину: левая горчичная, правая синяя. */
+import { el, svg } from './dom.ts';
+import { getLang, onLang, setLang, t, type Lang } from './i18n.ts';
+import { cleanName, half, jacket, NAME_MAX, punch } from './ticket.ts';
+import { icon } from './icons.ts';
+
+export interface Start { root: HTMLElement; show(v: boolean): void; dispose(): void }
+export function createStart(parent: Element, go: (name: string, hero: number) => void, settings: () => void, setLangUser: (l: Lang) => void): Start {
+  const root = el('section', 'start', parent); root.dataset.ui = '';
+  const pic = el('div', 'start-bg', root); pic.setAttribute('role', 'img');
+  const h1 = el('h1', 'sr', root);
+  const col = el('form', 'start-col', root);
+  const tk = half(col), b = tk.body;
+
+  const head = el('div', 'tk-head', b), kind = el('b', '', head), no = el('span', '', head);
+  const line = el('div', 'tk-line', b);
+  const to = el('div', 'tk-to', b), toL = el('small', '', to), dest = el('div', 'tk-dest', to), destT = el('span', '', dest);
+  const facts = el('dl', 'tk-facts', b);
+  const fact = (v: string) => { const d = el('div', '', facts); const k = el('dt', '', d); el('dd', '', d, v); return k; };
+  const fDep = fact('03:33'), fCar = fact('2'), fSeat = fact('');
+  const seat = fSeat.nextElementSibling!;
+
+  const nm = el('label', 'tk-name', b), nmL = el('small', '', nm), nmBox = el('div', 'tk-punch', nm), cv = el('canvas', '', nmBox), hint = el('em', '', nmBox);
+  const inp = el('input', '', nmBox); inp.maxLength = NAME_MAX + 4; inp.autocomplete = 'off'; inp.spellcheck = false; inp.enterKeyHint = 'done'; inp.setAttribute('autocapitalize', 'characters'); inp.setAttribute('autocorrect', 'off');
+
+  const jk = el('fieldset', 'tk-jackets', b); const picks = ([0, 1] as const).map((k) => {
+    const l = el('label', '', jk), r = el('input', '', l); r.type = 'radio'; r.name = 'jacket'; r.value = String(k); l.append(jacket(k));
+    l.append(svg('<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M52 5C24 4 6 22 5 49c-1 28 19 46 46 46 26 0 44-19 44-45C95 24 78 7 47 8" /></svg>', 'ring'));
+    return { r, s: el('span', '', l) };
+  });
+
+  const btn = el('button', 'go', col); btn.type = 'submit'; const btnT = el('span', '', btn);
+  const set = el('button', 'corner', root); set.type = 'button'; set.append(icon('gear')); set.onclick = settings;
+  const lg = el('div', 'langs', root); const lb = (['uk', 'ru'] as const).map((l) => { const x = el('button', '', lg, l === 'uk' ? 'УКР' : 'РУС'); x.type = 'button'; x.onclick = () => { setLang(l); setLangUser(l); }; return [l, x] as const; });
+
+  let hero = 0; const mem = (() => { try { return JSON.parse(localStorage.getItem('kin.me') ?? '{}') as { name?: string; hero?: number }; } catch { return {}; } })();
+  inp.value = cleanName(mem.name ?? '').toUpperCase(); hero = mem.hero === 1 ? 1 : 0;
+  const draw = () => { punch(cv, inp.value, document.activeElement === inp); hint.hidden = inp.value.length > 0; btn.disabled = !inp.value.trim(); };
+  const setHero = (k: number) => { hero = k; tk.root.classList.toggle('right', k === 1); picks[k]!.r.checked = true; seat.textContent = k ? '14' : '13'; dest.dataset.half = k ? 'r' : 'l'; };
+  inp.oninput = () => { const v = cleanName(inp.value).toUpperCase(); if (v !== inp.value) inp.value = v; draw(); };
+  inp.onfocus = inp.onblur = draw;
+  picks.forEach((p, k) => (p.r.onchange = () => setHero(k)));
+  col.onsubmit = (e) => { e.preventDefault(); const name = inp.value.trim(); if (!name) { inp.focus(); return; } inp.blur(); try { localStorage.setItem('kin.me', JSON.stringify({ name, hero })); } catch { /* частный режим */ } go(name, hero); };
+
+  const words = () => {
+    h1.textContent = t('ui.title'); pic.setAttribute('aria-label', t('ui.title')); kind.textContent = t('ui.ticket.kind'); no.textContent = `${t('ui.ticket.no')} № 033313`; line.textContent = t('ui.ticket.line');
+    toL.textContent = t('ui.ticket.to'); destT.textContent = t('ui.ticket.dest'); fDep.textContent = t('ui.ticket.dep'); fCar.textContent = t('ui.ticket.car'); fSeat.textContent = t('ui.ticket.seat');
+    nmL.textContent = t('ui.ticket.pass'); hint.textContent = t('ui.ticket.name'); inp.setAttribute('aria-label', t('ui.ticket.pass')); jk.setAttribute('aria-label', t('ui.ticket.jacket'));
+    picks.forEach((p, k) => (p.s.textContent = t(`ui.jacket.${k}`))); btnT.textContent = t('ui.start.go'); set.setAttribute('aria-label', t('ui.start.settings'));
+    for (const [l, x] of lb) x.setAttribute('aria-pressed', String(l === getLang()));
+  };
+  words(); setHero(hero); const off = onLang(words);
+  const ro = new ResizeObserver(draw); ro.observe(nmBox); void document.fonts?.ready.then(draw);
+  return { root, show(v) { root.hidden = !v; if (v) draw(); }, dispose() { off(); ro.disconnect(); root.remove(); } };
+}

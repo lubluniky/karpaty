@@ -1,0 +1,51 @@
+"""Реплики для игры: fx.py ОТКУДА КУДА. vira — рация, voice — голая чистота, speaker — плёнка и рупор в лесу, passenger — шёпот у самого уха.
+Громкость у всех одна, имя файла = ключ реплики."""
+import glob, json, os, sys
+from multiprocessing import Pool
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from build import limit, loud
+import soundfile as sf
+from dsp import *
+from radio import radio
+A, B = sys.argv[1], sys.argv[2]
+WHO = {q['id']: q['who'] for q in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../../data/voice.json')))['lines']}
+
+
+def speaker(x, r):
+    """Станционный рупор: старая плёнка, узкий рот, и лес возвращает голос дважды."""
+    x = np.concatenate([np.zeros(S(.15)), x, np.zeros(S(.2))])
+    x = warp(x, r, .0035, .0005, loop=False)
+    x = tape(hp(lp(x, 3600, 3), 380, 3), 2.6, 4200)
+    x = resonate(x, [620, 1150, 2050], [.006, .005, .004], [.6, 1, .8]) * .5 + unit(x) * .6
+    x = unit(x) + .03 * noise(len(x), r, [(300, -20), (900, 0), (3000, 0), (6000, -30)])
+    return room(unit(x), 'pass', .55, tail=1.6)
+
+
+def one(f):
+    k = os.path.basename(f)[:-4]
+    w = WHO[k.split('@')[0]]
+    x, s = sf.read(f)
+    x = x if x.ndim == 1 else x.mean(1)
+    x = trim(signal.resample_poly(x, SR, s), -46, .06)
+    r = rng(k)
+    if w == 'vira':
+        y, L = radio(x, r, .5), -19
+    elif w == 'voice':
+        y, L = hp(x, 60), -20
+    elif w == 'speaker':
+        y, L = speaker(x, r), -20
+    else:
+        y, L = hp(x, 170), -25
+    # средняя громкость речи, а не пик: иначе короткие реплики кричат
+    p = y * y
+    m = np.sqrt(np.mean(np.sort(p)[len(p) // 2:]))
+    y = limit(y / m * db(L), db(-2), False)
+    sf.write(f'{B}/{k}.wav', y.astype(np.float32), SR, subtype='PCM_16')
+    return k, len(y) / SR
+
+
+if __name__ == '__main__':
+    os.makedirs(B, exist_ok=True)
+    with Pool(int(os.environ.get('JOBS', 2))) as p:
+        R = p.map(one, sorted(glob.glob(A + '/*.mp3')))
+    print(len(R), 'реплик,', round(sum(t for _, t in R)), 'с')

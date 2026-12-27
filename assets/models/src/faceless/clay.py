@@ -1,0 +1,12 @@
+"""Посмотреть тяжёлые части глиной или в цвете: python clay.py out/a.png front|side|back|face|34 [color] [вид]"""
+import sys, numpy as np, bpy
+from kit import bl; from faceless.heavy import TMP; from people.check import put
+out, view = sys.argv[1:3]; col = "color" in sys.argv; kind = "man"; bl.reset(); C = {"coat": (.13, .13, .135), "pants": (.10, .10, .105)}
+P0 = "p0" in sys.argv
+for n in ("coat", "shirt", "pants", "head", "hands", "shoes"):
+    try: z = np.load(f"{TMP}/{kind}-{n}.npz")
+    except FileNotFoundError: continue
+    v, f = z["p0" if P0 else "v"], z["f"]; me = bpy.data.meshes.new(n); w = np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1); me.vertices.add(len(v)); me.vertices.foreach_set("co", w.ravel()); me.loops.add(len(f) * 3); me.loops.foreach_set("vertex_index", f.ravel()); me.polygons.add(len(f)); me.polygons.foreach_set("loop_start", np.arange(len(f)) * 3); me.polygons.foreach_set("use_smooth", np.ones(len(f), bool)); me.update(); o = bpy.data.objects.new(n, me); bpy.context.scene.collection.objects.link(o); m = bpy.data.materials.new(n); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = (*(C.get(n, (.3,) * 3) if col else (.42, .41, .39)), 1); b.inputs["Roughness"].default_value = .75; me.materials.append(m)
+    if col and "c" in z: a = me.color_attributes.new("c", "FLOAT_COLOR", "POINT"); a.data.foreach_set("color", np.c_[z["c"], np.ones(len(v))].astype(np.float32).ravel()); x = m.node_tree.nodes.new("ShaderNodeVertexColor"); x.layer_name = "c"; m.node_tree.links.new(x.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .5
+put("floor", np.array([[-9, 0, -9], [9, 0, -9], [9, 0, 9], [-9, 0, 9]], float), [(3, 2, 1, 0)], color=(.2, .2, .2)); E = {"front": (0, 1.2, 5.2), "side": (5.2, 1.2, .3), "back": (-1.5, 1.4, -5), "34": (2.6, 1.3, 4.5), "face": (.12, 1.62, 1.15), "face34": (.75, 1.60, .95), "facel": (-.75, 1.60, .95), "bust": (.5, 1.5, 2.1)}[view]; f = view[:4] in ("face", "bust"); bl.area("sky.k", (2.2, 3.2, 2.6), (0, 1.3, 0), (1.2, 1.2), 90, (1, 1, 1)); bl.area("sky.f", (-3.5, 2, 1.5), (0, 1.1, 0), (3, 3), 45, (1, 1, 1)); bl.area("sky.r", (-1, 3, -4), (0, 1.2, 0), (2, 2), 90, (1, 1, 1)); bpy.context.scene.world.node_tree.nodes["Background"].inputs[1].default_value = .12
+bl.shot(out, E, (0, 1.60 if view != "bust" else 1.42, .04) if f else (0, .88, 0), fov=20 if f else 21, size=(620, 760) if f else (560, 1000), samples=24, view="Standard")
