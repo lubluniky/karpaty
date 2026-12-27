@@ -24,11 +24,11 @@ export interface Track extends System {
   setSignal(name: string, open: boolean): void;
 }
 
-/** До скольких метров какая подробность. Камни кончаются плавно, поэтому у них две границы. */
-const NEAR = 3, MID = 18, FAR = 160, STONES = 5, BOULDERS = 11;
+/** До скольких метров какая подробность. Камни кончаются плавно, поэтому у них две границы. Где путей два, всё ближе в PAIR раз. */
+const NEAR = 3, MID = 18, FAR = 160, STONES = 5, BOULDERS = 11, PAIR = 0.5;
 
 /** Путь: главный или боковой. Массивы по звеньям: flag — 1 без щебня, 2 без шпал, 4 сбоку другой путь, 8 тянется под него; grow — насколько тянется. */
-interface Line { A: Float64Array; n: number; from: number; id: number; flag: Uint8Array; grow: Float32Array; blade: Int8Array; by: (Thing | null)[] }
+interface Line { A: Float64Array; n: number; from: number; id: number; flag: Uint8Array; grow: Float32Array; near: Float32Array; blade: Int8Array; by: (Thing | null)[] }
 /** Перевод остряков, с. */
 const BLADE = 0.9;
 
@@ -38,7 +38,7 @@ export function createTrack(d: WorldData): Track {
   const root = new Group(), g = ground(), pose: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }; root.name = 'track';
   const lay = (rail: ArrayLike<number>, from: number, id: number): Line => {
     const n = rail.length / 3 - 1, A = new Float64Array((n + 1) * 5); for (let i = 0; i <= n; i++) { railAt(rail, i * RAIL_STEP, pose); A.set([pose.x, pose.y, pose.z, pose.yaw, pose.grade], i * 5); }
-    return { A, n, from, id, flag: new Uint8Array(n), grow: new Float32Array(n + 1), blade: new Int8Array(n), by: Array.from({ length: n }, () => null) };
+    return { A, n, from, id, flag: new Uint8Array(n), grow: new Float32Array(n + 1), near: new Float32Array(n).fill(1), blade: new Int8Array(n), by: Array.from({ length: n }, () => null) };
   };
   const main = lay(d.rail, 0, 0), lines = [main], things: Thing[] = [], lights: { l: Light; t: Thing; lamp: Lamp }[] = [], bridge = new Uint8Array(main.n), L = main.n * RAIL_STEP;
   const each = (kind: string, f: (name: string, s: number, side: number, r: number) => void) => { for (const [k, p] of Object.entries(d.points)) if (k.startsWith(kind) && p.s !== undefined) { railAt(d.rail, p.s, pose); f(k, p.s, (p.x - pose.x) * Math.cos(pose.yaw) - (p.z - pose.z) * Math.sin(pose.yaw), p.r); } };
@@ -57,7 +57,7 @@ export function createTrack(d: WorldData): Track {
     const i0 = Math.round(at / RAIL_STEP), m = Math.ceil(len / RAIL_STEP), rail = new Float32Array((m + 2) * 3); if (i0 < 1 || (i0 + m) * RAIL_STEP > L) return;
     for (let i = 0; i < m + 2; i++) { const u = (i - 1) * RAIL_STEP, o = way(u) * side; railAt(d.rail, i0 * RAIL_STEP + u, pose); rail.set([pose.x + Math.cos(pose.yaw) * o, pose.y - (u > 0 ? 0.004 : 0), pose.z - Math.sin(pose.yaw) * o], i * 3); }
     const q = lay(rail, 1, 5000 * lines.length), t = set(kind, k, i0 * RAIL_STEP + 0.3, 0, 0, -1); if (side > 0) t.yaw += Math.PI;
-    q.blade[1] = -side; main.blade[i0] = side; q.by[1] = main.by[i0] = t; lines.push(q); shine(t, STAND.x, STAND.lamp, -0.09, 0.5, 2.5);
+    q.blade[1] = -side; main.blade[i0] = side; q.by[1] = main.by[i0] = t; lines.push(q); q.near.fill(PAIR); main.near.fill(PAIR, Math.max(0, i0 - 2), i0 + m + 2); shine(t, STAND.x, STAND.lamp, -0.09, 0.5, 2.5);
     for (let i = 0; i < m; i++) {
       const o = way((i + 1) * RAIL_STEP), own = way(i * RAIL_STEP) > 1.45, a = i0 + i; if (own && way(i * RAIL_STEP) > 5) break;
       main.flag[a]! |= 4; main.grow[a] ||= 1e-3 * side; main.grow[a + 1] = 1e-3 * side;
@@ -131,10 +131,11 @@ export function createTrack(d: WorldData): Track {
         for (let i = i0; i <= i1; i++) {
           const j = i * 5; ball.center.set((A[j]! + A[j + 5]!) / 2, A[j + 1]!, (A[j + 2]! + A[j + 7]!) / 2); const x = ball.center.x - eye.x, y = ball.center.y - eye.y, z = ball.center.z - eye.z, far = Math.max(0, Math.sqrt(x * x + y * y + z * z) - 2);
           if (far > FAR || !frustum.intersectsSphere(ball)) continue;
-          put(links[far < NEAR ? 0 : far < MID ? 1 : 2]!, q, i, 0, 0, 0); if (!w && deck && bridge[i] && (bridge[i] === 1 || far < 70) && deck.n < 48) put(deck, q, i, 0, 0, 0);
-          if (far < BOULDERS && !(q.flag[i]! & 1)) for (let k = 0; k < 4; k++) {
+          const z0 = q.near[i]!, stones = STONES * z0, boulders = BOULDERS * z0;
+          put(links[far < NEAR * z0 ? 0 : far < MID * z0 ? 1 : 2]!, q, i, 0, 0, 0); if (!w && deck && bridge[i] && (bridge[i] === 1 || far < 56) && deck.n < 48) put(deck, q, i, 0, 0, 0);
+          if (far < boulders && !(q.flag[i]! & 1)) for (let k = 0; k < 4; k++) {
             const t = (k + 0.5) / 4, x = A[j]! + (A[j + 5]! - A[j]!) * t - eye.x, y = A[j + 1]! - eye.y, z = A[j + 2]! + (A[j + 7]! - A[j + 2]!) * t - eye.z, m = Math.sqrt(x * x + y * y + z * z);
-            if (m < STONES + 0.6) { if (small.n < 40) put(small, q, i, k, STONES - 2.5, STONES + 1); } else if (m < BOULDERS && large.n < 80) put(large, q, i, k, BOULDERS - 6, BOULDERS + 1);
+            if (m < stones + 0.6) { if (small.n < 40) put(small, q, i, k, stones * 0.5, stones + 1); } else if (m < boulders && large.n < 80) put(large, q, i, k, boulders * 0.5, boulders + 1);
           }
         }
       }
