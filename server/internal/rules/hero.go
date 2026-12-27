@@ -37,6 +37,7 @@ type Hero struct {
 	Off                       bool    // the flashlight is off
 	Seat                      uint16
 	was                       uint16  // what was in hand before the ticket
+	paper                     float32 // how long the ticket is in the hand after its scene
 	sat                       float64 // since when
 	Seen                      float64 // when they were here last
 	Human                     float64 // when a person was in this hero last, not the helper
@@ -109,6 +110,9 @@ func (r *Rules) Join(p *game.Player, first bool) {
 	p.Paused = false
 	if !first { // whoever opens the page again was away, even if nobody has noticed
 		r.leave(p, h)
+		if r.shown() {
+			r.pocket(p)
+		}
 	}
 	r.show(p)
 	r.showQuests()
@@ -234,6 +238,11 @@ func (r *Rules) heroes(dt float32) {
 			h.back = r.d.Down.Back // it is counted from when they see something
 		}
 		h.cool, h.dodge, h.dodging, h.grace = h.cool-dt, h.dodge-dt, h.dodging-dt, h.grace-dt
+		if !r.ticket(p.Self.Held) || !r.shown() {
+			h.paper = 0
+		} else if h.paper += dt; h.paper > reading {
+			r.pocket(p)
+		}
 		if h.making > 0 && h.cool <= 0 {
 			r.made(p, h.making)
 		}
@@ -368,6 +377,9 @@ func (r *Rules) warmAt(e *game.Entity) bool {
 	}
 	return e.Frame == 1 && hyp(e.X, e.Z+1) < 2.5 && r.s.Engine.Fire > 5 // by the firebox
 }
+
+// reading is how long the ticket stays in the hand after its scene; the page shows the paper for seven.
+const reading = 8
 
 // show copies the state of a hero to what the clients see, touching only what changed.
 func (r *Rules) show(p *game.Player) {

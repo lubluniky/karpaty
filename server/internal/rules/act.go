@@ -747,7 +747,7 @@ func (r *Rules) trunk(x, z float32, state uint8) {
 	})
 }
 
-// sawing: two at the ends of one saw are three times as fast.
+// sawing: two at the ends of one saw are almost twice as fast (saw in the chapter).
 func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 	if r.tree == nil || k.id != r.tree.ID {
 		*k = hands{}
