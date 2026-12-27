@@ -57,7 +57,7 @@ for (const [s, w] of jobs) {
   const t0 = Date.now(), c = scenes[s], no = []; let r;
   try {
     r = await new Rig(c.save ?? s).start(); if (!(await c.when(r))) if (c.when.length) no.push('сцена не началась'); const was = await woes[w](r); await sleep(900); await r.a.screenshot({ path: `${out}/${s}-${w}.jpg`, quality: 85 }); const l = await lum(r.a); if (!(l > 1)) no.push(`кадр чёрный (${l.toFixed(1)})`);
-    if (!(await c.end(r))) no.push('сцена не дошла до конца'); const a = await ears(r.a), o = await ears(r.b), more = await c.check?.(r); if (more) no.push(more);
+    if (!(await c.end(r))) no.push('сцена не дошла до конца'); if (!(await until(() => r.a.evaluate(() => !globalThis.karpaty.ui.busy).catch(() => false), 20000))) no.push('у вернувшегося экран всё ещё закрыт'); await r.a.screenshot({ path: `${out}/${s}-${w}-после.jpg`, quality: 85 }); const a = await ears(r.a), o = await ears(r.b), more = await c.check?.(r); if (more) no.push(more);
     const d2 = twice(o.heard); if (d2.length) no.push(`вторая слышала дважды: ${d2.join()}`); const d1 = twice([...a.heard]); if (d1.length) no.push(`вернувшийся слышал дважды: ${d1.join()}`);
     for (const k of c.once ?? []) { if (!times(o.heard, k)) no.push(`вторая не слышала ${k}`); if (!times([...was.heard, ...a.heard], k)) no.push(`вернувшийся не слышал ${k}`); }
     for (const [n, x] of [['вернувшийся', a], ['вторая', o]]) { const z = down(x.dawn); if (z) no.push(`${n}: рассвет откатился ${z}`); } if (r.bad.length) no.push(`ошибки: ${[...new Set(r.bad)].slice(0, 3).join(' | ')}`);
