@@ -66,14 +66,14 @@ export function createFlora(d: WorldData): Flora {
   function count(name: string): number { let n = 0; for (let t = 0; t < d.types.length; t++) if ((ALIAS[d.types[t]!] ?? d.types[t]) === name) for (let i = 0; i < N; i++) if (d.type[i] === t) n++; return n; }
 
   function build(e: Engine): void {
-    const mat = { tree: plantMaterial(lods.tree), small: plantMaterial(lods.small), far: farMaterial(lods.far) }, scene = e.scene;
+    const mat = { tree: plantMaterial(lods.tree), small: plantMaterial(lods.small), low: plantMaterial(lods.small, true), far: farMaterial(lods.far) }, scene = e.scene;
     const list = (m: Mesh3 | InstancedBufferGeometry, material: Material, cap: number, name: string) => { const l = new List(m instanceof Mesh3 ? m.geometry() as InstancedBufferGeometry : m, material, cap, name); l.mesh.receiveShadow = true; lists.push(l); scene.add(l.mesh); return l; };
     // тень рисует упрощённая форма: в обычном проходе у неё ноль экземпляров, в проходе тени — сколько надо
     const shade = (src: List, cap: number) => { const l = list(sharing(src.geo), nothing, cap, `${src.mesh.name}:тень`), m = l.mesh; m.castShadow = true; m.receiveShadow = false; m.customDepthMaterial = depth; m.onBeforeRender = () => { l.geo.instanceCount = 0; }; m.onBeforeShadow = () => { l.geo.instanceCount = l.n; }; m.onAfterRender = () => { l.geo.instanceCount = l.n; }; return l; };
-    const add = (name: string, o: { v: number; full: (v: number) => Mesh3; mid?: (v: number) => Mesh3; far?: number; slope?: number; sink?: number; shade?: boolean; extra?: number; radius: number }) => {
+    const add = (name: string, o: { v: number; full: (v: number) => Mesh3; mid?: (v: number) => Mesh3; far?: number; slope?: number; sink?: number; shade?: boolean; low?: boolean; extra?: number; radius: number }) => {
       const n = count(name) + (o.extra ?? 0); if (!n) return; const k: Kind = { full: [], mid: [], shade: [], tree: name === 'spruce', tall: !!o.mid, far: o.far ?? 0, radius: o.radius, slope: o.slope ?? 0, sink: o.sink ?? 0 };
       for (let v = 0; v < o.v; v++) {
-        const f = o.full(v), a = list(f, o.mid ? mat.tree : mat.small, Math.min(n, 96), `${name}${v}`); k.full.push(a);
+        const f = o.full(v), a = list(f, o.mid ? mat.tree : o.low ? mat.low : mat.small, Math.min(n, 96), `${name}${v}`); k.full.push(a);
         const b = o.mid ? list(o.mid(v), mat.tree, Math.min(n, 220), `${name}${v}:упр`) : a; if (o.mid) k.mid.push(b); if (o.shade !== false) k.shade.push(shade(b, Math.min(n, 120)));
         if (k.tree) { const q = f.bounds(); trees.push({ geo: f.into(new BufferGeometry()), r: q.r * 1.02, h: q.y + 0.2 }); }
       }
@@ -84,12 +84,12 @@ export function createFlora(d: WorldData): Flora {
     add('rock', { v: 4, full: P.rock, far: 46, slope: 0.7, sink: 0.12, radius: 1.8 });
     add('log', { v: 1, full: () => P.log(0), far: 46, slope: 1, radius: 3.6 });
     add('fallen', { v: 1, full: () => P.log(2), far: 60, slope: 0.5, radius: 9 });
-    add('fern', { v: 2, full: P.fern, far: 30, slope: 1, radius: 1.2, shade: false });
+    add('fern', { v: 2, full: P.fern, low: true, far: 30, slope: 1, radius: 1.2, shade: false });
     add('timber', { v: 1, full: () => P.log(1), far: 46, slope: 1, extra: 40, radius: 2.4 });
     add('stump', { v: 2, full: P.stump, far: 46, extra: 60, radius: 1 });
     add('branch', { v: 1, full: () => P.stick(), far: 30, slope: 1, radius: 1.2, shade: false });
     farList = list(quad(), mat.far, Math.min(count('spruce'), 2600), 'ели вдали'); farList.mesh.receiveShadow = false;
-    UNDER.forEach((u, i) => { lite.push('lite' in u ? list(u.lite(), plantMaterial(liteLod), u.n * RING * RING, `подлесок${i}:упр`) : null); under.push(list(u.make(), plantMaterial(underLod[i]!), u.n * RING * RING, `подлесок${i}`)); });
+    UNDER.forEach((u, i) => { lite.push('lite' in u ? list(u.lite(), plantMaterial(liteLod, true), u.n * RING * RING, `подлесок${i}:упр`) : null); under.push(list(u.make(), plantMaterial(underLod[i]!, true), u.n * RING * RING, `подлесок${i}`)); });
     for (let t = 0; t < d.types.length; t++) kindOf[t] = kinds.get(ALIAS[d.types[t]!] ?? d.types[t]!) ?? null;
     for (let i = 0; i < N; i++) {
       const k = kindOf[d.type[i]!]; if (!k) continue; const o = i * STRIDE, h = Math.imul(i + 1, 2654435761) >>> 0; let v = d.variant[i]!; if (k.tree) v = h % 17 === 0 || DEAD.has(d.types[d.type[i]!]!) ? 3 : young(d.x[i]!, d.z[i]!, v);
@@ -109,13 +109,18 @@ export function createFlora(d: WorldData): Flora {
     UNDER.forEach((u, i) => { const far = l.under * u.reach; if ('lite' in u) { underLod[i]!.set(-2, -1, FERN, FERN + 2); liteLod.set(FERN, FERN + 2, far * 0.72, far); } else underLod[i]!.set(-2, -1, far * 0.72, far); }); for (const s of slots) s.cx = 1e9; dirty = true;
   }
 
+  /** Под полом дома и под настилом трава не растёт. Близкие полы отбираем раз на клетку. */
+  const floors = d.floors.map((f) => ({ x: f.x, z: f.z, hx: f.hx + 0.3, hz: f.hz + 0.3, c: Math.cos(f.yaw), s: Math.sin(f.yaw), far: Math.hypot(f.hx + 0.3, f.hz + 0.3) + CELL * 0.71 })), close: typeof floors = [];
+  const indoors = (x: number, z: number) => { for (const f of close) { const dx = x - f.x, dz = z - f.z; if (Math.abs(dx * f.c - dz * f.s) < f.hx && Math.abs(dx * f.s + dz * f.c) < f.hz) return true; } return false; };
+
   /** Рассадка одной клетки подлеска: одно и то же место всегда выглядит одинаково. */
   function sow(s: (typeof slots)[number], cx: number, cz: number, dense: number): void {
     s.cx = cx; s.cz = cz; const r = rng(Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)), E2 = EDGE * EDGE;
+    close.length = 0; for (const f of floors) if (Math.hypot(f.x - (cx + 0.5) * CELL, f.z - (cz + 0.5) * CELL) < f.far) close.push(f);
     for (let u = 0; u < UNDER.length; u++) {
       const U = UNDER[u]!, out = s.data[u]!; let n = 0;
       for (let k = 0; k < U.n; k++) {
-        const x = (cx + r()) * CELL, z = (cz + r()) * CELL, a = r(), b = r(), c = r(), e = r(), t = tileAt(d, x, z); if (t < 0 || a > dense) continue;
+        const x = (cx + r()) * CELL, z = (cz + r()) * CELL, a = r(), b = r(), c = r(), e = r(), t = tileAt(d, x, z); if (t < 0 || a > dense || (close.length && indoors(x, z))) continue;
         const i = Math.min(TILE, Math.max(0, Math.round(x - d.tileX[t]!))), j = Math.min(TILE, Math.max(0, Math.round(z - d.tileZ[t]!))), q = (t * E2 + j * EDGE + i) * 4, sp = d.splat, w = (sp[q]! * U.w[0] + sp[q + 1]! * U.w[1] + sp[q + 2]! * U.w[2] + sp[q + 3]! * U.w[3]) / 255;
         const g = tileNoise(x * U.scale + u * 31, z * U.scale, 4096, 4096, u), p = w * smooth(U.noise - 0.14, U.noise + 0.16, g); if (b > p) continue;
         const o = n++ * STRIDE, y = heightAt(d, x, z); out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = (U.s[0] + (U.s[1] - U.s[0]) * c) * (0.7 + 0.3 * p); out[o + 4] = e * 6.283; out[o + 5] = (b * 7.3) % 1; out[o + 6] = -99; out[o + 7] = NEVER;

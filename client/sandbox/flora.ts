@@ -33,6 +33,7 @@ engine.add(createTerrain(d)); engine.add(createTrack(d));
 // небо: только дымка и лучи, настоящее делает forge-2-sky
 const dome = new Mesh(new SphereGeometry(300, 24, 16), new MeshBasicMaterial({ color: 0, side: BackSide, depthWrite: false })); dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome);
 
+if (ask.has('snow')) shared.uSnowy.value.set(num('sz0', -1e4), num('sz1', -9e3), 0, num('snow', 1));
 const flora = createFlora(d), pos = new Vector3(), at = new Vector3(), dir = new Vector3(0, 0, 1);
 let best = 0, bd = 1e9; const nearest = (x: number, z: number, type = 0, v = -1) => { bd = 1e9; for (let i = 0; i < d.count; i++) { const q = Math.hypot(d.x[i]! - x, d.z[i]! - z); if (d.type[i] === type && (v < 0 || d.variant[i]! % 3 === v) && q < bd) { bd = q; best = i; } } return best; };
 const eye = (x: number, z: number, h = 1.62) => pos.set(x, heightAt(d, x, z) + h, z);
