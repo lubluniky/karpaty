@@ -3,6 +3,7 @@ import { BackSide, Color, DepthTexture, DoubleSide, FogExp2, FrontSide, Group, H
 import { fogU, litU } from './chunks.ts';
 import { Governor } from './governor.ts';
 import { GpuClock } from './gpu.ts';
+import { density, deviceOf, LEVEL, ORDER, type Device } from './level.ts';
 import { Lighting, materials } from './light.ts';
 import { memory } from './memory.ts';
 import { plainPost } from './pass.ts';
@@ -18,13 +19,6 @@ export { fogUniforms } from './chunks.ts';
 export { drawFull, FULL_VERTEX } from './pass.ts';
 export type * from './types.ts';
 
-/** Плотность пикселей: на планшете и столе, на телефоне; ниже какой доли не опускаемся; карта теней. */
-const LEVEL = {
-  low: { pad: 1.3, phone: 1.25, floor: 0.6, shadow: 768, samples: 0 },
-  mid: { pad: 1.6, phone: 1.5, floor: 0.65, shadow: 1024, samples: 2 },
-  high: { pad: 2, phone: 1.75, floor: 0.68, shadow: 1024, samples: 2 },
-} as const;
-const ORDER: Quality[] = ['low', 'mid', 'high'];
 const MAX_DT = 0.1, CELL = 64, HANDS_FOV = 50;
 
 interface Entry { s: System; ready: boolean; gone: boolean; mute: number }
@@ -66,7 +60,7 @@ class Core implements Engine {
   private readonly canvas: HTMLCanvasElement;
   /** R11G11B10: 4 байта на точку вместо 8 при той же яркости. Шаг виден только без зерна, а оно у нас есть. */
   private readonly packed: boolean;
-  private readonly phone: boolean; private readonly pinned: number;
+  private readonly device: Device; private readonly pinned: number;
   private running = false; private raf = 0; private last = 0; private resized = true; private shapeChanged = true;
   private readonly observer: ResizeObserver; private lostTimer = 0;
   private readonly onLost?: () => void; private readonly onBack?: () => void;
@@ -82,10 +76,9 @@ class Core implements Engine {
     // На сервере рисует процессор: подстраиваться не под что, снимок нужен в полном качестве.
     const soft = /llvmpipe|swiftshader|softpipe/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''));
     const q = (ask.get('q') ?? opts.quality ?? 'auto') as Quality | 'auto', fixed = Number(ask.get('dpr') ?? 0);
-    this.phone = Math.min(screen.width, screen.height) < 500;
-    // На iPad по умолчанию mid (плотность 1,6), high остаётся за 2,0; стол, телефон и карта — high.
+        // На iPad по умолчанию mid (плотность 1,6), high выбирают сами; стол, телефон и карта — high.
     const touch = (navigator.maxTouchPoints ?? 0) > 0 || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
-    this.defaultCeil = touch && !this.phone && !soft ? 'mid' : 'high';
+    this.device = deviceOf(Math.min(screen.width, screen.height), touch); this.defaultCeil = this.device === 'pad' && !soft ? 'mid' : 'high';
     const start: Quality = ORDER.includes(q as Quality) ? (q as Quality) : this.defaultCeil;
     this._auto = !ORDER.includes(q as Quality) && !soft;
     this.level = start; this.ceil = start;
@@ -306,9 +299,9 @@ class Core implements Engine {
   private fit(): void {
     this.resized = false;
     const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight), l = LEVEL[this.level];
-    const top = this.pinned || Math.min(devicePixelRatio || 1, this.phone ? l.phone : l.pad), dpr = this.pinned || Math.max(Math.min(top, 0.75), top * this.governor.scale);
+    const top = this.pinned || Math.min(devicePixelRatio || 1, density(this.level, this.device)), dpr = this.pinned || Math.max(Math.min(top, 0.75), top * this.governor.scale);
     // Экран держим по потолку этого запуска: на ходу canvas не меняется и не мигает.
-    const c = LEVEL[this.ceil], full = this.pinned || Math.min(devicePixelRatio || 1, this.phone ? c.phone : c.pad), f = this.shape, r = this.renderer;
+    const full = this.pinned || Math.min(devicePixelRatio || 1, density(this.ceil, this.device)), f = this.shape, r = this.renderer;
     const ow = Math.round(w * full), oh = Math.round(h * full), tw = Math.max(1, Math.round(w * dpr)), th = Math.max(1, Math.round(h * dpr));
     if (f.outWidth !== ow || f.outHeight !== oh) { r.setPixelRatio(1); r.setSize(ow, oh, false); f.outWidth = ow; f.outHeight = oh; this.shapeChanged = true; }
     if (this.camera.aspect !== w / h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
