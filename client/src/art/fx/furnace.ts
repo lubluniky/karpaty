@@ -1,20 +1,24 @@
 /** Топка паровоза: раскалённый слой угля, обмуровка и пламя за шуровкой. Ничего прозрачного, кроме самих языков. */
-import { MeshBasicMaterial, Vector3, type Mesh, type Object3D } from 'three';
+import { Matrix4, MeshBasicMaterial, Vector3, type Mesh, type Object3D } from 'three';
 import type { Fx } from './system.ts';
 import type { Fire, FireLight } from './fire.ts';
 import { noise3 } from './noise.ts';
 import { dressDials } from './dials.ts';
 
-const head = 'uniform sampler3D uNoise; uniform float uTime, uHeat; varying vec3 vOP;';
-/** bed: уголь с тёмной коркой и жаром в щелях; wall: кирпич и связи, накал сильнее у огня и пляшет вместе с ним. */
+const head = /* glsl */ `uniform sampler3D uNoise; uniform float uTime, uHeat; varying vec3 vOP;
+vec2 h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }`;
+/** bed: куски угля по 6–8 см, корка тёмная с пеплом, жар светит из щелей и гуляет пятнами; wall: кирпич, накал сильнее у огня и пляшет вместе с ним. */
 const bed = /* glsl */ `
-  float a = texture(uNoise, vOP * 2.1).b, b = texture(uNoise, vOP * 5.3 + 0.4).a, c = texture(uNoise, vOP * 11.0).b;
+  vec2 p = vOP.xz * 13.0 + (texture(uNoise, vOP * 1.9).rg - 0.5) * 1.6, i = floor(p), f = p - i; float d1 = 9.0, d2 = 9.0; vec2 id = vec2(0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), r = o + h2(i + o + 40.0) - f; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; id = i + o; } else if (d < d2) d2 = d; }
+  float gap = 1.0 - smoothstep(0.03, 0.42, sqrt(d2) - sqrt(d1)), rnd = h2(id + 7.0).x, fine = texture(uNoise, vOP * 9.0).b, ash = texture(uNoise, vOP * 4.3 + 0.4).a;
   float br = texture(uNoise, vOP * 0.7 + vec3(uTime * 0.05, -uTime * 0.07, 0.0)).r, fl = texture(uNoise, vOP * 1.6 + vec3(0.0, -uTime * 0.42, uTime * 0.11)).g;
-  float g = (a * 0.55 + b * 0.55 + (c - 0.5) * 0.4) * (0.45 + 1.1 * smoothstep(0.30, 0.66, br * 0.55 + fl * 0.45)) * uHeat;
-  vec3 col = vec3(0.012, 0.007, 0.005) + vec3(1.0, 0.055, 0.004) * smoothstep(0.10, 0.46, g) * 1.5 + vec3(3.2, 0.85, 0.07) * smoothstep(0.36, 0.72, g) + vec3(3.4, 2.4, 0.9) * smoothstep(0.66, 1.05, g);`;
+  float hot = smoothstep(0.30, 0.68, br * 0.55 + fl * 0.45), g = (0.16 + 0.42 * hot + gap * (0.34 + 0.26 * hot) + (fine - 0.5) * 0.38 + (rnd - 0.6) * 0.30) * uHeat;
+  vec3 col = vec3(0.012, 0.008, 0.006) + vec3(0.09, 0.045, 0.028) * smoothstep(0.45, 0.75, ash) * (1.0 - gap) * uHeat
+    + vec3(0.95, 0.050, 0.004) * smoothstep(0.12, 0.50, g) + vec3(1.7, 0.52, 0.045) * smoothstep(0.42, 0.80, g) + vec3(1.9, 1.35, 0.42) * smoothstep(0.78, 1.15, g);`;
 const wall = /* glsl */ `
   float a = texture(uNoise, vOP * 1.7).b, b = texture(uNoise, vOP * 6.1).b, fl = texture(uNoise, vOP * 0.9 + vec3(0.0, -uTime * 0.55, 0.0)).r;
-  float h = smoothstep(2.25, 1.25, vOP.y), g = h * (0.35 + 1.1 * smoothstep(0.30, 0.70, fl)) * (0.6 + 0.8 * a) * uHeat;
+  float h = smoothstep(2.35, 1.30, vOP.y) * (0.30 + 0.60 * smoothstep(-1.00, -0.62, vOP.z)), g = h * (0.35 + 1.1 * smoothstep(0.30, 0.70, fl)) * (0.6 + 0.8 * a) * uHeat;
   vec3 col = (vec3(0.030, 0.012, 0.006) + vec3(1.0, 0.10, 0.008) * smoothstep(0.05, 0.60, g) * 1.4 + vec3(2.6, 0.85, 0.12) * smoothstep(0.50, 1.10, g)) * (0.6 + 0.8 * b);`;
 
 export interface FurnaceView {
@@ -30,19 +34,22 @@ export interface FurnaceView {
 export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
   const uni = { uNoise: { value: noise3() }, uTime: { value: 0 }, uHeat: { value: 1 } };
   const make = (code: string) => {
-    const m = new MeshBasicMaterial({ fog: false, toneMapped: false });
+    const rel = { value: new Matrix4() }, m = new MeshBasicMaterial({ fog: false, toneMapped: false });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, uni);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = (modelMatrix * vec4(position, 1.0)).xyz - modelMatrix[3].xyz;');
+      Object.assign(s.uniforms, uni, { uRel: rel });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; uniform mat4 uRel;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = (uRel * vec4(position, 1.0)).xyz;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${head}`).replace('#include <color_fragment>', `${code}\ndiffuseColor.rgb = col;`);
     };
     m.customProgramCacheKey = () => code;
-    return m;
+    return Object.assign(m, { rel: rel.value });
   };
   const bedM = make(bed), wallM = make(wall), dials = dressDials(cab), is = (o: Object3D, n: string) => o.name.startsWith(n) || !!o.parent?.name.startsWith(n);
-  cab.traverse((o) => { const q = o as Mesh; if (!q.isMesh) return; const m = is(o, 'glow.firebed') ? bedM : is(o, 'glow.furnace') ? wallM : null; if (m) { q.material = m; q.castShadow = q.receiveShadow = false; } });
+  cab.updateWorldMatrix(true, true); const inv = cab.matrixWorld.clone().invert();
+  cab.traverse((o) => { const q = o as Mesh; if (!q.isMesh) return; const m = is(o, 'glow.firebed') ? bedM : is(o, 'glow.furnace') ? wallM : null; if (m) { q.material = m; m.rel.multiplyMatrices(inv, q.matrixWorld);        // узор привязан к паровозу: на поворотах не ползёт
+    q.castShadow = q.receiveShadow = false; } });
   const fires: Fire[] = [];
-  for (const [x, z, k] of [[-0.17, -0.62, 1], [0.15, -0.55, 0.9], [0.02, -0.25, 1.15]] as const) { const f = fx.flame('furnace'); f.root.position.set(x, 1.34, z); f.root.scale.setScalar(k); cab.add(f.root); f.frame = 1; f.carrier = cab; fires.push(f); }
+  // Передние языки у самой шуровки: стоящий человек смотрит вниз и видит только край углей, а огонь нужен и там.
+  for (const [x, y, z, k] of [[-0.10, 1.38, -0.80, 0.62], [0.11, 1.37, -0.76, 0.54], [0.0, 1.34, -0.42, 1.1]] as const) { const f = fx.flame('furnace'); f.root.position.set(x, y, z); f.root.scale.setScalar(k); cab.add(f.root); f.frame = 1; f.carrier = cab; fires.push(f); }
   fx.particles.carry(1, cab, new Vector3(-1.2, 0.9, -3.45), new Vector3(1.2, 3.4, 0.25));
   const mouth = new Vector3(0, 1.64, -1.16), light: FireLight = { pos: mouth.clone(), color: 0xff7a2e, intensity: 0, range: 7 };
   let heat = 1, door = 1, flash = 0, t = 0;
@@ -61,7 +68,7 @@ export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
       for (const f of fires) { f.setLevel(heat); f.update(dt); }
       cab.localToWorld(light.pos.set(w * 0.02, 1.64 + w * 0.015, -1.16)); light.intensity = 9 * v.glow;
     },
-    dispose() { fx.particles.leave(1); for (const f of fires) f.dispose(); for (const m of [bedM, wallM, ...dials]) m.dispose(); },
+    dispose() { fx.hearth = null; fx.particles.leave(1); for (const f of fires) f.dispose(); for (const m of [bedM, wallM, ...dials]) m.dispose(); },
   };
-  return v;
+  fx.hearth = v.stoke; return v;
 }
