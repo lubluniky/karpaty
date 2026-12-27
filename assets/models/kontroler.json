@@ -1,0 +1,104 @@
+{
+ "id": "kontroler",
+ "tris": [
+  7873,
+  2774,
+  871
+ ],
+ "pace": {
+  "walk": 0.933,
+  "leave": 0.933,
+  "pass": 0.933,
+  "pass_r": 0.933
+ },
+ "stride": 1.4,
+ "height": 2.5,
+ "shade": 1,
+ "dissolve": "color.a: пиксель исчезает, когда a < uDissolve",
+ "clips": {
+  "idle": {
+   "dur": 12.0,
+   "loop": true
+  },
+  "walk": {
+   "dur": 1.5,
+   "loop": true,
+   "step": [
+    0.0,
+    0.75
+   ],
+   "grab": [
+    0.0,
+    0.375
+   ]
+  },
+  "leave": {
+   "dur": 1.5,
+   "loop": true,
+   "step": [
+    0.0,
+    0.75
+   ],
+   "grab": [
+    0.0,
+    0.375
+   ]
+  },
+  "pass": {
+   "dur": 1.5,
+   "loop": true,
+   "step": [
+    0.0,
+    0.75
+   ],
+   "grab": [
+    0.0,
+    0.375
+   ]
+  },
+  "pass_r": {
+   "dur": 1.5,
+   "loop": true,
+   "step": [
+    0.0,
+    0.75
+   ],
+   "grab": [
+    0.0,
+    0.375
+   ]
+  },
+  "door": {
+   "dur": 5.0,
+   "loop": true
+  },
+  "stare": {
+   "dur": 1.6,
+   "loop": false,
+   "turn": 0.18
+  },
+  "special": {
+   "dur": 1.4,
+   "loop": false,
+   "hit": 0.7
+  },
+  "half": {
+   "dur": 1.6,
+   "loop": false,
+   "stop": 0.62
+  },
+  "attack": {
+   "dur": 1.4,
+   "loop": false,
+   "hit": 0.4
+  },
+  "peek": {
+   "dur": 7.0,
+   "loop": false
+  },
+  "point": {
+   "dur": 6.0,
+   "loop": false
+  }
+ }
+}

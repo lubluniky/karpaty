@@ -40,13 +40,20 @@
    "chapter": 5,
    "point": "search5",
    "key": "note.ch1.search"
-   },
-   {
+  },
+  {
    "id": "booth_log",
    "chapter": 4,
    "point": "guard_book",
    "key": "note.ch4.booth",
    "title": "note.ch4.booth.title"
+  },
+  {
+   "id": "guard3",
+   "chapter": 3,
+   "point": "guard_log",
+   "key": "note.ch3.guard",
+   "title": "note.ch3.guard.title"
   }
  ],
  "looks": [
@@ -86,14 +93,6 @@
    "keys": [
     "look.stopcock"
    ]
-  },
-  {
-   "at": "window",
-   "keys": [
-    "look.window.1",
-    "look.window.2"
-   ],
-   "solo": true
   },
   {
    "at": "sign",
@@ -155,7 +154,23 @@
    "keys": [
     "look.ch5.edges"
    ]
-  }
+  },
+  {
+   "at": "guard_keys",
+   "keys": [
+    "look.ch3.keys"
+   ]
+  },
+  {
+   "at": "mirror",
+   "keys": [
+    "look.ch3.mirror"
+   ]
+  },
+   {"at": "lift_scheme", "keys": ["look.ch2.scheme"]},
+   {"at": "sink", "keys": ["look.ch2.sink"]},
+   {"at": "plate1", "keys": ["look.ch2.plate1"]},
+   {"at": "plate2", "keys": ["look.ch2.plate2"]}
  ],
  "finds": {
   "suitcase": [
@@ -178,6 +193,13 @@
    "point": "place5",
    "key": "place.ch5",
    "personal": "ch5"
-  }
+  },
+  {
+   "chapter": 3,
+   "point": "place3",
+   "key": "place.ch3",
+   "personal": "ch3"
+  },
+   {"chapter": 2, "point": "place2", "key": "place.ch2", "personal": "ch2"}
  ]
 }

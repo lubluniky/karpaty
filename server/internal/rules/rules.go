@@ -40,10 +40,11 @@ type Rules struct {
 	Mate   bool
 	helper *helper
 	alone  float32 // seconds somebody has been alone
+	ticked uint32  // the last tick the world did not stand
 
 	Log func(what string, p *game.Player) // for bots and tests
 
-	Letter func() personal.Letter // what the owner wrote; goes to the page at the end and nowhere else
+	Personal *personal.File // what the owner wrote, may be nil: see own.go
 }
 
 type spot struct {
@@ -86,7 +87,10 @@ type State struct {
 	Next    uint8
 	Air     air
 	Stats   Stats
+	Own     ownState  // no word of it, only how many were said
+	Ch3     *ch3State `json:",omitempty"`
 	Ch4     *ch4State `json:",omitempty"`
+	Ch2     *ch2State `json:",omitempty"`
 	Ch5     *ch5State `json:",omitempty"`
 }
 
@@ -191,7 +195,7 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 func (r *Rules) begin() {
 	g, b := r.g, &r.d.train.Boiler
 	old := r.s
-	r.s = State{Ease: 1, Stats: old.Stats, Halves: old.Halves, Quests: make([]questState, len(r.ch.Quests)), Used: map[string]uint8{}, Crafted: map[string]int{}, Fired: map[string]bool{}}
+	r.s = State{Ease: 1, Stats: old.Stats, Halves: old.Halves, Own: old.Own, Quests: make([]questState, len(r.ch.Quests)), Used: map[string]uint8{}, Crafted: map[string]int{}, Fired: map[string]bool{}}
 	r.s.Engine = Engine{S: r.ch.Track.Start, Fire: b.StartFire, Water: b.StartWater, Pressure: b.StartPressure, Brake: 100, Hand: true}
 	g.Train.S = r.s.Engine.S
 	for i := range r.ch.Track.Stops {
@@ -226,10 +230,13 @@ func (r *Rules) begin() {
 	for i := range r.ch.Track.Stops {
 		if s := &r.ch.Track.Stops[i]; s.Forced && r.tree == nil {
 			p := g.Map.Rail.At(s.S + 5)
+			if q, ok := g.Point("tree"); ok { // where the trunk is seen, there it is sawn
+				p[0], p[2] = q.X, q.Z
+			}
 			r.tree = g.Spawn(proto.KindProp, r.d.fallen, p[0], p[2])
 			r.tree.R, r.tree.HP, r.tree.HPMax = 0.6, 100, 100
-			q := g.Map.Rail.At(s.S + 6)
-			r.tree.Yaw = float32(math.Atan2(float64(q[0]-p[0]), float64(q[2]-p[2])))
+			a, b := g.Map.Rail.At(s.S+5), g.Map.Rail.At(s.S+6)
+			r.tree.Yaw = float32(math.Atan2(float64(b[0]-a[0]), float64(b[2]-a[2])))
 			r.trunk(p[0], p[2], 0)
 		}
 	}
@@ -330,6 +337,7 @@ func (r *Rules) log(what string, p *game.Player) {
 
 // Tick of the whole world, 20 times a second.
 func (r *Rules) Tick(dt float32) {
+	r.resume()
 	r.company(dt)
 	r.light()
 	r.heroes(dt)
