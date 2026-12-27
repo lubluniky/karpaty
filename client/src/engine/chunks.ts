@@ -226,7 +226,14 @@ if ( zLamp.r + zLamp.g + zLamp.b > 1e-4 ) {
   zSeen = mix( zSeen, 1.0, karpatyRoom( vFogWorld, 0.0 ).a );
 #endif
   reflectedLight.directSpecular += zLamp * zSeen;
-}`);
+}
+// Блик полусферы неба three считает сам, отдельно от карты отражений. Под крышей неба нет: без этого пол в тёмной комнате отсвечивает синим.
+#ifdef RE_IndirectSpecular
+  radiance *= lightMapTexel.a * min( 1.0, dot( lightMapIrradiance, vec3( 0.6 ) ) + 0.15 );
+#ifdef USE_FOG
+  radiance *= 1.0 - karpatyRoom( vFogWorld, 0.0 ).a;
+#endif
+#endif`);
 patch('lightmap_pars_fragment', 'uniform float lightMapIntensity;', 'uniform float lightMapIntensity;\nuniform vec3 uBakeLight[ 3 ];');
 patch('lights_fragment_maps', 'radiance += iblRadiance;', `#ifdef USE_LIGHTMAP
 iblRadiance *= lightMapTexel.a * min( 1.0, dot( lightMapIrradiance, vec3( 0.6 ) ) + 0.15 );
