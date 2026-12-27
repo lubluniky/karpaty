@@ -3,9 +3,10 @@ import { DoubleSide, Group, MeshStandardMaterial, NoColorSpace, type AnimationCl
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { Batch } from './batch.ts';
 import { surfaceMaterial, surfaceSet, type SurfaceSet } from './surface.ts';
 
-export interface Model { root: Group; clips: AnimationClip[]; info: ModelInfo }
+export interface Model { root: Group; clips: AnimationClip[]; info: ModelInfo; batch: Batch | null }
 export interface ModelInfo { id: string; layers?: string; scale?: number[]; mv?: Record<string, Move>; cut?: Record<string, Cut>; lights?: { name: string; pos: [number, number, number]; w: number }[]; [k: string]: unknown }
 
 /** Сетка, кружево, трава: плоскость с вырезом по альфе. Ключ — имя детали (glass.net), map — путь без .ktx2 внутри assets/models. */
@@ -41,7 +42,7 @@ const glass = new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughne
  */
 export const model = (id: string): Promise<Model | null> => once(models, id, async () => {
   const url = `${base}models/${id}`, info = await json<ModelInfo>(`${url}.json`); if (!info) return null;
-  const lm = info.scale ? texture(`models/${id}-lm.ktx2`) : null, set = info.layers || info.scale ? surfaces(info.layers ?? 'train') : null, g = await need(gltf).loadAsync(`${url}.glb`), root = g.scene;
+  const lm = info.scale ? texture(`models/${id}-lm.ktx2`) : null, set = info.layers || info.scale ? surfaces(info.layers ?? 'train') : null, g = await need(gltf).loadAsync(`${url}.glb`), root = g.scene; let batch: Batch | null = null;
   // GLTFLoader выбрасывает из имён точки; настоящие лежат рядом.
   if (!g.animations.length) root.traverse((o) => { if (typeof o.userData.name === 'string') o.name = o.userData.name; });
   if (set) {
@@ -49,8 +50,9 @@ export const model = (id: string): Promise<Model | null> => once(models, id, asy
     const surf = surfaceMaterial(await set, { lightMap: map, scale: info.scale }), glows = new Map<string, MeshStandardMaterial>(), cuts = new Map<string, MeshStandardMaterial>();
     for (const [n, c] of Object.entries(info.cut ?? {})) cuts.set(n, new MeshStandardMaterial({ name: n, map: await texture(`models/${c.map}.ktx2`), color: c.color ?? 0xffffff, roughness: c.rough ?? 0.9, alphaTest: 0.45, side: DoubleSide }));
     root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const n = named(m), k = kind(n), cut = cuts.get(n) ?? cuts.get(n.replace(/[._]\d+$/, '')); if (cut) { m.material = cut; m.castShadow = m.receiveShadow = true; return; } m.material = k === 'glass' ? glass : k === 'glow' ? bulb(glows, n) : surf; m.castShadow = k === 'surf'; m.receiveShadow = k !== 'glow'; if (k === 'glass') m.renderOrder = 3; });
+    batch = Batch.of(root, surf);
   } else root.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; });
-  return { root, clips: g.animations, info };
+  return { root, clips: g.animations, info, batch };
 });
 /** gltfpack иногда вешает сетку на безымянного потомка: имя берём с ближайшего названного родителя. */
 export function named(o: Object3D): string { let p: Object3D | null = o; while (p && !/^(mv|glass|glow|static|roof)/.test(p.name)) p = p.parent; return p?.name ?? ''; }
