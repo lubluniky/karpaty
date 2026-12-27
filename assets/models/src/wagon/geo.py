@@ -130,6 +130,17 @@ class Mesh:
         A, b = s.T; Q = rot(*r); s.push(c, r); s.grid(P, np.stack([X + np.sign(X) * (h - H) * .7, Z + np.sign(Z) * (h - H) * .7], -1), mat, C=wear * C, flip=True); s.pop()
     # --- в Blender
     def tris(s, names=None): return sum(len(f) - 2 for n, m in s.o.items() if (n in names if names else n[:4] != 'tmp.') for ks in m.values() for k in ks for f in k[2])
+    def wrong(s, mid=(0, 2.2, 0)):
+        """Плоские куски, у которых обход грани спорит с нормалью: в карте света они окажутся чёрными."""
+        bad = {}
+        for n, ms in s.o.items():
+            for m, ks in ms.items():
+                for k in ks:
+                    P, N, F = k[:3]
+                    for f in F:
+                        c = np.cross(P[f[1]] - P[f[0]], P[f[2]] - P[f[0]]); L = np.linalg.norm(c)
+                        if L > 1e-7 and c @ N[list(f)].sum(0) < -.1 * L: bad[(n, m)] = bad.get((n, m), 0) + 1
+        return bad
     def bymat(s): d = {}; [d.__setitem__(m, d.get(m, 0) + sum(len(f) - 2 for k in ks for f in k[2])) for ms in s.o.values() for m, ks in ms.items()]; return d
     def pack(s, S, pad=2, fill=.98):
         """Карта света S×S: каждая деталь — прямоугольник в своём масштабе, раскладка полками. Возвращает пикселей на метр."""
