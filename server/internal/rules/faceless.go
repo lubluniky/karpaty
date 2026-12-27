@@ -487,7 +487,7 @@ func (r *Rules) lost(e *game.Entity) bool {
 func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s sight, dt float32) bool {
 	far := between(e, p.Entity) - e.R - p.R
 	level := e.WY-p.WY < 1.6 && p.WY-e.WY < 1.6
-	if far < d.Reach && e.Frame == 0 && p.Frame == 0 && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ) {
+	if far < d.Reach && (e.Frame|p.Frame != 0 && r.apart(e, p.Entity) || e.Frame|p.Frame == 0 && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ)) {
 		far = 1e3 // walls are thinner than an arm is long
 	}
 	if m.Wind > 0 {
