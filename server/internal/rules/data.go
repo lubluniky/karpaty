@@ -98,12 +98,14 @@ type objectDef struct {
 }
 
 type monsterDef struct {
+	Chapter                 uint8
 	AI                      string
 	HP                      uint16
 	R, Damage, Reach        float32
 	Speed                   struct{ Walk, Creep, Run, Chase, Climb, Roof, Flee float32 }
 	Windup, Cooldown, Sight float32
 	Fear, Breaks            float32
+	Script                  bool // the script of its chapter leads it, not the common rules
 }
 
 type balance struct {
@@ -130,6 +132,18 @@ type balance struct {
 		Grabbers, GrabbersFar      int
 		Hangs, LampFear            float32
 		LoseAt, Fade, Half, Far    float32
+		Away                       float32
+		Detour                     int     // times the light drove it back, then it tries from another side
+		Around                     float32 // seconds it goes round out of the light
+		Eject                      struct{ Hold, Back, Speed, Walk float32 }
+	}
+	Mate struct {
+		Wait, Skill         float64
+		Stuck, Again, Tools float32    // seconds on a step before it does it itself, the next ones, before it goes for the saw
+		Near, Far, Run      float32    // metres to the friend: stops, goes after them, runs
+		Leash               float32    // how far from them it works
+		Fire                [3]float32 // stokes below this, below this if they are at the fire themselves, up to this
+		Wood                int        // carries so much
 	}
 	World struct {
 		MaxMonsters, MaxItems, BuildMax int
@@ -210,8 +224,9 @@ type quest struct {
 	key       string
 }
 type chapter struct {
-	Chapter int
-	Track   struct {
+	NightQuiet []quietSpan
+	Chapter    int
+	Track      struct {
 		Len, Start float32
 		Stops      []railStop
 	}
@@ -253,11 +268,13 @@ type chapter struct {
 	Radio   string // Vira does not speak by herself before this quest is done
 	Weather string
 	Next    uint8
+	Draft   bool // not ready: the chapter before does not lead here
 	Cold    float32
 }
 
 // data is everything from data/ with names turned into numbers.
 type data struct {
+	night    nightDef
 	items    table[itemDef]
 	builds   table[buildDef]
 	recipes  table[recipeDef]
@@ -328,6 +345,9 @@ func load(g *game.Game) (*data, error) {
 	}
 	d.types = []string{""}
 	d.tMonster = 1
+	if err := d.night.load(g, d); err != nil {
+		return nil, err
+	}
 	d.types = append(d.types, d.monsters.names...)
 	d.tBuild = uint16(len(d.types))
 	d.types = append(d.types, d.builds.names...)
@@ -420,6 +440,11 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 	if len(c.Track.Stops) < 2 || !c.Track.Stops[len(c.Track.Stops)-1].End {
 		return nil, bad("the way needs a beginning and an end")
 	}
+	for _, span := range c.NightQuiet {
+		if span.From == "" || span.From == span.Until {
+			return nil, bad("invalid nightQuiet interval %q..%q", span.From, span.Until)
+		}
+	}
 	for i := range c.Track.Stops {
 		s := &c.Track.Stops[i]
 		if s.siege = c.Stops[s.ID]; s.siege == nil && !s.End || s.siege != nil && len(s.siege.Siege) == 0 {
@@ -458,8 +483,11 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 		}
 		for k := range q.Steps {
 			s := &q.Steps[k]
-			if !strings.Contains(" take hold_up use gather stoke pressure aboard reach clear build craft ", " "+s.Do+" ") {
+			if !strings.Contains(" take hold_up use gather stoke pressure aboard reach clear build craft event ", " "+s.Do+" ") {
 				return nil, bad("quest %s: no step %q", q.ID, s.Do)
+			}
+			if s.Do == "event" && s.What == "" {
+				return nil, bad("quest %s: an event without a name", q.ID)
 			}
 			if s.Item != "" {
 				if s.item, err = d.item(s.Item); err != nil {

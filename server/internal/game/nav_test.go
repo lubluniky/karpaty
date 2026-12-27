@@ -1,0 +1,100 @@
+package game
+
+import (
+	"os"
+	"testing"
+)
+
+// slow is the old way to fill a flow, a question to the map for every neighbour.
+func (g *Game) slow(f *flow) {
+	for i := range f.dist {
+		f.dist[i] = far
+	}
+	x0, z0 := f.cx-span/2, f.cz-span/2
+	open := func(lx, lz int) bool {
+		if lx < 0 || lz < 0 || lx >= span || lz >= span {
+			return false
+		}
+		i := g.Map.cell(lx+x0, lz+z0)
+		return g.Map.nav[i]&(navWalk|navTrain) == navWalk && g.Map.solid[i] == 0
+	}
+	s := span/2*span + span/2
+	f.dist[s] = 0
+	for q := []int{s}; len(q) > 0; q = q[1:] {
+		c := q[0]
+		lx, lz := c%span, c/span
+		for dz := -1; dz <= 1; dz++ {
+			for dx := -1; dx <= 1; dx++ {
+				if dx == 0 && dz == 0 || !open(lx+dx, lz+dz) {
+					continue
+				}
+				w := 10
+				if dx != 0 && dz != 0 {
+					if w = 14; !open(lx+dx, lz) || !open(lx, lz+dz) {
+						continue
+					}
+				}
+				if i := g.Map.cell(lx+x0, lz+z0); g.Map.gate != nil {
+					if b := g.Map.gate[i]; b&bit(dx, dz) != 0 || dx != 0 && dz != 0 && b&(bit(dx, 0)|bit(0, dz)) != 0 {
+						continue
+					}
+				}
+				if n := (lz+dz)*span + lx + dx; int(f.dist[c])+w < int(f.dist[n]) {
+					f.dist[n] = f.dist[c] + uint16(w)
+					q = append(q, n)
+				}
+			}
+		}
+	}
+}
+
+func bit(dx, dz int) uint8 {
+	for k, d := range sides {
+		if d == [2]int{dx, dz} {
+			return 1 << k
+		}
+	}
+	return 0
+}
+
+// The quick way gives the same distances to the last one, on the real map and past its edge.
+func TestFlood(t *testing.T) {
+	g, err := New(os.DirFS("../../.."), &Demo{}, 1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.roll()
+	a, b := &flow{}, &flow{}
+	for i := range 24 {
+		p := g.Map.Rail.At(g.Train.S + float32(i*110) - 100)
+		a.cx, a.cz = idx(p[0])+i%5*14-28, idx(p[2])
+		b.cx, b.cz = a.cx, a.cz
+		g.flood(a)
+		g.slow(b)
+		n := 0
+		for k := range a.dist {
+			if a.dist[k] != b.dist[k] {
+				t.Fatalf("goal %d %d, cell %d: %d, was %d", a.cx, a.cz, k, a.dist[k], b.dist[k])
+			}
+			if a.dist[k] != far {
+				n++
+			}
+		}
+		if i == 1 && n < 2000 {
+			t.Fatalf("only %d cells are reached: the test sees nothing", n)
+		}
+	}
+}
+
+func BenchmarkFlood(b *testing.B) {
+	g, err := New(os.DirFS("../../.."), &Demo{}, 1, "")
+	if err != nil {
+		b.Fatal(err)
+	}
+	p := g.Map.Rail.At(g.Train.S)
+	f := &flow{cx: idx(p[0]) + 6, cz: idx(p[2])}
+	b.ReportAllocs()
+	for b.Loop() {
+		g.flood(f)
+	}
+}

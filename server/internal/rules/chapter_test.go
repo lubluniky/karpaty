@@ -78,7 +78,17 @@ func (b *bot) sane() {
 	_, st := r.current()
 	eng := &r.s.Engine
 	if m := r.mate(b.p); st != nil && b.p.Online && hero(b.p).Down == 0 && (m == nil || hero(m).Down == 0) {
-		if b.p.Frame == 0 && r.s.Phase == proto.PhaseStop && (eng.Pressure > 48 || r.have(r.d.wood) > 5) && (b.on("depart", 1) || b.on("depart", 2) || b.on("go_on", 0)) {
+		// The one at the fire counts what they can burn, not what the other one carries: or they would
+		// go aboard for the wood of both and out again for their own, for ever.
+		wood, stoker := r.have(r.d.wood), b.p.Hero == 0 || m == nil
+		if stoker {
+			wood = b.fuel()
+		}
+		enough, leave := eng.Pressure > 48 || wood > 5, b.on("depart", -1) || b.on("go_on", -1)
+		if stoker && enough && leave {
+			b.short = false
+		}
+		if b.p.Frame == 0 && r.s.Phase == proto.PhaseStop && enough && (b.on("depart", 1) || b.on("depart", 2) || b.on("go_on", 0)) {
 			if b.rnd.Intn(12) == 0 { // on board first, whoever is in the way gets the axe
 				b.do(proto.Act{Do: proto.DoAttack})
 			}
@@ -107,7 +117,7 @@ func (b *bot) sane() {
 				b.useIt(r.gauges.hand)
 			}
 			return
-		case r.questDone("axe") && eng.Fire < 20 && st.T > 40 && r.s.Phase == proto.PhaseStop && count(b.p.Self.Slots, r.d.wood) > 0 && b.p.Hero == 1:
+		case r.questDone("axe") && eng.Fire < 20 && (st.T > 40 || leave) && r.s.Phase == proto.PhaseStop && count(b.p.Self.Slots, r.d.wood) > 0 && b.p.Hero == 1:
 			b.fillBox() // the wood is in the wrong bag
 			return
 		}
@@ -190,7 +200,7 @@ func TestAir(t *testing.T) {
 		if n < len(s.Lines) {
 			t.Logf("scene %s: %d of %d lines", s.id, n, len(s.Lines))
 		}
-		if n == 0 && !slices.Contains([]string{"alone", "not_me", "axe", "saw", "watch"}, s.id) {
+		if n == 0 && !slices.Contains([]string{"alone", "not_me", "axe", "saw", "watch", "board" /* not when they leave at once */}, s.id) {
 			t.Errorf("scene %s was not played", s.id)
 		}
 	}
@@ -307,9 +317,7 @@ func TestFools(t *testing.T) {
 		}
 	})
 	t.Logf("%d of %d pairs got out, the longest way out %.0f min", *fools-int(bad.Load()), *fools, float64(worst.Load())/60)
-	// Late in a siege they come without a pause and two bots only fight. forge-astra makes the
-	// pauses; then this has to be 0.
-	if n := int(bad.Load()); n*10 > *fools {
+	if n := int(bad.Load()); n > 0 {
 		t.Errorf("%d pairs are stuck", n)
 	}
 }

@@ -152,6 +152,7 @@ func (g *Game) handle(in *input) {
 	if c.p == nil || !slices.Contains(g.clients, c) {
 		return
 	}
+	c.p.Heard = g.Tick
 	switch in.what {
 	case proto.TagMove:
 		g.move(c.p, &in.move)
@@ -197,6 +198,7 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 		}
 	}
 	c.p = p
+	p.Heard = g.Tick
 	g.clients = append(g.clients, c)
 	w := proto.W{}
 	(&proto.Welcome{Version: proto.Version, Id: p.ID, Token: p.token, Tick: g.Tick, Rate: Rate, Chapter: g.World.Chapter,
@@ -237,7 +239,7 @@ func (g *Game) seat(token, name string, hero uint8) (p *Player, first bool) {
 		name = name[:40]
 	}
 	p.Name = cmp.Or(name, p.Name)
-	p.Online = true
+	p.Online, p.Bot = true, false
 	return p, first
 }
 

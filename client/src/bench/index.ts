@@ -20,18 +20,20 @@ const n1 = (v: number): string => v.toFixed(1).replace('.', ','), k1 = (v: numbe
 
 export async function startBench(boot: Boot): Promise<void> {
   const q = new URLSearchParams(location.search), long = q.get('bench') === 'long', total = Math.max(8, Number(q.get('secs')) || (long ? 900 : 72));
+  // Коснулись экрана при загрузке — игра предложила бы настроить яркость и закрыла замер. На это время считаем её настроенной.
+  const LIT = 'kin.lit'; let lit: string | null = '1'; try { lit = localStorage.getItem(LIT); localStorage.setItem(LIT, '1'); } catch { /* частный режим */ }
   const vram = watchVram(), canvas = document.getElementById('view') as HTMLCanvasElement;
   const app = await boot(canvas, document.getElementById('ui')!, { auto: true, fake: { spot: 'wagon', speed: 12, passengers: 6 } }) as App, e = app.engine;
   (globalThis as unknown as Record<string, unknown>).karpaty = app;
   for (let i = 0; !app.game.placed; i++) { if (i > 600) throw new Error('замер: герой так и не появился'); await new Promise((r) => setTimeout(r, 50)); }
-  await lock();
+  await lock(); if (lit === null) try { localStorage.removeItem(LIT); } catch { /* частный режим */ }
 
   const css = document.createElement('style'); css.textContent = CSS; document.head.append(css);
   // Закрывает экран от касаний: путь одинаков, кто бы ни держал устройство.
   const veil = document.createElement('div'); veil.className = 'bench-veil'; const say = document.createElement('div'); say.className = 'bench-say'; veil.append(say); document.body.append(veil);
 
   // Длинный замер ходит кругами по 72 секунды.
-  const lap = Math.min(total, 72), laps = Math.max(1, Math.round(total / lap)), meter = new Meter(e, total + 10), programs0 = e.stats.programs;
+  const lap = Math.min(total, 72), laps = Math.max(1, Math.round(total / lap)), meter = new Meter(e, laps * lap + 30), programs0 = e.stats.programs;
   let leg = -1, t = 0, frames = 0, round = 0, dprMin = 9, dprMax = 0, dprWas = 0, qualityWas = '', moves = 0, mb = 0, hidden = 0, second = -1, end: () => void = () => {};
   const done = new Promise<void>((r) => { end = r; }), onHide = () => { if (document.hidden) hidden++; }; document.addEventListener('visibilitychange', onHide);
   meter.before = (dt) => {
