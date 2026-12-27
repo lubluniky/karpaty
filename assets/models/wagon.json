@@ -7,10 +7,12 @@
   "glass.door_front": 2,
   "glass.net": 384,
   "glass.windows": 24,
-  "mv.door_back": 690,
-  "mv.door_front": 690,
+  "mv.door_back": 496,
+  "mv.door_front": 496,
   "mv.hatch": 308,
-  "mv.stove_door": 120
+  "mv.stove_door": 120,
+  "mv.handle_front": 388,
+  "mv.handle_back": 388
  },
  "lights": [
   {
@@ -97,6 +99,16 @@
    "axis": "z",
    "from": 0,
    "to": 1.75
+  },
+  "handle_front": {
+   "axis": "z",
+   "from": 0,
+   "to": 0.75
+  },
+  "handle_back": {
+   "axis": "z",
+   "from": 0,
+   "to": -0.75
   }
  },
  "cut": {

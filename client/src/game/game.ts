@@ -3,7 +3,7 @@ import { nearTree } from './near.ts';
 import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
-import { Do, type Event } from '../net/proto.gen.ts';
+import { Anim, Do, Kind, What, type Event } from '../net/proto.gen.ts';
 import type { Net, NetEntity } from '../net/types.ts';
 import type { Settings, Ui } from '../ui/types.ts';
 import type { Air } from '../world/air/index.ts';
@@ -27,7 +27,7 @@ import { Glint, Want } from './want.ts';
 
 /** Рычаги кабины: какая деталь модели отвечает за дело. */
 const LEVER: Record<string, string> = { throttle: 'mv.regulator', brake: 'mv.brake', whistle: 'mv.whistle' };
-const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
+const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill', 'door', 'climb', 'descend']);
 /** Небо и воздух мира, если он их уже поднял. */
 interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
 export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Art; audio: Audio; bot?: boolean }
@@ -57,7 +57,7 @@ export class Game implements System {
     this.feedback.onJerk = (k) => { this.roll.jerk.go(k); this.breath.gasp(Math.abs(k)); this.roll.view.lever?.('gasp', Math.abs(k)); };
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
     this.off.push(
-      net.on('event', (e: Event) => this.feedback.event(e)),
+      net.on('event', (e: Event) => { this.hear(e); this.feedback.event(e); }),
       net.on('note', (topic: string, value: unknown) => {
         if (topic === 'third') { // напарник на своём экране его не увидит, поэтому только в одиночку
           const q = value as { frame: number; window: string; sec: number; wait: number };
@@ -81,7 +81,17 @@ export class Game implements System {
   private readonly wood = { x: 0, y: 0, z: 0, word: '' }; private spots: Record<string, { x: number; z: number; y?: number; word?: string } | undefined> = {}; private spotsOf: World | null = null;
   private places(me: NetEntity | undefined): Record<string, { x: number; z: number; y?: number; word?: string } | undefined> {
     const w = this.world; if (w !== this.spotsOf) { this.spotsOf = w; this.spots = { ...w?.data?.points }; }
-    if (w && me && this.q.net.state.quests.some(WOOD) && nearTree(w, this.q.net.state, me.wx, me.wz, performance.now(), this.wood)) this.spots.logs = this.wood; return this.spots;
+    if (w && me && this.q.net.state.quests.some(WOOD) && nearTree(w, this.q.net.state, me.wx, me.wz, performance.now(), this.wood)) this.spots.logs = this.wood; this.spots.roof = this.climb() ? this.stair : undefined; return this.spots;
+  }
+  /** Дорога на крышу и обратно. Зовут голос по рации, стук и тот, кто там сидит; побывал наверху — зов забыт. Машиниста с напарником метка от рычагов не уводит. */
+  private readonly stair = { x: 0, y: 0, z: 0, word: '' }; private called = 0; private lid = 0;
+  private hear(e: Event): void { if (e.key.startsWith('scene.ch1.roof') || (e.what === What.bang && e.key === 'roof')) this.called = performance.now() + 60000; }
+  private climb(): boolean {
+    const h = this.hero, d = car(h.frame), p = this.q.net.state.frames[h.frame]; if (h.roof) this.called = 0; if (!d || !p || h.hop >= 0) return false;
+    const up = this.beings.list.some((v) => v.kind === Kind.monster && (v.e.state & 16) !== 0 && (v.anim & 127) !== Anim.die); if (h.roof ? up : !up && performance.now() > this.called) return false;
+    const m = this.beings.mate, f = h.frame > 1 ? h.frame : h.roof || !m || m.e.frame === 1 ? 2 : 0, c = car(f), q = this.q.net.state.frames[f]; if (!c || !q) return false;
+    let best = 1e9; const s = this.stair; for (const l of c.ladders) { const x = h.roof ? l.top[0] : l.x, z = h.roof ? l.top[1] : l.z, k = f === h.frame ? Math.hypot(x - h.x, z - h.z) : 0; if (k >= best) continue; best = k; s.word = h.roof ? 'ui.goal.down' : l.shaft ? 'ui.goal.hatch' : 'ui.goal.roof'; toWorld(q, x, h.roof ? c.roof + 0.25 : c.floor + 1.5, z, s); }
+    return best < 1e9;
   }
   settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = this.hands.lefty = s.leftHanded; }
 
@@ -124,6 +134,8 @@ export class Game implements System {
     if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); else if (far) { g.pos.copy(this.glint.pos).addScaledVector(this.eyes.dir, -0.2); g.pos.y += 0.26; } g.goal = lit && !far ? 0.55 : far ? 1.1 : 0; g.update(dt, 9);
     // Дверца топки приоткрыта всегда: огонь держит кабину. Тянутся с дровами — распахивается.
     const door = this.reach.deed === 'stoke' ? 1 : 0.5; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }
+    // Люк на крышу откинут, пока кто-то из двоих лезет через него.
+    { const m = this.beings.mate, up = h.hatch || (!!m && m.e.frame === 2 && m.e.y > 1.5 && m.e.y < 3.3 && m.e.z > -4.3), k = this.lid + ((up ? 1 : 0) - this.lid) * Math.min(1, dt * 9); if (Math.abs(k - this.lid) > 1e-4) { this.lid = k; this.roll.view.setHatch?.(1, k); } }
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way / (h.speed > 4.2 ? 1.6 : 1.25)); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
