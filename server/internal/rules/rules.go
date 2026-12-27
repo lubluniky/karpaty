@@ -43,7 +43,7 @@ type Rules struct {
 
 	Log func(what string, p *game.Player) // for bots and tests
 
-	Letter func() personal.Letter // what the owner wrote; goes to the page at the end and nowhere else
+	Personal *personal.File // what the owner wrote, may be nil: see own.go
 }
 
 type spot struct {
@@ -86,6 +86,7 @@ type State struct {
 	Next    uint8
 	Air     air
 	Stats   Stats
+	Own     ownState  // no word of it, only how many were said
 	Ch4     *ch4State `json:",omitempty"`
 	Ch5     *ch5State `json:",omitempty"`
 }
@@ -191,7 +192,7 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 func (r *Rules) begin() {
 	g, b := r.g, &r.d.train.Boiler
 	old := r.s
-	r.s = State{Ease: 1, Stats: old.Stats, Halves: old.Halves, Quests: make([]questState, len(r.ch.Quests)), Used: map[string]uint8{}, Crafted: map[string]int{}, Fired: map[string]bool{}}
+	r.s = State{Ease: 1, Stats: old.Stats, Halves: old.Halves, Own: old.Own, Quests: make([]questState, len(r.ch.Quests)), Used: map[string]uint8{}, Crafted: map[string]int{}, Fired: map[string]bool{}}
 	r.s.Engine = Engine{S: r.ch.Track.Start, Fire: b.StartFire, Water: b.StartWater, Pressure: b.StartPressure, Brake: 100, Hand: true}
 	g.Train.S = r.s.Engine.S
 	for i := range r.ch.Track.Stops {
