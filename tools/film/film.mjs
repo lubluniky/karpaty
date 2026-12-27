@@ -2,8 +2,9 @@
 //   node tools/film/film.mjs try --page 'index.html?auto=1&fake=1&bot=1&spot=forest' --from 60 --frames 300 --out out/film/try.mp4
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { openFrozen, serve } from '../qa/page.mjs';
 
 // FILM_SOFT=1: проверить пилота без видеокарты (Builder). Только запись ленты, снимать так нельзя.
@@ -20,14 +21,14 @@ export const SIZE = flag('size', '1920x1080'), RATE = 48000, FPS = 60, read = (f
 export async function open(browser, base, page, { mode, frames = 60, size = SIZE, hero = 0, tape = null, story = hero, prepare } = {}) {
   const [width, height] = size.split('x').map(Number), c = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   await c.addInitScript({ content: `(${inject})(${JSON.stringify({ mode, frames, rate: RATE, fps: FPS })});\n(${mode === 'record' || mode === 'replay' ? `(${pilot})(${JSON.stringify({ hero, fps: FPS, story })})` : '0'});${tape ? `globalThis.karpatyFilm.tape = ${tape};` : ''}\ntry { localStorage.setItem('kin.set', JSON.stringify({ fov: 60, quality: 'high' })); localStorage.setItem('kin.lit', '1'); } catch {}` }); // обзор из настроек игры: на 16:9 по ширине выходит 91°, как на iPad при обычных 70° по вертикали
-  if (SOFT) await c.addInitScript(() => { for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) WebGL2RenderingContext.prototype[k] = () => {}; });
+  if (SOFT) await c.addInitScript(() => { for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) { const f = WebGL2RenderingContext.prototype[k]; WebGL2RenderingContext.prototype[k] = function (...a) { if (globalThis.karpatyDraws) f.apply(this, a); }; } });
   // В кадре остаётся мир и реплики: подсказки, задания и подписи игра рисует, но мы их прячем.
   // Для ролика: подсказки спрятаны, субтитры в полтора раза крупнее (читать с телефона), на последнем экране только объявление.
   if (mode === 'replay') await c.addInitScript(() => { const go = () => { const q = document.createElement('style'); q.textContent = '.hud>*:not(.radio):not(.dim):not(.hit){visibility:hidden!important}.hud .radio{top:auto!important;width:min(51em,72vw)!important;margin-left:calc(min(51em,72vw)/-2)!important}.radio b{font-size:22.5px!important}.radio p{font-size:25px!important}.end small{display:none}'; document.head.append(q); }; if (document.head) go(); else addEventListener('DOMContentLoaded', go); });
   if (prepare) await prepare(c);
   browser.karpaty = { [`${size}@1false`]: c }; const p = await openFrozen(browser, base, { page }, { size, dpr: 1 }).catch(async (e) => { const q = c.pages()[0]; if (q) { console.error(`герой ${hero} не поднялся:`, q.errors, await q.evaluate(() => [document.documentElement.outerHTML.slice(0, 200), document.body.innerText.slice(0, 300), globalThis.karpaty?.net?.state?.link]).catch((x) => x.message)); await q.screenshot({ path: `out/film/stuck${hero}.png`, timeout: 5000 }).catch(() => 0); } throw e; });
   const name = await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), i = g?.getExtension('WEBGL_debug_renderer_info'); return i ? String(g.getParameter(i.UNMASKED_RENDERER_WEBGL)) : '?'; });
-  if (/llvmpipe|swiftshader/i.test(name) && !(SOFT && mode === 'record')) throw new Error(`рисует процессор: ${name}`);
+  if (/llvmpipe|swiftshader/i.test(name) && !(SOFT && cmd !== 'reel')) throw new Error(`рисует процессор: ${name}`);
   await p.evaluate(() => globalThis.karpatyFilm.idle()); return p;
 }
 /** ffmpeg, который ест кадры со входа. */
@@ -107,23 +108,25 @@ if (cmd === 'peek') {
 
 /** Весь ролик из ленты: сцены scenes.json снимаются одновременно, каждая своим Хромиумом, потом встык. Вкладка упала на занятой карте — сцена снимается заново целиком, до трёх раз. */
 if (cmd === 'reel' || cmd === 'scout') {
-  const t0 = Date.now(), dir = flag('tape', 'out/film/tape'), list = JSON.parse(read(flag('scenes', './scenes.json'))).filter((s) => !flag('only') || flag('only').split(',').includes(s.name)), out = flag('out', 'out/film/kintseva.mp4'), reels = {}, roll = (s) => (reels[`${s.tape ?? ''}${s.hero}`] ??= JSON.parse(readFileSync(`${dir}${s.tape ? `-${s.tape}` : ''}/${s.hero}.json`, 'utf8'))), srv = await serve(), jobs = Number(flag('jobs', '6')), queue = [];
-  for (const s of list) { const n = roll(s).notes.filter((x) => x[1] === s.after)[s.nth ?? 0]; if (!n && s.maybe) { console.log(`сцены ${s.name} в этот раз не случилось`); s.skip = true; continue; } if (!n) throw new Error(`сцена ${s.name}: на ленте нет «${s.after}»`); s.from = Math.max(0, Math.round(n[0] + s.shift * FPS)); s.frames = Math.round(s.len * FPS); s.file = `out/film/part-${s.name}.mp4`; if (s.from + s.frames > roll(s).keys.length) throw new Error(`сцена ${s.name}: лента короче`); queue.push(s); }
+  const t0 = Date.now(), dir = flag('tape', 'out/film/tape'), list = JSON.parse(read(flag('scenes', './scenes.json'))).filter((s) => !flag('only') || flag('only').split(',').includes(s.name)), out = flag('out', 'out/film/kintseva.mp4'), reels = {}, roll = (s) => (reels[`${s.tape ?? ''}${s.hero}`] ??= JSON.parse(readFileSync(`${dir}${s.tape ? `-${s.tape}` : ''}/${s.hero}.json`, 'utf8'))), srv = await serve(), jobs = Number(flag('jobs', '6')), queue = [], parts = flag('parts', 'out/film/parts'), build = readFileSync('dist/index.html', 'utf8'), own = readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter((x) => x.includes("mode === 'replay'")).join(''); mkdirSync(parts, { recursive: true });
+  for (const s of list) { const n = roll(s).notes.filter((x) => x[1] === s.after)[s.nth ?? 0]; if (!n && s.maybe) { console.log(`сцены ${s.name} в этот раз не случилось`); s.skip = true; continue; } if (!n) throw new Error(`сцена ${s.name}: на ленте нет «${s.after}»`); s.from = Math.max(0, Math.round(n[0] + s.shift * FPS)); s.frames = Math.round(s.len * FPS); s.file = `${parts}/part-${s.name}.mp4`; s.key = createHash('sha256').update(JSON.stringify([s.name, s.hero, s.from, s.frames, SIZE]) + readFileSync(`${dir}${s.tape ? `-${s.tape}` : ''}/${s.hero}.json`) + build + inject + own).digest('hex'); if (s.from + s.frames > roll(s).keys.length) throw new Error(`сцена ${s.name}: лента короче`); const kept = existsSync(`${s.file}.key`) && readFileSync(`${s.file}.key`, 'utf8') === s.key; if (kept && cmd === 'reel') console.log(`сцена ${s.name}: уже снята`); else queue.push(s); }
   for (const x of list.filter((y) => y.skip)) list.splice(list.indexOf(x), 1);
   // Прикинуть сцены до съёмки: по кадру в секунду (--per — чаще), без звука, лист на сцену.
   if (cmd === 'scout') {
     const step = Math.round(FPS / Number(flag('per', '1'))); rmSync('out/film/scout', { recursive: true, force: true });
-    await Promise.all(list.map(async (s) => { const b = await launch(), dir = `out/film/scout/${s.name}`; mkdirSync(dir, { recursive: true }); try {
-      const p = await open(b, srv.url, `index.html?auto=1&hero=${s.hero}&name=${s.hero ? 'Друга' : 'Перший'}`, { mode: 'replay', hero: s.hero, tape: JSON.stringify(roll(s)), size: '960x540' }); let i = 0;
-      for (let n = s.from; n < s.from + s.frames; n += step) { await p.evaluate(async (k) => { const f = globalThis.karpatyFilm; f.blind(true); await f.ticks(Math.max(0, k - f.step - 3)); f.blind(false); await f.ticks(k - f.step); }, n || 1); writeFileSync(`${dir}/${String(i++).padStart(3, '0')}.jpg`, await p.screenshot({ type: 'jpeg', quality: 88 })); }
-      await new Promise((ok) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${dir}/%03d.jpg`, '-vf', `scale=640:-1,tile=3x${Math.ceil(i / 3)}`, '-frames:v', '1', `out/film/scout/${s.name}.jpg`]).on('exit', ok)); console.log(s.name, i, [...new Set(p.errors)].slice(0, 3));
+    const by = {}; for (const s of [...list].sort((a, b) => a.from - b.from)) (by[`${s.tape ?? ''}${s.hero}`] ??= []).push(s);
+    await Promise.all(Object.values(by).map(async (set) => { const b = await launch(); try {
+      const h = set[0].hero, p = await open(b, srv.url, `index.html?auto=1&hero=${h}&name=${h ? 'Друга' : 'Перший'}${SOFT ? '&q=low' : ''}`, { mode: 'replay', hero: h, tape: JSON.stringify(roll(set[0])), size: SOFT ? '640x360' : '960x540' }); await p.evaluate(() => { globalThis.karpatyDraws = true; });
+      for (const s of set) { const d = `out/film/scout/${s.name}`; mkdirSync(d, { recursive: true }); let i = 0;
+        for (let n = s.from; n < s.from + s.frames; n += step) { await p.evaluate(async (k) => { const f = globalThis.karpatyFilm; f.blind(true); await f.ticks(Math.max(0, k - f.step - 3)); f.blind(false); await f.ticks(k - f.step); }, n || 1); writeFileSync(`${d}/${String(i++).padStart(3, '0')}.jpg`, await p.screenshot({ type: 'jpeg', quality: 88, timeout: 300e3 })); }
+        await new Promise((ok) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${d}/%03d.jpg`, '-vf', `scale=640:-1,tile=3x${Math.ceil(i / 3)}`, '-frames:v', '1', `out/film/scout/${s.name}.jpg`]).on('exit', ok).on('error', ok)); console.log(s.name, i, `${Math.round((Date.now() - t0) / 1000)} с`, [...new Set(p.errors)].slice(0, 3)); }
     } finally { await b.close(); } })); srv.close(); process.exit(0);
   }
   queue.sort((a, b) => b.from / 8 + b.frames - a.from / 8 - a.frames); // долгие первыми: хвост короче
-  await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => { for (let s; (s = queue.shift()); ) for (let go = 1; go; ) { const b = await launch(); try { const p = await open(b, srv.url, `index.html?auto=1&hero=${s.hero}&name=${s.hero ? 'Друга' : 'Перший'}`, { mode: 'replay', hero: s.hero, tape: JSON.stringify(roll(s)), frames: s.from + s.frames }); await shoot(p, s.file, s.from, s.frames); go = 0; } catch (e) { console.log(`сцена ${s.name}, попытка ${go}: ${e.message.split('\n')[0]}`); if (++go > 3) throw e; } finally { await b.close(); } } })); srv.close();
+  await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => { for (let s; (s = queue.shift()); ) for (let go = 1; go; ) { const b = await launch(); try { const p = await open(b, srv.url, `index.html?auto=1&hero=${s.hero}&name=${s.hero ? 'Друга' : 'Перший'}`, { mode: 'replay', hero: s.hero, tape: JSON.stringify(roll(s)), frames: s.from + s.frames }); rmSync(`${s.file}.key`, { force: true }); await shoot(p, s.file, s.from, s.frames); writeFileSync(`${s.file}.key`, s.key); go = 0; } catch (e) { console.log(`сцена ${s.name}, попытка ${go}: ${e.message.split('\n')[0]}`); if (++go > 3) throw e; } finally { await b.close(); } } })); srv.close();
   // Звук режем по тем же кадрам; на стыке 8 мс схода к нулю, чтобы не щёлкало.
   const F = Math.round(RATE * 0.008), pcm = list.map((s) => { const b = readFileSync(s.file.replace('.mp4', '.f32')), a = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), n = a.length / 2; for (let i = 0; i < F; i++) for (const k of [i, n - 1 - i]) { a[k * 2] *= i / F; a[k * 2 + 1] *= i / F; } if (n !== s.frames * RATE / FPS) throw new Error(`${s.name}: звука ${n}, а кадров на ${s.frames * RATE / FPS}`); return Buffer.from(a.buffer); });
-  writeFileSync(out.replace('.mp4', '.f32'), Buffer.concat(pcm)); writeFileSync('out/film/list.txt', list.map((s) => `file '${s.file.replace('out/film/', '').replace('.mp4', '.v.mp4')}'\n`).join(''));
-  await new Promise((ok, no) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-i', 'out/film/list.txt', '-c', 'copy', out.replace('.mp4', '.v.mp4')], { stdio: 'inherit' }).on('exit', (c) => (c ? no(new Error('склейка')) : ok()))); await mux(out); for (const f of [out, ...list.map((x) => x.file)]) for (const e of ['.v.mp4', '.f32']) rmSync(f.replace('.mp4', e), { force: true });
+  writeFileSync(out.replace('.mp4', '.f32'), Buffer.concat(pcm)); writeFileSync('out/film/list.txt', list.map((s) => `file '${resolve(s.file.replace('.mp4', '.v.mp4'))}'\n`).join(''));
+  await new Promise((ok, no) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', 'out/film/list.txt', '-c', 'copy', out.replace('.mp4', '.v.mp4')], { stdio: 'inherit' }).on('exit', (c) => (c ? no(new Error('склейка')) : ok()))); await mux(out); for (const e of ['.v.mp4', '.f32']) rmSync(out.replace('.mp4', e), { force: true });
   console.log(`ролик ${out}: ${list.reduce((n, s) => n + s.frames, 0) / FPS} с, снят за ${Math.round((Date.now() - t0) / 1000)} с`);
 }
