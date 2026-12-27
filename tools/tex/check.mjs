@@ -1,7 +1,7 @@
 // Загрузка KTX2 в Хромиуме и WebKit из готовой сборки dist/, по http и НЕ с localhost: как iPad с ноутбука, без защищённого контекста.
 //   node tools/tex/check.mjs out     → снимки out/*.png и таблица. На сервере, образ playwright; команда целиком в docs/textures.md
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { chromium, webkit } from 'playwright';
@@ -19,7 +19,7 @@ const browsers = { c: await chromium.launch({ channel: 'chromium', args: ['--no-
 let bad = 0; const queue = [...jobs], ready = (p) => p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000 });
 async function one([name, b, params, [width, height]]) {
   const p = await browsers[b].newPage({ viewport: { width, height } }), errs = [];
-  p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); }); p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error' || /WebGL|GL_INVALID/.test(m.text()) && !/ReadPixels|GPU stall/.test(m.text())) errs.push(m.text()); }); p.on('pageerror', (e) => errs.push(e.message));
   try {
     // cut: две первых попытки скачать цвет обрываются, загрузчик должен справиться сам.
     if (name === 'cut') { let n = 0; await p.route('**/ground/color.ktx2', (r) => (n++ < 2 ? r.abort() : r.continue())); }
@@ -35,4 +35,10 @@ async function one([name, b, params, [width, height]]) {
   const real = errs.filter((e) => !(name === 'cut' && /ERR_FAILED/.test(e)) && !(name === 'lost' && /[Cc]ontext/.test(e))); if (real.length) { bad = 1; console.log(`ПЛОХО ${name}, консоль: ${[...new Set(real)].slice(0, 4).join(' | ').slice(0, 900)}`); } await p.close();
 }
 await Promise.all([0, 1, 2].map(async () => { for (let j; (j = queue.shift());) await one(j); }));
+// Числа бывают хороши, а на экране мусор: сравнить снимки с прежней землёй. Хуже 24 дБ — сломано.
+const url = (n) => `data:image/png;base64,${readFileSync(join(out, `${n}.png`)).toString('base64')}`, pg = await browsers.c.newPage();
+for (const [a, b] of [['webp', 'ktx2-bc7'], ['webp', 'ktx2-astc'], ['webp', 'webkit'], ['webp-close', 'ktx2-astc-close']]) if ([a, b].every((n) => existsSync(join(out, `${n}.png`)))) {
+  const db = await pg.evaluate(async (u) => { const [x, y] = await Promise.all(u.map(async (s) => { const i = new Image(); i.src = s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 100, i.width, i.height - 100).data; })); let e = 0; for (let k = 0; k < x.length; k++) e += (x[k] - y[k]) ** 2; return 10 * Math.log10(255 ** 2 / Math.max(1e-6, e / x.length * 4 / 3)); }, [url(a), url(b)]);
+  console.log(`${b} против ${a}: ${db.toFixed(1)} дБ`); if (db < 24) { bad = 1; console.log(`ПЛОХО ${b}: картинка не та`); }
+}
 await browsers.c.close(); await browsers.w?.close(); srv.close(); console.log(bad ? 'ЕСТЬ СБОИ' : 'всё хорошо'); process.exit(bad);

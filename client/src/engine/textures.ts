@@ -68,7 +68,7 @@ export function astcFormat(w: number, h: number): number {
 }
 
 /** Живёт в воркере. Своими силами: только BASIS из assets/basis/basis_transcoder.js. */
-function workerMain(): void {
+export function workerMain(): void {
   const w = globalThis as unknown as { BASIS(o: object): Promise<any>; onmessage: unknown; postMessage(m: unknown, t?: Transferable[]): void }; let mod: Promise<any>; // eslint-disable-line
   w.onmessage = async (e: MessageEvent) => {
     const { wasm, id, file, target } = e.data as { wasm?: ArrayBuffer; id: number; file: ArrayBuffer; target: string };
@@ -79,9 +79,12 @@ function workerMain(): void {
       if (!k.isValid() || !k.startTranscoding()) throw new Error('файл не читается');
       const bw = k.getBlockWidth(), bh = k.getBlockHeight(), alpha = !!k.getHasAlpha(), etc1s = k.isETC1S(), layers = k.getLayers(), n = Math.max(1, layers);
       const to = etc1s && !alpha && target === 'astc' ? 'etc2' : target;
-      const f = to === 'astc' ? F[bw === 4 && bh === 4 ? 'cTFASTC_4x4_RGBA' : `cTFASTC_LDR_${bw}x${bh}_RGBA`] : to === 'bc7' ? F.cTFBC7_RGBA : to === 'etc2' ? (alpha ? F.cTFETC2_RGBA : F.cTFETC1_RGB) : F.cTFRGBA32, mips = [], send: ArrayBuffer[] = [];
+      // Функции ждут номер: объект перечисления молча превращается в 0, то есть в ETC1.
+      const name = to === 'astc' ? (bw === 4 && bh === 4 ? 'cTFASTC_4x4_RGBA' : `cTFASTC_LDR_${bw}x${bh}_RGBA`) : to === 'bc7' ? 'cTFBC7_RGBA' : to === 'etc2' ? (alpha ? 'cTFETC2_RGBA' : 'cTFETC1_RGB') : 'cTFRGBA32', f = F[name]?.value as number; if (typeof f !== 'number') throw new Error(`распаковщик не знает ${name}`);
+      const [fw, fh, fb] = to === 'rgba' ? [1, 1, 4] : [to === 'astc' ? bw : 4, to === 'astc' ? bh : 4, to === 'etc2' && !alpha ? 8 : 16], mips = [], send: ArrayBuffer[] = [];
       for (let l = 0; l < k.getLevels(); l++) {
         const size = k.getImageTranscodedSizeInBytes(l, 0, 0, f), data = new Uint8Array(size * n), i = k.getImageLevelInfo(l, 0, 0);
+        if (size !== Math.ceil(i.origWidth / fw) * Math.ceil(i.origHeight / fh) * fb) throw new Error(`${name}: мип ${l} весит ${size}`);
         for (let a = 0; a < n; a++) if (!k.transcodeImageWithFlags(data.subarray(a * size, (a + 1) * size), l, a, 0, f, 0, -1, -1)) throw new Error(`слой ${a}, мип ${l}`);
         mips.push({ data, width: i.origWidth, height: i.origHeight }); send.push(data.buffer as ArrayBuffer);
       }
