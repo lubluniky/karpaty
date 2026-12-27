@@ -46,14 +46,17 @@ type Hero struct {
 	px, pz                      float32
 	frame                       uint8
 	speed                       float32
-	near                        bool // the other one is near
-	hunters                     int  // who is after them
+	yaw                         float32
+	ax, az                      float32 // where they were when the way to them was last found
+	off                         float32 // seconds with the hands off, see away
+	near                        bool    // the other one is near
+	hunters                     int     // who is after them
 	failed                      float64
 	why                         string
 	acted, pulled               float64
 	waits                       bool
 	now, next                   proto.Act // what they do, and what waits for the hands
-	looked                      float64
+	looked, called              float64
 	lost                        int // seconds far from the train
 	idle                        int // seconds on the ground without a move
 }
@@ -127,9 +130,23 @@ func (r *Rules) online() (n int) {
 	return
 }
 
+// away: the hands are off for so long that nobody is there. Those without a ticket sit down by
+// them and wait too, and the other one plays as if alone.
+func (r *Rules) away(p *game.Player) bool { return hero(p).off > r.d.Passenger.Away }
+
+// active counts the heroes somebody plays with now.
+func (r *Rules) active() (n int) {
+	for _, p := range r.g.Players {
+		if p.Online && !r.away(p) {
+			n++
+		}
+	}
+	return
+}
+
 // power is how strong the night is: less for one, less after a defeat.
 func (r *Rules) power() float32 {
-	if r.online() < 2 {
+	if r.active() < 2 {
 		return r.d.Solo.Count * r.s.Ease
 	}
 	return r.s.Ease
@@ -174,6 +191,12 @@ func (r *Rules) heroes(dt float32) {
 			}
 		}
 		h.frame, h.px, h.pz = p.Frame, p.X, p.Z
+		if h.Down == 0 {
+			if h.off += dt; h.speed > 0.15 || h.yaw != p.Yaw || h.hands.on || r.g.Now-h.acted < 0.2 {
+				h.off = 0
+			}
+			h.yaw = p.Yaw
+		}
 		m := r.mate(p)
 		h.near = m != nil && between(p.Entity, m.Entity) < 7
 		if m != nil && p.Hero == 0 {
@@ -335,7 +358,7 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 		r.emit(ev{what: proto.WhatMiss, src: e.ID, dst: p.ID})
 		return false
 	}
-	if r.online() < 2 {
+	if r.active() < 2 {
 		dmg *= r.d.Solo.Damage
 	}
 	dmg *= 0.6 + 0.4*r.s.Ease
@@ -344,6 +367,7 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	h.hands, h.Seat = hands{}, 0
 	r.emit(ev{what: proto.WhatHit, src: e.ID, dst: p.ID, at: p.Entity, n: int(dmg + 0.5)})
 	r.log("hurt", p)
+	r.callMate(p)
 	if h.HP <= 0 {
 		h.HP, h.Down = 0, 0.01
 		p.Rooted = true
@@ -356,6 +380,18 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 		}
 	}
 	return true
+}
+
+// callMate tells the other one at the first blow, not when it is too late: at the fire one
+// neither sees the wood nor hears it.
+func (r *Rules) callMate(p *game.Player) {
+	h, m := hero(p), r.mate(p)
+	if m == nil || !r.up(m) || h.called > 0 && r.g.Now-h.called < 30 || p.Frame == m.Frame && between(p.Entity, m.Entity) < 10 {
+		return
+	}
+	h.called = r.g.Now
+	r.emitTo(m, ev{what: proto.WhatToast, dst: p.ID, key: "hint.mate_hurt"})
+	r.log("called", m)
 }
 
 // lie: on the ground. A friend raises them; if nobody can, they come round in the car.

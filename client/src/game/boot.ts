@@ -19,7 +19,7 @@ import { stubInput } from './stubs/input.ts';
 import { TRAIN } from './train.ts';
 
 // Чего соседи ещё не слили, того здесь просто нет: берём заглушку, сборка не падает.
-const late = import.meta.glob<Record<string, unknown>>(['../art/index.ts', '../audio/index.ts', '../input/index.ts', '../net/client.ts', '../engine/mood.ts', '../engine/mood/index.ts', '../engine/post.ts', '../engine/post/index.ts']);
+const late = import.meta.glob<Record<string, unknown>>(['../art/index.ts', '../audio/index.ts', '../input/index.ts', '../net/client.ts', '../engine/mood/index.ts', '../engine/post/index.ts']);
 const part = async (path: string): Promise<Record<string, unknown> | null> => (late[path] ? late[path]() : null);
 
 export interface BootOptions { fake?: FakeOptions; auto?: boolean; hero?: number; name?: string; quality?: Quality | 'auto'; bot?: boolean; /** мир-заглушка вместо файлов главы */ plain?: boolean }
@@ -32,9 +32,11 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   const Client = nc?.NetClient as (new () => Net) | undefined, fake = o.fake || !Client, net: Net = fake ? createFakeNet({ hero: o.hero, ...o.fake }) : new Client!();
   let game: Game | null = null, started = false;
   const start = (name: string, hero: number) => { if (started) return; started = true; audio.unlock(); net.connect({ name, hero }); };
+  type Film = NonNullable<Engine['post']> & { setBrightness?(v: number): void };
+  const bright = (v: number) => (engine.post as Film | null)?.setBrightness?.(v);
   const ui = createUi(root, {
     net, onStart: start,
-    onSettings(s) { game?.settings(s); if (s.quality === 'auto') engine.auto = true; else engine.quality = s.quality; (audio as Audio & { volume?: (sound: number, music: number) => void }).volume?.(s.sound, s.music); },
+    onSettings(s) { game?.settings(s); bright(s.brightness); if (s.quality === 'auto') engine.auto = true; else engine.quality = s.quality; (audio as Audio & { volume?: (sound: number, music: number) => void }).volume?.(s.sound, s.music); },
     onBuild(recipe) { void recipe; },
   });
   ui.loading(0.05);
@@ -45,24 +47,26 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   game = app.game = new Game({ engine, net, ui, input, art, audio, bot: o.bot }); game.settings(ui.settings);
   engine.add(game);
 
+  const [mood, film] = await Promise.all([part('../engine/mood/index.ts'), part('../engine/post/index.ts')]), setMood = mood?.setMood as ((e: Engine, name: string, k?: number) => void) | undefined, createPost = film?.createPost as ((o: { air?: unknown }) => NonNullable<Engine['post']>) | undefined;
   let chapter = 0, busy: Promise<void> = Promise.resolve();
   const enter = async (n: number): Promise<void> => {
     if (n === chapter || !n) return; chapter = n; const old = app.world; game!.setWorld(null); game!.placed = false; if (old) { ui.loading(0.1, 'ui.loading.world'); engine.remove(old); app.world = null; }
     const w = o.plain ? buildWorld(fakeWorld()) : await loadWorld(n).catch((e: unknown) => { if (!o.fake) throw e; console.warn('файлов главы нет, беру заглушку', e); return buildWorld(fakeWorld()); });
+    // Плёнка рисует и воздух главы, поэтому у каждой главы она своя.
+    const last = engine.post; if (createPost) { engine.post = createPost({ air: (w as World & { air?: unknown }).air }); last?.dispose?.(); bright(ui.settings.brightness); } setMood?.(engine, `ch${n}`, 1);
     app.world = w; engine.add(w); ui.loading(0.8, 'ui.loading.world');
     if (fake) (net as FakeNet).bind(w); else net.setWorld(w.data.rail, TRAIN.frames, (x, z) => w.height(x, z));
     if (old) await engine.warm(); game!.setWorld(w); if (old) ui.loading(1);
   };
   net.on('chapter', () => { const n = net.state.chapter; busy = busy.then(() => enter(n)).catch((e: unknown) => { console.error('глава не загрузилась', e); ui.loading(1, 'ui.loading.failed'); }); });
   await enter(net.state.chapter || 1);
-  const look = (await part('../engine/mood.ts')) ?? (await part('../engine/mood/index.ts')), post = (await part('../engine/post.ts')) ?? (await part('../engine/post/index.ts'));
-  if (post?.createPost) engine.post = (post.createPost as (e: Engine) => Engine['post'])(engine); if (look?.setMood) (look.setMood as (e: Engine, name: string, k?: number) => void)(engine, 'ch1', 1);
   engine.add({ update(dt) { art.updateArt(dt, engine.camera); ui.update(dt); } });
   game.beings.warm('passenger', 4); await engine.start(); ui.loading(1);
 
   document.addEventListener('visibilitychange', () => { (audio as Audio & { pause?: (on: boolean) => void }).pause?.(document.hidden); });
   if (o.auto) {
     // Идём тем же путём, что и человек: заполняем билет и отправляем.
+    try { localStorage.setItem('kin.lit', '1'); } catch { /* память закрыта */ } // экран яркости при проверках не нужен
     const form = root.querySelector('form'), name = root.querySelector<HTMLInputElement>('form input:not([type=radio])'), jacket = root.querySelectorAll<HTMLInputElement>('form input[type=radio]')[o.hero ?? 0];
     if (form && name) { name.value = o.name ?? 'Гість'; name.dispatchEvent(new Event('input')); jacket?.click(); form.requestSubmit(); } start(o.name ?? 'Гість', o.hero ?? 0);
   }
