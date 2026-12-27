@@ -1,9 +1,9 @@
-/** Вещи карты, у которых своя модель, а не лесная: лом и шкафчики. Лес их не рисует. Вскрытое не пропадает, а стоит вскрытым. */
+/** Лом и шкафчики вблизи: с тенью и дрожью от удара. Дальше SEEN метров их рисует общий лист (world/things.ts, поле from). Вскрытое не пропадает, а стоит вскрытым. */
 import type { Engine } from '../engine/types.ts';
 import type { World } from '../world/types.ts';
 import type { Art, PropView } from './art.ts';
 
-const KINDS = new Set(['scrap', 'locker']), SEEN = 45, SHUT = -1;
+const KINDS = new Set(['scrap', 'locker']), SEEN = 14, SHUT = -1;
 interface Ware { v: PropView; i: number; x: number; z: number; hp: number }
 
 export class Wares {
@@ -19,6 +19,6 @@ export class Wares {
     }
   }
   /** Слово сервера: вскрыто или только ударили. */
-  set(i: number, state: number, hp: number): void { for (const q of this.list) if (q.i === i) { q.v.setDamage(state ? 1 : 0); if (!state && hp !== q.hp) q.v.hit(); q.hp = hp; } }
+  set(i: number, state: number, hp: number): void { for (const q of this.list) if (q.i === i) { q.v.setDamage(state ? 1 : 0); if (!state && hp !== q.hp && q.v.root.visible) q.v.hit(); q.hp = hp; } }
   update(dt: number): void { const c = this.engine.camera.position; for (let k = 0; k < this.list.length; k++) { const q = this.list[k]!, dx = q.x - c.x, dz = q.z - c.z; if ((q.v.root.visible = dx * dx + dz * dz < SEEN * SEEN)) q.v.update(dt); } }
 }
