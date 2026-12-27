@@ -312,10 +312,10 @@ if ( zNear > 0.0 ) {
   }
 }
 #endif`;
-/** Рука у самых глаз на фоне тумана была чёрной дырой. Туман светит на неё со всех сторон, по краю сильнее, поэтому видны кожа и сукно. Дальше метра двадцати этого нет: там он тёмная фигура. В вагоне и в тоннеле тоже нет: там светят лампы. */
+/** Рука у самых глаз на фоне тумана была чёрной дырой. Туман светит на неё со всех сторон, по краю и сверху сильнее, поэтому видны кожа и сукно, а поднятый рукав не чернее груди, на которую светит напарник. Дальше метра двадцати этого нет: там он тёмная фигура. В вагоне и в тоннеле тоже нет: там светят лампы. */
 const HAZE = `
 #if defined( USE_FOG ) && defined( USE_COLOR_ALPHA )
-{ float zArm = 1.0 - smoothstep( 0.45, 1.2, vViewPosition.z ); if ( zArm > 0.0 && uCave.z <= 0.0 && karpatyExit( normalize( vFogWorld - cameraPosition ) ) <= 0.0 ) { float zE = 1.0 - abs( dot( normal, normalize( vViewPosition ) ) ); reflectedLight.indirectDiffuse += diffuseColor.rgb * uFogA * zArm * ( 1.35 + 0.9 * zE * zE ); } }
+{ float zArm = 1.0 - smoothstep( 0.45, 1.2, vViewPosition.z ); if ( zArm > 0.0 && uCave.z <= 0.0 && karpatyExit( normalize( vFogWorld - cameraPosition ) ) <= 0.0 ) { float zE = 1.0 - abs( dot( normal, normalize( vViewPosition ) ) ); float zUp = max( 0.0, dot( normal, viewMatrix[ 1 ].xyz ) ); reflectedLight.indirectDiffuse += diffuseColor.rgb * uFogA * zArm * ( 1.35 + 0.9 * zE * zE + 1.6 * zUp ); } }
 #endif`;
 /** Производные берём вне ветвления, иначе на краях NaN и белая вспышка. */
 const BUMP = `

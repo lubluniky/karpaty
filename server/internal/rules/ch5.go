@@ -911,14 +911,13 @@ func (c *ch5) stage() {
 			st |= doorAside
 			v[0] += (d.Door.Aside[0] - v[0]) * min(1, k/2)
 			v[1] += (d.Door.Aside[1] - v[1]) * min(1, k/2)
-			// He goes the way he looks, and turns to the room again when he is nearly there.
-			way := to(d.Door.At, d.Door.Aside)
-			if face = turned(face, way, k/0.3); k > 1.6 {
-				face = turned(way, to(d.Door.Aside, room), (k-1.6)/0.4)
-			}
+			face = turned(face, to(d.Door.At, d.Door.Aside), k/0.3) // he goes the way he looks
 		}
 	default:
 		st, v, face = doorBare|doorAside, d.Door.Aside, to(d.Door.Aside, room)
+		if s.Act == actCoat { // he has come, and only now turns to the room
+			face = turned(to(d.Door.At, d.Door.Aside), face, s.T/0.55)
+		}
 	}
 	c.set(c.man, v, face, s.Act == actHat && st&doorAside != 0 && v != d.Door.Aside)
 	c.man.State, c.man.Value = st, uint16(100*s.Fold)
