@@ -45,11 +45,14 @@
       if (post && t.v > 0 && t.brake < 50) act({ do: Do.brake, id: find('brake')?.id, n: 100 }, 1.5); return;
     }
     if (q('lever')) {
-      if (first) { if (!feed(40)) step(1, 0.3, -1.8, 0.35); return; }
+      if (first) { if (!feed(40) && step(1, 0.3, -1.8, 0.35)) see('повторитель-тупик', find('repeater'), 0); return; }
       const e = find('lever'); if (!e) { press(false); return; } const near = h.frame === 0 && Math.hypot(e.wx - h.at.x, e.wz - h.at.z); if (h.frame === 0 && near < 16 && (see('стрілочник', find('switchman'), 1.3) || see('указатель', find('pointer'), 1.5))) return; if (!step(0, e.wx, e.wz, 1.5)) return;
       const pull = e.state >> 8; if (pull > (bot.pull ?? -1)) { bot.pull = pull; bot.moved = clock(); } look(e); // пока тянут, вторая просьба не нужна
       if (clock() - (bot.moved ?? 0) > 2 && act({ do: Do.use, id: e.id }, 3)) bot.lever++; return;
     }
+    // Защёлка легла: указатель у пути и повторитель в кабине теперь должны показывать прямо.
+    if (q('board') && !first && h.frame === 0 && see('указатель-прямо', find('pointer'), 1.5)) return;
+    if (q('board') && first && !eyed.has('повторитель-прямо') && !step(1, 0.3, -1.8, 0.35)) return; if (q('board') && first && see('повторитель-прямо', find('repeater'), 0)) return;
     if (q('stock')) {
       if (!first && dry()) return pour();
       if (first && t.fire < 40 && feed(40)) return;
