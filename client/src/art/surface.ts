@@ -33,7 +33,7 @@ const METAL = `
 
 export function surfaceMaterial(set: SurfaceSet, o: SurfaceOptions = {}): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 1, metalness: 1, vertexColors: true }), s = o.scale ?? [1, 1, 1], wet = { value: o.wet ?? 0 };
-  const u = { uSurfColor: { value: set.color }, uSurfNrm: { value: set.nrm }, uSurfWet: wet, uRainWet, uSurfRain: { value: o.rain ?? 0 }, uSurfBake: { value: new Vector3(toEngine(s[0]), toEngine(s[1]), toEngine(s[2])) } };
+  const u = { uSurfColor: { value: set.color }, uSurfNrm: { value: set.nrm }, uSurfWet: wet, uRainWet, uSurfRain: { value: o.rain ?? 0 }, uSurfDull: { value: set.layers.indexOf('coal') }, uSurfBake: { value: new Vector3(toEngine(s[0]), toEngine(s[1]), toEngine(s[2])) } };
   if (o.lightMap) { o.lightMap.channel = 1; o.lightMap.colorSpace = NoColorSpace; m.lightMap = o.lightMap; }
   m.name = `surf-${set.name}`; m.userData.wet = wet;
   m.onBeforeCompile = (p) => {
@@ -43,12 +43,14 @@ export function surfaceMaterial(set: SurfaceSet, o: SurfaceOptions = {}): MeshSt
       ['#include <uv_vertex>', '#include <uv_vertex>\nvLayer = floor( color.a * 255.0 + 0.5 );\nvTile = uv;'],
     ]);
     p.fragmentShader = swap(p.fragmentShader, [
-      ['#include <common>', '#include <common>\nflat varying float vLayer;\nvarying vec2 vTile;\nuniform mediump sampler2DArray uSurfColor;\nuniform mediump sampler2DArray uSurfNrm;\nuniform float uSurfWet, uRainWet, uSurfRain;\nuniform vec3 uSurfBake;'],
+      ['#include <common>', '#include <common>\nflat varying float vLayer;\nvarying vec2 vTile;\nuniform mediump sampler2DArray uSurfColor;\nuniform mediump sampler2DArray uSurfNrm;\nuniform float uSurfWet, uRainWet, uSurfRain;\nuniform vec3 uSurfBake;\nuniform float uSurfDull;'],
       ['#include <color_fragment>', `float zWet = min( 1.0, uSurfWet + uRainWet * uSurfRain );
 vec4 zNrm = texture( uSurfNrm, vec3( vTile, vLayer ) );
-diffuseColor = vec4( diffuseColor.rgb * texture( uSurfColor, vec3( vTile, vLayer ) ).rgb * vColor.rgb * ( 1.0 - 0.4 * zWet * ( 1.0 - zNrm.a ) ), 1.0 );`],
+float zDull = 1.0 - step( 0.5, abs( vLayer - uSurfDull ) ); zNrm.rg = mix( zNrm.rg, vec2( 0.5 ), 0.6 * zDull ); zNrm.b = mix( zNrm.b, 0.25 + 0.75 * zNrm.b, zDull ); // уголь: блестят целые грани, а не каждая морщина, иначе он как мятая фольга
+diffuseColor = vec4( diffuseColor.rgb * texture( uSurfColor, vec3( vTile, vLayer ) ).rgb * vColor.rgb * ( 1.0 - 0.4 * zWet * ( 1.0 - zNrm.a ) ) * ( 1.0 - 0.62 * zDull ), 1.0 );`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * zNrm.b * ( 1.0 - 0.6 * zWet );'],
       ['#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * zNrm.a;'],
+      ['#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColorBlended *= 1.0 - 0.68 * zDull;'],
       // Касательные из производных, как у three без атрибута tangent. В скане зелёный смотрит вверх, v в glTF — вниз.
       ['#include <normal_fragment_maps>', `{
   vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition ), a = cross( q1, normal ), b = cross( normal, q0 );

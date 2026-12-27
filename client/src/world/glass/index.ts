@@ -230,7 +230,8 @@ export function createGlass(o: GlassOptions): Glass {
     update(dt) {
       clock += dt; const s = Math.abs(self.speed), wet = self.rain;
       u.uRain.value = wet; u.uFast.value = Math.min(1, s / 13); u.uSteam.value = self.steam; u.uDirt.value = self.dirt; u.uInside.value = self.inside; u.uMirror.value = self.mirrored; u.uVeil.value = self.veil;
-      u.uRun.value[0]! += dt * (0.02 + 0.05 * wet + 0.03 * s); u.uRun.value[1]! += dt * (0.02 + 0.05 * wet + 0.025 * s);
+      // Дождя нет — остались капли и сухие следы, никуда не бегут.
+      const go = Math.min(1, Math.max(0, (wet - 0.3) / 0.3)) * dt; u.uRun.value[0]! += go * (0.02 + 0.05 * wet + 0.03 * s); u.uRun.value[1]! += go * (0.02 + 0.05 * wet + 0.025 * s);
       lean(0, -0.22 * s, -1, dt); if (s < 4) lean(1, 0, -1, dt); else lean(1, 0.1, 1, dt);
       ripe += dt; if (ripe < TICK) return; ripe = 0; let any = false;
       for (let i = 0; i < n; i++) if (live[i]) {
