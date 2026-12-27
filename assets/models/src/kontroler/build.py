@@ -5,7 +5,7 @@ import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(
 from kontroler import hi, clips; from kontroler.hi import *; from kit.model import _raster; from scipy.ndimage import distance_transform_edt
 CACHE = "/tmp/stage-people/kontroler-bake.pkl"
 # часть: (треугольников, густота текстуры, вылет луча, уровни)
-TR = {"coat": (2900, 1., .014), "collar": (240, 1., .010), "belt": (140, 1.1, .008), "buckle": (30, 1.6, .005, (0, 1)), "buttons": (128, 1.4, .006, (0,)), "head": (760, 2.0, .007), "band": (90, 1.2, .006), "crown": (260, 1.1, .008), "visor": (110, 1.3, .004), "badge": (24, 1.8, .004, (0,)), "hand_l": (820, 1.7, .005), "hand_r": (820, 1.7, .005), "cuffs": (240, 1., .008), "leg_l": (60, .7, .010), "leg_r": (60, .7, .010), "shoes": (420, 1., .007), "punch": (300, 1.7, .004), "lever": (240, 1.7, .004)}
+TR = {"coat": (2850, 1., .012), "lining": (330, .5, .010), "collar": (220, 1., .010), "buttons": (180, 1.4, .006, (0,)), "tabs": (28, 1.5, .005, (0, 1)), "badge": (170, 2.2, .004, (0,)), "head": (640, 1.9, .007), "band": (90, 1.2, .006), "crown": (240, 1.1, .010), "visor": (110, 1.3, .004), "hand_l": (740, 1.6, .005), "hand_r": (740, 1.6, .005), "cuffs": (200, 1., .008), "strap": (180, 1.2, .005), "bag": (330, 1.3, .010), "clasp": (12, 1.4, .005, (0, 1)), "leg_l": (50, .7, .010), "leg_r": (50, .7, .010), "shoes": (340, 1., .007), "punch": (230, 1.6, .004), "lever": (190, 1.6, .004)}
 def near(o, W):
     t = cKDTree(verts(o)); return lambda v, f: W[t.query(v, 3)[1]].mean(1)
 def dissolve(M):
