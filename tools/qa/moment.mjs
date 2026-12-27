@@ -15,7 +15,7 @@ const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ?
 mkdirSync(out, { recursive: true });
 const CASES = {
   steam: { sec: 40, want: ['Дрова чи вугілля, чотири рази'], stand: [[1, -0.35, -1.9, 0], [1, 0.35, -1.9, 0]] },
-  brake: { sec: 90, want: ['Гальмуйте! Колію перекрито', 'Гальмо паровоза в кабіні', "Зарано стали. Дайте хід, під'їдьте ближче"], stand: [[1, -0.35, -1.9, 0], [1, 0.35, -1.9, 0]], engine: { S: 1300, V: 5, Fire: 90, Water: 80, Pressure: 90, Throttle: 35, Brake: 0, Hand: false }, aim: 'brake' },
+  brake: { sec: 90, want: ['Гальмуйте! Колію перекрито', 'Гальмо паровоза в кабіні', "Зарано стали. Дайте хід, під'їдьте ближче"], stand: [[1, -0.35, -1.9, 0], [1, 0.35, -1.9, 0]], engine: { S: 1300, V: 5, Fire: 90, Water: 80, Pressure: 90, Throttle: 35, Brake: 0, Hand: false } },
   station: { sec: 45, want: [], film: 2000, stand: [[1, 0.35, -1.9, 0], [2, 0.9, 0.7, 1.57]], engine: { S: 2720, V: 14, Fire: 90, Water: 80, Pressure: 95, Throttle: 100, Brake: 0, Hand: false } },
   shield: { sec: 8, want: [], stand: [[2, 0.2, 2.1, -1.57], [2, 0.2, -2.1, -1.57]], boards: { 30: 130, 33: 39 } },
 }, c = CASES[what];
@@ -33,6 +33,9 @@ const watch = () => {
   const W = (globalThis.words = { all: {}, now: [] }), t0 = performance.now(), see = (e) => { if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false; let o = 1; for (let q = e; q; q = q.parentElement) o *= Number(getComputedStyle(q).opacity); return o > 0.5; };
   setInterval(() => {
     const list = []; for (const e of document.querySelectorAll('#ui *')) { const t = e.textContent.trim(); if (!t || [...e.children].some((q) => q.textContent.trim()) || !see(e)) continue; const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect(); if (r.width) list.push({ t, x: r.left, y: r.top, r: r.right, b: r.bottom, cut: e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible' }); }
+    // Метка на цель по десять раз в секунду: какая цель, что в прицеле, горит ли, на что легла. Снимок на занятой машине опаздывает, а это нет.
+    const goal = list.find((q) => /^(Гальмуйте!|Дай хід)/.test(q.t))?.t, g = document.querySelector('.goal'); if (goal && g) { const aim = list.filter((q) => /^(Гудок|Дати хід|Прибрати хід|Гальмо паровоза|Відпустити гальмо)/.test(q.t) && q.t !== 'Гальмо паровоза в кабіні').map((q) => q.t).join('+') || 'пусто', on = g.classList.contains('on'), k = `${goal} | в прицеле ${aim}`, m = ((W.marks ??= {})[k] ??= { on: 0, off: 0, over: [] }); m[on ? 'on' : 'off']++; const r = [...g.querySelectorAll('svg')].map((q) => q.getBoundingClientRect()).find((q) => q.width); if (on && r) for (const q of list) if (!g.textContent.includes(q.t) && q.x < r.right - 2 && q.r > r.left + 2 && q.y < r.bottom - 2 && q.b > r.top + 2 && !m.over.includes(q.t)) m.over.push(q.t); }
+    if (globalThis.brakeAt && globalThis.karpaty.net.state.train.s > globalThis.brakeAt) { globalThis.brakeAt = 0; globalThis.karpaty.net.act({ do: 15, id: 3, n: 100 }); }
     W.now = list; for (const q of list) W.all[q.t] ??= { at: +((performance.now() - t0) / 1000).toFixed(1), ...q };
   }, 100);
 };
@@ -46,7 +49,8 @@ try {
   }));
   const snap = async (u, tag) => { await u.p.screenshot({ path: `${out}/${what}-${tag}-${u.name}.png` }); };
   if (c.film) for (const u of two) u.film = (async () => { for (let k = 0; k * c.film < c.sec * 1000; k++) { const at = await u.p.evaluate(() => Math.round(globalThis.karpaty.net.state.train.s)).catch(() => 0); await snap(u, `${String(k).padStart(2, '0')}-${at}м`).catch(() => {}); await sleep(c.film); } })();
-  const t0 = Date.now(); let braked = 0, line = '';
+  if (what === 'brake') await two[1].p.evaluate((m) => { globalThis.brakeAt = m; }, process.argv.includes('--fast') ? 1375 : 1360);
+  const t0 = Date.now(); let line = '';
   while (Date.now() - t0 < c.sec * 1000) {
     const s = await two[0].p.evaluate(() => { const t = globalThis.karpaty.net.state.train, q = globalThis.karpaty.net.state.quests.find((k) => !k.done); return { s: Math.round(t.s), v: +t.v.toFixed(1), q: q && `${q.id}.${q.step}` }; }), l = `${s.q} ${s.s} м, ${s.v} м/с`; if (what === 'brake' && l !== line && (s.s % 20 < 4 || s.v < 1)) say(`${((Date.now() - t0) / 1000).toFixed(1)} с: ${(line = l)}`);
     await Promise.all(two.map(async (u, i) => {
@@ -56,14 +60,11 @@ try {
         say(`${u.name}, ${((Date.now() - t0) / 1000).toFixed(1)} с, ${s.s} м: «${w}» стоит ${Math.round(ok.x)}–${Math.round(ok.r)} × ${Math.round(ok.y)}–${Math.round(ok.b)} из ${W}×${H}${ok.over.length ? `; под ним ${ok.over.join(' | ')}` : ''}; рядом на экране: ${list.map((q) => q.t).join(' | ').slice(0, 400)}`);
         if (ok.x < 0 || ok.y < 0 || ok.r > W || ok.b > H || ok.cut) bad.push(`${u.name}: «${w}» не влезло`); if (ok.over.length) bad.push(`${u.name}: «${w}» легло на «${ok.over.join('», «')}»`); }
     }));
-    if (what === 'brake' && !braked && (s.s > 1390 || two.every((u) => u.shot.has(c.want[0]) && u.shot.has(c.want[1])))) { // подсказка могла и опоздать, а тормозить надо до ели
-      braked = Date.now(); for (const u of two) { const m = await u.p.evaluate((n) => { const z = globalThis.karpaty, e = [...z.net.state.entities.values()].find((q) => q.typeName === n), g = document.querySelector('.goal'), r = g.getBoundingClientRect(), V = z.engine.camera.position.clone().set(e.wx, e.wy + 0.12, e.wz).project(z.engine.camera); return { on: g.classList.contains('on'), edge: g.classList.contains('edge'), mark: [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)], thing: [Math.round((V.x + 1) / 2 * innerWidth), Math.round((1 - V.y) / 2 * innerHeight), V.z < 1], word: g.textContent }; }, c.aim).catch((e) => ({ why: String(e).slice(0, 200) })); say(`${u.name}: метка ${JSON.stringify(m)}`); }
-      await two[1].p.evaluate(() => globalThis.karpaty.net.act({ do: 15, id: 3, n: 100 })); say(`${((Date.now() - t0) / 1000).toFixed(1)} с: тормоз`);
-    }
-    if (c.want.length && two.every((u) => u.shot.size === c.want.length)) break; await sleep(100);
+    if (c.want.length && two.every((u) => u.shot.size === c.want.length)) { if (what === 'brake') { await sleep(4000); for (const u of two) await snap(u, 'регулятор'); } break; } await sleep(100);
   }
   if (c.film) await Promise.race([Promise.all(two.map((u) => u.film)), sleep(15000)]);
   for (const u of two) { await snap(u, 'конец'); await eye(u.p, u.name, `${what}-конец`); const all = await u.p.evaluate(() => Object.values(globalThis.words.all).map((q) => `${q.at} с ${q.t}`)); say(`${u.name}, всё, что было на экране: ${all.join(' | ')}`); for (const w of c.want) if (!u.shot.has(w)) bad.push(`${u.name}: «${w}» не появилось за ${c.sec} с`); }
+  if (what === 'brake') for (const u of two) { const m = await u.p.evaluate(() => globalThis.words.marks ?? {}); for (const [k, v] of Object.entries(m)) { say(`${u.name}, метка при «${k}»: горит ${v.on}, не горит ${v.off}${v.over.length ? `, под ней ${v.over.join(' | ')}` : ''}`); const own = /^Гальм/.test(k) ? /прицеле.*альмо/ : /(Дати|Прибрати) хід/; if (v.off > v.on + 3 && !own.test(k.split(' | ')[1])) bad.push(`${u.name}: метки нет при «${k}»`); if (v.over.length) bad.push(`${u.name}: метка легла на «${v.over.join('», «')}»`); } const at = await u.p.evaluate((w) => w.map((t) => globalThis.words.all[t]?.at ?? null), c.want); say(`${u.name}: крик-цель на ${at[0]} с, подсказка на ${at[1]} с, «Зарано» на ${at[2]} с`); }
   if (c.boards) say(`окна: ${JSON.stringify(await two[0].p.evaluate((n) => n.map((id) => { const e = globalThis.karpaty.net.state.entities.get(id); return e && [id, e.state, e.hp, e.value]; }), Object.keys(c.boards).map(Number)))}`);
   say(eye.told()); if (!eye.seen()) bad.push('мир на экране не смотрели ни разу');
 } catch (e) { bad.push(String(e.stack ?? e).slice(0, 500)); } finally { await b.close(); srv.kill('SIGTERM'); }
