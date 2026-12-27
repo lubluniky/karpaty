@@ -14,14 +14,18 @@ async function until(what: string, f: () => boolean, ms = 5000): Promise<void> {
 }
 
 test('двое едут, ходят, прыгают, теряют связь', { skip: !host }, async () => {
-  const f = JSON.parse(readFileSync(new URL('../../../proto/rail.json', import.meta.url), 'utf8'));
+  // Путь и вагоны те же, что у хоста: по чужой кривой прыжок с поезда уводит за десятки метров, и сервер его отвергает.
+  const root = new URL('../../../', import.meta.url), world = JSON.parse(readFileSync(new URL('assets/world/ch1.json', root), 'utf8'));
+  const at = world.sections.rail, bin = readFileSync(new URL('assets/world/ch1.bin', root));
+  const rail = new Float32Array(new Uint8Array(bin.subarray(at.off, at.off + at.len)).buffer);
   const [a, b] = [0, 1].map(() => new NetClient(`ws://${host}/ws`)) as [NetClient, NetClient];
   let frame = 2, x = 0, y = 1, z = 1, yaw = 0, walk = true, worst = 0, worstWorld = 0, lx = NaN, lz = 0, wx = 0, wz = 0, fixes = 0, T = 0, watch = false, seen = 0;
   a.on('place', (...p) => { [frame, x, y, z, yaw] = p; fixes++; T = 0; });
-  for (const c of [a, b]) c.setWorld(f.Rail, f.Cars, () => 0);
+  const cars = JSON.parse(readFileSync(new URL('data/train.json', root), 'utf8')).frames; // вагоны те же, что у сервера
+  for (const c of [a, b]) c.setWorld(rail, cars, () => 0);
   a.connect({ name: 'Один', hero: 0 });
   await until('первый вошёл', () => a.state.link === 'open' && a.state.entities.has(a.state.me));
-  b.connect({ name: 'Дві', hero: 1 });
+  b.connect({ name: 'Дві', hero: 1, fig: 0 });
   let prev = performance.now();
   const timer = setInterval(() => {
     const now = performance.now(), dt = (now - prev) / 1000;
@@ -41,6 +45,7 @@ test('двое едут, ходят, прыгают, теряют связь', {
   }, 8);
   try {
     await until('второй видит первого', () => b.state.entities.has(a.state.me) && b.state.mates.length === 2);
+    assert.deepEqual(a.state.mates.map((m) => [m.hero, m.fig]).sort(), [[0, 0], [1, 0]]);
     fixes = 0;
     a.act({ do: Do.throttle });
     await until('поезд разогнался', () => b.state.train.v > 13.5, 40000);

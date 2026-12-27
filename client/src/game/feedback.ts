@@ -10,7 +10,10 @@ import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import type { Hero } from './hero.ts';
 import type { Rolling } from './trainview.ts';
+import voice from '@data/voice.json';
 
+/** Кто говорит строку: voice.json. Нет там — строка без голоса. */
+const WHO: Record<string, string> = {}; for (const l of voice.lines as readonly { id: string; who: string }[]) WHO[l.id] = l.who;
 export class Feedback {
   world: World | null = null; onPicked: ((item: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
   constructor(private readonly net: Net, private readonly ui: Ui, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly eyes: Eyes, private readonly hero: Hero, private readonly roll: Rolling) {}
@@ -67,12 +70,13 @@ export class Feedback {
       case What.heal: if (own || e.dst === s.me) a.play('heal'); break;
       case What.down: { const v = dst ?? src; a.play('down', this.at(v, e, 0.6)); if (v?.id === s.me) { this.eyes.shake(0.7); this.ui.toast('msg.down'); } break; }
       case What.revive: a.play('revive', this.at(dst ?? src, e, 0.8)); break;
-      case What.scream: case What.whisper: { const p = this.at(src, e, 1.6); a.play(e.what === What.scream ? 'scream' : 'whisper', p); if (e.what === What.scream) this.shake(p, 0.3); break; }
-      case What.say: case What.radio: if (e.key) { this.ui.say(e.what === What.radio ? 'vira' : src?.name || 'vira', e.key); a.play(e.key, src ? this.at(src, e, 0) : undefined); } break;
+      case What.scream: case What.whisper: { const p = this.at(src, e, 1.6); a.play(e.what === What.scream ? 'scream' : 'whisper', p); if (e.what === What.scream) this.shake(p, 0.3); if (e.key) this.ui.say(WHO[e.key] ?? 'passenger', e.key, e.n / 10 || undefined); break; }
+      case What.say: case What.radio: if (e.key) { this.ui.say(WHO[e.key] ?? (e.what === What.radio ? 'vira' : ''), e.key, e.n / 10 || undefined); if (WHO[e.key]) { if (e.what === What.radio) a.play('radio', src ? this.at(src, e, 0) : undefined); a.play(e.key, src ? this.at(src, e, 0) : undefined); } } break;
       case What.toast: if (e.key) this.ui.toast(e.key, e.n || undefined); break;
-      case What.fail: if (e.key) this.ui.toast(e.key.includes('.') ? e.key : `fail.${e.key}`); a.play('fail'); break;
+      case What.fail: if (e.key === 'fail.busy' || e.key === 'busy') break; if (e.key) this.ui.toast(e.key.includes('.') ? e.key : `fail.${e.key}`); a.play('fail'); break;
       case What.sound: if (e.key) a.play(e.key, e.has & 8 ? this.at(null, e, 1) : undefined); break;
       case What.quest: a.play('quest'); break;
+      case What.chapter: if (e.n) this.ui.toast(`chapter.${e.n}`); break;
       case What.trap: { const p = this.at(dst ?? src, e, 0.2); fx.burst('sparks', p); a.play('trap', p); break; }
       case What.shake: this.eyes.shake(Math.min(1, (e.n || 40) / 100)); break;
       case What.gift: if (e.dst === s.me) { const n = s.items[e.type]; if (n) this.ui.toast(`item.${n}`, Math.max(1, e.n)); a.play('pick'); } break;
