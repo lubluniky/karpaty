@@ -22,7 +22,7 @@ export class Hero {
   vx = 0; vz = 0; private vy = 0;
   speed = 0; roof = false;
   /** 0 стоит, 1 присел. */
-  crouch = 0;
+  crouch = 0; down = false;
   /** Подошвы и взгляд в мире на этот кадр. */
   readonly at: V3 = { x: 0, y: 0, z: 0 }; wyaw = 0;
   anim: number = Anim.idle; beat = 0;
@@ -70,7 +70,7 @@ export class Hero {
   private set(kind: HopKind, frame: number, x: number, y: number, z: number, roof = false): void { const q = this.leap; q.kind = kind; q.frame = frame; q.x = x; q.y = y; q.z = z; q.roof = roof; this.canLeap = true; }
 
   update(dt: number, it: Intents, world: World, poses: readonly Pose[], trainSpeed: number, net: Net): void {
-    const s = net.state, self = s.self, me = s.entities.get(s.me), down = !!me && (me.state & 2) !== 0;
+    const s = net.state, self = s.self, me = s.entities.get(s.me), down = this.down = !!me && (me.state & 2) !== 0;
     this.yaw -= it.lookX; this.pitch = clamp(this.pitch + it.lookY, -1.45, 1.45);
     this.busyLeft = Math.max(0, this.busyLeft - dt); this.thud = Math.max(0, this.thud - dt * 3.2);
     // Тащит сервер: ноги не наши, смотреть можно. Догоняем его место мягко, обратно выходим с того же места.
@@ -79,7 +79,7 @@ export class Hero {
       this.hop = -1; this.busyLeft = 0; this.canLeap = false; this.vx = this.vz = this.vy = 0; this.crouch += (1 - this.crouch) * ease(6, dt); const k = ease(10, dt), d = car(me.frame); this.ground = d ? 0 : world.height(me.x, me.z);
       const px = this.x, pz = this.z; this.x += (me.x - this.x) * k; this.z += (me.z - this.z) * k; this.y += (this.ground + me.y - this.y) * k; this.roof = !!d && me.y > d.roof - 0.4; this.speed = Math.min(3, Math.hypot(this.x - px, this.z - pz) / Math.max(dt, 1e-3)); this.anim = me.anim; this.sync(poses); return;
     }
-    const wantLow = down || (it.crouch && this.hop < 0) ? 1 : 0; this.crouch += (wantLow - this.crouch) * ease(11, dt);
+    const wantLow = down || (it.crouch && this.hop < 0) ? 1 : 0; this.crouch += (wantLow - this.crouch) * ease(down ? 3.5 : 11, dt);
 
     if (this.hop >= 0) { this.fly(dt); this.sync(poses); this.ground = world.height(this.at.x, this.at.z); this.send(net, down, poses); return; }
 

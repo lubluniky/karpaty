@@ -43,13 +43,13 @@ export function createHud(parent: Element, net: Net): Hud {
   const use = pad('use', 'pick'); pad('attack', 'attack'); pad('crouch', 'crouch'); pad('light', 'light'); pad('bag', 'bag'); pad('pause', 'pause'); const fTk = new Flag(pad('ticket', 'ticket'), 'has');
   const aids = createAids(root, net); const fUse = new Flag(use, 'on'), fUseD = new Flag(use, 'danger');
 
-  let peeked = false, hintKey = '', useIcon = 'pick', hurtK = 0, tRadio = 0, tNote = 0, tQuest = 0, qSeen = '', runK = 0, mx = NaN, my = NaN, gx = NaN, gy = NaN, mateVis = false, sayKey = '';
+  let peeked = false, hintKey = '', hintWhat: string | undefined, useIcon = 'pick', hurtK = 0, tRadio = 0, tNote = 0, tQuest = 0, qSeen = '', runK = 0, mx = NaN, my = NaN, gx = NaN, gy = NaN, mateVis = false, sayKey = '';
   // Метка и её подпись целиком в кадре, с отступом под вырез. Меряем только при смене размера экрана и слов.
   const safe = el('div', 'safe', root), box = { l: 0, r: 0, t: 0, b: 0 }; let labelW = 0;
   const measure = () => { const r = safe.getBoundingClientRect(); box.l = r.left; box.r = r.right; box.t = r.top; box.b = r.bottom; mx = gx = NaN; }, ro = new ResizeObserver(measure); ro.observe(safe);
   const label = (s: string) => { if (mT.set(s)) { labelW = mS.offsetWidth / 2; mx = NaN; } }, fit = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
   const at = { mate, goal } as Record<string, HTMLElement>;
-  const off = onLang(() => { if (hintKey) tipT.set(t(hintKey)); if (sayKey) rT.set(t(sayKey)); qSeen = ''; });
+  const off = onLang(() => { hintKey = ''; if (sayKey) rT.set(t(sayKey)); qSeen = ''; });
 
   const h: Hud = {
     root, aids,
@@ -58,7 +58,7 @@ export function createHud(parent: Element, net: Net): Hud {
       fOn.set(!!a); fTip.set(!!a); fUse.set(!!a); fDanger.set(!!a?.danger); fUseD.set(!!a?.danger);
       if (!a) { vProg.set(100); return; }
       if (!peeked && aids.hasTicket && a.key.startsWith('act.door')) { peeked = true; h.toast(document.documentElement.dataset.input === 'keys' ? 'ui.ticket.peek.k' : 'ui.ticket.peek'); }
-      if (a.key !== hintKey) { hintKey = a.key; tipT.set(t(a.key)); }
+      if (a.key !== hintKey || a.what !== hintWhat) { hintKey = a.key; hintWhat = a.what; const n = a.what ? t(a.what) : ''; tipT.set(n && n !== a.what ? `${t(a.key)}: ${n[0]!.toLowerCase()}${n.slice(1)}` : t(a.key)); }
       keyT.set(a.danger ? '●' : 'E');
       if (a.icon !== useIcon) { useIcon = a.icon; use.replaceChildren(icon(a.icon)); }
       vProg.set(100 - 100 * a.progress);
