@@ -55,5 +55,7 @@ export function createStart(parent: Element, go: (name: string, hero: number, fi
   };
   words(); setHero(hero); const off = onLang(words);
   const ro = new ResizeObserver(draw); ro.observe(nmBox); void document.fonts?.ready.then(draw);
+  // Билет показываем целиком и сразу весь: шрифт готов и нарисован. Не дождались — показываем как есть.
+  const whole = () => { if (!root.classList.contains('whole')) root.classList.add('whole'); }; void document.fonts?.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(whole))); setTimeout(whole, 1500);
   return { root, show(v) { root.hidden = !v; if (v) draw(); }, progress(p) { bar.set(p); btn.classList.toggle('loads', p < 1); }, swap() { hero = 1 - hero; keep(); }, dispose() { off(); ro.disconnect(); root.remove(); } };
 }
