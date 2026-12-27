@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -90,4 +91,87 @@ func TestSignBeforeBlow(t *testing.T) {
 		}
 	}
 	t.Logf("%d blows, the first: %s", len(blows), blows[0])
+}
+
+// After the second fall of both one of them hears a knock, after the third each hears a thing of
+// their own; the first and the fourth are quiet, and nobody hears it twice.
+func TestEchoOfFalls(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	idle := func(int, *bot) {}
+	for c.g.Now < 300 && !c.r.questDone("axe") {
+		c.tick(t, nil)
+	}
+	for n, want := range []string{"", "hear.knock a", "hear.knock_in a, hear.seat b", ""} {
+		from := len(c.log)
+		c.r.restart()
+		at := c.g.Now
+		for c.g.Now < at+45 {
+			for len(c.r.mons) > 0 {
+				c.r.vanish(c.r.mons[0])
+			}
+			for k := range c.r.s.Air.Hear { // the usual sounds are not what is looked at
+				c.r.s.Air.Hear[k] = c.g.Now + 99
+			}
+			c.tick(t, idle)
+		}
+		var got []string
+		for _, l := range c.log[from:] {
+			var now float64
+			var key, who string
+			if fmt.Sscanf(strings.TrimSpace(l), "%f %s %s", &now, &key, &who); strings.HasPrefix(key, "hear.") {
+				got = append(got, key+" "+who)
+				if now < at+4 {
+					t.Errorf("fall %d: %s after %.1f s", n+1, key, now-at)
+				}
+			}
+		}
+		if s := strings.Join(got, ", "); s != want {
+			t.Errorf("fall %d: heard %q, want %q", n+1, s, want)
+		}
+	}
+}
+
+// Who saws does not look around: the first blow never fells and leaves time to turn before the next,
+// even if three come from behind at once.
+func TestTimeToTurn(t *testing.T) {
+	g, r, a, b := atTree(t)
+	last, blows := map[*game.Player]float64{}, 0
+	r.Log = func(what string, p *game.Player) {
+		if what != "hurt" {
+			return
+		}
+		if was, ok := last[p]; !ok && hero(p).HP <= 50 {
+			t.Errorf("the first blow leaves %.0f", hero(p).HP)
+		} else if ok && g.Now-was < 1.9 {
+			t.Errorf("the next blow after %.1f s", g.Now-was)
+		}
+		last[p] = g.Now
+		blows++
+	}
+	for i := range 3 {
+		r.appear(modeCome, a.WX+float32(i-1), a.WZ-9)
+	}
+	for range 40 * game.Rate {
+		for _, p := range []*game.Player{a, b} {
+			if last[p] > 0 {
+				hero(p).HP = 100
+			}
+			if r.tree != nil && !hero(p).hands.on {
+				r.s.Saw = min(r.s.Saw, 0.3)
+				saw(g, r, p)
+			}
+		}
+		tick(t, g, 1.0/game.Rate)
+	}
+	if blows < 8 {
+		t.Fatalf("%d blows in 40 s", blows)
+	}
+}
+
+// In this very game a bot stood at the wall of the engine, a metre from the step, to the end of
+// the night. The friend of who plays alone is the same bot.
+func TestBotGetsIn(t *testing.T) {
+	if x := playChapter(30, crewProfile{heroes: 2, skill: 0.5, bare: true, eyes: true}); !x.won {
+		t.Fatalf("stuck at %s after %.0f s", x.stuck, x.sec)
+	}
 }

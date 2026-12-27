@@ -113,7 +113,7 @@ export function frontGlass(unit: Object3D, min: Vector3, max: Vector3, quality?:
   const mid = (min.z + max.z) / 2, panes = found.flatMap((m, i) => panesFrom(m, unit, `front${i}_`)).map((p): Pane => { const s = Math.sign(p.z - mid); return { ...p, z: p.z + s * 0.004, out: [0, 0, s] }; }); // внутрь толщины стены: проём скруглён, лишние углы прячет она
   const wall = panes[0]!.z, lo = min.clone(), hi = max.clone(); if (wall > mid) hi.z = wall; else lo.z = wall;
   const g = createGlass({ panes, min: lo, max: hi, quality, clear: true }); for (const m of found) m.visible = false;
-  g.dirt = 0.3; g.steam = 0.06; g.mirrored = 0.55; unit.add(g.root); return { g, panes };
+  g.dirt = 0.07; g.steam = 0.02; g.mirrored = 0.2; unit.add(g.root); return { g, panes };
 }
 
 const T = 128, SIDE = 4, N = T * SIDE, TICK = 0.25;
@@ -236,7 +236,8 @@ export function createGlass(o: GlassOptions): Glass {
     update(dt) {
       clock += dt; const s = Math.abs(self.speed), wet = self.rain;
       u.uRain.value = wet; u.uFast.value = Math.min(1, s / 13); u.uSteam.value = self.steam; u.uDirt.value = self.dirt; u.uInside.value = self.inside; u.uMirror.value = self.mirrored; u.uVeil.value = self.veil;
-      u.uRun.value[0]! += dt * (0.02 + 0.05 * wet + 0.03 * s); u.uRun.value[1]! += dt * (0.02 + 0.05 * wet + 0.025 * s);
+      // Дождя нет — остались капли и сухие следы, никуда не бегут.
+      const go = Math.min(1, Math.max(0, (wet - 0.3) / 0.3)) * dt; u.uRun.value[0]! += go * (0.02 + 0.05 * wet + 0.03 * s); u.uRun.value[1]! += go * (0.02 + 0.05 * wet + 0.025 * s);
       lean(0, -0.22 * s, -1, dt); if (s < 4) lean(1, 0, -1, dt); else lean(1, 0.1, 1, dt);
       ripe += dt; if (ripe < TICK) return; ripe = 0; let any = false;
       for (let i = 0; i < n; i++) if (live[i]) {

@@ -12,6 +12,7 @@ import { shared } from '../engine/shared.ts';
 import { createCanopy, moonlit, type Canopy } from './canopy.ts';
 import { EDGE, heightAt, TILE, type WorldData } from './data.ts';
 import { ground, REPEAT } from './ground.ts';
+import { uRainWet } from './wet/knob.ts';
 
 const CHUNK = 32, LODS = 4;
 /** Ближе этого расстояния — уровень i. Разница соседних не меньше 45 м (диагональ куска) плюс переход, иначе пойдут щели. */
@@ -29,7 +30,7 @@ export function createTerrain(d: WorldData): Terrain {
   const hTex = array(d.heights, true), aux = array(bakeAux(d), false), splat = array(d.splat, false), base = new Vector2(), canopy = createCanopy(d);
   const uniforms = {
     tHeight: { value: hTex }, tAux: { value: aux }, tSplat: { value: splat }, tCanopy: { value: canopy.tex }, tGround: g.color, tGroundN: g.normal,
-    uEye: { value: new Vector2() }, uBase: { value: base }, uLod: { value: RANGE.map((r, i) => new Vector2(r - MORPH[i]!, 1 / MORPH[i]!)) }, uTime: shared.uTime, uSnowy: shared.uSnowy,
+    uEye: { value: new Vector2() }, uBase: { value: base }, uLod: { value: RANGE.map((r, i) => new Vector2(r - MORPH[i]!, 1 / MORPH[i]!)) }, uTime: shared.uTime, uSnowy: shared.uSnowy, uRainWet,
   };
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   material.customProgramCacheKey = () => 'kintseva-terrain';
@@ -153,7 +154,7 @@ vec3 land() {
 }`;
 
 const FRAG = /* glsl */`
-uniform highp sampler2DArray tGround, tGroundN; uniform mediump sampler2DArray tAux, tSplat, tCanopy; uniform vec2 uBase; uniform float uTime; uniform vec4 uSnowy;
+uniform highp sampler2DArray tGround, tGroundN; uniform mediump sampler2DArray tAux, tSplat, tCanopy; uniform vec2 uBase; uniform float uTime, uRainWet; uniform vec4 uSnowy;
 varying vec3 vLand; varying vec2 vLp; flat varying float vTile;
 // Сколько наклона в фактуре слоя и на каком мипе он пропадает: посчитано по самим сканам.
 const vec4 TILT = vec4(.145, .188, .17, .26), FLAT = vec4(4.2, 5.5, 7., 9.);
@@ -204,7 +205,7 @@ float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPu
   // Лужи: ровные места, грязь, низ фактуры. Вода гладкая и тёмная, в ней отражается свет.
   float flatland = smoothstep(.985, .998, lN.y);
   float dip = texture(tGround, vec3(P * .031 + .11, 3.)).a;
-  lPuddle = smoothstep(.56, .66, big * .42 + dip * .5 + b.z * .22 + rut * .16 + clamp((1. - lAux.z * 1.2) * 1.2, -.05, .16) - c.a * .3) * flatland * (b.z * .95 + b.y * .06) * smoothstep(-.02, .12, lAbove);
+  lPuddle = smoothstep(.56, .66, big * .42 + dip * .5 + b.z * .22 + rut * .16 + clamp((1. - lAux.z * 1.2) * 1.2, -.05, .16) - c.a * .3 + uRainWet * .07) * flatland * (b.z * .95 + b.y * .06) * smoothstep(-.02, .12, lAbove);
   // Просвет в кронах — это рваные пятна, а не мягкая клякса.
   lMoon *= smoothstep(.12, .75, lMoon * .75 + (mid - .5) * .7 + (big - .5) * .3);
   lMoon = max(lMoon, .14);
@@ -216,6 +217,8 @@ float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPu
   lTilt *= 1. - lPuddle * .96;
   // Блестит вода, а не лес: хвоя и мох матовые, грязь и щебень сырые, вода стоит в ямках фактуры.
   float seep = b.z * smoothstep(.42, .2, c.a) * flatland * .8; wet = max(wet, seep);
+  // Дождь: лужи растут, грязь и тропа темнеют и блестят, хвоя и мох только темнеют.
+  float soak = uRainWet * (.35 + .65 * (b.z + b.w)) * smoothstep(-.02, .1, lAbove); c.rgb *= 1. - .3 * soak * (1. - lPuddle); wet = max(wet, soak * .7 * (1. - .6 * c.a));
   lRough = mix(dot(b, vec4(1., .96, .74, .6)) + (c.a - .5) * .12, .3, wet * .8); lRough = mix(lRough, .06, lPuddle);
   lSpec = mix(dot(b, vec4(.12, .18, .5, .7)) * (.55 + .9 * c.a), 1., wet);
   // Снег: ложится на пологое, гасит лужи и блеск. Сила идёт вдоль мировой z, под горой его нет.

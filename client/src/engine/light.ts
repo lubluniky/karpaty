@@ -1,5 +1,5 @@
 /** Свет сцены: полусфера, луна, прожектор с единственной картой теней, два без тени, три лампы. Плюс помещения, группы яркости и отражения. */
-import { Color, DataTexture, DirectionalLight, HemisphereLight, LinearFilter, MathUtils, Matrix4, PMREMGenerator, PointLight as Lamp, Scene, SpotLight, Vector3, type Camera, type Material, type MeshStandardMaterial, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { Color, DataTexture, DirectionalLight, HemisphereLight, LinearFilter, MathUtils, Matrix4, PMREMGenerator, PointLight as Lamp, Scene, SpotLight, Vector3, type Vector4, type Camera, type Material, type MeshStandardMaterial, type Object3D, type Texture, type WebGLRenderer } from 'three';
 import { fogU, litU, nowhere, ROOMS } from './chunks.ts';
 import { near, Picker, rank, type Lit, type Slot } from './lights.ts';
 import { BEAMS, LAYER_SHADOW, shared } from './shared.ts';
@@ -117,7 +117,7 @@ export class Lighting {
   }
 
   private aim(l: SpotLight, s: Slot): void {
-    l.color.setHex(s.color); l.intensity = s.power; l.distance = Math.max(0.2, s.range); l.angle = MathUtils.clamp(s.angle, 0.05, 1.4); l.penumbra = s.soft;
+    l.color.setHex(s.color); l.intensity = s.power; l.distance = Math.max(0.2, s.range); l.angle = MathUtils.clamp(s.angle, 0.05, 1.4); l.penumbra = s.soft; l.decay = s.hand ? -SPOT_DECAY : SPOT_DECAY;
     l.position.copy(s.pos); l.target.position.copy(s.pos).add(s.dir); l.updateMatrixWorld(); l.target.updateMatrixWorld();
   }
 
@@ -128,7 +128,7 @@ export class Lighting {
       const r = rooms[i]!, d = v.addVectors(r.min, r.max).multiplyScalar(0.5).applyMatrix4(r.object.matrixWorld).distanceToSquared(eye);
       for (let k = 0; k < ROOMS; k++) if (d < far[k]!) { for (let j = ROOMS - 1; j > k; j--) { far[j] = far[j - 1]!; best[j] = best[j - 1]!; } far[k] = d; best[k] = r; break; }
     }
-    let home: Room | null = null, count = 0; nowhere(fogU.uFogRoom.value);
+    let home: Room | null = null, at = 0, count = 0; nowhere(fogU.uFogRoom.value);
     for (let k = 0; k < ROOMS; k++) {
       const r = best[k], M = litU.uRoom.value[k]!;
       if (!r) { nowhere(M); continue; }
@@ -143,7 +143,11 @@ export class Lighting {
       const p = r.power * (r.glow ? r.glow.level : 1);
       litU.uRoomSky.value[k]!.copy(r.sky).multiplyScalar(p); litU.uRoomGround.value[k]!.copy(r.ground).multiplyScalar(p);
       v.copy(eye).applyMatrix4(M);
-      if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; fogU.uFogRoom.value.copy(M); }
+      if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; at = k; fogU.uFogRoom.value.copy(M); }
+    }
+    if (dt > 0) { // руки: свет помещения перетекает за 0,3–0,4 с
+      const [a, b] = litU.uHandRoom.value as [Vector4, Vector4], s = litU.uRoomSky.value[at]!, g = litU.uRoomGround.value[at]!, on = home ? 1 : 0, e = 1 - Math.exp(-dt * 7);
+      a.set(a.x + (s.r * on - a.x) * e, a.y + (s.g * on - a.y) * e, a.z + (s.b * on - a.z) * e, a.w + (on - a.w) * e); b.set(b.x + (g.r * on - b.x) * e, b.y + (g.g * on - b.y) * e, b.z + (g.b * on - b.z) * e, 0);
     }
     fogU.uBeamGlow.value.y = home ? 1 : 0;
     const info = litU.uRoomInfo.value; info.x = count;

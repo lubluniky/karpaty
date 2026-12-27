@@ -109,6 +109,9 @@ func (r *Rules) Join(p *game.Player, first bool) {
 	r.show(p)
 	r.showQuests()
 	r.names(p)
+	if r.s.Done && r.s.Over >= 100 && r.g.World.Chapter < 5 { // the last chapter ends with the letter
+		r.sum(p)
+	}
 	p.Touch()
 }
 
@@ -422,6 +425,9 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	dmg *= 0.6 + 0.4*r.s.Ease
 	h.HP -= dmg
 	h.calm, h.grace = 0, r.d.Hero.HurtGrace
+	if h.hands.on {
+		h.grace = r.d.Hero.HurtBusy
+	}
 	h.hands, h.Seat = hands{}, 0
 	r.emit(ev{what: proto.WhatHit, src: e.ID, dst: p.ID, at: p.Entity, n: int(dmg + 0.5)})
 	r.log("hurt", p)
@@ -531,6 +537,7 @@ func (r *Rules) restart() {
 		r.play.restart()
 	}
 	r.vira("wake_again", nil)
+	r.s.Air.Echo = r.g.Now
 	r.log("restart", nil)
 }
 
