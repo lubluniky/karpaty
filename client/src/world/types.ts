@@ -32,6 +32,8 @@ export interface World extends System {
   setObject(i: number, state: number, hp: number): void;
   /** Удар: дерево вздрагивает. dx, dz — куда ударили. */
   hit(i: number, dx?: number, dz?: number): void;
+  /** Предмет такого типа рисует кто-то другой: лес его прячет, стволом он остаётся. */
+  hide?(type: string, on?: boolean): void;
   point(name: string): Point | undefined;
   /** Длина пути, м. */
   readonly length: number;
