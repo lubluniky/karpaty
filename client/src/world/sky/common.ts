@@ -104,12 +104,12 @@ export const sky = {
 
 export function uniforms(own: Record<string, IUniform>): Record<string, IUniform> {
   sky.tNoise.value = noiseMap().tex; sky.tGround.value ??= new GroundWindow(undefined).tex;
-  return { ...fogUniforms(), uRoom: litU.uRoom, ...shared, ...sky, ...own };
+  return { ...fogUniforms(), uRoom: litU.uRoom, uRoomInfo: litU.uRoomInfo, ...shared, ...sky, ...own };
 }
 
 export const GLSL = /* glsl */ `
 uniform sampler2D tNoise, tGround;
-uniform vec4 uMoon, uDawn, uRains;
+uniform vec4 uMoon, uDawn, uRains, uRoomInfo;
 uniform vec4 uBeamPos[3], uBeamDir[3]; uniform vec4 uBeamColor[3]; uniform vec3 uOrigin; uniform mat4 uRoom[3];
 #ifndef USE_FOG
 uniform vec3 uFogA, uFogB;
@@ -155,7 +155,8 @@ vec3 beamAt(vec3 p){
 /* 0 внутри вагона, 1 снаружи */
 float outside(vec3 p){
   float o = 1.;
-  for (int i = 0; i < 3; i++) { vec3 q = abs((uRoom[i] * vec4(p, 1.)).xyz); o *= smoothstep(.99, 1.04, max(q.x, max(q.y, q.z))); }
+  int n = int(uRoomInfo.x + .5);
+  for (int i = 0; i < 3; i++) { if (i >= n) break; vec3 q = abs((uRoom[i] * vec4(p, 1.)).xyz); o *= smoothstep(.99, 1.04, max(q.x, max(q.y, q.z))); }
   return o;
 }
 /* под открытым небом: не в вагоне и не в тоннеле */

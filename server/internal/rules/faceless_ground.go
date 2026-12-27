@@ -125,7 +125,7 @@ func (r *Rules) watch(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32
 
 // line keeps the queue at the tail and the one who stands apart.
 func (r *Rules) line(dt float32) {
-	if r.s.Phase != proto.PhaseStop || r.g.Tick%10 != 0 || r.moving() {
+	if r.s.Phase != proto.PhaseStop || r.g.Tick%10 != 0 || r.moving() || r.hush() {
 		return
 	}
 	q := &r.ch.Queue
@@ -146,7 +146,7 @@ func (r *Rules) line(dt float32) {
 			r.s.Lone = r.s.Stop + 1
 		}
 	}
-	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.boarding() || r.hush() {
+	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.boarding() {
 		return
 	}
 	// One more every time nobody looks, and not more often than they could come up.
@@ -262,6 +262,9 @@ func (r *Rules) choose(e *game.Entity, m *Mon) {
 		if r.trainFar(p.WX, p.WZ) > b.Far {
 			most = b.GrabbersFar
 		}
+		if between(p.Entity, e) < 20 && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ) { // by the only door they go in one by one
+			most = 1
+		}
 		only := hunt >= most
 		if only {
 			if round >= 2 {
@@ -314,15 +317,15 @@ func (r *Rules) trainFar(x, z float32) float32 {
 func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	r.fear(e, m, s, dt)
 	if m.Stun > 0 {
-		if m.Stun -= dt; m.back && m.Stun < r.d.Passenger.BeamHold {
+		if m.Stun -= dt; m.Back && m.Stun < r.d.Passenger.BeamHold {
 			anim(e, proto.AnimFlee)
-			r.g.Flee(e, m.fx, m.fz, d.Speed.Walk*1.8, dt)
-			r.look(e, m.fx, m.fz) // goes back with the face to the light
+			r.g.Flee(e, m.Fx, m.Fz, d.Speed.Walk*1.8, dt)
+			r.look(e, m.Fx, m.Fz) // goes back with the face to the light
 		} else {
 			anim(e, proto.AnimStunned)
 		}
 		if m.Stun <= 0 {
-			m.back = false
+			m.Back = false
 		}
 		return
 	}
@@ -335,7 +338,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		return
 	}
 	if !s.lit {
-		m.around -= dt
+		m.Around -= dt
 	}
 	speed := d.Speed.Run * (0.9 + 0.1*float32(e.Value)/255)
 	if s.lit {
@@ -351,7 +354,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		return
 	}
 	e.Target = p.ID
-	if m.around > 0 && hero(p).Down == 0 { // behind the back, and waits till the beam turns away
+	if m.Around > 0 && hero(p).Down == 0 { // behind the back, and waits till the beam turns away
 		m.ring, m.turn = true, r.facing(p.Entity)+math.Pi
 	}
 	if hero(p).Down > 0 {
@@ -379,8 +382,10 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 	keep := float32(1.5)
 	if m.ring {
 		keep = 6.5
+	} else if m.Cool <= 0.2 && !s.lit { // rested: up to where the arm reaches, not just to look
+		keep = 1
 	}
-	if far > keep+3.5 {
+	if far > keep+3.5 || !m.ring && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ) { // near, but the way is by the door
 		if r.free(e, m, speed, dt) {
 			anim(e, proto.AnimGallop)
 			r.after(e, p, speed, dt)
@@ -449,8 +454,8 @@ func (r *Rules) drag(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		}
 		r.become(e, mode)
 		if p != nil && m.Stun <= 0 && (s.lit || r.guarded(p)) {
-			m.Stun, m.back = r.d.Passenger.BeamHold, true
-			m.fx, m.fz = p.WX, p.WZ
+			m.Stun, m.Back = r.d.Passenger.BeamHold, true
+			m.Fx, m.Fz = p.WX, p.WZ
 		}
 		return
 	}

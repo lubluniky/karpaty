@@ -508,6 +508,9 @@ func (g *Game) clear(x1, z1, x2, z2 float32, t *Entity) bool {
 	return !wall || g.Map.pass(x1, z1, x2, z2)
 }
 
+// Straight: one can walk straight from place to place on the ground.
+func (g *Game) Straight(x1, z1, x2, z2 float32) bool { return g.clear(x1, z1, x2, z2, nil) }
+
 // Sees: eyes at 1.5 m, no hill, trunk or wall between.
 func (g *Game) Sees(x1, z1, x2, z2 float32) bool {
 	d := hyp(x2-x1, z2-z1)
@@ -522,5 +525,10 @@ func (g *Game) Sees(x1, z1, x2, z2 float32) bool {
 			return false
 		}
 	}
-	return !g.Map.hides(x1, g.Map.level(x1, z1)+1.5, z1, x2, g.Map.level(x2, z2)+1.5, z2)
+	return !g.Walled(x1, z1, x2, z2)
+}
+
+// Walled: a wall is between the eyes of two who stand here. Trunks and hills do not count.
+func (g *Game) Walled(x1, z1, x2, z2 float32) bool {
+	return g.Map.hides(x1, g.Map.level(x1, z1)+1.5, z1, x2, g.Map.level(x2, z2)+1.5, z2)
 }

@@ -32,7 +32,7 @@ export class Rolling {
       const in0 = car(f)!, win = in0.windows ?? [];
       if (win.length && f > 1) { const panes = panesOf(win), r = in0.rooms.find((q) => q.roofed && q.z[1] - q.z[0] > 1.5)!, gl = createGlass({ panes, min: new Vector3(r.x[0], in0.floor, r.z[0]), max: new Vector3(r.x[1], in0.roof, r.z[1]), quality: engine.quality }); gl.dirt = 0.55; gl.steam = 0.12; g.add(gl.root); this.glass.push({ f, g: gl, panes }); }
       // Внутри своя погода: ни луны, ни тумана.
-      const d = car(f)!; for (const r of d.rooms) if (r.roofed && r.z[1] - r.z[0] > 1.5) { const q: Room = { object: g, min: new Vector3(-d.half, d.floor - 0.1, r.z[0] - 0.08), max: new Vector3(d.half, d.roof, r.z[1] + 0.08), sky: new Color(f === 1 ? '#5a3a24' : '#6b5038'), ground: new Color('#1d130c'), power: 0.25, glow: engine.glow(d.id) }; this.rooms.push(q); engine.room(q); }
+      const d = car(f)!; for (const r of d.rooms) if (r.roofed && r.z[1] - r.z[0] > 1.5) { const q: Room = { object: g, min: new Vector3(-d.half, d.floor - 0.1, r.z[0] - 0.08), max: new Vector3(d.half, d.roof, r.z[1] + 0.08), sky: new Color(f === 1 ? '#5a3a24' : '#6b5038'), ground: new Color('#1d130c'), power: f === 1 ? 0.16 : 0.25, glow: engine.glow(d.id) }; this.rooms.push(q); engine.room(q); }
     }
   }
   update(dt: number, s: ReplicatedState): void {

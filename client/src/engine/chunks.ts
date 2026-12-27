@@ -33,6 +33,8 @@ export const litU = {
   uRoomGround: { value: many(ROOMS, () => new Color(0)) },
   /** цвет × яркость запечённых ламп, улицы, огня */
   uBakeLight: { value: many(3, () => new Color(1, 1, 1)) },
+  /** x — число активных помещений 0..ROOMS */
+  uRoomInfo: { value: one(new Vector4(0, 0, 0, 0)) },
   /** x — растяжение под свой угол обзора, y — доля глубины */
   uHands: { value: one(new Vector2(1, 0.02)) },
 };
@@ -87,6 +89,7 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
 
   // Сколько метров до выхода из помещения, в котором камера; 0 — мы на улице.
   float karpatyExit( vec3 dir ) {
+    if ( uBeamGlow.y < 0.5 ) return 0.0;
     vec3 q = ( uFogRoom * vec4( cameraPosition, 1.0 ) ).xyz;
     if ( max( abs( q.x ), max( abs( q.y ), abs( q.z ) ) ) >= 1.0 ) return 0.0;
     vec3 v = mat3( uFogRoom ) * dir;
@@ -96,9 +99,9 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
   }
 
   // Свечение лучей в тумане между глазом и точкой в d метрах по dir: отрезок взгляда внутри конуса, на нём обратный квадрат.
-  vec3 karpatyBeams( vec3 dir, float d ) {
+  vec3 karpatyBeamsAt( vec3 dir, float d, float home ) {
+    if ( uBeamGlow.x <= 0.0 ) return vec3( 0.0 );
     vec3 sum = vec3( 0.0 );
-    float home = karpatyExit( dir );
     for ( int i = 0; i < ${BEAMS}; i ++ ) {
       float far = uBeamPos[ i ].w;
       if ( far <= 0.0 ) continue;
@@ -126,15 +129,20 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
     }
     return sum * uBeamGlow.x;
   }
+  vec3 karpatyBeams( vec3 dir, float d ) {
+    if ( uBeamGlow.x <= 0.0 ) return vec3( 0.0 );
+    return karpatyBeamsAt( dir, d, karpatyExit( dir ) );
+  }
 
-  // rgb — свет дымки, a — сколько она закрывает
-  vec4 karpatyFog( vec3 p ) {
+  // Только плотность дымки (0..1), без расчёта цвета и лучей.
+  float karpatyFogAlpha( vec3 p ) {
     vec3 v = p - cameraPosition;
     float d = length( v );
     vec3 dir = v / max( d, 1e-4 );
     float b = clamp( v.y * uFogShape.y, -30.0, 30.0 );
     float a = clamp( ( cameraPosition.y - uFogShape.x ) * uFogShape.y, -1.0, 30.0 );
     float low = min( exp( - a ) * ( abs( b ) > 1e-3 ? ( 1.0 - exp( - b ) ) / b : 1.0 ), 2.5 );
+<<<<<<< HEAD
     if ( uCave.x > 0.0 && ( uCave.z > 0.0 || karpatyCave( p ) > 0.0 ) ) {
       // Отрезок взгляда под горой и на воле: у каждого своя дымка. Снаружи портал чёрный, изнутри светится туман.
       float open = min( 1.0, karpatyCut( dot( cameraPosition.xz - uCaveA.xy, uCaveA.zw ), dot( p.xz - uCaveA.xy, uCaveA.zw ) ) + karpatyCut( dot( cameraPosition.xz - uCaveB.xy, uCaveB.zw ), dot( p.xz - uCaveB.xy, uCaveB.zw ) ) );
@@ -146,16 +154,33 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
     }
     float amount = 1.0 - exp( - max( 0.0, d - karpatyExit( dir ) ) * ( uFogShape.w + uFogShape.z * low ) );
     return vec4( karpatyHaze( dir ) * amount + karpatyBeams( dir, d ), amount );
+=======
+    return 1.0 - exp( - max( 0.0, d - karpatyExit( dir ) ) * ( uFogShape.w + uFogShape.z * low ) );
+  }
+
+  // rgb — свет дымки, a — сколько она закрывает
+  vec4 karpatyFog( vec3 p ) {
+    vec3 v = p - cameraPosition;
+    float d = length( v );
+    vec3 dir = v / max( d, 1e-4 );
+    float home = karpatyExit( dir );
+    float b = clamp( v.y * uFogShape.y, -30.0, 30.0 );
+    float a = clamp( ( cameraPosition.y - uFogShape.x ) * uFogShape.y, -1.0, 30.0 );
+    float low = min( exp( - a ) * ( abs( b ) > 1e-3 ? ( 1.0 - exp( - b ) ) / b : 1.0 ), 2.5 );
+    float amount = 1.0 - exp( - max( 0.0, d - home ) * ( uFogShape.w + uFogShape.z * low ) );
+    return vec4( karpatyHaze( dir ) * amount + karpatyBeamsAt( dir, d, home ), amount );
+>>>>>>> main
   }
 #endif
 `;
 /** FOG_ADD в defines — для искр и прочего сложения: дымка гасит, а не красит. */
 ShaderChunk.fog_fragment = /* glsl */`
 #ifdef USE_FOG
-  vec4 fogHere = karpatyFog( vFogWorld );
-  gl_FragColor.rgb *= 1.0 - fogHere.a;
-  #ifndef FOG_ADD
-    gl_FragColor.rgb += fogHere.rgb;
+  #ifdef FOG_ADD
+    gl_FragColor.rgb *= 1.0 - karpatyFogAlpha( vFogWorld );
+  #else
+    vec4 fogHere = karpatyFog( vFogWorld );
+    gl_FragColor.rgb = gl_FragColor.rgb * ( 1.0 - fogHere.a ) + fogHere.rgb;
   #endif
 #endif
 `;
@@ -173,10 +198,13 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
   uniform mat4 uRoom[ ${ROOMS} ];
   uniform vec3 uRoomSky[ ${ROOMS} ];
   uniform vec3 uRoomGround[ ${ROOMS} ];
+  uniform vec4 uRoomInfo;
   // rgb — рассеянный свет помещения, a — насколько мы внутри
   vec4 karpatyRoom( vec3 p, float up ) {
     vec4 sum = vec4( 0.0 );
+    int n = int( uRoomInfo.x + 0.5 );
     for ( int i = 0; i < ${ROOMS}; i ++ ) {
+      if ( i >= n ) break;
       vec3 q = abs( ( uRoom[ i ] * vec4( p, 1.0 ) ).xyz );
       float k = 1.0 - smoothstep( 0.98, 1.03, max( q.x, max( q.y, q.z ) ) );
       sum = max( sum, vec4( mix( uRoomGround[ i ], uRoomSky[ i ], up * 0.5 + 0.5 ), 1.0 ) * k );
@@ -186,7 +214,7 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
 #endif
 float getDistanceAttenuation`);
 patch('lights_fragment_begin', 'IncidentLight directLight;', /* glsl */`
-#ifdef USE_FOG
+#if defined( USE_FOG ) && !defined( USE_LIGHTMAP )
   vec4 zRoom = karpatyRoom( vFogWorld, dot( geometryNormal, viewMatrix[ 1 ].xyz ) );
   // x — сколько рассеянного света съела гора, y — сколько луны
   vec2 zCave = vec2( 0.0 );
@@ -195,13 +223,13 @@ patch('lights_fragment_begin', 'IncidentLight directLight;', /* glsl */`
   vec4 zRoom = vec4( 0.0 );
   vec2 zCave = vec2( 0.0 );
 #endif
-vec3 zKeep;
+vec3 zKeep, zShine, zLamp = vec3( 0.0 ), zOpen = vec3( 0.0 );
 IncidentLight directLight;`);
 // Запечённая поверхность уже несёт весь неподвижный свет: ей остаются живые прожекторы и блики ламп.
-patch('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight ); zKeep = reflectedLight.directDiffuse;');
+patch('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight ); zKeep = reflectedLight.directDiffuse; zShine = reflectedLight.directSpecular;');
 {
   const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
-  const s = ShaderChunk.lights_fragment_begin, i = s.indexOf(call), tail = '\n#ifdef USE_LIGHTMAP\nif ( pointLight.decay < 0.0 ) reflectedLight.directDiffuse = zKeep;\n#endif\n';
+  const s = ShaderChunk.lights_fragment_begin, i = s.indexOf(call), tail = '\n#ifdef USE_LIGHTMAP\nif ( pointLight.decay < 0.0 ) { reflectedLight.directDiffuse = zKeep; zLamp += reflectedLight.directSpecular - zShine; reflectedLight.directSpecular = zShine; zOpen += directLight.color * saturate( dot( geometryNormal, directLight.direction ) ); }\n#endif\n';
   if (i < 0) throw new Error('three изменился: нет RE_Direct');
   if (!s.includes(tail)) ShaderChunk.lights_fragment_begin = s.slice(0, i + call.length) + tail + s.slice(i + call.length);
 }
@@ -226,7 +254,20 @@ irradiance = irradiance * ( 1.0 - zRoom.a ) + zRoom.rgb;
 patch('lights_fragment_begin', 'vec3 clearcoatRadiance = vec3( 0.0 );', 'radiance = mix( radiance, uCaveSky * 0.05, zCave.x );\n\tvec3 clearcoatRadiance = vec3( 0.0 );');
 // Карта света: R лампы (их мигание — lightMapIntensity от Glow), G улица, B огонь, A затенение. В карте корень, чтобы тени не шли ступенями.
 patch('lights_fragment_maps', 'vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;', `vec3 zBake = lightMapTexel.rgb * lightMapTexel.rgb * 4.0;
+<<<<<<< HEAD
 vec3 lightMapIrradiance = zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.g * uBakeLight[ 1 ] * ( 1.0 - zCave.x ) + zBake.b * uBakeLight[ 2 ];`);
+=======
+vec3 lightMapIrradiance = zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.g * uBakeLight[ 1 ] + zBake.b * uBakeLight[ 2 ];
+// У лампы нет тени, и блик светил бы сквозь стену. В помещении он остаётся как есть, на улице — только там, где лампа есть и в карте:
+// zOpen — сколько её света дошло бы без стен.
+if ( zLamp.r + zLamp.g + zLamp.b > 1e-4 ) {
+  float zSeen = min( 1.0, 3.0 * dot( zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.b * uBakeLight[ 2 ], vec3( 1.0 ) ) / ( dot( zOpen, vec3( 1.0 ) ) + 0.01 ) );
+#ifdef USE_FOG
+  zSeen = mix( zSeen, 1.0, karpatyRoom( vFogWorld, 0.0 ).a );
+#endif
+  reflectedLight.directSpecular += zLamp * zSeen;
+}`);
+>>>>>>> main
 patch('lightmap_pars_fragment', 'uniform float lightMapIntensity;', 'uniform float lightMapIntensity;\nuniform vec3 uBakeLight[ 3 ];');
 patch('lights_fragment_maps', 'radiance += iblRadiance;', `iblRadiance *= 1.0 - zCave.x;
 #ifdef USE_LIGHTMAP

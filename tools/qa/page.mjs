@@ -49,6 +49,8 @@ export async function openFrozen(browser, base, point, { size = '1194x834', dpr 
   const c = ((browser.karpaty ??= {})[key] ??= await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })), p = await c.newPage();
   p.errors = []; /** Моделей ещё нет в сборке, вместо них заглушки: это заметка, а не поломка. */ p.missing = new Set();
   p.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) p.errors.push(m.text()); }); p.on('pageerror', (e) => p.errors.push(e.message)); p.on('response', (r) => { if (r.status() < 400) return; const f = new URL(r.url()).pathname; if (f.startsWith('/assets/models/')) p.missing.add(f.slice(15)); else p.errors.push(`${r.status()} ${f}`); });
+  // Яркость «уже настроена»: иначе её экран встанет перед игрой, ведь каждый evaluate для страницы — касание.
+  await p.addInitScript(() => { try { localStorage.setItem('kin.lit', '1'); } catch { /* нет хранилища */ } });
   await p.addInitScript(freeze, { seed, frozen }); await p.addInitScript({ content: vram });
   const u = new URL(point.page, base); if (!u.searchParams.has('q')) u.searchParams.set('q', 'high'); if (!u.searchParams.has('dpr')) u.searchParams.set('dpr', String(dpr));
   await p.goto(u.href); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000, polling: 50 }); await p.waitForLoadState('networkidle');
@@ -66,6 +68,15 @@ export const goto = (p, point, steps = point.steps ?? 45) => p.evaluate(([q, n])
   } else step(n);
 }, [point, steps]);
 export const stats = (p) => p.evaluate(() => { const e = globalThis.karpaty?.engine, v = globalThis.karpatyVram, g = e?.renderer.getContext(), i = e?.renderer.info, own = e?.stats ?? {}; return { calls: own.calls ?? i?.render.calls ?? 0, tris: own.tris ?? i?.render.triangles ?? 0, programs: own.programs ?? i?.programs?.length ?? 0, geometries: i?.memory.geometries ?? 0, textures: i?.memory.textures ?? 0, mb: Math.round((v.tex + v.buf + v.rb + (g ? g.drawingBufferWidth * g.drawingBufferHeight * 8 : 0)) / 104857.6) / 10, texMb: Math.round(v.tex / 104857.6) / 10, engineMb: Math.round((own.mb ?? 0) * 10) / 10 }; });
+
+/** Самые тяжёлые текстуры: имя берём у three (или у того, кто её держит), размер из вызовов WebGL. */
+export const heavy = (p, n = 24) => p.evaluate((n) => {
+  const e = globalThis.karpaty?.engine, names = new Map(), seen = new Set(), props = e?.renderer.properties, tell = (t, who) => { const g = t?.isTexture && props.get(t)?.__webglTexture; if (g && !names.has(g)) names.set(g, `${t.name || String(t.image?.currentSrc ?? t.image?.src ?? t.source?.data?.src ?? '').split('/').pop() || 'без имени'} — ${who}`); };
+  const dig = (v, who, deep) => { if (!v || typeof v !== 'object' || seen.has(v) || deep > 5 || v instanceof Node || ArrayBuffer.isView(v)) return; seen.add(v); if (v.isTexture) return tell(v, who); if (v.isWebGLRenderTarget) { for (const t of [...(v.textures ?? [v.texture]), v.depthTexture]) tell(t, `буфер ${who}`); return; } for (const k of Object.keys(v)) { if (k === 'parent' || k === 'renderer') continue; let x; try { x = v[k]; } catch { continue; } dig(x, `${who}.${k}`.slice(-70), deep + 1); } };
+  const all = (o) => o?.traverse?.((m) => { for (const q of [m.material, m.customDepthMaterial].flat()) if (q) { for (const k of Object.keys(q)) tell(q[k], `${m.name || m.type}.${k}`); for (const k of Object.keys(q.uniforms ?? {})) tell(q.uniforms[k]?.value, `${m.name || q.name || m.type}.${k}`); } });
+  all(e?.scene); all(e?.world); dig(e, 'engine', 0); dig(globalThis.karpaty?.world, 'world', 0); dig(globalThis.karpaty?.game, 'game', 0);
+  return globalThis.karpatyVram.list().sort((a, b) => b[1] - a[1]).slice(0, n).map(([g, b, what]) => [Math.round(b / 104857.6) / 10, what, names.get(g) ?? 'не нашёл хозяина']);
+}, n);
 
 const game = 'index.html?auto=1&fake=1&spot=wagon&speed=12&n=3';
 /** Закреплённые точки. at: frame 1 паровоз, 2 вагон, 0 мир; углы в градусах; off — метры вбок от пути или точки. */
