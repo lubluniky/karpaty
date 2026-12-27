@@ -17,7 +17,7 @@ const state = { link: 'open', reason: '', me: 1, chapter: 1, entities: new Map([
 const log = []; if (!q.has('first')) localStorage.setItem('kin.lit', '1'); else localStorage.removeItem('kin.lit');
 if (q.has('ticket')) { state.entities.get(1).state = 32; if (q.get('ticket') === '2') Object.assign(state.entities.get(2), { state: 32, x: 1, z: 1, wx: 1, wz: 1 }); }
 if (q.has('card') || s === 'bag') state.entities.set(9, { ...ent(9, 1, 0, 0), typeName: 'workbench' });
-const ui = createUi(document.getElementById('ui'), { net: { state, act: (a) => log.push(a), on: (k, f) => { (on[k] ??= []).push(f); return () => { on[k] = on[k].filter((x) => x !== f); }; } }, onStart: (name, hero) => log.push({ start: [name, hero] }), onSettings: (v) => { log.last = v; }, onBuild() {} });
+const ui = createUi(document.getElementById('ui'), { net: { state, act: (a) => log.push(a), on: (k, f) => { (on[k] ??= []).push(f); return () => { on[k] = on[k].filter((x) => x !== f); }; } }, onStart: (name, hero, fig) => log.push({ start: [name, hero, fig] }), onSettings: (v) => { log.last = v; }, onBuild() {} });
 const input = createInput(document.body); document.documentElement.dataset.input = q.get('input') ?? 'touch';
 globalThis.karpatyUi = { ui, state, input, log, fire };
 if (s === 'start') ui.loading(1);
