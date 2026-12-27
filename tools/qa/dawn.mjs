@@ -14,7 +14,7 @@ const pixels = async (p) => { // доли чёрных и белых точек 
   const s = (await p.screenshot()).toString('base64');
   return p.evaluate(async (s) => { const i = await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0); const d = c.getImageData(0, 0, i.width, i.height).data; let w = 0, k = 0, sum = 0; for (let j = 0; j < d.length; j += 4) { const m = Math.min(d[j], d[j + 1], d[j + 2]), M = Math.max(d[j], d[j + 1], d[j + 2]); if (m > 245) w++; if (M < 2) k++; sum += M; } const n = d.length / 4; return { white: +(100 * w / n).toFixed(2), black: +(100 * k / n).toFixed(2), mean: Math.round(sum / n) }; }, s);
 };
-await Promise.all([...Object.entries(P).filter(([n]) => !only || only.includes(n)).map(async ([n, q]) => {
+const jobs = [...Object.entries(P).filter(([n]) => !only || only.includes(n)).map(([n, q]) => async () => {
   const p = await openFrozen(b, srv.url, { page: 'index.html?auto=1&fake=1&calm=1&n=0&spot=wagon&ch=5&dawn=0' }), S = q.s ?? 1350, line = [];
   for (const k of [0, 45, 75, 100]) {
     await set(p, k); await goto(p, { at: { s: S, v: q.v ?? 0, frame: q.in ?? 0, x: q.x, z: q.z, near: S + (q.near ?? 0), off: q.off, yaw: q.yaw, pitch: q.pitch, held: 0 } }, 40);
@@ -23,12 +23,14 @@ await Promise.all([...Object.entries(P).filter(([n]) => !only || only.includes(n
     const c = await pixels(p); line.push(`${k}: бел ${c.white} чёрн ${c.black} ср ${c.mean}`); if (c.white > 2 || c.black > 0.02) bad++;
   }
   console.log(n.padEnd(8), line.join(' | ')); for (const e of new Set(p.errors)) { bad++; console.error('консоль', e.slice(0, 300)); } await p.close();
-}), !only || only.includes('jump') ? (async () => {
+}), ...(!only || only.includes('jump') ? [async () => {
   const open = () => openFrozen(b, srv.url, { page: 'index.html?auto=1&fake=1&calm=1&n=0&spot=wagon&ch=5&dawn=0' }), at = { at: { s: 1350, v: 0, frame: 2, x: 0.3, z: 1.2, yaw: -75, held: 0 } }, a = await open(), c = await open(), times = [];
   await goto(a, at, 10); await goto(c, at, 10);
   for (let k = 1; k <= 100; k++) { await set(a, k); if (k < 30 || k > 44) { await a.evaluate(() => globalThis.karpatyStep(3)); continue; } // по одному кадру только там, где луна сменяется солнцем
     for (let i = 0; i < 6; i++) { const t = performance.now(); await a.evaluate(() => globalThis.karpatyStep(1)); times.push(performance.now() - t); } }
   await a.evaluate(() => globalThis.karpatyStep(240)); await set(c, 100); await c.evaluate(() => globalThis.karpatyStep(1)); const x = await state(a), y = await state(c), same = x === y; if (!same) bad++;
   console.log('скачок за один кадр = проигрыванию:', same ? 'да' : `НЕТ\n${x}\n${y}`, '| шаг кадра при проигрывании, мс: середина', times.toSorted((x, y) => x - y)[45].toFixed(1), 'худший', Math.max(...times).toFixed(1), 'на', Math.floor(times.indexOf(Math.max(...times)) / 6) + 30);
-})() : null]);
+}] : [])];
+// По три страницы: карта общая.
+await Promise.all([0, 1, 2].map(async () => { for (let f; (f = jobs.shift()); ) await f(); }));
 await b.close(); srv.close(); console.log(bad ? `ПЛОХО: ${bad}` : 'ХОРОШО'); process.exit(bad ? 1 : 0);
