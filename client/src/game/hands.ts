@@ -45,7 +45,7 @@ export class Hands {
   private start(todo: number, hand: string | null, pace: number): void {
     const log = hand === 'wood' && hand !== this.item && !this.shown; this.todo = todo; this.hand = hand; this.pace = pace;
     if (hand !== this.shown && !log && this.down < 0.9) { if (this.tuck <= 0) this.tuck = TUCK; return; }
-    if (log) this.down = Math.max(this.down, 0.7); this.tuck = 0; this.show();
+    this.tuck = 0; this.show();
   }
   private show(): void {
     if (this.hand !== this.shown) { this.shown = this.hand; this.view.setItem(this.hand ?? null); } if (this.todo >= 0) this.view.setState(this.todo, this.pace); this.todo = -1;
