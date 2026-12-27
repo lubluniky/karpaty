@@ -34,7 +34,7 @@ export function createNeedles() {
     thud(x: number, y: number, z: number, n: number, dir: number, len: number, rise: number, wait: number) {
       const t = shared.uTime.value + wait, sx = Math.sin(dir), sz = Math.cos(dir);
       for (let i = 0; i < n; i++) {
-        const k = head++ % CAP, q = len * (0.08 + 0.85 * Math.random()), s = (Math.random() - 0.5) * 3, v = Math.sign(s) * (0.8 + Math.random() * 2.6), chip = i % 6 === 0;
+        const k = head++ % CAP, q = len * (0.08 + 0.85 * Math.random()), s = (Math.random() - 0.5) * 5, v = Math.sign(s) * (0.8 + Math.random() * 2.6), chip = i % 6 === 0;
         A.setXYZW(k, x + sx * q + sz * s, y + rise * q + 0.15 + Math.random() * 0.8, z + sz * q - sx * s, t + q / len * 0.06 + Math.random() * 0.05); B.setXYZW(k, sz * v + sx * 0.8, 1.6 + Math.random() * 3.4, -sx * v + sz * 0.8, chip ? -(0.006 + Math.random() * 0.012) : 0.016 + Math.random() * 0.016);
       }
       A.needsUpdate = B.needsUpdate = true; until = Math.max(until, t + LIFE + 0.6); g.instanceCount = CAP;
