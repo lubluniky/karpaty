@@ -28,8 +28,9 @@ export function createAir(beam: SpotLight, red: Lamp, o: { density: number; grou
       gl_FragColor = vec4(S, T); }` });
   return { uniforms, glsl: /* glsl */`
     uniform sampler2D tAir, tAirZ; uniform vec2 uAirPx, uAirNF; float aZ(vec2 u){ float z = texture2D(tAirZ, u).r; return uAirNF.x * uAirNF.y / (uAirNF.y - z * (uAirNF.y - uAirNF.x)); }
-    vec3 airOver(vec3 c, vec2 uv){ float z0 = aZ(uv); vec2 g = uv / uAirPx - .5, b = floor(g), f = g - b; vec4 s = vec4(0.); float w = 1e-5;
-      for (int j = -1; j < 3; j++) for (int i = -1; i < 3; i++) { vec2 u = (b + vec2(i, j) + .5) * uAirPx; vec2 d = vec2(i, j) - f; float k = exp(-dot(d, d) * .75) / (1e-3 + abs(aZ(u) - z0) / z0); k = min(k, 60.); s += texture2D(tAir, u) * k; w += k; } s /= w; return c * s.a + s.rgb; }`,
+    vec4 airAt(vec2 uv){ float z0 = aZ(uv); vec2 g = uv / uAirPx - .5, b = floor(g), f = g - b; vec4 s = vec4(0.); float w = 1e-5;
+      for (int j = -1; j < 3; j++) for (int i = -1; i < 3; i++) { vec2 u = (b + vec2(i, j) + .5) * uAirPx; vec2 d = vec2(i, j) - f; float k = exp(-dot(d, d) * .75) / (1e-3 + abs(aZ(u) - z0) / z0); k = min(k, 60.); s += texture2D(tAir, u) * k; w += k; } return s / w; }
+    vec3 airOver(vec3 c, vec2 uv){ vec4 s = airAt(uv); return c * s.a + s.rgb; }`,
     render(f, e) {
       const w = Math.max(2, Math.ceil(f.width / 4)), h = Math.max(2, Math.ceil(f.height / 4)), u = m.uniforms; if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
       uniforms.tAirZ.value = f.depth; uniforms.uAirPx.value.set(1 / w, 1 / h); uniforms.uAirNF.value.set(e.camera.near, e.camera.far); u.tSh!.value = beam.shadow.map!.depthTexture; u.uIP!.value.copy(e.camera.projectionMatrixInverse); u.uIV!.value.copy(e.camera.matrixWorld); u.uA!.value.copy(beam.target.position).sub(beam.position).normalize(); u.uT!.value = e.time; full(e.renderer, m, rt);

@@ -9,7 +9,9 @@ import (
 
 // Those without a ticket. Owned by forge-ai. What a player can learn about them:
 //   - they come closer only while no light is on them and not both of you look;
-//   - the light holds one off, each time for less; an axe needs three blows, but one blow is
+//   - the light holds one off, each time later, then it
+//     tries from another side; on the way it drives one out of the car to the
+//     nearest door, at once if somebody opens it; an axe needs three blows, but one blow is
 //     enough to throw them off the train;
 //   - a blow is seen and heard half a second before it falls;
 //   - they do not finish the fallen, they drag them away into the dark.
@@ -53,9 +55,11 @@ type Mon struct {
 	Beam       float32 // how long the light was on it
 	Nerve      int     // how many times the light drove it back
 	Stun       float32
-	Still      bool   // the one who stands apart and never comes
-	Prey       uint16 // the hero it is after
-	Knocks     int    // how many times more on the roof
+	Still      bool    // the one who stands apart and never comes
+	Prey       uint16  // the hero it is after
+	Knocks     int     // how many times more on the roof
+	Out        float32 // on the way: seconds of light on it, at Eject.Hold it falls out
+	Exit       uint16  // the door or the window it backs to, 0 not chosen
 
 	ring   bool // only goes round the prey: there are enough of others
 	back   bool // stunned by fear: steps away from fx, fz
@@ -68,6 +72,8 @@ type Mon struct {
 	turn   float32 // the side of the prey it keeps to, radians in the world
 	px, pz float32 // where it was a second ago
 	stuck  float32
+	around float32 // seconds it still goes round, the light stops them
+	fling  bool    // a door was opened behind its back: out at once
 	tries  int
 }
 
@@ -125,11 +131,12 @@ func (r *Rules) release(e *game.Entity) {
 	}
 }
 
-// rouse makes one who stands and waits come: from the queue first. false: nobody stands.
+// rouse makes one who stands and waits come: from the queue first, but not before the boarding
+// begins: till then the suitcases stand. false: nobody stands.
 func (r *Rules) rouse() bool {
 	for want := range 2 {
 		for _, e := range r.mons {
-			if m := mon(e); !m.Still && (want == 0 && m.Mode == modeQueue || want == 1 && m.Mode == modeWatch) {
+			if m := mon(e); !m.Still && (want == 0 && m.Mode == modeQueue && r.boarding() || want == 1 && m.Mode == modeWatch) {
 				r.become(e, modeCome)
 				return true
 			}
@@ -353,6 +360,14 @@ func (r *Rules) fear(e *game.Entity, m *Mon, s sight, dt float32) bool {
 	m.fx, m.fz = s.by.WX, s.by.WZ
 	m.Nerve++
 	r.log("drove", s.by)
+	n := b.Detour
+	if m.Mode == modeIn {
+		n *= 2 // inside it is held longer, there is only one way back
+	}
+	if m.Nerve%max(1, n) == 0 { // not this way: into the dark, round, and from another side
+		m.around, m.Entry = b.Around, -1
+		r.log("detour", s.by)
+	}
 	return true
 }
 
@@ -363,6 +378,7 @@ func (r *Rules) monsters(dt float32) {
 	}
 	r.count = tally{}
 	r.line(dt)
+	r.opened()
 	for i := len(r.mons) - 1; i >= 0; i-- {
 		if i >= len(r.mons) {
 			continue

@@ -1,0 +1,5 @@
+#!/bin/bash
+# На видеокарте, из корня копии: assets/models/src/cars/run "shot.py wagon-ext 34 day" "shot.py wagon-ext side night" "export.py wagon-ext" …
+# Каждый набор отдельным процессом, не больше трёх сразу (на имя 8 ядер). Кэш шейдеров OptiX свой: общий держат замком соседи.
+C="n=0; "; for a in "$@"; do l=/tmp/cars-$(echo "$a" | tr -c 'a-z0-9\n' '_').log; C="$C (python assets/models/src/cars/$a > $l 2>&1; echo \"[$a] код \$?\"; grep -E 'треугольники|карта света|готово|накрыто|^  File|Error:|ВНИМАНИЕ' $l | grep -v HIP | cut -c1-600) & n=\$((n+1)); [ \$((n % 3)) = 0 ] && wait; "; done
+exec assets/models/src/kit/gpu cars "export OPTIX_CACHE_PATH=/root/w/cars-optix; mkdir -p \$OPTIX_CACHE_PATH; $C wait"

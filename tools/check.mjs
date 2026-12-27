@@ -1,4 +1,5 @@
 // Проверка целого: типы, сборка, данные, тесты клиента, go vet и go test. Независимые части идут одновременно.
+// node tools/check.mjs [client|server] — только одна часть.
 import { readdirSync, readFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -22,9 +23,10 @@ const run = (name, cmd, args, cwd = root) => new Promise((done) => {
   });
 });
 const tests = walk(join(root, 'client/src')).filter((f) => f.endsWith('.test.ts'));
-const jobs = [run('типы', join(bin, 'tsc'), ['--noEmit']), run('сборка', join(bin, 'vite'), ['build', '--logLevel', 'warn'])];
-if (tests.length) jobs.push(run(`тесты клиента (${tests.length})`, 'node', ['--test', '--test-reporter=dot', ...tests]));
-if (spawnSync('go', ['version']).status === 0) jobs.push(run('go vet', 'go', ['vet', './...'], server), run('go test', 'go', ['test', '-count=1', './...'], server) /* данные лежат вне модуля, кэш их правок не видит */);
-else console.log('go нет, сервер не проверен');
+const only = process.argv[2], jobs = only === 'server' ? [] : [run('типы', join(bin, 'tsc'), ['--noEmit']), run('сборка', join(bin, 'vite'), ['build', '--logLevel', 'warn'])];
+if (tests.length && only !== 'server') jobs.push(run(`тесты клиента (${tests.length})`, 'node', ['--test', '--test-reporter=dot', ...tests]));
+if (only === 'client') { /* сервер не менялся */ }
+else if (spawnSync('go', ['version']).status === 0) jobs.push(run('go vet', 'go', ['vet', './...'], server), run('go test', 'go', ['test', '-count=1', './...'], server) /* данные лежат вне модуля, кэш их правок не видит */);
+else { console.log('go нет, сервер не проверен'); if (only) bad = 1; }
 await Promise.all(jobs);
 process.exit(bad);
