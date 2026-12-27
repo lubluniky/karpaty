@@ -72,7 +72,7 @@ function fight(foe: { x: number; y: number; z: number; name?: string; anim?: num
   const quests = [{ id: 'x', done: false }];
   const net = { act: (a: { do: number; id?: number }) => { acts.push(a.do); if (a.do === Do.attack && a.id) aimed.push(a.id); }, state: { chapter: o.chapter ?? 1, quests, me: 1, entities: new Map([[1, me]]), objects: new Map(), items: [o.held ?? ''], recipes: [], train: { throttle: 0, brake: 0 }, self: { held: 0, slots: [] } } } as unknown as Net;
   const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: () => false, body: (v: Seen, _: number, out: Vector3) => out.set(v.x, v.y, v.z), dawn: o.dawn ?? -1, paper: (o.dawn ?? -1) > 0 && !(o.held ?? '').startsWith('ticket') } as unknown as Beings, want = { gather: false, has: () => false } as unknown as Want;
-  const h = { frame, x: 0, z: 0, at: { x: 0, z: 0 }, hop: -1, still: false, canLeap: !!o.step, leap: { kind: 'alight' }, play() { /* рук нет */ }, keep() { /* рук нет */ }, jump: () => { hops.push(1); }, yaw: 0, wyaw: 0, sit: o.sit ?? 0, aim: (y: number) => { aims.push(y); } } as unknown as Hero;
+  const h = { frame, x: 0, y: 0, z: o.door ? -6.1 : 0, at: { x: 0, z: 0 }, hop: -1, still: false, canLeap: !!o.step, leap: { kind: 'alight' }, play() { /* рук нет */ }, keep() { /* рук нет */ }, jump: () => { hops.push(1); }, yaw: 0, wyaw: 0, sit: o.sit ?? 0, aim: (y: number) => { aims.push(y); } } as unknown as Hero;
   const ui = { action: (a: ActionHint | null) => { says.push(a && { key: a.key, off: !!a.off }); } } as unknown as Ui, reach = new Reach(net, ui, beings, want), it = { moveX: 0, moveY: 0, use: false, attack: false } as unknown as Intents, /* торцевая дверь вагона в 1,8 м */ poses = Array.from({ length: 4 }, () => ({ x: 0, y: o.frame ? -1.05 : 0, z: 6.1, yaw: 0, pitch: 0 }));
   const eyes = { pos: new Vector3(0, 1.6, 0), dir: new Vector3(0, o.pitch ?? -0.3, 1).normalize() } as unknown as Eyes, world = { nearestObject: () => -1 } as unknown as World;
   const run = (sec: number, use = false): Say => { (it as { use: boolean }).use = use; for (let i = 0; i < sec * 60; i++) reach.update(1 / 60, it, h, eyes, world, poses); return says.at(-1)!; };
@@ -87,6 +87,7 @@ test('держат «підняти», а сервер отказал: чере�
 });
 test('чужой перед глазами: кнопка одна, «Удар», и бьёт, а не открывает дверь и не сводит со ступеней', () => {
   for (const o of [{ door: true }, { step: true }]) for (const at of [{ x: 0, y: 0, z: 1.2 }, { x: 0.3, y: 0, z: 2.3 }, { x: 0, y: -1.05, z: 1.5 }]) {
+    if ('door' in o && at.z > 1.8) { assert.equal(key(fight(at, o).run(0.1)), 'act.door.open', 'он за закрытой дверью: сначала дверь'); continue; }
     const f = fight(at, o); assert.deepEqual(f.run(0.1), { key: 'act.attack', off: false }, JSON.stringify([o, at])); f.run(0.1, true); assert.ok(f.acts.includes(Do.attack) && !f.acts.includes(Do.door)); assert.equal(f.hops.length, 0);
   }
 });
@@ -190,4 +191,22 @@ test('за забитым окном «Удар» не горит, за сосе
   const hit = (windows: { x: number; z: number; state: number }[], at: { frame?: number } = {}, frame = 2): boolean => key(fight({ x: 0, y: 0.2, z: 2, state: 8, frame: 2, ...at }, { frame, pitch: 0, windows }).run(0.1)) === 'act.attack';
   assert.equal(hit([{ x: 1.2, z: 0.7, state: 8 }]), false, 'щит'); assert.equal(hit([{ x: 1.2, z: 0.7, state: 4 | 8 }]), false, 'щит на разбитом'); assert.equal(hit([{ x: 1.2, z: 0.7, state: 4 }]), true, 'разбито, щита нет');
   assert.equal(hit([{ x: 1.2, z: 2.1, state: 8 }, { x: -1.2, z: 0.7, state: 8 }]), true, 'забиты соседнее и напротив'); assert.equal(hit([{ x: 1.2, z: 0.7, state: 8 }], {}, 0), true, 'снаружи щит не мешает');
+});
+
+test('«Удар» не горит сквозь стену вагона и закрытую дверь: те же случаи, что у сервера (walls_test.go)', () => {
+  const train = JSON.parse(readFileSync(new URL('train.json', data), 'utf8')) as { frames: { offset: number; doors?: { x: number; z: number }[] }[] };
+  const sees = (open: boolean, pf: number, px: number, pz: number, ef: number, ex: number, ez: number, state = 32, roof = false): boolean => {
+    const f = fight(null, { frame: pf }), poses = [{ offset: 0 }, ...train.frames].map((q) => ({ x: 0, y: 0, z: q.offset, yaw: 0, pitch: 0 })), r = f.reach as unknown as { poses: typeof poses; open(h: unknown, v: unknown): boolean }; r.poses = poses; f.list.length = 0;
+    train.frames.forEach((c, k) => { for (const q of c.doors ?? []) f.list.push({ kind: Kind.prop, name: 'door', e: { frame: k + 1, x: q.x, z: q.z, state: open ? 2 : 0 } } as unknown as Seen); });
+    return r.open({ frame: pf, x: px, y: 1.05, z: pz, roof }, { name: 'passenger', x: ex, y: ef ? 1.05 : 0, z: ez + poses[ef]!.z, e: { frame: ef, x: ex, z: ez, state } });
+  };
+  const all: [string, boolean, ...Parameters<typeof sees>][] = [
+    ['торцевая стена, мы на площадке', false, true, 2, 0.8, 4.7, 2, 0.8, 3.7], ['торцевая стена, мы внутри', false, true, 2, 0.8, 3.7, 2, 0.8, 4.7], ['торцевая стена последнего вагона', false, true, 3, -0.8, -4.7, 3, -0.8, -3.7],
+    ['закрытая дверь', false, false, 2, 0, 4.8, 2, 0, 3.8], ['закрытая дверь, мы внутри', false, false, 2, 0, 3.8, 2, 0, 4.8], ['открытая дверь', true, true, 2, 0, 4.8, 2, 0, 3.8], ['открытая дверь, мы внутри', true, true, 2, 0, 3.8, 2, 0, 4.8],
+    ['стена соседнего вагона', false, true, 2, 0.8, -4.9, 3, 0.8, 4.05], ['через перила к соседнему', true, false, 2, 0.8, -4.8, 3, 0.8, 4.8], ['в одной комнате', true, false, 2, 0.5, 1, 2, 0.5, 2], ['через ящик в кабине', true, false, 1, 0.8, -2.2, 1, 0.2, -2.9],
+    ['висит за окном', true, false, 2, 0.6, 0.7, 2, 1.55, 0.7, 8], ['висит у ступеней, мы за стеной', false, true, 2, 0.9, 3.9, 2, 1.5, 4.75, 8], ['висит у ступеней, мы на площадке', true, true, 2, 0.7, 4.75, 2, 1.5, 4.75, 8],
+    ['на крыше оба', true, false, 2, 0.8, 4.7, 2, 0.8, 3.7, 16, true], ['закрытая боковая дверь', false, false, 3, 0.6, -2.2, 3, 1.5, -2.2, 8], ['открытая боковая дверь', true, true, 3, 0.6, -2.2, 3, 1.5, -2.2, 8],
+  ];
+  for (const [name, want, ...a] of all) assert.equal(sees(...a), want, name);
+  const ground = (px: number, pz: number, ex: number, z: number): boolean => sees(true, 2, px, pz, 0, ex, z + train.frames[1]!.offset); assert.equal(ground(0.7, 4.75, 1.9, 4.75), true, 'с площадки на землю'); assert.equal(ground(0.8, 4.1, 1.9, 4.75), false, 'из вагона сквозь угол');
 });

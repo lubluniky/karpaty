@@ -50,7 +50,12 @@ const LEVERS: ReadonlySet<string> = new Set(['stoke', 'throttle', 'brake', 'whis
 const NAME: Record<string, string> = {};
 export interface Touch { deed: Deed; obj: number; seen: Seen | null; pos: Vector3; dir: Vector3 }
 
+/** Пересекаются ли отрезки ab и cd, как в act.go. */
+const side = (px: number, pz: number, qx: number, qz: number, x: number, z: number): boolean => (qx - px) * (z - pz) > (qz - pz) * (x - px);
+const meet = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): boolean => side(ax, az, bx, bz, cx, cz) !== side(ax, az, bx, bz, dx, dz) && side(cx, cz, dx, dz, ax, az) !== side(cx, cz, dx, dz, bx, bz);
+
 export class Reach {
+  private poses: readonly Pose[] = [];
   deed: Deed = 'none'; obj = -1; seen: Seen | null = null; readonly spot = new Vector3();
   /** Запас прицела: на пальце больше, на мыши меньше. */
   assist = 0.05; touchy = false;
@@ -64,6 +69,7 @@ export class Reach {
   constructor(net: Net, ui: Ui, beings: Beings, want: Want) { this.net = net; this.ui = ui; this.beings = beings; this.want = want; } // полями, а не в скобках: так файл читают и тесты в node
 
   update(dt: number, it: Intents, h: Hero, eyes: Eyes, world: World, poses: readonly Pose[]): void {
+    this.poses = poses;
     this.rest = Math.max(0, this.rest - dt); this.lull = Math.max(0, this.lull - dt); if (this.got) this.take(this.got); // Нажали, пока рука занята, — помним полсекунды: торопливое нажатие не пропадает.
     if (it.use && !this.wasUse) this.slid = 0; if (it.use) this.slid += Math.abs(it.lookX) + Math.abs(it.lookY);
     this.useIn = it.use && !this.wasUse ? 0.5 : Math.max(0, this.useIn - dt); this.hitWant = it.attack && !this.wasAttack ? 0.35 : Math.max(0, this.hitWant - dt); this.wasUse = it.use; this.wasAttack = it.attack;
@@ -254,10 +260,27 @@ export class Reach {
     }
     return best;
   }
-  /** Между нами нет стены вагона: те же правила, по которым сервер засчитывает удар (touchable). Плюс крыша: из-под неё до того, кто наверху, не достать. */
+  /** Между нами нет стены вагона: те же правила, по которым сервер засчитывает удар (act.go, touchable). Плюс крыша: из-под неё до того, кто наверху, не достать. */
   private open(h: Hero, v: Seen): boolean {
-    const f = v.e.frame, s = v.e.state, c = car(h.frame); if (!c) return f === 0 || (s & HANGS) !== 0; if ((s & ONROOF) !== 0) return h.roof; if (f !== 0) return f !== h.frame || (s & HANGS) === 0 || !this.nailed(v.e);
-    for (let i = 0; i < c.steps.length; i++) { const q = c.steps[i]!.to; if (Math.hypot(h.x - q[0], h.z - q[1]) < 1) return true; } return false;
+    const f = v.e.frame, s = v.e.state, c = car(h.frame); if (!c) return f === 0 || (s & HANGS) !== 0; if ((s & ONROOF) !== 0) return h.roof; if (f !== 0) return !(f === h.frame && (s & HANGS) !== 0 && this.nailed(v.e)) && (h.roof || !this.apart(h, v));
+    for (let i = 0; i < c.steps.length; i++) { const q = c.steps[i]!.to; if (Math.hypot(h.x - q[0], h.z - q[1]) < 1) return h.roof || !this.apart(h, v); } return false;
+  }
+  /** Стена вагона или закрытая дверь между нами: смотрим в осях моего вагона, а если чужой в другом, то и в осях того. Висит за окном — решают доски, не стена. */
+  private apart(h: Hero, v: Seen): boolean {
+    const f = v.e.frame, me = this.poses[h.frame], his = this.poses[f], l = this.p; if (!me) return false;
+    toLocal(me, v.x, v.y, v.z, l); if (f === h.frame && (v.e.state & HANGS) !== 0 && car(f)!.windows?.some((w) => w.x * v.e.x > 0 && Math.abs(w.z - v.e.z) < 0.5)) return false;
+    if (this.parts(h.frame, h.x, h.z, l.x, l.z)) return true; if (f === 0 || f === h.frame || !his) return false;
+    toWorld(me, h.x, h.y, h.z, l); toLocal(his, l.x, l.y, l.z, l); const x = l.x, z = l.z; toLocal(his, v.x, v.y, v.z, l); return this.parts(f, x, z, l.x, l.z);
+  }
+  /** То же в одном вагоне. Перила площадок и ящики кабины руке не мешают: стены считаем только до торцевых дверей, а у паровоза дверей нет. */
+  private parts(f: number, ax: number, az: number, bx: number, bz: number): boolean {
+    const c = car(f), doors = c?.doors; if (!c || !doors) return false; let shut = 0; for (let i = 0; i < doors.length; i++) if (doors[i]!.x === 0) shut = Math.max(shut, Math.abs(doors[i]!.z));
+    for (let i = 0; i < c.walls.length; i++) { const w = c.walls[i]!; if (Math.max(Math.abs(w[1]), Math.abs(w[3])) <= shut && meet(ax, az, bx, bz, w[0], w[1], w[2], w[3])) return true; }
+    for (let k = 0; k < this.beings.list.length; k++) {
+      const e = this.beings.list[k]!; if (e.name !== 'door' || e.e.frame !== f || (e.e.state & 6) !== 0) continue;
+      for (let i = 0; i < doors.length; i++) { const q = doors[i]!; if (Math.abs(q.x - e.e.x) > 0.1 || Math.abs(q.z - e.e.z) > 0.1) continue; const w = q.x === 0 ? q.w / 2 : 0, n = q.x === 0 ? 0 : q.w / 2; if (meet(ax, az, bx, bz, q.x - w, q.z - n, q.x + w, q.z + n)) return true; }
+    }
+    return false;
   }
   /** Окно, за которым он висит, забито: щит держит и наш удар. */
   private nailed(e: Seen['e']): boolean {
