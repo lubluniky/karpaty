@@ -68,6 +68,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const late: [string, number][] = [], WAITS = /^(ui|quest|hint)\./, HINT = /^quest\..+\.hint$/;
   /** Подсказка задания имеет смысл, только пока это задание главное; у шага может быть своя, тогда говорим её. */
   const stale = (k: string): string => { const q = chief(net.state.quests); if (!q || !k.startsWith(`quest.${q.id}.`)) return ''; return hintOf; };
+  let noteKey = '', band = 0, awayE: HTMLElement | null = null; const inside = () => (net.state.entities.get(net.state.me)?.frame ?? 0) > 0;
   let after = 0, said = false, restCh = -1, high = 0, qWas = ''; // после пробуждения задание ждёт
   /** Первые минуты и каждые полминуты без успеха задание и метка яркие, в остальное время бледные. */
   const open = () => aim.blamed || EARLY.test(qSeen) || tQuest > 0 || age % 30 > 24, calling = () => aim.step.startsWith('ch1.radio') || tRadio > 0;
@@ -77,7 +78,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const label = (s: string) => { if (mT.set(s)) { labelW = mS.offsetWidth / 2; mx = NaN; } }, fit = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
   const at = { mate, goal } as Record<string, HTMLElement>, gS = el('span', '', goal), gT = new Txt(gS), gShift = new Num(gS, '--dx', 1, 'px');
   /** Слово у цели и сколько до неё идти: сама стрелка назад не говорит, что там. Вблизи хватает кнопки. */
-  const goalWord = () => { const w = aim.word, v = aim.far < 4 || !w ? '' : t(w); if (gT.set(!v || v === w ? '' : `${v[0]!.toLowerCase()}${v.slice(1)}, ${t('ui.goal.m', { n: aim.far < 20 ? Math.round(aim.far) : Math.round(aim.far / 5) * 5 })}`)) { goalW = gS.offsetWidth / 2; gx = NaN; } };
+  const goalWord = () => { const w = aim.word, v = aim.far < (w === 'ui.goal.window' ? 1.5 : 4) || !w ? '' : t(w); if (gT.set(!v || v === w ? '' : `${v[0]!.toLowerCase()}${v.slice(1)}, ${t('ui.goal.m', { n: aim.far < 20 ? Math.round(aim.far) : Math.round(aim.far / 5) * 5 })}`)) { goalW = gS.offsetWidth / 2; gx = NaN; } };
   const named = () => { for (const n of names) n.t.set(t(`ui.pad.${n.act}`)); }; named();
   pads.addEventListener('pointerdown', (e) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); for (const n of names) if (n.act === a) n.left = 0; });
   const off = onLang(() => { named(); hintKey = ''; if (sayKey) rT.set(t(sayKey)); qSeen = ''; fall.words(); });
@@ -86,7 +87,7 @@ export function createHud(parent: Element, net: Net): Hud {
     root, aids,
     show(v) { root.hidden = !v; },
     action(a) {
-      if (a && calling() && BUSY.has(a.key)) a = null; hinted = !!a;
+      if (a && calling() && BUSY.has(a.key)) a = null; hinted = !!a; aids.window(a?.icon === 'build');
       fOn.set(!!a); fTip.set(!!a); fUse.set(!!a); fDanger.set(!!a?.danger); fUseD.set(!!a?.danger); fUseOff.set(!!a?.off);
       if (!a) { vProg.set(100); return; }
       if (!peeked && aids.hasTicket && a.key.startsWith('act.door')) { peeked = true; h.toast(document.documentElement.dataset.input === 'keys' ? 'ui.ticket.peek.k' : 'ui.ticket.peek'); }
@@ -100,14 +101,15 @@ export function createHud(parent: Element, net: Net): Hud {
       else if (id === 'goal') { fGoal.set(visible); if (!visible) return; goalWord(); fEdge.set(round('goal', x, y)); x = spot.x; y = spot.y; if (Math.abs(x - gx) + Math.abs(y - gy) < 0.75) return; gx = x; gy = y; }
       const w = id === 'mate' ? labelW : goalW, X = fit(x, box.l + 19, box.r - 19), S = fit(X, box.l + w, box.r - w), touch = document.documentElement.dataset.input !== 'keys', lefty = root.parentElement?.classList.contains('lefty');
       // Снизу голос и билет, в углу кнопки, сверху слова: подпись нигде под них не заходит.
-      const under = touch && (lefty ? S - w < box.l + PADS : S + w > box.r - PADS); let Y = fit(y, box.t + 62, box.b - Math.max(floor, under ? 224 : 0)); if (id === 'mate') { mateX = S; mateY = Y; } else if (fMate.on && Math.abs(S - mateX) < w + labelW + 8 && Math.abs(Y - mateY) < 40) Y = mateY - 44;
+      const busy = (half: number) => Math.abs(S - W / 2) < w + half; if (band >= 1000 && busy(120) && y > H / 2 - 12 && y < H / 2 + 74) y = H / 2 + 74; const top = band % 1000 > 62 && busy(W * 0.29) ? band % 1000 : 62;
+      const under = touch && (lefty ? S - w < box.l + PADS : S + w > box.r - PADS); let Y = fit(y, box.t + top, box.b - Math.max(floor, under ? 224 : 0)); if (id === 'mate') { mateX = S; mateY = Y; } else if (fMate.on && Math.abs(S - mateX) < w + labelW + 8 && Math.abs(Y - mateY) < 40) Y = mateY - 44;
       (id === 'mate' ? vShift : gShift).set(S - X);
       const e = at[id]; if (e) e.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`;
     },
     say(who, k, seconds) { sayKey = k; const s = t(k); const f = who === 'lad' ? 0 : who === 'lass' ? 1 : -1; rWho.set(f < 0 ? t(`ui.radio.${who}`) : nameOf(net.state.mates.find((m) => m.fig === f))); rT.set(s); tRadio = seconds ?? Math.max(3, 1.6 + s.length * 0.062); fR.set(false); void radio.offsetWidth; fR.set(true); },
     line(w, seconds, who) { sayKey = ''; rWho.set(who ? t(who) : ''); rT.set(w); tRadio = seconds; fR.set(false); void radio.offsetWidth; fR.set(true); },
     goal(out, points) { return after <= 0 && !fall.on && aim.find(out, points) && !(hinted && aim.far < 1.6) && !(hinted && aim.word.startsWith('object.') && hintKey.startsWith('act.chop')) && !(aim.step === 'ch1.radio.1' && aids.waits); },
-    toast(k, n) { if (aids.turn(k) || k === 'msg.down' || (fall.on && !k.startsWith('item.'))) return; if (calling() && k === 'msg.need_wood') return; if (HINT.test(k)) { /* подсказка от прошлого шага опоздала */ const now = stale(k); if (!now) return; k = now; } if (hintUp && k === hintOf) return; if (WAITS.test(k) && (tRadio > 0 || (late.length && tNote > 0))) { if (!late.some((q) => q[0] === k)) late.push([k, n ?? 0]); if (late.length > 3) late.shift(); return; } aim.blame(k); const w = t(k, { n: n ?? 0 }); nT.set(w); fLong.set(w.length > 24); tNote = Math.max(2.6, 1.4 + w.length * 0.06); fN.set(true); },
+    toast(k, n) { if (k === 'hint.to_train' && inside()) return; if (aids.turn(k) || k === 'msg.down' || (fall.on && !k.startsWith('item.'))) return; if (calling() && k === 'msg.need_wood') return; if (HINT.test(k)) { /* подсказка от прошлого шага опоздала */ const now = stale(k); if (!now) return; k = now; } if (hintUp && k === hintOf) return; if (WAITS.test(k) && (tRadio > 0 || (late.length && tNote > 0))) { if (!late.some((q) => q[0] === k)) late.push([k, n ?? 0]); if (late.length > 3) late.shift(); return; } aim.blame(k); const w = t(k, { n: n ?? 0 }); noteKey = k; nT.set(w); fLong.set(w.length > 24); tNote = Math.max(2.6, 1.4 + w.length * 0.06); fN.set(true); },
     rest() { restCh = net.state.chapter; },
     woke() { after = 3; said = false; fN.set(false); tNote = 0; late.length = 0; },
     hurt(p) { hurtK = Math.min(1, Math.max(hurtK, 0.35 + p * 0.65)); },
@@ -121,6 +123,8 @@ export function createHud(parent: Element, net: Net): Hud {
       if (tNote > 0 && (tNote -= dt) <= 0) fN.set(false); if (late.length && tRadio <= 0 && tNote <= 0) { const q = late.shift()!; h.toast(q[0], q[1]); /* устаревшие отсеет toast */ }
       // Внизу по центру бывает голос: метки держим выше них.
       const base = tRadio > 0 ? 140 : 46; if (base !== floor) { floor = base; mx = gx = NaN; }
+      if (tNote > 0 && noteKey === 'hint.to_train' && inside()) tNote = 1e-3; // вошёл — звать больше некуда
+      const slip = aids.paper ? (H < 500 ? 112 : 150) : 0, cut = !!(awayE ??= root.querySelector<HTMLElement>('.mate-away')) && !awayE.hidden, up = slip + (cut ? (tNote > 0 ? 200 : 128) : tNote > 0 ? 122 : slip ? 50 : 0), next = up + (hinted ? 1000 : 0); if (next !== band) { band = next; mx = gx = NaN; }
       // напарник: знак только если лежит или далеко
       let need = false; const mine = s.entities.get(s.me);
       for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) continue; const e: NetEntity | undefined = s.entities.get(m.id); if (!e || !mine) continue;
