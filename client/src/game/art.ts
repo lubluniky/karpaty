@@ -20,6 +20,10 @@ export interface Fx { burst(kind: string, pos: Vector3, dir?: Vector3): void }
 export interface Art {
   initArt(o: { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }): void | Promise<void>;
   preloadArt(kinds: string[], step?: (done: number, all: number) => void): Promise<unknown>;
+  /** Дождаться начатых моделей, но не дольше ms. */
+  arrived?(ms: number): Promise<boolean>;
+  /** Снять с видеокарты тех, кто ушёл с прошлой главой. */
+  rest?(gone: readonly string[], need: readonly string[]): void;
   createTrain(): TrainView;
   /** Рукав того же цвета, что своя куртка. */
   createHands(jacket?: 'mustard' | 'navy'): HandsView;

@@ -103,7 +103,9 @@ export class Beings {
   /** Напарник любой фигуры в любой куртке: кто сядет рядом, до входа неизвестно. */
   warmMates(): void { for (const j of ['mustard', 'navy'] as const) for (const b of ['m', 'f'] as const) { const k = `${j}-${b}`; if (!this.pool.get(k)?.length) this.pool.set(k, [this.art.createPartner(j, b)]); } }
   /** Всех, кто ждёт выхода, — на сцену репетиции. */
-  stage(to: Object3D): void { for (const l of this.pool.values()) for (const a of l) to.add(a.root); }
+  stage(to: Object3D, not: ReadonlySet<string>): void { for (const [k, l] of this.pool) if (!not.has(k)) for (const a of l) to.add(a.root); }
+  /** Кто тает — уходит сразу: под экраном загрузки этого не видно, а картинки прошлой главы кадр залил бы заново. */
+  flush(): void { for (const v of this.gone.splice(0)) this.drop(v); }
   clear(): void { for (const v of [...this.map.values(), ...this.gone]) this.drop(v); this.gone.length = 0; this.mate = null; }
   dispose(): void { for (const f of this.off) f(); this.clear(); for (const p of this.pool.values()) for (const a of p) a.dispose(); this.pool.clear(); }
 

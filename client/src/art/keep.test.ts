@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Keep } from './keep.ts';
+import { Flight, Keep } from './keep.ts';
 
 test('общее держится, пока нужно хоть одному; своё уходит с главой', () => {
   const train = new Keep(), one = new Keep(), four = new Keep();
@@ -13,4 +13,14 @@ test('общее держится, пока нужно хоть одному; с
 test('место, которое догружается после ухода главы, ничего не удерживает', () => {
   const late = new Keep(); late.add('a'); late.free(); late.add('b'); late.free();
   assert.deepEqual(['a', 'b'].map((k) => Keep.has(k)), [false, false]);
+});
+
+const later = (ms: number): Promise<void> => new Promise((ok) => { setTimeout(ok, ms); });
+test('ждём и то, что потянула за собой первая загрузка', async () => {
+  const f = new Flight(); let second = false; void f.add(later(10)).then(() => f.add(later(20)).then(() => { second = true; }));
+  assert.equal(await f.landed(2000), true); assert.equal(second, true); assert.equal(await f.landed(2000), true);
+});
+test('файл сорвался или застрял: вход не держим', async () => {
+  const f = new Flight(); f.add(Promise.reject(new Error('404'))).catch(() => undefined); assert.equal(await f.landed(2000), true);
+  f.add(new Promise(() => undefined)); assert.equal(await f.landed(30), false);
 });

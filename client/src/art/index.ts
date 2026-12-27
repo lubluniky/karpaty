@@ -1,7 +1,8 @@
 /** Единственная дверь в картинку: поезд, руки, люди, вещи, эффекты. Файла модели ещё нет — предмет пустой, preloadArt называет такие, игра ставит заглушку. */
 import { Group, Vector3, type BufferGeometry, type Camera, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
 import { Actor, type Words } from './actor.ts';
-import { initAssets, model, type ModelInfo, type Move } from './assets.ts';
+import { initAssets, model, rest as sleep, type ModelInfo, type Move } from './assets.ts';
+export { arrived } from './assets.ts';
 import { controllerPose, switchmanPose } from './controller.ts';
 import { Empty } from './empty.ts';
 import { getFx, makeBurst } from './fx/index.ts';
@@ -88,3 +89,8 @@ let blast: Fx['burst'] | null = null;
 export const fx: Fx = { burst(kind, pos, dir) { (blast ??= makeBurst(getFx()))(kind, pos, dir); } };
 const eye = new Vector3();
 export function updateArt(dt: number, camera: Camera): void { train?.view(camera.getWorldPosition(eye)); height = size?.() ?? height; if (opts && opts.quality !== level) getFx().setQuality(opts.quality), level = opts.quality; getFx().update(dt, camera as PerspectiveCamera, height); }
+const files = (k: string): readonly string[] => FILES[k] ?? FILES[WHO[k] ?? ''] ?? [`props/${k}`];
+/** gone — кто и что ушло с прошлой главой, need — кто нужен этой. Поезд, руки и напарники нужны всегда. */
+export function rest(gone: readonly string[], need: readonly string[]): void {
+  const off = gone.flatMap(files), on = new Set(['train', 'hands', 'partner', ...need].flatMap(files)); sleep((id) => !on.has(id) && off.some((f) => id === f || id.startsWith(`${f}-`)));
+}
