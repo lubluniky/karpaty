@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { SAWING, SAWN } from './bench.ts';
 import type { Intents } from '../input/types.ts';
-import { Anim, Do, Kind } from '../net/proto.gen.ts';
+import { Anim, Do, Kind, Phase } from '../net/proto.gen.ts';
 import type { Action, Net } from '../net/types.ts';
 import type { ActionHint, Ui } from '../ui/types.ts';
 import type { World } from '../world/types.ts';
@@ -195,7 +195,7 @@ export class Reach {
     if (h.frame === 0 && this.deed === 'none' && !foe && this.want.gather) { const i = this.trees(o, d, world); this.far = i >= 0; this.blunt = i >= 0 && this.lacks(world, i); }
     if (h.frame === 0 && this.deed === 'none' && !foe && nigh) { this.nigh = nigh; this.far = true; this.blunt = false; }
     if (this.deed === 'build' && !this.boards()) { this.low = true; this.short = this.lack; }
-    if (this.deed === 'stoke' && !this.fuel() && !this.stock()) this.low = true;
+    if (this.deed === 'stoke' && !this.fuel() && !this.stock()) { if (this.net.state.world.phase === Phase.arrive) this.set('none'); else this.low = true; } // приехали: топить незачем, про дрова не говорим
     if (this.deed === 'chop' && this.obj >= 0 && this.lacks(world, this.obj)) this.blunt = true;
     if (this.deed === 'saw' && !this.sawNear(h)) this.blunt = true; if (!(this.deed === 'saw' && this.blunt) && !(this.deed === 'stoke' && this.low)) this.why = '';
     if (foe) { if (this.deed !== 'revive') { this.set('attack', face); this.far = this.low = this.blunt = false; this.nigh = ''; this.spot.set(face.x, face.y + 1.1, face.z); } return; }

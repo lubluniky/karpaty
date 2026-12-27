@@ -18,13 +18,13 @@ registerHooks({
   resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
   load: (u, c, next) => u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
 });
-const { Reach } = await import('./action.ts'), { OBJECTS } = await import('./data.ts'), { Anim, Do, Kind } = await import('../net/proto.gen.ts');
+const { Reach } = await import('./action.ts'), { OBJECTS } = await import('./data.ts'), { Anim, Do, Kind, Phase } = await import('../net/proto.gen.ts');
 
 type Say = { key: string; off: boolean } | null;
 /** Герой в начале координат смотрит на вещь в d метрах. bag — что в сумке, step — рядом ступени вагона. */
-function look(what: { object?: string; prop?: string }, d: number, bag: string[], o: { frame?: number; step?: boolean; want?: string; refused?: string; state?: number } = {}): Say {
+function look(what: { object?: string; prop?: string }, d: number, bag: string[], o: { frame?: number; step?: boolean; want?: string; refused?: string; state?: number; phase?: number } = {}): Say {
   const frame = o.frame ?? 0, items = ['', ...bag], low = what.prop ? 0.45 : 0.9, me = { state: 0, frame };
-  const net = { act() { /* сети нет */ }, state: { me: 1, entities: new Map([[1, me]]), objects: new Map(), items, recipes: [], train: { throttle: 0, brake: 0 }, self: { held: 0, slots: bag.map((_, i) => ({ item: i + 1, n: 5 })) } } } as unknown as Net;
+  const net = { act() { /* сети нет */ }, state: { me: 1, world: { phase: o.phase ?? Phase.stop }, entities: new Map([[1, me]]), objects: new Map(), items, recipes: [], train: { throttle: 0, brake: 0 }, self: { held: 0, slots: bag.map((_, i) => ({ item: i + 1, n: 5 })) } } } as unknown as Net;
   const thing = what.prop ? { id: 9, kind: Kind.prop, name: what.prop, x: 0, y: 0, z: d, d2: d * d, anim: 0, e: { frame, state: o.state ?? 0, hp: 100, value: 0 } } as unknown as Seen : null, list = thing ? [thing] : [];
   const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: (n: string) => n === 'saw' && !bag.includes('saw') } as unknown as Beings; // пилы в сумке нет — значит, лежит в вагоне
   const want = { gather: !what.prop, has: (n: string) => n === o.want } as unknown as Want;
@@ -58,6 +58,7 @@ test('сервер сказал, где пила, — причина остаё�
   const refused = 'fail.saw_mate'; assert.deepEqual(look({ prop: 'fallen_tree' }, 1.4, ['axe'], { refused }), { key: refused, off: true }); assert.deepEqual(look({ prop: 'fallen_tree' }, 1.4, ['saw'], { refused }), { key: 'act.saw', off: false });
 });
 test('топка без дров серая и просит дрова', () => { for (const d of [1, 1.8, 2.4]) assert.deepEqual(look({ prop: 'firebox' }, d, [], { frame: 1 }), { key: 'msg.need_wood', off: true }); });
+test('приехали: пустая топка про дрова не говорит, а с дровами топится', () => { for (const refused of [undefined, 'fail.fuel_out']) assert.equal(look({ prop: 'firebox' }, 1, [], { frame: 1, phase: Phase.arrive, refused }), null); assert.equal(key(look({ prop: 'firebox' }, 1, ['wood'], { frame: 1, phase: Phase.arrive })), 'act.stoke'); });
 test('ступени рядом важнее ели за ними', () => { assert.deepEqual(look({ object: 'spruce' }, 4, [], { step: true }), { key: 'act.board', off: false }); });
 test('рация: пока просит задание — «натиснути», потом «спитати Віру»', () => { const at = { frame: 1 }; assert.equal(key(look({ prop: 'radio' }, 1, [], { ...at, want: 'radio' })), 'act.radio'); assert.equal(key(look({ prop: 'radio' }, 1, [], at)), 'act.radio.ask'); });
 
@@ -70,7 +71,7 @@ function fight(foe: { x: number; y: number; z: number; name?: string; anim?: num
   if (o.fallen) { const m = mk(8, Kind.player, 'hero', { x: 0, y: 0, z: o.fallen }); m.e.state = 2; list.push(m); }
   for (const w of o.windows ?? []) { const q = mk(20 + list.length, Kind.build, 'window', { x: 9, y: 0, z: 9 }); Object.assign(q.e, { frame, ...w }); list.push(q); } if (him && o.windows) Object.assign(him.e, { x: 1.55, z: 0.7 });
   const quests = [{ id: 'x', done: false }];
-  const net = { act: (a: { do: number; id?: number }) => { acts.push(a.do); if (a.do === Do.attack && a.id) aimed.push(a.id); }, state: { chapter: o.chapter ?? 1, quests, me: 1, entities: new Map([[1, me]]), objects: new Map(), items: [o.held ?? ''], recipes: [], train: { throttle: 0, brake: 0 }, self: { held: 0, slots: [] } } } as unknown as Net;
+  const net = { act: (a: { do: number; id?: number }) => { acts.push(a.do); if (a.do === Do.attack && a.id) aimed.push(a.id); }, state: { chapter: o.chapter ?? 1, quests, world: { phase: Phase.stop }, me: 1, entities: new Map([[1, me]]), objects: new Map(), items: [o.held ?? ''], recipes: [], train: { throttle: 0, brake: 0 }, self: { held: 0, slots: [] } } } as unknown as Net;
   const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: () => false, body: (v: Seen, _: number, out: Vector3) => out.set(v.x, v.y, v.z), dawn: o.dawn ?? -1, paper: (o.dawn ?? -1) > 0 && !(o.held ?? '').startsWith('ticket') } as unknown as Beings, want = { gather: false, has: () => false } as unknown as Want;
   const h = { frame, x: 0, y: 0, z: o.door ? -6.1 : 0, at: { x: 0, z: 0 }, hop: -1, still: false, canLeap: !!o.step, leap: { kind: 'alight' }, play() { /* рук нет */ }, keep() { /* рук нет */ }, jump: () => { hops.push(1); }, yaw: 0, wyaw: 0, sit: o.sit ?? 0, aim: (y: number) => { aims.push(y); } } as unknown as Hero;
   const ui = { action: (a: ActionHint | null) => { says.push(a && { key: a.key, off: !!a.off }); } } as unknown as Ui, reach = new Reach(net, ui, beings, want), it = { moveX: 0, moveY: 0, use: false, attack: false } as unknown as Intents, /* торцевая дверь вагона в 1,8 м */ poses = Array.from({ length: 4 }, () => ({ x: 0, y: o.frame ? -1.05 : 0, z: 6.1, yaw: 0, pitch: 0 }));

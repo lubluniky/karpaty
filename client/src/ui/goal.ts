@@ -1,6 +1,6 @@
 /** Где вещь из задания. Место берём у живых предметов из сети: сдвинули вещь или поезд — метка идёт следом. */
 import type { Net, NetEntity } from '../net/types.ts';
-import { Kind } from '../net/proto.gen.ts';
+import { Anim, Kind } from '../net/proto.gen.ts';
 import { CARS, car, SCONCE, toWorld } from '../game/train.ts';
 
 /** Дела по желанию: в главе они помечены side. */
@@ -36,6 +36,10 @@ const FIRE: Want = { fit: 'firebox' }, LOGS: Want = { item: 'wood', then: FIRE }
 const BLAME: Record<string, Want> = { 'fail.handbrake': { fit: 'handbrake' }, 'fail.water': { point: 'column', word: 'prop.watertower' }, 'fail.fuel_low': { point: 'fuel' } };
 /** Вход на станцию главы 5 с дальнего торца, а смотрят в окно с другого. Ведём вокруг дома, вдоль очереди: угол, угол, дверь; кто уже внутри, того к лампе. Дом стоит по осям, x 7–15, z 144–162. */
 export const around5 = (x: number, z: number): { x: number; z: number; word: string } | null => x > 6.8 && z > 144.5 && z < 161.8 ? { x: 10, z: 157, word: 'ui.goal.room5' } : z >= 161.8 && x > 5 ? { x: 4.4, z: 162.5, word: 'ui.goal.entry5' } : z > 145 ? { x: 4.6, z: 142.8, word: 'ui.goal.entry5' } : null;
+/** Ближе скольких метров слово у стрелки гаснет: дальше говорит кнопка. Выход подписан до самых ступеней, иначе стрелку принимают за «сзади». */
+export const hides = (word: string): number => word === 'ui.goal.out' ? 0 : word === 'ui.goal.window' ? 1.5 : 4;
+/** Подсказка, которая стоит, пока её не сделали: по дороге домой зовём сесть, пока не сели. */
+export const lasts = (step: string, anim?: number): boolean => step === 'ch5.light.0' && anim !== Anim.sit;
 export interface Goal { /** Сейчас open: задание и шаг, '' — нет. */ readonly step: string; /** До цели по земле, м. */ readonly far: number; /** Как назвать место: ключ слова. */ readonly word: string; find(out: Spot, points?: Points): boolean; /** Отказали из-за другой вещи: 10 секунд метка ведёт к ней. */ blame(key: string): void; /** Метку показывают, не дожидаясь её очереди. */ readonly blamed: boolean }
 export function createGoal(net: Net): Goal {
   const s = net.state; let step = '', id = '', n = -1, seen: NetEntity | null = null, next = 0, far = 0, why: Want | null = null, until = 0, word = '';
@@ -45,7 +49,8 @@ export function createGoal(net: Net): Goal {
   const step3 = { x: 0, y: 0, z: 0 }, enter = (f: number, out: Spot, me: NetEntity): boolean => { let d = 1e9; for (let i = f || 1; i <= (f || CARS); i++) { const c = car(i), p = s.frames[i]; if (!c || !p) continue; for (const q of c.steps) { toWorld(p, q.x, c.floor + 0.7, q.z, step3); const k = Math.hypot(step3.x - me.wx, step3.z - me.wz); if (k < d) { d = k; put(out, step3.x, step3.y, step3.z, me); } } } return d < 1e9; };
   /** Вещь в другом вагоне, и мы в поезде: ведём к двери в ту сторону, а не сквозь стену. Кто уже в тамбуре, видит саму вещь. */
   const through = (f: number, out: Spot, me: NetEntity): boolean => { const c = car(me.frame), p = s.frames[me.frame], up = f < me.frame, d = c?.doors?.find((q) => q.id === (up ? 'front' : 'back')); if (!c || !p || !d || (up ? me.z > d.z - 0.5 : me.z < d.z + 0.5)) return false; toWorld(p, d.x, c.floor + 1.2, d.z, step3); return put(out, step3.x, step3.y, step3.z, me); };
-  const down = (out: Spot, me: NetEntity): boolean => { const c = car(me.frame), p = s.frames[me.frame]; let k = 1e9; if (c && p) for (const q of c.steps) { const l = Math.abs(q.z - me.z) + Math.abs(q.x - me.x) * 0.2; if (l < k) { k = l; toWorld(p, q.to[0]!, c.floor + 1, q.to[1]!, step3); put(out, step3.x, step3.y, step3.z, me); } } return k < 1e9; };
+  /** Сходим: ступени на том конце вагона, куда смотрят, если другой не ближе на четыре метра. Из салона ведём к двери того конца, а не к ступеням за стеной. */
+  const down = (out: Spot, me: NetEntity): boolean => { const c = car(me.frame), p = s.frames[me.frame]; let k = 1e9, z = 0; if (!c || !p) return false; for (const q of c.steps) { const l = Math.abs(q.z - me.z) + Math.abs(q.x - me.x) * 0.2 - 2 * Math.cos(me.yaw) * Math.sign(q.z - me.z); if (l < k) { k = l; z = q.z; toWorld(p, q.to[0]!, c.floor + 1, q.to[1]!, step3); } } if (k === 1e9) return false; const d = c.doors?.find((q) => q.id === (z > 0 ? 'front' : 'back')); if (d && Math.abs(z) > Math.abs(d.z) && (z > 0 ? me.z < d.z - 0.5 : me.z > d.z + 0.5)) toWorld(p, d.x, c.floor + 1.2, d.z, step3); return put(out, step3.x, step3.y, step3.z, me); };
   const at = (w: Want, out: Spot, me: NetEntity, points?: Points): boolean => {
     if (w.still && s.train.v > 0.5) return false;
     if (w.who) { const e = look(Kind.monster, w.who, me); word = 'ui.goal.check5'; return !!e && !me.frame && put(out, e.wx, e.wy + 1.3, e.wz, me); }
