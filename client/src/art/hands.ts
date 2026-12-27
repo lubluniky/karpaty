@@ -6,7 +6,7 @@ import { near } from './near.ts';
 import type { HandsView } from './types.ts';
 
 /** За что держатся руки на подъёме: перекладины лестницы едут вниз в такт клипу climb, поручни стоят в кулаках клипа board. Свои, а не вагонные: те под этим углом не видны. */
-const IRON = new MeshStandardMaterial({ name: 'iron', color: 0x2a2826, roughness: 0.55, metalness: 0.5 }), STEP = 0.2177;
+const IRON = new MeshStandardMaterial({ name: 'iron', color: 0x4b4640, roughness: 0.55, metalness: 0.5 }), STEP = 0.2177;
 class Rails {
   readonly root = new Group(); private readonly steps = new Group(); private readonly posts = new Group();
   constructor() {
@@ -19,7 +19,7 @@ class Rails {
   update(clip: string, t: number): void {
     const up = clip === 'climb', on = up || clip === 'board'; this.root.visible = on; if (!on) return; this.steps.visible = up; this.posts.visible = !up;
     if (up) { const k = t / 1.1 * 2; for (let i = 0; i < 7; i++) this.steps.children[i]!.position.y = 0.055 + (i - 3 - (k - Math.floor(k))) * STEP; this.root.position.set(0, 0, -0.43); this.root.rotation.set(0, 0, 0); }
-    else { const a = Math.min(1, t / 0.12), b = Math.max(0, Math.min(1, (t - 0.44) / 0.14)); this.root.position.set(0, -1.1 * (1 - a * (2 - a)) - 1.1 * b * b, -0.47); this.root.rotation.set(-0.2, 0, 0); }
+    else { const a = Math.min(1, t / 0.12), b = Math.max(0, Math.min(1, (t - 0.44) / 0.14)); this.root.position.set(0, -1.1 * (1 - a * (2 - a)) - 1.1 * b * b, -0.4916); this.root.rotation.set(-0.236, 0, 0); }
   }
 }
 
@@ -33,7 +33,8 @@ export class Hands implements HandsView {
       if (!m || this.gone) return; const o = m.root; o.traverse((n) => { n.castShadow = false; n.frustumCulled = false; if (n.name === 'socket_r') this.socket = n; });
       near(o, tint); this.mixer = new AnimationMixer(o); for (const c of m.clips) this.acts.set(c.name, this.mixer.clipAction(c));
       this.mixer.addEventListener('finished', () => { this.anim = 0; this.play(); });
-      this.root.add(o); this.ready = true; const i = this.item; this.item = null; this.setItem(i); this.play();
+      this.root.add(o); this.ready = true; for (const n of ['wood', 'saw', 'hammer']) items(n); // инструмент берут на ходу: пусть уже лежит в памяти
+      const i = this.item; this.item = null; this.setItem(i); this.play();
     });
   }
   setItem(item: string | null): void {
