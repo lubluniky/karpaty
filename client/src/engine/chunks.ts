@@ -29,6 +29,8 @@ export const litU = {
   uRoom: { value: many(ROOMS, () => nowhere(new Matrix4())) },
   uRoomSky: { value: many(ROOMS, () => new Color(0)) },
   uRoomGround: { value: many(ROOMS, () => new Color(0)) },
+  /** цвет × яркость запечённых ламп, улицы, огня */
+  uBakeLight: { value: many(3, () => new Color(1, 1, 1)) },
   /** x — растяжение под свой угол обзора, y — доля глубины */
   uHands: { value: one(new Vector2(1, 0.02)) },
 };
@@ -64,7 +66,7 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
   uniform mat4 uFogRoom;
   uniform vec4 uBeamPos[ ${BEAMS} ];
   uniform vec4 uBeamDir[ ${BEAMS} ];
-  uniform vec3 uBeamColor[ ${BEAMS} ];
+  uniform vec4 uBeamColor[ ${BEAMS} ];
   varying vec3 vFogWorld;
 
   // Цвет дали по направлению взгляда. Небо у горизонта зовёт её же, поэтому шва нет.
@@ -80,7 +82,7 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
     return min( t.x, min( t.y, t.z ) );
   }
 
-  // Свечение лучей в тумане между глазом и точкой в d метрах по dir.
+  // Свечение лучей в тумане между глазом и точкой в d метрах по dir: отрезок взгляда внутри конуса, на нём обратный квадрат.
   vec3 karpatyBeams( vec3 dir, float d ) {
     vec3 sum = vec3( 0.0 );
     float home = karpatyExit( dir );
@@ -88,15 +90,25 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
       float far = uBeamPos[ i ].w;
       if ( far <= 0.0 ) continue;
       vec3 axis = uBeamDir[ i ].xyz, w = cameraPosition - uBeamPos[ i ].xyz;
-      float b = dot( dir, axis ), e = dot( axis, w ), open = max( 1.0 - b * b, 1e-3 );
-      // Где взгляд ближе всего к оси луча. Когда смотрим вдоль неё, берём точку недалеко перед глазами.
-      float t = clamp( ( b * e - dot( dir, w ) ) / open, min( d * 0.5, 1.6 ), d );
-      vec3 v = w + dir * t;
-      float s = dot( v, axis );
-      if ( s <= 0.0 || s >= far ) continue;
-      float c = uBeamDir[ i ].w, edge = 0.06 + s * sqrt( 1.0 - c * c ) / c;
-      float g = max( 0.0, 1.0 - max( 0.0, dot( v, v ) - s * s ) / ( edge * edge ) ), tail = 1.0 - s / far;
-      sum += uBeamColor[ i ] * ( g * g * tail * tail * min( min( d, 14.0 ), 1.3 * edge / sqrt( open ) ) / ( 1.5 + s * s * 0.25 ) * ( t < home ? 0.12 : 1.0 ) );
+      float c2 = uBeamDir[ i ].w * uBeamDir[ i ].w, b = dot( dir, axis ), e = dot( axis, w ), n = dot( w, dir );
+      float A = b * b - c2, B = b * e - c2 * n, D = B * B - A * ( e * e - c2 * dot( w, w ) );
+      if ( D <= 0.0 ) continue;
+      A = abs( A ) < 1e-4 ? 1e-4 : A;
+      float q = sqrt( D ), r0 = ( - B - q ) / A, r1 = ( - B + q ) / A, t0 = 0.0, t1 = d;
+      if ( A < 0.0 ) { t0 = max( 0.0, r1 ); t1 = min( d, r0 ); }
+      else if ( b > 0.0 ) t0 = max( 0.0, r0 > r1 ? r0 : r1 );
+      else t1 = min( d, min( r0, r1 ) );
+      if ( t1 <= t0 || e + b * 0.5 * ( t0 + t1 ) <= 0.0 ) continue;
+      // Ближе всего к оси: там ярче. Дальше света уже нет.
+      float t = clamp( ( b * e - n ) / max( 1.0 - b * b, 1e-3 ), t0, t1 );
+      vec3 v = w + dir * t, u = w + dir * t1;
+      float c = max( dot( v, axis ) / max( length( v ), 1e-3 ), dot( u, axis ) / max( length( u ), 1e-3 ) );
+      float g = clamp( ( c - uBeamDir[ i ].w ) / ( 1.0 - uBeamDir[ i ].w ), 0.0, 1.0 ), tail = max( 0.0, 1.0 - ( e + b * t ) / far );
+      float h = sqrt( max( 0.0, dot( w, w ) - n * n ) + 1.0 );
+      float path = ( atan( ( t1 + n ) / h ) - atan( ( t0 + n ) / h ) ) / h;
+      // Навстречу луч слепит, от глаз — едва виден.
+      float mie = 0.84 / pow( 1.16 + 0.8 * b, 1.5 );
+      sum += uBeamColor[ i ].rgb * ( path * mie * tail * tail * ( 0.25 + 0.75 * g ) * smoothstep( 0.0, 0.25, g ) * ( t < home ? 0.12 : 1.0 ) );
     }
     return sum * uBeamGlow.x;
   }
@@ -179,6 +191,14 @@ irradiance = vec3( 0.0 );
 irradiance = irradiance * ( 1.0 - zRoom.a ) + zRoom.rgb;
 #endif
 #if NUM_LIGHT_PROBE_GRIDS > 0`);
+// Карта света: R лампы (их мигание — lightMapIntensity от Glow), G улица, B огонь, A затенение. В карте корень, чтобы тени не шли ступенями.
+patch('lights_fragment_maps', 'vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;', `vec3 zBake = lightMapTexel.rgb * lightMapTexel.rgb * 4.0;
+vec3 lightMapIrradiance = zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.g * uBakeLight[ 1 ] + zBake.b * uBakeLight[ 2 ];`);
+patch('lightmap_pars_fragment', 'uniform float lightMapIntensity;', 'uniform float lightMapIntensity;\nuniform vec3 uBakeLight[ 3 ];');
+patch('lights_fragment_maps', 'radiance += iblRadiance;', `#ifdef USE_LIGHTMAP
+iblRadiance *= lightMapTexel.a * min( 1.0, dot( lightMapIrradiance, vec3( 0.6 ) ) + 0.15 );
+#endif
+radiance += iblRadiance;`);
 // Рассеянный свет дают небо и помещения, карта отражений — только блики.
 patch('lights_fragment_maps', 'irradiance += getIBLIrradiance( geometryNormal );', '');
 

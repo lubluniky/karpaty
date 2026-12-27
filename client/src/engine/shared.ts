@@ -18,13 +18,17 @@ export const shared = {
   uBeamPos: { value: vec4s(BEAMS) },
   /** xyz — куда светит, w — косинус внешнего края */
   uBeamDir: { value: vec4s(BEAMS) },
-  /** линейный цвет × сила */
-  uBeamColor: { value: Array.from({ length: BEAMS }, () => new Color(0)) },
+  /** линейный цвет × сила, w — косинус яркой середины */
+  uBeamColor: { value: vec4s(BEAMS) },
+  /** яркость запечённого света: x лампы, y улица и луна, z огонь топки. Карта на uv1: R лампы, G улица, B огонь, A затенение; в карте лежит корень из света / 4 */
+  uBake: { value: new Vector3(1, 1, 1) },
+  /** остался от первой идеи, всегда пуст: уходите с него */
+  uFire: { value: new Vector4(0, -999, 0, 0) },
   /** кто приминает траву: xyz и радиус, w = 0 — пусто. Пишет движок из engine.walkers */
   uWalkers: { value: vec4s(6) },
   /** цвет дымки у земли и вверху, их ставит настроение главы */
-  uFogLow: { value: new Color('#18232b') },
-  uFogHigh: { value: new Color('#070b10') },
+  uFogLow: { value: new Color('#1c242b') },
+  uFogHigh: { value: new Color('#090c10') },
   /** xyz — единичное направление НА луну, w — яркость 0–1 с учётом облаков. Пишет небо */
   uMoon: { value: new Vector4(-0.549, 0.619, -0.559, 1) },
   /** xyz — направление на полосу рассвета, w — сила 0–1. Пишет небо */

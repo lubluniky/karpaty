@@ -6,6 +6,8 @@ import { BEAMS, LAYER_SHADOW, shared } from './shared.ts';
 import type { Glow, Light, Mood, Room } from './types.ts';
 
 const POINT_DECAY = 1.8, SPOT_DECAY = 1.5, ENV = 128;
+/** Цвет запечённых ламп и топки: в карте лежит только сила. */
+const LAMP = new Color('#ffb46a'), FIRE = new Color('#ff6a24');
 
 class Group implements Glow {
   level = 1; private seen = NaN;
@@ -73,7 +75,7 @@ export class Lighting {
   }
 
   update(dt: number, camera: Camera, origin: Vector3, time: number, mood: Mood): void {
-    const { hemi, moon, list, spots, lamps, v } = this, eye = this.s.setFromMatrixPosition(camera.matrixWorld);
+    const { hemi, moon, list, spots, lamps } = this, eye = this.s.setFromMatrixPosition(camera.matrixWorld);
     for (const g of this.groups.values()) g.apply();
     const flash = 1 + shared.uFlash.value * 6, m = shared.uMoon.value;
     hemi.color.copy(mood.sky); hemi.groundColor.copy(mood.ground); hemi.intensity = mood.ambient * flash;
@@ -95,7 +97,7 @@ export class Lighting {
       this.aim(l, s);
       shared.uBeamPos.value[i]!.set(s.pos.x, s.pos.y, s.pos.z, s.power > 0.01 ? s.range : 0);
       shared.uBeamDir.value[i]!.set(s.dir.x, s.dir.y, s.dir.z, Math.cos(s.angle));
-      shared.uBeamColor.value[i]!.copy(l.color).multiplyScalar(s.power);
+      shared.uBeamColor.value[i]!.set(l.color.r * s.power, l.color.g * s.power, l.color.b * s.power, Math.cos(s.angle * (1 - s.soft)));
     }
     const lit = kp.slots[0]!.power > 0.01, sh = this.key.shadow;
     // Фонарь выключен — тень не рисуем вовсе.
@@ -108,7 +110,8 @@ export class Lighting {
     this.placeRooms(dt, eye);
     fogU.uFogA.value.copy(shared.uFogLow.value); fogU.uFogB.value.copy(shared.uFogHigh.value);
     fogU.uBeamGlow.value.x = mood.beams;
-    void v;
+    const b = shared.uBake.value, B = litU.uBakeLight.value;
+    B[0]!.copy(LAMP).multiplyScalar(b.x); B[1]!.copy(mood.moon).multiplyScalar(b.y * m.w * flash); B[2]!.copy(FIRE).multiplyScalar(b.z);
   }
 
   private aim(l: SpotLight, s: Slot): void {
