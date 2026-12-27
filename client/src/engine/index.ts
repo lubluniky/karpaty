@@ -59,7 +59,7 @@ class Core implements Engine {
   private readonly inits: Promise<unknown>[] = [];
   private readonly shape: Frame = { color: null!, depth: null, width: 0, height: 0, outWidth: 0, outHeight: 0 };
   private target: WebGLRenderTarget | null = null;
-  private warmTarget: WebGLRenderTarget | null = null;
+  private readonly warmTargets = new Map<string, WebGLRenderTarget>();
   private seen: Post | null = null;
   private readonly canvas: HTMLCanvasElement;
   /** R11G11B10: 4 байта на точку вместо 8 при той же яркости. Шаг виден только без зерна, а оно у нас есть. */
@@ -198,13 +198,19 @@ class Core implements Engine {
   }
   private readonly shaded = new Set<string>();
 
+  /** Крошечный буфер того же устройства, что и кадр. Metal на айпаде собирает шейдер под буфер целиком: сглаживание и глубина другие — в игре соберёт ещё раз, посреди кадра. */
+  private tiny(samples: number): WebGLRenderTarget {
+    const deep = !!(this.post ?? this.plain).depth, k = `${samples}${deep}`; let t = this.warmTargets.get(k);
+    if (!t) { t = new WebGLRenderTarget(8, 8, { ...this.hdr(), samples, resolveDepthBuffer: deep }); if (deep) t.depthTexture = new DepthTexture(8, 8, UnsignedIntType); this.warmTargets.set(k, t); }
+    return t;
+  }
+
   /** Собирает шейдеры всего, что есть в сцене, даже спрятанного, вместе с тенью. Рисует в крошечный буфер. */
   async warm(root?: Object3D): Promise<void> {
     const r = this.renderer;
     if (this.lost) return;
-    this.warmTarget ??= new WebGLRenderTarget(8, 8, this.hdr());
     // Цвет и тон входят в ключ шейдера, поэтому собираем при том же виде буфера, что и в игре.
-    r.setRenderTarget(this.warmTarget); this.shades(root ?? this.scene);
+    const like = this.tiny(this.target?.samples ?? 0); r.setRenderTarget(like); this.shades(root ?? this.scene);
     const done = root ? r.compileAsync(root, this.camera, this.scene) : r.compileAsync(this.scene, this.camera);
     r.setRenderTarget(null);
     await done;
@@ -214,7 +220,8 @@ class Core implements Engine {
     const outside = root && !inside(root, this.scene);
     if (outside) this.world.add(root);
     this.place(0); this.lighting.key.shadow.needsUpdate = true;
-    try { r.setRenderTarget(this.warmTarget); r.render(this.scene, this.camera); } finally {
+    // Авто может опуститься до низкого качества, где сглаживания нет: это другой буфер и другая сборка.
+    try { for (const t of !root && this.auto && like.samples ? [this.tiny(0), like] : [like]) { r.setRenderTarget(t); r.render(this.scene, this.camera); } } finally {
       r.setRenderTarget(null);
       if (outside) this.world.remove(root);
       for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; }
@@ -235,7 +242,7 @@ class Core implements Engine {
     if (gap < 250) s.frame += (gap - s.frame) * 0.05;
     if (this.pinned && !this._auto) return;
     const g = this.gpu; g.mark();
-    if (g.fresh) { g.fresh = false; s.gpu += (g.hi - s.gpu) * 0.2; this.governor.gpu(g.lo / 1000, g.hi / 1000); }
+    if (g.fresh) { g.fresh = false; if (g.hi - g.lo < 6) s.gpu += (g.hi - s.gpu) * 0.2; this.governor.gpu(g.lo / 1000, g.hi / 1000); }
     const wish = this.governor.push(dt, js / 1000);
     if (wish === 'none') return;
     if (wish === 'scale') this.resized = true;
@@ -344,7 +351,7 @@ class Core implements Engine {
     this.canvas.removeEventListener('webglcontextlost', this.lose); this.canvas.removeEventListener('webglcontextrestored', this.regain);
     document.removeEventListener('visibilitychange', this.visible); removeEventListener('pageshow', this.visible);
     for (const e of this.entries.splice(0)) e.s.dispose?.();
-    this.post?.dispose?.(); this.plain.dispose?.(); this.target?.depthTexture?.dispose(); this.target?.dispose(); this.warmTarget?.dispose();
+    this.post?.dispose?.(); this.plain.dispose?.(); this.target?.depthTexture?.dispose(); this.target?.dispose(); for (const t of this.warmTargets.values()) { t.depthTexture?.dispose(); t.dispose(); }
     this.lighting.dispose(); this.renderer.dispose();
   }
 }
