@@ -51,7 +51,7 @@ export function createHud(parent: Element, net: Net): Hud {
   // кнопки под большим пальцем: рисует экран, нажатия читает client/src/input по data-act
   const pads = el('div', 'pads', root);
   // Подпись живёт, пока кнопку не нажали, но не дольше NAMED секунд на экране: значок удара сам себя не объясняет.
-  const names: { act: string; t: Txt; on: Flag; left: number }[] = [], pad = (act: string, ic: string) => { const b = el('div', `pad pad-${act}`, pads); b.dataset.act = act; b.append(icon(ic)); if (act !== 'use' && act !== 'pause') names.push({ act, t: new Txt(el('b', '', b)), on: new Flag(b, 'named'), left: NAMED }); return b; };
+  const names: { act: string; t: Txt; on: Flag; left: number }[] = [], pad = (act: string, ic: string) => { const b = el('div', `pad pad-${act}`, pads); b.dataset.act = act; b.append(icon(ic)); if (act !== 'use' && act !== 'pause') names.push({ act, t: new Txt(el('b', '', b)), on: new Flag(b, 'named'), left: act === 'attack' ? Infinity : NAMED }); return b; };
   const use = pad('use', 'pick'); pad('attack', 'attack'); pad('crouch', 'crouch'); pad('light', 'light'); pad('bag', 'bag'); pad('pause', 'pause'); const fTk = new Flag(pad('ticket', 'ticket'), 'has');
   const aids = createAids(root, net), fall = createFall(root, net); const fUse = new Flag(use, 'on'), fUseD = new Flag(use, 'danger'), fUseOff = new Flag(use, 'off'); let hintPart: number | undefined;
 
@@ -84,7 +84,7 @@ export function createHud(parent: Element, net: Net): Hud {
   /** Слово у цели и сколько до неё идти: сама стрелка назад не говорит, что там. Вблизи хватает кнопки. */
   const goalWord = () => { const w = aim.word, v = aim.far < (w === 'ui.goal.window' ? 1.5 : 4) || !w ? '' : t(w); if (gT.set(!v || v === w ? '' : `${v[0]!.toLowerCase()}${v.slice(1)}, ${t('ui.goal.m', { n: aim.far < 20 ? Math.round(aim.far) : Math.round(aim.far / 5) * 5 })}`)) { goalW = gS.offsetWidth / 2; gx = NaN; } };
   const named = () => { for (const n of names) n.t.set(t(`ui.pad.${n.act}`)); }; named();
-  pads.addEventListener('pointerdown', (e) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); for (const n of names) if (n.act === a) n.left = 0; });
+  pads.addEventListener('pointerdown', (e) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); for (const n of names) if (n.act === a && n.act !== 'attack') n.left = 0; }); // «Удар» подписан всегда: в бою искать его некогда
   const off = onLang(() => { named(); hintKey = ''; if (sayKey) rT.set(t(sayKey)); qSeen = ''; fall.words(); });
 
   const h: Hud = {
@@ -137,7 +137,7 @@ export function createHud(parent: Element, net: Net): Hud {
       // цель: показали, когда сменилась, и убрали
       const q = chief(s.quests), any = q !== null; if (q) {
         let side = null; for (let i = 0; i < s.quests.length; i++) { const x = s.quests[i]!; if (!x.done && x !== q) { side = x; break; } } // побочное: мелкой строкой под главным
-        const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}${side ? `+${side.id}.${side.step}` : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(`${st}.`)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.back') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `${k}.hint`; if (t(hintOf) === hintOf) hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); /* у шага своя подсказка, пустая — никакой */ if (w === hintOf) hintOf = ''; const sk = side ? `quest.${side.id}.${side.step}` : '', sw = sk ? t(sk) : ''; tail = out ? w0 : sw === sk ? '' : sw; tip2 = hintOf ? w : ''; } }
+        const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}${side ? `+${side.id}.${side.step}` : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(`${st}.`)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.aboard') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `${k}.hint`; if (t(hintOf) === hintOf) hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); /* у шага своя подсказка, пустая — никакой */ if (w === hintOf) hintOf = ''; const sk = side ? `quest.${side.id}.${side.step}` : '', sw = sk ? t(sk) : ''; tail = out ? w0 : sw === sk ? '' : sw; tip2 = hintOf ? w : ''; } }
       const rest = !any && restCh === s.chapter; if (rest && qSeen !== 'rest') { qSeen = 'rest'; age = 99; tQuest = 6; qT.set(t('ui.fin.rest')); qN.set(''); tail = t('ui.fin.stayed'); tip2 = hintOf = ''; }
       age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && age > 14 && age < 44; const way = q && q.id === 'ch1.go_on' && q.step === 1 ? road() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(quest.offsetHeight); } // листок рецепта всегда ниже строк задания
       hintUp = hintNow;
