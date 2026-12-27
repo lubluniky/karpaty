@@ -1,5 +1,5 @@
 """Полустанок «на вимогу»: дощатая платформа, навес с шифером, лампа, часы, расписание, громкоговоритель. Ноль — ось пути, y=0 — верх рельса.
-  python tools/places/halt.py [draft] [bake]"""
+  python tools/places/halt.py [day] [night] [draft] [bake]"""
 import sys; sys.path[:0] = ["tools/places"]
 from lib import *
 start("platform", "rail"); Y = .55; X0, X1, Z0, Z1 = 1.35, 4.42, -4.5, 4.5; WET = (.62, .60, .58)
@@ -15,7 +15,7 @@ for i in range(n):
     k = (.13 if i % 7 else .145, .045); a = dict(t=tuple(np.array(WET) * u(.82, 1.22)), f=deck, var=.10, wear=.005)
     if i == 40: broken(f"deck{i}", (2.0, k[1], k[0]), (X0 + 1.0, y - .012, z), "planks", 1, rot=(0, u(-1, 1), -1.1), **a); continue
     if i == 18: plank(f"deck{i}", (3.05, k[1], k[0]), ((X0 + X1) / 2 + .02, y + .012, z + .012), "planks", rot=(3, 1.6, .5), **a); continue
-    plank(f"deck{i}", (X1 - X0 + u(-.05, .03), k[1], k[0]), ((X0 + X1) / 2 + u(-.02, .02), y, z), "planks", rot=(u(-.7, .7), u(-.35, .35), 0), **a)
+    plank(f"deck{i}", (X1 - X0 + u(-.05, .03), k[1], k[0]), ((X0 + X1) / 2 + u(-.02, .02), y, z), "planks", rot=(u(-.7, .7), u(-.35, .35), 0), cut=2, **a)
     if i % 2 == 0: nails(f"nail{i}", [(x + u(-.02, .02), y + .023, z + s) for x in (1.55, 2.92, 4.28) for s in (-.035, .035)], r=.007)
 plank("edge", (.05, .16, Z1 - Z0), (X0 - .03, .44, 0), "planks", t=(.58, .55, .5), f=low); plank("line", (.10, .012, Z1 - Z0 - .3), (X0 + .16, Y + .009, 0), "siding", t=(1.5, 1.45, 1.35), f=deck, bevel=.002)
 for z in (Z0 - .03, Z1 + .03): plank(f"end{z}", (X1 - X0, .16, .04), ((X0 + X1) / 2, .43, z), "planks", t=(.58, .55, .5), f=low)
@@ -27,7 +27,7 @@ for x in (2.32, 3.48): plank(f"str{x}", (.05, .20, 1.25), (x, -.06, 5.03), "plan
 ZS = (-2.35, -.25, 1.85); SL = 15.5; SX, SY = 1.72, 3.16; tan = math.tan(math.radians(SL)); roof = lambda x: SY - (x - SX) * tan
 for z in ZS:
     for x in (2.62, 4.24):
-        h = roof(x) - .20; plank(f"col{x}{z}", (.13, h - Y + .02, .13), (x, (h + Y) / 2, z), "siding", t=(.62, .82, .74), f=wallg, bevel=.008, grain="y", cut=3)
+        h = roof(x) - .20; plank(f"col{x}{z}", (.13, h - Y + .02, .13), (x, (h + Y) / 2, z), "siding", t=(.62, .82, .74), f=wallg, bevel=.008, grain="y", cut=2)
         if x < 3:
             for s in (-1, 1):
                 if (z, s) in ((ZS[0], -1), (ZS[2], 1)): continue
@@ -47,13 +47,13 @@ while z < ZS[2] - .05:
     w = .122; top = roof(WX) - .22; c = tuple(np.array((.62, .84, .76)) * u(.82, 1.15))
     if i == 21: pass
     elif i == 22: plank(f"bw{i}", (.022, top - Y - .1, w), (WX - .015, (top + Y) / 2 - .02, z - .10), "siding", rot=(5.5, 0, 0), t=c, f=wallg, grain="y", bevel=.003)
-    else: plank(f"bw{i}", (.022, top - Y - .04 + u(-.02, .02), w), (WX, (top + Y) / 2 + .01, z), "siding", t=c, f=wallg, grain="y", bevel=.003, cut=3)
+    else: plank(f"bw{i}", (.022, top - Y - .04 + u(-.02, .02), w), (WX, (top + Y) / 2 + .01, z), "siding", t=c, f=wallg, grain="y", bevel=.003)
     z += .1275; i += 1
 for y in (.95, 1.75, 2.12): plank(f"girt{y}", (.05, .08, 4.2), (WX + .04, y, -.25), "planks", t=(.6, .56, .5), f=wallg)
 for s, z in enumerate((ZS[0], ZS[2])):                                             # боковые щиты
     for j in range(13 if s == 0 else 6):
         if s == 0 and j == 9: broken(f"sw{s}{j}", (.55, .125, .022), (3.90, Y + .1 + j * .131, z), "siding", -1, t=(.56, .76, .69), f=wallg, bevel=.003); continue
-        plank(f"sw{s}{j}", (1.02, .125, .022), (3.68, Y + .1 + j * .131, z + u(-.003, .003)), "siding", rot=(0, 0, u(-.4, .4)), t=tuple(np.array((.62, .84, .76)) * u(.85, 1.12)), f=wallg, bevel=.003, cut=3)
+        plank(f"sw{s}{j}", (1.02, .125, .022), (3.68, Y + .1 + j * .131, z + u(-.003, .003)), "siding", rot=(0, 0, u(-.4, .4)), t=tuple(np.array((.62, .84, .76)) * u(.85, 1.12)), f=wallg, bevel=.003)
     plank(f"sp{s}", (.08, (13 if s == 0 else 6) * .131 + .1, .08), (3.15, Y + ((13 if s == 0 else 6) * .131 + .1) / 2, z), "siding", t=(.6, .8, .72), f=wallg, grain="y", bevel=.006)
 plank("rail1", (1.1, .05, .11), (3.68, Y + .93, ZS[2]), "planks", t=(.8, .74, .66), bevel=.008)
 # скамья
@@ -103,11 +103,4 @@ for z in ZS: wall(2.55, z - .07, 2.69, z + .07, Y, 3)
 wall(4.2, 2.3, 4.34, 4.3, Y, 2.4); wall(4.2, -4.48, 4.36, -2.42, Y, 1.55); wall(1.92, -4.48, 4.3, -4.36, Y, 1.55); wall(sx - .14, sz - .14, sx + .14, sz + .14, -1, 5.7); wall(X0, Z0, X1, Z1, -1, Y)
 item("note1", (3.83, 1.03, -.36), -90); item("speaker", H, -58); item("sign", (4.21, 1.70, 3.22), -90); item("timetable", (4.15, ty, tz), -90); item("clock", (cx, cy, cz)); item("bench", (3.8, 1.0, -.95), -90); item("crate1", (3.55, Y, -3.6), 15); item("crate2", (3.75, Y, -2.95), 40); item("crate3", (3.6, Y, 2.5), -8)
 stand(3.75, -1.6, -90, "sit"); stand(4.9, 1.2, -90, "watch"); stand(2.2, -4.0, 0, "queue"); stand(6.8, -1.0, -90, "watch")
-if __name__ == "__main__":
-    dr = "draft" in sys.argv; q = dict(size=(640, 448) if dr else (1194, 834), samples=24 if dr else 96)
-    bpy.data.worlds[-1].node_tree.nodes["Background"].inputs[1].default_value = .035; bpy.data.worlds[-1].node_tree.nodes["Background"].inputs[0].default_value = (.5, .68, 1, 1)
-    V = {"a": ((-1.6, 1.9, 6.6), (3.4, 1.6, -.6)), "b": ((2.0, Y + 1.62, 3.9), (3.9, 1.6, -1.5)), "c": ((1.8, Y + 1.62, -3.9), (3.9, 1.7, 1.8)), "d": ((2.3, Y + 1.62, .6), (4.2, 1.6, .5))}
-    if "noshot" not in sys.argv:
-        for k, (e, l) in V.items():
-            t = bl.lamp("sky.torch", e, 60, .02, (1, .95, .85), 46, l); bl.shot(f"out/platform-{k}.png", e, l, exposure=1.6, **q); bpy.data.objects.remove(t)
-    if "bake" in sys.argv: bpy.data.worlds[-1].node_tree.nodes["Background"].inputs[0].default_value = (1, 1, 1, 1); bpy.data.worlds[-1].node_tree.nodes["Background"].inputs[1].default_value = 1; export("platform", 1024, 256, gain=(1, 1, 1)); import shutil; shutil.copytree(OUT, "out/places", dirs_exist_ok=True)
+finish("platform", {"a": ((-1.6, 1.9, 6.6), (3.4, 1.6, -.6)), "b": ((2.0, Y + 1.62, 3.9), (3.9, 1.6, -1.5)), "c": ((1.8, Y + 1.62, -3.9), (3.9, 1.7, 1.8)), "d": ((2.3, Y + 1.62, .6), (4.2, 1.6, .5))})

@@ -19,7 +19,7 @@ def grime(base=-.5, h=.5, dark=.45, moss=0.):
         k = 1 - dark * np.clip(1 - (p[:, 1] - base) / h, 0, 1) ** 1.5; q = np.array([noise.noise(Vector(x * 2.3)) for x in p]); g = np.clip(moss * (n[:, 1] * .7 + .3) * (q * 1.6 + .5), 0, 1)[:, None]; return np.repeat(k[:, None], 3, 1) * (1 - g) + g * np.array([.42, .62, .26])
     return f
 def tint(o, f, var=.10): bl.paint(o, var=var, fn=f, seed=R.random()); return o
-def plank(name, size, at, layer="planks", rot=(0, 0, 0), t=(1, 1, 1), var=.16, bevel=.004, f=None, wear=.004, grain="auto", cut=5):
+def plank(name, size, at, layer="planks", rot=(0, 0, 0), t=(1, 1, 1), var=.16, bevel=.004, f=None, wear=.004, grain="auto", cut=0):
     """Доска: кромки не прямые, концы неровные, чуть скручена."""
     ax = max(range(3), key=lambda i: size[i]); L = size[ax]; bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.); 
     for v in bm.verts: v.co = Vector([v.co[i] * size[i] for i in range(3)])
@@ -54,16 +54,16 @@ def log(name, a, b, r, layer="log", r2=None, n=12, t=(1, 1, 1), f=None, rough=.0
 # ---------- кровля ----------
 def slate(name, at, w=1.12, l=1.75, slope=0., yaw=0, waves=8, h=.022, broke=None, t=(1, 1, 1), f=None, lift=0.):
     """Лист волнового шифера: волны вдоль ската, ширина w по местной z, длина l по x вниз. slope — градусы вниз к +x. broke=(угол, размер) — отбитый угол."""
-    nu, nv = waves * 6, 3; bm = bmesh.new(); s = R.random() * 9; V = [[None] * (nv + 1) for _ in range(nu + 1)]
+    nu, nv = waves * 5, 1; bm = bmesh.new(); s = R.random() * 9; V = [[None] * (nv + 1) for _ in range(nu + 1)]
     for i in range(nu + 1):
-        for j in range(nv + 1): z = (i / nu - .5) * w; x = j / nv * l; V[i][j] = bm.verts.new((x, h * math.cos(i / 6 * math.tau) + .004 * noise.noise(Vector((x * 2, z * 2, s))) + lift * (j / nv) * abs(z) / w, z))
+        for j in range(nv + 1): z = (i / nu - .5) * w; x = j / nv * l; V[i][j] = bm.verts.new((x, h * math.cos(i / 5 * math.tau) + .004 * noise.noise(Vector((x * 2, z * 2, s))) + lift * (j / nv) * abs(z) / w, z))
     for i in range(nu):
         for j in range(nv): bm.faces.new((V[i][j], V[i][j + 1], V[i + 1][j + 1], V[i + 1][j]))
     if broke:
         c, r = broke; bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1); cx, cz = (l if c[0] > 0 else 0), (w / 2 if c[1] > 0 else -w / 2); bad = [q for q in bm.faces if abs(q.calc_center_median().x - cx) / r + abs(q.calc_center_median().z - cz) / (r * .8) + .35 * noise.noise(q.calc_center_median() * 9) < 1]; bmesh.ops.delete(bm, geom=bad, context="FACES")
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=.007); o = bl.obj(name, bm, "slate", at, (0, yaw, -slope), smooth=50, tint=t, grain="x"); bl.paint(o, var=.14, fn=f, seed=R.random()); return o
 def moss(name, at, r, h=.35, squash=(1, 1, 1), t=(1, 1, 1)):
-    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.); s = R.random() * 99
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2 if r > .085 else 1, radius=1.); s = R.random() * 99
     for v in bm.verts: k = 1 + .35 * noise.noise(v.co * 1.6 + Vector((s, 0, 0))) + .16 * noise.noise(v.co * 5 + Vector((s, 0, 0))); v.co = Vector((v.co.x * r * k * squash[0], max(v.co.y, -.15) * r * h * k * squash[1], v.co.z * r * k * squash[2]))
     o = bl.obj(name, bm, "moss", at, (u(-6, 6), u(0, 360), u(-6, 6)), tint=t, smooth=80); bl.paint(o, var=.2, seed=R.random()); return o
 # ---------- таблички ----------
@@ -85,7 +85,7 @@ def lampshade(at, r=.17, up=(0, 1, 0), t=(.32, .42, .36)):
     """Жестяной плафон: снаружи облезлая эмаль, внутри белый; под ним лампочка."""
     x, y, z = at; P = [(.028, .15), (.032, .10), (.05, .092), (r * .55, .066), (r * .93, .008), (r, 0), (r * 1.02, .004), (r * 1.02, .010), (r * .95, .016), (r * .57, .076), (.054, .102), (.036, .11), (.034, .16), (0, .165)]
     bl.lathe("shade.in", P[:6], at, "enamel", n=28, tint=(1.1, 1.1, 1.0)); o = bl.lathe("shade.out", P[5:], at, "paint", n=28, tint=t); bl.lathe("socket", [(0, .02), (.014, .02), (.018, .035), (.02, .09), (0, .09)], at, "bakelite", n=12)
-    bl.lathe("glow.bulb", [(0, -.052), (.016, -.047), (.027, -.03), (.028, -.012), (.016, .012), (.012, .026)], at, bl.emissive("glow"), n=12); return o
+    g = bl.lathe("glow.bulb", [(0, -.052), (.016, -.047), (.027, -.03), (.028, -.012), (.016, .012), (.012, .026)], at, bl.emissive("glow"), n=12); g.visible_shadow = False; return o
 def lamp(name, at, watts, range_=7., **k): bl.lamp("lamp." + name, at, watts, **k); META["lamps"].append(dict(id=name, at=[round(v, 3) for v in at], range=range_))
 def nails(name, pts, n=(0, 1, 0), r=.006): return bl.rivets(name, pts, r, "rust", n, n=5, h=.35)
 # ---------- точки ----------
@@ -112,6 +112,8 @@ def export(name, lm=1024, samples=192, gain=(1., 1., 1.), density=None, light=Tr
     lit = [o for o in obs if o.name != "glow"]; tris = {o.name: len(o.data.polygons) for o in obs}; bl.log("треугольников", sum(tris.values()), tris); bl.uv1(lit, lm, density=density)
     if light:
         E = bl.bake(lit, lm, samples); bl.log("99-й процентиль освещённости", [round(float(np.percentile(E[..., i], 99)), 3) for i in range(3)]); I = np.dstack([np.sqrt(np.clip(E[..., i] * gain[i], 0, 4) / 4) for i in range(3)] + [np.clip(E[..., 3], 0, 1)]); Image.fromarray((I * 255 + .5).astype(np.uint8)).save(f"{OUT}/{name}-lm.png")
+    K, env = scans.ktx(); J = [["--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1", "--zstd", "18", f"{OUT}/{name}-lm.png", f"{OUT}/{name}-lm.ktx2"], ["--format", "R8G8B8_SRGB", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1.5", "--zstd", "18", f"{OUT}/signs.png", f"{OUT}/signs.ktx2"]]
+    P = [subprocess.Popen([K, "create", *j], env=env) for j in J if os.path.exists(j[-2])]; [q.wait() for q in P]
     one = {k: bpy.data.materials.new(k) for k in ("surf", "text", "glow")}
     for o in obs:
         me = o.data
@@ -122,4 +124,19 @@ def export(name, lm=1024, samples=192, gain=(1., 1., 1.), density=None, light=Tr
     bpy.ops.object.select_all(action="DESELECT"); [o.select_set(True) for o in obs]; t = f"{scans.TMP}/{name}-raw.glb"; os.makedirs(scans.TMP, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=t, use_selection=True, export_format="GLB", export_yup=True, export_apply=True, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True, export_animations=False, export_materials="EXPORT", export_lights=False)
     r = subprocess.run([scans.KIT + "/gltfpack", "-i", t, "-o", f"{OUT}/{name}.glb", "-kn", "-km", "-ke", "-kv", "-cc", "-vp", "15", "-vtf", "-vn", "8", "-vc", "8"], capture_output=True, text=True); print(r.stdout[-300:], r.stderr[-300:])
-    META["tris"] = tris; json.dump({k: v for k, v in META.items() if v not in ([], 0, None)}, open(f"{OUT}/{name}.json", "w"), ensure_ascii=False, indent=1); bl.log("готово", {f: os.path.getsize(f"{OUT}/{name}{f}") for f in (".glb", "-lm.png", ".json") if os.path.exists(f"{OUT}/{name}{f}")})
+    META["tris"] = tris; json.dump({k: v for k, v in META.items() if v not in ([], 0, None)}, open(f"{OUT}/{name}.json", "w"), ensure_ascii=False, indent=1); bl.log("готово", {f: os.path.getsize(f"{OUT}/{name}{f}") for f in (".glb", "-lm.ktx2", ".json") if os.path.exists(f"{OUT}/{name}{f}")})
+def shots(name, views, args):
+    """Пробы: day — ровный свет для проверки форм, night — луна, лампа и фонарь из глаз."""
+    dr = "draft" in args; q = dict(size=(640, 448) if dr else (1194, 834), samples=24 if dr else 96); bg = bpy.context.scene.world.node_tree.nodes["Background"]
+    for m in ("day", "night"):
+        if m not in args: continue
+        bg.inputs[0].default_value = (.5, .68, 1, 1) if m == "night" else (.9, .95, 1, 1); bg.inputs[1].default_value = .05 if m == "night" else .9; s = bl.area("sky.sun", (-6, 9, 4), (3, 0, 0), (3, 3), 25 if m == "night" else 900, (.6, .75, 1) if m == "night" else (1, .95, .85))
+        for k, (e, l) in views.items():
+            if m == "day" and k in args: continue
+            t = bl.lamp("sky.torch", e, 160, .02, (1, .95, .85), 60, l) if m == "night" else None; bl.shot(f"out/{name}-{m}-{k}.png", e, l, exposure=1.9 if m == "night" else .2, **q)
+            if t: bpy.data.objects.remove(t)
+        bpy.data.objects.remove(s)
+    bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 1.
+def finish(name, views, lm=1024, samples=256, gain=(1., 1., 1.), density=None):
+    a = sys.argv[1:]; shots(name, views, a)
+    if "bake" in a: export(name, lm, samples, gain, density); import shutil; [shutil.copy(f"{OUT}/{f}", "out/") for f in os.listdir(OUT) if f.startswith(name) or f == "signs.png"]
