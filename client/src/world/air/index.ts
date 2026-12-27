@@ -38,23 +38,28 @@ export interface Air {
 export const AIR_GLSL = /* glsl */ `
 uniform sampler2D tAir, tAirDepth; uniform vec3 uAirSize; uniform vec2 uAirNear;
 float airZ(vec2 u){ float d = textureLod(tAirDepth, u, 0.).r; return uAirNear.x * uAirNear.y / (uAirNear.y - d * (uAirNear.y - uAirNear.x)); }
-vec3 airOver(vec3 c, vec2 uv){
-  if (uAirSize.z < .5) return c;
+vec4 airAt(vec2 uv){
+  if (uAirSize.z < .5) return vec4(0., 0., 0., 1.);
   vec2 q = uv * uAirSize.xy - .5, b = floor(q), f = q - b; float z = airZ(uv), w = 0.; vec4 s = vec4(0.);
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(i & 1, i >> 1), u = (b + o + .5) / uAirSize.xy, g = mix(1. - f, f, o); float r = (airZ(u) - z) / z, k = (g.x * g.y + .02) / (.003 + r * r);
     s += textureLod(tAir, u, 0.) * k; w += k;
   }
-  s /= w; return c * s.a + s.rgb;
+  return s / w;
+}
+vec3 airOver(vec3 c, vec2 uv){
+  if (uAirSize.z < .5) return c;
+  vec4 s = airAt(uv); return c * s.a + s.rgb;
 }`;
 
 /* сетка дизеринга 4×4 складывается в ровный тон, края держит глубина */
 const SMOOTH = /* glsl */ `
 uniform sampler2D tRaw, tDepth; uniform vec2 uNear, uTexel; varying vec2 vUv;
-float zAt(vec2 u){ float d = textureLod(tDepth, u, 0.).r; return uNear.x * uNear.y / (uNear.y - d * (uNear.y - uNear.x)); }
+float zAt(vec2 u, float nm, float nd){ float d = textureLod(tDepth, u, 0.).r; return nm / (uNear.y - d * nd); }
 void main(){
-  float z = zAt(vUv), w = 0.; vec4 s = vec4(0.);
-  for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) { vec2 u = vUv + vec2(x, y) * uTexel; float r = (zAt(u) - z) / z, k = 1. / (.004 + r * r); s += textureLod(tRaw, u, 0.) * k; w += k; }
+  float nm = uNear.x * uNear.y, nd = uNear.y - uNear.x;
+  float z = zAt(vUv, nm, nd), w = 0.; vec4 s = vec4(0.);
+  for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) { vec2 u = vUv + vec2(x, y) * uTexel; float r = (zAt(u, nm, nd) - z) / z, k = 1. / (.004 + r * r); s += textureLod(tRaw, u, 0.) * k; w += k; }
   gl_FragColor = s / w;
 }`;
 const VERT = /* glsl */ `
@@ -97,10 +102,24 @@ vec2 cone(vec3 o, vec3 v, vec3 d, float c, float end){
   if (end > b + .001 && within(o, v, d, c, (b + end) * .5)) return vec2(b, end);
   return vec2(0.);
 }
+float outsideT(float t, int n, vec3 o0, vec3 v0, vec3 o1, vec3 v1, vec3 o2, vec3 v2){
+  float o = 1.;
+  if (n > 0) { vec3 q = abs(o0 + v0 * t); o *= smoothstep(.99, 1.04, max(q.x, max(q.y, q.z))); }
+  if (n > 1) { vec3 q = abs(o1 + v1 * t); o *= smoothstep(.99, 1.04, max(q.x, max(q.y, q.z))); }
+  if (n > 2) { vec3 q = abs(o2 + v2 * t); o *= smoothstep(.99, 1.04, max(q.x, max(q.y, q.z))); }
+  return o;
+}
 void main(){
   float z = texture2D(tDepth, vUv).r; z = uNear.x * uNear.y / (uNear.y - z * (uNear.y - uNear.x));
   vec3 eye = uEye[3].xyz, v = normalize(vRay); float len = min(z * length(vRay), 110.), far = min(len, 62.);
-  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715) ) + uGrain)), T = 1., room = outside(eye);
+  int rCount = int(uRoomInfo.x + .5);
+  vec3 rO0 = vec3(0.), rV0 = vec3(0.), rO1 = vec3(0.), rV1 = vec3(0.), rO2 = vec3(0.), rV2 = vec3(0.);
+  if (rCount > 0) { rO0 = (uRoom[0] * vec4(eye, 1.)).xyz; rV0 = mat3(uRoom[0]) * v; }
+  if (rCount > 1) { rO1 = (uRoom[1] * vec4(eye, 1.)).xyz; rV1 = mat3(uRoom[1]) * v; }
+  if (rCount > 2) { rO2 = (uRoom[2] * vec4(eye, 1.)).xyz; rV2 = mat3(uRoom[2]) * v; }
+  vec4 shO = vec4(0.), shV = vec4(0.);
+  if (uShaded > .5) { shO = uShade * vec4(eye, 1.); shV = uShade * vec4(v, 0.); }
+  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715) ) + uGrain)), T = 1., room = outsideT(0., rCount, rO0, rV0, rO1, rV1, rO2, rV2);
   vec3 S = vec3(0.);
   float m = max(dot(v, uMoon.xyz), 0.);
   vec3 dim = hazeColor(v) * mix(1.5, 1.15, uNight) + uMoonColor * uMoon.w * (.004 + .03 * pow(m, 5.)) + vec3(.6, .75, .9) * uFlash * .12;
@@ -108,8 +127,10 @@ void main(){
   float N = float(uSteps), last = 0.;
   if (uAir.x * uRains.w > .01) for (int i = 0; i < uSteps; i++) {
     float t = far * pow((float(i) + j) / N, 1.7), dt = far * pow(float(i + 1) / N, 1.7) - last; last += dt;
+    float outP = outsideT(t, rCount, rO0, rV0, rO1, rV1, rO2, rV2);
+    if (outP < .001) continue;
     vec3 p = eye + v * t; vec2 d = mistAt(p); if (d.x < .001) continue;
-    float a = 1. - exp(-d.x * uRains.w * uAir.x * dt * outside(p) * smoothstep(62., 45., t));
+    float a = 1. - exp(-d.x * uRains.w * uAir.x * dt * outP * smoothstep(62., 45., t));
     S += T * a * dim * (1. + .9 * d.y); T *= 1. - a;
   }
   /* дым и пар: отрезок взгляда рядом с осью струи, шесть проб */
@@ -119,10 +140,11 @@ void main(){
     float R = uPuffShape[i].x + uPuffShape[i].y * sqrt(s); vec3 q = o + v * t - a * s; if (dot(q, q) > R * R * 1.7) continue;
     float w = R * 1.3 / sqrt(den), t0 = max(0., t - w), dt = (min(len, t + w) - t0) / 6.; if (dt <= 0.) continue;
     for (int k = 0; k < 6; k++) {
-      float x = t0 + (float(k) + j) * dt; vec3 wp = eye + v * x; q = o + v * x; s = dot(q, a); float age = s / L; if (s < 0. || age > 1.) continue;
+      float x = t0 + (float(k) + j) * dt; float outP = outsideT(x, rCount, rO0, rV0, rO1, rV1, rO2, rV2); if (outP < .001) continue;
+      vec3 wp = eye + v * x; q = o + v * x; s = dot(q, a); float age = s / L; if (s < 0. || age > 1.) continue;
       float r = uPuffShape[i].x + uPuffShape[i].y * sqrt(s), n = ragged(vec3(wp.x, wp.y - uTime * 1.4, wp.z) * (3.2 / (1. + r * .5)));
       float d = smoothstep(1.05, .2, length(q - a * s) / r + (n - .5) * 1.5) * (1. - age) * (1. - age) * uPuffPos[i].w / (.3 + r * .55);
-      float al = 1. - exp(-d * dt * 2.4 * outside(wp)); if (al < .002) continue;
+      float al = 1. - exp(-d * dt * 2.4 * outP); if (al < .002) continue;
       vec3 l = (dim * 3.2 + uMoonColor * uMoon.w * .03 + beamAt(wp) * .012) * uPuffShape[i].z;
       for (int m = 0; m < 3; m++) if (uBeamPos[m].w > 0.) { vec3 h = wp - uBeamPos[m].xyz; l += uBeamColor[m].rgb * uPuffShape[i].z * .0011 / (1. + dot(h, h)); }
       S += T * al * l; T *= 1. - al;
@@ -132,14 +154,20 @@ void main(){
   for (int i = 0; i < 3; i++) if (uBeamPos[i].w > 0.) {
     vec3 o = eye - uBeamPos[i].xyz, D = uBeamDir[i].xyz; float c = uBeamDir[i].w, R = uBeamPos[i].w;
     float q = dot(o, v), e = q * q - dot(o, o) + R * R; if (e < 0.) continue;
-    vec2 s = cone(o, v, D, c, min(len, -q + sqrt(e))); 
+    vec2 s = cone(o, v, D, c, min(len, -q + sqrt(e)));
     float face = dot(D, -v), glow = .15 + .02 * max(-face, 0.) + .62 * pow(max(face, 0.), 5.), L = 0.;
-    for (int k = 0; k < uSteps; k++) {
-      float x = (float(k) + j) / N, t = mix(s.x, s.y, x * x), w = 2. * x * (s.y - s.x) / N;
-      vec3 p = o + v * t, wp = eye + v * t; float r = length(p), g = dot(p, D) / max(r, .01), fall = sat(1. - r / R);
-      float dens = .16 + 2.1 * pow(smoothstep(.26, .76, ragged(wp * 1.9)), 1.4) * (.45 + uRains.w * .75);
-      if (i == 0 && uShaded > .5 && r > .5) dens *= shadeAt(wp);
-      L += w * dens * (.3 * smoothstep(c, 1., g) + 1.2 * pow(smoothstep(c, 1., g), 2.6)) * fall * fall / (1. + r * .22 + r * r * .012) * outside(wp) * smoothstep(.15, 1.4, r);
+    if (s.y > s.x + 1e-4) {
+      float span = s.y - s.x;
+      for (int k = 0; k < uSteps; k++) {
+        float x = (float(k) + j) / N, t = s.x + span * x * x, w = 2. * x * span / N;
+        float outP = outsideT(t, rCount, rO0, rV0, rO1, rV1, rO2, rV2);
+        if (outP < .001) continue;
+        vec3 p = o + v * t, wp = eye + v * t; float r = length(p), g = dot(p, D) / max(r, .01), fall = sat(1. - r / R);
+        float dens = .16 + 2.1 * pow(smoothstep(.26, .76, ragged(wp * 1.9)), 1.4) * (.45 + uRains.w * .75);
+        if (i == 0 && uShaded > .5 && r > .5) { vec4 sq = shO + shV * t; vec3 su = sq.xyz / sq.w; su.z -= .0008; if (sq.w > 0. && su.z < 1.) dens *= texture(tShade, su); }
+        float sc = smoothstep(c, 1., g);
+        L += w * dens * (.3 * sc + 1.2 * pow(sc, 2.6)) * fall * fall / (1. + r * .22 + r * r * .012) * outP * smoothstep(.15, 1.4, r);
+      }
     }
     /* рассеянное вокруг самой фары */
     float bq = -dot(o, v), hq = sqrt(max(dot(o, o) - bq * bq, .02)), near = (atan((len - bq) / hq) + atan(bq / hq)) / hq * exp(-hq * .35);
