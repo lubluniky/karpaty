@@ -16,7 +16,8 @@ def on(*ns): return np.isin(pid, [ID_[x] for x in ns])
 def blur(x, sig):
     """Размыть по атласу внутри занятого места."""
     a = np.zeros((S, S), F32); a[m] = x; w = gaussian_filter(m.astype(F32), sig); return (gaussian_filter(a, sig) / np.maximum(w, 1e-4))[m]
-Ab = np.clip(blur(Ab, .9), 0, 1); mul = lambda c, x: c * np.asarray(x)[:, None]
+Ab = np.clip(blur(Ab, .9), 0, 1)      # капюшон снят при упаковке (pack.py): его запечённую тень с куртки убираем, иначе у ворота тёмный провал
+q = np.where(on("jacket"))[0]; d_ = cKDTree(np.load(f"{D}/{WHO}-hood.npz")["v"][::3]).query(Pb[q], workers=8)[0]; Ab[q] += np.maximum(0, .88 - Ab[q]) * step(-d_, -.060, -.020); mul = lambda c, x: c * np.asarray(x)[:, None]
 # вогнутость формы: размытая разница нормалей не нужна — берём затенение на двух масштабах
 Aw = blur(Ab, 7.); cav = np.clip(Aw - Ab, -.4, .4)
 # ---- куртка и капюшон: матовый плотный нейлон, швы, потёртости, молния ----
@@ -61,6 +62,11 @@ rim_ = (np.clip(rim_, 0, 1) * step(Nb[:, 1], .25, .70) * on('head'))[:, None]; C
 def img(x, chn): o = np.zeros((S, S, chn), F32); o[m] = x.reshape(-1, chn); return o[idx[0], idx[1]]
 Hi = img(H * 1e-3, 1)[..., 0]; gy, gx = np.gradient(Hi); a, b, c = (V[f3[:, i]] for i in range(3)); ua, ub, uc = (U[f3[:, i]] * S for i in range(3)); e1, e2, d1, d2 = b - a, c - a, ub - ua, uc - ua; det = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]; det = np.where(np.abs(det) < 1e-6, 1e-6, det)[:, None]; Tu, Tv = (e1 * d2[:, 1:] - e2 * d1[:, 1:]) / det, (e2 * d1[:, :1] - e1 * d2[:, :1]) / det; lu, lv = (Tu ** 2).sum(1) + 1e-12, (Tv ** 2).sum(1) + 1e-12; sl = np.stack([gx[m], gy[m]], 1); lim = np.maximum(1, np.hypot(sl[:, 0] / lu ** .5, sl[:, 1] / lv ** .5) / .55); NH = Nb - Tu * (sl[:, 0] / lu / lim)[:, None] - Tv * (sl[:, 1] / lv / lim)[:, None]; NH /= np.linalg.norm(NH, axis=1)[:, None]
 ua, ub, uc = ua / S, ub / S, uc / S; d1, d2 = ub - ua, uc - ua; qp, rp = np.cross(e2, N0), np.cross(N0, e1); tg = qp * d1[:, :1] + rp * d2[:, :1]; bt = -(qp * d1[:, 1:] + rp * d2[:, 1:]); sc = 1 / np.sqrt(np.maximum(np.maximum((tg ** 2).sum(1), (bt ** 2).sum(1)), 1e-20))[:, None]; M = np.stack([tg * sc, bt * sc, N0], 2) + np.eye(3) * 1e-9; nt = np.linalg.solve(M, NH[..., None])[..., 0]; nt[:, 2] = np.maximum(nt[:, 2], .08); nt /= np.linalg.norm(nt, axis=1)[:, None]
+q = on("jacket"); t_ = np.linalg.norm(nt[q, :2], axis=1); nt[q, :2] *= (.30 * np.tanh(.62 * t_ / .30) / np.maximum(t_, 1e-6))[:, None]; w_ = np.zeros((S, S), F32); w_[m] = q; Pi = np.full((S, S, 3), 9., F32); Pi[m] = Pb; e_ = w_ > 0      # складки положе и мягче: под низким светом топки крутые и частые давали рваные чёрные пятна
+for ax in (0, 1): e_ &= np.abs(Pi - np.roll(Pi, 1, ax)).max(2) < .006
+k_ = (.8 * np.clip(distance_transform_edt(e_) / 14, 0, 1))[m][q]; gw = np.maximum(gaussian_filter(w_, 9.), 1e-4)      # у края выкройки не мешаем: там соседом лежит чужой кусок
+for c_ in (0, 1): a = np.zeros((S, S), F32); a[m] = nt[:, c_] * q; nt[q, c_] = nt[q, c_] * (1 - k_) + (gaussian_filter(a, 9.) / gw)[m][q] * k_
+nt[q, 2] = np.sqrt(1 - (nt[q, :2] ** 2).sum(1))
 cI, nI = img(C, 3), img(nt, 3); oI = img(np.stack([Ab, np.clip(R, .05, 1), np.zeros(n)], 1), 3); bl.log("нормали")
 # ---- готовый квадрат: глаз; картинка волос и ресниц ----
 def square(name, col, alp=None, nrm=None, rough=.7, ao=1.):

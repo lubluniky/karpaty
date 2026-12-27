@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"karpaty/internal/game"
-	"karpaty/internal/personal"
+	"karpaty/internal/own"
 	"karpaty/internal/proto"
 	"karpaty/internal/ws"
 )
@@ -86,7 +86,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			Pid        int    `json:"pid"`
 		}{game.Look(), runtime.NumGoroutine(), s.packed.Build, os.Getpid()})
 	default:
-		if s.Personal != nil && strings.HasPrefix(q.URL.Path, personal.Prefix) {
+		if s.Personal != nil && strings.HasPrefix(q.URL.Path, own.Prefix) {
 			s.Personal.ServeHTTP(w, q)
 			return
 		}

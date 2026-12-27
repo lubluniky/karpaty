@@ -6,7 +6,7 @@ export type Lod = 0 | 1 | 2;
 export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; /** Разовый клип сразу на последний кадр. */ settle?(): void; /** Забыть позу прошлого раза: взяли из запаса. */ fresh?(): void; dispose(): void }
 export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight?(on: boolean): void; socket?(name: string): Object3D | null | undefined; look?(pitch: number): void }
 /** Безбилетник: тает и поворачивает голову к точке в осях root. */
-export interface MonsterView extends ActorView { setDissolve?(k: number): void; setLook?(id: number): void; setCase?(on: boolean): void; mark?(state: number, value: number): void; struck?(): void; look?(at: Vector3 | null): void }
+export interface MonsterView extends ActorView { setDissolve?(k: number): void; setLook?(id: number): void; setCase?(on: boolean): void; look?(at: Vector3 | null): void; /** State и Value: у кого поз больше, чем слов в Anim. Есть mark — смотрит не на камеру, а на того, кто в Target. */ mark?(state: number, value: number): void; struck?(): void; /** Огонь в руке, свет к нему вешает игра. */ readonly lamp?: { bone: Object3D; offset: readonly [number, number, number]; color: string } | null; /** Порожняк: путь главы и метры до нашего хвоста. */ rail?: ArrayLike<number> | null; gap?: number }
 /** Руки: root в координатах глаза (−Z вперёд). Рисуются своим углом 50°. */
 export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; /** Рука скрыта: прошлую позу убрать сразу. */ cut?(): void; update(dt: number): void; dispose(): void }
 export interface TrainView {
@@ -15,22 +15,30 @@ export interface TrainView {
   setLamp(unit: number, i: number, k: number): void; setFire(k: number): void; setHeadlight(k: number): void; setDoor(unit: number, id: string, open: number): void; setHatch?(unit: number, open: number): void;
   gauge(name: string, k: number): void; lever?(name: string, k: number): void; /** Сколько топлива в ящике кабины, 0–1. */ setFill?(what: 'wood' | 'coal', k: number): void; setSpeed(v: number): void; update(dt: number): void; dispose(): void;
 }
-export interface PropView { root: Object3D; setLevel(v: number): void; setDamage(v: number): void; hit(): void; update(dt: number): void; dispose(): void }
+export interface PropView { root: Object3D; setLevel(v: number): void; /** Есть у вещей, которые сервер ведёт через State; тогда setLevel не зовём: Value у них — номер имени. */ setState?(state: number): void; setDamage(v: number): void; hit(): void; update(dt: number): void; dispose(): void }
 export interface Fx { burst(kind: string, pos: Vector3, dir?: Vector3): void }
 export interface Art {
   initArt(o: { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }): void | Promise<void>;
   preloadArt(kinds: string[], step?: (done: number, all: number) => void): Promise<unknown>;
+  /** Дождаться начатых моделей, но не дольше ms. */
+  arrived?(ms: number): Promise<boolean>;
+  /** Снять с видеокарты тех, кто ушёл с прошлой главой. */
+  rest?(gone: readonly string[], need: readonly string[]): void;
   createTrain(): TrainView;
   /** Рукав того же цвета, что своя куртка. */
   createHands(jacket?: 'mustard' | 'navy'): HandsView;
   /** Куртка и фигура выбираются порознь. */
   createPartner(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView;
+  /** Мавка: напарник спереди, со спины сквозь неё виден мир. Нет её модели — обычный напарник. */
+  createMavka?(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView & MonsterView;
   createMonster(kind: string): MonsterView;
   createProp(kind: string, variant?: number): PropView;
   /** Вещь такой, какой её держат перед глазами. Нужна заранее, для прогрева. */
   createHeld?(item: string): Object3D;
   /** Есть ли настоящая модель: «props/fallen_tree». */ real?(id: string): boolean;
   fx: Fx;
+  /** Дыхание Порожняка, одно на игру: его слышно там же, где видно. */
+  emptyBreath?: { readonly on: boolean; readonly phase: number; readonly at: Vector3 };
   updateArt(dt: number, camera: Camera): void;
 }
 export interface Audio {
@@ -40,6 +48,12 @@ export interface Audio {
   listener(x: number, y: number, z: number, yaw: number): void;
   play(name: string, pos?: Vector3, volume?: number): void;
   scene(name: string, amount?: number): void;
+  /** Реплики и звуки главы в память, чужие главы — вон. */
+  preload?(chapter: number): Promise<void>;
+  /** Второй ритм колёс за хвостом: место и метры до него. null — никого. */
+  chase?(pos: { x: number; y: number; z: number } | null, metres?: number): void;
+  /** Дыхание Порожняка: phase 0–1, сначала выдох. null — его нет. */
+  breath?(pos: { x: number; y: number; z: number } | null, phase: number): void;
   /** Где паровоз и как идёт, доли 0–1: выхлоп и топка звучат со своего места. */
   train?(pos: { x: number; y: number; z: number }, yaw: number, s: { v: number; fire: number; pressure: number; throttle: number; brake: number }): void;
 }

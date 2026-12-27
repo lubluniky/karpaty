@@ -1,0 +1,13 @@
+{
+  "chapter": 2,
+  "moon": [-23, 24], "dawn": [53, 0],
+  "view": { "mood": "forest", "mist": 0.05, "beam": 0.0009, "halo": 0.0016, "tall": 2.4, "sound": { "forest": 1 } },
+  "flora": { "cap": [0.4, 0.34, 0.33], "needle": [0.5, 0.53, 0.56] },
+  "zones": [
+    { "id": "lisova", "from": 80, "to": 225, "fade": 25, "view": { "mood": "village", "fogLow": 0.01, "mist": 0.04, "beam": 0.0012, "sound": { "forest": 0.55, "wind": 0.25 } } },
+    { "id": "hollow", "from": 1010, "to": 1130, "fade": 30, "view": { "fogLow": 0.022, "mist": 0.14 } },
+    { "id": "bridge", "from": 1060, "to": 1080, "fade": 6, "view": { "fogLow": 0.022, "mist": 0.14, "sound": { "bridge": 1 } } },
+    { "id": "mountain", "from": 2380, "to": 2600, "fade": 50, "view": { "gust": 0.35, "sound": { "forest": 0.5, "wind": 0.6 } } }
+  ],
+  "closed": [{ "id": "tunnel", "from": 2556, "to": 2600, "half": 2.35, "wall": 2.2, "top": 4.6, "lining": 14, "dark": true }]
+}

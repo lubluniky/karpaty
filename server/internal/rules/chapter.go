@@ -581,12 +581,18 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 		}
 		return n
 	case "stoke":
+		if r.full() { // after a fall the fire may still be high: nobody is asked for what it does not take
+			return max(r.s.Stoked, int(st.N))
+		}
 		return r.s.Stoked
 	case "pressure":
 		return int(r.s.Engine.Pressure)
 	case "aboard":
 		return yes(r.aboard())
 	case "reach":
+		if st.S > 0 {
+			return yes(r.s.Engine.S >= st.S)
+		}
 		return yes(r.s.Stop >= st.stop)
 	case "clear":
 		return yes(r.tree == nil)
@@ -701,6 +707,7 @@ func (r *Rules) theEnd(dt float32) {
 			r.sum(p)
 		}
 	} else if was < 112 && r.s.Over >= 112 && r.s.Next != 0 {
+		r.pack()
 		r.g.Travel(r.s.Next)
 	}
 }

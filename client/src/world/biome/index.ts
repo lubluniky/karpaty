@@ -8,7 +8,7 @@ import { shared } from '../../engine/shared.ts';
 import type { Engine, System } from '../../engine/types.ts';
 import type { Air } from '../air/index.ts';
 import { nearestS, railAt, type RailPose, type WorldData } from '../data.ts';
-import { tint } from '../flora/material.ts';
+import { common, tint } from '../flora/material.ts';
 import { sky as heavens } from '../sky/common.ts';
 import type { Sky } from '../sky/index.ts';
 import type { WeatherSystem } from '../weather/index.ts';
@@ -48,6 +48,8 @@ const inside = ({ a, b }: Gate, x: number, z: number) => (x - a.x) * Math.sin(a.
 
 export function createBiome(b: Biome, d: WorldData, w: { sky: Sky; weather: WeatherSystem; air: Air }): Place {
   const base = flat(b.view), zones = (b.zones ?? []).map((z) => ({ ...z, flat: flat(z.view), w: -1 })), now: Flat = { n: base.n.slice(), c: base.c.map((c) => c?.clone() ?? null) };
+  // Эти цвета живут дольше главы: уходя, вернём, какими были.
+  const kept = { moon: heavens.uMoonColor.value.clone(), zenith: heavens.uZenithNight.value.clone(), moss: common.uCap.value.w };
   const caves = (b.closed ?? []).map((c) => { const at = (s: number) => railAt(d.rail, s, { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }), m = flat({ mood: c.mood ?? 'tunnel' }), t = MOODS[(c.mood ?? 'tunnel') as MoodName]; return { c, a: at(c.from), b: at(c.to), exposure: m.n[MOOD.indexOf('exposure')]!, fog: c.fog ?? t.fogAll, light: t.sky.clone().lerp(t.ground, 0.5).multiplyScalar(t.ambient * (c.light ?? 1)), haze: t.low.clone().lerp(t.high, 0.5) }; });
   const p: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }, sound = { forest: 0, tunnel: 0, wind: 0, bridge: 0 }, stone = new Group(); let first = true, shelter = 0, was = -1, snowy = b.snowy ?? false, meshes: Mesh[] = [];
   stone.name = 'biome'; const zOf = (s: number) => railAt(d.rail, s, p).z;
@@ -97,6 +99,6 @@ export function createBiome(b: Biome, d: WorldData, w: { sky: Sky; weather: Weat
       }
       const gust = now.n[G]!; if (gust === gust && w.weather.now.wind < gust) w.weather.now.wind = gust;
     },
-    dispose() { stone.removeFromParent(); for (const m of meshes) m.geometry.dispose(); shared.uCave.value.set(0, 0, 0, 0); shared.uSnowy.value.set(0, 1, 0, 0); },
+    dispose() { stone.removeFromParent(); for (const m of meshes) m.geometry.dispose(); shared.uCave.value.set(0, 0, 0, 0); shared.uSnowy.value.set(0, 1, 0, 0); heavens.uMoonColor.value.copy(kept.moon); heavens.uZenithNight.value.copy(kept.zenith); tint({ moss: kept.moss }); },
   };
 }

@@ -121,6 +121,16 @@ func (g *Game) Silent(p *Player) bool {
 	return !p.Bot && p.Heard != 0 && g.Tick > p.Heard+2*Rate
 }
 
+// loadsFor is how long one who loads a chapter may be silent before the friend reads that they are gone.
+// A tablet that unpacks the models says nothing for seconds: they are not lost, only busy. Nothing in
+// the rules asks for this, there a silent one is not here at once.
+const loadsFor = 30 * Rate
+
+// away is what the others are told: cut off, or silent for longer than there is a reason to.
+func (g *Game) away(p *Player) bool {
+	return !p.Online || g.Silent(p) && !(p.Loading && g.Tick <= p.Heard+loadsFor)
+}
+
 // stands: nobody looks. Everybody who is here has it on pause, or has gone silent. Or one of them
 // has lost the picture and it is on its way back, maybe through a new page: the other one waits.
 func (g *Game) stands() bool {
@@ -324,7 +334,7 @@ func (g *Game) Note(p *Player, topic string, v any) {
 func (p *Player) Touch() { p.rev++ }
 
 type pl struct {
-	quiet   bool // Silent, as the others were told
+	quiet   bool // away, as the others were told
 	token   string
 	rev     uint32
 	epoch   uint8
@@ -395,7 +405,7 @@ func (g *Game) Advance() error {
 		p.late = max(0, p.late-dt)
 	}
 	for _, p := range g.Players {
-		if q := p.Online && g.Silent(p); q != p.quiet {
+		if q := p.Online && g.away(p); q != p.quiet {
 			p.quiet = q
 			g.roster()
 		}
