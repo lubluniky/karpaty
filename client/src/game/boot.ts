@@ -1,12 +1,14 @@
 /** Запуск: собирает части, грузит главу, держит вход, смену главы и связь. Страница и песочница зовут одно и то же. */
 import type { Engine, Quality } from '../engine/types.ts';
 import { createEngine } from '../engine/index.ts';
+import { textures, type Tex } from '../engine/textures.ts';
 import type { CreateInput } from '../input/types.ts';
 import { createUi } from '../ui/index.ts';
 import type { Net } from '../net/types.ts';
 import { Do } from '../net/proto.gen.ts';
 import { keepAwake } from '../platform/index.ts';
 import type { Ui } from '../ui/types.ts';
+import { ground } from '../world/ground.ts';
 import { buildWorld, loadWorld } from '../world/index.ts';
 import { fakeWorld } from '../world/data.ts';
 import type { World } from '../world/types.ts';
@@ -59,6 +61,22 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   });
   made(ui); ui.loading(0.05);
   await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', get quality() { return engine.quality; } });      // уровень меняется на ходу: искры и пламя читают его каждый кадр
+  // Запускаем загрузку мира главы 1 и тяжёлых текстур земли/леса параллельно с preloadArt.
+  const earlyTex: Tex[] = [];
+  if (!o.plain) {
+    void ground().load(Math.min(8, engine.renderer.capabilities.getMaxAnisotropy()), engine.renderer);
+    const tx = textures(engine.renderer);
+    earlyTex.push(
+      tx.load('flora/color', { owner: 'лес', layers: 5, priority: 80 }),
+      tx.load('flora/normal', { owner: 'лес', layers: 5, priority: 70 }),
+    );
+  }
+  let earlyWorld: Promise<World> | null = o.plain ? null : loadWorld(1).catch((e: unknown) => {
+    if (!o.fake) throw e;
+    console.warn('файлов главы нет, беру заглушку', e);
+    return buildWorld(fakeWorld());
+  });
+  earlyWorld?.catch(() => undefined);
   ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS).filter((k) => !BARE.has(k)), 'shutter']); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
   // Касания ловит вся страница: кнопки рисует интерфейс поверх холста.
   const input = createInput(document.body), app: App = { engine, net, ui, world: null, game: null as unknown as Game };
@@ -72,7 +90,10 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   const show = (): void => { up = true; bare = waits(); if (bare) ui.loading(0.95, 'ui.loading.world'); else ui.loading(1); };
   const enter = async (n: number): Promise<void> => {
     if (n === chapter || !n) return; chapter = n; const old = app.world; game!.setWorld(null); game!.placed = false; if (old) { ui.loading(0.1, 'ui.loading.world'); engine.remove(old); app.world = null; }
-    const w = o.plain ? buildWorld(fakeWorld()) : await loadWorld(n).catch((e: unknown) => { if (!o.fake) throw e; console.warn('файлов главы нет, беру заглушку', e); return buildWorld(fakeWorld()); });
+    const taken = n === 1 && earlyWorld ? earlyWorld : null;
+    if (taken) earlyWorld = null;
+    else if (earlyWorld) { const unused = earlyWorld; earlyWorld = null; void unused.then((u) => u.dispose?.(), () => undefined); }
+    const w = o.plain ? buildWorld(fakeWorld()) : taken ? await taken : await loadWorld(n).catch((e: unknown) => { if (!o.fake) throw e; console.warn('файлов главы нет, беру заглушку', e); return buildWorld(fakeWorld()); });
     // Плёнка рисует и воздух главы, поэтому у каждой главы она своя.
     const last = engine.post; if (createPost) { engine.post = createPost({ air: (w as World & { air?: unknown }).air }); last?.dispose?.(); bright(ui.settings.brightness); } setMood?.(engine, `ch${n}`, 1);
     app.world = w; engine.add(w); ui.loading(0.8, 'ui.loading.world');
@@ -85,7 +106,9 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   const blind = new Blind({ show: (k) => ui.blind(k), tell: (n) => { if (net.state.link === 'open') net.act({ do: Do.pause, n }); }, usual: () => engine.stats.frame }), card = engine.renderer.getContext();
   canvas.addEventListener('webglcontextlost', () => blind.lose()); canvas.addEventListener('webglcontextrestored', () => blind.regain()); net.on('link', () => { if (net.state.link === 'open') blind.again(); });
   engine.add({ update(dt) { if (!blind.on && card.isContextLost()) blind.lose(); blind.frame(); art.updateArt(dt, engine.camera); if (up && game!.world && bare !== waits()) show(); ui.update(dt); } }); engine.add(new Guard(game, net, { reload: () => leave('guard') }));
-  await rehearse(engine, game, art, chapter); show(); if (net.state.chapter && net.state.chapter !== chapter) { busy = enter(net.state.chapter); await busy; }
+  await rehearse(engine, game, art, chapter);
+  for (const t of earlyTex.splice(0)) t.release();
+  show(); if (net.state.chapter && net.state.chapter !== chapter) { busy = enter(net.state.chapter); await busy; }
 
   document.addEventListener('visibilitychange', () => { (audio as Audio & { pause?: (on: boolean) => void }).pause?.(document.hidden); });
   if (o.auto) {
