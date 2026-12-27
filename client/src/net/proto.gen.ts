@@ -1,47 +1,63 @@
 // Сделано protogen из proto/karpaty.txt. Руками не править.
 import type { R, W } from './codec.ts';
 
-export const VERSION = 1;
+export const VERSION = 3;
 
 export const Kind = { none: 0, player: 1, monster: 2, build: 3, item: 4, prop: 5 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
 export const KindNames = ['none', 'player', 'monster', 'build', 'item', 'prop'] as const;
 
-export const Phase = { day: 0, evening: 1, night: 2, dawn: 3 } as const;
+export const Phase = { stop: 0, depart: 1, ride: 2, arrive: 3 } as const;
 export type Phase = (typeof Phase)[keyof typeof Phase];
-export const PhaseNames = ['day', 'evening', 'night', 'dawn'] as const;
+export const PhaseNames = ['stop', 'depart', 'ride', 'arrive'] as const;
 
 export const Weather = { clear: 0, fog: 1, rain: 2, snow: 3, storm: 4, wind: 5 } as const;
 export type Weather = (typeof Weather)[keyof typeof Weather];
 export const WeatherNames = ['clear', 'fog', 'rain', 'snow', 'storm', 'wind'] as const;
 
-export const Anim = { idle: 0, walk: 1, run: 2, chop: 3, attack: 4, gather: 5, hit: 6, down: 7, revive: 8, warm: 9, dodge: 10, die: 11, special: 12, stunned: 13, sit: 14, cheer: 15, build: 16, sneak: 17, throw: 18, carry: 19, swim: 20, row: 21, talk: 22, stare: 23, emerge: 24, howl: 25, flee: 26 } as const;
+export const Anim = { idle: 0, walk: 1, run: 2, chop: 3, attack: 4, gather: 5, hit: 6, down: 7, revive: 8, warm: 9, dodge: 10, die: 11, special: 12, stunned: 13, sit: 14, cheer: 15, build: 16, crouch: 17, throw: 18, carry: 19, stare: 20, gallop: 21, climb: 22, hang: 23, bang: 24, crawl: 25, stoke: 26, pull: 27, aim: 28, shoot: 29, peek: 30, beckon: 31, point: 32, flee: 33, sleep: 34, wake: 35 } as const;
 export type Anim = (typeof Anim)[keyof typeof Anim];
-export const AnimNames = ['idle', 'walk', 'run', 'chop', 'attack', 'gather', 'hit', 'down', 'revive', 'warm', 'dodge', 'die', 'special', 'stunned', 'sit', 'cheer', 'build', 'sneak', 'throw', 'carry', 'swim', 'row', 'talk', 'stare', 'emerge', 'howl', 'flee'] as const;
+export const AnimNames = ['idle', 'walk', 'run', 'chop', 'attack', 'gather', 'hit', 'down', 'revive', 'warm', 'dodge', 'die', 'special', 'stunned', 'sit', 'cheer', 'build', 'crouch', 'throw', 'carry', 'stare', 'gallop', 'climb', 'hang', 'bang', 'crawl', 'stoke', 'pull', 'aim', 'shoot', 'peek', 'beckon', 'point', 'flee', 'sleep', 'wake'] as const;
 
-export const Do = { attack: 0, use: 1, pick: 2, chop: 3, mine: 4, craft: 5, build: 6, demolish: 7, equip: 8, drop: 9, eat: 10, feed: 11, ignite: 12, revive: 13, talk: 14, trade: 15, travel: 16, ready: 17, emote: 18, dodge: 19, move_item: 20, throw: 21, answer: 22, pause: 23 } as const;
+export const Do = { attack: 0, use: 1, pick: 2, work: 3, craft: 4, build: 5, demolish: 6, equip: 7, drop: 8, eat: 9, revive: 10, give: 11, talk: 12, light: 13, throttle: 14, brake: 15, stoke: 16, whistle: 17, door: 18, ready: 19, emote: 20, dodge: 21, move_item: 22, throw: 23, answer: 24, pause: 25 } as const;
 export type Do = (typeof Do)[keyof typeof Do];
-export const DoNames = ['attack', 'use', 'pick', 'chop', 'mine', 'craft', 'build', 'demolish', 'equip', 'drop', 'eat', 'feed', 'ignite', 'revive', 'talk', 'trade', 'travel', 'ready', 'emote', 'dodge', 'move_item', 'throw', 'answer', 'pause'] as const;
+export const DoNames = ['attack', 'use', 'pick', 'work', 'craft', 'build', 'demolish', 'equip', 'drop', 'eat', 'revive', 'give', 'talk', 'light', 'throttle', 'brake', 'stoke', 'whistle', 'door', 'ready', 'emote', 'dodge', 'move_item', 'throw', 'answer', 'pause'] as const;
 
-export const What = { none: 0, hit: 1, miss: 2, die: 3, spawn: 4, vanish: 5, chop: 6, mine: 7, pick: 8, craft: 9, build: 10, broke: 11, ignite: 12, douse: 13, feed: 14, eat: 15, heal: 16, down: 17, revive: 18, roar: 19, howl: 20, whisper: 21, say: 22, toast: 23, sound: 24, quest: 25, chapter: 26, wave: 27, dawn: 28, night: 29, lightning: 30, splash: 31, trap: 32, shake: 33, emote: 34, gift: 35, fail: 36 } as const;
+export const What = { none: 0, hit: 1, miss: 2, die: 3, spawn: 4, vanish: 5, chop: 6, pry: 7, pick: 8, craft: 9, build: 10, broke: 11, door: 12, eat: 13, heal: 14, down: 15, revive: 16, scream: 17, whisper: 18, say: 19, radio: 20, toast: 21, sound: 22, quest: 23, chapter: 24, depart: 25, arrive: 26, whistle: 27, stoke: 28, steam: 29, bang: 30, climb: 31, board: 32, fall: 33, trap: 34, shake: 35, flicker: 36, click: 37, emote: 38, gift: 39, fail: 40 } as const;
 export type What = (typeof What)[keyof typeof What];
-export const WhatNames = ['none', 'hit', 'miss', 'die', 'spawn', 'vanish', 'chop', 'mine', 'pick', 'craft', 'build', 'broke', 'ignite', 'douse', 'feed', 'eat', 'heal', 'down', 'revive', 'roar', 'howl', 'whisper', 'say', 'toast', 'sound', 'quest', 'chapter', 'wave', 'dawn', 'night', 'lightning', 'splash', 'trap', 'shake', 'emote', 'gift', 'fail'] as const;
+export const WhatNames = ['none', 'hit', 'miss', 'die', 'spawn', 'vanish', 'chop', 'pry', 'pick', 'craft', 'build', 'broke', 'door', 'eat', 'heal', 'down', 'revive', 'scream', 'whisper', 'say', 'radio', 'toast', 'sound', 'quest', 'chapter', 'depart', 'arrive', 'whistle', 'stoke', 'steam', 'bang', 'climb', 'board', 'fall', 'trap', 'shake', 'flicker', 'click', 'emote', 'gift', 'fail'] as const;
 
 /** Первый байт сообщения клиента. */
 export const CTag = { Hello: 1, Move: 2, Act: 3, Ping: 4 } as const;
 
 /** Первый байт сообщения сервера. */
-export const STag = { Welcome: 1, Refuse: 2, Snap: 3, Events: 4, Objects: 5, State: 6, Me: 7, Quests: 8, Place: 9, Note: 10, Pong: 11, Roster: 12 } as const;
+export const STag = { Welcome: 1, Refuse: 2, Snap: 3, Events: 4, Objects: 5, State: 6, Me: 7, Quests: 8, Place: 9, Note: 10, Pong: 11, Roster: 12, Rail: 13 } as const;
 
 export interface Vec { x: number; z: number }
 export function newVec(): Vec { return { x: 0, z: 0 }; }
 export function writeVec(w: W, m: Vec): void {
-  w.pos(m.x);
-  w.pos(m.z);
+  w.far(m.x);
+  w.far(m.z);
 }
 export function readVec(r: R, m: Vec): Vec {
-  m.x = r.pos();
-  m.z = r.pos();
+  m.x = r.far();
+  m.z = r.far();
+  return m;
+}
+
+export interface Spot { frame: number; x: number; z: number; y: number }
+export function newSpot(): Spot { return { frame: 0, x: 0, z: 0, y: 0 }; }
+export function writeSpot(w: W, m: Spot): void {
+  w.u8(m.frame);
+  w.far(m.x);
+  w.far(m.z);
+  w.pos(m.y);
+}
+export function readSpot(r: R, m: Spot): Spot {
+  m.frame = r.u8();
+  m.x = r.far();
+  m.z = r.far();
+  m.y = r.pos();
   return m;
 }
 
@@ -87,9 +103,9 @@ export function readBorn(r: R, m: Born): Born {
   return m;
 }
 
-export const EntHas = { step: 1, yaw: 2, anim: 4, hp: 8, at: 16, state: 32, value: 64, target: 128, lift: 256, hpMax: 512, born: 1024 } as const;
-export interface Ent { has: number; id: number; step: Step; yaw: number; anim: number; hp: number; at: Vec; state: number; value: number; target: number; lift: number; hpMax: number; born: Born }
-export function newEnt(): Ent { return { has: 0, id: 0, step: newStep(), yaw: 0, anim: 0, hp: 0, at: newVec(), state: 0, value: 0, target: 0, lift: 0, hpMax: 0, born: newBorn() }; }
+export const EntHas = { step: 1, yaw: 2, anim: 4, hp: 8, at: 16, state: 32, value: 64, target: 128, y: 256, hpMax: 512, born: 1024, pitch: 2048 } as const;
+export interface Ent { has: number; id: number; step: Step; yaw: number; anim: number; hp: number; at: Spot; state: number; value: number; target: number; y: number; hpMax: number; born: Born; pitch: number }
+export function newEnt(): Ent { return { has: 0, id: 0, step: newStep(), yaw: 0, anim: 0, hp: 0, at: newSpot(), state: 0, value: 0, target: 0, y: 0, hpMax: 0, born: newBorn(), pitch: 0 }; }
 export function writeEnt(w: W, m: Ent): void {
   w.var(m.has);
   w.u16(m.id);
@@ -106,7 +122,7 @@ export function writeEnt(w: W, m: Ent): void {
     w.u16(m.hp);
   }
   if (m.has & 16) {
-    writeVec(w, m.at);
+    writeSpot(w, m.at);
   }
   if (m.has & 32) {
     w.u16(m.state);
@@ -118,13 +134,16 @@ export function writeEnt(w: W, m: Ent): void {
     w.u16(m.target);
   }
   if (m.has & 256) {
-    w.pos(m.lift);
+    w.pos(m.y);
   }
   if (m.has & 512) {
     w.u16(m.hpMax);
   }
   if (m.has & 1024) {
     writeBorn(w, m.born);
+  }
+  if (m.has & 2048) {
+    w.ang(m.pitch);
   }
 }
 export function readEnt(r: R, m: Ent): Ent {
@@ -143,7 +162,7 @@ export function readEnt(r: R, m: Ent): Ent {
     m.hp = r.u16();
   }
   if (m.has & 16) {
-    readVec(r, m.at);
+    readSpot(r, m.at);
   }
   if (m.has & 32) {
     m.state = r.u16();
@@ -155,13 +174,16 @@ export function readEnt(r: R, m: Ent): Ent {
     m.target = r.u16();
   }
   if (m.has & 256) {
-    m.lift = r.pos();
+    m.y = r.pos();
   }
   if (m.has & 512) {
     m.hpMax = r.u16();
   }
   if (m.has & 1024) {
     readBorn(r, m.born);
+  }
+  if (m.has & 2048) {
+    m.pitch = r.ang();
   }
   return m;
 }
@@ -180,9 +202,9 @@ export function readObj(r: R, m: Obj): Obj {
   return m;
 }
 
-export const EventHas = { src: 1, dst: 2, type: 4, at: 8, n: 16, key: 32 } as const;
-export interface Event { has: number; what: number; src: number; dst: number; type: number; at: Vec; n: number; key: string }
-export function newEvent(): Event { return { has: 0, what: 0, src: 0, dst: 0, type: 0, at: newVec(), n: 0, key: '' }; }
+export const EventHas = { src: 1, dst: 2, type: 4, at: 8, n: 16, key: 32, frame: 64, y: 128 } as const;
+export interface Event { has: number; what: number; src: number; dst: number; type: number; at: Vec; n: number; key: string; frame: number; y: number }
+export function newEvent(): Event { return { has: 0, what: 0, src: 0, dst: 0, type: 0, at: newVec(), n: 0, key: '', frame: 0, y: 0 }; }
 export function writeEvent(w: W, m: Event): void {
   w.var(m.has);
   w.u8(m.what);
@@ -203,6 +225,12 @@ export function writeEvent(w: W, m: Event): void {
   }
   if (m.has & 32) {
     w.str(m.key);
+  }
+  if (m.has & 64) {
+    w.u8(m.frame);
+  }
+  if (m.has & 128) {
+    w.pos(m.y);
   }
 }
 export function readEvent(r: R, m: Event): Event {
@@ -226,48 +254,75 @@ export function readEvent(r: R, m: Event): Event {
   if (m.has & 32) {
     m.key = r.str();
   }
+  if (m.has & 64) {
+    m.frame = r.u8();
+  }
+  if (m.has & 128) {
+    m.y = r.pos();
+  }
   return m;
 }
 
-export interface World { chapter: number; day: number; phase: number; t: number; len: number; weather: number; power: number; wave: number; waves: number; flags: number; paused: boolean }
-export function newWorld(): World { return { chapter: 0, day: 0, phase: 0, t: 0, len: 0, weather: 0, power: 0, wave: 0, waves: 0, flags: 0, paused: false }; }
+export interface World { chapter: number; phase: number; stop: number; t: number; next: number; weather: number; danger: number; power: number; flags: number; paused: boolean }
+export function newWorld(): World { return { chapter: 0, phase: 0, stop: 0, t: 0, next: 0, weather: 0, danger: 0, power: 0, flags: 0, paused: false }; }
 export function writeWorld(w: W, m: World): void {
   w.u8(m.chapter);
-  w.u8(m.day);
   w.u8(m.phase);
+  w.u8(m.stop);
   w.f32(m.t);
-  w.f32(m.len);
+  w.f32(m.next);
   w.u8(m.weather);
+  w.u8(m.danger);
   w.u8(m.power);
-  w.u8(m.wave);
-  w.u8(m.waves);
   w.u32(m.flags);
   w.bool(m.paused);
 }
 export function readWorld(r: R, m: World): World {
   m.chapter = r.u8();
-  m.day = r.u8();
   m.phase = r.u8();
+  m.stop = r.u8();
   m.t = r.f32();
-  m.len = r.f32();
+  m.next = r.f32();
   m.weather = r.u8();
+  m.danger = r.u8();
   m.power = r.u8();
-  m.wave = r.u8();
-  m.waves = r.u8();
   m.flags = r.u32();
   m.paused = r.bool();
   return m;
 }
 
-export interface Self { hp: number; hpMax: number; stamina: number; food: number; warmth: number; light: number; held: number; effects: number; speed: number; slots: Slot[] }
-export function newSelf(): Self { return { hp: 0, hpMax: 0, stamina: 0, food: 0, warmth: 0, light: 0, held: 0, effects: 0, speed: 0, slots: [] }; }
+export interface Train { s: number; v: number; fire: number; water: number; pressure: number; throttle: number; brake: number; flags: number }
+export function newTrain(): Train { return { s: 0, v: 0, fire: 0, water: 0, pressure: 0, throttle: 0, brake: 0, flags: 0 }; }
+export function writeTrain(w: W, m: Train): void {
+  w.f32(m.s);
+  w.f32(m.v);
+  w.u8(m.fire);
+  w.u8(m.water);
+  w.u8(m.pressure);
+  w.u8(m.throttle);
+  w.u8(m.brake);
+  w.u8(m.flags);
+}
+export function readTrain(r: R, m: Train): Train {
+  m.s = r.f32();
+  m.v = r.f32();
+  m.fire = r.u8();
+  m.water = r.u8();
+  m.pressure = r.u8();
+  m.throttle = r.u8();
+  m.brake = r.u8();
+  m.flags = r.u8();
+  return m;
+}
+
+export interface Self { hp: number; hpMax: number; stamina: number; food: number; warmth: number; held: number; effects: number; speed: number; slots: Slot[] }
+export function newSelf(): Self { return { hp: 0, hpMax: 0, stamina: 0, food: 0, warmth: 0, held: 0, effects: 0, speed: 0, slots: [] }; }
 export function writeSelf(w: W, m: Self): void {
   w.u16(m.hp);
   w.u16(m.hpMax);
   w.u16(m.stamina);
   w.u16(m.food);
   w.u16(m.warmth);
-  w.u16(m.light);
   w.u16(m.held);
   w.u32(m.effects);
   w.u8(m.speed);
@@ -280,7 +335,6 @@ export function readSelf(r: R, m: Self): Self {
   m.stamina = r.u16();
   m.food = r.u16();
   m.warmth = r.u16();
-  m.light = r.u16();
   m.held = r.u16();
   m.effects = r.u32();
   m.speed = r.u8();
@@ -324,24 +378,28 @@ export function readHello(r: R, m: Hello): Hello {
   return m;
 }
 
-export interface Move { seq: number; x: number; z: number; lift: number; yaw: number; anim: number; epoch: number }
-export function newMove(): Move { return { seq: 0, x: 0, z: 0, lift: 0, yaw: 0, anim: 0, epoch: 0 }; }
+export interface Move { seq: number; frame: number; x: number; z: number; y: number; yaw: number; pitch: number; anim: number; epoch: number }
+export function newMove(): Move { return { seq: 0, frame: 0, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, anim: 0, epoch: 0 }; }
 export function writeMove(w: W, m: Move): void {
   w.u8(2);
   w.u8(m.seq);
-  w.pos(m.x);
-  w.pos(m.z);
-  w.pos(m.lift);
+  w.u8(m.frame);
+  w.far(m.x);
+  w.far(m.z);
+  w.pos(m.y);
   w.ang(m.yaw);
+  w.ang(m.pitch);
   w.u8(m.anim);
   w.u8(m.epoch);
 }
 export function readMove(r: R, m: Move): Move {
   m.seq = r.u8();
-  m.x = r.pos();
-  m.z = r.pos();
-  m.lift = r.pos();
+  m.frame = r.u8();
+  m.x = r.far();
+  m.z = r.far();
+  m.y = r.pos();
   m.yaw = r.ang();
+  m.pitch = r.ang();
   m.anim = r.u8();
   m.epoch = r.u8();
   return m;
@@ -542,24 +600,28 @@ export function readQuests(r: R, m: Quests): Quests {
   return m;
 }
 
-export interface Place { x: number; z: number; lift: number; yaw: number; epoch: number; chapter: number }
-export function newPlace(): Place { return { x: 0, z: 0, lift: 0, yaw: 0, epoch: 0, chapter: 0 }; }
+export interface Place { frame: number; x: number; z: number; y: number; yaw: number; epoch: number; chapter: number; led: boolean }
+export function newPlace(): Place { return { frame: 0, x: 0, z: 0, y: 0, yaw: 0, epoch: 0, chapter: 0, led: false }; }
 export function writePlace(w: W, m: Place): void {
   w.u8(9);
-  w.pos(m.x);
-  w.pos(m.z);
-  w.pos(m.lift);
+  w.u8(m.frame);
+  w.far(m.x);
+  w.far(m.z);
+  w.pos(m.y);
   w.ang(m.yaw);
   w.u8(m.epoch);
   w.u8(m.chapter);
+  w.bool(m.led);
 }
 export function readPlace(r: R, m: Place): Place {
-  m.x = r.pos();
-  m.z = r.pos();
-  m.lift = r.pos();
+  m.frame = r.u8();
+  m.x = r.far();
+  m.z = r.far();
+  m.y = r.pos();
   m.yaw = r.ang();
   m.epoch = r.u8();
   m.chapter = r.u8();
+  m.led = r.bool();
   return m;
 }
 
@@ -615,6 +677,17 @@ export function readMate(r: R, m: Mate): Mate {
   m.name = r.str();
   m.hero = r.u8();
   m.online = r.bool();
+  return m;
+}
+
+export interface Rail { train: Train }
+export function newRail(): Rail { return { train: newTrain() }; }
+export function writeRail(w: W, m: Rail): void {
+  w.u8(13);
+  writeTrain(w, m.train);
+}
+export function readRail(r: R, m: Rail): Rail {
+  readTrain(r, m.train);
   return m;
 }
 

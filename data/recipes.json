@@ -1,27 +1,18 @@
 {
-  "campfire":  { "chapter": 1, "build": "campfire", "needs": { "wood": 4, "stone": 2 }, "time": 1.2 },
-  "torch":     { "chapter": 1, "item": "torch", "n": 1, "needs": { "wood": 1, "birchbark": 1 }, "time": 0.6 },
-  "axe":       { "chapter": 1, "item": "axe", "n": 1, "needs": { "wood": 2, "stone": 2 }, "time": 1 },
-  "spear":     { "chapter": 1, "item": "spear", "n": 1, "needs": { "wood": 4, "stone": 1 }, "time": 1 },
-  "wall":      { "chapter": 1, "build": "wall", "needs": { "wood": 4 }, "time": 0.8 },
-  "spikes":    { "chapter": 1, "build": "spikes", "needs": { "wood": 3 }, "time": 0.8 },
-  "stew":      { "chapter": 1, "item": "stew", "n": 1, "needs": { "berry": 3, "mushroom": 1 }, "near": "campfire", "time": 1.5 },
-  "crate":     { "chapter": 1, "build": "crate", "needs": { "wood": 6 }, "time": 1 },
-
-  "rope":      { "chapter": 2, "item": "rope", "n": 1, "needs": { "fiber": 3 }, "time": 0.6 },
-  "pickaxe":   { "chapter": 2, "item": "pickaxe", "n": 1, "needs": { "wood": 3, "stone": 4, "rope": 1 }, "time": 1 },
-  "bow":       { "chapter": 2, "item": "bow", "n": 1, "needs": { "wood": 4, "rope": 2 }, "time": 1.2 },
-  "arrow":     { "chapter": 2, "item": "arrow", "n": 6, "needs": { "wood": 1, "stone": 1 }, "time": 0.6 },
-  "brazier":   { "chapter": 2, "build": "brazier", "needs": { "stone": 4, "resin": 1 }, "time": 1 },
-  "snare":     { "chapter": 2, "build": "snare", "needs": { "rope": 2, "wood": 2 }, "time": 1 },
-
-  "bridge":    { "chapter": 3, "build": "bridge", "needs": { "wood": 6, "rope": 1 }, "time": 1.5 },
-  "boat":      { "chapter": 3, "build": "boat", "needs": { "wood": 10, "rope": 3, "resin": 2 }, "time": 2 },
-  "oil":       { "chapter": 3, "item": "oil", "n": 1, "needs": { "resin": 1, "moss": 1 }, "near": "campfire", "time": 1 },
-  "potion_heal":  { "chapter": 3, "item": "potion_heal", "n": 1, "needs": { "moss": 2, "berry": 2 }, "near": "campfire", "time": 1.5 },
-  "potion_flame": { "chapter": 3, "item": "potion_flame", "n": 1, "needs": { "glowcap": 2, "resin": 1 }, "near": "campfire", "time": 1.5 },
-
-  "coat":      { "chapter": 4, "item": "coat", "n": 1, "needs": { "fur": 4, "rope": 1 }, "time": 1.5 },
-  "tea":       { "chapter": 4, "item": "tea", "n": 2, "needs": { "berry": 2, "moss": 1 }, "near": "campfire", "time": 1 },
-  "tent":      { "chapter": 4, "build": "tent", "needs": { "wood": 6, "fur": 3 }, "time": 1.5 }
+  "shutter":     { "chapter": 1, "build": "shutter", "needs": { "plank": 2, "nails": 4 }, "time": 1.6 },
+  "plank":       { "chapter": 1, "item": "plank", "n": 2, "needs": { "wood": 1 }, "near": "workbench", "time": 0.8 },
+  "bandage":     { "chapter": 1, "item": "bandage", "n": 1, "needs": { "cloth": 2 }, "time": 1 },
+  "flare":       { "chapter": 1, "item": "flare", "n": 1, "needs": { "cloth": 1, "coal": 1 }, "near": "workbench", "time": 1 },
+  "tea":         { "chapter": 2, "item": "tea", "n": 1, "needs": { "wood": 1 }, "near": "stove", "time": 2 },
+  "crowbar":     { "chapter": 2, "item": "crowbar", "n": 1, "needs": { "iron": 3 }, "near": "workbench", "time": 1.5 },
+  "nails":       { "chapter": 2, "item": "nails", "n": 12, "needs": { "iron": 1 }, "near": "workbench", "time": 0.8 },
+  "nailgun":     { "chapter": 2, "item": "nailgun", "n": 1, "needs": { "iron": 4, "gear": 2 }, "near": "workbench", "time": 2 },
+  "stove":       { "chapter": 2, "build": "stove", "needs": { "iron": 5 }, "time": 2 },
+  "searchlight": { "chapter": 2, "build": "searchlight", "needs": { "iron": 3, "bulb": 2 }, "time": 2 },
+  "nailgun_mount": { "chapter": 2, "build": "nailgun_mount", "needs": { "iron": 6, "gear": 3 }, "time": 2.5 },
+  "bunk":        { "chapter": 2, "build": "bunk", "needs": { "plank": 4, "cloth": 3 }, "time": 1.5 },
+  "shelf":       { "chapter": 2, "build": "shelf", "needs": { "plank": 4, "nails": 4 }, "time": 1.2 },
+  "curtain":     { "chapter": 2, "build": "curtain", "needs": { "cloth": 2 }, "time": 1 },
+  "barricade":   { "chapter": 2, "build": "barricade", "needs": { "plank": 3, "nails": 4 }, "time": 1.4 },
+  "trap":        { "chapter": 2, "build": "trap", "needs": { "iron": 2, "gear": 1 }, "time": 1.4 }
 }

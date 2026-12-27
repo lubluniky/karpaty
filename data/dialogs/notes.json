@@ -1,55 +1,133 @@
 {
- "version": 1,
  "notes": [
   {
-   "id": "ch1.1",
+   "id": "minute",
    "chapter": 1,
    "point": "note1",
-   "key": "note.ch1.1"
+   "key": "note.ch1.minute"
   },
   {
-   "id": "ch1.2",
+   "id": "search",
    "chapter": 1,
    "point": "note2",
-   "key": "note.ch1.2"
+   "key": "note.ch1.search"
   },
   {
-   "id": "ch1.3",
+   "id": "log",
    "chapter": 1,
-   "point": "note3",
-   "key": "note.ch1.3"
+   "frame": "home",
+   "at": "scheme",
+   "key": "note.ch1.log",
+   "title": "note.ch1.log.title"
+  },
+  {
+   "id": "stoker",
+   "chapter": 1,
+   "frame": "loco",
+   "at": "firebox",
+   "key": "note.ch1.stoker",
+   "title": "note.ch1.stoker.title"
+  },
+  {
+   "id": "guard",
+   "chapter": 1,
+   "point": "guard_book",
+   "key": "note.ch1.guard",
+   "title": "note.ch1.guard.title"
   }
  ],
- "secrets": [
+ "looks": [
   {
-   "id": "boat",
+   "at": "clock",
+   "keys": [
+    "look.clock.1",
+    "look.clock.2"
+   ]
+  },
+  {
+   "at": "table",
+   "keys": [
+    "look.tea"
+   ]
+  },
+  {
+   "at": "bench",
+   "keys": [
+    "look.seat"
+   ]
+  },
+  {
+   "at": "coat",
+   "keys": [
+    "look.coat"
+   ]
+  },
+  {
+   "at": "scheme",
+   "keys": [
+    "look.scheme"
+   ]
+  },
+  {
+   "at": "stopcock",
+   "keys": [
+    "look.stopcock"
+   ]
+  },
+  {
+   "at": "window",
+   "keys": [
+    "look.window.1",
+    "look.window.2"
+   ],
+   "solo": true
+  },
+  {
+   "at": "sign",
+   "keys": [
+    "look.sign"
+   ]
+  },
+  {
+   "at": "speaker",
+   "keys": [
+    "look.speaker"
+   ]
+  },
+  {
+   "at": "hut_stove",
+   "keys": [
+    "look.hut.stove"
+   ]
+  },
+  {
+   "at": "hut_bed",
+   "keys": [
+    "look.hut.bed"
+   ]
+  },
+  {
+   "at": "hut_bucket",
+   "keys": [
+    "look.hut.bucket"
+   ]
+  }
+ ],
+ "finds": {
+  "suitcase": [
+   "find.glove",
+   "find.ski",
+   "find.photo",
+   "find.earphone"
+  ],
+  "half": "find.half"
+ },
+ "places": [
+  {
    "chapter": 1,
-   "point": "secret_boat",
-   "key": "secret.boat"
-  },
-  {
-   "id": "tree",
-   "chapter": 2,
-   "point": "secret_tree",
-   "key": "secret.tree"
-  },
-  {
-   "id": "island",
-   "chapter": 3,
-   "point": "secret_island",
-   "key": "secret.island"
-  },
-  {
-   "id": "hut",
-   "chapter": 4,
-   "point": "secret_hut",
-   "key": "secret.hut"
-  },
-  {
-   "id": "lens",
-   "chapter": 5,
-   "point": "secret_lens",
-   "key": "secret.lens"
+   "point": "place1",
+   "key": "place.ch1",
+   "personal": "ch1"
   }
  ]
 }
