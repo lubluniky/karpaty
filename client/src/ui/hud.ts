@@ -68,7 +68,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const late: [string, number][] = [], WAITS = /^(ui|quest|hint)\./, HINT = /^quest\..+\.hint$/;
   /** Подсказка задания имеет смысл, только пока это задание главное; у шага может быть своя, тогда говорим её. */
   const stale = (k: string): string => { const q = chief(net.state.quests); if (!q || !k.startsWith(`quest.${q.id}.`)) return ''; return hintOf; };
-  let noteKey = '', band = 0, awayE: HTMLElement | null = null; const inside = () => (net.state.entities.get(net.state.me)?.frame ?? 0) > 0;
+  let noteKey = '', band = 0, tall = 24, awayE: HTMLElement | null = null; const inside = () => (net.state.entities.get(net.state.me)?.frame ?? 0) > 0;
   /** Просьба, которая уже выполнена: в поезде не зовём в поезд, с пилой не посылаем за пилой. */
   const vain = (k: string): boolean => k === 'hint.to_train' ? inside() : k.startsWith('fail.saw') && (hintKey === 'act.saw.on' && hinted || net.state.self.slots.some((q) => q.n > 0 && net.state.items[q.item] === 'saw'));
   /** Сколько до станции, спокойно и редко: шаг 50 м, на последних трёхстах без чисел. */
@@ -128,7 +128,7 @@ export function createHud(parent: Element, net: Net): Hud {
       // Внизу по центру бывает голос: метки держим выше них.
       const base = tRadio > 0 ? 140 : 46; if (base !== floor) { floor = base; mx = gx = NaN; }
       if (tNote > 0 && vain(noteKey)) tNote = 1e-3; // вошёл — звать больше некуда
-      const slip = aids.paper ? (H < 500 ? 112 : 150) : 0, cut = !!(awayE ??= root.querySelector<HTMLElement>('.mate-away')) && !awayE.hidden, up = slip + (cut ? (tNote > 0 ? 200 : 128) : tNote > 0 ? 122 : slip ? 50 : 0), next = up + (hinted ? 1000 : 0); if (next !== band) { band = next; mx = gx = NaN; }
+      const slip = aids.paper ? (H < 500 ? 112 : 150) : 0, cut = !!(awayE ??= root.querySelector<HTMLElement>('.mate-away')) && !awayE.hidden, up = slip + (cut ? (tNote > 0 ? 200 : 128) : tNote > 0 ? 122 : slip ? 50 : 0) + (cut || tNote > 0 ? Math.max(0, tall - 38) : 0), next = up + (hinted ? 1000 : 0); if (next !== band) { band = next; mx = gx = NaN; }
       // напарник: знак только если лежит или далеко
       let need = false; const mine = s.entities.get(s.me);
       for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) continue; const e: NetEntity | undefined = s.entities.get(m.id); if (!e || !mine) continue;
@@ -139,7 +139,7 @@ export function createHud(parent: Element, net: Net): Hud {
         let side = null; for (let i = 0; i < s.quests.length; i++) { const x = s.quests[i]!; if (!x.done && x !== q) { side = x; break; } } // побочное: мелкой строкой под главным
         const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}${side ? `+${side.id}.${side.step}` : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(`${st}.`)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.aboard') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `${k}.hint`; if (t(hintOf) === hintOf) hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); /* у шага своя подсказка, пустая — никакой */ if (w === hintOf) hintOf = ''; const sk = side ? `quest.${side.id}.${side.step}` : '', sw = sk ? t(sk) : ''; tail = out ? w0 : sw === sk ? '' : sw; tip2 = hintOf ? w : ''; } }
       const rest = !any && restCh === s.chapter; if (rest && qSeen !== 'rest') { qSeen = 'rest'; age = 99; tQuest = 6; qT.set(t('ui.fin.rest')); qN.set(''); tail = t('ui.fin.stayed'); tip2 = hintOf = ''; }
-      age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && age > 14 && age < 44; const way = q && q.id === 'ch1.go_on' && q.step === 1 ? road() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(quest.offsetHeight); } // листок рецепта всегда ниже строк задания
+      age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && age > 14 && age < 44; const way = q && q.id === 'ch1.go_on' && q.step === 1 ? road() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
       hintUp = hintNow;
       // Цель на экране всегда, так решил дирижёр: в покое, лёжа и сразу после пробуждения она только бледнеет.
       const calm = after > 0 || fall.on || !open(); fQ.set(any || rest); fQC.set(calm); fCalm.set(calm);
