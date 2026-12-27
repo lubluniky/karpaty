@@ -1,7 +1,8 @@
 """Библиотека поверхностей из сканов CC0. Слой = имя из ART.md.
   python assets/models/src/kit/scans.py get [слой…]     скачать в общий кэш kit/scans/<слой>-<версия>/{color,normal,rough,metal,ao}.jpg
   python assets/models/src/kit/scans.py sheet out/s.png  показать все слои одной картинкой
-  python assets/models/src/kit/scans.py arrays train     собрать массивы текстур в assets/textures/"""
+  python assets/models/src/kit/scans.py arrays train     собрать массивы текстур в assets/textures/
+  python assets/models/src/kit/scans.py ready deep out/surf-deep     слои картинками, дальше node tools/tex/pack.mjs surf-deep"""
 import os, sys, io, json, zlib, shutil, tempfile, zipfile, urllib.request, subprocess, numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
@@ -98,6 +99,12 @@ def sheet(out):
     for i, n in enumerate(L): x, y = i % W * 340, i // W * 364; c = Image.open(get(n) + "/color.jpg").resize((340, 340)); im.paste(c, (x, y)); ImageDraw.Draw(im).text((x + 6, y + 345), f"{i} {n}  {L[n]['src']}", (230, 230, 230))
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True); im.save(out)
 LO = {"boiler", "steel", "bakelite", "brass", "coal", "leather", "rust", "slate"}          # слои без мелкой фактуры в альбедо (для режима двух массивов split=True: 512 вместо 1024)
+def ready(s, out):
+    """Готовые слои набора (уже с водой и льдом) картинками для tools/tex/pack.mjs."""
+    getall(SETS[s])
+    for n in SETS[s]:
+        os.makedirs(f"{out}/{n}", exist_ok=True)
+        for k in ("color", "normal", "rough", "metal"): shutil.copy(f"{get(n)}/{k}.jpg", f"{out}/{n}/")
 def ktx(): return KIT + "/ktx/bin/ktx", {**os.environ, "LD_LIBRARY_PATH": KIT + "/ktx/lib"}
 def _nrm_png(d, dst, sz):
     """Упаковать RG=normal, B=rough, A=metal. Ресайз строго по отдельным каналам (PIL.resize на RGBA делает premultiplied alpha и стирает каналы при metal=0)."""
@@ -125,4 +132,4 @@ def arrays(s, out="assets/textures", nrm=512, rdo=2, split=False, col=1024):
     json.dump(meta, open(f"{out}/surf-{s}.json", "w"), indent=1); print({f: round(os.path.getsize(f"{out}/{f}") / 1e6, 2) for f in os.listdir(out) if f.startswith("surf-" + s)})
 if __name__ == "__main__":
     a = sys.argv[1:]; opt = {x.split("=")[0]: x.split("=")[1] for x in a[1:] if "=" in x}; pos = [x for x in a[1:] if "=" not in x]
-    {"get": lambda: print(*getall(pos or None)), "sheet": lambda: sheet(pos[0]), "try": lambda: tryout(*pos), "arrays": lambda: [arrays(x, nrm=int(opt.get("nrm", 512)), col=int(opt.get("col", 1024)), rdo=float(opt.get("rdo", 2)), split=opt.get("split", "0") in ("1", "true")) for x in pos or SETS]}[a[0]]()
+    {"get": lambda: print(*getall(pos or None)), "sheet": lambda: sheet(pos[0]), "ready": lambda: ready(*pos), "try": lambda: tryout(*pos), "arrays": lambda: [arrays(x, nrm=int(opt.get("nrm", 512)), col=int(opt.get("col", 1024)), rdo=float(opt.get("rdo", 2)), split=opt.get("split", "0") in ("1", "true")) for x in pos or SETS]}[a[0]]()
