@@ -2,7 +2,7 @@
 
 package proto
 
-const Version = 1
+const Version = 2
 
 const (
 	KindNone    uint8 = 0
@@ -16,13 +16,13 @@ const (
 var KindNames = []string{"none", "player", "monster", "build", "item", "prop"}
 
 const (
-	PhaseDay     uint8 = 0
-	PhaseEvening uint8 = 1
-	PhaseNight   uint8 = 2
-	PhaseDawn    uint8 = 3
+	PhaseStop   uint8 = 0
+	PhaseDepart uint8 = 1
+	PhaseRide   uint8 = 2
+	PhaseArrive uint8 = 3
 )
 
-var PhaseNames = []string{"day", "evening", "night", "dawn"}
+var PhaseNames = []string{"stop", "depart", "ride", "arrive"}
 
 const (
 	WeatherClear uint8 = 0
@@ -53,90 +53,105 @@ const (
 	AnimSit     uint8 = 14
 	AnimCheer   uint8 = 15
 	AnimBuild   uint8 = 16
-	AnimSneak   uint8 = 17
+	AnimCrouch  uint8 = 17
 	AnimThrow   uint8 = 18
 	AnimCarry   uint8 = 19
-	AnimSwim    uint8 = 20
-	AnimRow     uint8 = 21
-	AnimTalk    uint8 = 22
-	AnimStare   uint8 = 23
-	AnimEmerge  uint8 = 24
-	AnimHowl    uint8 = 25
-	AnimFlee    uint8 = 26
+	AnimStare   uint8 = 20
+	AnimGallop  uint8 = 21
+	AnimClimb   uint8 = 22
+	AnimHang    uint8 = 23
+	AnimBang    uint8 = 24
+	AnimCrawl   uint8 = 25
+	AnimStoke   uint8 = 26
+	AnimPull    uint8 = 27
+	AnimAim     uint8 = 28
+	AnimShoot   uint8 = 29
+	AnimPeek    uint8 = 30
+	AnimBeckon  uint8 = 31
+	AnimPoint   uint8 = 32
+	AnimFlee    uint8 = 33
+	AnimSleep   uint8 = 34
+	AnimWake    uint8 = 35
 )
 
-var AnimNames = []string{"idle", "walk", "run", "chop", "attack", "gather", "hit", "down", "revive", "warm", "dodge", "die", "special", "stunned", "sit", "cheer", "build", "sneak", "throw", "carry", "swim", "row", "talk", "stare", "emerge", "howl", "flee"}
+var AnimNames = []string{"idle", "walk", "run", "chop", "attack", "gather", "hit", "down", "revive", "warm", "dodge", "die", "special", "stunned", "sit", "cheer", "build", "crouch", "throw", "carry", "stare", "gallop", "climb", "hang", "bang", "crawl", "stoke", "pull", "aim", "shoot", "peek", "beckon", "point", "flee", "sleep", "wake"}
 
 const (
 	DoAttack   uint8 = 0
 	DoUse      uint8 = 1
 	DoPick     uint8 = 2
-	DoChop     uint8 = 3
-	DoMine     uint8 = 4
-	DoCraft    uint8 = 5
-	DoBuild    uint8 = 6
-	DoDemolish uint8 = 7
-	DoEquip    uint8 = 8
-	DoDrop     uint8 = 9
-	DoEat      uint8 = 10
-	DoFeed     uint8 = 11
-	DoIgnite   uint8 = 12
-	DoRevive   uint8 = 13
-	DoTalk     uint8 = 14
-	DoTrade    uint8 = 15
-	DoTravel   uint8 = 16
-	DoReady    uint8 = 17
-	DoEmote    uint8 = 18
-	DoDodge    uint8 = 19
-	DoMoveItem uint8 = 20
-	DoThrow    uint8 = 21
-	DoAnswer   uint8 = 22
-	DoPause    uint8 = 23
+	DoWork     uint8 = 3
+	DoCraft    uint8 = 4
+	DoBuild    uint8 = 5
+	DoDemolish uint8 = 6
+	DoEquip    uint8 = 7
+	DoDrop     uint8 = 8
+	DoEat      uint8 = 9
+	DoRevive   uint8 = 10
+	DoGive     uint8 = 11
+	DoTalk     uint8 = 12
+	DoLight    uint8 = 13
+	DoThrottle uint8 = 14
+	DoBrake    uint8 = 15
+	DoStoke    uint8 = 16
+	DoWhistle  uint8 = 17
+	DoDoor     uint8 = 18
+	DoReady    uint8 = 19
+	DoEmote    uint8 = 20
+	DoDodge    uint8 = 21
+	DoMoveItem uint8 = 22
+	DoThrow    uint8 = 23
+	DoAnswer   uint8 = 24
+	DoPause    uint8 = 25
 )
 
-var DoNames = []string{"attack", "use", "pick", "chop", "mine", "craft", "build", "demolish", "equip", "drop", "eat", "feed", "ignite", "revive", "talk", "trade", "travel", "ready", "emote", "dodge", "move_item", "throw", "answer", "pause"}
+var DoNames = []string{"attack", "use", "pick", "work", "craft", "build", "demolish", "equip", "drop", "eat", "revive", "give", "talk", "light", "throttle", "brake", "stoke", "whistle", "door", "ready", "emote", "dodge", "move_item", "throw", "answer", "pause"}
 
 const (
-	WhatNone      uint8 = 0
-	WhatHit       uint8 = 1
-	WhatMiss      uint8 = 2
-	WhatDie       uint8 = 3
-	WhatSpawn     uint8 = 4
-	WhatVanish    uint8 = 5
-	WhatChop      uint8 = 6
-	WhatMine      uint8 = 7
-	WhatPick      uint8 = 8
-	WhatCraft     uint8 = 9
-	WhatBuild     uint8 = 10
-	WhatBroke     uint8 = 11
-	WhatIgnite    uint8 = 12
-	WhatDouse     uint8 = 13
-	WhatFeed      uint8 = 14
-	WhatEat       uint8 = 15
-	WhatHeal      uint8 = 16
-	WhatDown      uint8 = 17
-	WhatRevive    uint8 = 18
-	WhatRoar      uint8 = 19
-	WhatHowl      uint8 = 20
-	WhatWhisper   uint8 = 21
-	WhatSay       uint8 = 22
-	WhatToast     uint8 = 23
-	WhatSound     uint8 = 24
-	WhatQuest     uint8 = 25
-	WhatChapter   uint8 = 26
-	WhatWave      uint8 = 27
-	WhatDawn      uint8 = 28
-	WhatNight     uint8 = 29
-	WhatLightning uint8 = 30
-	WhatSplash    uint8 = 31
-	WhatTrap      uint8 = 32
-	WhatShake     uint8 = 33
-	WhatEmote     uint8 = 34
-	WhatGift      uint8 = 35
-	WhatFail      uint8 = 36
+	WhatNone    uint8 = 0
+	WhatHit     uint8 = 1
+	WhatMiss    uint8 = 2
+	WhatDie     uint8 = 3
+	WhatSpawn   uint8 = 4
+	WhatVanish  uint8 = 5
+	WhatChop    uint8 = 6
+	WhatPry     uint8 = 7
+	WhatPick    uint8 = 8
+	WhatCraft   uint8 = 9
+	WhatBuild   uint8 = 10
+	WhatBroke   uint8 = 11
+	WhatDoor    uint8 = 12
+	WhatEat     uint8 = 13
+	WhatHeal    uint8 = 14
+	WhatDown    uint8 = 15
+	WhatRevive  uint8 = 16
+	WhatScream  uint8 = 17
+	WhatWhisper uint8 = 18
+	WhatSay     uint8 = 19
+	WhatRadio   uint8 = 20
+	WhatToast   uint8 = 21
+	WhatSound   uint8 = 22
+	WhatQuest   uint8 = 23
+	WhatChapter uint8 = 24
+	WhatDepart  uint8 = 25
+	WhatArrive  uint8 = 26
+	WhatWhistle uint8 = 27
+	WhatStoke   uint8 = 28
+	WhatSteam   uint8 = 29
+	WhatBang    uint8 = 30
+	WhatClimb   uint8 = 31
+	WhatBoard   uint8 = 32
+	WhatFall    uint8 = 33
+	WhatTrap    uint8 = 34
+	WhatShake   uint8 = 35
+	WhatFlicker uint8 = 36
+	WhatClick   uint8 = 37
+	WhatEmote   uint8 = 38
+	WhatGift    uint8 = 39
+	WhatFail    uint8 = 40
 )
 
-var WhatNames = []string{"none", "hit", "miss", "die", "spawn", "vanish", "chop", "mine", "pick", "craft", "build", "broke", "ignite", "douse", "feed", "eat", "heal", "down", "revive", "roar", "howl", "whisper", "say", "toast", "sound", "quest", "chapter", "wave", "dawn", "night", "lightning", "splash", "trap", "shake", "emote", "gift", "fail"}
+var WhatNames = []string{"none", "hit", "miss", "die", "spawn", "vanish", "chop", "pry", "pick", "craft", "build", "broke", "door", "eat", "heal", "down", "revive", "scream", "whisper", "say", "radio", "toast", "sound", "quest", "chapter", "depart", "arrive", "whistle", "stoke", "steam", "bang", "climb", "board", "fall", "trap", "shake", "flicker", "click", "emote", "gift", "fail"}
 
 type Vec struct {
 	X float32
@@ -144,14 +159,36 @@ type Vec struct {
 }
 
 func (m *Vec) Write(w *W) {
-	w.Pos(m.X)
-	w.Pos(m.Z)
+	w.Far(m.X)
+	w.Far(m.Z)
 }
 
 // Read takes the message. Errors stay in r.
 func (m *Vec) Read(r *R) {
-	m.X = r.Pos()
-	m.Z = r.Pos()
+	m.X = r.Far()
+	m.Z = r.Far()
+}
+
+type Spot struct {
+	Frame uint8
+	X     float32
+	Z     float32
+	Y     float32
+}
+
+func (m *Spot) Write(w *W) {
+	w.U8(m.Frame)
+	w.Far(m.X)
+	w.Far(m.Z)
+	w.Pos(m.Y)
+}
+
+// Read takes the message. Errors stay in r.
+func (m *Spot) Read(r *R) {
+	m.Frame = r.U8()
+	m.X = r.Far()
+	m.Z = r.Far()
+	m.Y = r.Pos()
 }
 
 type Step struct {
@@ -219,9 +256,10 @@ const EntHasAt uint16 = 16
 const EntHasState uint16 = 32
 const EntHasValue uint16 = 64
 const EntHasTarget uint16 = 128
-const EntHasLift uint16 = 256
+const EntHasY uint16 = 256
 const EntHasHpMax uint16 = 512
 const EntHasBorn uint16 = 1024
+const EntHasPitch uint16 = 2048
 
 type Ent struct {
 	Has    uint16 // which of the optional fields are set
@@ -230,13 +268,14 @@ type Ent struct {
 	Yaw    float32
 	Anim   uint8
 	Hp     uint16
-	At     Vec
+	At     Spot
 	State  uint16
 	Value  uint16
 	Target uint16
-	Lift   float32
+	Y      float32
 	HpMax  uint16
 	Born   Born
+	Pitch  float32
 }
 
 func (m *Ent) Write(w *W) {
@@ -266,14 +305,17 @@ func (m *Ent) Write(w *W) {
 	if m.Has&EntHasTarget != 0 {
 		w.U16(m.Target)
 	}
-	if m.Has&EntHasLift != 0 {
-		w.Pos(m.Lift)
+	if m.Has&EntHasY != 0 {
+		w.Pos(m.Y)
 	}
 	if m.Has&EntHasHpMax != 0 {
 		w.U16(m.HpMax)
 	}
 	if m.Has&EntHasBorn != 0 {
 		m.Born.Write(w)
+	}
+	if m.Has&EntHasPitch != 0 {
+		w.Ang(m.Pitch)
 	}
 }
 
@@ -305,14 +347,17 @@ func (m *Ent) Read(r *R) {
 	if m.Has&EntHasTarget != 0 {
 		m.Target = r.U16()
 	}
-	if m.Has&EntHasLift != 0 {
-		m.Lift = r.Pos()
+	if m.Has&EntHasY != 0 {
+		m.Y = r.Pos()
 	}
 	if m.Has&EntHasHpMax != 0 {
 		m.HpMax = r.U16()
 	}
 	if m.Has&EntHasBorn != 0 {
 		m.Born.Read(r)
+	}
+	if m.Has&EntHasPitch != 0 {
+		m.Pitch = r.Ang()
 	}
 }
 
@@ -341,16 +386,20 @@ const EventHasType uint16 = 4
 const EventHasAt uint16 = 8
 const EventHasN uint16 = 16
 const EventHasKey uint16 = 32
+const EventHasFrame uint16 = 64
+const EventHasY uint16 = 128
 
 type Event struct {
-	Has  uint16 // which of the optional fields are set
-	What uint8
-	Src  uint16
-	Dst  uint16
-	Type uint16
-	At   Vec
-	N    int16
-	Key  string
+	Has   uint16 // which of the optional fields are set
+	What  uint8
+	Src   uint16
+	Dst   uint16
+	Type  uint16
+	At    Vec
+	N     int16
+	Key   string
+	Frame uint8
+	Y     float32
 }
 
 func (m *Event) Write(w *W) {
@@ -373,6 +422,12 @@ func (m *Event) Write(w *W) {
 	}
 	if m.Has&EventHasKey != 0 {
 		w.Str(m.Key)
+	}
+	if m.Has&EventHasFrame != 0 {
+		w.U8(m.Frame)
+	}
+	if m.Has&EventHasY != 0 {
+		w.Pos(m.Y)
 	}
 }
 
@@ -398,32 +453,36 @@ func (m *Event) Read(r *R) {
 	if m.Has&EventHasKey != 0 {
 		m.Key = r.Str()
 	}
+	if m.Has&EventHasFrame != 0 {
+		m.Frame = r.U8()
+	}
+	if m.Has&EventHasY != 0 {
+		m.Y = r.Pos()
+	}
 }
 
 type World struct {
 	Chapter uint8
-	Day     uint8
 	Phase   uint8
+	Stop    uint8
 	T       float32
-	Len     float32
+	Next    float32
 	Weather uint8
+	Danger  uint8
 	Power   uint8
-	Wave    uint8
-	Waves   uint8
 	Flags   uint32
 	Paused  bool
 }
 
 func (m *World) Write(w *W) {
 	w.U8(m.Chapter)
-	w.U8(m.Day)
 	w.U8(m.Phase)
+	w.U8(m.Stop)
 	w.F32(m.T)
-	w.F32(m.Len)
+	w.F32(m.Next)
 	w.U8(m.Weather)
+	w.U8(m.Danger)
 	w.U8(m.Power)
-	w.U8(m.Wave)
-	w.U8(m.Waves)
 	w.U32(m.Flags)
 	w.Bool(m.Paused)
 }
@@ -431,16 +490,49 @@ func (m *World) Write(w *W) {
 // Read takes the message. Errors stay in r.
 func (m *World) Read(r *R) {
 	m.Chapter = r.U8()
-	m.Day = r.U8()
 	m.Phase = r.U8()
+	m.Stop = r.U8()
 	m.T = r.F32()
-	m.Len = r.F32()
+	m.Next = r.F32()
 	m.Weather = r.U8()
+	m.Danger = r.U8()
 	m.Power = r.U8()
-	m.Wave = r.U8()
-	m.Waves = r.U8()
 	m.Flags = r.U32()
 	m.Paused = r.Bool()
+}
+
+type Train struct {
+	S        float32
+	V        float32
+	Fire     uint8
+	Water    uint8
+	Pressure uint8
+	Throttle uint8
+	Brake    uint8
+	Flags    uint8
+}
+
+func (m *Train) Write(w *W) {
+	w.F32(m.S)
+	w.F32(m.V)
+	w.U8(m.Fire)
+	w.U8(m.Water)
+	w.U8(m.Pressure)
+	w.U8(m.Throttle)
+	w.U8(m.Brake)
+	w.U8(m.Flags)
+}
+
+// Read takes the message. Errors stay in r.
+func (m *Train) Read(r *R) {
+	m.S = r.F32()
+	m.V = r.F32()
+	m.Fire = r.U8()
+	m.Water = r.U8()
+	m.Pressure = r.U8()
+	m.Throttle = r.U8()
+	m.Brake = r.U8()
+	m.Flags = r.U8()
 }
 
 type Self struct {
@@ -449,7 +541,6 @@ type Self struct {
 	Stamina uint16
 	Food    uint16
 	Warmth  uint16
-	Light   uint16
 	Held    uint16
 	Effects uint32
 	Speed   uint8
@@ -462,7 +553,6 @@ func (m *Self) Write(w *W) {
 	w.U16(m.Stamina)
 	w.U16(m.Food)
 	w.U16(m.Warmth)
-	w.U16(m.Light)
 	w.U16(m.Held)
 	w.U32(m.Effects)
 	w.U8(m.Speed)
@@ -479,7 +569,6 @@ func (m *Self) Read(r *R) {
 	m.Stamina = r.U16()
 	m.Food = r.U16()
 	m.Warmth = r.U16()
-	m.Light = r.U16()
 	m.Held = r.U16()
 	m.Effects = r.U32()
 	m.Speed = r.U8()
@@ -550,10 +639,12 @@ const TagMove uint8 = 2
 
 type Move struct {
 	Seq   uint8
+	Frame uint8
 	X     float32
 	Z     float32
-	Lift  float32
+	Y     float32
 	Yaw   float32
+	Pitch float32
 	Anim  uint8
 	Epoch uint8
 }
@@ -561,10 +652,12 @@ type Move struct {
 func (m *Move) Write(w *W) {
 	w.U8(TagMove)
 	w.U8(m.Seq)
-	w.Pos(m.X)
-	w.Pos(m.Z)
-	w.Pos(m.Lift)
+	w.U8(m.Frame)
+	w.Far(m.X)
+	w.Far(m.Z)
+	w.Pos(m.Y)
 	w.Ang(m.Yaw)
+	w.Ang(m.Pitch)
 	w.U8(m.Anim)
 	w.U8(m.Epoch)
 }
@@ -572,10 +665,12 @@ func (m *Move) Write(w *W) {
 // Read takes the message after its tag. Errors stay in r.
 func (m *Move) Read(r *R) {
 	m.Seq = r.U8()
-	m.X = r.Pos()
-	m.Z = r.Pos()
-	m.Lift = r.Pos()
+	m.Frame = r.U8()
+	m.X = r.Far()
+	m.Z = r.Far()
+	m.Y = r.Pos()
 	m.Yaw = r.Ang()
+	m.Pitch = r.Ang()
 	m.Anim = r.U8()
 	m.Epoch = r.U8()
 }
@@ -942,9 +1037,10 @@ func (m *Quests) Read(r *R) {
 const TagPlace uint8 = 9
 
 type Place struct {
+	Frame   uint8
 	X       float32
 	Z       float32
-	Lift    float32
+	Y       float32
 	Yaw     float32
 	Epoch   uint8
 	Chapter uint8
@@ -952,9 +1048,10 @@ type Place struct {
 
 func (m *Place) Write(w *W) {
 	w.U8(TagPlace)
-	w.Pos(m.X)
-	w.Pos(m.Z)
-	w.Pos(m.Lift)
+	w.U8(m.Frame)
+	w.Far(m.X)
+	w.Far(m.Z)
+	w.Pos(m.Y)
 	w.Ang(m.Yaw)
 	w.U8(m.Epoch)
 	w.U8(m.Chapter)
@@ -962,9 +1059,10 @@ func (m *Place) Write(w *W) {
 
 // Read takes the message after its tag. Errors stay in r.
 func (m *Place) Read(r *R) {
-	m.X = r.Pos()
-	m.Z = r.Pos()
-	m.Lift = r.Pos()
+	m.Frame = r.U8()
+	m.X = r.Far()
+	m.Z = r.Far()
+	m.Y = r.Pos()
 	m.Yaw = r.Ang()
 	m.Epoch = r.U8()
 	m.Chapter = r.U8()
@@ -1057,4 +1155,20 @@ func (m *Mate) Read(r *R) {
 	m.Name = r.Str()
 	m.Hero = r.U8()
 	m.Online = r.Bool()
+}
+
+const TagRail uint8 = 13
+
+type Rail struct {
+	Train Train
+}
+
+func (m *Rail) Write(w *W) {
+	w.U8(TagRail)
+	m.Train.Write(w)
+}
+
+// Read takes the message after its tag. Errors stay in r.
+func (m *Rail) Read(r *R) {
+	m.Train.Read(r)
 }

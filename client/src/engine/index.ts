@@ -1,26 +1,27 @@
-/** Движок: сцена, свет, туман, тени, качество и цикл кадра. Договор — types.ts. */
-import { Color, DepthTexture, FogExp2, HalfFloatType, HemisphereLight, NoToneMapping, PerspectiveCamera, PointLight as Lamp, Scene, UnsignedIntType, Vector3, WebGLRenderer, WebGLRenderTarget, type Object3D } from 'three';
-import { fog as fogU } from './fog.ts';
+/** Движок: сцена, свет, туман, руки, качество и цикл кадра. Договор — types.ts. */
+import { Color, DepthTexture, FogExp2, Group, HalfFloatType, NoToneMapping, PerspectiveCamera, Scene, UnsignedIntType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type Material, type Mesh, type Object3D, type Texture } from 'three';
+import { fogU, litU } from './chunks.ts';
 import { Governor } from './governor.ts';
-import { LightPicker } from './lights.ts';
+import { Lighting, materials } from './light.ts';
+import { memory } from './memory.ts';
 import { plainPost } from './pass.ts';
-import { MoonShadow } from './shadows.ts';
 import { shared } from './shared.ts';
-import type { Engine, EngineOptions, Frame, Mood, PointLight, Post, Quality, System } from './types.ts';
+import type { Engine, EngineOptions, Frame, Glow, Light, Mood, Post, Quality, Room, System } from './types.ts';
 
-export { shared, LAYER_SHADOW } from './shared.ts';
-export { fogUniforms } from './fog.ts';
+export { shared, BEAMS, LAYER_SHADOW } from './shared.ts';
+export { memory } from './memory.ts';
+export { fogUniforms } from './chunks.ts';
 export { drawFull, FULL_VERTEX } from './pass.ts';
 export type * from './types.ts';
 
 /** Плотность пикселей: на планшете и столе, на телефоне; ниже какой доли не опускаемся; карта теней. */
 const LEVEL = {
-  low: { pad: 1.3, phone: 1.25, floor: 0.6, shadow: 1024, radius: 26, every: 3, samples: 0 },
-  mid: { pad: 1.6, phone: 1.5, floor: 0.65, shadow: 1280, radius: 28, every: 2, samples: 2 },
-  high: { pad: 2, phone: 1.75, floor: 0.68, shadow: 1536, radius: 30, every: 2, samples: 2 },
+  low: { pad: 1.3, phone: 1.25, floor: 0.6, shadow: 768, samples: 0 },
+  mid: { pad: 1.6, phone: 1.5, floor: 0.65, shadow: 1024, samples: 2 },
+  high: { pad: 2, phone: 1.75, floor: 0.68, shadow: 1024, samples: 2 },
 } as const;
 const ORDER: Quality[] = ['low', 'mid', 'high'];
-const MAX_DT = 0.1;
+const MAX_DT = 0.1, CELL = 64, HANDS_FOV = 50;
 
 interface Entry { s: System; ready: boolean; gone: boolean; mute: number }
 
@@ -29,21 +30,21 @@ export function createEngine(canvas: HTMLCanvasElement, opts: EngineOptions = {}
 class Core implements Engine {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(50, 1, 0.1, 400);
+  readonly world = new Group();
+  readonly origin = new Vector3();
+  readonly camera = new PerspectiveCamera(70, 1, 0.06, 420);
+  readonly walkers = Array.from({ length: 6 }, () => new Vector4());
   readonly focus = new Vector3();
   readonly mood: Mood = {
-    sky: new Color('#4d7f8c'), ground: new Color('#16302c'), ambient: 0.55,
-    moon: new Color('#9fc6e0'), moonPower: 0.9,
-    fogLow: 0.03, fogAll: 0.006, fogHeight: 5, exposure: 1.1,
+    sky: new Color('#6f8797'), ground: new Color('#1c2226'), ambient: 0.16,
+    moon: new Color('#9db4c8'), moonPower: 0.32,
+    fogLow: 0.035, fogAll: 0.018, fogHeight: 6, beams: 0.002, exposure: 1,
   };
-  readonly stats = { frame: 16.7, js: 0, calls: 0, tris: 0, dpr: 1, programs: 0 };
+  readonly stats = { frame: 16.7, js: 0, own: 0, calls: 0, tris: 0, dpr: 1, programs: 0, mb: 0 };
   time = 0; night = 1; fog = 0.35; auto: boolean; lost = false; post: Post | null = null;
 
   private level: Quality;
-  private readonly hemi = new HemisphereLight();
-  private readonly lamps: Lamp[] = [];
-  private readonly picker = new LightPicker();
-  private readonly shadow: MoonShadow;
+  private readonly lighting: Lighting;
   private readonly governor = new Governor();
   private readonly plain = plainPost();
   private readonly entries: Entry[] = [];
@@ -52,12 +53,14 @@ class Core implements Engine {
   private target: WebGLRenderTarget | null = null;
   private warmTarget: WebGLRenderTarget | null = null;
   private seen: Post | null = null;
+  private readonly canvas: HTMLCanvasElement;
   private readonly phone: boolean; private readonly pinned: number;
   private running = false; private raf = 0; private last = 0; private resized = true; private shapeChanged = true;
   private readonly observer: ResizeObserver; private lostTimer = 0;
   private readonly onLost?: () => void;
 
-  constructor(private readonly canvas: HTMLCanvasElement, opts: EngineOptions) {
+  constructor(canvas: HTMLCanvasElement, opts: EngineOptions) {
+    this.canvas = canvas;
     const ask = new URLSearchParams(location.search);
     this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     const r = this.renderer, gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -72,10 +75,11 @@ class Core implements Engine {
     this.onLost = opts.onLost;
 
     this.scene.background = new Color(); this.scene.fog = new FogExp2(0, 0.01);
-    this.shadow = new MoonShadow(r);
-    for (let i = 0; i < 4; i++) { const l = new Lamp(0xffffff, 0, 1, 1.7); this.lamps.push(l); this.scene.add(l); }
-    this.scene.add(this.hemi, this.shadow.light, this.shadow.light.target);
-    this.camera.position.set(0, 6, 14);
+    this.lighting = new Lighting(r, this.scene);
+    this.camera.position.set(0, 1.62, 0);
+    this.world.add(this.camera); this.scene.add(this.world);
+    // Матрицы считаем сами до света: иначе фонарь отстаёт от руки на кадр.
+    this.scene.matrixWorldAutoUpdate = false;
     this.applyLevel();
 
     this.observer = new ResizeObserver(() => { this.resized = true; });
@@ -90,8 +94,8 @@ class Core implements Engine {
   set quality(q: Quality) { this.auto = false; this.setLevel(q); }
   private setLevel(q: Quality): void { if (q !== this.level) { this.level = q; this.applyLevel(); this.governor.reset(0.84); } }
   private applyLevel(): void {
-    const l = LEVEL[this.level], s = this.shadow;
-    s.size(l.shadow); s.radius = l.radius; s.every = l.every; this.governor.floor = l.floor; this.resized = true;
+    const l = LEVEL[this.level], s = this.lighting.key.shadow;
+    s.mapSize.set(l.shadow, l.shadow); s.needsUpdate = true; this.governor.floor = l.floor; this.resized = true;
   }
 
   add(s: System): void {
@@ -107,16 +111,37 @@ class Core implements Engine {
     const i = this.entries.findIndex((e) => e.s === s);
     if (i >= 0) { this.entries[i]!.gone = true; this.entries.splice(i, 1); s.dispose?.(); }
   }
-  light(l: PointLight): void { this.picker.add(l); }
-  unlight(l: PointLight): void { this.picker.remove(l); }
-  moving(o: Object3D): void { this.shadow.add(o); }
-  still(o: Object3D): void { this.shadow.remove(o); }
-  shadowsChanged(): void { this.shadow.dirty = true; }
+  light(l: Light): void { this.lighting.add(l); }
+  unlight(l: Light): void { this.lighting.remove(l); }
+  room(r: Room): void { this.lighting.addRoom(r); }
+  unroom(r: Room): void { this.lighting.removeRoom(r); }
+  glow(name: string): Glow { return this.lighting.glow(name); }
+  reflects(root: Object3D): void { this.lighting.reflects(root); }
+  capture(at: Vector3): Texture { this.place(0); return this.lighting.capture(new Vector3().subVectors(at, this.origin)); }
+
+  private readonly inHand = new WeakMap<Material, Material>();
+  hold(root: Object3D): void {
+    const own = (m: Material): Material => {
+      if (m.defines && 'HANDS' in m.defines) return m;
+      let h = this.inHand.get(m);
+      if (!h) { h = m.clone(); h.onBeforeCompile = m.onBeforeCompile; h.customProgramCacheKey = m.customProgramCacheKey; h.defines = { ...h.defines, HANDS: '' }; this.inHand.set(m, h); this.inHand.set(h, h); }
+      return h;
+    };
+    root.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!materials(o).length) return;
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(own) : own(mesh.material);
+      // Рисуем первыми: они закрывают больше всех.
+      o.frustumCulled = false; o.castShadow = false; o.renderOrder = -10;
+    });
+    this.camera.add(root);
+  }
+  drop(root: Object3D): void { if (root.parent === this.camera) this.camera.remove(root); }
 
   async start(): Promise<void> {
     if (this.running) return;
     while (this.inits.length) await Promise.all(this.inits.splice(0));
-    this.applyWorld(0); this.fit();
+    this.place(0); this.fit();
     await this.warm();
     this.governor.reset(); this.running = true; this.last = 0; this.visible();
   }
@@ -134,15 +159,14 @@ class Core implements Engine {
     await done;
     if (this.lost) return;
     const back: [Object3D, boolean, boolean][] = [];
-    (root ?? this.scene).traverse((o) => { back.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    (root ?? this.scene).traverse((o) => { if ((o as { isLight?: boolean }).isLight) return; back.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
     const outside = root && !inside(root, this.scene);
-    if (outside) this.scene.add(root);
-    this.shadow.dirty = true;
+    if (outside) this.world.add(root);
+    this.place(0); this.lighting.key.shadow.needsUpdate = true;
     try { r.setRenderTarget(this.warmTarget); r.render(this.scene, this.camera); } finally {
       r.setRenderTarget(null);
-      if (outside) this.scene.remove(root);
+      if (outside) this.world.remove(root);
       for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; }
-      this.shadow.dirty = true;
     }
   }
 
@@ -172,7 +196,9 @@ class Core implements Engine {
       // Одна сломанная система не гасит игру; говорим о ней раз в пять секунд.
       try { e.s.update(dt, this); } catch (x) { if (this.time > e.mute) { e.mute = this.time + 5; console.error('система упала в кадре', x); } }
     }
-    this.applyWorld(dt);
+    const t = performance.now();
+    this.place(dt);
+    this.stats.own += (performance.now() - t - this.stats.own) * 0.05;
     if (this.lost) return;
     if (this.resized) this.fit();
     const r = this.renderer, post = this.post ?? this.plain;
@@ -182,29 +208,29 @@ class Core implements Engine {
     r.setRenderTarget(this.target); r.render(this.scene, this.camera);
     post.render(this.shape, this, dt);
     const s = this.stats, i = r.info;
-    s.calls = i.render.calls; s.tris = i.render.triangles; s.programs = i.programs?.length ?? 0;
+    s.calls = i.render.calls; s.tris = i.render.triangles; s.programs = i.programs?.length ?? 0; s.mb = (memory.tex + memory.buf) / 1048576;
+    this.focus.setFromMatrixPosition(this.camera.matrixWorld).add(this.origin);
   }
 
-  private applyWorld(dt: number): void {
-    const { mood: m, picker: p, hemi, shadow } = this;
-    shared.uTime.value = this.time; shared.uNight.value = this.night;
-    hemi.color.copy(m.sky); hemi.groundColor.copy(m.ground); hemi.intensity = m.ambient * (1 + shared.uFlash.value * 5);
-    shadow.light.color.copy(m.moon); shadow.light.intensity = m.moonPower * shared.uMoon.value.w;
-    shadow.update(dt, this.focus, shared.uMoon.value);
-    p.update(dt, this.focus, this.time);
-    for (let i = 0; i < 4; i++) {
-      const s = p.slots[i]!, l = this.lamps[i]!;
-      l.intensity = s.power; l.position.copy(s.pos); l.distance = Math.max(0.1, s.range); l.color.setHex(s.color);
+  /** Всё, что движок ставит в сцену перед отрисовкой. */
+  private place(dt: number): void {
+    const { mood: m, origin: o, camera: c } = this;
+    c.updateWorldMatrix(true, false);
+    const cx = c.matrixWorld.elements[12]!, cz = c.matrixWorld.elements[14]!;
+    if (Math.abs(cx) > CELL || Math.abs(cz) > CELL) {
+      const dx = Math.round(cx / CELL) * CELL, dz = Math.round(cz / CELL) * CELL;
+      o.x += dx; o.z += dz; this.world.position.set(-o.x, 0, -o.z); this.lighting.shift(dx, dz);
     }
-    const f = p.fire, thick = 0.4 + this.fog * 1.7;
-    shared.uFire.value.set(f.pos.x, f.pos.y, f.pos.z, f.range);
-    fogU.uFogA.value.copy(shared.uFogLow.value); fogU.uFogB.value.copy(shared.uFogHigh.value);
-    fogU.uFogFire.value.set(f.pos.x, f.pos.y, f.pos.z, f.range * 0.8);
-    fogU.uFogWarm.value.setHex(f.color).multiplyScalar(Math.min(1.2, f.power * 0.012));
-    const g = fogU.uFogShape.value, y = this.focus.y;
-    // Слой тумана плавно едет за землёй под героем, а не прыгает на кочках.
+    this.scene.updateMatrixWorld();
+    shared.uTime.value = this.time; shared.uNight.value = this.night; shared.uOrigin.value.copy(o);
+    for (let i = 0; i < 6; i++) { const w = this.walkers[i]!; shared.uWalkers.value[i]!.set(w.x - o.x, w.y, w.z - o.z, w.w); }
+    this.lighting.update(dt, c, o, this.time, m);
+    const thick = 0.4 + this.fog * 1.7, g = fogU.uFogShape.value, y = c.matrixWorld.elements[13]! - 1.6;
+    // Слой тумана плавно едет за землёй под ногами, а не прыгает на кочках.
     g.set(dt === 0 || Math.abs(y - g.x) > 20 ? y : g.x + (y - g.x) * Math.min(1, dt * 1.5), 1 / Math.max(0.5, m.fogHeight), m.fogLow * thick, m.fogAll * thick);
-    (this.scene.background as Color | null)?.isColor && (this.scene.background as Color).copy(shared.uFogHigh.value);
+    litU.uHands.value.x = Math.tan((c.fov * Math.PI) / 360) / Math.tan((HANDS_FOV * Math.PI) / 360);
+    const back = this.scene.background as Color | null;
+    if (back?.isColor) back.copy(shared.uFogHigh.value);
   }
 
   private fit(): void {
@@ -230,6 +256,8 @@ class Core implements Engine {
       this.target = new WebGLRenderTarget(f.width, f.height, { type: HalfFloatType, samples });
       if (deep) this.target.depthTexture = new DepthTexture(f.width, f.height, UnsignedIntType);
     }
+    // цвет 8 байт и глубина 4, сглаживание — те же буферы ещё samples раз; экран 4, карта теней 4 + 4
+    memory.buf = f.width * f.height * (12 + samples * 12) + f.outWidth * f.outHeight * 8 + this.lighting.key.shadow.mapSize.x ** 2 * 8;
     f.color = this.target!.texture; f.depth = this.target!.depthTexture; this.shapeChanged = true;
   }
 
@@ -244,7 +272,7 @@ class Core implements Engine {
     this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, 5000);
   };
   private regain = (): void => {
-    clearTimeout(this.lostTimer); this.lost = false; this.shadow.hook(); this.renderer.info.autoReset = false;
+    clearTimeout(this.lostTimer); this.lost = false; this.renderer.shadowMap.enabled = true; this.renderer.info.autoReset = false; this.lighting.regain();
     this.governor.reset(); this.shapeChanged = true;
     void this.warm();
   };
@@ -255,7 +283,7 @@ class Core implements Engine {
     document.removeEventListener('visibilitychange', this.visible); removeEventListener('pageshow', this.visible);
     for (const e of this.entries.splice(0)) e.s.dispose?.();
     this.post?.dispose?.(); this.plain.dispose?.(); this.target?.depthTexture?.dispose(); this.target?.dispose(); this.warmTarget?.dispose();
-    this.shadow.dispose(); this.renderer.dispose();
+    this.lighting.dispose(); this.renderer.dispose();
   }
 }
 
