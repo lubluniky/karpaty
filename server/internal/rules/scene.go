@@ -404,7 +404,7 @@ func (r *Rules) notice(dt float32, fight bool) {
 	}
 
 	// They want to leave before they know what they came with.
-	if q, s := r.current(); q != nil && q.Steps[0].What == "ticket" && !r.s.Fired["ticket?"] {
+	if q, s := r.current(); q != nil && q.Steps[s.Step].What == "ticket" && !r.s.Fired["ticket?"] {
 		for _, p := range r.g.Players {
 			if r.up(p) && s.T > 5 && (p.Frame != 2 || abs32(p.Z) > r.d.train.Frames[1].Len/2-1.5) {
 				r.s.Fired["ticket?"] = true
