@@ -22,6 +22,8 @@ export const TRAIN = raw as unknown as { gauge: number; gap: number; maxSpeed: n
 export const car = (f: number): FrameDef | undefined => TRAIN.frames[f - 1];
 export const CARS = TRAIN.frames.length;
 
+/** Бра у стола в пассажирском вагоне (2): в модели оно одно погашено. Сюда ставят запасную лампу главы 3, место знает и сервер: data/chapters/ch3.json, lamp.sconce. */
+export const SCONCE = [-1.025, 2.55, 0] as const;
 export function toWorld(p: Pose, x: number, y: number, z: number, out: V3): V3 {
   const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), cp = Math.cos(p.pitch), sp = Math.sin(p.pitch), f = z * cp - y * sp;
   out.x = p.x + x * cy + f * sy; out.y = p.y + y * cp + z * sp; out.z = p.z - x * sy + f * cy; return out;

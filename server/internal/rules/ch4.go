@@ -179,6 +179,7 @@ func (c *pass) tick(dt float32) {
 	case stageRun, stageWarned, stageMissed:
 		c.points(dt)
 	case stageLocked:
+		c.onTheWay()
 		if r.s.Phase == proto.PhaseStop && r.s.Stop >= c.stop("booth") {
 			c.enter(stageBooth)
 		}

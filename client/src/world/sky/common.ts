@@ -1,9 +1,10 @@
 /** Общее для неба, тумана и погоды: картинка шума, высоты вокруг камеры, свет лучей, цвет неба. Координаты в шейдерах сдвинутые, как у движка. */
 import { Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RGFormat, RepeatWrapping, Vector2, Vector4 } from 'three';
 import type { IUniform } from 'three';
-import { fogUniforms, litU } from '../../engine/chunks.ts';
+import { fogU, fogUniforms, litU } from '../../engine/chunks.ts';
 import { shared } from '../../engine/shared.ts';
 
+export { fogU };
 export const N = 256;
 let noise: { data: Uint8Array; tex: DataTexture } | undefined;
 
@@ -96,6 +97,10 @@ export const sky = {
   uMoonColor: { value: new Color('#c4d2de') },
   uDawnLow: { value: new Color('#ffdcae') },
   uDawnHigh: { value: new Color('#a9705a') },
+  /** солнце: направление на диск и его сила, 0 — ночь */
+  uSun: { value: new Vector4(0, -1, 0, 0) },
+  /** сколько осталось от диска луны */
+  uDisc: { value: 1 },
   uZenithNight: { value: new Color('#07090c') },
   uZenithDusk: { value: new Color('#39454f') },
   /** силы: дождь, снег, метель, туман у земли */
@@ -109,14 +114,14 @@ export function uniforms(own: Record<string, IUniform>): Record<string, IUniform
 
 export const GLSL = /* glsl */ `
 uniform sampler2D tNoise, tGround;
-uniform vec4 uMoon, uDawn, uRains, uRoomInfo;
+uniform vec4 uMoon, uSun, uDawn, uRains, uRoomInfo;
 uniform vec4 uBeamPos[3], uBeamDir[3]; uniform vec4 uBeamColor[3]; uniform vec3 uOrigin; uniform mat4 uRoom[3];
 #ifndef USE_FOG
-uniform vec3 uFogA, uFogB;
+uniform vec3 uFogA, uFogB, uFogSun, uFogSunDir;
 #endif
 uniform vec3 uWind, uMoonColor, uDawnLow, uDawnHigh, uZenithNight, uZenithDusk;
 uniform vec2 uCloud, uDrift;
-uniform float uTime, uNight, uFlash, uCover;
+uniform float uTime, uNight, uFlash, uCover, uDisc;
 uniform vec4 uCaveA, uCaveB, uCaveTop, uCave; uniform vec3 uCaveHaze;
 /* метров до портала изнутри горы, 0 снаружи: та же формула у движка */
 float caveAt(vec3 p){
@@ -126,7 +131,7 @@ float caveAt(vec3 p){
 }
 float sat(float x){ return clamp(x, 0., 1.); }
 /* дымка вдали: только от направления взгляда, та же формула у движка */
-vec3 hazeColor(vec3 d){ return mix(uFogA, uFogB, smoothstep(0., .35, d.y)); }
+vec3 hazeColor(vec3 d){ float s = max(dot(d, uFogSunDir), 0.); s *= s; return mix(uFogA, uFogB, smoothstep(0., .35, d.y)) + uFogSun * (s * s * (.3 + .7 * s * s)); }
 /* облака: плотность по направлению */
 float cloudAt(vec2 q){ return textureLod(tNoise, q, 0.).r * .68 + textureLod(tNoise, q * 3.1 + uCloud * .7, 0.).r * .32; }
 vec2 cloudPlane(vec3 d){ return d.xz / (max(d.y, 0.) + .16) * .085 + uCloud; }
@@ -137,8 +142,8 @@ vec3 skyBase(vec3 d){
   vec3 c = mix(hazeColor(d), mix(uZenithDusk, uZenithNight, uNight), smoothstep(.02, .7, d.y));
   c += uMoonColor * uMoon.w * up * (.018 * pow(m, 5.) + .05 * pow(m, 28.));
   if (uDawn.w > .001) {
-    float w = uDawn.w, a = dot(normalize(d.xz + 1e-5), uDawn.xz) * .5 + .5, y = max(d.y, 0.);
-    float side = pow(a, mix(34., 5., w)), band = exp(-y / mix(.028, .13, w)) * smoothstep(0., .018, d.y);
+    float w = uDawn.w, a = sat(dot(normalize(d.xz + 1e-5), uDawn.xz) * .5 + .5), y = max(d.y, 0.);
+    float side = pow(a, mix(34., 5., w)), band = exp(-y / mix(.028, .13, w)) * mix(smoothstep(0., .018, d.y), exp(min(d.y, 0.) * 9.), smoothstep(.2, .4, w));
     c += (mix(uDawnHigh, uDawnLow, exp(-y / mix(.014, .06, w)) * (.35 + .65 * w)) * band + uDawnHigh * .12 * w * exp(-y * 4.) * up) * side * mix(.35, 1.5, w);
   }
   return c + vec3(.55, .75, .8) * uFlash * .22 * up;
