@@ -7,9 +7,9 @@ import { onLang, t } from './i18n.ts';
 import { DOWN } from './gate.ts';
 import { createAids, type Aids } from './aids.ts';
 import { createFall } from './fall.ts';
-import { createGoal, type Points, type Spot } from './goal.ts';
+import { chief, createGoal, nameOf, type Points, type Spot } from './goal.ts';
 
-const FAR = 28, NAMED = 20;
+const FAR = 28, NAMED = 20, PADS = 196;
 /** Эти задания на виду всё время: человек ещё учится. */
 const EARLY = /^ch1\.(wake|radio|axe|wood|windows|steam|depart|tree)\b/;
 /** Пока говорит рация или её ждут, рычаги рядом молчат. */
@@ -51,10 +51,10 @@ export function createHud(parent: Element, net: Net): Hud {
   // Подпись живёт, пока кнопку не нажали, но не дольше NAMED секунд на экране: значок удара сам себя не объясняет.
   const names: { act: string; t: Txt; on: Flag; left: number }[] = [], pad = (act: string, ic: string) => { const b = el('div', `pad pad-${act}`, pads); b.dataset.act = act; b.append(icon(ic)); if (act !== 'use' && act !== 'pause') names.push({ act, t: new Txt(el('b', '', b)), on: new Flag(b, 'named'), left: NAMED }); return b; };
   const use = pad('use', 'pick'); pad('attack', 'attack'); pad('crouch', 'crouch'); pad('light', 'light'); pad('bag', 'bag'); pad('pause', 'pause'); const fTk = new Flag(pad('ticket', 'ticket'), 'has');
-  const aids = createAids(root, net), fall = createFall(root, net); const fUse = new Flag(use, 'on'), fUseD = new Flag(use, 'danger');
+  const aids = createAids(root, net), fall = createFall(root, net); const fUse = new Flag(use, 'on'), fUseD = new Flag(use, 'danger'), fUseOff = new Flag(use, 'off'); let hintPart: number | undefined;
 
   let peeked = false, hintKey = '', hintWhat: string | undefined, useIcon = 'pick', hurtK = 0, tRadio = 0, tNote = 0, tQuest = 0, qSeen = '', runK = 0, mx = NaN, my = NaN, gx = NaN, gy = NaN, mateVis = false, sayKey = '';
-  const aim = createGoal(net); let age = 0, back = false, late = '', lateN = 0, hintOf = '', hinted = false;
+  const aim = createGoal(net); let age = 0, back = false, floor = 46, hintOf = '', hinted = false, tail = '', tip2 = '', hintUp = false;
   /** Вещь или человек не в кадре: стрелка по овалу вокруг середины (у краёв её закрывают кнопки и слова) и поворачивает плавно, даже если он прошёл за спиной. */
   const turns = { mate: NaN, goal: NaN }, spot = { x: 0, y: 0 };
   const round = (id: 'mate' | 'goal', x: number, y: number): boolean => {
@@ -62,14 +62,18 @@ export function createHud(parent: Element, net: Net): Hud {
     const a = Math.atan2(ky, kx), was = turns[id], d = Math.atan2(Math.sin(a - was), Math.cos(a - was)), k = Number.isNaN(was) ? a : was + d * 0.22; turns[id] = k;
     spot.x = W * (0.5 + 0.24 * Math.cos(k)); spot.y = H * (0.5 + 0.3 * Math.sin(k)); (id === 'goal' ? vTurn : mTurn).set(Math.atan2(Math.sin(k) * 0.3 * H, Math.cos(k) * 0.24 * W) * 57.2958); return true;
   };
+  /** Подсказки, которые пришли во время реплики: голос важнее, они ждут его конца и выходят по одной. Отказы не ждут. */
+  const late: [string, number][] = [], WAITS = /^(ui|quest|hint)\./;
   let after = 0, said = false; // после пробуждения задание ждёт
   /** Первые минуты и каждые полминуты без успеха задание и метка яркие, в остальное время бледные. */
   const open = () => aim.blamed || EARLY.test(qSeen) || tQuest > 0 || age % 30 > 24, calling = () => aim.step.startsWith('ch1.radio') || tRadio > 0;
   // Метка и её подпись целиком в кадре, с отступом под вырез. Меряем только при смене размера экрана и слов.
-  const safe = el('div', 'safe', root), box = { l: 0, r: 0, t: 0, b: 0 }; let labelW = 0, W = innerWidth, H = innerHeight; // размер окна читаем только здесь: каждое чтение заставляет браузер считать разметку
+  const safe = el('div', 'safe', root), box = { l: 0, r: 0, t: 0, b: 0 }; let labelW = 0, goalW = 0, mateX = 0, mateY = 0, W = innerWidth, H = innerHeight; // размер окна читаем только здесь: каждое чтение заставляет браузер считать разметку
   const measure = () => { const r = safe.getBoundingClientRect(); box.l = r.left; box.r = r.right; box.t = r.top; box.b = r.bottom; W = innerWidth; H = innerHeight; mx = gx = NaN; }, ro = new ResizeObserver(measure); ro.observe(safe);
   const label = (s: string) => { if (mT.set(s)) { labelW = mS.offsetWidth / 2; mx = NaN; } }, fit = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-  const at = { mate, goal } as Record<string, HTMLElement>;
+  const at = { mate, goal } as Record<string, HTMLElement>, gS = el('span', '', goal), gT = new Txt(gS), gShift = new Num(gS, '--dx', 1, 'px');
+  /** Слово у цели и сколько до неё идти: сама стрелка назад не говорит, что там. Вблизи хватает кнопки. */
+  const goalWord = () => { const w = aim.word, v = aim.far < 4 || !w ? '' : t(w); if (gT.set(!v || v === w ? '' : `${v[0]!.toLowerCase()}${v.slice(1)}, ${t('ui.goal.m', { n: aim.far < 20 ? Math.round(aim.far) : Math.round(aim.far / 5) * 5 })}`)) { goalW = gS.offsetWidth / 2; gx = NaN; } };
   const named = () => { for (const n of names) n.t.set(t(`ui.pad.${n.act}`)); }; named();
   pads.addEventListener('pointerdown', (e) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); for (const n of names) if (n.act === a) n.left = 0; });
   const off = onLang(() => { named(); hintKey = ''; if (sayKey) rT.set(t(sayKey)); qSeen = ''; fall.words(); });
@@ -79,25 +83,28 @@ export function createHud(parent: Element, net: Net): Hud {
     show(v) { root.hidden = !v; },
     action(a) {
       if (a && calling() && BUSY.has(a.key)) a = null; hinted = !!a;
-      fOn.set(!!a); fTip.set(!!a); fUse.set(!!a); fDanger.set(!!a?.danger); fUseD.set(!!a?.danger);
+      fOn.set(!!a); fTip.set(!!a); fUse.set(!!a); fDanger.set(!!a?.danger); fUseD.set(!!a?.danger); fUseOff.set(!!a?.off);
       if (!a) { vProg.set(100); return; }
       if (!peeked && aids.hasTicket && a.key.startsWith('act.door')) { peeked = true; h.toast(document.documentElement.dataset.input === 'keys' ? 'ui.ticket.peek.k' : 'ui.ticket.peek'); }
-      if (a.key !== hintKey || a.what !== hintWhat) { hintKey = a.key; hintWhat = a.what; const n = a.what ? t(a.what) : ''; tipT.set(n && n !== a.what ? `${t(a.key)}: ${n[0]!.toLowerCase()}${n.slice(1)}` : t(a.key)); }
+      if (a.key !== hintKey || a.what !== hintWhat || a.percent !== hintPart) { hintKey = a.key; hintWhat = a.what; hintPart = a.percent; const n = a.what ? t(a.what) : ''; tipT.set(n && n !== a.what ? `${t(a.key)}: ${n[0]!.toLowerCase()}${n.slice(1)}` : a.percent === undefined ? t(a.key) : `${t(a.key)} ${a.percent} %`); }
       keyT.set(a.danger ? '●' : 'E');
       if (a.icon !== useIcon) { useIcon = a.icon; use.replaceChildren(icon(a.icon)); }
       vProg.set(100 - 100 * a.progress);
     },
     marker(id, x, y, visible) {
       if (id === 'mate') { mateVis = visible; if (!visible) return; const far = fDown.on && round('mate', x, y); mEdge.set(far); if (far) { x = spot.x; y = spot.y; } if (Math.abs(x - mx) + Math.abs(y - my) < 0.75) return; mx = x; my = y; }
-      else if (id === 'goal') { fGoal.set(visible); if (!visible) return; fEdge.set(round('goal', x, y)); x = spot.x; y = spot.y; if (Math.abs(x - gx) + Math.abs(y - gy) < 0.75) return; gx = x; gy = y; }
-      const X = fit(x, box.l + 19, box.r - 19), Y = fit(y, box.t + 19, box.b - 46); if (id === 'mate') vShift.set(fit(X, box.l + labelW, box.r - labelW) - X);
+      else if (id === 'goal') { fGoal.set(visible); if (!visible) return; goalWord(); fEdge.set(round('goal', x, y)); x = spot.x; y = spot.y; if (Math.abs(x - gx) + Math.abs(y - gy) < 0.75) return; gx = x; gy = y; }
+      const w = id === 'mate' ? labelW : goalW, X = fit(x, box.l + 19, box.r - 19), S = fit(X, box.l + w, box.r - w), touch = document.documentElement.dataset.input !== 'keys', lefty = root.parentElement?.classList.contains('lefty');
+      // Снизу голос и билет, в углу кнопки, сверху слова: подпись нигде под них не заходит.
+      const under = touch && (lefty ? S - w < box.l + PADS : S + w > box.r - PADS); let Y = fit(y, box.t + 62, box.b - Math.max(floor, under ? 224 : 0)); if (id === 'mate') { mateX = S; mateY = Y; } else if (fMate.on && Math.abs(S - mateX) < w + labelW + 8 && Math.abs(Y - mateY) < 40) Y = mateY - 44;
+      (id === 'mate' ? vShift : gShift).set(S - X);
       const e = at[id]; if (e) e.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`;
     },
-    say(who, k, seconds) { sayKey = k; const s = t(k); const f = who === 'lad' ? 0 : who === 'lass' ? 1 : -1; rWho.set(f < 0 ? t(`ui.radio.${who}`) : net.state.mates.find((m) => m.fig === f)?.name ?? ''); rT.set(s); tRadio = seconds ?? Math.max(3, 1.6 + s.length * 0.062); fR.set(false); void radio.offsetWidth; fR.set(true); },
+    say(who, k, seconds) { sayKey = k; const s = t(k); const f = who === 'lad' ? 0 : who === 'lass' ? 1 : -1; rWho.set(f < 0 ? t(`ui.radio.${who}`) : nameOf(net.state.mates.find((m) => m.fig === f))); rT.set(s); tRadio = seconds ?? Math.max(3, 1.6 + s.length * 0.062); fR.set(false); void radio.offsetWidth; fR.set(true); },
     line(w, seconds) { sayKey = ''; rWho.set(''); rT.set(w); tRadio = seconds; fR.set(false); void radio.offsetWidth; fR.set(true); },
     goal(out, points) { return after <= 0 && !fall.on && aim.find(out, points) && !(hinted && aim.far < 1.6) && !(aim.step === 'ch1.radio.1' && aids.waits); },
-    toast(k, n) { if (aids.turn(k) || k === 'msg.down' || (fall.on && !k.startsWith('item.'))) return; if (calling() && k === 'msg.need_wood') return; if (fQ.on && fQH.on && k === hintOf) return; if (tRadio > 0 && k.startsWith('quest.')) { late = k; lateN = n ?? 0; return; } aim.blame(k); const w = t(k, { n: n ?? 0 }); nT.set(w); fLong.set(w.length > 24); tNote = Math.max(2.6, 1.4 + w.length * 0.06); fN.set(true); },
-    woke() { after = 3; said = false; fN.set(false); tNote = 0; late = ''; },
+    toast(k, n) { if (aids.turn(k) || k === 'msg.down' || (fall.on && !k.startsWith('item.'))) return; if (calling() && k === 'msg.need_wood') return; if (hintUp && k === hintOf) return; if (WAITS.test(k) && (tRadio > 0 || (late.length && tNote > 0))) { if (!late.some((q) => q[0] === k)) late.push([k, n ?? 0]); if (late.length > 3) late.shift(); return; } aim.blame(k); const w = t(k, { n: n ?? 0 }); nT.set(w); fLong.set(w.length > 24); tNote = Math.max(2.6, 1.4 + w.length * 0.06); fN.set(true); },
+    woke() { after = 3; said = false; fN.set(false); tNote = 0; late.length = 0; },
     hurt(p) { hurtK = Math.min(1, Math.max(hurtK, 0.35 + p * 0.65)); },
     update(dt) {
       fall.update(dt); aids.update(dt); if (after > 0 && tRadio <= 0 && (after -= dt) <= 2.4 && !said) { said = true; h.toast('ui.woke'); } fTk.set(aids.hasTicket); for (let i = 0; i < names.length; i++) { const n = names[i]!; if (n.left > 0 && (n.act !== 'ticket' || aids.hasTicket)) n.left -= dt; n.on.set(n.left > 0); }
@@ -105,16 +112,21 @@ export function createHud(parent: Element, net: Net): Hud {
       const low = Math.max(0, (0.62 - hp) / 0.62); vDim.set(low); fBad.set(hp < 0.3);
       if (hurtK > 0) hurtK = Math.max(0, hurtK - dt * 1.7); vHit.set(hurtK * hurtK);
       const st = Math.min(1, me.stamina / 100); if (st < 0.98) runK = 0.9; else runK = Math.max(0, runK - dt); fRun.set(runK > 0); vRun.set(100 - st * 100);
-      if (tRadio > 0 && (tRadio -= dt) <= 0) { fR.set(false); sayKey = ''; if (late) { h.toast(late, lateN); late = ''; } }
-      if (tNote > 0 && (tNote -= dt) <= 0) fN.set(false);
+      if (tRadio > 0 && (tRadio -= dt) <= 0) { fR.set(false); sayKey = ''; }
+      if (tNote > 0 && (tNote -= dt) <= 0) fN.set(false); if (late.length && tRadio <= 0 && tNote <= 0) { const q = late.shift()!; h.toast(q[0], q[1]); }
+      // Внизу по центру бывают голос и билет: метки держим выше них.
+      const base = aids.paper ? (H < 500 ? 150 : 200) : tRadio > 0 ? 140 : 46; if (base !== floor) { floor = base; mx = gx = NaN; }
       // напарник: знак только если лежит или далеко
       let need = false; const mine = s.entities.get(s.me);
       for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) continue; const e: NetEntity | undefined = s.entities.get(m.id); if (!e || !mine) continue;
-        const d = Math.hypot(e.wx - mine.wx, e.wz - mine.wz), down = (e.state & DOWN) !== 0; need = down || d > FAR; if (need) { fDown.set(down); label(down ? t('ui.mate.down', { name: m.name, n: Math.round(d) }) : t('ui.mate.far', { name: m.name, n: Math.round(d / 5) * 5 })); } break; }
+        const d = Math.hypot(e.wx - mine.wx, e.wz - mine.wz), down = (e.state & DOWN) !== 0; need = down || d > FAR; if (need) { fDown.set(down); label(down ? t('ui.mate.down', { name: nameOf(m), n: Math.round(d) }) : t('ui.mate.far', { name: nameOf(m), n: Math.round(d / 5) * 5 })); } break; }
       fMate.set(need && mateVis);
       // цель: показали, когда сменилась, и убрали
-      let any = false; for (let i = 0; i < s.quests.length; i++) { const q = s.quests[i]!; if (q.done) continue; any = true; const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(st)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.back') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); qH.set(w === hintOf ? '' : w); if (w === hintOf) hintOf = ''; } break; }
-      age += dt; if (tQuest > 0) tQuest -= dt; fQH.set(back || (hintOf !== '' && age > 14 && age < 44)); // Цель на экране всегда, так решил дирижёр: в покое, лёжа и сразу после пробуждения она только бледнеет.
+      const q = chief(s.quests), any = q !== null; if (q) {
+        let side = null; for (let i = 0; i < s.quests.length; i++) { const x = s.quests[i]!; if (!x.done && x !== q) { side = x; break; } } // побочное: мелкой строкой под главным
+        const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}${side ? `+${side.id}.${side.step}` : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(`${st}.`)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.back') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); if (w === hintOf) hintOf = ''; const sk = side ? `quest.${side.id}.${side.step}` : '', sw = sk ? t(sk) : ''; tail = out ? w0 : sw === sk ? '' : sw; tip2 = hintOf ? w : ''; } }
+      age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && age > 14 && age < 44; qH.set(hintNow ? tip2 : tail); fQH.set(hintNow || tail !== ''); hintUp = hintNow;
+      // Цель на экране всегда, так решил дирижёр: в покое, лёжа и сразу после пробуждения она только бледнеет.
       const calm = after > 0 || fall.on || !open(); fQ.set(any); fQC.set(calm); fCalm.set(calm);
     },
     dispose() { off(); ro.disconnect(); aids.dispose(); root.remove(); },

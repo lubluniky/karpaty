@@ -2,7 +2,7 @@
  "id": "repeater",
  "layers": "train",
  "tris": {
-  "static": 292,
+  "static": 454,
   "mv.arm": 30
  },
  "lights": [],
@@ -14,6 +14,6 @@
   }
  },
  "bytes": {
-  ".glb": 8168
+  ".glb": 10268
  }
 }

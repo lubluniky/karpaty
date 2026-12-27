@@ -1,5 +1,6 @@
 /**
  * Песочница движка: насыпь, рельсы, ели, вагон с лампами, фонарь с тенью, прожектор, руки, кто-то на путях. Всё — заглушки.
+ * ?load=1 — ручки нагрузки для регулятора: karpaty.load = { gpu: витков на точку, cpu: мс скрипта, hitch: мс, every: с }.
  * ?view=forest|car|cab|far — где стоим; far — то же, что forest, но за 2900 м от нуля. ?q=low|mid|high, ?dpr=1, ?still=1 — без надписи, ?ride=1 — едем.
  */
 import { BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture, Group, InstancedMesh, LinearFilter, Matrix4, Mesh, BackSide, ShaderMaterial, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
@@ -84,7 +85,17 @@ engine.add({ update(_dt, e) {
   if (ask.has('blink')) glow.level = Math.sin(t * 17) > 0.4 ? 0.15 : 1;
 } });
 
-(globalThis as Record<string, unknown>).karpaty = { engine };
+const load = { gpu: 0, cpu: 0, hitch: 0, every: 10 };
+if (ask.has('load')) {
+  // Плёнка поверх кадра ничего не красит, но считает: цена растёт с числом точек, как у настоящей сцены.
+  const u = { uN: { value: 0 } }, burn = new Mesh(new SphereGeometry(1, 8, 6), new ShaderMaterial({ uniforms: u, transparent: true, depthTest: false, depthWrite: false, side: BackSide,
+    vertexShader: 'void main() { gl_Position = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 ); }',
+    fragmentShader: 'uniform int uN; void main() { float a = gl_FragCoord.x; for ( int i = 0; i < uN; i ++ ) a = sin( a * 1.7 + gl_FragCoord.y ); gl_FragColor = vec4( 0.0, 0.0, 0.0, a > 2.0 ? 1.0 : 0.0 ); }' }));
+  burn.frustumCulled = false; burn.renderOrder = 1e4; world.add(burn); let next = 0;
+  const spin = (ms: number) => { for (const t = performance.now(); performance.now() - t < ms;); };
+  engine.add({ update(_dt, e) { u.uN.value = load.gpu; burn.visible = load.gpu > 0; if (load.cpu) spin(load.cpu); if (load.hitch && e.time > next) { next = e.time + load.every; spin(load.hitch); } } });
+}
+(globalThis as Record<string, unknown>).karpaty = { engine, load };
 await engine.start();
 if (!ask.has('noenv')) { cabin.env = engine.capture(new Vector3(0, 2.6, car.position.z)); await engine.warm(); }
 const say = document.getElementById('say')!, s = engine.stats;

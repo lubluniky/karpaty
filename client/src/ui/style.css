@@ -105,7 +105,7 @@
 [data-input=touch] .tip kbd{display:none}
 .quest{position:absolute;left:calc(max(var(--sl),22px));top:calc(max(var(--st),18px));display:flex;gap:9px;align-items:baseline;font-size:18px;font-weight:600;opacity:0;transform:translateX(-8px);transition:opacity .5s,transform .5s}
 .quest.on{opacity:.94;transform:none}
-.quest{flex-wrap:wrap;max-width:min(25em,44vw);row-gap:3px}.quest b:empty{display:none}.quest small{flex-basis:100%;font-size:15px;font-weight:500;color:#c3cbca;opacity:0;transition:opacity .6s}.quest.more small{opacity:1}.quest span,.quest b{transition:opacity .5s}.quest.calm span,.quest.calm b{opacity:.58}.quest.calm small{opacity:0}
+.quest{flex-wrap:wrap;max-width:min(25em,44vw);row-gap:3px}.quest b:empty{display:none}.quest small{flex-basis:100%;font-size:15px;font-weight:500;color:#c3cbca;opacity:0;transition:opacity .6s}.quest.more small{opacity:1}.quest span,.quest b{transition:opacity .5s}.quest.calm span,.quest.calm b{opacity:.58}.quest.calm small{opacity:.5}
 .quest b{order:-1;font-weight:700;color:var(--lamp)}
 .radio{position:absolute;left:50%;bottom:calc(max(var(--sb),16px) + 10px);width:min(34em,54vw);margin-left:calc(min(34em,54vw)/-2);text-align:center;opacity:0;transition:opacity .35s}
 .radio.on{opacity:1}
@@ -127,6 +127,7 @@
 .mate.down i{background:var(--red);border-color:#e9b7a7}
 .mate.down i::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid #c9503f;animation:call 1.5s ease-out infinite}
 @keyframes call{from{transform:scale(1);opacity:.9}to{transform:scale(1.9);opacity:0}}
+.goal span{position:absolute;top:14px;left:0;transform:translateX(calc(-50% + var(--dx,0px)));white-space:nowrap;font-weight:600;font-size:15px;color:#ffdcb0}
 .goal::after{content:"";position:absolute;left:-4px;top:-4px;width:8px;height:8px;transform:rotate(45deg);background:var(--lamp)}
 .goal .arrow,.mate .arrow{position:absolute;left:-13px;top:-13px;width:26px;height:26px;fill:none;stroke:var(--lamp);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;transform:rotate(var(--a,0deg));filter:drop-shadow(0 0 3px rgba(0,0,0,.8))}
 .mate .arrow{display:none}.mate.edge .arrow{display:block;stroke:#f0b9a6;transform:rotate(var(--a,0deg)) translateX(30px)}
@@ -141,8 +142,8 @@
 .slip-l{right:0;transform:translate(-3.4em,1.2em)}.slip-l .tk{text-align:right;padding-right:.95em}.slip-r{left:0;transform:translate(3.4em,1.2em)}.slip-r .ticket.right .tk{padding:0 1.5em 0 .95em}
 .slip-l.on{opacity:1;transform:translateX(50%)}.slip-r.on{opacity:1;transform:translateX(-50%)}
 .slip.both .slip-l,.slip.both .slip-r{transform:translateX(.34em)}.slip.both .slip-r{transform:translateX(-.34em)}.slip.both .ticket{transform:none}
-.hud:has(.slip.on) .radio{bottom:auto;top:calc(max(var(--st),18px) + 34px)}
-@media (max-height:500px){.slip{font-size:12.5px;bottom:calc(max(var(--sb),8px) + 4px)}.hud:has(.slip.on) .wait{top:calc(50% + 40px)}}
+.hud:has(.slip.on) .radio{bottom:auto;top:calc(max(var(--st),18px) + 56px)}.hud:has(.slip.on):has(.radio.on) .note{top:calc(max(var(--st),18px) + 146px)}
+@media (max-height:500px){.radio{width:48vw;margin-left:-24vw}.hud:has(.radio.on) .pad.named b{opacity:0}.slip{font-size:12.5px;bottom:calc(max(var(--sb),8px) + 4px)}.hud:has(.slip.on) .wait{top:calc(50% + 40px)}}
 .wait{position:absolute;left:50%;top:calc(50% + 64px);transform:translateX(-50%);display:flex;align-items:center;gap:9px;font-size:17px;font-weight:600;white-space:nowrap;color:#d5dbd9;opacity:0;transition:opacity .3s}
 .wait.on{opacity:.95}
 .wait i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:wink 1.1s ease-in-out infinite alternate;order:-1}
@@ -171,6 +172,7 @@
 .pad-use{width:84px;height:84px;right:calc(var(--r) + 6px);bottom:calc(var(--b) + 78px);opacity:.36;transition:opacity .15s,background-color .15s}
 .pad-use.on{opacity:1;color:#20160c;background:rgba(255,197,132,.90);border-color:transparent}
 .pad-use.on .ic{filter:none;stroke-width:1.9}
+.pad-use.off{color:rgba(255,255,255,.6);background:rgba(60,64,68,.72)}
 .pad-attack{width:68px;height:68px;right:calc(var(--r) + 100px);bottom:calc(var(--b) + 26px)}
 .pad-crouch{width:54px;height:54px;right:calc(var(--r) + 22px);bottom:calc(var(--b) + 6px)}
 .pad-light{width:54px;height:54px;right:calc(var(--r) + 104px);bottom:calc(var(--b) + 116px)}
