@@ -495,6 +495,30 @@ func TestCh5Nobody(t *testing.T) {
 }
 
 // After the one line about the tea there is silence until they are free to go: not a sound from anybody.
+// In the room she speaks herself, before it and after it by the radio.
+func TestCh5Voice(t *testing.T) {
+	f := newFive(t, 1, 0)
+	radio := func(when, key string) {
+		t.Helper()
+		if v := f.r.aired("vira", key, 1); v.what != proto.WhatRadio || f.r.gauges.radio == nil || v.src != f.r.gauges.radio.ID {
+			t.Errorf("%s: %+v", when, v)
+		}
+	}
+	radio("on the way", "scene.ch5.come.1")
+	f.door()
+	f.run(100) // nobody answers, she says it again
+	said := false
+	for _, l := range f.r.talker.last {
+		said = said || l.key == "scene.ch5.check.1"
+	}
+	if v := f.r.aired("vira", "scene.ch5.check.1", 1); !said || v.what != proto.WhatSay || v.src != f.c.vera.ID || v.at != f.c.vera {
+		t.Errorf("said %v: %+v", said, v)
+	}
+	f.meet()
+	f.act(actHome, 200)
+	radio("home", "scene.ch5.home.1")
+}
+
 func TestCh5Silence(t *testing.T) {
 	f := newFive(t, 1, 0)
 	f.door()

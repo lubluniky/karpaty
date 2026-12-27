@@ -27,7 +27,7 @@ function shared(): Plugin {
     closeBundle() {
       for (const d of ['assets', 'data'])
         if (existsSync(join(root, d)))
-          cpSync(join(root, d), join(root, 'dist', d), { recursive: true, filter: (s) => !s.includes('/assets/models/src') && !s.includes('/personal') && !/\.(md|blend|psd)$/.test(s) && !/\.gitkeep$/.test(s) });
+          cpSync(join(root, d), join(root, 'dist', d), { recursive: true, filter: (s) => !s.includes('/assets/models/src') && !s.includes('/assets/audio/src') && !s.includes('/personal') && !/\.(md|blend|psd)$/.test(s) && !/\.gitkeep$/.test(s) });
     },
   };
 }

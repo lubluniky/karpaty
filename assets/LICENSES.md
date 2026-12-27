@@ -9,6 +9,7 @@
 | `basis/basis_transcoder.js`, `.wasm` | github.com/BinomialLLC/basis_universal, v2_50 | Binomial LLC | Apache 2.0 |
 
 <!-- текстуры: пишет tools/tex/pack.mjs --docs -->
+| Файл | Источник | Автор | Лицензия |
 | --- | --- | --- | --- |
 | textures/flora/*, слой bark | https://polyhaven.com/a/pine_bark | Poly Haven | CC0 |
 | textures/flora/*, слой rock | https://polyhaven.com/a/mossy_rock | Poly Haven | CC0 |
@@ -22,6 +23,33 @@
 | textures/ground/*, слой wood | https://polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
 | textures/ground/*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
 | textures/ground/*, слой cliff | https://polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
+| textures/surf-train-*, слой veneer | https://polyhaven.com/a/lacquered_cherry_wood | Jenelle van Heerden, Rico Cilliers | CC0 |
+| textures/surf-train-*, слой floor | https://polyhaven.com/a/wood_floor_worn | Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой planks | https://polyhaven.com/a/weathered_planks | Dario Barresi, Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой siding | https://polyhaven.com/a/wood_peeling_paint_weathered | Rob Tuytel, Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой leather | https://polyhaven.com/a/brown_leather | Rob Tuytel | CC0 |
+| textures/surf-train-*, слой boiler | https://ambientcg.com/a/Metal046B | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой paint | https://polyhaven.com/a/green_metal_rust | Rob Tuytel | CC0 |
+| textures/surf-train-*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/surf-train-*, слой iron | https://ambientcg.com/a/Metal021 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой brass | https://ambientcg.com/a/Metal007 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой cloth | https://polyhaven.com/a/rough_linen | colormass, Rico Cilliers | CC0 |
+| textures/surf-train-*, слой enamel | https://polyhaven.com/a/painted_plaster_wall | Amal Kumar | CC0 |
+| textures/surf-train-*, слой coal | https://ambientcg.com/a/Rock035 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой bark | https://polyhaven.com/a/pine_bark | Dimitrios Savva | CC0 |
+| textures/surf-train-*, слой log | https://polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
+| textures/surf-train-*, слой bakelite | https://ambientcg.com/a/Plastic010 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-train-*, слой steel | https://ambientcg.com/a/Metal012 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-world-*, слой gravel | https://polyhaven.com/a/gray_rocks | Dimitrios Savva | CC0 |
+| textures/surf-world-*, слой sleeper | https://polyhaven.com/a/weathered_brown_planks | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/surf-world-*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/surf-world-*, слой iron | https://ambientcg.com/a/Metal021 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-world-*, слой brick | https://polyhaven.com/a/worn_brick_wall | Amal Kumar | CC0 |
+| textures/surf-world-*, слой concrete | https://polyhaven.com/a/concrete_wall_006 | Dario Barresi, Charlotte Baglioni | CC0 |
+| textures/surf-world-*, слой slate | https://polyhaven.com/a/asbestos_sheet | Amal Kumar | CC0 |
+| textures/surf-world-*, слой moss | https://polyhaven.com/a/mossy_rock | Rob Tuytel | CC0 |
+| textures/surf-world-*, слой peeled | https://polyhaven.com/a/peeling_painted_wall | Dimitrios Savva | CC0 |
+| textures/surf-world-*, слой planks | https://polyhaven.com/a/weathered_planks | Dario Barresi, Dimitrios Savva | CC0 |
 <!-- /текстуры -->
 
 Остальное, дописывать в конец:
@@ -136,7 +164,7 @@
 
 ## Звук
 
-Куски этих записей с freesound.org (набор FSD50K) смешаны в `audio/*.m4a`. Какой звук из чего собран — `audio/src/{foley,real,forest,people,ctl,empty,pass4,music}.py`.
+Куски этих записей с freesound.org (набор FSD50K) смешаны в `audio/*.m4a`. Какой звук из чего собран — `audio/src/{foley,real,forest,people,ctl,empty,pass4,pass5,music}.py`.
 Голоса `audio/voice/*.m4a` — синтез ElevenLabs v4, это не чужая запись.
 
 | Freesound | Название | Автор | Лицензия |
@@ -184,6 +212,7 @@
 | [240362](https://freesound.org/s/240362/) | 6_veryheavybreath.wav | mariiao2 | CC0 |
 | [249158](https://freesound.org/s/249158/) | SplittingWood.wav | MHockett | CC0 |
 | [250653](https://freesound.org/s/250653/) | wind.wav | pieltain | CC0 |
+| [253658](https://freesound.org/s/253658/) | WallClock-TickTock.flac | Mindloop | CC0 |
 | [259697](https://freesound.org/s/259697/) | footsteps over dry leaves .WAV | jesusXXX | CC0 |
 | [262635](https://freesound.org/s/262635/) | Ice Crack 1 | j_p_higgins | CC0 |
 | [267499](https://freesound.org/s/267499/) | Footsteps_On_Rough_Gravel.wav | purplewalrus23 | CC0 |
@@ -206,6 +235,7 @@
 | [341068](https://freesound.org/s/341068/) | bottle clink | Sevin7 | CC0 |
 | [342546](https://freesound.org/s/342546/) | Ice cracking | timbreknight | CC0 |
 | [344403](https://freesound.org/s/344403/) | Knife Swish 1.wav | jawbutch | CC0 |
+| [344646](https://freesound.org/s/344646/) | Shuffling cards.wav | Chubbers1995 | CC0 |
 | [346173](https://freesound.org/s/346173/) | Glass Break 001.wav | VSokorelos | CC0 |
 | [346692](https://freesound.org/s/346692/) | Body fall_04.wav | Adam_N | CC0 |
 | [346693](https://freesound.org/s/346693/) | Body fall_03.wav | Adam_N | CC0 |
@@ -242,7 +272,9 @@
 | [405705](https://freesound.org/s/405705/) | found matress hit.wav | apinasaundi | CC0 |
 | [407394](https://freesound.org/s/407394/) | Steam Whistle.wav | mike_stranks | CC0 |
 | [411070](https://freesound.org/s/411070/) | Crumpling Leaves | Hjkloom11 | CC0 |
+| [412550](https://freesound.org/s/412550/) | deck of cards.wav | hmilleo | CC0 |
 | [413270](https://freesound.org/s/413270/) | Door Knock | Timmeh515 | CC0 |
+| [418011](https://freesound.org/s/418011/) | Clock 2 | derjuli | CC0 |
 | [419928](https://freesound.org/s/419928/) | Chopping wood.wav | 14FPanskaSilovsky_Petr | CC0 |
 | [419931](https://freesound.org/s/419931/) | Walk on a gravel.wav | 14FPanskaSilovsky_Petr | CC0 |
 | [420670](https://freesound.org/s/420670/) | Strong Melee Swing | SypherZent | CC0 |

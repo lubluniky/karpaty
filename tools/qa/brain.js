@@ -1,14 +1,40 @@
 // Мозг бота в странице игры. Читает задания, ходит клавишами (KeyW), смотрит туда, куда идёт, просит сервер теми же запросами, что и человек.
 // Ставится через page.evaluate; состояние для скрипта — в globalThis.bot. План взят у бота правил (server/internal/rules/bot_test.go).
-globalThis.startBrain = async (first, meek = false) => {
+globalThis.startBrain = async (first, meek = false, hands = '') => {
   const z = globalThis.karpaty, h = z.game.hero, s = z.net.state, get = (f) => fetch(`./data/${f}.json`).then((r) => r.json());
   const [train, objects, recipes, items] = await Promise.all(['train', 'objects', 'recipes', 'items'].map(get));
   const Do = { attack: 0, use: 1, pick: 2, work: 3, craft: 4, equip: 7, eat: 9, revive: 10, talk: 12, light: 13, throttle: 14, brake: 15, stoke: 16, door: 18 };
   const bot = (globalThis.bot = { job: '', places: 0, downs: 0, hits: 0, acts: 0, alive: true });
   z.net.on('place', () => { if (!wasDown) bot.places++; }); // упавшего тащат в лес: это не возврат на место
   let next = 0, now = 0, tree = -1, barred = new Map(), key = false, lastX = 0, lastZ = 0, stuckAt = 0, dodge = 0, wasDown = false;
-  const press = (on) => { if (on === key) return; key = on; window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyW', key: 'w', bubbles: true })); };
-  const act = (a, pause = 0.6) => { if (now < next) return false; next = now + pause; bot.acts++; z.net.act(a); return true; };
+  // ——— Руки: hands='keys' или 'touch' — действует только видимой кнопкой, как человек. Без них просьба уходит серверу напрямую. ———
+  const finger = (type, id, x, y, to) => to.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 })), pad = (a) => { const el = document.querySelector(`[data-act=${a}]`), r = el?.getBoundingClientRect(); return el && r.width && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? [el, r.x + r.width / 2, r.y + r.height / 2] : null; };
+  const SEE = { throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', workbench: 'plank', window: 'build' };
+  let want = null, holding = null; const peeked = new Set(); bot.peek = ''; bot.pressed = {}; bot.missed = []; bot.cheats = {};
+  /** Что человек увидел бы под прицелом для этой просьбы: точка и ожидаемая кнопка. */
+  const target = (a) => {
+    const fit = (id) => { const q = train.frames[h.frame - 1]?.fittings?.find((f) => f.id === id); if (!q) return null; const p = s.frames[h.frame], c = Math.cos(p.yaw), n = Math.sin(p.yaw), [x, y, zz] = q.at; return [p.x + x * c + zz * n, p.y + y, p.z - x * n + zz * c]; };
+    if (a.do === Do.stoke) return { deed: 'stoke', at: () => fit('firebox') }; if (a.do === Do.throttle) return { deed: 'throttle', at: () => fit('throttle') };
+    if (a.do === Do.work) { const o = { x: 0, y: 0, z: 0 }; z.world.objectPos(a.obj, o); return { deed: 'chop', at: () => [o.x, o.y + 1.1, o.z], long: true }; }
+    if (a.do === Do.craft) a = { ...a, id: find('workbench')?.id };
+    const e = s.entities.get(a.id); if (!e) return null; const item = e.kind === me()?.kind ? 'revive' : SEE[e.typeName] ?? 'pick', up = item === 'pick' ? 0.12 : item === 'door' ? 1 : item === 'revive' ? 0.3 : 0;
+    return { id: a.id, deed: a.do === Do.attack ? 'attack' : item, at: () => { const q = s.entities.get(a.id); return q ? [q.wx, q.wy + (a.do === Do.attack ? 1.2 : up), q.wz] : null; }, long: item === 'revive' || item === 'saw' };
+  };
+  const push = (a, on) => { if (hands === 'touch') { if (on) { const b = pad(a); if (!b) return false; finger('pointerdown', 7, b[1], b[2], b[0]); } else finger('pointerup', 7, 0, 0, document.body); return true; } if (a === 'attack') document.body.dispatchEvent(new PointerEvent(on ? 'pointerdown' : 'pointerup', { pointerType: 'mouse', pointerId: 99, button: 0, bubbles: true })); else window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyE', key: 'e', bubbles: true })); return true; };
+  /** Взгляд ложится на вещь, появляется кнопка, жмём. Не появилась за полторы секунды — записываем: человек тоже не увидел бы. */
+  const work = () => {
+    if (holding) { if (now > holding.till) { push(holding.act, false); holding = null; } else if (holding.at) aim(holding.at()); return holding !== null; }
+    if (!want) return false; const p = want.at(); if (!p) { want = null; return false; } aim(p); const got = z.game.reach.deed, hit = want.deed === 'attack';
+    if (hands && (hit || got === want.deed)) { // первое нажатие этого рода на этом шаге: ждём, пока снимут то, что видит человек
+      const q = s.quests.find((x) => !x.done), k = `${(q?.id ?? 'нет').replace(/^ch\d+\./, '')}${q?.step ?? ''}-${want.deed}`; if (!peeked.has(k)) { peeked.add(k); bot.peek = k; bot.peekId = want.id ?? 0; } if (bot.peek) { want.from = now; return true; }
+    }
+    if ((hit || got === want.deed) && now - want.from > 0.12) { if (push(hit ? 'attack' : 'use', true)) { bot.pressed[want.deed] = (bot.pressed[want.deed] ?? 0) + 1; holding = { act: hit ? 'attack' : 'use', till: now + (want.long && want.deed === 'chop' ? 0.65 : 0.12), at: want.at }; } else bot.missed.push(`${now.toFixed(0)} с: кнопки «${want.deed}» нет на экране`); want = null; return true; }
+    if (now - want.from > 1.5) { const d = Math.hypot(p[0] - h.at.x, p[2] - h.at.z).toFixed(1); bot.missed.push(`${s.quests.find((q) => !q.done)?.id}: смотрю на «${want.deed}» с ${d} м (вагон ${h.frame}, ${h.x.toFixed(1)} ${h.z.toFixed(1)}), кнопка «${got}»`); want = null; return false; }
+    return true;
+  };
+  const aim = (p) => { if (!p) return; const o = z.game.eyes.pos, dx = p[0] - o.x, dz = p[2] - o.z; h.yaw = Math.atan2(dx, dz) - (h.frame ? s.frames[h.frame].yaw : 0); h.pitch = Math.atan2(p[1] - o.y, Math.max(0.05, Math.hypot(dx, dz))); };
+  const press = (on) => { if (on === key) return; key = on; if (hands === 'touch') { const y = innerHeight - 110; if (on) { finger('pointerdown', 5, 150, y, document.body); finger('pointermove', 5, 150, y - 57, document.body); } else finger('pointerup', 5, 150, y - 57, document.body); return; } window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyW', key: 'w', bubbles: true })); };
+  const act = (a, pause = 0.6) => { if (now < next) return false; next = now + pause; bot.acts++; if (hands) { const w = target(a); if (w) { want = { ...w, from: now }; return true; } bot.cheats[a.do] = (bot.cheats[a.do] ?? 0) + 1; } z.net.act(a); return true; };
   const all = () => [...s.entities.values()], find = (n, f) => all().find((e) => e.typeName === n && (!f || f(e))), me = () => s.entities.get(s.me), mate = () => all().find((e) => e.kind === me()?.kind && e.id !== s.me);
   const count = (n) => s.self.slots.reduce((k, q) => k + (s.items[q.item] === n ? q.n : 0), 0), held = () => s.items[s.self.held] ?? '';
   const hold = (n) => { if (held() === n) return true; const i = s.self.slots.findIndex((q) => q.n > 0 && s.items[q.item] === n); if (i >= 0) act({ do: Do.equip, n: i }, 0.4); return false; };
@@ -66,7 +92,7 @@ globalThis.startBrain = async (first, meek = false) => {
     if (s.self.hp < 55 && count('bandage')) act({ do: Do.eat, item: s.items.indexOf('bandage') }, 1);
     // Сервер не начнёт главу, пока оба не скажут «вижу игру». Если клиент промолчал три секунды, говорим за него и записываем это как беду.
     if (!at) { bot.job = 'заданий нет'; press(false); if (!bot.seen && !bot.nudged && now - born > 3) { bot.nudged = true; z.net.act({ do: 19 }); } return; } bot.seen = true; bot.job = `${bare(at.id)}.${at.step}`; let w;
-    if ((w = q('wake'))) { const t = first ? 'ticket_left' : 'ticket_right'; if (w.step === 0) { const e = find(t) ?? all().find((x) => x.typeName.startsWith('ticket') && x.kind === 3); if (e && !s.self.slots.some((x) => x.n && s.items[x.item].startsWith('ticket'))) use(e, 0.45); else press(false); } else { const mine = s.items.find((n, i) => n.startsWith('ticket') && s.self.slots.some((x) => x.n && x.item === i)); if (mine) hold(mine); if (step(m.frame, m.x, m.z, 1.3)) look(m); } return; }
+    if ((w = q('wake'))) { const t = first ? 'ticket_left' : 'ticket_right'; if (w.step === 0) { const e = find(t) ?? all().find((x) => x.typeName.startsWith('ticket') && x.kind === 3); if (e && !s.self.slots.some((x) => x.n && s.items[x.item].startsWith('ticket'))) use(e, 0.45); else press(false); } else { const mine = s.items.find((n, i) => n.startsWith('ticket') && s.self.slots.some((x) => x.n && x.item === i)); if (mine && held() !== mine && now > next) { next = now + 2; if (hands === 'touch') { const b = pad('ticket'); if (b) { b[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else bot.missed.push('кнопки билета нет на экране'); } else if (hands) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else hold(mine); } if (step(m.frame, m.x, m.z, 1.3)) look(m); } return; }
     if (q('radio')) { const r = find('radio'); if (r && step(1, first ? -0.3 : 0.3, -1.7, 0.45) ) { look(r); act({ do: Do.talk, id: r.id }, 3); } return; }
     if (q('axe')) { const e = find('axe'); if (e && first) use(e, 0.5); else press(false); return; }
     if (q('wood')) return cut();
@@ -91,7 +117,7 @@ globalThis.startBrain = async (first, meek = false) => {
     const down = (m.state & 2) !== 0; if (down && !wasDown) bot.downs++; if (!down && wasDown) bot.ups = (bot.ups ?? 0) + 1; wasDown = down; if (down) { press(false); return; }
     // Упёрся: полсекунды в сторону; дерево, к которому не пройти, откладываем.
     if (key && Math.hypot(h.x - lastX, h.z - lastZ) < 0.25) { if (now - stuckAt > 1.2) { dodge = now + 0.6; stuckAt = now; bot.stuck = (bot.stuck ?? 0) + 1; if (bot.stuck % 5 === 0 && tree >= 0) { barred.set(tree, now + 60); tree = -1; } } } else { lastX = h.x; lastZ = h.z; stuckAt = now; }
-    try { plan(); } catch (e) { bot.error = String(e.stack ?? e).slice(0, 300); }
+    try { if (hands && work()) { if (h.hop < 0) press(false); return; } plan(); } catch (e) { bot.error = String(e.stack ?? e).slice(0, 300); }
   };
   void recipes; void items; requestAnimationFrame(beat);
 };

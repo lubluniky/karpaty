@@ -3,6 +3,7 @@ import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(
 from kontroler import hi, clips, poses; from kontroler.hi import *
 nm = sys.argv[1] if len(sys.argv) > 1 else "aisle"; bl.reset(); s = bpy.context.scene; R, D = hi.load(); d = pickle.load(open("/tmp/stage-people/kontroler-bake.pkl", "rb")); from kontroler.build import reweigh; reweigh(d, R, D)
 p = clips.CLIPS[nm.split(":")[0]][1](R)(float(nm.split(":")[1])) if ":" in nm else getattr(poses, nm)(R)
+if os.environ.get("YAW"): a = float(os.environ["YAW"]); G0 = R.fk(p); from kit.anim import R as R_, qmul as qm; R.set_world(p, "neck", qm(R_(0, a * .4, 0), G0["neck"][0])); R.set_world(p, "head", qm(R_(0, a, 0), G0["head"][0]))      # доворот головы вбок
 J, W = d["jw"]; W = W / W.sum(1)[:, None]; G_ = R.fk(hi.delt(R, p)); V = d["V"].astype(float); q = np.zeros_like(V); w = s.world.node_tree.nodes["Background"]; w.inputs[0].default_value = (.7, .75, .8, 1); w.inputs[1].default_value = .7; bl.area("sky.k", (3, 5, 4), (0, 1, 0), (3, 3), 400, (1, .95, .9))
 if W.shape[1] == J.shape[1] and J.shape[1] <= 4: full = np.zeros((len(V), len(R.names))); [np.add.at(full, (np.arange(len(V)), J[:, i].astype(int)), W[:, i]) for i in range(J.shape[1])]
 else: full = W
@@ -13,5 +14,5 @@ c = d["FA"][d["PID"] == nmz.index("coat")]; e = np.concatenate([c[:, [0, 1]], c[
 me = bpy.data.meshes.new("low"); me.from_pydata(q[:, [0, 2, 1]] * [1, -1, 1], [], d["FA"].tolist()); o = bpy.data.objects.new("low", me); bpy.context.collection.objects.link(o); me.materials.append(bl.mat("planks"))
 for who in (0, 1):
     o.hide_render = who == 0; [setattr(x, "hide_render", who == 1) for x, _ in D.values()]
-    for az in (.35, -.7): f = f"/tmp/ks-low{who}{az}.png"; bl.shot(f, tuple(at + [2.2 * np.sin(az), -.5, 2.2 * np.cos(az)]), tuple(at), 40, (460, 460), 8, 0, "Standard"); T.append(Image.open(f).convert("RGB"))
-I = Image.new("RGB", (460 * 4, 460)); [I.paste(x, (460 * i, 0)) for i, x in enumerate(T)]; I.save("out/low.png")
+    for az in (.35, -.7): f = f"/tmp/ks-low{os.getpid()}{who}{az}.png"; bl.shot(f, tuple(at + [2.2 * np.sin(az), -.5, 2.2 * np.cos(az)]), tuple(at), 40, (460, 460), 8, 0, "Standard"); T.append(Image.open(f).convert("RGB"))
+I = Image.new("RGB", (460 * 4, 460)); [I.paste(x, (460 * i, 0)) for i, x in enumerate(T)]; I.save(f"out/low{os.environ.get('YAW', '')}.png")
