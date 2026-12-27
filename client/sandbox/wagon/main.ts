@@ -26,12 +26,12 @@ who.root.position.copy(WHO); who.root.rotation.y = Math.atan2(EYE.x - 0.05 - WHO
 
 const glow = engine.glow('car'), level = B ? 0.1 : 1, SHOT = 20; glow.level = 1;
 // лампы есть в карте света: вагону от них только блик, напарнику и руке — весь свет
-for (const l of car.info.lights ?? []) if (l.name.startsWith('lamp')) engine.light({ kind: 'point', pos: new Vector3(...l.pos), color: 0xffb46e, intensity: l.w / num('div', 16), range: 7, flicker: 0.05, glow, baked: true, parent: car.root });
+for (const l of car.info.lights ?? []) if (l.name.startsWith('lamp')) engine.light({ kind: 'point', pos: new Vector3(...l.pos), color: 0xffb46e, intensity: l.w / num('div', 35), range: 7, flicker: 0.05, glow, baked: true, parent: car.root });
 // блик печки на пол в карту не попал: живая лампа у дверцы
 if (num('stove', 1) > 0) engine.light({ kind: 'point', pos: new Vector3(0.53, 1.41, 3.6), color: 0xff7a2e, intensity: num('stove', 1), range: 3, flicker: 0.25, parent: car.root });
 // и один слабый прожектор сверху ради тени напарника на скамье и рук на столе: другой карты теней в игре нет
 const white = new DataTexture(new Uint8Array(16).fill(255), 2, 2); white.needsUpdate = true; engine.light({ kind: 'spot', pos: new Vector3(0, FL + 2.16, 2.1), dir: new Vector3(0, -1, 0), parent: car.root, color: 0xffb873, intensity: num('key', 5), range: 9, angle: 1.36, soft: 0.95, flicker: 0.04, glow, key: 3, cookie: white });
-shared.uBake.value.set(num('lamp', 2), num('sky', B ? 6 : 2), num('fire', 0.6));
+shared.uBake.value.set(num('lamp', 1), num('sky', B ? 6 : 2), num('fire', 0.6));
 const room: Room = ({ object: car.root, min: new Vector3(-1.2, 1, -4.35), max: new Vector3(1.2, 3.45, 4.35), sky: new Color('#9a7450'), ground: new Color('#6a4a30'), power: 0.75, glow }); engine.room(room);
 glow.add(car.root); engine.reflects(all);
 

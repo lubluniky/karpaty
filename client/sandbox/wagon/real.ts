@@ -12,10 +12,9 @@ const under = (o: Object3D, name: string): Object3D | null => { let p: Object3D 
 
 export async function wagon(): Promise<{ root: Group; info: ModelInfo; panes: Pane[] }> {
   const m = await model('wagon'); if (!m) throw new Error('нет assets/models/wagon.glb'); const root = m.root, panes: Pane[] = [], hide: Object3D[] = [];
-  const net = new MeshStandardMaterial({ color: '#4a4038', roughness: 0.9, alphaMap: await tex('textures/cabin/net.png'), alphaTest: 0.4, side: DoubleSide });
   root.updateMatrixWorld(true);
   root.traverse((o) => { const s = o as Mesh; if (!s.isMesh || !under(s, 'glass')) return;
-    if (under(s, 'glass.net')) { s.material = net; s.castShadow = true; return; }
+    if (under(s, 'glass.net')) return;
     const door = under(s, 'glass.door'); panes.push(...panesFrom(s, root, door ? door.name : 'w').map((p) => (door ? { ...p, shelter: 0.8 } : p))); hide.push(s); });
   for (const o of hide) o.visible = false;
   return { root, info: m.info, panes };

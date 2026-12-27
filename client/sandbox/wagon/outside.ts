@@ -5,7 +5,7 @@ import { railAt, type RailPose } from '../../src/world/data.ts';
 import { createFlora } from '../../src/world/flora/index.ts';
 import { readWorld } from '../../src/world/index.ts';
 import { createTerrain } from '../../src/world/terrain.ts';
-import { createTrack } from '../../src/world/track.ts';
+import { createTrack } from '../../src/world/track/index.ts';
 /** Возвращает то, что прячем на время съёмки салона. */
 export async function outside(e: Engine, s: number, car: Object3D): Promise<Object3D[]> {
   const d = await readWorld(1), p: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }, was = new Set([...e.world.children, ...e.scene.children]); railAt(d.rail, s, p);
