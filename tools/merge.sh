@@ -18,10 +18,12 @@ near(){ # сервер: полминуты на этом же маке, по о�
     if mkdir "$Q" 2>/dev/null; then echo $$ > "$Q/pid"; break; fi
     p=$(cat "$Q/pid" 2>/dev/null || true); [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null && rm -rf "$Q"; sleep 1; done
   [ "$(cat "$Q/pid" 2>/dev/null)" = $$ ] || return 9
-  if mac-load 2>/dev/null | grep -q '^ok'; then GOMAXPROCS=4 GOFLAGS=-p=2 node tools/check.mjs server && i=0 || i=1; else i=9; fi
+  local free=; for i in 1 2 3 4 5 6 7 8; do mac-load 2>/dev/null | grep -q '^ok' && { free=1; break; }; sleep 4; done # всплеск проходит за секунды
+  if [ -n "$free" ]; then GOMAXPROCS=4 GOFLAGS=-p=2 node tools/check.mjs server && i=0 || i=1; else i=9; fi
   rm -rf "$Q"; return $i; }
 server(){ local r=0; near || r=$?; [ $r != 9 ] || { r=0; afar server || r=$?; }; return $r; }
-check(){ local r=0 p; case "$(echo $1)" in client) afar client;; server) server;; *) afar client & p=$!; server || r=1; wait $p || r=1; return $r;; esac; }
+check(){ local r=0 w; w=$(echo $1); [ "$w" != "client server" ] || w=; bash tools/ci.sh $w || r=$?; [ $r = 9 ] || return $r; alone "$1"; } # общая машина, а нет её — сам
+alone(){ local r=0 p; case "$(echo $1)" in client) afar client;; server) server;; *) afar client & p=$!; server || r=1; wait $p || r=1; return $r;; esac; }
 parts(){ git diff --name-only "$1" "$2" | awk '/\.md$/{next} /^(proto|data|package|tsconfig|vite)/{print "server";print "client";next} /^server\//{print "server";next} {print "client"}' | sort -u; } # что могло сломаться
 clean; sync; M=$(git rev-parse main); H=$(git rev-parse HEAD)
 [ "$M" != "$H" ] || { echo "сливать нечего"; exit 0; }
