@@ -1,10 +1,15 @@
 /** Столкновения героя с миром: стволы и камни — круги, вода и стены — клетки nav. Без новых объектов. */
-import { cellAt, TILE, type WorldData } from './data.ts';
+import { cellAt, heightAt, TILE, type WorldData } from './data.ts';
 
 const CELL = 4, SKIN = 0.004;
+/** На сколько вверх шагаем не глядя, и рост: стена выше головы не мешает. */
+const STEP = 0.45, TALL = 1.75;
 export interface Collide {
   walkable(x: number, z: number): boolean;
-  slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }): void;
+  /** y — высота подошв: от неё зависит, какие стены мешают и можно ли ступить на пол. Не задана — по земле. */
+  slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }, y?: number): void;
+  /** На чём стоят ноги: пол постройки не выше STEP над y или земля. */
+  floor(x: number, z: number, y: number): number;
   /** Ближайший предмет, до края которого не дальше r. */
   nearest(x: number, z: number, r: number): number;
   /** Состояния с сервера: 1 — срублено, идти не мешает; 1 и 2 не предлагаются. */
@@ -25,7 +30,15 @@ export function createCollide(d: WorldData): Collide {
   const fill = start.slice(); for (let i = 0; i < d.count; i++) if (own[i]! >= 0) items[fill[own[i]!]!++] = i;
 
   const walkable = (x: number, z: number) => (cellAt(d, d.nav, x, z) & 1) === 1;
-  let px = 0, pz = 0;
+  const boxes = [...d.walls.map((w) => ({ ...w, c: Math.cos(w.yaw), s: Math.sin(w.yaw), far: Math.hypot(w.hx, w.hz), floor: null as null | (typeof d.floors)[number] })),
+    ...d.floors.map((f) => ({ ...f, y0: -1e9, y1: 0, c: Math.cos(f.yaw), s: Math.sin(f.yaw), far: Math.hypot(f.hx, f.hz), floor: f }))];
+  const topAt = (f: (typeof d.floors)[number], u: number, v: number) => (f.y1 === undefined ? f.y : f.y + (f.y1 - f.y) * Math.min(1, Math.max(0, f.axis === 'x' ? (u / f.hx + 1) / 2 : (v / f.hz + 1) / 2)));
+  const floor = (x: number, z: number, y: number) => {
+    let top = heightAt(d, x, z);
+    for (const b of boxes) { if (!b.floor) continue; const ex = x - b.x, ez = z - b.z, u = ex * b.c - ez * b.s, v = ex * b.s + ez * b.c; if (u < -b.hx || u > b.hx || v < -b.hz || v > b.hz) continue; const t = topAt(b.floor, u, v); if (t > top && t <= y + STEP) top = t; }
+    return top;
+  };
+  let px = 0, pz = 0, py = NaN;
   /** Выталкивает точку из стволов и закрытых клеток. true — ничего не задето. */
   const push = (r: number): boolean => {
     let clean = true;
@@ -51,13 +64,23 @@ export function createCollide(d: WorldData): Collide {
       const s = (m + SKIN - l) / l; px += ex * s; pz += ez * s; clean = false;
       }
     }
+    const feet = py === py ? py : boxes.length ? heightAt(d, px, pz) : 0;
+    for (const b of boxes) {
+      const ex = px - b.x, ez = pz - b.z, m = b.far + r; if (ex * ex + ez * ez > m * m) continue;
+      const u = ex * b.c - ez * b.s, v = ex * b.s + ez * b.c, qu = u < -b.hx ? -b.hx : u > b.hx ? b.hx : u, qv = v < -b.hz ? -b.hz : v > b.hz ? b.hz : v, du = u - qu, dv = v - qv, l2 = du * du + dv * dv; if (l2 >= r * r) continue;
+      if ((b.floor ? topAt(b.floor, qu, qv) : b.y1) <= feet + STEP || b.y0 >= feet + TALL) continue;
+      let nu = 0, nv = 0;
+      if (l2 > 1e-10) { const l = Math.sqrt(l2), k = (r + SKIN - l) / l; nu = du * k; nv = dv * k; }
+      else { const a = b.hx - Math.abs(u), e = b.hz - Math.abs(v); if (a < e) nu = (u < 0 ? -1 : 1) * (a + r + SKIN); else nv = (v < 0 ? -1 : 1) * (e + r + SKIN); }
+      px += nu * b.c + nv * b.s; pz += nv * b.c - nu * b.s; clean = false;
+    }
     return clean;
   };
   return {
-    state, walkable,
-    slide(x, z, dx, dz, r, out) {
+    state, walkable, floor,
+    slide(x, z, dx, dz, r, out, y) {
       const len = Math.sqrt(dx * dx + dz * dz), steps = Math.max(1, Math.ceil(len / (r * 0.5))), sx = dx / steps, sz = dz / steps;
-      px = x; pz = z;
+      px = x; pz = z; py = y ?? NaN;
       const free = walkable(x, z);
       for (let s = 0; s < steps; s++) {
         const bx = px, bz = pz; px += sx; pz += sz;
