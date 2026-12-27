@@ -93,7 +93,7 @@
 | `radio` | `key`, `n` десятых секунды, `src` рация, `dst` о ком | субтитр на `n/10` с и голос из рации. `who: voice` — без помех. Пришло одному — значит, слышит только он |
 | `say` | `key`, `n`, `src`, `at` | субтитр. Есть в `voice.json` — ещё и голос (громкоговоритель), нет — просто строка: взгляд, находка, звук за спиной |
 | `whisper` | `key`, `n`, `src` безбилетник, `at` | тихая строка и шёпот от него |
-| `toast` | `key` | подсказка сбоку: `quest.<id>.hint`, `hint.your_turn`, `hint.mate_turn` |
+| `toast` | `key` | подсказка сбоку: `hint.mate_hurt` (первый удар по напарнику, когда он не рядом), `quest.<id>.hint`, `hint.your_turn`, `hint.mate_turn` |
 | `quest` | `key` = `ch1.wood` | квест сделан, `quest.<key>` |
 | `chapter` | `n` | титр `chapter.<n>` |
 
