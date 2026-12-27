@@ -8,6 +8,9 @@ const raw = new WeakMap<Mesh, Material>();
 const SOFT = `#include <lights_fragment_end>
 { vec3 d = reflectedLight.directDiffuse, s = reflectedLight.directSpecular, e = d / max( diffuseColor.rgb, vec3( 0.04 ) ); // поджимаем свет, а не цвет: иначе синяя куртка в луче белеет
   reflectedLight.directDiffuse = d / ( 1.0 + 3.0 * max( e.r, max( e.g, e.b ) ) ); reflectedLight.directSpecular = s / ( 1.0 + 3.0 * max( s.r, max( s.g, s.b ) ) ); }`;
+/** Палец к краю темнеет, как в щели между соседями: при ровном свете кабины кулак иначе похож на варежку. */
+const EDGE = `
+{ float k = mix( 0.34, 1.0, smoothstep( 0.05, 0.72, saturate( dot( geometryNormal, geometryViewDir ) ) ) ); reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; }`;
 /** Ткань и кожа рассеивают свет: он заходит за край складки. Без этого поджатый свет режет рукав на рыжее и чёрное. */
 const WRAP = new Set(['jacket', 'hands']), PARS = '#include <lights_physical_pars_fragment>';
 const wrap = (): string => swap(ShaderChunk.lights_physical_pars_fragment, [['reflectedLight.directDiffuse += irradiance * diffuseBRDF', 'reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + 0.5 ) / 1.5 ) * directLight.color * diffuseBRDF']]);
@@ -16,7 +19,7 @@ export function near(root: Object3D, tint?: Record<string, number>): void {
 }
 function soft(src: Material, tint?: Record<string, number>): Material {
   const c = tint?.[src.name]; let m = c === undefined ? made.get(src) : undefined; if (m || !(src as MeshStandardMaterial).isMeshStandardMaterial) return m ?? src;
-  const w = WRAP.has(src.name), s = m = src.clone(), old = src.onBeforeCompile, key = src.customProgramCacheKey(); if (c !== undefined) (s as MeshStandardMaterial).color.set(c); else made.set(src, s); if (!w) (s as MeshStandardMaterial).metalness *= 0.45; /* чистому металлу у глаз нечего отражать, и полотно пилы чернело */ if (src.name === 'jacket') (s as MeshStandardMaterial).normalScale.multiplyScalar(0.65); // складки есть и в сетке
-  s.onBeforeCompile = (p, r) => { old.call(src, p, r); p.fragmentShader = swap(p.fragmentShader, [['#include <lights_fragment_end>', SOFT], ...(w ? [[PARS, wrap()] as const] : [])]); };
-  s.customProgramCacheKey = () => `${key}-near${w ? '-w' : ''}`; return s;
+  const w = WRAP.has(src.name), s = m = src.clone(), old = src.onBeforeCompile, key = src.customProgramCacheKey(); if (c !== undefined) (s as MeshStandardMaterial).color.set(c); else made.set(src, s); if (!w) (s as MeshStandardMaterial).metalness *= 0.45; /* чистому металлу у глаз нечего отражать, и полотно пилы чернело */ if (src.name === 'jacket') (s as MeshStandardMaterial).normalScale.multiplyScalar(0.65); /* складки есть и в сетке */ if (src.name === 'hands') (s as MeshStandardMaterial).normalScale.multiplyScalar(1.5);
+  s.onBeforeCompile = (p, r) => { old.call(src, p, r); p.fragmentShader = swap(p.fragmentShader, [['#include <lights_fragment_end>', src.name === 'hands' ? SOFT + EDGE : SOFT], ...(w ? [[PARS, wrap()] as const] : [])]); };
+  s.customProgramCacheKey = () => `${key}-near${w ? '-w' : ''}${src.name === 'hands' ? '-e' : ''}`; return s;
 }

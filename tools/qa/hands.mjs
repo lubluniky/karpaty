@@ -45,7 +45,7 @@ const pose = (p, s) => p.evaluate(async ([s]) => {
   if (s.hop) { const h = g.hero; for (const k of ['x', 'y', 'z']) h.from[k] = h.goal[k] = h[k]; h.goal.y += s.hop === 'descend' ? -1.9 : s.hop === 'climb' ? 1.9 : 0.9; Object.assign(h, { hop: 0, hopKind: s.hop, hopTime: s.hop === 'board' ? 0.52 : 1.15, goalRoof: false, was: h.frame }); h.beat++; await step(T); }
   if (s.near) { const it = g.q.input, up = it.update, h = g.hero; s.back = [h.x, h.z]; it.update = (dt) => { up.call(it, dt); it.intents.moveY = 1; }; await step(60); it.update = up; await step(20); s.stood = [+h.x.toFixed(2), +h.z.toFixed(2)]; } // вплотную к котлу, насколько пустят стены
   if (s.use) { const f = [...st.entities.values()].find((e) => e.typeName === s.use && e.frame === g.hero.frame), h = g.hero, dx = f.x - h.x, dz = f.z - h.z; h.yaw = Math.atan2(dx, dz); h.pitch = Math.atan2(f.y - h.y - 1.62, Math.hypot(dx, dz)); await step(40); s.deed = g.reach.deed; h.play(27, 0.35, 0.8); await step(T); }
-  if (s.deed) {
+  if (s.on || s.put) {
     const h = g.hero, R = g.reach, map = g.beings.map; let e = null;
     if (s.put) { const id = 900000 + (globalThis.karpatyPut = (globalThis.karpatyPut ?? 0) + 1); e = Object.assign(Object.create(Object.getPrototypeOf(me)), me, { id, kind: 4, typeName: s.put, state: 0, value: 1, anim: 0, yaw: 0.6 }); e.frame = h.frame; e.x = h.x + Math.sin(h.yaw) * 0.95 + 0.1; e.z = h.z + Math.cos(h.yaw) * 0.95; e.y = h.y + 0.75; st.entities.set(id, e); g.beings.add(e); await new Promise((r) => setTimeout(r, 700)); }
     else e = [...st.entities.values()].filter((q) => q.typeName === s.on && q.frame === h.frame).sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z))[0]; if (!e) return { none: true };
