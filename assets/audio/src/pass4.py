@@ -39,6 +39,20 @@ def _(r, i):
     return room(mix((0, unit(hp(a, 500))), (.004, unit(ring) * .4), (r.uniform(.07, .16), unit(hp(pitch(H(i + 3, 'ice', [342546, 262635], 8, .3, gap=.12), 1.5), 900)) * .35)), 'box', .3, tail=.15)
 
 
+@sound('step.snow', 10, group='ch4', lufs=-26, ref=2.2)
+def _(r, i):
+    """Глубокий снег: наст проломился, снег сжался под подошвой и скрипнул. Три записи, все приведены к одной окраске."""
+    k = [422630, 231852, 187381][i % 3]
+    x = H(i // 3, f'snow{k}', [k], 4, .46, gap=.25, body=.1)
+    e = [np.sqrt((bp(x, a, b) ** 2).mean()) + 1e-9 for a, b in ((70, 250), (250, 900), (900, 3000), (3000, 12000))]
+    g = [np.clip(t + 20 * np.log10(e[1] / q), -12, 9) for q, t in zip(e, (-7, 0, -1.5, -6))]
+    # одна плавная кривая, а не сумма полос: полосы на границах гасят друг друга
+    f = np.fft.rfftfreq(2 * len(x), 1 / SR)
+    y = np.fft.irfft(np.fft.rfft(x, 2 * len(x)) * 10 ** (np.interp(np.log(f + 20), np.log([140, 480, 1650, 6000]), g) / 20))[:len(x)]
+    y = hp(y, 70)
+    return mix((0, unit(pitch(y, r.uniform(.94, 1.05)))), (.01, thud(r, 85, .06) * .15))
+
+
 @sound('amb.viaduct', group='ch4', lufs=-25, loop=True)
 def _(r, i):
     """Мост над пустотой: ветер ровный, снизу, и свистит в фермах."""
