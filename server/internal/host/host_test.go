@@ -118,6 +118,27 @@ func TestComesBack(t *testing.T) {
 	})
 }
 
+// The device slept, its connection stays open: `tailscale serve` holds it.
+func TestSilence(t *testing.T) {
+	defer func(d time.Duration) { idle = d }(idle)
+	idle = 400 * time.Millisecond
+	addr, stop := start(t, "", 0)
+	defer stop()
+	a, b := dial(t, addr, "", "Один", 0), dial(t, addr, "", "Дві", 1)
+	defer a.Close()
+	until(t, "both in", b, func() bool { return len(b.Mates) == 2 && b.Mates[0].Online })
+	from := time.Now()
+	for b.Mu.Lock(); b.Mates[0].Online && time.Since(from) < 3*time.Second; b.Mu.Lock() {
+		b.Mu.Unlock()
+		b.Send(&proto.Ping{})
+		time.Sleep(50 * time.Millisecond)
+	}
+	defer b.Mu.Unlock()
+	if b.Mates[0].Online || b.Err != nil || time.Since(from) < 300*time.Millisecond {
+		t.Errorf("away after %v: %+v %v", time.Since(from), b.Mates, b.Err)
+	}
+}
+
 func TestStrangers(t *testing.T) {
 	d := &Server{Name: func() string { return "air.tail1.ts.net" }}
 	for h, want := range map[string]bool{"air.tail1.ts.net:7777": true, "AIR.tail1.ts.net.": true, "other.tail1.ts.net": false, "air.tail1.ts.net.evil.example": false, "localhost:5188": true, "127.0.0.1:7777": true, "[::1]:7777": true,

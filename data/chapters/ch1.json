@@ -22,7 +22,7 @@
       { "at": 720, "every": 9,  "max": 7, "watchers": 9 },
       { "at": 900, "every": 6,  "max": 12, "watchers": 10 } ] },
     "fallen": { "quiet": 38, "siege": [
-      { "at": 0,  "every": 3, "max": 5, "watchers": 6 },
+      { "at": 0,  "every": 3, "max": 4, "watchers": 6 },
       { "at": 60, "every": 3, "max": 7, "watchers": 8 },
       { "at": 150, "every": 3, "max": 10, "watchers": 10 } ] }
   },
@@ -34,7 +34,7 @@
     { "id": "radio", "after": "wake", "steps": [ { "do": "use", "what": "radio", "n": 1, "say": "scene.ch1.call.1" }, { "do": "use", "what": "radio", "n": 2, "say": "scene.ch1.first.2" } ] },
     { "id": "axe", "after": "radio", "say": "scene.ch1.second.6", "steps": [ { "do": "take", "item": "axe", "n": 1 } ] },
     { "id": "wood", "after": "axe", "say": "scene.ch1.axe.1", "steps": [ { "do": "gather", "item": "wood", "n": 24, "tip": { "tool": "axe", "with": "hint.chop", "without": "hint.gather" } } ] },
-    { "id": "windows", "after": "wood", "until": "siege:forest", "steps": [ { "do": "take", "item": "nails", "n": 8 }, { "do": "craft", "item": "plank", "n": 2 }, { "do": "build", "build": "shutter", "n": 2 } ] },
+    { "id": "windows", "after": "wood", "until": "siege:forest", "steps": [ { "do": "take", "item": "nails", "n": 8, "tip": { "outside": "hint.to_train" } }, { "do": "craft", "item": "plank", "n": 2 }, { "do": "build", "build": "shutter", "n": 2 } ] },
     { "id": "steam", "after": "windows", "steps": [ { "do": "stoke", "n": 4, "say": "vira.low_fire.2" }, { "do": "pressure", "n": 45 } ] },
     { "id": "depart", "after": "steam", "live": true, "steps": [ { "do": "use", "what": "handbrake", "n": 1, "say": "scene.ch1.brake.2" }, { "do": "aboard", "say": "vira.left_one.2" }, { "do": "use", "what": "throttle", "n": 1, "say": "vira.aboard.1" } ] },
     { "id": "ride", "after": "depart", "back": "steam", "steps": [ { "do": "reach", "stop": "fallen" } ] },
@@ -60,8 +60,8 @@
     { "id": "hut_bucket", "type": "look", "point": "hut_bucket" } ],
   "saw": { "both": 24, "alone": 42 },
   "queue": { "from": 150, "till": 330, "n": 8, "gap": 1.1 },
-  "loot": [ { "item": "ticket_left", "keep": "wake", "frame": 2, "at": [-0.72, 1.55, 1.35], "hero": 0 }, { "item": "ticket_right", "keep": "wake", "frame": 2, "at": [0.72, 1.55, 1.35], "hero": 1 },
-    { "item": "axe", "keep": "wood", "frame": 1, "at": [0.72, 1.95, -2.9] }, { "item": "saw", "keep": "tree", "frame": 3, "at": [0.75, 1.5, 0.6] },
-    { "item": "nails", "n": 8, "keep": "windows", "frame": 3, "at": [0.8, 1.5, 2.3] } ],
+  "loot": [ { "item": "ticket_left", "keep": "wake", "frame": 2, "at": [-0.62, 1.54, 1.15], "hero": 0 }, { "item": "ticket_right", "keep": "wake", "frame": 2, "at": [0.62, 1.6, 1.7], "hero": 1 },
+    { "item": "axe", "keep": "wood", "frame": 1, "at": [0.72, 1.95, -2.9] }, { "item": "saw", "keep": "tree", "frame": 3, "at": [1.1, 2.02, 2.1] },
+    { "item": "nails", "n": 8, "keep": "windows", "frame": 3, "at": [0.82, 1.89, 1.45] } ],
   "next": 2
 }

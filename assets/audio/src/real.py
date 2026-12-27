@@ -1,5 +1,5 @@
 """Поезд по записям: настоящие выхлопы, стыки и гудок поверх синтеза из train.py. Синтез держит низ и такт, запись даёт правду."""
-from cc0 import clean, hits, loopify, rec, span
+from cc0 import clean, hits, loopify, rec, span, untone
 from dsp import *
 from foley import H, mix, pitch, thud
 from reg import SOUNDS, sound
@@ -31,19 +31,25 @@ def _(r, i):
 @sound('train.roll.in', group='train', lufs=-25, loop=True)
 def _(r, i):
     a = loopify(rec('352418')[S(.1):S(9.9)], 8.2, 1.4, .8)
-    return unit(a) + .5 * unit(lp(a, 220))
+    # на айфоне нет низа: середину берём с наружной записи, иначе вагон на нём молчит
+    n = len(a)
+    m = untone(loopify(bp(rec('346957')[S(.4):S(9.2)], 350, 2000), 7.2, 1.4, .25), 1.4)
+    m = np.tile(m, 2)[:n + S(1)]
+    t = np.linspace(0, np.pi / 2, S(1))
+    m[:S(1)] = m[:S(1)] * np.sin(t) + m[n:n + S(1)] * np.cos(t)
+    return unit(a) + .3 * unit(lp(a, 220)) + .3 * unit(m[:n])
 
 
 @sound('train.body', group='train', lufs=-34, loop=True)
 def _(r, i):
     """Вагон живёт: дерево поскрипывает, стёкла в рамах позванивают."""
-    n = S(13)
+    n = S(9)
     o = np.zeros(n)
-    for _ in range(34):
+    for _ in range(24):
         m = S(r.uniform(.12, .5))
         k = resonate(stick_slip(m, r, np.interp(np.arange(m) / m, [0, .5, 1], [40, r.uniform(60, 120), 45])), np.array([310, 640, 1080, 1720]) * r.uniform(.75, 1.4), [.04, .03, .02, .015], [1, .7, .5, .3]) * np.hanning(m)
         o[(r.integers(n) + np.arange(m)) % n] += unit(k) * r.uniform(.15, .8)
-    for _ in range(26):
+    for _ in range(18):
         g = H(r.integers(4), 'chime', [341068], 4, .25, gap=.1)
         o[(r.integers(n) + np.arange(len(g))) % n] += lp(g, 4500) * r.uniform(.1, .5)
     return o
@@ -91,8 +97,8 @@ def _(r, i):
 def _(r, i):
     a = loopify(hp(rec('407394')[S(.1):S(4.4)], 200), 3.1, 1.1, .4)
     b = OLD['steam.idle'](r, i)
-    n = S(3.1) * 5
+    n = S(3.1) * 3
     b = np.tile(b, 2)[:n + S(1)]
     t = np.linspace(0, np.pi / 2, S(1))
     b[:S(1)] = b[:S(1)] * np.sin(t) + b[n:n + S(1)] * np.cos(t)
-    return unit(np.tile(a, 5)) * .7 + unit(b[:n])
+    return unit(np.tile(a, 3)) * .7 + unit(b[:n])

@@ -3,7 +3,7 @@ import type { Net } from '../net/types.ts';
 import type { Quality } from '../engine/types.ts';
 
 /** Что сделает умная кнопка. icon — имя значка, key — строка в i18n. */
-export interface ActionHint { icon: string; key: string; /** 0–1, пока держат */ progress: number; danger: boolean }
+export interface ActionHint { icon: string; key: string; /** Имя вещи, ключ перевода: «Підняти: сокира» */ what?: string; /** 0–1, пока держат */ progress: number; danger: boolean }
 export interface Settings { lang: 'uk' | 'ru'; quality: Quality | 'auto'; sound: number; music: number; /** Скорость обзора, 1 — обычная. */ look: number; /** Угол обзора по вертикали, 60–85°. */ fov: number; /** Покачивание камеры на шаге, 0–1. */ bob: number; /** 0–1, обычная 0.5. Применяет вид через setBrightness. */ brightness: number; leftHanded: boolean; shake: boolean }
 export interface UiHooks {
   net: Net;
@@ -21,6 +21,8 @@ export interface Ui {
   action(h: ActionHint | null): void;
   /** Метка над точкой экрана: имя напарника, стрелка к цели за краем. */
   marker(id: string, x: number, y: number, visible: boolean): void;
+  /** Где вещь из задания, в мире. false — метку сейчас не показывать. Место на экране считает игра и зовёт marker('goal', …). */
+  goal(out: { x: number; y: number; z: number }, points?: Record<string, { x: number; z: number; y?: number } | undefined>): boolean;
   say(who: string, key: string, seconds?: number): void;
   toast(key: string, n?: number): void;
   hurt(power: number): void;

@@ -7,6 +7,8 @@ import { createStart } from './start.ts';
 import { createHud } from './hud.ts';
 import { createWindows } from './windows.ts';
 import { createGate } from './gate.ts';
+import { createAway } from './away.ts';
+import * as resume from './resume.ts';
 import { BUILDS } from '../game/data.ts';
 
 const KEY = 'kin.set', LIT = 'kin.lit';
@@ -20,14 +22,14 @@ export const createUi: CreateUi = (root, hooks) => {
   const net = hooks.net, hud = createHud(root, net), keys = () => document.documentElement.dataset.input === 'keys';
   let opened = 0;
   const win = createWindows(root, { net, build(r) { hooks.onBuild(net.state.recipes.indexOf(r)); if (BUILDS[r]?.on === 'window') hud.toast('ui.build.window'); }, get: () => settings, set, inGame: () => playing, changed(on) { opened = performance.now(); if (!on && playing && keys()) try { void (document.body.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* захватит следующий щелчок */ } } });
-  const begin = (name: string, hero: number, fig: number) => { playing = true; start.show(false); hud.show(true); gate.start(); hooks.onStart(name, hero, fig); };
+  const begin = (name: string, hero: number, fig: number) => { playing = true; resume.keep(); start.show(false); hud.show(true); gate.start(); hooks.onStart(name, hero, fig); };
   const start = createStart(root, (name, hero, fig) => {
     // Яркость показываем один раз и только живому человеку: проверки заполняют билет сами.
     if (mem.get(LIT) || new URLSearchParams(location.search).has('auto') || navigator.userActivation?.hasBeenActive === false) begin(name, hero, fig); else win.open('bright', () => { mem.set(LIT, '1'); set({}); begin(name, hero, fig); });
   }, () => win.open('settings'), (lang) => set({ lang }));
-  const gate = createGate(root, net, (p) => start.progress(p), () => start.swap());
+  const gate = createGate(root, net, (p) => start.progress(p), () => { resume.forget(); start.swap(); }), away = createAway(hud.root, net);
 
-  const under = new Flag(hud.root, 'under');
+  const under = new Flag(hud.root, 'under'), dawn = new Flag(hud.root, 'dawn');
   const free = () => playing && !win.page && !gate.closed;
   const kd = (e: KeyboardEvent) => {
     if (free() && !e.repeat && !e.metaKey && !e.ctrlKey) { if (e.code === 'KeyB') hud.aids.ticket(); else if (e.code === 'KeyR') hud.aids.craft(); else if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); win.open('bag'); return; } }
@@ -39,13 +41,15 @@ export const createUi: CreateUi = (root, hooks) => {
   const lock = () => { if (!document.pointerLockElement && free() && net.state.link === 'open') win.open('pause'); };
   const tap = (e: Event) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); if (!a || !free()) return; if (a === 'pause') win.open('pause'); else if (a === 'bag') win.open('bag'); else if (a === 'ticket') hud.aids.ticket(); };
   addEventListener('keydown', kd); document.addEventListener('pointerlockchange', lock); root.addEventListener('pointerup', tap);
+  // Страницу обновили, выгрузил Safari или села батарея: сразу на своё место, без билета.
+  const last = resume.recall(); if (last) queueMicrotask(() => { if (!playing) begin(last.name, last.hero, last.fig); });
   let cut = false; const offLink = net.on('link', () => { const l = net.state.link; if (l === 'open' && cut) hud.toast('ui.link.back'); if (l === 'lost') cut = true; else if (l === 'open') cut = false; });
   return {
     get settings() { return settings; },
     get busy() { return !playing || win.page !== null || gate.closed; },
-    update(dt) { hud.update(dt); gate.update(dt); under.set(win.page !== null || gate.closed); }, action: (h) => hud.action(h), marker: (i, x, y, v) => hud.marker(i, x, y, v),
-    say: (w, k, s) => hud.say(w, k, s), toast: (k, n) => hud.toast(k, n), hurt: (p) => hud.hurt(p),
+    update(dt) { hud.update(dt); gate.update(dt); away.update(dt); if (playing && net.state.link === 'open') resume.keep(); const k = gate.dark; under.set(win.page !== null || gate.closed || k === 1); if (k === 2 && !dawn.on) hud.woke(); dawn.set(k === 2); }, action: (h) => hud.action(h), marker: (i, x, y, v) => hud.marker(i, x, y, v),
+    goal: (o, p) => !win.page && !gate.closed && playing && hud.goal(o, p), say: (w, k, s) => hud.say(w, k, s), toast: (k, n) => hud.toast(k, n), hurt: (p) => hud.hurt(p),
     loading: (p, k) => gate.loading(p, k),
-    dispose() { offLink(); removeEventListener('keydown', kd); document.removeEventListener('pointerlockchange', lock); root.removeEventListener('pointerup', tap); start.dispose(); hud.dispose(); win.dispose(); gate.dispose(); },
+    dispose() { offLink(); removeEventListener('keydown', kd); document.removeEventListener('pointerlockchange', lock); root.removeEventListener('pointerup', tap); start.dispose(); away.dispose(); hud.dispose(); win.dispose(); gate.dispose(); },
   };
 };

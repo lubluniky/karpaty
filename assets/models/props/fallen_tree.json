@@ -1,0 +1,21 @@
+{
+ "id": "fallen_tree",
+ "layers": "train",
+ "tris": {
+  "broken": 1532,
+  "glass.fir_1": 1332,
+  "glass.fir_2": 1278,
+  "whole": 1272
+ },
+ "lights": [],
+ "mv": {},
+ "cut": {
+  "glass.fir": {
+   "map": "props/fallen_tree-fir",
+   "rough": 0.95
+  }
+ },
+ "bytes": {
+  ".glb": 83748
+ }
+}

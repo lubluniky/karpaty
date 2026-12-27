@@ -11,6 +11,10 @@ export interface MonsterView extends ActorView {
   setDissolve(k: number): void;
   /** Повернуть голову к точке в осях root; null — отпустить. */
   look(at: Vector3 | null): void;
+  /** State и Value с сервера: у кого поз больше, чем слов в Anim (Контролер), сам выбирает по ним клип. */
+  mark?(state: number, value: number): void;
+  /** Огонь в руке: точечный свет вешает игра. null — нет или модель ещё едет. */
+  readonly lamp?: { bone: Object3D; offset: readonly [number, number, number]; color: string } | null;
 }
 export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight(on: boolean): void; socket(name: string): Object3D | null; look(pitch: number): void }
 /** root в осях камеры: глаза в нуле, −Z вперёд, угол 50° (engine.hold). */

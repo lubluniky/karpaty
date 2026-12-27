@@ -37,7 +37,7 @@ export interface WorldData {
   type: Uint8Array; variant: Uint8Array;
   x: Float32Array; y: Float32Array; z: Float32Array; yaw: Float32Array; scale: Float32Array; hp: Uint32Array;
   points: Record<string, Point>;
-  walls: Wall[]; floors: Floor[]; places: PlaceRef[];
+  walls: Wall[]; floors: Floor[]; places: PlaceRef[]; roads?: number[][];
 }
 
 /** Номер плитки или −1. */
@@ -77,7 +77,7 @@ export function nearestS(rail: ArrayLike<number>, x: number, z: number): number 
 type Section = { off: number; len: number; min?: number; step?: number };
 export interface WorldFile {
   version: number; chapter: number; seed: number; z0: number; /** [x0, nx] по рядам */ rows: [number, number][];
-  objectTypes: string[]; objectR: number[]; points: Record<string, Point>; walls?: Wall[]; floors?: Floor[]; places?: PlaceRef[]; sections: Record<string, Section | undefined>;
+  objectTypes: string[]; objectR: number[]; points: Record<string, Point>; walls?: Wall[]; floors?: Floor[]; places?: PlaceRef[]; /** дороги: x, z, x, z… */ roads?: number[][]; sections: Record<string, Section | undefined>;
 }
 /** chN.json + chN.bin → массивы. hp берётся из data/objects.json. */
 export function parseWorld(f: WorldFile, bin: ArrayBuffer, objects: Record<string, { hp?: number }> = {}): WorldData {
@@ -100,7 +100,7 @@ export function parseWorld(f: WorldFile, bin: ArrayBuffer, objects: Record<strin
     nav: new Uint8Array(bin, part('nav', tiles * TILE * TILE).off, tiles * TILE * TILE), depth: f.sections.depth ? new Uint8Array(bin, part('depth', tiles * TILE * TILE).off, tiles * TILE * TILE) : null,
     rail: new Float32Array(bin, tq.off, tq.len / 4), types: f.objectTypes, radius: f.objectR, count, objFirst: new Int32Array(rows + 1),
     type: new Uint8Array(count), variant: new Uint8Array(count), x: new Float32Array(count), y: new Float32Array(count), z: new Float32Array(count),
-    yaw: new Float32Array(count), scale: new Float32Array(count), hp: new Uint32Array(count), points: f.points, walls: f.walls ?? [], floors: f.floors ?? [], places: f.places ?? [],
+    yaw: new Float32Array(count), scale: new Float32Array(count), hp: new Uint32Array(count), points: f.points, walls: f.walls ?? [], floors: f.floors ?? [], places: f.places ?? [], roads: f.roads ?? [],
   };
   for (let r = 0; r < rows; r++) for (let c = 0; c < nx[r]!; c++) { d.tileX[first[r]! + c] = (x0[r]! + c) * TILE; d.tileZ[first[r]! + c] = (f.z0 + r) * TILE; }
   const v = new DataView(bin, oq.off, oq.len);
