@@ -19,7 +19,7 @@ def noise(p, f=1., s=0):
 def fbm(p, f=1., s=0): return (noise(p, f, s) + .5 * noise(p, f * 2.1, s + 1) + .25 * noise(p, f * 4.3, s + 2)) / 1.75
 def mix(a, b, t): t = np.clip(t, 0, 1)[:, None]; return np.asarray(a) * (1 - t) + np.asarray(b) * t
 # Чёрная краска поверх ржавого скана: оттенок множится на слой paint
-BLACK = (.056, .056, .061); RUSTY = (.34, .17, .085); RED = (.42, .075, .05); SOOT = (.045, .045, .05); LIME = (.62, .60, .55)
+BLACK = (.040, .040, .044); RUSTY = (.34, .17, .085); RED = (.42, .075, .05); SOOT = (.045, .045, .05); LIME = (.62, .60, .55)
 def grime(base=BLACK, low=1.05, rust=1., s=0):
     """Краска: снизу и по пятнам ржавчина, вертикальные потёки, сверху копоть."""
     def fn(p, n):
@@ -43,7 +43,8 @@ def lath(name, prof, at, axis, layer, n=24, arc=(0, 360), up=None, fn=None, smoo
             f = bm.faces.new([x[0] for x in q])
             flat = abs(prof[j + 1][0] - prof[j][0]) > abs(prof[j + 1][1] - prof[j][1]) * 1.2
             for l, x in zip(f.loops, q): c = x[0].co - at; l[uv].uv = (c.dot(v) / m + off, c.dot(u) / m + off * .7) if flat else (A[x[1]] * R / m + off, L[x[2]] / m + off * .7)
-    o = bl.obj(name, bm, layer, smooth=smooth, uv=False); bl.paint(o, base, var, fn=fn); return o
+    o = bl.obj(name, bm, layer, smooth=max(smooth, round_(n)), uv=False); bl.paint(o, base, var, fn=fn); return o
+def round_(n): return min(86, 360 / n + 7)      # грани круглого сглажены, торцы остаются острыми
 def hash_(s):
     h = 7
     for c in s: h = (h * 31 + ord(c)) % 1000003
@@ -131,11 +132,11 @@ def beam(name, a, b, w, h, layer="paint", base=BLACK, up=(0, 1, 0), bevel=0, var
     if bevel and not Q: bl._bev(bm, min(bevel, min(w, h) * .4), 1)
     o = bl.obj(name, bm, layer); bl.paint(o, base, var); return o
 def cyl(name, a, b, r, layer="iron", base=(.6, .58, .55), n=12, r2=None, bevel=.0, var=.15):
-    o = bl.cyl(name, a, b, r, layer, r2, seg(n), 0 if Q else bevel); bl.paint(o, base, var); return o
+    o = bl.cyl(name, a, b, r, layer, r2, seg(n), 0 if Q else bevel); o.data.set_sharp_from_angle(angle=math.radians(round_(seg(n)))); bl.paint(o, base, var); return o
 def pipe(name, pts, r, layer="paint", base=BLACK, n=7, bend=.08, k=3, var=.1, fn=None, min_q=2):
     """Труба; тоньше 12 мм издали пропадает."""
     if Q >= min_q or (Q and r < .012): return None
-    P = bl.fillet(pts, bend, k if not Q else 1); o = bl.pipe(name, P, r, layer, n=n if not Q else 4, raw=True); bl.paint(o, base, var, fn=fn); return o
+    P = bl.fillet(pts, bend, k if not Q else 1); o = bl.pipe(name, P, r, layer, n=n if not Q else 4, raw=True); o.data.set_sharp_from_angle(angle=math.radians(round_(n if not Q else 4))); bl.paint(o, base, var, fn=fn); return o
 def flange(name, at, axis, r, h=.014, bolts=6, layer="paint", base=BLACK, n=16):
     at, w = Vector(at), Vector(axis).normalized(); o = lath(name, [(r, 0), (r, h), (0, h)], at, w, layer, n, base=base, var=.2); u = w.orthogonal().normalized(); v = w.cross(u)
     hexes(name + ".b", [at + w * h + (u * math.cos(t) + v * math.sin(t)) * r * .80 for t in [2 * math.pi * i / bolts for i in range(bolts)]], w, r * .13, r * .10); return o

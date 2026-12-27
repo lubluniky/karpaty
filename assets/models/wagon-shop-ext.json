@@ -1,0 +1,41 @@
+{
+ "id": "wagon-shop-ext",
+ "layers": "train",
+ "tris": {
+  "static": 19776,
+  "mv.handbrake": 426,
+  "mv.wheel_1": 1112,
+  "mv.wheel_2": 1112,
+  "mv.wheel_3": 1112,
+  "mv.wheel_4": 1112
+ },
+ "lights": [],
+ "mv": {
+  "handbrake": {
+   "axis": "y",
+   "from": 0,
+   "to": 9.4
+  },
+  "wheel_1": {
+   "wheel": 0.3
+  },
+  "wheel_2": {
+   "wheel": 0.3
+  },
+  "wheel_3": {
+   "wheel": 0.3
+  },
+  "wheel_4": {
+   "wheel": 0.3
+  }
+ },
+ "scale": [
+  0.009,
+  0.8789,
+  0.0001
+ ],
+ "bytes": {
+  ".glb": 314512,
+  "-lm.ktx2": 627578
+ }
+}
