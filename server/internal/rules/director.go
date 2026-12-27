@@ -107,7 +107,7 @@ func (r *Rules) danger() uint8 {
 		n += d.Roof
 	}
 	for _, p := range r.g.Players {
-		if p.Online && hero(p).Down > 0 {
+		if r.here(p) && hero(p).Down > 0 {
 			n += d.Down
 		}
 	}
@@ -159,7 +159,7 @@ func (r *Rules) siege(dt float32) {
 	}
 	ready := false
 	for _, p := range r.g.Players {
-		if !p.Online {
+		if !r.here(p) {
 			continue
 		}
 		h := hero(p)
@@ -239,7 +239,9 @@ func (r *Rules) siege(dt float32) {
 	}
 	r.s.Spawn = max(d.Stop.Call, step.Every*r.pick(d.Stop.Cadence)/pow)
 	r.s.Calls = max(0, r.s.Calls-1)
-	if i > 0 && r.s.Calls == 0 && r.s.T >= r.stopDef().Quiet {
+	// Nobody is hurried on while the way is closed.
+	shut := r.tree != nil && r.ch.Track.Stops[r.s.Stop].Forced
+	if i > 0 && r.s.Calls == 0 && r.s.T >= r.stopDef().Quiet && !shut {
 		r.vira("long_stop", nil)
 	}
 }

@@ -1,54 +1,74 @@
 #!/bin/bash
 # tools/ci.sh [client|server] — проверить закоммиченное в этой копии на тёплой машине: node_modules и кэш Go там уже есть, едут
-# только изменённые файлы. Сначала процессор машины с видеокартой (хозяин montage, картинки и запечка главнее: у нас nice и 6 ядер
-# на проверку, не больше трёх сразу), нет её — постоянная машина Builder. Запускает это tools/merge.sh, руками обычно не нужно.
+# только изменённые файлы. Сначала процессор машины с видеокартой (хозяин montage, картинки и запечка главнее: у нас nice и 5 ядер
+# на проверку, пять мест, последнее только для клиентских: так разрешил хозяин карты), нет её — постоянная машина Builder. Запускает это tools/merge.sh, руками обычно не нужно.
 # Код 0 — хорошо, 1 — красно, 9 — ни одной машины нет. tools/ci.sh up — поднять машину Builder, одну на всех; down — снять её.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"; G=$(git rev-parse --path-format=absolute --git-common-dir); BOX=$G/warm.box; PART=${1:-}
-T=$(mktemp -d); W=; S=; trap 'rm -rf "$T"; [ -z "$S" ] || rm -rf "$S"; [ -z "$W" ] || git branch -qD "ci/$W" 2>/dev/null || true' EXIT
-slot(){ # $1 имя машины, $2 сколько мест; ждём своё место, место умершего забираем
-  local i n p; for i in $(seq 1200); do for n in $(seq "$2"); do S=$G/ci.slot.$1.$n
-      if mkdir "$S" 2>/dev/null; then echo $$ > "$S/pid"; N=$n; return; fi
-      p=$(cat "$S/pid" 2>/dev/null || true); [ -z "$p" ] || kill -0 "$p" 2>/dev/null || rm -rf "$S"; done
-    [ "$i" != 1 ] || echo "места на $1 заняты, жду"; sleep 0.5; done; S=; return 9; }
-free(){ [ -z "$S" ] || rm -rf "$S"; S=; }
+T=$(mktemp -d); W=; trap 'rm -rf "$T"; free; [ -z "$W" ] || git branch -qD "ci/$W" 2>/dev/null || true' EXIT
+slot(){ # $1 имя машины, $2 места по порядку, $3 now — не ждать. Замок системный, на открытом файле 8: умер хозяин и его ssh — снялся сам
+  local i n q=$G/warm.q/$1.${2// /} me; mkdir -p "$q"; me=$q/$(date +%s).$$; [ -n "${3:-}" ] || : > "$me"
+  for i in $(seq 2400); do
+    if [ -n "${3:-}" ] || first "$q" "$me"; then for n in $2; do exec 8>> "$G/warm.lock.$1.$n"
+      if perl -e 'open F, ">&=8"; exit !flock(F, 6)'; then N=$n; rm -f "$me"; return; fi; done; free; fi
+    [ -z "${3:-}" ] || return 9; [ "$i" != 1 ] || echo "места на $1 заняты, жду: передо мной $(( $(ls "$q" | wc -l) - 1 ))"; sleep 0.5; done; rm -f "$me"; return 9; }
+first(){ # кто пришёл раньше, тот и пробует; номерки умерших выбрасываем
+  local f; for f in "$1"/*; do [ "$f" != "$2" ] || return 0; kill -0 "${f##*.}" 2>/dev/null && return 1; rm -f "$f"; done; return 0; }
+free(){ exec 8>&-; }
 
 card(){ # папка места живёт на машине постоянно, rsync досылает разницу
   local f="$HOME/.config/builder/gpu/$1.conf" r=0 d; local s=(ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=10 -F "$f" "$1")
-  slot "$1" 3 || return 9; d=/root/ci/t$N
+  slot "$1" "$([ "$PART" = client ] && echo 5 4 3 2 1 || echo 1 2 3 4)" || return 9; d=/root/ci/u$N
   git ls-files | grep -vE '(^|/)\.env|\.(pem|key|p12)$|^data/personal|^assets/personal/|^assets/models/src/' > "$T/files" # личное на карту не едет никогда, даже заглушка
-  "${s[@]}" "mkdir -p $d; [ -e $d/package.json ] || cp -r /root/ci/t1/. $d/ 2>/dev/null || cp -r /root/shots/w/forge-2/. $d/ 2>/dev/null || true
-    cd $d; rm -rf node_modules dist out; cat > ../t$N.files; find . -type f | sed 's|^\./||' | sort > ../t$N.have; sort ../t$N.files | comm -13 - ../t$N.have | tr '\n' '\0' | xargs -0r rm -f" < "$T/files" || { free; return 9; }
+  "${s[@]}" "mkdir -p $d; [ -e $d/package.json ] || cp -r /root/ci/u1/. $d/ 2>/dev/null || cp -r /root/ci/t1/. $d/ 2>/dev/null || cp -r /root/shots/w/forge-2/. $d/ 2>/dev/null || true
+    cd $d; rm -rf node_modules dist out; cat > ../u$N.files; find . -type f | sed 's|^\./||' | sort > ../u$N.have; sort ../u$N.files | comm -13 - ../u$N.have | tr '\n' '\0' | xargs -0r rm -f" < "$T/files" || { free; return 9; }
   rsync -rlpc --files-from="$T/files" -e "ssh -o BatchMode=yes -o ConnectTimeout=8 -F '$f'" ./ "$1:$d/" || { free; return 9; }
   "${s[@]}" bash -s <<R || r=$?
-set -e; cd $d; export PATH=/root/shots/go/bin:/root/shots/node/bin:\$PATH GOCACHE=/root/shots/gocache GOMAXPROCS=6
+set -e; cd $d; export PATH=/root/shots/go/bin:/root/shots/node/bin:\$PATH GOCACHE=/root/shots/gocache GOMAXPROCS=5
 K=\$(sha1sum package-lock.json | cut -c1-12); M=/root/shots/nm-\$K
 ( flock 9; [ -f \$M/ok ] || { mkdir -p \$M; cp package.json package-lock.json \$M/; (cd \$M && npm ci --silent --no-audit --no-fund && touch ok); } ) 9> /root/shots/.lock || exit 9
 ln -sfn \$M/node_modules node_modules
-c=\$(( $N * 6 + 180 )); exec timeout 300 nice -n 10 taskset -c \$c-\$((c+5)) node tools/check.mjs $PART
+c=\$(( $N * 5 + 180 )); exec timeout 300 nice -n 10 taskset -c \$c-\$((c+4)) node tools/check.mjs $PART
 R
   free; [ $r -le 1 ] || return 9; return $r; }
 
-box(){ # машина Builder, одна команда за раз: история лежит в r.git, едут новые коммиты
-  local h r=0 c; slot "$1" 1 || return 9; h=$(cat "$G/warm.have.$1"); W=$(git rev-parse --short=12 HEAD)-$$; c=$(git rev-parse HEAD); git branch -f "ci/$W" HEAD
-  git -C "$T" init -q
+box(){ # машина Builder, одна команда за раз: история лежит в r.git, едет снимок без моделей и звука, проверке они не нужны. $2: now — места не ждём
+  local h r=0 c k=.light; slot "$1" 1 ${2:-} || return 9; h=$(cat "$G/warm.have.$1$k" 2>/dev/null || cat "$G/warm.have.$1"); W=$(git rev-parse --short=12 HEAD)-$$
+  # следующий снимок поверх прошлого: едет только разница
+  export GIT_INDEX_FILE=$T/index; git read-tree HEAD; git ls-files -z assets | grep -zv '^assets/world/' | git update-index -z --force-remove --stdin; c=$(git write-tree); unset GIT_INDEX_FILE
+  c=$(git commit-tree "$c" -p "$h" -m light) || { free; return 9; }
+  git branch -f "ci/$W" "$c"; git -C "$T" init -q
   if git bundle create -q "$T/$W.bundle" "ci/$W" "^$h" 2>/dev/null; then (cd "$T"; builder push "$1" > /dev/null 2>&1) || { free; return 9; }; rm -f "$T/$W.bundle"; fi
   builder exec --timeout 6m "$1" -- "set -e; cd /work; export PATH=/usr/local/go/bin:\$PATH GOMAXPROCS=4
 [ ! -s $W.bundle ] || flock r.lock git --git-dir=r.git fetch -q $W.bundle refs/heads/ci/$W:refs/have/$W || exit 7; rm -f $W.bundle; git --git-dir=r.git cat-file -e '$c^{commit}' || exit 7
 mkdir -p w nm; trap 'rm -rf /work/w/$W' EXIT; mkdir w/$W; git --git-dir=r.git archive $c | tar x -C w/$W; cd w/$W
 N=/work/nm/\$(sha256sum package-lock.json | cut -c1-16)
 ( flock 9; [ -e \$N/ok ] || { mkdir -p \$N; cp package.json package-lock.json \$N/; (cd \$N; npm ci --silent --no-audit --no-fund); touch \$N/ok; } ) 9> /work/nm.lock || exit 7
-ln -s \$N/node_modules node_modules; node tools/check.mjs $PART" || r=$?
-  free; [ $r -le 1 ] || return 9; return $r; }
+ln -s \$N/node_modules node_modules; node tools/check.mjs $PART" 2>&1 | grep -v '^builder:' || r=${PIPESTATUS[0]}
+  [ $r -gt 1 ] || echo "$c" > "$G/warm.have.$1$k"; free; [ $r -le 1 ] || return 9; return $r; }
 
 case "$PART" in
 up) id=$(builder up --as forge-ci --cpu "${CPU:-8}" --mem "${MEM:-10}" --disk 14 --hold 4h --boat never --wait 25m --no-tree | tail -1)
   git -C "$T" init -q; h=$(git rev-parse main); git bundle create -q "$T/all.bundle" main; (cd "$T"; builder push "$id")
   builder exec "$id" -- 'git init -q --bare r.git; git --git-dir=r.git fetch -q $PWD/all.bundle +main:refs/have/main && rm all.bundle'
   echo "$h" > "$G/warm.have.$id"; echo "$id" > "$BOX"; echo "машина $id готова"; exit;;
-down) id=$(cat "$BOX"); rm -f "$BOX" "$G/warm.have.$id"; builder rm "$id"; exit;;
+down) id=$(cat "$BOX"); rm -f "$BOX" "$G/warm.have.$id" "$G/warm.have.$id.light"; builder rm "$id"; exit;;
 esac
 r=9; id=; [ "${CI:-}" = box ] || id=$(cat ~/ensemble-work/karpaty.shots/gpu.id 2>/dev/null || true) # CI=box — сразу на машину Builder
-[ -z "$id" ] || [ ! -f "$HOME/.config/builder/gpu/$id.conf" ] || { r=0; card "$id" || r=$?; }
-[ $r != 9 ] || [ ! -s "$BOX" ] || { r=0; box "$(cat "$BOX")" || r=$?; }
+[ -n "$id" ] && [ -f "$HOME/.config/builder/gpu/$id.conf" ] || id=; b=$(cat "$BOX" 2>/dev/null || true)
+here(){ # сервер на этом маке, 20 с и 4 ядра, по одному, если мак свободен: в тестах настоящие часы, на забитой машине они врут
+  command -v go > /dev/null && mac-load 2> /dev/null | grep -q '^ok' && slot here 1 now || return 9
+  local r=0; GOMAXPROCS=4 GOFLAGS=-p=2 node tools/check.mjs server || r=$?; free; return $r; }
+half(){ # серверная половина: этот мак, машина Builder; 9 — остаётся карта
+  local r=0; here || r=$?; [ $r = 9 ] && [ -n "$b" ] || return $r; r=0; PART=server box "$b" || r=$?; return $r; }
+if [ "$PART" != client ] && [ "${CI:-}" != box ]; then # половины идут одновременно
+  mkdir "$T/b"; ( trap 'git branch -qD "ci/$W" 2>/dev/null || true' EXIT; T=$T/b; r=0; half || r=$?; echo $r > "$T/code" ) & p=$!
+  c=0; [ "$PART" = server ] || [ -z "$id" ] || { PART=client card "$id" || c=$?; }
+  wait $p || true; s=$(cat "$T/b/code" 2>/dev/null || echo 9)
+  [ $c != 1 ] && [ $s != 1 ] || exit 1
+  [ $s = 9 ] || { [ "$PART" != server ] && { [ $c = 9 ] || [ -z "$id" ]; } || exit 0; PART=client; }
+  [ $s != 9 ] || [ "$PART" = server ] || [ $c = 9 ] || [ -z "$id" ] || PART=server
+fi
+[ -z "$id" ] || { r=0; card "$id" || r=$?; [ $r != 9 ] || { echo "карта не ответила, ещё раз"; r=0; card "$id" || r=$?; }; }
+[ $r != 9 ] || [ -z "$b" ] || { r=0; box "$b" || r=$?; }
 exit $r

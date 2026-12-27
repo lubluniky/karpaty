@@ -102,6 +102,8 @@ vec2 cone(vec3 o, vec3 v, vec3 d, float c, float end){
   if (end > b + .001 && within(o, v, d, c, (b + end) * .5)) return vec2(b, end);
   return vec2(0.);
 }
+/* под горой туман светит своим */
+vec3 dimAt(vec3 p, vec3 dim){ return uCave.x > 0. ? mix(dim, uCaveHaze * 1.5, smoothstep(0., 9., caveAt(p))) : dim; }
 float outsideT(float t, int n, vec3 o0, vec3 v0, vec3 o1, vec3 v1, vec3 o2, vec3 v2){
   float o = 1.;
   if (n > 0) { vec3 q = abs(o0 + v0 * t); o *= smoothstep(.99, 1.04, max(q.x, max(q.y, q.z))); }
@@ -131,7 +133,7 @@ void main(){
     if (outP < .001) continue;
     vec3 p = eye + v * t; vec2 d = mistAt(p); if (d.x < .001) continue;
     float a = 1. - exp(-d.x * uRains.w * uAir.x * dt * outP * seen * smoothstep(62., 45., t));
-    S += T * a * dim * (1. + .9 * d.y); T *= 1. - a;
+    S += T * a * dimAt(p, dim) * (1. + .9 * d.y); T *= 1. - a;
   }
   /* дым и пар: восемь проб на струю */
   for (int i = 0; i < 3; i++) if (uPuffPos[i].w > .01) {
@@ -154,7 +156,7 @@ void main(){
       float al = 1. - exp(-d * dt * 2.4 * outP); if (al < .002) continue;
       /* бок к луне светлее, низ и нутро темнее */
       float lit = .62 + .3 * clamp(dot(off, uMoon.xyz), -1., 1.) + .3 * n;
-      vec3 l = (dim * 3.2 * lit + uMoonColor * uMoon.w * .045 * lit * lit + beamAt(wp) * .012) * uPuffShape[i].z;
+      vec3 l = (dimAt(wp, dim) * 3.2 * lit + uMoonColor * uMoon.w * .045 * lit * lit * (1. - step(.001, caveAt(wp))) + beamAt(wp) * .012) * uPuffShape[i].z;
       for (int m = 0; m < 3; m++) if (uBeamPos[m].w > 0.) { vec3 h = wp - uBeamPos[m].xyz; l += uBeamColor[m].rgb * uPuffShape[i].z * .0018 / (1. + dot(h, h)); }
       S += T * al * l; T *= 1. - al;
     }
@@ -175,6 +177,7 @@ void main(){
         if (outP < .001) continue;
         vec3 p = o + v * t, wp = eye + v * t; float r = length(p), g = dot(p, D) / max(r, .01), fall = sat(1. - r / R);
         float shade = 1., dens = .16 + 2.1 * pow(smoothstep(.26, .76, ragged(wp * 1.9)), 1.4) * (.45 + uRains.w * .75);
+        if (uCave.x > 0. && caveAt(wp) > 0.) dens *= uCave.w;
         if (i == 0 && uShaded > .5 && r > .5) { vec4 sq = shO + shV * t; vec3 su = sq.xyz / sq.w; su.z -= .0008; if (sq.w > 0. && su.z < 1.) shade = texture(tShade, su); }
         float sc = smoothstep(c, 1., g);
         float wide = big ? smoothstep(ca, 1., g) : 0.;

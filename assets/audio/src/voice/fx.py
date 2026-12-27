@@ -23,6 +23,9 @@ def speaker(x, r):
     return room(unit(x), 'pass', .55, tail=1.6)
 
 
+ROOM = tuple('scene.ch5.' + q for q in ('offer', 'tea', 'check'))
+
+
 def breathless(x):
     """Чужая Віра не дышит: всё, что между словами тише речи на 24 дБ, гаснет до полной тишины. И стоит на полшага ближе, чем можно."""
     n = S(.01)
@@ -40,8 +43,12 @@ def one(f):
     x = x if x.ndim == 1 else x.mean(1)
     x = trim(signal.resample_poly(x, SR, s), -46, .06)
     r = rng(k)
-    if w == 'vira':
-        y, L = radio(x, r, .5), -19
+    if w == 'vira' and k.startswith(ROOM):  # она в комнате: ни рации, ни плёнки, только стены рядом
+        y, L = room(hp(x, 60), 'box', .16, tail=.15), -23 if '.tea.' in k else -20
+    elif k == 'scene.ch5.phone.1':  # она сняла трубку, слышно в кабине: узко и с лёгким шорохом рации
+        y, L = radio(tape(hp(lp(x, 2900, 4), 420, 3), 1.5, 4000), r, .3), -19
+    elif w == 'vira':
+        y, L = radio(x, r, .25 if '.ch5.' in k else .5), -19
     elif w in ('voice', 'controller'):  # ничего поверх: страшно от того, что чисто
         y, L = hp(breathless(x) if w == 'voice' else x, 60), -20 if w == 'voice' else -22
     elif w == 'speaker':

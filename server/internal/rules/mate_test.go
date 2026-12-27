@@ -50,7 +50,11 @@ func TestMateComesAndGoes(t *testing.T) {
 		t.Fatal("somebody else still moves the hero")
 	}
 	g.Quit(b)
-	tick(t, g, 7)
+	tick(t, g, r.d.Mate.Back-5)
+	if helperOf(g) != nil {
+		t.Fatal("took the hero of somebody who was just cut off")
+	}
+	tick(t, g, 12)
 	if helperOf(g) != b {
 		t.Fatal("did not come back")
 	}

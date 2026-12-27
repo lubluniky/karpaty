@@ -1,9 +1,9 @@
 /** Загрузка моделей и текстур. Файл грузится один раз, второй запрос получает тот же. */
 import { DoubleSide, Group, MeshStandardMaterial, NoColorSpace, RepeatWrapping, Vector2, type AnimationClip, type CompressedArrayTexture, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Batch } from './batch.ts';
+import { ktx2 } from '../engine/textures.ts';
 import { surfaceMaterial, surfaceSet, type SurfaceSet } from './surface.ts';
 
 export interface Model { root: Group; clips: AnimationClip[]; info: ModelInfo; batch: Batch | null }
@@ -17,13 +17,13 @@ export interface Cut { map: string; color?: number; rough?: number }
  */
 export interface Move { axis?: 'x' | 'y' | 'z'; from?: number; to?: number; slide?: [number, number, number]; wheel?: number; crank?: [r: number, phase: number]; rod?: [r: number, len: number, phase: number]; piston?: [r: number, len: number, phase: number]; swing?: [r: number, len: number, phase: number, arm: number] }
 
-let gltf: GLTFLoader | null = null, ktx: KTX2Loader | null = null, base = './assets/', anisotropy = 4;
+let gltf: GLTFLoader | null = null, ktx: ReturnType<typeof ktx2> | null = null, base = './assets/', anisotropy = 4;
 const models = new Map<string, Promise<Model | null>>(), sets = new Map<string, Promise<SurfaceSet>>(), maps = new Map<string, Promise<Texture>>();
 
 export function initAssets(r: WebGLRenderer, at: string): void {
   if (ktx) return;
   base = at; anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy());
-  ktx = new KTX2Loader().setWorkerLimit(3).detectSupport(r); gltf = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
+  ktx = ktx2(r); gltf = new GLTFLoader().setKTX2Loader(ktx as never).setMeshoptDecoder(MeshoptDecoder);
 }
 const once = <T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Promise<T> => { let p = m.get(k); if (!p) m.set(k, p = f()); return p; };
 const need = <T>(x: T | null): T => { if (!x) throw new Error('art: сначала initArt'); return x; };

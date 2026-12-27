@@ -641,3 +641,119 @@ func TestWrongBrake(t *testing.T) {
 		t.Error("told with the hand brake off")
 	}
 }
+
+// "Do not open" is not said while the work leads them through the doors.
+func TestKnockOnTheWay(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	said := func() bool {
+		if len(c.r.mons) == 0 {
+			return false
+		}
+		delete(c.r.s.Air.Said, "knock")
+		c.r.count.roof, c.r.count.attackers = 0, 0
+		m := mon(c.r.mons[0])
+		mode, at := m.Mode, m.T
+		m.Mode, m.T = modeHang, 2
+		// The rest of what holds her tongue is not looked at here: only whether she is asked.
+		c.r.s.Air.Queue = nil
+		for _, p := range c.g.Players {
+			hero(p).calm = 99
+		}
+		c.r.notice(0, false)
+		m.Mode, m.T = mode, at
+		_, ok := c.r.s.Air.Said["knock"]
+		for _, k := range c.r.s.Air.Queue {
+			ok = ok || k.Name == "knock"
+		}
+		return ok
+	}
+	way, other := 0, 0
+	for !c.r.questDone("go_on") && c.g.Now < 1500 {
+		c.tick(t, nil)
+		if c.g.Tick%20 != 0 {
+			continue
+		}
+		q, _ := c.r.current()
+		on, heard := c.r.onWay() || q != nil && q.ID == "depart", said()
+		if on && heard {
+			t.Fatalf("%.1f: do not open, and the way is through the door", c.g.Now)
+		}
+		if on && len(c.r.mons) > 0 {
+			way++
+		} else if heard {
+			other++
+		}
+	}
+	if way == 0 || other == 0 {
+		t.Errorf("looked %d times on the way, heard %d times elsewhere", way, other)
+	}
+}
+
+// The tree is sawn where it is seen, and nobody is told to go on while it lies there.
+func TestTreeIsWhereItIsSeen(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	x, seen := c.r.tree, false
+	c.g.NearObjects(x.WX, x.WZ, 1, func(_ int, o *game.Object) bool {
+		seen = seen || c.g.Map.ObjectTypes[o.Type] == "fallen"
+		return true
+	})
+	if !seen {
+		t.Errorf("no trunk within a metre of %.1f, %.1f", x.WX, x.WZ)
+	}
+	for c.r.s.Phase != proto.PhaseStop || c.r.s.Stop != 1 {
+		if c.tick(t, nil); c.g.Now > 1500 {
+			t.Fatal("never came to the tree")
+		}
+	}
+	hurried := func(shut bool) bool {
+		n := 0
+		for i := 0; i < 20*240 && (c.r.tree != nil) == shut; i++ {
+			for _, p := range c.g.Players {
+				hero(p).HP, hero(p).calm = 1e6, 99
+			}
+			for len(c.r.mons) > 0 { // in a fight she says nothing of the kind
+				c.r.vanish(c.r.mons[0])
+			}
+			c.r.s.Saw = 0
+			delete(c.r.s.Air.Said, "long_stop")
+			if c.tick(t, func(int, *bot) {}); c.r.s.Air.Said["long_stop"] != 0 {
+				n++
+			}
+		}
+		return n > 0
+	}
+	if hurried(true) {
+		t.Error("told to go on, and the tree lies on the rails")
+	}
+	c.r.tree = nil
+	if !hurried(false) {
+		t.Error("not hurried with the way open: the check looks at nothing")
+	}
+}
+
+// What one has to take lies on top of things, not inside them: the seats and the bench of the
+// models assets/models/src/wagon, car.py and shop.py.
+func TestLootIsOnTop(t *testing.T) {
+	_, r := newGame(t, 1)
+	seen := 0
+	for _, l := range r.ch.Loot {
+		c := &r.d.train.Frames[l.Frame-1]
+		for _, f := range c.Fittings {
+			dx, dz := abs32(l.At[0]-f.At[0]), abs32(l.At[2]-f.At[2])
+			y := l.At[1] - c.Floor
+			switch {
+			case f.ID == "bench" && dx < 0.45 && dz < 0.5:
+				if seen++; dz < 0.15 || y < 0.46 || y > 0.6 {
+					t.Errorf("%s: %.2f m from the back of the bench, %.2f m above the floor", l.Item, dz, y)
+				}
+			case f.ID == "workbench" && dx < 0.5 && dz < 0.95:
+				if seen++; y < 0.84 || y > 1.1 {
+					t.Errorf("%s: %.2f m above the floor, the bench is 0.84", l.Item, y)
+				}
+			}
+		}
+	}
+	if seen < 4 {
+		t.Errorf("only %d things on something", seen)
+	}
+}
