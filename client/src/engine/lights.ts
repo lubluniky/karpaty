@@ -10,7 +10,7 @@ const FADE = 0.35;
 export interface Lit { l: Light; pos: Vector3; dir: Vector3; /** заметность в этом кадре. Поле, а не ответ функции: иначе V8 кладёт в кучу по числу на лампу */ s: number }
 export interface Slot {
   src: Lit | null; /** 0–1 */ fade: number; /** уже с мерцанием, группой и плавностью */ power: number;
-  pos: Vector3; dir: Vector3; color: number; range: number; base: number; flicker: number; angle: number; soft: number; baked: boolean; cookie: Texture | null; phase: number;
+  pos: Vector3; dir: Vector3; color: number; range: number; base: number; flicker: number; angle: number; soft: number; baked: boolean; cookie: Texture | null; sun: boolean; phase: number;
 }
 
 const wave = (t: number, p: number) => 0.5 * Math.sin(t * 11.3 + p) + 0.3 * Math.sin(t * 6.7 + p * 1.7) + 0.2 * Math.sin(t * 23.9 + p * 2.3);
@@ -29,7 +29,7 @@ export class Picker {
 
   constructor(count: number, kind: Light['kind'], score: (a: Lit, at: Vector3) => void) {
     this.kind = kind; this.score = score; this.top = Array.from({ length: count }, () => null); this.marks = new Float64Array(count);
-    this.slots = Array.from({ length: count }, (_, i) => ({ src: null, fade: 0, power: 0, pos: new Vector3(0, -999, 0), dir: new Vector3(0, 0, 1), color: 0xffffff, range: 1, base: 0, flicker: 0, angle: 0.4, soft: 0.4, baked: false, cookie: null, phase: i * 2.1 }));
+    this.slots = Array.from({ length: count }, (_, i) => ({ src: null, fade: 0, power: 0, pos: new Vector3(0, -999, 0), dir: new Vector3(0, 0, 1), color: 0xffffff, range: 1, base: 0, flicker: 0, angle: 0.4, soft: 0.4, baked: false, cookie: null, sun: false, phase: i * 2.1 }));
   }
 
   /** Лучший в прошлом update. */
@@ -69,7 +69,7 @@ export class Picker {
       if (s.src) {
         const l = s.src.l;
         s.pos.copy(s.src.pos); s.dir.copy(s.src.dir); s.color = l.color; s.range = l.range; s.base = l.intensity * (l.glow ? l.glow.level : 1);
-        s.flicker = l.flicker ?? 0; s.angle = l.angle ?? 0.4; s.soft = l.soft ?? 0.5; s.baked = l.baked ?? false; s.cookie = l.cookie ?? null;
+        s.flicker = l.flicker ?? 0; s.angle = l.angle ?? 0.4; s.soft = l.soft ?? 0.5; s.baked = l.baked ?? false; s.cookie = l.cookie ?? null; s.sun = l.sun ?? false;
       }
       s.power = s.base * s.fade * s.fade * (3 - 2 * s.fade) * (1 + s.flicker * 0.3 * wave(time, s.phase));
     }

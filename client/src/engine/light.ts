@@ -40,7 +40,7 @@ export class Lighting {
   private readonly groups = new Map<string, Group>(); private readonly groupList: Group[] = [];
   private readonly shiny = new Map<MeshStandardMaterial, number>();
   private outside: Texture | null = null; private env: Texture | null = null; private envDip = 1;
-  private readonly cookie = flashlight();
+  private readonly cookie = flashlight(); private readonly plain = white();
   private readonly renderer: WebGLRenderer; private readonly scene: Scene;
   private readonly m = new Matrix4(); private readonly v = new Vector3(); private readonly s = new Vector3();
   /** Одно и то же число ламп в сцене навсегда: иначе three пересобирает шейдеры. */
@@ -102,7 +102,10 @@ export class Lighting {
     const lit = kp.slots[0]!.power > 0.01, sh = this.key.shadow;
     // Фонарь выключен — тень не рисуем вовсе.
     sh.autoUpdate = lit; if (sh.map === null) sh.needsUpdate = true;
-    this.key.map = kp.slots[0]!.cookie ?? this.cookie;
+    // Солнце светит издалека: ближняя граница тени у самой цели, иначе не хватит точности.
+    const sun = kp.slots[0]!.sun; shared.uSunny.value = sun && lit ? 1 : 0;
+    if (sun !== (sh.camera.near > 1)) { sh.camera.near = sun ? 68 : 0.12; sh.bias = sun ? -0.0003 : -0.0015; sh.camera.updateProjectionMatrix(); }
+    this.key.map = kp.slots[0]!.cookie ?? (sun ? this.plain : this.cookie);
     for (let i = 0; i < 3; i++) {
       const s = this.lampPick.slots[i]!, l = lamps[i]!;
       l.intensity = s.power; l.position.copy(s.pos); l.distance = Math.max(0.1, s.range); l.color.setHex(s.color); l.decay = s.baked ? -POINT_DECAY : POINT_DECAY; l.updateMatrixWorld();
@@ -173,9 +176,10 @@ export class Lighting {
   }
   /** Контекст вернулся: снятые отражения пропали вместе с ним. */
   regain(): void { for (const s of this.shiny.keys()) s.envMap = null; this.env = null; if (this.outside) { this.outside = this.night(); this.env = this.outside; for (const s of this.shiny.keys()) { s.envMap = this.env; } } }
-  dispose(): void { this.key.shadow.dispose(); this.outside?.dispose(); this.cookie.dispose(); }
+  dispose(): void { this.key.shadow.dispose(); this.outside?.dispose(); this.cookie.dispose(); this.plain.dispose(); }
 }
 
+function white(): DataTexture { const t = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; }
 /** Пятно старого фонаря: яркая середина, тёмное кольцо, светлый ободок, пыль на стекле. */
 function flashlight(n = 128): DataTexture {
   const d = new Uint8Array(n * n * 4), ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

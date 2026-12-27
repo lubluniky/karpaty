@@ -41,6 +41,9 @@ export class Beings {
   private static suit(e: NetEntity, fig: number): string { return `${Beings.jacket(e)}-${fig ? 'f' : 'm'}`; }
   static jacket(e: NetEntity): 'mustard' | 'navy' { return e.type === 1 ? 'navy' : 'mustard'; }
 
+  private sun: NetEntity | null = null;
+  /** Рассвет 0–100, −1 — его в главе нет. */
+  get dawn(): number { return this.sun && this.map.get(this.sun.id)?.e === this.sun ? this.sun.state : -1; }
   /** Есть ли на свете существо с таким именем типа. */
   has(name: string): boolean { for (let i = 0; i < this.list.length; i++) if (this.list[i]!.name === name) return true; return false; }
 
@@ -53,7 +56,8 @@ export class Beings {
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
       if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? e.z < -0.5 ? 1 : 0 : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff7a2c; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
-    } else { v.prop = this.art.createProp(e.typeName, e.value); v.root = v.prop.root; }
+    } else if (e.typeName === 'dawn') this.sun = e; // не вещь, а число для неба
+    else { v.prop = this.art.createProp(e.typeName, e.value); v.root = v.prop.root; }
     if (v.root) { v.root.rotation.order = 'YXZ'; v.root.visible = true; v.root.scale.setScalar(1); }
     this.map.set(e.id, v); this.list.push(v);
   }

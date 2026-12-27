@@ -9,7 +9,7 @@ import { CARS, car, placeCar, toWorld, type Pose, type V3 } from './train.ts';
 
 const TYPES = ['', ...Object.keys(MONSTERS), ...Object.keys(BUILDS), ...Object.keys(PROPS)], ITEM = ['', ...Object.keys(ITEMS)], RECIPE = ['', ...Object.keys(RECIPES)];
 interface Mind { mode: 'watch' | 'run' | 'hang' | 'climb' | 'in' | 'back' | 'dead'; t: number; cd: number; side: number; win: NetEntity | null }
-export interface FakeOptions { passengers?: number; mate?: boolean; hero?: number; calm?: boolean; /** старт: вагон, кабина, место машиниста (вид кадра K1) или лес */ spot?: 'wagon' | 'cab' | 'driver' | 'forest'; /** скорость поезда на старте */ speed?: number; s?: number; night?: boolean; /** в мире дождь, иначе туман */ rain?: boolean }
+export interface FakeOptions { passengers?: number; mate?: boolean; hero?: number; calm?: boolean; /** старт: вагон, кабина, место машиниста (вид кадра K1) или лес */ spot?: 'wagon' | 'cab' | 'driver' | 'forest'; /** скорость поезда на старте */ speed?: number; s?: number; night?: boolean; /** в мире дождь, иначе туман */ rain?: boolean; /** глава и рассвет 0–100 для снимков */ chapter?: number; dawn?: number }
 export interface FakeNet extends Net { bind(w: World): void; readonly fake: true; readonly boiler: { fire: number; steam: number } }
 
 export function createFakeNet(o: FakeOptions = {}): FakeNet {
@@ -17,7 +17,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
   const subs: Record<string, ((...a: never[]) => void)[]> = {}, fire = (k: string, ...a: unknown[]) => { for (const f of subs[k] ?? []) (f as (...x: unknown[]) => void)(...a); };
   const self = newSelf(), wd = newWorld(), pose = (): Pose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
   const state: ReplicatedState = {
-    link: 'connecting', reason: '', led: false, me: 0, chapter: 1, entities: new Map(), objects: new Map(), world: wd, self, quests: [], mates: [], types: TYPES, items: ITEM, recipes: RECIPE, ping: 12,
+    link: 'connecting', reason: '', led: false, me: 0, chapter: o.chapter ?? 1, entities: new Map(), objects: new Map(), world: wd, self, quests: [], mates: [], types: TYPES, items: ITEM, recipes: RECIPE, ping: 12,
     train: { s: o.s ?? 120, v: o.speed ?? 0, fire: 38, water: 80, pressure: 40, throttle: o.speed ? 100 : 0, brake: 0, flags: 2 }, frames: Array.from({ length: CARS + 1 }, pose),
   };
   let world: World | null = null, next = 1, last = 0, me: NetEntity | null = null, mate: NetEntity | null = null, box: NetEntity | null = null, ready = false, wood = 0, mateObj = -1, busy = 0, mateDown = 0, reviving = 0, calmHp = 0, spawnIn = 2;
@@ -141,7 +141,8 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
       for (const w of c.windows ?? []) spawn(Kind.build, 'window', f, w.x, w.y, w.z, BUILDS.window!.hp ?? 30).yaw = w.x > 0 ? Math.PI / 2 : -Math.PI / 2; for (const d of c.doors ?? []) { const e = spawn(Kind.build, 'door', f, d.x, c.floor, d.z, 120); e.state = 2; e.yaw = d.yaw; }
     }
     state.mates = [{ id: me.id, name: 'Я', hero: type, fig: type, online: true }]; if (mate) state.mates.push({ id: mate.id, name: 'Друг', hero: 1 - type, fig: 1 - type, online: true });
-    Object.assign(wd, { chapter: 1, phase: o.speed ? Phase.ride : Phase.stop, stop: 0, t: 20, next: 600, weather: o.rain ? Weather.rain : Weather.fog, danger: 0, power: 100, flags: 0, paused: false }); state.quests = [{ id: 'ch1.wood', step: 0, n: 0, need: 12, done: false }];
+    if (o.dawn !== undefined) spawn(Kind.prop, 'dawn', 2, 0, 1.05, 0).state = o.dawn;
+    Object.assign(wd, { chapter: o.chapter ?? 1, phase: o.speed ? Phase.ride : Phase.stop, stop: 0, t: 20, next: 600, weather: o.rain ? Weather.rain : Weather.fog, danger: 0, power: 100, flags: 0, paused: false }); state.quests = [{ id: 'ch1.wood', step: 0, n: 0, need: 12, done: false }];
     state.link = 'open'; for (const k of ['link', 'chapter', 'mates', 'world', 'quests', 'self']) fire(k); fire('place', F, x, y, z, yaw);
   };
   return {

@@ -1,6 +1,6 @@
 /**
  * Вход в игру. Параметры адреса для проверки:
- *   ?fake=1 — сервер понарошку; &spot=wagon|cab|driver|forest, &speed=м/с, &calm=1, &n=безбилетников, &rain=1 — дождь
+ *   ?fake=1 — сервер понарошку; &spot=wagon|cab|driver|forest, &speed=м/с, &calm=1, &n=безбилетников, &rain=1 — дождь, &ch=5 — глава, &dawn=0…100
  *   ?bench=1 — замер на живом устройстве (docs/qa/bench.md)
  *   ?auto=1 — без стартового экрана; ?hero=0|1; ?name=; ?bot=1 — играет сам; ?plain=1 — мир-заглушка; ?q=low|mid|high
  */
@@ -12,7 +12,7 @@ const bench = import.meta.glob<{ startBench(b: typeof boot): void }>('./bench/in
 if (bench && q.has('bench')) void bench().then((b) => b.startBench(boot));
 else boot(document.getElementById('view') as HTMLCanvasElement, document.getElementById('ui')!, {
   auto: q.has('auto'), hero, name: q.get('name') ?? undefined, bot: q.has('bot'), plain: q.has('plain'),
-  fake: q.has('fake') ? { spot: (q.get('spot') as 'wagon' | null) ?? 'wagon', speed: num('speed'), s: num('s'), calm: q.has('calm'), passengers: num('n'), rain: q.has('rain') && q.get('rain') !== '0' } : undefined,
+  fake: q.has('fake') ? { spot: (q.get('spot') as 'wagon' | null) ?? 'wagon', speed: num('speed'), s: num('s'), calm: q.has('calm'), passengers: num('n'), chapter: num('ch'), dawn: num('dawn'), rain: q.has('rain') && q.get('rain') !== '0' } : undefined,
 }).then((app) => {
   (globalThis as unknown as { karpaty: unknown }).karpaty = app;
   // Готов, когда герой на месте и прошло несколько кадров.

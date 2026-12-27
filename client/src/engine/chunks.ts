@@ -2,7 +2,7 @@
  * Правки шейдеров three, общие для всех материалов: туман с лучами, помещения, запечённый свет, руки.
  * Подключается раньше, чем соберётся первый материал: его тянет engine/index.ts.
  */
-import { Color, Matrix4, ShaderChunk, ShaderLib, UniformsLib, Vector2, Vector4, type IUniform } from 'three';
+import { Color, Matrix4, ShaderChunk, ShaderLib, UniformsLib, Vector2, Vector3, Vector4, type IUniform } from 'three';
 import { BEAMS, shared } from './shared.ts';
 
 /** three копирует униформы каждому материалу. Эти значения при копировании отдают сами себя, и одна запись видна всем. */
@@ -16,6 +16,9 @@ export const nowhere = (m: Matrix4) => m.set(0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 9,
 export const fogU = {
   uFogA: { value: one(new Color()) },
   uFogB: { value: one(new Color()) },
+  /** дымка вокруг солнца: цвет и направление, ночью чёрный. Пишет небо */
+  uFogSun: { value: one(new Color(0)) },
+  uFogSunDir: { value: one(new Vector3(0, 0, 1)) },
   /** высота земли, 1/высота слоя, плотность у земли, плотность везде */
   uFogShape: { value: one(new Vector4(0, 0.2, 0.02, 0.004)) },
   uBeamGlow: { value: one(new Vector4(0.02, 0, 0, 0)) },
@@ -63,6 +66,7 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
 #ifdef USE_FOG
   uniform vec3 uFogA;
   uniform vec3 uFogB;
+  uniform vec3 uFogSun, uFogSunDir;
   uniform vec4 uFogShape;
   uniform vec4 uBeamGlow;
   uniform mat4 uFogRoom;
@@ -72,7 +76,7 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
   varying vec3 vFogWorld;
 
   // Цвет дали по направлению взгляда. Небо у горизонта зовёт её же, поэтому шва нет.
-  vec3 karpatyHaze( vec3 dir ) { return mix( uFogA, uFogB, smoothstep( 0.0, 0.35, dir.y ) ); }
+  vec3 karpatyHaze( vec3 dir ) { float s = max( dot( dir, uFogSunDir ), 0.0 ); s *= s; return mix( uFogA, uFogB, smoothstep( 0.0, 0.35, dir.y ) ) + uFogSun * ( s * s * ( .3 + .7 * s * s ) ); }
 
   // Сколько метров до выхода из помещения, в котором камера; 0 — мы на улице.
   float karpatyExit( vec3 dir ) {

@@ -19,6 +19,7 @@ import { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
 import { clamp } from './math.ts';
 import { Breath } from './steam.ts';
+import { Dawn } from './dawn.ts';
 import { car } from './train.ts';
 import { Rolling } from './trainview.ts';
 
@@ -34,13 +35,13 @@ export class Game implements System {
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
-  private sky = -1; private readonly breath: Breath; private hatch = 0; private told = false; private settle = 0;
+  private sky = -1; private readonly breath: Breath; readonly dawn: Dawn; private hatch = 0; private told = false; private settle = 0;
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
-    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.beings = new Beings(engine, net, art, this.roll); this.reach = new Reach(net, ui, this.beings); this.hands = new Hands(engine, art);
+    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.dawn = new Dawn(engine, this.roll); this.beings = new Beings(engine, net, art, this.roll); this.reach = new Reach(net, ui, this.beings); this.hands = new Hands(engine, art);
     this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.soft = 0.7;
     this.hint = new Lamp(engine); this.hint.color = 0xffd9a0; this.hint.range = 0.75;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffe9cb, angle: 0.4, soft: 0.7, range: 95, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
@@ -63,7 +64,7 @@ export class Game implements System {
   }
   /** Новый мир уже в сцене; состояния предметов накладываем заново. */
   setWorld(w: World | null): void {
-    this.breath.into((w as Skies | null)?.air ?? null); this.sky = -1;
+    this.breath.into((w as Skies | null)?.air ?? null); this.dawn.world(w, (w as Skies | null)?.air ?? null); this.sky = -1;
     this.world = w; this.feedback.world = w; if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
   settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = s.leftHanded; }
 
@@ -89,6 +90,7 @@ export class Game implements System {
     const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); g.goal = lit ? 0.55 : 0; g.update(dt, 9);
     // Дверца топки приоткрывается, когда к ней тянутся с дровами.
     const door = this.reach.deed === 'stoke' ? 1 : 0; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }
+    this.dawn.update(dt, this.beings.dawn, h);
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way / (h.speed > 4.2 ? 1.6 : 1.25)); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
@@ -113,5 +115,5 @@ export class Game implements System {
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
     const show = edge ? far > 4 : far > 9 || (m.e.state & 2) !== 0; return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
   }
-  dispose(): void { for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
+  dispose(): void { for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); this.dawn.dispose(); }
 }

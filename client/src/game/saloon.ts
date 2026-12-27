@@ -32,6 +32,9 @@ export class Saloon {
   }
   private put(kind: string, at: readonly number[], yaw: number): void { const v = this.art.createProp(kind); v.root.position.set(at[0]!, at[1]!, at[2]!); v.root.rotation.y = yaw; this.group.add(v.root); this.engine.reflects(v.root); this.things.push(v); }
 
+  /** За окном светает, 0–1: лампа больше не слепит, улица видна, отражение в стекле бледнеет. */
+  daylight(k: number): void { this.glass.veil = 0.8 * (1 - k); this.glass.mirrored = 3 - 2.2 * k; this.glass.steam = 0.24 - 0.18 * k; this.glass.dirt = 0.35 - 0.2 * k; }
+
   /** Лампа номер no горит на k, 0–1. */
   lamp(no: number, k: number): void { if (no < 2) this.power[no] = k; }
 
