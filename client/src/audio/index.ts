@@ -125,6 +125,7 @@ class Loop {
     if (this.p && this.at) aim(this.p, this.at.x, this.at.y, this.at.z);
   }
   end(): void { this.to = 0; this.dead = true; }
+  get level(): number { return this.set; }
   get on(): boolean { return !!this.src; }
   get done(): boolean { return this.dead && !this.src; }
 }
@@ -132,13 +133,13 @@ const L = {
   roll: new Loop('train.roll', 'world'), rollIn: new Loop('train.roll.in', 'near'), bridge: new Loop('train.bridge', 'world'), body: new Loop('train.body', 'near', 0.5), brake: new Loop('train.brake', 'world', 0.12),
   run: new Loop('loco.run', 'world'), drift: new Loop('loco.drift', 'world'), idle: new Loop('steam.idle', 'world'), fire: new Loop('fire.roar', 'world', 0.4), fireIn: new Loop('fire.roar', 'near', 0.4),
   wind: new Loop('amb.wind', 'amb', 1.2), drops: new Loop('amb.drops', 'amb', 1.6), rush: new Loop('amb.rush', 'amb', 0.5), rain: new Loop('amb.rain', 'amb', 1.5),
-  dread: new Loop('dread.low', 'music', 1.8), heart: new Loop('body.heart', 'voice', 0.6),
+  ghost: new Loop('ghost.breath', 'near', 0.5), dread: new Loop('dread.low', 'music', 1.8), heart: new Loop('body.heart', 'voice', 0.6),
 };
 const own = Object.values(L), extra: Loop[] = [];
 
 // ——— поезд ———
 /** Паровоз: место, ход, нагрузка. Пока игра не зовёт train(), догадываемся по движению слушателя. */
-const T = { x: 0, y: 0, z: 0, dx: 0, dz: 1, v: 0, a: 0, fire: 0.6, throttle: -1, brake: 0, known: false, seen: false, beat: 0, next: 0, moving: false, stopAt: -1e3, tick: 0, front: false, lastYaw: 0, curve: 0, turn: 0 };
+const T = { x: 0, y: 0, z: 0, dx: 0, dz: 1, v: 0, a: 0, fire: 0.6, throttle: -1, brake: 0, known: false, seen: false, beat: 0, left: 0.1, moving: false, stopAt: -1e3, tick: 0, front: false, lastYaw: 0, curve: 0, turn: 0 };
 const at: P3 = { x: 0, y: 0, z: 0 };
 /** Точка поезда в dist метрах позади будки. */
 function back(dist: number, up = 0.6): P3 { at.x = T.x - T.dx * dist; at.y = T.y + up; at.z = T.z - T.dz * dist; return at; }
@@ -168,9 +169,11 @@ function train(t: number, dt: number): void {
   if (!T.moving && v > 0.35) { T.moving = true; if (T.seen) start(t); } else if (T.moving && v < 0.12) { T.moving = false; halt(t); } T.seen = true;
   const inside = now_.inside!, cab = now_.cab!, out = 1 - inside, k = v / 14, load = T.throttle >= 0 ? clamp(T.throttle * 1.2 + (T.a > 0.05 ? 0.25 : 0)) : T.a > 0.04 ? 1 : T.a < -0.25 ? 0 : 0.55;
   // Выхлоп: четыре на оборот, пока ухо их различает, дальше сливаются.
-  if (v > 0.12 && load > 0.02) {
-    if (T.next < t) T.next = t + 0.02;
-    while (T.next < t + 0.1) { const g = (0.45 + 0.55 * load) * (1 - 0.75 * clamp((v - 5) / 4)); T.beat = (T.beat + 1) & 3; if (g > 0.05) shot('loco.chuff', { at: T.next, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 }); T.next += BEAT / v; }
+  // Такт считаем по пути, а не по времени: на первых сантиметрах следующий выхлоп был бы через пять секунд.
+  T.left -= v * dt; if (T.left < -BEAT) T.left = 0;
+  while (v > 0.05 && T.left < v * 0.1) {
+    const g = (0.45 + 0.55 * load) * (1 - 0.75 * clamp((v - 5) / 4)); T.beat = (T.beat + 1) & 3;
+    if (load > 0.02 && g > 0.05) shot('loco.chuff', { at: t + Math.max(0, T.left) / v, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 }); T.left += BEAT;
   }
   const nose = back(-5.5, 2.6); L.run.move(nose.x, nose.y, nose.z).gain(clamp((v - 4.5) / 4) * (0.35 + 0.65 * load)).rate(clamp(v / 10, 0.55, 1.45)); L.drift.move(nose.x, nose.y, nose.z).gain(clamp(v / 3) * (1 - load) * 0.8).rate(0.8 + k * 0.4);
   const boiler = back(-2, 1.2); L.idle.move(boiler.x, boiler.y, boiler.z).gain(0.75 - 0.45 * clamp(v / 4));
@@ -295,6 +298,8 @@ export const audio = {
     const v = Math.abs(s?.v ?? want.ride! * 14); if (v > 1) { let d = yaw - T.lastYaw; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; T.curve += (clamp(Math.abs(d) * 60 / v, 0, 0.05) - T.curve) * 0.06; } T.lastYaw = yaw;
     if (s?.fire !== undefined) T.fire = s.fire; if (s?.throttle !== undefined) T.throttle = s.throttle; if (s?.brake !== undefined) T.brake = s.brake;
   },
+  /** Необязательное: где ближайший безбілетник. Его дыхание и шорох одежды слышно метров с семи; null — никого. */
+  threat(pos: P3 | null): void { if (!pos) { L.ghost.gain(0); return; } const d = Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z); L.ghost.move(pos.x, pos.y + 1.5, pos.z).gain(soft((8 - d) / 6)); },
   loop(id: string, pos?: P3, k = 1, bus: Bus = pos ? 'world' : 'near'): LoopHandle {
     const l = new Loop(id, bus); if (pos) l.move(pos.x, pos.y, pos.z); l.gain(k); extra.push(l);
     return { move: (x, y, z) => { l.move(x, y, z); }, gain: (g) => { l.gain(g); }, rate: (r) => { l.rate(r); }, stop: () => { l.end(); } };
@@ -305,9 +310,9 @@ export const audio = {
   volume(sound: number, music: number): void { vol.sound = sound; vol.music = music; if (!G || !ctx) return; const t = ctx.currentTime; G.sfx.gain.setTargetAtTime(sound * sound, t, 0.05); G.say.gain.setTargetAtTime(sound, t, 0.05); G.music.gain.setTargetAtTime(music * music, t, 0.05); },
   pause(on: boolean): void { if (on) void ctx?.suspend().catch(() => undefined); else wake(); },
   /** Для песочницы. */
-  stats(): { state: string; shots: number; loops: string[]; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
+  stats(): { state: string; shots: number; loops: string[]; levels: Record<string, number>; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
     const t = ctx?.currentTime ?? 0; let n = 0, pcm = 0; for (const p of Object.values(pools)) for (const v of p) if (v.end > t) n++; for (const f of files.values()) pcm += f.buf.length * 4 / 1e6;
-    return { state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
+    return { state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), levels: Object.fromEntries(own.filter((l) => l.on).map((l) => [l.id, l.level])), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
   },
 };
 if (typeof window !== 'undefined') void load(['core']);
