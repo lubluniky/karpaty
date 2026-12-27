@@ -49,12 +49,13 @@ void main(){
     side = normalize(cross(v, to)) * s; along = v * (s + sp * .006 * uRains.z); a *= .9;
   }
   if (splash < .5 && p.y < g.r) a = 0.;
+  if (a > .004) a *= outside(p);
+  if (a < .004) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
   vQ = position.xy * 2.; vec3 w = p + side * vQ.x + along * vQ.y;
   vec3 view = -to; float m = pow(max(dot(view, uMoon.xyz), 0.), 3.);
   vec3 lit = uFogA * (uSnow > .5 ? 3.2 : 2.6) + uMoonColor * uMoon.w * (uSnow > .5 ? .2 + .35 * m : .12 + .5 * m) + vec3(.6, .8, .9) * uFlash + beamAt(p) * (uSnow > .5 ? .05 : .035);
-  if (a > .004) a *= outside(p);
   vC = vec4(lit, a);
-  gl_Position = a < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(w, 1.);
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
 }`;
 const FALL_F = /* glsl */ `
 uniform float uSnow; varying vec2 vQ; varying vec4 vC; varying float vSplash;
@@ -85,19 +86,24 @@ void main(){
   vec3 x = normalize(vec3(to.z, 0., -to.x)), u = cross(to, x), col;
   vQ = position.xy * 2.;
   if (uLeaf > .5) {
+    a *= smoothstep(0., .4, y) * smoothstep(uBox.y, uBox.y - 1., y);
+    if (a > .01) a *= outside(p);
+    if (a < .01) { vC = vec4(0.); vTurn = 0.; gl_Position = vec4(2., 2., 2., 1.); return; }
     float k = uTime * (2. + 4. * fract(w * 5.)) + w * 40.; vec3 ax = normalize(vec3(sin(w * 70.), .6, cos(w * 45.)));
     x = normalize(cross(ax, vec3(cos(k), sin(k), .3))); u = cross(ax, x); vec3 nn = cross(x, u); vTurn = abs(dot(nn, to));
-    s = mix(.035, .065, fract(w * 3.)); u *= .72; a *= smoothstep(0., .4, y) * smoothstep(uBox.y, uBox.y - 1., y);
+    s = mix(.035, .065, fract(w * 3.)); u *= .72;
     vec3 tint = mix(vec3(.30, .24, .15), vec3(.16, .13, .10), fract(w * 11.));
     col = tint * (uFogA * 5. + uMoonColor * uMoon.w * .3 + beamAt(p) * .06 + uFlash * .5);
   } else {
+    if (a > .01) a *= outside(p);
+    if (a < .01) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
     /* пылинку видно, только когда на неё светят */
     col = min(beamAt(p) * .05, .55); a *= smoothstep(.01, .08, max(col.r, col.g)) * (.35 + .65 * w);
+    if (a < .01) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
     s = max(mix(.003, .007, w * w), dist * uPx * .7);
   }
-  if (a > .01) a *= outside(p);
   vC = vec4(col, a);
-  gl_Position = a < .01 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(p + (x * vQ.x + u * vQ.y) * s, 1.);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p + (x * vQ.x + u * vQ.y) * s, 1.);
 }`;
 const DRIFT_F = /* glsl */ `
 uniform float uLeaf; varying vec2 vQ; varying vec4 vC; varying float vTurn;
