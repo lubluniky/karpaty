@@ -1,0 +1,15 @@
+# Набор для лепки и съёмки на сервере: ставится один раз в общий кэш проекта, дальше включается за секунду. Свою машину держать не надо.
+#   builder run --as montage-ИМЯ --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 4 --mem 8 --collect out -- '. assets/models/src/kit/on; python assets/models/src/loco/cab.py'
+#   look out/a.glb -o out/a.png --views front,34      снимок glb в Хромиуме (свет fire|day|dark|sil|clay, клипы, кадры: см. look.mjs)
+#   DRAFT=1 — черновые текстуры в kit/model.py
+if [ -d /cache ]; then export KIT=/cache/kit; else export KIT=/root/kit; fi; _S=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); mkdir -p $KIT /tmp/kit
+command -v nvidia-smi >/dev/null && [ ! -f /root/.apt-ok ] && { (apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq rsync curl git ffmpeg libxfixes3 libxi6 libxkbcommon0 libgl1 libsm6 libxrender1 libegl1 libxxf86vm1 libvulkan1 nodejs npm) >/dev/null 2>&1; touch /root/.apt-ok; }
+( flock 9; cd $KIT; export PATH=$KIT/bin:$PATH
+  [ -x bin/uv ] || { mkdir -p bin; curl -sfL https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-musl.tar.gz | tar xz -C bin --strip-components 1; }
+  [ -f v/ok3 ] || { rm -rf v; UV_PYTHON_INSTALL_DIR=$KIT/py uv venv -q --python-preference only-managed -p 3.11 v && . v/bin/activate && uv pip install -q numpy scipy scikit-image pillow xatlas fast-simplification numba opencv-python-headless && uv pip install -q bpy==5.0.1 --extra-index-url https://download.blender.org/pypi/ && touch v/ok3; }
+  [ -d node_modules/three ] || { npm init -y >/dev/null 2>&1; npm i --silent --no-audit --no-fund three@0.188.0 esbuild playwright@1.66.1 >/dev/null 2>&1; }
+  [ -x gltfpack ] || { curl -sfL -o g.zip https://github.com/zeux/meshoptimizer/releases/download/v1.0/gltfpack-ubuntu.zip && python3 -m zipfile -e g.zip . && chmod +x gltfpack; }
+  [ -x ktx/bin/ktx ] || { mkdir -p ktx; curl -sfL https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Linux-x86_64.tar.bz2 | python3 -c "import sys,tarfile;tarfile.open(fileobj=sys.stdin.buffer,mode='r|bz2').extractall('ktx.t')" && rm -rf ktx && mv ktx.t/* ktx && rm -rf ktx.t; }
+) 9>$KIT/.lock
+export PATH=$KIT/bin:$PATH NUMBA_CACHE_DIR=/tmp/kit/nc PYTHONPATH=$_S/..:$PYTHONPATH PYTHONDONTWRITEBYTECODE=1; . $KIT/v/bin/activate; mkdir -p out
+look(){ cp $_S/look.mjs $KIT/look-$$.mjs; node $KIT/look-$$.mjs "$@"; local r=$?; rm -f $KIT/look-$$.mjs; return $r; }
