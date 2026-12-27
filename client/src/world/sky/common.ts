@@ -1,8 +1,7 @@
-/** Общее для неба, воды и погоды: картинка шума, карта поверхности, функции цвета неба. */
+/** Общее для неба, тумана и погоды: картинка шума, высоты вокруг камеры, лучи, цвет неба. */
 import { Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RGFormat, RepeatWrapping, UniformsLib, UniformsUtils, Matrix4, Vector2, Vector3, Vector4 } from 'three';
 import type { IUniform } from 'three';
 import { shared } from '../../engine/shared.ts';
-import type { WorldData } from '../data.ts';
 
 export const N = 256;
 let noise: { data: Uint8Array; tex: DataTexture } | undefined;
@@ -51,73 +50,6 @@ export function noiseAt(u: number, v: number, channel = 0): number {
   return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
 }
 
-export interface Surface {
-  size: number;
-  /** RG половинной точности: высота поверхности (земля или вода), глубина со знаком (на берегу минус) */
-  ground: DataTexture;
-  /** R до берега /16 м, G запас, BA течение */
-  water: DataTexture;
-  /** уровень воды в клетке, NaN — воды рядом нет */
-  level: Float32Array;
-  /** 1 — вода, 2 — суша у воды, куда уровень продолжен */
-  wet: Uint8Array;
-  bed: Float32Array;
-}
-const surfaces = new WeakMap<WorldData, Surface>();
-
-export function surfaceOf(d: WorldData): Surface {
-  const had = surfaces.get(d);
-  if (had) return had;
-  const n = d.size, c = n * n, bed = new Float32Array(c), level = new Float32Array(c).fill(NaN), wet = new Uint8Array(c), H = d.heights, m = n + 1, fixed = new Uint8Array(c);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * m + i; bed[j * n + i] = (H[k]! + H[k + 1]! + H[k + m]! + H[k + m + 1]!) / 4; }
-  if (d.depth) {
-    for (let k = 0; k < c; k++) if (d.depth[k]! > 0) { wet[k] = 1; level[k] = bed[k]! + d.depth[k]! / 20; }
-    // Глубина записана шагом 5 см. Самый частый уровень водоёма делаем ровным, склоны ручья сглаживаем.
-    const seen = new Uint8Array(c), queue = new Int32Array(c), bins = new Map<number, number>();
-    for (let s = 0; s < c; s++) {
-      if (!wet[s] || seen[s]) continue;
-      let a = 0, b = 0; queue[b++] = s; seen[s] = 1; bins.clear();
-      while (a < b) {
-        const k = queue[a++]!, x = k % n, q = Math.round(level[k]! * 20); bins.set(q, (bins.get(q) ?? 0) + 1);
-        for (const o of [x > 0 ? k - 1 : -1, x < n - 1 ? k + 1 : -1, k - n, k + n]) if (o >= 0 && o < c && wet[o] && !seen[o]) { seen[o] = 1; queue[b++] = o; }
-      }
-      let best = 0, mode = 0; for (const [q, v] of bins) if (v > best) { best = v; mode = q; }
-      for (let t = 0; t < b; t++) { const k = queue[t]!; if (Math.abs(level[k]! - mode / 20) < 0.13) { level[k] = mode / 20; fixed[k] = 1; } }
-    }
-    const spread = (into: number) => {
-      const add: number[] = [];
-      for (let k = 0; k < c; k++) if (!wet[k]) {
-        const x = k % n; let v = 0, w = 0;
-        for (const o of [x > 0 ? k - 1 : -1, x < n - 1 ? k + 1 : -1, k - n, k + n]) if (o >= 0 && o < c && wet[o]) { v += level[o]!; w++; }
-        if (w) add.push(k, v / w);
-      }
-      for (let t = 0; t < add.length; t += 2) { level[add[t]!] = add[t + 1]!; wet[add[t]!] = into; }
-    };
-    for (let r = 0; r < 4; r++) spread(2);
-    for (let r = 0; r < 6; r++) for (let k = n; k < c - n; k++) if (wet[k] && !fixed[k]) {
-      let v = level[k]! * 2, w = 2; for (const o of [k - 1, k + 1, k - n, k + n]) if (wet[o]) { v += level[o]!; w++; } level[k] = v / w;
-    }
-  }
-  // Расстояние до берега в два прохода.
-  const far = new Float32Array(c);
-  for (let k = 0; k < c; k++) far[k] = wet[k] === 1 ? 99 : 0;
-  for (let k = n + 1; k < c; k++) far[k] = Math.min(far[k]!, far[k - 1]! + 1, far[k - n]! + 1, far[k - n - 1]! + 1.41, far[k - n + 1]! + 1.41);
-  for (let k = c - n - 2; k >= 0; k--) far[k] = Math.min(far[k]!, far[k + 1]! + 1, far[k + n]! + 1, far[k + n + 1]! + 1.41, far[k + n - 1]! + 1.41);
-  const g = new Uint16Array(c * 2), w = new Uint8Array(c * 4), half = DataUtils.toHalfFloat;
-  for (let k = 0; k < c; k++) {
-    const l = level[k]!, dry = Number.isNaN(l);
-    g[k * 2] = half(dry ? bed[k]! : Math.max(bed[k]!, l)); g[k * 2 + 1] = half(dry ? -4 : l - bed[k]!);
-    let fx = 0, fz = 0;
-    if (!dry && !fixed[k] && k > n * 2 && k < c - n * 2) { const e = (o: number) => (Number.isNaN(level[o]!) ? l : level[o]!); fx = e(k - 2) - e(k + 2); fz = e(k - 2 * n) - e(k + 2 * n); const s = Math.hypot(fx, fz), q = s > 0 ? Math.min(1, 0.25 + s * 6) * Math.min(1, s * 60) / s : 0; fx *= q; fz *= q; }
-    w[k * 4] = Math.min(255, far[k]! * 16); w[k * 4 + 2] = Math.round(127.5 + fx * 127); w[k * 4 + 3] = Math.round(127.5 + fz * 127);
-  }
-  const ground = new DataTexture(g, n, n, RGFormat, HalfFloatType), water = new DataTexture(w, n, n, RGBAFormat);
-  for (const t of [ground, water]) { t.magFilter = t.minFilter = LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; }
-  const s: Surface = { size: n, ground, water, level, wet, bed };
-  surfaces.set(d, s);
-  return s;
-}
-
 /** Откуда погода узнаёт высоту: подходит World, подходит и заглушка. water — глубина воды. */
 export interface Ground { height(x: number, z: number): number; water?(x: number, z: number): number }
 
@@ -150,14 +82,16 @@ export class GroundWindow {
   reset(): void { this.x = NaN; }
 }
 
-/** Своё состояние неба, которое нужно и воде, и погоде. */
+/** Своё состояние неба, которое нужно туману и погоде. */
 export const sky = {
+  /** высоты вокруг камеры, ведёт погода */
+  tGround: { value: null as DataTexture | null },
   tNoise: { value: null as DataTexture | null },
   /** 0 ясно, 1 сплошные облака. Ставит погода */
   uCover: { value: 0.3 },
   uCloud: { value: new Vector2() },
-  /** цвет огня, линейный */
-  uFireColor: { value: new Color('#ff7a2c') },
+  /** куда уплыл туман, м */
+  uDrift: { value: new Vector2() },
   uMoonColor: { value: new Color('#c4d2de') },
   uDawnLow: { value: new Color('#ffc98f') },
   uDawnHigh: { value: new Color('#c9603f') },
@@ -167,35 +101,38 @@ export const sky = {
   uRains: { value: new Vector4() },
 };
 
-/** Лучи: 0 фонарь, 1 прожектор. Появятся такие же имена в shared — возьмутся оттуда. */
+const three = <T>(f: () => T): T[] => [f(), f(), f()];
+/** Лучи: мой фонарь, прожектор, фонарь напарника. Есть такие же имена в shared — берутся оттуда. */
 export const beams = {
+  /** настоящие координаты = координаты в шейдере + uOrigin */
+  uOrigin: { value: new Vector3() },
   /** место и дальность, 0 — выключен */
-  uBeamPos: { value: [new Vector4(), new Vector4()] },
+  uBeamPos: { value: three(() => new Vector4()) },
   /** направление и косинус внешнего края */
-  uBeamDir: { value: [new Vector4(0, 0, 1, 0.9), new Vector4(0, 0, 1, 0.9)] },
+  uBeamDir: { value: three(() => new Vector4(0, 0, 1, 0.9)) },
   /** линейный цвет × сила */
-  uBeamColor: { value: [new Color(0, 0, 0), new Color(0, 0, 0)] },
+  uBeamColor: { value: three(() => new Color(0, 0, 0)) },
 };
 /** Коробки паровоза и вагонов: внутри нет ни тумана, ни осадков. */
 export const shelter = {
-  uBox: { value: [new Matrix4(), new Matrix4(), new Matrix4()] },
-  uHalf: { value: [new Vector3(-1, -1, -1), new Vector3(-1, -1, -1), new Vector3(-1, -1, -1)] },
+  uRoom: { value: three(() => new Matrix4()) },
+  uHalf: { value: three(() => new Vector3(-1, -1, -1)) },
 };
 
 export function uniforms(own: Record<string, IUniform>): Record<string, IUniform> {
-  sky.tNoise.value = noiseMap().tex;
+  sky.tNoise.value = noiseMap().tex; sky.tGround.value ??= new GroundWindow(undefined).tex;
   return { ...UniformsUtils.clone(UniformsLib.fog), ...beams, ...shelter, ...shared, ...sky, ...own };
 }
 
 export const GLSL = /* glsl */ `
-uniform sampler2D tNoise;
-uniform vec4 uMoon, uDawn, uFire, uRains;
-uniform vec4 uBeamPos[2], uBeamDir[2]; uniform vec3 uBeamColor[2]; uniform mat4 uBox[3]; uniform vec3 uHalf[3];
+uniform sampler2D tNoise, tGround;
+uniform vec4 uMoon, uDawn, uRains;
+uniform vec4 uBeamPos[3], uBeamDir[3]; uniform vec3 uBeamColor[3], uOrigin; uniform mat4 uRoom[3]; uniform vec3 uHalf[3];
 #ifndef USE_FOG
 uniform vec3 uFogA, uFogB;
 #endif
-uniform vec3 uWind, uFireColor, uMoonColor, uDawnLow, uDawnHigh, uZenithNight, uZenithDusk;
-uniform vec2 uCloud;
+uniform vec3 uWind, uMoonColor, uDawnLow, uDawnHigh, uZenithNight, uZenithDusk;
+uniform vec2 uCloud, uDrift;
 uniform float uTime, uNight, uFlash, uCover;
 float sat(float x){ return clamp(x, 0., 1.); }
 /* дымка вдали: только от направления взгляда, та же формула у движка */
@@ -204,7 +141,7 @@ vec3 hazeColor(vec3 d){ return mix(uFogA, uFogB, smoothstep(0., .35, d.y)); }
 float cloudAt(vec2 q){ return textureLod(tNoise, q, 0.).r * .68 + textureLod(tNoise, q * 3.1 + uCloud * .7, 0.).r * .32; }
 vec2 cloudPlane(vec3 d){ return d.xz / (max(d.y, 0.) + .16) * .085 + uCloud; }
 float cloudShape(float n){ float e = mix(.74, .2, uCover); return smoothstep(e, e + .3, n); }
-/* небо без звёзд, облаков и диска: его же отражает вода */
+/* небо без звёзд, облаков и диска */
 vec3 skyBase(vec3 d){
   float up = smoothstep(0., .07, d.y), m = max(dot(d, uMoon.xyz), 0.);
   vec3 c = mix(hazeColor(d), mix(uZenithDusk, uZenithNight, uNight), smoothstep(.02, .7, d.y));
@@ -219,7 +156,7 @@ vec3 skyBase(vec3 d){
 /* свет фонаря и прожектора в точке */
 vec3 beamAt(vec3 p){
   vec3 c = vec3(0.);
-  for (int i = 0; i < 2; i++) if (uBeamPos[i].w > 0.) {
+  for (int i = 0; i < 3; i++) if (uBeamPos[i].w > 0.) {
     vec3 v = p - uBeamPos[i].xyz; float d = length(v), k = sat(1. - d / uBeamPos[i].w), e = uBeamDir[i].w;
     c += uBeamColor[i] * smoothstep(e, mix(e, 1., .6), dot(v, uBeamDir[i].xyz) / max(d, .01)) * k * k / (1. + d * d * .012);
   }
@@ -228,9 +165,9 @@ vec3 beamAt(vec3 p){
 /* 0 внутри вагона, 1 снаружи */
 float outside(vec3 p){
   float o = 1.;
-  for (int i = 0; i < 3; i++) if (uHalf[i].x > 0.) { vec3 q = abs((uBox[i] * vec4(p, 1.)).xyz) - uHalf[i]; o *= smoothstep(0., .12, max(q.x, max(q.y, q.z))); }
+  for (int i = 0; i < 3; i++) if (uHalf[i].x > 0.) { vec3 q = abs((uRoom[i] * vec4(p, 1.)).xyz) - uHalf[i]; o *= smoothstep(0., .12, max(q.x, max(q.y, q.z))); }
   return o;
 }
-/* тепло костра в точке */
-float fireAt(vec3 p){ vec3 q = p - uFire.xyz; float r = max(uFire.w, .01), k = sat(1. - dot(q, q) / (r * r)); return uFire.w > 0. ? k * k / (1. + dot(q, q) * .09) : 0.; }
+/* R высота земли или воды, G глубина воды */
+vec2 groundAt(vec2 p){ return textureLod(tGround, (p + uOrigin.xz) / 128., 0.).rg; }
 `;

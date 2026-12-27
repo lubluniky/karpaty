@@ -1,134 +1,91 @@
 /**
- * Песочница неба, воды и погоды. Параметры:
- *   view=shore|fire|woods|camp|swamp|top  w=clear|fog|rain|snow|storm|wind  night=0..1  dawn=0..1  q=low|mid|high  ch=1..5
- *   cover=0..1 bolt=1  t=секунд прогреть  over=1 — перекрытие: сколько раз наши слои красят пиксель, итог в karpaty.over
+ * Песочница воздуха. Параметры:
+ *   view=cab|ahead|torch|woods|glass|moon  w=clear|fog|rain|snow|storm|wind  power=0..1  night=0..1  dawn=0..1  q=low|mid|high
+ *   cover=0..1  bolt=1  t=секунд прогреть  still=1  v=скорость поезда м/с  noair=1  over=1 — сколько раз наши частицы красят пиксель, итог в karpaty.over
  */
-import {
-  BufferAttribute, BufferGeometry, CylinderGeometry, Color, ConeGeometry, DirectionalLight, FogExp2, HalfFloatType, HemisphereLight, IcosahedronGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Scene, ShaderChunk, ShaderMaterial, Vector3, WebGLRenderer, WebGLRenderTarget, AdditiveBlending,
-} from 'three';
-import type { Engine, Quality, System } from '../src/engine/types.ts';
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, Quaternion, ShaderMaterial, SpotLight, Vector3, WebGLRenderTarget } from 'three';
+import { createEngine } from '../src/engine/index.ts';
+import { drawFull, FULL_VERTEX } from '../src/engine/pass.ts';
 import { shared } from '../src/engine/shared.ts';
-import { Weather, WeatherNames } from '../src/net/proto.gen.ts';
-import { fakeWorld, heightAt } from '../src/world/data.ts';
+import type { Post } from '../src/engine/types.ts';
+import { Weather } from '../src/net/proto.gen.ts';
+import { AIR_GLSL, createAir } from '../src/world/air/index.ts';
+import { beams } from '../src/world/sky/common.ts';
 import { createSky } from '../src/world/sky/index.ts';
-import { createWater } from '../src/world/water/index.ts';
 import { createWeather } from '../src/world/weather/index.ts';
 
-const arg = new URLSearchParams(location.search), num = (k: string, d: number) => Number(arg.get(k) ?? d);
-const view = arg.get('view') ?? 'shore', over = arg.has('over');
+const arg = new URLSearchParams(location.search), num = (k: string, d: number) => Number(arg.get(k) ?? d), view = arg.get('view') ?? 'cab';
+const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { scene, camera } = engine;
+shared.uFogLow.value.set('#262d34'); shared.uFogHigh.value.set('#0e1216');
+Object.assign(engine.mood, { fogLow: 0.028, fogAll: 0.012, fogHeight: 7, ambient: 0.3, moonPower: 0.35, exposure: 1.25 }); engine.mood.sky.set('#5b6a78'); engine.mood.ground.set('#15181a'); engine.mood.moon.set('#a9b8c8');
+engine.night = num('night', 1);
 
-// Заглушка тумана: та же формула цвета вдали, что у неба. С движком её место займёт настоящая.
-ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogP;\n#endif';
-ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogP = transpose(mat3(viewMatrix)) * (mvPosition.xyz - viewMatrix[3].xyz);\n#endif';
-ShaderChunk.fog_pars_fragment = '#ifdef USE_FOG\nvarying vec3 vFogP;\n#ifndef SKYLIB\nuniform vec3 uFogLow, uFogHigh;\n#endif\n#endif';
-ShaderChunk.fog_fragment = `#ifdef USE_FOG
-{ vec3 q = vFogP - cameraPosition; float l = length(q); float k = 1. - exp(-pow(l * .0125 * (1. + .8 * exp(-max(vFogP.y, 0.) * .35)), 1.4));
-gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogLow, uFogHigh, smoothstep(0., .35, q.y / l)), k); }
-#endif`;
+// насыпь с рельсами вдоль +Z, по бокам ели
+const hill = (x: number, z: number) => { const a = Math.abs(x), t = Math.min(1, Math.max(0, (a - 2.2) / 3)), b = Math.sin(x * 0.21 + 1) * Math.cos(z * 0.13) * 0.7 + Math.sin(x * 0.05 + z * 0.031) * 1.6; return (1 - t * t * (3 - 2 * t)) * 0.9 + t * (b * Math.min(1, (a - 2.2) / 14) + Math.max(0, a - 14) * 0.08); };
+let seed = 3; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+{
+  const W = 160, L = 260, p: number[] = [], c: number[] = [], ix: number[] = [], moss = new Color('#2d3425'), stone = new Color('#55524c'), col = new Color();
+  for (let j = 0; j <= L; j++) for (let i = 0; i <= W; i++) { const x = (i - W / 2) * (Math.abs(i - W / 2) < 12 ? 0.5 : 1) + (Math.abs(i - W / 2) < 12 ? 0 : Math.sign(i - W / 2) * -6), z = j - 60; p.push(x, hill(x, z) + (rnd() - 0.5) * 0.07, z); col.copy(Math.abs(x) < 3 ? stone : moss).multiplyScalar(0.55 + rnd() * 0.7); c.push(col.r, col.g, col.b); }
+  for (let j = 0; j < L; j++) for (let i = 0; i < W; i++) { const o = j * (W + 1) + i; ix.push(o, o + W + 1, o + 1, o + 1, o + W + 1, o + W + 2); }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3)); g.setIndex(ix); g.computeVertexNormals();
+  scene.add(new Mesh(g, new MeshLambertMaterial({ vertexColors: true })));
+  const rail = new MeshStandardMaterial({ color: '#8b8f94', roughness: 0.28, metalness: 0.9 }), wood = new MeshLambertMaterial({ color: '#3a3028' });
+  for (const s of [-0.38, 0.38]) { const r = new Mesh(new BoxGeometry(0.07, 0.12, L), rail); r.position.set(s, 1.03, L / 2 - 60); scene.add(r); }
+  const ties = new InstancedMesh(new BoxGeometry(1.5, 0.12, 0.2), wood, 370); const m = new Matrix4(); for (let i = 0; i < 370; i++) ties.setMatrixAt(i, m.makeTranslation(0, 0.93, i * 0.7 - 60)); scene.add(ties);
+  const n = 620, trunk = new InstancedMesh(new CylinderGeometry(0.1, 0.24, 15, 7).translate(0, 7.5, 0), new MeshLambertMaterial({ color: '#4b423a' }), n), q = new Quaternion(), up = new Vector3(0, 1, 0), s = new Vector3(), at = new Vector3();
+  const leaf = new MeshLambertMaterial({ color: '#26352c', flatShading: true }), tiers = [0, 1, 2, 3].map((k) => new InstancedMesh(new ConeGeometry(2.5 - k * 0.5, 4.6, 9, 1, true).translate(0, 5.2 + k * 2.9, 0), leaf, n));
+  for (let i = 0; i < n; i++) { const side = rnd() < 0.5 ? -1 : 1, x = side * (5.2 + Math.pow(rnd(), 1.3) * 52), z = rnd() * 220 - 45; m.compose(at.set(x, hill(x, z) - 0.2, z), q.setFromAxisAngle(up, rnd() * 6), s.setScalar(0.7 + rnd() * 0.65)); trunk.setMatrixAt(i, m); for (const t of tiers) t.setMatrixAt(i, m); }
+  scene.add(trunk, ...tiers);
+  if (view !== 'moon') { const man = new Mesh(new CylinderGeometry(0.16, 0.24, 1.75, 10), new MeshLambertMaterial({ color: '#14161a' })), head = new Mesh(new CylinderGeometry(0.11, 0.1, 0.26, 10), man.material); man.position.set(0.1, 1.85, 34); head.position.set(0.1, 2.88, 34); scene.add(man, head); }
+}
+// паровоз: коробка и фара. Местная точка прожектора (0; 2.75; 3.6)
+const train = new Group(), iron = new MeshStandardMaterial({ color: '#23272a', roughness: 0.55, metalness: 0.6 });
+{ const b = new Mesh(new CylinderGeometry(0.62, 0.62, 3.9, 20).rotateX(Math.PI / 2), iron); b.position.set(0, 1.75, 1.5); const f = new Mesh(new CylinderGeometry(0.2, 0.2, 0.16, 20).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: new Color(9, 7.6, 5.2) })); f.position.set(0, 2.75, 3.5); const p = new Mesh(new CylinderGeometry(0.2, 0.26, 1, 14), iron); p.position.set(0, 2.8, 2.6); train.add(b, f, p); train.position.y = 0.95; scene.add(train); }
 
-const canvas = document.getElementById('view') as HTMLCanvasElement;
-const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight, false); renderer.info.autoReset = false;
-const scene = new Scene(); scene.fog = new FogExp2(0x102d2b, 0.01);
-const camera = new PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 400);
-const d = fakeWorld(num('seed', 1)); d.chapter = num('ch', 1);
-const haze = <T extends MeshLambertMaterial>(m: T): T => { m.onBeforeCompile = (s) => { s.uniforms.uFogLow = shared.uFogLow; s.uniforms.uFogHigh = shared.uFogHigh; }; return m; };
+const lamp = (i: number, color: string, power: number, range: number, angle: number) => { const l = new SpotLight(color, power, range, angle, 0.6, 1.6); scene.add(l, l.target); beams.uBeamColor.value[i]!.set(color).multiplyScalar(power); beams.uBeamPos.value[i]!.w = range; beams.uBeamDir.value[i]!.w = Math.cos(angle); return l; };
+const torch = view === 'torch' || view === 'woods', head = lamp(1, '#ffdca8', torch || view === 'moon' ? 0 : 420, 95, 0.2), hand = lamp(0, '#f1f3ff', torch ? 90 : 0, 34, 0.3);
+if (!torch && view !== 'moon') beams.uBeamPos.value[0]!.w = 0; else beams.uBeamPos.value[1]!.w = 0; if (view === 'moon') beams.uBeamPos.value[0]!.w = 0;
+const aim = (i: number, l: SpotLight, from: Vector3, to: Vector3) => { l.position.copy(from); l.target.position.copy(to); const d = to.clone().sub(from).normalize(); beams.uBeamPos.value[i]!.set(from.x, from.y, from.z, beams.uBeamPos.value[i]!.w); beams.uBeamDir.value[i]!.set(d.x, d.y, d.z, beams.uBeamDir.value[i]!.w); };
+engine.light({ pos: new Vector3(2.1, 2.9, 46), color: 0xff2414, intensity: view === 'moon' ? 0 : 14, range: 12, flicker: 0 });
 
-{ // земля
-  const n = d.size + 1, pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), idx = new Uint32Array(d.size * d.size * 6), pal = ['#2c4a2a', '#4a3a24', '#5a4a38', '#7d7258'].map((c) => new Color(c));
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const o = j * n + i, k = Math.min(j, d.size - 1) * d.size + Math.min(i, d.size - 1); pos.set([i - d.size / 2, d.heights[o]!, j - d.size / 2], o * 3);
-    const wet = d.heights[o]! < 0.12 ? 0.45 : 1, v = 0.8 + 0.4 * Math.abs(Math.sin(i * 12.9 + j * 78.2));
-    for (let c = 0; c < 4; c++) { const w = d.splat[k * 4 + c]! / 255 * wet * v; col[o * 3]! += pal[c]!.r * w; col[o * 3 + 1]! += pal[c]!.g * w; col[o * 3 + 2]! += pal[c]!.b * w; }
-  }
-  for (let j = 0, t = 0; j < d.size; j++) for (let i = 0; i < d.size; i++, t += 6) { const o = j * n + i; idx.set([o, o + n, o + 1, o + 1, o + n, o + n + 1], t); }
-  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('color', new BufferAttribute(col, 3)); g.setIndex(new BufferAttribute(idx, 1)); g.computeVertexNormals();
-  scene.add(new Mesh(g, haze(new MeshLambertMaterial({ vertexColors: true }))));
-}
-{ // деревья попроще
-  const trunk = new InstancedMesh(new CylinderGeometry(0.09, 0.17, 9, 7).translate(0, 4.5, 0), haze(new MeshLambertMaterial({ color: '#b9b8ab' })), d.count);
-  const crown = new InstancedMesh(new IcosahedronGeometry(1.5, 1).scale(1, 1.7, 1).translate(0, 8, 0), haze(new MeshLambertMaterial({ color: '#3c5a2c', flatShading: true })), d.count);
-  const pine = new InstancedMesh(new ConeGeometry(1.9, 9, 9).translate(0, 5.6, 0), haze(new MeshLambertMaterial({ color: '#1d3a2c' })), d.count);
-  const m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), p = new Vector3(), s = new Vector3(), zero = new Matrix4().makeScale(0, 0, 0);
-  for (let i = 0; i < d.count; i++) {
-    const t = d.types[d.type[i]!]; m.compose(p.set(d.x[i]!, d.y[i]!, d.z[i]!), q.setFromAxisAngle(up, d.yaw[i]!), s.setScalar(d.scale[i]!));
-    trunk.setMatrixAt(i, t === 'birch' || t === 'pine' ? m : zero); crown.setMatrixAt(i, t === 'birch' ? m : zero); pine.setMatrixAt(i, t === 'pine' ? m : zero);
-  }
-  scene.add(trunk, crown, pine);
-}
-const shoreAt = (x: number) => { let z = 20; while (heightAt(d, x, z) > 0 && z < 90) z += 0.25; return z; };
-const spot = view === 'fire' ? new Vector3(2, 0, shoreAt(2) - 3.2) : view === 'shore' ? new Vector3(-9, 0, shoreAt(-9) - 2.5) : new Vector3(0, 0, 0);
-spot.y = heightAt(d, spot.x, spot.z);
-const flame = new Mesh(new ConeGeometry(0.34, 1.1, 8).translate(0, 0.6, 0), new MeshBasicMaterial({ color: new Color(6, 1.9, 0.35), fog: false })); flame.position.copy(spot); scene.add(flame);
-shared.uFire.value.set(spot.x, spot.y + 0.4, spot.z, 13);
-const hemi = new HemisphereLight('#3f7a7c', '#0c1a18', 0.55), moon = new DirectionalLight('#bfe3dc', 0.9), fire = new PointLight('#ff8a3c', 60, 24, 1.8);
-fire.position.copy(spot).y += 1.1; scene.add(hemi, moon, fire);
+const sky = createSky(), weather = createWeather({ height: hill }), air = createAir();
+engine.add(weather); engine.add(sky);
+weather.set(Weather[(arg.get('w') ?? 'fog') as keyof typeof Weather] ?? 1, num('power', 1), 0);
+if (arg.has('cover')) weather.want.cover = weather.now.cover = num('cover', 0.5);
+for (const k of ['mist', 'beam', 'halo', 'tall'] as const) if (arg.has(k)) air.look[k] = num(k, 1);
+sky.dawn = num('dawn', 0); sky.setDawn(0.12); sky.setMoon(num('moon', -0.35), num('mh', view === 'moon' ? 0.42 : 0.5));
 
-const place = (x: number, z: number, h: number, tx: number, tz: number, ty: number) => { camera.position.set(x, Math.max(0, heightAt(d, x, z)) + h, z); camera.lookAt(tx, ty, tz); };
-if (view === 'shore') place(1, shoreAt(1) - 3, 1.9, -16, 100, 7);
-else if (view === 'fire') place(-3, shoreAt(-3) + 11, 1.5, 2.6, shoreAt(2) - 6, 2.2);
-else if (view === 'woods') place(9, -17, 2.2, -12, -44, 2.6);
-else if (view === 'top') place(6, shoreAt(6) - 13, 9, -4, shoreAt(-4) + 9, 0);
-else if (view === 'swamp') place(-6, shoreAt(-6) - 2, 2.4, 10, shoreAt(10) + 14, 0.2);
-else place(5.5, 8.5, 3.1, -1.5, -4, 1.7);
+const V: Record<string, number[]> = { cab: [0.55, 3.35, -2.2, 0.1, 2.3, 30], ahead: [3.4, 1.9, 27, -0.6, 2.8, 0], torch: [-9, 1.62, 14, -16, 1.5, 34], woods: [14, 1.62, 6, 7, 1.7, 40], moon: [-3, 1.9, 0, -8, 8.5, 30], glass: [0.4, 2.6, -14, 6, 2.4, -9] }, P = V[view] ?? V.cab!;
+camera.fov = view === 'moon' ? 60 : 62; camera.near = 0.08; camera.updateProjectionMatrix();
+const speed = num('v', 0), a = new Vector3(), b = new Vector3();
+engine.add({
+  update(_dt, e) {
+    const z = speed * e.time; train.position.z = z; a.set(0, 3.7, 3.6 + z); aim(1, head, a, b.set(0, 1.2, 60 + z));
+    const free = torch || view === 'moon'; camera.position.set(P[0]!, P[1]! + (free ? hill(P[0]!, P[2]!) : 0.0), P[2]! + z); camera.lookAt(P[3]!, P[4]! + (free ? hill(P[3]!, P[5]!) : 0), P[5]! + z); camera.updateMatrixWorld();
+    a.set(0.22, -0.24, -0.35).applyMatrix4(camera.matrixWorld); aim(0, hand, a, b.set(0, 0.02, -14).applyMatrix4(camera.matrixWorld)); e.focus.copy(camera.position);
+  },
+});
 
-const systems: System[] = [], stats = { frame: 0, js: 0, calls: 0, tris: 0, dpr: renderer.getPixelRatio(), own: { calls: 0, tris: 0, js: 0 } };
-const engine: Engine = {
-  renderer, scene, camera, quality: (arg.get('q') ?? 'high') as Quality, time: 0, night: num('night', 1), fog: 0, focus: spot, stats,
-  add(s) { systems.push(s); void s.init?.(engine); }, remove(s) { systems.splice(systems.indexOf(s), 1); s.dispose?.(); }, light() {}, unlight() {},
-};
-const before = new Set(scene.children), sky = createSky(), water = createWater(d), weather = createWeather(d);
-engine.add(weather); engine.add(sky); engine.add(water);
-sky.dawn = num('dawn', 0); if (sky.dawn > 0) sky.setDawn(num('dy', -0.1));
-if (arg.has('moon')) sky.setMoon(num('moon', 0), num('mh', 0.42)); else if (view === 'woods') sky.setMoon(2.65, 0.4);
-weather.set(Weather[(arg.get('w') ?? 'clear') as keyof typeof Weather] ?? 0, num('power', 1), 0);
-if (arg.has('cover')) weather.want.cover = weather.now.cover = num('cover', 0.3);
-if (arg.has('swell')) water.swell = num('swell', 1);
+const mix = new ShaderMaterial({ uniforms: { t: { value: null }, uE: { value: 1 }, uTime: shared.uTime, ...air.uniforms }, depthTest: false, depthWrite: false, vertexShader: FULL_VERTEX, fragmentShader: /* glsl */ `
+  ${AIR_GLSL}
+  uniform sampler2D t; uniform float uE, uTime; varying vec2 vUv;
+  void main(){ vec3 c = airOver(texture2D(t, vUv).rgb, vUv) * uE; c *= 1. - .45 * smoothstep(.35, .95, length((vUv - .5) * vec2(1.15, 1.)) * 1.3);
+    c = clamp((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14), 0., 1.); c = pow(c, vec3(1. / 2.2));
+    float n = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 91., vec2(12.9898, 78.233))) * 43758.5453) - .5; gl_FragColor = vec4(c + n * .022, 1.); }` });
+engine.post = { depth: true, render(f, e) { if (!arg.has('noair')) air.render(f, e); else air.uniforms.uAirSize!.value.z = 0; mix.uniforms.t!.value = f.color; mix.uniforms.uE!.value = e.mood.exposure; drawFull(e.renderer, mix, null); } } satisfies Post;
 
-const buf = new WebGLRenderTarget(1, 1, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, samples: over ? 0 : 4 });
-const size = () => { renderer.setSize(innerWidth, innerHeight, false); buf.setSize(canvas.width, canvas.height); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; size(); addEventListener('resize', size);
-const post = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
-  uniforms: { t: { value: buf.texture } }, depthTest: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-  fragmentShader: `varying vec2 u; uniform sampler2D t; void main(){ vec3 c = texture2D(t, u).rgb * 1.55; c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14); c = pow(clamp(c, 0., 1.), vec3(1. / 2.2));
-    c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.; c *= 1. - .3 * pow(length(u - .5) * 1.3, 2.5); gl_FragColor = vec4(c, 1.); }`,
-})), flat = new Scene(), eye = new OrthographicCamera(); post.frustumCulled = false; flat.add(post);
-
-if (over) for (const o of scene.children) { // счёт перекрытия: мир только в глубину, наши слои складываются по 1/64
-  const m = (o as Mesh).material as ShaderMaterial | undefined; if (!m) continue;
-  if (before.has(o)) { m.colorWrite = false; continue; }
-  m.fragmentShader = m.fragmentShader.replace(/\}\s*$/, 'gl_FragColor = vec4(1. / 64., gl_FragColor.a > .01 ? 1. / 64. : 0., 0., 1.); }');
-  m.fog = false; m.transparent = true; m.blending = AdditiveBlending; m.premultipliedAlpha = false;
+await engine.start(); engine.stop();
+for (let i = 0; i < num('t', 3) * 30; i++) for (const s of [weather, sky]) s.update(1 / 30, engine);
+engine.time += num('t', 3);
+if (arg.has('bolt')) weather.lightning(1);
+engine.frame(1 / 60); engine.frame(1 / 60);
+let over: { mean: number; max: number } | null = null;
+if (arg.has('over')) { // наши частицы складываются по 1/64, мир только в глубину
+  const names = new Set(['rain', 'snow', 'motes', 'leaves', 'sky', 'stars']); scene.background = null;
+  scene.traverse((o) => { const m = (o as Mesh).material as ShaderMaterial | undefined; if (!m) return; if (!names.has(o.name)) { m.colorWrite = false; return; } m.fragmentShader = m.fragmentShader.replace(/\}\s*$/, 'gl_FragColor = vec4(1. / 64., 0., 0., 1.); }'); m.transparent = true; m.blending = AdditiveBlending; m.needsUpdate = true; });
+  const r = engine.renderer, w = innerWidth, h = innerHeight, t = new WebGLRenderTarget(w, h, { type: HalfFloatType }), px = new Uint16Array(w * h * 4); r.setRenderTarget(t); r.setClearColor(0, 1); r.clear(); r.render(scene, camera); r.readRenderTargetPixels(t, 0, 0, w, h, px);
+  let sum = 0, max = 0; for (let i = 0; i < px.length; i += 4) { const v = px[i]!, x = v >> 10 & 31, f = (x ? 2 ** (x - 15) * (1 + (v & 1023) / 1024) : (v & 1023) * 2 ** -24) * 64; sum += f; if (f > max) max = f; } over = { mean: +(sum / w / h).toFixed(3), max: Math.round(max) };
 }
-let last = performance.now(), warm = Math.max(1, Math.round(num('t', 4) * 30)), frames = 0;
-function tick(dt: number) {
-  engine.time += dt; shared.uTime.value = engine.time; shared.uNight.value = engine.night;
-  const t = performance.now(); for (const s of systems) s.update(dt, engine); stats.own.js = stats.own.js * 0.95 + (performance.now() - t) * 0.05;
-  const m = shared.uMoon.value; moon.position.set(m.x, m.y, m.z).multiplyScalar(80); moon.intensity = 1.1 * m.w; hemi.intensity = 0.55 + (1 - engine.night) * 0.9 + shared.uFlash.value * 4;
-  fire.intensity = 60 * (1 + 0.12 * Math.sin(engine.time * 9) * Math.sin(engine.time * 13.7));
-}
-function draw() {
-  renderer.info.reset(); renderer.setRenderTarget(buf); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(scene, camera);
-  stats.calls = renderer.info.render.calls; stats.tris = renderer.info.render.triangles; renderer.setRenderTarget(null); renderer.render(flat, eye);
-}
-/** Наша доля вызовов и треугольников: кадр с нами минус кадр без нас. */
-function own() {
-  draw(); const c = stats.calls, t = stats.tris, mine = scene.children.filter((o) => !before.has(o) && o.visible); for (const o of mine) o.visible = false; draw();
-  stats.own.calls = c - stats.calls; stats.own.tris = t - stats.tris; for (const o of mine) o.visible = true; draw();
-}
-function measure() {
-  draw(); const w = buf.width, h = buf.height, px = new Uint16Array(w * h * 4); renderer.readRenderTargetPixels(buf, 0, 0, w, h, px);
-  const f = (v: number) => { const e = v >> 10 & 31, m = v & 1023; return e ? 2 ** (e - 15) * (1 + m / 1024) : m * 2 ** -24; }; let a = 0, b = 0, max = 0;
-  for (let i = 0; i < px.length; i += 4) { const v = f(px[i]!) * 64; a += v; b += f(px[i + 1]!) * 64; if (v > max) max = v; }
-  return { mean: +(a / w / h).toFixed(2), visible: +(b / w / h).toFixed(2), max: Math.round(max) };
-}
-while (warm--) tick(1 / 30);
-if (arg.has('bolt')) { weather.lightning(1); tick(0.02); }
-const still = arg.has('bolt') || arg.has('still');
-own();
-Object.assign(globalThis, { karpaty: { engine, sky, water, weather, names: WeatherNames, over: over ? measure() : null } });
-function loop(now: number) {
-  requestAnimationFrame(loop); const dt = Math.min(0.05, (now - last) / 1000); last = now; stats.frame = dt * 1000; if (!still) tick(dt); draw();
-  if (++frames === 2) document.documentElement.dataset.ready = '1';
-}
-requestAnimationFrame(loop);
+Object.assign(globalThis, { karpaty: { engine, sky, weather, air, over } });
+if (!arg.has('still') && !arg.has('bolt') && !over) await engine.start();
+document.documentElement.dataset.ready = '1';

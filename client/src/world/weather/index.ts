@@ -1,9 +1,9 @@
-/** Погода: туман слоями у земли, дождь, снег, метель, пыль в луче, листья, молния. Частицы двигает шейдер. */
-import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NormalBlending, ShaderMaterial, Vector2, Vector3 } from 'three';
+/** Погода: дождь, снег, метель, пыль в луче, листья, молния. Частицы двигает шейдер. */
+import { AdditiveBlending, BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NormalBlending, ShaderMaterial, Vector3 } from 'three';
 import type { Engine, System } from '../../engine/types.ts';
 import { shared } from '../../engine/shared.ts';
 import { Weather as Kind } from '../../net/proto.gen.ts';
-import { GLSL, GroundWindow, shelter, sky, uniforms } from '../sky/common.ts';
+import { beams, GLSL, GroundWindow, shelter, sky, uniforms } from '../sky/common.ts';
 import type { Ground } from '../sky/common.ts';
 
 export interface Amounts { mist: number; rain: number; snow: number; blizzard: number; motes: number; leaves: number; cover: number; wind: number }
@@ -24,46 +24,11 @@ export interface WeatherSystem extends System {
   lightning(power?: number): void;
 }
 
-const RINGS = [4.5, 8, 13, 20, 31, 48], SEG = 40;
-const MIST_V = /* glsl */ `
-#include <common>
-uniform sampler2D tGround; uniform float uTall;
-varying vec3 vP; varying float vR;
-void main(){
-  /* кольца вокруг камеры стоят на земле; рисунок тумана привязан к миру, поэтому сами кольца не видны */
-  float r = position.y; vec2 at = cameraPosition.xz + vec2(sin(position.x), cos(position.x)) * r;
-  vP = vec3(at.x, texture2D(tGround, at / 128.).r - .25 + position.z * uTall, at.y); vR = r;
-  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
-}`;
-const MIST_F = /* glsl */ `
-${GLSL}
-uniform sampler2D tGround; uniform float uTall; uniform vec2 uDrift;
-varying vec3 vP; varying float vR;
-void main(){
-  vec2 p = vP.xz; float h = vP.y - texture2D(tGround, p / 128.).r;
-  float big = texture2D(tNoise, p * .013 - uDrift * .013).r, wisp = texture2D(tNoise, p * .05 + vec2(vP.y * .03, vP.y * -.05) - uDrift * .06).r;
-  float top = uTall * (.3 + .62 * big * wisp * 1.5 + .25 * uRains.z);
-  float a = smoothstep(-.05, .55, h) * smoothstep(top, top * .12, h) * smoothstep(.2, .72, big * .55 + wisp * .45 + uRains.w * .22);
-  a *= uRains.w * mix(.2, .34, smoothstep(4., 40., vR)) * smoothstep(2.5, 6., vR + .5);
-  if (a < .004) discard;
-  a *= outside(vP);
-  vec3 d = normalize(vP - cameraPosition);
-  float m = pow(max(dot(d, uMoon.xyz), 0.), 4.);
-  vec3 c = uFogA * mix(1.75, 1.35, uNight) + uMoonColor * uMoon.w * (.022 + .09 * m) + vec3(.5, .7, .8) * uFlash * .25;
-  vec3 q = vP - uFire.xyz; float f = uFire.w > 0. ? exp(-dot(q, q) / (uFire.w * uFire.w * .16)) : 0.;
-  c += uFireColor * f * .38;
-  c += beamAt(vP) * .3;
-  if (uDawn.w > .001) c += uDawnHigh * uDawn.w * .22 * pow(dot(normalize(d.xz), uDawn.xz) * .5 + .5, 5.);
-  gl_FragColor = vec4(c, a);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
-
 /* Дождь и снег: коробка частиц едет с камерой, каждая капля заворачивается по модулю. */
 const FALL_V = /* glsl */ `
 ${GLSL}
 attribute vec4 aR;
-uniform sampler2D tGround; uniform float uSnow, uAmount, uPx; uniform vec3 uBox, uShift, uVel;
+uniform float uSnow, uAmount, uPx; uniform vec3 uBox, uShift, uVel;
 varying vec2 vQ; varying vec4 vC; varying float vSplash;
 void main(){
   vec3 r = aR.xyz; float splash = (1. - uSnow) * step(.72, aR.w); vSplash = splash;
@@ -71,8 +36,8 @@ void main(){
   if (splash > .5) r.xz = fract(r.xz + vec2(fract(cyc * .618), fract(cyc * .755)));
   vec3 base = r * uBox + (splash > .5 ? vec3(0.) : uShift * (uSnow > .5 ? .7 + .6 * fract(aR.w * 7.) : 1.));
   if (uSnow > .5) base.xz += vec2(sin(uTime * .9 + aR.w * 40.), cos(uTime * .7 + aR.w * 23.)) * .5 * (1. - uRains.z * .8);
-  vec3 c = cameraPosition - vec3(0., uBox.y * .12, 0.), p = c + mod(base - c, uBox) - .5 * uBox;
-  vec2 g = texture2D(tGround, p.xz / 128.).rg;
+  vec3 c = cameraPosition - vec3(0., uBox.y * .12, 0.), p = c + mod(base - c - uOrigin, uBox) - .5 * uBox;
+  vec2 g = groundAt(p.xz);
   vec3 to = cameraPosition - p; float dist = length(to); to /= dist;
   float a = smoothstep(.6, 2., dist) * smoothstep(.5, .36, length((p.xz - c.xz) / uBox.xz));
   vec3 side, along;
@@ -88,7 +53,7 @@ void main(){
   if (splash < .5 && p.y < g.r) a = 0.;
   vQ = position.xy * 2.; vec3 w = p + side * vQ.x + along * vQ.y;
   vec3 view = -to; float m = pow(max(dot(view, uMoon.xyz), 0.), 3.);
-  vec3 lit = uFogA * (uSnow > .5 ? 3.2 : 2.6) + uMoonColor * uMoon.w * (uSnow > .5 ? .2 + .35 * m : .12 + .5 * m) + uFireColor * fireAt(p) * (uSnow > .5 ? 1.7 : 1.3) + vec3(.6, .8, .9) * uFlash + beamAt(p) * (uSnow > .5 ? .8 : .55);
+  vec3 lit = uFogA * (uSnow > .5 ? 3.2 : 2.6) + uMoonColor * uMoon.w * (uSnow > .5 ? .2 + .35 * m : .12 + .5 * m) + vec3(.6, .8, .9) * uFlash + beamAt(p) * (uSnow > .5 ? .8 : .55);
   if (a > .004) a *= outside(p);
   vC = vec4(lit, a);
   gl_Position = a < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(w, 1.);
@@ -108,14 +73,14 @@ void main(){
 const DRIFT_V = /* glsl */ `
 ${GLSL}
 attribute vec4 aR;
-uniform sampler2D tGround; uniform float uLeaf, uPx; uniform vec3 uBox, uShift;
+uniform float uLeaf, uPx; uniform vec3 uBox, uShift;
 varying vec2 vQ; varying vec4 vC; varying float vTurn;
 void main(){
   float w = aR.w, t = uTime * (.25 + .3 * w);
   vec3 c = cameraPosition, r = aR.xyz * uBox;
   if (uLeaf > .5) { r.xz += uShift.xz * (.6 + .8 * w); r.y -= uShift.y * (.7 + .6 * fract(w * 9.)); r.xz += vec2(sin(uTime * 1.3 + w * 50.), cos(uTime * 1.1 + w * 31.)) * .6; }
   else r.xz += vec2(sin(t * 1.7 + w * 60.) + .5 * sin(t * 3.1 + w * 17.), cos(t * 1.3 + w * 37.) + .5 * cos(t * 2.7 + w * 91.)) * .5 + uShift.xz;
-  vec2 xz = c.xz + mod(r.xz - c.xz, uBox.xz) - .5 * uBox.xz; vec2 g = texture2D(tGround, xz / 128.).rg;
+  vec2 xz = c.xz + mod(r.xz - c.xz - uOrigin.xz, uBox.xz) - .5 * uBox.xz; vec2 g = groundAt(xz);
   float y = uLeaf > .5 ? mod(r.y, uBox.y) : .1 + aR.y * uBox.y + .3 * sin(t * 2.3 + w * 20.);
   vec3 p = vec3(xz.x, g.r + y, xz.y), to = c - p; float dist = length(to); to /= dist;
   float a = smoothstep(.8, 2.2, dist) * smoothstep(.5, .38, length((xz - c.xz) / uBox.xz)), s;
@@ -126,10 +91,10 @@ void main(){
     x = normalize(cross(ax, vec3(cos(k), sin(k), .3))); u = cross(ax, x); vec3 nn = cross(x, u); vTurn = abs(dot(nn, to));
     s = mix(.035, .065, fract(w * 3.)); u *= .72; a *= smoothstep(0., .4, y) * smoothstep(uBox.y, uBox.y - 1., y);
     vec3 tint = mix(vec3(.30, .24, .15), vec3(.16, .13, .10), fract(w * 11.));
-    col = tint * (uFogA * 5. + uMoonColor * uMoon.w * .3 + uFireColor * fireAt(p) * 3. + beamAt(p) * 1.2 + uFlash * .5);
+    col = tint * (uFogA * 5. + uMoonColor * uMoon.w * .3 + beamAt(p) * 1.2 + uFlash * .5);
   } else {
     /* пылинку видно, только когда на неё светят */
-    col = beamAt(p) * 1.4 + uFireColor * fireAt(p) * .6; a *= smoothstep(.01, .08, max(col.r, col.g)) * (.35 + .65 * w);
+    col = beamAt(p) * 1.4; a *= smoothstep(.01, .08, max(col.r, col.g)) * (.35 + .65 * w);
     s = max(mix(.004, .011, w * w), dist * uPx * .9);
   }
   if (a > .01) a *= outside(p);
@@ -160,18 +125,10 @@ const PRESET: Record<Kind, Amounts> = {
 
 /** ground — World или любая пара height/water; без него земля плоская, y = 0. */
 export function createWeather(ground?: Ground): WeatherSystem {
-  const land = new GroundWindow(ground), tGround = { value: land.tex }, uPx = { value: 0.001 }, was = new Vector3(NaN, 0, 0), ride = new Vector3(), tmp = new Vector3();
+  const land = new GroundWindow(ground), uPx = { value: 0.001 }, was = new Vector3(NaN, 0, 0), ride = new Vector3(), tmp = new Vector3(); sky.tGround.value = land.tex;
   const want: Amounts = { ...PRESET[Kind.clear] }, now: Amounts = { ...want }, keys = Object.keys(want) as (keyof Amounts)[];
   let speed = 0.25, bolt = 0, boltT = 9, next = 6, stormy = false, seed = 5;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-
-  // туман: дальние кольца первыми, чтобы ближние легли поверх
-  const mp: number[] = [], mi: number[] = [];
-  const order = [...RINGS].reverse(), low = [48, 20, 8];
-  for (const r of [...order, ...low]) { const o = mp.length / 3; for (let i = 0; i <= SEG; i++) mp.push(i / SEG * Math.PI * 2, r, 0, i / SEG * Math.PI * 2, r, 1); for (let i = 0; i < SEG; i++) { const k = o + i * 2; mi.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } }
-  const mg = new BufferGeometry(); mg.setAttribute('position', new BufferAttribute(new Float32Array(mp), 3)); mg.setIndex(mi);
-  const uTall = { value: 2.6 }, uDrift = { value: new Vector2() };
-  const mist = new Mesh(mg, new ShaderMaterial({ name: 'mist', uniforms: uniforms({ tGround, uTall, uDrift }), vertexShader: MIST_V, fragmentShader: MIST_F, transparent: true, depthWrite: false, side: DoubleSide }));
 
   const quads = (count: number) => {
     const g = new InstancedBufferGeometry(), r = new Float32Array(count * 4); for (let i = 0; i < r.length; i++) r[i] = rnd();
@@ -180,20 +137,20 @@ export function createWeather(ground?: Ground): WeatherSystem {
   };
   const cloud = (name: string, count: number, box: [number, number, number], vs: string, fs: string, own: Record<string, { value: unknown }>, glow = false) => {
     const u = { uBox: { value: new Vector3(...box) }, uShift: { value: new Vector3() }, uVel: { value: new Vector3() } };
-    const m = new Mesh(quads(count), new ShaderMaterial({ name, uniforms: uniforms({ tGround, uPx, ...u, ...own }), vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, side: DoubleSide, blending: glow ? AdditiveBlending : NormalBlending }));
+    const m = new Mesh(quads(count), new ShaderMaterial({ name, uniforms: uniforms({ uPx, ...u, ...own }), vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, side: DoubleSide, blending: glow ? AdditiveBlending : NormalBlending }));
     return { m, u, count, name };
   };
   const rain = cloud('rain', 1700, [22, 13, 22], FALL_V, FALL_F, { uSnow: { value: 0 } }), snow = cloud('snow', 2000, [22, 11, 22], FALL_V, FALL_F, { uSnow: { value: 1 } });
-  const motes = cloud('firemotes', 90, [46, 1.7, 46], DRIFT_V, DRIFT_F, { uLeaf: { value: 0 } }, true), leaves = cloud('leaves', 160, [26, 7, 26], DRIFT_V, DRIFT_F, { uLeaf: { value: 1 } });
-  const parts = [rain, snow, motes, leaves], meshes = [mist, ...parts.map((p) => p.m)];
-  meshes.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = 50 + i; m.name = i ? parts[i - 1]!.name : 'mist'; m.visible = false; });
+  const motes = cloud('motes', 700, [16, 4.5, 16], DRIFT_V, DRIFT_F, { uLeaf: { value: 0 } }, true), leaves = cloud('leaves', 160, [26, 7, 26], DRIFT_V, DRIFT_F, { uLeaf: { value: 1 } });
+  const parts = [rain, snow, motes, leaves], meshes = parts.map((p) => p.m);
+  meshes.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = 50 + i; m.name = parts[i]!.name; m.visible = false; });
   /** едем и заворачиваем: коробка целиком, чтобы числа не росли и не было скачка */
   const move = (p: typeof rain, x: number, y: number, z: number, dt: number) => { p.u.uVel.value.set(x - ride.x, y - ride.y, z - ride.z); p.u.uShift.value.x += x * dt; p.u.uShift.value.y += y * dt; p.u.uShift.value.z += z * dt; };
   const show = (p: typeof rain, a: number, q: number) => { const n = Math.round(p.count * a * q); p.m.visible = n > 0; (p.m.geometry as InstancedBufferGeometry).instanceCount = n; };
 
   const self: WeatherSystem = {
     want, now, snowy: false,
-    shelter(i, m, half) { shelter.uHalf.value[i]!.copy(half); shelter.uBox.value[i]!.copy(m).invert(); },
+    shelter(i, m, half) { shelter.uHalf.value[i]!.copy(half); shelter.uRoom.value[i]!.copy(m).invert(); },
     moved() { land.reset(); },
     set(kind, power = 1, seconds = 6) {
       const p = PRESET[kind], c = PRESET[Kind.clear], k = kind === Kind.clear ? 1 : power;
@@ -214,11 +171,9 @@ export function createWeather(ground?: Ground): WeatherSystem {
       w.z = now.wind;
       uPx.value = 2 * Math.tan(e.camera.fov * Math.PI / 360) / Math.max(1, innerHeight * e.stats.dpr);
       // едем в поезде: капли косят навстречу
-      const cam = e.camera.position; land.update(cam.x, cam.z); tmp.subVectors(cam, was).divideScalar(Math.max(dt, 0.001)); was.copy(cam);
+      const cam = e.camera.position; const o = (shared as unknown as typeof beams).uOrigin?.value ?? beams.uOrigin.value; land.update(cam.x + o.x, cam.z + o.z); tmp.subVectors(cam, was).add(o).divideScalar(Math.max(dt, 0.001)); was.copy(cam).add(o);
       if (tmp.lengthSq() < 900) ride.lerp(tmp, Math.min(1, dt * 4));
-      const blow = 0.35 + 2.4 * now.wind + 5 * now.blizzard; uDrift.value.x += wx * blow * dt; uDrift.value.y += wz * blow * dt;
-      uTall.value = 2.6 + 2.6 * now.blizzard;
-      const few = e.quality === 'low'; mg.setDrawRange(few ? SEG * 6 * RINGS.length : 0, SEG * 6 * (few ? low.length : RINGS.length)); mist.visible = now.mist > 0.01;
+      const blow = 0.3 + 2.4 * now.wind + 5 * now.blizzard; sky.uDrift.value.x += wx * blow * dt; sky.uDrift.value.y += wz * blow * dt;
       const rw = 1 + 5 * now.wind; move(rain, wx * rw, -15, wz * rw, dt); { const v = rain.u.uShift.value; v.x %= 22; v.y %= 13; v.z %= 22; } show(rain, now.rain, q);
       const sw = 0.4 + 2 * now.wind + 9 * now.blizzard; move(snow, wx * sw, -1.1 - 1.6 * now.blizzard, wz * sw, dt); show(snow, Math.max(now.snow, now.blizzard), q);
       const lw = 0.6 + 6 * now.wind; move(leaves, wx * lw, 0.6 + now.wind * 0.5, wz * lw, dt); show(leaves, now.leaves, q);
