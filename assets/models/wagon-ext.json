@@ -2,7 +2,7 @@
  "id": "wagon-ext",
  "layers": "train",
  "tris": {
-  "static": 17594,
+  "static": 17338,
   "mv.wheel_1": 1112,
   "mv.wheel_2": 1112,
   "mv.wheel_3": 1112,
@@ -24,12 +24,12 @@
   }
  },
  "scale": [
-  0.0485,
+  0.0499,
   0.8812,
   0.0001
  ],
  "bytes": {
-  ".glb": 285892,
-  "-lm.ktx2": 602673
+  ".glb": 282400,
+  "-lm.ktx2": 604203
  }
 }

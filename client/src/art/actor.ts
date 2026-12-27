@@ -3,7 +3,9 @@ import { AnimationMixer, Group, LoopOnce, LoopRepeat, Object3D, Quaternion, Shad
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { AnimNames } from '../net/proto.gen.ts';
 import { model, type Model } from './assets.ts';
+import { LAYER_SHADOW, shared } from '../engine/shared.ts';
 import { createBeacon } from './beacon.ts';
+import { getFx } from './fx/index.ts';
 import { Luggage } from './luggage.ts';
 import { swap } from './surface.ts';
 import type { Lod, MonsterView, PartnerView } from './types.ts';
@@ -20,8 +22,19 @@ const FADE = 0.18, q = new Quaternion(), v = new Vector3(), UP = new Vector3(0, 
 const LOOKS: Record<string, number> = { faceless: 4 };
 /** Кого собрали заранее, те разобрали облики по кругу: на репетиции (game/cast.ts) видеокарта видит все. Сфера одна на сетку: считать её по костям дорого. */
 let born = 0; const round = new WeakMap<BufferGeometry, Sphere>();
+/** Клип down кладёт вперёд, таз в LAY метрах от ступней. Тело отъезжает назад, пока падает: место существа — под поясом, там же подсказка, и в узком вагоне лежащий меньше лезет в стену. RISE — за сколько секунд встаёт. */
+const LAY = 0.75, RISE = 1.1;
 /** Чемодан держат, пока стоят на двух ногах. */
 const CARRY = new Set(['idle', 'stare', 'walk', 'peek', 'hit']);
+/** На четвереньках и на ногах: из первых во вторые встают клипом rise, а не за один кадр. */
+const LOW = new Set(['gallop', 'crawl', 'pound']), FEET = new Set(['idle', 'stare', 'walk', 'peek', 'knock']);
+/** Биты State монстра (data/STATE.md): висит на поезде снаружи; на крыше; внутри. */
+const HANGS = 8, ROOF = 16, INSIDE = 32;
+/** Откуда идёт холодный пар, когда безбілетник тает. */
+const COLD = ['hips', 'chest', 'forearm_l', 'forearm_r', 'calf_l', 'calf_r', 'neck'];
+const ramp = (a: number, b: number, x: number): number => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Клип в смеси: from — вес в начале перехода. */
+interface Live { act: AnimationAction; from: number }
 interface Moving { [clip: string]: number }
 interface Look { lods: Object3D[][]; scale: number; pace: Moving; /** своя сетка облика; у основного она уже в теле */ on: Group | null }
 /** Поза по битам State, когда слов Anim мало. clip null — решает anim; gaze — можно ли смотреть на того, кого дал look. Готовые константы, без мусора. */
@@ -38,17 +51,19 @@ export class Actor implements MonsterView, PartnerView {
   private head: Object3D | null = null; private readonly clean = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>(); private readonly gaze = new Vector3(); private hasGaze = false; private yaw = 0; private pitch = 0; private tilt = 0;
   private eyes: { l?: Object3D; r?: Object3D; ll?: Object3D; lr?: Object3D; shut: number } = { shut: 0 }; private blink = 2; private dart = 0; private ex = 0; private ey = 0;
   private readonly dissolve = { value: 0 }; private pace: Moving = PACE; private solo: ReadonlySet<string> = ONCE; private pose: Pose | null = null; private tall = 1.6; private held: Object3D | null = null; private readonly mine: MeshStandardMaterial[] = [];
+  /** Сколько ещё вставать, с. */ private rise = 0; private settled = false;
   private body: Group | null = null; private readonly looks: (Look | null)[] = []; private look0 = born++; private shown = -1; private bag: Luggage | null = null; private cased = false;
-  constructor(private readonly id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
+  private live: Live[] = []; private mixed = 0; private mix = 0; private was = ''; private after = ''; private place = -1; private melts = false; private melt = 0; private mist = 0; private size = 1; private solid = true; private near = true;
+  constructor(private readonly id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { this.root.castShadow = true; if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; else if (LOOKS[id]) this.mark = (state) => { this.place = state; }; void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
 
   private dress(m: Model): void {
-    const o = clone(m.root) as Group; this.pace = { ...PACE, ...(m.info.pace as Moving | undefined) }; const seen = new Map<MeshStandardMaterial, MeshStandardMaterial>();
+    const o = clone(m.root) as Group; this.melts = !!m.info.melt; this.pace = { ...PACE, ...(m.info.pace as Moving | undefined) }; const seen = new Map<MeshStandardMaterial, MeshStandardMaterial>();
     // Разовый клип у каждой модели свой: у безбилетника stare по кругу, у Стрілочника он поднимает фонарь один раз и держит.
     const once = Object.entries((m.info.clips ?? {}) as Record<string, { loop?: boolean }>).filter(([, c]) => c.loop === false); if (once.length) this.solo = new Set([...ONCE, ...once.map(([n]) => n)]); if (this.words && typeof m.info.height === 'number') this.tall = m.info.height * 0.86;
     o.traverse((n) => {
       if ((n as { isBone?: boolean }).isBone || /^socket/.test(n.name)) this.bones.set(n.name, n);
       const s = n as SkinnedMesh; if (!(n as Mesh).isMesh) return;
-      const k = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; (this.lods[Number(k ?? 0)] ??= []).push(n); if (k) n.visible = k === '0';
+      const k = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; (this.lods[Number(k ?? 0)] ??= []).push(n); n.userData.cast = n.castShadow;
       s.frustumCulled = true; const src = s.material as MeshStandardMaterial; let c = seen.get(src); if (!c) { seen.set(src, c = src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve, !!m.info.shade)); const t = this.tint?.[src.name]; if (t !== undefined) c.color.set(t); this.mine.push(c); } s.material = c;
     });
     // Поза уходит далеко от покоя (прыжок, стена), поэтому коробка с запасом. Кости должны стоять на местах, иначе шар уедет и живой пропадёт из кадра.
@@ -57,7 +72,7 @@ export class Actor implements MonsterView, PartnerView {
     const li = m.info.light as { bone: string; offset: [number, number, number]; color: string } | undefined, lb = li && b.get(li.bone); if (li && lb) { this.lamp = { bone: lb, offset: li.offset, color: li.color }; createBeacon(lb, li.offset, li.color); }
     this.head = b.get('head') ?? null; for (const n of this.words ? ['chest', 'neck', 'head'] : ['head', 'eye_l', 'eye_r', 'lid_l', 'lid_r']) { const x = b.get(n); if (x) this.clean.set(x, x.quaternion.clone()); } this.mixer = new AnimationMixer(o);
     for (const c of m.clips) this.acts.set(c.name, this.mixer.clipAction(c));
-    this.root.add(o); this.ready = true; const w = this.want; this.want = -1; this.setState(w, this.speed); if (this.held) this.hang(this.held);
+    this.level(); this.root.add(o); this.ready = true; const w = this.want; this.want = -1; this.setState(w, this.speed); if (this.settled) this.settle(); if (this.held) this.hang(this.held);
     this.body = o; const n = LOOKS[this.id]; if (!n) return; this.looks[0] = { lods: this.lods, scale: 1, pace: this.pace, on: null }; this.shown = 0; this.wear();
     for (let i = 1; i < n; i++) void model(`${this.id}-${i}`).then((l) => { if (!l || this.gone) return; this.looks[i] = this.fit(l); this.wear(); });
   }
@@ -66,8 +81,13 @@ export class Actor implements MonsterView, PartnerView {
   private wear(): void {
     const n = this.look0 % (LOOKS[this.id] ?? 1), l = this.looks[n], b = this.body; if (!b || !l || n === this.shown) return; const old = this.looks[this.shown]; this.shown = n;
     for (const a of this.lods) for (const o of a) o.visible = false; old?.on?.removeFromParent(); if (l.on) b.add(l.on);
-    this.lods = l.lods; this.pace = l.pace; b.scale.setScalar(l.scale);
-    this.lods.forEach((a, i) => { for (const o of a) o.visible = i === Math.min(this.lod, this.lods.length - 1); });
+    this.lods = l.lods; this.pace = l.pace; b.scale.setScalar(this.size = l.scale); this.fade();
+    this.level();
+  }
+  /** Тень рисует следующий уровень, втрое легче: на костях он тот же, и на стене разницы не видно. root.castShadow = false (traverse его тоже достаёт) — тени нет совсем. */
+  private level(): void {
+    const last = this.lods.length - 1, see = Math.min(this.lod, last), shade = Math.min(see + 1, last);
+    this.lods.forEach((a, i) => { for (const o of a) { o.visible = i === see || i === shade; o.castShadow = i === shade && this.root.castShadow && o.userData.cast === true; o.layers.set(i === see ? 0 : LAYER_SHADOW); } });
   }
   /** Чемодан в правой руке, пока стоит бит monCase. Бит погас — чемодан падает и лежит, пока жив хозяин; рассыпается вместе с ним. */
   setCase(on: boolean): void { if (on === this.cased) return; this.cased = on; if (!on) this.bag?.fall(this.root, this.look0); this.show(); }
@@ -79,29 +99,54 @@ export class Actor implements MonsterView, PartnerView {
       const s = n as SkinnedMesh; if (!s.isSkinnedMesh) return; let k = bones.get(s.skeleton);
       if (!k) bones.set(s.skeleton, k = new Skeleton(s.skeleton.bones.map((b) => this.bones.get(b.name) as Bone), s.skeleton.boneInverses));
       let r = round.get(s.geometry); if (!r) { m.root.updateMatrixWorld(true); s.computeBoundingSphere(); round.set(s.geometry, r = s.boundingSphere!.clone()); r.radius *= 1.5; }
-      const o = new SkinnedMesh(s.geometry, mat); o.name = s.name; o.visible = false; o.castShadow = o.receiveShadow = true; o.bind(k, s.bindMatrix); o.boundingSphere = r.clone(); on.add(o);
+      const o = new SkinnedMesh(s.geometry, mat); o.name = s.name; o.visible = false; o.castShadow = o.receiveShadow = o.userData.cast = true; o.bind(k, s.bindMatrix); o.boundingSphere = r.clone(); on.add(o);
       const at = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; if (at) (lods[Number(at)] ??= []).push(o); else { this.body!.add(o); o.boundingSphere.radius += 0.8; this.bag = new Luggage(o, this.bones.get('hand_r')!); this.show(); }
     });
     return { lods, scale: Number(m.info.size ?? 1), pace: { ...PACE, ...(m.info.pace as Moving | undefined) }, on };
   }
   setState(anim: number, speed: number): void {
     this.speed = speed; const a = anim & 127; if (anim === this.seq && a === this.want) return; this.seq = anim; this.want = a; if (!this.mixer) return;
-    let n: string | undefined = this.pose?.clip ?? AnimNames[a] ?? 'idle'; for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; const act = this.acts.get(n ?? 'idle') ?? this.acts.values().next().value; if (!act) return;
-    const once = this.solo.has(n ?? ''); if (act === this.cur && !once) return;
-    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.enabled = true; act.setEffectiveWeight(1).play(); if (this.cur && this.cur !== act) this.cur.crossFadeTo(act, once ? 0.08 : FADE, false); this.cur = act; this.name = n ?? 'idle'; this.show();
+    let n: string | undefined = this.pose?.clip ?? this.where(AnimNames[a] ?? 'idle'); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
+    // Встаёт с земли: тот же клип назад, и только потом то, чего просят. Упал снова, не успев встать, — ложится с того же места.
+    if (this.rise > 0) { if (n === 'down') this.rise = 0; return; }
+    if (this.name === 'down' && this.cur && n !== 'down') { this.rise = RISE; const c = this.cur; c.time = c.getClip().duration; c.paused = false; c.enabled = true; return; }
+    const low = LOW.has(this.was);
+    if (this.name === 'rise' && FEET.has(n)) { this.after = n; return; }
+    if (low && FEET.has(n) && this.acts.has('rise')) { this.after = n; this.play('rise', 0.1); return; }
+    this.play(n, this.solo.has(n) ? low || this.was === 'rise' ? 0.22 : 0.08 : FADE);
+    if (n === 'die' && low && this.cur) this.cur.time = 0.36;      // убит на четвереньках: сразу оседает, а не встаёт, чтобы упасть
   }
+  /** Одни и те же hang, bang и peek сервер зовёт за окном, у двери вагона и на крыше. По биту места берём позу, которая там возможна. */
+  private where(n: string): string {
+    if (n === 'flee' && this.melts) return 'gallop'; if (this.place < 0 || (this.place & HANGS) !== 0 || !this.acts.has('knock')) return n;
+    return n === 'hang' ? 'idle' : n === 'bang' ? (this.place & ROOF) !== 0 ? 'pound' : 'knock' : n === 'peek' && (this.place & INSIDE) !== 0 ? 'walk' : n;
+  }
+  /** Веса ведём сами: у crossFadeTo прерванный переход щёлкает, потому что всегда начинается с 0 и 1. */
+  private play(n: string, fade: number): void {
+    const act = this.acts.get(n) ?? this.acts.values().next().value; if (!act) return; const once = this.solo.has(n); if (act === this.cur && !once) return;
+    let own = false; for (const l of this.live) { l.from = l.act.getEffectiveWeight(); if (l.act === act) own = true; } if (!own) this.live.push({ act, from: this.live.length ? 0 : 1 });
+    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.play(); this.cur = act; this.name = n; this.mixed = 0; this.mix = fade; this.blend(0); this.show();
+  }
+  private blend(dt: number): void {
+    if (this.live.length === 1 && this.mixed > 0) return; const k = Math.min(1, (this.mixed += dt) / this.mix); for (const l of this.live) l.act.setEffectiveWeight(l.act === this.cur ? l.from + (1 - l.from) * k : l.from * (1 - k));
+    if (k < 1) return; for (const l of this.live) if (l.act !== this.cur) l.act.stop(); this.live = this.live.filter((l) => l.act === this.cur); this.mixed = 1;
+  }
+  /** Разовый клип сразу на последний кадр: вошёл в видимость, а человек уже лежит. */
+  settle(): void { this.settled = !this.mixer; if (this.cur && this.solo.has(this.name)) this.cur.time = this.cur.getClip().duration; }
   /** State и Value существа. Есть только у тех, у кого есть words: по нему игра отличает, чей взгляд ведёт сервер. */
   readonly mark?: (state: number, value: number) => void;
   private pick(w: Pose): void { const old = this.pose; if (w === old) return; this.pose = w; if (!w.gaze) this.hasGaze = false; if (w.clip === (old?.clip ?? null)) return; this.seq = -1; this.setState(this.want, this.speed); }
   update(dt: number, lod: Lod): void {
     if (!this.mixer) return;
-    if (lod !== this.lod) { this.lod = lod; for (let i = 0; i < this.lods.length; i++) { const on = i === Math.min(lod, this.lods.length - 1); for (const o of this.lods[i] ?? []) o.visible = on; } }
+    if (lod !== this.lod) { this.lod = lod; this.level(); }
     // Вдали хватает 20 и 12 кадров движения в секунду.
-    this.owed += dt; if (this.skip-- > 0) return; this.skip = lod === 0 ? 0 : lod === 1 ? 2 : 4; const d = this.owed; this.owed = 0;
-    const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = this.name === 'crouch' && this.speed < 0.2 ? 0 : p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
+    if (this.melt === 0) this.near = lod === 0; this.owed += dt; if (this.skip-- > 0) return; this.skip = lod === 0 ? 0 : lod === 1 ? 2 : 4; const d = this.owed; this.owed = 0;
+    if (this.name === 'rise' && this.cur && this.cur.time > 0.62) this.play(this.after, 0.2); this.was = this.name; this.blend(d); const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = this.rise > 0 ? -this.cur.getClip().duration / RISE : this.name === 'crouch' && this.speed < 0.2 ? 0 : p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
+    if (this.rise > 0 && (this.rise -= d) <= 0) { this.rise = 0; this.name = ''; this.seq = -1; this.setState(this.want, this.speed); }
+    if (this.body) { const c = this.cur, t = c && this.name === 'down' ? Math.min(1, c.time / (c.getClip().duration * 0.7)) : 0; this.body.position.z = -LAY * t * t * (3 - 2 * t); }
     // three пишет в кость, только когда значение клипа изменилось. Взгляд мы домножаем сверху, поэтому сперва возвращаем чистую позу, иначе поворот копится.
     for (const [o, r] of this.clean) o.quaternion.copy(r); this.mixer.update(d); for (const [o, r] of this.clean) r.copy(o.quaternion);
-    this.turn(d); if (lod === 0 && this.eyes.l) this.face(d); this.bag?.update(d);
+    this.turn(d); if (lod === 0 && this.eyes.l) this.face(d); this.bag?.update(d); this.fade(); if (this.melts) this.cold(d);
   }
   private turn(dt: number): void {
     const h = this.head; if (!h || (!this.hasGaze && Math.abs(this.yaw) + Math.abs(this.pitch - this.tilt) < 1e-3 && this.tilt === 0)) return; let y = 0, p = this.tilt;
@@ -118,7 +163,23 @@ export class Actor implements MonsterView, PartnerView {
     if ((this.blink -= dt) < -0.16) this.blink = 2 + Math.random() * 4; const k = this.blink < 0 ? Math.sin(-this.blink / 0.16 * Math.PI) * e.shut : 0; if (k) for (const o of [e.ll, e.lr]) if (o) o.quaternion.multiply(q.setFromAxisAngle(RIGHT, k));
   }
   look(at: Vector3 | number | null): void { if (typeof at === 'number') { this.tilt = at * 0.7; return; } this.hasGaze = at !== null && (!this.words || !!this.pose?.gaze); if (at) this.gaze.copy(at); }
-  setDissolve(k: number): void { this.dissolve.value = k; this.root.visible = k < 0.999; if (k === 0 && this.bag) { this.cased = false; this.bag.clear(); } }
+  setDissolve(k: number): void {
+    this.melt = k; this.root.visible = k < 0.999; if (k > 0) { this.fade(); return; }
+    this.bag?.clear(); this.cased = false; if (this.name === 'die') { for (const l of this.live) l.act.stop(); this.live.length = 0; this.cur = null; this.name = this.was = ''; this.want = this.seq = -1; } this.fade();
+  }
+  /** Человек тает внутри пальто ещё до того, как сервер его убрал, пальто — после. Опустевшее пальто оседает к полу. */
+  private fade(): void {
+    const t = this.name === 'die' && this.cur ? this.cur.time : 0, k = this.melt, a = this.melts ? 0.5 * ramp(0.5, 1.55, t) : 0; this.dissolve.value = this.melts ? a + (1 - a) * k : k > 0 ? 0.417 + 0.583 * k : 0; const solid = this.dissolve.value < 0.52; if (solid !== this.solid) { this.solid = solid; for (const l of this.lods) for (const o of l) o.castShadow = solid; }      // тает — тени уже нет, иначе в просветах зерна она чёрная
+    if (this.body && this.melts) this.body.scale.y = this.size * (1 - 0.25 * ramp(0.95, 1.6, t) - (t > 0 ? 0.45 * k : 0));
+  }
+  private cold(dt: number): void {
+    const t = this.name === 'die' && this.cur ? this.cur.time : 0; if ((t < 0.45 && this.melt === 0) || this.melt > 0.8) { this.mist = 0; return; }
+    const p = getFx().particles, r = (): number => p.rnd() * 2 - 1; this.mist = Math.min(4, this.mist + dt * 22);
+    for (; this.mist >= 1; this.mist--) {
+      const b = this.bones.get(COLD[Math.floor(p.rnd() * COLD.length)]!); if (!b) continue; v.setFromMatrixPosition(b.matrixWorld).add(shared.uOrigin.value); const f = p.frameOf(v), y = v.y + 0.04;
+if (p.rnd() < 0.8 || !this.near) p.spawn('cold', v.x + r() * 0.18, y + 0.08, v.z + r() * 0.18, r() * 0.5, 0.1 + p.rnd() * 0.15, r() * 0.5, 0.8 + p.rnd() * 0.7, 1, -1e4, f); else p.spawn('flake', v.x + r() * 0.2, y, v.z + r() * 0.2, r() * 0.25, 0.25 + p.rnd() * 0.3, r() * 0.25, 0.3 + p.rnd() * 0.3, 0.7, -1e4, f);
+    }
+  }
   socket(name: string): Object3D | null { return this.bones.get(`socket_${name}`) ?? this.bones.get(name) ?? null; }
   setItem(item: string | null): void { this.held?.removeFromParent(); this.held = item && this.items ? this.items(item) : null; if (this.held) this.hang(this.held); }
   private hang(o: Object3D): void { this.socket('hand_r')?.add(o); }
@@ -126,14 +187,56 @@ export class Actor implements MonsterView, PartnerView {
   dispose(): void { this.gone = true; this.mixer?.stopAllAction(); this.root.removeFromParent(); this.root.clear(); for (const m of this.mine) m.dispose(); }
 }
 
-/** Порог рассыпания лежит в альфе карты цвета: 0 исчезает первым. При нуле проверка ничего не выбрасывает. */
+/**
+ * Таяние: зерно от 2 мм считает шейдер по развёртке, карты порога нет, поэтому не бывает ни дыр, ни лоскутов. Сначала ткань седеет от инея, потом редеет до пустоты.
+ * Зерно не мельче двух-четырёх пикселей экрана, а иней виден только вблизи: иначе издали тающий рябит белыми точками. Вдали это тёмная фигура, которая редеет.
+ * Очередь лежит в альфе цвета вершин: 0 — кожа, 1 — пальто. Кому очередь не нужна, у того альфа 1, и setDissolve начинает сразу с его доли.
+ */
+const GRAIN = `
+uniform float uDissolve;
+float zHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+float zNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( zHash( i ), zHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( zHash( i + vec2( 0.0, 1.0 ) ), zHash( i + 1.0 ), f.x ), f.y ); }`;
+const melted = (order: string): string => `diffuseColor.rgb *= texture2D( map, vMapUv ).rgb;
+float zFrost = 0.0, zGone = 0.0;
+if ( uDissolve > 0.0 ) {
+  float zP = uDissolve * 2.4 - 0.4 - ${order}, zL = log2( max( 1.0, 1400.0 * 2.0 * max( length( dFdx( vMapUv ) ), length( dFdy( vMapUv ) ) ) ) ), zN = 1400.0 / exp2( floor( zL ) ); if ( ! gl_FrontFacing ) zP = max( zP, zP * 2.2 );
+  if ( zP > -0.4 ) {
+    float g = smoothstep( 0.10, 0.90, mix( zNoise( vMapUv * zN ), zNoise( vMapUv * zN * 0.5 ), fract( zL ) ) ); if ( g < zP ) discard;
+    zGone = clamp( zP, 0.0, 1.0 ); zFrost = 0.62 * smoothstep( -0.4, 0.15, zP ) * ( 1.0 - smoothstep( 3.0, 9.0, vViewPosition.z ) );
+  }
+}`;
+/** Вблизи: у кожи поры, мурашки и холодные пятна, у сукна волокно. В карте полмиллиметра на точку у лица и 1,3 мм у пальто, туда это не помещается; дальше двух метров не считается. */
+const CLOSE = `
+float zNear = 0.0, zBump = 0.0;
+#ifdef USE_COLOR_ALPHA
+zNear = 1.0 - smoothstep( 0.9, 2.2, vViewPosition.z );
+if ( zNear > 0.0 ) {
+  if ( vColor.a < 0.1 ) {
+    float zB = zNoise( vMapUv * 620.0 + 7.0 ), zPore = smoothstep( 0.62, 0.86, zNoise( vMapUv * 1500.0 ) ), zC = 0.6 * zNoise( vMapUv * 26.0 + 3.0 ) + 0.4 * zNoise( vMapUv * 75.0 + 11.0 );
+    zBump = zNear * ( 0.00010 * zB - 0.00005 * zPore );
+    diffuseColor.rgb *= mix( vec3( 1.0 ), mix( vec3( 1.02, 0.92, 0.90 ), vec3( 0.40, 0.52, 0.72 ), smoothstep( 0.36, 0.64, zC ) ) * ( 0.90 + 0.20 * zB ) * ( 1.0 - 0.22 * zPore ), zNear );
+  } else {
+    float zW = 0.5 * zNoise( vMapUv * vec2( 700.0, 2700.0 ) ) + 0.5 * zNoise( vMapUv * vec2( 2500.0, 800.0 ) + 5.0 );
+    zBump = zNear * 0.00022 * zW; diffuseColor.rgb *= mix( 1.0, 0.45 + 1.1 * zW, zNear );
+  }
+}
+#endif`;
+/** Производные берём вне ветвления, иначе на краях NaN и белая вспышка. */
+const BUMP = `
+{
+  vec3 zX = dFdx( - vViewPosition ), zY = dFdy( - vViewPosition ); vec2 zH = vec2( dFdx( zBump ), dFdy( zBump ) ); vec3 zR = cross( zY, normal ), zQ = cross( normal, zX ); float zD = dot( zX, zR );
+  if ( zNear > 0.0 && abs( zD ) > 1e-9 ) { vec3 zG = ( zH.x * zR + zH.y * zQ ) / zD; normal = normalize( normal - zG * min( 1.0, 0.7 / max( length( zG ), 1e-4 ) ) ); }
+}`;
 function dissolving(src: MeshStandardMaterial, u: { value: number }, shade: boolean): MeshStandardMaterial {
   const m = src.clone(); m.transparent = false; if (!m.map) return m;
   m.onBeforeCompile = (p) => {
     p.uniforms.uDissolve = u;
     p.fragmentShader = swap(p.fragmentShader, [
-      ['#include <common>', '#include <common>\nuniform float uDissolve;'],
-      ['#include <map_fragment>', 'vec4 zMap = texture2D( map, vMapUv );\nif ( zMap.a < uDissolve ) discard;\ndiffuseColor.rgb *= zMap.rgb * ( 1.0 - 0.85 * smoothstep( uDissolve + 0.09, uDissolve, zMap.a ) * step( 0.001, uDissolve ) );'],
+      ['#include <common>', `#include <common>${GRAIN}`],
+      ['#include <map_fragment>', shade ? melted('1.0') : `#ifdef USE_COLOR_ALPHA\n#define Z_ORDER vColor.a\n#else\n#define Z_ORDER 1.0\n#endif\n${melted('Z_ORDER')}`],
+      // иней: сперва седеет, к концу зерно гаснет, поэтому остаток не рябит
+      ['#include <color_fragment>', `#include <color_fragment>${shade ? '' : CLOSE}\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.20, 0.235, 0.28 ) * ( 1.0 - 0.75 * zGone ), zFrost );`],
+      ...(shade ? [] : [['#include <normal_fragment_maps>', `#include <normal_fragment_maps>${BUMP}`] as [string, string]]),
       // "shade": 1 в json модели: альфа цвета вершин гасит лампы, но не фонарь. Лицо под козырьком чёрное, пока на него не посветят.
       ...(shade ? [['#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', (a) => `${a}\n#ifdef USE_COLOR_ALPHA\ndirectLight.color *= vColor.a;\n#endif\n`)] as [string, string]] : []),
     ]);

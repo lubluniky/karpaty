@@ -9,11 +9,15 @@ import (
 // cost them the evening. Nobody touches or drags the hero, the time on the ground stands still,
 // though a friend may raise them; the other one goes on alone and is not beaten because of it.
 
+// blind: so many seconds the world stands for one who has lost the picture. A page that opens itself
+// anew needs about forty; after that the friend plays on, and the hero is safe all the same.
+const blind = 45
+
 // here: they are connected and have been heard of just now.
 func (r *Rules) here(p *game.Player) bool { return p.Online && !r.g.Silent(p) }
 
 // plays: they see the game too.
-func (r *Rules) plays(p *game.Player) bool { return r.here(p) && !p.Loading }
+func (r *Rules) plays(p *game.Player) bool { return r.here(p) && !p.Loading && p.Blind == 0 }
 
 // expected: here, or away for so short a time that one waits for them.
 func (r *Rules) expected(p *game.Player) bool { return r.here(p) || r.g.Now-hero(p).Seen < gone }

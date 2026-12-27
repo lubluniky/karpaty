@@ -92,6 +92,11 @@ varying vec3 vLit, vNight;
 varying vec4 vHaze;
 flat varying vec3 vAhead;
 
+#ifdef CLEAR
+#define BIG .023
+#else
+#define BIG .0175
+#endif
 vec3 h3( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * vec3( .1031, .1030, .0973 ) ); q += dot( q, q.yxz + 33.33 ); return fract( ( q.xxy + q.yzz ) * q.zyx ); }
 
 // Стоячие капли. xy — наклон капли, z — сколько она закрывает, w — насколько близко к краю
@@ -100,6 +105,9 @@ vec4 still( vec2 q, float cell, float amt, float seed, float px, float wiped ) {
   vec3 r = h3( i + seed );
   float t = uTime * ( .015 + .04 * r.z ) + r.x * 7., c = floor( t ), a = t - c;
   vec3 k = h3( i + seed + mod( c, 97. ) * 3.17 );
+#ifdef CLEAR
+  k.z = sqrt( k.z ) * .92; // на лобовом капли крупнее и ровнее
+#endif
   float R = ( .1 + .34 * k.z * k.z * k.z ) * smoothstep( 0., .06, a ) * smoothstep( 1., .8, a ) * wiped;
   if ( r.y > amt || R < .02 ) return vec4( 0. );
 #ifdef CLEAR
@@ -111,7 +119,8 @@ vec4 still( vec2 q, float cell, float amt, float seed, float px, float wiped ) {
   return vec4( d / R, smoothstep( 1., 1. - clamp( px / ( R * cell ), .06, .9 ), e ) * smoothstep( 1.1, .35, px / ( R * cell ) ), e );
 }
 
-float bend( float y, float h ) { return .0055 * sin( y * 21. + h * 40. ) + .0032 * sin( y * 53. + h * 91. ) + .0014 * sin( y * 131. + h * 17. ); }
+// Дорожка почти прямая: крупная волна читалась червяком.
+float bend( float y, float h ) { return .0014 * sin( y * 13. + h * 40. ) + .0006 * sin( y * 53. + h * 91. ); }
 
 // Ползущие капли: столбцы вдоль течения, за каплей мокрый след с бусинами. Возвращает как still, в track — чистая полоса.
 vec4 slide( vec2 q, vec2 dir, float run, float amt, float seed, float px, inout float track, vec2 turn ) {
@@ -187,17 +196,21 @@ void main() {
   if ( rain > .003 ) {
     int kind = abs( vLN.z ) > .7 ? 1 : 0;
     float run = kind == 0 ? uRun.x : uRun.y, turn = kind == 0 ? uTurn.x : uTurn.y; vec4 flow = uFlow[ kind ]; float odd = kind == 0 ? uTurn.z : uTurn.w; vec2 qs = q + vId * 1.7;
-    drop = slide( qs, flow.xy, run, min( 1., rain * ( .8 + .7 * uFast ) ) * lane, 3. + odd, px, track, vec2( 0., turn ) );
+    float many = min( 1., rain * ( .8 + .7 * uFast ) ) * lane;
+#ifdef CLEAR
+    many = max( many, .22 * lane ); // старые дорожки, сухие
+#endif
+    drop = slide( qs, flow.xy, run, many, 3. + odd, px, track, vec2( 0., turn ) );
 #ifndef LOW
-    if ( turn < 1. ) { vec4 o = slide( qs, flow.zw, run, min( 1., rain * ( .8 + .7 * uFast ) ) * lane, 4. - odd, px, track, vec2( turn, 1. ) ); if ( o.z > drop.z ) drop = o; }
+    if ( turn < 1. ) { vec4 o = slide( qs, flow.zw, run, many, 4. - odd, px, track, vec2( turn, 1. ) ); if ( o.z > drop.z ) drop = o; }
 #endif
     float dry = ( 1. - track * .95 ) * ( 1. - .3 * uFast ), bead = rain;
 #ifdef CLEAR
-    bead = sqrt( rain ); // мелкие капли сидят на лобовом и после дождя
+    bead = .6 + .4 * rain; // мелкие капли сидят на лобовом и после дождя
 #endif
-    vec4 o = still( qw + vId, .0175, rain * ( .7 - .4 * uFast ) * thin, 11., px, dry ); if ( o.z > drop.z ) drop = o;
+    vec4 o = still( qw + vId, BIG, max( rain * ( .7 - .4 * uFast ), ( bead - rain ) * .5 ) * min( 1.2, thin * 1.4 ), 11., px, dry ); if ( o.z > drop.z ) drop = o;
 #ifndef LOW
-    o = still( mix( q, qw, .35 ) * mat2( .8, .6, -.6, .8 ) + vId, .0066, bead * .62 * min( 1.4, thin * 1.5 ), 29., px, dry ); o.xy = o.xy * mat2( .8, -.6, .6, .8 ); if ( o.z > drop.z ) drop = o;
+    o = still( mix( q, qw, .35 ) * mat2( .8, .6, -.6, .8 ) + vId, .0066, bead * .5 * min( 1.4, thin * 1.5 ), 29., px, dry ); o.xy = o.xy * mat2( .8, -.6, .6, .8 ); if ( o.z > drop.z ) drop = o;
 #endif
   }
   float cov = drop.z * step( .001, dot( drop, drop ) );
@@ -263,11 +276,14 @@ void main() {
   rgb += dirt * lit * vec3( .16, .14, .115 ); a = 1. - ( 1. - a ) * ( 1. - dirt * .55 );
   if ( drops ) {
     vec3 c = in_ > .5 ? street( through ) * 1.5 : room( normalize( vLT * dot( through, vT ) + vec3( 0., 1., 0. ) * dot( through, vB ) + vLN * dot( through, vN ) ) ) * uInside * .8;
+#ifdef CLEAR
+    // капля против ночи: тёмное тело, мягкий светлый ободок снизу; искра от лампы слабая, иначе стекло в звёздах
+    lens *= .3; c = c * .55 + vNight * 2.2 * smoothstep( .45, .8, drop.w ) * ( .55 - .45 * drop.y ); cov *= .8;
+#endif
     c = ( c + lens ) * ( 1. - .75 * smoothstep( .62, 1., drop.w ) );
     c += lit * .018 * smoothstep( .5, .95, drop.w );
-#ifdef CLEAR
-    c *= 1. - .6 * track; // след темнее капли
-#endif
+    // след сам не светится: он только темнит, и яркое видно сквозь него там, где за стеклом свет
+    c = mix( c, night * 1.1, .85 * track ); cov *= 1. - .6 * track;
     rgb = mix( rgb, c, cov * .93 ); a = mix( a, 1., cov * .86 );
   }
   { float far = rain * thin * smoothstep( .0012, .004, px ) * .16; rgb = mix( rgb, lit * .05 + night * .8, far ); a = 1. - ( 1. - a ) * ( 1. - far * .6 ); }

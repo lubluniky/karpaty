@@ -69,13 +69,19 @@ export const panesOf = (list: { id: string; x: number; y: number; z: number; w: 
 /** Снимкам прозрачность не нужна: 4 байта на точку вместо 8, на глаз то же самое (SSIM 0,9996). Не умеет устройство — берём прежний формат. */
 const colour = (r: WebGLRenderer) => r.extensions.has('EXT_color_buffer_float') ? { format: RGBFormat, type: UnsignedInt101111Type } as const : { type: HalfFloatType } as const;
 /** Снимок сделан — оставляем один цвет: глубина и сглаживание нужны только пока рисуем, а висели бы в памяти всю игру. */
-function keep(renderer: WebGLRenderer, draft: WebGLRenderTarget | WebGLCubeRenderTarget, to: WebGLRenderTarget | WebGLCubeRenderTarget): void {
+function keep(renderer: WebGLRenderer, draft: WebGLRenderTarget, to: WebGLRenderTarget): void { renderer.initRenderTarget(to); renderer.copyTextureToTexture(draft.texture, to.texture); draft.dispose(); }
+/** Куб гранями по очереди через один сглаженный буфер: на экране грань растянута вчетверо, и без сглаживания лампа и рамы выходят ступеньками. */
+function sides(renderer: WebGLRenderer, scene: Scene, cam: CubeCamera, to: WebGLCubeRenderTarget): void {
   renderer.initRenderTarget(to);
-  if (to instanceof WebGLCubeRenderTarget) { // three копировать в грань куба не умеет
-    const gl = renderer.getContext(), own = (renderer.properties.get(to.texture) as { __webglTexture: WebGLTexture }).__webglTexture;
-    for (let i = 0; i < 6; i++) { renderer.setRenderTarget(draft, i); renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_CUBE_MAP, own); gl.copyTexSubImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, 0, 0, 0, 0, to.width, to.height); }
-  } else renderer.copyTextureToTexture(draft.texture, to.texture);
-  draft.dispose();
+  const gl = renderer.getContext() as WebGL2RenderingContext, own = (t: object) => (renderer.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture, draft = new WebGLRenderTarget(to.width, to.height, { ...colour(renderer), samples: 4 }), read = gl.createFramebuffer();
+  if (cam.coordinateSystem !== renderer.coordinateSystem) { cam.coordinateSystem = renderer.coordinateSystem; cam.updateCoordinateSystem(); }
+  cam.updateMatrixWorld(true);
+  for (let i = 0; i < 6; i++) {
+    renderer.setRenderTarget(draft); renderer.clear(); renderer.render(scene, cam.children[i] as PerspectiveCamera); renderer.setRenderTarget(null); // копировать в грань куба three не умеет
+    renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, read); gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, own(draft.texture), 0);
+    renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_CUBE_MAP, own(to.texture)); gl.copyTexSubImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, 0, 0, 0, 0, to.width, to.height);
+  }
+  renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.deleteFramebuffer(read); draft.dispose();
 }
 
 /** Окна из меша модели: каждый связный кусок — окно. to — корень вагона, в его осях получатся числа. */
@@ -204,9 +210,9 @@ export function createGlass(o: GlassOptions): Glass {
       const size = mat.defines.LOW === undefined && !o.clear ? 384 : 256; root.visible = false; u.uEnv.value = blank.texture;
       if (cube && cube.width !== size) { cube.dispose(); cube = null; }
       cube ??= new WebGLCubeRenderTarget(size, { ...colour(renderer), depthBuffer: false });
-      const draft = new WebGLCubeRenderTarget(size, colour(renderer)), cam = new CubeCamera(0.05, 12, draft), was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate;
+      const cam = new CubeCamera(0.05, 12, cube), was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate;
       cam.position.copy(p ?? at); u.uAt.value.copy(cam.position); scene.updateMatrixWorld(); (root.parent ?? scene).add(cam); cam.updateMatrixWorld(true);
-      cam.update(renderer, scene); cam.removeFromParent(); keep(renderer, draft, cube);
+      sides(renderer, scene, cam, cube); cam.removeFromParent();
       renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; root.visible = true; u.uEnv.value = cube.texture;
     },
     mirror(renderer, scene, camera, id, width = 640) {
@@ -230,7 +236,8 @@ export function createGlass(o: GlassOptions): Glass {
     update(dt) {
       clock += dt; const s = Math.abs(self.speed), wet = self.rain;
       u.uRain.value = wet; u.uFast.value = Math.min(1, s / 13); u.uSteam.value = self.steam; u.uDirt.value = self.dirt; u.uInside.value = self.inside; u.uMirror.value = self.mirrored; u.uVeil.value = self.veil;
-      u.uRun.value[0]! += dt * (0.02 + 0.05 * wet + 0.03 * s); u.uRun.value[1]! += dt * (0.02 + 0.05 * wet + 0.025 * s);
+      // Дождя нет — остались капли и сухие следы, никуда не бегут.
+      const go = Math.min(1, Math.max(0, (wet - 0.3) / 0.3)) * dt; u.uRun.value[0]! += go * (0.02 + 0.05 * wet + 0.03 * s); u.uRun.value[1]! += go * (0.02 + 0.05 * wet + 0.025 * s);
       lean(0, -0.22 * s, -1, dt); if (s < 4) lean(1, 0, -1, dt); else lean(1, 0.1, 1, dt);
       ripe += dt; if (ripe < TICK) return; ripe = 0; let any = false;
       for (let i = 0; i < n; i++) if (live[i]) {

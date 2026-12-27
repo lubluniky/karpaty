@@ -25,11 +25,20 @@ def _(r, i):
 def _(r, i):
     n = S(13)
     o = np.zeros(n)
-    D = [clean(rec(q))[:S(.4)] for q in ('166315', '166316', '166317', '166319', '166320', '166321', '166325')]
-    for _ in range(32):
-        x = D[r.integers(len(D))]
-        x = pitch(x, r.uniform(.75, 1.5)) if r.random() < .8 else x
-        x = lp(x, r.uniform(1800, 7000)) * r.pareto(2.2) if r.random() < .9 else x * 2
+    # Капля падает на хвою и мох, а не в раковину: от настоящих капель берём только сам удар, без «буль» следом.
+    D = []
+    for q in ('166315', '166316', '166317', '166319', '166320', '166321', '166325'):
+        x = clean(rec(q))[:S(.4)]
+        k = max(0, int(np.argmax(np.abs(x))) - S(.001))
+        x = hp(x[k:k + S(.016)], 900)
+        D.append(x * np.exp(-np.arange(len(x)) / S(.0035)) / (np.abs(x).max() + 1e-9))
+    for _ in range(58):
+        x = np.zeros(S(.06))
+        d = pitch(D[r.integers(len(D))], r.uniform(.6, 1.3))
+        x[:min(len(d), len(x))] += lp(d, r.uniform(1600, 6500))[:len(x)]
+        soft = bp(r.standard_normal(len(x)), 220, r.uniform(600, 1100)) * np.exp(-np.arange(len(x)) / S(r.uniform(.004, .011)))
+        x += soft * r.uniform(.05, .3)
+        x *= min(3, .3 + r.pareto(2.4))
         at = r.integers(n)
         idx = (at + np.arange(len(x))) % n
         o[idx] += np.clip(x, -3, 3)
