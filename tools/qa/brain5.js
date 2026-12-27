@@ -65,7 +65,7 @@
   let opened = 0;
   return (q) => {
     // Письмо или снимок на весь экран: читаем пять секунд и закрываем, как человек.
-    if (document.querySelector('.back:not([hidden])')) { press(false); bot.job = 'читаю'; opened ||= clock(); if (clock() - opened > 5) { opened = 0; bot.read = (bot.read ?? 0) + 1; document.querySelector('.back').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 3 })); } return; } opened = 0;
+    if (document.querySelector('.back:not([hidden])')) { press(false); bot.job = 'читаю'; opened ||= clock(); if (clock() - opened > 5) { opened = 0; if (document.querySelector('.back .pic, .back-page.pic')) bot.pics = (bot.pics ?? 0) + 1; else bot.read = (bot.read ?? 0) + 1; document.querySelector('.back').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 3 })); } return; } opened = 0;
     const a = now5(q); if (a !== name) { name = a; since = 0; was = 0; list = [...(plans[a]?.[night] ?? plans[a]?.[7] ?? [])]; bot.acts5.push([a, Math.round(clock())]); } bot.act = a; bot.job = `${a} осталось ${list.length}`;
     if (a === 'home') { // оба в поезд; первый трогает, потом идёт во второй вагон
       const t = s.train, r = find('throttle'), m = mate();
