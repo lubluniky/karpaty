@@ -20,12 +20,13 @@ const spy = () => {
   addEventListener('pointermove', (e) => { if (document.pointerLockElement) { s.moves++; s.dx += e.movementX; } }, true);
   document.addEventListener('pointerlockchange', () => s.lock.push(!!document.pointerLockElement)); document.addEventListener('pointerlockerror', () => s.lockErr++);
   addEventListener('beforeunload', () => s.unload++); addEventListener('scroll', () => s.scroll++, true);
+  s.ws = []; const W = globalThis.WebSocket; globalThis.WebSocket = class extends W { constructor(...a) { super(...a); s.ws.push(this); if (s.cut) this.close(); } };
   const A = globalThis.AudioContext; if (A) globalThis.AudioContext = class extends A { constructor(...a) { super(...a); s.audio.push(this); s.audioAt = performance.now(); } };
 };
 const b = await pw[engine].launch(engine === 'chromium' ? { channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'], headless: false } : { headless: false });
 const c = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'uk-UA' }); await c.addInitScript(spy);
 const p = await c.newPage(), errors = []; p.setDefaultTimeout(60000);
-p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 200)); });
+p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|closed before the connection/.test(m.text())) errors.push(m.text().slice(0, 200)); });
 /** Рисует процессор, кадр 2880×1800 стоит секунды. Проверкам картинка не нужна: рисуем только с --shots и только для снимка. */
 const draw = (on) => p.evaluate((v) => { globalThis.noDraw = !v; }, on);
 const shot = async (n) => { if (!has('shots')) return; await draw(true); await p.evaluate(() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)))); await p.screenshot({ path: `${out}/${n}.png`, timeout: 90000 }).catch((e) => ok(`снимок ${n}`, false, e.message.split('\n')[0])); await draw(false); };
@@ -71,6 +72,11 @@ try {
   await p.keyboard.down('KeyW'); await frames(2); await p.keyboard.down('Meta'); await frames(1); await p.keyboard.up('Meta'); await frames(2); ok('Cmd при зажатой W: W не залипла', (await me()).moveY === 0); await p.keyboard.up('KeyW');
   const other = await c.newPage(); await other.goto('about:blank'); await other.bringToFront(); await sleep(500); await p.bringToFront(); await other.close(); await frames(3); m = await me(); if (m.page) { await p.click('.pause nav .main').catch(() => {}); } ok('ушёл в другое окно и вернулся: щелчок возвращает захват', await (async () => { if (!(await me()).lock) await p.mouse.click(720, 450); return lock(true); })(), await me());
 
+  // Связь моргнула: ввод на это время выключен, и мышь отпускается. Важно, что будет, когда связь вернётся.
+  m = await me(); if (!m.lock) { await p.mouse.click(720, 450); await lock(true); }
+  await p.evaluate(() => { globalThis.spy.cut = true; for (const w of globalThis.spy.ws) w.close(); }); ok('связь оборвана', await until(async () => (await me()).link !== 'open', 5000)); await sleep(1500);
+  await p.evaluate(() => { globalThis.spy.cut = false; }); ok('связь вернулась', await until(async () => { const q = await me(); return q.link === 'open' && !q.busy; }, 30000), await me()); await frames(4); m = await me();
+  ok('после обрыва мышь снова в игре без щелчка', m.lock && !m.page, m); if (m.page) { await sleep(400); await p.click('.pause nav .main').catch(() => {}); } if (!(await me()).lock) await p.mouse.click(720, 450); ok('после обрыва щелчок возвращает мышь', await lock(true));
   }
   if (keys) {
   if (!mouse) { await p.goto(`${base}?q=low&dpr=0.5&auto=1&name=Тарас&hero=0`, { waitUntil: 'commit' }); await until(async () => { const q = await me(); return q?.placed && !q.busy && q.link === 'open'; }, 120000); await p.mouse.click(720, 450); await lock(true); }
