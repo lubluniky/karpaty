@@ -20,4 +20,4 @@ export const ITEMS = items as unknown as Record<string, ItemDef>;
 export const BUILDS = builds as unknown as Record<string, BuildDef>;
 export const RECIPES = recipes as unknown as Record<string, RecipeDef>;
 export const MONSTERS = monsters as unknown as Record<string, MonsterDef>;
-export const PROPS = props as unknown as Record<string, { chapter: number }>;
+export const PROPS = props as unknown as Record<string, { chapter: number; /** Огонёк на вещи: точка от её нуля. */ light?: [number, number, number] }>;
