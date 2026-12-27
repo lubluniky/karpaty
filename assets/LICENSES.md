@@ -19,6 +19,7 @@
 | `assets/textures/k1/Metal053C_*.webp` | https://ambientcg.com/view?id=Metal053C | ambientCG | CC0 |
 | `assets/fonts/sofia.woff2` | Google Fonts, Sofia Sans Condensed, урезан `client/src/ui/bake/font.sh` | Lettersoup | OFL 1.1, `assets/fonts/sofia-OFL.txt` |
 | `assets/fonts/ptmono.woff2` | Google Fonts, PT Mono, урезан | ParaType | OFL 1.1, `assets/fonts/ptmono-OFL.txt` |
+| `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
 | `world/ground-moss.webp` | polyhaven.com/a/forrest_ground_01 | Rob Tuytel | CC0 |
 | `world/ground-needles.webp` | polyhaven.com/a/forest_leaves_04 | Rob Tuytel | CC0 |
 | `world/ground-mud.webp` | polyhaven.com/a/forrest_sand_01 | Rob Tuytel | CC0 |
