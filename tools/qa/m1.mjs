@@ -107,6 +107,8 @@ try {
   const toShop = async (u) => { if ((await u.q('me')).frame === 1) { await walk(u, 0, -2, 0.25, 4000); await walk(u, 0, -3.6, 0.2, 4000); await land(u); } if ((await u.q('me')).frame === 2) { await walk(u, 0, -5.4, 0.2, 14000); await land(u); } return (await u.q('me')).frame === 3; };
   let hitShot = false; // один снимок: чужой перед глазами, на главной кнопке «Удар»
   const guard = async (u) => { const m = await u.q('me'), f = (await u.q('foes')).filter((q) => q.anim !== 8 && Math.hypot(q.wx - m.wx, q.wz - m.wz) < 2.4).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz))[0]; if (!f) return 0; await u.q('look', f.wx, f.wy + 1.2, f.wz); if (!hitShot) { await sleep(60); if ((await u.q('me')).deed === 'attack') { hitShot = true; await shots('5-hit'); } } await u.hit(); return 1; };
+  /** Снимок на занятой карте длится до восьми секунд, и чужой за это время валит того, кто просто стоит: пока снимаем, отбиваемся. */
+  const snap = async (tag) => { let done = false; const shot = shots(tag).finally(() => { done = true; }); while (!done) { await guard(a); await guard(b); await sleep(120); } await shot; };
   const fuel = () => a.q('count', 'wood');
   if (!from) {
   await step('оба вошли и видят друг друга', async () => {
@@ -201,18 +203,18 @@ try {
     const was = await b.q('train'), [, text] = await press(a, 1, spot('throttle'), 'throttle'); let top = 0; const ok = await until(async () => { const v = Math.min((await a.q('train')).v, (await b.q('train')).v); top = Math.max(top, v); return v > 3; }, 15000), t = await b.q('train');
     const [m, seen] = [await a.q('me'), await b.q('mate')]; return [!!ok, `${text}, ${top.toFixed(1)} м/с, проехал ${(t.s - was.s).toFixed(0)} м${ok ? `, напарник в вагоне ${seen.frame}, расхождение ${Math.hypot(m.x - seen.x, m.z - seen.z).toFixed(2)} м` : ''}`];
   });
-  await shots('5-ride');
+  await snap('5-ride');
   if (full) await step('чужие на ходу: первый отбивается', async () => {
     // Ждём, кто полезет, и бьём ближнего, пока не исчезнет у обоих. Поезд едет сам.
     const met = await until(async () => { const l = (await a.q('foes')).filter((f) => f.frame && f.anim !== 8); return l.length ? l : null; }, 100000, 250); // отставшие у места отхода не в счёт, ждём тех, кто залез if (!met) return [false, `за 100 с никто не пришёл, s=${(await a.q('train')).s.toFixed(0)}`];
-    await shots('6-foes'); let hits = 0, fell = 0, gone = null, told = -9; const t0 = Date.now(), trail = [];
+    await snap('6-foes'); let hits = 0, fell = 0, gone = null, told = -9; const t0 = Date.now(), trail = [];
     while (Date.now() - t0 < 60000 && !gone) {
       const lie = await a.q('me'); if (lie.down) { // лёжа не бьют: вторая бросает своё, подходит и держит «Підняти»
         const at = ((Date.now() - t0) / 1000).toFixed(0), n = trail.push(`первого сбили на ${at} с`); fell++;
         while (Date.now() - t0 < 60000 && (await a.q('me')).down) { const v = await b.q('me'), w = await b.q('mate'); if (v.down) { trail[n - 1] = `на ${at} с лежат оба`; await sleep(500); continue; }
           if (w && v.frame !== w.frame) { if (v.frame === 1) await walk(b, 0, -4.3, 0.2, 2500); else if (v.frame === 2) await walk(b, 0, w.frame === 1 ? 5.4 : -5.6, 0.2, 2500); else await sleep(300); continue; }
           if (w && Math.hypot(w.x - v.x, w.z - v.z) > 1.2) { await walk(b, w.x, w.z, 1.1, 2500); continue; } if (w) await b.q('look', w.wx, v.wy + 0.3, w.wz); await sleep(200); if ((await b.q('me')).deed !== 'revive') continue; await b.use(true); await until(async () => !(await a.q('me')).down || (await b.q('me')).down, 6000, 100); await b.use(false); }
-        trail[n - 1] += (await a.q('me')).down ? ', так и не подняли' : `, встал на ${((Date.now() - t0) / 1000).toFixed(0)} с`; continue; }
+        trail[n - 1] += (await a.q('me')).down ? `, так и не подняли: ${await a.q('trace')} / ${await b.q('trace')}, кнопка «${(await b.q('me')).deed}»` : `, встал на ${((Date.now() - t0) / 1000).toFixed(0)} с`; continue; }
       const m = await a.q('me'), l = (await a.q('foes')).filter((f) => f.anim !== 8).map((f) => ({ ...f, d: Math.hypot(f.wx - m.wx, f.wz - m.wz) })).sort((p, q) => p.d - q.d), f = l[0]; if (!f) { await sleep(200); continue; }
       if (Date.now() - t0 - told > 5000) { told = Date.now() - t0; trail.push(`${(told / 1000).toFixed(0)} с: ${l.slice(0, 3).map((q) => `${q.frame}:${q.x.toFixed(0)},${q.z.toFixed(0)} до ${q.d.toFixed(0)}`).join(' / ')}`); }
       if (f.d > 2.2) { if (f.frame === m.frame && f.frame) await walk(a, f.x, f.z, 1.6, 1500); else if (m.frame === 1 && f.frame > 1 && Date.now() - t0 > 6000) { await walk(a, 0, -2.6, 0.25, 2500); await walk(a, 0, -4.3, 0.2, 1500); } else if (m.frame === 2 && f.frame === 3) await walk(a, 0, -5.6, 0.2, 2500); else await sleep(150); continue; } // чужой стоит в хвосте и ждёт: идём к нему сами
