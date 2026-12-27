@@ -72,7 +72,7 @@ void main(){
 }`;
 const FRAG = /* glsl */ `
 ${GLSL}
-uniform sampler2D tDepth; uniform mat4 uEye; uniform vec2 uNear; uniform vec4 uAir; uniform int uSteps; uniform float uGrain;
+uniform sampler2D tDepth; uniform mat4 uEye; uniform vec2 uNear; uniform vec4 uAir; uniform int uSteps; uniform float uGrain, uVeil;
 uniform vec4 uPuffPos[3], uPuffVel[3]; uniform vec3 uPuffShape[3];
 uniform vec4 uLamp[3]; uniform vec3 uLampColor[3];
 uniform highp sampler2DShadow tShade; uniform mat4 uShade; uniform float uShaded;
@@ -102,10 +102,8 @@ vec2 cone(vec3 o, vec3 v, vec3 d, float c, float end){
   if (end > b + .001 && within(o, v, d, c, (b + end) * .5)) return vec2(b, end);
   return vec2(0.);
 }
-<<<<<<< HEAD
 /* под горой туман светит своим */
 vec3 dimAt(vec3 p, vec3 dim){ return uCave.x > 0. ? mix(dim, uCaveHaze * 1.5, smoothstep(0., 9., caveAt(p))) : dim; }
-=======
 float outsideT(float t, int n, vec3 o0, vec3 v0, vec3 o1, vec3 v1, vec3 o2, vec3 v2){
   float o = 1.;
   if (n > 0) { vec3 q = abs(o0 + v0 * t); o *= smoothstep(.99, 1.04, max(q.x, max(q.y, q.z))); }
@@ -113,7 +111,6 @@ float outsideT(float t, int n, vec3 o0, vec3 v0, vec3 o1, vec3 v1, vec3 o2, vec3
   if (n > 2) { vec3 q = abs(o2 + v2 * t); o *= smoothstep(.99, 1.04, max(q.x, max(q.y, q.z))); }
   return o;
 }
->>>>>>> main
 void main(){
   float z = texture2D(tDepth, vUv).r; z = uNear.x * uNear.y / (uNear.y - z * (uNear.y - uNear.x));
   vec3 eye = uEye[3].xyz, v = normalize(vRay); float len = min(z * length(vRay), 110.), far = min(len, 62.);
@@ -125,7 +122,7 @@ void main(){
   vec4 shO = vec4(0.), shV = vec4(0.);
   if (uShaded > .5) { shO = uShade * vec4(eye, 1.); shV = uShade * vec4(v, 0.); }
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715) ) + uGrain)), T = 1., room = outsideT(0., rCount, rO0, rV0, rO1, rV1, rO2, rV2);
-  vec3 S = vec3(0.);
+  vec3 S = vec3(0.); float seen = mix(1. - uVeil, 1., room);
   float m = max(dot(v, uMoon.xyz), 0.);
   vec3 dim = hazeColor(v) * mix(1.5, 1.15, uNight) + uMoonColor * uMoon.w * (.004 + .03 * pow(m, 5.)) + vec3(.6, .75, .9) * uFlash * .12;
   if (uDawn.w > .001) dim += mix(uDawnHigh, uDawnLow, .45) * uDawn.w * .16 * pow(dot(normalize(v.xz), uDawn.xz) * .5 + .5, 5.);
@@ -135,13 +132,8 @@ void main(){
     float outP = outsideT(t, rCount, rO0, rV0, rO1, rV1, rO2, rV2);
     if (outP < .001) continue;
     vec3 p = eye + v * t; vec2 d = mistAt(p); if (d.x < .001) continue;
-<<<<<<< HEAD
-    float a = 1. - exp(-d.x * uRains.w * uAir.x * dt * outside(p) * smoothstep(62., 45., t));
+    float a = 1. - exp(-d.x * uRains.w * uAir.x * dt * outP * seen * smoothstep(62., 45., t));
     S += T * a * dimAt(p, dim) * (1. + .9 * d.y); T *= 1. - a;
-=======
-    float a = 1. - exp(-d.x * uRains.w * uAir.x * dt * outP * smoothstep(62., 45., t));
-    S += T * a * dim * (1. + .9 * d.y); T *= 1. - a;
->>>>>>> main
   }
   /* дым и пар: отрезок взгляда рядом с осью струи, шесть проб */
   for (int i = 0; i < 3; i++) if (uPuffPos[i].w > .01) {
@@ -154,13 +146,8 @@ void main(){
       vec3 wp = eye + v * x; q = o + v * x; s = dot(q, a); float age = s / L; if (s < 0. || age > 1.) continue;
       float r = uPuffShape[i].x + uPuffShape[i].y * sqrt(s), n = ragged(vec3(wp.x, wp.y - uTime * 1.4, wp.z) * (3.2 / (1. + r * .5)));
       float d = smoothstep(1.05, .2, length(q - a * s) / r + (n - .5) * 1.5) * (1. - age) * (1. - age) * uPuffPos[i].w / (.3 + r * .55);
-<<<<<<< HEAD
-      float al = 1. - exp(-d * dt * 2.4 * outside(wp)); if (al < .002) continue;
-      vec3 l = (dimAt(wp, dim) * 3.2 + uMoonColor * uMoon.w * .03 * (1. - step(.001, caveAt(wp))) + beamAt(wp) * .012) * uPuffShape[i].z;
-=======
       float al = 1. - exp(-d * dt * 2.4 * outP); if (al < .002) continue;
-      vec3 l = (dim * 3.2 + uMoonColor * uMoon.w * .03 + beamAt(wp) * .012) * uPuffShape[i].z;
->>>>>>> main
+      vec3 l = (dimAt(wp, dim) * 3.2 + uMoonColor * uMoon.w * .03 * (1. - step(.001, caveAt(wp))) + beamAt(wp) * .012) * uPuffShape[i].z;
       for (int m = 0; m < 3; m++) if (uBeamPos[m].w > 0.) { vec3 h = wp - uBeamPos[m].xyz; l += uBeamColor[m].rgb * uPuffShape[i].z * .0011 / (1. + dot(h, h)); }
       S += T * al * l; T *= 1. - al;
     }
@@ -171,15 +158,6 @@ void main(){
     float q = dot(o, v), e = q * q - dot(o, o) + R * R; if (e < 0.) continue;
     vec2 s = cone(o, v, D, c, min(len, -q + sqrt(e)));
     float face = dot(D, -v), glow = .15 + .02 * max(-face, 0.) + .62 * pow(max(face, 0.), 5.), L = 0.;
-<<<<<<< HEAD
-    for (int k = 0; k < uSteps; k++) {
-      float x = (float(k) + j) / N, t = mix(s.x, s.y, x * x), w = 2. * x * (s.y - s.x) / N;
-      vec3 p = o + v * t, wp = eye + v * t; float r = length(p), g = dot(p, D) / max(r, .01), fall = sat(1. - r / R);
-      float dens = .16 + 2.1 * pow(smoothstep(.26, .76, ragged(wp * 1.9)), 1.4) * (.45 + uRains.w * .75);
-      if (uCave.x > 0. && caveAt(wp) > 0.) dens *= uCave.w;
-      if (i == 0 && uShaded > .5 && r > .5) dens *= shadeAt(wp);
-      L += w * dens * (.3 * smoothstep(c, 1., g) + 1.2 * pow(smoothstep(c, 1., g), 2.6)) * fall * fall / (1. + r * .22 + r * r * .012) * outside(wp) * smoothstep(.15, 1.4, r);
-=======
     if (s.y > s.x + 1e-4) {
       float span = s.y - s.x;
       for (int k = 0; k < uSteps; k++) {
@@ -188,11 +166,11 @@ void main(){
         if (outP < .001) continue;
         vec3 p = o + v * t, wp = eye + v * t; float r = length(p), g = dot(p, D) / max(r, .01), fall = sat(1. - r / R);
         float dens = .16 + 2.1 * pow(smoothstep(.26, .76, ragged(wp * 1.9)), 1.4) * (.45 + uRains.w * .75);
+        if (uCave.x > 0. && caveAt(wp) > 0.) dens *= uCave.w;
         if (i == 0 && uShaded > .5 && r > .5) { vec4 sq = shO + shV * t; vec3 su = sq.xyz / sq.w; su.z -= .0008; if (sq.w > 0. && su.z < 1.) dens *= texture(tShade, su); }
         float sc = smoothstep(c, 1., g);
         L += w * dens * (.3 * sc + 1.2 * pow(sc, 2.6)) * fall * fall / (1. + r * .22 + r * r * .012) * outP * smoothstep(.15, 1.4, r);
       }
->>>>>>> main
     }
     /* рассеянное вокруг самой фары */
     float bq = -dot(o, v), hq = sqrt(max(dot(o, o) - bq * bq, .02)), near = (atan((len - bq) / hq) + atan(bq / hq)) / hq * exp(-hq * .35);
