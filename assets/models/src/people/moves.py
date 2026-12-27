@@ -142,8 +142,8 @@ def peek(r):
         look(r, p, (0, -.03, 1), neck=.4); p["head"] = qmul(p["head"], qaxis((0, 0, 1), 8 - 48 * k + 6 * twitch(t, 5.2))); return p
     return f
 def attack(r, hit=.5):
-    a = still(r); w = stand(r, width=.11, drop=.07, lean=-6); w.add("spine", -10, 0, 0).add("chest", -14, 0, 0)
-    for s in "lr": arm(r, w, s, (.55, -.25, -.45), (.10, .55, .75), (-.1, .5, .8))
+    a = still(r); w = stand(r, width=.11, drop=.07, lean=3); w.add("spine", 5, 0, 0).add("chest", 4, 0, 0)      # замах: оседает, руки висят чуть впереди, пальцы вниз; потом одним движением вперёд
+    for s in "lr": arm(r, w, s, (.10, -1, .16), (.02, -1, .42), (-.02, -1, .22))
     look(r, w, (0, .1, 1)); w["head"] = qmul(w["head"], qaxis((0, 0, 1), 30)); g = Pose(); g.move["hips"] = np.array([0, -.13, .30]); g.add("hips", 24, 0, 0).add("spine", 16, 0, 0).add("chest", 12, 0, 0); plant(r, g, "l", (.10, 0, .44), yaw=6, pole=(.1, 0, 1)); plant(r, g, "r", (-.10, 0, -.18), yaw=-8, pitch=42, pole=(-.1, 0, 1))
     for s in "lr": arm(r, g, s, (.16, .08, 1), (-.10, .05, 1), (-.16, -.25, 1)); g.add(f"clavicle_{s}", 0, (-14 if s == "l" else 14), 0)
     look(r, g, (0, -.02, 1)); g["head"] = qmul(g["head"], qaxis((0, 0, 1), -16)); h = blend(g, a, .25); return lambda t: keys(t, [(0, a), (hit * .62, w, "out"), (hit * .74, w), (hit, g, "in"), (hit + .14, g), (hit + .28, h), (1.1, a)])

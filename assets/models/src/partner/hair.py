@@ -13,7 +13,7 @@ def picture(S, col, seed=4, short=False):
     for k in range(4):
         n = (70, 54, 40, 26)[k]
         for i in range(n):
-            r = (i + .5) / n * 2 - 1 + rs.normal(0, .06); x0 = r * .43; end = rs.uniform(.80, 1.) - .18 * abs(r) ** 2 - (rs.uniform(0, .35) if rs.rand() < .25 else 0); bend = rs.normal(0, .06); wv = rs.uniform(.008, .03); ph = rs.uniform(0, 6.3); conv = 1 - .45 * yy ** 1.5 * (.6 + .4 * abs(r)); x = (k + .5 + x0 * conv + bend * yy ** 2 + wv * np.sin(yy * rs.uniform(5, 11) + ph)) * lane; wd = np.clip(rs.uniform(.9, 2.1) * O * (1 - np.clip((yy - end + .25) / .25, 0, 1)) + .15, .15, None) * (yy < end); lum = np.exp(rs.normal(0, .22)); tint = np.array(col) * lum * (1 + rs.normal(0, .04, 3)); z = rs.rand()
+            r = (i + .5) / n * 2 - 1 + rs.normal(0, .06); x0 = r * .43; end = rs.uniform(.80, 1.) - .18 * abs(r) ** 2 - (rs.uniform(0, .35) if rs.rand() < .25 else 0); bend = rs.normal(0, .06); wv = rs.uniform(.008, .03); ph = rs.uniform(0, 6.3); conv = 1 - .45 * yy ** 1.5 * (.6 + .4 * abs(r)); x = (k + .5 + x0 * conv + bend * yy ** 2 + wv * np.sin(yy * rs.uniform(5, 11) + ph)) * lane; wd = np.clip(rs.uniform(.9, 2.1) * O * (1 - np.clip((yy - end + .25) / .25, 0, 1)) + .15, .15, None) * (yy < end); lum = np.exp(rs.normal(0, .12)); tint = np.array(col) * lum * (1 + rs.normal(0, .04, 3)); z = rs.rand()
             for y in np.where(yy < end)[0]:
                 lo, hi = int(x[y] - wd[y] - 1), int(x[y] + wd[y] + 2); q = np.arange(max(lo, int(k * lane)), min(hi, int((k + 1) * lane)))
                 if len(q): u = np.abs(q - x[y]) / max(wd[y], .3); al = np.clip(1.25 - u, 0, 1); on = al * (z + .3) > hgt[y, q] * a[y, q] * .999; sh = np.sqrt(np.clip(1 - np.minimum(u, 1) ** 2, 0, 1)); j = q[on]; c[y, j] = tint * (.62 + .38 * sh[on])[:, None] * (.72 + .28 * min(1, yy[y] / .12)); hgt[y, j] = z + .3 + .25 * sh[on]; a[y, q] = np.maximum(a[y, q], al)
@@ -25,9 +25,9 @@ def cards(h):
     P, N = np.concatenate(P), np.concatenate(N); T = cKDTree(P); bn = q["beanie"]; L = bn["edge"]; rim = bn["p0"][(L > .004) & (L < .012)]; ctr = np.array([0, 0, e[2] - .085]); ph = np.degrees(np.arctan2(rim[:, 0], rim[:, 2] - ctr[2])); V, F, UV, NN, TT = [], [], [], [], []; o = 0
     def push(p, off):
         d, i = T.query(p, k=6); w = 1 / (d + 1e-3); w /= w.sum(); s = ((p - P[i]) * N[i]).sum(1) @ w; nn = (N[i] * w[:, None]).sum(0); nn /= np.linalg.norm(nn); return (p + nn * max(0, off - s) if d.min() < .06 else p), nn
-    def strand(a, length, wd, off, seg, lane, fall=1., out=0., side=0.):
+    def strand(a, length, wd, off, seg, lane, fall=1., out=0., side=0., back=0.):
         nonlocal o
-        j = np.argmin(np.abs((ph - a + 180) % 360 - 180)); p = rim[j] + [0, .016, 0]; rd = (p - ctr) * [1, 0, 1]; p = p - rd / np.linalg.norm(rd) * .0065; p, nn = push(p, -.004); ds = length / seg; pts, ns = [], []; dr = np.array([side, -1., 0.])
+        j = np.argmin(np.abs((ph - a + 180) % 360 - 180)); p = rim[j] + [0, .016, 0]; rd = (p - ctr) * [1, 0, 1]; p = p - rd / np.linalg.norm(rd) * .0065; p, nn = push(p, -.004); ds = length / seg; pts, ns = [], []; dr = np.array([side, -1., -back])
         for i in range(seg + 1):
             p, nn = push(p, (off * min(1, i / 2) + .0015) if i else -.004); pts.append(p.copy()); ns.append(nn); t = dr - nn * (dr @ nn) * .8 + nn * out * (i == 0); t = t / np.linalg.norm(t); dr = dr * .6 + t * .4 + np.array([rs.normal(0, .05), -.25 * fall, rs.normal(0, .05)]); dr /= np.linalg.norm(dr); p = p + dr * ds
         pts, ns = np.array(pts), np.array(ns); pts = np.vstack([pts[:1], (pts[:-2] + 2 * pts[1:-1] + pts[2:]) / 4, pts[-1:]]); tg = np.gradient(pts, axis=0); sd = np.cross(tg, ns); sd /= np.linalg.norm(sd, axis=1)[:, None]; t = np.linspace(0, 1, seg + 1); w = wd * (1 - .35 * t ** 2); lift = np.cross(sd, tg); lift /= np.linalg.norm(lift, axis=1)[:, None]; lift *= np.sign((lift * ns).sum(1))[:, None]; mid = pts + lift * (wd * .12)[None, None] if np.ndim(wd) else pts + lift * wd * .12
@@ -35,11 +35,12 @@ def cards(h):
         for i in range(seg):
             for k in (0, 1): b = o + i * 3 + k; F.extend([(b, b + 1, b + 3), (b + 1, b + 4, b + 3)])
         o += 3 * (seg + 1)
-    if who == "f":
+    if who == "f":      # волосы убраны назад: от виска над ухом за плечо и по спине, у лица только короткие пряди
         for sg in (-1, 1):
-            for lay, (cnt, off, wd) in enumerate(((8, .004, .044), (6, .011, .038), (2, .018, .026))):
-                for i in range(cnt): a = 52 + (180 - 52) * (i + .5 * (lay % 2) + rs.uniform(-.2, .2)) / cnt; ln = rs.uniform(.30, .37) * K * (1 - .12 * lay) * (.86 if a > 140 else 1); strand(sg * a, ln, wd * rs.uniform(.85, 1.15), off, 7, rs.randint(0, 3) if lay < 2 else 3, side=sg * .05 * (a < 100))
-            for a, ln, wd in ((40, .20, .012), (47, .26, .016), (33, .11, .009)): strand(sg * (a + rs.uniform(-3, 3)), ln * rs.uniform(.85, 1.1), wd, .006, 5, 3, out=.25, side=sg * .25)
+            for lay, (cnt, off, wd) in enumerate(((9, .004, .040), (5, .010, .040), (3, .016, .026))):
+                for i in range(cnt):
+                    a = 66 + (180 - 66) * (i + .5 * (lay % 2) + rs.uniform(-.2, .2)) / cnt; fr = np.clip((112 - a) / 46, 0, 1); ln = rs.uniform(.27, .33) * K * (1 - .10 * lay); strand(sg * a, ln, wd * rs.uniform(.85, 1.15) * (1 - .3 * fr), off, 8, rs.randint(0, 3) if lay < 2 else 3, side=-sg * .10 * (1 - fr), back=1.35 * fr)
+            for a, ln, wd in ((44, .105, .011), (52, .150, .014), (36, .070, .008)): strand(sg * (a + rs.uniform(-3, 3)), ln * rs.uniform(.85, 1.1), wd, .004, 4, 3, out=.15, side=sg * .12)
     else:
         for sg in (-1, 1):
             for i in range(17): a = 62 + 118 * (i + rs.uniform(-.3, .3)) / 17; strand(sg * a, rs.uniform(.026, .044) if a > 105 else rs.uniform(.020, .034), rs.uniform(.017, .024), .0015 + .002 * (i % 2), 2, rs.randint(0, 3), side=-sg * .12)

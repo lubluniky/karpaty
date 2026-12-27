@@ -371,7 +371,9 @@ func (g *Game) go_(e *Entity, x, z, speed, dt float32, t *Entity) Way {
 			return Moving
 		}
 		ax, az, ok := g.ahead(f, e.X, e.Z)
-		if ok {
+		if idx(e.X) == f.cx && idx(e.Z) == f.cz && !g.Map.near(e.X, e.Z) {
+			// The ways lead here, but may have been made for a goal next to this one: the rest is straight.
+		} else if ok {
 			tx, tz = ax, az
 		} else {
 			way = Walled

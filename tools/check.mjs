@@ -1,7 +1,8 @@
 // Проверка целого: типы, сборка, данные, тесты клиента, go vet и go test. Независимые части идут одновременно.
 // node tools/check.mjs [client|server] — только одна часть.
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -27,15 +28,40 @@ const run = (name, cmd, args, cwd = root) => new Promise((done) => {
   p.on('close', (code) => {
     if (code !== 0) bad = 1;
     console.log(`${code === 0 ? 'хорошо' : 'ПЛОХО'}  ${name}  ${((performance.now() - t) / 1000).toFixed(1)} с`);
-    if (code !== 0 && out.trim()) console.log(out.trim());
+    if (code !== 0 && out.trim()) { // из тестов — только упавшие; файл не загрузился — причина стоит выше списка
+      const i = Math.max(0, out.indexOf('✖ failing tests')), why = i ? out.slice(0, i).split('\n').filter((l) => /Error\b|^\s+at .*client\/src|does not provide|Cannot find/.test(l)).slice(0, 12).join('\n') : '';
+      console.log(`${why}\n${out.slice(i)}`.trim());
+    }
     done();
   });
 });
+// go test: в пакете с правилами тесты долгие и идут друг за другом. Собираем один раз, каждый тест — свой процесс, сколько есть ядер.
+// Данные лежат вне модуля, кэш их правок не видит: всегда -count=1.
+async function goTests() {
+  const t = performance.now(), slow = ['rules', 'game'], tmp = mkdtempSync(join(tmpdir(), 'karpaty-go-')), fails = [], times = [];
+  const go = (cmd, args, cwd) => new Promise((done) => { let out = ''; const p = spawn(cmd, args, { cwd }); p.stdout.on('data', (b) => (out += b)); p.stderr.on('data', (b) => (out += b)); p.on('error', (e) => done([1, String(e)])); p.on('close', (c) => done([c, out])); });
+  const list = (await go('go', ['list', './...'], server))[1].trim().split('\n').filter((p) => !slow.some((s) => p.endsWith(`internal/${s}`)));
+  const queue = [];
+  const rest = go('go', ['test', '-count=1', ...list], server).then(([c, out]) => { if (c) fails.push(out); });
+  await Promise.all(slow.map(async (s) => {
+    const bin = join(tmp, s), dir = join(server, 'internal', s), [c, out] = await go('go', ['test', '-c', '-o', bin, `./internal/${s}`], server);
+    if (c) return void fails.push(out);
+    for (const name of (await go(bin, ['-test.list', '.'], dir))[1].split('\n')) if (/^(Test|Example|Fuzz)/.test(name)) queue.push([bin, dir, name, s]);
+  }));
+  const all = queue.length;
+  await Promise.all(Array.from({ length: Number(process.env.GOMAXPROCS) || Math.min(8, availableParallelism()) }, async () => {
+    for (let q; (q = queue.shift()); ) { const t1 = performance.now(), [c, out] = await go(q[0], ['-test.run', `^${q[2]}$`, '-test.timeout=5m'], q[1]); times.push([(performance.now() - t1) / 1000, q[2]]); if (c) fails.push(`${q[3]} ${out}`); }
+  }));
+  await rest; rmSync(tmp, { recursive: true });
+  if (fails.length) bad = 1;
+  console.log(`${fails.length ? 'ПЛОХО' : 'хорошо'}  go test (${all} по одному и остальные пакеты)  ${((performance.now() - t) / 1000).toFixed(1)} с; дольше всех ${times.sort((a, b) => b[0] - a[0]).slice(0, 4).map(([d, m]) => `${m} ${d.toFixed(0)} с`).join(', ')}`);
+  for (const f of fails) console.log(f.trim());
+}
 const tests = walk(join(root, 'client/src')).filter((f) => f.endsWith('.test.ts'));
 const only = process.argv[2], jobs = only === 'server' ? [] : [run('типы', join(bin, 'tsc'), ['--noEmit']), run('сборка', join(bin, 'vite'), ['build', '--logLevel', 'warn'])];
-if (tests.length && only !== 'server') jobs.push(run(`тесты клиента (${tests.length})`, 'node', ['--test', '--test-reporter=dot', ...tests]));
+if (tests.length && only !== 'server') jobs.push(run(`тесты клиента (${tests.length})`, 'node', ['--test', '--test-reporter=spec', ...tests]));
 if (only === 'client') { /* сервер не менялся */ }
-else if (spawnSync('go', ['version']).status === 0) jobs.push(run('go vet', 'go', ['vet', './...'], server), run('go test', 'go', ['test', '-count=1', './...'], server) /* данные лежат вне модуля, кэш их правок не видит */);
+else if (spawnSync('go', ['version']).status === 0) jobs.push(run('go vet', 'go', ['vet', './...'], server), goTests());
 else { console.log('go нет, сервер не проверен'); if (only) bad = 1; }
 await Promise.all(jobs);
 // Собранная страница о личном файле не знает: ни копии, ни следа в js.

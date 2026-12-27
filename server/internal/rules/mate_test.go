@@ -49,8 +49,16 @@ func TestMateComesAndGoes(t *testing.T) {
 	if r.helper != nil || b.X != x || b.Z != z {
 		t.Fatal("somebody else still moves the hero")
 	}
+	if r.d.Mate.Back < r.d.Down.Missing {
+		t.Error("the helper takes a hero nobody may touch yet")
+	}
 	g.Quit(b)
-	tick(t, g, 7)
+	x, z = b.X, b.Z
+	tick(t, g, r.d.Mate.Back-5)
+	if helperOf(g) != nil || b.X != x || b.Z != z || hero(b).Down != 0 {
+		t.Fatal("took the hero of somebody who was just cut off")
+	}
+	tick(t, g, 12)
 	if helperOf(g) != b {
 		t.Fatal("did not come back")
 	}

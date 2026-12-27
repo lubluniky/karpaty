@@ -224,7 +224,7 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 				p.Touch()
 				r.emit(ev{what: proto.WhatBuild, src: p.ID, dst: e.ID, typ: e.Type, at: e})
 			} else {
-				r.fail(p, "needs")
+				r.fail(p, "needs_plank")
 			}
 			return
 		}
@@ -251,11 +251,7 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 		case d.Slots > 0:
 			r.showBox(p, e)
 		case d.Seats > 0:
-			if h.Seat == e.ID {
-				h.Seat = 0
-			} else {
-				h.Seat = e.ID
-			}
+			r.bench(p, e)
 		}
 	}
 }
@@ -442,10 +438,14 @@ func (r *Rules) drive(dt float32) {
 	e := &r.s.Engine
 	r.s.Whistle -= dt
 	a, b := r.g.Map.Rail.At(e.S+2), r.g.Map.Rail.At(e.S-2)
-	e.step(&r.d.train.Boiler, r.d.train.MaxSpeed, clamp((a[1]-b[1])/4, -0.03, 0.03), r.wall(), dt)
+	boiler := r.d.train.Boiler
+	if k := r.ch.Kindle; k > 0 && !r.questDone("steam") { // the first steam: nobody stands by the fire for a minute
+		boiler.Heat *= k
+	}
+	e.step(&boiler, r.d.train.MaxSpeed, clamp((a[1]-b[1])/4, -0.03, 0.03), r.wall(), dt)
 	if e.V > 0.3 {
 		for _, p := range r.g.Players { // nobody is left behind
-			if p.Online && p.Frame == 0 && hyp(p.WX-r.g.Pose[2].X, p.WZ-r.g.Pose[2].Z) > 35 {
+			if r.here(p) && p.Frame == 0 && hyp(p.WX-r.g.Pose[2].X, p.WZ-r.g.Pose[2].Z) > 35 {
 				e.Throttle, e.Brake = 0, 100
 				r.vira("left_one", p)
 			}

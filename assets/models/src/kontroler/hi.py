@@ -77,15 +77,15 @@ def skeleton(T):
         for q, x, z in (("f", .09, .13), ("s", .19, 0), ("b", .09, -.13)): R.bone(f"coat_{q}1_{s}", "hips", (x * sx, 1.44, z)); R.bone(f"coat_{q}2_{s}", f"coat_{q}1_{s}", (x * sx * 1.1, .88, z * 1.1))
     for s in "lr": R.bone(f"delt_{s}", par[f"upperarm_{s}"], R.pos[f"upperarm_{s}"]); R.bone(f"sleeve_{s}", f"delt_{s}", R.pos[f"forearm_{s}"])
     R.tail = tail; return R
-def delt(R, p):
+def delt(R, p, fore="forearm"):
     """Кости рукава: идут за рукой, но без закрутки вокруг её оси. Рукав круглый, закрутка ему не нужна, а у обычных костей она пережимает его жгутом. Стык у запястья закрыт манжетой."""
     for s in "lr":
-        q, f = (np.asarray(p.get(f"{b}_{s}", (0, 0, 0, 1)), float) for b in ("upperarm", "forearm")); a = R.pos[f"forearm_{s}"] - R.pos[f"upperarm_{s}"]; a = a / np.linalg.norm(a); t = np.append(a * (q[:3] @ a), q[3]); t /= max(np.linalg.norm(t), 1e-9); p[f"delt_{s}"] = qmul(q, qinv(t)); d = R.pos[f"hand_{s}"] - R.pos[f"forearm_{s}"]; d = d / np.linalg.norm(d); p[f"sleeve_{s}"] = qfrom(d, qrot(qmul(t, f), d))
+        q, f = (np.asarray(p.get(f"{b}_{s}", (0, 0, 0, 1)), float) for b in ("upperarm", fore)); a = R.pos[f"{fore}_{s}"] - R.pos[f"upperarm_{s}"]; a = a / np.linalg.norm(a); t = np.append(a * (q[:3] @ a), q[3]); t /= max(np.linalg.norm(t), 1e-9); p[f"delt_{s}"] = qmul(q, qinv(t)); d = R.pos[f"hand_{s}"] - R.pos[f"{fore}_{s}"]; d = d / np.linalg.norm(d); p[f"sleeve_{s}"] = qfrom(d, qrot(qmul(t, f), d))
     return p
-def share(W, R):
+def share(W, R, fore="forearm"):
     W = W.copy(); ix = R.names.index
     for s in "lr":
-        for a, b in (("upperarm", "delt"), ("forearm", "sleeve")): i = ix(f"{a}_{s}"); W[:, ix(f"{b}_{s}")] += W[:, i]; W[:, i] = 0
+        for a, b in (("upperarm", "delt"), (fore, "sleeve")): i = ix(f"{a}_{s}"); W[:, ix(f"{b}_{s}")] += W[:, i]; W[:, i] = 0
     return W
 def weights(T, R, W):
     o = np.zeros((len(W), len(R.names)))

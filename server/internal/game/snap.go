@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"sync/atomic"
 
 	"karpaty/internal/proto"
 )
@@ -51,6 +52,7 @@ type Client struct {
 	snap     proto.Snap
 	w        proto.W
 	Bytes    uint64 // sent so far
+	loading  atomic.Bool
 }
 
 func NewClient(kick func(string)) *Client {
@@ -66,6 +68,9 @@ func (c *Client) Done(b []byte) {
 	default:
 	}
 }
+
+// Loading: they are in, but the chapter is not on their screen yet. Any goroutine may ask.
+func (c *Client) Loading() bool { return c.loading.Load() }
 
 func (c *Client) event(ev proto.Event) {
 	if len(c.events) < 400 {
@@ -83,9 +88,14 @@ func (g *Game) send() {
 		e.quantize()
 	}
 	for _, c := range g.clients {
+		c.loading.Store(c.p.Loading)
+		// Busy with loading and reads nothing: once a second is enough, or the letters choke the line.
+		if c.p.Loading && g.Silent(c.p) && g.Tick%Rate != 0 {
+			continue
+		}
 		if len(c.out) == cap(c.out) {
 			// The other side does not take it: it gets the difference later in one piece.
-			if c.slow++; c.slow > Rate*8 {
+			if c.slow++; c.slow > Rate*8 && !c.p.Loading {
 				c.kick("slow")
 			}
 			continue
@@ -107,7 +117,7 @@ func (g *Game) write(c *Client) {
 		c.roster = false
 		m := proto.Roster{}
 		for _, p := range g.Players {
-			m.List = append(m.List, proto.Mate{Id: p.ID, Name: p.Name, Hero: p.Hero, Fig: p.Fig, Online: p.Online})
+			m.List = append(m.List, proto.Mate{Id: p.ID, Name: p.Name, Hero: p.Hero, Fig: p.Fig, Online: p.Online && !g.Silent(p)})
 		}
 		m.Write(w)
 	}

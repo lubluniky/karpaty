@@ -1,4 +1,4 @@
-"""Один лист на несколько файлов: python assets/models/src/props/sheets.py [wood cases crates]
+"""Один лист на несколько файлов: python assets/models/src/props/sheets.py [wood cases crates lamp_box saloon]
 Картинки лежат отдельно (sheet-<имя>-color/normal/orm.ktx2), в glb вещи только сетка с цветом в вершинах, в json — "sheet": "sheet-<имя>".
 Дрова: кора и торцы лежат на листе крупно, брёвна берут их зеркальными повторами; затенение и мох в вершинах. Blender не нужен."""
 import json, math, os, struct, sys, tempfile, numpy as np
@@ -8,7 +8,7 @@ F = np.float32; OUT = "out/props"; S = 1024
 def step(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def mix(a, b, t): t = np.asarray(t, F); t = t[..., None] if np.ndim(t) else t; return np.asarray(a, F) * (1 - t) + np.asarray(b, F) * t
 def im(a): return Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
-def glb(path, prims, name, maps=None):
+def glb(path, prims, name, maps=None, glow=()):
     """prims: [(P, N, UV, C или None, idx)] одним узлом name."""
     B = bytearray(); g = dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(name=name, mesh=0)], meshes=[dict(name=name, primitives=[])], materials=[dict(name="atlas", pbrMetallicRoughness={})], accessors=[], bufferViews=[], buffers=[])
     def put(a, kind, comp, **k):
@@ -18,6 +18,9 @@ def glb(path, prims, name, maps=None):
         P = np.asarray(P, F); at = dict(POSITION=put(P, "VEC3", 5126, min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=put(np.asarray(N, F), "VEC3", 5126), TEXCOORD_0=put(np.asarray(U, F), "VEC2", 5126))
         if C is not None: at["COLOR_0"] = put(np.asarray(C, F), "VEC3", 5126)
         g["meshes"][0]["primitives"].append(dict(attributes=at, indices=put(np.asarray(ix, np.uint32).ravel(), "SCALAR", 5125), material=0))
+    for nm, P, N, ix, c, k in glow:      # светящиеся куски отдельными узлами: (glow.имя, точки, нормали, треугольники, цвет, сила)
+        P = np.asarray(P, F); g["materials"].append(dict(name=nm, pbrMetallicRoughness=dict(baseColorFactor=[*c, 1], metallicFactor=0, roughnessFactor=.6), emissiveFactor=list(c), extensions=dict(KHR_materials_emissive_strength=dict(emissiveStrength=k)))); g["extensionsUsed"] = ["KHR_materials_emissive_strength"]
+        g["meshes"].append(dict(name=nm, primitives=[dict(attributes=dict(POSITION=put(P, "VEC3", 5126, min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=put(np.asarray(N, F), "VEC3", 5126)), indices=put(np.asarray(ix, np.uint32).ravel(), "SCALAR", 5125), material=len(g["materials"]) - 1)])); g["nodes"].append(dict(name=nm, mesh=len(g["meshes"]) - 1)); g["nodes"][0].setdefault("children", []).append(len(g["nodes"]) - 1)
     if maps:
         g["images"] = []; g["textures"] = []; m = g["materials"][0]
         for k in ("color", "normal", "orm"):
@@ -43,11 +46,12 @@ def textures(name, maps, c, r, o, metal=False):
     b = open(t + "/b.glb", "rb").read(); n = struct.unpack("<I", b[12:16])[0]; g = json.loads(b[20:20 + n]); D = b[28 + n:]; tot = 0
     for i, k in zip(g["images"], ("color", "normal", "orm")): v = g["bufferViews"][i["bufferView"]]; a = v.get("byteOffset", 0); x = D[a:a + v["byteLength"]]; assert x[1:4] == b"KTX"; open(f"{OUT}/{name}-{k}.ktx2", "wb").write(x); tot += len(x)
     w = repack.dims(t + "/b.glb"); j = dict(id=name, maps=[list(x) for x in w], bytes=tot, gpu_kb=round(sum(a * b_ * (.5 if k == "etc1s" else 1) * 4 / 3 for a, b_, k in w) / 1024), items={}); json.dump(j, open(f"{OUT}/{name}.json", "w"), ensure_ascii=False, indent=1); print(f"[лист] {name}: {tot // 1024} КБ, видео {j['gpu_kb']} КБ", w, flush=True)
-def mesh(id, sheet, P, N, U, C, ix, **extra):
-    src = f"out/raw/{id}.mesh.glb"; glb(src, [(P, N, U, C, ix)], id); d = f"{OUT}/{id}.glb"; import subprocess
+FLAT = lambda id: dict(shadow=False) if id.startswith(("saloon-", "cab-")) else {}      # тень салону не нужна: каждый файл стоил бы ещё одного вызова
+def mesh(id, sheet, P, N, U, C, ix, glow=(), **extra):
+    src = f"out/raw/{id}.mesh.glb"; glb(src, [(P, N, U, C, ix)], id, glow=glow); d = f"{OUT}/{id}.glb"; import subprocess
     r = subprocess.run([repack.KIT + "/gltfpack", "-i", src, "-o", d, "-kn", "-km", "-ke", "-kv", "-cc", "-vtf", "-vn", "10", "-vc", "8"], capture_output=True, text=True)
     if r.returncode: raise SystemExit(r.stderr)
-    n = len(np.ravel(ix)) // 3; j = dict(id=id, sheet=sheet, bytes=os.path.getsize(d), gpu_kb=0, items={id: dict(tris=n, nodes={id: n}, min=np.round(P.min(0), 3).tolist(), max=np.round(P.max(0), 3).tolist(), **extra)}); json.dump(j, open(f"{OUT}/{id}.json", "w"), ensure_ascii=False, indent=1); print(f"[сетка] {id}: {n} треуг., {j['bytes'] // 1024} КБ", flush=True)
+    n = len(np.ravel(ix)) // 3; j = dict(id=id, sheet=sheet, **FLAT(id), bytes=os.path.getsize(d), gpu_kb=0, items={id: dict(tris=n, nodes={id: n}, min=np.round(P.min(0), 3).tolist(), max=np.round(P.max(0), 3).tolist(), **extra)}); json.dump(j, open(f"{OUT}/{id}.json", "w"), ensure_ascii=False, indent=1); print(f"[сетка] {id}: {n} треуг., {j['bytes'] // 1024} КБ", flush=True)
 class Geo:
     def __init__(s): s.P = []; s.N = []; s.U = []; s.C = []; s.I = []; s.n = 0
     def grid(s, P, N, U, C, wrap=False):
@@ -123,6 +127,107 @@ def cases():
 def crates():
     A = [read(f"out/raw/{n}.glb") for n in ("crate", "crate-1")]; textures("sheet-crate", {k: im(np.hstack([a[4][k] if a[4][k].shape[0] == A[0][4][k].shape[0] else np.asarray(im(a[4][k]).resize(A[0][4][k].shape[1::-1], Image.LANCZOS), F) / 255 for a in A])) for k in ("color", "normal", "orm")}, 768, 384, 256)
     for i, (n, (P, N, U, ix, _)) in enumerate(zip(("crate", "crate-1"), A)): U = U.copy(); U[:, 0] = U[:, 0] / 2 + i * .5; mesh(n, "sheet-crate", P, N, U, None, ix.reshape(-1, 3))
+def spin(prof, at, n=10):
+    """Тело вращения для светящихся мелочей: [(радиус, высота)] снизу вверх."""
+    p = np.array(prof, float); t = np.linspace(0, 2 * np.pi, n + 1); d = np.gradient(p, axis=0); nr = np.stack([d[:, 1], -d[:, 0]], 1); nr /= np.linalg.norm(nr, axis=1)[:, None] + 1e-9; P = np.stack([p[:, :1] * np.sin(t), np.repeat(p[:, 1:], n + 1, 1), p[:, :1] * np.cos(t)], -1).reshape(-1, 3) + np.array(at); N = np.stack([nr[:, :1] * np.sin(t), np.repeat(nr[:, 1:], n + 1, 1), nr[:, :1] * np.cos(t)], -1).reshape(-1, 3); w = n + 1; return P, N, [q for i in range(len(p) - 1) for j in range(n) for q in ((i * w + j, i * w + j + 1, (i + 1) * w + j + 1), (i * w + j, (i + 1) * w + j + 1, (i + 1) * w + j))]
+def lamp_box():
+    """Два ящика друг на друге, верх ровно 0,80; на углу догорает огарок (glow.wax, glow.flame). Место под лампу — середина верха."""
+    P, N, U, ix, _ = read("out/raw/crate.glb"); P = P - np.array(((P[:, 0].min() + P[:, 0].max()) / 2, P[:, 1].min(), (P[:, 2].min() + P[:, 2].max()) / 2)); k = .40 / P[:, 1].max(); U = U.copy(); U[:, 0] /= 2; g = Geo(); Q = turn(y=90)
+    for y, a, c, dx in ((0, 0, .80, 0), (.40, 7, 1., .012)): R = turn(y=a) @ Q; g.add((P * k) @ R.T + np.array((dx, y, 0)), N @ R.T, U, np.ones_like(P) * c * (1 - .4 * step(P[:, 1], .06, 0))[:, None], ix.reshape(-1, 3))
+    at = (.30, .7985, .10); w = spin([(.034, 0), (.030, .004), (.019, .007), (.0175, .026), (.0150, .0285), (.006, .0265), (0, .026)], at); f = spin([(0, .029), (.0032, .032), (.0045, .037), (.0028, .046), (0, .056)], at, 8); P, N, U, C, I = g.out(); mesh("lamp_box", "sheet-crate", P, N, U, C, I, glow=(("glow.wax", *w, (.62, .24, .08), .12), ("glow.flame", *f, (1., .52, .17), 7.)), light=[at[0], .85, at[2]], top=.8)
+    json.dump(dict(id="spare_lamp", same="props/lantern", bytes=0, gpu_kb=0, items={}), open(f"{OUT}/spare_lamp.json", "w"), ensure_ascii=False, indent=1)
+# ---------- салон: следы людей ----------
+FL, WX = 1.05, 1.15      # пол вагона над рельсом и внутренняя грань борта
+def raw(path):
+    """Наша же сетка из out/raw/<id>.mesh.glb вместе с цветом вершин."""
+    b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; g = json.loads(b[20:20 + n]); D = b[28 + n:]; a = g["meshes"][0]["primitives"][0]
+    def acc(i): q = g["accessors"][i]; v = g["bufferViews"][q["bufferView"]]; w = dict(SCALAR=1, VEC2=2, VEC3=3)[q["type"]]; return np.frombuffer(D, {5126: F, 5125: np.uint32}[q["componentType"]], q["count"] * w, v["byteOffset"]).reshape(-1, w)
+    t = a["attributes"]; P = acc(t["POSITION"]); return P, acc(t["NORMAL"]), acc(t["TEXCOORD_0"]), acc(t["COLOR_0"]) if "COLOR_0" in t else np.ones_like(P), acc(a["indices"]).ravel().astype(int).reshape(-1, 3)
+def turn(x=0., y=0., z=0.):
+    """Повороты в градусах: сначала z, потом x, потом y."""
+    a, b, c = np.radians((x, y, z)); X = np.array(((1, 0, 0), (0, math.cos(a), -math.sin(a)), (0, math.sin(a), math.cos(a)))); Y = np.array(((math.cos(b), 0, math.sin(b)), (0, 1, 0), (-math.sin(b), 0, math.cos(b)))); Z = np.array(((math.cos(c), -math.sin(c), 0), (math.sin(c), math.cos(c), 0), (0, 0, 1))); return Y @ X @ Z
+LIE = np.array(((0, -1, 0), (0, 0, -1), (1, 0, 0)), float)      # чемодан плашмя: ширина вдоль вагона, ручка к проходу (для борта +X)
+def saloon():
+    side = lambda s: np.eye(3) if s > 0 else turn(y=180)
+    # чемоданы: лежат на сетке, передний край на верхнем прутке, поэтому завалены к стене
+    g = Geo()
+    for i, s, z, k, yaw in ((0, -1, 2.92, .86, 2), (2, -1, .92, .92, -3), (3, 1, 2.30, .86, -2), (1, 1, 1.62, .95, 4), (2, 1, -1.02, .84, 1), (1, -1, 3.72, .90, -5)):
+        P, N, U, C, I = raw(f"out/raw/suitcase{f'-{i}' if i else ''}.mesh.glb"); P = (P * k) @ LIE.T; P[:, 1] -= P[:, 1].min(); R = side(s) @ turn(z=-15.0) @ turn(y=yaw); g.add(P @ R.T + np.array((s * 1.115, FL + 1.797, z)), N @ (R @ LIE).T, U, C * np.array((1, .97, .94)), I)
+    P, N, U, C, I = g.out(); mesh("saloon-bags", "sheet-case", P, N, U, C, I)
+    # вещи: девять исходников на одном листе 4 x 4 клетки, крупные занимают по четыре
+    cell = dict(hangcoat=(0, 0, 2), hamper=(2, 0, 2), snack=(0, 2, 2), hat=(2, 2, 1), newspaper=(3, 2, 1), sack=(2, 3, 1), thermos=(3, 3, 1)); A = {n: read(f"out/raw/{n}.glb") for n in cell}; T = {k: np.zeros((2048, 2048, 3), F) for k in ("color", "normal", "orm")}; q = 512
+    for n, (cx, cy, w) in cell.items():
+        for k in T: T[k][cy * q:(cy + w) * q, cx * q:(cx + w) * q] = np.asarray(im(A[n][4][k]).resize((w * q, w * q), Image.LANCZOS), F) / 255
+    textures("sheet-saloon", {k: im(v) for k, v in T.items()}, 768, 384, 256); g = Geo()
+    def put(n, at, R=np.eye(3), k=1., x=None, c=1.):
+        P, N, U, ix, _ = A[n]; I = ix.reshape(-1, 3); cx, cy, w = cell[n]; U = (U * w + np.array((cx, cy))) / 4
+        if x: m = P[I].mean(1)[:, 0]; I = I[(m > x[0]) & (m < x[1])]; u, I = np.unique(I, return_inverse=True); I = I.reshape(-1, 3); P, N, U = P[u].copy(), N[u], U[u]; P[:, 0] -= x[2]
+        d = step(P[:, 1], P[:, 1].min() + .05, P[:, 1].min()) * (n not in ("hangcoat",)); g.add((P * k) @ R.T + np.array(at), N @ R.T, U, np.ones_like(P) * c * (1 - .45 * d)[:, None], I)
+    bask, box, roll = (-9, -.33, -.60), (-.33, .33, 0), (.33, 9, .62); food, book, mug = (-9, .010, -.17), (.115, 9, .255), (.010, .115, .060); rack = lambda s, z, x=.995, y=1.782: (s * x, FL + y, z); top = lambda s, z, x=.975: (s * x, FL + .7175, z)
+    put("hamper", rack(-1, -.62), turn(y=93), .92, bask); put("hamper", rack(1, -1.78), turn(y=-86), .95, box); put("hamper", rack(1, .28), turn(y=88), 1., roll); put("hamper", rack(-1, .02), turn(y=-91), .84, box, .85); put("hamper", rack(-1, 1.62), turn(y=90), .94, roll, .9); put("hamper", rack(1, -2.42), turn(y=91), .9, bask, .9)
+    put("hat", rack(1, .86, y=1.790), turn(y=70), .95); put("hat", (-1.050, FL + 1.555, -1.33), turn(y=90) @ turn(x=68), .95, c=.8)
+    put("hangcoat", (1.128, FL + 1.560, 1.47), turn(y=-90)); put("snack", top(1, -.72), turn(y=-82), 1., food); put("snack", top(-1, .66), turn(y=97), 1., book); put("snack", top(-1, .80, .88), turn(y=20), 1., mug, .95)
+    put("newspaper", top(1, 2.06), turn(y=-74)); put("thermos", top(1, 2.21, 1.03), turn(y=160), .92); put("sack", (-.90, FL, -3.36), turn(y=35), .85)
+    P, N, U, C, I = g.out(); mesh("saloon-things", "sheet-saloon", P, N, U, C, I)
+    # кабина: куртка и кепка на стене над углём, термос и кружка на подоконниках
+    g = Geo(); put("hangcoat", (1.122, FL + 1.86, -2.98), turn(y=-90) @ turn(z=2), .94, c=np.array((.80, .86, 1.05))); put("hat", (1.040, FL + 1.70, -2.56), turn(y=-90) @ turn(x=70), .92, c=.7); put("thermos", (-1.078, FL + .912, -1.50), turn(y=70), .95); put("snack", (1.080, FL + .912, -1.22), turn(y=165), 1., mug)
+    P, N, U, C, I = g.out(); mesh("cab-things", "sheet-saloon", P, N, U, C, I); prints(); prints(True); memo()
+def prints(line=False):
+    """Таблички, схема и крашеные виды на пустых филёнках. Только цвет, 1024 x 512. line — отдельный кусок схемы с ещё одной остановкой, ложится поверх (saloon-line)."""
+    from PIL import ImageDraw, ImageFont, ImageFilter
+    D = "/usr/share/fonts/truetype/liberation/"; k = 3; W, H = 1024, 512; I = Image.new("RGB", (W * k, H * k), (0, 0, 0)); d = ImageDraw.Draw(I); f = lambda n, s: ImageFont.truetype(D + n + ".ttf", int(s * k)); B, SE = "LiberationSans-Bold", "LiberationSerif-Bold"; rc = lambda x0, y0, x1, y1, **q: d.rectangle([x0 * k, y0 * k, x1 * k, y1 * k], **q); t = lambda x, y, s, fn, c, a="mm": d.text((x * k, y * k), s, fill=c, font=fn, anchor=a)
+    INK, PAP, BLUE = (52, 44, 36), (168, 150, 112), (38, 54, 74)
+    # схема линии 0,40 x 0,30: 480 x 360
+    rc(0, 0, 480, 360, fill=PAP); rc(12, 12, 468, 348, outline=INK, width=2 * k); t(240, 42, "КАРПАТСЬКА ВУЗЬКОКОЛІЙНА", f(SE, 23), INK); t(240, 68, "ЛІНІЯ", f(SE, 20), INK); rc(170, 86, 310, 87.5, fill=INK)
+    st = [(62, 292, "Зупинка", "на вимогу", 1), (142, 236, "Лісова", "", -1), (232, 252, "Тунель", "", 1), (318, 186, "Перевал", "", -1), (396, 206, "Кінцева", "", 1)]; pt = [(20, 318), (62, 292), (100, 272), (142, 236), (188, 240), (232, 252), (276, 228), (318, 186), (356, 188), (396, 206)]
+    for j in range(5): d.line([(x * k, (150 + j * 34 + 13 * math.sin(x * .021 + j * 1.7) + 7 * math.sin(x * .05 + j)) * k) for x in range(16, 466, 4)], fill=(146, 134, 100), width=k)
+    d.line([(150 * k, 345 * k), (178 * k, 300 * k), (196 * k, 262 * k), (260 * k, 206 * k), (276 * k, 150 * k), (250 * k, 100 * k)], fill=(104, 122, 122), width=4 * k, joint="curve"); d.line([(x * k, y * k) for x, y in pt], fill=(122, 34, 26), width=6 * k, joint="curve")
+    for x, y, a, b, s in st: d.ellipse([(x - 8) * k, (y - 8) * k, (x + 8) * k, (y + 8) * k], fill=PAP, outline=INK, width=3 * k); t(x + (18 if x < 80 else 0), y + 25 * s, a, f(SE, 19), INK); b and t(x + 18, y + 25 * s + 18, b, f(SE, 16), INK)
+    if line: d.line([(x * k, y * k) for x, y in ((396, 206), (430, 214), (449, 234), (450, 262), (434, 284), (396, 292))], fill=(122, 34, 26), width=6 * k, joint="curve"); [d.ellipse([(396 - 8) * k, (y - 8) * k, (396 + 8) * k, (y + 8) * k], fill=PAP, outline=INK, width=3 * k) for y in (206, 292)]; t(390, 317, "Світанок", f(SE, 19), INK)
+    # над дверью 0,60 x 0,165: 540 x 148
+    for y0, a in ((0, None), (152, "ТРИМАЙТЕСЯ ЗА ПОРУЧЕНЬ")):
+        rc(484, y0, 1024, y0 + 148, fill=(170, 160, 132)); rc(492, y0 + 8, 1016, y0 + 140, outline=BLUE, width=4 * k)
+        if a: t(754, y0 + 50, "ТАМБУР", f(B, 46), BLUE); t(754, y0 + 104, a, f(B, 30), BLUE)
+        else: t(549, y0 + 74, "МІСЦ.", f(B, 32), BLUE); t(968, y0 + 74, "ЧАС", f(B, 32), BLUE)
+    rc(484, 304, 1024, 360, fill=(170, 160, 132)); rc(489, 309, 1019, 355, outline=(110, 34, 26), width=3 * k); t(754, 332, "НЕ ВИСОВУВАТИСЯ З ВІКОН", f(B, 31), (110, 34, 26))
+    # вид вдоль линии 1024 x 152: гряды, смереки, виадук и поезд
+    r = np.random.RandomState(4); y0 = 360; X = np.arange(W * k); a = np.asarray(I, F).copy(); Yk = np.arange(152 * k)[:, None] / k; sky = mix(np.array((176, 160, 122), F), np.array((196, 176, 132), F), np.repeat(Yk / 152, W * k, 1)); band = sky.copy()
+    for j, (h, amp, c) in enumerate(((66, 26, (150, 142, 112)), (84, 20, (122, 122, 98)), (104, 15, (90, 98, 80)))): e = h + amp * (np.sin(X / k * .0123 * (1 + j * .3) * 2 + j * 2) * .6 + np.sin(X / k * .037 + j) * .3 + np.sin(X / k * .009 + j * 4) * .5); band[Yk[:, 0][:, None] > e[None]] = c
+    a[y0 * k:, :] = band; I = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(I); G_ = (62, 56, 44); rc(560, y0 + 88, 900, y0 + 93, fill=G_)
+    for x in range(570, 900, 40): rc(x, y0 + 92, x + 7, y0 + 140, fill=G_); d.arc([(x + 3) * k, (y0 + 92) * k, (x + 45) * k, (y0 + 134) * k], 180, 360, fill=G_, width=4 * k)
+    rc(640, y0 + 74, 668, y0 + 86, fill=(48, 42, 36)); rc(634, y0 + 68, 642, y0 + 86, fill=(48, 42, 36)); rc(662, y0 + 66, 666, y0 + 76, fill=(48, 42, 36))
+    for x in (598, 562): rc(x, y0 + 72, x + 32, y0 + 86, fill=(96, 40, 30)); [rc(x + 4 + q * 9, y0 + 75, x + 9 + q * 9, y0 + 80, fill=(190, 160, 96)) for q in range(3)]
+    for q in range(7): u = 6 + q * 1.4; d.ellipse([(668 + q * 13 - u) * k, (y0 + 58 - q * 4 - u) * k, (668 + q * 13 + u) * k, (y0 + 58 - q * 4 + u) * k], fill=(190 - q, 176 - q, 140))
+    for x in list(r.uniform(0, 540, 60)) + list(r.uniform(910, 1024, 14)): h = r.uniform(26, 58); b = y0 + 150; c = tuple(int(v * q) for q in (r.uniform(.8, 1.1),) for v in (56, 64, 50)); d.polygon([((x - h * .2) * k, b * k), (x * k, (b - h) * k), ((x + h * .2) * k, b * k)], fill=c)
+    rc(3, y0 + 3, 1021, y0 + 149, outline=(84, 62, 40), width=2 * k); a = np.asarray(I.resize((W, H), Image.LANCZOS), F) / 255
+    Y, X = np.mgrid[0:H, 0:W].astype(F); p = np.stack([X * .01, Y * .01, X * 0], -1).reshape(-1, 3); n = lambda f_, s, o=4: noise(p, f_, s, o).reshape(H, W); a = a * (1 + .22 * n(.9, 3) + .10 * n(9., 5, 2))[..., None]; a = mix(a.reshape(-1, 3), (a * np.array((.70, .58, .42), F)).reshape(-1, 3), step(n(.55, 8), .06, .32).ravel() * .8).reshape(H, W, 3)
+    fly = step(n(14., 12, 2), .46, .52); a = a * (1 - .7 * fly)[..., None]; g = Geo()
+    def quad(o, ex, ey, uv_, c=1.):      # o — середина, ex и ey — полуоси (вправо и вверх, если смотреть на лист)
+        o, ex, ey = (np.array(v, float) for v in (o, ex, ey)); nn = np.cross(ex, ey); nn /= np.linalg.norm(nn); x0, y0_, x1, y1 = uv_; g.add([o - ex - ey, o + ex - ey, o + ex + ey, o - ex + ey], np.tile(nn, (4, 1)), np.array(((x0, y1), (x1, y1), (x1, y0_), (x0, y0_))) / (W, H), np.ones((4, 3)) * c, [(0, 1, 2), (0, 2, 3)])
+    if line:      # точки 336–464 x 196–348 того же листа, на 0,8 мм перед ним
+        x0, y0, x1, y1 = 336, 196, 464, 348; e = .010; ux, uy = np.array((-math.cos(e), -math.sin(e), 0)), np.array((-math.sin(e), math.cos(e), 0)); c = np.array((-.755, FL + 1.42, 4.2757)); at = lambda x, y: c + ux * ((x - 1) / 478 * 2 - 1) * .198 + uy * (1 - (y - 1) / 358 * 2) * .148
+        P = np.array([at(x, y) for x, y in ((x0, y1), (x1, y1), (x1, y0), (x0, y0))]); nn = np.cross(ux, uy); return glb1("saloon-line", P.astype(F), np.tile(nn, (4, 1)), np.array(((0, 1), (1, 1), (1, 0), (0, 0)), F), np.ones((4, 3)) * .92, [(0, 1, 2), (0, 2, 3)], im(a[y0:y1, x0:x1]))
+    for s in (1, -1):
+        for j, z in enumerate((-3.5, -2.1, -.7, .7, 2.1, 3.5)): m = (j + (s > 0)) % 2; quad((s * 1.1380, FL + 1.865, z), (0, 0, s * .572), (0, .083, 0), (1022, 361, 2, 511) if m else (2, 361, 1022, 511), (.80, .88, .74, .84, .78, .86)[(j * 2 + (s > 0)) % 6])
+        for z in ((2.1, -.7) if s > 0 else (.7, -2.1)): quad((s * 1.1210, FL + 1.725, z), (0, 0, s * .185), (0, .0192, 0), (485, 305, 1023, 359), .9)
+    quad((0, FL + 2.17, 4.2830), (-.300, 0, 0), (0, .082, 0), (485, 1, 1023, 147), .9); quad((0, FL + 2.17, -4.2830), (.300, 0, 0), (0, .082, 0), (485, 153, 1023, 299), .9); e = .010; quad((-.755, FL + 1.42, 4.2765), (-.198 * math.cos(e), -.198 * math.sin(e), 0), (-.148 * math.sin(e), .148 * math.cos(e), 0), (1, 1, 479, 359), .92)
+    P, N, U, C, ix = g.out(); im(a).save("out/raw/saloon-print.png"); glb1("saloon-print", P, N, U, C, ix, im(a))
+def memo():
+    """Пам'ятка кочегару, 0,27 x 0,36, на глухой стене кабины. Слова из data/i18n/uk/story.json, note.ch1.stoker."""
+    from PIL import ImageDraw, ImageFont
+    j = json.load(open("data/i18n/uk/story.json")) if os.path.exists("data/i18n/uk/story.json") else {}; title = j.get("note.ch1.stoker.title", "Пам'ятка кочегару"); body = j.get("note.ch1.stoker", "Дров не жаліти.\nВоду берегти.\nГудок уночі не чіпати.\nЛюдей рахувати на кожній зупинці.").split("\n")
+    k = 3; W, H = 384, 512; I = Image.new("RGB", (W * k, H * k), (164, 146, 108)); d = ImageDraw.Draw(I); f = lambda n, s: ImageFont.truetype(f"/usr/share/fonts/truetype/liberation/{n}.ttf", int(s * k)); INK, RED = (50, 42, 34), (118, 34, 26); d.rectangle([14 * k, 14 * k, (W - 14) * k, (H - 14) * k], outline=RED, width=4 * k); d.rectangle([22 * k, 22 * k, (W - 22) * k, (H - 22) * k], outline=RED, width=k)
+    a, b = title.upper().split(" ", 1); d.text((W / 2 * k, 66 * k), a, fill=RED, font=f("LiberationSans-Bold", 40), anchor="mm"); d.text((W / 2 * k, 108 * k), b, fill=RED, font=f("LiberationSans-Bold", 40), anchor="mm"); d.rectangle([90 * k, 138 * k, (W - 90) * k, 141 * k], fill=RED); y = 178; fb = f("LiberationSerif-Bold", 27)
+    for i, t in enumerate(body):
+        ln = [""]
+        for w in t.split(): q = (ln[-1] + " " + w).strip(); ln = ln + [w] if d.textlength(q, font=fb) > 268 * k else ln[:-1] + [q]
+        d.text((46 * k, y * k), f"{i + 1}.", fill=RED, font=fb, anchor="lm"); [d.text((78 * k, (y + 32 * n) * k), q, fill=INK, font=fb, anchor="lm") for n, q in enumerate(ln)]; y += 32 * len(ln) + 24
+    a = np.asarray(I.resize((W, H), Image.LANCZOS), F) / 255; Y, X = np.mgrid[0:H, 0:W].astype(F); p = np.stack([X * .012, Y * .012, X * 0], -1).reshape(-1, 3); n = lambda q, s, o=4: noise(p, q, s, o).reshape(H, W); a = a * (1 + .25 * n(1.1, 31) + .1 * n(9., 5, 2))[..., None]; so = step(n(.8, 14), .02, .30) * .75 + step(Y / H + .15 * n(2., 9), .80, 1.05) * .5; a = a * (1 - np.clip(so, 0, 1)[..., None] * np.array((.38, .50, .64), F))
+    P = np.array([(-1.1280, FL + 1.50 + v * .18 + u * .004, -2.80 + u * .135) for u, v in ((1, -1), (-1, -1), (-1, 1), (1, 1))], F); glb1("cab-print", P, np.tile((1., 0, 0), (4, 1)), np.array(((0, 1), (1, 1), (1, 0), (0, 0)), F), np.ones((4, 3)), [(0, 1, 2), (0, 2, 3)], im(np.clip(a, 0, 1)))
+def glb1(id, P, N, U, C, ix, col):
+    """Вещь с одной картинкой цвета внутри файла."""
+    src = f"out/raw/{id}.mesh.glb"; flat = im(np.ones((4, 4, 3)) * np.array((.5, .5, 1))); orm = im(np.ones((4, 4, 3)) * np.array((1, .62, 0))); glb(src, [(P, N, U, C, ix)], id, dict(color=col, normal=flat, orm=orm))
+    d = f"{OUT}/{id}.glb"; repack.pack(src, d, ["-tq", "color", "10", "-tl", "color", "1024"]); w = repack.dims(d); n = len(ix); json.dump(dict(id=id, **FLAT(id), maps=[list(x) for x in w], bytes=os.path.getsize(d), gpu_kb=round(sum(a * b * (.5 if k == "etc1s" else 1) * 4 / 3 for a, b, k in w) / 1024), items={id: dict(tris=n, nodes={id: n}, min=np.round(P.min(0), 3).tolist(), max=np.round(P.max(0), 3).tolist())}), open(f"{OUT}/{id}.json", "w"), ensure_ascii=False, indent=1); print(f"[сетка] {id}: {n} треуг., {os.path.getsize(d) // 1024} КБ", w, flush=True)
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for n in sys.argv[1:] or ("wood", "cases", "crates"): globals()[n]()
+    for n in sys.argv[1:] or ("wood", "cases", "crates", "lamp_box", "saloon"): globals()[n]()

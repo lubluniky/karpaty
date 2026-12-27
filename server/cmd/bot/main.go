@@ -8,6 +8,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"karpaty/internal/proto"
@@ -19,7 +20,11 @@ func main() {
 	long := flag.Duration("for", 30*time.Second, "")
 	n := flag.Int("n", 2, "")
 	proof := flag.Bool("check", false, "вместо прогулки проверить, что глава идёт; код 1, если нет")
+	one := flag.Bool("alone", false, "зайти одному и дождаться напарника; код 1, если не пришёл")
 	flag.Parse()
+	if *one {
+		*n = 1
+	}
 	var bots []*wsc.Bot
 	for i := range *n {
 		b, err := wsc.Dial(*addr, "", fmt.Sprintf("бот %d", i+1), uint8(i))
@@ -31,6 +36,12 @@ func main() {
 	time.Sleep(500 * time.Millisecond)
 	for _, b := range bots {
 		b.Send(&proto.Act{Do: proto.DoReady})
+	}
+	if *one {
+		if err := alone(bots[0]); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	if *proof {
 		if err := check(bots); err != nil {
@@ -53,8 +64,15 @@ func main() {
 		fmt.Printf("бот %d: %.1f КБ/с, существ %d, вернули на место %d, ошибка %v\n", i+1, float64(b.Bytes)/long.Seconds()/1024, len(b.Ents), b.Places-1, b.Err)
 		b.Mu.Unlock()
 	}
-	if r, err := http.Get("http://" + *addr + "/stats"); err == nil {
+	if r, err := http.Get(stats(*addr)); err == nil {
 		b, _ := io.ReadAll(r.Body)
 		fmt.Printf("%s", b)
 	}
+}
+
+func stats(addr string) string {
+	if strings.HasPrefix(addr, "https://") {
+		return strings.TrimSuffix(addr, "/") + "/stats"
+	}
+	return "http://" + addr + "/stats"
 }

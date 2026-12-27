@@ -1,5 +1,5 @@
 /** Все из net.state.entities → то, что видно. Кто в вагоне, висит на группе вагона и едет вместе с ней. */
-import { Matrix4, Vector3, type Object3D } from 'three';
+import { Group, Matrix4, Vector3, type Object3D } from 'three';
 import type { Engine } from '../engine/types.ts';
 import { Anim, Kind } from '../net/proto.gen.ts';
 import type { Net, NetEntity } from '../net/types.ts';
@@ -19,7 +19,9 @@ export interface Seen {
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
   acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
 }
-const LEAVE = 0.3, MELT = 1.4;
+const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки входит 60 поленьев: 6 мест по 10
+/** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
+const LAY: Record<string, readonly [number, number]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4] };
 
 export class Beings {
   readonly map = new Map<number, Seen>();
@@ -52,8 +54,9 @@ export class Beings {
     } else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; }
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
-      if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? e.z < -0.5 ? 1 : 0 : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff7a2c; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
-    } else { v.prop = this.art.createProp(e.typeName, e.value); v.root = v.prop.root; }
+      if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? e.z < -0.5 ? 1 : 0 : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff9a52; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
+    } else { // value — это счёт, процент распила или положение, но не вариант модели; hp −1: поломку увидит и тот, кто вошёл позже
+      v.prop = this.art.createProp(e.typeName); v.root = v.prop.root; v.hp = -1; const q = LAY[e.typeName]; if (q) { const o = new Group(); o.add(v.root); v.root.rotation.x = q[0]; v.root.scale.setScalar(q[1]); v.root = o; } }
     if (v.root) { v.root.rotation.order = 'YXZ'; v.root.visible = true; v.root.scale.setScalar(1); }
     this.map.set(e.id, v); this.list.push(v);
   }
@@ -67,6 +70,10 @@ export class Beings {
   }
   /** Собрать монстров заранее: первая волна не дёрнет кадр. */
   warm(kind: string, n: number): void { const p = this.pool.get(kind) ?? []; this.pool.set(kind, p); while (p.length < n) p.push(this.art.createMonster(kind)); }
+  /** Напарник любой фигуры в любой куртке: кто сядет рядом, до входа неизвестно. */
+  warmMates(): void { for (const j of ['mustard', 'navy'] as const) for (const b of ['m', 'f'] as const) { const k = `${j}-${b}`; if (!this.pool.get(k)?.length) this.pool.set(k, [this.art.createPartner(j, b)]); } }
+  /** Всех, кто ждёт выхода, — на сцену репетиции. */
+  stage(to: Object3D): void { for (const l of this.pool.values()) for (const a of l) to.add(a.root); }
   clear(): void { for (const v of [...this.map.values(), ...this.gone]) this.drop(v); this.gone.length = 0; this.mate = null; }
   dispose(): void { for (const f of this.off) f(); this.clear(); for (const p of this.pool.values()) for (const a of p) a.dispose(); this.pool.clear(); }
 
@@ -94,10 +101,11 @@ export class Beings {
         if (v.partner) this.mateLook(v, v.partner, dt); else if (a !== Anim.die && (e.state & 1) === 0 && v.d2 < threat) threat = v.d2;
       } else if (v.prop) {
         if (e.hp !== v.hp) { if (e.hp < v.hp) v.prop.hit(); v.hp = e.hp; v.prop.setDamage(e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
-        if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value); }
+        if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value > 1 ? e.value / 100 : e.value); }
         v.prop.update(dt);
       } else if (v.lamp) this.fixture(v, dt);
       else if (v.name === 'window' && (e.state !== v.state || e.hp !== v.hp)) { v.state = e.state; v.hp = e.hp; this.roll.window(e.frame, e.x, e.z, (e.state & 4) !== 0, (e.state & 8) !== 0, e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
+      else if ((v.name === 'woodbox' || v.name === 'coalbox') && e.value !== v.state) { v.state = e.value; this.roll.view.setFill?.(v.name === 'coalbox' ? 'coal' : 'wood', Math.min(1, e.value / BOX)); }
       else if (v.name === 'door' && e.state !== v.state) { v.state = e.state; const q = car(e.frame)?.doors?.find((k) => Math.abs(k.x - e.x) < 0.7 && Math.abs(k.z - e.z) < 0.7); this.roll.view.setDoor(e.frame - 1, q?.id ?? (e.z > 0 ? 'front' : 'back'), e.state & 2 ? 1 : 0); }
     }
     for (let i = this.gone.length - 1; i >= 0; i--) {
@@ -108,15 +116,17 @@ export class Beings {
   }
   private mateLook(v: Seen, p: PartnerView, dt: number): void {
     const e = v.e, item = e.state >> 8, light = (e.state & 1) !== 0; this.mate = v;
-    if (item !== v.held) { v.held = item; p.setItem(item > 0 ? this.net.state.items[item] ?? null : null); }
+    const saw = (e.anim & 127) === Anim.pull && this.saws(v), now = saw ? -2 : item; if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : item > 0 ? this.net.state.items[item] ?? null : null); }
     if (light !== v.light) { v.light = light; p.setLight?.(light); }
     p.look?.(e.pitch);
     const l = v.lamp!, yaw = e.frame ? e.yaw + (this.net.state.frames[e.frame]?.yaw ?? 0) : e.yaw, c = Math.cos(e.pitch);
     l.pos.set(v.x + Math.sin(yaw) * 0.4 - Math.cos(yaw) * 0.2, v.y + 1.25, v.z + Math.cos(yaw) * 0.4 + Math.sin(yaw) * 0.2); l.dir.set(Math.sin(yaw) * c, Math.sin(e.pitch), Math.cos(yaw) * c); l.goal = light ? 26 : 0; l.update(dt);
   }
+  /** Рядом ель, которую ещё пилят: в руках у обоих одна пила, чья бы она ни была. */
+  private saws(v: Seen): boolean { const l = this.list; for (let i = 0; i < l.length; i++) { const q = l[i]!; if (q.name === 'fallen_tree') return q.e.hp > 0 && !this.has('saw') && Math.hypot(q.x - v.x, q.z - v.z) < 4; } return false; }
   private fixture(v: Seen, dt: number): void {
     const l = v.lamp!, e = v.e; if (!l.parent && e.frame) { l.parent = this.roll.groups[e.frame]; l.glow = this.engine.glow(v.name === 'firebox' ? 'fire' : `blink${e.frame}`); l.baked = true; }
-    if (v.name === 'firebox') { l.pos.set(e.x, e.y - 0.1, e.z - 0.45); l.goal = e.value > 0 ? 1 + e.value * 0.05 : 0; l.update(dt, 4); return; }
+    if (v.name === 'firebox') { l.pos.set(e.x, e.y - 0.1, e.z - 0.45); l.goal = e.value > 0 ? 0.6 + e.value * 0.03 : 0; l.update(dt, 4); return; }
     l.pos.set(e.x, e.y - 0.18, e.z);
     let k = (e.state & 1) !== 0 && (e.state & 4) === 0 ? 1 : 0;
     if (k && (e.state & 32) !== 0) { const t = v.age * 13 + v.id; k = Math.sin(t) + Math.sin(t * 2.7) > 0.4 ? 0.15 : 0.9; }

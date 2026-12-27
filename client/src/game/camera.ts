@@ -9,7 +9,7 @@ export class Eyes {
   fov = 70; bob = 1; shakes = true;
   /** Сдвиг рук за взглядом, радианы: их читает hands.ts. */
   lagYaw = 0; lagPitch = 0; phase = 0; sway = 0;
-  private trauma = 0; private t = 0; private wide = 0; private roll = 0; private eye = EYE; private w = 1; private h = 1; private lastYaw = 0; private lastPitch = 0; private shown = 0;
+  private trauma = 0; private t = 0; private wide = 0; private roll = 0; private eye = EYE; private w = 1; private h = 1; private lastYaw = 0; private lastPitch = 0; private shown = 0; private prone = 0;
   private readonly q = new Quaternion(); private readonly look = new Quaternion(); private readonly v = new Vector3();
   constructor(private readonly cam: PerspectiveCamera) { cam.near = 0.05; }
   shake(power: number): void { if (this.shakes) this.trauma = Math.min(1, this.trauma + power); }
@@ -21,9 +21,10 @@ export class Eyes {
     const step = clamp(h.speed / 5.4, 0, 1), run = h.speed > 4.2 ? 1 : 0; this.phase = h.way * (h.speed > 4.2 ? 1.95 : 2.5);
     this.sway += ((h.hop < 0 ? step : 0) - this.sway) * ease(8, dt);
     const b = this.bob * this.sway, up = Math.sin(this.phase * 2) * 0.03 * b * (1 + run * 0.5), side = Math.sin(this.phase) * 0.022 * b;
-    this.eye = lerp(EYE, LOW, h.crouch) - h.thud * h.thud * 0.22 + Math.sin(this.t * 1.7) * 0.004 * (1 + h.breath * 3);
+    this.prone += ((h.down ? 1 : 0) - this.prone) * ease(h.down ? 3.2 : 5, dt); // упавший оседает на землю, а не проваливается
+    this.eye = lerp(lerp(EYE, LOW, h.crouch), 0.52, this.prone) - h.thud * h.thud * 0.22 + Math.sin(this.t * 1.7) * 0.004 * (1 + h.breath * 3);
     const st = h.vx * -Math.cos(h.yaw) + h.vz * Math.sin(h.yaw); this.roll += (-st * 0.0042 - this.roll) * ease(7, dt);
-    let rx = h.pitch, ry = h.yaw, rz = this.roll + Math.sin(this.phase) * 0.0035 * b;
+    let rx = h.pitch, ry = h.yaw, rz = this.roll + this.prone * 0.13 + Math.sin(this.phase) * 0.0035 * b;
     if (this.trauma > 0) {
       const a = this.trauma * this.trauma, t = this.t * 29; rx += a * 0.05 * (Math.sin(t * 1.13) + Math.sin(t * 0.61 + 2)) * 0.6; ry += a * 0.05 * (Math.sin(t * 0.97 + 1) + Math.sin(t * 0.53 + 4)) * 0.6; rz += a * 0.06 * Math.sin(t * 0.83 + 3);
       this.trauma = Math.max(0, this.trauma - dt * 1.6);

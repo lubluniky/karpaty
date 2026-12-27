@@ -1,9 +1,13 @@
 {
  "act.chop": "Рубить",
+ "act.chop.hold": "Рубить: держи",
+ "act.chop.far": "Рубить: подойди ближе",
+ "act.chop.axe": "Нужен топор",
+ "act.saw.on": "Пилим",
  "act.pry": "Оторвать",
  "act.gather": "Собрать",
  "act.pick": "Поднять",
- "act.stoke": "Подкинуть в топку",
+ "act.stoke": "Подкинуть дров в топку",
  "act.throttle": "Дать ход",
  "act.throttle.off": "Убрать ход",
  "act.brake": "Тормоз паровоза",
@@ -11,7 +15,7 @@
  "act.handbrake": "Затянуть ручной тормоз",
  "act.handbrake.off": "Отпустить ручной тормоз",
  "act.whistle": "Гудок",
- "act.radio": "Рация",
+ "act.radio": "Нажать кнопку рации",
  "act.door.open": "Открыть",
  "act.door.close": "Закрыть",
  "act.open": "Открыть",
@@ -19,7 +23,7 @@
  "act.use": "Осмотреть",
  "act.revive": "Держи, чтобы поднять",
  "act.attack": "Удар",
- "act.board": "На подножку",
+ "act.board": "Сесть в поезд",
  "act.alight": "Сойти",
  "act.climb": "На крышу",
  "act.descend": "Вниз",
@@ -34,5 +38,9 @@
  "ui.radio.speaker": "Громкоговоритель",
  "ui.radio.passenger": "…",
  "ui.radio.": "",
- "act.plank": "Напилить досок"
+ "act.plank": "Напилить досок",
+ "act.crank": "Крутить",
+ "act.fit": "Поставить рукоять",
+ "act.mend": "Починить рукоять",
+ "ui.radio.controller": "Контролёр"
 }
