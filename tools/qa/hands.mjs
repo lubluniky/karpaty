@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { POINTS, goto, launch, openFrozen, serve } from './page.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, only = flag('only')?.split(','), t0 = Date.now(), out = flag('out', 'out');
-const page = 'index.html?auto=1&fake=1&calm=1&spot=forest', wood = { page, at: { ...POINTS.torch.at, held: undefined } }, wagon = { page: 'index.html?auto=1&fake=1&calm=1&spot=wagon&speed=12', at: { ...POINTS.wagon.at, held: undefined } }, cab = { page: wagon.page, at: { ...POINTS.cab.at } };
+const more = flag('query', ''), page = 'index.html?auto=1&fake=1&calm=1&spot=forest' + more, wood = { page, at: { ...POINTS.torch.at, held: undefined } }, wagon = { page: 'index.html?auto=1&fake=1&calm=1&spot=wagon&speed=12' + more, at: { ...POINTS.wagon.at, held: undefined } }, cab = { page: wagon.page, at: { ...POINTS.cab.at } };
 const ITEMS = ['axe', 'flashlight', 'ticket_left', 'ticket_right', 'wood', 'bandage', 'crowbar', 'saw', 'lantern', 'tin', 'flare', 'coal'];
 /** anim и t — движение и секунда от его начала; hop — лезем (climb, descend, board); move — идём: [вперёд, бег, секунды]. */
 const SHOTS = [

@@ -24,6 +24,12 @@ export class Rolling {
   private readonly glass: { f: number; g: Glass; panes: Pane[] }[] = [];
   /** Жилые вагоны по номеру frame: свет, отражения, вещи, видение за окном. */
   readonly saloons = new Map<number, Saloon>();
+  /** Рычаги идут за рукой: сервер отвечает сразу, а кисть ложится на рукоять к 0,2 с. По четыре числа на рычаг: где он, откуда, куда, сколько прошло. */
+  private readonly arms = [-1, 0, 0, 9, -1, 0, 0, 9];
+  private arm(n: number, goal: number, dt: number): number {
+    const a = this.arms, i = n * 4; if (a[i]! < 0) a[i] = a[i + 1] = a[i + 2] = goal; if (goal !== a[i + 2]) { a[i + 1] = a[i]!; a[i + 2] = goal; a[i + 3] = 0; }
+    const t = (a[i + 3] = Math.min(9, a[i + 3]! + dt)), k = clamp((t - 0.2) / 0.26, 0, 1); return (a[i] = a[i + 1]! + (a[i + 2]! - a[i + 1]!) * k * k * (3 - 2 * k));
+  }
   private jolt = 0; private v = 0; private t = 0; private toot = 0; private cord = 0;
   onJoint: ((f: number, power: number) => void) | null = null;
 
@@ -80,7 +86,7 @@ export class Rolling {
     const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 : 0.1;
     for (const w of this.glass) { w.g.rain += (wet - w.g.rain) * ease(0.4, dt); w.g.speed = v; w.g.update(dt, this.engine); }
     shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt);
-    const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', q.throttle / 100); a.lever?.('brake', q.brake / 100); this.toot = Math.max(0, this.toot - dt); this.cord += ((this.toot > 0 ? 1 : 0) - this.cord) * ease(14, dt); a.lever?.('whistle', this.cord < 0.02 ? 0 : this.cord); a.update(dt);
+    const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', this.arm(0, q.throttle / 100, dt)); a.lever?.('brake', this.arm(1, q.brake / 100, dt)); this.toot = Math.max(0, this.toot - dt); this.cord += ((this.toot > 0 ? 1 : 0) - this.cord) * ease(14, dt); a.lever?.('whistle', this.cord < 0.02 ? 0 : this.cord); a.update(dt);
   }
   /** Кто и что появится в вагонах потом: стекло кабины сразу на место, гости — на сцену репетиции. Звать, когда модели уже приехали. */
   stage(to: Object3D): void { this.front(); for (const w of this.saloons.values()) to.add(...w.cast()); }
