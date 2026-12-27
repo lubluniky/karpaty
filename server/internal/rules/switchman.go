@@ -135,6 +135,9 @@ func (c *pass) showPoints(dt float32) {
 			e.State = st
 		}
 	}
+	if st == pointsWrong && c.lever4 != nil {
+		c.lever4.State |= uint16(s.Lever*100) << 8 // Value of a prop is its name
+	}
 	m := c.man
 	if m == nil {
 		return

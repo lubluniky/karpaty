@@ -200,9 +200,6 @@ func (c *pass) tick(dt float32) {
 	}
 	c.showPoints(dt)
 	c.showEmpty()
-	if c.lever4 != nil {
-		c.lever4.Value = uint16(s.Lever * 100)
-	}
 }
 
 // regrow keeps fuel within reach of a train that stands: they can always go on. all: as it was

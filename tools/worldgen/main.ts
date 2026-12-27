@@ -8,10 +8,11 @@ import { join } from 'node:path';
 import { cellAt, heightAt, parseWorld, railAt, railLength, TILE, tileAt, type RailPose, type WorldData } from '../../client/src/world/data.ts';
 import { Builder, type Design, type Place } from './build.ts';
 import { ch1 } from './ch1.ts';
+import { ch4 } from './ch4.ts';
 import { clamp, png } from './lib.ts';
 
 const arg = (n: string) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? undefined : process.argv[i + 1]; };
-const root = new URL('../../', import.meta.url).pathname, chapter = Number(arg('chapter') ?? 1), D = ({ 1: ch1 } as Record<number, Design>)[chapter];
+const root = new URL('../../', import.meta.url).pathname, chapter = Number(arg('chapter') ?? 1), D = ({ 1: ch1, 4: ch4 } as Record<number, Design>)[chapter];
 if (!D) throw new Error(`главы ${chapter} пока нет`);
 const dir = join(root, 'assets/world/places'), places: Record<string, Place> = {};
 if (existsSync(dir)) for (const f of readdirSync(dir).sort()) if (f.endsWith('.json')) places[f.slice(0, -5)] = JSON.parse(readFileSync(join(dir, f), 'utf8')) as Place;

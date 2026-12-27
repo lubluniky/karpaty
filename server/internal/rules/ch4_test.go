@@ -1,0 +1,480 @@
+package rules
+
+import (
+	"flag"
+	"fmt"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"karpaty/internal/game"
+	"karpaty/internal/proto"
+)
+
+var (
+	passSeeds = flag.Int("pass", 1, "seeds of TestPass for every kind of a crew")
+	passFrom  = flag.Int("pass-from", 1, "the first of them")
+)
+
+// trip is a game of chapter 4 with bots.
+type trip struct {
+	g    *game.Game
+	r    *Rules
+	c    *pass
+	bots []*bot
+	log  []string
+	at   map[string]float64
+}
+
+func newTrip(t testing.TB, seed int64, heroes int, save string) *trip {
+	x := &trip{r: New(), at: map[string]float64{}}
+	x.r.talker.tape = true
+	g, err := game.New(os.DirFS("../../.."), x.r, seed, save)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.g = g
+	x.r.Log = func(what string, p *game.Player) {
+		x.log = append(x.log, fmt.Sprintf("%6.1f s%4.0f %s", g.Now, x.r.s.Engine.S, what))
+		if _, ok := x.at[what]; !ok {
+			x.at[what] = g.Now
+		}
+	}
+	if g.World.Chapter != 4 {
+		g.Travel(4)
+		if err := g.Advance(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	x.r.ways()
+	x.c = x.r.play.(*pass)
+	for i := range heroes {
+		p := g.Enter(string(rune('a'+i)), uint8(i))
+		x.bots = append(x.bots, &bot{g: g, r: x.r, p: p, skill: 0.5, target: -1, rnd: rand.New(rand.NewSource(seed*7 + int64(i)))})
+	}
+	return x
+}
+
+func (x *trip) step(t testing.TB) {
+	alone := x.r.online() < 2
+	for i, b := range x.bots {
+		if h := hero(b.p); h.Down > 0 || !b.p.Online {
+			continue
+		}
+		b.from()
+		if m := x.r.mate(b.p); m != nil && hero(m).Down > 0 {
+			if b.step(m.Frame, m.X, m.Z, 1.2, true) && !hero(b.p).hands.on {
+				b.do(proto.Act{Do: proto.DoRevive, Has: proto.ActHasId, Id: m.ID})
+			}
+		} else if !b.fight() {
+			x.c.play(b, i == 0 || alone, alone)
+		}
+		b.settle()
+	}
+	if err := x.g.Advance(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// until plays on until ok, at most so many seconds.
+func (x *trip) until(t testing.TB, what string, sec float64, ok func() bool) {
+	t.Helper()
+	for end := x.g.Now + sec; !ok(); x.step(t) {
+		if x.g.Now > end {
+			t.Fatalf("%s: not in %.0f s. %s\n%s", what, sec, x.state(), strings.Join(x.log[max(0, len(x.log)-40):], "\n"))
+		}
+	}
+}
+
+func (x *trip) state() string {
+	e := x.r.s.Engine
+	q, s := x.r.current()
+	name := "none"
+	if q != nil {
+		name = fmt.Sprintf("%s.%d", q.ID, s.Step)
+	}
+	return fmt.Sprintf("stage %d, quest %s, S %.0f V %.1f fire %.0f P %.0f water %.0f, fuel %.0f of %.0f, water needed %.0f, gap %.0f, phase %d", x.c.s.Stage, name, e.S, e.V, e.Fire, e.Pressure, e.Water, x.c.fuel(), x.c.fuelNeed, x.c.waterNeed, x.c.s.Gap, x.r.s.Phase)
+}
+func (x *trip) stage(n int) func() bool { return func() bool { return x.c.s.Stage == n } }
+func (x *trip) done() bool              { return x.r.s.Done }
+
+// Two, and one, and nothing built on the train: from the tunnel to the way down.
+//
+//	go test ./internal/rules -run TestPass$ -pass 20
+func TestPass(t *testing.T) {
+	for _, heroes := range []int{2, 1} {
+		var all []float64
+		downs, caught := 0, 0
+		for k := range *passSeeds {
+			seed := int64(*passFrom + k)
+			x := newTrip(t, seed, heroes, "")
+			x.until(t, fmt.Sprintf("%d heroes, seed %d", heroes, seed), 30*60, x.done)
+			tick(t, x.g, 1)
+			for i := range x.r.s.Quests {
+				if !x.r.s.Quests[i].Done {
+					t.Errorf("seed %d: %s is open at the end", seed, x.r.ch.Quests[i].ID)
+				}
+			}
+			downs += x.r.s.Stats.Downs
+			caught += x.c.s.Caught + x.c.s.Miss
+			all = append(all, x.g.Now)
+			if k == 0 {
+				for _, w := range []string{"warned", "ev:stopped", "locked", "booth", "ev:stocked", "left", "ev:behind", "away"} {
+					t.Logf("%d heroes: %-10s %5.0f s", heroes, w, x.at[w])
+				}
+			}
+		}
+		slices.Sort(all)
+		t.Logf("%d heroes, %d games: all came, %.1f–%.1f min, middle %.1f; fell %d, missed or caught %d", heroes, len(all), all[0]/60, all[len(all)-1]/60, all[len(all)/2]/60, downs, caught)
+	}
+}
+
+// The lantern is seen in time: whoever brakes two seconds later still stops before the points.
+func TestSwitchSeen(t *testing.T) {
+	x := newTrip(t, 1, 2, "")
+	x.c.s.Wait = false
+	e := &x.r.s.Engine
+	e.S, e.V, e.Fire, e.Pressure, e.Throttle, e.Brake = 480, 14, 90, 90, 100, 0
+	x.r.s.Phase = proto.PhaseRide
+	for x.c.s.Stage == stageRun {
+		if err := x.g.Advance(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d := x.c.def.Switch.At - e.S; d < 180 {
+		t.Fatalf("warned %.0f m before the points", d)
+	}
+	if x.c.repeater == nil || x.c.repeater.State != pointsWrong || x.c.pointer.State != pointsWrong || x.c.man == nil || x.c.man.State != 1 {
+		t.Fatal("nobody shows it")
+	}
+	tick(t, x.g, 2)
+	g := x.bots[0].p
+	x.g.Put(g, 1, 0.3, 1.05, -1.7)
+	x.g.Do(g, &proto.Act{Do: proto.DoBrake, Has: proto.ActHasN, N: 100})
+	tick(t, x.g, 15)
+	if e.V != 0 || x.c.s.Stage != stageWarned || x.c.s.Miss != 0 {
+		t.Fatal(x.state())
+	}
+	t.Logf("warned at %.0f m, stands %.0f m before the points", x.c.def.Switch.Warn, x.c.def.Switch.At-e.S)
+}
+
+// Nobody brakes: the train stops by itself before the dead end, and then stands at the signal
+// with everything they had.
+func TestSwitchMissed(t *testing.T) {
+	x := newTrip(t, 2, 2, "")
+	coal, _ := x.r.d.item("coal")
+	put(x.bots[0].p.Self.Slots, coal, 7, 10)
+	top := float32(0)
+	for x.c.s.Miss == 0 {
+		if err := x.g.Advance(); err != nil {
+			t.Fatal(err)
+		}
+		x.r.s.Engine.Fire = max(x.r.s.Engine.Fire, 60)
+		top = max(top, x.r.s.Engine.S)
+		if x.g.Now > 400 {
+			t.Fatal(x.state())
+		}
+	}
+	if top > x.c.def.Switch.At+0.1 {
+		t.Fatalf("the head went to %.1f, the points are at %.0f", top, x.c.def.Switch.At)
+	}
+	tick(t, x.g, 1)
+	if s := x.r.s.Engine.S; s != 760 || x.r.s.Stop != 1 || count(x.bots[0].p.Self.Slots, coal) != 7 || x.c.s.Stage != stageWarned {
+		t.Fatalf("back at %.0f: %s", s, x.state())
+	}
+	x.until(t, "after a miss", 20*60, x.done)
+}
+
+// The latch: hands off for a while and the work is still there; once down, nothing moves it.
+func TestLatch(t *testing.T) {
+	x := newTrip(t, 3, 2, "")
+	x.until(t, "stop", 200, func() bool { return x.r.s.Fired["ev:stopped"] })
+	p := x.bots[1].p
+	l := x.c.lever4
+	x.g.Put(p, 0, l.X, 0, l.Z-1.2)
+	x.g.Do(p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: l.ID})
+	tick(t, x.g, 3)
+	half := x.c.s.Lever
+	if half < 0.3 || half > 0.6 {
+		t.Fatalf("%.2f after 3 s", half)
+	}
+	x.g.Put(p, 0, l.X, 0, l.Z-3)
+	tick(t, x.g, 3)
+	if x.c.s.Lever > half+0.05 || x.c.s.Lever < half {
+		t.Fatalf("%.2f without hands, it was %.2f", x.c.s.Lever, half)
+	}
+	x.g.Put(p, 0, l.X, 0, l.Z-1.2)
+	x.g.Do(p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: l.ID})
+	tick(t, x.g, 5)
+	if x.c.s.Stage != stageLocked || l.State != pointsLocked || x.c.repeater.State != pointsLocked || hero(p).hands.on {
+		t.Fatal(x.state())
+	}
+	tick(t, x.g, 15)
+	if x.c.man != nil || l.State != pointsLocked {
+		t.Fatal("he is still at it")
+	}
+}
+
+// Before the bridge the driver is told what is missing; the paper way is enough for the true one.
+func TestBoothSays(t *testing.T) {
+	x := newTrip(t, 4, 2, "")
+	x.until(t, "booth", 600, x.stage(stageBooth))
+	a, b := x.bots[0].p, x.bots[1].p
+	e := &x.r.s.Engine
+	for _, h := range []*game.Player{a, b} {
+		for i := range h.Self.Slots {
+			if x.r.burns(h.Self.Slots[i].Item) {
+				h.Self.Slots[i] = proto.Slot{}
+			}
+		}
+	}
+	for _, f := range x.r.fix[1] {
+		clear(fixed(f).Slots)
+	}
+	x.g.Put(a, 1, 0.2, 1.05, -1.7)
+	go4 := func(want string) {
+		t.Helper()
+		hero(a).why = ""
+		hero(a).failed = 0
+		x.g.Do(a, &proto.Act{Do: proto.DoThrottle, Has: proto.ActHasN, N: 100})
+		if hero(a).why != want || (want == "") != (x.c.s.Stage == stageLeft) {
+			t.Fatalf("said %q, not %q. %s", hero(a).why, want, x.state())
+		}
+	}
+	e.Fire, e.Pressure, e.Water, e.Hand = 30, 90, 100, false
+	x.g.Put(b, 0, x.g.Pose[2].X+5, 0, x.g.Pose[2].Z)
+	go4("mate")
+	x.g.Put(b, 2, 0, 1.05, 0)
+	go4("fuel_low")
+	coal, _ := x.r.d.item("coal")
+	put(b.Self.Slots, coal, 15, 10)
+	e.Water = 20
+	go4("water")
+	e.Water, e.Pressure = 100, 50
+	go4("pressure")
+	e.Pressure = 70
+	go4("")
+	t.Logf("the way over takes %.0f of fuel with the margin, that is %.0f coal or %.0f wood, and %.0f of water", x.c.fuelNeed, x.c.fuelNeed/32, x.c.fuelNeed/14, x.c.waterNeed)
+}
+
+// chasing brings two to the climb with the empty one behind them.
+func chasing(t *testing.T, seed int64, heroes int, save string) *trip {
+	x := newTrip(t, seed, heroes, save)
+	x.until(t, "the climb", 900, func() bool { return x.c.s.Stage == stageLeft && x.c.s.Seen && x.r.s.Engine.S > 1800 })
+	return x
+}
+
+func (x *trip) brake() {
+	p := x.bots[0].p
+	x.g.Put(p, 1, 0.3, 1.05, -1.7)
+	x.g.Do(p, &proto.Act{Do: proto.DoBrake, Has: proto.ActHasN, N: 100})
+}
+
+// They stop right on the climb: it comes nearer and does not catch at once; they go on and it falls behind.
+func TestStopOnClimb(t *testing.T) {
+	x := chasing(t, 5, 2, "")
+	x.brake()
+	for x.r.s.Engine.V > 0 {
+		tick(t, x.g, 0.05)
+	}
+	at := x.c.s.Gap
+	last := at
+	for range 25 {
+		tick(t, x.g, 1)
+		if x.c.s.Gap >= last || last-x.c.s.Gap > x.c.def.Chase.Speed+0.2 {
+			t.Fatalf("from %.1f to %.1f in a second", last, x.c.s.Gap)
+		}
+		last = x.c.s.Gap
+	}
+	if x.c.s.Stage != stageLeft || x.c.empty == nil || x.c.empty.State != 1 {
+		t.Fatal(x.state())
+	}
+	if len(x.r.mons) != 0 {
+		t.Fatalf("%d without a ticket on the bridge", len(x.r.mons))
+	}
+	low := last
+	x.until(t, "off again", 60, func() bool { low = min(low, x.c.s.Gap); return x.c.s.Gap > last+3 })
+	t.Logf("gap %.0f m when they stopped, %.0f after 25 s, %.0f at the least", at, last, low)
+	x.until(t, "the end", 600, x.done)
+	if x.c.s.Caught != 0 {
+		t.Fatal("caught")
+	}
+}
+
+// Caught twice in a row: each time they wake at the booth with fuel around, and get over at last.
+func TestCaughtTwice(t *testing.T) {
+	for _, heroes := range []int{2, 1} {
+		x := chasing(t, 6, heroes, "")
+		for n := 1; n <= 2; n++ {
+			// all is burnt, whatever was in the bags
+			for _, p := range x.g.Players {
+				for i := range p.Self.Slots {
+					if x.r.burns(p.Self.Slots[i].Item) {
+						p.Self.Slots[i] = proto.Slot{}
+					}
+				}
+			}
+			for _, f := range x.r.fix[1] {
+				clear(fixed(f).Slots)
+			}
+			x.r.s.Engine.Fire, x.r.s.Engine.Pressure = 0, 0
+			x.until(t, "caught", 400, func() bool { return x.c.s.Caught == n })
+			if e := x.r.s.Engine; e.S != 1010 || x.r.s.Stop != 2 || x.c.s.Stage != stageBooth || x.c.empty != nil {
+				t.Fatal(x.state())
+			}
+			for _, l := range x.r.fix[3] {
+				if l.Type == x.r.d.lamp && l.State&buildOn == 0 {
+					t.Fatal("dark at the booth")
+				}
+			}
+			if x.c.lever4.State != pointsLocked {
+				t.Fatal("the points moved")
+			}
+			tick(t, x.g, 0.5)
+			if q, _ := x.r.current(); q == nil || q.ID != "stock" {
+				t.Fatalf("no way on: %s", x.state())
+			}
+			x.until(t, "over again", 900, func() bool { return x.c.s.Stage == stageLeft && x.c.s.Seen })
+		}
+		x.until(t, "the end", 900, x.done)
+	}
+}
+
+// A dry boiler on the climb: weak, but there is always a way on.
+func TestDryBoiler(t *testing.T) {
+	x := chasing(t, 7, 2, "")
+	x.r.s.Engine.Water = 0
+	x.until(t, "the end", 25*60, x.done)
+	t.Logf("caught %d times, %s", x.c.s.Caught, x.state())
+}
+
+// The connection breaks on the bridge while the train stands: nothing comes nearer until both are
+// back, and for a while after.
+func TestLostInChase(t *testing.T) {
+	x := chasing(t, 8, 2, "")
+	x.brake()
+	tick(t, x.g, 14)
+	b := x.bots[1].p
+	x.g.Quit(b)
+	at := x.c.s.Gap
+	tick(t, x.g, 90)
+	if x.c.s.Gap != at || x.c.s.Stage != stageLeft {
+		t.Fatalf("from %.1f to %.1f without one of them", at, x.c.s.Gap)
+	}
+	x.g.Enter("b", 1)
+	if !b.Online || len(x.g.Players) != 2 {
+		t.Fatal("b is not back")
+	}
+	tick(t, x.g, float64(x.c.def.Chase.Grace)-1)
+	if x.c.s.Gap != at {
+		t.Fatalf("no time to look around: %.1f, was %.1f", x.c.s.Gap, at)
+	}
+	tick(t, x.g, 5)
+	if x.c.s.Gap >= at {
+		t.Fatal("it waits for ever")
+	}
+	x.until(t, "the end", 900, x.done)
+}
+
+// Out of the door on the bridge there is only the car again.
+func TestNoWayOut(t *testing.T) {
+	x := chasing(t, 9, 2, "")
+	p := x.bots[1].p
+	s := x.g.Map.Rail.At(x.r.s.Engine.S - 10)
+	x.g.Put(p, 0, s[0], 0, s[2])
+	tick(t, x.g, 0.2)
+	if p.Frame == 0 {
+		t.Fatal("left on the bridge")
+	}
+}
+
+// Two voices: the false one says «ти» and the true one «ви», and nothing but that tells them apart in words.
+func TestTwoVoices(t *testing.T) {
+	x := newTrip(t, 10, 2, "")
+	var f struct {
+		Lines []struct{ ID, Who, Text string }
+	}
+	if err := x.g.Data("voice", &f); err != nil {
+		t.Fatal(err)
+	}
+	text := map[string]string{}
+	for _, l := range f.Lines {
+		text[l.ID] = l.Who + "|" + l.Text
+	}
+	n := 0
+	for _, s := range x.r.talker.scenes {
+		for _, l := range s.Lines {
+			v, ok := text[l.Key]
+			if !ok || !strings.HasPrefix(v, l.Who+"|") {
+				t.Errorf("%s: %s in the scene, %q in voice.json", l.Key, l.Who, v)
+			}
+			if l.Who == "voice" {
+				n++
+			}
+		}
+	}
+	if n < 4 {
+		t.Errorf("only %d false lines", n)
+	}
+	x.until(t, "the end", 20*60, x.done)
+	heard := map[string]bool{}
+	for i, s := range x.r.talker.last {
+		heard[s.key] = true
+		if i > 0 && s.at < x.r.talker.last[i-1].till-0.06 {
+			t.Errorf("%s begins over %s", s.key, x.r.talker.last[i-1].key)
+		}
+	}
+	for _, k := range []string{"warned.1", "stopped.1", "stay.1", "stay.3", "booth.2", "behind.1", "behind.3", "empty.1", "empty.3", "away.1"} {
+		if !heard["scene.ch4."+k] {
+			t.Errorf("nobody heard %s", k)
+		}
+	}
+}
+
+func BenchmarkTickPass(b *testing.B) {
+	x := newTrip(b, 1, 2, "")
+	x.c.s.Wait = false
+	x.r.s.Engine.S = 1800
+	x.c.enter(stageLeft)
+	x.c.s.Seen, x.c.s.Gap = true, 100
+	for b.Loop() {
+		x.r.s.Engine.S, x.c.s.Gap = 1800, 100
+		if err := x.g.Advance(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// The server is started again in the middle of the chase: the same distance, one empty train, no
+// second man with a lantern, and the way goes on.
+func TestSaveInChase(t *testing.T) {
+	for _, stage := range []int{stageWarned, stageLeft} {
+		x := newTrip(t, 11, 2, "")
+		x.until(t, "the place", 900, func() bool {
+			return x.c.s.Stage == stage && (stage == stageLeft && x.c.s.Seen || x.r.s.Engine.V == 0)
+		})
+		tick(t, x.g, 3)
+		raw, err := x.g.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "save.json")
+		if err := os.WriteFile(path, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		y := newTrip(t, 11, 2, path)
+		n := 0
+		y.g.Each(proto.KindMonster, func(e *game.Entity) {
+			if y.r.d.types[e.Type] != "passenger" {
+				n++
+			}
+		})
+		if *y.c.s != *x.c.s || n != 1 {
+			t.Fatalf("%+v came back as %+v, %d of them", *x.c.s, *y.c.s, n)
+		}
+		y.until(t, "the end", 20*60, y.done)
+	}
+}
