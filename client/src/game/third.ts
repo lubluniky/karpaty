@@ -2,7 +2,7 @@
  * Третий: игрок один сидит у чёрного окна, лампа моргнула, и в стекле за его спиной кто-то стоит. Обернулся — никого.
  * Фигуры в вагоне нет ни в одном кадре: её видит только зеркальный снимок, один на всю сцену. Дальше стекло рисует готовую картинку, поэтому кадр стоит столько же, сколько без неё.
  */
-import { Matrix4, PerspectiveCamera, Quaternion, Vector3, Vector4, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { Matrix4, PerspectiveCamera, Quaternion, Vector3, Vector4, type Mesh, type MeshStandardMaterial, type Object3D, type PointLight, type SpotLight } from 'three';
 import type { Engine } from '../engine/types.ts';
 import { Anim } from '../net/proto.gen.ts';
 import type { Glass, Pane } from '../world/glass/index.ts';
@@ -104,7 +104,11 @@ export class Third {
     const { engine, glass, group } = this.q, g = this.who!; this.from.copy(e); this.strength = glass.mirrored;
     g.root.position.copy(this.spot); g.root.rotation.set(0, Math.atan2(e.x - this.spot.x, e.z - this.spot.z), 0); group.add(g.root); g.root.visible = true;
     const { eye } = this, cam = engine.camera as PerspectiveCamera; group.updateWorldMatrix(true, false); eye.copy(cam, false); this.world(eye.matrixWorld).decompose(eye.position, turn, size); eye.quaternion.copy(turn);
-    this.q.alone(() => glass.mirror(engine.renderer, engine.scene, eye, w.id, WIDTH), g.root); g.root.removeFromParent(); this.show(false);
+    this.q.alone(() => {
+      // Фонарь и огни у пути гасим, как в обычном отражении: кроме него, в стекле не должно измениться ничего. Силу вернёт следующий кадр.
+      engine.scene.traverse((o) => { const l = o as PointLight | SpotLight; if ('isSpotLight' in l || ('isPointLight' in l && l.decay > 0)) l.intensity = 0; });
+      glass.mirror(engine.renderer, engine.scene, eye, w.id, WIDTH);
+    }, g.root); g.root.removeFromParent(); this.show(false);
   }
   private show(on: boolean): void { const u = (this.q.glass.root.material as unknown as { uniforms: Record<string, { value: unknown }> }).uniforms; u.uSnapOn!.value = on ? 1 : 0; this.q.glass.mirrored = on ? this.strength + 1 : this.strength; }
   private world(out: Matrix4): Matrix4 { return out.multiplyMatrices(this.q.group.matrixWorld, this.cam); }

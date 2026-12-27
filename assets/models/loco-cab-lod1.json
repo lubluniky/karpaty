@@ -2,18 +2,18 @@
  "id": "loco-cab-lod1",
  "layers": "train",
  "tris": {
-  "static": 4390,
-  "glass.lod": 72,
-  "glow.ember": 139,
+  "static": 4577,
+  "glass.lod": 106,
+  "glow.ember": 140,
   "glow.lamp": 70
  },
  "scale": [
-  3.9922,
-  0.3828,
-  3.5775
+  4.8652,
+  0.4539,
+  3.5264
  ],
  "bytes": {
-  ".glb": 117476,
-  "-lm.ktx2": 248154
+  ".glb": 121476,
+  "-lm.ktx2": 247046
  }
 }

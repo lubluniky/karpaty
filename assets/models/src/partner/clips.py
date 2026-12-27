@@ -1,5 +1,5 @@
 """Клипы напарника: мокап Mesh2Motion (CC0) на нашем скелете и свои позы для скамьи. all(rig, who, only) -> {имя: клип, …, "pace": {…}}.
-Имена как в AnimNames игры. hit — секунда касания, её читает игра (звук, искры, урон)."""
+Имена как в AnimNames игры. hit — секунда касания. Длительности подогнаны под игру: client/src/game/action.ts и data/balance.json."""
 import numpy as np
 from kit.anim import *; from people import moves; from partner import glb, mocap, sit
 EYES = ("lid_l", "lid_r")
@@ -16,25 +16,66 @@ def sockets(r):
         f, h = r.pos[f"fingers_{s}"], r.pos[f"hand_{s}"]; f0 = f - h; f0 = f0 / np.linalg.norm(f0); n0 = np.array([-x * .82, -.35, .10]); n0 = n0 - (n0 @ f0) * f0; n0 /= np.linalg.norm(n0); y = np.cross(f0, n0); y = y if y[2] > 0 else -y; z = -f0; r.bone(f"socket_hand_{s}", f"hand_{s}", h + (f - h) * .92 + n0 * .030); r.rot[f"socket_hand_{s}"] = mat2q(np.stack([np.cross(y, z), y, z], 1))
     return r
 def pack(fr, loop, **ev): return dict(dur=(len(fr) - 1) / 30, fps=30, frames=fr, loop=loop, events=ev)
-# имя: (источник, петля, настройки mocap.take, события)
-SRC = dict(
-    idle=("idle-a", True, dict(out=6), {}), walk=("walk-relaxed", True, dict(out=3), {}), run=("jog", True, dict(out=4, fing="soft"), {}), chop=("mining", True, dict(out=2, fing="fist"), dict(tool=dict())),
-    crouch=("crouch-idle", True, dict(out=5), {}), carry=("walk-carry", True, dict(out=4, fing="soft"), {}), stoke=("shovel-dig", True, dict(out=3, fing="fist"), dict(tool=dict(hi=.55))), pull=("rope-pull", True, dict(out=3, fing="fist"), {}),
-    hit=("hit-chest", False, dict(out=5, fing="soft"), {}), down=("sit-ground-idle", True, dict(out=4), {}), revive=("fixing-kneeling", True, dict(out=4, fing="soft"), {}), talk=("idle-talking", True, dict(out=5), {}))
+def lean(r, p0, down=0., fwd=0., pitch=0., chest=0., yaw=0.):
+    """Наклониться из стойки p0, не сдвинув стоп."""
+    W0 = r.fk(p0); p = p0.copy(); p.move["hips"] = p.move["hips"] + np.array([0, -down, fwd]); p["hips"] = qmul(R(pitch, yaw, 0), p0["hips"]); p.add("spine", chest * .5, yaw * .4).add("chest", chest * .5, yaw * .4).add("neck", -.5 * (pitch + chest) * .6).add("head", -.5 * (pitch + chest) * .5)
+    for s, x in (("l", 1), ("r", -1)): r.ik(p, f"thigh_{s}", f"calf_{s}", f"foot_{s}", W0[f"foot_{s}"][1], (x * .22, 0, 1), end=W0[f"foot_{s}"][0])
+    return p
+def grab(r, p, **h):
+    """Ладони в точки: l=(где, пальцы, ладонь, сгиб). Точки в метрах для роста 1,75."""
+    k = r.k; fg = {}
+    for s, (at, d, n, c) in h.items(): mocap.reach(r, p, s, np.array(at) * k, d, n); fg[s] = c
+    q = mocap.hands(r, Pose(), fg.get("l", "rest"), fg.get("r", "rest"))
+    for s in h:
+        for b in ("fingers", "grip", "thumb"): p[f"{b}_{s}"] = q[f"{b}_{s}"]
+    return p
+def moves_(ks, dur, loop): return [keys(min(i / 30, dur), ks) for i in range(int(round(dur * 30)) + 1)]
+# источник, петля, настройки mocap.take, события
+SRC = dict(run=("jog", True, dict(out=4, fing="soft"), {}), crouch=("crouch-walk", True, dict(out=4, fing="soft"), {}), revive=("fixing-kneeling", True, dict(out=4, fing="soft", a=1., b=5.4), {}), talk=("idle-talking", True, dict(out=5, lift=.02), {}), hit=("hit-chest", False, dict(out=5, fing="soft"), {}))
+WALK = dict(m="walk-relaxed", f="walk-female")
 def all(r, who, only=None):
-    out, pc = {}, {}; bl = 34.
-    if who == "f": SRC["walk"] = ("walk-female", True, dict(out=3), {}); SRC["run"] = ("run-female", True, dict(out=3, fing="soft"), {})
-    for n, (s, loop, kw, ev) in SRC.items():
+    out, pc = {}, {}; k = r.k; need = lambda *n: not only or any(x in only for x in n); say = lambda n, fr, t="": print(f"{n:8s} {(len(fr) - 1) / 30:.2f} с {t}")
+    src_ = dict(SRC); src_.update({n: (n[1:], False, dict(out=3), {}) for n in only or () if n[0] == "@"})      # @имя — посмотреть источник как есть
+    for n, (s, loop, kw, ev) in src_.items():
         if only and n not in only: continue
         fr = mocap.take(r, s, **kw); gap = 0.
-        ev = dict(ev); tl = ev.pop("tool", None)
-        if tl is not None: fr = mocap.tool(r, fr, **tl)
-        if loop: fr, gap = mocap.close(fr)
-        if n == "chop":      # удар — обух ниже всего
-            y = [(lambda W: (W["hand_r"][1] + qrot(W["hand_r"][0], r.pos["socket_hand_r"] - r.pos["hand_r"] + qrot(r.rot["socket_hand_r"], (0, .53, 0))))[1])(r.fk(p)) for p in fr]; ev["hit"] = round(int(np.argmin(y)) / 30, 2)
-        if n in ("walk", "run", "carry"): pc[n] = round(mocap.pace(r, fr), 2)
-        out[n] = pack(fr, loop, **ev); print(f"{n:8s} {s:18s} {len(fr) / 30:.2f} с, стык {gap:.1f}°", f"шаг {pc[n]} м/с" if n in pc else "")
-    if not only or "sit" in only: out["sit"] = glb.clip(3.8, lambda t: nopack(mocap.hands(r, sit.awake(r, t), "rest")))
-    if not only or "sleep" in only: out["sleep"] = glb.clip(4.6, lambda t: nopack(mocap.hands(r, lids(sit.sleep(r, t), 1.), "soft")))
+        if loop: fr, gap = mocap.close(fr, 10 if n == "revive" else 6)
+        if n in ("run", "crouch") or n[0] == "@": pc[n] = round(mocap.pace(r, fr), 2)
+        out[n] = pack(fr, loop, **ev); say(n, fr, f"{s}, стык {gap:.1f}°" + (f", шаг {pc[n]} м/с" if n in pc else ""))
+    # стойка: спокойные кисти, дыхание, голова живёт
+    st, gap = mocap.close(mocap.take(r, "idle-a", out=6, lift=.028)); mocap.ease_hands(r, st, .9); calm = st[0].copy(); idle = (st[:-1] * 3) + [st[0]]; idle = mocap.sway(r, [p.copy() for p in idle])
+    if need("idle"): out["idle"] = pack(idle, True); say("idle", idle, f"стык {gap:.1f}°")
+    if need("walk", "carry"):
+        w, gap = mocap.close(mocap.take(r, WALK[who], out=3, lift=.01)); mocap.ease_hands(r, w, .75, .35)
+        if need("walk"): out["walk"] = pack(w, True); pc["walk"] = round(mocap.pace(r, w), 2); say("walk", w, f"шаг {pc['walk']} м/с, стык {gap:.1f}°")
+        if need("carry"):      # охапка на согнутых руках перед животом: ноги от шага, корпус чуть назад
+            c = []
+            for p in w:
+                p = p.copy(); p.add("spine", -3).add("chest", -4).add("neck", 3).add("head", 3); W = r.fk(p); q, o = W["chest"]; h = {}
+                for s, x in (("l", 1), ("r", -1)): h[s] = ((o + qrot(q, np.array([x * .085, -.235 + .02 * x, .325]) * k)) / k, qrot(q, (-x * .80, .10, .58)), qrot(q, (0, 1, -.25)), "soft")
+                c.append(grab(r, p, **h))
+            out["carry"] = pack(c, True); pc["carry"] = round(mocap.pace(r, c), 2); say("carry", c, f"шаг {pc['carry']} м/с")
+    if need("chop", "attack"):      # в игре удар раз в 0,70 с, касание на 0,29; начало у плеча, чтобы из стойки руки не шли крыльями
+        m = mocap.tool(r, mocap.take(r, "mining", out=2, fing="fist")); m, _ = mocap.close(m); T = (len(m) - 1) / 30
+        if need("chop"): out["chop"] = pack(mocap.warp(m, [(0, 1.08), (.17, T + .33), (.29, T + .60), (.37, T + .69), (.70, T + 1.08)]), True, hit=.29); say("chop", out["chop"]["frames"], f"источник {T:.2f} с")
+        if need("attack"): out["attack"] = pack(mocap.warp(m, [(0, 1.12), (.13, T + .36), (.23, T + .60), (.32, T + .72), (.62, T + 1.05)]), False, hit=.23)
+    if need("stoke"):      # полено в топку: взял к поясу, толкнул вперёд; игра даёт 0,6 с, касание на 0,32
+        H = lambda x, z, y: dict(l=((.095, y + .015, z), (-.25, -.10, 1), (-.75, .65, .1), "soft"), r=((-.095, y, z - .03), (.25, -.10, 1), (.75, .65, .1), "fist"))
+        a, b, c = grab(r, lean(r, calm, .07, -.02, 9, 9), **H(0, .32, .96)), grab(r, lean(r, calm, .12, -.04, 16, 12, -6), **H(0, .28, .84)), grab(r, lean(r, calm, .14, .10, 24, 16, 4), **H(0, .70, .80)); out["stoke"] = pack(moves_([(0, a), (.17, b), (.32, c, "in"), (.38, c), (.60, a)], .60, True), True, hit=.32)
+    if need("pull"):       # рычаг перед грудью: рука уже на ручке, рывок на себя; игра даёт 0,35 с
+        a = grab(r, lean(r, calm, .02, .03, 5, 5, 8), r=((-.13, 1.30, .60), (.10, .35, 1), (.1, -1, .45), "fist")); b = grab(r, lean(r, calm, .04, -.05, -4, -3, -12), r=((-.17, 1.22, .31), (.10, .45, 1), (.1, -1, .55), "fist")); out["pull"] = pack(moves_([(0, a), (.05, a), (.27, b, "io"), (.40, b), (.80, a)], .80, True), True, hit=.27)
+    if need("gather"):     # поднять, открыть, тронуть: рука вперёд-вниз
+        a = grab(r, lean(r, calm, .12, .05, 26, 16, 10), r=((-.10, .74, .52), (.05, -.55, .85), (.15, -.85, -.5), "soft")); b = grab(r, lean(r, calm, .02, 0, 6, 5, 2), r=((-.12, 1.02, .34), (.35, .1, .9), (.5, .8, 0), "soft")); out["gather"] = pack(moves_([(0, calm), (.18, a, "out"), (.26, a), (.48, b), (.80, calm)], .80, False), False, hit=.18)
+    if need("point"):
+        a = grab(r, lean(r, calm, 0, .02, 1, 3, 10), r=((-.20, 1.44, .66), (-.04, .06, 1), (.35, -1, 0), (6, 8, 30))); fr = mocap.sway(r, [a.copy() for _ in range(91)], 1., .25, 1); out["point"] = pack(fr, True)
+    if need("down"):       # подкосились ноги, лёг лицом вниз; дальше держим последний кадр
+        out["down"] = pack(mocap.warp(mocap.take(r, "death-a", out=4, fing="soft"), [(0, 1.30), (.38, 2.25), (.85, 3.05), (1.20, 3.65), (1.70, 4.60)]), False); say("down", out["down"]["frames"])
+    sits = lambda t, k_=1.: nopack(mocap.hands(r, sit.awake(r, t), "rest")); slp = lambda t, e=1.: nopack(mocap.hands(r, lids(sit.sleep(r, t), e), "soft"))
+    if need("sit"): out["sit"] = glb.clip(3.8, sits)
+    if need("sleep"): out["sleep"] = glb.clip(4.6, slp)
+    if need("wake"):       # вздрогнул, голова пошла вверх, глаза открылись не сразу, глянул в окно, потом прямо. Начало — сон, конец — sit
+        look_ = nopack(mocap.hands(r, sit.awake(r, 0.), "rest")); moves.look(r, look_, (.75, .02, 1), neck=.45, up=(.03, 1, 0)); up_ = nopack(mocap.hands(r, sit.awake(r, .95), "rest")); moves.look(r, up_, (.22, -.20, 1), neck=.45, up=(.16, 1, .02)); K_ = [(0, slp(0)), (.35, slp(0)), (.50, blend(slp(0), up_, .16), "out"), (1.05, up_), (1.65, look_), (2.05, look_), (2.75, sits(0))]
+        def wk(t): p = keys(t, K_); e = np.interp(t, [0, .45, .62, .72, .86, 1.0, 1.12, 1.3, 1.42, 1.52, 2.75], [1, 1, .62, .9, .45, .55, .12, .06, .95, 0, 0]); return nopack(lids(p, float(e)))
+        out["wake"] = glb.clip(2.75, wk, loop=False)
     if pc: out["pace"] = pc
     return out

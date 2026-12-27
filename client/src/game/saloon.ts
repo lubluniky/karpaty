@@ -2,7 +2,7 @@
  * Салон вагона: одна яркость на карту света, лампочки и отражения, вещи на столике и тот, кого в окне быть не должно.
  * Поезд и стекло делают другие; здесь они только живут вместе.
  */
-import { AdditiveBlending, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type PointLight, type SpotLight, type MeshStandardMaterial, type Object3D } from 'three';
+import { AdditiveBlending, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type MeshStandardMaterial, type Object3D, type PointLight, type SpotLight } from 'three';
 import type { Engine, Glow, Light, Quality, Room } from '../engine/types.ts';
 import { shared } from '../engine/shared.ts';
 import { Anim } from '../net/proto.gen.ts';
@@ -31,6 +31,7 @@ export class Saloon {
     this.ghostly = new Third({ on: frame === 2, engine, art, group, glass, panes, floor: def.floor, z: [room.min.z, room.max.z], benches: def.fittings.filter((x) => x.id === 'bench').map((x) => [x.at[0], x.at[2]] as const), alone: (f, keep) => this.alone(f, keep) });
     room.sky.set('#9a7450'); room.ground.set('#6a4a30'); room.power = 0.55;
     const clock = def.fittings.find((x) => x.id === 'clock'); if (!clock) return;
+    for (const k of ['saloon-bags', 'saloon-things', 'saloon-print']) this.put(k, [0, 0, 0], 0); // багаж, вещи, таблички: уже в координатах вагона
     this.put('clock', clock.at, Math.PI); this.put('tea', [TABLE.x, TABLE.y, TABLE.z], 0.9); this.steam = steam(); this.steam.position.copy(TABLE).y += 0.19; group.add(this.steam);
   }
   private put(kind: string, at: readonly number[], yaw: number): void { const v = this.art.createProp(kind); v.root.position.set(at[0]!, at[1]!, at[2]!); v.root.rotation.y = yaw; this.group.add(v.root); this.engine.reflects(v.root); this.things.push(v); }
@@ -80,6 +81,8 @@ export class Saloon {
     if (on) g.update(dt, 0);
   }
 
+  /** Кого видеокарта готовит под экраном загрузки: гость за окном и тот, кто отразится в стекле. */
+  cast(): Object3D[] { return [(this.ghost ??= this.guest()).root, ...this.ghostly.cast()]; }
   /** Снять что-то в пустом салоне при полном свете; keep — кого из стоящих в вагоне всё-таки оставить. */
   alone(f: () => void, keep?: Object3D): void {
     const { engine: e, group, glass } = this, off: Object3D[] = [], hide = (o: Object3D): void => { if (o !== group && o !== e.world && o.visible && !(o as { isLight?: boolean }).isLight) { o.visible = false; off.push(o); } };
@@ -90,16 +93,15 @@ export class Saloon {
     const shadow = e.renderer.shadowMap, auto = shadow.autoUpdate, a = this.glow.level, b = this.blink.level; shadow.autoUpdate = false; this.glow.level = this.blink.level = 1; group.updateWorldMatrix(true, false);
     f(); this.glow.level = a; this.blink.level = b; shadow.autoUpdate = auto; for (const o of off) o.visible = true;
   }
-
-  /** Кого видеокарта готовит под экраном загрузки: гость за окном и тот, кто отразится в стекле. */
-  cast(): Object3D[] { return [(this.ghost ??= this.guest()).root, ...this.ghostly.cast()]; }
   /**
    * Отражение салона в окнах и блики на дереве: один раз, под экраном загрузки, когда шейдеры уже собраны. Улицу, соседние вагоны и всех людей прячем: в отражении только пустой салон, и от того, кто где стоит, оно не зависит.
    */
   shoot(): void {
-    const { engine: e, group, glass } = this;
+    if (!this.lit) this.collect();
     this.alone(() => {
-      glass.root.visible = false; const old = this.room.env; this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true;
+      const { engine: e, group, glass } = this, old = this.room.env;
+      glass.root.visible = false; this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true;
+      // Сразу следом: полный свет до материалов доносит именно capture, а при погашенных лампах отражение вышло бы чёрным.
       // Живой свет (фонарь в руке, огни у пути) сейчас здесь, а через минуту нет: в стекле остаются только лампы вагона. Силу вернёт следующий кадр.
       e.scene.traverse((o) => { const l = o as PointLight | SpotLight; if ('isSpotLight' in l || ('isPointLight' in l && l.decay > 0)) l.intensity = 0; });
       glass.shoot(e.renderer, e.scene);
