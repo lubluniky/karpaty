@@ -109,18 +109,18 @@ test('не число серверу не уходит', () => {
 });
 
 /** Поезд идёт v м/с по слову хоста, кадры и пробка — какие скажем. Отдаёт скорость, которую видит игра, на каждом кадре. */
-function train(v: number, o: { frame?: (t: number) => number; jam?: [number, number]; leap?: number; secs?: number; stop?: number }): { t: number; v: number; s: number }[] {
-  const { c, s } = enter(), real = performance.now.bind(performance), t0 = Math.ceil(real()); let now = t0, k = 0, at = 100, was = -1; const out: { t: number; v: number; s: number }[] = [];
+function train(v: number, o: { frame?: (t: number) => number; jam?: [number, number]; leap?: number; secs?: number; stop?: number; /** Кадр раньше писем: после долгого кадра браузер волен и так. */ eager?: boolean }): { t: number; v: number; s: number; host: number }[] {
+  const { c, s } = enter(), real = performance.now.bind(performance), t0 = Math.ceil(real()); let now = t0, k = 0, at = 100, was = -1; const out: { t: number; v: number; s: number; host: number }[] = [];
   performance.now = () => now;
   try {
     while (now - t0 < (o.secs ?? 9) * 1000) {
-      now += o.frame?.(now - t0) ?? 16;
+      now += o.frame?.(now - t0) ?? 16; if (o.eager) c.update(now);
       for (; ;) {
         const sent = k * 50 + 5, there = o.jam && sent >= o.jam[0] && sent < o.jam[1] ? o.jam[1] : sent; if (t0 + there > now) break;
         const go = o.stop !== undefined && sent >= o.stop ? 0 : v; if (k) at += go * 0.05; if (o.leap && was < o.leap && sent >= o.leap) at += 900; was = sent;
         say(s, (w) => { P.writeRail(w, { train: { ...P.newTrain(), s: at, v: go } }); P.writeSnap(w, { ...P.newSnap(), tick: 1000 + k }); }); k++;
       }
-      c.update(now); out.push({ t: now - t0, v: c.state.train.v, s: c.state.train.s });
+      if (!o.eager) c.update(now); out.push({ t: now - t0, v: c.state.train.v, s: c.state.train.s, host: at });
     }
   } finally { performance.now = real; c.close(); }
   return out;
@@ -142,4 +142,13 @@ test('скорость поезда: рывок, пробка и скачок п
 test('скорость поезда: на экране встал — колёса тоже, хост остановил — тоже', () => {
   const jam = train(8, { jam: [3000, 7000] }), still = jam.filter((x) => x.t > 5800 && x.t < 6900); assert.ok(still.every((x) => x.v < 0.5), `в долгой пробке: ${range(still)}`);
   const stop = train(8, { stop: 3000 }).filter((x) => x.t > 4500); assert.ok(stop.every((x) => Math.abs(x.v) < 0.05), `остановка: ${range(stop)}`);
+});
+test('поезд на экране там же, где у хоста, и после долгого кадра, и на 5 кадрах: иначе сход хост отменит', () => {
+  for (const ms of [400, 1000, 2500]) for (const step of [16, 100, 200]) for (const eager of [false, true]) {
+    let froze = false; const q = train(8, { eager, frame: (t) => (t > 3000 && !froze ? ((froze = true), ms) : step) }).filter((x) => x.t > 1000), name = `кадр ${ms} мс, дальше по ${step}, ${eager ? 'письма после' : 'письма до'}`;
+    const ahead = Math.max(...q.map((x) => x.s - x.host)); assert.ok(ahead < 1, `${name}: впереди на ${ahead.toFixed(1)} м`);
+    assert.ok(q.every((x, i) => !i || x.s >= q[i - 1]!.s - 0.01), `${name}: пятится`);
+    const end = q.at(-1)!; assert.ok(Math.abs(end.host - end.s) < 3, // до 0,26 с показа в прошлом и один шаг хоста
+      `${name}: отстал на ${(end.host - end.s).toFixed(1)} м`);
+  }
 });
