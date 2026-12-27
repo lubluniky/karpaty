@@ -6,6 +6,7 @@ import type { World } from '../world/types.ts';
 import type { audio as Full, LoopHandle } from '../audio/index.ts';
 import type { Audio } from './art.ts';
 import type { Beings, Seen } from './beings.ts';
+import { PEACE } from './data.ts';
 import type { Hero } from './hero.ts';
 import { clamp } from './math.ts';
 import { car } from './train.ts';
@@ -90,7 +91,7 @@ export class Sound {
   /** Глава 5: паровоз под окном замолкает вместе со словами над чашкой и дышит снова, когда позвали домой. Считаем по миру, а не по реплике: вернувшийся после обрыва её не услышит. */
   private cup = 0;
   private quiet(dt: number): boolean {
-    const q = this.net.state.quests; let on = false; if (this.chapter === 5) for (let i = 0; i < q.length; i++) if (q[i]!.id === 'ch5.wait' && !q[i]!.done) on = true;
+    const q = this.net.state.quests; let on = false; if (this.chapter === PEACE) for (let i = 0; i < q.length; i++) if (q[i]!.id === 'ch5.wait' && !q[i]!.done) on = true;
     if (on) { on = false; const l = this.beings.list; for (let i = 0; i < l.length; i++) if (l[i]!.name === 'vira' && (l[i]!.e.state & 8) !== 0) on = true; }
     this.cup = on ? this.cup + dt : 0; return this.cup > 4;
   }
@@ -111,7 +112,7 @@ export class Sound {
     a.listener(eye.x, eye.y, eye.z, h.wyaw); a.scene('ride', ride, this.wake > 7.4); a.scene('inside', h.frame > 1 && !h.roof ? 1 : 0); a.scene('cab', h.frame === 1 && !h.roof ? 1 : 0); a.scene('storm', this.rain * (0.78 + 0.22 * Math.sin(t * 0.37) * Math.sin(t * 0.11 + 1))); a.scene('hush', t < this.hush || this.quiet(dt) ? 1 : dream);
     const loco = s.frames[1]; if (loco && a.train) { const q = this.tone, r = s.train; q.v = r.v; q.fire = r.fire / 100; q.pressure = r.pressure / 100; q.throttle = r.throttle / 100; q.brake = r.brake / 100; a.train(loco, loco.yaw, q); }
 
-    let near: Seen | null = null, d2 = 1e9; const l = this.beings.list; for (let i = 0; i < l.length; i++) { const v = l[i]!; if (v.kind === Kind.monster && v.hp !== 0 && (v.e.state & 1) === 0 && v.d2 < d2) { d2 = v.d2; near = v; } }
+    let near: Seen | null = null, d2 = 1e9; const l = this.beings.list; if (this.chapter !== PEACE) for (let i = 0; i < l.length; i++) { const v = l[i]!; if (v.kind === Kind.monster && v.hp !== 0 && (v.e.state & 1) === 0 && v.d2 < d2) { d2 = v.d2; near = v; } }
     if (near && d2 < 90) { a.threat?.(near); this.seen = near; } else if (this.seen) { a.threat?.(null); this.seen = null; }
     const close = clamp(1 - Math.sqrt(d2) / 16, 0, 1), calm = t < this.relief && close < 0.5; this.danger = calm ? 0 : Math.max(close, s.world.danger / 100 * 0.6); a.scene('danger', this.danger); this.afraid = Math.max(this.danger, this.afraid - dt / 90);
     if (s.world.phase !== this.phase) { if (this.phase === Phase.stop && s.world.phase !== Phase.stop) this.ease(); this.phase = s.world.phase; }

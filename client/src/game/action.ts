@@ -8,7 +8,7 @@ import type { ActionHint, Ui } from '../ui/types.ts';
 import type { World } from '../world/types.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
-import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, RECIPES } from './data.ts';
+import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, PEACE, RECIPES } from './data.ts';
 import type { Hero } from './hero.ts';
 import { clamp, turn } from './math.ts';
 import { car, toLocal, toWorld, type Pose } from './train.ts';
@@ -27,8 +27,6 @@ const NEAR2 = 1.88 ** 2;
 /** Косинус 50°: что дальше от взгляда, то за плечом. */
 const LOOK = 0.64;
 const OPEN = (q: { done: boolean }): boolean => !q.done;
-/** Последняя глава мирная: очередь стоит спокойно, бить некого, кнопки удара нет. */
-const PEACE = 5;
 /** Модель сдвинута от своей точки: рука целит не в пол под точкой, а в саму вещь. Вверх и вперёд по yaw, метры. */
 const LEAN: Record<string, readonly [number, number]> = { ticket_wall: [1.3, -0.5], edges5: [0.8, 0.65], place5: [1.56, -0.45], chair5: [0.5, 0] };
 /** Люди главы 5: рядом с ними рука не ждёт драки. */
