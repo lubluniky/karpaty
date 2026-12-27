@@ -45,7 +45,7 @@ export class Game implements System {
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
     this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.beings = new Beings(engine, net, art, this.roll); this.want = new Want(net); this.glint = new Glint(engine); this.reach = new Reach(net, ui, this.beings, this.want); this.hands = new Hands(engine, art);
-    this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.soft = 0.7;
+    this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.hand = true; this.torch.soft = 0.7;
     this.hint = new Lamp(engine); this.hint.color = 0xffd9a0; this.hint.range = 0.75;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffe9cb, angle: 0.4, soft: 0.7, range: 95, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
     this.sound = new Sound(net, audio, this.beings, this.hero, this.roll); this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll, this.sound); this.bot = q.bot ? new Bot(net, this.beings) : null;

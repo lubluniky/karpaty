@@ -117,7 +117,7 @@ export class Lighting {
   }
 
   private aim(l: SpotLight, s: Slot): void {
-    l.color.setHex(s.color); l.intensity = s.power; l.distance = Math.max(0.2, s.range); l.angle = MathUtils.clamp(s.angle, 0.05, 1.4); l.penumbra = s.soft;
+    l.color.setHex(s.color); l.intensity = s.power; l.distance = Math.max(0.2, s.range); l.angle = MathUtils.clamp(s.angle, 0.05, 1.4); l.penumbra = s.soft; l.decay = s.hand ? -SPOT_DECAY : SPOT_DECAY;
     l.position.copy(s.pos); l.target.position.copy(s.pos).add(s.dir); l.updateMatrixWorld(); l.target.updateMatrixWorld();
   }
 
