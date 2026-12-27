@@ -171,6 +171,7 @@ func TestAir(t *testing.T) {
 	if !c.run(t, 40*60, nil) {
 		t.Fatalf("not at the end: %s", c.where())
 	}
+	c.r.ch.Next = 0 // this is about chapter 1: the next one would empty the train under the bots
 	for range game.Rate * 60 {
 		c.tick(t, nil)
 	}
