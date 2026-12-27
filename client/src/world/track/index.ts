@@ -9,7 +9,7 @@ import type { Engine, Light, System } from '../../engine/types.ts';
 import { nearestS, railAt, RAIL_STEP, TILE, type RailPose, type WorldData } from '../data.ts';
 import { ground } from '../ground.ts';
 import { FRAG, FRAG_MAP, FRAG_NORMAL, FRAG_WET, VERT, wetUniforms } from './glsl.ts';
-import { createDevices, SIGNAL, STAND, type Kind, type Lamp, type Thing } from './kit.ts';
+import { createDevices, SHUT, SIGNAL, STAND, type Kind, type Lamp, type Thing } from './kit.ts';
 import { bedY, link, rubble, span } from './shape.ts';
 import { away, SIDING, through, type Knot } from './siding.ts';
 
@@ -18,8 +18,8 @@ export interface Track extends System {
   readonly root: Group; readonly material: MeshStandardMaterial;
   /** своё в прошлом кадре */
   readonly stats: { calls: number; tris: number };
-  /** Стрелка: 0 прямо, 1 в тупик. Остряки и рычаг переходят за секунду. */
-  setSwitch(name: string, way: 0 | 1): void;
+  /** Стрелка: 0 прямо, 1 в тупик, между ними остряки на полпути. Весь ход занимает секунду. Фонарь зелёный, только когда остряк прижат к прямому. */
+  setSwitch(name: string, way: number): void;
   /** Семафор: true — путь открыт, зелёный. */
   setSignal(name: string, open: boolean): void;
 }
@@ -116,7 +116,7 @@ export function createTrack(d: WorldData): Track {
     update(dt: number, e: Engine) {
       for (let i = 0; i < lights.length; i++) {
         const { t, l, lamp } = lights[i]!; if (t.state === t.want) continue; const v = dt / BLADE; t.state = t.state < t.want ? Math.min(t.want, t.state + v) : Math.max(t.want, t.state - v);
-        const go = t.kind === 'semaphore' ? t.state >= 0.5 : t.state < 0.5; l.color = go ? 0x1cff6a : 0xff1c0a; lamp.color[0] = go ? 0.03 : 1; lamp.color[1] = go ? 0.8 : 0.05; lamp.color[2] = go ? 0.3 : 0.015;
+        const go = t.kind === 'semaphore' ? t.state >= 0.5 : t.state < SHUT; l.color = go ? 0x1cff6a : 0xff1c0a; lamp.color[0] = go ? 0.03 : 1; lamp.color[1] = go ? 0.8 : 0.05; lamp.color[2] = go ? 0.3 : 0.015;
       }
       // Всё считаем в осях родителя: движок сдвигает мир, а песочница может его и повернуть.
       const c = e.camera, home = root.parent; if (!home) return;

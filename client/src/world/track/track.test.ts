@@ -5,7 +5,7 @@ import { Group, InstancedMesh, Mesh, PerspectiveCamera, type BufferGeometry, typ
 import type { Engine } from '../../engine/types.ts';
 import { fakeWorld, parseWorld, railAt, railLength, type RailPose, type WorldData, type WorldFile } from '../data.ts';
 import { createTrack } from './index.ts';
-import { away, through } from './siding.ts';
+import { away, lever, through } from './siding.ts';
 
 // Цифры пикетов рисуются на canvas: в node хватает пустышки.
 (globalThis as { document?: unknown }).document ??= { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => undefined, set: () => true }) }) };
@@ -50,7 +50,12 @@ test('стрелка и семафор переходят за секунду и
   void track.init?.({ world: new Group(), light: (l: { color: number }) => lights.push(l), renderer: { capabilities: { getMaxAnisotropy: () => 1 } } } as unknown as Engine);
   const red = () => lights.map((l) => l.color === 0xff1c0a); assert.deepEqual(red(), [true, false, true]); // семафор закрыт, стрелка прямо, упор
   track.setSwitch('switch1', 1); track.setSignal('semaphore1', true); for (let i = 0; i < 60; i++) look(20, 0, 1.7, 0, 0); assert.deepEqual(red(), [false, true, true]);
+  track.setSwitch('switch1', 0.3); for (let i = 0; i < 60; i++) look(20, 0, 1.7, 0, 0); assert.deepEqual(red(), [false, true, true]); // рукоять не довели
   track.setSwitch('switch1', 0); for (let i = 0; i < 60; i++) look(20, 0, 1.7, 0, 0); assert.deepEqual(red(), [false, false, true]);
+});
+
+test('остряки идут за рукоятью: State вещи switch', () => {
+  assert.deepEqual([0, 1, 1 | 40 << 8, 1 | 100 << 8, 2].map(lever), [0, 1, 0.6, 0, 0]);
 });
 
 test('ветвь гладкая, проходит через свои точки и отходит от нуля', () => {

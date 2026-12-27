@@ -13,6 +13,8 @@ export function through(k: readonly Knot[]): (u: number) => number {
     return a[1] * (2 * t3 - 3 * t2 + 1) + h * m[i]! * (t3 - 2 * t2 + t) + b[1] * (3 * t2 - 2 * t3) + h * m[i + 1]! * (t3 - t2);
   };
 }
+/** State вещи switch (data/STATE.md, глава 4) → положение остряков: 1 в тупик, 0 прямо. Рукоять, старший байт, ведёт их обратно на прямой. */
+export const lever = (state: number): number => (state & 255) === 1 ? 1 - Math.min(100, state >> 8) / 100 : 0;
 /** Обычный тупик рядом с главным путём: радиус 55 м, уклон ухода 0,17, дальше параллельно в 3,6 м. */
 export const SIDING = 64, APART = 3.6;
 const SLOPE = 0.17, CURVE = 55;

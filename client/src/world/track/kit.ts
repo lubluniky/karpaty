@@ -109,6 +109,8 @@ export interface Thing { kind: Kind; name: string; x: number; y: number; z: numb
 /** Огонь в тумане: место, цвет, размер ореола. */
 export interface Lamp { x: number; y: number; z: number; color: V3; size: number; /** лицо по ходу: yaw, 9 — во все стороны */ yaw: number }
 
+/** Ниже этого остряк прижат: стрелка на прямом. */
+export const SHUT = 0.02;
 const TURN = /* glsl */`
 attribute float aSkin; attribute vec4 aPart; attribute vec2 aState; flat varying float vSkin; flat varying vec2 vState; varying vec2 vQ; varying vec3 vL;
 void turn(inout vec3 p, bool point) {
@@ -132,7 +134,7 @@ float kRough = .8, kMetal = 0.; vec3 kGlow = vec3(0.), kTilt = vec3(0.);
     float at = floor(vQ.x), n = vState.y, two = step(10., n), three = step(100., n), digit = -1.; float cell = floor(vQ.x + (2. - two - three) * -.5 + 0.);
     float x = vQ.x - (3. - 1. - two - three) * .5; cell = floor(x); if (x >= 0. && cell <= two + three) digit = mod(floor(n / pow(10., two + three - cell) + .001), 10.);
     float ink = digit < -.5 ? 0. : texture2D(tDigits, vec2((digit + fract(x)) / 10., vQ.y)).r; if (ink * smoothstep(.9, .6, big) < .4) discard; diffuseColor.rgb *= vec3(.012); kRough = .5; }
-  else if (vSkin < 7.5) { float r = dot(vQ, vQ), rib = .75 + .25 * sin(sqrt(r) * 22.); vec3 c = mix(vec3(1., .035, .012), vec3(.03, .85, .32), vState.y < -.5 ? step(vState.x, .5) : step(.5, vState.x)); kGlow = c * (exp(-r * 5.) * 16. + 2.6 * rib); diffuseColor.rgb *= .02; kRough = .1; }
+  else if (vSkin < 7.5) { float r = dot(vQ, vQ), rib = .75 + .25 * sin(sqrt(r) * 22.); vec3 c = mix(vec3(1., .035, .012), vec3(.03, .85, .32), vState.y < -.5 ? step(vState.x, ${SHUT}) : step(.5, vState.x)); kGlow = c * (exp(-r * 5.) * 16. + 2.6 * rib); diffuseColor.rgb *= .02; kRough = .1; }
   else { diffuseColor.rgb *= texture(tGround, vec3(vQ * .9 + vState.y * .3, 3.)).rgb * .4 + vec3(.075, .073, .065) * (.5 + big * .7); kRough = .75; }
 }`;
 

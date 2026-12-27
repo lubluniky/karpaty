@@ -29,6 +29,8 @@ export interface World extends System {
   setObject(i: number, state: number, hp: number): void;
   /** Удар: дерево вздрагивает. dx, dz — куда ударили. */
   hit(i: number, dx?: number, dz?: number): void;
+  /** Вещь с сервера, у которой есть часть в пути: рычаг switch ведёт остряки стрелки points. Можно звать каждый кадр. */
+  prop(type: string, state: number): void;
   point(name: string): Point | undefined;
   /** Длина пути, м. */
   readonly length: number;
