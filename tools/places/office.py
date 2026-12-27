@@ -63,8 +63,11 @@ for s in (0, 1): bl.box(f"cellf{s}", (.085, CY1 - CY0 + .16, .07), (AX - .042, (
 DY = FL + .78; GREEN = (.40, .50, .44)
 bl.box("desk.b", (3.9, .68, .52), (12, FL + .36, 7.46), "paint", .01, tint=GREEN); bl.box("desk.t", (4.04, .04, .82), (12, DY - .02, 7.35), "veneer", .008, tint=(.60, .68, .70))
 for x in (10.03, 13.97): bl.box(f"desk.s{x}", (.05, .74, .78), (x, FL + .37, 7.35), "veneer", .006, tint=(.62, .52, .45), grain="y")
-for i in range(5): bl.box(f"desk.d{i}", (.70, .52, .014), (10.46 + i * .77, FL + .37, 7.195), "paint", .004, tint=tuple(V3(*GREEN) * u(.85, 1.2)))
+for i in range(5): bl.box(f"desk.d{i}", (.70, .52, .014), (10.46 + i * .77, FL + .37, 7.195), "paint", .004, tint=tuple(V3(*GREEN) * u(.85, 1.2))); bl.box(f"desk.h{i}", (.13, .022, .022), (10.46 + i * .77, FL + .52, 7.172), "brass", 0, tint=(.75, .66, .48)); bl.box(f"desk.l{i}", (.09, .045, .004), (10.46 + i * .77, FL + .455, 7.186), "enamel", 0, tint=(.95, .90, .76))                # ручка и бирка: иначе это плоский щит
 sl = math.degrees(math.atan2(.20, .34)); bl.box("pan", (3.86, .018, .40), (12, DY + .115, 7.57), "paint", .004, (-sl, 0, 0), tint=(.52, .58, .52)); bl.box("pan.k", (3.86, .22, .02), (12, DY + .11, 7.745), "paint", 0, tint=GREEN)
+for s in (-1, 1):                                                                    # щёки пульта: сбоку он был пустой внутри
+    bm = bmesh.new(); v = [[bm.verts.new((12 + s * x, DY + y, z)) for y, z in ((-.002, 7.392), (.010, 7.392), (.222, 7.752), (-.002, 7.752))] for x in (1.918, 1.936)]
+    [bm.faces.new(q) for q in (v[0], v[1][::-1], *[(v[0][i], v[0][(i + 1) % 4], v[1][(i + 1) % 4], v[1][i]) for i in range(4)])]; bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bl.obj(f"pan.s{s}", bm, "paint", smooth=0, tint=(.46, .53, .47))
 def onpan(x, k, h=0.): c, s = math.cos(math.radians(sl)), math.sin(math.radians(sl)); return (x, DY + .115 + (k - .5) * .40 * s + (.009 + h) * c, 7.57 + (k - .5) * .40 * c - (.009 + h) * s)
 for i in range(18):
     x = 10.3 + i * .2
@@ -76,7 +79,7 @@ for n, x, c, v in (("m", 11.8, (1, .55, .08), (.122, .128, .0375)), ("b", 12.2, 
     g = bl.lathe(f"glow.sigr{n}", [(.056, 0), (.044, 0), (.032, 0), (0, 0)], (x, DY + .322, 7.748), bl.emissive(f"glow.{n}r", c, 1), n=12, rot=(-90, 0, 0)); g.visible_shadow = False
     bl.paint(g, var=0, fn=lambda p, q, v=v, x=x: np.array(v) * (.16 * np.clip(1 - np.hypot(p[:, 0] - x, p[:, 1] - DY - .322) / .056, 0, 1)[:, None] ** 1.3))          # ореол: отсвет в чашке отражателя
 bl.box("sel", (.24, .11, .20), (12.78, DY + .055, 7.24), "bakelite", .014, seg=2, tint=(1.1, 1, .9)); [bl.box(f"crad{s}", (.03, .035, .07), (12.78 + s * .075, DY + .125, 7.24), "bakelite", .004) for s in (-1, 1)]                    # аппарат, рогатка пустая: трубка у неё в руке
-bl.pipe("sel.w", [(12.90, DY + .03, 7.24), (13.05, DY + .008, 7.18), (13.22, DY + .008, 7.05), (13.32, DY + .008, 6.98), (13.36, DY - .10, 6.93)], .005, "bakelite", bend=.03, n=5)
+bl.pipe("sel.w", [(12.90, DY + .03, 7.28), (13.02, DY + .008, 7.27), (13.10, DY + .008, 7.32), (13.12, DY + .010, 7.40)], .005, "bakelite", bend=.03, n=5)                # уходит под скос пульта
 bl.box("bk", (.40, .016, .28), (13.5, DY + .008, 7.13), "leather", .004, (0, 176, 0), tint=(.5, .42, .38)); bl.paint(sign("text.bk", "book", (.38, .26), (13.5, DY + .019, 7.13), (-90, 176, 0)), (.12, .115, .10), var=0); bl.cyl("pencil", (13.28, DY + .006, 7.02), (13.40, DY + .02, 7.10), .004, "siding", n=6, bevel=0, tint=(1.3, .8, .4))
 # тумба слева: на ней стоит чашка
 bl.box("cab", (.72, .73, .74), (9.62, FL + .375, 7.36), "veneer", .008, tint=(.60, .50, .43), grain="y"); bl.box("cab.t", (.78, .035, .80), (9.62, DY - .018, 7.36), "veneer", .008, tint=(1.05, .90, .78)); bl.box("cab.d", (.60, .58, .014), (9.62, FL + .38, 6.985), "veneer", .004, tint=(.68, .57, .48), grain="y"); bl.cyl("cab.k", (9.85, FL + .42, 6.98), (9.85, FL + .42, 6.955), .013, "brass", n=8, bevel=0)
@@ -87,22 +90,21 @@ for a, b, y, r in ((10.05, 13.95, 2.60, 0), (11.0, 12.1, 2.74, 0), (12.7, 13.5, 
 for x, y, a in ((10.93, 2.67, 45), (12.17, 2.67, -45), (12.63, 2.535, -45), (13.57, 2.535, 45)): bl.box(f"schd{x}", (.20, .016, .005), (x, FL + y, q), "bakelite", 0, (0, 0, -a if y > 2.6 else -a), tint=(1, 1, 1))
 for i, x in enumerate((10.05, 10.6, 11.5, 12.4, 13.1, 13.95)): bl.cyl(f"schn{i}", (x, FL + (2.74 if i == 2 else 2.47 if i == 4 else 2.60), q + .006), (x, FL + (2.74 if i == 2 else 2.47 if i == 4 else 2.60), q - .010), .022, "brass", n=6, bevel=0, tint=(.8, .7, .5))
 # ---------- стены комнаты ----------
-bl.box("file", (3.3, 1.74, .44), (12.55, FL + .90, AZ + .225), "veneer", .008, tint=(.52, .43, .37)); bl.box("file.t", (3.38, .04, .50), (12.55, FL + 1.79, AZ + .25), "veneer", .006, tint=(.62, .52, .45))                              # картотека, один ящик выдвинут
+bl.box("file", (3.3, 1.74, .44), (12.55, FL + .90, AZ + .225), "veneer", .008, tint=(.80, .68, .58)); bl.box("file.t", (3.38, .04, .50), (12.55, FL + 1.79, AZ + .25), "veneer", .006, tint=(.62, .52, .45))                              # картотека, один ящик выдвинут
 for i in range(8):
-    for j in range(6): o = .19 if (i, j) == (5, 3) else 0; x, y = 11.115 + i * .41, FL + .17 + j * .278; bl.box(f"dr{i}{j}", (.385, .254, .016 + o), (x, y, AZ + .452 + o / 2), "veneer", 0, tint=tuple(V3(.70, .58, .48) * u(.82, 1.12))); bl.box(f"drp{i}{j}", (.075, .032, .012), (x, y + .03, AZ + .466 + o), "brass", 0, tint=(.7, .6, .45))
+    for j in range(6): o = .19 if (i, j) == (5, 3) else 0; x, y = 11.115 + i * .41, FL + .17 + j * .278; bl.box(f"dr{i}{j}", (.385, .254, .016 + o), (x, y, AZ + .452 + o / 2), "floor", 0, tint=tuple(V3(.95, .74, .56) * u(.78, 1.))); bl.box(f"drp{i}{j}", (.075, .032, .012), (x, y + .03, AZ + .466 + o), "brass", 0, tint=(.7, .6, .45))
 bl.box("board", (.024, 1.16, 2.30), (x1 - .012, FL + 1.50, 1.62), "planks", 0, tint=(.78, .65, .53), grain="z"); [bl.box(f"board{k}", (.036, .05, 2.36) if k < 2 else (.036, 1.2, .05), (x1 - .018, FL + 1.50 + (.58, -.58, 0, 0)[k], 1.62 + (0, 0, 1.15, -1.15)[k]), "planks", 0, tint=(.62, .5, .4)) for k in range(4)]     # доска под фотографии, сами они отдельно
-sign("text.note", "note", (.15, .19), (x0 + .008, FL + 1.50, -1.), (0, 90, 2), .012, 4)
 sign("text.tt", "timetable", (.62, .84), (x0 + .009, FL + 1.62, 2.6), (0, 90, -.8), .008, 3)
 CK = (8.30, FL + 2.22, z1 - .05); bl.cyl("ck.b", (*CK[:2], z1), (*CK[:2], z1 - .07), .235, "iron", n=24, bevel=0, tint=(.5, .5, .5)); sign("text.ck", "clock", (.42, .42), (CK[0], CK[1], z1 - .0725), (0, 180, 0), disc=True)
 for nm, a, l, w in (("m", 33 * 6, .15, .010), ("h", 3.55 * 30, .10, .015)): r = math.radians(a); bl.box(f"ck.{nm}", (w, l, .003), (CK[0] - math.sin(r) * l * .42, CK[1] + math.cos(r) * l * .42, z1 - .078), "bakelite", 0, (0, 0, a), tint=(.4, .4, .4))
-plank("pegs", (.022, .09, 1.7), (x0 + .012, FL + 1.66, -5.6), "planks", t=(.6, .48, .38))
-for i in range(7): bl.pipe(f"peg{i}", [(x0 + .02, FL + 1.67, -6.32 + i * .24), (x0 + .09, FL + 1.655, -6.32 + i * .24), (x0 + .105, FL + 1.70, -6.32 + i * .24)], .006, "iron", n=4, raw=True)
+plank("pegs", (.022, .09, 1.7), (x0 + .012, FL + 1.66, -5.6), "planks", t=(.95, .80, .64))
+for i in range(7): bl.pipe(f"peg{i}", [(x0 + .02, FL + 1.67, -6.32 + i * .24), (x0 + .095, FL + 1.65, -6.32 + i * .24), (x0 + .115, FL + 1.71, -6.32 + i * .24)], .009, "brass", n=4, raw=True, tint=(.9, .8, .58))
 # печка у стены
 SX, SZ = 14.72, 5.15; bl.box("st.f", (1.0, .006, 1.0), (SX, FL + .004, SZ), "rust", 0, tint=(.7, .66, .62)); bl.lathe("st", [(0, .13), (.24, .13), (.262, .16), (.262, .36), (.275, .37), (.275, .40), (.262, .41), (.258, .74), (.285, .76), (.285, .79), (.26, .80), (0, .80)], (SX, FL, SZ), "iron", n=16, tint=(.55, .52, .5))
 for a in (45, 135, 225, 315): r = math.radians(a); bl.cyl(f"st.l{a}", (SX + .22 * math.cos(r), FL, SZ + .22 * math.sin(r)), (SX + .19 * math.cos(r), FL + .15, SZ + .19 * math.sin(r)), .018, "iron", n=6, bevel=0)
 sp = lambda d, w, y: (SX - .7071 * d + .7071 * w, FL + y, SZ - .7071 * d - .7071 * w)                       # печь глядит в комнату: d от оси вперёд, w вдоль дверцы
 bl.box("st.o", (.03, .19, .23), sp(.256, 0, .57), "bakelite", 0, (0, -45, 0), tint=(.12, .11, .10)); bl.box("st.a", (.03, .06, .20), sp(.262, 0, .515), "enamel", 0, (0, -45, 0), tint=(.13, .13, .13))          # холодная: в топке зола
-bl.box("st.d", (.016, .19, .23), sp(.27 + .108, .115 + .039, .57), "iron", .004, (0, 25, 0), tint=(.42, .40, .40)); ash = bl.lathe("st.ash", [(.15, 0), (.10, .014), (.05, .030), (0, .036)], sp(.37, -.02, .008), "enamel", n=16, tint=(.12, .118, .115))
+bl.box("st.d", (.016, .19, .23), sp(.27 + .108, .115 + .039, .57), "iron", .004, (0, 25, 0), tint=(.42, .40, .40)); ash = bl.lathe("st.ash", [(.13, 0), (.095, .022), (.05, .046), (0, .056)], sp(.36, -.02, .008), "enamel", n=16, tint=(.07, .068, .068))
 for v in ash.data.vertices: k = 1 + .75 * noise.noise(Vector((v.co.x * 14, v.co.y * 14, 3))) + .3 * noise.noise(Vector((v.co.x * 40, v.co.y * 40, 7))); v.co.x *= k; v.co.y *= k                    # кучка, а не тарелка
 bl.pipe("st.p", [(SX, FL + .79, SZ - .13), (SX, TOP + .02, SZ - .13)], .058, "rust", n=12, tint=(.5, .46, .44))
 # ---------- лампы ----------
@@ -146,7 +148,7 @@ def letters(t, h, z, y, x, w):
         for s in st:
             s = s[::3] + ([s[-1]] if (len(s) - 1) % 3 else []) if len(s) > 6 else s
             for a, b in zip(s, s[1:]):
-                p, q = V3(z + a[0] * h, y - a[1] * h), V3(z + b[0] * h, y - b[1] * h); d = q - p; L = float(np.hypot(*d)); m = (p + q) / 2; n += 1; bl.box(f"let{n}", (.035, w, L + w * .7), (x, m[1], m[0]), "paint", 0, (-math.degrees(math.atan2(d[1], d[0])), 0, 0), tint=(.92, .90, .80))
+                p, q = V3(z + a[0] * h, y - a[1] * h), V3(z + b[0] * h, y - b[1] * h); d = q - p; L = float(np.hypot(*d)); m = (p + q) / 2; n += 1; bl.box(f"let{n}", (.035, w, L + w * .7), (x, m[1], m[0]), "enamel", 0, (-math.degrees(math.atan2(d[1], d[0])), 0, 0), tint=(1., 1., .92))
         z += (W + .24) * h
     return z
 WORD = "КІНЦЕВА"; LH = .46; WL = signs.width(WORD, LH, .24); LZ = 5 - WL / 2; LX = RX - HW - .10; letters(WORD, LH, LZ, YE + .66, LX, .062)
