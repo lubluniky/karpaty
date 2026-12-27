@@ -1,0 +1,17 @@
+{
+  "whisper": { "chapter": 1, "ai": "whisper", "hp": 26, "r": 0.35, "damage": 7, "reach": 1.3,
+    "speed": { "sneak": 2.1, "walk": 3.6, "lunge": 7.2, "flee": 6.4 },
+    "windup": 0.45, "cooldown": 2.6, "sight": 34, "fear": 1, "drop": { "ember": 0.4 } },
+  "longarm": { "chapter": 2, "ai": "longarm", "hp": 170, "r": 0.6, "damage": 26, "reach": 2.6,
+    "speed": { "sneak": 2.4, "walk": 4.4, "lunge": 6, "flee": 5 },
+    "windup": 0.7, "cooldown": 3.5, "sight": 60, "fear": 0.35, "drop": { "ember": 1 } },
+  "drowner": { "chapter": 3, "ai": "drowner", "hp": 60, "r": 0.5, "damage": 13, "reach": 1.6,
+    "speed": { "sneak": 2, "walk": 3, "lunge": 5.4, "flee": 5.6 },
+    "windup": 0.55, "cooldown": 3, "sight": 40, "fear": 0.2, "drop": { "ember": 0.5, "moss": 0.4 } },
+  "wolf": { "chapter": 4, "ai": "wolf", "hp": 48, "r": 0.45, "damage": 11, "reach": 1.6,
+    "speed": { "sneak": 3, "walk": 5, "lunge": 8.6, "flee": 7.6 },
+    "windup": 0.4, "cooldown": 2.8, "sight": 50, "fear": 0.6, "drop": { "fur": 0.9 } },
+  "suneater": { "chapter": 5, "ai": "suneater", "hp": 1600, "r": 1.8, "damage": 30, "reach": 4.2,
+    "speed": { "sneak": 1.8, "walk": 3.2, "lunge": 7, "flee": 4 },
+    "windup": 1.1, "cooldown": 4, "sight": 200, "fear": 0, "drop": {} }
+}

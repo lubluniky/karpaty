@@ -1,0 +1,14 @@
+{
+  "campfire": { "chapter": 1, "hp": 120, "r": 0.6, "solid": true,  "fuel": 100, "start": 45, "burn": 0.62, "light": [5, 12], "camp": true, "warms": 5 },
+  "wall":     { "chapter": 1, "hp": 140, "r": 1.0, "solid": true,  "repair": { "wood": 1 } },
+  "spikes":   { "chapter": 1, "hp": 60,  "r": 0.9, "solid": false, "damage": 16, "slow": 0.5, "rearm": 2.5, "wear": 6 },
+  "beacon":   { "chapter": 1, "hp": 0,   "r": 2.2, "solid": true,  "fixed": true, "light": [0, 26] },
+  "crate":    { "chapter": 1, "hp": 80,  "r": 0.6, "solid": true,  "slots": 12 },
+
+  "brazier":  { "chapter": 2, "hp": 60,  "r": 0.4, "solid": true,  "fuel": 80, "start": 60, "burn": 0.4, "light": [3, 7] },
+  "snare":    { "chapter": 2, "hp": 30,  "r": 1.0, "solid": false, "damage": 4, "hold": 4, "rearm": 12, "wear": 10 },
+  "bridge":   { "chapter": 3, "hp": 200, "r": 1.6, "solid": false, "span": 6, "onWater": true },
+  "boat":     { "chapter": 3, "hp": 150, "r": 1.4, "solid": false, "seats": 2, "onWater": true, "speed": 5.5 },
+  "tent":     { "chapter": 4, "hp": 120, "r": 1.6, "solid": true,  "warms": 4, "shelter": true },
+  "mirror":   { "chapter": 5, "hp": 0,   "r": 1.0, "solid": true,  "fixed": true, "light": [0, 9] }
+}
