@@ -8,19 +8,23 @@ import "math"
 
 // inspectorDef is in the chapter: data/chapters/ch3.json, inspector.
 type inspectorDef struct {
-	Lead    float32 // seconds before his first step, from when both are in the car and hear us
-	Door    float32 // he stands in the door
-	Check   float32 // and by the row
-	Pause   float32 // from a warning to the blow
-	Speed   float32
-	In, Out float32 // degrees from the middle of the screen to his face: the look begins, ends
-	Gap     float32 // seconds without a move after which nothing is known of a look
-	Quiet   float32 // the same for one who stands: the client reports once a second then
-	Eye     float32 // of one who sits, above the floor
-	Face    float32 // of him, above the floor
-	From    float32 // the door he comes from and the one he leaves by, z in the car
-	To      float32
-	Beside  float32 // how far in front of the bench he stops
+	Lead       float32 // seconds before his first step, from when both are in the car and hear us
+	Door       float32 // he stands in the door
+	Check      float32 // and by the row
+	Mercy      float32 // so much shorter after every blow
+	Least      float32 // but never shorter than this
+	Pause      float32 // from a warning to the blow
+	Patience   float32 // instead of Pause, once, after two blows: let them see what is wrong
+	PauseMouse float32 // the same with a mouse: waits for the client to say what it is played with
+	Speed      float32
+	In, Out    float32 // degrees from the middle of the screen to his face: the look begins, ends
+	Gap        float32 // seconds without a move after which nothing is known of a look
+	Quiet      float32 // the same for one who stands: the client reports once a second then
+	Eye        float32 // of one who sits, above the floor
+	Face       float32 // of him, above the floor
+	From       float32 // the door he comes from and the one he leaves by, z in the car
+	To         float32
+	Beside     float32 // how far in front of the bench he stops
 }
 
 // seen is a hero at one tick, everything in the frame of the car: a turn of the train is not a look.
@@ -124,6 +128,7 @@ type did struct{ what, who, why int }
 type inspector struct {
 	Phase int
 	Tries int // how many times he went away with nothing
+	Blows int // and how many of them with a blow
 
 	z       float32
 	t       float32
@@ -137,7 +142,15 @@ type inspector struct {
 }
 
 func (n *inspector) begin(d *inspectorDef) {
-	*n = inspector{Phase: inWait, Tries: n.Tries, z: d.From}
+	*n = inspector{Phase: inWait, Tries: n.Tries, Blows: n.Blows, z: d.From}
+}
+
+// pause is how long he waits from a warning to the blow.
+func (n *inspector) pause(d *inspectorDef) float32 {
+	if n.Blows == 2 {
+		return max(d.Pause, d.Patience)
+	}
+	return d.Pause
 }
 
 // away: he is not in the car.
@@ -230,7 +243,7 @@ func (n *inspector) check(d *inspectorDef, who []seen, now float64, dt float32) 
 			n.fault = did{}
 			return did{what: didCalm}
 		}
-		if n.t += dt; n.t >= d.Check {
+		if n.t += dt; n.t >= max(d.Check-d.Mercy*float32(n.Blows), min(d.Least, d.Check)) {
 			n.Phase, n.t = inPass, 0
 			return did{what: didPass}
 		}
@@ -245,13 +258,14 @@ func (n *inspector) check(d *inspectorDef, who []seen, now float64, dt float32) 
 		return did{didWarn, f.who, f.why}
 	}
 	if f.why == faultLook {
-		if g.held-n.left < d.Pause-1e-4 {
+		if g.held-n.left < n.pause(d)-1e-4 {
 			return did{}
 		}
-	} else if n.left += dt; n.left < d.Pause-1e-4 {
+	} else if n.left += dt; n.left < n.pause(d)-1e-4 {
 		return did{}
 	}
 	n.leave()
+	n.Blows++
 	return did{didHit, f.who, f.why}
 }
 
