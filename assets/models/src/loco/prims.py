@@ -1,7 +1,7 @@
 """Кузница: плиты с вырезами, гнутые трубы, заклёпки, маховики, тела вращения.
 Координаты везде игровые: x влево, y вверх, z вперёд. В Blender уходит (x, -z, y), glTF возвращает обратно."""
 import math, random
-import bpy, bmesh
+import bpy, bmesh, zlib
 import numpy as np
 from mathutils import Vector, Matrix, Quaternion
 R = random.Random(333)
@@ -18,19 +18,30 @@ class node:
     def __exit__(s, *a):
         global NODE
         NODE = s.o
-def add(name, v, f, m, bevel=0., seg=2, smooth=True, angle=35):
+def add(name, v, f, m, bevel=0., seg=1, smooth=True, angle=35):
     me = bpy.data.meshes.new(name); me.from_pydata([B(p) for p in v], [], f); me.validate(); return obj(name, me, m, bevel, seg, smooth, angle, fix=True)
-def obj(name, me, m, bevel=0., seg=2, smooth=True, angle=35, fix=False):
+def obj(name, me, m, bevel=0., seg=1, smooth=True, angle=35, fix=False):
     if fix:
         b = bmesh.new(); b.from_mesh(me); bmesh.ops.recalc_face_normals(b, faces=b.faces); b.to_mesh(me); b.free()
     o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); me.materials.clear(); me.materials.append(mat(m)); o["m"] = m; o["node"] = NODE or ""
     if bevel: k = o.modifiers.new("b", "BEVEL"); k.width = bevel; k.segments = seg; k.limit_method = "ANGLE"; k.angle_limit = math.radians(38); k.harden_normals = True; k.use_clamp_overlap = True
     if smooth: me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(angle)) if not bevel else None
     OBJ.append(o); return o
-def mat(m): return bpy.data.materials.get(m) or bpy.data.materials.new(m)
+GREEN, CREAM = (.30, .40, .34), (1.0, .93, .76)
+# деталь -> слой библиотеки, оттенок (умножается на скан), множитель шероховатости
+MAP = {"boiler": ("boiler", (1, 1, 1), .85), "boiler:hot": ("boiler", (1.0, .78, .64), 1.2), "boiler:back": ("boiler", (.95, .93, .90), .8), "boiler:lag": ("cloth", (.20, .18, .16), 1.2), "paint": ("paint", GREEN, 1), "paint:red": ("paint", (.62, .055, .035), .75), "paint:radio": ("paint", (.34, .40, .40), .9),
+       "enamel": ("enamel", CREAM, 1), "enamel:rib": ("enamel", (.72, .64, .50), 1), "enamel:dark": ("enamel", (.30, .26, .20), 1), "enamel:kettle": ("paint", (.20, .30, .42), .5), "brass": ("brass", (1, 1, 1), 1), "brass:copper": ("brass", (1.0, .60, .44), 1.05), "brass:dark": ("brass", (.62, .56, .46), 1.2), "brass:band": ("brass", (.8, .75, .65), 1),
+       "iron": ("iron", (.85, .83, .80), 1), "iron:dark": ("iron", (.22, .21, .20), 1.1), "iron:floor": ("iron", (.42, .38, .34), 1.1), "iron:step": ("steel", (.8, .77, .72), 1), "iron:cast": ("boiler", (1.25, 1.2, 1.15), 1.15), "iron:hot": ("rust", (.42, .36, .33), .9), "iron:pipe": ("iron", (.45, .42, .39), 1), "iron:grip": ("steel", (1, .97, .92), .9), "iron:worn": ("steel", (.75, .72, .68), 1.1), "iron:face": ("iron", (.55, .56, .54), 1),
+       "veneer": ("veneer", (1, 1, 1), 1), "planks": ("planks", (.75, .70, .64), 1), "floor": ("floor", (.75, .70, .64), 1), "coal": ("coal", (1, 1, 1), 1), "bark": ("bark", (1, 1, 1), 1), "bark:split": ("log", (1, 1, 1), 1), "leather": ("leather", (1, 1, 1), 1), "cloth": ("cloth", (.8, .7, .6), 1), "cloth:rag": ("cloth", (.62, .20, .14), 1), "cloth:rope": ("cloth", (.8, .66, .46), 1), "rust": ("rust", (.8, .8, .8), 1), "black": ("bakelite", (1, 1, 1), 1)}
+def mat(m):
+    from kit import bl
+    if m in ("glass", "water"): return bl.glass()
+    if m == "bulb" or m.startswith("lampglass"): return bl.emissive("glow.bulb", (1, .60, .26), 30)
+    if m.split(":")[0] == "dial" or m.startswith("fire."): return bpy.data.materials.get(m) or bpy.data.materials.new(m)
+    return bl.mat(*(MAP.get(m) or MAP[m.split(":")[0]]))
 def basis(a):
     a = Vector(a).normalized(); u = a.cross(Vector((0, 1, 0)) if abs(a.y) < .9 else Vector((1, 0, 0))).normalized(); return u, a.cross(u).normalized(), a
-def box(c, s, m, bevel=.004, rot=None, seg=2, name="box", taper=None):
+def box(c, s, m, bevel=.004, rot=None, seg=1, name="box", taper=None):
     x, y, z = (k / 2 for k in s); v = [Vector((i * x, j * y, k * z)) for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]
     if taper: v = [Vector((p.x * (taper if p.y > 0 else 1), p.y, p.z * (taper if p.y > 0 else 1))) for p in v]
     if rot is not None: M = rot if isinstance(rot, Matrix) else euler(*rot); v = [M @ p for p in v]
@@ -40,7 +51,7 @@ def beam(a, b, w, h, m, bevel=.003, up=(0, 1, 0), name="beam"):
     """Брусок от a до b, w поперёк, h вдоль up."""
     a, b = Vector(a), Vector(b); d = (b - a).normalized(); u = Vector(up); s = d.cross(u).normalized(); u = s.cross(d).normalized(); v = [q + s * (i * w / 2) + u * (j * h / 2) for q in (a, b) for i in (-1, 1) for j in (-1, 1)]
     return add(name, v, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], m, bevel)
-def lathe(prof, c, axis, m, seg=20, bevel=0., name="lathe", angle=35, wob=None):
+def lathe(prof, c, axis, m, seg=20, bevel=0., name="lathe", angle=35, wob=None, cap=True):
     """prof: [(радиус, высота)] вдоль axis от точки c."""
     u, w, a = basis(axis); c = Vector(c); v, f, rows = [], [], []
     for r, h in prof:
@@ -53,16 +64,16 @@ def lathe(prof, c, axis, m, seg=20, bevel=0., name="lathe", angle=35, wob=None):
             if len(p) == 1: f.append((p[0], q[j], q[i]))
             elif len(q) == 1: f.append((p[i], p[j], q[0]))
             else: f.append((p[i], p[j], q[j], q[i]))
-    if len(rows[0]) > 1: f.append(tuple(reversed(rows[0])))
+    if len(rows[0]) > 1 and cap: f.append(tuple(reversed(rows[0])))
     if len(rows[-1]) > 1: f.append(tuple(rows[-1]))
     return add(name, v, f, m, bevel, 2, True, angle)
-def cyl(a, b, r, m, seg=16, ch=.0025, r2=None, name="cyl"):
-    a, b = Vector(a), Vector(b); L = (b - a).length; r2 = r if r2 is None else r2; ch = min(ch, r * .5, L * .4); return lathe([(0, 0), (r - ch, 0), (r, ch), (r2, L - ch), (r2 - ch, L), (0, L)] if ch else [(0, 0), (r, 0), (r2, L), (0, L)], a, b - a, m, seg, name=name)
+def cyl(a, b, r, m, seg=12, ch=.0025, r2=None, name="cyl"):
+    a, b = Vector(a), Vector(b); L = (b - a).length; r2 = r if r2 is None else r2; ch = min(ch, r * .5, L * .4); return lathe([(r, 0), (r2, L - ch), (r2 - ch, L)] if ch and r > .012 else [(r, 0), (r2, L)], a, b - a, m, seg, name=name)
 def ball(c, r, m, seg=14, s=(1, 1, 1), name="ball"):
     n = max(5, seg // 2); pr = [(r * math.sin(i / n * math.pi), -r * math.cos(i / n * math.pi)) for i in range(n + 1)]; o = lathe(pr, (0, 0, 0), (0, 1, 0), m, seg, name=name, angle=80)
     for v in o.data.vertices: v.co = Vector((v.co.x * s[0], v.co.y * s[2], v.co.z * s[1])) + B(c)
     return o
-def fillet(P, rad, n=5):
+def fillet(P, rad, n=3):
     P = [Vector(p) for p in P]; out = [P[0]]
     for i in range(1, len(P) - 1):
         a, b, c = P[i - 1], P[i], P[i + 1]; d1, d2 = (a - b), (c - b); L = min(d1.length, d2.length) * .48; d1.normalize(); d2.normalize(); an = d1.angle(d2, math.pi)
@@ -71,7 +82,7 @@ def fillet(P, rad, n=5):
         if ax.length < 1e-9: out.append(b); continue
         out += [ctr + Quaternion(ax, al * k / n) @ p0 for k in range(n + 1)]
     return out + [P[-1]]
-def pipe(P, r, m, rad=.05, seg=10, n=5, name="pipe", caps=True, wrap=0.):
+def pipe(P, r, m, rad=.05, seg=8, n=3, name="pipe", caps=True, wrap=0.):
     """Труба по ломаной с гибами радиуса rad. wrap — бугристость обмотки (асбестовый шнур)."""
     P = fillet(P, rad, n)
     if wrap:
@@ -86,42 +97,47 @@ def pipe(P, r, m, rad=.05, seg=10, n=5, name="pipe", caps=True, wrap=0.):
     return add(name, v, f, m, 0, 2, True, 50)
 def hexa(p, n, r, h, m="steel", name="nut"):
     """Гайка со шпилькой."""
-    lathe([(0, 0), (r, 0), (r, h * .8), (r * .86, h), (r * .5, h), (r * .5, h * 1.35), (0, h * 1.4)], p, n, m, 6, name=name, angle=20)
+    lathe([(r, 0), (r, h * .8), (r * .84, h), (0, h * 1.12)], p, n, m, 6, name=name, angle=20)
 def union(p, axis, r, m="brass", L=.03):
     """Накидная гайка на трубе."""
-    a = Vector(axis).normalized(); lathe([(r * 1.25, -L * .75), (r * 1.35, -L * .5), (r * 1.75, -L * .45), (r * 1.75, L * .45), (r * 1.35, L * .5), (r * 1.25, L * .75)], p, a, m, 6, name="union", angle=20)
+    a = Vector(axis).normalized(); lathe([(r * 1.3, -L * .75), (r * 1.75, -L * .45), (r * 1.75, L * .45), (r * 1.3, L * .75)], p, a, m, 6, name="union", angle=20)
 def flange(p, axis, r, t, m, bolts=6, br=.008, seg=22, bm="steel"):
     a = Vector(axis).normalized(); lathe([(0, 0), (r - .002, 0), (r, .002), (r, t - .003), (r - .003, t), (0, t)], p, a, m, seg, name="flange"); u, w, _ = basis(a)
     for i in range(bolts): q = i / bolts * math.tau + .3; hexa(Vector(p) + a * t + (u * math.cos(q) + w * math.sin(q)) * (r - br * 1.7), a, br, br * 1.1, bm)
 def wheel(c, axis, rad, m="red", rim=.008, spokes=5, hub="steel", wav=0.):
     """Маховичок вентиля."""
-    u, w, a = basis(axis); c = Vector(c); n = 24 if rad > .07 else 18; k = 8; v, f = [], []
+    u, w, a = basis(axis); c = Vector(c); n = 20 if rad > .07 else 14; k = 6; v, f = [], []
     for i in range(n):
         t = i / n * math.tau; d = u * math.cos(t) + w * math.sin(t); q = rad * (1 + wav * math.cos(t * spokes)); v += [c + d * (q + rim * math.cos(j / k * math.tau)) + a * rim * math.sin(j / k * math.tau) for j in range(k)]; f += [(i * k + j, i * k + (j + 1) % k, (i + 1) % n * k + (j + 1) % k, (i + 1) % n * k + j) for j in range(k)]
     add("rim", v, f, m, 0, 2, True, 80)
-    for i in range(spokes): t = i / spokes * math.tau; d = u * math.cos(t) + w * math.sin(t); cyl(c - a * rim * .8 + d * rad * .12, c + d * rad * .97, rim * .62, m, 7, 0)
-    lathe([(0, -.012), (rad * .2, -.012), (rad * .23, -.006), (rad * .23, .006), (rad * .18, .012), (0, .012)], c, a, m, 12, name="hub"); hexa(c + a * .010, a, max(.005, rad * .09), .008, hub)
-def dome(p, n, r, m, seg=8, k=.62):
+    for i in range(spokes): t = i / spokes * math.tau; d = u * math.cos(t) + w * math.sin(t); cyl(c - a * rim * .8 + d * rad * .12, c + d * rad * .97, rim * .62, m, 5, 0)
+    lathe([(rad * .2, -.012), (rad * .23, .006), (rad * .18, .012), (0, .012)], c, a, m, 8, name="hub"); hexa(c + a * .010, a, max(.005, rad * .09), .008, hub)
+def dome(p, n, r, m, seg=5, k=.66):
     """Головка заклёпки."""
-    return lathe([(r, 0), (r * .92, r * k * .45), (r * .55, r * k * .88), (0, r * k)], p, n, m, seg, name="rivet", angle=80)
-def rivets(a, b, n, m, r=.0095, pitch=.085, ends=True):
+    u, w, a = basis(n); p = Vector(p); v = [p + (u * math.cos(t) + w * math.sin(t)) * q + a * h for q, h in ((r, 0), (r * .70, r * k * .74)) for t in (i / seg * math.tau for i in range(seg))] + [p + a * r * k]
+    return add("rivet", v, [(i, (i + 1) % seg, seg + (i + 1) % seg, seg + i) for i in range(seg)] + [(seg + i, seg + (i + 1) % seg, 2 * seg) for i in range(seg)], m, 0, 1, True, 80)
+def rivets(a, b, n, m, r=.0095, pitch=.115, ends=True):
     a, b = Vector(a), Vector(b); L = (b - a).length; k = max(1, round(L / pitch))
     for i in range(k + 1):
         if not ends and i in (0, k): continue
-        dome(a.lerp(b, i / k) + Vector((R.uniform(-1, 1), R.uniform(-1, 1), R.uniform(-1, 1))) * .0012, n, r, m, 7)
+        dome(a.lerp(b, i / k) + Vector((R.uniform(-1, 1), R.uniform(-1, 1), R.uniform(-1, 1))) * .0012, n, r, m, 5)
 def rrect(x0, y0, x1, y1, r, n=6):
     P = []
     for cx, cy, a in ((x1 - r, y1 - r, 0), (x0 + r, y1 - r, 1), (x0 + r, y0 + r, 2), (x1 - r, y0 + r, 3)): P += [(cx + r * math.cos((a + i / n) * math.pi / 2), cy + r * math.sin((a + i / n) * math.pi / 2)) for i in range(n + 1)]
     return P
-def plate(outer, holes, at, t, m, bevel=.0012, name="plate"):
+def plate(outer, holes, at, t, m, bevel=.0012, name="plate", grid=0.):
     """Лист толщиной t с вырезами. outer, holes — точки (u, v); at(u, v, d) -> точка мира, d — по толщине 0..t."""
-    cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "2D"; cu.fill_mode = "BOTH"; cu.extrude = t / 2; cu.bevel_depth = bevel; cu.bevel_resolution = 1; cu.offset = -bevel
+    cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "2D"; cu.fill_mode = "BOTH"; cu.extrude = t / 2; cu.bevel_depth = bevel; cu.bevel_resolution = 0; cu.offset = -bevel
     for P in [outer] + list(holes):
         s = cu.splines.new("POLY"); s.points.add(len(P) - 1); s.use_cyclic_u = True
         for q, p in zip(s.points, P): q.co = (p[0], p[1], 0, 1)
     o = bpy.data.objects.new(name, cu); bpy.context.scene.collection.objects.link(o); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o); bpy.data.curves.remove(cu)
-    for v in me.vertices: v.co = B(at(v.co.x, v.co.y, v.co.z + t / 2))
-    b = bmesh.new(); b.from_mesh(me); bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-5); b.to_mesh(me); b.free(); return obj(name, me, m, 0, 2, True, 30, fix=True)
+    b = bmesh.new(); b.from_mesh(me)
+    if grid:
+        for k in (0, 1):
+            lo, hi = min(p[k] for p in outer), max(p[k] for p in outer); c = lo + grid
+            while c < hi - grid * .3: nn = Vector((1 - k, k, 0)); bmesh.ops.bisect_plane(b, geom=b.verts[:] + b.edges[:] + b.faces[:], plane_co=nn * c, plane_no=nn, dist=1e-5); c += grid
+    for v in b.verts: v.co = B(at(v.co.x, v.co.y, v.co.z + t / 2)) bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-5); b.to_mesh(me); b.free(); return obj(name, me, m, 0, 2, True, 30, fix=True)
 def angle_iron(a, b, d1, d2, m, w=.045, t=.006, riv=True):
     """Уголок от a до b, полки вдоль d1 и d2, заклёпки на обеих."""
     a, b, d1, d2 = map(Vector, (a, b, d1, d2)); beam(a + d1 * w / 2 + d2 * t / 2, b + d1 * w / 2 + d2 * t / 2, w, t, m, .0015, d2, "angle"); beam(a + d2 * w / 2 + d1 * t / 2, b + d2 * w / 2 + d1 * t / 2, w, t, m, .0015, d1, "angle")
