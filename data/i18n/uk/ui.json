@@ -32,6 +32,7 @@
  "ui.goal.down": "вниз",
  "ui.goal.window": "розбите вікно",
  "ui.goal.mirror": "дзеркало",
+ "ui.goal.sconce": "погасле бра",
  "ui.goal.lamp": "караулка",
  "ui.go.m": "До вогнів ще {n} м",
  "ui.go.km": "До вогнів ще {n} км",

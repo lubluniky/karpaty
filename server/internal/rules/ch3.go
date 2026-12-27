@@ -35,8 +35,9 @@ type ch3Def struct {
 	Lamp struct {
 		Item, Point string
 		Y           float32
-		Guests      []string // points where they come from
-		After       float64  // seconds between them: both at once is too much for one who carries it alone
+		Sconce      [2]float32 // where it goes: the dead one by the table, x and z in car 2
+		Guests      []string   // points where they come from
+		After       float64    // seconds between them: both at once is too much for one who carries it alone
 	}
 }
 
@@ -264,7 +265,8 @@ func (c *ch3) lamp() {
 // fix puts the spare lamp in; false: they only wanted the switch.
 func (c *ch3) fix(p *game.Player, e *game.Entity) bool {
 	r := c.r
-	if c.s.Lit || e.Frame != 2 || count(p.Self.Slots, c.item) == 0 || !r.reach(p, e) {
+	if c.s.Lit || e.Frame != 2 || p.Frame != 2 || count(p.Self.Slots, c.item) == 0 ||
+		!r.reach(p, e) && hyp(p.X-c.d.Lamp.Sconce[0], p.Z-c.d.Lamp.Sconce[1]) > r.d.Hero.UseReach {
 		return false
 	}
 	take(p.Self.Slots, c.item, 1)
