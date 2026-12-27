@@ -1,5 +1,5 @@
 // Рубеж M1: двое на настоящем хосте. Две страницы Chromium, у первой клавиши (1194×834), у второй пальцы (912×420).
-//   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--out out/m1] [--port 7790] [--gpu]
+//   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--film: видео и журнал рук, см. handfilm.mjs] [--out out/m1] [--port 7790] [--gpu]
 // Каждый шаг печатает числа. Код 1, если хоть один не прошёл или страница ругнулась в консоль.
 // Взгляд скрипт ставит сам, а идёт, рубит, топит и бьёт настоящими нажатиями.
 import { spawn } from 'node:child_process';
@@ -18,6 +18,7 @@ srv.on('error', (e) => { console.error('хост не запустился:', e.
 const { chromium } = await import('playwright').catch(() => import('playwright-core'));
 const browser = await chromium.launch(has('gpu') ? { channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : { channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
 const bad = [], absent = new Set(), rows = []; let failed = 0;
+const film = has('film') ? await import('./handfilm.mjs') : null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function open(name, hero, width, height, touch) {
@@ -51,6 +52,7 @@ async function open(name, hero, width, height, touch) {
       prop: (n) => { const e = [...s.entities.values()].find((q) => q.typeName === n); return e ? { id: e.id, wx: e.wx, wy: e.wy, wz: e.wz, value: e.value, frame: e.frame } : null; }, chapter: () => s.chapter, notes: () => notes,
     };
   });
+  await film?.attach(p, hero ? 'b' : 'a', out);
   const q = (f, ...a) => p.evaluate(([n, v]) => globalThis.qa[n](...v), [f, a]);
   if (!touch) return { name, p, q, hit: async () => { await p.mouse.down(); await sleep(60); await p.mouse.up(); }, go: (on) => (on ? p.keyboard.down('KeyW') : p.keyboard.up('KeyW')), use: (on) => (on ? p.keyboard.down('KeyE') : p.keyboard.up('KeyE')) };
   // Пальцы: джойстик слева тянем вверх, умную кнопку жмём там, где её нарисовал интерфейс.
@@ -238,7 +240,7 @@ try {
     });
   }
   await step('кадр', async () => { const [x, y] = [await a.q('stats'), await b.q('stats')]; return [null, `${JSON.stringify(x)} | ${JSON.stringify(y)}`]; });
-} catch (e) { failed++; console.error(String(e)); } finally { await browser.close(); srv.kill('SIGTERM'); await new Promise((r) => { srv.once('exit', r); setTimeout(r, 4000); }); if (existsSync(saved)) copyFileSync(saved, join(out, 'save.json')); }
+} catch (e) { failed++; console.error(String(e)); } finally { await film?.finish(browser); await browser.close(); srv.kill('SIGTERM'); await new Promise((r) => { srv.once('exit', r); setTimeout(r, 4000); }); if (existsSync(saved)) copyFileSync(saved, join(out, 'save.json')); }
 for (const e of new Set(bad)) console.error('консоль:', e);
 if (absent.size) console.log(`моделей ещё нет, стоят болванки (${absent.size}): ${[...absent].sort().join(' ')}`);
 console.log(`${rows.filter((r) => r[0] === 'да').length} из ${rows.length} прошло, не прошло ${failed}, ошибок консоли ${new Set(bad).size}`);
