@@ -186,3 +186,19 @@ test('«Зійти» в бою на ходу не встаёт на место �
 test('пустые руки у топки: спрашиваем сервер один раз за подход, ответ остаётся на кнопке', () => {
   const f = fight(null, { frame: 1, prop: 'firebox' }), asked = () => f.acts.filter((d) => d === Do.stoke).length; assert.equal(key(f.run(0.3)), 'msg.need_wood'); f.run(3); assert.equal(asked(), 1); f.reach.refused('fail.fuel_mate'); assert.equal(key(f.run(0.2)), 'fail.fuel_mate'); f.run(9); assert.equal(asked(), 1);
 });
+/** Что говорит кнопка у разбитого окна в d метрах, когда взгляд отведён вбок на turn радиан. Взгляд в пол-окна, как у look(). */
+function pane(d: number, turn: number, bag: string[]): Say {
+  const said = fight(null, { frame: 2 }); said.list.length = 0; const x = Math.sin(turn) * d, z = Math.cos(turn) * d, reach = said.reach as unknown as { boards(): boolean; scan(h: unknown, e: unknown, w: World, p: unknown): void }; reach.boards = () => bag.length > 0;
+  said.list.push({ id: 9, kind: Kind.prop, name: 'window', x, y: 1.6, z, sx: 0, sz: 0, d2: d * d, anim: 0, e: { frame: 2, x, y: 1.6, z, yaw: 0, state: 4, hp: 100, value: 0 } } as unknown as Seen);
+  reach.scan({ frame: 2, x: 0, z: 0, at: { x: 0, z: 0 }, canLeap: false, leap: {} }, { pos: new Vector3(0, 1.6, 0), dir: new Vector3(0, 0, 1) }, { nearestObject: () => -1 } as unknown as World, Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }))); return said.reach.deed === 'build' ? { key: 'build', off: false } : null;
+}
+test('«Забити вікно» горит только там, где сервер поставит щит', () => {
+  const useReach = (JSON.parse(readFileSync(new URL('balance.json', data), 'utf8')) as { hero: { useReach: number } }).hero.useReach, takes = (d: number, turn: number) => d + turn * 0.5 < useReach; let lit = 0, wide = 0; // так считает nearWindow
+  for (let d = 0.6; d <= 3.2; d += 0.05) for (let turn = 0; turn <= 0.6; turn += 0.05) { const on = pane(d, turn, ['plank']) !== null; if (on) { lit++; assert.ok(takes(d, turn), `горит, а сервер откажет: ${d.toFixed(2)} м, ${turn.toFixed(2)} рад`); } if (pane(d, turn, []) && !takes(d, turn)) wide++; }
+  assert.ok(lit > 100, `вблизи кнопка на месте: ${lit}`); assert.ok(wide > 0, 'без досок серая кнопка видна и дальше: она говорит, где их взять'); assert.notEqual(pane(2.3, 0, ['plank']), null); assert.equal(pane(2.55, 0, ['plank']), null);
+});
+test('схема и стоп-кран в ладони друг от друга: берётся то, на что смотрят', (t) => {
+  const c = cabin(2), scheme = c.list.find((v) => v.name === 'scheme')!, cock = c.list.find((v) => v.name === 'look' && Math.hypot(v.x - scheme.x, v.y - scheme.y, v.z - scheme.z) < 0.4)!; assert.ok(cock); let a = 0, b = 0;
+  for (const x of [-0.3, 0, 0.3]) for (let z = -4; z <= 4; z += 0.25) { if (c.see(x, z, cock.x, cock.y, cock.z) === cock) a++; if (c.see(x, z, scheme.x, scheme.y, scheme.z) === scheme) b++; }
+  t.diagnostic(`прямо в вещь: стоп-кран с ${a} мест, схема с ${b}`); assert.ok(a >= 12, `стоп-кран только с ${a} мест`); assert.ok(b >= 12, `схема только с ${b} мест`);
+});
