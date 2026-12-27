@@ -700,5 +700,29 @@
 "by": "satanicupsman",
 "split": "eval",
 "lic": "http://creativecommons.org/publicdomain/zero/1.0/"
+},
+"253658": {
+"t": "WallClock-TickTock.flac",
+"by": "Mindloop",
+"split": "dev",
+"lic": "http://creativecommons.org/publicdomain/zero/1.0/"
+},
+"418011": {
+"t": "Clock 2",
+"by": "derjuli",
+"split": "dev",
+"lic": "http://creativecommons.org/publicdomain/zero/1.0/"
+},
+"412550": {
+"t": "deck of cards.wav",
+"by": "hmilleo",
+"split": "dev",
+"lic": "http://creativecommons.org/publicdomain/zero/1.0/"
+},
+"344646": {
+"t": "Shuffling cards.wav",
+"by": "Chubbers1995",
+"split": "dev",
+"lic": "http://creativecommons.org/publicdomain/zero/1.0/"
 }
 }
