@@ -1,7 +1,7 @@
 """Проба формы лица в Cycles: python preview.py [m f] — голова спереди, в три четверти, сбоку, кожа как есть. Для проверки формы, а не для показа."""
 import sys, glob, numpy as np, bpy
 from kit import bl; from vira import human, src, skin
-who = ["v"]; import os; from vira import things; bl.reset()
+who = ["v"]; import os; from vira import things, updo; bl.reset()
 def add(name, v, faces, uv=None, fuv=None, img=None, alpha=False, rough=.5, sss=0., at=(0, 0, 0), sub=0, color=(.5, .5, .5)):
     me = bpy.data.meshes.new(name); w = np.asarray(v) + at; me.from_pydata(np.stack([w[:, 0], -w[:, 2], w[:, 1]], 1).tolist(), [], faces); me.polygons.foreach_set("use_smooth", [True] * len(faces)); o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); m = bpy.data.materials.new(name); m.use_nodes = True; N, K = m.node_tree.nodes, m.node_tree.links.new; b = N["Principled BSDF"]; b.inputs["Roughness"].default_value = rough; b.inputs["Base Color"].default_value = (*color, 1); b.inputs["Subsurface Weight"].default_value = sss; b.inputs["Subsurface Radius"].default_value = (.008, .003, .0015); b.inputs["Subsurface Scale"].default_value = 1.
     if uv is not None: l = me.uv_layers.new(name="uv"); l.data.foreach_set("uv", np.array([uv[i] for f in fuv for i in f]).ravel())
@@ -19,7 +19,7 @@ for i, w in enumerate(who):
     v, F, T, FT, _ = things.lashes(h); add("lash" + w, v, F, T, FT, tex("mh/eyelashes/eyelashes02"), alpha=True, at=at)
     y = h.eye["l"][0][1] - .03
     for j, (a, d) in enumerate(((0, .95), (35, .95), (90, .95))): pass
-    things.grey(tex(things.HAIR)).save("/tmp/vhair.png"); v, F, T, FT, _ = things.hairdo(h); v, F, uv_, FT = things.finer(v, F, T, FT); T = uv_; add("hair" + w, v, F, T, FT, "/tmp/vhair.png", alpha=True, at=at, rough=.5)
+    Image.fromarray((updo.picture() * 255 + .5).astype(np.uint8)).save("/tmp/vhair.png"); v, F, T, FT, _ = updo.hairdo(h); T = np.c_[T[:, 0], 1 - T[:, 1]]; add("hair" + w, v, F, T, FT, "/tmp/vhair.png", alpha=True, at=at, rough=.55)
     v, F, _ = things.wisps(h); add("wisp" + w, v, F.tolist(), at=at, rough=.5, color=(.10, .07, .05))
     v, F = things.glasses(h); add("specs" + w, v, F, at=at, rough=.3, color=(.035, .018, .012), sub=1)
     h_y = y; ls = []
