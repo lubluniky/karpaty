@@ -13,9 +13,9 @@ export interface ModelInfo { id: string; layers?: string; scale?: number[]; mv?:
 export interface Cut { map: string; color?: number; rough?: number }
 /**
  * Как ходит деталь mv.<имя>; пишется в json модели рядом с glb (extras у bl.export).
- * axis/from/to — поворот в радианах при 0 и 1; slide — сдвиг при 1; wheel — радиус колеса; crank — спарник: радиус кривошипа и фаза; rod — шатун от крейцкопфа, piston — поршень со штоком (r, len, phase).
+ * axis/from/to — поворот в радианах при 0 и 1; slide — сдвиг при 1; wheel — радиус колеса; crank — спарник: радиус кривошипа и фаза; rod — шатун от крейцкопфа, piston — поршень со штоком (r, len, phase); swing — кулиса: качается от эксцентрика на плече arm.
  */
-export interface Move { axis?: 'x' | 'y' | 'z'; from?: number; to?: number; slide?: [number, number, number]; wheel?: number; crank?: [r: number, phase: number]; rod?: [r: number, len: number, phase: number]; piston?: [r: number, len: number, phase: number] }
+export interface Move { axis?: 'x' | 'y' | 'z'; from?: number; to?: number; slide?: [number, number, number]; wheel?: number; crank?: [r: number, phase: number]; rod?: [r: number, len: number, phase: number]; piston?: [r: number, len: number, phase: number]; swing?: [r: number, len: number, phase: number, arm: number] }
 
 let gltf: GLTFLoader | null = null, ktx: KTX2Loader | null = null, base = './assets/', anisotropy = 4;
 const models = new Map<string, Promise<Model | null>>(), sets = new Map<string, Promise<SurfaceSet>>(), maps = new Map<string, Promise<Texture>>();
@@ -50,7 +50,8 @@ export const model = (id: string): Promise<Model | null> => once(models, id, asy
     const surf = surfaceMaterial(await set, { lightMap: map, scale: info.scale }), glows = new Map<string, MeshStandardMaterial>(), cuts = new Map<string, MeshStandardMaterial>();
     for (const [n, c] of Object.entries(info.cut ?? {})) cuts.set(n, new MeshStandardMaterial({ name: n, map: await texture(`models/${c.map}.ktx2`), color: c.color ?? 0xffffff, roughness: c.rough ?? 0.9, alphaTest: 0.45, side: DoubleSide }));
     root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const n = named(m), k = kind(n), cut = cuts.get(n) ?? cuts.get(n.replace(/[._]\d+$/, '')); if (cut) { m.material = cut; m.castShadow = m.receiveShadow = true; return; } m.material = k === 'glass' ? glass : k === 'glow' ? bulb(glows, n) : surf; m.castShadow = k === 'surf'; m.receiveShadow = k !== 'glow'; if (k === 'glass') m.renderOrder = 3; });
-    batch = Batch.of(root, surf);
+    // Вещи клонируются и прячут части по одной (lvl.*, whole/broken): им общий вызов не нужен.
+    if (!id.startsWith('props/')) batch = Batch.of(root, surf);
   } else root.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; });
   return { root, clips: g.animations, info, batch };
 });
