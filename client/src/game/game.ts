@@ -44,7 +44,7 @@ export class Game implements System {
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private sky = -1; private readonly breath: Breath; private hatch = 1; private told = false;
-  private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
+  private readonly want: Want; private readonly glint: Glint; private fell = 0; private rise = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; /** где сходятся взгляд и луч, метры */ private meet = 4; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
@@ -162,7 +162,9 @@ export class Game implements System {
   /** Упал: сел там, где стоял, и видит того, кто свалил или тащит. Повёл взглядом сам — больше не мешаем. */
   private fallen(dt: number): void {
     const s = this.q.net.state, me = s.entities.get(s.me), h = this.hero, it = this.q.input.intents, down = !!me && (me.state & 2) !== 0;
-    if (!down) { this.fell = 0; return; } if (this.fell === 0) this.eyes.shake(0.5); this.fell += dt; if (Math.abs(it.lookX) + Math.abs(it.lookY) > 0.002 && this.fell > 0.6) this.fell = Math.max(this.fell, 9);
+    // Поднялся или проснулся заново: пока лежал, смотрел вверх, на того, кто свалил. Глаза сами опускаются к горизонту.
+    if (!down) { if (this.fell > 0) this.rise = 1.2; this.fell = 0; if (this.rise > 0) { this.rise -= dt; if (Math.abs(it.lookX) + Math.abs(it.lookY) > 0.002) this.rise = 0; else if (h.pitch > 0.1) h.aim(h.yaw, 0, Math.min(1, dt * 5)); } return; }
+    this.rise = 0; if (this.fell === 0) this.eyes.shake(0.5); this.fell += dt; if (Math.abs(it.lookX) + Math.abs(it.lookY) > 0.002 && this.fell > 0.6) this.fell = Math.max(this.fell, 9);
     const v = this.fell < 3 ? this.beings.map.get(this.feedback.striker) : undefined; if (!v) return;
     const x = v.x - h.at.x, z = v.z - h.at.z, d = Math.hypot(x, z); if (d > 0.3 && d < 12) h.aim(h.yaw + turn(h.wyaw, Math.atan2(x, z)), Math.atan2(v.y + 1.4 - this.eyes.pos.y, d), Math.min(1, dt * 2.4));
   }
