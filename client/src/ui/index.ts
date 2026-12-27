@@ -31,7 +31,7 @@ export const createUi: CreateUi = (root, hooks) => {
   }, () => win.open('settings'), (lang) => set({ lang }));
   const gate = createGate(root, net, (p) => start.progress(p), () => { resume.forget(); start.swap(); }), away = createAway(hud.root, net), strike = createStrike(hud.root);
 
-  const papers = createPapers(root, net, { theme: (k) => hooks.onTheme?.(k), line: (w, n, who) => hud.line(w, n, who), radio: () => hooks.onRadio?.(), finished: () => mem.set(DONE, '1'), stay: () => hud.toast('ui.fin.stayed'), exit: () => { resume.forget(); location.reload(); } });
+  const papers = createPapers(root, net, { theme: (k) => hooks.onTheme?.(k), line: (w, n, who) => hud.line(w, n, who), radio: () => hooks.onRadio?.(), finished: () => mem.set(DONE, '1'), stay: () => hud.rest(), exit: () => { resume.forget(); location.reload(); } });
   // Тема в меню: один раз, с первого касания. Кто уже доехал, у того тихо.
   const hum = () => { root.removeEventListener('pointerdown', hum, true); removeEventListener('keydown', hum, true); if (!playing && !mem.get(DONE)) hooks.onTheme?.('open'); }; root.addEventListener('pointerdown', hum, true); addEventListener('keydown', hum, true);
   const under = new Flag(hud.root, 'under'), dawn = new Flag(hud.root, 'dawn'), reads = new Flag(hud.root, 'reads');
