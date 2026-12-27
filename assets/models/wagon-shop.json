@@ -2,7 +2,7 @@
  "id": "wagon-shop",
  "layers": "train",
  "tris": {
-  "static": 16324,
+  "static": 16326,
   "glass.door_back": 2,
   "glass.door_front": 2,
   "glass.windows": 12,
