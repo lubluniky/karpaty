@@ -8,17 +8,17 @@ import type { Hero } from './hero.ts';
 import { clamp, ease } from './math.ts';
 
 /** Сколько длится движение руки, с. Герой уже свободен, а рука дотягивает рычаг до конца. */
-const ONCE: Record<number, number> = { [Anim.chop]: 0.62, [Anim.attack]: 0.62, [Anim.pull]: 0.8, [Anim.stoke]: 1.1, [Anim.gather]: 0.7 };
-/** Делается пустой рукой: вещь на это время убираем. С дровами топку кормят дровами. */
-const BARE = new Set<number>([Anim.pull, Anim.gather, Anim.stoke]);
+const ONCE: Record<number, number> = { [Anim.chop]: 0.62, [Anim.attack]: 0.62, [Anim.pull]: 0.8, [Anim.stoke]: 0.95, [Anim.gather]: 0.65 };
+/** Делается пустой рукой: вещь на это время убираем. В топку летит полено, что бы ни было в руках: дрова берут из сумки. Доску прибивают топором, а без него кулаком. */
+const BARE = new Set<number>([Anim.pull, Anim.gather, Anim.stoke, Anim.build]);
 /** Место вещи в покое, м в осях камеры: iPad x, y, телефон x, y. Подобрано по снимкам tools/qa/hands.mjs: вещь видна, кнопки свободны, середина экрана пустая. */
 const SEAT: Record<string, readonly number[]> = {
   axe: [0, -0.045, -0.03, -0.04], flashlight: [0, 0, -0.08, 0], ticket_left: [-0.04, 0, -0.06, 0], ticket_right: [0.03, 0, 0.04, 0], wood: [-0.03, 0.03, 0, 0.03], bandage: [-0.05, 0.03, -0.08, 0.03],
   saw: [0.03, 0.01, 0.04, 0.01], lantern: [0, 0.06, -0.08, 0.06], tin: [-0.05, 0.02, -0.09, 0.02], flare: [-0.05, -0.03, -0.06, -0.05], crowbar: [-0.06, 0, -0.03, 0],
 }, NONE = [0, 0, 0, 0] as const;
 
-/** Где кисть в клипе pull, когда берётся за рычаг, м. */
-const GRIP = [0.1, 0.07, 0.49] as const, turn = new Quaternion();
+/** Где кулак в клипе pull, пока держит рычаг (0,15–0,50 с), м. */
+const GRIP = [0.035, -0.005, 0.56] as const, turn = new Quaternion();
 /** Билет читают вслух, а лампы обычно за ним: картон чуть просвечивает, иначе лицо чёрное. Материал свой, чтобы не засветить соседей по набору. */
 const paper = (o: Object3D): void => {
   const m = o as Mesh, src = m.material as MeshStandardMaterial | undefined; if (!m.isMesh || !src?.isMeshStandardMaterial || m.userData.paper) return; m.userData.paper = true;
@@ -43,8 +43,8 @@ export class Hands {
     const a = h.anim & 127, seq = a | (h.beat & 0xffff) << 8, calm = a === Anim.idle || a === Anim.walk || a === Anim.run || a === Anim.crouch;
     if (this.until > 0 && (this.until -= dt) <= 0 && this.bare) { this.bare = false; this.view.setItem(this.item); }
     if (seq !== this.anim && !(calm && this.until > 0)) {
-      this.anim = seq; this.until = ONCE[a] ?? 0; const bare = BARE.has(a) && !!this.item && !(a === Anim.stoke && this.item === 'wood');
-      if (bare !== this.bare) { this.bare = bare; this.view.setItem(bare ? null : this.item); } this.view.setState(a === Anim.crouch ? Anim.walk : a, h.speed);
+      this.anim = seq; this.until = ONCE[a] ?? 0; const log = a === Anim.stoke && this.item !== 'wood', bare = log || (BARE.has(a) && !!this.item && !(a === Anim.stoke || (a === Anim.build && this.item === 'axe')));
+      if (bare || this.bare) { this.bare = bare; this.view.setItem(log ? 'wood' : bare ? null : this.item); } if (log) this.down = Math.max(this.down, 0.7); this.view.setState(a === Anim.crouch ? Anim.walk : a, h.speed);
     }
     // Клипы montage сняты для середины экрана. В покое вещь уходит на своё место из SEAT, на дело рука возвращается туда, где её снимали.
     const act = (h.busy || this.until > 0) && h.hop < 0; this.busy += ((act ? 1 : 0) - this.busy) * ease(act ? 22 : 5, dt); const low = 1 - this.busy, seat = SEAT[this.item ?? ''] ?? NONE, k = this.engine.camera.aspect > 1.9 ? 2 : 0;
