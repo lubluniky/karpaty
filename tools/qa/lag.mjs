@@ -17,7 +17,8 @@ const NETS = { чисто: { min: 0, max: 0, rate: 0 }, плохо: { min: 30, m
 /** В странице: когда нажали, когда рука пошла, когда ушла просьба, когда пришёл видимый ответ. */
 function watch() {
   const z = globalThis.karpaty, net = z.net, s = net.state, h = z.game.hero, L = (globalThis.lag = { rows: [], place: [], mate: [], frames: [], twice: 0, sent: { work: 0, attack: 0 }, got: { work: 0, attack: 0 }, fails: {}, ping: [] }), now = () => performance.now();
-  const names = ['attack', 'use', 'pick', 'work', 'craft', 'build', 'demolish', 'equip', 'drop', 'eat', 'revive', 'give', 'talk', 'light', 'throttle', 'brake', 'stoke', 'whistle', 'door'], What = { hit: 1, miss: 2, die: 3, chop: 6, pry: 7, pick: 8, craft: 9, build: 10, door: 12, revive: 16, say: 19, radio: 20, stoke: 28, fail: 40 };
+  const names = ['attack', 'use', 'pick', 'work', 'craft', 'build', 'demolish', 'equip', 'drop', 'eat', 'revive', 'give', 'talk', 'light', 'throttle', 'brake', 'stoke', 'whistle', 'door'], What = { hit: 1, miss: 2, die: 3, chop: 6, pry: 7, pick: 8, craft: 9, build: 10, door: 12, revive: 16, say: 19, radio: 20, stoke: 28, click: 37, fail: 40 };
+  const hits = new Map(); let swing = -1e9; L.swings = 0; // один замах задевает до двух врагов: замахи считаем отдельно от задетых
   let pressed = 0, open = [], hopAt = 0; const press = () => { pressed = now(); };
   addEventListener('keydown', (e) => { if (e.code === 'KeyE') press(); }, true); addEventListener('pointerdown', press, true);
   // Рука: первое движение после нажатия.
@@ -31,8 +32,9 @@ function watch() {
   const close = (f) => { const i = open.findIndex(f); if (i < 0) return false; const o = open.splice(i, 1)[0]; L.rows.push([o.n, now() - o.t]); return true; };
   net.on('object', (i) => { close((o) => o.do === 'work' && o.obj === i); });
   net.on('event', (e) => { const own = e.src === s.me && (e.has & 1); if (e.what === What.fail) { const k = e.key || '?'; L.fails[k] = (L.fails[k] ?? 0) + 1; if (open.length) { const o = open.pop(); L.rows.push([`отказ ${o.n} ${k}`, now() - o.t]); } return; }
-    if (own && (e.what === What.chop || e.what === What.pry)) L.got.work++; if (own && (e.what === What.hit || e.what === What.miss)) { L.got.attack++; close((o) => o.do === 'attack'); }
-    if (own && e.what === What.pick) close((o) => o.do === 'pick' || o.do === 'use'); if (own && e.what === What.stoke) close((o) => o.do === 'stoke'); if (own && e.what === What.craft) close((o) => o.do === 'craft'); if (e.what === What.say || e.what === What.radio) close((o) => o.do === 'talk'); if (e.what === What.revive) close((o) => o.do === 'revive'); if (e.what === What.build) close((o) => o.do === 'use' && o.n.includes('window')); });
+    if (own && (e.what === What.chop || e.what === What.pry)) L.got.work++; if (own && (e.what === What.hit || e.what === What.miss)) { L.got.attack++; close((o) => o.do === 'attack'); const t = now(), k = e.what === What.hit ? e.dst : 0; if (t - (hits.get(k) ?? -1e9) < 300) L.twice++; hits.set(k, t); if (t - swing > 60) L.swings++; swing = t; }
+    if (own && e.what === What.click) close((o) => o.do === 'talk'); // рация щёлкает сразу, слова ждут очереди эфира
+    if (own && e.what === What.pick) close((o) => o.do === 'pick' || o.do === 'use'); if (own && e.what === What.stoke) close((o) => o.do === 'stoke'); if (own && e.what === What.craft) close((o) => o.do === 'craft'); if (e.what === What.revive) close((o) => o.do === 'revive'); if (e.what === What.build) close((o) => o.do === 'use' && o.n.includes('window')); });
   // Откат: сервер переставил стоящего на ногах. Считаем, на сколько.
   net.on('place', (f, x, y, zz) => { const me = s.entities.get(s.me); if (me && me.state & 2) return; L.place.push({ t: Math.round(now()), hop: now() - hopAt < 1500, from: h.frame, to: f, d: f === h.frame ? Math.hypot(x - h.x, zz - h.z) : -1, led: s.led }); });
   let last = 0, mf = -1, mx = 0, mz = 0, ma = 0, led = false; const tick = () => {
@@ -62,7 +64,7 @@ for (const r of all) { console.log(`\n== ${r.name}: ${r.end}, ${r.sec.toFixed(0)
   const rows = {}; for (const l of r.L) for (const [n, ms] of l.rows) (rows[n] ??= []).push(ms); sums[r.name] = rows; const fr = r.L.flatMap((l) => l.frames);
   for (const n of Object.keys(rows).sort()) console.log(`  ${n.padEnd(28)} раз ${String(rows[n].length).padStart(4)}  середина ${mid(rows[n], 0.5).toFixed(0).padStart(5)} мс  95 % ${mid(rows[n], 0.95).toFixed(0).padStart(5)}  худший ${Math.max(...rows[n]).toFixed(0).padStart(5)}`);
   console.log(`  кадр: середина ${mid(fr, 0.5).toFixed(0)} мс, 95 % ${mid(fr, 0.95).toFixed(0)}; пинг по игре ${mid(r.L.flatMap((l) => l.ping), 0.5).toFixed(0)} мс`);
-  for (const [i, l] of r.L.entries()) console.log(`  ${i ? 'палец' : 'клавиши'}: рубка: просьб ${l.sent.work}, ударов по ели ${l.got.work}; бой: просьб ${l.sent.attack}, ударов ${l.got.attack}; откатов ${l.place.length} ${JSON.stringify(l.place.slice(0, 6))}; рывков напарника ${l.mate.length}, самый большой ${Math.max(0, ...l.mate.map((m) => m.d)).toFixed(2)} м; отказы ${JSON.stringify(l.fails)}; падал ${l.bot.downs}, кнопка не нашлась ${l.bot.missed}`);
+  for (const [i, l] of r.L.entries()) console.log(`  ${i ? 'палец' : 'клавиши'}: рубка: просьб ${l.sent.work}, ударов по ели ${l.got.work}; бой: просьб ${l.sent.attack}, замахов ${l.swings}, задето ${l.got.attack}, по одному врагу дважды ${l.twice}; откатов ${l.place.length} ${JSON.stringify(l.place.slice(0, 6))}; рывков напарника ${l.mate.length}, самый большой ${Math.max(0, ...l.mate.map((m) => m.d)).toFixed(2)} м; отказы ${JSON.stringify(l.fails)}; падал ${l.bot.downs}, кнопка не нашлась ${l.bot.missed}`);
   for (const e of r.bad) console.log(`  беда: ${e}`); }
 writeFileSync(`${out}/lag.json`, JSON.stringify(all.map((r) => ({ ...r, L: r.L.map(({ frames, ...l }) => l) }))));
 rmSync(dir, { recursive: true, force: true }); process.exit(all.length === names.length && all.every((r) => r.end === 'станция' && !r.bad.length) ? 0 : 1);
