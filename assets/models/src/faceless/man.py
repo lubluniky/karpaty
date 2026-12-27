@@ -108,6 +108,7 @@ if STEP != "clips":
     lift = np.array([0, -float(M.V[:, 1].min()), 0]); M.V = (M.V + lift).astype(M.V.dtype); at = {k: p + lift * (k != "root") for k, p in at.items()}; tip = {k: p + lift for k, p in tip.items()}; print("подошва", lift[1]); d = pickle.load(open(PK[1], "rb")); d["V"] = M.V; pickle.dump(d, open(PK[1], "wb")); pickle.dump((at, tip), open(PK[0], "wb"))
 else: M.load(); at, tip = pickle.load(open(PK[0], "rb"))
 M.rig = RG.human(extra=RG.COAT, at=at, tip=tip)
+from faceless import near; near.model(M)      # кисть вплотную к глазам: грани из-под пальто отданы пальцам и манжетам
 # ---- порядок рассыпания в альфу цвета ----
 if M.tex["color"].mode != "RGBA":
     n = M.tex["color"].width; tri = np.full((n, n), -1, np.int64); bar = np.zeros((n, n, 3)); _raster(M.UV.astype(float), M.FA, n, 0., tri, bar); m = tri >= 0; q = (M.V[M.FA[tri[m]]] * bar[m][..., None]).sum(1).astype(np.float32); d = noise(q, 15, 31, 4) + .22 * noise(q, 130, 32, 2); d = .02 + .96 * np.argsort(np.argsort(d)) / len(d); from scipy.ndimage import distance_transform_edt as edt; ix = edt(~m, return_distances=False, return_indices=True); a = np.zeros((n, n), np.float32); a[m] = d; a = a[ix[0], ix[1]]; im = M.tex["color"].convert("RGBA"); im.putalpha(Image.fromarray((a * 255 + .5).astype(np.uint8))); M.tex["color"] = im
