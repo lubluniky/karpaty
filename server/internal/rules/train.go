@@ -363,6 +363,10 @@ func (r *Rules) lever(p *game.Player, do uint8, n int) {
 		e.Brake = v
 		if v > 0 {
 			e.Throttle = 0
+		} else if e.Hand && e.V < 0.1 && e.Pressure >= r.d.train.Boiler.DepartAt {
+			// They look for the hand brake and find this one: say where the other is.
+			r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: "fail.handbrake"})
+			r.log("wrong_brake", p)
 		}
 		r.touched(r.d.brake, p)
 	} else {

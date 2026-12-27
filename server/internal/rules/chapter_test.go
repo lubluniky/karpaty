@@ -614,3 +614,30 @@ func TestSteamRunsOut(t *testing.T) {
 		t.Errorf("said %v, %d ticks without steam:\n%s", c.r.s.Air.Said["low_fire"], low, c.tail(20))
 	}
 }
+
+// Two brakes: who opens the one in the cab while the hand brake holds is told where that one is.
+func TestWrongBrake(t *testing.T) {
+	g, r := newGame(t, 7)
+	p := g.Enter("a", 0)
+	tick(t, g, 1)
+	var log []string
+	r.Log = func(what string, _ *game.Player) { log = append(log, what) }
+	press := func() bool {
+		log = nil
+		r.s.Engine.Brake = 100
+		g.Put(p, 1, 0.3, 1.05, -1.9)
+		use(g, p, r.gauges.brake)
+		tick(t, g, 1)
+		return strings.Contains(strings.Join(log, " "), "wrong_brake")
+	}
+	if r.s.Engine.Pressure = 0; press() {
+		t.Error("told without steam: it is not the hand brake that holds them")
+	}
+	if r.s.Engine.Pressure = 60; !press() {
+		t.Error("not told where the hand brake is")
+	}
+	r.s.Engine.Hand, r.s.Engine.Pressure = false, 60
+	if press() {
+		t.Error("told with the hand brake off")
+	}
+}
