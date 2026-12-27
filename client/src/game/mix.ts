@@ -14,9 +14,10 @@ export function mixArt(real: Art, missing: ReadonlySet<string>): Art {
   const has = (id: string): boolean => !missing.has(id), people = ![...missing].some((id) => id.startsWith('partner'));
   stubItems.make = (id) => (has(`props/${id}`) ? real.createProp(id).root : null);
   return {
-    ...real,
+    ...real, real: has,
     createTrain: () => (UNITS.every((u) => u.every(has)) ? real.createTrain() : new MixTrain(real.createTrain(), stubArt.createTrain(), has)),
     createHands: (j) => (has('hands') ? real : stubArt).createHands(j),
+    createHeld: has('hands') ? real.createHeld : undefined,
     createPartner: (j, body) => (people ? real : stubArt).createPartner(j, body),
     createMonster: (k) => { const n = NAMES[k] ?? k; return (has(n) ? real : stubArt).createMonster(n); },
     createProp: (k, v) => (BARE.has(k) ? nothing() : (has(`props/${k}`) ? real : stubArt).createProp(k, v)),

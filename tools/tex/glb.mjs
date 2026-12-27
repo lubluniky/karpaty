@@ -38,7 +38,7 @@ await Promise.all((J.images ?? []).map(async (im, i) => {
   const [, block, side, q] = /^(\d+x\d+)(?:@(\d+))?(?:,(\d+))?$/.exec(ask) ?? []; if (!block) throw new Error(`не понял ${ask}`);
   let p = unpack(old); const big = Math.max(p.w, p.h), top = Number(side ?? big), srgb = r === 'color' || r === 'emissive'; if (from[r]) p = { ...png(resolve(from[r]), Math.round(p.w * top / big), Math.round(p.h * top / big)), alpha: p.alpha };
   let f = { f: toF(p.px, srgb), w: p.w, h: p.h }; while (Math.max(f.w, f.h) > top) f = half(f.f, f.w, f.h); const { w, h } = f, levels = [toB(f.f, srgb)]; while (Math.max(f.w, f.h) > 1) { f = half(f.f, f.w, f.h); levels.push(toB(f.f, srgb)); }
-  const d = join(dir, `${i}.dds`), k = join(dir, `${i}.ktx2`); writeFileSync(d, dds(levels, w, h)); await encode(await encoder(), [d], { codec: 'xuastc', block, effort: 3, ...(q ? { q: Number(q) } : {}) }, srgb, p.alpha, k);
+  const d = join(dir, `${i}.dds`), k = join(dir, `${i}.ktx2`); writeFileSync(d, dds(levels, w, h)); await encode(await encoder(), [d], { codec: 'xuastc', block, effort: 1, ...(q ? { q: Number(q) } : {}) }, srgb, p.alpha, k);
   const b = readFileSync(k); fresh.set(im.bufferView, b); sum[1] += vram(b); console.log(`${im.name ?? i} (${r}): ${say(old)} → ${say(b)}`);
 }));
 rmSync(dir, { recursive: true });

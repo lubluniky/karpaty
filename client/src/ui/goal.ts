@@ -10,7 +10,7 @@ const WANT: Record<string, Want> = {
   'ch1.wake.0': { item: ['ticket_left', 'ticket_right'] },
   'ch1.radio.0': { fit: 'radio' }, 'ch1.radio.1': { fit: 'radio' },
   'ch1.axe.0': { item: 'axe' }, 'ch1.wood.0': { point: 'logs' },
-  'ch1.windows.0': { item: 'nails' }, 'ch1.windows.1': { fit: 'workbench' },
+  'ch1.windows.0': { aboard: true, then: { item: 'nails' } }, 'ch1.windows.1': { aboard: true, then: { fit: 'workbench' } }, 'ch1.windows.2': { aboard: true },
   'ch1.steam.0': { fit: 'firebox' },
   'ch1.depart.0': { fit: 'handbrake' }, 'ch1.depart.1': { aboard: true }, 'ch1.depart.2': { fit: 'throttle' },
   'ch1.tree.0': { item: 'saw', then: { point: 'tree' } }, 'ch1.go_on.0': { aboard: true },
@@ -28,7 +28,7 @@ export function createGoal(net: Net): Goal {
       if (seen) return put(out, seen.wx, seen.wy + 0.12, seen.wz, me); return w.then ? at(w.then, out, me, points) : false;
     }
     if (w.point) { const p = points?.[w.point]; return p ? put(out, p.x, p.y ?? me.wy + 1, p.z, me) : false; }
-    const car = s.frames[2]; return w.aboard && me.frame === 0 && car ? put(out, car.x, car.y + 2, car.z, me) : false;
+    const car = s.frames[2]; if (w.aboard && me.frame === 0) return car ? put(out, car.x, car.y + 2, car.z, me) : false; return w.then ? at(w.then, out, me, points) : false;
   };
   return {
     get step() { return step; }, get far() { return far; },

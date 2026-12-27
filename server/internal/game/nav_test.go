@@ -3,6 +3,8 @@ package game
 import (
 	"os"
 	"testing"
+
+	"karpaty/internal/proto"
 )
 
 // slow is the old way to fill a flow, a question to the map for every neighbour.
@@ -96,5 +98,43 @@ func BenchmarkFlood(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		g.flood(f)
+	}
+}
+
+// A place at the train, in a cell that is closed, and somebody has just asked for the way to the
+// cell next to it: who takes those ways must not stop in the middle of that cell for good.
+func TestTheLastStep(t *testing.T) {
+	g, err := New(os.DirFS("../../.."), &Demo{}, 1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.roll()
+	n := 0
+	x, _, z := g.WorldOf(2, 0, 0, 0)
+	for dz := -9; dz <= 9; dz++ {
+		for dx := -6; dx <= 6; dx++ {
+			ax, az := float32(idx(x)+dx)+0.5, float32(idx(z)+dz)+0.5
+			for _, s := range [2]float32{-1, 1} {
+				if tx := ax + s; g.clear(ax, az, ax, az, nil) && !g.clear(tx, az, tx, az, nil) && !g.Map.near(ax, az) {
+					e := g.Spawn(proto.KindMonster, 1, ax-s*0.1, az)
+					e.R = 0.3
+					g.Tick += Rate
+					g.flowTo(ax, az)
+					near := float32(9)
+					for range 2 * Rate {
+						g.Tick++
+						g.Go(e, tx-s*0.45, az, 2, 1.0/Rate)
+						near = min(near, hyp(tx-s*0.45-e.X, az-e.Z))
+					}
+					g.Remove(e)
+					if n++; near > 0.35 && hyp(e.X-ax, e.Z-az) < 0.1 { // the side of the car itself may hold it off
+						t.Errorf("from %.1f,%.1f to %.2f: stays at %.2f,%.2f", ax, az, tx-s*0.45, e.X, e.Z)
+					}
+				}
+			}
+		}
+	}
+	if n < 10 {
+		t.Errorf("only %d places at the train", n)
 	}
 }
