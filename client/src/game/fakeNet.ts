@@ -29,7 +29,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
     state.entities.set(e.id, e); fire('spawn', e); return e;
   };
   const vanish = (e: NetEntity) => { state.entities.delete(e.id); minds.delete(e.id); fire('vanish', e); };
-  const emit = (what: number, p: Partial<Event> = {}) => { const ev = newEvent(); ev.what = what; Object.assign(ev, p); ev.has = (p.src ? EventHas.src : 0) | (p.dst ? EventHas.dst : 0) | (p.type ? EventHas.type : 0) | (p.at ? EventHas.at : 0) | (p.n ? EventHas.n : 0) | (p.key ? EventHas.key : 0); fire('event', ev); };
+  const emit = (what: number, p: Partial<Event> = {}) => { const ev = newEvent(); ev.what = what; Object.assign(ev, p); ev.has = (p.src ? EventHas.src : 0) | (p.dst ? EventHas.dst : 0) | (p.type ? EventHas.type : 0) | (p.at ? EventHas.at : 0) | (p.n ? EventHas.n : 0) | (p.key ? EventHas.key : 0) | (p.frame ? EventHas.frame : 0) | (p.y ? EventHas.y : 0); fire('event', ev); };
   const play = (e: NetEntity, a: number) => { e.anim = a; e.animSeq++; }, anim = (e: NetEntity, a: number) => { if (e.anim !== a) play(e, a); };
   const after = (t: number, f: () => void) => { later.push({ t, f }); };
   const slot = (n: string) => self.slots.find((s) => s.n > 0 && ITEM[s.item] === n), count = (n: string) => self.slots.reduce((k, s) => k + (ITEM[s.item] === n ? s.n : 0), 0);
