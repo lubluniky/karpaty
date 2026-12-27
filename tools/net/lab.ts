@@ -118,8 +118,11 @@ const cases: Record<string, (r: Rig, say: Say) => Promise<void>> = {
     }
   },
   async душно(r, say) {
-    await r.start(60); air(r, 5, 20, 6000); await r.go(); await sleep(1000); r.begin(); await sleep(12000); const t = r.end();
-    say(`второму 6 КБ/с: ${t}; ping второго ${r.b.state.ping}, первого ${r.a.state.ping} мс, связь ${r.b.state.link}`);
+    // Второму еле хватает. Меньше, чем шлёт сервер, давать нельзя: очередь копится в чужих буферах, и он живёт всё дальше в прошлом.
+    await r.start(60); air(r, 5, 20); await sleep(1500); const was = r.b.traffic.in; await sleep(1500); const need = (r.b.traffic.in - was) / 1.5 / 1024;
+    air(r, 5, 20, need * 1024 * 1.5); await sleep(8000); let pings = 0; for (let i = 0; i < 20; i++) { pings = Math.max(pings, r.b.state.ping); await sleep(100); }
+    say(`надо ${need.toFixed(1)} КБ/с, дали в полтора раза больше: ping второго до ${pings} мс, первого ${r.a.state.ping}, связь ${r.b.state.link}, поправок ${r.fixes}`);
+    if (pings > 500) throw new Error('второй живёт в прошлом');
   },
   async обрыв(r, say) {
     await r.start(); air(r, 5, 20); await r.go(); let n = 0; r.b.on('link', () => { if (r.b.state.link === 'open') n++; });
