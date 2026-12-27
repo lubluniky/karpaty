@@ -135,15 +135,14 @@ Safari 27 на iOS и macOS открывает `http://` с любого адр�
 | Enhanced Security (http без JIT) | нет | есть |
 | `audioSession`, шторка, звонок, клавиатура | нет | есть |
 
-Поэтому у `run.mjs` есть ключ `--mac`: те же сборки открываются ещё и в системном WebKit на Mini, это настоящий Metal. Он ближе всего к айпаду, но это M4 с macOS: ни касаний, ни предела памяти iOS.
+Настоящий Metal тестами не проверяем: браузеры на Mini и Air не запускаем. Вид и скорость смотрит владелец по чек-листам выше.
 
 ```
 node tools/qa/webkit/run.mjs                 # все изменённые страницы, сервер
-node tools/qa/webkit/run.mjs --mac           # и Metal на Mini
 node tools/qa/webkit/run.mjs --only engine   # одна страница
 ```
 
-Снимки ложатся в `~/ensemble-work/karpaty-shots/webkit`, `*.pair.jpg` — WebKit, Хромиум и разница. Код выхода 1, если WebKit или Metal ругается.
+Снимки ложатся в `~/ensemble-work/karpaty-shots/webkit`, `*.pair.jpg` — WebKit, Хромиум и разница. Код выхода 1, если WebKit ругается.
 
 ## Что дорого для видеокарты Apple
 

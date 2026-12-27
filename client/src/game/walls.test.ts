@@ -83,7 +83,7 @@ test('с лавки встают в проход, а не в стену, и на
 test('сход: ставит у подножки, и одна плохая цифра скорости дальше хода поезда не бросит', () => {
   const bad: string[] = [], max = TRAIN.maxSpeed * 0.35;
   for (let f = 1; f <= CARS; f++) for (const q of car(f)!.steps) for (const v of [0, 3, 8, 14, 134, -236, 1e6]) {
-    const h = new Hero(), p = poses[f]!, foot = { x: 0, y: 0, z: 0 }; h.place(f, q.to[0], car(f)!.floor, q.to[1], 0, poses, flat); it.moveY = 0; h.update(1 / 60, it, flat, poses, v, net); it.moveY = 1;
+    const h = new Hero(), p = poses[f]!, foot = { x: 0, y: 0, z: 0 }; h.place(f, q.to[0], car(f)!.floor, q.to[1], Math.sign(q.x) * Math.PI / 2, poses, flat); it.moveY = 0; h.update(1 / 60, it, flat, poses, v, net); it.moveY = 1;
     if (!h.canLeap || h.leap.kind !== 'alight') { bad.push(`${q.id}: сойти не предлагает`); continue; }
     toWorld(p, q.x + Math.sign(q.x) * 0.35, 0, q.z, foot); const d = Math.hypot(h.leap.x - foot.x, h.leap.z - foot.z), want = Math.min(Math.abs(v) * 0.35, max); if (Math.abs(d - want) > 0.05) bad.push(`${car(f)!.id} ${q.id}, ${v} м/с: в ${d.toFixed(1)} м от подножки вместо ${want.toFixed(1)}`);
   }
