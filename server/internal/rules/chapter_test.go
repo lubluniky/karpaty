@@ -1100,3 +1100,172 @@ func TestStepHints(t *testing.T) {
 		t.Errorf("with the boards in hand they are sent to the workbench: %q", h)
 	}
 }
+
+// What Vira says to those who are stuck is for one step: it is not heard once the step is done,
+// nor while they are about it, even if it already waited for the air.
+func TestHelpIsNotLate(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	for c.g.Now < 3 {
+		c.tick(t, nil)
+	}
+	r, a, n := c.r, &c.r.s.Air, 0
+	ask := talk{}
+	for i := range r.ch.Quests {
+		q := &r.ch.Quests[i]
+		for k := range q.Steps {
+			for h, key := range q.Steps[k].Help {
+				if !strings.HasPrefix(key, "vira.") {
+					continue
+				}
+				n++
+				// heard: the help waits for the end of another word, something happens, the air is free.
+				heard := func(asked bool, then func(s *questState)) bool {
+					for j := range r.s.Quests {
+						r.s.Quests[j] = questState{On: j <= i, Done: j < i}
+					}
+					s := &r.s.Quests[i]
+					s.Step, s.Told, s.Idle, s.Near = k, h, helpAt, 0.01
+					clear(a.Said)
+					a.Queue, a.Free, r.worked, r.talker.last = nil, r.g.Now+5, -99, nil
+					if asked {
+						a.Said["answer"], a.Said["asked"] = -99, -99
+						r.vira("answer", nil)
+					} else {
+						r.stuck(q, s)
+					}
+					if len(a.Queue) != 1 || a.Queue[0].Key != key {
+						t.Fatalf("%s: asked %v, in the queue %+v", key, asked, a.Queue)
+					}
+					ask = a.Queue[0]
+					then(s)
+					r.speak(false)
+					a.Free = r.g.Now - 5
+					r.speak(false)
+					return len(r.talker.last) > 0
+				}
+				next := func(s *questState) {
+					if s.Step++; s.Step == len(q.Steps) {
+						s.Step, s.Done = k, true
+					}
+				}
+				for _, asked := range []bool{false, true} {
+					if asked && i <= r.ch.quest(r.ch.Radio) {
+						continue // there is nobody to ask yet
+					}
+					if !heard(asked, func(*questState) {}) {
+						t.Errorf("%s (asked %v) is never heard", key, asked)
+					}
+					if heard(asked, next) {
+						t.Errorf("%s (asked %v) is heard after its step: %+v", key, asked, ask)
+					}
+				}
+				if heard(false, func(*questState) { r.worked = r.g.Now }) {
+					t.Errorf("%s is heard while they are about it", key)
+				}
+			}
+		}
+	}
+	if t.Logf("%d words", n); n < 20 {
+		t.Errorf("only %d words", n)
+	}
+}
+
+// A line that sends them for the axe is left out when there is one; the scene still comes to its end.
+func TestLateLineIsLeftOut(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		c := newPair(t, 4, 2, 0.5, "")
+		for c.g.Now < 3 {
+			c.tick(t, nil)
+		}
+		r, a := c.r, &c.r.s.Air
+		s := r.talker.byID["second"]
+		a.Queue, a.Free, r.talker.last = nil, 0, nil
+		r.s.Fired["done:axe"] = late
+		r.begins(s, nil)
+		for range 40 {
+			r.g.Now++
+			r.speak(false)
+		}
+		said := false
+		for _, l := range r.talker.last {
+			said = said || l.key == "scene.ch1.second.6"
+		}
+		if said == late {
+			t.Errorf("axe in hand %v, sent for it %v", late, said)
+		}
+		if !r.s.Fired["after:second"] {
+			t.Errorf("axe in hand %v: the scene has no end", late)
+		}
+	}
+}
+
+// The goal counts what the needle shows: the dial in the cab ends with 16, not with 100.
+func TestPressureOnTheDial(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	r := c.r
+	i := r.ch.quest("steam")
+	for j := range r.s.Quests {
+		r.s.Quests[j] = questState{On: j <= i, Done: j < i}
+	}
+	s := &r.s.Quests[i]
+	s.Step = 1
+	for _, w := range [][2]int{{0, 0}, {20, 3}, {44, 6}, {45, 7}, {90, 7}} {
+		s.N = w[0]
+		r.showQuests()
+		for _, q := range r.quest {
+			if q.Id == "ch1.steam" && (q.Need != 7 || int(q.N) != w[1]) {
+				t.Errorf("at %d%% the goal says %d of %d", w[0], q.N, q.Need)
+			}
+		}
+		if len(r.quest) == 0 {
+			t.Fatal("no goal")
+		}
+	}
+}
+
+// Whoever pressed the button of the radio hears at once that the other one is waited for, and
+// again as long as it takes; with both hands on it the goal is another one at once.
+func TestRadioWaitsForTheOther(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	i := c.r.ch.quest("radio")
+	q := &c.r.s.Quests[i]
+	idle := func(int, *bot) {}
+	for c.g.Now < 300 && !q.On {
+		c.tick(t, nil)
+	}
+	if !q.On {
+		t.Fatal("no radio")
+	}
+	turns := func() (n int) {
+		for _, l := range c.log {
+			if strings.Contains(l, " turn") {
+				n++
+			}
+		}
+		return
+	}
+	was := turns()
+	c.r.touched(c.r.gauges.radio.Type, c.g.Players[0])
+	for range game.Rate {
+		c.tick(t, idle)
+	}
+	if q.Step != 1 || turns() != was+1 {
+		t.Fatalf("a second after the first one: step %d, told %d times", q.Step, turns()-was)
+	}
+	for range 13 * game.Rate {
+		c.tick(t, idle)
+	}
+	if !q.Done && turns() < was+2 {
+		t.Error("they are told once and never again")
+	}
+	c.r.touched(c.r.gauges.radio.Type, c.g.Players[1])
+	for range game.Rate / 2 {
+		c.tick(t, idle)
+	}
+	if !q.Done {
+		t.Error("both pressed and the goal is the same")
+	}
+	if _, s := c.r.current(); s == q {
+		t.Error("no next goal")
+	}
+}
