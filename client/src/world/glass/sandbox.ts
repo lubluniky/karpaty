@@ -7,6 +7,7 @@ import {
   ACESFilmicToneMapping, BoxGeometry, BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture, FogExp2, Group, HemisphereLight, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial,
   PerspectiveCamera, PlaneGeometry, PointLight, Raycaster, RepeatWrapping, SRGBColorSpace, Scene, SphereGeometry, SpotLight, Vector2, Vector3, WebGLRenderer, type Material,
 } from 'three';
+import { Vector4, ShaderMaterial, BackSide, HalfFloatType, WebGLRenderTarget } from 'three';
 import { fogUniforms } from '../../engine/index.ts';
 import { shared } from '../../engine/shared.ts';
 import { createGlass, type Pane } from './index.ts';
@@ -27,7 +28,7 @@ function grain(a: string, b: string, rx: number, ry: number, sx: number, sy: num
   const t = new DataTexture(d, n, n); t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping; t.repeat.set(rx, ry); t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 const std = (p: ConstructorParameters<typeof MeshStandardMaterial>[0]) => new MeshStandardMaterial(p);
-const wood = std({ map: grain('#4a2c1a', '#b07c4e', 1, 1, 90, 5), roughness: 0.42 }), woodH = std({ map: grain('#4a2c1a', '#b07c4e', 1, 1, 5, 90), roughness: 0.42 }), roof = std({ map: grain('#8a7a58', '#b7a988', 1, 2, 8, 8), roughness: 0.7 }), floor = std({ map: grain('#1f140c', '#5a4632', 3, 1, 90, 6), roughness: 0.85 }), leather = std({ map: grain('#4a2a20', '#8a4a38', 1, 1, 40, 40), roughness: 0.5 }), brass = std({ color: '#b98b45', metalness: 0.9, roughness: 0.35 }), iron = std({ color: '#2a2b2c', metalness: 0.6, roughness: 0.6 });
+const wood = std({ map: grain('#4a2c1a', '#b07c4e', 1, 1, 90, 5), roughness: 0.42 }), woodH = std({ map: grain('#4a2c1a', '#b07c4e', 1, 1, 5, 90), roughness: 0.42 }), roof = std({ map: grain('#8a7a58', '#b7a988', 1, 2, 8, 8), roughness: 0.7 }), floor = std({ map: grain('#1f140c', '#5a4632', 3, 1, 90, 6), roughness: 0.85 }), leather = std({ map: grain('#4a2a20', '#8a4a38', 1, 1, 40, 40), roughness: 0.5 }), brass = std({ color: '#b98b45', metalness: 0.9, roughness: 0.35 }), iron = std({ color: '#4a4b4c', metalness: 0.6, roughness: 0.6 });
 const car = new Group(); car.position.set(0, 0, 0); scene.add(car);
 const put = (g: BufferGeometry, m: Material, x: number, y: number, z: number, to: Group = car) => { const o = new Mesh(g, m); o.position.set(x, y, z); to.add(o); return o; };
 const box = (w: number, h: number, d: number, m: Material, x: number, y: number, z: number, to?: Group) => put(new BoxGeometry(w, h, d), m, x, y, z, to);
@@ -39,7 +40,7 @@ if (cab) {
   for (const s of [-1, 0, 1]) box(s ? 0.18 : 0.5, 0.9, 0.06, iron, s * 1.06, 2.47, -0.97); for (const s of [-1, 1]) { box(0.05, 1.1, 2.4, iron, s * 1.12, 1.6, -2.15); box(0.05, 2.3, 1.1, iron, s * 1.12, 2.15, -2.85); }
   for (const s of [-1, 1]) { panes.push({ id: s < 0 ? 'f_r' : 'f_l', x: s * 0.61, y: 2.475, z: -0.98, w: 0.72, h: 0.85, out: [0, 0, 1] }); }
   for (const x of [-0.3, 0, 0.28]) { put(new CylinderGeometry(0.075, 0.075, 0.04, 28).rotateX(Math.PI / 2), brass, x, 1.95, -1.03); put(new CylinderGeometry(0.063, 0.063, 0.042, 28).rotateX(Math.PI / 2), std({ color: '#d8ceb0', roughness: 0.6 }), x, 1.95, -1.035); }
-  const boiler = put(new CylinderGeometry(0.52, 0.52, 4.6, 32).rotateX(Math.PI / 2), std({ color: '#15171a', metalness: 0.5, roughness: 0.42 }), 0, 1.75, 1.4); boiler.name = 'boiler'; put(new CylinderGeometry(0.16, 0.12, 0.8, 20), iron, 0, 2.55, 3.1);
+  const boiler = put(new CylinderGeometry(0.52, 0.52, 4.6, 32).rotateX(Math.PI / 2), std({ color: '#15171a', metalness: 0.5, roughness: 0.42 }), 0, 1.75, 1.4); boiler.name = 'boiler';
 } else {
   box(2.4, 0.08, 8.7, floor, 0, 1.01, 0); box(2.4, 0.06, 8.7, roof, 0, 3.43, 0); for (const z of [-4.33, 4.33]) box(2.4, 2.4, 0.06, wood, 0, 2.2, z);
   for (const s of [-1, 1]) {
@@ -53,7 +54,7 @@ if (cab) {
   const mate = new Group(), coat = std({ map: grain('#7a5412', '#b98a2c', 1, 1, 60, 60), roughness: 0.9 }), skin = std({ color: '#b98a70', roughness: 0.65 }), hair = std({ color: '#1d1410', roughness: 0.8 });
   const t = put(new CapsuleGeometry(0.17, 0.32, 8, 20), coat, 0, 0.33, 0, mate); t.scale.set(1.2, 1, 0.75); const h = put(new SphereGeometry(0.1, 24, 18), skin, 0, 0.82, -0.01, mate); h.scale.set(0.86, 1.18, 1); const hr = put(new SphereGeometry(0.108, 24, 14, 0, 7, 0, 1.7), hair, 0, 0.85, 0.015, mate); hr.scale.set(0.92, 1.1, 1.05);
   for (const s of [-1, 1]) { const a = put(new CapsuleGeometry(0.055, 0.3, 6, 12), coat, s * 0.25, 0.3, -0.04, mate); a.rotation.z = s * 0.16; const l = put(new CapsuleGeometry(0.08, 0.38, 6, 12), std({ color: '#23262b', roughness: 0.9 }), s * 0.1, 0.05, -0.24, mate); l.rotation.x = Math.PI / 2; }
-  mate.position.set(0.6, 1.55, -0.1); mate.rotation.y = 0.9; car.add(mate);
+  mate.position.set(0.66, 1.55, 2.5); mate.rotation.y = 0.5; car.add(mate);
 }
 
 // улица: насыпь, ели, огонёк вдали
@@ -70,29 +71,35 @@ const someone = (x: number, y: number, z: number, yaw: number) => { // высо�
 };
 
 // свет: всегда три лампы и три прожектора, как в движке
-const hemi = new HemisphereLight('#4a4238', '#1c1712', (cab ? 0.6 : 1.1) * (0.25 + 0.75 * lamp)); scene.add(hemi);
+const hemi = new HemisphereLight('#4a4238', '#1c1712', (cab ? 1.5 : 1.1) * (0.25 + 0.75 * lamp)); scene.add(hemi);
 const pl = (x: number, y: number, z: number, c: string, i: number, r: number) => { const l = new PointLight(c, i, r, 1.8); l.position.set(x, y, z); scene.add(l); return l; };
 const sl = (p: [number, number, number], t: [number, number, number], c: string, i: number, r: number, a: number) => { const l = new SpotLight(c, i, r, a, 0.6, 1.5); l.position.set(...p); l.target.position.set(...t); scene.add(l, l.target); return l; };
-const bulb = std({ color: '#000', emissive: '#ffb765', emissiveIntensity: 9 * lamp }), lamps = (cab ? [-2] : [2, -2]).map((z) => { put(new SphereGeometry(0.045, 16, 12), bulb, 0, 3.17, z); put(new ConeGeometry(0.16, 0.1, 24, 1, true), brass, 0, 3.27, z); return pl(0, 3.12, z, '#ffb46a', (cab ? 1.2 : 5) * lamp, 7); });
+const bulb = std({ color: '#000', emissive: '#ffb765', emissiveIntensity: 9 * lamp }), lamps = (cab ? [-2] : [2, -2]).map((z) => { put(new SphereGeometry(0.045, 16, 12), bulb, 0, 3.17, z); put(new ConeGeometry(0.16, 0.1, 24, 1, true), brass, 0, 3.27, z); return pl(0, 3.12, z, '#ffb46a', (cab ? 2.4 : 5) * lamp, 7); });
 if (cab) { pl(0, 1.5, -1.25, '#ff6a24', 1.4 * lamp, 4); pl(1.6, 3.4, 34, '#ff2a18', 26, 40); put(new SphereGeometry(0.1, 12, 10), std({ color: '#000', emissive: '#ff2a18', emissiveIntensity: 14 }), 1.6, 3.4, 34, out); }
 else { pl(-9, 2.4, -3, '#ff3a20', 5, 16); put(new SphereGeometry(0.07, 12, 10), std({ color: '#000', emissive: '#ff3a20', emissiveIntensity: 12 }), -9, 2.4, -3, out); }
-const head = sl([0, 2.75, 3.7], [0, 0.6, 30], '#ffe2b0', cab ? 420 : 0, 110, 0.3), torch = sl([-7, 1.6, 5.5], [-1.2, 2.2, 1.0], '#e8efff', cab ? 0 : num('torch', 0), 30, 0.34), mine = sl([0, 2, 0], [0, 2, 1], '#fff0d2', view === 'out' ? 30 : num('mine', 0), 40, 0.44);
+const head = sl([0, 2.75, 3.7], [0, 0.6, 30], '#ffe2b0', cab ? 1500 : 0, 110, 0.3), torch = sl([-7, 1.6, 5.5], [-1.2, 2.2, 1.0], '#e8efff', cab ? 0 : num('torch', 0), 30, 0.34), mine = sl([0, 2, 0], [0, 2, 1], '#fff0d2', view === 'out' ? 30 : num('mine', 0), 40, 0.44);
 if (num('torch', 0)) put(new SphereGeometry(0.05, 12, 10), std({ color: '#000', emissive: '#e8efff', emissiveIntensity: 30 }), -7, 1.6, 5.5, out);
 
+if (cab) { // прожектор светится в тумане: лучи и купол, как в движке
+  (fu.uBeamPos!.value as Vector4[])[0]!.set(0, 2.75, 3.7, 90); const d = new Vector3(0, -2.15, 26.3).normalize(); (fu.uBeamDir!.value as Vector4[])[0]!.set(d.x, d.y, d.z, Math.cos(0.3)); (fu.uBeamColor!.value as Vector4[])[0]!.set(120, 94, 56, Math.cos(0.12));
+}
+{ const dome = new Mesh(new SphereGeometry(100, 24, 12), new ShaderMaterial({ side: BackSide, fog: true, depthWrite: false, uniforms: fogUniforms(), vertexShader: '#include <fog_pars_vertex>\nvoid main() { vec4 mvPosition = vec4( mat3( viewMatrix ) * position, 1.0 ); gl_Position = projectionMatrix * mvPosition; gl_Position.z = gl_Position.w * 0.99999;\n#include <fog_vertex>\n}', fragmentShader: '#include <common>\n#include <fog_pars_fragment>\nvoid main() { vec3 dir = normalize( vFogWorld - cameraPosition ); gl_FragColor = vec4( karpatyHaze( dir ) + karpatyBeams( dir, 90.0 ), 1.0 );\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome); }
 const glass = createGlass({ panes, min, max, quality: ask.get('q') === 'low' ? 'low' : 'high', mirror: ask.has('mirror') }); car.add(glass.root);
 glass.rain = num('rain', 0.6); glass.speed = num('speed', 0); glass.steam = num('steam', 0.3); glass.dirt = num('dirt', 0.5); if (ask.has('noglass')) glass.root.visible = false;
 
 // место глаз: x y z, куда смотрим
-const V: Record<string, [number, number, number, number, number, number]> = { seat: [-0.05, 2.3, 1.55, -1.19, 2.27, 0.6], row: [0.55, 2.55, 3.6, -1.1, 2.1, -1.2], drops: [-0.86, 2.36, 0.8, -1.19, 2.34, 0.7], cab: [0.42, 2.62, -2.25, 0.3, 2.35, 0], out: [-3.6, 1.95, 3.4, -1.0, 2.3, 0.9] }, at = V[view]!;
+const V: Record<string, [number, number, number, number, number, number]> = { seat: [-0.12, 2.33, 1.6, -1.19, 2.24, 2.12], row: [0.55, 2.55, 3.6, -1.1, 2.1, -1.2], drops: [-0.86, 2.36, 0.8, -1.19, 2.34, 0.7], cab: [0.6, 2.62, -1.95, 0.5, 2.2, 0], out: [-3.6, 1.95, 3.4, -1.0, 2.3, 0.9] }, at = V[view]!;
 camera.position.set(at[0], at[1], at[2]); camera.lookAt(at[3], at[4], at[5]);
 if (ask.get('at')) { const a = ask.get('at')!.split(',').map(Number); camera.position.set(a[0]!, a[1]!, a[2]!); camera.lookAt(a[3]!, a[4]!, a[5]!); }
 mine.position.copy(camera.position).add(new Vector3(0.15, -0.2, 0)); mine.target.position.set(at[3], at[4], at[5]);
-if (ask.has('face')) { if (cab) someone(-0.2, -0.3, 17, Math.PI); else { someone(-1.75, 0.48, 0.45, 1.25); const l = lamp ? 0 : 0.35; if (l) hemi.intensity = 0.8; } }
-const pane = cab ? 'f_l' : 'r3';
+if (ask.has('face')) { if (cab) someone(0.35, -0.3, 15, Math.PI); else { someone(-1.62, 0.44, 2.2, 1.5); const l = lamp ? 0 : 0.35; if (l) hemi.intensity = 0.8; } }
+const pane = cab ? 'f_l' : view === 'seat' ? 'r2' : 'r3';
 if (ask.has('crack')) glass.crack(pane, num('crack', 1)); if (ask.has('shut')) glass.shut('r4', 1);
 
 const fit = () => { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }; fit(); addEventListener('resize', fit);
-scene.updateMatrixWorld(); glass.shoot(gl, scene);
+/** Первый вызов только что собранного шейдера видеокарта может потерять, и предмет пропадёт из снимка. Игру спасает engine.start(), здесь греем сами. */
+const warm = async (t: WebGLRenderTarget | null) => { gl.setRenderTarget(t); await gl.compileAsync(scene, camera); for (let i = 0; i < 2; i++) { gl.render(scene, camera); await new Promise((r) => setTimeout(r, 30)); } gl.setRenderTarget(null); };
+scene.updateMatrixWorld(); await warm(new WebGLRenderTarget(8, 8, { type: HalfFloatType })); glass.shoot(gl, scene);
 if (ask.has('mirror')) glass.mirror(gl, scene, camera, pane, 1194);
 glass.inside = lamp || 0.03;
 const step = (dt: number) => { shared.uTime.value += dt; glass.update(dt, undefined as never); };
@@ -104,7 +111,16 @@ const ray = new Raycaster(), mouse = new Vector2();
 canvas.addEventListener('pointermove', (e) => { if (!e.buttons && e.pointerType === 'mouse') return; mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(mouse, camera); const h = ray.intersectObject(glass.root)[0]; if (h) glass.touch(h.point, 0.014); });
 const stats = { frame: 0, js: 0, calls: 0, tris: 0, dpr: gl.getPixelRatio(), programs: 0 };
 const draw = () => { gl.info.reset(); gl.render(scene, camera); stats.calls = gl.info.render.calls; stats.tris = gl.info.render.triangles; stats.programs = gl.info.programs?.length ?? 0; };
-(globalThis as Record<string, unknown>).karpaty = { engine: { stats }, glass, gl, scene, camera, draw, step };
-draw(); head.updateMatrixWorld(); torch.updateMatrixWorld(); lamps.length;
+/** Сколько стоит экран стекла против обычного материала: мс на один полный слой. Рисуем слой много раз и ждём видеокарту. */
+const bench = (n = 150) => {
+  const plain = std({ color: '#777', roughness: 0.4, map: wood.map }), own = glass.root.material, px = new Uint8Array(4), ctx = gl.getContext(), was = camera.layers.mask, out: Record<string, number> = {};
+  scene.traverse((o) => { if ((o as { isLight?: boolean }).isLight) o.layers.enable(2); }); glass.root.layers.set(2); camera.layers.set(2); gl.autoClear = false; camera.position.set(-0.85, 2.3, 0.675); camera.lookAt(-1.19, 2.3, 0.675); camera.updateMatrixWorld();
+  const run = (k: number) => { const t = performance.now(); for (let i = 0; i < k; i++) gl.render(scene, camera); ctx.readPixels(0, 0, 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, px); return performance.now() - t; };
+  // вперемешку и по минимуму: карта общая, соседи мешают
+  for (let round = 0; round < 14; round++) for (const [name, m, rain] of [['обычный', plain, 0], ['стекло', own, 0.7], ['стекло без дождя', own, 0], ['стекло low', own, 0.7]] as const) { glass.root.material = m as typeof own; glass.rain = rain; glass.setQuality(name.endsWith('low') ? 'low' : 'high'); step(0.01); run(10); out[name] = Math.min(out[name] ?? 9, Math.round(run(n) / n * 1e4) / 1e4); }
+  glass.root.material = own; glass.root.layers.set(0); camera.layers.mask = was; gl.autoClear = true; return out;
+};
+(globalThis as Record<string, unknown>).karpaty = { bench, engine: { stats }, glass, gl, scene, camera, draw, step };
+await warm(null); draw(); head.updateMatrixWorld(); torch.updateMatrixWorld(); lamps.length;
 if (ask.has('live')) { let last = performance.now(); gl.setAnimationLoop((t) => { step(Math.min(0.05, Math.max(0, (t - last) / 1000))); last = t; draw(); }); }
 document.documentElement.dataset.ready = '1';

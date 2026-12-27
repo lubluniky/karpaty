@@ -1,0 +1,28 @@
+{
+ "id": "partner-sit",
+ "tris": [
+  11000
+ ],
+ "parts": [
+  {
+   "jacket": 2480,
+   "body": 8520
+  }
+ ],
+ "bytes": 82264,
+ "clips": {
+  "sleep": {
+   "dur": 4.6,
+   "loop": true
+  },
+  "sit": {
+   "dur": 3.8,
+   "loop": true
+  }
+ },
+ "note": "болванка",
+ "seat": {
+  "height": 0.42,
+  "back": -0.16
+ }
+}

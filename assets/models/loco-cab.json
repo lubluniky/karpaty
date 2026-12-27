@@ -2,8 +2,8 @@
  "id": "loco-cab",
  "layers": "train",
  "tris": {
-  "static": 26244,
-  "static_near": 3679,
+  "static": 26604,
+  "static_near": 3805,
   "glass.cab": 716,
   "glass.side_l": 76,
   "glass.side_r": 76,
@@ -266,12 +266,12 @@
   "needle_pipe": 10
  },
  "scale": [
-  3.9922,
-  0.3828,
-  3.5775
+  4.2186,
+  0.3759,
+  3.7007
  ],
  "bytes": {
-  ".glb": 680380,
-  "-lm.ktx2": 929385
+  ".glb": 686640,
+  "-lm.ktx2": 922125
  }
 }
