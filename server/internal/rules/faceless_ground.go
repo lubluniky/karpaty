@@ -125,7 +125,7 @@ func (r *Rules) watch(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32
 
 // line keeps the queue at the tail and the one who stands apart.
 func (r *Rules) line(dt float32) {
-	if r.s.Phase != proto.PhaseStop || r.g.Tick%10 != 0 || r.moving() {
+	if r.s.Phase != proto.PhaseStop || r.g.Tick%10 != 0 || r.moving() || r.hush() {
 		return
 	}
 	q := &r.ch.Queue
@@ -146,7 +146,7 @@ func (r *Rules) line(dt float32) {
 			r.s.Lone = r.s.Stop + 1
 		}
 	}
-	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.boarding() || r.hush() {
+	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.boarding() {
 		return
 	}
 	// One more every time nobody looks, and not more often than they could come up.
