@@ -11,8 +11,8 @@ export type Page = 'pause' | 'settings' | 'help' | 'bright';
 export interface Windows { readonly page: Page | null; open(p: Page, done?: () => void): void; /** Шаг назад: из настроек в паузу, из паузы в игру. */ back(): void; close(): void; dispose(): void }
 interface Deps { net: Net; get(): Settings; /** live: ползунок ещё ведут, в память не пишем. */ set(s: Partial<Settings>, live: boolean): void; inGame(): boolean; changed(open: boolean): void }
 
-/** Во сколько раз образец ярче при ползунке 0…1: 0.5 — как задумано. */
-export const gain = (b: number) => 2 ** ((b - 0.5) * 2.4);
+/** Во сколько раз на экране светлеют тени при ползунке 0…1. Та же кривая, что setBrightness в engine/post: 0.5 — как задумано. */
+export const gain = (b: number) => ((1 + (b < 0.5 ? b : 0.5 + (b - 0.5) * 5)) / 1.5) ** 0.42;
 /** Картинка-образец нарисована светлее, чем нужно: при 0.5 постать должна едва читаться. */
 const BASE = 0.6;
 const ring = () => svg('<svg viewBox="0 0 100 44" preserveAspectRatio="none" aria-hidden="true"><path d="M55 3C24 1 4 9 3 22c-1 13 22 20 49 19 27 0 45-8 45-20C97 9 76 2 44 5"/></svg>', 'pickring');
