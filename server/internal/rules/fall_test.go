@@ -167,3 +167,11 @@ func TestTimeToTurn(t *testing.T) {
 		t.Fatalf("%d blows in 40 s", blows)
 	}
 }
+
+// In this very game a bot stood at the wall of the engine, a metre from the step, to the end of
+// the night. The friend of who plays alone is the same bot.
+func TestBotGetsIn(t *testing.T) {
+	if x := playChapter(30, crewProfile{heroes: 2, skill: 0.5, bare: true, eyes: true}); !x.won {
+		t.Fatalf("stuck at %s after %.0f s", x.stuck, x.sec)
+	}
+}

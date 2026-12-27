@@ -20,6 +20,7 @@ import { stubArt } from './stubs/art.ts';
 import { stubAudio } from './stubs/audio.ts';
 import { stubInput } from './stubs/input.ts';
 import { TRAIN } from './train.ts';
+import { again, weak } from '../net/again.ts';
 
 // Чего соседи ещё не слили, того здесь просто нет: берём заглушку, сборка не падает.
 const late = import.meta.glob<Record<string, unknown>>(['../art/index.ts', '../audio/index.ts', '../input/index.ts', '../net/client.ts', '../engine/mood/index.ts', '../engine/post/index.ts']);
@@ -27,15 +28,17 @@ const part = async (path: string): Promise<Record<string, unknown> | null> => (l
 
 export interface BootOptions { fake?: FakeOptions; auto?: boolean; hero?: number; name?: string; quality?: Quality | 'auto'; bot?: boolean; /** мир-заглушка вместо файлов главы */ plain?: boolean }
 /** Загрузка сорвалась, скорее всего пропала сеть: ждём хост и начинаем заново. */
-export function comeBack(): void {
-  const ask = (): void => { void fetch('./stats', { cache: 'no-store' }).then((r) => { if (r.ok) location.reload(); else setTimeout(ask, 2000); }, () => setTimeout(ask, 2000)); }; setTimeout(ask, 3000);
+export function comeBack(why: 'load' | 'start'): void {
+  const ask = (): void => { void fetch('./stats', { cache: 'no-store' }).then((r) => { if (!r.ok || !again(why)) setTimeout(ask, r.ok ? 60e3 : 2000); }, () => setTimeout(ask, 2000)); }; setTimeout(ask, 3000);
 }
 export interface App { engine: Engine; net: Net; game: Game; ui: Ui; world: World | null }
 
 export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOptions): Promise<App> {
   const [a, au, inp, nc] = await Promise.all([part('../art/index.ts'), part('../audio/index.ts'), part('../input/index.ts'), part('../net/client.ts')]);
   let art = { ...stubArt, ...(a ?? {}) } as Art; const audio = { ...stubAudio, ...((au?.audio as object | undefined) ?? au ?? {}) } as Audio, createInput = (inp?.createInput as CreateInput | undefined) ?? stubInput;
-  const engine = createEngine(canvas, { quality: o.quality ?? 'auto', onLost: () => { console.warn('картинка сломалась: видеокарта не вернулась, обновляю страницу'); location.reload(); } });
+  const engine = createEngine(canvas, { quality: o.quality ?? (weak() ? 'low' : 'auto'), onLost: () => { console.warn('картинка сломалась: видеокарта не вернулась, обновляю страницу'); leave('gl'); } });
+  /** Открыть страницу заново; пробовали уже слишком часто — пусть решит человек, кнопкой. */
+  const leave = (w: 'gl' | 'guard'): void => { if (!again(w)) ui.loading(1, 'ui.loading.failed'); };
   const Client = nc?.NetClient as (new () => Net) | undefined, fake = o.fake || !Client, net: Net = fake ? createFakeNet({ hero: o.hero, ...o.fake }) : new Client!();
   let game: Game | null = null, started = false, join: (() => void) | null = null;
   const start = (name: string, hero: number, fig?: number) => { if (started) return; started = true; audio.unlock(); keepAwake(true); join = () => net.connect({ name, hero, fig }); if (game) join(); };
@@ -43,7 +46,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   const bright = (v: number) => (engine.post as Film | null)?.setBrightness?.(v);
   const ui = createUi(root, {
     net, onStart: start,
-    onSettings(s) { game?.settings(s); bright(s.brightness); if (s.quality === 'auto') engine.auto = true; else engine.quality = s.quality; (audio as Audio & { volume?: (sound: number, music: number) => void }).volume?.(s.sound, s.music); },
+    onSettings(s) { game?.settings(s); bright(s.brightness); if (s.quality === 'auto' && weak()) engine.quality = 'low'; else if (s.quality === 'auto') engine.auto = true; else engine.quality = s.quality; (audio as Audio & { volume?: (sound: number, music: number) => void }).volume?.(s.sound, s.music); },
     onBuild(recipe) { void recipe; },
     onTheme: (k) => { (audio as Audio & { theme?: (which: 'open' | 'end' | null) => void }).theme?.(k); }, // тема меню и последней страницы главы
     onRadio: () => { audio.play('radio'); }, // слова владельца идут без голоса, только шум рации
@@ -70,10 +73,12 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
     if (fake) (net as FakeNet).bind(w); else net.setWorld(w.data.rail, TRAIN.frames, (x, z) => w.height(x, z));
     if (old) await rehearse(engine, game!, art, n); game!.setWorld(w); if (old && up) show();
   };
-  net.on('chapter', () => { if (!up) return; const n = net.state.chapter; busy = busy.then(() => enter(n)).catch((e: unknown) => { console.error('глава не загрузилась', e); ui.loading(1, 'ui.loading.failed'); comeBack(); }); });
+  net.on('chapter', () => { if (!up) return; const n = net.state.chapter; busy = busy.then(() => enter(n)).catch((e: unknown) => { console.error('глава не загрузилась', e); ui.loading(1, 'ui.loading.failed'); comeBack('load'); }); });
   do await enter(net.state.chapter || 1); while (chapter !== (net.state.chapter || 1)); // сохранение дальше первой главы: глава приходит, пока грузим
-  engine.add({ update(dt) { art.updateArt(dt, engine.camera); if (up && game!.world && bare !== waits()) show(); ui.update(dt); } }); engine.add(new Guard(game, net));
+  engine.add({ update(dt) { art.updateArt(dt, engine.camera); if (up && game!.world && bare !== waits()) show(); ui.update(dt); } }); engine.add(new Guard(game, net, { reload: () => leave('guard') }));
   await rehearse(engine, game, art, chapter); show(); if (net.state.chapter && net.state.chapter !== chapter) { busy = enter(net.state.chapter); await busy; }
+  // Картинку отняли посреди игры: вместо белого экрана слова, пока она не вернётся или страница не откроется заново.
+  canvas.addEventListener('webglcontextlost', () => ui.loading(0.9, 'ui.loading.gl')); canvas.addEventListener('webglcontextrestored', show);
 
   document.addEventListener('visibilitychange', () => { (audio as Audio & { pause?: (on: boolean) => void }).pause?.(document.hidden); });
   if (o.auto) {
