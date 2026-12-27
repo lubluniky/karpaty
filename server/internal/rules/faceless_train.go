@@ -501,24 +501,36 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 
 // slip: out of a standing car by the nearest way that is not past the light, still after them.
 func (r *Rules) slip(e *game.Entity, m *Mon, d *monsterDef, dt float32) bool {
-	if _, _, ok := r.porch(e); !ok {
-		o := r.g.Get(m.Exit)
-		if o == nil || o.Frame != e.Frame {
-			_, _, z := r.g.LocalOf(e.Frame, m.Fx, r.g.Pose[e.Frame].Y, m.Fz)
-			if m.Exit = r.exit(e, z); m.Exit == 0 {
+	var o *game.Entity
+	x, z, porch := r.porch(e)
+	if porch {
+		m.Exit = 0
+	} else {
+		if o = r.g.Get(m.Exit); o == nil || o.Frame != e.Frame {
+			_, _, at := r.g.LocalOf(e.Frame, m.Fx, r.g.Pose[e.Frame].Y, m.Fz)
+			if m.Exit = r.exit(e, at); m.Exit == 0 {
 				return false
 			}
 			o = r.g.Get(m.Exit)
 		}
-		x, z := clamp(o.X, -0.75, 0.75), o.Z
-		if l := hyp(x-e.X, z-e.Z); l > 0.4 {
-			k := min(d.Speed.Walk*dt, l) / l
-			r.g.SetFrame(e, e.Frame, e.X+(x-e.X)*k, e.Y, e.Z+(z-e.Z)*k)
-			r.look(e, m.Fx, m.Fz)
-			anim(e, proto.AnimPeek)
+		if x, z = clamp(o.X, -0.75, 0.75), o.Z; o.X != 0 {
+		} else if o.State&(buildOpen|buildBroken) != 0 {
+			z += side(o.Z) * 0.3 // out to the steps, and whoever looks sees where it went
+		} else {
+			z -= side(o.Z) * 0.35 // before the door, not in it
+		}
+	}
+	if l := hyp(x-e.X, z-e.Z); l > 0.15 {
+		k := min(d.Speed.Walk*dt, l) / l
+		r.g.SetFrame(e, e.Frame, e.X+(x-e.X)*k, e.Y, e.Z+(z-e.Z)*k)
+		r.look(e, m.Fx, m.Fz)
+		anim(e, proto.AnimPeek)
+		return true
+	}
+	if o != nil {
+		if r.open(o, e); o.X == 0 {
 			return true
 		}
-		r.open(o, e)
 	}
 	left := m.Around
 	r.fall(e)
