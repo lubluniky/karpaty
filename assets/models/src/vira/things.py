@@ -53,7 +53,7 @@ def wisps(h, seg=6):
         a, b, c = (np.array(q) * [sx, 1, 1] + [0, e[1], e[2]] for q in (a, b, c)); t = np.linspace(0, 1, seg + 1)[:, None]; P = (1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c; n = []
         for i in range(len(P)):
             q, m, *_ = tr.find_nearest(P[i].tolist()); q, m = np.array(q), np.array(m); s = (P[i] - q) @ m; n.append(m); P[i] = P[i] + m * max(0, (.0036 if i else .0008) - s)
-        n = np.array(n); tg = np.gradient(P, axis=0); sd = np.cross(tg, n); sd /= np.linalg.norm(sd, axis=1)[:, None] + 1e-9; ww = (w * 1.6 * (1 - .8 * t ** 1.6) / 2); vs.append(np.concatenate([P - sd * ww, P + sd * ww])); ns.append(np.concatenate([n, n])); m = seg + 1; fs += [t_ for i in range(seg) for t_ in ((o + i, o + m + i, o + i + 1), (o + i + 1, o + m + i, o + m + i + 1))]; o += 2 * m
+        n = np.array(n); tg = np.gradient(P, axis=0); sd = np.cross(tg, n); sd /= np.linalg.norm(sd, axis=1)[:, None] + 1e-9; ww = (w * 2.7 * (1 - .7 * t ** 1.8) / 2); vs.append(np.concatenate([P - sd * ww, P + sd * ww])); ns.append(np.concatenate([n, n])); m = seg + 1; fs += [t_ for i in range(seg) for t_ in ((o + i, o + m + i, o + i + 1), (o + i + 1, o + m + i, o + m + i + 1))]; o += 2 * m
     return np.concatenate(vs), np.array(fs), np.concatenate(ns)
 def lashes(h):
     """Свои короткие ресницы: у образца они накладные."""
