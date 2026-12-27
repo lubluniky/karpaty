@@ -198,7 +198,7 @@ test('«Удар» не горит сквозь стену вагона и за�
   const sees = (open: boolean, pf: number, px: number, pz: number, ef: number, ex: number, ez: number, state = 32, roof = false): boolean => {
     const f = fight(null, { frame: pf }), poses = [{ offset: 0 }, ...train.frames].map((q) => ({ x: 0, y: 0, z: q.offset, yaw: 0, pitch: 0 })), r = f.reach as unknown as { poses: typeof poses; open(h: unknown, v: unknown): boolean }; r.poses = poses; f.list.length = 0;
     train.frames.forEach((c, k) => { for (const q of c.doors ?? []) f.list.push({ kind: Kind.prop, name: 'door', e: { frame: k + 1, x: q.x, z: q.z, state: open ? 2 : 0 } } as unknown as Seen); });
-    return r.open({ frame: pf, x: px, y: 1.05, z: pz, roof }, { name: 'passenger', x: ex, y: ef ? 1.05 : 0, z: ez + poses[ef]!.z, e: { frame: ef, x: ex, z: ez, state } });
+    return r.open({ frame: pf, x: px, y: 1.05, z: pz, roof }, { kind: Kind.monster, name: 'passenger', x: ex, y: ef ? 1.05 : 0, z: ez + poses[ef]!.z, e: { frame: ef, x: ex, z: ez, state } });
   };
   const all: [string, boolean, ...Parameters<typeof sees>][] = [
     ['торцевая стена, мы на площадке', false, true, 2, 0.8, 4.7, 2, 0.8, 3.7], ['торцевая стена, мы внутри', false, true, 2, 0.8, 3.7, 2, 0.8, 4.7], ['торцевая стена последнего вагона', false, true, 3, -0.8, -4.7, 3, -0.8, -3.7],
