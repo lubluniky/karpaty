@@ -11,6 +11,8 @@ import { BARE } from './mix.ts';
 
 /** Безбилетников в лесу бывает до десяти разом. */
 const CROWD = 10;
+/** Сколько ждать модели под экраном загрузки, мс. */
+const LATE = 10e3;
 const upto = (d: Record<string, { chapter?: number }>, n: number): string[] => Object.keys(d).filter((k) => (d[k]!.chapter ?? 1) <= n);
 let shown = 0;
 
@@ -26,7 +28,9 @@ export async function rehearse(e: Engine, g: Game, art: Art, n: number): Promise
     g.beings.warmMates(); g.beings.stage(stage); g.roll.stage(stage); stage.add(g.bench.pile());
     shown = n;
   }
-  // Модели уже скачаны, но на места встают в следующий миг. В руке у вещи свой шейдер: угол 50° и мягкий свет у самых глаз.
+  // Люди и чудища новой главы ещё едут: без них репетиция прошла бы впустую. Застрял файл — через десять секунд начинаем без него.
+  if (art.arrived && !await art.arrived(LATE)) console.warn('репетиция: не все модели приехали, начинаю без них');
+  // Модели скачаны, но на места встают в следующий миг. В руке у вещи свой шейдер: угол 50° и мягкий свет у самых глаз.
   await new Promise((ok) => setTimeout(ok)); g.hands.hold(); for (const o of held) { e.hold(o); if (o.name.startsWith('ticket')) o.traverse(paper); }
   for (const o of flown) near(o); // летит с полки в кулак (carry.ts): свет уже как у глаз, а угол ещё общий — это третий шейдер вещи
   e.world.add(stage);

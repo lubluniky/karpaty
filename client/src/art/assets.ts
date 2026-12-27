@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Batch } from './batch.ts';
 import { ktx2 } from '../engine/textures.ts';
-import { Keep } from './keep.ts';
+import { Flight, Keep } from './keep.ts';
 import { surfaceMaterial, surfaceSet, type SurfaceSet } from './surface.ts';
 
 export interface Model { root: Group; clips: AnimationClip[]; info: ModelInfo; batch: Batch | null }
@@ -31,7 +31,10 @@ export function initAssets(r: WebGLRenderer, at: string): void {
   base = at; anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy());
   ktx = ktx2(r); gltf = new GLTFLoader().setKTX2Loader(ktx as never).setMeshoptDecoder(MeshoptDecoder);
 }
-const once = <T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Promise<T> => { let p = m.get(k); if (!p) m.set(k, p = f()); return p; };
+const flight = new Flight();
+const once = <T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Promise<T> => { let p = m.get(k); if (!p) m.set(k, p = flight.add(f())); return p; };
+/** Все начатые модели и картинки приехали. Не успели за ms — false, и ждать дальше не надо. */
+export const arrived = (ms: number): Promise<boolean> => flight.landed(ms);
 const need = <T>(x: T | null): T => { if (!x) throw new Error('art: сначала initArt'); return x; };
 const json = async <T>(url: string): Promise<T | null> => { const r = await fetch(url); return r.ok && /json/.test(r.headers.get('content-type') ?? 'json') ? await r.json() as T : null; };
 

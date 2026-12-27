@@ -2,6 +2,7 @@
 import { Group, Vector3, type BufferGeometry, type Camera, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
 import { Actor, type Words } from './actor.ts';
 import { initAssets, model, type ModelInfo, type Move } from './assets.ts';
+export { arrived } from './assets.ts';
 import { controllerPose, switchmanPose } from './controller.ts';
 import { getFx, makeBurst } from './fx/index.ts';
 import { Hands, iron } from './hands.ts';
