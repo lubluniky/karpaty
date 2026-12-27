@@ -35,6 +35,8 @@ export class Train implements TrainView {
       if (!o.name.startsWith('mv.') || names.has(o.name)) return; names.add(o.name); const id = o.name.slice(3), m = mv[id] ?? USUAL.find(([r]) => r.test(id))?.[1]; if (!m) return;
       const p: Part = { u, b, o, m, at: [o.position.x, o.position.y, o.position.z], k: -1 }; if (m.wheel || m.crank || m.rod || m.piston || m.swing) this.roll.push(p); else { const k = `${u}:${id}`; const l = this.parts.get(k); if (l) l.push(p); else this.parts.set(k, [p]); }
     });
+    // Кабину держат топка и приборы, лампа под потолком только намечает стены: так в принятом кадре (docs/look.md).
+    if (u === 0) { const seen = new Set<unknown>(); root.traverse((o) => { for (const m of [(o as Mesh).material].flat() as MeshStandardMaterial[]) if (m?.lightMap && !seen.has(m)) { seen.add(m); m.lightMapIntensity *= 0.3; } }); }
     this.units[u]!.add(root); if (u === 0 && root.getObjectByName('glow.firebed')) { this.furnace = createFurnace(getFx(), root); this.furnace.setHeat(this.fire); } this.setHeadlight(this.beam);
   }
   /** Ступени для взгляда из леса: приезжают после поезда и загрузку не держат. */
