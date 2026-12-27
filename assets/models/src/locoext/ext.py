@@ -26,7 +26,7 @@ def bulb(name, at, r, color, power):
     """Нить лампы: восьмигранник вместо шара."""
     o = lath(name, [(0, -r), (r, 0), (0, r)], at, (0, 0, 1), "steel", 6, exact=True); o.data.materials.clear(); o.data.materials.append(bl.emissive("glow", color, power)); return o
 def boiler():
-    N = {0: 8, 1: 4, 2: 1}[F.Q]; lath("barrel", [(RB, i * 3.0 / N) for i in range(N + 1)], (0, RC, ZF), (0, 0, 1), "boiler", 26, (-106, 106), fn=boilerskin); lath("barrel2", [(RB, 0), (RB, .20), (RB, .40)][::2], (0, RC, T1), (0, 0, 1), "boiler", 34, fn=boilerskin)
+    N = {0: 8, 1: 4, 2: 1}[F.Q]; lath("barrel", [(RB - .19, .006), (RB - .012, .006)] + [(RB, .006 + i * 2.994 / N) for i in range(N + 1)], (0, RC, ZF), (0, 0, 1), "boiler", 26, (-106, 106), fn=boilerskin); lath("barrel2", [(RB, 0), (RB, .20), (RB, .40)][::2], (0, RC, T1), (0, 0, 1), "boiler", 34, fn=boilerskin)
     if F.Q < 2:
         for i, z in enumerate((-.90, -.20, .42, 1.12, 1.80)): lath(f"band{i}", [(RB - .002, 0), (RB + .010, .003), (RB + .010, .050)], (0, RC, z), (0, 0, 1), "boiler", 14, (-104, 104), base=(.55, .5, .46), var=.3)
     # лючки промывки и накипь под ними
@@ -40,7 +40,7 @@ def boiler():
     if F.Q < 2:
         lath("filler", [(.26, 2.46), (.205, 2.57), (.205, 2.74), (.222, 2.745), (.222, 2.768)], (0, 0, 1.50), (0, 1, 0), "paint", 16, fn=grime(BLACK, 2.6))
         lath("filler.lid", [(.225, 2.768), (.225, 2.786), (.20, 2.80), (0, 2.815)], (0, 0, 1.50), (0, 1, 0), "paint", 16, fn=grime((.09, .08, .075), 0, 1.4)); beam("filler.bar", (-.25, 2.825, 1.50), (.25, 2.825, 1.50), .045, .016, "iron", (.55, .5, .46)); cyl("filler.screw", (0, 2.81, 1.50), (0, 2.875, 1.50), .016, "iron", GRIP, 6); beam("filler.t", (-.07, 2.875, 1.50), (.07, 2.875, 1.50), .02, .016, "iron", GRIP)
-        for s in (-1, 1): box(f"filler.lug{s}", (.03, .10, .06), (s * .235, 2.785, 1.50)); pipe(f"filler.pipe{s}", [(s * .20, 2.64, 1.50), (s * .44, 2.60, 1.50), (s * .70, 2.36, 1.50), (s * .78, 2.10, 1.50), (s * .78, TT, 1.50)], .045, "paint", BLACK, 6, .16, 2); flange(f"filler.fl{s}", (s * .78, TT, 1.50), (0, 1, 0), .085, .012, 0, n=9)
+        for s in (-1, 1): box(f"filler.lug{s}", (.03, .10, .06), (s * .235, 2.785, 1.50)); pipe(f"filler.pipe{s}", [(s * .20, 2.62, 1.50), (s * .36, 2.50, 1.50), (s * .50, 2.36, 1.50), (s * .63, 2.17, 1.50), (s * .77, 2.05, 1.50), (s * .78, TT, 1.50)], .042, "paint", BLACK, 6, .16, 2); flange(f"filler.fl{s}", (s * .78, TT, 1.50), (0, 1, 0), .085, .012, 0, n=9)
     # предохранительные клапаны, свисток, турбодинамо, колонка
     if not F.Q:
         box("valves", (.36, .07, .16), (0, 2.565, .05), "boiler", (.8, .75, .7), .012)
@@ -127,7 +127,11 @@ def rails():
 def cab():
     top = lambda x: 3.41 - .25 * abs(x / 1.25) ** 2.2; H = top(WX) - .018; fn = grime(BLACK, 1.5, 1., 2); arch = lambda: [(WX - i / 8 * 2 * WX, top(WX - i / 8 * 2 * WX) - .018) for i in range(9)]; Y = 1.0
     win = lambda c, w, y0, y1, r=.05: rrect(c - w / 2 - .005, y0 - .005, c + w / 2 + .005, y1 + .005, r)
-    plate("cab.front", [(-WX, 1.0), (WX, 1.0)] + arch(), [win(s * .83, .46, 2.18, 2.92) for s in (-1, 1)], front(ZF), .008, "paint", .34, fn)
+    def wide(s, e=0.):
+        """Переднее окно машиниста: x 0,07…1,00, низ 2,41, верх дугой вдоль крыши (размеры montage-loco). e — насколько шире."""
+        a, b, y, r = .07 - e, 1.0 + e, 2.41 - e, .02; n = (6, 4, 2)[F.Q]; f = lambda x: 3.16 - .17 * (x / 1.13) ** 2 + e; q = [(a + r, y), (b - r, y), (b, y + r), (b, f(b) - r)] + [(b - r + (a - b + 2 * r) * i / n, f(b - r + (a - b + 2 * r) * i / n)) for i in range(n + 1)] + [(a, f(a) - r), (a, y + r)]
+        return q if s > 0 else [(-x, v) for x, v in q[::-1]]
+    plate("cab.front", [(-WX, 1.0), (WX, 1.0)] + arch(), [wide(s, .01) for s in (-1, 1)], front(ZF), .008, "paint", .34, fn)
     plate("cab.back", [(-WX, Y), (-.38, Y), (-.38, 3.025), (.38, 3.025), (.38, Y), (WX, Y)] + arch(), [win(s * .74, .38, 2.36, 2.84, .04) for s in (-1, 1)], front(ZB, -1), .008, "paint", .34, fn)
     for s in (-1, 1):
         e = "l" if s > 0 else "r"; plate(f"cab.side.{e}", [(ZB, Y), (-2.325, Y), (-2.325, 2.985), (-1.675, 2.985), (-1.675, Y), (ZF, Y), (ZF, H), (ZB, H)], [win(-1.35, .50, 1.96, 2.65)], side(s, WX), .008, "paint", .30, fn)
@@ -138,7 +142,7 @@ def cab():
         R = lambda n, a, b, st=.17: rivs(f"cab.riv.{n}.{e}", line(a, b, st), (s, 0, 0), "paint", .012, (.085, .068, .060)); x = s * WX
         R("a", (x, 1.10, ZF - .04), (x, H - .05, ZF - .04)); R("b", (x, 1.10, ZB + .04), (x, H - .05, ZB + .04)); R("c", (x, H - .045, ZF - .16), (x, H - .045, ZB + .16)); R("d", (x, 1.06, ZB + .16), (x, 1.06, -2.42)); R("e", (x, 1.06, -1.56), (x, 1.06, ZF - .16)); R("f", (x, 1.80, -1.58), (x, 1.80, ZF - .15))
         rivs(f"cab.riv.fr.{e}", line((s * 1.11, 1.98, ZF), (s * 1.11, 3.08, ZF), .13) , (0, 0, 1), "paint", .012, (.085, .068, .060))
-        plate(f"cab.framef.{e}", rrect(s * .83 - .265, 2.145, s * .83 + .265, 2.955, .07), [rrect(s * .83 - .23, 2.18, s * .83 + .23, 2.92, .05)], front(ZF + .010), 0, "paint", base=(.085, .068, .060))
+        plate(f"cab.framef.{e}", wide(s, .045), [wide(s, .01)], front(ZF + .010), 0, "paint", base=(.085, .068, .060))
         plate(f"cab.frameb.{e}", rrect(s * .74 - .225, 2.325, s * .74 + .225, 2.875, .06), [rrect(s * .74 - .19, 2.36, s * .74 + .19, 2.84, .04)], front(ZB - .010, -1), 0, "paint", base=(.085, .068, .060))
         plate(f"cab.plate.{e}", rrect(-3.05, 1.42, -2.57, 1.66, .03), [], side(s, WX + .006), 0, "brass", base=(.32, .28, .22)); plate(f"cab.plate2.{e}", rrect(-3.035, 1.435, -2.585, 1.645, .02), [], side(s, WX + .0075), 0, "paint", base=(.20, .035, .026)); digits(f"cab.num.{e}", "333", lambda u, v, s=s: (s * (WX + .0085), 1.54 + v, -2.81 - s * u), .15)
     # крыша: лист дугой со свесом, рёбра, вытяжной фонарь

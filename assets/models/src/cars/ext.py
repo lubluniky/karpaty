@@ -80,11 +80,11 @@ def end(M, sz):
     """Торец, площадка, перила, ступени, буфер."""
     M.push((0, 0, 0), (0, 0 if sz > 0 else np.pi, 0)); M.hue = K.paint; shut = K.shop and sz < 0
     M.hue = (.3, .3, .26); M.lm = .3
-    for q in (-1, 1): x = np.linspace(q * .36, q * XO, 6); x = x[::q]; P = np.array([[(v, FL - .05, ZO - .012) for v in x], [(v, float(roof_y(v)) - .01, ZO - .012) for v in x]]); M.grid(P, P[..., :2], "planks", flip=True)
+    for q in (-1, 1): x = np.linspace(q * .36, q * XO, 6); x = x[::q]; P = np.array([[(v, FL - .05, ZO - .012) for v in x], [(v, float(roof_y(v)) - (.06 if K.q else .01), ZO - .012) for v in x]]); M.grid(P, P[..., :2], "planks", flip=True)
     M.quad((-.37, FL + 1.97, ZO - .012), (.74, 0, 0), (0, .45, 0), "planks"); M.lm = 1.; M.hue = K.paint
     for k in (-1, 1):
         n = (8, 2, 1)[K.q]; w = (XO - .36) / n
-        for i in range(n): xx = k * (.36 + (i + .5) * w); h = float(roof_y(xx)) - .05; M.box((xx, (FL + h) / 2, ZO), (w - .003, h - FL, .024), "siding", "y", .006, skip="-z-y+y", v=.16)
+        for i in range(n): xx = k * (.36 + (i + .5) * w); h = float(roof_y(xx)) - (.09 if K.q else .05); M.box((xx, (FL + h) / 2, ZO), (w - .003, h - FL, .024), "siding", "y", .006, skip="-z-y+y", v=.16)
         M.box((k * .375, FL + .99, ZO + .012), (.06, 2.0, .04), "siding", "y", .006, skip="-z"); M.box((k * (XO - .02), FL + 1.02, ZO + .006), (.06, 2.2, .05), "siding", "y", .008)
     M.box((0, FL + 2.02, ZO + .012), (.82, .08, .04), "siding", "x", .006, skip="-z"); M.box((0, FL + 2.2, ZO), (.74, .30, .024), "siding", "x", .004, skip="-z"); M.hue = (1, 1, 1)
     nb = (6, 1, 1)[K.q]
@@ -115,7 +115,7 @@ def handbrake(M):
     for q in range(4): t = q * np.pi / 2 + .4; M.tube([(.03 * np.sin(t), 0, .03 * np.cos(t)), (.158 * np.sin(t), 0, .158 * np.cos(t))], .008, "iron", 5, cap=False)
     M.tube([(.165, .0, 0), (.165, .09, 0)], .012, "log", 7); M.pop(); M.to(n); M.hue = (1, 1, 1)
 def roof(M):
-    M.hue = (.23, .21, .20); x = np.linspace(-1.42, 1.42, (17, 9, 7)[K.q]); nz = (12, 4, 1)[K.q]; z = np.linspace(-ZE - .02, ZE + .02, nz + 1); y = roof_y(x); L = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]
+    M.hue = (.23, .21, .20); x = np.array([-1.42, -1.27, -.9, -.45, 0, .45, .9, 1.27, 1.42]) if K.q else np.linspace(-1.42, 1.42, 17); nz = (12, 4, 1)[K.q]; z = np.linspace(-ZE - .02, ZE + .02, nz + 1); y = roof_y(x); L = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]
     P = np.array([[(b, yy + R.normal(0, .004), a) for b, yy in zip(x, y)] for a in z]); C = np.array([[1 - .35 * (abs(b) > 1.25) + R.normal(0, .07) for b in x] for _ in z]); M.grid(P, np.array([[(b, a) for b in L] for a in z]), "paint", C=C)
     P2 = P.copy(); P2[..., 1] -= .035; M.hue = (.5, .46, .42); M.lm = .5; M.grid(P2, np.array([[(b, a) for b in L] for a in z]), "planks", C=C, flip=True); M.lm = 1.; M.hue = (.23, .21, .20)
     for s in (-1, 1): M.box((s * 1.42, float(y[0]) - .02, 0), (.03, .055, 2 * ZE + .04), "paint", "z", .006); M.tube([(s * 1.445, float(y[0]) - .03, k) for k in (-ZE, ZE)], .022, "rust", 6)
