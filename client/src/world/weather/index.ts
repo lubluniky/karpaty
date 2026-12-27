@@ -68,7 +68,7 @@ void main(){
   vec3 view = -to; float m = pow(max(dot(view, uMoon.xyz), 0.), 3.);
   vec3 lit = uFogA * (uSnow > .5 ? 3.2 : 2.2) + uMoonColor * uMoon.w * (uSnow > .5 ? .2 + .35 * m : .12 + .5 * m) + vec3(.6, .8, .9) * uFlash + min(beamAt(p) * (uSnow > .5 ? .05 : .045), vec3(uSnow > .5 ? 1.6 : 1.1));
   if (drip > .5) lit *= 1.7;
-  if (a > .004 && drip < .5) a *= outside(p);
+  if (a > .004 && drip < .5) a *= openSky(p);
   vC = vec4(lit * ash, a);
   gl_Position = a < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(w, 1.);
 }`;
@@ -111,7 +111,7 @@ void main(){
     col = min(beamAt(p) * .05, .55); a *= smoothstep(.01, .08, max(col.r, col.g)) * (.35 + .65 * w);
     s = max(mix(.003, .007, w * w), dist * uPx * .7);
   }
-  if (a > .01) a *= outside(p);
+  if (a > .01) a *= openSky(p);
   vC = vec4(col, a);
   gl_Position = a < .01 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(p + (x * vQ.x + u * vQ.y) * s, 1.);
 }`;

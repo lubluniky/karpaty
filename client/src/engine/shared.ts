@@ -33,6 +33,13 @@ export const shared = {
   uMoon: { value: new Vector4(-0.549, 0.619, -0.559, 1) },
   /** xyz — направление на полосу рассвета, w — сила 0–1. Пишет небо */
   uDawn: { value: new Vector4(0, 0, -1, 0) },
+  /** Гора над тоннелем, пишет world/biome. A и B — порталы: xz место, zw куда внутрь. Top: высота потолка и её уклон у A, то же у B.
+   *  uCave: x — 1, если тоннель рядом, y — плотность дымки в нём, z — глаза внутри. x = 0 — ничего этого нет */
+  uCaveA: { value: new Vector4(0, 0, 0, 1) }, uCaveB: { value: new Vector4(0, 0, 0, 1) }, uCaveTop: { value: new Vector4() }, uCave: { value: new Vector4() },
+  /** рассеянный свет под горой и цвет дымки там */
+  uCaveSky: { value: new Color(0) }, uCaveHaze: { value: new Color(0) },
+  /** снег на земле и ветках: от z = x до z = y сила идёт от z к w. По умолчанию его нет */
+  uSnowy: { value: new Vector4(0, 1, 0, 0) },
   /** вспышка молнии 0–1. Пишет погода, движок прибавляет к общему свету */
   uFlash: { value: 0 },
 };

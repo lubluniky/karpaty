@@ -97,6 +97,8 @@ vec2 cone(vec3 o, vec3 v, vec3 d, float c, float end){
   if (end > b + .001 && within(o, v, d, c, (b + end) * .5)) return vec2(b, end);
   return vec2(0.);
 }
+/* под горой туман светит своим */
+vec3 dimAt(vec3 p, vec3 dim){ return uCave.x > 0. ? mix(dim, uCaveHaze * 1.5, smoothstep(0., 9., caveAt(p))) : dim; }
 void main(){
   float z = texture2D(tDepth, vUv).r; z = uNear.x * uNear.y / (uNear.y - z * (uNear.y - uNear.x));
   vec3 eye = uEye[3].xyz, v = normalize(vRay); float len = min(z * length(vRay), 110.), far = min(len, 62.);
@@ -110,7 +112,7 @@ void main(){
     float t = far * pow((float(i) + j) / N, 1.7), dt = far * pow(float(i + 1) / N, 1.7) - last; last += dt;
     vec3 p = eye + v * t; vec2 d = mistAt(p); if (d.x < .001) continue;
     float a = 1. - exp(-d.x * uRains.w * uAir.x * dt * outside(p) * smoothstep(62., 45., t));
-    S += T * a * dim * (1. + .9 * d.y); T *= 1. - a;
+    S += T * a * dimAt(p, dim) * (1. + .9 * d.y); T *= 1. - a;
   }
   /* дым и пар: отрезок взгляда рядом с осью струи, шесть проб */
   for (int i = 0; i < 3; i++) if (uPuffPos[i].w > .01) {
@@ -123,7 +125,7 @@ void main(){
       float r = uPuffShape[i].x + uPuffShape[i].y * sqrt(s), n = ragged(vec3(wp.x, wp.y - uTime * 1.4, wp.z) * (3.2 / (1. + r * .5)));
       float d = smoothstep(1.05, .2, length(q - a * s) / r + (n - .5) * 1.5) * (1. - age) * (1. - age) * uPuffPos[i].w / (.3 + r * .55);
       float al = 1. - exp(-d * dt * 2.4 * outside(wp)); if (al < .002) continue;
-      vec3 l = (dim * 3.2 + uMoonColor * uMoon.w * .03 + beamAt(wp) * .012) * uPuffShape[i].z;
+      vec3 l = (dimAt(wp, dim) * 3.2 + uMoonColor * uMoon.w * .03 * (1. - step(.001, caveAt(wp))) + beamAt(wp) * .012) * uPuffShape[i].z;
       for (int m = 0; m < 3; m++) if (uBeamPos[m].w > 0.) { vec3 h = wp - uBeamPos[m].xyz; l += uBeamColor[m].rgb * uPuffShape[i].z * .0011 / (1. + dot(h, h)); }
       S += T * al * l; T *= 1. - al;
     }
