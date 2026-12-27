@@ -8,7 +8,7 @@ export interface Settings { lang: 'uk' | 'ru'; quality: Quality | 'auto'; sound:
 export interface UiHooks {
   net: Net;
   /** Нажали «Грати»: здесь же браузер разрешает звук. */
-  onStart(name: string, hero: number): void;
+  /** hero — куртка и место, fig — фигура (0 мужская, 1 женская): друг от друга не зависят. */ onStart(name: string, hero: number, fig: number): void;
   onSettings(s: Settings): void;
   /** В крафте выбрали постройку: окно уже закрыто, игра показывает призрак. recipe — номер рецепта из net.state.recipes. */
   onBuild(recipe: number): void;

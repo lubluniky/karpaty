@@ -12,7 +12,7 @@ const srv = createServer((q, s) => { if (q.url === '/favicon.ico') return void s
 await new Promise((r) => srv.once('listening', r));
 const ip = Object.values(networkInterfaces()).flat().find((n) => n.family === 'IPv4' && !n.internal)?.address ?? '127.0.0.1', base = `http://${ip}:${srv.address().port}/sandbox/tex.html`;
 const PAD = [1194, 834], PHONE = [912, 420], jobs = [
-  ['webp', 'c', 'from=webp', PAD], ['ktx2-bc7', 'c', '', PAD], ['ktx2-astc', 'c', 'fmt=astc', PAD], ['webp-close', 'c', 'from=webp&close=1&still=1', PAD], ['ktx2-astc-close', 'c', 'fmt=astc&close=1&still=1', PAD],
+  ['rgba', 'c', 'fmt=rgba', PAD], ['ktx2-bc7', 'c', '', PAD], ['ktx2-astc', 'c', 'fmt=astc', PAD], ['rgba-close', 'c', 'fmt=rgba&close=1&still=1', PAD], ['ktx2-astc-close', 'c', 'fmt=astc&close=1&still=1', PAD],
   ['ktx2-phone', 'c', '', PHONE], ['churn', 'c', 'churn=40', PHONE], ['cut', 'c', '', PHONE], ['lost', 'c', '', PHONE], ['webkit', 'w', '', PAD], ['webkit-phone', 'w', '', PHONE],
 ].filter(([n]) => !only || new RegExp(only).test(n));
 const browsers = { c: await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] }), w: jobs.some((j) => j[1] === 'w') ? await webkit.launch() : null };
@@ -35,9 +35,9 @@ async function one([name, b, params, [width, height]]) {
   const real = errs.filter((e) => !(name === 'cut' && /ERR_FAILED/.test(e)) && !(name === 'lost' && /[Cc]ontext/.test(e))); if (real.length) { bad = 1; console.log(`ПЛОХО ${name}, консоль: ${[...new Set(real)].slice(0, 4).join(' | ').slice(0, 900)}`); } await p.close();
 }
 await Promise.all([0, 1, 2].map(async () => { for (let j; (j = queue.shift());) await one(j); }));
-// Числа бывают хороши, а на экране мусор: сравнить снимки с прежней землёй. Хуже 24 дБ — сломано.
+// Числа бывают хороши, а на экране мусор: сравнить снимки с распаковкой без сжатия. Хуже 24 дБ — сломано.
 const url = (n) => `data:image/png;base64,${readFileSync(join(out, `${n}.png`)).toString('base64')}`, pg = await browsers.c.newPage();
-for (const [a, b] of [['webp', 'ktx2-bc7'], ['webp', 'ktx2-astc'], ['webp', 'webkit'], ['webp-close', 'ktx2-astc-close']]) if ([a, b].every((n) => existsSync(join(out, `${n}.png`)))) {
+for (const [a, b] of [['rgba', 'ktx2-bc7'], ['rgba', 'ktx2-astc'], ['rgba', 'webkit'], ['rgba-close', 'ktx2-astc-close']]) if ([a, b].every((n) => existsSync(join(out, `${n}.png`)))) {
   const db = await pg.evaluate(async (u) => { const [x, y] = await Promise.all(u.map(async (s) => { const i = new Image(); i.src = s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 100, i.width, i.height - 100).data; })); let e = 0; for (let k = 0; k < x.length; k++) e += (x[k] - y[k]) ** 2; return 10 * Math.log10(255 ** 2 / Math.max(1e-6, e / x.length * 4 / 3)); }, [url(a), url(b)]);
   console.log(`${b} против ${a}: ${db.toFixed(1)} дБ`); if (db < 24) { bad = 1; console.log(`ПЛОХО ${b}: картинка не та`); }
 }

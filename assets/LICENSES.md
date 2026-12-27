@@ -9,7 +9,6 @@
 | `basis/basis_transcoder.js`, `.wasm` | github.com/BinomialLLC/basis_universal, v2_50 | Binomial LLC | Apache 2.0 |
 
 <!-- текстуры: пишет tools/tex/pack.mjs --docs -->
-| Файл | Источник | Автор | Лицензия |
 | --- | --- | --- | --- |
 | textures/flora/*, слой bark | https://polyhaven.com/a/pine_bark | Poly Haven | CC0 |
 | textures/flora/*, слой rock | https://polyhaven.com/a/mossy_rock | Poly Haven | CC0 |
@@ -29,7 +28,6 @@
 
 Остальное, дописывать в конец:
 
-| Файл | Источник | Автор | Лицензия |
 | --- | --- | --- | --- |
 | `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
 | `assets/textures/k1/fir_twigs*.webp` | https://polyhaven.com/a/fir_tree_01 | Poly Haven | CC0 |
@@ -61,7 +59,6 @@
 | `textures/flora/under_*`: мох | polyhaven.com/a/moss_01 | Rob Tuytel | CC0 |
 | `textures/flora/under_*`: листья черники | polyhaven.com/a/periwinkle_plant | Amal Kumar | CC0 |
 | `textures/flora/under_*`: кислица | polyhaven.com/a/shrub_sorrel_01 | Rico Cilliers | CC0 |
-| `world/ground-cliff.webp` | polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
 | `models/forest/axe*` | polyhaven.com/a/wooden_axe | Ulan Cabanilla | CC0 |
 | `models/forest/lantern*` (краска перекрашена) | polyhaven.com/a/vintage_flashlight | Omar M. El-Safy | CC0 |
 | `assets/textures/k1/wool_boucle*.webp` | https://polyhaven.com/a/wool_boucle | Poly Haven | CC0 |

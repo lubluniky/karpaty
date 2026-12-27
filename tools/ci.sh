@@ -4,7 +4,7 @@
 # на проверку, не больше трёх сразу), нет её — постоянная машина Builder. Запускает это tools/merge.sh, руками обычно не нужно.
 # Код 0 — хорошо, 1 — красно, 9 — ни одной машины нет. tools/ci.sh up — поднять машину Builder, одну на всех; down — снять её.
 set -euo pipefail
-cd "$(git rev-parse --show-toplevel)"; G=$(git rev-parse --path-format=absolute --git-common-dir); BOX=$G/ci.box; PART=${1:-}
+cd "$(git rev-parse --show-toplevel)"; G=$(git rev-parse --path-format=absolute --git-common-dir); BOX=$G/warm.box; PART=${1:-}
 T=$(mktemp -d); W=; S=; trap 'rm -rf "$T"; [ -z "$S" ] || rm -rf "$S"; [ -z "$W" ] || git branch -qD "ci/$W" 2>/dev/null || true' EXIT
 slot(){ # $1 имя машины, $2 сколько мест; ждём своё место, место умершего забираем
   local i n p; for i in $(seq 1200); do for n in $(seq "$2"); do S=$G/ci.slot.$1.$n
@@ -29,8 +29,8 @@ c=\$(( $N * 6 + 180 )); exec timeout 300 nice -n 10 taskset -c \$c-\$((c+5)) nod
 R
   free; [ $r -le 1 ] || return 9; return $r; }
 
-box(){ # машина Builder: история лежит в r.git, едут новые коммиты
-  local h r=0 c; slot "$1" 2 || return 9; h=$(cat "$G/ci.have.$1"); W=$(git rev-parse --short=12 HEAD)-$$; c=$(git rev-parse HEAD); git branch -f "ci/$W" HEAD
+box(){ # машина Builder, одна команда за раз: история лежит в r.git, едут новые коммиты
+  local h r=0 c; slot "$1" 1 || return 9; h=$(cat "$G/warm.have.$1"); W=$(git rev-parse --short=12 HEAD)-$$; c=$(git rev-parse HEAD); git branch -f "ci/$W" HEAD
   git -C "$T" init -q
   if git bundle create -q "$T/$W.bundle" "ci/$W" "^$h" 2>/dev/null; then (cd "$T"; builder push "$1" > /dev/null 2>&1) || { free; return 9; }; rm -f "$T/$W.bundle"; fi
   builder exec --timeout 6m "$1" -- "set -e; cd /work; export PATH=/usr/local/go/bin:\$PATH GOMAXPROCS=4
@@ -45,10 +45,10 @@ case "$PART" in
 up) id=$(builder up --as forge-ci --cpu "${CPU:-8}" --mem "${MEM:-10}" --disk 14 --hold 4h --boat never --wait 25m --no-tree | tail -1)
   git -C "$T" init -q; h=$(git rev-parse main); git bundle create -q "$T/all.bundle" main; (cd "$T"; builder push "$id")
   builder exec "$id" -- 'git init -q --bare r.git; git --git-dir=r.git fetch -q $PWD/all.bundle +main:refs/have/main && rm all.bundle'
-  echo "$h" > "$G/ci.have.$id"; echo "$id" > "$BOX"; echo "машина $id готова"; exit;;
-down) id=$(cat "$BOX"); rm -f "$BOX" "$G/ci.have.$id"; builder rm "$id"; exit;;
+  echo "$h" > "$G/warm.have.$id"; echo "$id" > "$BOX"; echo "машина $id готова"; exit;;
+down) id=$(cat "$BOX"); rm -f "$BOX" "$G/warm.have.$id"; builder rm "$id"; exit;;
 esac
-r=9; id=$(cat ~/ensemble-work/karpaty.shots/gpu.id 2>/dev/null || true)
+r=9; id=; [ "${CI:-}" = box ] || id=$(cat ~/ensemble-work/karpaty.shots/gpu.id 2>/dev/null || true) # CI=box — сразу на машину Builder
 [ -z "$id" ] || [ ! -f "$HOME/.config/builder/gpu/$id.conf" ] || { r=0; card "$id" || r=$?; }
 [ $r != 9 ] || [ ! -s "$BOX" ] || { r=0; box "$(cat "$BOX")" || r=$?; }
 exit $r
