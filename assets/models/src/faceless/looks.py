@@ -46,7 +46,7 @@ def limb(v, names, a, b, k):
     """Утоньшить часть вокруг оси кости."""
     m = part(*names); p, q = R.pos[a], R.pos.get(b, tip.get(b)); e = q - p; t = ((v - p) @ e) / (e @ e); c = p + t[:, None] * e; o = v.copy(); o[m] = (c + (v - c) * k)[m]; return o
 def hem(v, y1, top=.93):
-    m = part("coat") & (v[:, 1] < top) & (D[:, [I(n) for n in R.names if n.startswith("coat")]].sum(1) > .25); y0 = v[part("coat")][:, 1].min(); o = v.copy(); t = (top - v[m, 1]) / (top - y0); o[m, 1] = top - t * (top - y1); return o
+    m = part("coat") & (v[:, 1] < top) & (D[:, [I(n) for n in R.names if n.startswith("coat")]].sum(1) > .25); y0 = v[part("coat")][:, 1].min(); assert y0 > .3, f"низ пальто на {y0:.3f} м: в сетке лишние точки"; o = v.copy(); t = (top - v[m, 1]) / (top - y0); o[m, 1] = top - t * (top - y1); return o
 CLOTH = ("coat", "collar"); T = lambda **k: k
 def look(n):
     v = V0.copy(); c = RG.shade([q for q, _ in B["lod"]], FA0, PID0, len(v), V0).astype(float); add = []; tint = lambda names, rgb: c.__setitem__(part(*names), c[part(*names)] * rgb)

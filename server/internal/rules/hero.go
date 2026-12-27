@@ -470,8 +470,11 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 		r.s.Stats.Downs++
 		r.emit(ev{what: proto.WhatDown, src: p.ID, at: p.Entity})
 		r.log("down", p)
-		if r.mate(p) != nil {
+		if m := r.mate(p); m != nil {
 			r.vira("down", p)
+			if d := &r.d.Down; d.Breath > 0 && r.up(m) { // those around start back: the friend has a moment to come and help
+				r.scare(p.WX, p.WZ, d.BreathNear, d.Breath)
+			}
 		}
 	}
 	return true

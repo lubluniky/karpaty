@@ -394,3 +394,38 @@ func TestRoundByTheDoor(t *testing.T) {
 		}
 	}
 }
+
+// The hand brake is on the last platform: it is let go from there or through the open door, not
+// through the boards or the shut door. The chest inside is not opened from the platform either.
+func TestNothingTakenThroughTheCar(t *testing.T) {
+	for _, c := range []struct {
+		what string
+		open bool
+		x, z float32
+		far  bool
+	}{
+		{"handbrake", false, 0.7, -4.6, false},
+		{"handbrake", true, 0.8, -3.9, true},
+		{"handbrake", false, 0, -3.8, true},
+		{"handbrake", true, 0.1, -4.1, false},
+		{"chest", true, -0.75, -4.7, true},
+		{"chest", true, -0.4, -3.2, false},
+	} {
+		_, r, a, _ := aboard(t, c.open, 3, c.x, c.z, 2, 0, 3)
+		for _, o := range r.fix[3] {
+			if o.Type == r.d.handbrake && c.what == "handbrake" || o.Type != r.d.handbrake && c.what == "chest" && o.X == -0.75 && o.Z == -3.8 {
+				if near := between(a.Entity, o)-o.R <= r.d.Hero.UseReach; !near {
+					t.Errorf("%s from %.1f %.1f: too far for the test", c.what, c.x, c.z)
+				}
+				if r.reach(a, o) == c.far {
+					t.Errorf("%s from %.1f %.1f, doors open %v: in reach %v", c.what, c.x, c.z, c.open, !c.far)
+				}
+				c.what = ""
+				break
+			}
+		}
+		if c.what != "" {
+			t.Errorf("no %s", c.what)
+		}
+	}
+}
