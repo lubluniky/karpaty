@@ -18,10 +18,10 @@ import type { Want } from './want.ts';
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank';
 const REACH = 2.5, IMPACT = 0.42;
 /** Насколько крупно вещь ловится лучом, метры. */
-const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, look: 0.35, sign: 0.35, speaker: 0.35, place1: 0.45, ticket_wall: 0.7, edges5: 0.35 };
+const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, look: 0.35, sign: 0.35, speaker: 0.35, place1: 0.45, ticket_wall: 0.7, edges5: 0.35, look5: 0.35, search5: 0.3, cup5: 0.28, chair5: 0.35, place5: 0.45 };
 const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', look: 'use', sign: 'use', speaker: 'use', place1: 'use', ticket_wall: 'use', edges5: 'use', look5: 'use', cup5: 'use', chair5: 'use', place5: 'use', search5: 'use' };
 /** На это только смотрят: уступает любой вещи, с которой есть дело. */
-const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker', 'look5']);
+const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker']);
 /** Косинус 50°: что дальше от взгляда, то за плечом. */
 const LOOK = 0.64;
 /** Модель сдвинута от своей точки: рука целит не в пол под точкой, а в саму вещь. Вверх и вперёд по yaw, метры. */
@@ -85,7 +85,7 @@ export class Reach {
       case 'chop': return this.blunt ? 'act.chop.axe' : this.felled ? 'act.chop' : 'act.chop.hold';
       case 'door': return s && s.e.state & 2 ? 'act.door.close' : 'act.door.open';
       case 'radio': return this.want.has('radio') ? 'act.radio' : 'act.radio.ask'; // ответили — дальше рацией спрашивают совета
-      case 'use': return s?.name === 'place1' ? 'act.tag' : 'act.use';
+      case 'use': return !s ? 'act.turn' : s.name === 'place1' ? 'act.tag' : 'act.use';
       default: return `act.${this.deed}`;
     }
   }
@@ -152,6 +152,7 @@ export class Reach {
     if (this.deed === 'saw' && !this.sawNear(h)) this.blunt = true;
     if (foe) { if (this.deed !== 'revive') { this.set('attack', face); this.far = this.low = this.blunt = false; this.spot.set(face.x, face.y + 1.1, face.z); } return; }
     if (this.lull > 0 && (this.deed === 'door' || this.deed === 'none')) { this.set('none'); this.far = false; return; } // только что бились: нажатие вдогонку не откроет дверь и не столкнёт со ступеней
+    if (this.deed === 'none' && this.beings.dawn > 0 && !h.canLeap && this.held().startsWith('ticket')) { this.set('use'); this.spot.copy(d).multiplyScalar(0.5).add(o); } // рассвело, половина в руке: у билета есть оборот
     if (this.deed === 'use' && h.canLeap && h.leap.kind === 'alight' && this.seen && this.seen.d2 > 1.7) this.set('none'); // стоят в самом проёме: плакат через всю рубку читать не зовём, сход важнее
     if (this.deed === 'none' && h.canLeap && h.leap.kind !== 'cross') { this.set(h.leap.kind); this.far = this.blunt = false; const q = h.leap.rail, p = poses[h.frame]; if (q && p) { toWorld(p, q.x, h.y + (h.roof ? 0.1 : 1.5), q.z, this.p); this.spot.set(this.p.x, this.p.y, this.p.z); } } // ступени важнее ели за ними
   }
