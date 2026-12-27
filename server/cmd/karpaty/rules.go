@@ -7,8 +7,11 @@ import (
 )
 
 // newRules picks the rules of the game. game.Demo is the other choice, to measure the core alone.
-func newRules(own *personal.File) game.Rules {
+// mate: one who came alone is joined by a hero the server plays, until somebody takes the place.
+// own: the owner's private file, read from the disk of this Mac only.
+func newRules(mate bool, own *personal.File) game.Rules {
 	r := rules.New()
+	r.Mate = mate
 	r.Letter = own.Letter
 	return r
 }
