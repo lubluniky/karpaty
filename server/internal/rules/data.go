@@ -160,6 +160,7 @@ type carDef struct {
 		X, Z   [2]float32
 		Roofed bool
 	}
+	Walls                                            [][4]float32 // x1, z1, x2, z2
 	Doors, Windows, Steps, Ladders, Fittings, Mounts []place
 }
 type trainDef struct {
@@ -197,6 +198,7 @@ type step struct {
 type quest struct {
 	ID, After string
 	Side      bool
+	Loose     bool   // who did the next one already is not asked for this one
 	Live      bool   // a step that was undone comes back
 	Back      string // standing on the way opens everything from this quest on again
 	Until     string // after this event nobody waits for it any more
