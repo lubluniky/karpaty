@@ -8,24 +8,28 @@
 //   --same: оба оставляют куртку по умолчанию, вторую отказывают и она выбирается сама.
 // --idle 60 вместе с --parts: никто ничего не делает, пишем, что игра подсказывает сама.
 // --meek: второй герой не дерётся, его приходится поднимать. Код 1, если никто не упал или никого не подняли. Одному драться трудно: иная ночь так не проходится, это не поломка.
+// --short 8 --seed 1,2,…: только старт, столько секунд игры и хватит. --pause 9: на третьей секунде страницы и такты молчат столько секунд жизни, как на перегруженной машине.
 // Код 1: глава не пройдена, застряли, ошибка в консоли, хост или сеть вышли за потолки GAME.md.
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { launch, openFrozen } from './page.mjs';
+import { launch, openFrozen, throttle } from './page.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const cap = Number(flag('cap', '1500')), stall = Number(flag('stall', '240')), seeds = flag('seed', '7').split(','), out = flag('out', 'out/pair'), parts = flag('parts'), only = flag('only')?.split(','), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(out, { recursive: true });
-const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), quality = hands || idle ? 'high' : 'low';
+const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), short = Number(flag('short', '0')), quality = hands || idle ? 'high' : 'low';
 const free = () => new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); });
 
 // Сервер тот же, подменён только источник тактов: ticker.go.txt (имя с .txt, чтобы Go не принял его за пакет).
 const tmp = mkdtempSync(join(tmpdir(), 'pair-')), exe = join(tmp, 'host'), pkg = join(process.cwd(), 'server/internal/game'), loop = readFileSync(join(pkg, 'loop.go'), 'utf8'), swapped = loop.replace('time.NewTicker(time.Second / Rate)', 'newFilmTicker(time.Second / Rate)');
 if (swapped === loop) { console.error('loop.go изменился: не нашёл тактов'); process.exit(1); }
 copyFileSync(new URL('./ticker.go.txt', import.meta.url), join(tmp, 'ticker.go')); writeFileSync(join(tmp, 'loop.go'), swapped); writeFileSync(join(tmp, 'o.json'), JSON.stringify({ Replace: { [join(pkg, 'loop.go')]: join(tmp, 'loop.go'), [join(pkg, 'film_ticker.go')]: join(tmp, 'ticker.go') } }));
+// Хост рвёт связь после семи секунд молчания по настоящим часам, а у страниц здесь часы от тактов: на долгом снимке обе замолкают, хост остаётся один и правильно останавливает мир. В проверке терпение другое.
+const hostGo = join(process.cwd(), 'server/internal/host/host.go'), calm = readFileSync(hostGo, 'utf8').replace('var idle = 7 * time.Second', 'var idle = 30 * time.Minute'); if (!calm.includes('30 * time.Minute')) { console.error('host.go изменился: не нашёл терпения хоста'); process.exit(1); }
+writeFileSync(join(tmp, 'host.go'), calm); { const o = JSON.parse(readFileSync(join(tmp, 'o.json'), 'utf8')); o.Replace[hostGo] = join(tmp, 'host.go'); writeFileSync(join(tmp, 'o.json'), JSON.stringify(o)); }
 const built = spawnSync('go', ['build', '-overlay', join(tmp, 'o.json'), '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status !== 0) { console.error('хост не собрался', built.error ?? built.stderr); process.exit(1); }
 const brain = readFileSync(new URL('./brain.js', import.meta.url), 'utf8');
 
@@ -71,10 +75,10 @@ async function enter(two, name, say, bad) {
 
 async function play(name, from, stopAfter, seed) {
   const say = (t) => console.log(`[${name}] ${t}`), bad = [], dir = mkdtempSync(join(tmp, 'g-')), save = join(dir, 'save.json'), [port, beat] = await Promise.all([free(), free()]); if (from) copyFileSync(from, save);
-  const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', seed, ...(from ? [] : ['-new'])], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FILM_TICK: String(beat) } }); let log = ''; host.stdout.on('data', (b) => (log += b)); host.stderr.on('data', (b) => (log += b));
+  const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', seed, ...(from ? [] : ['-new'])], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FILM_TICK: String(beat), GOTRACEBACK: 'all' } }), held = throttle(), born = Date.now(); let log = ''; host.stdout.on('data', (b) => (log += b)); host.stderr.on('data', (b) => (log += b));
   const cpu = () => { try { const f = readFileSync(`/proc/${host.pid}/stat`, 'utf8').split(') ')[1].split(' '); return (Number(f[11]) + Number(f[12])) / 100; } catch { return 0; } };
   const base = `http://127.0.0.1:${port}/`, b = await launch(), seen = []; let done = false, sec = 0, two = [];
-  let peeks = 0; const eyed = new Set(); const shot = async (tag, i) => { const p = two[i]; { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
+  let why = '', tail = 0, peeks = 0, pause = Number(flag('pause', '0')); const eyed = new Set(); const shot = async (tag, i) => { const p = two[i]; { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
   try {
     for (let i = 0; i < 100; i++) { if (await fetch(base).then((r) => r.ok, () => false)) break; await sleep(100); }
     const sizes = ['1194x834', '912x420'], ctx = await Promise.all(sizes.map((s) => { const [width, height] = s.split('x').map(Number); return b.newContext({ viewport: { width, height } }); })); b.karpaty = {}; for (const [i, c] of ctx.entries()) { await c.addInitScript(pace); b.karpaty[`${sizes[i]}@1false`] = c; }
@@ -85,7 +89,11 @@ async function play(name, from, stopAfter, seed) {
     const t0 = Date.now(); let step1 = '', c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null, looks = []; const told = [new Set(), new Set()], diary = [];
     for (let n = 1; sec < cap; n++) {
       const full = n % 20 === 0;
-      for (let k = 0; ; k++) { if ((await fetch(`http://127.0.0.1:${beat}/tick`)).ok) break; if (k > 20) { host.kill('SIGQUIT'); await sleep(700); writeFileSync(`${out}/${name}-host.txt`, log); throw new Error(`сервер не делает такт, его стеки в ${out}/${name}-host.txt: ${host.exitCode ?? 'жив'} ${log.split('\n').filter((l) => /panic|fatal|error|internal\/(rules|game)/.test(l)).slice(0, 12).join(' | ').slice(0, 1200)}`); } }
+      for (let k = 0; ; k++) { const beatOk = await fetch(`http://127.0.0.1:${beat}/tick`).then((r) => r.ok, (e) => { why = `${e.cause?.code ?? e.cause ?? e}`; return false; }); if (beatOk) break; if (host.exitCode !== null || host.signalCode || k > 20) {
+          const links = await Promise.all(two.map((p) => p.evaluate(() => { const n = globalThis.karpaty.net; return `${n.state.link} ${n.state.reason}, сокет ${n.ws?.readyState ?? 'нет'}, скрыта ${document.hidden}, слышно ${Math.round(performance.now() - n.heard)} мс назад`; }).catch((e) => String(e).slice(0, 80)))), life = ((Date.now() - born) / 1000).toFixed(1), hold = held(), alive = host.exitCode === null;
+          host.kill('SIGQUIT'); await sleep(700); const f = `${out}/${name}-host.txt`; writeFileSync(f, `секунда игры ${sec}, жизни ${life}, придержек ${hold}\nклавиши: ${links[0]}\nпалец: ${links[1]}\n\n${log}`);
+          throw new Error(`сервер не делает такт на ${n}-м такте (${life} с жизни, ${why ? `зов: ${why}, ` : ''}хост ${alive ? 'жив' : `умер ${host.exitCode} ${host.signalCode ?? ''}`}, придержек ${hold}); связь: ${links.join(' / ')}; стеки ${f}`);
+        } }
       const r = await Promise.all(two.map((p) => p.evaluate((f) => globalThis.pace.step(f), full))); if (!full) continue;
       [x, y] = r; sec = n / 20; if (sec === 1) { c0 = cpu(); b0 = x.bytes + y.bytes; }
       for (const [i, r] of [x, y].entries()) { const now = new Set(r.words), fresh = r.words.filter((w) => !told[i].has(w)); told[i] = now; if (fresh.length) diary.push(`${String(sec).padStart(4)} с  ${i ? 'палец  ' : 'клавиши'}  ${fresh.join(' | ')}`); }
@@ -93,13 +101,18 @@ async function play(name, from, stopAfter, seed) {
       if (looks[0] && sec >= looks[0].at) await shots(looks.shift().tag);
       const open = x.q.filter((q) => !q[3]), now = open.map((q) => q[0]).join('+') || 'ничего', mark = JSON.stringify([x.q, Math.floor(x.train.s / 30), Math.floor(x.train.p / 10)]);
       const part = open.map((q) => `${q[0]}${q[1]}`).join('+'); if (hands && part !== step1) { if (step1 && now === quest) looks.push({ tag: `шаг-${part}`, at: sec + 1 }); step1 = part; }
-      if (now !== quest) {
+      if (now !== quest && !tail) {
         if (quest) { seen.push([quest, sec]); say(`${sec} с: ${quest} → ${now} (${Math.round((Date.now() - t0) / 1000)} с жизни)`); if (hands) looks.push({ tag: now, at: sec + 2 }); else await shots(now); if (!from && seed === seeds[0] && open.length) keep = { now, was: existsSync(save) ? statSync(save).mtimeMs : 0 }; if (stopAfter && quest !== 'ничего') { done = true; break; } }
         quest = now; if (idle) looks.push({ tag: `${now}-сразу`, at: sec + 3 });
       }
       if (keep && existsSync(save) && statSync(save).mtimeMs > keep.was) { copyFileSync(save, `${out}/save-${keep.now}.json`); keep = null; }
+      if (sec === 3 && pause) { await sleep(pause * 1000); pause = 0; }
+      if (short && sec >= short) { say(`${sec} с игры, такты идут; придержек ${held()}`); return { name, bad: [], seen, done: true }; }
       if (idle && sec >= idle) { done = true; break; }
-      if (x.chapter > 1 || seen.some(([q]) => q !== 'ничего') && !open.length) { done = true; say(`${sec} с: глава пройдена`); break; }
+      if (tail ? sec >= tail : x.chapter > 1 || seen.some(([q]) => q !== 'ничего') && !open.length) {
+        if (tail || !hands) { done = true; if (!hands) say(`${sec} с: глава пройдена`); else if (x.chapter < 2 && y.chapter < 2) bad.push('глава 1 пройдена, а через минуту глава 2 не началась'); break; }
+        tail = sec + 62; say(`${sec} с: глава пройдена, смотрим конец ещё минуту`); for (let t = 6; t <= 60; t += 6) looks.push({ tag: `конец-${String(t).padStart(2, '0')}`, at: sec + t }); // Віра договаривает, потом страница конца, потом глава 2
+      }
       if (mark !== last) { last = mark; moved = sec; } else if (sec - moved > stall) { bad.push(`застряли на ${now}: ${JSON.stringify(x)} ${JSON.stringify(y)}`); break; }
       if (sec % 30 === 0) say(`${sec} с ${JSON.stringify(open)} врагов ${x.foes} ${x.bot.job} @${x.at} hp ${x.hp} | ${y.bot.job} @${y.at} hp ${y.hp} | ${JSON.stringify(x.train)}`);
     }
