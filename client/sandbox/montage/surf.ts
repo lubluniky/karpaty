@@ -13,7 +13,7 @@ const show = ask.get('l') ? ask.get('l')!.split(',') : set.layers, W = num('w', 
 /** Плоскость w × h: слой и метры плитки пишутся в вершины так же, как это делает bl.export. */
 function sheet(w: number, h: number, layer: number): Mesh<BufferGeometry> {
   const g = new PlaneGeometry(w, h, 24, 24), n = g.attributes['position']!.count, c = new Float32Array(n * 4), uv = g.attributes['uv']!, m = meta.metres[layer] ?? 1;
-  for (let i = 0; i < n; i++) { c.set([1, 1, 1, layer / 255], i * 4); uv.setXY(i, uv.getX(i) * w / m, (1 - uv.getY(i)) * h / m); }
+  for (let i = 0; i < n; i++) { c.set([1, 1, 1, set.slots.indexOf(layer) / 255], i * 4); uv.setXY(i, uv.getX(i) * w / m, (1 - uv.getY(i)) * h / m); }
   g.setAttribute('color', new BufferAttribute(c, 4)); const o = new Mesh(g, mat); o.castShadow = o.receiveShadow = true; all.add(o); return o;
 }
 show.forEach((l, i) => {

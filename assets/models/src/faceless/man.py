@@ -1,4 +1,4 @@
-"""Безбилетник: крой montage-people (hands/wear.py) в гражданском сером, смазанная голова (flesh.py), общий скелет people/rig.py. -> out/faceless.glb
+"""Безбилетник: крой из hands/wear.py в гражданском сером, смазанная голова (flesh.py), общий скелет people/rig.py. -> out/faceless.glb
     . assets/models/src/hands/src; python man.py [man]        STEP=view — только снимок тяжёлой сцены, STEP=clips — клипы и экспорт без запекания"""
 import os, sys; sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hands")]
 from wear import *
@@ -139,7 +139,7 @@ def export(path):
     if keep: [j.pop(k, None) for k in ("images", "textures", "samplers")]; j["materials"] = [{"name": j["materials"][0].get("name", "faceless"), "doubleSided": True}]
     t = json.dumps(j).encode(); t += b" " * (-len(t) % 4); open(raw + ".glb", "wb").write(struct.pack("<III", 0x46546C67, 2, 28 + len(t) + len(D_)) + struct.pack("<II", len(t), 0x4E4F534A) + t + struct.pack("<II", len(D_), 0x4E4942) + bytes(D_))
     q = subprocess.run([os.environ["KIT"] + "/gltfpack", "-i", raw + ".glb", "-o", path, "-kn", "-km", "-ke", "-kv", "-cc", "-vtf", "-vn", "10", "-tc", "-tq", "9", "-tj", "8", "-tu", "normal"], capture_output=True, text=True); print(q.stdout[-300:], q.stderr[-500:]); q.returncode and sys.exit("gltfpack"); d = tempfile.mkdtemp(); [M.tex[k].save(f"{d}/{k}.png") for k in M.tex]
-    # сжатие forge-2-tex, но из исходных карт, а не из уже сжатых: цвет не портится дважды
+    # сжатие как в tools/tex, но из исходных карт, а не из уже сжатых: цвет не портится дважды
     if keep: graft(path, *keep)
     os.environ.get("TEX") not in ("0", "keep") and subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../tools/tex/glb.mjs"), path, "--color", "8x8", "--normal", "6x6", "--orm", "8x8", *[x for k in M.tex for x in (f"--from-{k}", f"{d}/{k}.png")]], check=True); [os.remove(f"{d}/{k}.png") for k in M.tex]; os.rmdir(d)
     os.replace(raw + ".json", path[:-4] + ".json"); os.remove(raw + ".glb"); i = json.load(open(path[:-4] + ".json")); i["pace"] = {k: c["pace"] for k, c in i["clips"].items() if "pace" in c}; i.update(M.extras); json.dump(i, open(path[:-4] + ".json", "w"), ensure_ascii=False, indent=1); M.log(path, f"{os.path.getsize(path) / 1e6:.2f} МБ", i["tris"], {k: c["dur"] for k, c in i["clips"].items()})
