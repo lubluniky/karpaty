@@ -89,7 +89,7 @@ export class Beings {
       if (v.actor) {
         const dead = v.name === DEAD, lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, a = e.anim & 127, seq = e.anim | e.animSeq << 8;
         if (seq !== v.anim) { if (v.anim >= 0 && (v.anim & 127) === a) v.actor.setState(Anim.idle, 0); v.anim = seq; }
-        v.actor.setState(a, e.speed); if (!v.partner) (v.actor as MonsterView).mark?.(e.state, e.value); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
+        v.actor.setState(a, e.speed); if (!v.partner) (v.actor as MonsterView).mark?.(e.state, e.value); if (!v.partner) this.torch(v, v.actor as MonsterView, dt); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
         if (dead) { const m = v.actor as MonsterView; m.rail ??= world.data.rail; m.gap = e.value; }
         const every = v.partner || dead || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; }
         v.way += e.speed * dt; const foot = Math.floor(v.way / (e.speed > 4 ? 1.35 : 0.8)); if (foot !== v.foot) { v.foot = foot; if (far < 26 && !dead) this.onFoot?.(v, e.speed > 4); }
@@ -108,6 +108,11 @@ export class Beings {
       if (v.leaving <= 0) { this.gone[i] = this.gone[this.gone.length - 1]!; this.gone.pop(); this.drop(v); }
     }
     this.threat = Math.sqrt(threat);
+  }
+  /** Огонь в руке у чудовища: красный фонарь Стрілочника. */
+  private torch(v: Seen, m: MonsterView, dt: number): void {
+    const l = m.lamp; if (!l) return; if (!v.lamp) { v.lamp = new Lamp(this.engine); v.lamp.parent = l.bone; v.lamp.pos.fromArray(l.offset); v.lamp.color = parseInt(l.color.slice(1), 16); v.lamp.range = 12; v.lamp.goal = 28; }
+    v.lamp.update(dt);
   }
   /** Контролер поворачивает голову к виноватому, на обоих экранах к одному и тому же. */
   private glare(e: NetEntity, m: MonsterView, g: Object3D | undefined): void {
