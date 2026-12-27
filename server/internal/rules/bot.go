@@ -35,6 +35,7 @@ type bot struct {
 	dodged bool
 	short  bool // went for more wood
 
+	blow    float64      // when somebody was last hit in this fight, or nobody was around
 	haste   bool         // the work does not wait until everybody around is gone
 	guard   *game.Player // whom it looks after
 	leash   float32      // how far from them it goes to work, 0: as far as it likes
@@ -169,15 +170,15 @@ func (b *bot) walk(tx, tz, d float32) bool {
 	}
 	// The core knows the way around trees and cars; the step itself goes through the same check
 	// as that of a client.
-	x, z := p.X, p.Z
+	x, y, z := p.X, p.Y, p.Z
 	g.Go(p.Entity, tx, tz, d*game.Rate, 1.0/game.Rate)
-	nx, nz := p.X, p.Z
-	g.SetFrame(p.Entity, 0, x, p.Y, z)
+	nx, ny, nz := p.X, p.Y, p.Z // on a platform the feet are above the ground
+	g.SetFrame(p.Entity, 0, x, y, z)
 	if hyp(nx-x, nz-z) > d { // pushed aside by somebody
 		k := d / hyp(nx-x, nz-z)
 		nx, nz = x+(nx-x)*k, z+(nz-z)*k
 	}
-	g.Walk(p, 0, nx, 0, nz, p.Yaw)
+	g.Walk(p, 0, nx, ny, nz, p.Yaw)
 	return l <= d
 }
 
@@ -274,7 +275,7 @@ func (b *bot) step(frame uint8, x, z, near float32, run bool) bool {
 	}
 	if hyp(n.in[0]-p.X, n.in[1]-p.Z) < 0.5 {
 		if b.g.Train.V < 1 && !b.shut(n) {
-			b.g.Walk(p, 0, ex, 0, ez, p.Yaw)
+			b.g.Walk(p, 0, ex, b.g.Floor(ex, ez), ez, p.Yaw)
 		}
 		return false
 	}
@@ -353,11 +354,14 @@ func (b *bot) fight() bool {
 		}
 	}
 	if foe == nil {
-		b.foe, b.calm = nil, b.g.Now
+		b.foe, b.calm, b.blow = nil, b.g.Now, b.g.Now
 		return false
 	}
 	if foe.Frame == p.Frame || hero(p).HP < b.hp {
 		b.calm = b.g.Now
+	}
+	if hero(p).HP < b.hp {
+		b.blow = b.g.Now
 	}
 	b.hp = hero(p).HP
 	if b.foe != foe {
@@ -398,8 +402,13 @@ func (b *bot) fight() bool {
 	if between(p.Entity, foe) < reach-0.2 && r.touchable(p, foe) {
 		if hero(p).cool <= 0 && b.rnd.Float64() < 0.25+0.3*b.skill {
 			b.do(proto.Act{Do: proto.DoAttack, Has: proto.ActHasId, Id: foe.ID})
+			b.blow = b.g.Now
 		}
 		return true
+	}
+	// They cling outside and fall off again, or stand in the light: this may go on till morning.
+	if b.g.Now-b.blow > 8 {
+		return false
 	}
 	// Go to them only in the same car or if they are near on the ground.
 	if foe.Frame == p.Frame && bd > 1.4 && (p.Frame != 0 || bd < 5) && (m.Beam == 0 || m.Stun > 0 && p.Frame != 0 || b.g.Now-b.seen > 6) { // the light holds it: come and hit, or they stand so till morning
