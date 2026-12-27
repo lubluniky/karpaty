@@ -163,7 +163,7 @@ func (b *bot) walk(tx, tz, d float32) bool {
 	}
 	if g.Now < b.around {
 		tx, tz = b.ax, b.az
-	} else if l > 2.4 && g.Clear(p.X, p.Z, tx, tz) { // nobody has to look for a way that is seen
+	} else if l > 2.4 && g.Straight(p.X, p.Z, tx, tz) { // nobody has to look for a way that is seen
 		tx, tz = p.X+dx/l*2.4, p.Z+dz/l*2.4
 	}
 	// The core knows the way around trees and cars; the step itself goes through the same check
