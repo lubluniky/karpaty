@@ -54,7 +54,7 @@ export class Hands {
     // Уход под кадр и подъём плавные: разгон и торможение, без скачка в первом кадре.
     if (tuck) this.down = Math.max(this.down, smooth(clamp(1 - (this.tuck - dt) / TUCK, 0, 1))); else if (this.rise < RISE && !swap) { this.rise += dt; this.down = 1 - smooth(clamp(this.rise / RISE, 0, 1)); }
     if (swap && this.down > 0.92) { this.item = this.hand = this.next; this.until = this.tuck = 0; this.rise = 1; this.show(); }
-    if (this.tuck > 0 && (this.tuck -= dt) <= 0) { const log = this.hand === 'wood' && this.item !== 'wood'; this.down = log ? 0 : 1; this.rise = log ? RISE : 0; this.show(); /* полено клип сам поднимает из-под кадра */ this.view.update(TUCK); }
+    if (this.tuck > 0 && (this.tuck -= dt) <= 0) { const log = this.hand === 'wood' && this.item !== 'wood'; this.down = log ? 0 : 1; this.rise = log ? RISE : 0; this.show(); this.view.cut?.(); /* полено клип сам поднимает из-под кадра */ this.view.update(TUCK); }
     const a = h.rung ? Anim.climb : h.anim & 127, seq = a | (h.beat & 0xffff) << 8, calm = a === Anim.idle || a === Anim.walk || a === Anim.run || a === Anim.crouch;
     // Пилят долго, а движение приходит одно: ход пилы повторяем, пока герой держит дело.
     const plank = a === Anim.build && this.job === 'saw', saw = plank || (a === Anim.pull && this.item === 'saw' && !swap); if (saw && seq === this.anim && this.tuck <= 0 && this.until <= dt) { this.until = ONCE[Anim.chop]! + dt; this.view.setState(Anim.chop, 0); }
