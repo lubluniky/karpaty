@@ -21,7 +21,7 @@
       { "at": 600, "every": 13, "max": 4, "watchers": 9 },
       { "at": 720, "every": 9,  "max": 7, "watchers": 9 },
       { "at": 900, "every": 6,  "max": 12, "watchers": 10 } ] },
-    "fallen": { "quiet": 8, "siege": [
+    "fallen": { "quiet": 38, "siege": [
       { "at": 0,  "every": 14, "max": 3, "watchers": 6 },
       { "at": 60, "every": 9,  "max": 6, "watchers": 8 },
       { "at": 150, "every": 6, "max": 10, "watchers": 10 } ] }
