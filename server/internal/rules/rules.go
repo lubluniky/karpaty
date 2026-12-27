@@ -1,0 +1,339 @@
+package rules
+
+import (
+	"encoding/json"
+	"math"
+
+	"karpaty/internal/game"
+	"karpaty/internal/proto"
+)
+
+// Rules of the game: one for the life of the server.
+type Rules struct {
+	g  *game.Game
+	d  *data
+	ch *chapter
+	s  State
+
+	kinds   []*objectDef // by the type of g.Map.ObjectTypes, nil: only stands there
+	mons    []*game.Entity
+	items   []*game.Entity
+	builds  []*game.Entity // what the players put on the ground
+	fix     [game.Frames][]*game.Entity
+	wins    []*game.Entity // all windows of the train
+	doors   []*game.Entity
+	entries []entry      // where one gets in, see ways()
+	tree    *game.Entity // across the rails
+	gauges  struct{ fire, steam, water, throttle, brake, hand, radio, whistle, headlight *game.Entity }
+
+	beams  [2]beam
+	count  tally
+	said   map[string]float64
+	near   []spot
+	quest  []proto.Quest
+	talker talker
+
+	Log func(what string, p *game.Player) // for bots and tests
+}
+
+type spot struct {
+	e *game.Entity
+	d float32
+}
+
+// tally is counted anew every tick.
+type tally struct {
+	attackers, watchers, roof, inside, queue int
+	onGround                                 int // monsters after somebody on the ground
+}
+
+// State is what the save file keeps besides entities.
+type State struct {
+	Engine  Engine
+	Stop    int     // the last stop we stood at
+	T       float32 // seconds since the train stood still
+	Spawn   float32 // seconds to the next one who comes
+	Watch   float32
+	Ease    float32 // 1, less after every defeat
+	Jumper  int     // next of ride.jumpers
+	Calls   int     // how many the whistle has called
+	Whistle float32
+	Quests  []questState
+	Stoked  int
+	Used    map[string]uint8 // what was touched by whom, a bit for each hero
+	Crafted map[string]int
+	Regrow  []int
+	Halves  int
+	Wipe    float32
+	Saw     float32
+	Fired   map[string]bool // what is said once a chapter
+	Phase   uint8
+	Done    bool
+	Stats   Stats
+}
+
+// Stats is for the report and the last page of the story.
+type Stats struct {
+	Downs, Wipes, Revives, Faded, Chopped, Built, Stoked, Broken int
+	Together, Apart                                              float64
+}
+
+func New() *Rules { return &Rules{said: map[string]float64{}} }
+
+func (r *Rules) Tables(g *game.Game) (game.Tables, error) {
+	r.g = g
+	var err error
+	if r.d, err = load(g); err != nil {
+		return game.Tables{}, err
+	}
+	if err = r.talker.load(g); err != nil {
+		return game.Tables{}, err
+	}
+	return game.Tables{Types: r.d.types, Items: append([]string{""}, r.d.items.names...), Recipes: append([]string{""}, r.d.recipes.names...)}, nil
+}
+
+func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
+	r.g = g
+	var err error
+	if r.ch, err = r.d.loadChapter(g, g.World.Chapter); err != nil {
+		return err
+	}
+	r.kinds = r.kinds[:0]
+	for _, n := range g.Map.ObjectTypes {
+		var o *objectDef
+		if i := r.d.objects.find(n); i >= 0 {
+			o = &r.d.objects.defs[i]
+		}
+		r.kinds = append(r.kinds, o)
+	}
+	r.mons, r.items, r.builds, r.wins, r.doors, r.tree = nil, nil, nil, nil, nil, nil
+	r.fix = [game.Frames][]*game.Entity{}
+	clear(r.said)
+	r.talker.reset()
+	if saved != nil {
+		if err := json.Unmarshal(saved, &r.s); err != nil {
+			return err
+		}
+		if len(r.s.Quests) != len(r.ch.Quests) {
+			r.s.Quests = make([]questState, len(r.ch.Quests))
+		}
+		// By number: the order of the lists must not depend on how they were read.
+		for id := uint16(1); id < 65535; id++ {
+			e := g.Get(id)
+			if e == nil {
+				if id > 6000 {
+					break
+				}
+				continue
+			}
+			switch e.Kind {
+			case proto.KindBuild:
+				r.keep(e)
+			case proto.KindMonster:
+				r.mons = append(r.mons, e)
+			case proto.KindItem:
+				r.items = append(r.items, e)
+			case proto.KindProp:
+				if e.Type == r.d.fallen {
+					r.tree = e
+				}
+			}
+		}
+	} else {
+		r.begin()
+	}
+	if r.s.Used == nil {
+		r.s.Used = map[string]uint8{}
+	}
+	if r.s.Crafted == nil {
+		r.s.Crafted = map[string]int{}
+	}
+	if r.s.Fired == nil {
+		r.s.Fired = map[string]bool{}
+	}
+	r.publish()
+	r.checkQuests()
+	r.showQuests()
+	return nil
+}
+
+// begin sets up a chapter: the train with all that is on it, and what lies around.
+func (r *Rules) begin() {
+	g, b := r.g, &r.d.train.Boiler
+	old := r.s
+	r.s = State{Ease: 1, Stats: old.Stats, Halves: old.Halves, Quests: make([]questState, len(r.ch.Quests)), Used: map[string]uint8{}, Crafted: map[string]int{}, Fired: map[string]bool{}}
+	r.s.Engine = Engine{S: r.ch.Track.Start, Fire: b.StartFire, Water: b.StartWater, Pressure: b.StartPressure, Brake: 100, Hand: true}
+	g.Train.S = r.s.Engine.S
+	for i := range r.ch.Track.Stops {
+		if r.ch.Track.Stops[i].S <= r.s.Engine.S+1 {
+			r.s.Stop = i
+		}
+	}
+	for f := range r.d.train.Frames {
+		c := &r.d.train.Frames[f]
+		frame := uint8(f + 1)
+		for i := range c.Fittings {
+			p := &c.Fittings[i]
+			e := r.raise(p.typ, frame, p.At[0], p.At[1], p.At[2], p.Yaw)
+			fixed(e).Place = p.ID
+		}
+		for i := range c.Windows {
+			p := &c.Windows[i]
+			yaw := float32(math.Pi / 2)
+			if p.X < 0 {
+				yaw = -yaw
+			}
+			fixed(r.raise(r.d.window, frame, p.X, p.Y, p.Z, yaw)).Place = p.ID
+		}
+		for i := range c.Doors {
+			p := &c.Doors[i]
+			fixed(r.raise(r.d.door, frame, p.X, c.Floor, p.Z, p.Yaw)).Place = p.ID
+		}
+	}
+	for i := range r.ch.Loot {
+		l := &r.ch.Loot[i]
+		e := r.lay(l.item, l.N, l.Frame, l.At[0], l.At[1], l.At[2], 0)
+		lt := loot(e)
+		lt.Till, lt.Still = 1e12, true
+		if l.Hero != nil {
+			lt.For = *l.Hero + 1
+		}
+	}
+	for i := range r.ch.Track.Stops {
+		if s := &r.ch.Track.Stops[i]; s.Forced && r.tree == nil {
+			p := g.Map.Rail.At(s.S + 5)
+			r.tree = g.Spawn(proto.KindProp, r.d.fallen, p[0], p[2])
+			r.tree.R, r.tree.HP, r.tree.HPMax = 0.6, 100, 100
+			q := g.Map.Rail.At(s.S + 6)
+			r.tree.Yaw = float32(math.Atan2(float64(q[0]-p[0]), float64(q[2]-p[2])))
+		}
+	}
+	for _, p := range g.Players {
+		h := hero(p)
+		h.Down, h.HP, p.Rooted, h.hands = 0, max(h.HP, r.d.Hero.HP*0.8), false, hands{}
+		h.Wind = r.d.Down.SecondWind
+		r.seat(p)
+		r.show(p)
+	}
+	r.emit(ev{what: proto.WhatChapter, n: int(g.World.Chapter)})
+}
+
+func (r *Rules) Save() any { return &r.s }
+
+func (r *Rules) NewData(e *game.Entity) any {
+	switch e.Kind {
+	case proto.KindPlayer:
+		return &Hero{}
+	case proto.KindMonster:
+		return &Mon{}
+	case proto.KindBuild:
+		return &Fixed{}
+	case proto.KindItem:
+		return &Loot{}
+	}
+	return nil
+}
+
+func without(l []*game.Entity, e *game.Entity) []*game.Entity {
+	for i := range l {
+		if l[i] == e {
+			copy(l[i:], l[i+1:])
+			l[len(l)-1] = nil
+			return l[:len(l)-1]
+		}
+	}
+	return l
+}
+
+// ev is an event with only what matters; zero fields are not sent.
+type ev struct {
+	what     uint8
+	src, dst uint16
+	typ      uint16
+	at       *game.Entity // where it happens, if not at src
+	x, z     float32
+	n        int
+	key      string
+}
+
+func (v ev) proto() proto.Event {
+	e := proto.Event{What: v.what, Src: v.src, Dst: v.dst, Type: v.typ, N: int16(v.n), Key: v.key}
+	if v.src != 0 {
+		e.Has |= proto.EventHasSrc
+	}
+	if v.dst != 0 {
+		e.Has |= proto.EventHasDst
+	}
+	if v.typ != 0 {
+		e.Has |= proto.EventHasType
+	}
+	if v.at != nil {
+		e.At, e.Frame, e.Y = proto.Vec{X: v.at.X, Z: v.at.Z}, v.at.Frame, v.at.Y
+		e.Has |= proto.EventHasAt | proto.EventHasFrame | proto.EventHasY
+	} else if v.x != 0 || v.z != 0 {
+		e.At = proto.Vec{X: v.x, Z: v.z}
+		e.Has |= proto.EventHasAt
+	}
+	if v.n != 0 {
+		e.Has |= proto.EventHasN
+	}
+	if v.key != "" {
+		e.Has |= proto.EventHasKey
+	}
+	return e
+}
+
+func (r *Rules) emit(v ev)                   { r.g.Emit(v.proto()) }
+func (r *Rules) emitTo(p *game.Player, v ev) { r.g.EmitTo(p, v.proto()) }
+
+// fail tells a player why nothing happened: fail.<why>.
+func (r *Rules) fail(p *game.Player, why string) {
+	h := hero(p)
+	if r.g.Now-h.failed < 0.8 && h.why == why {
+		return
+	}
+	h.failed, h.why = r.g.Now, why
+	r.emitTo(p, ev{what: proto.WhatFail, dst: p.ID, key: "fail." + why})
+}
+
+func (r *Rules) log(what string, p *game.Player) {
+	if r.Log != nil {
+		r.Log(what, p)
+	}
+}
+
+// Tick of the whole world, 20 times a second.
+func (r *Rules) Tick(dt float32) {
+	r.light()
+	r.heroes(dt)
+	r.drive(dt)
+	r.siege(dt)
+	r.monsters(dt)
+	r.loot(dt)
+	if r.g.Tick%5 == 0 {
+		r.checkQuests()
+		r.listen(dt * 5)
+	}
+	r.publish()
+}
+
+func between(a, b *game.Entity) float32 { return hyp(a.WX-b.WX, a.WZ-b.WZ) }
+
+// facing is where an entity looks in the world.
+func (r *Rules) facing(e *game.Entity) float32 { return e.Yaw + r.g.Pose[e.Frame].Yaw }
+
+// turn is how far the look of e is from the direction to a place in the world; 0 to Pi.
+func (r *Rules) turn(e *game.Entity, wx, wz float32) float32 {
+	want := math.Atan2(float64(wx-e.WX), float64(wz-e.WZ))
+	return float32(math.Abs(math.Remainder(want-float64(r.facing(e)), 2*math.Pi)))
+}
+
+// look turns e to a place in the world.
+func (r *Rules) look(e *game.Entity, wx, wz float32) {
+	if hyp(wx-e.WX, wz-e.WZ) > 0.05 {
+		e.Yaw = float32(math.Atan2(float64(wx-e.WX), float64(wz-e.WZ))) - r.g.Pose[e.Frame].Yaw
+	}
+}
+
+func (r *Rules) roll(p float32) bool       { return r.g.Rand.Float32() < p }
+func (r *Rules) pick(a [2]float32) float32 { return a[0] + (a[1]-a[0])*r.g.Rand.Float32() }

@@ -115,8 +115,8 @@ func camel(s string) string {
 	return o
 }
 
-var goTypes = map[string]string{"u8": "uint8", "u16": "uint16", "u32": "uint32", "i8": "int8", "i16": "int16", "f32": "float32", "str": "string", "bool": "bool", "pos": "float32", "ang": "float32"}
-var methods = map[string]string{"u8": "U8", "u16": "U16", "u32": "U32", "i8": "I8", "i16": "I16", "f32": "F32", "str": "Str", "bool": "Bool", "pos": "Pos", "ang": "Ang"}
+var goTypes = map[string]string{"u8": "uint8", "u16": "uint16", "u32": "uint32", "i8": "int8", "i16": "int16", "f32": "float32", "str": "string", "bool": "bool", "pos": "float32", "far": "float32", "ang": "float32"}
+var methods = map[string]string{"u8": "U8", "u16": "U16", "u32": "U32", "i8": "I8", "i16": "I16", "f32": "F32", "str": "Str", "bool": "Bool", "pos": "Pos", "far": "Far", "ang": "Ang"}
 
 func goCode(version string, enums []enum, msgs []*message) string {
 	var b strings.Builder
