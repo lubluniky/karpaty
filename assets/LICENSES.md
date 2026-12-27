@@ -63,3 +63,23 @@
 | assets/textures/surf-world-*.ktx2, слой peeled | [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
 | models/loco-cab-dials.ktx2 | нарисовано кодом (`assets/models/src/loco/dials.py`), буквы набраны шрифтом Liberation Sans | Red Hat | SIL OFL 1.1, в игру уходит только картинка |
+| assets/models/props/axe.glb | [wooden_axe_02](https://polyhaven.com/a/wooden_axe_02), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
+| assets/models/props/flashlight.glb | [vintage_flashlight](https://polyhaven.com/a/vintage_flashlight), упрощено, перепечено, состарено | Omar M. El-Safy (Poly Haven) | CC0 1.0 |
+| assets/models/props/lantern.glb | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, перепечено, состарено | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
+| assets/models/props/radio.glb | [vintage_radio_transceiver](https://polyhaven.com/a/vintage_radio_transceiver), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
+| assets/models/props/shovel.glb | [rusted_spade_01](https://polyhaven.com/a/rusted_spade_01), упрощено, перепечено, состарено | Blemonade (Poly Haven) | CC0 1.0 |
+| assets/models/props/suitcase*.glb | [vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), упрощено, перепечено, состарено | Maximilian Schuster (Poly Haven) | CC0 1.0 |
+| assets/models/props/thermos.glb | [modified_thermos](https://polyhaven.com/a/modified_thermos), упрощено, перепечено, состарено | Alex Weber (Poly Haven) | CC0 1.0 |
+| assets/models/props/oil_lamp.glb | [vintage_oil_lamp](https://polyhaven.com/a/vintage_oil_lamp), упрощено, перепечено, состарено | Monsta3D (Poly Haven) | CC0 1.0 |
+| assets/models/props/crate.glb | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
+| assets/models/props/crate-1.glb | [old_military_crate](https://polyhaven.com/a/old_military_crate), упрощено, перепечено, состарено | Jack Mavar (Poly Haven) | CC0 1.0 |
+| assets/models/props/toolbox.glb | [metal_toolbox](https://polyhaven.com/a/metal_toolbox), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
+| assets/models/props/hammer.glb | [cross_pein_hammer](https://polyhaven.com/a/cross_pein_hammer), упрощено, перепечено, состарено | Tics (Poly Haven) | CC0 1.0 |
+| assets/models/props/wrench.glb | [adjustable_wrench](https://polyhaven.com/a/adjustable_wrench), упрощено, перепечено, состарено | Mateusz Sadek (Poly Haven) | CC0 1.0 |
+| assets/models/props/oilcan.glb | [small_oil_can_01](https://polyhaven.com/a/small_oil_can_01), упрощено, перепечено, состарено | Raven van de Werken (Poly Haven) | CC0 1.0 |
+| assets/models/props/bucket.glb | [wooden_bucket_01](https://polyhaven.com/a/wooden_bucket_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
+| assets/models/props/crowbar.glb | [crowbar_01](https://polyhaven.com/a/crowbar_01), упрощено, перепечено, состарено | Alexander Otterbeck (Poly Haven) | CC0 1.0 |
+| assets/models/props/vice.glb | [bench_vice_01](https://polyhaven.com/a/bench_vice_01), упрощено, перепечено, состарено | Yann Kervran, Antanas Kep (Poly Haven) | CC0 1.0 |
+| assets/models/props/jerrycan.glb | [metal_jerrycan_green](https://polyhaven.com/a/metal_jerrycan_green), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
+| assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
+| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, plaid, scheme, shutter | своя лепка, поверхности из слоёв surf-train выше | montage | своё, сканы CC0 1.0 |
