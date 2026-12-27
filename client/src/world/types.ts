@@ -1,5 +1,6 @@
 /** Договор мира. Формат файлов: docs/world.md. */
 import type { System } from '../engine/types.ts';
+import type { Air } from './air/index.ts';
 import type { Sky } from './sky/index.ts';
 import type { WeatherSystem } from './weather/index.ts';
 import type { Point, RailPose, WorldData } from './data.ts';
@@ -9,6 +10,8 @@ export interface World extends System {
   /** Небо и погода уже внутри мира: отдельно в движок их не добавлять. */
   readonly sky: Sky;
   readonly weather: WeatherSystem;
+  /** Туман, лучи, дым. Своему Post отдай его: createPost({ air: world.air }); дым паровоза — world.air.plumes. */
+  readonly air: Air;
   /** Высота земли в метрах, без обращения к картинке. */
   height(x: number, z: number): number;
   /** Глубина воды, 0 на суше. */
