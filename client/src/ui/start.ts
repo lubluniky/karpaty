@@ -1,10 +1,10 @@
 /** Стартовый экран: окно ночного вагона и половина билета. Выбор куртки меняет половину: левая горчичная, правая синяя. */
-import { el, svg } from './dom.ts';
+import { el, Num, svg } from './dom.ts';
 import { getLang, onLang, setLang, t, type Lang } from './i18n.ts';
 import { cleanName, half, jacket, NAME_MAX, punch } from './ticket.ts';
 import { icon } from './icons.ts';
 
-export interface Start { root: HTMLElement; show(v: boolean): void; dispose(): void }
+export interface Start { root: HTMLElement; show(v: boolean): void; /** Загрузка идёт, пока заполняют билет: тонкая черта под кнопкой. */ progress(p: number): void; /** Куртку заняли: в следующий раз предложить другую. */ swap(): void; dispose(): void }
 export function createStart(parent: Element, go: (name: string, hero: number) => void, settings: () => void, setLangUser: (l: Lang) => void): Start {
   const root = el('section', 'start', parent); root.dataset.ui = '';
   const pic = el('div', 'start-bg', root); pic.setAttribute('role', 'img');
@@ -29,7 +29,7 @@ export function createStart(parent: Element, go: (name: string, hero: number) =>
     return { r, s: el('span', '', l) };
   });
 
-  const btn = el('button', 'go', col); btn.type = 'submit'; const btnT = el('span', '', btn);
+  const btn = el('button', 'go', col); btn.type = 'submit'; const btnT = el('span', '', btn), bar = new Num(btn, '--p', 0.01);
   const set = el('button', 'corner', root); set.type = 'button'; set.append(icon('gear')); set.onclick = settings;
   const lg = el('div', 'langs', root); const lb = (['uk', 'ru'] as const).map((l) => { const x = el('button', '', lg, l === 'uk' ? 'УКР' : 'РУС'); x.type = 'button'; x.onclick = () => { setLang(l); setLangUser(l); }; return [l, x] as const; });
 
@@ -40,8 +40,9 @@ export function createStart(parent: Element, go: (name: string, hero: number) =>
   inp.oninput = () => { const v = cleanName(inp.value).toUpperCase(); if (v !== inp.value) inp.value = v; draw(); };
   inp.onfocus = inp.onblur = draw;
   picks.forEach((p, k) => (p.r.onchange = () => setHero(k)));
-  col.onsubmit = (e) => { e.preventDefault(); const name = inp.value.trim(); if (!name) { inp.focus(); return; } inp.blur(); try { localStorage.setItem('kin.me', JSON.stringify({ name, hero })); } catch { /* частный режим */ } go(name, hero); };
+  col.onsubmit = (e) => { e.preventDefault(); const name = inp.value.trim(); if (!name) { inp.focus(); return; } inp.blur(); keep(); go(name, hero); };
 
+  const keep = () => { try { localStorage.setItem('kin.me', JSON.stringify({ ...mem, name: inp.value.trim(), hero })); } catch { /* частный режим */ } };
   const words = () => {
     h1.textContent = t('ui.title'); pic.setAttribute('aria-label', t('ui.title')); kind.textContent = t('ui.ticket.kind'); no.textContent = `${t('ui.ticket.no')} № 033313`; line.textContent = t('ui.ticket.line');
     toL.textContent = t('ui.ticket.to'); destT.textContent = t('ui.ticket.dest'); fDep.textContent = t('ui.ticket.dep'); fCar.textContent = t('ui.ticket.car'); fSeat.textContent = t('ui.ticket.seat');
@@ -51,5 +52,5 @@ export function createStart(parent: Element, go: (name: string, hero: number) =>
   };
   words(); setHero(hero); const off = onLang(words);
   const ro = new ResizeObserver(draw); ro.observe(nmBox); void document.fonts?.ready.then(draw);
-  return { root, show(v) { root.hidden = !v; if (v) draw(); }, dispose() { off(); ro.disconnect(); root.remove(); } };
+  return { root, show(v) { root.hidden = !v; if (v) draw(); }, progress(p) { bar.set(p); btn.classList.toggle('loads', p < 1); }, swap() { hero = 1 - hero; keep(); }, dispose() { off(); ro.disconnect(); root.remove(); } };
 }
