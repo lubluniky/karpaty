@@ -42,6 +42,14 @@ func (s *Server) static(w http.ResponseWriter, q *http.Request) {
 	if p == "" {
 		p = "index.html"
 	}
+	private := p == letter || strings.HasPrefix(p, "assets/personal/")
+	if p == ownLetter {
+		http.NotFound(w, q)
+		return
+	}
+	if p == letter && s.has(ownLetter) {
+		p = ownLetter
+	}
 	hash, known := s.packed.Files[p]
 	if s.packed.Files != nil && !known {
 		http.NotFound(w, q)
@@ -86,12 +94,30 @@ func (s *Server) static(w http.ResponseWriter, q *http.Request) {
 	case !st.ModTime().IsZero():
 		h.Set("ETag", fmt.Sprintf(`"%x-%x"`, st.Size(), st.ModTime().UnixNano()))
 	}
-	if known && strings.HasPrefix(p, "js/") {
+	if private {
+		h.Set("Cache-Control", "no-store") // leaves nothing behind on the phone
+	} else if known && strings.HasPrefix(p, "js/") {
 		h.Set("Cache-Control", "public, max-age=31536000, immutable") // the name has a hash in it
 	} else {
 		h.Set("Cache-Control", "no-cache") // kept, but asked about every time: usually a 304
 	}
 	http.ServeContent(w, q, p, time.Time{}, rs)
+}
+
+// What the owner writes to the other one lives in a file git does not see. The page asks for the
+// empty one of the repository and gets the real one if there is any. Never log what is inside.
+const letter, ownLetter = "data/personal.json", "data/personal.local.json"
+
+func (s *Server) has(name string) bool {
+	if s.packed.Files != nil {
+		_, ok := s.packed.Files[name]
+		return ok
+	}
+	f, err := s.Files.Open(name)
+	if err == nil {
+		f.Close()
+	}
+	return err == nil
 }
 
 func takesBr(accept string) bool {

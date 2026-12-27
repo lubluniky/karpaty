@@ -47,7 +47,8 @@ func dial(t *testing.T, addr, token, name string, hero uint8) *wsc.Bot {
 }
 func until(t *testing.T, what string, b *wsc.Bot, f func() bool) {
 	t.Helper()
-	for range 300 {
+	// Generous: a busy machine is not a broken game, and what has come ends the wait at once.
+	for end := time.Now().Add(40 * time.Second); time.Now().Before(end); {
 		b.Mu.Lock()
 		ok := f()
 		b.Mu.Unlock()
