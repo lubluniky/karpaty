@@ -14,7 +14,7 @@ import { Beings } from './beings.ts';
 import { Bot } from './bot.ts';
 import { Eyes } from './camera.ts';
 import { hearPlace } from './ear.ts';
-import { ITEMS } from './data.ts';
+import { ITEMS, PEACE } from './data.ts';
 import { Feedback } from './feedback.ts';
 import { Hands } from './hands.ts';
 import { Hero } from './hero.ts';
@@ -225,7 +225,7 @@ export class Game implements System {
     const t = this.torch, q = ITEMS.flashlight, e = this.eyes, l = this.headlight, k = 1 - Math.exp(-dt * 14);
     this.beam.lerp(e.dir, k).normalize(); this.v.set(-Math.cos(this.hero.wyaw), 0, Math.sin(this.hero.wyaw)); t.pos.copy(e.pos).addScaledVector(this.v, 0.2); t.pos.y -= 0.16; t.pos.addScaledVector(e.dir, 0.2); // линза впереди кисти
     // Линза правее и ниже глаз: в упор луч шёл мимо, в плечо. К живому чужому, что стоит спереди ближе четырёх метров в том же месте, пятно плавно сводится под прицел. Того, кто за спиной, за стеной или на крыше, луч не выдаёт.
-    const h = this.hero; let near = 4; for (const v of this.beings.list) { const a = v.e; if (v.kind === Kind.monster && v.d2 < near * near && (v.anim & 127) !== Anim.die && (a.state & 1) === 0 && (v.x - e.pos.x) * e.dir.x + (v.z - e.pos.z) * e.dir.z > 0.3 && (!h.frame || !a.frame || (a.frame === h.frame && (a.state & 8) === 0 && ((a.state & 16) !== 0) === h.roof)) && this.reach['open'](h, v)) near = Math.sqrt(v.d2); }
+    const h = this.hero; let near = 4; if (this.q.net.state.chapter !== PEACE) for (const v of this.beings.list) { const a = v.e; if (v.kind === Kind.monster && v.d2 < near * near && (v.anim & 127) !== Anim.die && (a.state & 1) === 0 && (v.x - e.pos.x) * e.dir.x + (v.z - e.pos.z) * e.dir.z > 0.3 && (!h.frame || !a.frame || (a.frame === h.frame && (a.state & 8) === 0 && ((a.state & 16) !== 0) === h.roof)) && this.reach['open'](h, v)) near = Math.sqrt(v.d2); }
     this.meet += clamp((1 - smooth(2, 4, near)) / Math.max(0.8, near) - this.meet, -2.5 * dt, 2.5 * dt); t.dir.copy(e.pos).sub(t.pos).multiplyScalar(this.meet).add(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? (this.hero.frame === 1 ? 3 : 11) : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
     this.q.engine.clear += ((this.hero.frame === 1 && !this.hero.roof ? this.q.engine.night : 0) - this.q.engine.clear) * ease(2.5, dt);
     // В кабине тень важнее от прожектора: он держит весь кадр.
