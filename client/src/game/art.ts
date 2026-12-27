@@ -15,7 +15,7 @@ export interface TrainView {
   setLamp(unit: number, i: number, k: number): void; setFire(k: number): void; setHeadlight(k: number): void; setDoor(unit: number, id: string, open: number): void;
   gauge(name: string, k: number): void; lever?(name: string, k: number): void; /** Сколько топлива в ящике кабины, 0–1. */ setFill?(what: 'wood' | 'coal', k: number): void; setSpeed(v: number): void; update(dt: number): void; dispose(): void;
 }
-export interface PropView { root: Object3D; setLevel(v: number): void; setDamage(v: number): void; hit(): void; update(dt: number): void; dispose(): void }
+export interface PropView { root: Object3D; setLevel(v: number): void; /** Есть у вещей, которыми сервер ведёт через State. */ setState?(state: number): void; setDamage(v: number): void; hit(): void; update(dt: number): void; dispose(): void }
 export interface Fx { burst(kind: string, pos: Vector3, dir?: Vector3): void }
 export interface Art {
   initArt(o: { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }): void | Promise<void>;
@@ -25,6 +25,8 @@ export interface Art {
   createHands(jacket?: 'mustard' | 'navy'): HandsView;
   /** Куртка и фигура выбираются порознь. */
   createPartner(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView;
+  /** Мавка: напарник спереди, со спины сквозь неё виден мир. Нет её модели — обычный напарник. */
+  createMavka?(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView & MonsterView;
   createMonster(kind: string): MonsterView;
   createProp(kind: string, variant?: number): PropView;
   /** Вещь такой, какой её держат перед глазами. Нужна заранее, для прогрева. */

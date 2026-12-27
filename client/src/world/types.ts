@@ -22,6 +22,8 @@ export interface World extends System {
   walkable(x: number, z: number): boolean;
   /** Сдвиг героя с учётом стволов, камней, воды и построек; пишет в out. y — высота подошв, без неё считаем, что стоит на земле. */
   slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }, y?: number): void;
+  /** Ворота и другие преграды, которые закрывает и открывает сервер. key — одна на вид вещи; hx вдоль, hz поперёк. */
+  bar(key: number, x: number, z: number, yaw: number, hx: number, hz: number, shut: boolean): void;
   /** На чём стоят ноги: пол постройки не выше 0.45 м над y или земля. */
   floor(x: number, z: number, y: number): number;
   /** Номер предмета из файла мира, до края которого не дальше r, или -1. Срубленное и обобранное не считается. */

@@ -155,7 +155,8 @@ export class Game implements System {
   private placeMate(e: Engine): Vector3 {
     const m = this.beings.mate, v = this.v; if (!m) return v.set(0, 0, 0); v.set(m.x, m.y + 2.05, m.z); const far = v.distanceTo(this.eyes.pos), down = (m.e.state & 2) !== 0, { x, y, z: edge } = this.screen(e, v);
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
-    const show = down || (edge ? far > 4 : far > 9); return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
+    // Пока рядом Мавка, метки нет ни над кем: она выдала бы, кто из двоих настоящий (docs/story/ch2-design.md).
+    const show = down || (!this.beings.has('mavka') && (edge ? far > 4 : far > 9)); return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
   }
   dispose(): void { for (const f of this.off) f(); this.sound.dispose(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.glint.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
 }

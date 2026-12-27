@@ -40,7 +40,7 @@ export function buildWorld(d: WorldData, b: Biome | null = null): World {
     update(dt, e) { for (const p of parts) p.update(dt, e); },
     dispose() { for (const p of parts) p.dispose?.(); if (engine?.post === post) engine.post = null; post.dispose?.(); air.dispose(); },
     length: railLength(d.rail), railAt: (s, out) => railAt(d.rail, s, out), nearestS: (x, z) => nearestS(d.rail, x, z),
-    walkable: c.walkable, slide: c.slide, floor: c.floor, nearestObject: c.nearest,
+    walkable: c.walkable, slide: c.slide, bar: c.bar, floor: c.floor, nearestObject: c.nearest,
     objectType: (i) => d.types[d.type[i]!] ?? '',
     objectPos(i, out) { out.x = d.x[i]!; out.y = d.y[i]!; out.z = d.z[i]!; },
     setObject(i, state, hp) { if (i >= 0 && i < d.count) { c.state[i] = state; flora.setObject(i, state, hp); } },

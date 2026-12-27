@@ -17,7 +17,7 @@ export interface Seen {
   root: Object3D | null; actor: ActorView | null; partner: PartnerView | null; prop: PropView | null; lamp: Lamp | null; lampNo: number;
   frame: number; /** место в мире: подошвы или середина вещи */ x: number; y: number; z: number;
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
-  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
+  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** напарник: 0 мужская фигура, 1 женская */ fig: number; /** Мавка: с виду напарник. */ readonly sham: boolean; /** под каким именем фигура ждёт следующего выхода */ key: string;
 }
 const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки входит 60 поленьев: 6 мест по 10
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
@@ -40,6 +40,10 @@ export class Beings {
   }
   /** Фигуру выбирают в билете отдельно от куртки. Список ещё не пришёл — как в createPartner. */
   private fig(e: NetEntity): number { const l = this.net.state.mates; for (let i = 0; i < l.length; i++) if (l[i]!.id === e.id) return l[i]!.fig; return e.type === 1 ? 0 : 1; }
+  /** Чью куртку и фигуру надела Мавка: Value — номер героя. Сервер выводит её, только когда в игре двое. */
+  private guise(e: NetEntity): { jacket: 'mustard' | 'navy'; fig: number } { const l = this.net.state.mates; let fig = e.value === 1 ? 0 : 1; for (let i = 0; i < l.length; i++) if (l[i]!.hero === e.value) fig = l[i]!.fig; return { jacket: e.value === 1 ? 'navy' : 'mustard', fig }; }
+  private sham(jacket: 'mustard' | 'navy', fig: number): PartnerView { return this.art.createMavka?.(jacket, fig ? 'f' : 'm') ?? this.art.createPartner(jacket, fig ? 'f' : 'm'); }
+  private torch(v: Seen): void { v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; }
   private static suit(e: NetEntity, fig: number): string { return `${Beings.jacket(e)}-${fig ? 'f' : 'm'}`; }
   static jacket(e: NetEntity): 'mustard' | 'navy' { return e.type === 1 ? 'navy' : 'mustard'; }
 
@@ -48,10 +52,13 @@ export class Beings {
 
   private add(e: NetEntity): void {
     const old = this.map.get(e.id); if (old) { if (old.e === e) return; this.drop(old); }
-    const v: Seen = { id: e.id, e, name: e.typeName, kind: e.kind, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, d2: 1e9, fig: 0 };
+    // Мавка для игры — ещё один напарник: ни «Напасть», ни тревоги, ни взгляда, который тянется к врагу. Только мелькает, поэтому beings.mate — всегда настоящий.
+    const sham = e.typeName === 'mavka';
+    const v: Seen = { id: e.id, e, name: e.typeName, kind: sham ? Kind.player : e.kind, sham, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, d2: 1e9, fig: 0, key: e.typeName };
     if (e.kind === Kind.player) {
-      if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.root = v.partner.root; v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; }
-    } else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; }
+      if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(v.key = Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.root = v.partner.root; this.torch(v); }
+    } else if (sham) { const g = this.guise(e); v.fig = g.fig; v.partner = (this.pool.get(v.key = `mavka-${g.jacket}-${g.fig ? 'f' : 'm'}`)?.pop() as PartnerView | undefined) ?? this.sham(g.jacket, g.fig); v.actor = v.partner; v.root = v.partner.root; this.torch(v); }
+    else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; }
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
       if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? e.z < -0.5 ? 1 : 0 : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff9a52; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
@@ -61,15 +68,15 @@ export class Beings {
     this.map.set(e.id, v); this.list.push(v);
   }
   private unlist(v: Seen): void { const i = this.list.indexOf(v); if (i >= 0) { this.list[i] = this.list[this.list.length - 1]!; this.list.pop(); } }
-  private leave(id: number): void { const v = this.map.get(id); if (!v) return; this.map.delete(id); this.unlist(v); if (v === this.mate) this.mate = null; if (v.root) { v.leaving = v.kind === Kind.monster ? MELT : LEAVE; this.gone.push(v); } else this.drop(v); }
+  private leave(id: number): void { const v = this.map.get(id); if (!v) return; this.map.delete(id); this.unlist(v); if (v === this.mate) this.mate = null; if (v.sham && v.lamp) v.lamp.goal = 0; if (v.root) { v.leaving = v.kind === Kind.monster || v.sham ? MELT : LEAVE; this.gone.push(v); } else this.drop(v); }
   private drop(v: Seen): void {
     v.root?.removeFromParent(); v.lamp?.dispose();
-    if (v.kind === Kind.monster && v.actor) { (v.actor as MonsterView).setDissolve?.(0); v.actor.root.scale.setScalar(1); }
-    if (v.actor) { const k = v.partner ? Beings.suit(v.e, v.fig) : v.name, p = this.pool.get(k); if (p) p.push(v.actor); else this.pool.set(k, [v.actor]); }
+    if ((v.kind === Kind.monster || v.sham) && v.actor) { (v.actor as MonsterView).setDissolve?.(0); v.actor.root.scale.setScalar(1); }
+    if (v.actor) { const p = this.pool.get(v.key); if (p) p.push(v.actor); else this.pool.set(v.key, [v.actor]); }
     v.prop?.dispose(); if (this.map.get(v.id) === v) { this.map.delete(v.id); this.unlist(v); }
   }
   /** Собрать монстров заранее: первая волна не дёрнет кадр. */
-  warm(kind: string, n: number): void { const p = this.pool.get(kind) ?? []; this.pool.set(kind, p); while (p.length < n) p.push(this.art.createMonster(kind)); }
+  warm(kind: string, n: number): void { if (kind === 'mavka') { for (const j of ['mustard', 'navy'] as const) for (const f of [0, 1]) { const k = `mavka-${j}-${f ? 'f' : 'm'}`; if (!this.pool.get(k)?.length) this.pool.set(k, [this.sham(j, f)]); } return; } const p = this.pool.get(kind) ?? []; this.pool.set(kind, p); while (p.length < n) p.push(this.art.createMonster(kind)); }
   /** Напарник любой фигуры в любой куртке: кто сядет рядом, до входа неизвестно. */
   warmMates(): void { for (const j of ['mustard', 'navy'] as const) for (const b of ['m', 'f'] as const) { const k = `${j}-${b}`; if (!this.pool.get(k)?.length) this.pool.set(k, [this.art.createPartner(j, b)]); } }
   /** Всех, кто ждёт выхода, — на сцену репетиции. */
@@ -101,7 +108,9 @@ export class Beings {
         if (v.partner) this.mateLook(v, v.partner, dt); else if (a !== Anim.die && (e.state & 1) === 0 && v.d2 < threat) threat = v.d2;
       } else if (v.prop) {
         if (e.hp !== v.hp) { if (e.hp < v.hp) v.prop.hit(); v.hp = e.hp; v.prop.setDamage(e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
-        if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value > 1 ? e.value / 100 : e.value); }
+        if (v.prop.setState) { if (e.state !== v.state) { v.state = e.state; v.prop.setState(e.state); } } // Value у таких вещей — номер в главе
+        else if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value > 1 ? e.value / 100 : e.value); }
+        if (v.name === 'gate') world.bar(e.type, v.x, v.z, e.yaw, 2.8, 0.2, e.state >> 8 < 100);
         v.prop.update(dt);
       } else if (v.lamp) this.fixture(v, dt);
       else if (v.name === 'window' && (e.state !== v.state || e.hp !== v.hp)) { v.state = e.state; v.hp = e.hp; this.roll.window(e.frame, e.x, e.z, (e.state & 4) !== 0, (e.state & 8) !== 0, e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
@@ -109,13 +118,13 @@ export class Beings {
       else if (v.name === 'door' && e.state !== v.state) { v.state = e.state; const q = car(e.frame)?.doors?.find((k) => Math.abs(k.x - e.x) < 0.7 && Math.abs(k.z - e.z) < 0.7); this.roll.view.setDoor(e.frame - 1, q?.id ?? (e.z > 0 ? 'front' : 'back'), e.state & 2 ? 1 : 0); }
     }
     for (let i = this.gone.length - 1; i >= 0; i--) {
-      const v = this.gone[i]!; v.leaving -= dt; if (v.kind === Kind.monster && v.actor) { const m = v.actor as MonsterView, k = 1 - Math.max(0, v.leaving) / MELT; if (m.setDissolve) m.setDissolve(k); else v.root!.scale.set(1 - k * 0.6, Math.max(0.02, 1 - k), 1 - k * 0.6); m.update(dt, 1); } if (v.kind === Kind.item && v.root) v.root.scale.setScalar(Math.max(0.01, v.leaving / LEAVE)); v.lamp?.update(dt);
+      const v = this.gone[i]!; v.leaving -= dt; if ((v.kind === Kind.monster || v.sham) && v.actor) { const m = v.actor as MonsterView, k = 1 - Math.max(0, v.leaving) / MELT; if (m.setDissolve) m.setDissolve(k); else v.root!.scale.set(1 - k * 0.6, Math.max(0.02, 1 - k), 1 - k * 0.6); m.update(dt, 1); } if (v.kind === Kind.item && v.root) v.root.scale.setScalar(Math.max(0.01, v.leaving / LEAVE)); v.lamp?.update(dt);
       if (v.leaving <= 0) { this.gone[i] = this.gone[this.gone.length - 1]!; this.gone.pop(); this.drop(v); }
     }
     this.threat = Math.sqrt(threat);
   }
   private mateLook(v: Seen, p: PartnerView, dt: number): void {
-    const e = v.e, item = e.state >> 8, light = (e.state & 1) !== 0; this.mate = v;
+    const e = v.e, item = e.state >> 8, light = (e.state & 1) !== 0; if (!v.sham) this.mate = v;
     const saw = (e.anim & 127) === Anim.pull && this.saws(v), now = saw ? -2 : item; if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : item > 0 ? this.net.state.items[item] ?? null : null); }
     if (light !== v.light) { v.light = light; p.setLight?.(light); }
     p.look?.(e.pitch);
