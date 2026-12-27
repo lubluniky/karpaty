@@ -114,6 +114,10 @@ test('оборот билета: зовём на рассвете, пока не
   const f = fight(null, { ...at, dawn: 60 }); f.run(0.1); f.run(0.1, true); assert.ok(f.acts.includes(Do.use)); f.run(0.1); assert.equal(key(f.run(1)), ''); f.eyes.dir.set(0, -0.6, 1).normalize(); assert.equal(key(f.run(0.1)), 'act.turn');
   const last = fight(null, { ...at, dawn: 100 }); last.quests[0]!.done = true; assert.equal(key(last.run(0.1)), '');
 });
+test('из тамбура сундук за стеной вагона дверь не перебивает, а в самом вагоне открывается', () => {
+  const at = (z: number, thing: number) => { const f = fight(null, { frame: 3, pitch: -0.6 }); f.list.push({ id: 6, kind: Kind.prop, name: 'chest', x: 0, y: 0.3, z: 1.4, sx: 0, sz: 0, d2: 2, anim: 0, e: { frame: 3, x: 0, y: 0, z: thing, state: 0, hp: 100, value: 0 } } as unknown as Seen); f.h.z = z; return key(f.run(0.1)); };
+  assert.equal(at(-2.5, -3.8), 'act.open'); assert.equal(at(-4.9, -3.8), '');
+});
 test('столик: билет в руке — на столике пусто, убрали — лежит там и переворачивается', () => {
   const at = { chapter: 5, dawn: 60, table: true, frame: 2 }, out = fight(null, { ...at, held: 'flashlight' }); assert.equal(key(out.run(0.1)), 'act.turn'); out.run(0.1, true); assert.ok(out.acts.includes(Do.use));
   assert.equal(key(fight(null, { ...at, dawn: 0, held: 'flashlight' }).run(0.1)), ''); const own = fight(null, { ...at, held: 'ticket_left' }); own.run(0.1); assert.equal(own.reach.seen, null);

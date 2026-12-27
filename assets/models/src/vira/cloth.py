@@ -97,11 +97,11 @@ def blouse(who):
     # воротничок: стойка по шее, отворот наружу, уголки вниз
     V_ = np.concatenate([q["v"], v]); T_ = BVHTree.FromPolygons(V_.tolist(), np.r_[q["f"], t + len(q["v"])].tolist()); th = np.radians(np.linspace(-158, 158, 61)) ; side = np.array([1., 0, 0]); fw = np.cross(side, ax); rows = []
     for a in th:
-        dr = side * np.sin(a) + fw * np.cos(a); hit = B.ray_cast((c + ax * .018 + dr * .16).tolist(), (-dr).tolist()); r0 = ((np.array(hit[0]) - c) @ dr if hit[0] is not None else .055) + .0065; k = np.clip((np.degrees(abs(a)) - 0), 0, 180); tip = np.exp(-((180 - 0 - k) / 1e9) ** 2); fr = np.clip(1 - k / 70, 0, 1); rows.append((a, dr, r0, fr))
+        dr = side * np.sin(a) + fw * np.cos(a); hit = B.ray_cast((c + ax * .018 + dr * .16).tolist(), (-dr).tolist()); r0 = ((np.array(hit[0]) - c) @ dr if hit[0] is not None else .055) + .0045; k = np.clip((np.degrees(abs(a)) - 0), 0, 180); tip = np.exp(-((180 - 0 - k) / 1e9) ** 2); fr = np.clip(1 - k / 70, 0, 1); rows.append((a, dr, r0, fr))
     r0 = gaussian_filter(np.array([r[2] for r in rows]), 2.); G_ = []
     for (a, dr, _, fr), r in zip(rows, r0):
         gap = np.clip(.0 + (20 - np.degrees(abs(a))) / 20, 0, 1); line = []
-        for dy, dr_, off in ((.004, .000, 0), (.020, .0010, 0), (.026, .0042, 0), (.022, .0085, 0), (.006, .0170, .0035), (-.012 - .012 * fr, .0270 + .006 * fr, .0030), (-.022 - .030 * fr ** .8, .0360 + .013 * fr, .0026)):
+        for dy, dr_, off in ((.004, .000, 0), (.020, .0010, 0), (.026, .0042, 0), (.022, .0085, 0), (.006, .0170, .0045), (-.012 - .012 * fr, .0270 + .006 * fr, .0045), (-.022 - .030 * fr ** .8, .0360 + .013 * fr, .0040)):
             p = c + ax * dy * K + dr * (r + dr_ * K); p = p - ax * gap * .020 * K + side * np.sign(a) * gap * .012
             if off:      # ложится на верхний слой: луч снаружи, иначе ближайшей оказывается блузка под кофтой
                 o_ = dr * (.55 + .35 * fr) + ax * (.85 - .35 * fr); o_ = o_ / np.linalg.norm(o_); loc, nn, _, _ = T_.ray_cast((p + o_ * .09).tolist(), (-o_).tolist(), .13)

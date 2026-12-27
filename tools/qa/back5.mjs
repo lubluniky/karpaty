@@ -68,6 +68,20 @@ if (!only.length || only.includes('forks')) {
   await go(r.a, 9.4, 157.3); await Promise.all([face(r.a, 0), face(r.b, Math.PI)]); const done = await until(open, 8000); await sleep(600); await shot('met'); say('вернулся и сошлись: щелчок', !done); await sleep(3000); for (const p of two) if (times((await ears(p)).heard, 'clack') !== 1) no.push(`щелчков ${times((await ears(p)).heard, 'clack')}`);
   if (r.bad.length) no.push(r.bad[0]); await r.stop(); if (no.length) bad++; console.log(`${no.length ? 'НЕТ' : 'да '} развилки проверки: ${no.join('; ') || 'каждая как надо'}`);
 }
+// Из четвёртой главы в последнюю, на настоящих часах: сохранение down.json (конец главы 4, поезд идёт), пометку draft снимает тот, кто запускает, и в data, и в dist. Мир новый, снега нет, ноги идут, рывки кадра сосчитаны.
+if (only.includes('next')) {
+  const r = await new Rig('down').start(), no = [], ch = (p) => p.evaluate(() => (globalThis.karpaty.game.placed && globalThis.karpaty.world ? globalThis.karpaty.net.state.chapter : 0));
+  await r.b.evaluate(() => { const g = globalThis.karpaty, t = [...g.net.state.entities.values()].find((e) => e.typeName === 'throttle'); setInterval(() => { if (g.net.state.chapter === 4 && !g.net.state.train.throttle) g.net.act({ do: 14, id: t.id, n: 100 }); }, 2000); });
+  if (!(await until(async () => (await ch(r.a)) === 5 && (await ch(r.b)) === 5, 200000))) no.push('глава 5 не началась'); else {
+    await until(() => r.a.evaluate(() => !globalThis.karpaty.ui.busy), 60000); await sleep(3000);
+    const at = (p) => p.evaluate(() => { const h = globalThis.karpaty.game.hero; return [h.frame, +h.x.toFixed(2), +h.z.toFixed(2), h.sit ?? 0]; }), was = [await at(r.a), await at(r.b)]; console.log(`   проснулись ${JSON.stringify(was)}, загрузка закрыта`); await r.a.screenshot({ path: `${out}/next-1.jpg`, quality: 88 });
+    // Каждый идёт на все четыре стороны по секунде: хоть куда-то ноги идут.
+    for (const [i, p] of [r.a, r.b].entries()) { let far = 0; for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) { const a = await at(p); await p.keyboard.down(k); await sleep(1000); await p.keyboard.up(k); const b = await at(p); far = Math.max(far, a[0] === b[0] ? Math.hypot(a[1] - b[1], a[2] - b[2]) : 9); } console.log(`   ${'АБ'[i]}: за секунду прошёл до ${far.toFixed(2)} м, теперь ${JSON.stringify(await at(p))}`); if (far < 0.4) no.push(`${'АБ'[i]} не может сойти с места`); }
+    // Рывки: длиннейшие кадры за десять секунд взгляда на очередь.
+    const slow = await r.a.evaluate(() => new Promise((ok) => { const l = [], g = globalThis.karpaty, end = performance.now() + 10000; let t = performance.now(); const f = (n) => { l.push(n - t); t = n; g.game.hero.yaw += 0.02; if (n < end) requestAnimationFrame(f); else ok(l.sort((a, b) => b - a).slice(0, 5).map(Math.round)); }; requestAnimationFrame(f); })); console.log(`   самые долгие кадры, мс: ${slow.join(', ')}`); await r.a.screenshot({ path: `${out}/next-2.jpg`, quality: 88 });
+  }
+  if (r.bad.length) no.push(r.bad[0]); await r.stop(); if (no.length) bad++; console.log(`${no.length ? 'НЕТ' : 'да '} из четвёртой в последнюю: ${no.join('; ') || 'началась, ноги идут'}`);
+}
 for (const [s, w] of jobs) {
   const t0 = Date.now(), c = scenes[s], no = []; let r;
   try {

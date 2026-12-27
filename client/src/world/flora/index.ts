@@ -50,6 +50,8 @@ const LEVEL: Record<Quality, { near: number; mid: number; far: number; under: nu
 const CELL = 8, RING = 9;
 /** Ближе — папоротник со всеми вайями, дальше — простой. */
 const FERN = 7;
+/** Лес пересобирается, когда глаз сдвинулся на столько метров. */
+const SLACK = 0.8;
 /** Подлесок: что, сколько на клетку 8×8 м, вес по видам земли [мох, подстилка, грязь, щебень], размер, кучность, доля радиуса. */
 const UNDER = [
   { make: () => P.fern(0), lite: () => P.fern(2), n: 58, w: [0.85, 1, 0.05, 0], s: [0.55, 1.5], noise: 0.4, scale: 0.13, reach: 1 }, { make: () => P.bilberry(), n: 84, w: [1, 0.75, 0.03, 0], s: [0.5, 1.2], noise: 0.36, scale: 0.17, reach: 0.9 },
@@ -217,6 +219,17 @@ export function createFlora(d: WorldData): Flora {
     D[b] = x; D[b + 1] = heightAt(d, x, z); D[b + 2] = z; D[b + 3] = size; D[b + 4] = an; D[b + 6] = -99; D[b + 7] = NEVER; D[b + 11] = 0; D[b + 15] = 0; D[b + 8] = (heightAt(d, x + 0.8, z) - heightAt(d, x - 0.8, z)) / 1.6; D[b + 9] = (heightAt(d, x, z + 0.8) - heightAt(d, x, z - 0.8)) / 1.6;
   }
 
+  /** Кусты клетки, которые правда видно: шейдер прячет их ближе from и дальше to. Запас — сколько камера успевает пройти между сборами. */
+  function pick(to: List, src: Float32Array, n: number, from: number, till: number, ex: number, ey: number, ez: number): number {
+    const O = shared.uOrigin.value, a = Math.max(0, from - SLACK), b = till + SLACK; let got = 0;
+    for (let i = 0; i < n; i++) {
+      const o = i * STRIDE, dx = src[o]! - ex, dy = src[o + 1]! - ey, dz = src[o + 2]! - ez, d2 = dx * dx + dy * dy + dz * dz; if (d2 > b * b || (from > 0 && d2 < a * a)) continue;
+      if (d2 > 9) { V[0] = src[o]! - O.x; V[1] = src[o + 1]! + 0.4; V[2] = src[o + 2]! - O.z; V[3] = 1.6 + Math.sqrt(d2) * 0.07; if (!sees()) continue; }
+      to.push(src, i); got++;
+    }
+    return got;
+  }
+
   function collect(e: Engine, ex: number, ey: number, ez: number): void {
     const l = LEVEL[qual!], now = shared.uTime.value, O = shared.uOrigin.value; for (const q of lists) q.n = 0; wake = NEVER; stats.near = stats.mid = stats.far = stats.under = 0;
     const c = e.camera; M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(M); for (let i = 0; i < 5; i++) { const p = F[i]!; PL[i * 4] = p.normal.x; PL[i * 4 + 1] = p.normal.y; PL[i * 4 + 2] = p.normal.z; PL[i * 4 + 3] = p.constant; }
@@ -255,7 +268,7 @@ export function createFlora(d: WorldData): Flora {
     let cells = 0; const R = l.under + CELL * 0.71;
     for (const s of slots) {
       if (s.cx > 1e8) continue; const x = (s.cx + 0.5) * CELL, z = (s.cz + 0.5) * CELL, q = Math.sqrt((x - ex) * (x - ex) + (z - ez) * (z - ez)); if (q > R) continue; V[0] = x - O.x; V[1] = ey - 1; V[2] = z - O.z; V[3] = 6.5 + q * 0.07; if (q > 9 && !sees()) continue;
-      cells++; for (let u = 0; u < UNDER.length; u++) if (q < l.under * UNDER[u]!.reach + 5.7) { const z = lite[u]; if (!z || q < FERN + 7.7) under[u]!.copy(s.data[u]!, s.n[u]!); if (z && q > FERN - 5.7) z.copy(s.data[u]!, s.n[u]!); stats.under += s.n[u]!; }
+      cells++; for (let u = 0; u < UNDER.length; u++) if (q < l.under * UNDER[u]!.reach + 5.7) { const z = lite[u]; if (!z || q < FERN + 7.7) stats.under += pick(under[u]!, s.data[u]!, s.n[u]!, -1, z ? FERN + 2 : l.under * UNDER[u]!.reach, ex, ey, ez); if (z && q > FERN - 5.7) stats.under += pick(z, s.data[u]!, s.n[u]!, FERN, l.under * UNDER[u]!.reach, ex, ey, ez); }
     }
     stats.cells = cells; for (const q of lists) q.flush();
   }
@@ -277,7 +290,7 @@ export function createFlora(d: WorldData): Flora {
         const qx = cx + i, qz = cz + j, s = slots[(((qx % RING) + RING) % RING) * RING + (((qz % RING) + RING) % RING)]!; if (s.cx === qx && s.cz === qz) continue;
         const sx = (qx + 0.5) * CELL - x, sz = (qz + 0.5) * CELL - z; if (sx * sx + sz * sz > (l.under + 6) * (l.under + 6)) continue; sow(s, qx, qz, l.dense); left--; dirty = true;
       }
-      if (!dirty && shared.uTime.value < wake && fov === c.fov && Math.abs(x - lx) + Math.abs(y - ly) + Math.abs(z - lz) < 0.8 && a * fx + b * fy + g * fz > 0.9985) return;
+      if (!dirty && shared.uTime.value < wake && fov === c.fov && Math.abs(x - lx) + Math.abs(y - ly) + Math.abs(z - lz) < SLACK && a * fx + b * fy + g * fz > 0.9985) return;
       dirty = false; lx = x; ly = y; lz = z; fx = a; fy = b; fz = g; fov = c.fov; collect(e, x, y, z);
     },
     setObject(i, s, hp) {

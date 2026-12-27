@@ -19,6 +19,7 @@ const WARM = 1.5, MB = 1048576;
 const n1 = (v: number): string => v.toFixed(1).replace('.', ','), k1 = (v: number): string => `${Math.round(v / 1000)} тыс.`;
 
 export async function startBench(boot: Boot): Promise<void> {
+  performance.setResourceTimingBufferSize(2000); // по умолчанию браузер помнит 250 файлов, а глава берёт больше трёхсот: загрузка выходила меньше настоящей
   const q = new URLSearchParams(location.search), long = q.get('bench') === 'long', total = Math.max(8, Number(q.get('secs')) || (long ? 900 : 72));
   // Коснулись экрана при загрузке — игра предложила бы настроить яркость и закрыла замер. На это время считаем её настроенной.
   const LIT = 'kin.lit'; let lit: string | null = '1'; try { lit = localStorage.getItem(LIT); localStorage.setItem(LIT, '1'); } catch { /* частный режим */ }
