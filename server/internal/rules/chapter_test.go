@@ -1269,3 +1269,39 @@ func TestRadioWaitsForTheOther(t *testing.T) {
 		t.Error("no next goal")
 	}
 }
+
+// Nobody fells a whole tree for the last one or two logs: the tree before gives them too.
+func TestNoTreeForOneLog(t *testing.T) {
+	for _, w := range [][3]int{{8, 3, 12}, {7, 3, 12}, {6, 3, 9}, {9, 3, 12}, {10, 3, 13}, {9, 2, 12}, {4, 6, 12}, {0, 3, 3}} {
+		c := newPair(t, 4, 2, 0.5, "")
+		for c.g.Now < 300 && !c.r.s.Quests[c.r.ch.quest("wood")].On {
+			c.tick(t, nil)
+		}
+		r, p := c.r, c.g.Players[0]
+		for _, o := range c.g.Players {
+			take(o.Self.Slots, r.d.wood, 99)
+		}
+		for i := range r.fix {
+			for _, e := range r.fix[i] {
+				take(fixed(e).Slots, r.d.wood, 99)
+			}
+		}
+		r.s.Stoked = 0
+		put(p.Self.Slots, r.d.wood, uint16(w[0]), 10)
+		i := slices.IndexFunc(c.g.Objects, func(o game.Object) bool {
+			d := r.kinds[o.Type]
+			return o.State == 0 && d != nil && d.gives == r.d.wood && int(d.N) == w[1]
+		})
+		if i < 0 {
+			t.Fatalf("nothing gives %d", w[1])
+		}
+		o := &c.g.Objects[i]
+		c.g.Put(p, 0, o.X+o.R+0.3, 0, o.Z)
+		c.g.SetObject(i, 0, 1)
+		hero(p).cool = 0
+		r.work(p, i)
+		if n := r.have(r.d.wood); n != w[2] {
+			t.Errorf("%d in the bag and a tree of %d: %d, want %d", w[0], w[1], n, w[2])
+		}
+	}
+}
