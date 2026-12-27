@@ -64,6 +64,11 @@ if (tests.length && only !== 'server') jobs.push(run(`тесты клиента 
 if (only === 'client') { /* сервер не менялся */ }
 else if (spawnSync('go', ['version']).status === 0) jobs.push(run('go vet', 'go', ['vet', './...'], server), goTests());
 else { console.log('go нет, сервер не проверен'); if (only) bad = 1; }
+// Строка в assets/LICENSES.md у каждого файла. Пока предупреждение: главы 2–5 ещё дописывают свои.
+if (only !== 'server') jobs.push(new Promise((done) => {
+  let out = ''; const p = spawn('node', [join(root, 'tools/licenses.mjs')]); p.stdout.on('data', (b) => (out += b)); p.stderr.on('data', (b) => (out += b)); p.on('error', (e) => (out += String(e)));
+  p.on('close', (code) => { console.log(code ? `ВНИМАНИЕ  ${out.trim().replaceAll('ПЛОХО  ', '')}` : out.trim()); done(); });
+}));
 jobs.push(run('дорога на карту', 'node', ['--test', join(root, 'tools/card.test.mjs')]));
 await Promise.all(jobs);
 // Собранная страница о личном файле не знает: ни копии, ни следа в js.
