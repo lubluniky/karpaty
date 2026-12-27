@@ -50,7 +50,8 @@ export interface ReplicatedState {
 export type Action = { do: number } & Partial<Pick<Act, 'id' | 'obj' | 'item' | 'n' | 'at' | 'yaw' | 'key'>>;
 export interface Net {
   readonly state: ReplicatedState;
-  connect(hello: { name: string; hero: number }): void;
+  /** hero — место и куртка (0 горчичная, 1 синяя), fig — фигура (0 мужская, 1 женская), не сказано — как hero. У напарника она в state.mates. */
+  connect(hello: { name: string; hero: number; fig?: number }): void;
   /** Раз в кадр, до отрисовки: сглаживает чужих. */
   update(now: number): void;
   /** Путь и вагоны (data/train.json, frames) — без них поезд стоит в нуле. ground — высота земли, wy считается от неё. */

@@ -10,6 +10,7 @@
  *     Два запуска без правок: измеряет шум измерения и задаёт порог SSIM/блоков.
  *   node tools/qa/lossless.mjs baseline  --out out/lossless/base [--preset core|game|all] [--dpr 2]
  *   node tools/qa/lossless.mjs verify    --base out/lossless/base --out out/lossless/fix1 [--noise out/lossless/cal/noise.json]
+ *   --as <имя> — своя папка на карте: два прогона с одним именем стирают друг друга. --preset edge — границы комнат и гаснущие лучи.
  *   node tools/qa/lossless.mjs compare   --base out/lossless/base --after out/lossless/fix1 [--noise out/lossless/cal/noise.json]
  *
  * Остановленное время и закреплённые точки совместимы с tools/qa/page.mjs от forge-2-qa.
@@ -55,7 +56,20 @@ const PRESETS = {
     },
   },
 };
-PRESETS.all = { ...PRESETS.game, ...PRESETS.core, ...PRESETS.motion };
+// Границы: порог комнаты у двери, окно в упор, вплотную к вагону снаружи, лучи гаснут и разгораются. Каждый шаг path — своя камера.
+const IN = { frame: 2, s: 620, v: 12, x: 0, pitch: -3 };
+PRESETS.edge = {
+  door: { page: GAME_URL, kind: 'game', at: { ...IN, z: 3.9, yaw: 0 }, steps: 45, label: 'Порог вагона', motion: { stepFrames: 3 },
+    path: [4.3, 4.37, 4.39, 4.6, 5.1].flatMap((z) => [{ ...IN, z, yaw: 0 }, { ...IN, z, yaw: 180 }]) },
+  window: { page: GAME_URL, kind: 'game', at: { ...IN, x: 0.6, z: 1, yaw: 90, held: 2 }, steps: 45, label: 'Окна в упор', motion: { stepFrames: 3 },
+    path: [{ ...IN, x: 1.03, z: 1, yaw: 90 }, { ...IN, x: 1.03, z: 2, yaw: 20 }, { ...IN, x: -1.03, z: 0, yaw: -90 }, { ...IN, x: -1.03, z: -2, yaw: -170 },
+      { frame: 1, x: 0.93, z: -1.1, yaw: 80, pitch: 0 }, { frame: 1, x: 0, z: -3.2, yaw: 180, pitch: 0 }, { frame: 1, x: 0, z: -1.05, yaw: 0, pitch: 5 }] },
+  hull: { page: GAME_URL, kind: 'game', at: { s: 620, frame: 0, near: 607, off: 1.7, yaw: -90, held: 2 }, steps: 45, label: 'Вплотную к вагону снаружи', motion: { stepFrames: 3 },
+    path: [{ off: 1.62, yaw: 0 }, { off: 1.62, yaw: 180 }, { off: -1.62, yaw: 90 }, { off: 3, yaw: -90 }, { off: 6, yaw: -120, near: 612 }].map((o) => ({ s: 620, frame: 0, near: 607, ...o })) },
+  beams: { page: GAME_URL, kind: 'game', at: { s: 120, frame: 0, near: 128, off: 2.5, yaw: 0, held: 2 }, steps: 45, label: 'Лучи гаснут и горят', motion: { stepFrames: 1 },
+    path: [{ act: 13, n: 1 }, { n: 6 }, { n: 6 }, { n: 6 }, { train: 0, n: 1 }, { n: 8 }, { n: 8 }, { n: 20 }, { act: 13, train: 1, n: 1 }, { n: 6 }, { n: 30 }] },
+};
+PRESETS.all = { ...PRESETS.edge, ...PRESETS.game, ...PRESETS.core, ...PRESETS.motion };
 
 // -------------------- Чистый PNG декодер / энкодер --------------------
 const CRC = (() => {
@@ -223,6 +237,18 @@ function vramHook() {
   };
 }
 
+function putHook() {
+  globalThis.karpatyPut = (o) => {
+      const a = globalThis.karpaty, step = globalThis.karpatyStep;
+      const t = a.net.state.train, h = a.game.hero, w = a.world;
+      t.s = o.s; t.v = o.v ?? 0; t.drive = t.v ? 100 : 0; t.brake = 0; step(3);
+      if (o.held !== undefined && a.net.state.self.held !== o.held) a.net.act({ do: 7, n: o.held - 1 });
+      if (o.frame) h.place(o.frame, o.x, 1.05, o.z, (o.yaw ?? 0) / 57.29578, a.net.state.frames, w);
+      else { const r = { x: 0, y: 0, z: 0, yaw: 0 }; const m = o.point ? w.point(o.point) : (w.railAt(o.near ?? o.s, r), r); const off = o.off ?? 0; h.place(0, m.x + Math.cos(m.yaw ?? 0) * off, 0, m.z - Math.sin(m.yaw ?? 0) * off, (m.yaw ?? 0) + (o.yaw ?? 0) / 57.29578, a.net.state.frames, w); }
+      h.pitch = (o.pitch ?? 0) / 57.29578;
+  };
+}
+
 // -------------------- Сервер статики --------------------
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.ktx2': 'application/octet-stream', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4' };
 async function serve(dist = join(root, 'dist')) {
@@ -346,6 +372,7 @@ async function openAndSettle(browser, baseUrl, sc, { width, height, dpr, seed })
   p.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${new URL(r.url()).pathname}`); });
   await p.addInitScript(freezeHook, { seed });
   await p.addInitScript(vramHook);
+  await p.addInitScript(putHook);
 
   const u = new URL(sc.page, baseUrl);
   if (!u.searchParams.has('q')) u.searchParams.set('q', 'high');
@@ -358,12 +385,7 @@ async function openAndSettle(browser, baseUrl, sc, { width, height, dpr, seed })
     const ui = document.getElementById('ui'); if (ui) ui.style.visibility = 'hidden';
     const say = document.getElementById('say'); if (say) say.style.visibility = 'hidden';
     if (cfg.kind === 'game' && cfg.at && a?.game) {
-      const t = a.net.state.train, h = a.game.hero, w = a.world, o = cfg.at;
-      t.s = o.s; t.v = o.v ?? 0; t.drive = t.v ? 100 : 0; t.brake = 0; step(3);
-      if (o.held !== undefined && a.net.state.self.held !== o.held) a.net.act({ do: 7, n: o.held - 1 });
-      if (o.frame) h.place(o.frame, o.x, 1.05, o.z, (o.yaw ?? 0) / 57.29578, a.net.state.frames, w);
-      else { const r = { x: 0, y: 0, z: 0, yaw: 0 }; const m = o.point ? w.point(o.point) : (w.railAt(o.near ?? o.s, r), r); const off = o.off ?? 0; h.place(0, m.x + Math.cos(m.yaw ?? 0) * off, 0, m.z - Math.sin(m.yaw ?? 0) * off, (m.yaw ?? 0) + (o.yaw ?? 0) / 57.29578, a.net.state.frames, w); }
-      h.pitch = (o.pitch ?? 0) / 57.29578;
+      globalThis.karpatyPut(cfg.at);
       step(cfg.steps || 45);
     } else if (cfg.kind === 'engine' && e?.frame) {
       // Доводим плавное разгорание ламп (0.35 с) и envDip до 1.0, затем фиксируем точное время кадра
@@ -496,18 +518,21 @@ async function runCaptureLocal(outDir) {
       let motion = null;
       if (sc.motion) {
         motion = { frames: [] };
-        for (let k = 0; k < sc.motion.frames; k++) {
-          const stepInfo = await p.evaluate(([cfg]) => {
+        for (let k = 0; k < (sc.path?.length ?? sc.motion.frames); k++) {
+          const stepInfo = await p.evaluate(([cfg, k]) => {
             const a = globalThis.karpaty, e = a?.engine, now = globalThis.__karpatyRealNow;
             const t0 = now();
-            const n = cfg.motion.stepFrames ?? 30;
+            const o = cfg.path?.[k], n = o?.n ?? cfg.motion.stepFrames ?? 30;
+            if (o?.act) a.net.act({ do: o.act });
+            if (o?.train !== undefined) a.net.state.train.state = o.train;
+            if (o?.frame !== undefined) globalThis.karpatyPut(o);
             if (cfg.kind === 'engine' && e?.frame) { for (let i = 0; i < n; i++) e.frame(1 / 60); }
             else globalThis.karpatyStep(n);
             const jsMs = now() - t0;
             const gl = e?.renderer?.getContext?.() ?? a?.gl?.getContext?.(); if (gl) gl.finish();
             const own = e?.stats ?? {};
             return { jsMs: Number(jsMs.toFixed(3)), calls: own.calls ?? 0, tris: own.tris ?? 0 };
-          }, [sc]);
+          }, [sc, k]);
           const fRel = `shots/${name}_m${k}.png`;
           await p.screenshot({ path: join(outDir, fRel), animations: 'disabled' });
           motion.frames.push({ shot: fRel, ...stepInfo });
@@ -623,7 +648,7 @@ function runOnGpu(subCmd, subArgs, localDestDir) {
   const allArgs = [...subArgs, '--commit', `${commit}${dirty}`];
   const quoted = allArgs.map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`).join(' ');
   const runCmd = `node tools/qa/lossless.mjs ${subCmd} --local --out ${remoteSub} ${quoted}`;
-  const res = spawnSync('bash', ['tools/qa/gpu.sh', 'neon', '--run', runCmd], { cwd: root, stdio: 'inherit' });
+  const res = spawnSync('bash', ['tools/qa/gpu.sh', flag('as', 'neon'), '--run', runCmd], { cwd: root, stdio: 'inherit' });
   if (res.status !== 0) process.exit(res.status ?? 1);
   const src = join(root, remoteSub);
   if (resolve(src) !== resolve(localDestDir)) {
@@ -740,7 +765,7 @@ if (cmd === 'budget') {
     const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
     const quoted = [...fwd, '--commit', commit].map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`).join(' ');
     const cmdLine = `node tools/qa/lossless.mjs capture --local --out out/lossless-cal/run1 ${quoted} && node tools/qa/lossless.mjs capture --local --out out/lossless-cal/run2 ${quoted}`;
-    const res = spawnSync('bash', ['tools/qa/gpu.sh', 'neon', '--run', cmdLine], { cwd: root, stdio: 'inherit' });
+    const res = spawnSync('bash', ['tools/qa/gpu.sh', flag('as', 'neon'), '--run', cmdLine], { cwd: root, stdio: 'inherit' });
     if (res.status !== 0) process.exit(res.status ?? 1);
     rmSync(out, { recursive: true, force: true }); mkdirSync(dirname(out), { recursive: true });
     spawnSync('cp', ['-R', join(root, 'out/lossless-cal'), out], { stdio: 'inherit' });
