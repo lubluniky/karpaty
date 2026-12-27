@@ -1,6 +1,6 @@
 // Стены поезда в живой игре: двое толкаются во все стены и лавки шагом, бегом и присев, на 15 кадрах, с рывками и провалами связи. Без кнопки наружу не выходит никто.
 //   tools/qa/gpu.sh shove --run '(cd server && go build -o ../karpaty-host ./cmd/karpaty) && node tools/qa/shove.mjs'      итог в out/shove.json, SEC=60 — сколько секунд толкаться
-// Сцены 4–8 — сход сразу после рывка (SCENE=4,5,6,7,8): 4 — стоянка, по десять раз; 5 и 6 — ход 4 м/с, по пять; 7 и 8 — от 8 м/с, по разу: догнать такой поезд нельзя. То страница замирает на 2,5 с, то связь.
+// Сцены 4–8 — сход сразу после рывка (SCENE=4,5,6,7,8): 4 — стоянка, по десять раз; 5 и 6 — ход 4 м/с, по пять; 7 и 8 — от 8 м/с, по два: догнать такой поезд удаётся не всегда. То страница замирает на 2,5 с, то связь.
 // То же перебором из каждой точки, без браузера: client/src/game/walls.test.ts.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { chromium } from 'playwright';
 import { ours } from './host.mjs';
 
 const SEC = Number(process.env.SEC ?? 60), wait = (ms) => new Promise((f) => setTimeout(f, ms)), dir = mkdtempSync(join(tmpdir(), 'shove-')), rows = []; mkdirSync('out', { recursive: true });
-const NAMES = ['', 'кабина', 'салон', 'мастерская'], SCENES = [{ go: 0, cars: [2, 3] }, { go: 0, cars: [1, 2] }, { go: 1, cars: [2, 3] }, { go: 1, cars: [1, 3] }, { off: 10, go: 0, cars: [2, 3] }, { off: 5, go: 1, v: 4, gas: 22, at: 1130, cars: [2, 3] }, { off: 5, go: 1, v: 4, gas: 22, at: 1130, cars: [3, 2] }, { off: 1, go: 1, v: 8, gas: 26, at: 790, cars: [2, 2] }, { off: 1, go: 1, v: 8, gas: 26, at: 790, cars: [3, 3] }];
+const NAMES = ['', 'кабина', 'салон', 'мастерская'], SCENES = [{ go: 0, cars: [2, 3] }, { go: 0, cars: [1, 2] }, { go: 1, cars: [2, 3] }, { go: 1, cars: [1, 3] }, { off: 10, go: 0, cars: [2, 3] }, { off: 5, go: 1, v: 4, gas: 22, at: 1130, cars: [2, 3] }, { off: 5, go: 1, v: 4, gas: 22, at: 1130, cars: [3, 2] }, { off: 2, go: 1, v: 8, gas: 26, at: 790, cars: [2, 3] }, { off: 2, go: 1, v: 8, gas: 26, at: 790, cars: [3, 2] }];
 const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
 
 /** Посредник сети: freeze держит всё в обе стороны, cut рвёт соединения. */
@@ -53,9 +53,9 @@ const stepoff = async ([own, times, moving, odd]) => {
   const walk = async (x, y, ms, near) => { const t0 = performance.now(); key('KeyW', true); while (h.frame === own && performance.now() - t0 < ms && Math.hypot(x - h.x, y - h.z) > near) { h.yaw = Math.atan2(x - h.x, y - h.z); await frame(); } key('KeyW', false); };
   const steps = d.steps.filter((q) => Math.abs(q.z) > 4);
   for (let i = 0; i < times && h.frame === own; i++) {
-    const q = steps[Math.floor(i / 2) % steps.length]; await walk(0, h.z, 2500, 0.3); await walk(0, q.z, 6000, 0.25); await walk(q.to[0], q.z, 2500, 0.2); for (let k = 0; k < 6; k++) await frame();
+    const q = steps[Math.floor(i / 2) % steps.length]; await walk(0, h.z, 2500, 0.3); await walk(0, q.z, 6000, 0.25); await walk(q.to[0], q.z, 7000, 0.2); for (let k = 0; k < 6; k++) await frame();
     const cold = (i + odd) % 2, kind = cold ? 'связь' : 'кадр'; if (cold) await globalThis.ice(2500); else { const end = performance.now() + 2500; while (performance.now() < end); }
-    let k = 0; do await frame(); while (!(h.canLeap && h.leap.kind === 'alight') && ++k < 60); if (!h.canLeap) { rows.push({ kind, ok: false, why: `у ${q.id} сойти не предлагает, герой ${h.frame}: ${h.x.toFixed(2)}, ${h.z.toFixed(2)}` }); continue; }
+    let k = 0; do await frame(); while (!(h.canLeap && h.leap.kind === 'alight') && ++k < 60); if (!h.canLeap || h.leap.kind !== 'alight') { rows.push({ kind, ok: false, why: `у ${q.id} сойти не предлагает, герой ${h.frame}: ${h.x.toFixed(2)}, ${h.z.toFixed(2)}` }); continue; }
     const [fx, fz] = foot(q, 0.35), v = s.train.v, hv = z.net.train.v, aim = Math.hypot(h.leap.x - fx, h.leap.z - fz), b0 = back, px = h.leap.x, pz = h.leap.z, walkable = z.world.walkable(px, pz), gone = z.net.train.s - s.train.s; pulled = ''; h.jump(s.frames); vMax = Math.max(vMax, Math.abs(v));
     let t0 = performance.now(); while (h.hop >= 0 && performance.now() - t0 < 3000) { last = `прыжок ${h.hop.toFixed(2)}, герой ${h.frame}: ${h.x.toFixed(1)}, ${h.y.toFixed(1)}, ${h.z.toFixed(1)}`; await frame(); vMax = Math.max(vMax, Math.abs(s.train.v)); } const land = Math.hypot(h.x - px, h.z - pz), out = h.frame === 0, b1 = back; last = `после: ${h.x.toFixed(1)}, ${h.y.toFixed(1)}, ${h.z.toFixed(1)}`;
     // На стоянке даём хосту время возразить, на ходу поезд ждать не будет: сразу назад.
