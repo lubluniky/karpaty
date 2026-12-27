@@ -511,6 +511,7 @@ func (r *Rules) lie(p *game.Player, h *Hero, m *game.Player, lacks bool, dt floa
 		m != nil && hero(m).Down == 0 && h.Down > b.WakeAt:
 		r.seat(p)
 		r.raiseHero(p, b.WakeHP, nil)
+		r.s.Stats.Woke++
 		h.grace = 4 // whoever is in the car already would strike before they have looked round
 		r.scare(p.WX, p.WZ, 9, 4)
 		for _, e := range r.mons {
@@ -545,6 +546,7 @@ func (r *Rules) restart() {
 	b := &r.d.Down
 	r.s.Wipe = 0
 	r.s.Stats.Wipes++
+	r.s.Stats.Woke++
 	r.s.Ease = max(b.EaseMin, r.s.Ease*b.Ease)
 	for len(r.mons) > 0 {
 		r.vanish(r.mons[len(r.mons)-1])

@@ -12,6 +12,33 @@ for l in q["lods"]:
     f = dict(l)["hair"]; m = old[f].all(1); r = min(1., m.sum() / len(hf)) if new else 1.; g = np.asarray(hf if r > .97 else simplify(hv.astype("f4"), hn.astype("f4"), hu.astype("f4"), hf.astype(np.uint32), r, .25)).reshape(-1, 3) + o_; new.append([(k, a if k != "hair" else np.concatenate([a[~m], g])) for k, a in l]); print("волосы", m.sum(), "->", len(g))
 q["lods"] = new; print("треугольники", [sum(len(f) for _, f in l) for l in new])
 from partner import clips; cl = clips.all(clips.sockets(q["rig"]), who, only)
+# Редукция оставляет в куртке иглы: стоит опустить руку, и такая выворачивается, а на двусторонней ткани это тёмная чёрточка. Смотрим куртку в покое, в стойке, на ходу и на лестнице и перекидываем у игл длинное ребро.
+def posed(fr):
+    fk = q["rig"].fk(fr); M = np.zeros((len(q["rig"].names), 3, 4))
+    for i, b in enumerate(q["rig"].names): x, y, z, w = fk[b][0]; M[i, :, :3] = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]; M[i, :, 3] = fk[b][1] - M[i, :, :3] @ q["rig"].pos[b]
+    T = np.einsum("vk,vkij->vij", q["W"] / q["W"].sum(1, keepdims=True), M[q["J"]]); return np.einsum("vij,vj->vi", T[:, :, :3], q["V"]) + T[:, :, 3], np.einsum("vij,vj->vi", T[:, :, :3], q["N"])
+looks = [(q["V"], q["N"])] + [posed(cl[c]["frames"][i]) for c, i in (("idle", 0), ("walk", 0), ("walk", 12), ("climb", 0), ("climb", 9)) if c in cl]
+def comb(F, n=0):
+    long = lambda t: max(np.linalg.norm(q["V"][t[i]] - q["V"][t[i - 1]]) for i in range(3))
+    def high(t):      # самая малая высота по всем позам, у вывернутого со знаком минус
+        r = 9.
+        for V, N in looks: a, b, c = V[t[0]], V[t[1]], V[t[2]]; x = np.cross(b - a, c - a); r = min(r, np.linalg.norm(x) / max(np.linalg.norm(b - a), np.linalg.norm(c - b), np.linalg.norm(a - c), 1e-9) * (1 if x @ (N[t[0]] + N[t[1]] + N[t[2]]) > 0 else -1))
+        return r
+    for _ in range(3):
+        at = {(int(t[i]), int(t[(i + 1) % 3])): k for k, t in enumerate(F) for i in range(3)}; done = set()
+        for k in range(len(F)):
+            t = F[k].tolist(); h = high(t) if k not in done else 9.
+            if h > .004 or long(t) < .012: continue
+            best = None
+            for i in range(3):
+                a, b, m = t[i], t[(i + 1) % 3], t[(i + 2) % 3]; o = at.get((b, a))
+                if o is None or o in done: continue
+                d = next(v for v in F[o].tolist() if v != a and v != b); u, w = (a, d, m), (d, b, m); g = min(high(u), high(w))
+                if d != m and g > max(min(h, high(F[o].tolist())) + .0008, 0) and (best is None or g > best[0]): best = (g, o, u, w)
+            if best: _, o, F[k], F[o] = best; done |= {k, o}; n += 1
+    return n, sum(high(t) < 0 for t in F.tolist())
+for l in q["lods"]:
+    f = dict(l)["jacket"]; t = q["V"][f]; x = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); bad = (x * q["N"][f].sum(1)).sum(1) < 0; f[bad] = f[bad][:, ::-1]; print("куртка: повёрнуто", bad.sum(), "перекинуто, осталось вывернутых хоть в одной позе", comb(f), "из", len(f))
 pace = cl.pop("pace", None); glb.write(f"out/partner-{who}.glb", f"partner-{who}", q["V"], q["N"], q["J"], q["W"], q["lods"], q["mats"], q["rig"], cl, UV=q["U"], extras={"face": q["face"], "height": q["height"], **({"pace": pace} if pace else {})}, etc1s=())
 # Картинки в XUASTC (tools/tex/glb.mjs): цвет 2048 блоком 8×8, нормали 512, на напарника около 2 МБ видеопамяти. TEX=0 — оставить как было.
 o = f"out/partner-{who}.glb"; C, N, M = os.environ.get("TEX", "8x8 6x6@512 8x8").split() if os.environ.get("TEX") != "0" else ("",) * 3
@@ -29,4 +56,4 @@ if C:      # сжатие идёт минуты, а меняются чаще к
     maps = [f"out/map-{who}-{k}.png" for k in ("color", "normal", "orm", "hair")]; key = hashlib.sha1("|".join((C, N, M)).encode() + b"".join(open(m, "rb").read() for m in maps) + open("tools/tex/glb.mjs", "rb").read()).hexdigest()[:16]; tag = f"{who}-tex-{C}-"; kept = f"{D}/{tag}{key}.pkl"
     if os.path.exists(kept): swap(o, pickle.load(open(kept, "rb"))); print("картинки из запаса", key)
     else: subprocess.run(["node", "tools/tex/glb.mjs", o, "--color", C, "--normal", N, "--orm", M, "--from-normal", f"out/map-{who}-normal.png", "--from-orm", f"out/map-{who}-orm.png"], check=True); [os.remove(f"{D}/{f}") for f in os.listdir(D) if f.startswith(tag)]; pickle.dump(images(o), open(kept, "wb"))
-    j = json.load(open(o[:-4] + ".json")); j["bytes"] = os.path.getsize(o); json.dump(j, open(o[:-4] + ".json", "w"), ensure_ascii=False, indent=1); print("файл", j["bytes"])
+    j = json.load(open(o[:-4] + ".json")); j["bytes"] = os.path.getsize(o); from partner import grip; j["grip"] = grip.table(o, j["height"], None); grip.save(o[:-4] + ".json", j); print("файл", j["bytes"])

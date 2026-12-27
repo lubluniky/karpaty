@@ -1,7 +1,7 @@
 // Обход: закреплённые точки и весь путь главы, каждая точка — своя страница с остановленным временем, поэтому числа повторяются от запуска к запуску.
 //   tools/qa/gpu.sh walk --run 'node tools/qa/walk.mjs'                          все точки, итог out/walk.json, снимки out/walk/, общий лист out/walk.jpg
 //   … walk.mjs --only cab,torch,wagon   --size 912x420 --dpr 1.75   --jobs 4 (сколько Хромиумов сразу)   --twice (снять каждую дважды и сверить пиксели)   --page 'sandbox/k1.html?view=cab' (своя страница вместо точек)   --top (что сколько весит в видеопамяти)
-//   --apple видеопамять в пересчёте на iPad и iPhone: минус 76,5 МБ, потолок 240. Карта ПК держит сжатые текстуры крупнее, вычет посчитан, живьём на устройстве не мерили. Плотность бери как на устройстве: --dpr 1.6, телефон 1.75
+//   --apple видеопамять в пересчёте на iPad и iPhone: минус 71,9 МБ в главе 1, 77,2 в главе 4, 74,4 в главе 5 (таблица в docs/textures.md), в остальных как в первой; потолок 240. Карта ПК держит сжатые текстуры крупнее, вычет посчитан, живьём на устройстве не мерили. Плотность бери как на устройстве: --dpr 1.6, телефон 1.75
 //   --mate напарник в каждой точке в полутора шагах перед глазами, а не в вагоне;   --one все точки одной страницей: память копится по дороге, как в игре
 // Сравнивает с docs/qa/walk.json. Принять новые числа за норму: cp out/walk.json docs/qa/walk.json
 // Код 1: вышли за потолок GAME.md, ошибка в консоли, чёрный кадр, точка не открылась. Скорость здесь не меряем: часы остановлены.
@@ -11,7 +11,7 @@ import { POINTS, goto, heavy, launch, openFrozen, serve, stats } from './page.mj
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, t0 = Date.now();
 const out = flag('out', 'out'), size = flag('size', '1194x834'), dpr = Number(flag('dpr', '1')), single = args.includes('--one'), /** --own: плотность решает движок (q=high), касания включены */ own = args.includes('--own'), jobs = single ? 1 : Number(flag('jobs', '4')), only = flag('only')?.split(','), page = flag('page');
-const apple = args.includes('--apple') ? 76.5 : 0, LIMIT = { calls: 150, tris: 400000, mb: apple ? 240 + apple : 250 }, key = `${size}@${dpr}`;
+const apple = args.includes('--apple'), LESS = { 1: 71.9, 4: 77.2, 5: 74.4 }, /** глава каждой точки, со страницы */ part = {}, less = (n) => LESS[part[n]] ?? LESS[1], LIMIT = { calls: 150, tris: 400000, mb: 250 }, limit = (n, k) => (apple && k === 'mb' ? 240 + less(n) : LIMIT[k]), key = `${size}@${dpr}`;
 const all = page ? { page: { page } } : POINTS, unknown = only?.filter((n) => !all[n]) ?? [];
 if (unknown.length) { console.error('нет точек:', unknown.join(', '), '\nесть:', Object.keys(all).join(', ')); process.exit(2); }
 const names = Object.keys(all).filter((n) => !only || only.includes(n)), was = existsSync('docs/qa/walk.json') ? JSON.parse(readFileSync('docs/qa/walk.json', 'utf8'))[key] ?? {} : {};
@@ -23,14 +23,14 @@ const mate = (p) => p.evaluate(() => { const z = globalThis.karpaty, s = z.net.s
 let shared = null;
 const one = async (b, n) => {
   const t = Date.now(), p = single ? (shared ??= await openFrozen(b, srv.url, all.attack ?? all[n], { size, dpr, own, touch: own })) : await openFrozen(b, srv.url, all[n], { size, dpr, own, touch: own }), opened = Date.now(); if (args.includes('--mate')) await mate(p);
-  try { await goto(p, all[n]); const s = await stats(p); if (own) s.dpr = await p.evaluate(() => { const c = document.getElementById('view'); return +(c.width / c.clientWidth).toFixed(2); }); const png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); if (args.includes('--top')) tops[n] = await heavy(p); p.missing.forEach((f) => missing.add(f)); spent.push([n, opened - t, Date.now() - opened]); return { s, png, errors: [...new Set(p.errors.splice(0))] }; } finally { if (!single) await p.close(); }
+  try { await goto(p, all[n]); const s = await stats(p); part[n] = await p.evaluate(() => globalThis.karpaty?.net?.state.chapter ?? 1); if (own) s.dpr = await p.evaluate(() => { const c = document.getElementById('view'); return +(c.width / c.clientWidth).toFixed(2); }); const png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); if (args.includes('--top')) tops[n] = await heavy(p); p.missing.forEach((f) => missing.add(f)); spent.push([n, opened - t, Date.now() - opened]); return { s, png, errors: [...new Set(p.errors.splice(0))] }; } finally { if (!single) await p.close(); }
 };
 await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, async () => {
   const b = await launch({ gpu: true });
   for (let n; (n = queue.shift()); ) {
     try {
       const { s, png, errors } = await one(b, n); got[n] = s;
-      for (const k in LIMIT) if (s[k] > LIMIT[k]) bad.push(`${n}: ${k} ${s[k]}, потолок ${LIMIT[k]}`);
+      for (const k in LIMIT) if (s[k] > limit(n, k)) bad.push(`${n}: ${k} ${s[k]}, потолок ${limit(n, k)}`);
       for (const e of errors) bad.push(`${n}: консоль: ${e.slice(0, 200)}`);
       if (args.includes('--twice')) { const h = (x) => createHash('sha1').update(x).digest('hex'), again = await one(b, n); if (h(again.png) !== h(png)) bad.push(`${n}: второй раз вышел другой кадр`); if (JSON.stringify(again.s) !== JSON.stringify(s)) bad.push(`${n}: второй раз вышли другие числа ${JSON.stringify(again.s)}`); }
     } catch (e) { bad.push(`${n}: не открылась: ${String(e).split('\n')[0].slice(0, 200)}`); }
@@ -55,7 +55,7 @@ writeFileSync(`${out}/walk.json`, JSON.stringify({ ...old, [key]: only || page ?
 if (args.includes('--times')) for (const [n, a, c] of spent) console.log(`${n}: открытие ${a} мс, кадр ${c} мс`);
 for (const n in tops) { console.log(`\n${n}: самые тяжёлые текстуры, МБ`); for (const [mb, what, who] of tops[n]) console.log(`  ${String(mb).padStart(6)}  ${what}  ${who}`); }
 if (missing.size) console.log(`вместо моделей заглушки: ${[...missing].join(', ')}`);
-{ const top = [...shot].sort((a, b) => got[b].mb - got[a].mb); console.log(`память${args.includes('--mate') ? ', напарник рядом' : ''}${single ? ', одной страницей' : ''}, ${key}${own ? `, движок выбрал плотность ${got[top[0]]?.dpr}` : ''}: больше всего ${top.slice(0, 5).map((n) => `${n} ${got[n].mb}`).join(', ')}; меньше всего ${top.at(-1)} ${got[top.at(-1)]?.mb}; выше ${LIMIT.mb} МБ: ${top.filter((n) => got[n].mb > LIMIT.mb).length} из ${top.length}${apple ? `; на Apple около ${(got[top[0]].mb - apple).toFixed(1)}, потолок 240` : ''}`); }
+{ const top = [...shot].sort((a, b) => got[b].mb - got[a].mb); console.log(`память${args.includes('--mate') ? ', напарник рядом' : ''}${single ? ', одной страницей' : ''}, ${key}${own ? `, движок выбрал плотность ${got[top[0]]?.dpr}` : ''}: больше всего ${top.slice(0, 5).map((n) => `${n} ${got[n].mb}`).join(', ')}; меньше всего ${top.at(-1)} ${got[top.at(-1)]?.mb}; выше потолка: ${top.filter((n) => got[n].mb > limit(n, 'mb')).length} из ${top.length}${apple ? `; на Apple около ${Math.max(...top.map((n) => got[n].mb - less(n))).toFixed(1)}, потолок 240` : ''}`); }
 console.log(`снято ${shot.length} из ${names.length} за ${((Date.now() - t0) / 1000).toFixed(0)} с, ${key}`);
 if (bad.length) { console.error(`\nБеды: ${bad.length}\n` + bad.sort().join('\n')); process.exit(1); }
 console.log('в потолках');

@@ -1,13 +1,13 @@
 /** Модели приходят по одной. Чего ещё нет, вместо того болванка нужного размера: игра видна всегда. */
 import { Object3D } from 'three';
 import type { Art, PropView, TrainView } from './art.ts';
+import { BARE } from './bare.ts';
 import { stubArt, stubItems } from './stubs/art.ts';
+export { BARE } from './bare.ts';
 
 const UNITS = [['loco-cab', 'loco-ext'], ['wagon', 'wagon-ext'], ['wagon-shop', 'wagon-shop-ext']] as const;
 /** Имена существ у правил и имена моделей. */
 const NAMES: Record<string, string> = { passenger: 'faceless' };
-/** Без модели нарочно: на что смотрят, рассвет, а табличка и громкоговоритель уже есть в самой платформе. Ни файла, ни болванки. */
-export const BARE: ReadonlySet<string> = new Set(['look', 'look5', 'dawn', 'sign', 'speaker']);
 const nothing = (): PropView => ({ root: new Object3D(), setLevel() {}, setDamage() {}, hit() {}, update() {}, dispose() {} });
 /** missing — ответ preloadArt: имена файлов, которых нет. */
 export function mixArt(real: Art, missing: ReadonlySet<string>): Art {
