@@ -21,6 +21,11 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     return { id: a.id, deed: a.do === Do.attack ? 'attack' : item, at: () => { const q = s.entities.get(a.id); return q ? [q.wx, q.wy + (a.do === Do.attack ? 1.2 : up), q.wz] : null; }, long: item === 'revive' || item === 'saw' };
   };
   const push = (a, on) => { if (hands === 'touch') { if (on) { const b = pad(a); if (!b) return false; finger('pointerdown', 7, b[1], b[2], b[0]); } else finger('pointerup', 7, 0, 0, document.body); return true; } if (a === 'attack') document.body.dispatchEvent(new PointerEvent(on ? 'pointerdown' : 'pointerup', { pointerType: 'mouse', pointerId: 99, button: 0, bubbles: true })); else window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyE', key: 'e', bubbles: true })); return true; };
+  /** Почему кнопки нет: стоит ли напарник на линии взгляда (action.ts гасит то, что за ним) и что рядом. */
+  const around = (p) => {
+    const o = z.engine.camera.position, m = z.game.beings.mate, dx = p[0] - o.x, dz = p[2] - o.z, l = Math.hypot(dx, dz) || 1; let t = ''; if (m) { const x = m.x - o.x, q = m.z - o.z, a = (x * dx + q * dz) / l, side = Math.abs(x * dz - q * dx) / l; t = `; напарник ${a > 0.3 && a < l && side < 0.26 ? 'ЗАГОРАЖИВАЕТ' : 'не мешает'}: вперёд ${a.toFixed(1)}, вбок ${side.toFixed(2)}`; }
+    const near = [...s.entities.values()].filter((e) => e.id !== s.me).map((e) => [e.typeName, Math.hypot(e.wx - o.x, e.wz - o.z)]).sort((a, b) => a[1] - b[1]).slice(0, 4); return `${t}; рядом ${near.map(([n, d]) => `${n} ${d.toFixed(1)}`).join(', ')}`;
+  };
   /** Взгляд ложится на вещь, появляется кнопка, жмём. Не появилась за полторы секунды — записываем: человек тоже не увидел бы. */
   const work = () => {
     if (holding) { if (now > holding.till) { push(holding.act, false); holding = null; } else if (holding.at) aim(holding.at()); return holding !== null; }
@@ -29,7 +34,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
       const q = s.quests.find((x) => !x.done), k = `${(q?.id ?? 'нет').replace(/^ch\d+\./, '')}${q?.step ?? ''}-${want.deed}`; if (!peeked.has(k)) { peeked.add(k); bot.peek = k; bot.peekId = want.id ?? 0; } if (bot.peek) { want.from = now; return true; }
     }
     if ((hit || got === want.deed) && now - want.from > 0.12) { if (push(hit ? 'attack' : 'use', true)) { bot.pressed[want.deed] = (bot.pressed[want.deed] ?? 0) + 1; holding = { act: hit ? 'attack' : 'use', till: now + (want.long && want.deed === 'chop' ? 0.65 : 0.12), at: want.at }; } else bot.missed.push(`${now.toFixed(0)} с: кнопки «${want.deed}» нет на экране`); want = null; return true; }
-    if (now - want.from > 1.5) { const d = Math.hypot(p[0] - h.at.x, p[2] - h.at.z).toFixed(1); bot.missed.push(`${s.quests.find((q) => !q.done)?.id}: смотрю на «${want.deed}» с ${d} м (вагон ${h.frame}, ${h.x.toFixed(1)} ${h.z.toFixed(1)}), кнопка «${got}»`); want = null; return false; }
+    if (now - want.from > 1.5) { const d = Math.hypot(p[0] - h.at.x, p[2] - h.at.z).toFixed(1); bot.missed.push(`${s.quests.find((q) => !q.done)?.id}: смотрю на «${want.deed}» с ${d} м (вагон ${h.frame}, ${h.x.toFixed(1)} ${h.z.toFixed(1)}), кнопка «${got}»${around(p)}`); want = null; return false; }
     return true;
   };
   const aim = (p) => { if (!p) return; const o = z.game.eyes.pos, dx = p[0] - o.x, dz = p[2] - o.z; h.yaw = Math.atan2(dx, dz) - (h.frame ? s.frames[h.frame].yaw : 0); h.pitch = Math.atan2(p[1] - o.y, Math.max(0.05, Math.hypot(dx, dz))); };
@@ -97,7 +102,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     if (q('axe')) { const e = find('axe'); if (e && first) use(e, 0.5); else press(false); return; }
     if (q('wood')) return cut();
     if ((w = q('windows'))) {
-      if (!first) return count('wood') ? fill() : step(2, 0, 2, 0.8);
+      if (!first) { if (count('wood')) return fill(); const o = mate(); return step(2, 0, o.frame === 2 && o.z > -0.5 ? -3 : 2, 0.8); } // отойти от окна, где работает первый: напарник на линии взгляда гасит кнопку
       if (w.step === 0) { const e = find('nails'); if (e) use(e, 0.5); else press(false); return; }
       if (count('plank') < 2) { if (step(3, 0.2, 1.6, 0.4)) act({ do: Do.craft, n: s.recipes.indexOf('plank') }, 4); return; } // пила идёт дольше полутора секунд; переспросил раньше — доски уже есть, и кнопки по праву нет
       const e = find('window', (x) => x.frame === 2 && !(x.state & 8)); if (e) use(e, 0.45, Do.use, e.x * 0.5); return;
