@@ -90,7 +90,7 @@ function build(p: number[], c: number[], idx: number[]): InstancedBufferGeometry
 /** Еловая шишка, 13 см, лежит на боку: чешуи — зубцы по кольцам. */
 function cone(): InstancedBufferGeometry {
   const p: number[] = [], c: number[] = [], idx: number[] = [], A = 8, R = [0.004, 0.015, 0.012, 0.019, 0.015, 0.02, 0.016, 0.018, 0.012, 0.012, 0.003], N = R.length;
-  R.forEach((r, i) => { for (let a = 0; a < A; a++) { const w = (a + (i >> 1) * 0.5) / A * 6.283, out = i % 2; p.push((i / (N - 1) - 0.5) * 0.13, 0.016 + Math.sin(w) * r, Math.cos(w) * r); c.push(...(out ? [0.2, 0.115, 0.058] : [0.045, 0.024, 0.013])); } });
+  R.forEach((r, i) => { for (let a = 0; a < A; a++) { const w = (a + (i >> 1) * 0.5) / A * 6.283, out = i % 2; p.push((i / (N - 1) - 0.5) * 0.13, 0.016 + Math.sin(w) * r, Math.cos(w) * r); c.push(...(out ? [0.13, 0.08, 0.045] : [0.045, 0.024, 0.013])); } });
   for (let i = 0; i < N - 1; i++) for (let a = 0; a < A; a++) { const q = i * A + a, w = i * A + (a + 1) % A; idx.push(q, w, q + A, w, w + A, q + A); }
   return build(p, c, idx);
 }
@@ -104,7 +104,7 @@ function twig(): InstancedBufferGeometry {
 /** Буковый лист, 8 см: лодочка с загнутым краем. */
 function leaf(): InstancedBufferGeometry {
   const p: number[] = [], c: number[] = [], idx: number[] = [], W = [0.002, 0.02, 0.026, 0.017, 0.001];
-  W.forEach((w, i) => { const x = (i / 4 - 0.5) * 0.08, lift = 0.006 + 0.014 * (i / 4 - 0.4) ** 2 * 4; for (const s of [-1, 0, 1]) { p.push(x, lift + (s ? 0.009 : 0), s * w); const k = s ? 1 : 0.55; c.push(0.23 * k, 0.1 * k, 0.034 * k); } });
+  W.forEach((w, i) => { const x = (i / 4 - 0.5) * 0.08, lift = 0.006 + 0.014 * (i / 4 - 0.4) ** 2 * 4; for (const s of [-1, 0, 1]) { p.push(x, lift + (s ? 0.009 : 0), s * w); const k = s ? 1 : 0.55; c.push(0.115 * k, 0.058 * k, 0.026 * k); } });
   for (let i = 0; i < 4; i++) for (let a = 0; a < 2; a++) { const q = i * 3 + a; idx.push(q, q + 1, q + 3, q + 1, q + 4, q + 3); }
   return build(p, c, idx);
 }

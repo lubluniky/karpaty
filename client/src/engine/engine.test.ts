@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Color, Group, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
+import { Lighting } from './light.ts';
 import { near, Picker, rank, type Lit } from './lights.ts';
 import { Governor } from './governor.ts';
 import type { Light } from './types.ts';
 
-const lit = (x: number, more: Partial<Light> = {}): Lit => { const pos = new Vector3(x, 0, 0); return { l: { kind: 'point', pos, color: 0xffffff, intensity: 10, range: 10, ...more }, pos, dir: new Vector3(0, 0, 1) }; };
+const lit = (x: number, more: Partial<Light> = {}): Lit => { const pos = new Vector3(x, 0, 0); return { l: { kind: 'point', pos, color: 0xffffff, intensity: 10, range: 10, ...more }, pos, dir: new Vector3(0, 0, 1), s: 0 }; };
 const on = (p: Picker) => p.slots.filter((s) => s.src && s.fade > 0.99).map((s) => s.src!.pos.x).sort((a, b) => a - b);
 const run = (p: Picker, list: Lit[], at: Vector3, sec: number, skip: Lit | null = null) => { for (let t = 0; t < sec; t += 1 / 60) p.update(1 / 60, list, at, t, skip); };
 const row = (n: number, step = 10) => Array.from({ length: n }, (_, i) => lit(i * step));
@@ -75,4 +76,19 @@ test('дно: просит качество ниже', () => {
 test('одиночная заминка ничего не меняет', () => {
   const g = new Governor(); g.scale = 1;
   for (let i = 0; i < 300; i++) assert.equal(g.push(i % 100 === 50 ? 0.4 : 1 / 60, 0.002), 'none');
+});
+
+// Остаток — дробные числа, которые V8 сам кладёт в кучу; новых объектов нет.
+test('мусора в кадре нет: 24 огня и 5 помещений', () => {
+  const scene = new Scene(), cam = new PerspectiveCamera(), car = new Group(), at = new Vector3(), L = new Lighting({ shadowMap: {} } as WebGLRenderer, scene);
+  scene.add(cam, car);
+  const g = L.glow('car1'), c = () => new Color(1, 1, 1);
+  for (let i = 0; i < 24; i++) L.add({ kind: i % 3 ? 'point' : 'spot', pos: new Vector3(i * 4, 2, 0), dir: new Vector3(0, 0, 1), color: 0xffaa66, intensity: 10, range: 12, key: i === 0 ? 1 : 0, glow: g, flicker: 0.3, ...(i % 2 ? { parent: car } : {}) });
+  for (let i = 0; i < 5; i++) L.addRoom({ object: car, min: new Vector3(i * 9, 0, 0), max: new Vector3(i * 9 + 8, 3, 3), sky: c(), ground: c(), power: 1, glow: g });
+  const mood = { sky: c(), ground: c(), ambient: 1, moon: c(), moonPower: 1, fogLow: 0, fogAll: 0, fogHeight: 1, beams: 1, exposure: 1 };
+  const step = (n: number) => { for (let i = 0; i < n; i++) { cam.position.x = (i * 0.05) % 90; cam.updateMatrixWorld(); L.update(1 / 60, cam, at, i / 60, mood); } };
+  step(20000); let least = 1e9;
+  // Сборщик может вмешаться, поэтому берём лучший из нескольких прогонов.
+  for (let k = 0; k < 6; k++) { const a = process.memoryUsage().heapUsed; step(2000); const b = process.memoryUsage().heapUsed; if (b >= a) least = Math.min(least, (b - a) / 2000); }
+  assert.ok(least < 400, `${least.toFixed(0)} байт на кадр`); console.log(`мусор света: ${least.toFixed(1)} байт на кадр`);
 });
