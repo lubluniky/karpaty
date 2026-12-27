@@ -1,8 +1,8 @@
 /** Единственная дверь в картинку: поезд, руки, люди, вещи, эффекты. Файла модели ещё нет — предмет пустой, preloadArt называет такие, игра ставит заглушку. */
 import { Group, Vector3, type Camera, type Object3D, type PerspectiveCamera } from 'three';
-import { Actor } from './actor.ts';
+import { Actor, type Words } from './actor.ts';
 import { initAssets, model, type Move } from './assets.ts';
-import { controllerPose } from './controller.ts';
+import { controllerPose, switchmanPose } from './controller.ts';
 import { getFx, makeBurst } from './fx/index.ts';
 import { Hands } from './hands.ts';
 import { Train, UNITS } from './train.ts';
@@ -31,8 +31,9 @@ const CLOTH: Record<Jacket, number> = { mustard: 0xc08a2a, navy: 0x2b3f63 };
 export const createHands = (jacket?: Jacket): HandsView => new Hands(item, jacket && { jacket: CLOTH[jacket] });
 export const createPartner = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): PartnerView => new Actor(`partner-${body}`, item, { jacket: CLOTH[jacket] });
 /** Имена существ у правил и файлы моделей. */
+const POSES: Record<string, Words> = { controller: controllerPose, switchman: switchmanPose };
 const WHO: Record<string, string> = { passenger: 'faceless', controller: 'kontroler', switchman: 'strilochnyk' };
-export const createMonster = (kind: string): MonsterView => new Actor(WHO[kind] ?? kind, undefined, undefined, kind === 'controller' ? controllerPose : undefined);
+export const createMonster = (kind: string): MonsterView => new Actor(WHO[kind] ?? kind, undefined, undefined, POSES[kind]);
 /** setLevel: куча тает (узлы lvl.NN), а у предметов с подвижным (семафор, стрелка, ворота, хобот, лебёдка) ходят части mv.*: 0 — как стоит, 1 — до конца. */
 export function createProp(kind: string, variant = 0): PropView {
   let shake = 0, level = 1, moved = 0, hurt = 0; const parts: { o: Object3D; m: Move; p: Vector3 }[] = [];
