@@ -1,8 +1,8 @@
 /** Поезд целиком: паровоз и два вагона из моделей, рычаги, стрелки, двери, колёса с шатунами, топка. */
-import { Group, Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { Group, Mesh, Vector3, type MeshStandardMaterial, type Object3D } from 'three';
 import { shared } from '../engine/shared.ts';
 import { model, named, type Move } from './assets.ts';
-import { createFurnace, getFx, type FurnaceView } from './fx/index.ts';
+import { createFurnace, getFx, Steam, type FurnaceView } from './fx/index.ts';
 import type { TrainView } from './types.ts';
 
 /** Из каких файлов собрана единица. Чего ещё нет — пропускаем. */
@@ -18,9 +18,13 @@ export class Train implements TrainView {
   /** Доехало из файлов: игра прячет заглушку. */
   readonly loaded = new Set<string>();
   private readonly parts = new Map<string, Part[]>(); private readonly roll: Part[] = []; private readonly head: MeshStandardMaterial[] = [];
-  private furnace: FurnaceView | null = null; private fire = 0; private s = 0; private v = 0; private beam = 1; private gone = false;
+  private furnace: FurnaceView | null = null; private fire = 0; private s = 0; private v = 0; private beam = 1; private gone = false; private readonly steam = new Steam(getFx(), this.units[0]!);
   readonly ready: Promise<void>;
-  constructor() { this.ready = Promise.all(UNITS.flatMap((ids, u) => ids.map(async (id) => { const m = await model(id); if (m && !this.gone) { this.add(u, m.root, m.info.mv ?? {}); this.loaded.add(id); } }))).then(() => undefined); }
+  constructor() {
+    // Искры и пепел внутри вагона едут вместе с ним.
+    for (const u of [1, 2]) getFx().particles.carry(u + 1, this.units[u]!, new Vector3(-1.25, 0.95, -5.25), new Vector3(1.25, 3.5, 5.25));
+    this.ready = Promise.all(UNITS.flatMap((ids, u) => ids.map(async (id) => { const m = await model(id); if (m && !this.gone) { this.add(u, m.root, m.info.mv ?? {}); this.loaded.add(id); } }))).then(() => undefined);
+  }
   private add(u: number, root: Object3D, mv: Record<string, Move>): void {
     const names = new Set<string>();
     root.traverse((o) => {
@@ -36,15 +40,15 @@ export class Train implements TrainView {
   }
   /** Яркость лампочек и карты света ведёт engine.glow; тут нечего делать, пока лампы вагона не гаснут по одной. */
   setLamp(): void {}
-  setFire(k: number): void { this.fire = k; this.furnace?.setHeat(k); }
+  setFire(k: number): void { this.fire = this.steam.fire = k; this.furnace?.setHeat(k); }
   setHeadlight(k: number): void { this.beam = k; for (const m of this.head) m.emissiveIntensity = 24 * k; }
   setDoor(unit: number, id: string, open: number): void { if (id === 'fire') { this.set('0:firedoor', open); this.furnace?.setDoor(open); } else this.set(`${unit}:door_${id}`, open); }
-  gauge(name: string, k: number): void { this.set(`0:${ALIAS[name] ?? name}`, k); if (name === 'water') this.set('0:water_r', k); }
-  lever(name: string, k: number): void { const n = ALIAS[name] ?? name; this.set(`0:${n}`, k); if (name === 'handbrake') { this.set('1:handbrake', k); this.set('2:handbrake', k); } }
+  gauge(name: string, k: number): void { if (name === 'pressure') this.steam.pressure = k; this.set(`0:${ALIAS[name] ?? name}`, k); if (name === 'water') this.set('0:water_r', k); }
+  lever(name: string, k: number): void { const n = ALIAS[name] ?? name; if (n === 'regulator') this.steam.throttle = k; else if (n === 'whistle') this.steam.whistle = k; this.set(`0:${n}`, k); if (name === 'handbrake') { this.set('1:handbrake', k); this.set('2:handbrake', k); } }
   stoke(): void { this.furnace?.stoke(); }
-  setSpeed(v: number): void { this.v = v; }
+  setSpeed(v: number): void { this.v = this.steam.speed = v; }
   update(dt: number): void {
-    this.s += this.v * dt; if (this.furnace) { this.furnace.update(dt); shared.uBake.value.z = this.furnace.glow; }
+    this.s += this.v * dt; this.steam.update(dt); if (this.furnace) { this.furnace.update(dt); shared.uBake.value.z = this.furnace.glow; }
     // Спарники и шатуны считаем от угла ведущего колеса: радиус берём у первого же колеса паровоза.
     const w = this.roll.find((p) => p.m.wheel)?.m.wheel ?? 0.4, a = (this.s / w) % (Math.PI * 2);
     for (const { o, m, at } of this.roll) {
@@ -53,5 +57,5 @@ export class Train implements TrainView {
       else { const [r, len, ph] = (m.rod ?? m.piston)!, q = a + ph, y = r * Math.cos(q), y0 = r * Math.cos(ph); o.position.z = at[2] + r * (Math.sin(q) - Math.sin(ph)) + Math.sqrt(len * len - y * y) - Math.sqrt(len * len - y0 * y0); if (m.rod) o.rotation.x = Math.asin(y / len) - Math.asin(y0 / len); }
     }
   }
-  dispose(): void { this.gone = true; this.furnace?.dispose(); for (const u of this.units) { u.removeFromParent(); u.clear(); } }
+  dispose(): void { this.gone = true; this.furnace?.dispose(); for (const u of [1, 2, 3]) getFx().particles.leave(u); for (const u of this.units) { u.removeFromParent(); u.clear(); } }
 }

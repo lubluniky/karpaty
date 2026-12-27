@@ -4,7 +4,7 @@ import sys, os, math, time; sys.path.insert(0, os.path.abspath(__file__).rsplit(
 import bpy, numpy as np
 from mathutils import Vector, Matrix
 from kit import bl
-from loco import prims, cab, dials
+from loco import prims, cab, dials, tiny
 from loco.prims import B, OBJ
 OUT = os.path.abspath(__file__).split("/assets/")[0] + "/out"; os.makedirs(OUT, exist_ok=True)
 def nz(p, f, s=0.): x, y, z = (p * f).T; return .5 + .5 * (np.sin(x * 1.7 + np.sin(y * 1.3 + s) * 1.9 + s) * np.sin(z * 1.9 + np.sin(x * .9 - s) * 1.7) * .6 + np.sin(y * 2.7 + np.sin(z * 2.3 + s) * 1.2) * .4)
@@ -34,8 +34,12 @@ def cull():
         if dead: b = bmesh.new(); b.from_mesh(me); b.faces.ensure_lookup_table(); bmesh.ops.delete(b, geom=[b.faces[i] for i in dead], context="FACES"); b.to_mesh(me); b.free(); cut += len(dead)
     for o in [o for o in st if not len(o.data.polygons)]: OBJ.remove(o); bpy.data.objects.remove(o)
     print(f"не видно {cut} граней из {tot}", round(time.time() - t, 1), flush=True)
+STILL = ("mv.valve_", "mv.damper_", "mv.injector_", "mv.handset")          # в игре их не трогают: пусть едут в общей сетке, это десять вызовов
 def finish():
     """Фаски применить, развёртка, оттенок и грязь, собрать узлы."""
+    for o in OBJ:
+        if o["node"].startswith(STILL): o["node"] = ""
+        elif o.name.startswith("glass") and not o.name.startswith("glass.side"): o.name = "glass.cab." + o.name.split(".")[1]       # одно стекло на всё, кроме боковых окон: их бьют
     piv = prims.node.ALL; groups = {}; t = time.time(); dg = bpy.context.evaluated_depsgraph_get(); md = [o for o in OBJ if o.modifiers]; new = [bpy.data.meshes.new_from_object(o.evaluated_get(dg)) for o in md]      # все фаски за один проход
     for o, me in zip(md, new): o.modifiers.clear(); o.data = me
     print("фаски", round(time.time() - t, 1), flush=True); cull(); by = {}
@@ -47,6 +51,7 @@ def finish():
             u = o.data.uv_layers.new(name="UV0"); xy = [(v.co.x, v.co.z) for v in o.data.vertices]
             for l in o.data.loops: u.data[l.index].uv = dials.uv(f, *xy[l.vertex_index])
         elif k not in ("glow", "glass"): bl.boxuv(o, o.get("grain", "auto"), seed=i); bl.paint(o, seed=i, var=.16, fn=grime)
+        for l in [l.name for l in o.data.uv_layers if l.name != "UV0"]: o.data.uv_layers.remove(o.data.uv_layers[l])       # у листов из кривых своя развёртка, в игру она уезжала первой
         nm = o["node"] or (o.name.rsplit(".", 1)[0] if o.name.count(".") > 1 else o.name) if k in ("glow", "glass") or o["node"] else "static"
         if k in ("glow", "glass") and not o["node"]: nm = ".".join(o.name.split(".")[:2])
         if o["node"] and k == "glow": nm = o.name
@@ -71,14 +76,17 @@ def special():
         if m.name.startswith("fire."):
             m.use_nodes = True; t = m.node_tree; b = t.nodes["Principled BSDF"]; n = t.nodes.new("ShaderNodeTexNoise"); g = t.nodes.new("ShaderNodeNewGeometry"); t.links.new(g.outputs["Position"], n.inputs["Vector"]); n.inputs["Scale"].default_value = 17 if m.name == "fire.bed" else 5; n.inputs["Detail"].default_value = 6; r = t.nodes.new("ShaderNodeValToRGB"); t.links.new(n.outputs[0], r.inputs[0]); e = r.color_ramp.elements; e[0].position = .40; e[0].color = (.05, .003, .0002, 1) if m.name == "fire.bed" else (.16, .012, .001, 1); e[1].position = .68; e[1].color = (1, .42, .08, 1) if m.name == "fire.bed" else (.75, .13, .012, 1); t.links.new(r.outputs[0], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = 60 if m.name == "fire.bed" else 16; b.inputs["Base Color"].default_value = (.01, .006, .004, 1)
 def lights():
-    bl.area("fire.hole", (0, 1.645, -1.045), (0, 1.60, -3), (.32, .24), 95, (1, .38, .09)); bl.lamp("lamp.ceil", (0, 3.10, -2.0), 52, .035, (1, .60, .28)); bl.lamp("lamp.gauge", (0, 2.978, -1.075), 2.6, .012, (1, .64, .32))
+    bl.area("fire.hole", (0, 1.645, -1.045), (0, 1.60, -3), (.32, .24), 60, (1, .38, .09)); bl.lamp("lamp.ceil", (0, 3.10, -2.0), 120, .035, (1, .60, .28)); bl.lamp("lamp.gauge", (0, 2.978, -1.075), 3.6, .012, (1, .64, .32))
     c = (.42, .58, .78)
     for s in (1, -1): bl.area("sky.front", (s * .83, 2.55, -.72), (s * .55, 2.2, -2.4), (.40, .62), 1.6, c); bl.area("sky.side", (s * 1.40, 2.3, -1.35), (0, 1.9, -1.5), (.55, .72), 2.0, c); bl.area("sky.door", (s * 1.6, 2.1, -2.0), (0, 1.6, -2.0), (.62, 1.8), 3.2, c)
     bl.area("sky.rear", (0, 2.1, -3.6), (0, 1.6, -2.2), (.72, 1.9), 1.6, c); w = bpy.context.scene.world.node_tree.nodes["Background"]; w.inputs[0].default_value = (.020, .034, .052, 1); w.inputs[1].default_value = .6
 # ход подвижного, радианы и метры при 0 и 1; оси игры. Поворот +z ведёт стрелку по часовой, если смотреть вперёд
 MV = {"regulator": {"axis": "z", "from": -.46, "to": .65}, "reverser": {"axis": "x", "from": .42, "to": -.42}, "brake": {"axis": "y", "from": 0, "to": -1.6}, "handbrake": {"axis": "y", "from": 0, "to": 9.42}, "whistle": {"slide": [0, -.06, 0]}, "headlight": {"axis": "x", "from": -2.6, "to": 0},
       "needle_boiler": {"axis": "z", "from": -2.356, "to": 2.356}, "needle_brake": {"axis": "z", "from": -2.356, "to": 2.356}, "needle_pipe": {"axis": "z", "from": -2.356, "to": 2.356}, "radio_needle": {"slide": [-.106, 0, 0]}, "firedoor": {"axis": "y", "from": 2.06, "to": 0}, "water_l": {"slide": [0, .20, 0]}, "water_r": {"slide": [0, .20, 0]},
-      "injector_l": {"axis": "z", "from": 0, "to": .9}, "injector_r": {"axis": "z", "from": 0, "to": -.9}, "damper_0": {"axis": "x", "from": 0, "to": -.35}, "damper_1": {"axis": "x", "from": 0, "to": -.35}, **{f"valve_{i}": {"axis": "z", "from": 0, "to": 4.7} for i in range(5)}}
+      }
+# куда ложится ладонь: рычаг в покое, k = 0. Отсюда же берёт data/train.json
+POINTS = {"firebox": [0, 1.64, -1.05], "firedoor_open": [.53, 1.66, -1.42], "firedoor_shut": [-.17, 1.66, -1.15], "throttle": [.38, 2.36, -1.12], "brake": [.72, 2.15, -1.31], "reverser": [.70, 2.08, -1.44], "handbrake": [-.78, 2.04, -1.52], "whistle": [-.50, 2.88, -1.50], "radio": [-.86, 2.05, -1.20], "gauge": [0, 2.86, -1.04], "lamp": [0, 3.15, -2.0], "headlight_switch": [.44, 2.56, -1.05],
+          "woodbox": [-.72, 1.78, -2.70], "coalbox": [.74, 1.98, -2.75]}
 SHOTS = {"eye": ((.30, 2.67, -2.10), (.34, 2.36, 0), 70), "k1": ((.10, 2.67, -2.20), (-.10, 2.30, 0), 70), "front": ((0, 2.67, -2.80), (0, 2.12, -1.0), 72), "driver": ((.50, 2.67, -2.15), (.38, 2.15, -.6), 72), "fireman": ((-.50, 2.67, -2.1), (-.45, 2.1, -.7), 72), "back": ((.1, 2.67, -1.25), (0, 2.0, -3.3), 78), "hole": ((-.12, 2.1, -1.95), (0, 1.74, -1.0), 48), "gauges": ((.05, 2.70, -1.75), (0, 2.66, -1.0), 42), "radio": ((-.55, 2.45, -1.75), (-.86, 2.12, -1.1), 40)}
 def scene():
     """Собранная кабина хранится рядом: пока не менялась форма, свет и ракурсы крутим без пересборки."""
@@ -91,7 +99,7 @@ if sys.argv[1] == "shot":
     W = int(sys.argv[3]) if len(sys.argv) > 3 else 1280
     for k in (sys.argv[2] if len(sys.argv) > 2 else "front").split(","): a, b, f = SHOTS[k]; bl.shot(f"{OUT}/loco-{k}.png", a, b, f, (W, W * 9 // 16), int(sys.argv[4]) if len(sys.argv) > 4 else 96, float(os.environ.get("EV", "0.6")))
 elif sys.argv[1] == "export":
-    import subprocess; K, env = bl.scans.ktx(); d = OUT + "/loco-cab-dials"
+    import subprocess; tiny.install(); K, env = bl.scans.ktx(); d = OUT + "/loco-cab-dials"
     job = subprocess.Popen([K, "create", "--format", "R8G8B8_SRGB", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1.5", "--zstd", "18", d + ".png", d + ".ktx2"], env=env)
-    bl.export(os.path.abspath(OUT + "/loco-cab"), lm=int(sys.argv[2]) if len(sys.argv) > 2 else 1024, samples=int(sys.argv[3]) if len(sys.argv) > 3 else 256, density=lambda o: 1.7 if o.name.startswith("static_near") else 1., extras={"mv": MV, "gauges": {"needle_boiler": 16, "needle_brake": 6, "needle_pipe": 10}}); print("циферблаты", job.wait())
+    bl.export(os.path.abspath(OUT + "/loco-cab"), lm=int(sys.argv[2]) if len(sys.argv) > 2 else 1024, samples=int(sys.argv[3]) if len(sys.argv) > 3 else 256, density=lambda o: 1.7 if o.name.startswith("static_near") else 1., extras={"mv": MV, "points": POINTS, "gauges": {"needle_boiler": 16, "needle_brake": 6, "needle_pipe": 10}}); print("циферблаты", job.wait())
 print("всего", round(time.time() - t0, 1))

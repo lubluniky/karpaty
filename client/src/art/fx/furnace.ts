@@ -1,7 +1,7 @@
 /** Топка паровоза: раскалённый слой угля, обмуровка и пламя за шуровкой. Ничего прозрачного, кроме самих языков. */
 import { MeshBasicMaterial, Vector3, type Mesh, type Object3D } from 'three';
 import type { Fx } from './system.ts';
-import type { FireLight, FireView } from './fire.ts';
+import type { Fire, FireLight } from './fire.ts';
 import { noise3 } from './noise.ts';
 import { dressDials } from './dials.ts';
 
@@ -41,8 +41,9 @@ export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
   };
   const bedM = make(bed), wallM = make(wall), dials = dressDials(cab), is = (o: Object3D, n: string) => o.name.startsWith(n) || !!o.parent?.name.startsWith(n);
   cab.traverse((o) => { const q = o as Mesh; if (!q.isMesh) return; const m = is(o, 'glow.firebed') ? bedM : is(o, 'glow.furnace') ? wallM : null; if (m) { q.material = m; q.castShadow = q.receiveShadow = false; } });
-  const fires: FireView[] = [];
-  for (const [x, z, k] of [[-0.17, -0.62, 1], [0.15, -0.55, 0.9], [0.02, -0.25, 1.15]] as const) { const f = fx.flame('furnace'); f.root.position.set(x, 1.34, z); f.root.scale.setScalar(k); cab.add(f.root); fires.push(f); }
+  const fires: Fire[] = [];
+  for (const [x, z, k] of [[-0.17, -0.62, 1], [0.15, -0.55, 0.9], [0.02, -0.25, 1.15]] as const) { const f = fx.flame('furnace'); f.root.position.set(x, 1.34, z); f.root.scale.setScalar(k); cab.add(f.root); f.frame = 1; f.carrier = cab; fires.push(f); }
+  fx.particles.carry(1, cab, new Vector3(-1.2, 0.9, -3.45), new Vector3(1.2, 3.4, 0.25));
   const mouth = new Vector3(0, 1.64, -1.16), light: FireLight = { pos: mouth.clone(), color: 0xff7a2e, intensity: 0, range: 7 };
   let heat = 1, door = 1, flash = 0, t = 0;
   const v: FurnaceView = {
@@ -50,8 +51,8 @@ export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
     setHeat(x) { heat = x; }, setDoor(x) { door = x; },
     stoke() {
       flash = 1; const p = fx.particles; for (const f of fires) f.flare();
-      cab.localToWorld(mouth.set(0, 1.60, -1.10));
-      for (let i = 0; i < 26; i++) p.spawn('spark', mouth.x + (p.rnd() - 0.5) * 0.25, mouth.y + (p.rnd() - 0.5) * 0.15, mouth.z, (p.rnd() - 0.5) * 0.8, 0.4 + p.rnd() * 0.9, -0.5 - p.rnd() * 1.4, 0.8, 0.45, 1.06);
+      mouth.set(0, 1.60, -1.10);
+      for (let i = 0; i < 26; i++) p.spawn('spark', mouth.x + (p.rnd() - 0.5) * 0.25, mouth.y + (p.rnd() - 0.5) * 0.15, mouth.z, (p.rnd() - 0.5) * 0.8, 0.4 + p.rnd() * 0.9, -0.5 - p.rnd() * 1.4, 0.8, 0.45, 1.06, 1);
     },
     update(dt) {
       t += dt; flash = Math.max(0, flash - dt * 1.1); uni.uTime.value = t; uni.uHeat.value = heat * (1 + flash * 0.5);
@@ -60,7 +61,7 @@ export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
       for (const f of fires) { f.setLevel(heat); f.update(dt); }
       cab.localToWorld(light.pos.set(w * 0.02, 1.64 + w * 0.015, -1.16)); light.intensity = 9 * v.glow;
     },
-    dispose() { for (const f of fires) f.dispose(); for (const m of [bedM, wallM, ...dials]) m.dispose(); },
+    dispose() { fx.particles.leave(1); for (const f of fires) f.dispose(); for (const m of [bedM, wallM, ...dials]) m.dispose(); },
   };
   return v;
 }

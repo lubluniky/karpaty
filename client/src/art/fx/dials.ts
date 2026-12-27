@@ -3,7 +3,7 @@ import { MeshStandardMaterial, SRGBColorSpace, type Mesh, type Object3D, type Te
 import { texture } from '../assets.ts';
 
 /** Своего запечённого света у листа нет: слабое свечение по рисунку стоит вместо света лампы и гаснет вместе с ней (engine.glow). Фонарь и топка светят на него по-настоящему. */
-const LOOK: Record<string, [glow: number, power: number]> = { 'glow.dials': [0xffc48a, 0.34], 'glow.scale': [0xffa648, 1.5] };
+const LOOK: Record<string, [glow: number, power: number]> = { 'glow.dials': [0xffc48a, 0.22], 'glow.scale': [0xffa648, 1.1] };
 
 /** Зовёт createFurnace: материалы должны встать до engine.glow.add. */
 export function dressDials(cab: Object3D): MeshStandardMaterial[] {

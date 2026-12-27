@@ -6,6 +6,8 @@ export { Fx, type FxQuality } from './system.ts';
 export type { FireView, FireLight, FlameKind } from './fire.ts';
 export { noise3 } from './noise.ts';
 export { createFurnace, type FurnaceView } from './furnace.ts';
+export { makeBurst, type BurstKind } from './burst.ts';
+export { Steam } from './steam.ts';
 
 let shared: Fx | undefined;
 export const getFx = (q?: FxQuality): Fx => (shared ??= new Fx(q));
