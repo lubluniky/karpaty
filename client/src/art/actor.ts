@@ -40,7 +40,8 @@ interface Live { act: AnimationAction; from: number }
 interface Moving { [clip: string]: number }
 interface Look { lods: Object3D[][]; scale: number; pace: Moving; /** своя сетка облика; у основного она уже в теле */ on: Group | null }
 /** Поза по битам State, когда слов Anim мало. clip null — решает anim; gaze — можно ли смотреть на того, кого дал look. Готовые константы, без мусора. */
-export interface Pose { clip: string | null; gaze: boolean }
+/** next — во что переходит разовый клип, когда доиграл: снял фуражку и дальше стоит без неё. */
+export interface Pose { clip: string | null; gaze: boolean; next?: string }
 export type Words = (state: number, value: number) => Pose;
 export class Actor implements MonsterView, PartnerView {
   readonly root = new Group();
@@ -57,9 +58,13 @@ export class Actor implements MonsterView, PartnerView {
   private body: Group | null = null; private readonly looks: (Look | null)[] = []; private look0 = born++; private shown = -1; private bag: Luggage | null = null; private cased = false;
   private live: Live[] = []; private mixed = 0; private mix = 0; private was = ''; private after = ''; private place = -1; private melts = false; private melt = 0; private mist = 0; private size = 1; private solid = true; private near = true;
   /** 1 — фигура целая, 0 — камера внутри неё. */ private readonly whole = { value: 1 }; private seen = -1;
-  constructor(private readonly id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { this.root.castShadow = true; if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; else if (LOOKS[id]) this.mark = (state) => { this.place = state; }; void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
+  private readonly id: string;
+  /** id — имя модели, а у Мавки сразу сама модель: своя сетка с картами напарника. */
+  constructor(id: string | Promise<Model | null>, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { this.id = typeof id === 'string' ? id : ''; this.root.castShadow = true; if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; else if (LOOKS[this.id]) this.mark = (state) => { this.place = state; }; void (typeof id === 'string' ? model(id) : id).then((m) => { if (m && !this.gone) this.dress(m); }); }
 
-  private dress(m: Model): void {
+  /** Свой материал живого поверх общего. Мавка отвечает своим. */
+  protected skin(src: MeshStandardMaterial, shade: boolean): MeshStandardMaterial { return src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve, shade); }
+  protected dress(m: Model): void {
     const o = clone(m.root) as Group; this.melts = !!m.info.melt; this.pace = { ...PACE, ...(m.info.pace as Moving | undefined) }; const seen = new Map<MeshStandardMaterial, MeshStandardMaterial>();
     // Разовый клип у каждой модели свой: у безбилетника stare по кругу, у Стрілочника он поднимает фонарь один раз и держит.
     const once = Object.entries((m.info.clips ?? {}) as Record<string, { loop?: boolean }>).filter(([, c]) => c.loop === false); if (once.length) this.solo = new Set([...ONCE, ...once.map(([n]) => n)]); if (this.words && typeof m.info.height === 'number') this.tall = m.info.height * 0.86;
@@ -67,7 +72,7 @@ export class Actor implements MonsterView, PartnerView {
       if ((n as { isBone?: boolean }).isBone || /^socket/.test(n.name)) this.bones.set(n.name, n);
       const s = n as SkinnedMesh; if (!(n as Mesh).isMesh) return;
       const k = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; (this.lods[Number(k ?? 0)] ??= []).push(n); n.userData.cast = n.castShadow;
-      s.frustumCulled = true; const src = s.material as MeshStandardMaterial; let c = seen.get(src); if (!c) { seen.set(src, c = closing(src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve, !!m.info.shade), this.whole)); const t = this.tint?.[src.name]; if (t !== undefined) c.color.set(t); this.mine.push(c); } s.material = c; n.onBeforeRender = this.vanish;
+      s.frustumCulled = true; const src = s.material as MeshStandardMaterial; let c = seen.get(src); if (!c) { seen.set(src, c = closing(this.skin(src, !!m.info.shade), this.whole)); const t = this.tint?.[src.name]; if (t !== undefined) c.color.set(t); this.mine.push(c); } s.material = c; n.onBeforeRender = this.vanish;
     });
     // Поза уходит далеко от покоя (прыжок, стена), поэтому коробка с запасом. Кости должны стоять на местах, иначе шар уедет и живой пропадёт из кадра.
     o.updateMatrixWorld(true); o.traverse((n) => { const s = n as SkinnedMesh; if (s.isSkinnedMesh) { s.computeBoundingSphere(); if (s.boundingSphere) s.boundingSphere.radius *= 1.5; } });
@@ -109,7 +114,7 @@ export class Actor implements MonsterView, PartnerView {
   }
   setState(anim: number, speed: number): void {
     this.speed = speed; const a = anim & 127; if (anim === this.seq && a === this.want) return; this.seq = anim; this.want = a; if (!this.mixer) return;
-    let n: string | undefined = this.pose?.clip ?? this.where(AnimNames[a] ?? 'idle'); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
+    let n: string | undefined = (this.over ? this.pose?.next : null) ?? this.pose?.clip ?? this.where(AnimNames[a] ?? 'idle'); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
     // Встаёт с земли: тот же клип назад, и только потом то, чего просят. Упал снова, не успев встать, — ложится с того же места.
     if (this.rise > 0) { if (n === 'down') this.rise = 0; return; }
     if (this.name === 'down' && this.cur && n !== 'down') { this.rise = RISE; const c = this.cur; c.time = c.getClip().duration; c.paused = false; c.enabled = true; return; }
@@ -138,12 +143,14 @@ export class Actor implements MonsterView, PartnerView {
   settle(): void { this.settled = !this.mixer; if (this.cur && this.solo.has(this.name)) this.cur.time = this.cur.getClip().duration; }
   /** State и Value существа. Есть только у тех, у кого есть words: по нему игра отличает, чей взгляд ведёт сервер. */
   readonly mark?: (state: number, value: number) => void;
-  private pick(w: Pose): void { const old = this.pose; if (w === old) return; this.pose = w; if (!w.gaze) this.hasGaze = false; if (w.clip === (old?.clip ?? null)) return; this.seq = -1; this.setState(this.want, this.speed); }
+  private over = false;
+  private pick(w: Pose): void { const old = this.pose; if (w === old) return; this.pose = w; if (!w.gaze) this.hasGaze = false; if (w.clip === (old?.clip ?? null)) return; this.over = false; this.seq = -1; this.setState(this.want, this.speed); }
   update(dt: number, lod: Lod): void {
     if (!this.mixer) return;
     if (lod !== this.lod) { this.lod = lod; this.level(); } if (this.held) this.held.visible = this.whole.value > 0.4;
     // Вдали хватает 20 и 12 кадров движения в секунду.
     if (this.melt === 0) this.near = lod === 0; this.owed += dt; if (this.skip-- > 0) return; this.skip = lod === 0 ? 0 : lod === 1 ? 2 : 4; const d = this.owed; this.owed = 0;
+    if (this.pose?.next && !this.over && this.name === this.pose.clip && this.cur?.paused) { this.over = true; this.seq = -1; this.setState(this.want, this.speed); }
     if (this.name === 'rise' && this.cur && this.cur.time > 0.62) this.play(this.after, 0.2); this.was = this.name; this.blend(d); const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = this.rise > 0 ? -this.cur.getClip().duration / RISE : this.name === 'crouch' && this.speed < 0.2 ? 0 : p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
     if (this.rise > 0 && (this.rise -= d) <= 0) { this.rise = 0; this.name = ''; this.seq = -1; this.setState(this.want, this.speed); }
     if (this.body) { const c = this.cur, t = c && this.name === 'down' ? Math.min(1, c.time / (c.getClip().duration * 0.7)) : 0; this.body.position.z = -LAY * t * t * (3 - 2 * t); }

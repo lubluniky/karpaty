@@ -1,11 +1,13 @@
 /** Мелочь под ногами: шишки, веточки, буковый лист. Глазу нужен знакомый размер, иначе земля — просто пятно. Клетки 4 м вокруг глаз, три вызова. */
-import { BufferAttribute, DynamicDrawUsage, Frustum, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, MeshLambertMaterial, ShaderChunk, Sphere, Vector2 } from 'three';
+import { BufferAttribute, DynamicDrawUsage, Frustum, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, MeshLambertMaterial, ShaderChunk, Sphere, Vector3 } from 'three';
 import { shared } from '../engine/shared.ts';
 import type { Engine, Quality, System } from '../engine/types.ts';
 import { moonlit, type Canopy } from './canopy.ts';
 import { EDGE, heightAt, NAV, cellAt, TILE, tileAt, type WorldData } from './data.ts';
 
 const CELL = 4, RING = 7, STRIDE = 8, NEAR = 8.5, FAR = 11.5;
+/** С вагона шишку не разглядеть: выше LOW мелочь тает, от HIGH не рисуется вовсе. Глаза на земле 1,6 м, на полу вагона 2,7. */
+const LOW = 2.35, HIGH = 2.6;
 /** n — сколько пробуем на клетку; w — охотнее всего лежит на [мох, хвоя, грязь, щебень]; размер от и до. */
 const KINDS = [
   { make: cone, n: 9, w: [0.7, 1, 0.5, 0.06], s: [0.75, 1.15] }, { make: twig, n: 30, w: [0.6, 1, 0.7, 0.12], s: [0.5, 1.5] }, { make: leaf, n: 26, w: [0.55, 0.8, 0.9, 0.16], s: [0.75, 1.25] },
@@ -16,13 +18,13 @@ const DENSE: Record<Quality, number> = { low: 0.45, mid: 0.75, high: 1 };
 const white = (z: number) => { const v = shared.uSnowy.value; if (v.z + v.w <= 0) return 0; const t = Math.min(1, Math.max(0, (z - v.x) / (v.y - v.x))); return (v.z + (v.w - v.z) * t * t * (3 - 2 * t)) * 0.92; };
 
 export function createLitter(d: WorldData, canopy: Canopy): System {
-  const root = new Group(), uEye = { value: new Vector2() }, material = new MeshLambertMaterial({ vertexColors: true, side: 2 }); root.name = 'litter';
+  const root = new Group(), uEye = { value: new Vector3() }, material = new MeshLambertMaterial({ vertexColors: true, side: 2 }); root.name = 'litter';
   material.customProgramCacheKey = () => 'kintseva-litter';
   material.onBeforeCompile = (s) => {
     s.uniforms['uEye'] = uEye;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT}`)
       .replace('#include <beginnormal_vertex>', 'mat3 lay = layDown(); vec3 objectNormal = lay * normal;')
-      .replace('#include <begin_vertex>', `float gone = 1. - smoothstep(${NEAR.toFixed(1)}, ${FAR.toFixed(1)}, distance(iA.xz, uEye)); vMoon = iB.w; vec3 transformed = iA.xyz + lay * position * (iA.w * gone);`)
+      .replace('#include <begin_vertex>', `float gone = uEye.z * (1. - smoothstep(${NEAR.toFixed(1)}, ${FAR.toFixed(1)}, distance(iA.xz, uEye.xy))); vMoon = iB.w; vec3 transformed = iA.xyz + lay * position * (iA.w * gone);`)
       .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= .6 + .7 * fract(iA.w * 91.7);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMoon;').replace('#include <lights_fragment_begin>', moonlit(ShaderChunk.lights_fragment_begin, 'vMoon'));
   };
@@ -59,19 +61,25 @@ export function createLitter(d: WorldData, canopy: Canopy): System {
       const c = e.camera, o = e.origin; c.updateWorldMatrix(true, false);
       const ex = c.matrixWorld.elements[12]! + o.x, ez = c.matrixWorld.elements[14]! + o.z, bx = Math.round(ex / TILE) * TILE, bz = Math.round(ez / TILE) * TILE;
       if (quality !== e.quality) { quality = e.quality; for (const s of slots) s.x = NaN; }
-      root.position.set(bx, 0, bz); uEye.value.set(ex - bx, ez - bz); vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(vp);
+      root.position.set(bx, 0, bz); const up = c.matrixWorld.elements[13]! + o.y - heightAt(d, ex, ez), near = Math.min(1, Math.max(0, (HIGH - up) / (HIGH - LOW))); uEye.value.set(ex - bx, ez - bz, near); vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(vp);
       for (const l of lists) l.n = 0;
+      if (!near) { for (const l of lists) l.m.visible = false; return; }
       const x0 = Math.floor(ex / CELL) - (RING >> 1), z0 = Math.floor(ez / CELL) - (RING >> 1); let fresh = 0;
       for (let j = z0; j < z0 + RING; j++) for (let i = x0; i < x0 + RING; i++) {
         const s = slots[((j % RING) + RING) % RING * RING + ((i % RING) + RING) % RING]!;
         // Не больше четырёх новых клеток за кадр: край в 12 м и так ещё не виден.
         if (s.x !== i || s.z !== j) { if (fresh >= 4 && s.x === s.x) continue; fresh++; sow(s, i, j, DENSE[quality]); }
         ball.center.set((i + 0.5) * CELL - o.x, s.y, (j + 0.5) * CELL - o.z); ball.radius = 3.6; if (!frustum.intersectsSphere(ball)) continue;
-        const ax = i * CELL - bx, az = j * CELL - bz;
+        const ax = i * CELL - bx, az = j * CELL - bz, dax = i * CELL - ex, daz = j * CELL - ez;
         for (let u = 0; u < lists.length; u++) {
           const l = lists[u]!, src = s.data[u]!, to = l.arr; let w = l.n * STRIDE;
-          for (let k = 0, end = s.n[u]! * STRIDE; k < end; k += STRIDE, w += STRIDE) { to[w] = src[k]! + ax; to[w + 1] = src[k + 1]!; to[w + 2] = src[k + 2]! + az; for (let v = 3; v < STRIDE; v++) to[w + v] = src[k + v]!; }
-          l.n += s.n[u]!;
+          for (let k = 0, end = s.n[u]! * STRIDE; k < end; k += STRIDE) {
+            // Дальше FAR шейдер сожмёт её в точку: на карту не отправляем.
+            const dx = src[k]! + dax, dz = src[k + 2]! + daz; if (dx * dx + dz * dz >= FAR * FAR) continue;
+            to[w] = src[k]! + ax; to[w + 1] = src[k + 1]!; to[w + 2] = src[k + 2]! + az; for (let v = 3; v < STRIDE; v++) to[w + v] = src[k + v]!;
+            w += STRIDE;
+          }
+          l.n = w / STRIDE;
         }
       }
       for (const l of lists) { l.geo.instanceCount = l.n; l.m.visible = l.n > 0; if (l.n) l.buf.needsUpdate = true; }
@@ -81,7 +89,7 @@ export function createLitter(d: WorldData, canopy: Canopy): System {
 }
 
 const VERT = /* glsl */`
-attribute vec4 iA, iB; uniform vec2 uEye; varying float vMoon;
+attribute vec4 iA, iB; uniform vec3 uEye; varying float vMoon;
 // Кладём на склон: поворот вокруг своей оси, потом наклон вместе с землёй.
 mat3 layDown() {
   float c = cos(iB.x), s = sin(iB.x); vec3 up = normalize(vec3(-iB.y, 1., -iB.z)), x = normalize(vec3(c, dot(vec2(c, -s), iB.yz), -s));
