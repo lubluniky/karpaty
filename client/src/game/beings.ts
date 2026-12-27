@@ -24,6 +24,8 @@ export interface Seen {
 const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки входит 60 поленьев: 6 мест по 10
 /** Взгляд и поворот этих ведёт сервер, и в них смысл: смотрят на Target, а не в камеру. Вплотную их отодвигаем, как напарника, но не поворачиваем. */
 const LED = new Set(['controller', 'switchman', 'vira', 'loner']);
+/** Порожняк: не ходит, а едет по рельсам составом. */
+const DEAD = 'deadtrain';
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
 const LAY: Record<string, readonly [number, number, number?]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4], spare_lamp: [0, 1, 0.291] /* ноль у кольца: без подъёма лампа внутри ящика */ };
 
@@ -103,13 +105,14 @@ export class Beings {
         r.rotation.y = v.partner && (e.state & 2) !== 0 ? this.dragged(v, dt) : e.yaw; if (v.partner) { v.lx = e.x; v.lz = e.z; } if (v.actor) this.keepOff(v, r, g, h, world, dt);
       }
       if (v.actor) {
-        const lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, a = e.anim & 127, seq = e.anim | e.animSeq << 8;
+        const dead = v.name === DEAD, lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, a = e.anim & 127, seq = e.anim | e.animSeq << 8;
         const first = v.anim < 0; if (seq !== v.anim) { if (v.anim >= 0 && (v.anim & 127) === a) v.actor.setState(Anim.idle, 0); v.anim = seq; }
         if (!v.partner) { const m = v.actor as MonsterView; if (e.hp < v.hp) m.struck?.(); v.hp = e.hp; m.setCase?.((e.state & CASE) !== 0); m.mark?.(e.state, e.value); }
         v.actor.setState(a, e.speed); if (first && a === Anim.down) v.actor.settle?.(); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
-        const every = v.partner || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; if (v.near) this.keepFace(v, g); }
-        v.way += e.speed * dt / (e.speed > 4 ? 1.35 : 0.8); const foot = Math.floor(v.way); if (foot !== v.foot) { v.foot = foot; if (far < 26) this.onFoot?.(v, e.speed > 4); }
-        if (!v.partner && far < 30) { const m = v.actor as MonsterView; if (m.look) { if (a === Anim.die) m.look(null); else if (LED.has(v.name)) this.glare(e, m, g); else { this.p.set(cam.x, cam.y, cam.z); if (g) this.p.applyMatrix4(this.inv.copy(g.matrix).invert()); this.p.sub(v.root!.position).applyAxisAngle(UP, -v.root!.rotation.y); m.look(this.p); } } }
+        if (dead) { const m = v.actor as MonsterView; m.rail ??= world.data.rail; m.gap = e.value; }
+        const every = v.partner || dead || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; if (v.near) this.keepFace(v, g); }
+        v.way += e.speed * dt / (e.speed > 4 ? 1.35 : 0.8); const foot = Math.floor(v.way); if (foot !== v.foot) { v.foot = foot; if (far < 26 && !dead) this.onFoot?.(v, e.speed > 4); }
+        if (!v.partner && (far < 30 || dead)) { const m = v.actor as MonsterView; if (m.look) { if (a === Anim.die) m.look(null); else if (LED.has(v.name)) this.glare(e, m, g); else { this.p.set(cam.x, cam.y, cam.z); if (g) this.p.applyMatrix4(this.inv.copy(g.matrix).invert()); this.p.sub(v.root!.position).applyAxisAngle(UP, -v.root!.rotation.y); m.look(this.p); } } }
         if (v.partner) this.mateLook(v, v.partner, dt); else if (a !== Anim.die && (e.state & 1) === 0 && v.d2 < threat) threat = v.d2;
       } else if (v.prop) {
         if (e.hp !== v.hp) { if (e.hp < v.hp) v.prop.hit(); v.hp = e.hp; v.prop.setDamage(e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }

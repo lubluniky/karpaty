@@ -152,7 +152,7 @@ export class Game implements System {
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
-    this.sound.update(dt, this.eyes.pos); hearPlace(audio, this.world, this.beings, s.chapter);
+    this.sound.update(dt, this.eyes.pos); hearPlace(audio, this.world, this.beings, s.chapter); const b = this.q.art.emptyBreath; if (b) audio.breath?.(b.on ? b.at : null, b.phase);
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
     if (ui.goal(this.mark, this.places(net.state.entities.get(net.state.me)))) { const q = this.screen(e, this.v.set(this.mark.x, this.mark.y, this.mark.z)); ui.marker('goal', (q.x + 1) / 2 * this.w, (1 - q.y) / 2 * this.hh, true); } else ui.marker('goal', 0, 0, false);
   }

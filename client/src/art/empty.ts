@@ -95,7 +95,8 @@ export class Empty implements MonsterView {
     })).then(() => { this.pick(); });
   }
   setState(): void {}
-  setDissolve(k: number): void { this.root.visible = k < 0.5; }
+  /** Игра зовёт и тогда, когда убирает состав: дыхание смолкает, следующий update включит его снова. */
+  setDissolve(k: number): void { this.root.visible = k < 0.5; emptyBreath.on = false; }
   /** Глаза игрока в осях root. */
   look(at: Vector3 | null): void { if (at) this.eye.copy(at); else this.eye.set(0, 0, 60); }
   /** Сколько колёса проехали; игра зовёт сама, если пути нет (песочница). */
@@ -122,7 +123,7 @@ export class Empty implements MonsterView {
     if (rail) {
       const s = nearestS(rail, root.position.x, root.position.z); if (this.s >= 0 && Math.abs(s - this.s) < 20) this.way += s - this.s; this.s = s; railAt(rail, s, this.head);
       const c = Math.cos(root.rotation.y), q = Math.sin(root.rotation.y);
-      for (const k of this.cars) { const p = carPose(rail, k.car, s, this.p), dx = p.x - root.position.x, dz = p.z - root.position.z; k.g.position.set(dx * c - dz * q, p.y - this.head.y, dx * q + dz * c); k.g.rotation.set(-p.pitch, p.yaw - root.rotation.y, 0); }
+      for (const k of this.cars) { const p = carPose(rail, k.car, s, this.p), dx = p.x - root.position.x, dz = p.z - root.position.z; k.g.position.set(dx * c - dz * q, p.y - root.position.y, dx * q + dz * c); k.g.rotation.set(-p.pitch, p.yaw - root.rotation.y, 0); }
     }
     this.pick(); if (this.way !== was) for (const c of this.cars) this.turn(c.steps[c.a]);
     b.on = root.visible && root.parent !== null; b.gap = this.gap; b.period = breathPeriod(this.gap); b.phase = (b.phase + dt / b.period) % 1; b.level = breathAt(b.phase); b.at.copy(root.position);

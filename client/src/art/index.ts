@@ -3,6 +3,7 @@ import { Group, Vector3, type BufferGeometry, type Camera, type Mesh, type Objec
 import { Actor, type Words } from './actor.ts';
 import { initAssets, model, type ModelInfo, type Move } from './assets.ts';
 import { controllerPose, switchmanPose } from './controller.ts';
+import { Empty } from './empty.ts';
 import { getFx, makeBurst } from './fx/index.ts';
 import { Hands, iron } from './hands.ts';
 import { Mavka } from './mavka.ts';
@@ -13,6 +14,7 @@ import type { ArtOptions, Body, Fx, HandsView, Jacket, MavkaView, MonsterView, P
 
 export type * from './types.ts';
 export { model, surfaces, texture } from './assets.ts';
+export { emptyBreath } from './empty.ts';
 export { surfaceMaterial, type SurfaceOptions, type SurfaceSet } from './surface.ts';
 export { createFire, createFlame, getFx } from './fx/index.ts';
 
@@ -20,7 +22,7 @@ let height = 834, size: (() => number) | null = null, opts: ArtOptions | null = 
 export function initArt(o: ArtOptions): void {
   initAssets(o.renderer, o.base.replace(/\/?$/, '/')); const f = getFx(o.quality); opts = o; f.attach(o.scene); size = () => o.renderer.domElement.height;
 }
-const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], mavka: ['mavka-m', 'mavka-f', 'partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'] };
+const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], mavka: ['mavka-m', 'mavka-f', 'partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'], deadtrain: ['loco-dead', 'wagon-ext'] };
 /** Возвращает то, чего ещё нет в assets/models. Виды: train, hands, mustard, navy, faceless, имена вещей. */
 export async function preloadArt(kinds: string[], /** сколько файлов уже готово, для полосы загрузки */ step?: (done: number, all: number) => void): Promise<string[]> {
   let done = 0;
@@ -41,7 +43,7 @@ export const createMavka = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm'
 /** Имена существ у правил и файлы моделей. */
 const POSES: Record<string, Words> = { controller: controllerPose, switchman: switchmanPose };
 const WHO: Record<string, string> = { passenger: 'faceless', controller: 'kontroler', switchman: 'strilochnyk' };
-export const createMonster = (kind: string): MonsterView => new Actor(WHO[kind] ?? kind, undefined, undefined, POSES[kind]);
+export const createMonster = (kind: string): MonsterView => (kind === 'deadtrain' ? new Empty() : new Actor(WHO[kind] ?? kind, undefined, undefined, POSES[kind]));
 /** Вещи, которыми сервер ведёт через State, а не Value (data/STATE.md): ход 0–1, какая картина (узлы st.N) видна, whole или broken. Для них у вещи есть setState, и setLevel игра не зовёт. */
 type Show = (state: number) => [move: number, pic: number, hurt?: number];
 const swing: Show = (s) => [(s & 255) === 1 ? 1 : 0, 0];
