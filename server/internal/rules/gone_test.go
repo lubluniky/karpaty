@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"math/rand"
 	"os"
 	"path/filepath"
 	"testing"
@@ -277,5 +278,60 @@ func TestServerStartsAnew(t *testing.T) {
 	tick(t, g, 1)
 	if b.X != x || b.Z != z || hero(b).Down <= down {
 		t.Fatal("not where they were")
+	}
+}
+
+// A whole evening on bad Wi-Fi: now one, now the other is away for seconds or minutes, by turns
+// in both ways. The train arrives, nobody is touched while away, and no defeat comes of it.
+func TestBadWifi(t *testing.T) {
+	for seed := int64(1); seed <= 40; seed++ {
+		g, r := newGame(t, seed)
+		rnd := rand.New(rand.NewSource(seed))
+		var bots [2]*bot
+		var till, next [2]float64
+		var hp [2]float32
+		for i := range bots {
+			bots[i] = &bot{g: g, r: r, p: g.Enter("ab"[i:i+1], uint8(i)), skill: 0.05 * float64(seed%8), target: -1, rnd: rand.New(rand.NewSource(seed*2 + int64(i)))}
+			next[i] = 20 + rnd.Float64()*60
+		}
+		cuts, near := 0, 0.0 // when somebody was away last
+		for g.Now < 40*60 && !r.s.Done {
+			for i, b := range bots {
+				p, o := b.p, bots[1-i].p
+				switch {
+				case till[i] == 0 && g.Now > next[i] && r.here(o):
+					cuts++
+					till[i] = g.Now + []float64{3, 15, 60, 150}[rnd.Intn(4)]
+					if cuts%2 == 0 {
+						g.Quit(p)
+					} else {
+						p.Heard = max(1, g.Tick-3*game.Rate)
+					}
+					hp[i] = hero(p).HP
+				case till[i] != 0 && g.Now > till[i]:
+					till[i], next[i] = 0, g.Now+30+rnd.Float64()*90
+					if p.Heard = 0; !p.Online {
+						g.Enter("", p.Hero)
+					}
+				}
+				if till[i] == 0 {
+					b.tick()
+				} else if near = g.Now; hero(p).HP < hp[i]-3 { // hunger and cold take their share
+					t.Fatalf("seed %d, %.0f s: hurt while away, %.0f of %.0f", seed, g.Now, hero(p).HP, hp[i])
+				}
+			}
+			was := r.s.Stats.Wipes
+			if err := g.Advance(); err != nil {
+				t.Fatal(err)
+			}
+			if r.s.Stats.Wipes > was && g.Now-near < 1 {
+				t.Fatalf("seed %d, %.0f s: a defeat with one of them away", seed, g.Now)
+			}
+		}
+		if !r.s.Done {
+			q, s := r.current()
+			t.Fatalf("seed %d: not there, now %s.%d for %.0f s", seed, q.ID, s.Step, s.T)
+		}
+		t.Logf("seed %d: %.1f min, away %d times, %d falls, %d defeats", seed, g.Now/60, cuts, r.s.Stats.Downs, r.s.Stats.Wipes)
 	}
 }
