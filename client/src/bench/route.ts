@@ -17,7 +17,7 @@ const run = (a: App, s: number, v: number): void => { const t = a.net.state.trai
 const wave = (t: number, every: number): number => Math.sin((t / every) * Math.PI * 2);
 const spot = { x: 0, z: 0, yaw: 0 }; let swing = 0;
 /** Ноги на земле: шаг ведёт покачивание камеры и рук, как при ходьбе. */
-const step = (h: Hero, x: number, y: number, z: number, dt: number): void => { const d = Math.hypot(x - h.x, z - h.z); h.x = x; h.y = y; h.z = z; if (d < 1) { h.way += d; h.speed = Math.max(h.speed, d / Math.max(dt, 1e-3)); } };
+const step = (h: Hero, x: number, y: number, z: number, dt: number): void => { const d = Math.hypot(x - h.x, z - h.z); h.x = x; h.y = y; h.z = z; if (d < 1) { h.way += d / 1.25; h.speed = Math.max(h.speed, d / Math.max(dt, 1e-3)); } };
 const outside = (a: App): void => { const p = a.net.state.frames[2]!; spot.yaw = p.yaw; spot.x = p.x + Math.cos(p.yaw) * 6; spot.z = p.z - Math.sin(p.yaw) * 6; a.game.hero.place(0, spot.x, 0, spot.z, p.yaw, a.net.state.frames, a.world); };
 
 export const LEGS: Leg[] = [
