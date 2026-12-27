@@ -38,7 +38,7 @@ async function leave(p) {
   const look = (yaw, pitch) => p.evaluate(([y, q]) => { const h = globalThis.karpaty.game.hero; h.yaw = y; h.pitch = q; }, [yaw, pitch]);
   if (!(await go(0, 3.3))) return 'не дошёл до двери'; await look(0, -0.1); await sleep(300);
   if (!(await until(async () => { if ((await h()).open) return true; await p.keyboard.press('KeyE', { delay: 80 }); await sleep(700); return (await h()).open; }, 9000))) return 'дверь не открылась';
-  if (!(await go(0, 4.75))) return 'не вышел на площадку'; await look(Math.PI / 2, -0.2); await sleep(300);
+  if (!(await go(0, 4.75))) return 'не вышел на площадку'; if (!(await go(0.62, 4.75))) return 'не дошёл до ступеней'; await look(Math.PI / 2, -0.2); await sleep(300);
   return (await until(async () => { if ((await h()).f === 0) return true; await p.keyboard.press('KeyE', { delay: 80 }); await sleep(900); return (await h()).f === 0; }, 9000)) ? '' : 'не сошёл';
 }
 /** save, когда случается, чем кончается, что обязано прозвучать у второй ровно раз. */
@@ -106,7 +106,7 @@ for (const [s, w] of jobs) {
   const t0 = Date.now(), c = scenes[s], no = []; let r;
   try {
     r = await new Rig(c.save ?? s).start(); if (!(await c.when(r))) if (c.when.length) no.push('сцена не началась'); const was = await woes[w](r); await sleep(900); await r.a.screenshot({ path: `${out}/${s}-${w}.jpg`, quality: 85 }); const l = await lum(r.a); if (!(l > 1)) no.push(`кадр чёрный (${l.toFixed(1)})`);
-    if (!(await c.end(r))) no.push('сцена не дошла до конца'); if (!(await until(() => r.a.evaluate(() => !globalThis.karpaty.ui.busy).catch(() => false), 20000))) no.push('у вернувшегося экран всё ещё закрыт'); await r.a.screenshot({ path: `${out}/${s}-${w}-после.jpg`, quality: 85 }); const a = await ears(r.a), o = await ears(r.b), more = await c.check?.(r); if (more) no.push(more);
+    if (!(await c.end(r))) no.push('сцена не дошла до конца'); if (s !== 'arrive' /* там в конце страница итогов */ && !(await until(() => r.a.evaluate(() => !globalThis.karpaty.ui.busy).catch(() => false), 20000))) no.push('у вернувшегося экран всё ещё закрыт'); await r.a.screenshot({ path: `${out}/${s}-${w}-после.jpg`, quality: 85 }); const a = await ears(r.a), o = await ears(r.b), more = await c.check?.(r); if (more) no.push(more);
     const d2 = twice(o.heard); if (d2.length) no.push(`вторая слышала дважды: ${d2.join()}`); /* сеть пропала посреди реплики: вернувшемуся её повторяют, один раз (ch5.go, cues) */ const d1 = [...new Set(a.heard)].filter((k) => /^scene|clack/.test(k) && times(a.heard, k) > (w === 'сеть' ? 2 : 1)); if (d1.length) no.push(`вернувшийся слышал дважды: ${d1.join()}`);
     for (const k of c.once ?? []) { if (!times(o.heard, k)) no.push(`вторая не слышала ${k}`); if (!times([...was.heard, ...a.heard], k)) no.push(`вернувшийся не слышал ${k}`); }
     for (const [n, x] of [['вернувшийся', a], ['вторая', o]]) { const z = down(x.dawn); if (z) no.push(`${n}: рассвет откатился ${z}`); } if (r.bad.length) no.push(`ошибки: ${[...new Set(r.bad)].slice(0, 3).join(' | ')}`);
