@@ -73,7 +73,7 @@ func Dial(addr, token, name string, hero uint8) (*Bot, error) {
 	if res.StatusCode != 101 {
 		return nil, fmt.Errorf("answer %s", res.Status)
 	}
-	b.Send(&proto.Hello{Version: proto.Version, Token: token, Name: name, Hero: hero})
+	b.Send(&proto.Hello{Version: proto.Version, Token: token, Name: name, Hero: hero, Fig: hero})
 	go b.read()
 	return b, nil
 }
