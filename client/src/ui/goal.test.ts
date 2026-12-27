@@ -9,7 +9,7 @@ import type { Spot } from './goal.ts';
 const data = new URL('../../../data/', import.meta.url).href; // @data знает только сборщик, см. walls.test.ts
 registerHooks({
   resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
-  load: (u, c, next) => u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
+  load: (u, c, next) => u.endsWith('/ui/goal.ts') ? (({ source, ...r }) => ({ ...r, source: String(source).replace('import.meta.glob(', '(() => ({}))(') }))(next(u, c)) : u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
 });
 const { around5, createGoal } = await import('./goal.ts');
 
