@@ -4,8 +4,9 @@ import type { ActionHint } from './types.ts';
 import { el, Flag, Num, svg, Txt } from './dom.ts';
 import { icon } from './icons.ts';
 import { onLang, t } from './i18n.ts';
+import { DOWN } from './gate.ts';
 
-const DOWN = 8, FAR = 28;
+const FAR = 28;
 export interface Hud {
   root: HTMLElement;
   update(dt: number): void;
@@ -72,7 +73,7 @@ export function createHud(parent: Element, net: Net): Hud {
       // напарник: знак только если лежит или далеко
       let need = false; const mine = s.entities.get(s.me);
       for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) continue; const e: NetEntity | undefined = s.entities.get(m.id); if (!e || !mine) continue;
-        const d = Math.hypot(e.x - mine.x, e.z - mine.z), down = (e.state & DOWN) !== 0; need = down || d > FAR; if (need) { fDown.set(down); mT.set(down ? t('ui.mate.down', { name: m.name }) : t('ui.mate.far', { name: m.name, n: Math.round(d / 5) * 5 })); } break; }
+        const d = Math.hypot(e.wx - mine.wx, e.wz - mine.wz), down = (e.state & DOWN) !== 0; need = down || d > FAR; if (need) { fDown.set(down); mT.set(down ? t('ui.mate.down', { name: m.name }) : t('ui.mate.far', { name: m.name, n: Math.round(d / 5) * 5 })); } break; }
       fMate.set(need && mateVis);
       // цель: показали, когда сменилась, и убрали
       for (let i = 0; i < s.quests.length; i++) { const q = s.quests[i]!; if (q.done) continue; const id = `${q.id}.${q.step}.${q.n}`; if (id !== qSeen) { qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); qT.set(v === k ? t(`quest.${q.id}`) : v); qN.set(q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; fQ.set(true); } break; }

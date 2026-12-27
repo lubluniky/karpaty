@@ -17,6 +17,12 @@ const P: Record<string, string> = {
   light: '<path d="M3.500 10h9l3.500-2.500v9L12.500 14h-9zM7.500 10v-1.500"/><path d="m19 9 2-1M19.500 12H22M19 15l2 1"/>',
   bag: '<path d="M6 9.500h12l1 11H5l1-11ZM9 9.500V7a3 3 0 0 1 6 0v2.500M9.500 14h5"/>',
   pause: '<path d="M9 5.500v13M15 5.500v13"/>',
+  close: '<path d="M6 6 18 18M18 6 6 18"/>',
+  back: '<path d="M20 12H5M11 5.500 4.500 12l6.500 6.500"/>',
+  stick: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="8.500" r="3.200" fill="currentColor"/>',
+  swipe: '<path d="M3 7h18M6 4 3 7l3 3M18 4l3 3-3 3"/><path d="M10 21v-7.200a1.500 1.500 0 0 1 3 0V17l3.500.8c1 .3 1.500 1 1.500 2V21"/>',
+  radio: '<rect x="7" y="8" width="10" height="13" rx="2"/><path d="M9.500 8V2.800M10 12h4M10 15h4M10 18h1.500"/>',
+  rotate: '<rect x="2.500" y="8.500" width="19" height="10.500" rx="2"/><path d="M5 13.700v.1M8 5.500C10 3.500 14 3.500 16 5.500M16.200 2.800v3h-3"/>',
   gear: '<path d="M4 7.500h8.500M17.500 7.500H20M4 16.500h2.500M11.500 16.500H20"/><circle cx="15" cy="7.500" r="2.500"/><circle cx="9" cy="16.500" r="2.500"/>',
 };
 export type IconName = keyof typeof P;

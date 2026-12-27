@@ -4,26 +4,34 @@
 <style>html,body{margin:0;height:100%;background:#0a0c0e;overflow:hidden;touch-action:none}#under{position:fixed;inset:0;background:url('/assets/ui/dev-forest.webp') 50% 50%/cover}#under[hidden]{display:none}</style></head>
 <body><div id="under" hidden></div><div id="ui"></div>
 <script type="module">
-// Песочница интерфейса: ?s=start|calm|bad &lang=uk|ru &name=… &hero=0|1 &input=touch|keys &notch=1
+// Песочница интерфейса: ?s=start|calm|bad|pause|settings|help|bright|load|failed|lost|long|version|hero_taken|replaced|end|clock &lang=uk|ru &name=… &hero=0|1 &input=touch|keys &notch=1
 import { createUi } from '../src/ui/index.ts';
 import { createInput } from '../src/input/index.ts';
 const q = new URLSearchParams(location.search), s = q.get('s') ?? 'start';
 if (q.has('name') || q.has('hero')) localStorage.setItem('kin.me', JSON.stringify({ name: q.get('name') ?? '', hero: Number(q.get('hero') ?? 0) }));
 localStorage.setItem('kin.set', JSON.stringify({ lang: q.get('lang') ?? 'uk' }));
 if (q.has('notch')) { const r = document.getElementById('ui').style; setTimeout(() => { r.setProperty('--sl', '62px'); r.setProperty('--sr', '62px'); r.setProperty('--sb', '20px'); }); }
-const ent = (id, x, z, state) => ({ id, kind: 1, type: 0, typeName: 'player', x, z, lift: 0, yaw: 0, speed: 0, anim: 0, hp: 100, hpMax: 100, state, value: 0, target: 0, owner: 0, r: 0 });
-const bad = s === 'bad';
-const state = { link: 'open', reason: '', me: 1, chapter: 1, entities: new Map([[1, ent(1, 0, 0, 0)], [2, ent(2, 9, 12, bad ? 8 : 0)]]), objects: new Map(), world: {}, self: { hp: bad ? 24 : 100, hpMax: 100, stamina: bad ? 38 : 100, slots: [] }, quests: s === 'calm' ? [{ id: 'ch1.wood', step: 0, n: 3, need: 8, done: false }] : [], mates: [{ id: 1, name: 'Я', hero: 0, online: true }, { id: 2, name: q.get('mate') ?? 'Напарник', hero: 1, online: true }], types: [], items: [], recipes: [], ping: 9 };
-const ui = createUi(document.getElementById('ui'), { net: { state, act() {}, on: () => () => {} }, onStart() {}, onSettings() {}, onBuild() {} });
+const ent = (id, x, z, state) => ({ id, kind: 1, type: 0, typeName: 'player', x, z, wx: x, wz: z, frame: 0, lift: 0, yaw: 0, speed: 0, anim: 0, hp: 100, hpMax: 100, state, value: 0, target: 0, owner: 0, r: 0 });
+const bad = s === 'bad', on = {}, fire = (k) => (on[k] ?? []).forEach((f) => f());
+const state = { link: 'open', reason: '', me: 1, chapter: 1, entities: new Map([[1, ent(1, 0, 0, 0)], [2, ent(2, 9, 12, bad ? 2 : 0)]]), objects: new Map(), world: { paused: false }, self: { hp: bad ? 24 : 100, hpMax: 100, stamina: bad ? 38 : 100, slots: [] }, quests: s !== 'bad' ? [{ id: 'ch1.wood', step: 0, n: 3, need: 8, done: false }] : [], mates: [{ id: 1, name: 'Я', hero: 0, online: true }, { id: 2, name: q.get('mate') ?? 'Напарник', hero: 1, online: !q.has('off') }], types: [], items: [], recipes: [], ping: 9 };
+const log = []; if (!q.has('first')) localStorage.setItem('kin.lit', '1'); else localStorage.removeItem('kin.lit');
+const ui = createUi(document.getElementById('ui'), { net: { state, act: (a) => log.push(a), on: (k, f) => { (on[k] ??= []).push(f); return () => { on[k] = on[k].filter((x) => x !== f); }; } }, onStart: (name, hero) => log.push({ start: [name, hero] }), onSettings: (v) => { log.last = v; }, onBuild() {} });
 const input = createInput(document.body); document.documentElement.dataset.input = q.get('input') ?? 'touch';
-globalThis.karpatyUi = { ui, state, input };
+globalThis.karpatyUi = { ui, state, input, log, fire };
+if (s === 'start') ui.loading(1);
 if (s !== 'start') {
-  document.getElementById('under').hidden = false; document.querySelector('.start').hidden = true; document.querySelector('.hud').hidden = false;
+  // Тем же путём, что и человек: билет, кнопка, дальше состояние сети.
+  document.getElementById('under').hidden = false; const me = state.me; if (s === 'load') { state.link = 'connecting'; state.me = 0; }
+  ui.loading(s === 'load' ? 0.6 : s === 'failed' ? 0.4 : 1, s === 'failed' ? 'ui.loading.failed' : undefined);
+  const n = document.querySelector('.tk-punch input'); if (!n.value) { n.value = 'ГІСТЬ'; n.dispatchEvent(new Event('input')); } document.querySelector('form').requestSubmit(); void me;
+  if (s === 'pause' || s === 'settings' || s === 'help') setTimeout(() => { document.querySelector('.pad-pause').dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); if (s !== 'pause') document.querySelectorAll('.pause nav button')[s === 'settings' ? 1 : 2].click(); });
+  if (s === 'end' || s === 'clock') setTimeout(() => { for (const e of state.entities.values()) e.state = 2; if (s === 'clock') setTimeout(() => { for (const e of state.entities.values()) e.state = 0; }, 3100); }, 200);
+  if (['lost', 'long', 'version', 'hero_taken', 'replaced'].includes(s)) setTimeout(() => { state.link = s === 'lost' || s === 'long' ? 'lost' : 'refused'; state.reason = state.link === 'lost' ? '' : s; fire('link'); if (s === 'long') for (let k = 0; k < 400; k++) ui.update(0.05); }, 200);
   if (s === 'calm') ui.action({ icon: 'chop', key: 'act.chop', progress: 0, danger: false });
   if (bad) { ui.marker('mate', innerWidth * 0.30, innerHeight * 0.40, true); ui.say('vira', 'demo.radio', 60); }
   let t = performance.now(); const f = (n) => { ui.update(Math.min(0.05, (n - t) / 1000)); t = n; requestAnimationFrame(f); }; requestAnimationFrame(f);
 }
-await document.fonts.ready; const pics = [...document.querySelectorAll('#under,.start-bg')].map((e) => getComputedStyle(e).backgroundImage.match(/url\("(.+?)"\)/)?.[1]).filter(Boolean);
+await document.fonts.ready; const pics = [...document.querySelectorAll('#under,.start-bg,.dark i')].map((e) => getComputedStyle(e).backgroundImage.match(/url\("(.+?)"\)/)?.[1]).filter(Boolean);
 await Promise.all(pics.map((u) => { const i = new Image(); i.src = u; return i.decode().catch(() => {}); }));
 document.documentElement.dataset.ready = '1';
 </script></body></html>
