@@ -66,17 +66,22 @@ def check(d, base, head):   # код и вывод; 9 — машин нет
     if not p: return 0, 'только тексты, проверка не нужна'
     r = run('bash', '-c', f"{CHECK} {'' if len(p) == 2 else p.pop()}", cwd=d)
     return r.returncode, (r.stdout + r.stderr)[-6000:]
-def land(base, head):   # False — main ушёл: кто-то слил старым скриптом
+class Hold:   # main стоит, пока поезд в пути: старый скрипт ждёт этого же замка
     lock = G / 'merge.lock'
-    for _ in range(600):
-        try: lock.mkdir(); break
-        except FileExistsError: time.sleep(0.2)
-    else: raise RuntimeError('замок старого слияния занят две минуты')
-    try:
-        (lock / 'who').write_text(f"train {time.strftime('%T')} {os.getpid()}\n")
-        if git('rev-parse', 'main', cwd=MAIN) != base: return False
-        git('merge', '-q', '--ff-only', head, cwd=MAIN); return True
-    finally: run('rm', '-rf', str(lock))
+    def __enter__(s):
+        for _ in range(3000):
+            try: s.lock.mkdir(); break
+            except FileExistsError:
+                try: pid = (s.lock / 'who').read_text().split()[-1]
+                except (OSError, IndexError): pid = None
+                if pid and not alive(pid): run('rm', '-rf', str(s.lock))
+                time.sleep(0.1)
+        else: raise RuntimeError('замок старого слияния занят пять минут')
+        (s.lock / 'who').write_text(f"train {time.strftime('%T')} {os.getpid()}\n")
+    def __exit__(s, *_): run('rm', '-rf', str(s.lock))
+def land(base, head):
+    if git('rev-parse', 'main', cwd=MAIN) != base: return False   # кто-то слил руками мимо замка
+    git('merge', '-q', '--ff-only', head, cwd=MAIN); return True
 
 def train(riders):
     base = git('rev-parse', 'main', cwd=MAIN); d = yard(0); t0 = time.time()
@@ -131,7 +136,8 @@ def main():
                 try:
                     while not res.exists():
                         if not mine.exists(): break
-                        time.sleep(1); train(waiting()[:12])   # секунда, чтобы успели подойти
+                        time.sleep(1)   # чтобы успели подойти
+                        with Hold(): train(waiting()[:12])
                 finally: fcntl.flock(lock, fcntl.LOCK_UN)
         code, text = res.read_text().split('\n', 1); res.unlink(); print(text)
     finally: mine.unlink(missing_ok=True)
