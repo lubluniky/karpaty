@@ -2,7 +2,6 @@
 import { Color, Vector3 } from 'three';
 import { createEngine, type Light } from '../../src/engine/index.ts';
 import { createMonster, initArt, model, preloadArt, updateArt } from '../../src/art/index.ts';
-import { createBeacon } from '../../src/art/beacon.ts';
 import { setMood } from '../../src/engine/mood/index.ts';
 import { Weather } from '../../src/net/proto.gen.ts';
 import { heightAt, railAt } from '../../src/world/data.ts';
@@ -18,6 +17,5 @@ const head: Light = { kind: 'spot', pos: new Vector3(0, 0.1, -0.5), dir: new Vec
 await preloadArt([who]); const m = await model(who), a = createMonster(who); a.root.position.set(there.x + Math.cos(there.yaw) * num('off', 0), num('off', 0) ? heightAt(d, there.x + Math.cos(there.yaw) * num('off', 0), there.z - Math.sin(there.yaw) * num('off', 0)) : there.y - 0.12, there.z - Math.sin(there.yaw) * num('off', 0)); a.root.rotation.y = there.yaw + Math.PI + num('yaw', 0); engine.world.add(a.root); await new Promise((r) => setTimeout(r, 60)); a.setState(num('anim', 0), 0);
 const L = m?.info.light as { bone: string; offset: [number, number, number]; color: string } | undefined, bone = L && a.root.getObjectByName(L.bone);
 if (L && bone && num('red', 1)) engine.light({ kind: 'point', pos: new Vector3(...L.offset), parent: bone, color: new Color(L.color).getHex(), intensity: 14 * num('red', 1), range: 12 });
-if (L && bone && num('beacon', 1)) createBeacon(bone, L.offset, L.color, num('beacon', 3));
 let left = num('t', 1), n = 0; engine.add({ update(dt) { const s = q.has('live') ? dt : Math.min(left, 1 / 30); left -= s; a.update(s, 0); updateArt(dt, camera); if (++n === 40) document.documentElement.dataset.ready = '1'; } });
 await engine.start();

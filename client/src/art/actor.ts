@@ -3,6 +3,7 @@ import { AnimationMixer, Group, LoopOnce, LoopRepeat, Object3D, Quaternion, Shad
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { AnimNames } from '../net/proto.gen.ts';
 import { model, type Model } from './assets.ts';
+import { createBeacon } from './beacon.ts';
 import { swap } from './surface.ts';
 import type { Lod, MonsterView, PartnerView } from './types.ts';
 
@@ -22,6 +23,8 @@ export class Actor implements MonsterView, PartnerView {
   readonly root = new Group();
   /** Пока модель едет, на этом месте ничего: создавать лучше после preloadArt. */
   ready = false;
+  /** Огонь в руке (info.light): свет к нему вешает игра, маяк издалека уже висит. */
+  lamp: { bone: Object3D; offset: readonly [number, number, number]; color: string } | null = null;
   private mixer: AnimationMixer | null = null; private readonly acts = new Map<string, AnimationAction>(); private cur: AnimationAction | null = null; private name = '';
   private want = 0; private seq = -1; private speed = 0; private skip = 0; private owed = 0; private lods: Object3D[][] = []; private lod: Lod = 0; private gone = false;
   private head: Object3D | null = null; private readonly clean = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>(); private readonly gaze = new Vector3(); private hasGaze = false; private yaw = 0; private pitch = 0; private tilt = 0;
@@ -42,6 +45,7 @@ export class Actor implements MonsterView, PartnerView {
     // Поза уходит далеко от покоя (прыжок, стена), поэтому коробка с запасом. Кости должны стоять на местах, иначе шар уедет и живой пропадёт из кадра.
     o.updateMatrixWorld(true); o.traverse((n) => { const s = n as SkinnedMesh; if (s.isSkinnedMesh) { s.computeBoundingSphere(); if (s.boundingSphere) s.boundingSphere.radius *= 1.5; } });
     const b = this.bones, f = m.info.face as { blink?: number } | undefined; this.eyes = { l: b.get('eye_l'), r: b.get('eye_r'), ll: b.get('lid_l'), lr: b.get('lid_r'), shut: f?.blink ?? 0 };
+    const li = m.info.light as { bone: string; offset: [number, number, number]; color: string } | undefined, lb = li && b.get(li.bone); if (li && lb) { this.lamp = { bone: lb, offset: li.offset, color: li.color }; createBeacon(lb, li.offset, li.color); }
     this.head = b.get('head') ?? null; for (const n of this.words ? ['chest', 'neck', 'head'] : ['head', 'eye_l', 'eye_r', 'lid_l', 'lid_r']) { const x = b.get(n); if (x) this.clean.set(x, x.quaternion.clone()); } this.mixer = new AnimationMixer(o);
     for (const c of m.clips) this.acts.set(c.name, this.mixer.clipAction(c));
     this.root.add(o); this.ready = true; const w = this.want; this.want = -1; this.setState(w, this.speed); if (this.held) this.hang(this.held);

@@ -13,6 +13,8 @@ export interface MonsterView extends ActorView {
   look(at: Vector3 | null): void;
   /** State и Value с сервера: у кого поз больше, чем слов в Anim (Контролер), сам выбирает по ним клип. */
   mark?(state: number, value: number): void;
+  /** Огонь в руке: точечный свет вешает игра. null — нет или модель ещё едет. */
+  readonly lamp?: { bone: Object3D; offset: readonly [number, number, number]; color: string } | null;
 }
 export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight(on: boolean): void; socket(name: string): Object3D | null; look(pitch: number): void }
 /** root в осях камеры: глаза в нуле, −Z вперёд, угол 50° (engine.hold). */
@@ -25,7 +27,7 @@ export interface TrainView {
   /** Рычаг: throttle, brake, whistle, handbrake; 0–1. */
   lever(name: string, k: number): void;
 }
-export interface PropView { root: Object3D; setLevel(v: number): void; setDamage(v: number): void; hit(): void; update(dt: number): void; dispose(): void }
+export interface PropView { root: Object3D; setLevel(v: number): void; /** Есть только у вещей, которые сервер ведёт через State: рычаг, указатель, повторитель, зеркало, стена. */ setState?(state: number): void; setDamage(v: number): void; hit(): void; update(dt: number): void; dispose(): void }
 export interface Fx { burst(kind: string, pos: Vector3, dir?: Vector3): void }
 export interface ArtOptions { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }
 export interface Art {
