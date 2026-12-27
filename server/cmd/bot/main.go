@@ -1,4 +1,4 @@
-// bot walks two heroes around the camp and tells what it costs: go run ./cmd/bot -addr 127.0.0.1:7777 -for 30s
+// bot walks two heroes up and down the car and tells what it costs: go run ./cmd/bot -addr 127.0.0.1:7777 -for 30s
 package main
 
 import (
@@ -33,14 +33,12 @@ func main() {
 	}
 	t := time.NewTicker(50 * time.Millisecond)
 	from := time.Now()
-	x0, z0 := bots[0].X, bots[0].Z
 	for time.Since(from) < *long {
 		<-t.C
 		s := time.Since(from).Seconds()
 		for i, b := range bots {
 			a := s*0.6 + float64(i)*2
-			r := math.Min(s*2, 6)
-			b.Walk(x0+float32(r*math.Sin(a)), z0+float32(r*math.Cos(a)), float32(a+math.Pi/2), proto.AnimRun)
+			b.Walk(b.Frame, float32(0.5*math.Sin(a)), b.Y, float32(2.5*math.Cos(a)), float32(a+math.Pi/2), proto.AnimWalk)
 		}
 	}
 	for i, b := range bots {
