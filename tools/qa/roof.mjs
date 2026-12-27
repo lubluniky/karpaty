@@ -15,7 +15,7 @@ const free = () => new Promise((r) => { const q = createServer().listen(0, '127.
 const LADDER = [-0.72, 2.2, -4.2], LID = [-0.72, 3.3, -3.95];
 
 async function scene(name, save) {
-  const dir = mkdtempSync(join(tmp, 'g-')), file = join(dir, 'save.json'), port = await free(); { const d = JSON.parse(readFileSync(save, 'utf8')); for (const q of d.players) Object.assign(q, { Frame: 2, X: q.Hero ? 0.1 : -0.1, Y: 1.05, Z: q.Hero ? -2.4 : -1.4, Yaw: Math.PI }); writeFileSync(file, JSON.stringify(d)); } // оба в салоне: хост не верит прыжку героя из кабины
+  const dir = mkdtempSync(join(tmp, 'g-')), file = join(dir, 'save.json'), port = await free(); { const d = JSON.parse(readFileSync(save, 'utf8')); for (const q of d.players) Object.assign(q, name === 'кабина' ? { Frame: 1, X: q.Hero ? 0.35 : -0.35, Y: 1.05, Z: q.Hero ? -2.2 : -1.8, Yaw: 0 } : { Frame: 2, X: q.Hero ? 0.1 : -0.1, Y: 1.05, Z: q.Hero ? -2.4 : -1.4, Yaw: Math.PI }); writeFileSync(file, JSON.stringify(d)); } // оба в салоне: хост не верит прыжку героя из кабины
   const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', file, '-quiet', '-seed', '7'], { stdio: 'ignore' }), base = `http://127.0.0.1:${port}/`, b = await launch();
   try {
     for (let i = 0; i < 100 && !(await fetch(base).then((r) => r.ok, () => false)); i++) await sleep(100);
@@ -39,6 +39,10 @@ async function scene(name, save) {
         await press(); await p.waitForFunction(() => globalThis.karpaty.game.hero.hop > 0.45, null, { timeout: 5000 }).catch(() => bad.push(`${name} ${sizes[i]} ${tag}: нажали, а герой не полез`)); await snap(p, i, `${tag}-в-пути`);
         await p.waitForFunction(() => globalThis.karpaty.game.hero.hop < 0, null, { timeout: 8000 }).catch(() => {}); await sleep(700); const w = await where(p), seen = await where(two[1 - i], w.me); say(i, `${tag}: крыша ${w.roof}, место ${w.x}, ${w.z}; напарник видит высоту ${seen.sy}`);
         if (w.roof !== up || Math.abs((seen.sy ?? 0) - (up ? 3.55 : 1.05)) > 0.3) bad.push(`${name} ${sizes[i]} ${tag}: не там, крыша ${w.roof}, у напарника высота ${seen.sy}`); };
+      if (name === 'кабина') { // Глядя в проём, рычага не предлагают ниоткуда; у проёма — «Зійти», и он сходит.
+        const side = i ? 1 : -1, out = [side * 3, 2.4, -2]; for (const [x, z] of [[0, -1.75], [0.2 * side, -2.2], [0.35 * side, -1.8]]) { const q = await look(p, 1, x, z, out); for (const w of ['Дати хід', 'Закрити пару', 'Гальмо', 'Гудок']) if (q.words.includes(w)) bad.push(`${name} ${sizes[i]} ${x}, ${z}: в проёме предлагают «${w}»`); say(i, `в проём из ${x}, ${z}: ${q.deed}`); }
+        await snap(p, i, 'проём'); if (!i) { const q = await look(p, 1, 0, -1.9, [0.27, 2.5, -1.34]); say(i, `на регулятор: ${q.deed}`); if (q.deed !== 'throttle') bad.push(`${name} ${sizes[i]}: регулятор не предлагается`); await snap(p, i, 'регулятор'); }
+        await want(i, 'у-проёма', await look(p, 1, 0.6 * side, -2, out), 'Зійти'); await snap(p, i, 'сход'); await press(); await p.waitForFunction(() => !globalThis.karpaty.game.hero.frame, null, { timeout: 5000 }).then(() => say(i, 'сошёл'), () => bad.push(`${name} ${sizes[i]}: не сошёл`)); return; }
       const x = i ? 0.1 : -0.4, home = 2;
       const w = await look(p, home, x, -3.3, [0.8, 2.2, -4.3]); await want(i, 'стена-у-двери', w, null, 'Зачинити'); await want(i, 'стена-у-двери', w, null, 'Відчинити');
       await want(i, 'лестница', await look(p, home, x, -3.4, LADDER), 'На дах'); await snap(p, i, 'лестница'); await want(i, 'люк', await look(p, home, x, -3.2, LID), 'На дах'); await snap(p, i, 'люк');
@@ -62,5 +66,5 @@ async function scene(name, save) {
     }));
   } catch (e) { bad.push(`${name}: ${String(e).split('\n')[0].slice(0, 240)}`); } finally { await b.close(); host.kill(); }
 }
-await Promise.all([['ход', flag('ride')], ['стоянка', flag('stand')]].filter(([, f]) => f).map(([n, f]) => scene(n, f)));
+await Promise.all([['ход', flag('ride')], ['стоянка', flag('stand')], ['кабина', flag('stand')]].filter(([, f]) => f).map(([n, f]) => scene(n, f)));
 console.log(`снято за ${((Date.now() - t0) / 1000).toFixed(0)} с`); if (bad.length) { console.error(`Беды: ${bad.length}\n${bad.join('\n')}`); process.exit(1); }
