@@ -10,10 +10,11 @@ import (
 
 // Rules of the game: one for the life of the server.
 type Rules struct {
-	g  *game.Game
-	d  *data
-	ch *chapter
-	s  State
+	sent int // events so far
+	g    *game.Game
+	d    *data
+	ch   *chapter
+	s    State
 
 	kinds   []*objectDef // by the type of g.Map.ObjectTypes, nil: only stands there
 	mons    []*game.Entity
@@ -288,8 +289,8 @@ func (v ev) proto() proto.Event {
 	return e
 }
 
-func (r *Rules) emit(v ev)                   { r.g.Emit(v.proto()) }
-func (r *Rules) emitTo(p *game.Player, v ev) { r.g.EmitTo(p, v.proto()) }
+func (r *Rules) emit(v ev)                   { r.sent++; r.g.Emit(v.proto()) }
+func (r *Rules) emitTo(p *game.Player, v ev) { r.sent++; r.g.EmitTo(p, v.proto()) }
 
 // fail tells a player why nothing happened: fail.<why>.
 func (r *Rules) fail(p *game.Player, why string) {

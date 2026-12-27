@@ -73,7 +73,7 @@
 | `throw` | `item`, `at` |
 | `talk` `answer` | `id`, `key`: рация, вопрос второму |
 
-Отказ приходит событием `fail` с `key` = `fail.<почему>`: needs, far, place, bag, tired, ammo, near_workbench, near_stove, pressure, blocked, fast, full.
+Отказ приходит событием `fail` с `key` = `fail.<почему>`: needs, far, place, bag, tired, ammo, near_workbench, near_stove, pressure, blocked, full, fuel, handbrake, saw, not_yours, busy (руки заняты прошлым делом; при зажатой кнопке приходит часто, показывать не нужно), nothing, gone, down, later. Молчаливых отказов нет. Нажатие, пришедшее раньше срока не больше чем на 0,6 с, не теряется: сервер выполнит его, когда руки освободятся.
 
 ## Реплики и сцены (`dialogs/`)
 
