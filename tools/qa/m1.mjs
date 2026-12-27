@@ -163,13 +163,13 @@ try {
     const [x, , z] = await a.q('at', 1, 2.0, 0, -2), [x2, , z2] = await a.q('at', 1, 0, 0, -2); await walk(a, x, z, 0.3, 25000); await walk(a, x2, z2, 0.3, 4000);
     const r = await until(async () => { const m = await a.q('me'); return m.frame === 1 && m.hop < 0 ? m : null; }, 3000); return [!!r, r ? 'в рубке' : JSON.stringify(await a.q('me'))];
   });
-  if (full) await step('гвозди, доски и щиты на двух окнах', async () => {
+  if (full) await step('гвозди, доски и щит на окно', async () => {
     // Из рубки через жилой вагон в мастерскую и назад.
     await toShop(a); await walk(a, 0, 2.3, 0.25, 6000);
     const n = await a.q('item', 'nails'); if (n) { await a.q('look', n.wx, n.wy + 0.12, n.wz); await sleep(300); await a.use(true); await sleep(200); await a.use(false); await sleep(500); }
-    await walk(a, 0, 1.6, 0.2, 3000); const p = []; for (let i = 0; i < 2; i++) { p.push((await press(a, 3, [0.75, 1.45, 1.6], 'plank'))[1]); await sleep(1100); }
+    await walk(a, 0, 1.6, 0.2, 3000); const p = []; p.push((await press(a, 3, [0.75, 1.45, 1.6], 'plank'))[1]); await sleep(1100); // досок в руки дают на один щит
     const have = `гвоздей ${await a.q('count', 'nails')}, досок ${await a.q('count', 'plank')}`; await walk(a, 0, 5.4, 0.2, 9000); await land(a); await walk(a, 0, -3.375, 0.2, 6000);
-    for (const x of [-1.2, 1.2]) { p.push((await press(a, 2, [x, 2.3, -3.375], 'build'))[1]); await sleep(1900); } await shots('3a-shutter');
+    for (const x of [-1.2]) { p.push((await press(a, 2, [x, 2.3, -3.375], 'build'))[1]); await sleep(1900); } await shots('3a-shutter');
     const ok = await quest('steam', 4000); await toCab(a, 0, -1.9); return [!!ok, `${have}, ${p.join(' ')}, дальше: ${await a.q('quests')}`];
   });
   await step('топит', async () => {
