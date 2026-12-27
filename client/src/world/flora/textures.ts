@@ -38,7 +38,7 @@ function half(a: Mip, b: Mip, k: number, leaf: boolean) {
     const p = (y * 2 * n + x * 2) * 4, q = p + 4, u = p + w4, v = u + 4, o = (y * s + x) * 4;
     const wp = leaf ? A[p + 3]! + 1 : 1, wq = leaf ? A[q + 3]! + 1 : 1, wu = leaf ? A[u + 3]! + 1 : 1, wv = leaf ? A[v + 3]! + 1 : 1, w = wp + wq + wu + wv;
     for (let c = 0; c < 3; c++) B[o + c] = (A[p + c]! * wp + A[q + c]! * wq + A[u + c]! * wu + A[v + c]! * wv) / w;
-    B[o + 3] = (A[p + 3]! + A[q + 3]! + A[u + 3]! + A[v + 3]!) / 4;
+    const avg = (A[p + 3]! + A[q + 3]! + A[u + 3]! + A[v + 3]!) / 4; B[o + 3] = leaf ? avg * 0.6 + 0.4 * Math.max(A[p + 3]!, A[q + 3]!, A[u + 3]!, A[v + 3]!) : avg; // тонкие веточки не рвутся вдали
   }
 }
 /** Доля закрашенного после порога одна на всех мипах. */
@@ -48,7 +48,7 @@ function keepCover(m: Mip[], k: number) {
   for (let l = 0; l < m.length - 2; l++) {
     const s = m[l]!.width, d = m[l]!.data.subarray(k * s * s * 4, (k + 1) * s * s * 4); hist.fill(0); for (let i = 3; i < d.length; i += 4) hist[d[i]!]!++;
     if (!l) { want = at(d, 1); continue; }
-    let lo = 1, hi = 6; for (let i = 0; i < 9; i++) { const q = (lo + hi) / 2; if (at(d, q) < want) lo = q; else hi = q; }
+    let lo = 0.4, hi = 6; for (let i = 0; i < 9; i++) { const q = (lo + hi) / 2; if (at(d, q) < want) lo = q; else hi = q; }
     for (let i = 3; i < d.length; i += 4) d[i] = Math.min(255, d[i]! * lo);
   }
 }

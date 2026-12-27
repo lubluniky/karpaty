@@ -23,7 +23,7 @@ export function createAir(beam: SpotLight, red: Lamp, o: { density: number; grou
       vec3 amb = uAmb * (.75 + .5 * smoothstep(-.1, .6, rd.y)) + uMoonC * (pow(md, 6.) * .22 + pow(md, 40.) * .5 + pow(md, 420.) * 1.6);
       for (int i = 0; i < N; i++) { float a = (float(i) + 1.) / float(N), t = s0 + (L - s0) * a * a, ds = t - prev, c = prev + ds * j; prev = t; vec3 p = ro + rd * c; float d = dens(p), e = exp(-d * ds);
         vec3 l = p - uL; float r2 = dot(l, l), r = sqrt(r2), q = dot(l / r, uA), I = smoothstep(uCone.x, uCone.y, q); I = I * I * .97 + .012 * smoothstep(-.2, .9, q); vec4 sp = uSh * vec4(p, 1.); sp.xyz /= sp.w; float sh = q > uCone.x && sp.z < 1. ? texture(tSh, vec3(sp.xy, sp.z - .0006)) : 1.;
-        vec3 li = amb + uPow * I * sh / (r2 * .5 + r * 1.2 + 2.2); vec3 k = p - uRed; li += uRedC / (dot(k, k) + uRedS);
+        vec3 li = amb + uPow * I * sh * mix(.1, 1., smoothstep(8., 30., r)) / (1. + r * .035) * .03; vec3 k = p - uRed; float kd = dot(k, k); li += uRedC * exp(-sqrt(kd) * .75) / (kd + uRedS);
         S += T * (1. - e) * li; T *= e; if (T < .004) break; }
       gl_FragColor = vec4(S, T); }` });
   return { uniforms, glsl: /* glsl */`

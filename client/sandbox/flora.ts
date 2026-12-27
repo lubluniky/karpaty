@@ -2,13 +2,15 @@
  * Песочница леса. ?view=walk|trunk|bough|under|wall|up|cab|top|chop &q=low|mid|high &t=секунда (для рубки) &day=1 &fake=1 &ch=1
  * globalThis.karpaty.bench(n) — цена update на кадр при езде 14 м/с.
  */
-import { BackSide, BufferAttribute, BufferGeometry, Color, Mesh, type InstancedBufferGeometry, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, SRGBColorSpace, TextureLoader, Vector3, RepeatWrapping } from 'three';
+import { BackSide, Mesh, type InstancedBufferGeometry, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three';
 import { createEngine, shared, type Light } from '../src/engine/index.ts';
 import { EDGE, fakeWorld, heightAt, TILE, type WorldData } from '../src/world/data.ts';
 import { createFlora } from '../src/world/flora/index.ts';
+import { createTerrain } from '../src/world/terrain.ts';
+import { createTrack } from '../src/world/track/index.ts';
 
 const ask = new URLSearchParams(location.search), num = (k: string, v: number) => Number(ask.get(k) ?? v), view = ask.get('view') ?? 'walk', day = num('day', 0) > 0;
-const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { scene, camera } = engine, world = (engine as unknown as { world: typeof scene }).world ?? scene, d = forest();
+const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { scene, camera } = engine, d = forest();
 
 /** Плотный лес вплотную к рельсам: шаг неровный, есть просветы. */
 function forest(): WorldData {
@@ -24,20 +26,14 @@ function forest(): WorldData {
   return w;
 }
 
-// земля-заглушка: скан мха, тёмная подстилка
-const tex = await new TextureLoader().loadAsync('/assets/textures/flora/moss_c.webp'); tex.wrapS = tex.wrapT = RepeatWrapping; tex.colorSpace = SRGBColorSpace; tex.anisotropy = 8;
-const ground = new MeshLambertMaterial({ map: tex, vertexColors: true }), col = [new Color(0.62, 0.62, 0.5), new Color(0.62, 0.42, 0.34), new Color(0.4, 0.3, 0.2), new Color(0.75, 0.62, 0.72)];
-for (let t = 0; t < d.tiles; t++) {
-  const g = new BufferGeometry(), p = new Float32Array(EDGE * EDGE * 3), c = new Float32Array(p.length), u = new Float32Array(EDGE * EDGE * 2), ix: number[] = [];
-  for (let j = 0; j < EDGE; j++) for (let i = 0; i < EDGE; i++) { const k = j * EDGE + i, x = d.tileX[t]! + i, z = d.tileZ[t]! + j; p.set([x, d.heights[t * EDGE * EDGE + k]!, z], k * 3); u.set([x * 0.45, z * 0.45], k * 2); for (let m = 0; m < 4; m++) { const w = d.splat[(t * EDGE * EDGE + k) * 4 + m]! / 255 * (0.8 + 0.3 * Math.sin(x * 12.9 + z * 78.2)); c[k * 3]! += col[m]!.r * w; c[k * 3 + 1]! += col[m]!.g * w; c[k * 3 + 2]! += col[m]!.b * w; } if (i < TILE && j < TILE) ix.push(k, k + EDGE, k + 1, k + 1, k + EDGE, k + EDGE + 1); }
-  g.setAttribute('position', new BufferAttribute(p, 3)); g.setAttribute('color', new BufferAttribute(c, 3)); g.setAttribute('uv', new BufferAttribute(u, 2)); g.setIndex(ix); g.computeVertexNormals(); const m = new Mesh(g, ground); m.receiveShadow = true; world.add(m);
-}
+// земля и путь настоящие, от forge-land
+engine.add(createTerrain(d)); engine.add(createTrack(d));
 
 // небо: только дымка и лучи, настоящее делает forge-2-sky
 const dome = new Mesh(new SphereGeometry(300, 24, 16), new MeshBasicMaterial({ color: 0, side: BackSide, depthWrite: false })); dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome);
 
 const flora = createFlora(d), pos = new Vector3(), at = new Vector3(), dir = new Vector3(0, 0, 1);
-let best = 0, bd = 1e9; const nearest = (x: number, z: number, type = 0, v = -1) => { bd = 1e9; for (let i = 0; i < d.count; i++) { const q = Math.hypot(d.x[i]! - x, d.z[i]! - z); if (d.type[i] === type && (v < 0 || d.variant[i] === v) && q < bd) { bd = q; best = i; } } return best; };
+let best = 0, bd = 1e9; const nearest = (x: number, z: number, type = 0, v = -1) => { bd = 1e9; for (let i = 0; i < d.count; i++) { const q = Math.hypot(d.x[i]! - x, d.z[i]! - z); if (d.type[i] === type && (v < 0 || d.variant[i]! % 3 === v) && q < bd) { bd = q; best = i; } } return best; };
 const eye = (x: number, z: number, h = 1.62) => pos.set(x, heightAt(d, x, z) + h, z);
 const tree = nearest(-9, 70, 0, 0), T = new Vector3(d.x[tree]!, d.y[tree]!, d.z[tree]!);
 if (view === 'trunk') { eye(T.x + 1.5, T.z - 1.3); at.set(T.x, T.y + 1.35, T.z); }
@@ -45,7 +41,7 @@ else if (view === 'chop') { eye(T.x + 5.5, T.z - 7.5); at.set(T.x - 1, T.y + 3.4
 else if (view === 'bough') { eye(T.x + 3, T.z - 9, 7.5); at.set(T.x, T.y + 10, T.z); }
 else if (view === 'under') { eye(-7.4, 57, 1.1); at.set(-10.5, pos.y - 1.15, 61); }
 else if (view === 'fern') { const i = nearest(-9, 62, 6); eye(d.x[i]! + 0.9, d.z[i]! - 1.2, 1.25); at.set(d.x[i]!, d.y[i]! + 0.25, d.z[i]!); }
-else if (view === 'log') { const i = nearest(-9, 62, num('type', 3)); eye(d.x[i]! + 2.2, d.z[i]! - 3.2, 1.5); at.set(d.x[i]!, d.y[i]! + 0.3, d.z[i]!); }
+else if (view === 'log') { const i = nearest(-9, 62, num('type', 3), num('v', -1)); eye(d.x[i]! + 2.2, d.z[i]! - 3.2, 1.5); at.set(d.x[i]!, d.y[i]! + 0.3, d.z[i]!); }
 else if (view === 'wall') { eye(3, 40); at.set(-20, pos.y + 2, 75); }
 else if (view === 'up') { eye(-8, 66); at.set(-9.5, pos.y + 12, 73); }
 else if (view === 'cab') { pos.set(0.5, 2.7, 20); at.set(0, 2.2, 60); }
@@ -70,6 +66,6 @@ const tally = () => { let calls = 0, tris = 0, shade = 0, shadeTris = 0; const b
   bench(n = 1500) { const t: number[] = []; for (let i = 0; i < n; i++) { bench++; pos.set(0.5, 2.7, 10 + (bench * 14 / 60) % 280); at.set(Math.sin(bench * 0.02) * 40, 2.7, pos.z + 40); aim(); const a = performance.now(); flora.update(1 / 60, engine); t.push(performance.now() - a); } bench = 0; t.sort((a, b) => a - b); return { mean: +(t.reduce((a, b) => a + b, 0) / n).toFixed(3), p99: +t[(n * 0.99) | 0]!.toFixed(3), max: +t[n - 1]!.toFixed(3), ...flora.stats }; } };
 await engine.start();
 // снимок: пара кадров и стоп, чтобы процессор без видеокарты не крутил их зря
-if (!ask.has('live')) { engine.stop(); await new Promise((r) => setTimeout(r, 50)); for (let i = 0; i < 12; i++) engine.frame(i ? 1 / 60 : 1.2); }
+if (!ask.has('live')) { engine.stop(); await new Promise((r) => setTimeout(r, 50)); for (let i = 0; i < 12; i++) engine.frame(i ? 1 / 20 : 1.2); }
 if (view === 'chop') { const t = num('t', -1); if (t >= 0) { flora.hit(tree, -5.5, 7.5); engine.frame(0.05); if (t > 0) { flora.setObject(tree, 1, 0); engine.frame(t); engine.frame(0.01); } } }
 setTimeout(() => { document.documentElement.dataset.ready = '1'; }, 200);

@@ -24,7 +24,7 @@ function bough(m: Mesh3, r: Rnd, at: Vector3, az: number, len: number, drop: num
   const seg = lod ? 2 : 3, ca = Math.cos(az), sa = Math.sin(az), rows: Vector3[] = [], ph = r();
   for (let i = 0; i <= seg; i++) { const q = i / seg, x = q * len * (1 - 0.1 * drop * q); rows.push(v3(at.x + ca * x, at.y - len * drop * (q * 0.95 - 0.5 * q * q * q), at.z + sa * x)); }
   const lat = v3(-sa, 0, ca), nrm = (p: Vector3, o: Vector3) => o.set((p.x - at.x) * 0.34 / len + ca * 0.18, 0.85, (p.z - at.z) * 0.34 / len + sa * 0.18).normalize();
-  const w = len * 0.25 * wide, roll = (r() - 0.5) * 0.35, info = (k: number): V => ({ ao: mix(0.36, 1, (k / seg) ** 0.7), flutter: 0.1 + 0.5 * (k / seg), phase: ph, bend: at.y / kH });
+  const w = len * 0.3 * wide, roll = (r() - 0.5) * 0.35, info = (k: number): V => ({ ao: mix(0.36, 1, (k / seg) ** 0.7), flutter: 0.1 + 0.5 * (k / seg), phase: ph, bend: at.y / kH });
   for (const s of [-1, 1]) {
     // две половины с перегибом по стеблю
     const side = lat.clone().multiplyScalar(s * w / 2).add(v3(0, (-0.3 + s * roll) * w / 2, 0)), mid = rows.map((p) => p.clone().add(side)), um = 0.25, ue = s < 0 ? TOP[0] : TOP[2];
@@ -60,19 +60,29 @@ export function spruce(v: number, lod: 0 | 1): Mesh3 {
   }
   return m;
 }
-/** Молодая ёлка: ветви до земли. */
+/** Молодая ёлка: мутовки неровные, между ними мелочь, низ редеет без света, ствол кривоват. 2 — чахлая, почти голая. */
 export function sapling(v: number, lod: 0 | 1): Mesh3 {
-  const m = new Mesh3(), r = rng(80 + v), H = [3.4, 1.9][v]!, n = lod ? 12 : [30, 20][v]!, P = v3(); m.tube([v3(0, -0.2, 0), v3(0.03, H * 0.5, 0.02), v3(0, H, 0)], [0.045 * H / 2.5, 0.025, 0.008], lod ? 3 : 6, BARK, { reps: 0.5, at: (i) => ({ ao: 0.6, bend: i * H / 56 }) });
-  for (let i = 0; i < n; i++) { const f = (i + r() * 0.5) / n; P.set(0, H * mix(0.1, 0.98, f), 0); bough(m, r, P, i * 2.4 + r(), H * 0.42 * (1 - f) ** 0.8 + 0.12, mix(0.35, -0.7, f), 28, 1, 1.45); }
-  return m;
+  const m = new Mesh3(), r = rng(80 + v * 7), H = [3.6, 2, 4.6][v]!, W = [0.36, 0.44, 0.31][v]!, a0 = r() * 6.28, P = v3(), kink = 0.05 * H;
+  const at = (y: number, o: Vector3) => { const t = y / H; return o.set(Math.cos(a0) * kink * Math.sin(t * 3.6), y, Math.sin(a0) * kink * Math.sin(t * 4.4 + 0.4) - kink * 0.39 * Math.sin(a0)); };
+  const ys = lod ? [-0.2, H * 0.5, H] : [-0.2, H * 0.12, H * 0.3, H * 0.5, H * 0.75, H]; m.tube(ys.map((y) => at(y, v3())), ys.map((y) => 0.02 * H * (1 - Math.max(0, y) / H) ** 0.8 + 0.006), lod ? 3 : 6, BARK, { reps: 0.5, at: (i) => ({ ao: 0.6, bend: Math.max(0, ys[i]!) / 28 }) });
+  const rows = [8, 6, 9][v]!; let y = H * (v === 2 ? 0.22 : 0.07), n = 0;
+  for (let k = 0; k < rows; k++) {
+    const f = y / H, c = 3 + ((r() * 3) | 0), turn = r() * 6.28, fat = 0.75 + r() * 0.5;
+    for (let j = 0; j < c; j++) {
+      const len = (H * W * (1 - f) ** 0.75 * fat + 0.1) * (0.6 + r() * 0.6), az = turn + j * 6.283 / c + (r() - 0.5) * 0.9, yy = Math.min(H * 0.98, y + (r() - 0.5) * H * (v === 2 ? 0.16 : 0.09)), drop = mix(v === 2 ? 0.75 : 0.5, -0.65, f) + (r() - 0.5) * 0.55, wd = 1.2 + r() * 0.4; at(yy, P);
+      if (!lod || n % 2 === 0) bough(m, r, P, az, len, drop, 28, 1, lod ? wd * 1.5 : wd); n++;
+    }
+    y += (H * 0.96 - y) * (0.17 + r() * 0.1);
+  }
+  at(H * 0.93, P); bough(m, r, P, a0, H * 0.12, -1.6, 28, 1, 0.9); return m;
 }
 
 // ---------- подлесок ----------
 export function fern(v: number): Mesh3 {
-  const m = new Mesh3(), r = rng(120 + v), n = [9, 7][v]!;
+  const m = new Mesh3(), r = rng(120 + v), lite = v === 2, n = [9, 7, 6][v]!;
   for (let i = 0; i < n; i++) {
-    const a = i * (6.283 / n) + (r() - 0.5) * 0.6, L = [0.92, 0.68][v]! * (0.75 + r() * 0.4), e = 1.12 - r() * 0.35, ca = Math.cos(a), sa = Math.sin(a), rows: Vector3[] = [], seg = 4, w = L * 0.13 + 0.012; let x = 0.02, y = -0.02, q = e;
-    for (let k = 0; k <= seg; k++) { rows.unshift(v3(ca * x, y, sa * x)); x += Math.cos(q) * L / seg; y += Math.sin(q) * L / seg; q -= (0.42 + r() * 0.12) * (0.6 + k * 0.28); }
+    const a = i * (6.283 / n) + (r() - 0.5) * 0.6, L = [0.92, 0.68, 0.98][v]! * (0.75 + r() * 0.4), e = 1.12 - r() * 0.35, ca = Math.cos(a), sa = Math.sin(a), rows: Vector3[] = [], seg = lite ? 2 : 4, w = L * (lite ? 0.17 : 0.13) + 0.012; let x = 0.02, y = -0.02, q = e;
+    for (let k = 0; k <= seg; k++) { rows.unshift(v3(ca * x, y, sa * x)); x += Math.cos(q) * L / seg; y += Math.sin(q) * L / seg; q -= (0.42 + r() * 0.12) * (0.6 + k * 0.28) * (lite ? 2.2 : 1); }
     const tw = (r() - 0.5) * 0.7, ph = r();
     m.strip(rows, v3(-sa * w, tw * w, ca * w), UNDER, FROND[(r() * 4) | 0]!, (p, o) => o.set(p.x * 0.55, 0.8, p.z * 0.55).normalize(), (k, p) => ({ ao: mix(1, 0.35, (k / seg) ** 1.4), flutter: 0.35 * (1 - k / seg), phase: ph, bend: p.y * 0.08, push: clamp(p.y * 1.6) }));
   }
@@ -83,9 +93,9 @@ const star = (rc: (i: number) => Rect, n: number, w: number, h: number, lean: nu
   for (let i = 0; i < n; i++) { const a = (i / n) * 3.1416 + r() * 0.5, ox = (r() - 0.5) * w * 0.5, oz = (r() - 0.5) * w * 0.5, l = (r() - 0.5) * lean, k = 0.8 + r() * 0.35, ph = r(); m.strip([v3(ox - Math.sin(a) * l, h * k, oz + Math.cos(a) * l), v3(ox, -0.03, oz)], v3(Math.cos(a) * w / 2, 0, Math.sin(a) * w / 2), UNDER, rc(i), (p, o) => o.set(p.x, h * 1.3, p.z).normalize(), (q) => ({ ao: q ? dark : 1, flutter: q ? 0 : 0.3, phase: ph, bend: q ? 0 : 0.03, push: q ? 0 : 0.8 })); }
   return m;
 };
-export const bilberry = () => star(() => BILB, 5, 0.46, 0.4, 0.22, 130, 0.25);
+export const bilberry = () => star(() => BILB, 6, 0.6, 0.3, 0.3, 130, 0.4);
 export const grass = () => star((i) => GRASS[i % 2]!, 3, 0.5, 0.38, 0.2, 131, 0.25);
-export const tuft = () => star(() => TUFT, 4, 0.34, 0.17, 0.1, 132, 0.3);
+export const tuft = () => star(() => TUFT, 4, 0.4, 0.12, 0.1, 132, 0.45);
 export function flat(v: number): Mesh3 {
   const m = new Mesh3(), s = v ? 0.2 : 0.3; m.strip([v3(0, 0.035, -s), v3(0, 0.035, s)], v3(s, 0, 0), UNDER, v ? SORREL : LITTER, (_, o) => o.copy(UP), () => ({ ao: 0.8, flutter: v ? 0.04 : 0, push: v ? 0.2 : 0 }));
   if (v) m.strip([v3(0.1, 0.07, -s * 0.8), v3(0.08, 0.05, s * 0.8)], v3(s * 0.8, 0.02, s * 0.3), UNDER, SORREL, (_, o) => o.copy(UP), () => ({ ao: 1, flutter: 0.06, push: 0.3 }));

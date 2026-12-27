@@ -3,20 +3,22 @@ import { Color, DoubleSide, MeshDepthMaterial, MeshLambertMaterial, Vector4, typ
 import { shared } from '../../engine/shared.ts';
 import { SOLIDS, type Atlas } from './textures.ts';
 
-/** Экземпляр — 12 чисел: iA мировые x y z и масштаб; iB поворот, зерно, время удара, время падения; iC уклон x z, куда падать, вид картинки вдали или 2 — исчезает на месте. */
-export const STRIDE = 12, NEVER = 1e9;
+/** Экземпляр — 14 чисел: iA мировые x y z и масштаб; iB поворот, зерно, время удара, время падения; iC уклон x z, куда падать, вид картинки вдали, 1 — стоит с наклоном, 2 — исчезает на месте; iD когда началась смена уровня и куда: 1 проявляется, −1 тает, 0 стоит. */
+export const STRIDE = 14, FADE = 0.45, NEVER = 1e9;
 
 export const common = {
   uAlb: { value: null as Texture | null }, uNrm: { value: null as Texture | null },
   /** мох (или снег в горах) сверху: оттенок и сколько */
-  uCap: { value: new Vector4(0.62, 0.66, 0.5, 1) },
+  uCap: { value: new Vector4(0.5, 0.45, 0.42, 1) },
   /** хвоя и подлесок: оттенок; w — сколько снега на лапах */
   uNeedle: { value: new Vector4(0.7, 0.76, 0.7, 0) },
+  /** Порог края листа: со сглаживанием край уходит в покрытие, без него режем посередине. */
+  uEdge: { value: 0.5 },
 };
 const ours = (lod: Vector4) => ({ ...common, uTime: shared.uTime, uWind: shared.uWind, uWalkers: shared.uWalkers, uOrigin: shared.uOrigin, uLod: { value: lod } });
 
 const INST = /* glsl */`
-attribute vec4 aA; attribute vec4 aB; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC;
+attribute vec4 aA; attribute vec4 aB; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec2 iD;
 uniform float uTime; uniform vec3 uWind; uniform vec4 uLod; uniform vec4 uWalkers[6]; uniform vec3 uOrigin;
 varying vec3 vPUv; varying vec4 vPA; varying vec3 vPFade; varying vec3 vPW;
 void zPlant(inout vec3 p, inout vec3 n) {
@@ -25,6 +27,7 @@ void zPlant(inout vec3 p, inout vec3 n) {
   if (falling && p.y < cut) { p.xz *= .02; p.y = cut; }
   if (iC.w > 1.5) p *= 1. - smoothstep(0., .45, fallT);
   p *= iA.w; cut *= iA.w;
+  if (iC.w > .5 && iC.w < 1.5) p.xz -= iC.xy * max(0., p.y - cut * step(0., fallT));
   p.xz = vec2(p.x * c + p.z * s, p.z * c - p.x * s); n.xz = vec2(n.x * c + n.z * s, n.z * c - n.x * s);
   p.y += dot(p.xz, iC.xy);
   // макушки ходят медленно и вразнобой, лапы вздыхают
@@ -48,14 +51,17 @@ void zPlant(inout vec3 p, inout vec3 n) {
   p += iA.xyz - uOrigin;
   float d = distance(iA.xyz - uOrigin, cameraPosition);
   vPFade = vec3(smoothstep(uLod.x, uLod.y, d), smoothstep(uLod.z, uLod.w, d), falling ? smoothstep(4.6, 6.2, fallT) : 0.);
+  if (iD.y > 0.) vPFade.x = min(vPFade.x, clamp((uTime - iD.x) / ${FADE.toFixed(2)}, 0., 1.)); else if (iD.y < 0.) vPFade.y = max(vPFade.y, clamp((uTime - iD.x) / ${FADE.toFixed(2)}, 0., 1.));
   vPUv = vec3(uv, aB.x); vPA = vec4(aA.x, aA.w, iB.y, aB.z); vPW = p;
 }`;
+/** Белый шум: растворение читается зерном хвои, а не сеткой. */
+const NOISE = 'float zNoise(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }';
 const FRAG = /* glsl */`
 precision highp sampler2DArray;
-uniform sampler2DArray uAlb; uniform sampler2DArray uNrm; uniform vec4 uCap; uniform vec4 uNeedle;
+uniform sampler2DArray uAlb; uniform sampler2DArray uNrm; uniform vec4 uCap; uniform vec4 uNeedle; uniform float uEdge;
 varying vec3 vPUv; varying vec4 vPA; varying vec3 vPFade; varying vec3 vPW;
 float gLeaf = 0., gGloss = 0.; vec3 gTrans = vec3(0.);
-float zNoise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }`;
+${NOISE}`;
 const LIT = /* glsl */`
 varying vec3 vViewPosition;
 struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
@@ -74,7 +80,7 @@ void RE_IndirectDiffuse_Lambert( const in vec3 irradiance, const in vec3 geometr
 const S0 = SOLIDS.toFixed(1);
 
 export function plantMaterial(lod: Vector4): MeshLambertMaterial {
-  const m = new MeshLambertMaterial({ side: DoubleSide });
+  const m = new MeshLambertMaterial({ side: DoubleSide, alphaToCoverage: true });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, ours(lod));
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${INST}`)
@@ -85,11 +91,12 @@ export function plantMaterial(lod: Vector4): MeshLambertMaterial {
         bool leaf = vPUv.z > ${S0} - .5, cutWood = !leaf && vPA.w > 1.5; vec3 zu = vec3(vPUv.xy, floor(vPUv.z + .5));
         vec4 zT = texture(uAlb, zu), zM = texture(uAlb, vec3(vPW.xz * .5 + vPW.y * vec2(.31, .43), 2.)); vec3 zN = texture(uNrm, zu).xyz;
         // край листа держит толщину в точку на любом расстоянии
-        if (leaf && (zT.a - .5) / max(fwidth(zT.a), .001) + .5 < .5) discard;
+        if (leaf) { float ed = clamp((zT.a - .5) / max(fwidth(zT.a), .001) + .5, 0., 1.); if (ed < uEdge) discard; diffuseColor.a = ed; }
         float zR = zNoise(gl_FragCoord.xy);
         if (zR >= vPFade.x || zR < max(vPFade.y, vPFade.z) || zR < 1. - smoothstep(.22, .55, distance(vPW, cameraPosition))) discard;
         vec3 zc = zT.rgb; gLeaf = leaf ? 1. : 0.;
         if (leaf) zc = mix(vec3(dot(zc, vec3(.3, .55, .15))), zc, .72) * uNeedle.rgb * (.82 + .36 * vPA.z);
+        else if (zu.z > 1.5) zc *= uCap.rgb * 1.15;
         else if (cutWood) { float r = length(vPUv.xy), a = atan(vPUv.y, vPUv.x), w = r + .03 * sin(a * 3. + vPA.z * 9.) + .012 * sin(a * 11.); zc = mix(vec3(.4, .27, .15), vec3(.56, .41, .25), .5 + .32 * sin(w * 74. + 2.5 * sin(w * 9.)) + .3 * (zM.a - .5)) * (.6 + .7 * zM.a) * (1. - .55 * smoothstep(.965, .995, sin(a * 5. + w * 3.)) * smoothstep(.15, .5, r)); zc = mix(zc, vec3(.05, .035, .025), smoothstep(.9, .95, r)); }
         diffuseColor.rgb *= zc;`)
       .replace('#include <normal_fragment_begin>', /* glsl */`
@@ -129,24 +136,24 @@ export function plantDepth(): Material {
 export const VIEWS = 4;
 export const far = { uFar: { value: null as Texture | null }, uSize: { value: [new Vector4(1, 1, 0, 0), new Vector4(1, 1, 0, 0), new Vector4(1, 1, 0, 0), new Vector4(1, 1, 0, 0)] } };
 export function farMaterial(lod: Vector4): MeshLambertMaterial {
-  const m = new MeshLambertMaterial({ side: DoubleSide });
+  const m = new MeshLambertMaterial({ side: DoubleSide, alphaToCoverage: true });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, ours(lod), far);
     s.vertexShader = s.vertexShader.replace('#include <common>', /* glsl */`#include <common>
-      attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; uniform vec3 uOrigin; uniform vec3 uWind; uniform float uTime; uniform vec4 uLod; uniform vec4 uSize[4];
-      varying vec4 vFar; varying vec4 vFar2; varying float vTurn;`)
+      attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec2 iD; uniform vec3 uOrigin; uniform vec3 uWind; uniform float uTime; uniform vec4 uLod; uniform vec4 uSize[4];
+      varying vec4 vFar; varying vec4 vFar2; varying vec2 vTurn;`)
       .replace('#include <beginnormal_vertex>', /* glsl */`
         vec3 base = iA.xyz - uOrigin; vec2 c2 = cameraPosition.xz - base.xz; float az = atan(c2.x, c2.y), d = distance(base, cameraPosition), ph = iB.y * 6.2832; vec2 w = normalize(c2); vec4 z = uSize[int(iC.w)];
         vec3 transformed = base + (vec3(w.y, 0., -w.x) * position.x * z.x + vec3(0., position.y * z.y, 0.)) * iA.w, objectNormal = vec3(w.x, .3, w.y);
-        transformed.xz += uWind.xy * uWind.z * position.y * position.y * (.5 + .34 * sin(uTime * .83 + ph)) * 1.2;
-        vTurn = mod((az - iB.x) / 6.2832 * ${VIEWS}. + 8., ${VIEWS}.); vFar = vec4(position.x * .5 + .5, position.y, iC.w, smoothstep(uLod.x, uLod.y, d)); vFar2 = vec4(w.y, -w.x, iB.y, 1. - smoothstep(uLod.z, uLod.w, d));`).replace('#include <begin_vertex>', '');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D uFar; varying vec4 vFar; varying vec4 vFar2; varying float vTurn; float zNoise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }`)
+        transformed.xz += uWind.xy * uWind.z * position.y * position.y * (.5 + .34 * sin(uTime * .83 + ph)) * 1.2 - iC.xy * position.y * z.y * iA.w;
+        float ft = clamp((uTime - iD.x) / ${FADE.toFixed(2)}, 0., 1.); vTurn = vec2(mod((az - iB.x) / 6.2832 * ${VIEWS}. + 8., ${VIEWS}.), iD.y < 0. ? ft : 0.); vFar = vec4(position.x * .5 + .5, position.y, iC.w, iD.y > 0. ? ft : 1.); vFar2 = vec4(w.y, -w.x, iB.y, 1. - smoothstep(uLod.z, uLod.w, d));`).replace('#include <begin_vertex>', '');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D uFar; uniform float uEdge; varying vec4 vFar; varying vec4 vFar2; varying vec2 vTurn; ${NOISE}`)
       .replace('#include <map_fragment>', /* glsl */`
-        float r = zNoise(gl_FragCoord.xy), r2 = zNoise(gl_FragCoord.yx + 17.); if (r >= vFar.w || r >= vFar2.w) discard;
-        float v0 = floor(vTurn), v = mod(v0 + step(r2, smoothstep(.2, .8, vTurn - v0)), ${VIEWS}.), id = vFar.z * ${VIEWS}. + v; vec2 fu = vec2(vFar.x, vFar.y);
+        float r = zNoise(gl_FragCoord.xy), r2 = zNoise(gl_FragCoord.yx + 17.); if (r >= vFar.w || r < vTurn.y || r >= vFar2.w) discard;
+        float v0 = floor(vTurn.x), v = mod(v0 + step(r2, smoothstep(.42, .58, vTurn.x - v0)), ${VIEWS}.), id = vFar.z * ${VIEWS}. + v; vec2 fu = vec2(vFar.x, vFar.y);
         vec2 cell = vec2(mod(id, 8.), floor(id / 8.)), q = (cell + clamp(fu, .008, .992)) / vec2(8., 2.);
         vec4 t = textureGrad(uFar, q, dFdx(fu) / vec2(8., 2.), dFdy(fu) / vec2(8., 2.)); float mip = max(0., log2(max(length(dFdx(fu * vec2(192., 512.))), length(dFdy(fu * vec2(192., 512.))))));
-        if (t.a * (1. + mip * .3) < .5) discard; vec3 far = t.rgb / max(t.a, .3); far *= far; far = mix(vec3(dot(far, vec3(.3, .55, .15))), far, .72); diffuseColor.rgb *= far * (.82 + .36 * vFar2.z);`)
+        float fa = t.a * (1. + mip * .3), ed = clamp((fa - .5) / max(fwidth(fa), .001) + .5, 0., 1.); if (ed < uEdge) discard; diffuseColor.a = ed; vec3 far = t.rgb / max(t.a, .3); far *= far; far = mix(vec3(dot(far, vec3(.3, .55, .15))), far, .72); diffuseColor.rgb *= far * (.82 + .36 * vFar2.z);`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 nW = normalize(vec3(vFar2.x, 0., vFar2.y) * (vFar.x * 2. - 1.) * 1.1 + vec3(-vFar2.y, .35, vFar2.x) * .8); vec3 normal = normalize((viewMatrix * vec4(nW, 0.)).xyz); vec3 nonPerturbedNormal = normal;');
   };
   m.customProgramCacheKey = () => 'forest-far';

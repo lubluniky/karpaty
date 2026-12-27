@@ -24,7 +24,7 @@ const run = (name, cmd, args, cwd = root) => new Promise((done) => {
 const tests = walk(join(root, 'client/src')).filter((f) => f.endsWith('.test.ts'));
 const jobs = [run('типы', join(bin, 'tsc'), ['--noEmit']), run('сборка', join(bin, 'vite'), ['build', '--logLevel', 'warn'])];
 if (tests.length) jobs.push(run(`тесты клиента (${tests.length})`, 'node', ['--test', '--test-reporter=dot', ...tests]));
-if (spawnSync('go', ['version']).status === 0) jobs.push(run('go vet', 'go', ['vet', './...'], server), run('go test', 'go', ['test', './...'], server));
+if (spawnSync('go', ['version']).status === 0) jobs.push(run('go vet', 'go', ['vet', './...'], server), run('go test', 'go', ['test', '-count=1', './...'], server) /* данные лежат вне модуля, кэш их правок не видит */);
 else console.log('go нет, сервер не проверен');
 await Promise.all(jobs);
 process.exit(bad);

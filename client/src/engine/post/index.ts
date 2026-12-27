@@ -9,7 +9,7 @@ export interface Air { render(f: PostFrame, e: Engine): void; readonly uniforms:
 /** Мокрое стекло: плоскость и до двух окон в системе кабины, метры. inverse — из мира в кабину. */
 export interface Glass { inverse: Matrix4; z: number; panes: [Vector4, Vector4]; rain: number; /** протёртое место: центр и полуоси */ wipe?: Vector4 }
 export interface Look { /** 0–1 */ grain: number; vignette: number; glow: number; halation: number; /** холод теней */ shadow: Vector3; light: Vector3; saturation: number; contrast: number }
-export interface FilmPost { readonly depth: true; readonly look: Look; glass: Glass | null; render(f: PostFrame, e: Engine, dt: number): void; resize(f: PostFrame): void; dispose(): void }
+export interface FilmPost { readonly depth: true; readonly look: Look; /** 0–1, по умолчанию 0,5: поднимает только тени, света и туман не трогает */ setBrightness(v: number): void; glass: Glass | null; render(f: PostFrame, e: Engine, dt: number): void; resize(f: PostFrame): void; dispose(): void }
 
 const scene = new Scene(), cam = new Camera(), geo = new BufferGeometry();
 geo.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -35,11 +35,11 @@ vec3 runs(vec2 p, float s, float dens, float seed){
 }`;
 
 export function createPost(o: { air?: Air } = {}): FilmPost {
-  const air = o.air, look: Look = { grain: 0.5, vignette: 0.55, glow: 0.5, halation: 0.35, shadow: new Vector3(0.93, 1.0, 1.09), light: new Vector3(1.03, 1.0, 0.94), saturation: 0.9, contrast: 1.0 };
+  const air = o.air, look: Look = { grain: 0.5, vignette: 0.34, glow: 0.5, halation: 0.35, shadow: new Vector3(0.93, 1.0, 1.09), light: new Vector3(1.03, 1.0, 0.94), saturation: 0.9, contrast: 1.0 };
   const half = new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true });
   const airGl = air ? air.glsl : 'vec3 airOver(vec3 c, vec2 uv){ return c; }';
   const u = {
-    tMap: { value: null as Texture | null }, tDepth: { value: null as Texture | null }, tGlow: { value: half.texture }, uTime: { value: 0 }, uExp: { value: 1 }, uPx: { value: new Vector2() }, uHalf: { value: new Vector2() },
+    tMap: { value: null as Texture | null }, tDepth: { value: null as Texture | null }, tGlow: { value: half.texture }, uTime: { value: 0 }, uExp: { value: 1 }, uToe: { value: 0.5 }, uPx: { value: new Vector2() }, uHalf: { value: new Vector2() },
     uLook: { value: new Vector4() }, uSh: { value: look.shadow }, uLi: { value: look.light }, uTone: { value: new Vector2() }, uInvView: { value: new Matrix4() }, uCab: { value: new Matrix4() }, uPane0: { value: new Vector4() }, uPane1: { value: new Vector4() }, uProj: { value: new Vector4() }, uGlassZ: { value: 0 }, uWipe: { value: new Vector4(0, 0, 0.001, 0.001) }, uRain: { value: 0 },
     ...air?.uniforms,
   };
@@ -47,7 +47,7 @@ export function createPost(o: { air?: Air } = {}): FilmPost {
     uniform sampler2D tMap; uniform vec2 uPx; varying vec2 vUv; ${airGl}
     void main(){ vec3 c = vec3(0.); for (int i = 0; i < 4; i++) { vec2 p = vUv + (vec2(i & 1, i >> 1) - .5) * uPx; vec3 s = airOver(texture2D(tMap, p).rgb, p); c += s / (1. + max(s.r, max(s.g, s.b)) * .12); } gl_FragColor = vec4(min(c * .25, vec3(60.)), 1.); }` });
   const make = (withGlass: boolean, cheap: boolean) => new ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: u, vertexShader: FULL_V, fragmentShader: /* glsl */`
-    uniform sampler2D tMap, tGlow, tDepth; uniform vec2 uPx, uHalf, uTone; uniform vec4 uLook; uniform vec3 uSh, uLi; uniform float uExp; varying vec2 vUv; ${withGlass ? GLASS : 'uniform float uTime;'}
+    uniform sampler2D tMap, tGlow, tDepth; uniform vec2 uPx, uHalf, uTone; uniform vec4 uLook; uniform vec3 uSh, uLi; uniform float uExp, uToe; varying vec2 vUv; ${withGlass ? GLASS : 'uniform float uTime;'}
     ${airGl}
     vec3 lod(vec2 uv, float l){ vec2 t = uHalf * exp2(l) * .5; return .25 * (textureLod(tGlow, uv + t * vec2(1., .6), l).rgb + textureLod(tGlow, uv + t * vec2(-.6, 1.), l).rgb + textureLod(tGlow, uv + t * vec2(-1., -.6), l).rgb + textureLod(tGlow, uv + t * vec2(.6, -1.), l).rgb); }
     float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -58,14 +58,17 @@ export function createPost(o: { air?: Air } = {}): FilmPost {
       vec2 a0 = min(gp.xy - uPane0.xy, uPane0.zw - gp.xy), a1 = min(gp.xy - uPane1.xy, uPane1.zw - gp.xy); float ed = max(min(a0.x, a0.y), min(a1.x, a1.y));
       float z = texture2D(tDepth, uv).r; float vz = NEAR_FAR;
       if (t > 0. && ed > 0. && vz > t) {
-        vec2 p = gp.xy, w = (p - uWipe.xy) / uWipe.zw; float wl = length(w) + .1 * sin(w.x * 7. + w.y * 3.), k = uRain * (.16 + .84 * smoothstep(.75, 1.15, wl)); // протёрто рукавом
-        vec3 n = drops(p, 31., .16 * k, 1.); if (n.z < .01) n = drops(p + .013, 67., .3 * k, 7.); if (n.z < .01) n = runs(p, 15., .42 * k, 3.); if (n.z < .01) n = drops(p, 170., .5 * k, 11.) * vec3(1., 1., .7);
-        uv -= n.xy * n.z * vec2(.085, .11); add += n.z * .012 * vec3(.75, .87, 1.);
+        vec2 p = gp.xy, w = (p - uWipe.xy) / uWipe.zw; float wl = length(w) + .1 * sin(w.x * 7. + w.y * 3.), k = uRain * smoothstep(.3, .6, wl) * (.16 + .84 * smoothstep(.75, 1.15, wl)); // протёрто рукавом
+        vec3 n = drops(p, 31., .16 * k, 1.); if (n.z < .01) n = drops(p + .013, 67., .3 * k, 7.); if (n.z < .01) n = runs(p, 15., .42 * k, 3.); if (n.z < .01) n = drops(p, 190., .34 * k, 11.) * vec3(.3, .3, .8);
+        uv -= n.xy * n.z * vec2(.05, .07); add += (n.z * .01 + lod(vUv, 3.) * n.z * (.16 + .55 * smoothstep(.25, 1., -n.y) + .3 * smoothstep(.75, 1.05, length(n.xy)))) * vec3(.85, .93, 1.); // свет собирается у нижнего края капли
         // грязь и запотевание у рамы подсвечены тем, что за стеклом
         float mist = smoothstep(.085, 0., ed) * .35 + .012 + .035 * smoothstep(.8, 1.2, wl) + .03 * smoothstep(.45, .8, hash(floor(p * 900.)) * .3 + .5 * (.5 + .5 * sin(p.x * 21. + sin(p.y * 13.) * 2.)));
         add += lod(vUv, 4.5) * mist * (1. - n.z * .8); add *= 1.;
       }` : ''}
       vec3 c = airOver(texture2D(tMap, uv).rgb, uv);
+      { // туман берёт одну глубину на пиксель, и край на ярком фоне рвётся: на границе сводим пять готовых проб
+        float z0 = LIN(texture2D(tDepth, uv).r), z1 = LIN(texture2D(tDepth, uv + vec2(uPx.x, 0.)).r), z2 = LIN(texture2D(tDepth, uv - vec2(uPx.x, 0.)).r), z3 = LIN(texture2D(tDepth, uv + vec2(0., uPx.y)).r), z4 = LIN(texture2D(tDepth, uv - vec2(0., uPx.y)).r);
+        if (max(max(z1, z2), max(z3, z4)) > z0 * 1.12 || min(min(z1, z2), min(z3, z4)) < z0 * .88) { vec3 s = c * 1.4; for (int i = 0; i < 4; i++) { vec2 o = uv + vec2(i < 2 ? .4 : -.4, (i == 0 || i == 3) ? .85 : -.85) * (i == 1 || i == 3 ? uPx.yx * vec2(uPx.x / uPx.y, uPx.y / uPx.x) : uPx); s += airOver(texture2D(tMap, o).rgb, o); } c = s / 5.4; } }
       ${cheap ? '' : /* glsl */`vec2 ca = q * dot(q, q) * .0075; c.r = mix(c.r, airOver(texture2D(tMap, uv + ca).rgb, uv + ca).r, .8); c.b = mix(c.b, airOver(texture2D(tMap, uv - ca).rgb, uv - ca).b, .8);
       vec3 g1 = lod(vUv, 1.), g2 = lod(vUv, 2.4), g3 = lod(vUv, 3.8), g4 = lod(vUv, 5.2);
       c = mix(c, g1 * .2 + g2 * .27 + g3 * .3 + g4 * .23, uLook.z * .42);
@@ -73,18 +76,19 @@ export function createPost(o: { air?: Air } = {}): FilmPost {
       c += add;
       float v = 1. - uLook.y * smoothstep(.12, .62, dot(q * vec2(.92, 1.), q * vec2(.92, 1.)) * 1.55); c *= v * uExp;
       c = pow(max(c, 0.), vec3(uTone.y)); c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14);
-      float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, uTone.x); c *= mix(uSh, uLi, smoothstep(.02, .55, l)); c = max(c, 0.) + vec3(.0016, .0021, .0026);
+      float l = dot(c, vec3(.2126, .7152, .0722)); c *= 1. + uToe / (1. + l * l * 1600.); c += uToe * vec3(.0009, .00125, .0016); l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, uTone.x); c *= mix(uSh, uLi, smoothstep(.02, .55, l)); c = max(c, 0.) + vec3(.0016, .0021, .0026);
       c = clamp(c, 0., 1.); c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));
       vec2 gp2 = gl_FragCoord.xy / max(1., uPx.x > 0. ? GRAIN : 1.); float fr = floor(uTime * 24.); float g = hash(gp2 + fr * 17.3) + hash(gp2 * .53 + fr * 9.1 + 40.) - 1.;
       l = dot(c, vec3(.33)); c += g * uLook.x * .085 * (.22 + .78 * sqrt(l) * (1. - l * .6)); gl_FragColor = vec4(c + (hash(gl_FragCoord.xy + 7.) - .5) / 255., 1.);
-    }`.replace('NEAR_FAR', 'uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x))').replace('GRAIN', 'uGrainPx').replace('uniform float uExp;', 'uniform float uExp, uGrainPx; uniform vec2 uNF;') });
+    }`.replace(/LIN\((texture2D\(tDepth, [^;]*?\)\.r)\)/g, '(uNF.x * uNF.y / (uNF.y - $1 * (uNF.y - uNF.x)))').replace('NEAR_FAR', 'uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x))').replace('GRAIN', 'uGrainPx').replace('uniform float uExp, uToe;', 'uniform float uExp, uToe, uGrainPx; uniform vec2 uNF;') });
   Object.assign(u, { uGrainPx: { value: 1 }, uNF: { value: new Vector2() } });
   const mats = new Map<string, ShaderMaterial>(), U = u as typeof u & { uGrainPx: { value: number }; uNF: { value: Vector2 } };
   const self: FilmPost = {
     depth: true, look, glass: null,
+    setBrightness(v) { v = Math.min(1, Math.max(0, v)); u.uToe.value = v < 0.5 ? v : 0.5 + (v - 0.5) * 5; },
     resize(f) { half.setSize(Math.max(2, f.width >> 1), Math.max(2, f.height >> 1)); },
     render(f, e) {
-      const r = e.renderer, c = e.camera, low = e.quality === 'low', g = self.glass, key = `${g ? 1 : 0}${low ? 1 : 0}`; air?.render(f, e);
+      const r = e.renderer, c = e.camera, low = e.quality === 'low', g = self.glass, key = `${g ? 1 : 0}${low ? 1 : 0}`; if (air) { e.mood.beams = 0; air.render(f, e); } // лучи рисует воздух, туман движка их не повторяет
       U.tMap.value = f.color; U.tDepth.value = f.depth; U.uTime.value = e.time; U.uExp.value = ((e as Engine & { mood?: { exposure: number } }).mood?.exposure ?? 1); U.uPx.value.set(1 / f.width, 1 / f.height); U.uHalf.value.set(2 / f.width, 2 / f.height); U.uLook.value.set(look.grain, look.vignette, look.glow, look.halation); U.uTone.value.set(look.saturation, look.contrast); U.uGrainPx.value = Math.max(1, f.outHeight / 900); U.uNF.value.set(c.near, c.far);
       if (g) { const p = c.projectionMatrix.elements; U.uInvView.value.copy(c.matrixWorld); U.uCab.value.copy(g.inverse); U.uPane0.value.copy(g.panes[0]); U.uPane1.value.copy(g.panes[1]); U.uGlassZ.value = g.z; U.uRain.value = g.rain; if (g.wipe) U.uWipe.value.copy(g.wipe); U.uProj.value.set(p[0]!, p[5]!, p[8]!, p[9]!); }
       if (!low) full(r, glow, half);
