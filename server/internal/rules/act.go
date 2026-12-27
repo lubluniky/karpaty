@@ -10,16 +10,23 @@ import (
 // Act is what a player wants. Everything is checked here.
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
-	if h.Down > 0 || p.Loading {
+	p.Loading = false // who presses a button sees the game
+	if h.Down > 0 {
+		if a.Do != proto.DoReady && a.Do != proto.DoPause {
+			r.fail(p, "down")
+		}
 		return
 	}
-	h.acted = r.g.Now
+	h.acted, h.now, h.waits = r.g.Now, *a, false
 	if a.Has&proto.ActHasYaw != 0 {
 		p.Yaw = a.Yaw
 	}
 	var e *game.Entity
 	if a.Has&proto.ActHasId != 0 {
-		e = r.g.Get(a.Id)
+		if e = r.g.Get(a.Id); e == nil && a.Do != proto.DoAttack {
+			r.fail(p, "gone")
+			return
+		}
 	}
 	obj := -1
 	if a.Has&proto.ActHasObj != 0 && int(a.Obj) < len(r.g.Objects) {
@@ -38,6 +45,8 @@ func (r *Rules) Act(p *game.Player, a *proto.Act) {
 			r.use(p, e, -1)
 		case obj >= 0:
 			r.work(p, obj)
+		default:
+			r.fail(p, "nothing")
 		}
 	case proto.DoCraft:
 		r.craft(p, int(a.N))
@@ -54,6 +63,8 @@ func (r *Rules) Act(p *game.Player, a *proto.Act) {
 			h.hands = hands{}
 			p.Self.Held = it
 			p.Touch()
+		} else {
+			r.fail(p, "nothing")
 		}
 	case proto.DoDrop:
 		r.drop(p, int(a.N), int(a.Item))
@@ -73,6 +84,8 @@ func (r *Rules) Act(p *game.Player, a *proto.Act) {
 		if count(p.Self.Slots, r.d.flashlight) > 0 {
 			h.Off = !h.Off
 			r.emit(ev{what: proto.WhatClick, src: p.ID})
+		} else {
+			r.fail(p, "nothing")
 		}
 	case proto.DoThrottle, proto.DoBrake:
 		if e != nil && e.Type == r.d.handbrake {
@@ -85,10 +98,14 @@ func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	case proto.DoWhistle:
 		if g := r.gauges.whistle; g != nil && r.reach(p, g) {
 			r.whistle(p)
+		} else {
+			r.fail(p, "far")
 		}
 	case proto.DoDoor:
 		if e != nil && e.Type == r.d.door {
 			r.use(p, e, -1)
+		} else {
+			r.fail(p, "nothing")
 		}
 	case proto.DoThrow:
 		r.toss(p, a.Item, a.At.X, a.At.Z)
@@ -97,10 +114,27 @@ func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	case proto.DoTalk, proto.DoAnswer:
 		if e != nil && e.Type == r.d.radio {
 			r.use(p, e, -1)
+		} else {
+			r.fail(p, "nothing")
 		}
 	case proto.DoEmote:
 		r.emit(ev{what: proto.WhatEmote, src: p.ID, n: int(a.N)})
 	}
+}
+
+// early: the hands still do the last thing. A press that comes a little early, as they do over
+// a network or out of breath, is not lost: it is done as soon as the hands are free.
+func (r *Rules) early(p *game.Player) bool {
+	h := hero(p)
+	if h.cool <= 0 {
+		return false
+	}
+	if h.cool <= 0.6 {
+		h.next, h.waits = h.now, true
+	} else {
+		r.fail(p, "busy")
+	}
+	return true
 }
 
 func (r *Rules) reach(p *game.Player, e *game.Entity) bool {
@@ -141,7 +175,7 @@ func (r *Rules) onEdge(e *game.Entity) bool {
 func (r *Rules) strike(p *game.Player, want *game.Entity) {
 	h := hero(p)
 	h.hands = hands{}
-	if h.cool > 0 {
+	if r.early(p) {
 		return
 	}
 	b := &r.d.Hero
@@ -243,11 +277,17 @@ func (r *Rules) work(p *game.Player, i int) {
 	h := hero(p)
 	o := &r.g.Objects[i]
 	d := r.kinds[o.Type]
-	if h.cool > 0 || o.State != 0 || d == nil || p.Frame != 0 {
+	switch {
+	case d == nil:
+		r.fail(p, "nothing")
 		return
-	}
-	if hyp(o.X-p.WX, o.Z-p.WZ)-o.R > r.d.Hero.WorkReach {
+	case o.State != 0:
+		r.fail(p, "gone")
+		return
+	case p.Frame != 0 || hyp(o.X-p.WX, o.Z-p.WZ)-o.R > r.d.Hero.WorkReach:
 		r.fail(p, "far")
+		return
+	case r.early(p):
 		return
 	}
 	it := r.d.it(p.Self.Held)
@@ -296,12 +336,17 @@ func (r *Rules) nearBuild(p *game.Player, what string) bool {
 
 func (r *Rules) craft(p *game.Player, n int) {
 	h := hero(p)
-	if n <= 0 || n >= len(r.d.recipe) || h.cool > 0 {
+	if n <= 0 || n >= len(r.d.recipe) {
+		r.fail(p, "nothing")
+		return
+	}
+	if r.early(p) {
 		return
 	}
 	c := &r.d.recipe[n]
 	switch {
 	case c.item == 0 || c.Chapter > int(r.g.World.Chapter):
+		r.fail(p, "later")
 		return
 	case !has(p.Self.Slots, c.needs):
 		r.fail(p, "needs")
@@ -324,11 +369,16 @@ func (r *Rules) craft(p *game.Player, n int) {
 // build puts a thing on a window, on its place in the car, or on the ground.
 func (r *Rules) build(p *game.Player, n int, on *game.Entity, key string, x, z, yaw float32) {
 	h := hero(p)
-	if n <= 0 || n >= len(r.d.recipe) || h.cool > 0 {
+	if n <= 0 || n >= len(r.d.recipe) {
+		r.fail(p, "nothing")
+		return
+	}
+	if r.early(p) {
 		return
 	}
 	c := &r.d.recipe[n]
 	if c.build == 0 || c.Chapter > int(r.g.World.Chapter) {
+		r.fail(p, "later")
 		return
 	}
 	d := r.d.bd(c.build)
@@ -431,7 +481,12 @@ func (r *Rules) mount(p *game.Player, c *recipe, d *buildDef, key string) *game.
 }
 
 func (r *Rules) demolish(p *game.Player, e *game.Entity) {
-	if e == nil || e.Kind != proto.KindBuild || !r.reach(p, e) {
+	if e == nil || e.Kind != proto.KindBuild {
+		r.fail(p, "nothing")
+		return
+	}
+	if !r.reach(p, e) {
+		r.fail(p, "far")
 		return
 	}
 	c := r.d.bd(e.Type).recipe
@@ -440,6 +495,7 @@ func (r *Rules) demolish(p *game.Player, e *game.Entity) {
 		fixed(e).Boards = 0
 		r.showWindow(e)
 	} else if r.d.bd(e.Type).Fixed {
+		r.fail(p, "nothing")
 		return
 	}
 	if c != nil {
@@ -456,7 +512,11 @@ func (r *Rules) eat(p *game.Player, item uint16) {
 	h := hero(p)
 	d := r.d.it(item)
 	b := &r.d.Hero
-	if d.Kind != "food" || h.cool > 0 {
+	if d.Kind != "food" || count(p.Self.Slots, item) == 0 {
+		r.fail(p, "nothing")
+		return
+	}
+	if r.early(p) {
 		return
 	}
 	if (d.Food == 0 || h.Food > b.Food-3) && (d.HP == 0 || h.HP > b.HP-3) && (d.Warmth == 0 || h.Warmth > b.Warmth-3) {
@@ -478,6 +538,7 @@ func (r *Rules) eat(p *game.Player, item uint16) {
 
 func (r *Rules) moveItem(p *game.Player, box *game.Entity, from, to int) {
 	if box != nil && (box.Kind != proto.KindBuild || !r.reach(p, box)) {
+		r.fail(p, "far")
 		return
 	}
 	get := func(i int) ([]proto.Slot, int) {
@@ -489,6 +550,7 @@ func (r *Rules) moveItem(p *game.Player, box *game.Entity, from, to int) {
 	a, i := get(from)
 	b, k := get(to)
 	if i >= len(a) || k >= len(b) {
+		r.fail(p, "nothing")
 		return
 	}
 	shift(a, i, b, k, r.d.it(a[i].Item).Stack)
@@ -510,11 +572,17 @@ func (r *Rules) showBox(p *game.Player, e *game.Entity) {
 
 func (r *Rules) gift(p *game.Player, e *game.Entity, item uint16, n int) {
 	o := r.playerOf(e)
-	if o == nil || o == p || !o.Online || between(p.Entity, e) > 3 {
+	if o == nil || o == p || !o.Online {
+		r.fail(p, "nothing")
+		return
+	}
+	if between(p.Entity, e) > 3 {
+		r.fail(p, "far")
 		return
 	}
 	n = min(max(n, 1), count(p.Self.Slots, item))
 	if n == 0 || item == 0 {
+		r.fail(p, "nothing")
 		return
 	}
 	left := put(o.Self.Slots, item, uint16(n), r.d.it(item).Stack)
@@ -532,6 +600,7 @@ func (r *Rules) dodge(p *game.Player) {
 	h := hero(p)
 	b := &r.d.Hero
 	if h.dodge > 0 {
+		r.fail(p, "busy")
 		return
 	}
 	if h.Stamina < b.DodgeCost {
@@ -552,6 +621,8 @@ func (r *Rules) use(p *game.Player, e *game.Entity, obj int) {
 		}
 		if obj >= 0 {
 			r.work(p, obj)
+		} else {
+			r.fail(p, "nothing")
 		}
 		return
 	}
@@ -576,13 +647,20 @@ func (r *Rules) use(p *game.Player, e *game.Entity, obj int) {
 		}
 	case proto.KindBuild:
 		r.operate(p, e)
+	default:
+		r.fail(p, "nothing")
 	}
 }
 
 // help begins to raise a friend; the hands go on by themselves while one stands still.
 func (r *Rules) help(p *game.Player, e *game.Entity) {
 	o := r.playerOf(e)
-	if o == nil || o == p || hero(o).Down == 0 || between(p.Entity, e) > r.d.Down.ReviveReach {
+	if o == nil || o == p || hero(o).Down == 0 {
+		r.fail(p, "nothing")
+		return
+	}
+	if between(p.Entity, e) > r.d.Down.ReviveReach {
+		r.fail(p, "far")
 		return
 	}
 	r.hold(p, proto.DoRevive, e.ID)
