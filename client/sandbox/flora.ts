@@ -7,7 +7,7 @@ import { createEngine, shared, type Light } from '../src/engine/index.ts';
 import { EDGE, fakeWorld, heightAt, TILE, type WorldData } from '../src/world/data.ts';
 import { createFlora } from '../src/world/flora/index.ts';
 import { createTerrain } from '../src/world/terrain.ts';
-import { createTrack } from '../src/world/track.ts';
+import { createTrack } from '../src/world/track/index.ts';
 
 const ask = new URLSearchParams(location.search), num = (k: string, v: number) => Number(ask.get(k) ?? v), view = ask.get('view') ?? 'walk', day = num('day', 0) > 0;
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { scene, camera } = engine, d = forest();
