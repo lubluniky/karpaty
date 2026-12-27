@@ -82,7 +82,7 @@ def main():
     flt = sys.argv[1] if len(sys.argv) > 1 else ''
     ids = [k for k in SOUNDS if flt in k or any(k.startswith(p) for p in flt.split(','))]
     t = time.time()
-    with Pool() as p:
+    with Pool(int(os.environ.get('JOBS', 2))) as p:
         res = p.map(one, [(k, i) for k in ids for i in range(SOUNDS[k]['n'])], chunksize=1)
     print(f'{len(res)} клипов за {time.time() - t:.0f} с')
     if flt:
