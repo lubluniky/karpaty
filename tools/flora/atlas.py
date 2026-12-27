@@ -104,15 +104,15 @@ def under():
     lv = Sprite(rgb.rotate(-62, expand=True, resample=Image.BICUBIC), a.rotate(-62, expand=True, resample=Image.BICUBIC), nor.rotate(-62, expand=True, resample=Image.BICUBIC), (0, 0, 1, 1)) if False else None
     A = np.asarray(a); q = [q for q in cut(rgb, a, nor, 120, 5000) if q[1] > 780 and q[0] > 300]; print('листья', [z[:4] for z in q]); best = max(q, key=lambda z: z[2]); bx = best[:4]; ang = 57
     e = [im.crop(bx).rotate(ang, expand=True, resample=Image.BICUBIC) for im in (rgb, best[4], nor)]; bb = e[1].getbbox(); lf = Sprite(e[0], e[1], e[2], bb)
-    for s in range(11):
-        x, y, an = 896 + (R() - .5) * 60, 511., (R() - .5) * 1.1; pts = [(x, y)]; n = 9 + int(5 * R()); shade = .5 + .055 * s
+    for s in range(15):
+        x, y, an = 896 + (R() - .5) * 60, 511., (R() - .5) * 1.1; pts = [(x, y)]; n = 9 + int(5 * R()); shade = .5 + .035 * s
         for k in range(n):
             x += math.sin(an) * 19; y -= math.cos(an) * 19; an += (R() - .5) * .5 - an * .05
             if not (782 < x < 1010 and y > 275): break
             pts.append((x, y))
         if len(pts) > 2: W.stem(pts, 3, 1.2, (70, 84, 44))
         for k, (px, py) in enumerate(pts[2:]):
-            for sd in ((-1, 1) if R() < .6 else (1,)): W.put(lf, px, py, 24 + 12 * R(), an + sd * (.75 + .7 * R()), shade * (.75 + .5 * R()), R() < .5, 1.15)
+            for sd in ((-1, 1) if R() < .6 else (1,)): W.put(lf, px, py, 17 + 9 * R(), an + sd * (.75 + .7 * R()), shade * (.55 + .45 * R()), R() < .5, 1.15)
     # сухая ветка веером: 0..512 × 512..1024
     def dead(x, y, an, ln, w, d):
         pts = [(x, y)]; n = max(3, int(ln / 14))
