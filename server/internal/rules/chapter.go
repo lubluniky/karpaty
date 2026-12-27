@@ -113,6 +113,9 @@ func (r *Rules) checkQuests() {
 			s.One = s.One || need < int(st.N) || st.Do == "hold_up" && s.T > patience
 			s.N, s.T, s.Told, s.Idle, s.Near, changed = 0, 0, 0, 0, 0, true
 			if s.Step++; s.Step < len(q.Steps) {
+				if q.Steps[s.Step].Do == "hold_up" {
+					r.halves(true)
+				}
 				if e := "step:" + q.ID + "." + strconv.Itoa(s.Step); !r.s.Fired[e] {
 					r.happen(e)
 				}
@@ -159,10 +162,29 @@ func (r *Rules) reserve(id string) {
 	}
 }
 
+// halves: both have theirs in hand by themselves, and afterwards what was there before.
+func (r *Rules) halves(up bool) {
+	for _, p := range r.g.Players {
+		h, t := hero(p), r.d.tickets[p.Hero&1]
+		switch {
+		case up && p.Self.Held != t && count(p.Self.Slots, t) > 0:
+			h.was, p.Self.Held = p.Self.Held, t
+		case !up && h.was != 0 && p.Self.Held == t && count(p.Self.Slots, h.was) > 0:
+			p.Self.Held, h.was = h.was, 0
+		default:
+			continue
+		}
+		p.Touch()
+	}
+}
+
 func (r *Rules) finish(i int) {
 	q, s := &r.ch.Quests[i], &r.s.Quests[i]
 	s.Step, s.Done, s.On = len(q.Steps)-1, true, true
 	r.reserve(q.ID)
+	if q.Steps[len(q.Steps)-1].Do == "hold_up" {
+		r.halves(false)
+	}
 	if !s.Again {
 		r.emit(ev{what: proto.WhatQuest, key: q.key})
 	}
@@ -448,6 +470,9 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 		}
 		return n
 	case "hold_up":
+		if st.Most > 0 && s.Step > 0 && s.T > st.Most {
+			return 1
+		}
 		if s.T < st.Least {
 			return 0
 		}

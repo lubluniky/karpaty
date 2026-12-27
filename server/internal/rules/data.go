@@ -207,6 +207,7 @@ type step struct {
 	N                                  uint16
 	R                                  float32
 	Least                              float32 // seconds a scene takes, even if all of it is there at once
+	Most                               float32 // and never more: a scene is not a riddle, it goes on by itself
 	Tip                                *tip
 	Help                               []string // what Vira says to those who get nowhere: where it is, then in other words
 	item, build                        uint16
