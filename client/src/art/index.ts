@@ -38,7 +38,7 @@ const WHO: Record<string, string> = { passenger: 'faceless', controller: 'kontro
 export const createMonster = (kind: string): MonsterView => kind === 'deadtrain' ? new Empty() : new Actor(WHO[kind] ?? kind, undefined, undefined, POSES[kind]);
 /** Вещи, которыми сервер ведёт через State, а не Value (data/STATE.md): ход 0–1 и какая картина (узлы st.N) видна. Для них у вещи есть setState, и setLevel игра не зовёт. */
 const swing = (s: number): [number, number] => [(s & 255) === 1 ? 1 : 0, 0];
-const SHOWS: Record<string, (state: number) => [move: number, pic: number]> = {
+const SHOWS: Record<string, ((state: number) => [move: number, pic: number]) | undefined> = {
   lever: (s) => [(s & 255) === 1 ? (s >> 8) / 100 : 1, 0], pointer: swing, repeater: swing, // рычаг: на прямом рукоять дожата, в тупике её тянут от нуля
   mirror: (s) => [0, s], ticket_wall: (s) => [(s & 255) / 100, s >> 8], // стена: lvl.NN — половинки по счёту, st.1 — две сошлись
 };
