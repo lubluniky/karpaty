@@ -1,0 +1,183 @@
+/** Свет сцены: полусфера, луна, прожектор с единственной картой теней, два без тени, три лампы. Плюс помещения, группы яркости и отражения. */
+import { Color, DataTexture, DirectionalLight, HemisphereLight, LinearFilter, MathUtils, Matrix4, PMREMGenerator, PointLight as Lamp, Scene, SpotLight, Vector3, type Camera, type Material, type MeshStandardMaterial, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { fogU, litU, nowhere, ROOMS } from './chunks.ts';
+import { near, Picker, rank, type Lit, type Slot } from './lights.ts';
+import { BEAMS, LAYER_SHADOW, shared } from './shared.ts';
+import type { Glow, Light, Mood, Room } from './types.ts';
+
+const POINT_DECAY = 1.8, SPOT_DECAY = 1.5, ENV = 128;
+
+class Group implements Glow {
+  level = 1; private seen = NaN;
+  private readonly mats = new Map<MeshStandardMaterial, { map: number; bulb: number }>();
+  add(root: Object3D): void {
+    root.traverse((o) => { for (const m of materials(o) as MeshStandardMaterial[]) if (!this.mats.has(m) && (m.lightMap || (m.emissive && m.emissive.getHex() !== 0))) this.mats.set(m, { map: m.lightMapIntensity, bulb: m.emissiveIntensity }); });
+    this.seen = NaN;
+  }
+  apply(): void {
+    if (this.seen === this.level) return;
+    this.seen = this.level;
+    for (const [m, b] of this.mats) { m.lightMapIntensity = b.map * this.level; m.emissiveIntensity = b.bulb * this.level; }
+  }
+}
+export function materials(o: Object3D): Material[] { const m = (o as { material?: Material | Material[] }).material; return m ? (Array.isArray(m) ? m : [m]) : []; }
+
+export class Lighting {
+  readonly key = new SpotLight();
+  private readonly hemi = new HemisphereLight();
+  private readonly moon = new DirectionalLight();
+  private readonly spots: SpotLight[];
+  private readonly lamps: Lamp[] = [];
+  private readonly list: Lit[] = [];
+  private readonly keyPick = new Picker(1, 'spot', rank);
+  private readonly spotPick = new Picker(BEAMS - 1, 'spot', near);
+  private readonly lampPick = new Picker(3, 'point', near);
+  private readonly rooms: Room[] = [];
+  private readonly nearRooms: (Room | null)[] = Array.from({ length: ROOMS }, () => null);
+  private readonly roomRank = new Float64Array(ROOMS);
+  private readonly groups = new Map<string, Group>();
+  private readonly shiny = new Map<MeshStandardMaterial, number>();
+  private outside: Texture | null = null; private env: Texture | null = null; private envDip = 1;
+  private readonly cookie = flashlight();
+  private readonly renderer: WebGLRenderer; private readonly scene: Scene;
+  private readonly m = new Matrix4(); private readonly v = new Vector3(); private readonly s = new Vector3();
+  /** Одно и то же число ламп в сцене навсегда: иначе three пересобирает шейдеры. */
+
+  constructor(renderer: WebGLRenderer, scene: Scene) {
+    this.renderer = renderer; this.scene = scene;
+    this.spots = [this.key, new SpotLight(), new SpotLight()];
+    const sh = this.key.shadow;
+    this.key.castShadow = true; this.key.map = this.cookie;
+    sh.mapSize.set(1024, 1024); sh.camera.near = 0.12; sh.bias = -0.0015; sh.normalBias = 0.02; sh.radius = 1.8;
+    sh.camera.layers.enable(LAYER_SHADOW);
+    renderer.shadowMap.enabled = true;
+    for (const l of this.spots) { l.intensity = 0; l.decay = SPOT_DECAY; l.position.set(0, -999, 0); scene.add(l, l.target); }
+    for (let i = 0; i < 3; i++) { const l = new Lamp(0xffffff, 0, 1, POINT_DECAY); l.position.set(0, -999, 0); this.lamps.push(l); scene.add(l); }
+    scene.add(this.hemi, this.moon, this.moon.target);
+  }
+
+  add(l: Light): void { if (!this.list.some((a) => a.l === l)) this.list.push({ l, pos: new Vector3(), dir: new Vector3(0, 0, 1) }); }
+  remove(l: Light): void {
+    const i = this.list.findIndex((a) => a.l === l);
+    if (i < 0) return;
+    const a = this.list.splice(i, 1)[0]!;
+    this.keyPick.drop(a); this.spotPick.drop(a); this.lampPick.drop(a);
+  }
+  addRoom(r: Room): void { if (!this.rooms.includes(r)) this.rooms.push(r); }
+  removeRoom(r: Room): void { const i = this.rooms.indexOf(r); if (i >= 0) this.rooms.splice(i, 1); }
+  glow(name: string): Glow { let g = this.groups.get(name); if (!g) this.groups.set(name, (g = new Group())); return g; }
+
+  /** Начало координат сдвинулось: гаснущие лампы помнят старые места. */
+  shift(dx: number, dz: number): void {
+    for (const p of [this.keyPick, this.spotPick, this.lampPick]) for (const s of p.slots) { s.pos.x -= dx; s.pos.z -= dz; }
+  }
+
+  update(dt: number, camera: Camera, origin: Vector3, time: number, mood: Mood): void {
+    const { hemi, moon, list, spots, lamps, v } = this, eye = this.s.setFromMatrixPosition(camera.matrixWorld);
+    for (const g of this.groups.values()) g.apply();
+    const flash = 1 + shared.uFlash.value * 6, m = shared.uMoon.value;
+    hemi.color.copy(mood.sky); hemi.groundColor.copy(mood.ground); hemi.intensity = mood.ambient * flash;
+    moon.color.copy(mood.moon); moon.intensity = mood.moonPower * m.w * flash;
+    moon.position.set(m.x, m.y, m.z).multiplyScalar(100); moon.updateMatrixWorld();
+
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i]!, { l } = a;
+      if (l.parent) { a.pos.copy(l.pos).applyMatrix4(l.parent.matrixWorld); if (l.dir) a.dir.copy(l.dir).transformDirection(l.parent.matrixWorld); }
+      else { a.pos.copy(l.pos).sub(origin); if (l.dir) a.dir.copy(l.dir).normalize(); }
+    }
+    const kp = this.keyPick;
+    kp.update(dt, list, eye, time, null);
+    // Пока тень догорает у прежнего, новый светит без неё; потом они плавно меняются местами.
+    this.spotPick.update(dt, list, eye, time, kp.best && kp.slots[0]!.src === kp.best ? kp.best : null);
+    this.lampPick.update(dt, list, eye, time, null);
+    for (let i = 0; i < BEAMS; i++) {
+      const s = i === 0 ? kp.slots[0]! : this.spotPick.slots[i - 1]!, l = spots[i]!;
+      this.aim(l, s);
+      shared.uBeamPos.value[i]!.set(s.pos.x, s.pos.y, s.pos.z, s.power > 0.01 ? s.range : 0);
+      shared.uBeamDir.value[i]!.set(s.dir.x, s.dir.y, s.dir.z, Math.cos(s.angle));
+      shared.uBeamColor.value[i]!.copy(l.color).multiplyScalar(s.power);
+    }
+    const lit = kp.slots[0]!.power > 0.01, sh = this.key.shadow;
+    // Фонарь выключен — тень не рисуем вовсе.
+    sh.autoUpdate = lit; if (sh.map === null) sh.needsUpdate = true;
+    this.key.map = kp.slots[0]!.cookie ?? this.cookie;
+    for (let i = 0; i < 3; i++) {
+      const s = this.lampPick.slots[i]!, l = lamps[i]!;
+      l.intensity = s.power; l.position.copy(s.pos); l.distance = Math.max(0.1, s.range); l.color.setHex(s.color); l.decay = s.baked ? -POINT_DECAY : POINT_DECAY; l.updateMatrixWorld();
+    }
+    this.placeRooms(dt, eye);
+    fogU.uFogA.value.copy(shared.uFogLow.value); fogU.uFogB.value.copy(shared.uFogHigh.value);
+    fogU.uBeamGlow.value.x = mood.beams;
+    void v;
+  }
+
+  private aim(l: SpotLight, s: Slot): void {
+    l.color.setHex(s.color); l.intensity = s.power; l.distance = Math.max(0.2, s.range); l.angle = MathUtils.clamp(s.angle, 0.05, 1.4); l.penumbra = s.soft;
+    l.position.copy(s.pos); l.target.position.copy(s.pos).add(s.dir); l.updateMatrixWorld(); l.target.updateMatrixWorld();
+  }
+
+  private placeRooms(dt: number, eye: Vector3): void {
+    const { rooms, nearRooms: best, roomRank: far, m, v } = this;
+    best.fill(null); far.fill(1e18);
+    for (let i = 0; i < rooms.length; i++) {
+      const r = rooms[i]!, d = v.addVectors(r.min, r.max).multiplyScalar(0.5).applyMatrix4(r.object.matrixWorld).distanceToSquared(eye);
+      for (let k = 0; k < ROOMS; k++) if (d < far[k]!) { for (let j = ROOMS - 1; j > k; j--) { far[j] = far[j - 1]!; best[j] = best[j - 1]!; } far[k] = d; best[k] = r; break; }
+    }
+    let home: Room | null = null; nowhere(fogU.uFogRoom.value);
+    for (let k = 0; k < ROOMS; k++) {
+      const r = best[k], M = litU.uRoom.value[k]!;
+      if (!r) { nowhere(M); continue; }
+      // мир → оси предмета → коробка от −1 до 1
+      M.copy(r.object.matrixWorld).invert();
+      const hx = (r.max.x - r.min.x) / 2, hy = (r.max.y - r.min.y) / 2, hz = (r.max.z - r.min.z) / 2;
+      m.set(1 / hx, 0, 0, -(r.min.x + hx) / hx, 0, 1 / hy, 0, -(r.min.y + hy) / hy, 0, 0, 1 / hz, -(r.min.z + hz) / hz, 0, 0, 0, 1);
+      M.premultiply(m);
+      const p = r.power * (r.glow ? r.glow.level : 1);
+      litU.uRoomSky.value[k]!.copy(r.sky).multiplyScalar(p); litU.uRoomGround.value[k]!.copy(r.ground).multiplyScalar(p);
+      v.copy(eye).applyMatrix4(M);
+      if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; fogU.uFogRoom.value.copy(M); }
+    }
+    // Отражения меняются в миг, когда блики притушены.
+    const want = home?.env ?? this.outside;
+    if (want && want !== this.env) { this.envDip = Math.max(0, this.envDip - dt * 6); if (this.envDip === 0 || dt === 0 || !this.env) { this.env = want; for (const s of this.shiny.keys()) s.envMap = want; } }
+    else if (this.envDip < 1) this.envDip = Math.min(1, this.envDip + dt * 6);
+    else return;
+    for (const [s, base] of this.shiny) s.envMapIntensity = base * this.envDip;
+  }
+
+  reflects(root: Object3D): void {
+    this.outside ??= this.night();
+    this.env ??= this.outside;
+    root.traverse((o) => { for (const s of materials(o) as MeshStandardMaterial[]) if (s.isMeshStandardMaterial && !this.shiny.has(s)) { this.shiny.set(s, s.envMapIntensity); s.envMap = this.env; s.needsUpdate = true; } });
+  }
+  /** at — в координатах сцены. */
+  capture(at: Vector3, near = 0.1, far = 80): Texture {
+    const g = new PMREMGenerator(this.renderer), t = g.fromScene(this.scene, 0, near, far, { size: ENV, position: at }).texture;
+    g.dispose();
+    return t;
+  }
+  /** Ночь за окном: тёмный низ, чуть светлее верх. */
+  private night(): Texture {
+    const s = new Scene(), h = new HemisphereLight(); s.add(h); s.background = new Color(shared.uFogHigh.value).lerp(shared.uFogLow.value, 0.5);
+    const g = new PMREMGenerator(this.renderer), t = g.fromScene(s, 0, 0.1, 10, { size: ENV }).texture;
+    g.dispose();
+    return t;
+  }
+  /** Контекст вернулся: снятые отражения пропали вместе с ним. */
+  regain(): void { for (const s of this.shiny.keys()) s.envMap = null; this.env = null; if (this.outside) { this.outside = this.night(); this.env = this.outside; for (const s of this.shiny.keys()) { s.envMap = this.env; } } }
+  dispose(): void { this.key.shadow.dispose(); this.outside?.dispose(); this.cookie.dispose(); }
+}
+
+/** Пятно старого фонаря: яркая середина, тёмное кольцо, светлый ободок, пыль на стекле. */
+function flashlight(n = 128): DataTexture {
+  const d = new Uint8Array(n * n * 4), ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = (i + 0.5) / n * 2 - 1, y = (j + 0.5) / n * 2 - 1, r = Math.hypot(x, y), a = Math.atan2(y, x), k = (j * n + i) * 4;
+    let c = 1 - 0.28 * ss(0.3, 0.5, r) + 0.22 * ss(0.52, 0.72, r) * (1 - ss(0.76, 0.9, r));
+    c *= 0.93 + 0.05 * Math.sin(a * 3 + 1 + r * 4) + 0.04 * Math.sin(a * 7 - r * 9); c *= 1 - 0.18 * Math.exp(-((x - 0.22) ** 2 + (y + 0.14) ** 2) * 90) - 0.12 * Math.exp(-((x + 0.35) ** 2 + (y - 0.2) ** 2) * 60);
+    c *= 1 - ss(0.9, 1, r);
+    d[k] = 255 * Math.min(1, c); d[k + 1] = 250 * Math.min(1, c); d[k + 2] = 238 * Math.min(1, c); d[k + 3] = 255;
+  }
+  const t = new DataTexture(d, n, n); t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true;
+  return t;
+}
