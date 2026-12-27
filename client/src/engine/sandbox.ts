@@ -3,7 +3,7 @@
  * ?view=forest|car|cab|far — где стоим; far — то же, что forest, но за 2900 м от нуля. ?q=low|mid|high, ?dpr=1, ?still=1 — без надписи, ?ride=1 — едем.
  */
 import { BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture, Group, InstancedMesh, LinearFilter, Matrix4, Mesh, BackSide, ShaderMaterial, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
-import { createEngine, fogUniforms, type Light } from './index.ts';
+import { createEngine, fogUniforms, shared, type Light } from './index.ts';
 
 const ask = new URLSearchParams(location.search), view = ask.get('view') ?? 'forest', Z = view === 'far' ? 2900 : 0, ride = ask.has('ride');
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { world, camera } = engine;
@@ -88,4 +88,30 @@ engine.add({ update(_dt, e) {
 await engine.start();
 const say = document.getElementById('say')!, s = engine.stats;
 if (!ask.has('still')) setInterval(() => { say.textContent = `${engine.quality}  ${s.dpr.toFixed(2)}x  ${s.frame.toFixed(1)} мс, скрипт ${s.js.toFixed(1)}, движок ${s.own.toFixed(2)}\nвызовов ${s.calls}, ${(s.tris / 1000).toFixed(0)} тыс. треугольников, шейдеров ${s.programs}`; }, 500);
+if (ask.has('proof')) (globalThis as { karpaty?: Record<string, unknown> }).karpaty!.proof = await proof();
 setTimeout(() => { document.documentElement.dataset.ready = '1'; }, 300);
+
+/** Самопроверка: после прогрева шейдеров не прибавляется, что бы ни случилось; контекст возвращается; сдвиг начала не меняет картинку. */
+async function proof(): Promise<Record<string, unknown>> {
+  engine.stop();
+  const r = engine.renderer, count = () => { engine.frame(1 / 60); return r.info.programs!.length; }, out: Record<string, unknown> = {}, start = count(), seen: Record<string, number> = {};
+  const settle = () => { for (let i = 0; i < 9; i++) engine.frame(0.1); };
+  for (const q of ['low', 'mid', 'high'] as const) { engine.quality = q; seen[q] = count(); }
+  const keep = torch.intensity;
+  torch.intensity = 0; settle(); seen['фонарь погас'] = count();
+  torch.intensity = keep; head.intensity = 500; head.key = 3; settle(); seen['прожектор с тенью'] = count();
+  glow.level = 0.1; settle(); seen['лампы мигнули'] = count();
+  engine.unlight(mate); engine.fog = 1; shared.uFlash.value = 1; settle(); seen['туман, молния, без напарника'] = count();
+  camera.position.z -= 5; settle(); seen['вышли'] = count();
+  out['шейдеров после прогрева'] = start; out['потом'] = seen; out['выросло'] = Math.max(...Object.values(seen)) - start;
+  shared.uFlash.value = 0; const px = () => { const gl = r.getContext(), b = new Uint8Array(4 * 64 * 64); engine.frame(0); gl.readPixels(gl.drawingBufferWidth / 2 - 32, gl.drawingBufferHeight / 2 - 32, 64, 64, gl.RGBA, gl.UNSIGNED_BYTE, b); let sum = 0; for (const v of b) sum += v; return sum / b.length; };
+  const before = px(), lost = new Promise((f) => r.domElement.addEventListener('webglcontextlost', f, { once: true })), ext = r.getContext().getExtension('WEBGL_lose_context')!;
+  ext.loseContext(); await lost; engine.frame(1 / 60); out['потеря замечена, кадр не упал'] = engine.lost;
+  const back = new Promise((f) => r.domElement.addEventListener('webglcontextrestored', f, { once: true })); await new Promise((f) => setTimeout(f, 50)); ext.restoreContext(); await back;
+  await engine.warm(); settle(); out['яркость до потери'] = +before.toFixed(2); out['после'] = +px().toFixed(2); out['шейдеров после возврата'] = r.info.programs!.length;
+  out['видеопамять, МБ'] = +engine.stats.mb.toFixed(1); out['ошибка GL'] = r.getContext().getError();
+  const t = performance.now(); for (let i = 0; i < 20000; i++) (engine as unknown as { place(dt: number): void }).place(1 / 60);
+  out['движок на кадр, мс'] = +((performance.now() - t) / 20000).toFixed(4);
+  void engine.start();
+  return out;
+}
