@@ -367,4 +367,5 @@
 .fin dl div{display:flex;justify-content:space-between;gap:1em;padding:.5em 0;border-bottom:1px dotted rgba(169,184,191,.35);font-weight:600;font-size:1.06em;color:#b9c3c5}
 .fin dd{margin:0;font:1.05em/1.2 Mashynka,monospace;color:var(--lamp)}
 .fin p{grid-area:4/1;margin:0 0 12vh;align-self:center;font-weight:600;font-size:1.1em;color:#97a3a6;text-wrap:balance}
-.fin .go{grid-area:4/2;justify-self:end;margin:0 0 10vh;width:13em}
+.fin .off{grid-area:4/2;justify-self:end;align-self:end;margin:0 12.4em 10vh 0;height:2.864em;padding:0 .9em;white-space:nowrap;font-weight:600;font-size:1.1em;color:#b9c3c5}
+.fin .go{grid-area:4/2;align-self:end;justify-self:end;margin:0 0 10vh;width:13em}

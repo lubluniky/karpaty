@@ -6,7 +6,7 @@ import { setNames } from './who.ts';
 
 const LAST = 5, END_WAIT = 17, STATS = ['Together', 'Chopped', 'Stoked', 'Built', 'Revives', 'Faded', 'Wipes'] as const;
 type End = { chapter: number; next: number; stats?: Partial<Record<(typeof STATS)[number], number>> };
-interface Hooks { theme(which: 'open' | 'end' | null): void; /** Строка внизу, как субтитр. */ line(text: string, seconds: number, who?: string): void; /** Шум рации. */ radio(): void; finished(): void }
+interface Hooks { theme(which: 'open' | 'end' | null): void; /** Строка внизу, как субтитр. */ line(text: string, seconds: number, who?: string): void; /** Шум рации. */ radio(): void; finished(): void; /** Остались в поезде. */ stay(): void; /** К билету. */ exit(): void }
 export interface Papers { /** Игра не слушает: открыто письмо или страница главы. */ readonly busy: boolean; /** Открыт листок: ходить можно. */ readonly note: boolean; /** Esc. Правда, если было что закрыть. */ close(): boolean; update(dt: number): void; dispose(): void }
 /** Снимок владельца: адрес живёт недолго, поэтому грузим сразу и держим в памяти, мимо кэша. Не вышло — null, без слов в журнал. */
 const picture = async (url: string): Promise<HTMLImageElement | null> => { try { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) return null; const i = new Image(); i.src = URL.createObjectURL(await r.blob()); try { await i.decode(); } catch { URL.revokeObjectURL(i.src); return null; } return i; } catch { return null; } };
@@ -35,13 +35,13 @@ export function createPapers(parent: Element, net: Net, on: Hooks): Papers {
   const turn = () => { if (performance.now() - opened < 350) return; if (pics.length && ++pic < pics.length) photo(); else { full.hidden = true; card.replaceChildren(); for (const q of pics) drop(q.img); pics = []; pic = -1; } };
   full.addEventListener('pointerup', turn);
   // последняя страница главы
-  const end = el('section', 'fin', parent), eC = new Txt(el('span', 'load-time', end)), eH = new Txt(el('h2', '', end)), list = el('dl', '', end), eN = new Txt(el('p', '', end)), go = el('button', 'go', end), gT = new Txt(el('span', '', go)), fEnd = new Flag(end, 'on'); go.type = 'button'; end.hidden = true; end.dataset.ui = '';
+  const end = el('section', 'fin', parent), eC = new Txt(el('span', 'load-time', end)), eH = new Txt(el('h2', '', end)), list = el('dl', '', end), eN = new Txt(el('p', '', end)), go = el('button', 'go', end), gT = new Txt(el('span', '', go)), off = el('button', 'off', end), oT = new Txt(off), fEnd = new Flag(end, 'on'); go.type = off.type = 'button'; end.hidden = true; end.dataset.ui = '';
   let fin: End | null = null, wait = 0, theme = '', heard = 0;
   const count = (k: (typeof STATS)[number], v: number) => (k === 'Together' ? t('ui.fin.min', { n: Math.round(v / 60) }) : String(Math.round(v)));
   const last = () => { if (!fin) return; const c = fin.chapter; eC.set(c === LAST ? t('ui.fin.time') : `${t(`ui.fin.end.${c}`)} · ${t('ui.fin.time')}`); eH.set(t(`chapter.${c}`)); list.replaceChildren(); for (const k of STATS) { const v = fin.stats?.[k] ?? 0; if (Math.round(k === 'Together' ? v / 60 : v) < 1) continue; const r = el('div', '', list); el('dt', '', r, t(`ui.fin.${k}`)); el('dd', '', r, count(k, v)); }
-    const n = fin.next, name = n ? t(`chapter.${n}`) : ''; eN.set(c === LAST ? '' : n && !name.startsWith('chapter.') ? t('ui.fin.next', { name }) : t('ui.fin.later')); gT.set(t(c === LAST ? 'ui.fin.bye' : 'ui.fin.stay')); go.hidden = n !== 0; };
+    const n = fin.next, name = n ? t(`chapter.${n}`) : ''; eN.set(c === LAST ? '' : n && !name.startsWith('chapter.') ? t('ui.fin.next', { name }) : t('ui.fin.later')); gT.set(t(c === LAST ? 'ui.fin.bye' : 'ui.fin.stay')); go.hidden = n !== 0; oT.set(t('ui.pause.exit')); off.hidden = n !== 0 || c === LAST; };
   const leave = () => { if (!fin) return; if (fin.chapter !== LAST) on.theme(null); fin = null; end.hidden = true; fEnd.set(false); };
-  go.addEventListener('click', leave);
+  go.addEventListener('click', () => { const c = fin?.chapter; leave(); if (c && c !== LAST) on.stay(); }); off.addEventListener('click', on.exit);
   // конец игры: музыка доигрывает на солнце, страница позже или по касанию
   const early = () => { if (fin && fin.chapter === LAST && end.hidden && full.hidden && theme === '') wait = 0; }; addEventListener('pointerdown', early); addEventListener('keydown', early);
   const offs = [
@@ -52,7 +52,7 @@ export function createPapers(parent: Element, net: Net, on: Hooks): Papers {
       else if (topic === 'radio') { const q = value as { text: string; n: number }; if (q.text) { on.line(q.text, Math.max(2, q.n / 10), 'ui.radio.vira'); on.radio(); } }
       else if (topic === 'letter') letter(value as { text?: string[]; sign?: string });
       else if (topic === 'photos') void Promise.all((value as { url: string; caption: string }[]).map(async (q) => ({ img: await picture(q.url), caption: q.caption }))).then((l) => { const got = l.filter((q): q is { img: HTMLImageElement; caption: string } => q.img !== null); if (gone || !got.length) { for (const q of got) drop(q.img); return; } pics = got; if (full.hidden) { pic = 0; photo(); } });
-      else if (topic === 'chapter_end') { const q = value as End; if (fin?.chapter === q.chapter) { fin = q; last(); return; } fin = q; const again = heard === q.chapter; heard = q.chapter; theme = again ? '' : q.chapter === LAST ? 'end' : 'open'; wait = again ? 0 : q.chapter === LAST ? END_WAIT : 0; last(); if (q.chapter === LAST) on.finished(); }
+      else if (topic === 'chapter_end') { const q = value as End; if (fin?.chapter === q.chapter) { fin = q; last(); return; } if (heard === q.chapter && q.chapter !== LAST) return; /* уже прочли и остались в поезде */ fin = q; const again = heard === q.chapter; heard = q.chapter; theme = again ? '' : q.chapter === LAST ? 'end' : 'open'; wait = again ? 0 : q.chapter === LAST ? END_WAIT : 0; last(); if (q.chapter === LAST) on.finished(); }
     }),
     net.on('chapter', () => { if (fin && s.chapter !== fin.chapter) leave(); }),
     onLang(() => { if (fLeaf.on) read(); last(); }),

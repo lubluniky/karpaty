@@ -42,7 +42,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   type Film = NonNullable<Engine['post']> & { setBrightness?(v: number): void };
   const bright = (v: number) => (engine.post as Film | null)?.setBrightness?.(v);
   const ui = createUi(root, {
-    net, onStart: start, onTheme: (k) => { (audio as Audio & { theme?(k: 'open' | 'end' | null): void }).theme?.(k); }, onRadio: () => { audio.play('radio'); },
+    net, onStart: start,
     onSettings(s) { game?.settings(s); bright(s.brightness); if (s.quality === 'auto') engine.auto = true; else engine.quality = s.quality; (audio as Audio & { volume?: (sound: number, music: number) => void }).volume?.(s.sound, s.music); },
     onBuild(recipe) { void recipe; },
     onTheme: (k) => { (audio as Audio & { theme?: (which: 'open' | 'end' | null) => void }).theme?.(k); }, // тема меню и последней страницы главы
