@@ -112,8 +112,8 @@ type act5 struct {
 
 // cue is what was said or heard a moment ago: whoever lost it gets it again, alone.
 type cue struct {
-	at float64
-	v  ev
+	till float64 // when it has been said to the end
+	v    ev
 }
 
 type watcher struct {
@@ -269,8 +269,10 @@ func (c *ch5) look(dt float32) {
 		}
 		if w.t += dt; w.t >= c.d.Back && w.lost != 0 {
 			for _, q := range c.cues {
-				if q.at > w.lost-0.3 {
+				if q.till > w.lost {
 					r.emitTo(p, q.v)
+					r.s.Air.Free = max(r.s.Air.Free, r.g.Now+float64(q.v.n)/10) // the next line waits for it
+					r.log("again "+q.v.key, p)
 				}
 			}
 			w.lost, w.in = 0, false
@@ -301,10 +303,11 @@ func (c *ch5) from(p *game.Player, q at) float32 {
 // tell is said or heard once by both, and remembered for the one who loses it on the way.
 func (c *ch5) tell(v ev) {
 	c.r.emit(v)
+	c.r.log("tell "+v.key, nil)
 	if len(c.cues) == 8 {
 		c.cues = append(c.cues[:0], c.cues[1:]...)
 	}
-	c.cues = append(c.cues, cue{c.r.g.Now, v})
+	c.cues = append(c.cues, cue{c.r.g.Now + max(1, float64(v.n)/10), v})
 }
 
 func (c *ch5) next() {
