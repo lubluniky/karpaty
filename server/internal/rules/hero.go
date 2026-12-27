@@ -56,7 +56,7 @@ type Hero struct {
 	acted, pulled               float64
 	waits                       bool
 	now, next                   proto.Act // what they do, and what waits for the hands
-	looked                      float64
+	looked, called              float64
 	lost                        int // seconds far from the train
 	idle                        int // seconds on the ground without a move
 }
@@ -377,6 +377,7 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	h.hands, h.Seat = hands{}, 0
 	r.emit(ev{what: proto.WhatHit, src: e.ID, dst: p.ID, at: p.Entity, n: int(dmg + 0.5)})
 	r.log("hurt", p)
+	r.callMate(p)
 	if h.HP <= 0 {
 		h.HP, h.Down = 0, 0.01
 		p.Rooted = true
@@ -389,6 +390,18 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 		}
 	}
 	return true
+}
+
+// callMate tells the other one at the first blow, not when it is too late: at the fire one
+// neither sees the wood nor hears it.
+func (r *Rules) callMate(p *game.Player) {
+	h, m := hero(p), r.mate(p)
+	if m == nil || !r.up(m) || h.called > 0 && r.g.Now-h.called < 30 || p.Frame == m.Frame && between(p.Entity, m.Entity) < 10 {
+		return
+	}
+	h.called = r.g.Now
+	r.emitTo(m, ev{what: proto.WhatToast, dst: p.ID, key: "hint.mate_hurt"})
+	r.log("called", m)
 }
 
 // lie: on the ground. A friend raises them; if nobody can, they come round in the car.

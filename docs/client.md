@@ -4,7 +4,8 @@
 
 | Папка | Ветка | Наружу |
 | --- | --- | --- |
-| `client/src/engine` (кроме `post`, `mood`) | `forge/engine` | `createEngine(canvas, opts)` → `Engine`; `shared`, туман, лампы, запечённый свет, KTX2 |
+| `client/src/engine` (кроме `post`, `mood`) | `forge/engine` | `createEngine(canvas, opts)` → `Engine`; `shared`, туман, лампы, запечённый свет |
+| `client/src/engine/textures.ts`, `vram.ts`, `tools/tex` | `forge/tex` | `textures(renderer)` → `load(path, { owner, priority })`, `ktx2(renderer)` для моделей, счёт видеопамяти. Как взять: [textures.md](textures.md) |
 | `client/src/engine/{post,mood}`, `sandbox/k1*` | `forge/look` | плёнка, цвет, настроения; кадры K1 |
 | `client/src/world/{index,data,terrain,collide,ground}.ts`, `tools/worldgen`, `assets/world` | `forge/land` | `loadWorld(глава)` → `World`, рельеф, путь, `nearestS(x, z)` |
 | `client/src/world/track`, `sandbox/track*` | `forge/track` | `createTrack(d)` → `Track`: рельсы, шпалы, насыпь; `stats` — свои вызовы и треугольники |
@@ -63,7 +64,8 @@
 - **Строки интерфейса** — `data/i18n/{uk,ru}/ui.json`, сюжет рядом своими файлами.
 - **Управление:** `createInput(document.body)` — корень должен содержать и холст, и `#ui`: кнопки рисует интерфейс, нажатия по `data-act` читает управление. `crouch` — готовое состояние, `light` и `dodge` — один кадр. `input.aim` (0–1) ставит игра, когда прицел на цели: обзор пальцем мягче. `input.look`, `input.leftHanded` и `input.enabled = !ui.busy` ставит игра из `ui.settings`. На `<html data-input>` лежит, чем играют: `touch`, `keys`, `pad`.
 - **Интерфейс:** `onBuild(recipe)` — выбрали постройку в крафте. В `Settings` есть `fov`, `bob`, `brightness`. Слова действий `act.*` — в `ui.json`.
-- **Окна:** `ui.busy` истинно, пока открыты билет, пауза, настройки, загрузка, обрыв связи или телефон стоит вертикально; отдельно спрашивать не надо. Пауза шлёт `Do.pause` (n 1 или 0) и сама не останавливает мир: это решает сервер, о чём говорит `world.paused`. `ui.loading(part, key)` ниже 1 закрывает игру, ключ `ui.loading.failed` показывает «обнови страницу». Экран «оба упали» интерфейс включает сам по биту `heroDown`. Образец яркости светлеет по кривой `setBrightness` (`gain` в `windows.ts`): меняешь одну, поправь другую.
+- **Старт:** `onStart(name, hero, fig)`: куртка и фигура выбираются отдельно, `fig` нужно передать в `net.connect`. Помнит `localStorage kin.me`.
+- **Окна:** `ui.busy` истинно, пока открыты билет, пауза, настройки, загрузка, обрыв связи или телефон стоит вертикально; отдельно спрашивать не надо. Пауза шлёт `Do.pause` (n 1 или 0) и сама не останавливает мир: он стоит, когда на паузе все, кто в сети (`world.paused`). После обрыва связи открытая пауза просит снова. `ui.loading(part, key)` ниже 1 закрывает игру, ключ `ui.loading.failed` показывает «обнови страницу». Экран «оба упали» интерфейс включает сам по биту `heroDown`. Образец яркости светлеет по кривой `setBrightness` (`gain` в `windows.ts`): меняешь одну, поправь другую.
 - **Билет, рецепт, очередь (`aids.ts`):** клавиша B и кнопка вверху шлют `Do.equip` с ячейкой своей половины, второй раз — с прежней вещью. Предмет в руке рисует игра, строки с него — интерфейс, вторая половина строк проступает, когда напарник рядом показал свою (бит `heroTicket` у обоих, ближе 2,6 м). Карточка щита висит, пока открыто задание `*.windows`. Чья очередь, интерфейс видит сам по билетам и посадке, остальное присылает сервер: `hint.your_turn`, `hint.mate_turn`.
 - **Сумка (`bag.ts`):** Tab, I или кнопка. Крафт шлёт `Do.craft`, постройка зовёт `onBuild(номер рецепта)`, сундук открывается сам по записке `crate`.
 - **Проверка интерфейса:** `node client/src/ui/check.mjs` и снимки `node client/src/ui/shots.mjs out/ui` на готовой `dist/`.

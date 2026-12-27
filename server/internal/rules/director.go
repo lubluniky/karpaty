@@ -48,10 +48,10 @@ func (r *Rules) recountNight() {
 // Only deadlines and the current beat are saved. Everything about the pair
 // is read again on the next tick. All deadlines use play time, never wall time.
 type night struct {
-	Stop, Wipes                         int
-	Platform                            float32
-	Riding, Contact, SawPair, Encounter bool
-	Rest, Until, Knock, Rescue          float64
+	Stop, Wipes                int
+	Platform                   float32
+	Riding, Contact, Encounter bool
+	Rest, Until, Knock, Rescue float64
 }
 
 func (r *Rules) nightAfter(span [2]float32) float64 {
@@ -121,7 +121,7 @@ func (r *Rules) siege(dt float32) {
 		*a = night{Stop: r.s.Stop, Wipes: r.s.Stats.Wipes, Rest: now + float64(d.Pair.Recovery)}
 	}
 	if a.Stop != r.s.Stop {
-		a.Stop, a.SawPair, a.Encounter = r.s.Stop, false, false
+		a.Stop, a.Encounter = r.s.Stop, false
 		a.Until, a.Knock = 0, 0
 	}
 	// Crossing the threshold with the throttle isn't a departure. Until
@@ -155,7 +155,6 @@ func (r *Rules) siege(dt float32) {
 		}
 	}
 	ready := false
-	saw := 0
 	for _, p := range r.g.Players {
 		if !p.Online {
 			continue
@@ -166,9 +165,6 @@ func (r *Rules) siege(dt float32) {
 			continue
 		}
 		ready = true
-		if r.tree != nil && h.hands.on && h.hands.id == r.tree.ID {
-			saw++
-		}
 	}
 	if !ready || r.hush() {
 		// Crossed markers expire even if the script, rather than a fight,
@@ -179,10 +175,6 @@ func (r *Rules) siege(dt float32) {
 			}
 		}
 		return
-	}
-	if saw == 2 && !a.SawPair {
-		a.SawPair = true
-		a.Rest = max(a.Rest, now+float64(r.ch.Saw.Both))
 	}
 	if ride {
 		r.passing()

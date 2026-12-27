@@ -58,7 +58,7 @@
     { "id": "hut_stove", "type": "look", "point": "hut_stove" },
     { "id": "hut_bed", "type": "look", "point": "hut_bed" },
     { "id": "hut_bucket", "type": "look", "point": "hut_bucket" } ],
-  "saw": { "both": 14, "alone": 42 },
+  "saw": { "both": 21, "alone": 42 },
   "queue": { "from": 150, "till": 330, "n": 8, "gap": 1.1 },
   "loot": [ { "item": "ticket_left", "keep": "wake", "frame": 2, "at": [-0.72, 1.55, 1.35], "hero": 0 }, { "item": "ticket_right", "keep": "wake", "frame": 2, "at": [0.72, 1.55, 1.35], "hero": 1 },
     { "item": "axe", "keep": "wood", "frame": 1, "at": [0.72, 1.95, -2.9] }, { "item": "saw", "keep": "tree", "frame": 3, "at": [0.75, 1.5, 0.6] },
