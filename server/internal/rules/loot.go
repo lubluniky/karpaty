@@ -46,6 +46,88 @@ func (r *Rules) lay(item, n uint16, frame uint8, x, y, z float32, from uint16) *
 	return e
 }
 
+// shelve puts n of a thing of the chapter on its place.
+func (r *Rules) shelve(i int, n uint16) {
+	l := &r.ch.Loot[i]
+	lt := loot(r.lay(l.item, n, l.Frame, l.At[0], l.At[1], l.At[2], 0))
+	lt.Till, lt.Still = 1e12, true
+	if l.Hero != nil {
+		lt.For = *l.Hero + 1
+	}
+}
+
+// spent is how many of an item is in the boards on the windows.
+func (r *Rules) spent(item uint16) (n int) {
+	c := r.d.bd(r.d.shutter).recipe
+	if c == nil {
+		return 0
+	}
+	for _, s := range c.needs {
+		if s.item == item {
+			for _, w := range r.wins {
+				if w.State&buildBoarded != 0 {
+					n += int(s.n)
+				}
+			}
+		}
+	}
+	return
+}
+
+// owned is how many of an item both have: in the bags and the boxes of the train.
+func (r *Rules) owned(item uint16) (n int) {
+	for _, p := range r.g.Players {
+		if p.Online || r.online() == 0 {
+			n += count(p.Self.Slots, item)
+		}
+	}
+	if item == r.d.tickets[0] || item == r.d.tickets[1] {
+		return // nobody reads a ticket in a chest
+	}
+	for f := range r.fix {
+		for _, e := range r.fix[f] {
+			n += count(fixed(e).Slots, item)
+		}
+	}
+	return
+}
+
+// supply brings back what a quest cannot do without: dropped in the wood, burnt, torn off by them
+// together with the boards. Never more than there was, so nothing is earned by it.
+func (r *Rules) supply() {
+	for i := range r.ch.Loot {
+		l := &r.ch.Loot[i]
+		if l.keep < 0 || r.s.Quests[l.keep].Done {
+			continue
+		}
+		n := r.owned(l.item) + r.spent(l.item)
+		var shelf *game.Entity
+		for _, e := range r.items {
+			if e.Type != l.item {
+				continue
+			}
+			if loot(e).Still {
+				shelf = e
+			}
+			if e.Frame != 0 || r.close(e) { // in the wood behind them it is lost
+				n += int(e.Value)
+			}
+		}
+		switch {
+		case n >= int(l.N):
+		case shelf != nil:
+			shelf.Value += uint16(int(l.N) - n)
+		default:
+			r.shelve(i, uint16(int(l.N)-n))
+		}
+	}
+}
+
+// close: somebody can still go and pick it up.
+func (r *Rules) close(e *game.Entity) bool {
+	return hyp(e.WX-r.g.Pose[2].X, e.WZ-r.g.Pose[2].Z) < 60
+}
+
 // loot jumps into the bag of who comes by.
 func (r *Rules) loot(dt float32) {
 	for i := len(r.items) - 1; i >= 0; i-- {
