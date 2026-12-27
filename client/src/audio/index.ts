@@ -201,7 +201,7 @@ function train(t: number, dt: number): void {
   }
   const nose = back(-5.5, 2.6); L.run.move(nose.x, nose.y, nose.z).gain(clamp((v - 4.5) / 4) * (0.35 + 0.65 * load) * TRIP).rate(clamp(v / 10, 0.55, 1.45)); L.drift.move(nose.x, nose.y, nose.z).gain(clamp(v / 3) * (1 - load) * 0.8).rate(0.8 + k * 0.4);
   const boiler = back(-2, 1.2); L.idle.move(boiler.x, boiler.y, boiler.z).gain((0.75 - 0.45 * clamp(v / 4)) * (0.06 + 0.94 * Math.sqrt(clamp(T.pressure))));
-  const box = back(0.2, 1.4), roar = 0.05 + 0.95 * Math.sqrt(clamp(T.fire)), close = 1 - 0.96 * now_.hush!; L.fire.move(box.x, box.y, box.z).gain(roar * (1 - cab)); L.fireIn.move(box.x, box.y, box.z).gain(roar * cab * close);
+  const box = back(0.2, 1.4), roar = 0.05 + 0.95 * Math.sqrt(clamp(T.fire)), close = (1 - 0.96 * now_.hush!) * (t < hushTill ? 0.45 : 1); L.fire.move(box.x, box.y, box.z).gain(roar * (1 - cab)); L.fireIn.move(box.x, box.y, box.z).gain(roar * cab * close);
   L.roll.gain(out * Math.pow(k, 0.8) * (1 - cab * 0.35) * TRIP).rate(0.72 + 0.5 * k); L.rollIn.gain(inside * Math.pow(k, 0.8) * TRIP * close).rate(0.75 + 0.42 * k); L.body.gain((inside + cab * 0.5) * clamp(k * 1.6) * TRIP * close).rate(0.9 + 0.2 * k);
   L.bridge.gain(now_.bridge! * clamp(v / 3)).rate(0.8 + 0.4 * k);
   L.brake.move(at.x, at.y - 1, at.z).gain(v > 0.2 ? clamp((-T.a - 0.35) / 1.1 + T.brake * 0.5) * clamp(v / 1.2) * (0.35 + 0.65 * Math.exp(-v / 5)) : 0).rate(0.92 + 0.12 * k);
@@ -229,7 +229,7 @@ function mood(t: number, dt: number): void {
 }
 
 // ——— голоса ———
-const raw = new Map<string, Promise<ArrayBuffer | null>>(), queue: { key: string; pos: P3 | null }[] = []; let sayEnd = 0, busy = false;
+const raw = new Map<string, Promise<ArrayBuffer | null>>(), queue: { key: string; pos: P3 | null }[] = []; let sayEnd = 0, hushTill = 0, busy = false;
 const fetchLine = (key: string, url = `voice/${key}.m4a`): Promise<ArrayBuffer | null> => { let p = raw.get(key); if (!p) raw.set(key, p = fetch(BASE + url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => { raw.delete(key); return null; })); return p; };
 const ready = new Map<string, AudioBuffer>();
 async function decodeLine(key: string): Promise<AudioBuffer | null> {
@@ -241,7 +241,7 @@ function line(key: string, pos: P3 | null, wait: boolean): Promise<void> | void 
 }
 function sound(key: string, buf: AudioBuffer, pos: P3 | null, wait: boolean): void {
   const whisper = key.startsWith('passenger'), far = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, end = shot('', { name: key, buf: { buf, off: 0 }, dur: buf.duration, bus: whisper ? 'near' : 'voice', pos, head: whisper, ref: whisper ? 3 : clamp(far * 0.62, 4, 90), dry: !whisper }); // рацию и столб слышно и издалека: тише, но не тише −4 дБ
-  if (wait && end) sayEnd = end;
+  if (wait && end) sayEnd = end; if (whisper && end && far < 6) hushTill = end; // шепчут рядом: мир на миг прислушивается
 }
 function speak(key: string, pos: P3 | null): void {
   if (key.startsWith('passenger')) { void line(key, pos, false); return; }
@@ -261,7 +261,7 @@ function tick(): void {
   for (const k in want) { const w = want[k]!, s = k === 'ride' ? 12 : k === 'danger' ? 1.5 : k === 'hush' ? (w > now_[k]! ? 2.2 : 0.9) : 6; now_[k]! += (w - now_[k]!) * (1 - Math.exp(-s * dt)); if (Math.abs(w - now_[k]!) < 0.002) now_[k] = w; }
   const i = now_.inside!, cab = now_.cab!, open = soft((opened - t) / 1.2), shut = i * (1 - open * 0.7);
   // Стены вагона держат верх: снаружи остаются гул и удары. Открыли дверь — мир ворвался.
-  to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); const still = 1 - now_.hush! * 0.97; // тишина по просьбе сюжета: поезд и лес уходят, остаются голос и то, что рядом
+  to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); const still = (1 - now_.hush! * 0.97) * (t < hushTill ? 0.45 : 1); // тишина по просьбе сюжета: поезд и лес уходят, остаются голос и то, что рядом
   to(G.worldG.gain, 'wg', (1 - shut * 0.35 - cab * 0.1) * still, t, 0.1);
   to(G.ambLp.frequency, 'amb', 18000 * Math.pow(620 / 18000, shut) * (1 - cab * 0.5), t, 0.1); const numb = t > numbFrom && t < numbTill; to(G.bus.amb.gain, 'ag', (1 - shut * 0.45) * (0.12 + 0.88 * still) * (numb ? 0.15 : 1), t, numb ? 0.05 : numbTill > t - 4 ? 0.8 : 0.12);
   to(G.duck.gain, 'duck', t < sayEnd ? 0.52 - 0.2 * now_.ride! : 1, t, t < sayEnd ? 0.12 : 1.1); to(G.room.gain, 'room', clamp(i * 0.55 + cab * 0.3), t, 0.15); to(G.forest.gain, 'forest', 0.7 - 0.4 * now_.ride!, t, 0.3); to(G.tunnel.gain, 'tun', now_.tunnel! * 0.6, t, 0.25);
@@ -376,7 +376,8 @@ export const audio = {
     if (!T.known) { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); if (want.ride! > 0.05 && d > 0.02 && d < 3) { T.dx += (dx / d - T.dx) * 0.1; T.dz += (dz / d - T.dz) * 0.1; const n = Math.hypot(T.dx, T.dz) || 1; T.dx /= n; T.dz /= n; } if (want.ride! > 0.05 || want.inside! > 0.5 || !T.seen) { T.x = x + T.dx * 9; T.y = y - 1.7; T.z = z + T.dz * 9; } }
     me.x = x; me.y = y; me.z = z; me.sin = Math.sin(yaw); me.cos = Math.cos(yaw); tick();
   },
-  play(name: string, pos?: Vector3 | P3, volume = 1): void {
+  /** close: звук идёт мимо стен и мимо тишины, которую для него и устроили. */
+  play(name: string, pos?: Vector3 | P3, volume = 1, close = false): void {
     if (!ctx || !bank) return; const t = ctx.currentTime;
     if (name === 'rail_joint') { joint(volume); return; } if (name === 'depart') { start(t); return; } if (name === 'arrive') { halt(t); return; }
     if (now_.snow! > 0.5 && (name === 'step_forest' || name === 'step_gravel')) name = 'step_snow';
@@ -388,7 +389,7 @@ export const audio = {
     const p = pos ? { x: pos.x, y: pos.y, z: pos.z } : null, near = p && name !== 'roof_step' && (now_.inside! > 0.5 || now_.cab! > 0.5) && Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) < 7;
     const ls = NAMES[name]; if (!ls) { shot(name, { pos: p, gain: volume }); return; }
     const far = FAR[name]; // стук в дверь слышен через весь поезд и сквозь тишину, которую сам же и принёс
-    for (const [id, g, wait = 0] of ls) shot(id, { pos: p, gain: g * volume, at: t + wait, bus: near || far ? 'near' : undefined, ref: far });
+    for (const [id, g, wait = 0] of ls) shot(id, { pos: p, gain: g * volume, at: t + wait, bus: near || far || close ? 'near' : undefined, ref: far });
   },
   /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, viaduct, storm, snow (шаги по снегу; preload(4) включает сам) и hush (1 — почти полная тишина вокруг). now — сразу, без разгона. */
   scene(name: string | Record<string, number>, amount = 1, now = false): void {

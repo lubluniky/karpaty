@@ -42,7 +42,7 @@ async function open(name, hero, width, height, touch) {
     const fails = []; z.net.on('event', (e) => { if (/^fail/.test(e.key ?? '')) fails.push(e.key); });
     globalThis.qa = {
       fails: () => fails.splice(0).join(' '),
-      me: () => ({ id: s.me, frame: h.frame, x: h.x, y: h.y, z: h.z, wx: h.at.x, wy: h.at.y, wz: h.at.z, deed: z.game.reach.deed, hop: h.hop, down: ((s.entities.get(s.me)?.state ?? 0) & 2) !== 0 }),
+      me: () => ({ id: s.me, frame: h.frame, x: h.x, y: h.y, z: h.z, wx: h.at.x, wy: h.at.y, wz: h.at.z, deed: z.game.reach.deed, hop: h.hop, yaw: +h.yaw.toFixed(2), leap: h.canLeap ? h.leap.kind + (h.leap.sure ? "!" : "") : "", down: ((s.entities.get(s.me)?.state ?? 0) & 2) !== 0 }),
       // Коротко о себе: где, сколько здоровья, упал ли, тащат ли.
       trace: () => { const e = s.entities.get(s.me); return `${h.frame}:${h.x.toFixed(0)},${h.z.toFixed(0)} hp${e?.hp ?? '?'}${e && e.state & 2 ? ' упал' : ''}${s.led ? ' тащат' : ''} чужих ${globalThis.qa.foes().filter((f) => f.anim !== 8).length}`; },
       mate: () => { const m = z.game.beings.mate; return m ? { id: m.id, frame: m.e.frame, x: m.e.x, z: m.e.z, wx: m.x, wz: m.z, anim: m.e.anim, down: (m.e.state & 2) !== 0 } : null; },
@@ -98,7 +98,7 @@ try {
 
   const press = async (u, f, at, want, ms = 200) => { await u.q('look', ...(await u.q('at', f, ...at))); await sleep(300); const d = (await u.q('me')).deed; await u.use(true); await sleep(ms); await u.use(false); return [d === want, `кнопка «${d}»`]; };
   // Сходят с поезда только кнопкой: дошли до ступеней, увидели «Зійти», нажали.
-  const off = async (u, side, z) => { await walk(u, side * 0.8, z, 0.12, 1500); return until(async () => { const m = await u.q('me'); if (!m.frame) return true; if (m.deed === 'alight') { await u.use(true); await sleep(90); await u.use(false); await sleep(500); } return null; }, 5000, 100); };
+  const off = async (u, side, z) => { const seen = []; await walk(u, side * 0.8, z, 0.12, 1500); return until(async () => { const m = await u.q('me'); if (!m.frame) return true; if (m.deed === 'alight') { await u.use(true); await sleep(90); await u.use(false); await sleep(500); } else if (seen.at(-1) !== `${m.deed} ${m.leap} ${m.x.toFixed(1)},${m.z.toFixed(1)} yaw ${m.yaw}`) seen.push(`${m.deed} ${m.leap} ${m.x.toFixed(1)},${m.z.toFixed(1)} yaw ${m.yaw}`); return null; }, 5000, 100) || (console.log(`${u.name} не сошёл: ${seen.slice(0, 12).join(' | ')}`), null); };
   const land = (u) => until(async () => (await u.q('me')).hop < 0, 2500), both = (f) => Promise.all([f(a), f(b)]);
   const quest = (next, ms = 6000) => until(async () => (await a.q('quests')).includes(next), ms);
   const toCab = async (u, x = 0, z = -2) => { const m = await u.q('me'); if (m.frame === 2) { await walk(u, 0, 5.4, 0.2, 12000); await land(u); } return walk(u, x, z, 0.25, 5000); };
