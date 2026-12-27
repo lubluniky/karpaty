@@ -36,6 +36,8 @@ export const shared = {
   uDawn: { value: new Vector4(0, 0, -1, 0) },
   /** вспышка молнии 0–1. Пишет погода, движок прибавляет к общему свету */
   uFlash: { value: 0 },
+  /** 0–1: насколько улица темнее для глаза, привыкшего к лампе в вагоне. Пишет салон (game/saloon.ts), вне вагона 0 */
+  uVeil: { value: 0 },
 };
 
 /** Слой «только тень»: camera его не видит, фонарь видит. mesh.layers.set(LAYER_SHADOW), castShadow = true. */
