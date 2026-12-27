@@ -1,0 +1,18 @@
+/** Имена, которыми звук зовёт игра, → что звучит на самом деле: [звук банка, громкость, задержка с]. */
+export type Layer = [id: string, gain: number, delay?: number];
+export const NAMES: Record<string, Layer[]> = {
+  step_wood: [['step.wood', 1]], step_gravel: [['step.gravel', 1]], step_forest: [['step.forest', 1]], step_roof: [['step.iron', 1]],
+  ladder: [['step.iron', 0.8], ['cloth.move', 0.7, 0.05]], climb: [['step.iron', 0.9], ['cloth.move', 0.8, 0.06], ['step.iron', 0.7, 0.34]],
+  hop: [['cloth.move', 1], ['breath.push', 0.5, 0.02]], fall: [['body.fall', 1], ['cloth.move', 0.7, 0.04]],
+  click: [['light.click', 1]], swing: [['axe.swing', 1], ['cloth.move', 0.5]], chop: [['axe.wood', 1]], pry: [['wood.pry', 1]], pick: [['hand.pick', 1]],
+  stoke: [['fire.door', 0.8], ['wood.log', 0.9, 0.28], ['fire.flare', 0.8, 0.42]],
+  throttle: [['cab.lever', 1]], brake: [['cab.lever', 0.8], ['steam.burst', 0.35, 0.12]], door: [['door.slide', 1]],
+  whistle: [['loco.whistle', 1]], radio: [['radio.click', 1]],
+  hurt: [['breath.hurt', 1], ['body.hit', 0.6]], down: [['body.fall', 1], ['breath.down', 0.9, 0.1]], heal: [['cloth.wrap', 1]], revive: [['breath.gasp', 1]],
+  hit: [['axe.body', 1]], wood_hit: [['wood.hit', 1]], wood_break: [['wood.break', 1]], glass_hit: [['glass.hit', 1]], glass_break: [['glass.break', 1]],
+  passenger_die: [['ghost.out', 1], ['cloth.drop', 0.8, 0.12]], whisper: [['ghost.whisper', 1]], scream: [['ghost.out', 1.3]],
+  craft: [['wood.pry', 0.5], ['build.hammer', 0.8, 0.25]], build: [['build.hammer', 1]], nail: [['nail.shot', 1]], throw: [['axe.swing', 0.8]],
+  window_knock: [['window.knock', 1]], roof_palm: [['roof.palm', 1]], roof_nails: [['roof.nails', 1]], depart: [['steam.burst', 0.7]], arrive: [['steam.burst', 0.6, 0.4]],
+  steam: [['steam.burst', 1]], bang: [['metal.bang', 0.7], ['roof.palm', 1]], flicker: [['lamp.flicker', 1]], trap: [['trap.snap', 1]],
+  eat: [['eat.tin', 1]], quest: [['ui.stamp', 1]], fail: [['ui.no', 1]],
+};
