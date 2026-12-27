@@ -54,13 +54,12 @@ func (c *ch2) start() {
 		g.R, g.Long = 0.2, 2.8
 		r.g.Block(g)
 	}
-	// She is not one of them and is not saved: a show that was cut short is over.
-	for i := len(r.mons) - 1; i >= 0; i-- {
-		if r.d.types[r.mons[i].Type] == "mavka" {
-			r.g.Remove(r.mons[i])
-			r.mons = without(r.mons, r.mons[i])
+	// She is not one of them and is not saved: one cut short by a save is over.
+	r.g.Each(proto.KindMonster, func(e *game.Entity) {
+		if r.d.types[e.Type] == "mavka" {
+			r.g.Remove(e)
 		}
-	}
+	})
 	c.show()
 }
 
@@ -77,21 +76,23 @@ func (c *ch2) hush() bool { return c.mavka != nil }
 // wall: the train does not move before the gate is up.
 func (c *ch2) wall() float32 {
 	if c.s.Open {
-		return 1e9
+		return far
 	}
 	return c.r.ch.Track.Stops[0].S
 }
 
+// show tells how far the winch has turned: percent in the high byte of State, for both. Value
+// of a prop is its number in the chapter and must stay.
 func (c *ch2) show() {
-	n := uint16(c.s.Turn * 100)
+	n := uint16(c.s.Turn*100) << 8
 	if c.winch != nil {
-		c.winch.Value, c.winch.State = n, 0
+		c.winch.State = n
 		if c.s.Fitted {
-			c.winch.State = buildOn
+			c.winch.State |= buildOn
 		}
 	}
 	if c.gate != nil {
-		c.gate.Value = n
+		c.gate.State = n
 	}
 }
 
