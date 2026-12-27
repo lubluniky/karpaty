@@ -41,7 +41,7 @@ class Core implements Engine {
     fogLow: 0.035, fogAll: 0.018, fogHeight: 6, beams: 0.002, exposure: 1,
   };
   readonly stats = { frame: 16.7, js: 0, own: 0, calls: 0, tris: 0, dpr: 1, programs: 0, mb: 0 };
-  time = 0; night = 1; fog = 0.35; auto: boolean; lost = false; post: Post | null = null;
+  time = 0; night = 1; fog = 0.35; clear = 0; auto: boolean; lost = false; post: Post | null = null;
 
   private level: Quality;
   private readonly lighting: Lighting;
@@ -258,8 +258,8 @@ class Core implements Engine {
     this.scene.updateMatrixWorld();
     shared.uTime.value = this.time; shared.uNight.value = this.night; shared.uOrigin.value.copy(o);
     for (let i = 0; i < 6; i++) { const w = this.walkers[i]!; shared.uWalkers.value[i]!.set(w.x - o.x, w.y, w.z - o.z, w.w); }
-    this.lighting.update(dt, c, o, this.time, m);
-    const thick = 0.4 + this.fog * 1.7, g = fogU.uFogShape.value, y = c.matrixWorld.elements[13]! - 1.6;
+    this.lighting.clear = this.clear; this.lighting.update(dt, c, o, this.time, m);
+    const thick = (0.4 + this.fog * 1.7) * (1 - 0.35 * this.clear), g = fogU.uFogShape.value, y = c.matrixWorld.elements[13]! - 1.6;
     // Слой тумана плавно едет за землёй под ногами, а не прыгает на кочках.
     g.set(dt === 0 || Math.abs(y - g.x) > 20 ? y : g.x + (y - g.x) * Math.min(1, dt * 1.5), 1 / Math.max(0.5, m.fogHeight), m.fogLow * thick, m.fogAll * thick);
     litU.uHands.value.x = Math.tan((c.fov * Math.PI) / 360) / Math.tan((HANDS_FOV * Math.PI) / 360);
