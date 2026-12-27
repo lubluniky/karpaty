@@ -6,11 +6,13 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch } from './page.mjs';
+import { guard } from './alive.mjs';
+import { ours } from './host.mjs';
 
 const out = 'out/seen', port = 7860, dir = mkdtempSync(join(tmpdir(), 'seen-')), save = join(dir, 's.json'), wait = (ms) => new Promise((r) => setTimeout(r, ms)); mkdirSync(out, { recursive: true });
 let bad = 0; const say = (ok, t) => { if (!ok) bad++; console.log(`${ok ? 'да ' : 'НЕТ'} ${t}`); };
 const host = (...a) => spawn('./karpaty-host', ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '1', '-personal', join(dir, 'нет.json'), ...a], { stdio: 'ignore' }), stop = (h) => new Promise((r) => { h.once('exit', r); h.kill('SIGTERM'); });
-let srv = host('-new'); await wait(1500); const b = await launch({ gpu: true }), errors = [];
+let srv = host('-new'); await ours(srv, port); const b = guard(await launch({ gpu: true })), errors = [];
 /** В странице: ходьба, рука и глаза. */
 const kit = () => {
   const z = globalThis.karpaty, h = z.game.hero, s = z.net.state, frame = () => new Promise((r) => requestAnimationFrame(r)), key = (c, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: c, key: c, bubbles: true })), d = () => z.world.data;
