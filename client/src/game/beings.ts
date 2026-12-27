@@ -80,7 +80,7 @@ export class Beings {
     } else if (sham) { const g = this.guise(e); v.fig = g.fig; v.partner = (this.pool.get(v.key = `mavka-${g.jacket}-${g.fig ? 'f' : 'm'}`)?.pop() as PartnerView | undefined) ?? this.sham(g.jacket, g.fig); v.actor = v.partner; v.partner.fresh?.(); v.root = v.partner.root; this.torch(v); }
     else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; (v.actor as MonsterView).setLook?.(e.id); }
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
-      // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
+      // То, что уже есть в модели поезда: рисует client/src/art, здесь только свет и место для луча.
       if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? e.z < -0.5 ? 1 : 0 : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff9a52; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
     } else if (e.typeName === 'note' && e.frame === 1) { // пам'ятка кочегару: читают сам плакат на стене кабины (cab-print), второй листок рядом висел в воздухе
     } else if (e.typeName === 'dawn') this.sun = e; // не вещь, а число для неба

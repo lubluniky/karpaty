@@ -24,7 +24,7 @@ export const common = {
   /** Порог края листа: со сглаживанием край уходит в покрытие, без него режем посередине. */
   uEdge: { value: 0.5 },
 };
-/** Снег по ходу пути, от forge-biome: от мировой z = x до z = y сила идёт от z к w. */
+/** Снег по ходу пути, от biome: от мировой z = x до z = y сила идёт от z к w. */
 const snowy = (shared as { uSnowy?: { value: Vector4 } }).uSnowy ?? { value: new Vector4(0, 1, 0, 0) };
 const SNOW = 'float zSnow(float z) { return mix(uSnowy.z, uSnowy.w, smoothstep(uSnowy.x, uSnowy.y, z)); }';
 const ours = (lod: Vector4, low = false) => ({ ...common, uSnowy: snowy, uLow: { value: low ? 1 : 0 }, uTime: shared.uTime, uWind: shared.uWind, uWalkers: shared.uWalkers, uOrigin: shared.uOrigin, uLod: { value: lod } });
