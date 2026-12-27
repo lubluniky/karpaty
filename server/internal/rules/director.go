@@ -12,6 +12,9 @@ import (
 type quietSpan struct{ From, Until string }
 
 func (r *Rules) hush() bool {
+	if r.play != nil && r.play.hush() {
+		return true
+	}
 	for _, span := range r.ch.NightQuiet {
 		if r.s.Fired[span.From] && (span.Until == "" || !r.s.Fired[span.Until]) {
 			return true

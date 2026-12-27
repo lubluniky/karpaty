@@ -96,6 +96,10 @@ func (h *helper) help(you *game.Player) {
 		}
 		return
 	}
+	b.haste = h.lead
+	if h.home(you) {
+		return
+	}
 	if b.fight() {
 		return
 	}
@@ -118,6 +122,22 @@ func (h *helper) help(you *game.Player) {
 		limit = d.Again
 	}
 	h.lead = s.T > limit && !r.moving() && !(step.Do == "aboard" && you.Frame == 0)
+	if r.play != nil { // the story is told elsewhere, and its script knows the half of the friend
+		lead := h.lead
+		h.lead, b.leash = false, d.Leash
+		if lead {
+			b.leash = 0
+		}
+		if r.play.help(b, you, lead) {
+			h.led = h.led || lead
+			return
+		}
+		b.leash = d.Leash
+		if !h.chore(q, s, you) {
+			h.beside(you)
+		}
+		return
+	}
 	if h.lead {
 		h.led = true
 		b.leash, b.alone = 0, true
@@ -130,6 +150,27 @@ func (h *helper) help(you *game.Player) {
 		return
 	}
 	h.beside(you)
+}
+
+// home: the friend is in the train and only waits for it. There is always one more of them out
+// there, so it does not finish the fight: it runs, and hits only who is in the way.
+func (h *helper) home(you *game.Player) bool {
+	b, r, p := &h.bot, h.r, h.p
+	if p.Frame != 0 || you.Frame == 0 || you.Loading {
+		return false
+	}
+	if q, s := r.current(); (h.lead || r.play != nil) && q != nil && q.Steps[s.Step].Do != "aboard" {
+		return false // it has work out here instead of them, or the script of the chapter knows better
+	}
+	for _, e := range r.mons {
+		if m := mon(e); m.Mode != modeFade && between(p.Entity, e) < 1.6 && r.touchable(p, e) && hero(p).cool <= 0 {
+			b.weapon()
+			b.do(proto.Act{Do: proto.DoAttack, Has: proto.ActHasId, Id: e.ID})
+			break
+		}
+	}
+	b.step(2, 0, 3, 0.5, true)
+	return true
 }
 
 // joint is what takes two: its half of it, after or together with the friend.

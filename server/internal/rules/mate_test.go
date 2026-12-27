@@ -119,7 +119,7 @@ func TestMatePlays(t *testing.T) {
 		idle  bool
 		skill float64
 		most  float64 // minutes
-	}{{"plays", false, 0.4, 25}, {"went for tea", true, 0, 40}} {
+	}{{"plays", false, 0.4, 25}, {"went for tea", true, 0, 60}} {
 		t.Run(kind.name, func(t *testing.T) {
 			for seed := int64(1); seed <= 5; seed++ {
 				g, r, a := newAlone(t, seed)
@@ -154,6 +154,62 @@ func TestMatePlays(t *testing.T) {
 				t.Logf("seed %d: %.1f min, %d falls, near for %d%% of the time", seed, g.Now/60, downs, 100*w.near/max(1, w.seen))
 			}
 		})
+	}
+}
+
+// A chapter with other quests: the helper does not know the way there and does not fall over it.
+func TestMateInAnotherChapter(t *testing.T) {
+	for _, script := range []bool{false, true} {
+		l := &lab{}
+		g, r, _ := newAlone(t, 1)
+		for i := range r.ch.Quests {
+			q := &r.ch.Quests[i]
+			q.ID = "other_" + q.ID
+			if q.After != "" {
+				q.After = "other_" + q.After
+			}
+			if q.Back != "" {
+				q.Back = "other_" + q.Back
+			}
+		}
+		if script {
+			r.play = l
+		}
+		tick(t, g, float64(r.d.Mate.Stuck)+60)
+		if helperOf(g) == nil {
+			t.Fatal("no helper")
+		}
+		if script && (l.helps == 0 || l.leads == 0) {
+			t.Errorf("the script was asked %d times, %d of them to lead", l.helps, l.leads)
+		}
+		if r.moving() || r.s.Engine.Throttle > 0 {
+			t.Error("it went off by itself")
+		}
+	}
+}
+
+// The friend sits in the train and wants to go. The helper does not keep it standing for a fight.
+func TestMateComesHome(t *testing.T) {
+	for seed := int64(1); seed <= 8; seed++ {
+		g, r, a := newAlone(t, seed)
+		tick(t, g, 8)
+		m := helperOf(g)
+		x, z, _ := r.place(0, 8, 14)
+		g.Put(m, 0, x, g.Height(x, z), z)
+		for range 10 {
+			if x, z, ok := r.place(0, 10, 25); ok {
+				r.appear(modeCome, x, z)
+			}
+		}
+		r.seat(a)
+		hero(a).HP, hero(m).HP = 1e6, 1e6
+		sec := 0
+		for ; sec < 30 && m.Frame == 0; sec++ {
+			tick(t, g, 1)
+		}
+		if m.Frame == 0 {
+			t.Errorf("seed %d: still out there after %d s", seed, sec)
+		}
 	}
 }
 

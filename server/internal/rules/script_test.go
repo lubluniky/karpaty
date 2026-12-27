@@ -12,10 +12,10 @@ import (
 // lab is a script that says yes to everything it is asked.
 type lab struct {
 	plain
-	r                                     *Rules
-	started, ticks, uses, crafted, levers int
-	quiet, own                            bool
-	at                                    float32
+	r                                                   *Rules
+	started, ticks, uses, crafted, levers, helps, leads int
+	quiet, own                                          bool
+	at                                                  float32
 }
 
 func (l *lab) start()       { l.started++ }
@@ -32,6 +32,13 @@ func (l *lab) craft(*game.Player, int) bool {
 func (l *lab) lever(*game.Player, uint8, int) bool {
 	l.levers++
 	return l.own
+}
+func (l *lab) help(_ *bot, _ *game.Player, lead bool) bool {
+	l.helps++
+	if lead {
+		l.leads++
+	}
+	return false
 }
 func (l *lab) wall() float32 {
 	if l.at > 0 {

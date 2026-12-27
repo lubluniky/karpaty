@@ -21,6 +21,11 @@ type script interface {
 	lever(p *game.Player, do uint8, n int) bool    // throttle and brake, DoThrottle or DoBrake
 	work(p *game.Player, h *Hero, dt float32) bool // the hands go on with DoWork
 
+	// help is the half of the bot friend in this story, see mate.go: b plays it, you is the person,
+	// lead: they are stuck, take the step for them. False: there is nothing to do here, and it
+	// keeps the fire and stays near.
+	help(b *bot, you *game.Player, lead bool) bool
+
 	wall() float32 // the train does not pass this place; far when the way is free
 	hush() bool    // nobody comes, nobody hurries them, Vira does not nag
 }
@@ -39,10 +44,9 @@ func (plain) use(*game.Player, *game.Entity, int) bool { return false }
 func (plain) craft(*game.Player, int) bool             { return false }
 func (plain) work(*game.Player, *Hero, float32) bool   { return false }
 func (plain) lever(*game.Player, uint8, int) bool      { return false }
+func (plain) help(*bot, *game.Player, bool) bool       { return false }
 func (plain) wall() float32                            { return far }
 func (plain) hush() bool                               { return false }
-
-func (r *Rules) scripted() bool { return r.play != nil && r.play.hush() }
 
 // barred: right before a place the train cannot pass.
 func (r *Rules) barred(near float32) bool {

@@ -57,8 +57,9 @@ type Hero struct {
 	waits                       bool
 	now, next                   proto.Act // what they do, and what waits for the hands
 	looked, called              float64
-	lost                        int // seconds far from the train
-	idle                        int // seconds on the ground without a move
+	paused                      bool // sits in the menu, see still()
+	lost                        int  // seconds far from the train
+	idle                        int  // seconds on the ground without a move
 }
 
 // hands are busy with something long. They stop when one steps away, is hit or does something else.
@@ -94,14 +95,34 @@ func (r *Rules) Join(p *game.Player, first bool) {
 		r.seat(p)
 	}
 	h.frame, h.px, h.pz, h.calm = p.Frame, p.X, p.Z, 99
+	h.paused = false
+	r.still()
 	r.show(p)
 	r.showQuests()
 	p.Touch()
 }
 
+// still: the world stands while everybody who is here has it on pause. No clock runs then, and
+// whoever comes back sets it going for both. The helper has no menu and is not asked.
+func (r *Rules) still() {
+	all := false
+	for _, p := range r.g.Players {
+		if p.Online && !p.Bot {
+			if !hero(p).paused {
+				all = false
+				break
+			}
+			all = true
+		}
+	}
+	r.g.Pause(all)
+}
+
 func (r *Rules) Leave(p *game.Player) {
 	hero(p).hands = hands{}
 	hero(p).Seen = r.g.Now
+	hero(p).paused = false
+	r.still()
 	for _, o := range r.g.Players {
 		if o.Online && !o.Bot {
 			return
@@ -463,12 +484,10 @@ func (r *Rules) restart() {
 	st := r.stopDef()
 	e.Hand = e.Hand || st.Rush["handbrake"] > 0 // where taking it off calls them, it is on again
 	r.s.T, r.s.Spawn, r.s.Calls = min(r.s.T, st.Quiet*0.6), 0, 0
-	for _, p := range r.g.Players {
-		if p.Online {
-			r.seat(p)
-			r.raiseHero(p, b.RestartHP, nil)
-			hero(p).Wind = b.SecondWind
-		}
+	for _, p := range r.g.Players { // also those who are away: they come back to the car, not to the snow
+		r.seat(p)
+		r.raiseHero(p, b.RestartHP, nil)
+		hero(p).Wind = b.SecondWind
 	}
 	for _, d := range r.doors {
 		d.State &^= buildOpen
