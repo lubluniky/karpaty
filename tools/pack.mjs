@@ -25,7 +25,7 @@ const build = sha(JSON.stringify(files)).slice(0, 12);
 // Страница знает свою сборку и называет её серверу: см. /ws?build= в internal/host.
 for (const f of names) if (f.endsWith('.html')) {
   const page = readFileSync(join(to, f), 'utf8'), tagged = page.replace(/<head>/i, `<head>\n<meta name="build" content="${build}">`);
-  if (tagged === page) throw new Error(`${f}: нет <head>`);
+  if (tagged === page) { if (f === 'index.html') throw new Error(`${f}: нет <head>`); continue; } // песочницам сборка не нужна
   writeFileSync(join(to, f), tagged);
   files[f] = sha(tagged);
 }

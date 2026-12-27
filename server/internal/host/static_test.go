@@ -79,7 +79,7 @@ func TestDoorTells(t *testing.T) {
 	door.Seen = func(g Guest, here bool) {
 		mu.Lock()
 		defer mu.Unlock()
-		got = append(got, fmt.Sprint(g.Name, g.Hero, here))
+		got = append(got, fmt.Sprintf("%s-%d-%v", g.Name, g.Hero, here))
 	}
 	a := dial(t, addr, "", "Оля", 1)
 	until(t, "in", a, func() bool { return a.Me != 0 })
@@ -97,7 +97,7 @@ func TestDoorTells(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if fmt.Sprint(got) != "[Оля1true Оля1false]" {
+	if fmt.Sprint(got) != "[Оля-1-true Оля-1-false]" {
 		t.Errorf("the door told %v", got)
 	}
 }
