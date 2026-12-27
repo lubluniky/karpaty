@@ -614,6 +614,41 @@ func TestCh5Gaze(t *testing.T) {
 	see("a cup in her hands", 0)
 }
 
+// The Controller goes aside the way he looks, and then looks into the room again.
+func TestCh5Aside(t *testing.T) {
+	f := newFive(t, 1, 0)
+	f.door()
+	f.meet()
+	m, d := f.c.man, &f.c.d
+	yaw := func(a, b at) float64 {
+		ax, az := f.r.beside(a[0], a[1])
+		bx, bz := f.r.beside(b[0], b[1])
+		return math.Atan2(float64(bx-ax), float64(bz-az))
+	}
+	off := func(want float64) float64 { return math.Abs(math.Remainder(float64(m.Yaw)-want, 2*math.Pi)) }
+	f.act(actHat, 60)
+	if off(yaw(d.Door.At, d.Room.At)) > 0.01 {
+		t.Errorf("in the doorway he looks %.2f", m.Yaw)
+	}
+	walked, last := 0, float64(m.Yaw)
+	for f.c.s.Act == actHat {
+		f.run(0.05)
+		if k := f.c.s.T - f.c.long(actHat) + 2; f.c.s.Act == actHat && k > 0.35 && k < 1.55 {
+			if walked++; off(yaw(d.Door.At, d.Door.Aside)) > 0.01 || m.Anim&127 != proto.AnimWalk {
+				t.Fatalf("%.2f s on his way he looks %.2f, anim %d", k, m.Yaw, m.Anim&127)
+			}
+		}
+		if step := off(last); step > 0.35 {
+			t.Errorf("turned %.2f at once at %.2f", step, f.c.s.T)
+		}
+		last = float64(m.Yaw)
+	}
+	f.run(0.1)
+	if walked < 20 || off(yaw(d.Door.Aside, d.Room.At)) > 0.01 || m.Anim&127 == proto.AnimWalk {
+		t.Errorf("%d ticks on his way, aside he looks %.2f, anim %d", walked, m.Yaw, m.Anim&127)
+	}
+}
+
 // In the room she speaks herself, before it and after it by the radio.
 func TestCh5Voice(t *testing.T) {
 	f := newFive(t, 1, 0)
