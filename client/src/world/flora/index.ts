@@ -3,7 +3,7 @@
  * Всё лежит в готовых массивах главы, поэтому на ходу ничего не грузится: раз в несколько кадров собираем списки видимого, один список — один вызов.
  * Полная модель до ~11 м, упрощённая до ~35, дальше картинка; уровень меняется с запасом и растворяется за полсекунды.
  */
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Frustum, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, MeshBasicMaterial, Vector4, type Material, type WebGLRenderTarget } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Frustum, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, MeshBasicMaterial, Vector4, type Material, type Texture } from 'three';
 import { shared } from '../../engine/shared.ts';
 import type { Engine, Quality, System } from '../../engine/types.ts';
 import { heightAt, tileAt, EDGE, TILE, type WorldData } from '../data.ts';
@@ -57,7 +57,7 @@ export function createFlora(d: WorldData): Flora {
   const N = d.count, S = new Float32Array(N * STRIDE), kinds = new Map<string, Kind>(), kindOf: (Kind | null)[] = [], variant = new Uint8Array(N), state = new Uint8Array(N), gone = new Float64Array(N).fill(NEVER), lev = new Uint8Array(N).fill(9), old = new Uint8Array(N), since = new Float32Array(N).fill(-99), lists: List[] = [];
   const lods = { tree: new Vector4(-2, -1, 1e8, 1e9), far: new Vector4(0, 0, 130, 150), small: new Vector4(-2, -1, 40, 46) }, underLod = UNDER.map(() => new Vector4(-2, -1, 20, 26));
   const depth = plantDepth(), nothing = new MeshBasicMaterial({ colorWrite: false, depthWrite: false }), frustum = new Frustum(), M = new Matrix4(), F = frustum.planes, stats = { near: 0, mid: 0, far: 0, under: 0, cells: 0 };
-  const needles = createNeedles(); let farList: List | null = null, picture: WebGLRenderTarget | null = null, engine: Engine | null = null, dirty = true, wake = NEVER, qual: Quality | null = null, lx = 1e9, ly = 0, lz = 0, fx = 0, fy = 0, fz = 0, age = 0, fov = 0, trees: { geo: BufferGeometry; r: number; h: number }[] = [];
+  const needles = createNeedles(); let farList: List | null = null, picture: Texture | null = null, engine: Engine | null = null, dirty = true, wake = NEVER, qual: Quality | null = null, lx = 1e9, ly = 0, lz = 0, fx = 0, fy = 0, fz = 0, age = 0, fov = 0, trees: { geo: BufferGeometry; r: number; h: number }[] = [];
   const under: List[] = [], lite: (List | null)[] = [], liteLod = new Vector4(FERN, FERN + 2, 20, 26), slots = Array.from({ length: RING * RING }, () => ({ cx: 1e9, cz: 1e9, n: new Uint16Array(UNDER.length), data: UNDER.map((u) => new Float32Array(u.n * STRIDE)) }));
 
   const slopeAt = (x: number, z: number, o: number, k: number) => { S[o] = (heightAt(d, x + 0.6, z) - heightAt(d, x - 0.6, z)) / 1.2 * k; S[o + 1] = (heightAt(d, x, z + 0.6) - heightAt(d, x, z - 0.6)) / 1.2 * k; };
@@ -115,13 +115,16 @@ export function createFlora(d: WorldData): Flora {
         const i = Math.min(TILE, Math.max(0, Math.round(x - d.tileX[t]!))), j = Math.min(TILE, Math.max(0, Math.round(z - d.tileZ[t]!))), q = (t * E2 + j * EDGE + i) * 4, sp = d.splat, w = (sp[q]! * U.w[0] + sp[q + 1]! * U.w[1] + sp[q + 2]! * U.w[2] + sp[q + 3]! * U.w[3]) / 255;
         const g = tileNoise(x * U.scale + u * 31, z * U.scale, 4096, 4096, u), p = w * smooth(U.noise - 0.14, U.noise + 0.16, g); if (b > p) continue;
         const o = n++ * STRIDE, y = heightAt(d, x, z); out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = (U.s[0] + (U.s[1] - U.s[0]) * c) * (0.7 + 0.3 * p); out[o + 4] = e * 6.283; out[o + 5] = (b * 7.3) % 1; out[o + 6] = -99; out[o + 7] = NEVER;
-        out[o + 8] = (heightAt(d, x + 0.5, z) - y) * 2; out[o + 9] = (heightAt(d, x, z + 0.5) - y) * 2; out[o + 10] = 0; out[o + 11] = 0;
+        out[o + 8] = (heightAt(d, x + 0.5, z) - y) * 2 + (a / dense - 0.5) * 0.4; out[o + 9] = (heightAt(d, x, z + 0.5) - y) * 2 + (c - 0.5) * 0.4; out[o + 10] = 0; out[o + 11] = 0;
       }
       s.n[u] = n;
     }
   }
 
   const sees = (x: number, y: number, z: number, r: number) => { for (let i = 0; i < 5; i++) { const p = F[i]!, n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < -r) return false; } return true; };
+
+  /** Ель узкая и высокая: коробка вместо шара отсекает лишние по бокам экрана. w — полуширина, h — высота. */
+  const tower = (x: number, y: number, z: number, w: number, h: number) => { for (let i = 0; i < 5; i++) { const p = F[i]!, n = p.normal; if (n.x * x + n.z * z + n.y * (n.y > 0 ? y + h : y - 1) + p.constant < -w * (Math.abs(n.x) + Math.abs(n.z))) return false; } return true; };
 
   /** Тень нужна только тем, кто стоит в луче с тенью: он первый в shared.uBeam*. Дерево меряем по стволу. */
   const inBeam = (x: number, y: number, z: number, r: number) => {
@@ -142,7 +145,7 @@ export function createFlora(d: WorldData): Flora {
       const o = i * STRIDE, dx = S[o]! - ex, dz = S[o + 2]! - ez, k = kindOf[d.type[i]!]; if (!k) continue; const y = S[o + 1]!, dy = y - ey, d2 = dx * dx + dz * dz + dy * dy, lim = k.far || (k.tree ? l.far : l.mid + 4); if (d2 > lim * lim) continue;
       const dist = Math.sqrt(d2), rad = k.radius * S[o + 3]!, x = S[o]! - O.x, z = S[o + 2]! - O.z, cut = state[i] === 1, falls = cut && k.tree && now < gone[i]! + 6.3;
       // запас по углу: между сборами камера успевает повернуться
-      const seen = dist < 5 || sees(x, y + (k.tree ? 11 * S[o + 3]! : 0), z, rad + 1.5 + dist * 0.07), v = variant[i]!;
+      const seen = dist < 5 || (k.tree && !cut ? tower(x, y, z, 3.4 * S[o + 3]! + 0.4 + 26 * Math.hypot(S[o + 8]!, S[o + 9]!) + dist * 0.06, 27 * S[o + 3]!) : sees(x, y + (k.tree ? 11 * S[o + 3]! : 0), z, rad + 1.5 + dist * 0.07)), v = variant[i]!;
       if (cut) {
         if (falls) { if (gone[i]! + 6.35 < wake) wake = gone[i]! + 6.35; if (gone[i]! + 3.2 > now && gone[i]! + 3.2 < wake) wake = gone[i]! + 3.2; }
         if (k.tree && seen && dist < l.mid) {
@@ -170,11 +173,11 @@ export function createFlora(d: WorldData): Flora {
     stats.cells = cells; for (const q of lists) q.flush();
   }
 
-  const restore = () => { if (engine && trees.length) picture = shootFar(engine.renderer, trees, null); };
+  const restore = () => { if (engine && trees.length) picture = shootFar(engine.renderer, trees, picture); };
   return {
     stats,
     async init(e) {
-      engine = e; bindAtlas(await loadAtlas()); build(e); if (trees.length) picture = shootFar(e.renderer, trees, null);
+      engine = e; bindAtlas(await loadAtlas()); build(e); if (trees.length) picture = shootFar(e.renderer, trees, picture);
       e.renderer.domElement.addEventListener('webglcontextrestored', restore); level(e.quality); this.update(0, e);
     },
     update(dt, e) {
