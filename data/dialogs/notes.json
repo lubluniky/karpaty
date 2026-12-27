@@ -27,6 +27,13 @@
    "at": "firebox",
    "key": "note.ch1.stoker",
    "title": "note.ch1.stoker.title"
+  },
+  {
+   "id": "guard",
+   "chapter": 1,
+   "point": "guard_book",
+   "key": "note.ch1.guard",
+   "title": "note.ch1.guard.title"
   }
  ],
  "looks": [
@@ -85,6 +92,24 @@
    "at": "speaker",
    "keys": [
     "look.speaker"
+   ]
+  },
+  {
+   "at": "hut_stove",
+   "keys": [
+    "look.hut.stove"
+   ]
+  },
+  {
+   "at": "hut_bed",
+   "keys": [
+    "look.hut.bed"
+   ]
+  },
+  {
+   "at": "hut_bucket",
+   "keys": [
+    "look.hut.bucket"
    ]
   }
  ],
