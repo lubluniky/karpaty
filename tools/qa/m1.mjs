@@ -116,7 +116,15 @@ try {
     const t = await chop(); if (t?.ok) await shots('2-chop'); await a.use(false); return t ? [t.ok, `№${t.i} ${t.type}, кнопка «${t.deed}», состояние ${await a.q('object', t.i)} и ${await b.q('object', t.i)}`] : [false, 'рядом нет деревьев'];
   });
   const fuel = () => a.q('count', 'wood');
-  if (full) await step('натаскал дров: 24', async () => { let n = 0; for (let i = 0; i < 12 && !/windows/.test(await a.q('quests')); i++) { const t = await chop('logpile') ?? await chop(); await a.use(false); if (t?.ok) n++; await sleep(200); } return [/windows/.test(await a.q('quests')), `подходов ${n}, в сумке ${await fuel()}, дальше: ${await a.q('quests')}`]; });
+  if (full) await step('натаскал дров: 24', async () => {
+    const t0 = Date.now(), log = []; let n = 0;
+    // Не дольше полутора минут: дальше разбираемся по строкам.
+    while (Date.now() - t0 < 90000 && !/windows/.test(await a.q('quests'))) {
+      const t1 = Date.now(), was = await fuel(), near = (await a.q('tree', 'logpile')) ? 'logpile' : undefined, t = await chop(near); await a.use(false); if (t?.ok) n++; await sleep(150);
+      const m = await a.q('me'); log.push(`${t ? `${t.type}№${t.i} «${t.deed}»${t.ok ? '' : ' НЕ ДАЛОСЬ'} до него ${Math.hypot(t.x - m.x, t.z - m.z).toFixed(1)} м` : 'пусто вокруг'} +${(await fuel()) - was} ${((Date.now() - t1) / 1000).toFixed(1)} с`); if (!t) break;
+    }
+    return [/windows/.test(await a.q('quests')), `подходов ${n}, в сумке ${await fuel()}, дальше: ${await a.q('quests')} | ${log.join('; ')}`];
+  });
   else if (!demo) await step('дров хватает на растопку', async () => { for (let i = 0; i < 6 && (await fuel()) < 5; i++) { const t = await chop(); await a.use(false); if (!t?.ok) break; } const n = await fuel(); return [n >= 4, `в сумке ${n}`]; });
   if (demo) await step('пассажир получает удар и умирает', async () => {
     const foe = await until(async () => { const m = await a.q('me'), l = (await a.q('foes')).filter((f) => f.anim !== 8).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz)); return l[0] && Math.hypot(l[0].wx - m.wx, l[0].wz - m.wz) < 2.4 ? l[0] : null; }, 15000);
