@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"karpaty/internal/game"
+	"karpaty/internal/personal"
 	"karpaty/internal/proto"
 )
 
@@ -41,6 +42,8 @@ type Rules struct {
 	alone  float32 // seconds somebody has been alone
 
 	Log func(what string, p *game.Player) // for bots and tests
+
+	Letter func() personal.Letter // what the owner wrote; goes to the page at the end and nowhere else
 }
 
 type spot struct {
@@ -84,6 +87,7 @@ type State struct {
 	Air     air
 	Stats   Stats
 	Ch4     *ch4State `json:",omitempty"`
+	Ch5     *ch5State `json:",omitempty"`
 }
 
 // Stats is for the report and the last page of the story.

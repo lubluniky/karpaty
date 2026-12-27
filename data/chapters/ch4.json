@@ -10,7 +10,7 @@
   "points": {
     "lever":       { "what": "лебёдка стрелки с защёлкой, рядом большой указатель", "near": "signal", "dist": [3, 6] },
     "switchman":   { "what": "где стоит человек с красным фонарём, виден с прямой за 240 м", "near": "signal", "dist": [2, 4] },
-    "booth_stove": { "what": "печь в будке, у неё тепло", "near": "booth", "dist": [8, 16] },
+    "hut_stove":   { "what": "печь в будке, у неё тепло", "near": "booth", "dist": [8, 16] },
     "column":      { "what": "водяная колонка у паровоза", "near": "booth", "dist": [3, 4] }
   },
   "stops": {
@@ -37,12 +37,11 @@
   ],
   "props": [
     { "id": "repeater", "type": "repeater", "frame": 1, "at": [0.2, 2.86, -1.06], "yaw": 3.14 },
-    { "id": "switch", "type": "switch", "point": "lever" },
+    { "id": "switch", "type": "lever", "point": "lever" },
     { "id": "pointer", "type": "pointer", "point": "lever", "at": [0, 0, 2.2] },
-    { "id": "buffer", "type": "buffer", "point": "buffer" },
     { "id": "column", "type": "watertower", "point": "column" },
     { "id": "speaker", "type": "speaker", "point": "lever", "at": [0, 0, 4] },
-    { "id": "booth_log", "type": "note", "point": "booth_log" } ],
+    { "id": "booth_log", "type": "note", "point": "guard_book" } ],
   "loot": [ { "item": "coat", "frame": 2, "at": [1.0, 1.6, 3.9] }, { "item": "coat", "frame": 2, "at": [-1.0, 1.6, 3.9] } ],
   "cold": 0.35,
   "weather": "snow",

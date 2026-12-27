@@ -82,7 +82,7 @@ func (c *pass) pull(p *game.Player, dt float32) {
 		return
 	}
 	s.Lever += dt / c.def.Switch.Work
-	if r.g.Tick%16 == 0 {
+	if r.g.Tick%22 == 0 {
 		r.emit(ev{what: proto.WhatSound, src: p.ID, dst: c.lever4.ID, at: c.lever4, key: "lever", n: int(s.Lever * 100)})
 	}
 	if s.Lever < 1 {

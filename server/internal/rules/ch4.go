@@ -79,7 +79,7 @@ func (c *pass) start() {
 		panic(err) // it was read a moment ago by loadChapter
 	}
 	c.lever4, c.pointer, c.repeater, c.column = r.prop("switch"), r.prop("pointer"), r.prop("repeater"), r.prop("column")
-	c.stoveX, c.stoveZ, _, c.stove = r.spotOf("booth_stove")
+	c.stoveX, c.stoveZ, _, c.stove = r.spotOf("hut_stove")
 	c.fuelNeed, c.waterNeed = c.needs(r.ch.Track.Stops[c.stop("booth")].S)
 	if c.s = r.s.Ch4; c.s == nil {
 		c.s = &ch4State{Wait: true}

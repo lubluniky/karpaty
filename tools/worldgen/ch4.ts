@@ -43,9 +43,9 @@ export const ch4: Design = {
     // Тупик: ветвь уходит влево от стрелки и кончается упором через 46 м.
     stub1: { s: AT + 14, d: 1.2, r: 1 }, stub2: { s: AT + 28, d: 4.6, r: 1 }, buffer: { s: AT + 46, d: 10.5, r: 2, yaw: 0.32 + Math.PI },
     column: { s: BOOTH - 5, d: -3.4, r: 1, yaw: Math.PI / 2 },
-    hut: { s: 1006, d: -15, r: 4, yaw: Math.PI / 2 }, booth_stove: { s: 1007.5, d: -15.5, r: 1 }, booth_log: { s: 1004.5, d: -14, r: 1 }, coal: { s: 984, d: -14, r: 4 },
+    coal: { s: 984, d: -14, r: 4 },
   },
-  places: [],
+  places: [{ id: 'hut', s: 1006, d: -15, yaw: Math.PI / 2 }],
   things(b: Builder) {
     // У сигнала немного дров: застрять тут нельзя.
     b.add('logpile', 750, -11.5, 0.3); b.add('logpile', 744, -9.5, 1.1, 0.9, 1); b.add('coalheap', 735, 7, 0.4, 0.9);
