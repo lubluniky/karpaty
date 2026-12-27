@@ -1,14 +1,14 @@
 {
  "id": "saloon-things",
- "shadow": false,
  "sheet": "sheet-saloon",
- "bytes": 116300,
+ "shadow": false,
+ "bytes": 113564,
  "gpu_kb": 0,
  "items": {
   "saloon-things": {
-   "tris": 10796,
+   "tris": 10510,
    "nodes": {
-    "saloon-things": 10796
+    "saloon-things": 10510
    },
    "min": [
     -1.1239999532699585,
