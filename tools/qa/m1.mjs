@@ -29,6 +29,8 @@ async function open(name, hero, width, height, touch) {
     globalThis.qa = {
       fails: () => fails.splice(0).join(' '),
       me: () => ({ id: s.me, frame: h.frame, x: h.x, y: h.y, z: h.z, wx: h.at.x, wy: h.at.y, wz: h.at.z, deed: z.game.reach.deed, hop: h.hop }),
+      // Коротко о себе: где, сколько здоровья, упал ли, тащат ли.
+      trace: () => { const e = s.entities.get(s.me); return `${h.frame}:${h.x.toFixed(0)},${h.z.toFixed(0)} hp${e?.hp ?? '?'}${e && e.state & 2 ? ' упал' : ''}${s.led ? ' тащат' : ''} чужих ${globalThis.qa.foes().filter((f) => f.anim !== 8).length}`; },
       mate: () => { const m = z.game.beings.mate; return m ? { id: m.id, frame: m.e.frame, x: m.e.x, z: m.e.z, wx: m.x, wz: m.z, anim: m.e.anim } : null; },
       train: () => ({ ...s.train, phase: s.world.phase }), link: () => s.link,
       look: (x, y, zz) => { const o = z.game.eyes.pos, p = s.frames[h.frame], dx = x - o.x, dz = zz - o.z; h.yaw = Math.atan2(dx, dz) - (h.frame ? p.yaw : 0); h.pitch = Math.atan2(y - o.y, Math.hypot(dx, dz)); },
@@ -45,12 +47,13 @@ async function open(name, hero, width, height, touch) {
     };
   });
   const q = (f, ...a) => p.evaluate(([n, v]) => globalThis.qa[n](...v), [f, a]);
-  if (!touch) return { name, p, q, go: (on) => (on ? p.keyboard.down('KeyW') : p.keyboard.up('KeyW')), use: (on) => (on ? p.keyboard.down('KeyE') : p.keyboard.up('KeyE')) };
+  if (!touch) return { name, p, q, hit: async () => { await p.mouse.down(); await sleep(60); await p.mouse.up(); }, go: (on) => (on ? p.keyboard.down('KeyW') : p.keyboard.up('KeyW')), use: (on) => (on ? p.keyboard.down('KeyE') : p.keyboard.up('KeyE')) };
   // Пальцы: джойстик слева тянем вверх, умную кнопку жмём там, где её нарисовал интерфейс.
   const cdp = await c.newCDPSession(p), pts = new Map(), send = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...pts].map(([id, v]) => ({ id, ...v })) });
   const press = async (id, x, y) => { if (pts.has(id)) return; pts.set(id, { x, y }); await send('touchStart'); }, lift = async (id) => { if (pts.delete(id)) await send('touchEnd'); };
   return { name, p, q,
     go: async (on) => { if (!on) return lift(1); await press(1, 150, height - 110); pts.set(1, { x: 150, y: height - 164 }); await send('touchMove'); },
+    hit: async () => { const r = await p.locator('[data-act=attack]').boundingBox(); if (r) { await press(3, r.x + r.width / 2, r.y + r.height / 2); await sleep(60); await lift(3); } },
     use: async (on) => { if (!on) return lift(2); const r = await p.locator('[data-act=use]').boundingBox(); if (r) await press(2, r.x + r.width / 2, r.y + r.height / 2); } };
 }
 const until = async (f, ms = 8000, step = 60) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(step)) { const v = await f(); if (v) return v; } return null; };
@@ -88,6 +91,8 @@ try {
   const toCab = async (u, x = 0, z = -2) => { const m = await u.q('me'); if (m.frame === 2) { await walk(u, 0, 5.4, 0.2, 12000); await land(u); } return walk(u, x, z, 0.25, 5000); };
   // В мастерскую из любого вагона.
   const toShop = async (u) => { if ((await u.q('me')).frame === 1) { await walk(u, 0, -2, 0.25, 4000); await walk(u, 0, -3.6, 0.2, 4000); await land(u); } if ((await u.q('me')).frame === 2) { await walk(u, 0, -5.4, 0.2, 14000); await land(u); } return (await u.q('me')).frame === 3; };
+  // Пока ждём, не стоим столбом: кто подошёл на удар, того бьём. Возвращает, сколько раз ударили.
+  const guard = async (u) => { const m = await u.q('me'), f = (await u.q('foes')).filter((q) => q.anim !== 8 && Math.hypot(q.wx - m.wx, q.wz - m.wz) < 2.4).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz))[0]; if (!f) return 0; await u.q('look', f.wx, f.wy + 1.2, f.wz); await u.hit(); return 1; };
   if (full) {
     await step('каждый взял свою половину билета и показал другому', async () => {
       await walk(a, 0, 1.6, 0.2); await walk(b, 0, 1.0, 0.2); const [[x, kx], [y, ky]] = await Promise.all([press(a, 2, [-0.72, 1.67, 1.35], 'pick'), press(b, 2, [0.72, 1.67, 1.35], 'pick')]); await sleep(500);
@@ -158,13 +163,29 @@ try {
       await toShop(b); await walk(b, 0, 0, 0.3, 6000); await walk(b, 0.1, -4.75, 0.25, 6000);
       const [ok, text] = await press(b, 3, [0.8, 1.95, -4.9], 'brake'); return [ok, `${text}, вагон ${(await b.q('me')).frame}`];
     });
-    await step('давление поднялось', async () => { const p = await until(async () => { const t = await b.q('train'); return t.flags & 16 ? t.pressure : null; }, 75000, 300); return [!!p, `${(await b.q('train')).pressure} из 45`]; });
+    await step('давление поднялось, от чужих отбились', async () => {
+      let hits = 0; const log = [], t0 = Date.now(); let n = 0;
+      const p = await until(async () => { hits += (await guard(a)) + (await guard(b)); const s1 = Math.floor((Date.now() - t0) / 5000); if (s1 >= n) { n = s1 + 1; log.push(`${s1 * 5} с: ${await a.q('trace')} / ${await b.q('trace')}`); } const t = await b.q('train'); return t.flags & 16 ? t.pressure : null; }, 75000, 200);
+      return [!!p && (await a.q('me')).frame === 1, `${(await b.q('train')).pressure} из 45, ударов ${hits} | ${log.join('; ')}`];
+    });
   }
   await step('поезд тронулся у обоих', async () => {
     const was = await b.q('train'), [, text] = await press(a, 1, [0.35, 2.55, -1.1], 'throttle'); let top = 0; const ok = await until(async () => { const v = Math.min((await a.q('train')).v, (await b.q('train')).v); top = Math.max(top, v); return v > 3; }, 15000), t = await b.q('train');
     const [m, seen] = [await a.q('me'), await b.q('mate')]; return [!!ok, `${text}, ${top.toFixed(1)} м/с, проехал ${(t.s - was.s).toFixed(0)} м${ok ? `, напарник в вагоне ${seen.frame}, расхождение ${Math.hypot(m.x - seen.x, m.z - seen.z).toFixed(2)} м` : ''}`];
   });
   await shots('5-ride');
+  if (full) await step('чужие на ходу: первый отбивается', async () => {
+    // Ждём, кто полезет, и бьём ближнего, пока не исчезнет у обоих. Поезд едет сам.
+    const met = await until(async () => { const l = await a.q('foes'); return l.length ? l : null; }, 100000, 250); if (!met) return [false, `за 100 с никто не пришёл, s=${(await a.q('train')).s.toFixed(0)}`];
+    await shots('6-foes'); let hits = 0, gone = null; const t0 = Date.now();
+    while (Date.now() - t0 < 60000 && !gone) {
+      const m = await a.q('me'), l = (await a.q('foes')).filter((f) => f.anim !== 8).map((f) => ({ ...f, d: Math.hypot(f.wx - m.wx, f.wz - m.wz) })).sort((p, q) => p.d - q.d), f = l[0]; if (!f) { await sleep(200); continue; }
+      if (f.d > 2.2) { if (f.frame === m.frame && f.frame) await walk(a, f.x, f.z, 1.6, 1500); else await sleep(150); continue; }
+      await a.q('look', f.wx, f.wy + 1.2, f.wz); await a.hit(); hits++; await sleep(140); if (hits === 3) await shots('7-fight');
+      if (!(await a.q('foes')).some((q) => q.id === f.id && q.anim !== 8)) gone = f.id;
+    }
+    const both = gone && await until(async () => !(await b.q('foes')).some((q) => q.id === gone && q.anim !== 8), 4000); return [!!both, `пришло ${met.length}, ударов ${hits}, ${gone ? 'один исчез у обоих' : 'никого не достал'}, s=${(await a.q('train')).s.toFixed(0)} м, задание ${await a.q('quests')}`];
+  });
   await step('связь оборвалась и вернулась', async () => {
     await b.p.evaluate(() => globalThis.karpaty.net.ws.close()); const lost = await until(async () => (await b.q('link')) !== 'open', 2000, 10), t = Date.now(), ok = await until(async () => (await b.q('link')) === 'open' && (await b.q('mate')), 8000); await sleep(500);
     return [!!lost && !!ok, `вернулась через ${Date.now() - t} мс, напарник на месте`];
