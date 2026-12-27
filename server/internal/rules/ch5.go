@@ -340,7 +340,8 @@ func (c *ch5) play(dt float32) {
 	}
 	switch s.Act {
 	case actRoad:
-		if near(c.d.Room.R) && r.talker.idle(r) {
+		// Beyond the wall is not in the room, however near it is.
+		if near(c.d.Room.R) && min(c.side(a), c.side(b)) > c.d.Door.D && r.talker.idle(r) {
 			c.next()
 		}
 		return
@@ -410,7 +411,7 @@ func (c *ch5) fold(a, b *game.Player, ok bool, dt float32) {
 	if s.Fold > 0 {
 		near = f.Keep
 	}
-	ok = ok && a.Frame == 0 && b.Frame == 0 &&
+	ok = ok && a.Frame == 0 && b.Frame == 0 && min(c.side(a), c.side(b)) > c.d.Door.D && // he stands inside
 		a.Self.Held == r.d.tickets[0] && b.Self.Held == r.d.tickets[1] &&
 		c.from(a, c.d.Door.At) < c.d.Door.Near && c.from(b, c.d.Door.At) < c.d.Door.Near
 	if ok {

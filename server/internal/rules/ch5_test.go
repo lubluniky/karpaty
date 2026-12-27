@@ -151,6 +151,11 @@ func (f *five) one(what string) {
 
 func TestCh5Check(t *testing.T) {
 	f := newFive(t, 1, 0)
+	f.put(f.a, 157, 5.6)
+	f.put(f.b, 158, 5.6)
+	if f.run(60); f.c.s.Act != actRoad {
+		t.Fatal("it began while both were outside")
+	}
 	f.door()
 	if f.run(20); f.c.s.Act != actCheck {
 		t.Fatal("it went on by itself")
@@ -193,6 +198,8 @@ func TestCh5NotAlone(t *testing.T) {
 		}},
 		{"far from each other", func(f *five) { f.put(f.a, 155.4, 9.4); f.face() }},
 		{"far from him", func(f *five) { f.put(f.a, 149, 8.4); f.put(f.b, 150, 8.4); f.face() }},
+		{"outside", func(f *five) { f.put(f.a, 157.4, 5.4); f.put(f.b, 158.4, 5.4); f.face() }},
+		{"through the wall", func(f *five) { f.put(f.a, 156.4, 5.9); f.put(f.b, 156.4, 7.1); f.face() }},
 		{"the back", func(f *five) { f.b.Yaw += math.Pi }},
 		{"a helper", func(f *five) { f.b.Bot = true }},
 		{"the other one loads", func(f *five) { f.b.Loading = true }},
@@ -282,13 +289,13 @@ func TestCh5Cut(t *testing.T) {
 				if f.c.s.Act != was.Act || f.c.s.T > was.T+2.1 {
 					t.Fatalf("cut %d: went on alone, %+v → %+v", i, was, *f.c.s)
 				}
-				now := f.c.s.T
+				now := *f.c.s
 				back(p)
-				if f.run(1); f.c.s.T != now {
+				if f.run(1); *f.c.s != now {
 					t.Fatal("no moment to look round")
 				}
 				f.run(1)
-				if f.c.s.T <= now {
+				if f.c.s.Act == now.Act && f.c.s.T <= now.T {
 					t.Fatal("does not go on")
 				}
 			}
@@ -541,6 +548,19 @@ func TestCh5Words(t *testing.T) {
 			if !strings.Contains(string(b), `"`+k+`"`) && !strings.HasPrefix(k, "quest.") {
 				t.Errorf("%s is not in %s", k, lang)
 			}
+		}
+	}
+}
+
+// What the last chapter costs on the server: the queue, the room and two in it.
+func BenchmarkCh5(b *testing.B) {
+	f := newFive(b, 1, 0)
+	f.put(f.a, 166, 3)
+	f.put(f.b, 178, 3)
+	b.ReportAllocs()
+	for b.Loop() {
+		if err := f.g.Advance(); err != nil {
+			b.Fatal(err)
 		}
 	}
 }
