@@ -161,6 +161,7 @@ type carDef struct {
 		X, Z   [2]float32
 		Roofed bool
 	}
+	Walls                                            [][4]float32 // x1, z1, x2, z2
 	Doors, Windows, Steps, Ladders, Fittings, Mounts []place
 }
 type trainDef struct {
