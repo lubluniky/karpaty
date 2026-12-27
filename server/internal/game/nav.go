@@ -371,8 +371,10 @@ func (g *Game) go_(e *Entity, x, z, speed, dt float32, t *Entity) Way {
 			return Moving
 		}
 		ax, az, ok := g.ahead(f, e.X, e.Z)
-		if idx(e.X) == f.cx && idx(e.Z) == f.cz && !g.Map.near(e.X, e.Z) {
-			// The ways lead here, but may have been made for a goal next to this one: the rest is straight.
+		here := idx(e.X) == f.cx && idx(e.Z) == f.cz
+		if (here || ok && idx(ax) == f.cx && idx(az) == f.cz && g.Map.nav[g.Map.at(x, z)]&navTrain != 0) && !g.Map.near(e.X, e.Z) {
+			// The ways end in the middle of a cell, and may have been made for a goal next to this one:
+			// the last cell is walked to the goal itself, or one stands at the side of the train for good.
 		} else if ok {
 			tx, tz = ax, az
 		} else {
