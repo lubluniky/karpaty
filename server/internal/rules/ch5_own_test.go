@@ -18,7 +18,7 @@ import (
 
 	"karpaty/internal/game"
 	"karpaty/internal/host"
-	"karpaty/internal/personal"
+	"karpaty/internal/own"
 	"karpaty/internal/proto"
 	"karpaty/internal/wsc"
 )
@@ -82,7 +82,7 @@ var secrets = map[string]string{"name": madeUp + "-ІМʼЯ", "letter": madeUp +
 type evening struct {
 	t     *testing.T
 	r     *Rules
-	own   *personal.File
+	own   *own.File
 	said  *ears
 	wire  [2]*ears
 	b     [2]*wsc.Bot
@@ -113,7 +113,7 @@ func newEvening(t *testing.T, raw []byte) *evening {
 	log.SetOutput(e.said)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	files := os.DirFS("../../..")
-	e.r, e.own = New(), &personal.File{Path: filepath.Join(private, "personal.json"), Stub: files}
+	e.r, e.own = New(), &own.File{Path: filepath.Join(private, "personal.json"), Stub: files}
 	e.r.Personal = e.own
 	e.r.Log = func(what string, p *game.Player) { log.Print(what) }
 	g, err := game.New(files, e.r, 1, save)
@@ -213,11 +213,11 @@ func (e *evening) knows(i int, want ...string) {
 // picture is what the page gets for an address in a note.
 func (e *evening) picture(json string) {
 	e.t.Helper()
-	k := strings.Index(json, personal.Prefix)
+	k := strings.Index(json, own.Prefix)
 	if k < 0 {
 		e.t.Fatalf("no address")
 	}
-	res, err := http.Get(e.host + json[k:k+len(personal.Prefix)+32])
+	res, err := http.Get(e.host + json[k:k+len(own.Prefix)+32])
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func (e *evening) clean() {
 			e.t.Errorf("%s is in the log", n)
 		}
 	}
-	if e.said.hears(personal.Prefix) {
+	if e.said.hears(own.Prefix) {
 		e.t.Error("an address of a picture is in the log")
 	}
 	look := func(p string) {
@@ -368,7 +368,7 @@ func TestOwnRadioPace(t *testing.T) {
 	}
 	g, r := newGame(t, 1)
 	g.Enter("a", 0)
-	r.Personal = &personal.File{Path: p}
+	r.Personal = &own.File{Path: p}
 	var at []float64
 	r.Log = func(what string, _ *game.Player) {
 		if what == "own radio" {
@@ -429,8 +429,8 @@ func TestCh5Empty(t *testing.T) {
 		}
 		return string(b)
 	}
-	if l := (&personal.File{Stub: os.DirFS("../../..")}).Book(); len(l.Letter.Text)+len(l.Radio)+len(l.Photos) != 0 || l.Letter.Sign != "" || l.Names != (personal.Names{}) || l.Places["ch1"] != (personal.Place{}) {
-		t.Error("somebody has written into the file that is in git; the real one lives outside, see internal/personal")
+	if l := (&own.File{Stub: os.DirFS("../../..")}).Book(); len(l.Letter.Text)+len(l.Radio)+len(l.Photos) != 0 || l.Letter.Sign != "" || l.Names != (own.Names{}) || l.Places["ch1"] != (own.Place{}) {
+		t.Error("somebody has written into the file that is in git; the real one lives outside, see internal/own")
 	}
 	if v := read("voice.json"); strings.Contains(v, "personal") || strings.Contains(v, `"letter`) {
 		t.Error("the letter is on the list of the voices")

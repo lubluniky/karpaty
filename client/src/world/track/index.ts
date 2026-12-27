@@ -10,7 +10,7 @@ import { nearestS, railAt, RAIL_STEP, TILE, type RailPose, type WorldData } from
 import { ground } from '../ground.ts';
 import { shared } from '../../engine/shared.ts';
 import { FRAG, FRAG_MAP, FRAG_NORMAL, FRAG_WET, VERT, wetUniforms } from './glsl.ts';
-import { createDevices, SIGNAL, STAND, type Kind, type Lamp, type Thing } from './kit.ts';
+import { createDevices, SHUT, SIGNAL, STAND, type Kind, type Lamp, type Thing } from './kit.ts';
 import { bedY, link, rubble, span } from './shape.ts';
 import { away, SIDING, through, type Knot } from './siding.ts';
 import { uRainWet } from '../wet/knob.ts';
@@ -22,8 +22,8 @@ export interface Track extends System {
   readonly things: readonly Thing[];
   /** своё в прошлом кадре */
   readonly stats: { calls: number; tris: number };
-  /** Стрелка: 0 прямо, 1 в тупик. Остряки и рычаг переходят за секунду. */
-  setSwitch(name: string, way: 0 | 1): void;
+  /** Стрелка: 0 прямо, 1 в тупик, между ними остряки на полпути. Весь ход занимает секунду. Фонарь зелёный, только когда остряк прижат к прямому. */
+  setSwitch(name: string, way: number): void;
   /** Семафор: true — путь открыт, зелёный. */
   setSignal(name: string, open: boolean): void;
 }
@@ -78,7 +78,7 @@ export function createTrack(d: WorldData): Track {
     }
     branch(k, at, side, through(knots), knots.at(-1)![0], 'dwarf', { x: end.x, z: end.z, yaw: end.yaw - Math.PI });
   });
-  for (let s = 100; s < L; s += 100) if (!bridge[Math.floor(s / RAIL_STEP)]) set('picket', `pk${s / 100}`, s, -1.95, bedY(1.95) + 0.12, s / 100);
+  for (let s = 100; s < L; s += 100) if (!bridge[Math.floor(s / RAIL_STEP)] && !main.by[Math.round(s / RAIL_STEP)]) set('picket', `pk${s / 100}`, s, -1.95, bedY(1.95) + 0.12, s / 100);
   // Столбы лежат в файле мира, провода идут от столба к столбу.
   const wires: { a: Thing; b: Thing }[] = [], kind = d.types.indexOf('pole'), row: { t: Thing; s: number }[] = [];
   if (kind >= 0) for (let i = 0; i < d.count; i++) if (d.type[i] === kind) { const s = nearestS(d.rail, d.x[i]!, d.z[i]!); railAt(d.rail, s, pose); const t: Thing = { kind: 'pole', name: '', x: d.x[i]!, y: d.y[i]!, z: d.z[i]!, yaw: pose.yaw, scale: 1, state: 0, want: 0, no: i % 97, r: 0 }; things.push(t); row.push({ t, s }); }
@@ -116,11 +116,11 @@ export function createTrack(d: WorldData): Track {
     root, material, things, stats,
     setSwitch(name, way) { for (const t of things) if ((t.kind === 'stand' || t.kind === 'dwarf') && t.name === name) t.want = way; },
     setSignal(name, open) { for (const t of things) if (t.kind === 'semaphore' && t.name === name) t.want = open ? 1 : 0; },
-    async init(e) { ((e as { world?: Group }).world ?? e.scene).add(root); for (const q of lights) e.light?.(q.l); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy())); },
+    async init(e) { ((e as { world?: Group }).world ?? e.scene).add(root); for (const q of lights) e.light?.(q.l); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy()), e.renderer); },
     update(dt: number, e: Engine) {
       for (let i = 0; i < lights.length; i++) {
         const { t, l, lamp } = lights[i]!; if (t.state === t.want) continue; const v = dt / BLADE; t.state = t.state < t.want ? Math.min(t.want, t.state + v) : Math.max(t.want, t.state - v);
-        const go = t.kind === 'semaphore' ? t.state >= 0.5 : t.state < 0.5; l.color = go ? 0x1cff6a : 0xff1c0a; lamp.color[0] = go ? 0.03 : 1; lamp.color[1] = go ? 0.8 : 0.05; lamp.color[2] = go ? 0.3 : 0.015;
+        const go = t.kind === 'semaphore' ? t.state >= 0.5 : t.state < SHUT; l.color = go ? 0x1cff6a : 0xff1c0a; lamp.color[0] = go ? 0.03 : 1; lamp.color[1] = go ? 0.8 : 0.05; lamp.color[2] = go ? 0.3 : 0.015;
       }
       // Всё считаем в осях родителя: движок сдвигает мир, а песочница может его и повернуть.
       const c = e.camera, home = root.parent; if (!home) return;

@@ -1,4 +1,4 @@
-package personal
+package own
 
 import (
 	"bytes"
@@ -18,7 +18,7 @@ func TestLetter(t *testing.T) {
 	var said bytes.Buffer
 	log.SetOutput(&said)
 	defer log.SetOutput(os.Stderr)
-	stub := fstest.MapFS{"data/personal.json": {Data: []byte(`{"letter":{"text":["stub"],"sign":""}}`)}}
+	stub := fstest.MapFS{Example: {Data: []byte(`{"letter":{"text":["stub"],"sign":""}}`)}}
 	good := `{"letter":{"text":["` + madeUp + `","2"],"sign":"` + madeUp + `"}}`
 	for _, c := range []struct {
 		name, body string
@@ -28,15 +28,15 @@ func TestLetter(t *testing.T) {
 	}{
 		{"good", good, 0o600, madeUp, 0},
 		{"absent", "", 0, "stub", 0},
-		{"broken", `{"letter":{"text":["` + madeUp + `"],` + madeUp, 0o600, "stub", 1},
-		{"not an object", `["` + madeUp + `"]`, 0o600, "stub", 1},
-		{"null", `null`, 0o600, "stub", 1},
+		{"broken", `{"letter":{"text":["` + madeUp + `"],` + madeUp, 0o600, "", 1},
+		{"not an object", `["` + madeUp + `"]`, 0o600, "", 1},
+		{"null", `null`, 0o600, "", 1},
 		{"another shape", `{"letter":"` + madeUp + `"}`, 0o600, "", 1},
-		{"empty", "", 0o600, "stub", 1},
-		{"open to the group", good, 0o640, "stub", 1},
-		{"open to all", good, 0o604, "stub", 1},
-		{"closed to us", good, 0o200, "stub", 1},
-		{"too long", good + strings.Repeat(" ", most), 0o600, "stub", 1},
+		{"empty", "", 0o600, "", 1},
+		{"open to the group", good, 0o640, "", 1},
+		{"open to all", good, 0o604, "", 1},
+		{"closed to us", good, 0o200, "", 1},
+		{"too long", good + strings.Repeat(" ", most), 0o600, "", 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if c.name == "closed to us" && os.Getuid() == 0 {

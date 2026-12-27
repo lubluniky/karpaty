@@ -109,6 +109,16 @@ func (b *guest) live() {
 		b.step(0, x, z, 0.2, false)
 		return
 	}
+	// From one end of the house to the other it is the same: along the platform, not through that door.
+	if s := r.g.Map.Rail.Near(p.WX, p.WZ); c.s.Act < actHat && p.Frame == 0 && !in(s, c.side(p)) && !in(w.s, w.d) && (s < 150) != (w.s < 150) {
+		past := float32(149)
+		if s < 150 {
+			past = 151
+		}
+		x, z = r.beside(past, 5)
+		b.step(0, x, z, 0.2, false)
+		return
+	}
 	if !b.step(0, x, z, w.near, false) {
 		if g.Now > b.since+40 && c.s.Act != actCheck { // no way there: something else, then
 			b.way, b.since = b.way[1:], g.Now

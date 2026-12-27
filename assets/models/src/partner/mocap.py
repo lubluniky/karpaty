@@ -122,14 +122,6 @@ def frame(f, n): f = np.asarray(f, float); f = f / np.linalg.norm(f); n = np.asa
 def hand0(r, s): f = r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]; return frame(f, (-(1 if s == "l" else -1) * .82, -.35, .10))      # покой кисти: куда пальцы, куда ладонь
 TIPS = ("hand", "fingers", "grip", "thumb")
 def width(r, p): W = r.fk(p); return max(abs(W[f"{b}_{s}"][1][0]) for b in TIPS for s in "lr"), max(abs(W[f"forearm_{s}"][1][0]) for s in "lr")
-def calmer(fr, k=.18):
-    """Мах рук слабее: каждый кадр чуть к тому же плечу через полшага. k .18 — остаётся 64 % размаха."""
-    f = fr[:-1]; L = len(f); src = [p.copy() for p in f]
-    for i, p in enumerate(f):
-        o = src[(i + L // 2) % L]
-        for s in "lr":
-            for b in ("upperarm", "forearm"): p[f"{b}_{s}"] = slerp(src[i][f"{b}_{s}"], o[f"{b}_{s}"], k)
-    return f + [f[0].copy()]
 def tuck(r, fr, most=.225, elbow=.235, loop=True, front=0.):
     """Прижать руки: проход в вагоне узкий, кисть уходила в спинку лавки. Плечо, потом предплечье поворачиваем внутрь целиком, пока сустав не войдёт в предел (м от оси тела); запястье не трогаем. front — насколько теснее кисти, вынесенной вперёд: вполоборота она уходит вбок."""
     from scipy.ndimage import gaussian_filter1d
@@ -150,6 +142,24 @@ def ease_hands(r, fr, k=.8, bend=.25, turn=-.35):
         W = r.fk(p)
         for s, x in (("l", 1), ("r", -1)):
             a = W[f"hand_{s}"][1] - W[f"forearm_{s}"][1]; a = a / np.linalg.norm(a); qh, qf = W[f"hand_{s}"][0], W[f"forearm_{s}"][0]; M0 = hand0(r, s); q = mat2q(frame(a * (1 - bend) + qrot(qh, M0[:, 0]) * bend, (-x, 0, turn)) @ M0.T); q = slerp(qh, q, k); d = qmul(q, qinv(qh)); t = np.degrees(2 * np.arctan2(d[:3] @ a, d[3])); t = (t + 180) % 360 - 180; q2 = qmul(qaxis(a, t * .5), qf); p[f"forearm_{s}"] = qmul(qinv(W[f"upperarm_{s}"][0]), q2); p[f"hand_{s}"] = qmul(qinv(q2), q)
+    return fr
+def belt(r, fr, y, x=(.15, .085), z=.30, swing=.38, out=.10):
+    """Руки трусцы у пояса: кисть на высоте y, в x от оси (левая, правая) и в z перед телом, от маха остаётся доля swing. Раньше обе кисти сходились перед пахом, и вещь в правой казалась взятой двумя руками."""
+    f = fr[:-1]; W = [r.fk(p) for p in f]
+    for s, sg, x_ in (("l", 1, x[0]), ("r", -1, x[1])):
+        H = np.array([w[f"fingers_{s}"][1] for w in W]); m = H.mean(0); a = r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]
+        for p, w, h in zip(f, W, H):
+            to = np.array([sg * x_, y, z]) + (h - m) * [.25, .5, swing]; el = w[f"forearm_{s}"][1]; d = to - el; d /= np.linalg.norm(d); r.ik(p, f"upperarm_{s}", f"forearm_{s}", f"hand_{s}", to - d * np.linalg.norm(a) * .97, (sg * out, -.55, -1))
+    ease_hands(r, f, .95, .1, -.12); return f + [f[0].copy()]
+def hang(r, fr, tilt=28., out=.10, k=.88, fwd=0., side=0.):
+    """Вещь в опущенной правой руке: топорище вперёд-вниз вдоль бедра и чуть наружу, а не перед животом. fwd, side — вынести руку вперёд и вбок, градусы, если кисть за бедром или в нём."""
+    t_ = np.radians(tilt); to = np.array([-out, -np.sin(t_), np.cos(t_)]); to /= np.linalg.norm(to)
+    for p in fr:
+        if fwd or side: r.set_world(p, "upperarm_r", qmul(qmul(qaxis((0, 0, 1), -side), qaxis((1, 0, 0), -fwd)), r.fk(p)["upperarm_r"][0]))
+        W = r.fk(p); qh, qf = W["hand_r"][0], W["forearm_r"][0]; y = qrot(qmul(W["socket_hand_r"][0], r.rot["socket_hand_r"]), np.array([0., 1, 0])); ax = np.cross(y, to); s = np.linalg.norm(ax)
+        if s < 1e-4: continue
+        d = qaxis(ax / s, k * np.degrees(np.arctan2(s, y @ to))); a = W["hand_r"][1] - W["forearm_r"][1]; a = a / np.linalg.norm(a); t = (np.degrees(2 * np.arctan2(d[:3] @ a, d[3])) + 180) % 360 - 180
+        q2 = qmul(qaxis(a, t * .5), qf); p["forearm_r"] = qmul(qinv(W["upperarm_r"][0]), q2); p["hand_r"] = qmul(qinv(q2), qmul(d, qh))
     return fr
 def reach(r, p, s, at, dirn, normal, pole=None):
     """Ладонь в точку мира at (середина ладони, не запястье): dirn — куда пальцы, normal — куда ладонь."""
