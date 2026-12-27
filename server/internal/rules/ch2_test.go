@@ -181,6 +181,10 @@ type walker struct {
 	trusts  bool // goes after the friend it sees
 	bad     string
 	brought bool
+	near    bool // goes back out to the friend when somebody comes at them
+	stood   float32
+	asked   float64
+	mx, mz  float32
 }
 
 // slide is what a client does with a step into a wall: in a fight the bot steps straight on.
@@ -213,18 +217,20 @@ func (w *walker) goTo(frame uint8, x, z, near float32, run bool) bool {
 	}
 	tx, tz := x, z
 	if frame != 0 { // to the step of that car
-		bd := float32(1e9)
+		// The same step that bot.step takes, or the two lead it to and fro between two of them.
+		bd, d := float32(1e9), float32(1e9)
+		wx, _, wz := w.g.WorldOf(frame, x, 1, z)
 		for i := range w.r.entries {
 			n := &w.r.entries[i]
-			if n.win != nil || n.frame != frame && !(frame == 2 && n.frame == 1) {
+			if n.win != nil || n.frame != frame {
 				continue
 			}
 			ex, _, ez := w.g.WorldOf(n.frame, n.x, n.y, n.z)
-			if l := hyp(ex-p.WX, ez-p.WZ); l < bd {
-				bd, tx, tz = l, ex, ez
+			if l := hyp(ex-p.WX, ez-p.WZ); l+hyp(ex-wx, ez-wz) < bd {
+				bd, d, tx, tz = l+hyp(ex-wx, ez-wz), l, ex, ez
 			}
 		}
-		if bd < 1.2 {
+		if d < 1.2 {
 			return w.step(frame, x, z, near, run)
 		}
 	}
@@ -330,6 +336,26 @@ func (w *walker) think() {
 			g.Walk(p, 0, x, p.Y, z, p.Yaw)
 		}
 		return
+	}
+	if m := r.mate(p); w.near && m != nil && !m.Bot && m.Online && m.Frame == 0 && r.s.Phase == proto.PhaseStop {
+		close := false // somebody comes at the friend
+		for _, e := range r.mons {
+			d := mon(e).Mode
+			close = close || d == modeCome && e.Frame == 0 && between(m.Entity, e) < 9
+		}
+		if !close {
+			w.stood = 0
+		} else if w.stood < 30 {
+			if w.stood += 1.0 / game.Rate; between(p.Entity, m.Entity) > 2.5 {
+				if w.g.Now > w.asked { // a new way for every step of theirs would be a map a tick
+					w.asked, w.mx, w.mz = w.g.Now+1, m.X, m.Z
+				}
+				w.goTo(0, w.mx, w.mz, 1.5, true)
+				return
+			} else if p.Hero == 0 && r.questDone("winch") {
+				return // stands by until it is over
+			}
+		}
 	}
 	first := p.Hero == 0 || r.mate(p) == nil
 	eng := &r.s.Engine
