@@ -139,7 +139,9 @@ def build_shadow(model_id, target_tris=6800, models_dir="assets/models", out_dir
         "tris": {"shadow": int(len(Fs))},
         "bytes": {".glb": os.path.getsize(dst_glb)},
     }
-    json.dump(info, open(dst_json, "w"), ensure_ascii=False, indent=1)
+    with open(dst_json, "w") as f:
+        json.dump(info, f, ensure_ascii=False, indent=1)
+        f.write("\n")
     print(f"[{dst_id}] tris {orig_tris} -> {len(Fs)} (verts {len(Ps)}, err={best_err:.4f}), "
           f"glb={info['bytes']['.glb']/1024:.1f} KB", flush=True)
 
@@ -246,15 +248,18 @@ const walk = (o) => {
     mesh: null,
   };
   nodes.push(rec);
+  const qIdx = !o.isMesh ? o.children.findIndex(isQuantChild) : -1;
   if (o.isMesh && o.geometry?.attributes?.position) {
     rec.mesh = extractMesh(o, false);
-  } else if (o.children.length === 1 && isQuantChild(o.children[0])) {
-    // Схлопываем синтетический дочерний узел квантования gltfpack обратно в именованный родитель,
-    // чтобы не плодить двойную вложенность (иначе o.parent.name в dials.ts / furnace.ts ломается).
-    rec.mesh = extractMesh(o.children[0], true);
-    return idx;
+  } else if (qIdx >= 0) {
+    // Схлопываем синтетический дочерний узел квантования gltfpack обратно в именованный родитель
+    // (даже если у родителя есть другие дети, например mv.handle_* внутри mv.door_*):
+    // иначе его сырые целочисленные координаты 0..65535 раздувают глобальную сетку квантования gltfpack!
+    rec.mesh = extractMesh(o.children[qIdx], true);
   }
-  for (const ch of o.children) rec.children.push(walk(ch));
+  for (let i = 0; i < o.children.length; i++) {
+    if (i !== qIdx) rec.children.push(walk(o.children[i]));
+  }
   return idx;
 };
 
@@ -483,20 +488,26 @@ def _protect_centers(model_id, info):
             [-0.86, 2.05, -1.20], [0.32, 2.44, -1.34],
         ]
     elif model_id == "wagon":
-        # Печка, столики, часы/рамки на торцах, проёмы обеих дверей
+        # Печка, столики, часы/рамки на торцах, проёмы обеих дверей, плафоны ламп и бра (чтобы круглый обод плафона не гранил силуэт)
         pts += [
             [0.80, 1.45, 3.80], [0.80, 2.05, 3.80], [0.53, 1.41, 3.60],
             [-0.90, 1.85, 2.10], [0.90, 1.85, 2.10], [-0.90, 1.85, 0.70], [0.90, 1.85, -0.70],
             [0.0, 1.95, 4.28], [0.0, 2.65, 4.28], [0.55, 2.25, 4.28], [-0.55, 2.25, 4.28],
             [0.0, 1.95, -4.28], [0.0, 2.65, -4.28], [0.55, 2.25, -4.28], [-0.55, 2.25, -4.28],
         ]
+        for l in info.get("lights", []):
+            if "pos" in l:
+                pts.append(l["pos"])
     elif model_id == "wagon-shop":
-        # Верстак с тисками, стеллаж, двери
+        # Верстак с тисками, стеллаж, двери, подвесные плафоны ламп
         pts += [
             [0.75, 1.85, 1.20], [0.75, 1.85, 2.20],
             [-0.80, 1.90, -0.50], [-0.80, 1.90, -1.50],
             [0.0, 1.95, 4.28], [0.0, 1.95, -4.28],
         ]
+        for l in info.get("lights", []):
+            if "pos" in l:
+                pts.append(l["pos"])
     return np.array(pts, np.float32) if pts else np.zeros((0, 3), np.float32)
 
 
@@ -714,7 +725,9 @@ def cull_model(model_id, models_dir="assets/models", out_dir=None, planar_err=0.
                 info["tris"][k] = counts[k]
     if "bytes" in info:
         info["bytes"][".glb"] = os.path.getsize(dst_glb)
-    json.dump(info, open(dst_json, "w"), ensure_ascii=False, indent=1)
+    with open(dst_json, "w") as f:
+        json.dump(info, f, ensure_ascii=False, indent=1)
+        f.write("\n")
     print(f"[{model_id}] TOTAL tris {orig_tot} -> {new_tot} (-{(1 - new_tot/orig_tot)*100:.1f}%), "
           f"glb {os.path.getsize(src_glb)//1024} -> {os.path.getsize(dst_glb)//1024} KB", flush=True)
 

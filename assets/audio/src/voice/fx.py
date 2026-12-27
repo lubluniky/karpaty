@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from build import limit, loud
 import soundfile as sf
 from dsp import *
-from radio import radio
+from radio import agc, radio
 A, B = sys.argv[1], sys.argv[2]
 # строки ещё не слитой главы можно положить рядом с записями: ПАПКА/voice.json
 V = f'{A}/voice.json' if os.path.exists(f'{A}/voice.json') else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../../data/voice.json')
@@ -15,12 +15,14 @@ WHO = {q['id']: q['who'] for q in json.load(open(V))['lines']}
 
 def speaker(x, r):
     """Станционный рупор: старая плёнка, узкий рот, и лес возвращает голос дважды."""
+    x = x / (np.abs(x).max() + 1e-9)
+    x = x * (.3 / (agc(x, .01, .22) + .05)) ** .7  # усилитель в будке ровняет слова: конец фразы не тонет в эхе
     x = np.concatenate([np.zeros(S(.15)), x, np.zeros(S(.2))])
     x = warp(x, r, .0035, .0005, loop=False)
     x = tape(hp(lp(x, 3600, 3), 380, 3), 2.6, 4200)
     x = resonate(x, [620, 1150, 2050], [.006, .005, .004], [.6, 1, .8]) * .5 + unit(x) * .6
     x = unit(x) + .03 * noise(len(x), r, [(300, -20), (900, 0), (3000, 0), (6000, -30)])
-    return room(unit(x), 'pass', .55, tail=1.6)
+    return room(unit(x), 'pass', .42, tail=1.6)
 
 
 ROOM = tuple('scene.ch5.' + q for q in ('offer', 'tea', 'check'))
