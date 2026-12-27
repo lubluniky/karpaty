@@ -31,6 +31,8 @@ export const litU = {
   uRoomGround: { value: many(ROOMS, () => new Color(0)) },
   /** цвет × яркость запечённых ламп, улицы, огня */
   uBakeLight: { value: many(3, () => new Color(1, 1, 1)) },
+  /** x — число активных помещений 0..ROOMS */
+  uRoomInfo: { value: one(new Vector4(0, 0, 0, 0)) },
   /** x — растяжение под свой угол обзора, y — доля глубины */
   uHands: { value: one(new Vector2(1, 0.02)) },
 };
@@ -74,6 +76,7 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
 
   // Сколько метров до выхода из помещения, в котором камера; 0 — мы на улице.
   float karpatyExit( vec3 dir ) {
+    if ( uBeamGlow.y < 0.5 ) return 0.0;
     vec3 q = ( uFogRoom * vec4( cameraPosition, 1.0 ) ).xyz;
     if ( max( abs( q.x ), max( abs( q.y ), abs( q.z ) ) ) >= 1.0 ) return 0.0;
     vec3 v = mat3( uFogRoom ) * dir;
@@ -83,9 +86,9 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
   }
 
   // Свечение лучей в тумане между глазом и точкой в d метрах по dir: отрезок взгляда внутри конуса, на нём обратный квадрат.
-  vec3 karpatyBeams( vec3 dir, float d ) {
+  vec3 karpatyBeamsAt( vec3 dir, float d, float home ) {
+    if ( uBeamGlow.x <= 0.0 ) return vec3( 0.0 );
     vec3 sum = vec3( 0.0 );
-    float home = karpatyExit( dir );
     for ( int i = 0; i < ${BEAMS}; i ++ ) {
       float far = uBeamPos[ i ].w;
       if ( far <= 0.0 ) continue;
@@ -113,27 +116,44 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
     }
     return sum * uBeamGlow.x;
   }
+  vec3 karpatyBeams( vec3 dir, float d ) {
+    if ( uBeamGlow.x <= 0.0 ) return vec3( 0.0 );
+    return karpatyBeamsAt( dir, d, karpatyExit( dir ) );
+  }
 
-  // rgb — свет дымки, a — сколько она закрывает
-  vec4 karpatyFog( vec3 p ) {
+  // Только плотность дымки (0..1), без расчёта цвета и лучей.
+  float karpatyFogAlpha( vec3 p ) {
     vec3 v = p - cameraPosition;
     float d = length( v );
     vec3 dir = v / max( d, 1e-4 );
     float b = clamp( v.y * uFogShape.y, -30.0, 30.0 );
     float a = clamp( ( cameraPosition.y - uFogShape.x ) * uFogShape.y, -1.0, 30.0 );
     float low = min( exp( - a ) * ( abs( b ) > 1e-3 ? ( 1.0 - exp( - b ) ) / b : 1.0 ), 2.5 );
-    float amount = 1.0 - exp( - max( 0.0, d - karpatyExit( dir ) ) * ( uFogShape.w + uFogShape.z * low ) );
-    return vec4( karpatyHaze( dir ) * amount + karpatyBeams( dir, d ), amount );
+    return 1.0 - exp( - max( 0.0, d - karpatyExit( dir ) ) * ( uFogShape.w + uFogShape.z * low ) );
+  }
+
+  // rgb — свет дымки, a — сколько она закрывает
+  vec4 karpatyFog( vec3 p ) {
+    vec3 v = p - cameraPosition;
+    float d = length( v );
+    vec3 dir = v / max( d, 1e-4 );
+    float home = karpatyExit( dir );
+    float b = clamp( v.y * uFogShape.y, -30.0, 30.0 );
+    float a = clamp( ( cameraPosition.y - uFogShape.x ) * uFogShape.y, -1.0, 30.0 );
+    float low = min( exp( - a ) * ( abs( b ) > 1e-3 ? ( 1.0 - exp( - b ) ) / b : 1.0 ), 2.5 );
+    float amount = 1.0 - exp( - max( 0.0, d - home ) * ( uFogShape.w + uFogShape.z * low ) );
+    return vec4( karpatyHaze( dir ) * amount + karpatyBeamsAt( dir, d, home ), amount );
   }
 #endif
 `;
 /** FOG_ADD в defines — для искр и прочего сложения: дымка гасит, а не красит. */
 ShaderChunk.fog_fragment = /* glsl */`
 #ifdef USE_FOG
-  vec4 fogHere = karpatyFog( vFogWorld );
-  gl_FragColor.rgb *= 1.0 - fogHere.a;
-  #ifndef FOG_ADD
-    gl_FragColor.rgb += fogHere.rgb;
+  #ifdef FOG_ADD
+    gl_FragColor.rgb *= 1.0 - karpatyFogAlpha( vFogWorld );
+  #else
+    vec4 fogHere = karpatyFog( vFogWorld );
+    gl_FragColor.rgb = gl_FragColor.rgb * ( 1.0 - fogHere.a ) + fogHere.rgb;
   #endif
 #endif
 `;
@@ -151,10 +171,13 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
   uniform mat4 uRoom[ ${ROOMS} ];
   uniform vec3 uRoomSky[ ${ROOMS} ];
   uniform vec3 uRoomGround[ ${ROOMS} ];
+  uniform vec4 uRoomInfo;
   // rgb — рассеянный свет помещения, a — насколько мы внутри
   vec4 karpatyRoom( vec3 p, float up ) {
     vec4 sum = vec4( 0.0 );
+    int n = int( uRoomInfo.x + 0.5 );
     for ( int i = 0; i < ${ROOMS}; i ++ ) {
+      if ( i >= n ) break;
       vec3 q = abs( ( uRoom[ i ] * vec4( p, 1.0 ) ).xyz );
       float k = 1.0 - smoothstep( 0.98, 1.03, max( q.x, max( q.y, q.z ) ) );
       sum = max( sum, vec4( mix( uRoomGround[ i ], uRoomSky[ i ], up * 0.5 + 0.5 ), 1.0 ) * k );
@@ -164,7 +187,7 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
 #endif
 float getDistanceAttenuation`);
 patch('lights_fragment_begin', 'IncidentLight directLight;', /* glsl */`
-#ifdef USE_FOG
+#if defined( USE_FOG ) && !defined( USE_LIGHTMAP )
   vec4 zRoom = karpatyRoom( vFogWorld, dot( geometryNormal, viewMatrix[ 1 ].xyz ) );
 #else
   vec4 zRoom = vec4( 0.0 );
