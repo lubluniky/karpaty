@@ -44,7 +44,7 @@
     { "id": "plate1", "type": "look", "point": "plate1", "at": [0, 0.85, 0] },
     { "id": "plate2", "type": "look", "point": "plate2", "at": [0, 0.85, 0] },
     { "id": "place2", "type": "look", "point": "place2", "at": [0, 1.2, 0] } ],
-  "loot": [ { "item": "gear", "n": 2, "frame": 0, "at": [15, 0.9, 188.2] } ],
+  "loot": [ { "item": "gear", "n": 2, "frame": 0, "at": [15, 0.9, 189.1] } ],
   "crank": { "alone": 22, "both": 14 },
   "next": 3
 }

@@ -11,7 +11,7 @@ import { createGoal, type Points, type Spot } from './goal.ts';
 
 const FAR = 28;
 /** Эти задания на виду всё время: человек ещё учится. */
-const EARLY = /^ch1\.(wake|radio|axe|wood|windows|steam|depart)\b/;
+const EARLY = /^ch1\.(wake|radio|axe|wood|windows|steam|depart|tree)\b/;
 /** Пока говорит рация или её ждут, рычаги рядом молчат. */
 const BUSY: ReadonlySet<string> = new Set(['act.throttle', 'act.throttle.off', 'act.brake', 'act.brake.off', 'act.stoke', 'msg.need_wood']);
 export interface Hud {
@@ -22,6 +22,7 @@ export interface Hud {
   marker(id: string, x: number, y: number, visible: boolean): void;
   goal(out: Spot, points?: Points): boolean;
   say(who: string, key: string, seconds?: number): void;
+  /** Готовая строка внизу, без имени. */ line(text: string, seconds: number): void;
   toast(key: string, n?: number): void;
   hurt(power: number): void;
   show(v: boolean): void;
@@ -52,20 +53,20 @@ export function createHud(parent: Element, net: Net): Hud {
   const aids = createAids(root, net), fall = createFall(root, net); const fUse = new Flag(use, 'on'), fUseD = new Flag(use, 'danger');
 
   let peeked = false, hintKey = '', hintWhat: string | undefined, useIcon = 'pick', hurtK = 0, tRadio = 0, tNote = 0, tQuest = 0, qSeen = '', runK = 0, mx = NaN, my = NaN, gx = NaN, gy = NaN, mateVis = false, sayKey = '';
-  const aim = createGoal(net); let age = 0, many = false, late = '', lateN = 0, hintOf = '', hinted = false;
+  const aim = createGoal(net); let age = 0, back = false, many = false, late = '', lateN = 0, hintOf = '', hinted = false;
   /** Вещь или человек не в кадре: стрелка по овалу вокруг середины (у краёв её закрывают кнопки и слова) и поворачивает плавно, даже если он прошёл за спиной. */
   const turns = { mate: NaN, goal: NaN }, spot = { x: 0, y: 0 };
   const round = (id: 'mate' | 'goal', x: number, y: number): boolean => {
-    const kx = x / innerWidth * 2 - 1, ky = y / innerHeight * 2 - 1; spot.x = x; spot.y = y; if (Math.abs(kx) < 0.92 && Math.abs(ky) < 0.84) { turns[id] = NaN; return false; }
+    const kx = x / W * 2 - 1, ky = y / H * 2 - 1; spot.x = x; spot.y = y; if (Math.abs(kx) < 0.92 && Math.abs(ky) < 0.84) { turns[id] = NaN; return false; }
     const a = Math.atan2(ky, kx), was = turns[id], d = Math.atan2(Math.sin(a - was), Math.cos(a - was)), k = Number.isNaN(was) ? a : was + d * 0.22; turns[id] = k;
-    spot.x = innerWidth * (0.5 + 0.24 * Math.cos(k)); spot.y = innerHeight * (0.5 + 0.3 * Math.sin(k)); (id === 'goal' ? vTurn : mTurn).set(Math.atan2(Math.sin(k) * 0.3 * innerHeight, Math.cos(k) * 0.24 * innerWidth) * 57.2958); return true;
+    spot.x = W * (0.5 + 0.24 * Math.cos(k)); spot.y = H * (0.5 + 0.3 * Math.sin(k)); (id === 'goal' ? vTurn : mTurn).set(Math.atan2(Math.sin(k) * 0.3 * H, Math.cos(k) * 0.24 * W) * 57.2958); return true;
   };
   let after = 0, said = false; // после пробуждения задание ждёт
   /** Первые минуты и каждые полминуты без успеха задание и метка на виду, в остальное время экран пустой. */
   const open = () => aim.blamed || EARLY.test(aim.step) || tQuest > 0 || age % 30 > 24, calling = () => aim.step.startsWith('ch1.radio') || tRadio > 0;
   // Метка и её подпись целиком в кадре, с отступом под вырез. Меряем только при смене размера экрана и слов.
-  const safe = el('div', 'safe', root), box = { l: 0, r: 0, t: 0, b: 0 }; let labelW = 0;
-  const measure = () => { const r = safe.getBoundingClientRect(); box.l = r.left; box.r = r.right; box.t = r.top; box.b = r.bottom; mx = gx = NaN; }, ro = new ResizeObserver(measure); ro.observe(safe);
+  const safe = el('div', 'safe', root), box = { l: 0, r: 0, t: 0, b: 0 }; let labelW = 0, W = innerWidth, H = innerHeight; // размер окна читаем только здесь: каждое чтение заставляет браузер считать разметку
+  const measure = () => { const r = safe.getBoundingClientRect(); box.l = r.left; box.r = r.right; box.t = r.top; box.b = r.bottom; W = innerWidth; H = innerHeight; mx = gx = NaN; }, ro = new ResizeObserver(measure); ro.observe(safe);
   const label = (s: string) => { if (mT.set(s)) { labelW = mS.offsetWidth / 2; mx = NaN; } }, fit = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
   const at = { mate, goal } as Record<string, HTMLElement>;
   const off = onLang(() => { hintKey = ''; if (sayKey) rT.set(t(sayKey)); qSeen = ''; fall.words(); });
@@ -90,6 +91,7 @@ export function createHud(parent: Element, net: Net): Hud {
       const e = at[id]; if (e) e.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`;
     },
     say(who, k, seconds) { sayKey = k; const s = t(k); const f = who === 'lad' ? 0 : who === 'lass' ? 1 : -1; rWho.set(f < 0 ? t(`ui.radio.${who}`) : net.state.mates.find((m) => m.fig === f)?.name ?? ''); rT.set(s); tRadio = seconds ?? Math.max(3, 1.6 + s.length * 0.062); fR.set(false); void radio.offsetWidth; fR.set(true); },
+    line(w, seconds) { sayKey = ''; rWho.set(''); rT.set(w); tRadio = seconds; fR.set(false); void radio.offsetWidth; fR.set(true); },
     goal(out, points) { return after <= 0 && !fall.on && aim.find(out, points) && open() && !(hinted && aim.far < 1.6) && !(aim.step === 'ch1.radio.1' && aids.waits); },
     toast(k, n) { if (aids.turn(k) || k === 'msg.down' || (fall.on && !k.startsWith('item.'))) return; if (calling() && k === 'msg.need_wood') return; if (fQ.on && fQH.on && k === hintOf) return; if (tRadio > 0 && k.startsWith('quest.')) { late = k; lateN = n ?? 0; return; } aim.blame(k); const w = t(k, { n: n ?? 0 }); nT.set(w); fLong.set(w.length > 24); tNote = Math.max(2.6, 1.4 + w.length * 0.06); fN.set(true); },
     woke() { after = 3; said = false; fN.set(false); tNote = 0; late = ''; },
@@ -108,8 +110,8 @@ export function createHud(parent: Element, net: Net): Hud {
         const d = Math.hypot(e.wx - mine.wx, e.wz - mine.wz), down = (e.state & DOWN) !== 0; need = down || d > FAR; if (need) { fDown.set(down); label(down ? t('ui.mate.down', { name: m.name, n: Math.round(d) }) : t('ui.mate.far', { name: m.name, n: Math.round(d / 5) * 5 })); } break; }
       fMate.set(need && mateVis);
       // цель: показали, когда сменилась, и убрали
-      let any = false; for (let i = 0; i < s.quests.length; i++) { const q = s.quests[i]!; if (q.done) continue; any = true; const id = `${q.id}.${q.step}.${q.n}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(st)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); qT.set(v === k ? t(`quest.${q.id}`) : v); qN.set(q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; many = q.need > 2; hintOf = `quest.${q.id}.hint`; const w = t(hintOf); qH.set(w === hintOf ? '' : w); if (w === hintOf) hintOf = ''; } break; }
-      age += dt; if (tQuest > 0) tQuest -= dt; fQH.set(hintOf !== '' && age > 14 && age < 44); const full = any && (EARLY.test(qSeen) || tQuest > 0 || age % 30 > 24); fQ.set(after <= 0 && (full || (any && many))); fQC.set(!full);
+      let any = false; for (let i = 0; i < s.quests.length; i++) { const q = s.quests[i]!; if (q.done) continue; any = true; const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(st)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.back') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; many = !out && q.need > 2; hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); qH.set(w === hintOf ? '' : w); if (w === hintOf) hintOf = ''; } break; }
+      age += dt; if (tQuest > 0) tQuest -= dt; fQH.set(back || (hintOf !== '' && age > 14 && age < 44)); const full = any && (EARLY.test(qSeen) || tQuest > 0 || age % 30 > 24); fQ.set(after <= 0 && (full || (any && many))); fQC.set(!full);
     },
     dispose() { off(); ro.disconnect(); aids.dispose(); root.remove(); },
   };

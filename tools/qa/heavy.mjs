@@ -1,5 +1,5 @@
 // Самая тяжёлая точка главы 1: поезд отходит под дождём, вокруг десять безбилетников, окна забиты, в вагоне двое.
-//   tools/qa/gpu.sh heavy --run 'node tools/qa/heavy.mjs'     --n 10 безбилетников;  --size 1194x834@1.6,912x420@1.75;  --secs 12 живого замера;  --shots;  --live
+//   tools/qa/gpu.sh heavy --run 'node tools/qa/heavy.mjs'     --n 10 безбилетников;  --boards 9 забитых окон (обычный случай главы: --n 4 --boards 2);  --size 1194x834@1.6,912x420@1.75;  --secs 12 живого замера;  --shots;  --live
 // 1) время стоит: обходим места, крутим голову по 45°, ищем максимум вызовов и треугольников, раскладываем его по хозяевам и проходам;
 // 2) время живое: в самой тяжёлой точке меряем JS кадра и промежутки между кадрами, одна страница и две рядом, плотность при этом выбирает движок.
 // JS здесь — процессор сервера, а не Мака: сравнивать до и после можно, с потолком 3 мс — примерно.
@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { goto, launch, openFrozen, serve, stats } from './page.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
-const N = Number(flag('n', '10')), secs = Number(flag('secs', '12')), out = flag('out', 'out'), sizes = flag('size', '1194x834@1.6,912x420@1.75').split(',').map((s) => s.split('@'));
+const N = Number(flag('n', '10')), B = Number(flag('boards', '9')), secs = Number(flag('secs', '12')), out = flag('out', 'out'), sizes = flag('size', '1194x834@1.6,912x420@1.75').split(',').map((s) => s.split('@'));
 const page = `index.html?auto=1&fake=1&spot=wagon&speed=5&rain=1&n=${N}`, S = 140;
 const PLACES = {
   салон: { frame: 2, x: 0, z: -2.6, held: 4 }, 'салон, перед': { frame: 2, x: 0, z: 3, held: 2 }, тамбур: { frame: 2, x: 0, z: 4.7, held: 2 }, мастерская: { frame: 3, x: 0, z: 1.5, held: 2 }, кабина: { frame: 1, x: 0.3, z: -2.2, held: 2 }, 'у поезда': { frame: 0, near: S - 14, off: 6, held: 2 }, 'за поездом': { frame: 0, near: S - 32, off: 0.5, held: 2 },
@@ -15,13 +15,13 @@ const PLACES = {
 const srv = await serve(); mkdirSync(out, { recursive: true }); const report = {}, bad = [];
 
 /** Щиты на все окна и десять безбилетников по местам: четверо висят на окнах, двое в вагоне, четверо стоят рядом. Каждый кадр, поверх сервера понарошку. */
-const stage = (p) => p.evaluate(([S, N]) => {
+const stage = (p) => p.evaluate(([S, N, B]) => {
   const z = globalThis.karpaty, s = z.net.state, seed = [...s.entities.values()].find((e) => e.kind === 2); if (!seed) return 0;
   for (let n = [...s.entities.values()].filter((e) => e.kind === 2).length; n < N; n++) { const e = { ...seed, id: 900000 + n }; s.entities.set(e.id, e); z.game.beings.add(e); } const put = () => {
-    const t = s.train; t.s = S; let i = 0; for (const e of s.entities.values()) { if (e.typeName === 'window') e.state |= 8; if (e.typeName === 'door') e.state &= ~2; if (e.kind !== 2) continue; const k = i++; e.state = 1; e.speed = k < 4 ? 1.4 : 0;
+    const t = s.train; t.s = S; let i = 0, w = 0; for (const e of s.entities.values()) { if (e.typeName === 'window') { if (w++ < B) e.state |= 8; else e.state &= ~8; } if (e.typeName === 'door') e.state &= ~2; if (e.kind !== 2) continue; const k = i++; e.state = 1; e.speed = k < 4 ? 1.4 : 0;
       if (k < 4) { const r = { x: 0, y: 0, z: 0, yaw: 0 }; z.world.railAt(S - 8 - k * 5, r); const q = 3.4 * (k % 2 ? 1 : -1); e.frame = 0; e.x = r.x + Math.cos(r.yaw) * q; e.z = r.z - Math.sin(r.yaw) * q; e.y = 0; } else if (k < 8) { e.frame = 2; e.x = k % 2 ? 1.65 : -1.65; e.z = k < 6 ? -2 : 2; e.y = 0.7; } else { e.frame = 2; e.x = 0; e.y = 1.05; e.z = k === 8 ? 0.4 : 1.8; } }
       return i; }; const g = z.game, old = g.update.bind(g); g.update = (...a) => { put(); return old(...a); }; return put();
-}, [S, N]);
+}, [S, N, B]);
 /** Кто рисует: каждый вызов приписан вещи, существу или вагону. */
 const who = (p) => p.evaluate(() => {
   const z = globalThis.karpaty, r = z.engine.renderer, by = new Map(), own = new Map(), old = r.renderBufferDirect;

@@ -6,10 +6,11 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { setPriority, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { dds, encode, encoder } from './pack.mjs';
 
+setPriority(10); // сжатие ждать может, проверкам и запечкам рядом ядра нужнее
 const root = join(import.meta.dirname, '../..'), ROLES = ['color', 'normal', 'orm', 'emissive'], a = process.argv.slice(2), opt = (n) => { const i = a.indexOf(n); return i < 0 ? null : a.splice(i, 2)[1]; };
 const want = Object.fromEntries(ROLES.map((r) => [r, opt(`--${r}`)])), from = Object.fromEntries(ROLES.map((r) => [r, opt(`--from-${r}`)])), out = opt('--out'), file = a[0]; if (!file) throw new Error('какой glb?');
 const glb = readFileSync(file), jn = glb.readUInt32LE(12), J = JSON.parse(glb.subarray(20, 20 + jn).toString()), bin = glb.subarray(28 + jn, 28 + jn + glb.readUInt32LE(20 + jn));
@@ -38,7 +39,7 @@ await Promise.all((J.images ?? []).map(async (im, i) => {
   const [, block, side, q] = /^(\d+x\d+)(?:@(\d+))?(?:,(\d+))?$/.exec(ask) ?? []; if (!block) throw new Error(`не понял ${ask}`);
   let p = unpack(old); const big = Math.max(p.w, p.h), top = Number(side ?? big), srgb = r === 'color' || r === 'emissive'; if (from[r]) p = { ...png(resolve(from[r]), Math.round(p.w * top / big), Math.round(p.h * top / big)), alpha: p.alpha };
   let f = { f: toF(p.px, srgb), w: p.w, h: p.h }; while (Math.max(f.w, f.h) > top) f = half(f.f, f.w, f.h); const { w, h } = f, levels = [toB(f.f, srgb)]; while (Math.max(f.w, f.h) > 1) { f = half(f.f, f.w, f.h); levels.push(toB(f.f, srgb)); }
-  const d = join(dir, `${i}.dds`), k = join(dir, `${i}.ktx2`); writeFileSync(d, dds(levels, w, h)); await encode(await encoder(), [d], { codec: 'xuastc', block, effort: 3, ...(q ? { q: Number(q) } : {}) }, srgb, p.alpha, k);
+  const d = join(dir, `${i}.dds`), k = join(dir, `${i}.ktx2`); writeFileSync(d, dds(levels, w, h)); await encode(await encoder(), [d], { codec: 'xuastc', block, effort: 1, ...(q ? { q: Number(q) } : {}) }, srgb, p.alpha, k);
   const b = readFileSync(k); fresh.set(im.bufferView, b); sum[1] += vram(b); console.log(`${im.name ?? i} (${r}): ${say(old)} → ${say(b)}`);
 }));
 rmSync(dir, { recursive: true });
