@@ -145,7 +145,10 @@ export function plantMaterial(lod: Vector4, low = false): MeshLambertMaterial {
           zc = mix(vec3(g), zc, low ? .46 : .72) * uNeedle.rgb * (.82 + .36 * vPA.z); if (low) zc *= 1.35 * mix(vec3(1.), vec3(1.3, .92, .66), smoothstep(.6, 1., fract(vPA.z * 7.3)));
         }
         else if (zu.z > 1.5) zc *= uCap.rgb * 1.15;
-        else if (cutWood) { float r = length(vPUv.xy), a = atan(vPUv.y, vPUv.x), w = r + .03 * sin(a * 3. + vPA.z * 9.) + .012 * sin(a * 11.); zc = mix(vec3(.24, .155, .083), vec3(.34, .24, .14), .5 + .32 * sin(w * 74. + 2.5 * sin(w * 9.)) + .3 * (zM.a - .5)) * (.6 + .7 * zM.a) * (1. - .55 * smoothstep(.965, .995, sin(a * 5. + w * 3.)) * smoothstep(.15, .5, r)); zc = mix(zc, vec3(.05, .035, .025), smoothstep(.9, .95, r)); }
+        else if (cutWood) { float r = length(vPUv.xy), a = atan(vPUv.y, vPUv.x), w = r + .03 * sin(a * 3. + vPA.z * 9.) + .012 * sin(a * 11.); zc = mix(vec3(.24, .155, .083), vec3(.34, .24, .14), .5 + .32 * sin(w * 74. + 2.5 * sin(w * 9.)) + .3 * (zM.a - .5)) * (.6 + .7 * zM.a) * (1. - .55 * smoothstep(.965, .995, sin(a * 5. + w * 3.)) * smoothstep(.15, .5, r)); zc = mix(zc, vec3(.05, .035, .025), smoothstep(.9, .95, r));
+          // старый срез посерел до тона коры и зарос: светлый круг в тумане висел бы без ствола
+          if (vPA.y > .5) zc = mix(vec3(dot(zc, vec3(.3, .55, .15))), zc, .45) * .3 * mix(vec3(1.), vec3(.62, .8, .5), smoothstep(.35, .65, zM.g + .25 * r));
+          else if (vPA.y > .1) zc *= .62; }
         diffuseColor.rgb *= zc;`)
       .replace('#include <normal_fragment_begin>', /* glsl */`
         float faceDirection = 1.; vec3 normal = normalize(vNormal), up = normalize(viewMatrix[1].xyz);

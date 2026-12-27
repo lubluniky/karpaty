@@ -7,7 +7,8 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"; G=$(git rev-parse --path-format=absolute --git-common-dir); BOX=$G/warm.box; PART=${1:-}
 T=$(mktemp -d); W=; trap 'rm -rf "$T"; free; [ -z "$W" ] || git branch -qD "ci/$W" 2>/dev/null || true' EXIT
 slot(){ # $1 имя машины, $2 места по порядку, $3 now — не ждать. Замок системный, на открытом файле 8: умер хозяин и его ssh — снялся сам
-  local i n q=$G/warm.q/$1.${2// /} me; mkdir -p "$q"; me=$q/$(date +%s).$$; [ -n "${3:-}" ] || : > "$me"
+  local i n q=$G/warm.q/$1.${2// /} me; mkdir -p "$q"; me=$q/$(date +%s).$$; case $PWD in */train[0-9]*) me=$q/0.$$;; esac; # поезд слияний без очереди: за ним стоят все
+  [ -n "${3:-}" ] || : > "$me"
   for i in $(seq 2400); do
     if [ -n "${3:-}" ] || first "$q" "$me"; then for n in $2; do exec 8>> "$G/warm.lock.$1.$n"
       if perl -e 'open F, ">&=8"; exit !flock(F, 6)'; then N=$n; rm -f "$me"; return; fi; done; free; fi
