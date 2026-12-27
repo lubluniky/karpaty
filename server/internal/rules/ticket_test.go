@@ -156,3 +156,57 @@ func TestTicketDoesNotStay(t *testing.T) {
 		}
 	})
 }
+
+// Nobody is told that they stand too long when they are about to go, nor asked for fuel which the
+// fire does not take.
+func TestNoWordsAgainstTheGoal(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	for c.g.Now < 3 {
+		c.tick(t, nil)
+	}
+	r, a := c.r, &c.r.s.Air
+	at := func(id string, step int) *questState {
+		i := r.ch.quest(id)
+		for j := range r.s.Quests {
+			r.s.Quests[j] = questState{On: j <= i, Done: j < i}
+		}
+		r.s.Quests[i].Step = step
+		return &r.s.Quests[i]
+	}
+	for _, w := range []struct {
+		name     string
+		quest    string
+		step     int
+		throttle float32
+		says     bool
+	}{
+		{"steam", "steam", 1, 0, true},
+		{"the brake", "depart", 0, 0, true},
+		{"only the lever is left", "depart", 2, 0, false},
+		{"the lever is open, it does not go yet", "ride", 0, 50, false},
+		{"stopped on the way", "ride", 0, 0, true},
+	} {
+		at(w.quest, w.step)
+		clear(a.Said)
+		a.Queue, a.Free, r.talker.last, r.s.Engine.V, r.s.Engine.Throttle = nil, r.g.Now-5, nil, 0, w.throttle
+		if r.vira("long_stop", nil); len(a.Queue) != 1 {
+			t.Fatalf("%s: %+v", w.name, a.Queue)
+		}
+		r.speak(false)
+		if said := len(r.talker.last) > 0; said != w.says {
+			t.Errorf("%s: said %v", w.name, said)
+		}
+	}
+
+	r.s.Engine.Throttle = 0
+	for _, w := range []struct {
+		fire float32
+		want int
+	}{{50, 0}, {r.d.train.Boiler.Fire, 1}} {
+		s := at("steam", 0)
+		r.s.Stoked, r.s.Engine.Fire, r.s.Engine.Pressure = 2, w.fire, 0
+		if r.checkQuests(); s.Step != w.want {
+			t.Errorf("fire %.0f, two pieces: step %d, want %d", w.fire, s.Step, w.want)
+		}
+	}
+}

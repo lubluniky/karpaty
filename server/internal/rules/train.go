@@ -294,6 +294,9 @@ func (r *Rules) fill(p *game.Player, e *game.Entity) {
 	r.emit(ev{what: proto.WhatPick, src: p.ID, dst: e.ID, n: n})
 }
 
+// full: the fire takes no more.
+func (r *Rules) full() bool { return r.s.Engine.Fire > r.d.train.Boiler.Fire-6 }
+
 // stoke puts one piece into the fire: from the bag, and if there is none, from the boxes in the cab.
 func (r *Rules) stoke(p *game.Player, item uint16) {
 	h := hero(p)
@@ -305,7 +308,7 @@ func (r *Rules) stoke(p *game.Player, item uint16) {
 	if r.early(p) {
 		return
 	}
-	if r.s.Engine.Fire > r.d.train.Boiler.Fire-6 {
+	if r.full() {
 		r.fail(p, "full")
 		return
 	}
