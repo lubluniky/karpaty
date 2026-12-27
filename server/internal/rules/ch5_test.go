@@ -564,3 +564,33 @@ func BenchmarkCh5(b *testing.B) {
 		}
 	}
 }
+
+// Saves for client/src/net/ch5.live.test.ts: by the door, after the click, at dawn.
+//
+//	CH5_SAVES=/tmp/ch5 go test ./internal/rules -run Ch5ForTwo
+func TestCh5ForTwo(t *testing.T) {
+	dir := os.Getenv("CH5_SAVES")
+	if dir == "" {
+		t.Skip("CH5_SAVES is not set")
+	}
+	f := newFive(t, 1, 0)
+	keep := func(name string) {
+		raw, err := f.g.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name+".json"), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.door()
+	f.meet()
+	keep("check")
+	f.act(actHalf, 60)
+	keep("half")
+	f.act(actHome, 200)
+	f.ride()
+	f.act(actDawn, 200)
+	f.until("just before she speaks", 60, func() bool { return f.c.s.T > 13 })
+	keep("dawn")
+}
