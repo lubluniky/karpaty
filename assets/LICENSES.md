@@ -125,11 +125,6 @@
 | assets/models/vira-k.glb: тело, кожа `middleage_caucasian_female`, туфли `shoes03`, ресницы `eyelashes02`, мимика | [MakeHuman / MPFB2](https://static.makehumancommunity.org/mpfb.html), [системный набор MakeHuman](https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip), [faceunits01](https://files.makehumancommunity.org/functional/faceunits01.zip): своё лицо из целей набора, состарено, перепечено | MakeHuman Community | CC0 1.0 |
 | assets/models/vira-k.glb: волосы | своё: сетка и рисунок прядей кодом, `assets/models/src/vira/updo.py` | команда игры | своё |
 | assets/models/vira-k.glb: шаг | [Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app), мокап `walk-female`; остальные движения свои | Scott Petrovic и авторы набора | CC0 1.0 |
-| assets/models/loner.glb | только движения, свои, `assets/models/src/loner/build.py`; сетку и карты игра берёт у `faceless*`, их источники в этой таблице | montage | своё, исходники CC0 1.0 |
-| assets/models/props/station3.glb | своя лепка, `assets/models/src/cars/track.py`, поверхности из слоёв surf-train выше; буквы набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходят их контуры сеткой, самого шрифта в файле нет | montage | своё, сканы CC0 1.0 |
-| assets/models/props/snow.ktx2 | своя картинка снега, шум кодом, `assets/models/src/cars/track.py` | montage | своё |
-| assets/models/props/table5.glb | своя лепка, `assets/models/src/cars/wall.py`; картинка общая с ticket_wall | montage | своё, сканы CC0 1.0 |
-| assets/models/props/handset_rest.glb | своя лепка, та же трубка, что handset.glb, `assets/models/src/props/far.py` | montage | своё, сканы CC0 1.0 |
 | assets/models/loner.glb | только движения, свои, `assets/models/src/loner/build.py`; сетку и карты игра берёт у `faceless*`, их источники в этой таблице | команда игры | своё, исходники CC0 1.0 |
 | assets/models/props/station3.glb | своя лепка, `assets/models/src/cars/track.py`, поверхности из слоёв surf-train выше; буквы набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходят их контуры сеткой, самого шрифта в файле нет | команда игры | своё, сканы CC0 1.0 |
 | assets/models/props/snow.ktx2 | своя картинка снега, шум кодом, `assets/models/src/cars/track.py` | команда игры | своё |
