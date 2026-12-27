@@ -2,8 +2,8 @@
  "id": "pointer",
  "layers": "train",
  "tris": {
-  "static": 499,
-  "mv.arm": 64
+  "static": 275,
+  "mv.arm": 272
  },
  "lights": [],
  "mv": {
@@ -14,6 +14,6 @@
   }
  },
  "bytes": {
-  ".glb": 11316
+  ".glb": 13068
  }
 }
