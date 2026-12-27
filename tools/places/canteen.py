@@ -70,6 +70,7 @@ bl.box("snk.b", (.50, .004, .44), (sx, FL + .860, sz - .19), "enamel", 0, tint=(
 for k in range(2): bl.pipe(f"rack{k}", [(sx + .22, FL + .875, sz + .16 + k * .30), (sx - .22, FL + .875, sz + .16 + k * .30), (sx - .22, FL + 1.02, sz + .16 + k * .30), (sx + .22, FL + 1.02, sz + .16 + k * .30)], .005, "steel", bend=.03, n=5)
 for k in range(5): bl.pipe(f"rk{k}", [(sx - .16 + k * .08, FL + .875, sz + .16), (sx - .16 + k * .08, FL + .875, sz + .46)], .004, "steel", n=4)
 bl.lathe("washed", [(0, .004), (.062, .004), (.075, .009), (.112, .020), (.115, .023), (.111, .024), (.073, .013), (.060, .008), (0, .008)], (sx + .035, FL + .995, sz + .31), "enamel", n=24, rot=(0, 0, 78), tint=(1, 1, 1))
+for i, (x, z) in enumerate(TABLES): item(f"canteen_plate{i + 1}", (x, TH + .03, z))   # между двумя тарелками; третья — подпись «місце на двох»
 bl.sheet("towel", lambda i, j: (-HX + .14 + .012 * math.sin(i * 11), FL + 1.52 - .42 * (1 - j), sz + .42 + (i - .5) * .30 + .01 * math.sin(j * 9)), 8, 4, "cloth", .005, tint=(1, .97, .9)); bl.cyl("hook", (-HX + .12, FL + 1.53, sz + .42), (-HX + .18, FL + 1.55, sz + .42), .006, "iron", n=5); wall(-HX, sz - .62, sx + .36, sz + .62, FL, FL + .86); item("canteen_sink", (sx, FL + .9, sz), -90)
 # ---------- раздача с котлом, меню, часы ----------
 cx, cz = 2.55, 6.3; bl.box("ct.b", (.62, .90, 2.6), (cx, FL + .45, cz), "paint", .008, tint=(.72, .84, .80)); plank("ct.t", (.76, .04, 2.74), (cx - .02, FL + .92, cz), "planks", t=(1, .86, .70), bevel=.008); wall(cx - .38, cz - 1.36, HX, cz + 1.36, FL, FL + .95)
