@@ -190,7 +190,7 @@ func (r *Rules) take(p *game.Player, e *game.Entity) bool {
 // just a lamp: that one shines from the bag as well. Another tool, or the ticket, stays where it is.
 func (r *Rules) hand(p *game.Player, item uint16) {
 	d, held := r.d.it(item), p.Self.Held
-	if d.Slot != "hand" || held == item || held != 0 && r.d.it(held).Light == 0 && count(p.Self.Slots, held) > 0 || held != 0 && item == r.d.flashlight {
+	if d.Slot != "hand" || held == item || held != 0 && r.d.it(held).Light == 0 && count(p.Self.Slots, held) > 0 && !(r.ticket(held) && r.shown()) || held != 0 && item == r.d.flashlight {
 		return
 	}
 	if r.ticket(item) { // it is held up only while that is the goal
