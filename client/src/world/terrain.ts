@@ -152,29 +152,37 @@ vec3 land() {
 const FRAG = /* glsl */`
 uniform highp sampler2DArray tGround, tGroundN; uniform mediump sampler2DArray tAux, tSplat; uniform vec2 uBase; uniform float uTime;
 varying vec3 vLand; varying vec2 vLp; flat varying float vTile;
+const float REP_CLIFF = ${(REPEAT[6]! / 64).toFixed(6)};
 const vec4 REP = vec4(${REPEAT.slice(0, 4).map((r) => r.toFixed(1)).join(', ')}) / 64.;`;
 
 const FRAG_MAP = /* glsl */`
 vec2 lp = vLp;
 vec4 lAux = texture(tAux, vec3((lp + .5) / 65., vTile));
 vec3 lN = vec3(lAux.x * 2. - 1.004, 0., lAux.y * 2. - 1.004); lN.y = sqrt(max(.05, 1. - lN.x * lN.x - lN.z * lN.z));
-float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPuddle = 0.; vec2 lTilt = vec2(0.);
+float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPuddle = 0.; vec3 lTilt = vec3(0.);
 {
   vec2 p = vLand.xz, P = p + uBase;
   // Крупные пятна из тех же фактур, растянутых в десятки раз: рвут повтор и край splat.
   float big = texture(tGround, vec3(P * .0137 + .37, 2.)).a, mid = texture(tGround, vec3(P.yx * .083, 1.)).a;
   vec2 rim = min(lp, 64. - lp); float loose = smoothstep(0., 1.5, min(rim.x, rim.y));
   vec4 w = texture(tSplat, vec3((lp + (vec2(mid, big) - .5) * 1.1 * loose + .5) / 65., vTile));
+  float steep = smoothstep(.84, .66, lN.y); w[3] = max(w[3], steep);
   float far = .22 + .5 * smoothstep(8., 30., lDist);
-  vec2 q2 = mat2(7., 9., -9., 7.) / 64. * p; vec2 vx = dFdx(q2), vy = dFdy(q2), px = dFdx(p), py = dFdy(p);
-  vec4 col[4]; vec2 nr[4]; vec4 score = vec4(-1.);
+  vec2 q2 = mat2(7., 9., -9., 7.) / 64. * p; vec2 vx = dFdx(q2), vy = dFdy(q2), px = dFdx(p), py = dFdy(p); float dyx = dFdx(vLand.y), dyy = dFdy(vLand.y);
+  vec4 col[4]; vec3 nr[4]; vec4 score = vec4(-1.);
   for (int i = 0; i < 4; i++) {
-    col[i] = vec4(0.); nr[i] = vec2(0.);
+    col[i] = vec4(0.); nr[i] = vec3(0.);
     if (w[i] < .02) continue;
     float l = float(i), r = REP[i];
     vec4 c = textureGrad(tGround, vec3(p * r, l), px * r, py * r), c2 = textureGrad(tGround, vec3(q2, l), vx, vy);
-    nr[i] = textureGrad(tGroundN, vec3(p * r, l), px * r, py * r).xy * 2. - 1.004;
+    vec2 tn = textureGrad(tGroundN, vec3(p * r, l), px * r, py * r).xy * 2. - 1.004; nr[i] = vec3(tn.x, 0., tn.y);
     col[i] = mix(c, c2, far * smoothstep(.3, .7, mid + (c2.a - c.a) * .5));
+    if (i == 3 && steep > .02) { // скала: рисунок ложится сбоку, слои лежат горизонтально
+      vec3 q = vec3(p.x, -vLand.y, p.y) * REP_CLIFF, qx = vec3(px.x, -dyx, px.y) * REP_CLIFF, qy = vec3(py.x, -dyy, py.y) * REP_CLIFF; float k = smoothstep(.35, .65, abs(lN.x) / (abs(lN.x) + abs(lN.z)));
+      vec4 cs = mix(textureGrad(tGround, vec3(q.xy, 6.), qx.xy, qy.xy), textureGrad(tGround, vec3(q.zy, 6.), qx.zy, qy.zy), k);
+      vec2 ta = textureGrad(tGroundN, vec3(q.xy, 6.), qx.xy, qy.xy).xy * 2. - 1.004, tb = textureGrad(tGroundN, vec3(q.zy, 6.), qx.zy, qy.zy).xy * 2. - 1.004;
+      col[i] = mix(col[i], cs, steep); nr[i] = mix(nr[i], mix(vec3(ta.x, -ta.y, 0.), vec3(0., -tb.y, tb.x), k) * 1.3, steep);
+    }
     score[i] = w[i] * 1.5 + c.a * .8 * min(1., w[i] * 6.);
   }
   float top = max(max(score.x, score.y), max(score.z, score.w)) - .16;
@@ -184,7 +192,7 @@ float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPu
   // Лужи: ровные места, грязь, низ фактуры. Вода гладкая и тёмная, в ней отражается свет.
   float flatland = smoothstep(.985, .998, lN.y);
   float dip = texture(tGround, vec3(P * .031 + .11, 3.)).a;
-  lPuddle = smoothstep(.56, .66, big * .42 + dip * .5 + b.z * .22 + clamp((1. - lAux.z * 1.2) * 1.2, -.05, .16) - c.a * .3) * flatland * (b.z * .9 + b.y * .25);
+  lPuddle = smoothstep(.56, .66, big * .42 + dip * .5 + b.z * .22 + clamp((1. - lAux.z * 1.2) * 1.2, -.05, .16) - c.a * .3) * flatland * (b.z * .95 + b.y * .06) * smoothstep(-.02, .12, lAbove);
   float wet = max(1. - smoothstep(0., .5 + mid * .3, lAbove + (c.a - .5) * .15), lPuddle);
   c.rgb *= .74 + big * .52;
   c.rgb *= mix(1., .5, wet) * mix(vec3(1.), vec3(.4, .55, .5), clamp(-lAbove, 0., 1.));
@@ -196,5 +204,5 @@ float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPu
 
 const FRAG_NORMAL = /* glsl */`
 float faceDirection = 1.;
-vec3 normal = normalize((viewMatrix * vec4(normalize(vec3(lN.x + lTilt.x, lN.y, lN.z + lTilt.y)), 0.)).xyz);
+vec3 normal = normalize((viewMatrix * vec4(normalize(lN + lTilt), 0.)).xyz);
 vec3 nonPerturbedNormal = normal;`;

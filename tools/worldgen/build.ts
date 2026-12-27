@@ -83,9 +83,9 @@ export class Builder {
   water = -1e9;
   height(x: number, z: number): number {
     let h = this.raw(x, z); this.water = -1e9;
-    let b = 14 * 14, q: (typeof this.creekPts)[number] | null = null; for (const c of this.creekPts) { const dx = c.x - x, dz = c.z - z, l = dx * dx + dz * dz; if (l < b) { b = l; q = c; } }
+    let b = 26 * 26, q: (typeof this.creekPts)[number] | null = null; for (const c of this.creekPts) { const dx = c.x - x, dz = c.z - z, l = dx * dx + dz * dz; if (l < b) { b = l; q = c; } }
     if (q) {
-      const l = Math.sqrt(b), w = q.c.width * (0.8 + 0.5 * noise(x * 0.11, z * 0.11, 41)), bed = l < w ? q.lv - q.c.depth * (1 - (l / w) ** 2) - 0.05 : q.lv + 0.03 + (l - w) * mix(0.32, 0.75, noise(x * 0.07, z * 0.07, 42));
+      const l = Math.sqrt(b), w = q.c.width * (0.8 + 0.5 * noise(x * 0.11, z * 0.11, 41)), bed = l < w ? q.lv - q.c.depth * (1 - (l / w) ** 2) - 0.05 : q.lv + 0.03 + (l - w) * mix(0.32, 0.75, noise(x * 0.07, z * 0.07, 42)) + Math.max(0, l - w - 3) ** 2 * 0.06;
       h = Math.min(h, bed); h = Math.max(h, l < w ? bed : q.lv + Math.min(0.5, (l - w) * 0.25)); if (l < w + 1.5) this.water = q.lv;
     }
     for (const p of this.d.ponds) { const o = this.sd(x, z), k = Math.hypot((o.s - p.s) / p.rs, (o.d - p.d) / p.rd) + (noise(x * 0.09, z * 0.09, 44) - 0.5) * 0.3, lv = this.at(p.s, 0).y - p.drop; if (k > 1.5) continue; h = mix(h, lv + 0.15 + (k - 1) * 2, 1 - smooth(1.05, 1.5, k)); if (k < 1) h = lv + 0.05 - p.depth * smooth(1, 0.55, k); if (k < 1.12) this.water = lv; }
@@ -125,7 +125,7 @@ export class Builder {
     // Подлесок и камни: папоротник гуще в сырых низинах, валуны кучками.
     const U = random(D.seed + 202);
     rows.forEach(([a, n], r) => { for (let i = 0; i < n * T2 / 26; i++) {
-      const x = (a + U() * n) * TILE, z = (z0 + r + U()) * TILE, u = U(), v = U(), e = U(), w = U(), q = this.sd(x, z), l = Math.abs(q.d); if (l > 62 || l < 3.7 || wet(x, z) || this.near(this.pathPts, x, z, 2) < 1.2) continue;
+      const x = (a + U() * n) * TILE, z = (z0 + r + U()) * TILE, u = U(), v = U(), e = U(), w = U(), q = this.sd(x, z), l = Math.abs(q.d); if (l > 62 || l < 3.7 || wet(x, z) || slope(x, z) > 1.1 || this.near(this.pathPts, x, z, 2) < 1.2) continue;
       const damp = fbm(x * 0.05, z * 0.05, 3, 71), stones = fbm(x * 0.045, z * 0.045, 2, 73), type = u < smooth(0.42, 0.66, damp) * 0.85 ? 'fern' : v < smooth(0.6, 0.74, stones) * 0.35 + (slope(x, z) > 0.8 ? 0.12 : 0) ? 'rock' : v > 0.975 ? 'log' : ''; if (!type) continue;
       if (this.clears.some((c) => Math.hypot(x - c.x, z - c.z) < c.r * (type === 'fern' ? 0.6 : 1)) || !this.free(x, z, type === 'fern' ? 0.7 : 1.8) || type !== 'fern' && l < 5.5) continue;
       this.put({ type, variant: Math.floor(w * 4) & 3, x, z, yaw: e * 6.283, scale: type === 'rock' ? 0.35 + 1.1 * w * w : 0.65 + 0.6 * w });
@@ -148,7 +148,7 @@ export class Builder {
         const q = [moss * (1 - mud), (1 - moss) * (1 - mud), mud].map((v) => v * (1 - gravel)); q.push(gravel); const sum = q.reduce((a, b) => a + b, 0) || 1; let bits = 0; q.forEach((v, c) => { bits |= Math.round(v / sum * 15) << (c * 4); }); splat[k] = bits;
       } } });
 
-    for (const [name, p] of Object.entries(D.points)) { const q = this.at(p.s, p.d ?? 0); this.points[name] = { x: r3(q.x), z: r3(q.z), yaw: r3(q.yaw + (p.yaw ?? 0)), r: p.r ?? 2, ...(p.d === undefined || p.rail ? { s: p.s } : {}) }; }
+    for (const [name, p] of Object.entries(D.points)) { if (this.points[name]) continue; const q = this.at(p.s, p.d ?? 0); this.points[name] = { x: r3(q.x), z: r3(q.z), yaw: r3(q.yaw + (p.yaw ?? 0)), r: p.r ?? 2, ...(p.d === undefined || p.rail ? { s: p.s } : {}) }; }
     for (const [i, b] of D.bridges.entries()) { const q = this.at(b.s, 0); this.points[`bridge${i + 1}`] = { x: r3(q.x), z: r3(q.z), yaw: r3(q.yaw), r: b.r, s: b.s }; }
 
     const names = D.types.map((t) => t[0]), row = (t: Thing) => Math.floor(t.z / TILE) - z0;
