@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { goto, heavy, launch, openFrozen, serve, stats } from './page.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, has = (n) => args.includes(`--${n}`);
-const size = flag('size', '1194x834'), dpr = Number(flag('dpr', '1')), only = flag('only')?.split(','), N = flag('n', '3'), page = `index.html?auto=1&fake=1&spot=wagon&speed=0&n=${N}&rain=1`;
+const size = flag('size', '1194x834'), dpr = Number(flag('dpr', '1')), only = flag('only')?.split(','), N = flag('n', '3'), page = `index.html?auto=1&fake=1&spot=wagon&speed=0&n=${N}&rain=1&ch=${flag('chapter', '2')}`;
 /** yaw — поворот для снимка, top — второй снимок, туда, где тяжелее всего; самый тяжёлый поворот ищем по кругу. */
 export const YARD = {
   вход: { s: 150, near: 128, off: 6, yaw: 14, top: 330 }, 'вид на поезд': { s: 150, point: 'train_view', yaw: -135, top: 240 }, 'вид на номер': { s: 150, point: 'train_view', yaw: 15, top: 240 }, 'к воротам': { s: 150, near: 184, off: 1.5, yaw: 3, top: 150 }, кабина: { s: 150, frame: 1, x: 0.55, z: -2.2, yaw: 0, top: 0, pitch: -3 }, 'кабина в пути': { s: 2540, v: 12, frame: 1, x: 0.55, z: -2.2, yaw: 0, top: 330, pitch: -3 },
@@ -33,18 +33,19 @@ if (has('diff')) { // точки, где хоть один цвет ушёл б�
   await br.close(); process.exit(0);
 }
 
-// Игра без сервера знает только главу 1: в копии сборки меняем одно число, остальное — ссылки на dist.
+// Границы ступеней построек в сборке — просто числа: в копии выносим их наружу, остальное — ссылки на dist.
 const root = resolve(flag('dist', 'dist')), two = resolve(`dist2-${process.pid}`); mkdirSync(two); let turned = 0;
 const mirror = (from, to) => { for (const e of readdirSync(from, { withFileTypes: true })) { const a = join(from, e.name), b = join(to, e.name); if (e.isDirectory() && e.name !== 'assets') { mkdirSync(b); mirror(a, b); } else if (e.isDirectory()) { mkdirSync(b); for (const q of readdirSync(a)) if (q.endsWith('.js')) copy(join(a, q), join(b, q)); else symlinkSync(join(a, q), join(b, q)); } else if (e.name.endsWith('.js')) copy(a, b); else symlinkSync(a, b); } };
-const copy = (a, b) => { const t = readFileSync(a, 'utf8'), q = t.replace(/chapter:1,place:null/, `chapter:${chapter} ,place:null`).replace(/chapter:1,phase:/, `chapter:${chapter} ,phase:`).replace('[10,22,40,60]', '(globalThis.karpatyFine??=[10,22,40,60])'); /* границы ступеней построек, для --pop */ if (q !== t) turned++; writeFileSync(b, q); };
-mirror(root, two); if (!turned) { rmSync(two, { recursive: true }); console.error('не нашёл в сборке игру без сервера'); process.exit(2); }
+const copy = (a, b) => { const t = readFileSync(a, 'utf8'), q = t.replace('[10,22,40,60]', '(globalThis.karpatyFine??=[10,22,40,60])'); /* границы ступеней построек, для --pop */ if (q !== t) turned++; writeFileSync(b, q); };
+mirror(root, two); if (!turned) { rmSync(two, { recursive: true }); console.error('не нашёл в сборке границ ступеней построек'); process.exit(2); }
 
 const srv = await serve(two), shots = flag('shots'); if (shots) mkdirSync(shots, { recursive: true });
 /** Ворота и лебёдка: на сервере их ставит глава. */
-const props = (p) => p.evaluate(() => {
+const props = (p) => p.evaluate((want) => {
+  const got = globalThis.karpaty.net.state.chapter; if (got !== want) throw new Error(`открылась глава ${got}, а нужна ${want}`);
   const z = globalThis.karpaty, s = z.net.state, seed = [...s.entities.values()][0], w = z.world; let id = 910000;
   for (const [n, k] of [['gate', 'gate'], ['winch', 'winch']]) { const at = w.point(k); if (!at || [...s.entities.values()].some((e) => e.typeName === n)) continue; const y = n === 'gate' ? 0 : w.height(at.x, at.z), e = { ...seed, id: id++, kind: 5, typeName: n, type: s.types.indexOf(n), frame: 0, x: at.x, y, z: at.z, wx: at.x, wy: y, wz: at.z, yaw: 0, wyaw: 0, hp: 1, hpMax: 1, state: 0, value: 0, target: 0, owner: 0 }; s.entities.set(e.id, e); z.game.beings.add(e); }
-});
+}, Number(chapter));
 /** Безбилетники в кадре: трое в 4–10 м, остальные в 30–45 м, все в той стороне, куда смотрит герой. Сами они при стоящем времени не приходят. */
 const crowd = (p, n) => p.evaluate((n) => {
   const z = globalThis.karpaty, s = z.net.state, h = z.game.hero, seed = [...s.entities.values()][0];
