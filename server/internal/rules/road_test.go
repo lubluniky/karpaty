@@ -104,3 +104,73 @@ func TestFoodAtTheDoor(t *testing.T) {
 		t.Errorf("chapter %d begins with %.0f and %.0f of %.0f", g.World.Chapter, hero(a).Food, hero(b).Food, full)
 	}
 }
+
+// The boards of one chapter are on the same windows of the next, as worn as they were, also when the server
+// stops on the last page; there is not one more, and an older save goes on without any.
+func TestBoardsGoAlong(t *testing.T) {
+	win := func(r *Rules, key string) *game.Entity {
+		for _, w := range r.wins {
+			if boardKey(w) == key {
+				return w
+			}
+		}
+		t.Fatalf("no window %s", key)
+		return nil
+	}
+	for _, c := range []struct {
+		name string
+		have map[string]uint16
+		stop bool // the server is started again on the last page
+		old  bool // and the save has no word of the boards
+	}{
+		{"none", nil, false, false},
+		{"three", map[string]uint16{"2l2": 130, "2r5": 41, "3l2": 7}, false, false},
+		{"stopped", map[string]uint16{"2l2": 130, "2r5": 41, "3l2": 7}, true, false},
+		{"older", map[string]uint16{"2l2": 130}, true, true},
+	} {
+		g, r := roadGame(t, false, "")
+		g.Enter("a", 0)
+		g.Enter("b", 1)
+		tick(t, g, 1)
+		for key, n := range c.have {
+			w := win(r, key)
+			fixed(w).Boards = n
+			w.State |= buildBoarded | buildBroken
+			r.showWindow(w)
+		}
+		r.s.Done = true
+		for i := 0; i < 200*game.Rate && g.World.Chapter == 1; i++ {
+			tick(t, g, 1.0/game.Rate)
+			if c.stop && r.s.Over > 60 {
+				c.stop = false
+				g, r = roadGame(t, false, keepSave(t, g))
+				for _, p := range []*game.Player{g.Enter("a", 0), g.Enter("b", 1)} {
+					p.Loading = false
+				}
+				if c.old {
+					for _, w := range r.wins {
+						fixed(w).Boards = 0
+						r.showWindow(w)
+					}
+					c.have = nil
+				}
+			}
+		}
+		if g.World.Chapter != 2 {
+			t.Fatalf("%s: still in chapter %d", c.name, g.World.Chapter)
+		}
+		n := 0
+		for _, w := range r.wins {
+			f := fixed(w)
+			if want := c.have[boardKey(w)]; f.Boards != want || (w.State&buildBoarded != 0) != (want > 0) || w.Value != want*100/130 {
+				t.Errorf("%s: window %s has %d of %d, state %d, shows %d", c.name, boardKey(w), f.Boards, want, w.State, w.Value)
+			}
+			if f.Boards > 0 {
+				n++
+			}
+		}
+		if n != len(c.have) {
+			t.Errorf("%s: %d windows with boards, not %d", c.name, n, len(c.have))
+		}
+	}
+}

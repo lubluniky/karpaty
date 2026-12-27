@@ -701,6 +701,7 @@ func (r *Rules) theEnd(dt float32) {
 			r.sum(p)
 		}
 	} else if was < 112 && r.s.Over >= 112 && r.s.Next != 0 {
+		r.pack()
 		r.g.Travel(r.s.Next)
 	}
 }

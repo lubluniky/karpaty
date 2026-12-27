@@ -3,6 +3,7 @@ package rules
 import (
 	"encoding/json"
 	"math"
+	"strconv"
 
 	"karpaty/internal/game"
 	"karpaty/internal/own"
@@ -89,6 +90,7 @@ type State struct {
 	Stand   float32 // seconds since the train stopped short
 	Over    float32 // seconds since the chapter ended
 	Next    uint8
+	Boards  map[string]uint16 `json:",omitempty"` // of the windows, on the way to the next chapter
 	Air     air
 	Stats   Stats
 	Own     ownState  // no word of it, only how many were said
@@ -231,7 +233,13 @@ func (r *Rules) begin() {
 			if p.X < 0 {
 				yaw = -yaw
 			}
-			fixed(r.raise(r.d.window, frame, p.X, p.Y, p.Z, yaw)).Place = p.ID
+			w := r.raise(r.d.window, frame, p.X, p.Y, p.Z, yaw)
+			fixed(w).Place = p.ID
+			if n := old.Boards[boardKey(w)]; n > 0 {
+				fixed(w).Boards = n
+				w.State |= buildBoarded
+				r.showWindow(w)
+			}
 		}
 		for i := range c.Doors {
 			p := &c.Doors[i]
@@ -269,6 +277,19 @@ func (r *Rules) begin() {
 	}
 	r.dress()
 	r.emit(ev{what: proto.WhatChapter, n: int(g.World.Chapter)})
+}
+
+// boardKey is the name of a window: the cars have l1 and r1 each.
+func boardKey(w *game.Entity) string { return strconv.Itoa(int(w.Frame)) + fixed(w).Place }
+
+// pack takes the boards along: the next chapter puts the cars there anew, and people have worked on these.
+func (r *Rules) pack() {
+	r.s.Boards = map[string]uint16{}
+	for _, w := range r.wins {
+		if n := fixed(w).Boards; n > 0 {
+			r.s.Boards[boardKey(w)] = n
+		}
+	}
 }
 
 func (r *Rules) Save() any { return &r.s }
