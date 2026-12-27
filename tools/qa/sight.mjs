@@ -1,13 +1,14 @@
 // Холст пуст при живой видеокарте: сторож движка (client/src/engine/sight.ts) должен заметить это сам и вернуть картинку. Две страницы, каждая со своим хостом и браузером:
 // «раз» — последний проход не рисует, пока карту не отберут: ждём экран со словами и целую картинку без обновления страницы; «всегда» — не рисует и после: ждём обновления страницы.
 // Перед поломкой каждая 12 с играет здоровой: сторож обязан молчать. gpu.sh <папка> --run 'node tools/qa/sight.mjs'
+import { NO_POLL } from './chrome.mjs';
 import { chromium } from 'playwright'; import { spawn, spawnSync } from 'node:child_process'; import { mkdirSync } from 'node:fs'; import { voidSpy } from './void.mjs';
 const sleep = (t) => new Promise((r) => setTimeout(r, t)), out = 'out/sight', bin = `/tmp/sight-host-${process.pid}`, T0 = Date.now(), el = () => ((Date.now() - T0) / 1000).toFixed(1).padStart(6); mkdirSync(out, { recursive: true });
 const go = spawnSync('go', ['build', '-p', '4', '-o', bin, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (go.status) { console.log(go.stderr); process.exit(1); }
 let bad = 0;
 await Promise.all([['раз', '&q=low', {}], ['всегда', '', { hasTouch: true, isMobile: true }]].map(async ([tag, query, how], i) => {
   const port = 26000 + i * 200 + Math.floor(Math.random() * 190), host = spawn(bin, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', `/tmp/sight-${port}.json`, '-quiet', '-new', '-seed', '5'], { stdio: 'ignore' }); await sleep(1200);
-  const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] }), said = []; let opened = 0; const need = (name, ok, more = '') => { if (!ok) bad++; console.log(`${el()} ${tag}: ${ok ? 'есть' : 'НЕТ '} ${name}${more && ` — ${more}`}`); };
+  const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] }), said = []; let opened = 0; const need = (name, ok, more = '') => { if (!ok) bad++; console.log(`${el()} ${tag}: ${ok ? 'есть' : 'НЕТ '} ${name}${more && ` — ${more}`}`); };
   try {
     const p = await (await b.newContext({ viewport: { width: 1194, height: 834 }, deviceScaleFactor: 1, ...how })).newPage(); await p.addInitScript(voidSpy);
     p.on('console', (m) => { if (/холст пуст/.test(m.text())) { said.push(m.text()); console.log(`${el()} ${tag} консоль: ${m.text()}`); } }); p.on('framenavigated', () => opened++);

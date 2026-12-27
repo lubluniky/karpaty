@@ -2,6 +2,7 @@
 //   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--film: видео и журнал рук, см. handfilm.mjs] [--out out/m1] [--port 7790] [--gpu] [--late: что собралось и залилось после загрузки, late.mjs] [--q high]
 // Каждый шаг печатает числа. Код 1, если хоть один не прошёл или страница ругнулась в консоль.
 // Взгляд скрипт ставит сам, а идёт, рубит, топит и бьёт настоящими нажатиями.
+import { NO_POLL } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,7 +19,7 @@ if (from) { const j = JSON.parse(readFileSync(from, 'utf8')), at = Number(arg('s
 const srv = spawn(arg('server', './karpaty'), ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', saved, ...(from ? [] : ['-new']), '-quiet', ...(demo ? ['-demo', demo] : [])], { stdio: ['ignore', 'inherit', 'inherit'] });
 srv.on('error', (e) => { console.error('хост не запустился:', e.message); process.exit(1); });
 const { chromium } = await import('playwright').catch(() => import('playwright-core'));
-const browser = await chromium.launch(has('gpu') ? { channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : { channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch(has('gpu') ? { channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : { channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] });
 const bad = [], absent = new Set(), rows = []; let failed = 0;
 const cab = JSON.parse(readFileSync('data/train.json', 'utf8')).frames[0].fittings, lies = (id) => { const [x, y, z] = JSON.parse(readFileSync('data/chapters/ch1.json', 'utf8')).loot.find((q) => q.item === id).at; return [x, y + 0.08, z]; }, spot = (id) => cab.find((q) => q.id === id).at;   // приборы кабины переставляют, берём место из данных
 const film = has('film') ? await import('./handfilm.mjs') : null;
