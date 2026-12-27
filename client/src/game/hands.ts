@@ -12,7 +12,7 @@ const ONCE: Record<number, number> = { [Anim.chop]: 0.62, [Anim.attack]: 0.62, [
 /** Делается пустой рукой: вещь на это время убираем. В топку летит полено, что бы ни было в руках: дрова берут из сумки. Доску прибивают топором, а без него кулаком. */
 const BARE = new Set<number>([Anim.pull, Anim.gather, Anim.stoke, Anim.build, Anim.revive, Anim.down, Anim.climb]);
 /** За сколько вещь уходит под кадр перед делом пустой рукой, с. Исчезнуть или появиться на виду она не может, а само движение эти доли секунды догоняет: удар и рычаг приходятся на то же мгновение. */
-const TUCK = 0.1;
+const TUCK = 0.08;
 /** Место вещи в покое, м в осях камеры: iPad x, y, телефон x, y. Подобрано по снимкам tools/qa/hands.mjs: вещь видна, кнопки свободны, середина экрана пустая. */
 const SEAT: Record<string, readonly number[]> = {
   axe: [0, -0.045, -0.03, -0.04], flashlight: [0, 0, -0.08, 0], ticket_left: [-0.04, 0, -0.06, 0], ticket_right: [0.03, 0, 0.04, 0], wood: [-0.03, 0.03, 0, 0.03], bandage: [-0.05, 0.03, -0.08, 0.03],
@@ -49,7 +49,7 @@ export class Hands {
   }
   update(dt: number, h: Hero, eyes: Eyes): void {
     if (this.item === undefined) { this.item = this.hand = this.shown = this.next; this.view.setItem(this.item); }
-    const swap = this.next !== this.item, tuck = this.tuck > 0; this.down += ((swap || tuck || (h.hop >= 0 && !h.rung) ? 1 : 0) - this.down) * ease(tuck ? 34 : swap ? 16 : this.hand !== this.item ? 22 : 9, dt);
+    const swap = this.next !== this.item, tuck = this.tuck > 0; this.down += ((swap || tuck || (h.hop >= 0 && !h.rung) ? 1 : 0) - this.down) * ease(tuck ? 38 : swap ? 16 : this.hand !== this.item ? 38 : 9, dt);
     if (swap && this.down > 0.92) { this.item = this.hand = this.next; this.until = this.tuck = 0; this.show(); }
     if (this.tuck > 0 && (this.tuck -= dt) <= 0) { this.down = 1; this.show(); this.view.update(TUCK); }
     const a = h.rung ? Anim.climb : h.anim & 127, seq = a | (h.beat & 0xffff) << 8, calm = a === Anim.idle || a === Anim.walk || a === Anim.run || a === Anim.crouch;
