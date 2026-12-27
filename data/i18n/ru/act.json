@@ -2,6 +2,8 @@
  "act.chop": "Рубить",
  "act.chop.hold": "Рубить: держи",
  "act.chop.far": "Рубить: подойди ближе",
+ "act.chop.axe": "Нужен топор",
+ "act.saw.on": "Пилим",
  "act.pry": "Оторвать",
  "act.gather": "Собрать",
  "act.pick": "Поднять",
