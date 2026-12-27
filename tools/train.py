@@ -16,6 +16,7 @@ def git(*a, cwd=None):
 G = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir'))
 MAIN, YARD = G.parent, Path(os.environ.get('YARD') or G.parent.parent / 'karpaty.wt.noindex' / 'train')
 Q, R, LOG = G / 'train.q', G / 'train.r', G / 'train.log'
+WAIT = float(os.environ.get('WAIT', 15))   # с между повторами, когда машина молчит
 CHECK = os.environ.get('CHECK') or f'bash {HERE}/ci.sh'   # своя команда — только для проверки самого поезда
 
 def alive(pid):
@@ -66,7 +67,11 @@ def couple(d, base, riders):   # сливает подряд; кто не сце
 def check(d, base, head, only=None):   # код и вывод; 9 — машин нет. base == head: проверяется сам main
     p = set(only or ()) if base == head else parts(base, head) & (only or {'server', 'client'})
     if not p: return 0, 'только тексты, проверка не нужна'
-    r = run('bash', '-c', f"{CHECK} {'' if len(p) == 2 else p.pop()}", cwd=d)
+    cmd = f"{CHECK} {'' if len(p) == 2 else p.pop()}"
+    for again in range(4):   # машина оборвала связь — ветка не виновата: ждём и повторяем
+        r = run('bash', '-c', cmd, cwd=d)
+        if r.returncode in (0, 1): break
+        if again < 3: say(f'  машина не ответила (код {r.returncode}), повтор {again + 1} из 3'); time.sleep(WAIT)
     return r.returncode, (r.stdout + r.stderr)[-6000:]
 class Hold:   # main стоит, пока поезд в пути: старый скрипт ждёт этого же замка
     lock = G / 'merge.lock'
