@@ -386,6 +386,11 @@ func (r *Rules) fail(p *game.Player, why string) {
 	r.emitTo(p, ev{what: proto.WhatFail, dst: p.ID, key: "fail." + why})
 }
 
+// blame names on the black screen why the night begins again when nobody fell: ui.end.why.<why>.
+func (r *Rules) blame(why string) {
+	r.emit(ev{what: proto.WhatToast, key: "ui.end.why." + why})
+}
+
 // lack says which of the things is not there, for each lies somewhere else.
 func (r *Rules) lack(p *game.Player, needs []stack) {
 	for _, s := range needs {

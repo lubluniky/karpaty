@@ -74,6 +74,7 @@ func (c *pass) back() {
 	r, s := c.r, c.s
 	s.Miss++
 	c.stand("signal")
+	r.blame("missed")
 	c.enter(stageWarned)
 	c.tell("ch4.missed", "scene.ch4.missed.1", 4)
 	r.happen("ev:missed")

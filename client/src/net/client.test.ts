@@ -73,6 +73,23 @@ test('каждый кадр дольше секунды: живую связь �
     assert.ok(n >= 10 && n <= 14, `закрыли за ${n} кадров`);
   } finally { performance.now = real; c.close(); }
 });
+test('другая вкладка: хост отпустил скрытую страницу, она молчит до возвращения и входит сразу, одним сокетом', () => {
+  const g = globalThis as unknown as Record<string, unknown>, was = { document: g.document, add: g.addEventListener }, page = Object.assign(new EventTarget(), { hidden: false, visibilityState: 'visible' }), win = new EventTarget();
+  g.document = page; g.addEventListener = win.addEventListener.bind(win);
+  const real = performance.now.bind(performance); let add = 0; performance.now = () => real() + add;
+  const { c, s } = enter(), w = c as unknown as { watch(): void }, show = (on: boolean) => { page.hidden = !on; page.visibilityState = on ? 'visible' : 'hidden'; page.dispatchEvent(new Event('visibilitychange')); };
+  try {
+    show(false); for (let i = 0; i < 7; i++) { add += 1000; w.watch(); }
+    s.onclose!({ reason: '' }); const n = Sock.all.length;
+    for (let i = 0; i < 120; i++) { add += 1000; w.watch(); } // Chromium будит скрытую страницу раз в секунду
+    win.dispatchEvent(new Event('online')); // Wi-Fi вернулся, а человек нет
+    assert.equal(Sock.all.length, n, 'скрытая не подключается: у друга мигало бы «не на зв’язку»'); assert.equal(c.state.link, 'lost');
+    show(true); win.dispatchEvent(new Event('pageshow')); w.watch();
+    assert.equal(Sock.all.length, n + 1, 'вернулся — вошли сразу и один раз');
+    const b = Sock.all.at(-1)!; b.onopen!(); welcome(b, 'ключ'); assert.equal(c.state.link, 'open');
+    b.onclose!({ reason: '' }); add += 500; w.watch(); assert.equal(Sock.all.length, n + 2, 'на виду обрыв лечится сам');
+  } finally { c.close(); performance.now = real; g.document = was.document; g.addEventListener = was.add; }
+});
 test('хост не отвечает: следующая попытка скоро, а не через четыре секунды', () => {
   const c = new NetClient('ws://x/'); c.connect({ name: 'Один', hero: 0 });
   const s = Sock.all.at(-1)!; s.readyState = 3; s.onerror!();

@@ -171,13 +171,73 @@ func (r *Rules) tire(h *Hero, cost float32) (slow float32) {
 // touchable: a blow goes from one to the other, no wall of the car between them.
 func (r *Rules) touchable(p *game.Player, e *game.Entity) bool {
 	if m := mon(e); m.Mode == modeHang && p.Frame == e.Frame && m.Entry < len(r.entries) {
-		w := r.entries[m.Entry].win
-		return w == nil || w.State&buildBoarded == 0
+		if w := r.entries[m.Entry].win; w != nil {
+			return w.State&buildBoarded == 0
+		}
 	}
 	if p.Frame == 0 && e.Frame == 0 {
 		return between(p.Entity, e) > 4 || !r.g.Walled(p.WX, p.WZ, e.WX, e.WZ)
 	}
-	return p.Frame == e.Frame || p.Frame == 0 && mon(e).Mode == modeHang || p.Frame != 0 && e.Frame == 0 && r.onEdge(p.Entity) || p.Frame != 0 && e.Frame != 0
+	if p.Frame == 0 {
+		return mon(e).Mode == modeHang
+	}
+	return (e.Frame != 0 || r.onEdge(p.Entity)) && !r.apart(p.Entity, e)
+}
+
+// apart: a wall of a car or a shut door of it is between two of whom one at least is aboard. The
+// rails of the platforms and the low boxes of the cab stop nobody's arm. Who is on a roof is not
+// asked about: up there are no walls, and from below the client offers no blow.
+func (r *Rules) apart(a, b *game.Entity) bool {
+	if r.onRoof(a) || r.onRoof(b) {
+		return false
+	}
+	return a.Frame != 0 && r.parts(a.Frame, a, b) || b.Frame != 0 && b.Frame != a.Frame && r.parts(b.Frame, a, b)
+}
+
+func (r *Rules) onRoof(e *game.Entity) bool {
+	return e.Frame != 0 && e.Y > r.d.train.Frames[e.Frame-1].Roof-0.6
+}
+
+// parts: the same for the walls of one car.
+func (r *Rules) parts(f uint8, a, b *game.Entity) bool {
+	in := func(e *game.Entity) (float32, float32) {
+		if e.Frame == f {
+			return e.X, e.Z
+		}
+		x, _, z := r.g.LocalOf(f, e.WX, e.WY, e.WZ)
+		return x, z
+	}
+	ax, az := in(a)
+	bx, bz := in(b)
+	c := &r.d.train.Frames[f-1]
+	for i := range c.Walls {
+		if w := &c.Walls[i]; max(abs32(w[1]), abs32(w[3])) <= c.shut && meet(ax, az, bx, bz, w[0], w[1], w[2], w[3]) {
+			return true
+		}
+	}
+	for _, o := range r.doors {
+		if o.Frame != f || o.State&(buildOpen|buildBroken) != 0 {
+			continue
+		}
+		for i := range c.Doors { // the leaf fills the gap in the wall
+			if d := &c.Doors[i]; d.X == o.X && d.Z == o.Z {
+				w, l := d.W/2, float32(0)
+				if d.X != 0 {
+					w, l = 0, w
+				}
+				if meet(ax, az, bx, bz, d.X-w, d.Z-l, d.X+w, d.Z+l) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// meet: the way from a to b crosses the line from c to d.
+func meet(ax, az, bx, bz, cx, cz, dx, dz float32) bool {
+	side := func(px, pz, qx, qz, x, z float32) bool { return (qx-px)*(z-pz) > (qz-pz)*(x-px) }
+	return side(ax, az, bx, bz, cx, cz) != side(ax, az, bx, bz, dx, dz) && side(cx, cz, dx, dz, ax, az) != side(cx, cz, dx, dz, bx, bz)
 }
 
 // onEdge: on a platform or a step, where one can be reached from the ground.

@@ -127,6 +127,7 @@ type balance struct {
 		RestartWait, RestartHP, Ease, EaseMin   float32
 		Back                                    float32 // seconds nobody touches who was cut off and came back
 		Missing                                 float64 // seconds after a friend was cut off without a defeat
+		Breath, BreathNear                      float32 // seconds nobody strikes after one of the two fell, and how near to them
 	}
 	Solo      struct{ Count, Damage float32 }
 	Passenger struct {
@@ -177,6 +178,7 @@ type carDef struct {
 	}
 	Walls                                            [][4]float32 // x1, z1, x2, z2
 	Doors, Windows, Steps, Ladders, Fittings, Mounts []place
+	shut                                             float32 // walls up to the roof end here, behind are the rails of the platforms; 0: an open cab
 }
 type trainDef struct {
 	MaxSpeed, Outrun float32
@@ -450,6 +452,11 @@ func load(g *game.Game) (*data, error) {
 	}
 	for i := range d.train.Frames {
 		c := &d.train.Frames[i]
+		for j := range c.Doors {
+			if q := &c.Doors[j]; q.X == 0 {
+				c.shut = max(c.shut, abs32(q.Z))
+			}
+		}
 		for k := range c.Fittings {
 			c.Fittings[k].typ = build(c.Fittings[k].ID)
 		}

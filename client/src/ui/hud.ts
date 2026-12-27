@@ -75,7 +75,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const stale = (k: string): string => { const q = chief(net.state.quests); if (!q || !k.startsWith(`quest.${q.id}.`)) return ''; return hintOf; };
   let noteKey = '', band = 0, tall = 24, awayE: HTMLElement | null = null; const inside = () => (net.state.entities.get(net.state.me)?.frame ?? 0) > 0;
   /** Просьба, которая уже выполнена: в поезде не зовём в поезд, с пилой не посылаем за пилой. */
-  const vain = (k: string): boolean => k === 'hint.to_train' ? inside() : k.startsWith('fail.saw') && (hinted && (hintKey === 'act.saw.on' || hintKey === k) || net.state.self.slots.some((q) => q.n > 0 && net.state.items[q.item] === 'saw'));
+  const vain = (k: string): boolean => k === 'hint.to_train' ? inside() : k.startsWith('fail.fuel') && hinted && (hintKey === 'msg.need_wood' || hintKey === k) ? true /* эти слова встанут на самой кнопке */ : k.startsWith('fail.saw') && (hinted && (hintKey === 'act.saw.on' || hintKey === k) || net.state.self.slots.some((q) => q.n > 0 && net.state.items[q.item] === 'saw'));
   /** Сколько до станции, спокойно и редко: шаг 50 м, на последних трёхстах без чисел. */
   const road = (): string => { const n = net.state.world.next; return n <= 0 ? '' : n < 300 ? t('ui.go.turn') : n < 1000 ? t('ui.go.m', { n: Math.round(n / 50) * 50 }) : t('ui.go.km', { n: (Math.round(n / 100) / 10).toString().replace('.', ',') }); };
   let after = 0, said = false, restCh = -1, high = 0, qWas = ''; // после пробуждения задание ждёт
