@@ -1,6 +1,6 @@
 /** Поезд издалека: два вагона и паровоз по размерам docs/client.md. Уступит место модели montage. Начало — рельсы, вперёд +Z. */
 import { CanvasTexture, Color, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
-import { Geo, rng, V } from './geo.ts';
+import { Geo, rng, V } from '../k1/geo.ts';
 import { scan } from './mats.ts';
 
 /** Окна вагона по z, центр по высоте. */
@@ -26,12 +26,13 @@ function panes(): CanvasTexture {
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
-export async function createTrain(): Promise<{ root: Group; cars: Group[]; glass: MeshStandardMaterial }> {
+/** side — с какого борта смотрим: второго не видно, досок на нём нет. */
+export async function createTrain(side: 1 | -1): Promise<{ root: Group; cars: Group[]; glass: MeshStandardMaterial }> {
   const [wood, iron, roof] = await Promise.all([scan('weathered_planks', { scale: 1, color: '#5a6660', rough: 0.62, normal: 1.3, env: 0.9 }), scan('rusty_metal_04', { scale: 0.8, color: '#6a6a68', rough: 0.75, metal: 0.5, env: 0.9 }), scan('rusty_metal_05', { scale: 0.7, color: '#4c5054', rough: 0.55, metal: 0.3, env: 1 })]);
   const glass = new MeshStandardMaterial({ color: '#000', roughness: 0.15, emissive: new Color('#fff'), emissiveMap: panes(), emissiveIntensity: 2.2 }), root = new Group(), cars: Group[] = [];
   const car = (seed: number): Group => {
     const g = new Group(), W = new Geo(), I = new Geo(), R = new Geo(), r = rng(seed), y0 = 1.0, y1 = 3.22, wy0 = WIN_Y - 0.4, wy1 = WIN_Y + 0.4;
-    for (const s of [-1, 1]) {
+    for (const s of [side]) {
       const plank = (z0: number, z1: number, a: number, b: number) => { W.tint = 0.72 + r() * 0.45; W.box(Math.min(s * 1.14, s * SIDE), Math.max(s * 1.14, s * SIDE), a, b, z0 + 0.004, z1 - 0.004, 0.006); };
       // вагонка: вертикальные доски, под окнами и над ними
       for (let z = -4.3; z < 4.29; z += 0.1075) { const m = z + 0.054, hole = WINDOWS.some((w) => Math.abs(m - w) < 0.43); if (hole) { plank(z, z + 0.1075, y0, wy0); plank(z, z + 0.1075, wy1, y1); } else plank(z, z + 0.1075, y0, y1); }
@@ -45,7 +46,7 @@ export async function createTrain(): Promise<{ root: Group; cars: Group[]; glass
     for (const e of [-1, 1]) { for (const z of [e * 3.3 - 0.55, e * 3.3 + 0.55]) { for (const s of [-1, 1]) { const c = I.count; I.at(null); I.lathe([[0.02, -0.04], [0.09, -0.05], [0.09, -0.02], [0.23, -0.015], [0.26, -0.05], [0.3, -0.05], [0.3, 0.02], [0.33, 0.05], [0.02, 0.05]], 20); for (let k = c; k < I.count; k++) { const [x, y, q] = [I.p[k * 3]!, I.p[k * 3 + 1]!, I.p[k * 3 + 2]!], [a, b, d] = [I.n[k * 3]!, I.n[k * 3 + 1]!, I.n[k * 3 + 2]!]; I.p[k * 3] = s * (0.42 - y); I.p[k * 3 + 1] = 0.33 + x; I.p[k * 3 + 2] = z + q * s; I.n[k * 3] = -s * b; I.n[k * 3 + 1] = a; I.n[k * 3 + 2] = d * s; } } } for (const s of [-1, 1]) { I.box(s * 0.56 - 0.04, s * 0.56 + 0.04, 0.26, 0.5, e * 3.3 - 0.85, e * 3.3 + 0.85, 0.02); I.box(s * 0.56 - 0.07, s * 0.56 + 0.07, 0.42, 0.78, e * 3.3 - 0.16, e * 3.3 + 0.16, 0.02); } }
     W.shade((_x, y, z) => (0.62 + 0.38 * Math.min(1, Math.max(0, (y - 1) / 0.9))) * (Math.abs(z) > 4.4 ? 0.8 : 1));
     for (const [q, m] of [[W, wood], [I, iron], [R, roof]] as const) { const e = new Mesh(q.build(), m); e.castShadow = e.receiveShadow = true; g.add(e); }
-    const P = new Geo(); for (const s of [-1, 1]) WINDOWS.forEach((w, i) => { const k = (i * 5 + seed * 2 + (s > 0 ? 3 : 0)) % 6, x = s * 1.165, a = P.v(x, wy0, w - 0.43, s, 0, 0, (k + 0.01) / 6, 0), b = P.v(x, wy0, w + 0.43, s, 0, 0, (k + 0.99) / 6, 0), c = P.v(x, wy1, w + 0.43, s, 0, 0, (k + 0.99) / 6, 1), d = P.v(x, wy1, w - 0.43, s, 0, 0, (k + 0.01) / 6, 1); if (s > 0) P.quad(b, a, d, c); else P.quad(a, b, c, d); });
+    const P = new Geo(); for (const s of [side]) WINDOWS.forEach((w, i) => { const k = (i * 5 + seed * 2 + (s > 0 ? 3 : 0)) % 6, x = s * 1.165, a = P.v(x, wy0, w - 0.43, s, 0, 0, (k + 0.01) / 6, 0), b = P.v(x, wy0, w + 0.43, s, 0, 0, (k + 0.99) / 6, 0), c = P.v(x, wy1, w + 0.43, s, 0, 0, (k + 0.99) / 6, 1), d = P.v(x, wy1, w - 0.43, s, 0, 0, (k + 0.01) / 6, 1); if (s > 0) P.quad(b, a, d, c); else P.quad(a, b, c, d); });
     g.add(new Mesh(P.build(), glass)); cars.push(g); return g;
   };
   // паровоз стоит в голове: котёл, труба, будка

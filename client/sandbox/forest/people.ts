@@ -1,8 +1,9 @@
 /** Заготовки до моделей montage-people: стоящие фигуры и руки с топором и фонарём. */
 import { Color, Group, Matrix4, Mesh, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three';
-import { noise3 } from './geo.ts';
+import { noise3 } from '../k1/geo.ts';
 import { scan, thing } from './mats.ts';
-import { cap, ell, glove, sdfMesh, sleeve, type Field, type P3, type Prim } from './sdf.ts';
+import { cap, ell, sdfMesh, type Field, type P3, type Prim } from '../k1/sdf.ts';
+import { glove, sleeve } from './glove.ts';
 
 const C = (s: string) => new Color(s);
 /** Кто стоит: 0 — мужчина в пальто, 1 — женщина в платке и длинной юбке, 2 — высокий и худой, голова набок. Лиц нет: гладко, как на затёртом фото. */
@@ -25,10 +26,10 @@ function stander(kind: 0 | 1 | 2): BufferGeometry {
   if (kind === 0) { add((X, Y, Z) => Math.max(ell([0, hy + 0.05, -0.005], [0.162, 0.03, 0.17])(X, Y, Z), hy + 0.035 - Y), dark, 0.008); add(cap([0, hy + 0.09, -0.01], [0, hy + 0.13, -0.01], 0.092, 0.076), dark, 0.02); }
   else if (kind === 1) { add((X, Y, Z) => Math.max(ell([0, hy + 0.012, -0.02], [0.098, 0.128, 0.108])(X, Y, Z), Z - 0.062 + Math.abs(X) * 0.3), dark, 0.01); add(cap([0, y(1.5), 0.02], [0, y(1.4), 0.035], 0.09, 0.05), dark, 0.05); add(cap([0, y(1.52), -0.05], [0, y(1.3), -0.09], 0.07, 0.03), dark, 0.04); }
   else add((X, Y, Z) => Math.max(ell([hx, hy + 0.03, -0.012], [0.08, 0.098, 0.094])(X, Y, Z), Z - 0.03 + (hy + 0.03 - Y) * 0.6), hair, 0.008);
-  return sdfMesh(P, [-0.4, -0.03, -0.36], [0.4, H + 0.12, 0.36], 0.021, (X, Y, Z) => (Y < y(1.5) ? (noise3(X * 8, Y * 4, Z * 8) - 0.5) * 0.02 + (noise3(X * 24, Y * 9, Z * 24) - 0.5) * 0.006 : 0));
+  return sdfMesh(P, [-0.4, -0.03, -0.36], [0.4, H + 0.12, 0.36], 0.035, (X, Y, Z) => (Y < y(1.5) ? (noise3(X * 8, Y * 4, Z * 8) - 0.5) * 0.02 + (noise3(X * 24, Y * 9, Z * 24) - 0.5) * 0.006 : 0));
 }
 export async function standers(): Promise<{ geo: BufferGeometry[]; mat: MeshStandardMaterial }> {
-  return { geo: ([0, 1, 2] as const).map(stander), mat: await scan('rough_linen', { scale: 2.2, tri: true, color: '#9a9ea3', normal: 0.8, rough: 0.92, env: 0.4 }) };
+  return { geo: ([0, 1, 2] as const).map(stander), mat: await scan('rough_linen', { scale: 2.2, tri: true, color: '#837f78', normal: 1.2, rough: 1.1, env: 0.1 }) };
 }
 
 /** Оси предмета: куда смотрят его x, y, z. */
@@ -36,7 +37,7 @@ const basis = (o: Mesh | Group, x: Vector3, y: Vector3, z: Vector3, at: Vector3,
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 /** Руки в осях камеры: справа топор, слева фонарь за ручку. lens — где у фонаря стекло. */
 export async function hands(): Promise<{ root: Group; right: Group; left: Group; lens: Vector3 }> {
-  const [axe, lamp, skin, cloth] = await Promise.all([thing('axe', { env: 1.2 }), thing('lantern', { env: 1 }), scan('fabric_leather_02', { scale: 9, tri: true, color: '#6b5a4a', normal: 0.7, rough: 0.75, env: 0.8 }), scan('rough_linen', { scale: 5.5, tri: true, color: '#59606a', normal: 1.1, rough: 0.85, env: 0.5 })]);
+  const [axe, lamp, skin, cloth] = await Promise.all([thing('axe', { env: 1.2 }), thing('lantern', { env: 1 }), scan('fabric_leather_02', { scale: 9, tri: true, color: '#8a7763', normal: 0.9, rough: 0.95, env: 0.5 }), scan('rough_linen', { scale: 5.5, tri: true, color: '#4a525c', normal: 1.8, rough: 1.15, env: 0.12 })]);
   const G = glove(), S = sleeve(), root = new Group(), right = new Group(), left = new Group();
   const arm = (g: Group, thumb: Vector3, wrist: Vector3, elbow: Vector3, at: Vector3, mirror: boolean) => {
     // большой палец у перчатки смотрит в −x, запястье в +z
@@ -45,13 +46,13 @@ export async function hands(): Promise<{ root: Group; right: Group; left: Group;
     g.add(h, s);
   };
   { // топор: рукоять вверх-вперёд, лезвие от себя
-    const d = v(-0.2, 0.86, -0.46).normalize(), at = v(0.235, -0.235, -0.5), b = v(-0.62, -0.3, -0.72), z = b.addScaledVector(d, -b.dot(d)).normalize(), x = new Vector3().crossVectors(d, z);
-    basis(axe, x, d, z, at.clone().addScaledVector(d, 0.085)); arm(right, d, v(0.18, -0.35, 0.9), v(0.3, -0.42, 0.85), at, false); right.add(axe);
+    const d = v(-0.1, 0.84, -0.54).normalize(), at = v(0.275, -0.225, -0.5), b = v(-0.62, -0.3, -0.72), z = b.addScaledVector(d, -b.dot(d)).normalize(), x = new Vector3().crossVectors(d, z);
+    basis(axe, x, d, z, at.clone().addScaledVector(d, 0.085)); arm(right, d, v(0.2, -0.3, 0.9), v(0.26, -0.5, 0.85), at, false); right.add(axe);
   }
   { // фонарь: ручка под ладонью, стекло вперёд и чуть внутрь
-    const f = v(0.1, -0.07, -1).normalize(), up = v(0.08, 1, -0.05), y = up.addScaledVector(f, -up.dot(f)).normalize(), x = new Vector3().crossVectors(y, f), at = v(-0.235, -0.17, -0.5);
-    basis(lamp, x, y, f, at.clone().addScaledVector(y, -0.127).addScaledVector(f, 0.045)); arm(left, f, v(-0.3, 0.45, 0.75), v(-0.34, -0.1, 0.9), at, true); left.add(lamp);
+    const f = v(0.1, -0.07, -1).normalize(), up = v(0.08, 1, -0.05), y = up.addScaledVector(f, -up.dot(f)).normalize(), x = new Vector3().crossVectors(y, f), at = v(-0.225, -0.165, -0.5);
+    basis(lamp, x, y, f, at.clone().addScaledVector(y, -0.127).addScaledVector(f, 0.045)); arm(left, v(0.08, 0.34, -0.93).normalize(), v(-0.5, 0.25, 0.8), v(-0.32, -0.42, 0.85), at, true); left.add(lamp);
   }
-  root.add(right, left);
+  (lamp.material as MeshStandardMaterial).color.set('#8f8a86'); root.add(right, left);
   return { root, right, left, lens: v(-0.21, -0.2, -0.72) };
 }
