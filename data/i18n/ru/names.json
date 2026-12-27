@@ -110,6 +110,8 @@
  "monster.deadtrain": "Порожняк",
  "build.coalbox": "Угольный ящик",
  "prop.fallen_tree": "Упавшая ель",
+ "hint.your_turn": "Теперь твоя очередь",
+ "hint.mate_turn": "Теперь очередь напарника",
  "fail.busy": "Руки ещё заняты",
  "fail.nothing": "Тут ничего не сделать",
  "fail.gone": "Этого уже нет",
