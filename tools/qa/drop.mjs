@@ -27,6 +27,8 @@ const INIT = () => {
   // Занятый поток: сразу после первого письма хоста страница ничего не делает столько, сколько скажет kinBusy, как айпад на разборе моделей.
   const WS = globalThis.WebSocket, net = (globalThis.qaNet = { socks: 0, ready: 0, busy: '' });
   globalThis.WebSocket = class extends WS { constructor(...a) { super(...a); net.socks++; const ms = Number(sessionStorage.getItem('qa.busy') ?? 0); if (ms && net.socks === 1) super.addEventListener('message', () => { setTimeout(() => { net.busy = net.ready ? 'уже после ready' : 'до ready'; const end = performance.now() + ms; while (performance.now() < end); }, 0); }, { once: true }); } send(b) { if (b[0] === 3 && b[2] === 19) net.ready++; super.send(b); } };
+  // Браузер не даёт картинку до этого времени, как Chromium после падения видеокарты.
+  const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) && Date.now() < Number(sessionStorage.getItem('qa.nogl') ?? 0) ? null : get.call(this, k, ...a); };
   globalThis.qa = {
     hide(on) { hid = on; document.dispatchEvent(new Event('visibilitychange')); if (on) dispatchEvent(new Event('blur')); else dispatchEvent(new Event('focus')); },
     sound: () => ctxs.map((c) => c.state).join() || 'нет', mute: () => Promise.all(ctxs.map((c) => c.suspend())), time: () => ctxs[0]?.currentTime ?? 0,
@@ -34,7 +36,7 @@ const INIT = () => {
     me() { const s = z().net.state, h = z().game.hero, e = s.entities.get(s.me); return { frame: h.frame, x: h.x, y: h.y, z: h.z, wx: h.at.x, wz: h.at.z, hp: e?.hp ?? 0, down: !!(e && e.state & 2), hero: s.mates.find((m) => m.id === s.me)?.hero, link: s.link, reason: s.reason, s: s.train.s, v: s.train.v }; },
     bag: () => { const s = z().net.state, o = {}; for (const q of s.self.slots) if (q.n) o[s.items[q.item]] = (o[s.items[q.item]] ?? 0) + q.n; return JSON.stringify(Object.entries(o).sort()); },
     mate() { const s = z().net.state, m = s.mates.find((q) => q.id !== s.me); if (!m) return null; const e = s.entities.get(m.id); return { online: m.online, hero: m.hero, frame: e?.frame, x: e?.x, z: e?.z, hp: e?.hp, down: !!(e && e.state & 2) }; },
-    paused: () => z().net.state.world.paused, act: (a) => z().net.act(a), wipe: () => shown('.end'),
+    time2: () => z().net.state.world.t, paused: () => z().net.state.world.paused, act: (a) => z().net.act(a), wipe: () => shown('.end'),
     /** Что сказано о напарнике на экране, без меню. */
     away: () => { const e = document.querySelector('.mate-away'); return e && !e.hidden && e.getClientRects().length && getComputedStyle(e).opacity > 0.05 ? e.textContent.trim() : ''; },
     link: () => (shown('.link') ? document.querySelector('.link').textContent.trim() : ''),
@@ -171,6 +173,16 @@ const gl = (kind) => async (r) => {
   return [ok && lum > before * 0.4, `${word}картинка снова через ${sec} с, яркость ${before.toFixed(1)} → ${lum.toFixed(1)}; ${text}`];
 };
 parts['webgl'] = gl('вернулся'); parts['webgl-нет'] = gl('нет'); parts['webgl-фон'] = gl('фон');
+// Картинку отняли и 45 с не дают новую: слова и кнопка, ни одной лишней перезагрузки, второй играет, потом назад само.
+parts['webgl-запрет'] = async (r) => {
+  await r.start(); const was = await memo(r.a), no = []; let loads = 0; r.a.on('framenavigated', (f) => { if (f === r.a.mainFrame()) loads++; });
+  await r.a.evaluate(() => sessionStorage.setItem('qa.nogl', String(Date.now() + 45000))); const t = Date.now(); await q(r.a, 'gl', 0); await sleep(1200); const first = await r.a.evaluate(() => (document.querySelector('.load')?.hidden === false ? document.querySelector('.load-what').textContent : 'ничего')); if (!/Картинка/.test(first)) no.push(`сразу после потери на экране: ${first}`);
+  const blank = r.a.locator('.blank'); if (!(await blank.waitFor({ timeout: 30000 }).then(() => true, () => false))) no.push('экрана со словами нет'); else await r.a.screenshot({ path: `${out}/blank.png` }).catch(() => {});
+  const text = (await blank.innerText().catch(() => '')).replace(/\n+/g, ' '), button = await blank.locator('button.go').isVisible().catch(() => false), see = await noticed(r.b, 10000), tick = await q(r.b, 'time2'); if (!button) no.push('кнопки нет'); if (!see.ok) no.push(see.text); await sleep(6000); /* часы мира приходят раз в 5 с */ if (await q(r.b, 'paused') || (await q(r.b, 'time2')) <= tick) no.push('мир второго стоит');
+  await sleep(Math.max(0, 43000 - (Date.now() - t))); if (loads !== 1) no.push(`перезагрузок за это время ${loads}`);
+  const back = await until(() => r.a.evaluate(() => !!globalThis.karpaty && globalThis.qa.in()).catch(() => false), 90000, 100); if (!back) return [false, `не вернулась сама; ${no.join('; ')}`]; const sec = ((Date.now() - t) / 1000).toFixed(0); if (loads !== 2) no.push(`перезагрузок всего ${loads}`);
+  const [ok, tail] = await verdict(r, was, await settled(r)); return [ok && !no.length, `на экране «${text}»; ${see.text}; ${no.join('; ') || 'второй играл дальше, лишних перезагрузок нет'}; назад сама через ${sec} с при запрете 45 с; ${tail}`];
+};
 // Видеокарта отнимает картинку снова и снова: каждый раз назад на место без билета, второй раз уже с низким качеством, а после четырёх раз страница не крутится, а просит нажать.
 parts['webgl-круг'] = async (r) => {
   await r.start(); const was = await memo(r.a), no = [], secs = []; let loads = 0; r.a.on('framenavigated', (f) => { if (f === r.a.mainFrame()) loads++; });

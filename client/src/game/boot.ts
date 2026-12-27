@@ -69,6 +69,8 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   await enter(net.state.chapter || 1);
   engine.add({ update(dt) { art.updateArt(dt, engine.camera); ui.update(dt); } });
   await rehearse(engine, game, art, chapter); ui.loading(1);
+  // Картинку отняли посреди игры: вместо белого экрана слова, пока она не вернётся или страница не откроется заново.
+  canvas.addEventListener('webglcontextlost', () => ui.loading(0.9, 'ui.loading.gl')); canvas.addEventListener('webglcontextrestored', () => ui.loading(1));
 
   document.addEventListener('visibilitychange', () => { (audio as Audio & { pause?: (on: boolean) => void }).pause?.(document.hidden); });
   if (o.auto) {

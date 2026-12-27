@@ -27,7 +27,7 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   const showLoad = () => {
     const on = failed() || (started && net.state.link !== 'refused' && (part < 1 || (!seen && !here()))); if (load.hidden === on) load.hidden = !on; if (!on) { if (started && here()) seen = true; wait = 0; return; }
     const c = Math.max(1, net.state.chapter || 1); name.set(t(`chapter.${c}`)); const tm = t(`chapter.${c}.time`); time.set(tm.startsWith('chapter.') ? '03:33' : tm); stops.forEach((s, i) => s.set(i < c - 1)); vWay.set((c - 1 + (failed() ? 0.4 : part)) / STOPS);
-    what.set(t(failed() ? key : part < 1 ? 'ui.loading.world' : wait > 8 ? 'ui.loading.nobody' : 'ui.loading.link')); rule.set(failed() ? '' : t(`ui.rule.${ruleN + 1}`)); againT.set(t('ui.reload')); if (again.hidden === failed()) again.hidden = !failed();
+    what.set(t(failed() || key === 'ui.loading.gl' ? key : part < 1 ? 'ui.loading.world' : wait > 8 ? 'ui.loading.nobody' : 'ui.loading.link')); rule.set(failed() ? '' : t(`ui.rule.${ruleN + 1}`)); againT.set(t('ui.reload')); if (again.hidden === failed()) again.hidden = !failed();
   };
   const showLink = () => {
     const s = net.state, no = s.link === 'refused', on = no || (seen && lost > 0.8); if (link.hidden === on) link.hidden = !on; if (!on) return;

@@ -6,6 +6,7 @@
  */
 import { boot, comeBack } from './game/boot.ts';
 import { returned } from './net/again.ts';
+import { noPicture, picture } from './ui/blank.ts';
 import { recall } from './ui/resume.ts';
 
 const known = recall() !== null; // до входа: потом метку пишет уже эта страница
@@ -21,4 +22,4 @@ else boot(document.getElementById('view') as HTMLCanvasElement, document.getElem
   const back = setInterval(() => { if (app.game.placed) { clearInterval(back); returned(known); } }, 500);
   // Готов, когда герой на месте и прошло несколько кадров.
   const wait = (n: number): void => { requestAnimationFrame(() => { if (n <= 0) document.documentElement.dataset.ready = '1'; else wait(!q.has('auto') || app.game.placed ? n - 1 : n); }); }; wait(4);
-}).catch((e: unknown) => { console.error('игра не запустилась', e); if (!q.has('fake') && !q.has('bench')) comeBack('start'); });
+}).catch((e: unknown) => { console.error('игра не запустилась', e); if (q.has('fake') || q.has('bench')) return; if (picture()) comeBack('start'); else noPicture(document.getElementById('ui')!); });
