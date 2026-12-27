@@ -457,6 +457,9 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 		e.State |= monWindup
 		r.look(e, p.WX, p.WZ)
 		if m.Wind -= dt; m.Wind > 0 {
+			if m.Wind <= d.Windup && e.Anim&127 != proto.AnimAttack { // the arm lands half a second after it goes up
+				e.Play(proto.AnimAttack)
+			}
 			return true
 		}
 		m.Wind, m.Cool = 0, d.Cooldown*(0.8+0.6*r.g.Rand.Float32())
@@ -478,7 +481,11 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 		m.Wind += 0.3 // from behind: time to turn round at the cry
 	}
 	e.State |= monWindup
-	e.Play(proto.AnimAttack)
+	if m.Wind > d.Windup {
+		anim(e, proto.AnimStare)
+	} else {
+		e.Play(proto.AnimAttack)
+	}
 	r.emit(ev{what: proto.WhatScream, src: e.ID, dst: p.ID, at: e})
 	return true
 }

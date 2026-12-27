@@ -2,11 +2,14 @@
 import { BackSide, Color, DepthTexture, DoubleSide, FogExp2, FrontSide, Group, HalfFloatType, MeshDepthMaterial, NoToneMapping, PerspectiveCamera, RGBAFormat, RGBFormat, Scene, UnsignedInt101111Type, UnsignedIntType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type BatchedMesh, type InstancedMesh, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture } from 'three';
 import { fogU, litU } from './chunks.ts';
 import { Governor } from './governor.ts';
+import { GpuClock } from './gpu.ts';
 import { Lighting, materials } from './light.ts';
 import { memory } from './memory.ts';
 import { plainPost } from './pass.ts';
 import { shared } from './shared.ts';
+import { textures } from './textures.ts';
 import type { Engine, EngineOptions, Frame, Glow, Light, Mood, Post, Quality, Room, System } from './types.ts';
+import type { Memory } from './vram.ts';
 
 export { shared, BEAMS, LAYER_SHADOW } from './shared.ts';
 export { memory } from './memory.ts';
@@ -40,18 +43,23 @@ class Core implements Engine {
     moon: new Color('#9db4c8'), moonPower: 0.32,
     fogLow: 0.035, fogAll: 0.018, fogHeight: 6, beams: 0.002, exposure: 1,
   };
-  readonly stats = { frame: 16.7, js: 0, own: 0, calls: 0, tris: 0, dpr: 1, programs: 0, mb: 0 };
-  time = 0; night = 1; fog = 0.35; clear = 0; auto: boolean; lost = false; post: Post | null = null;
+  readonly stats = { frame: 16.7, js: 0, gpu: 0, own: 0, calls: 0, tris: 0, dpr: 1, programs: 0, mb: 0 };
+  time = 0; night = 1; fog = 0.35; clear = 0; lost = false; post: Post | null = null;
 
+  private _auto: boolean;
   private level: Quality;
+  private ceil: Quality;
+  private readonly defaultCeil: Quality;
+  private readonly mem: Memory;
   private readonly lighting: Lighting;
   private readonly governor = new Governor();
+  private readonly gpu: GpuClock;
   private readonly plain = plainPost();
   private readonly entries: Entry[] = [];
   private readonly inits: Promise<unknown>[] = [];
   private readonly shape: Frame = { color: null!, depth: null, width: 0, height: 0, outWidth: 0, outHeight: 0 };
   private target: WebGLRenderTarget | null = null;
-  private warmTarget: WebGLRenderTarget | null = null;
+  private readonly warmTargets = new Map<string, WebGLRenderTarget>();
   private seen: Post | null = null;
   private readonly canvas: HTMLCanvasElement;
   /** R11G11B10: 4 байта на точку вместо 8 при той же яркости. Шаг виден только без зерна, а оно у нас есть. */
@@ -65,15 +73,21 @@ class Core implements Engine {
     this.canvas = canvas;
     const ask = new URLSearchParams(location.search);
     this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    // Единый счётчик видеопамяти: ставится до первых буферов и текстур движка.
+    this.mem = textures(this.renderer).memory;
     const r = this.renderer, gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
-    r.info.autoReset = false; r.toneMapping = NoToneMapping;
+    r.info.autoReset = false; r.toneMapping = NoToneMapping; this.gpu = new GpuClock(gl as WebGL2RenderingContext);
     // На сервере рисует процессор: подстраиваться не под что, снимок нужен в полном качестве.
     const soft = /llvmpipe|swiftshader|softpipe/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''));
     const q = (ask.get('q') ?? opts.quality ?? 'auto') as Quality | 'auto', fixed = Number(ask.get('dpr') ?? 0);
-    this.auto = !ORDER.includes(q as Quality) && !soft;
-    this.level = ORDER.includes(q as Quality) ? (q as Quality) : 'high';
-    this.pinned = fixed || opts.dpr || (soft ? devicePixelRatio : 0);
     this.phone = Math.min(screen.width, screen.height) < 500;
+    // На iPad по умолчанию mid (плотность 1,6), high остаётся за 2,0; стол, телефон и карта — high.
+    const touch = (navigator.maxTouchPoints ?? 0) > 0 || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+    this.defaultCeil = touch && !this.phone && !soft ? 'mid' : 'high';
+    const start: Quality = ORDER.includes(q as Quality) ? (q as Quality) : this.defaultCeil;
+    this._auto = !ORDER.includes(q as Quality) && !soft;
+    this.level = start; this.ceil = start;
+    this.pinned = fixed || opts.dpr || (soft ? devicePixelRatio : 0);
     this.onLost = opts.onLost;
     this.packed = ask.get('hdr') !== 'half' && packs(gl as WebGL2RenderingContext);
 
@@ -93,8 +107,17 @@ class Core implements Engine {
     addEventListener('pageshow', this.visible);
   }
 
+  get auto(): boolean { return this._auto; }
+  set auto(v: boolean) {
+    this._auto = v;
+    if (v) {
+      this.ceil = this.defaultCeil;
+      if (ORDER.indexOf(this.level) > ORDER.indexOf(this.ceil)) this.setLevel(this.ceil);
+      else this.resized = true;
+    }
+  }
   get quality(): Quality { return this.level; }
-  set quality(q: Quality) { this.auto = false; this.setLevel(q); }
+  set quality(q: Quality) { this._auto = false; this.ceil = q; if (q !== this.level) this.setLevel(q); else this.resized = true; }
   private setLevel(q: Quality): void { if (q !== this.level) { this.level = q; this.applyLevel(); this.governor.reset(0.84); } }
   private applyLevel(): void {
     const l = LEVEL[this.level], s = this.lighting.key.shadow;
@@ -175,13 +198,19 @@ class Core implements Engine {
   }
   private readonly shaded = new Set<string>();
 
+  /** Крошечный буфер того же устройства, что и кадр. Metal на айпаде собирает шейдер под буфер целиком: сглаживание и глубина другие — в игре соберёт ещё раз, посреди кадра. */
+  private tiny(samples: number): WebGLRenderTarget {
+    const deep = !!(this.post ?? this.plain).depth, k = `${samples}${deep}`; let t = this.warmTargets.get(k);
+    if (!t) { t = new WebGLRenderTarget(8, 8, { ...this.hdr(), samples, resolveDepthBuffer: deep }); if (deep) t.depthTexture = new DepthTexture(8, 8, UnsignedIntType); this.warmTargets.set(k, t); }
+    return t;
+  }
+
   /** Собирает шейдеры всего, что есть в сцене, даже спрятанного, вместе с тенью. Рисует в крошечный буфер. */
   async warm(root?: Object3D): Promise<void> {
     const r = this.renderer;
     if (this.lost) return;
-    this.warmTarget ??= new WebGLRenderTarget(8, 8, this.hdr());
     // Цвет и тон входят в ключ шейдера, поэтому собираем при том же виде буфера, что и в игре.
-    r.setRenderTarget(this.warmTarget); this.shades(root ?? this.scene);
+    const like = this.tiny(this.target?.samples ?? 0); r.setRenderTarget(like); this.shades(root ?? this.scene);
     const done = root ? r.compileAsync(root, this.camera, this.scene) : r.compileAsync(this.scene, this.camera);
     r.setRenderTarget(null);
     await done;
@@ -191,7 +220,8 @@ class Core implements Engine {
     const outside = root && !inside(root, this.scene);
     if (outside) this.world.add(root);
     this.place(0); this.lighting.key.shadow.needsUpdate = true;
-    try { r.setRenderTarget(this.warmTarget); r.render(this.scene, this.camera); } finally {
+    // Авто может опуститься до низкого качества, где сглаживания нет: это другой буфер и другая сборка.
+    try { for (const t of !root && this.auto && like.samples ? [this.tiny(0), like] : [like]) { r.setRenderTarget(t); r.render(this.scene, this.camera); } } finally {
       r.setRenderTarget(null);
       if (outside) this.world.remove(root);
       for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; }
@@ -204,16 +234,19 @@ class Core implements Engine {
     // Экран на 120 Гц: рисуем через раз. Ровные 60 и холодный айпад лучше.
     if (gap < 10.5) return;
     this.last = now;
+    this.gpu.peek();
     const t = performance.now(), dt = gap / 1000;
     this.frame(Math.min(dt, MAX_DT));
     const js = performance.now() - t, s = this.stats;
     s.js += (js - s.js) * 0.05;
     if (gap < 250) s.frame += (gap - s.frame) * 0.05;
-    if (this.pinned && !this.auto) return;
+    if (this.pinned && !this._auto) return;
+    const g = this.gpu; g.mark();
+    if (g.fresh) { g.fresh = false; if (g.hi - g.lo < 6) s.gpu += (g.hi - s.gpu) * 0.2; this.governor.gpu(g.lo / 1000, g.hi / 1000); }
     const wish = this.governor.push(dt, js / 1000);
     if (wish === 'none') return;
     if (wish === 'scale') this.resized = true;
-    else if (this.auto) { const i = ORDER.indexOf(this.level) + (wish === 'lower' ? -1 : 1); if (i >= 0 && i < 3) this.setLevel(ORDER[i]!); }
+    else if (this._auto) { const top = ORDER.indexOf(this.ceil), i = ORDER.indexOf(this.level) + (wish === 'lower' ? -1 : 1); if (i >= 0 && i <= top) this.setLevel(ORDER[i]!); }
   };
 
   frame(dt: number): void {
@@ -241,7 +274,7 @@ class Core implements Engine {
     r.setRenderTarget(this.target); r.render(this.scene, this.camera);
     post.render(this.shape, this, dt);
     const s = this.stats, i = r.info;
-    s.calls = i.render.calls; s.tris = i.render.triangles; s.programs = i.programs?.length ?? 0; s.mb = (memory.tex + memory.buf) / 1048576;
+    s.calls = i.render.calls; s.tris = i.render.triangles; s.programs = i.programs?.length ?? 0; s.mb = this.mem.mb;
   }
 
   /** Всё, что движок ставит в сцену перед отрисовкой. */
@@ -271,14 +304,13 @@ class Core implements Engine {
     this.resized = false;
     const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight), l = LEVEL[this.level];
     const top = this.pinned || Math.min(devicePixelRatio || 1, this.phone ? l.phone : l.pad), dpr = this.pinned || Math.max(Math.min(top, 0.75), top * this.governor.scale);
-    // Экран держим в полном размере: смена долей разрешения не трогает canvas и не мигает.
-    const full = this.pinned || Math.min(devicePixelRatio || 1, this.phone ? LEVEL.high.phone : LEVEL.high.pad), f = this.shape, r = this.renderer;
+    // Экран держим по потолку этого запуска: на ходу canvas не меняется и не мигает.
+    const c = LEVEL[this.ceil], full = this.pinned || Math.min(devicePixelRatio || 1, this.phone ? c.phone : c.pad), f = this.shape, r = this.renderer;
     const ow = Math.round(w * full), oh = Math.round(h * full), tw = Math.max(1, Math.round(w * dpr)), th = Math.max(1, Math.round(h * dpr));
     if (f.outWidth !== ow || f.outHeight !== oh) { r.setPixelRatio(1); r.setSize(ow, oh, false); f.outWidth = ow; f.outHeight = oh; this.shapeChanged = true; }
     if (this.camera.aspect !== w / h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
     this.stats.dpr = dpr;
-    // Маленький экран может позволить себе сглаживание вчетверо.
-    const samples = l.samples && tw * th < 1.4e6 ? 4 : l.samples;
+    const samples = l.samples;
     if (f.width !== tw || f.height !== th || this.target?.samples !== samples) { f.width = tw; f.height = th; this.build(samples); }
   }
 
@@ -290,9 +322,8 @@ class Core implements Engine {
       this.target = new WebGLRenderTarget(f.width, f.height, { ...this.hdr(), samples, resolveDepthBuffer: deep });
       if (deep) this.target.depthTexture = new DepthTexture(f.width, f.height, UnsignedIntType);
     }
-    // цвет и глубина, сглаживание — те же буферы ещё samples раз; экран дважды по 4, карта теней 4 + 4
-    const px = (this.packed ? 4 : 8) + 4;
-    memory.buf = f.width * f.height * px * (1 + samples) + f.outWidth * f.outHeight * 8 + this.lighting.key.shadow.mapSize.x ** 2 * 8;
+    // Точный счёт идёт через WebGL2-перехват (this.mem); memory.buf не прибавляем, чтобы не считать дважды.
+    memory.buf = 0;
     f.color = this.target!.texture; f.depth = this.target!.depthTexture; this.shapeChanged = true;
   }
 
@@ -305,7 +336,7 @@ class Core implements Engine {
     else if (!on && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
   };
   private lose = (e: Event): void => {
-    e.preventDefault(); this.lost = true;
+    e.preventDefault(); this.lost = true; this.gpu.drop();
     this.doom(5000);
   };
   private doom(ms: number): void { clearTimeout(this.lostTimer); this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, ms); }
@@ -320,7 +351,7 @@ class Core implements Engine {
     this.canvas.removeEventListener('webglcontextlost', this.lose); this.canvas.removeEventListener('webglcontextrestored', this.regain);
     document.removeEventListener('visibilitychange', this.visible); removeEventListener('pageshow', this.visible);
     for (const e of this.entries.splice(0)) e.s.dispose?.();
-    this.post?.dispose?.(); this.plain.dispose?.(); this.target?.depthTexture?.dispose(); this.target?.dispose(); this.warmTarget?.dispose();
+    this.post?.dispose?.(); this.plain.dispose?.(); this.target?.depthTexture?.dispose(); this.target?.dispose(); for (const t of this.warmTargets.values()) { t.depthTexture?.dispose(); t.dispose(); }
     this.lighting.dispose(); this.renderer.dispose();
   }
 }

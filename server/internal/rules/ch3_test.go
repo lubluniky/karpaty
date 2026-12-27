@@ -481,6 +481,7 @@ func TestTunnelWords(t *testing.T) {
 		if _, ok := c.r.talker.who[k]; !ok {
 			t.Errorf("%s has no voice", k)
 		}
+		keys = append(keys, "ui.radio."+c.r.talker.who[k]) // the name over the line
 	}
 	for l, w := range words {
 		for _, k := range append(keys, said...) {

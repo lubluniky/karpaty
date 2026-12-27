@@ -17,24 +17,26 @@ export function watchLate() {
   wrap('texImage2D', (gl, a) => { const s = a.length < 9 ? a[5] : null; tex(gl, a[0], s ? s.width : a[3], s ? s.height : a[4], 1, a[2]); }); wrap('compressedTexImage2D', (gl, a) => tex(gl, a[0], a[3], a[4], 1, a[2]));
   wrap('bufferData', (_gl, [, d]) => { const n = typeof d === 'number' ? d : d?.byteLength ?? 0; if (n > 65536) L.buffers.push({ ...at(), kb: Math.round(n / 1024), from: from() }); });
   let last = 0; const raf = requestAnimationFrame.bind(globalThis);
-  // Промежуток между кадрами на общей машине меряет соседей. Работа самой игры в кадре — отдельно.
-  globalThis.requestAnimationFrame = (f) => raf((t) => { const a = now(); f(t); const d = now() - a; if (L.on) { L.work.push(d); if (d > 33.4) L.busy.push({ ...at(), ms: Math.round(d) }); } });
+  // Промежуток между кадрами на общей машине меряет соседей. Работа самой игры в кадре — отдельно, и за вычетом пауз, когда машина остановила весь процесс: их слышит сторож, поток рядом, которому игра не мешает.
+  const zero = performance.timeOrigin, pulse = new Worker(URL.createObjectURL(new Blob(['let l = performance.timeOrigin + performance.now(), g = []; setInterval(() => { const t = performance.timeOrigin + performance.now(); if (t - l > 12) g.push([l + 4, t]); l = t; }, 4); onmessage = () => { postMessage(g); };'])));
+  L.gaps = () => new Promise((ok) => { pulse.onmessage = (e) => ok(e.data.map(([a, b]) => [a - zero, b - zero])); pulse.postMessage(0); });
+  globalThis.requestAnimationFrame = (f) => raf((t) => { const a = now(); f(t); const d = now() - a; if (L.on) { L.work.push(d); if (d > 33.4) L.busy.push({ ...at(), ms: Math.round(d), a, b: a + d }); } });
   const tick = () => { const t = now(); if (L.on) { if (last) { const d = t - last; L.frames.push(d); if (d > 33.4) L.long.push({ ...at(), ms: Math.round(d) }); } last = t; } else last = 0; raf(tick); }; raf(tick);
   new MutationObserver(() => { if (!L.on && document.documentElement?.dataset.ready === '1') { L.load = Math.round(now()); L.t0 = now(); L.on = true; } }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-ready'] });
 }
 /** Отчёт: у программы имя материала и ключ от three, у остального место в коде, откуда позвали. */
-export const late = (p) => p.evaluate(() => {
-  const L = globalThis.karpatyLate, w = [...L.work].sort((a, b) => a - b), info = globalThis.karpaty?.engine?.renderer.info.programs ?? [], f = [...L.frames].sort((a, b) => a - b), q = (k) => Math.round((f[Math.min(f.length - 1, Math.floor(f.length * k))] ?? 0) * 10) / 10;
-  return { load: L.load, frames: f.length, p50: q(0.5), p99: q(0.99), max: q(1), work: [0.5, 0.99, 1].map((k) => Math.round((w[Math.min(w.length - 1, Math.floor(w.length * k))] ?? 0) * 10) / 10), busy: L.busy, long: L.long, buffers: L.buffers, textures: L.textures,
+export const late = (p) => p.evaluate(async () => {
+  const L = globalThis.karpatyLate, gaps = await L.gaps(), own = L.busy.map((e) => ({ t: e.t, step: e.step, all: e.ms, ms: Math.round(e.b - e.a - gaps.reduce((s, [x, y]) => s + Math.max(0, Math.min(y, e.b) - Math.max(x, e.a)), 0)) })).filter((e) => e.ms > 33), w = [...L.work].sort((a, b) => a - b), info = globalThis.karpaty?.engine?.renderer.info.programs ?? [], f = [...L.frames].sort((a, b) => a - b), q = (k) => Math.round((f[Math.min(f.length - 1, Math.floor(f.length * k))] ?? 0) * 10) / 10;
+  return { load: L.load, frames: f.length, p50: q(0.5), p99: q(0.99), max: q(1), work: [0.5, 0.99, 1].map((k) => Math.round((w[Math.min(w.length - 1, Math.floor(w.length * k))] ?? 0) * 10) / 10), busy: own, stalled: L.busy.length - own.length, long: L.long, buffers: L.buffers, textures: L.textures,
     programs: L.programs.map(({ o, ...e }) => { const m = info.find((k) => k.program === o); const cut = (k) => k.cacheKey.split(','), near = m && info.filter((k) => k !== m && k.type === m.type && k.name === m.name).map((k) => { const a = cut(m), b = cut(k); return a.map((v, i) => (v === b[i] ? '' : `${i}: ${String(b[i]).slice(0, 40)} → ${v.slice(0, 40)}`)).filter(Boolean); }).sort((a, b) => a.length - b.length)[0];
       return { ...e, name: m?.name ?? '?', type: m?.type, key: m?.cacheKey?.slice(0, 700) ?? '', near: near?.slice(0, 6).join('; ') }; }) };
 });
 export function tell(name, r) {
-  console.log(`${name}: загрузка ${(r.load / 1000).toFixed(1)} с; после неё программ ${r.programs.length}, текстур ${r.textures.length}, больших буферов ${r.buffers.length}; кадров ${r.frames}, половина ${r.p50} мс, 99% ${r.p99} мс, худший ${r.max} мс, дольше 33 мс ${r.long.length}; работа игры в кадре: половина ${r.work[0]} мс, 99% ${r.work[1]}, худшая ${r.work[2]}, дольше 33 мс ${r.busy.length}`);
+  console.log(`${name}: загрузка ${(r.load / 1000).toFixed(1)} с; после неё программ ${r.programs.length}, текстур ${r.textures.length}, больших буферов ${r.buffers.length}; кадров ${r.frames}, половина ${r.p50} мс, 99% ${r.p99} мс, худший ${r.max} мс, дольше 33 мс ${r.long.length}; работа игры в кадре: половина ${r.work[0]} мс, 99% ${r.work[1]}, худшая ${r.work[2]}; дольше 33 мс по вине игры ${r.busy.length}, по вине машины ${r.stalled}`);
   for (const e of r.programs) console.log(`  программа ${e.t} с [${e.step}] ${e.name} ${e.type ?? ''} | ${e.from}${e.near ? ` | отличие ${e.near}` : ''}`);
   const by = new Map(); for (const e of [...r.textures.filter((q) => q.kpx >= 16).map((q) => ({ ...q, k: `текстура ${q.what}` })), ...r.buffers.map((q) => ({ ...q, k: `буфер ${q.kb} КБ` }))]) { const k = `${e.k} | ${e.from}`, v = by.get(k) ?? { n: 0, e }; v.n++; by.set(k, v); }
   for (const [k, v] of by) console.log(`  ${v.e.t} с [${v.e.step}] ×${v.n} ${k}`);
-  for (const e of [...r.busy].sort((a, b) => b.ms - a.ms).slice(0, 12)) console.log(`  работа ${e.ms} мс на ${e.t} с [${e.step}]`);
+  for (const e of [...r.busy].sort((a, b) => b.ms - a.ms).slice(0, 12)) console.log(`  работа ${e.ms} мс (всего ${e.all}) на ${e.t} с [${e.step}]`);
   for (const e of [...r.long].sort((a, b) => b.ms - a.ms).slice(0, 12)) console.log(`  кадр ${e.ms} мс на ${e.t} с [${e.step}]`);
 }
 
@@ -56,7 +58,7 @@ if (process.argv[1]?.endsWith('late.mjs')) {
     const mark = (s) => p.evaluate((n) => { globalThis.karpatyLate.step = n; }, s), run = async (s, f, a) => { await mark(s); await p.evaluate(f, a).catch((e) => { console.log(`  ${quality} ${s}: ${String(e).split('\n')[0]}`); bad++; }); };
     for (const n of ['wagon', 'window', 'cab', 'torch', 'train', 'logs', 'suitcases', 'fallen', 'lisova']) { await mark(`место ${n}`); await goto(p, POINTS[n], 20); }
     await mark('чужие'); await goto(p, POINTS.attack, 240); await mark('место wagon'); await goto(p, POINTS.wagon, 10);
-    await run('вещь в руке', (l) => { const s = karpaty.net.state; for (const n of l) { let i = s.items.indexOf(n); if (i < 1) continue; karpatyLate.step = `в руке ${n}`; s.self.held = i; karpatyStep(24); } s.self.held = 0; karpatyStep(24); }, items);
+    await run('вещь в руке', (l) => { const s = karpaty.net.state, me = s.entities.get(s.me); for (const n of l) { const i = s.items.indexOf(n); if (i < 1) continue; karpatyLate.step = `в руке ${n}`; me.state = me.state & 255 | i << 8; karpatyStep(40); if (karpaty.game.hands.item !== n) throw new Error(`вещь ${n} в руку не легла`); } me.state &= 255; karpatyStep(40); }, items);
     const put = `(root, n) => { const c = karpaty.engine.camera, w = karpaty.engine.world, v = c.getWorldDirection(root.position.clone()), at = c.getWorldPosition(root.position.clone()); w.add(root); root.position.copy(w.worldToLocal(at.addScaledVector(v, 1.6))); karpatyStep(n); root.removeFromParent(); }`;
     await run('вещи', ([l, f]) => { const put = eval(f), art = karpaty.game.beings.art; for (const n of l) { karpatyLate.step = `вещь ${n}`; const v = art.createProp(n, 0); karpatyStep(1); put(v.root, 3); v.setDamage(1); put(v.root, 2); v.dispose(); } }, [props, put]);
     await run('напарник', ([l, f]) => { const put = eval(f), art = karpaty.game.beings.art; for (const j of ['mustard', 'navy']) for (const body of ['m', 'f']) { const v = art.createPartner(j, body); karpatyLate.step = `напарник ${j} ${body}`; put(v.root, 3); for (const n of l) { karpatyLate.step = `напарник ${body} держит ${n}`; v.setItem(n); put(v.root, 2); } v.dispose(); } }, [items, put]);

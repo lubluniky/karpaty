@@ -80,6 +80,9 @@ func (r *Rules) checkQuests() {
 		s.T += dt
 		if q.Live { // what was undone has to be done again
 			for k := range s.Step {
+				if q.Steps[k].Do == "aboard" && r.inside() {
+					continue // one is down, but on the train: they have to raise them, not to look for the train
+				}
 				if r.progress(&q.Steps[k], s) < int(q.Steps[k].N) && !(q.Steps[k].N == 2 && s.One && r.progress(&q.Steps[k], s) > 0) {
 					s.Step, s.N, changed = k, 0, true
 					break

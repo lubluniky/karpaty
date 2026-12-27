@@ -92,6 +92,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 // idle is how long a client may be silent; its own patience is four seconds.
 var idle = 7 * time.Second
 
+// loads is the same for one who still loads the chapter: a tablet that unpacks the models does nothing
+// else, not even a ping.
+var loads = 60 * time.Second
+
 func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 	if o := q.Header.Get("Origin"); o != "" {
 		if _, h, _ := strings.Cut(o, "://"); !s.ours(h) {
@@ -157,7 +161,11 @@ func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 	for first := true; ; first = false {
 		// A playing client says something every second, a page in the background nothing. The
 		// socket itself proves nothing: behind `tailscale serve` it outlives the device.
+		from := time.Now()
 		b, err := c.Read(idle)
+		for errors.Is(err, ws.ErrQuiet) && cl.Loading() && time.Since(from) < loads {
+			b, err = c.Read(idle)
+		}
 		if first {
 			var h proto.Hello
 			if r := (proto.R{B: b}); err == nil && r.U8() == proto.TagHello {
