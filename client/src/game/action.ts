@@ -94,7 +94,7 @@ export class Reach {
       else if (v.kind === Kind.item) { if (v.e.frame !== h.frame) continue; deed = 'pick'; size = 0.28; up = 0.12; }
       else if (v.kind === Kind.build || v.kind === Kind.prop) { if (v.e.frame !== h.frame) continue; deed = v.name === 'window' ? ((v.e.state & 8) === 0 && this.boards() ? 'build' : 'none') : DEED[v.name] ?? 'none'; size = SIZE[v.name] ?? 0.3; up = v.name === 'door' ? 1 : v.name === 'fallen_tree' ? 0.42 : v.name === 'place1' ? 0.38 : 0; }
       if (deed === 'fill' && !this.fuel()) deed = 'none'; // пустыми руками ящик не трогаем
-      if (deed === 'plank' && this.count('wood') < 1) deed = 'none';
+      if (deed === 'plank' && (this.count('wood') < 1 || this.count('plank') >= 2)) deed = 'none'; // досок уже на щит
       if (deed === 'sit' && this.held().startsWith('ticket')) deed = 'none'; // читают билет: лавка не перебивает
       if (deed === 'saw' && v.e.hp <= 0) deed = 'none'; // уже распилена
       if (talk && LEVERS.has(deed)) deed = 'none';

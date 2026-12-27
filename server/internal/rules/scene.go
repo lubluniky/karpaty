@@ -396,6 +396,10 @@ func (r *Rules) notice(dt float32, fight bool) {
 	}
 	if n > a.Broken {
 		r.vira("window", nil)
+		if r.pane > 1 && r.g.Now > r.paneAt+20 { // she does not say which one
+			r.paneAt = r.g.Now
+			r.emit(ev{what: proto.WhatToast, key: "hint.window." + strconv.Itoa(int(r.pane)-1)})
+		}
 	}
 	a.Broken = n
 	switch c := &r.count; {
