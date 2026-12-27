@@ -9,7 +9,9 @@ import (
 
 // Those without a ticket. Owned by forge-ai. What a player can learn about them:
 //   - they come closer only while no light is on them and not both of you look;
-//   - the light holds one off, each time for less; an axe needs three blows, but one blow is
+//   - the light holds one off, each time later, then it
+//     tries from another side; on the way it drives one out of the car to the
+//     nearest door, at once if somebody opens it; an axe needs three blows, but one blow is
 //     enough to throw them off the train;
 //   - a blow is seen and heard half a second before it falls;
 //   - they do not finish the fallen, they drag them away into the dark.
@@ -53,14 +55,18 @@ type Mon struct {
 	Beam       float32 // how long the light was on it
 	Nerve      int     // how many times the light drove it back
 	Stun       float32
-	Still      bool   // the one who stands apart and never comes
-	Prey       uint16 // the hero it is after
-	Knocks     int    // how many times more on the roof
+	Still      bool    // the one who stands apart and never comes
+	Prey       uint16  // the hero it is after
+	Knocks     int     // how many times more on the roof
+	Out        float32 // on the way: seconds of light on it, at Eject.Hold it falls out
+	Exit       uint16  // the door or the window it backs to, 0 not chosen
+	Back       bool    // stunned by fear: steps away from Fx, Fz
+	Fx, Fz     float32
+	Around     float32 // seconds it still goes round, the light stops them
+	Fling      bool    // a door was opened behind its back: out at once
 
-	ring   bool // only goes round the prey: there are enough of others
-	back   bool // stunned by fear: steps away from fx, fz
-	shown  bool // the light was on it
-	fx, fz float32
+	ring   bool    // only goes round the prey: there are enough of others
+	shown  bool    // the light was on it
 	gx, gz float32 // where it steps to
 	step   float32 // seconds left for the step
 	wait   float32
@@ -125,19 +131,6 @@ func (r *Rules) release(e *game.Entity) {
 	}
 }
 
-// rouse makes one who stands and waits come: from the queue first. false: nobody stands.
-func (r *Rules) rouse() bool {
-	for want := range 2 {
-		for _, e := range r.mons {
-			if m := mon(e); !m.Still && (want == 0 && m.Mode == modeQueue || want == 1 && m.Mode == modeWatch) {
-				r.become(e, modeCome)
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // wound is a blow of p at e.
 func (r *Rules) wound(e *game.Entity, dmg float32, p *game.Player) {
 	m := mon(e)
@@ -166,7 +159,7 @@ func (r *Rules) wound(e *game.Entity, dmg float32, p *game.Player) {
 	case modeWatch, modeQueue, modeJump, modeDrag:
 		r.become(e, modeCome)
 	}
-	m.Stun, m.Wind, m.back, m.fx, m.fz = 0.5, 0, true, p.WX, p.WZ
+	m.Stun, m.Wind, m.Back, m.Fx, m.Fz = 0.5, 0, true, p.WX, p.WZ
 	m.Cool = max(m.Cool, 0.6)
 	e.Play(proto.AnimStunned)
 	if d := hyp(e.WX-p.WX, e.WZ-p.WZ); e.Frame == 0 && d > 0.05 {
@@ -186,7 +179,7 @@ func (r *Rules) scare(x, z, dist, sec float32) {
 			case modeDrag:
 				r.become(e, modeCome)
 			}
-			m.Stun, m.Wind, m.back, m.fx, m.fz = max(m.Stun, sec), 0, true, x, z
+			m.Stun, m.Wind, m.Back, m.Fx, m.Fz = max(m.Stun, sec), 0, true, x, z
 		}
 	}
 }
@@ -215,7 +208,7 @@ func (r *Rules) watched(e *game.Entity) (s sight) {
 		if d > 0.6 {
 			c = (dx*float32(sy) + dz*float32(cy)) / d
 		}
-		if c < 0.86 || d > 1.5 && !r.sees(p, e, d) { // half a radian to each side
+		if c < 0.86 || (d > 1.5 || p.Frame == 0 && e.Frame == 0) && !r.sees(p, e, d) { // half a radian to each side
 			continue
 		}
 		s.eyes++
@@ -238,7 +231,10 @@ func (r *Rules) sees(p *game.Player, e *game.Entity, d float32) bool {
 			}
 		}
 	}
-	return d < 3 || e.Frame != 0 || r.g.Sees(p.WX, p.WZ, e.WX, e.WZ)
+	if d < 3 && p.Frame == 0 && e.Frame == 0 { // a trunk does not hide one so near, a wall does
+		return !r.g.Walled(p.WX, p.WZ, e.WX, e.WZ)
+	}
+	return e.Frame != 0 || r.g.Sees(p.WX, p.WZ, e.WX, e.WZ)
 }
 
 // crosses: a car stands between two places on the ground.
@@ -305,7 +301,7 @@ func (r *Rules) through(p *game.Player, e *game.Entity) bool {
 // doorsOpen: no shut door on the way along a car.
 func (r *Rules) doorsOpen(frame uint8, a, b float32) bool {
 	for _, o := range r.doors {
-		if o.Frame == frame && o.X == 0 && (a-o.Z)*(b-o.Z) < 0 && o.State&buildOpen == 0 {
+		if o.Frame == frame && o.X == 0 && (a-o.Z)*(b-o.Z) < 0 && o.State&(buildOpen|buildBroken) == 0 {
 			return false
 		}
 	}
@@ -349,10 +345,18 @@ func (r *Rules) fear(e *game.Entity, m *Mon, s sight, dt float32) bool {
 	if m.Beam < b.Beam*(1+0.35*float32(min(m.Nerve, 4))) {
 		return false
 	}
-	m.Beam, m.Wind, m.Stun, m.back = 0, 0, b.BeamHold, true
-	m.fx, m.fz = s.by.WX, s.by.WZ
+	m.Beam, m.Wind, m.Stun, m.Back = 0, 0, b.BeamHold, true
+	m.Fx, m.Fz = s.by.WX, s.by.WZ
 	m.Nerve++
 	r.log("drove", s.by)
+	n := b.Detour
+	if m.Mode == modeIn {
+		n *= 2 // inside it is held longer, there is only one way back
+	}
+	if m.Nerve%max(1, n) == 0 { // not this way: into the dark, round, and from another side
+		m.Around, m.Entry = b.Around, -1
+		r.log("detour", s.by)
+	}
 	return true
 }
 
@@ -445,6 +449,9 @@ func (r *Rules) lost(e *game.Entity) bool {
 func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s sight, dt float32) bool {
 	far := between(e, p.Entity) - e.R - p.R
 	level := e.WY-p.WY < 1.6 && p.WY-e.WY < 1.6
+	if far < d.Reach && e.Frame == 0 && p.Frame == 0 && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ) {
+		far = 1e3 // walls are thinner than an arm is long
+	}
 	if m.Wind > 0 {
 		e.State |= monWindup
 		r.look(e, p.WX, p.WZ)

@@ -1,0 +1,67 @@
+{
+ "id": "loco-dead-lod2",
+ "layers": "train",
+ "tris": {
+  "static": 1122,
+  "mv.wheel1": 62,
+  "mv.wheel2": 62,
+  "mv.wheel3": 62,
+  "mv.wheel4": 62
+ },
+ "lights": [
+  {
+   "name": "fire.ash",
+   "pos": [
+    0.0,
+    0.55,
+    -0.35
+   ],
+   "w": 60.0
+  },
+  {
+   "name": "lamp.cab",
+   "pos": [
+    0.3,
+    3.05,
+    -1.95
+   ],
+   "w": 40.0
+  },
+  {
+   "name": "lamp.spill",
+   "pos": [
+    0.0,
+    2.75,
+    3.75
+   ],
+   "w": 6.0
+  },
+  {
+   "name": "sky.moon",
+   "pos": [
+    -7.0,
+    12.0,
+    5.0
+   ],
+   "w": 500.0
+  }
+ ],
+ "mv": {},
+ "lm": {
+  "size": 256,
+  "pad": 2,
+  "px_per_cm": 0.154,
+  "util": 0.846,
+  "vis_faces": 0.967,
+  "vis_area": 0.997
+ },
+ "scale": [
+  1.2829,
+  0.7785,
+  0.8268
+ ],
+ "bytes": {
+  ".glb": 36268,
+  "-lm.ktx2": 67901
+ }
+}

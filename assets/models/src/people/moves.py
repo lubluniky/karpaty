@@ -29,7 +29,7 @@ def look(r, p, dirn, neck=.4, up=(0, 1, 0)):
 def ground(r, p, s, at, foot=False, out=22, pitch=38):
     """Ладонь или носок на землю."""
     x = 1 if s == "l" else -1
-    if foot: return plant(r, p, s, at, yaw=x * out, pitch=pitch, pole=(x * 1., .45, .8))
+    if foot: return plant(r, p, s, at, yaw=x * out, pitch=pitch, pole=(x * 1., -.10, .55))
     return palm(r, p, s, np.asarray(at, float) + [0, .083, 0], (x * .25, -.05, 1), (0, -1, 0), (x * 1., .75, -.25))
 def crawl_pose(r, hip=.50, chest=.44, lz=(.26, .10), rz=(.02, -.24), head=(0, .05, 1)):
     """Четвереньки: таз и плечи низко, локти и колени наружу, лицо вперёд. lz, rz — z ладони и стопы слева и справа."""
@@ -44,12 +44,14 @@ def coatfall(r, stiff=46., damp=7., keep=.10):
         loop = f.loop
         for p, s in ch: r.swing(frames, fps, [f"coat_{p}1_{s}", f"coat_{p}2_{s}"], loop, stiff=stiff, damp=damp, grav=9., keep=keep)
         for q in frames:
+            hw = r.fk(q)["hips"][0]; up = sm(qrot(hw, (0, 1, 0))[1], .35, .8)
             for s in "lr":
-                d = qrot(q.get(f"thigh_{s}", ID), r.rest(f"calf_{s}")); th = np.degrees(np.arctan2(d[2], -d[1])) if abs(d[2]) + abs(d[1]) > 1e-6 else 0.; th = th if th > -120 else th + 360; side = np.degrees(np.arctan2(abs(d[0]), np.hypot(d[1], d[2]) + 1e-6)); x = 1 if s == "l" else -1; de = sm(th, 35, 75)      # бедро поднято высоко: перед и бок пальто лежат прямо на нём
+                d = qrot(q.get(f"thigh_{s}", ID), r.rest(f"calf_{s}")); th = np.degrees(np.arctan2(d[2], -d[1])) if abs(d[2]) + abs(d[1]) > 1e-6 else 0.; th = th if th > -120 else th + 360; side = np.degrees(np.arctan2(abs(d[0]), np.hypot(d[1], d[2]) + 1e-6)); x = 1 if s == "l" else -1; de = sm(max(th, side * (th > -25)), 2, 34)      # бедро поднято высоко: перед и бок пальто лежат прямо на нём
                 for p in "fsb":
                     a, b = f"coat_{p}1_{s}", f"coat_{p}2_{s}"; u = qrot(q.get(a, ID), (0, -1, 0)); pi = np.degrees(np.arctan2(u[2], -u[1])); ro = np.degrees(np.arctan2(u[0] * x, np.hypot(u[1], u[2]) + 1e-6)); lo, hi = {"f": (max(-6, th * .92 - 3), 125), "s": (th * .82 if th > 0 else th * .5 - 8, max(8, th * .95)), "b": (-70, 3 + max(0, th - 45) * .75 if th > 0 else min(3, th * .7 + 6))}[p]; pi = np.clip(pi, lo, max(lo, hi)); ro = np.clip(ro, -2 if p != "s" else side * .55 - 4, 40); q[a] = R(-pi, 0, x * ro)
                     u = qrot(q.get(b, ID), (0, -1, 0)); p2 = np.clip(np.degrees(np.arctan2(u[2], -u[1])), -45, 62 if p == "b" else 45 if p == "s" else 20); q[b] = R(-p2, 0, x * np.clip(np.degrees(np.arctan2(u[0] * x, 1)), -8, 20))
-                    if p != "b" and de > 0: q[a], q[b] = slerp(q[a], q.get(f"thigh_{s}", ID), de), slerp(q[b], ID, de)
+                    if p != "b" and de > 0: T = q.get(f"thigh_{s}", ID); T = qmul(R(max(0, th - 105) * (.8 if p == "f" else .35), 0, 0), T); o = r.pos[a] - r.pos[f"thigh_{s}"]; q[a], q[b] = slerp(q[a], T, de), slerp(q[b], ID, de); q.move[a] = de * (qrot(T, o) - o)      # вокруг сустава бедра, а не вокруг своей точки
+                    if p != "b": hd = up * sm(np.degrees(np.arccos(np.clip(-d[1] / (np.linalg.norm(d) + 1e-9), -1, 1))), 48, 75); hd > 0 and q.__setitem__(b, slerp(q[b], qfrom(np.array([0, -1., 0]), qrot(qinv(qmul(hw, q[a])), np.array([0, -1., 0]))), .85 * hd))      # тело прямо, бедро задрано: край полы свисает с него вниз
         return frames
     f.loop = True; return f
 def clip(m, name, dur, fn, fps=30, loop=True, coat=True, **ev):

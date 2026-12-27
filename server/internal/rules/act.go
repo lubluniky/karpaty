@@ -10,9 +10,16 @@ import (
 // Act is what a player wants. Everything is checked here.
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
-	p.Loading = false // who presses a button sees the game
+	p.Loading = false                                            // who presses a button sees the game
+	if on := a.Do == proto.DoPause && a.N != 0; on != h.paused { // who does anything else is back
+		h.paused = on
+		r.still()
+	}
+	if a.Do == proto.DoPause {
+		return
+	}
 	if h.Down > 0 {
-		if a.Do != proto.DoReady && a.Do != proto.DoPause {
+		if a.Do != proto.DoReady {
 			r.fail(p, "down")
 		}
 		return
@@ -157,6 +164,9 @@ func (r *Rules) touchable(p *game.Player, e *game.Entity) bool {
 	if m := mon(e); m.Mode == modeHang && p.Frame == e.Frame && m.Entry < len(r.entries) {
 		w := r.entries[m.Entry].win
 		return w == nil || w.State&buildBoarded == 0
+	}
+	if p.Frame == 0 && e.Frame == 0 {
+		return between(p.Entity, e) > 4 || !r.g.Walled(p.WX, p.WZ, e.WX, e.WZ)
 	}
 	return p.Frame == e.Frame || p.Frame == 0 && mon(e).Mode == modeHang || p.Frame != 0 && e.Frame == 0 && r.onEdge(p.Entity) || p.Frame != 0 && e.Frame != 0
 }
@@ -335,6 +345,9 @@ func (r *Rules) nearBuild(p *game.Player, what string) bool {
 }
 
 func (r *Rules) craft(p *game.Player, n int) {
+	if r.play != nil && r.play.craft(p, n) {
+		return
+	}
 	h := hero(p)
 	if n <= 0 || n >= len(r.d.recipe) {
 		r.fail(p, "nothing")
@@ -615,6 +628,9 @@ func (r *Rules) dodge(p *game.Player) {
 
 // use is the one button: the natural thing with what one looks at.
 func (r *Rules) use(p *game.Player, e *game.Entity, obj int) {
+	if r.play != nil && r.play.use(p, e, obj) {
+		return
+	}
 	if e == nil {
 		if obj < 0 {
 			obj = r.ahead(p)
@@ -704,7 +720,7 @@ func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 	}
 	r.emit(ev{what: proto.WhatBroke, src: p.ID, dst: r.tree.ID, typ: r.tree.Type, x: r.tree.WX, z: r.tree.WZ})
 	r.trunk(r.tree.WX, r.tree.WZ, 1)
-	r.g.Remove(r.tree)
+	r.tree.HP, r.tree.R = 0, 0 // two halves lie on both sides of the rails
 	r.tree = nil
 	for _, o := range r.g.Players {
 		if o.Online && hero(o).hands.what == proto.DoWork {

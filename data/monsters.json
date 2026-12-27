@@ -1,13 +1,15 @@
 {
-  "passenger":  { "chapter": 1, "ai": "passenger", "hp": 60, "r": 0.35, "damage": 9, "reach": 1.3,
+  "passenger":  { "chapter": 1, "ai": "passenger", "hp": 60, "r": 0.35, "damage": 22, "reach": 1.3,
     "speed": { "walk": 1.4, "creep": 0.8, "run": 5.8, "chase": 9.5, "climb": 1.6, "roof": 2.4, "flee": 6.5 },
     "windup": 0.5, "cooldown": 1.8, "sight": 45, "fear": 1, "breaks": 12 },
-  "mavka":      { "chapter": 2, "ai": "mavka", "hp": 90, "r": 0.35, "damage": 22, "reach": 1.4,
+  "mavka":      { "chapter": 2, "ai": "mavka", "hp": 90, "r": 0.35, "damage": 0, "reach": 1.4,
     "speed": { "walk": 3.2, "creep": 1.6, "run": 6, "chase": 6, "climb": 0, "roof": 0, "flee": 7 }, "windup": 0.8, "cooldown": 3, "sight": 60, "fear": 0.4 },
-  "controller": { "chapter": 3, "ai": "controller", "hp": 0, "r": 0.45, "damage": 45, "reach": 1.9,
+  "controller": { "chapter": 3, "ai": "controller", "script": true, "hp": 0, "r": 0.45, "damage": 45, "reach": 1.9,
     "speed": { "walk": 0.9, "creep": 0.6, "run": 3.6, "chase": 3.6, "climb": 0, "roof": 0, "flee": 0 }, "windup": 1.2, "cooldown": 4, "sight": 14, "fear": 0 },
-  "switchman":  { "chapter": 4, "ai": "switchman", "hp": 0, "r": 0.4, "damage": 0, "reach": 0,
+  "switchman":  { "chapter": 4, "ai": "switchman", "script": true, "hp": 0, "r": 0.4, "damage": 0, "reach": 0,
     "speed": { "walk": 0, "creep": 0, "run": 0, "chase": 0, "climb": 0, "roof": 0, "flee": 0 }, "windup": 0, "cooldown": 0, "sight": 200, "fear": 0 },
-  "deadtrain":  { "chapter": 4, "ai": "deadtrain", "hp": 0, "r": 2, "damage": 200, "reach": 3,
-    "speed": { "walk": 7, "creep": 5, "run": 11, "chase": 12.5, "climb": 0, "roof": 0, "flee": 0 }, "windup": 0, "cooldown": 0, "sight": 1000, "fear": 0 }
+  "deadtrain":  { "chapter": 4, "ai": "deadtrain", "script": true, "hp": 0, "r": 2, "damage": 200, "reach": 3,
+    "speed": { "walk": 7, "creep": 5, "run": 11, "chase": 12.5, "climb": 0, "roof": 0, "flee": 0 }, "windup": 0, "cooldown": 0, "sight": 1000, "fear": 0 },
+  "vira":       { "chapter": 5, "ai": "scene", "hp": 0, "r": 0.35, "speed": { "walk": 1 } },
+  "loner":      { "chapter": 5, "ai": "scene", "hp": 0, "r": 0.35, "speed": { "walk": 1.1 } }
 }

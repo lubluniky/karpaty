@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"karpaty/internal/game"
+	"karpaty/internal/personal"
 	"karpaty/internal/proto"
 )
 
@@ -14,6 +15,7 @@ type Rules struct {
 	g    *game.Game
 	d    *data
 	ch   *chapter
+	play script // what only this chapter has, may be nil
 	s    State
 
 	kinds   []*objectDef // by the type of g.Map.ObjectTypes, nil: only stands there
@@ -34,7 +36,14 @@ type Rules struct {
 	turnAt float64 // when to tell again whose turn it is
 	talker talker
 
+	// Mate: somebody who is here alone gets a friend, played by the server. Set it before the game.
+	Mate   bool
+	helper *helper
+	alone  float32 // seconds somebody has been alone
+
 	Log func(what string, p *game.Player) // for bots and tests
+
+	Letter func() personal.Letter // what the owner wrote; goes to the page at the end and nowhere else
 }
 
 type spot struct {
@@ -50,11 +59,13 @@ type tally struct {
 
 // State is what the save file keeps besides entities.
 type State struct {
+	Night   night
 	Engine  Engine
 	Stop    int     // the last stop we stood at
 	T       float32 // seconds since the train stood still
 	Spawn   float32 // seconds to the next one who comes
 	Watch   float32
+	Lone    int     // stops where the one who stands apart was already seen, the last of them + 1
 	Ease    float32 // 1, less after every defeat
 	Jumper  int     // next of ride.jumpers
 	Calls   int     // how many the whistle has called
@@ -75,6 +86,8 @@ type State struct {
 	Next    uint8
 	Air     air
 	Stats   Stats
+	Ch4     *ch4State `json:",omitempty"`
+	Ch5     *ch5State `json:",omitempty"`
 }
 
 // Stats is for the report and the last page of the story.
@@ -136,11 +149,13 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 			case proto.KindBuild:
 				r.keep(e)
 			case proto.KindMonster:
-				r.mons = append(r.mons, e)
+				if !r.d.md(e.Type).Script {
+					r.mons = append(r.mons, e)
+				}
 			case proto.KindItem:
 				r.items = append(r.items, e)
 			case proto.KindProp:
-				if e.Type == r.d.fallen {
+				if e.Type == r.d.fallen && e.HP > 0 { // or it is sawn through
 					r.tree = e
 				}
 			}
@@ -148,6 +163,7 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	} else {
 		r.begin()
 	}
+	r.recountNight()
 	if r.s.Used == nil {
 		r.s.Used = map[string]uint8{}
 	}
@@ -159,6 +175,11 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	}
 	if r.s.Air.Said == nil {
 		r.s.Air.Said, r.s.Air.Turn = map[string]float64{}, map[string]int{}
+	}
+	r.play = nil
+	if f := scripts[g.World.Chapter]; f != nil {
+		r.play = f(r)
+		r.play.start()
 	}
 	r.publish()
 	r.checkQuests()
@@ -309,12 +330,16 @@ func (r *Rules) log(what string, p *game.Player) {
 
 // Tick of the whole world, 20 times a second.
 func (r *Rules) Tick(dt float32) {
+	r.company(dt)
 	r.light()
 	r.heroes(dt)
 	r.drive(dt)
 	r.siege(dt)
 	r.monsters(dt)
 	r.loot(dt)
+	if r.play != nil {
+		r.play.tick(dt)
+	}
 	if r.g.Tick%5 == 0 {
 		r.supply()
 		r.checkQuests()

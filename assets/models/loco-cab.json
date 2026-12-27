@@ -2,20 +2,21 @@
  "id": "loco-cab",
  "layers": "train",
  "tris": {
-  "static": 26604,
-  "static_near": 3805,
-  "glass.cab": 716,
+  "static": 28712,
+  "static_near": 3944,
+  "glass.cab": 588,
+  "glass.front": 112,
   "glass.side_l": 76,
   "glass.side_r": 76,
   "mv.brake": 148,
   "mv.firedoor": 906,
   "mv.handbrake": 484,
   "mv.headlight": 96,
-  "mv.needle_boiler": 50,
-  "mv.needle_brake": 50,
-  "mv.needle_pipe": 50,
+  "mv.needle_boiler": 66,
+  "mv.needle_brake": 66,
+  "mv.needle_pipe": 66,
   "mv.radio_needle": 12,
-  "mv.regulator": 336,
+  "mv.regulator": 884,
   "mv.reverser": 296,
   "mv.water_l": 28,
   "mv.water_r": 28,
@@ -43,9 +44,9 @@
   {
    "name": "lamp.gauge",
    "pos": [
-    0.0,
-    2.978,
-    -1.075
+    1.0,
+    2.507,
+    -1.125
    ],
    "w": 3.6
   },
@@ -70,20 +71,20 @@
   {
    "name": "sky.front",
    "pos": [
-    0.83,
-    2.55,
+    0.535,
+    2.76,
     -0.72
    ],
-   "w": 1.6
+   "w": 3.4
   },
   {
    "name": "sky.front.001",
    "pos": [
-    -0.83,
-    2.55,
+    -0.535,
+    2.76,
     -0.72
    ],
-   "w": 1.6
+   "w": 3.4
   },
   {
    "name": "sky.rear",
@@ -116,8 +117,8 @@
  "mv": {
   "regulator": {
    "axis": "z",
-   "from": -0.46,
-   "to": 0.65
+   "from": 0,
+   "to": -0.95
   },
   "reverser": {
    "axis": "x",
@@ -142,8 +143,8 @@
    ]
   },
   "headlight": {
-   "axis": "x",
-   "from": -2.6,
+   "axis": "z",
+   "from": 2.6,
    "to": 0
   },
   "needle_boiler": {
@@ -205,9 +206,9 @@
    -1.15
   ],
   "throttle": [
-   0.38,
-   2.36,
-   -1.12
+   0.32,
+   2.44,
+   -1.34
   ],
   "brake": [
    0.72,
@@ -235,9 +236,9 @@
    -1.2
   ],
   "gauge": [
-   0,
-   2.86,
-   -1.04
+   0.7,
+   2.33,
+   -1.08
   ],
   "lamp": [
    0,
@@ -245,9 +246,9 @@
    -2.0
   ],
   "headlight_switch": [
-   0.44,
-   2.56,
-   -1.05
+   1.05,
+   2.98,
+   -1.06
   ],
   "woodbox": [
    -0.72,
@@ -266,12 +267,12 @@
   "needle_pipe": 10
  },
  "scale": [
-  4.2186,
-  0.3759,
-  3.7007
+  4.8652,
+  0.4539,
+  3.5264
  ],
  "bytes": {
-  ".glb": 686640,
-  "-lm.ktx2": 922125
+  ".glb": 676372,
+  "-lm.ktx2": 922550
  }
 }
