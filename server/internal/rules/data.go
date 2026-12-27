@@ -203,8 +203,15 @@ type step struct {
 	Say                                string // what Vira says to those who are stuck here
 	N                                  uint16
 	R                                  float32
+	Tip                                *tip
 	item, build                        uint16
 	stop                               int
+}
+
+// tip is told once to each: how it is done, to the one with the tool, and what the other one can do.
+type tip struct {
+	Tool, With, Without string
+	tool                uint16
 }
 
 // figure is somebody who stands behind a window for one of the two, once. Nobody is there.
@@ -488,6 +495,11 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 			}
 			if s.Do == "event" && s.What == "" {
 				return nil, bad("quest %s: an event without a name", q.ID)
+			}
+			if s.Tip != nil {
+				if s.Tip.tool, err = d.item(s.Tip.Tool); err != nil {
+					return nil, err
+				}
 			}
 			if s.Item != "" {
 				if s.item, err = d.item(s.Item); err != nil {

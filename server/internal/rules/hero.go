@@ -137,7 +137,10 @@ func (r *Rules) Leave(p *game.Player) {
 
 // seat puts a hero where they wake up: in the living car, each by their bench.
 func (r *Rules) seat(p *game.Player) {
-	r.g.Put(p, 2, 0.2-0.4*float32(p.Hero&1), r.d.train.Frames[1].Floor, 0.9+0.9*float32(p.Hero&1))
+	// Each by the bench with their own half of the ticket and turned to it: nobody stands in the way.
+	side := 2*float32(p.Hero&1) - 1
+	r.g.Put(p, 2, 0.2*side, r.d.train.Frames[1].Floor, 1.35+0.45*side)
+	p.Yaw = float32(math.Atan2(float64(side*0.52), float64(-side*0.45)))
 	h := hero(p)
 	h.frame, h.px, h.pz = p.Frame, p.X, p.Z
 }
@@ -490,7 +493,7 @@ func (r *Rules) restart() {
 		hero(p).Wind = b.SecondWind
 	}
 	for _, d := range r.doors {
-		d.State &^= buildOpen
+		d.State &^= buildOpen | buildBroken // broken and shut at once nobody could pass it
 		d.HP = max(d.HP, d.HPMax/2)
 	}
 	if r.play != nil {

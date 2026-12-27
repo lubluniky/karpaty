@@ -30,6 +30,9 @@
 
 | --- | --- | --- | --- |
 | `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
+| `assets/models/faceless*` (тело, крой, кисти, ботинки) | [MPFB2 2.0.18](https://github.com/makehumancommunity/mpfb2) (данные тела), [MakeHuman system assets](http://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip): кожа `old_lightskinned_male`, `shoes03` | MakeHuman Community | CC0 |
+| `assets/models/faceless*` (ткань, шарф) | [caban](https://polyhaven.com/a/caban), [knitted_fleece](https://polyhaven.com/a/knitted_fleece), перепечено | colormass, Rico Cilliers (Poly Haven) | CC0 |
+| `assets/models/faceless*` (ботинки) | [brown_leather](https://polyhaven.com/a/brown_leather), перепечено | Rob Tuytel (Poly Haven) | CC0 |
 | `assets/textures/k1/fir_twigs*.webp` | https://polyhaven.com/a/fir_tree_01 | Poly Haven | CC0 |
 | `assets/textures/k1/gravel_stones*.webp` | https://polyhaven.com/a/gravel_stones | Poly Haven | CC0 |
 | `assets/textures/k1/forest_leaves_04*.webp` | https://polyhaven.com/a/forest_leaves_04 | Poly Haven | CC0 |
@@ -87,6 +90,9 @@
 | assets/textures/surf-world-*.ktx2, слой moss | [mossy_rock](https://polyhaven.com/a/mossy_rock) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой peeled | [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
+| `textures/cabin/veneer_*` | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
+| `textures/cabin/iron_*` | [Metal021](https://ambientcg.com/a/Metal021) | ambientCG (Lennart Demes) | CC0 1.0 |
+| `textures/cabin/cloth_*` | [rough_linen](https://polyhaven.com/a/rough_linen) | Poly Haven | CC0 1.0 |
 
 | models/loco-cab-dials.ktx2 | нарисовано кодом (`assets/models/src/loco/dials.py`), буквы набраны шрифтом Liberation Sans | Red Hat | SIL OFL 1.1, в игру уходит только картинка |
 | assets/models/props/axe.glb | [wooden_axe_02](https://polyhaven.com/a/wooden_axe_02), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
@@ -105,10 +111,9 @@
 | assets/models/props/oilcan.glb | [small_oil_can_01](https://polyhaven.com/a/small_oil_can_01), упрощено, перепечено, состарено | Raven van de Werken (Poly Haven) | CC0 1.0 |
 | assets/models/props/bucket.glb | [wooden_bucket_01](https://polyhaven.com/a/wooden_bucket_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
 | assets/models/props/crowbar.glb | [crowbar_01](https://polyhaven.com/a/crowbar_01), упрощено, перепечено, состарено | Alexander Otterbeck (Poly Haven) | CC0 1.0 |
-| assets/models/props/vice.glb | [bench_vice_01](https://polyhaven.com/a/bench_vice_01), упрощено, перепечено, состарено | Yann Kervran, Antanas Kep (Poly Haven) | CC0 1.0 |
 | assets/models/props/jerrycan.glb | [metal_jerrycan_green](https://polyhaven.com/a/metal_jerrycan_green), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
-| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, plaid, scheme, shutter | своя лепка, поверхности из слоёв surf-train выше | montage | своё, сканы CC0 1.0 |
+| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun | своя лепка, поверхности из слоёв surf-train выше | montage | своё, сканы CC0 1.0 |
 
 ## Звук
 

@@ -72,7 +72,7 @@ void main() {
 export const FRAG = /* glsl */`
 #include <common>
 ${BOTH}
-uniform float uTime, uRain, uSteam, uDirt, uFast, uInside, uMirror, uSnapOn;
+uniform float uTime, uRain, uSteam, uDirt, uFast, uInside, uMirror, uVeil, uSnapOn;
 /** пробег ручейков, м: у борта и у стекла по ходу */
 uniform vec2 uRun;
 /** куда течёт: xy — нынешнее направление, zw — прежнее; у борта и у стекла по ходу */
@@ -235,7 +235,7 @@ void main() {
   }
 #endif
   lit *= RECIPROCAL_PI;
-  vec3 night = vNight;
+  float veil = in_ > .5 ? uVeil * min( 1., uInside ) : 0.; vec3 night = vNight * ( 1. - veil );
 
   // --- складываем: снизу вверх ---
   float a = 0.; vec3 rgb = vec3( 0. );
@@ -253,6 +253,9 @@ void main() {
   // пар: рассеивает и лампу, и луч снаружи
   { float s = steam * .9; vec3 c = lit * .17 + ( in_ > .5 ? night * .55 : vec3( 0. ) ) + vAhead * .15; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
   rgb += fine.g * uDirt * lit * .035;
+
+  // а при горящей лампе глаз привык к лампе: улица для него почти чёрная, пока свет не мигнёт
+  if ( in_ > .5 ) a = 1. - ( 1. - a ) * ( 1. - veil );
 
   // глаз привык к темноте за окном, поэтому сильнее честных 8 %
   float f = .19 + .81 * pow( 1. - saturate( - dot( V, Nf ) ), 4. );

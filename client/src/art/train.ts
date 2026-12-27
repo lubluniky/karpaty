@@ -38,6 +38,8 @@ export class Train implements TrainView {
   }
   private add(u: number, root: Object3D, mv: Record<string, Move>, b: Batch | null): void {
     this.wire(u, root, mv, b);
+    // Кабину держат топка и приборы, лампа под потолком только намечает стены: так в принятом кадре (docs/look.md).
+    if (u === 0) { const seen = new Set<unknown>(); root.traverse((o) => { for (const m of [(o as Mesh).material].flat() as MeshStandardMaterial[]) if (m?.lightMap && !seen.has(m)) { seen.add(m); m.lightMapIntensity *= 0.3; } }); }
     this.units[u]!.add(root); if (u === 0 && root.getObjectByName('glow.firebed')) { this.furnace = createFurnace(getFx(), root); this.furnace.setHeat(this.fire); } this.setHeadlight(this.beam);
   }
   /** Ступени для взгляда из леса: приезжают после поезда и загрузку не держат. */
