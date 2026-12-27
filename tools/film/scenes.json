@@ -4,9 +4,9 @@
   {"name": "wood", "hero": 1, "after": "на земле", "shift": 10, "len": 4.35},
   {"name": "hut", "hero": 1, "after": "видит огонёк", "shift": 0, "len": 3.3},
   {"name": "knock", "hero": 1, "after": "первый стук", "shift": -1.9, "len": 6.4},
-  {"name": "lever", "hero": 0, "after": "тронулись", "shift": -2.9, "len": 3.9, "tape": "track"},
-  {"name": "depart", "hero": 1, "after": "снаружи", "shift": 1.55, "len": 9.9},
-  {"name": "tree", "hero": 0, "after": "тормозит", "shift": -4.1, "len": 10.3, "tape": "track"},
+  {"name": "lever", "hero": 0, "after": "тронулись", "shift": -2.9, "len": 4.5, "tape": "track"},
+  {"name": "depart", "hero": 1, "after": "снаружи", "shift": 2.15, "len": 9.3},
+  {"name": "tree", "hero": 0, "after": "тормозит", "shift": -4.1, "len": 10.7, "tape": "track"},
   {"name": "fir", "hero": 0, "after": "у ели", "shift": 4, "len": 5.5, "tape": "track"},
-  {"name": "end", "hero": 1, "after": "кінцева", "shift": -1.7, "len": 5.6, "maybe": true}
+  {"name": "end", "hero": 1, "after": "кінцева", "shift": -1.7, "len": 5.1, "maybe": true}
 ]
