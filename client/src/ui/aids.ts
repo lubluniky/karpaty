@@ -7,9 +7,10 @@ import { onLang, t } from './i18n.ts';
 import { DOWN } from './gate.ts';
 import { half } from './ticket.ts';
 import { chief } from './goal.ts';
+import { TICKET, whose } from './turn.ts';
 import { nameOf } from './who.ts';
 
-const SITS = 16, TICKET = 32, LINES = 4; // биты героя: data/STATE.md
+const LINES = 4;
 const HALF = ['ticket_left', 'ticket_right'];
 export interface Aids { /** Достать половину или убрать и вернуть в руку то, что было. */ ticket(): void; /** На экране листок с билетом. */ readonly paper: boolean; /** Смотрит на окно, которое можно забить. */ window(v: boolean): void; /** Сделать то, что просит рецепт на виду. */ craft(): boolean; /** Сервер сказал, чья очередь. */ turn(key: string): boolean; readonly hasTicket: boolean; /** Ждём напарника: своё уже сделано. */ readonly waits: boolean; update(dt: number): void; dispose(): void }
 export function createAids(parent: Element, net: Net): Aids {
@@ -24,13 +25,6 @@ export function createAids(parent: Element, net: Net): Aids {
   const isTicket = (n: string) => HALF.includes(n) || n === 'ticket', mateOf = () => { for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id !== s.me && m.online) return m; } return null; };
   const words = () => { // вторая строка — одно слово, разорванное пополам: СВІТА|НОК
     for (const [k, name] of ['left', 'right'].entries()) side[k]!.forEach((x, i) => x.set(t(`ticket.${name}.${i + 1}`) )); cT.set(t('ui.card.shutter')); for (const n of need) n.name.set(t(`item.${n.item}`)); how.set(t('ui.card.how')); mT.set(t('ui.card.saw')); };
-  /** Чей ход виден и без сервера: билеты показывают вместе, на поезд садятся вместе. 1 — мой, 2 — напарника. */
-  const whose = (me: NetEntity, o: NetEntity): number => {
-    for (let i = 0; i < s.quests.length; i++) { const q = s.quests[i]!; if (q.done) continue; const k = `${q.id}.${q.step}`;
-      if (k === 'ch1.wake.1') { const a = me.state & TICKET, b = o.state & TICKET; return a && !b ? 2 : b && !a ? 1 : 0; }
-      if (k === 'ch1.depart.1' || k === 'ch1.go_on.0') { const a = me.frame > 0 || me.state & SITS, b = o.frame > 0 || o.state & SITS; return a && !b ? 2 : b && !a ? 1 : 0; } }
-    return 0;
-  };
   const api: Aids = {
     get hasTicket() { return has; }, get paper() { return fSlip.on; }, get waits() { return fWait.on && !fMe.on; }, window(v) { atWindow = v; },
     ticket() {
@@ -48,7 +42,7 @@ export function createAids(parent: Element, net: Net): Aids {
       if (stay > 0) { stay -= dt; seenT += dt; if (seenT > (both ? 3.5 : 2) && (me.frame !== af || Math.hypot(me.x - ax, me.z - az) > 0.7)) stay = 0; }
       fSlip.set(mine && stay > 0); if (mine) { fBoth.set(both); fL.set(my === 0 || both); fR.set(my === 1 || both); }
       const now = chief(s.quests); if ((now?.id ?? '') !== atQ || (now?.step ?? 0) !== atS) { atQ = now?.id ?? ''; atS = now?.step ?? 0; tTold = 0; } // дело сделано: «чекаємо» больше не о чем
-      if (tTold > 0) tTold -= dt; let w = o ? whose(me, o) : 0; if (!w && tTold > 0) w = told === 'hint.your_turn' ? 1 : 2; if (me.state & DOWN) w = 0;
+      if (tTold > 0) tTold -= dt; let w = o ? whose(s.quests, me, o) : 0; if (!w && tTold > 0) w = told === 'hint.your_turn' ? 1 : 2; if (me.state & DOWN) w = 0;
       if (w && m) { wT.set(t(w === 1 ? 'hint.your_turn' : 'hint.mate_turn', { name: nameOf(m) })); fMe.set(w === 1); } fWait.set(w > 0 && !!m);
       if ((tick -= dt) > 0) return; tick = 0.2; has = slot(isTicket) >= 0;
       // Листок про щит нужен тому, кто стоит у верстака или у окна, а не всем в поезде.
