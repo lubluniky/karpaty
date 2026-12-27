@@ -101,7 +101,7 @@ export class Actor implements MonsterView, PartnerView {
     if (lod !== this.lod) { this.lod = lod; for (let i = 0; i < this.lods.length; i++) { const on = i === Math.min(lod, this.lods.length - 1); for (const o of this.lods[i] ?? []) o.visible = on; } }
     // Вдали хватает 20 и 12 кадров движения в секунду.
     this.owed += dt; if (this.skip-- > 0) return; this.skip = lod === 0 ? 0 : lod === 1 ? 2 : 4; const d = this.owed; this.owed = 0;
-    const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
+    const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = this.name === 'crouch' && this.speed < 0.2 ? 0 : p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
     // three пишет в кость, только когда значение клипа изменилось. Взгляд мы домножаем сверху, поэтому сперва возвращаем чистую позу, иначе поворот копится.
     for (const [o, r] of this.clean) o.quaternion.copy(r); this.mixer.update(d); for (const [o, r] of this.clean) r.copy(o.quaternion);
     this.turn(d); if (lod === 0 && this.eyes.l) this.face(d); this.bag?.update(d);

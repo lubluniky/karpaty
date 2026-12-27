@@ -6,7 +6,8 @@ import { el, Flag, Txt } from './dom.ts';
 import { onLang, t } from './i18n.ts';
 import { DOWN } from './gate.ts';
 import { half } from './ticket.ts';
-import { chief, nameOf } from './goal.ts';
+import { chief } from './goal.ts';
+import { nameOf } from './who.ts';
 
 const SITS = 16, TICKET = 32, LINES = 4; // биты героя: data/STATE.md
 const HALF = ['ticket_left', 'ticket_right'];
@@ -51,7 +52,7 @@ export function createAids(parent: Element, net: Net): Aids {
       if (w && m) { wT.set(t(w === 1 ? 'hint.your_turn' : 'hint.mate_turn', { name: nameOf(m) })); fMe.set(w === 1); } fWait.set(w > 0 && !!m);
       if ((tick -= dt) > 0) return; tick = 0.2; has = slot(isTicket) >= 0;
       const q = s.quests.find((x) => !x.done && x.id.endsWith('.windows')); fCard.set(!!q && me.frame > 0); if (!q || me.frame === 0) return;
-      let short = false; for (const n of need) { const h = count(n.item); n.have.set(`${Math.min(h, 99)}/${n.n}`); n.ok.set(h >= n.n); if (n.item === 'plank' && h < n.n) short = true; }
+      let short = false; for (const n of need) { const h = count(n.item); n.have.set(`${Math.min(h, n.n)}/${n.n}`); n.ok.set(h >= n.n); if (n.item === 'plank' && h < n.n) short = true; }
       near = false; for (const e of s.entities.values()) if (e.typeName === 'workbench' && Math.hypot(e.wx - me.wx, e.wz - me.wz) < 2.4) { near = true; break; } fMake.set(short && near && count('wood') > 0);
     },
     dispose() { off(); slip.remove(); wait.remove(); card.remove(); },

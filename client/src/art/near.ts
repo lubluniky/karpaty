@@ -3,14 +3,16 @@ import { ShaderChunk, type Material, type MeshStandardMaterial, type Object3D, t
 import { swap } from './surface.ts';
 
 const made = new WeakMap<Material, Material>();
+/** Чем деталь была до нас. Модель рук одна на всех: куртку перекрашиваем от исходного материала, иначе остаётся цвет первой. */
+const raw = new WeakMap<Mesh, Material>();
 const SOFT = `#include <lights_fragment_end>
-{ vec3 d = reflectedLight.directDiffuse, s = reflectedLight.directSpecular;
-  reflectedLight.directDiffuse = d / ( 1.0 + 7.0 * max( d.r, max( d.g, d.b ) ) ); reflectedLight.directSpecular = s / ( 1.0 + 3.0 * max( s.r, max( s.g, s.b ) ) ); }`;
+{ vec3 d = reflectedLight.directDiffuse, s = reflectedLight.directSpecular, e = d / max( diffuseColor.rgb, vec3( 0.04 ) ); // поджимаем свет, а не цвет: иначе синяя куртка в луче белеет
+  reflectedLight.directDiffuse = d / ( 1.0 + 3.0 * max( e.r, max( e.g, e.b ) ) ); reflectedLight.directSpecular = s / ( 1.0 + 3.0 * max( s.r, max( s.g, s.b ) ) ); }`;
 /** Ткань и кожа рассеивают свет: он заходит за край складки. Без этого поджатый свет режет рукав на рыжее и чёрное. */
 const WRAP = new Set(['jacket', 'hands']), PARS = '#include <lights_physical_pars_fragment>';
 const wrap = (): string => swap(ShaderChunk.lights_physical_pars_fragment, [['reflectedLight.directDiffuse += irradiance * diffuseBRDF', 'reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + 0.5 ) / 1.5 ) * directLight.color * diffuseBRDF']]);
 export function near(root: Object3D, tint?: Record<string, number>): void {
-  root.traverse((o) => { const m = o as Mesh; if (!m.isMesh || Array.isArray(m.material) || m.userData.near) return; m.userData.near = true; m.material = soft(m.material, tint); });
+  root.traverse((o) => { const m = o as Mesh; if (!m.isMesh || Array.isArray(m.material)) return; let src = raw.get(m); if (src && !tint) return; if (!src) raw.set(m, (src = m.material)); m.material = soft(src, tint); });
 }
 function soft(src: Material, tint?: Record<string, number>): Material {
   const c = tint?.[src.name]; let m = c === undefined ? made.get(src) : undefined; if (m || !(src as MeshStandardMaterial).isMeshStandardMaterial) return m ?? src;

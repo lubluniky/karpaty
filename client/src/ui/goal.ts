@@ -1,15 +1,12 @@
 /** Где вещь из задания. Место берём у живых предметов из сети: сдвинули вещь или поезд — метка идёт следом. */
 import type { Net, NetEntity } from '../net/types.ts';
 import { Kind } from '../net/proto.gen.ts';
-import { t } from './i18n.ts';
 
 /** Главное задание: первое несделанное. Щиты на окна по желанию, поэтому уступают любому другому. */
 export const chief = <Q extends { id: string; done: boolean }>(quests: readonly Q[]): Q | null => { let side: Q | null = null; for (let i = 0; i < quests.length; i++) { const q = quests[i]!; if (q.done) continue; if (!q.id.endsWith('.windows')) return q; side ??= q; } return side; };
-/** Имя напарника; бота и того, кто пришёл без имени, зовём другом. */
-export const nameOf = (m: { name: string } | null | undefined): string => m?.name.trim() || t('ui.friend');
 
 export interface Spot { x: number; y: number; z: number }
-export type Points = Record<string, { x: number; z: number; y?: number } | undefined>;
+export type Points = Record<string, { x: number; z: number; y?: number; word?: string } | undefined>;
 type Want = { item?: string | readonly [string, string]; /** Пока вещь ни у кого, ищем её, потом следующее. */ then?: Want; fit?: string; point?: string; aboard?: boolean };
 /** Ключ — задание и шаг. Чего здесь нет, у того нет одного места. */
 const WANT: Record<string, Want> = {
@@ -19,7 +16,7 @@ const WANT: Record<string, Want> = {
   'ch1.windows.0': { aboard: true, then: { item: 'nails' } }, 'ch1.windows.1': { aboard: true, then: { fit: 'workbench' } }, 'ch1.windows.2': { aboard: true },
   'ch1.steam.0': { fit: 'firebox' },
   'ch1.depart.0': { fit: 'handbrake' }, 'ch1.depart.1': { aboard: true }, 'ch1.depart.2': { fit: 'throttle' },
-  'ch1.tree.0': { item: 'saw', then: { point: 'tree' } }, 'ch1.go_on.0': { aboard: true },
+  'ch1.tree.0': { item: 'saw' }, 'ch1.tree.1': { point: 'tree' }, 'ch1.go_on.0': { aboard: true },
 };
 /** Отказ и вещь, в которой дело. */
 const BLAME: Record<string, Want> = { 'fail.handbrake': { fit: 'handbrake' } };
@@ -33,7 +30,7 @@ export function createGoal(net: Net): Goal {
       if (!seen || s.entities.get(seen.id) !== seen || performance.now() > next) { next = performance.now() + 400; const hero = (s.mates.find((m) => m.id === s.me)?.hero ?? 0) & 1; seen = w.fit ? look(Kind.build, w.fit, me) : look(Kind.item, typeof w.item === 'string' ? w.item : w.item![hero]!, me); }
       if (seen) word = `${w.fit ? 'build' : 'item'}.${seen.typeName}`; if (seen) return put(out, seen.wx, seen.wy + 0.12, seen.wz, me); return w.then ? at(w.then, out, me, points) : false;
     }
-    if (w.point) { const p = points?.[w.point]; word = `ui.goal.${w.point}`; return p ? put(out, p.x, p.y ?? me.wy + 1, p.z, me) : false; }
+    if (w.point) { const p = points?.[w.point]; word = p?.word || `ui.goal.${w.point}`; return p ? put(out, p.x, p.y ?? me.wy + 1, p.z, me) : false; }
     const car = s.frames[2]; if (w.aboard && me.frame === 0) word = 'ui.goal.train'; if (w.aboard && me.frame === 0) return car ? put(out, car.x, car.y + 2, car.z, me) : false; return w.then ? at(w.then, out, me, points) : false;
   };
   return {
