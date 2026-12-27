@@ -101,7 +101,7 @@ export class Reach {
       if (talk && LEVERS.has(deed)) deed = 'none';
       const asked = this.want.has(v.name); if (asked) size *= 1.5; // то, что просит задание, ловится легче
       if (deed === 'none' || (foe && deed !== 'revive' && deed !== 'saw')) continue;
-      const x = v.x - o.x, y = v.y + up - o.y, z = v.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive')) continue;
+      const x = v.x - o.x, y = v.y + up - o.y, z = v.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive' && v.name !== 'place1')) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
       const score = off / lim + t * 0.12 + (deed === 'revive' ? -2 : deed === 'sit' || IDLE.has(v.name) ? 1 : 0) - (asked ? 1.2 : 0); // вещь на лавке важнее лавки
       if (score < best) { best = score; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); }
@@ -227,6 +227,7 @@ export class Reach {
       case 'pick': case 'stoke': if (this.low) return; t.deed = d; t.seen = v; t.obj = -1; t.pos.copy(this.spot); h.play(d === 'stoke' ? Anim.stoke : Anim.gather, d === 'stoke' ? 0.6 : 0.4, 0.5); this.rest = d === 'stoke' ? 0.6 : 0.35; this.hitIn = d === 'stoke' ? 0.32 : 0.14; return;
       case 'plank': { const a = this.clean(Do.craft), time = RECIPES.plank?.time ?? 0.8; a.n = s.recipes.indexOf('plank'); this.net.act(a); h.play(Anim.build, time, 0.3); this.rest = time + 0.05; t.deed = d; t.seen = v; t.pos.copy(this.spot); return; }
       case 'build': { const a = this.clean(Do.build), time = RECIPES.shutter?.time ?? 1.6; a.do = Do.use; a.id = v!.id; this.net.act(a); h.play(Anim.build, time, 0.3); this.rest = time; t.deed = d; t.seen = v; t.pos.copy(this.spot); this.onTouch?.(t); return; }
+      case 'use': if (this.ui.fold?.()) { this.rest = 0.35; return; } break;
       default: break;
     }
     const a = this.clean(d === 'radio' ? Do.talk : d === 'throttle' ? Do.throttle : d === 'brake' ? Do.brake : d === 'whistle' ? Do.whistle : d === 'door' ? Do.door : Do.use); a.id = v?.id;
