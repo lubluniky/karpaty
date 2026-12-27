@@ -99,7 +99,7 @@ def dens(o): return next((v for k, v in sorted(DENS.items(), key=lambda q: -len(
 def hide(o, n=None, below=None):
     """Срезать грани, которых не видно: смотрят вдоль n (игровые оси) или целиком ниже below."""
     bm = bmesh.new(); bm.from_mesh(o.data); d = bl.G(n) if n else None; z = o.location.z; bad = [f for f in bm.faces if (d and f.normal.dot(d) > .8) or (below is not None and max(v.co.z for v in f.verts) + z < below)]; bmesh.ops.delete(bm, geom=bad, context="FACES"); bm.to_mesh(o.data); bm.free(); return o
-def export(name, lm=1024, samples=192, gain=(1., 1., 1.), light=True):
+def export(name, lm=1024, samples=192, gain=(1., 1., 1.), light=True, pads=(2, 1)):
     """Имя.glb (узлы train, world, text, glow), имя-lm.png (R лампы, G улица, B огонь, все sqrt(свет/4); A затенение), имя.json."""
     from PIL import Image; os.makedirs(OUT, exist_ok=True); ms = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("tmp.")]; G = {}
     for o in ms:
@@ -111,7 +111,7 @@ def export(name, lm=1024, samples=192, gain=(1., 1., 1.), light=True):
         for l in [l for l in o.data.uv_layers if l.name != "UV0"]: o.data.uv_layers.remove(l)
         o.data.transform(Matrix.Translation(o.location)); o.location = (0, 0, 0); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); G.setdefault(k, []).append(o)
     pre = [o for k, v in G.items() if k != "glow" for o in v]; bl.log("деталей", len(pre), "граней", sum(len(o.data.polygons) for o in pre))
-    for pad in (2, 1):
+    for pad in pads:
         try: bl.uv1(pre, lm, pad=pad, density=dens); break
         except AttributeError: bl.log("карта света: не влезло с отступом", pad)
     obs = []
@@ -119,7 +119,7 @@ def export(name, lm=1024, samples=192, gain=(1., 1., 1.), light=True):
         obs.append(bl.join(k, v))
     lit = [o for o in obs if o.name != "glow"]; tris = {o.name: len(o.data.polygons) for o in obs}; bl.log("треугольников", sum(tris.values()), tris)
     if light:
-        E = bl.bake(lit, lm, samples); bl.log("99-й процентиль освещённости", [round(float(np.percentile(E[..., i], 99)), 3) for i in range(3)]); I = np.dstack([np.sqrt(np.clip(E[..., i] * gain[i], 0, 4) / 4) for i in range(3)] + [np.clip(E[..., 3], 0, 1)]); Image.fromarray((I * 255 + .5).astype(np.uint8)).save(f"{OUT}/{name}-lm.png")
+        E = bl.bake(lit, lm, samples); q = [max(1e-4, float(np.percentile(E[..., i], 99.7))) for i in range(3)]; META["scale"] = [round(q[i] * gain[i], 4) for i in range(3)]; bl.log("единица карты света", META["scale"]); I = np.dstack([np.sqrt(np.clip(E[..., i] / q[i], 0, 1)) for i in range(3)] + [np.clip(E[..., 3], 0, 1)]); Image.fromarray((I * 255 + .5).astype(np.uint8)).save(f"{OUT}/{name}-lm.png")
     K, env = scans.ktx(); J = [["--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1", "--zstd", "18", f"{OUT}/{name}-lm.png", f"{OUT}/{name}-lm.ktx2"], ["--format", "R8G8B8_SRGB", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1.5", "--zstd", "18", f"{OUT}/signs.png", f"{OUT}/signs.ktx2"]]
     P = [subprocess.Popen([K, "create", *j], env=env) for j in J if os.path.exists(j[-2])]; [q.wait() for q in P]
     one = {k: bpy.data.materials.new(k) for k in ("surf", "text", "glow")}
@@ -145,6 +145,6 @@ def shots(name, views, args):
             if t: bpy.data.objects.remove(t)
         bpy.data.objects.remove(s)
     bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 1.
-def finish(name, views, lm=1024, samples=256, gain=(1., 1., 1.)):
+def finish(name, views, lm=1024, samples=256, gain=(1., 1., 1.), pads=(2, 1)):
     a = sys.argv[1:]; shots(name, views, a)
-    if "bake" in a: export(name, lm, samples, gain); import shutil; [shutil.copy(f"{OUT}/{f}", "out/") for f in os.listdir(OUT) if f.startswith(name) or f == "signs.png"]
+    if "bake" in a: export(name, lm, samples, gain, pads=pads); import shutil; [shutil.copy(f"{OUT}/{f}", "out/") for f in os.listdir(OUT) if f.startswith(name) or f == "signs.png"]
