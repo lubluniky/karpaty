@@ -46,17 +46,25 @@ func (c *pass) points(dt float32) {
 			r.happen("ev:stopped")
 		}
 		c.whisper(dt)
-		for _, p := range r.g.Players { // the lever may be further from the train than one should go
-			if p.Online && p.Frame == 0 && c.lever4 != nil && between(p.Entity, c.lever4) < d.Warn {
-				hero(p).lost = 0
-			}
-		}
+		c.onTheWay()
 	case stageMissed:
 		e.Throttle = 0
 		if e.V > 0 {
 			s.T = 0
 		} else if s.T > d.Dark {
 			c.back()
+		}
+	}
+}
+
+// onTheWay: who brakes at once stands further from the lever than one should go from a train.
+// They walk there and back; once the train is over the points, whoever was left is lost again.
+func (c *pass) onTheWay() {
+	if d := &c.def.Switch; c.lever4 != nil && c.r.s.Engine.S < d.At {
+		for _, p := range c.r.g.Players {
+			if p.Online && p.Frame == 0 && between(p.Entity, c.lever4) < d.Warn {
+				hero(p).lost = 0
+			}
 		}
 	}
 }

@@ -101,6 +101,12 @@ const (
 	inPass
 	inBack // to his door again
 	inDone
+	inHit // the blow has landed, he stays over the one he hit
+)
+
+const (
+	ctlHold = 0.7 // s after the blow: the hand goes through
+	ctlTurn = 0.4 // s to turn to the door
 )
 
 const (
@@ -133,6 +139,7 @@ type inspector struct {
 	z       float32
 	t       float32
 	fault   did
+	struck  int     // the hero of the last blow
 	left    float32 // the look when the warning came
 	serial  int
 	gazes   [2]gaze
@@ -214,8 +221,12 @@ func (n *inspector) step(d *inspectorDef, who []seen, row, floor float32, now fl
 			n.Phase, n.t = inDone, 0
 			return did{what: didDone}
 		}
+	case inHit:
+		if n.t >= ctlHold {
+			n.Phase, n.t = inBack, 0
+		}
 	case inBack:
-		if walk(d.From) {
+		if n.t >= ctlTurn && walk(d.From) {
 			n.Phase, n.t = inWait, 0
 		}
 	}
@@ -265,6 +276,7 @@ func (n *inspector) check(d *inspectorDef, who []seen, now float64, dt float32) 
 		return did{}
 	}
 	n.leave()
+	n.Phase, n.struck = inHit, f.who
 	n.Blows++
 	return did{didHit, f.who, f.why}
 }
