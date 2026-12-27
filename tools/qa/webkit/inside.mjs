@@ -60,9 +60,13 @@ async function visit({ page, engine }) {
 }
 await pool(plan.pages.flatMap((page) => Object.keys(engines).map((engine) => ({ page, engine }))), Math.max(2, Math.min(cores, plan.parallel ?? cores)), visit);
 
+// Сначала отчёт и сборки, потом склейка: её сбой не должен стоить всего прогона.
+const report = () => writeFileSync(join(out, 'report.json'), JSON.stringify({ sec: (Date.now() - t0) / 1000, cores, broken, rows }, null, 1)); report();
+if (plan.dist) for (const t of new Set(plan.pages.map((p) => p.tree))) if (!broken[t]) cpSync(join('trees', t, 'dist'), join('dists', t), { recursive: true });
+
 // Рядом: WebKit, Хромиум и разница, усиленная вчетверо.
-const b = await engines.chromium(), p = await b.newPage(); await p.goto(`${base(plan.pages[0].tree)}/none`).catch(() => {});
-for (const page of plan.pages) {
+const b = await engines.chromium(), p = await b.newPage();
+for (const page of plan.pages) try {
   const [w, c] = ['webkit', 'chromium'].map((e) => rows.find((r) => r.id === page.id && r.engine === e)); if (!w?.png || !c?.png || !existsSync(join(out, w.png)) || !existsSync(join(out, c.png))) continue;
   const uri = (f) => 'data:image/png;base64,' + readFileSync(join(out, f)).toString('base64');
   const r = await p.evaluate(async ([a, d]) => {
@@ -73,7 +77,6 @@ for (const page of plan.pages) {
   }, [uri(w.png), uri(c.png)]);
   writeFileSync(join(out, `${page.id}.pair.jpg`), Buffer.from(r.jpg.split(',')[1], 'base64')); w.diff = { mean: r.mean, far: r.far, light: r.light };
   if (w.lostPng) w.lostLight = await p.evaluate(async (us) => Promise.all(us.map(async (u) => { const i = new Image(); i.src = u; await i.decode(); const k = document.createElement('canvas'); k.width = k.height = 64; const g = k.getContext('2d'); g.drawImage(i, 0, 0, 64, 64); const d = g.getImageData(0, 0, 64, 64).data; let s = 0; for (let j = 0; j < d.length; j += 4) s += d[j] + d[j + 1] + d[j + 2]; return s / 64 / 64 / 3; })), [uri(w.png), uri(w.lostPng)]);
-}
+} catch (e) { say('пара не склеилась:', page.id, String(e).slice(0, 200)); }
 await b.close(); for (const s of servers) s.close();
-if (plan.dist) for (const t of new Set(plan.pages.map((p) => p.tree))) if (!broken[t]) cpSync(join('trees', t, 'dist'), join('dists', t), { recursive: true });
-writeFileSync(join(out, 'report.json'), JSON.stringify({ sec: (Date.now() - t0) / 1000, cores, broken, rows }, null, 1)); say('всё');
+report(); say('всё');
