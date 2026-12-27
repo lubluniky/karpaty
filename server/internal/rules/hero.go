@@ -428,9 +428,6 @@ func (r *Rules) restart() {
 		d.State &^= buildOpen
 		d.HP = max(d.HP, d.HPMax/2)
 	}
-	if r.play != nil {
-		r.play.restart()
-	}
 	r.vira("wake_again", nil)
 	r.log("restart", nil)
 }
@@ -460,9 +457,7 @@ func (r *Rules) busy(p *game.Player, h *Hero, dt float32) {
 			r.raiseHero(o, r.d.Down.HP, p)
 		}
 	case proto.DoWork:
-		if r.play == nil || !r.play.work(p, h, dt) {
-			r.sawing(p, k, dt)
-		}
+		r.sawing(p, k, dt)
 	}
 }
 

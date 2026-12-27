@@ -34,8 +34,6 @@ type Rules struct {
 	turnAt float64 // when to tell again whose turn it is
 	talker talker
 
-	play script
-
 	Log func(what string, p *game.Player) // for bots and tests
 }
 
@@ -77,7 +75,6 @@ type State struct {
 	Next    uint8
 	Air     air
 	Stats   Stats
-	Ch2     *ch2State `json:",omitempty"`
 }
 
 // Stats is for the report and the last page of the story.
@@ -162,11 +159,6 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	}
 	if r.s.Air.Said == nil {
 		r.s.Air.Said, r.s.Air.Turn = map[string]float64{}, map[string]int{}
-	}
-	r.play = nil
-	if f := scripts[g.World.Chapter]; f != nil {
-		r.play = f(r)
-		r.play.start()
 	}
 	r.publish()
 	r.checkQuests()
@@ -323,9 +315,6 @@ func (r *Rules) Tick(dt float32) {
 	r.siege(dt)
 	r.monsters(dt)
 	r.loot(dt)
-	if r.play != nil {
-		r.play.tick(dt)
-	}
 	if r.g.Tick%5 == 0 {
 		r.supply()
 		r.checkQuests()

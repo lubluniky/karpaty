@@ -336,8 +336,6 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 			return yes(r.s.Engine.Throttle > 0 || r.s.Engine.V > 0.2)
 		}
 		return bits.OnesCount8(r.s.Used[st.What])
-	case "event":
-		return yes(r.s.Fired["ev:"+st.What])
 	case "stoke":
 		return r.s.Stoked
 	case "pressure":

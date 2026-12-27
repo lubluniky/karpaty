@@ -49,9 +49,6 @@ func (r *Rules) siege(dt float32) {
 		if s.Max == 0 && r.s.Calls == 0 {
 			return
 		}
-		if r.play != nil && r.play.hush() {
-			return
-		}
 		r.s.Spawn -= dt
 		most := int(math.Ceil(float64(float32(s.Max) * pow)))
 		if r.s.Calls > 0 && r.s.Spawn > 3 {
