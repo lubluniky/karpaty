@@ -27,7 +27,7 @@ export const createUi: CreateUi = (root, hooks) => {
   }, () => win.open('settings'), (lang) => set({ lang }));
   const gate = createGate(root, net, (p) => start.progress(p), () => start.swap());
 
-  const under = new Flag(hud.root, 'under');
+  const under = new Flag(hud.root, 'under'), dawn = new Flag(hud.root, 'dawn');
   const free = () => playing && !win.page && !gate.closed;
   const kd = (e: KeyboardEvent) => {
     if (free() && !e.repeat && !e.metaKey && !e.ctrlKey) { if (e.code === 'KeyB') hud.aids.ticket(); else if (e.code === 'KeyR') hud.aids.craft(); else if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); win.open('bag'); return; } }
@@ -43,7 +43,7 @@ export const createUi: CreateUi = (root, hooks) => {
   return {
     get settings() { return settings; },
     get busy() { return !playing || win.page !== null || gate.closed; },
-    update(dt) { hud.update(dt); gate.update(dt); under.set(win.page !== null || gate.closed); }, action: (h) => hud.action(h), marker: (i, x, y, v) => hud.marker(i, x, y, v),
+    update(dt) { hud.update(dt); gate.update(dt); const k = gate.dark; under.set(win.page !== null || gate.closed || k === 1); if (k === 2 && !dawn.on) hud.woke(); dawn.set(k === 2); }, action: (h) => hud.action(h), marker: (i, x, y, v) => hud.marker(i, x, y, v),
     goal: (o, p) => !win.page && !gate.closed && playing && hud.goal(o, p), say: (w, k, s) => hud.say(w, k, s), toast: (k, n) => hud.toast(k, n), hurt: (p) => hud.hurt(p),
     loading: (p, k) => gate.loading(p, k),
     dispose() { offLink(); removeEventListener('keydown', kd); document.removeEventListener('pointerlockchange', lock); root.removeEventListener('pointerup', tap); start.dispose(); hud.dispose(); win.dispose(); gate.dispose(); },
