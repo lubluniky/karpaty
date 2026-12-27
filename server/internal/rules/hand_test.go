@@ -3,6 +3,7 @@ package rules
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"karpaty/internal/game"
@@ -141,5 +142,140 @@ func TestAxeAfterTheTicket(t *testing.T) {
 	}
 	if a.Self.Held != r.d.axe {
 		t.Fatalf("the axe is taken and %d is in the hand", a.Self.Held)
+	}
+}
+
+// The world answers when the hand is there: the radio counts as pressed half a second after the
+// push, however often it is pushed, and the planks are there when they are sawn, not before.
+func TestHandComesFirst(t *testing.T) {
+	g, r, a, _ := two(t)
+	use(g, a, r.gauges.radio)
+	for range 4 {
+		tick(t, g, 0.1)
+		if r.s.Used["radio"] != 0 {
+			t.Fatal("pressed before the hand is there")
+		}
+		g.Do(a, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: r.gauges.radio.ID})
+	}
+	if tick(t, g, 0.4); r.s.Used["radio"] == 0 {
+		t.Error("never pressed")
+	}
+	n := r.d.recipes.find("plank") + 1
+	for _, falls := range []bool{false, true} {
+		var bench *game.Entity
+		for _, e := range r.fix[3] {
+			if r.d.types[e.Type] == "workbench" {
+				bench = e
+			}
+		}
+		g.Put(a, 3, bench.X*0.5, 1.05, bench.Z)
+		take(a.Self.Slots, r.plank(), count(a.Self.Slots, r.plank()))
+		take(a.Self.Slots, r.d.wood, count(a.Self.Slots, r.d.wood))
+		put(a.Self.Slots, r.d.wood, 1, 10)
+		tick(t, g, 1)
+		g.Do(a, &proto.Act{Do: proto.DoCraft, Has: proto.ActHasN, N: uint16(n)})
+		tick(t, g, 0.4)
+		if count(a.Self.Slots, r.plank()) != 0 || hero(a).making == 0 {
+			t.Fatalf("falls %v: planks before they are sawn: %d", falls, count(a.Self.Slots, r.plank()))
+		}
+		planks, wood := 2, 0
+		if falls {
+			fall(t, r, a)
+			planks, wood = 0, 1
+		}
+		tick(t, g, 0.8)
+		if p, w := count(a.Self.Slots, r.plank()), count(a.Self.Slots, r.d.wood); p != planks || w != wood {
+			t.Errorf("falls %v: %d planks and %d logs", falls, p, w)
+		}
+	}
+}
+
+// While one works the other hears what they could do: once, and only who does nothing.
+func TestIdleOneIsGivenWork(t *testing.T) {
+	for _, both := range []bool{false, true} {
+		c := newPair(t, 4, 2, 0.5, "")
+		for c.g.Now < 300 && !c.r.s.Quests[c.r.ch.quest("wood")].On {
+			c.tick(t, nil)
+		}
+		from, r := c.g.Now, c.r
+		for c.g.Now < from+40 {
+			for i, p := range c.g.Players { // the first one cuts, the second one looks on or gathers
+				if i == 0 || both {
+					r.emit(ev{what: proto.WhatChop, src: p.ID})
+				}
+			}
+			c.tick(t, func(int, *bot) {})
+		}
+		a, b := 0, 0
+		for _, l := range c.log {
+			if strings.HasSuffix(l, "idle:hint.idle.light a") {
+				a++
+			} else if strings.HasSuffix(l, "idle:hint.idle.light b") {
+				b++
+			}
+		}
+		if want := map[bool]int{false: 1, true: 0}[both]; a != 0 || b != want {
+			t.Errorf("both work %v: told %d and %d times", both, a, b)
+		}
+		// By the fire both wait: one is sent to the windows, the other one to the tail.
+		i := r.ch.quest("steam")
+		for j := range r.s.Quests {
+			r.s.Quests[j] = questState{On: j <= i || r.ch.Quests[j].ID == "windows", Done: j < i}
+		}
+		r.s.Quests[i].Step, r.s.Engine.Pressure, r.s.Engine.Fire = 1, 0, 0
+		from = c.g.Now
+		for c.g.Now < from+40 {
+			c.tick(t, func(int, *bot) {})
+		}
+		log := strings.Join(c.log, "\n") + "\n"
+		if n, m := strings.Count(log, "idle:hint.idle.window"), strings.Count(log, "idle:hint.idle.tail"); n != 1 || m != 1 {
+			t.Errorf("both work %v: the windows %d times, the tail %d times", both, n, m)
+		}
+	}
+}
+
+// Vira cries of a window, and the words say in which car it is.
+func TestBrokenWindowIsNamed(t *testing.T) {
+	for frame := uint8(2); frame < 4; frame++ {
+		c := newPair(t, 4, 2, 0.5, "")
+		r := c.r
+		for c.g.Now < 120 && !r.questDone("radio") { // there is nobody to cry before that
+			c.tick(t, nil)
+		}
+		e := r.appear(modeCome, 20, 130)
+		for _, w := range r.wins {
+			if w.Frame == frame {
+				r.smash(w, 1e6, e)
+				break
+			}
+		}
+		if r.pane != frame {
+			t.Fatalf("car %d broken, %d told", frame, r.pane)
+		}
+		r.vanish(e)
+		for range game.Rate {
+			c.tick(t, func(int, *bot) {})
+		}
+		if r.paneAt == 0 {
+			t.Error("nobody is told where")
+		}
+	}
+	for _, l := range []string{"uk", "ru"} {
+		raw, _ := os.ReadFile("../../../data/i18n/" + l + "/names.json")
+		for _, k := range []string{"hint.window.1", "hint.window.2", "hint.idle.light", "hint.idle.window", "hint.idle.tail"} {
+			if !strings.Contains(string(raw), `"`+k+`"`) {
+				t.Errorf("%s: no %s", l, k)
+			}
+		}
+	}
+}
+
+// The train stops at the tree: the goal says why before it sends them for the saw.
+func TestWhyTheyStand(t *testing.T) {
+	for l, why := range map[string]string{"uk": "Колію перекрила", "ru": "Путь перекрыла"} {
+		raw, _ := os.ReadFile("../../../data/i18n/" + l + "/story.json")
+		if !strings.Contains(string(raw), `"quest.ch1.tree.0": "`+why) {
+			t.Errorf("%s: the goal does not begin with the reason", l)
+		}
 	}
 }

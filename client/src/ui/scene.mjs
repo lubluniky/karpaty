@@ -5,11 +5,12 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { ours } from '../../../tools/qa/host.mjs';
 const out = process.argv[2] ?? 'out/ui', tmp = mkdtempSync(join(tmpdir(), 'scene-')), exe = join(tmp, 'host'), file = join(tmp, 'personal.json'), save = join(tmp, 's.json'); let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'хорошо' : 'ПЛОХО ', n, v ? '' : x); }, TEXT = '<i>Вигадані</i> слова для перевірки';
 mkdirSync(out, { recursive: true }); mkdirSync(join(tmp, 'photos')); copyFileSync('assets/ui/dev-forest.webp', join(tmp, 'photos/a.webp')); writeFileSync(file, JSON.stringify({ names: { mustard: 'Перша', blue: 'Друга' }, letter: { text: [], sign: '' }, photos: [], places: { ch1: { text: TEXT, photo: 'a.webp' } }, radio: [] }), { mode: 0o600 });
 const built = spawnSync('go', ['build', '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status !== 0) { console.error(built.error ?? built.stderr); process.exit(1); }
 const port = await new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); }), base = `http://127.0.0.1:${port}/`; let host = null;
-const start = async (...more) => { host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', ...more], { stdio: 'ignore', env: { ...process.env, KINTSEVA_PERSONAL: file } }); for (let i = 0; i < 100; i++) { if (await fetch(base).then((r) => r.ok, () => false)) return; await new Promise((r) => setTimeout(r, 100)); } throw new Error('сервер не поднялся'); };
+const start = async (...more) => { host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', ...more], { stdio: 'ignore', env: { ...process.env, KINTSEVA_PERSONAL: file } }); await ours(host, port, { quiet: true }); };
 /** Остановить, поправить сохранение, поднять снова: страницы вернутся сами. */
 const again = async (f) => { const done = new Promise((r) => host.once('exit', r)); host.kill('SIGTERM'); await done; const s = JSON.parse(readFileSync(save, 'utf8')); f(s); writeFileSync(save, JSON.stringify(s)); await start(); };
 const points = JSON.parse(readFileSync('assets/world/ch1.json', 'utf8')).points, stand = (s, hero, at, dx = 0.8, dz = 0) => { const p = s.players.find((q) => q.Hero === hero), k = points[at], near = s.entities.filter((e) => e.Frame === 0).sort((a, b) => Math.hypot(a.X - k.x, a.Z - k.z) - Math.hypot(b.X - k.x, b.Z - k.z))[0]; Object.assign(p, { Frame: 0, X: k.x + dx, Z: k.z + dz, Y: near.Y }); return p; };
