@@ -12,7 +12,7 @@ import { chief, createGoal, type Points, type Spot } from './goal.ts';
 
 const FAR = 28, NAMED = 20, PADS = 196;
 /** Эти задания на виду всё время: человек ещё учится. */
-const EARLY = /^ch1\.(wake|radio|axe|wood|windows|steam|depart|tree)\b/;
+const EARLY = /^(ch1\.(wake|radio|axe|wood|windows|steam|depart|tree)|ch4\.(brake|lever|board|stock|go))\b/;
 /** Пока говорит рация или её ждут, рычаги рядом молчат. */
 const BUSY: ReadonlySet<string> = new Set(['act.throttle', 'act.throttle.off', 'act.brake', 'act.brake.off', 'act.stoke', 'msg.need_wood']);
 export interface Hud {

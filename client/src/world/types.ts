@@ -34,7 +34,7 @@ export interface World extends System {
   setObject(i: number, state: number, hp: number): void;
   /** Удар: дерево вздрагивает. dx, dz — куда ударили. */
   hit(i: number, dx?: number, dz?: number): void;
-  /** Вещь с сервера, у которой есть часть в пути: рычаг lever ведёт остряки стрелки points. Можно звать каждый кадр. */
+  /** Вещь с сервера, у которой есть часть в пути: рычаг lever ведёт остряки стрелки points; signal — семафор у стоянки, 1 — путь открыт. Можно звать каждый кадр. */
   prop(type: string, state: number): void;
   /** Только что срубленная ель: в out её направление (x, z) и подъём земли по ходу (y), ответ — длина, м; 0 — не падает. О землю бьёт через FELL = 1,5 с. */
   fall?(i: number, out: { x: number; y: number; z: number }): number;

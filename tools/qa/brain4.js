@@ -1,6 +1,6 @@
 // Глава 4 для бота страницы. Ставится после brain.js, тот отдаёт сюда план, когда на сервере глава 4. Ход взят у бота правил (server/internal/rules/ch4_bot.go).
 (globalThis.chapters ??= {})[4] = (k) => {
-  const { z, s, h, first, bot, Do, act, use, find, count, step, look, press, mate, world, objects, clock } = k, o = { x: 0, y: 0, z: 0 }, barred = new Map();
+  const { z, s, h, first, bot, Do, act, use, find, count, step, look, press, mate, world, aim, objects, clock } = k, o = { x: 0, y: 0, z: 0 }, barred = new Map();
   let heap = -1, since = 0, drops = 0; bot.column = 0; bot.lever = 0;
   const kind = (i) => objects[z.world.objectType(i)] ?? objects.objects?.[z.world.objectType(i)], fuel = () => count('wood') + count('coal') * 2;
   /** Топливо вокруг поезда: кучу угля и поленницу берут руками, дерево рубят. */
@@ -29,16 +29,22 @@
   };
   const ride = () => { if (fuel() && s.train.v < 0.1) box(); else step(2, 0, 2, 0.8); };
   const pour = () => { const e = find('watertower'); if (!e || !step(0, e.wx, e.wz, 1.6)) return; look(e); if (act({ do: Do.use, id: e.id }, 1.6)) { bot.column++; drops++; } };
+  /** Посмотреть на вещь глазами, как человек: снимок и проверка, что её видно. true — ещё смотрит. */
+  const eyed = new Set(); let gaze = '';
+  const see = (tag, e, up) => { if (!e || (eyed.has(tag) && gaze !== tag)) return false; press(false); aim([e.wx, e.wy + up, e.wz]); if (gaze === tag) { if (bot.peek) return true; gaze = ''; return false; } if (bot.peek) return true; eyed.add(tag); gaze = tag; bot.peek = tag; bot.peekId = e.id; return true; };
+  /** Погоня: второй уходит в хвост и смотрит в заднее окно. */
+  const watch = () => { if (!step(3, 0, -3.6, 0.5)) return; const e = find('deadtrain'); h.yaw = Math.PI; h.pitch = -0.03; if (e && e.value < 45) see('погоня-далеко', e, 1.6) || (e.value < 30 && see('погоня-близко', e, 1.6)); };
   const dry = () => s.train.water < 90 && drops < 6;
   return (q) => {
     const t = s.train;
     if (q('brake')) {
       if (!first) { step(2, 0, 2, 0.8); return; }
-      if (step(1, 0.4, -1.8, 0.4) && t.v > 0 && t.brake < 50) act({ do: Do.brake, id: find('brake')?.id, n: 100 }, 1.5); return;
+      const post = step(1, 0.62, -1.8, 0.2); if (post && see('красный-из-кабины', find('switchman'), 1.3)) return; // у бокового окна: по оси пути фонарь закрывает средняя стойка
+      if (post && t.v > 0 && t.brake < 50) act({ do: Do.brake, id: find('brake')?.id, n: 100 }, 1.5); return;
     }
     if (q('lever')) {
       if (first) { if (!feed(40)) step(1, 0.3, -1.8, 0.35); return; }
-      const e = find('lever'); if (!e) { press(false); return; } if (!step(0, e.wx, e.wz, 1.5)) return;
+      const e = find('lever'); if (!e) { press(false); return; } const near = h.frame === 0 && Math.hypot(e.wx - h.at.x, e.wz - h.at.z); if (h.frame === 0 && near < 30 && (see('стрілочник', find('switchman'), 1.3) || near < 16 && see('указатель', find('pointer'), 1.5))) return; if (!step(0, e.wx, e.wz, 1.5)) return;
       const pull = e.state >> 8; if (pull > (bot.pull ?? -1)) { bot.pull = pull; bot.moved = clock(); } look(e); // пока тянут, вторая просьба не нужна
       if (clock() - (bot.moved ?? 0) > 2 && act({ do: Do.use, id: e.id }, 3)) bot.lever++; return;
     }
@@ -48,6 +54,8 @@
       return gather();
     }
     if (q('go')) { if (first) return drive(63); return dry() ? pour() : ride(); }
+    if (q('chase') && !first && !(fuel() && t.v < 0.1)) return watch();
+    if (q('run') && first && t.s > 430 && t.fire > 45) { if (step(1, 0.62, -1.8, 0.2)) { h.yaw = 0; h.pitch = -0.02; } return; }
     if (q('run') || q('board') || q('chase') || q('down')) return first ? drive(51) : ride();
     press(false);
   };

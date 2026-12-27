@@ -11,8 +11,8 @@ import { CARS, car, toWorld, type Pose } from './train.ts';
 interface StepDef { do: string; item?: string; what?: string }
 const L = { x: 0, y: 0, z: 0 };
 const NONE: readonly string[] = [], BOOK = new Map<string, readonly (readonly string[])[]>();
-/** Событие главы: чем его делают. Чего здесь нет, то не вещь: лом стоит в самой карте, на него ведёт метка. */
-const EVENT: Record<string, readonly string[] | undefined> = { stub: ['crank_broken'], crank: ['workbench'], fitted: ['winch'], gate: ['winch'] };
+/** Событие главы говорит только «случилось»: вещь, которой его делают, называем сами. Чего здесь нет, то не вещь: лом стоит в самой карте, на него ведёт метка. */
+const EVENT: Record<string, readonly string[] | undefined> = { stub: ['crank_broken'], crank: ['workbench'], fitted: ['winch'], gate: ['winch'], stopped: ['brake'], switched: ['lever'], left: ['throttle'], away: ['firebox'] };
 const names = (s: StepDef): readonly string[] => s.do === 'take' ? (s.what === 'ticket' ? ['ticket_left', 'ticket_right'] : [s.item ?? s.what ?? '']) : s.do === 'use' ? [s.what ?? ''] : s.do === 'craft' ? ['workbench'] : s.do === 'stoke' ? ['firebox'] : s.do === 'clear' ? ['saw', 'fallen_tree'] : s.do === 'gather' ? ['+gather'] : s.do === 'aboard' ? ['+aboard'] : s.do === 'event' ? EVENT[s.what ?? ''] ?? NONE : NONE;
 for (const [path, list] of Object.entries(import.meta.glob('../../../data/chapters/ch*.json', { eager: true, import: 'quests' }) as Record<string, { id: string; steps: StepDef[] }[] | undefined>)) for (const q of list ?? []) BOOK.set(`${/ch\d+/.exec(path)![0]}.${q.id}`, q.steps.map(names));
 
