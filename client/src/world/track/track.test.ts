@@ -5,7 +5,7 @@ import { Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Quaternion, Vec
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Engine } from '../../engine/types.ts';
 import { fakeWorld, nearestS, parseWorld, railAt, railLength, type RailPose, type WorldData, type WorldFile } from '../data.ts';
-import { createTrack } from './index.ts';
+import { createTrack, onward } from './index.ts';
 import { MAKE } from './kit.ts';
 import { away, through } from './siding.ts';
 
