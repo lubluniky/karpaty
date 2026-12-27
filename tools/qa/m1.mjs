@@ -97,7 +97,8 @@ try {
   const quest = (next, ms = 6000) => until(async () => (await a.q('quests')).includes(next), ms);
   const toCab = async (u, x = 0, z = -2) => { const m = await u.q('me'); if (m.frame === 2) { await walk(u, 0, 5.4, 0.2, 12000); await land(u); } return walk(u, x, z, 0.25, 5000); };
   const toShop = async (u) => { if ((await u.q('me')).frame === 1) { await walk(u, 0, -2, 0.25, 4000); await walk(u, 0, -3.6, 0.2, 4000); await land(u); } if ((await u.q('me')).frame === 2) { await walk(u, 0, -5.4, 0.2, 14000); await land(u); } return (await u.q('me')).frame === 3; };
-  const guard = async (u) => { const m = await u.q('me'), f = (await u.q('foes')).filter((q) => q.anim !== 8 && Math.hypot(q.wx - m.wx, q.wz - m.wz) < 2.4).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz))[0]; if (!f) return 0; await u.q('look', f.wx, f.wy + 1.2, f.wz); await u.hit(); return 1; };
+  let hitShot = false; // один снимок: чужой перед глазами, на главной кнопке «Удар»
+  const guard = async (u) => { const m = await u.q('me'), f = (await u.q('foes')).filter((q) => q.anim !== 8 && Math.hypot(q.wx - m.wx, q.wz - m.wz) < 2.4).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz))[0]; if (!f) return 0; await u.q('look', f.wx, f.wy + 1.2, f.wz); if (!hitShot) { await sleep(60); if ((await u.q('me')).deed === 'attack') { hitShot = true; await shots('5-hit'); } } await u.hit(); return 1; };
   const fuel = () => a.q('count', 'wood');
   if (!from) {
   await step('оба вошли и видят друг друга', async () => {
