@@ -2,7 +2,7 @@
 # Снимки на настоящей видеокарте (общая RTX PRO 6000, хозяин лид montage). Одна команда из корня своей копии:
 #   tools/qa/gpu.sh <своё-имя> "страница?параметры|файл.png|флаги shot.mjs" ["…" …]
 #   tools/qa/gpu.sh cabin "sandbox/wagon.html|wagon.png|--dpr 2" "sandbox/wagon.html|wagon-phone.png|--size 912x420 --dpr 1.75 --stats"
-# Правки уезжают на карту вместе с незакоммиченными, там же собирается dist, снимки идут по шесть сразу и ложатся в out/. Очереди сервера нет.
+# Правки уезжают на карту вместе с незакоммиченными, там же собирается dist, снимки идут по четыре сразу (у карты всего 27 ядер на всех, рядом запекают) и ложатся в out/. Очереди сервера нет.
 # Вместо снимка можно любую команду: tools/qa/gpu.sh cabin --run 'node tools/qa/walk.mjs --out out'
 # Карту не поднимаем и не гасим. Её ID лежит в ~/ensemble-work/karpaty.shots/gpu.id; карты нет — снимай через builder, как в шапке tools/shot.mjs.
 set -euo pipefail
@@ -21,7 +21,7 @@ rsync -a -e "ssh -o BatchMode=yes -F '$F'" "$HERE/shot.mjs" "$ID:$R/tools/shot.m
 if [ "$1" = --run ]; then shift; CMD="$*"; else
   CMD='e=0; p=(); '; i=0
   for j in "$@"; do IFS='|' read -r page file flags <<<"$j"; [ -n "$page" ] && [ -n "${file:-}" ] || { echo "непонятно: $j"; exit 2; }
-    CMD+="node tools/shot.mjs $(printf %q "$page") $(printf %q "out/$file") --need-gpu ${flags:-} & p+=(\$!); "; i=$((i+1)); [ $((i % 6)) = 0 ] && CMD+='for q in ${p[@]}; do wait $q || e=1; done; p=(); '; done
+    CMD+="node tools/shot.mjs $(printf %q "$page") $(printf %q "out/$file") --need-gpu ${flags:-} & p+=(\$!); "; i=$((i+1)); [ $((i % 4)) = 0 ] && CMD+='for q in ${p[@]}; do wait $q || e=1; done; p=(); '; done
   CMD+='for q in ${p[@]}; do wait $q || e=1; done; exit $e'
 fi
 r=0; "${S[@]}" "bash -s" <<E2 || r=$?

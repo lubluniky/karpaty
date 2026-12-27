@@ -15,7 +15,7 @@ export async function serve(dist = join(root, 'dist')) {
     if (q.url === '/favicon.ico') { s.writeHead(204).end(); return; }
     const f = join(dist, normalize(decodeURIComponent(q.url.split('?')[0])));
     if (!f.startsWith(dist) || !existsSync(f) || !statSync(f).isFile()) { s.writeHead(404).end(); return; }
-    s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream', 'content-length': statSync(f).size }); createReadStream(f).pipe(s);
+    s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream', 'content-length': statSync(f).size, 'cache-control': 'max-age=3600' }); createReadStream(f).pipe(s);
   }).listen(0, '127.0.0.1');
   await new Promise((r) => srv.once('listening', r));
   return { url: `http://127.0.0.1:${srv.address().port}/`, close: () => srv.close() };
@@ -44,7 +44,9 @@ const vram = `${stripTypeScriptTypes(readFileSync(join(root, 'client/src/bench/v
 
 /** Открыть страницу точки. errors копит всё, что сказала консоль. */
 export async function openFrozen(browser, base, point, { size = '1194x834', dpr = 1, frozen = true, seed = 333, touch = false } = {}) {
-  const [width, height] = size.split('x').map(Number), p = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch });
+  const [width, height] = size.split('x').map(Number), key = `${size}@${dpr}${touch}`;
+  // Один контекст на Хромиум: файлы и шейдеры второй точки берутся из кэша.
+  const c = ((browser.karpaty ??= {})[key] ??= await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })), p = await c.newPage();
   p.errors = [];
   p.on('console', (m) => { if (m.type() === 'error') p.errors.push(m.text()); }); p.on('pageerror', (e) => p.errors.push(e.message)); p.on('response', (r) => { if (r.status() >= 400) p.errors.push(`${r.status()} ${new URL(r.url()).pathname}`); });
   await p.addInitScript(freeze, { seed, frozen }); await p.addInitScript({ content: vram });
