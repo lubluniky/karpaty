@@ -63,6 +63,8 @@ type Hero struct {
 	waits                       bool
 	now, next                   proto.Act // what they do, and what waits for the hands
 	looked, called              float64
+	signAt                      float64 // when signBy last gave a sign that it is going to hit, for the journal
+	signBy                      uint16
 	lost                        int // seconds far from the train
 	idle                        int // seconds on the ground without a move
 }
@@ -423,6 +425,9 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	h.hands, h.Seat = hands{}, 0
 	r.emit(ev{what: proto.WhatHit, src: e.ID, dst: p.ID, at: p.Entity, n: int(dmg + 0.5)})
 	r.log("hurt", p)
+	if r.Log != nil {
+		r.log(r.blowLine(p, h, e, dmg), p)
+	}
 	r.callMate(p)
 	if h.HP <= 0 {
 		h.HP, h.Down = 0, 0.01

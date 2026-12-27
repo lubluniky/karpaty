@@ -1,57 +1,106 @@
-"""Нейросеть-слухач: что слышно в клипе. python ear.py [ast|clap] id-шаблоны…
-Это не оценка красоты, а проверка, что костёр похож на костёр, а не на дождь."""
-import glob, os, sys, warnings
-import numpy as np, soundfile as sf, torch
-from scipy.signal import resample_poly
-warnings.filterwarnings('ignore')
-OUT = os.environ.get('OUT', 'out')
-torch.set_num_threads(int(os.environ.get('TH', 1)))
-PROMPTS = """a crackling campfire|a fire igniting with a whoosh|water sizzling on hot coals|footsteps on grass|footsteps in dry leaves|footsteps crunching in snow|squelching footsteps in mud|footsteps on stone|footsteps on wooden boards|chopping wood with an axe|a tree falling|a pickaxe hitting rock|rocks crumbling|a twig snapping|hammering wood|wood breaking apart|a metal trap snapping|a sword swing whoosh|a punch impact|a wet splat|ice shattering|glass breaking|a man grunting in pain|a woman gasping in pain|a cute cartoon creature babbling|a cute creature giggling|a small animal squeaking|a creature purring|a person snoring|creepy whispering voices|a ghost whispering|heavy breathing|a snake hissing|a monster growling|a wooden door creaking|a tree creaking in the wind|bones cracking|water bubbling|a monster gurgling underwater|water splashing|wolves howling|wind howling in a blizzard|wind blowing through trees|a deep ominous drone|a whale singing|a sad choir|an owl hooting|crickets at night|a quiet forest at night|a swamp with frogs|ocean waves on a shore|rain falling|a thunderstorm|birds singing at dawn|soft piano music|a lullaby on a music box|a plucked folk string instrument|sad orchestral strings|tense horror music|war drums|a flute melody|a user interface click|a magical chime|white noise|static electrical noise|an electronic synthesizer beep|a laser gun|a car engine|cloth rustling|keys jingling""".split('|')
+#!/usr/bin/env python3
+"""Разбор записи tools/qa/pair.mjs --ear: ear.py ИМЯ-звук-0.wav …  → рядом .png (спектр, громкость, что звучало) и список подозрительного.
+Подозрительно: провал тише −62 дБ не по замыслу, один и тот же вариант дважды подряд, речь тише фона, перегруз, звук чаще, чем бывает в жизни."""
+import sys
+from collections import Counter, defaultdict
+import numpy as np
+import soundfile as sf
+from scipy import signal
 
 
-def load(f, sr):
-    x, s = sf.read(f)
-    x = x / (np.abs(x).max() + 1e-9) * .5
-    if len(x) < s:
-        x = np.concatenate([x, np.zeros(s // 4)])
-        x = np.tile(x, int(np.ceil(2.5 * s / len(x))))
-    x = x[:s * 10]
-    return resample_poly(x, sr, s).astype(np.float32)
+def k(x, r):
+    s = signal.iirfilter(2, 38, btype='high', fs=r, ftype='butter', output='sos')
+    b, a = signal.butter(1, 1500, 'high', fs=r)
+    y = signal.sosfilt(s, x, axis=0)
+    return y + .58 * signal.lfilter(b, a, y, axis=0)
 
 
-def main():
-    mode = sys.argv[1]
-    fs = []
-    for a in sys.argv[2:]:
-        fs += sorted(glob.glob(f'{OUT}/one/{a}.wav')) or sorted(glob.glob(f'{OUT}/one/{a}*.wav'))
-    with torch.inference_mode():
-        if mode == 'ast':
-            from transformers import ASTForAudioClassification, AutoFeatureExtractor
-            m = 'MIT/ast-finetuned-audioset-10-10-0.4593'
-            M, E = ASTForAudioClassification.from_pretrained(m).eval(), AutoFeatureExtractor.from_pretrained(m)
-            for f in fs:
-                p = torch.sigmoid(M(**E(load(f, 16000), sampling_rate=16000, return_tensors='pt')).logits[0])
-                v, k = p.topk(4)
-                print(f'{os.path.basename(f)[:-4]:20}', ' | '.join(f'{M.config.id2label[int(b)]} {float(a):.2f}' for a, b in zip(v, k)), flush=True)
-        else:
-            from transformers import ClapModel, ClapProcessor
-            m = 'laion/larger_clap_general'
-            M, P = ClapModel.from_pretrained(m).eval(), ClapProcessor.from_pretrained(m)
-            ex = PROMPTS
-            t = P(text=['This is a sound of ' + p for p in ex], return_tensors='pt', padding=True)
-            o = M.get_text_features(**t)
-            T = o if torch.is_tensor(o) else o.pooler_output
-            T = T / T.norm(dim=-1, keepdim=True)
-            for f in fs:
-                try:
-                    q = P(audio=load(f, 48000), sampling_rate=48000, return_tensors='pt')
-                except Exception:
-                    q = P(audios=load(f, 48000), sampling_rate=48000, return_tensors='pt')
-                o = M.get_audio_features(**{k: v for k, v in q.items() if k in ('input_features', 'is_longer')})
-                A = o if torch.is_tensor(o) else o.pooler_output
-                s = (T @ (A / A.norm(dim=-1, keepdim=True)).T)[:, 0]
-                v, k = s.topk(4)
-                print(f'{os.path.basename(f)[:-4]:20}', ' | '.join(f'{ex[int(b)]} {float(a):.2f}' for a, b in zip(v, k)), flush=True)
+def look(p):
+    x, r = sf.read(p, dtype='float32')
+    log = [l.rstrip('\n').split('\t') for l in open(p[:-3] + 'tsv') if l.strip()]
+    ev = [(float(a), b, float(c), float(d), v) for a, b, c, d, v, *_ in log]
+    y = k(x, r)
+    h = r // 10
+    n = len(y) // h
+    e = 10 * np.log10((y[:n * h] ** 2).sum(1).reshape(n, h).mean(1) + 1e-10)
+    peak = np.abs(x).max()
+    bad = []
+    say = [v for v in ev if v[1].startswith('голос')]
+    N = {v[0]: v[1][6:] for v in say}
+    # тихие места
+    a = None
+    for i in range(n + 1):
+        q = i < n and e[i] < -62
+        if q and a is None:
+            a = i
+        if not q and a is not None:
+            if i - a >= 12:
+                bad.append(f'{a / 10:.1f}–{i / 10:.1f} с тихо, ниже −62 дБ')
+            a = None
+    # повторы одного варианта подряд
+    last, runs = {}, Counter()
+    for t, i, g, d, v in ev:
+        if last.get(i) == v and v != '-':
+            runs[i] += 1
+        last[i] = v
+    cnt = Counter(i for _, i, *_ in ev)
+    for i, c in runs.items():
+        if cnt[i] > 3 and c > cnt[i] * .15 and not i.startswith('голос'):
+            bad.append(f'{i}: {c} повторов подряд из {cnt[i]}')
+    # чаще двенадцати раз в секунду одно и то же
+    T = defaultdict(list)
+    for t, i, *_ in ev:
+        T[i].append(t)
+    for i, q in T.items():
+        q = np.array(sorted(q))
+        c = np.searchsorted(q, q + 1) - np.arange(len(q))
+        if i.startswith('train.joint') or i == 'loco.chuff':
+            continue
+        if c.max() > 6:
+            bad.append(f'{i}: {c.max()} раз за секунду на {q[c.argmax()]:.1f} с')
+    # речь против фона: секунда до неё и громкая половина её самой
+    low = []
+    for t, i, g, d, v in say:
+        o = int(t * 10)
+        L = int(float(v) * 10) if v.replace('.', '', 1).isdigit() else 20
+        if o < 10 or o + L >= n:
+            continue
+        s, f = np.sort(e[o:o + L])[-max(3, L // 2):].mean(), np.median(e[o - 10:o])
+        low.append((s - f, t, s, f, d))
+    for q, t, s, f, d in sorted(low)[:8]:
+        if q < 5:
+            bad.append(f'{t:.1f} с {N[t]}: речь {s:.0f} дБ, фон до неё {f:.0f}, разница {q:.0f} (от нас {d:.0f} м)')
+    if peak > .97:
+        bad.append(f'перегруз: пик {peak:.2f}')
+    m = e[: n // 10 * 10].reshape(-1, 10)
+    print(f'== {p.split("/")[-1]}: {len(x) / r:.0f} с, пик {peak:.2f}, средняя {10 * np.log10((10 ** (e / 10)).mean()):.0f} дБ, реплик {len(say)}, разница речь−фон в середине {np.median([q[0] for q in low]) if low else 0:.0f} дБ')
+    print('   по 5 с:', ' '.join(f'{10 * np.log10((10 ** (e[i:i + 50] / 10)).mean()):.0f}' for i in range(0, n - 20, 50)))
+    print('   чаще всего:', ', '.join(f'{i} {c}' for i, c in cnt.most_common(28)))
+    for b in bad:
+        print('   !', b)
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    rows = max(1, -(-len(x) // (r * 60)))
+    F, A = plt.subplots(rows * 2, 1, figsize=(20, rows * 3.3), gridspec_kw=dict(height_ratios=[3, 2] * rows), squeeze=False)
+    for q in range(rows):
+        s = x[q * 60 * r:(q + 1) * 60 * r].mean(1)
+        s = s[::2] if len(s) else np.zeros(r)
+        u, w = A[q * 2][0], A[q * 2 + 1][0]
+        u.specgram(s + 1e-7 * np.random.randn(len(s)), 2048, r // 2, noverlap=1024, vmin=-150, vmax=-55, cmap='magma', xextent=(q * 60, q * 60 + len(s) * 2 / r)); u.set_yscale('symlog', linthresh=500); u.set_ylim(40, 11000); u.set_xlim(q * 60, q * 60 + 60); u.tick_params(labelsize=6)
+        z = np.arange(n) / 10
+        w.plot(z, e, lw=.8); w.set_xlim(q * 60, q * 60 + 60); w.set_ylim(-75, -5); w.grid(alpha=.3); w.tick_params(labelsize=6)
+        col = 0
+        seen = {}
+        for t, i, g, d, v in ev:
+            if not q * 60 <= t < q * 60 + 60 or g < .06 or i.startswith(('train.joint', 'loco.chuff', 'step.', 'clock', 'metal.tick')) or t - seen.get(i, -9) < 1.5:
+                continue
+            seen[i] = t
+            w.text(t, -14 - 9 * (col % 7), i.replace('голос ', ''), fontsize=6, color='crimson' if i.startswith('голос') else 'k')
+            col += 1
+    plt.tight_layout(pad=.4)
+    plt.savefig(p[:-3] + 'png', dpi=70)
 
 
-main()
+for p in sys.argv[1:]:
+    look(p)
