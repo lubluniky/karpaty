@@ -54,11 +54,18 @@ type Entity struct {
 	Target     uint16 // whom it looks at
 	Owner      uint16
 	R          float32 // radius; 0: nobody bumps into it
-	Solid      bool    // stands still and blocks the way: walls. Set it before Spawn returns to the tick: g.Block(e)
+	Long       float32 // half the length of a wall, across Yaw; 0 is a round thing of radius R
+	Solid      bool    // blocks the way until removed. Turn it on and off with g.Block and g.Unblock
 	Data       any     // of the rules, saved as JSON
+	serial     uint32
 	gone       bool
 	cell, slot int32
+	list       int32
+	q          sent // as it goes over the wire this tick
 }
+
+// Play starts an animation, also the same one once more.
+func (e *Entity) Play(anim uint8) { e.Anim = anim&127 | (e.Anim&128 ^ 128) }
 
 // Object is a tree or a stone of the world file. It never moves and has no ID of an entity:
 // clients know it by its index in g.Objects.
@@ -80,9 +87,11 @@ type Player struct {
 	Online bool
 	Self   proto.Self
 	Quests []proto.Quest
-	Data   any // of the rules; saved through NewData(p.Entity)
-	SpeedK float32 // how fast they may go now, 1 is a normal run. The core checks moves by it
+	Data   any     // of the rules; saved through NewData(p.Entity)
+	SpeedK float32 // how fast they may go now, 1 is a normal run. The core checks moves by it, the client reads Self.Speed: keep that at SpeedK·100
 	Rooted bool    // must not move: down, caught
+	// Loading: the client still loads the chapter and shows nothing. Keep the monsters off.
+	Loading bool
 	pl
 }
 
@@ -101,12 +110,15 @@ type Player struct {
 //	g.Height(x, z)  g.Water(x, z)    metres; depth of water, 0 on land
 //	g.Walkable(x, z)  g.CanBuild(x, z, r)
 //	g.Sees(x1, z1, x2, z2)           no hill, tree or wall between
-//	g.Chase(e, t, speed, dt)         a step towards t around everything; false: no way or there already
+//	g.Chase(e, t, speed, dt)         a step towards t around trees and walls. Way: Moving, Arrived (they touch),
+//	                                 Walled (no way round: it goes straight and leans on what is in between)
+//	g.Flee(e, x, z, speed, dt)       away from a point
 //	g.Go(e, x, z, speed, dt)         the same to a point
 //	g.Step(e, dx, dz)                a push in metres, slides along what it hits
 //	g.Put(p, x, z)                   moves a hero: respawn, a throw
 //	g.Emit(ev)  g.EmitTo(p, ev)      something to see or hear, proto.What*
 //	g.Note(p, topic, v)              anything rare as JSON; p nil: to both
+//	g.Pause(on)                      stops time: the only player is in the menu
 //	g.Travel(chapter)                loads another world after this tick, then Start
 //	g.Point(name)                    a named point of the world file
 //	g.Data(name, &v)                 data/<name>.json
