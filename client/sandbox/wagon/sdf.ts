@@ -1,4 +1,4 @@
-/** Мягкие тела полем расстояний, взято у forge-2-look (sandbox/k1). Уйдёт, когда придут люди montage. */
+/** Мягкие тела полем расстояний, взято у look (sandbox/k1). Уйдёт, когда придут готовые люди. */
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { noise3 } from './geo.ts';
 export type P3 = readonly [number, number, number];

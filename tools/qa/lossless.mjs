@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Проверка оптимизаций без потерь качества и раскладки бюджетов (forge-2-neon).
+ * Проверка оптимизаций без потерь качества и раскладки бюджетов.
  *
- * Режимы (с Mini автоматически уезжает на общую RTX PRO 6000 через tools/qa/gpu.sh; --local — запуск здесь):
+ * Режимы (с мака автоматически уезжает на общую RTX PRO 6000 через tools/qa/gpu.sh; --local — запуск здесь):
  *   node tools/qa/lossless.mjs budget    --out out/lossless/budget [--dpr 2]
  *     Раскладка «часть / сейчас / потолок / чья» по GAME.md и docs/client.md
  *     (вызовы, треугольники, VRAM с разбивкой, программы) по главным сценам.
@@ -13,10 +13,11 @@
  *   --as <имя> — своя папка на карте: два прогона с одним именем стирают друг друга. --preset edge — границы комнат и гаснущие лучи.
  *   node tools/qa/lossless.mjs compare   --base out/lossless/base --after out/lossless/fix1 [--noise out/lossless/cal/noise.json]
  *
- * Остановленное время и закреплённые точки совместимы с tools/qa/page.mjs от forge-2-qa.
+ * Остановленное время и закреплённые точки совместимы с tools/qa/page.mjs.
  */
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { deflateSync, inflateSync } from 'node:zlib';
@@ -349,11 +350,11 @@ async function profileFrameParts(p, kind) {
       return 'train_actors';
     };
     const buckets = {
-      land: { name: 'Земля и путь', owner: 'forge-2-land / forge-2-track', limCalls: 25, limTris: 80000, calls: 0, tris: 0, shadowCalls: 0, shadowTris: 0 },
-      flora: { name: 'Лес', owner: 'forge-2-flora', limCalls: 50, limTris: 180000, calls: 0, tris: 0, shadowCalls: 0, shadowTris: 0 },
-      air: { name: 'Воздух и погода', owner: 'forge-2-sky / forge-2-glass', limCalls: 12, limTris: 15000, calls: 0, tris: 0, shadowCalls: 0, shadowTris: 0 },
-      train_actors: { name: 'Поезд, руки, люди, монстры', owner: 'montage / forge-2-play', limCalls: 45, limTris: 110000, calls: 0, tris: 0, shadowCalls: 0, shadowTris: 0 },
-      post: { name: 'Обработка и запас', owner: 'forge-2-look / forge-2-engine', limCalls: 18, limTris: 15000, calls: 0, tris: 0, shadowCalls: 0, shadowTris: 0 },
+      land: { name: 'Земля и путь', owner: 'land / track', limCalls: 25, limTris: 80000, calls: 0, tris: 0, shadowCalls: 0, shadowTris: 0 },
+      flora: { name: 'Лес', owner: 'flora', limCalls: 50, limTris: 180000, calls: 0, tris: 0, shadowCalls: 0, shadowTris: 0 },
+      air: { name: 'Воздух и погода', owner: 'sky / glass', limCalls: 12, limTris: 15000, calls: 0, tris: 0, shadowCalls: 0, shadowTris: 0 },
+      train_actors: { name: 'Поезд, руки, люди, монстры', owner: 'art / play', limCalls: 45, limTris: 110000, calls: 0, tris: 0, shadowCalls: 0, shadowTris: 0 },
+      post: { name: 'Обработка и запас', owner: 'look / engine', limCalls: 18, limTris: 15000, calls: 0, tris: 0, shadowCalls: 0, shadowTris: 0 },
     };
     for (const it of items) {
       const b = buckets[classify(it)];
@@ -436,11 +437,11 @@ async function runBudgetLocal(outDir) {
   const [width, height] = size.split('x').map(Number);
   mkdirSync(outDir, { recursive: true });
 
-  // Сцены: лес (forge/forest), кабина (forge/look), вагон (forge/cabin если собран), и M1 (наш dist)
+  // Сцены: лес (forest), кабина (look), вагон (cabin если собран), и M1 (наш dist)
   const targets = [
-    { id: 'forest_k1', dist: '/root/shots/w/forest/dist', page: 'sandbox/forest.html?view=edge', kind: 'forest', steps: 0, label: 'K1 «лес» (forge/forest)' },
-    { id: 'cab_k1', dist: '/root/shots/w/look/dist', page: 'sandbox/k1.html', kind: 'k1', steps: 0, label: 'K1 «кабина» (forge/look)' },
-    { id: 'wagon_k1', dist: '/root/shots/w/cabin/dist', page: 'sandbox/wagon.html', kind: 'wagon', steps: 0, label: 'K1 «вагон» (forge/cabin)' },
+    { id: 'forest_k1', dist: join(homedir(), 'shots/w/forest/dist'), page: 'sandbox/forest.html?view=edge', kind: 'forest', steps: 0, label: 'K1 «лес» (forest)' },
+    { id: 'cab_k1', dist: join(homedir(), 'shots/w/look/dist'), page: 'sandbox/k1.html', kind: 'k1', steps: 0, label: 'K1 «кабина» (look)' },
+    { id: 'wagon_k1', dist: join(homedir(), 'shots/w/cabin/dist'), page: 'sandbox/wagon.html', kind: 'wagon', steps: 0, label: 'K1 «вагон» (cabin)' },
     { id: 'm1_cab', dist: join(root, 'dist'), ...PRESETS.game.cab },
     { id: 'm1_torch', dist: join(root, 'dist'), ...PRESETS.game.torch },
     { id: 'm1_wagon', dist: join(root, 'dist'), ...PRESETS.game.wagon },
@@ -649,7 +650,7 @@ function runOnGpu(subCmd, subArgs, localDestDir) {
   const allArgs = [...subArgs, '--commit', `${commit}${dirty}`];
   const quoted = allArgs.map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`).join(' ');
   const runCmd = `node tools/qa/lossless.mjs ${subCmd} --local --out ${remoteSub} ${quoted}`;
-  const res = spawnSync('bash', ['tools/qa/gpu.sh', flag('as', 'neon'), '--run', runCmd], { cwd: root, stdio: 'inherit' });
+  const res = spawnSync('bash', ['tools/qa/gpu.sh', flag('as', 'lossless'), '--run', runCmd], { cwd: root, stdio: 'inherit' });
   if (res.status !== 0) process.exit(res.status ?? 1);
   const src = join(root, remoteSub);
   if (resolve(src) !== resolve(localDestDir)) {
@@ -768,7 +769,7 @@ if (cmd === 'budget') {
     const commit = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
     const quoted = [...fwd, '--commit', commit].map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`).join(' ');
     const cmdLine = `node tools/qa/lossless.mjs capture --local --out out/lossless-cal/run1 ${quoted} && node tools/qa/lossless.mjs capture --local --out out/lossless-cal/run2 ${quoted}`;
-    const res = spawnSync('bash', ['tools/qa/gpu.sh', flag('as', 'neon'), '--run', cmdLine], { cwd: root, stdio: 'inherit' });
+    const res = spawnSync('bash', ['tools/qa/gpu.sh', flag('as', 'lossless'), '--run', cmdLine], { cwd: root, stdio: 'inherit' });
     if (res.status !== 0) process.exit(res.status ?? 1);
     rmSync(out, { recursive: true, force: true }); mkdirSync(dirname(out), { recursive: true });
     spawnSync('cp', ['-R', join(root, 'out/lossless-cal'), out], { stdio: 'inherit' });

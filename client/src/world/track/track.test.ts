@@ -5,7 +5,7 @@ import { Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Quaternion, Vec
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Engine } from '../../engine/types.ts';
 import { fakeWorld, heightAt, nearestS, parseWorld, railAt, railLength, type RailPose, type WorldData, type WorldFile } from '../data.ts';
-import { createTrack } from './index.ts';
+import { createTrack, onward } from './index.ts';
 import { MAKE } from './kit.ts';
 import { away, lever, through } from './siding.ts';
 
@@ -122,4 +122,9 @@ async function shape(file: URL, skip = ''): Promise<number[]> {
 test('ветвь гладкая, проходит через свои точки и отходит от нуля', () => {
   const o = through([[0, 0], [14, 1.2], [28, 4.6], [46, 10.5, 0.331]]); for (const [u, w] of [[0, 0], [14, 1.2], [28, 4.6], [46, 10.5]] as const) assert.ok(Math.abs(o(u) - w) < 1e-6);
   for (const f of [o, away]) for (let u = 0.5; u < 60; u += 0.5) { assert.ok(f(u) >= f(u - 0.5) - 1e-9); assert.ok(Math.abs(f(u + 0.5) - 2 * f(u) + f(u - 0.5)) < 0.25 / 40, `излом на ${u}`); }
+});
+
+test('глава 5: за последней точкой пути рельсы лежат дальше, до края земли', (t) => {
+  const d = real(5), n = d.rail.length, r = onward(d), far = (r.length - n) / 3 * 4; t.diagnostic(`продлено на ${far} м`); assert.ok(far >= 60, `${far} м`);
+  assert.deepEqual(r.slice(0, n), Array.from(d.rail)); for (let i = n; i < r.length; i += 3) assert.ok(Math.abs(Math.hypot(r[i]! - r[i - 3]!, r[i + 2]! - r[i - 1]!) - 4) < 0.05);
 });

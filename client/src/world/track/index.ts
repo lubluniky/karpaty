@@ -6,7 +6,7 @@
  */
 import { DynamicDrawUsage, Frustum, Group, InstancedBufferAttribute, Matrix4, Mesh, MeshStandardMaterial, Sphere, Vector3, type InstancedBufferGeometry } from 'three';
 import type { Engine, Light, System } from '../../engine/types.ts';
-import { nearestS, railAt, RAIL_STEP, TILE, type RailPose, type WorldData } from '../data.ts';
+import { heightAt, nearestS, railAt, RAIL_STEP, TILE, tileAt, type RailPose, type WorldData } from '../data.ts';
 import { ground } from '../ground.ts';
 import { shared } from '../../engine/shared.ts';
 import { FRAG, FRAG_MAP, FRAG_NORMAL, FRAG_WET, VERT, wetUniforms } from './glsl.ts';
@@ -38,13 +38,20 @@ const BLADE = 0.9;
 
 interface Batch { geo: InstancedBufferGeometry; m: Mesh; a: InstancedBufferAttribute[]; n: number }
 
+/** Рельсы за последней точкой пути: прямо по готовой насыпи, пока она есть, но не дальше FAR. Поезд туда не едет, это только видно из кабины. */
+export function onward(d: WorldData): number[] {
+  const r = Array.from(d.rail), n = r.length, dx = r[n - 3]! - r[n - 6]!, dy = r[n - 2]! - r[n - 5]!, dz = r[n - 1]! - r[n - 4]!, gap = (x: number, y: number, z: number) => tileAt(d, x, z) < 0 ? NaN : y - heightAt(d, x, z), bed = gap(r[n - 3]!, r[n - 2]!, r[n - 1]!);
+  for (let i = 1; i <= FAR / RAIL_STEP; i++) { const x = r[n - 3]! + dx * i, y = r[n - 2]! + dy * i, z = r[n - 1]! + dz * i; if (!(Math.abs(gap(x, y, z) - bed) < 0.3)) break; r.push(x, y, z); }
+  return r;
+}
+
 export function createTrack(d: WorldData): Track {
   const root = new Group(), g = ground(), pose: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }; root.name = 'track';
   const lay = (rail: ArrayLike<number>, from: number, id: number): Line => {
     const n = rail.length / 3 - 1, A = new Float64Array((n + 1) * 5); for (let i = 0; i <= n; i++) { railAt(rail, i * RAIL_STEP, pose); A.set([pose.x, pose.y, pose.z, pose.yaw, pose.grade], i * 5); }
     return { A, n, from, id, flag: new Uint8Array(n), grow: new Float32Array(n + 1), near: new Float32Array(n).fill(1), blade: new Int8Array(n), by: Array.from({ length: n }, () => null) };
   };
-  const main = lay(d.rail, 0, 0), lines = [main], things: Thing[] = [], lights: { l: Light; t: Thing; lamp: Lamp }[] = [], bridge = new Uint8Array(main.n), L = main.n * RAIL_STEP;
+  const main = lay(onward(d), 0, 0), lines = [main], things: Thing[] = [], lights: { l: Light; t: Thing; lamp: Lamp }[] = [], bridge = new Uint8Array(main.n), L = (d.rail.length / 3 - 1) * RAIL_STEP;
   const each = (kind: string, f: (name: string, s: number, side: number, r: number) => void) => { for (const [k, p] of Object.entries(d.points)) if (k.startsWith(kind) && p.s !== undefined) { railAt(d.rail, p.s, pose); f(k, p.s, (p.x - pose.x) * Math.cos(pose.yaw) - (p.z - pose.z) * Math.sin(pose.yaw), p.r); } };
   /** Поставить у главного пути: s, вбок x, вверх y. */
   const set = (kind: Kind, name: string, s: number, x: number, y: number, no = 0): Thing => { railAt(d.rail, s, pose); const t: Thing = { kind, name, x: pose.x + Math.cos(pose.yaw) * x, y: pose.y + y, z: pose.z - Math.sin(pose.yaw) * x, yaw: pose.yaw, scale: 1, state: 0, want: 0, no, r: 0 }; things.push(t); return t; };

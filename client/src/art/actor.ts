@@ -1,4 +1,5 @@
 /** Живые: скелет, клипы по именам AnimState, плавные переходы, взгляд, рассыпание, упрощение вдали. */
+import { faceTo } from './aim.ts';
 import { AnimationMixer, Group, LoopOnce, LoopRepeat, Object3D, Quaternion, ShaderChunk, Skeleton, SkinnedMesh, Sphere, Vector3, type AnimationAction, type Bone, type BufferGeometry, type Camera, type Mesh, type MeshStandardMaterial, type Scene, type WebGLRenderer } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { AnimNames } from '../net/proto.gen.ts';
@@ -59,6 +60,8 @@ export interface Pose {
   fade?: number;
   /** Разовая связка по прежнему клипу: { sit: 'getup' } — из сидячей позы сперва встать, а дальше то, чего просит эта поза. Новое слово Anim связку прерывает. next тут мало: он не знает, откуда пришли, и не пустит шаг. */
   via?: Readonly<Record<string, string>>;
+  /** Взгляд и есть событие: голова доворачивается ровно на цель от того места, где она в клипе. Без этого вблизи промах до 37°: угол считается от корня фигуры, а в клипе голова вынесена и завалена. */
+  sure?: true;
   /** Живой человек, а не страж: голова поворачивается мягко и не дальше 60°. */
   calm?: true;
   /** Доля взгляда, которую берут одни глаза (0…1): они приходят первыми, держат цель, пока голова качается, веки идут следом. */
@@ -73,7 +76,7 @@ export class Actor implements MonsterView, PartnerView {
   lamp: { bone: Object3D; offset: readonly [number, number, number]; color: string } | null = null;
   private mixer: AnimationMixer | null = null; private readonly acts = new Map<string, AnimationAction>(); private cur: AnimationAction | null = null; private name = '';
   private want = 0; private seq = -1; private speed = 0; private skip = 0; private owed = 0; private lods: Object3D[][] = []; private lod: Lod = 0; private gone = false;
-  private head: Object3D | null = null; private readonly clean = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>(); private readonly gaze = new Vector3(); private hasGaze = false; private yaw = 0; private pitch = 0; private tilt = 0;
+  private head: Object3D | null = null; private readonly clean = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>(); private readonly gaze = new Vector3(); private hasGaze = false; private yaw = 0; private pitch = 0; private readonly fix = new Quaternion(); private tilt = 0;
   private eyes: { l?: Object3D; r?: Object3D; ll?: Object3D; lr?: Object3D; shut: number } = { shut: 0 }; private blink = 2; private dart = 0; private ex = 0; private ey = 0;
   private readonly dissolve = { value: 0 }; private pace: Moving = PACE; /** "fade" в json: за сколько секунд один клип сменяет другой. */ private ease = FADE; private solo: ReadonlySet<string> = ONCE; private pose: Pose | null = null; /** Клип-переход между позами, пока играет. */ private link: string | null = null; private ax = 0; private ay = 0; private tall = 1.6; private held: Object3D | null = null; private readonly mine: MeshStandardMaterial[] = [];
   /** Что в руке: от этого зависит, каким клипом делать то же дело. */ private item: string | null = null; /** Сколько ещё вставать, с. */ private rise = 0; private settled = false;
@@ -217,12 +220,15 @@ export class Actor implements MonsterView, PartnerView {
     const k = this.items ? 1 : 0.6; this.whole.value = ramp(WITHIN * k, NIGH * k, C.length());
   };
   private turn(dt: number): void {
-    const h = this.head, calm = this.pose?.calm, eyes = this.pose?.eyes; if (!h || (!this.hasGaze && Math.abs(this.yaw) + Math.abs(this.pitch - this.tilt) < 1e-3 && this.tilt === 0)) return; let y = 0, p = this.tilt;
+    const h = this.head, calm = this.pose?.calm, eyes = this.pose?.eyes; if (!h || (!this.hasGaze && Math.abs(this.yaw) + Math.abs(this.pitch - this.tilt) < 1e-3 && this.tilt === 0 && 1 - Math.abs(this.fix.w) < 1e-6)) return; let y = 0, p = this.tilt;
     if (this.hasGaze) { v.copy(this.gaze); v.y -= this.tall; const m = calm ? 1.05 : this.words ? 1.75 : 1.35; y = Math.max(-m, Math.min(m, Math.atan2(v.x, v.z))); p = Math.max(-0.7, Math.min(0.7, Math.atan2(v.y, Math.hypot(v.x, v.z)))); if (calm && this.sight()) { y = Math.max(-m, Math.min(m, rest(v.x, eyes ?? 0, 0.4))); p = Math.max(-0.7, Math.min(0.7, rest(v.y, eyes ?? 0, 0.25))); } }
     const k = 1 - Math.exp(-dt * (this.words && this.hasGaze && !calm ? 11 : 3.2)); this.yaw += (y - this.yaw) * k; this.pitch += (p - this.pitch) * k; let own = this.yaw;
     // У кого поворот головы — событие, у того он рывком и всем верхом: 40° берут шея и голова, остальное грудь, иначе на шее скрутка.
     if (this.words) { const c = this.bones.get('chest'), n = this.bones.get('neck'), far = Math.sign(own) * Math.max(0, Math.abs(own) - 0.7); if (c) { c.quaternion.premultiply(q.setFromAxisAngle(UP, far)); own -= far; } if (n) { n.quaternion.premultiply(q.setFromAxisAngle(UP, own * 0.4)); own *= 0.6; } }
     h.quaternion.premultiply(q.setFromAxisAngle(UP, own)); h.quaternion.multiply(q.setFromAxisAngle(RIGHT, -this.pitch));
+    const sure = this.pose?.sure === true && this.hasGaze; if (!sure && this.fix.w === 1) return;
+    if (sure) { v.copy(this.gaze); this.root.localToWorld(v); h.worldToLocal(v); faceTo(q, v, 1); } else q.identity();
+    this.fix.slerp(q, k); if (!sure && 1 - Math.abs(this.fix.w) < 1e-6) this.fix.identity(); h.quaternion.multiply(this.fix);
   }
   /** Где цель для нынешней головы: v.x — вправо-влево, v.y — вверх, радианы. Считаем от самих глаз, поэтому сидящий и кивнувший не промахиваются. */
   private sight(): boolean {
