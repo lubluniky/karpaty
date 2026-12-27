@@ -28,7 +28,7 @@ export class Hero {
   /** Толчок при приземлении, 0–1: просадка камеры. */
   thud = 0;
   /** Прыжок на подножку, лестница, переход через сцепку: 0–1 или −1. */
-  hop = -1; private hopTime = 0.5; private hopKind: HopKind = 'board'; private readonly from: V3 = { x: 0, y: 0, z: 0 }; private readonly goal: V3 = { x: 0, y: 0, z: 0 }; private arc = 0; private goalRoof = false;
+  hop = -1; private hopTime = 0.5; private hopKind: HopKind = 'board'; private readonly from: V3 = { x: 0, y: 0, z: 0 }; private readonly goal: V3 = { x: 0, y: 0, z: 0 }; private arc = 0; private goalRoof = false; private was = 0;
   private leanOut = 0; private ground = 0;
   readonly leap: Leap = { kind: 'board', frame: 0, x: 0, y: 0, z: 0, roof: false }; canLeap = false;
   private busyLeft = 0; private busyAnim = 0; private slow = 1;
@@ -58,7 +58,7 @@ export class Hero {
     if (b) toLocal(b, this.at.x, this.at.y, this.at.z, this.from); else { this.from.x = this.at.x; this.from.y = this.at.y; this.from.z = this.at.z; }
     this.yaw += (a?.yaw ?? 0) - (b?.yaw ?? 0);
     if (!q.frame) this.ground = q.y;
-    this.frame = q.frame; this.goal.x = q.x; this.goal.y = q.y; this.goal.z = q.z; this.goalRoof = q.roof; this.hopKind = q.kind;
+    this.was = this.frame; this.frame = q.frame; this.goal.x = q.x; this.goal.y = q.y; this.goal.z = q.z; this.goalRoof = q.roof; this.hopKind = q.kind;
     this.x = this.from.x; this.y = this.from.y; this.z = this.from.z; this.vx = this.vz = this.vy = 0;
     this.hopTime = q.kind === 'climb' || q.kind === 'descend' ? 1.15 : q.kind === 'cross' ? 0.42 : 0.52; this.arc = q.kind === 'board' ? 0.18 : q.kind === 'cross' ? 0.1 : 0.05;
     this.hop = 0; this.canLeap = false; this.beat++; this.onHop?.(q.kind);
@@ -71,7 +71,7 @@ export class Hero {
     this.busyLeft = Math.max(0, this.busyLeft - dt); this.thud = Math.max(0, this.thud - dt * 3.2);
     const wantLow = down || (it.crouch && this.hop < 0) ? 1 : 0; this.crouch += (wantLow - this.crouch) * ease(11, dt);
 
-    if (this.hop >= 0) { this.fly(dt); this.sync(poses); this.send(net, down); return; }
+    if (this.hop >= 0) { this.fly(dt); this.sync(poses); this.ground = world.height(this.at.x, this.at.z); this.send(net, down, poses); return; }
 
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); let wx = fx * it.moveY - fz * it.moveX, wz = fz * it.moveY + fx * it.moveX;
     const push = Math.min(1, Math.hypot(wx, wz)); if (push > 0.001) { const l = Math.hypot(wx, wz); wx /= l; wz /= l; }
@@ -88,7 +88,7 @@ export class Hero {
     if (this.hop < 0) {
       const step = Math.hypot(this.x - ox, this.z - oz), real = dt > 0 ? step / dt : 0; this.speed += (Math.min(real, 8) - this.speed) * ease(16, dt); this.way += Math.min(step, 0.5);
     }
-    this.sync(poses); this.send(net, down);
+    this.sync(poses); this.send(net, down, poses);
   }
 
   private outside(dt: number, world: World, poses: readonly Pose[], v: number, wx: number, wz: number, push: number): void {
@@ -153,8 +153,14 @@ export class Hero {
   }
   private land(v: number): void { this.thud = Math.max(this.thud, clamp(v / 7, 0, 1)); this.onLand?.(v); }
 
-  private send(net: Net, down: boolean): void {
+  private send(net: Net, down: boolean, poses: readonly Pose[]): void {
     this.anim = down ? Anim.down : this.busyLeft > 0 ? this.busyAnim : this.speed > (WALK + RUN) / 2 ? Anim.run : this.crouch > 0.5 ? (this.speed > 0.3 ? Anim.crouch : Anim.sit) : this.speed > 0.3 ? Anim.walk : Anim.idle;
+    // В воздухе за бортом сервер ещё не считает нас пассажиром: пока не дотянулись, называем прежнее место.
+    const d = this.hop >= 0 ? car(this.frame) : undefined;
+    if (d && (Math.abs(this.x) > d.half + 0.7 || Math.abs(this.z) > d.len / 2 + 0.8 || this.y < -0.5)) {
+      const p = this.was ? poses[this.was] : undefined, l = this.l; if (p) toLocal(p, this.at.x, this.at.y, this.at.z, l); else { l.x = this.at.x; l.y = clamp(this.at.y - this.ground, 0, 3); l.z = this.at.z; }
+      net.sendMove(this.was, l.x, l.y, l.z, this.wyaw - (p?.yaw ?? 0), this.pitch, this.anim | (this.beat & 1) << 7); return;
+    }
     // В мире высота считается от земли, в вагоне — от рельса.
     net.sendMove(this.frame, this.x, this.frame ? this.y : Math.max(0, this.y - this.ground), this.z, this.yaw, this.pitch, this.anim | (this.beat & 1) << 7);
   }
