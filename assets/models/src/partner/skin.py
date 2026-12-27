@@ -1,0 +1,49 @@
+"""Кожа в развёртке MakeHuman: скан цвета + свои слои по точкам лица. Живое лицо: синяки под глазами, холод на носу и щеках, поры, щетина, обветренные губы, брови волосками.
+    c, r, height = skin.paint(h)      карты S×S: цвет sRGB 0..1, шероховатость, рельеф в миллиметрах"""
+import glob, os, numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.spatial import cKDTree
+from kit.model import _raster; from kit.sdf import noise, voro, step, V as _v
+from partner import human, src
+Image.MAX_IMAGE_PIXELS = None; F = np.float32
+def tex(d): return max([x for x in glob.glob(f"{src.D}/{d}/*") if x.lower().endswith((".png", ".jpg"))], key=os.path.getsize)
+def sample(im, uv):
+    H, W = im.shape[:2]; c = np.array([(1 - uv[:, 1]) * H - .5, uv[:, 0] * W - .5]); return np.stack([map_coordinates(im[..., k], c, order=1, mode="nearest") for k in range(im.shape[2])], 1)
+def tri(faces, fuv): return np.array([(f[0], f[i], f[i + 1]) for f in faces for i in range(1, len(f) - 1)]), np.array([(f[0], f[i], f[i + 1]) for f in fuv for i in range(1, len(f) - 1)])
+def field(h, S, box):
+    """Точки и нормали тела в каждом пикселе развёртки. box = (u0, v0, u1, v1) — часть развёртки на картинке."""
+    t, tu = tri(h.faces, h.fuv); u = (h.uv - [box[0], box[1]]) / [box[2] - box[0], box[3] - box[1]]; u = np.stack([u[:, 0], 1 - u[:, 1]], 1); k = ((u[tu] > -.02).all(2) & (u[tu] < 1.02).all(2)).all(1); t, tu = t[k], tu[k]; T = np.full((S, S), -1, np.int64); B = np.zeros((S, S, 3)); _raster(u, tu, S, 0., T, B); _raster(u, tu, S, 2.5, T, B); m = T >= 0; f = t[T[m]]; b = B[m][..., None]; from partner.mesh import vnormals; n = vnormals(h.v, tri(h.faces, h.fuv)[0]); P = (h.v[f] * b).sum(1); N = (n[f] * b).sum(1); N /= np.linalg.norm(N, axis=1)[:, None]; uv = (h.uv[tu[T[m]]] * b).sum(1); return m, P, N, uv
+BROW = {"m": ("eyebrows/eyebrow008", (.16, .105, .07), .85), "f": ("eyebrows/eyebrow004", (.22, .145, .09), .72)}
+def paint(h, S=2048, box=(.5, .3, 1., .8)):
+    m, P, N, uv = field(h, S, box); g = lambda c, s, w=1.: w * np.exp(-(((P - c) / s) ** 2).sum(1)); p = P.astype(F); male = h.who == "m"; L, Rr = h.eye["l"][0], h.eye["r"][0]; tip = h.v[np.argmax(h.v[:, 2] * (np.abs(h.v[:, 0]) < .02) * (h.v[:, 1] > L[1] - .07) * (h.v[:, 1] < L[1]))]; mo = np.array([tip[0] * .5, tip[1] - .034 * (h.o["height"] / 1.75), tip[2] - .016]); h.tip, h.mo = tip, mo
+    im = np.asarray(Image.open(tex("mh/skins/" + h.o["skin"])).convert("RGB"), F) / 255; c = sample(im, uv); lum = c @ np.array([.3, .59, .11]); red = c[:, 0] - (c[:, 1] + c[:, 2]) / 2
+    # губы: там, где в скане красное рядом со ртом
+    base = np.median(c[(np.linalg.norm(P - (tip + [0, .10, -.03]), axis=1) < .03)], 0); lip = step(red - (base[0] - (base[1] + base[2]) / 2), .035, .11) * step(-np.linalg.norm((P - mo) / [.034, .017, .03], axis=1), -1.15, -.75); low = gaussian_noise = noise(p, 28, 3, 2)
+    c = c * (1 - .72 * lip[:, None]) + (.72 * lip[:, None]) * (base * [.86, .64, .62])      # помада долой, остаётся тёплый тон кожи
+    k = np.array([1., .965, .925]) if male else np.array([.99, .97, .945]); c = c * k * (.93 if male else .97)
+    # пятнистость: кровь под кожей не лежит ровно
+    a, b = noise(p, 45, 11, 3), noise(p, 110, 12, 2); c = c * (1 + np.stack([.035 * a, .055 * a + .03 * b, .05 * a + .04 * b], 1))
+    under = 0
+    for e, s_ in ((L, 1), (Rr, -1)): under = under + g(e + [-s_ * .004, -.0155, .012], (.0135, .0062, .03)) * 1. + .55 * g(e + [-s_ * .0135, -.006, .012], (.006, .008, .03)) + .30 * g(e + [s_ * .002, .011, .014], (.015, .005, .03))
+    under = np.clip(under, 0, 1.1)[:, None] * (.62 if male else .55); c = c * (1 - under * np.array([.30, .37, .27]))
+    cold = np.clip(g(tip, (.014, .013, .016), 1.) + .55 * g(tip + [0, .012, -.006], (.011, .016, .02)) + .75 * (g(np.array([L[0] + .012, tip[1] + .004, L[2] - .006]), (.021, .017, .03)) + g(np.array([Rr[0] - .010, tip[1] + .002, Rr[2] - .006]), (.021, .017, .03))) + .4 * g(mo + [0, -.030, 0], (.012, .008, .02)), 0, 1.15); ear = step(np.abs(P[:, 0]), .070, .078) * step(-np.abs(P[:, 1] - L[1] + .012), -.045, -.03); cold = np.clip(cold * (1 + .5 * a + .4 * b) + .7 * ear, 0, 1.2)[:, None]; c = c * (1 - cold * np.array([.0, .115, .11]))
+    lipk = lip * (1 + .0 * a); vert = noise(p, (900, 90, 200), 21, 2); c = c * (1 - lipk[:, None] * np.array([.05, .13, .11])) * (1 + (lipk * vert)[:, None] * np.array([.10, .14, .13])) + (lipk * step(noise(p, (260, 160, 200), 22, 2), .18, .36))[:, None] * np.array([.07, .055, .05])
+    crease = g(mo + [0, .0012, .004], (.021, .0011, .02)); c = c * (1 - .45 * crease[:, None])
+    # поры: ячейки около 0,8 мм, на носу и щеках крупнее
+    d1, d2, rid = voro(p, 1050., 31); d3, _, _ = voro(p, 620., 32); zone = np.clip(.45 + .8 * g(tip + [0, .004, -.01], (.03, .02, .04)) + .35 * step(-(P[:, 1] - L[1]), .0, .02), .3, 1.2) * (1 - lip); pore = np.clip(1 - d1 * 2.3, 0, 1) * zone; big = np.clip(1 - d3 * 3.2, 0, 1) * zone; H = -.030 * pore - .035 * big + .012 * noise(p, 900, 33, 2) + .02 * noise(p, 380, 34, 2) - lipk * .06 * np.abs(vert); c = c * (1 - (.10 * pore + .09 * big))[:, None]
+    # родинки и редкие веснушки
+    rs = np.random.RandomState(5 if male else 9); fr = P[:, 2] > L[2] - .035; spots = 0; idx = np.where(fr)[0]
+    for q in P[idx[rs.randint(0, len(idx), 5 if male else 6)]]: spots = spots + g(q, rs.uniform(.0008, .0016), rs.uniform(.35, .8))
+    if not male: f1, _, f3 = voro(p, 210., 41); spots = spots + np.clip(1 - f1 * 3.4, 0, 1) * (f3 > .55) * .30 * np.clip(g(tip + [0, .016, -.02], (.04, .016, .04)), 0, 1)
+    c = c * (1 - np.clip(spots, 0, 1)[:, None] * np.array([.38, .52, .58])); rough = .62 - .07 * np.clip(g(tip + [0, .02, -.005], (.012, .03, .02)) + g(tip + [0, .085, -.02], (.03, .02, .03)), 0, 1) - .10 * lip + .05 * a + .06 * pore
+    if male:      # щетина трёх дней: подбородок, челюсть, усы, немного шеи
+        jaw = step(-(P[:, 1] - (tip[1] - .010)), -.004, .012) * step(P[:, 2], L[2] - .095, L[2] - .060) * step(P[:, 1], mo[1] - .085, mo[1] - .045) * (1 - lip) * (1 - .75 * (g(mo + [.030, .014, .0], (.014, .017, .03)) + g(mo + [-.030, .014, .0], (.014, .017, .03)))); jaw = np.clip(jaw * (.72 + .5 * noise(p, 60, 51, 2)), 0, 1); s1, _, s3 = voro(p, (760, 520, 760), 52); hair = np.clip(1 - s1 * 2.9, 0, 1) * (s3 > .25) * jaw; c = c * (1 - .13 * jaw[:, None] * np.array([1., .92, .80])) * (1 - .38 * hair[:, None]); H = H + .05 * hair; rough = rough + .05 * jaw
+    # брови: форма с карточек MakeHuman, волоски свои
+    nm, col, st = BROW[h.who]; bv, bf, bt, bft, _ = human.mhclo(h, f"mh/{nm}/{os.path.basename(nm)}.mhclo"); bi = np.asarray(Image.open(tex("mh/" + nm)).convert("RGBA"), F) / 255; tv, tu = tri(bf, bft); near = np.linalg.norm(P - (L + Rr) / 2, axis=1) < .09; ix = np.where(near)[0]; w = np.array([(i, j, 1 - i - j) for i in np.linspace(0, 1, 9) for j in np.linspace(0, 1, 9) if i + j <= 1.0001]); dense = (bv[tv][:, None] * w[None, :, :, None]).sum(2).reshape(-1, 3); duv = (bt[tu][:, None] * w[None, :, :, None]).sum(2).reshape(-1, 2); dd, j = cKDTree(dense).query(P[ix], workers=8); al = sample(bi, duv[j])[:, 3] * step(-dd, -.0045, -.002); fl = noise(p[ix], (420, 900, 300), 61, 2); hr = np.clip(al * (1 + 1.1 * fl), 0, 1) * st; c[ix] = c[ix] * (1 - hr[:, None]) + hr[:, None] * np.array(col) * (1 + .5 * noise(p[ix], (300, 1300, 300), 62, 2))[:, None]; H[ix] = H[ix] + .10 * hr; rough[ix] = rough[ix] + .12 * hr
+    # край век: тёмная линия ресниц и влажный красноватый край
+    from partner.mesh import vnormals
+    for e, s_ in ((L, "l"), (Rr, "r")): q = P - e; rr = np.linalg.norm(q, axis=1); on = step(-(rr - h.eye[s_][1]), -.0022, -.0004) * (P[:, 2] > e[2]); c = c * (1 - .22 * on[:, None] * np.array([.8, 1., 1.]))
+    out = np.zeros((S, S, 3), F) + c.mean(0); R_, H_ = np.full((S, S), .62, F), np.zeros((S, S), F); out[m] = np.clip(c, .01, 1); R_[m] = np.clip(rough, .3, .9); H_[m] = H; from scipy.ndimage import distance_transform_edt; ii = distance_transform_edt(~m, return_distances=False, return_indices=True); return out[ii[0], ii[1]], R_[ii[0], ii[1]], H_[ii[0], ii[1]]
+def save(h, S=2048, box=(.5, .3, 1., .8)):
+    c, r, H = paint(h, S, box); d = f"{src.KIT}/partner"; os.makedirs(d, exist_ok=True); Image.fromarray((c * 255 + .5).astype(np.uint8)).save(f"{d}/skin-{h.who}.png"); Image.fromarray((r * 255).astype(np.uint8)).save(f"{d}/skin-{h.who}-r.png"); np.save(f"{d}/skin-{h.who}-h.npy", H); Image.fromarray((np.clip(H / .3 + .5, 0, 1) * 65535).astype(np.uint16)).save(f"{d}/skin-{h.who}-h.png"); return d

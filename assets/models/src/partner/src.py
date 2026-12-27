@@ -20,4 +20,9 @@ def path(n):
     return fin
 def mpfb(): return path("mpfb") + "/mpfb2-master/src/mpfb/data"
 def m2m(): return path("m2m") + "/mesh2motion-app-main/static/assets/human"
-if __name__ == "__main__": print(*ThreadPoolExecutor(6).map(path, sys.argv[1:] or URL), sep="\n")
+def safe(n):
+    for _ in range(4):
+        try: return path(n)
+        except Exception as e: err = e
+    return f"{n}: {err}"
+if __name__ == "__main__": print(*ThreadPoolExecutor(3).map(safe, sys.argv[1:] or URL), sep="\n")
