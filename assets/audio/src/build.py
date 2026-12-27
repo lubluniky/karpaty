@@ -7,7 +7,7 @@ from scipy import signal
 from scipy.ndimage import minimum_filter1d
 from dsp import SR, S, db
 from reg import SOUNDS
-for m in ('train', 'foley', 'real', 'forest', 'people', 'ctl', 'empty', 'pass4', 'pass5', 'pass6', 'music'):
+for m in ('train', 'foley', 'real', 'forest', 'people', 'ctl', 'empty', 'pass4', 'pass5', 'pass6', 'pass7', 'music'):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m + '.py')):
         __import__(m)
 
@@ -140,7 +140,7 @@ def main():
         if id not in clips:
             continue
         xs = clips[id]
-        R = d['rate'] if d['group'] == 'music' else max(cheap(x, d['rate'], d['lufs']) for x in xs)
+        R = d['rate'] if d['group'] == 'music' else max(d.get('least', 0), *(cheap(x, d['rate'], d['lufs']) for x in xs))  # least — ниже не опускать: в полной тишине слышен и слабый верх
         size.append((sum(len(x) for x in xs) / SR * R * 4e-6 * (id not in RARE), id, R))
         if id in RARE:
             up = min(PEAK / max(np.max(np.abs(x)) for x in xs), db(24))

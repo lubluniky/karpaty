@@ -36,6 +36,8 @@ type Rules struct {
 	worked  float64 // when somebody last did a thing: cut, took, built, stoked
 	turnAt  float64 // when to tell again whose turn it is
 	turnFor string  // the step it was told for
+	pane    uint8   // the car where the last window was broken
+	paneAt  float64 // and when both were told where
 	talker  talker
 
 	// Mate: somebody who is here alone gets a friend, played by the server. Set it before the game.
@@ -193,6 +195,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	}
 	r.publish()
 	r.checkQuests()
+	if saved != nil && r.shown() { // an older save may have it in the hand
+		r.halves(false)
+	}
 	r.showQuests()
 	return nil
 }
@@ -248,6 +253,9 @@ func (r *Rules) begin() {
 	}
 	for _, p := range g.Players {
 		h := hero(p)
+		if h.Down > 0 {
+			p.Value = 0
+		}
 		h.Down, h.HP, p.Rooted, h.hands = 0, max(h.HP, r.d.Hero.HP*0.8), false, hands{}
 		h.Wind = r.d.Down.SecondWind
 		r.seat(p)
@@ -327,6 +335,9 @@ func (r *Rules) emit(v ev) {
 	switch v.what {
 	case proto.WhatChop, proto.WhatPick, proto.WhatCraft, proto.WhatBuild, proto.WhatStoke, proto.WhatRevive:
 		r.worked = r.g.Now
+		if p := r.playerOf(r.g.Get(v.src)); p != nil {
+			hero(p).did = r.g.Now
+		}
 	case proto.WhatScream, proto.WhatWhisper:
 		if p := r.playerOf(r.g.Get(v.dst)); p != nil {
 			if h := hero(p); h.signBy != v.src || r.g.Now-h.signAt > 4 { // the first sign before this blow

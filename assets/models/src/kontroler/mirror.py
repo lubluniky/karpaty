@@ -1,40 +1,49 @@
-"""Картины в стекле главы 3 (атлас 3×2): python mirror.py shot <1-6> [лучи] | build — рама со стеклом out/mirror.glb. Сцена: настоящий вагон, одна лампа, двое — безликие тени в куртках, третий — Контролер."""
+"""Картины в стекле главы 3 (атлас 3×2): python mirror.py shot <1-6> [лучи] | freeze — взять напарников | build — рама со стеклом out/mirror.glb. Сцена: настоящий вагон, одна лампа, двое — напарники без цвета, лица в тени, третий — Контролер."""
 import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from kontroler import hi, clips, poses; from kontroler.hi import *
 FL, Z0, N = 1.05, -1.4, 512
-def shadow(name, x, z, pose, r, v, f, W, col):
-    """Одна тень: тело в позе, без лица (рельеф головы сглажен заранее)."""
-    from people.check import pose_mesh
-    o = mesh(name, pose_mesh(v, W, r, pose) + [x, FL, z], f); o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons)); o.data.materials.append(col); return o
-def cast():
-    from people import rig; from people.check import body
-    v, f = body("male", 2); t = np.array([(p[0], p[i], p[i + 1]) for p in f for i in range(1, len(p) - 1)]); r = rig.human(); W = rig.smooth(rig.skin(v, r), f); n = normals(v.astype(F), t); k = rig.step; g = lambda *b: sum(W[x] for x in b); arm = g(*(f"{x}_{s}" for x in ("upperarm", "forearm", "clavicle") for s in "lr")); hand = g(*(f"{x}_{s}" for x in ("hand", "fingers", "thumb") for s in "lr")); y = v[:, 1]
-    coat = np.maximum(k(y, .80, .84) * (1 - k(y, 1.50, 1.53)) * (1 - hand), (arm > .5) * 1. * (1 - hand)); leg = (1 - coat) * (y < .95) * (1 - hand); hd = 1. * (y > 1.49) * (1 - coat)
-    from scipy.sparse import coo_matrix; e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); A = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(v),) * 2).tocsr(); A.data[:] = 1; A = A.multiply(1 / np.maximum(np.asarray(A.sum(1)), 1)).tocsr()
-    face = hd * (v[:, 2] > np.median(v[hd > 0, 2])) ; sm = np.clip(np.maximum(coat * .9, np.maximum(leg * .5, face)), 0, 1)[:, None]
-    for _ in range(420): v = v * (1 - sm) + (A @ v) * sm
-    n = normals(v.astype(F), t); q = v.astype(np.float32); fold = noise(q, (7, 26, 7), 3, 3) * .016 + noise(q, (30, 12, 30), 5, 2) * .006; v = v + n * (coat * (.058 + fold) + leg * (.024 + fold * .6) + hd * .010)[:, None]
-    out = []
-    for j in range(2):              # один в шапке, второй в капюшоне и пониже ростом
-        w = v.copy(); n = normals(w.astype(F), t); cap_ = hd * ((y > 1.655) | ((y > 1.585) & (v[:, 2] < -.0))); hood = hd * ((y > 1.665) | (v[:, 2] < .035)); m = (cap_, hood)[j]; w += n * (m * (.014, .034)[j])[:, None]; c = np.where(coat[:, None] > .5, ((.060, .044, .030), (.034, .042, .052))[j], np.where(m[:, None] > .5, ((.05, .05, .052), (.034, .042, .052))[j], np.where((leg[:, None] > .5), (.022, .024, .030), (.050, .044, .040)))); out.append((w, c))
-    return r, out, t, W
+TINT = {"m": (.046, .048, .054), "f": (.064, .057, .050)}      # куртки тёмные, без цвета: кто в какой, выбирают игроки
+def freeze():
+    """Снимок готовых напарников (partner/build.py, paint.py) в /tmp/stage-people/mir-*: сетка, кости, карты и какая вершина чья."""
+    import pickle, shutil
+    K = os.environ.get("KIT", "/root/kit") + "/partner"
+    for w in "mf":
+        q = pickle.load(open(f"{K}/{w}-ready.pkl", "rb")); b = np.load(f"{K}/{w}-bake.npz", allow_pickle=True); P, F_ = b["PID"], b["F"]; assert len(b["V"]) == len(q["V"]); q["part"] = np.empty(len(q["V"]), object)
+        for i, n in enumerate(b["names"]): q["part"][np.unique(F_[P == i])] = str(n)
+        pickle.dump(q, open(f"/tmp/stage-people/mir-{w}.pkl", "wb")); [shutil.copy(f"/root/w/partner/out/map-{w}-{k}.png", f"/tmp/stage-people/mir-{w}-{k}.png") for k in ("color", "hair")]
+def pic(who, k, tint):
+    m = bpy.data.materials.new(f"{who}.{k}"); m.use_nodes = True; N_, L = m.node_tree.nodes, m.node_tree.links.new; b = N_["Principled BSDF"]; t = N_.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(f"/tmp/stage-people/mir-{who}-{'hair' if k == 'hair' else 'color'}.png"); b.inputs["Roughness"].default_value = .85; c = t.outputs[0]
+    at = N_.new("ShaderNodeAttribute"); at.attribute_name = "dim"
+    for col in (None, tint):
+        x = N_.new("ShaderNodeMix"); x.data_type = "RGBA"; x.blend_type = "MULTIPLY"; x.inputs[0].default_value = 1; L(c, x.inputs[6]); c = x.outputs[2]
+        if col is None: L(at.outputs[0], x.inputs[7])
+        else: x.inputs[7].default_value = (*col, 1)
+    L(c, b.inputs["Base Color"]); k == "hair" and L(t.outputs[1], b.inputs["Alpha"]); return m
+def player(who, q, x, z, p):
+    """Напарник в позе: своя шапка, волосы, куртка и плечи; лицо притушено, рюкзак снят."""
+    r = q["rig"]; T = r.fk(p); V1 = np.c_[q["V"], np.ones(len(q["V"]))]; MM = np.zeros((len(r.names), 3, 4))
+    for j, n in enumerate(r.names): a, o = T[n]; M = np.stack([qrot(a, e) for e in np.eye(3)], 1); MM[j, :, :3] = M; MM[j, :, 3] = o - M @ r.pos[n]
+    v = np.einsum("nk,nkij,nj->ni", q["W"], MM[q["J"]], V1) + [x, FL, z]; part = q["part"].astype(str)
+    for k, f in q["lods"][0]:
+        f = np.asarray(f); f = f[~np.isin(part[f[:, 0]], ("pack",))]; o = mesh(f"{who}.{k}", v, f); o.data.polygons.foreach_set("use_smooth", [True] * len(f)); l = o.data.uv_layers.new(name="u"); u = q["U"][f.ravel()].copy(); u[:, 1] = 1 - u[:, 1]; l.data.foreach_set("uv", u.astype(np.float32).ravel()); d = np.where(np.isin(part, ("head", "eye_l", "eye_r", "lash")), .12, 1.); attr(o, "dim", np.repeat(d[:, None], 3, 1)); o.data.materials.append(pic(who, k, TINT[who] if k == "jacket" else (1, 1, 1)))
+    a, b = T["hand_l"][1], T["hand_r"][1]; return (a + b) / 2 + [x, FL, z]
 def shot(i, spp):
     from partner import sit; from people import moves; from wagon import car, look
-    bl.reset(); M = car.build(); M.build(look.mat, look.tint); look.outside(); r, VC, f, W = cast(); cloth_ = mat("sh", None, tint=(1, 1, 1), rough=.9, noise=(240, .0009), attrs=("tint",))
+    bl.reset(); M = car.build(); M.build(look.mat, look.tint); look.outside(); import pickle; Q = {w: pickle.load(open(f"/tmp/stage-people/mir-{w}.pkl", "rb")) for w in "mf"}; r = None
     use("")
     for o in list(bpy.data.objects):
         if o.name.startswith("glow.lamps"): o.hide_render = True
     for o in [o for o in bpy.data.objects if o.type == "MESH"]:      # скамьи между стеклом и двоими убраны: в стекле видно только их
         q = verts(o); b = bmesh.new(); b.from_mesh(o.data); b.faces.ensure_lookup_table(); g = [f_ for f_ in b.faces if (c_ := q[[w.index for w in f_.verts]].mean(0))[1] > FL + .02 and c_[1] < FL + 1.26 and .27 < c_[0] < 1.115 and -.55 < c_[2] < 2.4]; g and bmesh.ops.delete(b, geom=g, context="FACES"); b.to_mesh(o.data); b.free()
+    paper = bpy.data.materials.new("half"); paper.use_nodes = True; b = paper.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = (.74, .62, .42, 1); b.inputs["Emission Color"].default_value = (.80, .64, .40, 1); b.inputs["Emission Strength"].default_value = .30
     down = lambda q, a, x=0.: (moves.look(r, q, (x, a, 1), neck=.45, up=(.06, 1, 0)), q)[1]
     def seat(lift=0., a=-.95, x=0., lean=.1):
         q = sit.seated(r, .7, lean, 0.); q.move["hips"] = q.move["hips"] + np.array([0, lift, lift * .9]); lift and q.add("hips", 26).add("spine", 8); sit.feet(r, q); sit.lap(r, q); return down(q, a, x)
-    P_ = {1: (seat(0., -.35, .10), seat(.24, -.55, -.1)), 2: (seat(), seat(0., -1.05, 0., -.1)), 3: (seat(), seat(0., -1.05, 0., -.1)), 4: (seat(), seat(0., .30, -.85, -.1)), 5: (seat(), seat(0., -.80, -.25, -.1)), 6: (seat(), seat(0., -1.0, 0., -.1))}[i]
-    for j, (x, q) in enumerate(zip((.98, .56), P_)): attr(shadow(f"shadow{j}", x, Z0 + .30, q, r, VC[j][0], f, W, cloth_), "tint", VC[j][1])
-    if i >= 2:                      # половинки билетов на коленях
-        pap = mat("half", None, tint=(.62, .55, .42), rough=.9)
-        for j, x in enumerate((.98, .56)):
-            c = np.array([x + .02, FL + .672, Z0 + .30 + .40]); a = np.radians(14 - 30 * j); X_ = np.array([np.cos(a), 0, np.sin(a)]) * .050; Y_ = np.array([-np.sin(a), .25, np.cos(a)]) * .034; T_ = np.linspace(-1, 1, 9); zig = np.random.default_rng(j).uniform(-.12, .12, 9); s = 1 if j else -1; pts = [c - X_ * s - Y_, *[c + X_ * s * (1 + zig[m]) + Y_ * T_[m] for m in range(9)], c - X_ * s + Y_]; o = mesh(f"half{j}", np.array(pts), [list(range(len(pts)))]); o.data.materials.append(pap)
+    P_ = {1: ((0., -.35, .10), (.24, -.55, -.1)), 2: ((), (0., -1.05, 0., -.1)), 3: ((), (0., -1.05, 0., -.1)), 4: ((), (0., .30, -.85, -.1)), 5: ((), (0., -.80, -.25, -.1)), 6: ((), (0., -1.0, 0., -.1))}[i]
+    for j, (w, x, a) in enumerate(zip("mf", (.98, .56), P_)):
+        r = Q[w]["rig"]; h = player(w, Q[w], x, Z0 + .30, seat(*a))
+        if i >= 2:                  # половинки билетов: два светлых пятна в руках, развёрнуты к стеклу, читаются с 8 м
+            c = h + [0, .075, .075]; a = np.radians(12 - 24 * j); X_ = np.array([np.cos(a), np.sin(a), 0]) * .062; Y_ = np.array([-np.sin(a), np.cos(a), -.45]) * .046; T_ = np.linspace(-1, 1, 9); zig = np.random.default_rng(j).uniform(-.14, .14, 9); s = 1 if j else -1; pts = [c - X_ * s - Y_, *[c + X_ * s * (1 + zig[m]) + Y_ * T_[m] for m in range(9)], c - X_ * s + Y_]; o = mesh(f"half{j}", np.array(pts), [list(range(len(pts)))]); o.data.materials.append(paper)
     if i >= 3:
         R, D = hi.load(); C = {n: c[1](R) for n, c in clips.CLIPS.items()}; nm, t, at, yaw = {3: ("special", .70, (-.10, FL, Z0 - .30), 26), 4: ("stare", 0., (-.10, FL, Z0 - .30), 26), 5: ("stare", 0., (-.10, FL, Z0 - .30), 26), 6: ("pass", .55, (-.12, FL, Z0 + .30), 0)}[i]; p = C[nm](t)
         if i in (4, 5):             # фуражка повёрнута к поднявшей голову тени, рука с компостером занесена; на пятой опускается
@@ -45,7 +54,7 @@ def shot(i, spp):
 def build():
     """out/mirror.glb: узлы st.0…st.6, в каждом рама и стекло, виден один — один вызов. Картина светится сама (emissive, вторая развёртка), рама и чернота стекла в цвете 256²."""
     import io, json, struct, subprocess
-    G, FR, D_, CY = .55, .085, .035, 1.50         # половина стекла, ширина рамы, толщина, высота середины
+    G, FR, D_ = .55, .085, .035         # половина стекла, ширина рамы, толщина; ноль в центре рамы, как в data/chapters/ch3.json
     A = np.zeros((N * 2, N * 3, 3)); yy, xx = np.mgrid[:N, :N] / (N - 1) * 2 - 1; e = np.maximum(abs(xx), abs(yy)); P2 = np.stack([xx.ravel(), yy.ravel(), 0 * xx.ravel()], 1).astype(np.float32)
     old = np.clip(1 - np.clip((e + .16 * noise(P2, 3, 4, 5).reshape(N, N) - .80) / .20, 0, 1) * .85, 0, 1) * (1 - .55 * np.clip(noise(P2, 16, 4, 8).reshape(N, N) * 3 - 1.1, 0, 1) * np.clip(e * 1.6 - .5, 0, 1))     # края серебра потемнели
     for k in range(6):
@@ -59,7 +68,7 @@ def build():
         M_ = R4(k * np.pi / 2); at = lambda x, y, z: (*(M_ @ (x, y)), z); t = 0.
         for (a, za), (c, zc) in zip(prof, prof[1:]): d = np.hypot(a - c, za - zc) * 3.2; quad([at(-a, a, za), at(-c, c, zc), at(c, c, zc), at(a, a, za)], [(.02 + k * .06, t), (.02 + k * .06, t + d), (.98 - k * .05, t + d), (.98 - k * .05, t)], black); t += d
     quad([(H, -H, -D_), (-H, -H, -D_), (-H, H, -D_), (H, H, -D_)], [(.1, .1), (.9, .1), (.9, .7), (.1, .7)], black); fr = len(V); gl = [(.1, .94), (.9, .94), (.9, .98), (.1, .98)]; quad([(-G, -G, 0), (G, -G, 0), (G, G, 0), (-G, G, 0)], gl, black)
-    V = np.array(V, np.float32) + np.float32([0, CY, 0]); Nn = np.array(Nn, np.float32); U0 = np.array(U0, np.float32); Fc = np.array(Fc, np.uint16); assert U0[:fr, 1].max() < .87, U0[:fr, 1].max(); B = bytearray(); views, acc = [], []
+    V = np.array(V, np.float32); Nn = np.array(Nn, np.float32); U0 = np.array(U0, np.float32); Fc = np.array(Fc, np.uint16); assert U0[:fr, 1].max() < .87, U0[:fr, 1].max(); B = bytearray(); views, acc = [], []
     def ac(a, typ, ct, tg, mm=False):
         while len(B) % 4: B.append(0)
         views.append({"buffer": 0, "byteOffset": len(B), "byteLength": a.nbytes, "target": tg}); B.extend(a.tobytes()); acc.append({"bufferView": len(views) - 1, "componentType": ct, "count": a.size if typ == "SCALAR" else len(a), "type": typ, **({"min": a.min(0).tolist(), "max": a.max(0).tolist()} if mm else {})}); return len(acc) - 1
@@ -80,4 +89,5 @@ def build():
     r = subprocess.run([os.environ["KIT"] + "/gltfpack", "-i", raw, "-o", "out/mirror.glb", *"-kn -km -cc -vp 14 -vt 14 -tc -tj 6 -tq color 9 -tq emissive 10 -tq attrib 6".split()], capture_output=True, text=True); assert r.returncode == 0, r.stderr
     json.dump({"id": "mirror", "items": {"mirror": {"tris": len(Fc), "nodes": {f"st.{k}": len(Fc) for k in range(7)}, "min": V.min(0).round(3).tolist(), "max": V.max(0).round(3).tolist()}}, "bytes": os.path.getsize("out/mirror.glb"), "maps": [[256, 256, "etc1s"], [256, 256, "etc1s"], [N * 3, N * 2, "etc1s"]]}, open("out/mirror.json", "w"), indent=1); print("mirror", len(Fc), "тр.", os.path.getsize("out/mirror.glb"), "байт")
 if sys.argv[1] == "shot": shot(int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 64)
+elif sys.argv[1] == "freeze": freeze()
 else: build()

@@ -6,12 +6,13 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { ours } from '../../../tools/qa/host.mjs';
 const only = (process.argv[2] ?? 'early,twice,hide,late').split(','), tmp = mkdtempSync(join(tmpdir(), 'enter-')), exe = join(tmp, 'host'), sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'хорошо' : 'ПЛОХО ', n, v ? x : x || ''); };
 const built = spawnSync('go', ['build', '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status !== 0) { console.error(built.error ?? built.stderr); process.exit(1); }
 const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
 const world = async (name, f) => {
   const port = await new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); }), base = `http://127.0.0.1:${port}/`, host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(tmp, `${name}.json`), '-quiet', '-new'], { stdio: 'ignore' }), pages = [];
-  for (let i = 0; i < 100; i++) { if (await fetch(base).then((r) => r.ok, () => false)) break; await sleep(100); }
+  await ours(host, port);
   /** Страница с заполненным билетом; первая модель приходит через slow мс, поэтому «Грати» точно раньше игры. */
   const page = async (who, hero, slow = 4000) => { const c = await b.newContext({ viewport: { width: 912, height: 420 }, hasTouch: true, isMobile: true }), p = await c.newPage(); pages.push(c); p.setDefaultTimeout(70000); p.on('pageerror', (e) => ok(`${name}: ошибка страницы у ${who}`, false, e.message));
     await p.addInitScript(([n, h]) => { localStorage.setItem('kin.lit', '1'); localStorage.setItem('kin.me', JSON.stringify({ name: n, hero: h }));

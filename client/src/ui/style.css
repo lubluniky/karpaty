@@ -109,14 +109,14 @@
 .quest{flex-wrap:wrap;max-width:min(25em,44vw);row-gap:3px}.quest b:empty{display:none}.quest small{flex-basis:100%;font-size:15px;font-weight:500;color:#c3cbca;opacity:0;transition:opacity .6s}.quest.more small{opacity:1}.quest span,.quest b{transition:opacity .5s}.quest.calm span,.quest.calm b{opacity:.58}.quest.calm small{opacity:.5}
 .quest b{order:-1;font-weight:700;color:var(--lamp)}
 .radio{position:absolute;left:50%;bottom:calc(max(var(--sb),16px) + 10px);width:min(34em,54vw);margin-left:calc(min(34em,54vw)/-2);text-align:center;opacity:0;transition:opacity .35s}
-.radio.on{opacity:1}
+.radio.on{opacity:1}.radio::before{content:"";position:absolute;inset:-14px -34px -12px;z-index:-1;background:radial-gradient(closest-side,rgba(4,6,7,.72),rgba(4,6,7,.5) 55%,transparent)}
 .radio b{display:inline-block;font-weight:700;font-size:15px;color:var(--lamp);margin-bottom:3px}
 .radio p{margin:0;font:16.5px/1.32 Mashynka,monospace;color:#eef1ef;text-wrap:balance}
 .radio.on p{animation:tune .75s steps(1) both}
 @keyframes tune{0%{opacity:.15;transform:translateX(-5px) skewX(-14deg);filter:blur(1.5px)}16%{opacity:.8;transform:translateX(4px)}28%{opacity:.25;transform:translateX(-3px) skewX(9deg)}44%{opacity:.9;transform:none;filter:none}58%{opacity:.4;transform:translateX(2px)}70%,100%{opacity:1;transform:none}}
 .note{position:absolute;left:50%;top:calc(max(var(--st),18px));transform:translateX(-50%);font-weight:600;opacity:0;transition:opacity .3s}
 .note.on{opacity:.95}
-.mate-away{position:absolute;left:50%;top:calc(max(var(--st),18px) + 26px);transform:translateX(-50%);width:max-content;max-width:min(32em,50vw);text-align:center;text-wrap:balance;font-size:15px;font-weight:500;color:#c3cbca;opacity:.85}
+.mate-away{position:absolute;left:50%;top:calc(max(var(--st),18px) + 58px);transform:translateX(-50%);width:max-content;max-width:min(32em,50vw);text-align:center;text-wrap:balance;font-size:20px;line-height:1.25;font-weight:700;color:#fff;padding:.4em .9em;border-radius:.3em;background:rgba(5,7,8,.62)}.hud:has(.card.on) .note.long{max-width:min(26em,44vw)}.hud:has(.mate-away:not([hidden])) .note.long{top:calc(max(var(--st),18px) + 128px)}
 .note.long{top:calc(max(var(--st),18px) + 50px);width:max-content;max-width:min(30em,58vw);text-align:center;text-wrap:balance}
 .mate,.goal{position:absolute;left:0;top:0;opacity:0;transition:opacity .25s}
 .mate.on,.goal.on{opacity:1}.goal.on.calm{opacity:.5}
@@ -135,16 +135,16 @@
 .goal .arrow{opacity:0}.goal.edge .arrow{opacity:1}.goal.edge::after{opacity:0}
 
 /* строки с половины билета: рваный край посередине, вторая половина дописывает */
-.slip{position:absolute;left:50%;bottom:calc(max(var(--sb),16px) + 18px);width:0;opacity:0;transition:opacity .45s;font-size:15px}
+.slip{position:absolute;left:50%;top:calc(max(var(--st),18px) + 46px);width:0;opacity:0;transition:opacity .45s;font-size:15px}
 .slip.on{opacity:1}
-.slip>div{position:absolute;bottom:0;width:13.6em;opacity:0;transition:opacity .5s,transform .7s cubic-bezier(.2,.8,.3,1)}
+.slip>div{position:absolute;top:0;width:13.6em;opacity:0;transition:opacity .5s,transform .7s cubic-bezier(.2,.8,.3,1)}
 .slip .ticket{height:9.2em;filter:drop-shadow(0 .1em .1em rgba(0,0,0,.6)) drop-shadow(0 .5em .9em rgba(0,0,0,.55)) brightness(.86)}
 .slip .tk{padding:0 1.5em;display:flex;flex-direction:column;justify-content:center;font:1.1em/1.55 Mashynka,monospace;white-space:pre;color:var(--ink);text-shadow:none}
-.slip-l{right:0;transform:translate(-3.4em,1.2em)}.slip-l .tk{text-align:right;padding-right:.95em}.slip-r{left:0;transform:translate(3.4em,1.2em)}.slip-r .ticket.right .tk{padding:0 1.5em 0 .95em}
+.slip-l{right:0;transform:translate(-3.4em,-1.2em)}.slip-l .tk{text-align:right;padding-right:.95em}.slip-r{left:0;transform:translate(3.4em,-1.2em)}.slip-r .ticket.right .tk{padding:0 1.5em 0 .95em}
 .slip-l.on{opacity:1;transform:translateX(50%)}.slip-r.on{opacity:1;transform:translateX(-50%)}
 .slip.both .slip-l,.slip.both .slip-r{transform:translateX(.34em)}.slip.both .slip-r{transform:translateX(-.34em)}.slip.both .ticket{transform:none}
-.hud:has(.slip.on) .radio{bottom:auto;top:calc(max(var(--st),18px) + 56px)}.hud:has(.slip.on):has(.radio.on) .note{top:calc(max(var(--st),18px) + 146px)}
-@media (max-height:500px){.radio{width:48vw;margin-left:-24vw}.hud:has(.radio.on) .pad.named b{opacity:0}.slip{font-size:12.5px;bottom:calc(max(var(--sb),8px) + 4px)}.hud:has(.slip.on) .wait{top:calc(50% + 40px)}}
+/* листок с билетом сверху: в руке та же половина, внизу голос */.hud:has(.slip.on) .note{top:calc(max(var(--st),18px) + 196px)}.hud:has(.slip.on) .mate-away{top:calc(max(var(--st),18px) + 196px)}.hud:has(.slip.on):has(.mate-away:not([hidden])) .note{top:calc(max(var(--st),18px) + 268px)}
+@media (max-height:500px){.radio{width:41vw;margin-left:-20.5vw}.radio p{font-size:15.5px}.hud:has(.radio.on) .pad.named:not(.pad-attack) b{opacity:0}.slip{font-size:12px;top:calc(max(var(--st),18px) + 40px)}.hud:has(.slip.on) .note,.hud:has(.slip.on) .mate-away{top:calc(max(var(--st),18px) + 156px)}.mate-away{font-size:17px}.hud:has(.slip.on) .wait{top:calc(50% + 40px)}}
 .wait{position:absolute;left:50%;top:calc(50% + 64px);transform:translateX(-50%);display:flex;align-items:center;gap:9px;font-size:17px;font-weight:600;white-space:nowrap;color:#d5dbd9;opacity:0;transition:opacity .3s}
 .wait.on{opacity:.95}
 .wait i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:wink 1.1s ease-in-out infinite alternate;order:-1}
