@@ -1,13 +1,16 @@
 package rules
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
@@ -1052,5 +1055,55 @@ func TestMavkaNot(t *testing.T) {
 	}
 	if c.mavka != nil {
 		t.Fatal("not seen through the window")
+	}
+}
+
+// ready is the repository with chapter 2 no longer a draft.
+type ready struct{ fs.FS }
+
+func (f ready) Open(name string) (fs.File, error) {
+	if name != "data/chapters/ch2.json" {
+		return f.FS.Open(name)
+	}
+	raw, err := fs.ReadFile(f.FS, name)
+	if err != nil {
+		return nil, err
+	}
+	return fstest.MapFS{name: {Data: bytes.Replace(raw, []byte(`"draft": true`), []byte(`"draft": false`), 1)}}.Open(name)
+}
+
+// The end of chapter 1 leads here with everything in the bags once the draft is off, and
+// nowhere while it is on.
+func TestFromCh1(t *testing.T) {
+	for _, draft := range []bool{true, false} {
+		var files fs.FS = os.DirFS("../../..")
+		if !draft {
+			files = ready{files}
+		}
+		r := New()
+		g, err := game.New(files, r, 1, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, b := g.Enter("a", 0), g.Enter("b", 1)
+		put(a.Self.Slots, r.d.axe, 1, 1)
+		put(b.Self.Slots, r.d.wood, 5, 9)
+		r.s.Done = true
+		tick(t, g, 170)
+		want := uint8(2)
+		if draft {
+			want = 1
+		}
+		if g.World.Chapter != want {
+			t.Fatalf("draft %v: chapter %d", draft, g.World.Chapter)
+		}
+		if draft {
+			continue
+		}
+		a.Loading, b.Loading = false, false
+		tick(t, g, 5)
+		if q, _ := r.current(); q == nil || q.ID != "gate" || count(a.Self.Slots, r.d.axe) != 1 || count(b.Self.Slots, r.d.wood) != 5 || r.owned(r.d.tickets[0]) != 1 {
+			t.Fatalf("quest %v, bags %v %v", q, a.Self.Slots, b.Self.Slots)
+		}
 	}
 }
