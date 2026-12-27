@@ -50,6 +50,7 @@ export class Track {
   private p = new Float32Array(N);
   private n = 0;
   private head = 0;
+  clear(): void { this.n = 0; }
   /** Время последней точки. */
   get last(): number { return this.t[this.head]!; }
   private put(t: number, x: number, y: number, z: number, yaw: number, pitch: number): void {

@@ -8,7 +8,8 @@
 | `client/src/engine/{post,mood}`, `sandbox/k1*` | `forge/look` | плёнка, цвет, настроения; кадры K1 |
 | `client/src/world/{index,data,terrain,collide,track}.ts`, `tools/worldgen`, `assets/world` | `forge/land` | `loadWorld(глава)` → `World`, рельеф, путь, `nearestS(x, z)` |
 | `client/src/world/flora` | `forge/flora` | ели, подлесок, камни; `setObject(i, state, hp)`, `hit(i)` |
-| `client/src/world/{sky,weather,air,glass}` | `forge/sky` | небо, луна, туман и лучи, дождь, стекло |
+| `client/src/world/{sky,weather,air}` | `forge/sky` | небо, луна, туман и лучи, дождь |
+| `client/src/world/{glass,wet}` | `forge/glass` | `createGlass({ panes, min, max })` → стекло всех окон вагона одним вызовом: `rain`, `speed`, `steam`, `inside`, `touch`, `palm`, `crack`, `shut`, `shoot` |
 | `client/src/ui`, `client/src/input`, `data/i18n/{uk,ru}/ui.json` | `forge/ui` | `createUi`, `createInput` |
 | `client/src/game`, `client/src/main.ts` | `forge/play` | первое лицо, руки, поезд в мире, луч взаимодействия, сборка целого |
 | `tools/qa`, `docs/qa`, `client/src/bench` | `forge/qa` | обход, бот-пара, `?bench=1` |
@@ -29,6 +30,8 @@
 - **Ламп всегда поровну**, иначе three пересобирает шейдеры: `HemisphereLight`, луна без тени, один `SpotLight` с картой теней 1024, два без тени, три `PointLight`. Сами в сцену свет не кладём, только `engine.light({kind, pos, dir, …})`. Лампа едет с вагоном, фонарь с рукой — `parent`. Тень у прожектора с наибольшим `key`: свой фонарь 1, прожектор, пока ты в кабине, 2.
 - **Помещение** — `engine.room({object, min, max, sky, ground, power, glow, env})`: внутри нет луны, уличного света и тумана, подвижное светится светом комнаты. Кабина и каждый вагон — по одному.
 - **Лучи** в `shared.uBeamPos/uBeamDir/uBeamColor`, три штуки, номер ничего не значит, 0 — тот, что с тенью. Готовое свечение луча в тумане — `karpatyBeams(dir, метры)` из `fog_pars_fragment`, цвет дали — `karpatyHaze(dir)`.
+- **Воздух** `createAir()` из `world/air`: проход в четверть стороны кадра по глубине сцены, его зовёт `post` (`air.render(f, e)`, строка `air.glsl`, `airOver(c, uv)` до тона). Там клубы у земли, лучи с тенями стволов, ореолы трёх ламп, дым и пар (`air.plumes`, до трёх струй с `parent`). Когда он включён, `mood.beams = 0`, иначе луч нарисуется дважды. На слабом железе можно без него: тогда лучи рисует туман движка.
+- **Погода** `createWeather(world)`: `set(Weather, сила, секунды)`, `lightning()`, `snowy` для главы со снегом, `moved()` после подгрузки земли. Сама ведёт `uWind.z`, `uFlash` и `engine.fog`. Небо `createSky()`: `dawn` 0–1, `setMoon`, `setDawn`; облака гасят `uMoon.w`.
 - **Запечённый свет**: обычный `material.lightMap` с `channel = 1` (второй UV), без цветового пространства: R лампы, G улица и луна, B огонь, A затенение; в R, G, B лежит `sqrt(свет / 4)`. Цвета ставит движок, яркость всех — `shared.uBake`, одного вагона — `engine.glow('car1').add(корень)` и `level`: гаснут и карта, и лампочки, и живые лампы с этим `glow`. У ламп, которые есть в карте, пиши `baked: true`: запечённому они дадут только блик.
 - **Туман** движок ставит заменой `ShaderChunk.fog_*`: материалу достаточно `fog: true` (по умолчанию), своему `ShaderMaterial` — `fog: true`, `uniforms: {...fogUniforms(), …}` и тех же include. Искрам и прочему сложению — `defines: {FOG_ADD: ''}`.
 - **Материалы** `MeshStandardMaterial` из настоящих сканов CC0, вдали `MeshLambertMaterial`. Своё — через `onBeforeCompile` и `customProgramCacheKey`. Источник каждого скана — в `assets/LICENSES.md`, на диске KTX2.
@@ -43,3 +46,6 @@
 - **Песочница** ставит `document.documentElement.dataset.ready = '1'`, когда кадр готов, и кладёт `globalThis.karpaty = { engine }`: так его находит `tools/shot.mjs --stats`.
 - **На части** (вызовы / тысячи треугольников, вместе с тенью): земля и путь 25/80, лес 50/180, воздух и погода 12/15, поезд, руки, люди и монстры 45/110, обработка и запас 18/15. Всего 150/400, видеопамять 250 МБ.
 - **Строки интерфейса** — `data/i18n/{uk,ru}/ui.json`, сюжет рядом своими файлами.
+- **Управление:** `createInput(document.body)` — корень должен содержать и холст, и `#ui`: кнопки рисует интерфейс, нажатия по `data-act` читает управление. `crouch` — готовое состояние, `light` и `dodge` — один кадр. `input.aim` (0–1) ставит игра, когда прицел на цели: обзор пальцем мягче. `input.look`, `input.leftHanded` и `input.enabled = !ui.busy` ставит игра из `ui.settings`. На `<html data-input>` лежит, чем играют: `touch`, `keys`, `pad`.
+- **Интерфейс:** `onBuild(recipe)` — выбрали постройку в крафте. В `Settings` есть `fov`, `bob`, `brightness`. Слова действий `act.*` — в `ui.json`.
+- **Проверка интерфейса:** `node client/src/ui/check.mjs` и снимки `node client/src/ui/shots.mjs out/ui` на готовой `dist/`.

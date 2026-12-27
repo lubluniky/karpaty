@@ -1,0 +1,210 @@
+/**
+ * Стекло вагона и кабины: одна геометрия и один вызов на весь вагон, фон не перечитывается.
+ *   const glass = createGlass({ panes: panesOf(train.frames[1].windows), min, max, quality });
+ *   car.add(glass.root); engine.add(glass); glass.shoot(engine.renderer, engine.scene);
+ * Нужен scene.fog. Лампы и прожекторы берёт из сцены сам.
+ */
+import {
+  BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, CubeCamera, CustomBlending, DataTexture, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter,
+  Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, Plane, RGFormat, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, Vector4, WebGLCubeRenderTarget, WebGLRenderTarget,
+  type Camera, type Object3D, type Scene, type WebGLRenderer,
+} from 'three';
+import { fogUniforms } from '../../engine/index.ts';
+import { shared } from '../../engine/shared.ts';
+import type { Quality, System } from '../../engine/types.ts';
+import { crack, tile } from './maps.ts';
+import { FRAG, PANES, VERT } from './shader.ts';
+
+/** Окно в осях вагона: середина, ширина и высота, куда смотрит наружу. shelter 0–1 — сколько дождя до него долетает. */
+export interface Pane { id: string; x: number; y: number; z: number; w: number; h: number; out: [number, number, number]; shelter?: number }
+export interface GlassOptions {
+  panes: Pane[];
+  /** Внутренние стены: по ним отражение сдвигается вместе с головой. */
+  min: Vector3; max: Vector3;
+  quality?: Quality;
+  /** Плоское зеркало: место под точный снимок одного борта, см. mirror(). */
+  mirror?: boolean;
+}
+export interface Glass extends System {
+  readonly root: Mesh;
+  /** Капли 0–1. */
+  rain: number;
+  /** Скорость поезда, м/с: потёки ложатся назад. */
+  speed: number;
+  /** Пар на стекле 0–1: растёт от краёв. */
+  steam: number;
+  /** Свет внутри: яркость отражения относительно той, что была при съёмке. 0 — лампа погасла. */
+  inside: number;
+  /** Сила отражения, 1 — как у настоящего стекла. */
+  mirrored: number;
+  /** Грязь и царапины 0–1. */
+  dirt: number;
+  /** Трещина на окне 0–1. */
+  crack(id: string, power: number): void;
+  /** Щит снаружи 0–1: улицы и дождя не видно. */
+  shut(id: string, power: number): void;
+  /** Провели пальцем: точка в мире (координаты сцены). Соседние касания соединяются. false — до стекла далеко. */
+  touch(at: Vector3, radius?: number): boolean;
+  /** Отпечаток ладони, turn — поворот в радианах. */
+  palm(at: Vector3, turn?: number, power?: number): boolean;
+  /** Кто-то дышит на стекло. */
+  breathe(at: Vector3, radius?: number, power?: number): boolean;
+  /** Снять салон для отражения. Дорого, на загрузке и когда внутри что-то переставили. inside считается от этого света. */
+  shoot(renderer: WebGLRenderer, scene: Scene, at?: Vector3): void;
+  /** Точный снимок отражения того окна, на которое смотрим. Ещё один рендер сцены, поэтому по вызову. Нужен mirror: true. null — выключить. */
+  mirror(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera | null, id?: string, width?: number): void;
+  setQuality(q: Quality): void;
+}
+
+/** Окна из data/train.json: стоят в бортах и смотрят от оси вагона. */
+export const panesOf = (list: { id: string; x: number; y: number; z: number; w: number; h: number }[]): Pane[] => list.map((p) => ({ ...p, out: [Math.sign(p.x), 0, 0] }));
+
+/** Окна из меша модели: каждый связный кусок — окно. to — корень вагона, в его осях получатся числа. */
+export function panesFrom(mesh: Mesh, to: Object3D, name = 'w'): Pane[] {
+  to.updateWorldMatrix(true, true);
+  const p = mesh.geometry.attributes.position!, ix = mesh.geometry.index, m = new Matrix4().copy(to.matrixWorld).invert().multiply(mesh.matrixWorld), v = new Vector3(), up = Array.from({ length: p.count }, (_, i) => i), seen = new Map<string, number>();
+  const find = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]!]!; return i; };
+  for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((a) => Math.round(a * 1e3)).join(); const j = seen.get(k); if (j === undefined) seen.set(k, i); else up[find(i)] = find(j); }
+  const n = ix ? ix.count : p.count, at = (i: number) => (ix ? ix.getX(i) : i);
+  for (let i = 0; i < n; i += 3) { up[find(at(i + 1))] = find(at(i)); up[find(at(i + 2))] = find(at(i)); }
+  const box = new Map<number, { lo: Vector3; hi: Vector3 }>();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); const r = find(i); let b = box.get(r); if (!b) box.set(r, (b = { lo: v.clone(), hi: v.clone() })); b.lo.min(v); b.hi.max(v); }
+  return [...box.values()].map(({ lo, hi }, i) => {
+    const c = lo.clone().add(hi).multiplyScalar(0.5), s = hi.clone().sub(lo), side = s.x < s.z;
+    return { id: `${name}${i}`, x: c.x, y: c.y, z: c.z, w: side ? s.z : s.x, h: s.y, out: side ? [Math.sign(c.x) || 1, 0, 0] : [0, 0, Math.sign(c.z) || 1] };
+  });
+}
+
+const T = 128, SIDE = 4, N = T * SIDE, TICK = 0.25;
+let maps: { tile: DataTexture; crack: DataTexture } | null = null;
+
+export function createGlass(o: GlassOptions): Glass {
+  const { panes } = o; if (panes.length > PANES) throw new Error(`окон больше ${PANES}: ${panes.length}`);
+  maps ??= { tile: tile(), crack: crack() };
+  const n = panes.length, pos = new Float32Array(n * 12), aT = new Float32Array(n * 12), aN = new Float32Array(n * 12), aP = new Float32Array(n * 16), aId = new Float32Array(n * 4), index: number[] = [];
+  const own = Array.from({ length: PANES }, (_, i) => new Vector4(0, 0, 1, i * 3.7 + 1)), frames = panes.map((p) => ({ c: new Vector3(p.x, p.y, p.z), out: new Vector3(...p.out).normalize(), t: Math.abs(p.out[0]) > 0.7 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0) }));
+  panes.forEach((p, i) => {
+    const f = frames[i]!; own[i]!.z = p.shelter === undefined ? 1 : 1 - p.shelter;
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], k) => {
+      const j = i * 4 + k, x = a! * p.w / 2, y = b! * p.h / 2;
+      pos.set([p.x + f.t.x * x, p.y + y, p.z + f.t.z * x], j * 3); f.t.toArray(aT, j * 3); f.out.toArray(aN, j * 3); aP.set([x, y, p.w / 2, p.h / 2], j * 4); aId[j] = i;
+    });
+    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  });
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('aT', new BufferAttribute(aT, 3)); geo.setAttribute('aN', new BufferAttribute(aN, 3)); geo.setAttribute('aPane', new BufferAttribute(aP, 4)); geo.setAttribute('aId', new BufferAttribute(aId, 1)); geo.setIndex(index);
+
+  const ink = new Uint8Array(N * N * 2), mask = new DataTexture(ink, N, N, RGFormat); mask.minFilter = mask.magFilter = LinearFilter; mask.wrapS = mask.wrapT = ClampToEdgeWrapping; mask.needsUpdate = true;
+  const live = new Uint8Array(PANES);
+  const blank = new WebGLCubeRenderTarget(1), at = new Vector3().addVectors(o.min, o.max).multiplyScalar(0.5);
+  let cube: WebGLCubeRenderTarget | null = null, snap: WebGLRenderTarget | null = null, eye: PerspectiveCamera | null = null;
+  const u = {
+    ...UniformsUtils.clone(UniformsLib.lights), ...fogUniforms(), uTime: shared.uTime, uFogLow: shared.uFogLow, uFogHigh: shared.uFogHigh, uMoon: shared.uMoon, uFlash: shared.uFlash, uMoonC: { value: new Color('#8ea6c4').multiplyScalar(0.6) },
+    uPane: { value: own }, uRain: { value: 0 }, uSteam: { value: 0 }, uDirt: { value: 0 }, uFast: { value: 0 }, uInside: { value: 1 }, uMirror: { value: 1 },
+    uRun: { value: [0, 0] }, uFlow: { value: [new Vector4(0, -1, 0, -1), new Vector4(0, -1, 0, -1)] }, uTurn: { value: new Vector4(1, 1, 0, 0) },
+    uBoxMin: { value: o.min.clone() }, uBoxMax: { value: o.max.clone() }, uAt: { value: at.clone() }, uEnv: { value: blank.texture },
+    uTile: { value: maps.tile }, uCrack: { value: maps.crack }, uMask: { value: mask }, uSnap: { value: null as WebGLRenderTarget['texture'] | null }, uSnapM: { value: new Matrix4() }, uSnapOn: { value: 0 },
+  };
+  const mat = new ShaderMaterial({
+    name: 'glass', uniforms: u, vertexShader: VERT, fragmentShader: FRAG, defines: o.mirror ? { MIRROR: '' } : {}, lights: true, fog: true, side: DoubleSide, transparent: true, depthWrite: false,
+    premultipliedAlpha: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, forceSinglePass: true,
+  });
+  const root = new Mesh(geo, mat); root.name = 'glass'; root.renderOrder = 60;
+
+  const inv = new Matrix4(), v = new Vector3(), last = { pane: -1, x: 0, y: 0, t: -9 };
+  /** Точка сцены → окно и место на нём в метрах от середины. */
+  const hit = (p: Vector3): number => {
+    v.copy(p).applyMatrix4(inv.copy(root.matrixWorld).invert());
+    for (let i = 0; i < n; i++) { const f = frames[i]!, dx = v.x - f.c.x, dy = v.y - f.c.y, dz = v.z - f.c.z, a = dx * f.t.x + dz * f.t.z; if (Math.abs(dx * f.out.x + dz * f.out.z) < 0.15 && Math.abs(a) <= panes[i]!.w / 2 + 0.05 && Math.abs(dy) <= panes[i]!.h / 2 + 0.05) { v.set(a, dy, 0); return i; } }
+    return -1;
+  };
+  /** f(x, y) — сила 0–1 в метрах от середины окна, рамка — где рисовать. */
+  const paint = (i: number, ch: 0 | 1, x0: number, x1: number, y0: number, y1: number, f: (x: number, y: number) => number): void => {
+    const { w, h } = panes[i]!, tx = (i % SIDE) * T, ty = Math.floor(i / SIDE) * T, c = (a: number, s: number) => Math.min(T - 1, Math.max(0, Math.floor((a / s + 0.5) * T)));
+    for (let y = c(y0, h); y <= c(y1, h); y++) for (let x = c(x0, w); x <= c(x1, w); x++) {
+      const k = Math.min(1, f(((x + 0.5) / T - 0.5) * w, ((y + 0.5) / T - 0.5) * h)) * 255, j = ((ty + y) * N + tx + x) * 2;
+      if (k > ink[j + ch]!) ink[j + ch] = k;
+      if (ch === 0 && k > 0) ink[j + 1] = Math.min(ink[j + 1]!, 255 - k);
+    }
+    live[i] = 1; mask.needsUpdate = true;
+  };
+  const rod = (x: number, y: number, ax: number, ay: number, bx: number, by: number, r: number): number => { const ex = bx - ax, ey = by - ay, t = Math.min(1, Math.max(0, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey + 1e-9))), d = Math.hypot(x - ax - ex * t, y - ay - ey * t); return Math.min(1, Math.max(0, (r - d) / 0.007 + 0.5)); };
+
+  /** Направление течения: переключается порциями столбцов, иначе весь узор повернулся бы разом. */
+  const lean = (i: 0 | 1, x: number, y: number, dt: number): void => {
+    const f = u.uFlow.value[i]!, t = u.uTurn.value, l = Math.hypot(x, y), done = i ? t.y : t.x; x /= l; y /= l;
+    if (done < 1) { const k = Math.min(1, done + dt / 2.2); if (i) t.y = k; else t.x = k; return; }
+    if (x * f.x + y * f.y > 0.985) return;
+    f.set(x, y, f.x, f.y); if (i) { t.y = 0; t.w = 1 - t.w; } else { t.x = 0; t.z = 1 - t.z; }
+  };
+  let clock = 0, ripe = 0;
+
+  const self: Glass = {
+    root, rain: 0, speed: 0, steam: 0.25, inside: 1, mirrored: 1, dirt: 0.4,
+    crack(id, k) { const i = panes.findIndex((p) => p.id === id); if (i >= 0) own[i]!.x = k; },
+    shut(id, k) { const i = panes.findIndex((p) => p.id === id); if (i >= 0) own[i]!.y = k; },
+    touch(p, r = 0.012) {
+      const i = hit(p); if (i < 0) { last.pane = -1; return false; }
+      const near = last.pane === i && clock - last.t < 0.2, ax = near ? last.x : v.x, ay = near ? last.y : v.y, bx = v.x, by = v.y;
+      paint(i, 0, Math.min(ax, bx) - r * 2, Math.max(ax, bx) + r * 2, Math.min(ay, by) - r * 2, Math.max(ay, by) + r * 2, (x, y) => rod(x, y, ax, ay, bx, by, r));
+      last.pane = i; last.x = bx; last.y = by; last.t = clock; return true;
+    },
+    palm(p, turn = 0, power = 0.9) {
+      const i = hit(p); if (i < 0) return false;
+      const { x: cx, y: cy } = v, c = Math.cos(turn), s = Math.sin(turn), F = [[-0.036, 0.03, -0.062, 0.088, 0.0085], [-0.013, 0.042, -0.02, 0.112, 0.0095], [0.011, 0.043, 0.016, 0.117, 0.0095], [0.033, 0.036, 0.05, 0.1, 0.0088], [0.04, -0.018, 0.083, 0.024, 0.0105]];
+      paint(i, 0, cx - 0.14, cx + 0.14, cy - 0.14, cy + 0.14, (X, Y) => {
+        const x = (X - cx) * c + (Y - cy) * s, y = (Y - cy) * c - (X - cx) * s; let k = Math.max(rod(x, y, -0.022, -0.03, -0.024, 0.018, 0.021), rod(x, y, 0.018, -0.03, 0.02, 0.018, 0.022)) * (0.75 + 0.25 * Math.min(1, Math.hypot(x, y + 0.004) / 0.02));
+        for (const f of F) k = Math.max(k, rod(x, y, f[0]!, f[1]!, f[2]!, f[3]!, f[4]!)); return k * power;
+      });
+      return true;
+    },
+    breathe(p, r = 0.09, power = 0.9) {
+      const i = hit(p); if (i < 0) return false; const { x: cx, y: cy } = v;
+      paint(i, 1, cx - r * 1.5, cx + r * 1.5, cy - r * 1.5, cy + r * 1.5, (x, y) => power * Math.max(0, 1 - ((x - cx) ** 2 + ((y - cy) * 1.25) ** 2) / (r * r * 1.6)) ** 1.2);
+      return true;
+    },
+    shoot(renderer, scene, p) {
+      const size = mat.defines.LOW === undefined ? 512 : 256; root.visible = false; u.uEnv.value = blank.texture;
+      if (cube && cube.width !== size) { cube.dispose(); cube = null; }
+      cube ??= new WebGLCubeRenderTarget(size, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+      const cam = new CubeCamera(0.05, 12, cube), was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate;
+      cam.position.copy(p ?? at); u.uAt.value.copy(cam.position); scene.updateMatrixWorld(); (root.parent ?? scene).add(cam); cam.updateMatrixWorld(true);
+      cam.update(renderer, scene); cam.removeFromParent();
+      renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; root.visible = true; u.uEnv.value = cube.texture;
+    },
+    mirror(renderer, scene, camera, id, width = 640) {
+      const i = id === undefined ? 0 : panes.findIndex((p) => p.id === id); if (!camera || i < 0) { u.uSnapOn.value = 0; return; }
+      if (mat.defines.MIRROR === undefined) throw new Error('createGlass({ mirror: true })');
+      const h = Math.round(width / camera.aspect); if (snap && (snap.width !== width || snap.height !== h)) { snap.dispose(); snap = null; }
+      snap ??= new WebGLRenderTarget(width, h, { type: HalfFloatType, samples: 2 }); eye ??= new PerspectiveCamera();
+      scene.updateMatrixWorld(); camera.updateMatrixWorld();
+      // Глаз за стеклом: отражаем камеру и режем всё, что ближе плоскости окна.
+      const f = frames[i]!, wn = f.out.clone().transformDirection(root.matrixWorld), wp = f.c.clone().applyMatrix4(root.matrixWorld), flip = (a: Vector3, on: Vector3 | null) => a.addScaledVector(wn, -2 * (on ? v.copy(a).sub(on).dot(wn) : a.dot(wn)));
+      eye.position.copy(flip(new Vector3().setFromMatrixPosition(camera.matrixWorld), wp)); eye.up.copy(flip(new Vector3(0, 1, 0).transformDirection(camera.matrixWorld), null));
+      eye.lookAt(flip(new Vector3(0, 0, -1).transformDirection(camera.matrixWorld), null).add(eye.position)); eye.updateMatrixWorld();
+      eye.projectionMatrix.copy(camera.projectionMatrix); eye.near = camera.near; eye.far = camera.far;
+      const cut = new Plane().setFromNormalAndCoplanarPoint(wn.clone().negate(), wp).applyMatrix4(eye.matrixWorldInverse), c = new Vector4(cut.normal.x, cut.normal.y, cut.normal.z, cut.constant), e = eye.projectionMatrix.elements;
+      const q = new Vector4((Math.sign(c.x) + e[8]!) / e[0]!, (Math.sign(c.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!); c.multiplyScalar(2 / c.dot(q)); e[2] = c.x; e[6] = c.y; e[10] = c.z + 1; e[14] = c.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
+      const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; root.visible = false;
+      renderer.setRenderTarget(snap); renderer.clear(); renderer.render(scene, eye as Camera); renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; root.visible = true;
+      u.uSnap.value = snap.texture; u.uSnapM.value.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse).multiply(root.matrixWorld); u.uSnapOn.value = 1;
+    },
+    setQuality(q) { const low = q === 'low'; if (low === (mat.defines.LOW !== undefined)) return; if (low) mat.defines.LOW = ''; else delete mat.defines.LOW; mat.needsUpdate = true; },
+    update(dt) {
+      clock += dt; const s = Math.abs(self.speed), wet = self.rain;
+      u.uRain.value = wet; u.uFast.value = Math.min(1, s / 13); u.uSteam.value = self.steam; u.uDirt.value = self.dirt; u.uInside.value = self.inside; u.uMirror.value = self.mirrored;
+      u.uRun.value[0]! += dt * (0.02 + 0.05 * wet + 0.03 * s); u.uRun.value[1]! += dt * (0.02 + 0.05 * wet + 0.025 * s);
+      lean(0, -0.22 * s, -1, dt); if (s < 4) lean(1, 0, -1, dt); else lean(1, 0.1, 1, dt);
+      ripe += dt; if (ripe < TICK) return; ripe = 0; let any = false;
+      for (let i = 0; i < n; i++) if (live[i]) {
+        let left = 0; const x0 = (i % SIDE) * T, y0 = Math.floor(i / SIDE) * T;
+        for (let y = y0; y < y0 + T; y++) for (let k = (y * N + x0) * 2, e = k + T * 2; k < e; k += 2) { const a = ink[k]!, b = ink[k + 1]!; if (a) ink[k] = a - 1; if (b) ink[k + 1] = b > 3 ? b - 3 : 0; left |= a | b; }
+        live[i] = left ? 1 : 0; any = true;
+      }
+      if (any) mask.needsUpdate = true;
+    },
+    dispose() { root.removeFromParent(); geo.dispose(); mat.dispose(); mask.dispose(); blank.dispose(); cube?.dispose(); snap?.dispose(); },
+  };
+  self.setQuality(o.quality ?? 'high');
+  return self;
+}
