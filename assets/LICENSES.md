@@ -24,11 +24,6 @@
 | textures/ground/*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
 | textures/ground/*, слой cliff | https://polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
 | textures/surf-deep-*, слой tunnel | https://polyhaven.com/a/rock_wall_08 | Amal Kumar | CC0 |
-| textures/surf-deep-*, слой soot | https://polyhaven.com/a/medieval_red_brick | Rob Tuytel | CC0 |
-| textures/surf-deep-*, слой rock | https://polyhaven.com/a/rock_face_03 | Dario Barresi, Rico Cilliers | CC0 |
-| textures/surf-deep-*, слой ice | https://polyhaven.com/a/rock_face_03, лёд https://ambientcg.com/a/Ice003 | Dario Barresi, Rico Cilliers; ambientCG (Lennart Demes) | CC0 |
-| textures/surf-deep-*, слой snow | https://ambientcg.com/a/Snow006 | ambientCG (Lennart Demes) | CC0 |
-| textures/surf-deep-*, слой packed | https://polyhaven.com/a/snow_01 | Rob Tuytel | CC0 |
 | textures/surf-deep-*, слой tile | https://polyhaven.com/a/floor_tiles_06 | Rob Tuytel | CC0 |
 | textures/surf-deep-*, слой stucco | https://ambientcg.com/a/PaintedPlaster010 | ambientCG (Lennart Demes) | CC0 |
 | textures/surf-train-*, слой veneer | https://polyhaven.com/a/lacquered_cherry_wood | Jenelle van Heerden, Rico Cilliers | CC0 |
@@ -49,15 +44,11 @@
 | textures/surf-train-*, слой bakelite | https://ambientcg.com/a/Plastic010 | ambientCG (Lennart Demes) | CC0 |
 | textures/surf-train-*, слой steel | https://ambientcg.com/a/Metal012 | ambientCG (Lennart Demes) | CC0 |
 | textures/surf-world-*, слой gravel | https://polyhaven.com/a/gray_rocks | Dimitrios Savva | CC0 |
-| textures/surf-world-*, слой sleeper | https://polyhaven.com/a/weathered_brown_planks | Dimitrios Savva, Rico Cilliers | CC0 |
-| textures/surf-world-*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
-| textures/surf-world-*, слой iron | https://ambientcg.com/a/Metal021 | ambientCG (Lennart Demes) | CC0 |
 | textures/surf-world-*, слой brick | https://polyhaven.com/a/worn_brick_wall | Amal Kumar | CC0 |
 | textures/surf-world-*, слой concrete | https://polyhaven.com/a/concrete_wall_006 | Dario Barresi, Charlotte Baglioni | CC0 |
 | textures/surf-world-*, слой slate | https://polyhaven.com/a/asbestos_sheet | Amal Kumar | CC0 |
 | textures/surf-world-*, слой moss | https://polyhaven.com/a/mossy_rock | Rob Tuytel | CC0 |
 | textures/surf-world-*, слой peeled | https://polyhaven.com/a/peeling_painted_wall | Dimitrios Savva | CC0 |
-| textures/surf-world-*, слой planks | https://polyhaven.com/a/weathered_planks | Dario Barresi, Dimitrios Savva | CC0 |
 <!-- /текстуры -->
 
 Остальное, дописывать в конец:

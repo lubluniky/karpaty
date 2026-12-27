@@ -40,8 +40,8 @@ const json = async <T>(url: string): Promise<T | null> => { const r = await fetc
 
 const picture = (path: string): Promise<Texture> => once(maps, path, async () => { const t = await need(ktx).loadAsync(`${base}${path}`); t.anisotropy = anisotropy; return t; });
 const surface = (name: string): Promise<SurfaceSet> => once(sets, name, async () => {
-  const [c, n, i] = await Promise.all([need(ktx).loadAsync(`${base}textures/surf-${name}-color.ktx2`), need(ktx).loadAsync(`${base}textures/surf-${name}-nrm.ktx2`), json<{ layers: string[] }>(`${base}textures/surf-${name}.json`)]);
-  return surfaceSet(name, c as unknown as CompressedArrayTexture, n as unknown as CompressedArrayTexture, i?.layers ?? [], anisotropy);
+  const [c, n, i] = await Promise.all([need(ktx).loadAsync(`${base}textures/surf-${name}-color.ktx2`), need(ktx).loadAsync(`${base}textures/surf-${name}-nrm.ktx2`), json<{ layers: string[]; slots?: number[] }>(`${base}textures/surf-${name}.json`)]);
+  return surfaceSet(name, c as unknown as CompressedArrayTexture, n as unknown as CompressedArrayTexture, i?.layers ?? [], anisotropy, i?.slots);
 });
 /** Нужно всегда: поезд, люди, вещи. Такое не отдаём никогда. */
 const kept = new Keep();
