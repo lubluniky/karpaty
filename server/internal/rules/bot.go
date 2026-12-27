@@ -573,7 +573,7 @@ func (b *bot) play() {
 		} else {
 			b.step(2, 0, 3*float32(math.Sin(g.Now/9)), 0.6, false) // up and down the car
 		}
-	case b.on("tree", 0):
+	case b.on("tree", -1):
 		b.pause("tree", 7)
 		if g.Now < b.think {
 			return
