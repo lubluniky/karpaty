@@ -130,8 +130,9 @@ type balance struct {
 		Hangs, LampFear            float32
 		LoseAt, Fade, Half, Far    float32
 		Away                       float32
-		Patience                   int
-		Corner                     float32 // seconds
+		Detour                     int     // times the light drove it back, then it tries from another side
+		Around                     float32 // seconds it goes round out of the light
+		Eject                      struct{ Hold, Back, Speed, Walk float32 }
 	}
 	World struct {
 		MaxMonsters, MaxItems, BuildMax int

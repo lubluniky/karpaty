@@ -17,7 +17,7 @@
   "solo": { "count": 0.6, "damage": 0.75 },
   "passenger": {
     "think": 0.2, "beam": 1.1, "beamHold": 2.4, "shy": 7, "watch": [6, 14], "grabbers": 2, "grabbersFar": 4,
-    "hangs": 1.6, "lampFear": 2.5, "loseAt": 70, "fade": 1.5, "half": 0.12, "far": 15, "away": 25, "patience": 4, "corner": 2.5
+    "hangs": 1.6, "lampFear": 2.5, "loseAt": 70, "fade": 1.5, "half": 0.12, "far": 15, "away": 25, "detour": 4, "around": 6, "eject": { "hold": 5, "back": 0.5, "speed": 3, "walk": 0.9 }
   },
   "world": { "maxMonsters": 40, "maxItems": 60, "buildMax": 60, "itemLife": 600 }
 }
