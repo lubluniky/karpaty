@@ -8,7 +8,7 @@ const page = 'index.html?auto=1&fake=1&spot=wagon&speed=12&n=0&calm=1', at = (x,
 const SEATS = {
   window: at(-0.93, 2.8, -159, -2), aisle: at(-0.51, 2.8, -135, -2), across: at(-0.51, 1.4, -45, -2), near: at(-0.93, 1.4, -21, -2), low: at(-0.7, 2.1, -84, -3), stand: at(-0.7, 2.1, -84, -5),
   l2: at(0.51, 2.8, 135, -2), r4: at(-0.51, 0, -135, -2), l6: at(0.51, -2.8, 135, -2), r1: at(-0.93, 4.17, -159, -2) }, PANE = { l2: 'l2', r4: 'r4', l6: 'l6', r1: 'r1' };
-const [size, only] = [process.env.SIZE ?? '1194x834', process.argv.slice(2)], srv = await serve(), out = []; mkdirSync('out', { recursive: true });
+const [size, only] = [process.env.SIZE ?? '1194x834', process.argv.slice(2)], srv = await serve(); mkdirSync('out', { recursive: true });
 const arm = async ({ name, pane }) => {
   const { engine: e, game } = globalThis.karpaty, w = game.roll.saloons.get(2), g = w.ghostly, h = game.hero, i = e.renderer.info, gl = e.renderer.getContext(), nap = (ms) => new Promise((r) => setTimeout(r, ms)), clock = () => Performance.prototype.now.call(performance);
   const n = game.q.net, s0 = n.state;
@@ -33,8 +33,8 @@ const run = async (b, name) => {
     await p.evaluate(() => { const h = globalThis.karpaty.game.hero; h.yaw += Math.PI; }); await step(3); say.push(`обернулся: ${await phase(p)}`); await snap('back');
     await p.evaluate(() => { const h = globalThis.karpaty.game.hero; h.yaw -= Math.PI; }); await step(20); say.push(`снова в окно: ${await phase(p)}`); await snap('after');
   }
-  out.push(`${name}\n  ${say.join('\n  ')}\n  ошибки: ${[...new Set(p.errors)].join(' | ').slice(0, 400) || 'нет'}`); await p.close();
+  console.log(`${name}\n  ${say.join('\n  ')}\n  ошибки: ${[...new Set(p.errors)].join(' | ').slice(0, 400) || 'нет'}`); await p.close();
 };
 const names = Object.keys(SEATS).filter((n) => !only.length || only.includes(n));
 const b = await launch(); for (const n of names) await run(b, n); await b.close(); srv.close();
-console.log(out.join('\n')); process.exit(0);
+process.exit(0);
