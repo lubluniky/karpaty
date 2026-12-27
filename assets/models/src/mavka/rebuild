@@ -1,0 +1,9 @@
+#!/bin/bash
+# Пересобрать обеих Мавок из нынешнего напарника: assets/models/src/mavka/rebuild   (на общей карте, 6 ядер, полминуты)
+# Нужно после каждой правки partner-m.glb или partner-f.glb: сетка Мавки сделана из его сетки и берёт его карты. Забыл — tools/check.mjs и сама игра скажут «перепечён напарник».
+# Не через kit/gpu: тот возит на карту всё дерево, а здесь хватает напарника и сценариев.
+set -e; cd "$(git rev-parse --show-toplevel)"; D=~/ensemble-work/karpaty.shots; ID=$(cat $D/gpu-bake.id 2>/dev/null || cat $D/gpu.id); F="$HOME/.config/builder/gpu/$ID.conf"; R=/root/w/mavka-b
+[ -f "$F" ] || { echo "карты сейчас нет: напиши лиду montage"; exit 1; }
+rsync -aR --timeout=60 --rsync-path="mkdir -p $R && rsync" -e "ssh -F '$F'" assets/models/src/{kit,mavka,partner,people} assets/models/partner-{m,f}.{glb,json} $ID:$R/
+ssh -F "$F" $ID "cd $R; mkdir -p out; rm -f out/mavka-*; taskset -cp 48-53 \$\$ >/dev/null; export OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3; . assets/models/src/kit/on; python assets/models/src/mavka/build.py m > out/b-m.txt 2>&1 & a=\$!; cd $R; export OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3; . assets/models/src/kit/on; python assets/models/src/mavka/build.py f > out/b-f.txt 2>&1; b=\$?; wait \$a; a=\$?; tail -n 9 out/b-m.txt out/b-f.txt; exit \$((a+b))"
+mkdir -p out; rsync -a --timeout=60 -e "ssh -F '$F'" "$ID:$R/out/mavka-*" out/; cp out/mavka-{m,f}.{glb,json} assets/models/; ls -l assets/models/mavka-*

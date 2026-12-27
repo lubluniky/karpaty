@@ -39,7 +39,7 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   lB.onclick = () => { if (linkKey === 'hero_taken') back(); reopen('hand'); };
   const showEnd = (dt: number) => {
     const s = net.state, me = s.entities.get(s.me); let all = seen && s.link === 'open' && !!me && (me.state & DOWN) !== 0;
-    if (all) for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me || !m.online) continue; const e = s.entities.get(m.id); if (e && (e.state & DOWN) === 0) { all = false; break; } }
+    if (all) for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) continue; if (!m.online) { if (m.name) { all = false; break; } continue; } /* пропал, а не упал: хост поражения не засчитает, лежачий встанет сам */ const e = s.entities.get(m.id); if (e && (e.state & DOWN) === 0) { all = false; break; } }
     if (all) { wipe = Math.min(1, wipe + dt / 3); hold = 2.6; } else if (hold > 0 && wipe > 0.5) { wipe = Math.min(1, wipe + dt * 3); hold -= dt; } else if (wipe > 0) wipe = Math.max(0, wipe - dt / 1.8); else return;
     const on = wipe > 0; if (end.hidden === on) end.hidden = !on; vEnd.set(wipe * wipe * (3 - 2 * wipe)); fSay.set(all && wipe > 0.45); fClock.set(!all && hold > 0);
   };

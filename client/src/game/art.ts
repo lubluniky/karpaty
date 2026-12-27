@@ -12,7 +12,7 @@ export interface HandsView { root: Object3D; setItem(item: string | null): void;
 export interface TrainView {
   /** units[0] — паровоз, дальше вагоны. Место и поворот ставит игра. */
   units: Object3D[];
-  setLamp(unit: number, i: number, k: number): void; setFire(k: number): void; setHeadlight(k: number): void; setDoor(unit: number, id: string, open: number): void;
+  setLamp(unit: number, i: number, k: number): void; setFire(k: number): void; setHeadlight(k: number): void; setDoor(unit: number, id: string, open: number): void; setHatch?(unit: number, open: number): void;
   gauge(name: string, k: number): void; lever?(name: string, k: number): void; /** Сколько топлива в ящике кабины, 0–1. */ setFill?(what: 'wood' | 'coal', k: number): void; setSpeed(v: number): void; update(dt: number): void; dispose(): void;
 }
 export interface PropView { root: Object3D; setLevel(v: number): void; /** Есть у вещей, которые сервер ведёт через State; тогда setLevel не зовём: Value у них — номер имени. */ setState?(state: number): void; setDamage(v: number): void; hit(): void; update(dt: number): void; dispose(): void }
