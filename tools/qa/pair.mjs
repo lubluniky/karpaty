@@ -19,6 +19,7 @@
 // --ear: записать звук обеих страниц, как его слышит игрок, в out/pair/<имя>-звук-0.wav и журнал .tsv: время, что прозвучало, громкость, метры. Разбор: python3 assets/audio/src/ear.py.
 // Есть watch<глава>.js — раз в секунду игры он сверяет картинку с сервером, а в конце полного прохода говорит, чего так и не проверил.
 // --hands --parts dir --only go_on: только конец главы и страница итогов: первый жмёт «Лишитися», второй «Вийти до квитка»; --swap наоборот, --leave выходят оба. Потом вышедшие садятся обратно.
+// --pace 8: ночь идёт не быстрее, чем во столько раз. Каждый подъём записан из событий сервера: кто поднял и какие удары пришлись на обоих за 10 с; удар за первые 4 с после руки друга — беда.
 // --oldping: страница напоминает о себе по настоящему таймеру, как у людей. В быстрой ночи тот, кого тащат, из-за этого молчит дольше двух секунд игры, и сервер считает его пропавшим. Только чтобы доказать это.
 // --both: на каждом такте сверить, видят ли обе страницы одних и тех же чужих и там же (both.js).
 // Код 1: глава не пройдена, застряли, ошибка в консоли, хост или сеть вышли за потолки GAME.md.
@@ -49,7 +50,7 @@ const ear = args.includes('--ear') ? await import('../../assets/audio/src/ear.mj
 // Личный файл владельца не читаем никогда: свой, вымышленный, во временной папке, метку ищем там, где её быть не должно. --plain: файла нет, письмо по умолчанию.
 const MARK = 'ВИГАДКА-7f3a', personal = join(tmp, 'personal.json'); writeFileSync(personal, JSON.stringify({ names: {}, letter: { text: [`Перший рядок вигаданого листа, ${MARK}.`, 'Другий рядок трохи довший, щоб було видно, як лягає текст на папір і де він переноситься.', 'Третій короткий.'], sign: 'Вигаданий підпис' }, photos: [{ file: 'a.webp', caption: `Підпис під вигаданим знімком, ${MARK}` }, { file: 'b.webp', caption: '' }], places: {}, radio: [] }), { mode: 0o600 }); mkdirSync(join(tmp, 'photos'), { recursive: true }); for (const [n, from] of [['a', 'dev-forest'], ['b', 'window-wide']]) copyFileSync(`assets/ui/${from}.webp`, join(tmp, 'photos', `${n}.webp`)); // снимки тоже вымышленные
 const chapter = Number(flag('chapter', '1')), brain = readdirSync(new URL('.', import.meta.url)).filter((f) => /^brain\d*\.js$/.test(f)).map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n'), guard = new URL(`./watch${chapter}.js`, import.meta.url), watch = existsSync(guard) ? readFileSync(guard, 'utf8') : '';
-const START = chapter, road = Number(flag('road', '0')), start = flag('start');
+const PACE = Number(flag('pace', '0')), START = chapter, road = Number(flag('road', '0')), start = flag('start');
 
 /** В странице: сообщения сети ждут начала шага, рисование выключено, пока не нужен снимок. */
 function pace() {
@@ -64,16 +65,18 @@ function pace() {
   P.bag = () => { const s = globalThis.karpaty?.net.state, items = {}; if (!s) return null; for (const q of s.self.slots) if (q.n) items[s.items[q.item]] = (items[s.items[q.item]] ?? 0) + q.n; return { held: s.items[s.self.held] || '', items }; };
   // Молчащего две секунды сервер считает пропавшим. Страница напоминает о себе по таймеру браузера, а ночь идёт быстрее часов: напоминаем по игровым. Самая долгая тишина — P.quiet, с.
   const post = Real.prototype.send; Real.prototype.send = function (...a) { if (this === sock) { const q = (performance.now() - P.sent) / 1000; P.quiet = Math.max(P.quiet, q); if (globalThis.karpaty?.net?.state.led) P.mute = Math.max(P.mute ?? 0, q); P.sent = performance.now(); } return post.apply(this, a); }; let beat = 0;
-  let was = 0, own = null; P.got = [];
+  let was = 0, own = null, heard = null; P.got = []; P.acts = [];
+  /** Удары, промахи, падения и подъёмы героев, как их прислал сервер: [такт, что, кто, кого, сила]. */
+  const listen = () => { const n = globalThis.karpaty?.net; if (!n || heard === n) return; heard = n; const w = { 1: 'удар', 2: 'мимо', 15: 'упал', 16: 'встал' }; n.on('event', (e) => { if (w[e.what]) P.acts.push([beat, w[e.what], e.has & 1 ? e.src : 0, e.what === 15 ? e.src : e.has & 2 ? e.dst : 0, e.n]); }); };
   /** Дождаться ответа сервера на такт и прожить три кадра. */
   P.step = async (full) => {
-    P.held = true; for (let k = 0; k < 60 && P.heard === was; k++) await new Promise((r) => setTimeout(r, 1)); was = P.heard;
+    listen(); P.held = true; for (let k = 0; k < 60 && P.heard === was; k++) await new Promise((r) => setTimeout(r, 1)); was = P.heard;
     const a = box; box = []; for (const d of a) sock?.onmessage?.({ data: d }); globalThis.karpatyStep(3); if (++beat % 10 === 0 && !globalThis.oldPing) globalThis.karpaty?.net?.watch?.(); if (globalThis.karpaty?.net?.state.led) P.led = (P.led ?? 0) + 0.05;
     ticks++; { const c = clock(); if (!mark || c - mark > 2000) { mark = c; ticks = 0; } else if (c - mark >= 500) { P.fast = Math.max(P.fast ?? 0, ticks * 50 / (c - mark)); mark = c; ticks = 0; } } if (globalThis.karpatyEar) await globalThis.karpatyEar.step(0.05);
     // Инструмент только что взят: что было в руке и что в ней в тот же такт.
     const now = P.bag(); if (own && now) for (const k of ['axe', 'saw', 'crowbar', 'nailgun']) if (now.items[k] && !own.items[k]) P.got.push([k, own.held, now.held]); own = now; if (!full) return null;
     const s = globalThis.karpaty.net.state, h = globalThis.karpaty.game.hero, t = s.train;
-    return { q: s.quests.map((q) => [q.id.replace(/^ch\d+\./, ''), q.step, q.n, q.done]), chapter: s.chapter, link: s.link, got: P.got.splice(0), bot: { ...globalThis.bot }, dawn: [...s.entities.values()].find((e) => e.typeName === 'dawn')?.state ?? -1, at: [h.frame, +h.x.toFixed(1), +h.z.toFixed(1)], hp: s.self.hp, words: globalThis.pace.words(), deed: globalThis.karpaty.game.reach.deed, foes: [...s.entities.values()].filter((e) => e.kind === 2).length, bytes: P.bytes, quiet: P.quiet, mute: P.mute ?? 0, led: P.led ?? 0, fast: P.fast ?? 0, train: { s: Math.round(t.s), v: +t.v.toFixed(1), p: Math.round(t.pressure), fire: Math.round(t.fire) } };
+    return { q: s.quests.map((q) => [q.id.replace(/^ch\d+\./, ''), q.step, q.n, q.done]), chapter: s.chapter, link: s.link, got: P.got.splice(0), beat, acts: P.acts.splice(0), id: s.me, bot: { ...globalThis.bot }, dawn: [...s.entities.values()].find((e) => e.typeName === 'dawn')?.state ?? -1, at: [h.frame, +h.x.toFixed(1), +h.z.toFixed(1)], hp: s.self.hp, words: globalThis.pace.words(), deed: globalThis.karpaty.game.reach.deed, foes: [...s.entities.values()].filter((e) => e.kind === 2).length, bytes: P.bytes, quiet: P.quiet, mute: P.mute ?? 0, led: P.led ?? 0, fast: P.fast ?? 0, train: { s: Math.round(t.s), v: +t.v.toFixed(1), p: Math.round(t.pressure), fire: Math.round(t.fire) } };
   };
 }
 
@@ -127,8 +130,9 @@ async function play(name, from, stopAfter, seed) {
     if (both) for (const p of two) await p.addScriptTag({ content: readFileSync(new URL('./both.js', import.meta.url), 'utf8') });
     await Promise.all(two.map(async (p, i) => { await p.evaluate((n) => { globalThis.night = n; }, Number(seed)); await p.addScriptTag({ content: brain }); if (watch) await p.addScriptTag({ content: watch }); await p.evaluate(async ([first, meek, hands, idle]) => { globalThis.pace.blind(true); if (idle) return; await globalThis.startBrain(first, meek, hands); }, [i === 0, i === 1 && args.includes('--meek'), hands ? (i ? 'touch' : 'keys') : '', idle]); }));
     const gaze = []; const t0 = Date.now(); let home = 0, home0 = 0, step1 = '', c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null, looks = []; const pokes = (flag('poke') ?? '').split(';').filter(Boolean).map((q) => { const i = q.indexOf(':'); return [Number(q.slice(0, i)), q.slice(i + 1)]; }); const told = [new Set(), new Set()], diary = [], proved = [new Set(), new Set()], must = watch ? await two[0].evaluate(() => globalThis.watchMust) : []; let act5 = '', dawn5 = 0;
+    const acts = new Map(), ids = [0, 0]; let due = 0;
     for (let n = 1; sec < cap; n++) {
-      const full = n % 20 === 0;
+      const full = n % 20 === 0; if (PACE) { while (performance.now() < due) await sleep(Math.max(0, due - performance.now())); due = performance.now() + 50 / PACE; }
       for (let k = 0; !(gone[0] && gone[1]); k++) { const beatOk = await fetch(`http://127.0.0.1:${beat}/tick`).then((r) => r.ok, (e) => { why = `${e.cause?.code ?? e.cause ?? e}`; return false; }); if (beatOk) break; if (host.exitCode !== null || host.signalCode || k > 20) {
           const links = await Promise.all(two.map((p) => p.evaluate(() => { const n = globalThis.karpaty.net; return `${n.state.link} ${n.state.reason}, сокет ${n.ws?.readyState ?? 'нет'}, скрыта ${document.hidden}, слышно ${Math.round(performance.now() - n.heard)} мс назад`; }).catch((e) => String(e).slice(0, 80)))), life = ((Date.now() - born) / 1000).toFixed(1), hold = held(), alive = host.exitCode === null;
           host.kill('SIGQUIT'); await sleep(700); const f = `${out}/${name}-host.txt`; writeFileSync(f, `секунда игры ${sec}, жизни ${life}, придержек ${hold}\nклавиши: ${links[0]}\nпалец: ${links[1]}\n\n${log}`);
@@ -139,6 +143,7 @@ async function play(name, from, stopAfter, seed) {
       if (film.some(([a, z]) => n / 20 >= a && n / 20 < z)) { const v = await Promise.all(two.map((p) => p.evaluate(look))); gaze.push([(n / 20).toFixed(2), v[0][0], v[0][1], v[1][1]].join('\t')); if (frames && n % frames === 0) await shots(`кадр-${(n / 20).toFixed(2)}`); }
       if (!full) continue;
       [x, y] = r; sec = n / 20; if (sec === 1) { c0 = cpu(); b0 = x.bytes + y.bytes; }
+      for (const [i, r] of [x, y].entries()) if (!gone[i]) { ids[i] = r.id; for (const [b, what, src, dst, k] of r.acts.splice(0)) { const at = +(sec - (r.beat - b) / 20).toFixed(2), key = `${what} ${src} ${dst} ${Math.round(at * 5)}`; if (!acts.has(key) && !acts.has(`${what} ${src} ${dst} ${Math.round(at * 5) - 1}`)) acts.set(key, { at, what, src, dst, k }); } }
       if (watch && x.chapter === chapter) for (const [i, p] of two.entries()) { if (gone[i]) continue; const v = await p.evaluate(() => globalThis.watch()); for (const q of v.ok) proved[i].add(q); for (const q of v.bad) { const t = `${i ? 'палец' : 'клавиши'}: ${q}`; if (!bad.includes(t)) { bad.push(t); say(`${sec} с БЕДА ${t}`); } } }
       for (const [i, r] of [x, y].entries()) { const now = new Set(r.words), fresh = r.words.filter((w) => !told[i].has(w)); told[i] = now; if (tail && r.words.some((w) => /Лишитися в поїзді|Наступна зупинка|^Виходимо разом/.test(w))) ended[i] = true; if (fresh.length) diary.push(`${String(sec).padStart(4)} с  ${i ? 'палец  ' : 'клавиши'}  ${fresh.join(' | ')}`); }
       for (const [i, r] of [x, y].entries()) for (const [k, had, has] of r.got.splice(0)) { say(`${sec} с: ${i ? 'палец' : 'клавиши'} взял ${k}; в руке было «${had}», стало «${has}»`); if (has !== k && /^(|flashlight|lantern)$/.test(had)) bad.push(`${i ? 'палец' : 'клавиши'}: взял ${k}, а в руке «${has || 'пусто'}»`); }
@@ -191,6 +196,7 @@ async function play(name, from, stopAfter, seed) {
     if (gaze.length) writeFileSync(`${out}/${name}-взгляд.tsv`, `секунда\tход м/с\tвзгляд первого, °\tвзгляд второй, °\n${gaze.join('\n')}\n`);
     if (ear) await ear.save(two, `${out}/${name}`); writeFileSync(`${out}/${name}-слова.txt`, diary.join('\n') + '\n'); await shots('end'); say(eye.told()); if (!eye.seen()) bad.push('мир на экране не смотрели ни разу'); if (idle) { say(`${sec} с простоя, слова в ${name}-слова.txt`); return { name, bad: [...new Set([...bad, ...two.flatMap((p) => p.errors)])], seen, done }; } const end = [x.bot, y.bot]; for (const p of two) for (const t of await p.evaluate(() => globalThis.stucks ?? []).catch(() => [])) say(`застревал: ${t}`);
     say(`${sec} с игры за ${Math.round((Date.now() - t0) / 1000)} с; хост ${load.toFixed(1)} % ядра на секунду игры, ${mb.toFixed(0)} МБ; сеть ${kb.toFixed(1)} КБ/с на игрока; падали ${end.map((e) => e.downs).join(' и ')}, вставали ${end.map((e) => e.ups ?? 0).join(' и ')}, сервер возвращал на место ${end.map((e) => e.places).join(' и ')}, упирались ${end.map((e) => e.stuck ?? 0).join(' и ')}, самая долгая тишина страницы ${[x, y].map((r) => (r.quiet ?? 0).toFixed(1)).join(' и ')} с; тащили ${[x, y].map((r) => (r.led ?? 0).toFixed(1)).join(' и ')} с, тишина за это время ${[x, y].map((r) => (r.mute ?? 0).toFixed(1)).join(' и ')} с; самый быстрый темп за полсекунды ×${Math.max(x.fast ?? 0, y.fast ?? 0).toFixed(1)}`); for (const [i, r] of [x, y].entries()) if (r.quiet > 2) bad.push(`${i ? 'палец' : 'клавиши'}: страница молчала ${r.quiet.toFixed(1)} с игры, сервер считал её пропавшей: падениям и подъёмам не верить`);
+    raised([...acts.values()].sort((a, b) => a.at - b.at), ids, sec, say, bad);
     if (load > 3) bad.push(`хост ${load.toFixed(1)} % ядра, потолок 3 % (на Air проверить отдельно)`); if (mb > 60) bad.push(`хост ${mb.toFixed(0)} МБ, потолок 60`); if (kb > 30) bad.push(`сеть ${kb.toFixed(1)} КБ/с, потолок 30`);
     if (args.includes('--meek') && !parts) { const d = end[0].downs + end[1].downs, u = (end[0].ups ?? 0) + (end[1].ups ?? 0); if (!d) bad.push('никто не упал: подъём не проверен'); else if (!u) bad.push(`упали ${d} раз, никого не подняли`); }
     if (watch) { for (const [i, set] of proved.entries()) { say(`${i ? 'палец' : 'клавиши'}: сторож проверил ${[...set].join(', ')}`); if (!from && !parts && done) for (const m of must) if (!set.has(m)) bad.push(`${i ? 'палец' : 'клавиши'}: сторож не увидел «${m}»`); } }
@@ -205,6 +211,19 @@ async function play(name, from, stopAfter, seed) {
   if (log.includes(MARK)) bad.push('слова личного файла попали в журнал хоста');
   if (/panic|fatal/i.test(log)) bad.push(`хост: ${log.slice(-600)}`);
   return { name, bad: [...new Set(bad)], seen, done };
+}
+
+/** Каждый подъём: кто поднял и что было следующие 10 с с поднятым и со спасателем. */
+function raised(acts, ids, end, say, bad) {
+  const who = (id) => (id === ids[0] ? 'клавиши' : id === ids[1] ? 'палец' : id ? `№${id}` : 'никто'), ups = acts.filter((a) => a.what === 'встал' && ids.includes(a.dst)); let friend = 0;
+  if (!ids[0] || !ids[1] || ids[0] === ids[1]) { bad.push(`подъёмы не записаны: номера героев ${ids}`); return; }
+  for (const u of ups) {
+    const by = ids.includes(u.src) && u.src !== u.dst ? u.src : 0, pair = by ? [u.dst, by] : [u.dst], next = acts.filter((a) => a !== u && a.at >= u.at && a.at <= u.at + 10 && pair.includes(a.dst)); if (by) friend++;
+    const together = ups.some((q) => q !== u && Math.abs(q.at - u.at) < 0.2);
+    say(`подъём на ${u.at} с: ${who(u.dst)}, ${by ? `поднял ${who(by)}` : together ? 'встали оба, остановка заново' : 'сам'}; за 10 с: ${next.map((a) => `+${(a.at - u.at).toFixed(1)} ${a.what} ${who(a.dst)} ${a.what === 'удар' ? a.k : ''}`.trim()).join(', ') || 'ни удара, ни промаха'}${u.at + 10 > end ? ' (ночь кончилась раньше)' : ''}`);
+    if (by) for (const a of next) if (a.what === 'удар' && a.at - u.at < 4) bad.push(`${who(a.dst)}: удар через ${(a.at - u.at).toFixed(1)} с после подъёма (${a.dst === by ? 'спасатель' : 'поднятый'}, ${u.at} с)`);
+  }
+  say(`подъёмов ${ups.length}, из них рукой друга ${friend}; падений ${acts.filter((a) => a.what === 'упал' && ids.includes(a.dst)).length}, ударов по героям ${acts.filter((a) => a.what === 'удар' && ids.includes(a.dst)).length}`);
 }
 
 /** Ход поезда и на сколько градусов взгляд сейчас повёрнут внутри вагона против первого замера: герой стоит, значит это только толчок. */
