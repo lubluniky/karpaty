@@ -9,7 +9,8 @@ export class GpuClock {
   /** Последний замер, мс; fresh гасит тот, кто его забрал. */
   lo = 0; hi = 0; fresh = false;
   private sync: WebGLSync | null = null; private at = 0; private no = 0; private n = 0; private timer: ReturnType<typeof setTimeout> | undefined;
-  constructor(private readonly gl: WebGL2RenderingContext) {}
+  private readonly gl: WebGL2RenderingContext;
+  constructor(gl: WebGL2RenderingContext) { this.gl = gl; }
 
   /** Звать сразу после кадра. */
   mark(): void {
