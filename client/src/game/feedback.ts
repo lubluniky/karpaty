@@ -17,7 +17,7 @@ export class Feedback {
   private at(v: Seen | null | undefined, e: Event & { frame?: number; y?: number }, up: number): Vector3 {
     if (v && (v.x || v.z)) return this.p.set(v.x, v.y + (v.kind === Kind.build ? 0 : up), v.z);
     const g = e.frame ? this.roll.groups[e.frame] : undefined; this.p.set(e.at.x, (e.y ?? 0) + up, e.at.z);
-    if (g) this.p.applyMatrix4(g.matrixWorld); else this.p.y += this.world?.height(e.at.x, e.at.z) ?? 0; return this.p;
+    if (g) this.p.applyMatrix4(g.matrix); else this.p.y += this.world?.height(e.at.x, e.at.z) ?? 0; return this.p;
   }
   private away(from: Seen | null, to: Vector3): Vector3 { if (from) this.d.set(to.x - from.x, 0.3, to.z - from.z).normalize(); else this.d.set(0, 1, 0); return this.d; }
   private shake(p: Vector3, power: number): void { const d = p.distanceTo(this.eyes.pos); if (d < 22) this.eyes.shake(power * (1 - d / 22)); }

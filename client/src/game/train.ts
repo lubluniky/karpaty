@@ -28,7 +28,7 @@ export function toLocal(p: Pose, wx: number, wy: number, wz: number, out: V3): V
   const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), cp = Math.cos(p.pitch), sp = Math.sin(p.pitch), dx = wx - p.x, dy = wy - p.y, dz = wz - p.z, f = dx * sy + dz * cy;
   out.x = dx * cy - dz * sy; out.y = dy * cp - f * sp; out.z = f * cp + dy * sp; return out;
 }
-/** Место вагона по двум тележкам: rail(s) пишет точку пути. */
+/** Место вагона по двум тележкам (для заглушки сети; настоящая считает сама): rail(s) пишет точку пути. */
 export function placeCar(def: FrameDef, s: number, rail: (s: number, out: V3) => void, out: Pose): void {
   rail(s + def.offset + def.bogies / 2, A); rail(s + def.offset - def.bogies / 2, C);
   const dx = A.x - C.x, dy = A.y - C.y, dz = A.z - C.z;

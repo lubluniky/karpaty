@@ -8,6 +8,7 @@ import { BUILDS } from './data.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
 import type { Being, Net2 } from './net.ts';
+import { TRAIN } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
 export interface Seen {
@@ -26,7 +27,7 @@ export class Beings {
   mate: Seen | null = null;
   /** Метров до ближайшего врага. */
   threat = 1e9;
-  private readonly pool = new Map<string, ActorView[]>(); private readonly gone: Seen[] = []; private readonly off: (() => void)[] = []; private frame = 0; private lamps = 0;
+  private readonly pool = new Map<string, ActorView[]>(); private readonly gone: Seen[] = []; private readonly off: (() => void)[] = []; private frame = 0;
   private readonly p = new Vector3();
   onFoot: ((v: Seen, run: boolean) => void) | null = null;
 
@@ -40,25 +41,25 @@ export class Beings {
     const old = this.map.get(e.id); if (old) { if (old.e === e) return; this.drop(old); }
     const v: Seen = { id: e.id, e, name: e.typeName, kind: e.kind, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, d2: 1e9 };
     if (e.kind === Kind.player) {
-      if (e.id !== this.net.state.me) { const k = Beings.jacket(e); v.partner = (this.pool.get(k)?.pop() as PartnerView | undefined) ?? this.art.createPartner(k); v.actor = v.partner; v.root = v.partner.root; v.lamp = new Lamp(this.engine); v.lamp.color = 0xf3ead2; }
+      if (e.id !== this.net.state.me) { const k = Beings.jacket(e); v.partner = (this.pool.get(k)?.pop() as PartnerView | undefined) ?? this.art.createPartner(k); v.actor = v.partner; v.root = v.partner.root; v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; }
     } else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; }
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
-      if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? this.lamps++ : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff7a2c; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
+      if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? e.z < -0.5 ? 1 : 0 : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff7a2c; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
     } else { v.prop = this.art.createProp(e.typeName, e.value); v.root = v.prop.root; }
-    if (v.root) { v.root.rotation.order = 'YXZ'; v.root.visible = true; v.root.scale.setScalar(1); if (v.actor) this.engine.moving(v.root); }
+    if (v.root) { v.root.rotation.order = 'YXZ'; v.root.visible = true; v.root.scale.setScalar(1); }
     this.map.set(e.id, v); this.list.push(v);
   }
   private unlist(v: Seen): void { const i = this.list.indexOf(v); if (i >= 0) { this.list[i] = this.list[this.list.length - 1]!; this.list.pop(); } }
   private leave(id: number): void { const v = this.map.get(id); if (!v) return; this.map.delete(id); this.unlist(v); if (v === this.mate) this.mate = null; if (v.root) { v.leaving = LEAVE; this.gone.push(v); } else this.drop(v); }
   private drop(v: Seen): void {
     v.root?.removeFromParent(); v.lamp?.dispose();
-    if (v.actor) { this.engine.still(v.actor.root); const k = v.partner ? Beings.jacket(v.e) : v.name, p = this.pool.get(k); if (p) p.push(v.actor); else this.pool.set(k, [v.actor]); }
+    if (v.actor) { const k = v.partner ? Beings.jacket(v.e) : v.name, p = this.pool.get(k); if (p) p.push(v.actor); else this.pool.set(k, [v.actor]); }
     v.prop?.dispose(); if (this.map.get(v.id) === v) { this.map.delete(v.id); this.unlist(v); }
   }
   /** Собрать монстров заранее: первая волна не дёрнет кадр. */
   warm(kind: string, n: number): void { const p = this.pool.get(kind) ?? []; this.pool.set(kind, p); while (p.length < n) p.push(this.art.createMonster(kind)); }
-  clear(): void { for (const v of [...this.map.values(), ...this.gone]) this.drop(v); this.gone.length = 0; this.mate = null; this.lamps = 0; }
+  clear(): void { for (const v of [...this.map.values(), ...this.gone]) this.drop(v); this.gone.length = 0; this.mate = null; }
   dispose(): void { for (const f of this.off) f(); this.clear(); for (const p of this.pool.values()) for (const a of p) a.dispose(); this.pool.clear(); }
 
   update(dt: number, h: Hero, world: World): void {
@@ -66,11 +67,11 @@ export class Beings {
     for (let i = 0; i < this.list.length; i++) {
       const v = this.list[i]!, e = v.e; v.age += dt; if (e.id === s.me) { v.x = h.at.x; v.y = h.at.y; v.z = h.at.z; continue; }
       const g = e.frame ? this.roll.groups[e.frame] : undefined;
-      if (g) { this.p.set(e.x, e.y, e.z).applyMatrix4(g.matrixWorld); v.x = this.p.x; v.y = this.p.y; v.z = this.p.z; } else { v.x = e.x; v.z = e.z; v.y = world.height(e.x, e.z) + e.y; }
+      if (g) { this.p.set(e.x, e.y, e.z).applyMatrix4(g.matrix); v.x = this.p.x; v.y = this.p.y; v.z = this.p.z; } else { v.x = e.x; v.z = e.z; v.y = world.height(e.x, e.z) + e.y; }
       const dx = v.x - cam.x, dz = v.z - cam.z, far = Math.hypot(dx, dz); v.d2 = (v.x - h.at.x) ** 2 + (v.z - h.at.z) ** 2 + (v.y - h.at.y) ** 2;
       const r = v.root;
       if (r) {
-        if (v.frame !== e.frame) { v.frame = e.frame; (g ?? this.engine.scene).add(r); }
+        if (v.frame !== e.frame) { v.frame = e.frame; (g ?? this.engine.world).add(r); }
         if (g) r.position.set(e.x, e.y, e.z); else r.position.set(v.x, v.y, v.z);
         r.rotation.y = e.yaw;
       }
@@ -99,15 +100,15 @@ export class Beings {
     if (item !== v.held) { v.held = item; p.setItem(item > 0 ? this.net.state.items[item] ?? null : null); }
     if (light !== v.light) { v.light = light; p.setLight?.(light); }
     p.look?.(e.pitch);
-    const l = v.lamp!, yaw = e.frame ? e.yaw + (this.net.state.frames[e.frame]?.yaw ?? 0) : e.yaw;
-    // Настоящий луч у второго — только картинка; светит он пятном перед собой.
-    l.pos.set(v.x + Math.sin(yaw) * 1.5, v.y + 1.2 + Math.sin(e.pitch) * 1.2, v.z + Math.cos(yaw) * 1.5); l.goal = light ? 5 : 0; l.range = 7; l.update(dt);
+    const l = v.lamp!, yaw = e.frame ? e.yaw + (this.net.state.frames[e.frame]?.yaw ?? 0) : e.yaw, c = Math.cos(e.pitch);
+    l.pos.set(v.x + Math.sin(yaw) * 0.4 - Math.cos(yaw) * 0.2, v.y + 1.25, v.z + Math.cos(yaw) * 0.4 + Math.sin(yaw) * 0.2); l.dir.set(Math.sin(yaw) * c, Math.sin(e.pitch), Math.cos(yaw) * c); l.goal = light ? 26 : 0; l.update(dt);
   }
   private fixture(v: Seen, dt: number): void {
-    const l = v.lamp!, e = v.e; l.pos.set(v.x, v.y, v.z);
-    if (v.name === 'firebox') { const g = this.roll.groups[e.frame]; if (g) l.pos.set(0, -0.15, -0.55).add(this.p.set(e.x, e.y, e.z)).applyMatrix4(g.matrixWorld); l.goal = e.value > 0 ? 1.5 + e.value * 0.07 : 0; l.update(dt, 4); return; }
+    const l = v.lamp!, e = v.e; if (!l.parent && e.frame) { l.parent = this.roll.groups[e.frame]; l.glow = this.engine.glow(v.name === 'firebox' ? 'fire' : TRAIN.frames[e.frame - 1]!.id); l.baked = true; }
+    if (v.name === 'firebox') { l.pos.set(e.x, e.y - 0.1, e.z - 0.45); l.goal = e.value > 0 ? 1 + e.value * 0.05 : 0; l.update(dt, 4); return; }
+    l.pos.set(e.x, e.y - 0.18, e.z);
     let k = (e.state & 1) !== 0 && (e.state & 4) === 0 ? 1 : 0;
     if (k && (e.state & 32) !== 0) { const t = v.age * 13 + v.id; k = Math.sin(t) + Math.sin(t * 2.7) > 0.4 ? 0.15 : 0.9; }
-    l.goal = k * 5.5; l.update(dt, 22); this.roll.view.setLamp(e.frame - 1, v.lampNo, l.intensity / 5.5);
+    l.goal = k * 4; l.update(dt, 22); this.roll.view.setLamp(e.frame - 1, v.lampNo, l.intensity / 4);
   }
 }

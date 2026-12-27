@@ -1,7 +1,6 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
 import { Vector3 } from 'three';
 import type { Engine, System } from '../engine/types.ts';
-import { shared } from '../engine/shared.ts';
 import type { Input } from '../input/types.ts';
 import type { Event } from '../net/proto.gen.ts';
 import type { Settings, Ui } from '../ui/types.ts';
@@ -15,24 +14,26 @@ import { ITEMS } from './data.ts';
 import { Feedback } from './feedback.ts';
 import { Hands } from './hands.ts';
 import { Hero } from './hero.ts';
+import { Lamp } from './lamps.ts';
 import { clamp } from './math.ts';
-import type { Net2 } from './net.ts';
+import { doing, type Net2 } from './net.ts';
+import { car } from './train.ts';
 import { Rolling } from './trainview.ts';
 
 export interface Parts { engine: Engine; net: Net2; ui: Ui; input: Input; art: Art; audio: Audio; bot?: boolean }
-/** Фонарь в руке: место, направление и сила. Настоящим лучом с тенью его делает движок. */
-export interface Torch { readonly pos: Vector3; readonly dir: Vector3; power: number; range: number; cone: number }
 
 export class Game implements System {
   readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; readonly feedback: Feedback;
-  readonly torch: Torch = { pos: new Vector3(), dir: new Vector3(0, 0, 1), power: 0, range: 18, cone: 0.32 };
+  /** Фонарь в руке: луч с тенью. */
+  readonly torch: Lamp; readonly headlight: Lamp;
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
-  onTorch: ((t: Torch) => void) | null = null;
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
     this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.beings = new Beings(engine, net, art, this.roll); this.reach = new Reach(net, ui, this.beings); this.hands = new Hands(engine, art);
+    this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.soft = 0.7;
+    const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffdca6, angle: 0.24, soft: 0.6, range: 70, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
     this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll); this.bot = q.bot ? new Bot(net, this.beings) : null;
     this.reach.onTouch = (t) => this.feedback.touch(t); this.reach.onSwing = () => audio.play('swing');
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
@@ -46,7 +47,7 @@ export class Game implements System {
   }
   /** Новый мир уже в сцене; состояния предметов накладываем заново. */
   setWorld(w: World | null): void { this.world = w; this.feedback.world = w; if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
-  settings(s: Settings): void { this.eyes.shakes = s.shake; const x = s as Settings & { fov?: number; bob?: boolean }; if (x.fov) this.eyes.fov = x.fov; if (x.bob !== undefined) this.eyes.bob = x.bob; this.q.input.look = s.look; }
+  settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; }
 
   update(dt: number, e: Engine): void {
     const { net, ui, input, audio } = this.q, w = this.world, s = net.state, h = this.hero;
@@ -59,10 +60,11 @@ export class Game implements System {
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
     h.update(dt, input.intents, w, s.frames, s.train.v, net);
     this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null);
+    if (input.intents.light) { net.act({ do: doing('light') }); audio.play('click'); }
     this.beings.update(dt, h, w); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames);
-    const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; this.hands.set(item); this.hands.update(dt, h, this.eyes, e.camera);
+    const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; this.hands.set(item); this.hands.update(dt, h, this.eyes);
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
-    e.focus.copy(this.v.set(h.at.x, h.at.y, h.at.z)); shared.uWalkers.value[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) shared.uWalkers.value[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
+    e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way / (h.speed > 4.2 ? 1.6 : 1.25)); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
     audio.listener(this.eyes.pos.x, this.eyes.pos.y, this.eyes.pos.z, h.wyaw); audio.scene('ride', clamp(Math.abs(s.train.v) / 14, 0, 1)); audio.scene('inside', h.frame > 1 && !h.roof ? 1 : 0); audio.scene('danger', clamp(1 - this.beings.threat / 16, 0, 1));
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
@@ -71,16 +73,18 @@ export class Game implements System {
 
   /** Луч выходит из руки, чуть отстаёт от взгляда и дрожит вместе с шагом. */
   private light(dt: number, on: boolean, item: string | null): void {
-    const t = this.torch, q = ITEMS[item === 'flashlight' ? item : 'flashlight'], e = this.eyes, k = 1 - Math.exp(-dt * 14);
+    const t = this.torch, q = ITEMS.flashlight, e = this.eyes, l = this.headlight, k = 1 - Math.exp(-dt * 14);
     this.beam.lerp(e.dir, k).normalize(); this.v.set(-Math.cos(this.hero.wyaw), 0, Math.sin(this.hero.wyaw)); t.pos.copy(e.pos).addScaledVector(this.v, 0.2); t.pos.y -= 0.16;
-    t.dir.copy(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.range = q?.light ?? 18; t.cone = q?.cone ?? 0.32; t.power += ((on ? 1 : 0) - t.power) * (1 - Math.exp(-dt * 25)); this.onTorch?.(t);
+    t.dir.copy(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? 60 : 0; t.update(dt, 25); void item;
+    // В кабине тень важнее от прожектора: он держит весь кадр.
+    l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.lamp ? 420 : 0; l.update(dt, 8);
   }
   /** Метка напарника в точках экрана; за краем прижата к рамке. z > 0 — показывать. */
   private placeMate(e: Engine): Vector3 {
-    const m = this.beings.mate, v = this.v; if (!m) return v.set(0, 0, 0); v.set(m.x, m.y + 2.05, m.z); const far = v.distanceTo(this.eyes.pos); v.project(e.camera); let { x, y } = v; const back = v.z > 1; if (back) { x = -x; y = -1; }
+    const m = this.beings.mate, v = this.v; if (!m) return v.set(0, 0, 0); v.set(m.x, m.y + 2.05, m.z); const far = v.distanceTo(this.eyes.pos); v.sub(e.origin).project(e.camera); let { x, y } = v; const back = v.z > 1; if (back) { x = -x; y = -1; }
     const over = Math.max(Math.abs(x) / 0.94, Math.abs(y) / 0.86), edge = back || over > 1; if (edge) { x /= over; y /= over; }
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
     const show = edge ? far > 4 : far > 9 || (m.e.state & 2) !== 0; return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
   }
-  dispose(): void { for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); }
+  dispose(): void { for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.torch.dispose(); this.headlight.dispose(); }
 }

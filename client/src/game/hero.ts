@@ -138,9 +138,9 @@ export class Hero {
   private across(f: number, poses: readonly Pose[], wz: number, push: number, roof: boolean): void {
     const d = car(f)!, rooms = d.rooms, dir = Math.sign(wz), n = f - dir, o = car(n); if (!o || !poses[n] || push < 0.3 || Math.abs(wz) < 0.6) return;
     const end = roof ? d.len / 2 - 0.35 : dir > 0 ? rooms[0]!.z[1] - 0.2 : -rooms[rooms.length - 1]!.z[0] - 0.2;
-    if (dir * this.z < end || (!roof && Math.abs(this.x - (f === 1 ? 0.55 : 0)) > 0.6)) return;
+    if (dir * this.z < end || (!roof && Math.abs(this.x) > 0.6)) return;
     const far = dir > 0 ? o.rooms[o.rooms.length - 1]!.z[0] + 0.45 : o.rooms[0]!.z[1] - 0.45, z = roof ? -dir * (o.len / 2 - 0.6) : far;
-    this.set('cross', n, roof ? clamp(this.x, -0.6, 0.6) : n === 1 ? 0.55 : clamp(this.x, -0.15, 0.15), roof ? o.roof : o.floor, z, roof); this.go(this.leap, poses);
+    this.set('cross', n, roof ? clamp(this.x, -0.6, 0.6) : clamp(this.x, -0.12, 0.12), roof ? o.roof : o.floor, z, roof); this.go(this.leap, poses);
   }
 
   private fly(dt: number): void {
