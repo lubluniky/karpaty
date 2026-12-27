@@ -7,7 +7,7 @@ import { HERO } from './data.ts';
 import { clamp, ease, lerp, smooth, turn } from './math.ts';
 import { CARS, TRAIN, car, pushOutside, slideInside, toLocal, toWorld, type Ladder, type Pose, type Step, type V3 } from './train.ts';
 
-export const WALK = 3.2, RUN = 5.4, EYE = 1.62, LOW = 1.0;
+export const WALK = 3.2, RUN = 5.4, EYE = 1.62, LOW = 1.0, SAT = 1.15; // SAT — глаза сидящего, то же число у сервера: data/chapters/ch3.json, inspector.eye
 const R = 0.32, NEAR = 0.7, /** Поезд стоит, м/с. */ STAND = 0.3;
 /** Полы построек: пока мир без них, стоим на земле. */
 type Floors = Omit<World, 'slide' | 'floor'> & { slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }, y?: number): void; floor?(x: number, z: number, y: number): number };
