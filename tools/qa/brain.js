@@ -9,7 +9,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
   let next = 0, now = 0, tree = -1, barred = new Map(), key = false, lastX = 0, lastZ = 0, stuckAt = 0, dodge = 0, wasDown = false;
   // ——— Руки: hands='keys' или 'touch' — действует только видимой кнопкой, как человек. Без них просьба уходит серверу напрямую. ———
   const finger = (type, id, x, y, to) => to.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 })), pad = (a) => { const el = document.querySelector(`[data-act=${a}]`), r = el?.getBoundingClientRect(); return el && r.width && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? [el, r.x + r.width / 2, r.y + r.height / 2] : null; };
-  const SEE = { throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', workbench: 'plank', window: 'build' };
+  const SEE = { throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', workbench: 'plank', window: 'build', bench: 'sit', lamp: 'use' };
   let want = null, holding = null; const peeked = new Set(); bot.peek = ''; bot.pressed = {}; bot.missed = []; bot.cheats = {};
   /** Что человек увидел бы под прицелом для этой просьбы: точка и ожидаемая кнопка. */
   const target = (a) => {
@@ -72,7 +72,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     z.world.objectPos(tree, q); if (step(0, q.x, q.z, 1.55)) { look({ wx: q.x, wz: q.z }); act({ do: Do.work, obj: tree }, 0.75); }
   };
   const fight = () => {
-    let foe = null, d = 6; for (const e of all()) { if (e.kind !== 2 || (e.anim & 127) === 11 || (e.anim & 127) === 20) continue; const l = Math.hypot(e.wx - h.at.x, e.wz - h.at.z) * (e.frame === h.frame ? 1 : 1.8); if (l < d) { d = l; foe = e; } }
+    let foe = null, d = 6; for (const e of all()) { if (e.kind !== 2 || e.typeName === 'controller' || (e.anim & 127) === 11 || (e.anim & 127) === 20) continue; const l = Math.hypot(e.wx - h.at.x, e.wz - h.at.z) * (e.frame === h.frame ? 1 : 1.8); if (l < d) { d = l; foe = e; } }
     if (!foe || (foe.frame !== h.frame && d > 3.2) || (!h.frame && d > 4)) return false;
     if (count('axe')) hold('axe'); else hold('flashlight'); look(foe);
     if (d < 2.1) { press(false); if (act({ do: Do.attack, id: foe.id, yaw: h.yaw }, 0.75)) bot.hits++; } else if (foe.frame === h.frame) go(foe.x, foe.z); else press(false);
@@ -85,6 +85,8 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
   };
   const fill = () => { const b = find('woodbox'); if (b && step(1, 0, -2.4, 0.5)) act({ do: Do.use, id: b.id }, 1.2); };
   const bare = (id) => id.replace(/^ch\d+\./, ''), q = (id) => s.quests.find((x) => bare(x.id) === id && !x.done);
+  const showTicket = (mine) => { if (mine && held() !== mine && now > next) { next = now + 2; if (hands === 'touch') { const b = pad('ticket'); if (b) { b[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else bot.missed.push('кнопки билета нет на экране'); } else if (hands) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else hold(mine); } };
+  let own = null; const kit = { z, s, h, first, bot, Do, act, use, hold, find, all, count, held, step, look, press, showTicket, me, mate, world, aim };
   const plan = () => {
     const m = mate(), list = s.quests.filter((x) => !x.done), at = list[0]; if (!m) { press(false); bot.job = 'жду напарника'; return; }
     if (m.state & 2) { bot.job = 'поднимаю'; if (step(m.frame, m.x, m.z, 1.1)) { look(m); act({ do: Do.revive, id: m.id }, 6); } return; }
@@ -92,7 +94,9 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     if (s.self.hp < 55 && count('bandage')) act({ do: Do.eat, item: s.items.indexOf('bandage') }, 1);
     // Сервер не начнёт главу, пока оба не скажут «вижу игру». Если клиент промолчал три секунды, говорим за него и записываем это как беду.
     if (!at) { bot.job = 'заданий нет'; press(false); if (!bot.seen && !bot.nudged && now - born > 3) { bot.nudged = true; z.net.act({ do: 19 }); } return; } bot.seen = true; bot.job = `${bare(at.id)}.${at.step}`; let w;
-    if ((w = q('wake'))) { const t = first ? 'ticket_left' : 'ticket_right'; if (w.step === 0) { const e = find(t) ?? all().find((x) => x.typeName.startsWith('ticket') && x.kind === 3); if (e && !s.self.slots.some((x) => x.n && s.items[x.item].startsWith('ticket'))) use(e, 0.45); else press(false); } else { const mine = s.items.find((n, i) => n.startsWith('ticket') && s.self.slots.some((x) => x.n && x.item === i)); if (mine && held() !== mine && now > next) { next = now + 2; if (hands === 'touch') { const b = pad('ticket'); if (b) { b[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else bot.missed.push('кнопки билета нет на экране'); } else if (hands) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else hold(mine); } if (step(m.frame, m.x, m.z, 1.3)) look(m); } return; }
+    // Другие главы играет их файл: brainN.js кладёт план в globalThis.chapters[N].
+    if (globalThis.chapters?.[s.chapter]) { if (own?.n !== s.chapter) own = { n: s.chapter, go: globalThis.chapters[s.chapter](kit) }; own.go(q); return; }
+    if ((w = q('wake'))) { const t = first ? 'ticket_left' : 'ticket_right'; if (w.step === 0) { const e = find(t) ?? all().find((x) => x.typeName.startsWith('ticket') && x.kind === 3); if (e && !s.self.slots.some((x) => x.n && s.items[x.item].startsWith('ticket'))) use(e, 0.45); else press(false); } else { const mine = s.items.find((n, i) => n.startsWith('ticket') && s.self.slots.some((x) => x.n && x.item === i)); showTicket(mine); if (step(m.frame, m.x, m.z, 1.3)) look(m); } return; }
     if (q('radio')) { const r = find('radio'); if (r && step(1, first ? -0.3 : 0.3, -1.7, 0.45) ) { look(r); act({ do: Do.talk, id: r.id }, 3); } return; }
     if (q('axe')) { const e = find('axe'); if (e && first) use(e, 0.5); else press(false); return; }
     if (q('wood')) return cut();
