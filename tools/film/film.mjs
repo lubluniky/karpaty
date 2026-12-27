@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, resolve } from 'node:path';
 import { openFrozen, serve } from '../qa/page.mjs';
 
-// FILM_SOFT=1: проверить пилота без видеокарты (Builder). Только запись ленты, снимать так нельзя.
+// FILM_SOFT=1: проверить пилота без видеокарты. Только запись ленты, снимать так нельзя.
 const SOFT = process.env.FILM_SOFT === '1', GL = ['--no-sandbox', '--use-gl=angle', '--ignore-gpu-blocklist', ...(SOFT ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl-egl', '--js-flags=--expose-gc'])], KEY = '--disable-features=';
 /** Через 120 с после запуска Chromium опрашивает видеокарту, и её процесс порой падает: кадры пропадают. Второй ключ --disable-features перебил бы список Playwright, поэтому берём его из живого браузера и дополняем. */
 let calm = null; const flags = () => { for (const d of readdirSync('/proc')) { if (!/^\d+$/.test(d)) continue; try { const stat = readFileSync(`/proc/${d}/stat`, 'utf8'); if (Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]) === process.pid) { const a = readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0').filter((x) => x.startsWith(KEY)); if (a.length) return a; } } catch { /* уже ушёл */ } } throw new Error('не нашёл ключей браузера'); };
@@ -73,7 +73,7 @@ const free = () => new Promise((r) => { const q = createServer().listen(0, '127.
 /** Запись: оба героя играют на настоящем сервере, такт сервера — каждый третий кадр. Рисовать не нужно, поэтому быстрее жизни. */
 if (cmd === 'record') {
   const out = flag('out', 'out/film/tape'), [port, beat] = await Promise.all([free(), free()]), seed = flag('seed', '333'), max = Number(flag('sec', '240')) * FPS, t0 = Date.now(); mkdirSync(out, { recursive: true });
-  const srv = spawn(flag('server', '../../film-bin/karpaty-film'), ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', `${out}/save-${process.pid}.json`, '-new', '-quiet', '-seed', seed, ...(flag('story') ? ['-mate'] : [])], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, FILM_TICK: String(beat) } }), base = `http://127.0.0.1:${port}/`;
+  const srv = spawn(flag('server', 'tools/film/host/karpaty-film'), ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', `${out}/save-${process.pid}.json`, '-new', '-quiet', '-seed', seed, ...(flag('story') ? ['-mate'] : [])], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, FILM_TICK: String(beat) } }), base = `http://127.0.0.1:${port}/`;
   for (let i = 0; i < 100; i++) { if (await fetch(base).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 100)); }
   const solo = flag('story'), bs = await Promise.all(solo ? [launch()] : [launch(), launch()]);
   try {
