@@ -16,8 +16,12 @@ import type { Want } from './want.ts';
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank';
 const REACH = 2.5, IMPACT = 0.42;
 /** Насколько крупно вещь ловится лучом, метры. */
-const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9 };
-const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use' };
+const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, lever: 0.55, watertower: 0.6 };
+/** Насколько выше корня вещи то, за что берутся, м. */
+const UP: Record<string, number> = { door: 1, lever: 0.8, watertower: 1.2 };
+const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', lever: 'use', watertower: 'use' };
+/** Рычаг стрелки: берутся один раз и тянут, пока не отойдут. Младший байт State 1 — ещё тянется, старший — ход в процентах. */
+const pulls = (v: Seen | null): boolean => v !== null && v.name === 'lever' && (v.e.state & 255) === 1;
 const BARE = new Set(['firebox', 'throttle', 'brake', 'whistle']);
 /** Пока ждут ответа по рации, эти рычаги молчат: второй стоит рядом и видит не то. */
 const LEVERS: ReadonlySet<string> = new Set(['stoke', 'throttle', 'brake', 'whistle', 'fill', 'door']);
@@ -43,8 +47,8 @@ export class Reach {
     if (this.hitIn >= 0 && (this.hitIn -= dt) < 0) { this.hitIn = -1; this.land(eyes); }
     this.hint.progress = 0; if (!this.felled && this.touch.obj >= 0 && (s.objects.get(this.touch.obj)?.state ?? 0) !== 0) this.felled = true; if (this.talked && !this.want.has('radio')) this.talked = false;
     if (this.hold > 0) {
-      this.hold -= dt; const t = this.touch.seen, saw = this.touch.deed === 'saw'; this.hint.progress = t && saw ? t.e.value / 100 : clamp(1 - this.hold / DOWN.revive, 0, 1);
-      if (this.hold <= 0 || !t || !this.beings.map.has(t.id) || (saw ? t.e.hp <= 0 : (t.e.state & 2) === 0) || Math.hypot(h.x - this.holdX, h.z - this.holdZ) > 0.45) { this.hold = 0; h.play(Anim.idle, 0); } else h.keep(saw ? Anim.pull : Anim.revive, 0.2);
+      this.hold -= dt; const t = this.touch.seen, rod = t?.name === 'lever', saw = this.touch.deed === 'saw'; this.hint.progress = t && rod ? (t.e.state >> 8) / 100 : t && saw ? t.e.value / 100 : clamp(1 - this.hold / DOWN.revive, 0, 1);
+      if (this.hold <= 0 || !t || !this.beings.map.has(t.id) || (rod ? !pulls(t) : saw ? t.e.hp <= 0 : (t.e.state & 2) === 0) || Math.hypot(h.x - this.holdX, h.z - this.holdZ) > 0.45) { this.hold = 0; h.play(Anim.idle, 0); } else h.keep(saw || rod ? Anim.pull : Anim.revive, 0.2);
     }
     if (this.touchy && !down && it.attack) this.pull(dt, h, eyes);
     if (!down && this.rest <= 0 && this.hold <= 0 && h.hop < 0) {
@@ -61,6 +65,7 @@ export class Reach {
       case 'brake': if (s?.name === 'handbrake') return s.e.state & 1 ? 'act.handbrake.off' : 'act.handbrake'; return t.brake < 50 ? 'act.brake' : 'act.brake.off';
       case 'chop': return this.felled ? 'act.chop' : 'act.chop.hold';
       case 'door': return s && s.e.state & 2 ? 'act.door.close' : 'act.door.open';
+      case 'use': return s?.name === 'lever' || s?.name === 'watertower' ? `act.use.${s.name}` : 'act.use';
       default: return `act.${this.deed}`;
     }
   }
@@ -77,7 +82,7 @@ export class Reach {
       let deed: Deed = 'none', size = 0.3, up = 0;
       if (v.kind === Kind.player) { if ((v.e.state & 2) === 0) continue; deed = 'revive'; size = 0.6; up = 0.3; }
       else if (v.kind === Kind.item) { if (v.e.frame !== h.frame) continue; deed = 'pick'; size = 0.28; up = 0.12; }
-      else if (v.kind === Kind.build || v.kind === Kind.prop) { if (v.e.frame !== h.frame) continue; deed = v.name === 'window' ? ((v.e.state & 8) === 0 && this.boards() ? 'build' : 'none') : DEED[v.name] ?? 'none'; size = SIZE[v.name] ?? 0.3; up = v.name === 'door' ? 1 : 0; }
+      else if (v.kind === Kind.build || v.kind === Kind.prop) { if (v.e.frame !== h.frame) continue; deed = v.name === 'window' ? ((v.e.state & 8) === 0 && this.boards() ? 'build' : 'none') : DEED[v.name] ?? 'none'; size = SIZE[v.name] ?? 0.3; up = UP[v.name] ?? 0; if (v.name === 'lever' && !pulls(v)) deed = 'none'; /* защёлка упала, держать больше не нужно */ }
       if (deed === 'fill' && !this.fuel()) deed = 'none'; // пустыми руками ящик не трогаем
       if (deed === 'plank' && this.count('wood') < 1) deed = 'none';
       if (deed === 'sit' && this.held().startsWith('ticket')) deed = 'none'; // читают билет: лавка не перебивает
@@ -175,6 +180,7 @@ export class Reach {
 
   private go(h: Hero, poses: readonly Pose[]): void {
     const d = this.deed, v = this.seen, t = this.touch, s = this.net.state;
+    if (pulls(v)) { const a = this.clean(Do.use); a.id = v!.id; this.net.act(a); t.deed = d; t.seen = v; this.hold = 90; this.holdX = h.x; this.holdZ = h.z; return; }
     switch (d) {
       case 'none': return;
       case 'board': case 'alight': case 'climb': case 'descend': h.jump(poses); this.rest = 0.4; return;

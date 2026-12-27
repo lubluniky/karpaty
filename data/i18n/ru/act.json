@@ -19,6 +19,8 @@
  "act.open": "Открыть",
  "act.sit": "Сесть",
  "act.use": "Осмотреть",
+ "act.use.lever": "Перевести стрелку",
+ "act.use.watertower": "Набрать воды",
  "act.revive": "Держи, чтобы поднять",
  "act.attack": "Удар",
  "act.board": "Сесть в поезд",
