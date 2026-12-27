@@ -15,17 +15,20 @@ const j = JSON.parse(readFileSync(arg('from'), 'utf8')), [a, b] = j.players, ins
 if (inside) { Object.assign(a, { Frame: 2, X: 0, Y: 1.05, Z: -1.4, Yaw: 0 }); Object.assign(b, { Frame: 2, X: 0, Y: 1.05, Z: 1, Yaw: 0 }); } // проход второго вагона, лежит в 2,4 м
 else if (cab) { Object.assign(a, { Frame: 1, X: 0, Y: 1.05, Z: -2.7, Yaw: 0 }); Object.assign(b, { Frame: 1, X: 0, Y: 1.05, Z: -1.6, Yaw: 0 }); }
 else { Object.assign(b, { Frame: 0, X: a.X, Y: a.Y, Z: a.Z + 2.4, Yaw: 0 }); Object.assign(a, { Frame: 0, Yaw: 0 }); }
-for (const p of [a, b]) { p.HP = 100; p.Self.Hp = 100; p.PData.HP = 100; p.PData.Down = 0; }
-b.HP = 0; b.State |= 2; b.Self.Hp = 0; Object.assign(b.PData, { HP: 0, Down: 0.01, Wind: 0 }); // второе дыхание потрачено: сам не встанет
+const stands = [a, b].map((p) => [p.Frame, p.X, p.Z]); for (const p of [a, b]) { p.HP = 100; p.State &= ~2; p.Self.Hp = 100; p.PData.HP = 100; p.PData.Down = 0; }
 const save = join(mkdtempSync(join(tmpdir(), 'lift-')), 'save.json'); writeFileSync(save, JSON.stringify(j));
 const port = await new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); });
-const srv = spawn(arg('server', './karpaty'), ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet'], { stdio: ['ignore', 'inherit', 'inherit'] }), bad = [], w = await launch(), say = (t) => console.log(`[${where}] ${t}`);
+const host = () => spawn(arg('server', './karpaty'), ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet'], { stdio: ['ignore', 'inherit', 'inherit'] }); let srv = host(); const bad = [], w = await launch(), say = (t) => console.log(`[${where}] ${t}`);
 try {
   await ours(srv, port, { quiet: true }); const eye = watcher(out, bad, say);
   const [p, q] = await Promise.all([[912, 420, 3], [1194, 834, 2]].map(async ([width, height, deviceScaleFactor], i) => {
     const p = await (await w.newContext({ viewport: { width, height }, deviceScaleFactor, hasTouch: true, isMobile: true })).newPage(); p.on('pageerror', (e) => bad.push(e.message)); await p.addInitScript(() => { try { localStorage.setItem('kin.lit', '1'); } catch { /* нет хранилища */ } });
     await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=mid`, { timeout: 120000 }); await p.waitForFunction(() => globalThis.karpaty?.game?.placed, null, { timeout: 120000 }); return p;
   }));
+  // Лежащий через минуту встаёт сам, а грузиться страницы могут дольше. Поэтому сначала оба входят, потом сервер перезапускаем с тем же портом, и в сохранении второй уже лежит.
+  for (const [i, u] of [p, q].entries()) await u.evaluate(([f, x, z]) => { const g = globalThis.karpaty; g.game.hero.place(f, x, 1.05, z, 0, g.net.state.frames, g.world); }, stands[i]); await sleep(1200);
+  srv.kill('SIGTERM'); await new Promise((r) => (srv.exitCode === null ? srv.once('exit', r) : r())); const k = JSON.parse(readFileSync(save, 'utf8')), m = k.players.find((x) => x.Hero === 1) ?? k.players[1]; m.HP = 0; m.State |= 2; m.Self.Hp = 0; Object.assign(m.PData, { HP: 0, Down: 0.01, Wind: 0 }); writeFileSync(save, JSON.stringify(k));
+  srv = host(); await ours(srv, port, { quiet: true }); await Promise.all([p, q].map((u) => u.waitForFunction(() => { const s = globalThis.karpaty.net.state, l = [...s.entities.values()].filter((e) => e.kind === 1); return s.link === 'open' && l.length === 2 && l.some((e) => e.state & 2); }, null, { timeout: 40000, polling: 100 }).catch(() => bad.push('после перезапуска сервера напарник не лежит или связь не вернулась'))));
   /** Встать в d метрах от лежащего и смотреть на него (или прямо, поверх него). */
   const stand = (d, over) => p.evaluate(([d, over]) => { const z = globalThis.karpaty, s = z.net.state, h = z.game.hero, m = [...s.entities.values()].find((e) => e.kind === 1 && e.id !== s.me); if (d) h.place(h.frame, m.x, m.y, m.z - d, 0, s.frames, z.world); h.yaw = 0; h.pitch = over ? -0.15 : -Math.atan2(1.4, Math.max(0.5, d || Math.hypot(h.x - m.x, h.z - m.z))); }, [d, over]);
   const look = () => p.evaluate(() => { const z = globalThis.karpaty, s = z.net.state, me = s.entities.get(s.me), m = [...s.entities.values()].find((e) => e.kind === 1 && e.id !== s.me), r = z.game.reach, words = [...document.querySelectorAll('#ui *')].filter((e) => !e.childElementCount && e.textContent.trim() && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => e.textContent.trim()); return { far: +Math.hypot(me.wx - m.wx, me.wz - m.wz).toFixed(2), deed: r.deed, down: !!(m.state & 2), my: !!(me.state & 2), text: words.find((t) => /підняти/i.test(t)) ?? '', words: words.join(' | ') }; });
