@@ -115,10 +115,13 @@ float kRough = 1., kMetal = 0., kShine = 0., kGloss = .3, kFlat = 0., kScratch =
     float moss = smoothstep(.5, .7, smoothstep(.8, 1.7, ax) * .55 + wide * .5 + (m.a - .5) * .4 - .12); c.rgb = mix(c.rgb, m.rgb, moss);
     c.rgb *= mix(.45, 1., min(1., by));                             // темно под боком у шпал
     // Лужи между шпалами: вода стоит ниже камней.
-    float level = smoothstep(.5, .72, wide * .62 + kH(floor(l * 1.75 + .5)) * .42) * smoothstep(.72, .5, ax) * .62, pool = smoothstep(.0, .1, level - c.a * .8 - .06);
-    kTilt = vec3(t.x, 0., t.y) * fade * 1.15 * (1. - pool); kRough = mix(mix(.5, .85, max(dirt, moss)) + (c.a - .5) * .25, .07, pool);
+    // Берег считаем по размытой высоте щебня, поэтому он плавный: торчат только самые высокие камни, а вокруг мокрая кайма.
+    float soft = textureLod(tGround, vec3(q, 3.), 5.5).a, level = smoothstep(.5, .72, wide * .62 + kH(floor(l * 1.75 + .5)) * .42) * smoothstep(.72, .4, ax) * .62;
+    float deep = level - mix(soft, c.a, .3) * .7 - .06, pool = smoothstep(.0, .26, deep), damp = smoothstep(-.22, .06, deep);
+    kTilt = vec3(t.x, 0., t.y) * fade * 1.15 * (1. - pool); kRough = mix(mix(.5, .85, max(dirt, moss)) + (c.a - .5) * .25, .34, damp); kRough = mix(kRough, .07, pool);
+    c.rgb *= mix(1., .55, damp);
     c.rgb = mix(c.rgb, c.rgb * vec3(.32, .3, .27), pool); diffuseColor.rgb *= c.rgb;
-    kShine = mix(.05 * (1. - moss) * (1. - dirt), 1., pool); kGloss = mix(.1, .95, pool); kFlat = pool;
+    kShine = mix(.05 * (1. - moss) * (1. - dirt) + .05 * damp, .34, pool * pool); kGloss = mix(.1 + .2 * damp, .95, pool); kFlat = pool;
   } else if (vKi.x < 1.5) {
     float end = step(.25, fract(vKi.w)); vec2 q = vKuv * vec2(1., .55) + vec2(kH(vKi.y + 3.), kH(vKi.y + 7.)); vec4 c = kTex(q, 4.); vec2 t = kNor(q, 4.);
     float old = kH(vKi.y + 11.), low = smoothstep(-.115, -.19, vK.y); c.rgb *= 1.55 * (.6 + .6 * old) * mix(vec3(1.), vec3(1.1, .9, .7), kH(vKi.y));

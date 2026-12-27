@@ -77,11 +77,12 @@ function semaphore(): BufferGeometry {
 }
 /** Станок стрелки сбоку от шпал: рычаг с противовесом и флюгарка-фонарь. */
 export const STAND = { x: 1.28, lamp: 1.12 };
-function stand(): BufferGeometry {
+function stand(lever = true): BufferGeometry {
   const k = new Kit(), X = STAND.x;
   for (const z of [-0.2, 0.2]) k.box([X - 0.25, -0.15, z], [1.5, 0.12, 0.17], S.wood);
   k.box([X, 0.02, 0], [0.4, 0.2, 0.32], S.iron); k.box([X - 0.62, -0.115, 0], [1.3, 0.025, 0.05], S.iron); k.lathe([X, 0.1, -0.3], 2, [[0, 0.026], [0.6, 0.026]], 7, S.iron);
   k.lathe([X, 0.1, 0.02], 1, [[0, 0.028], [0.86, 0.022]], 7, S.iron); k.box([X, STAND.lamp, 0.02], [0.17, 0.22, 0.17], S.black); k.lathe([X, STAND.lamp + 0.11, 0.02], 1, [[0, 0.1], [0.05, 0.04], [0.09, 0.03], [0.1, 0.001]], 8, S.black); for (const f of [-1, 1]) k.disc([X, STAND.lamp, 0.02 + f * 0.09], 0.055, f, S.lens, 12);
+  if (!lever) return k.build();
   k.part = [3, X, 0.1, 1.9]; const a = -0.95, L = (d: number): V3 => [X + Math.sin(-a) * d, 0.1 + Math.cos(a) * d, -0.24]; k.box(L(0.48), [0.036, 0.96, 0.024], S.iron, a); k.lathe([L(0.62)[0], L(0.62)[1], -0.3], 2, [[0, 0.01], [0, 0.13], [0.06, 0.13], [0.06, 0.01]], 14, S.white); k.lathe([L(0.93)[0], L(0.93)[1], -0.265], 2, [[0, 0.004], [0, 0.028], [0.05, 0.028], [0.05, 0.004]], 7, S.iron); k.part = STILL;
   return k.build();
 }
@@ -101,7 +102,8 @@ function buffer(): BufferGeometry {
   k.lathe([0, 0.9, -0.16], 1, [[0, 0.07], [0.16, 0.07], [0.2, 0.03]], 8, S.black); k.disc([0, 0.98, -0.235], 0.05, -1, S.lens, 12); return k.build();
 }
 
-const MAKE = { pole, semaphore, stand, picket, crossing, buffer };
+const dwarf = () => stand(false);
+const MAKE = { pole, semaphore, stand, dwarf, picket, crossing, buffer };
 export type Kind = keyof typeof MAKE;
 export interface Thing { kind: Kind; name: string; x: number; y: number; z: number; yaw: number; scale: number; state: number; want: number; no: number; r: number }
 /** Огонь в тумане: место, цвет, размер ореола. */
@@ -130,7 +132,7 @@ float kRough = .8, kMetal = 0.; vec3 kGlow = vec3(0.), kTilt = vec3(0.);
     float at = floor(vQ.x), n = vState.y, two = step(10., n), three = step(100., n), digit = -1.; float cell = floor(vQ.x + (2. - two - three) * -.5 + 0.);
     float x = vQ.x - (3. - 1. - two - three) * .5; cell = floor(x); if (x >= 0. && cell <= two + three) digit = mod(floor(n / pow(10., two + three - cell) + .001), 10.);
     float ink = digit < -.5 ? 0. : texture2D(tDigits, vec2((digit + fract(x)) / 10., vQ.y)).r; if (ink * smoothstep(.9, .6, big) < .4) discard; diffuseColor.rgb *= vec3(.012); kRough = .5; }
-  else if (vSkin < 7.5) { float r = dot(vQ, vQ), rib = .75 + .25 * sin(sqrt(r) * 22.); vec3 c = mix(vec3(1., .035, .012), vec3(.03, .85, .32), step(.5, vState.x)); kGlow = c * (exp(-r * 5.) * 16. + 2.6 * rib); diffuseColor.rgb *= .02; kRough = .1; }
+  else if (vSkin < 7.5) { float r = dot(vQ, vQ), rib = .75 + .25 * sin(sqrt(r) * 22.); vec3 c = mix(vec3(1., .035, .012), vec3(.03, .85, .32), vState.y < -.5 ? step(vState.x, .5) : step(.5, vState.x)); kGlow = c * (exp(-r * 5.) * 16. + 2.6 * rib); diffuseColor.rgb *= .02; kRough = .1; }
   else { diffuseColor.rgb *= texture(tGround, vec3(vQ * .9 + vState.y * .3, 3.)).rgb * .4 + vec3(.075, .073, .065) * (.5 + big * .7); kRough = .75; }
 }`;
 

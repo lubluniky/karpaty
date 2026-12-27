@@ -2,7 +2,7 @@
  * Песочница пути. ?view=stand|cab|side|rail|joint|water, ?s= место, ?x= ?up= ?yaw= ?pitch= (градусы) правят взгляд,
  * ?torch= ?head= ?moon= ?red= сила света, ?ride=14 — едем, м/с, ?ch=1 — настоящий мир, иначе заглушка, ?day=1.
  */
-import { BackSide, ConeGeometry, CylinderGeometry, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { BackSide, ConeGeometry, CylinderGeometry, InstancedMesh, type InstancedBufferGeometry, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
 import { createEngine, fogUniforms, type Light } from '../src/engine/index.ts';
 import { fakeWorld, heightAt, parseWorld, railAt, type WorldData } from '../src/world/data.ts';
 import { createTerrain } from '../src/world/terrain.ts';
@@ -47,6 +47,6 @@ engine.add({ update(dt) {
   railAt(d.rail, s + 5.6, lamp); head.pos.set(lamp.x, lamp.y + 2.75, lamp.z); head.dir!.copy(dir.set(Math.sin(at.yaw), -0.055, Math.cos(at.yaw)).normalize());
   railAt(d.rail, S0 + num('redat', 46), lamp); red.pos.set(lamp.x + 0.3, lamp.y + 1.1, lamp.z);
 } });
-Object.assign(globalThis, { karpaty: { engine, d, track, heightAt } });
+Object.assign(globalThis, { karpaty: { engine, d, track, heightAt, get parts() { return `${track.stats.calls}/${track.stats.tris} ` + track.root.children.filter((m) => m.visible).map((m) => { const q = m as InstancedMesh, g = q.geometry as InstancedBufferGeometry, n = q.isInstancedMesh ? q.count : g.instanceCount; return `${m.name.slice(6)} ${n}×${g.index!.count / 3}`; }).join(', '); } } });
 await engine.start();
 setTimeout(() => { document.documentElement.dataset.ready = '1'; }, 400);
