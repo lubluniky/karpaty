@@ -13,6 +13,6 @@ export const NAMES: Record<string, Layer[]> = {
   passenger_die: [['ghost.out', 1], ['cloth.drop', 0.8, 0.12]], whisper: [['ghost.whisper', 1]], scream: [['ghost.out', 1.3]],
   craft: [['wood.pry', 0.5], ['build.hammer', 0.8, 0.25]], build: [['build.hammer', 1]], nail: [['nail.shot', 1]], throw: [['axe.swing', 0.8]],
   window_knock: [['window.knock', 1]], roof_palm: [['roof.palm', 1]], roof_nails: [['roof.nails', 1]], depart: [['steam.burst', 0.7]], arrive: [['steam.burst', 0.6, 0.4]],
-  steam: [['steam.burst', 1]], bang: [['metal.bang', 0.7], ['roof.palm', 1]], flicker: [['lamp.flicker', 1]], trap: [['trap.snap', 1]],
+  steam: [['steam.burst', 1]], bang: [['metal.bang', 0.7], ['roof.palm', 1]], flicker: [['lamp.flicker', 1]], trap: [['trap.snap', 1]], ice_glass: [['ice.glass', 1]],
   eat: [['eat.tin', 1]], quest: [['ui.stamp', 1]], fail: [['ui.no', 1]],
 };

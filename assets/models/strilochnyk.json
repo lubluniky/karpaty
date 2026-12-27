@@ -1,0 +1,50 @@
+{
+ "id": "strilochnyk",
+ "tris": [
+  5058,
+  1988,
+  1087
+ ],
+ "light": {
+  "bone": "lantern",
+  "offset": [
+   -0.001,
+   -0.2183,
+   -0.0
+  ],
+  "color": "#ff2a12"
+ },
+ "height": 1.86,
+ "lever": {
+  "from": [
+   0.2,
+   1.02,
+   0.52
+  ],
+  "to": [
+   0.24,
+   0.9,
+   0.12
+  ]
+ },
+ "dissolve": "color.a: пиксель исчезает, когда a < uDissolve",
+ "clips": {
+  "idle": {
+   "dur": 6.0,
+   "loop": true
+  },
+  "stare": {
+   "dur": 5.0,
+   "loop": false
+  },
+  "pull": {
+   "dur": 3.8,
+   "loop": false,
+   "hit": 1.9
+  },
+  "point": {
+   "dur": 6.0,
+   "loop": false
+  }
+ }
+}

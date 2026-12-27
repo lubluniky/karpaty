@@ -4,6 +4,10 @@ from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter
 from partner.mesh import tris, vnormals
 from partner.cloth import D, noise
+PLACE = {"hair": (0, 0, 512, 416), "lash": (0, 424, 512, 512)}      # x0, y0, x1, y1 на картинке 512
+def place(name, uv, e=1.):
+    """Развёртка 0..1 детали -> 0..1 общей картинки волос, с отступом e пикселей."""
+    a, b, c, d = PLACE[name]; uv = np.clip(uv, 0, 1); return np.stack([a + e + uv[:, 0] * (c - a - 2 * e), b + e + uv[:, 1] * (d - b - 2 * e)], 1) / 512
 def picture(S, col, seed=4, short=False):
     rs = np.random.RandomState(seed); O = 3; H, W = S * O, S * O; a = np.zeros((H, W)); c = np.zeros((H, W, 3)); hgt = np.zeros((H, W)); lane = W / 4; yy = np.arange(H) / H
     for k in range(4):
@@ -23,9 +27,9 @@ def cards(h):
         d, i = T.query(p, k=6); w = 1 / (d + 1e-3); w /= w.sum(); s = ((p - P[i]) * N[i]).sum(1) @ w; nn = (N[i] * w[:, None]).sum(0); nn /= np.linalg.norm(nn); return (p + nn * max(0, off - s) if d.min() < .06 else p), nn
     def strand(a, length, wd, off, seg, lane, fall=1., out=0., side=0.):
         nonlocal o
-        j = np.argmin(np.abs((ph - a + 180) % 360 - 180)); p = rim[j] + [0, .010, 0]; p, nn = push(p, -.001); ds = length / seg; pts, ns = [], []; dr = np.array([side, -1., 0.])
+        j = np.argmin(np.abs((ph - a + 180) % 360 - 180)); p = rim[j] + [0, .016, 0]; rd = (p - ctr) * [1, 0, 1]; p = p - rd / np.linalg.norm(rd) * .0065; p, nn = push(p, -.004); ds = length / seg; pts, ns = [], []; dr = np.array([side, -1., 0.])
         for i in range(seg + 1):
-            p, nn = push(p, off * min(1, i / 2) + .0015); pts.append(p.copy()); ns.append(nn); t = dr - nn * (dr @ nn) * .8 + nn * out * (i == 0); t = t / np.linalg.norm(t); dr = dr * .6 + t * .4 + np.array([rs.normal(0, .05), -.25 * fall, rs.normal(0, .05)]); dr /= np.linalg.norm(dr); p = p + dr * ds
+            p, nn = push(p, (off * min(1, i / 2) + .0015) if i else -.004); pts.append(p.copy()); ns.append(nn); t = dr - nn * (dr @ nn) * .8 + nn * out * (i == 0); t = t / np.linalg.norm(t); dr = dr * .6 + t * .4 + np.array([rs.normal(0, .05), -.25 * fall, rs.normal(0, .05)]); dr /= np.linalg.norm(dr); p = p + dr * ds
         pts, ns = np.array(pts), np.array(ns); pts = np.vstack([pts[:1], (pts[:-2] + 2 * pts[1:-1] + pts[2:]) / 4, pts[-1:]]); tg = np.gradient(pts, axis=0); sd = np.cross(tg, ns); sd /= np.linalg.norm(sd, axis=1)[:, None]; t = np.linspace(0, 1, seg + 1); w = wd * (1 - .35 * t ** 2); lift = np.cross(sd, tg); lift /= np.linalg.norm(lift, axis=1)[:, None]; lift *= np.sign((lift * ns).sum(1))[:, None]; mid = pts + lift * (wd * .12)[None, None] if np.ndim(wd) else pts + lift * wd * .12
         V.append(np.stack([pts - sd * w[:, None] / 2, mid, pts + sd * w[:, None] / 2], 1).reshape(-1, 3)); nb = lift + ns * .4; nb /= np.linalg.norm(nb, axis=1)[:, None]; NN.append(np.stack([nb - sd * .45, nb, nb + sd * .45], 1).reshape(-1, 3)); u0, u1 = (lane + .02) / 4, (lane + .98) / 4; UV.append(np.stack([np.tile([u0, (u0 + u1) / 2, u1], seg + 1), np.repeat(t, 3)], 1)); TT.append(np.repeat(t, 3))
         for i in range(seg):
