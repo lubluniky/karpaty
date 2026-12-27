@@ -48,7 +48,7 @@ class Spot implements Place {
     lm.anisotropy = 1;
     const o = { lightMap: lm, scale: f.scale, wet: f.wet ?? 0 }, mats: Record<string, () => MeshStandardMaterial> = {
       train: () => surfaceMaterial(train, o), world: () => surfaceMaterial(world, o), text: () => paper(signs, lm, f.scale),
-      glow: () => new MeshStandardMaterial({ name: 'glow', color: 0x000000, emissive: 0xffb066, emissiveIntensity: 9 }),
+      glow: ember,
       glass: () => new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false }),
     };
     g.scene.traverse((n) => {
@@ -87,6 +87,12 @@ export function blink(t: number): number {
   let k = 0.95 + 0.05 * Math.sin(t * 23) * Math.sin(t * 7.3);
   if (h > 0.62 && u < 0.2 + h * 0.5) { const s = Math.abs(Math.sin(Math.floor(u * 26) * 78.2 + c) * 9631.7) % 1; k *= s > 0.45 ? 0.9 : 0.12; }
   return k;
+}
+/** Лампочка, пламя, угли: яркость и цвет каждого куска лежат в вершинах. */
+function ember(): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ name: 'glow', color: 0x000000, emissive: 0xffb066, emissiveIntensity: 9, vertexColors: true });
+  m.onBeforeCompile = (p) => { p.fragmentShader = swap(p.fragmentShader, [['#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;']]); };
+  m.customProgramCacheKey = () => 'place-glow-1'; return m;
 }
 /** Бумага и крашеная жесть: свой атлас, та же карта света и та же шкала. */
 function paper(map: Texture, lm: Texture, s: readonly number[] = [1, 1, 1]): MeshStandardMaterial {

@@ -4,7 +4,7 @@ import type { Engine, Room } from '../engine/types.ts';
 import type { ReplicatedState } from '../net/types.ts';
 import { Weather } from '../net/proto.gen.ts';
 import { createGlass, panesOf, type Glass, type Pane } from '../world/glass/index.ts';
-import type { Art, TrainView } from './art.ts';
+import type { Art, PropView, TrainView } from './art.ts';
 import { clamp, ease } from './math.ts';
 import { CARS, car } from './train.ts';
 
@@ -22,7 +22,9 @@ export class Rolling {
   private jolt = 0; private v = 0; private t = 0;
   onJoint: ((f: number, power: number) => void) | null = null;
 
-  constructor(private readonly engine: Engine, art: Art) {
+  private readonly boards = new Map<string, PropView>();
+
+  constructor(private readonly engine: Engine, private readonly art: Art) {
     this.view = art.createTrain();
     for (let f = 1; f <= CARS; f++) {
       const g = new Object3D(); g.rotation.order = 'YXZ'; const u = this.view.units[f - 1]; if (u) { u.position.set(0, 0, 0); g.add(u); engine.reflects(u); }
@@ -54,11 +56,15 @@ export class Rolling {
   }
   /** Салоны для отражений в окнах: один раз, когда поезд стоит на месте и лампы горят. */
   shoot(): void { for (const w of this.glass) w.g.shoot(this.engine.renderer, this.engine.scene); }
-  /** Окно вагона f рядом с точкой: разбито, заколочено. */
-  window(f: number, x: number, z: number, broken: boolean, boarded: boolean): void {
-    for (const w of this.glass) if (w.f === f) for (const p of w.panes) if (Math.abs(p.x - x) < 0.4 && Math.abs(p.z - z) < 0.4) { w.g.crack(p.id, broken ? 1 : 0); w.g.shut(p.id, boarded ? 1 : 0); return; }
+  /** Окно вагона f рядом с точкой: разбито, заколочено; wear — насколько щит уже расшатан, 0–1. Щит ставим изнутри, модель смотрит +Z в салон. */
+  window(f: number, x: number, z: number, broken: boolean, boarded: boolean, wear = 0): void {
+    for (const w of this.glass) if (w.f === f) for (const p of w.panes) if (Math.abs(p.x - x) < 0.4 && Math.abs(p.z - z) < 0.4) {
+      w.g.crack(p.id, broken ? 1 : 0); w.g.shut(p.id, boarded ? 1 : 0); const id = `${f}:${p.id}`; let v = this.boards.get(id);
+      if (!v && boarded) { v = this.art.createProp('shutter'); v.root.position.set(p.x - Math.sign(p.x) * 0.045, p.y, p.z); v.root.rotation.y = -Math.sign(p.x) * Math.PI / 2; this.groups[f]!.add(v.root); this.boards.set(id, v); }
+      if (v) { v.root.visible = boarded; v.setDamage(wear); } return;
+    }
   }
   /** Ладонь или дыхание на стекле: точка в сцене. */
   palm(at: Vector3, turn = 0): void { for (const w of this.glass) if (w.g.palm(at, turn)) return; }
-  dispose(): void { for (const w of this.glass) { w.g.root.removeFromParent(); (w.g as { dispose?: () => void }).dispose?.(); } for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
+  dispose(): void { for (const v of this.boards.values()) v.dispose(); this.boards.clear(); for (const w of this.glass) { w.g.root.removeFromParent(); (w.g as { dispose?: () => void }).dispose?.(); } for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
 }
