@@ -10,6 +10,15 @@ import (
 // Act is what a player wants. Everything is checked here.
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
+	if a.Do == proto.DoPause && a.N == 2 { // the picture is gone; 3: it is back
+		if p.Blind == 0 {
+			p.Blind = r.g.Tick + blind*game.Rate
+		}
+		return
+	}
+	if p.Blind = 0; a.Do == proto.DoPause && a.N == 3 {
+		return
+	}
 	p.Loading = false                            // who presses a button sees the game
 	p.Paused = a.Do == proto.DoPause && a.N != 0 // who does anything else is back
 	if a.Do == proto.DoPause {

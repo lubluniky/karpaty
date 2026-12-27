@@ -337,7 +337,7 @@ class Core implements Engine {
   };
   private lose = (e: Event): void => {
     e.preventDefault(); this.lost = true; this.gpu.drop();
-    this.doom(5000);
+    this.doom(18e3); // Chromium возвращает карту и через пять секунд; раньше человеку дают кнопку (game/blind.ts)
   };
   private doom(ms: number): void { clearTimeout(this.lostTimer); this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, ms); }
   private regain = (): void => {
