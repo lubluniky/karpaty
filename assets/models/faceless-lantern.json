@@ -1,0 +1,23 @@
+{
+ "id": "faceless-lantern",
+ "tris": [
+  5059,
+  1989,
+  973
+ ],
+ "clips": {
+  "idle": {
+   "dur": 6.0,
+   "loop": true
+  },
+  "stare": {
+   "dur": 5.0,
+   "loop": false
+  },
+  "special": {
+   "dur": 4.0,
+   "loop": false,
+   "hit": 1.8
+  }
+ }
+}
