@@ -14,6 +14,8 @@ if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split("."
   [ -z "$PLAYWRIGHT_BROWSERS_PATH" ] || [ -d "$PLAYWRIGHT_BROWSERS_PATH" ] || npx -y playwright@1.66.1 install --with-deps chromium >/dev/null 2>&1
   [ -x gltfpack ] || { curl -sfL -o g.zip https://github.com/zeux/meshoptimizer/releases/download/v1.0/gltfpack-ubuntu.zip && python3 -m zipfile -e g.zip . && chmod +x gltfpack; }
   [ -x ktx/bin/ktx ] || { mkdir -p ktx; curl -sfL https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Linux-x86_64.tar.bz2 | python3 -c "import sys,tarfile;tarfile.open(fileobj=sys.stdin.buffer,mode='r|bz2').extractall('ktx.t')" && rm -rf ktx && mv ktx.t/* ktx && rm -rf ktx.t; }
+  # Blender заводит поток на каждое видимое ядро (256) и съедает общий предел процессов: прослойка показывает столько, сколько в THREADS, без него 8.
+  ! command -v nvidia-smi >/dev/null || ! command -v gcc >/dev/null || [ $KIT/cpu8.so -nt $_S/cpu8.c ] || gcc -shared -fPIC -O2 -o $KIT/cpu8.so $_S/cpu8.c -ldl
 ) 9>$KIT/.lock
-export PATH=$KIT/bin:$PATH NUMBA_CACHE_DIR=/tmp/kit/nc PYTHONPATH=$_S/..:$PYTHONPATH PYTHONDONTWRITEBYTECODE=1; . $KIT/v/bin/activate; mkdir -p out
+export PATH=$KIT/bin:$PATH NUMBA_CACHE_DIR=/tmp/kit/nc PYTHONPATH=$_S/..:$PYTHONPATH PYTHONDONTWRITEBYTECODE=1; . $KIT/v/bin/activate; [ ! -f $KIT/cpu8.so ] || export LD_PRELOAD=$KIT/cpu8.so; mkdir -p out
 look(){ cp $_S/look.mjs $KIT/look-$$.mjs; node $KIT/look-$$.mjs "$@"; local r=$?; rm -f $KIT/look-$$.mjs; return $r; }

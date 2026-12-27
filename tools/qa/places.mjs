@@ -1,12 +1,14 @@
 // Обход построек настоящим героем: сходит с поезда, идёт клавишами по точкам, упирается в стены. Хост настоящий: нечестный шаг он вернёт назад («возвраты»).
 //   tools/qa/gpu.sh places --run '(cd server && go build -o ../karpaty-host ./cmd/karpaty) && node tools/qa/places.mjs'      снимки и итог в out/places/
 // Точки — в местных метрах постройки. to: [x, z] дойти; push: [x, z] давить туда полторы секунды, стена должна удержать; y — высота ног над началом постройки, ±0,12.
+import { NO_POLL } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { parseWorld } from '../../client/src/world/data.ts';
+import { ours } from './host.mjs';
 
 const ROUTES = {
   hut: { place: 'hut', way: [{ to: [18, 27.4], run: 1 }, { to: [11, 20], run: 1 }, { to: [5, 12], run: 1 }, { to: [-1.1, 6.2], run: 1 }, { to: [-1.1, 2.4] }, { to: [-1.1, 1], y: 0.32, shot: 'inside' }, { push: [0, -6], y: 0.32 }, { push: [6, 0], y: 0.32 }, { push: [-6, 0], y: 0.32 }, { to: [-0.1, -0.1], y: 0.32 }, { to: [-0.1, -1.3], y: 0.32 }, { push: [2, -1.2], y: 0.32 }, { push: [-2, -1.2], y: 0.32 }, { to: [-0.1, -0.1], y: 0.32 }, { to: [1.8, -0.1], y: 0.32, shot: 'stove' }, { push: [1.6, -1.6], y: 0.32 }, { to: [1.8, 1.2], y: 0.32 }, { push: [0.6, 1.3], y: 0.32 }, { to: [1.8, -0.1], y: 0.32 }, { to: [0.1, 0], y: 0.32 }, { push: [0.9, 6], y: 0.32, shot: 'window' }, { to: [-1.1, 0.9], y: 0.32 }, { to: [-1.1, 2.4] }, { to: [-1.1, 6.2], shot: 'out' }, { push: [3, 0], away: 1 }, { to: [5, 12], run: 1 }, { to: [11, 20], run: 1 }, { to: [18, 27.4], run: 1 }, { home: 1 }] },
@@ -20,7 +22,7 @@ const ROUTES = {
 };
 process.on('exit', (c) => { if (c === 13) console.log('браузер умер, прогон не считается'); });
 const only = process.argv[2]?.split(','), out = 'out/places'; mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] }), report = {}; let red = 0;
+const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] }), report = {}; let red = 0;
 
 /** На странице: ведёт героя и меряет каждый кадр. */
 const hike = async (r) => {
@@ -68,12 +70,12 @@ await Promise.all(Object.entries(ROUTES).filter(([k]) => !only || only.includes(
   const host = (...a) => spawn('./karpaty-host', ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '1', ...a], { stdio: 'ignore' }); let srv = host('-new');
   const page = async (n) => { const p = await browser.newPage({ viewport: n ? { width: 320, height: 200 } : { width: 1194, height: 834 } }); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&q=low&hero=${n}`); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 110000 }); return p; };
   try {
-    await wait(1500);
+    await ours(srv, port, { quiet: true });
     if (r.s) { // поезд сразу у нужного места: правим сохранение
       await wait(1500); await new Promise((f) => { srv.once('exit', f); srv.kill('SIGTERM'); }); const j = JSON.parse(readFileSync(save, 'utf8')), put = (o) => { for (const k in o) if (o[k] && typeof o[k] === 'object') { if (k === 'Engine') { o[k].S = r.s; o[k].V = 0; } else put(o[k]); } };
       put(j.rules); j.train.S = r.s; if ('s' in j.train) j.train.s = r.s; if (r.sawn) { const w = parseWorld(JSON.parse(readFileSync('assets/world/ch1.json', 'utf8')), readFileSync('assets/world/ch1.bin').buffer.slice(0)); j.objects = [{ I: w.type.findIndex((t) => w.types[t] === 'fallen'), State: 1, HP: 0 }]; const e = j.entities.find((q) => j.tables.Types[q.Type] === 'fallen_tree'); e.HP = e.R = 0; }
       if (r.saw) { const o = JSON.parse(readFileSync('assets/world/ch1.json', 'utf8')).places.find((q) => q.id === r.place), c = Math.cos(o.yaw), n = Math.sin(o.yaw), [x, q] = r.saw; Object.assign(j.entities.find((e) => e.Kind === 4 && j.tables.Items[e.Type] === 'saw'), { Frame: 0, X: o.x + x * c + q * n, Y: 0.1, Z: o.z + q * c - x * n }); }
-      writeFileSync(save, JSON.stringify(j)); srv = host(); await wait(1500);
+      writeFileSync(save, JSON.stringify(j)); srv = host(); await ours(srv, port, { quiet: true });
     }
     const [p, mate] = await Promise.all([page(0), page(1)]), a = await p.evaluate(off); rows.push({ ok: a[0] === 0, step: 'сошёл с поезда', at: a.slice(1, 4).map((v) => +v.toFixed(2)) });
     if (r.s) { // видна та ель, что надо: одна, целая или половины

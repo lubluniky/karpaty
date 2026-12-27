@@ -10,6 +10,15 @@ import (
 // Act is what a player wants. Everything is checked here.
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
+	if a.Do == proto.DoPause && a.N == 2 { // the picture is gone; 3: it is back
+		if p.Blind == 0 {
+			p.Blind = r.g.Tick + blind*game.Rate
+		}
+		return
+	}
+	if p.Blind = 0; a.Do == proto.DoPause && a.N == 3 {
+		return
+	}
 	p.Loading = false                            // who presses a button sees the game
 	p.Paused = a.Do == proto.DoPause && a.N != 0 // who does anything else is back
 	if a.Do == proto.DoPause {
@@ -65,6 +74,9 @@ func (r *Rules) Act(p *game.Player, a *proto.Act) {
 				it = 0
 			}
 			h.hands = hands{}
+			if r.ticket(it) && !r.ticket(p.Self.Held) {
+				h.was = p.Self.Held
+			}
 			p.Self.Held = it
 			p.Touch()
 		} else {
@@ -228,8 +240,16 @@ func (r *Rules) strike(p *game.Player, want *game.Entity) {
 		e := r.near[k].e
 		r.near[k].e = nil
 		r.wound(e, dmg, p)
+		// It reels but stays: say at once that this is not the thing for it.
+		if dmg < r.d.it(r.d.axe).Damage/2 && e.HP > 0 && !mon(e).Still && (h.weak == 0 || r.g.Now-h.weak > weakEvery) {
+			h.weak = r.g.Now
+			r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: "hint.weak_blow"})
+			r.log("weak blow", p)
+		}
 	}
 }
+
+const weakEvery = 90 // seconds between two such hints
 
 // ahead is what one can work on right in front, -1 if nothing.
 func (r *Rules) ahead(p *game.Player) int {
@@ -316,18 +336,38 @@ func (r *Rules) work(p *game.Player, i int) {
 		r.emit(ev{what: what, src: p.ID, x: o.X, z: o.Z, n: int(hp - pow)})
 		return
 	}
-	r.g.SetObject(i, 1, 0)
+	// A cut tree has no health left: the byte says which way it was struck, so both players see the same fall.
+	way := uint8(0)
+	if d.Act == "chop" {
+		_, f := math.Modf(math.Atan2(float64(o.X-p.WX), float64(o.Z-p.WZ))/(2*math.Pi) + 1)
+		way = 1 + uint8(f*254.99)
+	}
+	r.g.SetObject(i, 1, way)
 	r.emit(ev{what: what, src: p.ID, x: o.X, z: o.Z})
 	r.s.Stats.Chopped++
 	r.log("cut", p)
 	r.found(p, r.g.Map.ObjectTypes[o.Type])
 	if d.gives != 0 {
-		r.gain(p, d.gives, d.N)
+		r.gain(p, d.gives, d.N+r.rest(d.gives, d.N))
 	}
 	for k, it := range d.loot {
 		n := d.Loot.defs[k]
 		r.gain(p, it, uint16(n[0]+r.g.Rand.Intn(n[1]-n[0]+1)))
 	}
+}
+
+// rest is what the goal would still lack after n more, if that is not worth one more tree: this one
+// gives it too.
+func (r *Rules) rest(item, n uint16) uint16 {
+	q, s := r.current()
+	if q == nil || q.Steps[s.Step].Do != "gather" || q.Steps[s.Step].item != item {
+		return 0
+	}
+	st := &q.Steps[s.Step]
+	if left := int(st.N) - r.progress(st, s) - int(n); left == 1 || left == 2 {
+		return uint16(left)
+	}
+	return 0
 }
 
 func (r *Rules) nearBuild(p *game.Player, what string) bool {
@@ -365,11 +405,20 @@ func (r *Rules) craft(p *game.Player, n int) {
 		r.fail(p, "near_"+c.Near)
 		return
 	}
+	h.cool, h.making = c.Time, n
+}
+
+// made: the hands are through with it, now it is there. Whoever fell or left meanwhile has the wood still.
+func (r *Rules) made(p *game.Player, n int) {
+	hero(p).making = 0
+	c := &r.d.recipe[n]
+	if !r.up(p) || !has(p.Self.Slots, c.needs) {
+		return
+	}
 	for _, s := range c.needs {
 		take(p.Self.Slots, s.item, int(s.n))
 	}
 	r.gain(p, c.item, max(c.N, 1))
-	h.cool = c.Time
 	r.s.Crafted[c.Item]++
 	p.Touch()
 	r.emit(ev{what: proto.WhatCraft, src: p.ID, typ: c.item, n: int(max(c.N, 1))})
@@ -563,8 +612,12 @@ func (r *Rules) moveItem(p *game.Player, box *game.Entity, from, to int) {
 		r.fail(p, "nothing")
 		return
 	}
-	shift(a, i, b, k, r.d.it(a[i].Item).Stack)
+	it := a[i].Item
+	shift(a, i, b, k, r.d.it(it).Stack)
 	p.Touch()
+	if box != nil && from >= 128 && to < 128 && b[k].Item == it {
+		r.hand(p, it)
+	}
 	if box != nil {
 		r.showBox(p, box)
 	}
@@ -604,6 +657,7 @@ func (r *Rules) gift(p *game.Player, e *game.Entity, item uint16, n int) {
 	r.emit(ev{what: proto.WhatGift, src: p.ID, dst: o.ID, typ: item, n: n - int(left)})
 	p.Touch()
 	o.Touch()
+	r.hand(o, item)
 }
 
 func (r *Rules) dodge(p *game.Player) {
@@ -704,7 +758,7 @@ func (r *Rules) trunk(x, z float32, state uint8) {
 	})
 }
 
-// sawing: two at the ends of one saw are three times as fast.
+// sawing: two at the ends of one saw are almost twice as fast (saw in the chapter).
 func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 	if r.tree == nil || k.id != r.tree.ID {
 		*k = hands{}

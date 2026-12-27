@@ -43,7 +43,7 @@
    "dur": 0.617,
    "loop": true,
    "pace": 1.6,
-   "wall": 0.34
+   "wall": 0.3
   },
   "hang": {
    "dur": 7.0,
@@ -52,7 +52,7 @@
    "face": 1.6
   },
   "bang": {
-   "dur": 1.0,
+   "dur": 1.4,
    "loop": true,
    "wall": 0.3,
    "face": 1.6,
@@ -68,19 +68,54 @@
    "hit": 0.5
   },
   "hit": {
-   "dur": 0.45,
+   "dur": 0.7,
    "loop": false
   },
   "die": {
    "dur": 1.6,
+   "loop": false
+  },
+  "step": {
+   "dur": 6.0,
+   "loop": true
+  },
+  "mount": {
+   "dur": 0.9,
+   "loop": false
+  },
+  "fall": {
+   "dur": 1.2,
    "loop": false,
-   "crumble": 0.6
+   "land": 0.36
+  },
+  "pull": {
+   "dur": 0.9,
+   "loop": true,
+   "pace": 0.8
+  },
+  "rise": {
+   "dur": 0.8,
+   "loop": false
+  },
+  "knock": {
+   "dur": 1.15,
+   "loop": false,
+   "hit": 0.4
+  },
+  "pound": {
+   "dur": 1.0,
+   "loop": false,
+   "hit": 0.4
   }
  },
  "pace": {
   "walk": 1.4,
   "gallop": 6.5,
   "crawl": 1.2,
-  "climb": 1.6
- }
+  "climb": 1.6,
+  "pull": 0.8
+ },
+ "look": "man",
+ "height": 1.77,
+ "melt": 1
 }

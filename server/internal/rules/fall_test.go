@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -90,4 +91,198 @@ func TestSignBeforeBlow(t *testing.T) {
 		}
 	}
 	t.Logf("%d blows, the first: %s", len(blows), blows[0])
+}
+
+// After the second fall of both one of them hears a knock, after the third each hears a thing of
+// their own; the first and the fourth are quiet, and nobody hears it twice.
+func TestEchoOfFalls(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	idle := func(int, *bot) {}
+	for c.g.Now < 300 && !c.r.questDone("axe") {
+		c.tick(t, nil)
+	}
+	for n, want := range []string{"", "hear.knock a", "hear.knock_in a, hear.seat b", ""} {
+		from := len(c.log)
+		c.r.restart()
+		at := c.g.Now
+		for c.g.Now < at+45 {
+			for len(c.r.mons) > 0 {
+				c.r.vanish(c.r.mons[0])
+			}
+			for k := range c.r.s.Air.Hear { // the usual sounds are not what is looked at
+				c.r.s.Air.Hear[k] = c.g.Now + 99
+			}
+			c.tick(t, idle)
+		}
+		var got []string
+		for _, l := range c.log[from:] {
+			var now float64
+			var key, who string
+			if fmt.Sscanf(strings.TrimSpace(l), "%f %s %s", &now, &key, &who); strings.HasPrefix(key, "hear.") {
+				got = append(got, key+" "+who)
+				if now < at+4 {
+					t.Errorf("fall %d: %s after %.1f s", n+1, key, now-at)
+				}
+			}
+		}
+		if s := strings.Join(got, ", "); s != want {
+			t.Errorf("fall %d: heard %q, want %q", n+1, s, want)
+		}
+	}
+}
+
+// Who saws does not look around: the first blow never fells and leaves time to turn before the next,
+// even if three come from behind at once.
+func TestTimeToTurn(t *testing.T) {
+	g, r, a, b := atTree(t)
+	last, blows := map[*game.Player]float64{}, 0
+	r.Log = func(what string, p *game.Player) {
+		if what != "hurt" {
+			return
+		}
+		if was, ok := last[p]; !ok && hero(p).HP <= 50 {
+			t.Errorf("the first blow leaves %.0f", hero(p).HP)
+		} else if ok && g.Now-was < 1.9 {
+			t.Errorf("the next blow after %.1f s", g.Now-was)
+		}
+		last[p] = g.Now
+		blows++
+	}
+	for i := range 3 {
+		r.appear(modeCome, a.WX+float32(i-1), a.WZ-9)
+	}
+	for range 40 * game.Rate {
+		for _, p := range []*game.Player{a, b} {
+			if last[p] > 0 {
+				hero(p).HP = 100
+			}
+			if r.tree != nil && !hero(p).hands.on {
+				r.s.Saw = min(r.s.Saw, 0.3)
+				saw(g, r, p)
+			}
+		}
+		tick(t, g, 1.0/game.Rate)
+	}
+	if blows < 8 {
+		t.Fatalf("%d blows in 40 s", blows)
+	}
+}
+
+// In this very game a bot stood at the wall of the engine, a metre from the step, to the end of
+// the night. The friend of who plays alone is the same bot.
+func TestBotGetsIn(t *testing.T) {
+	if x := playChapter(30, crewProfile{heroes: 2, skill: 0.5, bare: true, eyes: true}); !x.won {
+		t.Fatalf("stuck at %s after %.0f s", x.stuck, x.sec)
+	}
+}
+
+// Who is attacked learns of it before the friend in the next car is told: a whisper from who was
+// not seen comes well before the blow, and the friend is called by the blow.
+func TestVictimKnowsFirst(t *testing.T) {
+	for _, at := range []struct {
+		car     uint8
+		z, from float32
+	}{{2, 0.5, -3.5}, {1, -1.2, -3}} {
+		for seed := range 5 {
+			g, r := newGame(t, int64(100+seed))
+			p, m := g.Enter("a", 0), g.Enter("b", 1)
+			tick(t, g, 1)
+			rideAt(r, 8)
+			floor := func(car uint8) float32 { return r.d.train.Frames[car-1].Floor }
+			g.Put(p, at.car, 0, floor(at.car), at.z)
+			g.Put(m, 3-at.car, 0, floor(3-at.car), 0)
+			p.Yaw = 0 // they come from behind
+			e := r.appear(modeIn, p.WX, p.WZ)
+			g.SetFrame(e, at.car, 0, floor(at.car), at.from)
+			called := 0.0
+			r.Log = func(what string, _ *game.Player) {
+				if what == "called" && called == 0 {
+					called = g.Now
+				}
+			}
+			sign := 0.0
+			for i := 0; i < 20*game.Rate && called == 0; i++ {
+				tick(t, g, 1.0/game.Rate)
+				if h := hero(p); h.signBy != 0 && sign == 0 {
+					sign = h.signAt
+				}
+			}
+			if called == 0 || sign == 0 || called-sign < 1.5 {
+				t.Errorf("car %d seed %d: the sign at %.2f, the friend is told at %.2f", at.car, seed, sign, called)
+			}
+		}
+	}
+}
+
+// Who is struck in the cab starts back at every blow, standing or on the way, even from a lamp or a
+// bare hand; the first weak blow says that an axe does it better.
+func TestBlowInTheCab(t *testing.T) {
+	for _, ride := range []bool{false, true} {
+		g, r := newGame(t, 5)
+		a, b := g.Enter("a", 0), g.Enter("b", 1)
+		tick(t, g, 1)
+		if quiet(r); ride {
+			rideAt(r, 8)
+		}
+		floor := r.d.train.Frames[0].Floor
+		g.Put(b, 1, 0, floor, -1.75)
+		g.Put(a, 2, 0, r.d.train.Frames[1].Floor, 2)
+		e := r.appear(modeIn, b.WX, b.WZ)
+		g.SetFrame(e, 1, 0.4, floor, -2.2)
+		told := 0
+		r.Log = func(what string, _ *game.Player) {
+			if what == "weak blow" {
+				told++
+			}
+		}
+		for i := range 5 {
+			r.look(b.Entity, e.WX, e.WZ)
+			hp, z := e.HP, e.Z
+			g.Do(b, &proto.Act{Do: proto.DoAttack, Has: proto.ActHasId, Id: e.ID})
+			if e.HP >= hp {
+				t.Fatalf("ride %t: blow %d missed", ride, i)
+			}
+			back := float32(0)
+			for range 24 {
+				tick(t, g, 1.0/game.Rate)
+				back = max(back, z-e.Z)
+			}
+			if back < 0.15 {
+				t.Errorf("ride %t: blow %d moved it by %.2f", ride, i, back)
+			}
+		}
+		if told != 1 {
+			t.Errorf("ride %t: told %d times", ride, told)
+		}
+	}
+}
+
+// The seconds a fallen one sees are those of the server: they stand while the friend helps, and at
+// the end one comes round in the car.
+func TestSecondsOfTheFallen(t *testing.T) {
+	g, r, a, b := two(t)
+	quiet(r)
+	fall(t, r, a)
+	tick(t, g, 10)
+	if want := uint16(r.d.Down.WakeAt) - 10; a.Value < want-1 || a.Value > want+1 {
+		t.Fatalf("%d s after ten", a.Value)
+	}
+	g.Put(b, 0, a.X+0.8, 0, a.Z)
+	was := a.Value
+	g.Do(b, &proto.Act{Do: proto.DoRevive, Has: proto.ActHasId, Id: a.ID})
+	tick(t, g, float64(r.d.Down.Revive)-0.5)
+	if hero(b).hands.what != proto.DoRevive || a.Value+1 < was {
+		t.Fatalf("%d s of %d while somebody helps", a.Value, was)
+	}
+	g.Put(b, 0, a.X+20, 0, a.Z)
+	for i := 0; i < 70*game.Rate && hero(a).Down > 0; i++ {
+		hero(b).HP = 100
+		tick(t, g, 1.0/game.Rate)
+		if hero(a).Down > 0 && a.Value == 0 && r.d.Down.WakeAt-hero(a).Down > 0 {
+			t.Fatal("nought before the time")
+		}
+	}
+	if hero(a).Down > 0 || a.Frame == 0 || a.Value != 0 {
+		t.Fatalf("not in the car: frame %d, %d s", a.Frame, a.Value)
+	}
 }

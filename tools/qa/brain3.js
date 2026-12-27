@@ -6,24 +6,31 @@
   const off = (x, zz) => { const ss = z.world.nearestS(x, zz); z.world.railAt(ss, rail); return [ss, (x - rail.x) * Math.cos(rail.yaw) - (zz - rail.z) * Math.sin(rail.yaw)]; };
   // Из зала по галерее в караулку: точки с оси хода loop (она скруглена, углы из data лежат в стене) и дверь hut.
   const path = [[974, -5.5], [971, -8], [970, -16], [972.1, -20.4], [977.4, -23.4], [984.7, -25.1], [994.2, -25.6], [994.2, -29.5]];
-  let leg = -1, way = 0;
+  let leg = -1, way = 0, close = 1e9, stuck = 0;
   /** Идти по галерее: dir 1 к караулке, −1 к вагону. true — путь кончился. */
   const walk = (dir) => {
     if (h.frame) { leg = -1; step(0, ...at(...path[0]), 0.7); return false; }
-    if (way !== dir || leg < 0) { way = dir; const [a, b] = off(h.at.x, h.at.z); leg = 0; let best = 1e9; path.forEach((p, i) => { const l = Math.hypot(p[0] - a, p[1] - b); if (l < best) { best = l; leg = i; } }); }
+    if (way !== dir || leg < 0) { way = dir; const [a, b] = off(h.at.x, h.at.z); leg = 0; let best = 1e9; const cave = b < -8.9; path.forEach((p, i) => { if (cave !== (p[1] < -8.9)) return; const l = Math.hypot(p[0] - a, p[1] - b); if (l < best) { best = l; leg = i; } }); }
     if (leg >= path.length) return true;
+    // Драка отбросила за угол, и до точки уже стена: две с половиной секунды не ближе — отходим на точку назад, оттуда видно.
+    { const [x, zz] = at(...path[leg]), l = Math.hypot(x - h.at.x, zz - h.at.z), key = leg * 1000 + l; if (Math.floor(close / 1000) !== leg || key < close - 0.15) { close = key; stuck = 0; } else if (++stuck > 150) { stuck = 0; close = 1e9; leg = Math.max(0, Math.min(path.length - 1, leg - dir)); return false; } }
+    { const [a, b] = off(h.at.x, h.at.z); bot.job = `галерея ${leg} из ${dir}, s ${a.toFixed(1)} d ${b.toFixed(1)}, стоит ${stuck}${stuck > 40 ? ' рядом ' + all().filter((e) => e.id !== s.me && !e.frame && Math.hypot(e.wx - h.at.x, e.wz - h.at.z) < 2).map((e) => `${e.typeName}/${e.state}/${e.anim & 127}/${e.hp} ${Math.hypot(e.wx - h.at.x, e.wz - h.at.z).toFixed(1)}`).join(', ') : ''}`; if (stuck === 120) (globalThis.stucks ??= []).push(bot.job); }
     if (step(0, ...at(...path[leg]), 0.7)) { leg += dir; if (leg < 0) leg = path.length; }
     return leg >= path.length;
   };
   /** К вагону: из галереи сперва выйти в зал. */
-  const home = (f, x, zz, near) => { if (!h.frame && off(h.at.x, h.at.z)[1] < -8.5 && !walk(-1)) return false; way = 0; return step(f, x, zz, near); };
+  const home = (f, x, zz, near) => { if (!h.frame && off(h.at.x, h.at.z)[1] < -8.9 && !walk(-1)) return false; way = 0; return step(f, x, zz, near); };
   const seat = () => { const m = me(); return m && m.target && s.entities.get(m.target)?.typeName === 'bench' ? s.entities.get(m.target) : null; };
-  const stand = () => { const b = seat(); if (b) act({ do: Do.use, id: b.id }, 1); return !b; };
+  /** С лавки встают шагом в проход и дальше по нему: остановишься рядом — клиент посадит обратно, а сосед у окна не выйдет. */
+  const stand = () => { const b = seat(); if (b) step(2, 0, b.z + (first ? 1.5 : -1.5), 0.3); return !b; };
   const benches = () => all().filter((e) => e.typeName === 'bench' && e.frame === 2);
   const drive = () => {
     if (!first) { home(2, 0, 1, 0.5); return; }
-    const t = s.train; if (!home(1, 0.3, -1.8, 0.35)) return;
-    if (t.fire < 45 || t.pressure < 48) { if (count('wood')) act({ do: Do.stoke }, 1.4); else { const w = find('wood'); if (w) use(w, 0.5); } return; }
+    const t = s.train, cold = t.fire < 45 || t.pressure < 50, log = cold && !count('wood') ? find('wood', (x) => x.frame === 1) : null;
+    if (h.frame !== 1) { home(1, 0, -1.7, 0.4); return; }
+    if (log) { use(log, 0.5); return; }
+    if (cold && count('wood')) { if (step(1, 0, -1.7, 0.4)) act({ do: Do.stoke }, 1.4); return; }
+    if (!step(1, 0.3, -1.8, 0.35)) return;
     if (t.throttle === 0 && mate()?.frame) { const r = find('throttle'); act({ do: Do.throttle, id: r?.id, n: 100 }, 2); }
   };
   return (q) => {
@@ -49,7 +56,7 @@
         if (held().startsWith('ticket')) { hold('flashlight'); return; } // с билетом в руке кнопки «сесть» нет
         if (step(2, to.x * 0.3, to.z, 0.45)) { look(to); act({ do: Do.use, id: to.id }, 1.2); } return;
       }
-      press(false); showTicket(mine); h.pitch = -0.7; return;
+      const c = find('controller'); bot.job = `сижу, в руке ${held()}, він ${c ? c.state : 'нема'}`; press(false); showTicket(mine); h.pitch = -0.7; return;
     }
     press(false);
   };

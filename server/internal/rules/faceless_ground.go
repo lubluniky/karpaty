@@ -202,11 +202,40 @@ func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
 	}
 }
 
+// disperse: a new stop begins with silence, whoever came along with the train goes away.
+func (r *Rules) disperse() {
+	for _, e := range r.mons {
+		m := mon(e)
+		switch m.Mode {
+		case modeCome, modeJump, modeHang, modeRoof, modeIn, modeDrag:
+			if m.Still {
+				continue
+			}
+			r.release(e)
+			if m.Mode != modeHang {
+				m.Entry = -1
+			}
+			r.become(e, modeFlee)
+			m.Around, m.Exit = 8, 0
+			if p := r.nearest(e, false); p != nil {
+				m.Fx, m.Fz, m.Aboard = p.WX, p.WZ, false
+			}
+		}
+	}
+}
+
 func (r *Rules) flee(e *game.Entity, m *Mon, d *monsterDef, dt float32) {
 	if e.Frame != 0 {
+		// From inside it walks out by a door or a window, from the roof and the wall it lets go.
+		if m.Around -= dt; m.Around > 0 && m.Entry < 0 && !r.moving() && e.Y < r.d.train.Frames[e.Frame-1].Roof-0.6 && r.slip(e, m, d, dt) && e.Frame != 0 {
+			return
+		}
 		r.fall(e)
 		r.become(e, modeFlee)
 		return
+	}
+	if m.Mode != modeFlee { // slip has just put it on the ground
+		r.become(e, modeFlee)
 	}
 	anim(e, proto.AnimFlee)
 	p := r.nearest(e, false)
@@ -455,8 +484,8 @@ func (r *Rules) drag(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		}
 		r.become(e, mode)
 		if p != nil && m.Stun <= 0 && (s.lit || r.guarded(p)) {
-			m.Stun, m.Back = r.d.Passenger.BeamHold, true
-			m.Fx, m.Fz = p.WX, p.WZ
+			m.Stun = r.d.Passenger.BeamHold
+			r.backFrom(m, p)
 		}
 		return
 	}

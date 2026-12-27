@@ -1,45 +1,103 @@
 {
  "id": "partner-f",
  "tris": [
-  11820,
-  3528,
-  1122
+  11983,
+  3526,
+  1195
  ],
  "parts": [
   {
-   "jacket": 2969,
-   "body": 7621,
-   "hair": 1230
+   "jacket": 2970,
+   "body": 7614,
+   "hair": 1399
   },
   {
-   "jacket": 951,
-   "body": 2252,
-   "hair": 325
+   "jacket": 938,
+   "body": 2214,
+   "hair": 374
   },
   {
-   "jacket": 291,
-   "body": 705,
-   "hair": 126
+   "jacket": 324,
+   "body": 726,
+   "hair": 145
   }
  ],
- "bytes": 2140996,
+ "bytes": 1603700,
  "clips": {
+  "run": {
+   "dur": 1.167,
+   "loop": true
+  },
+  "crouch": {
+   "dur": 2.467,
+   "loop": true
+  },
+  "revive": {
+   "dur": 2.4,
+   "loop": true
+  },
+  "talk": {
+   "dur": 3.633,
+   "loop": true
+  },
+  "hit": {
+   "dur": 0.367,
+   "loop": false
+  },
   "idle": {
-   "dur": 3.067,
+   "dur": 9.2,
    "loop": true
   },
   "walk": {
-   "dur": 1.333,
+   "dur": 1.067,
    "loop": true
   },
-  "run": {
-   "dur": 0.833,
+  "carry": {
+   "dur": 1.167,
    "loop": true
   },
   "chop": {
-   "dur": 1.467,
+   "dur": 0.7,
    "loop": true,
-   "hit": 0.6
+   "hit": 0.29
+  },
+  "attack": {
+   "dur": 0.633,
+   "loop": false,
+   "hit": 0.23
+  },
+  "stoke": {
+   "dur": 0.6,
+   "loop": true,
+   "hit": 0.32
+  },
+  "pull": {
+   "dur": 0.8,
+   "loop": true,
+   "hit": 0.27
+  },
+  "build": {
+   "dur": 0.8,
+   "loop": true,
+   "hit": 0.24
+  },
+  "saw": {
+   "dur": 0.933,
+   "loop": true,
+   "hit": 0.4
+  },
+  "gather": {
+   "dur": 0.8,
+   "loop": false,
+   "hit": 0.18
+  },
+  "point": {
+   "dur": 3.0,
+   "loop": true
+  },
+  "down": {
+   "dur": 1.7,
+   "loop": false
   },
   "sit": {
    "dur": 3.8,
@@ -48,6 +106,10 @@
   "sleep": {
    "dur": 4.6,
    "loop": true
+  },
+  "wake": {
+   "dur": 2.733,
+   "loop": false
   }
  },
  "face": {
@@ -57,7 +119,9 @@
  },
  "height": 1.67,
  "pace": {
-  "walk": 0.92,
-  "run": 3.03
+  "run": 4.29,
+  "crouch": 0.53,
+  "walk": 1.9,
+  "carry": 1.36
  }
 }

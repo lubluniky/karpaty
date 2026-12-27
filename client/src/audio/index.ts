@@ -2,7 +2,7 @@
  *  Слушатель всегда стоит в нуле, а мир двигаем вокруг него: так не нужны AudioListener.positionX, которых нет в части Safari. */
 import type { Vector3 } from 'three';
 import { decode, markAt, type Bank, type Clip, type Loaded } from './bank.ts';
-import { NAMES } from './names.ts';
+import { NAMES, WAVE } from './names.ts';
 
 export interface TrainSound { v: number; fire?: number; pressure?: number; throttle?: number; brake?: number }
 export interface LoopHandle { move(x: number, y: number, z: number): void; gain(k: number): void; rate(k: number): void; stop(): void }
@@ -14,8 +14,10 @@ const clamp = (x: number, a = 0, b = 1): number => (x < a ? a : x > b ? b : x);
 const soft = (x: number): number => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const BASE = typeof location !== 'undefined' && location.pathname.includes('/sandbox/') ? '../assets/audio/' : './assets/audio/';
-/** Окружность колеса на четыре выхлопа, стык рельса, шаг вагонов, база тележки, м. */
-const BEAT = 2.36 / 4, JOINT = 9, CAR = 10.85, AXLE = 1.1;
+/** Ход на полной скорости: едут десять минут подряд, и поверх говорит Віра. */
+const TRIP = 0.62;
+/** Путь на один выхлоп, стык рельса, шаг вагонов, база тележки, м. Выхлоп вдвое реже настоящего: частый на слух — швейная машинка, а не тяжёлый паровоз. */
+const BEAT = 2.36 / 2, JOINT = 9, CAR = 10.85, AXLE = 1.1;
 
 /** Съёмка ролика кладёт сюда OfflineAudioContext и шагает по кадрам: время тогда стоит, пока его не сдвинут. */
 const given = (): AudioContext | undefined => (globalThis as { karpatyAudioContext?: AudioContext }).karpatyAudioContext;
@@ -84,6 +86,7 @@ function aim(p: PannerNode, x: number, y: number, z: number): void {
   const dx = x - me.x, dz = z - me.z; // yaw 0 смотрит в +Z, правая рука — в −X
   p.positionX.value = -dx * me.cos + dz * me.sin; p.positionY.value = y - me.y; p.positionZ.value = -(dx * me.sin + dz * me.cos);
 }
+const FAR: Record<string, number> = { knock_three: 16, door_knock: 9 };
 const last = new Map<string, number>();
 function variant(id: string, n: number, every = 1, at = 0): number {
   const m = Math.max(1, Math.floor(n / every)); let k = Math.floor(Math.random() * m); const key = every > 1 ? id + at : id;
@@ -146,46 +149,60 @@ const own = Object.values(L), extra: Loop[] = [];
 
 // ——— поезд ———
 /** Паровоз: место, ход, нагрузка. Пока игра не зовёт train(), догадываемся по движению слушателя. */
-const T = { x: 0, y: 0, z: 0, dx: 0, dz: 1, v: 0, a: 0, fire: 0.6, throttle: -1, brake: 0, known: false, seen: false, beat: 0, left: 0.1, moving: false, stopAt: -1e3, tick: 0, front: false, lastYaw: 0, curve: 0, turn: 0 };
+const T = { x: 0, y: 0, z: 0, dx: 0, dz: 1, v: 0, a: 0, fire: 0.6, pressure: 1, throttle: -1, brake: 0, known: false, seen: false, beat: 0, left: 0.1, moving: false, stopAt: -1e3, goneAt: -1e3, tick: 0, front: false, lastYaw: 0, curve: 0, turn: 0 };
 const at: P3 = { x: 0, y: 0, z: 0 };
 /** Точка поезда в dist метрах позади будки. */
 function back(dist: number, up = 0.6): P3 { at.x = T.x - T.dx * dist; at.y = T.y + up; at.z = T.z - T.dz * dist; return at; }
 
 function joint(power: number): void {
-  if (!ctx) return; const t = ctx.currentTime, v = Math.max(1, T.v), inside = now_.inside! > 0.5, gap = AXLE / v; T.front = !T.front;
+  if (!ctx) return; power *= TRIP * (1 - 0.85 * now_.hush!); const t = ctx.currentTime, v = Math.max(1, T.v), inside = now_.inside! > 0.5, gap = AXLE / v; T.front = !T.front;
   const side = T.front ? 3 : -3; at.x = me.x + T.dx * side; at.y = me.y - 1.6; at.z = me.z + T.dz * side; const x = at.x, y = at.y, z = at.z;
   for (let i = 0; i < 2; i++) { const o: Shot = { gain: power * (i ? 0.8 : 1), at: t + i * gap, pos: { x, y, z }, ref: 4 }; if (inside) shot('train.joint.in', { ...o, bus: 'near' }); else shot('train.joint', o); }
   // Те же стыки под соседними вагонами: их слышно раньше и позже нашего.
   for (const k of v > 9 ? [1, -1] : [1, -1, 2]) {
     const wait = ((((k * CAR) % JOINT) + JOINT) % JOINT) / v, p = { x: me.x - T.dx * k * CAR, y, z: me.z - T.dz * k * CAR };
-    shot('train.joint', { gain: power * 0.8, at: t + wait, pos: p }); shot('train.joint', { gain: power * 0.6, at: t + wait + gap, pos: p });
+    shot('train.joint', { gain: power * 0.8, at: t + wait, pos: p }); if (v < 9) shot('train.joint', { gain: power * 0.6, at: t + wait + gap, pos: p });
   }
 }
 
+/** Сцепка номер i: первая сразу за паровозом, третья — хвост. В своём вагоне её слышно и телом, поэтому мимо стены, которая глушит улицу; к ней низ — удар рамы. */
+const HITCH = [3, 14, 24.5] as const;
+function clank(t: number, gain: number): void {
+  const home = now_.inside! > 0.5 || now_.cab! > 0.5;
+  for (let i = 0; i < 3; i++) {
+    const pos = { ...back(HITCH[i]!) }, near = home && Math.hypot(pos.x - me.x, pos.z - me.z) < 9, o: Shot = { at: t + WAVE[i]!, pos, gain: gain * (1 - i * 0.14), bus: near ? 'near' : undefined, ref: 8 };
+    shot('train.couple', o); if (near) shot('train.couple', { ...o, at: o.at! + 0.03, gain: gain * 0.6, rate: 0.55 });
+  }
+}
 function halt(t: number): void {
+  if (t - T.stopAt < 2) return; // событие остановки и сам ход говорят об одном
   // Всё обрывается слоями: буфера, пар, потом металл остывает, и только потом возвращается лес.
-  T.stopAt = t; T.tick = t + 3.2;
-  for (let i = 0; i < 3; i++) shot('train.couple', { at: t + 0.04 + i * 0.19, pos: { ...back(8 + i * CAR) }, gain: 0.8 - i * 0.15 });
+  T.stopAt = t; T.tick = t + 3.2; clank(t, 0.7);
   shot('steam.burst', { at: t + 0.8, pos: { ...back(-3) }, gain: 0.9 }); shot('steam.burst', { at: t + 3.1, pos: { ...back(-2) }, gain: 0.4 });
   shot('metal.settle', { at: t + 2.2, pos: { ...back(9) }, gain: 0.8 }); shot('metal.settle', { at: t + 6.5, pos: { ...back(1) }, gain: 0.6 });
 }
-function start(t: number): void { for (let i = 0; i < 3; i++) shot('train.couple', { at: t + 0.05 + i * 0.24, pos: { ...back(5 + i * CAR) }, gain: 0.85 - i * 0.12 }); }
+/** Тронулись: цилиндры выдыхают, сцепки натягиваются одна за другой, кузов скрипит, и сразу первый удар поршня. Дальше такт считает путь: удары редкие и учащаются сами. */
+function start(t: number): void {
+  T.goneAt = t; T.left = 0.05; clank(t, 0.95); shot('steam.burst', { at: t, pos: { ...back(-5, 0.4) }, gain: 1, bus: 'near', ref: 9 });
+  if (now_.inside! > 0.5 || now_.cab! > 0.5) shot('forest.creak', { at: t + 0.5, pos: { x: me.x, y: me.y + 0.6, z: me.z }, gain: 0.5, bus: 'near', rate: 0.8 });
+}
 
 function train(t: number, dt: number): void {
   const v = now_.ride! * 14, a = dt > 0 ? (v - T.v) / dt : 0; T.v = v; T.a += (a - T.a) * clamp(dt * 3);
-  if (!T.moving && v > 0.35) { T.moving = true; if (T.seen) start(t); } else if (T.moving && v < 0.12) { T.moving = false; halt(t); } T.seen = true;
+  if (!T.moving && v > 0.35) { T.moving = true; } else if (T.moving && v < 0.12) { T.moving = false; halt(t); } T.seen = true;
   const inside = now_.inside!, cab = now_.cab!, out = 1 - inside, k = v / 14, load = T.throttle >= 0 ? clamp(T.throttle * 1.2 + (T.a > 0.05 ? 0.25 : 0)) : T.a > 0.04 ? 1 : T.a < -0.25 ? 0 : 0.55;
-  // Выхлоп: четыре на оборот, пока ухо их различает, дальше сливаются.
+  // Выхлоп слышен порознь, пока ухо их различает, дальше сливается в гул.
   // Такт считаем по пути, а не по времени: на первых сантиметрах следующий выхлоп был бы через пять секунд.
   T.left -= v * dt; if (T.left < -BEAT) T.left = 0;
   while (v > 0.05 && T.left < v * 0.1) {
-    const g = (0.45 + 0.55 * load) * (1 - 0.75 * clamp((v - 5) / 4)); T.beat = (T.beat + 1) & 3;
-    if (load > 0.02 && g > 0.05) shot('loco.chuff', { at: t + Math.max(0, T.left) / v, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 }); T.left += BEAT;
+    const first = 1 - clamp((t - T.goneAt - 6) / 6); // первые удары несут на себе всю минуту: в салоне их слышно сквозь стену
+    const g = (0.45 + 0.55 * load) * (1 - clamp((v - 6) / 5)) * (1 + 0.35 * first); T.beat = (T.beat + 1) & 3;
+    if (load > 0.02 && g > 0.05) shot('loco.chuff', { at: t + Math.max(0, T.left) / v, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 + 9 * first * inside }); T.left += BEAT;
   }
-  const nose = back(-5.5, 2.6); L.run.move(nose.x, nose.y, nose.z).gain(clamp((v - 4.5) / 4) * (0.35 + 0.65 * load)).rate(clamp(v / 10, 0.55, 1.45)); L.drift.move(nose.x, nose.y, nose.z).gain(clamp(v / 3) * (1 - load) * 0.8).rate(0.8 + k * 0.4);
-  const boiler = back(-2, 1.2); L.idle.move(boiler.x, boiler.y, boiler.z).gain(0.75 - 0.45 * clamp(v / 4));
-  const box = back(0.2, 1.4), roar = 0.25 + 0.75 * T.fire; L.fire.move(box.x, box.y, box.z).gain(roar * (1 - cab)); L.fireIn.move(box.x, box.y, box.z).gain(roar * cab);
-  L.roll.gain(out * Math.pow(k, 0.8) * (1 - cab * 0.35)).rate(0.72 + 0.5 * k); L.rollIn.gain(inside * Math.pow(k, 0.8)).rate(0.75 + 0.42 * k); L.body.gain((inside + cab * 0.5) * clamp(k * 1.6)).rate(0.9 + 0.2 * k);
+  const nose = back(-5.5, 2.6); L.run.move(nose.x, nose.y, nose.z).gain(clamp((v - 4.5) / 4) * (0.35 + 0.65 * load) * TRIP).rate(clamp(v / 10, 0.55, 1.45)); L.drift.move(nose.x, nose.y, nose.z).gain(clamp(v / 3) * (1 - load) * 0.8).rate(0.8 + k * 0.4);
+  const boiler = back(-2, 1.2); L.idle.move(boiler.x, boiler.y, boiler.z).gain((0.75 - 0.45 * clamp(v / 4)) * (0.06 + 0.94 * Math.sqrt(clamp(T.pressure))));
+  const box = back(0.2, 1.4), roar = 0.05 + 0.95 * Math.sqrt(clamp(T.fire)), close = (1 - 0.96 * now_.hush!) * (t < hushTill ? 0.45 : 1); L.fire.move(box.x, box.y, box.z).gain(roar * (1 - cab)); L.fireIn.move(box.x, box.y, box.z).gain(roar * cab * close);
+  L.roll.gain(out * Math.pow(k, 0.8) * (1 - cab * 0.35) * TRIP).rate(0.72 + 0.5 * k); L.rollIn.gain(inside * Math.pow(k, 0.8) * TRIP * close).rate(0.75 + 0.42 * k); L.body.gain((inside + cab * 0.5) * clamp(k * 1.6) * TRIP * close).rate(0.9 + 0.2 * k);
   L.bridge.gain(now_.bridge! * clamp(v / 3)).rate(0.8 + 0.4 * k);
   L.brake.move(at.x, at.y - 1, at.z).gain(v > 0.2 ? clamp((-T.a - 0.35) / 1.1 + T.brake * 0.5) * clamp(v / 1.2) * (0.35 + 0.65 * Math.exp(-v / 5)) : 0).rate(0.92 + 0.12 * k);
   if (v > 3 && T.curve > 0.004 && t > T.turn) { T.turn = t + rnd(1.4, 5); shot('train.flange', { pos: { ...back(rnd(2, 26), 0.2) }, gain: clamp(T.curve * 90, 0.2, 0.8) }); }
@@ -198,8 +215,8 @@ let scatter = 0, stepAt = 0, tired = 0, puffAt = 0;
 function mood(t: number, dt: number): void {
   const out = 1 - now_.inside!, still = 1 - clamp(now_.ride! * 5), since = t - T.stopAt, d = now_.danger!, hush = 1 - 0.75 * soft((d - 0.35) / 0.5);
   L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm! * (1 - now_.snow!)); L.roof.gain(now_.inside! * now_.storm! * (1 - now_.snow!) * (1 - now_.tunnel!) * (1 - 0.94 * now_.hush!)); L.viaduct.gain(now_.viaduct! * 0.9);
-  L.rush.gain(out * Math.pow(now_.ride!, 1.5) * (1 - now_.cab! * 0.6)).rate(0.85 + now_.ride! * 0.3);
-  L.dread.gain(soft((d - 0.15) / 0.7) * 0.9); L.heart.gain(soft((d - 0.6) / 0.35) * 0.9).rate(0.85 + clamp((d - 0.6) / 0.4) * 0.45);
+  L.rush.gain(out * Math.pow(now_.ride!, 1.5) * (1 - now_.cab! * 0.6) * TRIP).rate(0.85 + now_.ride! * 0.3);
+  const mute = 1 - 0.97 * now_.hush!; L.dread.gain(soft((d - 0.15) / 0.7) * 0.9 * mute); L.heart.gain(soft((d - 0.6) / 0.35) * 0.9 * mute).rate(0.85 + clamp((d - 0.6) / 0.4) * 0.45);
   if (still > 0.7 && since > 14 && d < 0.55) {
     if (!scatter) scatter = t + rnd(3, 8);
     if (t > scatter) {
@@ -212,7 +229,7 @@ function mood(t: number, dt: number): void {
 }
 
 // ——— голоса ———
-const raw = new Map<string, Promise<ArrayBuffer | null>>(), queue: { key: string; pos: P3 | null }[] = []; let sayEnd = 0, busy = false;
+const raw = new Map<string, Promise<ArrayBuffer | null>>(), queue: { key: string; pos: P3 | null }[] = []; let sayEnd = 0, hushTill = 0, busy = false;
 const fetchLine = (key: string, url = `voice/${key}.m4a`): Promise<ArrayBuffer | null> => { let p = raw.get(key); if (!p) raw.set(key, p = fetch(BASE + url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => { raw.delete(key); return null; })); return p; };
 const ready = new Map<string, AudioBuffer>();
 async function decodeLine(key: string): Promise<AudioBuffer | null> {
@@ -223,8 +240,8 @@ function line(key: string, pos: P3 | null, wait: boolean): Promise<void> | void 
   const b = ready.get(key); if (b) { sound(key, b, pos, wait); return; } return decodeLine(key).then((q) => { if (q) sound(key, q, pos, wait); });
 }
 function sound(key: string, buf: AudioBuffer, pos: P3 | null, wait: boolean): void {
-  const whisper = key.startsWith('passenger'), far = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, end = shot('', { name: key, buf: { buf, off: 0 }, dur: buf.duration, bus: whisper ? 'near' : 'voice', pos, head: whisper, ref: whisper ? 1.2 : clamp(far * 0.45, 4, 90), dry: !whisper }); // рацию и столб слышно и издалека: тише, но не тише −7 дБ
-  if (wait && end) sayEnd = end;
+  const whisper = key.startsWith('passenger'), far = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, end = shot('', { name: key, buf: { buf, off: 0 }, dur: buf.duration, bus: whisper ? 'near' : 'voice', pos, head: whisper, ref: whisper ? 3 : clamp(far * 0.62, 4, 90), dry: !whisper }); // рацию и столб слышно и издалека: тише, но не тише −4 дБ
+  if (wait && end) sayEnd = end; if (whisper && end && far < 6) hushTill = end; // шепчут рядом: мир на миг прислушивается
 }
 function speak(key: string, pos: P3 | null): void {
   if (key.startsWith('passenger')) { void line(key, pos, false); return; }
@@ -241,13 +258,13 @@ let before = 0, opened = 0, numbFrom = 0, numbTill = 0; const goal = { lp: 0, wg
 function to(p: AudioParam, k: keyof typeof goal, v: number, t: number, tau: number): void { if (Math.abs(goal[k] - v) > 0.01 * Math.max(Math.abs(v), 0.05)) { goal[k] = v; p.setTargetAtTime(v, t, tau); } }
 function tick(): void {
   if (!ctx || !G || (ctx.state !== 'running' && !filming)) return; const t = ctx.currentTime, dt = Math.min(0.2, t - before); if (dt < 0.012) return; before = t;
-  for (const k in want) { const w = want[k]!, s = k === 'ride' ? 12 : k === 'danger' ? 1.5 : k === 'hush' ? 1.4 : 6; now_[k]! += (w - now_[k]!) * (1 - Math.exp(-s * dt)); if (Math.abs(w - now_[k]!) < 0.002) now_[k] = w; }
+  for (const k in want) { const w = want[k]!, s = k === 'ride' ? 12 : k === 'danger' ? 1.5 : k === 'hush' ? (w > now_[k]! ? 2.2 : 0.9) : 6; now_[k]! += (w - now_[k]!) * (1 - Math.exp(-s * dt)); if (Math.abs(w - now_[k]!) < 0.002) now_[k] = w; }
   const i = now_.inside!, cab = now_.cab!, open = soft((opened - t) / 1.2), shut = i * (1 - open * 0.7);
   // Стены вагона держат верх: снаружи остаются гул и удары. Открыли дверь — мир ворвался.
-  to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); const still = 1 - now_.hush! * 0.97; // тишина по просьбе сюжета: поезд и лес уходят, остаются голос и то, что рядом
+  to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); const still = (1 - now_.hush! * 0.97) * (t < hushTill ? 0.45 : 1); // тишина по просьбе сюжета: поезд и лес уходят, остаются голос и то, что рядом
   to(G.worldG.gain, 'wg', (1 - shut * 0.35 - cab * 0.1) * still, t, 0.1);
   to(G.ambLp.frequency, 'amb', 18000 * Math.pow(620 / 18000, shut) * (1 - cab * 0.5), t, 0.1); const numb = t > numbFrom && t < numbTill; to(G.bus.amb.gain, 'ag', (1 - shut * 0.45) * (0.12 + 0.88 * still) * (numb ? 0.15 : 1), t, numb ? 0.05 : numbTill > t - 4 ? 0.8 : 0.12);
-  to(G.duck.gain, 'duck', t < sayEnd ? 0.56 : 1, t, t < sayEnd ? 0.1 : 0.45); to(G.room.gain, 'room', clamp(i * 0.55 + cab * 0.3), t, 0.15); to(G.forest.gain, 'forest', 0.7 - 0.4 * now_.ride!, t, 0.3); to(G.tunnel.gain, 'tun', now_.tunnel! * 0.6, t, 0.25);
+  to(G.duck.gain, 'duck', t < sayEnd ? 0.52 - 0.2 * now_.ride! : 1, t, t < sayEnd ? 0.12 : 1.1); to(G.room.gain, 'room', clamp(i * 0.55 + cab * 0.3), t, 0.15); to(G.forest.gain, 'forest', 0.7 - 0.4 * now_.ride!, t, 0.3); to(G.tunnel.gain, 'tun', now_.tunnel! * 0.6, t, 0.25);
   if (now_.tunnel! > 0.01 !== inTunnel) { inTunnel = !inTunnel; for (const b of [G.bus.world, G.bus.near]) if (inTunnel) b.connect(G.tunnel); else b.disconnect(G.tunnel); }
   train(t, dt); mood(t, dt); talk(t);
   for (const l of own) l.tick(t); for (let k = extra.length - 1; k >= 0; k--) { extra[k]!.tick(t); if (extra[k]!.done) extra.splice(k, 1); }
@@ -262,21 +279,71 @@ async function thaw(key: string): Promise<Loaded | null> {
   const f = bank?.files[key]; if (!f || !bank) return null; const d = await fetchLine(key, f.url), was = files.get(key); if (was) return was; if (!d) return null;
   try { const buf = await decode('', f.rate, d.slice(0)), q = { buf, off: markAt(buf, bank.mark) }; files.set(key, q); warm.push(key); if (warm.length > 4 && !filming) files.delete(warm.shift()!); return q; } catch (e) { console.warn('звук не раскрылся', key, e); return null; }
 }
-async function load(groups: string[]): Promise<void> {
+async function load(groups: string[], withRare = filming || background): Promise<void> {
   const b = await getBank(); if (!b) return;
   for (const g of groups) for (const [k, f] of Object.entries(b.files)) {
-    if (f.group !== g || wanted.has(k)) continue; wanted.add(k);
-    if (f.rare) { if (filming) await thaw(k); else void fetchLine(k, f.url); continue; }
+    if (f.group !== g || wanted.has(k)) continue;
+    if (f.rare) {
+      if (!withRare) continue;
+      wanted.add(k);
+      if (filming) await thaw(k); else void fetchLine(k, f.url);
+      continue;
+    }
+    wanted.add(k);
     try { const buf = await decode(BASE + f.url, f.rate); files.set(k, { buf, off: markAt(buf, b.mark) }); } catch (e) { wanted.delete(k); console.warn('звук не загрузился', k, e); }
   }
 }
 // Нужны всегда; остальные группы живут в памяти только в своей главе.
 const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 1: ['ch1'], 2: ['ch2'], 3: ['ctl'], 4: ['empty', 'ch4'], 5: ['ch5'] };
-let asked = 1;
+// Порядок предзагрузки первых 45 секунд главы 1 (по data/chapters/ch1.json и журналу прохода):
+// 1) theme.open.0, 2) steam.burst + metal.settle, 3) ch1 (часы, стук, пила), 4) первые реплики,
+// 5) tree.fall + лес + мигание лампы, 6) реплики 30–45 с, затем всё остальное.
+const CH1_VOICE_P1 = ['scene.ch1.call.', 'scene.ch1.first.', 'vira.help.radio.', 'scene.ch1.second.1'];
+const CH1_VOICE_P2 = ['scene.ch1.second.', 'scene.ch1.axe.', 'vira.help.axe.', 'vira.help.wood.', 'scene.ch1.speaker.'];
+const CH1_RARE_P1 = ['theme.open.', 'steam.burst.', 'metal.settle.'];
+const CH1_RARE_P2 = ['tree.fall.', 'forest.creak.', 'forest.twig.', 'forest.knock.', 'forest.owl.', 'lamp.flicker.'];
+const rankOf = (key: string, lists: readonly (readonly string[])[]): number => {
+  for (let i = 0; i < lists.length; i++) if (lists[i]!.some((p) => key.startsWith(p))) return i;
+  return lists.length;
+};
+let asked = 1, background = false;
+async function fetchRare(keys: string[], b: Bank): Promise<void> {
+  let i = 0;
+  const run = async (): Promise<void> => {
+    while (i < keys.length) {
+      const k = keys[i++]!, f = b.files[k];
+      if (!f || !f.rare || wanted.has(k)) continue;
+      wanted.add(k);
+      if (filming) await thaw(k); else await fetchLine(k, f.url);
+    }
+  };
+  await Promise.all([run(), run()]);
+}
 async function preload(chapter: number): Promise<void> {
-  asked = chapter;   want.snow = now_.snow = chapter === 4 ? 1 : 0; const b = await getBank(); if (!b || asked !== chapter) return; const need = CHAPTER[chapter] ?? [];
+  asked = chapter; want.snow = now_.snow = chapter === 4 ? 1 : 0; const b = await getBank(); if (!b || asked !== chapter) return; const need = CHAPTER[chapter] ?? [];
   for (const [k, f] of Object.entries(b.files)) if (!GROUPS.includes(f.group) && !need.includes(f.group) && files.delete(k)) wanted.delete(k); // то, что ещё звучит, доиграет: источник держит свой буфер
-  await load(need); if (asked !== chapter) return; const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
+  const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
+  if (chapter === 1) keys.sort((a, z) => rankOf(a, [CH1_VOICE_P1, CH1_VOICE_P2]) - rankOf(z, [CH1_VOICE_P1, CH1_VOICE_P2]));
+  if (chapter === 1 && !filming) {
+    // 1–2: тема + остановка поезда (6-я секунда), 3: ch1 (часы с 1-й секунды), 4: первые реплики, 5: ель/лес, 6: остальные реплики и редкие.
+    const rares = Object.entries(b.files).filter(([k, f]) => f.rare && (GROUPS.includes(f.group) || need.includes(f.group) || k === 'theme.open.0')).map(([k]) => k);
+    await fetchRare(rares.filter((k) => rankOf(k, [CH1_RARE_P1]) === 0), b);
+    if (asked !== chapter) return;
+    await load(need, false);
+    if (asked !== chapter) return;
+    const earlyV = keys.filter((k) => rankOf(k, [CH1_VOICE_P1]) === 0);
+    await Promise.all(earlyV.map((k) => fetchLine(k)));
+    if (asked !== chapter) return;
+    await fetchRare(rares.filter((k) => rankOf(k, [CH1_RARE_P2]) === 0), b);
+    if (asked !== chapter) return;
+    const restV = keys.filter((k) => rankOf(k, [CH1_VOICE_P1]) > 0);
+    let i = 0; const runV = async (): Promise<void> => { while (i < restV.length && asked === chapter) { const k = restV[i++]!; await fetchLine(k); } };
+    await Promise.all([runV(), runV(), runV()]);
+    if (asked !== chapter) return;
+    await fetchRare(rares.filter((k) => rankOf(k, [CH1_RARE_P1, CH1_RARE_P2]) === 2), b);
+    return;
+  }
+  await load([...GROUPS, ...need], true); if (asked !== chapter) return;
   let i = 0; const run = async (): Promise<void> => { while (i < keys.length) { const k = keys[i++]!; if (filming) await decodeLine(k); else await fetchLine(k); } }; await Promise.all([run(), run(), run()]);
 }
 
@@ -285,7 +352,7 @@ const wake = (): void => { if (ctx && !filming && ctx.state !== 'running' && !do
 
 const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof', 'step_snow']);
 export const audio = {
-  /** Зовётся из касания: до него Safari молчит. */
+  /** Зовётся из касания: до него Safari молчит. До первого кадра грузим только основные паки, редкие и реплики — после него. */
   unlock(): void {
     if (ctx) { wake(); return; }
     // Иначе на айфоне с выключенным звонком игра была бы немой.
@@ -293,35 +360,46 @@ export const audio = {
     const film = given(); filming = !!film; ctx = film ?? new AudioContext({ latencyHint: 'interactive' }); G = build(ctx); pools.flat = pool(ctx, 10, ''); pools.world = pool(ctx, 24, 'equalpower'); pools.head = pool(ctx, 5, 'HRTF'); audio.volume(vol.sound, vol.music);
     const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 128, ctx.sampleRate); q.connect(ctx.destination); q.start(); wake();
     for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, wake, { passive: true }); document.addEventListener('visibilitychange', wake);
-    all = load(GROUPS).then(() => preload(asked)); // глава могла смениться, пока банк ехал
+    if (filming || background) all = load(GROUPS, true).then(() => preload(asked));
+    else all = load(GROUPS, false); // редкие и реплики главы стартуют после первого кадра через warmup()
     if (film) (film as AudioContext & { karpatyReady?: Promise<void> }).karpatyReady = all;
+  },
+  /** После первого кадра: догрузить редкие звуки и реплики главы в порядке первых 45 секунд, не мешая загрузке сцены. */
+  warmup(chapter = asked): void {
+    asked = chapter;
+    if (background) { void preload(chapter); return; }
+    background = true;
+    const base = all ?? load(GROUPS, false);
+    all = base.then(() => preload(asked));
   },
   listener(x: number, y: number, z: number, yaw: number): void {
     if (!T.known) { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); if (want.ride! > 0.05 && d > 0.02 && d < 3) { T.dx += (dx / d - T.dx) * 0.1; T.dz += (dz / d - T.dz) * 0.1; const n = Math.hypot(T.dx, T.dz) || 1; T.dx /= n; T.dz /= n; } if (want.ride! > 0.05 || want.inside! > 0.5 || !T.seen) { T.x = x + T.dx * 9; T.y = y - 1.7; T.z = z + T.dz * 9; } }
     me.x = x; me.y = y; me.z = z; me.sin = Math.sin(yaw); me.cos = Math.cos(yaw); tick();
   },
-  play(name: string, pos?: Vector3 | P3, volume = 1): void {
+  /** close: звук идёт мимо стен и мимо тишины, которую для него и устроили. */
+  play(name: string, pos?: Vector3 | P3, volume = 1, close = false): void {
     if (!ctx || !bank) return; const t = ctx.currentTime;
-    if (name === 'rail_joint') { joint(volume); return; }
+    if (name === 'rail_joint') { joint(volume); return; } if (name === 'depart') { start(t); return; } if (name === 'arrive') { halt(t); return; }
     if (now_.snow! > 0.5 && (name === 'step_forest' || name === 'step_gravel')) name = 'step_snow';
     const say = name in bank.voice ? name : `${name}@0` in bank.voice ? `${name}@${Math.random() < 0.5 && `${name}@1` in bank.voice ? 1 : 0}` : '';
     if (say) { speak(say, pos ? { x: pos.x, y: pos.y, z: pos.z } : null); return; }
     if (DOORS.has(name)) opened = t + 1.5;
     if (STEPS.has(name) && !pos) { const gap = t - stepAt; stepAt = t; tired = gap < 0.42 ? Math.min(1, tired + 0.09) : tired; }
-    if (now_.inside! < 0.5 && (name === 'chop' || name === 'tree_fall')) { numbFrom = t + (name === 'chop' ? 0 : 2.7); numbTill = numbFrom + (name === 'chop' ? 1.5 : 3); }
+    if (now_.inside! < 0.5 && (name === 'chop' || name === 'tree_fall')) { numbFrom = t + (name === 'chop' ? 0 : 1.6); numbTill = numbFrom + (name === 'chop' ? 1.5 : 3); }
     const p = pos ? { x: pos.x, y: pos.y, z: pos.z } : null, near = p && name !== 'roof_step' && (now_.inside! > 0.5 || now_.cab! > 0.5) && Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) < 7;
     const ls = NAMES[name]; if (!ls) { shot(name, { pos: p, gain: volume }); return; }
-    for (const [id, g, wait = 0] of ls) shot(id, { pos: p, gain: g * volume, at: t + wait, bus: near ? 'near' : undefined });
+    const far = FAR[name]; // стук в дверь слышен через весь поезд и сквозь тишину, которую сам же и принёс
+    for (const [id, g, wait = 0] of ls) shot(id, { pos: p, gain: g * volume, at: t + wait, bus: near || far || close ? 'near' : undefined, ref: far });
   },
   /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, viaduct, storm, snow (шаги по снегу; preload(4) включает сам) и hush (1 — почти полная тишина вокруг). now — сразу, без разгона. */
   scene(name: string | Record<string, number>, amount = 1, now = false): void {
-    if (typeof name === 'string') { want[name] = amount; if (now) now_[name] = amount; else now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
+    if (typeof name === 'string') { want[name] = amount; if (now) { now_[name] = amount; if (name === 'ride') { T.v = amount * 14; T.a = 0; } /* уже едем, а не тронулись рывком */ } else now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
   },
   /** Необязательное: где паровоз и как он идёт. С ним выхлоп и топка стоят на своём месте. pos — середина паровоза, yaw — куда едет, доли 0…1. */
   train(pos: P3, yaw: number, s?: Partial<TrainSound>): void {
     T.known = true; T.dx = Math.sin(yaw); T.dz = Math.cos(yaw); T.x = pos.x - T.dx; T.y = pos.y; T.z = pos.z - T.dz;
     const v = Math.abs(s?.v ?? want.ride! * 14); if (v > 1) { let d = yaw - T.lastYaw; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; T.curve += (clamp(Math.abs(d) * 60 / v, 0, 0.05) - T.curve) * 0.06; } T.lastYaw = yaw;
-    if (s?.fire !== undefined) T.fire = s.fire; if (s?.throttle !== undefined) T.throttle = s.throttle; if (s?.brake !== undefined) T.brake = s.brake;
+    if (s?.fire !== undefined) T.fire = s.fire; if (s?.pressure !== undefined) T.pressure = s.pressure; if (s?.throttle !== undefined) T.throttle = s.throttle; if (s?.brake !== undefined) T.brake = s.brake;
   },
   /** Необязательное: где ближайший безбілетник. Его дыхание и шорох одежды слышно метров с семи; null — никого. */
   threat(pos: P3 | null): void { if (!pos) { L.ghost.gain(0); return; } const d = Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z); L.ghost.move(pos.x, pos.y + 1.5, pos.z).gain(soft((8 - d) / 6)); },
@@ -338,6 +416,7 @@ export const audio = {
   },
   /** Тема из трёх нот. open — меню и конец главы, без последней ноты; end — только конец игры; null — тихо увести. */
   theme(which: 'open' | 'end' | null): void {
+    if (which && !ctx) audio.unlock(); // меню просит тему первым касанием, до него звука ещё нет
     const mine = ++themeId; if (ctx && tune) { const { s, g } = tune; g.gain.setTargetAtTime(0, ctx.currentTime, 0.5); s.stop(ctx.currentTime + 3); tune = null; } if (!which) return;
     void getBank().then(() => thaw(`theme.${which}.0`)).then((b) => {
       const c = bank?.sounds[`theme.${which}`]; if (!b || !c?.v || !ctx || !G || mine !== themeId) return; const s = ctx.createBufferSource(), g = ctx.createGain(), [a, d] = c.v[0]!;
@@ -350,7 +429,7 @@ export const audio = {
   },
   load, preload,
   /** Банк, все группы и реплики главы скачаны; на съёмке ещё и раскодированы. */
-  async ready(chapter = 1): Promise<void> { if (all) await all; else await load(GROUPS); await preload(chapter); },
+  async ready(chapter = 1): Promise<void> { background = true; if (all) await all; await load(GROUPS, true); await preload(chapter); },
   volume(sound: number, music: number): void { vol.sound = sound; vol.music = music; if (!G || !ctx) return; const t = ctx.currentTime; G.sfx.gain.setTargetAtTime(sound * sound, t, 0.05); G.say.gain.setTargetAtTime(sound, t, 0.05); G.music.gain.setTargetAtTime(music * music, t, 0.05); },
   pause(on: boolean): void { if (on) void ctx?.suspend().catch(() => undefined); else wake(); },
   /** Для песочницы. */

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Color, Group, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
+import { density, deviceOf } from './level.ts';
 import { Lighting } from './light.ts';
 import { near, Picker, rank, type Lit } from './lights.ts';
 import { Governor } from './governor.ts';
@@ -105,6 +106,17 @@ test('одиночная заминка ничего не меняет', () => {
   for (let i = 0; i < 300; i++) assert.equal(g.push(i % 100 === 50 ? 0.4 : 1 / 60, 0.002), 'none');
 });
 
+test('в кабине топка и лампа горят всегда: вагон и огни станции их места не отбирают', () => {
+  const scene = new Scene(), cam = new PerspectiveCamera(), cab = new Group(), car = new Group(), L = new Lighting({ shadowMap: {} } as WebGLRenderer, scene); car.position.z = -9; scene.add(cam, cab, car);
+  const c = () => new Color(1, 1, 1), mood = { sky: c(), ground: c(), ambient: 1, moon: c(), moonPower: 1, fogLow: 0, fogAll: 0, fogHeight: 1, beams: 1, exposure: 1 };
+  L.addRoom({ object: cab, min: new Vector3(-1.2, 0.9, -3.4), max: new Vector3(1.2, 3.5, -0.9), sky: c(), ground: c(), power: 1 });
+  const own = [new Vector3(0, 3.15, -2), new Vector3(0, 1.64, -1.05)]; L.add({ kind: 'point', pos: own[0]!, color: 1, intensity: 4, range: 6, parent: cab }); L.add({ kind: 'point', pos: own[1]!, color: 2, intensity: 2.4, range: 5, parent: cab });
+  for (const z of [2, -2]) L.add({ kind: 'point', pos: new Vector3(0, 3.2, z), color: 3, intensity: 4, range: 6, parent: car });
+  for (const x of [4, -4, 6]) L.add({ kind: 'point', pos: new Vector3(x, 3, 8), color: 4, intensity: 8, range: 24 });
+  cam.position.set(0.6, 2.67, -1.86); cam.updateMatrixWorld(); scene.updateMatrixWorld(true); for (let i = 0; i < 180; i++) L.update(1 / 60, cam, new Vector3(), i / 60, mood);
+  const lit = scene.children.filter((o) => (o as { isPointLight?: boolean }).isPointLight).map((o) => (o as unknown as { color: Color }).color.getHex()); assert.ok(lit.includes(1) && lit.includes(2), `горят ${lit.join(' ')}`);
+});
+
 // Остаток — дробные числа, которые V8 сам кладёт в кучу; новых объектов нет.
 test('мусора в кадре нет: 24 огня и 5 помещений', () => {
   const scene = new Scene(), cam = new PerspectiveCamera(), car = new Group(), at = new Vector3(), L = new Lighting({ shadowMap: {} } as WebGLRenderer, scene);
@@ -118,4 +130,11 @@ test('мусора в кадре нет: 24 огня и 5 помещений', (
   // Сборщик может вмешаться, поэтому берём лучший из нескольких прогонов.
   for (let k = 0; k < 6; k++) { const a = process.memoryUsage().heapUsed; step(2000); const b = process.memoryUsage().heapUsed; if (b >= a) least = Math.min(least, (b - a) / 2000); }
   assert.ok(least < 400, `${least.toFixed(0)} байт на кадр`); console.log(`мусор света: ${least.toFixed(1)} байт на кадр`);
+});
+
+test('плотность high: iPad 1,7, MacBook 2,0, iPhone 1,75; mid и low на iPad и MacBook прежние', () => {
+  const pad = deviceOf(834, true), desk = deviceOf(900, false), phone = deviceOf(420, true);
+  assert.deepEqual([pad, desk, phone].map((d) => density('high', d)), [1.7, 2, 1.75]);
+  assert.deepEqual([pad, desk, phone].map((d) => density('mid', d)), [1.6, 1.6, 1.5]);
+  assert.deepEqual([pad, desk, phone].map((d) => density('low', d)), [1.3, 1.3, 1.25]);
 });

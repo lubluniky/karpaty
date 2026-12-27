@@ -13,6 +13,7 @@ import { FRAG, FRAG_MAP, FRAG_NORMAL, FRAG_WET, VERT, wetUniforms } from './glsl
 import { createDevices, SHUT, SIGNAL, STAND, type Kind, type Lamp, type Thing } from './kit.ts';
 import { bedY, link, rubble, span } from './shape.ts';
 import { away, SIDING, through, type Knot } from './siding.ts';
+import { uRainWet } from '../wet/knob.ts';
 
 export { GAUGE } from './shape.ts';
 export interface Track extends System {
@@ -83,7 +84,7 @@ export function createTrack(d: WorldData): Track {
   if (kind >= 0) for (let i = 0; i < d.count; i++) if (d.type[i] === kind) { const s = nearestS(d.rail, d.x[i]!, d.z[i]!); railAt(d.rail, s, pose); const t: Thing = { kind: 'pole', name: '', x: d.x[i]!, y: d.y[i]!, z: d.z[i]!, yaw: pose.yaw, scale: 1, state: 0, want: 0, no: i % 97, r: 0 }; things.push(t); row.push({ t, s }); }
   row.sort((a, b) => a.s - b.s); for (let i = 1; i < row.length; i++) if (row[i]!.s - row[i - 1]!.s < 90) wires.push({ a: row[i - 1]!.t, b: row[i]!.t });
 
-  const uniforms = { tGround: g.color, tGroundN: g.normal, kEye: { value: new Vector3() }, kPix: { value: 0.0016 }, uSnowy: shared.uSnowy, uOrigin: shared.uOrigin, ...wetUniforms };
+  const uniforms = { tGround: g.color, tGroundN: g.normal, kEye: { value: new Vector3() }, kPix: { value: 0.0016 }, uSnowy: shared.uSnowy, uOrigin: shared.uOrigin, uRainWet, ...wetUniforms };
   const material = new MeshStandardMaterial({ color: 0xffffff });
   material.customProgramCacheKey = () => 'kintseva-track';
   material.onBeforeCompile = (s) => {
@@ -128,17 +129,19 @@ export function createTrack(d: WorldData): Track {
       bx = Math.round(eye.x / TILE) * TILE; bz = Math.round(eye.z / TILE) * TILE; root.position.set(bx, 0, bz); root.updateMatrixWorld(true);
       uniforms.kEye.value.set(eye.x - bx, eye.y, eye.z - bz); uniforms.kPix.value = 1.1 / (c.projectionMatrix.elements[5]! * Math.max(300, e.renderer.domElement.height) * 0.5);
       const s = nearestS(d.rail, eye.x, eye.z);
+      // С вагона камешек не разглядеть: глаза выше 2,35 м над рельсом — мелкая щебёнка уступает грубой, к 2,6 м вся.
+      const low = Math.min(1, Math.max(0, (2.6 - eye.y + main.A[Math.min(main.n - 1, Math.max(0, Math.floor(s / RAIL_STEP))) * 5 + 1]!) / 0.25));
       for (const q of all) q.n = 0;
       for (let w = 0; w < lines.length; w++) {
         const q = lines[w]!, A = q.A, i0 = w ? q.from : Math.max(0, Math.floor((s - FAR) / RAIL_STEP)), i1 = w ? q.n - 1 : Math.min(q.n - 1, Math.floor((s + FAR) / RAIL_STEP));
         for (let i = i0; i <= i1; i++) {
           const j = i * 5; ball.center.set((A[j]! + A[j + 5]!) / 2, A[j + 1]!, (A[j + 2]! + A[j + 7]!) / 2); const x = ball.center.x - eye.x, y = ball.center.y - eye.y, z = ball.center.z - eye.z, far = Math.max(0, Math.sqrt(x * x + y * y + z * z) - 2);
           if (far > FAR || !frustum.intersectsSphere(ball)) continue;
-          const z0 = q.near[i]!, stones = STONES * z0, boulders = BOULDERS * z0;
+          const z0 = q.near[i]!, stones = STONES * z0 * low, boulders = BOULDERS * z0;
           put(links[far < NEAR * z0 ? 0 : far < MID * z0 ? 1 : 2]!, q, i, 0, 0, 0); if (!w && deck && bridge[i] && (bridge[i] === 1 || far < 56) && deck.n < 48) put(deck, q, i, 0, 0, 0);
           if (far < boulders && !(q.flag[i]! & 1)) for (let k = 0; k < 4; k++) {
             const t = (k + 0.5) / 4, x = A[j]! + (A[j + 5]! - A[j]!) * t - eye.x, y = A[j + 1]! - eye.y, z = A[j + 2]! + (A[j + 7]! - A[j + 2]!) * t - eye.z, m = Math.sqrt(x * x + y * y + z * z);
-            if (m < stones + 0.6) { if (small.n < 40) put(small, q, i, k, stones * 0.5, stones + 1); } else if (m < boulders && large.n < 80) put(large, q, i, k, boulders * 0.5, boulders + 1);
+            if (low && m < stones + 0.6) { if (small.n < 40) put(small, q, i, k, stones * 0.5, stones + 1); } else if (m < boulders && large.n < 80) put(large, q, i, k, boulders * 0.5, boulders + 1);
           }
         }
       }

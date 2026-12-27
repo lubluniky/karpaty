@@ -1,12 +1,13 @@
 /** Где вещь из задания. Место берём у живых предметов из сети: сдвинули вещь или поезд — метка идёт следом. */
 import type { Net, NetEntity } from '../net/types.ts';
 import { Kind } from '../net/proto.gen.ts';
+import { CARS, car, toWorld } from '../game/train.ts';
 
 /** Главное задание: первое несделанное. Щиты на окна по желанию, поэтому уступают любому другому. */
 export const chief = <Q extends { id: string; done: boolean }>(quests: readonly Q[]): Q | null => { let side: Q | null = null; for (let i = 0; i < quests.length; i++) { const q = quests[i]!; if (q.done) continue; if (!q.id.endsWith('.windows')) return q; side ??= q; } return side; };
 
 export interface Spot { x: number; y: number; z: number }
-export type Points = Record<string, { x: number; z: number; y?: number } | undefined>;
+export type Points = Record<string, { x: number; z: number; y?: number; word?: string } | undefined>;
 type Want = { item?: string | readonly [string, string]; /** Пока вещь ни у кого, ищем её, потом следующее. */ then?: Want; fit?: string; point?: string; aboard?: boolean };
 /** Ключ — задание и шаг. Чего здесь нет, у того нет одного места. */
 const WANT: Record<string, Want> = {
@@ -16,6 +17,7 @@ const WANT: Record<string, Want> = {
   'ch1.windows.0': { aboard: true, then: { item: 'nails' } }, 'ch1.windows.1': { aboard: true, then: { fit: 'workbench' } }, 'ch1.windows.2': { aboard: true },
   'ch1.steam.0': { fit: 'firebox' },
   'ch1.depart.0': { fit: 'handbrake' }, 'ch1.depart.1': { aboard: true }, 'ch1.depart.2': { fit: 'throttle' },
+  'ch1.ride.0': { point: 'roof' }, 'ch2.ride.0': { point: 'roof' }, // точка есть, только пока зовут на крышу: game/game.ts, climb()
   'ch1.tree.0': { item: 'saw' }, 'ch1.tree.1': { point: 'tree' }, 'ch1.go_on.0': { aboard: true },
 };
 /** Отказ и вещь, в которой дело. */
@@ -25,23 +27,34 @@ export function createGoal(net: Net): Goal {
   const s = net.state; let step = '', id = '', n = -1, seen: NetEntity | null = null, next = 0, far = 0, why: Want | null = null, until = 0, word = '';
   const look = (kind: number, name: string, me: NetEntity): NetEntity | null => { let best: NetEntity | null = null, d = 1e9; for (const e of s.entities.values()) { if (e.kind !== kind || e.typeName !== name) continue; const q = Math.hypot(e.wx - me.wx, e.wz - me.wz) + (e.frame === me.frame ? 0 : 3); if (q < d) { d = q; best = e; } } return best; };
   const put = (out: Spot, x: number, y: number, z: number, me: NetEntity) => { out.x = x; out.y = y; out.z = z; far = Math.hypot(x - me.wx, z - me.wz); return true; };
+  /** Вещь в вагоне, а мы снаружи: ведём к ближайшим ступеням, стена не в счёт. f — вагон, 0 — любой. Там же горит отблеск из game/want.ts. */
+  const step3 = { x: 0, y: 0, z: 0 }, enter = (f: number, out: Spot, me: NetEntity): boolean => { let d = 1e9; for (let i = f || 1; i <= (f || CARS); i++) { const c = car(i), p = s.frames[i]; if (!c || !p) continue; for (const q of c.steps) { toWorld(p, q.x, c.floor + 0.7, q.z, step3); const k = Math.hypot(step3.x - me.wx, step3.z - me.wz); if (k < d) { d = k; put(out, step3.x, step3.y, step3.z, me); } } } return d < 1e9; };
   const at = (w: Want, out: Spot, me: NetEntity, points?: Points): boolean => {
     if (w.item || w.fit) {
       if (!seen || s.entities.get(seen.id) !== seen || performance.now() > next) { next = performance.now() + 400; const hero = (s.mates.find((m) => m.id === s.me)?.hero ?? 0) & 1; seen = w.fit ? look(Kind.build, w.fit, me) : look(Kind.item, typeof w.item === 'string' ? w.item : w.item![hero]!, me); }
-      if (seen) word = `${w.fit ? 'build' : 'item'}.${seen.typeName}`; if (seen) return put(out, seen.wx, seen.wy + 0.12, seen.wz, me); return w.then ? at(w.then, out, me, points) : false;
+      if (seen) word = `${w.fit ? 'build' : 'item'}.${seen.typeName}`; if (seen && seen.frame && !me.frame && enter(seen.frame, out, me)) { word = 'ui.goal.enter'; return true; } if (seen) return put(out, seen.wx, seen.wy + 0.12, seen.wz, me); return w.then ? at(w.then, out, me, points) : false;
     }
-    if (w.point) { const p = points?.[w.point]; word = `ui.goal.${w.point}`; return p ? put(out, p.x, p.y ?? me.wy + 1, p.z, me) : false; }
-    const car = s.frames[2]; if (w.aboard && me.frame === 0) word = 'ui.goal.train'; if (w.aboard && me.frame === 0) return car ? put(out, car.x, car.y + 2, car.z, me) : false; return w.then ? at(w.then, out, me, points) : false;
+    if (w.point) { const p = points?.[w.point]; word = p?.word || `ui.goal.${w.point}`; return p ? put(out, p.x, p.y ?? me.wy + 1, p.z, me) : false; }
+    if (w.aboard && me.frame === 0) { word = 'ui.goal.enter'; return enter(0, out, me); } return w.then ? at(w.then, out, me, points) : false;
+  };
+  /** Разбитое окно: 4 — разбито, 8 — забито. Метка на том, что разбили при нас, пока не забьют или задание не сменится. */
+  const shot = new Set<number>(); let hole: NetEntity | null = null, holeAt = '', scan = 0, first = true;
+  const windows = (me: NetEntity): void => {
+    if (hole && (s.entities.get(hole.id) !== hole || (hole.state & 12) !== 4 || holeAt !== step)) hole = null;
+    if (performance.now() < scan) return; scan = performance.now() + 400; let d = 1e9;
+    for (const e of s.entities.values()) { if (e.typeName !== 'window' || !e.frame) continue; if ((e.state & 12) !== 4) { shot.delete(e.id); continue; } if (shot.has(e.id)) continue; shot.add(e.id); if (first) continue; const k = Math.hypot(e.wx - me.wx, e.wz - me.wz); if (k < d) { d = k; hole = e; holeAt = step; } }
+    first = false;
   };
   return {
     get step() { return step; }, get far() { return far; }, get word() { return word; },
-    get blamed() { return why !== null; },
+    get blamed() { return why !== null || hole !== null; },
     blame(k) { const w = BLAME[k]; if (w) { why = w; until = performance.now() + 10000; seen = null; } },
     find(out, points) {
       if (why && performance.now() > until) { why = null; seen = null; }
       const q = chief(s.quests);
       const me = s.entities.get(s.me); if (why && me) return at(why, out, me, points);
       if (!q) { step = id = ''; return false; } if (q.id !== id || q.step !== n) { id = q.id; n = q.step; step = `${id}.${n}`; seen = null; }
+      if (me) windows(me); if (hole && me) { if (!me.frame && enter(hole.frame, out, me)) { word = 'ui.goal.enter'; return true; } word = 'ui.goal.window'; return put(out, hole.wx, hole.wy, hole.wz, me); }
       const w = WANT[step]; return !!w && !!me && at(w, out, me, points);
     },
   };

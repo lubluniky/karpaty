@@ -172,6 +172,9 @@ func (r *Rules) smash(e *game.Entity, dmg float32, by *game.Entity) bool {
 	if e.Type == r.d.door {
 		e.State |= buildOpen
 	}
+	if e.Type == r.d.window {
+		r.pane = e.Frame
+	}
 	r.s.Stats.Broken++
 	r.emit(ev{what: proto.WhatBroke, src: by.ID, dst: e.ID, typ: e.Type, at: e})
 	r.log("broken", nil)
@@ -182,7 +185,13 @@ func (r *Rules) smash(e *game.Entity, dmg float32, by *game.Entity) bool {
 func (r *Rules) operate(p *game.Player, e *game.Entity) {
 	h := hero(p)
 	d := r.d.bd(e.Type)
-	r.touched(e.Type, p)
+	if e.Type == r.d.radio { // the goal changes when the hand is on the button, not before
+		if h.press == 0 {
+			h.press = r.g.Now + 0.6
+		}
+	} else {
+		r.touched(e.Type, p)
+	}
 	r.regard(p, e)
 	switch e.Type {
 	case r.d.firebox:
@@ -502,11 +511,17 @@ func (r *Rules) halt() {
 					mon(m).Mode = modeFlee
 				}
 			}
+			if s.Forced && r.tree != nil { // why they stand comes before what to do about it
+				r.emit(ev{what: proto.WhatToast, key: "fail.blocked"})
+			}
 			r.happen("stop:" + s.ID)
 		}
 	}
 	if s := r.ch.Track.Stops[r.s.Stop].S; e.S > s+25 && r.s.Phase == proto.PhaseStop {
 		r.s.T = max(r.s.T, r.stopDef().Quiet) // in the open they come at once
+	}
+	if r.s.Phase == proto.PhaseStop && r.s.T < r.stopDef().Quiet {
+		r.disperse()
 	}
 	e.Throttle, e.Brake = 0, 100
 	r.emit(ev{what: proto.WhatArrive, n: r.s.Stop})

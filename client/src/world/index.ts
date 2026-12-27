@@ -13,10 +13,13 @@ import { createLitter } from './litter.ts';
 import { createPlaces } from './places/index.ts';
 import { createSky } from './sky/index.ts';
 import { createTerrain } from './terrain.ts';
+import { createThings } from './things.ts';
 import { createTrack } from './track/index.ts';
 import { lever } from './track/siding.ts';
+import { footing } from './track/footing.ts';
 import type { World } from './types.ts';
 import { createWeather } from './weather/index.ts';
+import { wetness } from './wet/knob.ts';
 
 export async function readWorld(chapter: number): Promise<WorldData> {
   const get = async (f: string) => { const r = await fetch(`/assets/world/ch${chapter}.${f}`); if (!r.ok) throw new Error(`мир ${chapter}.${f}: ${r.status}`); return r; };
@@ -27,9 +30,9 @@ export async function readWorld(chapter: number): Promise<WorldData> {
 export async function loadWorld(chapter: number): Promise<World> { const [d, b] = await Promise.all([readWorld(chapter), readBiome(chapter)]); return buildWorld(d, b); }
 
 export function buildWorld(d: WorldData, b: Biome | null = null): World {
-  const height = (x: number, z: number) => heightAt(d, x, z), water = (x: number, z: number) => cellAt(d, d.depth, x, z) / 20;
-  const c = createCollide(d), sky = createSky(), weather = createWeather({ height, water }), air = createAir(), post = airPost(air);
-  const land = createTerrain(d), flora = createFlora(d), track = createTrack(d), parts: System[] = [land, track, flora, createLitter(d, land.canopy), createPlaces(d.places, '/assets/'), sky, weather];
+  const soil = (x: number, z: number) => heightAt(d, x, z), height = (x: number, z: number) => footing(d.rail, x, z, soil(x, z)), water = (x: number, z: number) => cellAt(d, d.depth, x, z) / 20;
+  const c = createCollide(d), sky = createSky(), weather = createWeather({ height: soil, water }), air = createAir(), post = airPost(air);
+  const land = createTerrain(d), flora = createFlora(d), things = createThings(d), track = createTrack(d), parts: System[] = [land, track, flora, things, createLitter(d, land.canopy), createPlaces(d.places, '/assets/'), sky, weather];
   // Ночью зелень глохнет: числа из принятого кадра «лес».
   tint({ cap: new Color().setRGB(0.4, 0.34, 0.33), needle: new Color().setRGB(0.5, 0.53, 0.56) });
   const biome: Place | null = b && createBiome(b, d, { sky, weather, air }); if (biome) parts.push(biome);
@@ -38,15 +41,16 @@ export function buildWorld(d: WorldData, b: Biome | null = null): World {
   return {
     data: d, sky, weather, air, biome, height, water,
     async init(e: Engine) { engine = e; e.post ??= post; await Promise.all(parts.map((p) => p.init?.(e))); },
-    update(dt, e) { for (const p of parts) p.update(dt, e); },
+    update(dt, e) { for (const p of parts) p.update(dt, e); wetness.follow(dt, weather.now.rain); },
     dispose() { for (const p of parts) p.dispose?.(); if (engine?.post === post) engine.post = null; post.dispose?.(); air.dispose(); },
     length: railLength(d.rail), railAt: (s, out) => railAt(d.rail, s, out), nearestS: (x, z) => nearestS(d.rail, x, z),
-    walkable: c.walkable, slide: c.slide, floor: c.floor, nearestObject: c.nearest,
+    walkable: c.walkable, slide: c.slide, floor: (x, z, y) => Math.max(c.floor(x, z, y), height(x, z)), nearestObject: c.nearest,
     objectType: (i) => d.types[d.type[i]!] ?? '',
     objectPos(i, out) { out.x = d.x[i]!; out.y = d.y[i]!; out.z = d.z[i]!; },
-    setObject(i, state, hp) { if (i >= 0 && i < d.count) { c.state[i] = state; flora.setObject(i, state, hp); } },
+    setObject(i, state, hp) { if (i >= 0 && i < d.count) { c.state[i] = state; flora.setObject(i, state, hp); things.setObject(i, state, hp); } },
     hit(i, dx, dz) { flora.hit(i, dx, dz); },
     prop(type, state) { if (type === 'lever') track.setSwitch('points', lever(state)); },
+    fall: (i, out) => flora.fall(i, out),
     hide(type, on) { flora.hide(type, on); },
     point: (name) => d.points[name],
   };

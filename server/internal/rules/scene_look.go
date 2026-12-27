@@ -42,17 +42,39 @@ func (r *Rules) dress() {
 			r.g.SetFrame(e, p.Frame, p.At[0], p.At[1], p.At[2])
 			continue
 		}
-		x, z, yaw, ok := r.spotOf(p.Point)
+		x, z, yaw, ok := r.layAt(i)
 		if !ok { // not in this world yet, and the way does not need it
 			r.g.Remove(e)
 			continue
 		}
-		sin, cos := math.Sincos(float64(yaw))
-		x += p.At[0]*float32(cos) + p.At[2]*float32(sin)
-		z += p.At[2]*float32(cos) - p.At[0]*float32(sin)
 		r.g.SetFrame(e, 0, x, r.above(i, x, z), z)
 		e.Yaw += yaw
 	}
+}
+
+// again gives a thing of an older save what the chapter calls it now: place1 was a bare look beside the
+// train, today it is a suitcase in another place, and under the old type nobody would answer for it.
+func (r *Rules) again(e *game.Entity) {
+	i := int(e.Value) - 1
+	if e.Frame != 0 || i < 0 || i >= len(r.ch.Props) || r.d.types[e.Type] != "look" || r.ch.Props[i].typ == e.Type {
+		return
+	}
+	p := &r.ch.Props[i]
+	if x, z, yaw, ok := r.layAt(i); ok {
+		e.Type, e.Yaw = p.typ, p.Yaw+yaw
+		r.g.SetFrame(e, 0, x, r.above(i, x, z), z)
+	}
+}
+
+// layAt is where a thing of the chapter is, when it is not in the train.
+func (r *Rules) layAt(i int) (x, z, yaw float32, ok bool) {
+	p := &r.ch.Props[i]
+	if x, z, yaw, ok = r.spotOf(p.Point); ok {
+		sin, cos := math.Sincos(float64(yaw))
+		x += p.At[0]*float32(cos) + p.At[2]*float32(sin)
+		z += p.At[2]*float32(cos) - p.At[0]*float32(sin)
+	}
+	return
 }
 
 // above is how high over the ground such a thing is: what lies on a table in a hut has a point with
@@ -124,7 +146,7 @@ func (r *Rules) read(p *game.Player, e *game.Entity) {
 	}
 	for i := range b.Places {
 		if n := &b.Places[i]; n.Chapter == int(r.g.World.Chapter) && n.Point == id {
-			r.unfold(n.Key, n.Personal)
+			r.unfold(p, n.Key, n.Personal)
 			r.log("place:"+id, p)
 			return
 		}
@@ -196,6 +218,9 @@ func (r *Rules) sounds() {
 		}
 		a.Halves = n
 	}
+	if r.echo() {
+		return
+	}
 	w := &r.talker.whisper
 	for i, p := range r.g.Players {
 		if !r.up(p) || i > 1 {
@@ -231,6 +256,33 @@ func (r *Rules) sounds() {
 			return
 		}
 	}
+}
+
+// echo: both fell and woke up in the car again. The second time and the third there is something
+// to hear, to each their own, so that they have to ask each other; later it is quiet.
+func (r *Rules) echo() bool {
+	a, k := &r.s.Air, r.s.Stats.Wipes-2
+	if a.Echo == 0 || r.g.Now < a.Echo+4.5 {
+		return false
+	}
+	if k < 0 || k >= len(r.ch.Echo) || r.g.Now > a.Echo+40 || r.moving() {
+		a.Echo = 0
+		return false
+	}
+	if r.g.Now < a.Free || r.fighting() {
+		return false
+	}
+	a.Echo = 0
+	for i, p := range r.g.Players {
+		if i > 1 || !r.up(p) || p.Frame < 2 || r.ch.Echo[k][p.Hero&1] == "" {
+			continue
+		}
+		key := r.ch.Echo[k][p.Hero&1]
+		a.Hear[i], a.Free = r.g.Now+r.talker.hearGap, r.g.Now+3
+		r.emitTo(p, ev{what: proto.WhatSay, src: p.ID, dst: p.ID, key: key, n: 30})
+		r.log(key, p)
+	}
+	return true
 }
 
 // figures: the lamp goes out for a moment, and there is somebody at the window one looks through.

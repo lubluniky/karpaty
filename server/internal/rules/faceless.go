@@ -63,8 +63,11 @@ type Mon struct {
 	Exit       uint16  // the door or the window it backs to, 0 not chosen
 	Back       bool    // stunned by fear: steps away from Fx, Fz
 	Fx, Fz     float32
+	Fs         float32 // the same along the train, Aboard: a place in the world stays behind when it moves
+	Aboard     bool
 	Around     float32 // seconds it still goes round, the light stops them
 	Fling      bool    // a door was opened behind its back: out at once
+	Known      uint8   // the heroes who have seen or heard it, a bit for each
 
 	ring   bool    // only goes round the prey: there are enough of others
 	shown  bool    // the light was on it
@@ -147,6 +150,9 @@ func (r *Rules) wound(e *game.Entity, dmg float32, p *game.Player) {
 	e.HP -= min(e.HP, uint16(dmg))
 	r.emit(ev{what: proto.WhatHit, src: p.ID, dst: e.ID, at: e, n: int(dmg)})
 	if e.HP == 0 {
+		if m.Mode == modeHang || m.Mode == modeRoof { // it sinks on the ground, not in the air
+			r.fall(e)
+		}
 		r.become(e, modeFade)
 		e.Play(proto.AnimDie)
 		r.s.Stats.Faded++
@@ -155,17 +161,29 @@ func (r *Rules) wound(e *game.Entity, dmg float32, p *game.Player) {
 		return
 	}
 	switch m.Mode {
-	case modeHang, modeRoof:
+	case modeHang, modeRoof: // thrown off: it lies where it fell, and only then gets up
 		r.fall(e)
+		r.backFrom(m, p)
+		m.Back, m.Cool = false, max(m.Cool, 0.6)
+		return
 	case modeWatch, modeQueue, modeJump, modeDrag:
 		r.become(e, modeCome)
 	}
-	m.Stun, m.Wind, m.Back, m.Fx, m.Fz = 0.5, 0, true, p.WX, p.WZ
+	m.Stun, m.Wind = 0.5, 0
+	r.backFrom(m, p)
 	m.Cool = max(m.Cool, 0.6)
 	e.Play(proto.AnimStunned)
 	if d := hyp(e.WX-p.WX, e.WZ-p.WZ); e.Frame == 0 && d > 0.05 {
 		k := r.d.Hero.Push / d
 		r.g.Step(e, (e.WX-p.WX)*k, (e.WZ-p.WZ)*k)
+	}
+}
+
+// backFrom: it starts back from this one.
+func (r *Rules) backFrom(m *Mon, p *game.Player) {
+	m.Back, m.Fx, m.Fz, m.Aboard = true, p.WX, p.WZ, p.Frame != 0
+	if m.Aboard {
+		m.Fs = r.along(p.Frame, p.Z)
 	}
 }
 
@@ -180,7 +198,7 @@ func (r *Rules) scare(x, z, dist, sec float32) {
 			case modeDrag:
 				r.become(e, modeCome)
 			}
-			m.Stun, m.Wind, m.Back, m.Fx, m.Fz = max(m.Stun, sec), 0, true, x, z
+			m.Stun, m.Wind, m.Back, m.Fx, m.Fz, m.Aboard = max(m.Stun, sec), 0, true, x, z, false
 		}
 	}
 }
@@ -188,7 +206,8 @@ func (r *Rules) scare(x, z, dist, sec float32) {
 // sight is who sees a monster now.
 type sight struct {
 	lit  bool
-	eyes int // how many look its way
+	eyes int   // how many look its way
+	who  uint8 // and which of them, a bit for each hero
 	by   *game.Player
 	far  float32
 }
@@ -213,6 +232,7 @@ func (r *Rules) watched(e *game.Entity) (s sight) {
 			continue
 		}
 		s.eyes++
+		s.who |= 1 << (p.Hero & 1)
 		if i < len(r.beams) && r.beams[i].on && d <= r.beams[i].reach && c >= r.beams[i].cone2 && (!s.lit || d < s.far) {
 			s.lit, s.by, s.far = true, p, d
 		}
@@ -346,8 +366,8 @@ func (r *Rules) fear(e *game.Entity, m *Mon, s sight, dt float32) bool {
 	if m.Beam < b.Beam*(1+0.35*float32(min(m.Nerve, 4))) {
 		return false
 	}
-	m.Beam, m.Wind, m.Stun, m.Back = 0, 0, b.BeamHold, true
-	m.Fx, m.Fz = s.by.WX, s.by.WZ
+	m.Beam, m.Wind, m.Stun = 0, 0, b.BeamHold
+	r.backFrom(m, s.by)
 	m.Nerve++
 	r.log("drove", s.by)
 	n := b.Detour
@@ -393,6 +413,7 @@ func (r *Rules) monsters(dt float32) {
 			continue
 		}
 		s := r.watched(e)
+		m.Known |= s.who
 		switch m.Mode {
 		case modeWatch:
 			r.count.watchers++
@@ -426,6 +447,22 @@ func (r *Rules) monsters(dt float32) {
 				r.in(e, m, d, s, dt)
 			}
 		}
+		r.whereabouts(e, m)
+	}
+}
+
+// whereabouts keeps the bits of State that say where on the train it is: the model chooses its clips by
+// them, so they are true in every tick, whatever it has just done.
+func (r *Rules) whereabouts(e *game.Entity, m *Mon) {
+	e.State &^= monHangs | monRoof | monInside
+	switch {
+	case e.Frame == 0:
+	case m.Mode == modeHang:
+		e.State |= monHangs
+	case e.Y > r.d.train.Frames[e.Frame-1].Roof-0.6:
+		e.State |= monRoof
+	default:
+		e.State |= monInside
 	}
 }
 
@@ -475,6 +512,12 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 		if n := mon(o); o != e && n.Wind > 0 && n.Prey == p.ID && n.Mode != modeHang {
 			return false
 		}
+	}
+	if bit := uint8(1) << (p.Hero & 1); m.Known&bit == 0 { // nobody is struck by one they do not know of
+		m.Known |= bit
+		m.Cool = r.d.Passenger.Hint
+		r.emit(ev{what: proto.WhatWhisper, src: e.ID, dst: p.ID, at: e})
+		return false
 	}
 	m.Prey, m.Wind = p.ID, d.Windup
 	if r.turn(p.Entity, e.WX, e.WZ) > 1.2 {

@@ -40,6 +40,8 @@ const eye = (x: number, z: number, h = 1.62) => pos.set(x, heightAt(d, x, z) + h
 const tree = nearest(-9, 70, 0, 0), T = new Vector3(d.x[tree]!, d.y[tree]!, d.z[tree]!);
 if (view === 'trunk') { eye(T.x + 1.5, T.z - 1.3); at.set(T.x, T.y + 1.35, T.z); }
 else if (view === 'chop') { eye(T.x + 5.5, T.z - 7.5); at.set(T.x - 1, T.y + 3.4, T.z); }
+else if (view === 'axe') { eye(T.x + 1.5, T.z - 1.6); at.set(T.x, T.y + 1.1, T.z); } // глазами рубящего
+else if (view === 'fell') { eye(num('ex', 1), T.z + num('ez', 7)); at.set(T.x, T.y + num('ay', 5), T.z + num('ez', 7)); } // сбоку, с насыпи
 else if (view === 'bough') { eye(T.x + 3, T.z - 9, 7.5); at.set(T.x, T.y + 10, T.z); }
 else if (view === 'under') { eye(-7.4, 57, 1.1); at.set(-10.5, pos.y - 1.15, 61); }
 else if (view === 'fern') { const i = nearest(-9, 62, 6); eye(d.x[i]! + 0.9, d.z[i]! - 1.2, 1.25); at.set(d.x[i]!, d.y[i]! + 0.25, d.z[i]!); }
@@ -77,5 +79,6 @@ await engine.start();
 if (!ask.has('live')) { engine.stop(); await new Promise((r) => setTimeout(r, 50)); for (let i = 0; i < 12; i++) engine.frame(i ? 1 / 20 : 1.2); }
 if (ask.has('cut')) { for (let i = 0; i < d.count; i++) if (d.types[d.type[i]!] === ask.get('cut')) flora.setObject(i, 1, 0); for (let i = 0; i < 4; i++) engine.frame(1.5); }
 if (ask.has('hit')) { flora.hit(tree, T.x - pos.x, T.z - pos.z); engine.frame(num('hit', 0.12)); engine.frame(0.01); } // удар топором вблизи: view=trunk&hit=0.12
-if (view === 'chop') { const t = num('t', -1); if (t >= 0) { flora.hit(tree, -5.5, 7.5); engine.frame(0.05); if (t > 0) { flora.setObject(tree, 1, 0); engine.frame(t); engine.frame(0.01); } } }
+if (ask.has('hp')) { flora.hit(tree, T.x - pos.x, T.z - pos.z); flora.setObject(tree, 0, num('hp', 9)); engine.frame(2); engine.frame(0.01); } // зарубка: view=trunk&hp=9 (из 18)
+if (view === 'chop' || view === 'axe' || view === 'fell') { const t = num('t', -1); if (t >= 0) { flora.hit(tree, T.x - pos.x, T.z - pos.z); engine.frame(0.05); if (t > 0) { flora.setObject(tree, 1, num('way', 0)); const n = Math.ceil(t / 0.05); for (let i = 0; i < n; i++) engine.frame(t / n); engine.frame(0.01); } } }
 setTimeout(() => { document.documentElement.dataset.ready = '1'; }, 200);

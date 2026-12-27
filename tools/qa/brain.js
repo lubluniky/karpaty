@@ -71,12 +71,14 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     }
     z.world.objectPos(tree, q); if (step(0, q.x, q.z, 1.55)) { look({ wx: q.x, wz: q.z }); act({ do: Do.work, obj: tree }, 0.75); }
   };
+  // Шесть ударов без толку: между нами стена, сервер сквозь неё не бьёт. Восемь секунд идём по делу.
+  const walled = new Map(), last = { id: 0, hp: 0, n: 0 };
   const fight = () => {
-    let foe = null, d = 6; for (const e of all()) { if (e.kind !== 2 || e.typeName === 'controller' || (e.anim & 127) === 11 || (e.anim & 127) === 20) continue; const l = Math.hypot(e.wx - h.at.x, e.wz - h.at.z) * (e.frame === h.frame ? 1 : 1.8); if (l < d) { d = l; foe = e; } }
+    let foe = null, d = 6; for (const e of all()) { if (e.kind !== 2 || e.typeName === 'controller' || (e.anim & 127) === 11 || (e.anim & 127) === 20) continue; if ((walled.get(e.id) ?? 0) > now) continue; const l = Math.hypot(e.wx - h.at.x, e.wz - h.at.z) * (e.frame === h.frame ? 1 : 1.8); if (l < d) { d = l; foe = e; } }
     if (!foe || (foe.frame !== h.frame && d > 3.2) || (!h.frame && d > 4)) return false;
     if (count('axe')) hold('axe'); else hold('flashlight'); look(foe);
-    if (d < 2.1) { press(false); if (act({ do: Do.attack, id: foe.id, yaw: h.yaw }, 0.75)) bot.hits++; } else if (foe.frame === h.frame) go(foe.x, foe.z); else press(false);
-    bot.job = `бой ${d.toFixed(1)}`; return true;
+    if (d < 2.1) { press(false); if (act({ do: Do.attack, id: foe.id, yaw: h.yaw }, 0.75)) { bot.hits++; if (last.id !== foe.id || last.hp !== foe.hp) { last.id = foe.id; last.hp = foe.hp; last.n = 0; } else if (++last.n > 5) { walled.set(foe.id, now + 8); last.n = 0; } } } else if (foe.frame === h.frame) go(foe.x, foe.z); else press(false);
+    bot.job = `бой ${d.toFixed(1)} ${foe.typeName}${foe.id} hp ${foe.hp} (${foe.frame}: ${foe.wx.toFixed(1)} ${foe.wz.toFixed(1)}), в руке ${held()}`; return true;
   };
   const stoke = (want) => {
     const box = find('woodbox'), fuel = count('wood') + (box?.value ?? 0);
@@ -85,7 +87,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
   };
   const fill = () => { const b = find('woodbox'); if (b && step(1, 0, -2.4, 0.5)) act({ do: Do.use, id: b.id }, 1.2); };
   const bare = (id) => id.replace(/^ch\d+\./, ''), q = (id) => s.quests.find((x) => bare(x.id) === id && !x.done);
-  const showTicket = (mine) => { if (mine && held() !== mine && now > next) { next = now + 2; if (hands === 'touch') { const b = pad('ticket'); if (b) { b[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else bot.missed.push('кнопки билета нет на экране'); } else if (hands) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else hold(mine); } };
+  const showTicket = (mine) => { if (mine && held() !== mine && now > next) { if (!hands) { hold(mine); return; } next = now + 2; if (hands === 'touch') { const b = pad('ticket'); if (b) { finger('pointerdown', 8, b[1], b[2], b[0]); finger('pointerup', 8, b[1], b[2], b[0]); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else bot.missed.push('кнопки билета нет на экране'); } else if (hands) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } } };
   let own = null; const kit = { z, s, h, first, bot, Do, act, use, hold, find, all, count, held, step, look, press, showTicket, me, mate, world, aim, objects, clock: () => now };
   const plan = () => {
     const m = mate(), list = s.quests.filter((x) => !x.done), at = list[0]; if (!m) { press(false); bot.job = 'жду напарника'; return; }

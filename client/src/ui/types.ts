@@ -26,11 +26,17 @@ export interface Ui {
   /** Метка над точкой экрана: имя напарника, стрелка к цели за краем. */
   marker(id: string, x: number, y: number, visible: boolean): void;
   /** Где вещь из задания, в мире. false — метку сейчас не показывать. Место на экране считает игра и зовёт marker('goal', …). */
-  goal(out: { x: number; y: number; z: number }, points?: Record<string, { x: number; z: number; y?: number } | undefined>): boolean;
+  goal(out: { x: number; y: number; z: number }, points?: Record<string, { x: number; z: number; y?: number; word?: string } | undefined>): boolean;
   say(who: string, key: string, seconds?: number): void;
+  /** Открыт личный листок: нажатие закрывает его, просьба на сервер не нужна. */
+  fold?(): boolean;
   toast(key: string, n?: number): void;
   hurt(power: number): void;
+  /** Чужой замахнулся или ударил: тень с его стороны. from — угол к нему от взгляда по часовой стрелке, спрашивается каждый кадр. tail — сколько секунд ещё держать слабее, пока он не перед глазами. */
+  strike(id: number, from: () => number, power: number, seconds: number, tail?: number): void;
   loading(part: number, key?: string): void;
+  /** Видеокарта отняла картинку: 1 — экран со словами, 2 — ещё и кнопка, 0 — картинка снова идёт ровно. */
+  blind(k: 0 | 1 | 2): void;
   /** Открыто окно: игра не принимает управление. */
   readonly busy: boolean;
   dispose(): void;
