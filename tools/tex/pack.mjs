@@ -149,22 +149,24 @@ export function stitch(B) {
 }
 const gpu = (size, n, [w, h]) => { let s = 0; for (let k = size; k >= 1; k >>= 1) s += Math.ceil(k / w) * Math.ceil(k / h) * 16; return s * n; };
 
+/** Где лежит карта: набор/карта, у montage — набор-карта, как ждёт client/src/art/assets.ts. */
+const place = (set, m, flat) => (flat ? `${set}-${m}.ktx2` : `${set}/${m}.ktx2`);
 async function pack(set, out) {
   const S = SETS[set]; if (!S) throw new Error(`нет набора ${set}: ${Object.keys(SETS).join(', ')}`);
-  const tmp = join(tmpdir(), `tex-${set}-${process.pid}`), bin = await encoder(), t0 = performance.now(), { info, files } = await sources(set, tmp), n = S.layers.length; mkdirSync(join(out, set), { recursive: true });
+  const tmp = join(tmpdir(), `tex-${set}-${process.pid}`), bin = await encoder(), t0 = performance.now(), { info, files } = await sources(set, tmp), n = S.layers.length; mkdirSync(S.flat ? out : join(out, set), { recursive: true });
   const maps = {}; await Promise.all(Object.entries(S.maps).map(async ([m, q]) => {
-    const f = join(out, set, `${m}.ktx2`), alpha = q.ch[3] !== undefined && q.ch[3] !== 1, s = await encode(bin, files[m], q.code, !!q.srgb, alpha, f), size = q.size ?? S.size, block = (q.code.block ?? '4x4').split('x').map(Number);
+    const f = join(out, place(set, m, S.flat)), alpha = q.ch[3] !== undefined && q.ch[3] !== 1, s = await encode(bin, files[m], q.code, !!q.srgb, alpha, f), size = q.size ?? S.size, block = (q.code.block ?? '4x4').split('x').map(Number);
     maps[m] = { size, layers: n > 1 ? n : 0, srgb: !!q.srgb, ch: q.ch.join(' '), code: `${q.code.codec} ${q.code.block ?? '4x4'}${q.code.q ? ` q${q.code.q}` : ''}`, disk: statSync(f).size, gpu: gpu(size, n, block), raw: gpu(size, n, [2, 2]) }; console.log(`${set}/${m}: ${(maps[m].disk / 1e6).toFixed(2)} МБ на диске, ${(maps[m].gpu / 1048576).toFixed(1)} МБ в памяти, ${s.toFixed(0)} с`);
   }));
-  writeFileSync(join(out, `${set}.json`), JSON.stringify({ set, scene: S.scene, owner: S.owner, maps: Object.fromEntries(Object.keys(S.maps).map((m) => [m, maps[m]])), layers: info }, null, 1) + '\n'); rmSync(tmp, { recursive: true }); console.log(`${set}: ${((performance.now() - t0) / 1000).toFixed(0)} с`);
+  writeFileSync(join(out, `${set}.json`), JSON.stringify({ set, scene: S.scene, owner: S.owner, maps: Object.fromEntries(Object.keys(S.maps).map((m) => [m, maps[m]])), ...(S.flat ? { flat: true, layers: info.map((l) => l.name), metres: info.map((l) => l.metres), source: info.map((l) => l.src), credits: info } : { layers: info }) }, null, 1) + '\n'); rmSync(tmp, { recursive: true }); console.log(`${set}: ${((performance.now() - t0) / 1000).toFixed(0)} с`);
 }
 
 export function docs() {
   const dir = join(root, 'assets/textures'), all = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(dir, f)))).filter((s) => s.maps), mb = (b, q = 1e6) => (b / q).toFixed(2);
   const between = (file, name, text) => { const p = join(root, file), a = `<!-- ${name}: пишет tools/tex/pack.mjs --docs -->`, b = `<!-- /${name} -->`, s = readFileSync(p, 'utf8'), i = s.indexOf(a), j = s.indexOf(b), block = `${a}\n${text}\n${b}`; writeFileSync(p, i < 0 ? `${s.trimEnd()}\n\n${block}\n` : s.slice(0, i) + block + s.slice(j + b.length)); };
-  const rows = [], sum = {}; for (const s of all) for (const [m, q] of Object.entries(s.maps)) { rows.push(`| ${s.set}/${m} | ${s.owner} | ${s.scene} | ${q.size}²×${q.layers || 1} | ${q.code} | ${mb(q.disk)} | ${mb(q.gpu, 1048576)} | ${mb(q.raw, 1048576)} |`); const t = (sum[s.scene] ??= [0, 0]); t[0] += q.disk; t[1] += q.gpu; }
+  const rows = [], sum = {}; for (const s of all) for (const [m, q] of Object.entries(s.maps)) { rows.push(`| ${s.set}${s.flat ? '-' : '/'}${m} | ${s.owner} | ${s.scene} | ${q.size}²×${q.layers || 1} | ${q.code} | ${mb(q.disk)} | ${mb(q.gpu, 1048576)} | ${mb(q.raw, 1048576)} |`); const t = (sum[s.scene] ??= [0, 0]); t[0] += q.disk; t[1] += q.gpu; }
   between('docs/textures.md', 'веса', ['| Карта | Чья | Когда | Размер | Кодировка | Диск, МБ | Видеопамять, МБ | Было бы в RGBA8, МБ |', '| --- | --- | --- | --- | --- | --- | --- | --- |', ...rows, ...Object.entries(sum).map(([k, v]) => `| **всего: ${k}** | | | | | **${mb(v[0])}** | **${mb(v[1], 1048576)}** | |`)].join('\n'));
-  between('assets/LICENSES.md', 'текстуры', ['| Файл | Источник | Автор | Лицензия |', '| --- | --- | --- | --- |', ...all.flatMap((s) => s.layers.map((l) => `| textures/${s.set}/*, слой ${l.name} | ${l.url ?? l.src} | ${l.author ?? '—'} | CC0 |`))].join('\n'));
+  between('assets/LICENSES.md', 'текстуры', ['| Файл | Источник | Автор | Лицензия |', '| --- | --- | --- | --- |', ...all.flatMap((s) => (s.credits ?? s.layers).map((l) => `| textures/${s.set}${s.flat ? '-' : '/'}*, слой ${l.name} | ${l.url ?? l.src} | ${l.author ?? '—'} | CC0 |`))].join('\n'));
   console.log(`${all.length} наборов, ${rows.length} карт`);
 }
 

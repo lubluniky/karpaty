@@ -38,12 +38,14 @@ export class Train implements TrainView {
   }
   private add(u: number, root: Object3D, mv: Record<string, Move>, b: Batch | null): void {
     this.wire(u, root, mv, b);
+    // Кабину держат топка и приборы, лампа под потолком только намечает стены: так в принятом кадре (docs/look.md).
+    if (u === 0) { const seen = new Set<unknown>(); root.traverse((o) => { for (const m of [(o as Mesh).material].flat() as MeshStandardMaterial[]) if (m?.lightMap && !seen.has(m)) { seen.add(m); m.lightMapIntensity *= 0.3; } }); }
     this.units[u]!.add(root); if (u === 0 && root.getObjectByName('glow.firebed')) { this.furnace = createFurnace(getFx(), root); this.furnace.setHeat(this.fire); } this.setHeadlight(this.beam);
   }
   /** Ступени для взгляда из леса: приезжают после поезда и загрузку не держат. */
   private async distant(u: number, id: string, near: Object3D): Promise<void> {
     const steps: (Object3D | null)[] = [near]; const inner = !HAS_LOD.test(id); this.far.push({ u, at: this.units[u]!, inner, steps });
-    for (const n of inner ? [1] : [1, 2]) { const m = await model(`${id}-lod${n}`); if (this.gone) return; steps[n] = m?.root ?? null; if (m) { m.root.visible = false; this.wire(u, m.root, m.info.mv ?? {}, m.batch); this.units[u]!.add(m.root); } }
+    for (const n of inner ? [1] : [1, 2]) { const m = await model(`${id}-lod${n}`); if (this.gone) return; steps[n] = m?.root ?? null; if (m) { m.root.visible = false; if (inner) m.root.traverse((o) => { o.castShadow = false; }); this.wire(u, m.root, m.info.mv ?? {}, m.batch); this.units[u]!.add(m.root); } }
   }
   /**
    * Зовёт updateArt: где глаза. Далёкое берёт ступень проще, и чужие кузова, пока мы внутри, тоже: их видно лишь краем в окне. Внутри вагона тень бросает только его нутро, снаружи — только кузова:

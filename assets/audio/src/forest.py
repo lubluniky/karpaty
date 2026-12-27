@@ -9,9 +9,9 @@ from reg import sound
 def _(r, i):
     a = loopify(hp(rec('79253'), 60), 6.8, 1.2, 0)
     b = loopify(hp(rec('250653')[S(2.4):S(9.2)], 80), 5.6, 1.1)
-    n = S(6.8 * 3)
+    n = S(6.8 * 2)
     # две записи разной длины: шов и повтор не совпадают
-    A = np.tile(a, 3)[:n]
+    A = np.tile(a, 2)[:n]
     k = n // 4
     B = np.tile(b, 5)[:n + S(1.2)]
     t = np.linspace(0, np.pi / 2, S(1.2))
@@ -23,10 +23,10 @@ def _(r, i):
 
 @sound('amb.drops', group='bed', lufs=-38, loop=True)
 def _(r, i):
-    n = S(19)
+    n = S(13)
     o = np.zeros(n)
     D = [clean(rec(q))[:S(.4)] for q in ('166315', '166316', '166317', '166319', '166320', '166321', '166325')]
-    for _ in range(46):
+    for _ in range(32):
         x = D[r.integers(len(D))]
         x = pitch(x, r.uniform(.75, 1.5)) if r.random() < .8 else x
         x = lp(x, r.uniform(1800, 7000)) * r.pareto(2.2) if r.random() < .9 else x * 2
