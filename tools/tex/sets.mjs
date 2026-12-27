@@ -37,7 +37,7 @@ export const SETS = {
   'surf-world': kit('world', 'станции'),
 };
 function kit(name, owner) {
-  return { size: 1024, scene: 'старт', owner, get layers() { const { L, SETS } = scans(); return SETS[name].map((n) => ({ name: n, src: L[n].src, metres: L[n].m, kit: L[n] })); }, maps: { color: { srgb: true, ch: ['r', 'g', 'b', 1], code: CODE.smooth }, nrm: { size: 512, ch: ['nx', 'ny', 'rough', 'metal'], code: CODE.leaf } } };
+  return { size: 1024, scene: 'старт', owner, flat: true, get layers() { const { L, SETS } = scans(); return SETS[name].map((n) => ({ name: n, src: L[n].src, metres: L[n].m, kit: L[n] })); }, maps: { color: { srgb: true, ch: ['r', 'g', 'b', 1], code: CODE.smooth }, nrm: { size: 512, ch: ['nx', 'ny', 'rough', 'metal'], code: CODE.leaf } } };
 }
 let read;
 /** Таблицы L и SETS из scans.py: питон разбирает файл, не исполняя его целиком. */
