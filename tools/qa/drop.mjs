@@ -220,6 +220,7 @@ await Promise.all(Array.from({ length: jobs }, async () => {
     try { [ok, text] = await Promise.race([parts[n](r), sleep(n.endsWith('600') ? 9e5 : 24e4).then(() => { throw new Error('висит дольше четырёх минут'); })]); } catch (e) { text = `сломалось: ${String(e.message ?? e).split('\n')[0]}`; }
     if (!ok) await Promise.all([r.a, r.b].map((p, i) => p?.screenshot({ path: `${out}/${n}-${'ab'[i]}.png`, timeout: 8000 }).catch(() => {})));
     if (r.bad.length) { ok = false; text += ` | ошибки: ${[...new Set(r.bad)].slice(0, 3).join(' / ')}`; } await r.stop().catch(() => {});
+    const told = (r.host.log ?? '').split('\n').filter((l) => / page /.test(l)).map((l) => l.replace(/^.*? page /, '')); if (told.length && n !== 'webgl-круг') text += ` | журнал: ${told.slice(0, 6).join(' / ')}`;
     const sec = (Date.now() - t) / 1000; rows.push({ name: n, ok: !!ok, text, sec }); console.log(`${ok ? 'да ' : 'НЕТ'} ${n}: ${text} (${sec.toFixed(0)} с)`); if (!ok) for (const l of (r.story ?? []).slice(-14)) console.log(`      ${l}`);
   }
 }));
