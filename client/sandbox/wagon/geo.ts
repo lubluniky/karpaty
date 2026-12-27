@@ -1,4 +1,4 @@
-/** Сборщик геометрии, взят у forge-2-look (sandbox/k1). Нужен только заготовке, уйдёт вместе с ней. */
+/** Сборщик геометрии, взят у look (sandbox/k1). Нужен только заготовке, уйдёт вместе с ней. */
 import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three';
 export class Geo {
   p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; i: number[] = []; tint = 1; private m = new Matrix4(); private a = new Vector3();

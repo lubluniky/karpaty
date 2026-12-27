@@ -1,4 +1,4 @@
-/** Какими игра видит поезд, людей, эффекты и звук. Делает montage (client/src/art, client/src/audio); та же форма у заглушки stubs/art.ts. */
+/** Какими игра видит поезд, людей, эффекты и звук. Лежит в client/src/art и client/src/audio; та же форма у заглушки stubs/art.ts. */
 import type { Camera, Object3D, Scene, Vector3, WebGLRenderer } from 'three';
 import type { Quality } from '../engine/types.ts';
 

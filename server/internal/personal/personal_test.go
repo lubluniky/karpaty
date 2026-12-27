@@ -149,7 +149,7 @@ func TestPhotos(t *testing.T) {
 	if (*File)(nil).Show("1.JPG") != "" || (&File{}).Show("1.JPG") != "" {
 		t.Error("a picture out of nothing")
 	}
-	f.Path = "" // -personal "": the open link on the Mini runs like this
+	f.Path = "" // -personal "": the open link runs like this
 	for _, u := range []string{u, u2, Prefix, Prefix + "1.JPG"} {
 		if w := get(u); w.Code != 404 || f.Show("1.JPG") != "" {
 			t.Errorf("switched off, and %s answers %d", u, w.Code)

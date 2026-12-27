@@ -1,5 +1,5 @@
-"""Детали станций поверх набора montage (assets/models/src/kit/bl.py): доски, срубы, шифер, лампы, таблички, мох, вывод в игру.
-Координаты игровые, метры, +Z вперёд, Y вверх. Сетка делится по массивам текстур: train, world и deep (слои montage; deep — главы 3–5), text — атлас signs, glow — лампочки."""
+"""Детали станций поверх набора для лепки (assets/models/src/kit/bl.py): доски, срубы, шифер, лампы, таблички, мох, вывод в игру.
+Координаты игровые, метры, +Z вперёд, Y вверх. Сетка делится по массивам текстур: train, world и deep (слои сканов; deep — главы 3–5), text — атлас signs, glow — лампочки."""
 import sys, os, math, json, random, subprocess; sys.path[:0] = ["assets/models/src", "tools/places"]
 import numpy as np, bpy, bmesh
 from mathutils import Vector, Matrix, noise

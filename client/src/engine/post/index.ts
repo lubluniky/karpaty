@@ -4,7 +4,7 @@ import { BufferAttribute, BufferGeometry, Camera, HalfFloatType, LinearFilter, L
 import type { Engine } from '../types.ts';
 
 export interface PostFrame { color: Texture; depth: Texture | null; width: number; height: number; outWidth: number; outHeight: number }
-/** Воздух делает forge-sky: свой буфер в четверть кадра, rgb — свет в тумане, a — сколько видно сквозь него. */
+/** Воздух делает sky: свой буфер в четверть кадра, rgb — свет в тумане, a — сколько видно сквозь него. */
 export interface Air { render(f: PostFrame, e: Engine): void; readonly uniforms: Record<string, IUniform>; readonly glsl: string; readonly look?: { mist: number } }
 /** Мокрое стекло: плоскость и до двух окон в системе кабины, метры. inverse — из мира в кабину. */
 export interface Glass { inverse: Matrix4; z: number; panes: [Vector4, Vector4]; rain: number; /** протёртое место: центр и полуоси */ wipe?: Vector4 }

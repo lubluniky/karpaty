@@ -3,7 +3,8 @@
 # Не будит, окон не открывает, настроек сна не меняет. На зарядке не даёт заснуть на время работы (caffeinate, до 10 минут, не чаще двух раз в час) и отпускает сразу после.
 set -uo pipefail
 {
-A=$(cd "$(dirname "$0")" && pwd)/air.sh; M=${AIR:-air}; W=${1:-}; X='s#https://[a-z0-9.-]*#…#'; CAF=; HELD=()
+A=$(cd "$(dirname "$0")" && pwd)/air.sh; M=${AIR:-$(git -C "$(dirname "$0")" config kintseva.air || true)}; W=${1:-}; X='s#https://[a-z0-9.-]*#…#'; CAF=; HELD=()
+[ -n "$M" ] || { echo "не знаю, как зовут мак: git config kintseva.air ИМЯ"; exit 2; }
 [ -z "$W" ] || [ -f "$W" ] || { echo "нет файла $W"; exit 2; }
 sum=$(shasum -a 256 "${W:-$HOME/Library/Application Support/Kintseva-gift/bin/kintseva}" | cut -c1-64)
 say() { echo "$(date +%T) $*"; }

@@ -1,8 +1,8 @@
-// Снимок страницы из готовой сборки dist/. На сервере рисует процессор, на Mini с --gpu — видеокарта.
+// Снимок страницы из готовой сборки dist/. На сервере рисует процессор, на маке с --gpu — видеокарта.
 //   node tools/shot.mjs <страница?параметры> <файл.png> [--size 1194x834] [--dpr 2] [--wait 3000] [--gpu] [--touch] [--eval 'js'] [--stats]
 // На сервере: builder run --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 6 --mem 8 --collect out -- \
 //   'npm ci --silent && npx vite build --logLevel warn && npm i --no-save --silent playwright@1.66.1 && node tools/shot.mjs sandbox/world.html out/a.png'
-// НА НАСТОЯЩЕЙ ВИДЕОКАРТЕ, без очереди, одной командой с Mini (подробно в шапке tools/qa/gpu.sh), снимки ложатся в out/:
+// НА НАСТОЯЩЕЙ ВИДЕОКАРТЕ, без очереди, одной командой с мака (подробно в шапке tools/qa/gpu.sh), снимки ложатся в out/:
 //   tools/qa/gpu.sh <своё-имя> "sandbox/world.html|a.png|--dpr 2" "sandbox/world.html|b.png|--size 912x420 --dpr 1.75"
 // Качество закреплено: без своих ?q и ?dpr страница получает q=high и плотность из --dpr, чтобы кадр не зависел от скорости машины. --auto это отменяет.
 // ?bench=1 снимается сам, когда замер кончился; для ?bench=long нужен --timeout 1200 (секунды, обычно 180).

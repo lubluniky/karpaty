@@ -1,4 +1,4 @@
-/** Поезд издалека: два вагона и паровоз по размерам docs/client.md. Уступит место модели montage. Начало — рельсы, вперёд +Z. */
+/** Поезд издалека: два вагона и паровоз по размерам docs/client.md. Уступит место готовой модели. Начало — рельсы, вперёд +Z. */
 import { CanvasTexture, Color, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import { Geo, rng, V } from '../k1/geo.ts';
 import { scan } from './mats.ts';
