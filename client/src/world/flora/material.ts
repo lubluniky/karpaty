@@ -9,9 +9,9 @@ export const STRIDE = 14, FADE = 0.45, NEVER = 1e9;
 export const common = {
   uAlb: { value: null as Texture | null }, uNrm: { value: null as Texture | null },
   /** мох (или снег в горах) сверху: оттенок и сколько */
-  uCap: { value: new Vector4(0.5, 0.45, 0.42, 1) },
+  uCap: { value: new Vector4(0.42, 0.38, 0.36, 1) },
   /** хвоя и подлесок: оттенок; w — сколько снега на лапах */
-  uNeedle: { value: new Vector4(0.7, 0.76, 0.7, 0) },
+  uNeedle: { value: new Vector4(0.55, 0.6, 0.59, 0) },
   /** Порог края листа: со сглаживанием край уходит в покрытие, без него режем посередине. */
   uEdge: { value: 0.5 },
 };
@@ -143,14 +143,14 @@ export function plantDepth(): Material {
 }
 
 /** Дальняя ель — плоская картинка, повёрнутая к глазу. Четыре снимка по кругу, между соседними — растворение. */
-export const VIEWS = 4;
-export const far = { uFar: { value: null as Texture | null }, uSize: { value: [new Vector4(1, 1, 0, 0), new Vector4(1, 1, 0, 0), new Vector4(1, 1, 0, 0), new Vector4(1, 1, 0, 0)] } };
+export const VIEWS = 4, SORTS = 6, ROWS = Math.ceil(SORTS * VIEWS / 8);
+export const far = { uFar: { value: null as Texture | null }, uSize: { value: Array.from({ length: SORTS }, () => new Vector4(1, 1, 0, 0)) } };
 export function farMaterial(lod: Vector4): MeshLambertMaterial {
   const m = new MeshLambertMaterial({ side: DoubleSide, alphaToCoverage: true });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, ours(lod), far);
     s.vertexShader = s.vertexShader.replace('#include <common>', /* glsl */`#include <common>
-      attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec2 iD; uniform vec3 uOrigin; uniform vec3 uWind; uniform float uTime; uniform vec4 uLod; uniform vec4 uSize[4]; uniform vec4 uSnowy;
+      attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec2 iD; uniform vec3 uOrigin; uniform vec3 uWind; uniform float uTime; uniform vec4 uLod; uniform vec4 uSize[${SORTS}]; uniform vec4 uSnowy;
       varying vec4 vFar; varying vec4 vFar2; varying vec3 vTurn; ${SNOW}`)
       .replace('#include <beginnormal_vertex>', /* glsl */`
         vec3 base = iA.xyz - uOrigin; vec2 c2 = cameraPosition.xz - base.xz; float az = atan(c2.x, c2.y), d = distance(base, cameraPosition), ph = iB.y * 6.2832; vec2 w = normalize(c2); vec4 z = uSize[int(iC.w)];
@@ -161,8 +161,8 @@ export function farMaterial(lod: Vector4): MeshLambertMaterial {
       .replace('#include <map_fragment>', /* glsl */`
         float r = zNoise(gl_FragCoord.xy), r2 = zNoise(gl_FragCoord.yx + 17.); if (r >= vFar.w || r < vTurn.y || r >= vFar2.w) discard;
         float v0 = floor(vTurn.x), v = mod(v0 + step(r2, smoothstep(.42, .58, vTurn.x - v0)), ${VIEWS}.), id = vFar.z * ${VIEWS}. + v; vec2 fu = vec2(vFar.x, vFar.y);
-        vec2 cell = vec2(mod(id, 8.), floor(id / 8.)), q = (cell + clamp(fu, .008, .992)) / vec2(8., 2.);
-        vec4 t = textureGrad(uFar, q, dFdx(fu) / vec2(8., 2.), dFdy(fu) / vec2(8., 2.)); float mip = max(0., log2(max(length(dFdx(fu * vec2(192., 512.))), length(dFdy(fu * vec2(192., 512.))))));
+        vec2 cell = vec2(mod(id, 8.), floor(id / 8.)), q = (cell + clamp(fu, .008, .992)) / vec2(8., ${ROWS}.);
+        vec4 t = textureGrad(uFar, q, dFdx(fu) / vec2(8., ${ROWS}.), dFdy(fu) / vec2(8., ${ROWS}.)); float mip = max(0., log2(max(length(dFdx(fu * vec2(192., 512.))), length(dFdy(fu * vec2(192., 512.))))));
         float fa = t.a * (1. + mip * .3), ed = clamp((fa - .5) / max(fwidth(fa), .001) + .5, 0., 1.); if (ed < uEdge) discard; diffuseColor.a = ed; vec3 far = t.rgb / max(t.a, .3); far *= far; far = mix(vec3(dot(far, vec3(.3, .55, .15))), far, .72); far *= .82 + .36 * vFar2.z; if (vTurn.z > 0.) far = mix(far, vec3(.72, .77, .82), vTurn.z * .9 * smoothstep(-.02, .12, (far.g - far.r) / (far.g + .002)) * smoothstep(.001, .022, far.g)); diffuseColor.rgb *= far;`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 nW = normalize(vec3(vFar2.x, 0., vFar2.y) * (vFar.x * 2. - 1.) * 1.1 + vec3(-vFar2.y, .35, vFar2.x) * .8); vec3 normal = normalize((viewMatrix * vec4(nW, 0.)).xyz); vec3 nonPerturbedNormal = normal;');
   };

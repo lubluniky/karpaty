@@ -1,7 +1,7 @@
 /**
  * Лес: ели, молодняк, камни, валежник, пни и подлесок вокруг глаз.
  * Всё лежит в готовых массивах главы, поэтому на ходу ничего не грузится: раз в несколько кадров собираем списки видимого, один список — один вызов.
- * Полная модель до ~11 м, упрощённая до ~35, дальше картинка; уровень меняется с запасом и растворяется за полсекунды.
+ * Полная модель до ~10 м, упрощённая до ~32, дальше картинка; уровень меняется с запасом и растворяется за полсекунды.
  */
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Frustum, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, MeshBasicMaterial, Vector4, type Material, type Texture } from 'three';
 import { shared } from '../../engine/shared.ts';
@@ -39,7 +39,7 @@ interface Kind { full: List[]; mid: List[]; shade: List[]; tree: boolean; tall: 
 
 /** near/mid — границы уровней, far — докуда картинки, under — радиус подлеска, dense — его густота, cast — докуда тени. */
 const LEVEL: Record<Quality, { near: number; mid: number; far: number; under: number; dense: number; cast: number }> = {
-  low: { near: 7, mid: 22, far: 110, under: 15, dense: 0.5, cast: 24 }, mid: { near: 9, mid: 29, far: 130, under: 20, dense: 0.8, cast: 30 }, high: { near: 11, mid: 35, far: 150, under: 26, dense: 1, cast: 34 },
+  low: { near: 7, mid: 22, far: 110, under: 15, dense: 0.5, cast: 24 }, mid: { near: 9, mid: 29, far: 130, under: 20, dense: 0.8, cast: 30 }, high: { near: 10, mid: 32, far: 150, under: 26, dense: 1, cast: 34 },
 };
 const CELL = 8, RING = 9;
 /** Ближе — папоротник со всеми вайями, дальше — простой. */
@@ -52,6 +52,8 @@ const UNDER = [
   { make: () => P.stick(), n: 7, w: [0.6, 1, 0.3, 0.08], s: [0.5, 1.5], noise: 0.42, scale: 0.23, reach: 0.8 },
 ] as const;
 /** Как называются предметы в файле мира. Сухостой — та же ель четвёртого вида, без хвои. */
+/** variant в файле мира: EDGY — ель опушки с лапами от земли, EDGY + 1 — такая же, но крона с пяти метров. Не заданы — опушку находим сами. */
+export const EDGY = 64;
 const DEAD = new Set(['deadspruce', 'deadwood']);
 const ALIAS: Record<string, string> = { pine: 'spruce', birch: 'spruce', deadspruce: 'spruce', deadwood: 'spruce', mossrock: 'rock', bush: 'sapling' };
 
@@ -79,7 +81,7 @@ export function createFlora(d: WorldData): Flora {
       }
       kinds.set(name, k);
     };
-    add('spruce', { v: 4, full: (v) => P.spruce(v, 0), mid: (v) => P.spruce(v, 1), radius: 14 });
+    add('spruce', { v: 6, full: (v) => P.spruce(v, 0), mid: (v) => P.spruce(v, 1), radius: 14 });
     add('sapling', { v: 3, full: (v) => P.sapling(v, 0), mid: (v) => P.sapling(v, 1), radius: 2.2 });
     add('rock', { v: 4, full: P.rock, far: 46, slope: 0.7, sink: 0.12, radius: 1.8 });
     add('log', { v: 1, full: () => P.log(0), far: 46, slope: 1, radius: 3.6 });
@@ -92,13 +94,25 @@ export function createFlora(d: WorldData): Flora {
     UNDER.forEach((u, i) => { lite.push('lite' in u ? list(u.lite(), plantMaterial(liteLod, true), u.n * RING * RING, `подлесок${i}:упр`) : null); under.push(list(u.make(), plantMaterial(underLod[i]!, true), u.n * RING * RING, `подлесок${i}`)); });
     for (let t = 0; t < d.types.length; t++) kindOf[t] = kinds.get(ALIAS[d.types[t]!] ?? d.types[t]!) ?? null;
     for (let i = 0; i < N; i++) {
-      const k = kindOf[d.type[i]!]; if (!k) continue; const o = i * STRIDE, h = Math.imul(i + 1, 2654435761) >>> 0; let v = d.variant[i]!; if (k.tree) v = h % 17 === 0 || DEAD.has(d.types[d.type[i]!]!) ? 3 : young(d.x[i]!, d.z[i]!, v);
+      const k = kindOf[d.type[i]!]; if (!k) continue; const o = i * STRIDE, h = Math.imul(i + 1, 2654435761) >>> 0; let v = d.variant[i]!; if (k.tree) v = h % 17 === 0 || DEAD.has(d.types[d.type[i]!]!) ? 3 : v >= EDGY ? 4 + (v - EDGY) % 2 : brink(i) || young(d.x[i]!, d.z[i]!, v);
       variant[i] = v % k.full.length; S[o] = d.x[i]!; S[o + 1] = d.y[i]! - k.sink * d.scale[i]!; S[o + 2] = d.z[i]!; S[o + 3] = d.scale[i]! || 1; S[o + 4] = d.yaw[i]!; S[o + 5] = (h % 997) / 997; S[o + 6] = -99; S[o + 7] = NEVER; if (k.slope) slopeAt(d.x[i]!, d.z[i]!, o + 8, k.slope); S[o + 10] = d.yaw[i]!; S[o + 11] = 0;
       if (k.tall) { const g = ((h >>> 9) % 1009) / 1009, a = ((h >>> 5) % 628) / 100, q = 0.012 + 0.05 * g * g + (g > 0.94 ? 0.09 : 0); S[o + 8] = Math.cos(a) * q; S[o + 9] = Math.sin(a) * q; S[o + 11] = 1; }
     }
     // сервер успел прислать срубленное раньше, чем построился лес
     for (let i = 0; i < N; i++) if (state[i] && kindOf[d.type[i]!]) { const o = i * STRIDE; gone[i] = S[o + 7] = -60; if (!kindOf[d.type[i]!]!.tall) S[o + 11] = 2; }
-    scene.add(needles.mesh);
+    near.clear(); scene.add(needles.mesh);
+  }
+
+  /** Опушка: рядом рельсы или с одной стороны пусто. 0 — глубина леса, 4 — ярусы до земли, 5 — крона выше паровоза. Каждая пятая остаётся голой, чтобы край не вышел стеной. */
+  const near = new Map<number, number[]>(), key = (x: number, z: number) => Math.floor(x / 10) * 100003 + Math.floor(z / 10);
+  function brink(i: number): number {
+    if (!near.size) { const put = (x: number, z: number, n: number) => { const k = key(x, z), a = near.get(k); if (a) a.push(n); else near.set(k, [n]); }; for (let q = 0; q < N; q++) if ((ALIAS[d.types[d.type[q]!]!] ?? d.types[d.type[q]!]) === 'spruce') put(d.x[q]!, d.z[q]!, q); for (let q = 0; q < d.rail.length; q += 3) put(d.rail[q]!, d.rail[q + 2]!, -1 - q); }
+    const x = d.x[i]!, z = d.z[i]!; let rail = 99, seen = 0;
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of near.get(key(x + a * 10, z + b * 10)) ?? []) {
+      const dx = (q < 0 ? d.rail[-1 - q]! : d.x[q]!) - x, dz = (q < 0 ? d.rail[1 - q]! : d.z[q]!) - z, e = Math.hypot(dx, dz); if (q < 0) rail = Math.min(rail, e); else if (q !== i && e < 9) seen |= 1 << (Math.floor((Math.atan2(dz, dx) / 6.2832 + 1) * 12) % 12);
+    }
+    let gap = 0, run = 0; for (let k = 0; k < 24; k++) { run = seen >> (k % 12) & 1 ? 0 : run + 1; if (run > gap) gap = run; }
+    if ((rail > 9.5 && gap < 5) || i % 5 === 3) return 0; return rail < 2.2 + 3.7 * d.scale[i]! ? 5 : 4;
   }
 
   /** Возраст пятнами: старые ели держатся своих, тонкие жердинки — своих. */
@@ -109,9 +123,9 @@ export function createFlora(d: WorldData): Flora {
     UNDER.forEach((u, i) => { const far = l.under * u.reach; if ('lite' in u) { underLod[i]!.set(-2, -1, FERN, FERN + 2); liteLod.set(FERN, FERN + 2, far * 0.72, far); } else underLod[i]!.set(-2, -1, far * 0.72, far); }); for (const s of slots) s.cx = 1e9; dirty = true;
   }
 
-  /** Под полом дома и под настилом трава не растёт. Близкие полы отбираем раз на клетку. */
-  const floors = d.floors.map((f) => ({ x: f.x, z: f.z, hx: f.hx + 0.3, hz: f.hz + 0.3, c: Math.cos(f.yaw), s: Math.sin(f.yaw), far: Math.hypot(f.hx + 0.3, f.hz + 0.3) + CELL * 0.71 })), close: typeof floors = [];
-  const indoors = (x: number, z: number) => { for (const f of close) { const dx = x - f.x, dz = z - f.z; if (Math.abs(dx * f.c - dz * f.s) < f.hx && Math.abs(dx * f.s + dz * f.c) < f.hz) return true; } return false; };
+  /** Под полом дома и под настилом трава не растёт. У папоротника запас больше: его ваи достают сквозь стену. Близкие полы отбираем раз на клетку. */
+  const floors = d.floors.map((f) => ({ x: f.x, z: f.z, hx: f.hx, hz: f.hz, c: Math.cos(f.yaw), s: Math.sin(f.yaw), far: Math.hypot(f.hx, f.hz) + 1.2 + CELL * 0.71 })), close: typeof floors = [];
+  const indoors = (x: number, z: number, gap: number) => { for (const f of close) { const dx = x - f.x, dz = z - f.z; if (Math.abs(dx * f.c - dz * f.s) < f.hx + gap && Math.abs(dx * f.s + dz * f.c) < f.hz + gap) return true; } return false; };
 
   /** Рассадка одной клетки подлеска: одно и то же место всегда выглядит одинаково. */
   function sow(s: (typeof slots)[number], cx: number, cz: number, dense: number): void {
@@ -120,9 +134,9 @@ export function createFlora(d: WorldData): Flora {
     for (let u = 0; u < UNDER.length; u++) {
       const U = UNDER[u]!, out = s.data[u]!; let n = 0;
       for (let k = 0; k < U.n; k++) {
-        const x = (cx + r()) * CELL, z = (cz + r()) * CELL, a = r(), b = r(), c = r(), e = r(), t = tileAt(d, x, z); if (t < 0 || a > dense || (close.length && indoors(x, z))) continue;
+        const x = (cx + r()) * CELL, z = (cz + r()) * CELL, a = r(), b = r(), c = r(), e = r(), t = tileAt(d, x, z); if (t < 0 || a > dense || (close.length && indoors(x, z, 'lite' in U ? 0.85 : 0.3))) continue;
         const i = Math.min(TILE, Math.max(0, Math.round(x - d.tileX[t]!))), j = Math.min(TILE, Math.max(0, Math.round(z - d.tileZ[t]!))), q = (t * E2 + j * EDGE + i) * 4, sp = d.splat, w = (sp[q]! * U.w[0] + sp[q + 1]! * U.w[1] + sp[q + 2]! * U.w[2] + sp[q + 3]! * U.w[3]) / 255;
-        const g = tileNoise(x * U.scale + u * 31, z * U.scale, 4096, 4096, u), p = w * smooth(U.noise - 0.14, U.noise + 0.16, g); if (b > p) continue;
+        if (b > w) continue; const g = tileNoise(x * U.scale + u * 31, z * U.scale, 4096, 4096, u), p = w * smooth(U.noise - 0.14, U.noise + 0.16, g); if (b > p) continue;
         const o = n++ * STRIDE, y = heightAt(d, x, z); out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = (U.s[0] + (U.s[1] - U.s[0]) * c) * (0.7 + 0.3 * p); out[o + 4] = e * 6.283; out[o + 5] = (b * 7.3) % 1; out[o + 6] = -99; out[o + 7] = NEVER;
         out[o + 8] = (heightAt(d, x + 0.5, z) - y) * 2 + (a / dense - 0.5) * 0.4; out[o + 9] = (heightAt(d, x, z + 0.5) - y) * 2 + (c - 0.5) * 0.4; out[o + 10] = 0; out[o + 11] = 0;
       }

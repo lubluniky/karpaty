@@ -18,7 +18,9 @@ const SORREL: Rect = [0.504, 0.504, 0.746, 0.746], LITTER: Rect = [0.754, 0.504,
 export const SPRUCE = [
   { H: 26, R: 0.33, live: 0.3, n: 92, spread: 3.3, dead: 34 }, { H: 22, R: 0.27, live: 0.36, n: 78, spread: 2.7, dead: 30 },
   { H: 19, R: 0.2, live: 0.46, n: 56, spread: 2.0, dead: 34 }, { H: 17, R: 0.24, live: 2, n: 0, spread: 0, dead: 52 },
-];
+  // опушка: 4 — лапы ярусами почти от земли, 5 — у самых рельсов, крона начинается выше паровоза
+  { H: 23, R: 0.31, live: 0.075, n: 125, spread: 3.3, dead: 9, tier: 5 }, { H: 24, R: 0.29, live: 0.225, n: 110, spread: 3.15, dead: 16, tier: 5 },
+] as { H: number; R: number; live: number; n: number; spread: number; dead: number; tier?: number }[];
 /** Лапа: пологая карта сверху и занавеска свисающих веток под ней. */
 function bough(m: Mesh3, r: Rnd, at: Vector3, az: number, len: number, drop: number, kH: number, lod: 0 | 1, wide: number) {
   const seg = lod ? 2 : 3, ca = Math.cos(az), sa = Math.sin(az), rows: Vector3[] = [], ph = r();
@@ -54,7 +56,12 @@ export function spruce(v: number, lod: 0 | 1): Mesh3 {
       m.strip([end, b0.clone()], side, UNDER, TWIGS, (_, o) => o.set(Math.cos(aa) * 0.4, 0.8, Math.sin(aa) * 0.4).normalize(), () => ({ ao: 0.6, flutter: 0.1, phase: k, bend: y / kH }));
     }
   }
-  for (let i = 0; i < S.n; i++) {
+  // опушечная: свет сбоку, поэтому ярусы целые, нижние лапы длинные, тяжёлые и висят
+  if (S.tier) for (let i = 0; i < S.n; i++) {
+    const T = S.n / S.tier, k = Math.floor(i / S.tier), j = i % S.tier, f = (k + 0.5) / T, y = mix(S.live, 0.985, (k / T) ** 0.94) * S.H + (r() - 0.5) * 0.24, az = k * 2.1 + j * 6.283 / S.tier + (r() - 0.5) * 0.55, len = S.spread * ((1 - f) ** 0.82 * 0.9 + 0.1) * Math.min(1, 0.8 + f * 3) * (0.78 + r() * 0.34), drop = mix(0.56, -0.3, f ** 0.8) + (r() - 0.5) * 0.16, wd = 1.45 + r() * 0.35; at(y, P);
+    if (lod && (i * 2) % 5 > 1) continue; bough(m, r, P, az, lod ? len * 1.06 : len, drop, kH, lod, lod ? wd * 1.5 : wd);
+  }
+  else for (let i = 0; i < S.n; i++) {
     const f = (i + r() * 0.6) / S.n, y = mix(S.live, 0.985, f ** 0.92) * S.H, az = i * 2.4 + r() * 0.7, shape = (1 - f) ** 0.72 * smooth(-0.1, 0.13, f) * 0.92 + 0.1, len = S.spread * shape * (0.72 + r() * 0.5), drop = mix(0.62, -0.25, smooth(0.1, 1, f)) + (r() - 0.5) * 0.2, wd = 1 + r() * 0.3; at(y, P);
     if (lod && i % 3) continue; bough(m, r, P, az, lod ? len * 1.12 : len, drop, kH, lod, lod ? wd * 2 : wd * 1.12);
   }
