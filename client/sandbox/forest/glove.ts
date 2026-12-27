@@ -1,4 +1,4 @@
-/** Кисть и рукав из кадра «кабина» forge-look, сетка грубее. Уйдут с моделью montage. */
+/** Кисть и рукав из кадра «кабина» look, сетка грубее. Уйдут с готовой моделью. */
 import { Color, type BufferGeometry } from 'three';
 import { noise3 } from '../k1/geo.ts';
 import { box, cap, ell, sdfMesh, type Field, type P3, type Prim } from '../k1/sdf.ts';

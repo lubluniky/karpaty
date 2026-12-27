@@ -1,5 +1,6 @@
 // Сканы CC0 → массивы текстур KTX2 для игры. Наборы — tools/tex/sets.mjs, почему такие кодировки — docs/textures.md.
-//   node tools/tex/pack.mjs ground     минута на Mini: ставить нечего, картинки читает magick (или sharp, если он есть), кодировщик — готовый wasm
+//   node tools/tex/pack.mjs ground     минута на маке: ставить нечего, картинки читает magick (или sharp, если он есть), кодировщик — готовый wasm
+//   node tools/tex/pack.mjs --cut surf-deep   убрать из готовых файлов слои, которых нет в keep набора. Без пережатия: оставшиеся те же байт в байт
 //   node tools/tex/pack.mjs --docs     таблицы весов и лицензий из assets/textures/*.json (можно на маке, ничего не ставит)
 // --out ПАПКА — положить не в assets/textures. Кодировщик и сканы кэшируются в /cache/tex или $TMPDIR/karpaty-tex.
 import { execFile } from 'node:child_process';
@@ -81,7 +82,7 @@ function pyramid(L, size) {
   while (s > 1) {
     let c = p.c; if (L.leaf) { c = Float32Array.from(c); for (let i = 0; i < c.length; i += 4) { const a = c[i + 3] + 0.004; c[i] *= a; c[i + 1] *= a; c[i + 2] *= a; } }
     const was = p.c; c = halve(c, s); if (L.leaf) for (let i = 0; i < c.length; i += 4) { const a = c[i + 3] + 0.004; c[i] /= a; c[i + 1] /= a; c[i + 2] /= a; }
-    if (L.leaf) for (let y = 0, o = 3, w = s * 4; y < s >> 1; y++) for (let x = 0; x < s >> 1; x++, o += 4) { const q = (y * 2 * s + x * 2) * 4 + 3; c[o] = c[o] * 0.6 + 0.4 * Math.max(was[q], was[q + 4], was[q + w], was[q + w + 4]); } // тонкие веточки не рвутся вдали, как у forge-2-flora
+    if (L.leaf) for (let y = 0, o = 3, w = s * 4; y < s >> 1; y++) for (let x = 0; x < s >> 1; x++, o += 4) { const q = (y * 2 * s + x * 2) * 4 + 3; c[o] = c[o] * 0.6 + 0.4 * Math.max(was[q], was[q + 4], was[q + w], was[q + w + 4]); } // тонкие веточки не рвутся вдали, как у flora
     p = { c, n: halve(p.n, s), m: halve(p.m, s), raw: p.raw && halve(p.raw, s), kit: p.kit }; s >>= 1; out.push({ ...p, size: s });
   }
   if (L.leaf) keepCover(out); return out;
@@ -96,7 +97,7 @@ function bytes(p, ch, srgb, own) {
     if (typeof k === 'number') return () => k; if (k in C) return srgb ? (i) => gam(p.c[i + C[k]]) : (i) => p.c[i + C[k]]; if (k === 'a') return (i) => p.c[i + 3] * (p.k ?? 1); if (k === 'h') return (i) => p.m[i]; if (k === 'ao') return (i) => p.m[i + 1]; if (k === 'metal') return (i) => p.m[i + 3];
     // Нормаль размылась — блик шире: так мокрое вдали не искрит.
     if (k === 'rough') return p.kit ? (i) => p.m[i + 2] : (i) => { const r = Math.min(1, Math.hypot(p.n[i], p.n[i + 1], p.n[i + 2])), a = p.m[i + 2] ** 2; return clamp((a * a + Math.min(0.18, 2 * (1 - r) / Math.max(0.05, r))) ** 0.25); };
-    const f = { nx: [0, 1], ny: [1, 1], '-ny': [1, -1], nz: [2, 1] }[k]; // Среднее как есть, без перенормировки: вдали наклоны гаснут, и мокрая земля не блестит фольгой. Так же усредняли видеокарта у земли и ktx у montage.
+    const f = { nx: [0, 1], ny: [1, 1], '-ny': [1, -1], nz: [2, 1] }[k]; // Среднее как есть, без перенормировки: вдали наклоны гаснут, и мокрая земля не блестит фольгой. Так же усредняли видеокарта у земли и ktx у моделей.
     if (f) return (i) => p.n[i + f[0]] * f[1] / 2 + 0.50196;
     if (k.startsWith('n.')) { const q = 'rgba'.indexOf(k[2]); return (i) => p.raw[i + q]; } throw new Error(`канал ${k}`);
   });
@@ -116,7 +117,7 @@ export function flags(c, srgb, alpha) {
 /** Исходники карты: по файлу DDS на слой. */
 export async function sources(set, dir) {
   const S = SETS[set]; mkdirSync(dir, { recursive: true }); const info = [], files = Object.fromEntries(Object.keys(S.maps).map((m) => [m, []]));
-  for (const l of S.layers) {
+  for (const l of S.keep ? S.keep.map((n) => S.layers.find((l) => l.name === n)) : S.layers) {
     const L = await layer(l, S.size), top = pyramid(L, S.size); info.push({ name: l.name, src: l.src ?? null, metres: l.metres, author: L.author, url: L.url });
     for (const [m, q] of Object.entries(S.maps)) { const s = q.size ?? S.size, f = join(dir, `${set}-${m}-${l.name}.dds`); writeFileSync(f, dds(top.filter((p) => p.size <= s).map((p) => bytes(p, q.ch, q.srgb)), s)); files[m].push(f); }
   }
@@ -147,18 +148,35 @@ export function stitch(B) {
   for (let l = L - 1; l >= 0; l--) { const b = Buffer.concat(levels[l]); head.writeBigUInt64LE(BigInt(put(b)), 80 + 24 * l); head.writeBigUInt64LE(BigInt(b.length), 88 + 24 * l); }
   return Buffer.concat(o);
 }
+/** Обратное к stitch: из N слоёв оставить названные по номерам. Картинки в файле лежат отдельными кусками, поэтому ничего не пережимаем. */
+export function pick(b, want) {
+  const N = b.readUInt32LE(32), L = b.readUInt32LE(40), sc = b.readUInt32LE(44), g = Number(b.readBigUInt64LE(64)); if (sc !== 5 || Number(b.readBigUInt64LE(72)) !== 12 * N * L) throw new Error('режу только массив XUASTC');
+  return stitch(want.map((k) => {
+    if (!(k < N)) throw new Error(`слоя ${k} нет, их ${N}`); const [dfd, dfdN, kvd, kvdN] = [48, 52, 56, 60].map((o) => b.readUInt32LE(o)), head = Buffer.alloc(80 + 24 * L), sgd = Buffer.alloc(12 * L), body = []; b.copy(head, 0, 0, 80); head.writeUInt32LE(0, 32);
+    let at = head.length + dfdN + kvdN + sgd.length; head.writeUInt32LE(head.length, 48); head.writeUInt32LE(head.length + dfdN, 56); head.writeBigUInt64LE(BigInt(head.length + dfdN + kvdN), 64); head.writeBigUInt64LE(BigInt(sgd.length), 72);
+    for (let l = 0; l < L; l++) { const e = g + 12 * (l * N + k), n = b.readUInt32LE(e + 4), o = Number(b.readBigUInt64LE(80 + 24 * l)) + b.readUInt32LE(e); b.copy(sgd, 12 * l, e, e + 12); sgd.writeUInt32LE(0, 12 * l); body.push(b.subarray(o, o + n)); head.writeBigUInt64LE(BigInt(at), 80 + 24 * l); head.writeBigUInt64LE(BigInt(n), 88 + 24 * l); at += n; }
+    return Buffer.concat([head, b.subarray(dfd, dfd + dfdN), b.subarray(kvd, kvd + kvdN), sgd, ...body]);
+  }));
+}
+const places = (S) => (S.keep ? { slots: S.layers.map((l) => S.keep.indexOf(l.name)) } : {});
+/** Убрать из готового набора слои, которых нет в keep. */
+export function cut(set, dir) {
+  const S = SETS[set], at = join(dir, `${set}.json`), j = JSON.parse(readFileSync(at)), want = S.keep.map((n) => j.layers.indexOf(n)); if (want.includes(-1)) throw new Error(`${set}: в файле нет слоя ${S.keep[want.indexOf(-1)]}, собери набор заново`);
+  for (const [m, q] of Object.entries(j.maps)) { const f = join(dir, place(set, m, S.flat)), b = pick(readFileSync(f), want), was = q.layers; writeFileSync(f, b); Object.assign(q, { layers: want.length, disk: b.length, gpu: q.gpu / was * want.length, raw: q.raw / was * want.length }); console.log(`${set}/${m}: слоёв ${was} → ${want.length}, ${(b.length / 1e6).toFixed(2)} МБ на диске`); }
+  const of = (a) => want.map((k) => a[k]); writeFileSync(at, JSON.stringify({ set, scene: S.scene, owner: S.owner, maps: j.maps, flat: true, ...places(S), layers: of(j.layers), metres: of(j.metres), source: of(j.source), credits: of(j.credits) }, null, 1) + '\n');
+}
 const gpu = (size, n, [w, h]) => { let s = 0; for (let k = size; k >= 1; k >>= 1) s += Math.ceil(k / w) * Math.ceil(k / h) * 16; return s * n; };
 
-/** Где лежит карта: набор/карта, у montage — набор-карта, как ждёт client/src/art/assets.ts. */
+/** Где лежит карта: набор/карта, у моделей — набор-карта, как ждёт client/src/art/assets.ts. */
 const place = (set, m, flat) => (flat ? `${set}-${m}.ktx2` : `${set}/${m}.ktx2`);
 async function pack(set, out) {
   const S = SETS[set]; if (!S) throw new Error(`нет набора ${set}: ${Object.keys(SETS).join(', ')}`);
-  const tmp = join(tmpdir(), `tex-${set}-${process.pid}`), bin = await encoder(), t0 = performance.now(), { info, files } = await sources(set, tmp), n = S.layers.length; mkdirSync(S.flat ? out : join(out, set), { recursive: true });
+  const tmp = join(tmpdir(), `tex-${set}-${process.pid}`), bin = await encoder(), t0 = performance.now(), { info, files } = await sources(set, tmp), n = info.length; mkdirSync(S.flat ? out : join(out, set), { recursive: true });
   const maps = {}; await Promise.all(Object.entries(S.maps).map(async ([m, q]) => {
     const f = join(out, place(set, m, S.flat)), alpha = q.ch[3] !== undefined && q.ch[3] !== 1, s = await encode(bin, files[m], q.code, !!q.srgb, alpha, f), size = q.size ?? S.size, block = (q.code.block ?? '4x4').split('x').map(Number);
     maps[m] = { size, layers: n > 1 ? n : 0, srgb: !!q.srgb, ch: q.ch.join(' '), code: `${q.code.codec} ${q.code.block ?? '4x4'}${q.code.q ? ` q${q.code.q}` : ''}`, disk: statSync(f).size, gpu: gpu(size, n, block), raw: gpu(size, n, [2, 2]) }; console.log(`${set}/${m}: ${(maps[m].disk / 1e6).toFixed(2)} МБ на диске, ${(maps[m].gpu / 1048576).toFixed(1)} МБ в памяти, ${s.toFixed(0)} с`);
   }));
-  writeFileSync(join(out, `${set}.json`), JSON.stringify({ set, scene: S.scene, owner: S.owner, maps: Object.fromEntries(Object.keys(S.maps).map((m) => [m, maps[m]])), ...(S.flat ? { flat: true, layers: info.map((l) => l.name), metres: info.map((l) => l.metres), source: info.map((l) => l.src), credits: info } : { layers: info }) }, null, 1) + '\n'); rmSync(tmp, { recursive: true }); console.log(`${set}: ${((performance.now() - t0) / 1000).toFixed(0)} с`);
+  writeFileSync(join(out, `${set}.json`), JSON.stringify({ set, scene: S.scene, owner: S.owner, maps: Object.fromEntries(Object.keys(S.maps).map((m) => [m, maps[m]])), ...(S.flat ? { flat: true, ...places(S), layers: info.map((l) => l.name), metres: info.map((l) => l.metres), source: info.map((l) => l.src), credits: info } : { layers: info }) }, null, 1) + '\n'); rmSync(tmp, { recursive: true }); console.log(`${set}: ${((performance.now() - t0) / 1000).toFixed(0)} с`);
 }
 
 export function docs() {
@@ -172,5 +190,5 @@ export function docs() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const a = process.argv.slice(2), i = a.indexOf('--out'), out = i < 0 ? join(root, 'assets/textures') : resolve(a.splice(i, 2)[1]); // wasm видит только полные пути
-  if (a[0] === '--docs') docs(); else for (const s of a.length ? a : Object.keys(SETS)) await pack(s, out);
+  if (a[0] === '--docs') docs(); else if (a[0] === '--cut') for (const s of a.slice(1)) cut(s, out); else for (const s of a.length ? a : Object.keys(SETS)) await pack(s, out);
 }

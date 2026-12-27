@@ -103,7 +103,7 @@ export class Hands {
       this.anim = seq; this.until = plank ? SAWING : ONCE[saw ? Anim.chop : a] ?? 0; const log = a === Anim.stoke && this.item !== 'wood', bare = log || (BARE.has(a) && !!this.item && !(saw || a === Anim.stoke));
       this.start(saw ? Anim.chop : a === Anim.crouch ? Anim.walk : a, log ? 'wood' : plank ? 'saw' : a === Anim.build && this.job === 'hammer' ? 'hammer' : bare ? null : this.item, h.rung || h.speed, sunk);
     } else if (over && this.hand !== this.item) { this.rush = false; this.start(-1, this.item, 0, sunk); }
-    // Клипы montage сняты для середины экрана. В покое вещь уходит на своё место из SEAT, на дело рука возвращается туда, где её снимали.
+    // Клипы рук сняты для середины экрана. В покое вещь уходит на своё место из SEAT, на дело рука возвращается туда, где её снимали.
     const act = (h.busy || this.until > 0) && (h.hop < 0 || h.rung !== 0), fresh = this.fresh, hide = this.tuck > 0; this.fresh = false; if (fresh) this.busy = act ? 1 : 0; else if (!hide) this.busy += ((act ? 1 : 0) - this.busy) * ease(act ? 22 : 5, dt); const low = 1 - this.busy, seat = SEAT[this.item ?? ''] ?? NONE, k = this.engine.camera.aspect > 1.9 ? 2 : 0;
     // Кисть приходит туда, где дело на экране: у рук угол свой, поэтому сводим по лучу взгляда.
     const c = this.engine.camera, w = swap || hide ? null : a === Anim.build ? this.job : this.until <= 0 || saw ? null : a === Anim.pull ? 'pull' : a === Anim.gather ? 'gather' : null; this.miss = false;

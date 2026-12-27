@@ -1,6 +1,6 @@
 """Ель поперёк пути: python assets/models/src/cars/tree.py export|shot
 Части whole и broken: пока пилят, видна целая, потом две половины за габаритом поезда и чурки у насыпи. Ствол лежит ровно там, где его ждёт выворотень tools/places/windfall.py: точка C, вдоль D, комель на −7,95 м.
-Правила ставят предмет в точку tree, там же выворотень и ствол леса; клиент кладёт вещь на землю, на 0,45 ниже рельса, поэтому всё поднято на OFF. Лапы и кора — атлас леса forge (assets/textures/flora), тон хвои из client/src/world/flora/material.ts."""
+Правила ставят предмет в точку tree, там же выворотень и ствол леса; клиент кладёт вещь на землю, на 0,45 ниже рельса, поэтому всё поднято на OFF. Лапы и кора — атлас леса (assets/textures/flora), тон хвои из client/src/world/flora/material.ts."""
 import sys, os, subprocess, numpy as np, bpy
 from PIL import Image
 from kit import bl, scans

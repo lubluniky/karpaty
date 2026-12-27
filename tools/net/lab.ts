@@ -46,6 +46,7 @@ export class Rig {
     let prev = performance.now();
     this.timer = setInterval(() => { const now = performance.now(); this.tick(now, (now - prev) / 1000); prev = now; }, 16);
     await until('второй видит первого', () => this.b.state.entities.has(this.a.state.me));
+    for (const c of [this.a, this.b]) c.act({ do: Do.ready }); // как игра после загрузки: без этого хост минуту считает их грузящимися и тишины не замечает
     this.fixes = 0;
   }
   private tick(now: number, dt: number): void {
