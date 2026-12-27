@@ -470,6 +470,15 @@ func (r *Rules) past(until string) bool {
 	return until != "" && r.s.Fired[until]
 }
 
+// leaving: the train goes, or only the lever is left to do. Nobody is told then that they stand too long.
+func (r *Rules) leaving() bool {
+	if r.moving() || r.s.Engine.Throttle > 0 {
+		return true
+	}
+	q, s := r.current()
+	return q != nil && q.Steps[s.Step].What == "throttle"
+}
+
 // speak gives the air to the next one.
 func (r *Rules) speak(fight bool) {
 	a, now := &r.s.Air, r.g.Now
@@ -478,7 +487,8 @@ func (r *Rules) speak(fight bool) {
 		k := &a.Queue[i]
 		stale := now > k.Till && k.Line == 0 || k.Of != "" && !r.pending(k.Of) ||
 			k.Name == "remind" && k.Of != "" && now-r.worked < 2 || // they are about it already
-			r.moving() && (k.Name == "long_stop" || strings.HasPrefix(k.Key, "vira.help.") && r.onRoad(k.Of)) // they do not stand any more
+			k.Name == "long_stop" && r.leaving() ||
+			r.moving() && strings.HasPrefix(k.Key, "vira.help.") && r.onRoad(k.Of) // they do not stand any more
 		if k.Scene != "" {
 			s := r.talker.byID[k.Scene]
 			stale = stale || s == nil || k.Line >= len(s.Lines) || r.past(s.Until)
