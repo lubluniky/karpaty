@@ -1,6 +1,6 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
 import { Finale } from './finale.ts';
-import { nearFuel, nearScrap, nearTree } from './near.ts';
+import { lying, nearFuel, nearScrap, nearTree } from './near.ts';
 import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
@@ -111,7 +111,7 @@ export class Game implements System {
   private readonly stair = { x: 0, y: 0, z: 0, word: '' }; private called = 0; private lid = 0;
   private hear(e: Event): void { if (e.key.startsWith('scene.ch1.roof') || (e.what === What.bang && e.key === 'roof')) this.called = performance.now() + 60000; }
   private climb(): boolean {
-    const pal = this.beings.mate; if (!this.hero.roof && pal && (pal.e.state & 2) !== 0 && pal.d2 < 16) return false; // рядом лежит напарник: сперва поднять, «на дах» подождёт
+    if (!this.hero.roof && lying(this.beings.mate)) return false; // сперва поднять, «на дах» подождёт
     const h = this.hero, d = car(h.frame), p = this.q.net.state.frames[h.frame]; if (h.roof) this.called = 0; if (!d || !p || h.hop >= 0) return false;
     const up = this.beings.list.some((v) => v.kind === Kind.monster && (v.e.state & 16) !== 0 && (v.anim & 127) !== Anim.die); if (h.roof ? up : !up && performance.now() > this.called) return false;
     const m = this.beings.mate, f = h.frame > 1 ? h.frame : h.roof || !m || m.e.frame === 1 ? 2 : 0, c = car(f), q = this.q.net.state.frames[f]; if (!c || !q) return false;

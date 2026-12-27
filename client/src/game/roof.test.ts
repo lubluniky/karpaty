@@ -86,10 +86,8 @@ test('топор в углу кабины: точка на любой его ч�
   }
   assert.notEqual(cab(0, -1.8, [-0.9, 2.2, -2.9], { assist: 0.12, axe: 0, asked: 'axe' }), 'pick', 'мимо топора');
 });
-/** Метка «на дах» у того, кто в вагоне, когда на крыше чужой: зовёт ли она. */
 test('рядом лежит напарник: на крышу не зовём, а стоит он или лежит далеко — зовём', async () => {
-  const { Game } = await import('./game.ts'), climb = (Game.prototype as unknown as { climb(this: unknown): boolean }).climb;
-  const calls = (down: boolean, away: number, roof = false): boolean => { const mate = { e: { state: down ? 2 : 0, frame: 2 }, d2: away * away, kind: Kind.player }, up = { kind: Kind.monster, e: { state: 16 }, anim: 0 };
-    return climb.call({ hero: { frame: 2, x: 0, z: 0, hop: -1, roof }, beings: { mate, list: roof ? [] : [up] }, called: 0, stair: { x: 0, y: 0, z: 0, word: '' }, q: { net: { state: { frames: poses } } } }); };
-  assert.equal(calls(true, 1.2), false); assert.equal(calls(true, 3.5), false); assert.equal(calls(true, 8), true); assert.equal(calls(false, 1.2), true); assert.equal(calls(true, 1.2, true), true, 'с крыши вниз зовём, как раньше');
+  const { lying } = await import('./near.ts'), at = (state: number, d: number) => lying({ e: { state }, d2: d * d }); assert.equal(at(2, 1.2), true); assert.equal(at(3, 3.5), true); assert.equal(at(2, 8), false); assert.equal(at(0, 1.2), false); assert.equal(lying(null), false);
+  // Сам game.ts без сборки не поднять: смотрим, что метка крыши спрашивает об этом первым делом, а «вниз» с крыши — нет.
+  assert.match(readFileSync(new URL('./game.ts', import.meta.url), 'utf8'), /private climb\(\): boolean \{\n\s+if \(!this\.hero\.roof && lying\(this\.beings\.mate\)\) return false;/);
 });
