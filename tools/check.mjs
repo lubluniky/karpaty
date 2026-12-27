@@ -69,4 +69,9 @@ if (only !== 'server' && existsSync(join(root, 'dist'))) {
   const leak = walk(join(root, 'dist')).filter((f) => /personal[^/]*$/.test(f) || /\.(js|html|json)$/.test(f) && readFileSync(f, 'utf8').includes('"_letter"'));
   if (leak.length) { console.error(`ПЛОХО  личный файл попал в сборку: ${leak.length} мест`); bad = 1; }
 }
+// Мавка сделана из сетки напарника и берёт его карты: перепекли его — на ней чужие пятна. Только предупреждение: другим веткам это не мешает.
+for (const k of only === 'server' ? [] : ['m', 'f']) {
+  const f = (n) => join(root, `assets/models/${n}-${k}`); if (!existsSync(`${f('mavka')}.json`) || !existsSync(`${f('partner')}.glb`)) continue;
+  if (JSON.parse(readFileSync(`${f('mavka')}.json`, 'utf8')).mate !== createHash('sha256').update(readFileSync(`${f('partner')}.glb`)).digest('hex').slice(0, 16)) console.warn(`ВНИМАНИЕ  mavka-${k}: перепечён напарник, запусти assets/models/src/mavka/rebuild`);
+}
 process.exit(bad);

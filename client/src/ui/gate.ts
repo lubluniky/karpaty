@@ -31,7 +31,7 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
     load.classList.toggle('gl', dark > 0); const on = failed() || (started && net.state.link !== 'refused' && (dark > 0 || part < 1 || (!seen && !here()))); if (load.hidden === on) load.hidden = !on; if (!on) { if (started && here()) seen = true; stuck.at(false); return; }
     const wait = stuck.at(started && !failed() && !dark && part >= 1);
     const c = Math.max(1, net.state.chapter || 1); name.set(t(`chapter.${c}`)); const tm = t(`chapter.${c}.time`); time.set(tm.startsWith('chapter.') ? '03:33' : tm); stops.forEach((s, i) => s.set(i < c - 1)); vWay.set((c - 1 + (failed() ? 0.4 : part)) / STOPS);
-    what.set(t(failed() ? key : dark ? 'ui.loading.gl' : part < 1 ? 'ui.loading.world' : wait > NOBODY ? 'ui.loading.nobody' : 'ui.loading.link')); rule.set(failed() ? '' : t(`ui.rule.${ruleN + 1}`)); againT.set(t('ui.reload')); const press = failed() || dark > 1 || wait > BUTTON; if (again.hidden === press) again.hidden = !press;
+    what.set(t(failed() ? key : dark ? 'ui.loading.gl' : part < 1 ? 'ui.loading.world' : wait > NOBODY ? 'ui.loading.nobody' : 'ui.loading.link')); const press = failed() || dark > 1 || wait > BUTTON; rule.set(failed() || wait > BUTTON ? '' : t(`ui.rule.${ruleN + 1}`)); /* кнопка встаёт на место правила */ againT.set(t('ui.reload')); if (again.hidden === press) again.hidden = !press;
   };
   const showLink = () => {
     const s = net.state, no = s.link === 'refused', still = !no && lost <= 0.8 && stood > 0.5, on = no || still || (seen && lost > 0.8); if (link.hidden === on) link.hidden = !on; if (!on) return;
@@ -41,7 +41,7 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   lB.onclick = () => { if (linkKey === 'hero_taken') back(); reopen('hand'); };
   const showEnd = (dt: number) => {
     const s = net.state, me = s.entities.get(s.me); let all = seen && s.link === 'open' && !!me && (me.state & DOWN) !== 0;
-    if (all) for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me || !m.online) continue; const e = s.entities.get(m.id); if (e && (e.state & DOWN) === 0) { all = false; break; } }
+    if (all) for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) continue; if (!m.online) { if (m.name) { all = false; break; } continue; } /* пропал, а не упал: хост поражения не засчитает, лежачий встанет сам */ const e = s.entities.get(m.id); if (e && (e.state & DOWN) === 0) { all = false; break; } }
     if (all) { wipe = Math.min(1, wipe + dt / 3); hold = 2.6; } else if (hold > 0 && wipe > 0.5) { wipe = Math.min(1, wipe + dt * 3); hold -= dt; } else if (wipe > 0) wipe = Math.max(0, wipe - dt / 1.8); else return;
     const on = wipe > 0; if (end.hidden === on) end.hidden = !on; vEnd.set(wipe * wipe * (3 - 2 * wipe)); fSay.set(all && wipe > 0.45); fClock.set(!all && hold > 0);
   };
