@@ -2,13 +2,14 @@
  "id": "wagon",
  "layers": "train",
  "tris": {
-  "static": 38794,
+  "static": 40536,
   "glass.door_back": 2,
   "glass.door_front": 2,
   "glass.net": 384,
   "glass.windows": 24,
   "mv.door_back": 690,
   "mv.door_front": 690,
+  "mv.hatch": 308,
   "mv.stove_door": 120
  },
  "lights": [
@@ -91,6 +92,17 @@
    "axis": "y",
    "from": 0,
    "to": -1.9
+  },
+  "hatch": {
+   "axis": "z",
+   "from": 0,
+   "to": 1.75
+  }
+ },
+ "cut": {
+  "glass.net": {
+   "map": "wagon-net",
+   "rough": 0.9
   }
  },
  "seat": [
@@ -109,10 +121,10 @@
  "scale": [
   4.0,
   0.0069,
-  0.3541
+  0.334
  ],
  "bytes": {
-  ".glb": 452472,
-  "-lm.ktx2": 788498
+  ".glb": 506924,
+  "-lm.ktx2": 785520
  }
 }

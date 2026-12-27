@@ -13,7 +13,11 @@ def side(M, s):
     M.quad((X, WY1, -Z), (0, 0, 2 * Z), (0, .47, 0), "veneer", 6, 1, g="a", v=.03)
     M.lm = .8                                                   # рейка снизу, плинтус, подоконный пояс
     z = -Z
-    while z < Z - .02: w = min(R.choice([.112, .118, .124]), Z - z); M.box((X, .44, z + w / 2), (.018, .66, w - .0015), "veneer", "y", .005, skip="+x-y+y", v=.13, j=.001); z += w
+    i = 0
+    while z < Z - .02:
+        w = min(R.choice([.112, .118, .124]), Z - z); i += 1
+        if not (s > 0 and i in (9, 10)) and not (s < 0 and i == 14): off = i == (11 if s > 0 else 15); M.box((X - .008 * off, .44, z + w / 2), (.018, .66, w - .0015), "veneer", "y", .005, r=(.012 * off, 0, .022 * off), skip="+x-y+y", v=.16, j=.001)
+        z += w
     for i in range(6):
         c = -Z + (i + .5) * Z / 3; L = Z / 3 - .001; M.box((X - .012, .065, c), (.028, .13, L), "veneer", "z", .006, skip="+x-y", v=.06, C=.8); M.box((X - .016, .785, c), (.036, .055, L), "veneer", "z", .008, skip="+x", v=.06)
         M.box((X - .010, WY1 + .075, c), (.022, .045, L), "veneer", "z", .006, skip="+x", v=.06)
@@ -52,12 +56,18 @@ def curtains(M, w, s):
         nu, nv = 13, 6; v = np.linspace(0, 1, nv); u = np.linspace(0, 1, nu); ph = R.random() * 6; tie = .56 + R.normal(0, .02); wid = np.interp(v, [0, .25, tie, tie + .12, 1], [.20, .17, .055, .085, .125]); inn = np.interp(v, [0, tie, 1], [0, .015, .005]); P = np.zeros((nu, nv, 3)); drop = .80 + R.normal(0, .012)
         for i in range(nu):
             f = np.sin(u[i] * np.pi * 7 + ph + np.sin(v * 3 + ph) * .5); P[i, :, 0] = X - .052 - f * np.interp(v, [0, tie, 1], [.012, .010, .022]) + R.normal(0, .0015, nv); P[i, :, 1] = y + .012 - v * drop; P[i, :, 2] = w + k * (.475 - inn - u[i] * wid)
+        if (s, w, k) in ((1, 2.1, 1), (-1, -.7, 1)): q = np.repeat(u[:, None], nv, 1); P[:, :, 1] -= .34 * q ** 1.6 * (1 - .35 * v); P[:, :, 0] -= .03 * q
         fade = np.outer(.8 + .3 * np.sin(u * np.pi * 7 + ph) , np.linspace(1.08, .78, nv)); UV = np.stack([np.repeat(u[:, None], nv, 1) * .42, np.repeat(v[None], nu, 0) * drop], -1); M.hue = (.62, .27, .20); M.grid(P, UV, "cloth", C=fade, flip=k < 0); M.tube([(X - .015, y - tie * drop + .02, w + k * .47), (X - .066, y - tie * drop + .004, w + k * .465), (X - .078, y - tie * drop, w + k * .43), (X - .06, y - tie * drop - .004, w + k * .398), (X - .03, y - tie * drop, w + k * .41)], .007, "cloth", 5, C=.7); M.hue = (1, 1, 1)
+def stain(x, z):
+    """Потолок пожил: копоть кругом над лампами и печкой, рыжие потёки у люка, пятна от протечек."""
+    z = np.asarray(z, float); k = np.ones_like(z)
+    for cx, cz, r0, d in ((0, 2.1, .75, .50), (0, -2.1, .75, .50), (.80, 3.80, .95, .75), (-.72, -3.95, 1.0, .60), (.60, .35, .52, .42), (-.85, 1.15, .45, .40), (.95, -2.5, .7, .42), (-.6, -.75, .38, .3)): q = np.hypot(x - cx, (z - cz) * .75) / r0 * (1 + .18 * np.sin(z * 9 + cx * 5) + .12 * np.sin(z * 23 + x * 17)); k = k - d * np.clip(1.25 - q, 0, 1) - .10 * np.exp(-((q - 1.2) / .10) ** 2)
+    return np.clip(k + .05 * np.sin(z * 6.1 + x * 31), .18, 1.1)
 def ceiling(M):
     xs = np.linspace(-1.165, 1.165, 26)
     for a, b in zip(xs[:-1], xs[1:]):
         if abs((a + b) / 2) < .13: continue
-        g, d = .0035, .005; q = [(a, ceil(a) + d), (a + g, ceil(a + g)), (b - g, ceil(b - g)), (b, ceil(b) + d)]; c = 1 + R.normal(0, .05); M.mould([(float(x), float(y) + R.normal(0, .0008)) for x, y in q], -Z, Z, "enamel", n=6, C=c)
+        g, d = .0035, .005; q = [(a, ceil(a) + d), (a + g, ceil(a + g)), (b - g, ceil(b - g)), (b, ceil(b) + d)]; c = 1 + R.normal(0, .05); M.mould([(float(x), float(y) + R.normal(0, .0008)) for x, y in q], -Z, Z, "enamel", n=14, C=lambda x, z, c=c: c * stain(x, z))
     M.box((0, ceil(0) - .004, 0), (.30, .02, 2 * Z), "veneer", "z", .008, skip="+y"); [M.box((k * .14, ceil(0) - .014, 0), (.028, .018, 2 * Z), "veneer", "z", .007, skip="+y") for k in (-1, 1)]
     for p in PZ:
         x = np.linspace(-1.1, 1.1, 15); z = np.clip(p, -Z + .03, Z - .03); lo = ceil(x) - .034
@@ -77,9 +87,20 @@ def bench(M, s, z, fr=True, bk=True):
         if not on: continue
         M.push(r=(0, 0 if k > 0 else np.pi, 0)); xx = xm * k
         M.box((xx, .375, .435), (w, .085, .026), "veneer", "x", .006, skip="-x+x"); M.box((xx, .34, .235), (w, .02, .40), "planks", "x", 0, C=.5, skip="-x+x"); M.box((xx, .055, .40), (w, .09, .02), "veneer", "x", .004, C=.7, skip="-x+x-y")
-        M.lm = 1.1; sg = [(R.normal(-.1, .06), .03, .13, R.uniform(.012, .028)), (R.normal(.2, .05), .02, .13, R.uniform(.006, .02))]; M.pillow(w - .012, .43, .105, "leather", (xx, .365, .245), (-.035, R.normal(0, .006), 0), 13, 8, .04, .012, sg, C=R.uniform(.85, 1.1))
-        M.pillow(w - .012, .56, .06, "leather", (xx, .78, .018), (np.pi / 2 - .09, 0, 0), 15, 8, .03, .006, [(R.normal(0, .15), 0, .2, .008)], seams=[-w / 4, 0, w / 4], C=R.uniform(.85, 1.1)); M.lm = .4; M.pop()
+        askew = (s, z, k) in ((1, 1.4, 1), (-1, 0, -1)); M.lm = 1.1; sg = [(R.normal(-.1, .06), .03, .13, R.uniform(.012, .028)), (R.normal(.2, .05), .02, .13, R.uniform(.006, .02))]; M.pillow(w - .012, .43, .105, "leather", (xx + R.normal(0, .004), .365 + (.045 if askew else 0), .245 + abs(R.normal(0, .008)) + (.07 if askew else 0)), (-.035 - (.10 if askew else 0), R.normal(0, .010) + (.13 if askew else 0), .05 if askew else 0), 13, 8, .04, .012, sg, C=R.uniform(.72, 1.15))
+        M.pillow(w - .012, .56, .06, "leather", (xx, .78, .018), (np.pi / 2 - .09, 0, 0), 15, 8, .03, .006, [(R.normal(0, .15), 0, .2, .008)], seams=[-w / 4, 0, w / 4], C=R.uniform(.72, 1.15))
+        if (s, z, k) in ((-1, 2.8, -1), (1, 2.8, -1), (1, 0, -1), (-1, 1.4, -1)): patch(M, xx + k * R.uniform(-.2, .2), R.uniform(.62, .86), R.normal(0, .12))
+        M.lm = .4; M.pop()
     M.lm = 1.; M.pop()
+def patch(M, x, y, a):
+    """Заплата на спинке: кусок другой кожи, прихваченный суровой ниткой."""
+    w, h = R.uniform(.10, .15), R.uniform(.07, .11); t = -(np.pi / 2 - .09) + np.pi / 2; M.push((x, y, .083 + (.78 - y) * .09), (-.09, 0, a)); u = np.linspace(-1, 1, 5); P = np.array([[(p * w / 2 * (1 + R.normal(0, .02)), q * h / 2 * (1 + R.normal(0, .03)), .0035 * (1 - .8 * max(abs(p), abs(q)) ** 6)) for q in u] for p in u]); M.hue = (.50, .44, .42); M.grid(P, P[..., :2], "leather", C=np.full((5, 5), 1.0)); M.hue = (1, 1, 1)
+    M.hue = (.9, .8, .6)
+    for p in np.linspace(-.85, .85, 6):
+        for q in (-1, 1): M.box((p * w / 2, q * h / 2, .0035), (.0022, .013, .0022), "cloth", "y", 0, skip="-z", j=0)
+    for q in np.linspace(-.7, .7, 4):
+        for p in (-1, 1): M.box((p * w / 2, q * h / 2, .0035), (.013, .0022, .0022), "cloth", "x", 0, skip="-z", j=0)
+    M.hue = (1, 1, 1); M.pop()
 def net(M, s, z0, z1):
     """Сетка для багажа: кованые кронштейны, три прутка, провисшая сетка."""
     M.push(mir=s < 0); y = 1.80; a = X - .29; M.box((X - .012, y - .01, (z0 + z1) / 2), (.03, .06, z1 - z0), "veneer", "z", .006, skip="+x")
@@ -139,15 +160,15 @@ def hooks(M, s, z):
 def wiring(M):
     """Проводка в трубке под карнизом, к каждому бра спуск; снизу вдоль борта труба парового отопления."""
     for s in (-1, 1):
-        M.push(mir=s < 0); M.hue = (.62, .58, .54); M.tube([(X - .034, 1.955 + R.normal(0, .002), z) for z in np.linspace(-Z + .05, Z - .05, 7)], .0075, "paint", 5, cap=False)
+        M.push(mir=s < 0); M.hue = (.30, .25, .20); M.tube([(X - .034, 1.955 + R.normal(0, .002), z) for z in np.linspace(-Z + .05, Z - .05, 7)], .0075, "paint", 5, cap=False)
         for (p, e, kind) in LAMPS:
             if kind == "sconce" and p[0] * s > 0: z = p[2] + .062; M.tube([(X - .032, 1.95, z), (X - .026, 1.90, z), (X - .026, 1.66, z), (X - .024, 1.42, z - .012), (X - .022, 1.40, z - .045)], .005, "paint", 5, cap=False); M.lathe([(.022, 0), (.022, .016), (.016, .022), (0, .023)], "bakelite", (X - .022, 1.955, z), 8, (0, 0, np.pi / 2))
-        M.hue = (.55, .5, .47); y = .145; M.tube([(X - .075, y + R.normal(0, .002), z) for z in np.linspace(-Z + .02, (2.9 if s > 0 else Z - .02), 6)], .021, "paint", 7, cap=False)
+        M.hue = (.34, .29, .25); y = .145; M.tube([(X - .075, y + R.normal(0, .002), z) for z in np.linspace(-Z + .02, (2.9 if s > 0 else Z - .02), 6)], .021, "paint", 7, cap=False)
         for z in (-3.5, -1.4, 1.35): M.lathe([(.021, -.03), (.029, -.028), (.029, .028), (.021, .03)], "paint", (X - .075, y, z), 8, (np.pi / 2, 0, 0)); M.box((X - .04, y, z + .09), (.075, .012, .022), "iron", "x", 0, C=.7)
         M.hue = (1, 1, 1); M.pop()
 def scheme(M):
     """Рамка схемы на торце у двери: стекло цело, самой схемы нет, только пустой лист. И стоп-кран с пломбой."""
-    M.push((-.755, 1.42, Z - .016), (0, np.pi, .010)); M.hue = (.86, .74, .52); M.box((0, 0, .004), (.40, .30, .004), "enamel", "x", 0, skip="-z", j=0); M.hue = (1, 1, 1)
+    M.push((-.755, 1.42, Z - .016), (0, np.pi, .010)); M.hue = (.80, .76, .66); M.box((0, 0, .004), (.40, .30, .004), "enamel", "x", 0, skip="-z", j=0); M.hue = (1, 1, 1)
     for k in (-1, 1): M.box((k * .215, 0, .010), (.034, .37, .022), "veneer", "y", .006, skip="-z"); M.box((0, k * .168, .010), (.40, .034, .022), "veneer", "x", .006, skip="-z-x+x")
     for x in (-.215, .215):
         for y in (-.168, .168): M.lathe([(.006, 0), (.004, .003), (0, .0035)], "brass", (x, y, .021), 6, (np.pi / 2, 0, 0))
@@ -168,7 +189,7 @@ def runner(M):
     for i, a in enumerate(z):
         sh = .012 * np.sin(a * 1.3) + .006 * np.sin(a * 3.1 + 1); w = .004 * max(0, np.sin(a * 5.2 + 2) - .55)
         for j, b in enumerate(x): P[i, j] = (b + sh, .007 + w * 3 + (.012 * max(0, abs(b) / .235 - .8) * 5 * (a > 3.2)) + R.normal(0, .0007), a); C[i, j] = (.80 + .5 * np.exp(-(b / .11) ** 2)) * (1.45 if abs(abs(b) - .157) < .02 else 1) + R.normal(0, .04)
-    L = np.r_[0, np.cumsum(np.diff(x))]; M.hue = (.60, .34, .27); M.lm = 1.3; M.grid(P, np.array([[(q, a) for q in L] for a in z]), "cloth", C=C); M.lm = 1.; M.hue = (1, 1, 1)
+    L = np.r_[0, np.cumsum(np.diff(x))]; M.hue = (.95, .50, .38); M.lm = 1.3; M.grid(P, np.array([[(q, a) for q in L] for a in z]), "cloth", C=C); M.lm = 1.; M.hue = (1, 1, 1)
 def plates(M):
     """Пустые эмалевые овалы номеров мест на торцах скамей."""
     for s, zs in ((-1, (2.8, 1.4, 0, -1.4)), (1, (2.8, 1.4, 0, -1.4, -2.8))):
