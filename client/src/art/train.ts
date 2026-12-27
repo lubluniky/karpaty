@@ -9,8 +9,8 @@ import type { TrainView } from './types.ts';
 /** Из каких файлов собрана единица. Чего ещё нет — пропускаем. */
 export const UNITS = [['loco-cab', 'loco-ext'], ['wagon', 'wagon-ext'], ['wagon-shop', 'wagon-shop-ext']] as const;
 interface Part { u: number; b: Batch | null; o: Object3D; m: Move; at: [number, number, number]; k: number }
-/** Дальше этого — упрощённая модель: первая и вторая ступень, метры. Файлы <имя>-lod1 и -lod2 рядом с моделью. */
-const FAR = [28, 75], HAS_LOD = /-ext$/, P = new Vector3();
+/** Дальше этого — упрощённая модель: первая и вторая ступень, метры. Файлы <имя>-lod1 и -lod2 рядом с моделью; у нутра одна, -lod1. */
+const FAR = [28, 75], HALF = [3.8, 5.25, 5.25], HAS_LOD = /-ext$/, P = new Vector3();
 /** Если в json нет слова о детали. */
 const USUAL: [RegExp, Move][] = [[/^door|^stove_door/, { axis: 'y', from: 0, to: 1.65 }], [/^firedoor/, { axis: 'y', from: 0, to: -1.9 }], [/needle/, { axis: 'z', from: 2.3, to: -2.3 }], [/^water/, { slide: [0, 0.2, 0] }], [/^(regulator|reverser|whistle)/, { axis: 'z', from: 0, to: 0.9 }], [/^brake|^handbrake/, { axis: 'y', from: 0, to: 1.6 }]];
 /** Имена от игры и имена деталей в модели. */
@@ -21,12 +21,12 @@ export class Train implements TrainView {
   /** Доехало из файлов: игра прячет заглушку. */
   readonly loaded = new Set<string>();
   private readonly parts = new Map<string, Part[]>(); private readonly roll: Part[] = []; private readonly head: MeshStandardMaterial[] = [];
-  private furnace: FurnaceView | null = null; private fire = 0; private s = 0; private v = 0; private beam = 1; private gone = false; private readonly far: { at: Object3D; steps: (Object3D | null)[] }[] = []; private readonly steam = new Steam(getFx(), this.units[0]!);
+  private furnace: FurnaceView | null = null; private fire = 0; private s = 0; private v = 0; private beam = 1; private gone = false; private readonly bodies: { u: number; inner: boolean; root: Object3D; b: Batch | null }[] = []; private readonly far: { at: Object3D; inner: boolean; steps: (Object3D | null)[] }[] = []; private readonly steam = new Steam(getFx(), this.units[0]!);
   readonly ready: Promise<void>;
   constructor() {
     // Искры и пепел внутри вагона едут вместе с ним.
     for (const u of [1, 2]) getFx().particles.carry(u + 1, this.units[u]!, new Vector3(-1.25, 0.95, -5.25), new Vector3(1.25, 3.5, 5.25));
-    this.ready = Promise.all(UNITS.flatMap((ids, u) => ids.map(async (id) => { const m = await model(id); if (!m || this.gone) return; this.add(u, m.root, m.info.mv ?? {}, m.batch); this.loaded.add(id); if (HAS_LOD.test(id)) void this.distant(u, id, m.root); }))).then(() => undefined);
+    this.ready = Promise.all(UNITS.flatMap((ids, u) => ids.map(async (id) => { const m = await model(id); if (!m || this.gone) return; this.add(u, m.root, m.info.mv ?? {}, m.batch); this.loaded.add(id); this.bodies.push({ u, inner: !HAS_LOD.test(id), root: m.root, b: m.batch }); void this.distant(u, id, m.root); }))).then(() => undefined);
   }
   private add(u: number, root: Object3D, mv: Record<string, Move>, b: Batch | null): void {
     const names = new Set<string>();
@@ -39,11 +39,21 @@ export class Train implements TrainView {
   }
   /** Ступени для взгляда из леса: приезжают после поезда и загрузку не держат. */
   private async distant(u: number, id: string, near: Object3D): Promise<void> {
-    const steps: (Object3D | null)[] = [near]; this.far.push({ at: this.units[u]!, steps });
-    for (const n of [1, 2]) { const m = await model(`${id}-lod${n}`); if (this.gone) return; steps[n] = m?.root ?? null; if (m) { m.root.visible = false; this.units[u]!.add(m.root); } }
+    const steps: (Object3D | null)[] = [near]; const inner = !HAS_LOD.test(id); this.far.push({ at: this.units[u]!, inner, steps });
+    for (const n of inner ? [1] : [1, 2]) { const m = await model(`${id}-lod${n}`); if (this.gone) return; steps[n] = m?.root ?? null; if (m) { m.root.visible = false; this.units[u]!.add(m.root); } }
   }
-  /** Зовёт updateArt: где глаза. */
-  view(eye: Vector3): void { for (const { at, steps } of this.far) { const d = at.getWorldPosition(P).distanceTo(eye); let n = d > FAR[1]! ? 2 : d > FAR[0]! ? 1 : 0; while (n && !steps[n]) n--; for (let i = 0; i < steps.length; i++) if (steps[i]) steps[i]!.visible = i === n; } }
+  /**
+   * Зовёт updateArt: где глаза. Далёкое берёт ступень проще. Внутри вагона тень бросает только его нутро, снаружи — только кузова:
+   * иначе фонарь второй раз рисует весь поезд. Нутро чужого вагона издалека не видно вовсе.
+   */
+  view(eye: Vector3): void {
+    for (const { at, steps, inner } of this.far) { if (inner) continue; const d = at.getWorldPosition(P).distanceTo(eye); let n = d > FAR[1]! ? 2 : d > FAR[0]! ? 1 : 0; while (n && !steps[n]) n--; for (let i = 0; i < steps.length; i++) if (steps[i]) steps[i]!.visible = i === n; }
+    let home = -1; const near = this.units.map((u, i) => { u.worldToLocal(P.copy(eye)); if (Math.abs(P.x) < 1.3 && Math.abs(P.z) < HALF[i]! && P.y > 0.9 && P.y < 3.7) home = i; return Math.max(0, Math.abs(P.z) - HALF[i]!) + Math.abs(P.x); });
+    for (const { u, inner, root, b } of this.bodies) { const cast = inner ? u === home : home < 0; if (b) b.mesh.castShadow = cast; if (!inner) continue;
+      // Нутро, в котором мы не стоим, видно лишь в окна и двери: хватает простой ступени, а нет её — полной вблизи.
+      const low = this.far.find((f) => f.inner && f.steps[0] === root)?.steps[1], here = u === home || near[u]! < 1.5, seen = near[u]! < (low ? 40 : home < 0 ? 26 : 6); root.visible = here || (seen && !low); if (low) low.visible = !here && seen;
+    }
+  }
   private set(key: string, k: number): void {
     const l = this.parts.get(key); if (!l) return;
     for (const p of l) { if (Math.abs(p.k - k) < 1e-4) continue; p.k = k; const { b, o, m, at } = p; if (m.axis) o.rotation[m.axis] = (m.from ?? 0) + ((m.to ?? 1) - (m.from ?? 0)) * k; if (m.slide) o.position.set(at[0] + m.slide[0] * k, at[1] + m.slide[1] * k, at[2] + m.slide[2] * k); b?.sync(o); }
