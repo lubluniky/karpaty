@@ -103,7 +103,9 @@ func (r *Rules) checkQuests() {
 			s.One = s.One || need < int(st.N) || st.Do == "hold_up" && s.T > patience
 			s.N, s.T, s.Told, changed = 0, 0, 0, true
 			if s.Step++; s.Step < len(q.Steps) {
-				r.happen("step:" + q.ID + "." + strconv.Itoa(s.Step))
+				if e := "step:" + q.ID + "." + strconv.Itoa(s.Step); !r.s.Fired[e] {
+					r.happen(e)
+				}
 				continue
 			}
 			r.finish(i)
@@ -306,7 +308,7 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 			}
 			return min(n, 2)
 		}
-		return r.have(st.item)
+		return r.have(st.item) + r.spent(st.item)
 	case "gather":
 		n = r.have(st.item)
 		if st.item == r.d.wood {
@@ -382,7 +384,7 @@ func (r *Rules) showQuests() {
 	}
 }
 
-// keep is called once a second: nobody and nothing the chapter cannot do without gets lost.
+// keepSafe is called once a second: nobody gets lost. Things are kept by supply.
 func (r *Rules) keepSafe() {
 	for _, p := range r.g.Players {
 		h := hero(p)
@@ -404,18 +406,6 @@ func (r *Rules) keepSafe() {
 			r.log("lost", p)
 		}
 	}
-	for i := range r.ch.Loot {
-		l := &r.ch.Loot[i]
-		if l.Hero != nil && len(r.g.Players) <= int(*l.Hero) || !r.wanted(l.item) || r.within(l.item) {
-			continue
-		}
-		e := r.lay(l.item, l.N, l.Frame, l.At[0], l.At[1], l.At[2], 0)
-		loot(e).Till, loot(e).Still = 1e12, true
-		if l.Hero != nil {
-			loot(e).For = *l.Hero + 1
-		}
-		r.log("back "+l.Item, nil)
-	}
 }
 
 func (r *Rules) fromTrain(e *game.Entity) float32 {
@@ -424,50 +414,6 @@ func (r *Rules) fromTrain(e *game.Entity) float32 {
 		d = min(d, hyp(e.WX-r.g.Pose[f].X, e.WZ-r.g.Pose[f].Z))
 	}
 	return d
-}
-
-// wanted: tools and tickets always, other things while a quest asks for them.
-func (r *Rules) wanted(item uint16) bool {
-	if k := r.d.it(item).Kind; k == "tool" || k == "quest" {
-		return true
-	}
-	for i := range r.ch.Quests {
-		if !r.s.Quests[i].Done {
-			for k := range r.ch.Quests[i].Steps {
-				if r.ch.Quests[i].Steps[k].item == item {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-// within: somebody here has it, or it lies where it can be taken. In the bag of one who left
-// it is lost to the other.
-func (r *Rules) within(item uint16) bool {
-	for _, p := range r.g.Players {
-		if (p.Online || r.g.Now-hero(p).Seen < gone) && count(p.Self.Slots, item) > 0 {
-			return true
-		}
-	}
-	for f := range r.fix {
-		for _, e := range r.fix[f] {
-			if count(fixed(e).Slots, item) > 0 && item != r.d.tickets[0] && item != r.d.tickets[1] {
-				return true
-			}
-		}
-	}
-	for i := len(r.items) - 1; i >= 0; i-- {
-		if e := r.items[i]; e.Type == item {
-			if e.Frame != 0 || r.fromTrain(e) < 90 {
-				return true
-			}
-			r.items = without(r.items, e)
-			r.g.Remove(e)
-		}
-	}
-	return false
 }
 
 // theEnd: the last stop is reached and everything is said. The next chapter, if there is one.
