@@ -1,29 +1,34 @@
 /** Загрузка моделей и текстур. Файл грузится один раз, второй запрос получает тот же. */
-import { DoubleSide, Group, MeshStandardMaterial, NoColorSpace, RepeatWrapping, type AnimationClip, type CompressedArrayTexture, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { DoubleSide, Group, MeshLambertMaterial, MeshStandardMaterial, NoColorSpace, RepeatWrapping, Vector2, type AnimationClip, type CompressedArrayTexture, type Material, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Batch } from './batch.ts';
+import { ktx2 } from '../engine/textures.ts';
 import { surfaceMaterial, surfaceSet, type SurfaceSet } from './surface.ts';
 
 export interface Model { root: Group; clips: AnimationClip[]; info: ModelInfo; batch: Batch | null }
 export interface ModelInfo { id: string; layers?: string; scale?: number[]; mv?: Record<string, Move>; cut?: Record<string, Cut>; lights?: { name: string; pos: [number, number, number]; w: number }[]; [k: string]: unknown }
 
 /** Сетка, кружево, трава: плоскость с вырезом по альфе. Ключ — имя детали (glass.net), map — путь без .ktx2 внутри assets/models. */
-export interface Cut { map: string; color?: number; rough?: number }
+export interface Cut { map: string; color?: number; rough?: number; /** хвоя и листья: матовые, без блика неба, изнанка светится как лицо */ leaf?: boolean }
+const leafy = (name: string, map: Texture, c: Cut): Material => {
+  const m = new MeshLambertMaterial({ name, map, color: c.color ?? 0xffffff, alphaTest: 0.45, side: DoubleSide });
+  m.onBeforeCompile = (p) => { p.fragmentShader = p.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ), nonPerturbedNormal = normal;'); }; m.customProgramCacheKey = () => 'leafy';
+  return m;
+};
 /**
  * Как ходит деталь mv.<имя>; пишется в json модели рядом с glb (extras у bl.export).
  * axis/from/to — поворот в радианах при 0 и 1; slide — сдвиг при 1; wheel — радиус колеса; crank — спарник: радиус кривошипа и фаза; rod — шатун от крейцкопфа, piston — поршень со штоком (r, len, phase); swing — кулиса: качается от эксцентрика на плече arm.
  */
 export interface Move { axis?: 'x' | 'y' | 'z'; from?: number; to?: number; slide?: [number, number, number]; wheel?: number; crank?: [r: number, phase: number]; rod?: [r: number, len: number, phase: number]; piston?: [r: number, len: number, phase: number]; swing?: [r: number, len: number, phase: number, arm: number] }
 
-let gltf: GLTFLoader | null = null, ktx: KTX2Loader | null = null, base = './assets/', anisotropy = 4;
+let gltf: GLTFLoader | null = null, ktx: ReturnType<typeof ktx2> | null = null, base = './assets/', anisotropy = 4;
 const models = new Map<string, Promise<Model | null>>(), sets = new Map<string, Promise<SurfaceSet>>(), maps = new Map<string, Promise<Texture>>();
 
 export function initAssets(r: WebGLRenderer, at: string): void {
   if (ktx) return;
   base = at; anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy());
-  ktx = new KTX2Loader().setWorkerLimit(3).detectSupport(r); gltf = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
+  ktx = ktx2(r); gltf = new GLTFLoader().setKTX2Loader(ktx as never).setMeshoptDecoder(MeshoptDecoder);
 }
 const once = <T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Promise<T> => { let p = m.get(k); if (!p) m.set(k, p = f()); return p; };
 const need = <T>(x: T | null): T => { if (!x) throw new Error('art: сначала initArt'); return x; };
@@ -33,6 +38,14 @@ export const texture = (path: string): Promise<Texture> => once(maps, path, asyn
 export const surfaces = (name: string): Promise<SurfaceSet> => once(sets, name, async () => {
   const [c, n, i] = await Promise.all([need(ktx).loadAsync(`${base}textures/surf-${name}-color.ktx2`), need(ktx).loadAsync(`${base}textures/surf-${name}-nrm.ktx2`), json<{ layers: string[] }>(`${base}textures/surf-${name}.json`)]);
   return surfaceSet(name, c as unknown as CompressedArrayTexture, n as unknown as CompressedArrayTexture, i?.layers ?? [], anisotropy);
+});
+
+/** Общий лист мелких вещей: props/<имя>-color|normal|orm.ktx2, в json вещи `sheet`. tint — для сеток с оттенком в вершинах. */
+const sheets = new Map<string, Promise<{ plain: MeshStandardMaterial; tint: MeshStandardMaterial }>>();
+const sheet = (name: string): Promise<{ plain: MeshStandardMaterial; tint: MeshStandardMaterial }> => once(sheets, name, async () => {
+  const [map, normalMap, orm] = await Promise.all(['color', 'normal', 'orm'].map((k) => texture(`models/props/${name}-${k}.ktx2`))) as [Texture, Texture, Texture];
+  const plain = new MeshStandardMaterial({ name, map, normalMap, normalScale: new Vector2(1, -1), roughnessMap: orm, metalnessMap: orm, aoMap: orm, roughness: 1, metalness: 1 }), tint = plain.clone(); tint.vertexColors = true;
+  return { plain, tint };
 });
 
 const glass = new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false });
@@ -47,12 +60,15 @@ export const model = (id: string): Promise<Model | null> => once(models, id, asy
   if (!g.animations.length) root.traverse((o) => { if (typeof o.userData.name === 'string') o.name = o.userData.name; });
   if (set) {
     const map = lm ? await lm : null; if (map) { map.colorSpace = NoColorSpace; map.anisotropy = 1; }
-    const surf = surfaceMaterial(await set, { lightMap: map, scale: info.scale }), glows = new Map<string, MeshStandardMaterial>(), cuts = new Map<string, MeshStandardMaterial>();
-    for (const [n, c] of Object.entries(info.cut ?? {})) { const t = await texture(`models/${c.map}.ktx2`); t.wrapS = t.wrapT = RepeatWrapping; cuts.set(n, new MeshStandardMaterial({ name: n, map: t, color: c.color ?? 0xffffff, roughness: c.rough ?? 0.9, alphaTest: 0.45, side: DoubleSide })); }
+    const surf = surfaceMaterial(await set, { lightMap: map, scale: info.scale }), glows = new Map<string, MeshStandardMaterial>(), cuts = new Map<string, Material>();
+    for (const [n, c] of Object.entries(info.cut ?? {})) { const t = await texture(`models/${c.map}.ktx2`); t.wrapS = t.wrapT = RepeatWrapping; cuts.set(n, c.leaf ? leafy(n, t, c) : new MeshStandardMaterial({ name: n, map: t, color: c.color ?? 0xffffff, roughness: c.rough ?? 0.9, alphaTest: 0.45, side: DoubleSide })); }
     root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const n = named(m), k = kind(n), cut = cuts.get(n) ?? cuts.get(n.replace(/[._]\d+$/, '')); if (cut) { m.material = cut; m.castShadow = m.receiveShadow = true; return; } m.material = k === 'glass' ? glass : k === 'glow' ? bulb(glows, n) : surf; m.castShadow = k === 'surf'; m.receiveShadow = k !== 'glow'; if (k === 'glass') m.renderOrder = 3; });
     // Вещи клонируются и прячут части по одной (lvl.*, whole/broken): им общий вызов не нужен.
     if (!id.startsWith('props/')) batch = Batch.of(root, surf);
-  } else root.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+  } else {
+    const sh = typeof info.sheet === 'string' ? await sheet(info.sheet) : null;
+    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.castShadow = info.shadow !== false; m.receiveShadow = true; if (sh) m.material = m.geometry.hasAttribute('color') ? sh.tint : sh.plain; });
+  }
   return { root, clips: g.animations, info, batch };
 });
 /** gltfpack иногда вешает сетку на безымянного потомка: имя берём с ближайшего названного родителя. */

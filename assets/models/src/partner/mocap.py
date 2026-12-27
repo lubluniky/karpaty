@@ -1,0 +1,128 @@
+"""Живое движение Mesh2Motion (CC0) на нашем скелете. take(r, "walk-relaxed") -> [Pose…] по 30 кадров в секунду.
+Кость следует повороту источника от его покоя, а разницу поз покоя (у них Т, у нас А) снимает поворот A. Стопы ставим по щиколоткам источника (Rig.ik), поэтому не скользят."""
+import ctypes, json, os, struct, numpy as np
+from kit.anim import *; from partner import src
+SIDE = dict(clavicle="clavicle", upperarm="upperarm", forearm="lowerarm", hand="hand", fingers="middle_01", grip="middle_02", thumb="thumb_02", thigh="thigh", calf="calf", foot="foot", toe="ball")
+MAP = {"hips": "pelvis", "spine": "spine_01", "chest": "spine_03", "neck": "neck_01", "head": "head", **{f"{a}_{s}": f"{b}_{s}" for a, b in SIDE.items() for s in "lr"}}
+NEXT = {"upperarm": "lowerarm", "forearm": "hand", "hand": "middle_01", "fingers": "middle_02", "grip": "middle_03", "thumb": "thumb_03", "thigh": "calf", "calf": "foot"}
+OURS = {"upperarm": "forearm", "forearm": "hand", "hand": "fingers", "thigh": "calf", "calf": "foot"}
+CT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+def mulv(a, b): x1, y1, z1, w1 = np.moveaxis(a, -1, 0); x2, y2, z2, w2 = np.moveaxis(b, -1, 0); return np.stack([w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2, w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2], -1)
+def rotv(q, v): u = q[..., :3]; t = 2 * np.cross(u, v); return v + q[..., 3:] * t + np.cross(u, t)
+def unpack(g, bb):
+    """Развернуть EXT_meshopt_compression: по bytes на каждый bufferView."""
+    from kit import _simplify as m; lib = ctypes.CDLL(os.path.join(os.path.dirname(m.__file__), "libmeshopt.so")); z = ctypes.c_size_t; out = []
+    for v in g["bufferViews"]:
+        e = v.get("extensions", {}).get("EXT_meshopt_compression")
+        if not e: o = v.get("byteOffset", 0); out.append(bb[o:o + v["byteLength"]]); continue
+        n, st, o = e["count"], e["byteStride"], e.get("byteOffset", 0); d = ctypes.create_string_buffer(n * st); assert e["mode"] == "ATTRIBUTES" and lib.meshopt_decodeVertexBuffer(d, z(n), z(st), bb[o:o + e["byteLength"]], z(e["byteLength"])) == 0; f = {"QUATERNION": "Quat", "EXPONENTIAL": "Exp", "OCTAHEDRAL": "Oct"}.get(e.get("filter"))
+        if f: getattr(lib, "meshopt_decodeFilter" + f)(d, z(n), z(st))
+        out.append(d.raw)
+    return out
+def load(name, fps=30):
+    b = open(f"{src.m2m()}/animations/{name}.glb", "rb").read(); n = struct.unpack("<I", b[12:16])[0]; g = json.loads(b[20:20 + n]); bv = unpack(g, b[28 + n:]); nd = g["nodes"]; par = {c: i for i, q in enumerate(nd) for c in q.get("children", [])}
+    def acc(i): a = g["accessors"][i]; v = g["bufferViews"][a["bufferView"]]; k = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[a["type"]]; T_ = np.dtype(CT[a["componentType"]]); st = v.get("byteStride") or v.get("extensions", {}).get("EXT_meshopt_compression", {}).get("byteStride") or T_.itemsize * k; o = a.get("byteOffset", 0); raw = bv[a["bufferView"]]; x = np.stack([np.frombuffer(raw, T_, k, o + i * st) for i in range(a["count"])]).astype(float); return x / np.iinfo(CT[a["componentType"]]).max if a.get("normalized") else x
+    an = g["animations"][0]; tr = {}
+    for c in an["channels"]: s = an["samplers"][c["sampler"]]; tr[(c["target"]["node"], c["target"]["path"])] = (acc(s["input"])[:, 0], acc(s["output"]))
+    dur = max(t[-1] for t, _ in tr.values()); N = max(2, int(round(dur * fps)) + 1); T = np.minimum(np.arange(N) / fps, dur)
+    def chan(i, path, d):
+        if (i, path) not in tr: return np.tile(np.asarray(d, float), (N, 1))
+        t, v = tr[(i, path)]; j = np.clip(np.searchsorted(t, T, "right") - 1, 0, max(0, len(t) - 2)); u = np.clip((T - t[j]) / np.maximum(t[np.minimum(j + 1, len(t) - 1)] - t[j], 1e-9), 0, 1)[:, None]; a, e = v[j], v[np.minimum(j + 1, len(t) - 1)]
+        if path == "rotation": e = np.where((a * e).sum(1)[:, None] < 0, -e, e); q = a * (1 - u) + e * u; return q / np.linalg.norm(q, axis=1)[:, None]
+        return a * (1 - u) + e * u
+    W0, W = {}, {}
+    def go(i):
+        if i in W: return
+        q = nd[i]; t0, r0 = np.array(q.get("translation", (0, 0, 0)), float), np.array(q.get("rotation", (0, 0, 0, 1)), float); t, r = chan(i, "translation", t0), chan(i, "rotation", r0); p = par.get(i)
+        if p is None: W0[i], W[i] = (r0, t0), (r, t); return
+        go(p); a, o = W0[p]; W0[i] = (qmul(a, r0), o + qrot(a, t0)); a, o = W[p]; W[i] = (mulv(a, r), o + rotv(a, t))
+    for i in range(len(nd)): go(i)
+    nm = {q["name"]: i for i, q in enumerate(nd) if "name" in q}; return {k: W0[i] for k, i in nm.items()}, {k: W[i] for k, i in nm.items()}, N
+CURL = {"rest": (24, 34, 12), "soft": (42, 52, 20), "fist": (74, 88, 38), "open": (8, 12, 0)}      # сгиб пальцев: основание, фаланги, большой, градусы
+def hands(r, p, l="rest", rr=None):
+    """Пальцы кисти: сгиб в сторону ладони."""
+    for s, x, c in (("l", 1, l), ("r", -1, rr or l)):
+        a, b, t = CURL[c] if isinstance(c, str) else c; P = r.pos; f0 = P[f"fingers_{s}"] - P[f"hand_{s}"]; f0 = f0 / np.linalg.norm(f0); n0 = np.array([-x * .82, -.35, .10]); n0 = n0 - (n0 @ f0) * f0; n0 /= np.linalg.norm(n0); ax = np.cross(f0, n0); p[f"fingers_{s}"] = qaxis(ax, a); p[f"grip_{s}"] = qaxis(ax, b); p[f"thumb_{s}"] = qmul(qaxis(f0, -x * t * .6), qaxis(ax, t))
+    return p
+def take(r, name, out=7., feet=True, a=0., b=None, speed=1., head=1., fing="rest", lift=0.):
+    """out — отвести руки от тела на столько градусов (куртка толстая); a, b — кусок в секундах; speed — ускорить; head — доля поворотов головы."""
+    R0, W, N = load(name); P = r.pos; A = {}; dr = lambda x: x / np.linalg.norm(x); L = lambda d, x, y, z: np.linalg.norm(d[x][1] - d[y][1]) + np.linalg.norm(d[y][1] - d[z][1]); k = np.mean([(np.linalg.norm(P[f"calf_{s}"] - P[f"thigh_{s}"]) + np.linalg.norm(P[f"foot_{s}"] - P[f"calf_{s}"])) / L(R0, f"thigh_{s}", f"calf_{s}", f"foot_{s}") for s in "lr"])
+    for s in "lr":
+        for ch in (("clavicle", "upperarm", "forearm", "hand"), ("thigh", "calf")):
+            q = ID
+            for b_ in ch:
+                if b_ in OURS: q = qmul(qfrom(qrot(q, P[f"{OURS[b_]}_{s}"] - P[f"{b_}_{s}"]), R0[f"{NEXT[b_]}_{s}"][1] - R0[f"{SIDE[b_]}_{s}"][1]), q)
+                A[f"{b_}_{s}"] = q
+        # пальцы: у нас ось кисти к середине кулака, дальше фаланга; покой почти прямой в обоих
+        for b_, d in (("fingers", P.get(f"grip_{s}", P[f"fingers_{s}"] * 0) - P[f"fingers_{s}"] if f"grip_{s}" in P else None), ("grip", None), ("thumb", None)): q = A[f"hand_{s}"]; A[f"{b_}_{s}"] = q if d is None else qmul(qfrom(qrot(q, d), R0[f"middle_02_{s}"][1] - R0[f"middle_01_{s}"][1]), q)
+        d0, d1 = P[f"toe_{s}"] - P[f"foot_{s}"], R0[f"ball_{s}"][1] - R0[f"foot_{s}"][1]; A[f"foot_{s}"] = A[f"toe_{s}"] = R(0, np.degrees(np.arctan2(d1[0], d1[2]) - np.arctan2(d0[0], d0[2])), 0)
+    Ls = {s: np.linalg.norm(P[f"calf_{s}"] - P[f"thigh_{s}"]) + np.linalg.norm(P[f"foot_{s}"] - P[f"calf_{s}"]) for s in "lr"}; L0 = {s: np.linalg.norm(R0[f"calf_{s}"][1] - R0[f"thigh_{s}"][1]) + np.linalg.norm(R0[f"foot_{s}"][1] - R0[f"calf_{s}"][1]) for s in "lr"}
+    fr = []; b = (N - 1) / 30 if b is None else b; M = max(2, int(round((b - a) / speed * 30)) + 1)
+    for i in range(M):
+        x = min((a + (b - a) * i / (M - 1)) * 30, N - 1.); i0 = int(x); i1 = min(i0 + 1, N - 1); u = x - i0; S = lambda n: (slerp(W[n][0][i0], W[n][0][i1], u), W[n][1][i0] * (1 - u) + W[n][1][i1] * u); p = Pose(); wq = {}; hp = S("pelvis")[1] * k; p.move["hips"] = hp - P["hips"] + [0, P["hips"][1] - R0["pelvis"][1][1] * k, P["hips"][2] - R0["pelvis"][1][2] * k]
+        for bn in r.names:
+            if bn not in MAP: continue
+            s = MAP[bn]; q = qmul(qmul(S(s)[0], qinv(R0[s][0])), A.get(bn, ID)); sd = bn[-2:]
+            if out and bn.split("_")[0] in ("upperarm", "forearm", "hand", "fingers", "grip", "thumb"): q = qmul(qaxis(qrot(wq["chest"], (0, 0, 1)), out * (1 if sd == "_l" else -1)), q)
+            wq[bn] = q; pr = r.par[bn]
+            while pr not in wq and pr != "root": pr = r.par[pr]
+            p[bn] = qmul(qinv(wq[pr]), q) if pr in wq else q
+        hands(r, p, *(fing if isinstance(fing, tuple) else (fing,)))
+        if head != 1:
+            for bn in ("neck", "head"): p[bn] = slerp(ID, p[bn], head)
+        if feet:
+            tg = {s: S(f"foot_{s}")[1] * k + [0, P[f"foot_{s}"][1] - R0[f"foot_{s}"][1][1] * k, P["hips"][2] - R0["pelvis"][1][2] * k] for s in "lr"}; up = []
+            for s in "lr":      # насколько поднять таз, чтобы нога была согнута как у источника
+                h0 = r.fk(p)[f"thigh_{s}"][1]; want = np.linalg.norm(S(f"foot_{s}")[1] - S(f"thigh_{s}")[1]) / L0[s] * Ls[s]; e = h0 - tg[s]; up.append(np.sqrt(max(0, min(want, Ls[s] * .998) ** 2 - e[0] ** 2 - e[2] ** 2)) - e[1])
+            p.move["hips"] = p.move["hips"] + [0, float(np.clip(min(up), -.05, .05)) + lift, 0]
+            for s in "lr": an, kn, hi = S(f"foot_{s}")[1], S(f"calf_{s}")[1], S(f"thigh_{s}")[1]; pole = kn - (an + hi) / 2; pole = pole if np.linalg.norm(pole) > .02 else np.array([0, 0, 1.]); r.ik(p, f"thigh_{s}", f"calf_{s}", f"foot_{s}", tg[s], pole, end=wq[f"foot_{s}"])
+        fr.append(p)
+    from scipy.ndimage import gaussian_filter1d
+    y = np.array([p.move["hips"][1] for p in fr]); y2 = gaussian_filter1d(y, 1.2, mode="nearest")
+    for p, v in zip(fr, y2): p.move["hips"] = np.array([p.move["hips"][0], v, p.move["hips"][2]])
+    return fr
+def tool(r, fr, lo=.14, hi=.40, along=None):
+    """Двуручная вещь висит на socket_hand_r: левую руку сажаем на её черенок (ось +Y). Место хвата берём у мокапа, но не ближе lo и не дальше hi; along — задать самому."""
+    f_ = {s: (lambda a: a / np.linalg.norm(a))(r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]) for s in "lr"}; o = {s: r.pos[f"socket_hand_{s}"] - r.pos[f"hand_{s}"] for s in "lr"}; ax = {s: qrot(r.rot[f"socket_hand_{s}"], (0, 1, 0)) for s in "lr"}; M0 = np.stack([f_["l"], ax["l"], np.cross(f_["l"], ax["l"])], 1); at = []
+    for p in fr: W = r.fk(p); q, h = W["hand_r"]; Y = qrot(q, ax["r"]); g = h + qrot(q, o["r"]); lq, lh = W["hand_l"]; at.append((g, Y, float((lh + qrot(lq, o["l"]) - g) @ Y), qrot(lq, f_["l"]), W["forearm_l"][1]))
+    from scipy.ndimage import gaussian_filter1d
+    t = np.array([a[2] for a in at]); print("хват левой по черенку, м", t.min().round(2), t.max().round(2)); t = gaussian_filter1d(np.clip(t, lo, hi), 2, mode="nearest") if along is None else np.full(len(t), along)
+    for p, (g, Y, _, f, el), k in zip(fr, at, t):
+        f = f - (f @ Y) * Y; f /= np.linalg.norm(f); q = mat2q(np.stack([f, Y, np.cross(f, Y)], 1) @ M0.T); w = g + Y * k - qrot(q, o["l"]); W = r.fk(p); sh = W["upperarm_l"][1]; r.ik(p, "upperarm_l", "forearm_l", "hand_l", w, el - (sh + w) / 2 + np.array([.15, -.10, 0]), end=q)
+    return fr
+def close(fr, n=6):
+    """Свести конец с началом, чтобы петля не дёргалась."""
+    d = max(np.degrees(2 * np.arccos(min(1, abs(fr[0].get(b, ID) @ fr[-1].get(b, ID))))) for b in fr[0]); out = list(fr)
+    if d > .5:
+        for i in range(n): out[-n + i] = blend(fr[-n + i], fr[0], ease((i + 1) / n))
+    out[-1] = fr[0].copy(); return out, d
+def pace(r, fr, fps=30):
+    """Скорость шага, м/с: как быстро едет назад стопа, пока стоит на полу."""
+    z = {s: np.array([r.fk(p)[f"foot_{s}"][1] for p in fr]) for s in "lr"}; v = []
+    for s in "lr": q = z[s]; dz = np.diff(q[:, 2]) * fps; lo = (q[:-1, 1] < q[:, 1].min() + .02) & (dz < 0); v += list(-dz[lo])
+    return float(np.median(v)) if v else 0.
+def warp(fr, keys, fps=30):
+    """Переложить движение по времени: keys = [(секунда клипа, секунда источника)…]. Источник закольцован, секунды могут идти за его конец."""
+    from scipy.interpolate import PchipInterpolator
+    a, b = np.array(keys, float).T; f = PchipInterpolator(a, b); n = int(round(a[-1] * fps)); L = len(fr) - 1; out = []
+    for i in range(n + 1): x = float(f(min(i / fps, a[-1]))) * 30 % L; j = int(x); out.append(blend(fr[j], fr[min(j + 1, L)], x - j))
+    return out
+def frame(f, n): f = np.asarray(f, float); f = f / np.linalg.norm(f); n = np.asarray(n, float); n = n - (n @ f) * f; n = n / np.linalg.norm(n); return np.stack([f, n, np.cross(f, n)], 1)
+def hand0(r, s): f = r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]; return frame(f, (-(1 if s == "l" else -1) * .82, -.35, .10))      # покой кисти: куда пальцы, куда ладонь
+def ease_hands(r, fr, k=.8, bend=.25, turn=-.35):
+    """Спокойная кисть: продолжает предплечье, ладонь к бедру и чуть назад. k — насколько слушаться, bend — сколько оставить от сгиба запястья источника."""
+    for p in fr:
+        W = r.fk(p)
+        for s, x in (("l", 1), ("r", -1)):
+            a = W[f"hand_{s}"][1] - W[f"forearm_{s}"][1]; a = a / np.linalg.norm(a); qh, qf = W[f"hand_{s}"][0], W[f"forearm_{s}"][0]; M0 = hand0(r, s); q = mat2q(frame(a * (1 - bend) + qrot(qh, M0[:, 0]) * bend, (-x, 0, turn)) @ M0.T); q = slerp(qh, q, k); d = qmul(q, qinv(qh)); t = np.degrees(2 * np.arctan2(d[:3] @ a, d[3])); t = (t + 180) % 360 - 180; q2 = qmul(qaxis(a, t * .5), qf); p[f"forearm_{s}"] = qmul(qinv(W[f"upperarm_{s}"][0]), q2); p[f"hand_{s}"] = qmul(qinv(q2), q)
+    return fr
+def reach(r, p, s, at, dirn, normal, pole=None):
+    """Ладонь в точку мира at (середина ладони, не запястье): dirn — куда пальцы, normal — куда ладонь."""
+    x = 1 if s == "l" else -1; M0 = hand0(r, s); q = mat2q(frame(dirn, normal) @ M0.T); w = np.asarray(at, float) - qrot(q, (r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]) * .85 + M0[:, 1] * .02); return r.ik(p, f"upperarm_{s}", f"forearm_{s}", f"hand_{s}", w, (x * .55, -1, -.35) if pole is None else pole, end=q)
+def sway(r, fr, breath=1., turn=1., n=3):
+    """Жизнь поверх стойки: дыхание и медленные повороты головы. n — вдохов на клип."""
+    L = len(fr) - 1
+    for i, p in enumerate(fr):
+        u = 2 * np.pi * i / L; b = np.sin(n * u) * breath; y = (np.sin(u + .6) * 7 + np.sin(2 * u + 2.1) * 4) * turn; p.add("spine", -.5 * b, 0, .5 * np.sin(u) * turn).add("chest", -1.1 * b, y * .12, 0).add("neck", .6 * b, y * .35, 0).add("head", .5 * b + 1.6 * np.sin(2 * u + .4) * turn, y * .55, 1.4 * np.sin(u + 1.9) * turn)
+        for s, x in (("l", 1), ("r", -1)): p.add(f"clavicle_{s}", 0, 0, x * .9 * b)
+    return fr

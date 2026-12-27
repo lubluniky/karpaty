@@ -6,6 +6,7 @@ import { controllerPose, switchmanPose } from './controller.ts';
 import { Empty } from './empty.ts';
 import { getFx, makeBurst } from './fx/index.ts';
 import { Hands } from './hands.ts';
+import { near } from './near.ts';
 import { Train, UNITS } from './train.ts';
 import type { ArtOptions, Body, Fx, HandsView, Jacket, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
 
@@ -25,6 +26,8 @@ export async function preloadArt(kinds: string[]): Promise<string[]> {
   const ids = kinds.flatMap((k) => FILES[k] ?? [`props/${k}`]), got = await Promise.all(ids.map((i) => model(i).catch((e: unknown) => { console.error(`art: ${i}`, e); return null; }))); return ids.filter((_, i) => !got[i]);
 }
 const item = (id: string, then?: (o: Object3D, mv: Record<string, Move>, info: ModelInfo) => void): Object3D => { const g = new Group(); g.name = id; void model(`props/${id}`).then((m) => { if (m) { const o = m.root.clone(); g.add(o); then?.(o, m.info.mv ?? {}, m.info); } }); return g; };
+/** Та же вещь, что покажут руки: материал для света у самых глаз собирается при загрузке, а не в первом кадре. */
+export const createHeld = (id: string): Object3D => item(id, (o) => { near(o); o.traverse((n) => { n.castShadow = false; }); });
 let train: Train | null = null;
 export const createTrain = (): TrainView => train = new Train();
 /** Чья куртка — цвет, чья фигура — модель; одно от другого не зависит, выбирают игроки. Куртка в модели серая, цвет даём тут. */
@@ -40,7 +43,7 @@ export const createMonster = (kind: string): MonsterView => kind === 'deadtrain'
 type Show = (state: number) => [move: number, pic: number, hurt?: number];
 const swing: Show = (s) => [(s & 255) === 1 ? 1 : 0, 0];
 const SHOWS: Record<string, Show | undefined> = {
-  lever: (s) => [(s & 255) === 1 ? (s >> 8) / 100 : 1, 0], pointer: swing, repeater: swing, // рычаг: на прямом рукоять дожата, в тупике её тянут от нуля
+  lever: (s) => [(s & 255) === 1 ? (s >> 8) / 100 : 1, 0, (s & 255) === 2 ? 1 : 0], pointer: swing, repeater: swing, // рычаг: на прямом рукоять дожата, в тупике её тянут от нуля, заперто — защёлка упала (broken)
   mirror: (s) => [0, s], ticket_wall: (s) => [Math.min(1, (s & 255) / 40), 0, s >> 8 & 1], // стена: сорок мест (fill в json), бит 256 меняет whole на broken
 };
 /** Ряд одинаковых вещей одной сеткой (json fill: сетка → сколько их): порядок в uv1.x, setLevel показывает первые. */

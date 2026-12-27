@@ -2,11 +2,11 @@
  "id": "wagon-lod1",
  "layers": "train",
  "tris": {
-  "static": 5057,
+  "static": 5021,
   "glass.net": 239,
   "glass.lod": 28,
   "glow.ember": 48,
-  "glow.lamps": 319
+  "glow.lamps": 320
  },
  "cut": {
   "glass.net": {
@@ -15,12 +15,12 @@
   }
  },
  "scale": [
-  4.0,
+  6.0,
   0.0069,
-  0.334
+  0.9954
  ],
  "bytes": {
-  ".glb": 107940,
-  "-lm.ktx2": 199391
+  ".glb": 107604,
+  "-lm.ktx2": 200909
  }
 }
