@@ -3,6 +3,10 @@
 //   tools/qa/gpu.sh pair --run 'node tools/qa/pair.mjs'                    глава с начала; на каждом новом задании кладёт out/pair/save-<задание>.json
 //   tools/qa/gpu.sh pair --run 'node tools/qa/pair.mjs --parts out/pair'   все отрезки сразу, каждый со своего сохранения до следующего задания
 // --cap 1500 предел в секундах игры, --stall 240 сколько можно стоять без движения, --seed 7,8,9 несколько ночей сразу, --jobs 4, --only wood,ride.
+// --hands: глазами чужого человека. Вход с билета настоящими нажатиями, вся глава только через видимые кнопки: первый клавишами 1194×834, вторая пальцем 912×420.
+//   Снимок через 2,5 с после каждой новой цели, все слова с экрана по секундам в out/pair/<имя>-слова.txt. Код 1, если кнопка не появилась там, где ждали.
+//   --same: оба оставляют куртку по умолчанию, вторую отказывают и она выбирается сама.
+// --idle 60 вместе с --parts: никто ничего не делает, пишем, что игра подсказывает сама.
 // --meek: второй герой не дерётся, его приходится поднимать. Код 1, если никто не упал или никого не подняли. Одному драться трудно: иная ночь так не проходится, это не поломка.
 // Код 1: глава не пройдена, застряли, ошибка в консоли, хост или сеть вышли за потолки GAME.md.
 import { spawn, spawnSync } from 'node:child_process';
@@ -15,6 +19,7 @@ import { launch, openFrozen } from './page.mjs';
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const cap = Number(flag('cap', '1500')), stall = Number(flag('stall', '240')), seeds = flag('seed', '7').split(','), out = flag('out', 'out/pair'), parts = flag('parts'), only = flag('only')?.split(','), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(out, { recursive: true });
+const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), quality = hands || idle ? 'high' : 'low';
 const free = () => new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); });
 
 // Сервер тот же, подменён только источник тактов: ticker.go.txt (имя с .txt, чтобы Go не принял его за пакет).
@@ -29,14 +34,37 @@ function pace() {
   const Real = globalThis.WebSocket, P = (globalThis.pace = { heard: 0, bytes: 0, held: false }); let box = [], sock = null;
   globalThis.WebSocket = class extends Real { constructor(...a) { super(...a); sock = this; let f = null; Object.defineProperty(this, 'onmessage', { get: () => f, set: (g) => { f = g; } }); super.addEventListener('message', (e) => { P.heard++; P.bytes += e.data.byteLength ?? e.data.length; if (P.held) box.push(e.data); else f?.({ data: e.data }); }); } };
   P.blind = (on) => { const r = globalThis.karpaty.engine.renderer; if (on && !P.draw) { P.draw = r.render; r.render = () => {}; } else if (!on && P.draw) { r.render = P.draw; P.draw = null; } };
+  /** Всё, что сейчас можно прочесть на экране. */
+  P.words = () => { const out = []; for (const e of document.querySelectorAll('#ui *')) { if (e.childElementCount || !e.textContent.trim() || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue; let o = 1; for (let q = e; q && q.id !== 'ui'; q = q.parentElement) o *= Number(getComputedStyle(q).opacity); const r = e.getBoundingClientRect(); if (o > 0.35 && r.width && r.right > 0 && r.bottom > 0 && r.x < innerWidth && r.y < innerHeight) out.push(e.textContent.trim()); } return out; };
   let was = 0;
   /** Дождаться ответа сервера на такт и прожить три кадра. */
   P.step = async (full) => {
     P.held = true; for (let k = 0; k < 60 && P.heard === was; k++) await new Promise((r) => setTimeout(r, 1)); was = P.heard;
     const a = box; box = []; for (const d of a) sock?.onmessage?.({ data: d }); globalThis.karpatyStep(3); if (!full) return null;
     const s = globalThis.karpaty.net.state, h = globalThis.karpaty.game.hero, t = s.train;
-    return { q: s.quests.map((q) => [q.id.replace(/^ch\d+\./, ''), q.step, q.n, q.done]), chapter: s.chapter, link: s.link, bot: { ...globalThis.bot }, at: [h.frame, +h.x.toFixed(1), +h.z.toFixed(1)], hp: s.self.hp, foes: [...s.entities.values()].filter((e) => e.kind === 2).length, bytes: P.bytes, train: { s: Math.round(t.s), v: +t.v.toFixed(1), p: Math.round(t.pressure), fire: Math.round(t.fire) } };
+    return { q: s.quests.map((q) => [q.id.replace(/^ch\d+\./, ''), q.step, q.n, q.done]), chapter: s.chapter, link: s.link, bot: { ...globalThis.bot }, at: [h.frame, +h.x.toFixed(1), +h.z.toFixed(1)], hp: s.self.hp, words: globalThis.pace.words(), deed: globalThis.karpaty.game.reach.deed, foes: [...s.entities.values()].filter((e) => e.kind === 2).length, bytes: P.bytes, train: { s: Math.round(t.s), v: +t.v.toFixed(1), p: Math.round(t.pressure), fire: Math.round(t.fire) } };
   };
+}
+
+/** Вход: билет, куртка, имя, экран яркости — настоящей мышью и пальцем. Часы стоят, поэтому после каждого нажатия шагаем сами. */
+async function enter(two, name, say, bad) {
+  const step = (p, n) => p.evaluate(async (n) => { for (let i = 0; i < n; i++) { globalThis.karpatyStep(1); if (i % 10 === 0) await new Promise((r) => setTimeout(r, 0)); } }, n), snap = (p, i, tag) => p.screenshot({ path: `${out}/${name}-0${tag}-${i}.jpg`, quality: 88 });
+  await Promise.all(two.map(async (p, i) => {
+    const press = async (l) => { if (i) await l.tap(); else await l.click(); await step(p, 20); }; await step(p, 30); await snap(p, i, '1-билет');
+    if (i && !args.includes('--same')) await press(p.locator('.tk-jackets label').nth(1)); if (i && args.includes('--same')) while (!(await two[0].evaluate(() => globalThis.karpaty.game.placed))) await sleep(200); await press(p.locator('.tk-name')); await p.keyboard.type(i ? 'Друга' : 'Перший'); await step(p, 10); await snap(p, i, '2-имя'); await press(p.locator('form button.go')); await snap(p, i, '3-яркость');
+    const bright = p.locator('.brightbar button.go'); if (await bright.count()) await press(bright); else bad.push(`${i ? 'палец' : 'клавиши'}: экрана яркости не было`);
+    if (i && args.includes('--same')) { // Оба оставили куртку по умолчанию: что увидит второй и как выберется.
+      for (let k = 0; k < 40; k++) { await step(p, 6); await sleep(50); } await snap(p, i, '3а-куртка-занята'); say(`палец видит: ${(await p.evaluate(() => globalThis.pace.words())).join(' | ')}`);
+      const b = p.locator('.link button.go'); if (!(await b.count()) || !(await b.isVisible())) throw new Error('палец: куртка занята, а выхода нет'); await b.tap().catch(() => {}); await p.waitForTimeout(500); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 60000, polling: 50 }); await step(p, 20); await snap(p, i, '3б-снова-билет'); await press(p.locator('form button.go'));
+    }
+    for (let k = 0; k < 200 && !(await p.evaluate(() => globalThis.karpaty.game.placed)); k++) { await step(p, 3); await sleep(20); } if (!(await p.evaluate(() => globalThis.karpaty.game.placed))) throw new Error(`${i ? 'палец' : 'клавиши'}: после билета в вагон не попали`);
+    await step(p, 40); await snap(p, i, '4-вагон');
+    // Взгляд настоящей мышью и пальцем: куда-то повернулись?
+    const yaw = () => p.evaluate(() => globalThis.karpaty.game.hero.yaw), was = await yaw();
+    if (i) { const c = await p.context().newCDPSession(p), t = (type, x) => c.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ id: 1, x, y: 200 }] }); await t('touchStart', 600); for (let x = 600; x < 700; x += 20) { await t('touchMove', x); await step(p, 1); } await t('touchEnd', null); }
+    else { await p.mouse.click(600, 300); await step(p, 5); for (let x = 600; x < 700; x += 20) { await p.mouse.move(x, 300); await step(p, 1); } }
+    await step(p, 5); const d = (await yaw()) - was; say(`${i ? 'палец' : 'мышь'}: взгляд повернулся на ${(d * 57.3).toFixed(0)}°`); if (Math.abs(d) < 0.02) bad.push(`${i ? 'палец' : 'мышь'}: взгляд не повернулся`);
+  }));
 }
 
 async function play(name, from, stopAfter, seed) {
@@ -48,29 +76,35 @@ async function play(name, from, stopAfter, seed) {
   try {
     for (let i = 0; i < 100; i++) { if (await fetch(base).then((r) => r.ok, () => false)) break; await sleep(100); }
     const sizes = ['1194x834', '912x420'], ctx = await Promise.all(sizes.map((s) => { const [width, height] = s.split('x').map(Number); return b.newContext({ viewport: { width, height } }); })); b.karpaty = {}; for (const [i, c] of ctx.entries()) { await c.addInitScript(pace); b.karpaty[`${sizes[i]}@1false`] = c; }
-    two = await Promise.all(sizes.map((size, i) => openFrozen(b, base, { page: `index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=low&dpr=1` }, { size })));
-    await Promise.all(two.map(async (p, i) => { await p.addScriptTag({ content: brain }); await p.evaluate(async ([first, meek]) => { globalThis.pace.blind(true); await globalThis.startBrain(first, meek); }, [i === 0, i === 1 && args.includes('--meek')]); }));
-    const t0 = Date.now(); let c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null;
+    if (hands || idle) { await ctx[1].close(); ctx[1] = await b.newContext({ viewport: { width: 912, height: 420 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); await ctx[1].addInitScript(pace); b.karpaty[`${sizes[1]}@1true`] = ctx[1]; }
+    const front = hands && !from; two = await Promise.all(sizes.map((size, i) => openFrozen(b, base, { page: front ? `index.html?q=${quality}&dpr=1` : `index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=${quality}&dpr=1` }, { size, touch: !!(hands || idle) && i === 1, lit: !front })));
+    if (front) await enter(two, name, say, bad);
+    await Promise.all(two.map(async (p, i) => { await p.addScriptTag({ content: brain }); await p.evaluate(async ([first, meek, hands, idle]) => { globalThis.pace.blind(true); if (idle) return; await globalThis.startBrain(first, meek, hands); }, [i === 0, i === 1 && args.includes('--meek'), hands ? (i ? 'touch' : 'keys') : '', idle]); }));
+    const t0 = Date.now(); let c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null, looks = []; const told = [new Set(), new Set()], diary = [];
     for (let n = 1; sec < cap; n++) {
       const full = n % 20 === 0;
       for (let k = 0; ; k++) { if ((await fetch(`http://127.0.0.1:${beat}/tick`)).ok) break; if (k > 20) throw new Error('сервер не делает такт'); }
       const r = await Promise.all(two.map((p) => p.evaluate((f) => globalThis.pace.step(f), full))); if (!full) continue;
       [x, y] = r; sec = n / 20; if (sec === 1) { c0 = cpu(); b0 = x.bytes + y.bytes; }
+      for (const [i, r] of [x, y].entries()) { const now = new Set(r.words), fresh = r.words.filter((w) => !told[i].has(w)); told[i] = now; if (fresh.length) diary.push(`${String(sec).padStart(4)} с  ${i ? 'палец  ' : 'клавиши'}  ${fresh.join(' | ')}`); }
+      if (looks[0] && sec >= looks[0].at) await shots(looks.shift().tag);
       const open = x.q.filter((q) => !q[3]), now = open.map((q) => q[0]).join('+') || 'ничего', mark = JSON.stringify([x.q, Math.floor(x.train.s / 30), Math.floor(x.train.p / 10)]);
       if (now !== quest) {
-        if (quest) { seen.push([quest, sec]); say(`${sec} с: ${quest} → ${now} (${Math.round((Date.now() - t0) / 1000)} с жизни)`); await shots(now); if (!from && seed === seeds[0] && open.length) keep = { now, was: existsSync(save) ? statSync(save).mtimeMs : 0 }; if (stopAfter && quest !== 'ничего') { done = true; break; } }
-        quest = now;
+        if (quest) { seen.push([quest, sec]); say(`${sec} с: ${quest} → ${now} (${Math.round((Date.now() - t0) / 1000)} с жизни)`); if (hands) looks.push({ tag: now, at: sec + 2 }); else await shots(now); if (!from && seed === seeds[0] && open.length) keep = { now, was: existsSync(save) ? statSync(save).mtimeMs : 0 }; if (stopAfter && quest !== 'ничего') { done = true; break; } }
+        quest = now; if (idle) looks.push({ tag: `${now}-сразу`, at: sec + 3 });
       }
       if (keep && existsSync(save) && statSync(save).mtimeMs > keep.was) { copyFileSync(save, `${out}/save-${keep.now}.json`); keep = null; }
+      if (idle && sec >= idle) { done = true; break; }
       if (x.chapter > 1 || seen.some(([q]) => q !== 'ничего') && !open.length) { done = true; say(`${sec} с: глава пройдена`); break; }
       if (mark !== last) { last = mark; moved = sec; } else if (sec - moved > stall) { bad.push(`застряли на ${now}: ${JSON.stringify(x)} ${JSON.stringify(y)}`); break; }
       if (sec % 30 === 0) say(`${sec} с ${JSON.stringify(open)} врагов ${x.foes} ${x.bot.job} @${x.at} hp ${x.hp} | ${y.bot.job} @${y.at} hp ${y.hp} | ${JSON.stringify(x.train)}`);
     }
     const load = (cpu() - c0) / Math.max(1, sec - 1) * 100, kb = (x.bytes + y.bytes - b0) / Math.max(1, sec - 1) / 1024 / 2; let mb = 0; try { mb = Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${host.pid}/status`, 'utf8'))[1]) / 1024; } catch { /* не Linux */ }
-    await shots('end'); const end = [x.bot, y.bot];
+    writeFileSync(`${out}/${name}-слова.txt`, diary.join('\n') + '\n'); await shots('end'); if (idle) { say(`${sec} с простоя, слова в ${name}-слова.txt`); return { name, bad: [...new Set([...bad, ...two.flatMap((p) => p.errors)])], seen, done }; } const end = [x.bot, y.bot];
     say(`${sec} с игры за ${Math.round((Date.now() - t0) / 1000)} с; хост ${load.toFixed(1)} % ядра на секунду игры, ${mb.toFixed(0)} МБ; сеть ${kb.toFixed(1)} КБ/с на игрока; падали ${end.map((e) => e.downs).join(' и ')}, вставали ${end.map((e) => e.ups ?? 0).join(' и ')}, сервер возвращал на место ${end.map((e) => e.places).join(' и ')}, упирались ${end.map((e) => e.stuck ?? 0).join(' и ')}`);
     if (load > 3) bad.push(`хост ${load.toFixed(1)} % ядра, потолок 3 % (на Air проверить отдельно)`); if (mb > 60) bad.push(`хост ${mb.toFixed(0)} МБ, потолок 60`); if (kb > 30) bad.push(`сеть ${kb.toFixed(1)} КБ/с, потолок 30`);
     if (args.includes('--meek') && !parts) { const d = end[0].downs + end[1].downs, u = (end[0].ups ?? 0) + (end[1].ups ?? 0); if (!d) bad.push('никто не упал: подъём не проверен'); else if (!u) bad.push(`упали ${d} раз, никого не подняли`); }
+    if (hands) for (const [i, e] of end.entries()) { say(`${i ? 'палец' : 'клавиши'}: нажато ${JSON.stringify(e.pressed)}; мимо кнопок ${JSON.stringify(e.cheats)}; кнопка не появилась ${e.missed.length}`); const seenMiss = {}; for (const m of e.missed) { const k = m.replace(/с [\d.]+ м.*?\), /, ''); (seenMiss[k] ??= [0, m])[0]++; } for (const k in seenMiss) bad.push(`${i ? 'палец' : 'клавиши'}: ${seenMiss[k][1]} (раз: ${seenMiss[k][0]})`); }
     for (const e of end) { if (e.error) bad.push(`мозг: ${e.error}`); if (e.nudged) bad.push('клиент не прислал ready, за него это сделал мозг'); } if (!done) bad.push(`не дошли за ${sec} с игры, стоим на ${quest}`);
   } catch (e) { bad.push(String(e.stack ?? e).slice(0, 400)); } finally { for (const p of two) bad.push(...p.errors); await b.close(); host.kill('SIGTERM'); await sleep(200); }
   if (/panic|fatal/i.test(log)) bad.push(`хост: ${log.slice(-600)}`);
