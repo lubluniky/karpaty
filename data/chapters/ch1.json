@@ -57,7 +57,7 @@
     { "id": "sign", "type": "sign", "point": "platform", "at": [1.5, 0.5, -2] },
     { "id": "speaker", "type": "speaker", "point": "platform", "at": [2, 0, 3.5] },
     { "id": "note2", "type": "note", "point": "note2" },
-    { "id": "place1", "type": "look", "point": "place1" },
+    { "id": "place1", "type": "place1", "point": "place1" },
     { "id": "guard_book", "type": "note", "point": "guard_book" },
     { "id": "hut_stove", "type": "look", "point": "hut_stove" },
     { "id": "hut_bed", "type": "look", "point": "hut_bed" },
