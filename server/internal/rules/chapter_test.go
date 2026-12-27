@@ -171,6 +171,7 @@ func TestAir(t *testing.T) {
 	if !c.run(t, 40*60, nil) {
 		t.Fatalf("not at the end: %s", c.where())
 	}
+	c.r.ch.Next = 0 // this is about chapter 1: the next one would empty the train under the bots
 	for range game.Rate * 60 {
 		c.tick(t, nil)
 	}
@@ -851,6 +852,9 @@ func TestGoalAlways(t *testing.T) {
 			h := q.Steps[k].Help
 			if q.Side {
 				continue
+			}
+			if k > 0 && q.Steps[k-1].S > 0 && len(h) == 0 && q.Steps[k].Say != "" {
+				continue // to brake is a matter of seconds: whoever stands is sent on by the quest before
 			}
 			if len(h) != 2 || seen[h[0]] || seen[h[1]] || h[0] == h[1] {
 				t.Errorf("%s.%d: help %v", q.ID, k, h)

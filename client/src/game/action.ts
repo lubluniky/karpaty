@@ -18,6 +18,7 @@ import type { Want } from './want.ts';
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank';
 const REACH = 2.5, IMPACT = 0.42;
 /** Насколько крупно вещь ловится лучом, метры. */
+/** Столько радиан взгляда за одно касание — уже взмах. */ const SLID = 0.12;
 const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, look: 0.35, sign: 0.35, speaker: 0.35, place1: 0.45 };
 const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', look: 'use', sign: 'use', speaker: 'use', place1: 'use' };
 /** На это только смотрят: уступает любой вещи, с которой есть дело. */
@@ -26,6 +27,8 @@ const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker']);
 const NEAR2 = 1.88 ** 2;
 /** Косинус 50°: что дальше от взгляда, то за плечом. */
 const LOOK = 0.64;
+/** State чужого, data/STATE.md: висит на вагоне снаружи; стоит на крыше. */
+const HANGS = 8, ONROOF = 16;
 const BARE = new Set(['firebox', 'throttle', 'brake', 'whistle']);
 /** Пока ждут ответа по рации, эти рычаги молчат: второй стоит рядом и видит не то. */
 const LEVERS: ReadonlySet<string> = new Set(['stoke', 'throttle', 'brake', 'whistle', 'fill', 'door']);
@@ -37,7 +40,7 @@ export class Reach {
   /** Запас прицела: на пальце больше, на мыши меньше. */
   assist = 0.05; touchy = false;
   private readonly hint: ActionHint = { icon: '', key: '', progress: 0, danger: false }; private readonly ask: Action = { do: 0 };
-  private wasUse = false; private useIn = 0; private hitWant = 0; private wasAttack = false; private rest = 0; private hitIn = -1; private hold = 0; private holdX = 0; private holdZ = 0; private low = false; private blunt = false; private quit = 0; private back = 0; private sawn = -1; private dry = 0; private tries = 0; private armed = -1e9; private lull = 0; private got = '';
+  private wasUse = false; private useIn = 0; private hitWant = 0; private wasAttack = false; private rest = 0; private hitIn = -1; private hold = 0; private holdX = 0; private holdZ = 0; private low = false; private blunt = false; private quit = 0; private back = 0; private sawn = -1; private dry = 0; private tries = 0; private armed = -1e9; private lull = 0; private got = ''; private drop = false; private slid = 0; private why = '';
   /** Дело, за которое взялись последним: по нему рука находит цель. */ readonly touch: Touch = { deed: 'none', obj: -1, seen: null, pos: new Vector3(), dir: new Vector3() }; private readonly p = { x: 0, y: 0, z: 0 };
   private far = false; private felled = false; private talked = false;
   onTouch: ((t: Touch) => void) | null = null; onSwing: ((d: Deed) => void) | null = null; /** Взялись пилить у верстака; null — бросили. */ onSaw: ((v: Seen | null) => void) | null = null;
@@ -46,9 +49,10 @@ export class Reach {
 
   update(dt: number, it: Intents, h: Hero, eyes: Eyes, world: World, poses: readonly Pose[]): void {
     this.rest = Math.max(0, this.rest - dt); this.lull = Math.max(0, this.lull - dt); if (this.got) this.take(this.got); // Нажали, пока рука занята, — помним полсекунды: торопливое нажатие не пропадает.
+    if (it.use && !this.wasUse) this.slid = 0; if (it.use) this.slid += Math.abs(it.lookX) + Math.abs(it.lookY);
     this.useIn = it.use && !this.wasUse ? 0.5 : Math.max(0, this.useIn - dt); this.hitWant = it.attack && !this.wasAttack ? 0.35 : Math.max(0, this.hitWant - dt); this.wasUse = it.use; this.wasAttack = it.attack;
     const s = this.net.state, me = s.entities.get(s.me), down = !me || (me.state & 2) !== 0;
-    if (down) this.useIn = this.hitWant = 0; if (down || h.hop >= 0) { this.set('none'); if (this.hitIn >= 0 && this.touch.deed === 'plank') this.onSaw?.(null); this.hitIn = -1; this.hold = 0; } else this.scan(h, eyes, world, poses);
+    if (down || h.hop >= 0) this.drop = false; if (down) this.useIn = this.hitWant = 0; if (down || h.hop >= 0) { this.set('none'); if (this.hitIn >= 0 && this.touch.deed === 'plank') this.onSaw?.(null); this.hitIn = -1; this.hold = 0; } else this.scan(h, eyes, world, poses);
     if (this.hitIn >= 0 && (this.hitIn -= dt) < 0) { this.hitIn = -1; this.land(eyes); }
     if (this.deed === 'attack' && (this.useIn > 0 || (it.use && this.hold <= 0))) { this.useIn = 0; this.hitWant = 0.35; } // главная кнопка сейчас и есть удар, держать тоже можно
     this.hint.progress = 0; if (!this.felled && this.touch.obj >= 0 && (s.objects.get(this.touch.obj)?.state ?? 0) !== 0) this.felled = true; if (this.talked && !this.want.has('radio')) this.talked = false;
@@ -62,7 +66,10 @@ export class Reach {
     h.still = this.hold > 0; this.back = down || this.quit > 0 || Math.hypot(it.moveX, it.moveY) > 0.6 ? 0 : Math.max(0, this.back - dt); const again = this.back > 0 && this.deed === 'saw' && !this.blunt && this.hold <= 0 && this.hitWant <= 0 && this.foe(eyes, 2.6, -1) === null;
     if (this.touchy && !down && it.attack) this.pull(dt, h, eyes);
     if (!down && this.rest <= 0 && this.hold <= 0 && h.hop < 0) {
-      if (this.useIn > 0) { this.useIn = 0; this.go(h, poses); } else if (it.attack || this.hitWant > 0) { this.hitWant = 0; this.strike(h, eyes, world); }
+      // Взмах, чтобы оглянуться, часто начинается на кнопке, где палец и лежал. С идущего поезда сводит только касание: палец поднялся, а взгляд не увёл.
+      if (this.drop && !it.use) { this.drop = false; if (this.deed === 'alight' && this.slid < SLID) this.go(h, poses); }
+      if (this.useIn > 0 && this.deed === 'alight' && this.touchy && (Math.abs(s.train.v) > 0.3 || s.train.throttle > 0)) { this.useIn = 0; this.drop = true; }
+      else if (this.useIn > 0) { this.useIn = 0; this.go(h, poses); } else if (it.attack || this.hitWant > 0) { this.hitWant = 0; this.strike(h, eyes, world); }
       else if (again) this.go(h, poses);
       else if (it.use && this.quit === 0 && !this.blunt && (this.deed === 'saw' || this.deed === 'chop' || this.deed === 'pry' || this.deed === 'gather')) this.go(h, poses);
     }
@@ -79,7 +86,7 @@ export class Reach {
       case 'stoke': return this.low ? 'msg.need_wood' : 'act.stoke';
       case 'throttle': return t.throttle === 0 ? 'act.throttle' : 'act.throttle.off';
       case 'brake': if (s?.name === 'handbrake') return s.e.state & 1 ? 'act.handbrake.off' : 'act.handbrake'; return t.brake < 50 ? 'act.brake' : 'act.brake.off';
-      case 'saw': return this.hold > 0 ? 'act.saw.on' : 'act.saw';
+      case 'saw': return this.hold > 0 ? 'act.saw.on' : this.blunt && this.why || 'act.saw';
       case 'chop': return this.blunt ? 'act.chop.axe' : this.felled ? 'act.chop' : 'act.chop.hold';
       case 'door': return s && s.e.state & 2 ? 'act.door.close' : 'act.door.open';
       case 'radio': return this.want.has('radio') ? 'act.radio' : 'act.radio.ask'; // ответили — дальше рацией спрашивают совета
@@ -93,7 +100,7 @@ export class Reach {
   private scan(h: Hero, eyes: Eyes, world: World, poses: readonly Pose[]): void {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list, me = this.net.state.me; let best = 1e9; this.set('none'); this.low = this.far = this.blunt = false; const talk = h.frame === 1 && !this.talked && this.want.has('radio');
     // Чужой перед глазами на расстоянии удара: кнопка одна — «Удар». Отвёл взгляд на дверь — кнопка снова дверная: бежать можно всегда.
-    const face = this.front(eyes), foe = face !== null; if (foe) this.lull = 0.4;
+    const face = this.front(eyes, h, poses[h.frame]), foe = face !== null; if (foe) this.lull = 0.4;
     // Напарник загораживает то, что за ним: глядя ему в лицо, на лавку не садимся.
     let wall = 1e9; const m = this.beings.mate; if (m && (m.e.state & 2) === 0) { const x = m.x - o.x, z = m.z - o.z, l = Math.hypot(d.x, d.z); if (l > 0.3) { const t = (x * d.x + z * d.z) / l; if (t > 0.3 && Math.abs(x * d.z - z * d.x) / l < 0.26) wall = t / l + 0.1; } }
     const gate = this.gate(h, o, d, poses[h.frame]); // смотрят в проём кабины: рычаги молчат, предлагаем сойти
@@ -147,7 +154,7 @@ export class Reach {
     if (h.frame === 0 && this.deed === 'none' && !foe && this.want.gather) { const i = this.trees(o, d, world); this.far = i >= 0; this.blunt = i >= 0 && this.lacks(world, i); }
     if (this.deed === 'stoke' && !this.fuel() && !this.stock()) this.low = true;
     if (this.deed === 'chop' && this.obj >= 0 && this.lacks(world, this.obj)) this.blunt = true;
-    if (this.deed === 'saw' && !this.sawNear(h)) this.blunt = true;
+    if (this.deed === 'saw' && !this.sawNear(h)) this.blunt = true; if (this.deed !== 'saw' || !this.blunt) this.why = '';
     if (foe) { if (this.deed !== 'revive') { this.set('attack', face); this.far = this.low = this.blunt = false; this.spot.set(face.x, face.y + 1.1, face.z); } return; }
     if (this.lull > 0 && (this.deed === 'door' || this.deed === 'none')) { this.set('none'); this.far = false; return; } // только что бились: нажатие вдогонку не откроет дверь и не столкнёт со ступеней
     if (this.deed === 'use' && h.canLeap && h.leap.kind === 'alight' && this.seen && this.seen.d2 > 1.7) this.set('none'); // стоят в самом проёме: плакат через всю рубку читать не зовём, сход важнее
@@ -183,7 +190,7 @@ export class Reach {
   /** Пила одна на двоих: своя, у напарника рядом или ушла вместе с тем, кто вышел из игры. Последнее слово за сервером. */
   private sawNear(h: Hero): boolean { if (this.count('saw') > 0) return true; if (this.beings.has('saw')) return false; const m = this.beings.mate; return !m || (m.e.frame === 0 && Math.hypot(m.x - h.at.x, m.z - h.at.z) < 6); }
   /** Сервер отказал: руки пустые, сами больше не берёмся, пока не нажмут снова. */
-  refused(key: string): void { if (this.hold > 0 && this.touch.deed === 'saw' && key.startsWith('fail.saw')) { this.hold = 0; this.back = 0; this.quit = 1; } }
+  refused(key: string): void { if (this.deed === 'saw' && key.startsWith('fail.saw')) this.why = key; /* сказать мало: пока пилы нет, причина остаётся на кнопке */ if (this.hold > 0 && this.touch.deed === 'saw' && key.startsWith('fail.saw')) { this.hold = 0; this.back = 0; this.quit = 1; } }
   private chops(): boolean { const s = this.net.state, l = s.self.slots; for (let i = 0; i < l.length; i++) if (l[i]!.n > 0 && (ITEMS[s.items[l[i]!.item] ?? '']?.chop ?? 0) > 1) return true; return false; }
   private fuel(): boolean { const s = this.net.state, l = s.self.slots; for (let i = 0; i < l.length; i++) if (l[i]!.n > 0 && (ITEMS[s.items[l[i]!.item] ?? '']?.fire ?? 0) > 0) return true; return false; }
 
@@ -196,14 +203,21 @@ export class Reach {
   }
 
   /** Кто стоит прямо перед глазами ближе 2,5 м: взгляд упирается в тело от сапог до макушки, а не просто в его сторону. Снизу у подножки тоже он. */
-  private front(eyes: Eyes): Seen | null {
+  private front(eyes: Eyes, h: Hero, pose: Pose | undefined): Seen | null {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list, l = Math.hypot(d.x, d.z); let best: Seen | null = null, near = 2.5; if (l < 0.15) return null;
+    // Под крышей: сколько от глаз до потолка у стены. Кто снаружи выше, того загораживает потолок.
+    const c = car(h.frame), under = !!c && !!pose && !h.roof; let top = 9; if (under) { toLocal(pose, o.x, o.y, o.z, this.p); top = c.roof - 0.5 - this.p.y; }
     for (let i = 0; i < list.length; i++) {
       const v = list[i]!; if (v.kind !== Kind.monster || (v.anim & 127) === Anim.die || !(MONSTERS[v.name]?.hp ?? 0)) continue; // кого не убить, тому и удар не предлагаем
       const x = v.x - o.x, z = v.z - o.z, far = Math.hypot(x, z), t = (x * d.x + z * d.z) / l; if (far > near || t < 0 || Math.abs(x * d.z - z * d.x) / l > 0.5) continue;
-      const y = o.y + d.y / l * t - v.y; if (y < -0.3 || y > 2.4 || o.y - v.y > 3.4) continue; near = far; best = v;
+      const y = o.y + d.y / l * t - v.y; if (y < -0.3 || y > 2.4 || o.y - v.y > 3.4 || !this.open(h, v) || (under && (v.e.state & HANGS) !== 0 && d.y / l * t > top)) continue; near = far; best = v;
     }
     return best;
+  }
+  /** Между нами нет стены вагона: те же правила, по которым сервер засчитывает удар (touchable). Плюс крыша: из-под неё до того, кто наверху, не достать. */
+  private open(h: Hero, v: Seen): boolean {
+    const f = v.e.frame, s = v.e.state, c = car(h.frame); if (!c) return f === 0 || (s & HANGS) !== 0; if ((s & ONROOF) !== 0) return h.roof; if (f !== 0) return true;
+    for (let i = 0; i < c.steps.length; i++) { const q = c.steps[i]!.to; if (Math.hypot(h.x - q[0], h.z - q[1]) < 1) return true; } return false;
   }
   private foe(eyes: Eyes, reach: number, cone: number, mortal = false): Seen | null {
     const o = eyes.pos, d = eyes.dir, list = this.beings.list; let best: Seen | null = null, score = 1e9;
