@@ -106,6 +106,9 @@ M.rig = RG.human(extra=RG.COAT, at=at, tip=tip)
 # ---- порядок рассыпания в альфу цвета ----
 if M.tex["color"].mode != "RGBA":
     n = M.tex["color"].width; tri = np.full((n, n), -1, np.int64); bar = np.zeros((n, n, 3)); _raster(M.UV.astype(float), M.FA, n, 0., tri, bar); m = tri >= 0; q = (M.V[M.FA[tri[m]]] * bar[m][..., None]).sum(1).astype(np.float32); d = noise(q, 15, 31, 4) + .22 * noise(q, 130, 32, 2); d = .02 + .96 * np.argsort(np.argsort(d)) / len(d); from scipy.ndimage import distance_transform_edt as edt; ix = edt(~m, return_distances=False, return_indices=True); a = np.zeros((n, n), np.float32); a[m] = d; a = a[ix[0], ix[1]]; im = M.tex["color"].convert("RGBA"); im.putalpha(Image.fromarray((a * 255 + .5).astype(np.uint8))); M.tex["color"] = im
+# под мышкой рукав вдавлен в бок, луч запекания ловит соседний слой, и нормаль смотрит внутрь: там берём нормаль самой сетки
+from scipy.ndimage import gaussian_filter as gf, maximum_filter as mf
+q = np.asarray(M.tex['normal'].convert('RGB')).astype(np.float32) / 127.5 - 1; bad = q[..., 2] < .42; w = np.clip(gf(mf(bad.astype(np.float32), 9), 3), 0, 1)[..., None]; q = q * (1 - w) + np.array([0, 0, 1], np.float32) * w; q /= np.linalg.norm(q, axis=2, keepdims=True) + 1e-6; print("нормаль вправлена, доля карты %.4f" % bad.mean()); M.tex['normal'] = Image.fromarray(((q + 1) * 127.5).round().clip(0, 255).astype(np.uint8))
 for k, d in (('normal', 2), ('orm', 4)):      # предел видеопамяти на монстра 3,3 МБ: цвет 2048, нормали 1024, шероховатость 512
     M.tex[k] = M.tex[k].resize((M.tex['color'].width // d,) * 2, Image.LANCZOS)
 moves.faceless(M, only=os.environ["CLIPS"].split(",") if os.environ.get("CLIPS") else None); M.extras = {"look": KIND, "height": 1.77, **getattr(M, "more", {})}
