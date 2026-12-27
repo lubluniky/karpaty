@@ -9,12 +9,12 @@ FNG = [f"{a}_0{j}" for a in FING for j in (1, 2, 3)]
 def build():
     """-> (h исходный, части {имя: (объект, веса по костям MakeHuman)})"""
     h = Human(tall=1.82, gender=1., age=.85, muscle=.35, weight=.22, height=.7, extra={"head/head-scale-vert-incr": .35}); r = h.rig.pos; p = Pose()
-    for sd, x in (("l", 1), ("r", -1)): h.rig.set_world(p, f"upperarm_{sd}", qfrom(h.dir(f"upperarm_{sd}", f"lowerarm_{sd}"), np.array([.20 * x, -1, 0.]))); h.rig.set_world(p, f"lowerarm_{sd}", qfrom(h.dir(f"lowerarm_{sd}", f"hand_{sd}"), np.array([.12 * x, -1, .05])))
+    for sd, x in (("l", 1), ("r", -1)): h.rig.set_world(p, f"upperarm_{sd}", qfrom(h.dir(f"upperarm_{sd}", f"lowerarm_{sd}"), np.array([.95 * x, -1, .12]))); h.rig.set_world(p, f"lowerarm_{sd}", qfrom(h.dir(f"lowerarm_{sd}", f"hand_{sd}"), np.array([.80 * x, -1, .30])))
     h.rebase(p); hs = [f"hand_{s}" for s in "lr"] + [f"{a}_{s}" for a in FNG for s in "lr"]
     def dress():
-        c = coat(spread(h), hem=.235, flare=.085, waist=.03, fold=.012, name="kcoat"); u, f, _ = h.part("body"); w = h.w[u]; ok = sel(w, h, "head", *hs) < .5; f2 = [q for q in f if ok[q].all()]; v = verts(c); nk = r["neck_01"][1]; pin = np.clip((v[:, 1] - (nk - .01)) / .03, 0, 1)
-        cloth(c, ([x[u] for x in lower(h)], f2), [1, 6, 11, 16, 21], settle=24, grow=.03, stiff=22, bend=2.4, mass=.5, quality=6, pin=pin); return c
-    c, = stage("kontroler_coat", dress); act(c); mod(c, "SUBSURF", levels=1); apply(c); v = verts(c); n = normals(v.astype(F), tris(c)); col = collar(c, h, up=.080, lean=.030, gap=.34, name="kcollar"); nk = r["neck_01"][1]
+        c = coat(h, hem=.235, flare=.085, waist=.03, fold=.012, name="kcoat"); u, f, _ = h.part("body"); w = h.w[u]; ok = sel(w, h, "head", *hs) < .5; f2 = [q for q in f if ok[q].all()]; v = verts(c); nk = r["neck_01"][1]; pin = np.clip((v[:, 1] - (nk - .01)) / .03, 0, 1)
+        cloth(c, ([h.v[u]], f2), [1], settle=30, grow=.03, stiff=22, bend=2.4, mass=.5, quality=5, pin=pin); return c
+    c, = stage("kontroler_coat2", dress); act(c); mod(c, "SUBSURF", levels=1); apply(c); v = verts(c); n = normals(v.astype(F), tris(c)); col = collar(c, h, up=.080, lean=.030, gap=.34, name="kcollar"); nk = r["neck_01"][1]
     fr = n[:, 2] > .15; edge = 1 / (1 + np.exp(-(v[:, 0] + .055) / .0025)); rel = np.where(fr, edge * .004, 0.); seam = lambda d, w=.004: -np.exp(-(d / w) ** 2) * .0022; rel += seam(v[:, 0]) * (n[:, 2] < -.3) * (v[:, 1] < nk) + np.where(fr, seam(v[:, 0] + .062, .002), 0) + seam(v[:, 1] - 1.10 - .02 * np.sin(v[:, 2] * 9), .005) * (np.abs(v[:, 0]) < .19); attr(c, "relief", rel)
     # сукно вытерто на локтях, плечах и краях борта, низ в пыли
     dust = np.clip((.5 - v[:, 1]) / .3 + noise(v.astype(np.float32), 18, 4, 3) * .8, 0, 1)[:, None]; attr(c, "tint", 1 + dust * (np.array([1.8, 1.65, 1.45]) - 1)); attr(c, "wet", np.clip(np.clip(n[:, 1], 0, 1) * .35 + noise(v.astype(np.float32), 7, 2, 3) * .25, 0, 1)); k = len(verts(col)); attr(col, "wet", np.zeros(k)); attr(col, "tint", np.ones((k, 3))); attr(col, "relief", np.zeros(k))
@@ -32,7 +32,7 @@ def build():
     cuff = join("kcuffs", *cuffs); mod(cuff, "SUBSURF", levels=1); apply(cuff); k = len(cuff.data.vertices); attr(cuff, "tint", np.ones((k, 3))); attr(cuff, "wet", np.zeros(k)); attr(cuff, "relief", np.zeros(k)); cuff.data.materials.append(wool)
     u, f, uv = h.part("body"); skin = mat("k.hand", image=f"{SYS}/skins/old_caucasian_male/old_lightskinned_male_diffuse.png", tint=(.37, .44, .50), rough=.5); P_ = {}
     pad = lambda W: W; tw = lambda o, **k: transfer(h, verts(o), smooth=6, f=tris(o), **k); one = lambda o, b: np.eye(len(h.rig.names))[[h.rig.names.index(b)] * len(o.data.vertices)]
-    P_["coat"] = c, tw(c, drop=("head", *hs)); P_["collar"] = col, tw(col, only=("neck_01", "spine_03")); P_["buttons"] = btn, one(btn, "spine_02"); P_["head"] = hd, tw(hd, only=("head", "neck_01"))
+    P_["coat"] = c, tw(c, drop=("head", "neck_01", *hs)); P_["collar"] = col, one(col, "spine_03"); P_["buttons"] = btn, one(btn, "spine_02"); P_["head"] = hd, tw(hd, only=("head", "neck_01"))
     P_["belt"] = belt, one(belt, "spine_01"); P_["buckle"] = buck, one(buck, "spine_01"); cx = verts(cuff)[:, 0] > 0; P_["cuffs"] = cuff, np.eye(len(h.rig.names))[np.where(cx, h.rig.names.index("lowerarm_l"), h.rig.names.index("lowerarm_r"))]
     for k, o in (("band", band), ("crown", crown), ("visor", vis), ("badge", bad)): P_[k] = o, one(o, "head")
     for sd in "lr":

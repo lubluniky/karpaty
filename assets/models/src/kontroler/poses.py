@@ -27,21 +27,30 @@ def face(R, p, d, roll, k=.45):
     """Лицом в направлении d (мир), голова завалена на roll градусов к правому плечу; шея берёт долю k."""
     d = np.asarray(d, float); d /= np.linalg.norm(d); x = np.cross((0, 1, 0), d); x /= np.linalg.norm(x); q = qmul(qaxis(d, roll), mat2q(np.stack([x, np.cross(d, x), d], 1))); W = R.fk(p); p["neck"] = slerp(ID, qmul(qinv(W["chest"][0]), q), k); R.set_world(p, "head", q); return p
 GRIP = {"index": (48, 62, 34), "middle": (54, 64, 36), "ring": (58, 64, 36), "pinky": (62, 62, 36)}
+def cloak(R, p):
+    """Полы: перед висит с колена, зад — с икры, бока между ними."""
+    W = R.fk(p); hq, ho = W["hips"]; inv = qinv(hq); L = lambda n, o=(0, 0, 0): qrot(inv, W[n][1] + qrot(W[n][0], np.asarray(o, float)) - ho) + R.pos["hips"]; A = {}
+    for s in "lr":
+        for q, sg in (("f", 1), ("b", -1)):
+            b = R.pos[f"coat_{q}1_{s}"]; need = 0.
+            for n, m in ((f"calf_{s}", .115), (f"foot_{s}", .02 if q == "f" else .06)): v = L(n); need = max(need, (np.arctan2(sg * (v[2] - b[2]) + m, max(b[1] - v[1], .1))) if v[1] > .3 or n[:4] == "calf" else 0)
+            A[q, s] = np.degrees(need) * -sg
+    for s, o in (("l", "r"), ("r", "l")):
+        for q in "fb": a = .75 * A[q, s] + .25 * A[q, o] if abs(A[q, o]) > abs(A[q, s]) else A[q, s]; p[f"coat_{q}1_{s}"] = R_(a); p[f"coat_{q}2_{s}"] = R_(-.55 * a)
+        a = .4 * (A["f", s] + A["b", s]); p[f"coat_s1_{s}"] = R_(a); p[f"coat_s2_{s}"] = R_(-.4 * a)
+    return p
 def body(R, drop=.0, lean=9., side=0., neck=(16, 0, 26), head=(8, 0, 34), feet=((.10, .10), (-.10, -.12))):
     """Тело под потолком: колени чуть согнуты, спина дугой, голова лежит на плече."""
     p = Pose(); p.move["hips"] = np.array([side, -drop, -.02 - lean * .004]); p.add("hips", 2, 0, 0).add("spine", lean * .45, 0, 0).add("chest", lean * .55, 0, 0).add("neck", *neck).add("head", *head)
     for s, (x, z), y in zip("lr", feet, (8, -8)): foot(R, p, s, x, z, y)
     for s, x in (("l", 1), ("r", -1)): p.add(f"clavicle_{s}", 0, 0, x * 7)
-    for s in "lr":           # полы идут за бёдрами
-        a = p[f"thigh_{s}"]; ang = np.degrees(2 * np.arcsin(np.clip(a[0], -1, 1)))
-        p.add(f"coat_f1_{s}", ang * .55, 0, 0).add(f"coat_s1_{s}", ang * .3, 0, 0).add(f"coat_b1_{s}", max(ang * .3, -2), 0, 0)
-    return p
+    face(R, p, (-.10, -.42, 1), 52); return cloak(R, p)
 def hold_punch(R, p, k=0.):
     """Правая сжата на компостере; k — насколько сжат рычаг, 0..1."""
     a = 1 + .22 * k; curl(R, p, "r", {g: tuple(np.array(v) * a) for g, v in {"index": (38, 56, 30), "middle": (42, 58, 32), "ring": (46, 58, 32), "pinky": (48, 58, 32)}.items()}, thumb=(16, 22, 20)); n, f, t = palm0(R, "r"); p["lever"] = qaxis(f, 9 * k); return p
 def aisle(R):
     """Идёт к тебе: левая рука уже на следующей спинке, правая несёт компостер."""
-    p = face(R, body(R, drop=-.015), (-.10, -.42, 1), 52); hand(R, p, "l", (.37, 1.30, .74), (.06, -.55, 1), (0, -1, -.5), (1, .35, -.5)); curl(R, p, "l", {"index": (18, 40, 30), "middle": (26, 46, 30), "ring": (34, 50, 32), "pinky": (12, 30, 24)}, 7, thumb=(10, 10, 8))
+    p = body(R, drop=-.015); hand(R, p, "l", (.37, 1.30, .74), (.06, -.55, 1), (0, -1, -.5), (1, .35, -.5)); curl(R, p, "l", {"index": (18, 40, 30), "middle": (26, 46, 30), "ring": (34, 50, 32), "pinky": (12, 30, 24)}, 7, thumb=(10, 10, 8))
     hand(R, p, "r", (-.24, 1.20, .60), (.12, -.15, 1), (1, .1, 0), (-1, -.2, -.5)); return hold_punch(R, p)
 def door(R):
     """В тамбуре: согнулся, чтобы заглянуть в стекло; ладонь на раме."""
