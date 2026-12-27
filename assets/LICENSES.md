@@ -36,6 +36,7 @@
 | `assets/textures/k1/Metal042B_*.webp` | https://ambientcg.com/view?id=Metal042B | ambientCG | CC0 |
 | `assets/textures/k1/Metal046B_*.webp` | https://ambientcg.com/view?id=Metal046B | ambientCG | CC0 |
 | `assets/textures/k1/Metal053C_*.webp` | https://ambientcg.com/view?id=Metal053C | ambientCG | CC0 |
+| `assets/textures/k1/wool_boucle*.webp` | https://polyhaven.com/a/wool_boucle | Poly Haven | CC0 |
 | assets/textures/surf-train-*.ktx2, слой veneer | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-train-*.ktx2, слой floor | [wood_floor_worn](https://polyhaven.com/a/wood_floor_worn) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-train-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
