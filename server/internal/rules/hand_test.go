@@ -269,3 +269,13 @@ func TestBrokenWindowIsNamed(t *testing.T) {
 		}
 	}
 }
+
+// The train stops at the tree: the goal says why before it sends them for the saw.
+func TestWhyTheyStand(t *testing.T) {
+	for l, why := range map[string]string{"uk": "Колію перекрила", "ru": "Путь перекрыла"} {
+		raw, _ := os.ReadFile("../../../data/i18n/" + l + "/story.json")
+		if !strings.Contains(string(raw), `"quest.ch1.tree.0": "`+why) {
+			t.Errorf("%s: the goal does not begin with the reason", l)
+		}
+	}
+}

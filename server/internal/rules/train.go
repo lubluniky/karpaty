@@ -511,6 +511,9 @@ func (r *Rules) halt() {
 					mon(m).Mode = modeFlee
 				}
 			}
+			if s.Forced && r.tree != nil { // why they stand comes before what to do about it
+				r.emit(ev{what: proto.WhatToast, key: "fail.blocked"})
+			}
 			r.happen("stop:" + s.ID)
 		}
 	}
