@@ -1,4 +1,4 @@
-# Мастерская montage: «Кінцева»
+# Мастерская: «Кінцева»
 
 Главный документ — `GAME.md` в main. Здесь то, о чём договорились внутри команды.
 
@@ -10,7 +10,7 @@
 - Поверхности: Poly Haven (`https://api.polyhaven.com/files/<id>`, файлы 1k/2k jpg) и ambientCG (`https://ambientcg.com/get?file=<Id>_1K-JPG.zip`).
 - Модели Poly Haven (сканы и честная работа, gltf 1k/2k): `hatchet`, `wooden_axe`…`_03`, `vintage_flashlight`, `vintage_radio_transceiver`, `vintage_oil_lamp`, `Lantern_01`, `wooden_lantern_01`, `barrel_stove`, `vintage_suitcase`, `rusted_spade_01`, `modular_industrial_pipes_01`, `modular_pipes`, `hanging_industrial_lamp`, `industrial_caged_sconce`, `pull_chain_light_socket`, `lightbulb_01`, `wall_clock`, `metal_toolbox`, `metal_jerrycan`, `old_military_crate`, `crowbar_01`, `small_oil_can_01`, `pot_enamel_01`, `vintage_day_bed`… Полный список: `https://api.polyhaven.com/assets?t=models`.
 - Люди: Human Base Meshes от Blender (`https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip`, CC0), расширение MPFB2/MakeHuman (то, что в нём CC0).
-Каждый источник — строка в `assets/LICENSES.md`: что, откуда, лицензия. Чужое упрощаем и перепекаем под наши потолки. User-Agent в запросах общий, без имён.
+Каждый источник — строка в `assets/LICENSES.md`: что, откуда, лицензия. Чужое упрощаем и перепекаем под наши потолки.
 
 ## Поезд: размеры
 
@@ -27,6 +27,8 @@
 
 **Третий набор `deep`: тоннель, перевал, «Світанок»** (главы 3–5). Файлы `assets/textures/surf-deep-{color,nrm}.ktx2` и `.json`. Грузится, только когда его кто-то попросил.
 
+**В файле лежат только слои, которые кто-то читает:** `tunnel`, `tile`, `stucco` (у `world` — `gravel`, `brick`, `concrete`, `slate`, `moss`, `peeled`). Номера в моделях и порядок в `scans.py` прежние, в новое место номер переводит `slots` из json. Нужен ещё слой — допиши имя в `keep` набора (`tools/tex/sets.mjs`) и собери: `node tools/tex/pack.mjs surf-deep`. Забудешь — на его месте нарисуется слой 0, а `surface.test.ts` покраснеет.
+
 | № | Слой | Что это | Плитка, м | Куда |
 | --- | --- | --- | --- | --- |
 | 0 | `tunnel` | мокрая каменная кладка, потёки сверху вниз | 2,4 | стены тоннеля. Блестит сама, `wet` не нужен |
@@ -42,7 +44,7 @@
 - Модель из `assets/models` берёт набор по `"layers": "deep"` в json, его пишет `bl.export`.
 - Своя сетка в коде: `surfaceMaterial(await surfaces('deep'), { lightMap, scale, wet })`; uv в плитках (метры / размер плитки), v вниз, в альфе цвета вершины номер слоя / 255.
 - **Стены разворачивай сам:** `bl.boxuv(o, grain="y", jitter=False)`. Обычный `grain="auto"` кладёт скан вдоль длинной стороны: у длинной стены камни встанут на бок, а вода потечёт горизонтально. `jitter=False` нужен, чтобы камни `rock` и `ice` сошлись на стыке.
-- Посмотреть слой: `sandbox/surf.html?set=deep&l=tunnel&light=torch` (`moon`, `lamp`; без `l` — все в ряд). Лист: `~/ensemble-work/karpaty.shots/wagon/deep.png`.
+- Посмотреть слой: `sandbox/surf.html?set=deep&l=tunnel&light=torch` (`moon`, `lamp`; без `l` — все в ряд). Лист: `wagon/deep.png` в папке «<главная копия>.shots».
 
 В Blender: `from kit import bl` → `bl.mat("veneer")` даёт материал с тем же сканом. Развёртка `UV0` в метрах (делает `bl.boxuv(obj)`, направление волокон — параметром), `UV1` — карта света (делает экспорт), цвет вершин `tint` — грязь и разница досок (`bl.tint(obj, …)`, умножается на скан).
 
@@ -77,7 +79,7 @@
 
 ## Видеопамять
 
-На всё наше в кадре **65 МБ** (iPad, ASTC 6×6, с мипами: 2048² — 2,5 МБ, 1024² — 0,6 МБ, 512² — 0,15 МБ). Считал forge-2-neon, таблица в `docs/qa/vram.md`.
+На всё наше в кадре **65 МБ** (iPad, ASTC 6×6, с мипами: 2048² — 2,5 МБ, 1024² — 0,6 МБ, 512² — 0,15 МБ). Таблица в `docs/qa/vram.md`.
 
 | Что | МБ | Листы |
 | --- | --- | --- |
@@ -92,14 +94,12 @@
 
 ## Как работаем
 
-**Слияния.** Воркер коммитит в свою ветку и пишет лиду номер. Лид собирает всех в `montage/lead`, смотрит в движке и везёт в main из отдельной копии `montage-int`: одна проверка вместо шести.
+**Слияния.** Каждый коммитит в свою ветку. Лид собирает все в одну, смотрит в движке и везёт в main из отдельной копии: одна проверка вместо шести.
 
-
-- Своя копия: `git -C ~/ensemble-work/karpaty worktree add ~/ensemble-work/karpaty.wt.noindex/montage-<имя> -b montage/<имя> montage/lead`. Коммить мелко, лид сливает.
+- Своя копия: `git worktree add <главная копия>.wt.noindex/<имя> -b <своя ветка> <ветка лида>`. Коммить мелко, лид сливает.
 - **Набор ставить не надо**, он общий: `. assets/models/src/kit/on` (bpy 5.0.1, three, gltfpack, ktx, сканы в кэше).
-  - Рендер и запекание — на видеокарте под запечку (своя у montage, id в `gpu-bake.id`): `assets/models/src/kit/gpu <имя> 'python assets/models/src/…'`. Папка `out/` сама возвращается к тебе. У каждого имени свои 8 ядер (`CORES=16` перед командой, если правда нужно): квота карты 27 ядер на всех. Команды разных людей идут одновременно; не жди очереди, но и не бросай там зависшее.
-  - Лепка, экспорт, сжатие, снимки glb — на сервере: `builder run --as montage-<имя> --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 4 --mem 8 --collect out -- '. assets/models/src/kit/on; …'`. Свою `builder up` не держим.
+  - Рендер и запекание — на видеокарте под запечку (id в `gpu-bake.id`): `assets/models/src/kit/gpu <имя> 'python assets/models/src/…'`. Папка `out/` сама возвращается к тебе. У каждого имени свои 8 ядер (`CORES=16` перед командой, если правда нужно): квота карты 27 ядер на всех. Команды разных людей идут одновременно; не жди очереди, но и не бросай там зависшее.
+  - Лепка, экспорт, сжатие, снимки glb — на сервере: `builder run --as <команда>-<имя> --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 4 --mem 8 --collect out -- '. assets/models/src/kit/on; …'`. Свою `builder up` не держим.
   - На маке пакеты не ставим и не рендерим.
 - **Смотри на каждый кадр глазами** и сравнивай с фотографией такого же места. Правь, пока не поверишь, что это снято камерой. «Скрипт отработал» не результат.
-- Кадры на проверку — `~/ensemble-work/karpaty.shots/<имя>/`, не в репозиторий.
-- На доску пиши сам: `vb say claim|finding|done "…" --as montage-<имя>`. Можно с юмором.
+- Кадры на проверку — в папку «<главная копия>.shots», `<имя>/`, не в репозиторий.
