@@ -77,7 +77,7 @@ export function createPost(o: { air?: Air } = {}): FilmPost {
       c += add;
       float v = 1. - uLook.y * smoothstep(.12, .62, dot(q * vec2(.92, 1.), q * vec2(.92, 1.)) * 1.55); c *= v * uExp;
       c = pow(max(c, 0.), vec3(uTone.y)); c = c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14);
-      float l = dot(c, vec3(.2126, .7152, .0722)); c *= 1. + uToe / (1. + l * l * 1600.); c += uToe * vec3(.0009, .00125, .0016); l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, uTone.x); c *= mix(uSh, uLi, smoothstep(.02, .55, l)); c = max(c, 0.) + vec3(.0016, .0021, .0026);
+      float l = dot(c, vec3(.2126, .7152, .0722)); c *= 1. + uToe / (1. + l * l * 1600.); c += max(uToe, 0.) * vec3(.0009, .00125, .0016); l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, uTone.x); c *= mix(uSh, uLi, smoothstep(.02, .55, l)); c = max(c, 0.) + vec3(.0016, .0021, .0026);
       c = clamp(c, 0., 1.); c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));
       vec2 gp2 = gl_FragCoord.xy / max(1., uPx.x > 0. ? GRAIN : 1.); float fr = floor(uTime * 24.); float g = hash(gp2 + fr * 17.3) + hash(gp2 * .53 + fr * 9.1 + 40.) - 1.;
       l = dot(c, vec3(.33)); c += g * uLook.x * .085 * (.22 + .78 * sqrt(l) * (1. - l * .6)); gl_FragColor = vec4(c + (hash(gl_FragCoord.xy + 7.) - .5) / 255., 1.);
@@ -86,7 +86,7 @@ export function createPost(o: { air?: Air } = {}): FilmPost {
   const mats = new Map<string, ShaderMaterial>(), U = u as typeof u & { uGrainPx: { value: number }; uNF: { value: Vector2 } };
   const self: FilmPost = {
     depth: true, look, glass: null,
-    setBrightness(v) { v = Math.min(1, Math.max(0, v)); u.uToe.value = v < 0.5 ? v : 0.5 + (v - 0.5) * 5; },
+    setBrightness(v) { v = Math.min(1, Math.max(0, v)); u.uToe.value = 1.5 * 2 ** ((v - 0.5) * 2.4) - 1; } /* та же кривая, что у образца в настройках */,
     resize(f) { half.setSize(Math.max(2, f.width >> 1), Math.max(2, f.height >> 1)); },
     render(f, e) {
       const r = e.renderer, c = e.camera, low = e.quality === 'low', g = self.glass, key = `${g ? 1 : 0}${low ? 1 : 0}`; if (air) { e.mood.beams = 0; air.render(f, e); } // лучи рисует воздух, туман движка их не повторяет
