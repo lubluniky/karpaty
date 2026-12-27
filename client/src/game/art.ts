@@ -42,6 +42,10 @@ export interface Audio {
   listener(x: number, y: number, z: number, yaw: number): void;
   play(name: string, pos?: Vector3, volume?: number): void;
   scene(name: string, amount?: number): void;
+  /** Реплики и звуки главы в память, чужие главы — вон. */
+  preload?(chapter: number): Promise<void>;
+  /** Второй ритм колёс за хвостом: место и метры до него. null — никого. */
+  chase?(pos: { x: number; y: number; z: number } | null, metres?: number): void;
   /** Где паровоз и как идёт, доли 0–1: выхлоп и топка звучат со своего места. */
   train?(pos: { x: number; y: number; z: number }, yaw: number, s: { v: number; fire: number; pressure: number; throttle: number; brake: number }): void;
 }

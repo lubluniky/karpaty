@@ -2,7 +2,7 @@
 // Сервер и страницы идут в ногу: такт сервера, потом три кадра страниц. Поэтому игра быстрее жизни, а медленная машина ничего не ломает.
 //   tools/qa/gpu.sh pair --run 'node tools/qa/pair.mjs'                    глава с начала; на каждом новом задании кладёт out/pair/save-<задание>.json
 //   tools/qa/gpu.sh pair --run 'node tools/qa/pair.mjs --parts out/pair'   все отрезки сразу, каждый со своего сохранения до следующего задания
-// --chapter 3 с какой главы начать; у главы свой мозг brain3.js, без него играет brain.js.
+// --chapter 3 с какой главы начать; у главы свой мозг brain3.js, brain4.js, без него играет brain.js.
 // --cap 1500 предел в секундах игры, --stall 240 сколько можно стоять без движения, --seed 7,8,9 несколько ночей сразу, --jobs 4, --only wood,ride.
 // --hands: глазами чужого человека. Вход с билета настоящими нажатиями, вся глава только через видимые кнопки: первый клавишами 1194×834, вторая пальцем 912×420.
 //   Снимок через 2,5 с после каждой новой цели, все слова с экрана по секундам в out/pair/<имя>-слова.txt. Код 1, если кнопка не появилась там, где ждали.
@@ -150,7 +150,7 @@ async function play(name, from, stopAfter, seed) {
       if (idle && sec >= idle) { done = true; break; }
       home ||= x.chapter;
       if (tail ? sec >= tail : x.chapter > home || seen.some(([q]) => q !== 'ничего') && !open.length) {
-        if (tail || !hands || home > 1) { done = true; if (!tail) say(`${sec} с: глава пройдена`); else { for (const [i, r] of [x, y].entries()) if (r.chapter === ending && !ended[i]) bad.push(`${i ? 'палец' : 'клавиши'}: глава пройдена, а страницы конца за минуту нет`); say(x.chapter > ending ? `началась глава ${x.chapter}` : `страница конца ${ended.every(Boolean) ? 'есть' : 'НЕ у всех'}, следующая глава не началась: в данных она черновик или её нет`); if (x.chapter <= home && y.chapter <= home && ready(home + 1)) bad.push(`глава ${home} пройдена, а через минуту глава ${home + 1} не началась`); } break; }
+        if (tail || !hands) { done = true; if (!tail) say(`${sec} с: глава пройдена`); else { for (const [i, r] of [x, y].entries()) if (r.chapter === ending && !ended[i]) bad.push(`${i ? 'палец' : 'клавиши'}: глава пройдена, а страницы конца за минуту нет`); say(x.chapter > ending ? `началась глава ${x.chapter}` : `страница конца ${ended.every(Boolean) ? 'есть' : 'НЕ у всех'}, следующая глава не началась: в данных она черновик или её нет`); if (x.chapter <= home && y.chapter <= home && ready(home + 1)) bad.push(`глава ${home} пройдена, а через минуту глава ${home + 1} не началась`); } break; }
         tail = sec + 62; ending = x.chapter; say(`${sec} с: глава пройдена, смотрим конец ещё минуту`); for (let t = 6; t <= 60; t += 6) looks.push({ tag: `конец-${String(t).padStart(2, '0')}`, at: sec + t }); // Віра договаривает, потом страница конца, потом глава 2
       }
       if (mark !== last) { last = mark; moved = sec; } else if (sec - moved > stall) { bad.push(`застряли на ${now}: ${JSON.stringify(x)} ${JSON.stringify(y)}`); break; }
