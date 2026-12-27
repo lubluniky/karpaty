@@ -1,5 +1,5 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
-import { nearTree } from './near.ts';
+import { nearFuel, nearTree } from './near.ts';
 import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
@@ -38,6 +38,7 @@ interface Skies { weather?: { set(w: number, power: number, seconds: number): vo
 export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Art; audio: Audio; bot?: boolean }
 
 const WOOD = (q: { id: string; done: boolean }): boolean => !q.done && q.id.endsWith('.wood');
+const FUEL = (q: { id: string; done: boolean }): boolean => !q.done && (q.id === 'ch4.stock' || q.id === 'ch4.go');
 export class Game implements System {
   readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; private readonly carry: Carry; readonly bench: Bench; readonly feedback: Feedback; readonly sound: Sound;
   /** Фонарь в руке: луч с тенью. */
@@ -86,7 +87,14 @@ export class Game implements System {
   private readonly wood = { x: 0, y: 0, z: 0, word: '' }; private spots: Record<string, { x: number; z: number; y?: number; word?: string } | undefined> = {}; private spotsOf: World | null = null;
   private places(me: NetEntity | undefined): Record<string, { x: number; z: number; y?: number; word?: string } | undefined> {
     const w = this.world; if (w !== this.spotsOf) { this.spotsOf = w; this.spots = { ...w?.data?.points }; }
-    if (w && me && this.q.net.state.quests.some(WOOD) && nearTree(w, this.q.net.state, me.wx, me.wz, performance.now(), this.wood)) this.spots.logs = this.wood; this.spots.roof = this.climb() ? this.stair : undefined; return this.spots;
+    if (w && me && this.q.net.state.quests.some(WOOD) && nearTree(w, this.q.net.state, me.wx, me.wz, performance.now(), this.wood)) this.spots.logs = this.wood; if (w && me && this.q.net.state.quests.some(FUEL)) this.spots.fuel = this.supply(w, me); this.spots.roof = this.climb() ? this.stair : undefined; return this.spots;
+  }
+  /** Сборы в дорогу вдвоём: воды мало — тому, кто ближе к колонке, она, второму топливо. */
+  private readonly pile = { x: 0, y: 0, z: 0, word: '' }; private readonly tap = { x: 0, y: 0, z: 0, word: 'prop.watertower' };
+  private supply(w: World, me: NetEntity): { x: number; y: number; z: number; word: string } | undefined {
+    const c = w.data?.points.column, m = this.beings.mate, d = c ? Math.hypot(c.x - me.wx, c.z - me.wz) : 1e9;
+    if (c && this.q.net.state.train.water < 80 && (!m || d <= Math.hypot(c.x - m.x, c.z - m.z))) { this.tap.x = c.x; this.tap.y = w.height(c.x, c.z) + 1.3; this.tap.z = c.z; return this.tap; }
+    return nearFuel(w, me.wx, me.wz, performance.now(), this.pile) ? this.pile : undefined;
   }
   /** Дорога на крышу и обратно. Зовут голос по рации, стук и тот, кто там сидит; побывал наверху — зов забыт. Машиниста с напарником метка от рычагов не уводит. */
   private readonly stair = { x: 0, y: 0, z: 0, word: '' }; private called = 0; private lid = 0;

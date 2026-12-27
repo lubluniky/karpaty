@@ -16,3 +16,14 @@ export function nearTree(w: World, s: ReplicatedState, x: number, z: number, now
   }
   if (last < 0) return false; w.objectPos(last, at); out.x = at.x; out.y = at.y + 1.3; out.z = at.z; out.word = `object.${want}`; return true;
 }
+/** Ближайшая куча угля или поленница, что ещё не разобрана: туда ведёт метка «набери топлива». */
+let heap = -1, soon = 0;
+export function nearFuel(w: World, x: number, z: number, now: number, out: { x: number; y?: number; z: number; word?: string }): boolean {
+  const pile = (i: number) => { if (i < 0) return false; const t = w.objectType(i); if (t !== 'coalheap' && t !== 'logpile') return false; w.objectPos(i, at); return w.nearestObject(at.x, at.z, 0.05) === i; }, far = (i: number) => { w.objectPos(i, at); return Math.hypot(at.x - x, at.z - z); };
+  if (now > soon) {
+    soon = now + 500; const held = pile(heap) ? far(heap) : 1e9; let best = -1, d = 1e9;
+    for (let r = 1; r < 50 && best < 0; r += 2.2) for (let k = 0, n = Math.ceil(r * 2.5) + 4; k < n; k++) { const a = k / n * Math.PI * 2, i = w.nearestObject(x + Math.sin(a) * r, z + Math.cos(a) * r, 1.4); if (!pile(i)) continue; const q = far(i); if (q < d) { d = q; best = i; } }
+    if (held > d + 3 || held > 50) heap = best;
+  }
+  if (heap < 0) return false; w.objectPos(heap, at); out.x = at.x; out.y = at.y + 0.6; out.z = at.z; out.word = `object.${w.objectType(heap)}`; return true;
+}

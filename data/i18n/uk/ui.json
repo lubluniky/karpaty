@@ -30,6 +30,7 @@
  "ui.goal.roof": "на дах",
  "ui.goal.hatch": "люк на дах",
  "ui.goal.down": "вниз",
+ "ui.goal.lever": "важіль стрілки",
  "ui.goal.window": "розбите вікно",
  "ui.go.m": "До вогнів ще {n} м",
  "ui.go.km": "До вогнів ще {n} км",
