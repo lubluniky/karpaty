@@ -1,5 +1,5 @@
 // Глава 1 до отхода поезда вдвоём: первый на MacBook с настоящими клавишами и захватом мыши, второй на айпаде пальцами. Оба в WebKit.
-//   xvfb-run -a -s '-screen 0 1600x1000x24' node tools/qa/webkit/duo.mjs [--server lin/karpaty-film] [--sec 420] [--seed 333]
+//   xvfb-run -a -s '-screen 0 1600x1000x24' node tools/qa/webkit/duo.mjs [--server lin/karpaty-film] [--sec 420] [--seed 333] [--trace 17-24: где оба стоят и куда идут, дважды в секунду]
 // Куда идти, решает водитель кино (tools/film/pilot.js), но в игру он не лезет: его намерения становятся клавишами и касаниями и проходят через client/src/input.
 // Сервер с тактом по зову (tools/film/host.sh), поэтому медленный WebKit без видеокарты не мешает. Рисования нет.
 // Чего водитель не делает руками: взять вещь в руку и сделать доски он просит у сервера прямо. Сумку с клавиатуры проверяет desk.mjs.
@@ -9,7 +9,7 @@ import { createServer } from 'node:net';
 import { webkit } from 'playwright';
 import { openFrozen } from '../page.mjs';
 
-const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; }, FPS = 60, max = Number(arg('sec', 420)) * FPS, read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; }, FPS = 60, [from, to] = arg('trace', '0-0').split('-').map((x) => x * FPS), max = Number(arg('sec', 420)) * FPS, read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
 const swap = (s, a, b) => { if (!s.includes(a)) throw new Error('водитель изменился: нет «' + a + '»'); return s.replace(a, () => b); };
 // Водитель кладёт намерения в want, а не подменяет собой ввод.
 const pilot = swap(read('../../film/pilot.js'), 'if (q.input !== input) { q.input = input;', 'if (!q.karpatyHook) { q.karpatyHook = true; globalThis.want = it;'), film = read('../../film/page.js');
@@ -57,6 +57,7 @@ try {
     let beaten = false; for (let k = 0; k < 5 && !beaten; k++) beaten = (await fetch(`http://127.0.0.1:${beat}/tick`)).ok; if (!beaten) throw new Error('сервер не сделал такт, кадр ' + n); lap(1);
     const [w] = await Promise.all(ps.map((p, i) => p.evaluate(async (was) => { const f = globalThis.karpatyFilm; for (let k = 0; k < 400 && f.heard === was; k++) await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }); return globalThis.apply(); }, heard[i]))); await press(w); lap(2);
     if (n % 60 === 0) gone = await mac.evaluate(() => (globalThis.karpaty.net.state.train.v > 0.3 ? { v: globalThis.karpaty.net.state.train.v, s: globalThis.karpaty.net.state.train.s } : null));
+    if (n >= from && n < to && n % 30 === 0) console.log('   след', (n / FPS).toFixed(1), ...(await Promise.all(ps.map((p) => p.evaluate(() => { const g = globalThis.karpaty.game, h = g.hero, i = g.q.input.intents; return `${h.frame} ${h.x.toFixed(2)},${h.z.toFixed(2)} hop ${(h.hop ?? 0).toFixed(1)} идёт ${i.moveX.toFixed(1)},${i.moveY.toFixed(1)} взгляд ${h.yaw.toFixed(2)} |`; })))));
     if (n % 600 === 0) console.log(n / FPS, 'с игры,', Math.round((Date.now() - t0) / 1000), 'с жизни, мс на такт (кадры, сервер, руки)', T.map((x) => Math.round(x / (n / 3 + 1))).join(' '), JSON.stringify(await mac.evaluate(() => globalThis.karpatyFilm.look())).slice(0, 330));
   }
   for (const [i, p] of ps.entries()) console.log(`— ${i ? 'айпад' : 'MacBook'}:`, (await p.evaluate(() => (globalThis.karpatyFilm.tape.notes ?? []).map((x) => `${(x[0] / 60).toFixed(0)} ${x.slice(1).map((y) => (typeof y === 'number' ? Math.round(y * 10) / 10 : y)).join(' ')}`))).join(' | ').slice(0, 3000));
