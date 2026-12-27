@@ -1,5 +1,5 @@
 // Двор станции в главе 2: самый тяжёлый поворот головы в каждой точке, кто его рисует и что рисуется зря. Настоящая игра без сервера, время стоит, ворота и лебёдка на местах.
-//   tools/qa/gpu.sh yard --run 'node tools/qa/yard.mjs'          --only ворота,двор   --size 912x420 --dpr 1.75   --who (раскладка по хозяевам)   --pop (щелчок на границах ступеней)   --list (каждый вызов)   --hide 2000 (прячем по одному всё тяжелее 2000 треугольников и считаем точки)
+//   tools/qa/gpu.sh yard --run 'node tools/qa/yard.mjs'          --only ворота,двор   --size 912x420 --dpr 1.75   --who (раскладка по хозяевам)   --pop (щелчок на границах ступеней)   --crowd 8 (и безбилетники в кадре)   --list (каждый вызов)   --hide 2000 (прячем по одному всё тяжелее 2000 треугольников и считаем точки)
 //   … yard.mjs --shots out/do          снимки с закреплённых мест; два запуска дают один кадр, поэтому «до» и «после» сверяются точка в точку: --diff out/do,out/posle
 // Код 1: вышли за потолок GAME.md или ошибка в консоли.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -38,6 +38,11 @@ const props = (p) => p.evaluate(() => {
   const z = globalThis.karpaty, s = z.net.state, seed = [...s.entities.values()][0], w = z.world; let id = 910000;
   for (const [n, k] of [['gate', 'gate'], ['winch', 'winch']]) { const at = w.point(k); if (!at || [...s.entities.values()].some((e) => e.typeName === n)) continue; const y = n === 'gate' ? 0 : w.height(at.x, at.z), e = { ...seed, id: id++, kind: 5, typeName: n, type: s.types.indexOf(n), frame: 0, x: at.x, y, z: at.z, wx: at.x, wy: y, wz: at.z, yaw: 0, wyaw: 0, hp: 1, hpMax: 1, state: 0, value: 0, target: 0, owner: 0 }; s.entities.set(e.id, e); z.game.beings.add(e); }
 });
+/** Безбилетники в кадре: трое в 4–10 м, остальные в 30–45 м, все в той стороне, куда смотрит герой. Сами они при стоящем времени не приходят. */
+const crowd = (p, n) => p.evaluate((n) => {
+  const z = globalThis.karpaty, s = z.net.state, h = z.game.hero, seed = [...s.entities.values()][0];
+  for (let i = 0; i < n; i++) { const d = i < 3 ? 4 + i * 3 : 30 + (i - 3) * 15 / Math.max(1, n - 4), a = h.yaw + ((i * 7 % n) / n - 0.5) * 0.9, x = h.x + Math.sin(a) * d, q = h.z + Math.cos(a) * d, y = z.world.height(x, q), id = 920000 + i, e = s.entities.get(id) ?? { ...seed, id, kind: 2, typeName: 'passenger', type: s.types.indexOf('passenger'), frame: 0, hp: 60, hpMax: 60, state: 1, value: i * 37 % 256, target: 0, owner: 0, speed: 0 }, was = s.entities.has(id); Object.assign(e, { x, y, z: q, wx: x, wy: y, wz: q, yaw: a + Math.PI, wyaw: a + Math.PI }); if (!was) { s.entities.set(id, e); z.game.beings.add(e); } }
+}, n), party = (p) => p.evaluate(() => { const g = globalThis.karpaty.game, h = g.hero; return g.beings.list.filter((v) => v.e.id >= 920000 && v.root?.visible).map((v) => Math.round(Math.hypot(v.x - h.x, v.z - h.z))); });
 /** Кто рисует, а с min — ещё и сколько точек кадра от каждого зависит. */
 const look = (p, min) => p.evaluate((min) => {
   const z = globalThis.karpaty, e = z.engine, r = e.renderer, gl = r.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, own = new Map(); let on = null, hide = null, side = 0;
@@ -79,6 +84,7 @@ await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, async (_,
       text += `\n  экран ${th(l.filter((q) => !q[1]).reduce((a, q) => a + q[2], 0))} тыс., тень ${th(l.filter((q) => q[1]).reduce((a, q) => a + q[2], 0))} тыс., шум ${noise} точек\n` + sum(l, (q) => `${q[1] ? 'тень ' : 'экран'} ${q[0].split(' / ')[0].split(':')[0] === 'мир' ? q[0].split(' / ')[0] : q[0].split(':')[0]}`).slice(0, 22).map(([k, t]) => `  ${th(t)}  ${k}`).join('\n');
       if (has('hide')) text += '\n  по одному:\n' + l.filter((q) => q[3] >= 0).map((q) => `  ${th(q[2])}  ${q[1] ? 'тень ' : 'экран'} ${String(q[3]).padStart(7)} точек  ${q[0]}`).join('\n');
     }
+    if (has('crowd')) { await goto(p, { at: { ...at, yaw: top.yaw } }, 8); await crowd(p, Number(flag('crowd'))); await goto(p, { at: { ...at, yaw: top.yaw } }, 60); const s = await stats(p); text += `\n  с безбилетниками: ${s.tris} треугольников, ${s.calls} вызовов; видны в метрах: ${await party(p)}`; if (s.tris > 400000) bad.push(`${n} с безбилетниками: ${s.tris} треугольников`); await p.screenshot({ path: `out/crowd-${n.replaceAll(' ', '-')}.png` }); }
     if (has('list')) text += `\n${(await look(p, 0)).rows.map((q) => `  ВЫЗОВ ${q[1] ? 'тень ' : 'экран'} ${q[2]} ${q[4]} ${q[0]}`).join('\n')}`;
     if (has('top')) text += `\n${(await heavy(p, 40)).map((q) => `  ${String(q[0]).padStart(6)} МБ  ${q[1]}  ${q[2]}`).join('\n')}`;
     console.log(text); for (const e of new Set(p.errors)) bad.push(`${n}: консоль: ${e.slice(0, 200)}`); if (top.tris > 400000) bad.push(`${n}: ${top.tris} треугольников`); if (top.calls > 150) bad.push(`${n}: ${top.calls} вызовов`);
