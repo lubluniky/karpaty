@@ -74,7 +74,7 @@ export function createTrack(d: WorldData): Track {
     }
     branch(k, at, side, through(knots), knots.at(-1)![0], 'dwarf', { x: end.x, z: end.z, yaw: end.yaw - Math.PI });
   });
-  for (let s = 100; s < L; s += 100) if (!bridge[Math.floor(s / RAIL_STEP)]) set('picket', `pk${s / 100}`, s, -1.95, bedY(1.95) + 0.12, s / 100);
+  for (let s = 100; s < L; s += 100) if (!bridge[Math.floor(s / RAIL_STEP)] && !main.by[Math.round(s / RAIL_STEP)]) set('picket', `pk${s / 100}`, s, -1.95, bedY(1.95) + 0.12, s / 100);
   // Столбы лежат в файле мира, провода идут от столба к столбу.
   const wires: { a: Thing; b: Thing }[] = [], kind = d.types.indexOf('pole'), row: { t: Thing; s: number }[] = [];
   if (kind >= 0) for (let i = 0; i < d.count; i++) if (d.type[i] === kind) { const s = nearestS(d.rail, d.x[i]!, d.z[i]!); railAt(d.rail, s, pose); const t: Thing = { kind: 'pole', name: '', x: d.x[i]!, y: d.y[i]!, z: d.z[i]!, yaw: pose.yaw, scale: 1, state: 0, want: 0, no: i % 97, r: 0 }; things.push(t); row.push({ t, s }); }
