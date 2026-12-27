@@ -2,7 +2,7 @@
 import { IcosahedronGeometry, Vector3 } from 'three';
 import { Mesh3, type V } from './mesh.ts';
 import { clamp, fbm, mix, rng, smooth, type Rnd } from './rand.ts';
-import { CUT } from './material.ts';
+import { CUT, STUMP_H } from './material.ts';
 import { LAYER } from './textures.ts';
 
 const { bark: BARK, rock: ROCK, moss: MOSS, bough: BOUGH, under: UNDER } = LAYER;
@@ -39,7 +39,7 @@ function bough(m: Mesh3, r: Rnd, at: Vector3, az: number, len: number, drop: num
 export function spruce(v: number, lod: 0 | 1): Mesh3 {
   const S = SPRUCE[v]!, m = new Mesh3(), r = rng(40 + v * 19), kH = 28, a0 = r() * 6.28, sw = 0.12 + r() * 0.2, P = v3();
   const at = (y: number, o: Vector3) => { const t = y / S.H; return o.set(Math.cos(a0) * (sw * Math.sin(t * 5) + t * t * 0.5), y, Math.sin(a0) * (sw * Math.sin(t * 4 + 1) - sw * 0.84)); }, rad = (y: number) => S.R * (1 - clamp(y / S.H)) ** 0.9 + 0.015;
-  const ys = lod ? [-0.4, 0.45, CUT, 4, S.H * 0.5, S.H] : [-0.4, 0, 0.14, 0.34, 0.55, CUT, 1.1, 1.8, 3, 5, 8, 12, S.H * 0.7, S.H], pts = ys.map((y) => at(y, v3())), rr = ys.map((y) => rad(Math.max(0, y)) * (lod ? 0.95 : 1));
+  const ys = lod ? [-0.4, 0.7, CUT, 4, S.H * 0.5, S.H] : [-0.4, 0, 0.14, 0.34, 0.8, CUT, 1.3, 1.8, 3, 5, 8, 12, S.H * 0.7, S.H], pts = ys.map((y) => at(y, v3())), rr = ys.map((y) => rad(Math.max(0, y)) * (lod ? 0.95 : 1));
   const lobes = 4 + (v % 2), p0 = r() * 6;
   m.tube(pts, rr, lod ? 6 : 14, BARK, {
     reps: 2, vLen: 1.15, at: (i) => { const y = ys[i]!; return { ao: mix(0.42, 1, smooth(-0.1, 0.8, y)), bend: y / kH, mark: 0.95 * (1 - smooth(0.05, 1.5, y)) + 0.16 }; },
@@ -181,11 +181,11 @@ export function log(v: number): Mesh3 {
   if (v === 2) for (let i = 0; i < 16; i++) { const f = 0.42 + 0.56 * (i + r() * 0.5) / 16, s = i & 1 ? 1 : -1, z = (f - 0.5) * L; bough(m, r, v3(0, y0 + 0.1, z), (s > 0 ? 0 : Math.PI) + s * (0.55 + r() * 0.5), 1.5 + r() * 1.2 * (1.2 - f), 0.05 + r() * 0.3, 60, 1, 1.4); }
   return m;
 }
-export const STUMP = 0.29, STUMP_H = 0.42;
+export const STUMP = 0.29;
 export function stump(v: number): Mesh3 {
-  const m = new Mesh3(), R = v ? 0.36 : 0.29, ys = [-0.4, 0, 0.12, 0.26, 0.42], old = v === 1;
+  const m = new Mesh3(), R = v ? 0.36 : 0.29, ys = [-0.4, 0, 0.12, 0.26, STUMP_H], old = v === 1;
   m.tube(ys.map((y) => v3(0, y, 0)), ys.map(() => R), 16, BARK, { reps: 2, vLen: 1.15, at: (i) => ({ ao: mix(0.42, 1, smooth(-0.1, 0.4, ys[i]!)), mark: old ? 1 : 0.8 - 0.6 * smooth(0, 0.4, ys[i]!) }), bump: (i, a) => 1 + Math.exp(-Math.max(0, ys[i]!) / 0.22) * (0.35 + 0.5 * Math.max(0, Math.sin(a * 5)) ** 1.5) + (old && i === 4 ? 0.12 * Math.sin(a * 4) : 0) - (old || i < 4 ? 0 : 0.12) });
-  cap(m, v3(0, 0.42, 0), UP, v3(0, 0, 1), v3(1, 0, 0), R * 1.03, 16); return m;
+  cap(m, v3(0, STUMP_H, 0), UP, v3(0, 0, 1), v3(1, 0, 0), R * 1.03, 16); return m;
 }
 export function stick(): Mesh3 {
   const m = new Mesh3(), t = (p: Vector3[], r: number[]) => m.tube(p, r, 5, BARK, { reps: 0.3, at: () => ({ ao: 0.95, mark: 0.2 }) });

@@ -138,3 +138,44 @@ func TestTheLastStep(t *testing.T) {
 		t.Errorf("only %d places at the train", n)
 	}
 }
+
+// The same, but the ways were made for the closed cell beside the goal: from there one still gets
+// to the goal, not to the middle of that other cell through the side of the train.
+func TestTheStepBeside(t *testing.T) {
+	g, err := New(os.DirFS("../../.."), &Demo{}, 1, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.roll()
+	n := 0
+	for _, side := range [2]float32{-1, 1} {
+		for z := float32(-4); z <= 4; z += 0.25 {
+			for _, off := range [2]float32{-1, 1} {
+				tx, _, tz := g.WorldOf(2, side*1.6, 0, z)
+				ox, oz := tx, tz+off
+				if !g.Walkable(tx, tz) || g.Map.nav[g.Map.at(tx, tz)]&navTrain == 0 || g.Map.nav[g.Map.at(ox, oz)]&navTrain == 0 || g.Map.near(tx, tz) {
+					continue
+				}
+				ex, _, ez := g.WorldOf(2, side*3, 0, z+off*0.5)
+				e := g.Spawn(proto.KindMonster, 1, ex, ez)
+				e.R = 0.3
+				g.Tick += Rate
+				g.flows = nil
+				g.flowTo(ox, oz)
+				near := float32(9)
+				for range 4 * Rate {
+					g.Tick++
+					g.Go(e, tx, tz, 2, 1.0/Rate)
+					near = min(near, hyp(tx-e.X, tz-e.Z))
+				}
+				g.Remove(e)
+				if n++; near > 0.6 {
+					t.Errorf("side %.0f, z %.2f, ways to %+.0f: no nearer than %.2f", side, z, off, near)
+				}
+			}
+		}
+	}
+	if n < 20 {
+		t.Errorf("only %d places at the train", n)
+	}
+}

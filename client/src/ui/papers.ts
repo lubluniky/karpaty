@@ -7,7 +7,7 @@ import { setNames } from './who.ts';
 const LAST = 5, END_WAIT = 17, STATS = ['Together', 'Chopped', 'Stoked', 'Built', 'Revives', 'Faded', 'Wipes'] as const;
 type End = { chapter: number; next: number; stats?: Partial<Record<(typeof STATS)[number], number>> };
 interface Hooks { theme(which: 'open' | 'end' | null): void; /** Строка внизу, как субтитр. */ line(text: string, seconds: number, who?: string): void; /** Шум рации. */ radio(): void; finished(): void; /** Остались в поезде. */ stay(): void; /** К билету. */ exit(): void }
-export interface Papers { /** Игра не слушает: открыто письмо или страница главы. */ readonly busy: boolean; /** Открыт листок: ходить можно. */ readonly note: boolean; /** Esc. Правда, если было что закрыть. */ close(): boolean; update(dt: number): void; dispose(): void }
+export interface Papers { /** Игра не слушает: открыто письмо или страница главы. */ readonly busy: boolean; /** Открыт листок: ходить можно. */ readonly note: boolean; /** Esc. Правда, если было что закрыть. */ close(): boolean; /** Нажали на вещь ещё раз: личный листок убираем у себя, напарник читает дальше. Правда, если нажатие ушло на это. */ fold(): boolean; update(dt: number): void; dispose(): void }
 /** Снимок владельца: адрес живёт недолго, поэтому грузим сразу и держим в памяти, мимо кэша. Не вышло — null, без слов в журнал. */
 const picture = async (url: string): Promise<HTMLImageElement | null> => { try { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) return null; const i = new Image(); i.src = URL.createObjectURL(await r.blob()); try { await i.decode(); } catch { URL.revokeObjectURL(i.src); return null; } return i; } catch { return null; } };
 const drop = (i: HTMLImageElement | null) => { if (i) { i.remove(); URL.revokeObjectURL(i.src); } };
@@ -15,14 +15,15 @@ export function createPapers(parent: Element, net: Net, on: Hooks): Papers {
   const s = net.state;
   // листок в руках: мир идёт дальше, отошёл — убрал
   const leaf = el('section', 'leaf', parent), page = el('div', 'leaf-page', leaf), lT = new Txt(el('h2', '', page)), lP = new Txt(el('p', '', page)), fLeaf = new Flag(leaf, 'on'); page.dataset.ui = '';
-  let id = '', title = '', key = '', own = '', hold = 0, img: HTMLImageElement | null = null, turnOf = 0; const at = { x: 0, z: 0, f: 0 };
+  let id = '', title = '', key = '', own = '', hold = 0, hp = 0, img: HTMLImageElement | null = null, turnOf = 0, born = 0; const at = { x: 0, z: 0, f: 0 };
   const read = () => { const h = title && t(title); lT.set(h || ''); lP.set(own || (key && t(key))); };
   const put = () => { id = ''; hold = 0; fLeaf.set(false); };
   /** Открыть листок там, где стоим. Длинный текст мельчает, пока не влезет. */
-  const lay = (sec: number) => { const me = s.entities.get(s.me); if (me) { at.x = me.x; at.z = me.z; at.f = me.frame; } read(); page.classList.toggle('shot', img !== null); page.classList.toggle('mute', img !== null && !own && !key); hold = sec; let k = 1; page.style.fontSize = ''; while (k > 0.66 && page.scrollHeight > page.clientHeight + 1) page.style.fontSize = `${(k -= 0.06).toFixed(2)}em`; fLeaf.set(true); };
+  const lay = (sec: number) => { const me = s.entities.get(s.me); if (me) { at.x = me.x; at.z = me.z; at.f = me.frame; } if (!fLeaf.on) hp = s.self.hp; read(); page.classList.toggle('shot', img !== null); page.classList.toggle('mute', img !== null && !own && !key); hold = sec; let k = 1; page.style.fontSize = ''; while (k > 0.66 && page.scrollHeight > page.clientHeight + 1) page.style.fontSize = `${(k -= 0.06).toFixed(2)}em`; fLeaf.set(true); };
   /** Личное место: слова владельца или свои, снимок рядом. Открывается обоим, и тому, кто стоит далеко, поэтому первые секунды от шага не уходит. */
-  const place = async (q: { key: string; personal?: string; text?: string; photo?: string }) => {
-    const n = ++turnOf, words = q.text?.trim() ?? '', show = (i: HTMLImageElement | null, w: string, k: string) => { drop(img); img = i; if (i) page.prepend(i); id = `place.${q.personal ?? ''}`; title = ''; own = w; key = k; lay(Math.min(20, 6 + (w || (k && t(k))).length / 14)); };
+  const place = async (q: { key: string; personal?: string; text?: string; photo?: string; by?: number }) => {
+    if (fLeaf.on && id === `place.${q.personal ?? ''}`) return; // уже читаем: второй нажал для себя
+    born = performance.now(); const n = ++turnOf, words = q.text?.trim() ?? '', show = (i: HTMLImageElement | null, w: string, k: string) => { drop(img); img = i; if (i) page.prepend(i); id = `place.${q.personal ?? ''}`; title = ''; own = w; key = k; lay(q.by === s.me ? 0 : Math.min(20, 6 + (w || (k && t(k))).length / 14)); };
     if (words || !q.photo) show(null, words, words ? '' : q.key); if (!q.photo) return;
     const i = await picture(q.photo); if (n !== turnOf || gone) { drop(i); return; } if (words) { if (i && fLeaf.on) show(i, words, ''); else drop(i); } else show(i, '', i ? '' : q.key);
   }; let gone = false;
@@ -61,8 +62,9 @@ export function createPapers(parent: Element, net: Net, on: Hooks): Papers {
   return {
     get busy() { return !full.hidden || !end.hidden; }, get note() { return fLeaf.on; },
     close() { if (!full.hidden) { turn(); return true; } if (fLeaf.on) { put(); return true; } return false; },
+    fold() { if (!fLeaf.on || !id.startsWith('place.')) return false; if (performance.now() - born > 500) put(); return true; }, // только что открыл напарник: нажимали, чтобы открыть, а не закрыть
     update(dt) {
-      if (fLeaf.on) { if (hold > 0) hold -= dt; const me: NetEntity | undefined = s.entities.get(s.me); if (!me || (me.state & 2) !== 0 || (hold <= 0 && (me.frame !== at.f || Math.hypot(me.x - at.x, me.z - at.z) > 0.9))) put(); }
+      if (fLeaf.on) { if (hold > 0) hold -= dt; const hit = s.self.hp < hp - 3; hp = s.self.hp; if (hit) { put(); return; } /* ударили: бумага из глаз сразу */ const me: NetEntity | undefined = s.entities.get(s.me); if (!me || (me.state & 2) !== 0 || (hold <= 0 && (me.frame !== at.f || Math.hypot(me.x - at.x, me.z - at.z) > (id.startsWith('place.') ? 1.6 : 0.9)))) put(); }
       if (!fin || !full.hidden) return; // письмо открыто: и тема, и страница ждут
       if (theme === 'end') { theme = ''; on.theme('end'); }
       if (end.hidden) { if ((wait -= dt) > 0) return; end.hidden = false; quiet = 0; void end.offsetWidth; fEnd.set(true); fLeaf.set(false); }
