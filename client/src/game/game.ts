@@ -56,6 +56,10 @@ export class Game implements System {
     this.off.push(
       net.on('event', (e: Event) => this.feedback.event(e)),
       net.on('note', (topic: string, value: unknown) => {
+        if (topic === 'third') { // напарник на своём экране его не увидит, поэтому только в одиночку
+          const q = value as { frame: number; window: string; sec: number; wait: number };
+          this.roll.saloons.get(q.frame)?.third(q.window, q.sec, q.wait, () => { const m = this.beings.mate, h = this.hero; return h.frame === q.frame && (!m || m.e.frame !== q.frame || Math.hypot(m.x - h.at.x, m.z - h.at.z) > 5); }); return;
+        }
         if (topic !== 'figure') return;
         const q = value as { frame: number; window: string; sec: number };
         if (this.hero.frame === q.frame && this.roll.saloons.get(q.frame)?.figure(q.window, q.sec)) this.haunt = q.frame;

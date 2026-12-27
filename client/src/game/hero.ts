@@ -79,7 +79,9 @@ export class Hero {
       this.hop = -1; this.busyLeft = 0; this.canLeap = false; this.vx = this.vz = this.vy = 0; this.crouch += (1 - this.crouch) * ease(6, dt); const k = ease(10, dt), d = car(me.frame); this.ground = d ? 0 : world.height(me.x, me.z);
       const px = this.x, pz = this.z; this.x += (me.x - this.x) * k; this.z += (me.z - this.z) * k; this.y += (this.ground + me.y - this.y) * k; this.roof = !!d && me.y > d.roof - 0.4; this.speed = Math.min(3, Math.hypot(this.x - px, this.z - pz) / Math.max(dt, 1e-3)); this.anim = me.anim; this.sync(poses); return;
     }
-    const wantLow = down || (it.crouch && this.hop < 0) ? 1 : 0; this.crouch += (wantLow - this.crouch) * ease(down ? 3.5 : 11, dt);
+    // Сел на лавку: глаза опускаются. Лавку называет сервер, она у сидящего в target.
+    const seat = me && me.target ? s.entities.get(me.target) : undefined, sits = !!seat && !!this.frame && seat.frame === this.frame && s.types[seat.type] === 'bench';
+    const wantLow = down || sits || (it.crouch && this.hop < 0) ? 1 : 0; this.crouch += (wantLow - this.crouch) * ease(down ? 3.5 : 11, dt);
 
     if (this.hop >= 0) { this.fly(dt); this.sync(poses); this.ground = world.height(this.at.x, this.at.z); this.send(net, down, poses); return; }
 
