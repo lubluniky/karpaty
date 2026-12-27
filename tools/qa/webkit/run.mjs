@@ -1,25 +1,25 @@
 // Все страницы client/sandbox в WebKit рядом с Хромиумом. Запускать на маке из своей копии:
 //   node tools/qa/webkit/run.mjs                 свои страницы и то, что в копиях соседей отличается от моей
-//   node tools/qa/webkit/run.mjs --own           только свои;  --only engine,k1  страницы по имени;  --trees forge-sky,forge-look  чьи копии
+//   node tools/qa/webkit/run.mjs --own           только свои;  --only engine,k1  страницы по имени;  --trees команда-sky,команда-look  чьи копии
 //   … --list     только назвать страницы
 //   … --keep     не стирать прошлые снимки, а дополнить;  --back папка,папка  взять готовые ответы сервера, ничего не запуская
 //   … --lose     после снимка отобрать контекст WebGL и вернуть: кадр должен стать прежним
-//   … --http     открыть без https;  --size 912x420;  --shards 3 --cpu 4 --mem 6: доли идут друг за другом, сервер общий; --at-once 2 — по две  --out папка (по умолчанию ~/ensemble-work/karpaty-shots/webkit)
+//   … --http     открыть без https;  --size 912x420;  --shards 3 --cpu 4 --mem 6: доли идут друг за другом, сервер общий; --at-once 2 — по две  --out папка (по умолчанию webkit в папке «<главная копия>-shots»)
 // Сборка и оба браузера работают на сервере через Builder, на маках браузеры не открываем. Чужие копии только читаются, вместе с незакоммиченным.
 // Код 1 — есть страница, где WebKit хуже: не открылась, ругается или не собрал шейдер.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; }, has = (n) => process.argv.includes('--' + n), list = (v) => (v ? v.split(',') : null);
-const here = import.meta.dirname, root = resolve(here, '../../..'), WT = join(homedir(), 'ensemble-work/karpaty.wt.noindex'), out = resolve(arg('out', join(homedir(), 'ensemble-work/karpaty-shots/webkit')));
+const here = import.meta.dirname, root = resolve(here, '../../..'), MAIN = dirname(execFileSync('git', ['-C', here, 'rev-parse', '--path-format=absolute', '--git-common-dir']).toString().trim()), WT = MAIN + '.wt.noindex', out = resolve(arg('out', MAIN + '-shots/webkit'));
 const size = arg('size', '1194x834').split('x').map(Number), only = list(arg('only')), trees = list(arg('trees'));
 /** Виды страниц: без списка страница открывается один раз. */
 const VIEWS = { engine: ['view=forest', 'view=car', 'view=cab', 'proof'] };
-/** Чья страница. У остальных лежат её старые копии, их не открываем; кого нет в списке, тот forge-<страница>. */
-const OWNER = { k1: 'forge-look', wagon: 'forge-cabin', cab: 'montage-fx', places: 'forge-depot', wet: 'forge-glass', audio: 'montage-audio', 'audio-film': 'montage-audio', art: 'montage-lead', index: 'forge-play' };
+/** Чья страница. У остальных лежат её старые копии, их не открываем; кого нет в списке, тот <команда>-<страница>. */
+const OWNER = { k1: 'look', wagon: 'cabin', cab: 'fx', places: 'depot', wet: 'glass', 'audio-film': 'audio', art: 'lead', index: 'play' };
 /** Страницы, которые ждут касания и сами о готовности не говорят. */
 const TAP = { audio: '#go' };
 const PIN = 'q=high&dpr=1';
@@ -50,7 +50,7 @@ for (const name of names) {
   for (const page of pagesOf(tree)) {
     const short = basename(page, '.html'); if (only && !only.includes(short)) continue;
     const c = closure(tree, page); if (!c.live) { if (name === mine) skipped.push(page + ' (пустая)'); continue; } // заготовка без скрипта
-    const owner = OWNER[short] ?? 'forge-' + short; if (his && !trees && name !== owner) continue; // черновые копии и чужие старые страницы: только по --trees
+    const owner = OWNER[short] ?? short; if (his && !trees && name.replace(/^[^-]+-/, '') !== owner) continue; // черновые копии и чужие старые страницы: только по --trees
     if (his && !c.files.some((f) => his.has(f))) continue;
     if (known.has(page + c.hash)) continue; known.add(page + c.hash); used.add(name);
     for (const v of VIEWS[short] ?? ['']) pages.push({ id: [name, short, v.replace(/\W+/g, '-')].filter(Boolean).join('--'), tree: name, page, tap: TAP[short], query: [PIN, v].filter(Boolean).join('&') });
@@ -61,14 +61,14 @@ if (has('list')) { for (const p of pages) console.log(p.id); process.exit(0); }
 
 const stage = mkdtempSync(join(tmpdir(), 'karpaty-webkit-')); let code = 1;
 try {
-  // Ключи и письмо владельца на сервер не едут; модели-исходники и снимки не нужны.
-  const no = /(^|\/)\.env|\.(pem|key|p12)$|^data\/personal\.json$|^assets\/models\/src\/|^(out|builder-out|dist|server|proto|docs)\/|\.(blend|psd|exr)$/;
+  // Ключи и письмо владельца не едут: что можно брать, решает tools/card.sh. Модели-исходники и снимки не нужны.
+  const load = (tree) => execFileSync(join(root, 'tools/card.sh'), ['list', '.', ...['assets/models/src', 'server', 'proto', 'docs', '*.blend', '*.psd', '*.exr'].map((x) => ':!' + x)], { cwd: tree, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'inherit'] }).toString().split('\n').filter(Boolean);
   // Одинаковые файлы разных копий едут один раз: карта мира и сканы лежат у всех.
   const map = {}; mkdirSync(join(stage, 'blobs'));
   for (const name of used) {
     const tree = name === mine ? root : join(WT, name), m = (map[name] = {});
-    for (const f of git(tree, 'ls-files', '-coz', '--exclude-standard')) {
-      if (no.test(f) || f.endsWith('.gitignore') || !existsSync(join(tree, f)) || !statSync(join(tree, f)).isFile()) continue;
+    for (const f of load(tree)) {
+      if (f.endsWith('.gitignore')) continue;
       const b = readFileSync(join(tree, f)), h = createHash('sha1').update(b).digest('hex'); m[f] = h; if (!existsSync(join(stage, 'blobs', h))) writeFileSync(join(stage, 'blobs', h), b);
     }
   }
@@ -94,7 +94,7 @@ try {
       const map = Object.fromEntries(Object.entries(files).filter(([t]) => need.has(t))); mkdirSync(join(dir, 'blobs')); for (const h of new Set(Object.values(map).flatMap((m) => Object.values(m)))) linkSync(join(stage, 'blobs', h), join(dir, 'blobs', h));
       for (const f of ['package.json', 'package-lock.json', 'inside.mjs', 'probe.js']) cpSync(join(stage, f), join(dir, f));
       writeFileSync(join(dir, 'files.json'), JSON.stringify(map)); writeFileSync(join(dir, 'plan.json'), JSON.stringify({ ...plan, pages: own })); execFileSync('git', ['init', '-q'], { cwd: dir });
-      const c = await new Promise((ok) => spawn('builder', ['run', '--as', 'forge-2-webkit', '--image', 'mcr.microsoft.com/playwright:v1.66.1-noble', '--cpu', arg('cpu', '4'), '--mem', arg('mem', '6'), '--timeout', '25m', '--wait', '12m', '--collect', 'out', '--out', got, '--',
+      const c = await new Promise((ok) => spawn('builder', ['run', '--as', 'kintseva-webkit', '--image', 'mcr.microsoft.com/playwright:v1.66.1-noble', '--cpu', arg('cpu', '4'), '--mem', arg('mem', '6'), '--timeout', '25m', '--wait', '12m', '--collect', 'out', '--out', got, '--',
         'npm ci --silent --no-audit --no-fund && npm i --no-save --silent --no-audit --no-fund playwright@1.66.1 && node inside.mjs'], { cwd: dir, stdio: ['ignore', 'inherit', 'inherit'] }).on('close', ok));
       if (!take(got)) { r.lost = [...(r.lost ?? []), ...own.map((p) => p.id)]; console.error(`доля ${k}: сервер не вернул отчёт, код ${c}`); }
     };

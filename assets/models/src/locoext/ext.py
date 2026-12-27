@@ -128,7 +128,7 @@ def cab():
     top = lambda x: 3.41 - .25 * abs(x / 1.25) ** 2.2; H = top(WX) - .018; fn = grime(BLACK, 1.5, 1., 2); arch = lambda: [(WX - i / 8 * 2 * WX, top(WX - i / 8 * 2 * WX) - .018) for i in range(9)]; Y = 1.0
     win = lambda c, w, y0, y1, r=.05: rrect(c - w / 2 - .005, y0 - .005, c + w / 2 + .005, y1 + .005, r)
     def wide(s, e=0.):
-        """Переднее окно машиниста: x 0,07…1,00, низ 2,41, верх дугой вдоль крыши (размеры montage-loco). e — насколько шире."""
+        """Переднее окно машиниста: x 0,07…1,00, низ 2,41, верх дугой вдоль крыши (размеры из loco). e — насколько шире."""
         a, b, y, r = .07 - e, 1.0 + e, 2.41 - e, .02; n = (6, 4, 2)[F.Q]; f = lambda x: 3.16 - .17 * (x / 1.13) ** 2 + e; q = [(a + r, y), (b - r, y), (b, y + r), (b, f(b) - r)] + [(b - r + (a - b + 2 * r) * i / n, f(b - r + (a - b + 2 * r) * i / n)) for i in range(n + 1)] + [(a, f(a) - r), (a, y + r)]
         return q if s > 0 else [(-x, v) for x, v in q[::-1]]
     plate("cab.front", [(-WX, 1.0), (WX, 1.0)] + arch(), [wide(s, .01) for s in (-1, 1)], front(ZF), .008, "paint", .34, fn)

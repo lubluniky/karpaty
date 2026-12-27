@@ -1,4 +1,4 @@
-/** Мягкие тела полем расстояний: рука и фигура. Заглушка до моделей montage. */
+/** Мягкие тела полем расстояний: рука и фигура. Заглушка до готовых моделей. */
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { noise3 } from './geo.ts';
 export type P3 = readonly [number, number, number];

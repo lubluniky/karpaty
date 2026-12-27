@@ -1,7 +1,7 @@
 #!/bin/bash
 # Как kit/gpu, но везёт только kit и props (полмегабайта вместо 36) и забирает только out/props и листы.
 #   assets/models/src/props/gpu 'bash assets/models/src/props/go hand axe'
-set -e; D=~/ensemble-work/karpaty.shots; ID=$(cat $D/gpu-bake.id 2>/dev/null || cat $D/gpu.id); F="$HOME/.config/builder/gpu/$ID.conf"; cd "${ROOT:-$(git rev-parse --show-toplevel)}"; W=/root/w/props
-rsync -aR --exclude __pycache__ -e "ssh -F '$F'" assets/models/src/kit assets/models/src/props $ID:$W/
+set -e; cd "${ROOT:-$(git rev-parse --show-toplevel)}"; D=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)").shots; ID=$(cat $D/gpu-bake.id 2>/dev/null || cat $D/gpu.id); F="$HOME/.config/builder/gpu/$ID.conf"; W=/root/w/props
+tools/card.sh put $ID $W assets/models/src/kit assets/models/src/props -- -a --rsync-path="mkdir -p $W && rsync"
 r=0; ssh -F "$F" $ID "mkdir -p $W/out; cd $W; . assets/models/src/kit/on; $*" || r=$?
-mkdir -p out; rsync -a --exclude '*.png' -e "ssh -F '$F'" $ID:$W/out/ out/; exit $r
+tools/card.sh get $ID $W/out/ out/ --exclude '*.png'; exit $r

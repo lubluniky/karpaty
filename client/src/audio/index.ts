@@ -3,6 +3,7 @@
 import type { Vector3 } from 'three';
 import { decode, markAt, type Bank, type Clip, type Loaded } from './bank.ts';
 import { NAMES, WAVE } from './names.ts';
+import { keepAudio } from '../platform/audio.ts';
 
 export interface TrainSound { v: number; fire?: number; pressure?: number; throttle?: number; brake?: number }
 export interface LoopHandle { move(x: number, y: number, z: number): void; gain(k: number): void; rate(k: number): void; stop(): void }
@@ -95,7 +96,7 @@ function variant(id: string, n: number, every = 1, at = 0): number {
 
 interface Shot { pos?: P3 | null; gain?: number; at?: number; rate?: number; bus?: Bus; beat?: number; dry?: boolean; buf?: Loaded; dur?: number; ref?: number; head?: boolean; pick?: number; name?: string }
 function shot(id: string, o: Shot = {}): number {
-  if (!ctx || !G) return 0;
+  if (!ctx || !G) return 0; if (asked > 1 && bank?.sounds['late.' + id]) id = 'late.' + id; // вне главы 1 группы ch1 в памяти нет, у этих звуков своя маленькая копия
   const c: Clip | undefined = bank?.sounds[id], pick = c?.rare && c.v && !o.buf ? o.pick ?? variant(id, c.v.length) : -1, key = pick < 0 ? c?.f ?? '' : `${id}.${pick}`, b = o.buf ?? files.get(key);
   if (!b || (!c && !o.buf)) {
     if (!c || !bank) return 0; if (pick < 0) { void load([bank.files[c.f]!.group]); return 0; }
@@ -214,14 +215,14 @@ function train(t: number, dt: number): void {
 let scatter = 0, stepAt = 0, tired = 0, puffAt = 0;
 function mood(t: number, dt: number): void {
   const out = 1 - now_.inside!, still = 1 - clamp(now_.ride! * 5), since = t - T.stopAt, d = now_.danger!, hush = 1 - 0.75 * soft((d - 0.35) / 0.5);
-  L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm! * (1 - now_.snow!)); L.roof.gain(now_.inside! * now_.storm! * (1 - now_.snow!) * (1 - now_.tunnel!) * (1 - 0.94 * now_.hush!)); L.viaduct.gain(now_.viaduct! * 0.9);
+  L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * (1 - now_.tunnel!) * (1 - now_.snow!) * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm! * (1 - now_.snow!)); L.roof.gain(now_.inside! * now_.storm! * (1 - now_.snow!) * (1 - now_.tunnel!) * (1 - 0.94 * now_.hush!)); L.viaduct.gain(now_.viaduct! * 0.9);
   L.rush.gain(out * Math.pow(now_.ride!, 1.5) * (1 - now_.cab! * 0.6) * TRIP).rate(0.85 + now_.ride! * 0.3);
   const mute = 1 - 0.97 * now_.hush!; L.dread.gain(soft((d - 0.15) / 0.7) * 0.9 * mute); L.heart.gain(soft((d - 0.6) / 0.35) * 0.9 * mute).rate(0.85 + clamp((d - 0.6) / 0.4) * 0.45);
-  if (still > 0.7 && since > 14 && d < 0.55) {
+  if (still > 0.7 && since > 14 && d < 0.55 && now_.tunnel! < 0.5 && now_.viaduct! < 0.5) {
     if (!scatter) scatter = t + rnd(3, 8);
     if (t > scatter) {
       scatter = t + rnd(7, 21); const a = rnd(0, Math.PI * 2), r = rnd(14, 48), q = Math.random(), p = { x: me.x + Math.sin(a) * r, y: me.y + rnd(-1, 3), z: me.z + Math.cos(a) * r };
-      shot(q < 0.4 ? 'forest.twig' : q < 0.7 ? 'forest.creak' : q < 0.84 ? 'forest.knock' : 'forest.owl', { pos: p, gain: rnd(0.6, 1), ref: 9 });
+      shot(q < 0.4 && now_.snow! < 0.5 ? 'forest.twig' : q < 0.7 ? 'forest.creak' : q < 0.84 ? 'forest.knock' : 'forest.owl', { pos: p, gain: rnd(0.6, 1), ref: 9 });
     }
   } else scatter = 0;
   tired = Math.max(0, tired - dt * 0.14);
@@ -290,11 +291,11 @@ async function load(groups: string[], withRare = filming || background): Promise
       continue;
     }
     wanted.add(k);
-    try { const buf = await decode(BASE + f.url, f.rate); files.set(k, { buf, off: markAt(buf, b.mark) }); } catch (e) { wanted.delete(k); console.warn('звук не загрузился', k, e); }
+    try { const buf = await decode(BASE + f.url, f.rate); if (!stays(f.group)) { wanted.delete(k); continue; } files.set(k, { buf, off: markAt(buf, b.mark) }); } catch (e) { wanted.delete(k); console.warn('звук не загрузился', k, e); }
   }
 }
 // Нужны всегда; остальные группы живут в памяти только в своей главе.
-const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 1: ['ch1'], 2: ['ch2'], 3: ['ctl'], 4: ['empty', 'ch4'], 5: ['ch5'] };
+const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 1: ['ch1'], 2: ['ch2', 'late'], 3: ['ctl', 'ch3', 'late'], 4: ['empty', 'ch4', 'late'], 5: ['ch5', 'late'] };
 // Порядок предзагрузки первых 45 секунд главы 1 (по data/chapters/ch1.json и журналу прохода):
 // 1) theme.open.0, 2) steam.burst + metal.settle, 3) ch1 (часы, стук, пила), 4) первые реплики,
 // 5) tree.fall + лес + мигание лампы, 6) реплики 30–45 с, затем всё остальное.
@@ -307,6 +308,8 @@ const rankOf = (key: string, lists: readonly (readonly string[])[]): number => {
   return lists.length;
 };
 let asked = 1, background = false;
+/** Нужна ли группа сейчас. Пока файл раскрывался, глава могла смениться. */
+const stays = (g: string): boolean => GROUPS.includes(g) || !!CHAPTER[asked]?.includes(g);
 async function fetchRare(keys: string[], b: Bank): Promise<void> {
   let i = 0;
   const run = async (): Promise<void> => {
@@ -321,7 +324,9 @@ async function fetchRare(keys: string[], b: Bank): Promise<void> {
 }
 async function preload(chapter: number): Promise<void> {
   asked = chapter; want.snow = now_.snow = chapter === 4 ? 1 : 0; const b = await getBank(); if (!b || asked !== chapter) return; const need = CHAPTER[chapter] ?? [];
-  for (const [k, f] of Object.entries(b.files)) if (!GROUPS.includes(f.group) && !need.includes(f.group) && files.delete(k)) wanted.delete(k); // то, что ещё звучит, доиграет: источник держит свой буфер
+  // Прошлая глава уходит вся: и раскрытое, и сжатое. То, что ещё звучит, доиграет: источник держит свой буфер. Тему оставляем сжатой, она нужна в конце каждой главы.
+  for (const [k, f] of Object.entries(b.files)) if (!stays(f.group)) { files.delete(k); wanted.delete(k); if (f.group !== 'music') raw.delete(k); }
+  for (const k of raw.keys()) if (k.startsWith('scene.') && !k.startsWith(`scene.ch${chapter}.`)) { raw.delete(k); ready.delete(k); }
   const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
   if (chapter === 1) keys.sort((a, z) => rankOf(a, [CH1_VOICE_P1, CH1_VOICE_P2]) - rankOf(z, [CH1_VOICE_P1, CH1_VOICE_P2]));
   if (chapter === 1 && !filming) {
@@ -348,18 +353,17 @@ async function preload(chapter: number): Promise<void> {
 }
 
 let all: Promise<void> | null = null, themeId = 0, tune: { s: AudioBufferSourceNode; g: GainNode } | null = null;
-const wake = (): void => { if (ctx && !filming && ctx.state !== 'running' && !document.hidden) void ctx.resume().catch(() => undefined); };
 
-const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof', 'step_snow']);
+/** По чему идём сами вне поезда: доски, камень. Снег важнее. */
+let under = 'step_forest';
+const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof', 'step_snow', 'step_stone']);
 export const audio = {
   /** Зовётся из касания: до него Safari молчит. До первого кадра грузим только основные паки, редкие и реплики — после него. */
   unlock(): void {
-    if (ctx) { wake(); return; }
-    // Иначе на айфоне с выключенным звонком игра была бы немой.
-    const s = (navigator as Navigator & { audioSession?: { type: string } }).audioSession; if (s) s.type = 'playback';
+    if (ctx) return;
     const film = given(); filming = !!film; ctx = film ?? new AudioContext({ latencyHint: 'interactive' }); G = build(ctx); pools.flat = pool(ctx, 10, ''); pools.world = pool(ctx, 24, 'equalpower'); pools.head = pool(ctx, 5, 'HRTF'); audio.volume(vol.sound, vol.music);
-    const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 128, ctx.sampleRate); q.connect(ctx.destination); q.start(); wake();
-    for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, wake, { passive: true }); document.addEventListener('visibilitychange', wake);
+    const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 128, ctx.sampleRate); q.connect(ctx.destination); q.start();
+    if (!filming) keepAudio(ctx); // первое касание, звонок, блокировка, сворачивание, бесшумный режим: всё там, второго будильника нет
     if (filming || background) all = load(GROUPS, true).then(() => preload(asked));
     else all = load(GROUPS, false); // редкие и реплики главы стартуют после первого кадра через warmup()
     if (film) (film as AudioContext & { karpatyReady?: Promise<void> }).karpatyReady = all;
@@ -372,6 +376,7 @@ export const audio = {
     const base = all ?? load(GROUPS, false);
     all = base.then(() => preload(asked));
   },
+  floor(name: string): void { under = name; },
   listener(x: number, y: number, z: number, yaw: number): void {
     if (!T.known) { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); if (want.ride! > 0.05 && d > 0.02 && d < 3) { T.dx += (dx / d - T.dx) * 0.1; T.dz += (dz / d - T.dz) * 0.1; const n = Math.hypot(T.dx, T.dz) || 1; T.dx /= n; T.dz /= n; } if (want.ride! > 0.05 || want.inside! > 0.5 || !T.seen) { T.x = x + T.dx * 9; T.y = y - 1.7; T.z = z + T.dz * 9; } }
     me.x = x; me.y = y; me.z = z; me.sin = Math.sin(yaw); me.cos = Math.cos(yaw); tick();
@@ -380,7 +385,7 @@ export const audio = {
   play(name: string, pos?: Vector3 | P3, volume = 1, close = false): void {
     if (!ctx || !bank) return; const t = ctx.currentTime;
     if (name === 'rail_joint') { joint(volume); return; } if (name === 'depart') { start(t); return; } if (name === 'arrive') { halt(t); return; }
-    if (now_.snow! > 0.5 && (name === 'step_forest' || name === 'step_gravel')) name = 'step_snow';
+    if (now_.snow! > 0.5 && (name === 'step_forest' || name === 'step_gravel')) name = 'step_snow'; if (!pos && name === 'step_forest') name = under;
     const say = name in bank.voice ? name : `${name}@0` in bank.voice ? `${name}@${Math.random() < 0.5 && `${name}@1` in bank.voice ? 1 : 0}` : '';
     if (say) { speak(say, pos ? { x: pos.x, y: pos.y, z: pos.z } : null); return; }
     if (DOORS.has(name)) opened = t + 1.5;
@@ -431,11 +436,10 @@ export const audio = {
   /** Банк, все группы и реплики главы скачаны; на съёмке ещё и раскодированы. */
   async ready(chapter = 1): Promise<void> { background = true; if (all) await all; await load(GROUPS, true); await preload(chapter); },
   volume(sound: number, music: number): void { vol.sound = sound; vol.music = music; if (!G || !ctx) return; const t = ctx.currentTime; G.sfx.gain.setTargetAtTime(sound * sound, t, 0.05); G.say.gain.setTargetAtTime(sound, t, 0.05); G.music.gain.setTargetAtTime(music * music, t, 0.05); },
-  pause(on: boolean): void { if (on) void ctx?.suspend().catch(() => undefined); else wake(); },
   /** Для песочницы. */
-  stats(): { state: string; shots: number; loops: string[]; levels: Record<string, number>; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
+  stats(): { held: string[]; said: number; state: string; shots: number; loops: string[]; levels: Record<string, number>; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
     const t = ctx?.currentTime ?? 0; let n = 0, pcm = 0; for (const p of Object.values(pools)) for (const v of p) if (v.end > t) n++; for (const f of files.values()) pcm += f.buf.length * 4 / 1e6;
-    return { state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), levels: Object.fromEntries(own.filter((l) => l.on).map((l) => [l.id, l.level])), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
+    let said = 0; for (const q of ready.values()) said += q.length * 4 / 1e6; return { held: [...raw.keys()], said, state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), levels: Object.fromEntries(own.filter((l) => l.on).map((l) => [l.id, l.level])), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
   },
 };
 if (typeof window !== 'undefined') void load(['core']);

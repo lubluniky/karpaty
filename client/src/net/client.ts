@@ -182,10 +182,12 @@ export class NetClient implements Net {
     if (now - this.looked > 1000) this.woke = now;
     this.mute += Math.min(1000, now - this.looked);
     this.looked = now;
-    if (!this.ws) { if (this.retryAt && now >= this.retryAt) this.open(); return; }
+    const hid = typeof document !== 'undefined' && document.hidden;
+    // Скрытая не подключается, пока на неё не посмотрят (wake): хост отпустил бы её через семь секунд молчания снова, и у друга мигало бы «не на зв’язку».
+    if (!this.ws) { if (!hid && this.retryAt && now >= this.retryAt) this.open(); return; }
     // Хост шлёт снимок каждые 50 мс. Тишина — мёртвая связь, которую Safari ещё не заметил.
     // Свёрнутая страница молчит: по молчанию хост за две секунды понимает, что человека нет, и бережёт героя.
-    if (typeof document !== 'undefined' && document.hidden) return;
+    if (hid) return;
     // Когда каждый кадр дольше секунды, терпение обновлялось бы вечно и мёртвый сокет не закрылся бы никогда: двенадцать таких взглядов подряд без единого письма — тоже тишина.
     if (now - Math.max(this.heard, this.woke) > 4000 || this.mute > 12000) this.again();
     else if (this.state.link === 'open' && now - this.pinged > 450) {
@@ -401,6 +403,7 @@ export class NetClient implements Net {
 
   setWorld(rail: ArrayLike<number>, cars: Car[], ground: (x: number, z: number) => number): void {
     this.rail = rail; this.cars = cars; this.ground = ground;
+    for (const e of this.state.entities.values()) this.toWorld(e); // вещи главы приходят раньше её земли, а неподвижные потом не пересчитываются
   }
 
   private frame = (e: NetEntity): void => {

@@ -1,5 +1,5 @@
 // Exact WebGL2 VRAM profiler for the real game (index.html?fake=1&auto=1&spot=...) and K1 stand (sandbox/k1.html).
-// Run on GPU box: tools/qa/gpu.sh neon --run "node tools/qa/vram-audit.mjs"
+// Run on GPU box: tools/qa/gpu.sh vram --run "node tools/qa/vram-audit.mjs"
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
