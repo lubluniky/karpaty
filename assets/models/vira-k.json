@@ -1,0 +1,74 @@
+{
+ "id": "vira-k",
+ "tris": [
+  11911,
+  3888,
+  1261
+ ],
+ "parts": [
+  {
+   "body": 10091,
+   "hair": 1820
+  },
+  {
+   "body": 3343,
+   "hair": 545
+  },
+  {
+   "body": 1047,
+   "hair": 214
+  }
+ ],
+ "bytes": 1540068,
+ "clips": {
+  "idle": {
+   "dur": 9.6,
+   "loop": true
+  },
+  "sit": {
+   "dur": 9.6,
+   "loop": true
+  },
+  "phone": {
+   "dur": 8.0,
+   "loop": true
+  },
+  "hold": {
+   "dur": 8.0,
+   "loop": true
+  },
+  "cup": {
+   "dur": 8.8,
+   "loop": true
+  },
+  "getup": {
+   "dur": 1.2,
+   "loop": false
+  },
+  "lift": {
+   "dur": 1.1,
+   "loop": false
+  },
+  "hang": {
+   "dur": 1.1,
+   "loop": false
+  },
+  "take": {
+   "dur": 1.2,
+   "loop": false
+  },
+  "walk": {
+   "dur": 1.333,
+   "loop": true
+  }
+ },
+ "face": {
+  "blink": 0.593,
+  "yaw": 30,
+  "pitch": 20
+ },
+ "height": 1.63,
+ "pace": {
+  "walk": 0.87
+ }
+}
