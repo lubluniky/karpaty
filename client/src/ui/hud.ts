@@ -12,6 +12,8 @@ import { chief, createGoal, type Points, type Spot } from './goal.ts';
 
 const FAR = 28, NAMED = 20, PADS = 196;
 /** Эти задания на виду всё время: человек ещё учится. */
+/** В кабине всё ближе полутора метров: метка рычага гаснет, только когда в прицеле он сам, а не гудок рядом. */
+const LEVER: Record<string, string | undefined> = { 'build.brake': 'act.brake', 'build.throttle': 'act.throttle' };
 /** До преграды около десяти секунд: где тормоз, говорим сразу, а не через 14 с. */
 const RUSH = /^ch1\.ride\.1\./;
 const EARLY = /^(ch1\.(wake|radio|axe|wood|windows|steam|depart|tree)|ch4\.(brake|lever|board|stock|go))\b/;
@@ -115,7 +117,7 @@ export function createHud(parent: Element, net: Net): Hud {
     },
     say(who, k, seconds) { sayKey = k; const s = t(k); const f = who === 'lad' ? 0 : who === 'lass' ? 1 : -1; rWho.set(f < 0 ? t(`ui.radio.${who}`) : nameOf(net.state.mates.find((m) => m.fig === f))); rT.set(s); tRadio = seconds ?? Math.max(3, 1.6 + s.length * 0.062); fR.set(false); void radio.offsetWidth; fR.set(true); },
     line(w, seconds, who) { sayKey = ''; rWho.set(who ? t(who) : ''); rT.set(w); tRadio = seconds; fR.set(false); void radio.offsetWidth; fR.set(true); },
-    goal(out, points) { return after <= 0 && !fall.on && aim.find(out, points) && !(hinted && aim.far < 1.6) && !(hinted && aim.word.startsWith('object.') && hintKey.startsWith('act.chop')) && !(aim.step === 'ch1.radio.1' && aids.waits); },
+    goal(out, points) { return after <= 0 && !fall.on && aim.find(out, points) && !(hinted && aim.far < 1.6 && hintKey.startsWith(LEVER[aim.word] ?? '')) && !(hinted && aim.word.startsWith('object.') && hintKey.startsWith('act.chop')) && !(aim.step === 'ch1.radio.1' && aids.waits); },
     toast(k, n) { if (vain(k)) return; if (aids.turn(k) || k === 'msg.down' || (fall.on && !k.startsWith('item.'))) return; if (calling() && k === 'msg.need_wood') return; if (HINT.test(k)) { /* подсказка от прошлого шага опоздала */ const now = stale(k); if (!now) return; k = now; } if (hintUp && k === hintOf) return; if (WAITS.test(k) && (tRadio > 0 || (late.length && tNote > 0))) { if (!late.some((q) => q[0] === k)) late.push([k, n ?? 0]); if (late.length > 3) late.shift(); return; } aim.blame(k); const w = t(k, { n: n ?? 0 }); noteKey = k; nT.set(w); fLong.set(w.length > 24); tNote = Math.max(2.6, 1.4 + w.length * 0.06); fN.set(true); },
     hush(k) { if (noteKey === k && tNote > 0) { tNote = 0; fN.set(false); } },
     rest() { restCh = net.state.chapter; },

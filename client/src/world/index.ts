@@ -9,6 +9,7 @@ import { cellAt, heightAt, nearestS, parseWorld, railAt, railLength, type WorldD
 import { createBiome, readBiome, type Biome, type Place } from './biome/index.ts';
 import { createFlora } from './flora/index.ts';
 import { tint } from './flora/material.ts';
+import { createLisova } from './lisova.ts';
 import { createLitter } from './litter.ts';
 import { createPlaces } from './places/index.ts';
 import { createSky } from './sky/index.ts';
@@ -36,6 +37,7 @@ export function buildWorld(d: WorldData, b: Biome | null = null): World {
   // Ночью зелень глохнет: числа из принятого кадра «лес».
   tint({ cap: new Color().setRGB(0.4, 0.34, 0.33), needle: new Color().setRGB(0.5, 0.53, 0.56) });
   const biome: Place | null = b && createBiome(b, d, { sky, weather, air }); if (biome) parts.push(biome);
+  if (d.chapter === 1) parts.push(createLisova(d));
   let engine: Engine | null = null;
   weather.set(Weather.rain, 0.6, 0);
   return {
