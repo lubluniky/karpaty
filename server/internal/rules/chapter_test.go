@@ -3,6 +3,7 @@ package rules
 import (
 	"flag"
 	"fmt"
+	"math"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -112,7 +113,8 @@ func (b *bot) sane() {
 			return
 		}
 		switch {
-		case b.on("depart", 0) && st.T > 60: // the other one sleeps
+		case b.on("depart", 0) && st.T > 60, // the other one sleeps
+			b.on("go_on", -1) && eng.Hand && b.p.Hero == 1: // somebody put it on again
 			if b.step(3, 0, -4.8, 0.5, false) && eng.Hand {
 				b.useIt(r.gauges.hand)
 			}
@@ -527,6 +529,7 @@ func TestFigure(t *testing.T) {
 		r.s.Quests[i].On, r.s.Quests[i].Done = true, true
 	}
 	g.Put(b, 2, 0, 1.05, 3)
+	b.Yaw = 0 // along the car, not at a window
 	look(a, 30)
 	look(b, 30)
 	if len(seen) != 1 || seen[0] != "figure:0a" {
@@ -540,5 +543,101 @@ func TestFigure(t *testing.T) {
 	look(b, 60)
 	if len(seen) != 2 || seen[1] != "figure:1b" {
 		t.Fatal("at the second stop: ", seen)
+	}
+}
+
+// Each wakes up by their own ticket with the other one not in between, and two in the narrow cab
+// need only one hand on the radio.
+func TestFirstMinute(t *testing.T) {
+	g, r := newGame(t, 9)
+	a, b := g.Enter("a", 0), g.Enter("b", 1)
+	tick(t, g, 0.5)
+	for _, p := range []*game.Player{a, b} {
+		m := r.mate(p)
+		for _, e := range r.items {
+			if e.Type != r.d.tickets[p.Hero] {
+				continue
+			}
+			d := between(p.Entity, e)
+			if side := float32(math.Sin(float64(r.turn(p.Entity, m.WX, m.WZ)))) * between(p.Entity, m.Entity); d > 1.2 || r.turn(p.Entity, e.WX, e.WZ) > 0.2 || r.turn(p.Entity, m.WX, m.WZ) < 1 && side < 0.4 {
+				t.Errorf("%s: the ticket is %.1f m away, turn %.1f, the other one is %.1f aside", p.Name, d, r.turn(p.Entity, e.WX, e.WZ), side)
+			}
+		}
+	}
+	r.s.Quests[0].On, r.s.Quests[0].Done = true, true
+	g.Put(a, 1, -0.4, 1.05, -1.9)
+	g.Put(b, 1, 0.4, 1.05, -2.4)
+	tick(t, g, 1)
+	g.Do(a, &proto.Act{Do: proto.DoTalk, Has: proto.ActHasId, Id: r.gauges.radio.ID})
+	if tick(t, g, 5); r.questDone("radio") {
+		t.Error("the other one had no time to press it")
+	}
+	if tick(t, g, 10); !r.questDone("radio") {
+		t.Error("the one behind cannot reach the radio and nothing goes on")
+	}
+}
+
+// In the wood both are told once what to do: the one with the axe and the one without.
+func TestTips(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	for !c.r.questDone("windows") && c.g.Now < 900 {
+		c.tick(t, nil)
+	}
+	log := strings.Join(c.log, "\n") + "\n"
+	if !strings.Contains(log, "tip:hint.to_train") {
+		t.Error("nobody was sent back to the train:\n", c.tail(30))
+	}
+	log = strings.ReplaceAll(log, "tip:hint.to_train", "")
+	if strings.Count(log, "tip:hint.chop0 a\n") != 1 || strings.Count(log, "tip:hint.gather1 b\n") != 1 || strings.Count(log, "tip:") != 2 {
+		t.Error("the tips:\n", c.tail(30))
+	}
+}
+
+// On the way with half a fire the steam runs out. Vira says so before the train crawls.
+func TestSteamRunsOut(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	for !c.r.questDone("depart") && c.g.Now < 900 {
+		c.tick(t, nil)
+	}
+	e := &c.r.s.Engine
+	delete(c.r.s.Air.Said, "low_fire")
+	e.Pressure = 30 // it falls by a quarter a second
+	low := 0
+	for i := 0; i < 20*60 && c.r.s.Air.Said["low_fire"] == 0; i++ {
+		e.Fire, e.Throttle, e.V = 45, 100, max(e.V, 6)
+		c.tick(t, nil)
+		if e.Pressure < 1 {
+			low++
+		}
+	}
+	if c.r.s.Air.Said["low_fire"] == 0 || low > 0 {
+		t.Errorf("said %v, %d ticks without steam:\n%s", c.r.s.Air.Said["low_fire"], low, c.tail(20))
+	}
+}
+
+// Two brakes: who opens the one in the cab while the hand brake holds is told where that one is.
+func TestWrongBrake(t *testing.T) {
+	g, r := newGame(t, 7)
+	p := g.Enter("a", 0)
+	tick(t, g, 1)
+	var log []string
+	r.Log = func(what string, _ *game.Player) { log = append(log, what) }
+	press := func() bool {
+		log = nil
+		r.s.Engine.Brake = 100
+		g.Put(p, 1, 0.3, 1.05, -1.9)
+		use(g, p, r.gauges.brake)
+		tick(t, g, 1)
+		return strings.Contains(strings.Join(log, " "), "wrong_brake")
+	}
+	if r.s.Engine.Pressure = 0; press() {
+		t.Error("told without steam: it is not the hand brake that holds them")
+	}
+	if r.s.Engine.Pressure = 60; !press() {
+		t.Error("not told where the hand brake is")
+	}
+	r.s.Engine.Hand, r.s.Engine.Pressure = false, 60
+	if press() {
+		t.Error("told with the hand brake off")
 	}
 }

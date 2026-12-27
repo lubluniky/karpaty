@@ -36,6 +36,19 @@
    "title": "note.ch1.guard.title"
   },
   {
+   "id": "search5",
+   "chapter": 5,
+   "point": "search5",
+   "key": "note.ch1.search"
+  },
+  {
+   "id": "booth_log",
+   "chapter": 4,
+   "point": "guard_book",
+   "key": "note.ch4.booth",
+   "title": "note.ch4.booth.title"
+  },
+  {
    "id": "guard3",
    "chapter": 3,
    "point": "guard_log",
@@ -120,6 +133,37 @@
    ]
   },
   {
+   "at": "wall5",
+   "keys": [
+    "look.ch5.wall.1",
+    "look.ch5.wall.2"
+   ]
+  },
+  {
+   "at": "empty5",
+   "keys": [
+    "look.ch5.empty"
+   ]
+  },
+  {
+   "at": "cup5",
+   "keys": [
+    "look.ch5.cup"
+   ]
+  },
+  {
+   "at": "chair5",
+   "keys": [
+    "look.ch5.chair"
+   ]
+  },
+  {
+   "at": "edges5",
+   "keys": [
+    "look.ch5.edges"
+   ]
+  },
+  {
    "at": "guard_keys",
    "keys": [
     "look.ch3.keys"
@@ -147,6 +191,12 @@
    "point": "place1",
    "key": "place.ch1",
    "personal": "ch1"
+  },
+  {
+   "chapter": 5,
+   "point": "place5",
+   "key": "place.ch5",
+   "personal": "ch5"
   },
   {
    "chapter": 3,

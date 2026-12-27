@@ -108,10 +108,10 @@ def chuff(r, i):
     return trim(room(np.tanh(1.3 * unit(x)), 'forest', .3, tail=.45), -44)
 
 
-@sound('loco.drift', group='train', ref=6, loop=True, sec=9, lufs=-28, rate=32000)
+@sound('loco.drift', group='train', ref=6, loop=True, sec=6, lufs=-28, rate=32000)
 def drift(r, i):
     """Без пара: клапаны, шатуны, масло. Такт привязан к обороту, движок крутит rate."""
-    L, n = 9, 18
+    L, n = 6, 12
     c = Ring(L)
     for k in range(n * 2):
         at = k * L / (n * 2)
@@ -179,10 +179,10 @@ def whistle(r, i):
     return room(np.tanh(x * .55), 'pass', .5, tail=1.6)
 
 
-@sound('train.brake', group='train', ref=6, loop=True, sec=8, lufs=-22, rate=32000)
+@sound('train.brake', group='train', ref=6, loop=True, sec=6, lufs=-22, rate=32000)
 def brake(r, i):
     """Чугунная колодка по бандажу: визг из нескольких тонов, который бродит, и шорох металла."""
-    N = S(8)
+    N = S(6)
     x = np.zeros(N)
     for f, a in ((1240, .5), (1873, .8), (2655, 1), (3410, .55), (4790, .3)):
         w = f * np.exp(.006 * lfo(N, r, 6, .3) + .009 * lfo(N, r, .8, .05))

@@ -29,7 +29,7 @@ export interface ArtOptions { renderer: WebGLRenderer; scene: Scene; base: strin
 export interface Art {
   initArt(o: ArtOptions): void | Promise<void>;
   preloadArt(kinds: string[]): Promise<unknown>;
-  createTrain(): TrainView; createHands(): HandsView; createPartner(jacket: Jacket, body?: Body): PartnerView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
+  createTrain(): TrainView; createHands(jacket?: Jacket): HandsView; createPartner(jacket: Jacket, body?: Body): PartnerView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
   fx: Fx;
   updateArt(dt: number, camera: Camera): void;
 }

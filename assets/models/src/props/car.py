@@ -6,7 +6,7 @@ def floor(it):      # ноль в середине низа
 def suitcase(id, scale, tone, k):
     p = {a: o for a, o in parts("vintage_suitcase", scale=scale).items() }; k2 = [o for a, o in p.items() if not a.startswith("01")]; p = {a: o for a, o in p.items() if a.startswith("01")}; [bpy.data.objects.remove(o) for o in k2]; it = Item(id); it.hi = list(p.values()); it.low(1250, drop=.012); floor(it)
     def g(m):
-        c = m.color; gr = step(c[:, 1] - np.maximum(c[:, 0], c[:, 2]), .01, .05); L = np.clip(lum(c) / .23, .3, 1.8)[:, None]; m.color = mix(sat(c, .7), np.array(tone, F)[None] * L, gr * k); worn(m, .55 * gr, (.42, .33, .23), .8, .06, .3); m.metal *= 1 - gr; grime(m, .5, f=14)
+        c = m.color; gr = (1 - step(m.metal, .25, .6)) * (1 - step(lum(c), .42, .55)); L = np.clip(lum(c) / max(.05, float(np.median(lum(c)))), .35, 1.9)[:, None]; m.color = mix(sat(c, .7), np.array(tone, F)[None] * L, gr * k); worn(m, .55 * gr, (.42, .33, .23), .8, .06, .3); m.metal *= 1 - gr; grime(m, .5, f=14)
     it.grade = g; return it
 def hat():
     def f(u, v):      # фетровая шляпа: поля, тулья со складкой и защипами спереди
@@ -57,7 +57,7 @@ def thermos():
 def tea():
     it = Item("tea"); H = [bl.lathe("cup", [(0, .002), (.026, .002), (.034, 0), (.036, .003), (.034, .007), (.0325, .010), (.0335, .016), (.0335, .066), (.0350, .069), (.0335, .071), (.0322, .070), (.0320, .010), (0, .009)], (0, 0, 0), "brass", n=40), bl.pipe("ear", [(.033, .058, 0), (.050, .064, 0), (.064, .052, 0), (.062, .030, 0), (.048, .018, 0), (.033, .016, 0)], .0026, "brass", bend=.012, n=7), bl.lathe("liq", [(0, .086), (.0285, .086), (.0292, .0865), (.0292, .012), (0, .012)], (0, 0, 0), "leather", n=28), bl.pipe("spoon", [(.012, .080, .010), (-.030, .128, -.016), (-.036, .134, -.019)], .0014, "steel", n=6)]; it.hi = H; it.low(1500); it.ext = .001; it.density = 1.6
     def g(m):
-        R = np.hypot(m.p[:, 0], m.p[:, 2]); y = m.p[:, 1]; a = np.arctan2(m.p[:, 0], m.p[:, 2]); liq = (R < .0296) & (y > .0105) & (y < .0868) & (m.color[:, 0] < 9) & ~((y < .0875) & (y > .0873)); side = (R > .0325) & (R < .0342) & (y > .014) & (y < .066); w = np.sin(a * 12) * np.cos((y - .04) * 230) + .4 * np.sin(a * 24 + y * 420); hole = side & (w > .55) & (np.abs(y - .04) < .021); m.color = sat(m.color, .35) * 1.5; m.metal *= .8; m.color[hole] = np.array((.085, .035, .012), F); m.rough[hole] = .35; m.metal[hole] = 0; rel = side & (w > .3) & ~hole; m.color[rel] *= 1.25; m.nt[liq] = (.5, .5, 1); m.color[liq] = np.array((.40, .215, .06), F) * (.75 + .5 * step(R[liq], .01, .029))[:, None]; m.rough[liq] = .08; m.metal[liq] = 0; grime(m, .3 * (~liq), f=60)
+        R = np.hypot(m.p[:, 0], m.p[:, 2]); y = m.p[:, 1]; a = np.arctan2(m.p[:, 0], m.p[:, 2]); liq = (R < .0296) & (y > .0105) & (y < .0868) & (m.color[:, 0] < 9) & ~((y < .0875) & (y > .0873)); side = (R > .0325) & (R < .0342) & (y > .014) & (y < .066); w = np.sin(a * 12) * np.cos((y - .04) * 230) + .4 * np.sin(a * 24 + y * 420); hole = side & (w > .55) & (np.abs(y - .04) < .021); m.color = sat(m.color, .35) * 1.5; m.metal *= .8; m.color[hole] = np.array((.085, .035, .012), F); m.rough[hole] = .35; m.metal[hole] = 0; rel = side & (w > .3) & ~hole; m.color[rel] *= 1.25; m.nt[liq] = (.5, .5, 1); m.color[liq] = np.array((.27, .12, .032), F) * (.75 + .5 * step(R[liq], .01, .029))[:, None]; m.rough[liq] = .08; m.metal[liq] = 0; grime(m, .3 * (~liq), f=60)
     it.grade = g; it.add("glass.tea", bl.lathe("gt", [(0, .011), (.0300, .011), (.0308, .014), (.0312, .108), (.0305, .108), (.0300, .016)], (0, 0, 0), "steel", n=24)); it.extra = dict(steam=[0, .09, 0], pivot={}); return it
 def clock():
     it = Item("clock"); r = .155; H = [bl.lathe("case", [(0, 0), (r + .008, 0), (r + .012, .006), (r + .012, .030), (r + .008, .044), (r - .002, .050), (r - .010, .047), (r - .012, .036), (r - .012, .030), (0, .030)], (0, 0, 0), "boiler", n=56, rot=(90, 0, 0))]
@@ -76,11 +76,11 @@ def oil_lamp():
     def g(m): m.color = sat(m.color, .6) * .8; grime(m, .5)
     it.grade = g; it.extra = dict(light=[0, .30, 0], glow={"glow.oil": (1, .50, .16)}); return floor(it) if False else it
 # ---------- цех ----------
-def simple(id, slug, tris, tone=.7, lum_=.85, rot=(0, 0, 0), scale=1., pick=None, drop=.004, gr=.5, rust=.0, wear=0., zero=True, dens=1.):
+def simple(id, slug, tris, tone=.7, lum_=.85, rot=(0, 0, 0), scale=1., pick=None, drop=.004, gr=.5, rust=.0, wear=0., zero=True, dens=1., trim=None):
     p = parts(slug, rot, scale); keep = {k: o for k, o in p.items() if pick is None or pick(k)}; [bpy.data.objects.remove(o) for k, o in p.items() if k not in keep]; it = Item(id); it.hi = list(keep.values()); it.density = dens
     for h in list(it.hi):
         if any("glass" in m.name for m in h.data.materials if m): split_mat(h, "glass")[1].hide_render = True
-    it.low(tris, drop=drop)
+    [trim(o) for o in it.hi if trim]; it.low(tris, drop=drop)
     def g(m):
         m.color = sat(m.color, tone) * lum_
         if wear: worn(m, wear)

@@ -37,6 +37,8 @@ export interface Glass extends System {
   inside: number;
   /** Сила отражения, 1 — как у настоящего стекла. */
   mirrored: number;
+  /** Насколько темнеет улица, когда внутри горит лампа, 0–1: глаз привык к свету. Лампа гаснет — улица видна целиком. Только для того, кто внутри. */
+  veil: number;
   /** Грязь и царапины 0–1. */
   dirt: number;
   /** Трещина на окне 0–1. */
@@ -113,7 +115,7 @@ export function createGlass(o: GlassOptions): Glass {
   let cube: WebGLCubeRenderTarget | null = null, snap: WebGLRenderTarget | null = null, eye: PerspectiveCamera | null = null;
   const u = {
     ...UniformsUtils.clone(UniformsLib.lights), ...fogUniforms(), uTime: shared.uTime, uFogLow: shared.uFogLow, uFogHigh: shared.uFogHigh, uMoon: shared.uMoon, uFlash: shared.uFlash, uMoonC: { value: new Color('#8ea6c4').multiplyScalar(0.6) },
-    uPane: { value: own }, uRain: { value: 0 }, uSteam: { value: 0 }, uDirt: { value: 0 }, uFast: { value: 0 }, uInside: { value: 1 }, uMirror: { value: 1 },
+    uPane: { value: own }, uRain: { value: 0 }, uSteam: { value: 0 }, uDirt: { value: 0 }, uFast: { value: 0 }, uInside: { value: 1 }, uMirror: { value: 1 }, uVeil: { value: 0 },
     uRun: { value: [0, 0] }, uFlow: { value: [new Vector4(0, -1, 0, -1), new Vector4(0, -1, 0, -1)] }, uTurn: { value: new Vector4(1, 1, 0, 0) },
     uBoxMin: { value: o.min.clone() }, uBoxMax: { value: o.max.clone() }, uAt: { value: at.clone() }, uEnv: { value: blank.texture },
     uTile: { value: maps.tile }, uCrack: { value: maps.crack }, uMask: { value: mask }, uSnap: { value: null as WebGLRenderTarget['texture'] | null }, uSnapM: { value: new Matrix4() }, uSnapOn: { value: 0 },
@@ -153,7 +155,7 @@ export function createGlass(o: GlassOptions): Glass {
   let clock = 0, ripe = 0;
 
   const self: Glass = {
-    root, rain: 0, speed: 0, steam: 0.25, inside: 1, mirrored: 1, dirt: 0.4,
+    root, rain: 0, speed: 0, steam: 0.25, inside: 1, mirrored: 1, veil: 0, dirt: 0.4,
     crack(id, k) { const i = panes.findIndex((p) => p.id === id); if (i >= 0) own[i]!.x = k; },
     shut(id, k) { const i = panes.findIndex((p) => p.id === id); if (i >= 0) own[i]!.y = k; },
     touch(p, r = 0.012) {
@@ -206,7 +208,7 @@ export function createGlass(o: GlassOptions): Glass {
     setQuality(q) { const low = q === 'low'; if (low === (mat.defines.LOW !== undefined)) return; if (low) mat.defines.LOW = ''; else delete mat.defines.LOW; mat.needsUpdate = true; },
     update(dt) {
       clock += dt; const s = Math.abs(self.speed), wet = self.rain;
-      u.uRain.value = wet; u.uFast.value = Math.min(1, s / 13); u.uSteam.value = self.steam; u.uDirt.value = self.dirt; u.uInside.value = self.inside; u.uMirror.value = self.mirrored;
+      u.uRain.value = wet; u.uFast.value = Math.min(1, s / 13); u.uSteam.value = self.steam; u.uDirt.value = self.dirt; u.uInside.value = self.inside; u.uMirror.value = self.mirrored; u.uVeil.value = self.veil;
       u.uRun.value[0]! += dt * (0.02 + 0.05 * wet + 0.03 * s); u.uRun.value[1]! += dt * (0.02 + 0.05 * wet + 0.025 * s);
       lean(0, -0.22 * s, -1, dt); if (s < 4) lean(1, 0, -1, dt); else lean(1, 0.1, 1, dt);
       ripe += dt; if (ripe < TICK) return; ripe = 0; let any = false;
