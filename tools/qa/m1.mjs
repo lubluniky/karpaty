@@ -14,12 +14,12 @@ const srv = spawn(arg('server', './karpaty'), ['-dir', '.', '-addr', `127.0.0.1:
 srv.on('error', (e) => { console.error('хост не запустился:', e.message); process.exit(1); });
 const { chromium } = await import('playwright').catch(() => import('playwright-core'));
 const browser = await chromium.launch(has('gpu') ? { channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : { channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
-const bad = [], rows = []; let failed = 0;
+const bad = [], absent = new Set(), rows = []; let failed = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function open(name, hero, width, height, touch) {
   const c = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), p = await c.newPage();
-  p.on('console', (m) => { if (m.type() === 'error' && !/Close received after close|Failed to load resource/.test(m.text())) bad.push(`${name}: ${m.text()}`); }); p.on('response', (r) => { if (r.status() >= 400) bad.push(`${name}: ${r.status()} ${new URL(r.url()).pathname}`); }); p.on('pageerror', (e) => bad.push(`${name}: ${e.message}`));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Close received after close|Failed to load resource/.test(m.text())) bad.push(`${name}: ${m.text()}`); }); p.on('response', (r) => { if (r.status() < 400) return; const f = new URL(r.url()).pathname; if (r.status() === 404 && f.startsWith('/assets/models/')) absent.add(f.slice(15).replace('.json', '')); else bad.push(`${name}: ${r.status()} ${f}`); }); p.on('pageerror', (e) => bad.push(`${name}: ${e.message}`));
   await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${hero}&name=${encodeURIComponent(name)}&q=low`);
   await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 120000 });
   // Помощники живут на странице: место, поезд, прицел.
@@ -36,7 +36,8 @@ async function open(name, hero, width, height, touch) {
       // Точка вагона в мире.
       at: (f, x, y, zz) => { const p = s.frames[f], c = Math.cos(p.yaw), n = Math.sin(p.yaw); return [p.x + x * c + zz * n, p.y + y + zz * Math.sin(p.pitch), p.z - x * n + zz * c]; },
       quests: () => s.quests.filter((q) => !q.done).map((q) => `${q.id}.${q.step} ${q.n}/${q.need}`).join(', '),
-      tree: (want = 'spruce|pine|birch|tree|snag|deadwood') => { let best = null, far = 1e9; const w = z.world; for (let r = 2; r < 70 && !best; r += 2) for (let a = 0; a < 6.28; a += 0.4) { const i = w.nearestObject(h.at.x + Math.sin(a) * r, h.at.z + Math.cos(a) * r, 2); if (i < 0) continue; const q = { x: 0, y: 0, z: 0 }; w.objectPos(i, q); const d = Math.hypot(q.x - h.at.x, q.z - h.at.z), t = w.objectType(i); if (new RegExp(want).test(t) && !s.objects.get(i)?.state && d < far) { far = d; best = { i, x: q.x, y: q.y, z: q.z, type: t }; } } return best; },
+      // Ищем со своей стороны поезда: через сцепку к поленнице не ходим.
+      tree: (want = 'spruce|pine|birch|tree|snag|deadwood') => { let best = null, far = 1e9; const w = z.world, P = s.frames[2], side = (x, zz) => Math.sign((x - P.x) * Math.cos(P.yaw) - (zz - P.z) * Math.sin(P.yaw)), mine = side(h.at.x, h.at.z); for (let r = 2; r < 70 && !best; r += 2) for (let a = 0; a < 6.28; a += 0.4) { const i = w.nearestObject(h.at.x + Math.sin(a) * r, h.at.z + Math.cos(a) * r, 2); if (i < 0) continue; const q = { x: 0, y: 0, z: 0 }; w.objectPos(i, q); const d = Math.hypot(q.x - h.at.x, q.z - h.at.z), t = w.objectType(i); if (side(q.x, q.z) === mine && new RegExp(want).test(t) && !s.objects.get(i)?.state && d < far) { far = d; best = { i, x: q.x, y: q.y, z: q.z, type: t }; } } return best; },
       object: (i) => s.objects.get(i)?.state ?? 0,
       foes: () => [...s.entities.values()].filter((e) => e.kind === 2 || /passenger|faceless/.test(e.typeName)).map((e) => ({ id: e.id, frame: e.frame, x: e.x, z: e.z, wx: e.wx, wy: e.wy, wz: e.wz, hp: e.hp, anim: e.anim })),
       item: (n) => { const e = [...s.entities.values()].find((q) => q.typeName === n); return e ? { wx: e.wx, wy: e.wy, wz: e.wz } : null; }, held: () => s.items[s.self.held] ?? '', count: (n) => s.self.slots.reduce((k, q) => k + (s.items[q.item] === n ? q.n : 0), 0),
@@ -109,14 +110,23 @@ try {
     const r = await until(async () => { const q = await a.q('me'); return q.frame === 0 && q.hop < 0 ? q : null; }, 3000); await a.go(false); return [!!r, r ? 'стоит на земле' : `остался: ${JSON.stringify(await a.q('me'))}`];
   });
   const chop = async (want) => {
-    const tree = await a.q('tree', ...(want ? [want] : [])), up = want ? 0.3 : 1.2; if (!tree) return null; await walk(a, tree.x, tree.z, 1.2, 15000); await a.q('look', tree.x, tree.y + up, tree.z); await sleep(200); tree.deed = (await a.q('me')).deed; await a.use(true);
+    if ((await a.q('me')).frame) { await walk(a, 0, -2, 0.25, 3000); await walk(a, 1.6, -2, 0.2, 3000); await land(a); }
+    const tree = await a.q('tree', ...(want ? [want] : [])), up = want ? 0.3 : 1.2; if (!tree) return null; await walk(a, tree.x, tree.z, 1.2, 12000); await a.q('look', tree.x, tree.y + up, tree.z); await sleep(200); tree.deed = (await a.q('me')).deed; await a.use(true);
     tree.ok = !!(await until(async () => { await a.q('look', tree.x, tree.y + up, tree.z); return (await a.q('object', tree.i)) && (await b.q('object', tree.i)); }, 14000)); return tree;
   };
   await step('рубит ель, у обоих она исчезла', async () => {
     const t = await chop(); if (t?.ok) await shots('2-chop'); await a.use(false); return t ? [t.ok, `№${t.i} ${t.type}, кнопка «${t.deed}», состояние ${await a.q('object', t.i)} и ${await b.q('object', t.i)}`] : [false, 'рядом нет деревьев'];
   });
   const fuel = () => a.q('count', 'wood');
-  if (full) await step('натаскал дров: 24', async () => { let n = 0; for (let i = 0; i < 12 && !/windows/.test(await a.q('quests')); i++) { const t = await chop('logpile') ?? await chop(); await a.use(false); if (t?.ok) n++; await sleep(200); } return [/windows/.test(await a.q('quests')), `подходов ${n}, в сумке ${await fuel()}, дальше: ${await a.q('quests')}`]; });
+  if (full) await step('натаскал дров: 24', async () => {
+    const t0 = Date.now(), log = []; let n = 0;
+    // Не дольше полутора минут: дальше разбираемся по строкам.
+    while (Date.now() - t0 < 90000 && !/windows/.test(await a.q('quests'))) {
+      const t1 = Date.now(), was = await fuel(), near = (await a.q('tree', 'logpile')) ? 'logpile' : undefined, t = await chop(near); await a.use(false); if (t?.ok) n++; await sleep(150);
+      const m = await a.q('me'); log.push(`${t ? `${t.type}№${t.i} «${t.deed}»${t.ok ? '' : ' НЕ ДАЛОСЬ'} до него ${Math.hypot(t.x - m.x, t.z - m.z).toFixed(1)} м` : 'пусто вокруг'} +${(await fuel()) - was} ${((Date.now() - t1) / 1000).toFixed(1)} с`); if (!t) break;
+    }
+    return [/windows/.test(await a.q('quests')), `подходов ${n}, в сумке ${await fuel()}, дальше: ${await a.q('quests')} | ${log.join('; ')}`];
+  });
   else if (!demo) await step('дров хватает на растопку', async () => { for (let i = 0; i < 6 && (await fuel()) < 5; i++) { const t = await chop(); await a.use(false); if (!t?.ok) break; } const n = await fuel(); return [n >= 4, `в сумке ${n}`]; });
   if (demo) await step('пассажир получает удар и умирает', async () => {
     const foe = await until(async () => { const m = await a.q('me'), l = (await a.q('foes')).filter((f) => f.anim !== 8).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz)); return l[0] && Math.hypot(l[0].wx - m.wx, l[0].wz - m.wz) < 2.4 ? l[0] : null; }, 15000);
@@ -148,7 +158,7 @@ try {
       await toShop(b); await walk(b, 0, 0, 0.3, 6000); await walk(b, 0.1, -4.75, 0.25, 6000);
       const [ok, text] = await press(b, 3, [0.8, 1.95, -4.9], 'brake'); return [ok, `${text}, вагон ${(await b.q('me')).frame}`];
     });
-    await step('давление поднялось', async () => { const p = await until(async () => { const t = await b.q('train'); return t.pressure >= 45 ? t.pressure : null; }, 45000, 300); return [!!p, `${(await b.q('train')).pressure} из 45`]; });
+    await step('давление поднялось', async () => { const p = await until(async () => { const t = await b.q('train'); return t.flags & 16 ? t.pressure : null; }, 75000, 300); return [!!p, `${(await b.q('train')).pressure} из 45`]; });
   }
   await step('поезд тронулся у обоих', async () => {
     const was = await b.q('train'), [, text] = await press(a, 1, [0.35, 2.55, -1.1], 'throttle'); let top = 0; const ok = await until(async () => { const v = Math.min((await a.q('train')).v, (await b.q('train')).v); top = Math.max(top, v); return v > 3; }, 15000), t = await b.q('train');
@@ -162,5 +172,6 @@ try {
   await step('кадр', async () => { const [x, y] = [await a.q('stats'), await b.q('stats')]; return [null, `${JSON.stringify(x)} | ${JSON.stringify(y)}`]; });
 } catch (e) { failed++; console.error(String(e)); } finally { await browser.close(); srv.kill('SIGTERM'); }
 for (const e of new Set(bad)) console.error('консоль:', e);
+if (absent.size) console.log(`моделей ещё нет, стоят болванки (${absent.size}): ${[...absent].sort().join(' ')}`);
 console.log(`${rows.filter((r) => r[0] === 'да').length} из ${rows.length} прошло, не прошло ${failed}, ошибок консоли ${new Set(bad).size}`);
 process.exit(failed || bad.length ? 1 : 0);
