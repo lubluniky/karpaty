@@ -370,8 +370,8 @@ func (g *Game) clear(x1, z1, x2, z2 float32, t *Entity) bool {
 	return true
 }
 
-// Clear: one can walk straight from place to place on the ground.
-func (g *Game) Clear(x1, z1, x2, z2 float32) bool { return g.clear(x1, z1, x2, z2, nil) }
+// Straight: one can walk straight from place to place on the ground.
+func (g *Game) Straight(x1, z1, x2, z2 float32) bool { return g.clear(x1, z1, x2, z2, nil) }
 
 // Sees: eyes at 1.5 m, no hill, trunk or wall between.
 func (g *Game) Sees(x1, z1, x2, z2 float32) bool {

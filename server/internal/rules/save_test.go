@@ -62,6 +62,33 @@ func TestSaveInTheMiddle(t *testing.T) {
 	play(g2, r2, func() bool { return r2.s.Done })
 }
 
+// One fell and lost the connection, then the other fell: who comes back is not left lying there.
+func TestDefeatOfOneAway(t *testing.T) {
+	g, r := newGame(t, 1)
+	a, b := g.Enter("a", 0), g.Enter("b", 1)
+	x, z, _ := r.place(0, 20, 30)
+	for _, p := range []*game.Player{a, b} {
+		g.Put(p, 0, x, g.Height(x, z), z)
+		hero(p).Wind, hero(p).grace = 0, 0
+	}
+	e := r.appear(modeCome, x+1, z)
+	r.hurt(b, 1e6, e)
+	g.Quit(b)
+	r.hurt(a, 1e6, e)
+	if hero(a).Down == 0 || hero(b).Down == 0 {
+		t.Fatal("still on their feet")
+	}
+	tick(t, g, float64(r.d.Down.RestartWait)+90)
+	if r.s.Stats.Wipes == 0 {
+		t.Fatal("no defeat")
+	}
+	g.Enter("b", 1)
+	tick(t, g, 1)
+	if h := hero(b); h.Down > 0 || h.HP <= 0 || b.Frame != 2 {
+		t.Fatalf("down %.2f, HP %.0f, frame %d", h.Down, h.HP, b.Frame)
+	}
+}
+
 // Both down: they wake in the car, keep what they had, and the night is weaker.
 func TestDefeat(t *testing.T) {
 	g, r := newGame(t, 1)
