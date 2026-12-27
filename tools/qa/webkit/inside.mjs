@@ -54,6 +54,7 @@ async function visit({ page, engine }) {
     row.sec = (Date.now() - from) / 1000; await p.waitForTimeout(700);
     row.probe = await p.evaluate(() => globalThis.__probe?.collect?.() ?? null); row.png = `${page.id}.${engine}.png`;
     await p.screenshot({ path: join(out, row.png), timeout: 90000 });
+    if (plan.lose && row.ok && engine === 'webkit') { row.lose = await p.evaluate(() => globalThis.__probe.lose()); row.lostPng = `${page.id}.lost.png`; await p.screenshot({ path: join(out, row.lostPng), timeout: 90000 }); }
   } catch (e) { row.ok = false; row.console.push(String(e).slice(0, 400)); } finally { await b?.close().catch(() => {}); }
   say(engine, page.id, row.ok ? 'готово' : 'НЕТ', row.sec.toFixed(0) + 'с', row.ok ? '' : row.console.slice(0, 3).join(' | ').slice(0, 300));
 }
@@ -71,6 +72,7 @@ for (const page of plan.pages) {
     g.putImageData(A, W * 2, 0); const n = W * H; return { mean: sum / n / 3, far: (far / n) * 100, light: [la / n / 3, lb / n / 3], jpg: k.toDataURL('image/jpeg', 0.86) };
   }, [uri(w.png), uri(c.png)]);
   writeFileSync(join(out, `${page.id}.pair.jpg`), Buffer.from(r.jpg.split(',')[1], 'base64')); w.diff = { mean: r.mean, far: r.far, light: r.light };
+  if (w.lostPng) w.lostLight = await p.evaluate(async (us) => Promise.all(us.map(async (u) => { const i = new Image(); i.src = u; await i.decode(); const k = document.createElement('canvas'); k.width = k.height = 64; const g = k.getContext('2d'); g.drawImage(i, 0, 0, 64, 64); const d = g.getImageData(0, 0, 64, 64).data; let s = 0; for (let j = 0; j < d.length; j += 4) s += d[j] + d[j + 1] + d[j + 2]; return s / 64 / 64 / 3; })), [uri(w.png), uri(w.lostPng)]);
 }
 await b.close(); for (const s of servers) s.close();
 if (plan.dist) for (const t of new Set(plan.pages.map((p) => p.tree))) if (!broken[t]) cpSync(join('trees', t, 'dist'), join('dists', t), { recursive: true });

@@ -27,10 +27,11 @@
     if (units > S.maxSamplers[0]) S.maxSamplers = [units, name];
     // Настоящий размер varying — в переведённом шейдере: там раскрыты #ifdef и выброшено лишнее.
     dbg ??= gl.getExtension('WEBGL_debug_shaders');
-    const t = (dbg && v && dbg.getTranslatedShaderSource(v)) || ''; let sum = 0;
+    const plain = (x) => (dbg && x && gl.isShader(x) ? dbg.getTranslatedShaderSource(x) : src.get(x)) || ''; // three удаляет шейдеры сразу после сборки
+    const t = plain(v); let sum = 0;
     for (const m of t.matchAll(/^\s*(?:layout\([^)]*\)\s*)?(?:flat |smooth )?out (?:(?:highp|mediump|lowp) )?(float|vec[234]|mat[34]) \w+(?:\[(\d+)\])?;/gm)) sum += SIZE[m[1]] * (Number(m[2]) || 1);
     if (sum > S.maxVarying[0]) S.maxVarying = [sum, name];
-    if (/\bdiscard\b/.test((dbg && f && dbg.getTranslatedShaderSource(f)) || '')) S.discard++;
+    if (/\bdiscard\b/.test(plain(f))) S.discard++;
   };
   wrap('shaderSource', function (s, t) { src.set(s, t); ctx = this; return o.shaderSource.call(this, s, t); });
   wrap('getShaderParameter', function (...a) { return o.getShaderParameter.apply(this, a); });
@@ -75,6 +76,12 @@
   wrap('readPixels', function (...a) { frame.push(pass = { fb: undefined, to: 'ЧТЕНИЕ ПИКСЕЛЕЙ', draws: 0 }); return o.readPixels.apply(this, a); });
   addEventListener('webglcontextlost', () => S.lost++, true);
 
+  /** Отобрать контекст и вернуть, как делает iOS, когда не хватает памяти. */
+  S.lose = async () => {
+    const gl = ctx, ext = gl && o.getExtension.call(gl, 'WEBGL_lose_context'), wait = (ms) => new Promise((f) => setTimeout(f, ms)); if (!ext) return 'нечего терять';
+    ext.loseContext(); await wait(400); if (!gl.isContextLost()) return 'контекст не потерялся'; ext.restoreContext(); await wait(4000);
+    return gl.isContextLost() ? 'контекст НЕ ВЕРНУЛСЯ: страница не зовёт preventDefault на webglcontextlost' : 'вернулся';
+  };
   S.collect = () => {
     const gl = ctx;
     if (gl && !gl.isContextLost()) {
@@ -85,6 +92,6 @@
     }
     if (!S.frame && frame.length) S.frame = frame;
     const st = globalThis.karpaty?.engine?.stats;
-    return JSON.parse(JSON.stringify({ ...S, collect: undefined, frame: (S.frame ?? []).map(({ fb, ...x }) => x), stats: st ? { calls: st.calls, tris: st.tris, mb: st.mb, dpr: st.dpr } : null }));
+    return JSON.parse(JSON.stringify({ ...S, collect: undefined, frame: (S.frame ?? []).map(({ fb, ...x }) => x), stats: st ? { calls: st.calls, tris: st.tris, mb: st.mb, dpr: st.dpr } : null, proof: globalThis.karpaty?.proof ?? null }));
   };
 })();
