@@ -1,6 +1,6 @@
 #!/bin/bash
 # Запуск на карте: assets/models/src/kontroler/run 'команда' ['команда' …] — команды идут одновременно, журналы out/log-N.txt.
-# Ядра задаём сами: kit/gpu считает по 256, а у новой карты их 128, и привязка для нашего имени не срабатывает.
-C='. assets/models/src/hands/src; export OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=8 K=assets/models/src/kontroler; taskset -cp 96-111 $$ >/dev/null; '; i=0
+# Не больше 6 ядер: карта общая, 27 ядер на всех.
+C='. assets/models/src/hands/src; export OMP_NUM_THREADS=6 OPENBLAS_NUM_THREADS=6 K=assets/models/src/kontroler; '; i=0
 for c in "$@"; do i=$((i+1)); C+="( $c ) > out/${L:-log}-$i.txt 2>&1 & "; done
-exec "$(dirname "$0")/../kit/gpu" kontroler "$C wait; tail -n ${TAIL:-9} out/${L:-log}-*.txt"
+CORES=${CORES:-6} exec "$(dirname "$0")/../kit/gpu" kontroler "$C wait; tail -n ${TAIL:-9} out/${L:-log}-*.txt"
