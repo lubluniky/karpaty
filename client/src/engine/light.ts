@@ -144,7 +144,17 @@ export class Lighting {
       if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; fogU.uFogRoom.value.copy(M); }
     }
     fogU.uBeamGlow.value.y = home ? 1 : 0;
-    litU.uRoomInfo.value.x = count;
+    const info = litU.uRoomInfo.value; info.x = count;
+    // Своя для помещения — лампа с parent в его коробке и в 0,3 м от неё. Лампа без parent принадлежит миру, даже если поезд едет сквозь неё.
+    for (let i = 0; i < 3; i++) {
+      const own = this.lampPick.slots[i]!.src; let out = 1;
+      if (!own) continue;
+      for (let k = 0; own.l.parent && k < count; k++) {
+        const r = best[k]!; v.copy(this.lamps[i]!.position).applyMatrix4(litU.uRoom.value[k]!);
+        if (Math.abs(v.x) < 1 + 0.6 / (r.max.x - r.min.x) && Math.abs(v.y) < 1 + 0.6 / (r.max.y - r.min.y) && Math.abs(v.z) < 1 + 0.6 / (r.max.z - r.min.z)) { out = 0; break; }
+      }
+      info.setComponent(i + 1, out);
+    }
     // Отражения меняются в миг, когда блики притушены.
     const want = home?.env ?? this.outside;
     if (want && want !== this.env) { this.envDip = Math.max(0, this.envDip - dt * 6); if (this.envDip === 0 || dt === 0 || !this.env) { this.env = want; for (const s of this.shiny.keys()) s.envMap = want; } }
