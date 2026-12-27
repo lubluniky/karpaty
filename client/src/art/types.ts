@@ -1,0 +1,34 @@
+/** Чем игра видит поезд, людей, вещи и эффекты. Ту же форму ждёт client/src/game/art.ts. */
+import type { Camera, Object3D, Scene, Vector3, WebGLRenderer } from 'three';
+import type { Quality } from '../engine/types.ts';
+
+export type Lod = 0 | 1 | 2;
+export type Jacket = 'mustard' | 'navy';
+export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; dispose(): void }
+export interface MonsterView extends ActorView {
+  /** 0 — целый, 1 — рассыпался. */
+  setDissolve(k: number): void;
+  /** Повернуть голову к точке в осях root; null — отпустить. */
+  look(at: Vector3 | null): void;
+}
+export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight(on: boolean): void; socket(name: string): Object3D | null; look(pitch: number): void }
+/** root в осях камеры: глаза в нуле, −Z вперёд, угол 50° (engine.hold). */
+export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; update(dt: number): void; dispose(): void }
+export interface TrainView {
+  /** 0 — паровоз, 1 и 2 — вагоны. Место и поворот ставит игра. */
+  units: Object3D[];
+  setLamp(unit: number, i: number, k: number): void; setFire(k: number): void; setHeadlight(k: number): void; setDoor(unit: number, id: string, open: number): void;
+  gauge(name: string, k: number): void; setSpeed(v: number): void; update(dt: number): void; dispose(): void;
+  /** Рычаг: throttle, brake, whistle, handbrake; 0–1. */
+  lever(name: string, k: number): void;
+}
+export interface PropView { root: Object3D; setLevel(v: number): void; setDamage(v: number): void; hit(): void; update(dt: number): void; dispose(): void }
+export interface Fx { burst(kind: string, pos: Vector3, dir?: Vector3): void }
+export interface ArtOptions { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }
+export interface Art {
+  initArt(o: ArtOptions): void | Promise<void>;
+  preloadArt(kinds: string[]): Promise<unknown>;
+  createTrain(): TrainView; createHands(): HandsView; createPartner(jacket: Jacket): PartnerView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
+  fx: Fx;
+  updateArt(dt: number, camera: Camera): void;
+}
