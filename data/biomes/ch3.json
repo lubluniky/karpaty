@@ -10,7 +10,7 @@
  ],
  "view": {
   "mood": "forest",
-  "mist": 0.16,
+  "mist": 0.04,
   "beam": 0.0013,
   "halo": 0.0016,
   "tall": 2.4,
@@ -25,19 +25,6 @@
   "more": 1
  },
  "zones": [
-  {
-   "id": "tunnel",
-   "from": 240,
-   "to": 1760,
-   "fade": 14,
-   "view": {
-    "mood": "tunnel",
-    "sound": {
-     "forest": 0,
-     "tunnel": 1
-    }
-   }
-  },
   {
    "id": "snow",
    "from": 1760,
@@ -125,7 +112,8 @@
      "top": 2.7,
      "door": 1.6
     }
-   ]
+   ],
+   "light": 2
   }
  ]
 }
