@@ -14,7 +14,7 @@
     "spawn_passenger_*": { "what": "8–12 точек между елями по обе стороны от каждой остановки", "near": "forest", "dist": [35, 60] }
   },
   "stops": {
-    "forest": { "clock": "radio", "quiet": 330, "rush": "depart", "siege": [
+    "forest": { "clock": "radio", "quiet": 330, "rush": { "steam": 150, "depart": 330 }, "siege": [
       { "at": 0,   "every": 0,  "max": 0, "watchers": 2 },
       { "at": 90,  "every": 0,  "max": 0, "watchers": 4 },
       { "at": 150, "every": 0,  "max": 0, "watchers": 9 },
@@ -34,7 +34,7 @@
     { "id": "radio", "after": "wake", "steps": [ { "do": "use", "what": "radio", "n": 1, "say": "scene.ch1.call.1" }, { "do": "use", "what": "radio", "n": 2, "say": "scene.ch1.first.2" } ] },
     { "id": "axe", "after": "radio", "say": "scene.ch1.second.6", "steps": [ { "do": "take", "item": "axe", "n": 1 } ] },
     { "id": "wood", "after": "axe", "say": "scene.ch1.axe.1", "steps": [ { "do": "gather", "item": "wood", "n": 24 } ] },
-    { "id": "windows", "after": "wood", "steps": [ { "do": "take", "item": "nails", "n": 8 }, { "do": "craft", "item": "plank", "n": 2 }, { "do": "build", "build": "shutter", "n": 2 } ] },
+    { "id": "windows", "after": "wood", "until": "siege:forest", "steps": [ { "do": "take", "item": "nails", "n": 8 }, { "do": "craft", "item": "plank", "n": 2 }, { "do": "build", "build": "shutter", "n": 2 } ] },
     { "id": "steam", "after": "windows", "steps": [ { "do": "stoke", "n": 4, "say": "vira.low_fire.2" }, { "do": "pressure", "n": 45 } ] },
     { "id": "depart", "after": "steam", "live": true, "steps": [ { "do": "use", "what": "handbrake", "n": 1, "say": "scene.ch1.brake.2" }, { "do": "aboard", "say": "vira.left_one.2" }, { "do": "use", "what": "throttle", "n": 1, "say": "vira.aboard.1" } ] },
     { "id": "ride", "after": "depart", "back": "steam", "steps": [ { "do": "reach", "stop": "fallen" } ] },

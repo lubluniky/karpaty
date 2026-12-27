@@ -77,6 +77,26 @@ func (b *bot) sane() {
 	_, st := r.current()
 	eng := &r.s.Engine
 	if m := r.mate(b.p); st != nil && b.p.Online && hero(b.p).Down == 0 && (m == nil || hero(m).Down == 0) {
+		if b.p.Frame == 0 && r.s.Phase == proto.PhaseStop && (eng.Pressure > 48 || r.have(r.d.wood) > 5) && (b.on("depart", 1) || b.on("depart", 2) || b.on("go_on", 0)) {
+			if b.rnd.Intn(12) == 0 { // on board first, whoever is in the way gets the axe
+				b.do(proto.Act{Do: proto.DoAttack})
+			}
+			b.step(2, 0, 2, 1, true)
+			return
+		}
+		if f := b.foe; st.T > 200 && f != nil && f.Alive() && mon(f).Mode != modeFade && f.Frame == b.p.Frame && between(b.p.Entity, f) < 6 {
+			if !hero(b.p).Off { // the light only drives them round and round
+				b.do(proto.Act{Do: proto.DoLight})
+			}
+			b.weapon()
+			b.step(f.Frame, clamp(f.X, f.X-9, f.X+9), f.Z, 1, true)
+			r.look(b.p.Entity, f.WX, f.WZ)
+			b.do(proto.Act{Do: proto.DoAttack, Has: proto.ActHasId, Id: f.ID})
+			if b.rnd.Intn(100) == 0 {
+				b.foe = nil
+			}
+			return
+		}
 		if b.fight() {
 			return
 		}

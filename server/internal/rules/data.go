@@ -172,7 +172,7 @@ type siegeStep struct {
 type stopDef struct {
 	Quiet float32
 	Clock string // the time here runs once this quest is done
-	Rush  string // with this quest the quiet is over
+	Rush  map[string]float32 // once this quest begins the time here is at least so late
 	Siege []siegeStep
 }
 type railStop struct {
@@ -195,6 +195,7 @@ type quest struct {
 	Side      bool
 	Live      bool   // a step that was undone comes back
 	Back      string // standing on the way opens everything from this quest on again
+	Until     string // after this event nobody waits for it any more
 	Say       string
 	Steps     []step
 	key       string

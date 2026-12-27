@@ -52,6 +52,7 @@ type Hero struct {
 	why                         string
 	acted                       float64
 	looked                      float64
+	lost                        int // seconds far from the train
 }
 
 // hands are busy with something long. They stop when one steps away, is hit or does something else.

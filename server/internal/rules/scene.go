@@ -325,15 +325,15 @@ func (r *Rules) listen(dt float32) {
 	if fight {
 		a.Calm = now + 2
 	}
-	r.watch(dt, fight)
+	r.notice(dt, fight)
 	r.speak(fight || now < a.Calm)
 	if !fight && now > a.Free+1 {
 		r.sounds()
 	}
 }
 
-// watch sees what nobody reports.
-func (r *Rules) watch(dt float32, fight bool) {
+// notice sees what nobody reports.
+func (r *Rules) notice(dt float32, fight bool) {
 	a := &r.s.Air
 	stop := r.ch.Track.Stops[r.s.Stop].ID
 	standing := r.s.Phase == proto.PhaseStop
@@ -399,8 +399,7 @@ func (r *Rules) watch(dt float32, fight bool) {
 		if in.Frame != 1 {
 			in, out = out, in
 		}
-		q := r.ch.quest("steam")
-		if in.Frame == 1 && out.Frame != 1 && d > 10 && standing && !fight && q >= 0 && r.s.Quests[q].On && !r.s.Quests[q].Again {
+		if in.Frame == 1 && out.Frame != 1 && d > 10 && standing && !fight && r.s.Fired["after:queue"] {
 			if a.Alone += dt; a.Alone > 4 && !r.s.Fired["hear:cabin_alone"] {
 				r.happenTo("hear:cabin_alone", in)
 			}

@@ -26,6 +26,7 @@ const (
 	patience = 90 // seconds on a step for two, then one of them is enough: the other fell asleep
 	gone     = 20 // seconds without a connection before the other goes on alone
 	hintAt   = 45
+	farAway  = 110 // metres from the train
 	sayAt    = 80
 	sayEvery = 100
 )
@@ -80,6 +81,11 @@ func (r *Rules) checkQuests() {
 					break
 				}
 			}
+		}
+		if q.Until != "" && r.s.Fired[q.Until] {
+			s.Again, changed = true, true
+			r.finish(i)
+			continue
 		}
 		before := s.Step
 		if last := len(q.Steps) - 1; s.Step < last && r.progress(&q.Steps[last], s) >= int(q.Steps[last].N) {
@@ -340,6 +346,15 @@ func (r *Rules) keepSafe() {
 			r.seat(p)
 		}
 		h.Seen = r.g.Now
+		// Whoever goes too far into the wood wakes up in the car again. It is that kind of night.
+		if p.Frame != 0 || p.Loading || h.Down > 0 || r.fromTrain(p.Entity) < farAway {
+			h.lost = 0
+		} else if h.lost++; h.lost > 15 {
+			h.lost = 0
+			r.seat(p)
+			r.vira("wake_again", p)
+			r.log("lost", p)
+		}
 	}
 	for i := range r.ch.Loot {
 		l := &r.ch.Loot[i]
