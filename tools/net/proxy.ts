@@ -48,7 +48,7 @@ export class Proxy {
         if (this.weather.rate && p.down) p.free = Math.max(p.free, now - 20) + (b.length / this.weather.rate) * 1000;
         if (!p.to.destroyed) p.to.write(b);
       }
-      if (p.over && !p.q.length) { this.pipes.delete(p); p.to.end(); } else if (p.size < 16384 && p.from.isPaused()) p.from.resume();
+      if (p.over && !p.q.length) { this.pipes.delete(p); p.to.end(); setTimeout(() => p.to.destroy(), 100); } else if (p.size < 16384 && p.from.isPaused()) p.from.resume();
     }
   }
   async listen(): Promise<number> {

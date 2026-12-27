@@ -31,9 +31,10 @@ export class Rig {
   private lx = NaN; private lz = 0; private ls = 0; private timer!: NodeJS.Timeout; frozen = { a: false, b: false };
   readonly name: string; private bin: string; private dir_: string;
   constructor(name: string, bin: string, dir: string) { this.name = name; this.bin = bin; this.dir_ = dir; }
+  private monsters = 0;
+  run(): void { this.host = spawn(this.bin, ['-quiet', '-demo', String(this.monsters), '-addr', `127.0.0.1:${this.at}`, '-save', join(this.dir_, `${this.name}.json`)], { stdio: 'ignore' }); }
   async start(monsters = 5): Promise<void> {
-    this.at = await port();
-    this.host = spawn(this.bin, ['-quiet', '-demo', String(monsters), '-addr', `127.0.0.1:${this.at}`, '-save', join(this.dir_, `${this.name}.json`)], { stdio: 'ignore' });
+    this.at = await port(); this.monsters = monsters; this.run();
     for (let i = 0; ; i++) { try { await fetch(`http://127.0.0.1:${this.at}/stats`); break; } catch { if (i > 200) throw new Error('хост не встал'); await sleep(25); } }
     this.pa = new Proxy(this.at); this.pb = new Proxy(this.at);
     this.a = new NetClient(`ws://127.0.0.1:${await this.pa.listen()}/ws`); this.b = new NetClient(`ws://127.0.0.1:${await this.pb.listen()}/ws`);
@@ -129,6 +130,17 @@ const cases: Record<string, (r: Rig, say: Say) => Promise<void>> = {
     let from = performance.now(); r.pb.vanish(); await until('заметил', () => r.b.state.link !== 'open', 9000); const saw = performance.now() - from;
     await until('вернулся', () => r.b.state.link === 'open' && r.b.state.entities.has(r.a.state.me)); say(`сокет умер молча: замечено через ${Math.round(saw)} мс, снова в игре через ${Math.round(performance.now() - from)}`);
     from = performance.now(); r.pb.dead = true; await sleep(3500); r.pb.revive(); await until('вернулся', () => n === 2, 15000); say(`сети не было 3,5 с: в игре через ${Math.round(performance.now() - from - 3500)} мс после её возвращения`);
+  },
+  async падение(r, say) {
+    // kill -9 на ходу, потом тот же файл сохранения. Страницы не трогаем: оба должны вернуться сами.
+    await r.start(20); air(r, 5, 20); await r.go(); await sleep(6000);
+    const s = r.a.state.train.s, me = r.a.state.me; let opened = 0;
+    for (const c of [r.a, r.b]) c.on('link', () => { if (c.state.link === 'open') opened++; });
+    r.host.kill('SIGKILL'); await sleep(700); const from = performance.now(); r.run();
+    await until('оба вернулись', () => opened === 2 && r.b.state.entities.size === 22 && r.a.state.entities.size === 22);
+    const took = performance.now() - from; r.fixes = 0; await sleep(300); const back = s - r.a.state.train.s; r.begin(); await sleep(2500);
+    if (r.a.state.me !== me || back > 14 * 6 || r.a.state.reason) throw new Error(`не тот мир: поезд отстал на ${back}`);
+    say(`хост убит и поднят: оба в игре через ${Math.round(took)} мс, поезд откатился на ${back.toFixed(0)} м (сохранение раз в 5 с); дальше ${r.end()}`);
   },
   async сон(r, say) {
     // Safari свёрнут: ни таймеров, ни кадров, сокет мёртв. Потом pageshow. Другой всё это время играет.

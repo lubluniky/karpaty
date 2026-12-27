@@ -141,7 +141,7 @@ export class Rolling {
     let b = this.head, a = b;
     for (let i = 1; i < this.n && this.t[a]! > t; i++) { b = a; a = (a - 1 + M) % M; }
     const span = this.t[b]! - this.t[a]!, d = t - this.t[a]!;
-    if (span > 0) return this.s[a]! + (this.s[b]! - this.s[a]!) * Math.min(1, Math.max(0, d / span));
+    if (span > 0 && d >= 0) return this.s[a]! + (this.s[b]! - this.s[a]!) * Math.min(1, d / span);
     return this.s[a]! + this.v[a]! * ahead(d) / 1000;
   }
 }

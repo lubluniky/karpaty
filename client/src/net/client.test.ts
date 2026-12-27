@@ -8,7 +8,7 @@ import * as P from './proto.gen.ts';
 class Sock {
   static all: Sock[] = [];
   readyState = 1; binaryType = ''; sent: Uint8Array[] = [];
-  onopen?: () => void; onmessage?: (m: { data: ArrayBuffer }) => void; onclose?: (e: { reason: string }) => void;
+  onopen?: () => void; onmessage?: (m: { data: ArrayBuffer }) => void; onclose?: (e: { reason: string }) => void; onerror?: () => void;
   constructor() { Sock.all.push(this); }
   send(b: Uint8Array): void { this.sent.push(b.slice()); }
   close(): void { this.readyState = 3; }
@@ -50,6 +50,13 @@ test('после обрыва: свой ключ и без хранилища, r
   assert.equal(P.readHello(n.got(P.CTag.Hello)[0]!, P.newHello()).token, 'ключ');
   welcome(n, 'ключ');
   assert.deepEqual(n.got(P.CTag.Act).map((r) => P.readAct(r, P.newAct()).do), [P.Do.ready]);
+  c.close();
+});
+test('хост не отвечает: следующая попытка скоро, а не через четыре секунды', () => {
+  const c = new NetClient('ws://x/'); c.connect({ name: 'Один', hero: 0 });
+  const s = Sock.all.at(-1)!; s.readyState = 3; s.onerror!();
+  const { retryAt } = c as unknown as { retryAt: number };
+  assert.ok(retryAt > 0 && retryAt < performance.now() + 500, `${retryAt}`);
   c.close();
 });
 test('ошибка в чужом обработчике не рвёт связь и не теряет остаток сообщения', () => {

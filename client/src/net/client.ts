@@ -133,6 +133,8 @@ export class NetClient implements Net {
       this.heard = performance.now();
       try { this.take(m.data, this.heard); } catch (e) { console.warn('сеть: непонятное сообщение', e); this.again(); }
     };
+    // Хост ещё не поднялся: не ждать четырёх секунд тишины, если о закрытии не скажут отдельно.
+    ws.onerror = () => { if (this.ws === ws && ws.readyState !== 1) this.again(); };
     ws.onclose = (e: CloseEvent) => {
       if (this.ws !== ws) return;
       this.ws = null;

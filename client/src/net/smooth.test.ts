@@ -77,6 +77,16 @@ test('хост потерял секунды или запустился зан�
   const r = new Rolling(); r.push(900000, 500, 14); r.push(50, 100, 0); assert.equal(r.at(40), 100);
   const k = new Track(), o = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }; k.push(900000, 1, 0, 0, 0, 0); k.push(50, 2, 0, 0, 0, 0); k.at(10, o); assert.equal(o.x, 2);
 });
+test('вошёл на ходу: поезд сразу едет ровно', () => {
+  const c = new Clock(), r = new Rolling(), g = new Glide(), v: number[] = [];
+  for (let now = 5, k = 0, last = NaN; now < 1000; now += 16) {
+    while (k * 50 + 5 <= now) { c.sample(k + 500, k * 50 + 5); r.push((k + 500) * 50, 300 + k * 0.7, 14); k++; }
+    const s = g.at(r.at(c.shown(now)), 0.016, r);
+    if (last === last) v.push((s - last) / 0.016);
+    last = s;
+  }
+  assert.ok(Math.max(...v) < 16 && Math.min(...v) > 12, `${Math.min(...v)}…${Math.max(...v)}`);
+});
 test('первая точка — не рывок', () => {
   const r = new Rolling(), g = new Glide();
   g.at(r.at(0), 0.016, r); r.push(50, 600, 0);
