@@ -14,5 +14,6 @@
   "shelf":       { "chapter": 2, "build": "shelf", "needs": { "plank": 4, "nails": 4 }, "time": 1.2 },
   "curtain":     { "chapter": 2, "build": "curtain", "needs": { "cloth": 2 }, "time": 1 },
   "barricade":   { "chapter": 2, "build": "barricade", "needs": { "plank": 3, "nails": 4 }, "time": 1.4 },
-  "trap":        { "chapter": 2, "build": "trap", "needs": { "iron": 2, "gear": 1 }, "time": 1.4 }
+  "trap":        { "chapter": 2, "build": "trap", "needs": { "iron": 2, "gear": 1 }, "time": 1.4 },
+  "crank": {"chapter": 2, "item": "crank", "n": 1, "needs": {"crank_broken": 1}, "near": "workbench", "time": 1.5}
 }

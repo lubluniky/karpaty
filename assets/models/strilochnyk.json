@@ -5,6 +5,9 @@
   1988,
   1087
  ],
+ "pace": {
+  "walk": 1.2
+ },
  "light": {
   "bone": "lantern",
   "offset": [
@@ -29,6 +32,18 @@
  },
  "dissolve": "color.a: пиксель исчезает, когда a < uDissolve",
  "clips": {
+  "walk": {
+   "dur": 1.1,
+   "loop": true,
+   "step": [
+    0.0,
+    0.55
+   ]
+  },
+  "beckon": {
+   "dur": 6.0,
+   "loop": true
+  },
   "idle": {
    "dur": 6.0,
    "loop": true

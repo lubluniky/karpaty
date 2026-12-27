@@ -83,10 +83,12 @@ def special():
 def lights():
     bl.area("fire.hole", (0, 1.645, -1.045), (0, 1.60, -3), (.32, .24), 60, (1, .38, .09)); bl.lamp("lamp.ceil", (0, 3.10, -2.0), 120, .035, (1, .60, .28)); bl.lamp("lamp.gauge", (1.000, 2.507, -1.125), 3.6, .012, (1, .64, .32))
     c = (.42, .58, .78)
-    for s in (1, -1): bl.area("sky.front", (s * .535, 2.76, -.72), (s * .45, 2.2, -2.4), (.90, .60), 3.4, c); bl.area("sky.side", (s * 1.40, 2.3, -1.35), (0, 1.9, -1.5), (.55, .72), 2.0, c); bl.area("sky.door", (s * 1.6, 2.1, -2.0), (0, 1.6, -2.0), (.62, 1.8), 3.2, c)
+    for s in (1, -1): bl.area("sky.front", (s * .535, 2.76, -.72), (s * .45, 2.2, -2.4), (.90, .60), 1.3, c); bl.area("sky.side", (s * 1.40, 2.3, -1.35), (0, 1.9, -1.5), (.55, .72), 2.0, c); bl.area("sky.door", (s * 1.6, 2.1, -2.0), (0, 1.6, -2.0), (.62, 1.8), 3.2, c)
     bl.area("sky.rear", (0, 2.1, -3.6), (0, 1.6, -2.2), (.72, 1.9), 1.6, c); w = bpy.context.scene.world.node_tree.nodes["Background"]; w.inputs[0].default_value = (.020, .034, .052, 1); w.inputs[1].default_value = .6
 # ход подвижного, радианы и метры при 0 и 1; оси игры. Поворот +z ведёт стрелку по часовой, если смотреть вперёд
-MV = {"regulator": {"axis": "z", "from": 0, "to": -.95}, "reverser": {"axis": "x", "from": .42, "to": -.42}, "brake": {"axis": "y", "from": 0, "to": -1.6}, "handbrake": {"axis": "y", "from": 0, "to": 9.42}, "whistle": {"slide": [0, -.06, 0]}, "headlight": {"axis": "z", "from": 2.6, "to": 0},
+# лобовые окна для мокрого стекла: рамка проёма, верх у них дугой, точный контур — сетка glass.front; лицом по z, без наклона
+PANES = [{"id": n, "mesh": "glass.front", "x": x, "y": 2.785, "z": -.9615, "w": .93, "h": .75} for n, x in (("front_l", .535), ("front_r", -.535))]
+MV = {"regulator": {"axis": "z", "from": .42, "to": 0}, "reverser": {"axis": "x", "from": .42, "to": -.42}, "brake": {"axis": "y", "from": 0, "to": -1.6}, "handbrake": {"axis": "y", "from": 0, "to": 9.42}, "whistle": {"slide": [0, -.06, 0]}, "headlight": {"axis": "z", "from": 2.6, "to": 0},
       "needle_boiler": {"axis": "z", "from": -2.356, "to": 2.356}, "needle_brake": {"axis": "z", "from": -2.356, "to": 2.356}, "needle_pipe": {"axis": "z", "from": -2.356, "to": 2.356}, "radio_needle": {"slide": [-.106, 0, 0]}, "firedoor": {"axis": "y", "from": 2.06, "to": 0}, "water_l": {"slide": [0, .20, 0]}, "water_r": {"slide": [0, .20, 0]},
       }
 # куда ложится ладонь: рычаг в покое, k = 0. Отсюда же берёт data/train.json
@@ -106,5 +108,5 @@ if sys.argv[1] == "shot":
 elif sys.argv[1] == "export":
     import subprocess; tiny.install(); K, env = bl.scans.ktx(); d = OUT + "/loco-cab-dials"
     job = subprocess.Popen([K, "create", "--format", "R8G8B8_SRGB", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1.5", "--zstd", "18", d + ".png", d + ".ktx2"], env=env)
-    bl.export(os.path.abspath(OUT + "/loco-cab"), lm=int(sys.argv[2]) if len(sys.argv) > 2 else 1024, samples=int(sys.argv[3]) if len(sys.argv) > 3 else 256, density=lambda o: 1.7 if o.name.startswith("static_near") else 1., extras={"mv": MV, "points": POINTS, "gauges": {"needle_boiler": 16, "needle_brake": 6, "needle_pipe": 10}}); print("циферблаты", job.wait())
+    bl.export(os.path.abspath(OUT + "/loco-cab"), lm=int(sys.argv[2]) if len(sys.argv) > 2 else 1024, samples=int(sys.argv[3]) if len(sys.argv) > 3 else 256, density=lambda o: 1.7 if o.name.startswith("static_near") else 1., extras={"panes": PANES, "mv": MV, "points": POINTS, "gauges": {"needle_boiler": 16, "needle_brake": 6, "needle_pipe": 10}}); print("циферблаты", job.wait())
 print("всего", round(time.time() - t0, 1))

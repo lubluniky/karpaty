@@ -24,7 +24,7 @@ let ctx: AudioContext | null = null, bank: Bank | null = null, bankWait: Promise
 const files = new Map<string, Loaded>(), wanted = new Set<string>();
 const me = { x: 0, y: 0, z: 0, sin: 0, cos: 1 };
 /** Чего хочет игра. Сглаживает движок. */
-const want: Record<string, number> = { ride: 0, inside: 0, cab: 0, tunnel: 0, bridge: 0, danger: 0, night: 1, storm: 0, viaduct: 0 };
+const want: Record<string, number> = { ride: 0, inside: 0, cab: 0, tunnel: 0, bridge: 0, danger: 0, night: 1, storm: 0, viaduct: 0, hush: 0 };
 const now_: Record<string, number> = { ...want };
 const vol = { sound: 1, music: 1 };
 
@@ -238,11 +238,12 @@ let before = 0, opened = 0; const goal = { lp: 0, wg: 0, amb: 0, ag: 0, duck: 0,
 function to(p: AudioParam, k: keyof typeof goal, v: number, t: number, tau: number): void { if (Math.abs(goal[k] - v) > 0.01 * Math.max(Math.abs(v), 0.05)) { goal[k] = v; p.setTargetAtTime(v, t, tau); } }
 function tick(): void {
   if (!ctx || !G || (ctx.state !== 'running' && !filming)) return; const t = ctx.currentTime, dt = Math.min(0.2, t - before); if (dt < 0.012) return; before = t;
-  for (const k in want) { const w = want[k]!, s = k === 'ride' ? 12 : k === 'danger' ? 1.5 : 6; now_[k]! += (w - now_[k]!) * (1 - Math.exp(-s * dt)); if (Math.abs(w - now_[k]!) < 0.002) now_[k] = w; }
+  for (const k in want) { const w = want[k]!, s = k === 'ride' ? 12 : k === 'danger' ? 1.5 : k === 'hush' ? 1.4 : 6; now_[k]! += (w - now_[k]!) * (1 - Math.exp(-s * dt)); if (Math.abs(w - now_[k]!) < 0.002) now_[k] = w; }
   const i = now_.inside!, cab = now_.cab!, open = soft((opened - t) / 1.2), shut = i * (1 - open * 0.7);
   // Стены вагона держат верх: снаружи остаются гул и удары. Открыли дверь — мир ворвался.
-  to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); to(G.worldG.gain, 'wg', 1 - shut * 0.35 - cab * 0.1, t, 0.1);
-  to(G.ambLp.frequency, 'amb', 18000 * Math.pow(620 / 18000, shut) * (1 - cab * 0.5), t, 0.1); to(G.bus.amb.gain, 'ag', 1 - shut * 0.45, t, 0.12);
+  to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); const still = 1 - now_.hush! * 0.97; // тишина по просьбе сюжета: поезд и лес уходят, остаются голос и то, что рядом
+  to(G.worldG.gain, 'wg', (1 - shut * 0.35 - cab * 0.1) * still, t, 0.1);
+  to(G.ambLp.frequency, 'amb', 18000 * Math.pow(620 / 18000, shut) * (1 - cab * 0.5), t, 0.1); to(G.bus.amb.gain, 'ag', (1 - shut * 0.45) * (0.12 + 0.88 * still), t, 0.12);
   to(G.duck.gain, 'duck', t < sayEnd ? 0.56 : 1, t, t < sayEnd ? 0.1 : 0.45); to(G.room.gain, 'room', clamp(i * 0.55 + cab * 0.3), t, 0.15); to(G.forest.gain, 'forest', 0.7 - 0.4 * now_.ride!, t, 0.3); to(G.tunnel.gain, 'tun', now_.tunnel! * 0.6, t, 0.25);
   if (now_.tunnel! > 0.01 !== inTunnel) { inTunnel = !inTunnel; for (const b of [G.bus.world, G.bus.near]) if (inTunnel) b.connect(G.tunnel); else b.disconnect(G.tunnel); }
   train(t, dt); mood(t, dt); talk(t);
@@ -267,7 +268,7 @@ async function load(groups: string[]): Promise<void> {
   }
 }
 // Нужны всегда; остальные группы живут в памяти только в своей главе.
-const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 2: ['ch2'], 3: ['ctl'], 4: ['empty', 'ch4'] };
+const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 2: ['ch2'], 3: ['ctl'], 4: ['empty', 'ch4'], 5: ['ch5'] };
 async function preload(chapter: number): Promise<void> {
   const b = await getBank(); if (!b) return; const need = CHAPTER[chapter] ?? [];
   for (const [k, f] of Object.entries(b.files)) if (!GROUPS.includes(f.group) && !need.includes(f.group) && files.delete(k)) wanted.delete(k); // то, что ещё звучит, доиграет: источник держит свой буфер
@@ -305,7 +306,7 @@ export const audio = {
     const ls = NAMES[name]; if (!ls) { shot(name, { pos: p, gain: volume }); return; }
     for (const [id, g, wait = 0] of ls) shot(id, { pos: p, gain: g * volume, at: t + wait, bus: near ? 'near' : undefined });
   },
-  /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, night, storm. */
+  /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, viaduct, storm и hush (1 — почти полная тишина вокруг). */
   scene(name: string | Record<string, number>, amount = 1): void {
     if (typeof name === 'string') { want[name] = amount; now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
   },

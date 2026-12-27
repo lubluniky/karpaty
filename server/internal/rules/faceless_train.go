@@ -428,7 +428,7 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	bd := float32(1e9)
 	me := r.along(e.Frame, e.Z)
 	for _, o := range r.g.Players {
-		if !o.Online || o.Loading || o.Frame == 0 || o.Y > r.d.train.Frames[o.Frame-1].Roof-0.6 {
+		if !r.prey(o) || o.Frame == 0 || o.Y > r.d.train.Frames[o.Frame-1].Roof-0.6 {
 			continue
 		}
 		l := abs32(r.along(o.Frame, o.Z) - me)
