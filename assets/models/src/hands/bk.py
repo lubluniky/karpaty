@@ -52,7 +52,7 @@ def oval(cx, y, cz, rx, rz, n=64, p=2., tilt=0.):
 def inflate(h, ease, groups=("body",), name="shell"):
     """Тело, раздутое по нормалям. ease(v, w) -> метры."""
     u, f, _ = h.part(*groups); v = h.v[u]; t = np.array([[q[0], q[i], q[i + 1]] for q in f for i in range(1, len(q) - 1)]); n = normals(v.astype(F), t); return mesh(name, v + n * np.asarray(ease(v, h.w[u]))[:, None], f), u
-def cloth(g, body, path, settle=30, grow=.03, stiff=15., bend=1., mass=.35, quality=6, pin=None, gap=.004, selfc=False, wind=None, friction=8., damp=5.):
+def cloth(g, body, path, settle=30, grow=.03, stiff=15., bend=1., mass=.35, quality=6, pin=None, gap=.004, selfc=False, push=None, wind=None, friction=8., damp=5.):
     """Симуляция. body — (вершины по кадрам-позам [V0, V1…], грани); path — кадры прихода в каждую позу; grow — насколько ткани больше, чем места. Возвращает вершины."""
     s = bpy.context.scene; Vs, f = body; c = mesh("body_col", Vs[0], f); end = path[-1] + settle
     if len(Vs) > 1:
@@ -60,12 +60,14 @@ def cloth(g, body, path, settle=30, grow=.03, stiff=15., bend=1., mass=.35, qual
         for i, t in enumerate(path):
             for j in range(1, len(Vs)): k = c.data.shape_keys.key_blocks[str(j)]; k.value = float(i == j); k.keyframe_insert("value", frame=t)
     m = mod(c, "COLLISION"); c.collision.thickness_outer = gap; c.collision.thickness_inner = .02; c.collision.cloth_friction = friction
+    if push:                 # закреплённые вершины едут в новые места: push = (вершины, кадр)
+        g.shape_key_add(name="b", from_mix=False); k = g.shape_key_add(name="push", from_mix=False); k.data.foreach_set("co", B(push[0]).astype(np.float32).ravel()); k.value = 0; k.keyframe_insert("value", frame=1); k.value = 1; k.keyframe_insert("value", frame=push[1])
     m = mod(g, "CLOTH"); q = m.settings; q.quality = quality; q.mass = mass; q.tension_stiffness = q.compression_stiffness = stiff; q.shear_stiffness = stiff * .4; q.bending_stiffness = bend; q.air_damping = 1.; q.tension_damping = q.compression_damping = q.shear_damping = damp; q.shrink_min = q.shrink_max = -grow; k = m.collision_settings; k.collision_quality = 3; k.distance_min = gap; k.use_self_collision = selfc; k.self_distance_min = gap
     if pin is not None: vg = g.vertex_groups.new(name="pin"); [vg.add([int(i)], float(w), "REPLACE") for i, w in enumerate(pin) if w > 0]; q.vertex_group_mass = "pin"
     if wind: e = bpy.data.objects.new("wind", None); e.field.type if e.field else None; bpy.context.collection.objects.link(e); act(e); bpy.ops.object.forcefield_toggle(); e.field.type = "WIND"; e.field.strength = wind[0]; e.field.noise = wind[1]; e.rotation_euler = wind[2]
     m.point_cache.frame_start = 1; m.point_cache.frame_end = end; s.frame_end = end
     for i in range(1, end + 1): s.frame_set(i)
-    v = verts(g, True); g.modifiers.clear(); g.vertex_groups.clear(); setv(g, v); bpy.data.objects.remove(c); wind and bpy.data.objects.remove(e); s.frame_set(1); log(f"ткань: {len(v)} вершин, {end} кадров"); return v
+    v = verts(g, True); g.modifiers.clear(); g.vertex_groups.clear(); push and g.shape_key_clear(); setv(g, v); bpy.data.objects.remove(c); wind and bpy.data.objects.remove(e); s.frame_set(1); log(f"ткань: {len(v)} вершин, {end} кадров"); return v
 def transfer(h, v, k=10, smooth=0, f=None, only=None, drop=()):
     """Веса с ближайшего тела на точки одежды; only/drop — какие кости можно брать."""
     u = np.unique(np.concatenate([h.gv["body"]])); W = h.w[u].copy()
@@ -80,7 +82,7 @@ def transfer(h, v, k=10, smooth=0, f=None, only=None, drop=()):
 def attr(o, name, val):
     """Число или цвет на вершину."""
     val = np.asarray(val, np.float32); val = np.repeat(val[:, None], 3, 1) if val.ndim == 1 else val; a = o.data.attributes.get(name) or o.data.attributes.new(name, "FLOAT_COLOR", "POINT"); a.data.foreach_set("color", np.hstack([val, np.ones((len(val), 1), np.float32)]).ravel())
-def mat(name, scan=None, size=.5, tint=(1, 1, 1), sat=1., rough=None, rmul=1., metal=0., bump=1., image=None, attrs=(), glow=None, noise=None, gain=1.):
+def mat(name, scan=None, size=.5, tint=(1, 1, 1), sat=1., rough=None, rmul=1., metal=0., bump=1., image=None, attrs=(), glow=None, noise=None, gain=1., pores=None):
     """scan — скан Poly Haven, size — метров на плитку, tint — множитель (линейный), image — картинка по UV0, attrs: 'tint' умножает цвет, 'wet' 0..1 темнит и гладит, 'relief' — рельеф в метрах, 'glow' — свечение."""
     m = bpy.data.materials.new(name); m.use_nodes = True; N = m.node_tree.nodes; L = m.node_tree.links; N.clear(); nd = lambda t, **k: (lambda n: ([setattr(n, a, b) for a, b in k.items()], n)[1])(N.new(t)); val = lambda x: (lambda n: (setattr(n.outputs[0], "default_value", x), n.outputs[0])[1])(nd("ShaderNodeValue"))
     def math(op, a, b): n = nd("ShaderNodeMath", operation=op); [L.new(x, n.inputs[i]) if hasattr(x, "links") else setattr(n.inputs[i], "default_value", x) for i, x in enumerate((a, b))]; return n.outputs[0]
@@ -94,6 +96,8 @@ def mat(name, scan=None, size=.5, tint=(1, 1, 1), sat=1., rough=None, rmul=1., m
     col = mul(col, tint) if col is not None else mul(tint, (1, 1, 1)); at = lambda k: nd("ShaderNodeAttribute", attribute_name=k)
     if "tint" in attrs: col = mul(col, at("tint").outputs["Vector"])
     if "wet" in attrs: w = at("wet").outputs["Fac"]; k = math("SUBTRACT", 1., math("MULTIPLY", w, .5)); c = nd("ShaderNodeCombineXYZ"); [L.new(k, c.inputs[i]) for i in range(3)]; col = mul(col, c.outputs[0]); rg = math("MULTIPLY", rg, math("SUBTRACT", 1., math("MULTIPLY", w, .55)))
+    if "rgh" in attrs: rg = at("rgh").outputs["Fac"]
+    if pores: z = nd("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); z.inputs["Scale"].default_value = pores[0]; L.new(tc.outputs["Object"], z.inputs["Vector"]); r = math("MULTIPLY", math("MINIMUM", z.outputs["Distance"], .22), pores[1] / .22); h = math("ADD", h, r) if h is not None else r
     if "relief" in attrs: r = at("relief").outputs["Fac"]; h = math("ADD", h, r) if h is not None else r
     if noise: z = nd("ShaderNodeTexNoise"); z.inputs["Scale"].default_value = noise[0]; z.inputs["Detail"].default_value = 6; L.new(tc.outputs["Object"], z.inputs["Vector"]); r = math("MULTIPLY", z.outputs[0], noise[1]); h = math("ADD", h, r) if h is not None else r
     bs = nd("ShaderNodeBsdfPrincipled"); L.new(col, bs.inputs["Base Color"]); L.new(rg, bs.inputs["Roughness"]); bs.inputs["Metallic"].default_value = metal
