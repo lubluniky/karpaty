@@ -5,6 +5,7 @@ import { BUILDS, ITEMS, RECIPES } from '../game/data.ts';
 import { nameOf } from './who.ts';
 import { el } from './dom.ts';
 import { icon } from './icons.ts';
+import { offered } from './offer.ts';
 import { t } from './i18n.ts';
 
 export interface Crate { id: number; slots: Slot[] }
@@ -24,7 +25,7 @@ export function bagPage(body: Element, d: Deps, crate: () => Crate | null): () =
   const recipes = () => {
     const list = el('div', 'recipes', right); let n = 0;
     for (const [id, r] of Object.entries(RECIPES) as [string, (typeof RECIPES)[string] & { chapter?: number }][]) {
-      if ((r.chapter ?? 1) > Math.max(1, s.chapter)) continue; const at = s.recipes.indexOf(id); if (at < 0) continue; n++;
+      if ((r.chapter ?? 1) > Math.max(1, s.chapter)) continue; if (!offered(r)) continue; const at = s.recipes.indexOf(id); if (at < 0) continue; n++;
       const poor = Object.entries(r.needs).some(([k, c]) => count(k) < c), far = !!r.near && !near(r.near), b = el('button', poor || far ? 'rec cant' : 'rec', list); b.type = 'button'; b.append(r.item ? itemIcon(r.item) : icon('build'));
       el('b', '', b, t(r.item ? `item.${r.item}` : `build.${r.build}`) + (r.item && (r.n ?? 1) > 1 ? ` ×${r.n}` : '')); const w = el('span', '', b);
       for (const [k, c] of Object.entries(r.needs)) { const have = count(k), x = el('em', have < c ? 'less' : '', w, `${t(`item.${k}`)} ${Math.min(have, 99)}/${c}`); void x; } if (r.near) el('em', far ? 'less' : '', w, t(`ui.bag.near.${r.near}`));
