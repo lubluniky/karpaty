@@ -41,56 +41,56 @@ float zHash( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return frac
 float zNoise( vec3 x ) { vec3 i = floor( x ), f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );
   return mix( mix( mix( zHash( i ), zHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( zHash( i + vec3( 0, 1, 0 ) ), zHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ), mix( mix( zHash( i + vec3( 0, 0, 1 ) ), zHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( zHash( i + vec3( 0, 1, 1 ) ), zHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z ); }
 float zBox( vec2 p, vec4 b ) { vec2 q = abs( p - 0.5 * ( b.xy + b.zw ) ) - 0.5 * ( b.zw - b.xy ); return max( q.x, q.y ); }
-/** Далеко ли до проёма, если смотреть на эту точку: луч к глазу пересекает плоскость рюкзака или спины. Меньше нуля — видна сквозь дыру, метры. */
-float zPort() {
-  if ( vHole.a < 0.25 || vOpen <= 0.0 ) return 1.0; vec3 d = vEye - vBody; if ( d.z > -1e-4 ) return 1.0; float s = 0.12 * ( 1.0 - vOpen ), r = 1.0, w;
-  if ( vBody.z > uHole.x + 0.05 ) { vec2 q = ( vBody + d * ( ( uHole.x - vBody.z ) / d.z ) ).xy; w = smoothstep( 0.5 * ( uTear.x + uTear.y ), uTear.y - 0.05, q.y ); q.x /= mix( 1.0, uTaper, w ); r = zBox( q, vec4( - uHole.z, uTear.x, uHole.z, uTear.y ) ) + 0.016 * zNoise( vec3( q * vec2( 34.0, 24.0 ), 3.0 ) ) + 0.006 * zNoise( vec3( q * 110.0, 7.0 ) ); }
-  if ( vHole.a > 0.75 && vBody.z > uHole.y + 0.07 ) { vec2 q = ( vBody + d * ( ( uHole.y - vBody.z ) / d.z ) ).xy; r = min( r, zBox( q, vec4( - uHole.w, uTear.z, uHole.w, uTear.w ) ) + 0.03 * zNoise( vec3( q * vec2( 34.0, 24.0 ), 5.0 ) ) ); }
+/** Далеко ли до проёма, если смотреть на эту точку: луч к глазу пересекает плоскость рюкзака или спины. Меньше нуля — видна сквозь дыру, метры. Дальний от смотрящего край сдвинут к середине: там видна тёмная изнанка бока, и рука остаётся при плече. */
+float zPort( float face ) {
+  if ( vHole.a < 0.25 && face > 0.5 || vOpen <= 0.0 ) return 1.0; vec3 d = vEye - vBody; if ( d.z > -1e-4 ) return 1.0; float s = 0.12 * ( 1.0 - vOpen ), r = 1.0, w; vec2 far = max( vec2( d.x, - d.x ), 0.0 ) / length( d.xz );
+  if ( vBody.z > uHole.x + 0.05 ) { vec2 q = ( vBody + d * ( ( uHole.x - vBody.z ) / d.z ) ).xy; w = smoothstep( 0.5 * ( uTear.x + uTear.y ), uTear.y - 0.05, q.y ); q.x /= mix( 1.0, uTaper, w ); r = min( zBox( q, vec4( - uHole.z + ( 0.03 + 0.09 * w ) * far.x, uTear.x, uHole.z - ( 0.03 + 0.09 * w ) * far.y, uTear.y - 0.055 ) ), zBox( q, vec4( - 0.042, uTear.x + 0.1, 0.046, uTear.y ) ) ) + 0.016 * zNoise( vec3( q * vec2( 34.0, 24.0 ), 3.0 ) ) + 0.006 * zNoise( vec3( q * 110.0, 7.0 ) ); }
+  if ( vHole.a > 0.75 && vBody.z > uHole.y + 0.07 ) { vec2 q = ( vBody + d * ( ( uHole.y - vBody.z ) / d.z ) ).xy; q.x /= 1.0 - 0.42 * smoothstep( uTear.y - 0.09, uTear.w - 0.02, q.y ); r = min( r, zBox( q, vec4( - uHole.w + 0.11 * far.x, uTear.z, uHole.w - 0.11 * far.y, uTear.w ) ) + 0.03 * zNoise( vec3( q * vec2( 34.0, 24.0 ), 5.0 ) ) ); }
   return r + s;
 }
 /** Рассыпается от проёма к рукам, вместе с краями: порог общий у всех частей. */
-float zMelt() { vec2 q = max( abs( vRest.xy - vec2( 0.0, 0.5 * ( uTear.x + uTear.w ) ) ) - vec2( uHole.z, 0.5 * ( uTear.w - uTear.x ) ), 0.0 ); return 0.55 * min( 1.0, ( length( q ) + max( vRest.z + 0.05, 0.0 ) * 0.8 ) / 0.9 ) + 0.45 * ( 0.65 * zNoise( vRest * 38.0 ) + 0.35 * zNoise( vRest * 140.0 ) ); }
+float zMelt() { vec2 q = max( abs( vRest.xy - vec2( 0.0, 0.5 * ( uTear.x + uTear.w ) ) ) - vec2( uHole.z, 0.5 * ( uTear.w - uTear.x ) ), 0.0 ); return 0.5 * min( 1.0, ( length( q ) + max( vRest.z + 0.05, 0.0 ) * 0.8 ) / 1.1 ) + 0.5 * ( 0.65 * zNoise( vRest * 38.0 ) + 0.35 * zNoise( vRest * 140.0 ) ); }
 bool zGone( float port ) { return ( vHole.r > 0.02 && vHole.r > 1.0 - vOpen ) || port < 0.0; }`;
 
 class Skin {
   readonly u: { uDissolve: { value: number }; uHole: { value: number[] }; uTear: { value: number[] }; uSpine: { value: number }; uTaper: { value: number }; uWatch: { value: number } };
   constructor(melt: { value: number }) { this.u = { uDissolve: melt, uHole: { value: [0, 0, 0, 0] }, uTear: { value: [0, 0, 0, 0] }, uSpine: { value: 0 }, uTaper: { value: 1 }, uWatch: { value: 0 } }; }
-  set(h: Hole, spine: number): void { const [a, b, n] = h.y; this.u.uHole.value = [h.za, h.zb, h.w[0] - 0.003, h.w[0] - 0.022]; this.u.uTaper.value = h.w[1] / h.w[0]; this.u.uTear.value = [a + 0.006, b + 0.02, a + 0.03, n - 0.035]; this.u.uSpine.value = spine; }
+  set(h: Hole, spine: number): void { const [a, b, n] = h.y; this.u.uHole.value = [h.za, h.zb, h.w[0] - 0.008, h.w[0] - 0.042]; this.u.uTaper.value = h.w[1] / h.w[0]; this.u.uTear.value = [a + 0.013, b + 0.02, a + 0.05, n - 0.035]; this.u.uSpine.value = spine; }
   /** Открыта ли она тому, чей это экран. Тень рисуется глазами лампы, сама она зрителя не знает. */
   watch(o: Object3D, eye: Camera): void { E.setFromMatrixPosition(eye.matrixWorld).applyMatrix4(M.copy(o.matrixWorld).invert()); this.u.uWatch.value = -E.z / Math.hypot(E.x, E.z) > 0.27 ? 1 : 0; }
   private vertex(p: Shader): void { Object.assign(p.uniforms, this.u); p.vertexShader = swap(p.vertexShader, [['#include <common>', `#include <common>${HEAD}`], ['#include <skinning_vertex>', `${EYE}#include <skinning_vertex>${BODY}`]]); }
   dress(src: MeshStandardMaterial): MeshStandardMaterial {
-    const m = src.clone(); m.transparent = false; m.shadowSide = DoubleSide;
+    const m = src.clone(); const thin = src.side === DoubleSide; m.transparent = false; m.shadowSide = m.side = DoubleSide;
     m.onBeforeCompile = (p) => {
       this.vertex(p);
       p.fragmentShader = swap(p.fragmentShader, [
         ['#include <common>', `#include <common>${FRAG}`],
-        ['#include <map_fragment>', '#include <map_fragment>\nfloat zP = zPort(); if ( zGone( zP ) ) discard;\nfloat zM = zMelt(), zK = uDissolve * 1.12; if ( zM < zK - 0.001 && uDissolve > 0.0 ) discard;\ndiffuseColor.rgb *= mix( 1.0, vHole.g, vOpen ) * mix( 0.04, 1.0, smoothstep( 0.0, 0.022, zP ) ) * ( 1.0 - 0.85 * smoothstep( zK + 0.09, zK, zM ) * step( 0.001, uDissolve ) );'],
+        ['#include <map_fragment>', `#include <map_fragment>\nfloat zFace = ${thin ? '1.0' : 'gl_FrontFacing ? 1.0 : 0.0; if ( zFace < 0.5 && vOpen < 0.05 ) discard'}; float zP = zPort( zFace ); if ( zGone( zP ) ) discard;\nfloat zM = zMelt(), zK = ( 0.1 + uDissolve * ( 0.6 + 0.25 * uDissolve ) ); if ( zM < zK - 0.001 && uDissolve > 0.0 ) discard;\ndiffuseColor.rgb *= mix( 1.0, vHole.g, vOpen ) * mix( 0.04, 1.0, smoothstep( 0.0, 0.012, zP ) ) * ( 1.0 - 0.85 * smoothstep( zK + 0.09, zK, zM ) * step( 0.001, uDissolve ) ) * mix( 0.05, 1.0, zFace );`],
         // Изнанка не блестит: там нет ни лампы, ни неба.
-        ['#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 1.0, ( 1.0 - vHole.g ) * vOpen );'],
+        ['#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 1.0, max( 1.0 - zFace, ( 1.0 - vHole.g ) * vOpen ) );'],
       ]);
     };
-    m.customProgramCacheKey = () => 'mavka-2'; return m;
+    m.customProgramCacheKey = () => `mavka-3${thin}`; return m;
   }
   /** Тень. Обычно ровно тень напарника: у него в неё идут обратные грани. И смотрят, и светят сзади — тени нет вовсе, иначе всё, что видно в проёме, осталось бы тёмным. Кто смотрит спереди, тот видит обычную тень, откуда бы ни светили. */
-  shade(): MeshDepthMaterial {
+  shade(thin: boolean): MeshDepthMaterial {
     const m = new MeshDepthMaterial({ side: DoubleSide });
     m.onBeforeCompile = (p) => {
       this.vertex(p);
-      p.fragmentShader = swap(p.fragmentShader, [['#include <common>', `#include <common>${FRAG}\nuniform float uWatch;`], ['#include <map_fragment>', 'if ( vOpen > 0.5 && uWatch > 0.5 || gl_FrontFacing || ( uDissolve > 0.0 && zMelt() < uDissolve * 1.12 ) ) discard;']]);
+      p.fragmentShader = swap(p.fragmentShader, [['#include <common>', `#include <common>${FRAG}\nuniform float uWatch;`], ['#include <map_fragment>', `#include <map_fragment>\nif ( vOpen > 0.5 && uWatch > 0.5 ${thin ? '' : '|| gl_FrontFacing '}|| ( uDissolve > 0.0 && zMelt() < ( 0.1 + uDissolve * ( 0.6 + 0.25 * uDissolve ) ) ) ) discard;`]]);
     };
-    m.customProgramCacheKey = () => 'mavka-shade-2'; return m;
+    m.customProgramCacheKey = () => `mavka-shade-3${thin}`; return m;
   }
 }
 
 export class Mavka extends Actor implements MavkaView {
-  private look3: Skin | null = null; private depth: MeshDepthMaterial | null = null;
+  private look3: Skin | null = null; private readonly depth: MeshDepthMaterial[] = [];
   constructor(id: string, items?: ConstructorParameters<typeof Actor>[1], tint?: Record<string, number>) { super(load(id), items, tint); }
   private get coat(): Skin { return this.look3 ??= new Skin(this.dissolve); }
   protected override skin(src: MeshStandardMaterial): MeshStandardMaterial { return this.coat.dress(src); }
   protected override dress(m: Model): void {
-    super.dress(m); const h = m.info.hole as Hole, d = this.depth = this.coat.shade(); let spine = 0;
-    this.root.traverse((o) => { const s = o as SkinnedMesh; if (!s.isSkinnedMesh) return; const i = s.skeleton.bones.findIndex((b) => b.name === h.bone); if (i >= 0) spine = i; if ((s.material as MeshStandardMaterial).alphaTest === 0) { s.customDepthMaterial = d; s.onBeforeShadow = (_r, o, eye) => { this.coat.watch(o, eye); }; } }); this.coat.set(h, spine);
+    super.dress(m); const h = m.info.hole as Hole, d = this.depth; d.push(this.coat.shade(false), this.coat.shade(true)); let spine = 0;
+    this.root.traverse((o) => { const s = o as SkinnedMesh; if (!s.isSkinnedMesh) return; const i = s.skeleton.bones.findIndex((b) => b.name === h.bone); if (i >= 0) spine = i; s.customDepthMaterial = d[(s.material as MeshStandardMaterial).alphaTest ? 1 : 0]; s.onBeforeShadow = (_r, o, eye) => { this.coat.watch(o, eye); }; }); this.coat.set(h, spine);
   }
-  override dispose(): void { super.dispose(); this.depth?.dispose(); }
+  override dispose(): void { super.dispose(); for (const d of this.depth) d.dispose(); }
 }

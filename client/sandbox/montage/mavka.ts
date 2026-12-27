@@ -6,20 +6,24 @@
  * anim=walk&v=1.4&t=0.6 — клип и секунда; melt=0.5 — рассыпание; held=1 — фонарь в руке; night=0.3 — сколько света от неба; live=1 — идёт время.
  */
 import { CanvasTexture, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Vector3, BoxGeometry } from 'three';
-import { createEngine } from '../../src/engine/index.ts';
+import { createEngine, type Light } from '../../src/engine/index.ts';
 import { createMavka, createPartner, initArt, preloadArt, updateArt, type Body, type Jacket, type MavkaView, type PartnerView } from '../../src/art/index.ts';
 import { AnimNames } from '../../src/net/proto.gen.ts';
 
 // Моргание и взгляд случайны; для сравнения кадров случай один и тот же.
-let seed = 7; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-const ask = new URLSearchParams(location.search), num = (k: string, d: number) => Number(ask.get(k) ?? d), rad = Math.PI / 180;
+let seed = 7, ask = new URLSearchParams(location.search); Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const num = (k: string, d: number) => Number(ask.get(k) ?? d), rad = Math.PI / 180;
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { world, camera } = engine, say = document.getElementById('say')!;
 initArt({ renderer: engine.renderer, scene: engine.scene, base: new URL('../assets/', location.href).href, quality: engine.quality });
+const missing = await preloadArt(['mavka', 'flashlight']), names = AnimNames as readonly string[], sky = { ambient: engine.mood.ambient, moon: engine.mood.moonPower, exp: engine.mood.exposure }, props: Mesh[] = [], lights: Light[] = [], live: PartnerView[] = []; let left = 0;
+/** Поставить кадр заново на той же странице: модели и шейдеры уже на карте. */
+function stage(q: string): void {
+ask = new URLSearchParams(q); seed = 7; for (const o of props.splice(0)) o.removeFromParent(); for (const l of lights.splice(0)) engine.unlight(l); for (const a of live.splice(0)) { a.root.removeFromParent(); a.dispose(); }
 const who = (ask.get('who') ?? 'm') as Body, jacket = (ask.get('jacket') ?? (who === 'm' ? 'navy' : 'mustard')) as Jacket, from = num('from', 180) * rad, dist = num('dist', 4.5), dir = new Vector3(Math.sin(from), 0, Math.cos(from));
 const eye = dir.clone().multiplyScalar(dist).setY(num('eye', 1.62)); camera.position.copy(eye); camera.fov = num('fov', 66); camera.near = 0.03; camera.updateProjectionMatrix(); camera.lookAt(0, num('at', 1.2), 0);
-engine.mood.ambient *= num('night', 1); engine.mood.moonPower *= num('night', 1);
+engine.mood.ambient = sky.ambient * num('night', 1); engine.mood.moonPower = sky.moon * num('night', 1); engine.mood.exposure = num('exp', sky.exp); const lit = (l: Light): void => { engine.light(l); lights.push(l); };
 
-const put = (o: Mesh): Mesh => { o.castShadow = o.receiveShadow = true; world.add(o); return o; };
+const put = (o: Mesh): Mesh => { o.castShadow = o.receiveShadow = true; world.add(o); props.push(o); return o; };
 { const g = put(new Mesh(new PlaneGeometry(60, 60), new MeshStandardMaterial({ color: 0x3a352c, roughness: 0.95 }))); g.rotation.x = -Math.PI / 2; }
 if (ask.has('board')) {
   // Номер 40 см: белая краска на тёмных досках. Цифра ровно 0,4 м высотой.
@@ -28,14 +32,16 @@ if (ask.has('board')) {
   const map = new CanvasTexture(c); map.colorSpace = SRGBColorSpace; map.anisotropy = 8; const b = num('board', 8), y = num('boardy', 1.15), o = put(new Mesh(new BoxGeometry(2.4, 1.2, 0.05), new MeshStandardMaterial({ map, roughness: 0.9 })));
   o.position.copy(eye).addScaledVector(dir, -b).setY(y); o.rotation.y = from;
 }
-const names = AnimNames as readonly string[], anim = Math.max(0, names.indexOf(ask.get('anim') ?? 'idle')), live: PartnerView[] = [], missing = await preloadArt(['mavka', 'flashlight']);
+const anim = Math.max(0, names.indexOf(ask.get('anim') ?? 'idle'));
 const stand = (a: PartnerView, x: number, z = 0): void => { a.root.position.set(x, 0, z); a.root.rotation.y = Math.atan2(eye.x - x, eye.z - z) - from; world.add(a.root); engine.reflects(a.root); live.push(a); };
 const her = ask.has('real') ? createPartner(jacket, who) : createMavka(jacket, who); const side = num('pair', 0) / 2, right = new Vector3(Math.cos(from), 0, -Math.sin(from)); stand(her, -right.x * side, -right.z * side);
 if (side) stand(createPartner(jacket, who), right.x * side, right.z * side);
-await new Promise((r) => setTimeout(r, 60)); for (const a of live) { if (ask.has('held')) { a.setItem('flashlight'); a.setLight(true); } a.setState(anim, num('v', anim === 1 ? 1.4 : 0)); }
+for (const a of live) { if (ask.has('held')) { a.setItem('flashlight'); a.setLight(true); } a.setState(anim, num('v', anim === 1 ? 1.4 : 0)); }
 if (ask.has('melt')) (her as Partial<MavkaView>).setDissolve?.(num('melt', 0));
-if (ask.has('torch')) engine.light({ kind: 'spot', pos: new Vector3(0.2, -0.22, -0.1), dir: new Vector3(-0.03, 0.02, -1), parent: camera, color: 0xfff0d2, intensity: num('torch', 1) * 40, range: 30, angle: 0.44, soft: 0.6, key: 1 });
-if (ask.has('lamp')) { const [a = 0, d = 3] = ask.get('lamp')!.split(',').map(Number), p = new Vector3(Math.sin(a * rad) * d, 1.35, Math.cos(a * rad) * d); engine.light({ kind: 'spot', pos: p, dir: new Vector3(0, 1.1, 0).sub(p).normalize(), color: 0xfff0d2, intensity: 40, range: 30, angle: 0.5, soft: 0.6, key: 2 }); }
-let left = num('t', 1); engine.add({ update(dt) { let d = ask.has('live') ? dt : left; if (!ask.has('live')) left = 0; do { const s = Math.min(d, 1 / 30); for (const a of live) a.update(s, num('lod', 0) as 0); d -= s; } while (d > 1e-6); updateArt(dt, camera); } });
-(globalThis as Record<string, unknown>).karpaty = { engine, her }; await engine.start(); if (ask.has('exp')) engine.mood.exposure = num('exp', 1);
+if (ask.has('torch')) lit({ kind: 'spot', pos: new Vector3(0.2, -0.22, -0.1), dir: new Vector3(-0.03, 0.02, -1), parent: camera, color: 0xfff0d2, intensity: num('torch', 1) * 40, range: 30, angle: 0.44, soft: 0.6, key: 1 });
+if (ask.has('lamp')) { const [a = 0, d = 3] = ask.get('lamp')!.split(',').map(Number), p = new Vector3(Math.sin(a * rad) * d, 1.35, Math.cos(a * rad) * d); lit({ kind: 'spot', pos: p, dir: new Vector3(0, 1.1, 0).sub(p).normalize(), color: 0xfff0d2, intensity: 40, range: 30, angle: 0.5, soft: 0.6, key: 2 }); }
+left = num('t', 1);
+}
+stage(location.search); engine.add({ update(dt) { let d = ask.has('live') ? dt : left; if (!ask.has('live')) left = 0; do { const s = Math.min(d, 1 / 30); for (const a of live) a.update(s, num('lod', 0) as 0); d -= s; } while (d > 1e-6); updateArt(dt, camera); } });
+(globalThis as Record<string, unknown>).karpaty = { engine, stage }; await engine.start();
 const s = engine.stats; setTimeout(() => { if (missing.length || !ask.has('still')) say.textContent = `${missing.length ? `нет файлов: ${missing.join(', ')}\n` : ''}вызовов ${s.calls}, ${(s.tris / 1000).toFixed(1)} тыс., ${s.mb.toFixed(1)} МБ`; document.documentElement.dataset.ready = '1'; }, 900);

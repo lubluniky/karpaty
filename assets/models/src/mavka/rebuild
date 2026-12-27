@@ -1,0 +1,5 @@
+#!/bin/bash
+# Пересобрать обеих Мавок из нынешнего напарника: assets/models/src/mavka/rebuild (на карте, ~минута; первый раз дольше)
+set -e; cd "$(git rev-parse --show-toplevel)"
+CORES=6 assets/models/src/kit/gpu mavka 'python assets/models/src/mavka/build.py m & a=$!; python assets/models/src/mavka/build.py f; b=$?; wait $a && exit $b'
+cp out/mavka-{m,f}.{glb,json} assets/models/; ls -l assets/models/mavka-*
