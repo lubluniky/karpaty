@@ -57,7 +57,8 @@
     if (g.f === 2 && s.train.v > 0.1 && h.frame === 0) return; if (!to(g)) { since = 0; return; } press(false);
     if (g.tick) showTicket(mine);
     if (g.bump) { if (!since) since = t; if (t - since < 1.6) { h.yaw = -Math.PI / 2; press(true); return; } press(false); const e = who.man(); if (e) aim(e); if (t - since > g.wait) next(); return; }
-    if (g.use || g.table) { const e = g.table ? all().find((q) => q.frame === 2 && q.typeName === 'look5') : ent(g.use); if (!e) { bot.missed.push(`нет вещи ${g.use ?? 'стол'}`); next(); return; } if (!was) { look(e); if (act({ do: Do.use, id: e.id }, 2.5)) { was = 1; since = t; } return; } if (t - since > g.wait) next(); return; }
+    if (g.table && !was && held() === mine) { showTicket(mine, true); return; } // билет в руке — на столике пусто: сперва убираем
+    if (g.use || g.table) { const e = g.table ? all().find((q) => q.frame === 2 && q.typeName === 'table5') : ent(g.use); if (!e) { bot.missed.push(`нет вещи ${g.use ?? 'стол'}`); next(); return; } if (!was) { look(e); if (act({ do: Do.use, id: e.id }, 2.5)) { was = 1; since = t; } return; } if (t - since > g.wait) next(); return; }
     if (g.turn) { showTicket(mine); if (held() !== mine) return; const w = who.window(); if (w) aim(w); if (bot.read) h.pitch = -0.5; const r = z.game.reach; if (!since) { if (!wish) wish = t; if (r.deed === 'use' && !r.seen) { push('use', true); bot.pressed.turn = (bot.pressed.turn ?? 0) + 1; since = t; wish = 0; } else if (t - wish > 3) { bot.missed.push('билет в руке, а перевернуть его нечем'); wish = 0; next(); } return; } if (t - since > 0.12 && !up) { up = true; push('use', false); } if (t - since > g.wait) next(); return; }
     const p = who[g.gaze]?.(); if (p) aim(p); if (g.close && Math.hypot(m.wx - h.at.x, m.wz - h.at.z) > 1.5) return; if (!since) since = t; if (t - since > g.wait) next();
   };

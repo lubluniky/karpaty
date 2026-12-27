@@ -25,7 +25,7 @@
     { "id": "chair5", "type": "chair5", "point": "chair5" },
     { "id": "edges5", "type": "edges5", "point": "edges5" },
     { "id": "place5", "type": "place5", "point": "place5" },
-    { "id": "table", "type": "look5", "frame": 2, "at": [-0.95, 1.8, 2.02] },
+    { "id": "table", "type": "table5", "frame": 2, "at": [-0.95, 1.8, 2.02] },
     { "id": "dawn", "type": "dawn", "frame": 2, "at": [0, 1.05, 0] },
     { "id": "handset5", "type": "handset", "point": "handset5", "at": [0, 0.9225, 0], "yaw": 3.1416 } ],
   "loot": [],

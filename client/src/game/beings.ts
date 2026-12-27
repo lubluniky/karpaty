@@ -60,6 +60,8 @@ export class Beings {
   private sun: NetEntity | null = null;
   /** Рассвет 0–100, −1 — его в главе нет. */
   get dawn(): number { return this.sun && this.map.get(this.sun.id)?.e === this.sun ? this.sun.state : -1; }
+  /** Билет лежит на столике: рассвело, и свою половину убрали из руки. Половин две, и у обоих в руках, и на столике сразу они не бывают. */
+  get paper(): boolean { const s = this.net.state, me = s.entities.get(s.me); return this.dawn > 0 && !(s.items[me ? me.state >> 8 : 0] ?? '').startsWith('ticket'); }
   /** Есть ли на свете существо с таким именем типа. */
   has(name: string): boolean { for (let i = 0; i < this.list.length; i++) if (this.list[i]!.name === name) return true; return false; }
 
@@ -126,6 +128,7 @@ export class Beings {
         if (e.hp !== v.hp) { if (e.hp < v.hp) v.prop.hit(); v.hp = e.hp; v.prop.setDamage(e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
         if (v.prop.setState) { if (e.state !== v.state) { v.state = e.state; v.prop.setState(e.state); } } // Value у таких вещей — номер в главе
         else if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value > 1 ? e.value / 100 : e.value); }
+        if (v.name === 'table5' && v.root) v.root.visible = this.paper;
         v.prop.update(dt);
       } else if (v.lamp) this.fixture(v, dt);
       else if (v.name === 'clock') { if (e.value !== v.level) { v.level = e.value; this.roll.saloons.get(e.frame)?.late(e.value > 0); } }
