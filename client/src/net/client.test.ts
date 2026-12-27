@@ -89,7 +89,12 @@ test('рывок после пробки сглажен и кончается н
   assert.ok(Math.abs(last - 5) < 0.01, `застрял в ${last}`);
   c.close();
 });
-
+test('непонятная записка: в консоли нет ни слова из неё', () => {
+  const { c, s } = enter(), old = console.warn, said: unknown[] = []; console.warn = (...a: unknown[]) => { said.push(...a); };
+  try { say(s, (w) => P.writeNote(w, { ...P.newNote(), topic: 'x', json: 'тайна' })); } finally { console.warn = old; }
+  assert.ok(said.length); assert.ok(!said.some((x) => typeof x !== 'string' || x.includes('тайна')), String(said));
+  c.close();
+});
 test('место, которое никто не слушал, не пропадает: лежит в состоянии вместе с главой', () => {
   const { c, s } = enter(); // подписчиков ещё нет: модели грузятся, а билет уже отдан
   say(s, (w) => P.writePlace(w, { ...P.newPlace(), frame: 2, x: 0.5, y: 1, z: -2, yaw: 1, epoch: 3, chapter: 1 }));

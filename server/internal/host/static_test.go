@@ -3,9 +3,12 @@ package host
 import (
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -99,5 +102,47 @@ func TestDoorTells(t *testing.T) {
 	defer mu.Unlock()
 	if fmt.Sprint(got) != "[Оля-1-true Оля-1-false]" {
 		t.Errorf("the door told %v", got)
+	}
+}
+
+// A page tells why it opens itself anew: one word of ours into the journal, nothing else.
+func TestWhy(t *testing.T) {
+	var b strings.Builder
+	log.SetOutput(&b)
+	defer log.SetOutput(os.Stderr)
+	s := &Server{Files: fstest.MapFS{}}
+	ask := func(method, path, origin string) int {
+		q := httptest.NewRequest(method, "http://127.0.0.1/why?"+path, strings.NewReader("whatever a page likes to say"))
+		if origin != "" {
+			q.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, q)
+		return w.Code
+	}
+	for _, x := range []struct {
+		method, path, origin string
+		code                 int
+		log                  string
+	}{
+		{"POST", "w=gl&n=2", "", 204, "page opens itself anew: gl, 2 in five minutes"},
+		{"POST", "w=gl&back=7", "http://127.0.0.1", 204, "page is back: gl, 7 s"},
+		{"POST", "w=gl&stop=1", "", 204, "page gives up: gl"},
+		{"POST", "w=load&n=99999999", "", 204, "load, 9999 in"},
+		{"POST", "w=Rubbish%0Ahere", "", 204, ""},
+		{"GET", "w=gl", "", 405, ""},
+		{"POST", "w=gl", "https://evil.example", 403, ""},
+	} {
+		b.Reset()
+		if c := ask(x.method, x.path, x.origin); c != x.code || !strings.Contains(b.String(), x.log) || x.log == "" && b.Len() > 0 {
+			t.Errorf("%s %s: %d %q", x.method, x.path, c, b.String())
+		}
+	}
+	for range 600 {
+		ask("POST", "w=gl", "")
+	}
+	b.Reset()
+	if ask("POST", "w=gl", ""); b.Len() > 0 {
+		t.Error("a page gone mad fills the journal")
 	}
 }

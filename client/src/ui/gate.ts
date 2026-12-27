@@ -1,4 +1,5 @@
 /** Всё, что закрывает игру само: загрузка, обрыв связи, отказ, поворот телефона, оба упали. */
+import { again as reopen } from '../net/again.ts';
 import type { Net } from '../net/types.ts';
 import { el, Flag, Num, svg, Txt } from './dom.ts';
 import { icon } from './icons.ts';
@@ -11,7 +12,7 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   // загрузка: чёрный экран, линия с пятью остановками и огонёк, который едет к следующей
   const load = el('section', 'load', parent); load.hidden = true; load.dataset.ui = '';
   const name = new Txt(el('h2', '', load)), time = new Txt(el('span', 'load-time', load)), way = el('div', 'way', load), done = el('i', 'way-done', way), lamp = el('i', 'way-lamp', way), stops = Array.from({ length: STOPS }, () => new Flag(el('b', '', way), 'been'));
-  const what = new Txt(el('p', 'load-what', load)), rule = new Txt(el('p', 'load-rule', load)), again = el('button', 'go', load), againT = new Txt(el('span', '', again)); again.type = 'button'; again.hidden = true; again.onclick = () => location.reload();
+  const what = new Txt(el('p', 'load-what', load)), rule = new Txt(el('p', 'load-rule', load)), again = el('button', 'go', load), againT = new Txt(el('span', '', again)); again.type = 'button'; again.hidden = true; again.onclick = () => { reopen('hand'); };
   const vWay = new Num(way, '--p', 0.004); void done; void lamp;
   // связь: узкая полоса со шкалой приёмника, мир под ней замер
   const link = el('section', 'link', parent); link.hidden = true; link.dataset.ui = ''; const box = el('div', 'link-box', link); box.append(svg(`<svg class="dial" viewBox="0 0 300 34" aria-hidden="true"><path d="${Array.from({ length: 31 }, (_, i) => `M${i * 10} ${i % 5 ? 22 : 13}V32`).join('')}"/><path class="needle" d="M0 4V34"/></svg>`));
@@ -26,14 +27,14 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   const showLoad = () => {
     const on = failed() || (started && net.state.link !== 'refused' && (part < 1 || (!seen && !here()))); if (load.hidden === on) load.hidden = !on; if (!on) { if (started && here()) seen = true; wait = 0; return; }
     const c = Math.max(1, net.state.chapter || 1); name.set(t(`chapter.${c}`)); const tm = t(`chapter.${c}.time`); time.set(tm.startsWith('chapter.') ? '03:33' : tm); stops.forEach((s, i) => s.set(i < c - 1)); vWay.set((c - 1 + (failed() ? 0.4 : part)) / STOPS);
-    what.set(t(failed() ? key : part < 1 ? 'ui.loading.world' : wait > 8 ? 'ui.loading.nobody' : 'ui.loading.link')); rule.set(failed() ? '' : t(`ui.rule.${ruleN + 1}`)); againT.set(t('ui.reload')); if (again.hidden === failed()) again.hidden = !failed();
+    what.set(t(failed() || key === 'ui.loading.gl' ? key : part < 1 ? 'ui.loading.world' : wait > 8 ? 'ui.loading.nobody' : 'ui.loading.link')); rule.set(failed() ? '' : t(`ui.rule.${ruleN + 1}`)); againT.set(t('ui.reload')); if (again.hidden === failed()) again.hidden = !failed();
   };
   const showLink = () => {
     const s = net.state, no = s.link === 'refused', on = no || (seen && lost > 0.8); if (link.hidden === on) link.hidden = !on; if (!on) return;
     const why = no ? (['version', 'hero_taken', 'replaced'].includes(s.reason) ? s.reason : 'other') : lost > 15 ? 'long' : 'lost'; if (why === linkKey) return; linkKey = why;
     link.className = no ? 'link no' : 'link'; lT.set(t(`ui.link.${why}`)); lP.set(t(`ui.link.${why}.more`)); lB.hidden = why === 'lost'; lBT.set(t(why === 'hero_taken' ? 'ui.link.swap' : why === 'replaced' ? 'ui.link.here' : 'ui.reload'));
   };
-  lB.onclick = () => { if (linkKey === 'hero_taken') back(); location.reload(); };
+  lB.onclick = () => { if (linkKey === 'hero_taken') back(); reopen('hand'); };
   const showEnd = (dt: number) => {
     const s = net.state, me = s.entities.get(s.me); let all = seen && s.link === 'open' && !!me && (me.state & DOWN) !== 0;
     if (all) for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me || !m.online) continue; const e = s.entities.get(m.id); if (e && (e.state & DOWN) === 0) { all = false; break; } }
