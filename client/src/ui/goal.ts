@@ -21,7 +21,7 @@ const WANT: Record<string, Want> = {
   'ch1.steam.0': { fit: 'firebox' },
   'ch1.depart.0': { fit: 'handbrake' }, 'ch1.depart.1': { aboard: true }, 'ch1.depart.2': { fit: 'throttle' },
   'ch1.ride.0': { point: 'roof' }, 'ch2.ride.0': { point: 'roof' }, // точка есть, только пока зовут на крышу: game/game.ts, climb()
-  'ch1.tree.0': { item: 'saw' }, 'ch1.tree.1': { point: 'tree' }, 'ch1.go_on.0': { aboard: true },
+  'ch1.ride.1': { fit: 'brake' }, 'ch1.tree.0': { item: 'saw' }, 'ch1.tree.1': { point: 'tree' }, 'ch1.go_on.0': { aboard: true },
   'ch2.gate.0': { item: 'crank_broken' }, 'ch2.iron.0': { point: 'iron' }, 'ch2.crank.0': { aboard: true, then: { fit: 'workbench' } }, 'ch2.winch.0': { point: 'winch' }, 'ch2.winch.1': { point: 'winch' },
   'ch2.steam.0': { fit: 'firebox' }, 'ch2.depart.0': { fit: 'handbrake' }, 'ch2.depart.1': { aboard: true }, 'ch2.depart.2': { fit: 'throttle' },
 };

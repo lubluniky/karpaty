@@ -1,6 +1,7 @@
 /** Репетиция: всё, что выйдет на сцену после загрузки, один раз проходит перед видеокартой ещё под экраном загрузки.
  *  Иначе первый безбилетник, щит на окне или топор в руке останавливают кадр: собирается шейдер, заливаются картинки. */
 import { Group, type Object3D } from 'three';
+import { near } from '../art/near.ts';
 import type { Engine } from '../engine/types.ts';
 import type { Art, PropView } from './art.ts';
 import { BUILDS, ITEMS, MONSTERS, PROPS } from './data.ts';
@@ -15,10 +16,11 @@ let shown = 0;
 
 /** Дождаться мира, показать видеокарте всю труппу главы n, снять отражения вагонов и пойти. Второй раз — только новое. */
 export async function rehearse(e: Engine, g: Game, art: Art, n: number): Promise<void> {
-  const stage = new Group(), props: PropView[] = [], held: Object3D[] = [], first = shown === 0;
+  const stage = new Group(), props: PropView[] = [], held: Object3D[] = [], flown: Object3D[] = [], first = shown === 0;
   if (n > shown) {
     const kinds = new Set([...upto(PROPS, n).filter((k) => !BARE.has(k)), ...Object.keys(ITEMS), ...Object.keys(BUILDS).filter((k) => !BUILDS[k]!.fixed && ((BUILDS[k] as { chapter?: number }).chapter ?? 1) <= n)]);
     for (const k of kinds) { const v = art.createProp(k); props.push(v); stage.add(v.root); }
+    for (const k of Object.keys(ITEMS)) { const v = art.createProp(k); props.push(v); flown.push(v.root); stage.add(v.root); }
     if (art.createHeld) held.push(art.createHeld('iron')); for (const k of Object.keys(ITEMS)) { if (art.createHeld) held.push(art.createHeld(k)); else { const v = art.createProp(k); props.push(v); held.push(v.root); } }
     // Существа поздних глав приезжают только к своей главе; без модели репетировать нечего.
     await art.preloadArt(upto(MONSTERS as unknown as Record<string, { chapter?: number }>, n).filter((k) => k !== 'passenger'));
@@ -27,7 +29,8 @@ export async function rehearse(e: Engine, g: Game, art: Art, n: number): Promise
     shown = n;
   }
   // Модели уже скачаны, но на места встают в следующий миг. В руке у вещи свой шейдер: угол 50° и мягкий свет у самых глаз.
-  await new Promise((ok) => setTimeout(ok)); for (const o of held) { e.hold(o); if (o.name.startsWith('ticket')) o.traverse(paper); }
+  await new Promise((ok) => setTimeout(ok)); g.hands.hold(); for (const o of held) { e.hold(o); if (o.name.startsWith('ticket')) o.traverse(paper); }
+  for (const o of flown) near(o); // летит с полки в кулак (carry.ts): свет уже как у глаз, а угол ещё общий — это третий шейдер вещи
   e.world.add(stage);
   await e.start(() => {
     stage.removeFromParent(); stage.clear(); for (const o of held) e.drop(o); for (const v of props) v.dispose();
