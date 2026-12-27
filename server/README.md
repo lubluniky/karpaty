@@ -16,6 +16,7 @@
 
 ```
 go run ./cmd/karpaty -demo 60 -new -quiet -addr 127.0.0.1:7790   # без правил, Do.throttle трогает поезд
+go run ./cmd/karpaty -dir .. -new -chapter 2 -save /tmp/ch2.json   # новая игра сразу с главы 2; без -new поверх сохранения не пустит
 go run ./cmd/bot -addr 127.0.0.1:7790 -for 30s                # двое ходят по вагону, КБ/с и /stats
 KARPATY=127.0.0.1:7790 node --test ../client/src/net/live.test.ts # два настоящих клиента: езда, прыжок, обрыв; 27 с, только на свежем хосте
 go test ./internal/game -run xx -bench Tick60                 # цена такта

@@ -52,7 +52,7 @@ export const ch2: Design = {
   points: {
     start: { s: 135.5, r: 2 }, lisova: { s: 150, r: 4 }, tunnel: { s: 2540, r: 4 }, stop1: { s: 150, r: 4 }, stop2: { s: 2540, r: 4 },
     // Ворота и лебёдка. Рукоять-обломок лежит под лебёдкой.
-    gate: { s: 200.5, d: 0, r: 3, rail: true }, winch: { s: 199, d: 4.5, r: 1, yaw: Math.PI }, stub: { s: 198, d: 5.6, r: 1 }, lift_scheme: { s: 169, d: 12.2, r: 1 },
+    gate: { s: 200.5, d: 0, r: 3, rail: true }, winch: { s: 199, d: 4.5, r: 1, yaw: 0 }, stub: { s: 198, d: 5.6, r: 1 }, lift_scheme: { s: 167.9, d: 12.7, r: 1 },
     canteen_in: { s: 148.5, d: 14, r: 1 }, canteen_out: { s: 168.5, d: 14, r: 1 }, around: { s: 160, d: 21, r: 1 }, sink: { s: 165.5, d: 12, r: 1 }, plate1: { s: 153.9, d: 13.2, r: 1 }, plate2: { s: 157.9, d: 14.8, r: 1 }, place2: { s: 161.5, d: 13.2, r: 1 },
     shed_in: { s: 186, d: 8.5, r: 1 }, shed_out: { s: 186, d: 21.5, r: 1 }, iron: { s: 186, d: 15, r: 3 },
     // Мавка. glimpse: первый показ; lure: зовёт меж штабелей; niche: спиной к стене будки.
