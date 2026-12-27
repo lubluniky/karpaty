@@ -26,7 +26,7 @@
  "ui.build.place": "Поставить",
  "ui.goal.logs": "лес",
  "ui.goal.tree": "ель",
- "ui.goal.train": "поезд",
+ "ui.goal.enter": "вход",
  "ui.goal.m": "{n} м",
  "ui.friend": "Друг",
  "ui.mate.down": "{name} лежит · {n} м",
