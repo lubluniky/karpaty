@@ -34,6 +34,8 @@ export PATH=/root/shots/node/bin:/root/shots/go/bin:\$PATH GOPATH=/root/shots/go
 ( flock 9; cd /root/shots
   [ -f ok1 ] || { mkdir -p node; V=\$(curl -sfL https://nodejs.org/dist/latest-v24.x/ | grep -o 'node-v24[0-9.]*-linux-x64.tar.xz' | head -1); curl -sfL https://nodejs.org/dist/latest-v24.x/\$V | tar xJ -C node --strip-components 1
     npm init -y >/dev/null; npm i --silent --no-audit --no-fund playwright@1.66.1; npx playwright install --with-deps chromium >inst.log 2>&1; touch ok1; }
+  # Без libEGL Chromium молча рисует процессором: 12 ядер на страницу, карта стоит.
+  ldconfig -p | grep -q libEGL.so.1 && ldconfig -p | grep -q libGLESv2.so.2 || { apt-get update -qq && apt-get install -y -qq libegl1 libgles2; } >egl.log 2>&1
   [ -x go/bin/go ] || curl -sfL https://go.dev/dl/\$(curl -sfL 'https://go.dev/VERSION?m=text' | head -1).linux-amd64.tar.gz | tar xz
 ) 9>/root/shots/.lock
 cd $R; H=\$(sha1sum package-lock.json | cut -c1-12); M=/root/shots/nm-\$H
