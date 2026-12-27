@@ -5,11 +5,12 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { ours } from '../../../tools/qa/host.mjs';
 const tmp = mkdtempSync(join(tmpdir(), 'own-')), exe = join(tmp, 'host'), file = join(tmp, 'personal.json'); let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'хорошо' : 'ПЛОХО ', n, x); }, A = 'Вигадка-Перша', B = 'Вигадка-Друга';
 writeFileSync(file, JSON.stringify({ names: { mustard: A, blue: B }, letter: { text: [], sign: '' }, photos: [], places: {}, radio: [] }), { mode: 0o600 });
 const built = spawnSync('go', ['build', '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status !== 0) { console.error(built.error ?? built.stderr); process.exit(1); }
 const port = await new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); }), base = `http://127.0.0.1:${port}/`;
-const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(tmp, 's.json'), '-quiet', '-new'], { env: { ...process.env, KINTSEVA_PERSONAL: file } }); let said = ''; for (const s of [host.stdout, host.stderr]) s.on('data', (d) => { said += d; }); for (let i = 0; i < 100; i++) { if (await fetch(base).then((r) => r.ok, () => false)) break; await new Promise((r) => setTimeout(r, 100)); }
+const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(tmp, 's.json'), '-quiet', '-new'], { env: { ...process.env, KINTSEVA_PERSONAL: file } }); let said = ''; for (const s of [host.stdout, host.stderr]) s.on('data', (d) => { said += d; }); await ours(host, port);
 const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] }), log = [];
 const ready = (p) => p.waitForFunction(() => globalThis.karpaty?.game?.placed && !globalThis.karpaty.ui.busy, null, { polling: 250, timeout: 60000 });
 const enter = async (name, hero) => { const c = await b.newContext({ viewport: { width: 912, height: 420 }, hasTouch: true, isMobile: true }), p = await c.newPage(); p.on('crash', () => console.log('страница упала')); p.on('console', (m) => log.push(m.text())); await p.addInitScript(([n, h]) => { localStorage.setItem('kin.lit', '1'); localStorage.setItem('kin.me', JSON.stringify({ name: n, hero: h })); }, [name, hero]); await p.goto(`${base}index.html?q=low&dpr=1`); await p.waitForSelector('.start.whole .go'); await p.tap('.start .go'); await ready(p); return p; };

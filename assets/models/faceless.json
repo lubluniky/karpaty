@@ -101,5 +101,8 @@
   "crawl": 1.2,
   "climb": 1.6,
   "pull": 0.8
- }
+ },
+ "look": "man",
+ "height": 1.77,
+ "melt": 1
 }

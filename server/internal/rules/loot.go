@@ -177,20 +177,29 @@ func (r *Rules) take(p *game.Player, e *game.Entity) bool {
 	r.emit(ev{what: proto.WhatPick, src: p.ID, dst: e.ID, typ: e.Type, n: int(e.Value - left)})
 	r.log("pick", p)
 	p.Touch()
-	late := false // a half of the ticket is held up only while that is the goal
-	if r.ticket(e.Type) {
-		q, _ := r.current()
-		late = q == nil || q.Steps[len(q.Steps)-1].Do != "hold_up"
-	}
-	if p.Self.Held == 0 && r.d.it(e.Type).Slot == "hand" && !late {
-		p.Self.Held = e.Type
-	}
+	r.hand(p, e.Type)
 	if e.Value = left; left > 0 {
 		return false
 	}
 	r.items = without(r.items, e)
 	r.g.Remove(e)
 	return true
+}
+
+// hand: what was just got and is for the hand is in the hand at once, if there is nothing in it or
+// just a lamp: that one shines from the bag as well. Another tool, or the ticket, stays where it is.
+func (r *Rules) hand(p *game.Player, item uint16) {
+	d, held := r.d.it(item), p.Self.Held
+	if d.Slot != "hand" || held == item || held != 0 && r.d.it(held).Light == 0 && count(p.Self.Slots, held) > 0 || held != 0 && item == r.d.flashlight {
+		return
+	}
+	if r.ticket(item) { // it is held up only while that is the goal
+		if q, _ := r.current(); held != 0 || q == nil || q.Steps[len(q.Steps)-1].Do != "hold_up" {
+			return
+		}
+	}
+	p.Self.Held = item
+	p.Touch()
 }
 
 // gain puts things in the bag; what does not fit falls at the feet.
@@ -202,6 +211,7 @@ func (r *Rules) gain(p *game.Player, item, n uint16) {
 	if n > left {
 		r.emit(ev{what: proto.WhatPick, src: p.ID, typ: item, n: int(n - left)})
 		p.Touch()
+		r.hand(p, item)
 	}
 	if left > 0 {
 		r.fail(p, "bag")

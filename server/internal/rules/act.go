@@ -10,6 +10,15 @@ import (
 // Act is what a player wants. Everything is checked here.
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
+	if a.Do == proto.DoPause && a.N == 2 { // the picture is gone; 3: it is back
+		if p.Blind == 0 {
+			p.Blind = r.g.Tick + blind*game.Rate
+		}
+		return
+	}
+	if p.Blind = 0; a.Do == proto.DoPause && a.N == 3 {
+		return
+	}
 	p.Loading = false                            // who presses a button sees the game
 	p.Paused = a.Do == proto.DoPause && a.N != 0 // who does anything else is back
 	if a.Do == proto.DoPause {
@@ -385,11 +394,20 @@ func (r *Rules) craft(p *game.Player, n int) {
 		r.fail(p, "near_"+c.Near)
 		return
 	}
+	h.cool, h.making = c.Time, n
+}
+
+// made: the hands are through with it, now it is there. Whoever fell or left meanwhile has the wood still.
+func (r *Rules) made(p *game.Player, n int) {
+	hero(p).making = 0
+	c := &r.d.recipe[n]
+	if !r.up(p) || !has(p.Self.Slots, c.needs) {
+		return
+	}
 	for _, s := range c.needs {
 		take(p.Self.Slots, s.item, int(s.n))
 	}
 	r.gain(p, c.item, max(c.N, 1))
-	h.cool = c.Time
 	r.s.Crafted[c.Item]++
 	p.Touch()
 	r.emit(ev{what: proto.WhatCraft, src: p.ID, typ: c.item, n: int(max(c.N, 1))})
@@ -583,8 +601,12 @@ func (r *Rules) moveItem(p *game.Player, box *game.Entity, from, to int) {
 		r.fail(p, "nothing")
 		return
 	}
-	shift(a, i, b, k, r.d.it(a[i].Item).Stack)
+	it := a[i].Item
+	shift(a, i, b, k, r.d.it(it).Stack)
 	p.Touch()
+	if box != nil && from >= 128 && to < 128 && b[k].Item == it {
+		r.hand(p, it)
+	}
 	if box != nil {
 		r.showBox(p, box)
 	}
@@ -624,6 +646,7 @@ func (r *Rules) gift(p *game.Player, e *game.Entity, item uint16, n int) {
 	r.emit(ev{what: proto.WhatGift, src: p.ID, dst: o.ID, typ: item, n: n - int(left)})
 	p.Touch()
 	o.Touch()
+	r.hand(o, item)
 }
 
 func (r *Rules) dodge(p *game.Player) {
