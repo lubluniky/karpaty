@@ -16,9 +16,9 @@ def stand(r, width=.095, drop=.012, lean=0., yaw=0., hips_yaw=0.):
     return p
 def plant(r, p, s, at, yaw=0., pitch=0., pole=(0, 0, 1)):
     """Поставить стопу: at — точка пола под щиколоткой (y = высота подошвы), yaw — разворот носка, pitch+ носок вниз (пятка поднята)."""
-    foot, toe = f"foot_{s}", f"toe_{s}"; x = 1 if s == "l" else -1; h = r.pos[foot][1]; out = np.degrees(np.arctan2(*(r.pos[toe] - r.pos[foot])[[0, 2]])); q = qmul(R(0, yaw - out, 0), ID); q = qmul(q, qaxis(qrot(qinv(q), qrot(R(0, yaw, 0), (1, 0, 0))), pitch)) ; at = np.asarray(at, float); a = np.array([at[0], at[1], at[2]])
-    ball = r.pos[toe] - r.pos[foot]; ball = np.array([ball[0], -h, ball[2]])            # крутим вокруг носка: он остаётся на полу
-    A = a + np.array([0, h, 0]) if pitch <= 0 else a + np.array([0, h, 0]) + qrot(R(0, yaw - out, 0), ball) - qrot(q, ball); return r.ik(p, f"thigh_{s}", f"calf_{s}", foot, A, pole, end=q)
+    foot, toe = f"foot_{s}", f"toe_{s}"; h = r.pos[foot][1]; ball = r.pos[toe] - r.pos[foot]; out = np.degrees(np.arctan2(ball[0], ball[2])); y = R(0, yaw - out, 0); ax = qrot(qinv(y), qrot(R(0, yaw, 0), (1, 0, 0))); q = qmul(y, qaxis(ax, pitch)); A = np.asarray(at, float) + [0, h, 0]
+    if pitch > 0: A = A + qrot(y, ball) - qrot(q, ball); p[toe] = qaxis(ax, -min(pitch, 62.))      # крутим вокруг сустава носка, сам носок лежит на полу
+    return r.ik(p, f"thigh_{s}", f"calf_{s}", foot, A, pole, end=q)
 def palm(r, p, s, at, dirn, normal, pole):
     """Приложить ладонь: at — точка запястья, dirn — куда смотрят пальцы, normal — куда смотрит ладонь (в опору)."""
     x = 1 if s == "l" else -1; f0 = r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]; f0 = f0 / np.linalg.norm(f0); n0 = np.array([-x * .82, -.35, .10]); n0 -= (n0 @ f0) * f0; n0 /= np.linalg.norm(n0); d = np.asarray(dirn, float); d /= np.linalg.norm(d); n = np.asarray(normal, float); n = n - (n @ d) * d; n /= np.linalg.norm(n)
@@ -29,8 +29,8 @@ def look(r, p, dirn, neck=.4, up=(0, 1, 0)):
 def ground(r, p, s, at, foot=False, out=22, pitch=38):
     """Ладонь или носок на землю."""
     x = 1 if s == "l" else -1
-    if foot: return plant(r, p, s, at, yaw=x * out, pitch=pitch, pole=(x * 1., .45, .8))
-    return palm(r, p, s, np.asarray(at, float) + [0, .055, 0], (x * .25, -.05, 1), (0, -1, 0), (x * 1., .75, -.25))
+    if foot: return plant(r, p, s, at, yaw=x * out, pitch=pitch, pole=(x * 1., -.10, .55))
+    return palm(r, p, s, np.asarray(at, float) + [0, .083, 0], (x * .25, -.05, 1), (0, -1, 0), (x * 1., .75, -.25))
 def crawl_pose(r, hip=.50, chest=.44, lz=(.26, .10), rz=(.02, -.24), head=(0, .05, 1)):
     """Четвереньки: таз и плечи низко, локти и колени наружу, лицо вперёд. lz, rz — z ладони и стопы слева и справа."""
     p = Pose(); p.move["hips"] = np.array([0, hip - r.pos["hips"][1], -.34]); p.add("hips", 84., 0, 0).add("spine", 4, 0, 0).add("chest", -2, 0, 0)
@@ -45,10 +45,11 @@ def coatfall(r, stiff=46., damp=7., keep=.10):
         for p, s in ch: r.swing(frames, fps, [f"coat_{p}1_{s}", f"coat_{p}2_{s}"], loop, stiff=stiff, damp=damp, grav=9., keep=keep)
         for q in frames:
             for s in "lr":
-                d = qrot(q.get(f"thigh_{s}", ID), r.rest(f"calf_{s}")); th = np.degrees(np.arctan2(d[2], -d[1])) if abs(d[2]) + abs(d[1]) > 1e-6 else 0.; th = th if th > -120 else th + 360; side = np.degrees(np.arctan2(abs(d[0]), np.hypot(d[1], d[2]) + 1e-6)); x = 1 if s == "l" else -1
+                d = qrot(q.get(f"thigh_{s}", ID), r.rest(f"calf_{s}")); th = np.degrees(np.arctan2(d[2], -d[1])) if abs(d[2]) + abs(d[1]) > 1e-6 else 0.; th = th if th > -120 else th + 360; side = np.degrees(np.arctan2(abs(d[0]), np.hypot(d[1], d[2]) + 1e-6)); x = 1 if s == "l" else -1; de = sm(max(th, side * (th > -25)), 2, 34)      # бедро поднято высоко: перед и бок пальто лежат прямо на нём
                 for p in "fsb":
                     a, b = f"coat_{p}1_{s}", f"coat_{p}2_{s}"; u = qrot(q.get(a, ID), (0, -1, 0)); pi = np.degrees(np.arctan2(u[2], -u[1])); ro = np.degrees(np.arctan2(u[0] * x, np.hypot(u[1], u[2]) + 1e-6)); lo, hi = {"f": (max(-6, th * .92 - 3), 125), "s": (th * .82 if th > 0 else th * .5 - 8, max(8, th * .95)), "b": (-70, 3 + max(0, th - 45) * .75 if th > 0 else min(3, th * .7 + 6))}[p]; pi = np.clip(pi, lo, max(lo, hi)); ro = np.clip(ro, -2 if p != "s" else side * .55 - 4, 40); q[a] = R(-pi, 0, x * ro)
                     u = qrot(q.get(b, ID), (0, -1, 0)); p2 = np.clip(np.degrees(np.arctan2(u[2], -u[1])), -45, 62 if p == "b" else 45 if p == "s" else 20); q[b] = R(-p2, 0, x * np.clip(np.degrees(np.arctan2(u[0] * x, 1)), -8, 20))
+                    if p != "b" and de > 0: T = q.get(f"thigh_{s}", ID); T = qmul(R(max(0, th - 105) * (.8 if p == "f" else .35), 0, 0), T); o = r.pos[a] - r.pos[f"thigh_{s}"]; q[a], q[b] = slerp(q[a], T, de), slerp(q[b], ID, de); q.move[a] = de * (qrot(T, o) - o)      # вокруг сустава бедра, а не вокруг своей точки
         return frames
     f.loop = True; return f
 def clip(m, name, dur, fn, fps=30, loop=True, coat=True, **ev):
@@ -154,9 +155,9 @@ def die(r):
     for s, x in (("l", 1), ("r", -1)): r.ik(c, f"thigh_{s}", f"calf_{s}", f"foot_{s}", (x * .30, .06, -.40), (x * 1., .10, .7), end=qmul(R(0, x * 50, 0), R(75, 0, 0))); arm(r, c, s, (.55, -.35, .65), (.35, -.18, .8), (.2, -.10, 1))
     return lambda t: keys(t, [(0, a), (.10, blend(a, b, .12), "out"), (.50, b, "in"), (.64, blend(b, c, .10)), (1.22, c, "in"), (1.34, blend(c, b, .05), "out"), (1.6, c)])
 def faceless(m, only=None):
-    r = m.rig; C = {"idle": lambda: clip(m, "idle", 8., idle(r)), "stare": lambda: clip(m, "stare", 12., stare(r)), "walk": lambda: clip(m, "walk", .84, walk(r, .84, 1.4), 60, pace=1.4, step=[.02, .44]),
-        "gallop": lambda: clip(m, "gallop", .42, quad(r, .42, 6.5, (.46, .32, .0, .86), .22, .60, 97., reach=(.18, -.46)), 60, pace=6.5, step=[.0, .11, .21, .28]), "crawl": lambda: clip(m, "crawl", .80, quad(r, .80, 1.2, (.0, .5, .5, .0), .62, .46, 93., reach=(.24, -.48), bounce=.012, flex=3., lift=(.07, .05), head_roll=16., jerky=True), 60, pace=1.2),
-        "climb": lambda: clip(m, "climb", .62, spider(r, .62, 1.6), 60, pace=1.6, wall=.34), "hang": lambda: clip(m, "hang", 7., window(r), wall=.30, face=1.60), "bang": lambda: clip(m, "bang", 1.0, window(r, True), 60, wall=.30, face=1.60, hit=.40), "peek": lambda: clip(m, "peek", 8.5, peek(r)),
-        "attack": lambda: clip(m, "attack", 1.1, attack(r), loop=False, hit=.5), "hit": lambda: clip(m, "hit", .45, hurt(r), loop=False), "die": lambda: clip(m, "die", 1.6, die(r), loop=False, crumble=.6)}
+    r = m.rig; C = {"idle": lambda: clip(m, "idle", 8., idle(r)), "stare": lambda: clip(m, "stare", 12., stare(r)), "walk": lambda: clip(m, "walk", 50 / 60, walk(r, 50 / 60, 1.4), 60, pace=1.4, step=[.02, .44]),
+        "gallop": lambda: clip(m, "gallop", 25 / 60, quad(r, 25 / 60, 6.5, (.46, .32, .0, .86), .22, .60, 97., reach=(.18, -.46)), 60, pace=6.5, step=[.0, .11, .21, .28]), "crawl": lambda: clip(m, "crawl", .80, quad(r, .80, 1.2, (.0, .5, .5, .0), .62, .46, 93., reach=(.24, -.48), bounce=.012, flex=3., lift=(.07, .05), head_roll=16., jerky=True), 60, pace=1.2),
+        "climb": lambda: clip(m, "climb", 37 / 60, spider(r, 37 / 60, 1.6), 60, pace=1.6, wall=.34), "hang": lambda: clip(m, "hang", 7., window(r), wall=.30, face=1.60), "bang": lambda: clip(m, "bang", 1.0, window(r, True), 60, wall=.30, face=1.60, hit=.40), "peek": lambda: clip(m, "peek", 8.5, peek(r)),
+        "attack": lambda: clip(m, "attack", 1.1, attack(r), loop=False, hit=.5), "hit": lambda: clip(m, "hit", .45, hurt(r), 60, loop=False), "die": lambda: clip(m, "die", 1.6, die(r), loop=False, crumble=.6)}
     for n, f in C.items():
         if not only or n in only: f()
