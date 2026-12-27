@@ -37,12 +37,13 @@ attribute vec3 aT, aN;
 attribute vec4 aPane;
 attribute float aId;
 uniform vec4 uPane[ ${PANES} ];
+uniform float uFrost[ ${PANES} ];
 
 varying vec4 vPane;
 varying vec3 vView, vP;
 flat varying vec3 vT, vB, vN, vLT, vLN, vEye;
 flat varying vec4 vOwn;
-flat varying float vId;
+flat varying float vId, vFrost;
 uniform vec3 uBoxMin, uBoxMax, uFogA, uFogB;
 uniform vec4 uFogShape;
 /** свет ламп на стекле, улица за точкой, дымка перед стеклом: всё это плавное, вершин хватает */
@@ -50,7 +51,7 @@ varying vec3 vLit, vNight;
 varying vec4 vHaze;
 flat varying vec3 vAhead;
 void main() {
-  vPane = aPane; vP = position; vLT = aT; vLN = aN; vId = aId; vOwn = uPane[ int( aId ) ];
+  vPane = aPane; vP = position; vLT = aT; vLN = aN; vId = aId; vOwn = uPane[ int( aId ) ]; vFrost = uFrost[ int( aId ) ];
   vEye = ( inverse( modelMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz;
   mat3 m = mat3( modelViewMatrix );
   vT = normalize( m * aT ); vB = normalize( m * vec3( 0.0, 1.0, 0.0 ) ); vN = normalize( m * aN );
@@ -87,7 +88,7 @@ varying vec4 vPane;
 varying vec3 vView, vP;
 flat varying vec3 vT, vB, vN, vLT, vLN, vEye;
 flat varying vec4 vOwn;
-flat varying float vId;
+flat varying float vId, vFrost;
 varying vec3 vLit, vNight;
 varying vec4 vHaze;
 flat varying vec3 vAhead;
@@ -160,6 +161,24 @@ vec4 slide( vec2 q, vec2 dir, float run, float amt, float seed, float px, inout 
   return o;
 }
 
+// Морозные перья: растут от рамы внутрь. d — расстояние до рамы, u — место вдоль неё. x — лёд, y — грань, которая ловит свет
+vec2 fern( float u, float d, float reach, float W, float seed, float px ) {
+  vec2 best = vec2( 0. ); float i = floor( u / W );
+  for ( float k = -1.; k < 1.5; k ++ ) {
+    vec3 r = h3( vec2( i + k, seed ) ), z = h3( vec2( i + k, seed + 9. ) ); float L = reach * ( .25 + 1.05 * r.z * r.z ), t = d / L;
+    if ( t >= 1. ) continue;
+    // стволы гнутся и клонятся кто куда
+    float x = u - ( i + k + .5 + ( r.x - .5 ) * .9 ) * W - d * ( r.y - .5 ) * 1.9 - d * d * ( z.x - .5 ) * 9. / max( .3, reach * 6. ), ax = abs( x ), left = step( 0., x );
+    float gap = W * ( .06 + .05 * z.y ), v = ( d - ax * ( .75 + .7 * z.z ) - ax * ax * 6. ) / gap, n = floor( v ), ridge = 1. - abs( fract( v ) - .5 ) * 2., keep = smoothstep( .8, .25, px / gap );
+    vec3 b = h3( vec2( n, seed + r.x * 50. + left * 3. ) );
+    float len = W * ( .25 + .75 * b.x ) * sqrt( 1. - t ), body = smoothstep( len, len * .3, ax ) * ( .45 + .55 * b.y );
+    float stem = smoothstep( .0014 + px, .0002, ax ) * ( 1. - t );
+    float ice = max( body * mix( .45, .15 + .7 * smoothstep( .15, .9, ridge ), keep ), stem * .8 ) * smoothstep( 1., .5, t );
+    best = max( best, vec2( ice, max( stem, ridge * ridge * body * keep * b.z ) ) );
+  }
+  return best;
+}
+
 // Салон через куб с поправкой на стены: отражение сдвигается вместе с головой. d — в осях вагона.
 vec3 room( vec3 d ) {
   vec3 e = d + vec3( 1e-5 ), t = ( mix( uBoxMin, uBoxMax, step( vec3( 0. ), e ) ) - vP ) / e;
@@ -225,6 +244,24 @@ void main() {
   steam *= mix( .25, 1., rim );
 #endif
   steam = max( steam, mask.g * ( .75 + .3 * fine.b ) ) * ( 1. - mask.r ) * ( 1. - .55 * track );
+  // --- иней: от рамы к середине, середина всегда чистая ---
+  float ice = 0., facet = 0.;
+  if ( vFrost > .001 ) {
+    float small = min( vPane.z, vPane.w ), reach = small * ( .12 + .5 * vFrost + .3 * vFrost * vFrost ) * smoothstep( 0., .12, vFrost );
+    bool tall = side.x < side.y; float d = min( side.x, side.y ), u = tall ? q.y : q.x, wall = tall ? step( 0., q.x ) : 2. + step( 0., q.y );
+    // в углах холоднее, снизу тоже; край гуляет, поэтому перья не стоят по линейке
+    float cold = reach * ( .72 + .45 * smoothstep( small * .95, 0., max( side.x, side.y ) ) + .2 * step( 1.5, wall ) * step( wall, 2.5 ) + .5 * ( tile.r - .5 ) );
+    vec2 wq = vec2( u, d ) + ( vec2( tile.b, fine.r ) - .5 ) * vec2( .02, .012 );
+    vec2 big = fern( wq.x, wq.y, cold * 1.2, .1, wall * 7. + vId * 13. + 5., px ), tiny = fern( wq.x + .031, wq.y, cold * .9, .038, wall * 11. + vId * 17. + 71., px );
+    // сплошная корка у рамы: зерно, просветы, рваный край
+    vec4 grain = textureLod( uTile, q * 13. + vId * .23, max( 0., log2( px * 13. * 256. ) ) );
+    float crust = smoothstep( cold * .85, cold * .1, d + ( tile.b - .5 ) * .07 + ( fine.b - .5 ) * .03 ), pick = smoothstep( .35, .75, grain.b * .55 + grain.a * .45 );
+    ice = 1. - ( 1. - big.x * .92 ) * ( 1. - tiny.x * .7 ) * ( 1. - crust * ( .3 + .2 * vFrost + .5 * pick * fine.b + .3 * smoothstep( cold * .3, 0., d ) ) );
+    ice = saturate( ice ) * ( 1. - mask.r ); facet = max( max( big.y, tiny.y * .7 ), crust * pick * .45 );
+    // середину держим открытой при любом узоре
+    ice *= smoothstep( small * .9, small * .62, d ); facet *= ice;
+    cov *= 1. - ice; track *= 1. - ice; steam = max( steam * ( 1. - ice ), vFrost * .1 * smoothstep( cold * 1.5, cold * .4, d ) );
+  }
   float dirt = uDirt * saturate( ( .04 + .5 * smoothstep( .11, .0, edge ) + .22 * smoothstep( .5, .95, tile.r ) ) * ( .5 + fine.r ) + .35 * fine.g * smoothstep( .3, .7, tile.a ) );
 
   // --- трещина ---
@@ -291,6 +328,8 @@ void main() {
   // пар: рассеивает и лампу, и луч снаружи
   { float s = steam * .9; vec3 c = lit * .17 + ( in_ > .5 ? night * .55 : vec3( 0. ) ) + vAhead * .15; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
   rgb += fine.g * uDirt * lit * .035;
+  // иней светится насквозь: ночью синим, от лампы и топки тёплым, грани ярче
+  if ( ice > .001 ) { vec3 glow = mix( lit, vec3( dot( lit, vec3( .3, .5, .2 ) ) ), .6 ), c = glow * ( .1 + .34 * facet ) + ( in_ > .5 ? night : vNight ) * ( .8 + 1.1 * facet ) + vAhead * .3; float s = ice * .92; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
 
   // а при горящей лампе глаз привык к лампе: улица для него почти чёрная, пока свет не мигнёт
   if ( in_ > .5 ) a = 1. - ( 1. - a ) * ( 1. - veil );
@@ -299,7 +338,7 @@ void main() {
   float f = .19 + .81 * pow( 1. - saturate( - dot( V, Nf ) ), 4. );
   vec3 LR = reflect( LV, normalize( LNf + vLT * dot( mirrorN - Nf, vT ) + vec3( 0., dot( mirrorN - Nf, vB ), 0. ) ) );
   vec3 seen = in_ > .5 ? room( LR ) * uInside : street( R );
-  float clean = ( 1. - steam * .88 ) * ( 1. - cov * .75 ) * ( 1. - dirt * .5 );
+  float clean = ( 1. - steam * .88 ) * ( 1. - cov * .75 ) * ( 1. - dirt * .5 ) * ( 1. - ice * .85 );
   rgb += ( seen * uMirror + glare ) * f * clean + glare * steam * .1;
   a = max( a, f * .9 * clean );
   rgb += crack * ( lit * .55 + night * .8 + seen * .1 ); a = max( a, min( 1., crack ) * .55 );
