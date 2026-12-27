@@ -204,9 +204,9 @@ def uv1(obs, S, pad=3, density=None):
 def bake(obs, S, samples=256, margin=6, bounces=6):
     """R лампы, G улица, B огонь, A затенение. Возвращает (S, S, 4) в линейных единицах освещённости (ровно под белую ламбертову поверхность)."""
     s = C.scene; img = DATA.images.new("bake", S, S, float_buffer=True, alpha=False); mats = {m for o in obs for m in o.data.materials if m}; tn, nl = [], []
-    for m in mats: n = m.node_tree.nodes.new("ShaderNodeTexImage"); n.image = img; u = m.node_tree.nodes.new("ShaderNodeUVMap"); u.uv_map = "UV1"; m.node_tree.links.new(u.outputs[0], n.inputs[0]); m.node_tree.nodes.active = n; tn += [(m, n), (m, u)]
-        b = m.node_tree.nodes.get("Principled BSDF")
-        if b and b.inputs["Normal"].links: nl.append((m, b.inputs["Normal"].links[0].from_socket)); m.node_tree.links.remove(b.inputs["Normal"].links[0])      # рельеф добавит игра, в карте света он лишний
+    for m in mats:
+        N = m.node_tree.nodes; K = m.node_tree.links; n = N.new("ShaderNodeTexImage"); n.image = img; u = N.new("ShaderNodeUVMap"); u.uv_map = "UV1"; K.new(u.outputs[0], n.inputs[0]); N.active = n; tn += [(m, n), (m, u)]; b = N.get("Principled BSDF")
+        if b and b.inputs["Normal"].links: k = b.inputs["Normal"].links[0]; nl.append((m, k.from_node.name, k.from_socket.name)); K.remove(k)      # рельеф добавит игра, в карте света он лишний
     bpy.ops.object.select_all(action="DESELECT")
     for o in obs: o.select_set(True)
     C.view_layer.objects.active = obs[0]; s.cycles.samples = samples; s.cycles.max_bounces = bounces; s.render.bake.margin = margin; s.cycles.use_denoising = False; out = np.zeros((S, S, 4), np.float32); ls = [o for o in DATA.objects if o.type == "LIGHT" or o.name.startswith("glow.")]; hid = {o: o.hide_render for o in ls}; w = s.world.node_tree.nodes["Background"].inputs[1]; w0 = w.default_value
@@ -225,7 +225,7 @@ def bake(obs, S, samples=256, margin=6, bounces=6):
     for o in ls: o.hide_render = hid[o]
     w.default_value = w0; s.cycles.samples = max(32, samples // 4); bpy.ops.object.bake(type="AO", use_clear=True); out[..., 3] = grab()
     for m, n in tn: m.node_tree.nodes.remove(n)
-    for m, k in nl: m.node_tree.links.new(k, m.node_tree.nodes["Principled BSDF"].inputs["Normal"])
+    for m, a, k in nl: m.node_tree.links.new(m.node_tree.nodes[a].outputs[k], m.node_tree.nodes["Principled BSDF"].inputs["Normal"])
     return out
 def soften(E, m=None):
     """Убрать зерно запекания, не размывая границ островов: шумоподавитель Cycles на запекание не действует."""

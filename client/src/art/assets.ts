@@ -1,0 +1,60 @@
+/** Загрузка моделей и текстур. Файл грузится один раз, второй запрос получает тот же. */
+import { Group, MeshStandardMaterial, NoColorSpace, type AnimationClip, type CompressedArrayTexture, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { surfaceMaterial, surfaceSet, type SurfaceSet } from './surface.ts';
+
+export interface Model { root: Group; clips: AnimationClip[]; info: ModelInfo }
+export interface ModelInfo { id: string; layers?: string; scale?: number[]; mv?: Record<string, Move>; lights?: { name: string; pos: [number, number, number]; w: number }[]; [k: string]: unknown }
+
+/**
+ * Как ходит деталь mv.<имя>; пишется в json модели рядом с glb (extras у bl.export).
+ * axis/from/to — поворот в радианах при 0 и 1; slide — сдвиг при 1; wheel — радиус колеса; crank — спарник: радиус кривошипа и фаза; rod — шатун от крейцкопфа, piston — поршень со штоком (r, len, phase).
+ */
+export interface Move { axis?: 'x' | 'y' | 'z'; from?: number; to?: number; slide?: [number, number, number]; wheel?: number; crank?: [r: number, phase: number]; rod?: [r: number, len: number, phase: number]; piston?: [r: number, len: number, phase: number] }
+
+let gltf: GLTFLoader | null = null, ktx: KTX2Loader | null = null, base = './assets/', anisotropy = 4;
+const models = new Map<string, Promise<Model | null>>(), sets = new Map<string, Promise<SurfaceSet>>(), maps = new Map<string, Promise<Texture>>();
+
+export function initAssets(r: WebGLRenderer, at: string): void {
+  if (ktx) return;
+  base = at; anisotropy = Math.min(8, r.capabilities.getMaxAnisotropy());
+  ktx = new KTX2Loader().setWorkerLimit(3).detectSupport(r); gltf = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
+}
+const once = <T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Promise<T> => { let p = m.get(k); if (!p) m.set(k, p = f()); return p; };
+const need = <T>(x: T | null): T => { if (!x) throw new Error('art: сначала initArt'); return x; };
+const json = async <T>(url: string): Promise<T | null> => { const r = await fetch(url); return r.ok && /json/.test(r.headers.get('content-type') ?? 'json') ? await r.json() as T : null; };
+
+export const texture = (path: string): Promise<Texture> => once(maps, path, async () => { const t = await need(ktx).loadAsync(`${base}${path}`); t.anisotropy = anisotropy; return t; });
+export const surfaces = (name: string): Promise<SurfaceSet> => once(sets, name, async () => {
+  const [c, n, i] = await Promise.all([need(ktx).loadAsync(`${base}textures/surf-${name}-color.ktx2`), need(ktx).loadAsync(`${base}textures/surf-${name}-nrm.ktx2`), json<{ layers: string[] }>(`${base}textures/surf-${name}.json`)]);
+  return surfaceSet(name, c as unknown as CompressedArrayTexture, n as unknown as CompressedArrayTexture, i?.layers ?? [], anisotropy);
+});
+
+const glass = new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false });
+/**
+ * Модель из assets/models. Файла ещё нет — null, вместо неё встанет заглушка по размеру.
+ * Собранное bl.export получает общую поверхность со своей картой света; лампочки (glow.*) — каждый вагон свои, чтобы мигать порознь.
+ */
+export const model = (id: string): Promise<Model | null> => once(models, id, async () => {
+  const url = `${base}models/${id}`, info = await json<ModelInfo>(`${url}.json`); if (!info) return null;
+  const lm = info.scale ? texture(`models/${id}-lm.ktx2`) : null, set = info.layers ? surfaces(info.layers) : null, g = await need(gltf).loadAsync(`${url}.glb`), root = g.scene;
+  // GLTFLoader выбрасывает из имён точки; настоящие лежат рядом.
+  if (!g.animations.length) root.traverse((o) => { if (typeof o.userData.name === 'string') o.name = o.userData.name; });
+  if (set) {
+    const map = lm ? await lm : null; if (map) { map.colorSpace = NoColorSpace; map.anisotropy = 1; }
+    const surf = surfaceMaterial(await set, { lightMap: map, scale: info.scale }), glows = new Map<string, MeshStandardMaterial>();
+    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const n = named(m), k = kind(n); m.material = k === 'glass' ? glass : k === 'glow' ? bulb(glows, n) : surf; m.castShadow = k === 'surf'; m.receiveShadow = k !== 'glow'; if (k === 'glass') m.renderOrder = 3; });
+  } else root.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+  return { root, clips: g.animations, info };
+});
+/** gltfpack иногда вешает сетку на безымянного потомка: имя берём с ближайшего названного родителя. */
+export function named(o: Object3D): string { let p: Object3D | null = o; while (p && !/^(mv|glass|glow|static|roof)/.test(p.name)) p = p.parent; return p?.name ?? ''; }
+/** Лампочки одного рода делят материал: glow.lamp.1 и glow.lamp.2 мигают вместе, glow.dials отдельно. */
+function bulb(m: Map<string, MeshStandardMaterial>, name: string): MeshStandardMaterial {
+  const k = name.split('.')[1]?.replace(/[_\d]*$/, '') || 'lamp'; let g = m.get(k);
+  if (!g) { const [c, p] = BULB[k] ?? BULB.lamp!; m.set(k, g = new MeshStandardMaterial({ name: `glow.${k}`, color: 0x000000, emissive: c, emissiveIntensity: p })); } return g;
+}
+const BULB: Record<string, [number, number]> = { lamp: [0xffb066, 9], lamps: [0xffb066, 9], bulb: [0xffb066, 9], dials: [0xffc890, 0.5], gauge: [0xffc890, 0.5], radio: [0xffa040, 1.2], ember: [0xff5a1a, 3], headlight: [0xffe2b0, 24] };
+function kind(n: string): 'surf' | 'glass' | 'glow' { return n.startsWith('glass') ? 'glass' : n.startsWith('glow') ? 'glow' : 'surf'; }

@@ -1,7 +1,7 @@
 // Сделано protogen из proto/karpaty.txt. Руками не править.
 import type { R, W } from './codec.ts';
 
-export const VERSION = 2;
+export const VERSION = 3;
 
 export const Kind = { none: 0, player: 1, monster: 2, build: 3, item: 4, prop: 5 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
@@ -600,8 +600,8 @@ export function readQuests(r: R, m: Quests): Quests {
   return m;
 }
 
-export interface Place { frame: number; x: number; z: number; y: number; yaw: number; epoch: number; chapter: number }
-export function newPlace(): Place { return { frame: 0, x: 0, z: 0, y: 0, yaw: 0, epoch: 0, chapter: 0 }; }
+export interface Place { frame: number; x: number; z: number; y: number; yaw: number; epoch: number; chapter: number; led: boolean }
+export function newPlace(): Place { return { frame: 0, x: 0, z: 0, y: 0, yaw: 0, epoch: 0, chapter: 0, led: false }; }
 export function writePlace(w: W, m: Place): void {
   w.u8(9);
   w.u8(m.frame);
@@ -611,6 +611,7 @@ export function writePlace(w: W, m: Place): void {
   w.ang(m.yaw);
   w.u8(m.epoch);
   w.u8(m.chapter);
+  w.bool(m.led);
 }
 export function readPlace(r: R, m: Place): Place {
   m.frame = r.u8();
@@ -620,6 +621,7 @@ export function readPlace(r: R, m: Place): Place {
   m.yaw = r.ang();
   m.epoch = r.u8();
   m.chapter = r.u8();
+  m.led = r.bool();
   return m;
 }
 

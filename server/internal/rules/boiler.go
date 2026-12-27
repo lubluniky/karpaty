@@ -7,7 +7,7 @@ type boilerDef struct {
 	Fire, Water, Pressure                float32
 	StartFire, StartWater, StartPressure float32
 	Burn, BurnRun, Heat, HeatFrom, Leak  float32
-	Steam, Boil                          float32
+	Steam, Boil, Dry                     float32
 	DepartAt, Accel, Drag, Roll, Brake   float32
 	Grade, Blow                          float32
 }
@@ -28,9 +28,9 @@ func (e *Engine) step(d *boilerDef, maxSpeed, grade, wall, dt float32) {
 	burn := d.Burn + (d.BurnRun-d.Burn)*run
 	e.Fire = max(0, e.Fire-burn*dt)
 
-	heat := float32(0)
-	if e.Water > 0 {
-		heat = d.Heat * clamp((e.Fire-d.HeatFrom)/(d.Fire-d.HeatFrom), 0, 1)
+	heat := d.Heat * clamp((e.Fire-d.HeatFrom)/(d.Fire-d.HeatFrom), 0, 1)
+	if e.Water < d.Dry { // with half its strength, but it never leaves them in the wood for good
+		heat *= 0.5
 	}
 	e.Pressure = clamp(e.Pressure+(heat-d.Leak-d.Steam*run)*dt, 0, d.Pressure)
 	if heat > 0 {
