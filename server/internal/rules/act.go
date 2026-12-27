@@ -359,7 +359,7 @@ func (r *Rules) craft(p *game.Player, n int) {
 		r.fail(p, "later")
 		return
 	case !has(p.Self.Slots, c.needs):
-		r.fail(p, "needs")
+		r.lack(p, c.needs)
 		return
 	case c.Near != "" && !r.nearBuild(p, c.Near):
 		r.fail(p, "near_"+c.Near)
@@ -393,7 +393,7 @@ func (r *Rules) build(p *game.Player, n int, on *game.Entity, key string, x, z, 
 	}
 	d := r.d.bd(c.build)
 	if !has(p.Self.Slots, c.needs) {
-		r.fail(p, "needs")
+		r.lack(p, c.needs)
 		return
 	}
 	var made *game.Entity
