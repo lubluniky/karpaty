@@ -1,30 +1,34 @@
 #!/bin/bash
 # tools/ci.sh [client|server] — проверить закоммиченное в этой копии на тёплой машине: node_modules и кэш Go там уже есть, едут
-# только изменённые файлы. Сначала процессор машины с видеокартой (хозяин montage, картинки и запечка главнее: у нас nice и 6 ядер
-# на проверку, не больше трёх сразу), нет её — постоянная машина Builder. Запускает это tools/merge.sh, руками обычно не нужно.
+# только изменённые файлы. Сначала процессор машины с видеокартой (хозяин montage, картинки и запечка главнее: у нас nice и 5 ядер
+# на проверку, пять мест, последнее только для клиентских: так разрешил хозяин карты), нет её — постоянная машина Builder. Запускает это tools/merge.sh, руками обычно не нужно.
 # Код 0 — хорошо, 1 — красно, 9 — ни одной машины нет. tools/ci.sh up — поднять машину Builder, одну на всех; down — снять её.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"; G=$(git rev-parse --path-format=absolute --git-common-dir); BOX=$G/warm.box; PART=${1:-}
 T=$(mktemp -d); W=; trap 'rm -rf "$T"; free; [ -z "$W" ] || git branch -qD "ci/$W" 2>/dev/null || true' EXIT
-slot(){ # $1 имя машины, $2 сколько мест, $3 now — не ждать. Замок системный, на открытом файле 8: умер хозяин и его ssh — снялся сам
-  local i n; for i in $(seq 1200); do for n in $(seq "$2"); do exec 8>> "$G/warm.lock.$1.$n"
-      if perl -e 'open F, ">&=8"; exit !flock(F, 6)'; then N=$n; return; fi; done
-    [ -z "${3:-}" ] || { free; return 9; }; [ "$i" != 1 ] || echo "места на $1 заняты, жду"; sleep 0.5; done; free; return 9; }
+slot(){ # $1 имя машины, $2 места по порядку, $3 now — не ждать. Замок системный, на открытом файле 8: умер хозяин и его ssh — снялся сам
+  local i n q=$G/warm.q/$1.${2// /} me; mkdir -p "$q"; me=$q/$(date +%s).$$; [ -n "${3:-}" ] || : > "$me"
+  for i in $(seq 2400); do
+    if [ -n "${3:-}" ] || first "$q" "$me"; then for n in $2; do exec 8>> "$G/warm.lock.$1.$n"
+      if perl -e 'open F, ">&=8"; exit !flock(F, 6)'; then N=$n; rm -f "$me"; return; fi; done; free; fi
+    [ -z "${3:-}" ] || return 9; [ "$i" != 1 ] || echo "места на $1 заняты, жду: передо мной $(( $(ls "$q" | wc -l) - 1 ))"; sleep 0.5; done; rm -f "$me"; return 9; }
+first(){ # кто пришёл раньше, тот и пробует; номерки умерших выбрасываем
+  local f; for f in "$1"/*; do [ "$f" != "$2" ] || return 0; kill -0 "${f##*.}" 2>/dev/null && return 1; rm -f "$f"; done; return 0; }
 free(){ exec 8>&-; }
 
 card(){ # папка места живёт на машине постоянно, rsync досылает разницу
   local f="$HOME/.config/builder/gpu/$1.conf" r=0 d; local s=(ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=10 -F "$f" "$1")
-  slot "$1" 3 || return 9; d=/root/ci/u$N
+  slot "$1" "$([ "$PART" = client ] && echo 5 4 3 2 1 || echo 1 2 3 4)" || return 9; d=/root/ci/u$N
   git ls-files | grep -vE '(^|/)\.env|\.(pem|key|p12)$|^data/personal|^assets/personal/|^assets/models/src/' > "$T/files" # личное на карту не едет никогда, даже заглушка
   "${s[@]}" "mkdir -p $d; [ -e $d/package.json ] || cp -r /root/ci/u1/. $d/ 2>/dev/null || cp -r /root/ci/t1/. $d/ 2>/dev/null || cp -r /root/shots/w/forge-2/. $d/ 2>/dev/null || true
     cd $d; rm -rf node_modules dist out; cat > ../u$N.files; find . -type f | sed 's|^\./||' | sort > ../u$N.have; sort ../u$N.files | comm -13 - ../u$N.have | tr '\n' '\0' | xargs -0r rm -f" < "$T/files" || { free; return 9; }
   rsync -rlpc --files-from="$T/files" -e "ssh -o BatchMode=yes -o ConnectTimeout=8 -F '$f'" ./ "$1:$d/" || { free; return 9; }
   "${s[@]}" bash -s <<R || r=$?
-set -e; cd $d; export PATH=/root/shots/go/bin:/root/shots/node/bin:\$PATH GOCACHE=/root/shots/gocache GOMAXPROCS=6
+set -e; cd $d; export PATH=/root/shots/go/bin:/root/shots/node/bin:\$PATH GOCACHE=/root/shots/gocache GOMAXPROCS=5
 K=\$(sha1sum package-lock.json | cut -c1-12); M=/root/shots/nm-\$K
 ( flock 9; [ -f \$M/ok ] || { mkdir -p \$M; cp package.json package-lock.json \$M/; (cd \$M && npm ci --silent --no-audit --no-fund && touch ok); } ) 9> /root/shots/.lock || exit 9
 ln -sfn \$M/node_modules node_modules
-c=\$(( $N * 6 + 180 )); exec timeout 300 nice -n 10 taskset -c \$c-\$((c+5)) node tools/check.mjs $PART
+c=\$(( $N * 5 + 180 )); exec timeout 300 nice -n 10 taskset -c \$c-\$((c+4)) node tools/check.mjs $PART
 R
   free; [ $r -le 1 ] || return 9; return $r; }
 
