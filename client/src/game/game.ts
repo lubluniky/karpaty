@@ -191,13 +191,13 @@ export class Game implements System {
     if (t.deed === 'door' && v && Math.abs(v.e.x) < 1) { const n = v.e.z > 0 ? 'mv.handle_front' : 'mv.handle_back'; if (this.roll.groups[h.frame]?.getObjectByName(n)) return this.lever(n, t.pos); }
     if (t.deed === 'plank' && v) this.bench.point(v, g); else if (t.deed === 'build' && v) this.roll.nailing(v.e.frame, v.e.x, v.e.y, v.e.z, g);
     else if (v && t.deed === 'pick') { if (this.picked !== v.id) { this.picked = v.id; Carry.middle(v, this.pick); v.root?.parent?.worldToLocal(this.pick); this.pickIn = v.root?.parent ?? null; } g.copy(this.pick); this.pickIn?.localToWorld(g); }
-    else if (v && a === Anim.gather) g.set(v.x, v.y, v.z); else if (a === Anim.gather) g.copy(t.pos); else return null;
+    else if (a === Anim.gather) return (v ? g.set(v.x, v.y, v.z) : g.copy(t.pos)).sub(this.eyes.pos); else return null; // место дела в осях мира, а камера сдвинута вместе с началом координат
     return g.sub(this.q.engine.camera.getWorldPosition(this.eye));
   }
   private picked = -1; private readonly pick = new Vector3(); private pickIn: Object3D | null = null;
   /** Рукоять рычага — самая дальняя от оси точка детали, у колеса — ближняя к глазам точка обода: новая модель ничего здесь не ломает. */
   private lever(name: string, spot: Vector3): Vector3 {
-    const f = this.hero.frame, car = f ? this.roll.groups[f] : null, key = `${f}:${name}`; let t = this.tips.get(key); const o = t?.o ?? car?.getObjectByName(name), cam = this.q.engine.camera.getWorldPosition(this.eye); if (!o) return this.aim.copy(spot).sub(cam);
+    const f = this.hero.frame, car = f ? this.roll.groups[f] : null, key = `${f}:${name}`; let t = this.tips.get(key); const o = t?.o ?? car?.getObjectByName(name), cam = this.q.engine.camera.getWorldPosition(this.eye); if (!o) return this.aim.copy(spot).sub(this.eyes.pos);
     if (!t) {
       const at = new Vector3(), p = new Vector3(), q = new Matrix4(), all: Vector3[] = []; let far = 0; o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert();
       o.traverse((m) => { const g = (m as Mesh).geometry?.attributes.position; if (g) { q.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < g.count; i++) { const d = p.fromBufferAttribute(g, i).applyMatrix4(q).lengthSq(); if (name === 'mv.handbrake') all.push(p.clone()); if (d > far) { far = d; at.copy(p); } } } });
