@@ -382,7 +382,7 @@ func (c *ch2) guests(dt float32) {
 				ok = false
 			}
 		}
-		if ok && r.appear(modeCome, q.X, q.Z) != nil {
+		if ok && !r.crowded() && r.appear(modeCome, q.X, q.Z) != nil {
 			c.s.Guests--
 			return
 		}

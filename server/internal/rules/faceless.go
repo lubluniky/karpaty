@@ -7,7 +7,7 @@ import (
 	"karpaty/internal/proto"
 )
 
-// Those without a ticket. Owned by forge-ai. What a player can learn about them:
+// Those without a ticket. What a player can learn about them:
 //   - they come closer only while no light is on them and not both of you look;
 //   - the light holds one off, each time later, then it
 //     tries from another side; on the way it drives one out of the car to the

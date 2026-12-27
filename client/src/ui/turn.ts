@@ -9,6 +9,7 @@ export function whose(quests: readonly { id: string; step: number; done: boolean
     const q = quests[i]!; if (q.done) continue; const k = `${q.id}.${q.step}`;
     if (k === 'ch1.wake.1') { const a = me.state & TICKET, b = o.state & TICKET; return a && !b ? 2 : b && !a ? 1 : 0; }
     if (BOARD.has(k)) { const a = me.frame > 0 || me.state & SITS, b = o.frame > 0 || o.state & SITS; return a && !b ? 2 : b && !a ? 1 : 0; }
+    if (k === 'ch5.light.1') { const a = me.frame === 0, b = o.frame === 0; return a && !b ? 2 : b && !a ? 1 : 0; } // здесь наоборот: сходят оба
   }
   return 0;
 }
