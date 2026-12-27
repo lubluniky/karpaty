@@ -21,7 +21,7 @@ def bake(obs, S, n=64):
     for q in kids: assert q.wait() == 0, "канал не запёкся"
     return np.dstack([np.load(tmp(c)) for c in ALL])
 kids = [] if CH else [subprocess.Popen([sys.executable, *sys.argv], env={**os.environ, "CHAN": c}, stdout=subprocess.DEVNULL) for c in ALL]
-bl.reset(); M = car.build(); M.pack(int(a[0])); bl.uv1 = lambda *a, **k: None; bl.bake = bake; M.build(look.mat, look.tint); look.lights(car.LAMPS); look.outside(); bl.export(a[2], lm=int(a[0]), samples=int(a[1]), extras={"seat": look.CAMS["seat"]})
+bl.reset(); M = car.build(); M.pack(int(a[0])); bl.uv1 = lambda *a, **k: None; bl.bake = bake; M.build(look.mat, look.tint); look.lights(car.LAMPS); look.outside(); bl.export(a[2], lm=int(a[0]), samples=int(a[1]), extras={"mv": car.MV, "seat": look.CAMS["seat"]})
 def overlap(S=1024):
     """Проверка: сколько точек карты накрыто дважды. Должно быть около нуля."""
     n = np.zeros((S, S), np.int32)
