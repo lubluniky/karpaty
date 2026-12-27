@@ -47,7 +47,7 @@
   "third": { "sec": 5, "wait": 20, "sat": 3, "after": "scene:go", "apart": 6, "turn": 1.05, "gap": 120, "s": [[120, 1250], [1640, 2600]] },
   "figures": [ { "stop": "forest", "after": "axe", "until": "siege:forest", "sec": 4 }, { "stop": "fallen", "after": "ride", "sec": 4 } ],
   "props": [
-    { "id": "stoker", "type": "note", "frame": 1, "at": [-0.95, 2.2, -2.3], "yaw": 1.57 },
+    { "id": "stoker", "type": "note", "frame": 1, "at": [-1.08, 2.5, -2.8], "yaw": 1.57 },
     { "id": "log", "type": "note", "frame": 2, "at": [0.95, 1.95, 4.0], "yaw": 3.14 },
     { "id": "table", "type": "look", "frame": 2, "at": [-0.95, 1.8, 2.02] },
     { "id": "coat", "type": "look", "frame": 2, "at": [1.05, 2.5, 3.9] },
