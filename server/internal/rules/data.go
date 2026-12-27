@@ -130,6 +130,14 @@ type balance struct {
 		Hangs, LampFear            float32
 		LoseAt, Fade, Half, Far    float32
 	}
+	Mate struct {
+		Wait, Skill         float64
+		Stuck, Again, Tools float32    // seconds on a step before it does it itself, the next ones, before it goes for the saw
+		Near, Far, Run      float32    // metres to the friend: stops, goes after them, runs
+		Leash               float32    // how far from them it works
+		Fire                [3]float32 // stokes below this, below this if they are at the fire themselves, up to this
+		Wood                int        // carries so much
+	}
 	World struct {
 		MaxMonsters, MaxItems, BuildMax int
 		ItemLife                        float64

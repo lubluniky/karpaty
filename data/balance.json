@@ -19,5 +19,6 @@
     "think": 0.2, "beam": 1.1, "beamHold": 2.4, "shy": 7, "watch": [6, 14], "grabbers": 2, "grabbersFar": 4,
     "hangs": 1.6, "lampFear": 2.5, "loseAt": 70, "fade": 1.5, "half": 0.12, "far": 15
   },
+  "mate": { "wait": 5, "skill": 0.65, "stuck": 120, "again": 25, "tools": 40, "near": 2.6, "far": 5, "run": 9, "leash": 16, "fire": [40, 12, 65], "wood": 20 },
   "world": { "maxMonsters": 40, "maxItems": 60, "buildMax": 60, "itemLife": 600 }
 }

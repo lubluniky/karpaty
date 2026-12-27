@@ -34,6 +34,11 @@ type Rules struct {
 	turnAt float64 // when to tell again whose turn it is
 	talker talker
 
+	// Mate: somebody who is here alone gets a friend, played by the server. Set it before the game.
+	Mate   bool
+	helper *helper
+	alone  float32 // seconds somebody has been alone
+
 	Log func(what string, p *game.Player) // for bots and tests
 }
 
@@ -309,6 +314,7 @@ func (r *Rules) log(what string, p *game.Player) {
 
 // Tick of the whole world, 20 times a second.
 func (r *Rules) Tick(dt float32) {
+	r.company(dt)
 	r.light()
 	r.heroes(dt)
 	r.drive(dt)

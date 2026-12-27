@@ -99,6 +99,16 @@ func (r *Rules) Join(p *game.Player, first bool) {
 func (r *Rules) Leave(p *game.Player) {
 	hero(p).hands = hands{}
 	hero(p).Seen = r.g.Now
+	for _, o := range r.g.Players {
+		if o.Online && !o.Bot {
+			return
+		}
+	}
+	for _, o := range r.g.Players { // the helper does not play alone: the world stands still
+		if o.Bot && o.Online {
+			r.g.Quit(o)
+		}
+	}
 }
 
 // seat puts a hero where they wake up: in the living car, each by their bench.
