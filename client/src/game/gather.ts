@@ -5,6 +5,7 @@
 import { BatchedMesh, BufferAttribute, BufferGeometry, Matrix4, ShaderChunk, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { PropView } from './art.ts';
+import { wearOf } from './wear.ts';
 
 const M = new Matrix4();
 const meshes = (root: Object3D): Mesh[] => { const l: Mesh[] = []; root.traverse((o) => { if ((o as Mesh).isMesh) l.push(o as Mesh); }); return l; };
@@ -18,7 +19,7 @@ function bake(m: Mesh, at: Matrix4, pane = 0): BufferGeometry {
 }
 const under = (o: Object3D, word: string): boolean => { for (let p: Object3D | null = o; p; p = p.parent) if (p.name.startsWith(word)) return true; return false; };
 
-interface Board { at: Matrix4; shut: boolean; worn: boolean; id: number; /** Сколько секунд его прибивают; −1 — стоит готовый. */ age: number; /** О нём уже слышали от сервера. */ known: boolean }
+interface Board { at: Matrix4; shut: boolean; /** 0 целый, 1 побитый, 2 почти сломан. */ worn: 0 | 1 | 2; id: number; /** Сколько секунд его прибивают; −1 — стоит готовый. */ age: number; /** О нём уже слышали от сервера. */ known: boolean }
 /** Когда встаёт первая доска, вторая и щит целиком. Доску сначала прижали, потом прибили: удары клипа hammer_build приходят в 0,66 и 1,46. Всё дело длится 1,6 с (recipes.json, shutter). */
 const NAILED = [0.1, 0.84, 1.5];
 const STEPS = ['lvl.33', 'lvl.67'];
@@ -30,14 +31,16 @@ export const stageOf = (age: number): number => { let n = 0; for (const t of NAI
 export class Boards {
   private mesh: BatchedMesh | null = null; private readonly list = new Map<string, Board>(); private readonly kinds: number[] = [];
   /** prop — щит из моделей: из него берём сетки, сам он в сцену не попадает. */
-  constructor(private readonly group: Object3D, private readonly prop: PropView, at: Iterable<readonly [id: string, at: Matrix4]>) { for (const [id, m] of at) this.list.set(id, { at: m, shut: false, worn: false, id: -1, age: -1, known: false }); }
+  constructor(private readonly group: Object3D, private readonly prop: PropView, at: Iterable<readonly [id: string, at: Matrix4]>) { for (const [id, m] of at) this.list.set(id, { at: m, shut: false, worn: 0, id: -1, age: -1, known: false }); }
   /** Модель приехала: собрать партию. Делаем это до прогрева движка, поэтому первый щит кадра не дёргает. */
   build(): boolean {
     const all = meshes(this.prop.root), mat = all[0]?.material as Material | undefined; if (this.mesh || !mat) return !!this.mesh;
     const kind = (is: (m: Mesh) => boolean): BufferGeometry => mergeGeometries(all.filter(is).map((m) => bake(m, place(m, this.prop.root)).deleteAttribute('aPane')))!;
-    // Целый, сломанный, одна доска, две доски. Стадий в модели нет — щит встаёт сразу весь.
-    const step = (m: Mesh, k: number): boolean => { const n = all.filter((q) => under(q, 'lvl')).length; return n < 3 ? !under(m, 'broken') : STEPS.slice(0, k).some((w) => under(m, w)); };
-    const g = [kind((m) => !under(m, 'broken')), kind((m) => !under(m, 'whole') && !under(m, 'lvl')), kind((m) => step(m, 1)), kind((m) => step(m, 2))], sum = (f: (q: BufferGeometry) => number): number => g.reduce((a, q) => a + f(q), 0);
+    // Целый, побитый, почти сломанный, одна доска, две доски. Стадий в модели нет — щит встаёт сразу весь.
+    // Поперечины и крайние доски лежат вне whole, broken и worn и нужны всем: без них обломки висели в воздухе.
+    const hurt = (m: Mesh): boolean => under(m, 'broken') || under(m, 'worn'), chips = all.some((m) => under(m, 'worn')) ? 'worn' : 'broken', only = (m: Mesh, w: string): boolean => under(m, w) || (!under(m, 'whole') && !hurt(m));
+    const step = (m: Mesh, k: number): boolean => { const n = all.filter((q) => under(q, 'lvl')).length; return n < 3 ? !hurt(m) : STEPS.slice(0, k).some((w) => under(m, w)); };
+    const g = [kind((m) => !hurt(m)), kind((m) => only(m, chips)), kind((m) => only(m, 'broken')), kind((m) => step(m, 1)), kind((m) => step(m, 2))], sum = (f: (q: BufferGeometry) => number): number => g.reduce((a, q) => a + f(q), 0);
     const b = this.mesh = new BatchedMesh(this.list.size, sum((q) => q.attributes.position!.count), sum((q) => q.index!.count), mat); b.name = 'boards'; b.sortObjects = b.perObjectFrustumCulled = false;
     // Щит прижат к стене: тень от него видеть некому, а стоила она как сам щит.
     b.castShadow = false; b.receiveShadow = true;
@@ -47,7 +50,7 @@ export class Boards {
   }
   set(id: string, shut: boolean, wear: number): void {
     const w = this.list.get(id); if (!w) return; if (shut !== w.shut) w.age = shut && w.known ? 0 : -1; // заколочено ещё до нас — щит уже стоит
-    w.known = true; w.shut = shut; w.worn = wear >= 0.5; this.show(w);
+    w.known = true; w.shut = shut; w.worn = wearOf(wear); this.show(w);
   }
   /** Доска, которую прибивают сейчас, в осях вагона. */
   nail(id: string, to: Vector3): boolean { const w = this.list.get(id); if (!w) return false; to.set(BOARD[w.age < 0 ? (w.shut ? 1 : 0) : w.age < NAILED[1]! ? 0 : 1]!, 0.1, 0.03).applyMatrix4(w.at); return true; }
@@ -55,7 +58,7 @@ export class Boards {
   private show(w: Board): void {
     const b = this.mesh; if (!b) return;
     const k = w.age < 0 ? 3 : stageOf(w.age);
-    b.setVisibleAt(w.id, w.shut && k > 0); b.setGeometryIdAt(w.id, this.kinds[w.worn ? 1 : k === 3 ? 0 : k + 1]!); b.visible = false; for (const q of this.list.values()) if (q.shut && (q.age < 0 || q.age >= NAILED[0]!)) b.visible = true;
+    b.setVisibleAt(w.id, w.shut && k > 0); b.setGeometryIdAt(w.id, this.kinds[w.worn || (k === 3 ? 0 : k + 2)]!); b.visible = false; for (const q of this.list.values()) if (q.shut && (q.age < 0 || q.age >= NAILED[0]!)) b.visible = true;
   }
   dispose(): void { this.mesh?.removeFromParent(); this.mesh?.dispose(); this.mesh = null; this.prop.dispose(); }
 }

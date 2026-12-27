@@ -8,10 +8,11 @@ import { LAYER_SHADOW } from '../../engine/shared.ts';
 import type { Engine, Glow, Light, Room, System } from '../../engine/types.ts';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { initAssets, surfaces, texture } from '../../art/assets.ts';
+import { Hold, initAssets, sweep } from '../../art/assets.ts';
 import { surfaceMaterial, swap } from '../../art/surface.ts';
 import type { PlaceRef } from '../data.ts';
 import { boxes, coarse, panes, reach, sharing, SMALL, stage, type Box } from './far.ts';
+import { read, split, type Lods, type Piece } from './lod.ts';
 
 /** Файл места, местные метры. Поля для worldgen — docs/world.md. */
 export interface PlaceFile {
@@ -50,13 +51,17 @@ const EDGES = [22, 40], CELLS = [0.04, 0.07], CAST = 12, WIDE = 30, LIT = new Ma
 const light = new Map<BufferGeometry, Promise<BufferGeometry[]>>(), dull = new MeshBasicMaterial();
 /** [как есть, проще, совсем просто]; одинаковые дома считают один раз. */
 const steps = (m: Mesh, lit: readonly Mesh[]): Promise<BufferGeometry[]> => { const g = m.geometry; let a = light.get(g); if (!a) light.set(g, a = (async () => { const r = [g], size = m.getWorldScale(new Vector3()), keep = panes(lit, m, (k) => LIT.get(k) ?? 0); for (const c of CELLS) { await breath(); r.push(sharing(g, coarse(g, c, size, keep))); } return r; })()); return a; };
+/** Места с готовыми ступенями (tools/places/lods.mjs): они точнее и вдвое-втрое легче посчитанных здесь. Границы — метры от куска, ошибка ступеней 1, 2, 4 и 8 см: на экране это около точки. */
+const READY = new Set(['lisova', 'canteen', 'shed', 'booth', 'yard', 'sawmill', 'house']), FINE = [10, 22, 40, 60], /** чисел в списке: тень легче этого на вызов не тянет */ TINY = 450;
+const lods = new Map<string, Promise<Lods | null>>(), cuts = new Map<BufferGeometry, Piece[] | null>();
+const ladder = (id: string, base: string): Promise<Lods | null> => { let p = lods.get(id); if (!p) lods.set(id, p = fetch(`${base}world/places/${id}-lod.bin`).then(async (r) => (r.ok ? read(await r.arrayBuffer()) : null)).catch(() => null)); return p; };
 /** Считаем кусками, между ними кадр успевает пройти. */
 const breath = () => new Promise<void>((r) => { setTimeout(r, 0); });
 const shape = (url: string): Promise<Group> => { let p = models.get(url); if (!p) models.set(url, p = gltf.loadAsync(url).then((g) => g.scene)); return p.then((g) => g.clone()); };
 
 class Spot implements Place {
   readonly root = new Group(); file: PlaceFile | null = null; power = 1;
-  readonly id: string; private glow: Glow | null = null; private readonly lights: Light[] = []; private readonly rooms: Room[] = []; private state = 0; private readonly seed: number;
+  readonly id: string; private glow: Glow | null = null; private readonly lights: Light[] = []; private readonly rooms: Room[] = []; private state = 0; private readonly seed: number; /** Картинки и наборы места: уйдут вместе с главой. */ private readonly hold = new Hold(); private gone = false;
   constructor(at: PlaceRef) {
     this.id = at.id; this.seed = (at.x * 0.37 + at.z * 0.11) % 17; this.root.name = `place:${at.id}`;
     this.root.position.set(at.x, at.y, at.z); this.root.rotation.y = at.yaw; this.root.visible = false; this.root.updateMatrixWorld();
@@ -66,10 +71,13 @@ class Spot implements Place {
     if (this.state) return; this.state = 1;
     const url = `${base}world/places/${this.id}`, r = await fetch(`${url}.json`);
     if (!r.ok) { console.warn(`место ${this.id}: файла нет`); return; }
-    const f = await r.json() as PlaceFile, [lm, signs, train, world, g] = await Promise.all([texture(`world/places/${f.model ?? this.id}-lm.ktx2`), texture(`world/places/${f.signs ?? 'signs'}.ktx2`), surfaces('train'), surfaces('world'), shape(`${base}world/places/${f.model ?? this.id}.glb`)]);
-    this.power *= f.power ?? 1; const deep = g.children.some((n) => n.name.startsWith('deep')) ? await surfaces('deep') : null; lm.anisotropy = 1;
+    const f = await r.json() as PlaceFile, h = this.hold; if (this.gone) return;
+    const [lm, signs, train, g] = await Promise.all([h.texture(`world/places/${f.model ?? this.id}-lm.ktx2`), h.texture(`world/places/${f.signs ?? 'signs'}.ktx2`), h.surfaces('train'), shape(`${base}world/places/${f.model ?? this.id}.glb`)]);
+    // Набор берём, только если в модели есть его детали: world на видеокарте весит 16,7 МБ.
+    const own = (k: string) => (g.children.some((n) => n.name.startsWith(k)) ? h.surfaces(k) : null), [world, deep] = await Promise.all([own('world'), own('deep')]); if (this.gone) return;
+    this.power *= f.power ?? 1; lm.anisotropy = 1;
     const o = { lightMap: lm, scale: f.scale, wet: f.wet ?? 0, rain: (f.wet ?? 0) > 0.2 ? 0.45 : 0 }, mats: Record<string, () => MeshStandardMaterial> = {
-      train: () => surfaceMaterial(train, o), world: () => surfaceMaterial(world, o), ...(deep && { deep: () => surfaceMaterial(deep, o) }), text: () => paper(signs, lm, f.scale),
+      train: () => surfaceMaterial(train, o), ...(world && { world: () => surfaceMaterial(world, o) }), ...(deep && { deep: () => surfaceMaterial(deep, o) }), text: () => paper(signs, lm, f.scale),
       glow: ember,
       glass: () => new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false }),
     };
@@ -82,7 +90,8 @@ class Spot implements Place {
     this.glow = e.glow(`place:${this.id}`); this.glow.add(this.root);
     for (const l of f.lamps ?? []) { const k = KIND[l.kind ?? 'bulb']; this.lights.push({ kind: 'point', pos: new Vector3(...l.at), color: k.color, intensity: l.power ?? k.power, range: l.range, parent: this.root, flicker: k.flicker, glow: this.glow, baked: true }); }
     for (const q of f.rooms ?? []) { const w = q.power ?? 0.5; this.rooms.push({ object: this.root, min: new Vector3(...q.min), max: new Vector3(...q.max), sky: new Color('#ffb880'), ground: new Color('#5a3420'), power: w, glow: this.glow }); }
-    await this.ease(f); if (warm) await e.warm(this.root); this.file = f; this.state = 2;
+    const id = f.model ?? this.id, ready = READY.has(id) ? await ladder(id, base) : null;
+    if (this.gone) return; if (!ready || !this.pieces(f, ready)) await this.ease(f); if (this.gone) return; if (warm) await e.warm(this.root); this.file = f; this.state = 2;
   }
   private shown = false; private readonly skins: { m: Mesh; steps: BufferGeometry[] }[] = []; private readonly dark: Mesh[] = []; private readonly around: Box = { x: 0, z: 0, hx: 0, hz: 0, y0: 0, y1: 0 }; private far = 0; private thin = 0; private wide = false;
   /** Виды издали и простая тень. У домов это коробки стен, у остального — та же форма без мелочи. Двор длинный, герой почти всегда рядом, поэтому полной тени у него нет вовсе. */
@@ -94,8 +103,26 @@ class Spot implements Place {
     if (f.rooms?.length && f.walls?.length) put(boxes(f.walls), null); else for (const q of this.skins) put(q.steps[this.wide ? 1 : 2]!, q.m);
     if (this.wide) for (const q of this.skins) q.m.castShadow = false;
   }
+  private readonly bits: { m: Mesh; p: Piece; box: readonly Box[]; dark: Mesh; far: number; thin: number }[] = [];
+  /** Готовые ступени: каждый кусок сетки сам себе расстояние, отсечка и тень. Тень всегда из своего лёгкого списка; дом с комнатой дальше CAST бросает её коробками стен. */
+  private pieces(f: PlaceFile, l: Lods): boolean {
+    const big: Mesh[] = [], back = this.root.matrixWorld.clone().invert(); this.root.traverse((n) => { const m = n as Mesh; if (m.isMesh && m.castShadow && m.geometry.index!.count >= SMALL * 3) big.push(m); });
+    for (const m of big) if (!cuts.has(m.geometry)) cuts.set(m.geometry, split(l, m, back)); if (big.some((m) => !cuts.get(m.geometry))) { console.warn(`место ${this.id}: ступени от другой модели, пересчитай tools/places/lods.mjs`); return false; }
+    const box = new Box3(); for (const m of big) { const all = cuts.get(m.geometry)!; m.castShadow = false; all.forEach((p, i) => {
+      const o = i ? new Mesh(p.steps[0]!, m.material) : m, dark = new Mesh(p.shade[0]!, m.material); if (i) { o.name = m.name; o.position.copy(m.position); o.quaternion.copy(m.quaternion); o.scale.copy(m.scale); o.receiveShadow = m.receiveShadow; m.parent!.add(o); } else o.geometry = p.steps[0]!;
+      dark.layers.set(LAYER_SHADOW); dark.castShadow = true; dark.name = 'тень'; o.add(dark); this.bits.push({ m: o, p, box: [p.box], dark, far: 0, thin: 0 }); box.expandByPoint(new Vector3(p.box.x - p.box.hx, 0, p.box.z - p.box.hz)).expandByPoint(new Vector3(p.box.x + p.box.hx, 0, p.box.z + p.box.hz)); }); }
+    Object.assign(this.around, { x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2, hx: (box.max.x - box.min.x) / 2, hz: (box.max.z - box.min.z) / 2 });
+    if (f.rooms?.length && f.walls?.length) { const o = new Mesh(boxes(f.walls), dull); o.layers.set(LAYER_SHADOW); o.castShadow = true; o.visible = false; o.name = 'тень'; this.root.add(o); this.dark.push(o); }
+    this.root.updateMatrixWorld(true); return true;
+  }
   private look(dx: number, dz: number): void {
-    const c = Math.cos(this.root.rotation.y), s = Math.sin(this.root.rotation.y), d = reach([this.around], -(c * dx - s * dz), -(s * dx + c * dz)), far = stage(this.far, d, EDGES), thin = this.wide ? 0 : stage(this.thin, d, [CAST]);
+    const c = Math.cos(this.root.rotation.y), s = Math.sin(this.root.rotation.y), lx = -(c * dx - s * dz), lz = -(s * dx + c * dz), d = reach([this.around], lx, lz);
+    if (this.bits.length) {
+      this.thin = stage(this.thin, d, [CAST]); const plain = this.dark[0]; if (plain) plain.visible = !!this.thin;
+      for (const b of this.bits) { const r = reach(b.box, lx, lz), n = stage(b.far, r, FINE); if (n !== b.far) { b.far = n; b.m.geometry = b.p.steps[n]!; } const t = stage(b.thin, r, [CAST]); if (t !== b.thin) { b.thin = t; b.dark.geometry = b.p.shade[t]!; } b.dark.visible = !(plain && this.thin) && b.dark.geometry.index!.count > TINY; }
+      return;
+    }
+    const far = stage(this.far, d, EDGES), thin = this.wide ? 0 : stage(this.thin, d, [CAST]);
     if (far !== this.far) { this.far = far; for (const q of this.skins) q.m.geometry = q.steps[far]!; }
     if (thin !== this.thin) { this.thin = thin; for (const q of this.skins) q.m.castShadow = !thin; for (const o of this.dark) o.visible = !!thin; }
   }
@@ -113,6 +140,7 @@ class Spot implements Place {
     if (on) this.glow!.level = this.power * blink(e.time + this.seed);
   }
   dispose(e: Engine): void {
+    this.gone = true; this.hold.free();
     if (this.shown) { for (const l of this.lights) e.unlight(l); for (const r of this.rooms) e.unroom(r); }
     this.root.traverse((n) => { const m = n as Mesh; if (m.isMesh) { (m.material as MeshStandardMaterial).dispose(); } }); this.root.removeFromParent();
   }
@@ -146,9 +174,9 @@ export function createPlaces(refs: readonly PlaceRef[], base = './assets/'): Pla
     async init(e) {
       engine = e; initAssets(e.renderer, base); for (const s of list) e.world.add(s.root);
       // Все места главы сразу: подгрузка на ходу останавливала кадр, а весят они меньше одного вагона.
-      await Promise.all(list.map((s) => s.load(e, base, false).catch((x) => console.error(`место ${s.id}`, x)))); done();
+      await Promise.all(list.map((s) => s.load(e, base, false).catch((x) => console.error(`место ${s.id}`, x)))); sweep(); done();
     },
     update(_dt, e) { for (let i = 0; i < list.length; i++) list[i]!.update(e, base); },
-    dispose() { if (engine) for (const s of list) s.dispose(engine); for (const p of models.values()) void p.then((g) => g.traverse((n) => (n as Mesh).geometry?.dispose())); models.clear(); for (const a of light.values()) void a.then((l) => { for (const g of l) g.dispose(); }); light.clear(); },
+    dispose() { if (engine) for (const s of list) s.dispose(engine); for (const p of models.values()) void p.then((g) => g.traverse((n) => (n as Mesh).geometry?.dispose())); models.clear(); lods.clear(); for (const a of cuts.values()) for (const q of a ?? []) for (const g of [...q.steps, ...q.shade]) g.dispose(); cuts.clear(); for (const a of light.values()) void a.then((l) => { for (const g of l) g.dispose(); }); light.clear(); },
   };
 }

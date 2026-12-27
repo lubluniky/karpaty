@@ -590,6 +590,9 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 	case "aboard":
 		return yes(r.aboard())
 	case "reach":
+		if st.S > 0 {
+			return yes(r.s.Engine.S >= st.S)
+		}
 		return yes(r.s.Stop >= st.stop)
 	case "clear":
 		return yes(r.tree == nil)
@@ -704,6 +707,7 @@ func (r *Rules) theEnd(dt float32) {
 			r.sum(p)
 		}
 	} else if was < 112 && r.s.Over >= 112 && r.s.Next != 0 {
+		r.pack()
 		r.g.Travel(r.s.Next)
 	}
 }

@@ -65,7 +65,9 @@ export function buildStone(d: WorldData, b: Shape): Mesh[] {
     }
     for (const h of halls) for (const [s, dir] of [[h.from, 1], [h.to, -1]] as const) endWall(c, s, dir);
     for (const g of galleries(c)) drift(g, seed);
-    portal(c, c.from, -1); portal(c, c.to, 1);
+    portal(c, c.from, -1); if (!c.dark) { portal(c, c.to, 1); return; }
+    // Дальше поезд не едет: вместо второго портала — темнота, иначе сквозь гору светится край мира.
+    skin(c.to - 1, `${c.id}-dark`, (q) => { const ring = arch(c.half + 0.6, c.half + 0.6, c.wall, c.top + 0.6, []); plate(q, ring.map(() => [0, BASE] as [number, number]), ring, (x, y) => dot(c.to - 1, x, y, x, y, [0, 0, 0, 0.93]), at(c.to - 4, 0, 1), 2); });
   }
   /** Ниша: спина, бока, потолок и белёная рамка. У проёма хода — только рамка. */
   function opening(q: Skin, h: Hole, w: number, W: number): void {

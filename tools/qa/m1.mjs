@@ -1,5 +1,5 @@
 // Рубеж M1: двое на настоящем хосте. Две страницы Chromium, у первой клавиши (1194×834), у второй пальцы (912×420).
-//   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--film: видео и журнал рук, см. handfilm.mjs] [--out out/m1] [--port 7790] [--gpu] [--late: что собралось и залилось после загрузки, late.mjs] [--ear: немые и опоздавшие звуки, ear.mjs] [--net 50: канал в мегабитах] [--q high]
+//   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--film: видео и журнал рук, см. handfilm.mjs] [--out out/m1] [--port 7790] [--gpu] [--meek: на ходу первый не отбивается, пока не упадёт; вторая бежит поднимать] [--late: что собралось и залилось после загрузки, late.mjs] [--ear: немые и опоздавшие звуки, ear.mjs] [--net 50: канал в мегабитах] [--q high]
 // Каждый шаг печатает числа. Код 1, если хоть один не прошёл или страница ругнулась в консоль.
 // Взгляд скрипт ставит сам, а идёт, рубит, топит и бьёт настоящими нажатиями.
 import { NO_POLL } from './chrome.mjs';
@@ -207,13 +207,15 @@ try {
   if (full) await step('чужие на ходу: первый отбивается', async () => {
     // Ждём, кто полезет, и бьём ближнего, пока не исчезнет у обоих. Поезд едет сам.
     const met = await until(async () => { const l = (await a.q('foes')).filter((f) => f.frame && f.anim !== 8); return l.length ? l : null; }, 100000, 250); // отставшие у места отхода не в счёт, ждём тех, кто залез if (!met) return [false, `за 100 с никто не пришёл, s=${(await a.q('train')).s.toFixed(0)}`];
-    await snap('6-foes'); let hits = 0, fell = 0, gone = null, told = -9; const t0 = Date.now(), trail = [];
+    if (!has('meek')) await snap('6-foes'); let hits = 0, fell = 0, gone = null, told = -9, t0 = Date.now(); const trail = [];
+    if (has('meek')) { await until(async () => (await a.q('me')).down, 120000, 200); t0 = Date.now(); } // минута на бой и подъём считается с падения
     while (Date.now() - t0 < 60000 && !gone) {
       const lie = await a.q('me'); if (lie.down) { // лёжа не бьют: вторая бросает своё, подходит и держит «Підняти»
         const at = ((Date.now() - t0) / 1000).toFixed(0), n = trail.push(`первого сбили на ${at} с`); fell++;
         while (Date.now() - t0 < 60000 && (await a.q('me')).down) { const v = await b.q('me'), w = await b.q('mate'); if (v.down) { trail[n - 1] = `на ${at} с лежат оба`; await sleep(500); continue; }
-          if (w && v.frame !== w.frame) { if (v.frame === 1) await walk(b, 0, -4.3, 0.2, 2500); else if (v.frame === 2) await walk(b, 0, w.frame === 1 ? 5.4 : -5.6, 0.2, 2500); else await sleep(300); continue; }
-          if (w && Math.hypot(w.x - v.x, w.z - v.z) > 1.2) { await walk(b, w.x, w.z, 1.1, 2500); continue; } if (w) await b.q('look', w.wx, v.wy + 0.3, w.wz); await sleep(200); if ((await b.q('me')).deed !== 'revive') continue; await b.use(true); await until(async () => !(await a.q('me')).down || (await b.q('me')).down, 6000, 100); await b.use(false); }
+          if (await guard(b)) { hits++; await sleep(140); continue; } // сперва отбиться: со спины добьют и того, кто поднимает
+          if (w && v.frame !== w.frame) { if (v.frame === 1) await walk(b, 0, -4.3, 0.2, 500); else if (v.frame === 2) await walk(b, 0, w.frame === 1 ? 5.4 : -5.6, 0.2, 500); else if (v.frame === 3) await walk(b, 0, 5.4, 0.2, 500); else await sleep(300); await land(b); continue; }
+          if (w && Math.hypot(w.x - v.x, w.z - v.z) > 1.2) { await walk(b, w.x, w.z, 1.1, 500); continue; } if (w) await b.q('look', w.wx, v.wy + 0.3, w.wz); await sleep(200); if ((await b.q('me')).deed !== 'revive') continue; await b.use(true); await until(async () => !(await a.q('me')).down || (await b.q('me')).down, 6000, 100); await b.use(false); }
         trail[n - 1] += (await a.q('me')).down ? `, так и не подняли: ${await a.q('trace')} / ${await b.q('trace')}, кнопка «${(await b.q('me')).deed}»` : `, встал на ${((Date.now() - t0) / 1000).toFixed(0)} с`; continue; }
       const m = await a.q('me'), l = (await a.q('foes')).filter((f) => f.anim !== 8).map((f) => ({ ...f, d: Math.hypot(f.wx - m.wx, f.wz - m.wz) })).sort((p, q) => p.d - q.d), f = l[0]; if (!f) { await sleep(200); continue; }
       if (Date.now() - t0 - told > 5000) { told = Date.now() - t0; trail.push(`${(told / 1000).toFixed(0)} с: ${l.slice(0, 3).map((q) => `${q.frame}:${q.x.toFixed(0)},${q.z.toFixed(0)} до ${q.d.toFixed(0)}`).join(' / ')}`); }
