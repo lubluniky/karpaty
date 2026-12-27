@@ -15,7 +15,9 @@ S=(ssh -o BatchMode=yes -o ConnectTimeout=15 -F "$F" "$ID"); R=/root/shots/w/$N
 # Ключи и личное (письмо владельца) на карту не едут.
 git ls-files -co --exclude-standard | grep -vE '(^|/)\.env|\.(pem|key|p12)$|^data/personal\.json$|^assets/personal/|^assets/models/src/|^(out|builder-out)/' | while read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done > "${TMPDIR:-/tmp}/karpaty-gpu-$N.txt"
 "${S[@]}" "mkdir -p $R && rm -rf $R/out $R/client $R/data"
-rsync -a --files-from="${TMPDIR:-/tmp}/karpaty-gpu-$N.txt" -e "ssh -o BatchMode=yes -F '$F'" ./ "$ID:$R/"
+# С мака едет только то, чего на карте ещё нет ни у кого: такие же файлы берём из шести свежих папок соседей (сверка по содержимому).
+NEAR=(); while read -r d; do NEAR+=(--copy-dest="$d"); done < <("${S[@]}" "ls -dt /root/shots/w/*/ 2>/dev/null | grep -v '/$N/' | head -6")
+rsync -ac ${NEAR[@]+"${NEAR[@]}"} --files-from="${TMPDIR:-/tmp}/karpaty-gpu-$N.txt" -e "ssh -o BatchMode=yes -F '$F'" ./ "$ID:$R/"
 # Съёмщик всегда тот, что рядом с этим файлом: в чужой копии он может быть старым.
 rsync -a -e "ssh -o BatchMode=yes -F '$F'" "$HERE/shot.mjs" "$ID:$R/tools/shot.mjs"
 if [ "$1" = --run ]; then shift; CMD="$*"; else
