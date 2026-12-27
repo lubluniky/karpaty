@@ -14,7 +14,7 @@ const BARE = new Set<number>([Anim.pull, Anim.gather, Anim.stoke, Anim.build, An
 /** За сколько вещь уходит под кадр перед делом пустой рукой, с. Исчезнуть или появиться на виду она не может, а само движение эти доли секунды догоняет: удар и рычаг приходятся на то же мгновение. */
 const TUCK = 0.1, RISE = 0.12, smooth = (k: number): number => k * k * (3 - 2 * k);
 /** Модель молотка есть. Без неё щит прибивают кулаком. */
-const HAMMER = false;
+const HAMMER = true;
 /** Место вещи в покое, м в осях камеры: iPad x, y, телефон x, y. Подобрано по снимкам tools/qa/hands.mjs: вещь видна, кнопки свободны, середина экрана пустая. */
 const SEAT: Record<string, readonly number[]> = {
   axe: [0, -0.045, -0.03, -0.04], flashlight: [0, 0, -0.08, 0], ticket_left: [-0.04, 0, -0.06, 0], ticket_right: [0.03, 0, 0.04, 0], wood: [-0.03, 0.03, 0, 0.03], bandage: [-0.05, 0.03, -0.08, 0.03],
@@ -45,7 +45,7 @@ export class Hands {
   private start(todo: number, hand: string | null, pace: number): void {
     const log = hand === 'wood' && hand !== this.item && !this.shown; this.todo = todo; this.hand = hand; this.pace = pace;
     if (hand !== this.shown && !log && this.down < 0.9) { if (this.tuck <= 0) this.tuck = TUCK; return; }
-    if (log) this.down = Math.max(this.down, 0.7); this.tuck = 0; this.show();
+    this.tuck = 0; this.show();
   }
   private show(): void {
     if (this.hand !== this.shown) { this.shown = this.hand; this.view.setItem(this.hand ?? null); } if (this.todo >= 0) this.view.setState(this.todo, this.pace); this.todo = -1;

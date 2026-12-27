@@ -46,7 +46,7 @@ export const createInput: CreateInput = (surface) => {
     const el = e.target as Element, btn = el.closest?.('[data-act]') ?? null, act = btn?.getAttribute('data-act') ?? '';
     if (e.pointerType === 'mouse') {
       if (!enabled || btn || el.closest?.('[data-ui],button,input,a')) return; setKind('keys');
-      if (document.pointerLockElement !== surface) { try { void (surface.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* нельзя так нельзя */ } if (!locked) return; }
+      if (document.pointerLockElement !== surface) { grab(); if (!locked) return; }
       if (e.button === 0) { mouseAtk = true; tapped.attack = true; } else if (e.button === 2) { mouseUse = true; tapped.use = true; } return;
     }
     setKind('touch'); if (!enabled) return;
@@ -68,7 +68,8 @@ export const createInput: CreateInput = (surface) => {
     const k = TOUCH * api.look * accel(Math.hypot(dx, dy), dt) * (1 - 0.45 * api.aim); lx += dx * k; ly -= dy * k * 0.85; // и с кнопки можно вести камеру
   };
   const up = (e: PointerEvent) => { if (e.pointerType === 'mouse') { if (e.button === 0) mouseAtk = false; else if (e.button === 2) mouseUse = false; } else release(e.pointerId); };
-  let locked = false; const lock = () => { locked = document.pointerLockElement === surface; if (!locked) mouseAtk = mouseUse = false; };
+  let locked = false, had = false; const grab = () => { try { void (surface.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* захватит следующий щелчок */ } };
+  const lock = () => { locked = document.pointerLockElement === surface; if (!locked) mouseAtk = mouseUse = false; };
 
   const typing = (e: Event) => (e.target as Element | null)?.closest?.('input,textarea') != null;
   const kd = (e: KeyboardEvent) => {
@@ -83,6 +84,8 @@ export const createInput: CreateInput = (surface) => {
     [surface, 'pointerdown', down], [surface, 'pointermove', move], [surface, 'pointerup', up], [surface, 'pointercancel', up], [surface, 'lostpointercapture', up], [window, 'pointerup', up],
     [document, 'pointerlockchange', lock], [window, 'keydown', kd], [window, 'keyup', ku], [window, 'blur', reset], [document, 'visibilitychange', hide],
     [surface, 'touchstart', stop, { passive: false }], [surface, 'touchmove', stop, { passive: false }], [document, 'gesturestart', never, { passive: false }], [document, 'dblclick', never], [surface, 'contextmenu', never],
+    // Тачпад MacBook в Safari: сильное нажатие открывает словарь, два пальца вбок листают историю назад.
+    [document, 'webkitmouseforcewillbegin', never], [document, 'wheel', (e: WheelEvent) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) e.preventDefault(); }, { passive: false }],
   ];
   for (const [t, n, f, o] of on) t.addEventListener(n, f as EventListener, o);
 
@@ -91,7 +94,10 @@ export const createInput: CreateInput = (surface) => {
     intents: it, look: 1, aim: 0, leftHanded: false,
     get kind() { return kind; },
     get enabled() { return enabled; },
-    set enabled(v) { if (v === enabled) return; enabled = v; reset(); if (!v && document.pointerLockElement) document.exitPointerLock(); },
+    set enabled(v) {
+      if (v === enabled) return; enabled = v; reset(); if (!v) { if ((had = document.pointerLockElement === surface)) document.exitPointerLock(); return; }
+      if (had && !locked) grab(); had = false; // связь моргнула: мышь отпустили мы сами, сами и вернём
+    },
     update(dt) {
       let mx = sx, my = sy, run = running, use = held.use > 0 || mouseUse || tapped.use, atk = held.attack > 0 || mouseAtk || tapped.attack, cr = squat, lt = tapped.light, dg = tapped.dodge, gx = lx, gy = ly;
       if (keys.size) {

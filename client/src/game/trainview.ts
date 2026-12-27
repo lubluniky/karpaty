@@ -85,7 +85,7 @@ export class Rolling {
     }
     const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 : 0.1;
     for (const w of this.glass) { w.g.rain += (wet - w.g.rain) * ease(0.4, dt); w.g.speed = v; w.g.update(dt, this.engine); }
-    shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt);
+    shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt); for (const b of this.boards.values()) b.update(dt);
     const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', this.arm(0, q.throttle / 100, dt)); a.lever?.('brake', this.arm(1, q.brake / 100, dt)); this.toot = Math.max(0, this.toot - dt); this.cord += ((this.toot > 0 ? 1 : 0) - this.cord) * ease(14, dt); a.lever?.('whistle', this.cord < 0.02 ? 0 : this.cord); a.update(dt);
   }
   /** Кто и что появится в вагонах потом: стекло кабины сразу на место, гости — на сцену репетиции. Звать, когда модели уже приехали. */
