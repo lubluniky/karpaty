@@ -22,7 +22,7 @@
    "hair": 41
   }
  ],
- "bytes": 231708,
+ "bytes": 231696,
  "clips": {
   "beckon": {
    "dur": 9.2,
@@ -46,6 +46,6 @@
   "bone": "pack"
  },
  "height": 1.79,
- "of": 1582088,
- "mate": "002a7a8bdfad70d5"
+ "of": 1577856,
+ "mate": "4f04fee5ad8506d3"
 }

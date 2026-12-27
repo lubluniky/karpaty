@@ -80,3 +80,10 @@ test('ель на путях: модель лежит там же, где твё
   for (let i = 0; i < d.count; i++) { const t = d.types[d.type[i]!]!, l = Math.hypot(d.x[i]! - at.x, d.z[i]! - at.z); if (t === 'fallen') { trunk = i; assert.ok(l < 1, `ствол мира в ${l.toFixed(2)} м от точки tree`); } else if (t === 'log' && l < 40) near.push(`${t} в ${l.toFixed(0)} м`); }
   assert.ok(trunk >= 0); assert.ok(Math.abs(mid(0) - 0.6) < 0.3, `середина поперёк: ${mid(0)}`); assert.deepEqual(near, []);
 });
+test('ворота главы 2 держат, пока сервер их не поднял, и щели у столбов нет', () => {
+  const b = readFileSync('assets/world/ch2.bin'), d = parseWorld(JSON.parse(readFileSync('assets/world/ch2.json', 'utf8')) as WorldFile, b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer), c = createCollide(d), z = 200.5;
+  const go = (x: number, from: number, dz: number) => { out.x = x; out.z = from; for (let i = 0; i < 160; i++) c.slide(out.x, out.z, 0, dz, 0.3, out); return out.z; }, set = (shut: boolean) => c.bar(1, 0, z, 0, 2.8, 0.2, shut);
+  assert.ok(go(0, 197, 0.05) > 203, 'без ворот путь открыт'); set(true); set(true);
+  for (let x = -4; x <= 4; x += 0.25) { assert.ok(go(x, 197, 0.05) < z, `прошёл сквозь ворота у x=${x}`); assert.ok(go(x, 204, -0.05) > z, `прошёл обратно у x=${x}`); }
+  set(false); set(false); assert.ok(go(0, 197, 0.05) > 203, 'поднятые ворота держат');
+});

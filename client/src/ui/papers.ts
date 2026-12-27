@@ -1,10 +1,11 @@
 /** Что приходит редко и на бумаге: листок, личное место, оборот билета, снимки, последняя страница главы. Слова владельца показываем как есть и нигде не храним. */
+import { finTop, LAST } from './fin.ts';
 import type { Net, NetEntity } from '../net/types.ts';
 import { el, Flag, Txt } from './dom.ts';
 import { onLang, t } from './i18n.ts';
 import { setNames } from './who.ts';
 
-const LAST = 5, END_WAIT = 17, STATS = ['Together', 'Chopped', 'Stoked', 'Built', 'Revives', 'Faded', 'Wipes'] as const;
+const END_WAIT = 17, STATS = ['Together', 'Chopped', 'Stoked', 'Built', 'Revives', 'Faded', 'Wipes'] as const;
 type End = { chapter: number; next: number; stats?: Partial<Record<(typeof STATS)[number], number>> };
 interface Hooks { theme(which: 'open' | 'end' | null): void; /** Строка внизу, как субтитр. */ line(text: string, seconds: number, who?: string): void; /** Шум рации. */ radio(): void; finished(): void; /** Остались в поезде. */ stay(): void; /** К билету. */ exit(): void }
 export interface Papers { /** Игра не слушает: открыто письмо или страница главы. */ readonly busy: boolean; /** Открыт листок: ходить можно. */ readonly note: boolean; /** Esc. Правда, если было что закрыть. */ close(): boolean; /** Нажали на вещь ещё раз: личный листок убираем у себя, напарник читает дальше. Правда, если нажатие ушло на это. */ fold(): boolean; update(dt: number): void; dispose(): void }
@@ -39,7 +40,7 @@ export function createPapers(parent: Element, net: Net, on: Hooks): Papers {
   const end = el('section', 'fin', parent), eC = new Txt(el('span', 'load-time', end)), eH = new Txt(el('h2', '', end)), list = el('dl', '', end), eN = new Txt(el('p', '', end)), go = el('button', 'go', end), gT = new Txt(el('span', '', go)), off = el('button', 'off', end), oT = new Txt(off), fEnd = new Flag(end, 'on'); go.type = off.type = 'button'; end.hidden = true; end.dataset.ui = '';
   let fin: End | null = null, wait = 0, theme = '', heard = 0;
   const count = (k: (typeof STATS)[number], v: number) => (k === 'Together' ? t('ui.fin.min', { n: Math.round(v / 60) }) : String(Math.round(v)));
-  const last = () => { if (!fin) return; const c = fin.chapter; eC.set(c === LAST ? t('ui.fin.time') : `${t(`ui.fin.end.${c}`)} · ${t('ui.fin.time')}`); eH.set(t(`chapter.${c}`)); list.replaceChildren(); for (const k of STATS) { const v = fin.stats?.[k] ?? 0; if (Math.round(k === 'Together' ? v / 60 : v) < 1) continue; const r = el('div', '', list); el('dt', '', r, t(`ui.fin.${k}`)); el('dd', '', r, count(k, v)); }
+  const last = () => { if (!fin) return; const c = fin.chapter; eC.set(finTop(c, t)); eH.set(t(`chapter.${c}`)); list.replaceChildren(); for (const k of STATS) { const v = fin.stats?.[k] ?? 0; if (Math.round(k === 'Together' ? v / 60 : v) < 1) continue; const r = el('div', '', list); el('dt', '', r, t(`ui.fin.${k}`)); el('dd', '', r, count(k, v)); }
     const n = fin.next, name = n ? t(`chapter.${n}`) : ''; eN.set(c === LAST ? '' : n && !name.startsWith('chapter.') ? t('ui.fin.next', { name }) : t('ui.fin.later')); gT.set(t(c === LAST ? 'ui.fin.bye' : 'ui.fin.stay')); go.hidden = n !== 0; oT.set(t('ui.pause.exit')); off.hidden = n !== 0 || c === LAST; };
   const leave = () => { if (!fin) return; if (fin.chapter !== LAST) on.theme(null); fin = null; end.hidden = true; fEnd.set(false); };
   go.addEventListener('click', () => { const c = fin?.chapter; leave(); if (c && c !== LAST) on.stay(); }); off.addEventListener('click', on.exit);

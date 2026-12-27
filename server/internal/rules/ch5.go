@@ -787,6 +787,14 @@ func (c *ch5) set(e *game.Entity, p, dir at, walks bool) {
 	}
 }
 
+// turned is a look on its way from a to b, k from 0 to 1.
+func turned(a, b at, k float32) at {
+	k = clamp(k, 0, 1)
+	w := math.Atan2(float64(b[1]), float64(b[0])) - math.Atan2(float64(a[1]), float64(a[0]))
+	sin, cos := math.Sincos(math.Remainder(w, 2*math.Pi) * float64(k))
+	return at{a[0]*float32(cos) - a[1]*float32(sin), a[0]*float32(sin) + a[1]*float32(cos)}
+}
+
 func to(a, b at) at {
 	if n := hyp(b[0]-a[0], b[1]-a[1]); n > 0 {
 		return at{(b[0] - a[0]) / n, (b[1] - a[1]) / n}
@@ -882,11 +890,16 @@ func (c *ch5) stage() {
 			st |= doorAside
 			v[0] += (d.Door.Aside[0] - v[0]) * min(1, k/2)
 			v[1] += (d.Door.Aside[1] - v[1]) * min(1, k/2)
+			// He goes the way he looks, and turns to the room again when he is nearly there.
+			way := to(d.Door.At, d.Door.Aside)
+			if face = turned(face, way, k/0.3); k > 1.6 {
+				face = turned(way, to(d.Door.Aside, room), (k-1.6)/0.4)
+			}
 		}
 	default:
-		st, v = doorBare|doorAside, d.Door.Aside
+		st, v, face = doorBare|doorAside, d.Door.Aside, to(d.Door.Aside, room)
 	}
-	c.set(c.man, v, face, s.Act == actHat && st&doorAside != 0)
+	c.set(c.man, v, face, s.Act == actHat && st&doorAside != 0 && v != d.Door.Aside)
 	c.man.State, c.man.Value = st, uint16(100*s.Fold)
 
 	switch way := d.Loner.Way; {
