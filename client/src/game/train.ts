@@ -5,6 +5,8 @@ import { clamp } from './math.ts';
 export interface Pose { x: number; y: number; z: number; yaw: number; pitch: number }
 export interface V3 { x: number; y: number; z: number }
 export interface Step { id: string; x: number; z: number; r: number; to: [number, number] }
+/** Подъём на крышу. shaft — лестница внутри вагона: лезут прямо под люк, а foot — где встают, спустившись. */
+export interface Ladder { id: string; x: number; z: number; r: number; top: [number, number]; shaft?: [number, number]; foot?: [number, number] }
 export interface Room { id: string; x: [number, number]; z: [number, number]; roofed: boolean }
 export interface Spot { id: string; at: [number, number, number]; yaw: number }
 export interface FrameDef {
@@ -12,7 +14,7 @@ export interface FrameDef {
   rooms: Room[]; walls: [number, number, number, number][];
   windows?: { id: string; x: number; y: number; z: number; w: number; h: number }[];
   doors?: { id: string; x: number; z: number; w: number; yaw: number }[];
-  steps: Step[]; ladders: { id: string; x: number; z: number; r: number; top: [number, number] }[];
+  steps: Step[]; ladders: Ladder[];
   fittings: Spot[]; mounts?: { id: string; for: string[]; at: [number, number, number] }[];
 }
 export const TRAIN = raw as unknown as { gauge: number; gap: number; maxSpeed: number; outrun: number; frames: FrameDef[]; board: { reach: number; maxSpeed: number; fall: number } };
@@ -68,8 +70,8 @@ function guide(f: number, x: number, z: number, dx: number, dz: number, out: { x
   for (let i = 0; i < l.length; i++) {
     const q = l[i]!, u = q.z ? z : x, d = q.z ? dz : dx; if (Math.abs(d) < go * TOWARD) continue;
     const far = d > 0 ? q.a - u : u - q.b; if (far < q.a - q.b - 0.01 || far > EARLY || Math.abs((q.z ? x : z) - q.mid) > q.s + 0.32 + Math.max(0, far)) continue;
-    // У боковой двери кабины рядом рация и тормоз: упрётся в стену дальше чем на 25 см от проёма — значит, шёл к ним.
-    if (!q.z && Math.abs(z - q.mid + dz / Math.abs(d) * Math.max(0, far - BODY)) > q.s + BODY + 0.27) continue;
+    // У боковой двери кабины спереди рация и тормоз: машинист у котла стоит в 38 см от середины проёма и шагает к ним вбок, его не тянем. Сзади запас чуть больше.
+    if (!q.z) { const aim = z - q.mid + dz / Math.abs(d) * Math.max(0.2, far - BODY), half = q.s + BODY; if (aim > half + 0.06 || aim < -half - 0.15) continue; }
     const r = q.s + Math.max(0, far - BODY); if (r < room) { room = r; p = q; }
   }
   if (!p) return;

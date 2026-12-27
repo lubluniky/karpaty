@@ -213,3 +213,76 @@ func TestVictimKnowsFirst(t *testing.T) {
 		}
 	}
 }
+
+// Who is struck in the cab starts back at every blow, standing or on the way, even from a lamp or a
+// bare hand; the first weak blow says that an axe does it better.
+func TestBlowInTheCab(t *testing.T) {
+	for _, ride := range []bool{false, true} {
+		g, r := newGame(t, 5)
+		a, b := g.Enter("a", 0), g.Enter("b", 1)
+		tick(t, g, 1)
+		if quiet(r); ride {
+			rideAt(r, 8)
+		}
+		floor := r.d.train.Frames[0].Floor
+		g.Put(b, 1, 0, floor, -1.75)
+		g.Put(a, 2, 0, r.d.train.Frames[1].Floor, 2)
+		e := r.appear(modeIn, b.WX, b.WZ)
+		g.SetFrame(e, 1, 0.4, floor, -2.2)
+		told := 0
+		r.Log = func(what string, _ *game.Player) {
+			if what == "weak blow" {
+				told++
+			}
+		}
+		for i := range 5 {
+			r.look(b.Entity, e.WX, e.WZ)
+			hp, z := e.HP, e.Z
+			g.Do(b, &proto.Act{Do: proto.DoAttack, Has: proto.ActHasId, Id: e.ID})
+			if e.HP >= hp {
+				t.Fatalf("ride %t: blow %d missed", ride, i)
+			}
+			back := float32(0)
+			for range 24 {
+				tick(t, g, 1.0/game.Rate)
+				back = max(back, z-e.Z)
+			}
+			if back < 0.15 {
+				t.Errorf("ride %t: blow %d moved it by %.2f", ride, i, back)
+			}
+		}
+		if told != 1 {
+			t.Errorf("ride %t: told %d times", ride, told)
+		}
+	}
+}
+
+// The seconds a fallen one sees are those of the server: they stand while the friend helps, and at
+// the end one comes round in the car.
+func TestSecondsOfTheFallen(t *testing.T) {
+	g, r, a, b := two(t)
+	quiet(r)
+	fall(t, r, a)
+	tick(t, g, 10)
+	if want := uint16(r.d.Down.WakeAt) - 10; a.Value < want-1 || a.Value > want+1 {
+		t.Fatalf("%d s after ten", a.Value)
+	}
+	g.Put(b, 0, a.X+0.8, 0, a.Z)
+	was := a.Value
+	g.Do(b, &proto.Act{Do: proto.DoRevive, Has: proto.ActHasId, Id: a.ID})
+	tick(t, g, float64(r.d.Down.Revive)-0.5)
+	if hero(b).hands.what != proto.DoRevive || a.Value+1 < was {
+		t.Fatalf("%d s of %d while somebody helps", a.Value, was)
+	}
+	g.Put(b, 0, a.X+20, 0, a.Z)
+	for i := 0; i < 70*game.Rate && hero(a).Down > 0; i++ {
+		hero(b).HP = 100
+		tick(t, g, 1.0/game.Rate)
+		if hero(a).Down > 0 && a.Value == 0 && r.d.Down.WakeAt-hero(a).Down > 0 {
+			t.Fatal("nought before the time")
+		}
+	}
+	if hero(a).Down > 0 || a.Frame == 0 || a.Value != 0 {
+		t.Fatalf("not in the car: frame %d, %d s", a.Frame, a.Value)
+	}
+}

@@ -4,6 +4,7 @@ import type { Net } from '../net/types.ts';
 import { el, Flag, Num, svg, Txt } from './dom.ts';
 import { icon } from './icons.ts';
 import { onLang, t } from './i18n.ts';
+import { BUTTON, NOBODY, Stuck } from './stuck.ts';
 import { nameOf } from './who.ts';
 
 export const DOWN = 2; // state героя, server/internal/rules: heroDown
@@ -23,13 +24,14 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   // оба упали: темнеет, репродуктор объявляет конечную, потом снова 03:33
   const end = el('section', 'end', parent); end.hidden = true; const eT = new Txt(el('h2', '', end)), eP = new Txt(el('p', '', end)), eC = new Txt(el('b', '', end)), eS = new Txt(el('small', '', end)), fSay = new Flag(end, 'say'), fClock = new Flag(end, 'clock'), vEnd = new Num(end, 'opacity', 0.02);
 
-  let started = false, part = 0, key = '', wait = 0, lost = 0, seen = false, wipe = 0, hold = 0, ruleN = Math.floor(Math.random() * RULES), ruleT = 0, linkKey = '', dark: 0 | 1 | 2 = 0, stood = 0;
+  let started = false, part = 0, key = '', lost = 0, seen = false, wipe = 0, hold = 0, ruleN = Math.floor(Math.random() * RULES), ruleT = 0, linkKey = '', dark: 0 | 1 | 2 = 0, stood = 0; const stuck = new Stuck();
   const other = () => { const s = net.state; return s.mates.find((m) => m.id !== s.me); };
   const failed = () => key === 'ui.loading.failed', here = () => net.state.link !== 'connecting' && net.state.entities.has(net.state.me);
   const showLoad = () => {
-    load.classList.toggle('gl', dark > 0); const on = failed() || (started && net.state.link !== 'refused' && (dark > 0 || part < 1 || (!seen && !here()))); if (load.hidden === on) load.hidden = !on; if (!on) { if (started && here()) seen = true; wait = 0; return; }
+    load.classList.toggle('gl', dark > 0); const on = failed() || (started && net.state.link !== 'refused' && (dark > 0 || part < 1 || (!seen && !here()))); if (load.hidden === on) load.hidden = !on; if (!on) { if (started && here()) seen = true; stuck.at(false); return; }
+    const wait = stuck.at(started && !failed() && !dark && part >= 1);
     const c = Math.max(1, net.state.chapter || 1); name.set(t(`chapter.${c}`)); const tm = t(`chapter.${c}.time`); time.set(tm.startsWith('chapter.') ? '03:33' : tm); stops.forEach((s, i) => s.set(i < c - 1)); vWay.set((c - 1 + (failed() ? 0.4 : part)) / STOPS);
-    what.set(t(failed() ? key : dark ? 'ui.loading.gl' : part < 1 ? 'ui.loading.world' : wait > 8 ? 'ui.loading.nobody' : 'ui.loading.link')); rule.set(failed() ? '' : t(`ui.rule.${ruleN + 1}`)); againT.set(t('ui.reload')); const press = failed() || dark > 1; if (again.hidden === press) again.hidden = !press;
+    what.set(t(failed() ? key : dark ? 'ui.loading.gl' : part < 1 ? 'ui.loading.world' : wait > NOBODY ? 'ui.loading.nobody' : 'ui.loading.link')); const press = failed() || dark > 1 || wait > BUTTON; rule.set(failed() || wait > BUTTON ? '' : t(`ui.rule.${ruleN + 1}`)); /* кнопка встаёт на место правила */ againT.set(t('ui.reload')); if (again.hidden === press) again.hidden = !press;
   };
   const showLink = () => {
     const s = net.state, no = s.link === 'refused', still = !no && lost <= 0.8 && stood > 0.5, on = no || still || (seen && lost > 0.8); if (link.hidden === on) link.hidden = !on; if (!on) return;
@@ -39,7 +41,7 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   lB.onclick = () => { if (linkKey === 'hero_taken') back(); reopen('hand'); };
   const showEnd = (dt: number) => {
     const s = net.state, me = s.entities.get(s.me); let all = seen && s.link === 'open' && !!me && (me.state & DOWN) !== 0;
-    if (all) for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me || !m.online) continue; const e = s.entities.get(m.id); if (e && (e.state & DOWN) === 0) { all = false; break; } }
+    if (all) for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) continue; if (!m.online) { if (m.name) { all = false; break; } continue; } /* пропал, а не упал: хост поражения не засчитает, лежачий встанет сам */ const e = s.entities.get(m.id); if (e && (e.state & DOWN) === 0) { all = false; break; } }
     if (all) { wipe = Math.min(1, wipe + dt / 3); hold = 2.6; } else if (hold > 0 && wipe > 0.5) { wipe = Math.min(1, wipe + dt * 3); hold -= dt; } else if (wipe > 0) wipe = Math.max(0, wipe - dt / 1.8); else return;
     const on = wipe > 0; if (end.hidden === on) end.hidden = !on; vEnd.set(wipe * wipe * (3 - 2 * wipe)); fSay.set(all && wipe > 0.45); fClock.set(!all && hold > 0);
   };
@@ -54,7 +56,7 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
     update(dt) {
       // Мир стоит, а мы на месте и не в меню: у напарника пропала картинка. Полсекунды запаса — наше собственное меню, закрытое только что.
       stood = seen && !dark && net.state.link === 'open' && net.state.world.paused && !menu() && other() ? stood + dt : 0;
-      if (started && !load.hidden) { wait += dt; if ((ruleT += dt) > 6) { ruleT = 0; ruleN = (ruleN + 1) % RULES; } }
+      if (started && !load.hidden) { if ((ruleT += dt) > 6) { ruleT = 0; ruleN = (ruleN + 1) % RULES; } }
       if (started && (!seen || !load.hidden)) showLoad();
       const l = net.state.link; if (l === 'lost' || (seen && l === 'connecting')) { lost += dt; showLink(); } else if (!link.hidden || stood > 0.5) showLink();
       showEnd(dt);

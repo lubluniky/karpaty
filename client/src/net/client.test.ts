@@ -63,6 +63,16 @@ test('страница двадцать секунд разбирала моде
     assert.equal(c.state.link, 'lost');
   } finally { performance.now = real; c.close(); }
 });
+test('каждый кадр дольше секунды: живую связь не рвём, мёртвую закрываем', () => {
+  const { c, s } = enter(), real = performance.now.bind(performance), w = c as unknown as { watch(): void }; let add = 0;
+  performance.now = () => real() + add;
+  try {
+    w.watch(); for (let i = 1; i < 40; i++) { add += 1300; w.watch(); snap(s, i, 0, i === 1); }
+    assert.equal(c.state.link, 'open'); assert.equal(Sock.all.at(-1), s);
+    let n = 0; while (c.state.link === 'open' && n < 100) { n++; add += 1300; w.watch(); }
+    assert.ok(n >= 10 && n <= 14, `закрыли за ${n} кадров`);
+  } finally { performance.now = real; c.close(); }
+});
 test('хост не отвечает: следующая попытка скоро, а не через четыре секунды', () => {
   const c = new NetClient('ws://x/'); c.connect({ name: 'Один', hero: 0 });
   const s = Sock.all.at(-1)!; s.readyState = 3; s.onerror!();

@@ -5,10 +5,11 @@ import { initAssets, model, type ModelInfo, type Move } from './assets.ts';
 import { controllerPose, switchmanPose } from './controller.ts';
 import { getFx, makeBurst } from './fx/index.ts';
 import { Hands } from './hands.ts';
+import { Mavka } from './mavka.ts';
 import { near } from './near.ts';
 import { createTag } from './tag.ts';
 import { Train, UNITS } from './train.ts';
-import type { ArtOptions, Body, Fx, HandsView, Jacket, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
+import type { ArtOptions, Body, Fx, HandsView, Jacket, MavkaView, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
 
 export type * from './types.ts';
 export { model, surfaces, texture } from './assets.ts';
@@ -19,7 +20,7 @@ let height = 834, size: (() => number) | null = null, opts: ArtOptions | null = 
 export function initArt(o: ArtOptions): void {
   initAssets(o.renderer, o.base.replace(/\/?$/, '/')); const f = getFx(o.quality); opts = o; f.attach(o.scene); size = () => o.renderer.domElement.height;
 }
-const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'] };
+const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], mavka: ['mavka-m', 'mavka-f', 'partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'] };
 /** Возвращает то, чего ещё нет в assets/models. Виды: train, hands, mustard, navy, faceless, имена вещей. */
 export async function preloadArt(kinds: string[]): Promise<string[]> {
   const ids = kinds.flatMap((k) => FILES[k] ?? [`props/${k}`]), got = await Promise.all(ids.map((i) => model(i).catch((e: unknown) => { console.error(`art: ${i}`, e); return null; }))); return ids.filter((_, i) => !got[i]);
@@ -34,6 +35,8 @@ const CLOTH: Record<Jacket, number> = { mustard: 0xc08a2a, navy: 0x2b3f63 };
 /** Рукава того же цвета, что своя куртка. */
 export const createHands = (jacket?: Jacket): HandsView => new Hands(item, jacket && { jacket: CLOTH[jacket] });
 export const createPartner = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): PartnerView => new Actor(`partner-${body}`, item, { jacket: CLOTH[jacket] });
+/** Та же фигура, куртка, вещь и свет, что у createPartner, и рассыпание, как у чудовищ. Карты и клипы берёт у напарника, поэтому стоит только своей сетки. */
+export const createMavka = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): MavkaView => new Mavka(`mavka-${body}`, item, { jacket: CLOTH[jacket] });
 /** Имена существ у правил и файлы моделей. */
 const POSES: Record<string, Words> = { controller: controllerPose, switchman: switchmanPose };
 const WHO: Record<string, string> = { passenger: 'faceless', controller: 'kontroler', switchman: 'strilochnyk' };
@@ -44,6 +47,7 @@ const swing: Show = (s) => [(s & 255) === 1 ? 1 : 0, 0];
 const SHOWS: Record<string, Show | undefined> = {
   lever: (s) => [(s & 255) === 1 ? (s >> 8) / 100 : 1, 0, (s & 255) === 2 ? 1 : 0], pointer: swing, repeater: swing, // рычаг: на прямом рукоять дожата, в тупике её тянут от нуля, заперто — защёлка упала (broken)
   mirror: (s) => [0, s], ticket_wall: (s) => [Math.min(1, (s & 255) / 40), 0, s >> 8 & 1], // стена: сорок мест (fill в json), бит 256 меняет whole на broken
+  handset: (s) => [1, 0, s & 1], // трубка: 1 — снята, на рычаге пусто
 };
 /** Ряд одинаковых вещей одной сеткой (json fill: сетка → сколько их): порядок в uv1.x, setLevel показывает первые. */
 const fill = (o: Object3D, info: ModelInfo, out: { g: BufferGeometry; n: number; all: number }[]): void => {
@@ -56,7 +60,7 @@ export function createProp(kind: string, variant = 0): PropView {
   const show = SHOWS[kind]; let shake = 0, level = 1, moved = 0, hurt = 0, goal = 0, pic = 0, seen = -1; const parts: { o: Object3D; m: Move; p: Vector3 }[] = [], fills: { g: BufferGeometry; n: number; all: number }[] = [];
   // Модель приезжает позже вызова: что велели до неё, применяем, когда приехала.
   const apply = (): void => {
-    root.traverse((o) => { if (o.name.startsWith('lvl.')) o.visible = Number(o.name.slice(4)) / 100 <= level + 1e-3; else if (o.name.startsWith('st.')) o.visible = Number(o.name.slice(3)) === pic; else if (o.name.startsWith('whole')) o.visible = hurt < 0.5; else if (o.name.startsWith('broken')) o.visible = hurt >= 0.5; else if (o.name.startsWith('glow.red')) o.visible = moved < 0.5; else if (o.name.startsWith('glow.green')) o.visible = moved >= 0.5; });
+    root.traverse((o) => { if (o.name.startsWith('lvl.')) o.visible = Number(o.name.slice(4)) / 100 <= level + 1e-3; else if (o.name.startsWith('st.')) o.visible = Number(o.name.slice(3)) === pic; else if (o.name.startsWith('whole') || o.name === 'handset' && show) o.visible = hurt < 0.5; else if (o.name.startsWith('broken')) o.visible = hurt >= 0.5; else if (o.name.startsWith('glow.red')) o.visible = moved < 0.5; else if (o.name.startsWith('glow.green')) o.visible = moved >= 0.5; });
     for (const { g, n, all } of fills) g.setDrawRange(0, Math.min(n, Math.round(level * n)) * all / n);
     for (const { o, m, p } of parts) { if (m.axis) o.rotation[m.axis] = (m.from ?? 0) + ((m.to ?? 1) - (m.from ?? 0)) * moved; if (m.slide) o.position.set(p.x + m.slide[0] * moved, p.y + m.slide[1] * moved, p.z + m.slide[2] * moved); }
   };
