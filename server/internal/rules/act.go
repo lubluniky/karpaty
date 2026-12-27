@@ -75,7 +75,11 @@ func (r *Rules) Act(p *game.Player, a *proto.Act) {
 			r.emit(ev{what: proto.WhatClick, src: p.ID})
 		}
 	case proto.DoThrottle, proto.DoBrake:
-		r.lever(p, a.Do, int(a.N))
+		if e != nil && e.Type == r.d.handbrake {
+			r.use(p, e, -1)
+		} else {
+			r.lever(p, a.Do, int(a.N))
+		}
 	case proto.DoStoke:
 		r.stoke(p, a.Item)
 	case proto.DoWhistle:
