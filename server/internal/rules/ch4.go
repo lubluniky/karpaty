@@ -32,6 +32,8 @@ type ch4Def struct {
 		Warm     float32 // metres from the stove where it is warm
 		Fill     float32 // water for one pull at the column
 		Spare    float32 // fuel around a stand there always is, in units of the fire
+		Hold     float32 // until they took the first fuel the time there does not go over this,
+		Patience float32 // but only so many seconds
 	}
 	Chase chaseDef
 }
@@ -49,6 +51,7 @@ type ch4State struct {
 	Grace  float32
 	Miss   int
 	Caught int
+	Fed    bool // they took the first fuel by the booth
 }
 
 type pass struct {
@@ -64,6 +67,7 @@ type pass struct {
 	column     *game.Entity
 	man, empty *game.Entity
 	told       map[string]float64
+	had        float32 // fuel at the last look
 	stoveX     float32
 	stoveZ     float32
 	stove      bool
@@ -175,6 +179,9 @@ func (c *pass) tick(dt float32) {
 		r.s.Phase = proto.PhaseRide
 	}
 	s.T += dt
+	if s.Stage < stageBooth {
+		r.s.Calls = 0 // by the points there is only the man with the lantern: the whistle calls nobody
+	}
 	switch s.Stage {
 	case stageRun, stageWarned, stageMissed:
 		c.points(dt)
@@ -184,6 +191,7 @@ func (c *pass) tick(dt float32) {
 			c.enter(stageBooth)
 		}
 	case stageBooth:
+		c.settle()
 		if r.g.Tick%10 == 0 && c.fuel() >= c.fuelNeed && !r.s.Fired["ev:stocked"] {
 			r.happen("ev:stocked")
 		}
@@ -202,6 +210,21 @@ func (c *pass) tick(dt float32) {
 	}
 	c.showPoints(dt)
 	c.showEmpty()
+}
+
+// settle: one trouble at a time. They come out for coal, and only with the first of it in the
+// hands the others begin to come nearer. Who does nothing has their time too, but not for ever.
+func (c *pass) settle() {
+	r, s, d := c.r, c.s, &c.def.Booth
+	if s.Fed {
+		return
+	}
+	f := c.fuel()
+	s.Fed = c.had > 0 && f > c.had+5 || r.s.Fired["ev:stocked"] || s.T > d.Patience
+	c.had = f
+	if !s.Fed && r.s.T > d.Hold && r.s.T < r.stopDef().Quiet {
+		r.s.T = d.Hold
+	}
 }
 
 // regrow keeps fuel within reach of a train that stands: they can always go on. all: as it was

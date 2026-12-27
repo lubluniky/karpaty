@@ -71,6 +71,7 @@ type Hero struct {
 	signAt                      float64 // when signBy last gave a sign that it is going to hit, for the journal
 	signBy                      uint16
 	weak                        float64 // when they were last told that a bare hand is not enough
+	fetch                       float64 // when they were last told that the fire waits for what they carry
 	lost                        int     // seconds far from the train
 	idle                        int     // seconds on the ground without a move
 }
@@ -469,8 +470,11 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 		r.s.Stats.Downs++
 		r.emit(ev{what: proto.WhatDown, src: p.ID, at: p.Entity})
 		r.log("down", p)
-		if r.mate(p) != nil {
+		if m := r.mate(p); m != nil {
 			r.vira("down", p)
+			if d := &r.d.Down; d.Breath > 0 && r.up(m) { // those around start back: the friend has a moment to come and help
+				r.scare(p.WX, p.WZ, d.BreathNear, d.Breath)
+			}
 		}
 	}
 	return true

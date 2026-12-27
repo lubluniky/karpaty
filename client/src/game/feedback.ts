@@ -102,7 +102,7 @@ export class Feedback {
       case What.toast: if (e.key) this.ui.toast(e.key, e.n || undefined); break;
       case What.fail: if (e.key === 'fail.busy' || e.key === 'busy' || (e.key === 'fail.gone' && performance.now() - this.worked < 1500)) break; // последний удар долетает, когда ель уже упала
         if (e.key) { const k = e.key.includes('.') ? e.key : `fail.${e.key}`; this.ui.toast(k); this.onFail?.(k); } a.play('fail'); break;
-      case What.sound: if (e.key) { const p = e.has & 8 ? this.at(null, e, 1) : undefined; if (!this.sound.own(e.key, p)) a.play(e.key, p); } break;
+      case What.sound: if (e.key === 'water' && own) this.ui.toast('msg.water'); /* звук один, а стрелка в рубке: скажем словом */ if (e.key) { const p = e.has & 8 ? this.at(null, e, 1) : undefined; if (!this.sound.own(e.key, p)) a.play(e.key, p); } break;
       case What.quest: a.play('quest'); break;
       case What.chapter: if (e.n) this.ui.toast(`chapter.${e.n}`); break;
       case What.trap: { const p = this.at(dst ?? src, e, 0.2); fx.burst('sparks', p); a.play('trap', p); break; }

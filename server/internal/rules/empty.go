@@ -151,7 +151,9 @@ func (c *pass) wake() {
 		c.empty = nil
 	}
 	c.stand("booth")
+	r.blame("caught")
 	c.enter(stageBooth)
+	s.Fed = true
 	e := &r.s.Engine
 	e.Fire, e.Pressure, e.Water = max(e.Fire, 30), max(e.Pressure, 20), max(e.Water, 80)
 	st := r.stopDef().Siege
