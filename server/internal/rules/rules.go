@@ -33,6 +33,7 @@ type Rules struct {
 	count  tally
 	near   []spot
 	quest  []proto.Quest
+	worked float64 // when somebody last did a thing: cut, took, built, stoked
 	turnAt float64 // when to tell again whose turn it is
 	talker talker
 
@@ -316,7 +317,14 @@ func (v ev) proto() proto.Event {
 	return e
 }
 
-func (r *Rules) emit(v ev)                   { r.sent++; r.g.Emit(v.proto()) }
+func (r *Rules) emit(v ev) {
+	r.sent++
+	switch v.what {
+	case proto.WhatChop, proto.WhatPick, proto.WhatCraft, proto.WhatBuild, proto.WhatStoke, proto.WhatRevive:
+		r.worked = r.g.Now
+	}
+	r.g.Emit(v.proto())
+}
 func (r *Rules) emitTo(p *game.Player, v ev) { r.sent++; r.g.EmitTo(p, v.proto()) }
 
 // fail tells a player why nothing happened: fail.<why>.
@@ -327,6 +335,29 @@ func (r *Rules) fail(p *game.Player, why string) {
 	}
 	h.failed, h.why = r.g.Now, why
 	r.emitTo(p, ev{what: proto.WhatFail, dst: p.ID, key: "fail." + why})
+}
+
+// lack says which of the things is not there, for each lies somewhere else.
+func (r *Rules) lack(p *game.Player, needs []stack) {
+	for _, s := range needs {
+		if count(p.Self.Slots, s.item) >= int(s.n) {
+			continue
+		}
+		switch nails, _ := r.d.item("nails"); s.item {
+		case r.d.wood:
+			r.fail(p, "needs_wood")
+		case r.plank():
+			r.fail(p, "needs_plank")
+		case nails:
+			r.fail(p, "needs_nails")
+		default:
+			break
+		}
+		if h := hero(p); h.failed == r.g.Now {
+			return
+		}
+	}
+	r.fail(p, "needs")
 }
 
 func (r *Rules) log(what string, p *game.Player) {

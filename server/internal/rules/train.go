@@ -224,7 +224,7 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 				p.Touch()
 				r.emit(ev{what: proto.WhatBuild, src: p.ID, dst: e.ID, typ: e.Type, at: e})
 			} else {
-				r.fail(p, "needs")
+				r.fail(p, "needs_plank")
 			}
 			return
 		}

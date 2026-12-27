@@ -208,6 +208,7 @@ type step struct {
 	R                                  float32
 	Least                              float32 // seconds a scene takes, even if all of it is there at once
 	Tip                                *tip
+	Help                               []string // what Vira says to those who get nowhere: where it is, then in other words
 	item, build                        uint16
 	stop                               int
 }
@@ -236,6 +237,11 @@ type quest struct {
 	key       string
 }
 type chapter struct {
+	// Reserve is laid into a box of the cab after a quest: they need not cut wood for all the way.
+	Reserve struct {
+		After, Box, Item string
+		N                uint16
+	}
 	NightQuiet []quietSpan
 	Chapter    int
 	Track      struct {
