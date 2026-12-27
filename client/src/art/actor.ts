@@ -1,5 +1,5 @@
 /** Живые: скелет, клипы по именам AnimState, плавные переходы, взгляд, рассыпание, упрощение вдали. */
-import { AnimationMixer, Group, LoopOnce, LoopRepeat, Object3D, Quaternion, Vector3, type AnimationAction, type Mesh, type MeshStandardMaterial, type SkinnedMesh } from 'three';
+import { AnimationMixer, Group, LoopOnce, LoopRepeat, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3, type AnimationAction, type Bone, type Mesh, type MeshStandardMaterial } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { AnimNames } from '../net/proto.gen.ts';
 import { model, type Model } from './assets.ts';
@@ -14,7 +14,12 @@ const NEAR: Record<string, string> = { run: 'walk', gallop: 'run', crawl: 'gallo
 const PACE: Record<string, number> = { walk: 1.4, run: 4.2, gallop: 6.5, crawl: 1.2, carry: 1.2, flee: 5 };
 const FADE = 0.18, q = new Quaternion(), v = new Vector3(), UP = new Vector3(0, 1, 0), RIGHT = new Vector3(1, 0, 0);
 
+/** Облики: файлы вид-1, вид-2… с "share" в json. В них только сетка, остальное общее с основной моделью. */
+const LOOKS: Record<string, number> = { faceless: 4 };
+/** Чемодан держат, пока стоят на двух ногах. */
+const CARRY = new Set(['idle', 'stare', 'walk', 'peek', 'hit']);
 interface Moving { [clip: string]: number }
+interface Look { lods: Object3D[][]; case: Object3D[]; scale: number; pace: Moving }
 export class Actor implements MonsterView, PartnerView {
   readonly root = new Group();
   /** Пока модель едет, на этом месте ничего: создавать лучше после preloadArt. */
@@ -24,7 +29,8 @@ export class Actor implements MonsterView, PartnerView {
   private head: Object3D | null = null; private readonly clean = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>(); private readonly gaze = new Vector3(); private hasGaze = false; private yaw = 0; private pitch = 0; private tilt = 0;
   private eyes: { l?: Object3D; r?: Object3D; ll?: Object3D; lr?: Object3D; shut: number } = { shut: 0 }; private blink = 2; private dart = 0; private ex = 0; private ey = 0;
   private readonly dissolve = { value: 0 }; private pace: Moving = PACE; private held: Object3D | null = null; private readonly mine: MeshStandardMaterial[] = [];
-  constructor(id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>) { void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
+  private body: Group | null = null; private readonly looks: (Look | null)[] = []; private look0 = 0; private shown = -1; private hold: Object3D[] = [];
+  constructor(private readonly id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>) { void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
 
   private dress(m: Model): void {
     const o = clone(m.root) as Group; this.pace = { ...PACE, ...(m.info.pace as Moving | undefined) }; const seen = new Map<MeshStandardMaterial, MeshStandardMaterial>();
@@ -40,12 +46,33 @@ export class Actor implements MonsterView, PartnerView {
     this.head = b.get('head') ?? null; for (const n of ['head', 'eye_l', 'eye_r', 'lid_l', 'lid_r']) { const x = b.get(n); if (x) this.clean.set(x, x.quaternion.clone()); } this.mixer = new AnimationMixer(o);
     for (const c of m.clips) this.acts.set(c.name, this.mixer.clipAction(c));
     this.root.add(o); this.ready = true; const w = this.want; this.want = -1; this.setState(w, this.speed); if (this.held) this.hang(this.held);
+    this.body = o; if (LOOKS[this.id]) { this.looks[0] = { lods: this.lods, case: [], scale: 1, pace: this.pace }; void this.wear(this.look0); }
+  }
+  /** Облик по номеру существа: у обоих игроков одно и то же. Можно звать до загрузки и на каждом появлении из пула. */
+  setLook(id: number): void { const n = LOOKS[this.id]; if (!n) return; this.look0 = Math.abs(Math.trunc(id)) % n; if (this.ready) void this.wear(this.look0); }
+  private async wear(n: number): Promise<void> {
+    let l = this.looks[n]; if (l === undefined) { const m = await model(`${this.id}-${n}`); if (this.gone) return; l = this.looks[n] ??= m ? this.fit(m) : null; }
+    if (!l || n !== this.look0 || n === this.shown) return; this.shown = n;
+    for (const a of this.lods) for (const o of a) o.visible = false; for (const o of this.hold) o.visible = false;
+    this.lods = l.lods; this.hold = l.case; this.pace = l.pace; this.body?.scale.setScalar(l.scale);
+    this.lods.forEach((a, i) => { for (const o of a) o.visible = i === Math.min(this.lod, this.lods.length - 1); }); for (const o of this.hold) o.visible = CARRY.has(this.name);
+  }
+  /** Надеть чужую сетку на свои кости и свой материал. */
+  private fit(m: Model): Look {
+    const lods: Object3D[][] = [], hold: Object3D[] = [], bones = new Map<Skeleton, Skeleton>(), mat = this.mine[0]!, body = this.body!; body.updateMatrixWorld(true);
+    m.root.traverse((n) => {
+      const s = n as SkinnedMesh; if (!s.isSkinnedMesh) return; let k = bones.get(s.skeleton);
+      if (!k) bones.set(s.skeleton, k = new Skeleton(s.skeleton.bones.map((b) => this.bones.get(b.name) as Bone), s.skeleton.boneInverses));
+      const o = new SkinnedMesh(s.geometry, mat); o.name = s.name; o.visible = false; o.castShadow = o.receiveShadow = true; o.bind(k, s.bindMatrix); body.add(o); o.updateMatrixWorld(true); o.computeBoundingSphere(); if (o.boundingSphere) o.boundingSphere.radius *= 1.5;
+      const at = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; if (at) (lods[Number(at)] ??= []).push(o); else hold.push(o);
+    });
+    return { lods, case: hold, scale: Number(m.info.size ?? 1), pace: { ...PACE, ...(m.info.pace as Moving | undefined) } };
   }
   setState(anim: number, speed: number): void {
     this.speed = speed; const a = anim & 127; if (anim === this.seq && a === this.want) return; this.seq = anim; this.want = a; if (!this.mixer) return;
     let n: string | undefined = AnimNames[a] ?? 'idle'; for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; const act = this.acts.get(n ?? 'idle') ?? this.acts.values().next().value; if (!act) return;
     const once = ONCE.has(n ?? ''); if (act === this.cur && !once) return;
-    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.enabled = true; act.setEffectiveWeight(1).play(); if (this.cur && this.cur !== act) this.cur.crossFadeTo(act, once ? 0.08 : FADE, false); this.cur = act; this.name = n ?? 'idle';
+    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.enabled = true; act.setEffectiveWeight(1).play(); if (this.cur && this.cur !== act) this.cur.crossFadeTo(act, once ? 0.08 : FADE, false); this.cur = act; this.name = n ?? 'idle'; for (const o of this.hold) o.visible = CARRY.has(this.name);
   }
   update(dt: number, lod: Lod): void {
     if (!this.mixer) return;
