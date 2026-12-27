@@ -124,10 +124,10 @@ export class Actor implements MonsterView, PartnerView {
     this.lods = l.lods; this.pace = l.pace; b.scale.setScalar(this.size = l.scale); this.fade();
     this.level();
   }
-  /** Тень рисует следующий уровень, втрое легче: на костях он тот же, и на стене разницы не видно. root.castShadow = false (traverse его тоже достаёт) — тени нет совсем. */
+  /** Тень рисует следующий уровень, втрое легче: на костях он тот же, и на стене разницы не видно. root.castShadow = false (traverse его тоже достаёт) — тени нет совсем. Безбилетник в дальней ступени её не бросает: у деревьев она кончается там же, а каждая тень — лишний вызов. */
   private level(): void {
-    const last = this.lods.length - 1, see = Math.min(this.lod, last), shade = Math.min(see + 1, last);
-    this.lods.forEach((a, i) => { for (const o of a) { o.visible = i === see || i === shade; o.castShadow = i === shade && this.root.castShadow && this.solid && o.userData.cast === true; o.layers.set(i === see ? 0 : LAYER_SHADOW); } });
+    const last = this.lods.length - 1, see = Math.min(this.lod, last), shade = Math.min(see + 1, last), dark = this.root.castShadow && this.solid && !(this.lod === 2 && LOOKS[this.id]);
+    this.lods.forEach((a, i) => { for (const o of a) { o.visible = i === see || i === shade; o.castShadow = i === shade && dark && o.userData.cast === true; o.layers.set(i === see ? 0 : LAYER_SHADOW); } });
   }
   /** Чемодан в правой руке, пока стоит бит monCase. Бит погас — чемодан падает и лежит, пока жив хозяин; рассыпается вместе с ним. */
   setCase(on: boolean): void { if (on === this.cased) return; this.cased = on; if (!on) this.bag?.fall(this.root, this.look0); this.show(); }

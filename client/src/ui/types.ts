@@ -31,6 +31,8 @@ export interface Ui {
   /** Открыт личный листок: нажатие закрывает его, просьба на сервер не нужна. */
   fold?(): boolean;
   toast(key: string, n?: number): void;
+  /** Идёт кадр без игрока: остаются только субтитры. */
+  film?(on: boolean): void;
   hurt(power: number): void;
   /** Чужой замахнулся или ударил: тень с его стороны. from — угол к нему от взгляда по часовой стрелке, спрашивается каждый кадр. tail — сколько секунд ещё держать слабее, пока он не перед глазами. */
   strike(id: number, from: () => number, power: number, seconds: number, tail?: number): void;

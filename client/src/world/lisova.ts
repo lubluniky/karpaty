@@ -6,9 +6,8 @@
 import { CanvasTexture, Color, Group, Sprite, SpriteMaterial, Vector3 } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import { nearestS, railAt, type WorldData } from './data.ts';
+import { LIT } from './lit.ts';
 
-/** С какого метра пути видны: чуть раньше слов Веры на 2600. */
-const FROM = 2585;
 /** Глубина ядра и проверки заслона, м от глаза. */
 const FRONT = 7.5, NEAR = 16;
 /** Вбок от оси пути, над рельсом, за концом пути, яркость. */
@@ -53,7 +52,7 @@ export function createLisova(d: WorldData): System {
   return {
     init(e: Engine) { e.world.add(root); },
     update(dt: number, e: Engine) {
-      eye.setFromMatrixPosition(e.camera.matrixWorld).add(e.origin); const near = nearestS(d.rail, eye.x, eye.z) >= FROM;
+      eye.setFromMatrixPosition(e.camera.matrixWorld).add(e.origin); const near = nearestS(d.rail, eye.x, eye.z) >= LIT;
       on += ((near ? 1 : 0) - on) * Math.min(1, dt * 1.2); level = near || on > 0.02 ? level + (on * seen - level) * Math.min(1, dt * 2.5) : 0; root.visible = near || level > 0.01;
     },
     dispose() { root.removeFromParent(); for (const s of root.children as Sprite[]) s.material.dispose(); core.dispose(); soft.dispose(); },

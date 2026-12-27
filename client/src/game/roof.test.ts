@@ -90,3 +90,8 @@ test('на лестнице тело лицом к перекладинам и �
   const o = { x: 0, z: 0, yaw: 0 }, face = (f: number, x: number, y: number, z: number) => { const q = ladderAt(f, x, y, z)!; rungs(q, o); assert.ok(Math.hypot(o.x + Math.sin(o.yaw) * ARM - q.x, o.z + Math.cos(o.yaw) * ARM - q.z) < 0.03, `${f} ${q.id}: руки мимо перекладин`); return q.id; };
   assert.equal(face(2, -0.3, 1.05, -3.6), 'hatch'); assert.equal(face(2, -0.6, 1.05, -4.75), 'back', 'с площадки люка не достать'); assert.equal(face(3, 0.3, 1.05, 4.75), 'front'); assert.equal(face(2, -0.4, 3.55, -3.4), 'hatch'); assert.equal(face(2, 0.7, 3.55, -4.4), 'back'); assert.equal(ladderAt(1, 0, 1.05, 0), null);
 });
+test('рядом лежит напарник: на крышу не зовём, а стоит он или лежит далеко — зовём', async () => {
+  const { lying } = await import('./near.ts'), at = (state: number, d: number) => lying({ e: { state }, d2: d * d }); assert.equal(at(2, 1.2), true); assert.equal(at(3, 3.5), true); assert.equal(at(2, 8), false); assert.equal(at(0, 1.2), false); assert.equal(lying(null), false);
+  // Сам game.ts без сборки не поднять: смотрим, что метка крыши спрашивает об этом первым делом, а «вниз» с крыши — нет.
+  assert.match(readFileSync(new URL('./game.ts', import.meta.url), 'utf8'), /private climb\(\): boolean \{\n\s+if \(!this\.hero\.roof && lying\(this\.beings\.mate\)\) return false;/);
+});

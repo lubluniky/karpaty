@@ -4,6 +4,7 @@ import type { ActionHint } from './types.ts';
 import { el, Flag, Num, svg, Txt } from './dom.ts';
 import { icon } from './icons.ts';
 import { onLang, t } from './i18n.ts';
+import { road } from './road.ts';
 import { DOWN } from './gate.ts';
 import { createAids, type Aids } from './aids.ts';
 import { createFall } from './fall.ts';
@@ -75,9 +76,8 @@ export function createHud(parent: Element, net: Net): Hud {
   const stale = (k: string): string => { const q = chief(net.state.quests); if (!q || !k.startsWith(`quest.${q.id}.`)) return ''; return hintOf; };
   let noteKey = '', band = 0, tall = 24, awayE: HTMLElement | null = null; const inside = () => (net.state.entities.get(net.state.me)?.frame ?? 0) > 0;
   /** Просьба, которая уже выполнена: в поезде не зовём в поезд, с пилой не посылаем за пилой. */
-  const vain = (k: string): boolean => k === 'hint.to_train' ? inside() : k.startsWith('fail.saw') && (hinted && (hintKey === 'act.saw.on' || hintKey === k) || net.state.self.slots.some((q) => q.n > 0 && net.state.items[q.item] === 'saw'));
-  /** Сколько до станции, спокойно и редко: шаг 50 м, на последних трёхстах без чисел. */
-  const road = (): string => { const n = net.state.world.next; return n <= 0 ? '' : n < 300 ? t('ui.go.turn') : n < 1000 ? t('ui.go.m', { n: Math.round(n / 50) * 50 }) : t('ui.go.km', { n: (Math.round(n / 100) / 10).toString().replace('.', ',') }); };
+  const vain = (k: string): boolean => k === 'hint.to_train' ? inside() : k.startsWith('fail.fuel') && hinted && (hintKey === 'msg.need_wood' || hintKey === k) ? true /* эти слова встанут на самой кнопке */ : k.startsWith('fail.saw') && (hinted && (hintKey === 'act.saw.on' || hintKey === k) || net.state.self.slots.some((q) => q.n > 0 && net.state.items[q.item] === 'saw'));
+  const ahead = (): string => { const r = road(net.state.world.next); return r ? t(r.key, r.n === undefined ? undefined : { n: r.n }) : ''; };
   let after = 0, said = false, restCh = -1, high = 0, qWas = ''; // после пробуждения задание ждёт
   /** Первые минуты и каждые полминуты без успеха задание и метка яркие, в остальное время бледные. */
   const open = () => aim.blamed || EARLY.test(qSeen) || tQuest > 0 || age % 30 > 24, calling = () => aim.step.startsWith('ch1.radio') || tRadio > 0;
@@ -145,7 +145,7 @@ export function createHud(parent: Element, net: Net): Hud {
         let side = null; for (let i = 0; i < s.quests.length; i++) { const x = s.quests[i]!; if (!x.done && x !== q) { side = x; break; } } // побочное: мелкой строкой под главным
         const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}${side ? `+${side.id}.${side.step}` : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(`${st}.`)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.aboard') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `${k}.hint`; if (t(hintOf) === hintOf) hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); /* у шага своя подсказка, пустая — никакой */ if (w === hintOf) hintOf = ''; const sk = side ? `quest.${side.id}.${side.step}` : '', sw = sk ? t(sk) : ''; tail = out ? w0 : sw === sk ? '' : sw; tip2 = hintOf ? w : ''; } }
       const rest = !any && restCh === s.chapter; if (rest && qSeen !== 'rest') { qSeen = 'rest'; age = 99; tQuest = 6; qT.set(t('ui.fin.rest')); qN.set(''); tail = t('ui.fin.stayed'); tip2 = hintOf = ''; }
-      age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && (age > (RUSH.test(qSeen) ? 0.5 : 14) && age < 44 || q?.id === 'ch5.check' && age > 120 && (age - 120) % 45 < 12); /* у проверки стоят дольше двух минут — та же подсказка тихо возвращается раз в 45 с */ const way = q && q.id === 'ch1.go_on' && q.step === 1 ? road() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
+      age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && (age > (RUSH.test(qSeen) ? 0.5 : 14) && age < 44 || q?.id === 'ch5.check' && age > 120 && (age - 120) % 45 < 12); /* у проверки стоят дольше двух минут — та же подсказка тихо возвращается раз в 45 с */ const way = q && q.id === 'ch1.go_on' && q.step === 1 ? ahead() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
       hintUp = hintNow;
       // Цель на экране всегда, так решено: в покое, лёжа и сразу после пробуждения она только бледнеет.
       const calm = after > 0 || fall.on || !open(); fQ.set(any || rest); fQC.set(calm); fCalm.set(calm);
