@@ -11,11 +11,13 @@ import (
 // bot plays like a person who is not in a hurry: it reads the quests, walks on its feet, looks
 // where it goes, thinks between two things and is late with every answer.
 type bot struct {
-	g     *game.Game
-	r     *Rules
-	p     *game.Player
-	rnd   *rand.Rand
-	skill float64 // 0 a beginner, 1 at home here
+	g             *game.Game
+	r             *Rules
+	p             *game.Player
+	rnd           *rand.Rand
+	timid, greedy bool
+	bonusUntil    float64
+	skill         float64 // 0 a beginner, 1 at home here
 
 	think  float64 // until then it stands and thinks
 	job    string
@@ -212,6 +214,15 @@ func (b *bot) fight() bool {
 	if foe.Frame != p.Frame && b.g.Now-b.calm > 6 {
 		return false // it is out there and we are here: there is work to do
 	}
+	// Timid players keep a beam on anything inside the moving train
+	// and wait for it to leave before risking a close approach.
+	if b.timid && p.Frame != 0 && r.moving() && mon(foe).Mode == modeIn && b.g.Now-b.seen < 10 {
+		if hero(p).Off {
+			b.do(proto.Act{Do: proto.DoLight})
+		}
+		b.aim(foe)
+		return true
+	}
 	late := 0.75 - 0.4*b.skill
 	if b.g.Now-b.seen < late {
 		return true
@@ -268,6 +279,9 @@ func (b *bot) quest(id string) (int, bool) {
 func (b *bot) pause(job string, sec float64) {
 	if b.job != job {
 		b.job = job
+		if b.timid && (job == "tree" || job == "brake" || job == "wood") {
+			sec *= 2
+		}
 		b.think = b.g.Now + sec*(4-3*b.skill)*(0.5+b.rnd.Float64())
 	}
 }
@@ -349,6 +363,15 @@ func (b *bot) tick() {
 			b.cut()
 		}
 	case b.on("windows", -1):
+		if b.greedy {
+			if b.bonusUntil == 0 {
+				b.bonusUntil = g.Now + 60
+			}
+			if g.Now < b.bonusUntil && count(p.Self.Slots, r.d.wood) < 28 {
+				b.cut()
+				return
+			}
+		}
 		b.windows(first)
 	case b.on("steam", -1):
 		b.pause("steam", 4)
