@@ -239,7 +239,7 @@ func (g *Game) seat(token, name string, hero uint8) (p *Player, first bool) {
 		name = name[:40]
 	}
 	p.Name = cmp.Or(name, p.Name)
-	p.Online = true
+	p.Online, p.Bot = true, false
 	return p, first
 }
 
