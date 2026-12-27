@@ -201,7 +201,7 @@ void main(){
 }`;
 
 export function createAir(): Air {
-  const look = { mist: 0.16, beam: 0.0008, halo: 0.0016, tall: 2.4, shafts: true, aura: 6, spill: 0.2, far: [18, 50, 0.46, 0.015], close: [0.1, 16] as [number, number] };
+  const look = { mist: 0.16, beam: 0.0008, halo: 0.0016, tall: 2.4, shafts: true, aura: 6, spill: 0.2, far: [18, 50, 0.46, 0.015], close: [0.08, 26] as [number, number] };
   const own = {
     tDepth: { value: null as DepthTexture | null }, uProj: { value: new Matrix4() }, uEye: { value: new Matrix4() }, uNear: { value: new Vector2(0.1, 400) }, uAura: { value: new Vector2(3.6, 0.35) }, uFar: { value: new Vector4() }, uClear: { value: 0 }, uClose: { value: new Vector3() }, uAir: { value: new Vector4() }, uSteps: { value: 10 }, uGrain: { value: 0 }, tShade: { value: null as Texture | null }, uShade: { value: new Matrix4() }, uShaded: { value: 0 },
     uPuffPos: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPuffVel: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPuffShape: { value: [new Vector3(), new Vector3(), new Vector3()] },
@@ -229,7 +229,7 @@ export function createAir(): Air {
       own.uAir.value.set(look.mist * (1 - 0.8 * (e.clear ?? 0)), look.beam, look.halo, look.tall * (1 + sky.uRains.value.z));
       // У ели игрок стоит в луче прожектора: светящийся туман в первых метрах закрывал ствол. Дальше девяти метров от луча всё прежнее.
       let by = 0; for (let i = 0; i < 3; i++) { const P = shared.uBeamPos.value[i]!, D = shared.uBeamDir.value[i]!; if (P.w <= 60) continue; v.setFromMatrixPosition(cam.matrixWorld).sub(at.set(P.x, P.y, P.z)); const a = Math.min(45, Math.max(0, v.x * D.x + v.y * D.y + v.z * D.z)), d = Math.hypot(v.x - D.x * a, v.y - D.y * a, v.z - D.z * a), k = Math.min(1, Math.max(0, (9 - d) / 4)); by = Math.max(by, k * k * (3 - 2 * k)); }
-      own.uClose.value.set(look.close[0], look.close[1], by * (1 - (e.clear ?? 0)));
+      own.uClose.value.set(look.close[0], look.close[1], by * Math.max(0, 1 - 2 * (e.clear ?? 0)));
       key ??= e.scene.children.find((o): o is SpotLight => (o as SpotLight).isSpotLight && o.castShadow);
       const map = key?.shadow.map; own.uShaded.value = look.shafts && map?.depthTexture ? 1 : 0; own.tShade.value = map?.depthTexture ?? null; if (key) own.uShade.value.copy(key.shadow.matrix);
       const dt = Math.min(0.1, Math.max(0.001, e.time - then)), wind = shared.uWind.value; then = e.time;
