@@ -16,7 +16,7 @@ export function near(root: Object3D, tint?: Record<string, number>): void {
 }
 function soft(src: Material, tint?: Record<string, number>): Material {
   const c = tint?.[src.name]; let m = c === undefined ? made.get(src) : undefined; if (m || !(src as MeshStandardMaterial).isMeshStandardMaterial) return m ?? src;
-  const w = WRAP.has(src.name), s = m = src.clone(), old = src.onBeforeCompile, key = src.customProgramCacheKey(); if (c !== undefined) (s as MeshStandardMaterial).color.set(c); else made.set(src, s); if (src.name === 'jacket') (s as MeshStandardMaterial).normalScale.multiplyScalar(0.65); // складки есть и в сетке
+  const w = WRAP.has(src.name), s = m = src.clone(), old = src.onBeforeCompile, key = src.customProgramCacheKey(); if (c !== undefined) (s as MeshStandardMaterial).color.set(c); else made.set(src, s); if (!w) (s as MeshStandardMaterial).metalness *= 0.45; /* чистому металлу у глаз нечего отражать, и полотно пилы чернело */ if (src.name === 'jacket') (s as MeshStandardMaterial).normalScale.multiplyScalar(0.65); // складки есть и в сетке
   s.onBeforeCompile = (p, r) => { old.call(src, p, r); p.fragmentShader = swap(p.fragmentShader, [['#include <lights_fragment_end>', SOFT], ...(w ? [[PARS, wrap()] as const] : [])]); };
   s.customProgramCacheKey = () => `${key}-near${w ? '-w' : ''}`; return s;
 }

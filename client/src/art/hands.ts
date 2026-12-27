@@ -28,7 +28,7 @@ const STEEL = new MeshStandardMaterial({ name: 'nail', color: 0xa39c90, roughnes
 class Work {
   readonly root = new Group(); private readonly nail = new Group(); private readonly log = new Group();
   constructor(wood: Object3D) {
-    const pin = new Mesh(new CylinderGeometry(0.0026, 0.0014, 0.09, 7), STEEL), head = new Mesh(new CylinderGeometry(0.0072, 0.0072, 0.003, 12), STEEL); pin.position.y = -0.0425; for (const m of [pin, head]) { m.castShadow = false; m.frustumCulled = false; this.nail.add(m); }
+    const pin = new Mesh(new CylinderGeometry(0.0034, 0.0018, 0.09, 7), STEEL), head = new Mesh(new CylinderGeometry(0.0090, 0.0090, 0.0035, 12), STEEL); pin.position.y = -0.0425; for (const m of [pin, head]) { m.castShadow = false; m.frustumCulled = false; this.nail.add(m); }
     this.nail.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), LEAN); near(this.nail); // шляпкой к глазам и чуть вбок, иначе стержня не видно
     // Взгляд вниз на 50°: полено лежит от себя, верх к потолку вагона.
     wood.position.y = -0.043; this.log.rotation.set(0.8763, 0, 0); const turn = new Group(); turn.rotation.y = Math.PI / 2 + 0.06; turn.add(wood); this.log.add(turn); this.root.add(this.nail, this.log); this.root.visible = false;
