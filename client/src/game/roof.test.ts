@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { Vector3 } from 'three';
+import { BoxGeometry, Group, Mesh, Vector3 } from 'three';
 import type { Intents } from '../input/types.ts';
 import type { Net } from '../net/types.ts';
 import type { Ui } from '../ui/types.ts';
@@ -63,12 +63,13 @@ test('посадка: предлагают тому, кто смотрит на 
   const h = stand(Math.PI, 0, { moveY: -1 }, 6); assert.ok(h.hop >= 0 || h.canLeap, 'пятится к поезду: сел или может сесть');
 });
 /** Кабина: рычаги, топка и рация стоят на своих местах, задание просит регулятор. */
-function cab(x: number, z: number, to: [number, number, number], o: { assist: number; mate?: [number, number]; asked?: string }) {
+function cab(x: number, z: number, to: [number, number, number], o: { assist: number; mate?: [number, number]; asked?: string; axe?: number; by?: [number, number] }) {
   const p = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, d = car(1)!, me = { state: 0, frame: 1, target: 0 }, state = { me: 1, self: { stamina: 100, speed: 100, held: 0, slots: [] }, entities: new Map([[1, me]]), objects: new Map(), items: [''], recipes: [], types: [], led: false, train: { throttle: 0, brake: 0 } };
   const net = { state, act() { /* сети нет */ }, sendMove() { /* сети нет */ } } as unknown as Net, h = new Hero(); h.place(1, x, d.floor, z, 0, [p, p], world); const eye = new Vector3(x, d.floor + 1.62, z), dir = new Vector3(...to).sub(eye).normalize(); h.yaw = Math.atan2(dir.x, dir.z); h.update(1 / 60, still, world, [p, p], 0, net);
   const list = d.fittings.filter((q) => ['firebox', 'throttle', 'brake', 'whistle', 'radio'].includes(q.id)).map((q, i) => ({ id: 10 + i, kind: Kind.build, name: q.id, x: q.at[0], y: q.at[1], z: q.at[2], d2: 1, anim: 0, e: { frame: 1, state: 0, x: q.at[0], y: q.at[1], z: q.at[2], hp: 100, value: 0 } }) as unknown as Seen);
   if (o.mate) list.push({ id: 2, kind: Kind.player, name: 'player', x: o.mate[0], y: d.floor, z: o.mate[1], d2: 1, anim: 0, e: { frame: 1, state: 2, x: o.mate[0], y: d.floor, z: o.mate[1], hp: 0, value: 0 } } as unknown as Seen);
-  const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: () => true } as unknown as Beings, r = new Reach(net, { action() { /* экрана нет */ } } as unknown as Ui, beings, { gather: false, has: (n: string) => n === (o.asked ?? 'throttle') } as unknown as Want); r.assist = o.assist; r.update(1 / 60, still, h, { pos: eye, dir } as unknown as Eyes, world, [p, p]); return r.deed;
+  if (o.axe !== undefined) { const root = new Group(), body = new Mesh(new BoxGeometry(0.05, 0.704, 0.226)); body.position.set(0, 0.24, -0.089); root.add(body); root.position.set(500, 0, 0); root.rotation.y = o.axe; list.push({ id: 3, kind: Kind.item, name: 'axe', x: 0.72, y: 1.95, z: -2.9, d2: 1, anim: 0, root, e: { frame: 1, state: 0, x: 0.72, y: 1.95, z: -2.9, hp: 1, value: 0 } } as unknown as Seen); }
+  const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: o.by ? { x: o.by[0], z: o.by[1], e: { state: 0 } } : null, has: () => true } as unknown as Beings, r = new Reach(net, { action() { /* экрана нет */ } } as unknown as Ui, beings, { gather: false, has: (n: string) => n === (o.asked ?? 'throttle') } as unknown as Want); r.assist = o.assist; r.update(1 / 60, still, h, { pos: eye, dir } as unknown as Eyes, world, [p, p]); return r.deed;
 }
 test('кабина: лицом в проём рычаг не выигрывает ни с одной точки, а глядя на рычаг берёшь его', () => {
   let n = 0; for (const assist of [0.04, 0.12]) for (const asked of ['throttle', 'brake', 'whistle', 'radio']) for (let x = -0.7; x <= 0.71; x += 0.1) for (let z = -2.4; z <= -1.69; z += 0.1) for (const s of [-1, 1]) for (const a of [-0.2, 0, 0.2]) for (const y of [1.3, 2, 2.6]) { const deed = cab(x, z, [s * 1.15, y, -2 + a], { assist, asked }); n++; assert.ok(deed === 'none' || deed === 'alight', `${x.toFixed(1)}, ${z.toFixed(1)} в проём ${s}: ${deed}`); }
@@ -76,4 +77,10 @@ test('кабина: лицом в проём рычаг не выигрывае�
 });
 test('напарник лежит: поднять его важнее рычага, даже если смотришь поверх', () => {
   for (const to of [[0.27, 2.5, -1.34], [0.2, 2.6, -1.3], [0.1, 1.3, -1.5]] as [number, number, number][]) assert.equal(cab(0, -2.4, to, { assist: 0.04, mate: [0.1, -1.7] }), 'revive'); assert.notEqual(cab(0, -1.8, [0.27, 2.5, -1.34], { assist: 0.04, mate: [-0.1, -3] }), 'revive', 'лежит за спиной');
+});
+test('топор в углу кабины: точка на любой его части — «взяти», и из-за плеча напарника; рядом с ним — нет', () => {
+  for (const assist of [0.04, 0.12]) for (const axe of [0, 0.7, 2.4]) for (const [x, z] of [[-0.6, -2.3], [0, -1.8], [0, -2.7], [0.6, -2.1], [0.6, -2.4]] as const) for (let k = 0; k <= 10; k++) for (const w of [-0.19, -0.09, 0.02]) {
+    const to: [number, number, number] = [0.72 + Math.sin(axe) * w, 1.95 - 0.1 + k * 0.068, -2.9 + Math.cos(axe) * w]; assert.equal(cab(x, z, to, { assist, axe, asked: 'axe' }), 'pick', `${x}, ${z}, поворот ${axe}, высота ${to[1].toFixed(2)}`); assert.equal(cab(x, z, to, { assist, axe, asked: 'axe', by: [(x + 0.72) / 2, (z - 2.9) / 2] }), 'pick', 'напарник между нами');
+  }
+  assert.notEqual(cab(0, -1.8, [-0.9, 2.2, -2.9], { assist: 0.12, axe: 0, asked: 'axe' }), 'pick', 'мимо топора');
 });
