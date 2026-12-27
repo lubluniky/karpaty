@@ -1,7 +1,7 @@
 // Лёгкие ступени построек: <место>-lod.bin рядом с <место>.glb. Вершины, карта света и таблички остаются из модели, здесь только списки треугольников.
 //   tools/qa/gpu.sh <имя> --run 'node tools/places/lods.mjs canteen yard shed lisova booth sawmill house && mkdir -p out/lod && cp assets/world/places/*-lod.bin out/lod/'     потом положить их в assets/world/places
 // Перелепил место — пересчитай и ступени. Старый файл к новой модели не подойдёт (сверяются числа вершин и треугольников), место тогда упростится само при загрузке, грубее.
-// Ступень i ошибается примерно на STEPS[i] метров и никогда больше чем на полторы такие ошибки: сдвиг поверхности, а ещё сдвиг карты света, скана и цвета, пересчитанный в метры. Слои сканов не смешиваются никогда. Коробки вокруг стёкол и ламп дальше второй ступени не упрощаются: светящееся окно видно издали лучше всего.
+// Ступень i ошибается примерно на STEPS[i] метров и никогда больше чем на полторы такие ошибки: сдвиг поверхности, а ещё сдвиг карты света, скана и цвета, пересчитанный в метры. Слои сканов не смешиваются никогда. Коробки вокруг стёкол и ламп на первой ступени целы (вблизи фонарь показывает каждую складку занавески), на второй упрощаются и дальше так и остаются: светящееся окно видно издали лучше всего.
 // Тень — только форма: SHADE метров вблизи и дальше. Длинное место режется вдоль на куски по PIECE метров: у каждого своя ступень и своя отсечка.
 // Файл: длина заголовка (u32), заголовок JSON, списки в кодировке индексов meshopt.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ function panes(all) {
   const out = []; for (const m of all) { const k = kind(m); if (!k) continue; const w = NEAR[k], l = []; for (let i = 0; i < m.index.length; i += 3) { const b = [9e9, 9e9, 9e9, -9e9, -9e9, -9e9]; for (let c = 0; c < 3; c++) for (let a = 0; a < 3; a++) { const x = m.pos[m.index[i + c] * 3 + a]; b[a] = Math.min(b[a], x); b[a + 3] = Math.max(b[a + 3], x); } const q = l.find((o) => [0, 1, 2].every((a) => o[a] <= b[a + 3] && o[a + 3] >= b[a])); if (q) for (let a = 0; a < 3; a++) { q[a] = Math.min(q[a], b[a]); q[a + 3] = Math.max(q[a + 3], b[a + 3]); } else l.push(b); } for (const b of l) out.push(b.map((x, a) => (a < 3 ? x - w : x + w))); }
   return out;
 }
-const K = 11, WEIGHT = [0.01, 0.01, 0.01, 3, 3, 0.03, 0.03, 0.03, 0.03, 0.03, 100];
+const K = 11, WEIGHT = [0.05, 0.05, 0.05, 3, 3, 0.03, 0.03, 0.03, 0.03, 0.03, 100];
 /** Отдельные предметы сетки: доски, брёвна, кучи. Вершины в одном месте считаются одной. */
 function bodies(m) {
   const n = m.pos.length / 3, up = new Uint32Array(n).map((_, i) => i), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, at = new Map(); for (let i = 0; i < n; i++) { const k = `${Math.round(m.pos[i * 3] * 5e3)},${Math.round(m.pos[i * 3 + 1] * 5e3)},${Math.round(m.pos[i * 3 + 2] * 5e3)}`, o = at.get(k); if (o === undefined) at.set(k, i); else up[root(i)] = root(o); }
@@ -45,7 +45,7 @@ function ladder(m, keep) {
   for (const full of bodies(m)) {
     const b = box(m, full), big = Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]), all = new Set(full), one = { pos: m.pos, index: [...all] };
     const go = (from, e, w, hold, slot) => { if (big <= e * 2 && !(hold && full.some((v) => lock[v]))) return none; let good = from; for (const k of TRY) { const q = S.simplifyWithAttributes(from, m.pos, 3, at, K, w, hold ? lock : null, 0, e * k, ['ErrorAbsolute', 'Permissive', 'Sparse'])[0]; if (!q.length || q.length >= good.length) continue; const d = drift(one, q, e)[0]; if (d <= e * LIMIT) { good = q; worst[slot] = Math.max(worst[slot], d); break; } } if (e > 0.01 && !(hold && full.some((v) => lock[v]))) { const q = plate(m, good, e); if (q.length < good.length && drift(one, q, e)[0] <= e * LIMIT) good = q; } return good; };
-    let was = full; STEPS.forEach((e, i) => { const q = go(i < 2 ? full : was, e, WEIGHT, i > 1, i); if (q.length < was.length) was = q; steps[i].push(was); }); let dim = full; SHADE.forEach((e, i) => { const q = go(full, e, shape, false, STEPS.length + i); if (q.length < dim.length) dim = q; shade[i].push(dim); });
+    let was = full; STEPS.forEach((e, i) => { const q = go(i < 2 ? full : was, e, WEIGHT, i !== 1, i); if (q.length < was.length) was = q; steps[i].push(was); }); let dim = full; SHADE.forEach((e, i) => { const q = go(full, e, shape, false, STEPS.length + i); if (q.length < dim.length) dim = q; shade[i].push(dim); });
   }
   const flat = (l) => { const o = new Uint32Array(l.reduce((a, q) => a + q.length, 0)); let k = 0; for (const q of l) { o.set(q, k); k += q.length; } return o; };
   return { steps: steps.map((l, i) => bared(m, flat(l), STEPS[i])), shade: shade.map((l, i) => bared(m, flat(l), SHADE[i])), worst };
