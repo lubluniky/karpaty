@@ -21,6 +21,11 @@ const host = spawn(arg('exe', './karpaty-quiet'), ['-dir', '.', '-addr', `127.0.
 const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] }), P = [], bad = [], who = ['планшет', 'телефон'];
 const stop = setTimeout(() => { console.log('время вышло'); void end(3); }, limit), end = async (c) => { clearTimeout(stop); await b.close().catch(() => {}); host.kill('SIGTERM'); process.exit(c); };
 const url = (i) => `http://127.0.0.1:${port}/?auto=1&hero=${i}&name=${i ? 'B' : 'A'}`, inside = (i, n) => P[i].waitForFunction((n) => { const z = globalThis.karpaty, l = document.querySelector('.load'); return z?.game?.placed && z.net.state.chapter === n && !(l && l.checkVisibility()); }, n, { timeout: limit, polling: 200 });
+/** Билет настоящими касаниями и сразу, пока модели ещё едут: так игра подключается до сборки шейдеров. С auto=1 она подключилась бы после, и тишины не было бы видно. */
+async function ticket(i) {
+  const p = P[i]; await p.goto(`http://127.0.0.1:${port}/`); await p.waitForSelector('.tk-name'); if (i) await p.locator('.tk-jackets label').nth(1).tap(); await p.locator('.tk-name').tap(); await p.keyboard.type(i ? 'B' : 'A'); await p.locator('form button.go').tap(); const early = await p.evaluate(() => !globalThis.karpaty);
+  const l = p.locator('.brightbar button.go'); await l.waitFor({ timeout: 4000 * slow }).catch(() => {}); if (await l.count()) await l.tap(); console.log(`${who[i]}: «Грати» ${early ? 'нажал до конца загрузки' : 'нажал, когда всё уже загружено'}, ${sec(Date.now())} с`);
+}
 /** Тишина длиннее секунды с момента t: отдельно под загрузкой и в игре. */
 async function told(i, t, name) {
   const s = await P[i].evaluate(() => globalThis.quiet), o = s.open.filter((x) => x >= t)[0] ?? t, g = s.ready.filter((x) => x[1] && x[0] >= t)[0]?.[0] ?? Infinity, a = s.sent.filter((x) => x >= o), gaps = a.slice(1).map((x, k) => [a[k], (x - a[k]) / 1000]), load = gaps.filter((x) => x[0] < g), game = gaps.filter((x) => x[0] >= g), top = (l) => Math.max(0, ...l.map((x) => x[1])).toFixed(1);
@@ -33,7 +38,7 @@ try {
     const n = JSON.parse((await import('node:fs')).readFileSync(from, 'utf8')).world.Chapter; await Promise.all([0, 1].map((i) => P[i].goto(url(i)))); await Promise.all([0, 1].map((i) => P[i].waitForFunction((n) => globalThis.karpaty?.net.state.chapter === n + 1, n, { timeout: limit, polling: 100 }))); const t = Date.now() - 200; await Promise.all([0, 1].map((i) => inside(i, n + 1))); await sleep(8000);
     for (const i of [0, 1]) { await told(i, t, `переход ${n}→${n + 1}`); await read(i, t, `переход ${n}→${n + 1}`); }
   } else {
-    let t = Date.now(); await P[0].goto(url(0)); await sleep(3000); await P[1].goto(url(1)); await Promise.all([0, 1].map((i) => inside(i, 1))); await sleep(15000 / Math.min(slow, 2)); for (const i of [0, 1]) await told(i, t, 'первый вход'); for (const i of [0, 1]) await read(i, t, 'первый вход');
+    let t = Date.now(); await Promise.all([ticket(0), sleep(3000).then(() => ticket(1))]); await Promise.all([0, 1].map((i) => inside(i, 1))); await sleep(15000 / Math.min(slow, 2)); for (const i of [0, 1]) await told(i, t, 'первый вход'); for (const i of [0, 1]) await read(i, t, 'первый вход');
     t = Date.now(); await P[1].reload(); await inside(1, 1); await sleep(4000); await told(1, t, 'обновил страницу'); const back = (await P[1].evaluate(() => globalThis.quiet.open))[0]; await read(0, t, 'обновил страницу, сокет закрыт', true); await read(0, back + 3000, 'обновил страницу, снова на связи и грузится'); // первые 3 с после возврата договаривает старая надпись
   }
   await Promise.all(P.map((p, i) => p.screenshot({ path: `${out}/${i}.jpg`, quality: 80 })));
