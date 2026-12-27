@@ -4,7 +4,7 @@
 import base64, json, re, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-sys.path.insert(0, str(Path.home() / 'ensemble-work/montage/engine/tools'))
+sys.path.insert(0, __import__('os').environ.get('TTS_TOOLS', '.'))
 from tts import key  # noqa
 OUT, V, DD = Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text()), sys.argv[3:]
 T = {q['id']: q['text'] for q in V['lines']}
