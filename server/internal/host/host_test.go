@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -93,7 +94,9 @@ func TestComesBack(t *testing.T) {
 	}
 	at, me, token := a.Z, a.Me, a.Token
 	a.Close()
-	until(t, "the friend is away", b, func() bool { return !b.Mates[0].Online })
+	until(t, "the friend is away", b, func() bool { // who of the two came in first is a matter of luck
+		return slices.ContainsFunc(b.Mates, func(m proto.Mate) bool { return m.Id == me && !m.Online })
+	})
 	// The same hero without the key, as from the home screen.
 	c := dial(t, addr, "", "Один", 0)
 	until(t, "back", c, func() bool { return c.Me == me && c.Places == 1 && c.Z == at })
