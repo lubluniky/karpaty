@@ -3,8 +3,9 @@ package host
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -12,113 +13,79 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
-	"path"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"karpaty/internal/game"
+	"karpaty/internal/proto"
 	"karpaty/internal/ws"
-
-	"encoding/json"
 )
 
-// home says whether an address belongs to a home network. Tailscale and the internet do not.
-func home(a netip.Addr) bool {
-	a = a.Unmap()
-	return a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast()
-}
-
-type listener struct{ net.Listener }
-
-func (l listener) Accept() (net.Conn, error) {
-	for {
-		c, err := l.Listener.Accept()
-		if err != nil {
-			return nil, err
-		}
-		if a, err := netip.ParseAddrPort(c.RemoteAddr().String()); err == nil && home(a.Addr()) {
-			return c, nil
-		}
-		log.Printf("a stranger was turned away")
-		c.Close()
-	}
-}
-
-// asked keeps pages of other sites from talking to the game through somebody's browser.
-func asked(hostport string) bool {
+// ours says whether a page may talk to the game: only one that came from this very Mac, under its
+// name in Tailscale or as localhost. Everything else is somebody's page trying its luck.
+func (s *Server) ours(hostport string) bool {
 	h := hostport
 	if x, _, err := net.SplitHostPort(hostport); err == nil {
 		h = x
 	}
-	if h == "localhost" || strings.HasSuffix(strings.ToLower(h), ".local") {
+	h = strings.ToLower(strings.TrimSuffix(strings.Trim(h, "[]"), "."))
+	if h == "localhost" {
 		return true
 	}
-	a, err := netip.ParseAddr(strings.Trim(h, "[]"))
-	return err == nil && home(a)
+	if a, err := netip.ParseAddr(h); err == nil {
+		return a.IsLoopback()
+	}
+	return s.Name != nil && h != "" && h == strings.ToLower(s.Name())
 }
 
 type Server struct {
-	Game  *game.Game
-	Files fs.FS // the client, with assets and data
-	Stamp string
-	open  atomic.Int32
+	Game   *game.Game
+	Files  fs.FS                      // the client, with assets and data
+	Name   func() string              // of this Mac in Tailscale, "" while it is off; nil: only localhost
+	Seen   func(who Guest, here bool) // somebody came in or went away; called from many goroutines
+	open   atomic.Int32
+	once   sync.Once
+	packed Packed
 }
 
-var types = map[string]string{".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".glb": "model/gltf-binary", ".ktx2": "image/ktx2",
-	".bin": "application/octet-stream", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".wav": "audio/wav", ".webmanifest": "application/manifest+json"}
+// Guest is a player as the door sees them.
+type Guest struct {
+	Name string
+	Hero uint8
+	IP   string // in Tailscale; "" for this Mac
+}
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
-	if !asked(q.Host) {
+	s.once.Do(func() { s.packed = ReadPacked(s.Files) })
+	// Tailscale marks what came through a funnel, that is from the internet. The game is not for it.
+	if q.Header.Get("Tailscale-Funnel-Request") != "" || !s.ours(q.Host) {
 		http.Error(w, "not here", http.StatusForbidden)
 		return
 	}
 	switch q.URL.Path {
 	case "/ws":
 		s.play(w, q)
-		return
 	case "/stats":
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(struct {
 			game.Stats
-			Goroutines int `json:"goroutines"`
-		}{game.Look(), runtime.NumGoroutine()})
-		return
+			Goroutines int    `json:"goroutines"`
+			Build      string `json:"build"`
+			Pid        int    `json:"pid"`
+		}{game.Look(), runtime.NumGoroutine(), s.packed.Build, os.Getpid()})
+	default:
+		s.static(w, q)
 	}
-	p := strings.TrimPrefix(path.Clean(q.URL.Path), "/")
-	if p == "" {
-		p = "index.html"
-	}
-	f, err := s.Files.Open(p)
-	if err != nil {
-		http.NotFound(w, q)
-		return
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	rs, ok := f.(io.ReadSeeker)
-	if err != nil || st.IsDir() || !ok {
-		http.NotFound(w, q)
-		return
-	}
-	h := w.Header()
-	if t := types[path.Ext(p)]; t != "" {
-		h.Set("Content-Type", t)
-	}
-	h.Set("X-Content-Type-Options", "nosniff")
-	if strings.HasPrefix(p, "js/") {
-		h.Set("Cache-Control", "public, max-age=31536000, immutable") // the name has a hash in it
-	} else {
-		h.Set("Cache-Control", "no-cache")
-		h.Set("ETag", fmt.Sprintf(`"%s-%d-%d"`, s.Stamp, st.Size(), st.ModTime().Unix()))
-	}
-	http.ServeContent(w, q, p, time.Time{}, rs)
 }
 
 func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 	if o := q.Header.Get("Origin"); o != "" {
-		if _, h, _ := strings.Cut(o, "://"); !asked(h) {
+		if _, h, _ := strings.Cut(o, "://"); !s.ours(h) {
 			http.Error(w, "not from there", http.StatusForbidden)
 			return
 		}
@@ -133,8 +100,15 @@ func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 	if err != nil {
 		return
 	}
+	// A page left open since the last build must not go on with its old code.
+	if v := q.URL.Query().Get("build"); v != "" && s.packed.Build != "" && v != s.packed.Build {
+		c.Close("build")
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	who := Guest{IP: from(q)}
+	in := make(chan struct{}) // closed when the game has let them in
 	why := make(chan string, 1)
 	cl := game.NewClient(func(r string) {
 		select {
@@ -144,9 +118,14 @@ func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 	})
 	go func() {
 		defer cancel()
+		welcome := false
 		for {
 			select {
 			case b := <-cl.Out():
+				if !welcome && len(b) > 0 && b[0] == proto.TagWelcome {
+					welcome = true
+					close(in)
+				}
 				err := c.Write(b)
 				cl.Done(b)
 				if err != nil {
@@ -165,9 +144,29 @@ func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 			}
 		}
 	}()
-	for {
+	told := make(chan struct{})
+	for first := true; ; first = false {
 		// A playing client sends twenty times a second, a page in the background nothing.
 		b, err := c.Read(12 * time.Second)
+		if first {
+			var h proto.Hello
+			if r := (proto.R{B: b}); err == nil && r.U8() == proto.TagHello {
+				h.Read(&r)
+			}
+			who.Name, who.Hero = h.Name, h.Hero&1
+			go func() {
+				defer close(told)
+				select {
+				case <-in:
+					if s.Seen != nil {
+						s.Seen(who, true)
+						<-ctx.Done()
+						s.Seen(who, false)
+					}
+				case <-ctx.Done():
+				}
+			}()
+		}
 		if err != nil || s.Game.Receive(ctx, cl, b) != nil {
 			break
 		}
@@ -175,18 +174,35 @@ func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 	bye, done := context.WithTimeout(context.Background(), 5*time.Second)
 	defer done()
 	s.Game.Gone(bye, cl)
+	cancel()
+	<-told
 }
 
-// Listen opens the port on IPv4 only: a home router hides those addresses from the internet.
-func Listen(addr string) (net.Listener, error) {
-	l, err := net.Listen("tcp4", addr)
-	if err != nil {
-		return nil, err
+// from is the address of the device: Tailscale passes requests on and writes it down.
+func from(q *http.Request) string {
+	h := q.Header.Get("X-Forwarded-For")
+	if i := strings.LastIndexByte(h, ','); i >= 0 {
+		h = h[i+1:]
 	}
-	return listener{l}, nil
+	if a, err := netip.ParseAddr(strings.TrimSpace(h)); err == nil && !a.IsLoopback() {
+		return a.String()
+	}
+	return ""
 }
 
-// Addresses of this computer that a phone nearby can open, the best one first.
+// Listen opens a port for this Mac alone: Tailscale brings the players to it. When the port is
+// busy the next one is taken, players never see its number.
+func Listen(port int) (l net.Listener, err error) {
+	for i := range 20 {
+		l, err = net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port+i))
+		if err == nil || port == 0 || !errors.Is(err, syscall.EADDRINUSE) {
+			break
+		}
+	}
+	return
+}
+
+// Addresses of this computer at home. When they change, the Mac has moved to another network.
 func Addresses() (out []string) {
 	ifs, _ := net.Interfaces()
 	for _, i := range ifs {
@@ -201,16 +217,6 @@ func Addresses() (out []string) {
 		}
 	}
 	return
-}
-
-// Name is what Bonjour calls this Mac; it survives a new address from the router.
-func Name() string {
-	if runtime.GOOS == "darwin" {
-		if b, err := exec.Command("scutil", "--get", "LocalHostName").Output(); err == nil {
-			return strings.TrimSpace(string(b)) + ".local"
-		}
-	}
-	return ""
 }
 
 // Awake keeps the Mac from falling asleep until this process ends. A closed lid still wins.

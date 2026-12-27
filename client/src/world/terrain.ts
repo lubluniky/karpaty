@@ -65,7 +65,7 @@ export function createTerrain(d: WorldData): Terrain {
   const frustum = new Frustum(), vp = new Matrix4(), ball = new Sphere();
   const self: Terrain = {
     root, material, canopy, tris: 0,
-    async init(e) { canopy.sync(); e.world.add(root); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy())); },
+    async init(e) { canopy.sync(); e.world.add(root); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy()), e.renderer); },
     update(_dt: number, e: Engine) {
       canopy.sync(); const c = e.camera, o = e.origin; c.updateWorldMatrix(true, false);
       vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(vp);
@@ -200,8 +200,10 @@ float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPu
   lPuddle = smoothstep(.56, .66, big * .42 + dip * .5 + b.z * .22 + clamp((1. - lAux.z * 1.2) * 1.2, -.05, .16) - c.a * .3) * flatland * (b.z * .95 + b.y * .06) * smoothstep(-.02, .12, lAbove);
   // Просвет в кронах — это рваные пятна, а не мягкая клякса.
   lMoon *= smoothstep(.12, .75, lMoon * .75 + (mid - .5) * .7 + (big - .5) * .3);
+  lMoon = max(lMoon, .14);
   float wet = max(1. - smoothstep(0., .5 + mid * .3, lAbove + (c.a - .5) * .15), lPuddle);
-  c.rgb *= .74 + big * .52;
+  // Сканы сведены темнее настоящей подстилки; под ровным светом ночи фактуру держат высота и щели, а не блеск.
+  c.rgb *= (1.5 + big * 1.1) * mix(.5, 1.3, smoothstep(.15, .8, c.a));
   c.rgb *= mix(1., .5, wet) * mix(vec3(1.), vec3(.4, .55, .5), clamp(-lAbove, 0., 1.));
   lTilt *= 1. - lPuddle * .96;
   // Блестит вода, а не лес: хвоя и мох матовые, грязь и щебень сырые, вода стоит в ямках фактуры.
@@ -212,7 +214,7 @@ float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPu
   vec2 major = vec2(length(px), length(py)); float texel = max(min(major.x, major.y), max(major.x, major.y) / 8.) * 1024.;
   vec4 gone = clamp(log2(max(texel * REP, 1e-4)) / FLAT, 0., 1.); gone *= 2. - gone; float calm = 1. - .7 * smoothstep(12., 45., lDist);
   float a2 = lRough * lRough; lRough = sqrt(sqrt(a2 * a2 + dot(b, TILT * (1. - (1. - gone) * calm * calm)) * (1. - lPuddle)));
-  diffuseColor.rgb *= c.rgb * lAux.z * 1.2 * lSky.y * mix(1., .45, lPuddle);
+  diffuseColor.rgb *= c.rgb * lAux.z * 1.2 * mix(.55, 1., lSky.y) * mix(1., .45, lPuddle);
 }`;
 
 const FRAG_NORMAL = /* glsl */`

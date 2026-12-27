@@ -78,7 +78,17 @@ func (b *bot) sane() {
 	_, st := r.current()
 	eng := &r.s.Engine
 	if m := r.mate(b.p); st != nil && b.p.Online && hero(b.p).Down == 0 && (m == nil || hero(m).Down == 0) {
-		if b.p.Frame == 0 && r.s.Phase == proto.PhaseStop && (eng.Pressure > 48 || r.have(r.d.wood) > 5) && (b.on("depart", 1) || b.on("depart", 2) || b.on("go_on", 0)) {
+		// The one at the fire counts what they can burn, not what the other one carries: or they would
+		// go aboard for the wood of both and out again for their own, for ever.
+		wood, stoker := r.have(r.d.wood), b.p.Hero == 0 || m == nil
+		if stoker {
+			wood = b.fuel()
+		}
+		enough, leave := eng.Pressure > 48 || wood > 5, b.on("depart", -1) || b.on("go_on", -1)
+		if stoker && enough && leave {
+			b.short = false
+		}
+		if b.p.Frame == 0 && r.s.Phase == proto.PhaseStop && enough && (b.on("depart", 1) || b.on("depart", 2) || b.on("go_on", 0)) {
 			if b.rnd.Intn(12) == 0 { // on board first, whoever is in the way gets the axe
 				b.do(proto.Act{Do: proto.DoAttack})
 			}
@@ -107,7 +117,7 @@ func (b *bot) sane() {
 				b.useIt(r.gauges.hand)
 			}
 			return
-		case r.questDone("axe") && eng.Fire < 20 && st.T > 40 && r.s.Phase == proto.PhaseStop && count(b.p.Self.Slots, r.d.wood) > 0 && b.p.Hero == 1:
+		case r.questDone("axe") && eng.Fire < 20 && (st.T > 40 || leave) && r.s.Phase == proto.PhaseStop && count(b.p.Self.Slots, r.d.wood) > 0 && b.p.Hero == 1:
 			b.fillBox() // the wood is in the wrong bag
 			return
 		}
@@ -190,7 +200,7 @@ func TestAir(t *testing.T) {
 		if n < len(s.Lines) {
 			t.Logf("scene %s: %d of %d lines", s.id, n, len(s.Lines))
 		}
-		if n == 0 && !slices.Contains([]string{"alone", "not_me", "axe", "saw", "watch"}, s.id) {
+		if n == 0 && !slices.Contains([]string{"alone", "not_me", "axe", "saw", "watch", "board" /* not when they leave at once */}, s.id) {
 			t.Errorf("scene %s was not played", s.id)
 		}
 	}
@@ -307,9 +317,7 @@ func TestFools(t *testing.T) {
 		}
 	})
 	t.Logf("%d of %d pairs got out, the longest way out %.0f min", *fools-int(bad.Load()), *fools, float64(worst.Load())/60)
-	// Late in a siege they come without a pause and two bots only fight. forge-astra makes the
-	// pauses; then this has to be 0.
-	if n := int(bad.Load()); n*10 > *fools {
+	if n := int(bad.Load()); n > 0 {
 		t.Errorf("%d pairs are stuck", n)
 	}
 }
@@ -473,5 +481,64 @@ func TestRealClient(t *testing.T) {
 	use(g, p, r.gauges.hand)
 	if r.s.Engine.Hand {
 		t.Error("the hand brake did not hear it")
+	}
+}
+
+// What the gauge shows is what there is: at 45 the throttle works.
+func TestGaugeIsHonest(t *testing.T) {
+	g, r := newGame(t, 7)
+	g.Enter("a", 0)
+	tick(t, g, 0.1)
+	at := r.d.train.Boiler.DepartAt
+	for _, p := range []float32{at - 1, at - 0.5, at - 0.01, at, at + 0.4} {
+		r.s.Engine.Pressure = p
+		r.publish()
+		if shown := float32(g.Train.Pressure) >= at; shown != (p >= at) {
+			t.Errorf("%.2f is shown as %d", p, g.Train.Pressure)
+		}
+	}
+}
+
+// Somebody behind the window: for one of them, once, and never twice for the same one.
+func TestFigure(t *testing.T) {
+	g, r := newGame(t, 8)
+	a, b := g.Enter("a", 0), g.Enter("b", 1)
+	tick(t, g, 1)
+	seen := []string{}
+	r.Log = func(what string, p *game.Player) {
+		if strings.HasPrefix(what, "figure:") {
+			seen = append(seen, what+p.Name)
+		}
+	}
+	look := func(p *game.Player, sec float64) {
+		for end := g.Now + sec; g.Now < end; {
+			w := r.wins[slices.IndexFunc(r.wins, func(e *game.Entity) bool { return e.Frame == 2 && fixed(e).Place == "r3" })]
+			g.Put(p, 2, -0.4, 1.05, w.Z)
+			r.look(p.Entity, w.WX, w.WZ)
+			r.s.Air.Queue, r.s.Air.Free = nil, min(r.s.Air.Free, g.Now-2)
+			hero(p).calm = 99
+			tick(t, g, 0.25)
+		}
+	}
+	if look(a, 20); len(seen) > 0 {
+		t.Fatal("too early: ", seen)
+	}
+	for i := range 3 {
+		r.s.Quests[i].On, r.s.Quests[i].Done = true, true
+	}
+	g.Put(b, 2, 0, 1.05, 3)
+	look(a, 30)
+	look(b, 30)
+	if len(seen) != 1 || seen[0] != "figure:0a" {
+		t.Fatal("at the first stop: ", seen)
+	}
+	r.s.Stop = 1
+	for i := range r.ch.quest("ride") + 1 {
+		r.s.Quests[i].On, r.s.Quests[i].Done = true, true
+	}
+	look(a, 30)
+	look(b, 60)
+	if len(seen) != 2 || seen[1] != "figure:1b" {
+		t.Fatal("at the second stop: ", seen)
 	}
 }
