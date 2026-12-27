@@ -144,6 +144,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 		if len(r.s.Quests) != len(r.ch.Quests) {
 			r.s.Quests = make([]questState, len(r.ch.Quests))
 		}
+		if r.s.Done && r.s.Next == 0 && r.ch.Next != 0 { // there was no next chapter when they got to the end: look again
+			r.s.Over = min(r.s.Over, 6)
+		}
 		// By number: the order of the lists must not depend on how they were read.
 		for id := uint16(1); id < 65535; id++ {
 			e := g.Get(id)
