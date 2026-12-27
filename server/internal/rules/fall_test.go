@@ -257,6 +257,18 @@ func TestBlowInTheCab(t *testing.T) {
 	}
 }
 
+// The button calls from 1.88 m by the reckoning of the client, a step off from ours: we never refuse it.
+func TestHelpFromWhereTheButtonIs(t *testing.T) {
+	g, r, a, b := two(t)
+	quiet(r)
+	fall(t, r, a)
+	g.Put(b, 0, a.X+2.1, 0, a.Z)
+	g.Do(b, &proto.Act{Do: proto.DoRevive, Has: proto.ActHasId, Id: a.ID})
+	if hero(b).hands.what != proto.DoRevive {
+		t.Fatal("refused from 2.1 m")
+	}
+}
+
 // The seconds a fallen one sees are those of the server: they stand while the friend helps, and at
 // the end one comes round in the car.
 func TestSecondsOfTheFallen(t *testing.T) {
