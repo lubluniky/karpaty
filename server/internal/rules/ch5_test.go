@@ -842,4 +842,7 @@ func TestCh5ForTwo(t *testing.T) {
 	f.act(actDawn, 200)
 	f.until("just before she speaks", 60, func() bool { return f.c.s.T > 13 })
 	keep("dawn")
+	f.until("the last stop", 300, func() bool { return f.r.s.Done })
+	f.run(1)
+	keep("arrive")
 }
