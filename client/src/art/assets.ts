@@ -67,7 +67,7 @@ export const model = (id: string): Promise<Model | null> => once(models, id, asy
     if (!id.startsWith('props/')) batch = Batch.of(root, surf);
   } else {
     const sh = typeof info.sheet === 'string' ? await sheet(info.sheet) : null;
-    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; if (sh) m.material = m.geometry.hasAttribute('color') ? sh.tint : sh.plain; });
+    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.castShadow = info.shadow !== false; m.receiveShadow = true; if (sh) m.material = m.geometry.hasAttribute('color') ? sh.tint : sh.plain; });
   }
   return { root, clips: g.animations, info, batch };
 });
