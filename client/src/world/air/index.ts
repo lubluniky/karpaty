@@ -133,20 +133,29 @@ void main(){
     float a = 1. - exp(-d.x * uRains.w * uAir.x * dt * outP * seen * smoothstep(62., 45., t));
     S += T * a * dim * (1. + .9 * d.y); T *= 1. - a;
   }
-  /* дым и пар: отрезок взгляда рядом с осью струи, шесть проб */
+  /* дым и пар: восемь проб на струю */
   for (int i = 0; i < 3; i++) if (uPuffPos[i].w > .01) {
     vec3 o = eye - uPuffPos[i].xyz; float sp = length(uPuffVel[i].xyz), life = uPuffVel[i].w, L = sp * life; vec3 a = uPuffVel[i].xyz / sp;
-    float b = dot(v, a), d0 = dot(v, o), e0 = dot(a, o), den = max(1. - b * b, .03), s = clamp((e0 - b * d0) / den, 0., L), t = clamp(b * s - d0, 0., len);
-    float R = uPuffShape[i].x + uPuffShape[i].y * sqrt(s); vec3 q = o + v * t - a * s; if (dot(q, q) > R * R * 1.7) continue;
-    float w = R * 1.3 / sqrt(den), t0 = max(0., t - w), dt = (min(len, t + w) - t0) / 6.; if (dt <= 0.) continue;
-    for (int k = 0; k < 6; k++) {
+    /* отрезок взгляда внутри струи: берём её самое широкое место и трижды сужаем по тому куску, который видно. Так верно и поперёк, и вдоль оси */
+    float b = dot(v, a), e0 = dot(a, o), pv = dot(v, o) - b * e0, den = max(1. - b * b, 1e-4), pp = dot(o, o) - e0 * e0, t0 = 0., t1 = len, far1 = L;
+    for (int k = 0; k < 3; k++) {
+      float R = 1.25 * (uPuffShape[i].x + uPuffShape[i].y * sqrt(max(far1, 0.))), D = pv * pv - den * (pp - R * R); if (D < 0.) { t1 = -1.; break; }
+      D = sqrt(D); t0 = max(t0, (-pv - D) / den); t1 = min(t1, (-pv + D) / den);
+      if (abs(b) > 1e-3) { float x = -e0 / b, y = (L - e0) / b; t0 = max(t0, min(x, y)); t1 = min(t1, max(x, y)); }
+      if (t1 <= t0) break;
+      far1 = min(L, max(e0 + b * t0, e0 + b * t1));
+    }
+    float dt = (t1 - t0) / 8.; if (dt <= 0.) continue;
+    for (int k = 0; k < 8; k++) {
       float x = t0 + (float(k) + j) * dt; float outP = outsideT(x, rCount, rO0, rV0, rO1, rV1, rO2, rV2); if (outP < .001) continue;
-      vec3 wp = eye + v * x; q = o + v * x; s = dot(q, a); float age = s / L; if (s < 0. || age > 1.) continue;
-      float r = uPuffShape[i].x + uPuffShape[i].y * sqrt(s), n = ragged(vec3(wp.x, wp.y - uTime * 1.4, wp.z) * (3.2 / (1. + r * .5)));
-      float d = smoothstep(1.05, .2, length(q - a * s) / r + (n - .5) * 1.5) * (1. - age) * (1. - age) * uPuffPos[i].w / (.3 + r * .55);
+      vec3 wp = eye + v * x, q = o + v * x; float s = dot(q, a), age = s / L; if (s < 0. || age > 1.) continue;
+      float r = uPuffShape[i].x + uPuffShape[i].y * sqrt(s); vec3 off = (q - a * s) / r; float n = ragged((wp - a * uTime * min(sp, 6.) * .5) * (3.4 / (1. + r * .7)));
+      float d = smoothstep(1.05, .15, length(off) + (n - .5) * 2.1) * (1. - age) * (1. - age) * uPuffPos[i].w / (.3 + r * .55);
       float al = 1. - exp(-d * dt * 2.4 * outP); if (al < .002) continue;
-      vec3 l = (dim * 3.2 + uMoonColor * uMoon.w * .03 + beamAt(wp) * .012) * uPuffShape[i].z;
-      for (int m = 0; m < 3; m++) if (uBeamPos[m].w > 0.) { vec3 h = wp - uBeamPos[m].xyz; l += uBeamColor[m].rgb * uPuffShape[i].z * .0011 / (1. + dot(h, h)); }
+      /* бок к луне светлее, низ и нутро темнее */
+      float lit = .62 + .3 * clamp(dot(off, uMoon.xyz), -1., 1.) + .3 * n;
+      vec3 l = (dim * 3.2 * lit + uMoonColor * uMoon.w * .045 * lit * lit + beamAt(wp) * .012) * uPuffShape[i].z;
+      for (int m = 0; m < 3; m++) if (uBeamPos[m].w > 0.) { vec3 h = wp - uBeamPos[m].xyz; l += uBeamColor[m].rgb * uPuffShape[i].z * .0018 / (1. + dot(h, h)); }
       S += T * al * l; T *= 1. - al;
     }
   }

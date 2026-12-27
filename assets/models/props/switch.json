@@ -1,0 +1,25 @@
+{
+ "id": "switch",
+ "layers": "train",
+ "tris": {
+  "static": 508,
+  "mv.lamp": 544,
+  "mv.lever": 312
+ },
+ "lights": [],
+ "mv": {
+  "lever": {
+   "axis": "z",
+   "from": 0.95,
+   "to": -0.95
+  },
+  "lamp": {
+   "axis": "y",
+   "from": 0,
+   "to": 1.571
+  }
+ },
+ "bytes": {
+  ".glb": 26500
+ }
+}

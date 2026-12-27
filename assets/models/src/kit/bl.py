@@ -183,25 +183,146 @@ def shot(out, eye, look, fov=70, size=(960, 540), samples=48, exposure=0., view=
     s = C.scene; c = DATA.cameras.new("cam"); o = DATA.objects.new("cam", c); s.collection.objects.link(o); o.location = G(eye); o.rotation_euler = (G(look) - G(eye)).to_track_quat("-Z", "Y").to_euler(); c.sensor_fit = "VERTICAL"; c.angle = math.radians(fov); c.clip_start = .02; s.camera = o; r = s.render; r.resolution_x, r.resolution_y = size; r.filepath = os.path.abspath(out); s.cycles.samples = samples; s.cycles.use_denoising = True; s.cycles.use_adaptive_sampling = True; s.cycles.max_bounces = 6; s.view_settings.view_transform = view; s.view_settings.look = "AgX - Medium High Contrast" if view == "AgX" else "None"; s.view_settings.exposure = exposure; os.makedirs(os.path.dirname(r.filepath), exist_ok=True); bpy.ops.render.render(write_still=True); DATA.objects.remove(o); log("кадр", out)
 # ---------- карта света и экспорт ----------
 CH = ("lamp", "sky", "fire")
-def uv1(obs, S, pad=3, density=None):
-    """Вторая развёртка всех предметов в один атлас: плоские куски целиком, масштаб настоящий. density(o) — во сколько раз гуще (видимое крупно) или реже (изнанка)."""
-    import xatlas; from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components; P = []; tot = 0; bpy.ops.object.select_all(action="DESELECT")
-    for o in obs: l = o.data.uv_layers.get("UV1") or o.data.uv_layers.new(name="UV1"); o.data.uv_layers.active = l; o.select_set(True)
-    C.view_layer.objects.active = obs[0]; bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(48), margin_method="FRACTION", rotate_method="AXIS_ALIGNED", island_margin=.0005, area_weight=0., correct_aspect=False, scale_to_bounds=False); bpy.ops.object.mode_set(mode="OBJECT")
+_DIRS14 = [Vector(d).normalized() for d in ((1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1),(1,1,1),(1,1,-1),(1,-1,1),(1,-1,-1),(-1,1,1),(-1,1,-1),(-1,-1,1),(-1,-1,-1))]
+def _bvh(obs):
+    from mathutils.bvhtree import BVHTree
+    V, F, off = [], [], 0
     for o in obs:
-        me = o.data; nl = len(me.loops); lv = np.empty(nl, np.int64); me.loops.foreach_get("vertex_index", lv); co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3); uv = np.empty(nl * 2); l = me.uv_layers["UV1"]; l.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2); f = np.arange(nl).reshape(-1, 3)      # export уже триангулировал
+        if o.name.split(".")[0] in ("glass", "glow", "mv"): continue
+        me, M = o.data, o.matrix_world
+        V.extend(M @ v.co for v in me.vertices); F.extend([i + off for i in p.vertices] for p in me.polygons); off += len(me.vertices)
+    return BVHTree.FromPolygons(V, F) if F else None
+def _eye_points(obs, bvh, eyes):
+    if not eyes or bvh is None: return None
+    if not isinstance(eyes, str): return np.array([tuple(G(p)) for p in eyes], np.float32)
+    ws = np.vstack([np.array([tuple(o.matrix_world @ v.co) for v in o.data.vertices], np.float32) for o in obs if len(o.data.vertices)])
+    lo, hi = ws.min(0), ws.max(0); pts = []
+    if eyes in ("auto", "inside"):
+        a, b = lo + .08, hi - .08
+        if (b > a).all():
+            st = np.clip((b - a) / np.array([7., 14., 6.]), .22, .45)
+            xs, ys, zs = [np.linspace(a[i], b[i], max(2, int(round((b[i] - a[i]) / st[i])) + 1)) for i in range(3)]
+            for x in xs:
+                for y in ys:
+                    for z in zs:
+                        p = Vector((float(x), float(y), float(z))); _, _, _, d = bvh.find_nearest(p)
+                        if d is None or d < .06: continue
+                        fr = bk = 0
+                        for dr in _DIRS14:
+                            loc, nm, _, _ = bvh.ray_cast(p, dr)
+                            if loc is not None:
+                                dp = dr.dot(nm)
+                                if dp > .01: bk += 1
+                                elif dp < -.01: fr += 1
+                        if bk <= fr and bk < 8: pts.append((float(x), float(y), float(z)))
+    if eyes in ("auto", "outside"):
+        z0 = float(lo[2]) + .15 if lo[2] < .1 else max(.25, float(lo[2]) - .15)
+        for off in (.45, 2.2):
+            xs = np.linspace(lo[0] - off, hi[0] + off, max(3, min(8, int((hi[0] - lo[0] + 2 * off) / .9) + 1)))
+            ys = np.linspace(lo[1] - off, hi[1] + off, max(3, min(14, int((hi[1] - lo[1] + 2 * off) / .9) + 1)))
+            zs = np.linspace(z0, float(hi[2]) + min(off, .8), max(3, min(6, int((hi[2] - z0 + min(off, .8)) / .7) + 1)))
+            cand = [(float(x), float(y), float(z)) for x in (xs[0], xs[-1]) for y in ys for z in zs] + [(float(x), float(y), float(z)) for y in (ys[0], ys[-1]) for x in xs[1:-1] for z in zs] + [(float(x), float(y), float(hi[2] + off)) for x in xs[1:-1] for y in ys[1:-1]]
+            for c in cand:
+                _, _, _, d = bvh.find_nearest(Vector(c))
+                if d is None or d >= .06: pts.append(c)
+    return np.array(pts, np.float32) if pts else None
+def _vis_mask(o, bvh, E):
+    me = o.data; nl = len(me.loops); nf = nl // 3
+    if o.name.split(".")[0] == "mv" or bvh is None or E is None or nf == 0: return np.ones(nf, bool)
+    lv = np.empty(nl, np.int64); me.loops.foreach_get("vertex_index", lv); f = lv.reshape(nf, 3)
+    M = o.matrix_world; W = np.array([tuple(M @ v.co) for v in me.vertices], np.float32)
+    p0, p1, p2 = W[f[:, 0]], W[f[:, 1]], W[f[:, 2]]; C = (p0 + p1 + p2) / 3.
+    cr = np.cross(p1 - p0, p2 - p0); L = np.linalg.norm(cr, axis=1); A = L * .5; N = cr / np.maximum(L, 1e-12)[:, None]
+    D = E @ N.T - (C * N).sum(1)[None, :]; vis = np.zeros(nf, bool); rc = bvh.ray_cast
+    for t in range(nf):
+        if A[t] < 1e-10: continue
+        ix = np.where(D[:, t] > .005)[0]
+        if not len(ix): continue
+        nt = N[t]; ct = C[t]; dv = E[ix] - ct; ds = np.linalg.norm(dv, axis=1)
+        order = ix[np.argsort(-(D[ix, t] / np.maximum(ds, 1e-6)))]
+        pts = [ct] if A[t] < .004 else ([ct, .85 * p0[t] + .15 * ct, .85 * p1[t] + .15 * ct, .85 * p2[t] + .15 * ct] if A[t] < .15 else [ct, .85 * p0[t] + .15 * ct, .85 * p1[t] + .15 * ct, .85 * p2[t] + .15 * ct, .5 * (p0[t] + p1[t]), .5 * (p1[t] + p2[t]), .5 * (p2[t] + p0[t])])
+        nv = nt * .002; ok = False
+        for e in E[order]:
+            ev = Vector((float(e[0]), float(e[1]), float(e[2])))
+            for pt in pts:
+                ov = Vector((float(pt[0] + nv[0]), float(pt[1] + nv[1]), float(pt[2] + nv[2])))
+                ray = ev - ov; ln = ray.length
+                if ln <= .005: ok = True; break
+                loc, _, _, _ = rc(ov, ray / ln, ln - .004)
+                if loc is None: ok = True; break
+            if ok: break
+        vis[t] = ok
+    # 1-шаговое расширение по гладким рёбрам (угол < 45°), чтобы не терять край изогнутых поверхностей
+    edges = {}
+    for t in range(nf):
+        a, b, c = int(f[t, 0]), int(f[t, 1]), int(f[t, 2])
+        for u, v in ((a, b), (b, c), (c, a)): edges.setdefault((u, v) if u < v else (v, u), []).append(t)
+    add = vis.copy()
+    for ts in edges.values():
+        if len(ts) == 2 and vis[ts[0]] != vis[ts[1]] and float(np.dot(N[ts[0]], N[ts[1]])) > .7: add[ts[0]] = add[ts[1]] = True
+    return add
+def uv1(obs, S, pad=3, density=None, eyes="auto", occ=None):
+    """Вторая развёртка всех предметов в один атлас: плоские куски целиком, масштаб настоящий. density(o) — во сколько раз гуще (видимое крупно) или реже (изнанка). eyes — отсечение невидимых граней ("auto"|"inside"|"outside"|список точек|None)."""
+    import xatlas; from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components; P = []; tot = 0.; tot_all = 0.; nt_all = 0; nt_vis = 0; bpy.ops.object.select_all(action="DESELECT")
+    bvh = _bvh(occ if occ is not None else obs) if eyes else None; E = _eye_points(occ if occ is not None else obs, bvh, eyes) if eyes else None
+    for o in obs:
+        # Убираем лишние UV-слои (например UVMap от 2D-кривых) через bmesh, иначе UV1 уезжает в TEXCOORD_2
+        extra = [u.name for u in o.data.uv_layers if u.name not in ("UV0", "UV1")]
+        if extra:
+            bm = bmesh.new(); bm.from_mesh(o.data)
+            for k in extra:
+                ul = bm.loops.layers.uv.get(k)
+                if ul is not None: bm.loops.layers.uv.remove(ul)
+            bm.to_mesh(o.data); bm.free()
+        l = o.data.uv_layers.get("UV1") or o.data.uv_layers.new(name="UV1"); o.data.uv_layers.active = l; o.select_set(True)
+    C.view_layer.objects.active = obs[0]; bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(66), margin_method="FRACTION", rotate_method="AXIS_ALIGNED", island_margin=.0005, area_weight=0., correct_aspect=False, scale_to_bounds=False); bpy.ops.object.mode_set(mode="OBJECT")
+    for o in obs:
+        me = o.data; nl = len(me.loops); nf = nl // 3; lv = np.empty(nl, np.int64); me.loops.foreach_get("vertex_index", lv); co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3); uv = np.empty(nl * 2); l = me.uv_layers["UV1"]; l.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2); f = np.arange(nl).reshape(-1, 3)      # export уже триангулировал
+        vis = _vis_mask(o, bvh, E) if E is not None else np.ones(nf, bool)
+        a3 = np.linalg.norm(np.cross(co[lv[f[:, 1]]] - co[lv[f[:, 0]]], co[lv[f[:, 2]]] - co[lv[f[:, 0]]]), axis=1) / 2
+        dn = density(o) if density else 1.; tot_all += float(a3.sum()) * dn ** 2; nt_all += nf; nt_vis += int(vis.sum())
+        if not vis.any(): P.append((o, vis, None, None)); continue
         key = np.unique(np.hstack([lv[:, None], np.round(uv * 1e5).astype(np.int64)]), axis=0, return_inverse=True)[1].ravel(); n = key.max() + 1; F_ = key[f]; e = np.vstack([F_[:, :2], F_[:, 1:]]); _, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)), False); isl = lab[F_[:, 0]]
-        a3 = np.linalg.norm(np.cross(co[lv[f[:, 1]]] - co[lv[f[:, 0]]], co[lv[f[:, 2]]] - co[lv[f[:, 0]]]), axis=1) / 2; d1, d2 = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]; a2 = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / 2; m = lab.max() + 1; k = np.sqrt(np.bincount(isl, a3, m) / np.maximum(np.bincount(isl, a2, m), 1e-14)) * (density(o) if density else 1.); u = np.zeros((n, 2)); u[key] = uv; u *= k[lab][:, None]; tot += float((a3).sum()) * (density(o) if density else 1.) ** 2; P.append((o, key, u.astype(np.float32), F_.astype(np.uint32)))
-    d = S * (.72 / max(tot, 1e-6)) ** .5; best = None
-    for _ in range(40):      # мелочь (заклёпки, гайки) ест место отступами: сначала ужимаем быстро, потом точно
+        d1, d2 = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]; a2 = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / 2; m = lab.max() + 1; ia3 = np.bincount(isl, a3, m); tiny = np.where(ia3 < 1e-3, .55, 1.) if eyes else 1.; k = np.sqrt(ia3 / np.maximum(np.bincount(isl, a2, m), 1e-14)) * dn * tiny; u = np.zeros((n, 2)); u[key] = uv; u *= k[lab][:, None]
+        Fv = F_[vis]; uniq, inv = np.unique(Fv, return_inverse=True); tot += float((a3[vis] * (tiny[isl[vis]] ** 2 if eyes else 1.)).sum()) * dn ** 2; P.append((o, vis, u[uniq].astype(np.float32), inv.reshape(-1, 3).astype(np.uint32)))
+    if S == "auto" or (isinstance(S, (int, float)) and S <= 0):
+        need = (max(tot, 1e-6) / .70) ** .5 * 14.0                                                       # целевые ~0.14 пикс/см видимой площади
+        S = 256 if need <= 256 else 512 if need <= 512 else 1024
+    S = int(S); S_pack = S - 2 if E is not None else S; d = S_pack * (.72 / max(tot, 1e-6)) ** .5; best = None; best_d = d
+    def _pack(dd, pd):
         A = xatlas.Atlas()
-        for o, key, u, F_ in P: A.add_uv_mesh(u, F_)
-        c, p = xatlas.ChartOptions(), xatlas.PackOptions(); p.padding = pad; p.resolution = S; p.texels_per_unit = d; p.bilinear = True; p.rotate_charts = True; A.generate(c, p)
-        if A.atlas_count == 1 and max(A.width, A.height) <= S: best = A; break
-        d *= .95 if A.atlas_count < 3 else .8
-    if not best: raise SystemExit(f"карта света {S}: кусков слишком много, не лезет")
-    A = best; log(f"карта света {S}: {d / 100:.2f} пикс/см, занято {A.utilization * 100:.0f}%")
-    for i, (o, key, u, F_) in enumerate(P): m, ix, uv = A[i]; a = np.asarray(uv)[np.asarray(ix).reshape(-1)] * np.array([A.width, A.height]) / S; a[:, 1] = 1 - a[:, 1]; o.data.uv_layers["UV1"].data.foreach_set("uv", a.astype(np.float32).ravel())
+        for o, vis, u, F_ in P:
+            if F_ is not None: A.add_uv_mesh(u, F_)
+        c, p = xatlas.ChartOptions(), xatlas.PackOptions(); p.padding = pd; p.resolution = S_pack; p.texels_per_unit = dd; p.bilinear = True; p.rotate_charts = True; A.generate(c, p)
+        return A if A.atlas_count == 1 and max(A.width, A.height) <= S_pack else None
+    use_pad = pad if S >= 1024 else min(pad, 2)
+    hi = None
+    for _ in range(18):
+        A = _pack(d, use_pad)
+        if A is not None: best, best_d = A, d; break
+        hi = d; d *= .82
+    if best is None and use_pad > 1:
+        use_pad = 1; d = S_pack * (.55 / max(tot, 1e-6)) ** .5
+        for _ in range(12):
+            A = _pack(d, use_pad)
+            if A is not None: best, best_d = A, d; break
+            hi = d; d *= .80
+    if best is not None and hi is not None:
+        lo = best_d
+        for _ in range(4):
+            mid = (lo * hi) ** .5; A = _pack(mid, use_pad)
+            if A is not None: best, best_d, lo = A, mid, mid
+            else: hi = mid
+    if best is None: raise RuntimeError(f"uv1: не влезло в {S}x{S}")
+    A, d = best, best_d; drop_a = (1. - tot / max(tot_all, 1e-9)) * 100.; drop_f = (1. - nt_vis / max(nt_all, 1)) * 100.
+    log(f"карта света {S}: {d / 100:.2f} пикс/см, занято {A.utilization * 100:.0f}%, pad={use_pad}, отброшено {drop_f:.0f}% граней / {drop_a:.0f}% площади ({len(E) if E is not None else 0} точек глаза)")
+    mi = 0; off_px = 2. if E is not None else 0.; dead = .5 / S
+    for o, vis, u, F_ in P:
+        nf = len(vis); out_uv = np.full((nf, 3, 2), (dead, dead), np.float32)
+        if F_ is not None:
+            m, ix, uv = A[mi]; mi += 1; a = (np.asarray(uv)[np.asarray(ix).reshape(-1)] * np.array([A.width, A.height]) + off_px) / S; a[:, 1] = 1 - a[:, 1]; out_uv[vis] = a.reshape(-1, 3, 2)
+        o.data.uv_layers["UV1"].data.foreach_set("uv", out_uv.ravel())
+    return {"size": S, "pad": use_pad, "px_per_cm": round(d / 100., 3), "util": round(float(A.utilization), 3), "vis_faces": round(nt_vis / max(nt_all, 1), 3), "vis_area": round(tot / max(tot_all, 1e-9), 3)}
 def bake(obs, S, samples=256, margin=6, bounces=6):
     """R лампы, G улица, B огонь, A затенение. Возвращает (S, S, 4) в линейных единицах освещённости (ровно под белую ламбертову поверхность)."""
     s = C.scene; img = DATA.images.new("bake", S, S, float_buffer=True, alpha=False); mats = {m for o in obs for m in o.data.materials if m}; tn, nl = [], []
@@ -210,7 +331,7 @@ def bake(obs, S, samples=256, margin=6, bounces=6):
         if b and b.inputs["Normal"].links: k = b.inputs["Normal"].links[0]; nl.append((m, k.from_node.name, k.from_socket.name)); K.remove(k)      # рельеф добавит игра, в карте света он лишний
     bpy.ops.object.select_all(action="DESELECT")
     for o in obs: o.select_set(True)
-    C.view_layer.objects.active = obs[0]; s.cycles.samples = samples; s.cycles.max_bounces = bounces; s.render.bake.margin = margin; s.cycles.use_denoising = False; out = np.zeros((S, S, 4), np.float32); ls = [o for o in DATA.objects if o.type == "LIGHT" or o.name.startswith("glow.")]; hid = {o: o.hide_render for o in ls}; w = s.world.node_tree.nodes["Background"].inputs[1]; w0 = w.default_value
+    C.view_layer.objects.active = obs[0]; s.cycles.samples = samples; s.cycles.max_bounces = bounces; s.render.bake.margin = min(margin, 4 if S <= 512 else margin); s.cycles.use_denoising = False; out = np.zeros((S, S, 4), np.float32); ls = [o for o in DATA.objects if o.type == "LIGHT" or o.name.startswith("glow.")]; hid = {o: o.hide_render for o in ls}; w = s.world.node_tree.nodes["Background"].inputs[1]; w0 = w.default_value
     def grab(): a = np.empty(S * S * 4, np.float32); img.pixels.foreach_get(a); return a.reshape(S, S, 4)[::-1, :, :3] @ np.array([.3, .55, .15], np.float32)
     for i, c in enumerate(CH):
         on = [o for o in ls if o.name.startswith(c + ".")]
@@ -231,8 +352,8 @@ def bake(obs, S, samples=256, margin=6, bounces=6):
 def soften(E, m=None):
     """Убрать зерно запекания, не размывая границ островов: шумоподавитель Cycles на запекание не действует."""
     import cv2; return np.dstack([cv2.bilateralFilter(cv2.medianBlur(E[..., i].astype(np.float32), 3), 5, float(max(1e-4, np.percentile(E[..., i], 95))) * .12, 1.6) for i in range(E.shape[2])])
-def export(path, lm=1024, samples=256, density=None, bake_light=True, keep=(), extras=None, layers="train"):
-    """Собрать всё, что есть в сцене: неподвижное -> один объект static, mv.* и glass.* и glow.* отдельно. Пишет path.glb, path-lm.ktx2, path.json. layers — какой набор слоёв читает сетка: train или world (scans.SETS)."""
+def export(path, lm=1024, samples=256, density=None, bake_light=True, keep=(), extras=None, layers="train", eyes="auto", rdo=1.):
+    """Собрать всё, что есть в сцене: неподвижное -> один объект static, mv.* и glass.* и glow.* отдельно. Пишет path.glb, path-lm.ktx2, path.json. layers — какой набор слоёв читает сетка: train или world (scans.SETS). eyes — отсечение невидимых граней в карте света."""
     from PIL import Image; name = os.path.basename(path); ms = [o for o in DATA.objects if o.type == "MESH" and not o.name.startswith("tmp.")]; sp = [o for o in ms if o.name.split(".")[0] in ("mv", "glass", "glow") or o.name in keep]; st = [o for o in ms if o not in sp]
     for o in ms:
         if o.name.split(".")[0] == "glow": continue
@@ -246,9 +367,13 @@ def export(path, lm=1024, samples=256, density=None, bake_light=True, keep=(), e
     stat = [join(k, v) for k, v in groups.items()]; obs = stat + [o for o in sp if o.name.split(".")[0] != "glow"]
     for o in obs: bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free()
     info = {"id": name, "layers": layers, "tris": {o.name: len(o.data.polygons) for o in obs}, "lights": [{"name": o.name, "pos": [round(o.location.x, 3), round(o.location.z, 3), round(-o.location.y, 3)], "w": round(o.data.energy, 1)} for o in DATA.objects if o.type == "LIGHT"], **(extras or {})}; log("треугольников", sum(info["tris"].values()), info["tris"])
-    lit = [o for o in obs if o.name.split(".")[0] != "glass"]; uv1(lit, lm, density=density); solid = [o for o in lit]
+    lit = [o for o in obs if o.name.split(".")[0] != "glass"]; lm_info = uv1(lit, lm, density=density, eyes=eyes, occ=obs)
+    if lm_info: info["lm"] = lm_info
+    lm_sz = lm_info["size"] if isinstance(lm_info, dict) and "size" in lm_info else int(lm); solid = [o for o in lit]
     if bake_light:
-        E = soften(bake(solid, lm, samples)); q = [max(1e-4, float(np.percentile(E[..., i], 99.7))) for i in range(3)]; info["scale"] = [round(x, 4) for x in q]; I = np.dstack([np.sqrt(np.clip(E[..., i] / q[i], 0, 1)) for i in range(3)] + [np.clip(E[..., 3], 0, 1)]); np.save(f"{scans.TMP}/{name}-lm.npy", E.astype(np.float16)); Image.fromarray((I * 255 + .5).astype(np.uint8)).save(path + "-lm.png"); K, env = scans.ktx(); r = subprocess.run([K, "create", "--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1", "--zstd", "18", path + "-lm.png", path + "-lm.ktx2"], env=env, capture_output=True, text=True); print(r.stdout, r.stderr[-400:])
+        E = soften(bake(solid, lm_sz, samples))
+        if eyes and lm_info: E[-2:, :2, :] = 0.                                                          # гарантированный ноль в угле, куда сложены невидимые грани
+        q = [max(1e-4, float(np.percentile(E[..., i], 99.7))) for i in range(3)]; info["scale"] = [round(x, 4) for x in q]; I = np.dstack([np.sqrt(np.clip(E[..., i] / q[i], 0, 1)) for i in range(3)] + [np.clip(E[..., 3], 0, 1)]); np.save(f"{scans.TMP}/{name}-lm.npy", E.astype(np.float16)); Image.fromarray((I * 255 + .5).astype(np.uint8)).save(path + "-lm.png"); K, env = scans.ktx(); th = os.environ.get("KTX_THREADS", "6"); r = subprocess.run([K, "create", "--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", str(rdo), "--zstd", "18", "--threads", th, path + "-lm.png", path + "-lm.ktx2"], env=env, capture_output=True, text=True); print(r.stdout, r.stderr[-400:])
     # слой в альфу цвета вершин, лишние материалы прочь
     ids = {n: i for i, n in enumerate(scans.SETS[layers])}; one = {k: DATA.materials.new(k) for k in ("surf", "glass", "glow")}
     for o in obs + [o for o in sp if o not in obs]:

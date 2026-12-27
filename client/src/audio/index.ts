@@ -88,11 +88,16 @@ function variant(id: string, n: number, every = 1, at = 0): number {
   if (m > 1 && k === last.get(key)) k = (k + 1) % m; last.set(key, k); return k * every + at;
 }
 
-interface Shot { pos?: P3 | null; gain?: number; at?: number; rate?: number; bus?: Bus; beat?: number; dry?: boolean; buf?: Loaded; dur?: number; ref?: number; head?: boolean }
+interface Shot { pos?: P3 | null; gain?: number; at?: number; rate?: number; bus?: Bus; beat?: number; dry?: boolean; buf?: Loaded; dur?: number; ref?: number; head?: boolean; pick?: number }
 function shot(id: string, o: Shot = {}): number {
   if (!ctx || !G) return 0;
-  const c: Clip | undefined = bank?.sounds[id], b = o.buf ?? (c ? files.get(c.f) : undefined); if (!b || (!c && !o.buf)) return 0;
-  const t = Math.max(ctx.currentTime, o.at ?? 0), v = c?.v, cut = v ? v[variant(id, v.length, o.beat === undefined ? 1 : 4, o.beat ?? 0) % v.length]! : [0, o.dur ?? b.buf.duration] as [number, number];
+  const c: Clip | undefined = bank?.sounds[id], pick = c?.rare && c.v && !o.buf ? o.pick ?? variant(id, c.v.length) : -1, key = pick < 0 ? c?.f ?? '' : `${id}.${pick}`, b = o.buf ?? files.get(key);
+  if (!b || (!c && !o.buf)) {
+    if (!c || !bank) return 0; if (pick < 0) { void load([bank.files[c.f]!.group]); return 0; }
+    const pos = o.pos ? { ...o.pos } : null; if (o.pick === undefined) void thaw(key).then((q) => { if (q) shot(id, { ...o, pos, pick }); });
+    return Math.max(ctx.currentTime, o.at ?? 0) + c.v![pick]![1];
+  }
+  const t = Math.max(ctx.currentTime, o.at ?? 0), v = c?.v, cut = v ? v[pick >= 0 ? pick : variant(id, v.length, o.beat === undefined ? 1 : 4, o.beat ?? 0) % v.length]! : [0, o.dur ?? b.buf.duration] as [number, number];
   const pos = c?.flat ? null : o.pos ?? null, ref = o.ref ?? c?.ref ?? 2.5, d = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, att = pos ? ref / Math.max(d, ref) : 1;
   const g = (o.gain ?? 1) * (c?.g ?? 1), loud = (o.gain ?? 1) * att; if (loud < 0.003) return 0;
   const from = !pos ? pools.flat : c?.hrtf || o.head ? pools.head : pools.world, q = take(from, loud, t); if (!q) return 0;
@@ -100,8 +105,8 @@ function shot(id: string, o: Shot = {}): number {
   const bus = G.bus[o.bus ?? (pos ? 'world' : 'near')], room = o.bus === 'near' || !pos ? G.room : G.forest;
   if (q.bus !== bus) { const n = q.p ?? q.g; if (q.bus) n.disconnect(q.bus); n.connect(bus); q.bus = bus; }
   if (q.room !== room) { if (q.room) q.send.disconnect(q.room); q.send.connect(room); q.room = room; }
-  const rate = (o.rate ?? 1) * (o.buf ? 1 : rnd(0.965, 1.035)), s = ctx.createBufferSource(); s.buffer = b.buf; s.playbackRate.value = rate; s.connect(q.g);
-  q.g.gain.cancelScheduledValues(0); q.g.gain.value = g * (o.buf ? 1 : rnd(0.86, 1.08)); q.send.gain.value = o.dry ? 0 : clamp(0.14 + d / 70) * Math.sqrt(att); // чем дальше, тем больше леса и меньше самого звука
+  const rate = (o.rate ?? 1) * (o.buf || c?.fix ? 1 : rnd(0.965, 1.035)), s = ctx.createBufferSource(); s.buffer = b.buf; s.playbackRate.value = rate; s.connect(q.g);
+  q.g.gain.cancelScheduledValues(0); q.g.gain.value = g * (o.buf || c?.fix ? 1 : rnd(0.86, 1.08)); q.send.gain.value = o.dry ? 0 : clamp(0.14 + d / 70) * Math.sqrt(att); // чем дальше, тем больше леса и меньше самого звука
   if (q.p && pos) { q.p.refDistance = ref; q.ride = now_.ride! > 0.04 && d < 40; q.x = pos.x; q.y = pos.y; q.z = pos.z; aim(q.p, q.x, q.y, q.z); if (q.ride) { q.x -= me.x; q.y -= me.y; q.z -= me.z; } }
   s.start(t, cut[0] + b.off, cut[1]); q.src = s; q.end = t + cut[1] / rate; q.loud = loud; s.onended = () => { if (q.src === s) { s.disconnect(); q.src = null; } };
   return q.end;
@@ -125,6 +130,7 @@ class Loop {
     if (this.p && this.at) aim(this.p, this.at.x, this.at.y, this.at.z);
   }
   end(): void { this.to = 0; this.dead = true; }
+  get level(): number { return this.set; }
   get on(): boolean { return !!this.src; }
   get done(): boolean { return this.dead && !this.src; }
 }
@@ -132,13 +138,13 @@ const L = {
   roll: new Loop('train.roll', 'world'), rollIn: new Loop('train.roll.in', 'near'), bridge: new Loop('train.bridge', 'world'), body: new Loop('train.body', 'near', 0.5), brake: new Loop('train.brake', 'world', 0.12),
   run: new Loop('loco.run', 'world'), drift: new Loop('loco.drift', 'world'), idle: new Loop('steam.idle', 'world'), fire: new Loop('fire.roar', 'world', 0.4), fireIn: new Loop('fire.roar', 'near', 0.4),
   wind: new Loop('amb.wind', 'amb', 1.2), drops: new Loop('amb.drops', 'amb', 1.6), rush: new Loop('amb.rush', 'amb', 0.5), rain: new Loop('amb.rain', 'amb', 1.5),
-  dread: new Loop('dread.low', 'music', 1.8), heart: new Loop('body.heart', 'voice', 0.6),
+  ghost: new Loop('ghost.breath', 'near', 0.5), emptyIn: new Loop('empty.in', 'world', 0.09), emptyOut: new Loop('empty.out', 'world', 0.09), dread: new Loop('dread.low', 'music', 1.8), heart: new Loop('body.heart', 'voice', 0.6),
 };
 const own = Object.values(L), extra: Loop[] = [];
 
 // ——— поезд ———
 /** Паровоз: место, ход, нагрузка. Пока игра не зовёт train(), догадываемся по движению слушателя. */
-const T = { x: 0, y: 0, z: 0, dx: 0, dz: 1, v: 0, a: 0, fire: 0.6, throttle: -1, brake: 0, known: false, seen: false, beat: 0, next: 0, moving: false, stopAt: -1e3, tick: 0, front: false, lastYaw: 0, curve: 0, turn: 0 };
+const T = { x: 0, y: 0, z: 0, dx: 0, dz: 1, v: 0, a: 0, fire: 0.6, throttle: -1, brake: 0, known: false, seen: false, beat: 0, left: 0.1, moving: false, stopAt: -1e3, tick: 0, front: false, lastYaw: 0, curve: 0, turn: 0 };
 const at: P3 = { x: 0, y: 0, z: 0 };
 /** Точка поезда в dist метрах позади будки. */
 function back(dist: number, up = 0.6): P3 { at.x = T.x - T.dx * dist; at.y = T.y + up; at.z = T.z - T.dz * dist; return at; }
@@ -168,9 +174,11 @@ function train(t: number, dt: number): void {
   if (!T.moving && v > 0.35) { T.moving = true; if (T.seen) start(t); } else if (T.moving && v < 0.12) { T.moving = false; halt(t); } T.seen = true;
   const inside = now_.inside!, cab = now_.cab!, out = 1 - inside, k = v / 14, load = T.throttle >= 0 ? clamp(T.throttle * 1.2 + (T.a > 0.05 ? 0.25 : 0)) : T.a > 0.04 ? 1 : T.a < -0.25 ? 0 : 0.55;
   // Выхлоп: четыре на оборот, пока ухо их различает, дальше сливаются.
-  if (v > 0.12 && load > 0.02) {
-    if (T.next < t) T.next = t + 0.02;
-    while (T.next < t + 0.1) { const g = (0.45 + 0.55 * load) * (1 - 0.75 * clamp((v - 5) / 4)); T.beat = (T.beat + 1) & 3; if (g > 0.05) shot('loco.chuff', { at: T.next, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 }); T.next += BEAT / v; }
+  // Такт считаем по пути, а не по времени: на первых сантиметрах следующий выхлоп был бы через пять секунд.
+  T.left -= v * dt; if (T.left < -BEAT) T.left = 0;
+  while (v > 0.05 && T.left < v * 0.1) {
+    const g = (0.45 + 0.55 * load) * (1 - 0.75 * clamp((v - 5) / 4)); T.beat = (T.beat + 1) & 3;
+    if (load > 0.02 && g > 0.05) shot('loco.chuff', { at: t + Math.max(0, T.left) / v, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 }); T.left += BEAT;
   }
   const nose = back(-5.5, 2.6); L.run.move(nose.x, nose.y, nose.z).gain(clamp((v - 4.5) / 4) * (0.35 + 0.65 * load)).rate(clamp(v / 10, 0.55, 1.45)); L.drift.move(nose.x, nose.y, nose.z).gain(clamp(v / 3) * (1 - load) * 0.8).rate(0.8 + k * 0.4);
   const boiler = back(-2, 1.2); L.idle.move(boiler.x, boiler.y, boiler.z).gain(0.75 - 0.45 * clamp(v / 4));
@@ -187,7 +195,7 @@ function train(t: number, dt: number): void {
 let scatter = 0, stepAt = 0, tired = 0, puffAt = 0;
 function mood(t: number, dt: number): void {
   const out = 1 - now_.inside!, still = 1 - clamp(now_.ride! * 5), since = t - T.stopAt, d = now_.danger!, hush = 1 - 0.75 * soft((d - 0.35) / 0.5);
-  L.wind.gain((0.35 + 0.65 * still) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm!);
+  L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm!);
   L.rush.gain(out * Math.pow(now_.ride!, 1.5) * (1 - now_.cab! * 0.6)).rate(0.85 + now_.ride! * 0.3);
   L.dread.gain(soft((d - 0.15) / 0.7) * 0.9); L.heart.gain(soft((d - 0.6) / 0.35) * 0.9).rate(0.85 + clamp((d - 0.6) / 0.4) * 0.45);
   if (still > 0.7 && since > 14 && d < 0.55) {
@@ -203,7 +211,7 @@ function mood(t: number, dt: number): void {
 
 // ——— голоса ———
 const raw = new Map<string, Promise<ArrayBuffer | null>>(), queue: { key: string; pos: P3 | null }[] = []; let sayEnd = 0, busy = false;
-const fetchLine = (key: string): Promise<ArrayBuffer | null> => { let p = raw.get(key); if (!p) raw.set(key, p = fetch(`${BASE}voice/${key}.m4a`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => { raw.delete(key); return null; })); return p; };
+const fetchLine = (key: string, url = `voice/${key}.m4a`): Promise<ArrayBuffer | null> => { let p = raw.get(key); if (!p) raw.set(key, p = fetch(BASE + url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => { raw.delete(key); return null; })); return p; };
 const ready = new Map<string, AudioBuffer>();
 async function decodeLine(key: string): Promise<AudioBuffer | null> {
   const b = await fetchLine(key); if (!b) return null; const buf = await new OfflineAudioContext(1, 1, 24000).decodeAudioData(b.slice(0));
@@ -244,17 +252,29 @@ function tick(): void {
 
 // ——— загрузка ———
 const getBank = (): Promise<Bank | null> => (bankWait ??= fetch(BASE + 'bank.json').then((r) => (r.ok ? r.json() as Promise<Bank> : null)).then((b) => (bank = b)).catch(() => { bankWait = null; return null; }));
+/** Редкий звук: сжатым он лежит всегда, распакованными держим четыре последних. */
+const warm: string[] = [];
+async function thaw(key: string): Promise<Loaded | null> {
+  const f = bank?.files[key]; if (!f || !bank) return null; const d = await fetchLine(key, f.url), was = files.get(key); if (was) return was; if (!d) return null;
+  try { const buf = await decode('', f.rate, d.slice(0)), q = { buf, off: markAt(buf, bank.mark) }; files.set(key, q); warm.push(key); if (warm.length > 4 && !filming) files.delete(warm.shift()!); return q; } catch (e) { console.warn('звук не раскрылся', key, e); return null; }
+}
 async function load(groups: string[]): Promise<void> {
   const b = await getBank(); if (!b) return;
   for (const g of groups) for (const [k, f] of Object.entries(b.files)) {
     if (f.group !== g || wanted.has(k)) continue; wanted.add(k);
+    if (f.rare) { if (filming) await thaw(k); else void fetchLine(k, f.url); continue; }
     try { const buf = await decode(BASE + f.url, f.rate); files.set(k, { buf, off: markAt(buf, b.mark) }); } catch (e) { wanted.delete(k); console.warn('звук не загрузился', k, e); }
   }
 }
+// Нужны всегда; остальные группы живут в памяти только в своей главе.
+const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 3: ['ctl'], 4: ['empty'] };
 async function preload(chapter: number): Promise<void> {
-  const b = await getBank(); if (!b) return; const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
+  const b = await getBank(); if (!b) return; const need = CHAPTER[chapter] ?? [];
+  for (const [k, f] of Object.entries(b.files)) if (!GROUPS.includes(f.group) && !need.includes(f.group) && files.delete(k)) wanted.delete(k); // то, что ещё звучит, доиграет: источник держит свой буфер
+  await load(need); const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
   let i = 0; const run = async (): Promise<void> => { while (i < keys.length) { const k = keys[i++]!; if (filming) await decodeLine(k); else await fetchLine(k); } }; await Promise.all([run(), run(), run()]);
 }
+
 let all: Promise<void> | null = null;
 const wake = (): void => { if (ctx && !filming && ctx.state !== 'running' && !document.hidden) void ctx.resume().catch(() => undefined); };
 
@@ -268,7 +288,7 @@ export const audio = {
     const film = given(); filming = !!film; ctx = film ?? new AudioContext({ latencyHint: 'interactive' }); G = build(ctx); pools.flat = pool(ctx, 10, ''); pools.world = pool(ctx, 24, 'equalpower'); pools.head = pool(ctx, 5, 'HRTF'); audio.volume(vol.sound, vol.music);
     const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 128, ctx.sampleRate); q.connect(ctx.destination); q.start(); wake();
     for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, wake, { passive: true }); document.addEventListener('visibilitychange', wake);
-    all = load(['core', 'train', 'bed', 'more']).then(() => preload(1));
+    all = load(GROUPS).then(() => preload(1));
   },
   listener(x: number, y: number, z: number, yaw: number): void {
     if (!T.known) { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); if (want.ride! > 0.05 && d > 0.02 && d < 3) { T.dx += (dx / d - T.dx) * 0.1; T.dz += (dz / d - T.dz) * 0.1; const n = Math.hypot(T.dx, T.dz) || 1; T.dx /= n; T.dz /= n; } if (want.ride! > 0.05 || want.inside! > 0.5 || !T.seen) { T.x = x + T.dx * 9; T.y = y - 1.7; T.z = z + T.dz * 9; } }
@@ -295,19 +315,27 @@ export const audio = {
     const v = Math.abs(s?.v ?? want.ride! * 14); if (v > 1) { let d = yaw - T.lastYaw; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; T.curve += (clamp(Math.abs(d) * 60 / v, 0, 0.05) - T.curve) * 0.06; } T.lastYaw = yaw;
     if (s?.fire !== undefined) T.fire = s.fire; if (s?.throttle !== undefined) T.throttle = s.throttle; if (s?.brake !== undefined) T.brake = s.brake;
   },
+  /** Необязательное: где ближайший безбілетник. Его дыхание и шорох одежды слышно метров с семи; null — никого. */
+  threat(pos: P3 | null): void { if (!pos) { L.ghost.gain(0); return; } const d = Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z); L.ghost.move(pos.x, pos.y + 1.5, pos.z).gain(soft((8 - d) / 6)); },
+  /** Порожняк дышит. phase 0…1 — та же, по которой ходят его бока (art/empty.ts): 0…0.34 выдох, 0.34…1 вдох. Темп задаёт сама фаза. null — молчит. */
+  breath(pos: P3 | null, phase = 0): void {
+    const i = L.emptyIn, o = L.emptyOut; if (!pos) { i.gain(0); o.gain(0); return; }
+    const f = phase - Math.floor(phase), b = clamp(f / 0.34), a = clamp((f - 0.34) / 0.66), dn = Math.sin(Math.PI * Math.pow(b, 0.7)), up = Math.sin(Math.PI * Math.pow(a, 1.25));
+    i.move(pos.x, pos.y, pos.z).gain(up * up).rate(0.9 + 0.16 * a); o.move(pos.x, pos.y, pos.z).gain(dn * dn).rate(1.06 - 0.2 * b);
+  },
   loop(id: string, pos?: P3, k = 1, bus: Bus = pos ? 'world' : 'near'): LoopHandle {
     const l = new Loop(id, bus); if (pos) l.move(pos.x, pos.y, pos.z); l.gain(k); extra.push(l);
     return { move: (x, y, z) => { l.move(x, y, z); }, gain: (g) => { l.gain(g); }, rate: (r) => { l.rate(r); }, stop: () => { l.end(); } };
   },
   load, preload,
   /** Банк, все группы и реплики главы скачаны; на съёмке ещё и раскодированы. */
-  async ready(chapter = 1): Promise<void> { if (all) await all; else await load(['core', 'train', 'bed', 'more']); await preload(chapter); },
+  async ready(chapter = 1): Promise<void> { if (all) await all; else await load(GROUPS); await preload(chapter); },
   volume(sound: number, music: number): void { vol.sound = sound; vol.music = music; if (!G || !ctx) return; const t = ctx.currentTime; G.sfx.gain.setTargetAtTime(sound * sound, t, 0.05); G.say.gain.setTargetAtTime(sound, t, 0.05); G.music.gain.setTargetAtTime(music * music, t, 0.05); },
   pause(on: boolean): void { if (on) void ctx?.suspend().catch(() => undefined); else wake(); },
   /** Для песочницы. */
-  stats(): { state: string; shots: number; loops: string[]; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
+  stats(): { state: string; shots: number; loops: string[]; levels: Record<string, number>; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
     const t = ctx?.currentTime ?? 0; let n = 0, pcm = 0; for (const p of Object.values(pools)) for (const v of p) if (v.end > t) n++; for (const f of files.values()) pcm += f.buf.length * 4 / 1e6;
-    return { state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
+    return { state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), levels: Object.fromEntries(own.filter((l) => l.on).map((l) => [l.id, l.level])), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
   },
 };
 if (typeof window !== 'undefined') void load(['core']);

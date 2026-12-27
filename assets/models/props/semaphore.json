@@ -1,0 +1,19 @@
+{
+ "id": "semaphore",
+ "layers": "train",
+ "tris": {
+  "static": 1650,
+  "mv.arm": 966
+ },
+ "lights": [],
+ "mv": {
+  "arm": {
+   "axis": "z",
+   "from": 0,
+   "to": 0.785
+  }
+ },
+ "bytes": {
+  ".glb": 42860
+ }
+}
