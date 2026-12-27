@@ -2,12 +2,15 @@
 //   node tools/qa/m1.mjs --server <программа karpaty> [--demo N] [--full: глава 1 по порядку, от билетов до отхода] [--film: видео и журнал рук, см. handfilm.mjs] [--out out/m1] [--port 7790] [--gpu] [--late: что собралось и залилось после загрузки, late.mjs] [--q high]
 // Каждый шаг печатает числа. Код 1, если хоть один не прошёл или страница ругнулась в консоль.
 // Взгляд скрипт ставит сам, а идёт, рубит, топит и бьёт настоящими нажатиями.
+import { NO_POLL } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { late, tell, watchLate } from './late.mjs';
 import { ours } from './host.mjs';
+import { watcher } from './alive.mjs';
+import { voidSpy } from './void.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; }, has = (n) => process.argv.includes(`--${n}`);
 const out = arg('out', 'out/m1'), port = arg('port', '7790'), demo = arg('demo', ''), full = has('full');
@@ -18,7 +21,8 @@ if (from) { const j = JSON.parse(readFileSync(from, 'utf8')), at = Number(arg('s
 const srv = spawn(arg('server', './karpaty'), ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', saved, ...(from ? [] : ['-new']), '-quiet', ...(demo ? ['-demo', demo] : [])], { stdio: ['ignore', 'inherit', 'inherit'] });
 srv.on('error', (e) => { console.error('хост не запустился:', e.message); process.exit(1); });
 const { chromium } = await import('playwright').catch(() => import('playwright-core'));
-const browser = await chromium.launch(has('gpu') ? { channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : { channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch(has('gpu') ? { channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : { channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] });
+const blank = [], eye = watcher(out, blank); /** Есть ли мир на экране у обоих: после каждого шага и у каждого снимка. */ const look = (tag) => Promise.all([a, b].map((u) => u && eye(u.p, u === a ? 'a' : 'b', tag)));
 const bad = [], absent = new Set(), rows = []; let failed = 0;
 const cab = JSON.parse(readFileSync('data/train.json', 'utf8')).frames[0].fittings, lies = (id) => { const [x, y, z] = JSON.parse(readFileSync('data/chapters/ch1.json', 'utf8')).loot.find((q) => q.item === id).at; return [x, y + 0.08, z]; }, spot = (id) => cab.find((q) => q.id === id).at;   // приборы кабины переставляют, берём место из данных
 const film = has('film') ? await import('./handfilm.mjs') : null;
@@ -28,6 +32,7 @@ async function open(name, hero, width, height, touch) {
   const c = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), p = await c.newPage();
   p.on('console', (m) => { if (m.type() === 'error' && !/Close received after close|Failed to load resource/.test(m.text())) bad.push(`${name}: ${m.text()}`); }); p.on('response', (r) => { if (r.status() < 400) return; const f = new URL(r.url()).pathname; if (r.status() === 404 && f.startsWith('/assets/models/')) absent.add(f.slice(15).replace('.json', '')); else bad.push(`${name}: ${r.status()} ${f}`); }); p.on('pageerror', (e) => bad.push(`${name}: ${e.message}`));
   if (has('late')) await p.addInitScript(watchLate);
+  await p.addInitScript(voidSpy);
   await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${hero}&name=${encodeURIComponent(name)}&q=${arg('q', 'low')}`);
   await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 120000 });
   // Помощники живут на странице: место, поезд, прицел.
@@ -75,6 +80,7 @@ async function step(name, f) {
   if (has('late')) for (const u of [a, b]) await u?.p.evaluate((n) => { globalThis.karpatyLate.step = n; }, name).catch(() => {});
   if (over) return;
   const t = Date.now(); let r; try { r = await f(); } catch (e) { r = [false, String(e.message ?? e).split('\n')[0]]; }
+  if (!(await look(name)).every((q) => q !== false)) r = [false, `${r[1]} | НЕТ КАРТИНКИ`];
   let [ok, text] = r; if (ok === false) failed++; if (a && b) { const f = [await a.q('fails').catch(() => ''), await b.q('fails').catch(() => '')]; if (f[0] || f[1]) text += ` | отказы: ${f[0] || '—'} / ${f[1] || '—'}`; } rows.push([ok === null ? '—' : ok ? 'да' : 'НЕТ', name, text]); console.log(`${rows.at(-1)[0].padEnd(4)}${name}: ${text} (${((Date.now() - t) / 1000).toFixed(1)} с)`); if (last && name.includes(last)) over = true; // --until топор: дальше этого шага не идём
 }
 /** Идёт к точке своей системы отсчёта, пока не дойдёт или не сменит систему. */
@@ -83,7 +89,7 @@ async function walk(u, x, z, near = 0.35, ms = 9000) {
   const r = await until(async () => { const m = await u.q('me'); if (m.frame !== from.frame) return m; if (Math.hypot(m.x - x, m.z - z) < near) return m; await u.q('face', x, z); return null; }, ms, 30);
   await u.go(false); return r;
 }
-const shots = (tag) => Promise.all([a, b].map((u) => u.p.screenshot({ path: `${out}/${tag}-${u === a ? 'a' : 'b'}.png`, timeout: 60000 })));
+const shots = async (tag) => { await Promise.all([a, b].map((u) => u.p.screenshot({ path: `${out}/${tag}-${u === a ? 'a' : 'b'}.png`, timeout: 60000 }))); await look(tag); };
 
 let a, b;
 try {
@@ -277,4 +283,5 @@ try {
 for (const e of new Set(bad)) console.error('консоль:', e);
 if (absent.size) console.log(`моделей ещё нет, стоят болванки (${absent.size}): ${[...absent].sort().join(' ')}`);
 console.log(`${rows.filter((r) => r[0] === 'да').length} из ${rows.length} прошло, не прошло ${failed}, ошибок консоли ${new Set(bad).size}`);
-process.exit(failed || bad.length ? 1 : 0);
+console.log(eye.told()); for (const e of blank) console.error('нет картинки:', e); if (a && b && !eye.seen()) { console.error('мир не смотрели ни разу'); process.exit(1); }
+process.exit(failed || bad.length || blank.length ? 1 : 0);

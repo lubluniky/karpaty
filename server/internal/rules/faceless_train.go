@@ -422,9 +422,20 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 		anim(e, proto.AnimStunned)
 		if m.Back && m.Stun < r.d.Passenger.BeamHold && r.g.Tick%2 == 0 { // back along the car
 			_, _, z := r.g.LocalOf(e.Frame, m.Fx, r.g.Pose[e.Frame].Y, m.Fz)
+			if m.Aboard {
+				z = m.Fs - r.g.Cars[e.Frame-1].Offset
+			}
 			c := &r.d.train.Frames[e.Frame-1]
 			lim := c.Len/2 - 1.2
-			if to := clamp(e.Z+side(e.Z-z)*0.1, -lim, lim); r.doorsOpen(e.Frame, e.Z, to) && e.Frame != 1 {
+			if e.Frame == 1 { // the cab is small: only towards the back door, and between the lockers
+				if to := max(e.Z-0.1, -3); e.Z <= z && to < e.Z {
+					x := e.X
+					if to < -2.4 {
+						x = clamp(x, -0.3, 0.3)
+					}
+					r.g.SetFrame(e, 1, x, e.Y, to)
+				}
+			} else if to := clamp(e.Z+side(e.Z-z)*0.1, -lim, lim); r.doorsOpen(e.Frame, e.Z, to) {
 				r.g.SetFrame(e, e.Frame, clamp(e.X, -0.6, 0.6), e.Y, to)
 			}
 		}
