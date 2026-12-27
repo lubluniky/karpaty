@@ -1,5 +1,5 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
-import { Vector3 } from 'three';
+import { Vector3, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
 import { Do, type Event } from '../net/proto.gen.ts';
@@ -21,6 +21,10 @@ import { car } from './train.ts';
 import { Rolling } from './trainview.ts';
 
 const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
+/** Струя дыма из трубы, поля — client/src/world/air. */
+interface Plume { parent: Object3D; pos: Vector3; up: Vector3; power: number; life: number; radius: number; grow: number; white: number }
+/** Небо и воздух мира, если он их уже поднял. */
+interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: { plumes: Plume[] } }
 export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Art; audio: Audio; bot?: boolean }
 
 export class Game implements System {
@@ -28,6 +32,9 @@ export class Game implements System {
   /** Фонарь в руке: луч с тенью. */
   readonly torch: Lamp; readonly headlight: Lamp; /** Вещь под взглядом чуть теплеет. */ readonly hint: Lamp;
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
+  /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
+  private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
+  private sky = -1; private smoke: Plume | null = null; private hatch = 0; private told = false; private settle = 0;
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
@@ -43,21 +50,29 @@ export class Game implements System {
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
     this.off.push(
       net.on('event', (e: Event) => this.feedback.event(e)),
+      net.on('link', () => { if (net.state.link !== 'open') this.told = false; }), net.on('chapter', () => { this.told = false; }),
       net.on('object', (i: number, st: number, hp: number) => this.world?.setObject(i, st, hp)),
       net.on('place', (frame: number, x: number, y: number, z: number, yaw: number) => { this.placing = [frame, x, y, z, yaw]; }),
     );
   }
   /** Новый мир уже в сцене; состояния предметов накладываем заново. */
-  setWorld(w: World | null): void { this.world = w; this.feedback.world = w; if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
+  setWorld(w: World | null): void {
+    const old = (this.world as Skies | null)?.air, air = (w as Skies | null)?.air; if (old && this.smoke) { const i = old.plumes.indexOf(this.smoke); if (i >= 0) old.plumes.splice(i, 1); } this.smoke = null; this.sky = -1;
+    if (air) { this.smoke = { parent: this.roll.groups[1]!, pos: new Vector3(0, 3.35, 2.6), up: new Vector3(0, 2.6, 0), power: 0, life: 5, radius: 0.22, grow: 0.42, white: 0.25 }; air.plumes.push(this.smoke); }
+    this.world = w; this.feedback.world = w; if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
   settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; }
 
   update(dt: number, e: Engine): void {
     const { net, ui, input, audio } = this.q, w = this.world, s = net.state, h = this.hero;
     input.enabled = this.placed && !ui.busy && s.link === 'open'; input.update(dt); net.update(performance.now()); if (!w) return;
     const el = e.renderer.domElement, cw = el.clientWidth, ch = el.clientHeight; if (cw !== this.w || ch !== this.hh) { this.w = cw; this.hh = ch; this.eyes.resize(Math.max(1, cw), Math.max(1, ch)); }
-    this.roll.update(dt, s);
+    this.roll.update(dt, s); if (this.smoke) this.smoke.power = 0.15 + 0.85 * s.train.fire / 100;
+    if (s.link === 'open' && s.chapter && s.world.weather !== this.sky) { (w as Skies).weather?.set(s.world.weather, 1, this.sky < 0 ? 0 : 20); this.sky = s.world.weather; }
     if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; h.place(f, x, y, z, yaw, s.frames, w); this.placed = true; }
     if (!this.placed) return;
+    if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
+    // Лампы разгорелись — снимаем салоны для отражений в окнах, один раз.
+    if (this.settle < 0.8 && h.frame > 0 && (this.settle += dt) >= 0.8) this.roll.shoot();
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
     h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);
@@ -66,10 +81,13 @@ export class Game implements System {
     this.beings.update(dt, h, w); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
     const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; this.hands.set(item); this.hands.update(dt, h, this.eyes);
     const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); g.goal = lit ? 0.55 : 0; g.update(dt, 9);
+    // Дверца топки приоткрывается, когда к ней тянутся с дровами.
+    const door = this.reach.deed === 'stoke' ? 1 : 0; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way / (h.speed > 4.2 ? 1.6 : 1.25)); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
-    audio.listener(this.eyes.pos.x, this.eyes.pos.y, this.eyes.pos.z, h.wyaw); audio.scene('ride', clamp(Math.abs(s.train.v) / 14, 0, 1)); audio.scene('inside', h.frame > 1 && !h.roof ? 1 : 0); audio.scene('danger', clamp(1 - this.beings.threat / 16, 0, 1));
+    audio.listener(this.eyes.pos.x, this.eyes.pos.y, this.eyes.pos.z, h.wyaw); audio.scene('ride', clamp(Math.abs(s.train.v) / 14, 0, 1)); audio.scene('inside', h.frame > 1 && !h.roof ? 1 : 0); audio.scene('cab', h.frame === 1 ? 1 : 0); const loco = s.frames[1]; if (loco && audio.train) { const q = this.tone, t = s.train; q.v = t.v; q.fire = t.fire / 100; q.pressure = t.pressure / 100; q.throttle = t.throttle / 100; q.brake = t.brake / 100; audio.train(loco, loco.yaw, q); }
+    audio.scene('danger', clamp(1 - this.beings.threat / 16, 0, 1));
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
   }
   private onTrack(w: World): boolean { const q = w as World & { nearestS?: (x: number, z: number) => number }; void q; for (let f = 1; f < this.q.net.state.frames.length; f++) { const p = this.q.net.state.frames[f]; if (p && Math.hypot(p.x - this.hero.at.x, p.z - this.hero.at.z) < 6) return true; } return false; }
@@ -78,7 +96,7 @@ export class Game implements System {
   private light(dt: number, on: boolean, item: string | null): void {
     const t = this.torch, q = ITEMS.flashlight, e = this.eyes, l = this.headlight, k = 1 - Math.exp(-dt * 14);
     this.beam.lerp(e.dir, k).normalize(); this.v.set(-Math.cos(this.hero.wyaw), 0, Math.sin(this.hero.wyaw)); t.pos.copy(e.pos).addScaledVector(this.v, 0.2); t.pos.y -= 0.16; t.pos.addScaledVector(e.dir, 0.2); // линза впереди кисти
-    t.dir.copy(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? 11 : 60) : 0; // в вагоне стены в метре: глаз привыкает, иначе белое пятно t.update(dt, 25); void item;
+    t.dir.copy(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? 11 : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
     // В кабине тень важнее от прожектора: он держит весь кадр.
     l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.flags & 2 ? 420 : 0; l.update(dt, 8);
   }
