@@ -28,9 +28,9 @@ type Rules struct {
 
 	beams  [2]beam
 	count  tally
-	said   map[string]float64
 	near   []spot
 	quest  []proto.Quest
+	turnAt float64 // when to tell again whose turn it is
 	talker talker
 
 	Log func(what string, p *game.Player) // for bots and tests
@@ -69,6 +69,10 @@ type State struct {
 	Fired   map[string]bool // what is said once a chapter
 	Phase   uint8
 	Done    bool
+	Stand   float32 // seconds since the train stopped short
+	Over    float32 // seconds since the chapter ended
+	Next    uint8
+	Air     air
 	Stats   Stats
 }
 
@@ -78,7 +82,7 @@ type Stats struct {
 	Together, Apart                                              float64
 }
 
-func New() *Rules { return &Rules{said: map[string]float64{}} }
+func New() *Rules { return &Rules{} }
 
 func (r *Rules) Tables(g *game.Game) (game.Tables, error) {
 	r.g = g
@@ -108,8 +112,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	}
 	r.mons, r.items, r.builds, r.wins, r.doors, r.tree = nil, nil, nil, nil, nil, nil
 	r.fix = [game.Frames][]*game.Entity{}
-	clear(r.said)
-	r.talker.reset()
+	if err := r.talker.chapter(g, r.ch); err != nil {
+		return err
+	}
 	if saved != nil {
 		if err := json.Unmarshal(saved, &r.s); err != nil {
 			return err
@@ -151,6 +156,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	if r.s.Fired == nil {
 		r.s.Fired = map[string]bool{}
 	}
+	if r.s.Air.Said == nil {
+		r.s.Air.Said, r.s.Air.Turn = map[string]float64{}, map[string]int{}
+	}
 	r.publish()
 	r.checkQuests()
 	r.showQuests()
@@ -191,13 +199,7 @@ func (r *Rules) begin() {
 		}
 	}
 	for i := range r.ch.Loot {
-		l := &r.ch.Loot[i]
-		e := r.lay(l.item, l.N, l.Frame, l.At[0], l.At[1], l.At[2], 0)
-		lt := loot(e)
-		lt.Till, lt.Still = 1e12, true
-		if l.Hero != nil {
-			lt.For = *l.Hero + 1
-		}
+		r.shelve(i, r.ch.Loot[i].N)
 	}
 	for i := range r.ch.Track.Stops {
 		if s := &r.ch.Track.Stops[i]; s.Forced && r.tree == nil {
@@ -206,6 +208,7 @@ func (r *Rules) begin() {
 			r.tree.R, r.tree.HP, r.tree.HPMax = 0.6, 100, 100
 			q := g.Map.Rail.At(s.S + 6)
 			r.tree.Yaw = float32(math.Atan2(float64(q[0]-p[0]), float64(q[2]-p[2])))
+			r.trunk(p[0], p[2], 0)
 		}
 	}
 	for _, p := range g.Players {
@@ -215,6 +218,7 @@ func (r *Rules) begin() {
 		r.seat(p)
 		r.show(p)
 	}
+	r.dress()
 	r.emit(ev{what: proto.WhatChapter, n: int(g.World.Chapter)})
 }
 
@@ -311,6 +315,7 @@ func (r *Rules) Tick(dt float32) {
 	r.monsters(dt)
 	r.loot(dt)
 	if r.g.Tick%5 == 0 {
+		r.supply()
 		r.checkQuests()
 		r.listen(dt * 5)
 	}
