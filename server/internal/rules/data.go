@@ -243,6 +243,7 @@ type chapter struct {
 	Radio   string // Vira does not speak by herself before this quest is done
 	Weather string
 	Next    uint8
+	Draft   bool
 	Cold    float32
 }
 
@@ -448,7 +449,7 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 		}
 		for k := range q.Steps {
 			s := &q.Steps[k]
-			if !strings.Contains(" take hold_up use gather stoke pressure aboard reach clear build craft ", " "+s.Do+" ") {
+			if !strings.Contains(" take hold_up use gather stoke pressure aboard reach clear build craft event ", " "+s.Do+" ") {
 				return nil, bad("quest %s: no step %q", q.ID, s.Do)
 			}
 			if s.Item != "" {

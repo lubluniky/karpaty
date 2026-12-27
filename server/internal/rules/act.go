@@ -335,6 +335,9 @@ func (r *Rules) nearBuild(p *game.Player, what string) bool {
 }
 
 func (r *Rules) craft(p *game.Player, n int) {
+	if r.play != nil && r.play.craft(p, n) {
+		return
+	}
 	h := hero(p)
 	if n <= 0 || n >= len(r.d.recipe) {
 		r.fail(p, "nothing")
@@ -615,6 +618,9 @@ func (r *Rules) dodge(p *game.Player) {
 
 // use is the one button: the natural thing with what one looks at.
 func (r *Rules) use(p *game.Player, e *game.Entity, obj int) {
+	if r.play != nil && r.play.use(p, e, obj) {
+		return
+	}
 	if e == nil {
 		if obj < 0 {
 			obj = r.ahead(p)

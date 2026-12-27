@@ -173,6 +173,8 @@ func (t *talker) chapter(g *game.Game, c *chapter) error {
 			}
 		case "after":
 			return f.Scenes[v] != nil
+		case "ev":
+			return v != ""
 		case "hear":
 			return v == "cabin_alone"
 		case "step":

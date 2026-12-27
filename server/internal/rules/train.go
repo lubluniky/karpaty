@@ -365,7 +365,7 @@ func (r *Rules) lever(p *game.Player, do uint8, n int) {
 			case e.V < 0.1 && e.Pressure < r.d.train.Boiler.DepartAt:
 				r.fail(p, "pressure")
 				return
-			case r.tree != nil && r.s.Engine.S > r.wall()-3:
+			case r.s.Engine.S > r.wall()-3:
 				r.fail(p, "blocked")
 				return
 			case e.Hand:
@@ -400,6 +400,11 @@ func (r *Rules) whistle(p *game.Player) {
 // wall is how far the head of the train may go.
 func (r *Rules) wall() float32 {
 	st := r.ch.Track.Stops
+	if r.play != nil {
+		if w := r.play.wall(); w < st[len(st)-1].S {
+			return w
+		}
+	}
 	if r.tree != nil {
 		for i := range st {
 			if st[i].Forced {
