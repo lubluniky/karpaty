@@ -22,6 +22,7 @@ import (
 
 	"karpaty/internal/game"
 	"karpaty/internal/host"
+	"karpaty/internal/personal"
 	"karpaty/internal/tailnet"
 	"karpaty/internal/web"
 )
@@ -38,6 +39,7 @@ func main() {
 	seed := flag.Int64("seed", time.Now().UnixNano(), "зерно случайностей")
 	demo := flag.Int("demo", 0, "без правил: столько монстров гонятся за игроками")
 	quiet := flag.Bool("quiet", false, "для разработки: только localhost, без Tailscale и экрана, журнал сюда же")
+	own := flag.String("personal", personal.Path(), "личный файл владельца, права 600; нет его — пустая заготовка")
 	lang := flag.String("lang", "uk", "язык экрана: uk или ru")
 	clean := flag.Bool("clean", false, "убрать за упавшей игрой её запись в tailscale serve и выйти")
 	version := flag.Bool("version", false, "какая это сборка")
@@ -91,7 +93,7 @@ func main() {
 		}
 		_ = os.Remove(*save + ".bak")
 	}
-	rules := newRules()
+	rules := newRules(&personal.File{Path: *own, Stub: files})
 	if *demo > 0 {
 		rules = &game.Demo{Monsters: *demo}
 	}
