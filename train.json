@@ -1,0 +1,18 @@
+{
+  "name": "karpaty",
+  "ignore": ["**/*.md", "docs/**"],
+  "clone": ["assets"],
+  "parts": {
+    "client": {
+      "when": ["client/**", "assets/**", "data/**", "proto/**", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts"],
+      "setup": "npm ci --no-audit --no-fund",
+      "run": "node tools/check.mjs client && node --test --test-reporter=junit --test-reporter-destination=$REPORT/client.xml $(find client/src -name '*.test.ts')",
+      "report": "junit", "cpu": 4, "mem": 3, "timeout": "10m"
+    },
+    "server": {
+      "when": ["server/**", "data/**", "proto/**"],
+      "run": "tools/train-server.sh",
+      "report": "go", "cpu": 6, "mem": 3, "timeout": "10m"
+    }
+  }
+}
