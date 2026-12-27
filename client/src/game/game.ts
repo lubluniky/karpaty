@@ -96,7 +96,7 @@ export class Game implements System {
   private light(dt: number, on: boolean, item: string | null): void {
     const t = this.torch, q = ITEMS.flashlight, e = this.eyes, l = this.headlight, k = 1 - Math.exp(-dt * 14);
     this.beam.lerp(e.dir, k).normalize(); this.v.set(-Math.cos(this.hero.wyaw), 0, Math.sin(this.hero.wyaw)); t.pos.copy(e.pos).addScaledVector(this.v, 0.2); t.pos.y -= 0.16; t.pos.addScaledVector(e.dir, 0.2); // линза впереди кисти
-    t.dir.copy(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? 11 : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
+    t.dir.copy(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? (this.hero.frame === 1 ? 3 : 11) : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
     // В кабине тень важнее от прожектора: он держит весь кадр.
     l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.flags & 2 ? 420 : 0; l.update(dt, 8);
   }
