@@ -189,6 +189,7 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 		}
 	}
 	p, first := g.seat(h.Token, h.Name, h.Hero)
+	p.Fig = h.Fig & 1
 	for _, o := range slices.Clone(g.clients) {
 		if o.p == p {
 			g.clients = slices.DeleteFunc(g.clients, func(x *Client) bool { return x == o })
