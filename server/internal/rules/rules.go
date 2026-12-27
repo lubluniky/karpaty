@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"karpaty/internal/game"
+	"karpaty/internal/personal"
 	"karpaty/internal/proto"
 )
 
@@ -41,6 +42,8 @@ type Rules struct {
 	alone  float32 // seconds somebody has been alone
 
 	Log func(what string, p *game.Player) // for bots and tests
+
+	Personal *personal.File // what the owner wrote, may be nil: see own.go
 }
 
 type spot struct {
@@ -83,6 +86,9 @@ type State struct {
 	Next    uint8
 	Air     air
 	Stats   Stats
+	Own     ownState  // no word of it, only how many were said
+	Ch4     *ch4State `json:",omitempty"`
+	Ch5     *ch5State `json:",omitempty"`
 }
 
 // Stats is for the report and the last page of the story.
@@ -150,7 +156,7 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 			case proto.KindItem:
 				r.items = append(r.items, e)
 			case proto.KindProp:
-				if e.Type == r.d.fallen {
+				if e.Type == r.d.fallen && e.HP > 0 { // or it is sawn through
 					r.tree = e
 				}
 			}
@@ -186,7 +192,7 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 func (r *Rules) begin() {
 	g, b := r.g, &r.d.train.Boiler
 	old := r.s
-	r.s = State{Ease: 1, Stats: old.Stats, Halves: old.Halves, Quests: make([]questState, len(r.ch.Quests)), Used: map[string]uint8{}, Crafted: map[string]int{}, Fired: map[string]bool{}}
+	r.s = State{Ease: 1, Stats: old.Stats, Halves: old.Halves, Own: old.Own, Quests: make([]questState, len(r.ch.Quests)), Used: map[string]uint8{}, Crafted: map[string]int{}, Fired: map[string]bool{}}
 	r.s.Engine = Engine{S: r.ch.Track.Start, Fire: b.StartFire, Water: b.StartWater, Pressure: b.StartPressure, Brake: 100, Hand: true}
 	g.Train.S = r.s.Engine.S
 	for i := range r.ch.Track.Stops {

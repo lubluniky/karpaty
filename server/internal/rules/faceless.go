@@ -301,7 +301,7 @@ func (r *Rules) through(p *game.Player, e *game.Entity) bool {
 // doorsOpen: no shut door on the way along a car.
 func (r *Rules) doorsOpen(frame uint8, a, b float32) bool {
 	for _, o := range r.doors {
-		if o.Frame == frame && o.X == 0 && (a-o.Z)*(b-o.Z) < 0 && o.State&buildOpen == 0 {
+		if o.Frame == frame && o.X == 0 && (a-o.Z)*(b-o.Z) < 0 && o.State&(buildOpen|buildBroken) == 0 {
 			return false
 		}
 	}

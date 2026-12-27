@@ -720,7 +720,7 @@ func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 	}
 	r.emit(ev{what: proto.WhatBroke, src: p.ID, dst: r.tree.ID, typ: r.tree.Type, x: r.tree.WX, z: r.tree.WZ})
 	r.trunk(r.tree.WX, r.tree.WZ, 1)
-	r.g.Remove(r.tree)
+	r.tree.HP, r.tree.R = 0, 0 // two halves lie on both sides of the rails
 	r.tree = nil
 	for _, o := range r.g.Players {
 		if o.Online && hero(o).hands.what == proto.DoWork {

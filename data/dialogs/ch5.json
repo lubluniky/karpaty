@@ -1,0 +1,96 @@
+{
+ "scenes": {
+  "come": {
+   "on": "start:come",
+   "until": "ev:road",
+   "delay": 3,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch5.come.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch5.come.2",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch5.come.3",
+     "wait": 3
+    }
+   ]
+  },
+  "phone": {
+   "on": "ev:phone",
+   "until": "ev:road",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch5.phone.1",
+     "wait": 3
+    }
+   ]
+  }
+ },
+ "acts": {
+  "offer": {
+   "lines": [
+    {
+     "at": 1.5,
+     "who": "vira",
+     "key": "scene.ch5.offer.1"
+    },
+    {
+     "at": 5,
+     "who": "vira",
+     "key": "scene.ch5.offer.2"
+    },
+    {
+     "at": 10,
+     "who": "vira",
+     "key": "scene.ch5.offer.3"
+    },
+    {
+     "at": 15,
+     "who": "vira",
+     "key": "scene.ch5.offer.4"
+    }
+   ]
+  },
+  "tea": {
+   "lines": [
+    {
+     "at": 6,
+     "who": "vira",
+     "key": "scene.ch5.tea.1"
+    }
+   ]
+  },
+  "dawn": {
+   "lines": [
+    {
+     "at": 16,
+     "who": "vira",
+     "key": "scene.ch5.dawn.1"
+    },
+    {
+     "at": 24,
+     "who": "vira",
+     "key": "scene.ch5.dawn.2"
+    },
+    {
+     "at": 31,
+     "who": "vira",
+     "key": "scene.ch5.dawn.3"
+    },
+    {
+     "at": 40,
+     "who": "vira",
+     "key": "scene.ch5.dawn.4"
+    }
+   ]
+  }
+ }
+}

@@ -160,6 +160,45 @@ func (g *Game) roll() {
 	}
 }
 
+// stay forgets where the train was: it did not come here by rail.
+func (g *Game) stay() {
+	for i := range g.past {
+		g.past[i] = g.Train.S
+	}
+}
+
+const maxStep = 4 // metres in one move; twenty come in a second
+
+// hop is how far a jump between frames was, for one who saw the train where it was some time
+// ago: the lag of the smoothing, the way there and back, and a silence of the Wi-Fi on top.
+func (g *Game) hop(p *Player, frame uint8, x, y, z float32) (d, dy float32) {
+	at := func(s float32, f uint8, x, y, z float32) (float32, float32, float32) {
+		if f == 0 {
+			return x, g.Height(x, z) + y, z
+		}
+		o := g.CarPose(int(f)-1, s)
+		return o.Out(x, y, z)
+	}
+	d = float32(math.Inf(1))
+	seen := float32(math.NaN())
+	for i := range uint32((0.8 + p.late) * Rate) {
+		s := g.past[(g.Tick-min(i, g.Tick))%uint32(len(g.past))]
+		if i == 0 {
+			s = g.Train.S
+		}
+		if s == seen {
+			continue
+		}
+		seen = s
+		ax, ay, az := at(s, p.Frame, p.X, p.Y, p.Z)
+		bx, by, bz := at(s, frame, x, y, z)
+		if e := hyp(ax-bx, az-bz); e < d {
+			d, dy = e, by-ay
+		}
+	}
+	return
+}
+
 // aside pushes somebody on the ground out from under the train.
 func (g *Game) aside(x, z, r float32) (float32, float32) {
 	for i := range g.Cars {

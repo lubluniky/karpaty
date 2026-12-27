@@ -1,0 +1,19 @@
+{
+ "id": "watertower",
+ "layers": "train",
+ "tris": {
+  "static": 1868,
+  "mv.spout": 1656
+ },
+ "lights": [],
+ "mv": {
+  "spout": {
+   "axis": "y",
+   "from": 0,
+   "to": 1.571
+  }
+ },
+ "bytes": {
+  ".glb": 41396
+ }
+}
