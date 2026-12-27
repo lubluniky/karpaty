@@ -298,3 +298,38 @@ func TestRailGolden(t *testing.T) {
 		t.Errorf("proto/rail.json is not what the code makes (%v): go test ./internal/game -run Golden -update", err)
 	}
 }
+
+// Somebody drags a hero: their own client is shown the way and has no say.
+func TestLead(t *testing.T) {
+	g, cs := fight(t, 0)
+	p, c := g.Players[0], cs[0]
+	turn(g, cs)
+	epoch, seen := p.epoch, 0
+	for i := range 20 {
+		g.Lead(p, 0, p.WX+0.04, 0, p.WZ)
+		g.move(p, &proto.Move{X: 1, Z: 1, Epoch: p.epoch})
+		p.ledAt = g.Tick + 1 // the rules call it inside the tick
+		_ = g.Advance()
+		g.send()
+		for _, o := range cs {
+			o.Done(<-o.Out())
+		}
+		for _, e := range c.snap.Ents {
+			if e.Id == p.ID && e.Has&(proto.EntHasStep|proto.EntHasAt) != 0 {
+				seen++
+			}
+		}
+		if p.epoch != epoch+1 {
+			t.Fatalf("a new place at step %d", i)
+		}
+	}
+	if seen < 18 {
+		t.Errorf("the hero saw %d steps of 20", seen)
+	}
+	_ = g.Advance()
+	if x := p.X; p.led || p.epoch != epoch+2 {
+		t.Error("still led")
+	} else if g.move(p, &proto.Move{X: x + 0.2, Y: p.Y, Z: p.Z, Epoch: p.epoch}); p.X == x {
+		t.Error("cannot walk again")
+	}
+}

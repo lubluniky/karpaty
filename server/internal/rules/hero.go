@@ -238,7 +238,7 @@ func (r *Rules) body(p *game.Player, h *Hero, dt float32) {
 	if h.Warmth == 0 && h.HP > 25 {
 		h.HP -= 1.2 * dt
 	}
-	run := b.Run / 6.5 // the core counts from 6.5 m/s
+	run := b.Run / game.RunSpeed
 	p.SpeedK = run
 	switch {
 	case h.dodging > 0:
