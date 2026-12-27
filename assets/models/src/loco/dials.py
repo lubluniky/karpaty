@@ -4,16 +4,12 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import numpy as np
 S = 2                                                        # рисуем вдвое крупнее, потом сжимаем
 BOX = {0: (0, 0, 512, 512), 1: (512, 0, 768, 256), 2: (768, 0, 1024, 256), 3: (0, 512, 154, 1024), 4: (512, 256, 1024, 416), 5: (512, 416, 1024, 608), 6: (512, 608, 1024, 692)}
-def font(z, bold=True):
-    import bpy
-    for p in sorted(glob.glob(os.path.dirname(bpy.__file__) + "/**/fonts/*", recursive=True), key=lambda p: ("Inter" not in p, p)):
-        try: f = ImageFont.truetype(p, z * S)
-        except OSError: continue
-        if bold:
-            try: f.set_variation_by_axes([600] if len(f.get_variation_axes()) == 1 else [14, 600])
-            except Exception: pass
-        return f
-    raise SystemExit("нет шрифта")
+FONTS = ("LiberationSansNarrow-Bold", "LiberationSans-Bold", "FreeSansBold", "DejaVuSans-Bold", "FreeSans", "DejaVuSans")
+def font(z, C={}):
+    """Системный шрифт с кириллицей: в игру уходит только картинка."""
+    if "p" not in C:
+        f = {os.path.basename(p).split(".")[0]: p for p in glob.glob("/usr/share/fonts/**/*.ttf", recursive=True)}; C["p"] = next((f[n] for n in FONTS if n in f), None) or exit("нет шрифта с кириллицей")
+    return C.setdefault(z, ImageFont.truetype(C["p"], z * S))
 def gauge(d, b, top, step, red, name, unit, sub):
     x0, y0, x1, y1 = (v * S for v in b); c = ((x0 + x1) / 2, (y0 + y1) / 2); R = (x1 - x0) / 2; k = R / (256 * S); d.rectangle((x0, y0, x1, y1), fill=(216, 205, 176)); P = lambda a, r: (c[0] + math.sin(a) * r * R, c[1] - math.cos(a) * r * R); A = lambda v: math.radians(-135 + 270 * v / top)
     n = top * sub
@@ -23,10 +19,10 @@ def gauge(d, b, top, step, red, name, unit, sub):
     d.text((c[0], c[1] - .26 * R), name, font=font(int(27 * k)), fill=(30, 27, 24), anchor="mm"); d.text((c[0], c[1] + .34 * R), unit, font=font(int(24 * k)), fill=(30, 27, 24), anchor="mm"); d.text((c[0], c[1] + .70 * R), "1933", font=font(int(20 * k)), fill=(60, 54, 46), anchor="mm")
 def sheet(out):
     im = Image.new("RGB", (1024 * S, 1024 * S), (20, 18, 16)); d = ImageDraw.Draw(im)
-    gauge(d, BOX[0], 16, 2, 13, "КОТЕЛ", "кгс/см²", 5); gauge(d, BOX[1], 6, 1, 0, "ГАЛЬМО", "кгс/см²", 5); gauge(d, BOX[2], 10, 2, 0, "МАГІСТРАЛЬ", "кгс/см²", 2)
     x0, y0, x1, y1 = (v * S for v in BOX[3]); d.rectangle((x0, y0, x1, y1), fill=(222, 214, 194)); w = 38 * S
     for i in range(-6, 24): d.polygon([(x0, y0 + i * w * 2), (x1, y0 + i * w * 2 - (x1 - x0)), (x1, y0 + i * w * 2 - (x1 - x0) + w), (x0, y0 + i * w * 2 + w)], fill=(18, 17, 16))
-    d.rectangle((x0 + (x1 - x0) * .36, y0, x0 + (x1 - x0) * .64, y1), fill=(178, 30, 18)) if False else None; d.rectangle((x1, y0, x1 + 40 * S, y1), fill=(20, 18, 16))
+    d.rectangle((x1, y0 - 200 * S, x1 + 40 * S, y1), fill=(20, 18, 16))
+    gauge(d, BOX[0], 16, 2, 13, "КОТЕЛ", "кгс/см²", 5); gauge(d, BOX[1], 6, 1, 0, "ГАЛЬМО", "кгс/см²", 5); gauge(d, BOX[2], 10, 2, 0, "МАГІСТРАЛЬ", "кгс/см²", 2)
     x0, y0, x1, y1 = (v * S for v in BOX[4]); d.rectangle((x0, y0, x1, y1), fill=(208, 172, 104))
     for i in range(61): x = x0 + (20 + i * 7.87) * S; h = 34 if i % 10 == 0 else 22 if i % 5 == 0 else 13; d.line([(x, y0 + 84 * S), (x, y0 + (84 - h) * S)], fill=(40, 22, 8), width=2 * S)
     for i in range(7): d.text((x0 + (20 + i * 78.7) * S if 0 < i < 6 else x0 + (30 if i == 0 else 482) * S, y0 + 30 * S), str(150 + i * 5), font=font(25), fill=(40, 22, 8), anchor="mm")

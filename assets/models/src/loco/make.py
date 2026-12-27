@@ -15,9 +15,12 @@ def grime(p, n):
     k *= (1 - np.clip(soot + floor + hot, 0, .82))[:, None]; k *= (1 - .22 * sm(b * a, .3, .7))[:, None]; k[:, 1] *= 1 - .10 * floor; k[:, 2] *= 1 - .22 * floor - .12 * soot; return k
 def finish():
     """Фаски применить, развёртка, оттенок и грязь, собрать узлы."""
-    piv = prims.node.ALL; groups = {}
+    piv = prims.node.ALL; groups = {}; t = time.time(); dg = bpy.context.evaluated_depsgraph_get(); md = [o for o in OBJ if o.modifiers]; new = [bpy.data.meshes.new_from_object(o.evaluated_get(dg)) for o in md]      # все фаски за один проход
+    for o, me in zip(md, new): o.modifiers.clear(); o.data = me
+    print("фаски", round(time.time() - t, 1), flush=True); by = {}
+    for o in OBJ: o.data.calc_loop_triangles(); k = (o.name.split(".")[0], o["m"]); by[k] = by.get(k, 0) + len(o.data.loop_triangles)
+    print(sorted(by.items(), key=lambda x: -x[1])[:26], flush=True)
     for i, o in enumerate(OBJ):
-        if o.modifiers: bl.apply(o); o.data.shade_smooth() if False else None
         k = o.name.split(".")[0]; ly = o.data.materials[0].get("layer") if o.data.materials else None; f = o.get("face")
         if f is not None:
             u = o.data.uv_layers.new(name="UV0"); xy = [(v.co.x, v.co.z) for v in o.data.vertices]
@@ -42,21 +45,27 @@ def finish():
     print("ТРЕУГОЛЬНИКИ", sum(c.values()), c.most_common(14), flush=True)
 def special():
     """Материалы для пробы: циферблаты с листа, жар топки."""
-    p = dials.sheet(OUT + "/loco-dials.png"); im = bpy.data.images.load(p)
+    p = dials.sheet(OUT + "/loco-cab-dials.png"); im = bpy.data.images.load(p)
     for m in list(bpy.data.materials):
         if m.name.startswith("dial"): m.use_nodes = True; t = m.node_tree; x = t.nodes.new("ShaderNodeTexImage"); x.image = im; u = t.nodes.new("ShaderNodeUVMap"); u.uv_map = "UV0"; t.links.new(u.outputs[0], x.inputs[0]); b = t.nodes["Principled BSDF"]; t.links.new(x.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .5
         if m.name.startswith("fire."):
-            m.use_nodes = True; t = m.node_tree; b = t.nodes["Principled BSDF"]; n = t.nodes.new("ShaderNodeTexNoise"); g = t.nodes.new("ShaderNodeNewGeometry"); t.links.new(g.outputs["Position"], n.inputs["Vector"]); n.inputs["Scale"].default_value = 17 if m.name == "fire.bed" else 5; n.inputs["Detail"].default_value = 6; r = t.nodes.new("ShaderNodeValToRGB"); t.links.new(n.outputs[0], r.inputs[0]); e = r.color_ramp.elements; e[0].position = .40; e[0].color = (.05, .003, .0002, 1) if m.name == "fire.bed" else (.16, .012, .001, 1); e[1].position = .68; e[1].color = (1, .42, .08, 1) if m.name == "fire.bed" else (.75, .13, .012, 1); t.links.new(r.outputs[0], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = 26 if m.name == "fire.bed" else 5; b.inputs["Base Color"].default_value = (.01, .006, .004, 1)
+            m.use_nodes = True; t = m.node_tree; b = t.nodes["Principled BSDF"]; n = t.nodes.new("ShaderNodeTexNoise"); g = t.nodes.new("ShaderNodeNewGeometry"); t.links.new(g.outputs["Position"], n.inputs["Vector"]); n.inputs["Scale"].default_value = 17 if m.name == "fire.bed" else 5; n.inputs["Detail"].default_value = 6; r = t.nodes.new("ShaderNodeValToRGB"); t.links.new(n.outputs[0], r.inputs[0]); e = r.color_ramp.elements; e[0].position = .40; e[0].color = (.05, .003, .0002, 1) if m.name == "fire.bed" else (.16, .012, .001, 1); e[1].position = .68; e[1].color = (1, .42, .08, 1) if m.name == "fire.bed" else (.75, .13, .012, 1); t.links.new(r.outputs[0], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = 60 if m.name == "fire.bed" else 16; b.inputs["Base Color"].default_value = (.01, .006, .004, 1)
 def lights():
-    bl.area("fire.hole", (0, 1.645, -1.045), (0, 1.60, -3), (.32, .24), 24, (1, .36, .08)); bl.lamp("lamp.ceil", (0, 3.10, -2.0), 14, .035, (1, .60, .28)); bl.lamp("lamp.gauge", (0, 2.978, -1.075), 1.1, .012, (1, .64, .32))
+    bl.area("fire.hole", (0, 1.645, -1.045), (0, 1.60, -3), (.32, .24), 95, (1, .38, .09)); bl.lamp("lamp.ceil", (0, 3.10, -2.0), 52, .035, (1, .60, .28)); bl.lamp("lamp.gauge", (0, 2.978, -1.075), 2.6, .012, (1, .64, .32))
     c = (.42, .58, .78)
     for s in (1, -1): bl.area("sky.front", (s * .83, 2.55, -.72), (s * .55, 2.2, -2.4), (.40, .62), 1.6, c); bl.area("sky.side", (s * 1.40, 2.3, -1.35), (0, 1.9, -1.5), (.55, .72), 2.0, c); bl.area("sky.door", (s * 1.6, 2.1, -2.0), (0, 1.6, -2.0), (.62, 1.8), 3.2, c)
     bl.area("sky.rear", (0, 2.1, -3.6), (0, 1.6, -2.2), (.72, 1.9), 1.6, c); w = bpy.context.scene.world.node_tree.nodes["Background"]; w.inputs[0].default_value = (.020, .034, .052, 1); w.inputs[1].default_value = .6
-SHOTS = {"k1": ((.10, 2.67, -2.20), (-.10, 2.30, 0), 70), "front": ((0, 2.67, -2.80), (0, 2.12, -1.0), 72), "driver": ((.50, 2.67, -2.15), (.38, 2.15, -.6), 72), "fireman": ((-.50, 2.67, -2.1), (-.45, 2.1, -.7), 72), "back": ((.1, 2.67, -1.25), (0, 2.0, -3.3), 78), "hole": ((-.12, 2.1, -1.95), (0, 1.74, -1.0), 48), "gauges": ((.05, 2.70, -1.75), (0, 2.66, -1.0), 42), "radio": ((-.55, 2.45, -1.75), (-.86, 2.12, -1.1), 40)}
-bl.reset(); cab.build(); finish(); special(); lights(); t0 = time.time()
+SHOTS = {"eye": ((.30, 2.67, -2.10), (.34, 2.36, 0), 70), "k1": ((.10, 2.67, -2.20), (-.10, 2.30, 0), 70), "front": ((0, 2.67, -2.80), (0, 2.12, -1.0), 72), "driver": ((.50, 2.67, -2.15), (.38, 2.15, -.6), 72), "fireman": ((-.50, 2.67, -2.1), (-.45, 2.1, -.7), 72), "back": ((.1, 2.67, -1.25), (0, 2.0, -3.3), 78), "hole": ((-.12, 2.1, -1.95), (0, 1.74, -1.0), 48), "gauges": ((.05, 2.70, -1.75), (0, 2.66, -1.0), 42), "radio": ((-.55, 2.45, -1.75), (-.86, 2.12, -1.1), 40)}
+def scene():
+    """Собранная кабина хранится рядом: пока не менялась форма, свет и ракурсы крутим без пересборки."""
+    import hashlib; h = hashlib.md5(b"".join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), "rb").read() for f in ("prims.py", "cab.py", "dials.py")) + open(bl.__file__, "rb").read() + open(bl.scans.__file__, "rb").read()).hexdigest()[:10]; f = f"/tmp/kit/loco-{h}.blend"; t = time.time(); bl.reset()
+    if os.path.exists(f) and sys.argv[1] == "shot": bpy.ops.wm.open_mainfile(filepath=f); bl.C = bpy.context; bl.gpu(bpy.context.scene)
+    else: cab.build(); print("детали", round(time.time() - t, 1), flush=True); finish(); bpy.ops.wm.save_as_mainfile(filepath=f)
+    print("узлы", round(time.time() - t, 1), flush=True)
+scene(); special(); lights(); t0 = time.time()
 if sys.argv[1] == "shot":
     W = int(sys.argv[3]) if len(sys.argv) > 3 else 1280
     for k in (sys.argv[2] if len(sys.argv) > 2 else "front").split(","): a, b, f = SHOTS[k]; bl.shot(f"{OUT}/loco-{k}.png", a, b, f, (W, W * 9 // 16), int(sys.argv[4]) if len(sys.argv) > 4 else 96, float(os.environ.get("EV", "0.6")))
 elif sys.argv[1] == "export":
-    bl.export(os.path.abspath(OUT + "/loco"), lm=int(sys.argv[2]) if len(sys.argv) > 2 else 1024, samples=int(sys.argv[3]) if len(sys.argv) > 3 else 128)
+    bl.export(os.path.abspath(OUT + "/loco-cab"), lm=int(sys.argv[2]) if len(sys.argv) > 2 else 1024, samples=int(sys.argv[3]) if len(sys.argv) > 3 else 128)
 print("всего", round(time.time() - t0, 1))

@@ -29,9 +29,9 @@ def obj(name, me, m, bevel=0., seg=1, smooth=True, angle=35, fix=False):
     OBJ.append(o); return o
 GREEN, CREAM = (.30, .40, .34), (1.0, .93, .76)
 # деталь -> слой библиотеки, оттенок (умножается на скан), множитель шероховатости
-MAP = {"boiler": ("boiler", (1, 1, 1), .85), "boiler:hot": ("boiler", (1.0, .78, .64), 1.2), "boiler:back": ("boiler", (.95, .93, .90), .8), "boiler:lag": ("cloth", (.20, .18, .16), 1.2), "paint": ("paint", GREEN, 1), "paint:red": ("paint", (.62, .055, .035), .75), "paint:radio": ("paint", (.34, .40, .40), .9),
+MAP = {"boiler": ("boiler", (1, 1, 1), .85), "boiler:hot": ("rust", (.40, .33, .30), .8), "boiler:back": ("iron", (.30, .27, .25), .85), "boiler:lag": ("cloth", (.20, .18, .16), 1.2), "paint": ("paint", GREEN, 1), "paint:red": ("paint", (.62, .055, .035), .75), "paint:radio": ("paint", (.34, .40, .40), .9),
        "enamel": ("enamel", CREAM, 1), "enamel:rib": ("enamel", (.72, .64, .50), 1), "enamel:dark": ("enamel", (.30, .26, .20), 1), "enamel:kettle": ("paint", (.20, .30, .42), .5), "brass": ("brass", (1, 1, 1), 1), "brass:copper": ("brass", (1.0, .60, .44), 1.05), "brass:dark": ("brass", (.62, .56, .46), 1.2), "brass:band": ("brass", (.8, .75, .65), 1),
-       "iron": ("iron", (.85, .83, .80), 1), "iron:dark": ("iron", (.22, .21, .20), 1.1), "iron:floor": ("iron", (.42, .38, .34), 1.1), "iron:step": ("steel", (.8, .77, .72), 1), "iron:cast": ("boiler", (1.25, 1.2, 1.15), 1.15), "iron:hot": ("rust", (.42, .36, .33), .9), "iron:pipe": ("iron", (.45, .42, .39), 1), "iron:grip": ("steel", (1, .97, .92), .9), "iron:worn": ("steel", (.75, .72, .68), 1.1), "iron:face": ("iron", (.55, .56, .54), 1),
+       "steel": ("steel", (.82, .80, .76), 1), "iron": ("iron", (.85, .83, .80), 1), "iron:dark": ("iron", (.22, .21, .20), 1.1), "iron:floor": ("iron", (.42, .38, .34), 1.1), "iron:step": ("steel", (.8, .77, .72), 1), "iron:cast": ("iron", (.26, .24, .23), 1.1), "iron:hot": ("rust", (.42, .36, .33), .9), "iron:pipe": ("iron", (.45, .42, .39), 1), "iron:grip": ("steel", (1, .97, .92), .9), "iron:worn": ("steel", (.75, .72, .68), 1.1), "iron:face": ("iron", (.55, .56, .54), 1),
        "veneer": ("veneer", (1, 1, 1), 1), "planks": ("planks", (.75, .70, .64), 1), "floor": ("floor", (.75, .70, .64), 1), "coal": ("coal", (1, 1, 1), 1), "bark": ("bark", (1, 1, 1), 1), "bark:split": ("log", (1, 1, 1), 1), "leather": ("leather", (1, 1, 1), 1), "cloth": ("cloth", (.8, .7, .6), 1), "cloth:rag": ("cloth", (.62, .20, .14), 1), "cloth:rope": ("cloth", (.8, .66, .46), 1), "rust": ("rust", (.8, .8, .8), 1), "black": ("bakelite", (1, 1, 1), 1)}
 def mat(m):
     from kit import bl
@@ -51,7 +51,7 @@ def beam(a, b, w, h, m, bevel=.003, up=(0, 1, 0), name="beam"):
     """Брусок от a до b, w поперёк, h вдоль up."""
     a, b = Vector(a), Vector(b); d = (b - a).normalized(); u = Vector(up); s = d.cross(u).normalized(); u = s.cross(d).normalized(); v = [q + s * (i * w / 2) + u * (j * h / 2) for q in (a, b) for i in (-1, 1) for j in (-1, 1)]
     return add(name, v, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], m, bevel)
-def lathe(prof, c, axis, m, seg=20, bevel=0., name="lathe", angle=35, wob=None, cap=True):
+def lathe(prof, c, axis, m, seg=20, bevel=0., name="lathe", angle=35, wob=None, cap=True, end=True):
     """prof: [(радиус, высота)] вдоль axis от точки c."""
     u, w, a = basis(axis); c = Vector(c); v, f, rows = [], [], []
     for r, h in prof:
@@ -65,7 +65,7 @@ def lathe(prof, c, axis, m, seg=20, bevel=0., name="lathe", angle=35, wob=None, 
             elif len(q) == 1: f.append((p[i], p[j], q[0]))
             else: f.append((p[i], p[j], q[j], q[i]))
     if len(rows[0]) > 1 and cap: f.append(tuple(reversed(rows[0])))
-    if len(rows[-1]) > 1: f.append(tuple(rows[-1]))
+    if len(rows[-1]) > 1 and end: f.append(tuple(rows[-1]))
     return add(name, v, f, m, bevel, 2, True, angle)
 def cyl(a, b, r, m, seg=12, ch=.0025, r2=None, name="cyl"):
     a, b = Vector(a), Vector(b); L = (b - a).length; r2 = r if r2 is None else r2; ch = min(ch, r * .5, L * .4); return lathe([(r, 0), (r2, L - ch), (r2 - ch, L)] if ch and r > .012 else [(r, 0), (r2, L)], a, b - a, m, seg, name=name)
@@ -106,7 +106,7 @@ def flange(p, axis, r, t, m, bolts=6, br=.008, seg=22, bm="steel"):
     for i in range(bolts): q = i / bolts * math.tau + .3; hexa(Vector(p) + a * t + (u * math.cos(q) + w * math.sin(q)) * (r - br * 1.7), a, br, br * 1.1, bm)
 def wheel(c, axis, rad, m="red", rim=.008, spokes=5, hub="steel", wav=0.):
     """Маховичок вентиля."""
-    u, w, a = basis(axis); c = Vector(c); n = 20 if rad > .07 else 14; k = 6; v, f = [], []
+    u, w, a = basis(axis); c = Vector(c); n = 24 if rad > .07 else 18; k = 6; v, f = [], []
     for i in range(n):
         t = i / n * math.tau; d = u * math.cos(t) + w * math.sin(t); q = rad * (1 + wav * math.cos(t * spokes)); v += [c + d * (q + rim * math.cos(j / k * math.tau)) + a * rim * math.sin(j / k * math.tau) for j in range(k)]; f += [(i * k + j, i * k + (j + 1) % k, (i + 1) % n * k + (j + 1) % k, (i + 1) % n * k + j) for j in range(k)]
     add("rim", v, f, m, 0, 2, True, 80)
@@ -114,8 +114,9 @@ def wheel(c, axis, rad, m="red", rim=.008, spokes=5, hub="steel", wav=0.):
     lathe([(rad * .2, -.012), (rad * .23, .006), (rad * .18, .012), (0, .012)], c, a, m, 8, name="hub"); hexa(c + a * .010, a, max(.005, rad * .09), .008, hub)
 def dome(p, n, r, m, seg=5, k=.66):
     """Головка заклёпки."""
-    u, w, a = basis(n); p = Vector(p); v = [p + (u * math.cos(t) + w * math.sin(t)) * q + a * h for q, h in ((r, 0), (r * .70, r * k * .74)) for t in (i / seg * math.tau for i in range(seg))] + [p + a * r * k]
-    return add("rivet", v, [(i, (i + 1) % seg, seg + (i + 1) % seg, seg + i) for i in range(seg)] + [(seg + i, seg + (i + 1) % seg, 2 * seg) for i in range(seg)], m, 0, 1, True, 80)
+    u, w, a = basis(n); p = Vector(p); big = r > .0125; seg = 7 if big else 6; R2 = ((r, 0), (r * .70, r * k * .74)) if big else ((r, 0),)
+    v = [p + (u * math.cos(t) + w * math.sin(t)) * q + a * h for q, h in R2 for t in (i / seg * math.tau for i in range(seg))] + [p + a * r * k]; o = (len(R2) - 1) * seg
+    return add("rivet", v, ([(i, (i + 1) % seg, seg + (i + 1) % seg, seg + i) for i in range(seg)] if big else []) + [(o + i, o + (i + 1) % seg, len(v) - 1) for i in range(seg)], m, 0, 1, True, 80)
 def rivets(a, b, n, m, r=.0095, pitch=.115, ends=True):
     a, b = Vector(a), Vector(b); L = (b - a).length; k = max(1, round(L / pitch))
     for i in range(k + 1):
@@ -131,13 +132,15 @@ def plate(outer, holes, at, t, m, bevel=.0012, name="plate", grid=0.):
     for P in [outer] + list(holes):
         s = cu.splines.new("POLY"); s.points.add(len(P) - 1); s.use_cyclic_u = True
         for q, p in zip(s.points, P): q.co = (p[0], p[1], 0, 1)
+    if bevel == 0: cu.bevel_depth = 0
     o = bpy.data.objects.new(name, cu); bpy.context.scene.collection.objects.link(o); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o); bpy.data.curves.remove(cu)
     b = bmesh.new(); b.from_mesh(me)
     if grid:
         for k in (0, 1):
             lo, hi = min(p[k] for p in outer), max(p[k] for p in outer); c = lo + grid
             while c < hi - grid * .3: nn = Vector((1 - k, k, 0)); bmesh.ops.bisect_plane(b, geom=b.verts[:] + b.edges[:] + b.faces[:], plane_co=nn * c, plane_no=nn, dist=1e-5); c += grid
-    for v in b.verts: v.co = B(at(v.co.x, v.co.y, v.co.z + t / 2)) bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-5); b.to_mesh(me); b.free(); return obj(name, me, m, 0, 2, True, 30, fix=True)
+    for v in b.verts: v.co = B(at(v.co.x, v.co.y, v.co.z + t / 2))
+    bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-5); b.to_mesh(me); b.free(); return obj(name, me, m, 0, 2, True, 30, fix=True)
 def angle_iron(a, b, d1, d2, m, w=.045, t=.006, riv=True):
     """Уголок от a до b, полки вдоль d1 и d2, заклёпки на обеих."""
     a, b, d1, d2 = map(Vector, (a, b, d1, d2)); beam(a + d1 * w / 2 + d2 * t / 2, b + d1 * w / 2 + d2 * t / 2, w, t, m, .0015, d2, "angle"); beam(a + d2 * w / 2 + d1 * t / 2, b + d2 * w / 2 + d1 * t / 2, w, t, m, .0015, d1, "angle")
