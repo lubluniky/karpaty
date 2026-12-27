@@ -54,8 +54,9 @@ type Hero struct {
 	waits                       bool
 	now, next                   proto.Act // what they do, and what waits for the hands
 	looked                      float64
-	lost                        int // seconds far from the train
-	idle                        int // seconds on the ground without a move
+	paused                      bool // sits in the menu, see still()
+	lost                        int  // seconds far from the train
+	idle                        int  // seconds on the ground without a move
 }
 
 // hands are busy with something long. They stop when one steps away, is hit or does something else.
@@ -91,14 +92,34 @@ func (r *Rules) Join(p *game.Player, first bool) {
 		r.seat(p)
 	}
 	h.frame, h.px, h.pz, h.calm = p.Frame, p.X, p.Z, 99
+	h.paused = false
+	r.still()
 	r.show(p)
 	r.showQuests()
 	p.Touch()
 }
 
+// still: the world stands while everybody who is here has it on pause. No clock runs then, and
+// whoever comes back sets it going for both. The helper has no menu and is not asked.
+func (r *Rules) still() {
+	all := false
+	for _, p := range r.g.Players {
+		if p.Online && !p.Bot {
+			if !hero(p).paused {
+				all = false
+				break
+			}
+			all = true
+		}
+	}
+	r.g.Pause(all)
+}
+
 func (r *Rules) Leave(p *game.Player) {
 	hero(p).hands = hands{}
 	hero(p).Seen = r.g.Now
+	hero(p).paused = false
+	r.still()
 	for _, o := range r.g.Players {
 		if o.Online && !o.Bot {
 			return
