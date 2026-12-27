@@ -8,8 +8,8 @@ const nd = N.a.componentType === 5122 ? [32767, 2, 'getInt16'] : [127, 1, 'getIn
   bags: (p, nn, u, c) => { const k = 1.2 + 2.6 * down(nn); return [c[0] * k / GAIN, c[1] * k * 0.95 / GAIN, c[2] * k * 0.88 / GAIN]; },
   // шляпа: клетка (2, 2) листа 4 × 4; на листе она уже перекрашена (felt.py), на крючке чуть светлее, чем на сетке
   saloon: (p, nn, u, c) => { const hat = u[0] > 0.5 && u[0] < 0.75 && u[1] > 0.5 && u[1] < 0.75, k = 1 + 2.6 * (p[1] > 2.4 ? down(nn) : 0); return (hat ? (p[0] < 0 ? [0.72, 0.7, 0.68] : [0.6, 0.6, 0.62]) : c.map((v) => v * k)).map((v) => v / GAIN); },
-  // кабина: там шляпа нарочно холодная и тёмная, держим прежний вид — на листе она стала светлее
-  cab: (p, nn, u, c) => (u[0] > 0.5 && u[0] < 0.75 && u[1] > 0.5 && u[1] < 0.75 ? [c[0] * 0.2, c[1] * 0.3, c[2] * 0.45] : c) }[rule]; let hit = 0;
+  // кабина: сукно холоднее серого (лампа и топка рыжие), но не чёрное — иначе пальто и шляпа на стене вырезаны силуэтом
+  cab: (p, nn, u, c) => { const hat = u[0] > 0.5 && u[0] < 0.75 && u[1] > 0.5 && u[1] < 0.75, coat = u[0] < 0.5 && u[1] < 0.5; return (hat ? [0.2, 0.33, 0.56] : coat ? c.map((v) => v * 2.2) : c).map((v) => v / GAIN); } }[rule]; let hit = 0;
 // Ровное днище видит только темноту под собой. Наклоняем его нормаль к проходу: так на него ложится отсвет от пола и ламп, форма прежняя.
 const bend = rule === 'cab' ? 0 : 0.9;
 for (let i = 0; i < C.a.count; i++) { const g = (q, s, f, d, c) => q.dv[f]((q.a.byteOffset ?? 0) + i * q.m.byteStride + c * s, true) / d, p = [0, 1, 2].map((c) => g(P, 2, 'getUint16', 1, c) * S[c] + T[c]), nn = [0, 1, 2].map((c) => g(N, nd[1], nd[2], nd[0], c)), u = [0, 1].map((c) => g(U, 4, 'getFloat32', 1, c)), at = (C.a.byteOffset ?? 0) + i * C.m.byteStride, c = [0, 1, 2].map((k) => C.o[at + k] / 255), r = RULE(p, nn, u, c); if (r !== c) hit++; r.forEach((v, k) => { C.o[at + k] = Math.round(Math.min(1, v) * 255); });

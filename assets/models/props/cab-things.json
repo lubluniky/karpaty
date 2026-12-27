@@ -2,7 +2,8 @@
  "id": "cab-things",
  "sheet": "sheet-saloon",
  "shadow": false,
- "bytes": 45400,
+ "gain": 3,
+ "bytes": 44276,
  "gpu_kb": 0,
  "items": {
   "cab-things": {
