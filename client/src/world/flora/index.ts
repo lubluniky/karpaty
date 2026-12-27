@@ -65,7 +65,7 @@ export function createFlora(d: WorldData): Flora {
 
   function build(e: Engine): void {
     const mat = { tree: plantMaterial(lods.tree), small: plantMaterial(lods.small), far: farMaterial(lods.far) }, scene = e.scene;
-    const list = (m: Mesh3 | InstancedBufferGeometry, material: Material, cap: number, name: string) => { const l = new List(m instanceof Mesh3 ? m.geometry() : m, material, cap, name); l.mesh.receiveShadow = true; lists.push(l); scene.add(l.mesh); return l; };
+    const list = (m: Mesh3 | InstancedBufferGeometry, material: Material, cap: number, name: string) => { const l = new List(m instanceof Mesh3 ? m.geometry() as InstancedBufferGeometry : m, material, cap, name); l.mesh.receiveShadow = true; lists.push(l); scene.add(l.mesh); return l; };
     // тень рисует упрощённая форма: в обычном проходе у неё ноль экземпляров, в проходе тени — сколько надо
     const shade = (src: List, cap: number) => { const l = list(sharing(src.geo), nothing, cap, `${src.mesh.name}:тень`), m = l.mesh; m.castShadow = true; m.receiveShadow = false; m.customDepthMaterial = depth; m.onBeforeRender = () => { l.geo.instanceCount = 0; }; m.onBeforeShadow = () => { l.geo.instanceCount = l.n; }; m.onAfterRender = () => { l.geo.instanceCount = l.n; }; return l; };
     const add = (name: string, o: { v: number; full: (v: number) => Mesh3; mid?: (v: number) => Mesh3; far?: number; slope?: number; sink?: number; shade?: boolean; extra?: number; radius: number }) => {
