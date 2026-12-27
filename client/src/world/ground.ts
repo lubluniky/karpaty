@@ -1,11 +1,11 @@
 /** Поверхности земли и пути: один массив текстур на рельеф и рельсы. Печёт tools/worldgen/ground.ts. */
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, RGFormat, SRGBColorSpace, UnsignedByteType } from 'three';
 
-export const LAYERS = ['moss', 'needles', 'mud', 'gravel', 'wood', 'rust'] as const;
+export const LAYERS = ['moss', 'needles', 'mud', 'gravel', 'wood', 'rust', 'cliff'] as const;
 /** Сколько раз слой повторяется на 64 м: целое число, чтобы сдвиг начала координат по плиткам не сдвигал рисунок. */
-export const REPEAT = [30, 42, 48, 44, 64, 32];
+export const REPEAT = [30, 42, 48, 36, 64, 32, 15];
 export interface Ground { color: { value: DataArrayTexture }; normal: { value: DataArrayTexture }; load(aniso: number): Promise<void> }
-const S = 1024, N = LAYERS.length, FLAT = [[52, 56, 40], [58, 44, 32], [70, 60, 48], [84, 84, 84], [54, 50, 46], [70, 42, 28]];
+const S = 1024, N = LAYERS.length, FLAT = [[52, 56, 40], [58, 44, 32], [70, 60, 48], [84, 84, 84], [54, 50, 46], [70, 42, 28], [66, 62, 58]];
 
 function make(rgb: Uint8Array<ArrayBuffer>, nrm: Uint8Array<ArrayBuffer>, s: number, aniso: number): [DataArrayTexture, DataArrayTexture] {
   const a = new DataArrayTexture(rgb, s, s, N), b = new DataArrayTexture(nrm, s, s, N);
