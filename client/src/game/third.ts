@@ -80,14 +80,14 @@ export class Third {
     d.set(0, 0, -1).transformDirection(this.cam); const k = (w.x - e.x) / (d.x || 1e-6); if (k < 0.1 || k > 1.6) return false;
     this.look = e.z + d.z * k; return Math.abs(this.look - w.z) < w.w * 0.5 && Math.abs(e.y + d.y * k - w.y) < w.h * 0.6;
   }
-  /** Место в проходе: в стекле видна голова, стоит подальше и не там, куда смотрят, чтобы заметили не сразу. */
+  /** Место в проходе: в стекле видна голова, стоит подальше и не там, куда смотрят, чтобы заметили не сразу; но и не у самой рамы, там его прячет отражение шторы. */
   private place(w: Pane): boolean {
     const { floor, z } = this.q, x = -Math.sign(w.x) * 0.06, ex = 2 * w.x - e.x, k = (w.x - ex) / (x - ex); let best = 1e9;
     if (e.y + (floor + TALL - e.y) * k > w.y + w.h / 2 - SASH) return false;
-    for (let g = z[0] + 0.5; g < z[1] - 0.5; g += STEP) {
+    for (let g = z[0] + 0.4; g < z[1] - 0.4; g += STEP) {
       const p = e.z + (g - e.z) * k, side = p + (e.z - p) * Math.min(1, CURTAIN / Math.abs(e.x - w.x));
-      if (Math.abs(p - w.z) > w.w / 2 - 0.12 || Math.abs(side - w.z) > w.w / 2 - 0.04 || Math.hypot(x - e.x, g - e.z) < 1 || !this.clear(ex, x, g, w)) continue;
-      const s = Math.abs(Math.hypot(x - ex, g - e.z) - FAR) + 3 * Math.max(0, 0.16 - Math.abs(p - this.look)); if (s < best) { best = s; this.spot.set(x, floor, g); }
+      if (Math.abs(p - w.z) > w.w / 2 - 0.12 || Math.abs(side - w.z) > w.w / 2 - 0.04 || Math.hypot(x - e.x, g - e.z) < 0.95 || !this.clear(ex, x, g, w)) continue;
+      const s = Math.abs(Math.hypot(x - ex, g - e.z) - FAR) + 3 * Math.max(0, 0.16 - Math.abs(p - this.look)) + 9 * Math.max(0, Math.abs(p - w.z) - 0.2); if (s < best) { best = s; this.spot.set(x, floor, g); }
     }
     return best < 1e9;
   }
@@ -118,8 +118,8 @@ export class Third {
     for (let i = 0; i < 4; i++) { c.set(w.x, w.y + (i & 1 ? w.h : -w.h) / 2, w.z + (i & 2 ? w.w : -w.w) / 2, 1).applyMatrix4(v).applyMatrix4(m); if (c.w <= 0) behind++; if (c.x < -c.w) l++; if (c.x > c.w) r++; if (c.y < -c.w) b++; if (c.y > c.w) u++; }
     return behind < 4 && l < 4 && r < 4 && u < 4 && b < 4;
   }
-  private end(): void { this.show(false); this.phase = 'off'; this.pane = null; const g = this.who; this.who = null; this.warm = this.dark = false; g?.dispose(); }
-  /** Окно заколотили, игрок вышел. */
-  calm(window?: string): void { if (window && this.pane?.id !== window) return; if (this.busy) this.end(); else this.phase = 'off'; }
+  private end(): void { this.show(false); this.q.glass.mirror(this.q.engine.renderer, this.q.engine.scene, null); this.phase = 'off'; this.pane = null; const g = this.who; this.who = null; this.warm = this.dark = false; g?.dispose(); }
+  /** Игрок вышел: он пропадает, но ждать продолжает, второй раз сервер не позовёт. Окно заколотили: ждать нечего. */
+  calm(window?: string): void { if (window && this.pane?.id !== window) return; if (this.busy) this.end(); else if (window) this.phase = 'off'; }
   dispose(): void { this.phase = 'off'; this.who?.dispose(); this.who = null; }
 }

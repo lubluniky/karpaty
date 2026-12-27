@@ -33,9 +33,9 @@ export function createStart(parent: Element, go: (name: string, hero: number, fi
   const set = el('button', 'corner', root); set.type = 'button'; set.append(icon('gear')); set.onclick = settings;
   const lg = el('div', 'langs', root); const lb = (['uk', 'ru'] as const).map((l) => { const x = el('button', '', lg, l === 'uk' ? 'УКР' : 'РУС'); x.type = 'button'; x.onclick = () => { setLang(l); setLangUser(l); }; return [l, x] as const; });
 
-  let hero = 0, fig = 1, own = false; const mem = (() => { try { return JSON.parse(localStorage.getItem('kin.me') ?? '{}') as { name?: string; hero?: number; fig?: number }; } catch { return {}; } })();
+  let hero = 0, fig = 1, own = false, asked = false; const mem = (() => { try { return JSON.parse(localStorage.getItem('kin.me') ?? '{}') as { name?: string; hero?: number; fig?: number }; } catch { return {}; } })();
   inp.value = cleanName(mem.name ?? '').toUpperCase(); hero = mem.hero === 1 ? 1 : 0; if (mem.fig === 0 || mem.fig === 1) { fig = mem.fig; own = true; }
-  const draw = () => { punch(cv, inp.value, document.activeElement === inp); hint.hidden = inp.value.length > 0; btn.disabled = !inp.value.trim(); };
+  const draw = () => { punch(cv, inp.value, document.activeElement === inp); hint.hidden = inp.value.length > 0; const no = !inp.value.trim(); btn.classList.toggle('waits', no); if (!no && asked) { asked = false; nm.classList.remove('ask'); hint.textContent = t('ui.ticket.name'); } };
   const place = () => { carT.textContent = `${t('ui.ticket.car')} 2, ${t('ui.ticket.seat').toLowerCase()} ${hero ? 14 : 13}`; };
   const setFig = (k: number) => { fig = k; for (const f of figs) f.r.checked = f.k === k; };
   // Пока фигуру не выбрали сами, она идёт за курткой так же, как в createPartner.
@@ -43,13 +43,13 @@ export function createStart(parent: Element, go: (name: string, hero: number, fi
   inp.oninput = () => { const v = cleanName(inp.value).toUpperCase(); if (v !== inp.value) inp.value = v; draw(); };
   inp.onfocus = inp.onblur = draw;
   picks.forEach((p, k) => (p.r.onchange = () => setHero(k)));
-  col.onsubmit = (e) => { e.preventDefault(); const name = inp.value.trim(); if (!name) { inp.focus(); return; } inp.blur(); keep(); go(name, hero, fig); };
+  col.onsubmit = (e) => { e.preventDefault(); const name = inp.value.trim(); if (!name) { asked = true; hint.textContent = t('ui.ticket.ask'); nm.classList.remove('ask'); void nm.offsetWidth; nm.classList.add('ask'); inp.focus(); return; } inp.blur(); keep(); go(name, hero, fig); };
 
   const keep = () => { try { localStorage.setItem('kin.me', JSON.stringify({ ...mem, name: inp.value.trim(), hero, fig })); } catch { /* частный режим */ } };
   const words = () => {
     h1.textContent = t('ui.title'); pic.setAttribute('aria-label', t('ui.title')); kind.textContent = t('ui.ticket.kind'); no.textContent = `${t('ui.ticket.no')} № 033313`; lineT.textContent = t('ui.ticket.line'); place(); fg.setAttribute('aria-label', t('ui.ticket.fig')); for (const f of figs) f.r.setAttribute('aria-label', t(`ui.fig.${f.k}`));
     toL.textContent = t('ui.ticket.to'); destT.textContent = t('ui.ticket.dest'); fDep.textContent = t('ui.ticket.dep');
-    nmL.textContent = t('ui.ticket.pass'); hint.textContent = t('ui.ticket.name'); inp.setAttribute('aria-label', t('ui.ticket.pass')); jk.setAttribute('aria-label', t('ui.ticket.jacket'));
+    nmL.textContent = t('ui.ticket.pass'); hint.textContent = t(asked ? 'ui.ticket.ask' : 'ui.ticket.name'); inp.setAttribute('aria-label', t('ui.ticket.pass')); jk.setAttribute('aria-label', t('ui.ticket.jacket'));
     picks.forEach((p, k) => (p.s.textContent = t(`ui.jacket.${k}`))); btnT.textContent = t('ui.start.go'); set.setAttribute('aria-label', t('ui.start.settings'));
     for (const [l, x] of lb) x.setAttribute('aria-pressed', String(l === getLang()));
   };

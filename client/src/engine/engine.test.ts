@@ -65,9 +65,36 @@ test('на пределе не дёргается: за десять минут 
   const g = new Governor(), log = play(g, () => 0.021, 600).filter((l) => l.wish === 'scale'), late = log.filter((l) => l.t > 300).length;
   assert.ok(late <= 8, `во второй половине ${late} смен, всего ${log.length}`);
 });
-test('тормозит скрипт: разрешение не трогает, просит качество ниже', () => {
-  const log = play(new Governor(), () => 0.005, 4, 0.02);
-  assert.ok(log.length && log.every((l) => l.wish === 'lower'), JSON.stringify(log));
+test('тормозит скрипт: ни плотность, ни качество не падают', () => {
+  const log = play(new Governor(), () => 0.005, 60, 0.02);
+  assert.deepEqual(log, []);
+});
+/** То же, но с замером видеокарты; hold — чем ещё занят кадр: загрузка, соседняя вкладка, экономия. */
+function clocked(g: Governor, gpu: (t: number) => number, sec: number, hold: (t: number) => number = () => 0, js = 0.004) {
+  const log: { t: number; scale: number; wish: string }[] = []; let t = 0, i = 0;
+  while (t < sec) {
+    const need = gpu(t) * g.scale * g.scale, dt = Math.ceil(Math.max(js, need, hold(t)) * 60 - 0.02) / 60; t += dt;
+    if (++i % 5 === 0) { const late = Math.max(0.0005, need - 0.002); g.gpu(Math.floor(late / 0.002) * 0.002, Math.ceil(late / 0.002) * 0.002 + 0.001); }
+    const wish = g.push(dt, js); if (wish !== 'none') log.push({ t, scale: g.scale, wish });
+  }
+  return log;
+}
+test('заминка 150 мс раз в десять секунд: плотность полная', () => {
+  let next = 10; const g = new Governor(), log = clocked(g, () => 0.006, 180, (t) => { if (t < next) return 0; next += 10; return 0.15; });
+  assert.equal(g.scale, 1); assert.ok(log.every((l) => l.wish !== 'lower') && log.filter((l) => l.wish === 'scale').length <= 2, JSON.stringify(log));
+});
+test('видеокарта свободна, кадры держит чужое: скрипт 25 мс, экономия 30 кадров', () => {
+  for (const [hold, js] of [[0, 0.025], [1 / 30, 0.004]] as const) { const g = new Governor(); clocked(g, () => 0.006, 20, () => hold, js); assert.equal(g.scale, 1, `${hold} ${js}`); }
+});
+test('тяжёлая сцена прошла: плотность вернулась за десять секунд', () => {
+  const g = new Governor(), low: number[] = []; clocked(g, (t) => (t < 30 ? 0.03 : 0.006), 30); low.push(g.scale); clocked(g, () => 0.006, 10);
+  assert.ok(low[0]! < 0.78, `в тяжёлой ${low[0]}`); assert.equal(g.scale, 1);
+});
+test('видеокарта на пределе: с замером тоже не дёргается', () => {
+  for (const load of [0.017, 0.019, 0.021, 0.024]) {
+    const g = new Governor(), log = clocked(g, () => load, 600).filter((l) => l.wish === 'scale'), late = log.filter((l) => l.t > 300).length;
+    assert.ok(late <= 8, `${load}: во второй половине ${late}, всего ${log.length}`); assert.ok(load * g.scale ** 2 < 0.0195, `${load}: доля ${g.scale}`);
+  }
 });
 test('дно: просит качество ниже', () => {
   const g = new Governor(), log = play(g, () => 0.09, 6);

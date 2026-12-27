@@ -1,4 +1,5 @@
 /** Глава 1, «Зупинка на вимогу». Место придумано по docs/story/ch1.md и data/chapters/ch1.json: s — метры пути, d — вбок. */
+import { away } from '../../client/src/world/track/siding.ts';
 import type { Builder, Design } from './build.ts';
 import { fbm, mix, noise, smooth } from './lib.ts';
 
@@ -29,7 +30,7 @@ export const ch1: Design = {
   ponds: [{ s: 2035, d: -27, rs: 34, rd: 19, drop: 2, depth: 1.8 }],
   bridges: [{ s: 440, r: 8 }, { s: 1722, r: 12 }],
   noLogs: [{ s: 1503, r: 42 }],                                                      // ель на путях одна
-  sidings: [{ s: 932, side: 1, len: 64 }],                                         // заброшенный тупик, в конце куча угля
+  sidings: [{ s: 932, side: 1, len: 64, way: away }],                                         // заброшенный тупик, в конце куча угля
   paths: [
     [[118, -4.4], [111, -12], [102, -18], [98, -26], [90, -33]],                    // к поленнице
     [[120, 4.4], [124, 6.6], [132, 6.8], [140, 5.6], [152, 6], [166, 8], [178, 16], [184, 30], [196, 44]],  // мимо платформы и дальше, никуда

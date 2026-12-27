@@ -1,5 +1,6 @@
 /** Тихая строка, пока напарник не на связи: что с ним и что с миром. */
 import type { Net } from '../net/types.ts';
+import { nameOf } from './who.ts';
 import { el, Txt } from './dom.ts';
 import { onLang, t } from './i18n.ts';
 
@@ -10,7 +11,7 @@ export function createAway(parent: Element, net: Net): { update(dt: number): voi
     update(dt) {
       const s = net.state; let key = '', name = '';
       if (s.link === 'open') for (let i = 0; i < s.mates.length; i++) {
-        const m = s.mates[i]!; if (m.id === s.me) continue; name = m.name;
+        const m = s.mates[i]!; if (m.id === s.me) continue; name = nameOf(m);
         if (!m.online) { gone = true; key = s.world.paused ? 'ui.away.still' : 'ui.away.runs'; } else { if (gone) { gone = false; back = 2.5; } if (back > 0) { back -= dt; key = 'ui.away.back'; } }
       }
       if (key === said && name === who) return; said = key; who = name;

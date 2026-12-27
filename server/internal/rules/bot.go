@@ -690,13 +690,20 @@ func (b *bot) fillBox() {
 	}
 }
 
-// fuel is all the wood at hand: in the bag and in the box by the fire.
-func (b *bot) fuel() int {
-	n := count(b.p.Self.Slots, b.r.d.wood)
-	for _, e := range b.r.fix[1] {
-		n += count(fixed(e).Slots, b.r.d.wood)
+// fuel is all that burns at hand: in the bag and in the boxes by the fire, as DoStoke takes it.
+func (b *bot) fuel() (n int) {
+	add := func(l []proto.Slot) {
+		for i := range l {
+			if it := l[i].Item; it != 0 && (it == b.r.d.wood || b.r.d.it(it).Fire >= 10) {
+				n += int(l[i].N)
+			}
+		}
 	}
-	return n
+	add(b.p.Self.Slots)
+	for _, e := range b.r.fix[1] {
+		add(fixed(e).Slots)
+	}
+	return
 }
 
 func (b *bot) stoke(want float32) {
