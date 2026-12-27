@@ -2,6 +2,7 @@
 //   tools/qa/gpu.sh shove --run '(cd server && go build -o ../karpaty-host ./cmd/karpaty) && node tools/qa/shove.mjs'      итог в out/shove.json, SEC=60 — сколько секунд толкаться
 // Сцены 4–8 — сход сразу после рывка (SCENE=4,5,6,7,8): 4 — стоянка, по десять раз; 5 и 6 — ход 4 м/с, по пять; 7 и 8 — от 8 м/с, по два: догнать такой поезд удаётся не всегда. То страница замирает на 2,5 с, то связь.
 // То же перебором из каждой точки, без браузера: client/src/game/walls.test.ts.
+import { NO_POLL } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
@@ -9,10 +10,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { ours } from './host.mjs';
+import { guard } from './alive.mjs';
 
 const SEC = Number(process.env.SEC ?? 60), wait = (ms) => new Promise((f) => setTimeout(f, ms)), dir = mkdtempSync(join(tmpdir(), 'shove-')), rows = []; mkdirSync('out', { recursive: true });
 const NAMES = ['', 'кабина', 'салон', 'мастерская'], SCENES = [{ go: 0, cars: [2, 3] }, { go: 0, cars: [1, 2] }, { go: 1, cars: [2, 3] }, { go: 1, cars: [1, 3] }, { off: 10, go: 0, cars: [2, 3] }, { off: 5, go: 1, v: 4, gas: 22, at: 1130, cars: [2, 3] }, { off: 5, go: 1, v: 4, gas: 22, at: 1130, cars: [3, 2] }, { off: 2, go: 1, v: 8, gas: 26, at: 790, cars: [2, 3] }, { off: 2, go: 1, v: 8, gas: 26, at: 790, cars: [3, 2] }];
-const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
+const browser = guard(await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] }));
 
 /** Посредник сети: freeze держит всё в обе стороны, cut рвёт соединения. */
 const proxy = async (to) => { const all = new Set(), q = { ice: 0, joins: 0 }, srv = createServer((a) => { a.once('data', (d) => { if (/upgrade: websocket/i.test(d)) q.joins++; }); const b = connect(to, '127.0.0.1'); for (const [p, q] of [[a, b], [b, a]]) { p.pipe(q); p.on('error', () => q.destroy()); p.on('close', () => { q.destroy(); all.delete(p); }); all.add(p); } }); await new Promise((f) => srv.listen(0, '127.0.0.1', f)); return { q, port: srv.address().port, freeze(on) { if (on) q.ice++; for (const s of all) on ? s.pause() : s.resume(); }, cut() { for (const s of all) s.destroy(); }, close() { srv.close(); for (const s of all) s.destroy(); } }; };

@@ -3,6 +3,7 @@
 //   На карте одной командой: tools/qa/gpu.sh drop --run 'cd server && CGO_ENABLED=0 go build -o ../karpaty ./cmd/karpaty && cd .. && node tools/qa/drop.mjs --server ./karpaty'
 // Каждая часть — свой хост, своё сохранение, свои посредники сети, не дольше минуты; итог в out/drop/drop.json. Код 1, если хоть одна не прошла.
 // Входим как человек: заполняем билет и жмём кнопку, без auto=1: он прячет половину бед.
+import { NO_POLL } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +16,7 @@ mkdirSync(out, { recursive: true });
 const dir = mkdtempSync(join(tmpdir(), 'drop-')), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 8000, step = 50) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(step)) { const v = await f(); if (v) return v; } return null; };
 const { chromium } = await import('playwright').catch(() => import('playwright-core'));
-const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--autoplay-policy=document-user-activation-required'] });
+const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist', '--autoplay-policy=document-user-activation-required'] });
 
 /** Живёт на странице до её кода: фон понарошку, звуковые контексты, помощники. */
 const INIT = () => {
@@ -177,7 +178,8 @@ const gl = (kind) => async (r) => {
 // Экран на время потери: у одного (кто = 1) или у обоих сразу (2). Карта вернулась через 5 с, и ещё 6 с страница дёргается по 400 мс, как у слепого прохода.
 const screen = (who) => async (r) => {
   await r.start(); if (!who) [r.a, r.b, r.pa, r.pb] = [r.b, r.a, r.pb, r.pa]; const no = [], /* 0 — у второго, с телефона */ was = [await memo(r.a), await memo(r.b)], hit = who > 1 ? [r.a, r.b] : [r.a], train = (await q(r.b, 'me')).s;
-  const watch = (p) => p.evaluate(() => { const w = (globalThis.qaG = { lost: 0, on: 0, off: 0, back: 0, press: 0, holes: 0 }), c = globalThis.karpaty.engine.renderer.domElement, now = () => performance.now(), up = () => { const e = document.querySelector('.load.gl'); return !!e && !e.hidden && e.getClientRects().length > 0; };
+  const watch = (p) => p.evaluate(() => { const w = (globalThis.qaG = { lost: 0, on: 0, off: 0, back: 0, press: 0, holes: 0, ev: 0, long: [] }), c = globalThis.karpaty.engine.renderer.domElement, now = () => performance.now(), up = () => { const e = document.querySelector('.load.gl'); return !!e && !e.hidden && e.getClientRects().length > 0; };
+    c.addEventListener('webglcontextlost', () => { w.ev ||= now(); }); new PerformanceObserver((l) => { for (const e of l.getEntries()) w.long.push([e.startTime, e.duration]); }).observe({ type: 'longtask' });
     c.addEventListener('webglcontextrestored', () => { w.back = now(); const end = now() + 6000, jam = () => { if (now() > end) return; const t = now() + 400; while (now() < t); requestAnimationFrame(jam); }; jam(); });
     const act = globalThis.karpaty.net.act; globalThis.karpaty.net.act = function (a) { if (w.on && !w.off && a.do !== 25) w.press++; return act.call(this, a); };
     setInterval(() => { if (up()) { if (!w.on) w.on = now(); if (w.off) { w.holes++; w.off = 0; } } else if (w.on && !w.off) w.off = now(); }, 20); w.x = c.getContext('webgl2').getExtension('WEBGL_lose_context'); });
@@ -189,8 +191,8 @@ const screen = (who) => async (r) => {
   if (!(await q(r.a, 'paused')) || !(await q(r.b, 'paused'))) no.push('мир не стоит'); let see = '';
   if (who < 2) { see = await until(async () => (/Чекаємо/.test(await q(r.b, 'link')) ? q(r.b, 'link') : ''), 3000, 100); if (!see) no.push('второй не видит, кого ждём'); await r.b.screenshot({ path: `${out}/waits.png`, timeout: 8000 }).catch(() => {}); if (!(await r.b.evaluate(() => globalThis.karpaty.ui.busy))) no.push('второй может ходить в стоящем мире'); }
   await sleep(Math.max(0, 9000 - (Date.now() - t))); if (!(await q(r.a, 'paused'))) no.push('мир пошёл, пока картинка дёргается');
-  const W = await Promise.all(hit.map(async (p) => { await until(() => p.evaluate(() => globalThis.qaG.off > 0), 40000, 100); await sleep(500); return p.evaluate(() => { const w = globalThis.qaG; return { show: w.on - w.lost, calm: w.off - w.back - 6000, all: w.off - w.lost, press: w.press, holes: w.holes, off: w.off }; }); }));
-  for (const w of W) { if (!(w.show >= 0 && w.show < 500)) no.push(`экран через ${w.show.toFixed(0)} мс`); if (!w.off) no.push('экран не ушёл'); else if (w.calm < 0) no.push('экран ушёл посреди рывков'); if (w.press) no.push(`нажатий прошло ${w.press}`); if (w.holes) no.push(`экран мигал ${w.holes}`); }
+  const W = await Promise.all(hit.map(async (p) => { await until(() => p.evaluate(() => globalThis.qaG.off > 0), 40000, 100); await sleep(500); return p.evaluate(() => { const w = globalThis.qaG; return { ev: w.ev - w.lost, long: w.long.filter((x) => x[0] + x[1] > w.lost && x[0] < w.on + 5).map((x) => `${(x[0] - w.lost).toFixed(0)}+${x[1].toFixed(0)}`).join(' '), show: w.on - w.lost, calm: w.off - w.back - 6000, all: w.off - w.lost, press: w.press, holes: w.holes, off: w.off }; }); }));
+  for (const w of W) { if (!(w.show >= 0 && w.show < 500)) no.push(`экран через ${w.show.toFixed(0)} мс: событие на ${w.ev.toFixed(0)}, поток занят ${w.long || 'не был'}`); if (!w.off) no.push('экран не ушёл'); else if (w.calm < 0) no.push('экран ушёл посреди рывков'); if (w.press) no.push(`нажатий прошло ${w.press}`); if (w.holes) no.push(`экран мигал ${w.holes}`); }
   const go = await until(async () => !(await q(r.a, 'paused')) && !(await q(r.b, 'paused')) && !(await q(r.a, 'link')) && !(await q(r.b, 'link')), 5000, 100); if (!go) no.push('мир не пошёл дальше'); if (Math.abs((await q(r.b, 'me')).s - train) > 60) no.push('поезд уехал без них');
   const [ok, tail] = await verdict(r, was[0], await settled(r)); no.push(...same(was[1], await memo(r.b)).map((x) => `у второго ${x}`));
   return [ok && !no.length, `экран через ${W.map((w) => w.show.toFixed(0)).join(' и ')} мс, ушёл сам через ${W.map((w) => (w.all / 1000).toFixed(1)).join(' и ')} с, на ${W.map((w) => (w.calm / 1000).toFixed(1)).join(' и ')} с позже последнего рывка; ${see ? `второй видит «${see}»; ` : ''}${no.join('; ') || 'мир стоял у обоих, нажатия не прошли, меню не открылось, потом мир пошёл'}; ${tail}`];

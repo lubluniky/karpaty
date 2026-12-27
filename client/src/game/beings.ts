@@ -6,6 +6,7 @@ import type { Net, NetEntity } from '../net/types.ts';
 import type { World } from '../world/types.ts';
 import type { ActorView, Art, Lod, MonsterView, PartnerView, PropView } from './art.ts';
 import { Apart } from './apart.ts';
+import { Bed } from './bed.ts';
 import { BUILDS, PROPS } from './data.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
@@ -19,16 +20,18 @@ export interface Seen {
   root: Object3D | null; actor: ActorView | null; partner: PartnerView | null; prop: PropView | null; lamp: Lamp | null; lampNo: number;
   frame: number; /** место в мире: подошвы или середина вещи */ x: number; y: number; z: number;
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
-  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; /** Для лежачего: где был в прошлом кадре и лёг ли уже. */ lx: number; lz: number; lies: boolean; d2: number; /** насколько рисунок сдвинут от места по правилам, метры мира: вплотную к глазам никого не рисуем */ sx: number; sz: number; apart: Apart | null; near?: boolean; /** куда повёрнут рисунок: убитый падает, как стоял */ face?: number; head: (Object3D | undefined)[] | null; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
+  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** насколько рисунок сдвинут от места по правилам, метры мира: вплотную к глазам никого не рисуем */ sx: number; sz: number; apart: Apart | null; near?: boolean; /** куда повёрнут рисунок: убитый падает, как стоял */ face?: number; head: (Object3D | undefined)[] | null; /** напарник: 0 мужская фигура, 1 женская */ fig: number;
 }
 const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки входит 60 поленьев: 6 мест по 10
+/** Взгляд и поворот этих ведёт сервер, и в них смысл: смотрят на Target, а не в камеру. Вплотную их отодвигаем, как напарника, но не поворачиваем. */
+const LED = new Set(['controller', 'switchman', 'vira', 'loner']);
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
 const LAY: Record<string, readonly [number, number, number?]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4], spare_lamp: [0, 1, 0.291] /* ноль у кольца: без подъёма лампа внутри ящика */ };
 
 /** State 1024, monCase: стоит в очереди с чемоданом. */
 const CASE = 1024;
 /** Висит за окном или стоит на крыше: между ним и глазами стекло и доски. */
-const BEYOND = 8 | 16, REACH = 0.45, FACE = 0.72, LIMBS = ['head', 'hand_l', 'hand_r'];
+const BEYOND = 8 | 16, REACH = 0.45, FACE = 0.72, LIMBS = ['head', 'hand_l', 'hand_r', 'chest'];
 
 export class Beings {
   readonly map = new Map<number, Seen>();
@@ -53,11 +56,12 @@ export class Beings {
   /** Есть ли на свете существо с таким именем типа. */
   has(name: string): boolean { for (let i = 0; i < this.list.length; i++) if (this.list[i]!.name === name) return true; return false; }
 
+  private readonly bed = new Bed();
   private add(e: NetEntity): void {
     const old = this.map.get(e.id); if (old) { if (old.e === e) return; this.drop(old); }
-    const v: Seen = { id: e.id, e, name: e.typeName, kind: e.kind, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, lx: e.x, lz: e.z, lies: false, d2: 1e9, sx: 0, sz: 0, apart: null, head: null, fig: 0 };
+    const v: Seen = { id: e.id, e, name: e.typeName, kind: e.kind, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, d2: 1e9, sx: 0, sz: 0, apart: null, head: null, fig: 0 };
     if (e.kind === Kind.player) {
-      if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.root = v.partner.root; v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; v.lamp.hand = true; }
+      if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.partner.fresh?.(); this.bed.reset(); v.root = v.partner.root; v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; v.lamp.hand = true; }
     } else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; (v.actor as MonsterView).setLook?.(e.id); }
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
@@ -98,16 +102,17 @@ export class Beings {
       if (r) {
         if (v.frame !== e.frame) { v.frame = e.frame; (g ?? this.engine.world).add(r); }
         if (g) r.position.set(e.x, e.y, e.z); else r.position.set(v.x, v.y, v.z);
-        r.rotation.y = v.partner && (e.state & 2) !== 0 ? this.dragged(v, dt) : e.yaw; if (v.partner) { v.lx = e.x; v.lz = e.z; } if (v.actor) this.keepOff(v, r, g, h, world, dt);
+        if (v.partner) this.bed.place(r, e, (e.state & 2) !== 0, e.frame ? null : world.height, dt, v.anim < 0); else r.rotation.y = e.yaw;
+        if (v.actor) this.keepOff(v, r, g, h, world, dt);
       }
       if (v.actor) {
-        const lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, a = e.anim & 127, seq = e.anim | e.animSeq << 8;
+        const lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, lying = v.partner !== null && (e.state & 2) !== 0, a = lying ? Anim.down : e.anim & 127, seq = lying ? Anim.down : e.anim | e.animSeq << 8; // лежит тот, кто упал, что бы ни прислали о движении: вошёл заново, сохранение, запоздалый шаг
         const first = v.anim < 0; if (seq !== v.anim) { if (v.anim >= 0 && (v.anim & 127) === a) v.actor.setState(Anim.idle, 0); v.anim = seq; }
-        if (!v.partner) { const m = v.actor as MonsterView; m.setCase?.((e.state & CASE) !== 0); m.mark?.(e.state, e.value); }
+        if (!v.partner) { const m = v.actor as MonsterView; if (e.hp < v.hp) m.struck?.(); v.hp = e.hp; m.setCase?.((e.state & CASE) !== 0); m.mark?.(e.state, e.value); }
         v.actor.setState(a, e.speed); if (first && a === Anim.down) v.actor.settle?.(); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
         const every = v.partner || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; if (v.near) this.keepFace(v, g); }
         v.way += e.speed * dt / (e.speed > 4 ? 1.35 : 0.8); const foot = Math.floor(v.way); if (foot !== v.foot) { v.foot = foot; if (far < 26) this.onFoot?.(v, e.speed > 4); }
-        if (!v.partner && far < 30) { const m = v.actor as MonsterView; if (m.look) { if (a === Anim.die) m.look(null); else { this.p.set(cam.x, cam.y, cam.z); if (g) this.p.applyMatrix4(this.inv.copy(g.matrix).invert()); this.p.sub(v.root!.position).applyAxisAngle(UP, -v.root!.rotation.y); m.look(this.p); } } }
+        if (!v.partner && far < 30) { const m = v.actor as MonsterView; if (m.look) { if (a === Anim.die) m.look(null); else if (LED.has(v.name)) this.glare(e, m, g); else { this.p.set(cam.x, cam.y, cam.z); if (g) this.p.applyMatrix4(this.inv.copy(g.matrix).invert()); this.p.sub(v.root!.position).applyAxisAngle(UP, -v.root!.rotation.y); m.look(this.p); } } }
         if (v.partner) this.mateLook(v, v.partner, dt); else if (a !== Anim.die && (e.state & 1) === 0 && v.d2 < threat) threat = v.d2;
       } else if (v.prop) {
         if (e.hp !== v.hp) { if (e.hp < v.hp) v.prop.hit(); v.hp = e.hp; v.prop.setDamage(e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
@@ -126,49 +131,54 @@ export class Beings {
     }
     this.threat = Math.sqrt(threat);
   }
+  /** Точка на теле лежачего: along метров от пояса к голове (меньше нуля — к ногам). */
+  body(v: Seen, along: number, out: Vector3): Vector3 { const r = v.root!, g = v.e.frame ? this.roll.groups[v.e.frame] : undefined; out.set(0, 0.18, along).applyQuaternion(r.quaternion).add(r.position); return g ? out.applyMatrix4(g.matrix) : out; }
   /** Никто не рисуется вплотную к глазам. Где он стоит по правилам, не меняется: v.x, v.z прежние. */
   private keepOff(v: Seen, r: Object3D, g: Object3D | undefined, h: Hero, world: World, dt: number): void {
     const e = v.e, a = e.anim & 127, cam = this.engine.camera.position, dx = v.x - cam.x, dz = v.z - cam.z;
-    v.near = false; const q = v.apart; r.rotation.x = a === Anim.die && q ? r.rotation.x * (1 - ease(6, dt)) : 0; if (v.partner) r.rotation.z = 0; if (a === Anim.die && q) { r.position.x += q.x; r.position.z += q.z; if (v.face !== undefined) r.rotation.y = v.face; v.near = dx * dx + dz * dz < 4; this.f = e.frame; this.w = world; this.y = v.y; return; } // падает там, где его ударили
-    const off = dx * dx + dz * dz > 9 || (h.frame === 0) !== (e.frame === 0) || Math.abs(v.y - h.at.y) > 1.6 || v.name === 'deadtrain'
-      || (v.partner ? (e.state & 2) !== 0 || a === Anim.sit || a === Anim.down : a === Anim.die || (v.name === 'passenger' && (e.state & BEYOND) !== 0));
+    const free = v.partner !== null || LED.has(v.name); v.near = false; if (v.partner && this.bed.on) { v.apart?.reset(); v.sx = v.sz = 0; return; } /* лежит и встаёт там, где лёг: его кладёт Bed */ const q = v.apart; r.rotation.x = a === Anim.die && q ? r.rotation.x * (1 - ease(6, dt)) : 0; r.rotation.z = a === Anim.die && q ? r.rotation.z * (1 - ease(6, dt)) : 0; if (a === Anim.die && q) { r.position.x += q.x; r.position.z += q.z; if (v.face !== undefined) r.rotation.y = v.face; v.near = dx * dx + dz * dz < 4; this.f = e.frame; this.w = world; this.y = v.y; return; } // падает там, где его ударили
+    // Один в вагоне, другой на земле — между ними стена. Но кто спрыгивает, уже снаружи, хотя числится в вагоне.
+    const off = dx * dx + dz * dz > 9 || ((h.frame === 0) !== (e.frame === 0) && Math.abs(h.frame ? h.x : e.x) < car(h.frame || e.frame)!.half - 0.1) || Math.abs(v.y - h.at.y) > 1.6 || v.name === 'deadtrain'
+      || (v.partner ? (e.state & 2) !== 0 || a === Anim.sit || a === Anim.down : a === Anim.die || (v.name === 'vira' && (e.state & 1) !== 0) || (v.name === 'passenger' && (e.state & BEYOND) !== 0));
     if (off) { if (q) { q.reset(); v.sx = v.sz = 0; } return; }
     const s = v.apart ??= new Apart(), p = this.p.copy(cam); if (g) p.applyMatrix4(this.inv.copy(g.matrix).invert()); const ex = p.x, ez = p.z, x = r.position.x, z = r.position.z;
     // Лицо и руки прошлого кадра: в выпаде они впереди подошв.
-    const l = Math.hypot(x - ex, z - ez); let lean = 0; if (l < 2) { if (!v.head?.[0]) v.head = LIMBS.map((n) => r.getObjectByName(n)); if (l > 0.05) for (let i = 0; i < 3; i++) { const b = v.head[i]; if (!b) continue; p.setFromMatrixPosition(b.matrixWorld).applyMatrix4(this.inv.copy(r.matrixWorld).invert()); if (v.partner) p.applyAxisAngle(UP, e.yaw); lean = Math.max(lean, (v.partner ? (p.x * (ex - x) + p.z * (ez - z)) / l : p.z) - (i ? REACH : 0)); } } // чужого разворачиваем лицом, поэтому его выпад всегда к глазам
+    const l = Math.hypot(x - ex, z - ez); let lean = 0; if (l < 2) { if (!v.head?.[0]) v.head = LIMBS.map((n) => r.getObjectByName(n)); if (l > 0.05) for (let i = 0; i < 3; i++) { const b = v.head[i]; if (!b) continue; p.setFromMatrixPosition(b.matrixWorld).applyMatrix4(this.inv.copy(r.matrixWorld).invert()); if (free) p.applyAxisAngle(UP, e.yaw); lean = Math.max(lean, (free ? (p.x * (ex - x) + p.z * (ez - z)) / l : p.z) - (i ? REACH : 0)); } } // чужого разворачиваем лицом, поэтому его выпад всегда к глазам
     v.near = l < 2.2; this.f = e.frame; this.w = world; this.y = v.y; s.update(dt, ex, ez, x, z, e.yaw, lean, this.slide);
     r.position.x += s.x; r.position.z += s.z; const push = Math.hypot(s.x, s.z); v.face = undefined; if (push < 1e-4) { v.sx = v.sz = 0; return; }
-    if (!v.partner) v.face = r.rotation.y += turn(r.rotation.y, Math.atan2(ex - r.position.x, ez - r.position.z)) * smooth(0, 0.3, push);
+    if (!free) v.face = r.rotation.y += turn(r.rotation.y, Math.atan2(ex - r.position.x, ez - r.position.z)) * smooth(0, 0.3, push);
     p.copy(r.position); if (g) p.applyMatrix4(g.matrix); v.sx = p.x - v.x; v.sz = p.z - v.z;
   }
   /** Поза этого кадра уже встала: лицо в выпаде упирается в FACE от глаз. Сначала шаг назад, сколько пускает стена, остаток — откинуть корпус. */
-  private keepFace(v: Seen, g: Object3D | undefined): void {
-    const r = v.root!, b = v.head?.[0], s = v.apart; if (!b || !s) return;
+  private keepFace(v: Seen, g: Object3D | undefined, part = 0): void { // 3 — грудь: Контролер сутулится, она у него впереди подошв
+    if (!part && LED.has(v.name)) this.keepFace(v, g, 3); const r = v.root!, b = v.head?.[part], s = v.apart; if (!b || !s) return;
     const eye = this.eye.copy(this.engine.camera.position); if (g) eye.applyMatrix4(this.inv.copy(g.matrix).invert());
     r.updateWorldMatrix(true, true); const p = this.p.setFromMatrixPosition(b.matrixWorld).applyMatrix4(this.inv.copy(r.matrixWorld).invert()), tall = Math.max(0.6, p.y), ahead = p.z; p.applyAxisAngle(UP, r.rotation.y).add(r.position);
     if (Math.abs(p.y - eye.y) > 0.9) return; let dx = p.x - eye.x, dz = p.z - eye.z, d = Math.hypot(dx, dz), ux = r.position.x - eye.x, uz = r.position.z - eye.z; const u = Math.hypot(ux, uz) || 1; ux /= u; uz /= u;
     // Сколько сдвинуть вдоль линии от глаз к подошвам, чтобы лицо вышло на круг FACE.
     const need = (): number => { if (d >= FACE) return 0; const m = dx * ux + dz * uz; return -m + Math.sqrt(Math.max(0, m * m - d * d + FACE * FACE)); };
-    let k = need(); if (k < 0.005) return; const x = r.position.x, z = r.position.z; this.slide(x, z, ux * k, uz * k, this.to); const mx = this.to.x - x, mz = this.to.z - z;
-    r.position.x += mx; r.position.z += mz; s.x += mx; s.z += mz; v.sx += mx; v.sz += mz; dx += mx; dz += mz; d = Math.hypot(dx, dz); k = need(); // поворот вагона для прицела здесь не важен: сантиметры
+    let k = need(); if (k < 0.005) return; const x = r.position.x, z = r.position.z; s.back(x, z, ux * k, uz * k, this.slide, this.to); const mx = this.to.x - x, mz = this.to.z - z;
+    r.position.x += mx; r.position.z += mz; v.sx += mx; v.sz += mz; dx += mx; dz += mz; d = Math.hypot(dx, dz); k = need(); // поворот вагона для прицела здесь не важен: сантиметры
     if (k <= 0.005) return; const tilt = Math.asin(Math.min(0.95, k / Math.hypot(tall, ahead)));
-    if (v.partner) r.quaternion.premultiply(this.bend.setFromAxisAngle(this.p.set(uz, 0, -ux), Math.min(0.4, tilt))); else r.rotation.x = -Math.min(0.6, tilt); // напарник смотрит куда угодно, поэтому его клоним прочь от глаз
+    r.quaternion.premultiply(this.bend.setFromAxisAngle(this.p.set(uz, 0, -ux), Math.min(v.partner || LED.has(v.name) ? 0.5 : 0.85, tilt))); // клоним прочь от глаз, куда бы он ни смотрел
   }
   private f = 0; private w: World | null = null; private y = 0;
   private readonly slide = (x: number, z: number, dx: number, dz: number, o: { x: number; z: number }): void => { if (this.f) slideInside(this.f, x, z, dx, dz, false, o); else { this.w!.slide(x, z, dx, dz, 0.3, o, this.y); pushOutside(this.net.state.frames, o, this.y + 0.4, 0.3); } };
-  /** Лежачего тянут за ворот: тело само ложится головой туда, куда едет, и так остаётся. Сервер его не поворачивает. */
-  private dragged(v: Seen, dt: number): number {
-    const e = v.e, dx = e.x - v.lx, dz = e.z - v.lz, l = Math.hypot(dx, dz), was = v.root!.rotation.y; if (!v.lies) { v.lies = true; return e.yaw; } if (l < 0.1 * dt || l > 0.5) return was;
-    const q = Math.atan2(dx, dz) - was; return was + Math.atan2(Math.sin(q), Math.cos(q)) * ease(3, dt);
+  /** Контролер поворачивает голову к виноватому, на обоих экранах к одному и тому же. */
+  private glare(e: NetEntity, m: MonsterView, g: Object3D | undefined): void {
+    const t = e.target === this.net.state.me ? null : this.map.get(e.target); if (!e.target || (t === undefined)) { m.look!(null); return; }
+    if (t) this.p.set(t.x, t.y + ((t.e.state & 16) !== 0 ? 1.15 : 1.62), t.z); else this.p.copy(this.engine.camera.position);
+    if (g) this.p.applyMatrix4(this.inv.copy(g.matrix).invert()); this.p.sub(m.root.position).applyAxisAngle(UP, -e.yaw); m.look!(this.p);
   }
   private mateLook(v: Seen, p: PartnerView, dt: number): void {
-    const e = v.e, down = (e.state & 2) !== 0, item = down ? 0 : e.state >> 8, light = (e.state & 1) !== 0; this.mate = v; if (!down) v.lies = false; // лежит: топор выпал, взгляд никуда
-    const saw = (e.anim & 127) === Anim.pull && this.saws(v), now = saw ? -2 : item; if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : item > 0 ? this.net.state.items[item] ?? null : null); }
+    const e = v.e, down = (e.state & 2) !== 0, item = down ? 0 : e.state >> 8, light = (e.state & 1) !== 0; this.mate = v; // лежит: топор выпал, взгляд никуда
+    const a = e.anim & 127, saw = a === Anim.pull && this.saws(v), log = a === Anim.stoke && !down, now = saw ? -2 : log ? -3 : item; // в топку суёт полено, а не топор, который выбран
+    if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : log ? 'wood' : item > 0 ? this.net.state.items[item] ?? null : null); }
     if (light !== v.light) { v.light = light; p.setLight?.(light); }
     p.look?.(down ? 0 : e.pitch);
     const l = v.lamp!, turn = e.frame ? this.net.state.frames[e.frame]?.yaw ?? 0 : 0;
     // Упал — фонарь откатился вперёд и светит на него самого: лежачего видно издали и в темноте, даже если шёл без света.
-    if (down) { const yaw = v.root!.rotation.y + turn, s = Math.sin(yaw), c = Math.cos(yaw); l.pos.set(v.x + s * 1.8 - c * 0.5, v.y + 0.55, v.z + c * 1.8 + s * 0.5); l.dir.set(v.x, v.y + 0.2, v.z).sub(l.pos).normalize(); l.goal = e.frame ? 7 : 34; l.update(dt, 5); return; }
+    if (down) { const yaw = v.root!.rotation.y + turn, s = Math.sin(yaw), c = Math.cos(yaw); const q = e.frame ? 0 : smooth(16, 100, v.d2); l.pos.set(v.x + s * 1.8 - c * 0.5, v.y + 0.55 + q, v.z + c * 1.8 + s * 0.5); l.dir.set(v.x, v.y + 0.2, v.z).sub(l.pos).normalize(); l.goal = e.frame ? 7 : 34 + q * 110; /* с 4–10 м свет выше и ярче: туман съедает тело раньше, чем до него дойдут */ l.update(dt, 5); return; }
     const yaw = e.yaw + turn, c = Math.cos(e.pitch);
     l.pos.set(v.x + v.sx + Math.sin(yaw) * 0.4 - Math.cos(yaw) * 0.2, v.y + 1.25, v.z + v.sz + Math.cos(yaw) * 0.4 + Math.sin(yaw) * 0.2); l.dir.set(Math.sin(yaw) * c, Math.sin(e.pitch), Math.cos(yaw) * c); l.goal = light ? 26 : 0; l.update(dt);
   }

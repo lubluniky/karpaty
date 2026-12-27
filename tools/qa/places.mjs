@@ -1,6 +1,7 @@
 // Обход построек настоящим героем: сходит с поезда, идёт клавишами по точкам, упирается в стены. Хост настоящий: нечестный шаг он вернёт назад («возвраты»).
 //   tools/qa/gpu.sh places --run '(cd server && go build -o ../karpaty-host ./cmd/karpaty) && node tools/qa/places.mjs'      снимки и итог в out/places/
 // Точки — в местных метрах постройки. to: [x, z] дойти; push: [x, z] давить туда полторы секунды, стена должна удержать; y — высота ног над началом постройки, ±0,12.
+import { NO_POLL } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +9,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { parseWorld } from '../../client/src/world/data.ts';
 import { ours } from './host.mjs';
+import { guard } from './alive.mjs';
 
 const ROUTES = {
   hut: { place: 'hut', way: [{ to: [18, 27.4], run: 1 }, { to: [11, 20], run: 1 }, { to: [5, 12], run: 1 }, { to: [-1.1, 6.2], run: 1 }, { to: [-1.1, 2.4] }, { to: [-1.1, 1], y: 0.32, shot: 'inside' }, { push: [0, -6], y: 0.32 }, { push: [6, 0], y: 0.32 }, { push: [-6, 0], y: 0.32 }, { to: [-0.1, -0.1], y: 0.32 }, { to: [-0.1, -1.3], y: 0.32 }, { push: [2, -1.2], y: 0.32 }, { push: [-2, -1.2], y: 0.32 }, { to: [-0.1, -0.1], y: 0.32 }, { to: [1.8, -0.1], y: 0.32, shot: 'stove' }, { push: [1.6, -1.6], y: 0.32 }, { to: [1.8, 1.2], y: 0.32 }, { push: [0.6, 1.3], y: 0.32 }, { to: [1.8, -0.1], y: 0.32 }, { to: [0.1, 0], y: 0.32 }, { push: [0.9, 6], y: 0.32, shot: 'window' }, { to: [-1.1, 0.9], y: 0.32 }, { to: [-1.1, 2.4] }, { to: [-1.1, 6.2], shot: 'out' }, { push: [3, 0], away: 1 }, { to: [5, 12], run: 1 }, { to: [11, 20], run: 1 }, { to: [18, 27.4], run: 1 }, { home: 1 }] },
@@ -21,7 +23,7 @@ const ROUTES = {
 };
 process.on('exit', (c) => { if (c === 13) console.log('браузер умер, прогон не считается'); });
 const only = process.argv[2]?.split(','), out = 'out/places'; mkdirSync(out, { recursive: true });
-const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] }), report = {}; let red = 0;
+const browser = guard(await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] })), report = {}; let red = 0;
 
 /** На странице: ведёт героя и меряет каждый кадр. */
 const hike = async (r) => {

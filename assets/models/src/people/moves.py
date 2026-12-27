@@ -23,6 +23,10 @@ def palm(r, p, s, at, dirn, normal, pole):
     """Приложить ладонь: at — точка запястья, dirn — куда смотрят пальцы, normal — куда смотрит ладонь (в опору)."""
     x = 1 if s == "l" else -1; f0 = r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]; f0 = f0 / np.linalg.norm(f0); n0 = np.array([-x * .82, -.35, .10]); n0 -= (n0 @ f0) * f0; n0 /= np.linalg.norm(n0); d = np.asarray(dirn, float); d /= np.linalg.norm(d); n = np.asarray(normal, float); n = n - (n @ d) * d; n /= np.linalg.norm(n)
     q = mat2q(np.stack([d, n, np.cross(d, n)], 1) @ np.stack([f0, n0, np.cross(f0, n0)], 1).T); return r.ik(p, f"upperarm_{s}", f"forearm_{s}", f"hand_{s}", at, pole, end=q)
+def rail(r, p, s, at, pole, curl=62):
+    """Обхватить кистью вертикальный поручень: at — точка поручня, пальцы ложатся на него снаружи и загибаются внутрь."""
+    x = 1 if s == "l" else -1; d = np.array([-.55 * x, .80, .22]); d /= np.linalg.norm(d); palm(r, p, s, np.asarray(at, float) - d * .085 - [0, 0, .030], d, (.2 * x, 0, 1), pole)
+    f0 = r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]; f0 = f0 / np.linalg.norm(f0); n0 = np.array([-x * .82, -.35, .10]); n0 -= (n0 @ f0) * f0; ax = np.cross(f0, n0); p[f"fingers_{s}"] = qaxis(ax / np.linalg.norm(ax), curl); return p
 def look(r, p, dirn, neck=.4, up=(0, 1, 0)):
     """Повернуть голову лицом в мировое направление dirn; neck — доля, которую берёт шея."""
     d = np.asarray(dirn, float); d = d / np.linalg.norm(d); u = np.asarray(up, float); xax = np.cross(u, d); xax /= np.linalg.norm(xax); q = mat2q(np.stack([xax, np.cross(d, xax), d], 1)); W = r.fk(p); loc = qmul(qinv(W["chest"][0]), q); p["neck"] = slerp(ID, loc, neck); r.set_world(p, "head", q); return p
@@ -154,17 +158,17 @@ def hurt(r):
     c = Pose(); c.move["hips"] = np.array([.01, -.05, -.20]); c.add("hips", 8, 8, 0).add("spine", 10, 6, -2).add("chest", 10, 6, -3); plant(r, c, "l", (.09, 0, -.10), yaw=8, pole=(.1, 0, 1)); plant(r, c, "r", (-.12, 0, -.32), yaw=-16, pole=(-.2, 0, 1)); [arm(r, c, s, (.12, -1, .06), (.03, -1, .16), (0, -1, .1)) for s in "lr"]; c.add("neck", 16, 10, 10).add("head", 18, 14, 22)
     return lambda t: keys(t, [(0, a), (.07, b, "out"), (.17, b), (.32, c, "out"), (.44, c), (.62, a), (.70, a)])
 def step(r, floor=.75, wall=.30):
-    """Дверь паровоза: стоит на подножке (корень на ней, пол на floor выше, косяк в wall впереди), одна рука на косяке, другая на пороге, голова уже внутри. Почти не движется."""
+    """Дверь паровоза: стоит на подножке (корень на ней, пол на floor выше, косяк в wall впереди, поручень паровоза в 0,345 м впереди и 0,32 вбок), одна рука держит поручень, другая на пороге, голова уже внутри. Почти не движется."""
     def f(t):
         k = np.sin(2 * np.pi * t / 6); tw = twitch(t, 3.7); p = Pose(); p.move["hips"] = np.array([.03, -.05, -.05]); p.add("hips", 26, -5, 3).add("spine", 13 + .5 * k, -5, 3).add("chest", 6 + .5 * k, -4, 2)
         plant(r, p, "l", (.11, 0, -.04), yaw=10, pole=(.12, 0, 1)); plant(r, p, "r", (-.12, 0, -.16), yaw=-10, pitch=26, pole=(-.12, 0, 1))
-        palm(r, p, "l", (.36, 1.42, wall + .02), (-.25, .85, .45), (.55, 0, .85), (1., -.7, -.3)); palm(r, p, "r", (-.24, floor + .083, wall + .20), (-.10, -.05, 1), (0, -1, 0), (-1., .55, -.3))
+        rail(r, p, "l", (.32, 1.58, .345), (.25, -.5, -1)); palm(r, p, "r", (-.24, floor + .083, wall + .20), (-.10, -.05, 1), (0, -1, 0), (-1., .55, -.3))
         look(r, p, (.02, .0, 1), neck=.45); p["head"] = qmul(p["head"], qaxis((0, 0, 1), 15 + 2 * k + 12 * tw)); return p
     return f
 def mount(r, floor=.75, inn=.75):
     """Из step в вагон за 0,9 с: колено на порог, вторая нога, встаёт уже внутри. Корень остаётся на подножке; сервер переставит его на (floor вверх, inn вперёд)."""
     a = step(r)(0); h0 = r.pos["hips"][1]; b = Pose(); b.move["hips"] = np.array([0, 1.10 - h0, .16]); b.add("hips", 50, 0, 4).add("spine", 14, 0, 2).add("chest", 6, 0, 0); plant(r, b, "l", (.14, floor, .30), yaw=16, pitch=10, pole=(.7, .2, 1)); plant(r, b, "r", (-.12, .12, -.10), yaw=-8, pitch=45, pole=(-.2, 0, 1))
-    palm(r, b, "l", (.36, 1.42, .32), (-.25, .85, .45), (.55, 0, .85), (1., -.7, -.3)); palm(r, b, "r", (-.24, floor + .083, .58), (-.10, -.05, 1), (0, -1, 0), (-1., .55, -.3)); look(r, b, (0, -.05, 1))
+    rail(r, b, "l", (.32, 1.58, .345), (.1, -.8, -1)); palm(r, b, "r", (-.24, floor + .083, .58), (-.10, -.05, 1), (0, -1, 0), (-1., .55, -.3)); look(r, b, (0, -.05, 1))
     c = Pose(); c.move["hips"] = np.array([0, floor + .62 - h0, .52]); c.add("hips", 48, 0, 2).add("spine", 18, 0, 0).add("chest", 12, 0, 0); plant(r, c, "l", (.12, floor, .50), yaw=12, pole=(.3, 0, 1)); plant(r, c, "r", (-.12, floor, .28), yaw=-12, pitch=46, pole=(-.3, 0, 1)); [arm(r, c, s, (.12, -1, .28), (.03, -1, .22), (0, -1, .2)) for s in "lr"]; look(r, c, (0, -.05, 1))
     d = still(r); d.move["hips"] = d.move["hips"] + np.array([0, floor, inn]); return lambda t: keys(t, [(0, a), (.30, b), (.56, c), (.90, d, "out")])
 def fall(r, land=.36):

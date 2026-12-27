@@ -3,10 +3,12 @@ import { BackSide, Color, DepthTexture, DoubleSide, FogExp2, FrontSide, Group, H
 import { fogU, litU } from './chunks.ts';
 import { Governor } from './governor.ts';
 import { GpuClock } from './gpu.ts';
+import { density, deviceOf, LEVEL, ORDER, type Device } from './level.ts';
 import { Lighting, materials } from './light.ts';
 import { memory } from './memory.ts';
 import { plainPost } from './pass.ts';
 import { shared } from './shared.ts';
+import { Sight } from './sight.ts';
 import { textures } from './textures.ts';
 import type { Engine, EngineOptions, Frame, Glow, Light, Mood, Post, Quality, Room, System } from './types.ts';
 import type { Memory } from './vram.ts';
@@ -17,13 +19,6 @@ export { fogUniforms } from './chunks.ts';
 export { drawFull, FULL_VERTEX } from './pass.ts';
 export type * from './types.ts';
 
-/** Плотность пикселей: на планшете и столе, на телефоне; ниже какой доли не опускаемся; карта теней. */
-const LEVEL = {
-  low: { pad: 1.3, phone: 1.25, floor: 0.6, shadow: 768, samples: 0 },
-  mid: { pad: 1.6, phone: 1.5, floor: 0.65, shadow: 1024, samples: 2 },
-  high: { pad: 2, phone: 1.75, floor: 0.68, shadow: 1024, samples: 2 },
-} as const;
-const ORDER: Quality[] = ['low', 'mid', 'high'];
 const MAX_DT = 0.1, CELL = 64, HANDS_FOV = 50;
 
 interface Entry { s: System; ready: boolean; gone: boolean; mute: number }
@@ -54,6 +49,7 @@ class Core implements Engine {
   private readonly lighting: Lighting;
   private readonly governor = new Governor();
   private readonly gpu: GpuClock;
+  private readonly sight: Sight; private redone = -1e9;
   private readonly plain = plainPost();
   private readonly entries: Entry[] = [];
   private readonly inits: Promise<unknown>[] = [];
@@ -64,7 +60,7 @@ class Core implements Engine {
   private readonly canvas: HTMLCanvasElement;
   /** R11G11B10: 4 байта на точку вместо 8 при той же яркости. Шаг виден только без зерна, а оно у нас есть. */
   private readonly packed: boolean;
-  private readonly phone: boolean; private readonly pinned: number;
+  private readonly device: Device; private readonly pinned: number;
   private running = false; private raf = 0; private last = 0; private resized = true; private shapeChanged = true;
   private readonly observer: ResizeObserver; private lostTimer = 0;
   private readonly onLost?: () => void;
@@ -76,14 +72,13 @@ class Core implements Engine {
     // Единый счётчик видеопамяти: ставится до первых буферов и текстур движка.
     this.mem = textures(this.renderer).memory;
     const r = this.renderer, gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
-    r.info.autoReset = false; r.toneMapping = NoToneMapping; this.gpu = new GpuClock(gl as WebGL2RenderingContext);
+    r.info.autoReset = false; r.toneMapping = NoToneMapping; this.gpu = new GpuClock(gl as WebGL2RenderingContext); this.sight = new Sight(gl as WebGL2RenderingContext);
     // На сервере рисует процессор: подстраиваться не под что, снимок нужен в полном качестве.
     const soft = /llvmpipe|swiftshader|softpipe/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''));
     const q = (ask.get('q') ?? opts.quality ?? 'auto') as Quality | 'auto', fixed = Number(ask.get('dpr') ?? 0);
-    this.phone = Math.min(screen.width, screen.height) < 500;
-    // На iPad по умолчанию mid (плотность 1,6), high остаётся за 2,0; стол, телефон и карта — high.
+        // На iPad по умолчанию mid (плотность 1,6), high выбирают сами; стол, телефон и карта — high.
     const touch = (navigator.maxTouchPoints ?? 0) > 0 || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
-    this.defaultCeil = touch && !this.phone && !soft ? 'mid' : 'high';
+    this.device = deviceOf(Math.min(screen.width, screen.height), touch); this.defaultCeil = this.device === 'pad' && !soft ? 'mid' : 'high';
     const start: Quality = ORDER.includes(q as Quality) ? (q as Quality) : this.defaultCeil;
     this._auto = !ORDER.includes(q as Quality) && !soft;
     this.level = start; this.ceil = start;
@@ -260,7 +255,8 @@ class Core implements Engine {
     const t = performance.now();
     this.place(dt);
     this.stats.own += (performance.now() - t - this.stats.own) * 0.05;
-    if (this.lost) return;
+    // Карту уже отняли, а событие ещё в очереди: кадр на мёртвой карте может занять полсекунды, и экран со словами всё это время не виден.
+    if (this.lost || this.renderer.getContext().isContextLost()) return;
     this.draw(dt);
     this.focus.setFromMatrixPosition(this.camera.matrixWorld).add(this.origin);
   }
@@ -273,6 +269,7 @@ class Core implements Engine {
     r.info.reset();
     r.setRenderTarget(this.target); r.render(this.scene, this.camera);
     post.render(this.shape, this, dt);
+    if (this.running && !this.lost) { const now = performance.now(); r.state.bindFramebuffer(r.getContext().FRAMEBUFFER, null); if (this.sight.look(now)) this.redo(now); }
     const s = this.stats, i = r.info;
     s.calls = i.render.calls; s.tris = i.render.triangles; s.programs = i.programs?.length ?? 0; s.mb = this.mem.mb;
   }
@@ -303,9 +300,9 @@ class Core implements Engine {
   private fit(): void {
     this.resized = false;
     const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight), l = LEVEL[this.level];
-    const top = this.pinned || Math.min(devicePixelRatio || 1, this.phone ? l.phone : l.pad), dpr = this.pinned || Math.max(Math.min(top, 0.75), top * this.governor.scale);
+    const top = this.pinned || Math.min(devicePixelRatio || 1, density(this.level, this.device)), dpr = this.pinned || Math.max(Math.min(top, 0.75), top * this.governor.scale);
     // Экран держим по потолку этого запуска: на ходу canvas не меняется и не мигает.
-    const c = LEVEL[this.ceil], full = this.pinned || Math.min(devicePixelRatio || 1, this.phone ? c.phone : c.pad), f = this.shape, r = this.renderer;
+    const full = this.pinned || Math.min(devicePixelRatio || 1, density(this.ceil, this.device)), f = this.shape, r = this.renderer;
     const ow = Math.round(w * full), oh = Math.round(h * full), tw = Math.max(1, Math.round(w * dpr)), th = Math.max(1, Math.round(h * dpr));
     if (f.outWidth !== ow || f.outHeight !== oh) { r.setPixelRatio(1); r.setSize(ow, oh, false); f.outWidth = ow; f.outHeight = oh; this.shapeChanged = true; }
     if (this.camera.aspect !== w / h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
@@ -336,10 +333,18 @@ class Core implements Engine {
     else if (!on && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
   };
   private lose = (e: Event): void => {
-    e.preventDefault(); this.lost = true; this.gpu.drop();
+    e.preventDefault(); this.lost = true; this.gpu.drop(); this.sight.drop();
     this.doom(18e3); // Chromium возвращает карту и через пять секунд; раньше человеку дают кнопку (game/blind.ts)
   };
   private doom(ms: number): void { clearTimeout(this.lostTimer); this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, ms); }
+  /** Кадры идут, а холст пуст. Сами отбираем у страницы видеокарту и тут же возвращаем: всё собирается заново тем же путём, что после настоящей потери. Не помогло за минуту — страница. */
+  private redo(now: number): void {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext, ext = gl.getExtension('WEBGL_lose_context'), again = now - this.redone < 60e3; this.redone = now; this.sight.drop();
+    // Причина ещё не найдена: пишем, в каком виде застали карту.
+    console.warn(`картинка сломалась: холст пуст, ${again || !ext ? 'обновляю страницу' : 'собираю заново'}. Ошибка ${gl.getError()}, цвет ${gl.getParameter(gl.COLOR_WRITEMASK)}, область ${gl.getParameter(gl.VIEWPORT)}, ножницы ${gl.getParameter(gl.SCISSOR_TEST)}, вызовов ${this.renderer.info.render.calls}, программ ${this.stats.programs}`);
+    if (again || !ext) { this.onLost?.(); return; }
+    ext.loseContext(); setTimeout(() => ext.restoreContext(), 300);
+  }
   private regain = (): void => {
     clearTimeout(this.lostTimer); this.lost = false; this.shaded.clear(); this.renderer.shadowMap.enabled = true; this.renderer.info.autoReset = false; this.lighting.regain();
     this.governor.reset(); this.shapeChanged = true;

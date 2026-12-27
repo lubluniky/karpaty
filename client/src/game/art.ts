@@ -3,10 +3,10 @@ import type { Camera, Object3D, Scene, Vector3, WebGLRenderer } from 'three';
 import type { Quality } from '../engine/types.ts';
 
 export type Lod = 0 | 1 | 2;
-export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; /** Разовый клип сразу на последний кадр. */ settle?(): void; dispose(): void }
+export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; /** Разовый клип сразу на последний кадр. */ settle?(): void; /** Забыть позу прошлого раза: взяли из запаса. */ fresh?(): void; dispose(): void }
 export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight?(on: boolean): void; socket?(name: string): Object3D | null | undefined; look?(pitch: number): void }
 /** Безбилетник: тает и поворачивает голову к точке в осях root. */
-export interface MonsterView extends ActorView { setDissolve?(k: number): void; setLook?(id: number): void; setCase?(on: boolean): void; mark?(state: number, value: number): void; look?(at: Vector3 | null): void }
+export interface MonsterView extends ActorView { setDissolve?(k: number): void; setLook?(id: number): void; setCase?(on: boolean): void; mark?(state: number, value: number): void; struck?(): void; look?(at: Vector3 | null): void }
 /** Руки: root в координатах глаза (−Z вперёд). Рисуются своим углом 50°. */
 export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; /** Рука скрыта: прошлую позу убрать сразу. */ cut?(): void; update(dt: number): void; dispose(): void }
 export interface TrainView {
@@ -19,7 +19,7 @@ export interface PropView { root: Object3D; setLevel(v: number): void; setDamage
 export interface Fx { burst(kind: string, pos: Vector3, dir?: Vector3): void }
 export interface Art {
   initArt(o: { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }): void | Promise<void>;
-  preloadArt(kinds: string[]): Promise<unknown>;
+  preloadArt(kinds: string[], step?: (done: number, all: number) => void): Promise<unknown>;
   createTrain(): TrainView;
   /** Рукав того же цвета, что своя куртка. */
   createHands(jacket?: 'mustard' | 'navy'): HandsView;
@@ -35,6 +35,8 @@ export interface Art {
 }
 export interface Audio {
   unlock(): void;
+  /** После первого кадра: фоново догрузить редкие звуки и реплики главы. */
+  warmup?(chapter?: number): void;
   listener(x: number, y: number, z: number, yaw: number): void;
   play(name: string, pos?: Vector3, volume?: number): void;
   scene(name: string, amount?: number): void;

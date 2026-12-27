@@ -18,7 +18,7 @@ import { Feedback } from './feedback.ts';
 import { Hands } from './hands.ts';
 import { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
-import { clamp, ease, turn } from './math.ts';
+import { clamp, ease, smooth, turn } from './math.ts';
 import { Bench } from './bench.ts';
 import { Carry } from './carry.ts';
 import { Breath } from './steam.ts';
@@ -38,13 +38,13 @@ export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Ar
 
 const WOOD = (q: { id: string; done: boolean }): boolean => !q.done && q.id.endsWith('.wood');
 export class Game implements System {
-  readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; private readonly carry: Carry; private readonly bench: Bench; readonly feedback: Feedback; readonly sound: Sound;
+  readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; private readonly carry: Carry; readonly bench: Bench; readonly feedback: Feedback; readonly sound: Sound;
   /** Фонарь в руке: луч с тенью. */
   readonly torch: Lamp; readonly headlight: Lamp; /** Вещь под взглядом чуть теплеет. */ readonly hint: Lamp;
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private sky = -1; private readonly breath: Breath; private hatch = 1; private told = false;
-  private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
+  private readonly want: Want; private readonly glint: Glint; private fell = 0; private rise = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
@@ -144,6 +144,7 @@ export class Game implements System {
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
     this.sound.update(dt, this.eyes.pos);
+    e.camera.updateWorldMatrix(true, false); // иначе метки ставит взгляд прошлого кадра, и в едущем поезде они отстают
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
     if (ui.goal(this.mark, this.places(net.state.entities.get(net.state.me)))) { const q = this.screen(e, this.v.set(this.mark.x, this.mark.y, this.mark.z)); ui.marker('goal', (q.x + 1) / 2 * this.w, (1 - q.y) / 2 * this.hh, true); } else ui.marker('goal', 0, 0, false);
   }
@@ -161,7 +162,9 @@ export class Game implements System {
   /** Упал: сел там, где стоял, и видит того, кто свалил или тащит. Повёл взглядом сам — больше не мешаем. */
   private fallen(dt: number): void {
     const s = this.q.net.state, me = s.entities.get(s.me), h = this.hero, it = this.q.input.intents, down = !!me && (me.state & 2) !== 0;
-    if (!down) { this.fell = 0; return; } if (this.fell === 0) this.eyes.shake(0.5); this.fell += dt; if (Math.abs(it.lookX) + Math.abs(it.lookY) > 0.002 && this.fell > 0.6) this.fell = Math.max(this.fell, 9);
+    // Поднялся или проснулся заново: пока лежал, смотрел вверх, на того, кто свалил. Глаза сами опускаются к горизонту.
+    if (!down) { if (this.fell > 0) this.rise = 1.2; this.fell = 0; if (this.rise > 0) { this.rise -= dt; if (Math.abs(it.lookX) + Math.abs(it.lookY) > 0.002) this.rise = 0; else if (h.pitch > 0.1) h.aim(h.yaw, 0, Math.min(1, dt * 5)); } return; }
+    this.rise = 0; if (this.fell === 0) this.eyes.shake(0.5); this.fell += dt; if (Math.abs(it.lookX) + Math.abs(it.lookY) > 0.002 && this.fell > 0.6) this.fell = Math.max(this.fell, 9);
     const v = this.fell < 3 ? this.beings.map.get(this.feedback.striker) : undefined; if (!v) return;
     const x = v.x - h.at.x, z = v.z - h.at.z, d = Math.hypot(x, z); if (d > 0.3 && d < 12) h.aim(h.yaw + turn(h.wyaw, Math.atan2(x, z)), Math.atan2(v.y + 1.4 - this.eyes.pos.y, d), Math.min(1, dt * 2.4));
   }
@@ -173,6 +176,8 @@ export class Game implements System {
   private goal(): Vector3 | null {
     const t = this.reach.touch, v = t.seen, h = this.hero, a = h.anim & 127, g = this.aim; if (a !== Anim.pull && a !== Anim.gather && a !== Anim.build) return null;
     if (LEVER[t.deed]) return this.lever(v?.name === 'handbrake' ? 'mv.handbrake' : LEVER[t.deed]!, t.pos);
+    // Дверь открывают за ручку: она стоит у края полотна и едет вместе с ним.
+    if (t.deed === 'door' && v && Math.abs(v.e.x) < 1) { const n = v.e.z > 0 ? 'mv.handle_front' : 'mv.handle_back'; if (this.roll.groups[h.frame]?.getObjectByName(n)) return this.lever(n, t.pos); }
     if (t.deed === 'plank' && v) this.bench.point(v, g); else if (t.deed === 'build' && v) this.roll.nailing(v.e.frame, v.e.x, v.e.y, v.e.z, g);
     else if (v && t.deed === 'pick') { if (this.picked !== v.id) { this.picked = v.id; Carry.middle(v, this.pick); v.root?.parent?.worldToLocal(this.pick); this.pickIn = v.root?.parent ?? null; } g.copy(this.pick); this.pickIn?.localToWorld(g); }
     else if (v && a === Anim.gather) g.set(v.x, v.y, v.z); else if (a === Anim.gather) g.copy(t.pos); else return null;
@@ -206,9 +211,9 @@ export class Game implements System {
     const over = Math.max(Math.abs(x) / 0.94, Math.abs(y) / 0.86), edge = back || over > 1; return edge ? v.set(x / over, y / over, 1) : v.set(x, y, 0);
   }
   private placeMate(e: Engine): Vector3 {
-    const m = this.beings.mate, v = this.v; if (!m) return v.set(0, 0, 0); v.set(m.x, m.y + 2.05, m.z); const far = v.distanceTo(this.eyes.pos), down = (m.e.state & 2) !== 0, { x, y, z: edge } = this.screen(e, v);
+    const m = this.beings.mate, v = this.v; if (!m) return v.set(0, 0, 0); const down = (m.e.state & 2) !== 0; if (down) { this.beings.body(m, 0, v); v.y += 0.35; } else v.set(m.x, m.y + 2.05, m.z); /* метка упавшего на нём самом, а не там, где была голова */ const far = v.distanceTo(this.eyes.pos), { x, y, z: edge } = this.screen(e, v);
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
-    const show = down || (edge ? far > 4 : far > 9); return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
+    const show = down || (edge ? far > 4 : far > 9), lift = down && !edge ? 52 * smooth(2.5, 7, far) : 0; /* издали значок с подписью крупнее тела: поднимаем, чтобы тело было видно под ними */ return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh - lift, show ? 1 : 0);
   }
   dispose(): void { for (const f of this.off) f(); this.sound.dispose(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.bench.dispose(); this.glint.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
 }

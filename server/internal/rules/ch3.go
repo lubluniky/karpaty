@@ -439,7 +439,7 @@ func (c *ch3) body(dt, floor float32) {
 	}
 	c.r.g.SetFrame(e, 2, 0, floor, n.z)
 	e.State, e.Target, e.Value, e.Yaw = 0, 0, 0, 0
-	walks := n.Phase == inWalk || n.Phase == inPass || n.Phase == inBack
+	walks := n.Phase == inWalk || n.Phase == inPass || n.Phase == inBack && n.t >= ctlTurn
 	switch n.Phase {
 	case inDoor:
 		e.State = ctlDoor
@@ -448,7 +448,9 @@ func (c *ch3) body(dt, floor float32) {
 	case inPass:
 		e.State, e.Value = ctlWalks|ctlPassed, c.right // the face to them, not to the wall
 	case inBack:
-		e.State, e.Yaw = ctlLeaves, 3.1416
+		e.State, e.Yaw = ctlLeaves, 3.1416*clamp(n.t/ctlTurn, 0, 1)
+	case inHit:
+		e.State, e.Target, e.Value = ctlTurned|ctlRaised, c.r.g.Players[n.struck].ID, 100
 	case inCheck:
 		if f := n.fault; f.why != faultNone {
 			p, t := c.r.g.Players[f.who], n.left

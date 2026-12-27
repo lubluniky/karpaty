@@ -1,17 +1,20 @@
 // Проёмы вдвоём на настоящем сервере: один стоит у рации, второй ходит кабина → салон → кабина и к боковым дверям, под углом до 45° и мимо середины на 25 см. Потом меняются.
 //   PART=doors, out или boiler — одна часть вместо трёх, каждая около минуты.
 //   tools/qa/gpu.sh dveri --run '(cd server && go build -o ../karpaty-host ./cmd/karpaty) && node tools/qa/dveri.mjs'     код 1, если кто-то застрял. То же перебором без браузера: client/src/game/doors.test.ts.
+import { NO_POLL } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { guard } from './alive.mjs';
+import { ours } from './host.mjs';
 
 const wait = (ms) => new Promise((f) => setTimeout(f, ms)), dir = mkdtempSync(join(tmpdir(), 'dveri-')), PORT = 31000 + (process.pid % 2000) * 5, hosts = []; process.on('exit', () => { for (const p of hosts) p.kill('SIGKILL'); });
-const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
-const host = (save, port, ...a) => { const p = spawn('./karpaty-host', ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '3', ...a], { stdio: 'ignore' }); hosts.push(p); return () => new Promise((f) => { p.once('exit', f); p.kill('SIGTERM'); }); };
+const browser = guard(await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] }));
+const host = (save, port, ...a) => { const p = spawn('./karpaty-host', ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '3', ...a], { stdio: 'ignore' }); hosts.push(p); return Object.assign(() => new Promise((f) => { p.once('exit', f); p.kill('SIGTERM'); }), { p }); };
 const open = async (port, n) => { const p = await (await browser.newContext({ viewport: { width: 480, height: 320 } })).newPage(); p.bad = []; p.on('pageerror', (e) => p.bad.push(e.message)); await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&q=low&hero=${n}`, { timeout: 110000 }); await p.waitForFunction(() => document.documentElement.dataset.ready === '1' && globalThis.karpaty.game.placed, null, { timeout: 90000 }); return p; };
-const first = join(dir, 'first.json'); { const down = host(first, PORT, '-new'); await wait(1500); const two = await Promise.all([open(PORT, 0), open(PORT, 1)]); await wait(2000); await down(); for (const p of two) await p.close(); }
+const first = join(dir, 'first.json'); { const down = host(first, PORT, '-new'); await ours(down.p, PORT); const two = await Promise.all([open(PORT, 0), open(PORT, 1)]); await wait(2000); await down(); for (const p of two) await p.close(); }
 
 /** Ходит настоящей клавишей: встал на место, повернулся на угол, держит W, взгляд не правит. */
 const go = async (part) => {
@@ -39,7 +42,7 @@ const go = async (part) => {
 let code = 0;
 await Promise.all([0, 1].map(async (who) => {
   const save = join(dir, `${who}.json`), j = JSON.parse(readFileSync(first, 'utf8')); for (const p of j.players) Object.assign(p, p.Hero === who ? { Frame: 1, X: 0, Y: 1.05, Z: -2 } : { Frame: 1, X: -0.6, Y: 1.05, Z: -1.65 }); writeFileSync(save, JSON.stringify(j));
-  const down = host(save, PORT + 1 + who); await wait(1500); const pages = await Promise.all([0, 1].map((n) => open(PORT + 1 + who, n))), r = await (pages[who].on('console', (m) => { if (m.text().startsWith('хід')) console.log(`   ${who}: ${m.text()}`); }), pages[who].evaluate(go, process.env.PART ?? '')), errs = pages.flatMap((p) => p.bad);
+  const down = host(save, PORT + 1 + who); await ours(down.p, PORT + 1 + who, { quiet: true }); const pages = await Promise.all([0, 1].map((n) => open(PORT + 1 + who, n))), r = await (pages[who].on('console', (m) => { if (m.text().startsWith('хід')) console.log(`   ${who}: ${m.text()}`); }), pages[who].evaluate(go, process.env.PART ?? '')), errs = pages.flatMap((p) => p.bad);
   if (r.bad.length || errs.length || !r.mate || Math.max(0, ...r.outs) > 3) code = 1; console.log(`${r.bad.length || errs.length || !r.mate ? 'ПЛОХО ' : 'хорошо'} герой ${who}: проходов ${r.n}, застрял ${r.bad.length}, самый долгий ${r.worst.toFixed(2)} с; ногами на землю ${r.outs.length} из 20, до ${Math.max(0, ...r.outs).toFixed(2)} с, назад ${r.ins.length}, до ${Math.max(0, ...r.ins).toFixed(2)} с, здоровье ${r.hp}; от котла вбок ${r.side}, сошёл ${r.fell}; кадров в секунду ${r.fps}, сервер возвращал ${r.back}, второй стоит ${r.mate} ${errs.slice(0, 2).join('; ')}`); for (const q of r.bad) console.log('   ' + q); await down();
 }));
 await browser.close(); process.exit(code);
