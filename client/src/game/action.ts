@@ -101,7 +101,7 @@ export class Reach {
       if (deed === 'plank' && (this.count('wood') < 1 || this.count('plank') >= 2)) deed = 'none'; // досок уже на щит
       if (deed === 'sit' && this.held().startsWith('ticket')) deed = 'none'; // читают билет: лавка не перебивает
       if (deed === 'saw' && v.e.hp <= 0) deed = 'none'; // уже распилена
-      if ((talk && LEVERS.has(deed)) || (gate && (LEVERS.has(deed) || deed === 'radio'))) deed = 'none';
+      if ((talk && LEVERS.has(deed)) || (gate && deed !== 'pick' && deed !== 'revive')) deed = 'none';
       const asked = this.want.has(v.name); if (asked) size *= 1.5; // то, что просит задание, ловится легче
       if ((deed === 'door' || deed === 'sit') && h.canLeap && h.leap.sure) continue; if (deed === 'door') { if (!foe) { const t = this.leaf(v, o, d, poses[v.e.frame]); if (t > 0 && t < REACH && t < wall && 0.4 + t * 0.12 < best) { best = 0.4 + t * 0.12; this.set(deed, v); this.spot.copy(d).multiplyScalar(t).add(o); } continue; } } // смотрят на лестницу или в люк: дверь и лавка рядом молчат
       if (deed === 'none' || (foe && deed !== 'revive' && deed !== 'saw')) continue;
