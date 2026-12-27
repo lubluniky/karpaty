@@ -27,7 +27,7 @@
     { "id": "place5", "type": "look", "point": "place5" },
     { "id": "table", "type": "look", "frame": 2, "at": [-0.95, 1.8, 2.02] },
     { "id": "dawn", "type": "dawn", "frame": 2, "at": [0, 1.05, 0] },
-    { "id": "handset5", "type": "handset", "point": "handset5", "at": [0, 0.92, 0] } ],
+    { "id": "handset5", "type": "handset", "point": "handset5", "at": [0, 0.9225, 0], "yaw": 3.1416 } ],
   "loot": [],
   "cast": {
     "scene": "terminal",
