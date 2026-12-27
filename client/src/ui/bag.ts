@@ -2,7 +2,7 @@
 import type { Net } from '../net/types.ts';
 import { Do, type Slot } from '../net/proto.gen.ts';
 import { BUILDS, ITEMS, RECIPES } from '../game/data.ts';
-import { nameOf } from './goal.ts';
+import { nameOf } from './who.ts';
 import { el } from './dom.ts';
 import { icon } from './icons.ts';
 import { t } from './i18n.ts';
