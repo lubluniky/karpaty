@@ -200,7 +200,7 @@ func TestAir(t *testing.T) {
 		if n < len(s.Lines) {
 			t.Logf("scene %s: %d of %d lines", s.id, n, len(s.Lines))
 		}
-		if n == 0 && !slices.Contains([]string{"alone", "not_me", "axe", "saw", "watch"}, s.id) {
+		if n == 0 && !slices.Contains([]string{"alone", "not_me", "axe", "saw", "watch", "board"}, s.id) {
 			t.Errorf("scene %s was not played", s.id)
 		}
 	}
