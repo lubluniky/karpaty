@@ -135,15 +135,15 @@ def bogie(M, zc, k):
     M.hue = (.80, .74, .70)
     for s in (-1, 1):
         x = s * .60; poly = [(-.80, .24), (-.80, .36), (-.62, .40), (-.40, .50), (.40, .50), (.62, .40), (.80, .36), (.80, .24), (.68, .22), (.42, .22), (.30, .36), (-.30, .36), (-.42, .22), (-.68, .22)]; M.push((x, 0, zc)); M.prism(poly[::1], .03, "rust", .005, 0)
-        for a in (-AX, AX): M.box((s * .045, .30, a), (.10, .15, .15), "iron", "y", .012, C=.55); M.box((s * .10, .30, a), (.02, .09, .09), "iron", "y", .008, C=.6)
-        for i in range(5): M.box((s * .05, .40 + i * .016, 0), (.055, .013, .52 - i * .09), "iron", "z", .002, C=.5)      # рессора
+        for a in (-AX, AX): M.box((s * .045, .30, a), (.10, .15, .15), "iron", "y", .012, C=1.); M.box((s * .10, .30, a), (.02, .09, .09), "steel", "y", .008, C=.9)
+        for i in range(5): M.box((s * .05, .40 + i * .016, 0), (.055, .013, .52 - i * .09), "steel", "z", .002, C=.62 + .1 * (i % 2))      # рессора
         M.tube([(s * .05, .30, -.24), (s * .05, .42, -.24)], .012, "iron", 5, C=.5); M.tube([(s * .05, .30, .24), (s * .05, .42, .24)], .012, "iron", 5, C=.5); rivets(M, [(s * .017, .44, a) for a in (-.34, -.26, .26, .34)], (s, 0, 0), .013); M.pop()
     M.box((0, .50, zc), (1.22, .10, .26), "rust", "x", .008); M.box((0, .62, zc), (.42, .14, .34), "rust", "x", .01); [M.box((0, .34, zc + a), (1.18, .07, .05), "rust", "x", .005) for a in (-.80, .80)]
     n = M.name
     for i, a in enumerate((-AX, AX)):
         w = f"wheel_{2 * k + i + 1}"; MV[w] = {"wheel": RW}; M.to("mv." + w, (0, RW, zc + a)); M.push((0, RW, zc + a), (0, 0, np.pi / 2)); M.hue = (.8, .76, .72); M.lathe([(.042, -.60), (.042, .60)], "iron", n=8, C=.6)
-        for s in (-1, 1): pr = [(.04, .335), (.085, .34), (.10, .365), (.225, .372), (.245, .335), (.335, .335), (.332, .352), (.302, .362), (.296, .46), (.25, .46), (.235, .41), (.10, .425), (.085, .46), (.04, .46)]; pr = pr if s > 0 else [(r, -y) for r, y in pr[::-1]]; M.lathe(pr, "iron", n=20, C=.75)
-        for q in range(0 if K.q else 6): t = q * np.pi / 3; [M.lathe([(.028, s * .4231), (0, s * .4235)][::1 if s > 0 else 1], "coal", (.165 * np.sin(t), 0, .165 * np.cos(t)), 6, C=.4) for s in (1,)]
+        for s in (-1, 1): pr = [(.04, .335), (.085, .34), (.10, .365), (.225, .372), (.245, .335), (.335, .335), (.332, .352), (.302, .362), (.296, .46), (.25, .46), (.238, .392), (.10, .402), (.085, .46), (.04, .46)]; pr = pr if s > 0 else [(r, -y) for r, y in pr[::-1]]; q_ = pr if s > 0 else pr[::-1]; [(setattr(M, "hue", (1, 1, 1) if m == "steel" else (.8, .76, .72)), M.lathe((lambda g: g if s > 0 else g[::-1])(q_[a0:b0 + 1]), m, n=20, C=c)) for a0, b0, m, c in ((0, 5, "iron", .8), (5, 9, "steel", 1.), (9, 13, "iron", .52))]      # гребень, катание и кромка обода стёрты до блеска
+        for q in range(0 if K.q else 8): t = q * np.pi / 4; [M.lathe([(.034, s * .4035), (0, s * .4038)][::1 if s > 0 else 1], "coal", (.165 * np.sin(t), 0, .165 * np.cos(t)), 7, C=.25) for s in (1,)]
         M.pop()
     M.to(n); M.hue = (1, 1, 1)
 def under(M):
@@ -161,4 +161,4 @@ def build(shop=False, q=0):
     cnt("площадки"); roof(M); cnt("крыша"); [bogie(M, z, k) for k, z in enumerate((BOG, -BOG))]; cnt("тележки"); under(M); cnt("низ"); return M
 def tint(P, N, C):
     """Погода: грязь от колёс снизу, потёки под окнами, копоть у крыши и на ней."""
-    x, y, z = P.T; h = y - FL; n = np.sin(P @ np.array([5.1, 3.7, 4.3])) * np.sin(P @ np.array([-3.3, 6.1, 2.9]) + 1) * .5 + np.sin(P @ np.array([13., 9, 11])) * .25; g = np.interp(h, [-.8, -.3, -.12, .25, .8, 1.7, 2.1, 2.3], [.60, .72, .62, .88, 1, 1, .80, .72]) * (1 + n * .16); wall = (np.abs(x) > XO - .05) & (h > -.2) & (h < .84); w = np.min(np.abs(z[:, None] - np.array(K.win)), 1); g *= np.where(wall, 1 - .22 * np.exp(-((w - W2) / .10) ** 2), 1); mud = np.clip(-h * 1.3 + n * .3, 0, 1)[:, None] * .35; return C * g[:, None] * (1 - mud * np.array([.05, .22, .45]))
+    x, y, z = P.T; h = y - FL; n = np.sin(P @ np.array([5.1, 3.7, 4.3])) * np.sin(P @ np.array([-3.3, 6.1, 2.9]) + 1) * .5 + np.sin(P @ np.array([13., 9, 11])) * .25; g = np.interp(h, [-.8, -.3, -.12, .25, .8, 1.7, 2.1, 2.3], [.60, .72, .62, .88, 1, 1, .80, .72]) * (1 + n * .16); wall = (np.abs(x) > XO - .05) & (h > -.2) & (h < .84); w = np.min(np.abs(z[:, None] - np.array(K.win)), 1); g *= np.where(wall, 1 - .22 * np.exp(-((w - W2) / .10) ** 2), 1); mud = np.clip(-h * 1.3 + n * .3, 0, 1)[:, None] * .35; clean = (h < -.45) & (C.min(1) > .97); g = np.where(clean, 1, g); mud[clean] = 0; return C * g[:, None] * (1 - mud * np.array([.05, .22, .45]))
