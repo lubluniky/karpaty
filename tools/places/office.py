@@ -55,7 +55,7 @@ bm = bmesh.new(); bm.faces.new([bm.verts.new(q) for q in ((GL[0], SILL, Z1), (GL
 for dz in (-.018, .018): bl.box(f"mark{dz}", (.004, .022, .013), (X0 + .152, FL + 1.24, PZ[1] + .035 + dz), "enamel", 0, (45, 0, 0), tint=(1.5, 1.4, 1.2))                                                    # на косяке два светлых уголка от билетов
 # ---------- стена ячеек: решётка из реек, ячейки настоящие ----------
 CZ0, CZ1, CY0, CY1, NZ, NY, DP = -7.42, -1.40, FL + .52, FL + 2.12, 43, 16, .052; pz, py = (CZ1 - CZ0) / NZ, (CY1 - CY0) / NY
-face("cells.back", (AX - .006, CY0, CZ0), (0, 0, CZ1 - CZ0), (0, CY1 - CY0, 0), (-1, 0, 0), "planks", .5, (.40, .32, .26), var=.2, grain="z")
+face("cells.back", (AX - .006, CY0, CZ0), (0, 0, CZ1 - CZ0), (0, CY1 - CY0, 0), (-1, 0, 0), "planks", .5, (.62, .51, .42), var=.2, grain="z")
 for i in range(NZ + 1): bl.box(f"cellv{i}", (DP, CY1 - CY0, .011), (AX - DP / 2 - .004, (CY0 + CY1) / 2, CZ0 + i * pz), "planks", 0, tint=tuple(V3(.74, .60, .47) * u(.8, 1.15)), grain="y")
 for j in range(NY + 1): bl.box(f"cellh{j}", (DP + .006, .012, CZ1 - CZ0), (AX - DP / 2 - .007, CY0 + j * py, (CZ0 + CZ1) / 2), "planks", 0, tint=tuple(V3(.80, .65, .50) * u(.85, 1.12)), grain="z")
 for s in (0, 1): bl.box(f"cellf{s}", (.085, CY1 - CY0 + .16, .07), (AX - .042, (CY0 + CY1) / 2, (CZ0 - .035, CZ1 + .035)[s]), "planks", .005, tint=(.62, .49, .38), grain="y"); bl.box(f"cellg{s}", (.085 + s * .05, .07, CZ1 - CZ0 + .14), (AX - .042 - s * .025, (CY0 - .035, CY1 + .035)[s], (CZ0 + CZ1) / 2), "planks", .005, tint=(.62, .49, .38), grain="z")
@@ -90,7 +90,7 @@ for i, x in enumerate((10.05, 10.6, 11.5, 12.4, 13.1, 13.95)): bl.cyl(f"schn{i}"
 bl.box("file", (3.3, 1.74, .44), (12.55, FL + .90, AZ + .225), "veneer", .008, tint=(.52, .43, .37)); bl.box("file.t", (3.38, .04, .50), (12.55, FL + 1.79, AZ + .25), "veneer", .006, tint=(.62, .52, .45))                              # картотека, один ящик выдвинут
 for i in range(8):
     for j in range(6): o = .19 if (i, j) == (5, 3) else 0; x, y = 11.115 + i * .41, FL + .17 + j * .278; bl.box(f"dr{i}{j}", (.385, .254, .016 + o), (x, y, AZ + .452 + o / 2), "veneer", 0, tint=tuple(V3(.70, .58, .48) * u(.82, 1.12))); bl.box(f"drp{i}{j}", (.075, .032, .012), (x, y + .03, AZ + .466 + o), "brass", 0, tint=(.7, .6, .45))
-bl.box("board", (.024, 1.16, 2.30), (x1 - .012, FL + 1.50, 1.62), "planks", 0, tint=(.50, .41, .33), grain="z"); [bl.box(f"board{k}", (.036, .05, 2.36) if k < 2 else (.036, 1.2, .05), (x1 - .018, FL + 1.50 + (.58, -.58, 0, 0)[k], 1.62 + (0, 0, 1.15, -1.15)[k]), "planks", 0, tint=(.62, .5, .4)) for k in range(4)]     # доска под фотографии, сами они отдельно
+bl.box("board", (.024, 1.16, 2.30), (x1 - .012, FL + 1.50, 1.62), "planks", 0, tint=(.78, .65, .53), grain="z"); [bl.box(f"board{k}", (.036, .05, 2.36) if k < 2 else (.036, 1.2, .05), (x1 - .018, FL + 1.50 + (.58, -.58, 0, 0)[k], 1.62 + (0, 0, 1.15, -1.15)[k]), "planks", 0, tint=(.62, .5, .4)) for k in range(4)]     # доска под фотографии, сами они отдельно
 sign("text.note", "note", (.15, .19), (x0 + .008, FL + 1.50, -1.), (0, 90, 2), .012, 4)
 sign("text.tt", "timetable", (.62, .84), (x0 + .009, FL + 1.62, 2.6), (0, 90, -.8), .008, 3)
 CK = (8.30, FL + 2.22, z1 - .05); bl.cyl("ck.b", (*CK[:2], z1), (*CK[:2], z1 - .07), .235, "iron", n=24, bevel=0, tint=(.5, .5, .5)); sign("text.ck", "clock", (.42, .42), (CK[0], CK[1], z1 - .0725), (0, 180, 0), disc=True)
@@ -107,11 +107,15 @@ for v in ash.data.vertices: k = 1 + .75 * noise.noise(Vector((v.co.x * 14, v.co.
 bl.pipe("st.p", [(SX, FL + .79, SZ - .13), (SX, TOP + .02, SZ - .13)], .058, "rust", n=12, tint=(.5, .46, .44))
 # ---------- лампы ----------
 def shade(n, at, r=.20):
-    """Плафон из lib попроще: их тут три, а сетка на счету."""
+    """Плафон из lib попроще: их тут четыре, а сетка на счету."""
     bl.lathe("shade.in" + n, [(.03, .10), (r * .55, .066), (r * .93, .008), (r, 0)], at, "enamel", n=16, tint=(1.1, 1.1, 1.0)); bl.lathe("shade.out" + n, [(r, 0), (r * 1.02, .010), (r * .57, .076), (.040, .108), (.034, .16), (0, .165)], at, "paint", n=16, tint=(.32, .42, .36)); bl.lathe("socket" + n, [(.014, .02), (.02, .035), (.02, .09)], at, "bakelite", n=8)
 wire = lambda n, p: bl.pipe(n, p, .007, "bakelite", bend=.02, n=5)
-def pendant(n, x, y, z, w, rng): shade(n, (x, y, z)); g = bl.lathe("glow.bulb", [(0, -.052), (.016, -.047), (.028, -.022), (.016, .012), (.012, .026)], (x, y, z), bl.emissive("glow"), n=10); g.visible_shadow = False; wire("w." + n, [(x, y + .16, z), (x, TOP, z)]); lamp(n, (x, y - .035, z), w, rng)
-pendant("desk", 12., FL + 1.98, 6.95, 105, 8.); META["lamps"][-1]["power"] = 10; shade("h", (8.75, FL + 2.42, -4.3)); wire("w.hall", [(8.75, FL + 2.58, -4.3), (8.75, TOP, -4.3)])          # в коридоре лампы нет, пустой плафон
+def bulb(n, at, w, rng): shade(n, at); g = bl.lathe("glow.bulb", [(0, -.052), (.016, -.047), (.028, -.022), (.016, .012), (.012, .026)], at, bl.emissive("glow"), n=10); g.visible_shadow = False; lamp(n, (at[0], at[1] - .035, at[2]), w, rng)
+def pendant(n, x, y, z, w, rng): bulb(n, (x, y, z), w, rng); wire("w." + n, [(x, y + .16, z), (x, TOP, z)])
+pendant("desk", 12., FL + 1.98, 6.95, 105, 8.); META["lamps"][-1]["power"] = 10
+pendant("hall", 8.75, FL + 2.42, -4.3, 70, 5); META["lamps"][-1]["power"] = 6                                                    # слабая: стена ячеек читается без фонаря, углы коридора нет
+BZ, BY = 1.62, FL + 2.40; bl.pipe("sc", [(x1, BY + .10, BZ), (x1 - .16, BY + .27, BZ), (x1 - .62, BY + .27, BZ), (x1 - .62, BY + .15, BZ)], .011, "iron", bend=.07, n=6); bl.cyl("sc.r", (x1, BY + .10, BZ), (x1 - .02, BY + .10, BZ), .05, "iron", n=10, bevel=0)
+bulb("board", (x1 - .62, BY, BZ), 26, 3.6); META["lamps"][-1]["power"] = 4; wire("w.board", [(x1 - .012, BY + .13, BZ), (x1 - .012, TOP, BZ)])         # бра над доской со снимками
 wire("run", [(8.75, TOP - .012, -4.3), (8.75, TOP - .012, AZ - .13)]); bl.box("swb", (.03, .26, .18), (x0 + .016, FL + 1.62, 3.45), "bakelite", .006); wire("swc", [(x0 + .02, FL + 1.75, 3.45), (x0 + .02, TOP - .01, 3.45), (12., TOP - .01, 3.45), (12., TOP - .01, 6.95)])
 BX = OUT_[0]; bl.pipe("br", [(BX, FL + 2.62, 6.55), (BX - .42, FL + 2.82, 6.55), (BX - .55, FL + 2.72, 6.55), (BX - .55, FL + 2.62, 6.55)], .014, "iron", bend=.08, n=6); shade("d", (BX - .55, FL + 2.46, 6.55))
 META["rooms"] = [dict(min=[X0 - .06, FL - .12, Z0 - .12], max=[X1 + .06, TOP + .12, Z1 + .12], power=.45)]               # одна коробка на дом: иначе из коридора в комнате виден туман
