@@ -8,6 +8,8 @@
  "act.throttle.off": "Убрать ход",
  "act.brake": "Тормоз паровоза",
  "act.brake.off": "Отпустить тормоз паровоза",
+ "act.handbrake": "Затянуть ручной тормоз",
+ "act.handbrake.off": "Отпустить ручной тормоз",
  "act.whistle": "Гудок",
  "act.radio": "Рация",
  "act.door.open": "Открыть",

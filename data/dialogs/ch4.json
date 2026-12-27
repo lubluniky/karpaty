@@ -1,0 +1,228 @@
+{
+ "chapter": 4,
+ "scenes": {
+  "ice": {
+   "on": "ride:200",
+   "until": "ev:warned",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch4.ice.1",
+     "wait": 5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.ice.2",
+     "wait": 3
+    }
+   ]
+  },
+  "warned": {
+   "on": "ev:warned",
+   "until": "ev:switched",
+   "pri": 5,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch4.warned.1",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.warned.2",
+     "wait": 3
+    }
+   ]
+  },
+  "stopped": {
+   "on": "ev:stopped",
+   "until": "ev:switched",
+   "pri": 4,
+   "delay": 1,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch4.stopped.1",
+     "wait": 4
+    }
+   ]
+  },
+  "alone": {
+   "on": "ev:alone",
+   "until": "ev:switched",
+   "solo": true,
+   "lines": [
+    {
+     "who": "voice",
+     "key": "scene.ch4.alone.1",
+     "wait": 3
+    }
+   ]
+  },
+  "not_me": {
+   "on": "after:alone",
+   "until": "ev:switched",
+   "delay": 7,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch4.not_me.1",
+     "wait": 3
+    }
+   ]
+  },
+  "stay": {
+   "on": "ev:switched",
+   "until": "stop:booth",
+   "delay": 2,
+   "pri": 4,
+   "lines": [
+    {
+     "who": "voice",
+     "key": "scene.ch4.stay.1",
+     "wait": 3.5
+    },
+    {
+     "who": "voice",
+     "key": "scene.ch4.stay.2",
+     "wait": 3.5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.stay.3",
+     "wait": 3.5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.stay.4",
+     "wait": 3
+    }
+   ]
+  },
+  "booth": {
+   "on": "stop:booth",
+   "until": "ev:left",
+   "delay": 2,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch4.booth.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.booth.2",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.booth.3",
+     "wait": 3
+    }
+   ]
+  },
+  "stocked": {
+   "on": "ev:stocked",
+   "until": "ev:left",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch4.stocked.1",
+     "wait": 3
+    }
+   ]
+  },
+  "left": {
+   "on": "ev:left",
+   "until": "ev:behind",
+   "delay": 3,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch4.left.1",
+     "wait": 4
+    }
+   ]
+  },
+  "behind": {
+   "on": "ev:behind",
+   "until": "ev:away",
+   "pri": 5,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch4.behind.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.behind.2",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.behind.3",
+     "wait": 3
+    }
+   ]
+  },
+  "empty": {
+   "on": "ride:1950",
+   "until": "ev:away",
+   "pri": 4,
+   "lines": [
+    {
+     "who": "voice",
+     "key": "scene.ch4.empty.1",
+     "wait": 4
+    },
+    {
+     "who": "voice",
+     "key": "scene.ch4.empty.2",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.empty.3",
+     "wait": 3.5
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.empty.4",
+     "wait": 3
+    }
+   ]
+  },
+  "away": {
+   "on": "ev:away",
+   "delay": 14,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch4.away.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.away.2",
+     "wait": 3
+    }
+   ]
+  },
+  "end": {
+   "on": "ride:3420",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch4.end.1",
+     "wait": 4
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch4.end.2",
+     "wait": 3
+    }
+   ]
+  }
+ }
+}

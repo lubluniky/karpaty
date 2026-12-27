@@ -118,6 +118,7 @@ func besieged(t testing.TB, c siegeCase, seed int64, skill float64, trace bool) 
 	tick(t, g, 0.1)
 	hero(a).Off = false
 	g.Put(a, 0, c.from[0], 0, c.from[1])
+	a.Yaw = 0
 	for _, f := range c.foes {
 		r.appear(modeCome, f[0], f[1])
 	}
