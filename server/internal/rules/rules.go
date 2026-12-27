@@ -5,7 +5,7 @@ import (
 	"math"
 
 	"karpaty/internal/game"
-	"karpaty/internal/personal"
+	"karpaty/internal/own"
 	"karpaty/internal/proto"
 )
 
@@ -48,7 +48,7 @@ type Rules struct {
 
 	Log func(what string, p *game.Player) // for bots and tests
 
-	Personal *personal.File // what the owner wrote, may be nil: see own.go
+	Personal *own.File // what the owner wrote, may be nil: see own.go
 }
 
 type spot struct {
