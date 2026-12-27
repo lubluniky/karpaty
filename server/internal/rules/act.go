@@ -273,6 +273,7 @@ func (r *Rules) work(p *game.Player, i int) {
 	r.emit(ev{what: what, src: p.ID, x: o.X, z: o.Z})
 	r.s.Stats.Chopped++
 	r.log("cut", p)
+	r.found(p, r.g.Map.ObjectTypes[o.Type])
 	if d.gives != 0 {
 		r.gain(p, d.gives, d.N)
 	}

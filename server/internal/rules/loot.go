@@ -81,6 +81,9 @@ func (r *Rules) owned(item uint16) (n int) {
 			n += count(p.Self.Slots, item)
 		}
 	}
+	if item == r.d.tickets[0] || item == r.d.tickets[1] {
+		return // nobody reads a ticket in a chest
+	}
 	for f := range r.fix {
 		for _, e := range r.fix[f] {
 			n += count(fixed(e).Slots, item)

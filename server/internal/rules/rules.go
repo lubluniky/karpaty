@@ -28,9 +28,9 @@ type Rules struct {
 
 	beams  [2]beam
 	count  tally
-	said   map[string]float64
 	near   []spot
 	quest  []proto.Quest
+	turnAt float64 // when to tell again whose turn it is
 	talker talker
 
 	Log func(what string, p *game.Player) // for bots and tests
@@ -69,6 +69,10 @@ type State struct {
 	Fired   map[string]bool // what is said once a chapter
 	Phase   uint8
 	Done    bool
+	Stand   float32 // seconds since the train stopped short
+	Over    float32 // seconds since the chapter ended
+	Next    uint8
+	Air     air
 	Stats   Stats
 }
 
@@ -78,7 +82,7 @@ type Stats struct {
 	Together, Apart                                              float64
 }
 
-func New() *Rules { return &Rules{said: map[string]float64{}} }
+func New() *Rules { return &Rules{} }
 
 func (r *Rules) Tables(g *game.Game) (game.Tables, error) {
 	r.g = g
@@ -108,8 +112,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	}
 	r.mons, r.items, r.builds, r.wins, r.doors, r.tree = nil, nil, nil, nil, nil, nil
 	r.fix = [game.Frames][]*game.Entity{}
-	clear(r.said)
-	r.talker.reset()
+	if err := r.talker.chapter(g, r.ch); err != nil {
+		return err
+	}
 	if saved != nil {
 		if err := json.Unmarshal(saved, &r.s); err != nil {
 			return err
@@ -150,6 +155,9 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	}
 	if r.s.Fired == nil {
 		r.s.Fired = map[string]bool{}
+	}
+	if r.s.Air.Said == nil {
+		r.s.Air.Said, r.s.Air.Turn = map[string]float64{}, map[string]int{}
 	}
 	r.publish()
 	r.checkQuests()
@@ -210,6 +218,7 @@ func (r *Rules) begin() {
 		r.seat(p)
 		r.show(p)
 	}
+	r.dress()
 	r.emit(ev{what: proto.WhatChapter, n: int(g.World.Chapter)})
 }
 
