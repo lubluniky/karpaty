@@ -310,7 +310,7 @@
 .load-rule{position:absolute;left:calc(max(var(--sl),1.4rem) + 5vw);right:5vw;bottom:calc(max(var(--sb),1em) + 4vh);margin:0;font:1.02em/1.35 Mashynka,monospace;color:#8f9a9d}
 .load .go{position:absolute;left:calc(max(var(--sl),1.4rem) + 5vw);bottom:calc(46% - 10.6em);width:13em;height:2.9em}
 
-.blank{position:fixed;inset:0;z-index:9}.blank .load-what{max-width:min(34em,86vw);bottom:auto;top:calc(54% + 1em);line-height:1.4}.blank .go{bottom:auto;top:calc(54% + 7em)}
+.load.gl{z-index:9}.blank{position:fixed;inset:0;z-index:9}.blank .load-what{max-width:min(34em,86vw);bottom:auto;top:calc(54% + 1em);line-height:1.4}.blank .go{bottom:auto;top:calc(54% + 7em)}
 
 /* связь */
 .link{display:grid;place-items:center;background:rgba(4,6,8,.66)}
