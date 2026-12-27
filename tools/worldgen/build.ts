@@ -1,5 +1,6 @@
 /** Лента вокруг рельсов: из описания главы — плитки, путь, предметы. Координаты места: s вдоль пути, d поперёк, +d = местный +x = (cos yaw, −sin yaw). */
 import { EDGE, NAV, nearestS, railAt, railLength, RAIL_STEP, TILE, type Point, type RailPose, type WorldFile } from '../../client/src/world/data.ts';
+import { build as dress, carve, occupied, spanAt, walkableAt, type Shape } from '../../client/src/world/biome/shape.ts';
 import { clamp, fbm, mix, noise, random, smooth, type Rnd } from './lib.ts';
 
 export interface Place {
@@ -24,6 +25,7 @@ export interface Design {
   points: Record<string, { s: number; d?: number; yaw?: number; r?: number; rail?: boolean }>;
   things(b: Builder): void;
   places: { id: string; s: number; d: number; yaw?: number }[];
+  /** тоннели и виадуки из data/biomes/chN.json: кладёт main.ts */ biome?: Shape;
 }
 export interface Thing { type: string; variant: number; x: number; z: number; yaw: number; scale: number }
 
@@ -69,7 +71,7 @@ export class Builder {
       for (let j = 0; j < n; j++) { f(c(p[0]!.x, p[1]!.x, p[2]!.x, p[3]!.x, j / n), c(p[0]!.z, p[1]!.z, p[2]!.z, p[3]!.z, j / n), i, run); run += step; } }
   }
   near(a: { x: number; z: number }[], x: number, z: number, max: number): number { let b = max * max; for (const q of a) { const dx = q.x - x, dz = q.z - z, l = dx * dx + dz * dz; if (l < b) b = l; } return Math.sqrt(b); }
-  onBridge(s: number, more = 0) { return this.d.bridges.some((b) => Math.abs(s - b.s) < b.r + more); }
+  onBridge(s: number, more = 0) { return this.d.bridges.some((b) => Math.abs(s - b.s) < b.r + more) || !!this.d.biome && !!spanAt(this.d.biome, s, more); }
   private raw(x: number, z: number): number {
     const { s, d, y } = this.sd(x, z), a = Math.abs(d), D = this.d; let g = y + D.ground(s, d, x, z);
     // Насыпь: щебень рисует путь, земля под ним ниже; потом канава и откос не круче bank(s).
@@ -78,7 +80,7 @@ export class Builder {
       const pr = a < 1.1 ? -0.45 : a < 2.3 ? mix(-0.45, -0.95, (a - 1.1) / 1.2) : a < 3.3 ? mix(-0.95, -1.28, (a - 2.3)) : a < 4.6 ? mix(-1.28, -0.95, smooth(3.4, 4.6, a)) : -0.95;
       if (a < 4.6) g = y + pr; else { const lim = D.bank(s) * (a - 4.6) + 0.02, e = y - 0.95 + (noise(x * 0.4, z * 0.4, 3) - 0.5) * 0.25 * clamp((a - 4.6) / 3); g = e + clamp(g - e, -lim, lim); }
     }
-    return g;
+    return D.biome ? carve(D.biome, s, d, y, g) : g;
   }
   water = -1e9;
   height(x: number, z: number): number {
@@ -138,6 +140,7 @@ export class Builder {
         const st = Math.max(Math.abs(H[m]! - H[m + EDGE + 1]!), Math.abs(H[m + 1]! - H[m + EDGE]!)) / 1.414, v = Math.min(255, Math.round(w * 20)); depth[k] = v; if (v) anyWater = true;
         const bridge = this.onBridge(s) && l < 1.6, inside = s > -20 && s < this.len + 8 && l < 62;
         nav[k] = (bridge || inside && st < 1.05 && w < 0.9 ? NAV.walk : 0) | (v ? NAV.water : 0) | (w >= 0.9 ? NAV.deep : 0) | (this.near(this.pathPts, x, z, 3) < 1 ? NAV.path : 0) | (l < 3 || v || st > 0.6 ? NAV.noBuild : 0) | (l < 1.7 ? NAV.track : 0);
+        const own = D.biome && walkableAt(D.biome, s, dd); if (own !== undefined) nav[k] = nav[k]! & ~NAV.walk | (own ? NAV.walk : 0) | NAV.noBuild;
       }
       for (let j = 0; j < EDGE; j++) for (let i = 0; i < EDGE; i++) {
         const k = t * E2 + j * EDGE + i, x = X + i, z = Z + j, l = Math.abs(SD[k * 2 + 1]!), sl = slope(clamp(x, X + 0.8, X + 63.2), clamp(z, Z + 0.8, Z + 63.2)) || 0, n1 = noise(x * 0.5, z * 0.5, 81), lv = WL[k]!, dry = lv > -1e8 ? H[k]! - lv : 9;
@@ -151,8 +154,9 @@ export class Builder {
     for (const [name, p] of Object.entries(D.points)) { if (this.points[name]) continue; const q = this.at(p.s, p.d ?? 0); this.points[name] = { x: r3(q.x), z: r3(q.z), yaw: r3(q.yaw + (p.yaw ?? 0)), r: p.r ?? 2, ...(p.d === undefined || p.rail ? { s: p.s } : {}) }; }
     for (const [i, b] of D.bridges.entries()) { const q = this.at(b.s, 0); this.points[`bridge${i + 1}`] = { x: r3(q.x), z: r3(q.z), yaw: r3(q.yaw), r: b.r, s: b.s }; }
 
+    if (D.biome) { const o = dress(D.biome, (s, d) => this.at(s, d)); this.walls.push(...o.walls); this.floors.push(...o.floors); Object.assign(this.points, o.points); }
     const names = D.types.map((t) => t[0]), row = (t: Thing) => Math.floor(t.z / TILE) - z0;
-    const list = this.things.filter((t) => { const r = row(t); if (r < 0 || r >= rows.length) return false; const c = Math.floor(t.x / TILE) - rows[r]![0]; return c >= 0 && c < rows[r]![1]; }).map((t, i) => ({ t, i })).sort((a, b) => row(a.t) - row(b.t) || a.i - b.i).map((q) => q.t);
+    const list = this.things.filter((t) => { if (D.biome) { const o = this.sd(t.x, t.z); if (occupied(D.biome, o.s, o.d)) return false; } const r = row(t); if (r < 0 || r >= rows.length) return false; const c = Math.floor(t.x / TILE) - rows[r]![0]; return c >= 0 && c < rows[r]![1]; }).map((t, i) => ({ t, i })).sort((a, b) => row(a.t) - row(b.t) || a.i - b.i).map((q) => q.t);
     const objects = new DataView(new ArrayBuffer(list.length * 12));
     list.forEach((t, i) => { const k = names.indexOf(t.type); if (k < 0) throw new Error(`нет типа ${t.type}`); const o = i * 12, yw = ((t.yaw / (Math.PI * 2)) % 1 + 1) % 1; objects.setUint8(o, k); objects.setUint8(o + 1, t.variant); objects.setUint8(o + 2, Math.round(yw * 256) & 255); objects.setUint8(o + 3, clamp(Math.round(t.scale * 64), 1, 255)); objects.setFloat32(o + 4, t.x, true); objects.setFloat32(o + 8, t.z, true); });
     const h16 = new Uint16Array(H.length); for (let i = 0; i < H.length; i++) { const v = Math.round((H[i]! - MIN) / STEP); if (v < 0 || v > 65535) throw new Error(`высота ${H[i]} не влезает`); h16[i] = v; }

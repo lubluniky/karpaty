@@ -1,0 +1,129 @@
+{
+ "chapter": 90,
+ "moon": [
+  -23,
+  24
+ ],
+ "dawn": [
+  53,
+  0
+ ],
+ "view": {
+  "mood": "forest",
+  "mist": 0.16,
+  "beam": 0.0013,
+  "halo": 0.0016,
+  "tall": 2.4,
+  "sound": {
+   "forest": 1
+  }
+ },
+ "snow": {
+  "from": 395,
+  "to": 430,
+  "less": 0,
+  "more": 1
+ },
+ "zones": [
+  {
+   "id": "tunnel",
+   "from": 170,
+   "to": 410,
+   "fade": 12,
+   "view": {
+    "mood": "tunnel",
+    "mist": 0.05,
+    "sound": {
+     "forest": 0,
+     "tunnel": 1
+    }
+   }
+  },
+  {
+   "id": "pass",
+   "from": 410,
+   "to": 960,
+   "fade": 12,
+   "view": {
+    "mood": "snow",
+    "gust": 0.7,
+    "sound": {
+     "forest": 0.2,
+     "wind": 1
+    }
+   }
+  },
+  {
+   "id": "viaduct",
+   "from": 560,
+   "to": 686,
+   "fade": 6,
+   "view": {
+    "sound": {
+     "bridge": 1
+    }
+   }
+  }
+ ],
+ "closed": [
+  {
+   "id": "tunnel",
+   "from": 170,
+   "to": 410,
+   "half": 2.35,
+   "wall": 2.2,
+   "top": 4.6,
+   "lining": 14,
+   "niches": {
+    "every": 24,
+    "wide": 1.7,
+    "tall": 2.15,
+    "deep": 0.95
+   },
+   "halls": [
+    {
+     "from": 300,
+     "to": 345,
+     "side": 1,
+     "wide": 8,
+     "top": 6
+    }
+   ],
+   "drifts": [
+    {
+     "id": "loop",
+     "pts": [
+      [
+       306,
+       8
+      ],
+      [
+       306,
+       17
+      ],
+      [
+       338,
+       20
+      ],
+      [
+       338,
+       8
+      ]
+     ],
+     "half": 1.15,
+     "top": 2.4
+    }
+   ]
+  }
+ ],
+ "spans": [
+  {
+   "id": "viaduct",
+   "from": 560,
+   "to": 686,
+   "half": 2.5,
+   "bay": 14,
+   "pier": 2.4
+  }
+ ]
+}
