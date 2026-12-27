@@ -6,10 +6,11 @@ import { el, svg } from './dom.ts';
 import { icon } from './icons.ts';
 import { getLang, onLang, setLang, t, type Lang } from './i18n.ts';
 import { sheet } from './ticket.ts';
+import { bagPage, type Crate } from './bag.ts';
 
-export type Page = 'pause' | 'settings' | 'help' | 'bright';
+export type Page = 'bag' | 'crate' | 'pause' | 'settings' | 'help' | 'bright';
 export interface Windows { readonly page: Page | null; open(p: Page, done?: () => void): void; /** Шаг назад: из настроек в паузу, из паузы в игру. */ back(): void; close(): void; dispose(): void }
-interface Deps { net: Net; get(): Settings; /** live: ползунок ещё ведут, в память не пишем. */ set(s: Partial<Settings>, live: boolean): void; inGame(): boolean; changed(open: boolean): void }
+interface Deps { net: Net; build(recipe: string): void; get(): Settings; /** live: ползунок ещё ведут, в память не пишем. */ set(s: Partial<Settings>, live: boolean): void; inGame(): boolean; changed(open: boolean): void }
 
 /** Во сколько раз на экране светлеют тени при ползунке 0…1. Та же кривая, что setBrightness в engine/post: 0.5 — как задумано. */
 export const gain = (b: number) => ((1 + (b < 0.5 ? b : 0.5 + (b - 0.5) * 5)) / 1.5) ** 0.42;
@@ -40,7 +41,11 @@ export function createWindows(parent: Element, d: Deps): Windows {
   };
   const pct = (v: number) => String(Math.round(v * 100)), dark = (to: Element, cls: string) => { const p = el('div', cls, to), i = el('i', '', p); return { p, set: (v: number) => { i.style.filter = `brightness(${(gain(v) * BASE).toFixed(3)})`; } }; };
 
+  let crate: Crate | null = null;
+  const bag = (title: string, box: boolean) => { const b = paper(t(title), false, 'bag'); live.push(bagPage(b, { net: d.net, close: () => api.close(), build: (r) => d.build(r) }, () => (box ? crate : null))); };
   const pages: Record<Page, () => void> = {
+    bag() { bag('ui.bag', false); },
+    crate() { bag('ui.bag', true); },
     pause() {
       const b = paper(t('ui.pause'), false, 'pause'), m = el('nav', '', b), side = el('div', 'side', b), s = d.net.state;
       const go = (key: string, f: () => void, cls = '') => { const x = el('button', cls, m, t(key)); x.type = 'button'; x.onclick = f; };
@@ -63,8 +68,8 @@ export function createWindows(parent: Element, d: Deps): Windows {
     help() {
       const b = paper(t('ui.help'), stack.length > 1, 'help'), touch = document.documentElement.dataset.input === 'touch', ul = el('dl', '', b);
       const row = (mark: Element, key: string) => { const x = el('div', '', ul); el('dt', '', x).append(mark); el('dd', '', x, t(key)); }, k = (...s: string[]) => { const x = el('span', 'keys'); for (const q of s) el('kbd', '', x, q); return x; };
-      if (touch) { row(icon('stick'), 'ui.help.t.move'); row(icon('swipe'), 'ui.help.t.look'); row(icon('pick'), 'ui.help.use'); row(icon('attack'), 'ui.help.attack'); row(icon('crouch'), 'ui.help.crouch'); row(icon('light'), 'ui.help.light'); }
-      else { row(k('W', 'A', 'S', 'D'), 'ui.help.k.move'); row(k('Shift'), 'ui.help.k.run'); row(k('E'), 'ui.help.use'); row(k(t('ui.help.lmb')), 'ui.help.attack'); row(k('C'), 'ui.help.crouch'); row(k('F'), 'ui.help.light'); row(k(t('ui.help.space')), 'ui.help.k.dodge'); row(k('Esc'), 'ui.help.k.pause'); }
+      if (touch) { row(icon('stick'), 'ui.help.t.move'); row(icon('swipe'), 'ui.help.t.look'); row(icon('pick'), 'ui.help.use'); row(icon('attack'), 'ui.help.attack'); row(icon('crouch'), 'ui.help.crouch'); row(icon('light'), 'ui.help.light'); row(icon('ticket'), 'ui.help.ticket'); row(icon('bag'), 'ui.help.bag'); }
+      else { row(k('W', 'A', 'S', 'D'), 'ui.help.k.move'); row(k('Shift'), 'ui.help.k.run'); row(k('E'), 'ui.help.use'); row(k(t('ui.help.lmb')), 'ui.help.attack'); row(k('C'), 'ui.help.crouch'); row(k('F'), 'ui.help.light'); row(k(t('ui.help.space')), 'ui.help.k.dodge'); row(k('B'), 'ui.help.ticket'); row(k('Tab'), 'ui.help.bag'); row(k('Esc'), 'ui.help.k.pause'); }
       row(icon('revive'), 'ui.help.revive'); row(icon('radio'), 'ui.help.two');
     },
     bright() {
@@ -76,14 +81,14 @@ export function createWindows(parent: Element, d: Deps): Windows {
     const p = stack.at(-1); live = []; root.replaceChildren(); root.hidden = !p; root.dataset.page = p ?? ''; if (!p) return;
     pages[p](); for (const f of live) f(); root.setAttribute('aria-label', root.querySelector('h2')?.textContent ?? t('ui.set.brightness')); if (document.documentElement.dataset.input !== 'touch') root.querySelector<HTMLElement>('.main,.go,input[type=range]')?.focus({ preventScroll: true });
   };
-  const tell = (on: boolean) => { if (d.inGame()) d.net.act({ do: Do.pause, n: on ? 1 : 0 }); d.changed(on); };
+  const tell = (on: boolean, p?: Page) => { if (d.inGame() && p !== 'bag' && p !== 'crate') d.net.act({ do: Do.pause, n: on ? 1 : 0 }); d.changed(on); };
   const api: Windows = {
     get page() { return stack.at(-1) ?? null; },
-    open(p, f) { const was = stack.length; if (stack.at(-1) === p) return; stack.push(p); done = f ?? done; draw(); if (!was) tell(true); },
-    back() { if (!stack.length) return; stack.pop(); draw(); if (!stack.length) { tell(false); const f = done; done = undefined; f?.(); } },
+    open(p, f) { const was = stack.length; if (stack.at(-1) === p) return; stack.push(p); done = f ?? done; draw(); if (!was) tell(true, p); },
+    back() { const p = stack.pop(); if (!p) return; draw(); if (!stack.length) { tell(false, p); const f = done; done = undefined; f?.(); } },
     close() { stack.length = Math.min(stack.length, 1); api.back(); },
     dispose() { for (const f of offs) f(); root.remove(); },
   };
-  const fresh = () => { for (const f of live) f(); }, offs = [onLang(draw), d.net.on('mates', fresh), d.net.on('quests', fresh), d.net.on('world', fresh)];
+  const fresh = () => { for (const f of live) f(); }, offs = [onLang(draw), d.net.on('self', () => { if (stack.at(-1) === 'bag' || stack.at(-1) === 'crate') fresh(); }), d.net.on('note', (topic, v) => { if (topic !== 'crate') return; const x = v as { id: number; slots: (Record<string, number> | null)[] }; crate = { id: x.id, slots: (x.slots ?? []).map((q) => ({ item: q?.item ?? q?.Item ?? 0, n: q?.n ?? q?.N ?? 0, wear: q?.wear ?? q?.Wear ?? 0 })) }; if (stack.at(-1) === 'crate') fresh(); else if (!stack.length && d.inGame()) api.open('crate'); }), d.net.on('mates', fresh), d.net.on('quests', fresh), d.net.on('world', fresh)];
   return api;
 }

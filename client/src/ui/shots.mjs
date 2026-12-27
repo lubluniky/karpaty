@@ -12,6 +12,7 @@ const views = {
   'start': 's=start&name=ОЛЕНА&hero=0', 'start-blue': 's=start&name=МАКС&hero=1', 'start-empty': 's=start&name=',
   'pause': 's=pause&mate=Максим', 'pause-off': 's=pause&mate=Максим&off=1', 'settings': 's=settings', 'help': 's=help', 'help-keys': 's=help&input=keys', 'bright': 's=start&name=ОЛЕНА&first=1&go=1', 'load': 's=load', 'failed': 's=failed',
   'lost': 's=lost', 'long': 's=long', 'taken': 's=hero_taken', 'version': 's=version', 'replaced': 's=replaced', 'end': 's=end', 'clock': 's=clock',
+  'bag': 's=bag&kit=1', 'bag-pick': 's=bag&kit=1&pick=6&mate=Максим', 'crate': 's=crate&kit=1', 'ticket': 's=calm&kit=1&ticket=1&mate=Максим', 'ticket-both': 's=calm&kit=1&ticket=2&hero=1&mate=Максим', 'card': 's=calm&kit=1&card=1', 'card-keys': 's=calm&kit=1&card=1&input=keys',
   'hud-calm': 's=calm&mate=Максим', 'hud-bad': 's=bad&mate=Максим', 'hud-keys': 's=calm&input=keys',
 };
 const jobs = []; for (const [v, q] of Object.entries(views)) for (const [d, [w, h, x]] of Object.entries(sizes)) for (const l of ['uk', 'ru']) { const n = `${v}-${d}-${l}`; if (!only || only.split(',').some((o) => n.includes(o))) jobs.push([n, `${q}${x}&lang=${l}`, w, h]); }

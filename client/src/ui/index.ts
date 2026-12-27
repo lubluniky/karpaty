@@ -7,6 +7,7 @@ import { createStart } from './start.ts';
 import { createHud } from './hud.ts';
 import { createWindows } from './windows.ts';
 import { createGate } from './gate.ts';
+import { BUILDS } from '../game/data.ts';
 
 const KEY = 'kin.set', LIT = 'kin.lit';
 export const defaults: Settings = { lang: 'uk', quality: 'auto', sound: 0.9, music: 0.7, look: 1, fov: 70, bob: 0.6, brightness: 0.5, leftHanded: false, shake: true };
@@ -18,7 +19,7 @@ export const createUi: CreateUi = (root, hooks) => {
   const set = (s: Partial<Settings>, live = false) => { settings = { ...settings, ...s }; root.classList.toggle('lefty', settings.leftHanded); if (!live) mem.set(KEY, JSON.stringify(settings)); hooks.onSettings(settings); };
   const net = hooks.net, hud = createHud(root, net), keys = () => document.documentElement.dataset.input === 'keys';
   let opened = 0;
-  const win = createWindows(root, { net, get: () => settings, set, inGame: () => playing, changed(on) { opened = performance.now(); if (!on && playing && keys()) try { void (document.body.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* захватит следующий щелчок */ } } });
+  const win = createWindows(root, { net, build(r) { hooks.onBuild(net.state.recipes.indexOf(r)); if (BUILDS[r]?.on === 'window') hud.toast('ui.build.window'); }, get: () => settings, set, inGame: () => playing, changed(on) { opened = performance.now(); if (!on && playing && keys()) try { void (document.body.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* захватит следующий щелчок */ } } });
   const begin = (name: string, hero: number) => { playing = true; start.show(false); hud.show(true); gate.start(); hooks.onStart(name, hero); };
   const start = createStart(root, (name, hero) => {
     // Яркость показываем один раз и только живому человеку: проверки заполняют билет сами.
@@ -29,12 +30,14 @@ export const createUi: CreateUi = (root, hooks) => {
   const under = new Flag(hud.root, 'under');
   const free = () => playing && !win.page && !gate.closed;
   const kd = (e: KeyboardEvent) => {
+    if (free() && !e.repeat && !e.metaKey && !e.ctrlKey) { if (e.code === 'KeyB') hud.aids.ticket(); else if (e.code === 'KeyR') hud.aids.craft(); else if (e.code === 'Tab' || e.code === 'KeyI') { e.preventDefault(); win.open('bag'); return; } }
+    else if ((e.code === 'Tab' || e.code === 'KeyI') && (win.page === 'bag' || win.page === 'crate')) { e.preventDefault(); win.close(); return; }
     if (e.repeat || e.metaKey || (e.code !== 'Escape' && e.code !== 'KeyP')) return; if (e.code === 'KeyP' && (e.target as Element).closest?.('input')) return;
     if (win.page) { if (performance.now() - opened > 300) win.back(); } else if (free()) win.open('pause');
   };
   // Esc при захваченной мыши браузер забирает себе: видим только, что мышь отпустили.
   const lock = () => { if (!document.pointerLockElement && free() && net.state.link === 'open') win.open('pause'); };
-  const tap = (e: Event) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); if (a === 'pause' && free()) win.open('pause'); };
+  const tap = (e: Event) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); if (!a || !free()) return; if (a === 'pause') win.open('pause'); else if (a === 'bag') win.open('bag'); else if (a === 'ticket') hud.aids.ticket(); };
   addEventListener('keydown', kd); document.addEventListener('pointerlockchange', lock); root.addEventListener('pointerup', tap);
   let cut = false; const offLink = net.on('link', () => { const l = net.state.link; if (l === 'open' && cut) hud.toast('ui.link.back'); if (l === 'lost') cut = true; else if (l === 'open') cut = false; });
   return {
