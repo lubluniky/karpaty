@@ -52,6 +52,16 @@ test('после обрыва: свой ключ и без хранилища, r
   assert.deepEqual(n.got(P.CTag.Act).map((r) => P.readAct(r, P.newAct()).do), [P.Do.ready]);
   c.close();
 });
+test('страница двадцать секунд разбирала модели: молчала она, а не хост, связь не рвём', () => {
+  const { c, s } = enter(), real = performance.now.bind(performance), w = c as unknown as { watch(): void }; let add = 0;
+  performance.now = () => real() + add;
+  try {
+    w.watch(); add += 20000; w.watch();
+    assert.equal(c.state.link, 'open'); assert.equal(Sock.all.at(-1), s); assert.ok(s.got(P.CTag.Ping).length, 'сразу говорит хосту, что жива');
+    for (let i = 0; i < 17; i++) { add += 250; w.watch(); } // а теперь молчит уже хост
+    assert.equal(c.state.link, 'lost');
+  } finally { performance.now = real; c.close(); }
+});
 test('хост не отвечает: следующая попытка скоро, а не через четыре секунды', () => {
   const c = new NetClient('ws://x/'); c.connect({ name: 'Один', hero: 0 });
   const s = Sock.all.at(-1)!; s.readyState = 3; s.onerror!();

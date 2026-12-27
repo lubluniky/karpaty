@@ -1,6 +1,6 @@
 /** Итоговая обработка: свечение в половину размера (одна отрисовка, дальше уменьшенные копии) и один полный проход «плёнка».
  *  Стекло кабины считается здесь же: капли преломляют уже готовый кадр, лишнего прохода нет. */
-import { BufferAttribute, BufferGeometry, Camera, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget, type IUniform, type Material, type Texture, type WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, Camera, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, RGBFormat, Scene, ShaderMaterial, UnsignedInt101111Type, Vector2, Vector3, Vector4, WebGLRenderTarget, type IUniform, type Material, type Texture, type WebGLRenderer } from 'three';
 import type { Engine } from '../types.ts';
 
 export interface PostFrame { color: Texture; depth: Texture | null; width: number; height: number; outWidth: number; outHeight: number }
@@ -37,7 +37,9 @@ vec3 runs(vec2 p, float s, float dens, float seed){
 export function createPost(o: { air?: Air } = {}): FilmPost {
   if (o.air?.look) o.air.look.mist = 0.04; // пелена у земли тоньше: землю под ногами должно быть видно
   const air = o.air, look: Look = { grain: 0.5, vignette: 0.34, glow: 0.5, halation: 0.35, shadow: new Vector3(0.93, 1.0, 1.09), light: new Vector3(1.03, 1.0, 0.94), saturation: 0.9, contrast: 1.0 };
-  const half = new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true });
+  // Свечению альфа не нужна: если основной кадр в R11G11B10F, держим half в том же формате (вдвое меньше памяти).
+  const makeHalf = (packed: boolean) => new WebGLRenderTarget(4, 4, { ...(packed ? { format: RGBFormat, type: UnsignedInt101111Type } : { type: HalfFloatType }), depthBuffer: false, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true });
+  let half = makeHalf(false);
   // Туман гладкий, поэтому на точку его читаем один раз (airAt), а сдвинутые пробы берём только из кадра. Кто дал лишь airOver, работает как раньше.
   const airGl = air ? air.glsl : 'vec4 airAt(vec2 uv){ return vec4(0., 0., 0., 1.); } vec3 airOver(vec3 c, vec2 uv){ return c; }', once = airGl.includes('vec4 airAt(');
   const u = {
@@ -88,7 +90,11 @@ export function createPost(o: { air?: Air } = {}): FilmPost {
   const self: FilmPost = {
     depth: true, look, glass: null,
     setBrightness(v) { v = Math.min(1, Math.max(0, v)); u.uToe.value = 1.5 * 2 ** ((v - 0.5) * 2.4) - 1; } /* та же кривая, что у образца в настройках */,
-    resize(f) { half.setSize(Math.max(2, f.width >> 1), Math.max(2, f.height >> 1)); },
+    resize(f) {
+      const packed = f.color?.type === UnsignedInt101111Type;
+      if ((half.texture.type === UnsignedInt101111Type) !== packed) { half.dispose(); half = makeHalf(packed); u.tGlow.value = half.texture; }
+      half.setSize(Math.max(2, f.width >> 1), Math.max(2, f.height >> 1));
+    },
     render(f, e) {
       const r = e.renderer, c = e.camera, low = e.quality === 'low', g = self.glass, key = `${g ? 1 : 0}${low ? 1 : 0}`; if (air) { e.mood.beams = 0; air.render(f, e); } // лучи рисует воздух, туман движка их не повторяет
       U.tMap.value = f.color; U.tDepth.value = f.depth; U.uTime.value = e.time; U.uExp.value = ((e as Engine & { mood?: { exposure: number } }).mood?.exposure ?? 1); U.uPx.value.set(1 / f.width, 1 / f.height); U.uHalf.value.set(2 / f.width, 2 / f.height); U.uLook.value.set(look.grain, look.vignette, look.glow, look.halation); U.uTone.value.set(look.saturation, look.contrast); U.uGrainPx.value = Math.max(1, f.outHeight / 900); U.uNF.value.set(c.near, c.far);

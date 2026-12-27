@@ -160,7 +160,7 @@ func TestBalance(t *testing.T) {
 	}
 	var b strings.Builder
 	b.WriteString("Строки «Итог» дают пару, финиши, минуты p50 [p10–p90], падения/помощь/поражения за игру, остатки дров/угля на финише, самые длинные интервалы в секундах (p50/максимум) без атакующих, с атакующими и без дел или эфира, процент таймаутов (45 мин), всего вылетов от луча и прыгунов.\n")
-	order := []string{"wake", "radio", "axe", "wood", "windows", "steam", "depart", "ride", "tree", "go_on"}
+	order := []string{"wake", "radio", "axe", "wood", "steam", "windows", "depart", "ride", "tree", "go_on"}
 	for _, kind := range []crewProfile{
 		{name: "новички", heroes: 2}, {name: "обычные", heroes: 2, skill: 0.5}, {name: "опытные", heroes: 2, skill: 1},
 		{name: "АФК после рации", heroes: 2, skill: 0.5, afk: true}, {name: "один жадный", heroes: 2, skill: 0.5, greedy: true},
