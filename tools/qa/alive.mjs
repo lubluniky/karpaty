@@ -40,9 +40,11 @@ export function watcher(out, bad, say = console.log) {
 /** Одной строкой для любого сценария: const b = guard(await launch()). Каждый page.screenshot заодно проверяет, есть ли мир; пусто хоть раз — код выхода 1, что бы сценарий сам ни решил. Где видеокарту отнимают нарочно, не ставить. */
 export function guard(b, out = 'out/пусто') {
   const bad = [], eye = watcher(out, bad), names = new WeakMap(); let n = 0;
-  const page = (p) => { if (raw.has(p)) return p; const shot = p.screenshot.bind(p); raw.set(p, shot); names.set(p, `стр${n++}`); p.screenshot = async (o) => { const r = await shot(o); await eye(p, names.get(p), String(o?.path ?? 'снимок').split('/').at(-1).replace(/\.\w+$/, '')); return r; }; return p; };
+  const page = (p) => { if (raw.has(p)) return p; const shot = p.screenshot.bind(p); raw.set(p, shot); names.set(p, `стр${n++}`); const shut = p.close.bind(p); p.close = async (...a) => { await eye(p, names.get(p), 'перед-закрытием'); return shut(...a); }; p.screenshot = async (o) => { const r = await shot(o); await eye(p, names.get(p), String(o?.path ?? 'снимок').split('/').at(-1).replace(/\.\w+$/, '')); return r; }; return p; };
   const context = (c) => { const f = c.newPage.bind(c); c.newPage = async () => page(await f()); return c; };
   const nc = b.newContext.bind(b), np = b.newPage.bind(b); b.newContext = async (o) => context(await nc(o)); b.newPage = async (o) => page(await np(o));
+  // Сценарий без снимков: смотрим хотя бы перед закрытием страницы и браузера.
+  const close = b.close.bind(b); b.close = async (...a) => { for (const c of b.contexts()) for (const p of c.pages()) if (names.has(p)) await eye(p, names.get(p), 'в-конце'); return close(...a); };
   process.on('exit', () => { console.log(eye.told()); if (bad.length) { console.error(`нет картинки, проход не засчитан: ${bad.length}`); process.exitCode = 1; } });
   return b;
 }
