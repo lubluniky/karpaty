@@ -176,7 +176,7 @@ const gl = (kind) => async (r) => {
 };
 // Экран на время потери: у одного (кто = 1) или у обоих сразу (2). Карта вернулась через 5 с, и ещё 6 с страница дёргается по 400 мс, как у слепого прохода.
 const screen = (who) => async (r) => {
-  await r.start(); const no = [], was = [await memo(r.a), await memo(r.b)], hit = who > 1 ? [r.a, r.b] : [r.a], train = (await q(r.b, 'me')).s;
+  await r.start(); if (!who) [r.a, r.b, r.pa, r.pb] = [r.b, r.a, r.pb, r.pa]; const no = [], /* 0 — у второго, с телефона */ was = [await memo(r.a), await memo(r.b)], hit = who > 1 ? [r.a, r.b] : [r.a], train = (await q(r.b, 'me')).s;
   const watch = (p) => p.evaluate(() => { const w = (globalThis.qaG = { lost: 0, on: 0, off: 0, back: 0, press: 0, holes: 0 }), c = globalThis.karpaty.engine.renderer.domElement, now = () => performance.now(), up = () => { const e = document.querySelector('.load.gl'); return !!e && !e.hidden && e.getClientRects().length > 0; };
     c.addEventListener('webglcontextrestored', () => { w.back = now(); const end = now() + 6000, jam = () => { if (now() > end) return; const t = now() + 400; while (now() < t); requestAnimationFrame(jam); }; jam(); });
     const act = globalThis.karpaty.net.act; globalThis.karpaty.net.act = function (a) { if (w.on && !w.off && a.do !== 25) w.press++; return act.call(this, a); };
@@ -184,7 +184,7 @@ const screen = (who) => async (r) => {
   await Promise.all(hit.map(watch)); const t = Date.now(); await Promise.all(hit.map((p) => p.evaluate(() => { globalThis.qaG.lost = performance.now(); globalThis.qaG.x.loseContext(); setTimeout(() => globalThis.qaG.x.restoreContext(), 5000); })));
   await sleep(1200); await r.a.screenshot({ path: `${out}/lost-${who}.png`, timeout: 8000 }).catch(() => {});
   // Жмём во всё подряд: ход, удар, фонарь, сумка, пауза, касания по кнопкам.
-  for (const k of ['KeyW', 'KeyE', 'KeyF', 'KeyB', 'KeyI', 'Escape']) { await r.a.keyboard.down(k); await sleep(120); await r.a.keyboard.up(k); } await r.a.mouse.click(600, 420); await r.a.mouse.click(1140, 760); if (who > 1) for (const [x, y] of [[840, 350], [760, 380], [880, 30]]) await r.b.touchscreen.tap(x, y);
+  for (const k of ['KeyW', 'KeyE', 'KeyF', 'KeyB', 'KeyI', 'Escape']) { await r.a.keyboard.down(k); await sleep(120); await r.a.keyboard.up(k); } if (who) { await r.a.mouse.click(600, 420); await r.a.mouse.click(1140, 760); } if (who !== 1) for (const [x, y] of [[840, 350], [760, 380], [880, 30]]) await (who ? r.b : r.a).touchscreen.tap(x, y);
   if (await r.a.evaluate(() => globalThis.karpaty.ui.settings && !!document.querySelector('.win:not([hidden])'))) no.push('открылось меню');
   if (!(await q(r.a, 'paused')) || !(await q(r.b, 'paused'))) no.push('мир не стоит'); let see = '';
   if (who < 2) { see = await until(async () => (/Чекаємо/.test(await q(r.b, 'link')) ? q(r.b, 'link') : ''), 3000, 100); if (!see) no.push('второй не видит, кого ждём'); await r.b.screenshot({ path: `${out}/waits.png`, timeout: 8000 }).catch(() => {}); if (!(await r.b.evaluate(() => globalThis.karpaty.ui.busy))) no.push('второй может ходить в стоящем мире'); }
@@ -195,7 +195,7 @@ const screen = (who) => async (r) => {
   const [ok, tail] = await verdict(r, was[0], await settled(r)); no.push(...same(was[1], await memo(r.b)).map((x) => `у второго ${x}`));
   return [ok && !no.length, `экран через ${W.map((w) => w.show.toFixed(0)).join(' и ')} мс, ушёл сам через ${W.map((w) => (w.all / 1000).toFixed(1)).join(' и ')} с, на ${W.map((w) => (w.calm / 1000).toFixed(1)).join(' и ')} с позже последнего рывка; ${see ? `второй видит «${see}»; ` : ''}${no.join('; ') || 'мир стоял у обоих, нажатия не прошли, меню не открылось, потом мир пошёл'}; ${tail}`];
 };
-parts['webgl-экран'] = screen(1); parts['webgl-оба'] = screen(2);
+parts['webgl-экран'] = screen(1); parts['webgl-второй'] = screen(0); parts['webgl-оба'] = screen(2);
 // Карта не вернулась: на 15-й секунде кнопка, нажали — назад на своё место.
 parts['webgl-кнопка'] = async (r) => {
   await r.start(); const was = await memo(r.a), t = Date.now(); await q(r.a, 'gl', 0); const b = r.a.locator('.load.gl button.go'); await b.waitFor({ timeout: 17500 }).catch(() => {}); const sec = (Date.now() - t) / 1000, ok = await b.isVisible().catch(() => false); if (!ok) return [false, 'кнопки нет'];

@@ -421,7 +421,7 @@ func TestBlind(t *testing.T) {
 	}
 	act(g, b, proto.DoPause, 2)
 	now, hp, x, z := g.Now, hero(b).HP, b.X, b.Z
-	tick(t, g, 20)
+	advance(t, g, 20*game.Rate)
 	if g.Now > now+0.1 || !g.World.Paused {
 		t.Fatalf("the world went on for %.1f s", g.Now-now)
 	}
@@ -431,7 +431,7 @@ func TestBlind(t *testing.T) {
 		t.Error("the page closed to open itself anew, and nobody waits for it")
 	}
 	g.Enter("b", 1)
-	tick(t, g, blind-20+1)
+	advance(t, g, (blind-20+1)*game.Rate)
 	if g.World.Paused || g.Now < now+0.5 {
 		t.Fatal("the friend waits for ever")
 	}
@@ -448,9 +448,29 @@ func TestBlind(t *testing.T) {
 		t.Error("b sees again, and nobody believes it")
 	}
 	act(g, b, proto.DoPause, 2)
-	tick(t, g, 1)
+	advance(t, g, game.Rate)
 	act(g, b, proto.DoPause, 3)
-	if tick(t, g, 0.1); g.World.Paused || !r.plays(b) {
+	if advance(t, g, 2); g.World.Paused || !r.plays(b) {
 		t.Error("the picture is back and the world stands")
+	}
+}
+
+// It does not matter which of the two has lost the picture, nor when both have.
+func TestBlindEither(t *testing.T) {
+	for _, who := range [][]int{{0}, {1}, {0, 1}} {
+		g, _, _, _ := two(t)
+		for _, i := range who {
+			pause(g, g.Players[i], 2)
+		}
+		now := g.Now
+		for k, i := range who {
+			if advance(t, g, 5*game.Rate); !g.World.Paused || g.Now != now {
+				t.Errorf("%v: the world goes on after %d are back", who, k)
+			}
+			pause(g, g.Players[i], 3)
+		}
+		if advance(t, g, 5); g.World.Paused {
+			t.Errorf("%v: everybody sees and the world stands", who)
+		}
 	}
 }
