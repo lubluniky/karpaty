@@ -45,6 +45,7 @@
   "reserve": { "after": "steam", "box": "coalbox", "item": "coal", "n": 6 },
   "radio": "radio",
   "third": { "sec": 5, "wait": 20, "sat": 3, "after": "scene:go", "apart": 6, "turn": 1.05, "gap": 120, "s": [[120, 1250], [1640, 2600]] },
+  "echo": [ ["hear.knock", ""], ["hear.knock_in", "hear.seat"] ],
   "figures": [ { "stop": "forest", "after": "axe", "until": "siege:forest", "sec": 4 }, { "stop": "fallen", "after": "ride", "sec": 4 } ],
   "props": [
     { "id": "stoker", "type": "note", "frame": 1, "at": [-0.95, 2.2, -2.3], "yaw": 1.57 },

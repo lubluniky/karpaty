@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -90,6 +91,44 @@ func TestSignBeforeBlow(t *testing.T) {
 		}
 	}
 	t.Logf("%d blows, the first: %s", len(blows), blows[0])
+}
+
+// After the second fall of both one of them hears a knock, after the third each hears a thing of
+// their own; the first and the fourth are quiet, and nobody hears it twice.
+func TestEchoOfFalls(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	idle := func(int, *bot) {}
+	for c.g.Now < 300 && !c.r.questDone("axe") {
+		c.tick(t, nil)
+	}
+	for n, want := range []string{"", "hear.knock a", "hear.knock_in a, hear.seat b", ""} {
+		from := len(c.log)
+		c.r.restart()
+		at := c.g.Now
+		for c.g.Now < at+45 {
+			for len(c.r.mons) > 0 {
+				c.r.vanish(c.r.mons[0])
+			}
+			for k := range c.r.s.Air.Hear { // the usual sounds are not what is looked at
+				c.r.s.Air.Hear[k] = c.g.Now + 99
+			}
+			c.tick(t, idle)
+		}
+		var got []string
+		for _, l := range c.log[from:] {
+			var now float64
+			var key, who string
+			if fmt.Sscanf(strings.TrimSpace(l), "%f %s %s", &now, &key, &who); strings.HasPrefix(key, "hear.") {
+				got = append(got, key+" "+who)
+				if now < at+4 {
+					t.Errorf("fall %d: %s after %.1f s", n+1, key, now-at)
+				}
+			}
+		}
+		if s := strings.Join(got, ", "); s != want {
+			t.Errorf("fall %d: heard %q, want %q", n+1, s, want)
+		}
+	}
 }
 
 // Who saws does not look around: the first blow never fells and leaves time to turn before the next,
