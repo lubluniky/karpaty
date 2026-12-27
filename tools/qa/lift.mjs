@@ -1,5 +1,5 @@
 // Подъём напарника на живом сервере: первый с телефона 912×420 подходит к лежащему от 2,4 м до 1 м, на каждом шаге сверяем кнопку с расстоянием, с которого её дают (ближе 1,88 м; сервер поднимает с 2,3). Потом держит палец, и напарник должен встать.
-//   node tools/qa/lift.mjs --server ./karpaty --from save-wood.json --where земля   (или --where вагон, или save-ride.json --where кабина: на ходу, там тесно, только с 1,1 м) --out out/lift
+//   node tools/qa/lift.mjs --server ./karpaty --from save-wood.json --where земля   (или --where вагон, или save-ride.json --where кабина: на ходу, там тесно, только с 1,1 м) --out out/lift   (--tablet: поднимает планшет 1194×834, лежит телефон)
 // Код 1: кнопка есть дальше 1,9 м, кнопки нет ближе 1,8 м, после удержания не встал, отказ сервера, пустой мир.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { launch } from './page.mjs';
 import { ours } from './host.mjs';
 import { watcher } from './alive.mjs';
 
-const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; }, where = arg('where', 'земля'), out = arg('out', 'out/lift'), sleep = (ms) => new Promise((r) => setTimeout(r, ms)); mkdirSync(out, { recursive: true });
+const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; }, where = arg('where', 'земля'), swap = process.argv.includes('--tablet'), out = arg('out', 'out/lift'), sleep = (ms) => new Promise((r) => setTimeout(r, ms)); mkdirSync(out, { recursive: true });
 const j = JSON.parse(readFileSync(arg('from'), 'utf8')), [a, b] = j.players, inside = where === 'вагон', cab = where === 'кабина';
 if (inside) { Object.assign(a, { Frame: 2, X: 0, Y: 1.05, Z: -1.4, Yaw: 0 }); Object.assign(b, { Frame: 2, X: 0, Y: 1.05, Z: 1, Yaw: 0 }); } // проход второго вагона, лежит в 2,4 м
 else if (cab) { Object.assign(a, { Frame: 1, X: 0, Y: 1.05, Z: -2.7, Yaw: 0 }); Object.assign(b, { Frame: 1, X: 0, Y: 1.05, Z: -1.6, Yaw: 0 }); }
@@ -18,10 +18,10 @@ else { Object.assign(b, { Frame: 0, X: a.X, Y: a.Y, Z: a.Z + 2.4, Yaw: 0 }); Obj
 const stands = [a, b].map((p) => [p.Frame, p.X, p.Z]); for (const p of [a, b]) { p.HP = 100; p.State &= ~2; p.Self.Hp = 100; p.PData.HP = 100; p.PData.Down = 0; }
 const save = join(mkdtempSync(join(tmpdir(), 'lift-')), 'save.json'); writeFileSync(save, JSON.stringify(j));
 const port = await new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); });
-const host = () => spawn(arg('server', './karpaty'), ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet'], { stdio: ['ignore', 'inherit', 'inherit'] }); let srv = host(); const bad = [], w = await launch(), say = (t) => console.log(`[${where}] ${t}`);
+const host = () => spawn(arg('server', './karpaty'), ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet'], { stdio: ['ignore', 'inherit', 'inherit'] }); let srv = host(); const bad = [], w = await launch(), say = (t) => console.log(`[${where}${swap ? ', планшет' : ''}] ${t}`);
 try {
   await ours(srv, port, { quiet: true }); const eye = watcher(out, bad, say);
-  const [p, q] = await Promise.all([[912, 420, 3], [1194, 834, 2]].map(async ([width, height, deviceScaleFactor], i) => {
+  const [p, q] = await Promise.all((swap ? [[1194, 834, 2], [912, 420, 3]] : [[912, 420, 3], [1194, 834, 2]]).map(async ([width, height, deviceScaleFactor], i) => {
     const p = await (await w.newContext({ viewport: { width, height }, deviceScaleFactor, hasTouch: true, isMobile: true })).newPage(); p.on('pageerror', (e) => bad.push(e.message)); await p.addInitScript(() => { try { localStorage.setItem('kin.lit', '1'); } catch { /* нет хранилища */ } });
     await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=mid`, { timeout: 120000 }); await p.waitForFunction(() => globalThis.karpaty?.game?.placed, null, { timeout: 120000 }); return p;
   }));
