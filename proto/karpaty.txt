@@ -8,14 +8,14 @@
 # местное: начало посередине вагона на уровне рельса, +Z вперёд по ходу.
 # T[] — список. T[*] — список, который в TS читается в старые объекты, без мусора.
 # «?» — поле шлётся, только когда поднят его бит в has. Числа из нескольких байт — little endian.
-version 3
+version 4
 
 enum Kind none player monster build item prop
 # stop — стоим, depart — тронулись, но ещё можно запрыгнуть, ride — едем, arrive — конец главы
 enum Phase stop depart ride arrive
 enum Weather clear fog rain snow storm wind
 # Первые 17 — договор с montage (client/src/art), порядок не менять, новые только в конец.
-enum Anim idle walk run chop attack gather hit down revive warm dodge die special stunned sit cheer build crouch throw carry stare gallop climb hang bang crawl stoke pull aim shoot peek beckon point flee sleep wake
+enum Anim idle walk run chop attack gather hit down revive warm dodge die special stunned sit cheer build crouch throw carry stare gallop climb hang bang crawl stoke pull aim shoot peek beckon point flee sleep wake talk
 enum Do attack use pick work craft build demolish equip drop eat revive give talk light throttle brake stoke whistle door ready emote dodge move_item throw answer pause
 enum What none hit miss die spawn vanish chop pry pick craft build broke door eat heal down revive scream whisper say radio toast sound quest chapter depart arrive whistle stoke steam bang climb board fall trap shake flicker click emote gift fail
 
@@ -60,7 +60,8 @@ struct Self {
 struct Quest { id str  step u8  n u16  need u16  done bool }
 
 # ---- клиент → сервер
-message c Hello { version u16  token str  name str  hero u8 }
+# hero — место и куртка (0 горчичная, 1 синяя), fig — фигура: 0 мужская, 1 женская. Одно от другого не зависит
+message c Hello { version u16  token str  name str  hero u8  fig u8 }
 message c Move { seq u8  frame u8  x far  z far  y pos  yaw ang  pitch ang  anim u8  epoch u8 }
 message c Act { do u8  seq u8  id u16?  obj u16?  item u16?  n u16?  at Vec?  yaw ang?  key str? }
 message c Ping { t u32 }
@@ -79,5 +80,5 @@ message s Place { frame u8  x far  z far  y pos  yaw ang  epoch u8  chapter u8  
 message s Note { topic str  json str }
 message s Pong { t u32  tick u32 }
 message s Roster { list Mate[] }
-struct Mate { id u16  name str  hero u8  online bool }
+struct Mate { id u16  name str  hero u8  fig u8  online bool }
 message s Rail { train Train }

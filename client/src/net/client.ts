@@ -70,10 +70,11 @@ export class NetClient implements Net {
     setInterval(() => this.watch(), 250);
   }
 
-  connect(h: { name: string; hero: number }): void {
+  connect(h: { name: string; hero: number; fig?: number }): void {
     this.hello.version = P.VERSION;
     this.hello.name = h.name;
     this.hello.hero = h.hero;
+    this.hello.fig = h.fig ?? h.hero;
     this.wanted = true;
     this.tries = 0;
     this.open();
