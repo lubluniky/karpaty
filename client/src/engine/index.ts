@@ -7,6 +7,7 @@ import { Lighting, materials } from './light.ts';
 import { memory } from './memory.ts';
 import { plainPost } from './pass.ts';
 import { shared } from './shared.ts';
+import { Sight } from './sight.ts';
 import { textures } from './textures.ts';
 import type { Engine, EngineOptions, Frame, Glow, Light, Mood, Post, Quality, Room, System } from './types.ts';
 import type { Memory } from './vram.ts';
@@ -54,6 +55,7 @@ class Core implements Engine {
   private readonly lighting: Lighting;
   private readonly governor = new Governor();
   private readonly gpu: GpuClock;
+  private readonly sight: Sight; private redone = -1e9;
   private readonly plain = plainPost();
   private readonly entries: Entry[] = [];
   private readonly inits: Promise<unknown>[] = [];
@@ -76,7 +78,7 @@ class Core implements Engine {
     // Единый счётчик видеопамяти: ставится до первых буферов и текстур движка.
     this.mem = textures(this.renderer).memory;
     const r = this.renderer, gl = r.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
-    r.info.autoReset = false; r.toneMapping = NoToneMapping; this.gpu = new GpuClock(gl as WebGL2RenderingContext);
+    r.info.autoReset = false; r.toneMapping = NoToneMapping; this.gpu = new GpuClock(gl as WebGL2RenderingContext); this.sight = new Sight(gl as WebGL2RenderingContext);
     // На сервере рисует процессор: подстраиваться не под что, снимок нужен в полном качестве.
     const soft = /llvmpipe|swiftshader|softpipe/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''));
     const q = (ask.get('q') ?? opts.quality ?? 'auto') as Quality | 'auto', fixed = Number(ask.get('dpr') ?? 0);
@@ -273,6 +275,7 @@ class Core implements Engine {
     r.info.reset();
     r.setRenderTarget(this.target); r.render(this.scene, this.camera);
     post.render(this.shape, this, dt);
+    if (this.running && !this.lost) { const now = performance.now(); r.state.bindFramebuffer(r.getContext().FRAMEBUFFER, null); if (this.sight.look(now)) this.redo(now); }
     const s = this.stats, i = r.info;
     s.calls = i.render.calls; s.tris = i.render.triangles; s.programs = i.programs?.length ?? 0; s.mb = this.mem.mb;
   }
@@ -336,10 +339,18 @@ class Core implements Engine {
     else if (!on && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
   };
   private lose = (e: Event): void => {
-    e.preventDefault(); this.lost = true; this.gpu.drop();
+    e.preventDefault(); this.lost = true; this.gpu.drop(); this.sight.drop();
     this.doom(18e3); // Chromium возвращает карту и через пять секунд; раньше человеку дают кнопку (game/blind.ts)
   };
   private doom(ms: number): void { clearTimeout(this.lostTimer); this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, ms); }
+  /** Кадры идут, а холст пуст. Сами отбираем у страницы видеокарту и тут же возвращаем: всё собирается заново тем же путём, что после настоящей потери. Не помогло за минуту — страница. */
+  private redo(now: number): void {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext, ext = gl.getExtension('WEBGL_lose_context'), again = now - this.redone < 60e3; this.redone = now; this.sight.drop();
+    // Причина ещё не найдена: пишем, в каком виде застали карту.
+    console.warn(`картинка сломалась: холст пуст, ${again || !ext ? 'обновляю страницу' : 'собираю заново'}. Ошибка ${gl.getError()}, цвет ${gl.getParameter(gl.COLOR_WRITEMASK)}, область ${gl.getParameter(gl.VIEWPORT)}, ножницы ${gl.getParameter(gl.SCISSOR_TEST)}, вызовов ${this.renderer.info.render.calls}, программ ${this.stats.programs}`);
+    if (again || !ext) { this.onLost?.(); return; }
+    ext.loseContext(); setTimeout(() => ext.restoreContext(), 300);
+  }
   private regain = (): void => {
     clearTimeout(this.lostTimer); this.lost = false; this.shaded.clear(); this.renderer.shadowMap.enabled = true; this.renderer.info.autoReset = false; this.lighting.regain();
     this.governor.reset(); this.shapeChanged = true;

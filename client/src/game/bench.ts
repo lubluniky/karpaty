@@ -16,10 +16,16 @@ export class Bench {
   /** Где пила касается полена, в мире. */
   point(v: Seen, to: Vector3, up = 0): Vector3 { to.set(v.e.x + Math.sign(v.e.x) * LOG[0], v.e.y + LOG[1] + up, v.e.z + LOG[2]); const g = this.roll.groups[v.e.frame]; return g ? g.localToWorld(to) : to; }
   start(v: Seen): void { this.t = this.next = 0; this.seen = v; this.clear(); if (!this.boards.length) for (let i = 0; i < 2; i++) this.boards.push(this.art.createProp('plank').root); }
+  /** Кучки опилок. Зовёт и прогрев, чтобы шейдер собрался до игры. */
+  pile(): Group {
+    if (this.heap) return this.heap; const g = this.heap = new Group(), m = new MeshStandardMaterial({ name: 'sawdust', color: 0x8a6a42, roughness: 1 }), c = new ConeGeometry(1, 1, 11, 2), a = c.attributes.position!;
+    for (let i = 0; i < a.count; i++) { const r = 0.82 + 0.36 * Math.abs(Math.sin(i * 12.9)); a.setXYZ(i, a.getX(i) * r, a.getY(i), a.getZ(i) * r); } c.computeVertexNormals();
+    for (const [x, z, s] of [[0, 0.12, 0.8], [0.03, -0.13, 0.7], [-0.07, 0.17, 0.4], [0.06, 0.16, 0.35], [-0.05, -0.17, 0.4], [0.1, -0.08, 0.3]] as const) { const o = new Mesh(c, m); o.position.set(x, 0, z); o.scale.set(0.075 * s, 0.018 * s, 0.1 * s); o.rotation.y = z * 9; o.castShadow = false; o.receiveShadow = true; g.add(o); }
+    return g;
+  }
   private strew(v: Seen, k: number): void {
-    const g = this.roll.groups[v.e.frame]; if (!g) return;
-    if (!this.heap) { this.heap = new Group(); const m = new MeshStandardMaterial({ name: 'sawdust', color: 0xc79d63, roughness: 1 }), c = new ConeGeometry(1, 1, 11, 2), a = c.attributes.position!; for (let i = 0; i < a.count; i++) { const r = 0.82 + 0.36 * Math.abs(Math.sin(i * 12.9)); a.setXYZ(i, a.getX(i) * r, a.getY(i), a.getZ(i) * r); } c.computeVertexNormals(); for (const [x, z, s] of [[0, 0.13, 1], [0.03, -0.14, 0.8], [-0.07, 0.19, 0.5]] as const) { const o = new Mesh(c, m); o.position.set(x, 0, z); o.scale.set(0.075 * s, 0.018 * s, 0.1 * s); o.rotation.y = z * 9; o.castShadow = false; o.receiveShadow = true; this.heap.add(o); } }
-    this.heap.position.set(v.e.x + Math.sign(v.e.x) * LOG[0], v.e.y + TOP + 0.002, v.e.z + LOG[2]); const s = Math.sqrt(Math.min(1, k)); this.heap.scale.set(s, s, s); if (this.heap.parent !== g) g.add(this.heap);
+    const g = this.roll.groups[v.e.frame]; if (!g) return; const h = this.pile();
+    h.position.set(v.e.x + Math.sign(v.e.x) * LOG[0], v.e.y + TOP + 0.002, v.e.z + LOG[2]); const s = Math.sqrt(Math.min(1, k)); h.scale.set(s, s, s); if (h.parent !== g) g.add(h);
   }
   /** Бросили на полпути: досок не будет. */
   stop(): void { this.t = -1; }

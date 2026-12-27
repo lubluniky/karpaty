@@ -21,7 +21,7 @@ const SHOTS = [
   // Дело целиком, как в игре: рука едет к настоящей цели, лист пишет, сколько долей экрана осталось до неё.
   ...[0.1, 0.2, 0.34, 0.6, 0.9, 1.1, 1.24, 1.4, 1.7, 3.05].map((t) => ({ name: `bench-${t}`, where: 'shop', item: 'axe', deed: 'plank', on: 'workbench', t })), ...[0.15, 0.3, 0.5, 0.68, 1, 1.3, 1.5].map((t) => ({ name: `board-up-${t}`, where: 'wagon', item: 'axe', deed: 'build', on: 'window', t })),
   ...['axe', 'ticket_left', 'nails'].flatMap((w) => [0.1, 0.17, 0.22, 0.28, 0.34, 0.42, 0.5].map((t) => ({ name: `grab-${w}-${t}`, where: 'wagon', item: '', deed: 'pick', put: w, t }))),
-  ...[['throttle', 'cab'], ['brake', 'cab'], ['whistle', 'cab'], ['handbrake', 'cab'], ['handbrake', 'tail']].flatMap(([u, w]) => [[0, 0], [0, 12], [10, 0], [-10, 5]].map(([dy, dp], i) => ({ name: `lay-${w}-${u}-${i}`, where: w, item: '', deed: u === 'handbrake' ? 'brake' : u, on: u, t: 0.26, off: [dy, dp] }))),
+  ...[['throttle', 'cab'], ['brake', 'cab'], ['whistle', 'cab'], ['handbrake', 'tail']].flatMap(([u, w]) => [[0, 0], [0, 12], [10, 0], [-10, 5]].map(([dy, dp], i) => ({ name: `lay-${w}-${u}-${i}`, where: w, item: '', deed: u === 'handbrake' ? 'brake' : u, on: u, t: 0.26, off: [dy, dp] }))),
 ].filter((s) => !only || only.some((o) => s.name === o || s.name.startsWith(`${o}-`)));
 const PLACE = { wood, wagon, cab, shop: { page: wagon.page, at: { s: 620, v: 12, frame: 3, x: -0.05, z: 1.5, yaw: 90, pitch: -45 } }, tail: { page: wagon.page, at: { s: 620, v: 12, frame: 3, x: 0.3, z: -4.4, yaw: 180, pitch: -20 } } }, SIZES = flag('size') ? [flag('size')] : ['1194x834', '912x420'], bad = [];
 mkdirSync(`${out}/hands`, { recursive: true });

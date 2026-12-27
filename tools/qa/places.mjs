@@ -1,6 +1,7 @@
 // Обход построек настоящим героем: сходит с поезда, идёт клавишами по точкам, упирается в стены. Хост настоящий: нечестный шаг он вернёт назад («возвраты»).
 //   tools/qa/gpu.sh places --run '(cd server && go build -o ../karpaty-host ./cmd/karpaty) && node tools/qa/places.mjs'      снимки и итог в out/places/
 // Точки — в местных метрах постройки. to: [x, z] дойти; push: [x, z] давить туда полторы секунды, стена должна удержать; y — высота ног над началом постройки, ±0,12.
+import { NO_POLL } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,7 +23,7 @@ const ROUTES = {
 };
 process.on('exit', (c) => { if (c === 13) console.log('браузер умер, прогон не считается'); });
 const only = process.argv[2]?.split(','), out = 'out/places'; mkdirSync(out, { recursive: true });
-const browser = guard(await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] })), report = {}; let red = 0;
+const browser = guard(await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] })), report = {}; let red = 0;
 
 /** На странице: ведёт героя и меряет каждый кадр. */
 const hike = async (r) => {

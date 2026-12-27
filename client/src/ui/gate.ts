@@ -11,11 +11,22 @@ export const DOWN = 2; // state героя, server/internal/rules: heroDown
 const STOPS = 5, RULES = 6;
 export interface Gate { /** Игру сейчас не видно или она не слушает. */ readonly closed: boolean; /** 1 — оба упали, темно; 2 — очнулись, темнота уходит. */ readonly dark: number; start(): void; loading(part: number, key?: string): void; blind(k: 0 | 1 | 2): void; update(dt: number): void; dispose(): void }
 export function createGate(parent: Element, net: Net, progress: (p: number) => void, back: () => void, menu: () => boolean): Gate {
-  // загрузка: чёрный экран, линия с пятью остановками и огонёк, который едет к следующей
+  // загрузка: чёрный экран и линия, по которой едет огонёк. Страница в это время занята разбором моделей и сборкой шейдеров,
+  // поэтому всё, что движется, — CSS на transform и opacity: его ведёт браузер сам, без скрипта.
   const load = el('section', 'load', parent); load.hidden = true; load.dataset.ui = '';
   const name = new Txt(el('h2', '', load)), time = new Txt(el('span', 'load-time', load)), way = el('div', 'way', load), done = el('i', 'way-done', way), lamp = el('i', 'way-lamp', way), stops = Array.from({ length: STOPS }, () => new Flag(el('b', '', way), 'been'));
   const what = new Txt(el('p', 'load-what', load)), rule = new Txt(el('p', 'load-rule', load)), again = el('button', 'go', load), againT = new Txt(el('span', '', again)); again.type = 'button'; again.hidden = true; again.onclick = () => { reopen('hand'); };
-  const vWay = new Num(way, '--p', 0.004); void done; void lamp;
+  const run = el('i', 'way-run', way), pct = new Txt(el('b', 'load-n', load)), long = new Txt(el('p', 'load-long', load)); void run;
+  /** Где кончается каждый кусок загрузки: до него огонёк доползает сам, не дожидаясь вестей. */
+  const LEGS = [0.15, 0.5, 0.8, 1]; let rolled = -1, tick = 0;
+  const put = (p: number, sec: number) => { for (const i of [done, lamp]) i.style.transitionDuration = `${sec}s`; way.style.setProperty('--p', p.toFixed(3)); };
+  const real = () => { const m = /^matrix\(([^,]+)/.exec(getComputedStyle(done).transform); return m ? Number(m[1]) : 0; };
+  const count = () => { const p = real(); pct.set(`${Math.round(p * 100)} %`); stops.forEach((s, i) => s.set(p >= (i + 1) / STOPS - 0.005)); };
+  /** Полоса показана на p: дальше ползёт почти до конца куска, всё медленнее. */
+  const roll = (p: number, stand: boolean) => {
+    if (p === rolled) return; if (p < rolled || rolled < 0 || stand) { put(p, 0); void done.offsetWidth; } rolled = p;
+    if (!stand) put(p + ((LEGS.find((q) => q > p) ?? 1) - p) * 0.9, p < 0.8 ? 9 : p < 1 ? 25 : 0.6); count();
+  };
   // связь: узкая полоса со шкалой приёмника, мир под ней замер
   const link = el('section', 'link', parent); link.hidden = true; link.dataset.ui = ''; const box = el('div', 'link-box', link); box.append(svg(`<svg class="dial" viewBox="0 0 300 34" aria-hidden="true"><path d="${Array.from({ length: 31 }, (_, i) => `M${i * 10} ${i % 5 ? 22 : 13}V32`).join('')}"/><path class="needle" d="M0 4V34"/></svg>`));
   const lT = new Txt(el('h2', '', box)), lP = new Txt(el('p', '', box)), lB = el('button', 'go', box), lBT = new Txt(el('span', '', lB)); lB.type = 'button';
@@ -28,9 +39,9 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   const other = () => { const s = net.state; return s.mates.find((m) => m.id !== s.me); };
   const failed = () => key === 'ui.loading.failed', here = () => net.state.link !== 'connecting' && net.state.entities.has(net.state.me);
   const showLoad = () => {
-    load.classList.toggle('gl', dark > 0); const on = failed() || (started && net.state.link !== 'refused' && (dark > 0 || part < 1 || (!seen && !here()))); if (load.hidden === on) load.hidden = !on; if (!on) { if (started && here()) seen = true; stuck.at(false); return; }
+    load.classList.toggle('gl', dark > 0); const on = failed() || (started && net.state.link !== 'refused' && (dark > 0 || part < 1 || (!seen && !here()))); if (load.hidden === on) load.hidden = !on; if (!on) { if (started && here()) seen = true; stuck.at(false); rolled = -1; clearInterval(tick); tick = 0; return; }
     const wait = stuck.at(started && !failed() && !dark && part >= 1);
-    const c = Math.max(1, net.state.chapter || 1); name.set(t(`chapter.${c}`)); const tm = t(`chapter.${c}.time`); time.set(tm.startsWith('chapter.') ? '03:33' : tm); stops.forEach((s, i) => s.set(i < c - 1)); vWay.set((c - 1 + (failed() ? 0.4 : part)) / STOPS);
+    const c = Math.max(1, net.state.chapter || 1); name.set(t(`chapter.${c}`)); const tm = t(`chapter.${c}.time`); time.set(tm.startsWith('chapter.') ? '03:33' : tm); load.classList.toggle('stuck', failed() || dark > 0); load.classList.toggle('ready', part >= 1); long.set(t('ui.long')); roll(failed() ? 0.4 : part, failed() || dark > 0); tick ||= window.setInterval(count, 120);
     what.set(t(failed() ? key : dark ? 'ui.loading.gl' : part < 1 ? 'ui.loading.world' : wait > NOBODY ? 'ui.loading.nobody' : 'ui.loading.link')); const press = failed() || dark > 1 || wait > BUTTON; rule.set(failed() || wait > BUTTON ? '' : t(`ui.rule.${ruleN + 1}`)); /* кнопка встаёт на место правила */ againT.set(t('ui.reload')); if (again.hidden === press) again.hidden = !press;
   };
   const showLink = () => {
@@ -61,6 +72,6 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
       const l = net.state.link; if (l === 'lost' || (seen && l === 'connecting')) { lost += dt; showLink(); } else if (!link.hidden || stood > 0.5) showLink();
       showEnd(dt);
     },
-    dispose() { for (const f of offs) f(); load.remove(); link.remove(); turn.remove(); end.remove(); },
+    dispose() { clearInterval(tick); for (const f of offs) f(); load.remove(); link.remove(); turn.remove(); end.remove(); },
   };
 }

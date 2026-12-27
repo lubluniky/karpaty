@@ -2,6 +2,7 @@
 //   tools/qa/gpu.sh face --run 'node tools/qa/face.mjs cab'      cab | salon | tree. Самый близкий кадр каждого нападения с обоих экранов — out/face/<место>-<номер>-<экран>.jpg
 // Правила боя настоящие. Временный файл проверки (go build -overlay, в репозитории его нет) только ставит нападающего рядом и лечит игроков.
 // «по правилам» — где лицо оказалось бы без client/src/game/apart.ts. Код 1: кто-то ближе 0,55 м, нападений мало или ошибка в консоли.
+import { NO_POLL } from './chrome.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,7 +41,7 @@ writeFileSync(join(dir, 'o.json'), JSON.stringify({ Replace: { [rules]: join(dir
 const built = spawnSync('go', ['build', '-overlay', join(dir, 'o.json'), '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status !== 0) { console.error('хост не собрался', built.error ?? built.stderr); process.exit(1); }
 const hosts = []; process.on('exit', () => { for (const p of hosts) p.kill('SIGKILL'); });
 const PORT = 20000 + (process.pid % 2000) * 5, host = (save, port, env, ...a) => { const p = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '3', ...a], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } }); p.log = ''; p.stderr.on('data', (b) => { p.log = (p.log + b).slice(-800); }); p.once('exit', (c) => { if (c) console.log(`хост вышел с кодом ${c}: ${p.log}`); }); hosts.push(p); return Object.assign(() => new Promise((f) => { p.once('exit', f); p.kill('SIGTERM'); }), { p }); };
-const browser = guard(await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] }));
+const browser = guard(await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] }));
 const open = async (port, n, q) => { const c = await browser.newContext({ viewport: n ? { width: 912, height: 420 } : { width: 1194, height: 834 } }), p = await c.newPage(); p.bad = []; p.on('pageerror', (e) => p.bad.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning' && !/GPU stall|GL Driver/.test(m.text())) console.log(`страница ${n}: ${m.text().slice(0, 300)}`); }); let went = 0; p.on('framenavigated', () => { if (went++) console.log(`страница ${n} перезагрузилась: ${p.bad.slice(0, 2).join('; ')}`); }); await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&q=${q}&hero=${n}`, { timeout: 110000 }); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000 }); return p; };
 
 /** В странице: смотрит на нападающего, через раз идёт прямо в него и бьёт. На каждое нападение помнит самый близкий кадр. */
