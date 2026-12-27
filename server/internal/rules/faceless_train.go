@@ -48,6 +48,9 @@ func (r *Rules) entry(e *game.Entity, own bool) int {
 				continue
 			}
 		}
+		if m := mon(e); m.around > 0 { // away from who held the light
+			s += 1.5 * max(0, 14-hyp(x-m.fx, z-m.fz))
+		}
 		switch {
 		case w.frame == 1:
 			s += 7 // the fire is there
@@ -66,7 +69,7 @@ func (r *Rules) entry(e *game.Entity, own bool) int {
 }
 
 // approach: the train stands, somebody walks up to a window.
-func (r *Rules) approach(e *game.Entity, m *Mon, speed, dt float32) {
+func (r *Rules) approach(e *game.Entity, m *Mon, s sight, speed, dt float32) {
 	if m.Entry < 0 || m.Entry >= len(r.entries) || r.taken(e, m.Entry) && m.think > 0.19 {
 		if m.Entry = r.entry(e, false); m.Entry < 0 {
 			anim(e, proto.AnimStare)
@@ -82,7 +85,7 @@ func (r *Rules) approach(e *game.Entity, m *Mon, speed, dt float32) {
 	}
 	if lx*w.x > 0 && max(lx, -lx) > half && max(lz-w.z, w.z-lz) < 9 { // along the wall of the car
 		if max(lz-w.z, w.z-lz) < 0.5 && max(lx, -lx) < half+1.3 {
-			if !r.room() {
+			if !r.room() || s.lit {
 				r.look(e, q.X, q.Z)
 				anim(e, proto.AnimStare)
 				m.stuck = 0
@@ -156,6 +159,9 @@ func (r *Rules) leap(e *game.Entity, m *Mon, s sight, dt float32) {
 	if s.lit {
 		e.State |= monLit
 		m.Beam += dt
+	}
+	if r.hush() {
+		return
 	}
 	if !r.moving() {
 		if m.T > 6 {
@@ -394,7 +400,17 @@ func (r *Rules) pass(e *game.Entity, m *Mon, d *monsterDef, x, to, speed, dt flo
 // in: inside. If nobody is aboard, it takes a seat and waits.
 func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	e.State |= monInside
-	r.fear(e, m, s, dt)
+	if m.Stun <= 0 && r.driven(e, m, d, s, dt) {
+		return
+	}
+	if !r.driving() {
+		r.fear(e, m, s, dt)
+	}
+	if m.around > 0 && !r.moving() { // out by itself, to come in from another side
+		if r.slip(e, m, d, dt) {
+			return
+		}
+	}
 	if m.Stun > 0 {
 		m.Stun -= dt
 		anim(e, proto.AnimStunned)
@@ -416,6 +432,9 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 			continue
 		}
 		l := abs32(r.along(o.Frame, o.Z) - me)
+		if r.away(o) { // nobody to play with here
+			continue
+		}
 		if hero(o).Down > 0 {
 			if _, _, drag := r.hunters(e, o.ID); drag > 0 || r.moving() {
 				continue
@@ -462,6 +481,177 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 		return
 	}
 	r.pass(e, m, d, p.X, r.along(p.Frame, p.Z), speed, dt)
+}
+
+// slip: out of a standing car by the nearest way that is not past the light, still after them.
+func (r *Rules) slip(e *game.Entity, m *Mon, d *monsterDef, dt float32) bool {
+	if e.Frame != 1 {
+		o := r.g.Get(m.Exit)
+		if o == nil || o.Frame != e.Frame {
+			_, _, z := r.g.LocalOf(e.Frame, m.fx, r.g.Pose[e.Frame].Y, m.fz)
+			if m.Exit = r.exit(e, z); m.Exit == 0 {
+				return false
+			}
+			o = r.g.Get(m.Exit)
+		}
+		x, z := clamp(o.X, -0.75, 0.75), o.Z
+		if l := hyp(x-e.X, z-e.Z); l > 0.4 {
+			k := min(d.Speed.Walk*dt, l) / l
+			r.g.SetFrame(e, e.Frame, e.X+(x-e.X)*k, e.Y, e.Z+(z-e.Z)*k)
+			r.look(e, m.fx, m.fz)
+			anim(e, proto.AnimPeek)
+			return true
+		}
+		r.open(o, e)
+	}
+	left := m.around
+	r.fall(e)
+	e.Play(proto.AnimClimb)
+	m.around, m.Stun, m.Exit = left, 0.4, 0
+	return true
+}
+
+// open: it goes out by a door or a window that is shut.
+func (r *Rules) open(o, e *game.Entity) {
+	if o.State&(buildOpen|buildBroken) != 0 {
+		return
+	}
+	if o.Type == r.d.window { // with its back through the glass
+		o.HP, o.State = 0, o.State|buildBroken
+		r.s.Stats.Broken++
+		r.emit(ev{what: proto.WhatBroke, src: e.ID, dst: o.ID, typ: o.Type, at: o})
+	} else {
+		o.State |= buildOpen
+		r.emit(ev{what: proto.WhatDoor, src: e.ID, dst: o.ID, at: o, n: buildOpen})
+	}
+}
+
+// opened looks which doors a hand has opened since the last tick. Who is held by the light in
+// that car flies out of it at once.
+func (r *Rules) opened() {
+	if len(r.wasOpen) != len(r.doors) {
+		r.wasOpen = make([]bool, len(r.doors))
+		for i, o := range r.doors {
+			r.wasOpen[i] = o.State&buildOpen != 0
+		}
+	}
+	for i, o := range r.doors {
+		is := o.State&buildOpen != 0
+		if is && !r.wasOpen[i] && o.State&buildBroken == 0 && r.driving() {
+			for _, e := range r.mons {
+				if m := mon(e); m.Mode == modeIn && e.Frame == o.Frame && m.Out > 0 && r.watched(e).lit {
+					m.Exit, m.fling = o.ID, true
+				}
+			}
+		}
+		r.wasOpen[i] = is
+	}
+}
+
+// driving: fast enough for the light to drive them out of a car.
+func (r *Rules) driving() bool { return r.s.Engine.V >= r.d.Passenger.Eject.Speed }
+
+// exit picks where the light drives one out: an open door or a broken window first, then a shut
+// door, and only then whole glass. Not past the one who holds the light, not through boards.
+func (r *Rules) exit(e *game.Entity, lightZ float32) uint16 {
+	best, bs := uint16(0), float32(1e9)
+	try := func(o *game.Entity, cost float32) {
+		if o.Frame != e.Frame {
+			return
+		}
+		s := abs32(o.Z-e.Z) + cost
+		if (o.Z-lightZ)*(e.Z-lightZ) < 0 {
+			s += 20
+		}
+		if s < bs {
+			best, bs = o.ID, s
+		}
+	}
+	for _, o := range r.doors {
+		if o.State&buildOpen != 0 {
+			try(o, 0)
+		} else {
+			try(o, 1)
+		}
+	}
+	for _, w := range r.wins {
+		if w.State&buildBroken != 0 && w.State&buildBoarded == 0 {
+			try(w, 0.5)
+		} else if w.State&buildBoarded == 0 {
+			try(w, 4)
+		}
+	}
+	return best
+}
+
+// driven: on the way the light makes one back to a door or a window; after some seconds of light
+// it falls out. Without the light the count goes back, but slowly. True while it does only that.
+func (r *Rules) driven(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) bool {
+	b := &r.d.Passenger.Eject
+	if !r.driving() {
+		m.Out, m.Exit, m.fling = 0, 0, false
+		return false
+	}
+	if !s.lit && !m.fling {
+		if m.Out = max(0, m.Out-dt*b.Back); m.Out == 0 {
+			m.Exit = 0
+		}
+		return false
+	}
+	m.Wind, m.Beam = 0, 0
+	m.Out += dt
+	if s.lit {
+		e.State |= monLit
+	}
+	o := r.g.Get(m.Exit)
+	if o == nil || o.Frame != e.Frame || o.State&buildBoarded != 0 {
+		at := float32(1e6)
+		if s.by != nil {
+			_, _, at = r.g.LocalOf(e.Frame, s.by.WX, s.by.WY, s.by.WZ)
+		}
+		if m.Exit = r.exit(e, at); m.Exit == 0 && e.Frame != 1 { // all is nailed up: it can only cower
+			anim(e, proto.AnimStunned)
+			return true
+		}
+		o = r.g.Get(m.Exit)
+	}
+	x, z := float32(0), float32(-2) // the cab has no doors, only the openings over the steps
+	if e.Frame == 1 {
+		x = 0.75 * side(e.X)
+	}
+	if o != nil {
+		x, z = clamp(o.X, -0.75, 0.75), o.Z
+		if o.X == 0 {
+			z -= side(o.Z-e.Z) * 0.35 // before the door, not in it
+		}
+		e.Target = o.ID // the eyes go there again and again
+	}
+	speed := b.Walk
+	if m.fling {
+		speed = d.Speed.Run
+	}
+	l := hyp(x-e.X, z-e.Z)
+	if l > 0.15 {
+		k := min(speed*dt, l) / l
+		r.g.SetFrame(e, e.Frame, e.X+(x-e.X)*k, r.d.train.Frames[e.Frame-1].Floor, e.Z+(z-e.Z)*k)
+		anim(e, proto.AnimPeek)
+	} else {
+		anim(e, proto.AnimHang)
+	}
+	if s.by != nil {
+		r.look(e, s.by.WX, s.by.WZ)
+	}
+	if l > 0.3 || m.Out < b.Hold && !m.fling {
+		return true
+	}
+	if o != nil {
+		r.open(o, e)
+	}
+	r.fall(e)
+	r.become(e, modeFlee)
+	m.Out, m.Exit, m.fling = 0, 0, false
+	r.log("ejected", s.by)
+	return true
 }
 
 func abs32(v float32) float32 { return max(v, -v) }

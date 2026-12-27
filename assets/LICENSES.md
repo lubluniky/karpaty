@@ -27,6 +27,8 @@
 
 Остальное, дописывать в конец:
 
+Остальное, дописывать в конец:
+
 | Файл | Источник | Автор | Лицензия |
 | --- | --- | --- | --- |
 | `assets/textures/k1/fir_twigs*.webp` | https://polyhaven.com/a/fir_tree_01 | Poly Haven | CC0 |
@@ -60,6 +62,8 @@
 | `textures/flora/under_*`: листья черники | polyhaven.com/a/periwinkle_plant | Amal Kumar | CC0 |
 | `textures/flora/under_*`: кислица | polyhaven.com/a/shrub_sorrel_01 | Rico Cilliers | CC0 |
 | `world/ground-cliff.webp` | polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
+| `models/forest/axe*` | polyhaven.com/a/wooden_axe | Ulan Cabanilla | CC0 |
+| `models/forest/lantern*` (краска перекрашена) | polyhaven.com/a/vintage_flashlight | Omar M. El-Safy | CC0 |
 | `assets/textures/k1/wool_boucle*.webp` | https://polyhaven.com/a/wool_boucle | Poly Haven | CC0 |
 | assets/textures/surf-train-*.ktx2, слой veneer | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-train-*.ktx2, слой floor | [wood_floor_worn](https://polyhaven.com/a/wood_floor_worn) | Poly Haven | CC0 1.0 |
@@ -88,6 +92,7 @@
 | assets/textures/surf-world-*.ktx2, слой moss | [mossy_rock](https://polyhaven.com/a/mossy_rock) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой peeled | [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
+
 | models/loco-cab-dials.ktx2 | нарисовано кодом (`assets/models/src/loco/dials.py`), буквы набраны шрифтом Liberation Sans | Red Hat | SIL OFL 1.1, в игру уходит только картинка |
 | assets/models/props/axe.glb | [wooden_axe_02](https://polyhaven.com/a/wooden_axe_02), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
 | assets/models/props/flashlight.glb | [vintage_flashlight](https://polyhaven.com/a/vintage_flashlight), упрощено, перепечено, состарено | Omar M. El-Safy (Poly Haven) | CC0 1.0 |
