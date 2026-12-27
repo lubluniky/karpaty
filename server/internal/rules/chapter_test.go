@@ -688,3 +688,45 @@ func TestKnockOnTheWay(t *testing.T) {
 		t.Errorf("looked %d times on the way, heard %d times elsewhere", way, other)
 	}
 }
+
+// The tree is sawn where it is seen, and nobody is told to go on while it lies there.
+func TestTreeIsWhereItIsSeen(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	x, seen := c.r.tree, false
+	c.g.NearObjects(x.WX, x.WZ, 1, func(_ int, o *game.Object) bool {
+		seen = seen || c.g.Map.ObjectTypes[o.Type] == "fallen"
+		return true
+	})
+	if !seen {
+		t.Errorf("no trunk within a metre of %.1f, %.1f", x.WX, x.WZ)
+	}
+	for c.r.s.Phase != proto.PhaseStop || c.r.s.Stop != 1 {
+		if c.tick(t, nil); c.g.Now > 1500 {
+			t.Fatal("never came to the tree")
+		}
+	}
+	hurried := func(shut bool) bool {
+		n := 0
+		for i := 0; i < 20*240 && (c.r.tree != nil) == shut; i++ {
+			for _, p := range c.g.Players {
+				hero(p).HP, hero(p).calm = 1e6, 99
+			}
+			for len(c.r.mons) > 0 { // in a fight she says nothing of the kind
+				c.r.vanish(c.r.mons[0])
+			}
+			c.r.s.Saw = 0
+			delete(c.r.s.Air.Said, "long_stop")
+			if c.tick(t, func(int, *bot) {}); c.r.s.Air.Said["long_stop"] != 0 {
+				n++
+			}
+		}
+		return n > 0
+	}
+	if hurried(true) {
+		t.Error("told to go on, and the tree lies on the rails")
+	}
+	c.r.tree = nil
+	if !hurried(false) {
+		t.Error("not hurried with the way open: the check looks at nothing")
+	}
+}
