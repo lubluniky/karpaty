@@ -155,7 +155,7 @@ const at: P3 = { x: 0, y: 0, z: 0 };
 function back(dist: number, up = 0.6): P3 { at.x = T.x - T.dx * dist; at.y = T.y + up; at.z = T.z - T.dz * dist; return at; }
 
 function joint(power: number): void {
-  if (!ctx) return; power *= TRIP; const t = ctx.currentTime, v = Math.max(1, T.v), inside = now_.inside! > 0.5, gap = AXLE / v; T.front = !T.front;
+  if (!ctx) return; power *= TRIP * (1 - 0.85 * now_.hush!); const t = ctx.currentTime, v = Math.max(1, T.v), inside = now_.inside! > 0.5, gap = AXLE / v; T.front = !T.front;
   const side = T.front ? 3 : -3; at.x = me.x + T.dx * side; at.y = me.y - 1.6; at.z = me.z + T.dz * side; const x = at.x, y = at.y, z = at.z;
   for (let i = 0; i < 2; i++) { const o: Shot = { gain: power * (i ? 0.8 : 1), at: t + i * gap, pos: { x, y, z }, ref: 4 }; if (inside) shot('train.joint.in', { ...o, bus: 'near' }); else shot('train.joint', o); }
   // Те же стыки под соседними вагонами: их слышно раньше и позже нашего.
@@ -342,6 +342,7 @@ export const audio = {
   },
   /** Тема из трёх нот. open — меню и конец главы, без последней ноты; end — только конец игры; null — тихо увести. */
   theme(which: 'open' | 'end' | null): void {
+    if (which && !ctx) audio.unlock(); // меню просит тему первым касанием, до него звука ещё нет
     const mine = ++themeId; if (ctx && tune) { const { s, g } = tune; g.gain.setTargetAtTime(0, ctx.currentTime, 0.5); s.stop(ctx.currentTime + 3); tune = null; } if (!which) return;
     void getBank().then(() => thaw(`theme.${which}.0`)).then((b) => {
       const c = bank?.sounds[`theme.${which}`]; if (!b || !c?.v || !ctx || !G || mine !== themeId) return; const s = ctx.createBufferSource(), g = ctx.createGain(), [a, d] = c.v[0]!;

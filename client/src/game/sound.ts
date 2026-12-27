@@ -28,7 +28,6 @@ export class Sound {
     this.a = audio as Ears;
     this.off.push(
       net.on('object', (i: number, st: number) => { const w = this.world; if (!this.placed || st !== 1 || !w || !TREES.has(w.objectType(i))) return; const p = { x: 0, y: 0, z: 0 }; w.objectPos(i, p); this.play('tree_fall', p); }),
-      net.on('note', (topic: string) => { if (topic === 'chapter_end' && this.chapter < 5) this.after(2, () => this.a.theme?.('open')); }),
     );
   }
   dispose(): void { for (const f of this.off) f(); }

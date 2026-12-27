@@ -42,12 +42,10 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   type Film = NonNullable<Engine['post']> & { setBrightness?(v: number): void };
   const bright = (v: number) => (engine.post as Film | null)?.setBrightness?.(v);
   const ui = createUi(root, {
-    net, onStart: start,
+    net, onStart: start, onTheme: (k) => { (audio as Audio & { theme?(k: 'open' | 'end' | null): void }).theme?.(k); }, onRadio: () => { audio.play('radio'); },
     onSettings(s) { game?.settings(s); bright(s.brightness); if (s.quality === 'auto') engine.auto = true; else engine.quality = s.quality; (audio as Audio & { volume?: (sound: number, music: number) => void }).volume?.(s.sound, s.music); },
     onBuild(recipe) { void recipe; },
   });
-  // Первое касание в меню: до него Safari молчит, поэтому тема начинается с него. Один раз, уходит, когда проснулись.
-  const hello = (): void => { for (const k of ['pointerup', 'keydown'] as const) removeEventListener(k, hello); if (started || o.auto) return; audio.unlock(); (audio as Audio & { theme?: (n: 'open') => void }).theme?.('open'); }; for (const k of ['pointerup', 'keydown'] as const) addEventListener(k, hello);
   ui.loading(0.05);
   await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', get quality() { return engine.quality; } });      // уровень меняется на ходу: искры и пламя читают его каждый кадр
   ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS).filter((k) => !BARE.has(k)), 'shutter']); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
