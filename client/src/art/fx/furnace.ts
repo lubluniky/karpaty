@@ -3,6 +3,7 @@ import { MeshBasicMaterial, Vector3, type Mesh, type Object3D } from 'three';
 import type { Fx } from './system.ts';
 import type { FireLight, FireView } from './fire.ts';
 import { noise3 } from './noise.ts';
+import { dressDials } from './dials.ts';
 
 const head = 'uniform sampler3D uNoise; uniform float uTime, uHeat; varying vec3 vOP;';
 /** bed: уголь с тёмной коркой и жаром в щелях; wall: кирпич и связи, накал сильнее у огня и пляшет вместе с ним. */
@@ -38,7 +39,8 @@ export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
     m.customProgramCacheKey = () => code;
     return m;
   };
-  cab.traverse((o) => { const q = o as Mesh; if (q.isMesh && o.name.startsWith('glow.firebed')) q.material = make(bed); else if (q.isMesh && o.name.startsWith('glow.furnace')) q.material = make(wall); });
+  const bedM = make(bed), wallM = make(wall), dials = dressDials(cab), is = (o: Object3D, n: string) => o.name.startsWith(n) || !!o.parent?.name.startsWith(n);
+  cab.traverse((o) => { const q = o as Mesh; if (!q.isMesh) return; const m = is(o, 'glow.firebed') ? bedM : is(o, 'glow.furnace') ? wallM : null; if (m) { q.material = m; q.castShadow = q.receiveShadow = false; } });
   const fires: FireView[] = [];
   for (const [x, z, k] of [[-0.17, -0.62, 1], [0.15, -0.55, 0.9], [0.02, -0.25, 1.15]] as const) { const f = fx.flame('furnace'); f.root.position.set(x, 1.34, z); f.root.scale.setScalar(k); cab.add(f.root); fires.push(f); }
   const mouth = new Vector3(0, 1.64, -1.16), light: FireLight = { pos: mouth.clone(), color: 0xff7a2e, intensity: 0, range: 7 };
@@ -58,7 +60,7 @@ export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
       for (const f of fires) { f.setLevel(heat); f.update(dt); }
       cab.localToWorld(light.pos.set(w * 0.02, 1.64 + w * 0.015, -1.16)); light.intensity = 9 * v.glow;
     },
-    dispose() { for (const f of fires) f.dispose(); },
+    dispose() { for (const f of fires) f.dispose(); for (const m of [bedM, wallM, ...dials]) m.dispose(); },
   };
   return v;
 }
