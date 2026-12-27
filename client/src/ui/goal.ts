@@ -11,7 +11,7 @@ export const chief = <Q extends { id: string; done: boolean }>(quests: readonly 
 
 export interface Spot { x: number; y: number; z: number }
 export type Points = Record<string, { x: number; z: number; y?: number; word?: string } | undefined>;
-type Want = { item?: string | readonly [string, string]; /** Пока вещь ни у кого, ищем её, потом следующее. */ then?: Want; fit?: string; point?: string; aboard?: boolean; /** Разбитое окно метку отсюда не уводит. */ keen?: true };
+type Want = { item?: string | readonly [string, string]; /** Пока вещь ни у кого, ищем её, потом следующее. */ then?: Want; fit?: string; point?: string; aboard?: boolean; /** Метка горит всё время, и разбитое окно её не уводит. */ keen?: true };
 /** Ключ — задание и шаг. Чего здесь нет, у того нет одного места. */
 const WANT: Record<string, Want> = {
   'ch1.wake.0': { item: ['ticket_left', 'ticket_right'] },
@@ -22,12 +22,12 @@ const WANT: Record<string, Want> = {
   'ch1.depart.0': { fit: 'handbrake' }, 'ch1.depart.1': { aboard: true }, 'ch1.depart.2': { fit: 'throttle' },
   'ch1.ride.0': { point: 'roof' }, 'ch2.ride.0': { point: 'roof' }, // точка есть, только пока зовут на крышу: game/game.ts, climb()
   'ch1.ride.1': { fit: 'brake' }, 'ch1.tree.0': { item: 'saw' }, 'ch1.tree.1': { point: 'tree' }, 'ch1.go_on.0': { aboard: true },
-  'ch2.gate.0': { item: 'crank_broken' }, 'ch2.iron.0': { point: 'iron' }, 'ch2.crank.0': { aboard: true, then: { fit: 'workbench' } }, 'ch2.winch.0': { point: 'winch', keen: true }, 'ch2.winch.1': { point: 'winch', keen: true },
+  'ch2.gate.0': { item: 'crank_broken' }, 'ch2.iron.0': { point: 'iron', keen: true }, 'ch2.crank.0': { aboard: true, then: { fit: 'workbench' } }, 'ch2.winch.0': { point: 'winch', keen: true }, 'ch2.winch.1': { point: 'winch', keen: true },
   'ch2.steam.0': { fit: 'firebox' }, 'ch2.depart.0': { fit: 'handbrake' }, 'ch2.depart.1': { aboard: true }, 'ch2.depart.2': { fit: 'throttle' },
 };
 /** Отказ и вещь, в которой дело. */
 const BLAME: Record<string, Want> = { 'fail.handbrake': { fit: 'handbrake' } };
-export interface Goal { /** Сейчас open: задание и шаг, '' — нет. */ readonly step: string; /** До цели по земле, м. */ readonly far: number; /** Как назвать место: ключ слова. */ readonly word: string; find(out: Spot, points?: Points): boolean; /** Отказали из-за другой вещи: 10 секунд метка ведёт к ней. */ blame(key: string): void; readonly blamed: boolean }
+export interface Goal { /** Сейчас open: задание и шаг, '' — нет. */ readonly step: string; /** До цели по земле, м. */ readonly far: number; /** Как назвать место: ключ слова. */ readonly word: string; find(out: Spot, points?: Points): boolean; /** Отказали из-за другой вещи: 10 секунд метка ведёт к ней. */ blame(key: string): void; /** Метку показывают, не дожидаясь её очереди. */ readonly blamed: boolean }
 export function createGoal(net: Net): Goal {
   const s = net.state; let step = '', id = '', n = -1, seen: NetEntity | null = null, next = 0, far = 0, why: Want | null = null, until = 0, word = '';
   const look = (kind: number, name: string, me: NetEntity): NetEntity | null => { let best: NetEntity | null = null, d = 1e9; for (const e of s.entities.values()) { if (e.kind !== kind || e.typeName !== name) continue; const q = Math.hypot(e.wx - me.wx, e.wz - me.wz) + (e.frame === me.frame ? 0 : 3); if (q < d) { d = q; best = e; } } return best; };
@@ -52,7 +52,7 @@ export function createGoal(net: Net): Goal {
   };
   return {
     get step() { return step; }, get far() { return far; }, get word() { return word; },
-    get blamed() { return why !== null || hole !== null; },
+    get blamed() { return why !== null || hole !== null || !!WANT[step]?.keen; },
     blame(k) { const w = BLAME[k]; if (w) { why = w; until = performance.now() + 10000; seen = null; } },
     find(out, points) {
       if (why && performance.now() > until) { why = null; seen = null; }
