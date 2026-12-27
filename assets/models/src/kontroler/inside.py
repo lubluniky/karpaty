@@ -4,7 +4,7 @@ from kontroler.hi import *; from kontroler import hi, build, clips, poses; from 
 bl.reset(); R, D = hi.load(); d = pickle.load(open(build.CACHE, "rb")); build.reweigh(d, R, D); nm = [l[0] for l in d["lod"]]; V = d["V"].astype(float); J, W = d["jw"]; W = W / W.sum(1)[:, None]; ids = [nm.index(k) for k in ("coat", "collar") if k in nm]; F_ = d["FA"][np.isin(d["PID"], ids)]; u, r = np.unique(F_, return_inverse=True); F_ = r.reshape(-1, 3); s = V[np.unique(d["FA"][d["PID"] == nm.index("scalp")])]; c0 = (s.min(0) + s.max(0)) / 2; q = R_(0, 90, 0); S0 = np.array([qrot(q, x) for x in s - c0])
 ST = int(sys.argv[1]) if len(sys.argv) > 1 else 6; C = [("chest", y, z) for y in (1.50, 1.58, 1.66, 1.74, 1.82) for z in (.0, .02, .04)] + [("hips", y, z) for y in (1.05, 1.15, 1.25, 1.35, 1.45) for z in (.0, .03)]; worst = {c: (9, "") for c in C}
 for n, (dur, fn, _, _) in clips.CLIPS.items():
-    if n in ("bare", "aside"): continue
+    if n in ("bare", "aside", "aside_walk"): continue
     f = fn(R)
     for k in range(0, int(dur * 30) + 1, ST):
         p = f(k / 30); G = R.fk(hi.delt(R, p)); A = np.zeros((len(R.names), 3, 4))
