@@ -40,6 +40,7 @@ type Rules struct {
 	Mate   bool
 	helper *helper
 	alone  float32 // seconds somebody has been alone
+	ticked uint32  // the last tick the world did not stand
 
 	Log func(what string, p *game.Player) // for bots and tests
 
@@ -329,6 +330,7 @@ func (r *Rules) log(what string, p *game.Player) {
 
 // Tick of the whole world, 20 times a second.
 func (r *Rules) Tick(dt float32) {
+	r.resume()
 	r.company(dt)
 	r.light()
 	r.heroes(dt)

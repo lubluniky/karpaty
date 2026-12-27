@@ -124,6 +124,8 @@ type balance struct {
 		SecondWind                              int
 		SecondWindWait, SecondWindHP            float32
 		RestartWait, RestartHP, Ease, EaseMin   float32
+		Back                                    float32 // seconds nobody touches who was cut off and came back
+		Missing                                 float64 // seconds after a friend was cut off without a defeat
 	}
 	Solo      struct{ Count, Damage float32 }
 	Passenger struct {
@@ -139,6 +141,7 @@ type balance struct {
 	}
 	Mate struct {
 		Wait, Skill         float64
+		Back                float64    // seconds it leaves the hero to a person who was cut off
 		Stuck, Again, Tools float32    // seconds on a step before it does it itself, the next ones, before it goes for the saw
 		Near, Far, Run      float32    // metres to the friend: stops, goes after them, runs
 		Leash               float32    // how far from them it works

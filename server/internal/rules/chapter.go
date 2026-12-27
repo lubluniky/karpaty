@@ -34,7 +34,7 @@ const (
 // crew is how many the steps for two have to wait for. A page that reloads is still here.
 func (r *Rules) crew() (n int) {
 	for _, p := range r.g.Players {
-		if p.Online || r.g.Now-hero(p).Seen < gone {
+		if r.expected(p) {
 			n++
 		}
 	}
@@ -141,7 +141,7 @@ func (r *Rules) finish(i int) {
 // up1: somebody who can do something looks at the screen.
 func (r *Rules) up1() bool {
 	for _, p := range r.g.Players {
-		if p.Online && !p.Loading {
+		if r.plays(p) {
 			return true
 		}
 	}
@@ -242,9 +242,9 @@ func (r *Rules) turnOf(q *quest, s *questState) {
 	}
 	var yes, no *game.Player
 	for _, p := range r.g.Players {
-		if p.Online && did(p) {
+		if r.here(p) && did(p) {
 			yes = p
-		} else if p.Online {
+		} else if r.here(p) {
 			no = p
 		}
 	}
@@ -426,14 +426,10 @@ func (r *Rules) showQuests() {
 func (r *Rules) keepSafe() {
 	for _, p := range r.g.Players {
 		h := hero(p)
-		if !p.Online {
+		if !r.here(p) {
 			continue
 		}
-		// They come back to a place the train has long left.
-		if p.Frame == 0 && r.g.Now-h.Seen > 5 && r.fromTrain(p.Entity) > 40 {
-			r.seat(p)
-		}
-		h.Seen = r.g.Now
+		r.seen(p)
 		// One fell asleep on the ground and the other waits for them on the train.
 		if h.speed > 0.3 && h.Down == 0 || r.g.Now-h.acted < 20 || p.Frame != 0 {
 			h.idle = 0
