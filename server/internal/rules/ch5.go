@@ -64,6 +64,8 @@ const (
 )
 const riseTime = 1.2 // seconds Vira gets up from the chair
 
+var ahead = at{1, 0} // the way the chair stands: to the desk, along the rails
+
 const wallWhole = 256 // two strange edges on the wall have met
 
 type at [2]float32 // metres of the rails, metres to the left of them
@@ -710,8 +712,8 @@ func along(l []at, m float32) (p at, dir at) {
 // set puts one of the cast on their place, with the face along dir.
 func (c *ch5) set(e *game.Entity, p, dir at, walks bool) {
 	x, z := c.r.beside(p[0], p[1])
-	if e.X != x || e.Z != z {
-		c.r.g.SetFrame(e, 0, x, 0, z)
+	if y := c.r.g.Floor(x, z); e.X != x || e.Z != z || e.Y != y {
+		c.r.g.SetFrame(e, 0, x, y, z)
 	}
 	if dir != (at{}) {
 		u, v := c.r.beside(p[0]+dir[0], p[1]+dir[1])
@@ -777,14 +779,14 @@ func (c *ch5) stage() {
 	switch {
 	case s.Act == actRoad:
 		v, st = d.Vera.Sit, veraSits
-		face = to(v, d.Glass)
+		face = ahead // the knees are under the desk; the head turns by itself
 		if s.Phone > 0 {
 			st |= veraPhone
 		}
 	case s.Act == actOffer: // they are looking: she gets up where she sat and only then comes nearer
 		way := []at{d.Vera.Sit, d.Vera.Stand}
 		if m := s.T - riseTime; m <= 0 {
-			v, face = d.Vera.Sit, to(d.Vera.Sit, room)
+			v, face = d.Vera.Sit, ahead // turns when she is up
 		} else if m < c.length(way) { // a metre a second
 			v, face = along(way, m)
 			walks = true
