@@ -36,6 +36,7 @@ type Hero struct {
 	Wind                      int     // how many times one may get up alone
 	Off                       bool    // the flashlight is off
 	Seat                      uint16
+	Seen                      float64 // when they were here last
 	Tired                     bool
 	Held                      bool // one of them drags the fallen away, faceless.go
 
@@ -49,7 +50,12 @@ type Hero struct {
 	hunters                     int  // who is after them
 	failed                      float64
 	why                         string
-	acted                       float64
+	acted, pulled               float64
+	waits                       bool
+	now, next                   proto.Act // what they do, and what waits for the hands
+	looked                      float64
+	lost                        int // seconds far from the train
+	idle                        int // seconds on the ground without a move
 }
 
 // hands are busy with something long. They stop when one steps away, is hit or does something else.
@@ -90,7 +96,10 @@ func (r *Rules) Join(p *game.Player, first bool) {
 	p.Touch()
 }
 
-func (r *Rules) Leave(p *game.Player) { hero(p).hands = hands{} }
+func (r *Rules) Leave(p *game.Player) {
+	hero(p).hands = hands{}
+	hero(p).Seen = r.g.Now
+}
 
 // seat puts a hero where they wake up: in the living car, each by their bench.
 func (r *Rules) seat(p *game.Player) {
@@ -148,6 +157,14 @@ func (r *Rules) heroes(dt float32) {
 		}
 		h := hero(p)
 		h.cool, h.dodge, h.dodging, h.grace = h.cool-dt, h.dodge-dt, h.dodging-dt, h.grace-dt
+		if h.waits && h.cool <= 0 {
+			h.waits = false
+			if a := h.next; r.up(p) {
+				seen := h.acted // the hands go on, but nobody touched a button
+				r.Act(p, &a)
+				h.acted = seen
+			}
+		}
 		h.calm += dt
 		h.rest += dt
 		h.speed = 0
@@ -398,6 +415,7 @@ func (r *Rules) restart() {
 	e.Fire, e.Pressure, e.Water = max(e.Fire, 30), max(e.Pressure, 20), max(e.Water, 60)
 	r.s.Phase = proto.PhaseStop
 	st := r.stopDef()
+	e.Hand = e.Hand || st.Rush["handbrake"] > 0 // where taking it off calls them, it is on again
 	r.s.T, r.s.Spawn, r.s.Calls = min(r.s.T, st.Quiet*0.6), 0, 0
 	for _, p := range r.g.Players {
 		if p.Online {

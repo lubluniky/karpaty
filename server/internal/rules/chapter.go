@@ -2,23 +2,65 @@ package rules
 
 import (
 	"math/bits"
+	"strconv"
 
+	"karpaty/internal/game"
 	"karpaty/internal/proto"
 )
 
-// Quests of a chapter. Owned by forge-ch1.
+// Quests of a chapter: data/chapters. The steps are read from the state of the world five times
+// a second, so it does not matter who did what and in which order.
 
 // questState is where a quest is; saved.
 type questState struct {
 	On, Done bool
+	One      bool // one of two had to do
+	Again    bool // it was done before the train fell back: no fanfare for the second time
 	Step     int
-	N        int // the most that was counted, so that it never goes back
+	N        int     // the most that was counted, so that it never goes back
+	T        float32 // seconds on this step without anything new
+	Told     int     // how many times it was reminded of
 }
 
-// checkQuests looks at the steps five times a second: they are read from the state of the
-// world, nobody has to report anything.
+const (
+	patience = 90 // seconds on a step for two, then one of them is enough: the other fell asleep
+	gone     = 20 // seconds without a connection before the other goes on alone
+	hintAt   = 45
+	farAway  = 110 // metres from the train
+	sayAt    = 80
+	sayEvery = 100
+)
+
+// crew is how many the steps for two have to wait for. A page that reloads is still here.
+func (r *Rules) crew() (n int) {
+	for _, p := range r.g.Players {
+		if p.Online || r.g.Now-hero(p).Seen < gone {
+			n++
+		}
+	}
+	if len(r.g.Players) < 2 && r.g.Now < 2*gone {
+		n++ // the second one is still opening the page
+	}
+	return
+}
+
+// need is how much a step asks for now.
+func (r *Rules) need(q *quest, s *questState) int {
+	st := &q.Steps[s.Step]
+	if st.N == 2 && (st.Do == "use" || st.What == "ticket") && r.oneIsEnough(s) {
+		return 1
+	}
+	return int(st.N)
+}
+func (r *Rules) oneIsEnough(s *questState) bool { return s.One || r.crew() < 2 || s.T > patience }
+
 func (r *Rules) checkQuests() {
-	changed := false
+	const dt = 5.0 / game.Rate
+	if !r.up1() {
+		return // nobody looks: a train without people is not a step back
+	}
+	changed := r.fallBack(dt)
+	r.overtake()
 	for i := range r.ch.Quests {
 		q, s := &r.ch.Quests[i], &r.s.Quests[i]
 		if s.Done {
@@ -31,76 +73,269 @@ func (r *Rules) checkQuests() {
 			s.On, changed = true, true
 			r.happen("start:" + q.ID)
 		}
+		s.T += dt
+		if q.Live { // what was undone has to be done again
+			for k := range s.Step {
+				if r.progress(&q.Steps[k], s) < int(q.Steps[k].N) && !(q.Steps[k].N == 2 && s.One && r.progress(&q.Steps[k], s) > 0) {
+					s.Step, s.N, changed = k, 0, true
+					break
+				}
+			}
+		}
+		if q.Until != "" && r.s.Fired[q.Until] {
+			s.Again, changed = true, true
+			r.finish(i)
+			continue
+		}
+		before := s.Step
+		if last := len(q.Steps) - 1; s.Step < last && r.progress(&q.Steps[last], s) >= int(q.Steps[last].N) {
+			s.Step, s.N = last, 0 // the goal is reached some other way
+		}
 		st := &q.Steps[s.Step]
-		if n := r.progress(st); n > s.N {
+		if n := r.progress(st, s); n > s.N {
 			s.N, changed = n, true
+			if n < r.need(q, s) {
+				s.T = 0
+			}
 		}
-		if s.N < int(st.N) {
+		need := r.need(q, s)
+		if s.N >= need {
+			s.One = s.One || need < int(st.N) || st.Do == "hold_up" && s.T > patience
+			s.N, s.T, s.Told, changed = 0, 0, 0, true
+			if s.Step++; s.Step < len(q.Steps) {
+				if e := "step:" + q.ID + "." + strconv.Itoa(s.Step); !r.s.Fired[e] {
+					r.happen(e)
+				}
+				continue
+			}
+			r.finish(i)
 			continue
 		}
-		s.N, changed = 0, true
-		if s.Step++; s.Step < len(q.Steps) {
-			r.happen("step:" + q.ID + "." + string(rune('0'+s.Step)))
-			continue
+		if s.Step != before {
+			changed = true
 		}
-		s.Step, s.Done = len(q.Steps)-1, true
-		r.emit(ev{what: proto.WhatQuest, key: q.key})
-		r.log("quest "+q.ID, nil)
-		r.happen("done:" + q.ID)
+		r.nudge(q, s)
 	}
 	if changed {
 		r.showQuests()
 	}
 }
 
+func (r *Rules) finish(i int) {
+	q, s := &r.ch.Quests[i], &r.s.Quests[i]
+	s.Step, s.Done, s.On = len(q.Steps)-1, true, true
+	if !s.Again {
+		r.emit(ev{what: proto.WhatQuest, key: q.key})
+	}
+	r.log("quest "+q.ID, nil)
+	r.happen("done:" + q.ID)
+}
+
+// up1: somebody who can do something looks at the screen.
+func (r *Rules) up1() bool {
+	for _, p := range r.g.Players {
+		if p.Online && !p.Loading {
+			return true
+		}
+	}
+	return false
+}
+
+// overtake closes what is behind when the train itself went past it: those who know the way
+// need not board the windows first.
+func (r *Rules) overtake() {
+	for i := len(r.ch.Quests) - 1; i > 0; i-- {
+		q := &r.ch.Quests[i]
+		st := &q.Steps[len(q.Steps)-1]
+		past := st.Do == "reach" || st.Do == "clear" || st.Do == "use" && st.What == "throttle" && r.s.Engine.V > 0.2
+		if q.Side || !past || r.s.Quests[i].Done || r.progress(st, &r.s.Quests[i]) < int(st.N) {
+			continue
+		}
+		for k := range i {
+			if !r.ch.Quests[k].Side && !r.s.Quests[k].Done {
+				r.s.Quests[k].Again = true
+				r.finish(k)
+			}
+		}
+		return
+	}
+}
+
+// fallBack: the train stands where the quest wants it to go. What sets it going is open again.
+func (r *Rules) fallBack(dt float32) bool {
+	for i := range r.ch.Quests {
+		q, s := &r.ch.Quests[i], &r.s.Quests[i]
+		if q.Back == "" || !s.On || s.Done {
+			continue
+		}
+		if r.s.Phase != proto.PhaseStop {
+			r.s.Stand = 0
+			return false
+		}
+		if r.s.Stand += dt; r.s.Stand < 4 {
+			return false
+		}
+		r.s.Stand, r.s.Stoked = 0, 0
+		for k := r.ch.quest(q.Back); k <= i; k++ {
+			r.s.Quests[k] = questState{Again: true}
+		}
+		return true
+	}
+	return false
+}
+
+// nudge helps those who are stuck: the hint first, then Vira says it again.
+func (r *Rules) nudge(q *quest, s *questState) {
+	if q.Side || r.fighting() {
+		return
+	}
+	r.turnOf(q, s)
+	if s.Told == 0 && s.T > hintAt {
+		s.Told = 1
+		r.emit(ev{what: proto.WhatToast, key: "quest." + q.key + ".hint"})
+	}
+	if s.Told > 0 && s.T > sayAt+sayEvery*float32(s.Told-1) {
+		s.Told++
+		if k := r.reminder(q, s); k != "" {
+			r.talker.push(r, talk{Key: k, Pri: 3, Name: "remind"})
+		}
+	}
+}
+
+// turnOf: one of two did it. Both are told whose turn it is, for they may sit in two rooms.
+func (r *Rules) turnOf(q *quest, s *questState) {
+	st := &q.Steps[s.Step]
+	if s.T < 20 || r.g.Now < r.turnAt || r.need(q, s) != 2 {
+		return
+	}
+	did := func(p *game.Player) bool {
+		if st.What == "ticket" {
+			return count(p.Self.Slots, r.d.tickets[p.Hero&1]) > 0
+		}
+		return r.s.Used[st.What]&(1<<(p.Hero&7)) != 0
+	}
+	var yes, no *game.Player
+	for _, p := range r.g.Players {
+		if p.Online && did(p) {
+			yes = p
+		} else if p.Online {
+			no = p
+		}
+	}
+	if yes == nil || no == nil {
+		return
+	}
+	r.turnAt = r.g.Now + 25
+	r.emitTo(yes, ev{what: proto.WhatToast, dst: no.ID, key: "hint.mate_turn"})
+	r.emitTo(no, ev{what: proto.WhatToast, dst: no.ID, key: "hint.your_turn"})
+	r.log("turn", no)
+}
+
+func (r *Rules) reminder(q *quest, s *questState) string {
+	if k := q.Steps[s.Step].Say; k != "" {
+		return k
+	}
+	return q.Say
+}
+
+// current is the first open quest of the main line, nil at the end.
+func (r *Rules) current() (*quest, *questState) {
+	for i := range r.ch.Quests {
+		if s := &r.s.Quests[i]; !r.ch.Quests[i].Side && s.On && !s.Done {
+			return &r.ch.Quests[i], s
+		}
+	}
+	return nil, nil
+}
+
+// questDone is also true for no quest at all.
+func (r *Rules) questDone(id string) bool {
+	i := r.ch.quest(id)
+	return i < 0 || r.s.Quests[i].Done
+}
+
+// clock: the time of a stop runs. The night does not come before somebody has told of it.
+func (r *Rules) clock() bool { return r.questDone(r.stopDef().Clock) }
+
+// rush is the least the clock of the stop may show: some things call them sooner. The hand
+// brake does so, but not before the queue was seen: it is what the chapter is about.
+func (r *Rules) rush() (t float32) {
+	d := r.stopDef()
+	if !r.clock() {
+		return 0
+	}
+	for k := range r.ch.Quests {
+		if r.s.Quests[k].On {
+			t = max(t, d.Rush[r.ch.Quests[k].ID])
+		}
+	}
+	if q := r.talker.byID["queue"]; !r.s.Engine.Hand && r.ch.Track.Stops[r.s.Stop].siege == d && (q == nil || q.at != r.ch.Track.Stops[r.s.Stop].ID || r.s.Fired["after:queue"]) {
+		t = max(t, d.Rush["handbrake"])
+	}
+	return
+}
+
+// have counts an item in all bags and boxes.
+func (r *Rules) have(item uint16) (n int) {
+	for _, p := range r.g.Players {
+		n += count(p.Self.Slots, item)
+	}
+	for f := range r.fix {
+		for _, e := range r.fix[f] {
+			n += count(fixed(e).Slots, item)
+		}
+	}
+	return
+}
+
 // progress counts how much of a step there is now, up to N.
-func (r *Rules) progress(st *step) int {
+func (r *Rules) progress(st *step, s *questState) (n int) {
 	yes := func(b bool) int {
 		if b {
 			return int(st.N)
 		}
 		return 0
 	}
-	have := func(item uint16) (n int) {
-		for _, p := range r.g.Players {
-			n += count(p.Self.Slots, item)
-		}
-		for f := range r.fix {
-			for _, e := range r.fix[f] {
-				n += count(fixed(e).Slots, item)
-			}
-		}
-		return
-	}
 	switch st.Do {
 	case "take":
 		if st.What == "ticket" {
-			return have(r.d.tickets[0]) + have(r.d.tickets[1])
+			for _, p := range r.g.Players { // in a chest nobody reads it
+				for _, t := range r.d.tickets {
+					if p.Online && count(p.Self.Slots, t) > 0 {
+						n++
+					}
+				}
+			}
+			return min(n, 2)
 		}
-		return have(st.item)
+		return r.have(st.item) + r.spent(st.item)
 	case "gather":
-		return have(st.item)
+		n = r.have(st.item)
+		if st.item == r.d.wood {
+			n += r.s.Stoked // what is in the fire was gathered too
+		}
+		return n
 	case "hold_up":
-		n := 0
 		for _, p := range r.g.Players {
 			m := r.mate(p)
-			if p.Online && p.State&heroTicket != 0 && (m == nil || between(p.Entity, m.Entity) < st.R && r.turn(p.Entity, m.WX, m.WZ) < 0.7) {
+			if !p.Online || p.State&heroTicket == 0 {
+				continue
+			}
+			if d := float32(0); m == nil || r.oneIsEnough(s) {
+				n++
+			} else if d = between(p.Entity, m.Entity); d < 0.8 || d < st.R && r.turn(p.Entity, m.WX, m.WZ) < 0.7 {
 				n++
 			}
 		}
-		return yes(n > 0 && n >= r.online())
+		return yes(n >= 2 || n > 0 && r.oneIsEnough(s))
 	case "use":
-		n := bits.OnesCount8(r.s.Used[st.What])
-		if r.online() < 2 && n > 0 {
-			n = int(st.N)
-		}
-		if st.What == "handbrake" {
+		switch st.What {
+		case "handbrake":
 			return yes(!r.s.Engine.Hand)
-		}
-		if st.What == "throttle" {
+		case "throttle":
 			return yes(r.s.Engine.Throttle > 0 || r.s.Engine.V > 0.2)
 		}
-		return n
+		return bits.OnesCount8(r.s.Used[st.What])
 	case "stoke":
 		return r.s.Stoked
 	case "pressure":
@@ -114,7 +349,6 @@ func (r *Rules) progress(st *step) int {
 	case "craft":
 		return r.s.Crafted[st.Item]
 	case "build":
-		n := 0
 		if st.build == r.d.shutter {
 			for _, w := range r.wins {
 				if w.State&buildBoarded != 0 {
@@ -140,12 +374,85 @@ func (r *Rules) showQuests() {
 	for i := range r.ch.Quests {
 		q, s := &r.ch.Quests[i], &r.s.Quests[i]
 		if s.On && !s.Done {
-			st := &q.Steps[s.Step]
-			r.quest = append(r.quest, proto.Quest{Id: q.key, Step: uint8(s.Step), N: uint16(min(s.N, int(st.N))), Need: st.N})
+			n := r.need(q, s)
+			r.quest = append(r.quest, proto.Quest{Id: q.key, Step: uint8(s.Step), N: uint16(min(s.N, n)), Need: uint16(n)})
 		}
 	}
 	for _, p := range r.g.Players {
 		p.Quests = append(p.Quests[:0], r.quest...)
 		p.Touch()
 	}
+}
+
+// keepSafe is called once a second: nobody gets lost. Things are kept by supply.
+func (r *Rules) keepSafe() {
+	for _, p := range r.g.Players {
+		h := hero(p)
+		if !p.Online {
+			continue
+		}
+		// They come back to a place the train has long left.
+		if p.Frame == 0 && r.g.Now-h.Seen > 5 && r.fromTrain(p.Entity) > 40 {
+			r.seat(p)
+		}
+		h.Seen = r.g.Now
+		// One fell asleep on the ground and the other waits for them on the train.
+		if h.speed > 0.3 && h.Down == 0 || r.g.Now-h.acted < 20 || p.Frame != 0 {
+			h.idle = 0
+		} else if q, s := r.current(); q != nil && q.Steps[s.Step].Do == "aboard" {
+			if h.idle++; h.idle > 40 && h.Down == 0 {
+				h.idle = 0
+				r.seat(p)
+				r.log("asleep", p)
+			}
+		}
+		// Whoever goes too far into the wood wakes up in the car again. It is that kind of night.
+		if p.Frame != 0 || p.Loading || h.Down > 0 || r.fromTrain(p.Entity) < farAway {
+			h.lost = 0
+		} else if h.lost++; h.lost > 15 {
+			h.lost = 0
+			r.seat(p)
+			r.vira("wake_again", p)
+			r.log("lost", p)
+		}
+	}
+}
+
+func (r *Rules) fromTrain(e *game.Entity) float32 {
+	d := float32(1e9)
+	for f := 1; f < game.Frames; f++ {
+		d = min(d, hyp(e.WX-r.g.Pose[f].X, e.WZ-r.g.Pose[f].Z))
+	}
+	return d
+}
+
+// theEnd: the last stop is reached and everything is said. The next chapter, if there is one.
+func (r *Rules) theEnd(dt float32) {
+	if !r.s.Done {
+		return
+	}
+	was := r.s.Over
+	if r.s.Over += dt; r.s.Over < 6 || !r.talker.idle(r) && r.s.Over < 40 {
+		r.s.Over = min(r.s.Over, 39.9)
+		return
+	}
+	next := r.ch.Next
+	if was < 100 {
+		r.s.Over = 100
+		if next != 0 && r.g.Data("chapters/ch"+strconv.Itoa(int(next)), &struct{}{}) != nil {
+			next = 0
+		}
+		r.s.Next = next
+		r.log("over", nil)
+		for _, p := range r.g.Players {
+			r.sum(p)
+		}
+	} else if was < 112 && r.s.Over >= 112 && r.s.Next != 0 {
+		r.g.Travel(r.s.Next)
+	}
+}
+
+// sum is the last page of a chapter.
+func (r *Rules) sum(p *game.Player) {
+	r.g.Note(p, "chapter_end", map[string]any{"chapter": r.g.World.Chapter, "next": r.s.Next, "sec": int(r.g.Now), "stats": r.s.Stats})
 }
