@@ -7,7 +7,7 @@ import type { Glow, Light, Mood, Room } from './types.ts';
 
 const POINT_DECAY = 1.8, SPOT_DECAY = 1.5, ENV = 128;
 /** Цвет запечённых ламп и топки: в карте лежит только сила. */
-const LAMP = new Color('#ffb46a'), FIRE = new Color('#e78c3f');
+const LAMP = new Color('#ffb46a'), FIRE = new Color('#e78c3f'), /** отсвет огня от зелёных стен и досок */ BOUNCE = new Color('#c08a58');
 
 class Group implements Glow {
   level = 1; private seen = NaN;
@@ -143,6 +143,7 @@ export class Lighting {
       if (w) { row.set((w.z - r.min.z - hz) / hz, w.step / hz, w.n - 1, w.w / 2 / hz); litU.uRoomPane.value[k]!.set((w.y - r.min.y - hy) / hy, w.h / 2 / hy, 0.12 / hy, 0.12 / hz); } else row.w = 0;
       const p = r.power * (r.glow ? r.glow.level : 1);
       litU.uRoomSky.value[k]!.copy(r.sky).multiplyScalar(p); litU.uRoomGround.value[k]!.copy(r.ground).multiplyScalar(p);
+      if (r.fire) { const q = r.fire * shared.uBake.value.z; litU.uRoomSky.value[k]!.add(this.shade.copy(BOUNCE).multiplyScalar(q)); litU.uRoomGround.value[k]!.add(this.shade.multiplyScalar(0.6)); }
       v.copy(eye).applyMatrix4(M);
       if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; at = k; fogU.uFogRoom.value.copy(M); }
     }
