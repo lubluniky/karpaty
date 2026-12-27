@@ -1,0 +1,19 @@
+{
+ "id": "faceless-2",
+ "tris": [
+  7653,
+  2719,
+  815
+ ],
+ "clips": {},
+ "look": "старик с чемоданом",
+ "height": 1.69,
+ "share": "faceless",
+ "size": 0.955,
+ "pace": {
+  "walk": 1.337,
+  "gallop": 6.207,
+  "crawl": 1.146,
+  "climb": 1.528
+ }
+}

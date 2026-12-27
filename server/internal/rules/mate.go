@@ -260,7 +260,7 @@ func (h *helper) chore(q *quest, s *questState, you *game.Player) bool {
 	}
 	wood, stands := count(p.Self.Slots, r.d.wood), r.s.Phase == proto.PhaseStop && !r.moving()
 	fire := r.s.Engine.Fire
-	burns := r.moving() || r.questDone("windows") && (q.ID != "steam" || s.T > 25 || s.Step > 0)
+	burns := r.moving() || r.questDone("wood") && (q.ID != "steam" || s.T > 25 || s.Step > 0)
 	switch {
 	case stands && you.Frame == 0 && r.questDone("axe") && wood < d.Wood && (q.ID == "wood" || r.have(r.d.wood) < 14):
 		b.pause("wood", 3)
