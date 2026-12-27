@@ -42,7 +42,7 @@ export class Rolling {
       g.position.set(p.x, p.y + this.seat[i]!, p.z); g.rotation.set(-p.pitch + this.jolt + b * 0.0016, p.yaw + Math.sin(w * 0.6) * 0.0022 * k, this.seat[i + 1]!);
       g.updateMatrix();
     }
-    const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.update(dt);
+    const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', q.throttle / 100); a.lever?.('brake', q.brake / 100); a.update(dt);
   }
   dispose(): void { for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
 }

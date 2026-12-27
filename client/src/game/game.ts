@@ -28,6 +28,8 @@ export class Game implements System {
   /** Фонарь в руке: луч с тенью. */
   readonly torch: Lamp; readonly headlight: Lamp; /** Вещь под взглядом чуть теплеет. */ readonly hint: Lamp;
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
+  /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
+  private told = false;
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
@@ -43,6 +45,7 @@ export class Game implements System {
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
     this.off.push(
       net.on('event', (e: Event) => this.feedback.event(e)),
+      net.on('link', () => { if (net.state.link !== 'open') this.told = false; }), net.on('chapter', () => { this.told = false; }),
       net.on('object', (i: number, st: number, hp: number) => this.world?.setObject(i, st, hp)),
       net.on('place', (frame: number, x: number, y: number, z: number, yaw: number) => { this.placing = [frame, x, y, z, yaw]; }),
     );
@@ -58,6 +61,7 @@ export class Game implements System {
     this.roll.update(dt, s);
     if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; h.place(f, x, y, z, yaw, s.frames, w); this.placed = true; }
     if (!this.placed) return;
+    if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
     h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);

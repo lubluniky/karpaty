@@ -33,8 +33,10 @@ class Figure implements PartnerView {
   }
   setLight(): void {} dispose(): void {}
 }
+/** Настоящая вещь, если её модель уже есть. */
+export const stubItems: { make: ((id: string) => Object3D | null) | null } = { make: null };
 function tool(item: string): Group {
-  const g = new Group();
+  const g = new Group(), ready = stubItems.make?.(item); if (ready) { g.add(ready); return g; }
   if (item === 'axe') { put(tube(0.016, 0.62, 10), M.bark, g, 0, 0.18, 0); const b = put(box(0.02, 0.1, 0.17), M.iron, g, 0, 0.44, 0.06); b.scale.y = 1; } else if (item === 'flashlight') { put(tube(0.024, 0.17), M.iron, g, 0, 0, 0.05).rotation.x = 1.57; put(tube(0.038, 0.045), M.brass, g, 0, 0, 0.15).rotation.x = 1.57; }
   else if (item === 'ticket') put(box(0.075, 0.115, 0.002), M.paper, g, 0, 0.05, 0.03); else if (item === 'lantern') { put(tube(0.06, 0.14), M.glow, g, 0, -0.14, 0); } else if (item === 'wood') { for (let i = 0; i < 3; i++) put(tube(0.045, 0.4, 10), M.bark, g, (i - 1) * 0.07, i === 1 ? 0.07 : 0, 0.05).rotation.z = 1.57; } else put(new SphereGeometry(0.05, 12, 10), M.grey, g, 0, 0.02, 0.03);
   return g;
@@ -51,8 +53,8 @@ class TrainStub implements TrainView {
   readonly units: Object3D[] = []; private readonly door = new Map<string, Object3D>(); private readonly wheels: Object3D[] = []; private v = 0;
   constructor() {
     TRAIN.frames.forEach((d, i) => {
-      const g = new Group(), H = d.half, f = d.floor, L = d.len; this.units.push(g); const bed = put(box(H * 2, 0.16, L), M.floor, g, 0, f - 0.08, 0); void bed; put(box(1, 0.3, L * 0.94), M.iron, g, 0, f - 0.3, 0);
-      for (const z of i ? [-3.7, -2.9, 2.9, 3.7] : [-1.7, -0.4, 0.9, 2.2]) for (const s of [1, -1]) { const w = put(tube(i ? 0.28 : 0.4, 0.09, 24), M.iron, g, s * 0.42, i ? 0.28 : 0.4, z); w.rotation.z = 1.57; this.wheels.push(w); }
+      const root = new Group(), g = new Group(), e = new Group(), H = d.half, f = d.floor, L = d.len; g.name = 'inner'; e.name = 'outer'; root.add(g, e); this.units.push(root); const bed = put(box(H * 2, 0.16, L), M.floor, g, 0, f - 0.08, 0); void bed; put(box(1, 0.3, L * 0.94), M.iron, e, 0, f - 0.3, 0);
+      for (const z of i ? [-3.7, -2.9, 2.9, 3.7] : [-1.7, -0.4, 0.9, 2.2]) for (const s of [1, -1]) { const w = put(tube(i ? 0.28 : 0.4, 0.09, 24), M.iron, e, s * 0.42, i ? 0.28 : 0.4, z); w.rotation.z = 1.57; this.wheels.push(w); }
       // Стены от пола до крыши, под окна оставлены проёмы.
       for (const [x1, z1, x2, z2] of d.walls) {
         const side = Math.abs(x1 - x2) < 0.01, len = Math.hypot(x2 - x1, z2 - z1), rail = !d.rooms.some((r) => r.roofed && z1 <= r.z[1] + 0.12 && z1 >= r.z[0] - 0.12 && z2 >= r.z[0] - 0.12 && z2 <= r.z[1] + 0.12) || (i > 0 && Math.abs(z1) > 5), h = rail ? 0.95 : d.roof - f; if (i === 0 && (z1 > -0.9 || z2 > -0.9 || Math.abs(x1) < 0.45 && z2 < -2.4)) continue;
@@ -61,7 +63,7 @@ class TrainStub implements TrainView {
         } else { const o = put(box(side ? 0.06 : len, rail ? 0.05 : h, side ? len : 0.06), rail ? M.iron : M.wood, g, (x1 + x2) / 2, rail ? f + h : f + h / 2, (z1 + z2) / 2); void o; }
       }
       const roof = d.rooms.filter((r) => r.roofed), z0 = Math.min(...roof.map((r) => r.z[0])), z1 = Math.max(...roof.map((r) => r.z[1])); put(box(H * 2 + 0.1, 0.09, z1 - z0 + 0.1), M.iron, g, 0, d.roof - 0.02, (z0 + z1) / 2);
-      if (!i) { const b = put(tube(0.575, 4.6, 28), M.iron, g, 0, 1.95, 1.3); b.rotation.x = 1.57; put(tube(0.2, 0.75), M.iron, g, 0, 2.9, 2.9); put(new SphereGeometry(0.3, 18, 10, 0, 6.3, 0, 1.57), M.brass, g, 0, 2.45, 0.9); put(tube(0.2, 0.2, 20), M.glow, g, 0, 2.75, 3.65).rotation.x = 1.57; put(tube(0.2, 0.05, 20), M.fire, g, 0, 1.65, -1.02).rotation.x = 1.57; put(tube(0.42, 0.05, 24), M.iron, g, 0, 1.75, -1.0).rotation.x = 1.57; }
+      if (!i) { const b = put(tube(0.575, 4.6, 28), M.iron, e, 0, 1.95, 1.3); b.rotation.x = 1.57; put(tube(0.2, 0.75), M.iron, e, 0, 2.9, 2.9); put(new SphereGeometry(0.3, 18, 10, 0, 6.3, 0, 1.57), M.brass, e, 0, 2.45, 0.9); put(tube(0.2, 0.2, 20), M.glow, e, 0, 2.75, 3.65).rotation.x = 1.57; put(tube(0.2, 0.05, 20), M.fire, g, 0, 1.65, -1.02).rotation.x = 1.57; put(tube(0.42, 0.05, 24), M.iron, g, 0, 1.75, -1.0).rotation.x = 1.57; }
       for (const q of d.fittings) { const [x, y, z] = q.at; if (q.id === 'lamp') { put(new SphereGeometry(0.05, 12, 10), M.glow, g, x, y - 0.06, z, false); put(new CylinderGeometry(0.05, 0.14, 0.07, 18, 1, true), M.brass, g, x, y, z, false); } else if (q.id === 'bench') { const s = q.yaw > 1 ? 1 : -1; put(box(0.82, 0.1, 0.46), M.leather, g, x, f + 0.44, z); put(box(0.82, 0.62, 0.09), M.leather, g, x, f + 0.78, z + s * 0.26).rotation.x = s * 0.12; put(box(0.78, 0.4, 0.3), M.wood, g, x, f + 0.2, z); } else if (q.id === 'chest' || q.id === 'woodbox' || q.id === 'coalbox') put(box(0.55, 0.5, 0.55), M.wood, g, x, f + 0.25, z); else if (q.id === 'workbench') put(box(0.6, 0.08, 1.4), M.wood, g, x, f + 0.85, z); else if (q.id === 'throttle' || q.id === 'brake' || q.id === 'handbrake' || q.id === 'whistle') { const o = put(tube(0.014, 0.34, 10), M.brass, g, x, y, z); o.rotation.x = 0.9; put(new SphereGeometry(0.03, 12, 10), M.brass, g, x, y + 0.11, z - 0.13); } else if (q.id === 'gauge' || q.id === 'clock') put(tube(0.11, 0.05, 24), M.face, g, x, y, z).rotation.x = 1.57; else if (q.id === 'radio') put(box(0.3, 0.2, 0.14), M.iron, g, x, y, z); }
       for (const q of d.doors ?? []) { const p = new Group(); p.position.set(q.x - Math.cos(q.yaw) * q.w / 2, f, q.z + Math.sin(q.yaw) * q.w / 2); p.rotation.y = q.yaw; put(box(q.w, 1.95, 0.045), M.wood, p, q.w / 2, 0.975, 0); g.add(p); this.door.set(`${i}:${q.id}`, p); p.userData.yaw = q.yaw; }
     });
