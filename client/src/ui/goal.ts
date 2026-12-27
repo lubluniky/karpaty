@@ -15,9 +15,11 @@ const WANT: Record<string, Want> = {
   'ch1.depart.0': { fit: 'handbrake' }, 'ch1.depart.1': { aboard: true }, 'ch1.depart.2': { fit: 'throttle' },
   'ch1.tree.0': { item: 'saw', then: { point: 'tree' } }, 'ch1.go_on.0': { aboard: true },
 };
-export interface Goal { /** Сейчас open: задание и шаг, '' — нет. */ readonly step: string; /** До цели по земле, м. */ readonly far: number; find(out: Spot, points?: Points): boolean }
+/** Отказ и вещь, в которой дело. */
+const BLAME: Record<string, Want> = { 'fail.handbrake': { fit: 'handbrake' } };
+export interface Goal { /** Сейчас open: задание и шаг, '' — нет. */ readonly step: string; /** До цели по земле, м. */ readonly far: number; find(out: Spot, points?: Points): boolean; /** Отказали из-за другой вещи: 10 секунд метка ведёт к ней. */ blame(key: string): void; readonly blamed: boolean }
 export function createGoal(net: Net): Goal {
-  const s = net.state; let step = '', id = '', n = -1, seen: NetEntity | null = null, next = 0, far = 0;
+  const s = net.state; let step = '', id = '', n = -1, seen: NetEntity | null = null, next = 0, far = 0, why: Want | null = null, until = 0;
   const look = (kind: number, name: string, me: NetEntity): NetEntity | null => { let best: NetEntity | null = null, d = 1e9; for (const e of s.entities.values()) { if (e.kind !== kind || e.typeName !== name) continue; const q = Math.hypot(e.wx - me.wx, e.wz - me.wz) + (e.frame === me.frame ? 0 : 3); if (q < d) { d = q; best = e; } } return best; };
   const put = (out: Spot, x: number, y: number, z: number, me: NetEntity) => { out.x = x; out.y = y; out.z = z; far = Math.hypot(x - me.wx, z - me.wz); return true; };
   const at = (w: Want, out: Spot, me: NetEntity, points?: Points): boolean => {
@@ -30,10 +32,14 @@ export function createGoal(net: Net): Goal {
   };
   return {
     get step() { return step; }, get far() { return far; },
+    get blamed() { return why !== null; },
+    blame(k) { const w = BLAME[k]; if (w) { why = w; until = performance.now() + 10000; seen = null; } },
     find(out, points) {
+      if (why && performance.now() > until) { why = null; seen = null; }
       let q = null; for (let i = 0; i < s.quests.length; i++) if (!s.quests[i]!.done) { q = s.quests[i]!; break; }
+      const me = s.entities.get(s.me); if (why && me) return at(why, out, me, points);
       if (!q) { step = id = ''; return false; } if (q.id !== id || q.step !== n) { id = q.id; n = q.step; step = `${id}.${n}`; seen = null; }
-      const me = s.entities.get(s.me), w = WANT[step]; return !!w && !!me && at(w, out, me, points);
+      const w = WANT[step]; return !!w && !!me && at(w, out, me, points);
     },
   };
 }
