@@ -18,6 +18,7 @@
 | `client/src/ui`, `client/src/input`, `data/i18n/{uk,ru}/ui.json` | `forge/ui` | `createUi`, `createInput` |
 | `client/src/game`, `client/src/main.ts` | `forge/play` | первое лицо, руки, поезд в мире, луч взаимодействия, сборка целого |
 | `tools/qa`, `docs/qa`, `client/src/bench` | `forge/qa` | обход, бот-пара, `?bench=1` |
+| `tools/film` | `forge/film` | ролик из настоящей игры одной командой |
 | `client/src/platform`, `tools/qa/webkit`, `docs/qa/safari.md` | `forge/webkit` | Safari: `keepAudio`, `keepAwake`, `lockPage`, `onTouchesLost`, `watchView`, `slowJs` |
 | `client/src/net` | forge-lead | `Net`, `railAt(s)` в `net/rail.ts` |
 | `client/src/{art,audio}` | montage | `createTrain`, `createHands`, `createPartner('mustard'\|'navy')`, `createMonster('faceless')`, `createProp(id)`, звук |
@@ -61,6 +62,7 @@
 - **Песочница** ставит `document.documentElement.dataset.ready = '1'`, когда кадр готов, и кладёт `globalThis.karpaty = { engine }`: так его находит `tools/shot.mjs --stats`.
 - **Адрес для проверки:** `index.html?fake=1&auto=1&spot=wagon|cab|forest`. `auto=1` обязателен: он сам заполняет билет. Без него открыт стартовый экран, героя в мире ещё нет, и `spot` ни на что не влияет: все три кадра одинаковые, так задумано.
 - **Снимки** на настоящей видеокарте: `tools/qa/gpu.sh <имя> "страница|файл.png|флаги"`. `tools/shot.mjs` сам ставит `q=high` и `dpr`, отмена `--auto`.
+- **Ролик** настоящей игры со звуком: `tools/film/run.sh` (10–15 минут на карте, 12 ядер), итог в `~/ensemble-work/karpaty-shots/film/`. Два заезда играет `tools/film/pilot.js` на настоящем сервере и ставит на ленте метки, сцены и их границы от меток лежат в `scenes.json`. `--tape` снимает по прошлой ленте. Сдвинул двери, рычаги или порядок главы — пилот может не дойти до метки, скажи хозяину ролика.
 - **Числа** по закреплённым точкам с остановленным временем: `tools/qa/walk.mjs`, утечки `tools/qa/leaks.mjs`, проход главы двумя ботами на настоящем сервере `tools/qa/pair.mjs` (полминуты), беды `docs/qa/issues.md`, замер на устройстве `docs/qa/bench.md`. Проверка ставит героя через `karpaty.game.hero.place` и `karpaty.net.state.train`: меняешь их, скажи forge-2-qa.
 - **На части** (вызовы / тысячи треугольников, вместе с тенью): земля и путь 25/80, лес 50/180, воздух и погода 12/15, поезд, руки, люди и монстры 45/110, обработка и запас 18/15. Всего 150/400, видеопамять 250 МБ.
 - **Строки интерфейса** — `data/i18n/{uk,ru}/ui.json`, сюжет рядом своими файлами.
