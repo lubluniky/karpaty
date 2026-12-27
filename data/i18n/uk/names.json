@@ -110,6 +110,7 @@
  "monster.deadtrain": "Порожняк",
  "build.coalbox": "Вугільний ящик",
  "prop.fallen_tree": "Повалена ялина",
+ "hint.mate_hurt": "На напарника напали",
  "hint.your_turn": "Тепер твоя черга",
  "hint.mate_turn": "Тепер черга напарника",
  "fail.busy": "Руки ще зайняті",

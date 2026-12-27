@@ -1,6 +1,6 @@
 /**
  * Вход в игру. Параметры адреса для проверки:
- *   ?fake=1 — сервер понарошку; &spot=wagon|cab|forest, &speed=м/с, &calm=1, &n=безбилетников
+ *   ?fake=1 — сервер понарошку; &spot=wagon|cab|driver|forest, &speed=м/с, &calm=1, &n=безбилетников
  *   ?bench=1 — замер на живом устройстве (docs/qa/bench.md)
  *   ?auto=1 — без стартового экрана; ?hero=0|1; ?name=; ?bot=1 — играет сам; ?plain=1 — мир-заглушка; ?q=low|mid|high
  */
