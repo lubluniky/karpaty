@@ -15,7 +15,7 @@ const KEYS: Record<string, string[]> = { door: ['act.door.open', 'act.door.close
 /** Событие главы говорит только «случилось». Чем человек его делает: «вещь» — кнопкой, «+имя» — поднять, «~» — глазами или ногами, кнопка не нужна. */
 const EVENTS: Record<string, string[]> = {
   'ch3.mirror': ['~'], 'ch3.taken': ['+spare_lamp'], 'ch3.lamp': ['lamp'], 'ch3.pass': ['bench', '+ticket_left', '+ticket_right'],
-  'ch4.stopped': ['brake'], 'ch4.switched': ['lever'], 'ch4.stocked': ['firebox', 'woodbox', 'watertower'], 'ch4.left': ['throttle'], 'ch4.away': ['firebox'],
+  'ch4.warned': ['~'], 'ch4.stopped': ['brake'], 'ch4.switched': ['lever'], 'ch4.stocked': ['firebox', 'woodbox', 'watertower'], 'ch4.left': ['throttle'], 'ch4.away': ['firebox'],
 };
 
 const button = (name: string): string[] => {

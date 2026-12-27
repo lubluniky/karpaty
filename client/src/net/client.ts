@@ -392,6 +392,7 @@ export class NetClient implements Net {
 
   setWorld(rail: ArrayLike<number>, cars: Car[], ground: (x: number, z: number) => number): void {
     this.rail = rail; this.cars = cars; this.ground = ground;
+    for (const e of this.state.entities.values()) this.toWorld(e); // вещи главы приходят раньше её земли, а неподвижные потом не пересчитываются
   }
 
   private frame = (e: NetEntity): void => {

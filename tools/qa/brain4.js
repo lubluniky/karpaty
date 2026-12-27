@@ -48,7 +48,7 @@
       return gather();
     }
     if (q('go')) { if (first) return drive(63); return dry() ? pour() : ride(); }
-    if (q('board') || q('chase') || q('down')) return first ? drive(51) : ride();
+    if (q('run') || q('board') || q('chase') || q('down')) return first ? drive(51) : ride();
     press(false);
   };
 };

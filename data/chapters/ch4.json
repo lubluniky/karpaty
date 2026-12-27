@@ -27,7 +27,8 @@
   "booth": { "pressure": 60, "warm": 3.5, "fill": 25, "spare": 90 },
   "chase": { "quiet": 45, "gap": 60, "come": 1.5, "max": 25, "far": 40, "good": 60, "speed": 0.5, "slow": 2, "back": 0.12, "grace": 6, "near": 13, "away": 2900, "dark": 2, "margin": 1.25 },
   "quests": [
-    { "id": "brake", "say": "scene.ch4.warned.1", "steps": [ { "do": "event", "what": "stopped" } ] },
+    { "id": "run", "steps": [ { "do": "event", "what": "warned" } ] },
+    { "id": "brake", "after": "run", "say": "scene.ch4.warned.1", "steps": [ { "do": "event", "what": "stopped" } ] },
     { "id": "lever", "after": "brake", "say": "scene.ch4.stopped.1", "steps": [ { "do": "event", "what": "switched" } ] },
     { "id": "board", "after": "lever", "live": true, "say": "scene.ch4.stay.4", "steps": [ { "do": "aboard" }, { "do": "reach", "stop": "booth" } ] },
     { "id": "stock", "after": "board", "say": "scene.ch4.booth.1", "steps": [ { "do": "event", "what": "stocked" } ] },

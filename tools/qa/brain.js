@@ -29,7 +29,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
       const q = s.quests.find((x) => !x.done), k = `${(q?.id ?? 'нет').replace(/^ch\d+\./, '')}${q?.step ?? ''}-${want.deed}`; if (!peeked.has(k)) { peeked.add(k); bot.peek = k; bot.peekId = want.id ?? 0; } if (bot.peek) { want.from = now; return true; }
     }
     if ((hit || got === want.deed) && now - want.from > 0.12) { if (push(hit ? 'attack' : 'use', true)) { bot.pressed[want.deed] = (bot.pressed[want.deed] ?? 0) + 1; holding = { act: hit ? 'attack' : 'use', till: now + (want.long && (want.deed === 'chop' || want.deed === 'gather') ? 0.65 : 0.12), at: want.at }; } else bot.missed.push(`${now.toFixed(0)} с: кнопки «${want.deed}» нет на экране`); want = null; return true; }
-    if (now - want.from > 1.5) { const d = Math.hypot(p[0] - h.at.x, p[2] - h.at.z).toFixed(1); bot.missed.push(`${s.quests.find((q) => !q.done)?.id}: смотрю на «${want.deed}» с ${d} м (вагон ${h.frame}, ${h.x.toFixed(1)} ${h.z.toFixed(1)}), кнопка «${got}»`); want = null; return false; }
+    if (now - want.from > 1.5) { const d = Math.hypot(p[0] - h.at.x, p[2] - h.at.z).toFixed(1); bot.missed.push(`${s.quests.find((q) => !q.done)?.id}: смотрю на «${want.deed}» с ${d} м (вагон ${h.frame}, ${h.x.toFixed(1)} ${h.z.toFixed(1)}), выше глаз на ${(p[1] - z.game.eyes.pos.y).toFixed(1)}, наклон ${h.pitch.toFixed(2)}, кнопка «${got}»`); want = null; return false; }
     return true;
   };
   const aim = (p) => { if (!p) return; const o = z.game.eyes.pos, dx = p[0] - o.x, dz = p[2] - o.z; h.yaw = Math.atan2(dx, dz) - (h.frame ? s.frames[h.frame].yaw : 0); h.pitch = Math.atan2(p[1] - o.y, Math.max(0.05, Math.hypot(dx, dz))); };
