@@ -1,0 +1,638 @@
+package rules
+
+import (
+	"math"
+
+	"karpaty/internal/game"
+	"karpaty/internal/proto"
+)
+
+// Act is what a player wants. Everything is checked here.
+func (r *Rules) Act(p *game.Player, a *proto.Act) {
+	h := hero(p)
+	if h.Down > 0 || p.Loading {
+		return
+	}
+	h.acted = r.g.Now
+	if a.Has&proto.ActHasYaw != 0 {
+		p.Yaw = a.Yaw
+	}
+	var e *game.Entity
+	if a.Has&proto.ActHasId != 0 {
+		e = r.g.Get(a.Id)
+	}
+	obj := -1
+	if a.Has&proto.ActHasObj != 0 && int(a.Obj) < len(r.g.Objects) {
+		obj = int(a.Obj)
+	}
+	switch a.Do {
+	case proto.DoAttack:
+		r.strike(p, e)
+	case proto.DoUse:
+		r.use(p, e, obj)
+	case proto.DoPick, proto.DoWork:
+		switch {
+		case e != nil && e.Kind == proto.KindItem:
+			r.take(p, e)
+		case e != nil:
+			r.use(p, e, -1)
+		case obj >= 0:
+			r.work(p, obj)
+		}
+	case proto.DoCraft:
+		r.craft(p, int(a.N))
+	case proto.DoBuild:
+		r.build(p, int(a.N), e, a.Key, a.At.X, a.At.Z, a.Yaw)
+	case proto.DoDemolish:
+		r.demolish(p, e)
+	case proto.DoEquip:
+		if s := int(a.N); s < len(p.Self.Slots) {
+			it := p.Self.Slots[s].Item
+			if it == p.Self.Held || r.d.it(it).Slot != "hand" {
+				it = 0
+			}
+			h.hands = hands{}
+			p.Self.Held = it
+			p.Touch()
+		}
+	case proto.DoDrop:
+		r.drop(p, int(a.N), int(a.Item))
+	case proto.DoMoveItem:
+		r.moveItem(p, e, int(a.N&255), int(a.N>>8))
+	case proto.DoEat:
+		it := a.Item
+		if a.Has&proto.ActHasItem == 0 && int(a.N) < len(p.Self.Slots) {
+			it = p.Self.Slots[a.N].Item
+		}
+		r.eat(p, it)
+	case proto.DoRevive:
+		r.help(p, e)
+	case proto.DoGive:
+		r.gift(p, e, a.Item, int(a.N))
+	case proto.DoLight:
+		if count(p.Self.Slots, r.d.flashlight) > 0 {
+			h.Off = !h.Off
+			r.emit(ev{what: proto.WhatClick, src: p.ID})
+		}
+	case proto.DoThrottle, proto.DoBrake:
+		if e != nil && e.Type == r.d.handbrake {
+			r.use(p, e, -1)
+		} else {
+			r.lever(p, a.Do, int(a.N))
+		}
+	case proto.DoStoke:
+		r.stoke(p, a.Item)
+	case proto.DoWhistle:
+		if g := r.gauges.whistle; g != nil && r.reach(p, g) {
+			r.whistle(p)
+		}
+	case proto.DoDoor:
+		if e != nil && e.Type == r.d.door {
+			r.use(p, e, -1)
+		}
+	case proto.DoThrow:
+		r.toss(p, a.Item, a.At.X, a.At.Z)
+	case proto.DoDodge:
+		r.dodge(p)
+	case proto.DoTalk, proto.DoAnswer:
+		if e != nil && e.Type == r.d.radio {
+			r.use(p, e, -1)
+		}
+	case proto.DoEmote:
+		r.emit(ev{what: proto.WhatEmote, src: p.ID, n: int(a.N)})
+	}
+}
+
+func (r *Rules) reach(p *game.Player, e *game.Entity) bool {
+	return between(p.Entity, e)-e.R <= r.d.Hero.UseReach
+}
+
+// tire takes breath for an effort. Without it one still works, only slower.
+func (r *Rules) tire(h *Hero, cost float32) (slow float32) {
+	h.rest = 0
+	if h.Stamina < cost {
+		h.Stamina = 0
+		return 1.7
+	}
+	h.Stamina -= cost
+	return 1
+}
+
+// touchable: a blow goes from one to the other, no wall of the car between them.
+func (r *Rules) touchable(p *game.Player, e *game.Entity) bool {
+	if m := mon(e); m.Mode == modeHang && p.Frame == e.Frame && m.Entry < len(r.entries) {
+		w := r.entries[m.Entry].win
+		return w == nil || w.State&buildBoarded == 0
+	}
+	return p.Frame == e.Frame || p.Frame == 0 && mon(e).Mode == modeHang || p.Frame != 0 && e.Frame == 0 && r.onEdge(p.Entity) || p.Frame != 0 && e.Frame != 0
+}
+
+// onEdge: on a platform or a step, where one can be reached from the ground.
+func (r *Rules) onEdge(e *game.Entity) bool {
+	for _, s := range r.d.train.Frames[e.Frame-1].Steps {
+		if hyp(e.X-s.To[0], e.Z-s.To[1]) < 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// strike hits what is in front: them first, and if there is nobody, a tree.
+func (r *Rules) strike(p *game.Player, want *game.Entity) {
+	h := hero(p)
+	h.hands = hands{}
+	if h.cool > 0 {
+		return
+	}
+	b := &r.d.Hero
+	it := r.d.it(p.Self.Held)
+	if it.ammo != 0 {
+		r.shoot(p, it, want)
+		return
+	}
+	dmg, reach := max(it.Damage, b.Fist), max(it.Reach, b.Reach)
+	r.near = r.near[:0]
+	for _, e := range r.mons {
+		if mon(e).Mode == modeFade || !r.touchable(p, e) {
+			continue
+		}
+		d := between(p.Entity, e) - e.R
+		if d < reach && (d < 0.3 || e == want || r.turn(p.Entity, e.WX, e.WZ) < b.Arc) {
+			if e == want {
+				d -= 1
+			}
+			r.near = append(r.near, spot{e, d})
+		}
+	}
+	if len(r.near) == 0 {
+		if i := r.ahead(p); i >= 0 && p.Frame == 0 {
+			r.work(p, i)
+			return
+		}
+		h.cool = b.Swing * r.tire(h, b.SwingCost*0.5)
+		r.emit(ev{what: proto.WhatMiss, src: p.ID})
+		return
+	}
+	h.cool = b.Swing * r.tire(h, b.SwingCost)
+	for range 2 { // a swing takes two at most
+		k := -1
+		for i := range r.near {
+			if r.near[i].e != nil && (k < 0 || r.near[i].d < r.near[k].d) {
+				k = i
+			}
+		}
+		if k < 0 {
+			break
+		}
+		e := r.near[k].e
+		r.near[k].e = nil
+		r.wound(e, dmg, p)
+	}
+}
+
+// ahead is what one can work on right in front, -1 if nothing.
+func (r *Rules) ahead(p *game.Player) int {
+	best, bd := -1, float32(9)
+	r.g.NearObjects(p.WX, p.WZ, r.d.Hero.WorkReach+1, func(i int, o *game.Object) bool {
+		if o.State != 0 || r.kinds[o.Type] == nil {
+			return true
+		}
+		if d := hyp(o.X-p.WX, o.Z-p.WZ) - o.R; d < r.d.Hero.WorkReach && d < bd && r.turn(p.Entity, o.X, o.Z) < 1 {
+			best, bd = i, d
+		}
+		return true
+	})
+	return best
+}
+
+func (r *Rules) shoot(p *game.Player, it *itemDef, want *game.Entity) {
+	h := hero(p)
+	if !take(p.Self.Slots, it.ammo, 1) {
+		r.fail(p, "ammo")
+		h.cool = 0.4
+		return
+	}
+	p.Touch()
+	h.cool = it.Rate
+	var best *game.Entity
+	bs := float32(1e9)
+	for _, e := range r.mons {
+		d := between(p.Entity, e)
+		if mon(e).Mode == modeFade || d > it.Reach {
+			continue
+		}
+		a := r.turn(p.Entity, e.WX, e.WZ)
+		if e == want {
+			a *= 0.3
+		}
+		if s := d + a*40; a < 0.2+0.4/max(d, 1) && s < bs && (d < 3 || p.Frame != 0 || r.g.Sees(p.WX, p.WZ, e.WX, e.WZ)) {
+			best, bs = e, s
+		}
+	}
+	if best == nil {
+		s, c := math.Sincos(float64(r.facing(p.Entity)))
+		r.emit(ev{what: proto.WhatMiss, src: p.ID, typ: it.ammo, x: p.WX + float32(s)*it.Reach, z: p.WZ + float32(c)*it.Reach})
+		return
+	}
+	r.emit(ev{what: proto.WhatSound, src: p.ID, dst: best.ID, typ: it.ammo, key: "nail"})
+	r.wound(best, it.Damage, p)
+}
+
+// work: one blow at a tree, a crate, a pile.
+func (r *Rules) work(p *game.Player, i int) {
+	h := hero(p)
+	o := &r.g.Objects[i]
+	d := r.kinds[o.Type]
+	if h.cool > 0 || o.State != 0 || d == nil || p.Frame != 0 {
+		return
+	}
+	if hyp(o.X-p.WX, o.Z-p.WZ)-o.R > r.d.Hero.WorkReach {
+		r.fail(p, "far")
+		return
+	}
+	it := r.d.it(p.Self.Held)
+	pow, what := uint8(1), proto.WhatPick
+	switch d.Act {
+	case "chop":
+		pow, what = max(1, it.Chop), proto.WhatChop
+	case "pry":
+		pow, what = max(1, it.Pry), proto.WhatPry
+	}
+	h.cool = r.d.Hero.Work * r.tire(h, r.d.Hero.WorkCost)
+	h.hands = hands{}
+	hp := o.HP
+	if hp == 0 {
+		hp = d.HP
+	}
+	if hp > pow {
+		r.g.SetObject(i, 0, hp-pow)
+		r.emit(ev{what: what, src: p.ID, x: o.X, z: o.Z, n: int(hp - pow)})
+		return
+	}
+	r.g.SetObject(i, 1, 0)
+	r.emit(ev{what: what, src: p.ID, x: o.X, z: o.Z})
+	r.s.Stats.Chopped++
+	r.log("cut", p)
+	r.found(p, r.g.Map.ObjectTypes[o.Type])
+	if d.gives != 0 {
+		r.gain(p, d.gives, d.N)
+	}
+	for k, it := range d.loot {
+		n := d.Loot.defs[k]
+		r.gain(p, it, uint16(n[0]+r.g.Rand.Intn(n[1]-n[0]+1)))
+	}
+}
+
+func (r *Rules) nearBuild(p *game.Player, what string) bool {
+	for f := range r.fix {
+		for _, e := range r.fix[f] {
+			if r.d.types[e.Type] == what && e.Frame == p.Frame && between(p.Entity, e) < 3 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (r *Rules) craft(p *game.Player, n int) {
+	h := hero(p)
+	if n <= 0 || n >= len(r.d.recipe) || h.cool > 0 {
+		return
+	}
+	c := &r.d.recipe[n]
+	switch {
+	case c.item == 0 || c.Chapter > int(r.g.World.Chapter):
+		return
+	case !has(p.Self.Slots, c.needs):
+		r.fail(p, "needs")
+		return
+	case c.Near != "" && !r.nearBuild(p, c.Near):
+		r.fail(p, "near_"+c.Near)
+		return
+	}
+	for _, s := range c.needs {
+		take(p.Self.Slots, s.item, int(s.n))
+	}
+	r.gain(p, c.item, max(c.N, 1))
+	h.cool = c.Time
+	r.s.Crafted[c.Item]++
+	p.Touch()
+	r.emit(ev{what: proto.WhatCraft, src: p.ID, typ: c.item, n: int(max(c.N, 1))})
+	r.log("craft", p)
+}
+
+// build puts a thing on a window, on its place in the car, or on the ground.
+func (r *Rules) build(p *game.Player, n int, on *game.Entity, key string, x, z, yaw float32) {
+	h := hero(p)
+	if n <= 0 || n >= len(r.d.recipe) || h.cool > 0 {
+		return
+	}
+	c := &r.d.recipe[n]
+	if c.build == 0 || c.Chapter > int(r.g.World.Chapter) {
+		return
+	}
+	d := r.d.bd(c.build)
+	if !has(p.Self.Slots, c.needs) {
+		r.fail(p, "needs")
+		return
+	}
+	var made *game.Entity
+	switch d.On {
+	case "window":
+		if on == nil || on.Type != r.d.window {
+			on = r.nearWindow(p)
+		}
+		if on == nil || !r.reach(p, on) {
+			r.fail(p, "far")
+			return
+		}
+		f := fixed(on)
+		switch {
+		case d.Hides && on.State&buildCurtain == 0:
+			on.State |= buildCurtain
+		case !d.Hides && f.Boards < d.HP*3/4:
+			f.Boards = d.HP
+			on.State |= buildBoarded
+			r.showWindow(on)
+		default:
+			r.fail(p, "place")
+			return
+		}
+		made = on
+	case "mount":
+		if made = r.mount(p, c, d, key); made == nil {
+			r.fail(p, "place")
+			return
+		}
+	default:
+		if p.Frame != 0 || hyp(x-p.WX, z-p.WZ) > 5 {
+			r.fail(p, "far")
+			return
+		}
+		if len(r.builds) >= r.d.World.BuildMax || !r.g.CanBuild(x, z, max(d.R, d.Long*0.65)) {
+			r.fail(p, "place")
+			return
+		}
+		made = r.raise(c.build, 0, x, 0, z, yaw)
+		made.Owner = p.ID
+		if d.Solid {
+			r.g.Block(made)
+		}
+	}
+	for _, s := range c.needs {
+		take(p.Self.Slots, s.item, int(s.n))
+	}
+	h.cool = c.Time
+	p.Touch()
+	r.s.Stats.Built++
+	r.emit(ev{what: proto.WhatBuild, src: p.ID, dst: made.ID, typ: c.build, at: made})
+	r.log("build", p)
+}
+
+func (r *Rules) nearWindow(p *game.Player) (best *game.Entity) {
+	bd := r.d.Hero.UseReach
+	for _, w := range r.wins {
+		if w.Frame != p.Frame || w.State&buildBoarded != 0 {
+			continue
+		}
+		if d := between(p.Entity, w) + r.turn(p.Entity, w.WX, w.WZ)*0.5; d < bd {
+			best, bd = w, d
+		}
+	}
+	return
+}
+
+func (r *Rules) mount(p *game.Player, c *recipe, d *buildDef, key string) *game.Entity {
+	for f := range r.d.train.Frames {
+		car := &r.d.train.Frames[f]
+		for i := range car.Mounts {
+			m := &car.Mounts[i]
+			if key != "" && key != car.ID+":"+m.ID && key != string(rune('1'+f))+":"+m.ID || int(p.Frame) != f+1 {
+				continue
+			}
+			ok := false
+			for _, w := range m.For {
+				ok = ok || w == c.Build
+			}
+			for _, e := range r.fix[f+1] {
+				ok = ok && fixed(e).Place != m.ID
+			}
+			if ok {
+				e := r.raise(c.build, uint8(f+1), m.At[0], m.At[1], m.At[2], m.Yaw)
+				fixed(e).Place = m.ID
+				if d.Light > 0 || d.Warms > 0 {
+					e.State |= buildOn
+				}
+				return e
+			}
+		}
+	}
+	return nil
+}
+
+func (r *Rules) demolish(p *game.Player, e *game.Entity) {
+	if e == nil || e.Kind != proto.KindBuild || !r.reach(p, e) {
+		return
+	}
+	c := r.d.bd(e.Type).recipe
+	if e.Type == r.d.window && e.State&buildBoarded != 0 {
+		c = r.d.bd(r.d.shutter).recipe
+		fixed(e).Boards = 0
+		r.showWindow(e)
+	} else if r.d.bd(e.Type).Fixed {
+		return
+	}
+	if c != nil {
+		for _, s := range c.needs {
+			r.gain(p, s.item, s.n/2)
+		}
+	}
+	if e.Type != r.d.window {
+		r.ruin(e, p.ID)
+	}
+}
+
+func (r *Rules) eat(p *game.Player, item uint16) {
+	h := hero(p)
+	d := r.d.it(item)
+	b := &r.d.Hero
+	if d.Kind != "food" || h.cool > 0 {
+		return
+	}
+	if (d.Food == 0 || h.Food > b.Food-3) && (d.HP == 0 || h.HP > b.HP-3) && (d.Warmth == 0 || h.Warmth > b.Warmth-3) {
+		r.fail(p, "full")
+		return
+	}
+	if !take(p.Self.Slots, item, 1) {
+		return
+	}
+	h.Food, h.HP, h.Warmth = min(b.Food, h.Food+d.Food), min(b.HP, h.HP+d.HP), min(b.Warmth, h.Warmth+d.Warmth)
+	h.cool = max(d.Time, 0.5)
+	what := proto.WhatEat
+	if d.Food == 0 {
+		what = proto.WhatHeal
+	}
+	r.emit(ev{what: what, src: p.ID, typ: item})
+	p.Touch()
+}
+
+func (r *Rules) moveItem(p *game.Player, box *game.Entity, from, to int) {
+	if box != nil && (box.Kind != proto.KindBuild || !r.reach(p, box)) {
+		return
+	}
+	get := func(i int) ([]proto.Slot, int) {
+		if i >= 128 && box != nil {
+			return fixed(box).Slots, i - 128
+		}
+		return p.Self.Slots, i
+	}
+	a, i := get(from)
+	b, k := get(to)
+	if i >= len(a) || k >= len(b) {
+		return
+	}
+	shift(a, i, b, k, r.d.it(a[i].Item).Stack)
+	p.Touch()
+	if box != nil {
+		r.showBox(p, box)
+	}
+}
+
+// showBox opens a chest: the slots go as a note, Value is how much is inside.
+func (r *Rules) showBox(p *game.Player, e *game.Entity) {
+	n := 0
+	for _, s := range fixed(e).Slots {
+		n += int(s.N)
+	}
+	e.Value = uint16(n)
+	r.g.Note(p, "crate", map[string]any{"id": e.ID, "slots": fixed(e).Slots})
+}
+
+func (r *Rules) gift(p *game.Player, e *game.Entity, item uint16, n int) {
+	o := r.playerOf(e)
+	if o == nil || o == p || !o.Online || between(p.Entity, e) > 3 {
+		return
+	}
+	n = min(max(n, 1), count(p.Self.Slots, item))
+	if n == 0 || item == 0 {
+		return
+	}
+	left := put(o.Self.Slots, item, uint16(n), r.d.it(item).Stack)
+	if int(left) == n {
+		r.fail(p, "bag")
+		return
+	}
+	take(p.Self.Slots, item, n-int(left))
+	r.emit(ev{what: proto.WhatGift, src: p.ID, dst: o.ID, typ: item, n: n - int(left)})
+	p.Touch()
+	o.Touch()
+}
+
+func (r *Rules) dodge(p *game.Player) {
+	h := hero(p)
+	b := &r.d.Hero
+	if h.dodge > 0 {
+		return
+	}
+	if h.Stamina < b.DodgeCost {
+		r.fail(p, "tired")
+		return
+	}
+	h.Stamina -= b.DodgeCost
+	h.rest = 0
+	h.dodging, h.dodge = b.Dodge, b.DodgeCooldown
+	h.hands, h.Seat = hands{}, 0
+}
+
+// use is the one button: the natural thing with what one looks at.
+func (r *Rules) use(p *game.Player, e *game.Entity, obj int) {
+	if e == nil {
+		if obj < 0 {
+			obj = r.ahead(p)
+		}
+		if obj >= 0 {
+			r.work(p, obj)
+		}
+		return
+	}
+	if !r.reach(p, e) {
+		r.fail(p, "far")
+		return
+	}
+	switch e.Kind {
+	case proto.KindPlayer:
+		r.help(p, e)
+	case proto.KindItem:
+		r.take(p, e)
+	case proto.KindProp:
+		if e == r.tree {
+			if r.hasSaw(p) || count(p.Self.Slots, r.d.axe) > 0 {
+				r.hold(p, proto.DoWork, e.ID)
+			} else {
+				r.fail(p, "saw")
+			}
+		} else {
+			r.read(p, e)
+		}
+	case proto.KindBuild:
+		r.operate(p, e)
+	}
+}
+
+// help begins to raise a friend; the hands go on by themselves while one stands still.
+func (r *Rules) help(p *game.Player, e *game.Entity) {
+	o := r.playerOf(e)
+	if o == nil || o == p || hero(o).Down == 0 || between(p.Entity, e) > r.d.Down.ReviveReach {
+		return
+	}
+	r.hold(p, proto.DoRevive, e.ID)
+}
+
+func (r *Rules) hasSaw(p *game.Player) bool {
+	m := r.mate(p)
+	return count(p.Self.Slots, r.d.saw) > 0 || m != nil && count(m.Self.Slots, r.d.saw) > 0 && between(p.Entity, m.Entity) < 6
+}
+
+// trunk shows or hides the tree across the rails: it is drawn by the world, ours is what one saws.
+func (r *Rules) trunk(x, z float32, state uint8) {
+	r.g.NearObjects(x, z, 8, func(i int, o *game.Object) bool {
+		if r.g.Map.ObjectTypes[o.Type] == "fallen" && o.State != state {
+			r.g.SetObject(i, state, 0)
+		}
+		return true
+	})
+}
+
+// sawing: two at the ends of one saw are three times as fast.
+func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
+	if r.tree == nil || k.id != r.tree.ID {
+		*k = hands{}
+		return
+	}
+	rate := 1 / (r.ch.Saw.Alone * 1.4) // with an axe
+	if r.hasSaw(p) {
+		rate = 1 / r.ch.Saw.Alone
+		if m := r.mate(p); m != nil && hero(m).hands.on && hero(m).hands.id == k.id {
+			rate = 0.5 / r.ch.Saw.Both
+		}
+	}
+	r.s.Saw += rate * dt
+	r.tree.Value = uint16(r.s.Saw * 100)
+	if r.g.Tick%16 == 0 {
+		r.emit(ev{what: proto.WhatChop, src: p.ID, dst: r.tree.ID, n: int(r.s.Saw * 100)})
+	}
+	if r.s.Saw < 1 {
+		return
+	}
+	r.emit(ev{what: proto.WhatBroke, src: p.ID, dst: r.tree.ID, typ: r.tree.Type, x: r.tree.WX, z: r.tree.WZ})
+	r.trunk(r.tree.WX, r.tree.WZ, 1)
+	r.g.Remove(r.tree)
+	r.tree = nil
+	for _, o := range r.g.Players {
+		if o.Online && hero(o).hands.what == proto.DoWork {
+			hero(o).hands = hands{}
+			r.gain(o, r.d.wood, 4)
+		}
+	}
+	r.log("clear", p)
+}
