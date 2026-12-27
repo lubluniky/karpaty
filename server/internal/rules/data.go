@@ -206,8 +206,9 @@ type quest struct {
 	key       string
 }
 type chapter struct {
-	Chapter int
-	Track   struct {
+	NightQuiet []quietSpan
+	Chapter    int
+	Track      struct {
 		Len, Start float32
 		Stops      []railStop
 	}
@@ -418,6 +419,11 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 	bad := func(f string, a ...any) error { return fmt.Errorf("%s.json: "+f, append([]any{name}, a...)...) }
 	if len(c.Track.Stops) < 2 || !c.Track.Stops[len(c.Track.Stops)-1].End {
 		return nil, bad("the way needs a beginning and an end")
+	}
+	for _, span := range c.NightQuiet {
+		if span.From == "" || span.From == span.Until {
+			return nil, bad("invalid nightQuiet interval %q..%q", span.From, span.Until)
+		}
 	}
 	for i := range c.Track.Stops {
 		s := &c.Track.Stops[i]

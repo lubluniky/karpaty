@@ -175,3 +175,25 @@ func TestDirectorTick(t *testing.T) {
 		t.Fatalf("%.1f allocs/tick", n)
 	}
 }
+
+func TestDirectorScene(t *testing.T) {
+	g, r := newGame(t, 22)
+	g.Enter("a", 0)
+	r.ch.NightQuiet = []quietSpan{{"start:scene", "done:scene"}}
+	r.s.Fired["start:scene"] = true
+	r.s.Stop, r.s.T, r.s.Calls = 1, 300, 1
+	r.siege(1.0 / game.Rate)
+	if len(r.mons) != 0 || !r.hush() {
+		t.Fatal("whistle overrode the scene")
+	}
+	rideAt(r, 10)
+	r.s.Engine.S = r.ch.Ride.Jumpers[0].S
+	r.siege(1.0 / game.Rate)
+	if r.s.Jumper != 1 || len(r.mons) > 0 {
+		t.Fatal("silent stretch left a queued encounter")
+	}
+	r.s.Fired["done:scene"] = true
+	if r.hush() {
+		t.Fatal("silence did not end")
+	}
+}

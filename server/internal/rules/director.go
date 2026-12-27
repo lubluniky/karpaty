@@ -6,6 +6,19 @@ import (
 	"karpaty/internal/proto"
 )
 
+// Chapter scripts and monster AI share this gate. A chapter waits for
+// existing attackers to leave before starting an incompatible encounter.
+type quietSpan struct{ From, Until string }
+
+func (r *Rules) hush() bool {
+	for _, span := range r.ch.NightQuiet {
+		if r.s.Fired[span.From] && (span.Until == "" || !r.s.Fired[span.Until]) {
+			return true
+		}
+	}
+	return false
+}
+
 // Only deadlines and the current beat are saved. Everything about the pair
 // is read again on the next tick. All deadlines use play time, never wall time.
 type night struct {
@@ -118,7 +131,14 @@ func (r *Rules) siege(dt float32) {
 			saw++
 		}
 	}
-	if !ready {
+	if !ready || r.hush() {
+		// Crossed markers expire even if the script, rather than a fight,
+		// is responsible for a silent stretch of track.
+		if ride {
+			for l := r.ch.Ride.Jumpers; r.s.Jumper < len(l) && l[r.s.Jumper].S <= r.s.Engine.S+d.Space.Ahead; {
+				r.s.Jumper++
+			}
+		}
 		return
 	}
 	if saw == 2 && !a.SawPair {
@@ -225,7 +245,7 @@ func (r *Rules) passing() {
 // No cut into the queue. A watcher previously seen between the trees can
 // move first, but not one already at arm's length or the one standing apart.
 func (r *Rules) callFromWood(typ uint16) bool {
-	var who = -1
+	who := -1
 	n := 0
 	for i, e := range r.mons {
 		if m := mon(e); e.Type != typ || m.Mode != modeWatch || m.Still {
