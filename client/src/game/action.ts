@@ -71,7 +71,8 @@ export class Reach {
       if (deed === 'none') continue;
       const x = v.x - o.x, y = v.y + up - o.y, z = v.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0.05 || t > REACH + size) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
-      const score = off / lim + t * 0.12 - (deed === 'revive' ? 2 : 0); if (score < best) { best = score; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); }
+      const score = off / lim + t * 0.12 + (deed === 'revive' ? -2 : deed === 'sit' ? 1 : 0); // вещь на лавке важнее лавки
+      if (score < best) { best = score; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); }
     }
     // Рычаги есть в самом вагоне: если сервер не завёл их существами, берём место из данных.
     const fit = car(h.frame)?.fittings, pose = poses[h.frame];
