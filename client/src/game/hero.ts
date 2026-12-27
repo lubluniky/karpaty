@@ -5,7 +5,7 @@ import type { Intents } from '../input/types.ts';
 import type { World } from '../world/types.ts';
 import { HERO } from './data.ts';
 import { clamp, ease, lerp, smooth, turn } from './math.ts';
-import { CARS, TRAIN, car, pushOutside, slideInside, toLocal, toWorld, type Pose, type Step, type V3 } from './train.ts';
+import { CARS, TRAIN, car, pushOutside, slideInside, toLocal, toWorld, type Ladder, type Pose, type Step, type V3 } from './train.ts';
 
 export const WALK = 3.2, RUN = 5.4, EYE = 1.62, LOW = 1.0;
 const R = 0.32, NEAR = 0.7;
@@ -13,7 +13,7 @@ const R = 0.32, NEAR = 0.7;
 type Floors = Omit<World, 'slide' | 'floor'> & { slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }, y?: number): void; floor?(x: number, z: number, y: number): number };
 export type HopKind = 'board' | 'alight' | 'cross' | 'climb' | 'descend';
 /** Что можно сделать ногами прямо сейчас: подсказка для умной кнопки. */
-export interface Leap { kind: HopKind; frame: number; x: number; y: number; z: number; roof: boolean }
+export interface Leap { kind: HopKind; frame: number; x: number; y: number; z: number; roof: boolean; /** Лестница, по которой лезем, и смотрят ли прямо на неё или на люк: тогда она главнее двери рядом. */ rail: Ladder | null; sure: boolean }
 
 export class Hero {
   frame = 0; x = 0; y = 0; z = 0;
@@ -31,9 +31,9 @@ export class Hero {
   /** Толчок при приземлении, 0–1: просадка камеры. */
   thud = 0;
   /** Прыжок на подножку, лестница, переход через сцепку: 0–1 или −1. */
-  hop = -1; private hopTime = 0.5; private hopKind: HopKind = 'board'; private readonly from: V3 = { x: 0, y: 0, z: 0 }; private readonly goal: V3 = { x: 0, y: 0, z: 0 }; private arc = 0; private goalRoof = false; private was = 0;
+  hop = -1; private hopTime = 0.5; private hopKind: HopKind = 'board'; private readonly from: V3 = { x: 0, y: 0, z: 0 }; private readonly goal: V3 = { x: 0, y: 0, z: 0 }; private arc = 0; private goalRoof = false; private was = 0; private shaft: readonly [number, number] | null = null;
   private bench: { x: number; z: number } | null = null; private leanOut = 0; private ground = 0;
-  readonly leap: Leap = { kind: 'board', frame: 0, x: 0, y: 0, z: 0, roof: false }; canLeap = false;
+  readonly leap: Leap = { kind: 'board', frame: 0, x: 0, y: 0, z: 0, roof: false, rail: null, sure: false }; canLeap = false;
   private busyLeft = 0; private busyAnim = 0; private slow = 1;
   private readonly to = { x: 0, z: 0 }; private readonly l: V3 = { x: 0, y: 0, z: 0 };
   /** Напарник: от него мягко отодвигаемся. */
@@ -41,7 +41,7 @@ export class Hero {
   onHop: ((k: HopKind) => void) | null = null; onLand: ((power: number) => void) | null = null;
 
   place(frame: number, x: number, y: number, z: number, yaw: number, poses: readonly Pose[], world: World | null): void {
-    this.frame = frame; this.x = x; this.z = z; this.yaw = yaw; this.pitch = 0; this.vx = this.vz = this.vy = this.speed = 0; this.hop = -1; this.busyLeft = 0;
+    this.frame = frame; this.x = x; this.z = z; this.yaw = yaw; this.pitch = 0; this.vx = this.vz = this.vy = this.speed = 0; this.hop = -1; this.shaft = null; this.busyLeft = 0;
     const d = car(frame); this.roof = !!d && y > d.roof - 0.4; this.ground = d || !world ? 0 : world.height(x, z);
     this.y = d ? (this.roof ? d.roof : d.floor) : this.ground + Math.max(0, y);
     this.sync(poses);
@@ -61,6 +61,14 @@ export class Hero {
     if (p) { toWorld(p, this.x, this.y, this.z, this.at); this.wyaw = this.yaw + p.yaw; } else { this.at.x = this.x; this.at.y = this.y; this.at.z = this.z; this.wyaw = this.yaw; }
   }
 
+  /** Лезут через люк в потолке: он открыт. */
+  get hatch(): boolean { return this.hop >= 0 && this.shaft !== null; }
+  /** Смотрит ли герой на лестницу или в люк над ней: луч взгляда проходит рядом с тетивой не дальше far. */
+  private eyes(q: Ladder, floor: number, far: number): boolean {
+    const dx = q.x - this.x, dz = q.z - this.z, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), t = dx * fx + dz * fz, eye = this.y + EYE - (EYE - LOW) * this.crouch, up = Math.tan(this.pitch);
+    if (Math.hypot(dx, dz) < far && t > 0.05 && Math.abs(dx * fz - dz * fx) < 0.3) { const y = eye + up * t - floor; if (y > -0.2 && y < 2.5) return true; }
+    if (!q.shaft || this.pitch < 0.35) return false; const k = (floor + 2.25 - eye) / up; return k < far + 0.4 && Math.hypot(this.x + fx * k - q.shaft[0], this.z + fz * k - q.shaft[1]) < 0.5;
+  }
   /** Сделать то, что предложено в leap. */
   jump(poses: readonly Pose[]): void { if (this.canLeap && this.hop < 0) this.go(this.leap, poses); }
   private go(q: Leap, poses: readonly Pose[]): void {
@@ -69,12 +77,12 @@ export class Hero {
     if (b) toLocal(b, this.at.x, this.at.y, this.at.z, this.from); else { this.from.x = this.at.x; this.from.y = this.at.y; this.from.z = this.at.z; }
     this.yaw += (a?.yaw ?? 0) - (b?.yaw ?? 0);
     if (!q.frame) this.ground = q.y;
-    this.was = this.frame; this.frame = q.frame; this.goal.x = q.x; this.goal.y = q.y; this.goal.z = q.z; this.goalRoof = q.roof; this.hopKind = q.kind;
+    this.was = this.frame; this.frame = q.frame; this.goal.x = q.x; this.goal.y = q.y; this.goal.z = q.z; this.goalRoof = q.roof; this.hopKind = q.kind; this.shaft = q.rail?.shaft ?? null;
     this.x = this.from.x; this.y = this.from.y; this.z = this.from.z; this.vx = this.vz = this.vy = 0;
-    this.hopTime = q.kind === 'climb' || q.kind === 'descend' ? 1.15 : q.kind === 'cross' ? 0.42 : 0.52; this.arc = q.kind === 'board' ? 0.18 : q.kind === 'cross' ? 0.1 : 0.05;
+    this.hopTime = q.kind === 'climb' || q.kind === 'descend' ? (this.shaft ? 1.5 : 1.15) : q.kind === 'cross' ? 0.42 : 0.52; this.arc = q.kind === 'board' ? 0.18 : q.kind === 'cross' ? 0.1 : 0.05;
     this.hop = 0; this.canLeap = false; this.beat++; this.onHop?.(q.kind);
   }
-  private set(kind: HopKind, frame: number, x: number, y: number, z: number, roof = false): void { const q = this.leap; q.kind = kind; q.frame = frame; q.x = x; q.y = y; q.z = z; q.roof = roof; this.canLeap = true; }
+  private set(kind: HopKind, frame: number, x: number, y: number, z: number, roof = false, rail: Ladder | null = null, sure = false): void { const q = this.leap; q.rail = rail; q.sure = sure; q.kind = kind; q.frame = frame; q.x = x; q.y = y; q.z = z; q.roof = roof; this.canLeap = true; }
 
   update(dt: number, it: Intents, world: World, poses: readonly Pose[], trainSpeed: number, net: Net): void {
     const s = net.state, self = s.self, me = s.entities.get(s.me), down = this.down = !!me && (me.state & 2) !== 0;
@@ -133,7 +141,7 @@ export class Hero {
         const c = Math.cos(p.yaw), n = Math.sin(p.yaw), side = -Math.sign(q.x), lx = wx * c - wz * n;
         this.leanOut = lx * side;
       }
-      if (best > 1e8) for (let i = 0; i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.hypot(this.l.x - q.x, this.l.z - q.z) < q.r + 0.5) { best = 5; this.set('climb', f, q.top[0], d.roof, q.top[1], true); this.leanOut = 0; } }
+      if (best > 1e8) for (let i = 0; i < d.ladders.length; i++) { const q = d.ladders[i]!; if (!q.shaft && Math.hypot(this.l.x - q.x, this.l.z - q.z) < q.r + 0.5) { best = 5; this.set('climb', f, q.top[0], d.roof, q.top[1], true, q); this.leanOut = 0; } }
     }
     if (this.canLeap && this.leap.kind === 'board' && Math.abs(v) < 1.2 && push > 0.3 && this.leanOut > 0.55) this.go(this.leap, poses);
   }
@@ -146,7 +154,7 @@ export class Hero {
     this.x = to.x; this.z = to.z; this.water = 0;
     this.y += ((this.roof ? d.roof : d.floor) - this.y) * ease(20, dt);
     if (this.roof) {
-      for (let i = 0; i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.hypot(this.x - q.top[0], this.z - q.top[1]) < 0.9) this.set('descend', f, clamp(q.x, -0.7, 0.7), d.floor, clamp(q.z, d.rooms[d.rooms.length - 1]!.z[0] + 0.3, d.rooms[0]!.z[1] - 0.3)); }
+      let near = 1.2; for (let i = 0; i < d.ladders.length; i++) { const q = d.ladders[i]!, k = Math.hypot(this.x - q.top[0], this.z - q.top[1]); if (k < near) { near = k; this.set('descend', f, q.foot?.[0] ?? clamp(q.x, -0.7, 0.7), d.floor, q.foot?.[1] ?? clamp(q.z, d.rooms[d.rooms.length - 1]!.z[0] + 0.3, d.rooms[0]!.z[1] - 0.3), false, q); } }
       this.across(f, poses, wz, push, true); return;
     }
     let side: Step | null = null;
@@ -159,7 +167,8 @@ export class Hero {
       const carry = v * 0.35, x = this.l.x + Math.sin(p.yaw) * carry, z = this.l.z + Math.cos(p.yaw) * carry; this.set('alight', 0, x, world.height(x, z), z);
       // Сход только по кнопке: в тесной рубке и у ручного тормоза шаг назад не должен ронять на насыпь.
     }
-    for (let i = 0; !this.canLeap && i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.hypot(this.x - q.x, this.z - q.z) < 0.95) this.set('climb', f, q.top[0], d.roof, q.top[1], true); }
+    // Вплотную лестница предлагается сама. Издали — тому, кто смотрит на неё или на люк: такой взгляд главнее схода с подножки. Торцевая стена между салоном и площадкой лестницу прячет.
+    for (let i = 0; i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.abs(this.z) < 4.3 !== (q.shaft !== undefined)) continue; const sure = this.eyes(q, d.floor, 1.7); if (sure || (!this.canLeap && Math.hypot(this.x - q.x, this.z - q.z) < 0.95)) this.set('climb', f, q.top[0], d.roof, q.top[1], true, q, sure); }
     this.across(f, poses, wz, push, false);
   }
   /** Через сцепку в соседний вагон: идём в торец — перешагиваем сами. */
@@ -175,9 +184,11 @@ export class Hero {
     this.hop = Math.min(1, this.hop + dt / this.hopTime); const t = this.hop, a = this.from, b = this.goal, up = this.hopKind === 'climb', slow = up || this.hopKind === 'descend';
     // По лестнице сначала вверх, потом вперёд; прыжок — дугой.
     const h = slow ? smooth(up ? 0.6 : 0, up ? 1 : 0.4, t) : smooth(0, 1, t), y = slow ? smooth(up ? 0 : 0.3, up ? 0.8 : 1, t) : smooth(0, this.hopKind === 'board' ? 0.75 : 1, t);
-    const px = this.x, pz = this.z; this.x = lerp(a.x, b.x, h); this.z = lerp(a.z, b.z, h); this.y = lerp(a.y, b.y, y) + Math.sin(Math.PI * t) * this.arc;
+    const px = this.x, pz = this.z, s = this.shaft; this.y = lerp(a.y, b.y, y) + Math.sin(Math.PI * t) * this.arc;
+    // Через люк: сперва встать под него, потом прямо вверх или вниз, и только потом шагнуть в сторону, иначе голова идёт сквозь потолок.
+    if (s) { const i = smooth(0, 0.22, t), o = smooth(0.84, 1, t); this.x = lerp(lerp(a.x, s[0], i), b.x, o); this.z = lerp(lerp(a.z, s[1], i), b.z, o); this.y = lerp(a.y, b.y, smooth(0.14, 0.86, t)); } else { this.x = lerp(a.x, b.x, h); this.z = lerp(a.z, b.z, h); }
     this.speed = Math.min(4, Math.hypot(this.x - px, this.z - pz) / Math.max(dt, 1e-3));
-    if (t >= 1) { this.hop = -1; this.roof = this.goalRoof; this.land(this.hopKind === 'alight' ? 3.4 : 2); }
+    if (t >= 1) { this.hop = -1; this.shaft = null; this.roof = this.goalRoof; this.land(this.hopKind === 'alight' ? 3.4 : 2); }
   }
   private land(v: number): void { this.thud = Math.max(this.thud, clamp(v / 7, 0, 1)); this.onLand?.(v); }
 

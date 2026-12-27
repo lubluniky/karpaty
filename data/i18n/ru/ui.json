@@ -27,6 +27,8 @@
  "ui.goal.logs": "лес",
  "ui.goal.tree": "ель",
  "ui.goal.enter": "вход",
+ "ui.goal.roof": "на крышу",
+ "ui.goal.down": "вниз",
  "ui.goal.m": "{n} м",
  "ui.friend": "Друг",
  "ui.mate.down": "{name} лежит · {n} м",

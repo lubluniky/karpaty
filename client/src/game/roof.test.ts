@@ -1,0 +1,57 @@
+/** Дорога на крышу: люк ловится взглядом с любого места у лестницы и важнее двери, а дверь — только сама створка, не стена рядом. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { Vector3 } from 'three';
+import type { Intents } from '../input/types.ts';
+import type { Net } from '../net/types.ts';
+import type { Ui } from '../ui/types.ts';
+import type { World } from '../world/types.ts';
+import type { Beings, Seen } from './beings.ts';
+import type { Eyes } from './camera.ts';
+import type { Want } from './want.ts';
+
+const data = new URL('../../../data/', import.meta.url).href;
+registerHooks({
+  resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
+  load: (u, c, next) => u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
+});
+const { Reach } = await import('./action.ts'), { Hero } = await import('./hero.ts'), { car } = await import('./train.ts'), { Kind } = await import('../net/proto.gen.ts');
+
+const poses = [0, 1, 2, 3].map((i) => ({ x: i * 3, y: 0.5, z: -i * 11, yaw: 0.6, pitch: 0.01 })), still = { moveX: 0, moveY: 0, lookX: 0, lookY: 0 } as unknown as Intents;
+const world = { height: () => 0, water: () => 0, walkable: () => true, slide() { /* леса нет */ }, nearestObject: () => -1 } as unknown as World;
+/** Стоим в вагоне frame в точке x, z и смотрим на точку to вагона. Что говорит кнопка? */
+function at(frame: number, x: number, z: number, to: [number, number, number], open = false, roof = false) {
+  const d = car(frame)!, sent: number[] = [], me = { state: 0, frame, target: 0 }, state = { me: 1, self: { stamina: 100, speed: 100, held: 0, slots: [] }, entities: new Map([[1, me]]), objects: new Map(), items: [''], recipes: [], types: [], led: false, train: { throttle: 0, brake: 0 } };
+  const net = { state, act: (a: { do: number }) => sent.push(a.do), sendMove() { /* сети нет */ } } as unknown as Net, h = new Hero();
+  h.place(frame, x, roof ? d.roof : d.floor, z, 0, poses, world); const ex = to[0] - x, ez = to[2] - z, ey = to[1] - (h.y + 1.62); h.yaw = Math.atan2(ex, ez); h.pitch = Math.atan2(ey, Math.hypot(ex, ez));
+  h.update(1 / 60, still, world, poses, 6, net);
+  const p = poses[frame]!, w = (a: number, b: number, c: number) => { const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch), f = c * cp - b * sp; return new Vector3(p.x + a * Math.cos(p.yaw) + f * Math.sin(p.yaw), p.y + b * cp + c * sp, p.z - a * Math.sin(p.yaw) + f * Math.cos(p.yaw)); };
+  const list = d.doors!.map((q, i) => { const v = w(q.x, d.floor, q.z); return { id: 10 + i, kind: Kind.build, name: 'door', x: v.x, y: v.y, z: v.z, d2: 1, anim: 0, e: { frame, state: open ? 2 : 0, x: q.x, y: d.floor, z: q.z, hp: 100, value: 0 } } as unknown as Seen; });
+  const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: () => true } as unknown as Beings, want = { gather: false, has: () => false } as unknown as Want, eye = w(h.x, h.y + 1.62, h.z);
+  const r = new Reach(net, { action() { /* экрана нет */ } } as unknown as Ui, beings, want); r.update(1 / 60, still, h, { pos: eye, dir: w(...to).sub(eye).normalize() } as unknown as Eyes, world, poses); return { deed: r.deed, h, r };
+}
+const LADDER: [number, number, number] = [-0.72, 2.2, -4.2], LID: [number, number, number] = [-0.72, 3.3, -3.95];
+const spots = [[-0.7, -3.4], [-0.3, -3.6], [0, -3.7], [0.2, -3.4], [0, -3], [-0.6, -2.9]] as const;
+
+test('люк и лестница в салоне: «на дах» с любого места рядом, дверь открыта или закрыта', () => {
+  for (const open of [false, true]) for (const [x, z] of spots) for (const to of [LADDER, LID]) assert.equal(at(2, x, z, to, open).deed, 'climb', `${x},${z} → ${to}, дверь ${open ? 'открыта' : 'закрыта'}`);
+});
+test('лестница за торцом: с площадки взгляд на неё важнее схода с подножки', () => {
+  assert.equal(at(2, 0.6, -4.75, [0.85, 2.2, -5.25]).deed, 'climb'); assert.equal(at(3, -0.6, 4.75, [-0.85, 2.2, 5.25]).deed, 'climb'); assert.equal(at(2, 0.75, -4.75, [2, 1.6, -4.75]).deed, 'alight');
+});
+test('дверь: створка — да, глухая стена и пустой проём — нет', () => {
+  for (const [f, z, s] of [[2, 4.3, -1], [2, -4.3, 1], [3, 4.3, -1], [3, -4.3, 1]] as const) {
+    const k = Math.sign(z), from = z - k * 1.2, out = z + k * 0.5;
+    for (const y of [1.6, 2.2, 2.8]) assert.equal(at(f, 0, from, [0.1, y, z]).deed, 'door', `вагон ${f}, закрытая створка ${z}`);
+    for (const x of [-0.75, 0.75]) { const d = at(f, 0, from, [x, 2.2, z]).deed; assert.notEqual(d, 'door', `вагон ${f}, стена ${x}`); assert.notEqual(at(f, 0, from, [x, 2.2, z], true).deed, 'door', `вагон ${f}, стена ${x}, дверь открыта`); }
+    assert.notEqual(at(f, 0, from, [0, 2, z + k * 3], true).deed, 'door', 'открытый проём'); assert.equal(at(f, -s * 0.2, out, [s * 0.36, 2.2, z + k * 0.45], true).deed, 'door', `вагон ${f}: открытую створку видно с площадки`);
+  }
+});
+test('подъём через люк и спуск: приходим наверх и обратно на пол, кнопка «вниз» у люка есть', () => {
+  const { h } = at(2, -0.3, -3.6, LID), net = { state: { me: 1, self: { stamina: 100, speed: 100 }, entities: new Map([[1, { state: 0, target: 0 }]]), types: [], led: false }, sendMove() { /* сети нет */ } } as unknown as Net, d = car(2)!; let worst = 0, open = false;
+  const go = () => { h.jump(poses); for (let i = 0; i < 150 && (i === 0 || h.hop >= 0); i++) { h.update(1 / 60, still, world, poses, 6, net); open ||= h.hatch; if (h.y + 1.62 > d.roof - 0.3 && h.y + 0.3 < d.roof) worst = Math.max(worst, Math.hypot(h.x + 0.72, h.z + 3.93)); } h.update(1 / 60, still, world, poses, 6, net); };
+  go(); assert.ok(h.roof && Math.abs(h.y - d.roof) < 0.05); assert.ok(open && !h.hatch, 'люк открывался и закрылся'); assert.ok(h.canLeap && h.leap.kind === 'descend'); go(); assert.ok(!h.roof && Math.abs(h.y - d.floor) < 0.05); assert.ok(worst < 0.25, `в проёме отошли от люка на ${worst.toFixed(2)} м`);
+  const a = h.x, b = h.z; h.update(1 / 60, still, world, poses, 6, net); assert.ok(Math.hypot(h.x - a, h.z - b) < 0.1, 'после спуска стоим на свободном месте'); assert.ok(h.canLeap && h.leap.kind === 'climb', 'и можно обратно');
+});

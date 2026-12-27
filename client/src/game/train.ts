@@ -5,6 +5,8 @@ import { clamp } from './math.ts';
 export interface Pose { x: number; y: number; z: number; yaw: number; pitch: number }
 export interface V3 { x: number; y: number; z: number }
 export interface Step { id: string; x: number; z: number; r: number; to: [number, number] }
+/** Подъём на крышу. shaft — лестница внутри вагона: лезут прямо под люк, а foot — где встают, спустившись. */
+export interface Ladder { id: string; x: number; z: number; r: number; top: [number, number]; shaft?: [number, number]; foot?: [number, number] }
 export interface Room { id: string; x: [number, number]; z: [number, number]; roofed: boolean }
 export interface Spot { id: string; at: [number, number, number]; yaw: number }
 export interface FrameDef {
@@ -12,7 +14,7 @@ export interface FrameDef {
   rooms: Room[]; walls: [number, number, number, number][];
   windows?: { id: string; x: number; y: number; z: number; w: number; h: number }[];
   doors?: { id: string; x: number; z: number; w: number; yaw: number }[];
-  steps: Step[]; ladders: { id: string; x: number; z: number; r: number; top: [number, number] }[];
+  steps: Step[]; ladders: Ladder[];
   fittings: Spot[]; mounts?: { id: string; for: string[]; at: [number, number, number] }[];
 }
 export const TRAIN = raw as unknown as { gauge: number; gap: number; maxSpeed: number; outrun: number; frames: FrameDef[]; board: { reach: number; maxSpeed: number; fall: number } };

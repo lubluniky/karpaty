@@ -10,7 +10,7 @@ import type { Eyes } from './camera.ts';
 import { DOWN, HERO, ITEMS, OBJECTS, RECIPES } from './data.ts';
 import type { Hero } from './hero.ts';
 import { clamp, turn } from './math.ts';
-import { car, toWorld, type Pose } from './train.ts';
+import { car, toLocal, toWorld, type Pose } from './train.ts';
 import type { Want } from './want.ts';
 
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank';
@@ -96,6 +96,7 @@ export class Reach {
       if (deed === 'saw' && v.e.hp <= 0) deed = 'none'; // уже распилена
       if (talk && LEVERS.has(deed)) deed = 'none';
       const asked = this.want.has(v.name); if (asked) size *= 1.5; // то, что просит задание, ловится легче
+      if ((deed === 'door' || deed === 'sit') && h.canLeap && h.leap.sure) continue; if (deed === 'door') { if (!foe) { const t = this.leaf(v, o, d, poses[v.e.frame]); if (t > 0 && t < REACH && t < wall && 0.4 + t * 0.12 < best) { best = 0.4 + t * 0.12; this.set(deed, v); this.spot.copy(d).multiplyScalar(t).add(o); } continue; } } // смотрят на лестницу или в люк: дверь и лавка рядом молчат
       if (deed === 'none' || (foe && deed !== 'revive' && deed !== 'saw')) continue;
       const x = v.x - o.x, y = v.y + up - o.y, z = v.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive')) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
@@ -127,7 +128,20 @@ export class Reach {
     if (this.deed === 'stoke' && !this.fuel() && !this.stock()) this.low = true;
     if (this.deed === 'chop' && this.obj >= 0 && this.lacks(world, this.obj)) this.blunt = true;
     if (this.deed === 'saw' && !this.sawNear(h)) this.blunt = true;
-    if (this.deed === 'none' && h.canLeap && h.leap.kind !== 'cross') { this.set(h.leap.kind); this.far = this.blunt = false; } // ступени важнее ели за ними
+    if (this.deed === 'none' && h.canLeap && h.leap.kind !== 'cross') { this.set(h.leap.kind); this.far = this.blunt = false; const q = h.leap.rail, p = poses[h.frame]; if (q && p) { toWorld(p, q.x, h.y + (h.roof ? 0.1 : 1.5), q.z, this.p); this.spot.set(this.p.x, this.p.y, this.p.z); } } // ступени важнее ели за ними
+  }
+  /** Луч попал в саму створку, где бы она сейчас ни стояла: сколько до неё, м, или −1. Глухая стена рядом и пустой проём дверью не считаются. */
+  private leaf(v: Seen, o: Vector3, d: Vector3, pose: Pose | undefined): number {
+    const q = pose && car(v.e.frame)?.doors?.find((k) => Math.abs(k.x - v.e.x) < 0.7 && Math.abs(k.z - v.e.z) < 0.7); if (!pose || !q) return -1;
+    const l = this.p; toLocal(pose, o.x, o.y, o.z, l); const ox = l.x, oy = l.y, oz = l.z; toLocal(pose, o.x + d.x, o.y + d.y, o.z + d.z, l); const dx = l.x - ox, dy = l.y - oy, dz = l.z - oz, open = (v.e.state & 2) !== 0, slides = Math.abs(q.yaw) > 1, s = q.z > 0 ? -1 : 1, w = q.w;
+    // Торцевая висит на петле и открывается на площадку, грузовая едет вдоль борта: как в assets/models/src/wagon.
+    const ax = slides ? q.x * 1.09 : s * w / 2, az = slides ? q.z - w / 2 + (open ? 1.42 : 0) : q.z, ux = slides ? 0 : open ? s * 0.08 : -s, uz = slides ? 1 : open ? -s : 0, k = dx * uz - dz * ux, ex = ax - ox, ez = az - oz, pad = 0.07 + this.assist;
+    let t = Math.abs(k) > 1e-4 ? (ex * uz - ez * ux) / k : -1, a = t > 0 ? (ox + dx * t - ax) * ux + (oz + dz * t - az) * uz : -9;
+    if (a < -pad || a > w + pad) { // створка почти ребром к глазам: ловим её дальний край
+      const f = Math.hypot(dx, dz); if (f < 0.2) return -1; const bx = ax + ux * w - ox, bz = az + uz * w - oz; t = (bx * dx + bz * dz) / (f * f); if (t <= 0 || Math.abs(bx * dz - bz * dx) / f > pad) return -1; a = w; }
+    const y = oy + dy * t - v.e.y; if (y < -0.05 || y > 2.1) return -1;
+    if (!slides && dz !== 0) { const c = (q.z - oz) / dz; if (c > 0 && c < t - 0.05 && Math.abs(ox + dx * c - q.x) > w / 2 + 0.02) return -1; } // между нами торцевая стена
+    return t;
   }
   /** Ель впереди, но рукой не достать: подсказываем подойти, а не молчим. Номер ствола или −1. */
   private trees(o: Vector3, d: Vector3, world: World): number {
