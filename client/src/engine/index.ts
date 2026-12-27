@@ -3,11 +3,13 @@ import { Color, DepthTexture, FogExp2, Group, HalfFloatType, NoToneMapping, Pers
 import { fogU, litU } from './chunks.ts';
 import { Governor } from './governor.ts';
 import { Lighting, materials } from './light.ts';
+import { memory } from './memory.ts';
 import { plainPost } from './pass.ts';
 import { shared } from './shared.ts';
 import type { Engine, EngineOptions, Frame, Glow, Light, Mood, Post, Quality, Room, System } from './types.ts';
 
 export { shared, BEAMS, LAYER_SHADOW } from './shared.ts';
+export { memory } from './memory.ts';
 export { fogUniforms } from './chunks.ts';
 export { drawFull, FULL_VERTEX } from './pass.ts';
 export type * from './types.ts';
@@ -36,7 +38,7 @@ class Core implements Engine {
   readonly mood: Mood = {
     sky: new Color('#6f8797'), ground: new Color('#1c2226'), ambient: 0.16,
     moon: new Color('#9db4c8'), moonPower: 0.32,
-    fogLow: 0.035, fogAll: 0.018, fogHeight: 6, beams: 0.012, exposure: 1,
+    fogLow: 0.035, fogAll: 0.018, fogHeight: 6, beams: 0.002, exposure: 1,
   };
   readonly stats = { frame: 16.7, js: 0, own: 0, calls: 0, tris: 0, dpr: 1, programs: 0, mb: 0 };
   time = 0; night = 1; fog = 0.35; auto: boolean; lost = false; post: Post | null = null;
@@ -206,7 +208,7 @@ class Core implements Engine {
     r.setRenderTarget(this.target); r.render(this.scene, this.camera);
     post.render(this.shape, this, dt);
     const s = this.stats, i = r.info;
-    s.calls = i.render.calls; s.tris = i.render.triangles; s.programs = i.programs?.length ?? 0;
+    s.calls = i.render.calls; s.tris = i.render.triangles; s.programs = i.programs?.length ?? 0; s.mb = (memory.tex + memory.buf) / 1048576;
     this.focus.setFromMatrixPosition(this.camera.matrixWorld).add(this.origin);
   }
 
@@ -254,6 +256,8 @@ class Core implements Engine {
       this.target = new WebGLRenderTarget(f.width, f.height, { type: HalfFloatType, samples });
       if (deep) this.target.depthTexture = new DepthTexture(f.width, f.height, UnsignedIntType);
     }
+    // цвет 8 байт и глубина 4, сглаживание — те же буферы ещё samples раз; экран 4, карта теней 4 + 4
+    memory.buf = f.width * f.height * (12 + samples * 12) + f.outWidth * f.outHeight * 8 + this.lighting.key.shadow.mapSize.x ** 2 * 8;
     f.color = this.target!.texture; f.depth = this.target!.depthTexture; this.shapeChanged = true;
   }
 
