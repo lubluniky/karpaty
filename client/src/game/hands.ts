@@ -46,7 +46,7 @@ const LAY = 0.5, SHOW = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 
 const HIT = 0.27, bounce = (t: number): number => (t < 0 || t > 0.3 ? 0 : Math.min(1, t / 0.035) * Math.exp(-t * 11) * (1 - t / 0.3)), carry = (t: number): number => (t < 0 || t > 0.35 ? 0 : Math.sin(Math.PI * Math.sqrt(t / 0.35)) ** 2);
 export class Hands {
   /** Пропил на ели: куда идёт полотно, в осях мира. null — пилят не её. */ along: Vector3 | null = null; private lay = 0; private readonly rest = new Quaternion(); private readonly tilt = new Quaternion(); private readonly axis = new Vector3(); private readonly side = new Vector3(); private readonly basis = new Matrix4(); private readonly teeth = new Vector3(); /** Пропил в осях камеры: отпустил пилу — рука уходит от него плавно. */ private readonly mark = new Vector3(); private readonly way = new Vector3();
-  /** Сколько прошло с начала удара и с касания, с. */ private blow = -1; private since = -1; private past = 0;
+  /** Сколько прошло с начала удара и с касания, с. */ private blow = -1; private since = -1; private past = 0; private free: Object3D | null = null; private readonly was = new Vector3();
   /** Свой удар пришёлся. Ответ сервера бывает и раньше касания, и позже: отдача ждёт касания, взмах идёт своим чередом. */ struck(): void { if (this.blow >= 0 && this.since < 0) this.since = 0; }
   /** Куда тянется рука: точка от глаз, в осях мира. null — руке хватает своего места. */ grab: Vector3 | null = null; private readonly to = new Vector3(); private gx = 0; private gy = 0; private gz = 0; /** До цели не дотянуться: руку не показываем. */ private miss = false; private readonly mid = new Vector3();
   /** Инструмент на время работы: пила у верстака, молоток у окна. Топор в это время убран. */ job: 'saw' | 'hammer' | null = null;
@@ -93,7 +93,7 @@ export class Hands {
     if (this.tuck > 0 && (this.tuck -= dt) <= 0) { const late = this.rush ? this.span : 0; this.flip(); if (swap) this.down = 1; this.view.update(late); }
     const a = h.rung ? Anim.climb : h.anim & 127, seq = a | (h.beat & 0xffff) << 8, calm = a === Anim.idle || a === Anim.walk || a === Anim.run || a === Anim.crouch;
     // Пилят долго, а движение приходит одно: ход пилы повторяем, пока герой держит дело.
-    const plank = a === Anim.build && this.job === 'saw', saw = (a === Anim.pull && this.item === 'saw' && !swap); if (saw && seq === this.anim && this.tuck <= 0 && this.until <= dt) { this.until = ONCE[Anim.chop]! + dt; this.view.setState(Anim.chop, 0); }
+    const plank = a === Anim.build && this.job === 'saw', saw = a === Anim.pull && this.item === 'saw' && this.next === 'saw' /* смена могла кончиться в этом же кадре: иначе рука пилила бы пустой */; if (saw && seq === this.anim && this.tuck <= 0 && this.until <= dt) { this.until = ONCE[Anim.chop]! + dt; this.view.setState(Anim.chop, 0); }
     const over = this.until > 0 && (this.until -= dt) <= 0;
     const sunk = calm && this.until <= 0 && SUNK.has(this.anim & 255) && this.shown !== this.item; this.rush = this.tuck > 0 ? this.rush : false;
     if (seq !== this.anim && !(calm && this.until > 0)) {
@@ -112,7 +112,7 @@ export class Hands {
       if (w === 'gather') { if (t.z > -0.2) { x = 0; y = -0.2; } t.z = Math.min(t.z, -0.3); x = clamp(x, SPAN[0] * 0.95, SPAN[1] * 0.95); y = clamp(y, -0.2, SPAN[3] * 0.95); }
       this.miss = t.z > -0.2 || x < SPAN[0] || x > SPAN[1] || y < SPAN[2] || y > SPAN[3]; if (!this.miss && fresh && this.quick) this.down = this.from = clamp(0.6 + Math.max(0, y) / 0.5, 0.6, 1.1); /* высокая цель: кулак тоже начинает из-под кадра */ if (!this.miss) { this.gx += (x - this.gx) * e; this.gy += (y - this.gy) * e; } this.gz += ((w === 'saw' ? 0 : FAR) - this.gz) * e;
     } else if (this.until <= 0 || !w) { const e = fresh ? 1 : hide ? 0 : ease(8, dt); this.gx -= this.gx * e; this.gy -= this.gy * e; this.gz -= this.gz * e; }
-    this.view.update(dt); this.count = 0; this.rig.traverse(this.tally); if (this.count !== this.meshes) { this.meshes = this.count; this.engine.hold(this.rig); if (this.item?.startsWith('ticket')) this.rig.getObjectByName(this.item)?.traverse(paper); } // модель и вещь приезжают позже: им тоже нужен угол рук, и тени от них быть не должно
+    if (this.free) { this.free.position.copy(this.was); this.free = null; } this.view.update(dt); this.count = 0; this.rig.traverse(this.tally); if (this.count !== this.meshes) { this.meshes = this.count; this.engine.hold(this.rig); if (this.item?.startsWith('ticket')) this.rig.getObjectByName(this.item)?.traverse(paper); } // модель и вещь приезжают позже: им тоже нужен угол рук, и тени от них быть не должно
     const s = eyes.sway, p = eyes.phase; this.run += ((h.speed > 4.4 ? 1 : 0) - this.run) * ease(6, dt);
     this.rig.position.set(this.gx + low * (this.lefty ? Math.max(0, seat[k]!) : seat[k]!) + Math.sin(p) * 0.011 * s + eyes.lagYaw * 0.12, this.gy + low * seat[k + 1]! - Math.abs(Math.cos(p)) * 0.014 * s - this.down * 0.42 - h.thud * 0.05 + Math.sin(this.engine.time * 1.7) * 0.003, 0.01 * s + this.gz);
     this.rig.rotation.set(-eyes.lagPitch * 0.8 - this.down * 0.5 - this.run * 0.07, -eyes.lagYaw * 0.9, clamp(eyes.lagYaw * 0.7, -0.08, 0.08) + this.run * 0.08);
@@ -130,8 +130,11 @@ export class Hands {
     if (on) { t.copy(this.grab!).applyQuaternion(inv); t.z = Math.min(t.z, -0.3); this.way.copy(this.along!).applyQuaternion(inv); if (this.way.z > 0) this.way.negate(); }
     const z = this.axis.copy(this.way).negate(), x = this.side.set(0, 1, 0).applyQuaternion(inv).cross(z).normalize(), y = this.teeth.crossVectors(z, x);
     this.rest.setFromRotationMatrix(this.basis.makeBasis(x, y, z)).multiply(this.tilt.copy(BLADE).invert()); this.tilt.identity().slerp(this.rest, LAY).multiply(SHOW); this.rest.identity().slerp(this.tilt, this.lay);
-    const d = clamp(-t.z, 0.85, 1.4), q = d * TAN / Math.tan(c.fov * Math.PI / 360) / -t.z, p = this.teeth.copy(TEETH).applyQuaternion(this.rest), r = this.rig, k = this.lay;
-    r.position.x += (t.x * q - p.x - this.gx) * k; r.position.y += (t.y * q - p.y - this.gy) * k; r.position.z += (-d - p.z - this.gz) * k; r.quaternion.premultiply(this.rest);
+    const d = clamp(-t.z, 0.85, 1.4), q = d * TAN / Math.tan(c.fov * Math.PI / 360) / -t.z, tx = clamp(t.x * q, -0.9, 0.9), ty = clamp(t.y * q, -0.8, 0.8), // ствол сбоку: рука уходит за край, а не улетает на метры
+      p = this.teeth.copy(TEETH).applyQuaternion(this.rest), r = this.rig, k = this.lay;
+    r.position.x += (tx - p.x - this.gx) * k; r.position.y += (ty - p.y - this.gy) * k; r.position.z += (-d - p.z - this.gz) * k; r.quaternion.premultiply(this.rest);
+    // Левая в этом деле свободна и ждёт под кадром. Рука с пилой поднимает и её: опускаем обратно, на столько же и с запасом.
+    const l = this.view.root.getObjectByName('hand_l'); if (l?.parent) { this.free = l; this.was.copy(l.position); l.position.add(this.side.set(0, -0.5 * k, 0).applyQuaternion(c.getWorldQuaternion(turn)).applyQuaternion(l.parent.getWorldQuaternion(this.tilt).invert())); }
   }
   dispose(): void { this.engine.drop(this.rig); this.view.dispose(); }
 }
