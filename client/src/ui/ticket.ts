@@ -51,6 +51,16 @@ export function paper(): SVGSVGElement {
 <linearGradient id="fd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-opacity="0"/><stop offset=".485" stop-opacity=".04"/><stop offset=".5" stop-opacity=".26"/><stop offset=".508" stop-color="#fff" stop-opacity=".20"/><stop offset=".53" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
 <path d="${tear(W, H)}" fill="#e6dcc6"/><g clip-path="url(#tk)"><rect width="${W}" height="${H}" fill="#cfc0a0"/><g fill="none" stroke="#8d4a3c" stroke-width=".7" opacity=".20">${waves}</g><rect x="0" y="0" width="${W}" height="42" fill="#7d2f27" opacity=".86"/><rect width="${W}" height="${H}" filter="url(#pp)"/><rect width="${W}" height="${H}" fill="url(#fd)"/></g><path d="${tear(W, H)}" fill="url(#lt)"/></svg>`, 'paper');
 }
+/** Целый лист для окон: та же бумага и красная шапка, края ровные. */
+export function sheet(): SVGSVGElement {
+  const W = 900, H = 560; let waves = '';
+  for (let i = 0; i < 45; i++) { const y = 6 + i * 12.6; let d = `M0 ${y}`; for (let x = 0; x <= W; x += 14) d += `Q${x + 3.5} ${(y - 7 + 3 * Math.sin(i * 0.8 + x / 60)).toFixed(1)} ${x + 7} ${y}T${x + 14} ${y}`; waves += `<path d="${d}"/>`; }
+  return svg(`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs>
+<filter id="wp" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="3" seed="7" result="a"/><feColorMatrix in="a" values="0 0 0 0 .20  0 0 0 0 .13  0 0 0 0 .06  0 0 0 .55 -.19" result="g"/><feTurbulence type="fractalNoise" baseFrequency=".006 .009" numOctaves="4" seed="23" result="b"/><feColorMatrix in="b" values="0 0 0 0 .34  0 0 0 0 .21  0 0 0 0 .09  0 0 0 1 -.50" result="s"/><feMerge><feMergeNode in="s"/><feMergeNode in="g"/></feMerge></filter>
+<radialGradient id="wl" cx=".28" cy=".1" r="1.05"><stop offset="0" stop-color="#ffdca8" stop-opacity=".34"/><stop offset=".45" stop-color="#b98d5c" stop-opacity="0"/><stop offset="1" stop-color="#0c1016" stop-opacity=".50"/></radialGradient>
+<linearGradient id="wf"><stop offset="0" stop-opacity="0"/><stop offset=".487" stop-opacity=".03"/><stop offset=".5" stop-opacity=".20"/><stop offset=".505" stop-color="#fff" stop-opacity=".16"/><stop offset=".53" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+<rect width="${W}" height="${H}" fill="#cfc0a0"/><g fill="none" stroke="#8d4a3c" stroke-width=".7" opacity=".15">${waves}</g><rect width="${W}" height="${H}" filter="url(#wp)"/><rect width="${W}" height="${H}" fill="url(#wf)"/><rect width="${W}" height="${H}" fill="url(#wl)"/></svg>`, 'paper');
+}
 /** Куртка, лежащая ровно: одна форма, цвет ткани свой. */
 export function jacket(k: 0 | 1): SVGSVGElement {
   const [a, b, c, d] = k ? ['#4a6d96', '#2c4767', '#182a40', '#7f9dbf'] : ['#d09a35', '#a06e1b', '#5e3d0d', '#ecc478'];
@@ -62,6 +72,8 @@ export function jacket(k: 0 | 1): SVGSVGElement {
 <path d="M28 35h15v3H28zM57 35h15v3H57z" fill="${c}" opacity=".75"/><path d="m27 74 13-10M73 74 60 64" stroke="${c}" stroke-width="2"/><path d="M22 82c10 3 46 3 56 0" fill="none" stroke="${c}" stroke-width="1.300"/>
 <path d="M17 24c-5 6-7 14-9 25M37 40c-2 12-2 24 0 38M64 44c1 11 1 21-1 33" fill="none" stroke="${d}" stroke-width="1.300" opacity=".32"/></svg>`, 'jacket');
 }
+/** Фигура: знак, какие висят на дверях в вагонах. 0 мужская, 1 женская, как fig в протоколе. */
+export const person = (k: 0 | 1): SVGSVGElement => svg(`<svg viewBox="0 0 40 60" aria-hidden="true"><circle cx="20" cy="8" r="6.200"/>${k ? '<path d="M14.500 17h11c2 0 3 1 3.600 2.800l5 14.200-3.600 1.400-4.600-11L31 43h-5.500v14h-4.300V43h-2.400v14h-4.300V43H9l5.100-18.600-4.600 11L5.900 34l5-14.200C11.500 18 12.500 17 14.500 17Z"/>' : '<path d="M13 17h14c3 0 5 2 5 5v16h-4V24h-1v33h-5.600V39h-2.800v18H13V24h-1v14H8V22c0-3 2-5 5-5Z"/>'}</svg>`, 'person');
 /** Пустая половина билета: дальше её заполняет экран. */
 export function half(parent: Element): { root: HTMLDivElement; body: HTMLDivElement } {
   const root = el('div', 'ticket', parent); root.append(paper()); return { root, body: el('div', 'tk', root) };

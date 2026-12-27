@@ -22,6 +22,12 @@ export function surfaceSet(name: string, color: CompressedArrayTexture, nrm: Com
 const toEngine = (s = 1): number => Math.sqrt((s * Math.PI) / 4);
 const TEXEL = 'vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );';
 
+/** У металла нет рассеянного света, и без лампы рядом он чёрный. Даём ему отражение комнаты из той же карты света: сверху светлее, чем снизу, поэтому труба остаётся круглой. */
+const METAL = `
+#if defined( USE_LIGHTMAP ) && defined( RE_IndirectSpecular )
+{ vec3 r = inverseTransformDirection( reflect( - geometryViewDir, geometryNormal ), viewMatrix ); float h = 0.5 + 0.5 * r.y; radiance += lightMapIrradiance * metalnessFactor * ( 0.09 + 0.30 * h * h ); }
+#endif`;
+
 export function surfaceMaterial(set: SurfaceSet, o: SurfaceOptions = {}): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ roughness: 1, metalness: 1, vertexColors: true }), s = o.scale ?? [1, 1, 1], wet = { value: o.wet ?? 0 };
   const u = { uSurfColor: { value: set.color }, uSurfNrm: { value: set.nrm }, uSurfWet: wet, uSurfBake: { value: new Vector3(toEngine(s[0]), toEngine(s[1]), toEngine(s[2])) } };
@@ -47,10 +53,10 @@ diffuseColor = vec4( diffuseColor.rgb * texture( uSurfColor, vec3( vTile, vLayer
   float k = inversesqrt( max( max( dot( T, T ), dot( B, B ) ), 1e-20 ) ) * faceDirection;
   normal = normalize( T * ( k * n.x ) - B * ( k * n.y ) + normal * sqrt( max( 0.04, 1.0 - dot( n, n ) ) ) );
 }`],
-      ['#include <lights_fragment_maps>', swap(ShaderChunk.lights_fragment_maps, [[TEXEL, `${TEXEL}\nlightMapTexel.rgb *= uSurfBake;`]])],
+      ['#include <lights_fragment_maps>', swap(ShaderChunk.lights_fragment_maps, [[TEXEL, `${TEXEL}\nlightMapTexel.rgb *= uSurfBake;`]]) + METAL],
     ]);
   };
-  m.customProgramCacheKey = () => 'surface-1';
+  m.customProgramCacheKey = () => 'surface-2';
   return m;
 }
 

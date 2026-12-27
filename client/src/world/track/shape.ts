@@ -77,12 +77,12 @@ export class Shape {
 /** Подробность: 0 — под ногами, 1 — рядом, 2 — даль. */
 export function link(lod: 0 | 1 | 2): InstancedBufferGeometry {
   const s = new Shape(), r = random(11), mid = (i: number) => (i + 0.5) * LINK / SLEEPERS;
-  s.strip(lod < 2 ? BED : BED.filter((_, i) => [0, 3, 5, 8, 11, 13, 16].includes(i)), [16, 8, 2][lod]!, [M.gravel, 0, 0], 0.3);
+  s.strip(lod < 1 ? BED : BED.filter((_, i) => (lod < 2 ? [0, 2, 3, 4, 5, 8, 11, 12, 13, 14, 16] : [0, 3, 5, 8, 11, 13, 16]).includes(i)), [12, 5, 2][lod]!, [M.gravel, 0, 0], 0.3);
   for (let i = 0; i < SLEEPERS; i++) {
     const z = mid(i), info: V3 = [M.wood, z, i + 1], hw = 0.1 + r() * 0.018;
     if (lod === 2) { s.box(-0.75, 0.75, -0.2, -0.107, z - hw, z + hw, info); continue; }
     // Верх и бока одной сеткой: края подгнили и осели, торцы разошлись.
-    const nx = lod ? 7 : 13, prof = lod ? [[-1, -0.23], [-0.98, -0.118], [0, -0.106], [0.98, -0.118], [1, -0.23]] : [[-1, -0.23], [-1, -0.14], [-0.93, -0.112], [-0.4, -0.105], [0.35, -0.106], [0.92, -0.113], [1, -0.14], [1, -0.23]];
+    const nx = lod ? 5 : 10, prof = lod ? [[-1, -0.23], [-0.98, -0.118], [0, -0.106], [0.98, -0.118], [1, -0.23]] : [[-1, -0.23], [-1, -0.14], [-0.93, -0.112], [-0.4, -0.105], [0.35, -0.106], [0.92, -0.113], [1, -0.14], [1, -0.23]];
     const wob = Array.from({ length: nx * 2 }, () => r()), rot = [r() ** 3, r() ** 3], L0 = -0.75 - r() * 0.05, L1 = 0.75 + r() * 0.05;
     const at = (a: number, j: number) => {
       const t = a / (nx - 1), x = L0 + (L1 - L0) * t, [q, y] = prof[j] as [number, number], end = Math.max(0, 1 - Math.min(t, 1 - t) * 6), bad = rot[t < 0.5 ? 0 : 1]! * end, w = wob[a * 2 + (q > 0 ? 1 : 0)]!;
@@ -103,7 +103,7 @@ export function link(lod: 0 | 1 | 2): InstancedBufferGeometry {
       for (let i = 0; i < SLEEPERS; i++) {
         const z = mid(i), info: V3 = [M.iron, z, i + 1], zz = z + o * side * 0.04, x = c + o * 0.051, up = r() * 0.012;
         if (lod === 0) { s.box(c + o * 0.061 - 0.042, c + o * 0.061 + 0.042, -0.111, -0.1, z - 0.075, z + 0.075, info); s.box(x - 0.011, x + 0.011, -0.11, -0.084 + up, zz - 0.011, zz + 0.011, info); s.box(x - o * 0.007 - 0.0145, x - o * 0.007 + 0.0145, -0.093 + up, -0.08 + up, zz - 0.015, zz + 0.015, info); }
-        else s.box(x - 0.017, x + 0.017, -0.112, -0.083, zz - 0.014, zz + 0.014, info);
+        else if (o * side > 0) s.box(x - 0.017, x + 0.017, -0.112, -0.083, zz - 0.014, zz + 0.014, info);
       }
     }
   }
@@ -115,7 +115,7 @@ const STONE = [[0, 1, 0], ...Array.from({ length: 5 }, (_, i) => [Math.sin(i * 1
 
 /** Метр насыпи: колотые камни и пучки травы. big — только крупные камни, для второго круга. */
 export function rubble(big: boolean): InstancedBufferGeometry {
-  const s = new Shape(), r = random(5), n = 118;
+  const s = new Shape(), r = random(5), n = 104;
   for (let i = 0; i < n; i++) {
     const wide = r() < 0.6 ? (r() - 0.5) * 1.9 : Math.sign(r() - 0.5) * (0.85 + r() ** 1.5 * 1.35), size = 0.017 + r() ** 2 * 0.03, z = r(), a = r() * 6.283, tilt = (r() - 0.5) * 0.9, up = r(), sx = 0.85 + r() * 0.5, sz = 0.7 + r() * 0.35, sy = 0.5 + r() * 0.3, k = Array.from({ length: 11 }, r);
     if (Math.abs(Math.abs(wide) - RAIL_X) < 0.034 + size || (big && size < 0.026)) continue;
@@ -135,5 +135,23 @@ export function rubble(big: boolean): InstancedBufferGeometry {
       s.X.push(row[0]![0]!, row[0]![1]!, row[1]![0]!, row[0]![1]!, row[1]![1]!, row[1]![0]!, row[1]![0]!, row[1]![1]!, row[2]![0]!);
     }
   }
+  return s.build();
+}
+
+/** Пролёт мостика, 4 м: две железные балки под рельсами, связи, мостки с перилами с одной стороны, деревянная опора. */
+export function span(): InstancedBufferGeometry {
+  const s = new Shape(), r = random(3), iron: V3 = [M.iron, 2, 0.6];
+  for (const q of [-1, 1]) {
+    const x = q * RAIL_X; s.box(x - 0.1, x + 0.1, -0.245, -0.225, 0, 4, iron); s.box(x - 0.008, x + 0.008, -0.66, -0.24, 0, 4, iron); s.box(x - 0.11, x + 0.11, -0.685, -0.662, 0, 4, iron);
+    for (const z of [0.6, 1.6, 2.6, 3.6]) s.box(x - 0.09, x + 0.09, -0.66, -0.24, z - 0.006, z + 0.006, iron);
+    // Нога опоры с развалом.
+    const y0 = -0.95, y1 = -5.2, w = 0.11, a = q * 0.55, b = q * 1.35, i: V3 = [M.wood, 2, 1];
+    s.hexa([[b - w, y1, 2 - w], [b + w, y1, 2 - w], [b + w, y1, 2 + w], [b - w, y1, 2 + w], [a - w, y0, 2 - w], [a + w, y0, 2 - w], [a + w, y0, 2 + w], [a - w, y0, 2 + w]], i);
+    const c = q * 0.98, m = -2.9; s.hexa([[-c - 0.04, m - 0.1, 2 + q * 0.14], [-c + 0.04, m - 0.1, 2 + q * 0.14], [-c + 0.04, m - 0.1, 2 + q * 0.2], [-c - 0.04, m - 0.1, 2 + q * 0.2], [q * 0.6 - 0.04, -1.05, 2 + q * 0.14], [q * 0.6 + 0.04, -1.05, 2 + q * 0.14], [q * 0.6 + 0.04, -1.05, 2 + q * 0.2], [q * 0.6 - 0.04, -1.05, 2 + q * 0.2]], i);
+  }
+  s.box(-0.95, 0.95, -0.95, -0.69, 1.88, 2.12, [M.wood, 2, 1]); for (const z of [1, 3]) s.box(-0.4, 0.4, -0.5, -0.43, z - 0.03, z + 0.03, iron);
+  for (const z of [0, 2]) { s.box(0.5, 1.42, -0.25, -0.17, z + 0.2, z + 0.29, iron); s.box(1.38, 1.43, -0.25, 0.92, z + 0.22, z + 0.27, iron); }
+  for (const y of [0.4, 0.9]) s.box(1.39, 1.42, y, y + 0.035, 0, 4, iron);
+  for (let i = 0; i < 17; i++) { if (i === 6) continue; const z = 0.12 + i * 0.235, g = r() * 0.012; s.box(0.82, 1.4 + r() * 0.06, -0.168 - g, -0.128 - g, z - 0.105, z + 0.105, [M.wood, z, i + 2]); }
   return s.build();
 }

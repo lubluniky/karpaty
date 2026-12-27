@@ -18,6 +18,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:7777", "")
 	long := flag.Duration("for", 30*time.Second, "")
 	n := flag.Int("n", 2, "")
+	proof := flag.Bool("check", false, "вместо прогулки проверить, что глава идёт; код 1, если нет")
 	flag.Parse()
 	var bots []*wsc.Bot
 	for i := range *n {
@@ -30,6 +31,12 @@ func main() {
 	time.Sleep(500 * time.Millisecond)
 	for _, b := range bots {
 		b.Send(&proto.Act{Do: proto.DoReady})
+	}
+	if *proof {
+		if err := check(bots); err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	t := time.NewTicker(50 * time.Millisecond)
 	from := time.Now()

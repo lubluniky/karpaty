@@ -15,7 +15,7 @@ const BURSTS = {
   dust: [['dust', 8, 0.6, 0.55, 1, 1, [0.15, 0.1, 0.15]]],
   snow: [['flake', 22, 1.0, 0.9, 1, 1, [0.25, 0.1, 0.25]]],
   /** ржавчина и окалина из-под ломика */ rust: [['bark', 12, 1.2, 1.0, 0.55, 0.9], ['dust', 3, 0.4, 0.3, 0.5, 0.8]],
-  /** безбілетник рассыпался: место — грудь, пепел стоит по росту */ ash: [['ash', 110, 0.25, 0.40, 1.1, 1, [0.42, 1.55, 0.34]], ['dust', 12, 0.2, 0.25, 1.3, 1.3, [0.36, 1.3, 0.30]]],
+  /** безбілетник рассыпался: место — грудь, пепел стоит по росту */ ash: [['ash', 190, 0.25, 0.40, 1.1, 1, [0.42, 1.55, 0.34]], ['dust', 12, 0.2, 0.25, 1.3, 1.3, [0.36, 1.3, 0.30]]],
 } as const satisfies Record<string, readonly Part[]>;
 export type BurstKind = keyof typeof BURSTS;
 /** Имена, которыми то же самое зовёт игра. */
@@ -27,6 +27,7 @@ export function makeBurst(fx: Fx): (kind: string, pos: Vector3, dir?: Vector3) =
     const list: readonly Part[] | undefined = BURSTS[(ALIAS[kind] ?? kind) as BurstKind]; if (!list) return;
     at.copy(pos); if (dir && dir.lengthSq() > 1e-6) way.copy(dir).normalize(); else way.set(0, 0.7, 0);
     const f = p.frameOf(at, way), floor = f ? 1.06 : at.y - 1.3;
+    if (list === BURSTS.spark && f === 1 && fx.hearth && Math.abs(at.x) < 0.8 && at.z > -1.9) { fx.hearth(); return; }
     for (const [k, count, speed, spread, size, life, box] of list) {
       const n = Math.max(1, Math.round(count * (count > 6 ? fx.rate : 1))), bx = box?.[0] ?? 0.05, by = box?.[1] ?? 0.05, bz = box?.[2] ?? 0.05;
       for (let i = 0; i < n; i++) {
