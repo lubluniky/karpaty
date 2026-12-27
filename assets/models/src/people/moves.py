@@ -162,13 +162,13 @@ def step(r, floor=.75, wall=.30):
     def f(t):
         k = np.sin(2 * np.pi * t / 6); tw = twitch(t, 3.7); p = Pose(); p.move["hips"] = np.array([.03, -.05, -.05]); p.add("hips", 26, -5, 3).add("spine", 13 + .5 * k, -5, 3).add("chest", 6 + .5 * k, -4, 2)
         plant(r, p, "l", (.11, 0, -.04), yaw=10, pole=(.12, 0, 1)); plant(r, p, "r", (-.12, 0, -.16), yaw=-10, pitch=26, pole=(-.12, 0, 1))
-        rail(r, p, "l", (.32, 1.58, .345), (.55, -1, -.25)); palm(r, p, "r", (-.24, floor + .083, wall + .20), (-.10, -.05, 1), (0, -1, 0), (-1., .55, -.3))
+        rail(r, p, "l", (.32, 1.58, .345), (.25, -.5, -1)); palm(r, p, "r", (-.24, floor + .083, wall + .20), (-.10, -.05, 1), (0, -1, 0), (-1., .55, -.3))
         look(r, p, (.02, .0, 1), neck=.45); p["head"] = qmul(p["head"], qaxis((0, 0, 1), 15 + 2 * k + 12 * tw)); return p
     return f
 def mount(r, floor=.75, inn=.75):
     """Из step в вагон за 0,9 с: колено на порог, вторая нога, встаёт уже внутри. Корень остаётся на подножке; сервер переставит его на (floor вверх, inn вперёд)."""
     a = step(r)(0); h0 = r.pos["hips"][1]; b = Pose(); b.move["hips"] = np.array([0, 1.10 - h0, .16]); b.add("hips", 50, 0, 4).add("spine", 14, 0, 2).add("chest", 6, 0, 0); plant(r, b, "l", (.14, floor, .30), yaw=16, pitch=10, pole=(.7, .2, 1)); plant(r, b, "r", (-.12, .12, -.10), yaw=-8, pitch=45, pole=(-.2, 0, 1))
-    rail(r, b, "l", (.32, 1.58, .345), (.8, -1, -.3)); palm(r, b, "r", (-.24, floor + .083, .58), (-.10, -.05, 1), (0, -1, 0), (-1., .55, -.3)); look(r, b, (0, -.05, 1))
+    rail(r, b, "l", (.32, 1.58, .345), (.1, -.8, -1)); palm(r, b, "r", (-.24, floor + .083, .58), (-.10, -.05, 1), (0, -1, 0), (-1., .55, -.3)); look(r, b, (0, -.05, 1))
     c = Pose(); c.move["hips"] = np.array([0, floor + .62 - h0, .52]); c.add("hips", 48, 0, 2).add("spine", 18, 0, 0).add("chest", 12, 0, 0); plant(r, c, "l", (.12, floor, .50), yaw=12, pole=(.3, 0, 1)); plant(r, c, "r", (-.12, floor, .28), yaw=-12, pitch=46, pole=(-.3, 0, 1)); [arm(r, c, s, (.12, -1, .28), (.03, -1, .22), (0, -1, .2)) for s in "lr"]; look(r, c, (0, -.05, 1))
     d = still(r); d.move["hips"] = d.move["hips"] + np.array([0, floor, inn]); return lambda t: keys(t, [(0, a), (.30, b), (.56, c), (.90, d, "out")])
 def fall(r, land=.36):

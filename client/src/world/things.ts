@@ -10,7 +10,7 @@ import { heightAt, type WorldData } from './data.ts';
 /** models — готовые модели, вид берём по variant. far — докуда рисуем, м. used — что стало с вещью, когда её обобрали: исчезла, лежит на боку или показывает разбитую часть модели. Узлы lvl.NN видны, пока остаток не меньше NN %. */
 export const THINGS: Readonly<Record<string, { models: string[]; far: number; used: 'gone' | 'side' | 'broken'; /** лежит по склону */ lay?: boolean; /** обобранная — своя модель <имя>-open, лежит по склону */ open?: boolean }>> = {
   logpile: { models: ['logpile'], far: 45, used: 'gone', lay: true }, coalheap: { models: ['coalheap'], far: 45, used: 'gone', lay: true }, scrap: { models: ['scrap'], far: 40, used: 'broken', lay: true }, locker: { models: ['locker'], far: 40, used: 'broken' },
-  crate: { models: ['crate', 'crate-1'], far: 30, used: 'side' }, suitcase: { models: ['suitcase', 'suitcase-1', 'suitcase-2', 'suitcase-3'], far: 22, used: 'side' },
+  crate: { models: ['crate', 'crate-1'], far: 30, used: 'side', open: true }, suitcase: { models: ['suitcase', 'suitcase-1', 'suitcase-2', 'suitcase-3'], far: 22, used: 'side', open: true },
 };
 const UP = new Vector3(0, 1, 0), STEP = 1.5;
 
