@@ -49,7 +49,7 @@
         if (held().startsWith('ticket')) { hold('flashlight'); return; } // с билетом в руке кнопки «сесть» нет
         if (step(2, to.x * 0.3, to.z, 0.45)) { look(to); act({ do: Do.use, id: to.id }, 1.2); } return;
       }
-      press(false); showTicket(mine); h.pitch = -0.7; return;
+      const c = find('controller'); bot.job = `сижу, в руке ${held()}, він ${c ? c.state : 'нема'}`; press(false); showTicket(mine); h.pitch = -0.7; return;
     }
     press(false);
   };
