@@ -15,7 +15,8 @@ import type { Rolling } from './trainview.ts';
 type Ears = Audio & Partial<Pick<typeof Full, 'preload' | 'theme' | 'threat' | 'loop'>> & { scene(name: string, amount?: number, now?: boolean): void };
 interface Spot { x: number; y: number; z: number }
 interface Later { t: number; f: () => void }
-const TREES: ReadonlySet<string> = new Set(['spruce', 'deadwood']), ROOF = 3.2;
+export const TREES: ReadonlySet<string> = new Set(['spruce', 'deadwood']);
+const ROOF = 3.2;
 /** Сколько всё молчит до первого стука, с. */
 const HOLD = 2.6;
 
