@@ -28,6 +28,17 @@ def dusk(M, lo=.45):
         if t == "orm": a[on, 1] = 250; a[on, 2] = 0
         else: a[on] = (a[on] * .35 + np.array([128, 128, 255]) * .65).astype(np.uint8)
         M.tex[t] = Image.fromarray(a)
+def hem(M, top=1.55):
+    """Пыль на подоле в запечке вышла почти белой под фонарём: низ в среднем светлее сукна в top раз, не больше."""
+    S = M.tex["color"].width; tri = np.full((S, S), -1, np.int64); bar = np.zeros((S, S, 3)); _raster(M.UV.astype(float), M.FA, S, 3., tri, bar); on = (tri >= 0) & np.isin(M.PID[np.maximum(tri, 0)], [i for i, p in enumerate(M.parts) if p.name in ("coat", "lining")]); y = (M.V[M.FA[tri[on]], 1] * bar[on]).sum(1); a = np.asarray(M.tex["color"]).copy(); q = a[on]; c = (q[:, :3] / 255.) ** 2.2; m0, m1 = c[(y > .9) & (y < 1.5)].mean(0), c[y < .30].mean(0); k = m1 / (m0 * top * np.array([1.06, 1., .90])); print("подол: сукно", m0.round(4), "пыль", m1.round(4), "темнее в", k.round(2), flush=True); t = np.clip((.74 - y) / .40, 0, 1)[:, None]; q[:, :3] = np.clip(c / (1 + (k - 1) * t), 0, 1) ** (1 / 2.2) * 255 + .5; a[on] = q; M.tex["color"] = Image.fromarray(a)
+def plug(M):
+    """Заглушка в рукаве: при согнутой кисти сквозь манжету было видно вагон."""
+    i = [p.name for p in M.parts].index("cuffs"); vi = np.unique(M.FA[M.PID == i]); ln = np.unique(M.FA[M.PID == [p.name for p in M.parts].index("coat")]); C = np.asarray(M.tex["color"]).astype(float)[..., :3].sum(2); S = C.shape[0]; px = np.clip((M.UV[ln] * S).astype(int), 0, S - 1); uv = M.UV[ln[np.argmin(C[px[:, 1], px[:, 0]])]]; J, W = M.jw
+    for sd in "lr":
+        b = M.rig.pos[f"hand_{sd}"]; d = b - M.rig.pos[f"forearm_{sd}"]; d = d / np.linalg.norm(d); e1 = np.cross(d, (0, 0, 1)); e1 /= np.linalg.norm(e1); e2 = np.cross(d, e1); t = np.arange(10) / 10 * 2 * np.pi; v = b - d * .026 + (np.cos(t)[:, None] * e1 + np.sin(t)[:, None] * e2) * .055; n0 = len(M.V); near_ = vi[np.argmin(np.linalg.norm(M.V[vi] - b, axis=1))]
+        fa = np.array([(0, k, k + 1) for k in range(1, 9)]); fa = fa if np.cross(v[1] - v[0], v[2] - v[0]) @ d > 0 else fa[:, ::-1]
+        M.V = np.concatenate([M.V, v.astype(M.V.dtype)]); M.N = np.concatenate([M.N, np.repeat(d[None], 10, 0).astype(M.N.dtype)]); M.UV = np.concatenate([M.UV, np.repeat(uv[None], 10, 0)]); J = np.concatenate([J, np.repeat(J[near_][None], 10, 0)]); W = np.concatenate([W, np.repeat(W[near_][None], 10, 0)]); M.FA = np.concatenate([M.FA, fa + n0]); M.PID = np.concatenate([M.PID, np.full(8, i)])
+    M.jw = (J, W)
 def bake(S):
     reset(); R, D = hi.make(); hi.save(R, D); M = Man("kontroler", R)
     for k, (n, dens, ext, *lod) in TR.items(): o, W = D[k]; M.add(P(k, o, n, near(o, W), dens, lod=lod[0] if lod else (0, 1, 2), ext=ext))
@@ -42,6 +53,6 @@ def pack(M, path, lods, args="-tq color 8 -tq normal 10 -tq attrib 7", glow=0, d
     for n, a in [(path, args)] + [(f"out/try-{i}.glb", a) for i, a in enumerate(filter(None, os.environ.get("TRY", "").split(";")))]:
         r = subprocess.run([K, "-i", raw, "-o", n, *"-kn -km -ke -cc -vt 14 -vn 10 -tc -tj 8".split(), *a.split()], capture_output=True, text=True); print(n, a, os.path.getsize(n) if r.returncode == 0 else r.stderr[-400:], flush=True)
 def save():
-    d = pickle.load(open(CACHE, "rb")); reset(); reweigh(d, *hi.load()); nm, par, pos, tail = d.pop("rig"); R = Rig(); [R.bone(n, par[n], pos[n]) for n in nm]; R.tail = tail; M = Man("kontroler", R); M.parts = [type("L", (), dict(name=n, lod=l))() for n, l in d.pop("lod")]; M.__dict__.update(d); dusk(M, float(os.environ.get("DUSK", .45))); clips.add(M)
+    d = pickle.load(open(CACHE, "rb")); reset(); reweigh(d, *hi.load()); nm, par, pos, tail = d.pop("rig"); R = Rig(); [R.bone(n, par[n], pos[n]) for n in nm]; R.tail = tail; M = Man("kontroler", R); M.parts = [type("L", (), dict(name=n, lod=l))() for n, l in d.pop("lod")]; M.__dict__.update(d); dusk(M, float(os.environ.get("DUSK", .45))); hem(M); plug(M); clips.add(M)
     M.extras = {"pace": {k: round(clips.PACE, 3) for k in ("walk", "leave", "pass", "pass_r")}, "stride": clips.STRIDE, "height": 2.5, "shade": 1, "dissolve": "color.a: пиксель исчезает, когда a < uDissolve"}; M.tex["normal"] = M.tex["normal"].resize((1024, 1024), Image.LANCZOS); M.tex["orm"] = M.tex["orm"].resize((512, 512), Image.LANCZOS); vp = np.zeros(len(M.V), int); vp[M.FA.ravel()] = np.repeat(M.PID, 3); hd = vp == [p.name for p in M.parts].index("head"); y = M.V[hd, 1]; dark = np.zeros(len(M.V)); dark[hd] = np.clip(((y - y.min()) / np.ptp(y) - .20) * 6, 0, 1); hd = vp == [p.name for p in M.parts].index("scalp"); y = M.V[hd, 1]; z = M.V[hd, 2]; dark[hd] = np.clip(1.1 - (y - y.min()) / .035, 0, 1) * (z > z.mean()); pack(M, "out/kontroler.glb", (.38, .12), dark=dark)
 if __name__ == "__main__": bake(int(sys.argv[2]) if len(sys.argv) > 2 else 2048) if sys.argv[1] == "bake" else save()
