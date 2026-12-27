@@ -3,6 +3,7 @@
 import type { Vector3 } from 'three';
 import { decode, markAt, type Bank, type Clip, type Loaded } from './bank.ts';
 import { NAMES, WAVE } from './names.ts';
+import { keepAudio } from '../platform/audio.ts';
 
 export interface TrainSound { v: number; fire?: number; pressure?: number; throttle?: number; brake?: number }
 export interface LoopHandle { move(x: number, y: number, z: number): void; gain(k: number): void; rate(k: number): void; stop(): void }
@@ -290,7 +291,7 @@ async function load(groups: string[], withRare = filming || background): Promise
       continue;
     }
     wanted.add(k);
-    try { const buf = await decode(BASE + f.url, f.rate); files.set(k, { buf, off: markAt(buf, b.mark) }); } catch (e) { wanted.delete(k); console.warn('звук не загрузился', k, e); }
+    try { const buf = await decode(BASE + f.url, f.rate); if (!stays(f.group)) { wanted.delete(k); continue; } files.set(k, { buf, off: markAt(buf, b.mark) }); } catch (e) { wanted.delete(k); console.warn('звук не загрузился', k, e); }
   }
 }
 // Нужны всегда; остальные группы живут в памяти только в своей главе.
@@ -307,6 +308,8 @@ const rankOf = (key: string, lists: readonly (readonly string[])[]): number => {
   return lists.length;
 };
 let asked = 1, background = false;
+/** Нужна ли группа сейчас. Пока файл раскрывался, глава могла смениться. */
+const stays = (g: string): boolean => GROUPS.includes(g) || !!CHAPTER[asked]?.includes(g);
 async function fetchRare(keys: string[], b: Bank): Promise<void> {
   let i = 0;
   const run = async (): Promise<void> => {
@@ -321,7 +324,9 @@ async function fetchRare(keys: string[], b: Bank): Promise<void> {
 }
 async function preload(chapter: number): Promise<void> {
   asked = chapter; want.snow = now_.snow = chapter === 4 ? 1 : 0; const b = await getBank(); if (!b || asked !== chapter) return; const need = CHAPTER[chapter] ?? [];
-  for (const [k, f] of Object.entries(b.files)) if (!GROUPS.includes(f.group) && !need.includes(f.group) && files.delete(k)) wanted.delete(k); // то, что ещё звучит, доиграет: источник держит свой буфер
+  // Прошлая глава уходит вся: и раскрытое, и сжатое. То, что ещё звучит, доиграет: источник держит свой буфер. Тему оставляем сжатой, она нужна в конце каждой главы.
+  for (const [k, f] of Object.entries(b.files)) if (!stays(f.group)) { files.delete(k); wanted.delete(k); if (f.group !== 'music') raw.delete(k); }
+  for (const k of raw.keys()) if (k.startsWith('scene.') && !k.startsWith(`scene.ch${chapter}.`)) { raw.delete(k); ready.delete(k); }
   const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
   if (chapter === 1) keys.sort((a, z) => rankOf(a, [CH1_VOICE_P1, CH1_VOICE_P2]) - rankOf(z, [CH1_VOICE_P1, CH1_VOICE_P2]));
   if (chapter === 1 && !filming) {
@@ -348,7 +353,6 @@ async function preload(chapter: number): Promise<void> {
 }
 
 let all: Promise<void> | null = null, themeId = 0, tune: { s: AudioBufferSourceNode; g: GainNode } | null = null;
-const wake = (): void => { if (ctx && !filming && ctx.state !== 'running' && !document.hidden) void ctx.resume().catch(() => undefined); };
 
 /** По чему идём сами вне поезда: доски, камень. Снег важнее. */
 let under = 'step_forest';
@@ -356,12 +360,10 @@ const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 's
 export const audio = {
   /** Зовётся из касания: до него Safari молчит. До первого кадра грузим только основные паки, редкие и реплики — после него. */
   unlock(): void {
-    if (ctx) { wake(); return; }
-    // Иначе на айфоне с выключенным звонком игра была бы немой.
-    const s = (navigator as Navigator & { audioSession?: { type: string } }).audioSession; if (s) s.type = 'playback';
+    if (ctx) return;
     const film = given(); filming = !!film; ctx = film ?? new AudioContext({ latencyHint: 'interactive' }); G = build(ctx); pools.flat = pool(ctx, 10, ''); pools.world = pool(ctx, 24, 'equalpower'); pools.head = pool(ctx, 5, 'HRTF'); audio.volume(vol.sound, vol.music);
-    const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 128, ctx.sampleRate); q.connect(ctx.destination); q.start(); wake();
-    for (const e of ['pointerdown', 'touchend', 'keydown']) addEventListener(e, wake, { passive: true }); document.addEventListener('visibilitychange', wake);
+    const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 128, ctx.sampleRate); q.connect(ctx.destination); q.start();
+    if (!filming) keepAudio(ctx); // первое касание, звонок, блокировка, сворачивание, бесшумный режим: всё там, второго будильника нет
     if (filming || background) all = load(GROUPS, true).then(() => preload(asked));
     else all = load(GROUPS, false); // редкие и реплики главы стартуют после первого кадра через warmup()
     if (film) (film as AudioContext & { karpatyReady?: Promise<void> }).karpatyReady = all;
@@ -434,11 +436,10 @@ export const audio = {
   /** Банк, все группы и реплики главы скачаны; на съёмке ещё и раскодированы. */
   async ready(chapter = 1): Promise<void> { background = true; if (all) await all; await load(GROUPS, true); await preload(chapter); },
   volume(sound: number, music: number): void { vol.sound = sound; vol.music = music; if (!G || !ctx) return; const t = ctx.currentTime; G.sfx.gain.setTargetAtTime(sound * sound, t, 0.05); G.say.gain.setTargetAtTime(sound, t, 0.05); G.music.gain.setTargetAtTime(music * music, t, 0.05); },
-  pause(on: boolean): void { if (on) void ctx?.suspend().catch(() => undefined); else wake(); },
   /** Для песочницы. */
-  stats(): { state: string; shots: number; loops: string[]; levels: Record<string, number>; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
+  stats(): { held: string[]; said: number; state: string; shots: number; loops: string[]; levels: Record<string, number>; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
     const t = ctx?.currentTime ?? 0; let n = 0, pcm = 0; for (const p of Object.values(pools)) for (const v of p) if (v.end > t) n++; for (const f of files.values()) pcm += f.buf.length * 4 / 1e6;
-    return { state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), levels: Object.fromEntries(own.filter((l) => l.on).map((l) => [l.id, l.level])), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
+    let said = 0; for (const q of ready.values()) said += q.length * 4 / 1e6; return { held: [...raw.keys()], said, state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), levels: Object.fromEntries(own.filter((l) => l.on).map((l) => [l.id, l.level])), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
   },
 };
 if (typeof window !== 'undefined') void load(['core']);
