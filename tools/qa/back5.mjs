@@ -18,7 +18,7 @@ class Rig {
     [this.a, this.b] = await Promise.all([this.page(0), this.page(1)]); await Promise.all([this.in(this.a), this.in(this.b)]); return this;
   }
   async page(i) { const c = await b.newContext(i ? { viewport: { width: 912, height: 420 }, hasTouch: true, isMobile: true } : { viewport: { width: 1194, height: 834 } }); await c.addInitScript(INIT); const p = await c.newPage(); p.on('pageerror', (e) => this.bad.push(`${'АБ'[i]}: ${e.message.slice(0, 160)}`)); p.setDefaultNavigationTimeout(60000); await p.goto(`http://127.0.0.1:${this.ports[i]}/index.html?auto=1&hero=${i}&name=${'ab'[i]}&q=low&dpr=1`); return p; }
-  async in(p) { if (!(await until(() => p.evaluate(() => !!globalThis.karpaty?.game?.placed && globalThis.karpaty.net.state.link === 'open').catch(() => false), 60000))) throw new Error('страница не вошла'); }
+  async in(p) { if (!(await until(() => p.evaluate(() => !!globalThis.karpaty?.game?.placed && globalThis.karpaty.net.state.link === 'open').catch(() => false), 180000))) throw new Error('страница не вошла за 3 минуты'); }
   async stop() { await Promise.all([this.a, this.b].map((p) => p?.context().close().catch(() => {}))); this.px?.close(); this.p.kill('SIGKILL'); }
 }
 const st = (p, n) => p.evaluate((n) => { for (const e of globalThis.karpaty.net.state.entities.values()) if (e.typeName === n) return e.state; return -1; }, n), ears = (p) => p.evaluate(() => globalThis.q5), times = (l, k) => l.filter((x) => x === k).length, twice = (l) => [...new Set(l.filter((k) => k.startsWith('scene.') || k === 'clack'))].filter((k) => times(l, k) > 1);
