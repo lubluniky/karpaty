@@ -3,13 +3,15 @@
  * Где что стоит, решает worldgen (places в chN.json), он же переносит в мир стены, полы и точки. Здесь только картинка: загрузка на подъезде, лампы, мигание.
  * Место целиком — до пяти вызовов: сетки train и world (массивы сканов montage), text (таблички), glow (лампочки), glass.
  */
-import { Color, Group, MeshStandardMaterial, ShaderChunk, Vector3, type Mesh, type Texture } from 'three';
+import { Box3, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, ShaderChunk, Vector3, type BufferGeometry, type Texture } from 'three';
+import { LAYER_SHADOW } from '../../engine/shared.ts';
 import type { Engine, Glow, Light, Room, System } from '../../engine/types.ts';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { initAssets, surfaces, texture } from '../../art/assets.ts';
 import { surfaceMaterial, swap } from '../../art/surface.ts';
 import type { PlaceRef } from '../data.ts';
+import { boxes, coarse, panes, reach, sharing, SMALL, stage, type Box } from './far.ts';
 
 /** Файл места, местные метры. Поля для worldgen — docs/world.md. */
 export interface PlaceFile {
@@ -24,6 +26,7 @@ export interface PlaceFile {
   signs?: string;
   /** 0–1, насколько всё мокрое. */
   wet?: number;
+  walls?: Box[];
   lamps?: { id: string; at: [number, number, number]; range: number; power?: number; kind?: 'bulb' | 'oil' | 'fire' }[];
   rooms?: { min: [number, number, number]; max: [number, number, number]; power?: number }[];
   items?: { id: string; x: number; y: number; z: number; yaw: number }[];
@@ -40,6 +43,15 @@ const LOAD = 260, SHOW = 150, KIND = { bulb: { color: 0xffb066, power: 7, flicke
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 /** Одинаковые дома делят геометрию. */
 const models = new Map<string, Promise<Group>>();
+/** Будка открытая: сквозь проём без стекла видна освещённая стена, любое упрощение там заметно. Она лёгкая, рисуем как есть. */
+const WHOLE = new Set(['booth']);
+/** Издали мелочь не видна: дальше EDGES метров от места слипается всё мельче CELLS метров, кроме того, что рядом со стеклом и лампой (LIT, метры). Своя тень у места только ближе CAST, дальше её бросает простая форма. */
+const EDGES = [22, 40], CELLS = [0.04, 0.07], CAST = 12, WIDE = 30, LIT = new Map([['glass', 0.25], ['glow', 0.5]]);
+const light = new Map<BufferGeometry, Promise<BufferGeometry[]>>(), dull = new MeshBasicMaterial();
+/** [как есть, проще, совсем просто]; одинаковые дома считают один раз. */
+const steps = (m: Mesh, lit: readonly Mesh[]): Promise<BufferGeometry[]> => { const g = m.geometry; let a = light.get(g); if (!a) light.set(g, a = (async () => { const r = [g], size = m.getWorldScale(new Vector3()), keep = panes(lit, m, (k) => LIT.get(k) ?? 0); for (const c of CELLS) { await breath(); r.push(sharing(g, coarse(g, c, size, keep))); } return r; })()); return a; };
+/** Считаем кусками, между ними кадр успевает пройти. */
+const breath = () => new Promise<void>((r) => { setTimeout(r, 0); });
 const shape = (url: string): Promise<Group> => { let p = models.get(url); if (!p) models.set(url, p = gltf.loadAsync(url).then((g) => g.scene)); return p.then((g) => g.clone()); };
 
 class Spot implements Place {
@@ -70,9 +82,23 @@ class Spot implements Place {
     this.glow = e.glow(`place:${this.id}`); this.glow.add(this.root);
     for (const l of f.lamps ?? []) { const k = KIND[l.kind ?? 'bulb']; this.lights.push({ kind: 'point', pos: new Vector3(...l.at), color: k.color, intensity: l.power ?? k.power, range: l.range, parent: this.root, flicker: k.flicker, glow: this.glow, baked: true }); }
     for (const q of f.rooms ?? []) { const w = q.power ?? 0.5; this.rooms.push({ object: this.root, min: new Vector3(...q.min), max: new Vector3(...q.max), sky: new Color('#ffb880'), ground: new Color('#5a3420'), power: w, glow: this.glow }); }
-    if (warm) await e.warm(this.root); this.file = f; this.state = 2;
+    await this.ease(f); if (warm) await e.warm(this.root); this.file = f; this.state = 2;
   }
-  private shown = false;
+  private shown = false; private readonly skins: { m: Mesh; steps: BufferGeometry[] }[] = []; private readonly dark: Mesh[] = []; private readonly around: Box = { x: 0, z: 0, hx: 0, hz: 0, y0: 0, y1: 0 }; private far = 0; private thin = 0; private wide = false;
+  /** Виды издали и простая тень. У домов это коробки стен, у остального — та же форма без мелочи. Двор длинный, герой почти всегда рядом, поэтому полной тени у него нет вовсе. */
+  private async ease(f: PlaceFile): Promise<void> {
+    const box = new Box3(), one = new Box3(); this.root.updateMatrixWorld(true); const back = this.root.matrixWorld.clone().invert();
+    const big: Mesh[] = [], lit: Mesh[] = []; this.root.traverse((n) => { const m = n as Mesh; if (!m.isMesh) return; m.geometry.computeBoundingBox(); box.union(one.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld).applyMatrix4(back)); if (LIT.has((m.material as MeshStandardMaterial).name)) lit.push(m); if (m.castShadow && m.geometry.index!.count > SMALL * 3) big.push(m); }); for (const m of big) this.skins.push({ m, steps: WHOLE.has(this.id) ? [m.geometry, m.geometry, m.geometry] : await steps(m, lit) });
+    Object.assign(this.around, { x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2, hx: (box.max.x - box.min.x) / 2, hz: (box.max.z - box.min.z) / 2 }); this.wide = Math.max(this.around.hx, this.around.hz) * 2 > WIDE;
+    const put = (g: BufferGeometry, m: Mesh | null) => { const o = new Mesh(g, m ? m.material : dull); o.layers.set(LAYER_SHADOW); o.castShadow = true; o.visible = this.wide; o.name = 'тень'; (m ?? this.root).add(o); o.updateMatrixWorld(true); this.dark.push(o); };
+    if (f.rooms?.length && f.walls?.length) put(boxes(f.walls), null); else for (const q of this.skins) put(q.steps[this.wide ? 1 : 2]!, q.m);
+    if (this.wide) for (const q of this.skins) q.m.castShadow = false;
+  }
+  private look(dx: number, dz: number): void {
+    const c = Math.cos(this.root.rotation.y), s = Math.sin(this.root.rotation.y), d = reach([this.around], -(c * dx - s * dz), -(s * dx + c * dz)), far = stage(this.far, d, EDGES), thin = this.wide ? 0 : stage(this.thin, d, [CAST]);
+    if (far !== this.far) { this.far = far; for (const q of this.skins) q.m.geometry = q.steps[far]!; }
+    if (thin !== this.thin) { this.thin = thin; for (const q of this.skins) q.m.castShadow = !thin; for (const o of this.dark) o.visible = !!thin; }
+  }
   update(e: Engine, base: string): void {
     const p = this.root.position, dx = p.x - e.focus.x, dz = p.z - e.focus.z, d = dx * dx + dz * dz;
     if (!this.state && d < LOAD * LOAD) { void this.load(e, base).catch((x) => console.error(`место ${this.id}`, x)); return; }
@@ -83,6 +109,7 @@ class Spot implements Place {
       for (const l of this.lights) on ? e.light(l) : e.unlight(l);
       for (const r of this.rooms) on ? e.room(r) : e.unroom(r);
     }
+    if (on) this.look(dx, dz);
     if (on) this.glow!.level = this.power * blink(e.time + this.seed);
   }
   dispose(e: Engine): void {
@@ -122,6 +149,6 @@ export function createPlaces(refs: readonly PlaceRef[], base = './assets/'): Pla
       await Promise.all(list.map((s) => s.load(e, base, false).catch((x) => console.error(`место ${s.id}`, x)))); done();
     },
     update(_dt, e) { for (let i = 0; i < list.length; i++) list[i]!.update(e, base); },
-    dispose() { if (engine) for (const s of list) s.dispose(engine); for (const p of models.values()) void p.then((g) => g.traverse((n) => (n as Mesh).geometry?.dispose())); models.clear(); },
+    dispose() { if (engine) for (const s of list) s.dispose(engine); for (const p of models.values()) void p.then((g) => g.traverse((n) => (n as Mesh).geometry?.dispose())); models.clear(); for (const a of light.values()) void a.then((l) => { for (const g of l) g.dispose(); }); light.clear(); },
   };
 }
