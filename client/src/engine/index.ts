@@ -181,6 +181,7 @@ class Core implements Engine {
     // Экран на 120 Гц: рисуем через раз. Ровные 60 и холодный айпад лучше.
     if (gap < 10.5) return;
     this.last = now;
+    this.gpu.peek();
     const t = performance.now(), dt = gap / 1000;
     this.frame(Math.min(dt, MAX_DT));
     const js = performance.now() - t, s = this.stats;

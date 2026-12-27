@@ -16,7 +16,7 @@ export class Governor {
   /** Ниже этой доли не опускаемся: дальше снижаем качество. */
   floor = 0.6;
   private n = 0; private sum = 0; private real = 0; private js = 0; private skip = SETTLE;
-  private good = 0; private wait = 4; private quick = 1.5; private byGpu = false; private since = 1e9; private bad = 0; private topped = 0; private lift = 20;
+  private good = 0; private wait = 2.5; private quick = 1.5; private byGpu = false; private since = 1e9; private bad = 0; private topped = 0; private lift = 20;
   private readonly lo = new Float64Array(MAX); private readonly hi = new Float64Array(MAX); private seen = 0;
 
   /** Забыть измерения: сменили качество, вернулись из фона, идёт загрузка. */
@@ -49,7 +49,7 @@ export class Governor {
     if (this.scale < 1) {
       // Запас большой — поднимаемся сразу на несколько шагов: каждая смена размера заново заводит буферы.
       let next = 1, easy = false;
-      for (let k = 3; k > 0 && !easy; k--) { next = Math.min(1, tidy(this.scale + STEP * k)); easy = known && hi * (next / this.scale) ** 2 < TARGET * 0.7; }
+      for (let k = 3; k > 0 && !easy; k--) { next = Math.min(1, tidy(this.scale + STEP * k)); easy = known && hi * (next / this.scale) ** 2 < TARGET * 0.75; }
       if (!easy && !even) { this.good = 0; return 'none'; }
       this.good += took;
       if (this.good < (easy ? this.quick : this.wait)) return 'none';
