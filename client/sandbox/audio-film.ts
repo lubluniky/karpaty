@@ -43,6 +43,9 @@ plans.first = { sec: 84, step(t, dt, at) {
   if (at(64)) audio.play('vira.knock.1'); if (at(69.5)) audio.play('whistle', { x: 0, y: 3, z: me.z + 22 });
 } };
 
+/** Тишина по просьбе сюжета: паровоз рядом, с 5-й секунды hush, на 9-й одно слово, с 14-й всё возвращается. */
+plans.hush = { sec: 20, step(t, _dt, at) { audio.scene('inside', 0); audio.train({ x: 3, y: 1, z: me.z + 4 }, 0, { v: 0, fire: 0.5, throttle: 0, brake: 0 }); audio.scene('hush', t > 5 && t < 14 ? 1 : 0); if (at(9)) audio.play('scene.ch3.controller.2', { x: 1, y: 1.6, z: me.z + 2 }); } };
+
 /** Показ на минуту: вагон на ходу → будка и топка → стоим, шаги → безбілетник → Віра. */
 plans.show = { sec: 66, step(t, dt, at) {
   const v = t < 14 ? 9 : t < 24 ? 7 : Math.max(0, 7 - (t - 24) * 1.7), cab = t > 14 && t < 27 ? 1 : 0; audio.scene('inside', t < 14 || t > 45 ? 1 : 0); audio.scene('cab', cab); audio.train({ x: 0, y: 0, z: me.z + (cab ? 1.5 : 13) }, 0, { v, fire: 0.8, throttle: v > 6 ? 0.6 : 0 }); move(dt, v);
@@ -54,7 +57,7 @@ plans.show = { sec: 66, step(t, dt, at) {
 } };
 
 const p = plans[what]!, c = new OfflineAudioContext(2, Math.ceil(p.sec * R), R), F = 1 / 60;
-(globalThis as { karpatyAudioContext?: unknown }).karpatyAudioContext = c; audio.unlock(); await audio.ready(1); if (what === 'ctl') { await audio.ready(3); await audio.load(['empty']); } if (what === 'ch4') { await audio.ready(4); await audio.load(['ch2']); }
+(globalThis as { karpatyAudioContext?: unknown }).karpatyAudioContext = c; audio.unlock(); await audio.ready(1); if (what === 'ctl' || what === 'hush') { await audio.ready(3); await audio.load(['empty']); } if (what === 'ch4') { await audio.ready(4); await audio.load(['ch2']); }
 let last = 0; const step = (t: number): void => { const a = last; last = t; p.step(t, F, (s) => s >= a && s < t); audio.listener(0, 2.6, me.z, 0); };
 for (let k = 1; k * F < p.sec - 0.01; k++) void c.suspend(k * F).then(() => { step(k * F); void c.resume(); });
 const t0 = performance.now(), b = await c.startRendering(), took = performance.now() - t0, d = [b.getChannelData(0), b.getChannelData(1)];
