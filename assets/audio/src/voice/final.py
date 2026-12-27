@@ -3,7 +3,7 @@
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-sys.path.insert(0, str(Path.home() / 'ensemble-work/montage/engine/tools'))
+sys.path.insert(0, __import__('os').environ.get('TTS_TOOLS', '.'))
 from tts import speak  # noqa
 P = {'fraza': 'Бачу на пульті дві лампочки. Це ви. Поки горять обидві — їдемо.',
      'vymova': 'Щось іде вздовж вагона. Гасіть ліхтар. На ґанку стоїть не ваш друг.'}

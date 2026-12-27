@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch } from './page.mjs';
 import { ours } from './host.mjs';
+import { guard } from './alive.mjs';
 
 /** имя: first/second — сколько мс игрок медлит с билетом; twice — жмёт дважды; hide — страница свёрнута, пока грузится; hold — модели приходят через столько мс; after — что случилось потом. */
 const CASES = {
@@ -74,7 +75,7 @@ let code = 0, good = 0, hurried = 0, entered = 0;
 for (const [n, [name, c]] of list.entries()) {
   const t0 = Date.now(), port = await free(), host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(tmp, `s${n}.json`), '-quiet', '-new', ...(flag('chapter') ? ['-chapter', flag('chapter')] : [])], { stdio: 'ignore' }), url = `http://127.0.0.1:${port}/?q=${flag('q', 'low')}&dpr=${dpr}`, who = (i) => (i ? 'второй' : 'первый');
   await ours(host, port);
-  const b = await launch(), errors = [[], []], notes = [], bad = []; let early = false, extra = '';
+  const b = guard(await launch()), errors = [[], []], notes = [], bad = []; let early = false, extra = '';
   try {
     const two = await Promise.all([0, 1].map(async (i) => {
       const x = await b.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: true, isMobile: true }), p = await x.newPage(); await p.addInitScript(spy);
