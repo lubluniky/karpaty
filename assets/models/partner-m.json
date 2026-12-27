@@ -1,0 +1,122 @@
+{
+ "id": "partner-m",
+ "tris": [
+  11574,
+  3577,
+  1087
+ ],
+ "parts": [
+  {
+   "jacket": 3119,
+   "body": 7934,
+   "hair": 521
+  },
+  {
+   "jacket": 1017,
+   "body": 2389,
+   "hair": 171
+  },
+  {
+   "jacket": 303,
+   "body": 743,
+   "hair": 41
+  }
+ ],
+ "bytes": 1588316,
+ "clips": {
+  "run": {
+   "dur": 1.167,
+   "loop": true
+  },
+  "crouch": {
+   "dur": 2.467,
+   "loop": true
+  },
+  "revive": {
+   "dur": 2.4,
+   "loop": true
+  },
+  "talk": {
+   "dur": 3.633,
+   "loop": true
+  },
+  "hit": {
+   "dur": 0.367,
+   "loop": false
+  },
+  "idle": {
+   "dur": 9.2,
+   "loop": true
+  },
+  "walk": {
+   "dur": 1.067,
+   "loop": true
+  },
+  "carry": {
+   "dur": 1.167,
+   "loop": true
+  },
+  "chop": {
+   "dur": 0.7,
+   "loop": true,
+   "hit": 0.29
+  },
+  "attack": {
+   "dur": 0.633,
+   "loop": false,
+   "hit": 0.23
+  },
+  "stoke": {
+   "dur": 0.6,
+   "loop": true,
+   "hit": 0.32
+  },
+  "pull": {
+   "dur": 0.8,
+   "loop": true,
+   "hit": 0.27
+  },
+  "build": {
+   "dur": 0.8,
+   "loop": true,
+   "hit": 0.24
+  },
+  "gather": {
+   "dur": 0.8,
+   "loop": false,
+   "hit": 0.18
+  },
+  "point": {
+   "dur": 3.0,
+   "loop": true
+  },
+  "down": {
+   "dur": 1.7,
+   "loop": false
+  },
+  "sit": {
+   "dur": 3.8,
+   "loop": true
+  },
+  "sleep": {
+   "dur": 4.6,
+   "loop": true
+  },
+  "wake": {
+   "dur": 2.733,
+   "loop": false
+  }
+ },
+ "face": {
+  "blink": 0.593,
+  "yaw": 30,
+  "pitch": 20
+ },
+ "height": 1.79,
+ "pace": {
+  "run": 4.81,
+  "crouch": 0.6,
+  "walk": 1.88,
+  "carry": 1.53
+ }
+}

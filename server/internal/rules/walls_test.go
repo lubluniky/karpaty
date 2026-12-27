@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"karpaty/internal/game"
+	"karpaty/internal/proto"
 )
 
 // walls is the game on the map with the hut and the platform of chapter 1.
@@ -138,6 +139,7 @@ func besieged(t testing.TB, c siegeCase, seed int64, skill float64, trace bool) 
 		hp = hero(a).HP
 		ox, oy, oz := a.X, a.Y, a.Z
 		if b.fight() {
+			a.Y = oy                                                       // the bot walks as on the snow, a client says how high it is
 			if dx, dz := a.X-ox, a.Z-oz; a.Frame == 0 && dx*dx+dz*dz > 0 { // the client stops at walls
 				if k := 0.3 / hyp(dx, dz); g.Walled(ox, oz, a.X+dx*k, a.Z+dz*k) {
 					g.SetFrame(a.Entity, 0, ox, oy, oz)
@@ -184,7 +186,7 @@ func TestOneDoor(t *testing.T) {
 				}
 			}
 			t.Logf("%s, skill %.1f: %d of 40 fell, %.1f blows, %.0f s, the longest %.0f, stuck %d", c.name, skill, down, float64(hit)/40, sec/40, worst, stuck)
-			if skill == 0.5 && (down > c.falls || stuck > 0) {
+			if stuck > 0 || skill == 0.5 && down > c.falls {
 				t.Errorf("%s: %d fell, %d never got out", c.name, down, stuck)
 			}
 		}
@@ -219,5 +221,77 @@ func TestTheWayAfterDefeat(t *testing.T) {
 		if err := g.Advance(); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// What the body does and what the rules do is one thing: the face is at the middle of the glass,
+// the palm meets it when it bangs, and an arm that goes up lands half a second later, from behind too.
+func TestBodyAndRules(t *testing.T) {
+	g, r := newGame(t, 1)
+	quiet(r)
+	a := g.Enter("a", 0)
+	tick(t, g, 0.1)
+	for i := range r.entries {
+		if n := &r.entries[i]; n.win != nil && abs32(n.y+1.6-n.win.Y) > 0.05 {
+			t.Errorf("car %d, %s: the face at %.2f, the glass at %.2f", n.frame, n.name, n.y+1.6, n.win.Y)
+		}
+	}
+	var began, bangs float64
+	r.Log = func(what string, _ *game.Player) {}
+	e := r.appear(modeCome, 0, 0)
+	for k := range r.entries {
+		if r.entries[k].win != nil {
+			r.grab(e, mon(e), k)
+			break
+		}
+	}
+	m := mon(e)
+	m.Knocks = 0
+	w := r.entries[m.Entry].win
+	hp := w.HP
+	for range 8 * game.Rate {
+		quiet(r)
+		tick(t, g, 0.05)
+		if e.Anim&127 == proto.AnimBang && began == 0 {
+			began = g.Now
+		}
+		if w.HP != hp {
+			bangs = g.Now
+			break
+		}
+	}
+	if d := bangs - began; began == 0 || bangs == 0 || d < 0.3 || d > 0.5 {
+		t.Errorf("the clip began at %.2f, the glass was hit at %.2f", began, bangs)
+	}
+	r.vanish(e)
+	hero(a).Off = true
+	for _, behind := range []bool{false, true} {
+		x, z := beside(g, 9, 0)
+		g.Put(a, 0, x, 0, z)
+		hero(a).HP = 100
+		e := r.appear(modeCome, x+1.6, z)
+		mon(e).Prey = a.ID
+		up, hit := 0.0, 0.0
+		for range 6 * game.Rate {
+			quiet(r)
+			g.SetFrame(a.Entity, 0, x, 0, z)
+			if behind {
+				r.look(a.Entity, 2*x-e.WX, 2*z-e.WZ)
+			} else {
+				r.look(a.Entity, e.WX, e.WZ)
+			}
+			tick(t, g, 0.05)
+			if e.Anim&127 == proto.AnimAttack && up == 0 {
+				up = g.Now
+			}
+			if hero(a).HP < 100 {
+				hit = g.Now
+				break
+			}
+		}
+		if d := hit - up; up == 0 || hit == 0 || d < 0.4 || d > 0.6 {
+			t.Errorf("behind %v: the arm went up at %.2f, landed at %.2f", behind, up, hit)
+		}
+		r.vanish(e)
 	}
 }

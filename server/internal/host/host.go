@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"karpaty/internal/game"
+	"karpaty/internal/personal"
 	"karpaty/internal/proto"
 	"karpaty/internal/ws"
 )
@@ -43,13 +44,14 @@ func (s *Server) ours(hostport string) bool {
 }
 
 type Server struct {
-	Game   *game.Game
-	Files  fs.FS                      // the client, with assets and data
-	Name   func() string              // of this Mac in Tailscale, "" while it is off; nil: only localhost
-	Seen   func(who Guest, here bool) // somebody came in or went away; called from many goroutines
-	open   atomic.Int32
-	once   sync.Once
-	packed Packed
+	Game     *game.Game
+	Files    fs.FS                      // the client, with assets and data
+	Name     func() string              // of this Mac in Tailscale, "" while it is off; nil: only localhost
+	Seen     func(who Guest, here bool) // somebody came in or went away; called from many goroutines
+	Personal http.Handler               // pictures of the owner, by addresses the game has told to the players; may be nil
+	open     atomic.Int32
+	once     sync.Once
+	packed   Packed
 }
 
 // Guest is a player as the door sees them.
@@ -79,9 +81,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			Pid        int    `json:"pid"`
 		}{game.Look(), runtime.NumGoroutine(), s.packed.Build, os.Getpid()})
 	default:
+		if s.Personal != nil && strings.HasPrefix(q.URL.Path, personal.Prefix) {
+			s.Personal.ServeHTTP(w, q)
+			return
+		}
 		s.static(w, q)
 	}
 }
+
+// idle is how long a client may be silent; its own patience is four seconds.
+var idle = 7 * time.Second
+
+// loads is the same for one who still loads the chapter: a tablet that unpacks the models does nothing
+// else, not even a ping.
+var loads = 60 * time.Second
 
 func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 	if o := q.Header.Get("Origin"); o != "" {
@@ -146,8 +159,13 @@ func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 	}()
 	told := make(chan struct{})
 	for first := true; ; first = false {
-		// A playing client sends twenty times a second, a page in the background nothing.
-		b, err := c.Read(12 * time.Second)
+		// A playing client says something every second, a page in the background nothing. The
+		// socket itself proves nothing: behind `tailscale serve` it outlives the device.
+		from := time.Now()
+		b, err := c.Read(idle)
+		for errors.Is(err, ws.ErrQuiet) && cl.Loading() && time.Since(from) < loads {
+			b, err = c.Read(idle)
+		}
 		if first {
 			var h proto.Hello
 			if r := (proto.R{B: b}); err == nil && r.U8() == proto.TagHello {

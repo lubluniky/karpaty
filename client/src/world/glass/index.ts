@@ -16,7 +16,8 @@ import { crack, tile } from './maps.ts';
 import { FRAG, PANES, VERT } from './shader.ts';
 
 /** Окно в осях вагона: середина, ширина и высота, куда смотрит наружу. shelter 0–1 — сколько дождя до него долетает. */
-export interface Pane { id: string; x: number; y: number; z: number; w: number; h: number; out: [number, number, number]; shelter?: number }
+export interface Pane { id: string; x: number; y: number; z: number; w: number; h: number; out: [number, number, number]; shelter?: number;
+  /** Верх не прямой: высота над серединой в семи точках поперёк окна, по возрастанию x или z. */ top?: number[] }
 export interface GlassOptions {
   panes: Pane[];
   /** Внутренние стены: по ним отражение сдвигается вместе с головой. */
@@ -24,6 +25,8 @@ export interface GlassOptions {
   quality?: Quality;
   /** Плоское зеркало: место под точный снимок одного борта, см. mirror(). */
   mirror?: boolean;
+  /** Окно машиниста: капли гуще к краям, середина чище. */
+  clear?: boolean;
 }
 export interface Glass extends System {
   readonly root: Mesh;
@@ -53,12 +56,14 @@ export interface Glass extends System {
   breathe(at: Vector3, radius?: number, power?: number): boolean;
   /** Снять салон для отражения. Дорого, на загрузке и когда внутри что-то переставили. Звать после engine.start(): непрогретый шейдер в первый раз может не нарисоваться, и вещь пропадёт из отражения. inside считается от этого света. */
   shoot(renderer: WebGLRenderer, scene: Scene, at?: Vector3): void;
-  /** Точный снимок отражения того окна, на которое смотрим. Ещё один рендер сцены, поэтому по вызову. Нужен mirror: true. null — выключить. */
+  /** Точный снимок отражения того окна, на которое смотрим. Ещё один рендер сцены, поэтому по вызову. Нужен mirror: true. null — выключить и отдать память. */
   mirror(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera | null, id?: string, width?: number): void;
   setQuality(q: Quality): void;
 }
 
 /** Окна из data/train.json: стоят в бортах и смотрят от оси вагона. */
+/** Клеток сетки на сторону окна. */
+const G = 6;
 export const panesOf = (list: { id: string; x: number; y: number; z: number; w: number; h: number }[]): Pane[] => list.map((p) => ({ ...p, out: [Math.sign(p.x), 0, 0] }));
 
 /** Снимкам прозрачность не нужна: 4 байта на точку вместо 8, на глаз то же самое (SSIM 0,9996). Не умеет устройство — берём прежний формат. */
@@ -81,12 +86,28 @@ export function panesFrom(mesh: Mesh, to: Object3D, name = 'w'): Pane[] {
   for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((a) => Math.round(a * 1e3)).join(); const j = seen.get(k); if (j === undefined) seen.set(k, i); else up[find(i)] = find(j); }
   const n = ix ? ix.count : p.count, at = (i: number) => (ix ? ix.getX(i) : i);
   for (let i = 0; i < n; i += 3) { up[find(at(i + 1))] = find(at(i)); up[find(at(i + 2))] = find(at(i)); }
-  const box = new Map<number, { lo: Vector3; hi: Vector3 }>();
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); const r = find(i); let b = box.get(r); if (!b) box.set(r, (b = { lo: v.clone(), hi: v.clone() })); b.lo.min(v); b.hi.max(v); }
-  return [...box.values()].map(({ lo, hi }, i) => {
-    const c = lo.clone().add(hi).multiplyScalar(0.5), s = hi.clone().sub(lo), side = s.x < s.z;
-    return { id: `${name}${i}`, x: c.x, y: c.y, z: c.z, w: side ? s.z : s.x, h: s.y, out: side ? [Math.sign(c.x) || 1, 0, 0] : [0, 0, Math.sign(c.z) || 1] };
+  const box = new Map<number, { lo: Vector3; hi: Vector3; pts: Vector3[] }>();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); const r = find(i); let b = box.get(r); if (!b) box.set(r, (b = { lo: v.clone(), hi: v.clone(), pts: [] })); b.lo.min(v); b.hi.max(v); b.pts.push(v.clone()); }
+  return [...box.values()].map(({ lo, hi, pts }, i) => {
+    const c = lo.clone().add(hi).multiplyScalar(0.5), s = hi.clone().sub(lo), side = s.x < s.z, k = side ? 'z' as const : 'x' as const;
+    // верхний край по точкам сетки: свод крыши, скошенный угол
+    const edge = pts.filter((q) => q.y > c.y).sort((a, b) => a[k] - b[k]), top = Array.from({ length: G + 1 }, (_, j) => { const x = lo[k] + s[k] * j / G, r = edge.findIndex((q) => q[k] >= x - 1e-4), b = edge[r < 0 ? edge.length - 1 : r]!, a = edge[Math.max(0, r - 1)]!, d = b[k] - a[k]; return (d > 1e-4 ? a.y + (b.y - a.y) * Math.min(1, Math.max(0, (x - a[k]) / d)) : Math.max(a.y, b.y)) - c.y; });
+    const bent = top.some((y) => y < s.y / 2 - 0.03);
+    return { ...(bent ? { top } : {}), id: `${name}${i}`, x: c.x, y: c.y, z: c.z, w: side ? s.z : s.x, h: s.y, out: side ? [Math.sign(c.x) || 1, 0, 0] : [0, 0, Math.sign(c.z) || 1] };
   });
+}
+
+/**
+ * Передние окна кабины: берёт деталь glass.front из модели паровоза, прячет её стекло и ставит на то же место мокрое. Модели или детали нет — null.
+ * min и max — стены кабины в осях паровоза.
+ */
+export function frontGlass(unit: Object3D, min: Vector3, max: Vector3, quality?: Quality): { g: Glass; panes: Pane[] } | null {
+  const found: Mesh[] = []; unit.traverse((o) => { if (!(o as Mesh).isMesh) return; let p: Object3D | null = o; while (p && p !== unit && !p.name.startsWith('glass')) p = p.parent; if (p?.name.startsWith('glass.front')) found.push(o as Mesh); });
+  if (!found.length) return null;
+  const mid = (min.z + max.z) / 2, panes = found.flatMap((m, i) => panesFrom(m, unit, `front${i}_`)).map((p): Pane => { const s = Math.sign(p.z - mid); return { ...p, z: p.z + s * 0.004, out: [0, 0, s] }; }); // внутрь толщины стены: проём скруглён, лишние углы прячет она
+  const wall = panes[0]!.z, lo = min.clone(), hi = max.clone(); if (wall > mid) hi.z = wall; else lo.z = wall;
+  const g = createGlass({ panes, min: lo, max: hi, quality, clear: true }); for (const m of found) m.visible = false;
+  g.dirt = 0.07; g.steam = 0.02; g.mirrored = 0.2; unit.add(g.root); return { g, panes };
 }
 
 const T = 128, SIDE = 4, N = T * SIDE, TICK = 0.25;
@@ -96,12 +117,12 @@ export function createGlass(o: GlassOptions): Glass {
   const { panes } = o; if (panes.length > PANES) throw new Error(`окон больше ${PANES}: ${panes.length}`);
   maps ??= { tile: tile(), crack: crack() };
   // Сетка 6×6: свет ламп считают вершины.
-  const n = panes.length, G = 6, K = (G + 1) ** 2, pos = new Float32Array(n * K * 3), aT = new Float32Array(n * K * 3), aN = new Float32Array(n * K * 3), aP = new Float32Array(n * K * 4), aId = new Float32Array(n * K), index: number[] = [];
+  const n = panes.length, K = (G + 1) ** 2, pos = new Float32Array(n * K * 3), aT = new Float32Array(n * K * 3), aN = new Float32Array(n * K * 3), aP = new Float32Array(n * K * 4), aId = new Float32Array(n * K), index: number[] = [];
   const own = Array.from({ length: PANES }, (_, i) => new Vector4(0, 0, 1, i * 3.7 + 1)), frames = panes.map((p) => ({ c: new Vector3(p.x, p.y, p.z), out: new Vector3(...p.out).normalize(), t: Math.abs(p.out[0]) > 0.7 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0) }));
   panes.forEach((p, i) => {
     const f = frames[i]!; own[i]!.z = p.shelter === undefined ? 1 : 1 - p.shelter;
     for (let k = 0; k < K; k++) {
-      const j = i * K + k, x = ((k % (G + 1)) / G - 0.5) * p.w, y = (Math.floor(k / (G + 1)) / G - 0.5) * p.h;
+      const j = i * K + k, x = ((k % (G + 1)) / G - 0.5) * p.w, y = -p.h / 2 + Math.floor(k / (G + 1)) / G * ((p.top?.[k % (G + 1)] ?? p.h / 2) + p.h / 2);
       pos.set([p.x + f.t.x * x, p.y + y, p.z + f.t.z * x], j * 3); f.t.toArray(aT, j * 3); f.out.toArray(aN, j * 3); aP.set([x, y, p.w / 2, p.h / 2], j * 4); aId[j] = i;
       if (k % (G + 1) < G && k < K - G - 1) index.push(j, j + 1, j + G + 2, j, j + G + 2, j + G + 1);
     }
@@ -121,7 +142,7 @@ export function createGlass(o: GlassOptions): Glass {
     uTile: { value: maps.tile }, uCrack: { value: maps.crack }, uMask: { value: mask }, uSnap: { value: null as WebGLRenderTarget['texture'] | null }, uSnapM: { value: new Matrix4() }, uSnapOn: { value: 0 },
   };
   const mat = new ShaderMaterial({
-    name: 'glass', uniforms: u, vertexShader: VERT, fragmentShader: FRAG, defines: o.mirror ? { MIRROR: '' } : {}, lights: true, side: DoubleSide, transparent: true, depthWrite: false,
+    name: 'glass', uniforms: u, vertexShader: VERT, fragmentShader: FRAG, defines: { ...(o.mirror ? { MIRROR: '' } : {}), ...(o.clear ? { CLEAR: '' } : {}) }, lights: true, side: DoubleSide, transparent: true, depthWrite: false,
     premultipliedAlpha: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, forceSinglePass: true,
   });
   const root = new Mesh(geo, mat); root.name = 'glass'; root.renderOrder = 60;
@@ -180,7 +201,7 @@ export function createGlass(o: GlassOptions): Glass {
     },
     shoot(renderer, scene, p) {
       // Мипы не нужны: на экране куб всегда растянут. 384² — 3,4 МБ, 256² — 1,5 МБ.
-      const size = mat.defines.LOW === undefined ? 384 : 256; root.visible = false; u.uEnv.value = blank.texture;
+      const size = mat.defines.LOW === undefined && !o.clear ? 384 : 256; root.visible = false; u.uEnv.value = blank.texture;
       if (cube && cube.width !== size) { cube.dispose(); cube = null; }
       cube ??= new WebGLCubeRenderTarget(size, { ...colour(renderer), depthBuffer: false });
       const draft = new WebGLCubeRenderTarget(size, colour(renderer)), cam = new CubeCamera(0.05, 12, draft), was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate;
@@ -189,7 +210,7 @@ export function createGlass(o: GlassOptions): Glass {
       renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; root.visible = true; u.uEnv.value = cube.texture;
     },
     mirror(renderer, scene, camera, id, width = 640) {
-      const i = id === undefined ? 0 : panes.findIndex((p) => p.id === id); if (!camera || i < 0) { u.uSnapOn.value = 0; return; }
+      const i = id === undefined ? 0 : panes.findIndex((p) => p.id === id); if (!camera || i < 0) { u.uSnapOn.value = 0; u.uSnap.value = null; snap?.dispose(); snap = null; return; }
       if (mat.defines.MIRROR === undefined) throw new Error('createGlass({ mirror: true })');
       const h = Math.round(width / camera.aspect); if (snap && (snap.width !== width || snap.height !== h)) { snap.dispose(); snap = null; }
       snap ??= new WebGLRenderTarget(width, h, { ...colour(renderer), depthBuffer: false }); eye ??= new PerspectiveCamera();

@@ -1,6 +1,7 @@
 /** Договор мира. Формат файлов: docs/world.md. */
 import type { System } from '../engine/types.ts';
 import type { Air } from './air/index.ts';
+import type { Place } from './biome/index.ts';
 import type { Sky } from './sky/index.ts';
 import type { WeatherSystem } from './weather/index.ts';
 import type { Point, RailPose, WorldData } from './data.ts';
@@ -12,6 +13,8 @@ export interface World extends System {
   readonly weather: WeatherSystem;
   /** Туман, лучи, дым. Своему Post отдай его: createPost({ air: world.air }); дым паровоза — world.air.plumes. */
   readonly air: Air;
+  /** Место главы: где мы под крышей и как здесь звучит. null — файла data/biomes нет. */
+  readonly biome: Place | null;
   /** Высота земли в метрах, без обращения к картинке. */
   height(x: number, z: number): number;
   /** Глубина воды, 0 на суше. */
@@ -29,6 +32,8 @@ export interface World extends System {
   setObject(i: number, state: number, hp: number): void;
   /** Удар: дерево вздрагивает. dx, dz — куда ударили. */
   hit(i: number, dx?: number, dz?: number): void;
+  /** Предмет такого типа рисует кто-то другой: лес его прячет, стволом он остаётся. */
+  hide?(type: string, on?: boolean): void;
   point(name: string): Point | undefined;
   /** Длина пути, м. */
   readonly length: number;

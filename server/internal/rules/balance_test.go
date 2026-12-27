@@ -41,6 +41,8 @@ type crewProfile struct {
 	heroes             int
 	skill              float64
 	afk, greedy, timid bool
+	eyes, dark         bool
+	bare               bool // boards no window: that is the players' own choice now
 }
 
 func playChapter(seed int64, kind crewProfile) (out result) {
@@ -80,7 +82,7 @@ func playChapter(seed int64, kind crewProfile) (out result) {
 	var bots []*bot
 	for i := range kind.heroes {
 		p := g.Enter(string(rune('a'+i)), uint8(i))
-		bots = append(bots, &bot{g: g, r: r, p: p, skill: kind.skill, greedy: kind.greedy && i == 1, timid: kind.timid, target: -1, rnd: rand.New(rand.NewSource(seed*7 + int64(i)))})
+		bots = append(bots, &bot{g: g, r: r, p: p, skill: kind.skill, greedy: kind.greedy && i == 1, timid: kind.timid, bare: kind.bare, eyes: kind.eyes, dark: kind.dark, target: -1, rnd: rand.New(rand.NewSource(seed*7 + int64(i)))})
 	}
 	contact, calm := 0.0, 0.0
 	const limit = 45 * 60
@@ -160,11 +162,11 @@ func TestBalance(t *testing.T) {
 	}
 	var b strings.Builder
 	b.WriteString("Строки «Итог» дают пару, финиши, минуты p50 [p10–p90], падения/помощь/поражения за игру, остатки дров/угля на финише, самые длинные интервалы в секундах (p50/максимум) без атакующих, с атакующими и без дел или эфира, процент таймаутов (45 мин), всего вылетов от луча и прыгунов.\n")
-	order := []string{"wake", "radio", "axe", "wood", "windows", "steam", "depart", "ride", "tree", "go_on"}
+	order := []string{"wake", "radio", "axe", "wood", "steam", "windows", "depart", "ride", "tree", "go_on"}
 	for _, kind := range []crewProfile{
 		{name: "новички", heroes: 2}, {name: "обычные", heroes: 2, skill: 0.5}, {name: "опытные", heroes: 2, skill: 1},
 		{name: "АФК после рации", heroes: 2, skill: 0.5, afk: true}, {name: "один жадный", heroes: 2, skill: 0.5, greedy: true},
-		{name: "оба трусят", heroes: 2, skill: 0.3, timid: true}, {name: "один", heroes: 1, skill: 0.5},
+		{name: "оба трусят", heroes: 2, skill: 0.3, timid: true}, {name: "один", heroes: 1, skill: 0.5}, {name: "без щитов", heroes: 2, skill: 0.5, bare: true, eyes: true},
 	} {
 		l := playMany(*runs, kind)
 		var wood, coal, quiet, fight, lull []float64

@@ -29,7 +29,7 @@ export function createTerrain(d: WorldData): Terrain {
   const hTex = array(d.heights, true), aux = array(bakeAux(d), false), splat = array(d.splat, false), base = new Vector2(), canopy = createCanopy(d);
   const uniforms = {
     tHeight: { value: hTex }, tAux: { value: aux }, tSplat: { value: splat }, tCanopy: { value: canopy.tex }, tGround: g.color, tGroundN: g.normal,
-    uEye: { value: new Vector2() }, uBase: { value: base }, uLod: { value: RANGE.map((r, i) => new Vector2(r - MORPH[i]!, 1 / MORPH[i]!)) }, uTime: shared.uTime,
+    uEye: { value: new Vector2() }, uBase: { value: base }, uLod: { value: RANGE.map((r, i) => new Vector2(r - MORPH[i]!, 1 / MORPH[i]!)) }, uTime: shared.uTime, uSnowy: shared.uSnowy,
   };
   const material = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   material.customProgramCacheKey = () => 'kintseva-terrain';
@@ -153,7 +153,7 @@ vec3 land() {
 }`;
 
 const FRAG = /* glsl */`
-uniform highp sampler2DArray tGround, tGroundN; uniform mediump sampler2DArray tAux, tSplat, tCanopy; uniform vec2 uBase; uniform float uTime;
+uniform highp sampler2DArray tGround, tGroundN; uniform mediump sampler2DArray tAux, tSplat, tCanopy; uniform vec2 uBase; uniform float uTime; uniform vec4 uSnowy;
 varying vec3 vLand; varying vec2 vLp; flat varying float vTile;
 // Сколько наклона в фактуре слоя и на каком мипе он пропадает: посчитано по самим сканам.
 const vec4 TILT = vec4(.145, .188, .17, .26), FLAT = vec4(4.2, 5.5, 7., 9.);
@@ -164,13 +164,20 @@ const FRAG_MAP = /* glsl */`
 vec2 lp = vLp;
 vec4 lAux = texture(tAux, vec3((lp + .5) / 65., vTile));
 vec3 lN = vec3(lAux.x * 2. - 1.004, 0., lAux.y * 2. - 1.004); lN.y = sqrt(max(.05, 1. - lN.x * lN.x - lN.z * lN.z));
-float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPuddle = 0., lSpec = 1.; vec2 lSky = texture(tCanopy, vec3((lp + .5) / 65., vTile)).rg; float lMoon = lSky.x; vec3 lTilt = vec3(0.);
+float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPuddle = 0., lSpec = 1.; vec3 lWood = texture(tCanopy, vec3((lp + .5) / 65., vTile)).rgb; vec2 lSky = lWood.rg; float lMoon = lSky.x; vec3 lTilt = vec3(0.);
 {
   vec2 p = vLand.xz, P = p + uBase;
   // Крупные пятна из тех же фактур, растянутых в десятки раз: рвут повтор и край splat.
   float big = texture(tGround, vec3(P * .0137 + .37, 2.)).a, mid = texture(tGround, vec3(P.yx * .083, 1.)).a;
   vec2 rim = min(lp, 64. - lp); float loose = smoothstep(0., 1.5, min(rim.x, rim.y));
   vec4 w = texture(tSplat, vec3((lp + (vec2(mid, big) - .5) * 1.1 * loose + .5) / 65., vTile));
+  // Колея: две канавки в 1,44 м друг от друга, между ними грива с хвоей. Дрожит вместе с землёй и местами заплывает.
+  float road = (lWood.b * 255. - 1.) / 253. * 8. - 4., rutAt = abs(road + (mid - .5) * .34) - .72, rut = 0.; vec2 rutTilt = vec2(0.), rg = vec2(dFdx(road), dFdy(road)), gx = dFdx(p), gy = dFdy(p);
+  if (abs(road) < 3.4) {
+    float deep = smoothstep(.2, .55, big * .6 + mid * .5); rut = exp(-rutAt * rutAt * 34.) * deep;
+    float det = gx.x * gy.y - gx.y * gy.x;
+    if (abs(det) > 1e-9) rutTilt = -rut * rutAt * 5.5 * sign(road) * clamp(vec2(rg.x * gy.y - rg.y * gx.y, rg.y * gx.x - rg.x * gy.x) / det, -1.2, 1.2); w = mix(w, vec4(0., 0., 1., 0.), rut * .9); float mane = exp(-road * road * 9.) * .75; w = mix(w, vec4(.45, .55, 0., 0.), mane);
+  }
   float steep = smoothstep(.84, .66, lN.y); w[3] = max(w[3], steep);
   float far = .22 + .5 * smoothstep(8., 30., lDist);
   vec2 q2 = mat2(7., 9., -9., 7.) / 64. * p; vec2 vx = dFdx(q2), vy = dFdy(q2), px = dFdx(p), py = dFdy(p); float dyx = dFdx(vLand.y), dyy = dFdy(vLand.y);
@@ -193,23 +200,30 @@ float lAbove = lAux.w * 8. - 2., lDist = length(vViewPosition), lRough = 1., lPu
   float top = max(max(score.x, score.y), max(score.z, score.w)) - .16;
   vec4 b = max(score - top, 0.); b /= dot(b, vec4(1.));
   vec4 c = col[0] * b.x + col[1] * b.y + col[2] * b.z + col[3] * b.w;
-  lTilt = (nr[0] * b.x + nr[1] * b.y + nr[2] * b.z + nr[3] * b.w) * (1. - .7 * smoothstep(12., 45., lDist));
+  lTilt = (nr[0] * b.x + nr[1] * b.y + nr[2] * b.z + nr[3] * b.w) * (1. - .7 * smoothstep(12., 45., lDist)); lTilt.xz += rutTilt;
   // Лужи: ровные места, грязь, низ фактуры. Вода гладкая и тёмная, в ней отражается свет.
   float flatland = smoothstep(.985, .998, lN.y);
   float dip = texture(tGround, vec3(P * .031 + .11, 3.)).a;
-  lPuddle = smoothstep(.56, .66, big * .42 + dip * .5 + b.z * .22 + clamp((1. - lAux.z * 1.2) * 1.2, -.05, .16) - c.a * .3) * flatland * (b.z * .95 + b.y * .06) * smoothstep(-.02, .12, lAbove);
+  lPuddle = smoothstep(.56, .66, big * .42 + dip * .5 + b.z * .22 + rut * .16 + clamp((1. - lAux.z * 1.2) * 1.2, -.05, .16) - c.a * .3) * flatland * (b.z * .95 + b.y * .06) * smoothstep(-.02, .12, lAbove);
   // Просвет в кронах — это рваные пятна, а не мягкая клякса.
   lMoon *= smoothstep(.12, .75, lMoon * .75 + (mid - .5) * .7 + (big - .5) * .3);
   lMoon = max(lMoon, .14);
   float wet = max(1. - smoothstep(0., .5 + mid * .3, lAbove + (c.a - .5) * .15), lPuddle);
   // Сканы сведены темнее настоящей подстилки; под ровным светом ночи фактуру держат высота и щели, а не блеск.
   c.rgb *= (1.5 + big * 1.1) * mix(.5, 1.3, smoothstep(.15, .8, c.a));
+  c.rgb *= 1. - .3 * rut;
   c.rgb *= mix(1., .5, wet) * mix(vec3(1.), vec3(.4, .55, .5), clamp(-lAbove, 0., 1.));
   lTilt *= 1. - lPuddle * .96;
   // Блестит вода, а не лес: хвоя и мох матовые, грязь и щебень сырые, вода стоит в ямках фактуры.
   float seep = b.z * smoothstep(.42, .2, c.a) * flatland * .8; wet = max(wet, seep);
   lRough = mix(dot(b, vec4(1., .96, .74, .6)) + (c.a - .5) * .12, .3, wet * .8); lRough = mix(lRough, .06, lPuddle);
   lSpec = mix(dot(b, vec4(.12, .18, .5, .7)) * (.55 + .9 * c.a), 1., wet);
+  // Снег: ложится на пологое, гасит лужи и блеск. Сила идёт вдоль мировой z, под горой его нет.
+  if (uSnowy.z + uSnowy.w > 0.) {
+    float s = mix(uSnowy.z, uSnowy.w, smoothstep(uSnowy.x, uSnowy.y, P.y)) * (1. - step(.01, karpatyCave(vFogWorld)));
+    s *= smoothstep(.5, .74, lN.y + (big - .5) * .3 + (mid - .5) * .22 - (c.a - .5) * .16);
+    c.rgb = mix(c.rgb, vec3(.5, .54, .585) * (.84 + .3 * mid), s); lTilt *= 1. - .82 * s; lRough = mix(lRough, .82, s); lSpec = mix(lSpec, .3, s); lPuddle *= 1. - s;
+  }
   // Рельеф, который съели мипы и расстояние, возвращаем шероховатостью: иначе вдали рябит.
   vec2 major = vec2(length(px), length(py)); float texel = max(min(major.x, major.y), max(major.x, major.y) / 8.) * 1024.;
   vec4 gone = clamp(log2(max(texel * REP, 1e-4)) / FLAT, 0., 1.); gone *= 2. - gone; float calm = 1. - .7 * smoothstep(12., 45., lDist);

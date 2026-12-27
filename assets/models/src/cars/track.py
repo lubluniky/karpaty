@@ -128,8 +128,97 @@ def handle(M, whole=True):
 def held(M, whole):
     """В руке: ноль в хвате, плечо смотрит вперёд (−z) и чуть вверх."""
     M.to("static"); M.push((0, 0, 0), (-np.pi / 2 + .2, 0, 0)); M.push((0, .10 if not whole else .26, 0)); handle(M, whole); M.pop(); M.pop(); M.hue = (1, 1, 1)
-THINGS = {"semaphore": (semaphore, "train"), "switch": (switch, "train"), "watertower": (watertower, "train"), "gate": (gate, "train"), "winch": (winch, "train"), "crank": (lambda M: held(M, True), "train"), "crank_broken": (lambda M: held(M, False), "train")}
-CAMS = {"semaphore": [((1.9, 1.7, -5.6), (.1, 2.9, 0), 58), ((1.1, 4.3, -1.7), (.15, 4.75, 0), 50), ((-1.6, 1.3, -1.5), (0, 1.1, 0), 55)],
+def lever(M):
+    """Рычаг-лебёдка стрелки (глава 4): станина на брусьях, зубчатый сектор, рукоять ходит в плоскости x–y, путь со стороны −x. Защёлка: whole — поднята, broken — упала в вырез и держит рукоять."""
+    Y = .36; M.to("static"); M.hue = (.55, .53, .5)
+    for z in (-.30, .30): M.box((-.30, .03, z), (1.9, .17, .22), "planks", "x", .012, C=.6)
+    M.hue = RUSTY; M.box((0, .13, 0), (.86, .03, .74), "rust", "z", .006); [bolt(M, (x, .147, z), (0, 1, 0), .022) for x in (-.36, .36) for z in (-.30, .30)]
+    M.hue = BLACK
+    for z in (-.095, .095): M.box((0, .29, z), (.26, .30, .035), "boiler", "y", .010, C=1.7)
+    M.push((0, Y, 0), (np.pi / 2, 0, 0)); M.lathe([(0, -.15), (.048, -.15), (.048, .15), (0, .15)], "iron", n=12, C=1.5); M.pop(); M.hue = IRON
+    a = np.linspace(-1.02, 1.02, 14)                                                                      # сектор с зубьями по обе стороны рукояти
+    for z in (-.06, .06):
+        for q in (a[1:] + a[:-1]) / 2: M.box((np.sin(q) * .56, Y + np.cos(q) * .56, z), (.094, .055, .014), "iron", "x", .003, r=(0, 0, -q), C=1.2)
+        for q in a: M.box((np.sin(q) * .594, Y + np.cos(q) * .594, z), (.030, .022, .014), "steel", "x", .002, r=(0, 0, -q))
+        for q in (-.95, .95): M.tube([(np.sin(q) * .56, Y + np.cos(q) * .56, z), (np.sign(q) * .33, .14, z)], .013, "iron", 6)
+    M.box((-.72, .175, 0), (1.25, .024, .06), "iron", "x", .004); M.lathe([(0, 0), (.034, 0), (.034, .034), (0, .038)], "iron", (-1.28, .18, 0), 8)
+    MV["lever"] = {"axis": "z", "from": .86, "to": -.86}; M.to("mv.lever", (0, Y, 0)); M.push((0, Y, 0)); M.hue = IRON; M.box((0, .34, 0), (.055, .72, .026), "iron", "y", .006); M.tube([(0, .62, 0), (0, 1.34, 0)], .018, "iron", 8); M.tube([(0, 1.06, 0), (0, 1.35, 0)], .023, "steel", 9); M.lathe([(0, -.05), (.07, -.05), (.07, .05), (0, .05)], "iron", (0, 0, 0), 12, (np.pi / 2, 0, 0)); M.box((0, -.13, 0), (.05, .20, .03), "iron", "y", .004)
+    M.push((0, .30, 0), (np.pi / 2, 0, 0)); 
+    for z in (-1, 1):                                                                                     # старая краска: грязь пятнами, к кромке темнее и рыжее
+        t = np.linspace(0, 2 * np.pi, 25); rr = (.0, .035, .062, .086, .104); P = np.array([[(np.cos(q) * r, z * (.045 if r < .1 else .040), np.sin(q) * r) for q in t] for r in rr]); C = np.array([[(.92, .90, .84, .66, .42)[k] * (1 + .22 * np.sin(np.cos(q) * r * 70 + 1) * np.sin(np.sin(q) * r * 55 + 2)) - .25 * max(0, np.sin(q * 3 + 1)) * (k == 3) for q in t] for k, r in enumerate(rr)]); M.hue = (.74, .64, .48); M.grid(P, P[..., [0, 2]], "paint", C=C, flip=z > 0)
+    M.hue = (.70, .58, .50); M.lathe([(.104, -.040), (.112, -.03), (.112, .03), (.104, .040)], "rust", n=24); M.pop(); M.pop()
+    q = .86; P = np.array([np.sin(q) * .56, Y + np.cos(q) * .56, 0]); H = P + [.13, .10, 0]                # защёлка у конца хода
+    M.to("static"); M.hue = IRON; [M.tube([(H[0] - .02, H[1] - .16, z), tuple(H + [0, 0, z])], .012, "iron", 6) for z in (-.075, .075)]; M.tube([tuple(H + [0, 0, -.095]), tuple(H + [0, 0, .095])], .012, "steel", 7)
+    for part, t in (("whole", -.35), ("broken", 1.93)):
+        M.to(part); M.push(tuple(H), (0, 0, t)); M.hue = RED; M.box((0, .13, 0), (.050, .30, .085), "paint", "y", .006); M.box((-.045, .262, 0), (.07, .040, .085), "paint", "x", .005); M.hue = WHITE; M.box((0, .13, 0), (.052, .05, .087), "paint", "y", .004); M.hue = IRON; M.lathe([(0, -.05), (.032, -.05), (.032, .05), (0, .05)], "iron", (0, 0, 0), 9, (np.pi / 2, 0, 0)); M.pop()
+    M.to("static"); M.hue = (1, 1, 1)
+def arrow(M, w, L, z, mat="enamel", s=1):
+    """Белая полоса с остриём вверх, лицом к −z (s=1) или к +z (s=−1)."""
+    p = np.array([(-w / 2, -L / 2), (w / 2, -L / 2), (w / 2, L / 2 - w * .75), (0, L / 2), (-w / 2, L / 2 - w * .75)]); P = np.c_[p, np.full(5, z)]; F = [(0, 4, 3, 2, 1)] if s > 0 else [(0, 1, 2, 3, 4)]; M.add(mat, P, np.tile([0, 0, -float(s)], (5, 1)), F, p)
+def disc(M, r, z, mat, s=1, n=28):
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False); P = np.c_[np.cos(a) * r, np.sin(a) * r, np.full(n, z)]; M.add(mat, P, np.tile([0, 0, -float(s)], (n, 1)), [tuple(range(n))[::-1] if s > 0 else tuple(range(n))], P[:, :2])
+def pointer(M):
+    """Указатель стрелки: белая стрела на столбе, на ней шесть огней, тоже стрелой. 0 — вверх, путь прямой, 1 — на 45° влево по ходу, тупик. Лицом к −z, навстречу поезду.
+    Щита за стрелой нет нарочно: с 40 м туман в луче прожектора съедает белое на чёрном, остаются силуэт и огни."""
+    C = 2.42; M.to("static"); M.hue = (.55, .53, .5); M.box((0, .03, 0), (.55, .16, .55), "planks", "x", .012, C=.6); M.hue = WOOD; M.box((0, 1.27, .09), (.12, 2.46, .12), "planks", "y", .010, C=.9); M.hue = IRON
+    for y in (.30, 1.45, 2.36): M.box((0, y, .09), (.135, .05, .135), "rust", "x", .004); bolt(M, (0, y, .02), (0, 0, -1), .015)
+    M.push((0, C, .0), (np.pi / 2, 0, 0)); M.lathe([(0, -.03), (.03, -.03), (.03, .10), (0, .10)], "iron", n=10); M.pop()
+    MV["arm"] = {"axis": "z", "from": 0, "to": -.785}; M.to("mv.arm", (0, C, -.05)); M.push((0, C, -.05))
+    p = [(-.13, -.68), (.13, -.68), (.13, .22), (.33, .22), (0, .70), (-.33, .22), (-.13, .22)]; M.hue = (1, 1, .97)
+    for z, k in ((-.018, 1), (.018, -1)): P = np.array([(x, y, z) for x, y in p]); F = [(0, 6, 2, 1), (3, 5, 4)]; F = F if k > 0 else [f[::-1] for f in F]; M.add("enamel", P, np.tile([0, 0, -float(k)], (7, 1)), F, P[:, :2], np.full(7, 1. if k > 0 else .5))
+    for a, b in zip(p, p[1:] + p[:1]): M.quad((*b, -.018), (a[0] - b[0], a[1] - b[1], 0), (0, 0, .036), "enamel")
+    L = [(0, -.56), (0, -.24), (0, .08), (0, .50), (-.17, .29), (.17, .29)]; M.hue = BLACK
+    for x, y in L: M.push((x, y, -.018), (-np.pi / 2, 0, 0)); M.lathe([(.092, 0), (.092, .05), (.081, .05), (.078, .012)], "paint", n=14); M.pop()
+    M.pop(); M.to("glow.headlight", (0, C, -.05)); M.hue = (1, 1, 1); M.push((0, C, -.05))
+    for x, y in L: M.push((x, y, -.026), (-np.pi / 2, 0, 0)); M.lathe([(.078, 0), (.058, .014), (0, .024)], "bulb", n=12); M.pop()
+    M.pop(); M.to("static")
+def repeater(M):
+    """Повторитель в кабине, 0,18×0,15: лицом к +z (в данных yaw 3,14), спиной к стенке. Ноль — середина спинки. Стрелка как у указателя: 1 — влево для машиниста."""
+    M.to("static"); M.hue = (.75, .70, .62); M.box((0, 0, .022), (.18, .15, .044), "boiler", "x", .007, C=1.3); M.push((0, 0, .046)); M.hue = (.30, .30, .30); disc(M, .062, 0, "bakelite", -1, 40); M.pop()
+    M.hue = (1, 1, 1); M.push((0, 0, .044), (np.pi / 2, 0, 0)); M.lathe([(.070, 0), (.070, .010), (.064, .014), (.060, .010), (.060, .002)], "brass", n=40); M.pop()
+    M.hue = IRON; [bolt(M, (x, y, .044), (0, 0, 1), .006) for x in (-.080, .080) for y in (-.065, .065)]; M.tube([(0, -.07, .02), (0, -.10, .016), (0, -.125, .004)], .007, "brass", 6)
+    MV["arm"] = {"axis": "z", "from": 0, "to": .785}; M.to("mv.arm", (0, 0, .05)); M.hue = (1, 1, .97); arrow(M, .022, .104, .052, "enamel", -1); M.hue = (1, 1, 1); M.lathe([(.008, 0), (.007, .005), (0, .006)], "brass", (0, 0, .052), 9, (np.pi / 2, 0, 0)); M.to("static")
+def cog(M, r, t, n, mat="iron", hub=.3):
+    """Шестерня в плоскости xz вокруг нуля."""
+    M.lathe([(r * hub * .5, -t * .7), (r * hub, -t * .7), (r * hub, -t * .3), (r * .78, -t * .3), (r * .78, -t / 2), (r, -t / 2), (r, t / 2), (r * .78, t / 2), (r * .78, t * .3), (r * hub, t * .3), (r * hub, t * .7), (r * hub * .5, t * .7), (r * hub * .5, -t * .7)], mat, n=max(16, n), sharp=.9)
+    for q in np.arange(n) * 2 * np.pi / n: M.box((np.sin(q) * (r + .008), 0, np.cos(q) * (r + .008)), (r * 3 / n, t, .022), mat, "y", 0, r=(0, q, 0), j=0)
+def scrap(M):
+    """Куча лома по колено, радиус 0,45: whole — целая, broken — на полу остались два негодных обломка и ржавая крошка."""
+    q = np.random.default_rng(41); a = np.linspace(0, 2 * np.pi, 27); rr = (0, .06, .12, .18, .24, .30, .35, .39); hh = (.22, .205, .175, .14, .10, .06, .03, -.01); j = q.uniform(-1, 1, (8, 26)); j = np.c_[j, j[:, :1]]
+    M.to("whole"); M.hue = (.52, .42, .36); P = np.array([[(np.cos(t) * r * (1 + .09 * j[k, i]), hh[k] + .030 * j[k, i] * (0 < k < 7), np.sin(t) * r * (1 + .09 * j[k, i])) for i, t in enumerate(a)] for k, r in enumerate(rr)]); M.hue = (.29, .19, .14); M.grid(P, P[..., [0, 2]] * 2., "bark", C=np.array([[.55 + .45 * abs(v) for v in w] for w in j]), flat=True, flip=True)
+    M.hue = RUSTY; M.push((.13, .27, .12), (.55, .3, -.35)); cog(M, .135, .045, 14); M.pop(); M.hue = IRON; M.push((-.24, .16, .20), (1.05, 0, .5)); cog(M, .095, .035, 11, "rust"); M.pop()
+    for c, z, r, m, h in (((-.10, .27, -.05), (.34, .012, .22), (.35, .5, .42), "rust", RUSTY), ((.24, .17, -.17), (.30, .010, .26), (-.45, 1.1, -.30), "boiler", (.5, .46, .42)), ((-.27, .12, -.16), (.26, .014, .20), (.1, -.4, .62), "rust", RUSTY), ((.03, .16, .33), (.24, .010, .17), (.70, .2, .05), "rust", (.50, .46, .42)), ((.32, .10, .12), (.20, .016, .13), (.2, .8, -.6), "iron", IRON)): M.hue = h; M.box(c, z, m, "x", .003, r=r)
+    for c, L, r in (((-.02, .33, .0), .62, (.15, .7, .38)), ((.10, .22, -.22), .50, (.05, -.5, -.22)), ((-.16, .18, .26), .44, (-.1, .25, .30))):        # уголок: две полки
+        M.hue = RUSTY; M.push(c, r); M.box((0, 0, 0), (L, .006, .046), "rust", "x", .001); M.box((0, .021, -.020), (L, .042, .006), "rust", "x", .001); M.pop()
+    M.hue = IRON; M.tube([(-.40, .04, .05), (-.20, .27, .10), (.02, .36, .14), (.22, .33, .20)], .019, "rust", 8); M.tube([(.38, .03, -.10), (.20, .26, -.06), (-.02, .38, -.12), (-.10, .43, -.10)], .013, "iron", 7)
+    t = np.linspace(0, 5 * 2 * np.pi, 56); M.hue = (.50, .44, .40); M.push((.02, .20, -.32), (.25, .4, 1.25)); M.tube([(np.cos(k) * .042, k * .0066 - .10, np.sin(k) * .042) for k in t], .0085, "iron", 5); M.pop()                       # пружина
+    def crumbs(n, R0, R1, y=0.):
+        for _ in range(n): k, r = q.uniform(0, 6.283), q.uniform(R0, R1); M.hue = RUSTY; M.box((np.cos(k) * r, y + .008, np.sin(k) * r), tuple(q.uniform((.02, .008, .012), (.055, .016, .03))), "rust", "x", 0, r=(q.uniform(-.2, .2), q.uniform(0, 3), q.uniform(-.2, .2)), j=0)
+    crumbs(12, .36, .46); [crumbs(7, R0, R0 + .06, y) for R0, y in ((.10, .185), (.18, .14), (.26, .085))]; M.to("broken"); crumbs(16, .05, .40); M.hue = RUSTY; M.tube([(-.30, .018, -.10), (-.12, .020, .02), (-.05, .045, .10), (.0, .11, .13)], .018, "rust", 8)
+    M.push((.17, .022, -.08), (.10, .7, .06)); M.box((0, 0, 0), (.26, .010, .17), "rust", "x", .002); M.box((.115, .030, 0), (.05, .008, .168), "rust", "z", .001, r=(0, 0, .95)); M.pop(); M.hue = (1, 1, 1)
+def locker(M):
+    """Железный шкафчик 0,76×0,48×0,90, лицом к +z, верх плоский. whole — заперт; broken — дверца отогнута ломом и открыта, внутри пустые полки."""
+    W, D, H, T = .76, .48, .90, .014; G = (.60, .64, .56); F = D / 2; M.to("static"); M.hue = G
+    for x in (-1, 1): M.box((x * (W - T) / 2, H / 2 + .02, -.008), (T, H - .04, D - .016), "paint", "y", .003)
+    M.box((0, H - T / 2, 0), (W + .012, T, D + .006), "paint", "x", .004); M.hue = (.42, .45, .40); M.box((0, H / 2, -D / 2 + .008), (W - T, H - .02, .010), "paint", "y", 0); M.box((0, .075, -.01), (W - 2 * T, T, D - .05), "paint", "x", 0)
+    for y in (.345, .61): M.box((0, y, -.02), (W - 2 * T, .010, D - .08), "paint", "x", 0); M.box((0, y - .012, F - .062), (W - 2 * T, .030, .006), "paint", "x", 0)
+    M.hue = G; M.box((0, .045, F - .012), (W - 2 * T, .05, T), "paint", "x", .003); M.box((0, H - .037, F - .012), (W - 2 * T, .046, T), "paint", "x", .003); [M.box((x * (W / 2 - .027), H / 2, F - .012), (.030, H - .12, T), "paint", "y", .003) for x in (-1, 1)]
+    M.hue = BLACK; [M.box((x * (W / 2 - .035), .012, z), (.05, .024, .05), "iron", "x", .003) for x in (-1, 1) for z in (-F + .035, F - .035)]; M.hue = IRON; [M.tube([(-W / 2 + .034, y - .035, F + .004), (-W / 2 + .034, y + .035, F + .004)], .008, "iron", 7) for y in (.20, .72)]
+    w, y0, y1 = .682, .078, .858; us, vs = np.linspace(0, 1, 8), np.linspace(0, 1, 11); th = .007
+    def door(bend):
+        """Начало у петель, полотно вдоль +x, лицо к +z. bend — на сколько лом вывернул край у замка."""
+        off = lambda u, v: bend * u ** 2.2 * np.exp(-((v - .56) / .27) ** 2) - bend * .22 * u * np.sin(v * 7); P, U, C = [], [], []
+        for v in np.r_[vs[0], vs, vs[-1]]:
+            k = len(P); d = 0 if k in (0, len(vs) + 1) else th; row = [(u * w, y0 + v * (y1 - y0), off(u, v) + d) for u in us] + [(u * w, y0 + v * (y1 - y0), off(u, v) - d) for u in us[::-1]]; row.append(row[0]); P.append(row); U.append([(x + (.9 if i > 7 else 0), y) for i, (x, y, z) in enumerate(row)]); C.append([1. - .25 * (abs(v - .5) > .46) for _ in row])
+        M.grid(np.array(P), np.array(U), "paint", C=np.array(C), flip=False)
+        for v in (.80, .84, .88, .92): M.box((w / 2, y0 + v * (y1 - y0), th + .003 + off(.5, v)), (.24, .010, .010), "paint", "x", .002, r=(-.5, 0, 0), C=.75)                                    # жалюзи
+        return off
+    hx = -W / 2 + .039; M.to("whole"); M.hue = G; M.push((hx, 0, F + .003)); door(0.); M.hue = (.70, .66, .52); M.box((w * .5, .66, th + .001), (.15, .055, .003), "enamel", "x", 0); M.hue = IRON; M.box((w - .035, .50, th + .004), (.085, .032, .006), "iron", "x", .001); M.tube([(w - .12, .43, th), (w - .12, .43, th + .032), (w - .12, .57, th + .032), (w - .12, .57, th)], .007, "steel", 7)
+    M.hue = (.50, .44, .36); M.box((w - .012, .462, th + .020), (.046, .044, .020), "brass", "y", .005); M.tube([(w - .026, .480, th + .020), (w - .026, .508, th + .020), (w + .002, .508, th + .020), (w + .002, .480, th + .020)], .0042, "steel", 6); M.pop()          # навесной замок
+    M.to("broken"); M.hue = G; M.push((hx, 0, F + .003), (0, -1.92, .012)); f = door(.17); M.hue = (.70, .66, .52); M.box((w * .5, .66, th + .003 + f(.5, .74)), (.15, .055, .003), "enamel", "x", 0, r=(0, -.10, .12)); M.hue = IRON; M.tube([(w - .12, .43, f(.82, .45) + th), (w - .12, .43, f(.82, .45) + .04), (w - .12, .57, f(.82, .63) + .04), (w - .12, .57, f(.82, .63) + th)], .007, "steel", 7); M.pop()
+    M.hue = IRON; M.box((W / 2 - .035, .50, F + .012), (.060, .032, .005), "iron", "x", .001, r=(0, -.9, .25)); M.hue = (.50, .44, .36); M.box((.20, .012, F + .17), (.046, .020, .044), "brass", "x", .005, r=(0, .7, 0)); M.hue = (1, 1, 1)
+THINGS = {"scrap": (scrap, "train"), "locker": (locker, "train"), "lever": (lever, "train"), "pointer": (pointer, "train"), "repeater": (repeater, "train"), "semaphore": (semaphore, "train"), "switch": (switch, "train"), "watertower": (watertower, "train"), "gate": (gate, "train"), "winch": (winch, "train"), "crank": (lambda M: held(M, True), "train"), "crank_broken": (lambda M: held(M, False), "train")}
+CAMS = {"scrap": [((.75, 1.0, 1.15), (0, .16, 0), 48)], "locker": [((.95, 1.35, 1.75), (0, .45, .1), 50)], "lever": [((1.6, 1.5, -2.0), (0, .75, 0), 52), ((1.35, 1.05, -.75), (.5, .75, 0), 45)], "pointer": [((.9, 1.8, -4.4), (0, 1.6, 0), 48)], "repeater": [((.10, .06, .42), (0, 0, .02), 40)],"semaphore": [((1.9, 1.7, -5.6), (.1, 2.9, 0), 58), ((1.1, 4.3, -1.7), (.15, 4.75, 0), 50), ((-1.6, 1.3, -1.5), (0, 1.1, 0), 55)],
         "switch": [((1.5, 1.35, -1.7), (-.15, .6, .05), 50)], "watertower": [((3.6, 1.7, -3.4), (.2, 1.9, .6), 58), ((1.5, 1.5, -1.6), (0, 1.0, 0), 50)], "gate": [((2.2, 1.7, -8.6), (0, 3.6, 0), 60), ((1.6, 1.9, -2.7), (.5, 1.7, 0), 55)], "winch": [((1.3, 1.45, -1.5), (0, .5, 0), 48)], "crank": [((.45, .35, .35), (0, .03, -.1), 40)], "crank_broken": [((.32, .28, .28), (0, .03, -.05), 40)]}
 def clean(P, N, C): return C * (1 + .16 * np.sin(P @ np.array([31., 47, 39])) * np.sin(P @ np.array([-53., 21, 29])))[:, None]
 def tint(P, N, C):
@@ -142,18 +231,29 @@ def occlude(obs):
         me = o.data; a = me.color_attributes.new("ao", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color = a; bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type="AO")
         n = len(me.loops); v = np.empty(n * 4, np.float32); me.color_attributes["ao"].data.foreach_get("color", v); t = np.empty(n * 4, np.float32); me.color_attributes["tint"].data.foreach_get("color", t); t = t.reshape(-1, 4); t[:, :3] *= (.30 + .70 * np.clip(v.reshape(-1, 4)[:, :1], 0, 1)); me.color_attributes["tint"].data.foreach_set("color", t.ravel()); me.color_attributes.remove(me.color_attributes["ao"]); me.color_attributes.active_color = me.color_attributes["tint"]
 def make(n):
-    bl.reset(); look.MADE.clear(); MV.clear(); M = Mesh(); THINGS[n][0](M); print("треугольники:", n, M.tris(), {k: M.tris([k]) for k in M.o}); return M, M.build(look.mat, clean if n.startswith("crank") else tint)
+    bl.reset(); look.MADE.clear(); MV.clear(); M = Mesh(); THINGS[n][0](M); print("треугольники:", n, M.tris(), {k: M.tris([k]) for k in M.o}); obs = M.build(look.mat, clean if n.startswith("crank") else tint)
+    if n == "pointer": g, m = obs["glow.headlight"], obs["mv.arm"]; g.parent = m; g.location = (0, 0, 0)      # огоньки ходят вместе со стрелой
+    return M, obs
 def main(do, *names):
+    if "set" in names: os.environ["SET"] = "1"; names = [n for n in names if n != "set"]
     for n in names or THINGS:
         M, obs = make(n)
         if do == "shot":
             from cars import scene
             for k, v in obs.items():
                 if k in ("glow.red", "glow.green"): v.data.materials.clear(); v.data.materials.append(bl.emissive(k, (1, .05, .02) if "red" in k else (.1, .9, .4), 14))
-            w = bpy.context.scene.world.node_tree.nodes["Background"]; bl.box("tmp.ground", (40, .1, 40), (0, -.45 if n.startswith("crank") else -.05, 0), "gravel", 0); w.inputs[0].default_value = (.55, .62, .72, 1); w.inputs[1].default_value = .9; bl.area("sky.key", (5, 8, -7), (0, 2, 0), (4, 4), 2600, (1, .95, .88))
-            for i, (e, l, f) in enumerate(CAMS[n]): bl.shot(f"out/{n}-{i}.png", e, l, f, (760, 900), 48)
+            t = float(os.environ.get("SET", 0))
+            for k, m in MV.items():
+                if "axis" in m: ax = {"x": (0, 1), "y": (2, 1), "z": (1, -1)}[m["axis"]]; obs["mv." + k].rotation_euler[ax[0]] = ax[1] * (m["from"] + (m["to"] - m["from"]) * t)
+            if t >= 1 and "broken" in obs: obs["whole"].hide_render = True
+            w = bpy.context.scene.world.node_tree.nodes["Background"]; bl.box("tmp.ground", (40, .1, 40), (0, -.45 if n.startswith("crank") or n == "repeater" else -.05, 0), "gravel", 0); w.inputs[0].default_value = (.55, .62, .72, 1); w.inputs[1].default_value = .9; bl.area("sky.key", (5, 8, -7), (0, 2, 0), (4, 4), 2600, (1, .95, .88))
+            if "broken" in obs and t < 1: obs["broken"].hide_render = True
+            for i, (e, l, f) in enumerate(CAMS[n]): bl.shot(f"out/{n}-{i}{'-set' if t else ''}.png", e, l, f, (760, 900), 48)
         else:
-            os.makedirs("out/props", exist_ok=True); n.startswith("crank") or bl.box("tmp.ground", (8, .1, 8), (0, -.05, 0), "gravel", 0); occlude([o for k, o in obs.items() if k[:4] != "glow"]); bl.uv1 = lambda *a, **k: None
+            os.makedirs("out/props", exist_ok=True); n.startswith("crank") or bl.box("tmp.ground", (8, .1, 8), (0, -.05, 0), "gravel", 0); two = [k for k in ("whole", "broken") if k in obs]; [setattr(obs[k], "hide_render", True) for k in two]; occlude([o for k, o in obs.items() if k[:4] != "glow" and k not in two])
+            for k in two: obs[k].hide_render = False; occlude([obs[k]]); obs[k].hide_render = True
+            for k in two: obs[k].hide_render = False
+            bl.uv1 = lambda *a, **k: None
             for o in obs.values(): o.data.uv_layers.remove(o.data.uv_layers["UV1"])
-            bl.export("out/props/" + n, bake_light=False, extras={"mv": dict(MV), "lights": []}, layers=THINGS[n][1])
+            bl.export("out/props/" + n, bake_light=False, keep=("whole", "broken"), extras={"mv": dict(MV), "lights": []}, layers=THINGS[n][1])
 if __name__ == "__main__": main(*sys.argv[1:])

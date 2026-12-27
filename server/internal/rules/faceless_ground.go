@@ -176,7 +176,7 @@ func (r *Rules) beside(s, off float32) (x, z float32) {
 // wait: in the queue. The body faces the door, the head follows who goes by. When
 // the boarding begins, all the suitcases fall at once.
 func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
-	e.State |= monStares
+	e.State |= monStares | monCase
 	if s.lit {
 		e.State |= monLit
 	}
@@ -194,6 +194,7 @@ func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
 			return
 		}
 		r.become(e, modeCome)
+		e.State &^= monCase
 		e.Play(proto.AnimGallop)
 		r.emit(ev{what: proto.WhatFall, src: e.ID, at: e, key: "suitcase"})
 	} else {
@@ -201,11 +202,40 @@ func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
 	}
 }
 
+// disperse: a new stop begins with silence, whoever came along with the train goes away.
+func (r *Rules) disperse() {
+	for _, e := range r.mons {
+		m := mon(e)
+		switch m.Mode {
+		case modeCome, modeJump, modeHang, modeRoof, modeIn, modeDrag:
+			if m.Still {
+				continue
+			}
+			r.release(e)
+			if m.Mode != modeHang {
+				m.Entry = -1
+			}
+			r.become(e, modeFlee)
+			m.Around, m.Exit = 8, 0
+			if p := r.nearest(e, false); p != nil {
+				m.Fx, m.Fz = p.WX, p.WZ
+			}
+		}
+	}
+}
+
 func (r *Rules) flee(e *game.Entity, m *Mon, d *monsterDef, dt float32) {
 	if e.Frame != 0 {
+		// From inside it walks out by a door or a window, from the roof and the wall it lets go.
+		if m.Around -= dt; m.Around > 0 && m.Entry < 0 && !r.moving() && e.Y < r.d.train.Frames[e.Frame-1].Roof-0.6 && r.slip(e, m, d, dt) && e.Frame != 0 {
+			return
+		}
 		r.fall(e)
 		r.become(e, modeFlee)
 		return
+	}
+	if m.Mode != modeFlee { // slip has just put it on the ground
+		r.become(e, modeFlee)
 	}
 	anim(e, proto.AnimFlee)
 	p := r.nearest(e, false)
@@ -240,7 +270,7 @@ func (r *Rules) choose(e *game.Entity, m *Mon) {
 	var best *game.Player
 	bs, ring := float32(1e9), false
 	for _, p := range r.g.Players {
-		if !p.Online || p.Loading || p.Frame != 0 {
+		if !r.prey(p) || p.Frame != 0 {
 			continue
 		}
 		h := hero(p)
@@ -345,7 +375,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		speed *= 0.35
 	}
 	p := r.playerOf(r.g.Get(m.Prey))
-	if p == nil || p.Frame != 0 || !p.Online {
+	if p == nil || p.Frame != 0 || !r.prey(p) {
 		if m.Prey = 0; r.moving() {
 			r.gallop(e, m, d, s, dt)
 		} else {
@@ -446,7 +476,7 @@ func (r *Rules) guarded(p *game.Player) bool {
 // a friend beside them is enough to let go.
 func (r *Rules) drag(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	p := r.playerOf(r.g.Get(m.Prey))
-	if p == nil || !p.Online || hero(p).Down == 0 || p.Frame != e.Frame || r.guarded(p) || s.lit || m.Stun > 0 || e.Frame != 0 && r.moving() {
+	if p == nil || !r.prey(p) || hero(p).Down == 0 || p.Frame != e.Frame || r.guarded(p) || s.lit || m.Stun > 0 || e.Frame != 0 && r.moving() {
 		r.release(e)
 		mode := modeCome
 		if e.Frame != 0 {

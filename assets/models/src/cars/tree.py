@@ -1,13 +1,13 @@
 """Ель поперёк пути: python assets/models/src/cars/tree.py export|shot
 Части whole и broken: пока пилят, видна целая, потом две половины за габаритом поезда и чурки у насыпи. Ствол лежит ровно там, где его ждёт выворотень tools/places/windfall.py: точка C, вдоль D, комель на −7,95 м.
-Правила ставят предмет на s+5, выворотень стоит на s+3, а клиент кладёт вещь на землю, на 0,45 ниже рельса; поэтому всё сдвинуто на OFF. Лапы и кора — атлас леса forge (assets/textures/flora), тон хвои из client/src/world/flora/material.ts."""
+Правила ставят предмет в точку tree, там же выворотень и ствол леса; клиент кладёт вещь на землю, на 0,45 ниже рельса, поэтому всё поднято на OFF. Лапы и кора — атлас леса forge (assets/textures/flora), тон хвои из client/src/world/flora/material.ts."""
 import sys, os, subprocess, numpy as np, bpy
 from PIL import Image
 from kit import bl, scans
 from wagon import look
 from wagon.geo import Mesh, norm
 from cars import track
-C, D, S, U = np.array([.58, -.04, .16]), norm(np.array([.976, 0, .218])), norm(np.array([-.218, 0, .976])), np.array([0., 1, 0]); OFF = np.array([0, .45, -2.])
+C, D, S, U = np.array([.58, -.04, .16]), norm(np.array([.976, 0, .218])), norm(np.array([-.218, 0, .976])), np.array([0., 1, 0]); OFF = np.array([0, .45, 0.])
 R = np.random.default_rng(1505); u = R.uniform; BUTT, TIP = -7.95, 8.; NAME = "fallen_tree"
 rad = lambda l: np.interp(l, [BUTT, -7.2, -4, 2, TIP], [.37, .325, .29, .215, .125])
 line = lambda l: C + D * l + S * .06 * np.sin(l * .55 + 1) + U * .03 * np.sin(l * .8)
@@ -85,14 +85,14 @@ def build():
     fw.parent, fb.parent = obs["whole"], obs["broken"]; v = np.array(B.P); near = abs(v[:, 0]).min(); print("ближе всего к оси: лапы", round(near, 2), "| треугольники", {k: sum(len(p.vertices) - 2 for p in o.data.polygons) for k, o in obs.items()}); P = np.array([o[:] for o in (obs["broken"].matrix_world @ q.co for q in obs["broken"].data.vertices)]); print("ближе всего к оси: стволы", round(abs(P[:, 0]).min(), 2)); return obs
 def scene():
     me = bpy.data.meshes.new("tmp.ground"); X = [-20] + GX + [20]; Y = [GY[0]] + GY + [GY[-1]]; n = len(X); me.from_pydata([(x, y, h + OFF[1]) for y in (-14, 18) for x, h in zip(X, Y)], [], [(k, k + 1, n + k + 1, n + k) for k in range(n - 1)]); o = bpy.data.objects.new("tmp.ground", me); bpy.context.scene.collection.objects.link(o); m = bpy.data.materials.new("tmp"); m.diffuse_color = (.05, .05, .04, 1); m.use_nodes = True; m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.06, .06, .045, 1); me.materials.append(m)
-    for x in (-.38, .38): bl.box(f"tmp.rail{x}", (.05, .11, 30), (x, OFF[1] - .055, -2), "steel", 0)
+    for x in (-.38, .38): bl.box(f"tmp.rail{x}", (.05, .11, 30), (x, OFF[1] - .055, 0), "steel", 0)
 def main(do):
     obs = build(); scene()
     if do == "shot":
-        w = bpy.context.scene.world.node_tree.nodes["Background"]; w.inputs[0].default_value = (.55, .62, .72, 1); w.inputs[1].default_value = .8; bl.area("sky.key", (5, 9, -11), (0, 0, -2), (4, 4), 3200, (1, .95, .88))
+        w = bpy.context.scene.world.node_tree.nodes["Background"]; w.inputs[0].default_value = (.55, .62, .72, 1); w.inputs[1].default_value = .8; bl.area("sky.key", (5, 9, -9), (0, 0, 0), (4, 4), 3200, (1, .95, .88))
         for part in ("whole", "broken"):
             for k, o in obs.items(): o.hide_render = k not in (part, "f" + part[0])
-            for i, (e, l, f) in enumerate((((-1.2, 2., -9.5), (.8, .2, -2), 62), ((4.6, 2., -6.2), (3.6, .2, -1.4), 60), ((-3.4, 1.9, -5.2), (-1.7, .1, -2), 55))): bl.shot(f"out/tree-{part}-{i}.png", e, l, f, (900, 620), 40)
+            for i, (e, l, f) in enumerate((((-1.2, 2., -7.5), (.8, .2, 0), 62), ((4.6, 2., -4.2), (3.6, .2, .6), 60), ((-3.4, 1.9, -3.2), (-1.7, .1, 0), 55))): bl.shot(f"out/tree-{part}-{i}.png", e, l, f, (900, 620), 40)
         return
     os.makedirs("out/props", exist_ok=True)
     for part in ("whole", "broken"):
@@ -101,5 +101,5 @@ def main(do):
     for o in obs.values(): o.hide_render = False
     bl.uv1 = lambda *a, **k: None; obs["fw"].parent, obs["fb"].parent = obs["whole"], obs["broken"]
     for k in ("whole", "broken"): obs[k].data.uv_layers.remove(obs[k].data.uv_layers["UV1"])
-    bl.export("out/props/" + NAME, bake_light=False, keep=("whole", "broken"), extras={"mv": {}, "lights": [], "cut": {"glass.fir": {"map": "props/fallen_tree-fir", "rough": .95}}}, layers="train"); K, env = scans.ktx(); subprocess.run([K, "create", "--format", "R8G8B8A8_SRGB", "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "220", firpng(), "out/props/fallen_tree-fir.ktx2"], env=env, check=True); print("ktx2", os.path.getsize("out/props/fallen_tree-fir.ktx2"))
+    bl.export("out/props/" + NAME, bake_light=False, keep=("whole", "broken"), extras={"mv": {}, "lights": [], "cut": {"glass.fir": {"map": "props/fallen_tree-fir", "rough": .95, "leaf": True}}}, layers="train"); K, env = scans.ktx(); subprocess.run([K, "create", "--format", "R8G8B8A8_SRGB", "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "220", firpng(), "out/props/fallen_tree-fir.ktx2"], env=env, check=True); print("ktx2", os.path.getsize("out/props/fallen_tree-fir.ktx2"))
 if __name__ == "__main__": main(sys.argv[1])

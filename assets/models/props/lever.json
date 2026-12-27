@@ -1,0 +1,21 @@
+{
+ "id": "lever",
+ "layers": "train",
+ "tris": {
+  "static": 2884,
+  "broken": 168,
+  "mv.lever": 724,
+  "whole": 168
+ },
+ "lights": [],
+ "mv": {
+  "lever": {
+   "axis": "z",
+   "from": 0.86,
+   "to": -0.86
+  }
+ },
+ "bytes": {
+  ".glb": 49148
+ }
+}

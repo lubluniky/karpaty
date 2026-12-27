@@ -30,6 +30,8 @@ export interface ReplicatedState {
   reason: string;
   me: number;
   chapter: number;
+  /** Куда сервер поставил героя в последний раз и в какой главе: событие place могли не услышать, а место нужно. */
+  place: { frame: number; x: number; y: number; z: number; yaw: number; chapter: number } | null;
   entities: Map<number, NetEntity>;
   objects: Map<number, { state: number; hp: number }>;
   world: World;
@@ -52,6 +54,8 @@ export interface Net {
   readonly state: ReplicatedState;
   /** hero — место и куртка (0 горчичная, 1 синяя), fig — фигура (0 мужская, 1 женская), не сказано — как hero. У напарника она в state.mates. */
   connect(hello: { name: string; hero: number; fig?: number }): void;
+  /** Войти к серверу заново по этому же ключу: он снова пришлёт всё, и место тоже. */
+  renew?(): void;
   /** Раз в кадр, до отрисовки: сглаживает чужих. */
   update(now: number): void;
   /** Путь и вагоны (data/train.json, frames) — без них поезд стоит в нуле. ground — высота земли, wy считается от неё. */

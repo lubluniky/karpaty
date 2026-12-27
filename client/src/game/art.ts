@@ -6,14 +6,14 @@ export type Lod = 0 | 1 | 2;
 export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; dispose(): void }
 export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight?(on: boolean): void; socket?(name: string): Object3D | null | undefined; look?(pitch: number): void }
 /** Безбилетник: тает и поворачивает голову к точке в осях root. */
-export interface MonsterView extends ActorView { setDissolve?(k: number): void; look?(at: Vector3 | null): void }
+export interface MonsterView extends ActorView { setDissolve?(k: number): void; setLook?(id: number): void; setCase?(on: boolean): void; look?(at: Vector3 | null): void }
 /** Руки: root в координатах глаза (−Z вперёд). Рисуются своим углом 50°. */
 export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; update(dt: number): void; dispose(): void }
 export interface TrainView {
   /** units[0] — паровоз, дальше вагоны. Место и поворот ставит игра. */
   units: Object3D[];
   setLamp(unit: number, i: number, k: number): void; setFire(k: number): void; setHeadlight(k: number): void; setDoor(unit: number, id: string, open: number): void;
-  gauge(name: string, k: number): void; lever?(name: string, k: number): void; setSpeed(v: number): void; update(dt: number): void; dispose(): void;
+  gauge(name: string, k: number): void; lever?(name: string, k: number): void; /** Сколько топлива в ящике кабины, 0–1. */ setFill?(what: 'wood' | 'coal', k: number): void; setSpeed(v: number): void; update(dt: number): void; dispose(): void;
 }
 export interface PropView { root: Object3D; setLevel(v: number): void; setDamage(v: number): void; hit(): void; update(dt: number): void; dispose(): void }
 export interface Fx { burst(kind: string, pos: Vector3, dir?: Vector3): void }
@@ -21,11 +21,15 @@ export interface Art {
   initArt(o: { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }): void | Promise<void>;
   preloadArt(kinds: string[]): Promise<unknown>;
   createTrain(): TrainView;
-  createHands(): HandsView;
+  /** Рукав того же цвета, что своя куртка. */
+  createHands(jacket?: 'mustard' | 'navy'): HandsView;
   /** Куртка и фигура выбираются порознь. */
   createPartner(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView;
   createMonster(kind: string): MonsterView;
   createProp(kind: string, variant?: number): PropView;
+  /** Вещь такой, какой её держат перед глазами. Нужна заранее, для прогрева. */
+  createHeld?(item: string): Object3D;
+  /** Есть ли настоящая модель: «props/fallen_tree». */ real?(id: string): boolean;
   fx: Fx;
   updateArt(dt: number, camera: Camera): void;
 }

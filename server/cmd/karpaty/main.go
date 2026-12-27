@@ -36,6 +36,7 @@ func main() {
 	dir := flag.String("dir", "", "корень репозитория: брать assets, data и dist оттуда, а не изнутри программы")
 	save := flag.String("save", filepath.Join(home, "Kintseva", "save.json"), "файл сохранения; рядом живут журнал и замок")
 	fresh := flag.Bool("new", false, "начать заново; прежнее сохранение остаётся рядом")
+	chapter := flag.Int("chapter", 1, "с какой главы начать новую игру")
 	seed := flag.Int64("seed", time.Now().UnixNano(), "зерно случайностей")
 	demo := flag.Int("demo", 0, "без правил: столько монстров гонятся за игроками")
 	mate := flag.Bool("mate", false, "кто играет один, получает напарника; придёт живой — напарник уступит")
@@ -94,13 +95,30 @@ func main() {
 		}
 		_ = os.Remove(*save + ".bak")
 	}
-	rules := newRules(*mate, &personal.File{Path: *own, Stub: files})
+	if *chapter != 1 {
+		if err := playable(files, *chapter); err != nil {
+			scr.fail("start", err)
+		}
+		for _, f := range []string{*save, *save + ".bak"} {
+			if _, err := os.Stat(f); err == nil {
+				scr.fail("start", errors.New("игра уже начата, а -chapter только для новой: добавь -new"))
+			}
+		}
+	}
+	private := &personal.File{Path: *own, Stub: files}
+	rules := newRules(*mate, private)
 	if *demo > 0 {
 		rules = &game.Demo{Monsters: *demo}
 	}
 	g, err := game.New(files, rules, *seed, *save)
 	if err != nil {
 		scr.fail("start", err)
+	}
+	if *chapter != 1 {
+		g.Travel(uint8(*chapter))
+		if err := g.Advance(); err != nil {
+			scr.fail("start", err)
+		}
 	}
 	if f, err := files.Open("index.html"); err == nil {
 		f.Close()
@@ -121,7 +139,7 @@ func main() {
 	defer stop()
 	signal.Ignore(syscall.SIGTSTP) // Ctrl+Z would freeze both players
 	st := &station{ts: ts, scr: scr, local: local, https: *https}
-	door := &host.Server{Game: g, Files: files, Name: st.name}
+	door := &host.Server{Game: g, Files: files, Name: st.name, Personal: private}
 	var wg sync.WaitGroup
 	if !*quiet {
 		host.Awake()
@@ -188,6 +206,16 @@ func lock(path string) (func(), error) {
 		return nil, err
 	}
 	return func() { f.Close() }, nil
+}
+
+// playable: a chapter without its files would be an empty wood.
+func playable(files fs.FS, n int) error {
+	for _, f := range []string{"data/chapters/ch%d.json", "assets/world/ch%d.json"} {
+		if _, err := fs.Stat(files, fmt.Sprintf(f, n)); err != nil {
+			return fmt.Errorf("главы %d нет: не хватает "+f, n, n)
+		}
+	}
+	return nil
 }
 
 // tree looks into the repository first and then into the built client.

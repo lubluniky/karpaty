@@ -16,18 +16,29 @@ c.release();                            // кусок мира ушёл: заг�
 - `priority` можно менять на ходу. Одна и та же карта у двух хозяев грузится один раз.
 - Нормаль лежит в r и g, без z: в шейдере `texture(t, uv).xy * 2. - 1.004`.
 - `?fmt=astc|bc7|etc2|rgba` заставляет распаковать в другой вид, если видеокарта его умеет.
-- Кто сколько занял: `textures(engine.renderer).memory.report(engine.world, engine.scene)`. Число целиком — `engine.stats.mb`. Выше 250 МБ раз в полминуты пишет предупреждение.
+- Кто сколько занял: `textures(engine.renderer).memory.report(engine.world, engine.scene)`. Число целиком — `engine.stats.mb`; пока никто не позвал `textures()` или `ktx2()`, там одни буферы кадра. Выше 250 МБ раз в полминуты пишет предупреждение.
 
 ## Как упаковать и проверить
 
 ```sh
-node tools/tex/pack.mjs ground          # 20 с прямо на Mini, ставить ничего не надо: кодировщик basisu 2.50 приезжает готовым WASI
+# Сжатие ест ядро на слой, поэтому на сервере, а не на Mini. Ставить ничего не надо: кодировщик basisu 2.50 приезжает готовым WASI
+builder run --as forge-2-ИМЯ --cpu 4 --mem 4 --collect packed -- 'node tools/tex/pack.mjs ground --out packed'
 bun tools/tex/mac.mjs out/ 'land.html?at=s:100&head=1'   # снимок любой песочницы в WebKit на Metal, с настоящим ASTC: секунды, прямо на маке
 node tools/tex/pack.mjs --docs          # переписать таблицу весов ниже и источники в assets/LICENSES.md
 node tools/tex/compare.mjs ground color out/cmp.png   # кодировки на своём наборе: числа и лист кропов, 30 с, нужен magick
 # загрузка в Хромиуме и WebKit, обрыв сети, потеря контекста, утечки; по http и не с localhost, как на iPad
 builder run --as forge-2-ИМЯ --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 3 --mem 5 --collect out -- 'npm ci --silent; npm i --no-save --silent playwright@1.66.1; npx vite build --logLevel warn && node tools/tex/check.mjs out'
 ```
+
+Картинки внутри готовой модели, сетка и кости не меняются. Без ключей команда только показывает, что внутри и сколько весит:
+
+```sh
+node tools/tex/glb.mjs assets/models/hands.glb
+node tools/tex/glb.mjs assets/models/hands.glb --color 8x8 --normal 6x6@1024 --orm 8x8@1024 --out packed/hands.glb   # @ — новая сторона
+bun tools/tex/mac.mjs out/ 'art.html?hands=axe&m=loco-cab&torch=1' --over assets/models/hands.glb=packed/hands.glb   # сравнить, не меняя ассет
+```
+
+У рук нормали 1024² и 2048² вплотную дают один и тот же кадр: 41,52 и 41,56 дБ к прежнему файлу. Сборки `hands/make.py`, `hands/lantern.py` и `faceless/man.py` зовут эту команду сами, `TEX=0` отключает.
 
 Новый набор: запись в `tools/tex/sets.mjs`, упаковка, `--docs`. Проверка `npm run check` сверяет вес файлов с записанным, источники слоёв и потолки: старт 30 МБ, глава 12 МБ.
 
@@ -73,5 +84,12 @@ XUASTC — это готовый ASTC, сжатый ещё раз для дис�
 | flora/normal | лес | старт | 512²×5 | xuastc 6x6 | 0.58 | 0.76 | 6.67 |
 | ground/color | земля | старт | 1024²×7 | xuastc 6x6 | 3.36 | 4.18 | 37.33 |
 | ground/normal | земля | старт | 1024²×7 | xuastc 6x6 | 3.36 | 4.18 | 37.33 |
-| **всего: старт** | | | | | **10.46** | **13.41** | |
+| surf-deep-color | тоннель, перевал, станция | глава 3–5 | 1024²×8 | xuastc 6x6 | 3.77 | 4.78 | 42.67 |
+| surf-deep-nrm | тоннель, перевал, станция | глава 3–5 | 512²×8 | xuastc 5x5 | 1.34 | 1.74 | 10.67 |
+| surf-train-color | поезд | старт | 1024²×17 | xuastc 8x8 | 4.22 | 5.67 | 90.67 |
+| surf-train-nrm | поезд | старт | 512²×17 | xuastc 5x5 | 2.57 | 3.69 | 22.67 |
+| surf-world-color | станции | старт | 1024²×10 | xuastc 8x8 | 2.74 | 3.33 | 53.33 |
+| surf-world-nrm | станции | старт | 512²×10 | xuastc 5x5 | 1.59 | 2.17 | 13.33 |
+| **всего: старт** | | | | | **21.58** | **28.27** | |
+| **всего: глава 3–5** | | | | | **5.11** | **6.52** | |
 <!-- /веса -->

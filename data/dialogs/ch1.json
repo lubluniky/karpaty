@@ -65,7 +65,8 @@
     {
      "who": "vira",
      "key": "scene.ch1.second.6",
-     "wait": 3
+     "wait": 3,
+     "until": "done:axe"
     }
    ]
   },
@@ -166,7 +167,8 @@
     {
      "who": "vira",
      "key": "scene.ch1.siege.2",
-     "wait": 3
+     "wait": 3,
+     "until": "done:steam"
     }
    ]
   },
@@ -310,7 +312,7 @@
     },
     {
      "who": "vira",
-     "key": "scene.ch1.stopped.2",
+     "key": "scene.ch1.stopped.3",
      "wait": 3
     }
    ]

@@ -102,6 +102,9 @@ vec4 still( vec2 q, float cell, float amt, float seed, float px, float wiped ) {
   vec3 k = h3( i + seed + mod( c, 97. ) * 3.17 );
   float R = ( .1 + .34 * k.z * k.z * k.z ) * smoothstep( 0., .06, a ) * smoothstep( 1., .8, a ) * wiped;
   if ( r.y > amt || R < .02 ) return vec4( 0. );
+#ifdef CLEAR
+  R *= smoothstep( 0., .09, amt - r.y ); // к середине капля мельчает, а не режется
+#endif
   vec2 d = f - ( k.xy - .5 ) * ( 1. - 2. * R );
   d.y *= .9; d.x *= 1. + .3 * clamp( d.y / R, -.6, 1. );
   float e = length( d ) / R;
@@ -123,11 +126,17 @@ vec4 slide( vec2 q, vec2 dir, float run, float amt, float seed, float px, inout 
   // держится, потом срывается
   float w = run * 5. + k.z * 6.28, s0 = L * ( .72 + .2 * sin( w + .8 * sin( w ) ) );
   float R = .0022 + .0042 * k.y * k.y, back = s0 - s;
+#ifdef CLEAR
+  R *= smoothstep( 0., .09, amt - k.x );
+#endif
   vec2 d = vec2( x - bend( p.y + back, r.x ), - back );
   d.y *= ( back > 0. ? .62 : 1. ) / ( 1. + 1.6 * uFast ); d.x *= 1. + max( 0., back / R ) * .25;
   float e = length( d ) / R, m = x - bend( p.y, r.x );
   vec4 o = vec4( d / R, smoothstep( 1., 1. - clamp( px / R, .06, .9 ), e ) * smoothstep( 1.3, .4, px / R ), e );
   float tail = step( 0., back ) * smoothstep( s0, s0 * .35, back );
+#ifdef CLEAR
+  R *= .5; // след у машиниста тонкий: глаз близко, широкий читался шнурком
+#endif
   track = max( track, smoothstep( R * 1.05, R * .5, abs( m ) ) * tail );
   // сам след — тонкая линза вдоль течения
   float film = smoothstep( R * .95, R * .6, abs( m ) ) * tail * ( .3 + .4 * uFast ) * smoothstep( 1.3, .4, px / R );
@@ -170,18 +179,25 @@ void main() {
 
   // --- вода ---
   vec2 qw = q + ( fine.ra - .5 ) * .0035;
-  vec4 drop = vec4( 0. ); float track = 0.;
+  vec4 drop = vec4( 0. ); float track = 0., thin = 1., lane = 1., rim = 1.;
+#ifdef CLEAR
+  // окно машиниста: по краям густо, середина чище, путь должен читаться
+  { vec2 k = abs( q ) / vPane.zw; rim = smoothstep( .4, .95, max( k.x, k.y ) + ( tile.r - .5 ) * .3 ); thin = mix( .32, 1.45, rim ); lane = mix( .1, .9, smoothstep( .35, .9, k.x ) ); }
+#endif
   if ( rain > .003 ) {
     int kind = abs( vLN.z ) > .7 ? 1 : 0;
     float run = kind == 0 ? uRun.x : uRun.y, turn = kind == 0 ? uTurn.x : uTurn.y; vec4 flow = uFlow[ kind ]; float odd = kind == 0 ? uTurn.z : uTurn.w; vec2 qs = q + vId * 1.7;
-    drop = slide( qs, flow.xy, run, min( 1., rain * ( .8 + .7 * uFast ) ), 3. + odd, px, track, vec2( 0., turn ) );
+    drop = slide( qs, flow.xy, run, min( 1., rain * ( .8 + .7 * uFast ) ) * lane, 3. + odd, px, track, vec2( 0., turn ) );
 #ifndef LOW
-    if ( turn < 1. ) { vec4 o = slide( qs, flow.zw, run, min( 1., rain * ( .8 + .7 * uFast ) ), 4. - odd, px, track, vec2( turn, 1. ) ); if ( o.z > drop.z ) drop = o; }
+    if ( turn < 1. ) { vec4 o = slide( qs, flow.zw, run, min( 1., rain * ( .8 + .7 * uFast ) ) * lane, 4. - odd, px, track, vec2( turn, 1. ) ); if ( o.z > drop.z ) drop = o; }
 #endif
-    float dry = ( 1. - track * .95 ) * ( 1. - .3 * uFast );
-    vec4 o = still( qw + vId, .0175, rain * ( .7 - .4 * uFast ), 11., px, dry ); if ( o.z > drop.z ) drop = o;
+    float dry = ( 1. - track * .95 ) * ( 1. - .3 * uFast ), bead = rain;
+#ifdef CLEAR
+    bead = sqrt( rain ); // мелкие капли сидят на лобовом и после дождя
+#endif
+    vec4 o = still( qw + vId, .0175, rain * ( .7 - .4 * uFast ) * thin, 11., px, dry ); if ( o.z > drop.z ) drop = o;
 #ifndef LOW
-    o = still( mix( q, qw, .35 ) * mat2( .8, .6, -.6, .8 ) + vId, .0066, rain * .62, 29., px, dry ); o.xy = o.xy * mat2( .8, -.6, .6, .8 ); if ( o.z > drop.z ) drop = o;
+    o = still( mix( q, qw, .35 ) * mat2( .8, .6, -.6, .8 ) + vId, .0066, bead * .62 * min( 1.4, thin * 1.5 ), 29., px, dry ); o.xy = o.xy * mat2( .8, -.6, .6, .8 ); if ( o.z > drop.z ) drop = o;
 #endif
   }
   float cov = drop.z * step( .001, dot( drop, drop ) );
@@ -192,6 +208,9 @@ void main() {
   float low = uv.y * .22;
   float steam = saturate( uSteam * 1.5 - smoothstep( 0., .34, edge + low * .5 - uSteam * .16 ) * ( 1.25 - uSteam * .55 ) );
   steam = saturate( steam * ( .82 + .36 * fine.b ) );
+#ifdef CLEAR
+  steam *= mix( .25, 1., rim );
+#endif
   steam = max( steam, mask.g * ( .75 + .3 * fine.b ) ) * ( 1. - mask.r ) * ( 1. - .55 * track );
   float dirt = uDirt * saturate( ( .04 + .5 * smoothstep( .11, .0, edge ) + .22 * smoothstep( .5, .95, tile.r ) ) * ( .5 + fine.r ) + .35 * fine.g * smoothstep( .3, .7, tile.a ) );
 
@@ -246,9 +265,12 @@ void main() {
     vec3 c = in_ > .5 ? street( through ) * 1.5 : room( normalize( vLT * dot( through, vT ) + vec3( 0., 1., 0. ) * dot( through, vB ) + vLN * dot( through, vN ) ) ) * uInside * .8;
     c = ( c + lens ) * ( 1. - .75 * smoothstep( .62, 1., drop.w ) );
     c += lit * .018 * smoothstep( .5, .95, drop.w );
+#ifdef CLEAR
+    c *= 1. - .6 * track; // след темнее капли
+#endif
     rgb = mix( rgb, c, cov * .93 ); a = mix( a, 1., cov * .86 );
   }
-  { float far = rain * smoothstep( .0012, .004, px ) * .16; rgb = mix( rgb, lit * .05 + night * .8, far ); a = 1. - ( 1. - a ) * ( 1. - far * .6 ); }
+  { float far = rain * thin * smoothstep( .0012, .004, px ) * .16; rgb = mix( rgb, lit * .05 + night * .8, far ); a = 1. - ( 1. - a ) * ( 1. - far * .6 ); }
   rgb += track * ( lit * .012 + night * .05 ) * ( 1. - cov );
   // пар: рассеивает и лампу, и луч снаружи
   { float s = steam * .9; vec3 c = lit * .17 + ( in_ > .5 ? night * .55 : vec3( 0. ) ) + vAhead * .15; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }

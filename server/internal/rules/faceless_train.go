@@ -219,6 +219,9 @@ func (r *Rules) fall(e *game.Entity) {
 	r.log("fall", nil)
 }
 
+// knock is the time from one blow at the glass to the next, palm from the start of the clip to the glass.
+const knock, palm = 1.4, 0.4
+
 // hang: outside at a window or a step. First it only looks in.
 func (r *Rules) hang(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	if m.Entry < 0 || m.Entry >= len(r.entries) {
@@ -265,6 +268,12 @@ func (r *Rules) hang(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		return
 	}
 	if m.Cool > 0 {
+		if m.Cool <= knock-palm && m.Cool+dt > knock-palm && w.win != nil && e.Anim&127 == proto.AnimBang { // now the palm is at the glass
+			if r.smash(w.win, d.Breaks, e) {
+				m.Wind = 1.8
+			}
+			return
+		}
 		if m.T < 0.6 || e.Anim&127 != proto.AnimBang {
 			anim(e, proto.AnimHang)
 		}
@@ -274,11 +283,8 @@ func (r *Rules) hang(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		m.Wind = 0.9
 		return
 	}
-	m.Cool = 1.4
+	m.Cool = knock
 	e.Play(proto.AnimBang)
-	if r.smash(w.win, d.Breaks, e) {
-		m.Wind = 1.8
-	}
 }
 
 // roof: goes to where somebody is below and knocks. Sometimes that is all it wants.
@@ -428,7 +434,7 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	bd := float32(1e9)
 	me := r.along(e.Frame, e.Z)
 	for _, o := range r.g.Players {
-		if !o.Online || o.Loading || o.Frame == 0 || o.Y > r.d.train.Frames[o.Frame-1].Roof-0.6 {
+		if !r.prey(o) || o.Frame == 0 || o.Y > r.d.train.Frames[o.Frame-1].Roof-0.6 {
 			continue
 		}
 		l := abs32(r.along(o.Frame, o.Z) - me)

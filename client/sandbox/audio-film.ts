@@ -10,7 +10,7 @@ const speed = (t: number): number => (t < 3 ? 0 : t < 23 ? Math.min(14, (t - 3) 
 plans.ride = { sec: 60, step(t, dt) { audio.scene('inside', 1); move(dt, speed(t)); } };
 plans.out = { sec: 60, step(t, dt) { audio.scene('inside', 0); move(dt, speed(t)); } };
 plans.fear = { sec: 24, step(t, dt) { audio.scene('danger', Math.min(1, t / 18)); move(dt, 0); } };
-const names = Object.keys(NAMES);
+const clamp01 = (x: number): number => Math.min(1, Math.max(0, x)), names = Object.keys(NAMES);
 plans.foley = { sec: names.length * 1.5 + 2, step(t, dt, at) { move(dt, 0); names.forEach((n, i) => { if (at(1 + i * 1.5)) audio.play(n, n.startsWith('step') ? undefined : { x: Math.sin(i) * 3, y: 1.5, z: 2 }); }); } };
 plans.voice = { sec: 26, step(t, dt, at) { audio.scene('inside', 1); move(dt, 6); if (at(1)) { audio.play('scene.ch1.call.1'); audio.play('scene.ch1.call.2'); audio.play('scene.ch1.speaker.1'); } if (at(16)) audio.play('passenger.1', { x: -1, y: 1.6, z: me.z }); if (at(19)) audio.play('scene.ch1.alone.1'); } };
 
@@ -23,6 +23,30 @@ plans.ctl = { sec: 46, step(t, dt, at) {
   if (t > 22) { ph += dt / (t < 34 ? 5.2 : 3.5); audio.breath({ x: 0, y: 2, z: me.z - 14 }, ph % 1); }
 } };
 
+/** Глава 4: рычаг, защёлка, ложная и настоящая Віра, колонка, мост, за хвостом второй ритм с 60 до 8 метров, дыхание и стекло. */
+plans.ch4 = { sec: 74, step(t, dt, at) {
+  const go = t > 27, v = go ? Math.min(9, (t - 27) * 1.2) : 0, m = Math.max(8, 60 - (t - 38) * 1.9), hunt = t > 38 && t < 70, k = hunt ? clamp01((m - 8) / 14) : 1;
+  audio.scene('inside', go ? 1 : 0); audio.scene('ride', v / 14); audio.train({ x: 0, y: 1, z: me.z + 18 }, 0, { v, fire: 0.6, throttle: go ? 0.7 : 0, brake: 0 }); me.way += v * dt; me.z += v * dt; const p = { x: 1.2, y: 1, z: me.z + 1.5 };
+  for (let i = 0; i < 6; i++) if (at(1 + i * 1.1)) audio.play('lever', p); if (at(3)) audio.play('scene.ch4.alone.1'); if (at(8)) audio.play('latch', p); if (at(9.5)) audio.play('scene.ch4.not_me.1'); if (at(16)) audio.play('water', { ...p, x: 3 });
+  for (let i = 0; i < 8; i++) if (at(17 + i * 0.55)) audio.play('step_forest', undefined, 0.6);
+  if (at(21.5)) audio.play('ratchet', p); if (at(22.1)) audio.play('ratchet', p); if (at(22.7)) audio.play('ratchet', p); if (at(24)) audio.play('gate', { x: 6, y: 3, z: me.z + 12 });
+  audio.scene('viaduct', t > 32 && t < 60 ? 1 : 0); audio.scene('bridge', t > 32 && t < 60 ? 1 : 0); const tail = { x: 0, y: 1.5, z: me.z - 14 - m }; audio.chase(hunt ? tail : null, m);
+  if (hunt) ph += dt / (3.5 + 1.7 * k); audio.breath(hunt && m < 40 ? { ...tail, z: me.z - 6 - m * 0.4 } : null, ph % 1); for (const s of [48, 53, 57, 60, 62.5, 64.5, 66]) if (at(s)) audio.play('ice_glass', { x: 1.3, y: 1.7, z: me.z + 0.4 });
+  if (at(40)) audio.play('scene.ch4.behind.1'); if (at(56)) audio.play('scene.ch4.empty.2'); if (at(60)) audio.play('scene.ch4.empty.3');
+} };
+/** Глава 1 ушами игрока, 84 с: вагон идёт, Віра по рации, поезд встаёт, тишина, кто-то идёт снаружи и стучит, шёпот у окна, гудок, поехали. */
+plans.first = { sec: 84, step(t, dt, at) {
+  const v = t < 24 ? 11 : t < 33 ? Math.max(0, 11 - (t - 24) * 1.35) : t < 72 ? 0 : Math.min(11, (t - 72) * 1.1); audio.scene('inside', 1); audio.scene('ride', v / 14); me.way += v * dt; me.z += v * dt;
+  audio.train({ x: 0, y: 1, z: me.z + 22 }, 0, { v, fire: 0.55, throttle: t < 23 || t > 72 ? 0.6 : 0, brake: t > 24 && t < 33 ? 0.7 : 0 });
+  if (at(5)) audio.play('scene.ch1.call.1'); if (at(16)) audio.play('scene.ch1.word.1'); for (const s of [12, 12.6, 13.2, 13.8]) if (at(s)) audio.play('step_wood', undefined, 0.7);
+  const w = clamp01((t - 41) / 13), g = { x: 2.6 - 1.1 * w, y: 0.3, z: me.z - 9 + 9.3 * w }; for (let i = 0; i < 15; i++) if (at(41 + i * 0.86)) audio.play('step_gravel', g, 0.9); audio.threat(t > 46 && t < 69 ? g : null);
+  audio.scene('danger', t > 41 && t < 70 ? Math.min(0.8, (t - 41) / 18) : 0); if (at(55.5) || at(61.5)) audio.play('window_knock', { x: 1.35, y: 1.8, z: me.z + 0.3 }); if (at(58)) audio.play('passenger.1', { x: 1.35, y: 1.7, z: me.z + 0.3 });
+  if (at(64)) audio.play('vira.knock.1'); if (at(69.5)) audio.play('whistle', { x: 0, y: 3, z: me.z + 22 });
+} };
+
+/** Тишина по просьбе сюжета: паровоз рядом, с 5-й секунды hush, на 9-й одно слово, с 14-й всё возвращается. */
+plans.hush = { sec: 20, step(t, _dt, at) { audio.scene('inside', 0); audio.train({ x: 3, y: 1, z: me.z + 4 }, 0, { v: 0, fire: 0.5, throttle: 0, brake: 0 }); audio.scene('hush', t > 5 && t < 14 ? 1 : 0); if (at(9)) audio.play('scene.ch3.controller.2', { x: 1, y: 1.6, z: me.z + 2 }); } };
+
 /** Показ на минуту: вагон на ходу → будка и топка → стоим, шаги → безбілетник → Віра. */
 plans.show = { sec: 66, step(t, dt, at) {
   const v = t < 14 ? 9 : t < 24 ? 7 : Math.max(0, 7 - (t - 24) * 1.7), cab = t > 14 && t < 27 ? 1 : 0; audio.scene('inside', t < 14 || t > 45 ? 1 : 0); audio.scene('cab', cab); audio.train({ x: 0, y: 0, z: me.z + (cab ? 1.5 : 13) }, 0, { v, fire: 0.8, throttle: v > 6 ? 0.6 : 0 }); move(dt, v);
@@ -34,7 +58,7 @@ plans.show = { sec: 66, step(t, dt, at) {
 } };
 
 const p = plans[what]!, c = new OfflineAudioContext(2, Math.ceil(p.sec * R), R), F = 1 / 60;
-(globalThis as { karpatyAudioContext?: unknown }).karpatyAudioContext = c; audio.unlock(); await audio.ready(1); if (what === 'ctl') { await audio.ready(3); await audio.load(['empty']); }
+(globalThis as { karpatyAudioContext?: unknown }).karpatyAudioContext = c; audio.unlock(); await audio.ready(1); if (what === 'ctl' || what === 'hush') { await audio.ready(3); await audio.load(['empty']); } if (what === 'ch4') { await audio.ready(4); await audio.load(['ch2']); }
 let last = 0; const step = (t: number): void => { const a = last; last = t; p.step(t, F, (s) => s >= a && s < t); audio.listener(0, 2.6, me.z, 0); };
 for (let k = 1; k * F < p.sec - 0.01; k++) void c.suspend(k * F).then(() => { step(k * F); void c.resume(); });
 const t0 = performance.now(), b = await c.startRendering(), took = performance.now() - t0, d = [b.getChannelData(0), b.getChannelData(1)];
@@ -43,4 +67,4 @@ s(0, 'RIFF'); o.setUint32(4, 36 + b.length * 4, true); s(8, 'WAVEfmt '); o.setUi
 let peak = 0; const sec: number[] = []; for (let i = 0, e = 0; i < b.length; i++) { for (let k = 0; k < 2; k++) { const x = d[k]![i]!; peak = Math.max(peak, Math.abs(x)); e += x * x; o.setInt16(44 + i * 4 + k * 2, Math.max(-1, Math.min(1, x)) * 32767, true); } if (i % R === R - 1) { sec.push(Math.round(10 * Math.log10(e / R / 2 + 1e-12))); e = 0; } }
 const st = audio.stats(), sum = { what, sec: p.sec, took: Math.round(took), peak: +peak.toFixed(3), rms: sec, pcm: +st.pcm.toFixed(1), files: st.files };
 document.documentElement.dataset.result = JSON.stringify(sum); document.documentElement.dataset.ready = '1'; document.title = 'готово';
-if (q.has('save')) { await fetch('/' + what + '.wav', { method: 'POST', body: o.buffer }); await fetch('/' + what + '.json', { method: 'POST', body: JSON.stringify(sum) }); }
+if (q.has('save')) { await fetch('/' + what + '.wav', { method: 'POST', body: o.buffer }); await fetch('/' + what + '.json', { method: 'POST', body: JSON.stringify(sum) }); document.title = 'записано'; }

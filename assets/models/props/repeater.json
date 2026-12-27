@@ -1,0 +1,19 @@
+{
+ "id": "repeater",
+ "layers": "train",
+ "tris": {
+  "static": 454,
+  "mv.arm": 30
+ },
+ "lights": [],
+ "mv": {
+  "arm": {
+   "axis": "z",
+   "from": 0,
+   "to": 0.785
+  }
+ },
+ "bytes": {
+  ".glb": 10268
+ }
+}
