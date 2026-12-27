@@ -62,7 +62,7 @@ export class Mesh3 {
   }
   bounds() { let r = 0, y = 0, lo = 0; for (let i = 0; i < this.p.length; i += 3) { r = Math.max(r, Math.hypot(this.p[i]!, this.p[i + 2]!)); y = Math.max(y, this.p[i + 1]!); lo = Math.min(lo, this.p[i + 1]!); } return { r, y, lo }; }
 
-  into(g: BufferGeometry) {
+  into<T extends BufferGeometry>(g: T): T {
     const n = this.count, nn = new Int8Array(n * 4), a = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) nn[i * 4 + c] = Math.round(clamp(this.n[i * 3 + c]!, -1, 1) * 127); for (let c = 0; c < 4; c++) a[i * 4 + c] = Math.round(clamp(this.a[i * 4 + c]!) * 255); }
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.p), 3));
