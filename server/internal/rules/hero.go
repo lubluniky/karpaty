@@ -233,7 +233,7 @@ func (r *Rules) body(p *game.Player, h *Hero, dt float32) {
 	if h.Warmth == 0 && h.HP > 25 {
 		h.HP -= 1.2 * dt
 	}
-	run := b.Run / 6.5 // the core counts from 6.5 m/s
+	run := b.Run / game.RunSpeed
 	p.SpeedK = run
 	switch {
 	case h.dodging > 0:
@@ -395,7 +395,7 @@ func (r *Rules) restart() {
 		}
 	}
 	e.V, e.Throttle, e.Brake = 0, 0, 100
-	e.Fire, e.Pressure = max(e.Fire, 30), max(e.Pressure, 20)
+	e.Fire, e.Pressure, e.Water = max(e.Fire, 30), max(e.Pressure, 20), max(e.Water, 60)
 	r.s.Phase = proto.PhaseStop
 	st := r.stopDef()
 	r.s.T, r.s.Spawn, r.s.Calls = min(r.s.T, st.Quiet*0.6), 0, 0
