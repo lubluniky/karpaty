@@ -36,7 +36,7 @@
     { "id": "down", "after": "chase", "steps": [ { "do": "reach", "stop": "dispatch" } ] }
   ],
   "props": [
-    { "id": "repeater", "type": "repeater", "frame": 1, "at": [0.42, 2.86, -1.03], "yaw": 3.14 },
+    { "id": "repeater", "type": "repeater", "frame": 1, "at": [1.10, 2.80, -1.50], "yaw": -1.571 },
     { "id": "switch", "type": "lever", "point": "lever", "yaw": 1.571 },
     { "id": "pointer", "type": "pointer", "point": "lever", "at": [2.2, 0, 1.2], "yaw": -1.571 },
     { "id": "column", "type": "watertower", "point": "column" },
