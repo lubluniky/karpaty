@@ -202,7 +202,7 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 		Types: g.tables.Types, Items: g.tables.Items, Recipes: g.tables.Recipes}).Write(&w)
 	c.out <- w.B
 	p.Loading = true
-	g.Put(p, p.X, p.Z)
+	g.Put(p, p.Frame, p.X, p.Y, p.Z)
 	p.rev++
 	g.rules.Join(p, first)
 	for _, o := range g.clients {
@@ -221,8 +221,8 @@ func (g *Game) seat(token, name string, hero uint8) (p *Player, first bool) {
 	}
 	if p == nil {
 		first = true
-		start := g.Map.Points["start"]
-		e := g.Spawn(proto.KindPlayer, uint16(hero), start.X+float32(len(g.Players))*1.5, start.Z)
+		e := g.Spawn(proto.KindPlayer, uint16(hero), 0, 0)
+		g.SetFrame(e, 2, 0, g.Cars[1].Floor, 1-2*float32(hero))
 		e.R = 0.35
 		p = &Player{Entity: e, Hero: hero, SpeedK: 1}
 		g.Players = append(g.Players, p)

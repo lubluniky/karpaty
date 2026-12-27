@@ -44,10 +44,11 @@ type Entity struct {
 	ID         uint16
 	Kind       uint8 // proto.Kind*
 	Type       uint16
-	X, Z       float32
-	Lift       float32 // metres above the ground: a jump, a bridge, a boat
-	Yaw        float32
-	Anim       uint8 // proto.Anim*
+	Frame      uint8   // 0 the world, 1–3 the engine and the cars; change it with g.SetFrame
+	X, Y, Z    float32 // in the frame. In the world Y is the height above the ground, in a car above the rail
+	Yaw, Pitch float32 // in the frame too
+	WX, WY, WZ float32 // the same place in the world, kept by the core
+	Anim       uint8   // proto.Anim*
 	HP, HPMax  uint16
 	State      uint16 // free bits, for the look: 1 burning, 2 armed, … see docs/story/state.md
 	Value      uint16 // one number for the look: fuel, size of a pile, level
@@ -98,11 +99,16 @@ type Player struct {
 // What Game offers to the rules (see game.go, world.go, nav.go):
 //
 //	g.World                          proto.World: chapter, day, phase, weather, wave, flags; sent when changed
+//	g.Train                          proto.Train: s, v, fire, steam…; write it in Tick, the core moves the cars after it
+//	g.Cars, g.Pose[1..3]             what the cars are (data/train.json) and where they are now
+//	g.SetFrame(e, frame, x, y, z)    onto the train, along it, off it
+//	g.WorldOf(frame, x, y, z)  g.LocalOf(frame, wx, wy, wz)
+//	g.Map.Rail.At(s)                 a point of the rails; g.Map.Rail.Near(x, z) its s; g.CarPose(car, s) a car somewhere else
 //	g.Now                            seconds of play since the new game began, stands still in a pause
 //	g.Players                        []*Player, both heroes, also those offline
 //	g.Get(id)                        *Entity or nil
 //	g.Each(kind, f)                  every entity of a kind
-//	g.Near(x, z, r, f)               entities whose middle is within r, no allocation; f returns false to stop
+//	g.Near(x, z, r, f)               entities of all frames whose middle is within r of a place in the world; f returns false to stop
 //	g.NearObjects(x, z, r, f)        the same for g.Objects, gone ones too
 //	g.Spawn(kind, type, x, z)        *Entity; g.Remove(e)
 //	g.SetObject(i, state, hp)        cut a tree, grow it back
@@ -110,12 +116,14 @@ type Player struct {
 //	g.Height(x, z)  g.Water(x, z)    metres; depth of water, 0 on land
 //	g.Walkable(x, z)  g.CanBuild(x, z, r)
 //	g.Sees(x1, z1, x2, z2)           no hill, tree or wall between
+//	                                 Chase, Go, Flee and Step are for the ground, t may ride the train. In a car: straight on,
+//	                                 no walls, x and z are of the car.
 //	g.Chase(e, t, speed, dt)         a step towards t around trees and walls. Way: Moving, Arrived (they touch),
 //	                                 Walled (no way round: it goes straight and leans on what is in between)
 //	g.Flee(e, x, z, speed, dt)       away from a point
 //	g.Go(e, x, z, speed, dt)         the same to a point
 //	g.Step(e, dx, dz)                a push in metres, slides along what it hits
-//	g.Put(p, x, z)                   moves a hero: respawn, a throw
+//	g.Put(p, frame, x, y, z)         moves a hero: respawn, a throw
 //	g.Emit(ev)  g.EmitTo(p, ev)      something to see or hear, proto.What*
 //	g.Note(p, topic, v)              anything rare as JSON; p nil: to both
 //	g.Pause(on)                      stops time: the only player is in the menu

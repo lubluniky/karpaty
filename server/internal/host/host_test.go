@@ -61,20 +61,21 @@ func TestTwoSeeEachOther(t *testing.T) {
 	addr, stop := start(t, "", 3)
 	defer stop()
 	a, b := dial(t, addr, "", "Один", 0), dial(t, addr, "", "Дві", 1)
-	until(t, "both in", b, func() bool { return b.Me != 0 && len(b.Ents) == 6 && len(b.Mates) == 2 })
+	until(t, "both in", b, func() bool { return b.Me != 0 && len(b.Ents) == 5 && len(b.Mates) == 2 })
 	until(t, "place", a, func() bool { return a.Places == 1 })
-	x, z := a.X, a.Z
+	x, y, z := a.X, a.Y, a.Z
 	for i := 1; i <= 10; i++ {
-		a.Walk(x+float32(i)*0.2, z, 1.5, proto.AnimWalk)
+		a.Walk(2, x, y, z-float32(i)*0.2, 1.5, proto.AnimWalk)
 		time.Sleep(50 * time.Millisecond)
 	}
 	until(t, "the step", b, func() bool {
 		e := b.Ents[a.Me]
-		return e != nil && e.X > x+1.95 && e.Anim == proto.AnimWalk && e.Yaw > 1.4 && e.Yaw < 1.6
+		return e != nil && e.Frame == 2 && e.Y == y && e.Z < z-1.95 && e.Anim == proto.AnimWalk && e.Yaw > 1.4 && e.Yaw < 1.6
 	})
 	// A jump across the map is not a step.
-	a.Walk(x+100, z, 0, 0)
-	until(t, "the correction", a, func() bool { return a.Places == 2 && a.X < x+3 })
+	a.Walk(2, x, y, z+4.5, 0, 0)
+	a.Walk(0, x, y, z+100, 0, 0)
+	until(t, "the correction", a, func() bool { return a.Places >= 2 && a.Frame == 2 && a.Z < z })
 }
 
 func TestComesBack(t *testing.T) {
@@ -84,15 +85,15 @@ func TestComesBack(t *testing.T) {
 	until(t, "in", a, func() bool { return a.Me != 0 && a.Places == 1 })
 	until(t, "in", b, func() bool { return b.Me != 0 && len(b.Ents) > 0 })
 	for i := 1; i <= 5; i++ {
-		a.Walk(a.X+0.25, a.Z, 0, 1)
+		a.Walk(2, a.X, a.Y, a.Z-0.25, 0, 1)
 		time.Sleep(50 * time.Millisecond)
 	}
-	at, me, token := a.X, a.Me, a.Token
+	at, me, token := a.Z, a.Me, a.Token
 	a.Close()
 	until(t, "the friend is away", b, func() bool { return !b.Mates[0].Online })
 	// The same hero without the key, as from the home screen.
 	c := dial(t, addr, "", "Один", 0)
-	until(t, "back", c, func() bool { return c.Me == me && c.Places == 1 && c.X == at })
+	until(t, "back", c, func() bool { return c.Me == me && c.Places == 1 && c.Z == at })
 	// Somebody else for a hero that plays.
 	d := dial(t, addr, "wrong", "Чужий", 1)
 	until(t, "refusal", d, func() bool { return d.Refused == "hero_taken" })
@@ -107,7 +108,7 @@ func TestComesBack(t *testing.T) {
 	defer stop()
 	f := dial(t, addr, e.Token, "", 0)
 	until(t, "after a restart", f, func() bool {
-		return f.Me == me && f.X == at && f.Token == e.Token && len(f.Ents) == 8 && f.Self.HpMax == 100
+		return f.Me == me && f.Z == at && f.Token == e.Token && len(f.Ents) == 7 && f.Self.HpMax == 100
 	})
 }
 
