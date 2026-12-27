@@ -35,7 +35,11 @@ export function comeBack(why: 'load' | 'start'): void {
 }
 export interface App { engine: Engine; net: Net; game: Game; ui: Ui; world: World | null }
 
+/** Сорвалась первая загрузка: сразу говорим об этом и даём кнопку. Сама страница откроется заново через три секунды (main.ts), но не больше четырёх раз подряд, и без кнопки человек остался бы на «Подаємо потяг». */
 export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOptions): Promise<App> {
+  let ui: Ui | null = null; try { return await build(canvas, root, o, (u) => { ui = u; }); } catch (e) { (ui as Ui | null)?.loading(1, 'ui.loading.failed'); throw e; }
+}
+async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOptions, made: (ui: Ui) => void): Promise<App> {
   const [a, au, inp, nc] = await Promise.all([part('../art/index.ts'), part('../audio/index.ts'), part('../input/index.ts'), part('../net/client.ts')]);
   let art = { ...stubArt, ...(a ?? {}) } as Art; const audio = { ...stubAudio, ...((au?.audio as object | undefined) ?? au ?? {}) } as Audio, createInput = (inp?.createInput as CreateInput | undefined) ?? stubInput;
   const engine = createEngine(canvas, { quality: o.quality ?? (weak() ? 'low' : 'auto'), onLost: () => { console.warn('картинка сломалась: видеокарта не вернулась, обновляю страницу'); leave('gl'); } });
@@ -53,7 +57,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
     onTheme: (k) => { (audio as Audio & { theme?: (which: 'open' | 'end' | null) => void }).theme?.(k); }, // тема меню и последней страницы главы
     onRadio: () => { audio.play('radio'); }, // слова владельца идут без голоса, только шум рации
   });
-  ui.loading(0.05);
+  made(ui); ui.loading(0.05);
   await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', get quality() { return engine.quality; } });      // уровень меняется на ходу: искры и пламя читают его каждый кадр
   ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS).filter((k) => !BARE.has(k)), 'shutter']); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
   // Касания ловит вся страница: кнопки рисует интерфейс поверх холста.

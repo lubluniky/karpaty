@@ -20,7 +20,7 @@ export class Feedback {
   world: World | null = null; /** Поезд тронулся (1) или встал (меньше нуля). */ onJerk: ((k: number) => void) | null = null; private worked = -1e9; onPicked: ((item: string) => void) | null = null; onFail: ((key: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
   constructor(private readonly net: Net, private readonly ui: Ui, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly eyes: Eyes, private readonly hero: Hero, private readonly roll: Rolling, private readonly sound: Sound) {}
   private at(v: Seen | null | undefined, e: Event, up: number): Vector3 {
-    if (v && (v.x || v.z)) return this.p.set(v.x, v.y + (v.kind === Kind.build ? 0 : up), v.z);
+    if (v && (v.x || v.z)) return this.p.set(v.x + v.sx, v.y + (v.kind === Kind.build ? 0 : up), v.z + v.sz);
     const g = e.frame ? this.roll.groups[e.frame] : undefined; this.p.set(e.at.x, e.y + up, e.at.z);
     if (g) this.p.applyMatrix4(g.matrix); else if (!(e.has & EventHas.y)) this.p.y += this.world?.height(e.at.x, e.at.z) ?? 0; return this.p;
   }
@@ -93,10 +93,10 @@ export class Feedback {
       case What.heal: if (own || e.dst === s.me) a.play('heal'); break;
       case What.down: { const v = dst ?? src; a.play('down', this.at(v, e, 0.6)); if (v?.id === s.me) { this.eyes.shake(0.7); this.ui.toast('msg.down'); } break; }
       case What.revive: a.play('revive', this.at(dst ?? src, e, 0.8)); break;
-      case What.scream: case What.whisper: { const p = this.at(src, e, 1.6); a.play(e.what === What.scream ? 'scream' : (e.has & 32 && e.key) || 'whisper', p); if (e.what === What.scream) this.shake(p, 0.3); if (e.dst === s.me) this.from(src, e.what === What.scream ? 0.9 : 0.55, e.what === What.scream ? 1 : 1.6); if (e.has & 32 && e.key) /* без ключа в e.key остаётся прошлый */ this.ui.say(WHO[e.key] ?? 'passenger', e.key, e.n / 10 || undefined); break; }
+      case What.scream: case What.whisper: { const p = this.at(src, e, 1.6); a.play(e.what === What.scream ? 'scream' : (e.has & 32 && e.key) || 'whisper', p); if (e.what === What.scream) this.shake(p, 0.3); if (e.dst === s.me) this.from(src, e.what === What.scream ? 0.9 : 0.75, e.what === What.scream ? 1 : 1.6); if (e.has & 32 && e.key) /* без ключа в e.key остаётся прошлый */ this.ui.say(WHO[e.key] ?? 'passenger', e.key, e.n / 10 || undefined); break; }
       case What.say: case What.radio: if (e.key.startsWith('hear.')) { const k = e.key, n = e.n / 10 || undefined; this.sound.hear(k, () => this.ui.say('', k, n)); break; }
         if (WHO[e.key] === 'voice') this.sound.alone(e.n / 10 || 3);
-        if (e.key) { this.ui.say(WHO[e.key] ?? (e.what === What.radio ? 'vira' : ''), e.key, e.n / 10 || undefined); if (WHO[e.key]) { if (e.what === What.radio && WHO[e.key] !== 'voice') a.play('radio', src ? this.at(src, e, 0) : undefined); a.play(e.key, src ? this.at(src, e, 0) : undefined); } } break;
+        if (e.key) { this.ui.say(WHO[e.key] ?? (e.what === What.radio ? 'vira' : ''), e.key, e.n / 10 || undefined); if (WHO[e.key]) { if (e.what === What.radio && WHO[e.key] !== 'voice') a.play('radio', src ? this.at(src, e, 0) : undefined); const p = src ? this.at(src, e, 0) : undefined; a.play(e.key, p); this.sound.said(e.key, p); } } break;
       case What.toast: if (e.key) this.ui.toast(e.key, e.n || undefined); break;
       case What.fail: if (e.key === 'fail.busy' || e.key === 'busy' || (e.key === 'fail.gone' && performance.now() - this.worked < 1500)) break; // последний удар долетает, когда ель уже упала
         if (e.key) { const k = e.key.includes('.') ? e.key : `fail.${e.key}`; this.ui.toast(k); this.onFail?.(k); } a.play('fail'); break;

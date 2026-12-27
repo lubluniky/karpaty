@@ -37,6 +37,7 @@ type Hero struct {
 	Off                       bool    // the flashlight is off
 	Seat                      uint16
 	was                       uint16  // what was in hand before the ticket
+	paper                     float32 // how long the ticket is in the hand after its scene
 	sat                       float64 // since when
 	Seen                      float64 // when they were here last
 	Human                     float64 // when a person was in this hero last, not the helper
@@ -69,8 +70,9 @@ type Hero struct {
 	looked, called              float64
 	signAt                      float64 // when signBy last gave a sign that it is going to hit, for the journal
 	signBy                      uint16
-	lost                        int // seconds far from the train
-	idle                        int // seconds on the ground without a move
+	weak                        float64 // when they were last told that a bare hand is not enough
+	lost                        int     // seconds far from the train
+	idle                        int     // seconds on the ground without a move
 }
 
 // hands are busy with something long. They stop when one steps away, is hit or does something else.
@@ -109,6 +111,9 @@ func (r *Rules) Join(p *game.Player, first bool) {
 	p.Paused = false
 	if !first { // whoever opens the page again was away, even if nobody has noticed
 		r.leave(p, h)
+		if r.shown() {
+			r.pocket(p)
+		}
 	}
 	r.show(p)
 	r.showQuests()
@@ -234,6 +239,11 @@ func (r *Rules) heroes(dt float32) {
 			h.back = r.d.Down.Back // it is counted from when they see something
 		}
 		h.cool, h.dodge, h.dodging, h.grace = h.cool-dt, h.dodge-dt, h.dodging-dt, h.grace-dt
+		if !r.ticket(p.Self.Held) || !r.shown() {
+			h.paper = 0
+		} else if h.paper += dt; h.paper > reading {
+			r.pocket(p)
+		}
 		if h.making > 0 && h.cool <= 0 {
 			r.made(p, h.making)
 		}
@@ -369,6 +379,9 @@ func (r *Rules) warmAt(e *game.Entity) bool {
 	return e.Frame == 1 && hyp(e.X, e.Z+1) < 2.5 && r.s.Engine.Fire > 5 // by the firebox
 }
 
+// reading is how long the ticket stays in the hand after its scene; the page shows the paper for seven.
+const reading = 8
+
 // show copies the state of a hero to what the clients see, touching only what changed.
 func (r *Rules) show(p *game.Player) {
 	h := hero(p)
@@ -393,6 +406,9 @@ func (r *Rules) show(p *game.Player) {
 	set(s.Held != 0 && (s.Held == r.d.tickets[0] || s.Held == r.d.tickets[1]), heroTicket)
 	set(h.Held && h.Down > 0, heroHeld)
 	p.State = st | s.Held<<8
+	if h.Down > 0 { // for who sits it is the place on the bench; seconds till they come round in the car; it stands still while somebody helps
+		p.Value = uint16(math.Ceil(float64(max(0, r.d.Down.WakeAt-h.Down))))
+	}
 
 	fx := uint32(0)
 	add := func(on bool, bit uint32) {
@@ -498,6 +514,7 @@ func (r *Rules) lie(p *game.Player, h *Hero, m *game.Player, lacks bool, dt floa
 func (r *Rules) raiseHero(p *game.Player, hp float32, by *game.Player) {
 	h := hero(p)
 	h.HP, h.Down, h.grace, h.calm, h.Held = hp, 0, 2, 0, false
+	p.Value = 0
 	h.Food, h.Warmth, h.Stamina = max(h.Food, 30), max(h.Warmth, 50), max(h.Stamina, 50)
 	p.Rooted, p.SpeedK = false, 0.8
 	p.Play(proto.AnimIdle)

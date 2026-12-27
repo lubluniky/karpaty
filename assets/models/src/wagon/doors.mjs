@@ -14,7 +14,10 @@ for (const door of j.nodes.filter((x) => /^mv\.door_(front|back)$/.test(name(x))
   const keep = [], take = []; for (let i = 0; i < ix.a.count; i += 3) { const t = [0, 1, 2].map((k) => ix.at(i + k)); (t.every(grip) ? take : keep).push(...t); }
   const list = [...new Set(take)], at = list.map(P), mm = (c, f) => Math[f](...at.map((q) => q[c])), xs = [mm(0, 'min'), mm(0, 'max')], w = Math.sign(xs[0] + xs[1]) * .69, O = [w - Math.sign(w) * .05, FL + .96, 0];
   // в первой модели ручка стояла у петель: переносим её и накладку к свободному краю, рычаг смотрит к середине двери
-  const own = new Set(list); for (let i = 0; i < A.POSITION.a.count; i++) { const [x, y, z] = P(i); if (!own.has(i) && Math.abs(x - Math.sign(w) * .05) < .03 && y > FL + .84 && y < FL + 1.02 && Math.abs(z) > .0185) A.POSITION.put(i, 0, Math.round((x + Math.sign(w) * .59 - T[0]) / S)); }
+  const own = new Set(list), metal = A.COLOR_0.at(list[0], 3), plate = (i, x, y, z) => A.COLOR_0.at(i, 3) === metal && Math.abs(x - Math.sign(w) * .05) < .03 && y > FL + .83 && y < FL + 1.03; let moved = 0; for (let i = 0; i < A.POSITION.a.count; i++) { const [x, y, z] = P(i); if (!own.has(i) && plate(i, x, y, z)) A.POSITION.put(i, 0, Math.round((x + Math.sign(w) * .59 - T[0]) / S)), moved++; }
+  // накладка переезжает целиком: ни один её треугольник не должен растянуться через дверь
+  for (let i = 0; i < keep.length; i += 3) { const x = [0, 1, 2].map((k) => P(keep[i + k])), y = x.map((q) => q[1] - FL); if (keep.slice(i, i + 3).some((v) => A.COLOR_0.at(v, 3) === metal) && Math.min(...y) > .8 && Math.max(...x.map((q) => q[0])) - Math.min(...x.map((q) => q[0])) > .1) throw new Error(`накладка порвана: ${x.map((q) => q.map((v) => v.toFixed(3)))}`); }
+  console.log('вершин накладки', moved);
   at.forEach((q) => { q[0] = w - q[0]; });
   console.log(name(door), 'треугольников в ручке', take.length / 3, 'из', ix.a.count / 3, 'x', xs.map((v) => v.toFixed(3)), 'y', mm(1, 'min').toFixed(3), mm(1, 'max').toFixed(3), 'z', mm(2, 'min').toFixed(3), mm(2, 'max').toFixed(3), 'ось', O.map((v) => v.toFixed(3)));
   if (take.length < 60) throw new Error('ручка не найдена'); brass ??= [0, 1, 2, 3].map((c) => Math.round(list.reduce((s, i) => s + A.COLOR_0.at(i, c), 0) / list.length)); if (new Set(list.map((i) => A.COLOR_0.at(i, 3))).size > 1) throw new Error('в ручку попала чужая деталь');
