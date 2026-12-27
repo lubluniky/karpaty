@@ -67,7 +67,8 @@ export class Actor implements MonsterView, PartnerView {
   private live: Live[] = []; private mixed = 0; private mix = 0; private was = ''; private after = ''; private place = -1; private perch = 0; private melts = false; private melt = 0; private mist = 0; private size = 1; private solid = true; private near = true;
   /** 1 — фигура целая, 0 — камера внутри неё. */ private readonly whole = { value: 1 }; private seen = -1;
   /** Где стоял в прошлый раз: в осях родителя и в настоящих координатах. slip — на сколько тело ещё отстаёт от места, которое сервер уже сменил. */
-  private home: Object3D | null = null; private readonly spot = new Vector3(); private readonly real = new Vector3(); private readonly slip = new Vector3(); private late = 1; private lag = 0; private drop = false;
+  private home: Object3D | null = null; private readonly spot = new Vector3(); private readonly real = new Vector3(); private readonly slip = new Vector3(); private left = 0; private fell = 0; private loose = 0; private drop = false;
+  /** Сколько ещё доигрывать удар или срыв, что бы ни прислал сервер. */ private hold = 0;
   private readonly id: string;
   /** id — имя модели, а у Мавки сразу сама модель: своя сетка с картами напарника. */
   constructor(id: string | Promise<Model | null>, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { this.id = typeof id === 'string' ? id : ''; this.root.castShadow = true; if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; else if (LOOKS[this.id]) this.mark = (state) => { this.place = state; }; void (typeof id === 'string' ? model(id) : id).then((m) => { if (m && !this.gone) this.dress(m); }); }
@@ -123,12 +124,12 @@ export class Actor implements MonsterView, PartnerView {
     return { lods, scale: Number(m.info.size ?? 1), pace: { ...PACE, ...(m.info.pace as Moving | undefined) }, on };
   }
   setState(anim: number, speed: number): void {
-    this.speed = speed; const a = anim & 127; if (anim === this.seq && a === this.want) return; this.seq = anim; this.want = a; if (!this.mixer) return;
+    this.speed = speed; const a = anim & 127; if (anim === this.seq && a === this.want) return; this.seq = anim; this.want = a; if (!this.mixer || (this.hold > 0 && AnimNames[a] !== 'die')) return;
     let n: string | undefined = (this.over ? this.pose?.next : null) ?? this.pose?.clip ?? this.where(tool(AnimNames[a] ?? 'idle', this.item)); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
     // Встаёт с земли: тот же клип назад, и только потом то, чего просят. Упал снова, не успев встать, — ложится с того же места.
     if (this.rise > 0) { if (n === 'down') this.rise = 0; return; }
     if (this.name === 'down' && this.cur && n !== 'down') { this.rise = RISE; const c = this.cur; c.time = c.getClip().duration; c.paused = false; c.enabled = true; return; }
-    const low = LOW.has(this.was);
+    const low = LOW.has(this.was); if (this.melts && n === 'hit' && this.name === 'hit') return;      // вздрогнул раньше, по убыли здоровья
     if (this.name === 'rise' && FEET.has(n)) { this.after = n; return; }
     if (low && FEET.has(n) && this.acts.has('rise')) { this.after = n; this.play('rise', 0.1); return; }
     this.play(n, this.solo.has(n) ? low || this.was === 'rise' ? 0.22 : 0.08 : FADE);
@@ -136,26 +137,32 @@ export class Actor implements MonsterView, PartnerView {
   }
   /** Одни и те же hang, bang и peek сервер зовёт за окном, у двери вагона и на крыше. По биту места берём позу, которая там возможна. */
   private where(n: string): string {
-    if (!this.melts || this.place < 0 || !this.acts.has('knock')) return n; if (n === 'flee') return 'gallop'; if (n === 'stunned' && this.high() && this.acts.has('fall')) return 'fall';      // бит места сервер гасит на такт позже, поэтому он тут не нужен
+    if (!this.melts || this.place < 0 || !this.acts.has('knock')) return n;
+    // Был на поезде снаружи, а теперь ни снаружи, ни внутри: сорвался. Сервер после удара сразу шлёт flee, поэтому смотрим на место, а не на слово.
+    if (n !== 'die' && (this.place & (HANGS | ROOF | INSIDE)) === 0 && this.high() && this.acts.has('fall')) return 'fall'; if (n === 'flee') return 'gallop';
     if ((this.place & HANGS) !== 0) return this.root.position.y > STEP || !this.acts.has('step') ? n : n === 'hang' || n === 'bang' ? 'step' : n === 'crawl' ? 'mount' : n;
     return n === 'hang' ? 'idle' : n === 'bang' ? (this.place & ROOF) !== 0 ? 'pound' : 'knock' : n === 'peek' && (this.place & INSIDE) !== 0 ? 'walk' : n;
   }
+  /** Ударили: здоровья стало меньше. Сервер на такт спустя уже зовёт его бежать, поэтому вздрагивает здесь. */
+  struck(): void { if (!this.melts || !this.mixer || this.name === 'die' || this.name === 'fall' || this.high()) return; this.play('hit', LOW.has(this.name) ? 0.16 : 0.05); this.hold = 0.42; }
   private high(): boolean { return WALL.has(this.was) || (this.perch & ROOF) !== 0; }
-  /** Сервер переставляет разом: с подножки на землю, с порога в вагон. Тело доезжает само: вниз падает, внутрь дотягивается за время перехода клипа. */
+  /** Сервер переставляет разом или за два такта: с подножки на землю, с порога в вагон. Тело доезжает само: вниз падает, как падают, внутрь дотягивается за время перехода клипа. */
   private follow(dt: number): void {
-    const r = this.root, p = r.parent, b = this.body; if (!p || !b) return; r.updateWorldMatrix(true, false);
+    const r = this.root, p = r.parent, b = this.body, o = this.slip; if (!p || !b) return; r.updateWorldMatrix(true, false);
     if (this.home) {
       if (this.home === p) v.copy(this.spot); else p.worldToLocal(v.copy(this.real).sub(shared.uOrigin.value)); v.sub(r.position); const far = v.length();
-      if (far > 0.5 && far < 5) { this.slip.copy(v.applyAxisAngle(UP, -r.rotation.y)); this.late = 0; this.drop = this.high() && this.slip.y > 0.2; this.lag = this.drop ? Math.max(LAND, Math.sqrt(this.slip.y / 4.9)) : FADE; }
+      if (far < 5 && (far > 0.5 || this.loose > 0)) { o.add(v); if (this.loose <= 0) { this.drop = false; this.left = FADE; } }
     }
-    this.home = p; this.spot.copy(r.position); this.real.setFromMatrixPosition(r.matrixWorld).add(shared.uOrigin.value); if (this.late >= 1) { b.position.x = b.position.y = 0; return; }
-    this.late = Math.min(1, this.late + dt / this.lag); const k = 1 - this.late; b.position.set(this.slip.x * k, this.slip.y * (this.drop ? 1 - this.late * this.late : k), this.slip.z * k);
+    this.home = p; this.spot.copy(r.position); this.real.setFromMatrixPosition(r.matrixWorld).add(shared.uOrigin.value); this.loose -= dt;
+    if (this.drop) { if (o.y > 0) this.fell += 9.8 * dt; o.y -= this.fell * dt; const t = o.y > 0 ? (Math.sqrt(this.fell * this.fell + 19.6 * o.y) - this.fell) / 9.8 : 0; if (t > 0) { o.x *= t / (t + dt); o.z *= t / (t + dt); } else if (this.loose <= 0) { o.set(0, 0, 0); this.drop = false; } else o.y = 0; }
+    else if (this.left > 0) { o.multiplyScalar(Math.max(0, 1 - dt / this.left)); this.left -= dt; } else o.set(0, 0, 0);
+    b.position.copy(o).applyAxisAngle(UP, -r.rotation.y);
   }
   /** Веса ведём сами: у crossFadeTo прерванный переход щёлкает, потому что всегда начинается с 0 и 1. */
   private play(n: string, fade: number): void {
     const act = this.acts.get(n) ?? this.acts.values().next().value; if (!act) return; const once = this.solo.has(n); if (act === this.cur && !once) return;
     let own = false; for (const l of this.live) { l.from = l.act.getEffectiveWeight(); if (l.act === act) own = true; } if (!own) this.live.push({ act, from: this.live.length ? 0 : 1 });
-    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.play(); this.cur = act; this.name = n; this.mixed = 0; this.mix = fade; this.blend(0); this.show();
+    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.play(); if (this.melts && (n === 'fall' || (n === 'die' && this.high()))) { this.drop = true; this.fell = 0; this.loose = 0.35; if (n === 'fall') this.hold = 1.05; } else if (this.name === 'mount') { this.loose = this.left = FADE; } this.cur = act; this.name = n; this.mixed = 0; this.mix = fade; this.blend(0); this.show();
   }
   private blend(dt: number): void {
     if (this.live.length === 1 && this.mixed > 0) return; this.mixed += dt; const k = this.mix > 0 ? Math.min(1, this.mixed / this.mix) : 1; for (const l of this.live) l.act.setEffectiveWeight(l.act === this.cur ? l.from + (1 - l.from) * k : l.from * (1 - k));
@@ -173,9 +180,10 @@ export class Actor implements MonsterView, PartnerView {
     // Вдали хватает 20 и 12 кадров движения в секунду.
     if (this.melt === 0) this.near = lod === 0; this.owed += dt; if (this.skip-- > 0) return; this.skip = lod === 0 ? 0 : lod === 1 ? 2 : 4; const d = this.owed; this.owed = 0;
     if (this.pose?.next && !this.over && this.name === this.pose.clip && this.cur?.paused) { this.over = true; this.seq = -1; this.setState(this.want, this.speed); }
-    if (this.name === 'rise' && this.cur && this.cur.time > 0.62) this.play(this.after, 0.2); if (this.melts) this.follow(d); this.was = this.name; this.perch = Math.max(0, this.place); this.blend(d); const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = this.name === 'fall' && this.late < 1 ? LAND / this.lag : this.rise > 0 ? -this.cur.getClip().duration / RISE : this.name === 'crouch' && this.speed < 0.2 ? 0 : p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
+    if (this.name === 'rise' && this.cur && this.cur.time > 0.62) this.play(this.after, 0.2); if (this.melts) this.follow(d); this.was = this.name; this.perch = Math.max(0, this.place); this.blend(d); const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = this.name === 'fall' && this.drop && this.cur.time > LAND - 0.03 ? 0 : this.rise > 0 ? -this.cur.getClip().duration / RISE : this.name === 'crouch' && this.speed < 0.2 ? 0 : p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
+    if (this.hold > 0 && (this.hold -= d) <= 0) { this.hold = 0; this.seq = -1; this.setState(this.want, this.speed); }
     if (this.rise > 0 && (this.rise -= d) <= 0) { this.rise = 0; this.name = ''; this.seq = -1; this.setState(this.want, this.speed); }
-    if (this.body) { const c = this.cur, t = c && this.name === 'down' ? Math.min(1, c.time / (c.getClip().duration * 0.7)) : 0; if (t > 0 || !this.melts || this.late >= 1) this.body.position.z = -LAY * t * t * (3 - 2 * t); }
+    if (this.body) { const c = this.cur, t = c && this.name === 'down' ? Math.min(1, c.time / (c.getClip().duration * 0.7)) : 0; if (t > 0 || !this.melts) this.body.position.z = -LAY * t * t * (3 - 2 * t); }
     // three пишет в кость, только когда значение клипа изменилось. Взгляд мы домножаем сверху, поэтому сперва возвращаем чистую позу, иначе поворот копится.
     for (const [o, r] of this.clean) o.quaternion.copy(r); this.mixer.update(d); for (const [o, r] of this.clean) r.copy(o.quaternion);
     this.turn(d); if (lod === 0 && this.eyes.l) this.face(d); this.bag?.update(d); this.fade(); if (this.melts) this.cold(d);
@@ -203,7 +211,7 @@ export class Actor implements MonsterView, PartnerView {
   look(at: Vector3 | number | null): void { if (typeof at === 'number') { this.tilt = at * 0.7; return; } this.hasGaze = at !== null && (!this.words || !!this.pose?.gaze); if (at) this.gaze.copy(at); }
   setDissolve(k: number): void {
     this.melt = k; this.root.visible = k < 0.999; if (k > 0) { this.fade(); return; }
-    this.bag?.clear(); this.cased = false; if (this.name === 'die') { for (const l of this.live) l.act.stop(); this.live.length = 0; this.cur = null; this.name = this.was = ''; this.want = this.seq = -1; } this.home = null; this.late = 1; this.fade();
+    this.bag?.clear(); this.cased = false; this.hold = this.left = this.loose = 0; this.drop = false; this.slip.set(0, 0, 0); this.home = null; this.place = -1; this.perch = 0; if (this.name === 'die') { for (const l of this.live) l.act.stop(); this.live.length = 0; this.cur = null; this.name = this.was = ''; this.want = this.seq = -1; } this.home = null; this.late = 1; this.fade();
   }
   /** Человек тает внутри пальто ещё до того, как сервер его убрал, пальто — после. Опустевшее пальто оседает к полу. */
   private fade(): void {
