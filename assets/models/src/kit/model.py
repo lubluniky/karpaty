@@ -7,7 +7,7 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from .sdf import F, V, noise, step
 from .anim import Rig, Pose, ID
-CPU = max(1, len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()); POOL = ThreadPoolExecutor(CPU)
+DRAFT = bool(os.environ.get("DRAFT")); CPU = max(1, len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()); POOL = ThreadPoolExecutor(CPU)
 def ev(f, P, n=65536):
     """Посчитать f(P) кусками на всех ядрах."""
     if len(P) <= n: return np.asarray(f(P), F)
@@ -101,16 +101,17 @@ class Model:
         for p in s.parts: p.v, p.fa, k = one(p); s.log(f"{p.name}: {k} -> {len(p.fa)} тр.")
         s.total = sum(len(p.fa) for p in s.parts); s.log("всего", s.total, "треугольников")
     def atlas(s, S, pad=3):
-        import xatlas; lo, hi, best = 1., 60000., None
+        S = S // 2 if DRAFT else S
+        import xatlas; ar = sum(float(np.linalg.norm(np.cross(p.v[p.fa[:, 1]] - p.v[p.fa[:, 0]], p.v[p.fa[:, 2]] - p.v[p.fa[:, 0]]), axis=1).sum()) / 2 * p.density ** 2 for p in s.parts); g = S * (.62 / ar) ** .5; lo, hi, best = g * .55, g * 1.35, None
         def pack(d):
             A = xatlas.Atlas()
             for p in s.parts: A.add_mesh((p.v * p.density).astype(F), p.fa.astype(np.uint32), normals(p.v, p.fa))
             c, o = xatlas.ChartOptions(), xatlas.PackOptions(); c.max_cost = 3.; c.normal_deviation_weight = 1.2; o.padding = pad; o.resolution = S; o.texels_per_unit = d; o.bilinear = True; o.create_image = False; A.generate(c, o); return A
         for _ in range(9):
-            d = (lo * hi) ** .5 if best else (lo * hi) ** .5; A = pack(d)
+            d = (lo * hi) ** .5; A = pack(d)
             if A.atlas_count == 1 and max(A.width, A.height) <= S: lo, best = d, (A, d)
-            else: hi = d
-            if best and hi / lo < 1.06: break
+            else: hi = d; lo = lo if best else lo * .8
+            if best and hi / lo < 1.09: break
         A, d = best; s.log(f"атлас {S}: {d / 1000:.2f} пикс/мм, занято {A.utilization * 100:.0f}%"); vs, ns, us, fs, pid = [], [], [], [], []; o = 0
         for i, p in enumerate(s.parts):
             m, ix, uv = A[i]; uv = uv * np.array([A.width, A.height]) / S; n = normals(p.v, p.fa); vs.append(p.v[m]); ns.append(n[m]); us.append(uv); fs.append(ix.astype(np.int64) + o); pid.append(np.full(len(ix), i)); p.vr = (o, o + len(m)); o += len(m)
@@ -162,6 +163,7 @@ class Model:
         J[W == 0] = 0; return J, W
     # ---- glb ----
     def save(s, path, lods=(.4, .14), etc1s="", quality=9, raw=False, tex_scale=1.):
+        raw = raw or DRAFT
         J, W = s.weights(); B = bytearray(); views, acc = [], []
         def view(b, target=None):
             while len(B) % 4: B.append(0)
@@ -198,7 +200,7 @@ class Model:
         g["buffers"][0]["byteLength"] = len(B); j = json.dumps(g, ensure_ascii=True).encode(); j += b" " * (-len(j) % 4); raw_b = struct.pack("<III", 0x46546C67, 2, 28 + len(j) + len(B)) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(B), 0x4E4942) + bytes(B); os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         if raw: open(path, "wb").write(raw_b)
         else:
-            d = tempfile.mkdtemp(); open(d + "/a.glb", "wb").write(raw_b); cmd = [os.path.expanduser("~/kit/gltfpack"), "-i", d + "/a.glb", "-o", path, "-kn", "-km", "-ke", "-cc", "-vt", "14", "-vn", "10", "-tc", "-tq", str(quality), "-tj", str(CPU)] + (["-tu", ",".join(x for x in ("color", "normal", "attrib") if x not in etc1s)] if etc1s != "all" else []); r = subprocess.run(cmd, capture_output=True, text=True); print(r.stdout[-400:], r.stderr[-800:])
+            d = tempfile.mkdtemp(); open(d + "/a.glb", "wb").write(raw_b); cmd = [os.environ.get("KIT", "/cache/kit") + "/gltfpack", "-i", d + "/a.glb", "-o", path, "-kn", "-km", "-ke", "-cc", "-vt", "14", "-vn", "10", "-tc", "-tq", str(quality), "-tj", str(CPU)] + (["-tu", ",".join(x for x in ("color", "normal", "attrib") if x not in etc1s)] if etc1s != "all" else []); r = subprocess.run(cmd, capture_output=True, text=True); print(r.stdout[-400:], r.stderr[-800:])
             if r.returncode: raise SystemExit("gltfpack не справился")
         s.log("готово:", path, f"{os.path.getsize(path) / 1e6:.2f} МБ"); json.dump({"id": s.name, "tris": tl, "clips": g["scenes"][0]["extras"]["karpaty"]["clips"]}, open(path[:-4] + ".json", "w"), ensure_ascii=False, indent=1)
 def _lod(s, f, r):
