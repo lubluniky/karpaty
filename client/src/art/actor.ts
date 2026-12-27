@@ -25,7 +25,7 @@ let born = 0; const round = new WeakMap<BufferGeometry, Sphere>();
 /** Чемодан держат, пока стоят на двух ногах. */
 const CARRY = new Set(['idle', 'stare', 'walk', 'peek', 'hit']);
 /** На четвереньках и на ногах: из первых во вторые встают клипом rise, а не за один кадр. */
-const LOW = new Set(['gallop', 'crawl', 'pound']), UP = new Set(['idle', 'stare', 'walk', 'peek', 'knock']);
+const LOW = new Set(['gallop', 'crawl', 'pound']), FEET = new Set(['idle', 'stare', 'walk', 'peek', 'knock']);
 /** Биты State монстра (data/STATE.md): висит на поезде снаружи; на крыше; внутри. */
 const HANGS = 8, ROOF = 16, INSIDE = 32;
 /** Откуда идёт холодный пар, когда безбілетник тает. */
@@ -99,8 +99,8 @@ export class Actor implements MonsterView, PartnerView {
   setState(anim: number, speed: number): void {
     this.speed = speed; const a = anim & 127; if (anim === this.seq && a === this.want) return; this.seq = anim; this.want = a; if (!this.mixer) return;
     let n: string | undefined = this.pose?.clip ?? this.where(AnimNames[a] ?? 'idle'); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle'; const low = LOW.has(this.was);
-    if (this.name === 'rise' && UP.has(n)) { this.after = n; return; }
-    if (low && UP.has(n) && this.acts.has('rise')) { this.after = n; this.play('rise', 0.1); return; }
+    if (this.name === 'rise' && FEET.has(n)) { this.after = n; return; }
+    if (low && FEET.has(n) && this.acts.has('rise')) { this.after = n; this.play('rise', 0.1); return; }
     this.play(n, this.solo.has(n) ? low || this.was === 'rise' ? 0.22 : 0.08 : FADE);
     if (n === 'die' && low && this.cur) this.cur.time = 0.36;      // убит на четвереньках: сразу оседает, а не встаёт, чтобы упасть
   }
