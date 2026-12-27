@@ -21,17 +21,17 @@ func (e *Entity) segment() (ax, az, bx, bz float32) {
 	return e.X - dx, e.Z - dz, e.X + dx, e.Z + dz
 }
 
-// dist is from a point to the middle line of an entity.
+// dist is from a point of the world to the middle line of an entity.
 func dist(e *Entity, x, z float32) float32 {
 	if e.Long == 0 {
-		return hyp(e.X-x, e.Z-z)
+		return hyp(e.WX-x, e.WZ-z)
 	}
 	px, pz := closest(e, x, z)
 	return hyp(px-x, pz-z)
 }
 func closest(e *Entity, x, z float32) (float32, float32) {
 	if e.Long == 0 {
-		return e.X, e.Z
+		return e.WX, e.WZ
 	}
 	ax, az, bx, bz := e.segment()
 	dx, dz := bx-ax, bz-az
@@ -43,13 +43,13 @@ func hyp(x, z float32) float32 { return float32(math.Sqrt(float64(x*x + z*z))) }
 // Dist is from the skin of one to the skin of the other.
 func Dist(a, b *Entity) float32 {
 	if b.Long != 0 {
-		return dist(b, a.X, a.Z) - a.R - b.R
+		return dist(b, a.WX, a.WZ) - a.R - b.R
 	}
-	return dist(a, b.X, b.Z) - a.R - b.R
+	return dist(a, b.WX, b.WZ) - a.R - b.R
 }
 
 func (g *Game) mark(x, z float32, n int) {
-	i := at(x, z)
+	i := g.Map.at(x, z)
 	g.Map.solid[i] = uint8(max(0, int(g.Map.solid[i])+n))
 	g.ways++
 }
@@ -64,7 +64,7 @@ func (g *Game) wall(e *Entity, n int) {
 	for i := 0; i <= k; i++ {
 		t := float32(i) / float32(k)
 		x, z := ax+(bx-ax)*t, az+(bz-az)*t
-		if c := at(x, z); c != last {
+		if c := g.Map.at(x, z); c != last {
 			last = c
 			g.mark(x, z, n)
 		}
@@ -130,11 +130,11 @@ func (g *Game) flowTo(x, z float32) *flow {
 	x0, z0 := cx-span/2, cz-span/2
 	open := func(lx, lz int) bool {
 		wx, wz := lx+x0, lz+z0
-		if lx < 0 || lz < 0 || lx >= span || lz >= span || wx < 0 || wz < 0 || wx >= side || wz >= side {
+		if lx < 0 || lz < 0 || lx >= span || lz >= span {
 			return false
 		}
-		i := wz*side + wx
-		return g.Map.nav[i]&navWalk != 0 && g.Map.solid[i] == 0
+		i := g.Map.cell(wx, wz)
+		return g.Map.nav[i]&(navWalk|navTrain) == navWalk && g.Map.solid[i] == 0
 	}
 	s := int32(span/2*span + span/2)
 	f.dist[s] = 0
@@ -176,12 +176,13 @@ func (g *Game) flowTo(x, z float32) *flow {
 func abs(v int) int { return max(v, -v) }
 
 // ahead gives the point to walk to from x, z; ok is false without a way.
-func (f *flow) ahead(x, z float32) (float32, float32, bool) {
+func (g *Game) ahead(f *flow, x, z float32) (float32, float32, bool) {
 	lx, lz := idx(x)-f.cx+span/2, idx(z)-f.cz+span/2
 	if lx < 1 || lz < 1 || lx >= span-1 || lz >= span-1 {
-		return float32(f.cx) - half + 0.5, float32(f.cz) - half + 0.5, true // too far to know: straight on
+		return float32(f.cx) + 0.5, float32(f.cz) + 0.5, true // too far to know: straight on
 	}
 	best := f.dist[lz*span+lx]
+	lost := best == far // leaning on a wall, in its own cell: do not go through to the other side
 	moved := false
 	var ox, oz int
 	for n := range 2 {
@@ -192,7 +193,7 @@ func (f *flow) ahead(x, z float32) (float32, float32, bool) {
 				if nx < 0 || nz < 0 || nx >= span || nz >= span {
 					continue
 				}
-				if d := f.dist[nz*span+nx]; d < best {
+				if d := f.dist[nz*span+nx]; d < best && !(lost && n == 0 && g.crosses(x, z, float32(nx+f.cx-span/2)+0.5, float32(nz+f.cz-span/2)+0.5)) {
 					best, bx, bz = d, nx, nz
 				}
 			}
@@ -204,14 +205,38 @@ func (f *flow) ahead(x, z float32) (float32, float32, bool) {
 		ox, oz = bx-lx, bz-lz
 		lx, lz, moved = bx, bz, true
 	}
-	return float32(lx+f.cx-span/2) - half + 0.5, float32(lz+f.cz-span/2) - half + 0.5, moved || best < 20
+	return float32(lx+f.cx-span/2) + 0.5, float32(lz+f.cz-span/2) + 0.5, moved || best < 20
+}
+
+// crosses: a wall is between two places close to each other.
+func (g *Game) crosses(x1, z1, x2, z2 float32) (hit bool) {
+	g.Near(x1, z1, 6, func(e *Entity) bool {
+		if e.Solid && e.Long > 0 {
+			ax, az, bx, bz := e.segment()
+			side := func(px, pz, qx, qz, x, z float32) bool { return (qx-px)*(z-pz) > (qz-pz)*(x-px) }
+			hit = side(ax, az, bx, bz, x1, z1) != side(ax, az, bx, bz, x2, z2) && side(x1, z1, x2, z2, ax, az) != side(x1, z1, x2, z2, bx, bz)
+		}
+		return !hit
+	})
+	return
 }
 
 // Chase takes a step towards t.
 func (g *Game) Chase(e, t *Entity, speed, dt float32) Way {
 	if Dist(e, t) <= 0.1 {
-		g.face(e, t.X, t.Z)
+		if e.Frame == t.Frame {
+			g.face(e, t.X, t.Z)
+		} else {
+			x, _, z := g.LocalOf(e.Frame, t.WX, t.WY, t.WZ)
+			g.face(e, x, z)
+		}
 		return Arrived
+	}
+	if e.Frame != 0 {
+		if e.Frame != t.Frame {
+			return Walled
+		}
+		return g.go_(e, t.X, t.Z, speed, dt, t)
 	}
 	x, z := closest(t, e.X, e.Z)
 	return g.go_(e, x, z, speed, dt, t)
@@ -227,8 +252,8 @@ func (g *Game) Go(e *Entity, x, z, speed, dt float32) Way {
 
 func (g *Game) go_(e *Entity, x, z, speed, dt float32, t *Entity) Way {
 	way, tx, tz := Moving, x, z
-	if d := hyp(x-e.X, z-e.Z); d > 2.5 || !g.clear(e.X, e.Z, x, z, t) {
-		ax, az, ok := g.flowTo(x, z).ahead(e.X, e.Z)
+	if d := hyp(x-e.X, z-e.Z); e.Frame == 0 && (d > 2.5 || !g.clear(e.X, e.Z, x, z, t)) {
+		ax, az, ok := g.ahead(g.flowTo(x, z), e.X, e.Z)
 		if ok {
 			tx, tz = ax, az
 		} else {
@@ -268,6 +293,11 @@ func (g *Game) face(e *Entity, x, z float32) {
 // Step moves by dx, dz, slides along what it hits and keeps out of others.
 func (g *Game) Step(e *Entity, dx, dz float32) {
 	x, z := e.X+dx, e.Z+dz
+	if e.Frame != 0 {
+		e.X, e.Z = x, z
+		g.place(e)
+		return
+	}
 	if !g.Walkable(x, z) && g.Walkable(e.X, e.Z) {
 		switch {
 		case g.Walkable(e.X+dx, e.Z):
@@ -287,7 +317,7 @@ func (g *Game) Step(e *Entity, dx, dz float32) {
 			return true
 		})
 		g.Near(x, z, e.R+3, func(o *Entity) bool {
-			if o == e || o.R == 0 {
+			if o == e || o.R == 0 || o.Frame != 0 {
 				return true
 			}
 			if o.Solid {
@@ -298,11 +328,12 @@ func (g *Game) Step(e *Entity, dx, dz float32) {
 			}
 			return true
 		})
+		x, z = g.aside(x, z, e.R)
 	}
 	if (x != wx || z != wz) && !g.Walkable(x, z) {
 		x, z = e.X, e.Z
 	}
-	e.X, e.Z = clamp(x, -half+1, half-1), clamp(z, -half+1, half-1)
+	e.X, e.Z = x, z
 	g.place(e)
 }
 
@@ -327,12 +358,12 @@ func (g *Game) clear(x1, z1, x2, z2 float32, t *Entity) bool {
 	n := int(d*2) + 1
 	end := -1
 	if t != nil {
-		end = at(x2, z2)
+		end = g.Map.at(x2, z2)
 	}
 	for i := 1; i <= n; i++ {
 		k := float32(i) / float32(n)
-		c := at(x1+(x2-x1)*k, z1+(z2-z1)*k)
-		if c != end && (g.Map.solid[c] != 0 || g.Map.nav[c]&navWalk == 0) {
+		c := g.Map.at(x1+(x2-x1)*k, z1+(z2-z1)*k)
+		if c != end && (g.Map.solid[c] != 0 || g.Map.nav[c]&(navWalk|navTrain) != navWalk) {
 			return false
 		}
 	}
@@ -344,11 +375,11 @@ func (g *Game) Sees(x1, z1, x2, z2 float32) bool {
 	d := hyp(x2-x1, z2-z1)
 	h1, h2 := g.Height(x1, z1)+1.5, g.Height(x2, z2)+1.5
 	n := int(d) + 1
-	from, to := at(x1, z1), at(x2, z2)
+	from, to := g.Map.at(x1, z1), g.Map.at(x2, z2)
 	for i := 1; i < n; i++ {
 		k := float32(i) / float32(n)
 		x, z := x1+(x2-x1)*k, z1+(z2-z1)*k
-		c := at(x, z)
+		c := g.Map.at(x, z)
 		if c != from && c != to && g.Map.solid[c] != 0 || g.Height(x, z) > h1+(h2-h1)*k {
 			return false
 		}

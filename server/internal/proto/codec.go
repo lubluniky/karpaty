@@ -24,6 +24,7 @@ func (w *W) F32(v float32) {
 	w.U32(math.Float32bits(v))
 }
 func (w *W) Pos(v float32) { w.I16(Q(v)) }
+func (w *W) Far(v float32) { q := Q32(v); w.Var(uint32(q<<1) ^ uint32(q>>31)) }
 func (w *W) Ang(v float32) { w.U8(QA(v)) }
 func (w *W) Bool(v bool) {
 	if v {
@@ -42,6 +43,9 @@ func (w *W) Str(s string) {
 func Q(v float32) int16 {
 	return int16(math.Floor(math.Max(-32768, math.Min(32767, float64(v)*PosUnit)) + 0.5))
 }
+
+// Q32 is Q without the limit of 512 metres.
+func Q32(v float32) int32 { return int32(math.Floor(float64(v)*PosUnit + 0.5)) }
 
 // UnQ is what the other side gets.
 func UnQ(v int16) float32 { return float32(v) / PosUnit }
@@ -92,6 +96,7 @@ func (r *R) I8() int8     { return int8(r.U8()) }
 func (r *R) I16() int16   { return int16(r.U16()) }
 func (r *R) F32() float32 { return math.Float32frombits(r.U32()) }
 func (r *R) Pos() float32 { return UnQ(r.I16()) }
+func (r *R) Far() float32 { v := r.Var(); return float32(int32(v>>1)^-int32(v&1)) / PosUnit }
 func (r *R) Ang() float32 { return UnQA(r.U8()) }
 func (r *R) Bool() bool   { return r.U8() != 0 }
 func (r *R) Var() uint32 {

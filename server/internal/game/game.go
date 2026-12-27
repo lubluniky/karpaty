@@ -13,9 +13,8 @@ import (
 )
 
 const (
-	half     = 256 // the map goes from -half to half
 	cellSize = 8
-	cells    = 2 * half / cellSize
+	cells    = 64 // the grid is folded: things 512 m apart share a cell, distances tell them apart
 	maxEnts  = 4000
 )
 
@@ -25,6 +24,9 @@ type Game struct {
 	Players []*Player
 	Objects []Object
 	Map     *Map
+	Train   proto.Train
+	Cars    []Car
+	Pose    [Frames]Pose
 	Rand    *rand.Rand
 	Tick    uint32
 
@@ -45,6 +47,9 @@ type Game struct {
 	travel  uint8
 	dirty   map[int]bool // objects that differ from the world file
 	stats   Stats
+	stood   bool // the train stands and is marked in the map
+	stoodAt float32
+	under   []int32
 	saveTo  string
 	saving  chan []byte
 	nextSav float64
@@ -58,6 +63,10 @@ type freed struct {
 func New(files fs.FS, rules Rules, seed int64, save string) (*Game, error) {
 	g := &Game{fs: files, rules: rules, Rand: rand.New(rand.NewSource(seed)), byID: make([]*Entity, 1, 512), in: make(chan input, 256), saveTo: save}
 	g.World.Chapter = 1
+	g.Pose[0] = Pose{cy: 1, cp: 1}
+	if err := g.loadCars(); err != nil {
+		return nil, err
+	}
 	var err error
 	if g.tables, err = rules.Tables(g); err != nil {
 		return nil, fmt.Errorf("rules: %w", err)
@@ -91,10 +100,12 @@ func (g *Game) enter(chapter uint8) error {
 	for _, c := range g.clients {
 		c.objReset = true
 	}
-	start := m.Points["start"]
+	g.Train = proto.Train{S: m.Start}
+	g.stood, g.under = false, g.under[:0]
+	g.roll()
 	for i, p := range g.Players {
 		p.Loading = p.Online
-		g.Put(p, start.X+float32(i)*1.5, start.Z)
+		g.Put(p, 2, 0, g.Cars[1].Floor, 1-2*float32(i))
 	}
 	return nil
 }
@@ -132,16 +143,17 @@ func (g *Game) Each(kind uint8, f func(*Entity)) {
 }
 
 func clamp(v, lo, hi float32) float32 { return max(lo, min(hi, v)) }
-func cellOf(v float32) int            { return int(clamp((v+half)/cellSize, 0, cells-1)) }
+func cellOf(v float32) int            { return int(math.Floor(float64(v) / cellSize)) }
+func cellAt(cx, cz int) int           { return (cz&(cells-1))*cells + cx&(cells-1) }
 
 // Near calls f for the entities whose middle is within r. f may move and remove them.
 func (g *Game) Near(x, z, r float32, f func(*Entity) bool) {
 	for cz := cellOf(z - r); cz <= cellOf(z+r); cz++ {
 		for cx := cellOf(x - r); cx <= cellOf(x+r); cx++ {
-			l := g.grid[cz*cells+cx]
+			l := g.grid[cellAt(cx, cz)]
 			for i := len(l) - 1; i >= 0; i-- {
 				e := l[i]
-				if dx, dz := e.X-x, e.Z-z; !e.gone && dx*dx+dz*dz <= r*r && !f(e) {
+				if dx, dz := e.WX-x, e.WZ-z; !e.gone && dx*dx+dz*dz <= r*r && !f(e) {
 					return
 				}
 			}
@@ -150,7 +162,8 @@ func (g *Game) Near(x, z, r float32, f func(*Entity) bool) {
 }
 
 func (g *Game) place(e *Entity) {
-	c := int32(cellOf(e.Z)*cells + cellOf(e.X))
+	e.WX, e.WY, e.WZ = g.WorldOf(e.Frame, e.X, e.Y, e.Z)
+	c := int32(cellAt(cellOf(e.WX), cellOf(e.WZ)))
 	if e.cell == c {
 		return
 	}
@@ -173,7 +186,7 @@ func (g *Game) lift(e *Entity) {
 // Spawn never fails: past the limit it returns an entity that nobody sees, and says so in the log.
 func (g *Game) Spawn(kind uint8, typ uint16, x, z float32) *Entity {
 	g.serial++
-	e := &Entity{Kind: kind, Type: typ, X: clamp(x, -half+1, half-1), Z: clamp(z, -half+1, half-1), HP: 1, HPMax: 1, serial: g.serial, cell: -1}
+	e := &Entity{Kind: kind, Type: typ, X: x, Z: z, HP: 1, HPMax: 1, serial: g.serial, cell: -1}
 	if len(g.ents) >= maxEnts {
 		log.Printf("too many entities: %d", len(g.ents))
 		e.gone = true
@@ -232,11 +245,10 @@ func (g *Game) SetObject(i int, state, hp uint8) {
 }
 
 // Put moves a hero where the client did not lead them.
-func (g *Game) Put(p *Player, x, z float32) {
-	p.X, p.Z, p.Lift = clamp(x, -half+1, half-1), clamp(z, -half+1, half-1), 0
+func (g *Game) Put(p *Player, frame uint8, x, y, z float32) {
 	p.budget = 1
 	p.epoch++
-	g.place(p.Entity)
+	g.SetFrame(p.Entity, frame, x, y, z)
 }
 
 func (g *Game) Emit(ev proto.Event) {
@@ -284,25 +296,36 @@ func (g *Game) move(p *Player, m *proto.Move) {
 	if m.Epoch != p.epoch {
 		return // sent before they heard where they are now
 	}
-	p.Yaw, p.Lift = m.Yaw, clamp(m.Lift, -4, 6)
-	p.Anim = m.Anim
-	dx, dz := m.X-p.X, m.Z-p.Z
-	d := float32(math.Hypot(float64(dx), float64(dz)))
-	if d < 1.0/proto.PosUnit {
-		return
-	}
-	if !g.allowed(p, m.X, m.Z, d) {
+	ok := g.walk(p, m.Frame, m.X, m.Y, m.Z)
+	p.Yaw, p.Pitch, p.Anim = m.Yaw, m.Pitch, m.Anim
+	if !ok {
 		p.strikes++
-		g.Put(p, p.X, p.Z)
-		return
+		g.Put(p, p.Frame, p.X, p.Y, p.Z)
 	}
-	p.budget -= d
-	p.X, p.Z = m.X, m.Z
-	g.place(p.Entity)
 }
 
-func (g *Game) allowed(p *Player, x, z, d float32) bool {
-	return !(p.Rooted && d > 0.3) && d <= p.budget && g.standable(x, z)
+// walk moves a hero if they could have got there on foot.
+func (g *Game) walk(p *Player, frame uint8, x, y, z float32) bool {
+	d, dy := hyp(x-p.X, z-p.Z), y-p.Y
+	if !g.inside(frame, x, y, z) {
+		return false
+	}
+	if frame != p.Frame {
+		// On or off. The client sees the train where it was a moment ago.
+		wx, wy, wz := g.WorldOf(frame, x, y, z)
+		d, dy = hyp(wx-p.WX, wz-p.WZ), wy-p.WY
+		v := max(g.Train.V, -g.Train.V)
+		if d > 2.5+v*0.5 || dy > 3 {
+			return false
+		}
+		d = min(d, max(p.budget, 0))
+	}
+	if p.Rooted && (d > 0.3 || frame != p.Frame) || d > p.budget || dy > 2.5 {
+		return false
+	}
+	p.budget -= d
+	g.SetFrame(p.Entity, frame, x, y, z)
+	return true
 }
 
 // Advance is one tick without the network. See sim.go for a game without a network.
@@ -320,6 +343,7 @@ func (g *Game) Advance() error {
 	if !g.paused {
 		g.Now += float64(dt)
 		g.rules.Tick(dt)
+		g.roll()
 	}
 	if g.travel != 0 {
 		c := g.travel

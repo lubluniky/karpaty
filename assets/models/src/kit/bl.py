@@ -184,25 +184,29 @@ def shot(out, eye, look, fov=70, size=(960, 540), samples=48, exposure=0., view=
 # ---------- карта света и экспорт ----------
 CH = ("lamp", "sky", "fire")
 def uv1(obs, S, pad=3, density=None):
-    """Вторая развёртка всех предметов в один атлас. density(o) — во сколько раз гуще (видимое крупно) или реже (изнанка)."""
-    import xatlas; from scipy.spatial import cKDTree; P = []; tot = 0
+    """Вторая развёртка всех предметов в один атлас: плоские куски целиком, масштаб настоящий. density(o) — во сколько раз гуще (видимое крупно) или реже (изнанка)."""
+    import xatlas; from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components; P = []; tot = 0; bpy.ops.object.select_all(action="DESELECT")
+    for o in obs: l = o.data.uv_layers.get("UV1") or o.data.uv_layers.new(name="UV1"); o.data.uv_layers.active = l; o.select_set(True)
+    C.view_layer.objects.active = obs[0]; bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(48), margin_method="FRACTION", rotate_method="AXIS_ALIGNED", island_margin=.0005, area_weight=0., correct_aspect=False, scale_to_bounds=False); bpy.ops.object.mode_set(mode="OBJECT")
     for o in obs:
-        me = o.data; me.calc_loop_triangles(); n = len(me.loop_triangles); t = np.empty(n * 3, np.int64); me.loop_triangles.foreach_get("loops", t); lv = np.empty(len(me.loops), np.int64); me.loops.foreach_get("vertex_index", lv); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3); k = density(o) if density else 1.; v = co[lv[t]] * k; tot += float(np.linalg.norm(np.cross(v[1::3] - v[::3], v[2::3] - v[::3]), axis=1).sum() / 2); P.append((o, t, v, lv, co * k))
-    d = S * (.6 / max(tot, 1e-6)) ** .5; best = None
-    for _ in range(8):
+        me = o.data; nl = len(me.loops); lv = np.empty(nl, np.int64); me.loops.foreach_get("vertex_index", lv); co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3); uv = np.empty(nl * 2); l = me.uv_layers["UV1"]; l.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2); f = np.arange(nl).reshape(-1, 3)      # export уже триангулировал
+        key = np.unique(np.hstack([lv[:, None], np.round(uv * 1e5).astype(np.int64)]), axis=0, return_inverse=True)[1].ravel(); n = key.max() + 1; F_ = key[f]; e = np.vstack([F_[:, :2], F_[:, 1:]]); _, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)), False); isl = lab[F_[:, 0]]
+        a3 = np.linalg.norm(np.cross(co[lv[f[:, 1]]] - co[lv[f[:, 0]]], co[lv[f[:, 2]]] - co[lv[f[:, 0]]]), axis=1) / 2; d1, d2 = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]; a2 = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / 2; m = lab.max() + 1; k = np.sqrt(np.bincount(isl, a3, m) / np.maximum(np.bincount(isl, a2, m), 1e-14)) * (density(o) if density else 1.); u = np.zeros((n, 2)); u[key] = uv; u *= k[lab][:, None]; tot += float((a3).sum()) * (density(o) if density else 1.) ** 2; P.append((o, key, u.astype(np.float32), F_.astype(np.uint32)))
+    d = S * (.72 / max(tot, 1e-6)) ** .5; best = None
+    for _ in range(14):
         A = xatlas.Atlas()
-        for o, t, v, lv, co in P: A.add_mesh(co.astype(np.float32), lv[t].reshape(-1, 3).astype(np.uint32))
-        c, p = xatlas.ChartOptions(), xatlas.PackOptions(); c.max_cost = 4.; p.padding = pad; p.resolution = S; p.texels_per_unit = d; p.bilinear = True; A.generate(c, p)
-        if A.atlas_count == 1 and max(A.width, A.height) <= S: best = (A, d); break
-        d *= .93
-    A, d = best; log(f"карта света {S}: {d / 100:.2f} пикс/см, занято {A.utilization * 100:.0f}%")
-    for i, (o, t, v, lv, co) in enumerate(P):
-        m, ix, uv = A[i]; me = o.data; l = me.uv_layers.get("UV1") or me.uv_layers.new(name="UV1"); a = np.zeros((len(me.loops), 2), np.float32); tri = np.asarray(ix).reshape(-1); a[t] = (uv * np.array([A.width, A.height]) / S)[tri]; a[:, 1] = 1 - a[:, 1]; l.data.foreach_set("uv", a.ravel())
-    # ВНИМАНИЕ: у многоугольников треугольники могли попасть в разные острова, поэтому export сначала триангулирует
+        for o, key, u, F_ in P: A.add_uv_mesh(u, F_)
+        c, p = xatlas.ChartOptions(), xatlas.PackOptions(); p.padding = pad; p.resolution = S; p.texels_per_unit = d; p.bilinear = True; p.rotate_charts = True; A.generate(c, p)
+        if A.atlas_count == 1 and max(A.width, A.height) <= S: best = A; break
+        d *= .95
+    A = best; log(f"карта света {S}: {d / 100:.2f} пикс/см, занято {A.utilization * 100:.0f}%")
+    for i, (o, key, u, F_) in enumerate(P): m, ix, uv = A[i]; a = np.asarray(uv)[np.asarray(ix).reshape(-1)] * np.array([A.width, A.height]) / S; a[:, 1] = 1 - a[:, 1]; o.data.uv_layers["UV1"].data.foreach_set("uv", a.astype(np.float32).ravel())
 def bake(obs, S, samples=256, margin=6, bounces=6):
     """R лампы, G улица, B огонь, A затенение. Возвращает (S, S, 4) в линейных единицах освещённости (ровно под белую ламбертову поверхность)."""
-    s = C.scene; img = DATA.images.new("bake", S, S, float_buffer=True, alpha=False); mats = {m for o in obs for m in o.data.materials if m}; tn = []
+    s = C.scene; img = DATA.images.new("bake", S, S, float_buffer=True, alpha=False); mats = {m for o in obs for m in o.data.materials if m}; tn, nl = [], []
     for m in mats: n = m.node_tree.nodes.new("ShaderNodeTexImage"); n.image = img; u = m.node_tree.nodes.new("ShaderNodeUVMap"); u.uv_map = "UV1"; m.node_tree.links.new(u.outputs[0], n.inputs[0]); m.node_tree.nodes.active = n; tn += [(m, n), (m, u)]
+        b = m.node_tree.nodes.get("Principled BSDF")
+        if b and b.inputs["Normal"].links: nl.append((m, b.inputs["Normal"].links[0].from_socket)); m.node_tree.links.remove(b.inputs["Normal"].links[0])      # рельеф добавит игра, в карте света он лишний
     bpy.ops.object.select_all(action="DESELECT")
     for o in obs: o.select_set(True)
     C.view_layer.objects.active = obs[0]; s.cycles.samples = samples; s.cycles.max_bounces = bounces; s.render.bake.margin = margin; s.cycles.use_denoising = False; out = np.zeros((S, S, 4), np.float32); ls = [o for o in DATA.objects if o.type == "LIGHT" or o.name.startswith("glow.")]; hid = {o: o.hide_render for o in ls}; w = s.world.node_tree.nodes["Background"].inputs[1]; w0 = w.default_value
@@ -221,7 +225,11 @@ def bake(obs, S, samples=256, margin=6, bounces=6):
     for o in ls: o.hide_render = hid[o]
     w.default_value = w0; s.cycles.samples = max(32, samples // 4); bpy.ops.object.bake(type="AO", use_clear=True); out[..., 3] = grab()
     for m, n in tn: m.node_tree.nodes.remove(n)
+    for m, k in nl: m.node_tree.links.new(k, m.node_tree.nodes["Principled BSDF"].inputs["Normal"])
     return out
+def soften(E, m=None):
+    """Убрать зерно запекания, не размывая границ островов: шумоподавитель Cycles на запекание не действует."""
+    import cv2; return np.dstack([cv2.bilateralFilter(cv2.medianBlur(E[..., i].astype(np.float32), 3), 5, float(max(1e-4, np.percentile(E[..., i], 95))) * .12, 1.6) for i in range(E.shape[2])])
 def export(path, lm=1024, samples=256, density=None, bake_light=True, keep=(), extras=None, layers="train"):
     """Собрать всё, что есть в сцене: неподвижное -> один объект static, mv.* и glass.* и glow.* отдельно. Пишет path.glb, path-lm.ktx2, path.json. layers — какой набор слоёв читает сетка: train или world (scans.SETS)."""
     from PIL import Image; name = os.path.basename(path); ms = [o for o in DATA.objects if o.type == "MESH" and not o.name.startswith("tmp.")]; sp = [o for o in ms if o.name.split(".")[0] in ("mv", "glass", "glow") or o.name in keep]; st = [o for o in ms if o not in sp]
@@ -239,7 +247,7 @@ def export(path, lm=1024, samples=256, density=None, bake_light=True, keep=(), e
     info = {"id": name, "layers": layers, "tris": {o.name: len(o.data.polygons) for o in obs}, "lights": [{"name": o.name, "pos": [round(o.location.x, 3), round(o.location.z, 3), round(-o.location.y, 3)], "w": round(o.data.energy, 1)} for o in DATA.objects if o.type == "LIGHT"], **(extras or {})}; log("треугольников", sum(info["tris"].values()), info["tris"])
     lit = [o for o in obs if o.name.split(".")[0] != "glass"]; uv1(lit, lm, density=density); solid = [o for o in lit]
     if bake_light:
-        E = bake(solid, lm, samples); q = [max(1e-4, float(np.percentile(E[..., i], 99.7))) for i in range(3)]; info["scale"] = [round(x, 4) for x in q]; I = np.dstack([np.sqrt(np.clip(E[..., i] / q[i], 0, 1)) for i in range(3)] + [np.clip(E[..., 3], 0, 1)]); np.save(f"{scans.TMP}/{name}-lm.npy", E.astype(np.float16)); Image.fromarray((I * 255 + .5).astype(np.uint8)).save(path + "-lm.png"); K, env = scans.ktx(); r = subprocess.run([K, "create", "--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1", "--zstd", "18", path + "-lm.png", path + "-lm.ktx2"], env=env, capture_output=True, text=True); print(r.stdout, r.stderr[-400:])
+        E = soften(bake(solid, lm, samples)); q = [max(1e-4, float(np.percentile(E[..., i], 99.7))) for i in range(3)]; info["scale"] = [round(x, 4) for x in q]; I = np.dstack([np.sqrt(np.clip(E[..., i] / q[i], 0, 1)) for i in range(3)] + [np.clip(E[..., 3], 0, 1)]); np.save(f"{scans.TMP}/{name}-lm.npy", E.astype(np.float16)); Image.fromarray((I * 255 + .5).astype(np.uint8)).save(path + "-lm.png"); K, env = scans.ktx(); r = subprocess.run([K, "create", "--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1", "--zstd", "18", path + "-lm.png", path + "-lm.ktx2"], env=env, capture_output=True, text=True); print(r.stdout, r.stderr[-400:])
     # слой в альфу цвета вершин, лишние материалы прочь
     ids = {n: i for i, n in enumerate(scans.SETS[layers])}; one = {k: DATA.materials.new(k) for k in ("surf", "glass", "glow")}
     for o in obs + [o for o in sp if o not in obs]:
