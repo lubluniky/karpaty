@@ -118,6 +118,7 @@ type balance struct {
 		Fist, Reach, Arc, Swing, SwingCost, Push     float32
 		Work, WorkCost, WorkReach, UseReach          float32
 		Dodge, DodgeCost, DodgeCooldown, HurtGrace   float32
+		HurtBusy                                     float32 // the same for who was at work and did not look around: time to turn
 	}
 	Down struct {
 		Revive, ReviveReach, HP, WakeAt, WakeHP float32
@@ -207,6 +208,7 @@ type step struct {
 	N                                  uint16
 	R                                  float32
 	Least                              float32 // seconds a scene takes, even if all of it is there at once
+	Most                               float32 // and never more: a scene is not a riddle, it goes on by itself
 	Tip                                *tip
 	Help                               []string // what Vira says to those who get nowhere: where it is, then in other words
 	item, build                        uint16
