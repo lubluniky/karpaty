@@ -2,7 +2,37 @@
 
 export const PANES = 16;
 
+/** Улица и лампы: нужны и вершинам, и точкам. */
+const BOTH = /* glsl */`
+uniform vec3 uFogLow, uFogHigh, uMoonC;
+uniform vec4 uMoon;
+uniform float uFlash;
+#if NUM_POINT_LIGHTS > 0
+struct PointLight { vec3 position; vec3 color; float distance; float decay; };
+uniform PointLight pointLights[ NUM_POINT_LIGHTS ];
+#endif
+#if NUM_SPOT_LIGHTS > 0
+struct SpotLight { vec3 position; vec3 direction; vec3 color; float distance; float decay; float coneCos; float penumbraCos; };
+uniform SpotLight spotLights[ NUM_SPOT_LIGHTS ];
+#endif
+
+// Улица в направлении d (в осях камеры): низ чёрный, у горизонта светлее, вверху ночь.
+vec3 street( vec3 d ) {
+  float up = dot( d, viewMatrix[ 1 ].xyz );
+  vec3 c = mix( uFogLow, uFogHigh, smoothstep( .02, .55, up ) );
+  c *= mix( .1, 1., smoothstep( -.12, .16, up ) );
+  float m = max( dot( d, ( viewMatrix * vec4( uMoon.xyz, 0. ) ).xyz ), 0. );
+  return c * ( 1. + 9. * uFlash ) + uMoonC * uMoon.w * ( pow( m, 90. ) * 1.4 + pow( m, 8. ) * .05 );
+}
+float falloff( float d, float range, float decay ) {
+  float a = 1. / max( pow( d, abs( decay ) ), .01 ); if ( range > 0. ) { float k = d / range; k *= k; a *= pow2( saturate( 1. - k * k ) ); }
+  return a;
+}
+`;
+
 export const VERT = /* glsl */`
+#include <common>
+${BOTH}
 attribute vec3 aT, aN;
 attribute vec4 aPane;
 attribute float aId;
@@ -13,7 +43,12 @@ varying vec3 vView, vP;
 flat varying vec3 vT, vB, vN, vLT, vLN, vEye;
 flat varying vec4 vOwn;
 flat varying float vId;
-#include <fog_pars_vertex>
+uniform vec3 uBoxMin, uBoxMax, uFogA, uFogB;
+uniform vec4 uFogShape;
+/** свет ламп на стекле, улица за точкой, дымка перед стеклом: всё это плавное, вершин хватает */
+varying vec3 vLit, vNight;
+varying vec4 vHaze;
+flat varying vec3 vAhead;
 void main() {
   vPane = aPane; vP = position; vLT = aT; vLN = aN; vId = aId; vOwn = uPane[ int( aId ) ];
   vEye = ( inverse( modelMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz;
@@ -22,13 +57,22 @@ void main() {
   vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
   vView = mvPosition.xyz;
   gl_Position = projectionMatrix * mvPosition;
-  #include <fog_vertex>
+  vLit = vec3( 0.0 );
+#if NUM_POINT_LIGHTS > 0
+  for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) { vec3 l = pointLights[ i ].position - vView; float d = length( l ); vLit += pointLights[ i ].color * falloff( d, pointLights[ i ].distance, pointLights[ i ].decay ) * abs( dot( l, vN ) ) / d; }
+#endif
+  float dist = length( vView ); vNight = street( vView / dist ); vAhead = street( dot( position - vEye, aN ) > 0.0 ? vN : - vN );
+  vec3 w = ( modelMatrix * vec4( position, 1.0 ) ).xyz; float b = clamp( ( w.y - cameraPosition.y ) * uFogShape.y, -30.0, 30.0 ), a = clamp( ( cameraPosition.y - uFogShape.x ) * uFogShape.y, -1.0, 30.0 );
+  float low = min( exp( - a ) * ( abs( b ) > 1e-3 ? ( 1.0 - exp( - b ) ) / b : 1.0 ), 2.5 ); vec3 q = max( uBoxMin - vEye, vEye - uBoxMax );
+  // из своего вагона дымки перед стеклом нет
+  float haze = ( 1.0 - exp( - dist * ( uFogShape.w + uFogShape.z * low ) ) ) * step( -0.02, max( q.x, max( q.y, q.z ) ) );
+  vHaze = vec4( mix( uFogA, uFogB, smoothstep( 0.0, 0.35, ( w.y - cameraPosition.y ) / dist ) ), haze );
 }`;
 
 export const FRAG = /* glsl */`
 #include <common>
-#include <fog_pars_fragment>
-uniform float uTime, uRain, uSteam, uDirt, uFast, uInside, uMirror, uFlash, uSnapOn;
+${BOTH}
+uniform float uTime, uRain, uSteam, uDirt, uFast, uInside, uMirror, uSnapOn;
 /** пробег ручейков, м: у борта и у стекла по ходу */
 uniform vec2 uRun;
 /** куда течёт: xy — нынешнее направление, zw — прежнее; у борта и у стекла по ходу */
@@ -36,8 +80,6 @@ uniform vec4 uFlow[ 2 ];
 /** xy — какая доля столбцов уже течёт по-новому, zw — чётность узора */
 uniform vec4 uTurn;
 uniform vec3 uBoxMin, uBoxMax, uAt;
-uniform vec3 uFogLow, uFogHigh, uMoonC;
-uniform vec4 uMoon;
 uniform samplerCube uEnv;
 uniform sampler2D uTile, uMask, uCrack, uSnap;
 uniform mat4 uSnapM;
@@ -46,15 +88,9 @@ varying vec3 vView, vP;
 flat varying vec3 vT, vB, vN, vLT, vLN, vEye;
 flat varying vec4 vOwn;
 flat varying float vId;
-
-#if NUM_POINT_LIGHTS > 0
-struct PointLight { vec3 position; vec3 color; float distance; float decay; };
-uniform PointLight pointLights[ NUM_POINT_LIGHTS ];
-#endif
-#if NUM_SPOT_LIGHTS > 0
-struct SpotLight { vec3 position; vec3 direction; vec3 color; float distance; float decay; float coneCos; float penumbraCos; };
-uniform SpotLight spotLights[ NUM_SPOT_LIGHTS ];
-#endif
+varying vec3 vLit, vNight;
+varying vec4 vHaze;
+flat varying vec3 vAhead;
 
 vec3 h3( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * vec3( .1031, .1030, .0973 ) ); q += dot( q, q.yxz + 33.33 ); return fract( ( q.xxy + q.yzz ) * q.zyx ); }
 
@@ -67,7 +103,7 @@ vec4 still( vec2 q, float cell, float amt, float seed, float px, float wiped ) {
   float R = ( .1 + .34 * k.z * k.z * k.z ) * smoothstep( 0., .06, a ) * smoothstep( 1., .8, a ) * wiped;
   if ( r.y > amt || R < .02 ) return vec4( 0. );
   vec2 d = f - ( k.xy - .5 ) * ( 1. - 2. * R );
-  d.y *= .82 + .3 * d.y / R;
+  d.y *= .9; d.x *= 1. + .3 * clamp( d.y / R, -.6, 1. );
   float e = length( d ) / R;
   return vec4( d / R, smoothstep( 1., 1. - clamp( px / ( R * cell ), .06, .9 ), e ) * smoothstep( 1.1, .35, px / ( R * cell ) ), e );
 }
@@ -106,14 +142,6 @@ vec4 slide( vec2 q, vec2 dir, float run, float amt, float seed, float px, inout 
   return o;
 }
 
-// Улица в направлении d (в осях камеры): низ чёрный, у горизонта светлее, вверху ночь.
-vec3 street( vec3 d ) {
-  float up = dot( d, viewMatrix[ 1 ].xyz );
-  vec3 c = mix( uFogLow, uFogHigh, smoothstep( .02, .55, up ) );
-  c *= mix( .1, 1., smoothstep( -.12, .16, up ) );
-  float m = max( dot( d, ( viewMatrix * vec4( uMoon.xyz, 0. ) ).xyz ), 0. );
-  return c * ( 1. + 9. * uFlash ) + uMoonC * uMoon.w * ( pow( m, 90. ) * 1.4 + pow( m, 8. ) * .05 );
-}
 // Салон через куб с поправкой на стены: отражение сдвигается вместе с головой. d — в осях вагона.
 vec3 room( vec3 d ) {
   vec3 e = d + vec3( 1e-5 ), t = ( mix( uBoxMin, uBoxMax, step( vec3( 0. ), e ) ) - vP ) / e;
@@ -125,11 +153,8 @@ vec3 room( vec3 d ) {
 #endif
   return min( c, vec3( 12. ) );
 }
-float falloff( float d, float range, float decay ) {
-  float a = 1. / max( pow( d, abs( decay ) ), .01 ); if ( range > 0. ) { float k = d / range; k *= k; a *= pow2( saturate( 1. - k * k ) ); }
-  return a;
-}
-float glint( vec3 d, vec3 l, float k ) { return exp2( ( dot( d, l ) - 1. ) * k ); }
+// Блик без exp: дешевле, а край мягче
+float glint( vec3 d, vec3 l, float k ) { float x = 1. + ( 1. - dot( d, l ) ) * k; x *= x; return 1. / ( x * x ); }
 
 void main() {
   vec2 q = vPane.xy, uv = q / vPane.zw * .5 + .5;
@@ -174,10 +199,11 @@ void main() {
   vec3 bent = vec3( 0. ); float crack = 0.;
 #ifndef LOW
   if ( vOwn.x > .001 ) {
-    vec2 cq = ( q - ( h3( vec2( vOwn.w, 2. ) ).xy - .5 ) * vPane.zw * .8 ) / .9;
+    vec2 cq = ( q + ( fine.ra - .5 ) * .0028 - ( h3( vec2( vOwn.w, 2. ) ).xy - .5 ) * vPane.zw * .8 ) / .9;
     vec2 cr = texture2D( uCrack, cq + .5 ).rg; float reach = smoothstep( vOwn.x * .75, vOwn.x * .55, length( cq ) );
-    float wd = max( px * .7, .0005 );
-    crack = smoothstep( wd * 1.6, wd * .4, cr.r * .02 ) * reach;
+    float wd = max( px * .55, .00022 + .0004 * smoothstep( .3, .0, length( cq ) ) ), line = smoothstep( wd * 1.7, wd * .5, cr.r * .02 );
+    // скол ловит свет под своим углом: где вспыхнул, где чёрный; у середины крошка
+    float spark = smoothstep( .42, .85, tile.b * .6 + fine.b * .5 ); crack = line * reach * ( .1 + 1.3 * spark * spark ) + smoothstep( .035, .0, length( cq ) ) * smoothstep( .5, .8, fine.a ) * reach * .7;
     bent = ( h3( vec2( floor( cr.g * 24. + .5 ), 5. ) ) - .5 ) * .05 * reach;
   }
 #endif
@@ -188,36 +214,35 @@ void main() {
   vec3 dropN = normalize( Nf * max( .15, 1. - drop.w * drop.w * .8 ) + dN * .9 );
   vec3 mirrorN = normalize( Nf + vT * ( ( tile.r - .5 ) * .011 + bent.x ) + vB * ( ( .5 - tile.r ) * .007 + bent.y ) );
   vec3 R = reflect( V, mirrorN ), Rd = reflect( V, dropN );
-  vec3 lit = vec3( 0. ), lens = vec3( 0. ), glare = vec3( 0. );
+  vec3 lit = vLit, lens = vec3( 0. ), glare = vec3( 0. ); bool drops = cov > .002;
 #if NUM_POINT_LIGHTS > 0
-  for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
+  if ( drops ) for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {
     vec3 l = pointLights[ i ].position - vView; float d = length( l ); l /= d;
-    vec3 c = pointLights[ i ].color * falloff( d, pointLights[ i ].distance, pointLights[ i ].decay );
-    lit += c * abs( dot( l, vN ) );
-    lens += c * ( 1.6 * glint( through, l, 60. ) + .5 * glint( Rd, l, 90. ) );
+    lens += pointLights[ i ].color * falloff( d, pointLights[ i ].distance, pointLights[ i ].decay ) * ( 1.6 * glint( through, l, 22. ) + .5 * glint( Rd, l, 34. ) );
   }
 #endif
 #if NUM_SPOT_LIGHTS > 0
   for ( int i = 0; i < NUM_SPOT_LIGHTS; i ++ ) {
+    if ( spotLights[ i ].color.g < .01 ) continue;
     vec3 l = spotLights[ i ].position - vView; float d = length( l ); l /= d;
     float a = dot( l, spotLights[ i ].direction ), cone = smoothstep( spotLights[ i ].coneCos, spotLights[ i ].penumbraCos, a );
     vec3 c = spotLights[ i ].color * falloff( d, spotLights[ i ].distance, spotLights[ i ].decay );
     lit += c * cone * abs( dot( l, vN ) );
     // мимо конуса фонарь всё равно виден яркой точкой
     c *= cone + .06 * smoothstep( -.2, .8, a );
-    lens += c * ( 1.6 * glint( through, l, 60. ) + .5 * glint( Rd, l, 90. ) );
-    glare += c * ( .05 * glint( R, l, 900. ) + .003 * glint( R, l, 40. ) );
+    if ( drops ) lens += c * ( 1.6 * glint( through, l, 22. ) + .5 * glint( Rd, l, 34. ) );
+    glare += c * ( .05 * glint( R, l, 330. ) + .003 * glint( R, l, 14. ) );
   }
 #endif
   lit *= RECIPROCAL_PI;
-  vec3 night = street( V );
+  vec3 night = vNight;
 
   // --- складываем: снизу вверх ---
   float a = 0.; vec3 rgb = vec3( 0. );
   // щит снаружи: доски съедают улицу
   a = vOwn.y;
   rgb += dirt * lit * vec3( .16, .14, .115 ); a = 1. - ( 1. - a ) * ( 1. - dirt * .55 );
-  if ( cov > .002 ) {
+  if ( drops ) {
     vec3 c = in_ > .5 ? street( through ) * 1.5 : room( normalize( vLT * dot( through, vT ) + vec3( 0., 1., 0. ) * dot( through, vB ) + vLN * dot( through, vN ) ) ) * uInside * .8;
     c = ( c + lens ) * ( 1. - .75 * smoothstep( .62, 1., drop.w ) );
     c += lit * .018 * smoothstep( .5, .95, drop.w );
@@ -226,20 +251,18 @@ void main() {
   { float far = rain * smoothstep( .0012, .004, px ) * .16; rgb = mix( rgb, lit * .05 + night * .8, far ); a = 1. - ( 1. - a ) * ( 1. - far * .6 ); }
   rgb += track * ( lit * .012 + night * .05 ) * ( 1. - cov );
   // пар: рассеивает и лампу, и луч снаружи
-  { float s = steam * .9; vec3 c = lit * .17 + ( in_ > .5 ? night * .55 : vec3( 0. ) ) + street( -Nf ) * .15; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
+  { float s = steam * .9; vec3 c = lit * .17 + ( in_ > .5 ? night * .55 : vec3( 0. ) ) + vAhead * .15; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
   rgb += fine.g * uDirt * lit * .035;
 
   // глаз привык к темноте за окном, поэтому сильнее честных 8 %
-  float f = .15 + .85 * pow( 1. - saturate( - dot( V, Nf ) ), 4. );
+  float f = .19 + .81 * pow( 1. - saturate( - dot( V, Nf ) ), 4. );
   vec3 LR = reflect( LV, normalize( LNf + vLT * dot( mirrorN - Nf, vT ) + vec3( 0., dot( mirrorN - Nf, vB ), 0. ) ) );
   vec3 seen = in_ > .5 ? room( LR ) * uInside : street( R );
   float clean = ( 1. - steam * .88 ) * ( 1. - cov * .75 ) * ( 1. - dirt * .5 );
   rgb += ( seen * uMirror + glare ) * f * clean + glare * steam * .1;
   a = max( a, f * .9 * clean );
-  rgb += crack * ( lit * .55 + night * .8 + seen * .1 ); a = max( a, crack * .55 );
-#ifdef USE_FOG
-  float haze = karpatyFog( vFogWorld ).a; rgb = rgb * ( 1. - haze ) + karpatyHaze( normalize( vFogWorld - cameraPosition ) ) * haze * a;
-#endif
+  rgb += crack * ( lit * .55 + night * .8 + seen * .1 ); a = max( a, min( 1., crack ) * .55 );
+  rgb = rgb * ( 1. - vHaze.a ) + vHaze.rgb * ( vHaze.a * a );
   gl_FragColor = vec4( rgb, a );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

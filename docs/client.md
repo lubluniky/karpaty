@@ -11,7 +11,7 @@
 | `client/src/world/places`, `assets/world/places`, `tools/places` | `forge/depot` | `createPlaces(places из chN.json)` → `System`: постройки, их лампы и помещения; `list[i].power` гасит свет места. Стены, полы и точки worldgen берёт из `<id>.json` |
 | `client/src/world/flora` | `forge/flora` | ели, подлесок, камни; `setObject(i, state, hp)`, `hit(i)` |
 | `client/src/world/{sky,weather,air}` | `forge/sky` | небо, луна, туман и лучи, дождь |
-| `client/src/world/{glass,wet}` | `forge/glass` | `createGlass({ panes, min, max })` → стекло всех окон вагона одним вызовом: `rain`, `speed`, `steam`, `inside`, `touch`, `palm`, `crack`, `shut`, `shoot` |
+| `client/src/world/{glass,wet}` | `forge/glass` | `createGlass({ panes, min, max })` → стекло всех окон вагона одним вызовом: `rain`, `speed`, `steam`, `inside`, `touch`, `palm`, `crack`, `shut`, `shoot`; `wet(material, { porous, puddles, local })` и `wetness.follow(dt, weather.now.rain)` — мокрое поверх любого материала; `createDrips` — капель с крыши и веток |
 | `client/src/ui`, `client/src/input`, `data/i18n/{uk,ru}/ui.json` | `forge/ui` | `createUi`, `createInput` |
 | `client/src/game`, `client/src/main.ts` | `forge/play` | первое лицо, руки, поезд в мире, луч взаимодействия, сборка целого |
 | `tools/qa`, `docs/qa`, `client/src/bench` | `forge/qa` | обход, бот-пара, `?bench=1` |
