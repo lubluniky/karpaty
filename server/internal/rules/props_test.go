@@ -3,6 +3,7 @@ package rules
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"karpaty/internal/game"
@@ -68,5 +69,36 @@ func TestThingsInTheHut(t *testing.T) {
 			t.Fatalf("not in chapter %d", ch)
 		}
 		look(g, r)
+	}
+}
+
+// In saves from before the suitcase with a tag place1 was a bare look beside the train. The one who
+// opens such a save finds it where it is today, and a hand on it is answered.
+func TestPlaceOfOldSave(t *testing.T) {
+	g, r := newGame(t, 1)
+	e := r.prop("place1")
+	if e == nil {
+		t.Fatal("no place1 in chapter 1")
+	}
+	id, x, z, typ := e.ID, e.X, e.Z, e.Type
+	e.Type = uint16(slices.Index(r.d.types, "look"))
+	g.SetFrame(e, 0, 4.9, 0, 71)
+	raw, err := g.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "save.json")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r = New()
+	if g, err = game.New(os.DirFS("../../.."), r, 1, path); err != nil {
+		t.Fatal(err)
+	}
+	if e = g.Get(id); e == nil || e.Type != typ || e.X != x || e.Z != z || r.nameOf(e) != "place1" {
+		t.Fatalf("place1 of the old save: %+v, want type %d at %.1f %.1f", e, typ, x, z)
+	}
+	if n := r.prop("hut_bed"); n == nil || r.d.types[n.Type] != "look" {
+		t.Error("the bed in the hut is no longer a look")
 	}
 }

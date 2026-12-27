@@ -10,14 +10,14 @@ import type { Art, Audio } from './art.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import type { Hero } from './hero.ts';
-import type { Sound } from './sound.ts';
+import { TREES, type Sound } from './sound.ts';
 import type { Rolling } from './trainview.ts';
 import voice from '@data/voice.json';
 
 /** Кто говорит строку: voice.json. Нет там — строка без голоса. */
 const WHO: Record<string, string> = {}; for (const l of voice.lines as readonly { id: string; who: string }[]) WHO[l.id] = l.who;
 export class Feedback {
-  world: World | null = null; private worked = -1e9; onPicked: ((item: string) => void) | null = null; onFail: ((key: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
+  world: World | null = null; /** Поезд тронулся (1) или встал (меньше нуля). */ onJerk: ((k: number) => void) | null = null; private worked = -1e9; onPicked: ((item: string) => void) | null = null; onFail: ((key: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
   constructor(private readonly net: Net, private readonly ui: Ui, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly eyes: Eyes, private readonly hero: Hero, private readonly roll: Rolling, private readonly sound: Sound) {}
   private at(v: Seen | null | undefined, e: Event, up: number): Vector3 {
     if (v && (v.x || v.z)) return this.p.set(v.x, v.y + (v.kind === Kind.build ? 0 : up), v.z);
@@ -32,6 +32,8 @@ export class Feedback {
   }
   private shake(p: Vector3, power: number): void { const d = p.distanceTo(this.eyes.pos); if (d < 22) this.eyes.shake(power * (1 - d / 22)); }
 
+  /** Щепа летит из зарубки, а не оттуда, куда смотрят: у ели она в метре от земли. */
+  private bite(i: number, p: Vector3): Vector3 { const w = this.world; if (w && i >= 0 && TREES.has(w.objectType(i))) { w.objectPos(i, p); p.y += 1; } return p; }
   /** Ель пошла вниз: через полторы секунды земля вздрагивает и вдоль ствола встаёт пыль. */
   felled(i: number): void {
     const w = this.world, to = new Vector3(), at = new Vector3(), len = w?.fall?.(i, to) ?? 0; if (!w || !len) return;
@@ -41,7 +43,7 @@ export class Feedback {
     if (t.obj >= 0) this.worked = performance.now();
     const fx = this.art.fx, a = this.audio;
     switch (t.deed) {
-      case 'chop': case 'pry': this.world?.hit(t.obj, t.dir.x, t.dir.z); this.d.copy(t.dir).multiplyScalar(-1); this.d.y += 0.4; fx.burst('chips', t.pos, this.d); a.play(t.deed, t.pos); this.eyes.shake(0.16); break;
+      case 'chop': case 'pry': this.world?.hit(t.obj, t.dir.x, t.dir.z); this.d.copy(t.dir).multiplyScalar(-1); this.d.y += 0.4; fx.burst('chips', this.bite(t.obj, this.p.copy(t.pos)), this.d); a.play(t.deed, t.pos); this.eyes.shake(0.16); break;
       case 'gather': case 'pick': a.play(t.seen?.name.startsWith('ticket') ? 'ticket' : 'pick', t.pos); break;
       case 'stoke': fx.burst('sparks', t.pos); a.play('stoke', t.pos); break;
       case 'throttle': case 'brake': case 'door': case 'whistle': case 'radio': a.play(t.deed, t.pos); break;
@@ -66,7 +68,7 @@ export class Feedback {
       case What.die: { const p = this.at(dst, e, 0.9); fx.burst('fade', p); a.play('passenger_die', p); break; }
       case What.chop: case What.pry: if (dst?.name === 'fallen_tree') this.sound.saw(this.at(dst, e, 0.6)); else if (!own) {
         const p = this.at(null, e, 1), i = this.world?.nearestObject(e.at.x, e.at.z, 0.6) ?? -1; this.away(src, p); if (i >= 0) this.world?.hit(i, this.d.x, this.d.z);
-        this.d.x *= -1; this.d.z *= -1; fx.burst('chips', p, this.d); a.play('chop', p);
+        this.d.x *= -1; this.d.z *= -1; fx.burst('chips', this.bite(i, p), this.d); a.play('chop', p);
       } break;
       case What.pick: if (own) { const n = s.items[e.type]; if (n) this.onPicked?.(n); if (n && e.n > 0) this.ui.toast(`item.${n}`, e.n); } else a.play('pick', this.at(src, e, 1)); break;
       case What.craft: a.play('craft', this.at(src, e, 1)); if (own) { const n = s.items[e.type]; if (n) this.ui.toast(`item.${n}`, Math.max(1, e.n)); } break;
@@ -84,8 +86,8 @@ export class Feedback {
       case What.fall: a.play(e.key === 'suitcase' ? 'suitcase' : 'fall', this.at(dst ?? src, e, 0.3)); break;
       case What.click: a.play('click', this.at(src, e, 1.2)); break;
       case What.flicker: a.play('flicker', this.at(dst, e, 0)); break;
-      case What.depart: a.play('depart'); break;
-      case What.arrive: a.play('arrive'); break;
+      case What.depart: a.play('depart'); this.onJerk?.(1); break;
+      case What.arrive: a.play('arrive'); this.onJerk?.(-0.55); break;
       case What.eat: a.play('eat', this.at(src, e, 1.5)); break;
       case What.heal: if (own || e.dst === s.me) a.play('heal'); break;
       case What.down: { const v = dst ?? src; a.play('down', this.at(v, e, 0.6)); if (v?.id === s.me) { this.eyes.shake(0.7); this.ui.toast('msg.down'); } break; }

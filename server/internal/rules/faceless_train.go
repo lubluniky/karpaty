@@ -730,6 +730,7 @@ func (r *Rules) dragOut(e *game.Entity, m *Mon, p *game.Player, speed, dt float3
 	to := e.Z + clamp(s.To[1]-e.Z, -speed*dt, speed*dt)
 	x := e.X * 0.9
 	r.g.SetFrame(e, e.Frame, x, c.Floor, to)
+	r.look(e, p.WX, p.WZ)
 	if l := hyp(p.X-e.X, p.Z-e.Z); l > 0.8 {
 		q := (l - 0.8) / l
 		r.lead(p, e.Frame, p.X+(e.X-p.X)*q, c.Floor, p.Z+(e.Z-p.Z)*q)

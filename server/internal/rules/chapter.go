@@ -378,6 +378,29 @@ func (r *Rules) tip(st *step, s *questState) {
 			r.log(id, p)
 		}
 	}
+	r.idle(st, s)
+}
+
+// idle gives the one who does nothing something to do, to each their own and once.
+func (r *Rules) idle(st *step, s *questState) {
+	if len(st.Tip.Idle) == 0 || s.T < 10 || st.Do != "pressure" && r.g.Now-r.worked > 6 {
+		return
+	}
+	for _, p := range r.g.Players {
+		if !r.up(p) || r.g.Now-hero(p).did < 10 || r.g.Now-hero(p).told < 25 {
+			continue
+		}
+		for _, t := range st.Tip.Idle {
+			if i := r.ch.quest(t.While); r.s.Fired["idle:"+t.Say] || i >= 0 && (!r.s.Quests[i].On || r.s.Quests[i].Done) {
+				continue
+			}
+			r.s.Fired["idle:"+t.Say] = true
+			hero(p).told = r.g.Now
+			r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: t.Say})
+			r.log("idle:"+t.Say, p)
+			break
+		}
+	}
 }
 
 // turnOf: one of two did it. Both are told whose turn it is, for they may sit in two rooms.
