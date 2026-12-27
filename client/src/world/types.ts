@@ -1,16 +1,26 @@
 /** Договор мира. Формат файлов: docs/world.md. */
 import type { System } from '../engine/types.ts';
+import type { Air } from './air/index.ts';
+import type { Sky } from './sky/index.ts';
+import type { WeatherSystem } from './weather/index.ts';
 import type { Point, RailPose, WorldData } from './data.ts';
 
 export interface World extends System {
   readonly data: WorldData;
+  /** Небо и погода уже внутри мира: отдельно в движок их не добавлять. */
+  readonly sky: Sky;
+  readonly weather: WeatherSystem;
+  /** Туман, лучи, дым. Своему Post отдай его: createPost({ air: world.air }); дым паровоза — world.air.plumes. */
+  readonly air: Air;
   /** Высота земли в метрах, без обращения к картинке. */
   height(x: number, z: number): number;
   /** Глубина воды, 0 на суше. */
   water(x: number, z: number): number;
   walkable(x: number, z: number): boolean;
-  /** Сдвиг героя с учётом стволов, камней и воды; пишет в out. */
-  slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }): void;
+  /** Сдвиг героя с учётом стволов, камней, воды и построек; пишет в out. y — высота подошв, без неё считаем, что стоит на земле. */
+  slide(x: number, z: number, dx: number, dz: number, r: number, out: { x: number; z: number }, y?: number): void;
+  /** На чём стоят ноги: пол постройки не выше 0.45 м над y или земля. */
+  floor(x: number, z: number, y: number): number;
   /** Номер предмета из файла мира, до края которого не дальше r, или -1. Срубленное и обобранное не считается. */
   nearestObject(x: number, z: number, r: number): number;
   objectType(i: number): string;
