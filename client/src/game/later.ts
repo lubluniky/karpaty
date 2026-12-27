@@ -21,7 +21,9 @@ export const scares = (v: Seen, chapter: number): boolean => chapter < 2 || (v.n
 export class Later {
   private t = 0; private chapter = 0; private readonly was = new Map<number, number>(); private readonly off: (() => void)[] = [];
   private clicked = -9; private lampAt = -9; private drip = 0; private ice = 0; private plate = false; private open = false; private bird = 0; private rustle = 0;
-  constructor(net: Net, private readonly beings: Beings, private readonly hero: Hero, private readonly h: Hands) {
+  private readonly beings: Beings; private readonly hero: Hero; private readonly h: Hands;
+  constructor(net: Net, beings: Beings, hero: Hero, h: Hands) {
+    this.beings = beings; this.hero = hero; this.h = h;
     this.off.push(net.on('vanish', (e: NetEntity) => this.leave(e)), net.on('event', (e: Event) => { if (e.what === What.click) this.clicked = this.t; }));
   }
   dispose(): void { for (const f of this.off) f(); }
