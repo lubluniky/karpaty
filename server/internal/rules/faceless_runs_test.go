@@ -38,7 +38,7 @@ type fight struct {
 	stuck  string
 }
 
-// pair of players for the runs. afk: the second one takes the hands off after the first quests.
+// fightPair is two players for the runs. afk: the second one takes the hands off after the first quests.
 type pair struct {
 	name   string
 	a, b   float64
@@ -46,9 +46,9 @@ type pair struct {
 	heroes int
 }
 
-var pairs = []pair{{"средняя", 0.5, 0.5, false, 2}, {"плохая", 0, 0, false, 2}, {"идеальная", 1, 1, false, 2}, {"средний и новичок", 0.6, 0, false, 2}, {"средний и АФК", 0.5, 0.5, true, 2}, {"один", 0.5, 0, false, 1}}
+var pairs = []fightPair{{"средняя", 0.5, 0.5, false, 2}, {"плохая", 0, 0, false, 2}, {"идеальная", 1, 1, false, 2}, {"средний и новичок", 0.6, 0, false, 2}, {"средний и АФК", 0.5, 0.5, true, 2}, {"один", 0.5, 0, false, 1}}
 
-func playFight(seed int64, k pair) (out fight) {
+func playFight(seed int64, k fightPair) (out fight) {
 	r := New()
 	g, err := game.New(os.DirFS("../../.."), r, seed, "")
 	if err != nil {
