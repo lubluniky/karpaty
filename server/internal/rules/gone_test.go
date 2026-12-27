@@ -210,6 +210,12 @@ func TestOneFinishesForTwo(t *testing.T) {
 		put(b.Self.Slots, r.d.saw, 1, 1)
 		put(a.Self.Slots, r.d.axe, 1, 1)
 		e := r.tree
+		for i, st := range r.ch.Track.Stops { // the train stands before it
+			if st.ID == "fallen" {
+				r.s.Stop, r.s.Engine.S = i, st.S
+			}
+		}
+		tick(t, g, 0.1)
 		g.Put(a, 0, e.X+1.4, 0, e.Z)
 		g.Put(b, 0, e.X-1.4, 0, e.Z)
 		for _, p := range g.Players {
