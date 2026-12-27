@@ -5,7 +5,7 @@ import { goto, launch, openFrozen, serve, stats } from '../../../tools/qa/page.m
 
 const page = 'index.html?auto=1&fake=1&spot=wagon&speed=12&n=0&calm=1', at = (x, z, yaw, pitch = -4, held = 4) => ({ s: 900, v: 12, frame: 2, x, z, yaw, pitch, held });
 const VIEW = {
-  k1: at(-0.3, 1.0, -24, -8), k1m: at(-0.3, 1.0, 24, -8), aisle: at(0, -2.6, 0), back: at(0, 3, 180), glass: at(-0.2, 2.2, -90, 0), glassm: at(-0.2, 2.2, 90, 0), table: at(-0.4, 1.7, -40, -32), ghost: at(-0.3, 2.0, -75, 0),
+  k1: at(-0.3, 1.0, -24, -8), k1m: at(-0.3, 1.0, 24, -8), aisle: at(0, -2.6, 0), back: at(0, 3, 180), glass: at(-0.2, 2.2, -90, 0), glassm: at(-0.2, 2.2, 90, 0), table: at(-0.4, 1.7, -40, -32), ghost: at(0.1, 1.0, -100, 2),
 };
 const only = process.argv.slice(2), names = Object.keys(VIEW).filter((n) => !only.length || only.includes(n)), out = [], srv = await serve(); mkdirSync('out', { recursive: true });
 const run = async (size, b, mine) => {
@@ -19,4 +19,14 @@ const run = async (size, b, mine) => {
   }
 };
 await Promise.all(['1194x834', '912x420'].flatMap((size) => [0, 1].map(async (half) => { const b = await launch(); try { await run(size, b, names.filter((_, i) => i % 2 === half)); } finally { await b.close(); } })));
+// живая страница: сколько стоит каждый шаг съёмки и сколько раз он случился
+if (!only.length || only.includes('cost')) {
+  const b = await launch(), p = await openFrozen(b, srv.url, { page }, { frozen: false, size: '1194x834' });
+  out.push(['съёмка', await p.evaluate(async () => {
+    const { engine: e, game: g } = globalThis.karpaty, i = e.renderer.info, gl = e.renderer.getContext(), rows = [], real = g.roll.shoot.bind(g.roll); let again = 0; g.roll.shoot = () => { again++; real(); };
+    i.autoReset = false; const jobs = [...g.roll.saloons.entries()].flatMap(([f, w]) => w.shoot().map((j, k) => [f, k, j]));
+    for (const [f, k, j] of jobs) { await new Promise(requestAnimationFrame); const c = i.render.calls, q = i.render.triangles, t = performance.now(); j(); const cpu = performance.now() - t; gl.finish(); rows.push(`вагон ${f} шаг ${k}: ${i.render.calls - c} вызовов, ${Math.round((i.render.triangles - q) / 1000)} тыс., ${cpu.toFixed(1)} мс, с картой ${(performance.now() - t).toFixed(1)}`); }
+    await new Promise((r) => setTimeout(r, 4000)); return rows.join('; ') + `; сама игра за 4 с сняла ещё ${again} раз`;
+  })]); await b.close();
+}
 srv.close(); for (const l of out) console.log(l.join('  '));

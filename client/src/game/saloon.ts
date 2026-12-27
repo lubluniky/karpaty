@@ -18,14 +18,14 @@ const BLINK: [number, number][] = [[0, 1], [0.05, 0.25], [0.14, 0.9], [0.2, 0.12
 const p = new Vector3();
 
 export class Saloon {
-  readonly glow: Glow;
+  readonly glow: Glow; /** Мигание поверх яркости ламп: им же гаснут блики. */ private readonly blink: Glow;
   private readonly power = [1, 1]; private readonly things: PropView[] = []; private steam: Mesh | null = null;
   private lit = false; private level = 1;
   private ghost: MonsterView | null = null; private readonly pale: Light = { kind: 'point', pos: new Vector3(), color: 0x9fc4ff, intensity: 0, range: 2.4 };
   private pane: Pane | null = null; private t = 0; private long = 0; private breath = 0;
 
-  constructor(private readonly engine: Engine, private readonly art: Art, private readonly def: FrameDef, private readonly group: Object3D, private readonly unit: Object3D, private readonly room: Room, private readonly glass: Glass, private readonly panes: Pane[]) {
-    this.glow = engine.glow(def.id); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 1.9; glass.veil = 0.72;
+  constructor(private readonly engine: Engine, private readonly art: Art, frame: number, private readonly def: FrameDef, private readonly group: Object3D, private readonly unit: Object3D, private readonly room: Room, private readonly glass: Glass, private readonly panes: Pane[]) {
+    this.glow = engine.glow(def.id); this.blink = engine.glow(`blink${frame}`); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 3; glass.veil = 0.8;
     room.sky.set('#9a7450'); room.ground.set('#6a4a30'); room.power = 0.55;
     const clock = def.fittings.find((x) => x.id === 'clock'); if (!clock) return;
     this.put('clock', clock.at, Math.PI); this.put('tea', [TABLE.x, TABLE.y, TABLE.z], 0.9); this.steam = steam(); this.steam.position.copy(TABLE).y += 0.19; group.add(this.steam);
@@ -55,31 +55,43 @@ export class Saloon {
       if (left < -0.5) this.pane = null;
     }
     const goal = (this.power[0]! + this.power[1]!) / 2 * dip; this.level += (goal - this.level) * ease(dip < 1 || this.pane ? 45 : 14, dt);
-    this.glow.level = this.glass.inside = this.level;
+    this.glow.level = this.glass.inside = this.level; this.blink.level += (dip - this.blink.level) * ease(45, dt);
+    // туман за окном рисует воздух поверх кадра, поэтому глаз в салоне приглушает и его
+    const eye = this.group.worldToLocal(this.engine.camera.getWorldPosition(p)), { min, max } = this.room;
+    if (eye.x > min.x && eye.x < max.x && eye.y > min.y && eye.y < max.y && eye.z > min.z && eye.z < max.z) shared.uVeil.value = this.glass.veil * Math.min(1, this.level);
     if (this.steam) this.steam.lookAt(this.engine.camera.getWorldPosition(p));
   }
   /** Карта света и лампочки приезжают вместе с моделью, поэтому ждём её. */
   private collect(): void { this.unit.traverse((o) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m && !Array.isArray(m) && m.lightMap) this.lit = true; }); if (this.lit) this.glow.add(this.unit); }
+  private guest(): MonsterView { const g = this.art.createMonster('passenger'); g.root.traverse((o) => { o.castShadow = false; }); return g; }
   private stand(w: Pane, on: boolean, dt: number): void {
-    if (on && !this.ghost) { this.ghost = this.art.createMonster('passenger'); this.ghost.root.traverse((o) => { o.castShadow = false; }); }
-    const g = this.ghost; if (!g) return;
+    if (on) this.ghost ??= this.guest(); const g = this.ghost; if (!g) return;
     if (on && !g.root.parent) {
       const side = Math.sign(w.x); g.root.position.set(w.x + side * 0.52, w.y - 1.62, w.z); g.root.rotation.set(0, -side * Math.PI / 2, 0); this.group.add(g.root); g.setState(Anim.stare, 0);
-      this.pale.pos.set(w.x + side * 0.12, w.y + 0.75, w.z - 0.45); this.pale.intensity = 0.9; this.engine.light(this.pale);
+      this.pale.pos.set(w.x + side * 0.12, w.y + 0.75, w.z - 0.45); this.pale.intensity = 0.55; this.engine.light(this.pale);
     }
     if (!on && g.root.parent) { g.root.removeFromParent(); this.engine.unlight(this.pale); }
     if (on) g.update(dt, 0);
   }
 
-  /** Отражение салона в окнах и блики на дереве: один раз, когда всё на местах и лампы горят. Улицу и соседей прячем: их в отражении не видно, а рисовать дорого. */
-  shoot(): void {
+  /**
+   * Отражение салона в окнах и блики на дереве: один раз, когда всё на местах. Улицу и соседей прячем: их в отражении не видно, а рисовать дорого.
+   * Возвращает шаги; поезд делает по одному за кадр, чтобы вход в вагон не дёргался.
+   */
+  shoot(): (() => void)[] {
     const { engine: e, group, glass } = this, off: Object3D[] = [], hide = (o: Object3D): void => { if (o !== group && o !== e.world && o.visible && !(o as { isLight?: boolean }).isLight) { o.visible = false; off.push(o); } };
-    for (const o of e.world.children) hide(o); for (const o of e.scene.children) hide(o);
-    const shadow = e.renderer.shadowMap, auto = shadow.autoUpdate; shadow.autoUpdate = false;
-    glass.shoot(e.renderer, e.scene);
-    glass.root.visible = false; const old = this.room.env; group.updateWorldMatrix(true, false);
-    this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true;
-    shadow.autoUpdate = auto; for (const o of off) o.visible = true;
+    const alone = (f: () => void) => () => {
+      for (const o of e.world.children) hide(o); for (const o of e.scene.children) hide(o);
+      // снимаем при полном свете: потом яркость отражения ведёт inside
+      const shadow = e.renderer.shadowMap, auto = shadow.autoUpdate, a = this.glow.level, b = this.blink.level; shadow.autoUpdate = false; this.glow.level = this.blink.level = 1; group.updateWorldMatrix(true, false);
+      f(); this.glow.level = a; this.blink.level = b; shadow.autoUpdate = auto; for (const o of off) o.visible = true; off.length = 0;
+    };
+    return [
+      alone(() => { glass.root.visible = false; const old = this.room.env; this.room.env = e.capture(group.localToWorld(p.set(0, this.def.floor + 1.3, 1)).add(e.origin)); old?.dispose(); glass.root.visible = true; }),
+      alone(() => { glass.shoot(e.renderer, e.scene); }),
+      // гость собран заранее: иначе в первый раз он опоздает на полсекунды, пока видеокарта готовит его кожу
+      () => { this.ghost ??= this.guest(); void e.warm(this.ghost.root); },
+    ];
   }
   dispose(): void { this.engine.unlight(this.pale); this.ghost?.root.removeFromParent(); this.ghost?.dispose(); for (const v of this.things) v.dispose(); this.steam?.removeFromParent(); (this.steam?.material as ShaderMaterial | undefined)?.dispose(); this.room.env?.dispose(); }
 }

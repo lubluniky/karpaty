@@ -67,7 +67,7 @@ void main(){
 }`;
 const FRAG = /* glsl */ `
 ${GLSL}
-uniform sampler2D tDepth; uniform mat4 uEye; uniform vec2 uNear; uniform vec4 uAir; uniform int uSteps; uniform float uGrain;
+uniform sampler2D tDepth; uniform mat4 uEye; uniform vec2 uNear; uniform vec4 uAir; uniform int uSteps; uniform float uGrain, uVeil;
 uniform vec4 uPuffPos[3], uPuffVel[3]; uniform vec3 uPuffShape[3];
 uniform vec4 uLamp[3]; uniform vec3 uLampColor[3];
 uniform highp sampler2DShadow tShade; uniform mat4 uShade; uniform float uShaded;
@@ -101,7 +101,7 @@ void main(){
   float z = texture2D(tDepth, vUv).r; z = uNear.x * uNear.y / (uNear.y - z * (uNear.y - uNear.x));
   vec3 eye = uEye[3].xyz, v = normalize(vRay); float len = min(z * length(vRay), 110.), far = min(len, 62.);
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715) ) + uGrain)), T = 1., room = outside(eye);
-  vec3 S = vec3(0.);
+  vec3 S = vec3(0.); float seen = mix(1. - uVeil, 1., room);
   float m = max(dot(v, uMoon.xyz), 0.);
   vec3 dim = hazeColor(v) * mix(1.5, 1.15, uNight) + uMoonColor * uMoon.w * (.004 + .03 * pow(m, 5.)) + vec3(.6, .75, .9) * uFlash * .12;
   if (uDawn.w > .001) dim += mix(uDawnHigh, uDawnLow, .45) * uDawn.w * .16 * pow(dot(normalize(v.xz), uDawn.xz) * .5 + .5, 5.);
@@ -109,7 +109,7 @@ void main(){
   if (uAir.x * uRains.w > .01) for (int i = 0; i < uSteps; i++) {
     float t = far * pow((float(i) + j) / N, 1.7), dt = far * pow(float(i + 1) / N, 1.7) - last; last += dt;
     vec3 p = eye + v * t; vec2 d = mistAt(p); if (d.x < .001) continue;
-    float a = 1. - exp(-d.x * uRains.w * uAir.x * dt * outside(p) * smoothstep(62., 45., t));
+    float a = 1. - exp(-d.x * uRains.w * uAir.x * dt * outside(p) * seen * smoothstep(62., 45., t));
     S += T * a * dim * (1. + .9 * d.y); T *= 1. - a;
   }
   /* дым и пар: отрезок взгляда рядом с осью струи, шесть проб */

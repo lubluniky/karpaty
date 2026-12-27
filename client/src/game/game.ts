@@ -77,10 +77,9 @@ export class Game implements System {
     if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; h.place(f, x, y, z, yaw, s.frames, w); this.placed = true; }
     if (!this.placed) return;
     if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
-    // Лампы разгорелись — снимаем салоны для отражений в окнах, один раз.
     // Видение за окном живёт, пока игрок в том же вагоне.
     if (this.haunt && h.frame !== this.haunt) { this.roll.saloons.get(this.haunt)?.calm(); this.haunt = 0; }
-    if (this.settle < 0.8 && h.frame > 0 && (this.settle += dt) >= 0.8) this.roll.shoot();
+    if (this.settle < 0.1 && (this.settle += dt) >= 0.1) this.roll.shoot(); // салоны для отражений в окнах, один раз и сразу, пока экран ещё светлеет
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
     h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);
