@@ -730,3 +730,30 @@ func TestTreeIsWhereItIsSeen(t *testing.T) {
 		t.Error("not hurried with the way open: the check looks at nothing")
 	}
 }
+
+// What one has to take lies on top of things, not inside them: the seats and the bench of the
+// models assets/models/src/wagon, car.py and shop.py.
+func TestLootIsOnTop(t *testing.T) {
+	_, r := newGame(t, 1)
+	seen := 0
+	for _, l := range r.ch.Loot {
+		c := &r.d.train.Frames[l.Frame-1]
+		for _, f := range c.Fittings {
+			dx, dz := abs32(l.At[0]-f.At[0]), abs32(l.At[2]-f.At[2])
+			y := l.At[1] - c.Floor
+			switch {
+			case f.ID == "bench" && dx < 0.45 && dz < 0.5:
+				if seen++; dz < 0.15 || y < 0.46 || y > 0.6 {
+					t.Errorf("%s: %.2f m from the back of the bench, %.2f m above the floor", l.Item, dz, y)
+				}
+			case f.ID == "workbench" && dx < 0.5 && dz < 0.95:
+				if seen++; y < 0.84 || y > 1.1 {
+					t.Errorf("%s: %.2f m above the floor, the bench is 0.84", l.Item, y)
+				}
+			}
+		}
+	}
+	if seen < 4 {
+		t.Errorf("only %d things on something", seen)
+	}
+}
