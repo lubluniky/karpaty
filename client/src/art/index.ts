@@ -34,7 +34,7 @@ export const createPartner = (jacket: Jacket, body: Body = jacket === 'navy' ? '
 const POSES: Record<string, Words> = { controller: controllerPose, switchman: switchmanPose };
 const WHO: Record<string, string> = { passenger: 'faceless', controller: 'kontroler', switchman: 'strilochnyk' };
 export const createMonster = (kind: string): MonsterView => new Actor(WHO[kind] ?? kind, undefined, undefined, POSES[kind]);
-/** Вещи, которыми сервер ведёт через State, а не Value (data/STATE.md): ход 0–1 какая картина (узлы st.N) видна, whole или broken. Для них у вещи есть setState, и setLevel игра не зовёт. */
+/** Вещи, которыми сервер ведёт через State, а не Value (data/STATE.md): ход 0–1, какая картина (узлы st.N) видна, whole или broken. Для них у вещи есть setState, и setLevel игра не зовёт. */
 type Show = (state: number) => [move: number, pic: number, hurt?: number];
 const swing: Show = (s) => [(s & 255) === 1 ? 1 : 0, 0];
 const SHOWS: Record<string, Show | undefined> = {
