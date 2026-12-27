@@ -42,7 +42,7 @@ export class Actor implements MonsterView, PartnerView {
     // Поза уходит далеко от покоя (прыжок, стена), поэтому коробка с запасом. Кости должны стоять на местах, иначе шар уедет и живой пропадёт из кадра.
     o.updateMatrixWorld(true); o.traverse((n) => { const s = n as SkinnedMesh; if (s.isSkinnedMesh) { s.computeBoundingSphere(); if (s.boundingSphere) s.boundingSphere.radius *= 1.5; } });
     const b = this.bones, f = m.info.face as { blink?: number } | undefined; this.eyes = { l: b.get('eye_l'), r: b.get('eye_r'), ll: b.get('lid_l'), lr: b.get('lid_r'), shut: f?.blink ?? 0 };
-    this.head = b.get('head') ?? null; for (const n of ['head', 'eye_l', 'eye_r', 'lid_l', 'lid_r']) { const x = b.get(n); if (x) this.clean.set(x, x.quaternion.clone()); } this.mixer = new AnimationMixer(o);
+    this.head = b.get('head') ?? null; for (const n of this.words ? ['chest', 'neck', 'head'] : ['head', 'eye_l', 'eye_r', 'lid_l', 'lid_r']) { const x = b.get(n); if (x) this.clean.set(x, x.quaternion.clone()); } this.mixer = new AnimationMixer(o);
     for (const c of m.clips) this.acts.set(c.name, this.mixer.clipAction(c));
     this.root.add(o); this.ready = true; const w = this.want; this.want = -1; this.setState(w, this.speed); if (this.held) this.hang(this.held);
   }
@@ -66,8 +66,11 @@ export class Actor implements MonsterView, PartnerView {
   }
   private turn(dt: number): void {
     const h = this.head; if (!h || (!this.hasGaze && Math.abs(this.yaw) + Math.abs(this.pitch - this.tilt) < 1e-3 && this.tilt === 0)) return; let y = 0, p = this.tilt;
-    if (this.hasGaze) { v.copy(this.gaze); v.y -= this.tall; y = Math.max(-1.35, Math.min(1.35, Math.atan2(v.x, v.z))); p = Math.max(-0.7, Math.min(0.7, Math.atan2(v.y, Math.hypot(v.x, v.z)))); }
-    const k = 1 - Math.exp(-dt * 3.2); this.yaw += (y - this.yaw) * k; this.pitch += (p - this.pitch) * k; h.quaternion.premultiply(q.setFromAxisAngle(UP, this.yaw)); h.quaternion.multiply(q.setFromAxisAngle(RIGHT, -this.pitch));
+    if (this.hasGaze) { v.copy(this.gaze); v.y -= this.tall; const m = this.words ? 1.75 : 1.35; y = Math.max(-m, Math.min(m, Math.atan2(v.x, v.z))); p = Math.max(-0.7, Math.min(0.7, Math.atan2(v.y, Math.hypot(v.x, v.z)))); }
+    const k = 1 - Math.exp(-dt * (this.words && this.hasGaze ? 11 : 3.2)); this.yaw += (y - this.yaw) * k; this.pitch += (p - this.pitch) * k; let own = this.yaw;
+    // У кого поворот головы — событие, у того он рывком и всем верхом: 40° берут шея и голова, остальное грудь, иначе на шее скрутка.
+    if (this.words) { const c = this.bones.get('chest'), n = this.bones.get('neck'), far = Math.sign(own) * Math.max(0, Math.abs(own) - 0.7); if (c) { c.quaternion.premultiply(q.setFromAxisAngle(UP, far)); own -= far; } if (n) { n.quaternion.premultiply(q.setFromAxisAngle(UP, own * 0.4)); own *= 0.6; } }
+    h.quaternion.premultiply(q.setFromAxisAngle(UP, own)); h.quaternion.multiply(q.setFromAxisAngle(RIGHT, -this.pitch));
   }
   /** Живые глаза: мелкие скачки взгляда и моргание раз в 2–6 секунд. */
   private face(dt: number): void {
