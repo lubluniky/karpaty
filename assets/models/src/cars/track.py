@@ -118,10 +118,20 @@ def winch(M):
     def gear(c, r, n, t=.032):
         M.push(c, (np.pi / 2, 0, 0)); M.lathe([(0, -t / 2), (r, -t / 2), (r, t / 2), (0, t / 2)], "iron", n=max(14, n // 2), C=1.2); M.pop(); [M.box((c[0] + (r + .010) * np.cos(q), c[1] + (r + .010) * np.sin(q), c[2]), (.026, .017, t), "iron", "z", 0, r=(0, 0, q), C=1.1, j=0) for q in np.arange(n) * 2 * np.pi / n]
     M.hue = IRON; gear((0, .55, .255), .215, 30); M.hue = BLACK; gear((.0, .84, .255), .058, 9, .036); M.push((0, .84, 0), (np.pi / 2, 0, 0)); M.lathe([(0, -.40), (.022, -.40), (.022, .36), (0, .36)], "steel", n=8, C=1.2); M.pop(); M.box((0, .84, -.385), (.034, .034, .07), "steel", "z", .002); M.hue = RUSTY; M.box((.13, .80, .285), (.20, .028, .014), "iron", "x", .003, r=(0, 0, -.5))
-    MV["crank"] = {"axis": "z", "from": 0, "to": -12.566}; M.to("mv.crank", (0, .84, -.40)); M.push((0, .84, -.40)); M.hue = IRON; M.lathe([(0, -.03), (.040, -.03), (.040, .03), (0, .03)], "iron", n=10, r=(np.pi / 2, 0, 0)); M.box((0, -.17, -.005), (.040, .36, .020), "steel", "y", .005); M.tube([(0, -.335, -.01), (0, -.335, -.21)], .010, "steel", 7); M.hue = (.85, .70, .52); M.lathe([(.013, .0), (.019, .02), (.021, .08), (.018, .13), (.012, .15)], "log", (0, -.335, -.045), 9, (-np.pi / 2, 0, 0)); M.pop(); M.to("static"); M.hue = (1, 1, 1)
-THINGS = {"semaphore": (semaphore, "train"), "switch": (switch, "train"), "watertower": (watertower, "train"), "gate": (gate, "train"), "winch": (winch, "train")}
+    MV["crank"] = {"axis": "z", "from": 0, "to": -12.566}; M.to("mv.crank", (0, .84, -.40)); M.push((0, .84, -.40)); handle(M); M.pop(); M.to("static"); M.hue = (1, 1, 1)
+def handle(M, whole=True):
+    """Рукоять лебёдки: ступица, плечо вниз, палец с деревянной ручкой. Ноль — в ступице. Обломок: плечо лопнуло на середине, ручки нет."""
+    M.hue = IRON; M.lathe([(0, -.03), (.040, -.03), (.040, .03), (0, .03)], "iron", n=10, r=(np.pi / 2, 0, 0))
+    if whole: M.box((0, -.17, -.005), (.040, .36, .020), "steel", "y", .005); M.tube([(0, -.335, -.01), (0, -.335, -.21)], .010, "steel", 7); M.hue = (.85, .70, .52); M.lathe([(.013, .0), (.019, .02), (.021, .08), (.018, .13), (.012, .15)], "log", (0, -.335, -.045), 9, (-np.pi / 2, 0, 0)); return
+    M.box((0, -.095, -.005), (.040, .19, .020), "steel", "y", .005); M.hue = (.95, .93, .9)                       # свежий излом светлее и рваный
+    for x, h in ((-.0155, .016), (-.0052, .031), (.0052, .022), (.0155, .008)): M.box((x, -.185 - h / 2, -.005), (.0106, h + .01, .0185), "steel", "y", .0012, r=(0, 0, R.normal(0, .02)), j=0)
+def held(M, whole):
+    """В руке: ноль в хвате, плечо смотрит вперёд (−z) и чуть вверх."""
+    M.to("static"); M.push((0, 0, 0), (-np.pi / 2 + .2, 0, 0)); M.push((0, .10 if not whole else .26, 0)); handle(M, whole); M.pop(); M.pop(); M.hue = (1, 1, 1)
+THINGS = {"semaphore": (semaphore, "train"), "switch": (switch, "train"), "watertower": (watertower, "train"), "gate": (gate, "train"), "winch": (winch, "train"), "crank": (lambda M: held(M, True), "train"), "crank_broken": (lambda M: held(M, False), "train")}
 CAMS = {"semaphore": [((1.9, 1.7, -5.6), (.1, 2.9, 0), 58), ((1.1, 4.3, -1.7), (.15, 4.75, 0), 50), ((-1.6, 1.3, -1.5), (0, 1.1, 0), 55)],
-        "switch": [((1.5, 1.35, -1.7), (-.15, .6, .05), 50)], "watertower": [((3.6, 1.7, -3.4), (.2, 1.9, .6), 58), ((1.5, 1.5, -1.6), (0, 1.0, 0), 50)], "gate": [((2.2, 1.7, -8.6), (0, 3.6, 0), 60), ((1.6, 1.9, -2.7), (.5, 1.7, 0), 55)], "winch": [((1.3, 1.45, -1.5), (0, .5, 0), 48)]}
+        "switch": [((1.5, 1.35, -1.7), (-.15, .6, .05), 50)], "watertower": [((3.6, 1.7, -3.4), (.2, 1.9, .6), 58), ((1.5, 1.5, -1.6), (0, 1.0, 0), 50)], "gate": [((2.2, 1.7, -8.6), (0, 3.6, 0), 60), ((1.6, 1.9, -2.7), (.5, 1.7, 0), 55)], "winch": [((1.3, 1.45, -1.5), (0, .5, 0), 48)], "crank": [((.45, .35, .35), (0, .03, -.1), 40)], "crank_broken": [((.32, .28, .28), (0, .03, -.05), 40)]}
+def clean(P, N, C): return C * (1 + .16 * np.sin(P @ np.array([31., 47, 39])) * np.sin(P @ np.array([-53., 21, 29])))[:, None]
 def tint(P, N, C):
     """Земля брызжет снизу, сверху выцвело, подтёки пятнами."""
     n = np.sin(P @ np.array([5.1, 3.7, 4.3]) * 2) * np.sin(P @ np.array([-3.3, 6.1, 2.9]) * 2 + 1) * .5 + np.sin(P @ np.array([13., 9, 11])) * .25; return C * (np.interp(P[:, 1], [0, .15, .6, 1.5], [.45, .60, .86, 1]) * (1 + n * .16))[:, None]
@@ -132,7 +142,7 @@ def occlude(obs):
         me = o.data; a = me.color_attributes.new("ao", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color = a; bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type="AO")
         n = len(me.loops); v = np.empty(n * 4, np.float32); me.color_attributes["ao"].data.foreach_get("color", v); t = np.empty(n * 4, np.float32); me.color_attributes["tint"].data.foreach_get("color", t); t = t.reshape(-1, 4); t[:, :3] *= (.30 + .70 * np.clip(v.reshape(-1, 4)[:, :1], 0, 1)); me.color_attributes["tint"].data.foreach_set("color", t.ravel()); me.color_attributes.remove(me.color_attributes["ao"]); me.color_attributes.active_color = me.color_attributes["tint"]
 def make(n):
-    bl.reset(); look.MADE.clear(); MV.clear(); M = Mesh(); THINGS[n][0](M); print("треугольники:", n, M.tris(), {k: M.tris([k]) for k in M.o}); return M, M.build(look.mat, tint)
+    bl.reset(); look.MADE.clear(); MV.clear(); M = Mesh(); THINGS[n][0](M); print("треугольники:", n, M.tris(), {k: M.tris([k]) for k in M.o}); return M, M.build(look.mat, clean if n.startswith("crank") else tint)
 def main(do, *names):
     for n in names or THINGS:
         M, obs = make(n)
@@ -140,10 +150,10 @@ def main(do, *names):
             from cars import scene
             for k, v in obs.items():
                 if k in ("glow.red", "glow.green"): v.data.materials.clear(); v.data.materials.append(bl.emissive(k, (1, .05, .02) if "red" in k else (.1, .9, .4), 14))
-            w = bpy.context.scene.world.node_tree.nodes["Background"]; bl.box("tmp.ground", (40, .1, 40), (0, -.05, 0), "gravel", 0); w.inputs[0].default_value = (.55, .62, .72, 1); w.inputs[1].default_value = .9; bl.area("sky.key", (5, 8, -7), (0, 2, 0), (4, 4), 2600, (1, .95, .88))
+            w = bpy.context.scene.world.node_tree.nodes["Background"]; bl.box("tmp.ground", (40, .1, 40), (0, -.45 if n.startswith("crank") else -.05, 0), "gravel", 0); w.inputs[0].default_value = (.55, .62, .72, 1); w.inputs[1].default_value = .9; bl.area("sky.key", (5, 8, -7), (0, 2, 0), (4, 4), 2600, (1, .95, .88))
             for i, (e, l, f) in enumerate(CAMS[n]): bl.shot(f"out/{n}-{i}.png", e, l, f, (760, 900), 48)
         else:
-            os.makedirs("out/props", exist_ok=True); bl.box("tmp.ground", (8, .1, 8), (0, -.05, 0), "gravel", 0); occlude([o for k, o in obs.items() if k[:4] != "glow"]); bl.uv1 = lambda *a, **k: None
+            os.makedirs("out/props", exist_ok=True); n.startswith("crank") or bl.box("tmp.ground", (8, .1, 8), (0, -.05, 0), "gravel", 0); occlude([o for k, o in obs.items() if k[:4] != "glow"]); bl.uv1 = lambda *a, **k: None
             for o in obs.values(): o.data.uv_layers.remove(o.data.uv_layers["UV1"])
             bl.export("out/props/" + n, bake_light=False, extras={"mv": dict(MV), "lights": []}, layers=THINGS[n][1])
 if __name__ == "__main__": main(*sys.argv[1:])
