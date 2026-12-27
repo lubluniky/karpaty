@@ -48,7 +48,7 @@ type Hero struct {
 	speed                       float32
 	yaw                         float32
 	ax, az                      float32 // where they were when the way to them was last found
-	idle                        float32 // seconds with the hands off, see away
+	off                         float32 // seconds with the hands off, see away
 	near                        bool    // the other one is near
 	hunters                     int     // who is after them
 	failed                      float64
@@ -130,7 +130,7 @@ func (r *Rules) online() (n int) {
 
 // away: the hands are off for so long that nobody is there. Those without a ticket sit down by
 // them and wait too, and the other one plays as if alone.
-func (r *Rules) away(p *game.Player) bool { return hero(p).idle > r.d.Passenger.Away }
+func (r *Rules) away(p *game.Player) bool { return hero(p).off > r.d.Passenger.Away }
 
 // active counts the heroes somebody plays with now.
 func (r *Rules) active() (n int) {
@@ -182,8 +182,8 @@ func (r *Rules) heroes(dt float32) {
 		}
 		h.frame, h.px, h.pz = p.Frame, p.X, p.Z
 		if h.Down == 0 {
-			if h.idle += dt; h.speed > 0.15 || h.yaw != p.Yaw || h.hands.on || r.g.Now-h.acted < 0.2 {
-				h.idle = 0
+			if h.off += dt; h.speed > 0.15 || h.yaw != p.Yaw || h.hands.on || r.g.Now-h.acted < 0.2 {
+				h.off = 0
 			}
 			h.yaw = p.Yaw
 		}
