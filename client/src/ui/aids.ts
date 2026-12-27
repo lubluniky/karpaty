@@ -28,7 +28,8 @@ export function createAids(parent: Element, net: Net): Aids {
   const whose = (me: NetEntity, o: NetEntity): number => {
     for (let i = 0; i < s.quests.length; i++) { const q = s.quests[i]!; if (q.done) continue; const k = `${q.id}.${q.step}`;
       if (k === 'ch1.wake.1') { const a = me.state & TICKET, b = o.state & TICKET; return a && !b ? 2 : b && !a ? 1 : 0; }
-      if (k === 'ch1.depart.1' || k === 'ch1.go_on.0' || k === 'ch5.home.0') { const a = me.frame > 0 || me.state & SITS, b = o.frame > 0 || o.state & SITS; return a && !b ? 2 : b && !a ? 1 : 0; } }
+      if (k === 'ch1.depart.1' || k === 'ch1.go_on.0' || k === 'ch5.home.0') { const a = me.frame > 0 || me.state & SITS, b = o.frame > 0 || o.state & SITS; return a && !b ? 2 : b && !a ? 1 : 0; }
+      if (k === 'ch5.light.1') { const a = me.frame === 0, b = o.frame === 0; return a && !b ? 2 : b && !a ? 1 : 0; } }
     return 0;
   };
   const api: Aids = {
