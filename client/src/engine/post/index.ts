@@ -5,7 +5,7 @@ import type { Engine } from '../types.ts';
 
 export interface PostFrame { color: Texture; depth: Texture | null; width: number; height: number; outWidth: number; outHeight: number }
 /** Воздух делает forge-sky: свой буфер в четверть кадра, rgb — свет в тумане, a — сколько видно сквозь него. */
-export interface Air { render(f: PostFrame, e: Engine): void; readonly uniforms: Record<string, IUniform>; readonly glsl: string }
+export interface Air { render(f: PostFrame, e: Engine): void; readonly uniforms: Record<string, IUniform>; readonly glsl: string; readonly look?: { mist: number } }
 /** Мокрое стекло: плоскость и до двух окон в системе кабины, метры. inverse — из мира в кабину. */
 export interface Glass { inverse: Matrix4; z: number; panes: [Vector4, Vector4]; rain: number; /** протёртое место: центр и полуоси */ wipe?: Vector4 }
 export interface Look { /** 0–1 */ grain: number; vignette: number; glow: number; halation: number; /** холод теней */ shadow: Vector3; light: Vector3; saturation: number; contrast: number }
@@ -35,6 +35,7 @@ vec3 runs(vec2 p, float s, float dens, float seed){
 }`;
 
 export function createPost(o: { air?: Air } = {}): FilmPost {
+  if (o.air?.look) o.air.look.mist = 0.04; // пелена у земли тоньше: землю под ногами должно быть видно
   const air = o.air, look: Look = { grain: 0.5, vignette: 0.34, glow: 0.5, halation: 0.35, shadow: new Vector3(0.93, 1.0, 1.09), light: new Vector3(1.03, 1.0, 0.94), saturation: 0.9, contrast: 1.0 };
   const half = new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true });
   // Туман гладкий, поэтому на точку его читаем один раз (airAt), а сдвинутые пробы берём только из кадра. Кто дал лишь airOver, работает как раньше.
