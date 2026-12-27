@@ -2,7 +2,8 @@
 //   tools/qa/gpu.sh hands --run 'node tools/qa/hands.mjs'          всё на двух экранах: out/hands/*.png, листы out/hands-1194x834.jpg и out/hands-912x420.jpg
 //   … hands.mjs --only axe,ticket_left,axe-chop   --size 912x420
 // Код 1: сгиб больше 25°, ошибка в консоли, вещь не пришла.
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { POINTS, goto, launch, openFrozen, serve } from './page.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, only = flag('only')?.split(','), t0 = Date.now(), out = flag('out', 'out');
@@ -12,7 +13,7 @@ const ITEMS = ['axe', 'flashlight', 'ticket_left', 'ticket_right', 'wood', 'band
 const SHOTS = [
   ...ITEMS.map((i) => ({ name: i, where: 'wood', item: i })), { name: 'empty', where: 'wood', item: '' },
   ...[0.15, 0.27, 0.42].map((t) => ({ name: `axe-chop-${t}`, where: 'wood', item: 'axe', anim: 3, t })), ...[0.15, 0.27, 0.42].map((t) => ({ name: `axe-hit-${t}`, where: 'wood', item: 'axe', anim: 4, t })),
-  { name: 'fist-0.2', where: 'wood', item: '', anim: 4, t: 0.2 }, { name: 'torch-hit-0.2', where: 'wood', item: 'flashlight', anim: 4, t: 0.2 },
+  { name: 'fist-0.2', where: 'wood', item: '', anim: 4, t: 0.2 }, { name: 'fist-0.27', where: 'wood', item: '', anim: 4, t: 0.27 }, { name: 'crowbar-hit-0.27', where: 'wood', item: 'crowbar', anim: 4, t: 0.27 }, { name: 'saw-chop-0.27', where: 'wood', item: 'saw', anim: 3, t: 0.27 }, { name: 'torch-hit-0.2', where: 'wood', item: 'flashlight', anim: 4, t: 0.2 },
   ...['axe', 'flashlight'].flatMap((i) => [{ name: `${i}-walk-a`, where: 'wood', item: i, move: [1, false, 0.9] }, { name: `${i}-walk-b`, where: 'wood', item: i, move: [1, false, 1.25] }, { name: `${i}-run-a`, where: 'wood', item: i, move: [1, true, 1.1] }, { name: `${i}-run-b`, where: 'wood', item: i, move: [1, true, 1.35] }]),
   { name: 'wagon-ticket', where: 'wagon', item: 'ticket_left' }, { name: 'wagon-flashlight', where: 'wagon', item: 'flashlight' },
   { name: 'cab-empty', where: 'cab', item: '' }, { name: 'cab-throttle-0.2', where: 'cab', item: '', use: 'throttle', t: 0.2 }, { name: 'cab-throttle-0.6', where: 'cab', item: '', use: 'throttle', t: 0.6 }, { name: 'cab-stoke-0.25', where: 'cab', item: 'wood', anim: 26, t: 0.25 },
@@ -36,30 +37,35 @@ const pose = (p, s) => p.evaluate(([s]) => {
   // Сгиб: кисть (сустав → основание среднего пальца) против предплечья. Кость среднего чуть в стороне от оси, поэтому ±3°.
   const root = g.hands.view.root, V = root.position.constructor, bone = (n) => { const o = root.getObjectByName(n); return o ? o.getWorldPosition(new V()) : null; }, bend = {};
   for (const d of ['l', 'r']) { const e = bone(`upper_${d}`) ?? bone(`forearm_${d}`), w = bone(`hand_${d}`), m = bone(`middle_01_${d}`); if (e && w && m) { const f = root.getObjectByName(`hand_${d}`), c = w.clone().project(a.engine.camera); void f; bend[d] = Math.round(m.sub(w).angleTo(w.clone().sub(e)) * 57.29578); void c; } }
+  // Место на экране в долях: руки рисуются углом 50°, поэтому своя проекция. grip — предплечье к длинной оси вещи.
+  root.updateWorldMatrix(true, true); const cam = a.engine.camera, t = Math.tan(25 * Math.PI / 180), v = new V(), W = innerWidth, H = innerHeight, pads = [...document.querySelectorAll('#ui button, #ui .pad')].map((e) => ({ n: e.className, r: e.getBoundingClientRect() })).filter((e) => e.r.width > 20 && e.r.width < 120 && e.r.top > H * 0.3), under = {}, box = (o) => {
+    const b = [9, 9, -9, -9]; let n = 0; o?.traverse((m) => { if (!m.isMesh || !m.visible) return; const c = m.geometry.attributes.position.count, st = Math.max(1, c >> 11); for (let i = 0; i < c; i += st) { m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).applyMatrix4(cam.matrixWorldInverse); if (v.z > -0.02) continue; const x = 0.5 + v.x / -v.z / t / cam.aspect / 2, y = 0.5 - v.y / -v.z / t / 2; if (x < 0 || x > 1 || y < 0 || y > 1) continue; n++; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); for (const q of pads) if (Math.hypot(x * W - q.r.x - q.r.width / 2, y * H - q.r.y - q.r.height / 2) < q.r.width / 2) under[q.n] = 1; } }); return n ? b.map((x) => +x.toFixed(2)) : null; };
+  const thing = root.getObjectByName(s.item || '-'), spot = { item: box(thing), all: box(root), under: Object.keys(under).map((n) => n.replace(/.*pad-(\w+).*/, '$1')) }; let grip = null, far = 0;
+  if (thing) { const lo = new V(9, 9, 9), hi = new V(-9, -9, -9), inv = thing.matrixWorld.clone().invert(); thing.traverse((m) => { if (m.isMesh) for (let i = 0; i < m.geometry.attributes.position.count; i += 3) { v.fromBufferAttribute(m.geometry.attributes.position, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); lo.min(v); hi.max(v); } }); hi.sub(lo); const ax = hi.x > hi.y && hi.x > hi.z ? new V(1, 0, 0) : hi.y > hi.z ? new V(0, 1, 0) : new V(0, 0, 1); ax.transformDirection(thing.matrixWorld); const mid = lo.clone().add(hi.clone().multiplyScalar(0.5)).applyMatrix4(thing.matrixWorld); for (const d of ['l', 'r']) { const h = bone(`hand_${d}`), e = bone(`upper_${d}`) ?? bone(`forearm_${d}`), q = h.clone().sub(mid), al = q.dot(ax), off = Math.sqrt(Math.max(0, q.lengthSq() - al * al)); if (off > 0.13 || Math.abs(al) > hi.length() / 2 + 0.05) continue; const g = Math.round(ax.angleTo(h.sub(e)) * 57.29578); grip = `${grip ? `${grip} ` : ''}${d}${Math.min(g, 180 - g)}`; far = +bone(`hand_${d}`).applyMatrix4(cam.matrixWorldInverse).z.toFixed(2); } }
   let mesh = 0; const held = root.getObjectByName(s.item || '-'); held?.traverse((o) => { if (o.isMesh) mesh++; }); const stub = !root.getObjectByName('hand_r');
   if (s.back) { g.hero.x = s.back[0]; g.hero.z = s.back[1]; }
-  return { bend, mesh, stub, speed: s.speed, item: g.hands.item };
+  return { bend, spot, grip, far, mesh, stub, speed: s.speed, item: g.hands.item };
 }, [s]);
 
-await Promise.all(SIZES.flatMap((size) => Object.keys(PLACE).map(async (where) => {
-  const list = SHOTS.filter((s) => s.where === where); if (!list.length) return; const b = await launch(), dpr = size === '912x420' ? 1.75 : 1;
+await Promise.all(SIZES.flatMap((size) => ['wood', 'wood+', 'wood++', 'wagon', 'cab'].map(async (part) => {
+  const where = part.replace(/\+/g, ''), all = SHOTS.filter((s) => s.where === where), n = part.length - where.length, list = where === 'wood' ? all.filter((_, i) => i % 3 === n) : all; if (!list.length) return; const b = await launch(), dpr = size === '912x420' ? 1.75 : 1;
   try {
     const p = await openFrozen(b, srv.url, PLACE[where], { size, dpr, touch: true }); await goto(p, PLACE[where]); await p.waitForLoadState('networkidle');
     for (const s of list) {
       await take(p, s.item); await p.waitForLoadState('networkidle'); await new Promise((r) => setTimeout(r, 250));
       const r = await pose(p, { ...s }); await p.waitForLoadState('networkidle'); told[`${size} ${s.name}`] = r; if (r.none) { bad.push(`${s.name}: такой вещи в игре нет`); continue; }
-      if (r.stub) bad.push(`${s.name}: вместо рук болванки`); if (s.item && !r.mesh) bad.push(`${s.name}: модели вещи нет`);
+      if (Math.max(r.bend.l ?? 0, r.bend.r ?? 0) > 25) bad.push(`${s.name}: сгиб запястья ${r.bend.l}/${r.bend.r}°`); if (r.stub) bad.push(`${s.name}: вместо рук болванки`); if (s.item && !r.mesh) bad.push(`${s.name}: модели вещи нет`);
       await p.screenshot({ path: `${out}/hands/${size}-${s.name}.png`, animations: 'disabled' });
     }
     for (const e of new Set(p.errors)) bad.push(`${size} ${where}: консоль: ${e.slice(0, 200)}`);
-  } catch (e) { bad.push(`${size} ${where}: ${String(e).split('\n')[0].slice(0, 240)}`); }
+  } catch (e) { bad.push(`${size} ${part}: ${String(e).split('\n')[0].slice(0, 240)}`); }
   await b.close();
 })));
 const b = await launch();
 for (const size of SIZES) {
-  const w = size === '912x420' ? 3 : 4, p = await b.newPage({ viewport: { width: 1800, height: 900 } }), cells = SHOTS.flatMap((s) => { try { const r = told[`${size} ${s.name}`]; return [`<div><img src="data:image/png;base64,${readFileSync(`${out}/hands/${size}-${s.name}.png`).toString('base64')}">${s.name} · сгиб л ${r.bend.l ?? '—'}° п ${r.bend.r ?? '—'}°</div>`]; } catch { return []; } });
-  await p.setContent(`<style>body{margin:0;background:#111;color:#ddd;font:14px system-ui;display:grid;grid-template-columns:repeat(${w},1fr);gap:6px;padding:6px}img{width:100%;display:block}</style>${cells.join('')}`); await p.screenshot({ path: `${out}/hands-${size}.jpg`, fullPage: true, quality: 84 }); await p.close();
+  const w = size === '912x420' ? 3 : 4, p = await b.newPage({ viewport: { width: 1800, height: 900 } }), cells = SHOTS.flatMap((s) => { const r = told[`${size} ${s.name}`]; if (!r?.bend) return []; return [`<div><img src="${size}-${s.name}.png">${s.name} · сгиб л ${r.bend.l ?? '—'}° п ${r.bend.r ?? '—'}°</div>`]; });
+  const file = resolve(out, 'hands', `sheet-${size}.html`); writeFileSync(file, `<style>body{margin:0;background:#111;color:#ddd;font:14px system-ui;display:grid;grid-template-columns:repeat(${w},1fr);gap:6px;padding:6px}img{width:100%;display:block}</style>${cells.join('')}`); await p.goto(`file://${file}`, { timeout: 90000 }); await p.screenshot({ path: `${out}/hands-${size}.jpg`, fullPage: true, quality: 84 }); await p.close();
 }
 await b.close(); srv.close();
-for (const s of SHOTS) { const r = told[`${SIZES[0]} ${s.name}`]; if (r?.bend) console.log(`${s.name.padEnd(18)} сгиб л ${r.bend.l} п ${r.bend.r}${r.speed ? `, скорость ${r.speed}` : ''}`); }
+for (const s of SHOTS) { for (const z of SIZES) { const r = told[`${z} ${s.name}`]; if (r?.bend) console.log(`${z.padEnd(9)}${s.name.padEnd(18)} сгиб л ${r.bend.l} п ${r.bend.r}${r.grip ? ` хват ${r.grip}° z ${r.far}` : ''} вещь ${r.spot.item} всё ${r.spot.all}${r.spot.under.length ? ` под кнопками: ${r.spot.under}` : ''}${r.speed ? ` скорость ${r.speed}` : ''}`); } }
 console.log(`снято за ${((Date.now() - t0) / 1000).toFixed(0)} с`); if (bad.length) { console.error(`Беды: ${bad.length}\n${[...new Set(bad)].sort().join('\n')}`); process.exit(1); }

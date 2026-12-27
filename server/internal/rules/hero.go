@@ -99,6 +99,7 @@ func (r *Rules) Join(p *game.Player, first bool) {
 	r.still()
 	r.show(p)
 	r.showQuests()
+	r.names(p)
 	p.Touch()
 }
 

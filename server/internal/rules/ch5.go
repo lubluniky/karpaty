@@ -4,7 +4,6 @@ import (
 	"math"
 
 	"karpaty/internal/game"
-	"karpaty/internal/personal"
 	"karpaty/internal/proto"
 )
 
@@ -143,6 +142,7 @@ type ch5 struct {
 	cues  []cue
 	part  float32
 	bar   float32
+	pics  [2]bool // has read the letter, the pictures are to come
 }
 
 func (c *ch5) start() {
@@ -239,6 +239,7 @@ func (c *ch5) tick(dt float32) {
 		e.Fire, e.Water, e.Pressure = max(e.Fire, 55), 100, max(e.Pressure, r.d.train.Boiler.DepartAt+10)
 	}
 	c.end(dt)
+	c.photos()
 	c.show()
 }
 
@@ -605,15 +606,41 @@ func (c *ch5) use(p *game.Player, e *game.Entity, obj int) bool {
 // letter opens the back of the ticket for one of them, as often as they like. The words go straight
 // to their page: not into the state, the log or what is repeated after a lost connection.
 func (c *ch5) letter(p *game.Player) {
-	var l personal.Letter
-	if c.r.Letter != nil {
-		l = c.r.Letter()
-	}
+	l := c.r.Personal.Book().Letter
 	if l.Text == nil {
 		l.Text = []string{}
 	}
 	c.r.g.Note(p, "letter", l)
+	c.pics[p.Hero&1] = true
 	c.r.log("letter", p)
+}
+
+// photos come after the letter, when the train stands in the sun, to the one who has read it.
+func (c *ch5) photos() {
+	r := c.r
+	if c.s.Act != actOpen || !r.s.Done || r.moving() {
+		return
+	}
+	for _, p := range r.g.Players {
+		if !c.pics[p.Hero&1] || !c.alive(p) {
+			continue
+		}
+		c.pics[p.Hero&1] = false
+		type pic struct {
+			URL     string `json:"url"`
+			Caption string `json:"caption"`
+		}
+		var l []pic
+		for _, f := range r.Personal.Book().Photos {
+			if u := r.Personal.Show(f.File); u != "" {
+				l = append(l, pic{u, f.Caption})
+			}
+		}
+		if len(l) > 0 {
+			r.g.Note(p, "photos", l)
+			r.log("photos", p)
+		}
+	}
 }
 
 func (r *Rules) ticket(item uint16) bool {
