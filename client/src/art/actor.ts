@@ -142,7 +142,7 @@ export class Actor implements MonsterView, PartnerView {
       if (!k) bones.set(s.skeleton, k = new Skeleton(s.skeleton.bones.map((b) => this.bones.get(b.name) as Bone), s.skeleton.boneInverses));
       let r = round.get(s.geometry); if (!r) { m.root.updateMatrixWorld(true); s.computeBoundingSphere(); round.set(s.geometry, r = s.boundingSphere!.clone()); r.radius *= 1.5; }
       const o = new SkinnedMesh(s.geometry, mat); o.name = s.name; o.onBeforeRender = this.vanish; o.visible = false; o.castShadow = o.receiveShadow = o.userData.cast = true; o.bind(k, s.bindMatrix); o.boundingSphere = r.clone(); on.add(o);
-      const at = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; if (at) (lods[Number(at)] ??= []).push(o); else { this.body!.add(o); o.boundingSphere.radius += 0.8; this.bag = new Luggage(o, this.bones.get('hand_r')!); this.show(); }
+      const at = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; if (at) (lods[Number(at)] ??= []).push(o); else { this.body!.add(o); o.boundingSphere = new Sphere(new Vector3(0, 1, 0), 2) /* тело с вытянутой рукой, метры: своя сфера сетки в сжатых единицах, и сбоку чемодан гас */; this.bag = new Luggage(o, this.bones.get('hand_r')!); this.show(); }
     });
     return { lods, scale: Number(m.info.size ?? 1), pace: { ...PACE, ...(m.info.pace as Moving | undefined) }, on };
   }
