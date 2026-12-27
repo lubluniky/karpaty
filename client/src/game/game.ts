@@ -33,6 +33,8 @@ const SAWN_TOP = new Vector3(-0.008, 0.648, 0.067), SAWN_ALONG = new Vector3(-0.
 const LEVER: Record<string, string> = { throttle: 'mv.regulator', brake: 'mv.brake', whistle: 'mv.whistle' };
 /** Берутся не за самый кончик: он торчит из кулака, и видно, что в руке. */
 const HOLD = 0.09;
+/** Вещи, которые тянут и крутят: за какую деталь берутся. */
+const HANDLE: Record<string, string> = { winch: 'mv.crank', lever: 'mv.lever' };
 const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill', 'door', 'climb', 'descend']);
 /** Небо и воздух мира, если он их уже поднял. */
 interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
@@ -179,21 +181,24 @@ export class Game implements System {
     const t = this.reach.touch, v = t.seen, h = this.hero, a = h.anim & 127, g = this.aim; if (a !== Anim.pull && a !== Anim.gather && a !== Anim.build) return null;
     this.hands.along = null; if (a === Anim.pull && t.deed === 'saw' && v?.root) { v.root.updateWorldMatrix(true, false); this.hands.along = this.cut.copy(SAWN_ALONG).transformDirection(v.root.matrixWorld); return v.root.localToWorld(g.copy(SAWN_TOP)).sub(this.q.engine.camera.getWorldPosition(this.eye)); }
     if (LEVER[t.deed]) return this.lever(v?.name === 'handbrake' ? 'mv.handbrake' : LEVER[t.deed]!, t.pos);
+    if (v && HANDLE[v.name]) return this.lever(HANDLE[v.name]!, t.pos, v.root);
     // Дверь открывают за ручку: она стоит у края полотна и едет вместе с ним.
     if (t.deed === 'door' && v && Math.abs(v.e.x) < 1) { const n = v.e.z > 0 ? 'mv.handle_front' : 'mv.handle_back'; if (this.roll.groups[h.frame]?.getObjectByName(n)) return this.lever(n, t.pos); }
     if (t.deed === 'plank' && v) this.bench.point(v, g); else if (t.deed === 'build' && v) this.roll.nailing(v.e.frame, v.e.x, v.e.y, v.e.z, g);
     else if (v && t.deed === 'pick') { if (this.picked !== v.id) { this.picked = v.id; Carry.middle(v, this.pick); v.root?.parent?.worldToLocal(this.pick); this.pickIn = v.root?.parent ?? null; } g.copy(this.pick); this.pickIn?.localToWorld(g); }
-    else if (a === Anim.gather) return (v ? g.set(v.x, v.y, v.z) : g.copy(t.pos)).sub(this.eyes.pos); else return null; // место дела в осях мира, а камера сдвинута вместе с началом координат
+    else if (a === Anim.gather) { // место дела в осях мира, а камера сдвинута вместе с началом координат. Целим туда, куда смотрел прицел: у ворот и стены точка вещи лежит на полу. От самой вещи, потому что поезд едет
+      if (this.beaten !== h.beat) { this.beaten = h.beat; if (v) this.lean.set(t.pos.x - v.x, t.pos.y - v.y, t.pos.z - v.z); } return (v ? g.set(v.x, v.y, v.z).add(this.lean) : g.copy(t.pos)).sub(this.eyes.pos);
+    } else return null;
     return g.sub(this.q.engine.camera.getWorldPosition(this.eye));
   }
-  private picked = -1; private readonly pick = new Vector3(); private pickIn: Object3D | null = null;
-  /** Рукоять рычага — самая дальняя от оси точка детали, у колеса — ближняя к глазам точка обода: новая модель ничего здесь не ломает. */
-  private lever(name: string, spot: Vector3): Vector3 {
-    const f = this.hero.frame, car = f ? this.roll.groups[f] : null, key = `${f}:${name}`; let t = this.tips.get(key); const o = t?.o ?? car?.getObjectByName(name), cam = this.q.engine.camera.getWorldPosition(this.eye); if (!o) return this.aim.copy(spot).sub(this.eyes.pos);
+  private beaten = -1; private readonly lean = new Vector3(); private picked = -1; private readonly pick = new Vector3(); private pickIn: Object3D | null = null;
+  /** Рукоять рычага — самая дальняя от оси точка детали (у высокого рычага стрелки берёмся ниже, за обмотку: конец уходит из кадра), у колеса — ближняя к глазам точка обода: новая модель ничего здесь не ломает. */
+  private lever(name: string, spot: Vector3, prop: Object3D | null = null): Vector3 {
+    const f = this.hero.frame, car = f ? this.roll.groups[f] : null, key = prop ? prop.uuid : `${f}:${name}`; let t = this.tips.get(key); const o = t?.o ?? (prop ?? car)?.getObjectByName(name), cam = this.q.engine.camera.getWorldPosition(this.eye); if (!o || (prop && !o.visible)) return this.aim.copy(spot).sub(this.eyes.pos);
     if (!t) {
       const at = new Vector3(), p = new Vector3(), q = new Matrix4(), all: Vector3[] = []; let far = 0; o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert();
       o.traverse((m) => { const g = (m as Mesh).geometry?.attributes.position; if (g) { q.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < g.count; i++) { const d = p.fromBufferAttribute(g, i).applyMatrix4(q).lengthSq(); if (name === 'mv.handbrake') all.push(p.clone()); if (d > far) { far = d; at.copy(p); } } } });
-      if (!far) return this.aim.copy(spot).sub(cam); if (name !== 'mv.whistle' && name !== 'mv.handbrake') at.multiplyScalar(Math.max(0.5, 1 - HOLD / Math.sqrt(far))); this.tips.set(key, (t = { o, at, rim: all.filter((k) => k.lengthSq() > far * 0.8) }));
+      if (!far) return this.aim.copy(spot).sub(this.eyes.pos); if (name !== 'mv.whistle' && name !== 'mv.handbrake') at.multiplyScalar(name === 'mv.lever' ? 0.6 : Math.max(0.5, 1 - HOLD / Math.sqrt(far))); this.tips.set(key, (t = { o, at, rim: all.filter((k) => k.lengthSq() > far * 0.8) }));
     }
     if (t.rim.length && this.beat !== this.hero.beat) { let best = 1e9; for (const k of t.rim) { const d = o.localToWorld(this.aim.copy(k)).distanceToSquared(cam); if (d < best) { best = d; t.at.copy(k); } } }
     this.beat = this.hero.beat; return o.localToWorld(this.aim.copy(t.at)).sub(cam);
