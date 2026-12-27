@@ -54,6 +54,7 @@ async function open(name, hero, width, height, touch) {
       item: (n) => { const e = [...s.entities.values()].find((q) => q.typeName === n); return e ? { wx: e.wx, wy: e.wy, wz: e.wz } : null; }, sawing: () => z.game.reach.hold > 0, held: () => s.items[s.self.held] ?? '', count: (n) => s.self.slots.reduce((k, q) => k + (s.items[q.item] === n ? q.n : 0), 0),
       stats: () => z.engine.stats,
       why: () => { const e = z.game.eyes, v = z.game.beings.list.find((q) => q.name === 'fallen_tree'), m = z.game.beings.mate, f = (n) => +n.toFixed(2); return JSON.stringify({ hop: h.hop, down: h.down, hp: v?.e.hp, d2: v && f(v.d2), eye: [e.pos.x, e.pos.y, e.pos.z].map(f), dir: [e.dir.x, e.dir.y, e.dir.z].map(f), tree: v && [v.x, v.y, v.z].map(f), mate: m && [m.x, m.y, m.z].map(f), foes: z.game.beings.list.filter((q) => q.kind === 2 && q.d2 < 9).length }); },
+      fuel: () => ['wood', 'coal'].reduce((n, k) => n + globalThis.qa.count(k), 0) + z.game.beings.list.reduce((n, v) => n + (v.name === 'woodbox' || v.name === 'coalbox' ? v.e.value : 0), 0), // человек топит и из ящика рубки
       trunk: () => { const e = z.game.beings.has('fallen_tree') && z.game.world.point('tree'); return e ? { wx: e.x, wy: z.game.world.height(e.x, e.z) + 0.42, wz: e.z } : null; }, prop: (n) => { const e = [...s.entities.values()].find((q) => q.typeName === n), v = e && z.game.beings.map.get(e.id); return e ? { id: e.id, wx: v?.x ?? e.wx, wy: v?.y ?? e.wy, wz: v?.z ?? e.wz, value: e.value, hp: e.hp, frame: e.frame } : null; }, chapter: () => s.chapter, notes: () => notes,
     };
   });
@@ -215,15 +216,15 @@ try {
     // Едем до ели: первый держит огонь, вторая берёт пилу и караулит.
     await step('доехали до упавшей ели', async () => {
       const t0 = await a.q('train'); if ((await a.q('me')).frame !== 1) await toCab(a, 0, -1.9); else await walk(a, 0, -1.9, 0.2, 3000);
-      if (!(await b.q('count', 'saw'))) { await toShop(b); await walk(b, 0, 0.6, 0.2, 9000); const it = await b.q('item', 'saw'); if (it) { await b.q('look', it.wx, it.wy + 0.12, it.wz); await sleep(300); await b.use(true); await sleep(200); await b.use(false); await sleep(500); } }
+      const took = []; if (!(await b.q('count', 'saw'))) { await toShop(b); await walk(b, 0, 0.6, 0.2, 9000); const it = await b.q('item', 'saw'); for (let k = 0; it && k < 6 && !(await b.q('count', 'saw')); k++) { await guard(b); await walk(b, 0, 0.6, 0.2, 3000); await b.q('look', it.wx, it.wy + 0.12, it.wz); await sleep(300); took.push((await b.q('me')).deed); await b.use(true); await sleep(200); await b.use(false); await sleep(700); } }
       const saw = await b.q('count', 'saw'); let stoked = 0, hits = 0; const log = []; let n = 0; const t1 = Date.now();
       const ok = await until(async () => {
         hits += (await guard(a)) + (await guard(b)); const t = await a.q('train'), sec = Math.floor((Date.now() - t1) / 15000); if (sec >= n) { n = sec + 1; log.push(`${sec * 15} с: s=${t.s.toFixed(0)} v=${t.v.toFixed(1)} огонь ${t.fire} пар ${t.pressure}, ${await a.q('trace')} / ${await b.q('trace')}`); }
         if (Math.abs(t.v) < 0.1 && t.s > 1490) return true;
-        if (t.fire < 45 && (await a.q('count', 'wood')) > 0) { if (Math.hypot((await a.q('me')).x, (await a.q('me')).z + 1.9) > 0.5) await walk(a, 0, -1.9, 0.25, 2500); await press(a, 1, spot('firebox'), 'stoke'); stoked++; await sleep(700); }
+        if (t.fire < 45 && (await a.q('fuel')) > 0) { if (Math.hypot((await a.q('me')).x, (await a.q('me')).z + 1.9) > 0.5) await walk(a, 0, -1.9, 0.25, 2500); await press(a, 1, spot('firebox'), 'stoke'); stoked++; await sleep(700); }
         else if (t.throttle === 0 && t.s < 1480 && t.flags & 16) await press(a, 1, spot('throttle'), 'throttle');
         return null; }, 210000, 200);
-      await shots('8-fallen'); const t = await a.q('train'); return [!!ok && saw > 0, `s ${t0.s.toFixed(0)} → ${t.s.toFixed(0)}, пила ${saw}, подброшено ${stoked}, ударов ${hits}, задание ${await a.q('quests')} | ${log.join('; ')}`];
+      await shots('8-fallen'); const t = await a.q('train'); return [!!ok && saw > 0, `s ${t0.s.toFixed(0)} → ${t.s.toFixed(0)}, пила ${saw} (${took.join(', ')}), подброшено ${stoked}, ударов ${hits}, задание ${await a.q('quests')} | ${log.join('; ')}`];
     });
     await step('распилили ель вдвоём', async () => {
       const go = async (u, side) => { const m = await u.q('me'); if (m.frame === 3) { await walk(u, 0, 4.75, 0.25, 9000); await off(u, side, 4.75); } else if (m.frame === 2) { await walk(u, 0, 4.75, 0.25, 9000); await off(u, side, 4.75); } else if (m.frame === 1) { await walk(u, 0, -2, 0.25, 3000); await off(u, side, -2); } await land(u); return (await u.q('me')).frame === 0; };
@@ -256,14 +257,14 @@ try {
     await step('вернулись и поехали дальше', async () => {
       const back = async (u, f, z) => { const [x, , w] = await u.q('at', f, 2.0, 0, z), [x2, , w2] = await u.q('at', f, 0, 0, z); await walk(u, x, w, 0.35, 25000); await walk(u, x2, w2, 0.3, 4000); await land(u); return (await u.q('me')).frame; };
       const f = await both((u) => back(u, u === a ? 1 : 2, u === a ? -2 : 4.75)); await walk(a, 0, -1.9, 0.25, 3000); let n = 0;
-      const ok = await until(async () => { await guard(a); await guard(b); const t = await a.q('train'); if (t.v > 3) return true; if (t.fire < 45 && (await a.q('count', 'wood')) > 0) { await press(a, 1, spot('firebox'), 'stoke'); await sleep(700); } else if (t.throttle === 0 && t.flags & 16) { n++; await press(a, 1, spot('throttle'), 'throttle'); await sleep(500); } return null; }, 75000, 200), t = await a.q('train');
+      const ok = await until(async () => { await guard(a); await guard(b); const t = await a.q('train'); if (t.v > 3) return true; if (t.fire < 45 && (await a.q('fuel')) > 0) { await press(a, 1, spot('firebox'), 'stoke'); await sleep(700); } else if (t.throttle === 0 && t.flags & 16) { n++; await press(a, 1, spot('throttle'), 'throttle'); await sleep(500); } return null; }, 150000, 200), t = await a.q('train');
       return [!!ok, `вагоны ${f.join(' и ')}, регулятор ${n} раз, v ${t.v.toFixed(1)}, пар ${t.pressure}, огонь ${t.fire}, задание ${await a.q('quests')}`];
     });
     await step('доехали до станции, глава кончилась', async () => {
       const log = []; let n = 0; const t1 = Date.now();
       const ok = await until(async () => { await guard(a); await guard(b); const t = await a.q('train'), sec = Math.floor((Date.now() - t1) / 15000); if (sec >= n) { n = sec + 1; log.push(`${sec * 15} с: s=${t.s.toFixed(0)} v=${t.v.toFixed(1)} огонь ${t.fire} пар ${t.pressure}, ${await a.q('trace')} / ${await b.q('trace')}`); }
         if ((await a.q('chapter')) === 2 || (await a.q('notes')).some((q) => q[0] === 'chapter_end')) return true;
-        if (t.fire < 45 && (await a.q('count', 'wood')) > 0) { if (Math.hypot((await a.q('me')).x, (await a.q('me')).z + 1.9) > 0.5) await walk(a, 0, -1.9, 0.25, 2500); await press(a, 1, spot('firebox'), 'stoke'); await sleep(700); } else if (t.throttle === 0 && t.flags & 16 && t.v < 1 && t.s < 2850) await press(a, 1, spot('throttle'), 'throttle'); return null; }, 210000, 200);
+        if (t.fire < 45 && (await a.q('fuel')) > 0) { if (Math.hypot((await a.q('me')).x, (await a.q('me')).z + 1.9) > 0.5) await walk(a, 0, -1.9, 0.25, 2500); await press(a, 1, spot('firebox'), 'stoke'); await sleep(700); } else if (t.throttle === 0 && t.flags & 16 && t.v < 1 && t.s < 2850) await press(a, 1, spot('throttle'), 'throttle'); return null; }, 210000, 200);
       await shots('10-end'); await sleep(4000); await shots('11-next'); return [!!ok, `глава ${await a.q('chapter')} и ${await b.q('chapter')}, письма ${JSON.stringify(await a.q('notes')).slice(0, 260)}, s=${(await a.q('train')).s.toFixed(0)} | ${log.join('; ')}`];
     });
   }
