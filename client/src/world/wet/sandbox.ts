@@ -65,7 +65,9 @@ wetness.level = num('wet', 1); wetness.rain = num('rain', 1); drips.power = leaf
 const fit = () => { gl.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; fit(); addEventListener('resize', fit);
 const stats = { frame: 0, js: 0, calls: 0, tris: 0, dpr: gl.getPixelRatio(), programs: 0 }, fake = { camera, renderer: gl } as unknown as Engine;
 const draw = () => { drips.update(0, fake); leaf.update(0, fake); gl.info.reset(); gl.render(scene, camera); stats.calls = gl.info.render.calls; stats.tris = gl.info.render.triangles; stats.programs = gl.info.programs?.length ?? 0; };
-shared.uTime.value = num('t', 12.3); draw(); /** Цена мокрого: один слой щебня на весь экран, мс. */
+/** Первый вызов только что собранного шейдера видеокарта может потерять, и предмет пропадёт из снимка. Игру спасает engine.start(), здесь греем сами. */
+const warm = async () => { await gl.compileAsync(scene, camera); for (let i = 0; i < 2; i++) { gl.render(scene, camera); await new Promise((r) => setTimeout(r, 30)); } };
+shared.uTime.value = num('t', 12.3); await warm(); draw(); /** Цена мокрого: один слой щебня на весь экран, мс. */
 const bench = (n = 150) => {
   const m = put(new PlaneGeometry(3, 3).rotateX(-Math.PI / 2), new MeshStandardMaterial({ ...gravel, roughness: 0.9 }), 0, 5, 0), ctx = gl.getContext(), px = new Uint8Array(4), out: Record<string, number> = {}, dry = m.material, soaked = std(gravel, { puddles: 0.6 });
   scene.traverse((o) => { if ((o as { isLight?: boolean }).isLight) o.layers.enable(2); }); m.layers.set(2); camera.layers.set(2); camera.position.set(0, 5.5, 0.1); camera.lookAt(0, 5, 0); gl.autoClear = false; gl.shadowMap.autoUpdate = false;

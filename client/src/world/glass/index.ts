@@ -49,7 +49,7 @@ export interface Glass extends System {
   palm(at: Vector3, turn?: number, power?: number): boolean;
   /** Кто-то дышит на стекло. */
   breathe(at: Vector3, radius?: number, power?: number): boolean;
-  /** Снять салон для отражения. Дорого, на загрузке и когда внутри что-то переставили. inside считается от этого света. */
+  /** Снять салон для отражения. Дорого, на загрузке и когда внутри что-то переставили. Звать после engine.start(): непрогретый шейдер в первый раз может не нарисоваться, и вещь пропадёт из отражения. inside считается от этого света. */
   shoot(renderer: WebGLRenderer, scene: Scene, at?: Vector3): void;
   /** Точный снимок отражения того окна, на которое смотрим. Ещё один рендер сцены, поэтому по вызову. Нужен mirror: true. null — выключить. */
   mirror(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera | null, id?: string, width?: number): void;

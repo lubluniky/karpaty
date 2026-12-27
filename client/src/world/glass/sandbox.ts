@@ -7,7 +7,7 @@ import {
   ACESFilmicToneMapping, BoxGeometry, BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture, FogExp2, Group, HemisphereLight, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial,
   PerspectiveCamera, PlaneGeometry, PointLight, Raycaster, RepeatWrapping, SRGBColorSpace, Scene, SphereGeometry, SpotLight, Vector2, Vector3, WebGLRenderer, type Material,
 } from 'three';
-import { Vector4, ShaderMaterial, BackSide } from 'three';
+import { Vector4, ShaderMaterial, BackSide, HalfFloatType, WebGLRenderTarget } from 'three';
 import { fogUniforms } from '../../engine/index.ts';
 import { shared } from '../../engine/shared.ts';
 import { createGlass, type Pane } from './index.ts';
@@ -97,7 +97,9 @@ const pane = cab ? 'f_l' : view === 'seat' ? 'r2' : 'r3';
 if (ask.has('crack')) glass.crack(pane, num('crack', 1)); if (ask.has('shut')) glass.shut('r4', 1);
 
 const fit = () => { const w = innerWidth, h = innerHeight; gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }; fit(); addEventListener('resize', fit);
-scene.updateMatrixWorld(); glass.shoot(gl, scene);
+/** Первый вызов только что собранного шейдера видеокарта может потерять, и предмет пропадёт из снимка. Игру спасает engine.start(), здесь греем сами. */
+const warm = async (t: WebGLRenderTarget | null) => { gl.setRenderTarget(t); await gl.compileAsync(scene, camera); for (let i = 0; i < 2; i++) { gl.render(scene, camera); await new Promise((r) => setTimeout(r, 30)); } gl.setRenderTarget(null); };
+scene.updateMatrixWorld(); await warm(new WebGLRenderTarget(8, 8, { type: HalfFloatType })); glass.shoot(gl, scene);
 if (ask.has('mirror')) glass.mirror(gl, scene, camera, pane, 1194);
 glass.inside = lamp || 0.03;
 const step = (dt: number) => { shared.uTime.value += dt; glass.update(dt, undefined as never); };
@@ -119,6 +121,6 @@ const bench = (n = 150) => {
   glass.root.material = own; glass.root.layers.set(0); camera.layers.mask = was; gl.autoClear = true; return out;
 };
 (globalThis as Record<string, unknown>).karpaty = { bench, engine: { stats }, glass, gl, scene, camera, draw, step };
-draw(); head.updateMatrixWorld(); torch.updateMatrixWorld(); lamps.length;
+await warm(null); draw(); head.updateMatrixWorld(); torch.updateMatrixWorld(); lamps.length;
 if (ask.has('live')) { let last = performance.now(); gl.setAnimationLoop((t) => { step(Math.min(0.05, Math.max(0, (t - last) / 1000))); last = t; draw(); }); }
 document.documentElement.dataset.ready = '1';
