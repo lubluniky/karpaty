@@ -33,7 +33,7 @@ function spy() {
   S.hide = (on) => { hidden = on; document.dispatchEvent(new Event('visibilitychange')); }; 
   const each = () => { requestAnimationFrame(each); const z = globalThis.karpaty, l = document.querySelector('.load'), s = document.querySelector('.start'); if (z && l?.hidden && s?.hidden && !hidden && !z.game.placed) S.bare++; }; requestAnimationFrame(each);
 }
-const look = (p) => p.evaluate(() => { const z = globalThis.karpaty; if (!z) return null; const h = z.game.hero, c = z.engine.camera, e = z.net.state.entities.get(z.net.state.me); return { placed: z.game.placed, frame: h.frame, yaw: h.yaw, off: Math.hypot(c.position.x - h.at.x, c.position.y - h.at.y - 1.5, c.position.z - h.at.z), solid: c.matrixWorld.elements.every(Number.isFinite), cam: c.position.toArray().map((v) => +v.toFixed(1)), server: e ? e.frame : -1, link: z.net.state.link, lost: z.engine.lost, load: !document.querySelector('.load')?.hidden, calls: z.engine.stats.calls }; }).catch(() => null);
+const look = (p) => p.evaluate(() => { const z = globalThis.karpaty; if (!z) return null; const h = z.game.hero, c = z.engine.camera, e = z.net.state.entities.get(z.net.state.me); return { placed: z.game.placed, frame: h.frame, yaw: h.yaw, off: Math.hypot(c.position.x - h.at.x, c.position.y - h.at.y - 1.5, c.position.z - h.at.z), solid: c.matrixWorld.elements.every(Number.isFinite), cam: c.position.toArray().map((v) => +v.toFixed(1)), server: e ? e.frame : -1, link: z.net.state.link, lost: z.engine.lost, sane: !z.game.astray, load: !document.querySelector('.load')?.hidden, calls: z.engine.stats.calls }; }).catch(() => null);
 async function drag(p) {
   const c = await p.context().newCDPSession(p), t = (type, x) => c.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ id: 1, x, y: height * 0.35 }] }), x0 = width * 0.6;
   await t('touchStart', x0); for (let k = 1; k <= 10; k++) { await t('touchMove', x0 + k * 12); await sleep(20); } await t('touchEnd', null); await sleep(200); await c.detach();
@@ -50,7 +50,7 @@ async function enter(p, i, wait, twice) {
 /** Что не так у этого игрока, пусто — всё хорошо. */
 async function sick(p) {
   const a = await look(p); if (!a) return 'игра не поднялась'; await drag(p); const b = await look(p); if (!b) return 'страница ушла'; const bad = [];
-  if (!b.placed) bad.push('нет места'); if (b.frame !== 2) bad.push(`frame ${b.frame}, у сервера ${b.server}`); if (!b.solid) bad.push('камера не число'); else if (!(b.off < 1.2)) bad.push(`камера в ${b.off.toFixed(1)} м от героя, ${b.cam}`); if (!(Math.abs(b.yaw - a.yaw) > 0.05)) bad.push('взгляд не слушается'); if (b.lost) bad.push('нет видеокарты'); if (b.load) bad.push('висит загрузка'); if (b.link !== 'open') bad.push(b.link); if (b.calls < 20) bad.push(`в кадре ${b.calls} вызовов`);
+  if (!b.placed) bad.push('нет места'); if (b.frame !== 2) bad.push(`frame ${b.frame}, у сервера ${b.server}`); if (b.sane === false) bad.push('герой не число'); if (!b.solid) bad.push('камера не число'); else if (!(b.off < 1.2)) bad.push(`камера в ${b.off.toFixed(1)} м от героя, ${b.cam}`); if (!(Math.abs(b.yaw - a.yaw) > 0.05)) bad.push('взгляд не слушается'); if (b.lost) bad.push('нет видеокарты'); if (b.load) bad.push('висит загрузка'); if (b.link !== 'open') bad.push(b.link); if (b.calls < 20) bad.push(`в кадре ${b.calls} вызовов`);
   return bad.join(', ');
 }
 /** Поломки после входа. Возвращает, за сколько секунд игра стала здоровой, или null. */
@@ -65,7 +65,7 @@ async function hurt(p, how) {
     if (how === 'throw') { let n = 40; const f = g.beings.update; g.beings.update = function (...a) { if (n-- > 0) throw new Error('укол'); return f.apply(this, a); }; }
     if (how === 'always') g.eyes.update = () => { throw new Error('укол'); };
   }, how);
-  await sleep(500); let ok = 0; while (Date.now() - t0 < heal * 1000) { const s = await look(p); if (s && s.placed && s.solid && !s.lost && !s.load && s.link === 'open' && s.off < 1.2 && s.frame === 2) { if (++ok >= 4) return (Date.now() - t0) / 1000; } else ok = 0; await sleep(250); }
+  await sleep(500); let ok = 0; while (Date.now() - t0 < heal * 1000) { const s = await look(p); if (s && s.placed && s.solid && s.sane !== false && !s.lost && !s.load && s.link === 'open' && s.off < 1.2 && s.frame === 2) { if (++ok >= 4) return (Date.now() - t0) / 1000; } else ok = 0; await sleep(250); }
   return null;
 }
 
@@ -88,7 +88,7 @@ for (const [n, [name, c]] of list.entries()) {
     for (const how of c.after ?? []) {
       const said = notes.length, sec = await hurt(two[1], how); extra += `, ${how} ${sec === null ? 'НЕ ПОЧИНИЛОСЬ' : `${sec.toFixed(1)} с`}`; if (sec === null) bad.push(`${how}: само не починилось за ${heal} с`);
       if (['placed', 'nan', 'throw', 'always', 'gone'].includes(how) && !notes.slice(said).some((t) => /сломалась/.test(t))) bad.push(`${how}: причины в консоли нет`);
-      if (sec === null) { await two[1].reload(); await two[1].waitForFunction(() => globalThis.karpaty?.game.placed, null, { timeout: 60000 }); } else { await sleep(1000); await check(`после ${how}: `); }
+      if (sec === null) { await two[1].reload(); await two[1].waitForFunction(() => globalThis.karpaty?.game.placed, null, { timeout: 60000 }); } else { await sleep(1000); await check(`после ${how}: `); await sleep(8000); /* лечит не чаще раза в десять секунд */ }
     }
     for (const [i, e] of errors.entries()) for (const t of new Set(e)) bad.push(`${who(i)}, консоль: ${t.slice(0, 300)}`);
   } catch (e) { bad.push(String(e.stack ?? e).slice(0, 300)); } finally { await b.close(); const over = new Promise((r) => host.once('exit', r)); host.kill('SIGTERM'); await Promise.race([over, sleep(3000)]); }

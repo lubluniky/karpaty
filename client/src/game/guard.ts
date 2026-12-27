@@ -14,7 +14,7 @@ export type Cure = 'place' | 'link' | 'page';
 interface Hooks { reload?(): void; now?(): number; store?: Pick<Storage, 'getItem' | 'setItem'> | null }
 
 export class Guard implements System {
-  private since = 0; private why = ''; private last = -1e9; private tries = 0; private gone = false;
+  private since = 0; private why = ''; private last = -1e9; private was = ''; private tries = 0; private gone = false;
   private readonly body: Body; private readonly net: Net; private readonly q: Hooks;
   constructor(body: Body, net: Net, q: Hooks = {}) { this.body = body; this.net = net; this.q = q; } // без сокращения: тесты гоняет сам Node
   private now(): number { return this.q.now?.() ?? performance.now() / 1000; }
@@ -23,8 +23,8 @@ export class Guard implements System {
     const [why, wait] = this.ill(e), t = this.now(); if (!why) { this.why = ''; return; }
     if (why !== this.why) { this.why = why; this.since = t; }
     if (this.gone || t - this.since < wait || t - this.last < REST) return;
-    if (t - this.last > WELL) this.tries = 0;
-    this.last = t; this.since = t; this.cure(why, this.tries++);
+    if (t - this.last > WELL || why !== this.was) this.tries = 0;
+    this.was = why; this.last = t; this.since = t; this.cure(why, this.tries++);
   }
   /** Чем болеет и сколько секунд это терпеть. */
   private ill(e: Pick<Engine, 'lost' | 'torn'>): [string, number] {

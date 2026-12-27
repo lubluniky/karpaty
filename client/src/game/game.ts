@@ -82,8 +82,10 @@ export class Game implements System {
   /** Вернуть героя туда, где он в последний раз был здоров, и забыть всё накопленное. */
   mend(): boolean {
     const g = this.good, w = this.world, h = this.hero; if (!g.ok || !w) return false;
-    h.reset(); this.eyes.reset(); this.beam.set(0, 0, 1); h.place(g.frame, g.x, g.frame ? g.y : g.y - w.height(g.x, g.z), g.z, g.yaw, this.q.net.state.frames, w); h.pitch = g.pitch; this.astray = false; this.placed = true; return true;
+    this.fresher(); h.place(g.frame, g.x, g.frame ? g.y : g.y - w.height(g.x, g.z), g.z, g.yaw, this.q.net.state.frames, w); h.pitch = g.pitch; this.astray = false; this.placed = true; return true;
   }
+  /** Забыть накопленное: в нём могли остаться не числа, и одного нового места мало. */
+  private fresher(): void { this.hero.reset(); this.eyes.reset(); this.beam.set(0, 0, 1); }
   /** Место, куда вернёмся: в прыжке и когда тащат, не запоминаем. */
   private keep(): void { const g = this.good, h = this.hero; if (h.hop >= 0 || this.q.net.state.led) return; g.ok = true; g.frame = h.frame; g.x = h.x; g.y = h.y; g.z = h.z; g.yaw = h.yaw; g.pitch = h.pitch; }
 
@@ -95,7 +97,7 @@ export class Game implements System {
     if (s.link === 'open' && s.chapter && s.world.weather !== this.sky) { (w as Skies).weather?.set(s.world.weather, 1, this.sky < 0 ? 0 : 20); this.sky = s.world.weather; }
     // place могли не услышать: пришёл раньше игры или до смены главы. Последнее место этой главы лежит в состоянии сети.
     if (!this.placed && !this.placing && s.place && s.place.chapter === s.chapter) { const p = s.place; this.placing = [p.frame, p.x, p.y, p.z, p.yaw]; }
-    if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; this.put(f, x, y, z, yaw, w); this.placed = true; }
+    if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; if (!this.placed) this.fresher(); this.put(f, x, y, z, yaw, w); this.placed = true; }
     if (!this.placed) return;
     if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
     // Видение за окном живёт, пока игрок в том же вагоне.

@@ -26,6 +26,9 @@ test('не помогает: место, вход, страница, и стра
   const r = rig(); r.body.astray = true; r.run(25);
   assert.deepEqual(r.log.map((s) => s.split(' ')[0]), ['место', 'вход', 'страница']); assert.ok(Number(r.log[2]!.split(' ')[1]) - Number(r.log[0]!.split(' ')[1]) >= 20);
 });
+test('другая беда лечится сначала простым, а не продолжает прошлую', () => {
+  const r = rig({ mend() { r.log.push('место'); r.body.astray = false; return true; } }); r.body.astray = true; r.run(11); r.body.placed = false; r.run(4); assert.deepEqual(r.log, ['место', 'место']);
+});
 test('герой без места: две с половиной секунды терпим, потом чиним', () => {
   const r = rig(); r.body.placed = false; r.run(2); assert.equal(r.log.length, 0); r.run(1); assert.equal(r.log.length, 1);
 });
