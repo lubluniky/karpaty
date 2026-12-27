@@ -1,5 +1,5 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
-import { nearFuel, nearTree } from './near.ts';
+import { nearFuel, nearScrap, nearTree } from './near.ts';
 import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
@@ -92,10 +92,10 @@ export class Game implements System {
     this.world = w; this.good.ok = false; this.feedback.world = w; this.sound.world = w; if (this.q.art.real?.('props/fallen_tree')) w?.hide?.('fallen'); // ель на путях рисует своя модель, лес уступает
     this.wares.into(w); if (w) for (const [i, o] of this.q.net.state.objects) { w.setObject(i, o.state, o.hp); this.wares.set(i, o.state, o.hp); } }
   /** Места для метки: с карты, а «дрова» — у ближайшего дерева. */
-  private readonly wood = { x: 0, y: 0, z: 0, word: '' }; private spots: Record<string, { x: number; z: number; y?: number; word?: string } | undefined> = {}; private spotsOf: World | null = null;
+  private readonly wood = { x: 0, y: 0, z: 0, word: '' }; private readonly scrap = { x: 0, y: 0, z: 0, word: '' }; private spots: Record<string, { x: number; z: number; y?: number; word?: string } | undefined> = {}; private spotsOf: World | null = null;
   private places(me: NetEntity | undefined): Record<string, { x: number; z: number; y?: number; word?: string } | undefined> {
     const w = this.world; if (w !== this.spotsOf) { this.spotsOf = w; this.spots = { ...w?.data?.points }; }
-    if (w && me && this.q.net.state.quests.some(WOOD) && nearTree(w, this.q.net.state, me.wx, me.wz, performance.now(), this.wood)) this.spots.logs = this.wood; if (w && me && this.q.net.state.quests.some(FUEL)) this.spots.fuel = this.supply(w, me); this.spots.roof = this.climb() ? this.stair : undefined; return this.spots;
+    if (w && me && this.q.net.state.quests.some(WOOD) && nearTree(w, this.q.net.state, me.wx, me.wz, performance.now(), this.wood)) this.spots.logs = this.wood; if (w && me && this.q.net.state.quests.some(FUEL)) this.spots.fuel = this.supply(w, me); const shed = w?.data?.points.iron; if (w && me && shed) this.spots.iron = nearScrap(w, shed.x, shed.z, me.wx, me.wz, performance.now(), this.scrap) ? this.scrap : shed; this.spots.roof = this.climb() ? this.stair : undefined; return this.spots;
   }
   /** Сборы в дорогу вдвоём: воды мало — тому, кто ближе к колонке, она, второму топливо. */
   private readonly pile = { x: 0, y: 0, z: 0, word: '' }; private readonly tap = { x: 0, y: 0, z: 0, word: 'prop.watertower' };

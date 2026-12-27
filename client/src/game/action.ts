@@ -262,10 +262,10 @@ export class Reach {
   private held(): string { const s = this.net.state, me = s.entities.get(s.me); return s.items[me ? me.state >> 8 : 0] ?? ''; }
   private clean(what: number): Action { const a = this.ask; a.do = what; a.id = a.obj = a.item = a.n = a.at = a.yaw = a.key = undefined; return a; }
 
-  /** Рука сама берёт нужное: у ствола топор, в драке самое тяжёлое. Сервер подтвердит через self. */
+  /** Рука сама берёт нужное: у ствола топор, в драке самое тяжёлое, а гвоздомёт без гвоздей не оружие. Сервер подтвердит через self. */
   private arm(by: 'chop' | 'pry' | 'damage'): void {
-    const s = this.net.state, l = s.self.slots; let best = -1, top = ITEMS[s.items[s.self.held] ?? '']?.[by] ?? 0; if (by !== 'damage' && top > 0) return;
-    for (let i = 0; i < l.length; i++) { const q = l[i]!, d = q.n > 0 ? ITEMS[s.items[q.item] ?? ''] : undefined, v = d?.slot === 'hand' ? d[by] ?? 0 : 0; if (v > top) { top = v; best = i; } }
+    const s = this.net.state, l = s.self.slots; const worth = (id: string): number => { const d = ITEMS[id]; return d?.slot !== 'hand' || by === 'damage' && d.ammo && !l.some((q) => q.n > 0 && s.items[q.item] === d.ammo) ? 0 : d[by] ?? 0; }; let best = -1, top = worth(s.items[s.self.held] ?? ''); if (by !== 'damage' && top > 0) return;
+    for (let i = 0; i < l.length; i++) { const q = l[i]!, v = q.n > 0 ? worth(s.items[q.item] ?? '') : 0; if (v > top) { top = v; best = i; } }
     if (best >= 0) this.equip(best);
   }
   private equip(slot: number): void { if (performance.now() - this.armed < 400) return; this.armed = performance.now(); const a = this.clean(Do.equip); a.n = slot; this.net.act(a); }

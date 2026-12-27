@@ -1136,3 +1136,40 @@ func TestFromCh1(t *testing.T) {
 		}
 	}
 }
+
+// The steam is out on the way: they are told why they stand. Who brakes knows it already.
+func TestCh2Stall(t *testing.T) {
+	for _, cold := range []bool{true, false} {
+		g, r := ch2Game(t)
+		a := g.Enter("a", 0)
+		c := r.play.(*ch2)
+		c.s.Shown = 255
+		tick(t, g, 1)
+		g.Put(a, 1, 0, r.d.train.Frames[0].Floor, -1.75)
+		c.s.Open = true
+		e := &r.s.Engine
+		e.Hand, e.Brake, e.Throttle, e.V, e.S, e.Fire, e.Pressure = false, 0, 100, 5, e.S+300, 0, 3
+		if !cold {
+			e.Fire, e.Pressure = 80, 80
+		}
+		r.s.Phase = proto.PhaseRide
+		told := 0
+		r.Log = func(what string, _ *game.Player) {
+			if what == "stall" {
+				told++
+			}
+		}
+		tick(t, g, 2)
+		if !cold {
+			e.Throttle, e.Brake = 0, 100
+		}
+		for i := 0; i < 240 && e.V > 0; i++ {
+			hero(a).HP = 100
+			tick(t, g, 1)
+		}
+		tick(t, g, 3)
+		if want := map[bool]int{true: 1}[cold]; e.V > 0 || told != want {
+			t.Errorf("cold %t: V %.1f, pressure %.0f, told %d times", cold, e.V, e.Pressure, told)
+		}
+	}
+}
