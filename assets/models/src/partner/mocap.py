@@ -151,6 +151,16 @@ def ease_hands(r, fr, k=.8, bend=.25, turn=-.35):
         for s, x in (("l", 1), ("r", -1)):
             a = W[f"hand_{s}"][1] - W[f"forearm_{s}"][1]; a = a / np.linalg.norm(a); qh, qf = W[f"hand_{s}"][0], W[f"forearm_{s}"][0]; M0 = hand0(r, s); q = mat2q(frame(a * (1 - bend) + qrot(qh, M0[:, 0]) * bend, (-x, 0, turn)) @ M0.T); q = slerp(qh, q, k); d = qmul(q, qinv(qh)); t = np.degrees(2 * np.arctan2(d[:3] @ a, d[3])); t = (t + 180) % 360 - 180; q2 = qmul(qaxis(a, t * .5), qf); p[f"forearm_{s}"] = qmul(qinv(W[f"upperarm_{s}"][0]), q2); p[f"hand_{s}"] = qmul(qinv(q2), q)
     return fr
+def hang(r, fr, tilt=28., out=.10, k=.88, fwd=0., side=0.):
+    """Вещь в опущенной правой руке: топорище вперёд-вниз вдоль бедра и чуть наружу, а не перед животом. fwd, side — вынести руку вперёд и вбок, градусы, если кисть за бедром или в нём."""
+    t_ = np.radians(tilt); to = np.array([-out, -np.sin(t_), np.cos(t_)]); to /= np.linalg.norm(to)
+    for p in fr:
+        if fwd or side: r.set_world(p, "upperarm_r", qmul(qmul(qaxis((0, 0, 1), -side), qaxis((1, 0, 0), -fwd)), r.fk(p)["upperarm_r"][0]))
+        W = r.fk(p); qh, qf = W["hand_r"][0], W["forearm_r"][0]; y = qrot(qmul(W["socket_hand_r"][0], r.rot["socket_hand_r"]), np.array([0., 1, 0])); ax = np.cross(y, to); s = np.linalg.norm(ax)
+        if s < 1e-4: continue
+        d = qaxis(ax / s, k * np.degrees(np.arctan2(s, y @ to))); a = W["hand_r"][1] - W["forearm_r"][1]; a = a / np.linalg.norm(a); t = (np.degrees(2 * np.arctan2(d[:3] @ a, d[3])) + 180) % 360 - 180
+        q2 = qmul(qaxis(a, t * .5), qf); p["forearm_r"] = qmul(qinv(W["upperarm_r"][0]), q2); p["hand_r"] = qmul(qinv(q2), qmul(d, qh))
+    return fr
 def reach(r, p, s, at, dirn, normal, pole=None):
     """Ладонь в точку мира at (середина ладони, не запястье): dirn — куда пальцы, normal — куда ладонь."""
     x = 1 if s == "l" else -1; M0 = hand0(r, s); q = mat2q(frame(dirn, normal) @ M0.T); w = np.asarray(at, float) - qrot(q, (r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]) * .85 + M0[:, 1] * .02); return r.ik(p, f"upperarm_{s}", f"forearm_{s}", f"hand_{s}", w, (x * .55, -1, -.35) if pole is None else pole, end=q)
