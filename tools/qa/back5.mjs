@@ -50,7 +50,9 @@ if (!only.length || only.includes('letter')) {
   if (r.bad.length) no.push(r.bad[0]); await r.stop(); if (no.length) bad++; console.log(`${no.length ? 'НЕТ' : 'да '} письмо без файла: ${no.join('; ') || 'читается, закрывается, подсказка гаснет'}`);
 }
 if (!only.length || only.includes('wall')) {
-  const r = await new Rig('check').start(); for (const n of [0, 3, 45, 45 + 256]) { await r.a.evaluate((n) => { const g = globalThis.karpaty, h = g.game.hero, e = [...g.net.state.entities.values()].find((q) => q.typeName === 'ticket_wall'); clearInterval(globalThis.w5); globalThis.w5 = setInterval(() => { e.state = n; }, 5); h.x = 8.2; h.z = 148.5; h.yaw = Math.PI / 2; h.pitch = -0.05; }, n); await sleep(1200); await r.a.screenshot({ path: `${out}/wall-${n}.jpg`, quality: 85 }); }
+  const r = await new Rig('check').start(), walk = async (x, z) => { await r.a.evaluate(([x, z]) => { const h = globalThis.karpaty.game.hero; clearInterval(globalThis.w5); globalThis.w5 = setInterval(() => { h.yaw = Math.atan2(x - h.x, z - h.z); h.pitch = 0; }, 16); }, [x, z]); await sleep(80); await r.a.keyboard.down('KeyW'); const ok = await until(() => r.a.evaluate(([x, z]) => { const h = globalThis.karpaty.game.hero; return Math.hypot(x - h.x, z - h.z) < 0.3; }, [x, z]), 20000); await r.a.keyboard.up('KeyW'); await r.a.evaluate(() => clearInterval(globalThis.w5)); if (!ok) r.bad.push(`не дошёл до ${x}, ${z}`); };
+  for (const [x, z] of [[9, 154.2], [9, 151.8], [8.3, 149]]) await walk(x, z);
+  for (const n of [0, 3, 45, 45 + 256]) { await r.a.evaluate((n) => { const g = globalThis.karpaty, h = g.game.hero, e = [...g.net.state.entities.values()].find((q) => q.typeName === 'ticket_wall'); clearInterval(globalThis.w5); globalThis.w5 = setInterval(() => { e.state = n; h.yaw = Math.PI / 2; h.pitch = -0.05; }, 5); }, n); await sleep(1500); await r.a.screenshot({ path: `${out}/wall-${n}.jpg`, quality: 85 }); }
   if (r.bad.length) { bad++; console.log('НЕТ стена:', r.bad[0]); } else console.log('да  стена половинок: снимки 0, 3, 45 и целая'); await r.stop();
 }
 for (const [s, w] of jobs) {
