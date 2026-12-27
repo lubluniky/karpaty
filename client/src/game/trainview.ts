@@ -25,6 +25,9 @@ export class Rolling {
   /** Стекло вагона по номеру frame: один вызов на вагон. */
   private readonly glass: { f: number; g: Glass; panes: Pane[] }[] = [];
   /** Жилые вагоны по номеру frame: свет, отражения, вещи, видение за окном. */
+  private dry = 0;
+  /** 0–1: солнце сушит окна, туман их больше не мочит. now — сразу, без высыхания. */
+  dryness(k: number, now: boolean): void { this.dry = k; if (now) for (const w of this.glass) w.g.rain = Math.min(w.g.rain, 0.25 * (1 - k)); }
   readonly saloons = new Map<number, Saloon>();
   /** Рычаги идут за рукой: сервер отвечает сразу, а кисть ложится на рукоять к 0,2 с. По четыре числа на рычаг: где он, откуда, куда, сколько прошло. */
   private readonly arms = [-1, 0, 0, 9, -1, 0, 0, 9];
@@ -89,7 +92,7 @@ export class Rolling {
       const lag = this.jerk.lag(f); g.position.set(p.x - Math.sin(p.yaw) * lag, p.y + this.seat[i]!, p.z - Math.cos(p.yaw) * lag); g.rotation.set(-p.pitch + this.jolt + b * 0.0016, p.yaw + Math.sin(w * 0.6) * 0.0022 * k, this.seat[i + 1]!);
       g.updateMatrix();
     }
-    const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 : 0.1;
+    const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 * (1 - this.dry) : 0.1 * (1 - this.dry);
     for (const w of this.glass) { w.g.rain += (wet - w.g.rain) * ease(0.4, dt); w.g.speed = v; w.g.update(dt, this.engine); }
     shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt); for (const b of this.boards.values()) b.update(dt);
     const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', this.arm(0, q.throttle / 100, dt)); a.lever?.('brake', this.arm(1, q.brake / 100, dt)); this.toot = Math.max(0, this.toot - dt); this.cord += ((this.toot > 0 ? 1 : 0) - this.cord) * ease(14, dt); a.lever?.('whistle', this.cord < 0.02 ? 0 : this.cord); a.update(dt);
