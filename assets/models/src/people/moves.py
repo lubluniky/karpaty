@@ -27,3 +27,22 @@ def crawl_pose(r, hip=.50, chest=.44, lz=(.26, .10), rz=(.02, -.24), head=(0, .0
         palm(r, p, s, (x * .34, .055, z[0] + .10), (x * .25, -.05, 1), (0, -1, 0), (x * 1., .75, -.25)); p.add(f"fingers_{s}", 0, 0, 0)
         plant(r, p, s, (x * .27, 0, z[1] - .52), yaw=x * 28, pitch=38, pole=(x * 1., .55, .8))
     return look(r, p, head)
+# ---------- безбилетник ----------
+def wrong(r, p, k=1.):
+    """То, что не так: плечо ниже, голова склонена и чуть выдвинута, кисти висят мёртвым грузом."""
+    p.add("clavicle_l", 0, 0, -5 * k).add("clavicle_r", 0, 0, -2 * k).add("spine", 3 * k, 0, 1.5 * k).add("chest", 5 * k, 0, -1 * k).add("neck", 6 * k, 0, 5 * k).add("head", -7 * k, 3 * k, 8 * k)
+    for s, x in (("l", 1), ("r", -1)): p.add(f"hand_{s}", 4, 0, 0).add(f"fingers_{s}", 0, 0, -x * 6)
+    return p
+def still(r): return wrong(r, stand(r, width=.085, drop=.006))
+def twitch(t, at, w=.05):
+    """Дёрнулся на кадр и замер: 0 -> 1 -> 0 без сглаживания."""
+    return 1. if at <= t < at + w else (.35 if at + w <= t < at + w * 2 else 0.)
+def idle(r):
+    a = still(r)
+    def f(t):
+        p = a.copy(); b = np.sin(2 * np.pi * t / 8); p.add("chest", .35 * b, 0, 0).add("spine", .2 * b, 0, 0); k = twitch(t, 2.9) - .8 * twitch(t, 6.3); return p.add("neck", 0, 6 * k, 7 * k).add("head", 5 * k, 22 * k, 12 * k)
+    return f
+def faceless(m, only=None):
+    r = m.rig; C = {"idle": lambda: m.clip("idle", 8., idle(r))}
+    for n, f in C.items():
+        if not only or n in only: f()
