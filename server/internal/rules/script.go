@@ -18,6 +18,7 @@ type script interface {
 	// neither the distance nor what e is; e may be nil.
 	use(p *game.Player, e *game.Entity, obj int) bool
 	craft(p *game.Player, n int) bool
+	lever(p *game.Player, do uint8, n int) bool    // throttle and brake, DoThrottle or DoBrake
 	work(p *game.Player, h *Hero, dt float32) bool // the hands go on with DoWork
 
 	wall() float32 // the train does not pass this place; far when the way is free
@@ -37,6 +38,7 @@ func (plain) restart()                                 {}
 func (plain) use(*game.Player, *game.Entity, int) bool { return false }
 func (plain) craft(*game.Player, int) bool             { return false }
 func (plain) work(*game.Player, *Hero, float32) bool   { return false }
+func (plain) lever(*game.Player, uint8, int) bool      { return false }
 func (plain) wall() float32                            { return far }
 func (plain) hush() bool                               { return false }
 

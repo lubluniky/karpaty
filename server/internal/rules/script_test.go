@@ -12,10 +12,10 @@ import (
 // lab is a script that says yes to everything it is asked.
 type lab struct {
 	plain
-	r                             *Rules
-	started, ticks, uses, crafted int
-	quiet, own                    bool
-	at                            float32
+	r                                     *Rules
+	started, ticks, uses, crafted, levers int
+	quiet, own                            bool
+	at                                    float32
 }
 
 func (l *lab) start()       { l.started++ }
@@ -27,6 +27,10 @@ func (l *lab) use(*game.Player, *game.Entity, int) bool {
 }
 func (l *lab) craft(*game.Player, int) bool {
 	l.crafted++
+	return l.own
+}
+func (l *lab) lever(*game.Player, uint8, int) bool {
+	l.levers++
 	return l.own
 }
 func (l *lab) wall() float32 {
@@ -55,7 +59,8 @@ func TestScript(t *testing.T) {
 		}
 	}
 	g.Do(p, &proto.Act{Do: proto.DoCraft, Has: proto.ActHasN, N: 1})
-	if l.uses != 1 || l.crafted != 1 || r.s.Engine.Hand != hand {
+	g.Do(p, &proto.Act{Do: proto.DoBrake, Has: proto.ActHasN, N: 7})
+	if l.uses != 1 || l.crafted != 1 || l.levers != 1 || r.s.Engine.Brake == 7 || r.s.Engine.Hand != hand {
 		t.Error("the script was not asked first")
 	}
 	l.own = false
@@ -94,8 +99,10 @@ func TestScript(t *testing.T) {
 func TestScriptKeepsItsOwn(t *testing.T) {
 	g, r := newGame(t, 1)
 	g.Enter("a", 0)
-	own := r.d.tMonster + uint16(r.d.monsters.find("controller"))
-	e := g.Spawn(proto.KindMonster, own, 5, 5)
+	var own []*game.Entity
+	for i, n := range []string{"controller", "switchman", "deadtrain"} {
+		own = append(own, g.Spawn(proto.KindMonster, r.d.tMonster+uint16(r.d.monsters.find(n)), 5+float32(i)*3, 5))
+	}
 	raw, err := g.Snapshot()
 	if err != nil {
 		t.Fatal(err)
@@ -109,12 +116,14 @@ func TestScriptKeepsItsOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g2.Get(e.ID) == nil {
-		t.Fatal("lost")
-	}
-	for _, m := range r2.mons {
-		if m.Type == own {
-			t.Error("the common rules lead it")
+	for _, e := range own {
+		if g2.Get(e.ID) == nil {
+			t.Fatal("lost")
+		}
+		for _, m := range r2.mons {
+			if m.ID == e.ID {
+				t.Errorf("the common rules lead %d", e.Type)
+			}
 		}
 	}
 }

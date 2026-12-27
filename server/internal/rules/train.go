@@ -343,6 +343,9 @@ func (r *Rules) stoke(p *game.Player, item uint16) {
 }
 
 func (r *Rules) lever(p *game.Player, do uint8, n int) {
+	if r.play != nil && r.play.lever(p, do, n) {
+		return
+	}
 	g := r.gauges.throttle
 	if do == proto.DoBrake {
 		g = r.gauges.brake
