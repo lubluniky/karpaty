@@ -22,6 +22,8 @@ def alive(pid):
     try: os.kill(int(pid), 0); return True
     except ProcessLookupError: return False
     except PermissionError: return True
+def red(who, out):   # полный вывод красной проверки остаётся в .git/train.red
+    d = G / 'train.red'; d.mkdir(exist_ok=True); (d / f"{time.strftime('%H%M%S')}-{who.replace('/', '-')}.txt").write_text(out)
 def say(t):
     with LOG.open('a') as f: f.write(f"{time.strftime('%H:%M:%S')} {t}\n")
 
@@ -101,7 +103,7 @@ def train(riders):
         for t in on: t.done(9, f'машины для проверки не ответили (код {code}), повтори или tools/merge-old.sh\n{out[-1500:]}')
         return
     if len(on) == 1: on[0].done(1, f'КРАСНО, в main не пошло\n{out}'); return
-    say(f'  красно за {time.time() - t0:.0f} с, проверяю каждую ветку отдельно')
+    red('поезд', out); say(f'  красно за {time.time() - t0:.0f} с, проверяю каждую ветку отдельно')
     def alone(n, t):
         h, ok, _ = couple(yard(n), base, [t])
         return check(yard(n), base, h) if ok else (4, 'спор с main')
@@ -109,7 +111,7 @@ def train(riders):
     with ThreadPoolExecutor(5) as ex: res = list(ex.map(alone, range(1, len(on) + 1), on))
     good = [t for t, (c, _) in zip(on, res) if c == 0]
     for t, (c, o) in zip(on, res):
-        if c == 1: t.done(1, f'КРАСНО, в main не пошло\n{o}')
+        if c == 1: red(t.branch, o); t.done(1, f'КРАСНО, в main не пошло\n{o}')
     if len(good) == len(on):   # порознь хороши, вместе нет: едет первая половина, остальные следом
         say('  порознь зелёные, вместе красные: пополам'); train(on[:len(on) // 2])
     elif good: train(good)

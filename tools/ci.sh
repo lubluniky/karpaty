@@ -56,12 +56,18 @@ down) id=$(cat "$BOX"); rm -f "$BOX" "$G/warm.have.$id" "$G/warm.have.$id.light"
 esac
 r=9; id=; [ "${CI:-}" = box ] || id=$(cat ~/ensemble-work/karpaty.shots/gpu.id 2>/dev/null || true) # CI=box — сразу на машину Builder
 [ -n "$id" ] && [ -f "$HOME/.config/builder/gpu/$id.conf" ] || id=; b=$(cat "$BOX" 2>/dev/null || true)
-if [ -n "$id" ] && [ -n "$b" ] && [ "$PART" != client ]; then # сервер — на машину Builder, если она свободна, клиент тем временем на карте
-  ( trap 'free; [ -z "$W" ] || git branch -qD "ci/$W" 2>/dev/null || true' EXIT; PART=server; T=$T/b; mkdir "$T"; r=0; box "$b" now || r=$?; echo $r > "$T/../code" ) & p=$!
-  c=0; [ "$PART" = server ] || { sleep 1; [ -e "$T/code" ] || { PART=client; card "$id" || c=$?; }; }
-  wait $p || true; s=$(cat "$T/code" 2>/dev/null || echo 9)
-  if [ "$s" = 9 ]; then [ "$PART" != client ] || PART=server; else [ $c = 9 ] || exit $((c > s ? c : s)); PART=client; fi
-  [ $c != 1 ] || exit 1
+here(){ # сервер на этом маке, 20 с и 4 ядра, по одному, если мак свободен: в тестах настоящие часы, на забитой машине они врут
+  command -v go > /dev/null && mac-load 2> /dev/null | grep -q '^ok' && slot here 1 now || return 9
+  local r=0; GOMAXPROCS=4 GOFLAGS=-p=2 node tools/check.mjs server || r=$?; free; return $r; }
+half(){ # серверная половина: этот мак, машина Builder; 9 — остаётся карта
+  local r=0; here || r=$?; [ $r = 9 ] && [ -n "$b" ] || return $r; r=0; PART=server box "$b" || r=$?; return $r; }
+if [ "$PART" != client ] && [ "${CI:-}" != box ]; then # половины идут одновременно
+  mkdir "$T/b"; ( trap 'git branch -qD "ci/$W" 2>/dev/null || true' EXIT; T=$T/b; r=0; half || r=$?; echo $r > "$T/code" ) & p=$!
+  c=0; [ "$PART" = server ] || [ -z "$id" ] || { PART=client card "$id" || c=$?; }
+  wait $p || true; s=$(cat "$T/b/code" 2>/dev/null || echo 9)
+  [ $c != 1 ] && [ $s != 1 ] || exit 1
+  [ $s = 9 ] || { [ "$PART" != server ] && { [ $c = 9 ] || [ -z "$id" ]; } || exit 0; PART=client; }
+  [ $s != 9 ] || [ "$PART" = server ] || [ $c = 9 ] || [ -z "$id" ] || PART=server
 fi
 [ -z "$id" ] || { r=0; card "$id" || r=$?; [ $r != 9 ] || { echo "карта не ответила, ещё раз"; r=0; card "$id" || r=$?; }; }
 [ $r != 9 ] || [ -z "$b" ] || { r=0; box "$b" || r=$?; }
