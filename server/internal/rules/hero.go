@@ -394,8 +394,7 @@ func (r *Rules) show(p *game.Player) {
 	set(s.Held != 0 && (s.Held == r.d.tickets[0] || s.Held == r.d.tickets[1]), heroTicket)
 	set(h.Held && h.Down > 0, heroHeld)
 	p.State = st | s.Held<<8
-	p.Value = 0
-	if h.Down > 0 { // seconds till they come round in the car; it stands still while somebody helps
+	if h.Down > 0 { // for who sits it is the place on the bench; seconds till they come round in the car; it stands still while somebody helps
 		p.Value = uint16(math.Ceil(float64(max(0, r.d.Down.WakeAt-h.Down))))
 	}
 
@@ -503,6 +502,7 @@ func (r *Rules) lie(p *game.Player, h *Hero, m *game.Player, lacks bool, dt floa
 func (r *Rules) raiseHero(p *game.Player, hp float32, by *game.Player) {
 	h := hero(p)
 	h.HP, h.Down, h.grace, h.calm, h.Held = hp, 0, 2, 0, false
+	p.Value = 0
 	h.Food, h.Warmth, h.Stamina = max(h.Food, 30), max(h.Warmth, 50), max(h.Stamina, 50)
 	p.Rooted, p.SpeedK = false, 0.8
 	p.Play(proto.AnimIdle)
