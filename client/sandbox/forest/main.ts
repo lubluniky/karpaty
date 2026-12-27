@@ -12,7 +12,7 @@ import { createFlora } from '../../src/world/flora/index.ts';
 import { tint } from '../../src/world/flora/material.ts';
 import { createSky } from '../../src/world/sky/index.ts';
 import { createTerrain } from '../../src/world/terrain.ts';
-import { createTrack } from '../../src/world/track.ts';
+import { createTrack } from '../../src/world/track/index.ts';
 import { createWeather } from '../../src/world/weather/index.ts';
 import { createPost } from '../../src/engine/post/index.ts';
 import { rng } from '../k1/geo.ts';
