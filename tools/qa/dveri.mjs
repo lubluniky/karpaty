@@ -1,6 +1,7 @@
 // Проёмы вдвоём на настоящем сервере: один стоит у рации, второй ходит кабина → салон → кабина и к боковым дверям, под углом до 45° и мимо середины на 25 см. Потом меняются.
 //   PART=doors, out или boiler — одна часть вместо трёх, каждая около минуты.
 //   tools/qa/gpu.sh dveri --run '(cd server && go build -o ../karpaty-host ./cmd/karpaty) && node tools/qa/dveri.mjs'     код 1, если кто-то застрял. То же перебором без браузера: client/src/game/doors.test.ts.
+import { NO_POLL } from './chrome.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 
 const wait = (ms) => new Promise((f) => setTimeout(f, ms)), dir = mkdtempSync(join(tmpdir(), 'dveri-')), PORT = 31000 + (process.pid % 2000) * 5, hosts = []; process.on('exit', () => { for (const p of hosts) p.kill('SIGKILL'); });
-const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] });
 const host = (save, port, ...a) => { const p = spawn('./karpaty-host', ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '3', ...a], { stdio: 'ignore' }); hosts.push(p); return () => new Promise((f) => { p.once('exit', f); p.kill('SIGTERM'); }); };
 const open = async (port, n) => { const p = await (await browser.newContext({ viewport: { width: 480, height: 320 } })).newPage(); p.bad = []; p.on('pageerror', (e) => p.bad.push(e.message)); await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&q=low&hero=${n}`, { timeout: 110000 }); await p.waitForFunction(() => document.documentElement.dataset.ready === '1' && globalThis.karpaty.game.placed, null, { timeout: 90000 }); return p; };
 const first = join(dir, 'first.json'); { const down = host(first, PORT, '-new'); await wait(1500); const two = await Promise.all([open(PORT, 0), open(PORT, 1)]); await wait(2000); await down(); for (const p of two) await p.close(); }

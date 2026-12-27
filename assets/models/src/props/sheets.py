@@ -175,8 +175,8 @@ def saloon():
     put("hangcoat", (1.128, FL + 1.560, 1.47), turn(y=-90)); put("snack", top(1, -.72), turn(y=-82), 1., food); put("snack", top(-1, .66), turn(y=97), 1., book); put("snack", top(-1, .80, .88), turn(y=20), 1., mug, .95)
     put("newspaper", top(1, 2.06), turn(y=-74)); put("thermos", top(1, 2.21, 1.03), turn(y=160), .92); put("sack", (-.90, FL, -3.36), turn(y=35), .85)
     P, N, U, C, I = g.out(); mesh("saloon-things", "sheet-saloon", P, N, U, C, I)
-    # кабина: куртка и кепка на стене над углём, термос и кружка на подоконниках
-    g = Geo(); put("hangcoat", (1.122, FL + 1.86, -2.98), turn(y=-90) @ turn(z=2), .94, c=np.array((.80, .86, 1.05))); put("hat", (1.040, FL + 1.70, -2.56), turn(y=-90) @ turn(x=70), .92, c=.7); put("thermos", (-1.078, FL + .912, -1.50), turn(y=70), .95); put("snack", (1.080, FL + .912, -1.22), turn(y=165), 1., mug)
+    # кабина: пальто и шляпа на стене над углём (холоднее серого: лампа и топка рыжие, иначе сукно кирпичное), термос и кружка на подоконниках
+    g = Geo(); put("hangcoat", (1.122, FL + 1.86, -2.98), turn(y=-90) @ turn(z=2), .94, c=np.array((.52, .74, 1.))); put("hat", (1.040, FL + 1.70, -2.56), turn(y=-90) @ turn(x=70), .92, c=np.array((.44, .56, .70))); put("thermos", (-1.078, FL + .912, -1.50), turn(y=70), .95); put("snack", (1.080, FL + .912, -1.22), turn(y=165), 1., mug)
     P, N, U, C, I = g.out(); mesh("cab-things", "sheet-saloon", P, N, U, C, I); prints(); prints(True); memo()
 def prints(line=False):
     """Таблички, схема и крашеные виды на пустых филёнках. Только цвет, 1024 x 512. line — отдельный кусок схемы с ещё одной остановкой, ложится поверх (saloon-line)."""
