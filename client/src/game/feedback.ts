@@ -20,7 +20,7 @@ export class Feedback {
   world: World | null = null; /** Поезд тронулся (1) или встал (меньше нуля). */ onJerk: ((k: number) => void) | null = null; private worked = -1e9; onPicked: ((item: string) => void) | null = null; onFail: ((key: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
   constructor(private readonly net: Net, private readonly ui: Ui, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly eyes: Eyes, private readonly hero: Hero, private readonly roll: Rolling, private readonly sound: Sound) {}
   private at(v: Seen | null | undefined, e: Event, up: number): Vector3 {
-    const born = v && !v.age && v.e.frame ? this.roll.groups[v.e.frame] : undefined; if (v && born) return this.p.set(v.e.x, v.e.y + up, v.e.z).applyMatrix4(born.matrix); // появился этим же снимком: место в мире ему ещё не посчитали
+    const born = v && !v.age && v.e.frame ? this.roll.groups[v.e.frame] : undefined; if (v && born) return this.p.set(v.e.x, v.e.y + (v.kind === Kind.build ? 0 : up), v.e.z).applyMatrix4(born.matrix); // появился этим же снимком: место в мире ему ещё не посчитали
     if (v && (v.x || v.z)) return this.p.set(v.x + v.sx, v.y + (v.kind === Kind.build ? 0 : up), v.z + v.sz);
     const g = e.frame ? this.roll.groups[e.frame] : undefined; this.p.set(e.at.x, e.y + up, e.at.z);
     if (g) this.p.applyMatrix4(g.matrix); else if (!(e.has & EventHas.y)) this.p.y += this.world?.height(e.at.x, e.at.z) ?? 0; return this.p;
