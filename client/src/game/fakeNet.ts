@@ -9,7 +9,7 @@ import { CARS, car, placeCar, toWorld, type Pose, type V3 } from './train.ts';
 
 const TYPES = ['', ...Object.keys(MONSTERS), ...Object.keys(BUILDS), ...Object.keys(PROPS)], ITEM = ['', ...Object.keys(ITEMS)], RECIPE = ['', ...Object.keys(RECIPES)];
 interface Mind { mode: 'watch' | 'run' | 'hang' | 'climb' | 'in' | 'back' | 'dead'; t: number; cd: number; side: number; win: NetEntity | null }
-export interface FakeOptions { passengers?: number; mate?: boolean; hero?: number; calm?: boolean; /** старт: вагон, кабина или лес */ spot?: 'wagon' | 'cab' | 'forest'; /** скорость поезда на старте */ speed?: number; s?: number; night?: boolean }
+export interface FakeOptions { passengers?: number; mate?: boolean; hero?: number; calm?: boolean; /** старт: вагон, кабина, место машиниста (вид кадра K1) или лес */ spot?: 'wagon' | 'cab' | 'driver' | 'forest'; /** скорость поезда на старте */ speed?: number; s?: number; night?: boolean }
 export interface FakeNet extends Net { bind(w: World): void; readonly fake: true; readonly boiler: { fire: number; steam: number } }
 
 export function createFakeNet(o: FakeOptions = {}): FakeNet {
@@ -131,8 +131,8 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
     if (!world || !ready) return; state.entities.clear(); minds.clear(); railTick(0);
     Object.assign(self, { hp: 100, hpMax: 100, stamina: 100, food: 80, warmth: 90, held: 1, effects: 0, speed: 100 }); self.slots = Array.from({ length: HERO.slots }, () => ({ item: 0, n: 0, wear: 0 }));
     const put = (i: number, n: string, k: number) => { self.slots[i]!.item = ITEM.indexOf(n); self.slots[i]!.n = k; }; put(0, 'axe', 1); put(1, 'flashlight', 1); put(2, 'wood', 6); put(3, 'ticket', 1); put(4, 'bandage', 2);
-    const spot = o.spot ?? 'wagon', type = o.hero ?? 0; if (spot === 'wagon') self.held = 4; if (spot === 'cab') self.held = 0;
-    let F = spot === 'cab' ? 1 : spot === 'wagon' ? 2 : 0, x = 0, z = spot === 'cab' ? -2.2 : 0.2, y = car(Math.max(1, F))!.floor, yaw = spot === 'wagon' ? 0 : 0;
+    const drive = o.spot === 'driver', spot = drive ? 'cab' : o.spot ?? 'wagon', type = o.hero ?? 0; if (spot === 'wagon') self.held = 4; if (spot === 'cab') self.held = 0;
+    let F = spot === 'cab' ? 1 : spot === 'wagon' ? 2 : 0, x = drive ? 0.62 : 0, z = drive ? -1.86 : spot === 'cab' ? -2.2 : 0.2, y = car(Math.max(1, F))!.floor, yaw = drive ? -0.085 : 0;
     if (!F) { toWorld(state.frames[2]!, 5.5, 0, 2, L); x = L.x; z = L.z; y = 0; yaw = state.frames[2]!.yaw + 0.5; }
     me = spawn(Kind.player, '', F, x, y, z, 100, type); me.state = 1 | (self.slots[self.held - 1]?.item ?? 0) << 8; state.me = me.id;
     if (o.mate !== false) { const f = F || 0; let mx = 0.25, mz = 1.9, my = 1.05; if (F === 1) { mx = -0.6; mz = -1.8; } if (!F) { toWorld(state.frames[2]!, 8, 0, 5, L); mx = L.x; mz = L.z; my = 0; } mate = spawn(Kind.player, '', f, mx, my, mz, 100, 1 - type); mate.yaw = F ? Math.PI : 0; mate.state = 1 | ITEM.indexOf(F ? 'flashlight' : 'axe') << 8; }

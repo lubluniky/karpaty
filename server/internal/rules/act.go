@@ -158,6 +158,9 @@ func (r *Rules) touchable(p *game.Player, e *game.Entity) bool {
 		w := r.entries[m.Entry].win
 		return w == nil || w.State&buildBoarded == 0
 	}
+	if p.Frame == 0 && e.Frame == 0 {
+		return between(p.Entity, e) > 4 || !r.g.Walled(p.WX, p.WZ, e.WX, e.WZ)
+	}
 	return p.Frame == e.Frame || p.Frame == 0 && mon(e).Mode == modeHang || p.Frame != 0 && e.Frame == 0 && r.onEdge(p.Entity) || p.Frame != 0 && e.Frame != 0
 }
 
