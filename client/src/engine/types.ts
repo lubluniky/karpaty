@@ -81,6 +81,8 @@ export interface Engine {
   night: number;
   /** 0–1, туман и осадки. */
   fog: number;
+  /** 0–1: взгляд из кабины паровоза. Дымка реже и темнее, луч прожектора светит туман только вдали. Ставит игра */
+  clear: number;
   readonly mood: Mood;
   post: Post | null;
   add(s: System): void;
