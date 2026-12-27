@@ -136,7 +136,7 @@ func (g *Game) write(c *Client) {
 	}
 	if c.epoch != int(c.p.epoch) {
 		c.epoch = int(c.p.epoch)
-		(&proto.Place{Frame: c.p.Frame, X: c.p.X, Y: c.p.Y, Z: c.p.Z, Yaw: c.p.Yaw, Epoch: c.p.epoch, Chapter: g.World.Chapter}).Write(w)
+		(&proto.Place{Frame: c.p.Frame, X: c.p.X, Y: c.p.Y, Z: c.p.Z, Yaw: c.p.Yaw, Epoch: c.p.epoch, Chapter: g.World.Chapter, Led: c.p.led}).Write(w)
 	}
 	g.sendTrain(c, w)
 	g.diff(c)
@@ -196,7 +196,7 @@ func (g *Game) diff(c *Client) {
 			b.owner, b.r = q.owner, q.r
 		}
 		// A hero is where their own client says.
-		if mine := e == c.p.Entity; !mine {
+		if mine := e == c.p.Entity && !c.p.led; !mine {
 			dx, dz := e.WX-c.p.WX, e.WZ-c.p.WZ
 			due := dx*dx+dz*dz < near2 || b.frame != q.frame || (g.Tick+uint32(e.ID))%4 == 0
 			if due && b.y != q.y {

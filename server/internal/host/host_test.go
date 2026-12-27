@@ -112,6 +112,27 @@ func TestComesBack(t *testing.T) {
 	})
 }
 
+// The device slept, its connection stays open: `tailscale serve` holds it.
+func TestSilence(t *testing.T) {
+	defer func(d time.Duration) { idle = d }(idle)
+	idle = 400 * time.Millisecond
+	addr, stop := start(t, "", 0)
+	defer stop()
+	a, b := dial(t, addr, "", "Один", 0), dial(t, addr, "", "Дві", 1)
+	defer a.Close()
+	until(t, "both in", b, func() bool { return len(b.Mates) == 2 && b.Mates[0].Online })
+	from := time.Now()
+	for b.Mu.Lock(); b.Mates[0].Online && time.Since(from) < 3*time.Second; b.Mu.Lock() {
+		b.Mu.Unlock()
+		b.Send(&proto.Ping{})
+		time.Sleep(50 * time.Millisecond)
+	}
+	defer b.Mu.Unlock()
+	if b.Mates[0].Online || b.Err != nil || time.Since(from) < 300*time.Millisecond {
+		t.Errorf("away after %v: %+v %v", time.Since(from), b.Mates, b.Err)
+	}
+}
+
 func TestStrangers(t *testing.T) {
 	for a, want := range map[string]bool{"192.168.1.5": true, "10.0.0.2": true, "172.16.3.1": true, "127.0.0.1": true, "169.254.1.1": true, "100.64.1.2": false, "8.8.8.8": false, "::ffff:192.168.0.1": true} {
 		if home(netip.MustParseAddr(a)) != want {

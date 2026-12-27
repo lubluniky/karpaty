@@ -116,6 +116,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	http.ServeContent(w, q, p, time.Time{}, rs)
 }
 
+// idle is how long a client may be silent; its own patience is four seconds.
+var idle = 7 * time.Second
+
 func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 	if o := q.Header.Get("Origin"); o != "" {
 		if _, h, _ := strings.Cut(o, "://"); !asked(h) {
@@ -166,8 +169,9 @@ func (s *Server) play(w http.ResponseWriter, q *http.Request) {
 		}
 	}()
 	for {
-		// A playing client sends twenty times a second, a page in the background nothing.
-		b, err := c.Read(12 * time.Second)
+		// A playing client says something every second, a page in the background nothing. The
+		// socket itself proves nothing: behind `tailscale serve` it outlives the device.
+		b, err := c.Read(idle)
 		if err != nil || s.Game.Receive(ctx, cl, b) != nil {
 			break
 		}

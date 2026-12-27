@@ -248,8 +248,19 @@ func (g *Game) SetObject(i int, state, hp uint8) {
 
 // Put moves a hero where the client did not lead them.
 func (g *Game) Put(p *Player, frame uint8, x, y, z float32) {
-	p.budget = 1
+	p.budget, p.led = 1, false
 	p.epoch++
+	g.SetFrame(p.Entity, frame, x, y, z)
+}
+
+// Lead moves a hero step by step: somebody drags or carries them. The client follows as it
+// follows everybody else and sends no moves until a tick passes without Lead.
+func (g *Game) Lead(p *Player, frame uint8, x, y, z float32) {
+	if !p.led {
+		p.led = true
+		p.epoch++
+	}
+	p.ledAt = g.Tick
 	g.SetFrame(p.Entity, frame, x, y, z)
 }
 
@@ -288,28 +299,27 @@ type pl struct {
 	epoch   uint8
 	budget  float32 // metres they may still go
 	moved   uint32  // tick when the last move came
+	heard   uint32  // tick when anything last came
 	late    float32 // seconds of silence before the moves that come now: the Wi-Fi held them
 	strikes int
+	led     bool
+	ledAt   uint32
 }
 
-const (
-	runSpeed = 6.5
-	maxLate  = 5 // seconds: the client gives a silent connection up after four
-)
+// RunSpeed is what SpeedK 1 means, m/s, from GAME.md.
+const RunSpeed = 5.4
 
-// silence is how many seconds nothing has come from the player.
+const maxLate = 5 // seconds: the client gives a silent connection up after four
+
+// silence is how many seconds no move has come from the player.
 func (g *Game) silence(p *Player) float32 { return min(float32(g.Tick-p.moved)/Rate, maxLate) }
-
-// heard: after a hiccup of the Wi-Fi the moves of all that time come at once.
-func (g *Game) heard(p *Player) {
-	p.late = max(p.late, g.silence(p))
-	p.moved = g.Tick
-}
 
 // move takes a step of a client after a look at whether it is possible.
 func (g *Game) move(p *Player, m *proto.Move) {
-	g.heard(p)
-	if m.Epoch != p.epoch {
+	// After a hiccup of the Wi-Fi the moves of all that time come at once.
+	p.late = max(p.late, g.silence(p))
+	p.moved = g.Tick
+	if m.Epoch != p.epoch || p.led {
 		return // sent before they heard where they are now
 	}
 	ok := g.walk(p, m.Frame, m.X, m.Y, m.Z)
@@ -350,7 +360,7 @@ func (g *Game) Advance() error {
 	for _, p := range g.Players {
 		// A second of running may come at once after the Wi-Fi hiccuped.
 		k := max(p.SpeedK, 0)
-		p.budget = min(p.budget+runSpeed*k*1.15*dt, max(runSpeed*k*(1.2+max(p.late, g.silence(p))), 1))
+		p.budget = min(p.budget+RunSpeed*k*1.15*dt, max(RunSpeed*k*(1.2+max(p.late, g.silence(p))), 1))
 		p.late = max(0, p.late-dt)
 	}
 	if g.paused != g.World.Paused {
@@ -360,6 +370,13 @@ func (g *Game) Advance() error {
 		g.Now += float64(dt)
 		g.rules.Tick(dt)
 		g.roll()
+		for _, p := range g.Players {
+			if p.led && p.ledAt != g.Tick {
+				p.led = false
+				p.budget = 1
+				p.epoch++
+			}
+		}
 	}
 	g.past[g.Tick%uint32(len(g.past))] = g.Train.S
 	if g.travel != 0 {

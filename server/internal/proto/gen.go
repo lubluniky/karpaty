@@ -2,7 +2,7 @@
 
 package proto
 
-const Version = 2
+const Version = 3
 
 const (
 	KindNone    uint8 = 0
@@ -1044,6 +1044,7 @@ type Place struct {
 	Yaw     float32
 	Epoch   uint8
 	Chapter uint8
+	Led     bool
 }
 
 func (m *Place) Write(w *W) {
@@ -1055,6 +1056,7 @@ func (m *Place) Write(w *W) {
 	w.Ang(m.Yaw)
 	w.U8(m.Epoch)
 	w.U8(m.Chapter)
+	w.Bool(m.Led)
 }
 
 // Read takes the message after its tag. Errors stay in r.
@@ -1066,6 +1068,7 @@ func (m *Place) Read(r *R) {
 	m.Yaw = r.Ang()
 	m.Epoch = r.U8()
 	m.Chapter = r.U8()
+	m.Led = r.Bool()
 }
 
 const TagNote uint8 = 10

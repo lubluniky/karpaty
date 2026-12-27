@@ -153,6 +153,7 @@ func (g *Game) handle(in *input) {
 	if c.p == nil || !slices.Contains(g.clients, c) {
 		return
 	}
+	c.p.heard = g.Tick
 	switch in.what {
 	case proto.TagMove:
 		g.move(c.p, &in.move)
@@ -186,7 +187,9 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 	// A hero is a place at the table. The one who comes with the key of it, or finds it
 	// empty, takes it: a page on the home screen does not know the key of the same page in Safari.
 	for _, o := range g.clients {
-		if o.p.Hero == h.Hero && o.p.token != h.Token {
+		// A living client sends something every second. A dead one may look alive for long: the
+		// Tailscale proxy on this Mac keeps its connection open.
+		if o.p.Hero == h.Hero && o.p.token != h.Token && g.Tick-o.p.heard < Rate*5/2 {
 			g.refuse(c, "hero_taken")
 			return
 		}
@@ -205,7 +208,7 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 		Types: g.tables.Types, Items: g.tables.Items, Recipes: g.tables.Recipes}).Write(&w)
 	c.out <- w.B
 	p.Loading = true
-	p.moved, p.late = g.Tick, 0
+	p.moved, p.heard, p.late = g.Tick, g.Tick, 0
 	g.Put(p, p.Frame, p.X, p.Y, p.Z)
 	p.rev++
 	g.rules.Join(p, first)

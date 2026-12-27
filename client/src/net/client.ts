@@ -27,7 +27,7 @@ const store = {
 
 export class NetClient implements Net {
   readonly state: ReplicatedState = {
-    link: 'connecting', reason: '', me: 0, chapter: 0, entities: new Map(), objects: new Map(), world: P.newWorld(), train: P.newTrain(), frames: [newPose(), newPose(), newPose(), newPose()], self: P.newSelf(),
+    link: 'connecting', reason: '', me: 0, led: false, chapter: 0, entities: new Map(), objects: new Map(), world: P.newWorld(), train: P.newTrain(), frames: [newPose(), newPose(), newPose(), newPose()], self: P.newSelf(),
     quests: [], mates: [], types: [], items: [], recipes: [], ping: 0,
   };
   /** Для замеров: байты и сообщения с начала. */
@@ -216,6 +216,8 @@ export class NetClient implements Net {
           this.epoch = m.epoch;
           this.lastMove.sent = false;
           this.pending = false;
+          this.state.led = m.led;
+          (s.entities.get(s.me) as Ent | undefined)?.track.clear();
           this.setMe(m.frame, m.x, m.y, m.z, m.yaw, 0);
           this.fire5('place', m.frame, m.x, m.y, m.z, m.yaw);
           break;
@@ -295,8 +297,8 @@ export class NetClient implements Net {
       if (!e) throw new RangeError(`весть о ${d.id}, которого нет`);
       if (has & P.EntHas.at) {
         e.qx = Math.round(d.at.x * 64); e.qz = Math.round(d.at.z * 64); e.qy = d.at.y;
-        if (e.frame !== d.at.frame && d.id !== this.state.me) this.rebase(e, d.at.frame);
-        if (e.frame !== d.at.frame && born) e.frame = d.at.frame;
+        if (e.frame !== d.at.frame && !born && d.id !== this.state.me) this.rebase(e, d.at.frame);
+        if (born || this.state.led) e.frame = d.at.frame;
       }
       if (has & P.EntHas.step) { e.qx += d.step.dx; e.qz += d.step.dz; }
       if (has & P.EntHas.y) e.qy = d.y;
@@ -308,7 +310,7 @@ export class NetClient implements Net {
       if (has & P.EntHas.state) e.state = d.state;
       if (has & P.EntHas.value) e.value = d.value;
       if (has & P.EntHas.target) e.target = d.target;
-      if (has & (P.EntHas.at | P.EntHas.step | P.EntHas.y | P.EntHas.yaw | P.EntHas.pitch) && (d.id !== this.state.me || born)) {
+      if (has & (P.EntHas.at | P.EntHas.step | P.EntHas.y | P.EntHas.yaw | P.EntHas.pitch) && (d.id !== this.state.me || born || this.state.led)) {
         e.track.push(t, e.qx / 64, e.qy, e.qz / 64, e.qa, e.qp);
         e.moved = true;
       }
@@ -332,8 +334,8 @@ export class NetClient implements Net {
   }
 
   private setMe(frame: number, x: number, y: number, z: number, yaw: number, pitch: number): void {
-    const e = this.state.entities.get(this.state.me);
-    if (e) { e.frame = frame; e.x = x; e.y = y; e.z = z; e.yaw = yaw; e.pitch = pitch; this.toWorld(e); }
+    const e = this.state.entities.get(this.state.me) as Ent | undefined;
+    if (e) { e.rx = e.px = x; e.ry = y; e.rz = e.pz = z; e.ox = e.oy = e.oz = 0; e.frame = frame; e.x = x; e.y = y; e.z = z; e.yaw = yaw; e.pitch = pitch; this.toWorld(e); }
   }
   private toWorld(e: NetEntity): void {
     const p = this.state.frames[e.frame]!;
@@ -370,7 +372,7 @@ export class NetClient implements Net {
 
   private frame = (e: NetEntity): void => {
     const q = e as Ent;
-    if (e.id === this.state.me || (!q.moved && q.speed === 0)) { if (e.frame) this.toWorld(e); return; }
+    if ((e.id === this.state.me && !this.state.led) || (!q.moved && q.speed === 0)) { if (e.frame) this.toWorld(e); return; }
     q.track.at(this.shown, q);
     this.ease(q);
     this.toWorld(q);
@@ -414,6 +416,7 @@ export class NetClient implements Net {
   sendMove(frame: number, x: number, y: number, z: number, yaw: number, pitch: number, anim: number): void {
     const m = this.move, l = this.lastMove;
     m.frame = frame; m.x = x; m.y = y; m.z = z; m.yaw = yaw; m.pitch = pitch; m.anim = anim;
+    if (this.state.led) return;
     this.setMe(frame, x, y, z, yaw, pitch);
     const now = performance.now();
     // Стоит — напоминаем о себе раз в секунду, иначе хост решит, что нас нет.

@@ -131,11 +131,11 @@ const cases: Record<string, (r: Rig, say: Say) => Promise<void>> = {
     // Safari свёрнут: ни таймеров, ни кадров, сокет мёртв. Потом pageshow. Другой всё это время играет.
     await r.start(); air(r, 5, 20); await r.go(); const b = r.b as unknown as { watch(): void; wake(): void; ws: WebSocket | null };
     const watch = b.watch; b.watch = () => {}; r.frozen.b = true; r.pb.vanish(); const snaps = r.a.traffic.snaps; const t0 = performance.now();
-    await sleep(6000);
+    await until('ушёл для второго', () => r.a.state.mates.some((m) => !m.online), 9000); const left = performance.now() - t0; await sleep(500);
     const rate = (r.a.traffic.snaps - snaps) / ((performance.now() - t0) / 1000);
     b.watch = watch; r.frozen.b = false; const from = performance.now(); b.wake(); b.wake();
     await until('вернулся', () => r.b.state.link === 'open' && Math.abs(r.b.state.train.s - r.a.state.train.s) < 6 && r.b.state.train.s > 65);
-    say(`6 с сна: в игре через ${Math.round(performance.now() - from)} мс, второй играл при ${rate.toFixed(1)} снимка в секунду, поправок ему ${r.fixes}, поезда расходятся на ${Math.abs(r.b.state.train.s - r.a.state.train.s).toFixed(1)} м`);
+    say(`уснул, а посредник держит сокет открытым: хост отпустил через ${(left / 1000).toFixed(1)} с; проснулся: в игре через ${Math.round(performance.now() - from)} мс, второй играл при ${rate.toFixed(1)} снимка в секунду, поправок ему ${r.fixes}, поезда расходятся на ${Math.abs(r.b.state.train.s - r.a.state.train.s).toFixed(1)} м`);
   },
 };
 
