@@ -72,6 +72,12 @@ export async function openFrozen(browser, base, point, { size = '1194x834', dpr 
   return p;
 }
 /** Поставить поезд и героя, дать сцене устояться. Для песочниц (без place) просто шагает. */
+/** Захват курсора для скриптов: в headless браузер отдаёт его через раз, а без него игра не принимает удар мышью. Ставить через addInitScript. Первый щелчок, как у людей, только захватывает. */
+export const grab = () => {
+  let el = null; const say = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')), 0);
+  Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => el });
+  Element.prototype.requestPointerLock = function () { el = this; say(); return Promise.resolve(); }; Document.prototype.exitPointerLock = () => { el = null; say(); };
+};
 export const goto = (p, point, steps = point.steps ?? 45) => p.evaluate(([q, n]) => {
   const a = globalThis.karpaty, step = globalThis.karpatyStep, ui = document.getElementById('ui'); if (ui) ui.style.visibility = 'hidden';
   if (q.at && a?.game) {

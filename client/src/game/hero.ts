@@ -201,8 +201,8 @@ export class Hero {
 
   private send(net: Net, down: boolean, poses: readonly Pose[]): void {
     this.anim = down ? Anim.down : this.busyLeft > 0 ? this.busyAnim : this.speed > (WALK + RUN) / 2 ? Anim.run : this.crouch > 0.5 ? Anim.crouch : this.speed > 0.3 ? Anim.walk : Anim.idle;
-    // Напарнику показываем, что сидим. Свои руки об этом не знают: у них движения «сидит» нет.
-    const show = (!down && this.busyLeft <= 0 && this.bench ? Anim.sit : this.anim) | (this.beat & 1) << 7;
+    // Напарнику показываем, что сидим или лезем. Свои руки узнают об этом иначе: rung и своё место.
+    const show = (!down && Math.abs(this.rung) === 1 ? Anim.climb : !down && this.busyLeft <= 0 && this.bench ? Anim.sit : this.anim) | (this.beat & 1) << 7;
     // В воздухе за бортом сервер ещё не считает нас пассажиром: пока не дотянулись, называем прежнее место.
     const d = this.hop >= 0 ? car(this.frame) : undefined;
     if (d && (Math.abs(this.x) > d.half + 0.7 || Math.abs(this.z) > d.len / 2 + 0.8 || this.y < -0.5)) {

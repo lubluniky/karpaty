@@ -16,7 +16,9 @@ const ONCE = new Set(['attack', 'hit', 'die', 'dodge', 'throw', 'down', 'gather'
 /** Нет своего клипа — ближайший по смыслу. */
 const NEAR: Record<string, string> = { run: 'walk', gallop: 'run', crawl: 'gallop', climb: 'gallop', hang: 'climb', bang: 'attack', chop: 'attack', stoke: 'chop', pull: 'gather', saw: 'pull', build: 'gather', revive: 'gather', warm: 'crouch', carry: 'walk', flee: 'run', stare: 'idle', peek: 'stare', beckon: 'idle', point: 'idle', sleep: 'sit', wake: 'sit', down: 'die', stunned: 'hit', aim: 'idle', shoot: 'aim', cheer: 'idle', special: 'idle', crouch: 'idle', sit: 'idle' };
 /** Сервер шлёт дело, а не чем его делают: «тянет» с пилой в руках — это пилит, «идёт» с поленом — несёт. */
-const tool = (n: string, item: string | null): string => (item === 'saw' && n === 'pull' ? 'saw' : item === 'wood' && n === 'walk' ? 'carry' : n);
+const tool = (n: string, item: string | null, v = 0): string => (item === 'saw' && n === 'pull' ? 'saw' : item === 'wood' && n === 'walk' ? 'carry' : item === 'nailgun' && n === 'attack' ? v > 0.3 ? 'walk' : 'idle' : n);
+/** Хват ("grip" в json, считает partner/grip.py): в этих клипах правая рука держит вещь так, как удобно вещи, а не как вышло у клипа. В деле рука снова его. Нет строки — всё решает клип. */
+const CALM = new Set(['idle', 'walk', 'run', 'crouch', 'talk']), ARM = ['upperarm_r', 'forearm_r', 'hand_r', 'fingers_r', 'grip_r', 'thumb_r'], LAID = ARM.length * 4;
 /** С какой скоростью, м/с, снят шаг, если в json модели не сказано. */
 const PACE: Record<string, number> = { walk: 1.4, run: 4.2, gallop: 6.5, crawl: 1.2, carry: 1.2, flee: 5 };
 /** Что остаётся голове: глаза берут свою долю, но не больше удобного им угла. Иначе на игрока сбоку смотрят искоса. */
@@ -25,6 +27,8 @@ const FADE = 0.18, q = new Quaternion(), v = new Vector3(), UP = new Vector3(0, 
 
 /** Облики: файлы вид-1, вид-2… с "share" в json. В них только сетка, остальное общее с основной моделью. */
 const LOOKS: Record<string, number> = { faceless: 4 };
+/** Файла модели нет или он не читается: персонажа не видно, глава идёт дальше. Говорим один раз на имя. */
+const said = new Set<string>(), lost = (id: string, why: unknown = 'нет файла'): void => { if (said.has(id)) return; said.add(id); console.warn(`модель ${id || 'без имени'} не загрузилась, персонажа не видно:`, why); };
 /** Кого собрали заранее, те разобрали облики по кругу: на репетиции (game/cast.ts) видеокарта видит все. Сфера одна на сетку: считать её по костям дорого. */
 let born = 0; const round = new WeakMap<BufferGeometry, Sphere>();
 /** Клип down кладёт вперёд, таз в LAY метрах от ступней. Тело отъезжает назад, пока падает: место существа — под поясом, там же подсказка, и в узком вагоне лежащий меньше лезет в стену. RISE — за сколько секунд встаёт. */
@@ -78,8 +82,8 @@ export class Actor implements MonsterView, PartnerView {
   private want = 0; private seq = -1; private speed = 0; private skip = 0; private owed = 0; private lods: Object3D[][] = []; private lod: Lod = 0; private gone = false;
   private head: Object3D | null = null; private readonly clean = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>(); private readonly gaze = new Vector3(); private hasGaze = false; private yaw = 0; private pitch = 0; private readonly fix = new Quaternion(); private tilt = 0;
   private eyes: { l?: Object3D; r?: Object3D; ll?: Object3D; lr?: Object3D; shut: number } = { shut: 0 }; private blink = 2; private dart = 0; private ex = 0; private ey = 0;
-  private readonly dissolve = { value: 0 }; private pace: Moving = PACE; /** "fade" в json: за сколько секунд один клип сменяет другой. */ private ease = FADE; private solo: ReadonlySet<string> = ONCE; private pose: Pose | null = null; /** Клип-переход между позами, пока играет. */ private link: string | null = null; private ax = 0; private ay = 0; private tall = 1.6; private held: Object3D | null = null; private readonly mine: MeshStandardMaterial[] = [];
-  /** Что в руке: от этого зависит, каким клипом делать то же дело. */ private item: string | null = null; /** Сколько ещё вставать, с. */ private rise = 0; private settled = false;
+  private readonly dissolve = { value: 0 }; private pace: Moving = PACE; /** "fade" в json: за сколько секунд один клип сменяет другой. */ private ease = FADE; private solo: ReadonlySet<string> = ONCE; private pose: Pose | null = null; /** Клип-переход между позами, пока играет. */ private link: string | null = null; private ax = 0; private ay = 0; private tall = 1.6; protected held: Object3D | null = null; private readonly mine: MeshStandardMaterial[] = [];
+  /** Что в руке: от этого зависит, каким клипом делать то же дело. */ private item: string | null = null; private grips: Record<string, number[]> = {}; private grip: number[] | undefined; private raised: number[] | undefined; private low: number[] | undefined; private toward: number[] | undefined; private gripped = 0; private moved = 1; private readonly arm: Object3D[] = []; private readonly fist = ARM.map(() => new Quaternion()); private readonly from = ARM.map(() => new Quaternion()); /** Сколько ещё вставать, с. */ private rise = 0; private settled = false;
   protected body: Group | null = null; private readonly looks: (Look | null)[] = []; private look0 = born++; private shown = -1; private bag: Luggage | null = null; private cased = false;
   private live: Live[] = []; private mixed = 0; private mix = 0; private was = ''; private after = ''; private place = -1; private perch = 0; private melts = false; private melt = 0; private mist = 0; private size = 1; private solid = true; private near = true;
   /** 1 — фигура целая, 0 — камера внутри неё. */ private readonly whole = { value: 1 }; private seen = -1;
@@ -88,7 +92,7 @@ export class Actor implements MonsterView, PartnerView {
   /** Сколько ещё доигрывать удар или срыв, что бы ни прислал сервер. */ private hold = 0;
   private readonly id: string;
   /** id — имя модели, а у Мавки сразу сама модель: своя сетка с картами напарника. */
-  constructor(id: string | Promise<Model | null>, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { this.id = typeof id === 'string' ? id : ''; this.root.castShadow = true; if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; else if (LOOKS[this.id]) this.mark = (state) => { this.place = state; }; void (typeof id === 'string' ? model(id) : id).then((m) => { if (m && !this.gone) this.dress(m); }); }
+  constructor(id: string | Promise<Model | null>, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { this.id = typeof id === 'string' ? id : ''; this.root.castShadow = true; if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; else if (LOOKS[this.id]) this.mark = (state) => { this.place = state; }; void (typeof id === 'string' ? model(id) : id).catch((e: unknown) => { lost(this.id, e); return null; }).then((m) => { if (!m) lost(this.id); else if (!this.gone) this.dress(m); }); }
 
   /** Свой материал живого поверх общего. Мавка отвечает своим. */
   protected skin(src: MeshStandardMaterial, shade: boolean): MeshStandardMaterial { return src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve, shade); }
@@ -106,7 +110,9 @@ export class Actor implements MonsterView, PartnerView {
     o.updateMatrixWorld(true); o.traverse((n) => { const s = n as SkinnedMesh; if (s.isSkinnedMesh) { s.computeBoundingSphere(); if (s.boundingSphere) s.boundingSphere.radius *= 1.5; } });
     const b = this.bones, f = m.info.face as { blink?: number } | undefined; this.eyes = { l: b.get('eye_l'), r: b.get('eye_r'), ll: b.get('lid_l'), lr: b.get('lid_r'), shut: f?.blink ?? 0 };
     const li = m.info.light as { bone: string; offset: [number, number, number]; color: string } | undefined, lb = li && b.get(li.bone); if (li && lb) { this.lamp = { bone: lb, offset: li.offset, color: li.color }; createBeacon(lb, li.offset, li.color); }
-    this.head = b.get('head') ?? null; for (const n of this.words ? ['chest', 'neck', 'head', 'eye_l', 'eye_r', 'lid_l', 'lid_r'] : ['head', 'eye_l', 'eye_r', 'lid_l', 'lid_r']) { const x = b.get(n); if (x) this.clean.set(x, x.quaternion.clone()); } this.mixer = new AnimationMixer(o);
+    this.head = b.get('head') ?? null; for (const n of this.words ? ['chest', 'neck', 'head', 'eye_l', 'eye_r', 'lid_l', 'lid_r'] : ['head', 'eye_l', 'eye_r', 'lid_l', 'lid_r']) { const x = b.get(n); if (x) this.clean.set(x, x.quaternion.clone()); }
+    if (this.items && m.info.grip) { this.grips = m.info.grip as Record<string, number[]>; for (const n of ARM) { const x = b.get(n)!; this.arm.push(x); this.clean.set(x, x.quaternion.clone()); } }
+    this.mixer = new AnimationMixer(o);
     for (const c of m.clips) this.acts.set(c.name, this.mixer.clipAction(c));
     this.level(); this.root.add(o); this.ready = true; const w = this.want; this.want = -1; this.setState(w, this.speed); if (this.settled) this.settle(); if (this.held) this.hang(this.held);
     this.body = o; const n = LOOKS[this.id]; if (!n) return; this.looks[0] = { lods: this.lods, scale: 1, pace: this.pace, on: null }; this.shown = 0; this.wear();
@@ -136,13 +142,13 @@ export class Actor implements MonsterView, PartnerView {
       if (!k) bones.set(s.skeleton, k = new Skeleton(s.skeleton.bones.map((b) => this.bones.get(b.name) as Bone), s.skeleton.boneInverses));
       let r = round.get(s.geometry); if (!r) { m.root.updateMatrixWorld(true); s.computeBoundingSphere(); round.set(s.geometry, r = s.boundingSphere!.clone()); r.radius *= 1.5; }
       const o = new SkinnedMesh(s.geometry, mat); o.name = s.name; o.onBeforeRender = this.vanish; o.visible = false; o.castShadow = o.receiveShadow = o.userData.cast = true; o.bind(k, s.bindMatrix); o.boundingSphere = r.clone(); on.add(o);
-      const at = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; if (at) (lods[Number(at)] ??= []).push(o); else { this.body!.add(o); o.boundingSphere.radius += 0.8; this.bag = new Luggage(o, this.bones.get('hand_r')!); this.show(); }
+      const at = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; if (at) (lods[Number(at)] ??= []).push(o); else { this.body!.add(o); o.boundingSphere = new Sphere(new Vector3(0, 1, 0), 2) /* тело с вытянутой рукой, метры: своя сфера сетки в сжатых единицах, и сбоку чемодан гас */; this.bag = new Luggage(o, this.bones.get('hand_r')!); this.show(); }
     });
     return { lods, scale: Number(m.info.size ?? 1), pace: { ...PACE, ...(m.info.pace as Moving | undefined) }, on };
   }
   setState(anim: number, speed: number): void {
     this.speed = speed; const a = anim & 127; if (anim === this.seq && a === this.want) return; this.seq = anim; if (a !== this.want) this.link = null; this.want = a; if (!this.mixer || (this.hold > 0 && AnimNames[a] !== 'die')) return;
-    let n: string | undefined = this.link ?? (this.over ? this.pose?.next : null) ?? (AnimNames[a] === 'walk' && this.pose?.walk && this.acts.has(this.pose.walk) ? this.pose.walk : this.pose?.clip) ?? this.where(tool(AnimNames[a] ?? 'idle', this.item)); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
+    let n: string | undefined = this.link ?? (this.over ? this.pose?.next : null) ?? (AnimNames[a] === 'walk' && this.pose?.walk && this.acts.has(this.pose.walk) ? this.pose.walk : this.pose?.clip) ?? this.where(tool(AnimNames[a] ?? 'idle', this.item, speed)); for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; n ??= 'idle';
     // Встаёт с земли: тот же клип назад, и только потом то, чего просят. Упал снова, не успев встать, — ложится с того же места.
     if (this.rise > 0) { if (n === 'down') this.rise = 0; return; }
     if (this.name === 'down' && this.cur && n !== 'down') { this.rise = RISE; const c = this.cur; c.time = c.getClip().duration; c.paused = false; c.enabled = true; return; }
@@ -211,7 +217,7 @@ export class Actor implements MonsterView, PartnerView {
     if (this.body) { const c = this.cur, t = c && this.name === 'down' ? Math.min(1, c.time / (c.getClip().duration * 0.7)) : 0; if (t > 0 || !this.melts) this.body.position.z = -LAY * t * t * (3 - 2 * t); }
     // three пишет в кость, только когда значение клипа изменилось. Взгляд мы домножаем сверху, поэтому сперва возвращаем чистую позу, иначе поворот копится.
     for (const [o, r] of this.clean) o.quaternion.copy(r); this.mixer.update(d); for (const [o, r] of this.clean) r.copy(o.quaternion);
-    this.turn(d); if (this.pose?.eyes !== undefined) this.aim(d); if (lod === 0 && this.eyes.l) this.face(d); this.bag?.update(d); this.fade(); if (this.melts) this.cold(d);
+    this.reach(d); this.turn(d); if (this.pose?.eyes !== undefined) this.aim(d); if (lod === 0 && this.eyes.l) this.face(d); this.bag?.update(d); this.fade(); if (this.melts) this.cold(d);
   }
   /** Перед рисованием кости уже на местах этого кадра. Мерим до отрезка таз — голова: над лежачим стоят, не проваливаясь в него. */
   private readonly vanish = (r: WebGLRenderer, _: Scene, eye: Camera): void => {
@@ -219,6 +225,16 @@ export class Actor implements MonsterView, PartnerView {
     if (h && t) { A.setFromMatrixPosition(h.matrixWorld); B.setFromMatrixPosition(t.matrixWorld).sub(A); const k = C.sub(A).dot(B) / Math.max(1e-4, B.lengthSq()); C.addScaledVector(B, -Math.max(0, Math.min(1, k))); } else C.sub(A.setFromMatrixPosition(this.root.matrixWorld)).setY(0);
     const k = this.items ? 1 : 0.6; this.whole.value = ramp(WITHIN * k, NIGH * k, C.length());
   };
+  /** Правая рука под вещь. Плечо держим в осях фигуры, а не груди: корпус в беге клонится, а ведро висит ровно и ствол смотрит вперёд. Меняется вещь или дело — рука доезжает за треть секунды, к выстрелу вдвое быстрее. */
+  private reach(dt: number): void {
+    const a = this.arm, g = AnimNames[this.want] === 'attack' ? this.raised : this.name === 'crouch' ? this.low : this.grip, on = g !== undefined && CALM.has(this.name);
+    if (!on && this.gripped === 0) return;
+    if (on && g !== this.toward) { this.toward = g; this.moved = this.gripped > 0 ? 0 : 1; for (let i = 0; i < a.length; i++) this.from[i]!.copy(this.fist[i]!); }
+    this.moved = Math.min(1, this.moved + dt / (g === this.raised && g !== this.grip ? 0.16 : 0.35)); this.gripped = Math.max(0, Math.min(1, this.gripped + (on ? dt : -dt) / 0.35)); const m = ramp(0, 1, this.moved), w = ramp(0, 1, this.gripped);
+    for (let i = 0; i < a.length; i++) { this.fist[i]!.copy(this.from[i]!).slerp(q.fromArray(this.toward!, i * 4), m); if (i > 0) a[i]!.quaternion.slerp(this.fist[i]!, w); }
+    q.identity(); for (let o = a[0]!.parent; o && o !== this.body; o = o.parent) q.premultiply(o.quaternion); a[0]!.quaternion.slerp(q.invert().multiply(this.fist[0]!), w);
+    const h = this.held, l = this.grip; if (h && l && l.length > LAID) { h.quaternion.identity().slerp(q.fromArray(l, LAID), w); if (l.length > LAID + 4) h.position.fromArray(l, LAID + 4).multiplyScalar(w); } // в деле вещь снова лежит, как её держит клип: у ели пила смотрит вперёд
+  }
   private turn(dt: number): void {
     const h = this.head, calm = this.pose?.calm, eyes = this.pose?.eyes; if (!h || (!this.hasGaze && Math.abs(this.yaw) + Math.abs(this.pitch - this.tilt) < 1e-3 && this.tilt === 0 && 1 - Math.abs(this.fix.w) < 1e-6)) return; let y = 0, p = this.tilt;
     if (this.hasGaze) { v.copy(this.gaze); v.y -= this.tall; const m = calm ? 1.05 : this.words ? 1.75 : 1.35; y = Math.max(-m, Math.min(m, Math.atan2(v.x, v.z))); p = Math.max(-0.7, Math.min(0.7, Math.atan2(v.y, Math.hypot(v.x, v.z)))); if (calm && this.sight()) { y = Math.max(-m, Math.min(m, rest(v.x, eyes ?? 0, 0.4))); p = Math.max(-0.7, Math.min(0.7, rest(v.y, eyes ?? 0, 0.25))); } }
@@ -269,10 +285,10 @@ export class Actor implements MonsterView, PartnerView {
   }
   socket(name: string): Object3D | null { return this.bones.get(`socket_${name}`) ?? this.bones.get(name) ?? null; }
   setItem(item: string | null): void {
-    this.held?.removeFromParent(); this.held = item && this.items ? this.items(item) : null; if (this.held) this.hang(this.held);
-    const n = AnimNames[this.want] ?? 'idle', old = this.item; this.item = item; if (this.mixer && tool(n, old) !== tool(n, item)) { this.seq = -1; this.setState(this.want, this.speed); }
+    this.held?.removeFromParent(); this.held = item && this.items ? this.items(item) : null; const old = this.item; this.item = item; this.grip = this.raised = this.low = undefined; if (this.held) this.hang(this.held);
+    const n = AnimNames[this.want] ?? 'idle'; if (this.mixer && tool(n, old, this.speed) !== tool(n, item, this.speed)) { this.seq = -1; this.setState(this.want, this.speed); }
   }
-  private hang(o: Object3D): void { this.socket('hand_r')?.add(o); }
+  private hang(o: Object3D): void { const g = this.grip = this.grips[this.item!]; this.raised = this.grips[`${this.item}_attack`] ?? g; this.low = this.grips[`${this.item}_crouch`] ?? g; this.socket('hand_r')?.add(o); }
   setLight(on: boolean): void { this.held?.traverse((o) => { if (o.name.startsWith('glow')) o.visible = on; }); }
   dispose(): void { this.gone = true; this.mixer?.stopAllAction(); this.root.removeFromParent(); this.root.clear(); for (const m of this.mine) m.dispose(); }
 }

@@ -473,7 +473,7 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 		if m := r.mate(p); m != nil {
 			r.vira("down", p)
 			if d := &r.d.Down; d.Breath > 0 && r.up(m) { // those around start back: the friend has a moment to come and help
-				r.scare(p.WX, p.WZ, d.BreathNear, d.Breath)
+				r.startBack(p, d.BreathNear, d.Breath)
 			}
 		}
 	}
@@ -511,14 +511,20 @@ func (r *Rules) lie(p *game.Player, h *Hero, m *game.Player, lacks bool, dt floa
 		m != nil && hero(m).Down == 0 && h.Down > b.WakeAt:
 		r.seat(p)
 		r.raiseHero(p, b.WakeHP, nil)
+		r.s.Stats.Woke++
 		h.grace = 4 // whoever is in the car already would strike before they have looked round
-		r.scare(p.WX, p.WZ, 9, 4)
-		for _, e := range r.mons {
-			if m := mon(e); m.Back && e.Frame != 0 && between(e, p.Entity) < 9 { // the place goes with the train
-				r.backFrom(m, p)
-			}
-		}
+		r.startBack(p, 9, 4)
 		r.vira("wake_again", p)
+	}
+}
+
+// startBack: those around p leave them alone for so many seconds and go away from them.
+func (r *Rules) startBack(p *game.Player, near, sec float32) {
+	r.scare(p.WX, p.WZ, near, sec)
+	for _, e := range r.mons {
+		if m := mon(e); m.Back && e.Frame != 0 && between(e, p.Entity) < near { // the place goes with the train
+			r.backFrom(m, p)
+		}
 	}
 }
 
@@ -533,6 +539,10 @@ func (r *Rules) raiseHero(p *game.Player, hp float32, by *game.Player) {
 	if by != nil {
 		v.src = by.ID
 		r.s.Stats.Revives++
+		if d := &r.d.Down; d.Raised > 0 { // whoever struck them down stands there still
+			h.grace = max(h.grace, d.Raised)
+			r.startBack(p, d.BreathNear, d.Raised)
+		}
 		r.vira("revived", p)
 	}
 	r.emit(v)
@@ -545,6 +555,7 @@ func (r *Rules) restart() {
 	b := &r.d.Down
 	r.s.Wipe = 0
 	r.s.Stats.Wipes++
+	r.s.Stats.Woke++
 	r.s.Ease = max(b.EaseMin, r.s.Ease*b.Ease)
 	for len(r.mons) > 0 {
 		r.vanish(r.mons[len(r.mons)-1])
