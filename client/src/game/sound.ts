@@ -22,7 +22,7 @@ const HOLD = 2.6;
 export class Sound {
   world: World | null = null;
   private readonly a: Ears; private readonly off: (() => void)[] = []; private readonly later: Later[] = []; private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
-  private t = 0; private chapter = 0; private placed = false; private wake = 0; private rain = 0; private hush = 0; private tick = 0; private knocked = false; private afraid = 0; private relief = 0; private danger = 0; private phase = -1; private sawed = -9; private seen: Seen | null = null; private blank = 0; private groan = 0; private clack = 0; private jolted = false; private hiss: LoopHandle | null = null; private feet = 0; private footAt = 0;
+  private t = 0; private chapter = 0; private placed = false; private wake = 0; private rain = 0; private hush = 0; private tick = 0; private knocked = false; private afraid = 0; private relief = 0; private danger = 0; private phase = -1; private sawed = -9; private seen: Seen | null = null; private blank = 0; private groan = 0; private wait = 0; private clack = 0; private jolted = false; private hiss: LoopHandle | null = null; private feet = 0; private footAt = 0;
 
   constructor(private readonly net: Net, audio: Audio, private readonly beings: Beings, private readonly hero: Hero, private readonly roll: Rolling) {
     this.a = audio as Ears;
@@ -103,6 +103,11 @@ export class Sound {
     const close = clamp(1 - Math.sqrt(d2) / 16, 0, 1), calm = t < this.relief && close < 0.5; this.danger = calm ? 0 : Math.max(close, s.world.danger / 100 * 0.6); a.scene('danger', this.danger); this.afraid = Math.max(this.danger, this.afraid - dt / 90);
     if (s.world.phase !== this.phase) { if (this.phase === Phase.stop && s.world.phase !== Phase.stop) this.ease(); this.phase = s.world.phase; }
 
+    // Очередь у поезда ждёт молча, но не беззвучно: переминается, шуршит билетами, шмыгает носом и вежливо откашливается.
+    if (s.world.phase === Phase.stop && t > this.wait && t > this.hush) {
+      this.wait = t + 3; let n = 0, pick: Seen | null = null; for (let i = 0; i < l.length; i++) { const v = l[i]!; if (v.kind === Kind.monster && v.hp !== 0 && (v.e.state & 1) === 0 && v.e.speed < 0.3 && v.d2 > 20 && v.d2 < 1600 && Math.random() * ++n < 1) pick = v; }
+      if (pick && n > 1) { const q = Math.random(); this.play(q < 0.4 ? 'queue_shift' : q < 0.62 ? 'queue_paper' : q < 0.84 ? 'queue_sniff' : 'queue_ahem', { x: pick.x, y: pick.y + (q < 0.4 ? 0 : 1.5), z: pick.z }, 0.7 + Math.random() * 0.5); this.wait = t + 4 + Math.random() * 11; }
+    }
     // Дорога длинная: вагон то скрипнет над головой, то лязгнет сцепкой, то дрогнет железом. Ровный гул усыпляет и врёт.
     if (Math.abs(s.train.v) > 5 && t > this.groan && t > this.hush) { if (this.groan) { const q = Math.random(), c = h.frame || 2, g = this.roll.groups[c], m = g?.matrix.elements, z = q < 0.55 ? Math.random() * 6 - 3 : q < 0.8 ? -5.4 : Math.random() * 8 - 4, y = q < 0.55 ? 2.2 : 0.2; if (m) this.play(q < 0.55 ? 'wagon_creak' : q < 0.8 ? 'wagon_knock' : 'wagon_rattle', { x: m[4]! * y + m[8]! * z + m[12]!, y: m[5]! * y + m[9]! * z + m[13]!, z: m[6]! * y + m[10]! * z + m[14]! }, 0.6 + Math.random() * 0.6); } this.groan = t + 4 + Math.random() * 9; }
     // Часы в салоне: стрелка дёргается на месте.
