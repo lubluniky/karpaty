@@ -196,6 +196,8 @@
 | [113173](https://freesound.org/s/113173/) | wind_howling_01.wav | Fasolt | CC0 |
 | [119914](https://freesound.org/s/119914/) | Footsteps on Wooden Floor.aif | ftpalad | CC0 |
 | [147589](https://freesound.org/s/147589/) | chain drop | satanicupsman | CC0 |
+| [151088](https://freesound.org/s/151088/) | wood door knock.wav | ripper351 | CC0 |
+| [151894](https://freesound.org/s/151894/) | Knocking on door.aif | carroll27 | CC0 |
 | [166315](https://freesound.org/s/166315/) | Water_drop_3.wav | Adam_N | CC0 |
 | [166316](https://freesound.org/s/166316/) | Water_drop_2.wav | Adam_N | CC0 |
 | [166317](https://freesound.org/s/166317/) | Water_drop_1.wav | Adam_N | CC0 |
