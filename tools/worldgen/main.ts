@@ -60,7 +60,7 @@ function climb(d: WorldData, ground: (x: number, z: number) => boolean): Set<str
     for (let a = 0; a < 6.28 && !q.length; a += 0.2) { const x = p.x + Math.sin(a) * 13, z = p.z + Math.cos(a) * 13; if (ground(x, z)) q.push(x, z, heightAt(d, x, z)); }
     for (let h = 0; h < q.length; h += 3) {
       const x = q[h]!, z = q[h + 1]!, y = q[h + 2]!;
-      for (const [k, t] of near) if (Math.hypot(t.x - x, t.z - z) < 0.9 && (t.y === undefined || t.y - y > -0.4 && t.y - y < 2.3 || /speaker|clock|sign/.test(k) && t.y - y < 4)) got.add(k);
+      for (const [k, t] of near) if (Math.hypot(t.x - x, t.z - z) < 1.2 && (t.y === undefined || t.y - y > -0.4 && t.y - y < 2.3 || /speaker|clock|sign/.test(k) && t.y - y < 4)) got.add(k);
       for (const [a, b] of [[G, 0], [-G, 0], [0, G], [0, -G]] as const) {
         c.slide(x, z, a, b, 0.3, out, y); if (Math.hypot(out.x - x - a, out.z - z - b) > 0.02 || Math.hypot(out.x - p.x, out.z - p.z) > 14) continue;
         const Y = c.floor(out.x, out.z, y), key = `${Math.round(out.x / G)},${Math.round(out.z / G)},${Math.round(Y * 2)}`; if (seen.has(key)) continue; seen.add(key); q.push(out.x, out.z, Y);

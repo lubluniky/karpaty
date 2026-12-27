@@ -13,7 +13,7 @@ import { createPlaces } from '../src/world/places/index.ts';
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => Number(q.get(k) ?? d), vec = (k: string, d: number[]) => new Vector3(...((q.get(k)?.split(',').map(Number) ?? d) as [number, number, number]));
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { camera, world } = engine, day = num('day', 0) > 0, id = q.get('id') ?? 'platform';
 // Настроение «лес» из engine/mood.
-Object.assign(engine.mood, { ambient: day ? 2.2 : 0.62, moonPower: day ? 2 : 0.55, fogLow: day ? 0.002 : 0.03, fogAll: day ? 0.001 : 0.006, fogHeight: 2.2, beams: 1, exposure: day ? 1.6 : 1.15 });
+Object.assign(engine.mood, { ambient: day ? 2.2 : 0.62, moonPower: day ? 2 : 0.55, fogLow: day ? 0.002 : 0.03, fogAll: day ? 0.001 : 0.006, fogHeight: 2.2, beams: 0.0022, exposure: day ? 1.6 : 1.15 });
 engine.mood.sky.set('#8296ad'); engine.mood.ground.set('#3a4149'); engine.mood.moon.set('#9fb6d6'); shared.uFogLow.value.set(day ? '#8a959c' : '#1d2731'); shared.uFogHigh.value.set(day ? '#a4b0b8' : '#0b1016');
 shared.uBake.value.set(num('lamp', 1), 1, 1);
 
@@ -26,7 +26,7 @@ camera.position.copy(eye); camera.rotation.order = 'YXZ'; camera.lookAt(look);
 { const d = land.data, m = new Matrix4(), n: number[] = []; for (let i = 0; i < d.count; i++) if (/spruce|dead/.test(d.types[d.type[i]!]!) && Math.hypot(d.x[i]! - at.x, d.z[i]! - at.z) < 70) n.push(i); const t = new InstancedMesh(new CylinderGeometry(0.1, 0.24, 18, 7).translate(0, 9, 0), new MeshLambertMaterial({ color: new Color('#3d362f') }), n.length); n.forEach((i, k) => t.setMatrixAt(k, m.makeTranslation(d.x[i]!, d.y[i]! - 0.2, d.z[i]!))); world.add(t); }
 
 engine.add(land); const places = createPlaces(refs, '/assets/'); engine.add(places);
-const torch: Light = { kind: 'spot', pos: new Vector3(0.22, -0.25, 0), dir: new Vector3(-0.02, 0.02, -1).normalize(), parent: camera, color: 0xffe2b8, intensity: num('torch', 1) * 60, range: 32, angle: 0.46, soft: 0.7, key: 1 };
+const torch: Light = { kind: 'spot', pos: new Vector3(0.22, -0.25, 0), dir: new Vector3(-0.02, 0.02, -1).normalize(), parent: camera, color: 0xffe2b8, intensity: num('torch', 1) * 45, range: 32, angle: 0.46, soft: 0.7, key: 1 };
 if (num('torch', 1)) engine.light(torch);
 const keys = new Set<string>(); addEventListener('keydown', (e) => keys.add(e.code)); addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('pointermove', (e) => { if (e.buttons) { camera.rotation.y -= e.movementX * 0.004; camera.rotation.x = Math.max(-1.4, Math.min(1.4, camera.rotation.x - e.movementY * 0.004)); } });
