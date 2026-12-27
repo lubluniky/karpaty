@@ -1,0 +1,35 @@
+{
+ "cooldown": 70,
+ "lines": [
+  {
+   "on": "window",
+   "key": "hear.breath",
+   "once": true
+  },
+  {
+   "on": "alone",
+   "key": "hear.sigh",
+   "once": true
+  },
+  {
+   "on": "dark",
+   "key": "hear.steps",
+   "once": true
+  },
+  {
+   "on": "ride",
+   "key": "hear.seat",
+   "once": true,
+   "after": 900
+  },
+  {
+   "on": "window",
+   "key": "hear.knock"
+  },
+  {
+   "on": "alone",
+   "key": "hear.roof",
+   "once": true
+  }
+ ]
+}
