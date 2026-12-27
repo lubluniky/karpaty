@@ -1,16 +1,30 @@
-// Быстрая проверка целого: данные читаются, протокол совпадает у обеих сторон, сервер собирается.
+// Проверка целого: типы, сборка, данные, тесты клиента, go vet и go test. Независимые части идут одновременно.
 import { readdirSync, readFileSync } from 'node:fs';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = new URL('..', import.meta.url).pathname, server = join(root, 'server'), bin = join(root, 'node_modules/.bin');
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
-let n = 0;
-for (const f of walk(join(root, 'data'))) if (f.endsWith('.json')) { try { JSON.parse(readFileSync(f, 'utf8')); n++; } catch (e) { console.error(f, String(e)); process.exit(1); } }
+let bad = 0, n = 0;
+for (const f of walk(join(root, 'data'))) if (f.endsWith('.json')) { try { JSON.parse(readFileSync(f, 'utf8')); n++; } catch (e) { console.error(f, String(e)); bad = 1; } }
 console.log(`данные: ${n} файлов читаются`);
-const run = (cmd, args, cwd) => { const r = spawnSync(cmd, args, { cwd, stdio: 'inherit' }); if (r.status !== 0) process.exit(r.status ?? 1); };
+
+const run = (name, cmd, args, cwd = root) => new Promise((done) => {
+  const t = performance.now(); let out = '';
+  const p = spawn(cmd, args, { cwd });
+  p.stdout.on('data', (b) => (out += b)); p.stderr.on('data', (b) => (out += b));
+  p.on('error', (e) => (out += String(e)));
+  p.on('close', (code) => {
+    if (code !== 0) bad = 1;
+    console.log(`${code === 0 ? 'хорошо' : 'ПЛОХО'}  ${name}  ${((performance.now() - t) / 1000).toFixed(1)} с`);
+    if (code !== 0 && out.trim()) console.log(out.trim());
+    done();
+  });
+});
 const tests = walk(join(root, 'client/src')).filter((f) => f.endsWith('.test.ts'));
-if (tests.length) run('node', ['--test', '--test-reporter=dot', ...tests], root);
-try { execFileSync('go', ['version'], { stdio: 'ignore' }); } catch { console.log('go нет, сервер не проверен'); process.exit(0); }
-run('go', ['vet', './...'], join(root, 'server'));
-run('go', ['test', './...'], join(root, 'server'));
+const jobs = [run('типы', join(bin, 'tsc'), ['--noEmit']), run('сборка', join(bin, 'vite'), ['build', '--logLevel', 'warn'])];
+if (tests.length) jobs.push(run(`тесты клиента (${tests.length})`, 'node', ['--test', '--test-reporter=dot', ...tests]));
+if (spawnSync('go', ['version']).status === 0) jobs.push(run('go vet', 'go', ['vet', './...'], server), run('go test', 'go', ['test', './...'], server));
+else console.log('go нет, сервер не проверен');
+await Promise.all(jobs);
+process.exit(bad);
