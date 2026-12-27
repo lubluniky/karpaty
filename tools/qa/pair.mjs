@@ -39,7 +39,7 @@ const door = join(process.cwd(), 'server/internal/host/host.go'), patient = read
 writeFileSync(join(tmp, 'o.json'), JSON.stringify({ Replace: { [door]: join(tmp, 'host.go'), [join(pkg, 'loop.go')]: join(tmp, 'loop.go'), [join(pkg, 'film_ticker.go')]: join(tmp, 'ticker.go') } }));
 const built = spawnSync('go', ['build', '-overlay', join(tmp, 'o.json'), '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status !== 0) { console.error('хост не собрался', built.error ?? built.stderr); process.exit(1); }
 const ear = args.includes('--ear') ? await import('../../assets/audio/src/ear.mjs') : null;
-const chapter = Number(flag('chapter', '1')), brain = readdirSync(new URL('.', import.meta.url)).filter((f) => /^brain\d*\.js$/.test(f)).map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+const START = Number(flag('chapter', '1')), brain = readdirSync(new URL('.', import.meta.url)).filter((f) => /^brain\d*\.js$/.test(f)).map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
 
 /** В странице: сообщения сети ждут начала шага, рисование выключено, пока не нужен снимок. */
 function pace() {
@@ -87,7 +87,7 @@ async function enter(two, name, say, bad) {
 
 async function play(name, from, stopAfter, seed) {
   const say = (t) => console.log(`[${name}] ${t}`), bad = [], dir = mkdtempSync(join(tmp, 'g-')), save = join(dir, 'save.json'), [port, beat] = await Promise.all([free(), free()]); if (from) copyFileSync(from, save);
-  const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', seed, ...(from ? [] : ['-new', '-chapter', String(chapter)])], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FILM_TICK: String(beat), GOTRACEBACK: 'all' } }), held = throttle(), born = Date.now(); let log = ''; host.stdout.on('data', (b) => (log += b)); host.stderr.on('data', (b) => (log += b));
+  const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', seed, ...(from ? [] : ['-new', '-chapter', String(START)])], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FILM_TICK: String(beat), GOTRACEBACK: 'all' } }), held = throttle(), born = Date.now(); let log = ''; host.stdout.on('data', (b) => (log += b)); host.stderr.on('data', (b) => (log += b));
   const cpu = () => { try { const f = readFileSync(`/proc/${host.pid}/stat`, 'utf8').split(') ')[1].split(' '); return (Number(f[11]) + Number(f[12])) / 100; } catch { return 0; } };
   const base = `http://127.0.0.1:${port}/`, b = await launch(), seen = []; let done = false, sec = 0, two = [];
   let why = '', chapter = 0, tail = 0, peeks = 0, pause = Number(flag('pause', '0')); const eyed = new Set(), ended = [false, false]; const gone = [false, false], bags = [], shot = async (tag, i) => { const p = two[i]; if (gone[i]) { await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); return; } { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
@@ -149,7 +149,7 @@ async function play(name, from, stopAfter, seed) {
     say(`${sec} с игры за ${Math.round((Date.now() - t0) / 1000)} с; хост ${load.toFixed(1)} % ядра на секунду игры, ${mb.toFixed(0)} МБ; сеть ${kb.toFixed(1)} КБ/с на игрока; падали ${end.map((e) => e.downs).join(' и ')}, вставали ${end.map((e) => e.ups ?? 0).join(' и ')}, сервер возвращал на место ${end.map((e) => e.places).join(' и ')}, упирались ${end.map((e) => e.stuck ?? 0).join(' и ')}`);
     if (load > 3) bad.push(`хост ${load.toFixed(1)} % ядра, потолок 3 % (на Air проверить отдельно)`); if (mb > 60) bad.push(`хост ${mb.toFixed(0)} МБ, потолок 60`); if (kb > 30) bad.push(`сеть ${kb.toFixed(1)} КБ/с, потолок 30`);
     if (args.includes('--meek') && !parts) { const d = end[0].downs + end[1].downs, u = (end[0].ups ?? 0) + (end[1].ups ?? 0); if (!d) bad.push('никто не упал: подъём не проверен'); else if (!u) bad.push(`упали ${d} раз, никого не подняли`); }
-    if (hands && !parts && done && chapter === 1) for (const m of MUST) if (!eyed.has(m)) bad.push(`не проверено, видно ли ${m}`);
+    if (hands && !parts && done && START === 1) for (const m of MUST) if (!eyed.has(m)) bad.push(`не проверено, видно ли ${m}`);
     if (hands) for (const [i, e] of end.entries()) { say(`${i ? 'палец' : 'клавиши'}: нажато ${JSON.stringify(e.pressed)}; мимо кнопок ${JSON.stringify(e.cheats)}; кнопка не появилась ${e.missed.length}`); const seenMiss = {}; for (const m of e.missed) { const k = m.replace(/с [\d.]+ м.*?\), /, ''); (seenMiss[k] ??= [0, m])[0]++; } for (const k in seenMiss) bad.push(`${i ? 'палец' : 'клавиши'}: ${seenMiss[k][1]} (раз: ${seenMiss[k][0]})`); }
     for (const e of end) { if (e.error) bad.push(`мозг: ${e.error}`); if (e.nudged) bad.push('клиент не прислал ready, за него это сделал мозг'); } if (!done) bad.push(`не дошли за ${sec} с игры, стоим на ${quest}`);
   } catch (e) { bad.push(String(e.stack ?? e).slice(0, 400)); say(`оборвалось: ${String(e).slice(0, 300)}`); } finally { for (const p of two) bad.push(...p.errors); await b.close(); host.kill('SIGTERM'); await sleep(200); }
