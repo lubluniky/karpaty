@@ -124,6 +124,7 @@ export class Reach {
       const p = deed === 'revive' ? this.beings.body(v, 0, this.lain) : this.lain.set(v.x, v.y + up, v.z), x = p.x - o.x, y = p.y - o.y, z = p.z - o.z, t = x * d.x + y * d.y + z * d.z;
       if (deed === 'revive') { // лежит у ног: поднимаем, даже если смотрят поверх него
         const l = Math.hypot(x, z), a = x * d.x + z * d.z, f = Math.hypot(d.x, d.z); if (best > -3 && l < 1.8 && v.d2 < NEAR2 && Math.abs(y) < 2 && (l < 0.6 || a > LOOK * l * f)) { best = -3; this.set(deed, v); this.spot.copy(p); continue; }
+        if (v.d2 >= NEAR2) continue; // с двух метров сервер не поднимет: кнопка горела бы впустую, пока у лежащего идёт время
       } else if (t * t < LOOK * LOOK * (x * x + y * y + z * z)) continue; // за плечом и сбоку не предлагаем
       if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive' && v.name !== 'place1')) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
