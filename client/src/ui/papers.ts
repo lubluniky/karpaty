@@ -5,7 +5,7 @@ import { el, Flag, Txt } from './dom.ts';
 import { onLang, t } from './i18n.ts';
 import { setNames } from './who.ts';
 
-const END_WAIT = 17, STATS = ['Together', 'Chopped', 'Stoked', 'Built', 'Revives', 'Faded', 'Wipes'] as const;
+const END_WAIT = 17, STATS = ['Together', 'Chopped', 'Stoked', 'Built', 'Revives', 'Faded', 'Woke'] as const;
 type End = { chapter: number; next: number; stats?: Partial<Record<(typeof STATS)[number], number>> };
 interface Hooks { theme(which: 'open' | 'end' | null): void; /** Строка внизу, как субтитр. */ line(text: string, seconds: number, who?: string): void; /** Шум рации. */ radio(): void; finished(): void; /** Остались в поезде. */ stay(): void; /** К билету. */ exit(): void }
 export interface Papers { /** Игра не слушает: открыто письмо или страница главы. */ readonly busy: boolean; /** Открыт листок: ходить можно. */ readonly note: boolean; /** Esc. Правда, если было что закрыть. */ close(): boolean; /** Нажали на вещь ещё раз: личный листок убираем у себя, напарник читает дальше. Правда, если нажатие ушло на это. */ fold(): boolean; update(dt: number): void; dispose(): void }

@@ -33,7 +33,7 @@ const LED = new Set(['controller', 'switchman', 'vira', 'loner']);
 /** State Контролера: идёт или уходит (server/internal/rules/ch3.go: ctlWalks, ctlLeaves). */
 const STRIDES = 2 | 16;
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
-const LAY: Record<string, readonly [number, number, number?]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4], spare_lamp: [0, 1, 0.291] /* ноль у кольца: без подъёма лампа внутри ящика */, crank_broken: [-0.5, 1.8] /* из щебня торчит, в вагоне лежит: см. update */ };
+const LAY: Record<string, readonly [number, number, number?]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4], spare_lamp: [0, 1, 0.291] /* ноль у кольца: без подъёма лампа внутри ящика */, crank_broken: [-1, 2] /* из щебня торчит, в вагоне лежит: см. update */ };
 
 /** State 1024, monCase: стоит в очереди с чемоданом. */
 const CASE = 1024;
@@ -122,7 +122,7 @@ export class Beings {
       const dx = v.x - cam.x, dz = v.z - cam.z, far = Math.hypot(dx, dz); v.d2 = (v.x - h.at.x) ** 2 + (v.z - h.at.z) ** 2 + (v.y - h.at.y) ** 2;
       const r = v.root;
       if (r) {
-        if (v.frame !== e.frame) { v.frame = e.frame; (g ?? this.engine.world).add(r); if (v.name === 'crank_broken') { const m = r.children[0]!; m.rotation.x = g ? 0 : -0.5; m.position.y = g ? 0.07 : 0.16; } }
+        if (v.frame !== e.frame) { v.frame = e.frame; (g ?? this.engine.world).add(r); if (v.name === 'crank_broken') { const m = r.children[0]!; m.rotation.x = g ? 0 : -1; m.position.y = g ? 0.07 : 0.2; } }
         if (g) r.position.set(v.partner && !v.sham ? e.x + (aisle(e.frame, e.x, e.z) - e.x) * this.bed.stands : e.x, e.y, e.z); else r.position.set(v.x, v.y, v.z);
         if (v.partner && !v.sham) this.bed.place(r, e, (e.state & 2) !== 0, e.frame ? null : world.height, dt, v.anim < 0); else r.rotation.y = e.yaw;
         if (v.partner && !v.sham) this.sitDown(r, e, dt, v.anim < 0);
