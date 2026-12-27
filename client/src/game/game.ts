@@ -161,7 +161,7 @@ export class Game implements System {
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
-    this.sound.update(dt, this.eyes.pos); hearPlace(audio, this.world, this.beings, s.chapter); if (s.chapter === 4) this.world?.prop('signal', s.quests.some(OPEN) ? 1 : 0); this.freeze();
+    this.sound.update(dt, this.eyes.pos); hearPlace(audio, this.world, this.beings, s.chapter); if (s.chapter === 4) this.world?.prop('signal', s.quests.some(OPEN) ? 1 : 0); this.freeze(); const b = this.q.art.emptyBreath; if (b) audio.breath?.(b.on ? b.at : null, b.phase);
     e.camera.updateWorldMatrix(true, false); // иначе метки ставит взгляд прошлого кадра, и в едущем поезде они отстают
     const b = this.q.art.emptyBreath; if (b) this.q.audio.breath?.(b.on ? b.at : null, b.phase); // Порожняк дышит
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
