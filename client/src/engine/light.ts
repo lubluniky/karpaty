@@ -7,7 +7,7 @@ import type { Glow, Light, Mood, Room } from './types.ts';
 
 const POINT_DECAY = 1.8, SPOT_DECAY = 1.5, ENV = 128;
 /** Цвет запечённых ламп и топки: в карте лежит только сила. */
-const LAMP = new Color('#ffb46a'), FIRE = new Color('#ff6a24');
+const LAMP = new Color('#ffb46a'), FIRE = new Color('#e78c3f');
 
 class Group implements Glow {
   level = 1; private seen = NaN;
@@ -138,13 +138,25 @@ export class Lighting {
       const hx = (r.max.x - r.min.x) / 2, hy = (r.max.y - r.min.y) / 2, hz = (r.max.z - r.min.z) / 2;
       m.set(1 / hx, 0, 0, -(r.min.x + hx) / hx, 0, 1 / hy, 0, -(r.min.y + hy) / hy, 0, 0, 1 / hz, -(r.min.z + hz) / hz, 0, 0, 0, 1);
       M.premultiply(m);
+      const w = r.windows, row = litU.uRoomRow.value[k]!;
+      if (w) { row.set((w.z - r.min.z - hz) / hz, w.step / hz, w.n - 1, w.w / 2 / hz); litU.uRoomPane.value[k]!.set((w.y - r.min.y - hy) / hy, w.h / 2 / hy, 0.12 / hy, 0.12 / hz); } else row.w = 0;
       const p = r.power * (r.glow ? r.glow.level : 1);
       litU.uRoomSky.value[k]!.copy(r.sky).multiplyScalar(p); litU.uRoomGround.value[k]!.copy(r.ground).multiplyScalar(p);
       v.copy(eye).applyMatrix4(M);
       if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) < 1) { home = r; fogU.uFogRoom.value.copy(M); }
     }
     fogU.uBeamGlow.value.y = home ? 1 : 0;
-    litU.uRoomInfo.value.x = count;
+    const info = litU.uRoomInfo.value; info.x = count;
+    // Своя для помещения — лампа с parent в его коробке и в 0,3 м от неё. Лампа без parent принадлежит миру, даже если поезд едет сквозь неё.
+    for (let i = 0; i < 3; i++) {
+      const own = this.lampPick.slots[i]!.src; let out = 1;
+      if (!own) continue;
+      for (let k = 0; own.l.parent && k < count; k++) {
+        const r = best[k]!; v.copy(this.lamps[i]!.position).applyMatrix4(litU.uRoom.value[k]!);
+        if (Math.abs(v.x) < 1 + 0.6 / (r.max.x - r.min.x) && Math.abs(v.y) < 1 + 0.6 / (r.max.y - r.min.y) && Math.abs(v.z) < 1 + 0.6 / (r.max.z - r.min.z)) { out = 0; break; }
+      }
+      info.setComponent(i + 1, out);
+    }
     // Отражения меняются в миг, когда блики притушены.
     const want = home?.env ?? this.outside;
     if (want && want !== this.env) { this.envDip = Math.max(0, this.envDip - dt * 6); if (this.envDip === 0 || dt === 0 || !this.env) { this.env = want; for (const s of this.shiny.keys()) s.envMap = want; } }

@@ -18,7 +18,7 @@ let height = 834, size: (() => number) | null = null, opts: ArtOptions | null = 
 export function initArt(o: ArtOptions): void {
   initAssets(o.renderer, o.base.replace(/\/?$/, '/')); const f = getFx(o.quality); opts = o; f.attach(o.scene); size = () => o.renderer.domElement.height;
 }
-const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], faceless: ['faceless'], controller: ['kontroler'], switchman: ['strilochnyk'] };
+const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'] };
 /** Возвращает то, чего ещё нет в assets/models. Виды: train, hands, mustard, navy, faceless, имена вещей. */
 export async function preloadArt(kinds: string[]): Promise<string[]> {
   const ids = kinds.flatMap((k) => FILES[k] ?? [`props/${k}`]), got = await Promise.all(ids.map((i) => model(i).catch((e: unknown) => { console.error(`art: ${i}`, e); return null; }))); return ids.filter((_, i) => !got[i]);
@@ -41,7 +41,7 @@ export const createMonster = (kind: string): MonsterView => new Actor(WHO[kind] 
 type Show = (state: number) => [move: number, pic: number, hurt?: number];
 const swing: Show = (s) => [(s & 255) === 1 ? 1 : 0, 0];
 const SHOWS: Record<string, Show | undefined> = {
-  lever: (s) => [(s & 255) === 1 ? (s >> 8) / 100 : 1, 0], pointer: swing, repeater: swing, // рычаг: на прямом рукоять дожата, в тупике её тянут от нуля
+  lever: (s) => [(s & 255) === 1 ? (s >> 8) / 100 : 1, 0, (s & 255) === 2 ? 1 : 0], pointer: swing, repeater: swing, // рычаг: на прямом рукоять дожата, в тупике её тянут от нуля, заперто — защёлка упала (broken)
   mirror: (s) => [0, s], ticket_wall: (s) => [Math.min(1, (s & 255) / 40), 0, s >> 8 & 1], // стена: сорок мест (fill в json), бит 256 меняет whole на broken
 };
 /** Ряд одинаковых вещей одной сеткой (json fill: сетка → сколько их): порядок в uv1.x, setLevel показывает первые. */

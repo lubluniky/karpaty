@@ -90,8 +90,8 @@ def _simplify_pos_only(P, F, target_tris, snap=5e-4, allow_prune=True):
     return P_arr[uniq].copy(), inv.reshape(-1, 3).astype(np.uint32), best_err
 
 
-def build_shadow(model_id, target_tris=7400, models_dir="assets/models", out_dir=None):
-    """Собрать лёгкую теневую сетку (≤8к) для нутра вагона (только позиции, без UV-швов).
+def build_shadow(model_id, target_tris=6800, models_dir="assets/models", out_dir=None):
+    """Собрать лёгкую теневую сетку (≤7к) для нутра (только позиции, без UV-швов и без mv.* — двери бросают тень на своих узлах).
     Тонкие силуэтные детали (слой brass: поручни на спинках, крючки, кронштейны) упрощаются отдельно с меньшим допуском,
     чтобы дуги теней от поручней на спинках сидений оставались плавными."""
     out_dir = out_dir or models_dir
@@ -102,7 +102,7 @@ def build_shadow(model_id, target_tris=7400, models_dir="assets/models", out_dir
     dst_json = os.path.join(out_dir, f"{dst_id}.json")
 
     ms = lod.unpack_glb(src_glb)
-    cast_ms = [m for m in ms if not m["name"].startswith(("glass", "glow"))]
+    cast_ms = [m for m in ms if not m["name"].startswith(("mv.", "glass", "glow"))]
     merged = lod.merge_meshes(cast_ms, "shadow")
     orig_tris = len(merged["F"])
 
@@ -408,7 +408,7 @@ def _build_bvh(world_meshes):
 
 
 def _eye_points_game(model_id, inner_world, bvh_all):
-    """Точки, где реально может быть глаз игрока (стоя/сидя/наклонившись внутри + снаружи на земле/платформе)."""
+    """Точки, где реально может быть глаз игрока: полный диапазон роста (0,9–1,85 м от пола) + наклон к топке/печке/столикам + взгляд снаружи."""
     from mathutils import Vector
     dirs14 = [Vector(d).normalized() for d in (
         (1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1),
@@ -416,37 +416,43 @@ def _eye_points_game(model_id, inner_world, bvh_all):
     )]
     ws = np.vstack([Pw for Pw, _ in inner_world if len(Pw)])
     lo, hi = ws.min(0), ws.max(0)
+    y0 = float(lo[1])
     pts = []
 
-    # 1. Внутри: реальный объём, куда может попасть голова игрока (без полостей под скамьями и внутри стен/ящиков)
-    if model_id.startswith("wagon"):
-        # Проход (включая приседание и наклон) + зона сидения на скамьях (до y=2.95)
-        xs = np.linspace(-0.88, 0.88, 7)
-        ys = np.linspace(1.55, 2.95, 6)
-        zs = np.linspace(float(lo[2]) + 0.15, float(hi[2]) - 0.15, 22)
-    else:
-        # Кабина паровоза: пол кабины, стоя/присев у топки, рычагов, рации, угля/дров
-        xs = np.linspace(-0.98, 0.98, 7)
-        ys = np.linspace(1.45, 2.95, 6)
-        zs = np.linspace(float(lo[2]) + 0.15, float(hi[2]) - 0.12, 10)
-    for x in xs:
-        for y in ys:
-            for z in zs:
-                p = Vector((float(x), float(y), float(z)))
-                _, _, _, d = bvh_all.find_nearest(p)
-                if d is None or d < 0.05:
-                    continue
-                fr = bk = 0
-                for dr in dirs14:
-                    loc, nm, _, _ = bvh_all.ray_cast(p, dr)
-                    if loc is not None:
-                        dp = dr.dot(nm)
-                        if dp > 0.01: bk += 1
-                        elif dp < -0.01: fr += 1
-                if bk <= fr and bk < 6:
-                    pts.append((float(x), float(y), float(z)))
+    def try_add(x, y, z):
+        p = Vector((float(x), float(y), float(z)))
+        _, _, _, d = bvh_all.find_nearest(p)
+        if d is None or d < 0.04:
+            return
+        fr = bk = 0
+        for dr in dirs14:
+            loc, nm, _, _ = bvh_all.ray_cast(p, dr)
+            if loc is not None:
+                dp = dr.dot(nm)
+                if dp > 0.01: bk += 1
+                elif dp < -0.01: fr += 1
+        if bk <= fr and bk < 6:
+            pts.append((float(x), float(y), float(z)))
 
-    # 2. Снаружи по бокам на реальной высоте игрока на земле/ступеньках (y=1.3..2.5) и с торцов (из тамбура/соседнего вагона)
+    if model_id.startswith("wagon"):
+        # В вагоне: рост 0,85–1,90 м от пола + приседание/наклон к печке, столикам, скамьям
+        for x in np.linspace(-0.92, 0.92, 9):
+            for y in np.linspace(y0 + 0.35, min(float(hi[1]) - 0.12, y0 + 1.92), 8):
+                for z in np.linspace(float(lo[2]) + 0.15, float(hi[2]) - 0.15, 24):
+                    try_add(x, y, z)
+    else:
+        # В кабине: рост 0,9–1,85 м от пола (y0+0.85..y0+1.90) + плотная сетка наклона вплотную к топке, приборам, рации
+        for x in np.linspace(-1.02, 1.02, 9):
+            for y in np.linspace(y0 + 0.30, min(float(hi[1]) - 0.10, y0 + 1.92), 9):
+                for z in np.linspace(float(lo[2]) + 0.12, float(hi[2]) - 0.08, 12):
+                    try_add(x, y, z)
+        # Прицельный наклон прямо к проёму топки (с 15–80 см)
+        for x in np.linspace(-0.55, 0.55, 5):
+            for y in np.linspace(y0 + 0.25, y0 + 1.25, 6):
+                for z in np.linspace(-1.85, -1.12, 5):
+                    try_add(x, y, z)
+
+    # Снаружи по бокам (y=1.35..2.55) и с торцов (из тамбура/соседнего вагона)
     for off in (0.6, 2.4, 5.5):
         exo_z = np.linspace(lo[2] - 0.5, hi[2] + 0.5, max(5, int((hi[2] - lo[2]) / 0.9) + 2))
         exo_y = np.linspace(1.35, 2.55, 4)
@@ -458,12 +464,53 @@ def _eye_points_game(model_id, inner_world, bvh_all):
         exo_x = np.linspace(-0.85, 0.85, 5)
         for z in (float(lo[2] - off), float(hi[2] + off)):
             for x in exo_x:
-                for y in np.linspace(1.6, 2.75, 4):
+                for y in np.linspace(1.55, 2.75, 4):
                     pts.append((float(x), float(y), z))
     return np.array(pts, np.float32)
 
 
-def _vis_mask_mesh(Pw, F, bvh, E):
+def _protect_centers(model_id, info):
+    """Точки крупного осмотра (радиус 0,60 м), которые категорически нельзя ни отсеивать, ни упрощать."""
+    pts = []
+    if model_id == "loco-cab":
+        for k in ("firebox", "firedoor_open", "firedoor_shut", "throttle", "gauge", "radio", "brake", "reverser", "headlight_switch", "whistle"):
+            if k in info.get("points", {}):
+                pts.append(info["points"][k])
+        # Проём топки, полка с чайником/табличкой, левые и правые приборы, рация
+        pts += [
+            [0.0, 1.64, -1.05], [0.0, 2.05, -1.10],
+            [-0.65, 2.35, -1.08], [0.0, 2.55, -1.08], [0.70, 2.35, -1.08],
+            [-0.86, 2.05, -1.20], [0.32, 2.44, -1.34],
+        ]
+    elif model_id == "wagon":
+        # Печка, столики, часы/рамки на торцах, проёмы обеих дверей
+        pts += [
+            [0.80, 1.45, 3.80], [0.80, 2.05, 3.80], [0.53, 1.41, 3.60],
+            [-0.90, 1.85, 2.10], [0.90, 1.85, 2.10], [-0.90, 1.85, 0.70], [0.90, 1.85, -0.70],
+            [0.0, 1.95, 4.28], [0.0, 2.65, 4.28], [0.55, 2.25, 4.28], [-0.55, 2.25, 4.28],
+            [0.0, 1.95, -4.28], [0.0, 2.65, -4.28], [0.55, 2.25, -4.28], [-0.55, 2.25, -4.28],
+        ]
+    elif model_id == "wagon-shop":
+        # Верстак с тисками, стеллаж, двери
+        pts += [
+            [0.75, 1.85, 1.20], [0.75, 1.85, 2.20],
+            [-0.80, 1.90, -0.50], [-0.80, 1.90, -1.50],
+            [0.0, 1.95, 4.28], [0.0, 1.95, -4.28],
+        ]
+    return np.array(pts, np.float32) if pts else np.zeros((0, 3), np.float32)
+
+
+def _protected_tri_mask(Pw, F, centers, radius=0.60):
+    if len(centers) == 0 or len(F) == 0:
+        return np.zeros(len(F), bool)
+    r2 = float(radius) ** 2
+    # Вершина защищена, если ближе radius хотя бы к одной точке
+    d2 = ((Pw[:, None, :] - centers[None, :, :]) ** 2).sum(2).min(1)
+    vprot = d2 <= r2
+    return vprot[F[:, 0]] | vprot[F[:, 1]] | vprot[F[:, 2]]
+
+
+def _vis_mask_mesh(Pw, F, bvh, E, keep_mask=None):
     from mathutils import Vector
     nf = len(F)
     if nf == 0 or bvh is None or len(E) == 0:
@@ -476,11 +523,11 @@ def _vis_mask_mesh(Pw, F, bvh, E):
     N = cr / np.maximum(L, 1e-12)[:, None]
 
     D = E @ N.T - (C * N).sum(1)[None, :]
-    vis = np.zeros(nf, bool)
+    vis = keep_mask.copy() if keep_mask is not None else np.zeros(nf, bool)
     rc = bvh.ray_cast
 
     for t in range(nf):
-        if A[t] < 1e-10: continue
+        if vis[t] or A[t] < 1e-10: continue
         ix = np.where(D[:, t] > 0.002)[0]
         if not len(ix): continue
         nt = N[t]; ct = C[t]
@@ -523,29 +570,52 @@ def _vis_mask_mesh(Pw, F, bvh, E):
     return add
 
 
-def lossless_planar_simplify(m, target_ratio=0.72, err=0.012):
-    """Бережное упрощение избыточной тесселяции (мелкие фаски, многосегментные цилиндры/шторы) по слоям, без Prune и с жёстким сохранением UV1."""
-    F, C = m["F"], m["C"]
+def lossless_planar_simplify(m, target_ratio=0.72, err=0.008, prot_mask=None):
+    """Бережное упрощение избыточной тесселяции (по слоям, без Prune, с жёстким сохранением UV1/нормалей).
+    Защищённые треугольники (prot_mask) не трогаются вообще; граничные вершины на стыке с ними заморожены (vertex_lock)."""
+    F, C, P = m["F"], m["C"], m["P"]
+    if prot_mask is None:
+        prot_mask = np.zeros(len(F), bool)
     ly = np.round(C[F[:, 0], 3] * 255.0).astype(np.int32)
     L = lod._meshopt()
     ptr = lambda a: a.ctypes.data_as(ctypes.c_void_p)
     z = ctypes.c_size_t
+
+    # Позиции всех вершин, входящих в защищённые треугольники (заморозим на границе, чтобы не было трещин)
+    prot_pos = set()
+    if prot_mask.any():
+        pv = np.unique(F[prot_mask].ravel())
+        pq = np.round(P[pv] * 2000.0).astype(np.int64)
+        prot_pos = set(map(tuple, pq.tolist()))
+
     out_parts = []
-    for l in np.unique(ly):
-        sub = lod.compact_mesh(m, F[ly == l])
+    if prot_mask.any():
+        p_sub = lod.compact_mesh(m, F[prot_mask])
+        if p_sub is not None:
+            out_parts.append(p_sub)
+
+    free_all = ~prot_mask
+    for l in np.unique(ly[free_all]):
+        mask = free_all & (ly == l)
+        sub = lod.compact_mesh(m, F[mask])
         if sub is None: continue
         nt = len(sub["F"])
         P_arr = np.ascontiguousarray(np.round(sub["P"] * 10000.0) / 10000.0, np.float32)
         ix = np.ascontiguousarray(sub["F"], np.uint32).ravel()
         A = np.ascontiguousarray(np.hstack([sub["N"], sub["UV1"], sub["UV0"], sub["C"][:, :3]]), np.float32)
-        # Нормаль 0.9 (чтобы блики на фасках не плыли), UV1 3.5, UV0 0.3, RGB 0.5; opt=0 (никакого Prune!)
-        w = np.array([0.9, 0.9, 0.9, 3.5, 3.5, 0.3, 0.3, 0.5, 0.5, 0.5], np.float32)
+        w = np.array([1.2, 1.2, 1.2, 4.0, 4.0, 0.35, 0.35, 0.6, 0.6, 0.6], np.float32)
+        locks = np.zeros(len(P_arr), np.uint8)
+        if prot_pos:
+            sq = np.round(sub["P"] * 2000.0).astype(np.int64)
+            for vi, key in enumerate(map(tuple, sq.tolist())):
+                if key in prot_pos:
+                    locks[vi] = 1
         out = np.empty(len(ix), np.uint32)
         r = ctypes.c_float()
         k = max(3, int(nt * target_ratio) * 3)
         n = L.meshopt_simplifyWithAttributes(
             ptr(out), ptr(ix), z(len(ix)), ptr(P_arr), z(len(P_arr)), z(12),
-            ptr(A), z(40), ptr(w), z(10), None, z(k),
+            ptr(A), z(40), ptr(w), z(10), ptr(locks), z(k),
             ctypes.c_float(err), ctypes.c_uint(0), ctypes.byref(r)
         )
         s = lod.compact_mesh(sub, out[:n].reshape(-1, 3)) if n > 0 else sub
@@ -555,17 +625,18 @@ def lossless_planar_simplify(m, target_ratio=0.72, err=0.012):
     return lod.merge_meshes(out_parts, m["name"])
 
 
-def cull_model(model_id, models_dir="assets/models", out_dir=None, planar_err=0.015, target_ratio=0.72):
-    """Удалить никогда не видимые грани и избыточную тесселяцию из полной модели, не трогая mv.* и иерархию узлов."""
+def cull_model(model_id, models_dir="assets/models", out_dir=None, planar_err=0.008, target_ratio=0.72, protect_radius=0.60):
+    """Удалить никогда не видимые грани и избыточную тесселяцию из полной модели, защищая всё ближе protect_radius (0,6 м) от точек крупного осмотра."""
     out_dir = out_dir or models_dir
     os.makedirs(out_dir, exist_ok=True)
     src_glb = os.path.join(models_dir, f"{model_id}.glb")
     src_json = os.path.join(models_dir, f"{model_id}.json")
-    ext_id = f"{model_id.split('-')[0]}-ext"
+    ext_id = f"{model_id}-ext" if os.path.exists(os.path.join(models_dir, f"{model_id}-ext.glb")) else f"{model_id.split('-')[0]}-ext"
     ext_glb = os.path.join(models_dir, f"{ext_id}.glb")
 
     roots, nodes = unpack_glb_tree(src_glb)
     info = json.load(open(src_json))
+    p_centers = _protect_centers(model_id, info)
 
     # Окклюдеры: только неподвижные непрозрачные сетки нутра + кузов снаружи (без mv/glass/glow!)
     inner_world = []
@@ -582,7 +653,7 @@ def cull_model(model_id, models_dir="assets/models", out_dir=None, planar_err=0.
 
     bvh = _build_bvh(occ_world)
     E = _eye_points_game(model_id, inner_world, bvh)
-    print(f"[{model_id}] eye points: {len(E)}", flush=True)
+    print(f"[{model_id}] eye points: {len(E)}, protect centers: {len(p_centers)} (r={protect_radius}m)", flush=True)
 
     orig_tot = sum(len(nd["mesh"]["F"]) for nd in nodes if nd["mesh"] is not None)
     for nd in nodes:
@@ -590,7 +661,6 @@ def cull_model(model_id, models_dir="assets/models", out_dir=None, planar_err=0.
         if m is None or nd["logical"].startswith("mv."):
             continue
         ln = nd["logical"]
-        # Избыточные лампочки и стёкла: glow.lamps (1496->~480), glass.cab (716->~240)
         if ln == "glow.lamps" and len(m["F"]) > 500:
             nf0 = len(m["F"])
             nd["mesh"] = lod.simplify_mesh(m, 480, preserve_uv1=False)
@@ -605,16 +675,21 @@ def cull_model(model_id, models_dir="assets/models", out_dir=None, planar_err=0.
             continue
         nf0 = len(m["F"])
         Pw = _world_pos(m, nd["mw"])
-        vis = _vis_mask_mesh(Pw, m["F"], bvh, E)
+        prot0 = _protected_tri_mask(Pw, m["F"], p_centers, radius=protect_radius)
+        vis = _vis_mask_mesh(Pw, m["F"], bvh, E, keep_mask=prot0) | prot0
         kept = lod.compact_mesh(m, m["F"][vis])
         nf1 = len(kept["F"]) if kept else 0
-        print(f"  {ln:16s}: raycast {nf0:6d} -> {nf1:6d} (-{(1 - nf1/max(nf0,1))*100:.1f}%)", flush=True)
-        if kept and planar_err > 0:
-            # Цель -25..30% от исходного: считаем остаточную долю после raycast
-            rem_ratio = max(0.55, min(0.95, target_ratio * nf0 / max(nf1, 1)))
-            kept = lossless_planar_simplify(kept, target_ratio=rem_ratio, err=planar_err)
-            nf2 = len(kept["F"])
-            print(f"  {ln:16s}: +gentle(err={planar_err}) -> {nf2:6d} (-{(1 - nf2/max(nf0,1))*100:.1f}%)", flush=True)
+        n_prot = int(prot0.sum())
+        print(f"  {ln:16s}: raycast {nf0:6d} -> {nf1:6d} (-{(1 - nf1/max(nf0,1))*100:.1f}%, protected={n_prot})", flush=True)
+        # static_near — ближняя детализация кабины: её не упрощаем, только отсев невидимой изнанки вне защитной зоны
+        if kept and planar_err > 0 and ln != "static_near":
+            prot1 = prot0[vis]
+            n_free = int((~prot1).sum())
+            if n_free > 0:
+                rem_ratio = max(0.55, min(0.92, (target_ratio * nf0 - n_prot) / max(n_free, 1)))
+                kept = lossless_planar_simplify(kept, target_ratio=rem_ratio, err=planar_err, prot_mask=prot1)
+                nf2 = len(kept["F"])
+                print(f"  {ln:16s}: +gentle(err={planar_err}, free={n_free}) -> {nf2:6d} (-{(1 - nf2/max(nf0,1))*100:.1f}%)", flush=True)
         nd["mesh"] = kept
 
     new_tot = sum(len(nd["mesh"]["F"]) for nd in nodes if nd["mesh"] is not None)
@@ -650,14 +725,22 @@ if __name__ == "__main__":
     sub = ap.add_subparsers(dest="cmd", required=True)
     p1 = sub.add_parser("shadow")
     p1.add_argument("ids", nargs="+")
-    p1.add_argument("--tris", type=int, default=6500)
+    p1.add_argument("--tris", type=int, default=6800)
     p1.add_argument("--out", default=None)
     p2 = sub.add_parser("cull")
     p2.add_argument("ids", nargs="+")
     p2.add_argument("--out", default=None)
-    p2.add_argument("--planar", type=float, default=0.0)
+    p2.add_argument("--planar", type=float, default=0.008)
+    p3 = sub.add_parser("pack", help="Полный пост-проход после запечки: cull + lod1 + shadow")
+    p3.add_argument("ids", nargs="+")
+    p3.add_argument("--dir", default="assets/models")
     args = ap.parse_args(argv)
     if args.cmd == "shadow":
         for mid in args.ids: build_shadow(mid, target_tris=args.tris, out_dir=args.out)
-    else:
+    elif args.cmd == "cull":
         for mid in args.ids: cull_model(mid, out_dir=args.out, planar_err=args.planar)
+    else:
+        for mid in args.ids:
+            cull_model(mid, models_dir=args.dir, out_dir=args.dir, planar_err=0.008)
+            lod.build_lod1(mid, target_tris=5100 if mid == "loco-cab" else 5500, lm_size=512, models_dir=args.dir, out_dir=args.dir)
+            build_shadow(mid, target_tris=6800, models_dir=args.dir, out_dir=args.dir)
