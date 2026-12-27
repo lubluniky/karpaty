@@ -110,7 +110,7 @@ export class Lighting {
       l.intensity = s.power; l.position.copy(s.pos); l.distance = Math.max(0.1, s.range); l.color.setHex(s.color); l.decay = s.baked ? -POINT_DECAY : POINT_DECAY; l.updateMatrixWorld();
     }
     this.placeRooms(dt, eye);
-    this.shade.setRGB(1 - 0.48 * this.clear, 1 - 0.36 * this.clear, 1 - 0.18 * this.clear); fogU.uFogA.value.copy(shared.uFogLow.value).multiply(this.shade); fogU.uFogB.value.copy(shared.uFogHigh.value).multiply(this.shade);
+    this.shade.setRGB(1 - 0.66 * this.clear, 1 - 0.4 * this.clear, 1 - 0.18 * this.clear); fogU.uFogA.value.copy(shared.uFogLow.value).multiply(this.shade); fogU.uFogB.value.copy(shared.uFogHigh.value).multiply(this.shade);
     fogU.uBeamGlow.value.x = mood.beams;
     const b = shared.uBake.value, B = litU.uBakeLight.value;
     B[0]!.copy(LAMP).multiplyScalar(b.x); B[1]!.copy(mood.moon).multiplyScalar(b.y * m.w * flash); B[2]!.copy(FIRE).multiplyScalar(b.z);
