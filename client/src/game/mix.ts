@@ -39,6 +39,7 @@ class MixTrain implements TrainView {
   setDoor(u: number, id: string, k: number): void { this.a.setDoor(u, id, k); this.b.setDoor(u, id, k); }
   gauge(n: string, k: number): void { this.a.gauge(n, k); }
   lever(n: string, k: number): void { this.a.lever?.(n, k); this.b.lever?.(n, k); }
+  setFill(w: 'wood' | 'coal', k: number): void { this.a.setFill?.(w, k); }
   setSpeed(v: number): void { this.a.setSpeed(v); this.b.setSpeed(v); }
   update(dt: number): void { this.a.update(dt); this.b.update(dt); }
   dispose(): void { this.a.dispose(); this.b.dispose(); }

@@ -36,6 +36,7 @@ type Hero struct {
 	Wind                      int     // how many times one may get up alone
 	Off                       bool    // the flashlight is off
 	Seat                      uint16
+	was                       uint16  // what was in hand before the ticket
 	sat                       float64 // since when
 	Seen                      float64 // when they were here last
 	Human                     float64 // when a person was in this hero last, not the helper
@@ -62,6 +63,8 @@ type Hero struct {
 	waits                       bool
 	now, next                   proto.Act // what they do, and what waits for the hands
 	looked, called              float64
+	signAt                      float64 // when signBy last gave a sign that it is going to hit, for the journal
+	signBy                      uint16
 	lost                        int // seconds far from the train
 	idle                        int // seconds on the ground without a move
 }
@@ -196,6 +199,16 @@ func (r *Rules) aboard() bool {
 		}
 	}
 	return n > 0
+}
+
+// inside: everybody who plays is on the train, also who is down.
+func (r *Rules) inside() bool {
+	for _, p := range r.g.Players {
+		if r.expected(p) && p.Frame == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *Rules) heroes(dt float32) {
@@ -409,9 +422,15 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	dmg *= 0.6 + 0.4*r.s.Ease
 	h.HP -= dmg
 	h.calm, h.grace = 0, r.d.Hero.HurtGrace
+	if h.hands.on {
+		h.grace = r.d.Hero.HurtBusy
+	}
 	h.hands, h.Seat = hands{}, 0
 	r.emit(ev{what: proto.WhatHit, src: e.ID, dst: p.ID, at: p.Entity, n: int(dmg + 0.5)})
 	r.log("hurt", p)
+	if r.Log != nil {
+		r.log(r.blowLine(p, h, e, dmg), p)
+	}
 	r.callMate(p)
 	if h.HP <= 0 {
 		h.HP, h.Down = 0, 0.01

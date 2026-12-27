@@ -1,0 +1,130 @@
+package rules
+
+import (
+	"strings"
+	"testing"
+
+	"karpaty/internal/game"
+	"karpaty/internal/proto"
+)
+
+// atTree puts two at the ends of the saw, the train stands before the tree.
+func atTree(t testing.TB) (*game.Game, *Rules, *game.Player, *game.Player) {
+	g, r, a, b := two(t)
+	for i, s := range r.ch.Track.Stops {
+		if s.ID == "fallen" {
+			r.s.Stop, r.s.Engine.S = i, s.S
+		}
+	}
+	put(a.Self.Slots, r.d.saw, 1, 1)
+	tick(t, g, 0.1)
+	for i, p := range g.Players {
+		g.Put(p, 0, r.tree.X+1.4*float32(1-2*i), 0, r.tree.Z)
+		r.look(p.Entity, r.tree.WX, r.tree.WZ)
+	}
+	return g, r, a, b
+}
+
+func saw(g *game.Game, r *Rules, p *game.Player) {
+	g.Do(p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: r.tree.ID})
+}
+
+// A fall, or a defeat of both, costs time but not what is sawn already.
+func TestFallKeepsTheSaw(t *testing.T) {
+	g, r, a, b := atTree(t)
+	saw(g, r, a)
+	saw(g, r, b)
+	tick(t, g, 6)
+	was, shown := r.s.Saw, r.tree.Value
+	if was < 0.2 || shown == 0 {
+		t.Fatalf("sawn %.2f, shown %d", was, shown)
+	}
+	fall(t, r, a)
+	tick(t, g, 0.1)
+	if r.s.Saw < was {
+		t.Fatalf("one fell: %.2f of %.2f", r.s.Saw, was)
+	}
+	fall(t, r, b)
+	was, shown = r.s.Saw, r.tree.Value
+	tick(t, g, float64(r.d.Down.RestartWait)+1)
+	if r.s.Stats.Wipes != 1 || r.s.Saw != was || r.tree == nil || r.tree.Value != shown {
+		t.Fatalf("%d defeats, sawn %.2f of %.2f", r.s.Stats.Wipes, r.s.Saw, was)
+	}
+	tick(t, g, 1)
+	g.Put(a, 0, r.tree.X+1.4, 0, r.tree.Z)
+	saw(g, r, a)
+	tick(t, g, 1)
+	if r.s.Saw <= was {
+		t.Fatal("it does not go on from there")
+	}
+}
+
+// Every blow is preceded by a sign to the one it goes for, half a second at the least, and the
+// journal says who hit whom, from where and what warned them.
+func TestSignBeforeBlow(t *testing.T) {
+	g, r, a, b := atTree(t)
+	var blows []string
+	r.Log = func(what string, _ *game.Player) {
+		if strings.HasPrefix(what, "blow: ") {
+			blows = append(blows, what)
+		}
+	}
+	for i := range 3 {
+		r.appear(modeCome, a.WX+float32(i-1)*3, a.WZ-9)
+	}
+	for range 40 {
+		for _, p := range []*game.Player{a, b} {
+			hero(p).HP = 100
+			if r.tree != nil && !hero(p).hands.on {
+				saw(g, r, p)
+			}
+		}
+		tick(t, g, 1)
+	}
+	if len(blows) < 5 {
+		t.Fatalf("%d blows in 40 s", len(blows))
+	}
+	for _, l := range blows {
+		if strings.Contains(l, "no sign") || strings.Contains(l, "sign 0.0") || strings.Contains(l, "sign 0.1") || strings.Contains(l, "sign 0.2") || strings.Contains(l, "sign 0.3") {
+			t.Error(l)
+		}
+	}
+	t.Logf("%d blows, the first: %s", len(blows), blows[0])
+}
+
+// Who saws does not look around: the first blow never fells and leaves time to turn before the next,
+// even if three come from behind at once.
+func TestTimeToTurn(t *testing.T) {
+	g, r, a, b := atTree(t)
+	last, blows := map[*game.Player]float64{}, 0
+	r.Log = func(what string, p *game.Player) {
+		if what != "hurt" {
+			return
+		}
+		if was, ok := last[p]; !ok && hero(p).HP <= 50 {
+			t.Errorf("the first blow leaves %.0f", hero(p).HP)
+		} else if ok && g.Now-was < 1.9 {
+			t.Errorf("the next blow after %.1f s", g.Now-was)
+		}
+		last[p] = g.Now
+		blows++
+	}
+	for i := range 3 {
+		r.appear(modeCome, a.WX+float32(i-1), a.WZ-9)
+	}
+	for range 40 * game.Rate {
+		for _, p := range []*game.Player{a, b} {
+			if last[p] > 0 {
+				hero(p).HP = 100
+			}
+			if r.tree != nil && !hero(p).hands.on {
+				r.s.Saw = min(r.s.Saw, 0.3)
+				saw(g, r, p)
+			}
+		}
+		tick(t, g, 1.0/game.Rate)
+	}
+	if blows < 8 {
+		t.Fatalf("%d blows in 40 s", blows)
+	}
+}

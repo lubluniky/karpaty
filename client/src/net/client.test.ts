@@ -52,6 +52,16 @@ test('после обрыва: свой ключ и без хранилища, r
   assert.deepEqual(n.got(P.CTag.Act).map((r) => P.readAct(r, P.newAct()).do), [P.Do.ready]);
   c.close();
 });
+test('страница двадцать секунд разбирала модели: молчала она, а не хост, связь не рвём', () => {
+  const { c, s } = enter(), real = performance.now.bind(performance), w = c as unknown as { watch(): void }; let add = 0;
+  performance.now = () => real() + add;
+  try {
+    w.watch(); add += 20000; w.watch();
+    assert.equal(c.state.link, 'open'); assert.equal(Sock.all.at(-1), s); assert.ok(s.got(P.CTag.Ping).length, 'сразу говорит хосту, что жива');
+    for (let i = 0; i < 17; i++) { add += 250; w.watch(); } // а теперь молчит уже хост
+    assert.equal(c.state.link, 'lost');
+  } finally { performance.now = real; c.close(); }
+});
 test('хост не отвечает: следующая попытка скоро, а не через четыре секунды', () => {
   const c = new NetClient('ws://x/'); c.connect({ name: 'Один', hero: 0 });
   const s = Sock.all.at(-1)!; s.readyState = 3; s.onerror!();
@@ -78,4 +88,16 @@ test('рывок после пробки сглажен и кончается н
   assert.ok(top < 30, `летит на ${top} м/с`);
   assert.ok(Math.abs(last - 5) < 0.01, `застрял в ${last}`);
   c.close();
+});
+
+test('место, которое никто не слушал, не пропадает: лежит в состоянии вместе с главой', () => {
+  const { c, s } = enter(); // подписчиков ещё нет: модели грузятся, а билет уже отдан
+  say(s, (w) => P.writePlace(w, { ...P.newPlace(), frame: 2, x: 0.5, y: 1, z: -2, yaw: 1, epoch: 3, chapter: 1 }));
+  const p = c.state.place!; assert.deepEqual([p.frame, p.chapter, Math.round(p.x * 10), Math.round(p.z)], [2, 1, 5, -2]);
+  c.renew(); assert.equal(c.state.place, null, 'после нового входа старому месту не верим');
+  c.close();
+});
+test('не число серверу не уходит', () => {
+  const { c, s } = enter(); c.sendMove(2, NaN, 1, 0, 0, 0, 0); c.sendMove(2, 0, 1, 0, NaN, 0, 0);
+  assert.equal(s.got(P.CTag.Move).length, 0); c.close();
 });
