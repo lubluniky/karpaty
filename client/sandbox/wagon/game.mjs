@@ -44,4 +44,10 @@ if (!only.length || only.includes('note')) {
     lamps.forEach((e) => { e.state = 4; }); step(60); r.push(`погасли: ${w.level.toFixed(2)}`); lamps.forEach((e, i) => { e.state = was[i]; }); step(60); r.push(`снова горят: ${w.level.toFixed(2)}`); return r.join('; ');
   }), [...new Set(p.errors)].join(' | ')]); await b.close();
 }
+// запись видения, 6 с по 15 кадров: только по имени film. Собрать: ffmpeg -framerate 15 -i out/film/%03d.jpg film.mp4
+if (only.includes('film')) {
+  mkdirSync('out/film', { recursive: true }); const b = await launch(), q = { page, at: VIEW.ghost }, p = await openFrozen(b, srv.url, q); await goto(p, q, 90);
+  for (let i = 0; i < 90; i++) { await p.evaluate((i) => { if (i === 10) globalThis.karpaty.game.roll.saloons.get(2).figure('r3', 4); globalThis.karpatyStep(4); }, i); await p.screenshot({ path: `out/film/${String(i).padStart(3, '0')}.jpg`, type: 'jpeg', quality: 88, animations: 'disabled' }); }
+  await b.close();
+}
 srv.close(); for (const l of out) console.log(l.join('  '));
