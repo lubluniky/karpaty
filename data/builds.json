@@ -1,6 +1,6 @@
 {
   "campfire": { "chapter": 1, "hp": 120, "r": 0.6, "solid": true,  "fuel": 100, "start": 45, "burn": 0.62, "light": [5, 12], "camp": true, "warms": 5 },
-  "wall":     { "chapter": 1, "hp": 140, "r": 1.0, "solid": true,  "repair": { "wood": 1 } },
+  "wall":     { "chapter": 1, "hp": 140, "r": 0.25, "long": 1.2, "solid": true,  "repair": { "wood": 1 } },
   "spikes":   { "chapter": 1, "hp": 60,  "r": 0.9, "solid": false, "damage": 16, "slow": 0.5, "rearm": 2.5, "wear": 6 },
   "beacon":   { "chapter": 1, "hp": 0,   "r": 2.2, "solid": true,  "fixed": true, "light": [0, 26] },
   "crate":    { "chapter": 1, "hp": 80,  "r": 0.6, "solid": true,  "slots": 12 },
