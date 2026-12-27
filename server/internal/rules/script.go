@@ -48,8 +48,6 @@ func (plain) help(*bot, *game.Player, bool) bool       { return false }
 func (plain) wall() float32                            { return far }
 func (plain) hush() bool                               { return false }
 
-func (r *Rules) scripted() bool { return r.play != nil && r.play.hush() }
-
 // barred: right before a place the train cannot pass.
 func (r *Rules) barred(near float32) bool {
 	st, w := r.ch.Track.Stops, r.wall()

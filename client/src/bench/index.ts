@@ -20,11 +20,13 @@ const n1 = (v: number): string => v.toFixed(1).replace('.', ','), k1 = (v: numbe
 
 export async function startBench(boot: Boot): Promise<void> {
   const q = new URLSearchParams(location.search), long = q.get('bench') === 'long', total = Math.max(8, Number(q.get('secs')) || (long ? 900 : 72));
+  // Коснулись экрана при загрузке — игра предложила бы настроить яркость и закрыла замер. На это время считаем её настроенной.
+  const LIT = 'kin.lit'; let lit: string | null = '1'; try { lit = localStorage.getItem(LIT); localStorage.setItem(LIT, '1'); } catch { /* частный режим */ }
   const vram = watchVram(), canvas = document.getElementById('view') as HTMLCanvasElement;
   const app = await boot(canvas, document.getElementById('ui')!, { auto: true, fake: { spot: 'wagon', speed: 12, passengers: 6 } }) as App, e = app.engine;
   (globalThis as unknown as Record<string, unknown>).karpaty = app;
   for (let i = 0; !app.game.placed; i++) { if (i > 600) throw new Error('замер: герой так и не появился'); await new Promise((r) => setTimeout(r, 50)); }
-  await lock();
+  await lock(); if (lit === null) try { localStorage.removeItem(LIT); } catch { /* частный режим */ }
 
   const css = document.createElement('style'); css.textContent = CSS; document.head.append(css);
   // Закрывает экран от касаний: путь одинаков, кто бы ни держал устройство.
