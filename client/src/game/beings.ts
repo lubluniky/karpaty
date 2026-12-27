@@ -110,7 +110,7 @@ export class Beings {
         const dead = v.name === DEAD, lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, lying = v.partner !== null && (e.state & 2) !== 0, a = lying ? Anim.down : e.anim & 127, seq = lying ? Anim.down : e.anim | e.animSeq << 8; // лежит тот, кто упал, что бы ни прислали о движении: вошёл заново, сохранение, запоздалый шаг
         const first = v.anim < 0; if (seq !== v.anim) { if (v.anim >= 0 && (v.anim & 127) === a) v.actor.setState(Anim.idle, 0); v.anim = seq; }
         if (!v.partner) { const m = v.actor as MonsterView; if (e.hp < v.hp) m.struck?.(); v.hp = e.hp; m.setCase?.((e.state & CASE) !== 0); m.mark?.(e.state, e.value); }
-        v.actor.setState(a, e.speed); if (first && a === Anim.down) v.actor.settle?.(); if (!v.partner) this.torch(v, v.actor as MonsterView, dt); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
+        v.actor.setState(a, e.speed); if (first && a === Anim.down) v.actor.settle?.(); if (!v.partner) this.glow(v, v.actor as MonsterView, dt); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
         if (dead) { const m = v.actor as MonsterView; m.rail ??= world.data.rail; m.gap = e.value; }
         const every = v.partner || dead || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; if (v.near) this.keepFace(v, g); }
         v.way += e.speed * dt / (e.speed > 4 ? 1.35 : 0.8); const foot = Math.floor(v.way); if (foot !== v.foot) { v.foot = foot; if (far < 26 && !dead) this.onFoot?.(v, e.speed > 4); }
@@ -118,7 +118,8 @@ export class Beings {
         if (v.partner) this.mateLook(v, v.partner, dt); else if (a !== Anim.die && (e.state & 1) === 0 && v.d2 < threat) threat = v.d2;
       } else if (v.prop) {
         if (e.hp !== v.hp) { if (e.hp < v.hp) v.prop.hit(); v.hp = e.hp; v.prop.setDamage(e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
-        if (v.prop.setState) v.prop.setState(e.state); else if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value > 1 ? e.value / 100 : e.value); }
+        if (v.prop.setState) { if (e.state !== v.state) { v.state = e.state; v.prop.setState(e.state); } } // Value у таких вещей — номер в главе
+        else if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value > 1 ? e.value / 100 : e.value); }
         v.prop.update(dt);
       } else if (v.lamp) this.fixture(v, dt);
       else if (v.name === 'window' && (e.state !== v.state || e.hp !== v.hp)) { v.state = e.state; v.hp = e.hp; this.roll.window(e.frame, e.x, e.z, (e.state & 4) !== 0, (e.state & 8) !== 0, e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
@@ -133,7 +134,7 @@ export class Beings {
     this.threat = Math.sqrt(threat);
   }
   /** Огонь в руке у чудовища: красный фонарь Стрілочника. */
-  private torch(v: Seen, m: MonsterView, dt: number): void {
+  private glow(v: Seen, m: MonsterView, dt: number): void {
     const l = m.lamp; if (!l) return; if (!v.lamp) { v.lamp = new Lamp(this.engine); v.lamp.parent = l.bone; v.lamp.pos.fromArray(l.offset); v.lamp.color = parseInt(l.color.slice(1), 16); v.lamp.range = 12; v.lamp.goal = 28; }
     v.lamp.update(dt);
   }
