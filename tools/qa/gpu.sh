@@ -26,10 +26,11 @@ if [ "$1" = --run ]; then shift; CMD="$*"; else
 fi
 r=0; "${S[@]}" "bash -s" <<E2 || r=$?
 set -euo pipefail
-export PATH=/root/shots/node/bin:\$PATH PLAYWRIGHT_BROWSERS_PATH=/root/shots/pw
+export PATH=/root/shots/node/bin:/root/shots/go/bin:\$PATH GOPATH=/root/shots/gopath GOCACHE=/root/shots/gocache PLAYWRIGHT_BROWSERS_PATH=/root/shots/pw
 ( flock 9; cd /root/shots
   [ -f ok1 ] || { mkdir -p node; V=\$(curl -sfL https://nodejs.org/dist/latest-v24.x/ | grep -o 'node-v24[0-9.]*-linux-x64.tar.xz' | head -1); curl -sfL https://nodejs.org/dist/latest-v24.x/\$V | tar xJ -C node --strip-components 1
     npm init -y >/dev/null; npm i --silent --no-audit --no-fund playwright@1.66.1; npx playwright install --with-deps chromium >inst.log 2>&1; touch ok1; }
+  [ -x go/bin/go ] || curl -sfL https://go.dev/dl/\$(curl -sfL 'https://go.dev/VERSION?m=text' | head -1).linux-amd64.tar.gz | tar xz
 ) 9>/root/shots/.lock
 cd $R; H=\$(sha1sum package-lock.json | cut -c1-12); M=/root/shots/nm-\$H
 ( flock 9; [ -f \$M/ok ] || { mkdir -p \$M; cp package.json package-lock.json \$M/; (cd \$M && npm ci --silent --no-audit --no-fund && touch ok); } ) 9>/root/shots/.lock
