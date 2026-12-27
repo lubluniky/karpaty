@@ -16,7 +16,7 @@ const SHOTS = [
   { name: 'fist-0.2', where: 'wood', item: '', anim: 4, t: 0.2 }, { name: 'fist-0.27', where: 'wood', item: '', anim: 4, t: 0.27 }, { name: 'crowbar-hit-0.27', where: 'wood', item: 'crowbar', anim: 4, t: 0.27 }, { name: 'saw-chop-0.27', where: 'wood', item: 'saw', anim: 3, t: 0.27 }, { name: 'torch-hit-0.2', where: 'wood', item: 'flashlight', anim: 4, t: 0.2 },
   ...['axe', 'flashlight'].flatMap((i) => [{ name: `${i}-walk-a`, where: 'wood', item: i, move: [1, false, 0.9] }, { name: `${i}-walk-b`, where: 'wood', item: i, move: [1, false, 1.25] }, { name: `${i}-run-a`, where: 'wood', item: i, move: [1, true, 1.1] }, { name: `${i}-run-b`, where: 'wood', item: i, move: [1, true, 1.35] }]),
   { name: 'wagon-ticket', where: 'wagon', item: 'ticket_left' }, { name: 'wagon-flashlight', where: 'wagon', item: 'flashlight' },
-  { name: 'cab-empty', where: 'cab', item: '' }, { name: 'cab-throttle-0.2', where: 'cab', item: '', use: 'throttle', t: 0.2 }, { name: 'cab-throttle-0.6', where: 'cab', item: '', use: 'throttle', t: 0.6 }, { name: 'cab-stoke-0.25', where: 'cab', item: 'wood', anim: 26, t: 0.25 },
+  { name: 'cab-empty', where: 'cab', item: '' }, { name: 'cab-throttle-0.2', where: 'cab', item: '', use: 'throttle', t: 0.2 }, { name: 'cab-brake-0.2', where: 'cab', item: '', use: 'brake', t: 0.2 }, { name: 'cab-whistle-0.2', where: 'cab', item: '', use: 'whistle', t: 0.2 }, { name: 'cab-throttle-0.6', where: 'cab', item: '', use: 'throttle', t: 0.6 }, { name: 'cab-stoke-0.25', where: 'cab', item: 'wood', anim: 26, t: 0.25 },
 ].filter((s) => !only || only.some((o) => s.name === o || s.name.startsWith(`${o}-`)));
 const PLACE = { wood, wagon, cab }, SIZES = flag('size') ? [flag('size')] : ['1194x834', '912x420'], bad = [];
 mkdirSync(`${out}/hands`, { recursive: true });
@@ -32,7 +32,7 @@ const pose = (p, s) => p.evaluate(([s]) => {
   if (s.item && id < 0) return { none: true };
   me.state = (me.state & 254) | 1 | id << 8; g.hero.play(0, 0); step(50); const T = Math.max(1, Math.round((s.t ?? 0) * 60));
   if (s.anim) { g.hero.play(s.anim, 0.62, 0.7); step(T); }
-  if (s.use) { const f = [...st.entities.values()].find((e) => e.typeName === s.use && e.frame === g.hero.frame); g.reach.deed = s.use; if (f) g.reach.seen = g.beings.map.get(f.id) ?? null; g.hero.play(27, 0.35, 0.8); step(T); }
+  if (s.use) { const f = [...st.entities.values()].find((e) => e.typeName === s.use && e.frame === g.hero.frame), h = g.hero, dx = f.x - h.x, dz = f.z - h.z; h.yaw = Math.atan2(dx, dz); h.pitch = Math.atan2(f.y - h.y - 1.62, Math.hypot(dx, dz)); step(40); s.deed = g.reach.deed; h.play(27, 0.35, 0.8); step(T); }
   if (s.move) { const it = g.q.input, up = it.update, h = g.hero, x = h.x, z = h.z; it.update = (dt) => { up.call(it, dt); it.intents.moveY = s.move[0]; it.intents.sprint = s.move[1]; }; step(Math.round(s.move[2] * 60)); it.update = up; const seen = h.speed; s.back = [x, z]; s.speed = +seen.toFixed(1); }
   // Сгиб: кисть (сустав → основание среднего пальца) против предплечья. Кость среднего чуть в стороне от оси, поэтому ±3°.
   const root = g.hands.view.root, V = root.position.constructor, bone = (n) => { const o = root.getObjectByName(n); return o ? o.getWorldPosition(new V()) : null; }, bend = {};
@@ -44,7 +44,7 @@ const pose = (p, s) => p.evaluate(([s]) => {
   if (thing) { const lo = new V(9, 9, 9), hi = new V(-9, -9, -9), inv = thing.matrixWorld.clone().invert(); thing.traverse((m) => { if (m.isMesh) for (let i = 0; i < m.geometry.attributes.position.count; i += 3) { v.fromBufferAttribute(m.geometry.attributes.position, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); lo.min(v); hi.max(v); } }); hi.sub(lo); const ax = hi.x > hi.y && hi.x > hi.z ? new V(1, 0, 0) : hi.y > hi.z ? new V(0, 1, 0) : new V(0, 0, 1); ax.transformDirection(thing.matrixWorld); const mid = lo.clone().add(hi.clone().multiplyScalar(0.5)).applyMatrix4(thing.matrixWorld); for (const d of ['l', 'r']) { const h = bone(`hand_${d}`), e = bone(`upper_${d}`) ?? bone(`forearm_${d}`), q = h.clone().sub(mid), al = q.dot(ax), off = Math.sqrt(Math.max(0, q.lengthSq() - al * al)); if (off > 0.13 || Math.abs(al) > hi.length() / 2 + 0.05) continue; const g = Math.round(ax.angleTo(h.sub(e)) * 57.29578); grip = `${grip ? `${grip} ` : ''}${d}${Math.min(g, 180 - g)}`; far = +bone(`hand_${d}`).applyMatrix4(cam.matrixWorldInverse).z.toFixed(2); } }
   let mesh = 0; const held = root.getObjectByName(s.item || '-'); held?.traverse((o) => { if (o.isMesh) mesh++; }); const stub = !root.getObjectByName('hand_r');
   if (s.back) { g.hero.x = s.back[0]; g.hero.z = s.back[1]; }
-  return { bend, spot, grip, far, mesh, stub, speed: s.speed, item: g.hands.item };
+  return { deed: s.deed, bend, spot, grip, far, mesh, stub, speed: s.speed, item: g.hands.item };
 }, [s]);
 
 await Promise.all(SIZES.flatMap((size) => ['wood', 'wood+', 'wood++', 'wagon', 'cab'].map(async (part) => {
@@ -54,7 +54,7 @@ await Promise.all(SIZES.flatMap((size) => ['wood', 'wood+', 'wood++', 'wagon', '
     for (const s of list) {
       await take(p, s.item); await p.waitForLoadState('networkidle'); await new Promise((r) => setTimeout(r, 250));
       const r = await pose(p, { ...s }); await p.waitForLoadState('networkidle'); told[`${size} ${s.name}`] = r; if (r.none) { bad.push(`${s.name}: такой вещи в игре нет`); continue; }
-      if (Math.max(r.bend.l ?? 0, r.bend.r ?? 0) > 25) bad.push(`${s.name}: сгиб запястья ${r.bend.l}/${r.bend.r}°`); if (r.stub) bad.push(`${s.name}: вместо рук болванки`); if (s.item && !r.mesh) bad.push(`${s.name}: модели вещи нет`);
+      if (Math.max(r.bend.l ?? 0, r.bend.r ?? 0) > 25) bad.push(`${s.name}: сгиб запястья ${r.bend.l}/${r.bend.r}°`); if (s.use && r.deed !== s.use) bad.push(`${s.name}: смотрим на рычаг, а игра видит ${r.deed}`); if (r.stub) bad.push(`${s.name}: вместо рук болванки`); if (s.item && !r.mesh) bad.push(`${s.name}: модели вещи нет`);
       await p.screenshot({ path: `${out}/hands/${size}-${s.name}.png`, animations: 'disabled' });
     }
     for (const e of new Set(p.errors)) bad.push(`${size} ${where}: консоль: ${e.slice(0, 200)}`);
