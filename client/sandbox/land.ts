@@ -22,7 +22,7 @@ let yaw = pose.yaw + num('yaw', 0) / 57.2958, pitch = num('pitch', -8) / 57.2958
 const torch = new SpotLight('#ffe9c8', num('torch', 1) * 90, 45, 0.42, 0.75, 1.6); torch.castShadow = true; torch.shadow.mapSize.set(1024, 1024); torch.shadow.camera.near = 0.3; torch.shadow.bias = -0.002; scene.add(torch, torch.target);
 const head = new SpotLight('#ffdca8', num('head', 0) * 900, 160, 0.3, 0.6, 1.5); scene.add(head, head.target);
 const engine = { renderer, scene, camera, quality: 'high', time: 0, night: 1, fog: 0, focus: pos, add() {}, remove() {}, light() {}, unlight() {}, stats: { frame: 0, js: 0, calls: 0, tris: 0, dpr: devicePixelRatio } } as unknown as Engine;
-const land = createTerrain(d), track = createTrack(d); await Promise.all([land.init!(engine), track.init!(engine)]);
+const t0 = performance.now(), land = createTerrain(d), t1 = performance.now(), track = createTrack(d); await Promise.all([land.init!(engine), track.init!(engine)]);
 if (q.has('wire')) land.material.wireframe = track.material.wireframe = true;
 if (num('trees', 1)) blocks(d);
 function blocks(d: WorldData) {
@@ -49,4 +49,6 @@ function frame(now: number) {
   Object.assign(engine.stats, { js, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, land: land.tris });
   if (++frames === 3) document.documentElement.dataset.ready = '1'; requestAnimationFrame(frame);
 }
-(globalThis as { karpaty?: object }).karpaty = { engine, d }; requestAnimationFrame(frame);
+/** Цена кадра: полёт вдоль всего пути, мс на update земли и рельсов. */
+const bench = (n = 3000) => { const a: number[] = []; for (let i = 0; i < n; i++) { railAt(d.rail, i, pose); camera.position.set(pose.x, pose.y + 2, pose.z); camera.lookAt(pose.x + Math.sin(pose.yaw), pose.y + 2, pose.z + Math.cos(pose.yaw)); const t = performance.now(); land.update(0.016, engine); track.update(0.016, engine); a.push(performance.now() - t); } a.sort((x, y) => x - y); return { avg: a.reduce((x, y) => x + y, 0) / n, p99: a[(n * 0.99) | 0], max: a[n - 1], terrainBuild: t1 - t0, maxTris: land.tris }; };
+(globalThis as { karpaty?: object }).karpaty = { engine, d, bench }; requestAnimationFrame(frame);

@@ -6,7 +6,13 @@ export const TILE = 64, EDGE = TILE + 1;
 /** биты nav */
 export const NAV = { walk: 1, water: 2, deep: 4, path: 8, noBuild: 16, track: 32 } as const;
 
-export interface Point { x: number; z: number; yaw: number; r: number; /** место на пути, если точка на рельсах */ s?: number }
+export interface Point { x: number; z: number; yaw: number; r: number; /** высота, если точка не на земле */ y?: number; /** место на пути, если точка на рельсах */ s?: number }
+/** Стена или низкий предмет: повёрнутая коробка, hx и hz — полуразмеры вдоль своих осей, y0…y1 в мире. */
+export interface Wall { x: number; z: number; hx: number; hz: number; yaw: number; y0: number; y1: number }
+/** Пол выше земли. С y1 — ступени или пандус: от y к y1 вдоль своей оси axis, от меньшей координаты к большей. */
+export interface Floor { x: number; z: number; hx: number; hz: number; yaw: number; y: number; y1?: number; axis?: 'x' | 'z' }
+/** Постройка: геометрию по id грузит client/src/world/places. */
+export interface PlaceRef { id: string; x: number; y: number; z: number; yaw: number }
 export interface WorldData {
   chapter: number; seed: number;
   /** Ряд r — это z от (z0+r)·64; в нём плитки со столбца x0[r] по x0[r]+nx[r]−1, их номера с first[r]. */
@@ -29,6 +35,7 @@ export interface WorldData {
   type: Uint8Array; variant: Uint8Array;
   x: Float32Array; y: Float32Array; z: Float32Array; yaw: Float32Array; scale: Float32Array; hp: Uint32Array;
   points: Record<string, Point>;
+  walls: Wall[]; floors: Floor[]; places: PlaceRef[];
 }
 
 /** Номер плитки или −1. */
@@ -83,7 +90,7 @@ export function nearestS(rail: ArrayLike<number>, x: number, z: number): number 
 type Section = { off: number; len: number; min?: number; step?: number };
 export interface WorldFile {
   version: number; chapter: number; seed: number; z0: number; /** [x0, nx] по рядам */ rows: [number, number][];
-  objectTypes: string[]; objectR: number[]; points: Record<string, Point>; sections: Record<string, Section | undefined>;
+  objectTypes: string[]; objectR: number[]; points: Record<string, Point>; walls?: Wall[]; floors?: Floor[]; places?: PlaceRef[]; sections: Record<string, Section | undefined>;
 }
 /** chN.json + chN.bin → массивы. hp берётся из data/objects.json. */
 export function parseWorld(f: WorldFile, bin: ArrayBuffer, objects: Record<string, { hp?: number }> = {}): WorldData {
@@ -106,7 +113,7 @@ export function parseWorld(f: WorldFile, bin: ArrayBuffer, objects: Record<strin
     nav: new Uint8Array(bin, part('nav', tiles * TILE * TILE).off, tiles * TILE * TILE), depth: f.sections.depth ? new Uint8Array(bin, part('depth', tiles * TILE * TILE).off, tiles * TILE * TILE) : null,
     rail: new Float32Array(bin, tq.off, tq.len / 4), types: f.objectTypes, radius: f.objectR, count, objFirst: new Int32Array(rows + 1),
     type: new Uint8Array(count), variant: new Uint8Array(count), x: new Float32Array(count), y: new Float32Array(count), z: new Float32Array(count),
-    yaw: new Float32Array(count), scale: new Float32Array(count), hp: new Uint32Array(count), points: f.points,
+    yaw: new Float32Array(count), scale: new Float32Array(count), hp: new Uint32Array(count), points: f.points, walls: f.walls ?? [], floors: f.floors ?? [], places: f.places ?? [],
   };
   for (let r = 0; r < rows; r++) for (let c = 0; c < nx[r]!; c++) { d.tileX[first[r]! + c] = (x0[r]! + c) * TILE; d.tileZ[first[r]! + c] = (f.z0 + r) * TILE; }
   const v = new DataView(bin, oq.off, oq.len);
@@ -138,7 +145,7 @@ export function fakeWorld(seed = 1): WorldData {
     heights: new Float32Array(tiles * E2), splat: new Uint8Array(tiles * E2 * 4), nav: new Uint8Array(tiles * TILE * TILE), depth: null,
     rail: Float32Array.from({ length: 97 * 3 }, (_, k) => [0, 0.35, Math.floor(k / 3) * 4 - 64][k % 3]!), types: ['spruce', 'deadspruce', 'rock', 'log', 'fern'], radius: [0.3, 0.2, 0.8, 0.4, 0], count,
     objFirst: Int32Array.from({ length: rows + 1 }, (_, r) => list.filter((o) => o[3]! < (z0 + r) * 64).length), type: new Uint8Array(count), variant: new Uint8Array(count),
-    x: new Float32Array(count), y: new Float32Array(count), z: new Float32Array(count), yaw: new Float32Array(count), scale: new Float32Array(count), hp: new Uint32Array(count).fill(4),
+    x: new Float32Array(count), y: new Float32Array(count), z: new Float32Array(count), yaw: new Float32Array(count), scale: new Float32Array(count), hp: new Uint32Array(count).fill(4), walls: [], floors: [], places: [],
     points: { start: { x: 4.5, z: 110, yaw: Math.PI / 2, r: 2 }, stop1: { x: 0, z: 116, yaw: 0, r: 4, s: 180 }, clearing: { x: 22, z: 116, yaw: 0, r: 12 } },
   };
   for (let t = 0; t < tiles; t++) for (let j = 0; j < EDGE; j++) for (let i = 0; i < EDGE; i++) {

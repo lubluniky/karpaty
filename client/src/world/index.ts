@@ -24,7 +24,7 @@ export function buildWorld(d: WorldData): World {
     height: (x, z) => heightAt(d, x, z),
     water: (x, z) => cellAt(d, d.depth, x, z) / 20,
     length: railLength(d.rail), railAt: (s, out) => railAt(d.rail, s, out), nearestS: (x, z) => nearestS(d.rail, x, z),
-    walkable: c.walkable, slide: c.slide, nearestObject: c.nearest,
+    walkable: c.walkable, slide: c.slide, floor: c.floor, nearestObject: c.nearest,
     objectType: (i) => d.types[d.type[i]!] ?? '',
     objectPos(i, out) { out.x = d.x[i]!; out.y = d.y[i]!; out.z = d.z[i]!; },
     setObject(i, state, _hp) { if (i < d.count) c.state[i] = state; },
