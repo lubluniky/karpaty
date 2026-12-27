@@ -204,6 +204,7 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
   uniform mat4 uRoom[ ${ROOMS} ];
   uniform vec3 uRoomSky[ ${ROOMS} ];
   uniform vec3 uRoomGround[ ${ROOMS} ];
+  // x — сколько помещений, y z w — лампа 0 1 2 стоит на улице
   uniform vec4 uRoomInfo;
   // rgb — рассеянный свет помещения, a — насколько мы внутри
   vec4 karpatyRoom( vec3 p, float up ) {
@@ -225,6 +226,11 @@ patch('lights_fragment_begin', 'IncidentLight directLight;', /* glsl */`
 #else
   vec4 zRoom = vec4( 0.0 );
 #endif
+// Уличной лампе стена помещения — преграда: тени у неё нет, и она светила бы насквозь.
+float zIn = zRoom.a;
+#if defined( USE_FOG ) && defined( USE_LIGHTMAP )
+  if ( uRoomInfo.y + uRoomInfo.z + uRoomInfo.w > 0.5 ) zIn = karpatyRoom( vFogWorld, 0.0 ).a;
+#endif
   // Гора: x — сколько рассеянного света съела, y — сколько луны. Нужна и запечённому: вагон въезжает в тоннель вместе со всеми.
   vec2 zCave = vec2( 0.0 ); vec3 zGlow = vec3( 0.0 );
 #ifdef USE_FOG
@@ -238,7 +244,7 @@ patch('lights_fragment_begin', 'IncidentLight directLight;', /* glsl */`
 vec3 zKeep, zShine, zLamp = vec3( 0.0 ), zOpen = vec3( 0.0 );
 IncidentLight directLight;`);
 // Запечённая поверхность уже несёт весь неподвижный свет: ей остаются живые прожекторы и блики ламп.
-patch('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight ); zKeep = reflectedLight.directDiffuse; zShine = reflectedLight.directSpecular;');
+patch('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight );\n#ifdef USE_FOG\ndirectLight.color *= 1.0 - zIn * uRoomInfo[ UNROLLED_LOOP_INDEX + 1 ];\n#endif\nzKeep = reflectedLight.directDiffuse; zShine = reflectedLight.directSpecular;');
 {
   const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
   const s = ShaderChunk.lights_fragment_begin, i = s.indexOf(call), tail = '\n#ifdef USE_LIGHTMAP\nif ( pointLight.decay < 0.0 ) { reflectedLight.directDiffuse = zKeep; zLamp += reflectedLight.directSpecular - zShine; reflectedLight.directSpecular = zShine; zOpen += directLight.color * saturate( dot( geometryNormal, directLight.direction ) ); }\n#endif\n';

@@ -176,7 +176,7 @@ func (r *Rules) beside(s, off float32) (x, z float32) {
 // wait: in the queue. The body faces the door, the head follows who goes by. When
 // the boarding begins, all the suitcases fall at once.
 func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
-	e.State |= monStares
+	e.State |= monStares | monCase
 	if s.lit {
 		e.State |= monLit
 	}
@@ -194,6 +194,7 @@ func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
 			return
 		}
 		r.become(e, modeCome)
+		e.State &^= monCase
 		e.Play(proto.AnimGallop)
 		r.emit(ev{what: proto.WhatFall, src: e.ID, at: e, key: "suitcase"})
 	} else {

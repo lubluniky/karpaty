@@ -1,5 +1,5 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
-import { Vector3 } from 'three';
+import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
 import { Do, type Event } from '../net/proto.gen.ts';
@@ -23,8 +23,8 @@ import { car, toWorld } from './train.ts';
 import { Rolling } from './trainview.ts';
 import { Glint, Want } from './want.ts';
 
-/** Конец рычага от его точки в train.json, м: отпущен и дожат. Замерено по модели кабины. */
-const LEVER: Record<string, readonly (readonly [number, number, number])[]> = { throttle: [[0.06, 0.09, -0.23], [0.07, -0.37, -0.23]], brake: [[-0.04, 0, -0.03], [0.29, 0, -0.04]], whistle: [[0, -0.05, 0], [0, -0.11, 0]] };
+/** Рычаги кабины: какая деталь модели отвечает за дело. */
+const LEVER: Record<string, string> = { throttle: 'mv.regulator', brake: 'mv.brake', whistle: 'mv.whistle' };
 const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
 /** Небо и воздух мира, если он их уже поднял. */
 interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
@@ -37,7 +37,7 @@ export class Game implements System {
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
-  private sky = -1; private readonly breath: Breath; private hatch = 0; private told = false;
+  private sky = -1; private readonly breath: Breath; private hatch = 1; private told = false;
   private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
@@ -56,6 +56,10 @@ export class Game implements System {
     this.off.push(
       net.on('event', (e: Event) => this.feedback.event(e)),
       net.on('note', (topic: string, value: unknown) => {
+        if (topic === 'third') { // напарник на своём экране его не увидит, поэтому только в одиночку
+          const q = value as { frame: number; window: string; sec: number; wait: number };
+          this.roll.saloons.get(q.frame)?.third(q.window, q.sec, q.wait, () => { const m = this.beings.mate, h = this.hero; return h.frame === q.frame && (!m || m.e.frame !== q.frame || Math.hypot(m.x - h.at.x, m.z - h.at.z) > 5); }); return;
+        }
         if (topic !== 'figure') return;
         const q = value as { frame: number; window: string; sec: number };
         if (this.hero.frame === q.frame && this.roll.saloons.get(q.frame)?.figure(q.window, q.sec)) this.haunt = q.frame;
@@ -92,8 +96,8 @@ export class Game implements System {
     const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(item); this.hands.grab = this.lever(); this.hands.update(dt, h, this.eyes);
     const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); this.glint.update(dt, this.want, this.beings, h.frame, this.eyes.pos); const far = this.glint.seen !== null && this.glint.seen.d2 < 30;
     if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); else if (far) { g.pos.copy(this.glint.pos).addScaledVector(this.eyes.dir, -0.2); g.pos.y += 0.26; } g.goal = lit && !far ? 0.55 : far ? 1.1 : 0; g.update(dt, 9);
-    // Дверца топки приоткрывается, когда к ней тянутся с дровами.
-    const door = this.reach.deed === 'stoke' ? 1 : 0; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }
+    // Дверца топки приоткрыта всегда: огонь держит кабину. Тянутся с дровами — распахивается.
+    const door = this.reach.deed === 'stoke' ? 1 : 0.5; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way / (h.speed > 4.2 ? 1.6 : 1.25)); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
@@ -122,10 +126,17 @@ export class Game implements System {
   }
   private onTrack(w: World): boolean { const q = w as World & { nearestS?: (x: number, z: number) => number }; void q; for (let f = 1; f < this.q.net.state.frames.length; f++) { const p = this.q.net.state.frames[f]; if (p && Math.hypot(p.x - this.hero.at.x, p.z - this.hero.at.z) < 6) return true; } return false; }
 
-  /** Конец рычага, к которому тянемся, от глаз: кисть ложится на рукоять, а не на подпись. */
+  private readonly eye = new Vector3(); private readonly tips = new Map<string, { o: Object3D; at: Vector3 }>();
+  /** Конец рычага, к которому тянемся, от глаз: кисть ложится на рукоять, а не на подпись. Рукоять — самая дальняя от оси точка детали, поэтому новая кабина ничего здесь не ломает. */
   private lever(): Vector3 | null {
-    const d = this.reach.deed, t = this.q.net.state.train, l = LEVER[d], a = l?.[(d === 'throttle' ? t.throttle : d === 'brake' ? t.brake : 0) > 50 ? 1 : 0], car = this.hero.frame ? this.roll.groups[this.hero.frame] : null;
-    return a && car ? this.v.set(a[0], a[1], a[2]).applyQuaternion(car.quaternion).add(this.reach.spot).sub(this.eyes.pos) : null;
+    const name = LEVER[this.reach.deed], car = this.hero.frame ? this.roll.groups[this.hero.frame] : null; if (!name || !car) return null;
+    let t = this.tips.get(name); const o = t?.o ?? car.getObjectByName(name); if (!o) return this.v.copy(this.reach.spot).sub(this.eyes.pos);
+    if (!t) {
+      const at = new Vector3(), p = new Vector3(), q = new Matrix4(); let far = 0; o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert();
+      o.traverse((m) => { const g = (m as Mesh).geometry?.attributes.position; if (g) { q.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < g.count; i++) { const d = p.fromBufferAttribute(g, i).applyMatrix4(q).lengthSq(); if (d > far) { far = d; at.copy(p); } } } });
+      if (!far) return this.v.copy(this.reach.spot).sub(this.eyes.pos); this.tips.set(name, (t = { o, at }));
+    }
+    return o.localToWorld(this.v.copy(t.at)).sub(this.q.engine.camera.getWorldPosition(this.eye));
   }
   /** Луч выходит из руки, чуть отстаёт от взгляда и дрожит вместе с шагом. */
   private light(dt: number, on: boolean, item: string | null): void {

@@ -13,10 +13,10 @@ const ITEMS = ['axe', 'flashlight', 'ticket_left', 'ticket_right', 'wood', 'band
 const SHOTS = [
   ...ITEMS.map((i) => ({ name: i, where: 'wood', item: i })), { name: 'empty', where: 'wood', item: '' },
   ...[0.15, 0.27, 0.42].map((t) => ({ name: `axe-chop-${t}`, where: 'wood', item: 'axe', anim: 3, t })), ...[0.15, 0.27, 0.42].map((t) => ({ name: `axe-hit-${t}`, where: 'wood', item: 'axe', anim: 4, t })),
-  { name: 'fist-0.2', where: 'wood', item: '', anim: 4, t: 0.2 }, { name: 'fist-0.27', where: 'wood', item: '', anim: 4, t: 0.27 }, { name: 'crowbar-hit-0.27', where: 'wood', item: 'crowbar', anim: 4, t: 0.27 }, { name: 'saw-chop-0.27', where: 'wood', item: 'saw', anim: 3, t: 0.27 }, { name: 'torch-hit-0.2', where: 'wood', item: 'flashlight', anim: 4, t: 0.2 },
+  ...[0.89, 1.02, 1.16].map((t) => ({ name: `sawing-${t}`, where: 'wood', item: 'saw', keep: 27, t })), { name: 'fist-0.2', where: 'wood', item: '', anim: 4, t: 0.2 }, { name: 'fist-0.27', where: 'wood', item: '', anim: 4, t: 0.27 }, { name: 'crowbar-hit-0.27', where: 'wood', item: 'crowbar', anim: 4, t: 0.27 }, { name: 'saw-chop-0.27', where: 'wood', item: 'saw', anim: 3, t: 0.27 }, { name: 'torch-hit-0.2', where: 'wood', item: 'flashlight', anim: 4, t: 0.2 },
   ...['axe', 'flashlight'].flatMap((i) => [{ name: `${i}-walk-a`, where: 'wood', item: i, move: [1, false, 0.9] }, { name: `${i}-walk-b`, where: 'wood', item: i, move: [1, false, 1.25] }, { name: `${i}-run-a`, where: 'wood', item: i, move: [1, true, 1.1] }, { name: `${i}-run-b`, where: 'wood', item: i, move: [1, true, 1.35] }]),
   { name: 'wagon-ticket', where: 'wagon', item: 'ticket_left' }, { name: 'wagon-flashlight', where: 'wagon', item: 'flashlight' },
-  { name: 'cab-empty', where: 'cab', item: '' }, { name: 'cab-throttle-0.2', where: 'cab', item: '', use: 'throttle', t: 0.2 }, { name: 'cab-brake-0.2', where: 'cab', item: '', use: 'brake', t: 0.2 }, { name: 'cab-whistle-0.2', where: 'cab', item: '', use: 'whistle', t: 0.2 }, { name: 'cab-throttle-0.6', where: 'cab', item: '', use: 'throttle', t: 0.6 }, { name: 'cab-stoke-0.25', where: 'cab', item: 'wood', anim: 26, t: 0.25 },
+  { name: 'cab-empty', where: 'cab', item: '' }, { name: 'cab-throttle-0.2', where: 'cab', item: '', use: 'throttle', t: 0.2 }, { name: 'cab-brake-0.2', where: 'cab', item: '', use: 'brake', t: 0.2 }, { name: 'cab-whistle-0.2', where: 'cab', item: '', use: 'whistle', t: 0.2 }, { name: 'cab-throttle-0.4', where: 'cab', item: '', use: 'throttle', t: 0.4 }, { name: 'cab-stoke-0.25', where: 'cab', item: 'wood', anim: 26, t: 0.25 },
 ].filter((s) => !only || only.some((o) => s.name === o || s.name.startsWith(`${o}-`)));
 const PLACE = { wood, wagon, cab }, SIZES = flag('size') ? [flag('size')] : ['1194x834', '912x420'], bad = [];
 mkdirSync(`${out}/hands`, { recursive: true });
@@ -31,6 +31,7 @@ const pose = (p, s) => p.evaluate(([s]) => {
   const a = globalThis.karpaty, g = a.game, st = a.net.state, step = globalThis.karpatyStep, me = st.entities.get(st.me), id = s.item ? st.items.indexOf(s.item) : 0; document.getElementById('ui').style.visibility = '';
   if (s.item && id < 0) return { none: true };
   me.state = (me.state & 254) | 1 | id << 8; g.hero.play(0, 0); step(50); const T = Math.max(1, Math.round((s.t ?? 0) * 60));
+  if (s.keep) for (let i = 0; i < T; i++) { g.hero.keep(s.keep, 0.2); step(1); }
   if (s.anim) { g.hero.play(s.anim, 0.62, 0.7); step(T); }
   if (s.use) { const f = [...st.entities.values()].find((e) => e.typeName === s.use && e.frame === g.hero.frame), h = g.hero, dx = f.x - h.x, dz = f.z - h.z; h.yaw = Math.atan2(dx, dz); h.pitch = Math.atan2(f.y - h.y - 1.62, Math.hypot(dx, dz)); step(40); s.deed = g.reach.deed; h.play(27, 0.35, 0.8); step(T); }
   if (s.move) { const it = g.q.input, up = it.update, h = g.hero, x = h.x, z = h.z; it.update = (dt) => { up.call(it, dt); it.intents.moveY = s.move[0]; it.intents.sprint = s.move[1]; }; step(Math.round(s.move[2] * 60)); it.update = up; const seen = h.speed; s.back = [x, z]; s.speed = +seen.toFixed(1); }

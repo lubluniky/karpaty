@@ -2,6 +2,7 @@
 import type { Net } from '../net/types.ts';
 import { Do, type Slot } from '../net/proto.gen.ts';
 import { BUILDS, ITEMS, RECIPES } from '../game/data.ts';
+import { nameOf } from './goal.ts';
 import { el } from './dom.ts';
 import { icon } from './icons.ts';
 import { t } from './i18n.ts';
@@ -42,7 +43,7 @@ export function bagPage(body: Element, d: Deps, crate: () => Crate | null): () =
         el('b', '', info, t(`item.${n}`)); el('p', '', info, t(`item.${n}.hint`)); const acts = el('div', 'acts', info), act = (key: string, f: () => void, v?: Record<string, string>) => { const b = el('button', '', acts, t(key, v)); b.type = 'button'; b.onclick = f; };
         if (def?.slot === 'hand') act(q.item === s.self.held ? 'ui.bag.pocket' : 'ui.bag.hand', () => { d.net.act({ do: Do.equip, n: pick }); d.close(); });
         if (def?.kind === 'food') act(def.food ? 'ui.bag.eat' : n === 'tea' ? 'ui.bag.drink' : 'ui.bag.heal', () => d.net.act({ do: Do.eat, n: pick }));
-        if (m && def?.kind !== 'quest') act('ui.bag.give', () => d.net.act({ do: Do.give, id: m.id, item: q.item, n: q.n }), { name: m.name });
+        if (m && def?.kind !== 'quest') act('ui.bag.give', () => d.net.act({ do: Do.give, id: m.id, item: q.item, n: q.n }), { name: nameOf(m) });
         if (def?.kind !== 'quest') act('ui.bag.drop', () => d.net.act({ do: Do.drop, n: pick, item: q.n }));
       } else el('p', 'bag-empty', info, t(own.some((x) => x.n) ? 'ui.bag.pick' : 'ui.bag.empty'));
       recipes(); const r = right.querySelector('.recipes'); if (r) r.scrollTop = scroll;
