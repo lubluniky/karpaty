@@ -19,6 +19,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch, openFrozen, throttle } from './page.mjs';
+import { ours } from './host.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const cap = Number(flag('cap', '1500')), stall = Number(flag('stall', '240')), seeds = flag('seed', '7').split(','), out = flag('out', 'out/pair'), parts = flag('parts'), only = flag('only')?.split(','), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -84,7 +85,7 @@ async function play(name, from, stopAfter, seed) {
   const base = `http://127.0.0.1:${port}/`, b = await launch(), seen = []; let done = false, sec = 0, two = [];
   let why = '', chapter = 0, tail = 0, peeks = 0, pause = Number(flag('pause', '0')); const eyed = new Set(), ended = [false, false]; const gone = [false, false], shot = async (tag, i) => { const p = two[i]; if (gone[i]) { await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); return; } { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
   try {
-    for (let i = 0; i < 100; i++) { if (await fetch(base).then((r) => r.ok, () => false)) break; await sleep(100); }
+    await ours(host, port);
     const sizes = ['1194x834', '912x420'], ctx = await Promise.all(sizes.map((s) => { const [width, height] = s.split('x').map(Number); return b.newContext({ viewport: { width, height } }); })); b.karpaty = {}; for (const [i, c] of ctx.entries()) { await c.addInitScript(pace); if (ear) await ear.hook(c); b.karpaty[`${sizes[i]}@1false`] = c; }
     if (hands || idle) { await ctx[1].close(); ctx[1] = await b.newContext({ viewport: { width: 912, height: 420 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); await ctx[1].addInitScript(pace); if (ear) await ear.hook(ctx[1]); b.karpaty[`${sizes[1]}@1true`] = ctx[1]; }
     const front = hands && !from; two = await Promise.all(sizes.map((size, i) => openFrozen(b, base, { page: front ? `index.html?q=${quality}&dpr=1` : `index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=${quality}&dpr=1` }, { size, touch: !!(hands || idle) && i === 1, lit: !front })));

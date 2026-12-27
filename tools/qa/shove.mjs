@@ -8,6 +8,7 @@ import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { ours } from './host.mjs';
 
 const SEC = Number(process.env.SEC ?? 60), wait = (ms) => new Promise((f) => setTimeout(f, ms)), dir = mkdtempSync(join(tmpdir(), 'shove-')), rows = []; mkdirSync('out', { recursive: true });
 const NAMES = ['', 'кабина', 'салон', 'мастерская'], SCENES = [{ go: 0, cars: [2, 3] }, { go: 0, cars: [1, 2] }, { go: 1, cars: [2, 3] }, { go: 1, cars: [1, 3] }, { off: 1, go: 0, cars: [2, 3] }, { off: 1, go: 1, v: 4, gas: 17, cars: [2, 3] }, { off: 1, go: 1, v: 8, gas: 30, cars: [2, 3] }];
@@ -69,7 +70,7 @@ const host = (save, port, ...a) => { const p = spawn('./karpaty-host', ['-dir', 
 const open = async (port, n) => { const c = await browser.newContext({ viewport: { width: 480, height: 320 } }), p = await c.newPage(); await p.addInitScript(SLOW); p.bad = []; p.on('pageerror', (e) => p.bad.push(e.message)); await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&q=low&hero=${n}`, { timeout: 110000 }); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000 }).catch(async () => { throw new Error(`страница ${n} не собралась: ${await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 200))} ${p.bad.join('; ')}`); }); await p.waitForFunction(() => globalThis.karpaty.game.placed && globalThis.karpaty.net.state.entities.get(globalThis.karpaty.net.state.me), null, { timeout: 30000 }); return p; };
 
 // Одно настоящее сохранение на двоих, дальше правим числа: кто в каком вагоне и едет ли поезд.
-const first = join(dir, 'first.json'); { const h = host(first, PORT, '-new'); await wait(1500); await Promise.all([open(PORT, 0), open(PORT, 1)]); await wait(2500); await h.down(); const j = JSON.parse(readFileSync(first, 'utf8')); if (j.players?.length !== 2) { console.log('ПЛОХО  в сохранении не двое:', JSON.stringify(j.players)?.slice(0, 300), Object.keys(j).join(' ')); process.exit(1); } }
+const first = join(dir, 'first.json'); { const h = host(first, PORT, '-new'); await ours(h.p, PORT); await Promise.all([open(PORT, 0), open(PORT, 1)]); await wait(2500); await h.down(); const j = JSON.parse(readFileSync(first, 'utf8')); if (j.players?.length !== 2) { console.log('ПЛОХО  в сохранении не двое:', JSON.stringify(j.players)?.slice(0, 300), Object.keys(j).join(' ')); process.exit(1); } }
 const only = process.env.SCENE?.split(',').map(Number); // сцены по номерам: на занятой карте восемь страниц сразу не собираются
 await Promise.all(SCENES.map(async ({ go, cars, off, v = 8, gas = 60 }, i) => {
   if (only ? !only.includes(i) : i > 3) return;
@@ -77,7 +78,7 @@ await Promise.all(SCENES.map(async ({ go, cars, off, v = 8, gas = 60 }, i) => {
   try {
     for (const p of j.players) Object.assign(p, { Frame: cars[p.Hero], X: 0, Y: 1.05, Z: cars[p.Hero] === 1 ? -2 : 0 });
     if (go) { Object.assign(j.rules.Engine, { Fire: 95, Pressure: 100, Water: 95, Hand: false, Throttle: gas, Brake: 0, S: 200, V: v }); j.train.S = 200; } writeFileSync(save, JSON.stringify(j));
-    h = host(save, PORT + 1 + i); await wait(1500); for (const _ of cars) nets.push(await proxy(PORT + 1 + i)); const pages = await Promise.all(cars.map((_, n) => open(nets[n].port, n))); let on = true;
+    h = host(save, PORT + 1 + i); await ours(h.p, PORT + 1 + i, { quiet: true }); for (const _ of cars) nets.push(await proxy(PORT + 1 + i)); const pages = await Promise.all(cars.map((_, n) => open(nets[n].port, n))); let on = true;
     if (off) {
       await Promise.all(pages.map((p, n) => p.exposeFunction('ice', async (ms) => { nets[n].freeze(true); await wait(ms); nets[n].freeze(false); })));
       const got = await Promise.all(pages.map((p, n) => p.evaluate(stepoff, [cars[n], 10, go])));
