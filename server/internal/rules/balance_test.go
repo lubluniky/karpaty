@@ -206,9 +206,10 @@ func TestBalance(t *testing.T) {
 		}
 		n := float64(len(l))
 		fmt.Fprintf(&b, "\n## %s (%d игр)\n\n", kind.name, len(l))
-		fmt.Fprintf(&b, "Дошли %.1f %%. Глава %.1f мин (от %.1f до %.1f для 80 %% игр). Падений за игру %.2f, поражений %.2f, ударов %.1f. Разом нападало не больше %.0f. Скучных секунд (минуту ничего не происходило) %.0f.\n\n",
+		fmt.Fprintf(&b, "Дошли %.1f %%. Глава %.1f мин (от %.1f до %.1f для 80 %% игр). Падений за игру %.2f, поражений %.2f, ударов %.1f. Пик одновременных атакующих (p90) %.0f. Секунд сверх минуты без действия или атаки (p50) %.0f.\n\n",
 			100*float64(won)/n, mid(sec, 0.5), mid(sec, 0.1), mid(sec, 0.9), avg(downs), float64(wipes)/n, float64(hurts)/n, mid(foes, 0.9), mid(idle, 0.5))
-		fmt.Fprintf(&b, "Итог | %s | %d/%d | %.2f [%.2f–%.2f] | %.2f/%.2f/%.2f | %.2f/%.2f | %.0f/%.0f | %.0f/%.0f | %.0f/%.0f | %.2f | %d | %d |\n\n",
+		b.WriteString("| Строка | Пара | Финиш | Минуты | Упали/встали/проиграли | Дрова/уголь | Тишина | Бой | Без дел | Таймауты, % | Выброшены светом | Прыгнули |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+		fmt.Fprintf(&b, "| Итог | %s | %d/%d | %.2f [%.2f–%.2f] | %.2f/%.2f/%.2f | %.2f/%.2f | %.0f/%.0f | %.0f/%.0f | %.0f/%.0f | %.2f | %d | %d |\n\n",
 			kind.name, won, len(l), mid(sec, .5), mid(sec, .1), mid(sec, .9), avg(downs), float64(revives)/n, float64(wipes)/n, avg(wood), avg(coal), mid(quiet, .5), mid(quiet, 1), mid(fight, .5), mid(fight, 1), mid(lull, .5), mid(lull, 1), 100*(n-float64(won))/n, ejected, jumps)
 		b.WriteString("| Шаг сделан | минута | упали после него, на игру |\n| --- | --- | --- |\n")
 		for _, k := range order {
