@@ -109,6 +109,9 @@ func (r *Rules) Join(p *game.Player, first bool) {
 	r.show(p)
 	r.showQuests()
 	r.names(p)
+	if r.s.Done && r.s.Over >= 100 && r.g.World.Chapter < 5 { // the last chapter ends with the letter
+		r.sum(p)
+	}
 	p.Touch()
 }
 
@@ -534,6 +537,7 @@ func (r *Rules) restart() {
 		r.play.restart()
 	}
 	r.vira("wake_again", nil)
+	r.s.Air.Echo = r.g.Now
 	r.log("restart", nil)
 }
 

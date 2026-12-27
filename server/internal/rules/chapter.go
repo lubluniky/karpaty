@@ -648,5 +648,6 @@ func (r *Rules) theEnd(dt float32) {
 
 // sum is the last page of a chapter.
 func (r *Rules) sum(p *game.Player) {
+	r.log("last page", p)
 	r.g.Note(p, "chapter_end", map[string]any{"chapter": r.g.World.Chapter, "next": r.s.Next, "sec": int(r.g.Now), "stats": r.s.Stats})
 }

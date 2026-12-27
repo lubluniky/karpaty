@@ -49,6 +49,11 @@ def half():
 def note():
     from world import script
     return torn("note", .148, .21, lambda v: .0012 * math.sin(v * 40) + .001 * math.sin(v * 17), lambda m: script(m, 21), .0005, lambda x, z: .010 * abs(z / .21 * 2) ** 1.6 + .0035 * abs(math.sin(x * 21)) + .004 * math.exp(-(abs(z) / .02)), 10, 6)
+def hammer():
+    """Молоток в руку: хват внизу рукояти, боёк к −Z, узкий конец назад."""
+    it = simple("hammer", "cross_pein_hammer", 1300, .7, .85, rot=(0, 90, 0), zero=False); c = it.center(y=-.055); it.place((c[0], -.055, c[2])); it.extra = dict(radius=.013); it.flip = True; g0 = it.grade
+    def g(m): g0(m); f = step(m.p[:, 2], .036, .043) * step(m.p[:, 1], .19, .20); m.color = mix(m.color, np.array((.52, .51, .49), F), f * .8); m.rough = mix(m.rough, .3, f); hand(m, (0, 0, 0), .10, .6)
+    it.grade = g; return it
 def crowbar():
     it = simple("crowbar", "crowbar_01", 600, .5, .8, zero=False); p = pts(it.lo); y0, y1 = p[:, 1].min(), p[:, 1].max(); c = it.center(y=y0 + (y1 - y0) * .30); it.place((c[0], y0 + (y1 - y0) * .30, c[2])); it.extra = dict(grip2=[0, round((y1 - y0) * .32, 3), 0]); it.flip = True; return it
 def bucket():
@@ -94,5 +99,5 @@ def nailgun():
     def g(m):
         L = lum(m.color); y, z = m.p[:, 1], m.p[:, 2]; body = (np.hypot(m.p[:, 0], y - .098) > .0335) & (y > .055) | (np.hypot(y - .036, z - .112) < .052) & (np.abs(m.p[:, 0]) < .0216) & (y < .088) & (z > .058); c = np.array((.30, .16, .045), F)[None] * (np.clip(L / L.mean(), .6, 1.5))[:, None]; m.color = np.where(body[:, None], c, m.color); m.rough = np.where(body, .55, m.rough); m.metal = np.where(body, 0, m.metal); worn(m, .85); rusty(m, .45, 34, .05, .4); hand(m, (0, 0, 0), .07, .5); grime(m, .6, f=36)
     it = pair("nailgun", mk, .004, g, muzzle=[0, .098, .184]); it.flip = True; return it
-ALL = {f.__name__: f for f in (plank, nails, iron, cloth, half, note, crowbar, bucket, gear, bulb, fuse, key, coat, nailgun)}
+ALL = {f.__name__: f for f in (plank, nails, iron, cloth, half, note, hammer, crowbar, bucket, gear, bulb, fuse, key, coat, nailgun)}
 if __name__ == "__main__": run(__file__, list(ALL), ALL)
