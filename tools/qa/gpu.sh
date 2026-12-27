@@ -34,12 +34,16 @@ export PATH=/root/shots/node/bin:/root/shots/go/bin:\$PATH GOPATH=/root/shots/go
 ( flock 9; cd /root/shots
   [ -f ok1 ] || { mkdir -p node; V=\$(curl -sfL https://nodejs.org/dist/latest-v24.x/ | grep -o 'node-v24[0-9.]*-linux-x64.tar.xz' | head -1); curl -sfL https://nodejs.org/dist/latest-v24.x/\$V | tar xJ -C node --strip-components 1
     npm init -y >/dev/null; npm i --silent --no-audit --no-fund playwright@1.66.1; npx playwright install --with-deps chromium >inst.log 2>&1; touch ok1; }
+  # Без libEGL Chromium молча рисует процессором: 12 ядер на страницу, карта стоит.
+  ldconfig -p | grep -q libEGL.so.1 && ldconfig -p | grep -q libGLESv2.so.2 || { apt-get update -qq && apt-get install -y -qq libegl1 libgles2; } >egl.log 2>&1
   [ -x go/bin/go ] || curl -sfL https://go.dev/dl/\$(curl -sfL 'https://go.dev/VERSION?m=text' | head -1).linux-amd64.tar.gz | tar xz
 ) 9>/root/shots/.lock
 cd $R; H=\$(sha1sum package-lock.json | cut -c1-12); M=/root/shots/nm-\$H
 ( flock 9; [ -f \$M/ok ] || { mkdir -p \$M; cp package.json package-lock.json \$M/; (cd \$M && npm ci --silent --no-audit --no-fund && touch ok); } ) 9>/root/shots/.lock
 rm -rf node_modules; cp -rs \$M/node_modules node_modules 2>/dev/null || cp -r \$M/node_modules node_modules
 [ -e node_modules/playwright ] || cp -r /root/shots/node_modules/playwright /root/shots/node_modules/playwright-core node_modules/
+# Процессов на карте 16 896 на всех, браузер берёт под сотню. Тесно — ждём до пяти минут, а не валим соседей и поезд.
+for i in \$(seq 60); do U=\$(cat /sys/fs/cgroup/pids.current 2>/dev/null || cat /sys/fs/cgroup/pids/pids.current 2>/dev/null || echo 0); [ "\$U" -gt 12000 ] || break; [ \$i != 1 ] || echo "на карте тесно: \$U процессов, жду"; sleep 5; done
 npx vite build --logLevel warn; mkdir -p out
 $CMD
 E2

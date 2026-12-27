@@ -7,7 +7,8 @@ import { onLang, t } from './i18n.ts';
 import { DOWN } from './gate.ts';
 import { createAids, type Aids } from './aids.ts';
 import { createFall } from './fall.ts';
-import { chief, createGoal, nameOf, type Points, type Spot } from './goal.ts';
+import { nameOf } from './who.ts';
+import { chief, createGoal, type Points, type Spot } from './goal.ts';
 
 const FAR = 28, NAMED = 20, PADS = 196;
 /** Эти задания на виду всё время: человек ещё учится. */
@@ -22,7 +23,7 @@ export interface Hud {
   marker(id: string, x: number, y: number, visible: boolean): void;
   goal(out: Spot, points?: Points): boolean;
   say(who: string, key: string, seconds?: number): void;
-  /** Готовая строка внизу, без имени. */ line(text: string, seconds: number): void;
+  /** Готовая строка внизу, без имени. */ line(text: string, seconds: number, who?: string): void;
   toast(key: string, n?: number): void;
   hurt(power: number): void;
   show(v: boolean): void;
@@ -101,7 +102,7 @@ export function createHud(parent: Element, net: Net): Hud {
       const e = at[id]; if (e) e.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`;
     },
     say(who, k, seconds) { sayKey = k; const s = t(k); const f = who === 'lad' ? 0 : who === 'lass' ? 1 : -1; rWho.set(f < 0 ? t(`ui.radio.${who}`) : nameOf(net.state.mates.find((m) => m.fig === f))); rT.set(s); tRadio = seconds ?? Math.max(3, 1.6 + s.length * 0.062); fR.set(false); void radio.offsetWidth; fR.set(true); },
-    line(w, seconds) { sayKey = ''; rWho.set(''); rT.set(w); tRadio = seconds; fR.set(false); void radio.offsetWidth; fR.set(true); },
+    line(w, seconds, who) { sayKey = ''; rWho.set(who ? t(who) : ''); rT.set(w); tRadio = seconds; fR.set(false); void radio.offsetWidth; fR.set(true); },
     goal(out, points) { return after <= 0 && !fall.on && aim.find(out, points) && !(hinted && aim.far < 1.6) && !(aim.step === 'ch1.radio.1' && aids.waits); },
     toast(k, n) { if (aids.turn(k) || k === 'msg.down' || (fall.on && !k.startsWith('item.'))) return; if (calling() && k === 'msg.need_wood') return; if (hintUp && k === hintOf) return; if (WAITS.test(k) && (tRadio > 0 || (late.length && tNote > 0))) { if (!late.some((q) => q[0] === k)) late.push([k, n ?? 0]); if (late.length > 3) late.shift(); return; } aim.blame(k); const w = t(k, { n: n ?? 0 }); nT.set(w); fLong.set(w.length > 24); tNote = Math.max(2.6, 1.4 + w.length * 0.06); fN.set(true); },
     woke() { after = 3; said = false; fN.set(false); tNote = 0; late.length = 0; },
@@ -124,7 +125,7 @@ export function createHud(parent: Element, net: Net): Hud {
       // цель: показали, когда сменилась, и убрали
       const q = chief(s.quests), any = q !== null; if (q) {
         let side = null; for (let i = 0; i < s.quests.length; i++) { const x = s.quests[i]!; if (!x.done && x !== q) { side = x; break; } } // побочное: мелкой строкой под главным
-        const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}${side ? `+${side.id}.${side.step}` : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(`${st}.`)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.back') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); if (w === hintOf) hintOf = ''; const sk = side ? `quest.${side.id}.${side.step}` : '', sw = sk ? t(sk) : ''; tail = out ? w0 : sw === sk ? '' : sw; tip2 = hintOf ? w : ''; } }
+        const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}${side ? `+${side.id}.${side.step}` : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(`${st}.`)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.back') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `${k}.hint`; if (t(hintOf) === hintOf) hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); /* у шага своя подсказка, пустая — никакой */ if (w === hintOf) hintOf = ''; const sk = side ? `quest.${side.id}.${side.step}` : '', sw = sk ? t(sk) : ''; tail = out ? w0 : sw === sk ? '' : sw; tip2 = hintOf ? w : ''; } }
       age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && age > 14 && age < 44; qH.set(hintNow ? tip2 : tail); fQH.set(hintNow || tail !== ''); hintUp = hintNow;
       // Цель на экране всегда, так решил дирижёр: в покое, лёжа и сразу после пробуждения она только бледнеет.
       const calm = after > 0 || fall.on || !open(); fQ.set(any); fQC.set(calm); fCalm.set(calm);

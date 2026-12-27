@@ -105,7 +105,7 @@ def boiler():
     x, y0, y1, z0, z1, ye = .40, 1.24, 2.10, ZP + .10, 0., 1.92      # потолок топки падает вперёд: сверху её закрывает низкий котёл loco-nose
     add("glow.furnace", [(-x, y0, z0), (x, y0, z0), (x, y1 - .15, z0), (-x, y1 - .15, z0), (-x, y0, z1), (x, y0, z1), (x, ye - .16, z1), (-x, ye - .16, z1), (-.22, y1, z0), (.22, y1, z0), (.20, ye, z1), (-.20, ye, z1)], [(0, 3, 7, 4), (1, 5, 6, 2), (4, 7, 11, 10, 6, 5), (3, 8, 11, 7), (2, 6, 10, 9), (8, 9, 10, 11)], "fire.wall", 0, 1, False); inward(OBJ[-1], (0, 1.62, -.4))
     add("glow.furnace", [(-x, y0, z0), (-.18, y0, z0), (-.18, 1.80, z0), (-x, 1.80, z0), (.18, y0, z0), (x, y0, z0), (x, 1.80, z0), (.18, 1.80, z0), (-x, y1, z0), (x, y1, z0), (-.18, 1.49, z0), (.18, 1.49, z0)], [(0, 1, 2, 3), (4, 5, 6, 7), (3, 6, 9, 8), (1, 4, 11, 10)], "fire.wall", 0, 1, False); inward(OBJ[-1], (0, 1.62, -.4))
-    box((0, 1.80, -.24), (.76, .06, .40), "fire.wall", .01, (-.38, 0, 0), name="glow.furnace"); n = 20
+    box((0, 1.78, -.32), (.64, .06, .34), "fire.wall", .01, (-.38, 0, 0), name="glow.furnace"); n = 20
     def bed(u, w): return 1.335 + .055 * noise.noise(Vector((u * 9, w * 9, 1))) + .045 * noise.noise(Vector((u * 24, w * 24, 4))) + .05 * (w ** 2)
     add("glow.firebed", [(-x + 2 * x * i / n, bed(i / n - .5, j / n), z0 + (z1 - z0) * j / n) for j in range(n + 1) for i in range(n + 1)], [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)], "fire.bed", 0, 1, True, 60); inward(OBJ[-1], (0, 3, -.4))
 

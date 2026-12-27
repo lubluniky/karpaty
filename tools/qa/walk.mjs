@@ -21,7 +21,7 @@ const one = async (b, n) => {
   try { await goto(p, all[n]); const s = await stats(p), png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); if (args.includes('--top')) tops[n] = await heavy(p); p.missing.forEach((f) => missing.add(f)); spent.push([n, opened - t, Date.now() - opened]); return { s, png, errors: [...new Set(p.errors)] }; } finally { await p.close(); }
 };
 await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, async () => {
-  const b = await launch();
+  const b = await launch({ gpu: true });
   for (let n; (n = queue.shift()); ) {
     try {
       const { s, png, errors } = await one(b, n); got[n] = s;
@@ -34,7 +34,7 @@ await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, async () 
 }));
 
 // Общий лист и проверка на чёрный кадр: разброс яркости почти ноль.
-const b = await launch(), p = await b.newPage({ viewport: { width: 1600, height: 900 } }), shot = names.filter((n) => got[n]);
+const b = await launch({ gpu: true }), p = await b.newPage({ viewport: { width: 1600, height: 900 } }), shot = names.filter((n) => got[n]);
 await p.setContent(`<style>body{margin:0;background:#111;color:#ddd;font:13px system-ui;display:grid;grid-template-columns:repeat(5,1fr);align-content:start;gap:6px;padding:6px}img{width:100%;display:block}</style>${shot.map((n) => `<div><img id="${n}" src="data:image/png;base64,${readFileSync(`${out}/walk/${n}.png`).toString('base64')}">${n}: ${got[n].calls} выз., ${Math.round(got[n].tris / 1000)} тыс., ${got[n].mb} МБ</div>`).join('')}`);
 const light = await p.evaluate(async () => { const r = {}; for (const i of document.images) { await i.decode(); const c = document.createElement('canvas'); c.width = 64; c.height = 48; const g = c.getContext('2d'); g.drawImage(i, 0, 0, 64, 48); const d = g.getImageData(0, 0, 64, 48).data; let a = 0, q = 0; for (let k = 0; k < d.length; k += 4) { const y = d[k] * 0.21 + d[k + 1] * 0.72 + d[k + 2] * 0.07; a += y; q += y * y; } const n = d.length / 4; a /= n; r[i.id] = [Math.round(a * 10) / 10, Math.round(Math.sqrt(Math.max(0, q / n - a * a)) * 10) / 10]; } return r; });
 for (const n of shot) { got[n].light = light[n]; if (light[n][1] < 1.5) bad.push(`${n}: кадр пустой, разброс яркости ${light[n][1]}`); }

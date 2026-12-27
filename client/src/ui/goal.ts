@@ -1,12 +1,9 @@
 /** Где вещь из задания. Место берём у живых предметов из сети: сдвинули вещь или поезд — метка идёт следом. */
 import type { Net, NetEntity } from '../net/types.ts';
 import { Kind } from '../net/proto.gen.ts';
-import { t } from './i18n.ts';
 
 /** Главное задание: первое несделанное. Щиты на окна по желанию, поэтому уступают любому другому. */
 export const chief = <Q extends { id: string; done: boolean }>(quests: readonly Q[]): Q | null => { let side: Q | null = null; for (let i = 0; i < quests.length; i++) { const q = quests[i]!; if (q.done) continue; if (!q.id.endsWith('.windows')) return q; side ??= q; } return side; };
-/** Имя напарника; бота и того, кто пришёл без имени, зовём другом. */
-export const nameOf = (m: { name: string } | null | undefined): string => m?.name.trim() || t('ui.friend');
 
 export interface Spot { x: number; y: number; z: number }
 export type Points = Record<string, { x: number; z: number; y?: number } | undefined>;
@@ -19,7 +16,7 @@ const WANT: Record<string, Want> = {
   'ch1.windows.0': { aboard: true, then: { item: 'nails' } }, 'ch1.windows.1': { aboard: true, then: { fit: 'workbench' } }, 'ch1.windows.2': { aboard: true },
   'ch1.steam.0': { fit: 'firebox' },
   'ch1.depart.0': { fit: 'handbrake' }, 'ch1.depart.1': { aboard: true }, 'ch1.depart.2': { fit: 'throttle' },
-  'ch1.tree.0': { item: 'saw', then: { point: 'tree' } }, 'ch1.go_on.0': { aboard: true },
+  'ch1.tree.0': { item: 'saw' }, 'ch1.tree.1': { point: 'tree' }, 'ch1.go_on.0': { aboard: true },
 };
 /** Отказ и вещь, в которой дело. */
 const BLAME: Record<string, Want> = { 'fail.handbrake': { fit: 'handbrake' } };
