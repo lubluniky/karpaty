@@ -72,6 +72,8 @@ export function jacket(k: 0 | 1): SVGSVGElement {
 <path d="M28 35h15v3H28zM57 35h15v3H57z" fill="${c}" opacity=".75"/><path d="m27 74 13-10M73 74 60 64" stroke="${c}" stroke-width="2"/><path d="M22 82c10 3 46 3 56 0" fill="none" stroke="${c}" stroke-width="1.300"/>
 <path d="M17 24c-5 6-7 14-9 25M37 40c-2 12-2 24 0 38M64 44c1 11 1 21-1 33" fill="none" stroke="${d}" stroke-width="1.300" opacity=".32"/></svg>`, 'jacket');
 }
+/** Фигура: знак, какие висят на дверях в вагонах. 0 мужская, 1 женская, как fig в протоколе. */
+export const person = (k: 0 | 1): SVGSVGElement => svg(`<svg viewBox="0 0 40 60" aria-hidden="true"><circle cx="20" cy="8" r="6.200"/>${k ? '<path d="M14.500 17h11c2 0 3 1 3.600 2.800l5 14.200-3.600 1.400-4.600-11L31 43h-5.500v14h-4.300V43h-2.400v14h-4.300V43H9l5.100-18.600-4.600 11L5.900 34l5-14.200C11.500 18 12.500 17 14.500 17Z"/>' : '<path d="M13 17h14c3 0 5 2 5 5v16h-4V24h-1v33h-5.600V39h-2.800v18H13V24h-1v14H8V22c0-3 2-5 5-5Z"/>'}</svg>`, 'person');
 /** Пустая половина билета: дальше её заполняет экран. */
 export function half(parent: Element): { root: HTMLDivElement; body: HTMLDivElement } {
   const root = el('div', 'ticket', parent); root.append(paper()); return { root, body: el('div', 'tk', root) };
