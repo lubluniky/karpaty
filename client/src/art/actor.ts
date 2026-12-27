@@ -27,7 +27,7 @@ export class Actor implements MonsterView, PartnerView {
   private head: Object3D | null = null; private readonly clean = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>(); private readonly gaze = new Vector3(); private hasGaze = false; private yaw = 0; private pitch = 0; private tilt = 0;
   private eyes: { l?: Object3D; r?: Object3D; ll?: Object3D; lr?: Object3D; shut: number } = { shut: 0 }; private blink = 2; private dart = 0; private ex = 0; private ey = 0;
   private readonly dissolve = { value: 0 }; private pace: Moving = PACE; private solo: ReadonlySet<string> = ONCE; private pose: Pose | null = null; private tall = 1.6; private held: Object3D | null = null; private readonly mine: MeshStandardMaterial[] = [];
-  constructor(id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
+  constructor(id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
 
   private dress(m: Model): void {
     const o = clone(m.root) as Group; this.pace = { ...PACE, ...(m.info.pace as Moving | undefined) }; const seen = new Map<MeshStandardMaterial, MeshStandardMaterial>();
@@ -52,8 +52,9 @@ export class Actor implements MonsterView, PartnerView {
     const once = this.solo.has(n ?? ''); if (act === this.cur && !once) return;
     act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.enabled = true; act.setEffectiveWeight(1).play(); if (this.cur && this.cur !== act) this.cur.crossFadeTo(act, once ? 0.08 : FADE, false); this.cur = act; this.name = n ?? 'idle';
   }
-  /** State и Value существа. Без words ничего не делает. */
-  mark(state: number, value: number): void { if (!this.words) return; const w = this.words(state, value), old = this.pose; if (w === old) return; this.pose = w; if (!w.gaze) this.hasGaze = false; if (w.clip === (old?.clip ?? null)) return; this.seq = -1; this.setState(this.want, this.speed); }
+  /** State и Value существа. Есть только у тех, у кого есть words: по нему игра отличает, чей взгляд ведёт сервер. */
+  readonly mark?: (state: number, value: number) => void;
+  private pick(w: Pose): void { const old = this.pose; if (w === old) return; this.pose = w; if (!w.gaze) this.hasGaze = false; if (w.clip === (old?.clip ?? null)) return; this.seq = -1; this.setState(this.want, this.speed); }
   update(dt: number, lod: Lod): void {
     if (!this.mixer) return;
     if (lod !== this.lod) { this.lod = lod; for (let i = 0; i < this.lods.length; i++) { const on = i === Math.min(lod, this.lods.length - 1); for (const o of this.lods[i] ?? []) o.visible = on; } }
