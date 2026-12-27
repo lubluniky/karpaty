@@ -99,7 +99,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     if ((w = q('windows'))) {
       if (!first) return count('wood') ? fill() : step(2, 0, 2, 0.8);
       if (w.step === 0) { const e = find('nails'); if (e) use(e, 0.5); else press(false); return; }
-      if (count('plank') < 2) { if (step(3, 0.2, 1.6, 0.4)) act({ do: Do.craft, n: s.recipes.indexOf('plank') }, 1.5); return; }
+      if (count('plank') < 2) { if (step(3, 0.2, 1.6, 0.4)) act({ do: Do.craft, n: s.recipes.indexOf('plank') }, 4); return; } // пила идёт дольше полутора секунд; переспросил раньше — доски уже есть, и кнопки по праву нет
       const e = find('window', (x) => x.frame === 2 && !(x.state & 8)); if (e) use(e, 0.45, Do.use, e.x * 0.5); return;
     }
     if (q('steam')) return first ? stoke(65) : count('wood') ? fill() : step(2, 0, 2, 0.8);
