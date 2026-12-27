@@ -29,7 +29,8 @@ export class Game implements System {
   readonly torch: Lamp; readonly headlight: Lamp; /** Вещь под взглядом чуть теплеет. */ readonly hint: Lamp;
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
-  private told = false;
+  private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
+  private told = false; private settle = 0;
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
@@ -62,6 +63,8 @@ export class Game implements System {
     if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; h.place(f, x, y, z, yaw, s.frames, w); this.placed = true; }
     if (!this.placed) return;
     if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
+    // Лампы разгорелись — снимаем салоны для отражений в окнах, один раз.
+    if (this.settle < 0.8 && h.frame > 0 && (this.settle += dt) >= 0.8) this.roll.shoot();
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
     h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);
@@ -73,7 +76,8 @@ export class Game implements System {
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way / (h.speed > 4.2 ? 1.6 : 1.25)); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
-    audio.listener(this.eyes.pos.x, this.eyes.pos.y, this.eyes.pos.z, h.wyaw); audio.scene('ride', clamp(Math.abs(s.train.v) / 14, 0, 1)); audio.scene('inside', h.frame > 1 && !h.roof ? 1 : 0); audio.scene('danger', clamp(1 - this.beings.threat / 16, 0, 1));
+    audio.listener(this.eyes.pos.x, this.eyes.pos.y, this.eyes.pos.z, h.wyaw); audio.scene('ride', clamp(Math.abs(s.train.v) / 14, 0, 1)); audio.scene('inside', h.frame > 1 && !h.roof ? 1 : 0); audio.scene('cab', h.frame === 1 ? 1 : 0); const loco = s.frames[1]; if (loco && audio.train) { const q = this.tone, t = s.train; q.v = t.v; q.fire = t.fire / 100; q.pressure = t.pressure / 100; q.throttle = t.throttle / 100; q.brake = t.brake / 100; audio.train(loco, loco.yaw, q); }
+    audio.scene('danger', clamp(1 - this.beings.threat / 16, 0, 1));
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
   }
   private onTrack(w: World): boolean { const q = w as World & { nearestS?: (x: number, z: number) => number }; void q; for (let f = 1; f < this.q.net.state.frames.length; f++) { const p = this.q.net.state.frames[f]; if (p && Math.hypot(p.x - this.hero.at.x, p.z - this.hero.at.z) < 6) return true; } return false; }

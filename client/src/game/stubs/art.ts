@@ -1,11 +1,11 @@
 /** Временные модели нужного размера, пока montage не прислал свои: темнота, силуэты, форма. Стирается целиком, как только придёт client/src/art. */
-import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial, Object3D, SphereGeometry, Vector2, type BufferGeometry, type Material } from 'three';
+import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial, Object3D, SphereGeometry, Vector2, Vector3, type BufferGeometry, type Material } from 'three';
 import { Anim } from '../../net/proto.gen.ts';
 import type { ActorView, Art, HandsView, PartnerView, PropView, TrainView } from '../art.ts';
 import { TRAIN } from '../train.ts';
 
 const std = (color: number, roughness = 0.8, metalness = 0) => new MeshStandardMaterial({ color, roughness, metalness });
-const M = { wood: std(0x4a2f1c, 0.55), floor: std(0x33261b, 0.9), iron: std(0x1b1d1f, 0.5, 0.7), brass: std(0x8a6a2c, 0.35, 0.9), skin: std(0xb98a6d, 0.6), mustard: std(0x8a6414, 0.9), navy: std(0x1c2b45, 0.9), dark: std(0x14161a, 0.9), grey: std(0x6e6c68, 0.95), face: std(0xa39d92, 0.75), leather: std(0x3a1d14, 0.45), bark: std(0x3b2b20, 0.95), glow: new MeshStandardMaterial({ color: 0x221508, emissive: 0xffb060, emissiveIntensity: 3 }), fire: new MeshStandardMaterial({ color: 0x100500, emissive: 0xff5a14, emissiveIntensity: 4 }), paper: std(0xb7a67c, 0.8) };
+const M = { wood: std(0x4a2f1c, 0.55), floor: std(0x33261b, 0.9), iron: std(0x1b1d1f, 0.5, 0.7), brass: std(0x8a6a2c, 0.35, 0.9), skin: std(0xb98a6d, 0.6), mustard: std(0x8a6414, 0.9), navy: std(0x1c2b45, 0.9), dark: std(0x14161a, 0.9), coat: std(0x0b0c0e, 0.95), pale: std(0x3b3936, 0.7), grey: std(0x6e6c68, 0.95), face: std(0xa39d92, 0.75), leather: std(0x3a1d14, 0.45), bark: std(0x3b2b20, 0.95), glow: new MeshStandardMaterial({ color: 0x221508, emissive: 0xffb060, emissiveIntensity: 3 }), fire: new MeshStandardMaterial({ color: 0x100500, emissive: 0xff5a14, emissiveIntensity: 4 }), paper: std(0xb7a67c, 0.8) };
 const put = (g: BufferGeometry, m: Material, p: Object3D, x = 0, y = 0, z = 0, cast = true) => { const o = new Mesh(g, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; p.add(o); return o; };
 const box = (w: number, h: number, d: number) => new BoxGeometry(w, h, d), tube = (r: number, l: number, s = 16) => new CylinderGeometry(r, r, l, s), pill = (r: number, l: number) => new CapsuleGeometry(r, l, 6, 14);
 
@@ -42,11 +42,11 @@ function tool(item: string): Group {
   return g;
 }
 class HandStub implements HandsView {
-  readonly root = new Group(); private readonly r = new Group(); private readonly l = new Group(); private readonly held = new Group(); private s = 0; private t = 0;
+  readonly root = new Group(); private readonly r = new Group(); private readonly l = new Group(); private readonly held = new Group(); private s = 0; private t = 0; private readonly calm = new Vector3(); private up = 0;
   constructor() { for (const [g, x] of [[this.r, 0.19], [this.l, -0.2]] as const) { const arm = put(pill(0.043, 0.34), M.mustard, g, 0, -0.05, 0.2, false); arm.rotation.x = 1.42; put(new SphereGeometry(0.043, 14, 12), M.skin, g, 0, -0.012, -0.03, false).scale.set(0.95, 0.8, 1.25); g.position.set(x, -0.235, -0.56); this.root.add(g); } this.held.position.set(0, 0.015, -0.05); this.held.rotation.set(-0.55, 0, 0.3); this.r.add(this.held); }
-  setItem(i: string | null): void { this.held.clear(); if (i) { const t = tool(i); this.held.rotation.set(i === 'flashlight' ? 0 : -0.55, 0, i === 'flashlight' ? 0 : 0.3); if (i === 'flashlight') t.rotation.y = Math.PI; t.traverse((o) => { o.castShadow = false; }); this.held.add(t); } this.l.visible = i !== 'flashlight'; }
+  setItem(i: string | null): void { this.held.clear(); if (i) { const t = tool(i); this.calm.set(i === 'axe' ? -1.25 : i === 'flashlight' ? 0 : -0.55, 0, i === 'flashlight' ? 0 : i === 'axe' ? -0.5 : 0.3); if (i === 'flashlight') t.rotation.y = Math.PI; t.traverse((o) => { o.castShadow = false; }); this.held.add(t); } this.l.visible = i !== 'flashlight'; }
   setState(s: number): void { this.s = s; this.t = 0; }
-  update(dt: number): void { this.t += dt; const q = Math.min(1, this.t / 0.5); let rx = 0, z = 0, lift = 0; if (this.s === Anim.chop || this.s === Anim.attack) { rx = q < 0.35 ? 0.9 * q / 0.35 : 0.9 - 2.1 * Math.min(1, (q - 0.35) / 0.12) + 1.2 * Math.max(0, (q - 0.5) / 0.5); z = q > 0.35 ? -0.14 * Math.sin(Math.min(1, (q - 0.35) / 0.65) * Math.PI) : 0.05; lift = rx * 0.12; } else if (this.s === Anim.gather || this.s === Anim.revive || this.s === Anim.stoke || this.s === Anim.pull) { z = -0.18 * Math.sin(q * Math.PI); } this.r.rotation.x = rx; this.r.position.set(0.19 - Math.abs(rx) * 0.06, -0.235 + lift, -0.56 + z); this.l.position.z = -0.56 + z * 0.7; }
+  update(dt: number): void { this.t += dt; const q = Math.min(1, this.t / 0.5); let rx = 0, z = 0, lift = 0; const swing = (this.s === Anim.chop || this.s === Anim.attack) && this.t < 0.6; this.up += ((swing ? 1 : 0) - this.up) * Math.min(1, dt * (swing ? 20 : 6)); this.held.rotation.set(this.calm.x * (1 - this.up) - 0.3 * this.up, 0, this.calm.z * (1 - this.up) + 0.2 * this.up); if (this.s === Anim.chop || this.s === Anim.attack) { rx = q < 0.35 ? 0.9 * q / 0.35 : 0.9 - 2.1 * Math.min(1, (q - 0.35) / 0.12) + 1.2 * Math.max(0, (q - 0.5) / 0.5); z = q > 0.35 ? -0.14 * Math.sin(Math.min(1, (q - 0.35) / 0.65) * Math.PI) : 0.05; lift = rx * 0.12; } else if (this.s === Anim.gather || this.s === Anim.revive || this.s === Anim.stoke || this.s === Anim.pull) { z = -0.18 * Math.sin(q * Math.PI); } this.r.rotation.x = rx; this.r.position.set(0.19 - Math.abs(rx) * 0.06, -0.235 + lift, -0.56 + z); this.l.position.z = -0.56 + z * 0.7; }
   dispose(): void {}
 }
 class TrainStub implements TrainView {
@@ -74,5 +74,5 @@ class TrainStub implements TrainView {
 class PropStub implements PropView { readonly root = new Group(); constructor(kind: string) { this.root.add(tool(kind)); this.root.children[0]!.position.y = 0.08; } setLevel(): void {} setDamage(): void {} hit(): void {} update(): void {} dispose(): void {} }
 
 export const stubArt: Art = {
-  initArt() {}, preloadArt: () => Promise.resolve(), createTrain: () => new TrainStub(), createHands: () => new HandStub(), createPartner: (j) => new Figure(M[j], M.dark, M.skin), createMonster: (): ActorView => new Figure(M.grey, M.grey, M.face, 0.86, true), createProp: (k) => new PropStub(k), fx: { burst() {} }, updateArt() {},
+  initArt() {}, preloadArt: () => Promise.resolve(), createTrain: () => new TrainStub(), createHands: () => new HandStub(), createPartner: (j) => new Figure(M[j], M.dark, M.skin), createMonster: (): ActorView => new Figure(M.coat, M.coat, M.pale, 0.86, true), createProp: (k) => new PropStub(k), fx: { burst() {} }, updateArt() {},
 };
