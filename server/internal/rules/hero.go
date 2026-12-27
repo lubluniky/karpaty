@@ -60,6 +60,10 @@ type Hero struct {
 	failed                      float64
 	why                         string
 	acted, pulled               float64
+	did                         float64 // when they last cut, took, built, stoked
+	told                        float64 // when they were last given something to do
+	press                       float64 // when the hand comes to the button of the radio
+	making                      int     // the recipe the hands are busy with, until cool is over
 	waits                       bool
 	now, next                   proto.Act // what they do, and what waits for the hands
 	looked, called              float64
@@ -231,6 +235,13 @@ func (r *Rules) heroes(dt float32) {
 			h.back = r.d.Down.Back // it is counted from when they see something
 		}
 		h.cool, h.dodge, h.dodging, h.grace = h.cool-dt, h.dodge-dt, h.dodging-dt, h.grace-dt
+		if h.making > 0 && h.cool <= 0 {
+			r.made(p, h.making)
+		}
+		if h.press > 0 && r.g.Now >= h.press {
+			h.press = 0
+			r.touched(r.d.radio, p)
+		}
 		if h.waits && h.cool <= 0 {
 			h.waits = false
 			if a := h.next; r.up(p) {

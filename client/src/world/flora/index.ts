@@ -9,7 +9,7 @@ import type { Engine, Quality, System } from '../../engine/types.ts';
 import { heightAt, tileAt, EDGE, TILE, type WorldData } from '../data.ts';
 import { shootFar } from './far.ts';
 import { createNeedles } from './needles.ts';
-import { common, CUT, FADE, FALL_FROM, FALL_POW, farMaterial, FELL, MELT, MELTED, NEVER, plantDepth, plantMaterial, STRIDE } from './material.ts';
+import { common, CUT, FADE, FALL_FROM, FALL_POW, farMaterial, FELL, MELT, MELTED, NEVER, plantDepth, plantMaterial, STRIDE, STUMP_H } from './material.ts';
 import OBJECTS from '@data/objects.json';
 import { Mesh3, sharing } from './mesh.ts';
 import * as P from './plants.ts';
@@ -76,8 +76,8 @@ export function createFlora(d: WorldData): Flora {
   const tough = (i: number) => TOUGH[d.types[d.type[i]!]!]?.hp ?? 18;
   /** Радиус ствола у реза, м. */
   const girth = (i: number) => { const p = P.SPRUCE[variant[i]!]!; return p.R * (1 - CUT / p.H) ** 0.9 * 1.04 + 0.015; }, tall = (i: number) => P.SPRUCE[variant[i]!]!.H * S[i * STRIDE + 3]!;
-  /** Зарубка глубиной part от прочности: видна с первого удара, к последнему доходит до двух третей ствола. */
-  const notch = (i: number, part: number) => { const R = Math.max(1, Math.round(girth(i) * S[i * STRIDE + 3]! * 1000)); S[i * STRIDE + 15] = part > 0 ? R + 0.1 + 0.56 * Math.min(1, part) : 0; };
+  /** Зарубка глубиной part от прочности: видна с первого удара, к последнему доходит почти до сердцевины. */
+  const notch = (i: number, part: number) => { const R = Math.max(1, Math.round(girth(i) * S[i * STRIDE + 3]! * 1000)); S[i * STRIDE + 15] = part > 0 ? R + 0.12 + 0.32 * Math.min(1, part) : 0; };
   /** Куда падать: от рубящего, но не на рельсы и не на дом. Считается только из мира и угла с сервера, поэтому у обоих игроков одинаково. */
   function lean(i: number, want: number): number {
     const x = d.x[i]!, z = d.z[i]!, L = tall(i), bad: number[] = []; let best = want, cost = 1e9;
@@ -233,7 +233,7 @@ export function createFlora(d: WorldData): Flora {
       if (cut) {
         if (falls) for (const t of STEPS) if (gone[i]! + t > now && gone[i]! + t < wake) wake = gone[i]! + t;
         if (k.tree && seen && dist < l.mid) {
-          const w = 0, p = stump!.full[w]!, a = p.push(S, i); if (a >= 0) { const D = p.data, w2 = girth(i) / P.STUMP; D[a + 3] = S[o + 3]! * w2; D[a + 6] = -99; D[a + 7] = NEVER; D[a + 8] = CUT / (P.STUMP_H * w2); D[a + 9] = 0; D[a + 11] = 3;  if (stump!.shade[w] && dist < l.cast) stump!.shade[w]!.copy(p.data.subarray(a, a + STRIDE), 1); }
+          const w = 0, p = stump!.full[w]!, a = p.push(S, i); if (a >= 0) { const D = p.data, w2 = girth(i) / P.STUMP; D[a + 3] = S[o + 3]! * w2; D[a + 6] = -99; D[a + 7] = NEVER; D[a + 8] = CUT / (STUMP_H * w2); D[a + 9] = 0; D[a + 11] = 3;  if (stump!.shade[w] && dist < l.cast) stump!.shade[w]!.copy(p.data.subarray(a, a + STRIDE), 1); }
           if (now > gone[i]! + FELL) { const b = kinds.get('billets')!, f = b.full[0]!, a1 = S[o + 10]! + (i & 1 ? 0.75 : -0.75), n0 = f.n; lay(b, i, a1, 1.45, 1); if (f.n > n0) { const q = n0 * STRIDE; f.data[q + 4] = S[o + 4]!; if (falls) { f.data[q + 12] = gone[i]! + FELL; f.data[q + 13] = 1; } } }
           if (now > gone[i]! + MELT) { lay(timber!, i, S[o + 10]!, 3.4, 1); lay(timber!, i, S[o + 10]! + 0.05, 7.6, 0.86); }
         }

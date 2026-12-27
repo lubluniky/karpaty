@@ -150,6 +150,9 @@ func (r *Rules) wound(e *game.Entity, dmg float32, p *game.Player) {
 	e.HP -= min(e.HP, uint16(dmg))
 	r.emit(ev{what: proto.WhatHit, src: p.ID, dst: e.ID, at: e, n: int(dmg)})
 	if e.HP == 0 {
+		if m.Mode == modeHang || m.Mode == modeRoof { // it sinks on the ground, not in the air
+			r.fall(e)
+		}
 		r.become(e, modeFade)
 		e.Play(proto.AnimDie)
 		r.s.Stats.Faded++
@@ -441,6 +444,22 @@ func (r *Rules) monsters(dt float32) {
 				r.in(e, m, d, s, dt)
 			}
 		}
+		r.whereabouts(e, m)
+	}
+}
+
+// whereabouts keeps the bits of State that say where on the train it is: the model chooses its clips by
+// them, so they are true in every tick, whatever it has just done.
+func (r *Rules) whereabouts(e *game.Entity, m *Mon) {
+	e.State &^= monHangs | monRoof | monInside
+	switch {
+	case e.Frame == 0:
+	case m.Mode == modeHang:
+		e.State |= monHangs
+	case e.Y > r.d.train.Frames[e.Frame-1].Roof-0.6:
+		e.State |= monRoof
+	default:
+		e.State |= monInside
 	}
 }
 
