@@ -17,7 +17,7 @@ registerHooks({
   resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
   load: (u, c, next) => u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
 });
-const { Reach } = await import('./action.ts'), { Hero } = await import('./hero.ts'), { car } = await import('./train.ts'), { Kind } = await import('../net/proto.gen.ts');
+const { Reach } = await import('./action.ts'), { Hero } = await import('./hero.ts'), { ARM, car, ladderAt, rungs } = await import('./train.ts'), { Anim, Kind } = await import('../net/proto.gen.ts');
 
 const poses = [0, 1, 2, 3].map((i) => ({ x: i * 3, y: 0.5, z: -i * 11, yaw: 0.6, pitch: 0.01 })), still = { moveX: 0, moveY: 0, lookX: 0, lookY: 0 } as unknown as Intents;
 const world = { height: () => 0, water: () => 0, walkable: () => true, slide() { /* леса нет */ }, nearestObject: () => -1 } as unknown as World;
@@ -50,9 +50,9 @@ test('дверь: створка — да, глухая стена и пусто
   }
 });
 test('подъём через люк и спуск: приходим наверх и обратно на пол, кнопка «вниз» у люка есть', () => {
-  const { h } = at(2, -0.3, -3.6, LID), net = { state: { me: 1, self: { stamina: 100, speed: 100 }, entities: new Map([[1, { state: 0, target: 0 }]]), types: [], led: false }, sendMove() { /* сети нет */ } } as unknown as Net, d = car(2)!; let worst = 0, open = false;
+  const { h } = at(2, -0.3, -3.6, LID), net = { state: { me: 1, self: { stamina: 100, speed: 100 }, entities: new Map([[1, { state: 0, target: 0 }]]), types: [], led: false }, sendMove(...a: number[]) { shown.push(a[6]! & 127); } } as unknown as Net, d = car(2)!, shown: number[] = []; let worst = 0, open = false;
   const go = () => { h.jump(poses); for (let i = 0; i < 150 && (i === 0 || h.hop >= 0); i++) { h.update(1 / 60, still, world, poses, 6, net); open ||= h.hatch; if (h.y + 1.62 > d.roof - 0.3 && h.y + 0.3 < d.roof) worst = Math.max(worst, Math.hypot(h.x + 0.72, h.z + 3.93)); } h.update(1 / 60, still, world, poses, 6, net); };
-  go(); assert.ok(h.roof && Math.abs(h.y - d.roof) < 0.05); assert.ok(open && !h.hatch, 'люк открывался и закрылся'); assert.ok(h.canLeap && h.leap.kind === 'descend'); go(); assert.ok(!h.roof && Math.abs(h.y - d.floor) < 0.05); assert.ok(worst < 0.25, `в проёме отошли от люка на ${worst.toFixed(2)} м`);
+  go(); assert.ok(shown.filter((k) => k === Anim.climb).length > 60 && shown.at(-1) !== Anim.climb, 'напарник видит, что лезем, и только пока лезем'); assert.ok(h.roof && Math.abs(h.y - d.roof) < 0.05); assert.ok(open && !h.hatch, 'люк открывался и закрылся'); assert.ok(h.canLeap && h.leap.kind === 'descend'); go(); assert.ok(!h.roof && Math.abs(h.y - d.floor) < 0.05); assert.ok(worst < 0.25, `в проёме отошли от люка на ${worst.toFixed(2)} м`);
   const a = h.x, b = h.z; h.update(1 / 60, still, world, poses, 6, net); assert.ok(Math.hypot(h.x - a, h.z - b) < 0.1, 'после спуска стоим на свободном месте'); assert.ok(h.canLeap && h.leap.kind === 'climb', 'и можно обратно');
 });
 test('посадка: предлагают тому, кто смотрит на поезд или пятится к нему; лицом к лесу молчат', () => {
@@ -85,6 +85,10 @@ test('топор в углу кабины: точка на любой его ч�
     const to: [number, number, number] = [0.72 + Math.sin(axe) * w, 1.95 - 0.1 + k * 0.068, -2.9 + Math.cos(axe) * w]; assert.equal(cab(x, z, to, { assist, axe, asked: 'axe' }), 'pick', `${x}, ${z}, поворот ${axe}, высота ${to[1].toFixed(2)}`); assert.equal(cab(x, z, to, { assist, axe, asked: 'axe', by: [(x + 0.72) / 2, (z - 2.9) / 2] }), 'pick', 'напарник между нами');
   }
   assert.notEqual(cab(0, -1.8, [-0.9, 2.2, -2.9], { assist: 0.12, axe: 0, asked: 'axe' }), 'pick', 'мимо топора');
+});
+test('на лестнице тело лицом к перекладинам и на длину рук от них', () => {
+  const o = { x: 0, z: 0, yaw: 0 }, face = (f: number, x: number, y: number, z: number) => { const q = ladderAt(f, x, y, z)!; rungs(q, o); assert.ok(Math.hypot(o.x + Math.sin(o.yaw) * ARM - q.x, o.z + Math.cos(o.yaw) * ARM - q.z) < 0.03, `${f} ${q.id}: руки мимо перекладин`); return q.id; };
+  assert.equal(face(2, -0.3, 1.05, -3.6), 'hatch'); assert.equal(face(2, -0.6, 1.05, -4.75), 'back', 'с площадки люка не достать'); assert.equal(face(3, 0.3, 1.05, 4.75), 'front'); assert.equal(face(2, -0.4, 3.55, -3.4), 'hatch'); assert.equal(face(2, 0.7, 3.55, -4.4), 'back'); assert.equal(ladderAt(1, 0, 1.05, 0), null);
 });
 test('рядом лежит напарник: на крышу не зовём, а стоит он или лежит далеко — зовём', async () => {
   const { lying } = await import('./near.ts'), at = (state: number, d: number) => lying({ e: { state }, d2: d * d }); assert.equal(at(2, 1.2), true); assert.equal(at(3, 3.5), true); assert.equal(at(2, 8), false); assert.equal(at(0, 1.2), false); assert.equal(lying(null), false);

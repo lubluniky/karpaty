@@ -50,6 +50,11 @@
 | textures/surf-world-*, слой slate | https://polyhaven.com/a/asbestos_sheet | Amal Kumar | CC0 |
 | textures/surf-world-*, слой moss | https://polyhaven.com/a/mossy_rock | Rob Tuytel | CC0 |
 | textures/surf-world-*, слой peeled | https://polyhaven.com/a/peeling_painted_wall | Dimitrios Savva | CC0 |
+| textures/surf-world-*, слой sleeper: нужен сборке, в игру не едет | https://polyhaven.com/a/weathered_brown_planks | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/surf-deep-*, слой soot: нужен сборке, в игру не едет | https://polyhaven.com/a/medieval_red_brick | Rob Tuytel | CC0 |
+| textures/surf-deep-*, слои rock и ice: нужны сборке, в игру не едут | https://polyhaven.com/a/rock_face_03, лёд https://ambientcg.com/a/Ice003 | Dario Barresi, Rico Cilliers; ambientCG (Lennart Demes) | CC0 |
+| textures/surf-deep-*, слой snow: нужен сборке, в игру не едет | https://ambientcg.com/a/Snow006 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-deep-*, слой packed: нужен сборке, в игру не едет | https://polyhaven.com/a/snow_01 | Rob Tuytel | CC0 |
 <!-- /текстуры -->
 
 Проверка: `node tools/licenses.mjs`. Она сверяет таблицы с файлами, со сканами из кода сборки и со списком звуков. Свои вещи тоже записаны: «своё» значит, что форма и рисунок сделаны кодом из `assets/models/src`, `tools/places`, `tools/worldgen` и `client/src/ui/bake`.
@@ -122,9 +127,9 @@
 | assets/models/props/crowbar.glb | [crowbar_01](https://polyhaven.com/a/crowbar_01), упрощено, перепечено, состарено | Alexander Otterbeck (Poly Haven) | CC0 1.0 |
 | assets/models/kontroler.glb, strilochnyk.glb: тела, обувь, форма фуражки, кожа | [MakeHuman / MPFB2](https://static.makehumancommunity.org/mpfb.html) и системный набор MakeHuman, перешито, вытянуто, перепечено | MakeHuman Community | CC0 1.0 |
 | assets/models/kontroler.glb, strilochnyk.glb: сукно, перчатки, кожа сумки | [caban](https://polyhaven.com/a/caban), [rough_linen](https://polyhaven.com/a/rough_linen), [brown_leather](https://polyhaven.com/a/brown_leather), запечено в карты | Poly Haven | CC0 1.0 |
-| assets/models/vira.glb: тело, кожа `middleage_caucasian_female`, туфли `shoes03`, ресницы `eyelashes02`, мимика | [MakeHuman / MPFB2](https://static.makehumancommunity.org/mpfb.html), [системный набор MakeHuman](https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip), [faceunits01](https://files.makehumancommunity.org/functional/faceunits01.zip): своё лицо из целей набора, состарено, перепечено | MakeHuman Community | CC0 1.0 |
-| assets/models/vira.glb: волосы | `rehmanpolanski_hair_bun_brown` из [Hair 01](https://static.makehumancommunity.org/assets/assetpacks/hair01.html), перекроено, седина своя. В описи пакета и на его странице CC0; архив издателя называется hair01_cc0.zip, страница сверена 27.12.2026; при этом в заголовке самого .mhclo стоит AGPL3, автора об этом не спрашивали | RehmanPolanski (MakeHuman Community) | CC0 1.0 |
-| assets/models/vira.glb: шаг | [Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app), мокап `walk-female`; остальные движения свои | Scott Petrovic и авторы набора | CC0 1.0 |
+| assets/models/vira-k.glb: тело, кожа `middleage_caucasian_female`, туфли `shoes03`, ресницы `eyelashes02`, мимика | [MakeHuman / MPFB2](https://static.makehumancommunity.org/mpfb.html), [системный набор MakeHuman](https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip), [faceunits01](https://files.makehumancommunity.org/functional/faceunits01.zip): своё лицо из целей набора, состарено, перепечено | MakeHuman Community | CC0 1.0 |
+| assets/models/vira-k.glb: волосы | своё: сетка и рисунок прядей кодом, `assets/models/src/vira/updo.py` | команда игры | своё |
+| assets/models/vira-k.glb: шаг | [Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app), мокап `walk-female`; остальные движения свои | Scott Petrovic и авторы набора | CC0 1.0 |
 | assets/models/loner.glb | только движения, свои, `assets/models/src/loner/build.py`; сетку и карты игра берёт у `faceless*`, их источники в этой таблице | команда игры | своё, исходники CC0 1.0 |
 | assets/models/props/station3.glb | своя лепка, `assets/models/src/cars/track.py`, поверхности из слоёв surf-train выше; буквы набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходят их контуры сеткой, самого шрифта в файле нет | команда игры | своё, сканы CC0 1.0 |
 | assets/models/props/snow.ktx2 | своя картинка снега, шум кодом, `assets/models/src/cars/track.py` | команда игры | своё |

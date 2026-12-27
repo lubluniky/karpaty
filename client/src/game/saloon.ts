@@ -22,7 +22,7 @@ const p = new Vector3();
 
 export class Saloon {
   readonly glow: Glow; /** Мигание поверх яркости ламп: им же гаснут блики. */ private readonly blink: Glow;
-  private readonly power = [1, 1]; private readonly things: PropView[] = []; private readonly whole: Whole[] = []; /** Часы, их сборка и строка схемы, которой до поры нет. */ private clock: PropView | null = null; private face: Whole | null = null; private line: PropView | null = null; private steam: Mesh | null = null;
+  private readonly power = [1, 1]; /** Лампы как их видно: 0 передняя, 1 задняя. Сглажены каждая сама, level — их среднее. */ private readonly shine = [1, 1]; private readonly things: PropView[] = []; private readonly whole: Whole[] = []; /** Часы, их сборка и строка схемы, которой до поры нет. */ private clock: PropView | null = null; private face: Whole | null = null; private line: PropView | null = null; private steam: Mesh | null = null;
   private lit = false; private level = 1;
   private ghost: MonsterView | null = null; private readonly pale: Light = { kind: 'point', pos: new Vector3(), color: 0x9fc4ff, intensity: 0, range: 2.4 };
   private quality: Quality; private pane: Pane | null = null; private t = 0; private long = 0; private breath = 0;
@@ -32,6 +32,7 @@ export class Saloon {
     this.quality = engine.quality; this.glow = engine.glow(def.id); this.blink = engine.glow(`blink${frame}`); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 2; glass.veil = 0.45;
     this.ghostly = new Third({ on: frame === 2, engine, art, group, glass, panes, floor: def.floor, z: [room.min.z, room.max.z], benches: def.fittings.filter((x) => x.id === 'bench').map((x) => [x.at[0], x.at[2]] as const), alone: (f, keep) => this.alone(f, keep) });
     room.sky.set('#9a7450'); room.ground.set('#6a4a30'); room.power = 0.55;
+    const at = def.fittings.filter((x) => x.id === 'lamp').map((x) => x.at[2]).sort((a, b) => b - a); if (at.length === 2) room.lamps = { z: [at[1]!, at[0]!], level: [1, 1] };
     const clock = def.fittings.find((x) => x.id === 'clock'); if (!clock) return;
     for (const k of ['saloon-bags', 'saloon-things', 'saloon-print']) this.put(k, [0, 0, 0], 0); // багаж, вещи, таблички: уже в координатах вагона
     this.clock = this.put('clock', clock.at, Math.PI); this.put('tea', [TABLE.x, TABLE.y, TABLE.z], 0.9); this.steam = steam(); this.steam.position.copy(TABLE).y += 0.19; group.add(this.steam);
@@ -75,7 +76,8 @@ export class Saloon {
       if (seen && t > 0.9 && (this.breath -= dt) < 0) { this.breath = 0.7; const w = this.pane; this.glass.breathe(this.group.localToWorld(p.set(w.x, w.y - 0.05, w.z)), 0.085, 0.9); }
       if (left < -0.5) this.pane = null;
     }
-    const goal = (this.power[0]! + this.power[1]!) / 2 * dip; this.level += (goal - this.level) * ease(dip < 1 || this.pane || this.ghostly.busy ? 45 : 14, dt);
+    const { shine } = this, e = ease(dip < 1 || this.pane || this.ghostly.busy ? 45 : 14, dt); for (let i = 0; i < 2; i++) shine[i]! += (this.power[i]! * dip - shine[i]!) * e;
+    this.level = (shine[0]! + shine[1]!) / 2; this.halves(shine[1]!, shine[0]!);
     // лес за окном угадывается силуэтами; когда в стекле кто-то стоит, отражение берёт верх
     this.shown += ((this.ghostly.busy ? 1 : 0) - this.shown) * ease(30, dt); this.glass.mirrored = 2 + this.shown; this.glass.veil = 0.45 + 0.35 * this.shown;
     this.glow.level = this.glass.inside = this.level; this.blink.level += (dip - this.blink.level) * ease(45, dt);
@@ -86,6 +88,7 @@ export class Saloon {
     const near = Math.max(0, Math.abs(eye.z) - 5.25) + Math.abs(eye.x) < 40; for (const v of this.things) v.root.visible = near;
     if (this.steam && (this.steam.visible = near)) this.steam.lookAt(this.engine.camera.getWorldPosition(p));
   }
+  private halves(rear: number, front: number): void { const l = this.room.lamps?.level; if (l) { l[0] = rear; l[1] = front; } }
   /** Карта света и лампочки приезжают вместе с моделью, поэтому ждём её. */
   private collect(): void { this.unit.traverse((o) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m && !Array.isArray(m) && m.lightMap) this.lit = true; }); if (this.lit) this.glow.add(this.unit); }
   private guest(): MonsterView { const g = this.art.createMonster('passenger'); g.root.traverse((o) => { o.castShadow = false; }); return g; }
@@ -108,8 +111,8 @@ export class Saloon {
     // в самом вагоне остаются стены и вещи салона: человек у точки съёмки вышел бы в стекле великаном
     for (const o of group.children) if (o !== keep && o !== this.unit && o !== glass.root && o !== this.steam && !this.things.some((v) => v.root === o)) hide(o);
     // снимаем при полном свете: потом яркость отражения ведёт inside
-    const shadow = e.renderer.shadowMap, auto = shadow.autoUpdate, a = this.glow.level, b = this.blink.level; shadow.autoUpdate = false; this.glow.level = this.blink.level = 1; group.updateWorldMatrix(true, false);
-    f(); this.glow.level = a; this.blink.level = b; shadow.autoUpdate = auto; for (const o of off) o.visible = true;
+    const shadow = e.renderer.shadowMap, auto = shadow.autoUpdate, a = this.glow.level, b = this.blink.level; shadow.autoUpdate = false; this.glow.level = this.blink.level = 1; this.halves(1, 1); group.updateWorldMatrix(true, false);
+    f(); this.halves(this.shine[1]!, this.shine[0]!); this.glow.level = a; this.blink.level = b; shadow.autoUpdate = auto; for (const o of off) o.visible = true;
   }
   /**
    * Отражение салона в окнах и блики на дереве: один раз, под экраном загрузки, когда шейдеры уже собраны. Улицу, соседние вагоны и всех людей прячем: в отражении только пустой салон, и от того, кто где стоит, оно не зависит.
