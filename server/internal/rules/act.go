@@ -237,8 +237,16 @@ func (r *Rules) strike(p *game.Player, want *game.Entity) {
 		e := r.near[k].e
 		r.near[k].e = nil
 		r.wound(e, dmg, p)
+		// It reels but stays: say at once that this is not the thing for it.
+		if dmg < r.d.it(r.d.axe).Damage/2 && e.HP > 0 && !mon(e).Still && (h.weak == 0 || r.g.Now-h.weak > weakEvery) {
+			h.weak = r.g.Now
+			r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: "hint.weak_blow"})
+			r.log("weak blow", p)
+		}
 	}
 }
+
+const weakEvery = 90 // seconds between two such hints
 
 // ahead is what one can work on right in front, -1 if nothing.
 func (r *Rules) ahead(p *game.Player) int {
