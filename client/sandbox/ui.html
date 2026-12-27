@@ -38,7 +38,7 @@ if (s !== 'start') {
   if (q.has('goal')) { const [x, y] = q.get('goal').split(',').map(Number); setInterval(() => ui.marker('goal', innerWidth * x, innerHeight * y, true), 50); }
   if (q.has('note')) setTimeout(() => ui.toast(q.get('note')), 5500);
   if (q.has('radio')) ui.say('vira', 'scene.ch1.call.1', 60);
-  if (bad) { ui.marker('mate', innerWidth * 0.30, innerHeight * 0.40, true); ui.say('vira', 'demo.radio', 60); }
+  if (bad) { setInterval(() => ui.marker('mate', innerWidth * (q.has('back') ? 1 : 0.30), innerHeight * 0.40, true), 50); ui.say('vira', 'demo.radio', 60); }
   let t = performance.now(); const f = (n) => { ui.update(Math.min(0.05, (n - t) / 1000)); t = n; requestAnimationFrame(f); }; requestAnimationFrame(f);
 }
 await document.fonts.ready; const pics = [...document.querySelectorAll('#under,.start-bg,.dark i')].map((e) => getComputedStyle(e).backgroundImage.match(/url\("(.+?)"\)/)?.[1]).filter(Boolean);
