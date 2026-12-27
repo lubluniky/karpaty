@@ -13,7 +13,7 @@ const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ?
 const swap = (s, a, b) => { if (!s.includes(a)) throw new Error('водитель изменился: нет «' + a + '»'); return s.replace(a, () => b); };
 // Водитель кладёт намерения в want, а не подменяет собой ввод.
 // С поезда теперь сходят только кнопкой: дошёл до проёма, смотрит наружу и жмёт «Зійти».
-const off = `g.look = at(f, side * 4, 1, st); for (let k = 0; k < 8 && h().frame === f && h().hop < 0; k++) { if (z().game.reach.deed === 'alight') g.use = 3; yield* hold(0.4); } if (h().frame === f && h().hop < 0) note('не сошёл', z().game.reach.deed, h().x, h().z); g.look = null; `;
+const off = `g.look = at(f, side * 4, 1, st); for (let k = 0; k < 8 && h().frame === f && h().hop < 0; k++) { if (z().game.reach.deed === 'alight') g.use = 3; else if (Math.abs(h().z - st) > 0.12) { yield* walk(side * 0.4, st, { near: 0.12, t: 1.5 }); yield* walk(side * 1.7, st, { near: 0.1, t: 0.6 }); g.go = null; g.look = at(f, side * 4, 1, st); } yield* hold(0.4); } if (h().frame === f && h().hop < 0) note('не сошёл', z().game.reach.deed, h().x, h().z); g.look = null; `;
 const pilot = swap(swap(read('../../film/pilot.js'), 'if (q.input !== input) { q.input = input;', 'if (!q.karpatyHook) { q.karpatyHook = true; globalThis.want = it;'), "{ near: 0.1, t: 3 }); g.go = null; yield* until(() => h().frame === 0", "{ near: 0.1, t: 3 }); g.go = null; " + off + "yield* until(() => h().frame === 0"), film = read('../../film/page.js');
 const still = () => { for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'clear', 'blitFramebuffer', 'generateMipmap']) WebGL2RenderingContext.prototype[k] = () => {}; };
 
