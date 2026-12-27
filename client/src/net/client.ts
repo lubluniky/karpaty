@@ -147,7 +147,7 @@ export class NetClient implements Net {
     ws.onmessage = (m: MessageEvent<ArrayBuffer>) => {
       if (this.ws !== ws) return;
       this.heard = performance.now();
-      try { this.take(m.data, this.heard); } catch (e) { console.warn('сеть: непонятное сообщение', e); this.again(); }
+      try { this.take(m.data, this.heard); } catch (e) { console.warn('сеть: непонятное сообщение', e instanceof RangeError ? e.message : (e as Error)?.name); this.again(); } // текст чужой ошибки не печатаем: JSON.parse вкладывает в него кусок записки
     };
     // Хост ещё не поднялся: не ждать четырёх секунд тишины, если о закрытии не скажут отдельно.
     ws.onerror = () => { if (this.ws === ws && ws.readyState !== 1) this.again(); };

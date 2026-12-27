@@ -89,3 +89,9 @@ test('рывок после пробки сглажен и кончается н
   assert.ok(Math.abs(last - 5) < 0.01, `застрял в ${last}`);
   c.close();
 });
+test('непонятная записка: в консоли нет ни слова из неё', () => {
+  const { c, s } = enter(), old = console.warn, said: unknown[] = []; console.warn = (...a: unknown[]) => { said.push(...a); };
+  try { say(s, (w) => P.writeNote(w, { ...P.newNote(), topic: 'x', json: 'тайна' })); } finally { console.warn = old; }
+  assert.ok(said.length); assert.ok(!said.some((x) => typeof x !== 'string' || x.includes('тайна')), String(said));
+  c.close();
+});
