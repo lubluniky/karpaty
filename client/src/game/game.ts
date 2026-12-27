@@ -24,7 +24,7 @@ import { Rolling } from './trainview.ts';
 import { Glint, Want } from './want.ts';
 
 /** Конец рычага от его точки в train.json, м: отпущен и дожат. Замерено по модели кабины. */
-const LEVER: Record<string, readonly (readonly [number, number, number])[]> = { throttle: [[0.06, 0.09, -0.23], [0.07, -0.37, -0.23]], brake: [[-0.04, 0, -0.03], [0.29, 0, -0.04]], whistle: [[0, -0.05, 0], [0, -0.11, 0]] };
+const LEVER: Record<string, readonly (readonly [number, number, number])[]> = { throttle: [[-0.05, 0.06, 0], [0.07, -0.06, 0]], brake: [[-0.04, 0, -0.03], [0.29, 0, -0.04]], whistle: [[0, -0.05, 0], [0, -0.11, 0]] };
 const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
 /** Небо и воздух мира, если он их уже поднял. */
 interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
@@ -37,7 +37,7 @@ export class Game implements System {
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
-  private sky = -1; private readonly breath: Breath; private hatch = 0; private told = false;
+  private sky = -1; private readonly breath: Breath; private hatch = 1; private told = false;
   private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
@@ -96,8 +96,8 @@ export class Game implements System {
     const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(item); this.hands.grab = this.lever(); this.hands.update(dt, h, this.eyes);
     const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); this.glint.update(dt, this.want, this.beings, h.frame, this.eyes.pos); const far = this.glint.seen !== null && this.glint.seen.d2 < 30;
     if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); else if (far) { g.pos.copy(this.glint.pos).addScaledVector(this.eyes.dir, -0.2); g.pos.y += 0.26; } g.goal = lit && !far ? 0.55 : far ? 1.1 : 0; g.update(dt, 9);
-    // Дверца топки приоткрывается, когда к ней тянутся с дровами.
-    const door = this.reach.deed === 'stoke' ? 1 : 0; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }
+    // Дверца топки приоткрыта всегда: огонь держит кабину. Тянутся с дровами — распахивается.
+    const door = this.reach.deed === 'stoke' ? 1 : 0.5; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way / (h.speed > 4.2 ? 1.6 : 1.25)); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }

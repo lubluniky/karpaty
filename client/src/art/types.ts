@@ -24,6 +24,8 @@ export interface TrainView {
   units: Object3D[];
   setLamp(unit: number, i: number, k: number): void; setFire(k: number): void; setHeadlight(k: number): void; setDoor(unit: number, id: string, open: number): void;
   gauge(name: string, k: number): void; setSpeed(v: number): void; update(dt: number): void; dispose(): void;
+  /** Топливо в ящиках кабины, 0 — пусто, 1 — с верхом. */
+  setFill(kind: 'wood' | 'coal', k: number): void;
   /** Рычаг: throttle, brake, whistle, handbrake; 0–1. */
   lever(name: string, k: number): void;
 }
