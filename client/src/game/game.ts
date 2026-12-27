@@ -18,7 +18,7 @@ import { Feedback } from './feedback.ts';
 import { Hands } from './hands.ts';
 import { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
-import { clamp, ease, turn } from './math.ts';
+import { clamp, ease, smooth, turn } from './math.ts';
 import { Bench } from './bench.ts';
 import { Carry } from './carry.ts';
 import { Breath } from './steam.ts';
@@ -208,7 +208,7 @@ export class Game implements System {
   private placeMate(e: Engine): Vector3 {
     const m = this.beings.mate, v = this.v; if (!m) return v.set(0, 0, 0); const down = (m.e.state & 2) !== 0; if (down) { this.beings.body(m, 0, v); v.y += 0.35; } else v.set(m.x, m.y + 2.05, m.z); /* метка упавшего на нём самом, а не там, где была голова */ const far = v.distanceTo(this.eyes.pos), { x, y, z: edge } = this.screen(e, v);
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
-    const show = down || (edge ? far > 4 : far > 9); return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
+    const show = down || (edge ? far > 4 : far > 9), lift = down && !edge ? 52 * smooth(2.5, 7, far) : 0; /* издали значок с подписью крупнее тела: поднимаем, чтобы тело было видно под ними */ return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh - lift, show ? 1 : 0);
   }
   dispose(): void { for (const f of this.off) f(); this.sound.dispose(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.bench.dispose(); this.glint.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
 }

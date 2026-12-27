@@ -166,7 +166,7 @@ export class Beings {
     p.look?.(down ? 0 : e.pitch);
     const l = v.lamp!, turn = e.frame ? this.net.state.frames[e.frame]?.yaw ?? 0 : 0;
     // Упал — фонарь откатился вперёд и светит на него самого: лежачего видно издали и в темноте, даже если шёл без света.
-    if (down) { const yaw = v.root!.rotation.y + turn, s = Math.sin(yaw), c = Math.cos(yaw); l.pos.set(v.x + s * 1.8 - c * 0.5, v.y + 0.55, v.z + c * 1.8 + s * 0.5); l.dir.set(v.x, v.y + 0.2, v.z).sub(l.pos).normalize(); l.goal = e.frame ? 7 : 34; l.update(dt, 5); return; }
+    if (down) { const yaw = v.root!.rotation.y + turn, s = Math.sin(yaw), c = Math.cos(yaw); const q = e.frame ? 0 : smooth(16, 100, v.d2); l.pos.set(v.x + s * 1.8 - c * 0.5, v.y + 0.55 + q, v.z + c * 1.8 + s * 0.5); l.dir.set(v.x, v.y + 0.2, v.z).sub(l.pos).normalize(); l.goal = e.frame ? 7 : 34 + q * 110; /* с 4–10 м свет выше и ярче: туман съедает тело раньше, чем до него дойдут */ l.update(dt, 5); return; }
     const yaw = e.yaw + turn, c = Math.cos(e.pitch);
     l.pos.set(v.x + v.sx + Math.sin(yaw) * 0.4 - Math.cos(yaw) * 0.2, v.y + 1.25, v.z + v.sz + Math.cos(yaw) * 0.4 + Math.sin(yaw) * 0.2); l.dir.set(Math.sin(yaw) * c, Math.sin(e.pitch), Math.cos(yaw) * c); l.goal = light ? 26 : 0; l.update(dt);
   }
