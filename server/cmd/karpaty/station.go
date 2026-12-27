@@ -258,7 +258,7 @@ func (s *station) seen(g host.Guest, here bool) {
 	}
 	s.mu.Unlock()
 	s.scr.seen(g.Name, g.Hero, here)
-	if here && g.IP != "" {
+	if st := s.state.Load(); here && g.IP != "" && st != nil && g.IP != st.IP { // the Mac itself may play too
 		s.look(g.IP)
 	}
 }

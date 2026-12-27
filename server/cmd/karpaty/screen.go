@@ -136,7 +136,9 @@ func (s *screen) line(k string, a ...any) {
 
 // fail says why there will be no game and ends.
 func (s *screen) fail(k string, a ...any) {
-	log.Printf("failed: %s %v", k, a)
+	if log.Writer() != os.Stderr { // the journal
+		log.Printf("failed: %s %v", k, a)
+	}
 	fmt.Println()
 	s.say(k, a...)
 	fmt.Println()
