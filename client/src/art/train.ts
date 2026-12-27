@@ -11,12 +11,17 @@ import type { TrainView } from './types.ts';
 export const UNITS = [['loco-cab', 'loco-ext'], ['wagon', 'wagon-ext'], ['wagon-shop', 'wagon-shop-ext']] as const;
 interface Part { u: number; b: Batch | null; o: Object3D; m: Move; at: [number, number, number]; k: number }
 /** Дальше этого — упрощённая модель: первая и вторая ступень, метры. Файлы <имя>-lod1 и -lod2 рядом с моделью; у нутра одна, -lod1. */
-const FAR = [28, 75], HALF = [3.8, 5.25, 5.25], HAS_LOD = /-ext$/, P = new Vector3();
+const FAR = [28, 75], DARK = 6, HALF = [3.8, 5.25, 5.25], HAS_LOD = /-ext$/, P = new Vector3();
 /** Если в json нет слова о детали. */
 const USUAL: [RegExp, Move][] = [[/^door|^stove_door/, { axis: 'y', from: 0, to: 1.65 }], [/^firedoor/, { axis: 'y', from: 0, to: -1.9 }], [/needle/, { axis: 'z', from: 2.3, to: -2.3 }], [/^water/, { slide: [0, 0.2, 0] }], [/^(regulator|reverser|whistle)/, { axis: 'z', from: 0, to: 0.9 }], [/^brake|^handbrake/, { axis: 'y', from: 0, to: 1.6 }]];
 /** Имена от игры и имена деталей в модели. */
 const ALIAS: Record<string, string> = { throttle: 'regulator', pressure: 'needle_boiler', water: 'water_l', brakes: 'needle_brake' };
 
+/** Кто бросает тень: 0 — как в модели, 1 — видно, но тени нет, 2 — только тень. Детали, склеенные в Batch, спрятаны слоем: их слой не трогаем. */
+function cast(root: Object3D, how: 0 | 1 | 2): void {
+  if ((root.userData.cast ?? 0) === how) return; root.userData.cast = how;
+  root.traverse((o) => { if (!(o instanceof Mesh)) return; const own = (o.userData.own ??= { dark: o.castShadow, on: o.layers.mask }) as { dark: boolean; on: number }; o.castShadow = how !== 1 && own.dark; o.layers.mask = how === 2 && own.on === 1 ? 1 << LAYER_SHADOW : own.on; });
+}
 export class Train implements TrainView {
   private readonly swing = new Map<string, { from: number; to: number; t: number; grip: string }>();
   readonly units: Object3D[] = UNITS.map((_, i) => { const g = new Group(); g.name = `unit${i}`; return g; });
@@ -66,9 +71,13 @@ export class Train implements TrainView {
    */
   view(eye: Vector3): void {
     let home = -1, cabin = false; const near = this.units.map((u, i) => { u.worldToLocal(P.copy(eye)); if (i === 0) cabin = Math.abs(P.x) < 1.2 && P.z < -0.9 && P.z > -3.35 && P.y > 0.9 && P.y < 3.3; if (Math.abs(P.x) < 1.3 && Math.abs(P.z) < HALF[i]! && P.y > 0.9 && P.y < 3.7) home = i; return Math.max(0, Math.abs(P.z) - HALF[i]!) + Math.abs(P.x); });
-    for (const { u, at, steps, inner } of this.far) { if (inner) continue; const d = at.getWorldPosition(P).distanceTo(eye); let n = d > FAR[1]! ? 2 : d > FAR[0]! || (home >= 0 && u !== home) ? 1 : 0; while (n && !steps[n]) n--; const nose = u === 0 && cabin && this.nose !== null; for (let i = 0; i < steps.length; i++) if (steps[i]) steps[i]!.visible = i === n && !nose; }
+    for (const { u, at, steps, inner } of this.far) { if (inner) continue; const d = at.getWorldPosition(P).distanceTo(eye); let n = d > FAR[1]! ? 2 : d > FAR[0]! || (home >= 0 && u !== home) ? 1 : 0; while (n && !steps[n]) n--; const nose = u === 0 && cabin && this.nose !== null;
+      // Снаружи тень кузова дальше DARK рисует следующая ступень, втрое легче; вплотную — он сам. Изнутри чужие кузова тени не дают.
+      const m = home < 0 && near[u]! > DARK && steps[n + 1] ? n + 1 : n;
+      for (let i = 0; i < steps.length; i++) if (steps[i]) { steps[i]!.visible = (i === n || i === m) && !nose; cast(steps[i]!, i === n ? (m !== n || (home >= 0 && i > 0) ? 1 : 0) : 2); }
+    }
     if (this.nose) this.nose.visible = cabin;
-    for (const { u, inner, root, b, dark } of this.bodies) { const cast = inner ? u === home : home < 0; if (b) b.mesh.castShadow = cast && !dark; if (dark) for (const o of dark) o.visible = cast; if (!inner) continue;
+    for (const { u, inner, root, b, dark } of this.bodies) { const cast = inner ? u === home : home < 0 && root.userData.cast !== 1; if (b) b.mesh.castShadow = cast && !dark; if (dark) for (const o of dark) o.visible = cast; if (!inner) continue;
       // Нутро, в котором мы не стоим, видно лишь в окна и двери: хватает простой ступени, а нет её — полной вблизи.
       const low = this.far.find((f) => f.inner && f.steps[0] === root)?.steps[1], here = u === home || near[u]! < 1.5, seen = near[u]! < (low ? 40 : home < 0 ? 26 : 6); root.visible = here || (seen && !low); if (low) low.visible = !here && seen;
     }

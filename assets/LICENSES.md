@@ -198,6 +198,11 @@
 | [125403](https://freesound.org/s/125403/) | Man clearing throat, coughing.aif | jasonLON | CC0 |
 | [147589](https://freesound.org/s/147589/) | chain drop | satanicupsman | CC0 |
 | [151088](https://freesound.org/s/151088/) | wood door knock.wav | ripper351 | CC0 |
+| [433845](https://freesound.org/s/433845/) | waltz_op_69_no_2_b_minor_3.flac | Kardithron | CC0 |
+| [433855](https://freesound.org/s/433855/) | waltz_op_posth_a_minor_1.ogg | Kardithron | CC0 |
+| [433850](https://freesound.org/s/433850/) | waltz_op_69_no_2_b_minor_1.ogg | Kardithron | CC0 |
+| [255223](https://freesound.org/s/255223/) | accordion theme | fchemotti | CC0 |
+| [350324](https://freesound.org/s/350324/) | 071416 Victor Victrola starting to play a record 2.wav | thaighaudio | CC0 |
 | [151894](https://freesound.org/s/151894/) | Knocking on door.aif | carroll27 | CC0 |
 | [151921](https://freesound.org/s/151921/) | Clearing throat.aif | carroll27 | CC0 |
 | [166315](https://freesound.org/s/166315/) | Water_drop_3.wav | Adam_N | CC0 |

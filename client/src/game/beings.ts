@@ -34,7 +34,7 @@ export class Beings {
   readonly map = new Map<number, Seen>();
   /** Те же виды списком: обход Map в кадре мусорит. */
   readonly list: Seen[] = [];
-  mate: Seen | null = null;
+  mate: Seen | null = null; /** Вещь, которую сейчас уносит своя рука: не тает, пока не скроется под кадром. */ carried: Seen | null = null;
   /** Метров до ближайшего врага. */
   threat = 1e9;
   private readonly pool = new Map<string, ActorView[]>(); private readonly gone: Seen[] = []; private readonly off: (() => void)[] = []; private frame = 0;
@@ -69,7 +69,7 @@ export class Beings {
     this.map.set(e.id, v); this.list.push(v);
   }
   private unlist(v: Seen): void { const i = this.list.indexOf(v); if (i >= 0) { this.list[i] = this.list[this.list.length - 1]!; this.list.pop(); } }
-  private leave(id: number): void { const v = this.map.get(id); if (!v) return; this.map.delete(id); this.unlist(v); if (v === this.mate) this.mate = null; if (v.root) { v.leaving = v.kind === Kind.monster ? MELT : LEAVE; this.gone.push(v); } else this.drop(v); }
+  private leave(id: number): void { const v = this.map.get(id); if (!v) return; this.map.delete(id); this.unlist(v); if (v === this.mate) this.mate = null; if (v.root) { v.leaving = v.kind === Kind.monster ? MELT : v === this.carried ? 1 : LEAVE; /* свою вещь уносит рука, game/carry.ts */ this.gone.push(v); } else this.drop(v); }
   private drop(v: Seen): void {
     v.root?.removeFromParent(); v.lamp?.dispose();
     if (v.kind === Kind.monster && v.actor) { (v.actor as MonsterView).setDissolve?.(0); v.actor.root.scale.setScalar(1); }
@@ -105,7 +105,7 @@ export class Beings {
         if (!v.partner) { const m = v.actor as MonsterView; m.setCase?.((e.state & CASE) !== 0); m.mark?.(e.state, e.value); }
         v.actor.setState(a, e.speed); if (first && a === Anim.down) v.actor.settle?.(); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
         const every = v.partner || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; if (v.near) this.keepFace(v, g); }
-        v.way += e.speed * dt; const foot = Math.floor(v.way / (e.speed > 4 ? 1.35 : 0.8)); if (foot !== v.foot) { v.foot = foot; if (far < 26) this.onFoot?.(v, e.speed > 4); }
+        v.way += e.speed * dt / (e.speed > 4 ? 1.35 : 0.8); const foot = Math.floor(v.way); if (foot !== v.foot) { v.foot = foot; if (far < 26) this.onFoot?.(v, e.speed > 4); }
         if (!v.partner && far < 30) { const m = v.actor as MonsterView; if (m.look) { if (a === Anim.die) m.look(null); else { this.p.set(cam.x, cam.y, cam.z); if (g) this.p.applyMatrix4(this.inv.copy(g.matrix).invert()); this.p.sub(v.root!.position).applyAxisAngle(UP, -v.root!.rotation.y); m.look(this.p); } } }
         if (v.partner) this.mateLook(v, v.partner, dt); else if (a !== Anim.die && (e.state & 1) === 0 && v.d2 < threat) threat = v.d2;
       } else if (v.prop) {
@@ -119,7 +119,7 @@ export class Beings {
     }
     for (let i = this.gone.length - 1; i >= 0; i--) {
       const v = this.gone[i]!; v.leaving -= dt; if (v.kind === Kind.monster && v.actor) { const m = v.actor as MonsterView, k = 1 - Math.max(0, v.leaving) / MELT, e = v.e, q = v.root!, g = e.frame ? this.roll.groups[e.frame] : undefined; if (g) { this.p.set(e.x, e.y, e.z).applyMatrix4(g.matrix); v.x = this.p.x; v.y = this.p.y; v.z = this.p.z; q.position.set(e.x, e.y, e.z); } else q.position.set(v.x, v.y, v.z); q.rotation.y = e.yaw; this.keepOff(v, q, g, h, world, dt); // и в тающего не войти: изнутри видны одни клочья
-        if (m.setDissolve) m.setDissolve(k); else v.root!.scale.set(1 - k * 0.6, Math.max(0.02, 1 - k), 1 - k * 0.6); m.update(dt, 1); if (v.near) this.keepFace(v, g); } if (v.kind === Kind.item && v.root) v.root.scale.setScalar(Math.max(0.01, v.leaving / LEAVE)); v.lamp?.update(dt);
+        if (m.setDissolve) m.setDissolve(k); else v.root!.scale.set(1 - k * 0.6, Math.max(0.02, 1 - k), 1 - k * 0.6); m.update(dt, 1); if (v.near) this.keepFace(v, g); } if (v.kind === Kind.item && v.root && v !== this.carried) v.root.scale.setScalar(Math.max(0.01, v.leaving / LEAVE)); v.lamp?.update(dt);
       if (v.leaving <= 0) { this.gone[i] = this.gone[this.gone.length - 1]!; this.gone.pop(); this.drop(v); }
     }
     this.threat = Math.sqrt(threat);
@@ -161,7 +161,8 @@ export class Beings {
   }
   private mateLook(v: Seen, p: PartnerView, dt: number): void {
     const e = v.e, down = (e.state & 2) !== 0, item = down ? 0 : e.state >> 8, light = (e.state & 1) !== 0; this.mate = v; if (!down) v.lies = false; // лежит: топор выпал, взгляд никуда
-    const saw = (e.anim & 127) === Anim.pull && this.saws(v), now = saw ? -2 : item; if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : item > 0 ? this.net.state.items[item] ?? null : null); }
+    const a = e.anim & 127, saw = a === Anim.pull && this.saws(v), log = a === Anim.stoke && !down, now = saw ? -2 : log ? -3 : item; // в топку суёт полено, а не топор, который выбран
+    if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : log ? 'wood' : item > 0 ? this.net.state.items[item] ?? null : null); }
     if (light !== v.light) { v.light = light; p.setLight?.(light); }
     p.look?.(down ? 0 : e.pitch);
     const l = v.lamp!, turn = e.frame ? this.net.state.frames[e.frame]?.yaw ?? 0 : 0;
