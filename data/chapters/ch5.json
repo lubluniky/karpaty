@@ -22,7 +22,7 @@
     { "id": "empty5", "type": "look5", "point": "empty5", "at": [0, 1.3, -0.5] },
     { "id": "search5", "type": "search5", "point": "search5", "at": [0, 1.5, -0.46] },
     { "id": "cup5", "type": "cup5", "point": "cup5", "at": [0, 0.78, 0], "yaw": 2.4 },
-    { "id": "chair5", "type": "chair5", "point": "chair5", "yaw": -0.36 },
+    { "id": "chair5", "type": "chair5", "point": "chair5" },
     { "id": "edges5", "type": "edges5", "point": "edges5" },
     { "id": "place5", "type": "place5", "point": "place5" },
     { "id": "table", "type": "look5", "frame": 2, "at": [-0.95, 1.8, 2.02] },
