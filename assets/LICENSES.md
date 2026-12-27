@@ -55,6 +55,8 @@
 | `textures/flora/under_*`: листья черники | polyhaven.com/a/periwinkle_plant | Amal Kumar | CC0 |
 | `textures/flora/under_*`: кислица | polyhaven.com/a/shrub_sorrel_01 | Rico Cilliers | CC0 |
 | `world/ground-cliff.webp` | polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
+| `models/forest/axe*` | polyhaven.com/a/wooden_axe | Ulan Cabanilla | CC0 |
+| `models/forest/lantern*` (краска перекрашена) | polyhaven.com/a/vintage_flashlight | Omar M. El-Safy | CC0 |
 | `assets/textures/k1/wool_boucle*.webp` | https://polyhaven.com/a/wool_boucle | Poly Haven | CC0 |
 | assets/textures/surf-train-*.ktx2, слой veneer | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-train-*.ktx2, слой floor | [wood_floor_worn](https://polyhaven.com/a/wood_floor_worn) | Poly Haven | CC0 1.0 |

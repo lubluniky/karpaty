@@ -1,4 +1,5 @@
 /** Мир целиком: читает файлы главы и собирает землю, растения, небо и воду. Договор — types.ts, формат — docs/world.md. */
+import { Color } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import { createAir } from './air/index.ts';
 import { airPost } from './airpost.ts';
@@ -6,6 +7,7 @@ import { Weather } from '../net/proto.gen.ts';
 import { createCollide } from './collide.ts';
 import { cellAt, heightAt, nearestS, parseWorld, railAt, railLength, type WorldData } from './data.ts';
 import { createFlora } from './flora/index.ts';
+import { tint } from './flora/material.ts';
 import { createLitter } from './litter.ts';
 import { createPlaces } from './places/index.ts';
 import { createSky } from './sky/index.ts';
@@ -26,6 +28,8 @@ export function buildWorld(d: WorldData): World {
   const height = (x: number, z: number) => heightAt(d, x, z), water = (x: number, z: number) => cellAt(d, d.depth, x, z) / 20;
   const c = createCollide(d), sky = createSky(), weather = createWeather({ height, water }), air = createAir(), post = airPost(air);
   const land = createTerrain(d), flora = createFlora(d), parts: System[] = [land, createTrack(d), flora, createLitter(d, land.canopy), createPlaces(d.places, '/assets/'), sky, weather];
+  // Ночью зелень глохнет: числа из принятого кадра «лес».
+  tint({ cap: new Color().setRGB(0.4, 0.34, 0.33), needle: new Color().setRGB(0.5, 0.53, 0.56) });
   let engine: Engine | null = null;
   weather.set(Weather.rain, 0.6, 0);
   return {

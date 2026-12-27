@@ -1,13 +1,16 @@
 /**
  * Вход в игру. Параметры адреса для проверки:
  *   ?fake=1 — сервер понарошку; &spot=wagon|cab|forest, &speed=м/с, &calm=1, &n=безбилетников
+ *   ?bench=1 — замер на живом устройстве (docs/qa/bench.md)
  *   ?auto=1 — без стартового экрана; ?hero=0|1; ?name=; ?bot=1 — играет сам; ?plain=1 — мир-заглушка; ?q=low|mid|high
  */
 import { boot } from './game/boot.ts';
 
 const q = new URLSearchParams(location.search), num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
 const hero = q.get('hero') === 'navy' ? 1 : q.get('hero') === 'mustard' ? 0 : num('hero');
-boot(document.getElementById('view') as HTMLCanvasElement, document.getElementById('ui')!, {
+const bench = import.meta.glob<{ startBench(b: typeof boot): void }>('./bench/index.ts')['./bench/index.ts'];
+if (bench && q.has('bench')) void bench().then((b) => b.startBench(boot));
+else boot(document.getElementById('view') as HTMLCanvasElement, document.getElementById('ui')!, {
   auto: q.has('auto'), hero, name: q.get('name') ?? undefined, bot: q.has('bot'), plain: q.has('plain'),
   fake: q.has('fake') ? { spot: (q.get('spot') as 'wagon' | null) ?? 'wagon', speed: num('speed'), s: num('s'), calm: q.has('calm'), passengers: num('n') } : undefined,
 }).then((app) => {
