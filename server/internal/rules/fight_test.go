@@ -749,6 +749,52 @@ func TestTheOneApart(t *testing.T) {
 	}
 }
 
+// While the story asks for quiet nobody begins: those between the trees stay there, the queue
+// stands and does not grow, those by the rails let the train go by. After it they come.
+func TestHush(t *testing.T) {
+	g, r, a, b := field(t, 1)
+	r.ch.NightQuiet = []quietSpan{{"start:scene", "done:scene"}}
+	r.s.Fired["start:scene"] = true
+	r.s.T, r.s.Air.Siege = r.stopDef().Quiet+1, true
+	var l []*game.Entity
+	for k, mode := range []int{modeWatch, modeWatch, modeQueue, modeJump} {
+		x, z := beside(g, 6+4.5+float32(k*8), 0)
+		l = append(l, r.appear(mode, x, z))
+	}
+	r.ch.Queue.N, r.ch.Queue.From, r.ch.Queue.Till = 9, 0, 1
+	type at struct{ x, z float32 }
+	var was []at
+	for _, e := range l {
+		was = append(was, at{e.X, e.Z})
+	}
+	look := func() {
+		away(r, a, l[0])
+		away(r, b, l[0])
+		r.s.Spawn, r.s.Watch = 1e9, 1e9
+		tick(t, g, 0.05)
+	}
+	for range 40 * game.Rate {
+		look()
+	}
+	if len(r.mons) != len(l) {
+		t.Fatalf("%d of them, there were %d", len(r.mons), len(l))
+	}
+	for k, e := range l {
+		if e.X != was[k].x || e.Z != was[k].z || r.count.attackers > 0 {
+			t.Errorf("%d moved: mode %d", k, mon(e).Mode)
+		}
+	}
+	r.s.Fired["done:scene"] = true
+	most := 0
+	for range 20 * game.Rate {
+		look()
+		most = max(most, r.count.attackers)
+	}
+	if most < 3 {
+		t.Fatalf("the quiet is over, and only %d come", most)
+	}
+}
+
 // Sixty of them after two who run around the train: the ways are found anew all the time.
 //
 //	go test ./internal/rules -run xxx -bench Sixty -benchtime 6000x
