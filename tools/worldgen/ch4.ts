@@ -23,7 +23,7 @@ export const ch4: Design = {
   },
   bank: (s) => mix(0.9, 4, Math.max(1 - smooth(140, 170, s), band(SPAN[0], SPAN[1], 20, s))),
   creeks: [], ponds: [],
-  bridges: [{ s: (SPAN[0] + SPAN[1]) / 2, r: (SPAN[1] - SPAN[0]) / 2 }],
+  bridges: [], // виадук — spans в data/biomes/ch4.json
   paths: [
     [[756, -4.8], [775, -5.4], [792, -5], [804, -4.6]],                      // от поезда к рычагу
     [[804, -4.6], [840, -6.5], [880, -6], [930, -6], [975, -6.5], [996, -8]], // тропа к будке
