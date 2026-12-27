@@ -2,11 +2,11 @@
  "id": "wagon-ext-lod2",
  "layers": "train",
  "tris": {
-  "static": 1714,
-  "mv.wheel_1": 140,
-  "mv.wheel_2": 140,
-  "mv.wheel_3": 140,
-  "mv.wheel_4": 140
+  "static": 1730,
+  "mv.wheel_1": 364,
+  "mv.wheel_2": 364,
+  "mv.wheel_3": 364,
+  "mv.wheel_4": 364
  },
  "lights": [],
  "mv": {
@@ -24,12 +24,12 @@
   }
  },
  "scale": [
-  0.036,
-  0.8844,
+  0.0321,
+  0.89,
   0.0001
  ],
  "bytes": {
-  ".glb": 51024,
-  "-lm.ktx2": 52251
+  ".glb": 65520,
+  "-lm.ktx2": 54179
  }
 }

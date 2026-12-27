@@ -6,7 +6,7 @@ import { onLang, t } from './i18n.ts';
 
 export const DOWN = 2; // state героя, server/internal/rules: heroDown
 const STOPS = 5, RULES = 6;
-export interface Gate { /** Игру сейчас не видно или она не слушает. */ readonly closed: boolean; start(): void; loading(part: number, key?: string): void; update(dt: number): void; dispose(): void }
+export interface Gate { /** Игру сейчас не видно или она не слушает. */ readonly closed: boolean; /** 1 — оба упали, темно; 2 — очнулись, темнота уходит. */ readonly dark: number; start(): void; loading(part: number, key?: string): void; update(dt: number): void; dispose(): void }
 export function createGate(parent: Element, net: Net, progress: (p: number) => void, back: () => void): Gate {
   // загрузка: чёрный экран, линия с пятью остановками и огонёк, который едет к следующей
   const load = el('section', 'load', parent); load.hidden = true; load.dataset.ui = '';
@@ -19,7 +19,7 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   // поворот: решает CSS, здесь только слова
   const turn = el('section', 'turn', parent); turn.dataset.ui = ''; turn.append(icon('rotate')); const tT = new Txt(el('p', '', turn)), tall = matchMedia('(orientation:portrait) and (pointer:coarse) and (max-width:700px)');
   // оба упали: темнеет, репродуктор объявляет конечную, потом снова 03:33
-  const end = el('section', 'end', parent); end.hidden = true; const eT = new Txt(el('h2', '', end)), eP = new Txt(el('p', '', end)), eC = new Txt(el('b', '', end)), fSay = new Flag(end, 'say'), fClock = new Flag(end, 'clock'), vEnd = new Num(end, 'opacity', 0.02);
+  const end = el('section', 'end', parent); end.hidden = true; const eT = new Txt(el('h2', '', end)), eP = new Txt(el('p', '', end)), eC = new Txt(el('b', '', end)), eS = new Txt(el('small', '', end)), fSay = new Flag(end, 'say'), fClock = new Flag(end, 'clock'), vEnd = new Num(end, 'opacity', 0.02);
 
   let started = false, part = 0, key = '', wait = 0, lost = 0, seen = false, wipe = 0, hold = 0, ruleN = Math.floor(Math.random() * RULES), ruleT = 0, linkKey = '';
   const failed = () => key === 'ui.loading.failed', here = () => net.state.link !== 'connecting' && net.state.entities.has(net.state.me);
@@ -40,10 +40,11 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
     if (all) { wipe = Math.min(1, wipe + dt / 3); hold = 2.6; } else if (hold > 0 && wipe > 0.5) { wipe = Math.min(1, wipe + dt * 3); hold -= dt; } else if (wipe > 0) wipe = Math.max(0, wipe - dt / 1.8); else return;
     const on = wipe > 0; if (end.hidden === on) end.hidden = !on; vEnd.set(wipe * wipe * (3 - 2 * wipe)); fSay.set(all && wipe > 0.45); fClock.set(!all && hold > 0);
   };
-  const words = () => { tT.set(t('ui.turn')); eT.set(t('ui.end')); eP.set(t('ui.end.more')); eC.set('03:33'); linkKey = ''; showLoad(); showLink(); };
+  const words = () => { tT.set(t('ui.turn')); eT.set(t('ui.end')); eP.set(t('ui.end.more')); eC.set('03:33'); eS.set(t('ui.end.kept')); linkKey = ''; showLoad(); showLink(); };
   words(); const offs = [onLang(words), net.on('link', () => { if (net.state.link === 'open') lost = 0; linkKey = ''; showLoad(); showLink(); })];
   return {
     get closed() { return !load.hidden || !link.hidden || tall.matches; },
+    get dark() { return wipe <= 0 ? 0 : fClock.on || hold <= 0 ? 2 : fSay.on || wipe > 0.45 ? 1 : 0; },
     start() { started = true; showLoad(); showLink(); },
     loading(p, k) { part = p; key = k ?? ''; progress(p); showLoad(); },
     update(dt) {

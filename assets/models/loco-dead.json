@@ -2,7 +2,7 @@
  "id": "loco-dead",
  "layers": "train",
  "tris": {
-  "static": 17270,
+  "static": 17444,
   "mv.ecc_l": 60,
   "mv.ecc_r": 60,
   "mv.link_l": 124,
@@ -156,13 +156,21 @@
    ]
   }
  },
+ "lm": {
+  "size": 1024,
+  "pad": 3,
+  "px_per_cm": 0.403,
+  "util": 0.794,
+  "vis_faces": 0.956,
+  "vis_area": 0.974
+ },
  "scale": [
-  1.1742,
-  0.7624,
-  0.039
+  0.9836,
+  0.7529,
+  0.0405
  ],
  "bytes": {
-  ".glb": 442032,
-  "-lm.ktx2": 921873
+  ".glb": 448912,
+  "-lm.ktx2": 903219
  }
 }

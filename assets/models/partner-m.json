@@ -1,0 +1,63 @@
+{
+ "id": "partner-m",
+ "tris": [
+  11590,
+  3577,
+  1061
+ ],
+ "parts": [
+  {
+   "jacket": 3120,
+   "body": 7949,
+   "hair": 521
+  },
+  {
+   "jacket": 1016,
+   "body": 2390,
+   "hair": 171
+  },
+  {
+   "jacket": 302,
+   "body": 718,
+   "hair": 41
+  }
+ ],
+ "bytes": 2134264,
+ "clips": {
+  "idle": {
+   "dur": 3.067,
+   "loop": true
+  },
+  "walk": {
+   "dur": 1.367,
+   "loop": true
+  },
+  "run": {
+   "dur": 1.167,
+   "loop": true
+  },
+  "chop": {
+   "dur": 1.467,
+   "loop": true,
+   "hit": 0.6
+  },
+  "sit": {
+   "dur": 3.8,
+   "loop": true
+  },
+  "sleep": {
+   "dur": 4.6,
+   "loop": true
+  }
+ },
+ "face": {
+  "blink": 0.593,
+  "yaw": 30,
+  "pitch": 20
+ },
+ "height": 1.79,
+ "pace": {
+  "walk": 0.91,
+  "run": 4.81
+ }
+}
