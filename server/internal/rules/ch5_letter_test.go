@@ -14,11 +14,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"karpaty/internal/game"
 	"karpaty/internal/host"
+	"karpaty/internal/personal"
 	"karpaty/internal/proto"
 	"karpaty/internal/wsc"
 )
@@ -49,34 +49,6 @@ func (e *ears) size() int {
 	return e.b.Len()
 }
 
-// letters is the repository with a letter in it; it remembers what was asked for.
-type letters struct {
-	root, own fs.FS
-	mu        sync.Mutex
-	asked     []string
-}
-
-func (l *letters) Open(n string) (fs.File, error) {
-	l.mu.Lock()
-	l.asked = append(l.asked, n)
-	l.mu.Unlock()
-	if f, err := l.own.Open(n); err == nil {
-		return f, nil
-	}
-	return l.root.Open(n)
-}
-
-func (l *letters) private() (n int) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for _, a := range l.asked {
-		if strings.Contains(a, "personal") {
-			n++
-		}
-	}
-	return
-}
-
 // between two ends of a wire: every byte both ways.
 func tap(t *testing.T, to string, e *ears) string {
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -103,12 +75,16 @@ func tap(t *testing.T, to string, e *ears) string {
 	return l.Addr().String()
 }
 
-// What they wrote to one another goes from the file to the page that asks for it and nowhere else:
-// not into the log, the save, the messages of the game, their repetition or the list of the voices.
+// What they wrote to one another goes from its file to the page of the one who opens it at the end
+// and nowhere else: not to the other one, not into the log, the save, what is repeated after a lost
+// connection, what the host gives as a file, or the built page.
 func TestCh5Letter(t *testing.T) {
-	private := []byte(`{"names":{"mustard":"` + madeUp + `"},"letter":{"text":["` + madeUp + `"],"sign":"` + madeUp + `"},"places":{"ch5":{"text":"` + madeUp + `"}},"radio":["` + madeUp + `"]}`)
-	files := &letters{root: os.DirFS("../../.."), own: fstest.MapFS{"data/personal.json": {Data: private}, "data/personal.local.json": {Data: private}}}
-	said, wire := &ears{}, &ears{}
+	own := filepath.Join(t.TempDir(), "personal.json")
+	if err := os.WriteFile(own, []byte(`{"names":{"mustard":"`+madeUp+`"},"letter":{"text":["`+madeUp+`"],"sign":"`+madeUp+`"},"radio":["`+madeUp+`"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files := os.DirFS("../../..")
+	said, wireA, wireB := &ears{}, &ears{}, &ears{}
 	log.SetOutput(said)
 	defer log.SetOutput(os.Stderr)
 
@@ -131,6 +107,7 @@ func TestCh5Letter(t *testing.T) {
 
 	r := New()
 	r.Log = func(what string, p *game.Player) { log.Print(what) }
+	r.Letter = (&personal.File{Path: own, Stub: files}).Letter
 	g, err := game.New(files, r, 1, save)
 	if err != nil {
 		t.Fatal(err)
@@ -147,9 +124,9 @@ func TestCh5Letter(t *testing.T) {
 	srv := &http.Server{Handler: &host.Server{Game: g, Files: files}}
 	go func() { _ = srv.Serve(l) }()
 	defer srv.Close()
-	addr := tap(t, l.Addr().String(), wire)
+	addrs := []string{tap(t, l.Addr().String(), wireA), tap(t, l.Addr().String(), wireB)}
 	dial := func(name string, hero uint8) *wsc.Bot {
-		b, err := wsc.Dial(addr, "", name, hero)
+		b, err := wsc.Dial(addrs[hero], "", name, hero)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,7 +137,7 @@ func TestCh5Letter(t *testing.T) {
 		b.Mu.Lock()
 		defer b.Mu.Unlock()
 		for _, x := range b.Notes {
-			if x.Topic == "letter" && x.Json == `{"personal":"letter"}` {
+			if x.Topic == "letter" && x.Json == `{"text":["`+madeUp+`"],"sign":"`+madeUp+`"}` {
 				n++
 			}
 		}
@@ -185,12 +162,13 @@ func TestCh5Letter(t *testing.T) {
 	}
 	a, b := dial("a", 0), dial("b", 1)
 	read(a)
-	if notes(b) != 0 {
-		t.Error("the other one was made to read it too")
-	}
 	b.Close()
 	time.Sleep(200 * time.Millisecond)
 	b = dial("b", 1)
+	time.Sleep(2500 * time.Millisecond) // whatever is repeated to them has come by now
+	if !wireA.hears(madeUp) || wireB.hears(madeUp) {
+		t.Error("it did not go to the one who opened it, or went to the other one too")
+	}
 	read(b)
 	a.Close()
 	b.Close()
@@ -199,17 +177,11 @@ func TestCh5Letter(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if n := files.private(); n != 0 {
-		t.Errorf("the server itself looked into the private file %d times", n)
-	}
-	if said.size() == 0 || wire.size() < 1000 || !wire.hears("personal") {
-		t.Fatalf("nothing was listened to: %d, %d", said.size(), wire.size())
+	if said.size() == 0 || !said.hears("letter") {
+		t.Fatal("nothing was listened to")
 	}
 	if said.hears(madeUp) {
 		t.Error("it is in the log")
-	}
-	if wire.hears(madeUp) {
-		t.Error("it is in the messages")
 	}
 	saves, _ := os.ReadDir(dir)
 	for _, s := range saves {
@@ -220,17 +192,57 @@ func TestCh5Letter(t *testing.T) {
 	if !slices.ContainsFunc(saves, func(s fs.DirEntry) bool { return s.Name() == "save.json.bak" }) {
 		t.Error("the game was not saved after the letter")
 	}
-	// The one way there is: the page asks for the file.
-	res, err := http.Get("http://" + l.Addr().String() + "/data/personal.json")
-	if err != nil {
-		t.Fatal(err)
+	// Nobody gets it by asking for a file.
+	for _, n := range []string{"data/personal.json", "data/personal.local.json", "personal.json", "assets/personal/", "../personal.json"} {
+		res, err := http.Get("http://" + l.Addr().String() + "/" + n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body, _ := io.ReadAll(res.Body); bytes.Contains(body, []byte(madeUp)) {
+			t.Errorf("%s gives it away", n)
+		}
+		res.Body.Close()
 	}
-	defer res.Body.Close()
-	if body, _ := io.ReadAll(res.Body); !bytes.Contains(body, []byte(madeUp)) {
-		t.Error("the page does not get it")
+	// The built page, where there is one.
+	_ = filepath.WalkDir("../../../dist", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && d.Name() != ".gitkeep" {
+			if b, _ := os.ReadFile(p); bytes.Contains(b, []byte(madeUp)) || strings.HasPrefix(d.Name(), "personal") {
+				t.Errorf("it is in the built page: %s", p)
+			}
+		}
+		return nil
+	})
+}
+
+// Before the sun nobody can open it, whatever they press.
+func TestCh5LetterWaits(t *testing.T) {
+	f := newFive(t, 1, 0)
+	read := 0
+	f.r.Letter = func() personal.Letter { read++; return personal.Letter{} }
+	f.run(1.5)
+	try := func(p *game.Player) {
+		e := f.r.prop("table")
+		f.g.Put(p, 2, e.X*0.3, f.g.Cars[1].Floor, e.Z)
+		f.hold(p, f.r.d.tickets[p.Hero])
+		f.g.Do(p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: e.ID})
+		f.g.Do(p, &proto.Act{Do: proto.DoUse})
+		f.g.Do(p, &proto.Act{Do: proto.DoPick, Has: proto.ActHasId, Id: e.ID})
 	}
-	if said.hears(madeUp) {
-		t.Error("the host wrote it down")
+	try(f.a)
+	f.door()
+	try(f.a)
+	f.meet()
+	f.act(actHome, 200)
+	try(f.a)
+	try(f.b)
+	f.ride()
+	f.act(actMinute, 200)
+	if try(f.b); read != 0 {
+		t.Fatalf("read %d times before the end", read)
+	}
+	f.act(actDawn, 60)
+	if try(f.a); read == 0 {
+		t.Error("it does not open at the end")
 	}
 }
 
@@ -243,8 +255,8 @@ func TestCh5Empty(t *testing.T) {
 		}
 		return string(b)
 	}
-	if p := read("personal.json"); !strings.Contains(p, `"letter": { "text": [], "sign": "" }`) {
-		t.Error("somebody has written into the file that is in git; it belongs into personal.local.json")
+	if l := (&personal.File{Stub: os.DirFS("../../..")}).Letter(); len(l.Text) != 0 || l.Sign != "" {
+		t.Error("somebody has written into the file that is in git; the real one lives outside, see internal/personal")
 	}
 	if v := read("voice.json"); strings.Contains(v, "personal") || strings.Contains(v, `"letter`) {
 		t.Error("the letter is on the list of the voices")

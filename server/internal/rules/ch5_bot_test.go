@@ -3,6 +3,7 @@ package rules
 import (
 	"flag"
 	"math/rand"
+	"strings"
 	"testing"
 
 	"karpaty/internal/game"
@@ -213,6 +214,14 @@ func TestCh5Pair(t *testing.T) {
 				f.one("tell clack")
 				for _, k := range []string{"offer.1", "offer.2", "offer.3", "offer.4", "tea.1", "dawn.1", "dawn.2", "dawn.3", "dawn.4"} {
 					f.one("tell scene.ch5." + k)
+				}
+				if len(f.r.talker.last) < 9 {
+					t.Fatalf("only %d lines were kept", len(f.r.talker.last))
+				}
+				for _, l := range f.r.talker.last { // nobody else has anything to say here
+					if !strings.HasPrefix(l.key, "scene.ch5.") {
+						t.Errorf("seed %d: %s at %.0f", seed, l.key, l.at)
+					}
 				}
 				if f.c.s.Wall != set.halves {
 					t.Errorf("seed %d: %d halves on the wall of %d", seed, f.c.s.Wall, set.halves)

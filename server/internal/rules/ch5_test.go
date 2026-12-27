@@ -41,6 +41,7 @@ func newFive(t testing.TB, seed int64, halves int) *five {
 
 func (f *five) open(seed int64, save string) {
 	f.r = New()
+	f.r.talker.tape = true
 	g, err := game.New(os.DirFS("../../.."), f.r, seed, save)
 	if err != nil {
 		f.t.Fatal(err)
@@ -491,6 +492,22 @@ func TestCh5Nobody(t *testing.T) {
 	if f.c.side(f.a) > 5.6 {
 		t.Error("the door is still shut after the click")
 	}
+}
+
+// After the one line about the tea there is silence until they are free to go: not a sound from anybody.
+func TestCh5Silence(t *testing.T) {
+	f := newFive(t, 1, 0)
+	f.door()
+	f.meet()
+	f.until("the line", 100, func() bool { return f.times("tell scene.ch5.tea.1") == 1 })
+	f.run(0.3)
+	said := f.r.sent
+	f.until("the end of the silence", 60, func() bool {
+		if f.c.s.Act < actHome && f.r.sent != said {
+			t.Fatalf("%d sounds in %s at %.1f: %v", f.r.sent-said, actNames[f.c.s.Act], f.c.s.T, f.log[len(f.log)-3:])
+		}
+		return f.c.s.Act == actHome
+	})
 }
 
 // Halves of the ticket cannot be lost, whatever they do with them.
