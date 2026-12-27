@@ -69,6 +69,15 @@ export const goto = (p, point, steps = point.steps ?? 45) => p.evaluate(([q, n])
 }, [point, steps]);
 export const stats = (p) => p.evaluate(() => { const e = globalThis.karpaty?.engine, v = globalThis.karpatyVram, g = e?.renderer.getContext(), i = e?.renderer.info, own = e?.stats ?? {}; return { calls: own.calls ?? i?.render.calls ?? 0, tris: own.tris ?? i?.render.triangles ?? 0, programs: own.programs ?? i?.programs?.length ?? 0, geometries: i?.memory.geometries ?? 0, textures: i?.memory.textures ?? 0, mb: Math.round((v.tex + v.buf + v.rb + (g ? g.drawingBufferWidth * g.drawingBufferHeight * 8 : 0)) / 104857.6) / 10, texMb: Math.round(v.tex / 104857.6) / 10, engineMb: Math.round((own.mb ?? 0) * 10) / 10 }; });
 
+/** Самые тяжёлые текстуры: имя берём у three (или у того, кто её держит), размер из вызовов WebGL. */
+export const heavy = (p, n = 24) => p.evaluate((n) => {
+  const e = globalThis.karpaty?.engine, names = new Map(), seen = new Set(), props = e?.renderer.properties, tell = (t, who) => { const g = t?.isTexture && props.get(t)?.__webglTexture; if (g && !names.has(g)) names.set(g, `${t.name || String(t.image?.currentSrc ?? t.image?.src ?? t.source?.data?.src ?? '').split('/').pop() || 'без имени'} — ${who}`); };
+  const dig = (v, who, deep) => { if (!v || typeof v !== 'object' || seen.has(v) || deep > 5 || v instanceof Node || ArrayBuffer.isView(v)) return; seen.add(v); if (v.isTexture) return tell(v, who); if (v.isWebGLRenderTarget) { for (const t of [...(v.textures ?? [v.texture]), v.depthTexture]) tell(t, `буфер ${who}`); return; } for (const k of Object.keys(v)) { if (k === 'parent' || k === 'renderer') continue; let x; try { x = v[k]; } catch { continue; } dig(x, `${who}.${k}`.slice(-70), deep + 1); } };
+  const all = (o) => o?.traverse?.((m) => { for (const q of [m.material, m.customDepthMaterial].flat()) if (q) { for (const k of Object.keys(q)) tell(q[k], `${m.name || m.type}.${k}`); for (const k of Object.keys(q.uniforms ?? {})) tell(q.uniforms[k]?.value, `${m.name || q.name || m.type}.${k}`); } });
+  all(e?.scene); all(e?.world); dig(e, 'engine', 0); dig(globalThis.karpaty?.world, 'world', 0); dig(globalThis.karpaty?.game, 'game', 0);
+  return globalThis.karpatyVram.list().sort((a, b) => b[1] - a[1]).slice(0, n).map(([g, b, what]) => [Math.round(b / 104857.6) / 10, what, names.get(g) ?? 'не нашёл хозяина']);
+}, n);
+
 const game = 'index.html?auto=1&fake=1&spot=wagon&speed=12&n=3';
 /** Закреплённые точки. at: frame 1 паровоз, 2 вагон, 0 мир; углы в градусах; off — метры вбок от пути или точки. */
 export const POINTS = {
