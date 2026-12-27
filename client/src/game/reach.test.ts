@@ -78,7 +78,8 @@ function fight(foe: { x: number; y: number; z: number; name?: string; anim?: num
   const beat = () => { reach.touchy = true; (it as { attack: boolean }).attack = true; run(0.2); return aims.length > 0; };
   /** Палец на кнопке: сколько держит и на сколько за кадр уводит взгляд. */
   const thumb = (sec: number, turn: number, v: number, touchy = true): number => { reach.touchy = touchy; Object.assign(net.state.train, { v, throttle: v ? 100 : 0 }); const n = hops.length; Object.assign(it, { lookX: turn, lookY: 0 }); run(sec, true); Object.assign(it, { lookX: 0 }); run(0.2); return hops.length - n; };
-  return { run, acts, aimed, hops, him, list, beat, thumb, quests, eyes, reach, h: h as unknown as { z: number } };
+  const ride = (v: number) => { Object.assign(net.state.train, { v }); };
+  return { run, ride, acts, aimed, hops, him, list, beat, thumb, quests, eyes, reach, h: h as unknown as { z: number } };
 }
 test('держат «підняти», а сервер отказал: через три секунды просим снова, а не держим впустую', () => {
   const f = fight(null, { frame: 2, fallen: 1.4 }), asked = () => f.acts.filter((d) => d === Do.revive).length; assert.equal(key(f.run(0.1)), 'act.revive'); f.run(2.5, true); assert.equal(asked(), 1); f.run(1.5, true); assert.equal(asked(), 2); f.run(4); assert.equal(asked(), 2);
@@ -141,4 +142,12 @@ test('разбитое окно без досок: серая кнопка го�
 test('бьют со спины: палец жмёт «Удар» — удар уходит в того, кто сзади, и взгляд к нему разворачивается; Контролера это не касается', () => {
   for (const at of [{ x: 0, y: 0, z: -1.2 }, { x: 1.2, y: 0, z: 0.2 }]) { const f = fight(at); assert.equal(f.beat(), true, JSON.stringify(at)); assert.ok(f.aimed.includes(7)); }
   assert.equal(fight({ x: 0, y: 0, z: -1.2, name: 'controller' }).beat(), false); assert.equal(fight({ x: 0, y: 0, z: -3.5 }).beat(), false, 'далеко'); assert.equal(fight({ x: 0, y: -1, z: -1.2, frame: 0 }, { frame: 2 }).beat(), false, 'за стеной вагона');
+});
+
+test('«Зійти» в бою на ходу не встаёт на место «Удару», а на полном ходу не зовёт вовсе; на стоянке бежать можно', () => {
+  const back = { x: 0, y: 0, z: -1.5 }, says = (at: typeof back | null, v: number) => { const f = fight(at, { step: true }); f.ride(v); return key(f.run(0.1)); };
+  assert.equal(says(back, 1), ''); assert.equal(says(back, 0), 'act.alight'); assert.equal(says(null, 1), 'act.alight'); assert.equal(says(null, 14), '');
+});
+test('пустые руки у топки: спрашиваем сервер один раз за подход, ответ остаётся на кнопке', () => {
+  const f = fight(null, { frame: 1, prop: 'firebox' }), asked = () => f.acts.filter((d) => d === Do.stoke).length; assert.equal(key(f.run(0.3)), 'msg.need_wood'); f.run(3); assert.equal(asked(), 1); f.reach.refused('fail.fuel_mate'); assert.equal(key(f.run(0.2)), 'fail.fuel_mate'); f.run(9); assert.equal(asked(), 1);
 });

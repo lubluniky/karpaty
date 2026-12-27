@@ -640,3 +640,33 @@ func TestSaveInChase(t *testing.T) {
 		y.until(t, "the end", 20*60, y.done)
 	}
 }
+
+// An empty hand at the fire: they are told that the other one has the fuel, and the other one
+// that the fire waits; with nothing at all it is another word, on the way not "go and cut wood".
+func TestFuelMate(t *testing.T) {
+	x := newTrip(t, 3, 2, "")
+	x.until(t, "stop", 200, func() bool { return x.r.s.Fired["ev:stopped"] })
+	p, m, f := x.bots[0].p, x.bots[1].p, x.r.gauges.fire
+	for _, o := range x.g.Players {
+		clear(o.Self.Slots)
+	}
+	for _, e := range x.r.fix[1] {
+		clear(fixed(e).Slots)
+	}
+	ask := func() (string, float64) {
+		x.g.Put(p, 1, f.X, 1.05, f.Z+1)
+		x.g.Do(p, &proto.Act{Do: proto.DoStoke})
+		return hero(p).why, hero(m).fetch
+	}
+	if why, _ := ask(); why != "fuel" {
+		t.Errorf("nobody has any at a stop: %q", why)
+	}
+	x.r.s.Phase = proto.PhaseRide
+	if why, _ := ask(); why != "fuel_out" {
+		t.Errorf("nobody has any on the way: %q", why)
+	}
+	put(m.Self.Slots, x.r.d.wood, 2, 10)
+	if why, at := ask(); why != "fuel_mate" || at == 0 {
+		t.Errorf("the other one has it: %q, told at %v", why, at)
+	}
+}

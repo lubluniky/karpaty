@@ -151,6 +151,7 @@ func (c *pass) wake() {
 		c.empty = nil
 	}
 	c.stand("booth")
+	r.blame("caught")
 	c.enter(stageBooth)
 	s.Fed = true
 	e := &r.s.Engine

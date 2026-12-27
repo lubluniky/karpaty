@@ -71,6 +71,7 @@ type Hero struct {
 	signAt                      float64 // when signBy last gave a sign that it is going to hit, for the journal
 	signBy                      uint16
 	weak                        float64 // when they were last told that a bare hand is not enough
+	fetch                       float64 // when they were last told that the fire waits for what they carry
 	lost                        int     // seconds far from the train
 	idle                        int     // seconds on the ground without a move
 }
