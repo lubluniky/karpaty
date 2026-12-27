@@ -153,8 +153,13 @@ func (r *Rules) early(p *game.Player) bool {
 	return true
 }
 
+// reach: near enough to take it by hand, and not on the other side of a wall of the car. Doors and
+// windows are a part of the wall themselves; the fallen are for help() to judge.
 func (r *Rules) reach(p *game.Player, e *game.Entity) bool {
-	return between(p.Entity, e)-e.R <= r.d.Hero.UseReach
+	if between(p.Entity, e)-e.R > r.d.Hero.UseReach {
+		return false
+	}
+	return e.Frame == 0 || e.Kind == proto.KindPlayer || e.Type == r.d.door || e.Type == r.d.window || !r.apart(p.Entity, e)
 }
 
 // tire takes breath for an effort. Without it one still works, only slower.

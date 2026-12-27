@@ -1,7 +1,9 @@
 /** Всё, что закрывает игру само: загрузка, обрыв связи, отказ, поворот телефона, оба упали. */
 import { again as reopen } from '../net/again.ts';
 import type { Net } from '../net/types.ts';
+import { Kind, What } from '../net/proto.gen.ts';
 import { el, Flag, Num, svg, Txt } from './dom.ts';
+import { Fate } from './fate.ts';
 import { icon } from './icons.ts';
 import { onLang, t } from './i18n.ts';
 import { BUTTON, NOBODY, Stuck } from './stuck.ts';
@@ -9,7 +11,7 @@ import { nameOf } from './who.ts';
 
 export const DOWN = 2; // state героя, server/internal/rules: heroDown
 const STOPS = 5, RULES = 6;
-export interface Gate { /** Игру сейчас не видно или она не слушает. */ readonly closed: boolean; /** 1 — оба упали, темно; 2 — очнулись, темнота уходит. */ readonly dark: number; start(): void; loading(part: number, key?: string): void; blind(k: 0 | 1 | 2): void; update(dt: number): void; dispose(): void }
+export interface Gate { /** Игру сейчас не видно или она не слушает. */ readonly closed: boolean; /** 1 — оба упали, темно; 2 — очнулись, темнота уходит. */ readonly dark: number; start(): void; loading(part: number, key?: string): void; blind(k: 0 | 1 | 2): void; /** Ночь началась снова не потому, что упали: сразу темно, и сказано почему. */ lost(key: string): void; update(dt: number): void; dispose(): void }
 export function createGate(parent: Element, net: Net, progress: (p: number) => void, back: () => void, menu: () => boolean): Gate {
   // загрузка: чёрный экран и линия, по которой едет огонёк. Страница в это время занята разбором моделей и сборкой шейдеров,
   // поэтому всё, что движется, — CSS на transform и opacity: его ведёт браузер сам, без скрипта.
@@ -33,9 +35,9 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   // поворот: решает CSS, здесь только слова
   const turn = el('section', 'turn', parent); turn.dataset.ui = ''; turn.append(icon('rotate')); const tT = new Txt(el('p', '', turn)), tall = matchMedia('(orientation:portrait) and (pointer:coarse) and (max-width:700px)');
   // оба упали: темнеет, репродуктор объявляет конечную, потом снова 03:33
-  const end = el('section', 'end', parent); end.hidden = true; const eT = new Txt(el('h2', '', end)), eP = new Txt(el('p', '', end)), eC = new Txt(el('b', '', end)), eS = new Txt(el('small', '', end)), fSay = new Flag(end, 'say'), fClock = new Flag(end, 'clock'), vEnd = new Num(end, 'opacity', 0.02);
+  const end = el('section', 'end', parent); end.hidden = true; const eT = new Txt(el('h2', '', end)), eP = new Txt(el('p', '', end)), eC = new Txt(el('b', '', end)), eS = new Txt(el('small', '', end)), eW = new Txt(el('em', '', end)), fate = new Fate(), fSay = new Flag(end, 'say'), fClock = new Flag(end, 'clock'), vEnd = new Num(end, 'opacity', 0.02);
 
-  let started = false, part = 0, key = '', lost = 0, seen = false, wipe = 0, hold = 0, ruleN = Math.floor(Math.random() * RULES), ruleT = 0, linkKey = '', dark: 0 | 1 | 2 = 0, stood = 0; const stuck = new Stuck();
+  let started = false, part = 0, key = '', lost = 0, seen = false, wipe = 0, hold = 0, ruleN = Math.floor(Math.random() * RULES), ruleT = 0, linkKey = '', dark: 0 | 1 | 2 = 0, stood = 0, why = ''; const stuck = new Stuck();
   const other = () => { const s = net.state; return s.mates.find((m) => m.id !== s.me); };
   const failed = () => key === 'ui.loading.failed', here = () => net.state.link !== 'connecting' && net.state.entities.has(net.state.me);
   const showLoad = () => {
@@ -53,17 +55,20 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   const showEnd = (dt: number) => {
     const s = net.state, me = s.entities.get(s.me); let all = seen && s.link === 'open' && !!me && (me.state & DOWN) !== 0;
     if (all) for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) continue; if (!m.online) { if (m.name) { all = false; break; } continue; } /* пропал, а не упал: хост поражения не засчитает, лежачий встанет сам */ const e = s.entities.get(m.id); if (e && (e.state & DOWN) === 0) { all = false; break; } }
-    if (all) { wipe = Math.min(1, wipe + dt / 3); hold = 2.6; } else if (hold > 0 && wipe > 0.5) { wipe = Math.min(1, wipe + dt * 3); hold -= dt; } else if (wipe > 0) wipe = Math.max(0, wipe - dt / 1.8); else return;
+    if (all) { if (!why || !fSay.on) { why = fate.key; eW.set(t(why)); } wipe = Math.min(1, wipe + dt / 3); hold = 3.6; } else if (hold > 0 && wipe > 0.5) { wipe = Math.min(1, wipe + dt * 3); hold -= dt; } else if (wipe > 0) wipe = Math.max(0, wipe - dt / 1.8); else { why = ''; return; }
     const on = wipe > 0; if (end.hidden === on) end.hidden = !on; vEnd.set(wipe * wipe * (3 - 2 * wipe)); fSay.set(all && wipe > 0.45); fClock.set(!all && hold > 0);
   };
-  const words = () => { tT.set(t('ui.turn')); eT.set(t('ui.end')); eP.set(t('ui.end.more')); eC.set('03:33'); eS.set(t('ui.end.kept')); linkKey = ''; showLoad(); showLink(); };
-  words(); const offs = [onLang(words), net.on('link', () => { if (net.state.link === 'open') lost = 0; linkKey = ''; showLoad(); showLink(); })];
+  const words = () => { tT.set(t('ui.turn')); eT.set(t('ui.end')); eP.set(t('ui.end.more')); eC.set('03:33'); eS.set(t('ui.end.kept')); if (why) eW.set(t(why)); linkKey = ''; showLoad(); showLink(); };
+  words(); const offs = [onLang(words), net.on('event', (e) => {
+    const s = net.state; if (e.what === What.hit) { const v = s.entities.get(e.dst), by = s.entities.get(e.src); if (v?.kind === Kind.player && by?.kind === Kind.monster) fate.struck(by.typeName, e.dst === s.me && s.self.warmth <= 0); } else if (e.what === What.revive) fate.up();
+  }), net.on('link', () => { if (net.state.link === 'open') lost = 0; linkKey = ''; showLoad(); showLink(); })];
   return {
     get closed() { return !load.hidden || !link.hidden || tall.matches; },
     get dark() { return wipe <= 0 ? 0 : fClock.on || hold <= 0 ? 2 : fSay.on || wipe > 0.45 ? 1 : 0; },
     start() { started = true; showLoad(); showLink(); },
     loading(p, k) { part = p; key = k ?? ''; progress(p); showLoad(); },
     blind(k) { dark = k; showLoad(); },
+    lost(k) { why = k; eW.set(t(k)); wipe = 1; hold = 4; },
     update(dt) {
       // Мир стоит, а мы на месте и не в меню: у напарника пропала картинка. Полсекунды запаса — наше собственное меню, закрытое только что.
       stood = seen && !dark && net.state.link === 'open' && net.state.world.paused && !menu() && other() ? stood + dt : 0;

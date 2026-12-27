@@ -82,7 +82,9 @@ export class Saloon {
     // туман за окном рисует воздух поверх кадра, поэтому глаз в салоне приглушает и его
     const eye = this.group.worldToLocal(this.engine.camera.getWorldPosition(p)), { min, max } = this.room;
     if (eye.x > min.x && eye.x < max.x && eye.y > min.y && eye.y < max.y && eye.z > min.z && eye.z < max.z) shared.uVeil.value = this.glass.veil * Math.min(1, this.level);
-    if (this.steam) this.steam.lookAt(this.engine.camera.getWorldPosition(p));
+    // Дальше нутро вагона не рисуется (art/train.ts), и вещи в нём тоже.
+    const near = Math.max(0, Math.abs(eye.z) - 5.25) + Math.abs(eye.x) < 40; for (const v of this.things) v.root.visible = near;
+    if (this.steam && (this.steam.visible = near)) this.steam.lookAt(this.engine.camera.getWorldPosition(p));
   }
   /** Карта света и лампочки приезжают вместе с моделью, поэтому ждём её. */
   private collect(): void { this.unit.traverse((o) => { const m = (o as Mesh).material as MeshStandardMaterial | undefined; if (m && !Array.isArray(m) && m.lightMap) this.lit = true; }); if (this.lit) this.glow.add(this.unit); }
