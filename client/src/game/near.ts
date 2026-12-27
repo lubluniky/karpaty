@@ -16,3 +16,14 @@ export function nearTree(w: World, s: ReplicatedState, x: number, z: number, now
   }
   if (last < 0) return false; w.objectPos(last, at); out.x = at.x; out.y = at.y + 1.3; out.z = at.z; out.word = `object.${want}`; return true;
 }
+
+const IRON = 7; let heap = -1, later = 0;
+/** Куча железа в сарае, к которой ведёт метка: ближайшая к герою, где ещё есть что отрывать. Издали метка остаётся на самом сарае, x0 и z0 — его середина: сквозь стену куча звала бы мимо дверей. */
+export function nearScrap(w: World, x0: number, z0: number, x: number, z: number, now: number, out: { x: number; y?: number; z: number; word?: string }): boolean {
+  if (Math.hypot(x - x0, z - z0) > IRON) { heap = -1; later = 0; return false; }
+  if (now > later) {
+    later = now + 500; heap = -1; let d = 1e9;
+    for (let a = -4; a <= 4; a += 0.5) for (let b = -4; b <= 4; b += 0.5) { const i = w.nearestObject(x0 + a, z0 + b, 0.1); if (i < 0 || w.objectType(i) !== 'scrap') continue; w.objectPos(i, at); const q = Math.hypot(at.x - x, at.z - z); if (q < d) { d = q; heap = i; } }
+  }
+  if (heap < 0) return false; w.objectPos(heap, at); out.x = at.x; out.y = at.y + 0.6; out.z = at.z; out.word = 'object.scrap'; return true;
+}
