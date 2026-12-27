@@ -89,6 +89,7 @@ type State struct {
 	Own     ownState  // no word of it, only how many were said
 	Ch3     *ch3State `json:",omitempty"`
 	Ch4     *ch4State `json:",omitempty"`
+	Ch2     *ch2State `json:",omitempty"`
 	Ch5     *ch5State `json:",omitempty"`
 }
 

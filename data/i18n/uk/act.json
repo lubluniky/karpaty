@@ -36,5 +36,8 @@
  "ui.radio.speaker": "Гучномовець",
  "ui.radio.passenger": "…",
  "ui.radio.": "",
- "act.plank": "Напиляти дощок"
+ "act.plank": "Напиляти дощок",
+ "act.crank": "Крутити",
+ "act.fit": "Поставити рукоять",
+ "act.mend": "Полагодити рукоять"
 }
