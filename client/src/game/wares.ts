@@ -19,6 +19,6 @@ export class Wares {
     }
   }
   /** Слово сервера: вскрыто или только ударили. */
-  set(i: number, state: number, hp: number): void { for (const q of this.list) if (q.i === i) { q.v.setDamage(state ? 1 : 0); if (!state && hp !== q.hp) q.v.hit(); q.hp = hp; } }
+  set(i: number, state: number, hp: number): void { for (const q of this.list) if (q.i === i) { q.v.setDamage(state ? 1 : 0); if (!state && hp !== q.hp && q.v.root.visible) q.v.hit(); q.hp = hp; } }
   update(dt: number): void { const c = this.engine.camera.position; for (let k = 0; k < this.list.length; k++) { const q = this.list[k]!, dx = q.x - c.x, dz = q.z - c.z; if ((q.v.root.visible = dx * dx + dz * dz < SEEN * SEEN)) q.v.update(dt); } }
 }
