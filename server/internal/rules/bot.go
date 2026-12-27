@@ -35,6 +35,7 @@ type bot struct {
 	dodged bool
 	short  bool // went for more wood
 
+	haste   bool         // the work does not wait until everybody around is gone
 	guard   *game.Player // whom it looks after
 	leash   float32      // how far from them it goes to work, 0: as far as it likes
 	act     uint8        // what the hands show, until busy
@@ -163,7 +164,7 @@ func (b *bot) walk(tx, tz, d float32) bool {
 	}
 	if g.Now < b.around {
 		tx, tz = b.ax, b.az
-	} else if l > 2.4 && g.Clear(p.X, p.Z, tx, tz) { // nobody has to look for a way that is seen
+	} else if l > 2.4 && g.Straight(p.X, p.Z, tx, tz) { // nobody has to look for a way that is seen
 		tx, tz = p.X+dx/l*2.4, p.Z+dz/l*2.4
 	}
 	// The core knows the way around trees and cars; the step itself goes through the same check
@@ -401,7 +402,7 @@ func (b *bot) fight() bool {
 		return true
 	}
 	// Go to them only in the same car or if they are near on the ground.
-	if foe.Frame == p.Frame && bd > 1.4 && (p.Frame != 0 || bd < 5) && (m.Beam == 0 || m.Stun > 0 && p.Frame != 0) { // the light holds it: come and hit
+	if foe.Frame == p.Frame && bd > 1.4 && (p.Frame != 0 || bd < 5) && (m.Beam == 0 || m.Stun > 0 && p.Frame != 0 || b.g.Now-b.seen > 6) { // the light holds it: come and hit, or they stand so till morning
 		x, z := foe.X, foe.Z
 		if p.Frame != 0 {
 			x = clamp(x, -0.8, 0.8)
@@ -409,6 +410,9 @@ func (b *bot) fight() bool {
 		yaw := p.Yaw
 		b.step(p.Frame, x, z, 1.3, false)
 		p.Yaw = yaw
+	}
+	if b.haste && p.Frame == 0 {
+		return bd < 2.5
 	}
 	return foe.Frame == p.Frame && p.Frame != 0 || bd < 4
 }

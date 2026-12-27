@@ -96,6 +96,7 @@ func (h *helper) help(you *game.Player) {
 		}
 		return
 	}
+	b.haste = h.lead
 	if b.fight() {
 		return
 	}
