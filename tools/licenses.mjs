@@ -1,12 +1,14 @@
 // У каждого чужого и своего файла в assets/ есть строка в assets/LICENSES.md, у каждого скана и записи из кода сборки — тоже. Без установки, секунда.
-//   node tools/licenses.mjs [папка копии]
+//   node tools/licenses.mjs [папка копии]      tools/check.mjs зовёт его и печатает замечания предупреждением
+// Копия без .git (машина с картой, Builder) бывает неполной: там смотрим только, у всех ли файлов есть строка.
 // Первый столбец: пути от assets/ со звёздочкой, можно несколько; «папка: имя, имя» — файлы в папке. Json рядом с файлом того же имени — его описание, отдельной строки не просит.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const root = process.argv[2] ?? new URL('..', import.meta.url).pathname, read = (f) => readFileSync(join(root, f), 'utf8');
-const git = (...p) => execFileSync('git', ['-C', root, 'ls-files', '-z', '--', ...p], { maxBuffer: 1 << 26 }).toString().split('\0').filter(Boolean);
+const own = existsSync(join(root, '.git')), walk = (d) => (existsSync(join(root, d)) ? readdirSync(join(root, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`])) : []);
+const git = (...p) => (own ? execFileSync('git', ['-C', root, 'ls-files', '-z', '--', ...p], { maxBuffer: 1 << 26 }).toString().split('\0').filter(Boolean) : p.flatMap(walk));
 const doc = read('assets/LICENSES.md'), rows = doc.split('\n').filter((l) => /^\| (?!---|Файл|Freesound|\[\d)/.test(l)).map((l) => l.split('|')[1].trim());
 const globs = rows.flatMap((c) => {
   const flat = c.replace(/\([^)]*\)/g, ' ').replaceAll('`', ' ').trim(), m = /^(\S+\/[\w-]+):\s(.*)$/.exec(flat); let dir = '';
@@ -19,7 +21,7 @@ for (const f of all) {
   const hit = re.filter(([, r]) => r.test(f)); hit.forEach(([g]) => used.add(g));
   if (!hit.length && !(f.endsWith('.json') && ['.glb', '-color.ktx2', '.bin'].some((e) => set.has(f.slice(0, -5) + e)))) bad.push(`нет строки: assets/${f}`);
 }
-for (const g of new Set(globs)) if (!used.has(g)) bad.push(`строка есть, файлов нет: ${g}`);
+for (const g of own ? new Set(globs) : []) if (!used.has(g)) bad.push(`строка есть, файлов нет: ${g}`);
 // Сканы Poly Haven и ambientCG по коду сборки, записи freesound по списку звука.
 const code = git('assets/models/src', 'tools', 'client/src').filter((f) => /\.(py|mjs)$|\/src$/.test(f)).map(read).join('\n');
 const ids = new Set([...code.matchAll(/\b(?:ph|acg):(\w+)/g), ...code.matchAll(/\b(?:poly|parts)\("(\w+)"/g), ...code.matchAll(/\bsimple\("\w+", "(\w+)"/g)].map((m) => m[1]).filter((i) => i !== 'имя'));
