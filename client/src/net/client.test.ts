@@ -1,7 +1,8 @@
 /** Клиент без хоста: сообщения подаём сами. С настоящим хостом и плохой сетью — tools/net/lab.ts. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NetClient } from './client.ts';
+import { readFileSync } from 'node:fs';
+import { NetClient, TOP } from './client.ts';
 import { R, W } from './codec.ts';
 import * as P from './proto.gen.ts';
 
@@ -88,4 +89,40 @@ test('рывок после пробки сглажен и кончается н
   assert.ok(top < 30, `летит на ${top} м/с`);
   assert.ok(Math.abs(last - 5) < 0.01, `застрял в ${last}`);
   c.close();
+});
+
+/** Поезд идёт v м/с по слову хоста, кадры и пробка — какие скажем. Отдаёт скорость, которую видит игра, на каждом кадре. */
+function train(v: number, o: { frame?: (t: number) => number; jam?: [number, number]; leap?: number; secs?: number; stop?: number }): { t: number; v: number; s: number }[] {
+  const { c, s } = enter(), real = performance.now.bind(performance), t0 = Math.ceil(real()); let now = t0, k = 0, at = 100, was = -1; const out: { t: number; v: number; s: number }[] = [];
+  performance.now = () => now;
+  try {
+    while (now - t0 < (o.secs ?? 9) * 1000) {
+      now += o.frame?.(now - t0) ?? 16;
+      for (; ;) {
+        const sent = k * 50 + 5, there = o.jam && sent >= o.jam[0] && sent < o.jam[1] ? o.jam[1] : sent; if (t0 + there > now) break;
+        const go = o.stop !== undefined && sent >= o.stop ? 0 : v; if (k) at += go * 0.05; if (o.leap && was < o.leap && sent >= o.leap) at += 900; was = sent;
+        say(s, (w) => { P.writeRail(w, { train: { ...P.newTrain(), s: at, v: go } }); P.writeSnap(w, { ...P.newSnap(), tick: 1000 + k }); }); k++;
+      }
+      c.update(now); out.push({ t: now - t0, v: c.state.train.v, s: c.state.train.s });
+    }
+  } finally { performance.now = real; c.close(); }
+  return out;
+}
+const range = (q: { v: number }[]): string => `${Math.min(...q.map((x) => x.v)).toFixed(1)}…${Math.max(...q.map((x) => x.v)).toFixed(1)}`;
+test('скорость поезда: рывок, пробка и скачок пути не дают чисел, которых у поезда не бывает', () => {
+  assert.equal(TOP, (JSON.parse(readFileSync(new URL('../../../data/train.json', import.meta.url), 'utf8')) as { maxSpeed: number }).maxSpeed);
+  let froze = false; const once = (t: number) => (t > 3000 && !froze ? ((froze = true), 2500) : 16), fresh = <T>(f: () => T): T => { froze = false; return f(); };
+  const cases: [string, () => { t: number; v: number; s: number }[]][] = [
+    ['ровный ход', () => train(8, {})], ['кадр 2,5 с', () => fresh(() => train(8, { frame: once }))], ['пробка 2,5 с', () => train(8, { jam: [3000, 5500] })], ['по 10 кадров и пробка', () => train(8, { frame: () => 100, jam: [3000, 5500] })],
+    ['по 5 кадров и кадр 2,5 с', () => fresh(() => train(8, { frame: (t) => (once(t) > 16 ? 2500 : 200) }))], ['скачок на 900 м', () => train(8, { leap: 3000 })],
+  ];
+  for (const [name, f] of cases) {
+    const q = f().filter((x) => x.t > 1000); assert.ok(q.every((x) => x.v > -0.01 && x.v < 8.5), `${name}: ${range(q)}`);
+    const end = q.filter((x) => x.t > 7500); assert.ok(end.every((x) => Math.abs(x.v - 8) < 0.3), `${name}, потом: ${range(end)}`);
+  }
+  for (const o of [{ frame: once }, { jam: [3000, 5500] as [number, number] }, { leap: 3000 }]) { froze = false; const q = train(0, o).filter((x) => x.t > 1000); assert.ok(q.every((x) => Math.abs(x.v) < 0.01), `стоит: ${range(q)}`); }
+});
+test('скорость поезда: на экране встал — колёса тоже, хост остановил — тоже', () => {
+  const jam = train(8, { jam: [3000, 7000] }), still = jam.filter((x) => x.t > 5800 && x.t < 6900); assert.ok(still.every((x) => x.v < 0.5), `в долгой пробке: ${range(still)}`);
+  const stop = train(8, { stop: 3000 }).filter((x) => x.t > 4500); assert.ok(stop.every((x) => Math.abs(x.v) < 0.05), `остановка: ${range(stop)}`);
 });
