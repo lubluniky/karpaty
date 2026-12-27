@@ -1,7 +1,7 @@
 /**
  * Кадр K1 «лес»: ночь, мокрый ельник, топор и фонарь, сбоку поезд с тёплыми окнами, между елями стоят.
  * ?view=edge|back|deep|hands|men  &q=low|mid|high  &live=1 — ходит время. Ручки: torch, beam, mist, fog, exp, sky, moon, win, men=0, hud=0, yaw, pitch (градусы), fov.
- * Лес, земля, туман, свет — настоящие части соседей. Свои заготовки (people.ts, train.ts, film.ts) уйдут, когда придут модели montage и плёнка look.
+ * Лес, земля, туман, свет — настоящие части соседей. Свои заготовки (people.ts, train.ts, film.ts) уйдут, когда придут готовые модели и плёнка look.
  */
 import { Color, Euler, Group, Mesh, Vector3 } from 'three';
 import { createEngine, shared, type Light } from '../../src/engine/index.ts';

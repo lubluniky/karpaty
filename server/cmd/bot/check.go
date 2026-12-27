@@ -61,6 +61,11 @@ func check(bots []*wsc.Bot) error {
 			ready := b.Places > 0
 			b.Mu.Unlock()
 			if id == 0 || !ready {
+				// Nothing to walk to, as in the pause after the tickets: a silent player is dropped after 8 s.
+				if ready && time.Now().After(next[i]) {
+					next[i] = time.Now().Add(700 * time.Millisecond)
+					b.Walk(frame, x, y, z, 0, proto.AnimIdle)
+				}
 				continue
 			}
 			// To the aisle, along it, then to the seat.

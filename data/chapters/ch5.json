@@ -14,7 +14,7 @@
     { "id": "check", "after": "offer", "say": "scene.ch5.check.1", "steps": [ { "do": "event", "what": "check" } ] },
     { "id": "wait", "after": "check", "side": true, "steps": [ { "do": "event", "what": "pairs" } ] },
     { "id": "home", "after": "wait", "live": true, "say": "scene.ch5.home.1", "steps": [ { "do": "aboard" }, { "do": "use", "what": "throttle", "n": 1 } ] },
-    { "id": "light", "after": "home", "side": true, "steps": [ { "do": "event", "what": "out" } ] }
+    { "id": "light", "after": "home", "side": true, "steps": [ { "do": "event", "what": "arrive" }, { "do": "event", "what": "out" } ] }
   ],
   "radio": "light",
   "props": [

@@ -1,5 +1,5 @@
 // Сканы CC0 → массивы текстур KTX2 для игры. Наборы — tools/tex/sets.mjs, почему такие кодировки — docs/textures.md.
-//   node tools/tex/pack.mjs ground     минута на Mini: ставить нечего, картинки читает magick (или sharp, если он есть), кодировщик — готовый wasm
+//   node tools/tex/pack.mjs ground     минута на маке: ставить нечего, картинки читает magick (или sharp, если он есть), кодировщик — готовый wasm
 //   node tools/tex/pack.mjs --cut surf-deep   убрать из готовых файлов слои, которых нет в keep набора. Без пережатия: оставшиеся те же байт в байт
 //   node tools/tex/pack.mjs --docs     таблицы весов и лицензий из assets/textures/*.json (можно на маке, ничего не ставит)
 // --out ПАПКА — положить не в assets/textures. Кодировщик и сканы кэшируются в /cache/tex или $TMPDIR/karpaty-tex.
@@ -82,7 +82,7 @@ function pyramid(L, size) {
   while (s > 1) {
     let c = p.c; if (L.leaf) { c = Float32Array.from(c); for (let i = 0; i < c.length; i += 4) { const a = c[i + 3] + 0.004; c[i] *= a; c[i + 1] *= a; c[i + 2] *= a; } }
     const was = p.c; c = halve(c, s); if (L.leaf) for (let i = 0; i < c.length; i += 4) { const a = c[i + 3] + 0.004; c[i] /= a; c[i + 1] /= a; c[i + 2] /= a; }
-    if (L.leaf) for (let y = 0, o = 3, w = s * 4; y < s >> 1; y++) for (let x = 0; x < s >> 1; x++, o += 4) { const q = (y * 2 * s + x * 2) * 4 + 3; c[o] = c[o] * 0.6 + 0.4 * Math.max(was[q], was[q + 4], was[q + w], was[q + w + 4]); } // тонкие веточки не рвутся вдали, как у forge-2-flora
+    if (L.leaf) for (let y = 0, o = 3, w = s * 4; y < s >> 1; y++) for (let x = 0; x < s >> 1; x++, o += 4) { const q = (y * 2 * s + x * 2) * 4 + 3; c[o] = c[o] * 0.6 + 0.4 * Math.max(was[q], was[q + 4], was[q + w], was[q + w + 4]); } // тонкие веточки не рвутся вдали, как у flora
     p = { c, n: halve(p.n, s), m: halve(p.m, s), raw: p.raw && halve(p.raw, s), kit: p.kit }; s >>= 1; out.push({ ...p, size: s });
   }
   if (L.leaf) keepCover(out); return out;
@@ -97,7 +97,7 @@ function bytes(p, ch, srgb, own) {
     if (typeof k === 'number') return () => k; if (k in C) return srgb ? (i) => gam(p.c[i + C[k]]) : (i) => p.c[i + C[k]]; if (k === 'a') return (i) => p.c[i + 3] * (p.k ?? 1); if (k === 'h') return (i) => p.m[i]; if (k === 'ao') return (i) => p.m[i + 1]; if (k === 'metal') return (i) => p.m[i + 3];
     // Нормаль размылась — блик шире: так мокрое вдали не искрит.
     if (k === 'rough') return p.kit ? (i) => p.m[i + 2] : (i) => { const r = Math.min(1, Math.hypot(p.n[i], p.n[i + 1], p.n[i + 2])), a = p.m[i + 2] ** 2; return clamp((a * a + Math.min(0.18, 2 * (1 - r) / Math.max(0.05, r))) ** 0.25); };
-    const f = { nx: [0, 1], ny: [1, 1], '-ny': [1, -1], nz: [2, 1] }[k]; // Среднее как есть, без перенормировки: вдали наклоны гаснут, и мокрая земля не блестит фольгой. Так же усредняли видеокарта у земли и ktx у montage.
+    const f = { nx: [0, 1], ny: [1, 1], '-ny': [1, -1], nz: [2, 1] }[k]; // Среднее как есть, без перенормировки: вдали наклоны гаснут, и мокрая земля не блестит фольгой. Так же усредняли видеокарта у земли и ktx у моделей.
     if (f) return (i) => p.n[i + f[0]] * f[1] / 2 + 0.50196;
     if (k.startsWith('n.')) { const q = 'rgba'.indexOf(k[2]); return (i) => p.raw[i + q]; } throw new Error(`канал ${k}`);
   });
@@ -167,7 +167,7 @@ export function cut(set, dir) {
 }
 const gpu = (size, n, [w, h]) => { let s = 0; for (let k = size; k >= 1; k >>= 1) s += Math.ceil(k / w) * Math.ceil(k / h) * 16; return s * n; };
 
-/** Где лежит карта: набор/карта, у montage — набор-карта, как ждёт client/src/art/assets.ts. */
+/** Где лежит карта: набор/карта, у моделей — набор-карта, как ждёт client/src/art/assets.ts. */
 const place = (set, m, flat) => (flat ? `${set}-${m}.ktx2` : `${set}/${m}.ktx2`);
 async function pack(set, out) {
   const S = SETS[set]; if (!S) throw new Error(`нет набора ${set}: ${Object.keys(SETS).join(', ')}`);

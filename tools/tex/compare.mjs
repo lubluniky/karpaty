@@ -1,5 +1,5 @@
 // Сравнение кодировок на настоящем наборе: числа и лист кропов самых тёмных гладких мест, свет подкручен, увеличение ×4.
-//   node tools/tex/compare.mjs ground color out/tex-color.png      (полминуты на Mini, нужен magick)
+//   node tools/tex/compare.mjs ground color out/tex-color.png      (полминуты на маке, нужен magick)
 //   LAYERS=boiler,leather node tools/tex/compare.mjs surf-train nrm out/n.png 'XUASTC'     свои слои и только часть кодировок
 // Раскодирует тем же распаковщиком, что в игре, в RGBA из ASTC: это картинка, которую покажет iPad.
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
