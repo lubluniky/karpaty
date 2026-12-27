@@ -9,16 +9,16 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
   let next = 0, now = 0, tree = -1, barred = new Map(), key = false, lastX = 0, lastZ = 0, stuckAt = 0, dodge = 0, wasDown = false;
   // ——— Руки: hands='keys' или 'touch' — действует только видимой кнопкой, как человек. Без них просьба уходит серверу напрямую. ———
   const finger = (type, id, x, y, to) => to.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true, isPrimary: id === 1 })), pad = (a) => { const el = document.querySelector(`[data-act=${a}]`), r = el?.getBoundingClientRect(); return el && r.width && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? [el, r.x + r.width / 2, r.y + r.height / 2] : null; };
-  const SEE = { throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', workbench: 'plank', window: 'build' };
+  const SEE = { throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', workbench: 'plank', window: 'build', bench: 'sit', lamp: 'use', winch: 'crank', gate: 'use' };
   let want = null, holding = null; const peeked = new Set(); bot.peek = ''; bot.pressed = {}; bot.missed = []; bot.cheats = {};
   /** Что человек увидел бы под прицелом для этой просьбы: точка и ожидаемая кнопка. */
   const target = (a) => {
     const fit = (id) => { const q = train.frames[h.frame - 1]?.fittings?.find((f) => f.id === id); if (!q) return null; const p = s.frames[h.frame], c = Math.cos(p.yaw), n = Math.sin(p.yaw), [x, y, zz] = q.at; return [p.x + x * c + zz * n, p.y + y, p.z - x * n + zz * c]; };
     if (a.do === Do.stoke) return { deed: 'stoke', at: () => fit('firebox') }; if (a.do === Do.throttle) return { deed: 'throttle', at: () => fit('throttle') };
-    if (a.do === Do.work) { const o = { x: 0, y: 0, z: 0 }; z.world.objectPos(a.obj, o); return { deed: 'chop', at: () => [o.x, o.y + 1.1, o.z], long: true }; }
-    if (a.do === Do.craft) a = { ...a, id: find('workbench')?.id };
-    const e = s.entities.get(a.id); if (!e) return null; const item = e.kind === me()?.kind ? 'revive' : SEE[e.typeName] ?? 'pick', up = item === 'pick' ? 0.12 : item === 'door' ? 1 : item === 'revive' ? 0.3 : 0;
-    return { id: a.id, deed: a.do === Do.attack ? 'attack' : item, at: () => { const q = s.entities.get(a.id); return q ? [q.wx, q.wy + (a.do === Do.attack ? 1.2 : up), q.wz] : null; }, long: item === 'revive' || item === 'saw' };
+    if (a.do === Do.work) { const o = { x: 0, y: 0, z: 0 }; z.world.objectPos(a.obj, o); const how = objects[z.world.objectType(a.obj)]?.act; if (how === 'pry' || how === 'pick') return { deed: how === 'pick' ? 'gather' : how, at: () => [o.x, o.y + 0.3, o.z], long: true }; return { deed: 'chop', at: () => [o.x, o.y + 1.1, o.z], long: true }; }
+    if (a.do === Do.craft) { const made = s.recipes[a.n], b = find('workbench')?.id; return { id: b, deed: made === 'crank' ? 'mend' : made, at: () => { const q = s.entities.get(b); return q ? [q.wx, q.wy, q.wz] : null; } }; }
+    const e = s.entities.get(a.id); if (!e) return null; const item = e.kind === me()?.kind ? 'revive' : SEE[e.typeName] ?? 'pick', up = item === 'pick' ? 0.12 : item === 'door' ? 1 : item === 'revive' ? 0.3 : item === 'crank' ? 0.84 : 0;
+    return { id: a.id, deed: a.do === Do.attack ? 'attack' : item, at: () => { const q = s.entities.get(a.id); return q ? [q.wx, q.wy + (a.do === Do.attack ? 1.2 : up), q.wz] : null; }, long: item === 'revive' || item === 'saw' || item === 'crank' };
   };
   const push = (a, on) => { if (hands === 'touch') { if (on) { const b = pad(a); if (!b) return false; finger('pointerdown', 7, b[1], b[2], b[0]); } else finger('pointerup', 7, 0, 0, document.body); return true; } if (a === 'attack') document.body.dispatchEvent(new PointerEvent(on ? 'pointerdown' : 'pointerup', { pointerType: 'mouse', pointerId: 99, button: 0, bubbles: true })); else window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyE', key: 'e', bubbles: true })); return true; };
   /** Взгляд ложится на вещь, появляется кнопка, жмём. Не появилась за полторы секунды — записываем: человек тоже не увидел бы. */
@@ -71,12 +71,14 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     }
     z.world.objectPos(tree, q); if (step(0, q.x, q.z, 1.55)) { look({ wx: q.x, wz: q.z }); act({ do: Do.work, obj: tree }, 0.75); }
   };
+  // Шесть ударов без толку: между нами стена, сервер сквозь неё не бьёт. Восемь секунд идём по делу.
+  const walled = new Map(), last = { id: 0, hp: 0, n: 0 };
   const fight = () => {
-    let foe = null, d = 6; for (const e of all()) { if (e.kind !== 2 || (e.anim & 127) === 11 || (e.anim & 127) === 20) continue; const l = Math.hypot(e.wx - h.at.x, e.wz - h.at.z) * (e.frame === h.frame ? 1 : 1.8); if (l < d) { d = l; foe = e; } }
+    let foe = null, d = 6; for (const e of all()) { if (e.kind !== 2 || e.typeName === 'controller' || (e.anim & 127) === 11 || (e.anim & 127) === 20) continue; if ((walled.get(e.id) ?? 0) > now) continue; const l = Math.hypot(e.wx - h.at.x, e.wz - h.at.z) * (e.frame === h.frame ? 1 : 1.8); if (l < d) { d = l; foe = e; } }
     if (!foe || (foe.frame !== h.frame && d > 3.2) || (!h.frame && d > 4)) return false;
     if (count('axe')) hold('axe'); else hold('flashlight'); look(foe);
-    if (d < 2.1) { press(false); if (act({ do: Do.attack, id: foe.id, yaw: h.yaw }, 0.75)) bot.hits++; } else if (foe.frame === h.frame) go(foe.x, foe.z); else press(false);
-    bot.job = `бой ${d.toFixed(1)}`; return true;
+    if (d < 2.1) { press(false); if (act({ do: Do.attack, id: foe.id, yaw: h.yaw }, 0.75)) { bot.hits++; if (last.id !== foe.id || last.hp !== foe.hp) { last.id = foe.id; last.hp = foe.hp; last.n = 0; } else if (++last.n > 5) { walled.set(foe.id, now + 8); last.n = 0; } } } else if (foe.frame === h.frame) go(foe.x, foe.z); else press(false);
+    bot.job = `бой ${d.toFixed(1)} ${foe.typeName}${foe.id} hp ${foe.hp} (${foe.frame}: ${foe.wx.toFixed(1)} ${foe.wz.toFixed(1)}), в руке ${held()}`; return true;
   };
   const stoke = (want) => {
     const box = find('woodbox'), fuel = count('wood') + (box?.value ?? 0);
@@ -85,6 +87,8 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
   };
   const fill = () => { const b = find('woodbox'); if (b && step(1, 0, -2.4, 0.5)) act({ do: Do.use, id: b.id }, 1.2); };
   const bare = (id) => id.replace(/^ch\d+\./, ''), q = (id) => s.quests.find((x) => bare(x.id) === id && !x.done);
+  const showTicket = (mine) => { if (mine && held() !== mine && now > next) { if (!hands) { hold(mine); return; } next = now + 2; if (hands === 'touch') { const b = pad('ticket'); if (b) { b[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else bot.missed.push('кнопки билета нет на экране'); } else if (hands) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } } };
+  let own = null; const kit = { z, s, h, first, bot, Do, act, use, hold, find, all, count, held, step, look, press, showTicket, me, mate, world, aim, stoke };
   const plan = () => {
     const m = mate(), list = s.quests.filter((x) => !x.done), at = list[0]; if (!m) { press(false); bot.job = 'жду напарника'; return; }
     if (m.state & 2) { bot.job = 'поднимаю'; if (step(m.frame, m.x, m.z, 1.1)) { look(m); act({ do: Do.revive, id: m.id }, 6); } return; }
@@ -92,7 +96,9 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     if (s.self.hp < 55 && count('bandage')) act({ do: Do.eat, item: s.items.indexOf('bandage') }, 1);
     // Сервер не начнёт главу, пока оба не скажут «вижу игру». Если клиент промолчал три секунды, говорим за него и записываем это как беду.
     if (!at) { bot.job = 'заданий нет'; press(false); if (!bot.seen && !bot.nudged && now - born > 3) { bot.nudged = true; z.net.act({ do: 19 }); } return; } bot.seen = true; bot.job = `${bare(at.id)}.${at.step}`; let w;
-    if ((w = q('wake'))) { const t = first ? 'ticket_left' : 'ticket_right'; if (w.step === 0) { const e = find(t) ?? all().find((x) => x.typeName.startsWith('ticket') && x.kind === 3); if (e && !s.self.slots.some((x) => x.n && s.items[x.item].startsWith('ticket'))) use(e, 0.45); else press(false); } else { const mine = s.items.find((n, i) => n.startsWith('ticket') && s.self.slots.some((x) => x.n && x.item === i)); if (mine && held() !== mine && now > next) { next = now + 2; if (hands === 'touch') { const b = pad('ticket'); if (b) { b[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else bot.missed.push('кнопки билета нет на экране'); } else if (hands) { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true })); bot.pressed.ticket = (bot.pressed.ticket ?? 0) + 1; } else hold(mine); } if (step(m.frame, m.x, m.z, 1.3)) look(m); } return; }
+    // Другие главы играет их файл: brainN.js кладёт план в globalThis.chapters[N].
+    if (globalThis.chapters?.[s.chapter]) { if (own?.n !== s.chapter) own = { n: s.chapter, go: globalThis.chapters[s.chapter](kit) }; own.go(q); return; }
+    if ((w = q('wake'))) { const t = first ? 'ticket_left' : 'ticket_right'; if (w.step === 0) { const e = find(t) ?? all().find((x) => x.typeName.startsWith('ticket') && x.kind === 3); if (e && !s.self.slots.some((x) => x.n && s.items[x.item].startsWith('ticket'))) use(e, 0.45); else press(false); } else { const mine = s.items.find((n, i) => n.startsWith('ticket') && s.self.slots.some((x) => x.n && x.item === i)); showTicket(mine); if (step(m.frame, m.x, m.z, 1.3)) look(m); } return; }
     if (q('radio')) { const r = find('radio'); if (r && step(1, first ? -0.3 : 0.3, -1.7, 0.45) ) { look(r); act({ do: Do.talk, id: r.id }, 3); } return; }
     if (q('axe')) { const e = find('axe'); if (e && first) use(e, 0.5); else press(false); return; }
     if (q('wood')) return cut();

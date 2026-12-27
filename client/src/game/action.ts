@@ -17,8 +17,8 @@ import type { Want } from './want.ts';
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank' | 'mend' | 'nailgun' | 'crank';
 const REACH = 2.5, IMPACT = 0.42;
 /** Насколько крупно вещь ловится лучом, метры. */
-const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, winch: 0.55, gate: 1 };
-const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', winch: 'crank', gate: 'use' };
+const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, lamp: 0.35, window: 0.4, fallen_tree: 0.9, winch: 0.55, gate: 1 };
+const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', lamp: 'use', winch: 'crank', gate: 'use' };
 /** Берутся один раз и держат: ель пилят, лебёдку крутят. Сколько сделано, говорит сервер. */
 const HOLDS: ReadonlySet<string> = new Set(['saw', 'crank']);
 const part = (v: Seen): number => (v.name === 'winch' ? turned(v.e.state) : v.e.value), over = (v: Seen): boolean => (v.name === 'winch' ? turned(v.e.state) >= 100 : v.e.hp <= 0);
@@ -96,6 +96,7 @@ export class Reach {
       if (deed === 'fill' && !this.fuel()) deed = 'none'; // пустыми руками ящик не трогаем
       if (deed === 'plank') deed = this.bench();
       if (deed === 'crank') deed = winch(v.e.state, this.count('crank')); if (v.name === 'gate' && turned(v.e.state) >= 100) deed = 'none'; // ворота подняты
+      if (v.name === 'lamp' && this.count('spare_lamp') < 1) deed = 'none'; // лампу вагона трогают, только когда есть чем заменить
       if (deed === 'sit' && this.held().startsWith('ticket')) deed = 'none'; // читают билет: лавка не перебивает
       if (deed === 'saw' && v.e.hp <= 0) deed = 'none'; // уже распилена
       if (talk && LEVERS.has(deed)) deed = 'none';
