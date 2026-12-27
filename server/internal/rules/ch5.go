@@ -64,6 +64,8 @@ const (
 )
 const riseTime = 1.2 // seconds Vira gets up from the chair
 
+var ahead = at{1, 0} // the way the chair stands: to the desk, along the rails
+
 const wallWhole = 256 // two strange edges on the wall have met
 
 type at [2]float32 // metres of the rails, metres to the left of them
@@ -777,14 +779,14 @@ func (c *ch5) stage() {
 	switch {
 	case s.Act == actRoad:
 		v, st = d.Vera.Sit, veraSits
-		face = to(v, d.Glass)
+		face = ahead // the knees are under the desk; the head turns by itself
 		if s.Phone > 0 {
 			st |= veraPhone
 		}
 	case s.Act == actOffer: // they are looking: she gets up where she sat and only then comes nearer
 		way := []at{d.Vera.Sit, d.Vera.Stand}
 		if m := s.T - riseTime; m <= 0 {
-			v, face = d.Vera.Sit, to(d.Vera.Sit, room)
+			v, face = d.Vera.Sit, ahead // turns when she is up
 		} else if m < c.length(way) { // a metre a second
 			v, face = along(way, m)
 			walks = true
