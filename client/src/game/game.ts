@@ -68,7 +68,7 @@ export class Game implements System {
         if (this.hero.frame === q.frame && this.roll.saloons.get(q.frame)?.figure(q.window, q.sec)) this.haunt = q.frame;
       }),
       net.on('link', () => { if (net.state.link !== 'open') this.told = false; }), net.on('chapter', () => { this.told = false; }),
-      net.on('object', (i: number, st: number, hp: number) => this.world?.setObject(i, st, hp)),
+      net.on('object', (i: number, st: number, hp: number) => { this.world?.setObject(i, st, hp); if (st === 1) this.feedback.felled(i); }),
       net.on('place', (frame: number, x: number, y: number, z: number, yaw: number) => { this.placing = [frame, x, y, z, yaw]; }),
     );
   }

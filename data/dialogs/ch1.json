@@ -154,6 +154,22 @@
     }
    ]
   },
+  "rule": {
+   "on": "after:queue",
+   "until": "depart",
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.go.2",
+     "wait": 3
+    },
+    {
+     "who": "vira",
+     "key": "scene.ch1.go.3",
+     "wait": 3
+    }
+   ]
+  },
   "siege": {
    "on": "siege:forest",
    "until": "depart",
@@ -223,6 +239,7 @@
   },
   "go": {
    "on": "depart",
+   "pri": 4,
    "lines": [
     {
      "who": "vira",
@@ -232,11 +249,25 @@
     {
      "who": "vira",
      "key": "scene.ch1.go.2",
-     "wait": 3
+     "wait": 3,
+     "until": "after:rule"
     },
     {
      "who": "vira",
      "key": "scene.ch1.go.3",
+     "wait": 3,
+     "until": "after:rule"
+    }
+   ]
+  },
+  "red": {
+   "on": "ride:200",
+   "until": "ride:330",
+   "pri": 4,
+   "lines": [
+    {
+     "who": "vira",
+     "key": "scene.ch1.red.1",
      "wait": 3
     }
    ]
