@@ -424,6 +424,9 @@ func (b *bot) aim(e *game.Entity) {
 
 func (b *bot) quest(id string) (int, bool) {
 	i := b.r.ch.quest(id)
+	if i < 0 {
+		return 0, false // another chapter
+	}
 	return b.r.s.Quests[i].Step, b.r.s.Quests[i].On && !b.r.s.Quests[i].Done
 }
 
@@ -542,7 +545,7 @@ func (b *bot) play() {
 		if g.Now > b.think && (!first || m == nil) && b.step(3, 0, -4.8, 0.5, false) && eng.Hand {
 			b.useIt(ga.hand)
 		}
-	case b.on("depart", -1), b.on("ride", -1), b.on("go_on", -1), r.tree == nil && !r.s.Done:
+	case b.on("depart", -1), b.on("ride", -1), b.on("go_on", -1), r.tree == nil && !r.s.Done && r.ch.quest("tree") >= 0:
 		b.pause("go", 4)
 		if first {
 			if eng.Throttle == 0 && r.aboard() && eng.Pressure > r.d.train.Boiler.DepartAt+3 && !eng.Hand && g.Now > b.think {
