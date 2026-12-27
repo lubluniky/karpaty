@@ -147,8 +147,8 @@ export class Beings {
     if (Math.abs(p.y - eye.y) > 0.9) return; let dx = p.x - eye.x, dz = p.z - eye.z, d = Math.hypot(dx, dz), ux = r.position.x - eye.x, uz = r.position.z - eye.z; const u = Math.hypot(ux, uz) || 1; ux /= u; uz /= u;
     // Сколько сдвинуть вдоль линии от глаз к подошвам, чтобы лицо вышло на круг FACE.
     const need = (): number => { if (d >= FACE) return 0; const m = dx * ux + dz * uz; return -m + Math.sqrt(Math.max(0, m * m - d * d + FACE * FACE)); };
-    let k = need(); if (k < 0.005) return; const x = r.position.x, z = r.position.z; this.slide(x, z, ux * k, uz * k, this.to); const mx = this.to.x - x, mz = this.to.z - z;
-    r.position.x += mx; r.position.z += mz; s.x += mx; s.z += mz; v.sx += mx; v.sz += mz; dx += mx; dz += mz; d = Math.hypot(dx, dz); k = need(); // поворот вагона для прицела здесь не важен: сантиметры
+    let k = need(); if (k < 0.005) return; const x = r.position.x, z = r.position.z; s.back(x, z, ux * k, uz * k, this.slide, this.to); const mx = this.to.x - x, mz = this.to.z - z;
+    r.position.x += mx; r.position.z += mz; v.sx += mx; v.sz += mz; dx += mx; dz += mz; d = Math.hypot(dx, dz); k = need(); // поворот вагона для прицела здесь не важен: сантиметры
     if (k <= 0.005) return; const tilt = Math.asin(Math.min(0.95, k / Math.hypot(tall, ahead)));
     if (v.partner) r.quaternion.premultiply(this.bend.setFromAxisAngle(this.p.set(uz, 0, -ux), Math.min(0.4, tilt))); else r.rotation.x = -Math.min(0.6, tilt); // напарник смотрит куда угодно, поэтому его клоним прочь от глаз
   }
