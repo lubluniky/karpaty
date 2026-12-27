@@ -10,9 +10,16 @@ import (
 // Act is what a player wants. Everything is checked here.
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
-	p.Loading = false // who presses a button sees the game
+	p.Loading = false                                            // who presses a button sees the game
+	if on := a.Do == proto.DoPause && a.N != 0; on != h.paused { // who does anything else is back
+		h.paused = on
+		r.still()
+	}
+	if a.Do == proto.DoPause {
+		return
+	}
 	if h.Down > 0 {
-		if a.Do != proto.DoReady && a.Do != proto.DoPause {
+		if a.Do != proto.DoReady {
 			r.fail(p, "down")
 		}
 		return
@@ -338,6 +345,9 @@ func (r *Rules) nearBuild(p *game.Player, what string) bool {
 }
 
 func (r *Rules) craft(p *game.Player, n int) {
+	if r.play != nil && r.play.craft(p, n) {
+		return
+	}
 	h := hero(p)
 	if n <= 0 || n >= len(r.d.recipe) {
 		r.fail(p, "nothing")
@@ -618,6 +628,9 @@ func (r *Rules) dodge(p *game.Player) {
 
 // use is the one button: the natural thing with what one looks at.
 func (r *Rules) use(p *game.Player, e *game.Entity, obj int) {
+	if r.play != nil && r.play.use(p, e, obj) {
+		return
+	}
 	if e == nil {
 		if obj < 0 {
 			obj = r.ahead(p)

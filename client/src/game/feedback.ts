@@ -55,7 +55,7 @@ export class Feedback {
       case What.pick: if (own) { const n = s.items[e.type]; if (n) this.onPicked?.(n); if (n && e.n > 0) this.ui.toast(`item.${n}`, e.n); } else a.play('pick', this.at(src, e, 1)); break;
       case What.craft: a.play('craft', this.at(src, e, 1)); if (own) { const n = s.items[e.type]; if (n) this.ui.toast(`item.${n}`, Math.max(1, e.n)); } break;
       case What.build: { const p = this.at(dst, e, 0.3); fx.burst('dust', p); a.play('build', p); this.shake(p, 0.1); break; }
-      case What.broke: { const p = this.at(dst, e, 0.5), glass = dst?.name === 'window'; fx.burst(glass ? 'glass' : 'chips', p); a.play(glass ? 'glass_break' : 'wood_break', p); this.shake(p, 0.35); break; }
+      case What.broke: { const p = this.at(dst, e, 0.5), glass = dst?.name === 'window'; fx.burst(glass ? 'window' : 'chips', p); a.play(glass ? 'glass_break' : 'wood_break', p); this.shake(p, 0.35); break; }
       case What.stoke: if (!own) { const p = this.at(dst, e, 0); fx.burst('sparks', p); a.play('stoke', p); } break;
       case What.door: a.play('door', this.at(dst, e, 1)); break;
       case What.steam: a.play('steam', this.at(dst, e, 0)); break;
