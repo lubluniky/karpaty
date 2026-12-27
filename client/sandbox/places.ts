@@ -1,6 +1,6 @@
 /**
  * Песочница построек. ?id=platform &eye=x,y,z &look=x,y,z (местные метры) &torch=0 &lamp=0 &day=1 &fly=0. WASD и мышь.
- * Место стоит там же, где в главе 1; нет его в ch1.json — у точки с тем же именем.
+ * Место стоит там же, где в главе 1; нет его в ch1.json — на метре &s=1503 или у точки с тем же именем.
  */
 import { Matrix4, Vector3 } from 'three';
 import { createEngine } from '../src/engine/index.ts';
@@ -19,7 +19,7 @@ shared.uBake.value.set(num('lamp', 1), 1, 1);
 
 const land = await loadWorld(1), extra: PlaceRef[] = [], pose: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 };
 let at = land.data.places.find((r) => r.id === id);
-if (!at) { const p = land.point(id) ?? land.point('forest')!; if (p.s) { land.railAt(p.s, pose); at = { id, ...pose }; } else at = { id, x: p.x, y: land.height(p.x, p.z), z: p.z, yaw: p.yaw }; extra.push(at); }
+if (!at) { const p = land.point(id) ?? land.point('forest')!, along = num('s', p.s ?? 0); if (along) { land.railAt(along, pose); at = { id, ...pose }; } else at = { id, x: p.x, y: land.height(p.x, p.z), z: p.z, yaw: p.yaw }; extra.push(at); }
 const turn = new Matrix4().makeRotationY(at.yaw).setPosition(at.x, at.y, at.z);
 const eye = vec('eye', [-1.6, 1.9, 6.6]).applyMatrix4(turn), look = vec('look', [3.4, 1.6, -0.6]).applyMatrix4(turn);
 camera.position.copy(eye); camera.rotation.order = 'YXZ'; camera.lookAt(look);

@@ -73,7 +73,7 @@ def curtain(name, x0, x1, at, ax, gap):
     m = (x0 + x1) / 2
     for a, b, g in ((x0 - .10, m - gap / 2, 0), (m + gap / 2, x1 + .10, 1)):
         ph = u(0, 6); f = lambda i, j, a=a, b=b, ph=ph: ((a + (b - a) * i) + .02 * math.sin(i * 9 + ph) * (1 - j), WY1 + .10 - (WY1 - WY0 + .20) * (1 - j), at + (.028 * math.sin(i * 26 + ph) + .01 * math.sin(i * 61)) * (1.25 - .7 * j)); fn = f if ax == "z" else (lambda i, j, f=f: (f(i, j)[2], f(i, j)[1], f(i, j)[0]))
-        o = bl.sheet(f"{name}{g}", fn, 26, 5, "cloth", .004, tint=(1.25, 1.15, .98)); bl.paint(o, var=.05, seed=1)
+        o = bl.sheet(f"{name}{g}", fn, 26, 5, "cloth", .004, tint=(.92, .78, .58)); bl.paint(o, var=.05, seed=1)
     p = [(x0 - .16, WY1 + .12, at), (x1 + .16, WY1 + .115, at)]; bl.pipe(name + "rod", p if ax == "z" else [(q[2], q[1], q[0]) for q in p], .008, "brass", n=6)
 curtain("cur", .45, 1.35, HZ - .17, "z", .07); curtain("cux", -.45, .40, -HX + .17, "x", .02)
 # ---------- печь: кирпичная, побеленная, с плитой ----------
@@ -169,7 +169,7 @@ def fence(x0, z0, x1, z1, gone=()):
 fence(-6.2, 4.4, -2.3, 4.6, (14, 15)); fence(-.7, 4.6, 5.6, 4.3, (22,)); fence(-6.2, -1.6, -6.2, 4.3)
 for i in range(18): moss(f"moss.g{i}", R.choice(((u(-2.4, 2.4), u(.0, .06), -HZ - .14), (-HX - .15, u(0, .06), u(-1.8, 1.8)), (u(1.4, 5), .0, u(1.9, 2.4)))), u(.05, .13), .45, t=(.7, .78, .5))
 # ---------- свет ----------
-lamp("oil", (L_[0], L_[1] + .175, L_[2]), 44, 5.5, r=.02); META["lamps"][-1]["kind"] = "oil"; bl.lamp("fire.stove", (fx - .12, FL + .50, sz + .12), 22, .05); bl.lamp("fire.top", (sx - .24, FL + .97, sz + .2), 3, .03)
+lamp("oil", (L_[0], L_[1] + .175, L_[2]), 44, 5.5, r=.02); META["lamps"][-1]["kind"] = "oil"; lamp("beckon", (.9, 1.362, 2.8), 9, 9., r=.12); META["lamps"][-1].update(kind="oil", power=12); bl.lamp("fire.stove", (fx - .12, FL + .50, sz + .12), 22, .05); bl.lamp("fire.top", (sx - .24, FL + .97, sz + .2), 3, .03)
 for nm, at, lk, w in (("z", (.9, (WY0 + WY1) / 2, HZ - .03), (.9, (WY0 + WY1) / 2, 0), 5), ("x", (-HX + .03, (WY0 + WY1) / 2, 0), (0, (WY0 + WY1) / 2, 0), 1.5)): bl.area(f"lamp.cur{nm}", at, lk, (.85, .75), w, (1, .58, .27)); META["rooms"] = [dict(min=[-HX + .1, FL - .05, -HZ + .1], max=[HX - .1, TOP, HZ - .1], power=.35)]; META["wet"] = .25
 DENS.update({"log": .75, "caulk": .15, "stone": .25, "r1": .3, "r-1": .3, "raf": .25, "moss": .2, "ridge": .2, "gab": .3, "chim": .3, "tin": .5, "por": .4, "wd": .3, "ws": .3, "wl": .35, "fp": .15, "fr": .6, "pk": .2, "block": .4, "text": 2.2, "fl": 1.2, "ce": .8, "tb": 1.6, "st.": 1.2, "bk": 1.5, "mattr": 1.1, "pillow": 1.4, "blank": 1.4, "cur": 1.4, "cux": 1.2, "sk": .3, "sub": .1, "peg": .4, "jar": .8, "kettle": .8, "lp": .9})
 for o in list(bpy.data.objects):
