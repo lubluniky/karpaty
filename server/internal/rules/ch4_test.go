@@ -314,6 +314,57 @@ func TestBoothSays(t *testing.T) {
 	t.Logf("the way over takes %.0f of fuel with the margin, that is %.0f coal or %.0f wood, and %.0f of water", x.c.fuelNeed, x.c.fuelNeed/32, x.c.fuelNeed/14, x.c.waterNeed)
 }
 
+// The whistle by the points calls nobody: at the signal there is only the man with the lantern.
+func TestWhistleAtSignal(t *testing.T) {
+	for seed := int64(1); seed <= 6; seed++ {
+		x := newTrip(t, seed, 2, "")
+		x.until(t, "stop", 200, func() bool { return x.r.s.Fired["ev:stopped"] })
+		p, w := x.bots[0].p, x.r.gauges.whistle
+		x.g.Put(p, 1, w.X, 1.05, w.Z)
+		x.g.Do(p, &proto.Act{Do: proto.DoWhistle})
+		if tick(t, x.g, 0.1); x.r.s.Whistle <= 0 {
+			t.Fatal("no whistle")
+		}
+		for range 120 {
+			if tick(t, x.g, 0.5); x.r.count.attackers+x.r.count.inside > 0 {
+				t.Fatalf("seed %d: one came to the whistle, %s", seed, x.state())
+			}
+		}
+	}
+}
+
+// By the booth nobody comes until they took the first coal, however slow they are; then soon.
+// Whoever only stands there meets them all the same.
+func TestBoothOneTrouble(t *testing.T) {
+	for _, take := range []bool{true, false} {
+		x := newTrip(t, 5, 2, "")
+		x.until(t, "booth", 600, x.stage(stageBooth))
+		from, came := x.g.Now, 0.0
+		wait := func(sec float64) {
+			for end := x.g.Now + sec; x.g.Now < end && came == 0; tick(t, x.g, 0.5) {
+				x.r.s.Engine.Fire = max(x.r.s.Engine.Fire, 40)
+				if x.r.count.attackers+x.r.count.inside > 0 {
+					came = x.g.Now - from
+				}
+			}
+		}
+		wait(110)
+		if came != 0 || x.c.s.Fed {
+			t.Fatalf("took %v: they came after %.0f s, nothing was taken", take, came)
+		}
+		if take {
+			from = x.g.Now
+			coal, _ := x.r.d.item("coal")
+			put(x.bots[1].p.Self.Slots, coal, 1, 10)
+		}
+		wait(150)
+		if came == 0 || take && (came < 15 || came > 60) {
+			t.Fatalf("took %v: they came after %.0f s, %s", take, came, x.state())
+		}
+		t.Logf("took %v: they came %.0f s after", take, came)
+	}
+}
+
 // chasing brings two to the climb with the empty one behind them.
 func chasing(t *testing.T, seed int64, heroes int, save string) *trip {
 	x := newTrip(t, seed, heroes, save)
@@ -587,5 +638,35 @@ func TestSaveInChase(t *testing.T) {
 			t.Fatalf("%+v came back as %+v, %d of them", *x.c.s, *y.c.s, n)
 		}
 		y.until(t, "the end", 20*60, y.done)
+	}
+}
+
+// An empty hand at the fire: they are told that the other one has the fuel, and the other one
+// that the fire waits; with nothing at all it is another word, on the way not "go and cut wood".
+func TestFuelMate(t *testing.T) {
+	x := newTrip(t, 3, 2, "")
+	x.until(t, "stop", 200, func() bool { return x.r.s.Fired["ev:stopped"] })
+	p, m, f := x.bots[0].p, x.bots[1].p, x.r.gauges.fire
+	for _, o := range x.g.Players {
+		clear(o.Self.Slots)
+	}
+	for _, e := range x.r.fix[1] {
+		clear(fixed(e).Slots)
+	}
+	ask := func() (string, float64) {
+		x.g.Put(p, 1, f.X, 1.05, f.Z+1)
+		x.g.Do(p, &proto.Act{Do: proto.DoStoke})
+		return hero(p).why, hero(m).fetch
+	}
+	if why, _ := ask(); why != "fuel" {
+		t.Errorf("nobody has any at a stop: %q", why)
+	}
+	x.r.s.Phase = proto.PhaseRide
+	if why, _ := ask(); why != "fuel_out" {
+		t.Errorf("nobody has any on the way: %q", why)
+	}
+	put(m.Self.Slots, x.r.d.wood, 2, 10)
+	if why, at := ask(); why != "fuel_mate" || at == 0 {
+		t.Errorf("the other one has it: %q, told at %v", why, at)
 	}
 }

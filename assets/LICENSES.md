@@ -25,11 +25,6 @@
 | textures/ground/*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
 | textures/ground/*, слой cliff | https://polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
 | textures/surf-deep-*, слой tunnel | https://polyhaven.com/a/rock_wall_08 | Amal Kumar | CC0 |
-| textures/surf-deep-*, слой soot | https://polyhaven.com/a/medieval_red_brick | Rob Tuytel | CC0 |
-| textures/surf-deep-*, слой rock | https://polyhaven.com/a/rock_face_03 | Dario Barresi, Rico Cilliers | CC0 |
-| textures/surf-deep-*, слой ice | https://polyhaven.com/a/rock_face_03, лёд https://ambientcg.com/a/Ice003 | Dario Barresi, Rico Cilliers; ambientCG (Lennart Demes) | CC0 |
-| textures/surf-deep-*, слой snow | https://ambientcg.com/a/Snow006 | ambientCG (Lennart Demes) | CC0 |
-| textures/surf-deep-*, слой packed | https://polyhaven.com/a/snow_01 | Rob Tuytel | CC0 |
 | textures/surf-deep-*, слой tile | https://polyhaven.com/a/floor_tiles_06 | Rob Tuytel | CC0 |
 | textures/surf-deep-*, слой stucco | https://ambientcg.com/a/PaintedPlaster010 | ambientCG (Lennart Demes) | CC0 |
 | textures/surf-train-*, слой veneer | https://polyhaven.com/a/lacquered_cherry_wood | Jenelle van Heerden, Rico Cilliers | CC0 |
@@ -50,15 +45,11 @@
 | textures/surf-train-*, слой bakelite | https://ambientcg.com/a/Plastic010 | ambientCG (Lennart Demes) | CC0 |
 | textures/surf-train-*, слой steel | https://ambientcg.com/a/Metal012 | ambientCG (Lennart Demes) | CC0 |
 | textures/surf-world-*, слой gravel | https://polyhaven.com/a/gray_rocks | Dimitrios Savva | CC0 |
-| textures/surf-world-*, слой sleeper | https://polyhaven.com/a/weathered_brown_planks | Dimitrios Savva, Rico Cilliers | CC0 |
-| textures/surf-world-*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
-| textures/surf-world-*, слой iron | https://ambientcg.com/a/Metal021 | ambientCG (Lennart Demes) | CC0 |
 | textures/surf-world-*, слой brick | https://polyhaven.com/a/worn_brick_wall | Amal Kumar | CC0 |
 | textures/surf-world-*, слой concrete | https://polyhaven.com/a/concrete_wall_006 | Dario Barresi, Charlotte Baglioni | CC0 |
 | textures/surf-world-*, слой slate | https://polyhaven.com/a/asbestos_sheet | Amal Kumar | CC0 |
 | textures/surf-world-*, слой moss | https://polyhaven.com/a/mossy_rock | Rob Tuytel | CC0 |
 | textures/surf-world-*, слой peeled | https://polyhaven.com/a/peeling_painted_wall | Dimitrios Savva | CC0 |
-| textures/surf-world-*, слой planks | https://polyhaven.com/a/weathered_planks | Dario Barresi, Dimitrios Savva | CC0 |
 <!-- /текстуры -->
 
 Проверка: `node tools/licenses.mjs`. Она сверяет таблицы с файлами, со сканами из кода сборки и со списком звуков. Свои вещи тоже записаны: «своё» значит, что форма и рисунок сделаны кодом из `assets/models/src`, `tools/places`, `tools/worldgen` и `client/src/ui/bake`.
@@ -112,11 +103,11 @@
 | `assets/models/faceless-lantern*` (фонарь) | [Lantern_01](https://polyhaven.com/a/Lantern_01) | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | `assets/models/partner*`, `mavka-*` (тело, черты лица, кожа, брови, ресницы) | данные тела [MPFB2](https://github.com/makehumancommunity/mpfb2); из [набора MakeHuman](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) кожа `young_caucasian_male2`, `young_caucasian_female`, `eyebrow004`, `eyebrow008`, `eyelashes02`; мимика [faceunits01](https://files.makehumancommunity.org/functional/faceunits01.zip); одежда и волосы свои. Мавка сделана из этой же сетки | MakeHuman Community, Mika Suominen | CC0 1.0 |
 | `assets/models/partner*` (движение) | [Mesh2Motion](https://github.com/scottpetrovic/mesh2motion-app), папка `animations`: ходьба, бег, стойка, удар, починка, падение; остальные движения свои. У Мавки все свои | Scott Petrovic и авторы набора | CC0 1.0 |
-| assets/models/props: semaphore, switch, watertower, gate, winch, crank, crank_broken, lever, locker, scrap, pointer, repeater | своё: вещи у пути, `assets/models/src/cars/track.py`; поверхности из слоёв surf-train и surf-world выше | montage | своё, сканы CC0 1.0 |
-| assets/models/props: fallen_tree, fallen_tree-fir | своё, `assets/models/src/cars/tree.py`; лапы из `textures/flora/bough_*` выше, кора из слоя surf-train | montage; Rob Tuytel, Rico Cilliers (Poly Haven) | своё, CC0 1.0 |
-| assets/models/props: ticket_wall, ticket_wall-paper, place5, edges5 | своё, рисунок кодом, `assets/models/src/cars/wall.py` | montage | своё, сканы CC0 1.0 |
-| assets/models/props/mirror.glb | свой рендер, `assets/models/src/kontroler/mirror.py`: свой вагон, напарники и Контролер, их источники в этой таблице | montage | своё, исходники CC0 1.0 |
-| assets/models/props: spare_lamp, place1 | описания: берут модели lantern и suitcase, своих картинок нет | montage | своё |
+| assets/models/props: semaphore, switch, watertower, gate, winch, crank, crank_broken, lever, locker, scrap, pointer, repeater | своё: вещи у пути, `assets/models/src/cars/track.py`; поверхности из слоёв surf-train и surf-world выше | команда игры | своё, сканы CC0 1.0 |
+| assets/models/props: fallen_tree, fallen_tree-fir | своё, `assets/models/src/cars/tree.py`; лапы из `textures/flora/bough_*` выше, кора из слоя surf-train | команда игры; Rob Tuytel, Rico Cilliers (Poly Haven) | своё, CC0 1.0 |
+| assets/models/props: ticket_wall, ticket_wall-paper, place5, edges5 | своё, рисунок кодом, `assets/models/src/cars/wall.py` | команда игры | своё, сканы CC0 1.0 |
+| assets/models/props/mirror.glb | свой рендер, `assets/models/src/kontroler/mirror.py`: свой вагон, напарники и Контролер, их источники в этой таблице | команда игры | своё, исходники CC0 1.0 |
+| assets/models/props: spare_lamp, place1 | описания: берут модели lantern и suitcase, своих картинок нет | команда игры | своё |
 | models/loco-cab-dials.ktx2 | нарисовано кодом (`assets/models/src/loco/dials.py`), буквы набраны шрифтом Liberation Sans | Red Hat | SIL OFL 1.1, в игру уходит только картинка |
 | assets/models/props/axe.glb | [wooden_axe_02](https://polyhaven.com/a/wooden_axe_02), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
 | assets/models/props/flashlight.glb | [vintage_flashlight](https://polyhaven.com/a/vintage_flashlight), упрощено, перепечено, состарено | Omar M. El-Safy (Poly Haven) | CC0 1.0 |
@@ -139,10 +130,15 @@
 | assets/models/props/snow.ktx2 | своя картинка снега, шум кодом, `assets/models/src/cars/track.py` | montage | своё |
 | assets/models/props/table5.glb | своя лепка, `assets/models/src/cars/wall.py`; картинка общая с ticket_wall | montage | своё, сканы CC0 1.0 |
 | assets/models/props/handset_rest.glb | своя лепка, та же трубка, что handset.glb, `assets/models/src/props/far.py` | montage | своё, сканы CC0 1.0 |
+| assets/models/loner.glb | только движения, свои, `assets/models/src/loner/build.py`; сетку и карты игра берёт у `faceless*`, их источники в этой таблице | команда игры | своё, исходники CC0 1.0 |
+| assets/models/props/station3.glb | своя лепка, `assets/models/src/cars/track.py`, поверхности из слоёв surf-train выше; буквы набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходят их контуры сеткой, самого шрифта в файле нет | команда игры | своё, сканы CC0 1.0 |
+| assets/models/props/snow.ktx2 | своя картинка снега, шум кодом, `assets/models/src/cars/track.py` | команда игры | своё |
+| assets/models/props/table5.glb | своя лепка, `assets/models/src/cars/wall.py`; картинка общая с ticket_wall | команда игры | своё, сканы CC0 1.0 |
+| assets/models/props/handset_rest.glb | своя лепка, та же трубка, что handset.glb, `assets/models/src/props/far.py` | команда игры | своё, сканы CC0 1.0 |
 | assets/models/strilochnyk.glb: фонарь | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, красное стекло | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
-| assets/models/props: saloon-bags, saloon-things, saloon-print, saloon-line, cab-things, cab-print, sheet-saloon-*.ktx2 | свои вещи и таблички; чемоданы и термос те же, что выше ([vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), [modified_thermos](https://polyhaven.com/a/modified_thermos)); буквы набраны Liberation Sans и Serif (Red Hat, OFL 1.1), в игру уходит только картинка | montage; Maximilian Schuster, Alex Weber (Poly Haven) | своё, CC0 1.0 |
-| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, clock, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun, signboard, searchlight, curtain, guard_log, guard_keys, guard_table, place3, cup5, handset, chair5, search5, sheet-wood-* | своя лепка, поверхности из слоёв surf-train выше (у coalheap прямо они, своих картинок нет); почерк на search5 нарисован кодом; цифры на guard_keys и place3 набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходит только картинка | montage | своё, сканы CC0 1.0 |
+| assets/models/props: saloon-bags, saloon-things, saloon-print, saloon-line, cab-things, cab-print, sheet-saloon-*.ktx2 | свои вещи и таблички; чемоданы и термос те же, что выше ([vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), [modified_thermos](https://polyhaven.com/a/modified_thermos)); буквы набраны Liberation Sans и Serif (Red Hat, OFL 1.1), в игру уходит только картинка | команда игры; Maximilian Schuster, Alex Weber (Poly Haven) | своё, CC0 1.0 |
+| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, clock, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun, signboard, searchlight, curtain, guard_log, guard_keys, guard_table, place3, cup5, handset, chair5, search5, sheet-wood-* | своя лепка, поверхности из слоёв surf-train выше (у coalheap прямо они, своих картинок нет); почерк на search5 нарисован кодом; цифры на guard_keys и place3 набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходит только картинка | команда игры | своё, сканы CC0 1.0 |
 
 Сценарии умеют лепить ещё несколько вещей, в игру они не вошли, файлов нет: [bench_vice_01](https://polyhaven.com/a/bench_vice_01) (Yann Kervran, Antanas Kep), [vintage_oil_lamp](https://polyhaven.com/a/vintage_oil_lamp) (Monsta3D), [metal_toolbox](https://polyhaven.com/a/metal_toolbox) (Mateusz Sadek), [adjustable_wrench](https://polyhaven.com/a/adjustable_wrench) (Mateusz Sadek), [small_oil_can_01](https://polyhaven.com/a/small_oil_can_01) (Raven van de Werken), [metal_jerrycan_green](https://polyhaven.com/a/metal_jerrycan_green) (Ulan Cabanilla). Все из Poly Haven, CC0 1.0.
 
@@ -150,9 +146,9 @@
 
 | Файл | Источник | Автор | Лицензия |
 | --- | --- | --- | --- |
-| `assets/audio/*.m4a`, `assets/audio/rare/*.m4a` | куски записей из таблицы ниже (freesound.org, набор FSD50K) и свой синтез; какой звук из чего собран — `audio/src/*.py`. Тема меню сыграна кодом по записям клавиш, `audio/src/music.py` | montage и авторы записей | записи CC0, остальное своё |
-| `assets/audio/voice/*.m4a` | синтез речи: модель ElevenLabs v4 через OpenRouter, готовые голоса сервиса, текст свой (`data/voice.json`), обработка `audio/src/voice/fx.py`. Живых актёров и чужих записей нет | montage | результат сервиса по его условиям, не CC0 |
-| `assets/audio/bank.json` | своё: опись звуков, пишет `audio/src/encode.sh` | montage | своё |
+| `assets/audio/*.m4a`, `assets/audio/rare/*.m4a` | куски записей из таблицы ниже (freesound.org, набор FSD50K) и свой синтез; какой звук из чего собран — `audio/src/*.py`. Тема меню сыграна кодом по записям клавиш, `audio/src/music.py` | команда игры и авторы записей | записи CC0, остальное своё |
+| `assets/audio/voice/*.m4a` | синтез речи: модель ElevenLabs v4 через OpenRouter, готовые голоса сервиса, текст свой (`data/voice.json`), обработка `audio/src/voice/fx.py`. Живых актёров и чужих записей нет | команда игры | результат сервиса по его условиям, не CC0 |
+| `assets/audio/bank.json` | своё: опись звуков, пишет `audio/src/encode.sh` | команда игры | своё |
 
 Лицензия каждой записи сверена с метаданными FSD50K: все CC0.
 

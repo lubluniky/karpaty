@@ -15,7 +15,7 @@ const FAR = 28, NAMED = 20, PADS = 196;
 /** В кабине всё ближе полутора метров: метка рычага гаснет, только когда в прицеле он сам, а не гудок рядом. */
 const LEVER: Record<string, string | undefined> = { 'build.brake': 'act.brake', 'build.throttle': 'act.throttle' };
 /** До преграды около десяти секунд: где тормоз, говорим сразу, а не через 14 с. */
-const RUSH = /^(ch1\.ride\.1|ch4\.brake\.0)\./;
+const RUSH = /^(ch1\.ride\.1|ch4\.brake\.0|ch5\.light\.1)\./;
 const EARLY = /^(ch1\.(wake|radio|axe|wood|windows|steam|depart|tree)|ch3\.(mirror|lamp)|ch4\.(brake|lever|board|stock|go))\b/;
 /** Пока говорит рация или её ждут, рычаги рядом молчат. */
 const BUSY: ReadonlySet<string> = new Set(['act.throttle', 'act.throttle.off', 'act.brake', 'act.brake.off', 'act.stoke', 'msg.need_wood']);
@@ -75,7 +75,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const stale = (k: string): string => { const q = chief(net.state.quests); if (!q || !k.startsWith(`quest.${q.id}.`)) return ''; return hintOf; };
   let noteKey = '', band = 0, tall = 24, awayE: HTMLElement | null = null; const inside = () => (net.state.entities.get(net.state.me)?.frame ?? 0) > 0;
   /** Просьба, которая уже выполнена: в поезде не зовём в поезд, с пилой не посылаем за пилой. */
-  const vain = (k: string): boolean => k === 'hint.to_train' ? inside() : k.startsWith('fail.saw') && (hinted && (hintKey === 'act.saw.on' || hintKey === k) || net.state.self.slots.some((q) => q.n > 0 && net.state.items[q.item] === 'saw'));
+  const vain = (k: string): boolean => k === 'hint.to_train' ? inside() : k.startsWith('fail.fuel') && hinted && (hintKey === 'msg.need_wood' || hintKey === k) ? true /* эти слова встанут на самой кнопке */ : k.startsWith('fail.saw') && (hinted && (hintKey === 'act.saw.on' || hintKey === k) || net.state.self.slots.some((q) => q.n > 0 && net.state.items[q.item] === 'saw'));
   /** Сколько до станции, спокойно и редко: шаг 50 м, на последних трёхстах без чисел. */
   const road = (): string => { const n = net.state.world.next; return n <= 0 ? '' : n < 300 ? t('ui.go.turn') : n < 1000 ? t('ui.go.m', { n: Math.round(n / 50) * 50 }) : t('ui.go.km', { n: (Math.round(n / 100) / 10).toString().replace('.', ',') }); };
   let after = 0, said = false, restCh = -1, high = 0, qWas = ''; // после пробуждения задание ждёт
@@ -147,7 +147,7 @@ export function createHud(parent: Element, net: Net): Hud {
       const rest = !any && restCh === s.chapter; if (rest && qSeen !== 'rest') { qSeen = 'rest'; age = 99; tQuest = 6; qT.set(t('ui.fin.rest')); qN.set(''); tail = t('ui.fin.stayed'); tip2 = hintOf = ''; }
       age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && (age > (RUSH.test(qSeen) ? 0.5 : 14) && age < 44 || q?.id === 'ch5.check' && age > 120 && (age - 120) % 45 < 12); /* у проверки стоят дольше двух минут — та же подсказка тихо возвращается раз в 45 с */ const way = q && q.id === 'ch1.go_on' && q.step === 1 ? road() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
       hintUp = hintNow;
-      // Цель на экране всегда, так решил дирижёр: в покое, лёжа и сразу после пробуждения она только бледнеет.
+      // Цель на экране всегда, так решено: в покое, лёжа и сразу после пробуждения она только бледнеет.
       const calm = after > 0 || fall.on || !open(); fQ.set(any || rest); fQC.set(calm); fCalm.set(calm);
     },
     dispose() { off(); ro.disconnect(); aids.dispose(); root.remove(); },

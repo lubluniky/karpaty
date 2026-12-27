@@ -376,7 +376,8 @@ func (c *ch5) play(dt float32) {
 		}
 		return
 	case actMinute, actDawn, actOpen:
-		if a.Frame == 0 || b.Frame == 0 {
+		// At the last stop they may step out before the sun is up: it rises for them outside as well.
+		if (a.Frame == 0 || b.Frame == 0) && !r.s.Done {
 			return
 		}
 	}
@@ -660,6 +661,13 @@ func (c *ch5) use(p *game.Player, e *game.Entity, obj int) bool {
 		if !r.s.Fired["ev:phone"] {
 			r.happen("ev:phone")
 		}
+	case e.Type == r.d.radio && c.s.Act >= actMinute: // nobody answers any more, so the button does
+		if r.s.Done {
+			r.fail(p, "arrived")
+		} else {
+			r.fail(p, "ride")
+		}
+		return true
 	case what == "clock" && c.s.Act >= actMinute:
 		line("look.ch5.clock")
 		return true
@@ -714,11 +722,24 @@ func (r *Rules) ticket(item uint16) bool {
 	return item != 0 && (item == r.d.tickets[0] || item == r.d.tickets[1])
 }
 
+// lever: after the last stop there is nowhere to go, and the lever says so.
+func (c *ch5) lever(p *game.Player, do uint8, n int) bool {
+	g := c.r.gauges.throttle
+	if do != proto.DoThrottle || n == 0 || !c.r.s.Done || g == nil || !c.r.reach(p, g) {
+		return false
+	}
+	c.r.fail(p, "arrived")
+	return true
+}
+
 // end: there is no last page by itself. It comes when both have stepped out into the light.
 func (c *ch5) end(dt float32) {
 	r := c.r
 	if !r.s.Done || r.s.Over >= 100 {
 		return
+	}
+	if !r.s.Fired["ev:arrive"] { // the train has stopped by itself in the woods: say that this is it
+		r.happen("ev:arrive")
 	}
 	a, b, ok := c.both()
 	if ok && c.s.Act == actOpen && a.Frame == 0 && b.Frame == 0 {
@@ -890,14 +911,13 @@ func (c *ch5) stage() {
 			st |= doorAside
 			v[0] += (d.Door.Aside[0] - v[0]) * min(1, k/2)
 			v[1] += (d.Door.Aside[1] - v[1]) * min(1, k/2)
-			// He goes the way he looks, and turns to the room again when he is nearly there.
-			way := to(d.Door.At, d.Door.Aside)
-			if face = turned(face, way, k/0.3); k > 1.6 {
-				face = turned(way, to(d.Door.Aside, room), (k-1.6)/0.4)
-			}
+			face = turned(face, to(d.Door.At, d.Door.Aside), k/0.3) // he goes the way he looks
 		}
 	default:
 		st, v, face = doorBare|doorAside, d.Door.Aside, to(d.Door.Aside, room)
+		if s.Act == actCoat { // he has come, and only now turns to the room
+			face = turned(to(d.Door.At, d.Door.Aside), face, s.T/0.55)
+		}
 	}
 	c.set(c.man, v, face, s.Act == actHat && st&doorAside != 0 && v != d.Door.Aside)
 	c.man.State, c.man.Value = st, uint16(100*s.Fold)

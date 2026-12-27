@@ -114,6 +114,14 @@ const parts = {};
 // ---------- 1. фон и блокировка экрана
 const back = (sec) => async (r) => { await r.start(); const was = await memo(r.a); await sleepTab(r.a, true); const t = Date.now(), see = sec > 3 ? await noticed(r.b, Math.min(sec * 1000 - 500, 14000)) : { ok: true, text: '' }; await sleep(Math.max(0, sec * 1000 - (Date.now() - t))); await sleepTab(r.a, false); const [ok, text] = await verdict(r, was, await settled(r)); return [ok && see.ok, `${see.text}; ${text}`]; };
 parts['фон5'] = back(5); parts['фон20'] = back(20);
+// Другая вкладка на компьютере: страница скрыта, но не заморожена, таймеры идут. Друг видит одну пропажу, а не мигание раз в семь секунд.
+parts['вкладка'] = async (r) => {
+  await r.start(); const was = await memo(r.a), socks = () => r.a.evaluate(() => globalThis.qaNet.socks), n0 = await socks();
+  await r.b.evaluate(() => { const w = (globalThis.qaV = { gone: 0, back: 0, on: true }), z = globalThis.karpaty.net; z.on('mates', () => { const m = globalThis.qa.mate(); if (m && m.online !== w.on) { w.on = m.online; w[w.on ? 'back' : 'gone']++; } }); });
+  await q(r.a, 'hide', true); await sleep(26000); const hid = await r.b.evaluate(() => ({ ...globalThis.qaV })), n1 = await socks();
+  await q(r.a, 'hide', false); const [ok, text] = await verdict(r, was, await settled(r)), n2 = await socks();
+  return [ok && hid.gone === 1 && hid.back === 0 && n1 === n0 && n2 === n0 + 1, `скрыта 26 с: у друга пропал ${hid.gone} раз, «вернулся» ${hid.back}, подключений за это время ${n1 - n0}; показали снова: подключений ${n2 - n1}, ${text}`];
+};
 // ---------- 2. Wi-Fi
 const wifi = (sec, kind = 'dead') => async (r) => {
   await r.start(); const was = await memo(r.a); if (kind === 'stall') r.pa.stall(sec * 1000); else r.pa.dead = true;
@@ -130,6 +138,30 @@ parts['рваный'] = async (r) => {
   const fix = w.back - w.lost; return [back.ok && fix <= 0 && gap < 0.4 && was.bag === now.bag, `провалы 1, 2, 3, 5 с на ходу: переподключений ${w.lost}, откатов героя сверх них ${Math.max(0, fix)}, самый большой шаг напарника за кадр ${j.toFixed(2)} м, расхождение в конце ${gap.toFixed(2)} м`];
 };
 parts['сеть'] = async (r) => { await r.start(); const was = await memo(r.a); r.pa.vanish(); const back = await settled(r, 15000); await sleep(4500); return verdict(r, was, await settled(r)); };
+// ---------- честные 1–2 минуты, пока второй играет: вечер на двоих. Что видел второй, пишем по секундам.
+/** Второй ходит туда-сюда sec секунд; отдаёт рассказ: что было на его экране и где для него лежал герой пропавшего. */
+async function plays(p, sec, name) {
+  const t = Date.now(), at = () => ((Date.now() - t) / 1000).toFixed(0), tale = [], hp = (await q(p, 'me')).hp; let last = '', way = 0, was = await q(p, 'me'), body = null, moved = 0, i = 0;
+  while (Date.now() - t < sec * 1000) {
+    const key = i++ % 2 ? 'KeyS' : 'KeyW'; await p.keyboard.down(key); await sleep(500); await p.keyboard.up(key); await sleep(500);
+    const me = await q(p, 'me'), m = await q(p, 'mate'), now = [(await q(p, 'away')) || 'без строки', m?.online ? 'друг в сети' : 'друг не в сети', m?.frame === undefined ? 'героя нет' : 'герой виден', (await q(p, 'paused')) ? 'мир стоит' : 'мир идёт', (await q(p, 'wipe')) ? 'КОНЕЦ' : ''].filter(Boolean).join(', ');
+    if (now !== last) { tale.push(`${at()} с: ${now}`); last = now; }
+    if (me.frame === was.frame) way += Math.hypot(me.x - was.x, me.z - was.z); was = me;
+    if (m?.x !== undefined) { if (body && body.frame === m.frame) moved = Math.max(moved, Math.hypot(m.x - body.x, m.z - body.z)); body ??= m; }
+    if (i === Math.min(20, sec - 5)) await p.screenshot({ path: `${out}/${name}-второй.png`, timeout: 8000 }).catch(() => {});
+  }
+  const end = await q(p, 'me'); return { text: `второй: ${tale.join(' → ')}; прошёл ${way.toFixed(0)} м, здоровье ${hp} → ${end.hp}, герой пропавшего сдвинулся на ${moved.toFixed(1)} м`, ok: way > 1 && !end.down && !/КОНЕЦ/.test(tale.join()) };
+}
+/** Пропал на sec секунд: net — сеть, sleep — айпад уснул (скрипт стоит и сеть молчит), hide — ушёл в другую вкладку компьютера, gone — айпад выгрузил страницу. ride — на ходу, out — стоял на земле, а поезд ушёл. */
+const evening = (how, sec, name, ride, out1) => async (r) => {
+  await r.start(); if (out1) { if ((await q(r.a, 'me')).frame) return [false, 'сцена не собралась: герой не на земле']; await q(r.b, 'act', { do: 14, n: 100, id: await q(r.b, 'item', 'throttle') }); } const was = await memo(r.a), s0 = was.me.s, link = async () => (how === 'net' ? `; у пропавшего на экране «${await q(r.a, 'link')}»` : '');
+  if (how === 'sleep' || how === 'hide') await sleepTab(r.a, true); if (how === 'net' || how === 'sleep') r.pa.dead = true; if (how === 'gone') await r.a.close();
+  const see = await plays(r.b, sec, name), word = await link(); const t = Date.now(); let taps = 0;
+  if (how === 'net' || how === 'sleep') r.pa.revive(); if (how === 'sleep' || how === 'hide') await sleepTab(r.a, false); if (how === 'gone') { r.a = await r.page(r.ca, r.pa, 'А'); taps = await enter(r.a, 'Чужий', 1); }
+  const b = await settled(r, 60000); b.sec = (Date.now() - t) / 1000; if (out1) { await sleep(700); const n = await memo(r.a); was.me = { ...n.me, hp: was.me.hp, hero: was.me.hero, frame: n.me.frame || 99, down: false }; } const [ok, text] = await verdict(r, was, b), s = (await q(r.a, 'me')).s; await r.a.screenshot({ path: `${out}/${name}-вернулся.png`, timeout: 8000 }).catch(() => {});
+  return [ok && see.ok && !taps && (!ride || s > s0 + 15), `${see.text}${word}; поезд ${s0.toFixed(0)} → ${s.toFixed(0)} м; ${text}; ${out1 ? 'с земли в ' : ''}вагон ${was.me.frame}, нажатий ${taps}`];
+};
+if (long) for (const [ride, tag] of [[false, ''], [true, 'ход-']]) for (const [how, n] of [['net', 'сеть'], ['sleep', 'сон'], ['gone', 'выгружен'], ['hide', 'вкладка']]) for (const sec of [60, 120]) { parts[`${tag}${n}${sec}`] = evening(how, sec, `${tag}${n}${sec}`, ride); if (ride) parts[`земля-${n}${sec}`] = evening(how, sec, `земля-${n}${sec}`, true, true); }
 if (long) { parts['фон60'] = back(60); parts['фон600'] = back(600); parts['wifi120'] = wifi(120); }
 // Сеть оборвалась посреди загрузки: запросы упали, страница обязана начать заново сама.
 parts['загрузка'] = async (r) => { await r.start({ wait: 'a' }); await r.a.close(); await r.ca.clearCookies(); const p = (r.a = await r.ca.newPage()); p.setDefaultNavigationTimeout(90000); tale(p, 'А', r); let cuts = 0, first = 0; await p.route('**/js/*.js', async (route) => { if (!first++) await route.abort('internetdisconnected'); else await route.continue(); }); await p.route('**/assets/**', async (route) => { if (cuts < 3) { cuts++; await route.abort('internetdisconnected'); } else await route.continue(); }); await p.goto(`http://127.0.0.1:${r.pa.port}/index.html?q=low`); const t = Date.now(), taps = await enter(p, 'Перший', 0), m = await q(p, 'me'); return [m.hero === 0 && first > 1 && cuts === 3, `оборвали сам скрипт игры и ещё ${cuts} запроса: в игре через ${((Date.now() - t) / 1000).toFixed(0)} с, нажатий ${taps}, руками страницу не обновляли`]; };
@@ -270,7 +302,7 @@ const [k, of] = arg('slice', '1/1').split('/').map(Number), names = only ? only.
 const saves = await scenes(), queue = [...names];
 await Promise.all(Array.from({ length: jobs }, async () => {
   while (queue.length) {
-    const n = queue.shift(), t = Date.now(), r = new Rig(`p${names.indexOf(n)}`, saves[n] ?? saves['']); let ok = false, text = '';
+    const n = queue.shift(), t = Date.now(), r = new Rig(`p${names.indexOf(n)}`, saves[n] ?? (n.startsWith('ход-') ? saves['отход'] : n.startsWith('земля-') ? saves['отход-снаружи'] : saves[''])); let ok = false, text = '';
     try { [ok, text] = await Promise.race([parts[n](r), sleep(n.endsWith('600') ? 9e5 : 24e4).then(() => { throw new Error('висит дольше четырёх минут'); })]); } catch (e) { text = `сломалось: ${String(e.message ?? e).split('\n')[0]}`; }
     if (!ok) await Promise.all([r.a, r.b].map((p, i) => p?.screenshot({ path: `${out}/${n}-${'ab'[i]}.png`, timeout: 8000 }).catch(() => {})));
     if (r.bad.length) { ok = false; text += ` | ошибки: ${[...new Set(r.bad)].slice(0, 3).join(' / ')}`; } await r.stop().catch(() => {});

@@ -10,7 +10,7 @@ const dir = new URL('../../../assets/textures/', import.meta.url).pathname;
 interface Layer { name: string; url: string; author: string }
 interface MapInfo { size: number; layers: number; disk: number; gpu: number }
 const sets = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')) as { set: string; scene: string; maps?: Record<string, MapInfo>; flat?: boolean; layers: Layer[]; credits?: Layer[] }).filter((s) => s.maps);
-/** У montage карты лежат рядом, набор-карта, а источники слоёв в credits. */
+/** У моделей карты лежат рядом, набор-карта, а источники слоёв в credits. */
 const file = (s: { set: string; flat?: boolean }, m: string) => join(dir, `${s.set}${s.flat ? '-' : '/'}${m}.ktx2`);
 
 test('вид распаковки: iPad берёт ASTC, Linux не берёт поддельный ASTC, без сжатия есть запасной путь', () => {

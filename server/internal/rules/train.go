@@ -343,7 +343,19 @@ func (r *Rules) stoke(p *game.Player, item uint16) {
 		}
 	}
 	if it == 0 {
-		r.fail(p, "fuel")
+		// Say whose it is, or that nobody has any: on the way there is nowhere to cut wood.
+		switch m := r.mate(p); {
+		case m != nil && bag(m.Self.Slots) != 0:
+			r.fail(p, "fuel_mate")
+			if o := hero(m); o.fetch == 0 || r.g.Now-o.fetch > 12 {
+				o.fetch = r.g.Now
+				r.emitTo(m, ev{what: proto.WhatToast, dst: m.ID, key: "hint.fuel_you"})
+			}
+		case r.s.Phase != proto.PhaseStop:
+			r.fail(p, "fuel_out")
+		default:
+			r.fail(p, "fuel")
+		}
 		return
 	}
 	h.cool = 1.1

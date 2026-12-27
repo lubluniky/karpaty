@@ -35,7 +35,7 @@ async function open(name, hero, width, height, touch) {
   if (has('late')) await p.addInitScript(watchLate);
   await p.addInitScript(voidSpy);
   if (has('ear')) await p.addInitScript(ear); if (arg('net', '')) await slow(p, Number(arg('net', '')));
-  await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${hero}&name=${encodeURIComponent(name)}&q=${arg('q', 'low')}`);
+  await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${hero}&name=${encodeURIComponent(name)}&q=${arg('q', 'low')}`, { timeout: 120000 });
   await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 120000 });
   // Помощники живут на странице: место, поезд, прицел.
   await p.evaluate(() => {
@@ -58,7 +58,7 @@ async function open(name, hero, width, height, touch) {
       tree: (want = 'spruce|pine|birch|tree|snag|deadwood') => { let best = null, far = 1e9; const w = z.world, P = s.frames[2], side = (x, zz) => Math.sign((x - P.x) * Math.cos(P.yaw) - (zz - P.z) * Math.sin(P.yaw)), mine = side(h.at.x, h.at.z); for (let r = 2; r < 70 && !best; r += 2) for (let a = 0; a < 6.28; a += 0.4) { const i = w.nearestObject(h.at.x + Math.sin(a) * r, h.at.z + Math.cos(a) * r, 2); if (i < 0) continue; const q = { x: 0, y: 0, z: 0 }; w.objectPos(i, q); const d = Math.hypot(q.x - h.at.x, q.z - h.at.z), t = w.objectType(i); if (side(q.x, q.z) === mine && new RegExp(want).test(t) && !s.objects.get(i)?.state && d < far) { far = d; best = { i, x: q.x, y: q.y, z: q.z, type: t }; } } return best; },
       object: (i) => s.objects.get(i)?.state ?? 0,
       foes: () => [...s.entities.values()].filter((e) => e.kind === 2 || /passenger|faceless/.test(e.typeName)).map((e) => ({ id: e.id, frame: e.frame, x: e.x, z: e.z, wx: e.wx, wy: e.wy, wz: e.wz, hp: e.hp, anim: e.anim })),
-      item: (n) => { const e = [...s.entities.values()].find((q) => q.typeName === n); return e ? { wx: e.wx, wy: e.wy, wz: e.wz } : null; }, sawing: () => z.game.reach.hold > 0, held: () => s.items[s.self.held] ?? '', count: (n) => s.self.slots.reduce((k, q) => k + (s.items[q.item] === n ? q.n : 0), 0),
+      item: (n) => { const e = [...s.entities.values()].find((q) => q.typeName === n); return e ? { wx: e.wx, wy: e.wy, wz: e.wz } : null; }, sawing: () => z.game.reach.hold > 0, aimed: () => (z.game.reach.deed === 'pick' ? z.game.reach.seen?.name ?? '' : ''), held: () => s.items[s.self.held] ?? '', count: (n) => s.self.slots.reduce((k, q) => k + (s.items[q.item] === n ? q.n : 0), 0),
       stats: () => z.engine.stats,
       why: () => { const e = z.game.eyes, v = z.game.beings.list.find((q) => q.name === 'fallen_tree'), m = z.game.beings.mate, f = (n) => +n.toFixed(2); return JSON.stringify({ hop: h.hop, down: h.down, hp: v?.e.hp, d2: v && f(v.d2), eye: [e.pos.x, e.pos.y, e.pos.z].map(f), dir: [e.dir.x, e.dir.y, e.dir.z].map(f), tree: v && [v.x, v.y, v.z].map(f), mate: m && [m.x, m.y, m.z].map(f), foes: z.game.beings.list.filter((q) => q.kind === 2 && q.d2 < 9).length }); },
       fuel: () => ['wood', 'coal'].reduce((n, k) => n + globalThis.qa.count(k), 0) + z.game.beings.list.reduce((n, v) => n + (v.name === 'woodbox' || v.name === 'coalbox' ? v.e.value : 0), 0), // человек топит и из ящика рубки
@@ -104,7 +104,9 @@ try {
   const land = (u) => until(async () => (await u.q('me')).hop < 0, 2500), both = (f) => Promise.all([f(a), f(b)]);
   const quest = (next, ms = 6000) => until(async () => (await a.q('quests')).includes(next), ms);
   const toCab = async (u, x = 0, z = -2) => { const m = await u.q('me'); if (m.frame === 2) { await walk(u, 0, 5.4, 0.2, 12000); await land(u); } return walk(u, x, z, 0.25, 5000); };
-  const toShop = async (u) => { if ((await u.q('me')).frame === 1) { await walk(u, 0, -2, 0.25, 4000); await walk(u, 0, -3.6, 0.2, 4000); await land(u); } if ((await u.q('me')).frame === 2) { await walk(u, 0, -5.4, 0.2, 14000); await land(u); } return (await u.q('me')).frame === 3; };
+  // На занятой карте место замечают поздно, и герой проскакивает рубку в открытый проём: возвращаем той же дорогой.
+  const inCab = async (u) => { for (let i = 0; i < 3 && !(await u.q('me')).frame; i++) { await land(u); const m = await u.q('me'), [[x, , z], [x2, , z2]] = await Promise.all([u.q('at', 1, 2, 0, -2), u.q('at', 1, -2, 0, -2)]), near = Math.hypot(m.x - x, m.z - z) < Math.hypot(m.x - x2, m.z - z2), [cx, , cz] = await u.q('at', 1, 0, 0, -2); await walk(u, near ? x : x2, near ? z : z2, 0.3, 6000); await walk(u, cx, cz, 0.3, 4000); await land(u); } };
+  const toShop = async (u) => { if ((await u.q('me')).frame === 1) { await walk(u, 0, -2, 0.4, 4000); await inCab(u); await walk(u, 0, -3.6, 0.2, 4000); await land(u); } if ((await u.q('me')).frame === 2) { await walk(u, 0, -5.4, 0.2, 14000); await land(u); } return (await u.q('me')).frame === 3; };
   let hitShot = false; // один снимок: чужой перед глазами, на главной кнопке «Удар»
   const guard = async (u) => { const m = await u.q('me'), f = (await u.q('foes')).filter((q) => q.anim !== 8 && Math.hypot(q.wx - m.wx, q.wz - m.wz) < 2.4).sort((p, q) => Math.hypot(p.wx - m.wx, p.wz - m.wz) - Math.hypot(q.wx - m.wx, q.wz - m.wz))[0]; if (!f) return 0; await u.q('look', f.wx, f.wy + 1.2, f.wz); if (!hitShot) { await sleep(60); if ((await u.q('me')).deed === 'attack') { hitShot = true; await shots('5-hit'); } } await u.hit(); return 1; };
   /** Снимок на занятой карте длится до восьми секунд, и чужой за это время валит того, кто просто стоит: пока снимаем, отбиваемся. */
@@ -176,7 +178,7 @@ try {
   if (full) await step('гвозди, доски и щит на окно', async () => {
     // Из рубки через жилой вагон в мастерскую и назад.
     await toShop(a); await walk(a, 0, 2.3, 0.25, 6000);
-    const n = await a.q('item', 'nails'); if (n) { await a.q('look', n.wx, n.wy + 0.12, n.wz); await sleep(300); await a.use(true); await sleep(200); await a.use(false); await sleep(500); }
+    const n = await a.q('item', 'nails'); await sleep(200); for (let k = 0; n && k < 5 && !(await a.q('count', 'nails')); k++) { for (let j = 0; j < 4; j++) { await a.q('look', n.wx, n.wy + 0.12, n.wz); await sleep(80); } if ((await a.q('aimed')) !== 'nails') continue; await a.use(true); await sleep(200); await a.use(false); await sleep(500); } // рядом лежит пила: жмём, только когда на кнопке гвозди
     await walk(a, 0, 1.6, 0.2, 3000); const p = []; p.push((await press(a, 3, [0.75, 1.45, 1.6], 'plank'))[1]); await sleep(1100); // досок в руки дают на один щит
     const have = `гвоздей ${await a.q('count', 'nails')}, досок ${await a.q('count', 'plank')}`; await walk(a, 0, 5.4, 0.2, 9000); await land(a); await walk(a, 0, -3.375, 0.2, 6000);
     for (const x of [-1.2]) { p.push((await press(a, 2, [x, 2.3, -3.375], 'build'))[1]); await sleep(1900); } await shots('3a-shutter');
@@ -207,23 +209,23 @@ try {
   if (full) await step('чужие на ходу: первый отбивается', async () => {
     // Ждём, кто полезет, и бьём ближнего, пока не исчезнет у обоих. Поезд едет сам.
     const met = await until(async () => { const l = (await a.q('foes')).filter((f) => f.frame && f.anim !== 8); return l.length ? l : null; }, 100000, 250); // отставшие у места отхода не в счёт, ждём тех, кто залез if (!met) return [false, `за 100 с никто не пришёл, s=${(await a.q('train')).s.toFixed(0)}`];
-    if (!has('meek')) await snap('6-foes'); let hits = 0, fell = 0, gone = null, told = -9, t0 = Date.now(); const trail = [];
+    const photo = has('meek') ? null : shots('6-foes'); let hits = 0, fell = 0, gone = null, told = -9, t0 = Date.now(); const trail = []; // снимаем на ходу: пока снимок ждали, первого успевали сбить
     if (has('meek')) { await until(async () => (await a.q('me')).down, 120000, 200); t0 = Date.now(); } // минута на бой и подъём считается с падения
     while (Date.now() - t0 < 60000 && !gone) {
       const lie = await a.q('me'); if (lie.down) { // лёжа не бьют: вторая бросает своё, подходит и держит «Підняти»
         const at = ((Date.now() - t0) / 1000).toFixed(0), n = trail.push(`первого сбили на ${at} с`); fell++;
-        while (Date.now() - t0 < 60000 && (await a.q('me')).down) { const v = await b.q('me'), w = await b.q('mate'); if (v.down) { trail[n - 1] = `на ${at} с лежат оба`; await sleep(500); continue; }
+        const since = Date.now(); while (Date.now() - since < 75000 && (await a.q('me')).down) { const v = await b.q('me'), w = await b.q('mate'); if (v.down) { trail[n - 1] = `на ${at} с лежат оба`; await sleep(500); continue; }
           if (await guard(b)) { hits++; await sleep(140); continue; } // сперва отбиться: со спины добьют и того, кто поднимает
           if (w && v.frame !== w.frame) { if (v.frame === 1) await walk(b, 0, -4.3, 0.2, 500); else if (v.frame === 2) await walk(b, 0, w.frame === 1 ? 5.4 : -5.6, 0.2, 500); else if (v.frame === 3) await walk(b, 0, 5.4, 0.2, 500); else await sleep(300); await land(b); continue; }
           if (w && Math.hypot(w.x - v.x, w.z - v.z) > 1.2) { await walk(b, w.x, w.z, 1.1, 500); continue; } if (w) await b.q('look', w.wx, v.wy + 0.3, w.wz); await sleep(200); if ((await b.q('me')).deed !== 'revive') continue; await b.use(true); await until(async () => !(await a.q('me')).down || (await b.q('me')).down, 6000, 100); await b.use(false); }
-        trail[n - 1] += (await a.q('me')).down ? `, так и не подняли: ${await a.q('trace')} / ${await b.q('trace')}, кнопка «${(await b.q('me')).deed}»` : `, встал на ${((Date.now() - t0) / 1000).toFixed(0)} с`; continue; }
+        trail[n - 1] += (await a.q('me')).down ? `, так и не подняли: ${await a.q('trace')} / ${await b.q('trace')}, кнопка «${(await b.q('me')).deed}»` : `, встал через ${((Date.now() - since) / 1000).toFixed(0)} с в вагоне ${(await a.q('me')).frame}`; t0 += Date.now() - since; continue; } // лежал — время боя не идёт
       const m = await a.q('me'), l = (await a.q('foes')).filter((f) => f.anim !== 8).map((f) => ({ ...f, d: Math.hypot(f.wx - m.wx, f.wz - m.wz) })).sort((p, q) => p.d - q.d), f = l[0]; if (!f) { await sleep(200); continue; }
       if (Date.now() - t0 - told > 5000) { told = Date.now() - t0; trail.push(`${(told / 1000).toFixed(0)} с: ${l.slice(0, 3).map((q) => `${q.frame}:${q.x.toFixed(0)},${q.z.toFixed(0)} до ${q.d.toFixed(0)}`).join(' / ')}`); }
       if (f.d > 2.2) { if (f.frame === m.frame && f.frame) await walk(a, f.x, f.z, 1.6, 1500); else if (m.frame === 1 && f.frame > 1 && Date.now() - t0 > 6000) { await walk(a, 0, -2.6, 0.25, 2500); await walk(a, 0, -4.3, 0.2, 1500); } else if (m.frame === 2 && f.frame === 3) await walk(a, 0, -5.6, 0.2, 2500); else await sleep(150); continue; } // чужой стоит в хвосте и ждёт: идём к нему сами
       await a.q('look', f.wx, f.wy + 1.2, f.wz); await a.hit(); hits++; await sleep(140); if (hits === 3) await shots('7-fight');
       if (!(await a.q('foes')).some((q) => q.id === f.id && q.anim !== 8)) gone = f.id;
     }
-    const both = gone && await until(async () => !(await b.q('foes')).some((q) => q.id === gone && q.anim !== 8), 4000); return [!!both, `пришло ${met.length}, ударов ${hits}, ${gone ? 'один исчез у обоих' : 'никого не достал'}${fell ? `, первый падал ${fell}` : ''}, s=${(await a.q('train')).s.toFixed(0)} м, задание ${await a.q('quests')}${gone && !fell ? '' : ' | ' + trail.join('; ')}`];
+    await photo; const both = gone && await until(async () => !(await b.q('foes')).some((q) => q.id === gone && q.anim !== 8), 4000); return [has('meek') ? fell > 0 && !(await a.q('me')).down : !!both, `пришло ${met.length}, ударов ${hits}, ${gone ? 'один исчез у обоих' : 'никого не достал'}${fell ? `, первый падал ${fell}` : ''}, s=${(await a.q('train')).s.toFixed(0)} м, задание ${await a.q('quests')}${gone && !fell ? '' : ' | ' + trail.join('; ')}`];
   });
   await step('связь оборвалась и вернулась', async () => {
     await b.p.evaluate(() => globalThis.karpaty.net.ws.close()); const lost = await until(async () => (await b.q('link')) !== 'open', 2000, 10), t = Date.now(), ok = await until(async () => (await b.q('link')) === 'open' && (await b.q('mate')), 8000); await sleep(500);
@@ -235,9 +237,9 @@ try {
     // Едем до ели: первый держит огонь, вторая берёт пилу и караулит.
     await step('доехали до упавшей ели', async () => {
       const t0 = await a.q('train'); if ((await a.q('me')).frame !== 1) await toCab(a, 0, -1.9); else await walk(a, 0, -1.9, 0.2, 3000);
-      const took = []; let busy = true; const watch = (async () => { while (busy) { await guard(a); await sleep(150); } })(); if (!(await b.q('count', 'saw'))) { await toShop(b); await walk(b, 0, 0.6, 0.2, 9000); const it = await b.q('item', 'saw'); for (let k = 0; it && k < 6 && !(await b.q('count', 'saw')); k++) { await guard(b); await walk(b, 0, 0.6, 0.2, 3000); for (let j = 0; j < 4; j++) { const v = await b.q('item', 'saw'); if (v) await b.q('look', v.wx, v.wy + 0.12, v.wz); await sleep(80); } took.push((await b.q('me')).deed); await b.use(true); await sleep(200); await b.use(false); await sleep(700); } }
+      const took = []; let busy = true; const watch = (async () => { while (busy) { await guard(a); await sleep(150); } })(); if (!(await b.q('count', 'saw')) && !(await a.q('count', 'saw'))) { await toShop(b); await walk(b, 0, 0.6, 0.2, 9000); const it = await b.q('item', 'saw'); for (let k = 0; it && k < 6 && !(await b.q('count', 'saw')); k++) { await guard(b); await walk(b, 0, 0.6, 0.2, 3000); for (let j = 0; j < 4; j++) { const v = await b.q('item', 'saw'); if (v) await b.q('look', v.wx, v.wy + 0.12, v.wz); await sleep(80); } took.push((await b.q('me')).deed); await b.use(true); await sleep(200); await b.use(false); await sleep(700); } }
       busy = false; await watch;
-      const saw = await b.q('count', 'saw'); let stoked = 0, hits = 0; const log = []; let n = 0; const t1 = Date.now();
+      const saw = (await b.q('count', 'saw')) + (await a.q('count', 'saw')); let stoked = 0, hits = 0; const log = []; let n = 0; const t1 = Date.now();
       const ok = await until(async () => {
         hits += (await guard(a)) + (await guard(b)); const t = await a.q('train'), sec = Math.floor((Date.now() - t1) / 15000); if (sec >= n) { n = sec + 1; log.push(`${sec * 15} с: s=${t.s.toFixed(0)} v=${t.v.toFixed(1)} огонь ${t.fire} пар ${t.pressure}, ${await a.q('trace')} / ${await b.q('trace')}`); }
         if (Math.abs(t.v) < 0.1 && t.s > 1490) return true; const m = await a.q('me'); if (m.down) return null; if (m.frame !== 1) { await toCab(a, 0, -1.9); return null; }
