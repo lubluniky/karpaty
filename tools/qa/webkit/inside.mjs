@@ -47,7 +47,7 @@ async function visit({ page, engine }) {
     p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') add(`${m.type()}: ${m.text()}`); });
     let fell; const early = new Promise((r) => (fell = r)); p.on('pageerror', (e) => { add('ошибка: ' + e.message); setTimeout(fell, 8000); }); p.on('crash', () => add('ВКЛАДКА УПАЛА'));
     p.on('response', (r) => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) add(`${r.status()} ${new URL(r.url()).pathname}`); });
-    await p.goto(`${base(page.tree)}/${page.page}${page.query ? '?' + page.query : ''}`);
+    await p.goto(`${base(page.tree)}/${page.page}${page.query ? '?' + page.query : ''}`, { waitUntil: 'commit' }); // load ждёт весь модуль, а он бывает долгим
     // Упала с ошибкой — до конца срока не ждём.
     const ready = p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: plan.timeout, polling: 250 }).then(() => (row.ok = true), () => add(`не готова за ${plan.timeout / 1000} с`));
     await Promise.race([ready, early]); if (!row.ok && !row.console.some((x) => x.startsWith('не готова'))) add('не готова после ошибки');
@@ -58,7 +58,7 @@ async function visit({ page, engine }) {
   } catch (e) { row.ok = false; row.console.push(String(e).slice(0, 400)); } finally { await b?.close().catch(() => {}); }
   say(engine, page.id, row.ok ? 'готово' : 'НЕТ', row.sec.toFixed(0) + 'с', row.ok ? '' : row.console.slice(0, 3).join(' | ').slice(0, 300));
 }
-await pool(plan.pages.flatMap((page) => Object.keys(engines).map((engine) => ({ page, engine }))), Math.max(2, Math.min(cores, plan.parallel ?? cores)), visit);
+await pool(plan.pages.flatMap((page) => Object.keys(engines).map((engine) => ({ page, engine }))), plan.parallel ?? Math.max(1, cores >> 1), visit);
 
 // Сначала отчёт и сборки, потом склейка: её сбой не должен стоить всего прогона.
 const report = () => writeFileSync(join(out, 'report.json'), JSON.stringify({ sec: (Date.now() - t0) / 1000, cores, broken, rows }, null, 1)); report();
