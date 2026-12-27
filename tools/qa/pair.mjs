@@ -16,10 +16,10 @@ const cap = Number(flag('cap', '1500')), stall = Number(flag('stall', '240')), s
 mkdirSync(out, { recursive: true });
 const free = () => new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); });
 
-// Сервер тот же, подменён только источник тактов: tools/film/host/ticker.go.
+// Сервер тот же, подменён только источник тактов: ticker.go.txt (имя с .txt, чтобы Go не принял его за пакет).
 const tmp = mkdtempSync(join(tmpdir(), 'pair-')), exe = join(tmp, 'host'), pkg = join(process.cwd(), 'server/internal/game'), loop = readFileSync(join(pkg, 'loop.go'), 'utf8'), swapped = loop.replace('time.NewTicker(time.Second / Rate)', 'newFilmTicker(time.Second / Rate)');
 if (swapped === loop) { console.error('loop.go изменился: не нашёл тактов'); process.exit(1); }
-writeFileSync(join(tmp, 'loop.go'), swapped); writeFileSync(join(tmp, 'o.json'), JSON.stringify({ Replace: { [join(pkg, 'loop.go')]: join(tmp, 'loop.go'), [join(pkg, 'film_ticker.go')]: join(process.cwd(), 'tools/film/host/ticker.go') } }));
+copyFileSync(new URL('./ticker.go.txt', import.meta.url), join(tmp, 'ticker.go')); writeFileSync(join(tmp, 'loop.go'), swapped); writeFileSync(join(tmp, 'o.json'), JSON.stringify({ Replace: { [join(pkg, 'loop.go')]: join(tmp, 'loop.go'), [join(pkg, 'film_ticker.go')]: join(tmp, 'ticker.go') } }));
 const built = spawnSync('go', ['build', '-overlay', join(tmp, 'o.json'), '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status !== 0) { console.error('хост не собрался', built.error ?? built.stderr); process.exit(1); }
 const brain = readFileSync(new URL('./brain.js', import.meta.url), 'utf8');
 
