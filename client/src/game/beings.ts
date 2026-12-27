@@ -97,7 +97,7 @@ export class Beings {
       if (v.actor) {
         const lod: Lod = far < 14 ? 0 : far < 32 ? 1 : 2, a = e.anim & 127, seq = e.anim | e.animSeq << 8;
         if (seq !== v.anim) { if (v.anim >= 0 && (v.anim & 127) === a) v.actor.setState(Anim.idle, 0); v.anim = seq; }
-        if (!v.partner) (v.actor as MonsterView).setCase?.((e.state & CASE) !== 0);
+        if (!v.partner) { const m = v.actor as MonsterView; m.setCase?.((e.state & CASE) !== 0); m.mark?.(e.state, e.value); }
         v.actor.setState(a, e.speed); v.stop = Math.max(0, v.stop - dt); if (v.stop <= 0) v.acc += dt;
         const every = v.partner || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; }
         v.way += e.speed * dt; const foot = Math.floor(v.way / (e.speed > 4 ? 1.35 : 0.8)); if (foot !== v.foot) { v.foot = foot; if (far < 26) this.onFoot?.(v, e.speed > 4); }
