@@ -53,7 +53,7 @@ export class Beings {
     const old = this.map.get(e.id); if (old) { if (old.e === e) return; this.drop(old); }
     const v: Seen = { id: e.id, e, name: e.typeName, kind: e.kind, root: null, actor: null, partner: null, prop: null, lamp: null, lampNo: 0, frame: -1, x: e.x, y: 0, z: e.z, anim: -1, held: -1, light: false, hp: e.hp, level: -1, state: -1, acc: 0, tick: e.id & 3, age: 0, leaving: 0, stop: 0, way: 0, foot: 0, d2: 1e9, fig: 0 };
     if (e.kind === Kind.player) {
-      if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.root = v.partner.root; v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; }
+      if (e.id !== this.net.state.me) { v.fig = this.fig(e); v.partner = (this.pool.get(Beings.suit(e, v.fig))?.pop() as PartnerView | undefined) ?? this.art.createPartner(Beings.jacket(e), v.fig ? 'f' : 'm'); v.actor = v.partner; v.root = v.partner.root; v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; v.lamp.hand = true; }
     } else if (e.kind === Kind.monster) { v.actor = this.pool.get(e.typeName)?.pop() ?? this.art.createMonster(e.typeName); v.root = v.actor.root; (v.actor as MonsterView).setLook?.(e.id); }
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
