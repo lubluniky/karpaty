@@ -13,7 +13,7 @@ import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
 /** Заглушка умеет меньше настоящего звука, поэтому всё сверх договора зовём через ?. */
-type Ears = Audio & Partial<Pick<typeof Full, 'preload' | 'theme' | 'threat' | 'loop'>> & { scene(name: string, amount?: number, now?: boolean): void; play(name: string, pos?: Vector3, volume?: number, close?: boolean): void };
+type Ears = Audio & Partial<Pick<typeof Full, 'preload' | 'theme' | 'threat' | 'loop' | 'floor'>> & { scene(name: string, amount?: number, now?: boolean): void; play(name: string, pos?: Vector3, volume?: number, close?: boolean): void };
 interface Spot { x: number; y: number; z: number }
 interface Later { t: number; f: () => void }
 export const TREES: ReadonlySet<string> = new Set(['spruce', 'deadwood']);
@@ -120,7 +120,7 @@ export class Sound {
       this.wait = t + 3; let n = 0, pick: Seen | null = null; for (let i = 0; i < l.length; i++) { const v = l[i]!; if (v.kind === Kind.monster && v.hp !== 0 && (v.e.state & 1) !== 0 && v.e.speed < 0.3 && v.d2 > 20 && v.d2 < 1600 && scares(v, s.chapter) && Math.random() * ++n < 1) pick = v; }
       if (pick && n > 1) { const q = Math.random(); this.play(q < 0.4 ? 'queue_shift' : q < 0.62 ? 'queue_paper' : q < 0.84 ? 'queue_sniff' : 'queue_ahem', { x: pick.x, y: pick.y + (q < 0.4 ? 0 : 1.5), z: pick.z }, 1 + Math.random() * 0.6); this.wait = t + (4 + Math.random() * 11) * (1 - s.world.danger / 150); } // чем дольше стоим, тем нетерпеливее
     }
-    if (this.placed) this.late.update(dt, s.chapter, this.world);
+    if (this.placed) { this.late.update(dt, s.chapter, this.world); a.floor?.(this.ground(h.at.x, h.at.z, h.at.y)); }
     if (this.pole && s.world.phase !== Phase.stop) this.pole = null;
     if (this.pole && t > this.needle && t > this.hush) { this.play('pole_waltz', this.pole); this.needle = t + 17 + Math.random() * 16; }
     // Дорога длинная: вагон то скрипнет над головой, то лязгнет сцепкой, то дрогнет железом. Ровный гул усыпляет и врёт.

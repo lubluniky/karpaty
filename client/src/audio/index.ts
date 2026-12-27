@@ -350,6 +350,8 @@ async function preload(chapter: number): Promise<void> {
 let all: Promise<void> | null = null, themeId = 0, tune: { s: AudioBufferSourceNode; g: GainNode } | null = null;
 const wake = (): void => { if (ctx && !filming && ctx.state !== 'running' && !document.hidden) void ctx.resume().catch(() => undefined); };
 
+/** По чему идём сами вне поезда: доски, камень. Снег важнее. */
+let under = 'step_forest';
 const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof', 'step_snow', 'step_stone']);
 export const audio = {
   /** Зовётся из касания: до него Safari молчит. До первого кадра грузим только основные паки, редкие и реплики — после него. */
@@ -372,6 +374,7 @@ export const audio = {
     const base = all ?? load(GROUPS, false);
     all = base.then(() => preload(asked));
   },
+  floor(name: string): void { under = name; },
   listener(x: number, y: number, z: number, yaw: number): void {
     if (!T.known) { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); if (want.ride! > 0.05 && d > 0.02 && d < 3) { T.dx += (dx / d - T.dx) * 0.1; T.dz += (dz / d - T.dz) * 0.1; const n = Math.hypot(T.dx, T.dz) || 1; T.dx /= n; T.dz /= n; } if (want.ride! > 0.05 || want.inside! > 0.5 || !T.seen) { T.x = x + T.dx * 9; T.y = y - 1.7; T.z = z + T.dz * 9; } }
     me.x = x; me.y = y; me.z = z; me.sin = Math.sin(yaw); me.cos = Math.cos(yaw); tick();
@@ -380,7 +383,7 @@ export const audio = {
   play(name: string, pos?: Vector3 | P3, volume = 1, close = false): void {
     if (!ctx || !bank) return; const t = ctx.currentTime;
     if (name === 'rail_joint') { joint(volume); return; } if (name === 'depart') { start(t); return; } if (name === 'arrive') { halt(t); return; }
-    if (now_.snow! > 0.5 && (name === 'step_forest' || name === 'step_gravel')) name = 'step_snow';
+    if (now_.snow! > 0.5 && (name === 'step_forest' || name === 'step_gravel')) name = 'step_snow'; if (!pos && name === 'step_forest') name = under;
     const say = name in bank.voice ? name : `${name}@0` in bank.voice ? `${name}@${Math.random() < 0.5 && `${name}@1` in bank.voice ? 1 : 0}` : '';
     if (say) { speak(say, pos ? { x: pos.x, y: pos.y, z: pos.z } : null); return; }
     if (DOORS.has(name)) opened = t + 1.5;
