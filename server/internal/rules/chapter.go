@@ -77,7 +77,7 @@ func (r *Rules) progress(st *step) int {
 		if st.What == "ticket" {
 			return have(r.d.tickets[0]) + have(r.d.tickets[1])
 		}
-		return have(st.item)
+		return have(st.item) + r.spent(st.item)
 	case "gather":
 		return have(st.item)
 	case "hold_up":

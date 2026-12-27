@@ -238,7 +238,7 @@ func (b *bot) fight() bool {
 		return true
 	}
 	// Go to them only in the same car or if they are near on the ground.
-	if foe.Frame == p.Frame && bd > 1.4 && (p.Frame != 0 || bd < 5) && m.Beam == 0 {
+	if foe.Frame == p.Frame && bd > 1.4 && (p.Frame != 0 || bd < 5) && (m.Beam == 0 || m.Stun > 0 && p.Frame != 0) { // the light holds it: come and hit
 		x, z := foe.X, foe.Z
 		if p.Frame != 0 {
 			x = clamp(x, -0.8, 0.8)
@@ -246,7 +246,7 @@ func (b *bot) fight() bool {
 		b.step(p.Frame, x, z, 1.3, false)
 		r.look(p.Entity, foe.WX, foe.WZ)
 	}
-	return foe.Frame == p.Frame || bd < 4
+	return foe.Frame == p.Frame && p.Frame != 0 || bd < 4
 }
 
 func (b *bot) quest(id string) (int, bool) {
@@ -399,6 +399,9 @@ func (b *bot) cut() {
 	p, r, g := b.p, b.r, b.g
 	if hero(p).Off {
 		b.do(proto.Act{Do: proto.DoLight})
+	}
+	if b.target >= 0 && hyp(g.Objects[b.target].X-p.WX, g.Objects[b.target].Z-p.WZ) > 80 {
+		b.target = -1 // that was at another stop
 	}
 	if b.target < 0 || g.Objects[b.target].State != 0 {
 		b.target = -1

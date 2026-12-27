@@ -174,3 +174,70 @@ func BenchmarkTick(b *testing.B) {
 		}
 	}
 }
+
+// What a quest cannot do without comes back when it is lost, and never more than there was.
+func TestSupply(t *testing.T) {
+	g, r := newGame(t, 2)
+	p := g.Enter("a", 0)
+	nails, _ := r.d.item("nails")
+	all := func() (n int) {
+		n = r.owned(nails) + r.spent(nails)
+		for _, e := range r.items {
+			if e.Type == nails && (e.Frame != 0 || r.close(e)) {
+				n += int(e.Value)
+			}
+		}
+		return
+	}
+	want := all()
+	if want != 8 {
+		t.Fatalf("%d nails at first", want)
+	}
+	shelf := func() *game.Entity {
+		for _, e := range r.items {
+			if e.Type == nails && loot(e).Still {
+				return e
+			}
+		}
+		return nil
+	}
+	if e := shelf(); e == nil || e.Frame != 3 {
+		t.Fatal("no nails in the shop")
+	}
+	// Taken and thrown away in the wood, far from the train.
+	x := shelf()
+	g.Put(p, 3, 0.2, 1.05, x.Z)
+	r.take(p, x)
+	tick(t, g, 1)
+	if shelf() != nil || r.owned(nails) != 8 {
+		t.Fatalf("taken: %d in the bag, on the shelf %v", r.owned(nails), shelf())
+	}
+	g.Put(p, 0, 30, 0, 200)
+	for i, s := range p.Self.Slots {
+		if s.Item == nails {
+			r.drop(p, i, 0)
+		}
+	}
+	g.Put(p, 3, 0, 1.05, 0)
+	tick(t, g, 1)
+	if e := shelf(); e == nil || e.Value != 8 {
+		t.Fatalf("lost in the wood, on the shelf %v", e)
+	}
+	// Boards take four, and they come back when the boards are torn off.
+	w := r.wins[0]
+	r.take(p, shelf())
+	take(p.Self.Slots, nails, 8)
+	put(p.Self.Slots, nails, 4, 40)
+	fixed(w).Boards = 130
+	w.State |= buildBoarded
+	tick(t, g, 1)
+	if shelf() != nil || all() != want {
+		t.Fatalf("%d nails with boards up", all())
+	}
+	fixed(w).Boards = 0
+	r.showWindow(w)
+	tick(t, g, 1)
+	if e := shelf(); e == nil || e.Value != 4 || all() != want {
+		t.Fatalf("boards torn off: %d nails, on the shelf %v", all(), e)
+	}
+}

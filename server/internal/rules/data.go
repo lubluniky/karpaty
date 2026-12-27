@@ -219,7 +219,9 @@ type chapter struct {
 		Frame uint8
 		At    [3]float32
 		Hero  *uint8
+		Keep  string // until this quest is done, what is lost of it comes back to its place
 		item  uint16
+		keep  int // index of that quest
 	}
 	Weather string
 	Next    uint8
@@ -402,7 +404,12 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 		if l.item, err = d.item(l.Item); err != nil {
 			return nil, bad("loot: %w", err)
 		}
-		l.N = max(l.N, 1)
+		l.N, l.keep = max(l.N, 1), -1
+		if l.Keep != "" {
+			if l.keep = c.quest(l.Keep); l.keep < 0 {
+				return nil, bad("loot %s: no quest %q", l.Item, l.Keep)
+			}
+		}
 	}
 	if c.Weather != "" && index(proto.WeatherNames, c.Weather) == 255 {
 		return nil, bad("no weather %q", c.Weather)

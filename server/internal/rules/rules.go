@@ -191,13 +191,7 @@ func (r *Rules) begin() {
 		}
 	}
 	for i := range r.ch.Loot {
-		l := &r.ch.Loot[i]
-		e := r.lay(l.item, l.N, l.Frame, l.At[0], l.At[1], l.At[2], 0)
-		lt := loot(e)
-		lt.Till, lt.Still = 1e12, true
-		if l.Hero != nil {
-			lt.For = *l.Hero + 1
-		}
+		r.shelve(i, r.ch.Loot[i].N)
 	}
 	for i := range r.ch.Track.Stops {
 		if s := &r.ch.Track.Stops[i]; s.Forced && r.tree == nil {
@@ -312,6 +306,7 @@ func (r *Rules) Tick(dt float32) {
 	r.monsters(dt)
 	r.loot(dt)
 	if r.g.Tick%5 == 0 {
+		r.supply()
 		r.checkQuests()
 		r.listen(dt * 5)
 	}
