@@ -189,3 +189,34 @@ func TestOneDoor(t *testing.T) {
 		}
 	}
 }
+
+// They lost with every door of the train smashed: whole again after it, and one gets through to
+// the handbrake with no board in hand.
+func TestTheWayAfterDefeat(t *testing.T) {
+	g, r := newGame(t, 1)
+	quiet(r)
+	a := g.Enter("a", 0)
+	tick(t, g, 0.1)
+	for _, d := range r.doors {
+		d.HP, d.State = 0, d.State|buildOpen|buildBroken
+	}
+	r.restart()
+	clear(a.Self.Slots)
+	for _, d := range r.doors {
+		if d.State&(buildOpen|buildBroken) != 0 || d.HP < d.HPMax/2 {
+			t.Errorf("the door of car %d at %.1f: state %d, hp %d", d.Frame, d.Z, d.State, d.HP)
+		}
+	}
+	b := &bot{g: g, r: r, p: a, rnd: rand.New(rand.NewSource(1)), skill: 0.5}
+	h := r.gauges.hand
+	for start := g.Now; a.Frame != h.Frame || between(a.Entity, h) > 1.6; {
+		if g.Now-start > 30 {
+			t.Fatalf("stands in car %d at %.1f,%.1f, the handbrake is in %d at %.1f", a.Frame, a.X, a.Z, h.Frame, h.Z)
+		}
+		quiet(r)
+		b.step(h.Frame, 0, h.Z, 0.4, false)
+		if err := g.Advance(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
