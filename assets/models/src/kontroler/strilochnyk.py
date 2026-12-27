@@ -33,13 +33,16 @@ M = Man("strilochnyk", h.rig); M.add(P("coat", c, 1500, tw(drop=("head", *fing["
 CACHE = "/tmp/stage-people/strilochnyk-bake.pkl"; from kit.anim import R as R_; S = np.sin; TAU = 2 * np.pi; from kontroler.build import dissolve
 if step_ == "build": M.build(1024, emit=True); dissolve(M); d = pickle.load(open(CACHE, "rb")); d["tex"] = M.tex; pickle.dump(d, open(CACHE, "wb"))
 else: M.load()
+from kontroler.hi import delt, share, soften      # рукава без закрутки, как у Контролера: веса поверх запечённой сетки
+for s_ in "lr": h.rig.bone(f"delt_{s_}", h.rig.par[f"upperarm_{s_}"], r[f"upperarm_{s_}"]); h.rig.bone(f"sleeve_{s_}", f"delt_{s_}", r[f"lowerarm_{s_}"])
+W = tw(drop=("head", *fing["l"][1:], *fing["r"][1:]))(verts(c), tris(c)); W = share(soften(c, np.hstack([W, np.zeros((len(W), len(h.rig.names) - W.shape[1]))]), h.rig), h.rig, "lowerarm"); J, O = (np.array(x) for x in M.jw); i_ = np.unique(M.FA[M.PID == 0]); q_ = W[cKDTree(verts(c)).query(M.V[i_], 3)[1]].mean(1); o_ = np.argsort(-q_, 1)[:, :4]; w_ = np.take_along_axis(q_, o_, 1); w_[w_ < .02] = 0; w_ /= w_.sum(1, keepdims=True); o_[w_ == 0] = 0; J[i_], O[i_] = o_, w_; M.jw = (J, O); clip_ = M.clip; M.clip = lambda n, d, f, **k: clip_(n, d, lambda t: delt(h.rig, f(t), "lowerarm"), **k)
 ez = lambda x: (lambda t: t * t * (3 - 2 * t))(float(np.clip(x, 0, 1))); hump = lambda t, a, b, c, d: ez((t - a) / (b - a)) * (1 - ez((t - c) / (d - c)))
 def arm(q, s, at, f=(0, -1, .08), n=None, pole=None):
     x = 1 if s == "l" else -1; n = np.asarray(n if n is not None else (-x, 0, .15), float); f = np.asarray(f, float); f /= np.linalg.norm(f); n = n - (n @ f) * f; n /= np.linalg.norm(n); n0, f0, _ = h.palm(s); e = KP.mat2q(np.stack([f, n, np.cross(f, n)], 1) @ np.stack([f0, n0, np.cross(f0, n0)], 1).T); return h.rig.ik(q, f"upperarm_{s}", f"lowerarm_{s}", f"hand_{s}", at, pole or (x * .5, 0, -1), end=e)
-def stand(t=0., L=(.27, .86, .06), Rr=(-.27, .86, .06), lean=0., back=0., **k):
+def stand(t=0., L=(.27, .86, .06), Rr=(-.27, .86, .06), lean=0., back=0., rk={}, **k):
     q = Pose(); q.move["pelvis"] = np.array([0, -.006 - .03 * abs(lean) / 20, back]); q.add("spine_01", lean * .5).add("spine_02", lean * .3).add("spine_03", lean * .2 + .25 * S(TAU * t / 6)).add("neck_01", 3).add("head", 6, 0, 3.5)
     for s, x in (("l", 1), ("r", -1)): f = r[f"foot_{s}"]; h.rig.ik(q, f"thigh_{s}", f"calf_{s}", f"foot_{s}", np.array([x * .10, f[1], f[2]]), (0, 0, 1), end=KP.ID)
-    arm(q, "l", L, **k); arm(q, "r", Rr); h.rig.set_world(q, "lantern", R_(1.6 * S(TAU * t / 2), 0, 1.0 * S(TAU * t / 3 + .6))); return q
+    arm(q, "l", L, **k); arm(q, "r", Rr, **rk); h.rig.set_world(q, "lantern", R_(1.6 * S(TAU * t / 2), 0, 1.0 * S(TAU * t / 3 + .6))); return q
 def idle(t): return stand(t)
 def stare(t):            # медленно находит тебя лицом и так остаётся
     q = stand(t); a = ez((t - .6) / 3.2); q["neck_01"] = qmul(R_(0, 26 * a, 0), q["neck_01"]); q["head"] = qmul(R_(0, 48 * a, 9 * a), q["head"]); return q
@@ -47,5 +50,13 @@ def pull(t):             # берётся за рычаг стрелки, пау
     g = hump(t, .1, .9, 2.6, 3.6); a = ez((t - 1.35) / .55) * (1 - ez((t - 2.6) / 1.)); A, B_, C = (np.array(v) for v in ((.27, .86, .06), (.20, 1.02, .52), (.24, .90, .12))); q = stand(t, L=A + (B_ - A) * g + (C - B_) * a * g, lean=16 * g - 24 * a, back=-.05 * a, f=(-.1 * g, -1 + .85 * g, .08 + .92 * g), n=(-1 + .9 * g, -g, .15), pole=(.8, 0, -1)); return h.curl(q, "l", 14 + 44 * hump(t, .75, 1., 2.5, 2.8), thumb=(20 * g, 10 * g, 10))
 def point(t):            # свободной рукой показывает в тупик и держит
     g = hump(t, .3, 1.8, 4.2, 5.6); A, B_ = np.array((.27, .86, .06)), np.array((.66, 1.44, .34)); q = stand(t, L=A + (B_ - A) * g, f=(.9 * g, -1 + .98 * g, .08 + .45 * g), n=(-1 + g, -g, .15), pole=(.4, -.3 * g, -1)); q["head"] = qmul(R_(0, 34 * g, 0), q["head"]); return h.curl(q, "l", {"index": (6, 6, 4), "middle": (9 + 58 * g, 10 + 66 * g, 6 + 32 * g), "ring": (9 + 62 * g, 10 + 70 * g, 6 + 34 * g), "pinky": (9 + 64 * g, 10 + 70 * g, 6 + 34 * g)}, thumb=(22 * g, 10 * g, 10 * g))
-M.clip("idle", 6, idle); M.clip("stare", 5, stare, loop=False); M.clip("pull", 3.8, pull, loop=False, events={"hit": 1.9}); M.clip("point", 6, point, loop=False)
-M.extras = {"light": {"bone": "lantern", "offset": (lc - piv).round(4).tolist(), "color": "#ff2a12"}, "height": 1.86, "lever": {"from": [.20, 1.02, .52], "to": [.24, .90, .12]}, "dissolve": "color.a: пиксель исчезает, когда a < uDissolve"}; M.tex["normal"] = M.tex["normal"].resize((1024, 1024), Image.LANCZOS); M.tex["orm"] = M.tex["orm"].resize((512, 512), Image.LANCZOS); from kontroler.build import pack; pack(M, OUT, (.4, .14), glow=9)
+def beckon(t):           # фонарь поднят на вытянутой руке и медленно качается: стой
+    a = S(TAU * t / 3); return stand(t, Rr=(-.56 + .05 * a, 1.66 + .015 * S(TAU * t / 1.5), .36), rk=dict(f=(-.62, .16, .78), n=(0, -1, .1), pole=(-.4, -1, -.3)))
+WT, WS = 1.1, 1.32
+def walk(t):             # уходит: 1,2 м/с, фонарь опущен, спина прямая
+    u = t / WT; q = Pose(); q.move["pelvis"] = np.array([.016 * S(TAU * u), -.030 + .012 * np.cos(2 * TAU * (u - .06)), 0]); q.add("pelvis", 3, 4 * np.cos(TAU * u), 0).add("spine_02", 2, -5 * np.cos(TAU * u), 0).add("neck_01", 3).add("head", 6, 0, 3.5)
+    for s, x, o in (("l", 1, 0.), ("r", -1, .5)):
+        w = (u + o) % 1; D = .62; f = r[f"foot_{s}"]; k = max(0., (w - D) / (1 - D)); z = WS * (D / 2 - w) if w < D else WS * (-D / 2 + D * ez(k)); up = .055 * S(np.pi * k); toe = 26 * S(np.pi * k) * (1 - k) - 14 * k * S(np.pi * k) + 22 * ez((w - .46) / .16) * (w < D); h.rig.ik(q, f"thigh_{s}", f"calf_{s}", f"foot_{s}", np.array([x * .09, f[1] + up + .05 * (toe / 26 if w < D else 0), f[2] + z]), (0, 0, 1), end=R_(toe, 0, 0))
+    a = np.cos(TAU * u); arm(q, "l", (.27, .87, .05 - .13 * a)); arm(q, "r", (-.27, .86, .05 + .05 * a)); h.rig.set_world(q, "lantern", R_(5 * S(TAU * u), 0, 2 * S(TAU * u + .6))); return q
+M.clip("walk", WT, walk, events={"step": [0., WT / 2]}); M.clip("beckon", 6, beckon); M.clip("idle", 6, idle); M.clip("stare", 5, stare, loop=False); M.clip("pull", 3.8, pull, loop=False, events={"hit": 1.9}); M.clip("point", 6, point, loop=False)
+M.extras = {"pace": {"walk": 1.2}, "light": {"bone": "lantern", "offset": (lc - piv).round(4).tolist(), "color": "#ff2a12"}, "height": 1.86, "lever": {"from": [.20, 1.02, .52], "to": [.24, .90, .12]}, "dissolve": "color.a: пиксель исчезает, когда a < uDissolve"}; M.tex["normal"] = M.tex["normal"].resize((1024, 1024), Image.LANCZOS); M.tex["orm"] = M.tex["orm"].resize((512, 512), Image.LANCZOS); from kontroler.build import pack; pack(M, OUT, (.4, .14), glow=9)

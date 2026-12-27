@@ -8,6 +8,7 @@ import "karpaty/internal/proto"
 // Enter seats a hero without a client.
 func (g *Game) Enter(name string, hero uint8) *Player {
 	p, first := g.seat("", name, hero)
+	p.Heard = 0 // there is no client to be silent
 	g.rules.Join(p, first)
 	g.roster()
 	return p
@@ -16,9 +17,9 @@ func (g *Game) Enter(name string, hero uint8) *Player {
 // Quit is what a lost connection does.
 func (g *Game) Quit(p *Player) {
 	p.Online = false
-	p.Bot = false
 	p.Anim = proto.AnimIdle
 	g.rules.Leave(p)
+	p.Bot = false
 	g.roster()
 }
 
