@@ -17,6 +17,8 @@ const arm = async ({ name, pane }) => {
   if (name === 'low') Object.defineProperty(h, 'crouch', { get: () => 1, set() {} });
   else if (name !== 'stand') { const b = [...s0.entities.values()].filter((x) => x.frame === 2 && s0.types[x.type] === 'bench').sort((a, c) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(c.x - h.x, c.z - h.z))[0]; s0.entities.get(s0.me).target = b.id; }
   globalThis.karpatyStep(60);
+  // смотрит в стекло, но не ровно в середину
+  if (name !== 'low' && name !== 'stand') { const q = g.q.panes.find((x) => x.id === pane), f = 0.26 * h.sit, ex = h.x + Math.sin(h.sitYaw) * f, ez = h.z + Math.cos(h.sitYaw) * f; h.yaw = Math.atan2(q.x - ex, q.z - ez) + 0.06; globalThis.karpatyStep(2); }
   const real = g.shoot.bind(g); g.shoot = (p) => { const c = i.render.calls, q = i.render.triangles, a = i.autoReset; i.autoReset = false; gl.finish(); const t0 = clock(); real(p); const cpu = clock() - t0; gl.finish(); globalThis.cost = `${i.render.calls - c} вызовов, ${Math.round((i.render.triangles - q) / 1000)} тыс., процессор ${cpu.toFixed(1)} мс, с картой ${(clock() - t0).toFixed(1)}`; i.autoReset = a; };
   const ok = w.third(pane, 5, 30, () => true); for (let k = 0; k < 120 && !g.warm; k++) await nap(100);
   for (let k = 0; k < 90 && !g.busy; k++) globalThis.karpatyStep(1);
@@ -34,5 +36,5 @@ const run = async (b, name) => {
   out.push(`${name}\n  ${say.join('\n  ')}\n  ошибки: ${[...new Set(p.errors)].join(' | ').slice(0, 400) || 'нет'}`); await p.close();
 };
 const names = Object.keys(SEATS).filter((n) => !only.length || only.includes(n));
-await Promise.all([0, 1, 2, 3].map(async (k) => { const b = await launch(); try { for (const n of names.filter((_, i) => i % 4 === k)) await run(b, n); } finally { await b.close(); } })); srv.close();
+const b = await launch(); for (const n of names) await run(b, n); await b.close(); srv.close();
 console.log(out.join('\n')); process.exit(0);

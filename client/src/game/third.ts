@@ -118,8 +118,8 @@ export class Third {
     for (let i = 0; i < 4; i++) { c.set(w.x, w.y + (i & 1 ? w.h : -w.h) / 2, w.z + (i & 2 ? w.w : -w.w) / 2, 1).applyMatrix4(v).applyMatrix4(m); if (c.w <= 0) behind++; if (c.x < -c.w) l++; if (c.x > c.w) r++; if (c.y < -c.w) b++; if (c.y > c.w) u++; }
     return behind < 4 && l < 4 && r < 4 && u < 4 && b < 4;
   }
-  private end(): void { this.show(false); this.phase = 'off'; this.pane = null; const g = this.who; this.who = null; this.warm = this.dark = false; g?.dispose(); }
-  /** Окно заколотили, игрок вышел. */
-  calm(window?: string): void { if (window && this.pane?.id !== window) return; if (this.busy) this.end(); else this.phase = 'off'; }
+  private end(): void { this.show(false); this.q.glass.mirror(this.q.engine.renderer, this.q.engine.scene, null); this.phase = 'off'; this.pane = null; const g = this.who; this.who = null; this.warm = this.dark = false; g?.dispose(); }
+  /** Игрок вышел: он пропадает, но ждать продолжает, второй раз сервер не позовёт. Окно заколотили: ждать нечего. */
+  calm(window?: string): void { if (window && this.pane?.id !== window) return; if (this.busy) this.end(); else if (window) this.phase = 'off'; }
   dispose(): void { this.phase = 'off'; this.who?.dispose(); this.who = null; }
 }
