@@ -2,7 +2,7 @@
 // Так нашли поломку, когда вместо вагона насыпь и висящие рукава, а взгляд и стик мертвы: сервер назвал место раньше, чем игра начала слушать.
 //   tools/qa/gpu.sh enter --run 'node tools/qa/enter.mjs'            все случаи из CASES, больше двадцати входов
 // --heal 90 сколько секунд ждать, что игра починит себя сама после поломки;
-// --only оба,дважды  выбрать случаи; --size 1194x834 --dpr 1 --q low; --shot — снимок каждого, а не только сломанного.
+// --only оба,дважды  выбрать случаи; --chapter 2 сразу с этой главы; --size 1194x834 --dpr 1 --q low; --shot — снимок каждого, а не только сломанного.
 // Код 1: кто-то без места, не в вагоне, камера не на герое, взгляд не слушается, показали лес вместо загрузки, страховка не помогла или в консоли ошибка.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -71,7 +71,7 @@ async function hurt(p, how) {
 
 let code = 0, good = 0, hurried = 0, entered = 0;
 for (const [n, [name, c]] of list.entries()) {
-  const t0 = Date.now(), port = await free(), host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(tmp, `s${n}.json`), '-quiet', '-new'], { stdio: 'ignore' }), url = `http://127.0.0.1:${port}/?q=${flag('q', 'low')}&dpr=${dpr}`, who = (i) => (i ? 'второй' : 'первый');
+  const t0 = Date.now(), port = await free(), host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(tmp, `s${n}.json`), '-quiet', '-new', ...(flag('chapter') ? ['-chapter', flag('chapter')] : [])], { stdio: 'ignore' }), url = `http://127.0.0.1:${port}/?q=${flag('q', 'low')}&dpr=${dpr}`, who = (i) => (i ? 'второй' : 'первый');
   for (let k = 0; k < 100; k++) { if (await fetch(url).then((r) => r.ok, () => false)) break; await sleep(100); }
   const b = await launch(), errors = [[], []], notes = [], bad = []; let early = false, extra = '';
   try {
