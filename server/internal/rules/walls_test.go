@@ -118,6 +118,7 @@ func besieged(t testing.TB, c siegeCase, seed int64, skill float64, trace bool) 
 	tick(t, g, 0.1)
 	hero(a).Off = false
 	g.Put(a, 0, c.from[0], 0, c.from[1])
+	a.Yaw = 0
 	for _, f := range c.foes {
 		r.appear(modeCome, f[0], f[1])
 	}
@@ -135,11 +136,11 @@ func besieged(t testing.TB, c siegeCase, seed int64, skill float64, trace bool) 
 			hits++
 		}
 		hp = hero(a).HP
-		ox, oz := a.X, a.Z
+		ox, oy, oz := a.X, a.Y, a.Z
 		if b.fight() {
 			if dx, dz := a.X-ox, a.Z-oz; a.Frame == 0 && dx*dx+dz*dz > 0 { // the client stops at walls
 				if k := 0.3 / hyp(dx, dz); g.Walled(ox, oz, a.X+dx*k, a.Z+dz*k) {
-					g.SetFrame(a.Entity, 0, ox, 0, oz)
+					g.SetFrame(a.Entity, 0, ox, oy, oz)
 				}
 			}
 		} else if at < len(c.way) { // round the corners as they do
@@ -186,6 +187,37 @@ func TestOneDoor(t *testing.T) {
 			if skill == 0.5 && (down > c.falls || stuck > 0) {
 				t.Errorf("%s: %d fell, %d never got out", c.name, down, stuck)
 			}
+		}
+	}
+}
+
+// They lost with every door of the train smashed: whole again after it, and one gets through to
+// the handbrake with no board in hand.
+func TestTheWayAfterDefeat(t *testing.T) {
+	g, r := newGame(t, 1)
+	quiet(r)
+	a := g.Enter("a", 0)
+	tick(t, g, 0.1)
+	for _, d := range r.doors {
+		d.HP, d.State = 0, d.State|buildOpen|buildBroken
+	}
+	r.restart()
+	clear(a.Self.Slots)
+	for _, d := range r.doors {
+		if d.State&(buildOpen|buildBroken) != 0 || d.HP < d.HPMax/2 {
+			t.Errorf("the door of car %d at %.1f: state %d, hp %d", d.Frame, d.Z, d.State, d.HP)
+		}
+	}
+	b := &bot{g: g, r: r, p: a, rnd: rand.New(rand.NewSource(1)), skill: 0.5}
+	h := r.gauges.hand
+	for start := g.Now; a.Frame != h.Frame || between(a.Entity, h) > 1.6; {
+		if g.Now-start > 30 {
+			t.Fatalf("stands in car %d at %.1f,%.1f, the handbrake is in %d at %.1f", a.Frame, a.X, a.Z, h.Frame, h.Z)
+		}
+		quiet(r)
+		b.step(h.Frame, 0, h.Z, 0.4, false)
+		if err := g.Advance(); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
