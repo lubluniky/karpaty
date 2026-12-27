@@ -1,8 +1,8 @@
 /**
  * Песочница воздуха. Параметры:
  *   room=1 — мы в вагоне, snowy=1 — глава со снегом
- *   view=cab|ahead|side|torch|woods|moon  w=clear|fog|rain|snow|storm|wind  power=0..1  night=0..1  dawn=0..1  q=low|mid|high
- *   cover=0..1  bolt=1  t=секунд прогреть  still=1  v=скорость поезда м/с  noair=1  cost=1 — цена на процессоре, over=имена через запятую или пусто — сколько раз наши частицы красят пиксель, итог в karpaty.over
+ *   view=eave|cab|ahead|side|torch|woods|moon  w=clear|fog|rain|snow|storm|wind  power=0..1  night=0..1  dawn=0..1  q=low|mid|high
+ *   cover=0..1  ash=0..1  bolt=1  t=секунд прогреть  still=1  v=скорость поезда м/с  noair=1  cost=1 — цена на процессоре, over=имена через запятую или пусто — сколько раз наши частицы красят пиксель, итог в karpaty.over
  */
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, Quaternion, ShaderMaterial, Vector3, WebGLRenderTarget } from 'three';
 import { createEngine } from '../src/engine/index.ts';
@@ -47,7 +47,7 @@ if (!torch && view !== 'moon') engine.light({ kind: 'spot', parent: train, pos: 
 if (torch) engine.light({ kind: 'spot', parent: camera, pos: new Vector3(0.22, -0.24, -0.35), dir: new Vector3(-0.012, 0.012, -1).normalize(), color: 0xf1f3ff, intensity: num('hand', 110), range: 40, angle: 0.33, soft: 0.6, key: 1 });
 if (view !== 'moon') engine.light({ kind: 'point', pos: new Vector3(2.1, 2.9, 46), color: 0xff2414, intensity: 14, range: 12 });
 
-if (view === 'car') { // стены вагона с проёмами окон: внутри не должно быть ни тумана, ни капель
+if (view === 'car' || view === 'eave') { // стены вагона с проёмами окон: внутри не должно быть ни тумана, ни капель
   const car = new Group(), wall = new MeshStandardMaterial({ color: '#5b3a22', roughness: 0.6 }), add = (w: number, h: number, l: number, x: number, y: number, z: number) => { const m = new Mesh(new BoxGeometry(w, h, l), wall); m.position.set(x, y, z); car.add(m); };
   for (const x of [-1.2, 1.2]) { add(0.08, 0.85, 8.6, x, 1.47, 0); add(0.08, 0.7, 8.6, x, 3.05, 0); for (let i = 0; i < 7; i++) add(0.08, 0.8, 0.5, x, 2.3, -4.05 + i * 1.35); }
   add(2.4, 0.08, 8.6, 0, 1.05, 0); add(2.4, 0.08, 8.6, 0, 3.4, 0); add(2.4, 2.4, 0.08, 0, 2.2, -4.3); add(2.4, 2.4, 0.08, 0, 2.2, 4.3);
@@ -61,11 +61,12 @@ engine.add(weather); engine.add(sky);
 air.plumes.push({ parent: train, pos: new Vector3(0, 3.35, 2.6), up: new Vector3(0, 2.6, 0), power: num('smoke', view === 'side' ? 1 : 0.6), life: 5, radius: 0.22, grow: 0.42, white: 0.25 }, { parent: train, pos: new Vector3(-0.8, 0.5, 2.8), up: new Vector3(-2.2, 0.5, 0.4), power: num('steam', view === 'side' ? 0.9 : 0), life: 1.6, radius: 0.12, grow: 0.5, white: 1 });
 weather.snowy = arg.has('snowy');
 weather.set(Weather[(arg.get('w') ?? 'fog') as keyof typeof Weather] ?? 1, num('power', 1), 0);
+weather.want.ash = weather.now.ash = num('ash', 0);
 if (arg.has('cover')) weather.want.cover = weather.now.cover = num('cover', 0.5);
 for (const k of ['mist', 'beam', 'halo', 'tall'] as const) if (arg.has(k)) air.look[k] = num(k, 1);
 sky.dawn = num('dawn', 0); sky.setDawn(0.12); sky.setMoon(num('moon', -0.35), num('mh', view === 'moon' ? 0.42 : 0.5));
 
-const V: Record<string, number[]> = { cab: [0.98, 3.72, -0.9, 0.15, 2.6, 30], ahead: [3.4, 1.9, 27, -0.6, 2.8, 0], torch: [-9, 1.62, 14, -16, 1.5, 34], woods: [14, 1.62, 6, 7, 1.7, 40], car: [0.5, 2.75, -9, 7, 2.2, 0], side: [-5.2, 2.0, 9.5, 0.2, 3.4, 1.5], moon: [-3, 1.9, 0, -8, 8.5, 30] }, P = V[view] ?? V.cab!;
+const V: Record<string, number[]> = { cab: [0.98, 3.72, -0.9, 0.15, 2.6, 30], ahead: [3.4, 1.9, 27, -0.6, 2.8, 0], torch: [-9, 1.62, 14, -16, 1.5, 34], woods: [14, 1.62, 6, 7, 1.7, 40], car: [0.5, 2.75, -9, 7, 2.2, 0], side: [-5.2, 2.0, 9.5, 0.2, 3.4, 1.5], eave: [4.6, 1.9, -13.5, 0.6, 2.7, -6.5], moon: [-3, 1.9, 0, -8, 8.5, 30] }, P = V[view] ?? V.cab!;
 camera.fov = view === 'moon' ? 60 : 62; camera.near = 0.08; camera.updateProjectionMatrix();
 const speed = num('v', 0), a = new Vector3(), b = new Vector3();
 engine.add({

@@ -1,11 +1,17 @@
-/** Сборка целого. Пока каркас: одна сцена, чтобы было видно, что всё собирается. */
-import { Color, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+/**
+ * Вход в игру. Параметры адреса для проверки:
+ *   ?fake=1 — сервер понарошку; &spot=wagon|cab|forest, &speed=м/с, &calm=1, &n=безбилетников
+ *   ?auto=1 — без стартового экрана; ?hero=0|1; ?name=; ?bot=1 — играет сам; ?plain=1 — мир-заглушка; ?q=low|mid|high
+ */
+import { boot } from './game/boot.ts';
 
-const canvas = document.getElementById('view') as HTMLCanvasElement;
-const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-const scene = new Scene();
-scene.background = new Color('#102d2b');
-const camera = new PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 300);
-renderer.setSize(innerWidth, innerHeight, false);
-renderer.render(scene, camera);
-document.documentElement.dataset.ready = '1';
+const q = new URLSearchParams(location.search), num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
+const hero = q.get('hero') === 'navy' ? 1 : q.get('hero') === 'mustard' ? 0 : num('hero');
+boot(document.getElementById('view') as HTMLCanvasElement, document.getElementById('ui')!, {
+  auto: q.has('auto'), hero, name: q.get('name') ?? undefined, bot: q.has('bot'), plain: q.has('plain'),
+  fake: q.has('fake') ? { spot: (q.get('spot') as 'wagon' | null) ?? 'wagon', speed: num('speed'), s: num('s'), calm: q.has('calm'), passengers: num('n') } : undefined,
+}).then((app) => {
+  (globalThis as unknown as { karpaty: unknown }).karpaty = app;
+  // Готов, когда герой на месте и прошло несколько кадров.
+  const wait = (n: number): void => { requestAnimationFrame(() => { if (n <= 0) document.documentElement.dataset.ready = '1'; else wait(!q.has('auto') || app.game.placed ? n - 1 : n); }); }; wait(4);
+}).catch((e: unknown) => { console.error('игра не запустилась', e); });
