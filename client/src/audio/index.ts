@@ -311,7 +311,7 @@ export const audio = {
     if (say) { speak(say, pos ? { x: pos.x, y: pos.y, z: pos.z } : null); return; }
     if (DOORS.has(name)) opened = t + 1.5;
     if (STEPS.has(name) && !pos) { const gap = t - stepAt; stepAt = t; tired = gap < 0.42 ? Math.min(1, tired + 0.09) : tired; }
-    if (now_.inside! < 0.5 && (name === 'chop' || name === 'tree_fall')) { numbFrom = t + (name === 'chop' ? 0 : 2.7); numbTill = numbFrom + (name === 'chop' ? 1.5 : 3); }
+    if (now_.inside! < 0.5 && (name === 'chop' || name === 'tree_fall')) { numbFrom = t + (name === 'chop' ? 0 : 1.6); numbTill = numbFrom + (name === 'chop' ? 1.5 : 3); }
     const p = pos ? { x: pos.x, y: pos.y, z: pos.z } : null, near = p && name !== 'roof_step' && (now_.inside! > 0.5 || now_.cab! > 0.5) && Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) < 7;
     const ls = NAMES[name]; if (!ls) { shot(name, { pos: p, gain: volume }); return; }
     const far = FAR[name]; // стук в дверь слышен через весь поезд и сквозь тишину, которую сам же и принёс
