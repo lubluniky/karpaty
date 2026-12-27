@@ -14,6 +14,7 @@
 | `client/src/ui`, `client/src/input`, `data/i18n/{uk,ru}/ui.json` | `forge/ui` | `createUi`, `createInput` |
 | `client/src/game`, `client/src/main.ts` | `forge/play` | первое лицо, руки, поезд в мире, луч взаимодействия, сборка целого |
 | `tools/qa`, `docs/qa`, `client/src/bench` | `forge/qa` | обход, бот-пара, `?bench=1` |
+| `client/src/platform`, `tools/qa/webkit`, `docs/qa/safari.md` | `forge/webkit` | Safari: `keepAudio`, `keepAwake`, `lockPage`, `onTouchesLost`, `watchView`, `slowJs` |
 | `client/src/net` | forge-lead | `Net`, `railAt(s)` в `net/rail.ts` |
 | `client/src/{art,audio}` | montage | `createTrain`, `createHands`, `createPartner('mustard'\|'navy')`, `createMonster('faceless')`, `createProp(id)`, звук |
 
