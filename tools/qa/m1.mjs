@@ -229,7 +229,7 @@ try {
       await shots('8-fallen'); const t = await a.q('train'); return [!!ok && saw > 0, `s ${t0.s.toFixed(0)} → ${t.s.toFixed(0)}, пила ${saw} (${took.join(', ')}), подброшено ${stoked}, ударов ${hits}, задание ${await a.q('quests')} | ${log.join('; ')}`];
     });
     await step('распилили ель вдвоём', async () => {
-      const go = async (u, side) => { const m = await u.q('me'); if (m.frame === 3) { await walk(u, 0, 4.75, 0.25, 9000); await off(u, side, 4.75); } else if (m.frame === 2) { await walk(u, 0, 4.75, 0.25, 9000); await off(u, side, 4.75); } else if (m.frame === 1) { await walk(u, 0, -2, 0.25, 3000); await off(u, side, -2); } await land(u); return (await u.q('me')).frame === 0; };
+      const go = async (u, side) => { const m = await u.q('me'); if (m.frame === 3) { await walk(u, 0, 4.75, 0.25, 9000); await off(u, side, 4.75); } else if (m.frame === 2) { await walk(u, 0, 4.75, 0.25, 9000); await off(u, side, 4.75); } else if (m.frame === 1) { await walk(u, 0, -2, 0.25, 3000); await off(u, side, -2); } await land(u); const e = await u.q('me'); return e.frame === 0 || `нет: ${JSON.stringify(e)}`; };
       const down = [await go(a, 1), await go(b, 1)], tree = await a.q('trunk'); if (!tree) return [false, 'ели нет'];
       const near = async (u, dx) => { const m = await u.q('me'), k = 0.9; return walk(u, tree.wx + dx, tree.wz - k, 0.35, 20000); }; await both(async (u) => { const m = await u.q('me'), d = Math.hypot(m.wx - tree.wx, m.wz - tree.wz) || 1; await walk(u, tree.wx + (m.wx - tree.wx) / d * 5, tree.wz + (m.wz - tree.wz) / d * 5, 0.6, 15000); await u.q('look', tree.wx, tree.wy, tree.wz); }); await sleep(300); await shots('8a-tree');
       // Дотягивается ли рука: подходим к стволу со стороны поезда в трёх местах, спрашиваем кнопку и расстояние, которое считает сервер.
@@ -257,10 +257,20 @@ try {
       return [done, `${sec.toFixed(0)} с, распил ${done ? 100 : best} %, откатывался на ${lost} %, падений ${n.falls}, подъёмов ${n.raised}, ударов ${n.hits}, мимо ${n.missed}, бросали пилу ${n.dropped}, брались ${n.tries}, рядом до ${n.most} чужих; рука у ствола: ${sides.join(', ')}; сошли ${down.join(' и ')}, задание ${await a.q('quests')}${line.length ? ' | ' + line.join('; ') : ''}`];
     });
     await step('вернулись и поехали дальше', async () => {
-      const back = async (u, f, z) => { const [x, , w] = await u.q('at', f, 2.0, 0, z), [x2, , w2] = await u.q('at', f, 0, 0, z); await walk(u, x, w, 0.35, 25000); await walk(u, x2, w2, 0.3, 4000); await land(u); return (await u.q('me')).frame; };
+      // Садятся как люди: отбился, поднял друга, не попал в ступени — подошёл ещё раз. Где застрял, пишем.
+      const stuck = [], back = async (u, f, z) => {
+        for (let k = 0; k < 6; k++) {
+          const v = u === a ? b : a; await until(async () => !(await u.q('me')).down, 70000, 300); while (await guard(u)) await sleep(450);
+          const w = await u.q('mate'); if (w?.down && w.frame === 0) { await walk(u, w.wx, w.wz, 1.0, 8000); await u.q('look', w.wx, (await u.q('me')).wy + 0.3, w.wz); await sleep(200); await u.use(true); await sleep(90); await u.use(false); await until(async () => !(await v.q('me')).down || (await u.q('me')).down || !(await u.q('sawing')), 9000, 200); }
+          const m0 = await u.q('me'); if (m0.frame) return m0.frame; if (m0.down) continue;
+          const [x, , w0] = await u.q('at', f, 2.0, 0, z), [x2, , w2] = await u.q('at', f, 0, 0, z), near = await walk(u, x, w0, 0.35, 12000); await walk(u, x2, w2, 0.3, 3000); await land(u); const m = await u.q('me'); if (m.frame) return m.frame;
+          stuck.push(`${u.name} ${near ? 'у ступеней' : 'не дошёл'} ${m.wx.toFixed(1)},${m.wz.toFixed(1)} до ступеней ${Math.hypot(m.wx - x, m.wz - w0).toFixed(1)} м, кнопка ${m.deed}${m.down ? ', лежит' : ''}, чужих ${(await u.q('foes')).filter((q) => q.anim !== 8 && Math.hypot(q.wx - m.wx, q.wz - m.wz) < 4).length}`);
+        }
+        return 0;
+      };
       const f = await both((u) => back(u, u === a ? 1 : 2, u === a ? -2 : 4.75)); await walk(a, 0, -1.9, 0.25, 3000); let n = 0;
       const ok = await until(async () => { await guard(a); await guard(b); const t = await a.q('train'); if (t.v > 3) return true; if (t.fire < 45 && (await a.q('fuel')) > 0) { await press(a, 1, spot('firebox'), 'stoke'); await sleep(700); } else if (t.throttle === 0 && t.flags & 16) { n++; await press(a, 1, spot('throttle'), 'throttle'); await sleep(500); } return null; }, 150000, 200), t = await a.q('train');
-      return [!!ok, `вагоны ${f.join(' и ')}, регулятор ${n} раз, v ${t.v.toFixed(1)}, пар ${t.pressure}, огонь ${t.fire}, задание ${await a.q('quests')}`];
+      return [!!ok, `вагоны ${f.join(' и ')}, регулятор ${n} раз, v ${t.v.toFixed(1)}, пар ${t.pressure}, огонь ${t.fire}, задание ${await a.q('quests')}${stuck.length ? ' | мимо ступеней: ' + stuck.join('; ') : ''}`];
     });
     await step('доехали до станции, глава кончилась', async () => {
       const log = []; let n = 0; const t1 = Date.now();
