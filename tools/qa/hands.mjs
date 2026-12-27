@@ -35,7 +35,7 @@ const pose = (p, s) => p.evaluate(([s]) => {
   if (s.move) { const it = g.q.input, up = it.update, h = g.hero, x = h.x, z = h.z; it.update = (dt) => { up.call(it, dt); it.intents.moveY = s.move[0]; it.intents.sprint = s.move[1]; }; step(Math.round(s.move[2] * 60)); it.update = up; const seen = h.speed; s.back = [x, z]; s.speed = +seen.toFixed(1); }
   // Сгиб: кисть (сустав → основание среднего пальца) против предплечья. Кость среднего чуть в стороне от оси, поэтому ±3°.
   const root = g.hands.view.root, V = root.position.constructor, bone = (n) => { const o = root.getObjectByName(n); return o ? o.getWorldPosition(new V()) : null; }, bend = {};
-  for (const d of ['l', 'r']) { const e = bone(`forearm_${d}`), w = bone(`hand_${d}`), m = bone(`middle_01_${d}`); if (e && w && m) { const f = root.getObjectByName(`hand_${d}`), c = w.clone().project(a.engine.camera); void f; bend[d] = Math.round(m.sub(w).angleTo(w.clone().sub(e)) * 57.29578); void c; } }
+  for (const d of ['l', 'r']) { const e = bone(`upper_${d}`) ?? bone(`forearm_${d}`), w = bone(`hand_${d}`), m = bone(`middle_01_${d}`); if (e && w && m) { const f = root.getObjectByName(`hand_${d}`), c = w.clone().project(a.engine.camera); void f; bend[d] = Math.round(m.sub(w).angleTo(w.clone().sub(e)) * 57.29578); void c; } }
   let mesh = 0; const held = root.getObjectByName(s.item || '-'); held?.traverse((o) => { if (o.isMesh) mesh++; }); const stub = !root.getObjectByName('hand_r');
   if (s.back) { g.hero.x = s.back[0]; g.hero.z = s.back[1]; }
   return { bend, mesh, stub, speed: s.speed, item: g.hands.item };
