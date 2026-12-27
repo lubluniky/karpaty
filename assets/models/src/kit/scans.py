@@ -13,7 +13,7 @@ L = {
  "planks":  dict(src="ph:weathered_planks", m=1.6, grain="v", tone=(.72, .7, (1, .98, .95)), rough=(1., 0), metal=0),
  "siding":  dict(src="ph:wood_peeling_paint_weathered", m=1.6, grain="u", tone=(.7, .8, (1, 1, 1)), rough=(1., 0), metal=0),
  "leather": dict(src="ph:brown_leather", m=.8, grain="", tone=(.62, .9, (1., .86, .78)), rough=(.85, 0), metal=0),
- "boiler":  dict(src="acg:Metal046B", m=1.0, grain="", tone=(.36, .35, (1, .97, .93)), rough=(.9, .16), metal=.3)      # закопчённая краска по железу: с metal=1 ночью просто чёрная дыра,
+ "boiler":  dict(src="acg:Metal046B", m=1.0, grain="", tone=(.36, .35, (1, .97, .93)), rough=(.9, .16), metal=.3),      # закопчённая краска по железу: с metal=1 ночью просто чёрная дыра
  "paint": dict(src="ph:green_metal_rust", m=1.6, grain="", tone=(1.9, .22, (1, 1, 1)), rough=(1., 0), metal=.05),
  "rust": dict(src="ph:rust_coarse_01", m=1.0, grain="", tone=(.62, .8, (1, .96, .92)), rough=(1., .05), metal=.15),
  "iron": dict(src="acg:Metal021", m=.9, grain="", tone=(.55, .55, (1, .97, .93)), rough=(1., .05), metal=.8),
