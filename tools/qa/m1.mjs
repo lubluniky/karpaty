@@ -19,7 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function open(name, hero, width, height, touch) {
   const c = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), p = await c.newPage();
-  p.on('console', (m) => { if (m.type() === 'error' && !/Close received after close/.test(m.text())) bad.push(`${name}: ${m.text()}`); }); p.on('pageerror', (e) => bad.push(`${name}: ${e.message}`));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Close received after close|Failed to load resource/.test(m.text())) bad.push(`${name}: ${m.text()}`); }); p.on('response', (r) => { if (r.status() >= 400) bad.push(`${name}: ${r.status()} ${new URL(r.url()).pathname}`); }); p.on('pageerror', (e) => bad.push(`${name}: ${e.message}`));
   await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${hero}&name=${encodeURIComponent(name)}&q=low`);
   await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 120000 });
   // Помощники живут на странице: место, поезд, прицел.
@@ -83,6 +83,8 @@ try {
   const quest = (next, ms = 6000) => until(async () => (await a.q('quests')).includes(next), ms);
   // Из жилого вагона в рубку и обратно: дверь в торце, перешагивает сам.
   const toCab = async (u, x = 0, z = -2) => { const m = await u.q('me'); if (m.frame === 2) { await walk(u, 0, 5.4, 0.2, 12000); await land(u); } return walk(u, x, z, 0.25, 5000); };
+  // В мастерскую из любого вагона.
+  const toShop = async (u) => { if ((await u.q('me')).frame === 1) { await walk(u, 0, -2, 0.25, 4000); await walk(u, 0, -3.6, 0.2, 4000); await land(u); } if ((await u.q('me')).frame === 2) { await walk(u, 0, -5.4, 0.2, 14000); await land(u); } return (await u.q('me')).frame === 3; };
   if (full) {
     await step('каждый взял свою половину билета и показал другому', async () => {
       await walk(a, 0, 1.6, 0.2); await walk(b, 0, 1.0, 0.2); const [[x], [y]] = await Promise.all([press(a, 2, [-0.72, 1.67, 1.35], 'pick'), press(b, 2, [0.72, 1.67, 1.35], 'pick')]); await sleep(500);
@@ -126,7 +128,7 @@ try {
   });
   if (full) await step('гвозди, доски и щиты на двух окнах', async () => {
     // Из рубки через жилой вагон в мастерскую и назад.
-    await walk(a, 0, -3.6, 0.2, 4000); await land(a); await walk(a, 0, -5.4, 0.2, 12000); await land(a); await walk(a, 0, 2.3, 0.25, 6000);
+    await toShop(a); await walk(a, 0, 2.3, 0.25, 6000);
     const n = await a.q('item', 'nails'); if (n) { await a.q('look', n.wx, n.wy + 0.12, n.wz); await sleep(300); await a.use(true); await sleep(200); await a.use(false); await sleep(500); }
     await walk(a, 0, 1.6, 0.2, 3000); const p = []; for (let i = 0; i < 2; i++) { p.push((await press(a, 3, [0.75, 1.45, 1.6], 'plank'))[1]); await sleep(1100); }
     const have = `гвоздей ${await a.q('count', 'nails')}, досок ${await a.q('count', 'plank')}`; await walk(a, 0, 5.4, 0.2, 9000); await land(a); await walk(a, 0, -3.375, 0.2, 6000);
@@ -141,7 +143,7 @@ try {
   await shots('4-cab');
   if (!demo) {
     await step('вторая пальцами снимает ручной тормоз', async () => {
-      const at = await b.q('me'); if (at.frame === 2) { await walk(b, 0, -5.4, 0.2, 9000); await until(async () => (await b.q('me')).hop < 0, 2000); } await walk(b, 0, 0, 0.3, 6000); await walk(b, 0.1, -4.75, 0.25, 6000);
+      await toShop(b); await walk(b, 0, 0, 0.3, 6000); await walk(b, 0.1, -4.75, 0.25, 6000);
       const [ok, text] = await press(b, 3, [0.8, 1.95, -4.9], 'brake'); return [ok, `${text}, вагон ${(await b.q('me')).frame}`];
     });
     await step('давление поднялось', async () => { const p = await until(async () => { const t = await b.q('train'); return t.pressure >= 45 ? t.pressure : null; }, 45000, 300); return [!!p, `${(await b.q('train')).pressure} из 45`]; });
