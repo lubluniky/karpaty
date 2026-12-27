@@ -22,7 +22,7 @@ export class Hero {
   vx = 0; vz = 0; private vy = 0;
   speed = 0; roof = false;
   /** 0 стоит, 1 присел. */
-  crouch = 0; down = false;
+  crouch = 0; down = false; /** Руки заняты вдвоём одним делом: ноги стоят, напарник не толкает. */ still = false;
   /** Подошвы и взгляд в мире на этот кадр. */
   readonly at: V3 = { x: 0, y: 0, z: 0 }; wyaw = 0;
   anim: number = Anim.idle; beat = 0;
@@ -31,7 +31,7 @@ export class Hero {
   thud = 0;
   /** Прыжок на подножку, лестница, переход через сцепку: 0–1 или −1. */
   hop = -1; private hopTime = 0.5; private hopKind: HopKind = 'board'; private readonly from: V3 = { x: 0, y: 0, z: 0 }; private readonly goal: V3 = { x: 0, y: 0, z: 0 }; private arc = 0; private goalRoof = false; private was = 0;
-  private leanOut = 0; private edge = 0; private ground = 0;
+  private leanOut = 0; private ground = 0;
   readonly leap: Leap = { kind: 'board', frame: 0, x: 0, y: 0, z: 0, roof: false }; canLeap = false;
   private busyLeft = 0; private busyAnim = 0; private slow = 1;
   private readonly to = { x: 0, z: 0 }; private readonly l: V3 = { x: 0, y: 0, z: 0 };
@@ -79,12 +79,14 @@ export class Hero {
       this.hop = -1; this.busyLeft = 0; this.canLeap = false; this.vx = this.vz = this.vy = 0; this.crouch += (1 - this.crouch) * ease(6, dt); const k = ease(10, dt), d = car(me.frame); this.ground = d ? 0 : world.height(me.x, me.z);
       const px = this.x, pz = this.z; this.x += (me.x - this.x) * k; this.z += (me.z - this.z) * k; this.y += (this.ground + me.y - this.y) * k; this.roof = !!d && me.y > d.roof - 0.4; this.speed = Math.min(3, Math.hypot(this.x - px, this.z - pz) / Math.max(dt, 1e-3)); this.anim = me.anim; this.sync(poses); return;
     }
-    const wantLow = down || (it.crouch && this.hop < 0) ? 1 : 0; this.crouch += (wantLow - this.crouch) * ease(down ? 3.5 : 11, dt);
+    // Сел на лавку: глаза опускаются. Лавку называет сервер, она у сидящего в target.
+    const seat = me && me.target ? s.entities.get(me.target) : undefined, sits = !!seat && !!this.frame && seat.frame === this.frame && s.types[seat.type] === 'bench';
+    const wantLow = down || sits || (it.crouch && this.hop < 0) ? 1 : 0; this.crouch += (wantLow - this.crouch) * ease(down ? 3.5 : 11, dt);
 
     if (this.hop >= 0) { this.fly(dt); this.sync(poses); this.ground = world.height(this.at.x, this.at.z); this.send(net, down, poses); return; }
 
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); let wx = fx * it.moveY - fz * it.moveX, wz = fz * it.moveY + fx * it.moveX;
-    const push = Math.min(1, Math.hypot(wx, wz)); if (push > 0.001) { const l = Math.hypot(wx, wz); wx /= l; wz /= l; }
+    const push = this.still ? 0 : Math.min(1, Math.hypot(wx, wz)); if (push > 0.001) { const l = Math.hypot(wx, wz); wx /= l; wz /= l; }
     if (self.stamina <= 1) this.tired = true; else if (self.stamina > 18) this.tired = false;
     const run = it.sprint && !this.tired && it.moveY > 0.3 && this.crouch < 0.5 && !down;
     let speed = push < 0.05 || down ? 0 : (run ? RUN : WALK * clamp(push * 1.1, 0.3, 1) * (it.moveY < -0.2 ? 0.8 : 1)) * (self.speed > 0 ? self.speed / 100 : 1);
@@ -94,7 +96,7 @@ export class Hero {
     if (speed === 0 && Math.abs(this.vx) + Math.abs(this.vz) < 0.04) this.vx = this.vz = 0;
 
     // Напарник не стена, в проходе разойтись можно, но в лицо друг другу не встаём.
-    const o = this.other; if (o && o.frame === this.frame && !down) { const dx = this.x - o.x, dz = this.z - o.z, q = Math.hypot(dx, dz); if (q < NEAR) { const k = (1 - q / NEAR) * 9 * dt, l = q > 0.02 ? 1 / q : 0; this.vx += (l ? dx * l : 1) * k * 2.4; this.vz += (l ? dz * l : 0) * k * 2.4; } }
+    const o = this.other; if (o && o.frame === this.frame && !down && !this.still) { const dx = this.x - o.x, dz = this.z - o.z, q = Math.hypot(dx, dz); if (q < NEAR) { const k = (1 - q / NEAR) * 9 * dt, l = q > 0.02 ? 1 / q : 0; this.vx += (l ? dx * l : 1) * k * 2.4; this.vz += (l ? dz * l : 0) * k * 2.4; } }
     const ox = this.x, oz = this.z; this.canLeap = false;
     if (this.frame === 0) this.outside(dt, world, poses, trainSpeed, wx, wz, push); else this.inside(dt, world, poses, trainSpeed, wx, wz, push);
     if (this.hop < 0) {
@@ -137,14 +139,11 @@ export class Hero {
     }
     let side: Step | null = null;
     for (let i = 0; i < d.steps.length; i++) { const q = d.steps[i]!; if (Math.abs(this.z - q.to[1]) < 0.55 && Math.abs(this.x - q.to[0]) < 0.42) { side = q; break; } }
-    if (!side) this.edge = 0; else {
+    if (side) {
       const out = Math.sign(side.x), p = poses[f]!; toWorld(p, side.x + out * 0.35, 0, side.z, this.l);
       // На ходу несёт вперёд вместе с поездом.
       const carry = v * 0.35, x = this.l.x + Math.sin(p.yaw) * carry, z = this.l.z + Math.cos(p.yaw) * carry; this.set('alight', 0, x, world.height(x, z), z);
-      // Сходим сами, только если дошли до края и упёрлись наружу: у выхода лежит топор, случайный шаг вбок не должен ронять на насыпь.
-      // А у ручного тормоза в хвосте мастерской — только по кнопке: он стоит прямо в проёме ступеней.
-      this.edge = !(f === 3 && side.z < -4) && Math.abs(v) < 1.2 && push > 0.3 && wx * out > 0.75 && this.x * out > side.to[0] * out - 0.04 ? this.edge + dt : 0;
-      if (this.edge > 0.3) { this.edge = 0; this.go(this.leap, poses); return; }
+      // Сход только по кнопке: в тесной рубке и у ручного тормоза шаг назад не должен ронять на насыпь.
     }
     for (let i = 0; !this.canLeap && i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.hypot(this.x - q.x, this.z - q.z) < 0.95) this.set('climb', f, q.top[0], d.roof, q.top[1], true); }
     this.across(f, poses, wz, push, false);

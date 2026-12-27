@@ -90,8 +90,8 @@ def _simplify_pos_only(P, F, target_tris, snap=5e-4, allow_prune=True):
     return P_arr[uniq].copy(), inv.reshape(-1, 3).astype(np.uint32), best_err
 
 
-def build_shadow(model_id, target_tris=7400, models_dir="assets/models", out_dir=None):
-    """Собрать лёгкую теневую сетку (≤8к) для нутра вагона (только позиции, без UV-швов).
+def build_shadow(model_id, target_tris=6800, models_dir="assets/models", out_dir=None):
+    """Собрать лёгкую теневую сетку (≤7к) для нутра (только позиции, без UV-швов и без mv.* — двери бросают тень на своих узлах).
     Тонкие силуэтные детали (слой brass: поручни на спинках, крючки, кронштейны) упрощаются отдельно с меньшим допуском,
     чтобы дуги теней от поручней на спинках сидений оставались плавными."""
     out_dir = out_dir or models_dir
@@ -102,7 +102,7 @@ def build_shadow(model_id, target_tris=7400, models_dir="assets/models", out_dir
     dst_json = os.path.join(out_dir, f"{dst_id}.json")
 
     ms = lod.unpack_glb(src_glb)
-    cast_ms = [m for m in ms if not m["name"].startswith(("glass", "glow"))]
+    cast_ms = [m for m in ms if not m["name"].startswith(("mv.", "glass", "glow"))]
     merged = lod.merge_meshes(cast_ms, "shadow")
     orig_tris = len(merged["F"])
 
@@ -561,7 +561,7 @@ def cull_model(model_id, models_dir="assets/models", out_dir=None, planar_err=0.
     os.makedirs(out_dir, exist_ok=True)
     src_glb = os.path.join(models_dir, f"{model_id}.glb")
     src_json = os.path.join(models_dir, f"{model_id}.json")
-    ext_id = f"{model_id.split('-')[0]}-ext"
+    ext_id = f"{model_id}-ext" if os.path.exists(os.path.join(models_dir, f"{model_id}-ext.glb")) else f"{model_id.split('-')[0]}-ext"
     ext_glb = os.path.join(models_dir, f"{ext_id}.glb")
 
     roots, nodes = unpack_glb_tree(src_glb)
@@ -650,14 +650,22 @@ if __name__ == "__main__":
     sub = ap.add_subparsers(dest="cmd", required=True)
     p1 = sub.add_parser("shadow")
     p1.add_argument("ids", nargs="+")
-    p1.add_argument("--tris", type=int, default=6500)
+    p1.add_argument("--tris", type=int, default=6800)
     p1.add_argument("--out", default=None)
     p2 = sub.add_parser("cull")
     p2.add_argument("ids", nargs="+")
     p2.add_argument("--out", default=None)
-    p2.add_argument("--planar", type=float, default=0.0)
+    p2.add_argument("--planar", type=float, default=0.015)
+    p3 = sub.add_parser("pack", help="Полный пост-проход после запечки: cull + lod1 + shadow")
+    p3.add_argument("ids", nargs="+")
+    p3.add_argument("--dir", default="assets/models")
     args = ap.parse_args(argv)
     if args.cmd == "shadow":
         for mid in args.ids: build_shadow(mid, target_tris=args.tris, out_dir=args.out)
-    else:
+    elif args.cmd == "cull":
         for mid in args.ids: cull_model(mid, out_dir=args.out, planar_err=args.planar)
+    else:
+        for mid in args.ids:
+            cull_model(mid, models_dir=args.dir, out_dir=args.dir, planar_err=0.015)
+            lod.build_lod1(mid, target_tris=5100 if mid == "loco-cab" else 5500, lm_size=512, models_dir=args.dir, out_dir=args.dir)
+            build_shadow(mid, target_tris=6800, models_dir=args.dir, out_dir=args.dir)

@@ -10,11 +10,11 @@ import { clamp, ease } from './math.ts';
 /** Сколько длится движение руки, с. Герой уже свободен, а рука дотягивает рычаг до конца. */
 const ONCE: Record<number, number> = { [Anim.chop]: 0.62, [Anim.attack]: 0.62, [Anim.pull]: 0.8, [Anim.stoke]: 0.95, [Anim.gather]: 0.65 };
 /** Делается пустой рукой: вещь на это время убираем. В топку летит полено, что бы ни было в руках: дрова берут из сумки. Доску прибивают топором, а без него кулаком. */
-const BARE = new Set<number>([Anim.pull, Anim.gather, Anim.stoke, Anim.build]);
+const BARE = new Set<number>([Anim.pull, Anim.gather, Anim.stoke, Anim.build, Anim.revive, Anim.down]);
 /** Место вещи в покое, м в осях камеры: iPad x, y, телефон x, y. Подобрано по снимкам tools/qa/hands.mjs: вещь видна, кнопки свободны, середина экрана пустая. */
 const SEAT: Record<string, readonly number[]> = {
   axe: [0, -0.045, -0.03, -0.04], flashlight: [0, 0, -0.08, 0], ticket_left: [-0.04, 0, -0.06, 0], ticket_right: [0.03, 0, 0.04, 0], wood: [-0.03, 0.03, 0, 0.03], bandage: [-0.05, 0.03, -0.08, 0.03],
-  saw: [0.03, 0.01, 0.04, 0.01], lantern: [0, 0.06, -0.08, 0.06], tin: [-0.05, 0.02, -0.09, 0.02], flare: [-0.05, -0.03, -0.06, -0.05], crowbar: [-0.06, 0, -0.03, 0],
+  saw: [0.03, 0.01, 0.04, 0.01], lantern: [0, 0.06, -0.08, 0.06], spare_lamp: [0, 0.06, -0.08, 0.06], tin: [-0.05, 0.02, -0.09, 0.02], flare: [-0.05, -0.03, -0.06, -0.05], crowbar: [-0.06, 0, -0.03, 0],
 }, NONE = [0, 0, 0, 0] as const;
 
 /** Где кулак в клипе pull, пока держит рычаг (0,15–0,50 с), м. */
@@ -41,15 +41,17 @@ export class Hands {
     const swap = this.next !== this.item; this.down += ((swap || h.hop >= 0 ? 1 : 0) - this.down) * ease(swap ? 16 : 9, dt);
     if (swap && this.down > 0.92) { this.item = this.next; this.view.setItem(this.item); this.bare = false; this.until = 0; }
     const a = h.anim & 127, seq = a | (h.beat & 0xffff) << 8, calm = a === Anim.idle || a === Anim.walk || a === Anim.run || a === Anim.crouch;
+    // Пилят долго, а движение приходит одно: ход пилы повторяем, пока герой держит дело.
+    const saw = a === Anim.pull && this.item === 'saw' && !swap; if (saw && seq === this.anim && this.until <= dt) { this.until = ONCE[Anim.chop]! + dt; this.view.setState(Anim.chop, 0); }
     if (this.until > 0 && (this.until -= dt) <= 0 && this.bare) { this.bare = false; this.view.setItem(this.item); }
     if (seq !== this.anim && !(calm && this.until > 0)) {
-      this.anim = seq; this.until = ONCE[a] ?? 0; const log = a === Anim.stoke && this.item !== 'wood', bare = log || (BARE.has(a) && !!this.item && !(a === Anim.stoke || (a === Anim.build && this.item === 'axe')));
-      if (bare || this.bare) { this.bare = bare; this.view.setItem(log ? 'wood' : bare ? null : this.item); } if (log) this.down = Math.max(this.down, 0.7); this.view.setState(a === Anim.crouch ? Anim.walk : a, h.speed);
+      this.anim = seq; this.until = ONCE[saw ? Anim.chop : a] ?? 0; const log = a === Anim.stoke && this.item !== 'wood', bare = log || (BARE.has(a) && !!this.item && !(saw || a === Anim.stoke || (a === Anim.build && this.item === 'axe')));
+      if (bare || this.bare) { this.bare = bare; this.view.setItem(log ? 'wood' : bare ? null : this.item); } if (log) this.down = Math.max(this.down, 0.7); this.view.setState(saw ? Anim.chop : a === Anim.crouch ? Anim.walk : a, h.speed);
     }
     // Клипы montage сняты для середины экрана. В покое вещь уходит на своё место из SEAT, на дело рука возвращается туда, где её снимали.
     const act = (h.busy || this.until > 0) && h.hop < 0; this.busy += ((act ? 1 : 0) - this.busy) * ease(act ? 22 : 5, dt); const low = 1 - this.busy, seat = SEAT[this.item ?? ''] ?? NONE, k = this.engine.camera.aspect > 1.9 ? 2 : 0;
     // К рычагу кисть приходит туда, где он на экране: у рук угол свой, поэтому сводим по лучу взгляда.
-    const c = this.engine.camera, pull = a === Anim.pull && this.until > 0;
+    const c = this.engine.camera, pull = a === Anim.pull && !saw && this.until > 0;
     if (pull && this.grab) { const t = this.to.copy(this.grab).applyQuaternion(c.getWorldQuaternion(turn).invert()), q = GRIP[2] * Math.tan(25 * Math.PI / 180) / Math.tan(c.fov * Math.PI / 360) / Math.max(0.3, -t.z), e = ease(18, dt); this.gx += (clamp(t.x * q - GRIP[0], -0.25, 0.25) - this.gx) * e; this.gy += (clamp(t.y * q - GRIP[1], -0.25, 0.25) - this.gy) * e; }
     else if (!pull) { const e = ease(8, dt); this.gx -= this.gx * e; this.gy -= this.gy * e; }
     this.view.update(dt); this.count = 0; this.rig.traverse(this.tally); if (this.count !== this.meshes) { this.meshes = this.count; this.engine.hold(this.rig); if (this.item?.startsWith('ticket')) this.rig.getObjectByName(this.item)?.traverse(paper); } // модель и вещь приезжают позже: им тоже нужен угол рук, и тени от них быть не должно

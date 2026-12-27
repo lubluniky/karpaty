@@ -20,7 +20,7 @@ let height = 834, size: (() => number) | null = null, opts: ArtOptions | null = 
 export function initArt(o: ArtOptions): void {
   initAssets(o.renderer, o.base.replace(/\/?$/, '/')); const f = getFx(o.quality); opts = o; f.attach(o.scene); size = () => o.renderer.domElement.height;
 }
-const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], faceless: ['faceless'], controller: ['kontroler'], switchman: ['strilochnyk'], deadtrain: ['loco-dead', 'wagon-ext'] };
+const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'], deadtrain: ['loco-dead', 'wagon-ext'] };
 /** Возвращает то, чего ещё нет в assets/models. Виды: train, hands, mustard, navy, faceless, имена вещей. */
 export async function preloadArt(kinds: string[]): Promise<string[]> {
   const ids = kinds.flatMap((k) => FILES[k] ?? [`props/${k}`]), got = await Promise.all(ids.map((i) => model(i).catch((e: unknown) => { console.error(`art: ${i}`, e); return null; }))); return ids.filter((_, i) => !got[i]);

@@ -6,10 +6,11 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { setPriority, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { dds, encode, encoder } from './pack.mjs';
 
+setPriority(10); // сжатие ждать может, проверкам и запечкам рядом ядра нужнее
 const root = join(import.meta.dirname, '../..'), ROLES = ['color', 'normal', 'orm', 'emissive'], a = process.argv.slice(2), opt = (n) => { const i = a.indexOf(n); return i < 0 ? null : a.splice(i, 2)[1]; };
 const want = Object.fromEntries(ROLES.map((r) => [r, opt(`--${r}`)])), from = Object.fromEntries(ROLES.map((r) => [r, opt(`--from-${r}`)])), out = opt('--out'), file = a[0]; if (!file) throw new Error('какой glb?');
 const glb = readFileSync(file), jn = glb.readUInt32LE(12), J = JSON.parse(glb.subarray(20, 20 + jn).toString()), bin = glb.subarray(28 + jn, 28 + jn + glb.readUInt32LE(20 + jn));
