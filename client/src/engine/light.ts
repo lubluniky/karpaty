@@ -7,7 +7,7 @@ import type { Glow, Light, Mood, Room } from './types.ts';
 
 const POINT_DECAY = 1.8, SPOT_DECAY = 1.5, ENV = 128;
 /** Цвет запечённых ламп и топки: в карте лежит только сила. */
-const LAMP = new Color('#ffb46a'), FIRE = new Color('#ff6a24');
+const LAMP = new Color('#ffb46a'), FIRE = new Color('#e78c3f');
 
 class Group implements Glow {
   level = 1; private seen = NaN;
