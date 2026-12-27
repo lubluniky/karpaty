@@ -38,7 +38,7 @@ export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Ar
 
 const WOOD = (q: { id: string; done: boolean }): boolean => !q.done && q.id.endsWith('.wood');
 export class Game implements System {
-  readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; private readonly carry: Carry; private readonly bench: Bench; readonly feedback: Feedback; readonly sound: Sound;
+  readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; private readonly carry: Carry; readonly bench: Bench; readonly feedback: Feedback; readonly sound: Sound;
   /** Фонарь в руке: луч с тенью. */
   readonly torch: Lamp; readonly headlight: Lamp; /** Вещь под взглядом чуть теплеет. */ readonly hint: Lamp;
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
@@ -174,6 +174,8 @@ export class Game implements System {
   private goal(): Vector3 | null {
     const t = this.reach.touch, v = t.seen, h = this.hero, a = h.anim & 127, g = this.aim; if (a !== Anim.pull && a !== Anim.gather && a !== Anim.build) return null;
     if (LEVER[t.deed]) return this.lever(v?.name === 'handbrake' ? 'mv.handbrake' : LEVER[t.deed]!, t.pos);
+    // Дверь открывают за ручку: она стоит у края полотна и едет вместе с ним.
+    if (t.deed === 'door' && v && Math.abs(v.e.x) < 1) { const n = v.e.z > 0 ? 'mv.handle_front' : 'mv.handle_back'; if (this.roll.groups[h.frame]?.getObjectByName(n)) return this.lever(n, t.pos); }
     if (t.deed === 'plank' && v) this.bench.point(v, g); else if (t.deed === 'build' && v) this.roll.nailing(v.e.frame, v.e.x, v.e.y, v.e.z, g);
     else if (v && t.deed === 'pick') { if (this.picked !== v.id) { this.picked = v.id; Carry.middle(v, this.pick); v.root?.parent?.worldToLocal(this.pick); this.pickIn = v.root?.parent ?? null; } g.copy(this.pick); this.pickIn?.localToWorld(g); }
     else if (v && a === Anim.gather) g.set(v.x, v.y, v.z); else if (a === Anim.gather) g.copy(t.pos); else return null;

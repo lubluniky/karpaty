@@ -28,7 +28,7 @@ const STEEL = new MeshStandardMaterial({ name: 'nail', color: 0xa39c90, roughnes
 class Work {
   readonly root = new Group(); private readonly nail = new Group(); private readonly log = new Group();
   constructor(wood: Object3D) {
-    const pin = new Mesh(new CylinderGeometry(0.0034, 0.0018, 0.09, 7), STEEL), head = new Mesh(new CylinderGeometry(0.0090, 0.0090, 0.0035, 12), STEEL); pin.position.y = -0.0425; for (const m of [pin, head]) { m.castShadow = false; m.frustumCulled = false; this.nail.add(m); }
+    const pin = new Mesh(new CylinderGeometry(0.0034, 0.0018, 0.09, 7), STEEL), head = new Mesh(new CylinderGeometry(0.0068, 0.0068, 0.0032, 12), STEEL); pin.position.y = -0.0425; for (const m of [pin, head]) { m.castShadow = false; m.frustumCulled = false; this.nail.add(m); }
     this.nail.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), LEAN); near(this.nail); // шляпкой к глазам и чуть вбок, иначе стержня не видно
     // Взгляд вниз на 50°: полено лежит от себя, верх к потолку вагона.
     wood.position.y = -0.043; this.log.rotation.set(0.8763, 0, 0); const turn = new Group(); turn.rotation.y = Math.PI / 2 + 0.06; turn.add(wood); this.log.add(turn); this.root.add(this.nail, this.log); this.root.visible = false;
@@ -38,6 +38,9 @@ class Work {
     else if (saw) { const k = Math.min(1, t / 0.18), u = 1 - k * (2 - k); this.log.position.set(-0.08 * u, -0.0836 - 0.40 * u, -0.6946 + 0.10 * u); }
   }
 }
+
+/** Железо, которое появляется в руках само: перекладины и гвоздь. Для прогрева, чтобы первый гвоздь не собирал шейдер в кадре. */
+export const iron = (): Object3D => { const g = new Group(), b = new CylinderGeometry(0.01, 0.01, 0.02, 5); g.name = 'iron'; g.add(new Mesh(b, IRON), new Mesh(b, STEEL)); near(g); return g; };
 
 const ONCE = new Set(['board', 'attack', 'chop', 'hit', 'throw', 'gather', 'pull', 'stoke', 'shoot', 'dodge']);
 export class Hands implements HandsView {

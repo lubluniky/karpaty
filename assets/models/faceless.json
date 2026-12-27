@@ -68,12 +68,25 @@
    "hit": 0.5
   },
   "hit": {
-   "dur": 0.45,
+   "dur": 0.7,
    "loop": false
   },
   "die": {
    "dur": 1.6,
    "loop": false
+  },
+  "step": {
+   "dur": 6.0,
+   "loop": true
+  },
+  "mount": {
+   "dur": 0.9,
+   "loop": false
+  },
+  "fall": {
+   "dur": 1.2,
+   "loop": false,
+   "land": 0.36
   },
   "pull": {
    "dur": 0.9,
