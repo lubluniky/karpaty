@@ -50,6 +50,11 @@
 | textures/surf-world-*, слой slate | https://polyhaven.com/a/asbestos_sheet | Amal Kumar | CC0 |
 | textures/surf-world-*, слой moss | https://polyhaven.com/a/mossy_rock | Rob Tuytel | CC0 |
 | textures/surf-world-*, слой peeled | https://polyhaven.com/a/peeling_painted_wall | Dimitrios Savva | CC0 |
+| textures/surf-world-*, слой sleeper: нужен сборке, в игру не едет | https://polyhaven.com/a/weathered_brown_planks | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/surf-deep-*, слой soot: нужен сборке, в игру не едет | https://polyhaven.com/a/medieval_red_brick | Rob Tuytel | CC0 |
+| textures/surf-deep-*, слои rock и ice: нужны сборке, в игру не едут | https://polyhaven.com/a/rock_face_03, лёд https://ambientcg.com/a/Ice003 | Dario Barresi, Rico Cilliers; ambientCG (Lennart Demes) | CC0 |
+| textures/surf-deep-*, слой snow: нужен сборке, в игру не едет | https://ambientcg.com/a/Snow006 | ambientCG (Lennart Demes) | CC0 |
+| textures/surf-deep-*, слой packed: нужен сборке, в игру не едет | https://polyhaven.com/a/snow_01 | Rob Tuytel | CC0 |
 <!-- /текстуры -->
 
 Проверка: `node tools/licenses.mjs`. Она сверяет таблицы с файлами, со сканами из кода сборки и со списком звуков. Свои вещи тоже записаны: «своё» значит, что форма и рисунок сделаны кодом из `assets/models/src`, `tools/places`, `tools/worldgen` и `client/src/ui/bake`.

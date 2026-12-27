@@ -42,6 +42,12 @@ export const litU = {
   uRoomRow: { value: many(ROOMS, () => new Vector4()) },
   /** середина по y, половина высоты, мягкость края по y и по z */
   uRoomPane: { value: many(ROOMS, () => new Vector4(0, 1, 1, 1)) },
+  /** две лампы помещения: доли яркости от средней (задняя, передняя) и их z в осях коробки; 1 1 — ровно */
+  uRoomLamp: { value: many(ROOMS, () => new Vector4(1, 1, 0, 1)) },
+  /** x = 1 — хоть в одном помещении лампы горят неровно; почти всегда 0, и стены долю не считают */
+  uRoomUneven: { value: one(new Vector2(0, 0)) },
+  /** отсвет топки: отдельно, потому что от ламп он не зависит; на пол идёт 0,6 */
+  uRoomFire: { value: many(ROOMS, () => new Color(0)) },
   /** Свет помещения для рук: небо и доля «внутри», пол. Сглажен по времени, иначе на пороге вагона рука меняет цвет за кадр. */
   uHandRoom: { value: many(2, () => new Vector4(0, 0, 0, 0)) },
   /** x — растяжение под свой угол обзора, y — доля глубины */
@@ -240,9 +246,26 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
   uniform vec4 uRoomInfo;
   uniform vec4 uRoomRow[ ${ROOMS} ];
   uniform vec4 uRoomPane[ ${ROOMS} ];
+  uniform vec4 uRoomLamp[ ${ROOMS} ];
+  uniform vec3 uRoomFire[ ${ROOMS} ];
+  uniform vec2 uRoomUneven;
 #ifdef HANDS
   uniform vec4 uHandRoom[ 2 ];
 #endif
+  // Доля ближней лампы на длине z: погасла одна — темно под ней, а не во всём вагоне.
+  float karpatyHalf( vec4 l, float z ) { return l.x + ( l.y - l.x ) * smoothstep( l.z, l.w, z ); }
+  // То же для стен, потолка и плафона: доля от той комнаты, где точка глубже. Стены стоят на самой границе коробки, поэтому край мягче и дальше, чем у karpatyRoom; по длине захвачены и тамбуры.
+  float karpatyTilt( vec3 p ) {
+    if ( uRoomUneven.x < 0.5 ) return 1.0;
+    int n = int( uRoomInfo.x + 0.5 ); float best = 0.0, tilt = 1.0;
+    for ( int i = 0; i < ${ROOMS}; i ++ ) {
+      if ( i >= n ) break;
+      vec3 q = ( uRoom[ i ] * vec4( p, 1.0 ) ).xyz;
+      float k = 1.0 - smoothstep( 1.03, 1.15, max( abs( q.x ), max( abs( q.y ), abs( q.z ) * 0.83 ) ) );
+      if ( k > best ) { best = k; tilt = 1.0 + ( karpatyHalf( uRoomLamp[ i ], q.z ) - 1.0 ) * k; }
+    }
+    return tilt;
+  }
   // rgb — рассеянный свет помещения, a — насколько мы внутри
   vec4 karpatyRoom( vec3 p, float up ) {
 #ifdef HANDS
@@ -252,9 +275,9 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
     int n = int( uRoomInfo.x + 0.5 );
     for ( int i = 0; i < ${ROOMS}; i ++ ) {
       if ( i >= n ) break;
-      vec3 q = abs( ( uRoom[ i ] * vec4( p, 1.0 ) ).xyz );
+      vec3 b = ( uRoom[ i ] * vec4( p, 1.0 ) ).xyz, q = abs( b );
       float k = 1.0 - smoothstep( 0.98, 1.03, max( q.x, max( q.y, q.z ) ) );
-      sum = max( sum, vec4( mix( uRoomGround[ i ], uRoomSky[ i ], up * 0.5 + 0.5 ), 1.0 ) * k );
+      sum = max( sum, vec4( mix( uRoomGround[ i ], uRoomSky[ i ], up * 0.5 + 0.5 ) * karpatyHalf( uRoomLamp[ i ], b.z ) + uRoomFire[ i ] * ( 0.8 + 0.2 * up ), 1.0 ) * k );
     }
     return sum;
   }
@@ -332,6 +355,9 @@ irradiance = irradiance * ( 1.0 - zRoom.a ) + zRoom.rgb;
 patch('lights_fragment_begin', 'vec3 clearcoatRadiance = vec3( 0.0 );', '\n#ifdef USE_FOG\n\tradiance = mix( radiance, uCaveSky * 0.05 + zGlow * 0.42, zCave.x );\n#endif\n\tvec3 clearcoatRadiance = vec3( 0.0 );');
 // Карта света: R лампы (их мигание — lightMapIntensity от Glow), G улица, B огонь, A затенение. В карте корень, чтобы тени не шли ступенями.
 patch('lights_fragment_maps', 'vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;', `vec3 zBake = lightMapTexel.rgb * lightMapTexel.rgb * 4.0;
+#ifdef USE_FOG
+zBake.r *= karpatyTilt( vFogWorld );
+#endif
 vec3 lightMapIrradiance = zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.g * uBakeLight[ 1 ] * ( 1.0 - zCave.x ) + zBake.b * uBakeLight[ 2 ];
 // Низ карты: в помещении без ламп глаз привыкает к темноте и различает лавку и проход. Тон тёплый. Форму даёт след погасших ламп: затенение в карте считалось от неба, под крышей оно ноль.
 lightMapIrradiance += uBakeLight[ 3 ] * ( 0.55 + 0.45 * min( 1.0, lightMapTexel.r * 2.0 ) ) * zIn;
