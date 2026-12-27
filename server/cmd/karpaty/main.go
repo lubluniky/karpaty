@@ -103,7 +103,7 @@ func hello(port int) {
 		return
 	}
 	url := fmt.Sprintf("http://%s:%d", as[0], port)
-	fmt.Printf("\n  ЖАР горит. Открой на айпаде и айфоне в Safari:\n\n    %s\n", url)
+	fmt.Printf("\n  Поезд подан. Открой на айпаде и айфоне в Safari:\n\n    %s\n", url)
 	if n := host.Name(); n != "" {
 		fmt.Printf("    http://%s:%d\n", n, port)
 	}
