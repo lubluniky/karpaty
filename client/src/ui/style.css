@@ -124,9 +124,9 @@
 .mate.down i::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid #c9503f;animation:call 1.5s ease-out infinite}
 @keyframes call{from{transform:scale(1);opacity:.9}to{transform:scale(1.9);opacity:0}}
 .goal::after{content:"";position:absolute;left:-4px;top:-4px;width:8px;height:8px;transform:rotate(45deg);background:var(--lamp)}
-.mate .way{display:none}.mate.edge .way{display:block;stroke:#f0b9a6;transform:rotate(var(--a,0deg)) translateX(30px)}
-.way{position:absolute;left:-13px;top:-13px;width:26px;height:26px;fill:none;stroke:var(--lamp);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;transform:rotate(var(--a,0deg));filter:drop-shadow(0 0 3px rgba(0,0,0,.8))}
-.goal .way{opacity:0}.goal.edge .way{opacity:1}.goal.edge::after{opacity:0}
+.goal .arrow,.mate .arrow{position:absolute;left:-13px;top:-13px;width:26px;height:26px;fill:none;stroke:var(--lamp);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;transform:rotate(var(--a,0deg));filter:drop-shadow(0 0 3px rgba(0,0,0,.8))}
+.mate .arrow{display:none}.mate.edge .arrow{display:block;stroke:#f0b9a6;transform:rotate(var(--a,0deg)) translateX(30px)}
+.goal .arrow{opacity:0}.goal.edge .arrow{opacity:1}.goal.edge::after{opacity:0}
 
 /* строки с половины билета: рваный край посередине, вторая половина дописывает */
 .slip{position:absolute;left:50%;bottom:calc(max(var(--sb),16px) + 64px);width:0;opacity:0;transition:opacity .35s;font:19px/1.55 Mashynka,monospace;color:#f0e6cd}
