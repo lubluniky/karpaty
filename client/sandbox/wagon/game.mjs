@@ -86,8 +86,8 @@ for (const what of ['film', 'blink']) if (only.includes(what)) {
   for (let i = 0; i < 90; i++) { await p.evaluate(([i, on]) => { if (on && i === 10) globalThis.karpaty.game.roll.saloons.get(2).figure('r3', 4); globalThis.karpatyStep(4); }, [i, what === 'film']); await p.screenshot({ path: `out/${what}/${String(i).padStart(3, '0')}.jpg`, type: 'jpeg', quality: 88, animations: 'disabled' }); }
   await b.close();
 }
-// фонарь стрелки идёт в 3 см от борта: три одинаковых проезда — как есть, без ореола, вовсе без фонаря. Внутри вагона все три должны совпасть
-if (!only.length || only.includes('fonar')) await Promise.all(['est', 'bez-oreola', 'bez-fonarya'].map(async (what) => {
+// фонарь стрелки идёт в 3 см от борта: два одинаковых проезда — как есть и вовсе без фонаря с ореолом. Внутри вагона оба должны совпасть. На карте больше двух браузеров сразу не держать
+if (!only.length || only.includes('fonar')) await Promise.all(['est', 'bez-fonarya'].map(async (what) => {
   mkdirSync(`out/fonar/${what}`, { recursive: true }); const b = await launch(), q = { page, at: VIEW.k1 }, p = await openFrozen(b, srv.url, q); await goto(p, q, 90);
   for (let i = 0; i < 32; i++) {
     const at = await p.evaluate(([what, i]) => {
