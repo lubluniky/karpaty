@@ -1,28 +1,28 @@
 {
  "id": "mavka-f",
  "tris": [
-  13358,
-  4651,
-  1420
+  13063,
+  4697,
+  1390
  ],
  "parts": [
   {
-   "jacket": 3328,
-   "body": 8800,
+   "jacket": 3400,
+   "body": 8433,
    "hair": 1230
   },
   {
-   "jacket": 1234,
-   "body": 3092,
+   "jacket": 1250,
+   "body": 3122,
    "hair": 325
   },
   {
-   "jacket": 419,
-   "body": 875,
+   "jacket": 376,
+   "body": 888,
    "hair": 126
   }
  ],
- "bytes": 250644,
+ "bytes": 249168,
  "clips": {
   "beckon": {
    "dur": 3.067,
@@ -32,7 +32,7 @@
  "like": "partner-f",
  "hole": {
   "w": [
-   0.1448,
+   0.1391,
    0.1299
   ],
   "za": -0.2571,

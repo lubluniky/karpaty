@@ -46,7 +46,7 @@ export class Beings {
   /** Чью куртку и фигуру надела Мавка: Value — номер героя. Сервер выводит её, только когда в игре двое. */
   private guise(e: NetEntity): { jacket: 'mustard' | 'navy'; fig: number } { const l = this.net.state.mates; let fig = e.value === 1 ? 0 : 1; for (let i = 0; i < l.length; i++) if (l[i]!.hero === e.value) fig = l[i]!.fig; return { jacket: e.value === 1 ? 'navy' : 'mustard', fig }; }
   private sham(jacket: 'mustard' | 'navy', fig: number): PartnerView { return this.art.createMavka?.(jacket, fig ? 'f' : 'm') ?? this.art.createPartner(jacket, fig ? 'f' : 'm'); }
-  private torch(v: Seen): void { v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; }
+  private torch(v: Seen): void { v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; v.lamp.hand = true; }
   private static suit(e: NetEntity, fig: number): string { return `${Beings.jacket(e)}-${fig ? 'f' : 'm'}`; }
   static jacket(e: NetEntity): 'mustard' | 'navy' { return e.type === 1 ? 'navy' : 'mustard'; }
 
@@ -65,6 +65,7 @@ export class Beings {
     else if (e.kind === Kind.build && BUILDS[e.typeName]?.fixed) {
       // То, что уже есть в модели поезда: рисует montage, здесь только свет и место для луча.
       if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? e.z < -0.5 ? 1 : 0 : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff9a52; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
+    } else if (e.typeName === 'note' && e.frame === 1) { // пам'ятка кочегару: читают сам плакат на стене кабины (cab-print), второй листок рядом висел в воздухе
     } else { // value — это счёт, процент распила или положение, но не вариант модели; hp −1: поломку увидит и тот, кто вошёл позже
       v.prop = this.art.createProp(e.typeName); v.root = v.prop.root; v.hp = -1; const q = LAY[e.typeName]; if (q) { const o = new Group(); o.add(v.root); v.root.rotation.x = q[0]; v.root.scale.setScalar(q[1]); v.root = o; } }
     if (v.root) { v.root.rotation.order = 'YXZ'; v.root.visible = true; v.root.scale.setScalar(1); }

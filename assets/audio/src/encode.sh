@@ -1,9 +1,10 @@
 #!/bin/bash
-# encode.sh ПАПКА: wav и bank.json с сервера → AAC в assets/audio. Запускать на маке, нужен afconvert.
+# encode.sh ПАПКА: wav и bank.json с сервера → AAC в assets/audio. Запускать на маке, нужен afconvert. Файлы, где звук тот же, не трогает (place.py).
 set -e; I=$1; cd "$(dirname "$0")/.."; shopt -s nullglob
 one() { case $(basename "$1") in *32.wav) b=72000;; *24.wav) b=48000;; *16.wav) b=36000;; *12.wav) b=28000;; *) b=20000;; esac; afconvert -f m4af -d aac -b $b -q 127 -s 0 "$1" "$2"; }
-if [ -d $I/wav ]; then rm -f *.m4a rare/*.m4a; mkdir -p rare; n=0; for f in $I/wav/*.wav $I/wav/rare/*.wav; do o=${f#$I/wav/}; one $f ${o%.wav}.m4a & n=$((n+1)); [ $((n%10)) = 0 ] && wait; done; wait; fi
-if [ -d $I/voice ]; then mkdir -p voice; n=0; for f in $I/voice/*.wav; do afconvert -f m4af -d aac@24000 -b 48000 -q 127 -s 0 $f "voice/$(basename ${f%.wav}).m4a" & n=$((n+1)); [ $((n%8)) = 0 ] && wait; done; wait; fi
+N=$(mktemp -d); trap 'rm -rf "$N"' EXIT; mkdir -p "$N/bank/rare" "$N/voice" voice rare
+if [ -d $I/wav ]; then n=0; for f in $I/wav/*.wav $I/wav/rare/*.wav; do o=${f#$I/wav/}; one $f "$N/bank/${o%.wav}.m4a" & n=$((n+1)); [ $((n%10)) = 0 ] && wait; done; wait; python3 src/place.py "$N/bank" .; fi
+if [ -d $I/voice ]; then n=0; for f in $I/voice/*.wav; do afconvert -f m4af -d aac@24000 -b 48000 -q 127 -s 0 $f "$N/voice/$(basename ${f%.wav}).m4a" & n=$((n+1)); [ $((n%8)) = 0 ] && wait; done; wait; python3 src/place.py "$N/voice" voice оставить; fi
 python3 - $I <<'P'
 import json, os, re, subprocess, sys, glob
 b = json.load(open(sys.argv[1] + '/bank.json')) if os.path.exists(sys.argv[1] + '/bank.json') else json.load(open('bank.json'))
