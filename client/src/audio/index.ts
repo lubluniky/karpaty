@@ -24,7 +24,7 @@ let ctx: AudioContext | null = null, bank: Bank | null = null, bankWait: Promise
 const files = new Map<string, Loaded>(), wanted = new Set<string>();
 const me = { x: 0, y: 0, z: 0, sin: 0, cos: 1 };
 /** Чего хочет игра. Сглаживает движок. */
-const want: Record<string, number> = { ride: 0, inside: 0, cab: 0, tunnel: 0, bridge: 0, danger: 0, night: 1, storm: 0, viaduct: 0, hush: 0 };
+const want: Record<string, number> = { ride: 0, inside: 0, cab: 0, tunnel: 0, bridge: 0, danger: 0, night: 1, storm: 0, viaduct: 0, hush: 0, snow: 0 };
 const now_: Record<string, number> = { ...want };
 const vol = { sound: 1, music: 1 };
 
@@ -195,7 +195,7 @@ function train(t: number, dt: number): void {
 let scatter = 0, stepAt = 0, tired = 0, puffAt = 0;
 function mood(t: number, dt: number): void {
   const out = 1 - now_.inside!, still = 1 - clamp(now_.ride! * 5), since = t - T.stopAt, d = now_.danger!, hush = 1 - 0.75 * soft((d - 0.35) / 0.5);
-  L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm!); L.viaduct.gain(now_.viaduct! * 0.9);
+  L.wind.gain((0.35 + 0.65 * still) * (1 - 0.85 * now_.tunnel!) * hush * soft((since - 2.5) / 8) * (1 + now_.storm! * 0.6)); L.drops.gain(still * hush * 0.8 * soft((since - 8) / 8) * (0.4 + 0.6 * out)); L.rain.gain(now_.storm! * (1 - now_.snow!)); L.viaduct.gain(now_.viaduct! * 0.9);
   L.rush.gain(out * Math.pow(now_.ride!, 1.5) * (1 - now_.cab! * 0.6)).rate(0.85 + now_.ride! * 0.3);
   L.dread.gain(soft((d - 0.15) / 0.7) * 0.9); L.heart.gain(soft((d - 0.6) / 0.35) * 0.9).rate(0.85 + clamp((d - 0.6) / 0.4) * 0.45);
   if (still > 0.7 && since > 14 && d < 0.55) {
@@ -270,7 +270,7 @@ async function load(groups: string[]): Promise<void> {
 // Нужны всегда; остальные группы живут в памяти только в своей главе.
 const GROUPS = ['core', 'train', 'bed', 'more'], CHAPTER: Record<number, string[]> = { 2: ['ch2'], 3: ['ctl'], 4: ['empty', 'ch4'], 5: ['ch5'] };
 async function preload(chapter: number): Promise<void> {
-  const b = await getBank(); if (!b) return; const need = CHAPTER[chapter] ?? [];
+  want.snow = now_.snow = chapter === 4 ? 1 : 0; const b = await getBank(); if (!b) return; const need = CHAPTER[chapter] ?? [];
   for (const [k, f] of Object.entries(b.files)) if (!GROUPS.includes(f.group) && !need.includes(f.group) && files.delete(k)) wanted.delete(k); // то, что ещё звучит, доиграет: источник держит свой буфер
   await load(need); const keys = Object.keys(b.voice).filter((k) => !k.startsWith('scene.') || k.startsWith(`scene.ch${chapter}.`));
   let i = 0; const run = async (): Promise<void> => { while (i < keys.length) { const k = keys[i++]!; if (filming) await decodeLine(k); else await fetchLine(k); } }; await Promise.all([run(), run(), run()]);
@@ -279,7 +279,7 @@ async function preload(chapter: number): Promise<void> {
 let all: Promise<void> | null = null, themeId = 0, tune: { s: AudioBufferSourceNode; g: GainNode } | null = null;
 const wake = (): void => { if (ctx && !filming && ctx.state !== 'running' && !document.hidden) void ctx.resume().catch(() => undefined); };
 
-const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof']);
+const DOORS = new Set(['door', 'glass_break']), STEPS = new Set(['step_wood', 'step_gravel', 'step_forest', 'step_roof', 'step_snow']);
 export const audio = {
   /** Зовётся из касания: до него Safari молчит. */
   unlock(): void {
@@ -298,6 +298,7 @@ export const audio = {
   play(name: string, pos?: Vector3 | P3, volume = 1): void {
     if (!ctx || !bank) return; const t = ctx.currentTime;
     if (name === 'rail_joint') { joint(volume); return; }
+    if (now_.snow! > 0.5 && (name === 'step_forest' || name === 'step_gravel')) name = 'step_snow';
     const say = name in bank.voice ? name : `${name}@0` in bank.voice ? `${name}@${Math.random() < 0.5 && `${name}@1` in bank.voice ? 1 : 0}` : '';
     if (say) { speak(say, pos ? { x: pos.x, y: pos.y, z: pos.z } : null); return; }
     if (DOORS.has(name)) opened = t + 1.5;
@@ -306,7 +307,7 @@ export const audio = {
     const ls = NAMES[name]; if (!ls) { shot(name, { pos: p, gain: volume }); return; }
     for (const [id, g, wait = 0] of ls) shot(id, { pos: p, gain: g * volume, at: t + wait, bus: near ? 'near' : undefined });
   },
-  /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, viaduct, storm и hush (1 — почти полная тишина вокруг). */
+  /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, viaduct, storm, snow (шаги по снегу; preload(4) включает сам) и hush (1 — почти полная тишина вокруг). */
   scene(name: string | Record<string, number>, amount = 1): void {
     if (typeof name === 'string') { want[name] = amount; now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
   },
