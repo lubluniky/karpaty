@@ -42,17 +42,17 @@ export function createTrack(d: WorldData): Track {
   const put = (a: InstancedBufferAttribute, k: number, i: number) => { const q = a.array, o = k * 4, j = i * 5; q[o] = A[j]! - base.x; q[o + 1] = A[j + 1]!; q[o + 2] = A[j + 2]! - base.y; q[o + 3] = A[j + 3]!; };
   return {
     root, material,
-    async init(e) { e.scene.add(root); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy())); },
+    async init(e) { e.world.add(root); await g.load(Math.min(8, e.renderer.capabilities.getMaxAnisotropy())); },
     update(_dt: number, e: Engine) {
-      const c = e.camera; c.updateMatrixWorld(); vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(vp);
-      const ex = c.matrixWorld.elements[12]!, ez = c.matrixWorld.elements[14]!;
+      const c = e.camera; c.updateWorldMatrix(true, false); vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(vp);
+      const o = e.origin, ex = c.matrixWorld.elements[12]! + o.x, ez = c.matrixWorld.elements[14]! + o.z;
       base.set(Math.round(ex / TILE) * TILE, Math.round(ez / TILE) * TILE); root.position.set(base.x, 0, base.y);
       const s = nearestS(d.rail, ex, ez), i0 = Math.max(0, Math.floor((s - FAR) / RAIL_STEP)), i1 = Math.min(n - 1, Math.floor((s + FAR) / RAIL_STEP));
       sets[0]!.n = sets[1]!.n = 0;
       for (let i = i0; i <= i1; i++) {
-        const j = i * 5; ball.center.set((A[j]! + A[j + 5]!) / 2, A[j + 1]!, (A[j + 2]! + A[j + 7]!) / 2); if (!frustum.intersectsSphere(ball)) continue;
-        const q = sets[Math.hypot(ball.center.x - ex, ball.center.z - ez) < NEAR ? 0 : 1]!, k = q.n++;
-        put(q.a, k, i); put(q.b, k, i + 1); const w = q.c.array, o = k * 4; w[o] = i; w[o + 1] = A[j + 4]!; w[o + 2] = A[j + 9]!; w[o + 3] = bare[i]!;
+        const j = i * 5; const mx = (A[j]! + A[j + 5]!) / 2, mz = (A[j + 2]! + A[j + 7]!) / 2; ball.center.set(mx - o.x, A[j + 1]!, mz - o.z); if (!frustum.intersectsSphere(ball)) continue;
+        const q = sets[Math.hypot(mx - ex, mz - ez) < NEAR ? 0 : 1]!, k = q.n++;
+        put(q.a, k, i); put(q.b, k, i + 1); const w = q.c.array, h = k * 4; w[h] = i; w[h + 1] = A[j + 4]!; w[h + 2] = A[j + 9]!; w[h + 3] = bare[i]!;
       }
       for (const q of sets) { q.geo.instanceCount = q.n; q.m.visible = q.n > 0; if (q.n) { q.a.needsUpdate = q.b.needsUpdate = q.c.needsUpdate = true; } }
     },

@@ -2,6 +2,8 @@
  * Разобранный мир: одни и те же массивы читают земля, лес, путь и игра. Формат файлов — docs/world.md.
  * Мир — лента квадратных плиток 64×64 м в обычных мировых x, z вокруг рельсов. Путь идёт в сторону +Z и не разворачивается (|yaw| < 1).
  */
+import { RAIL_STEP, railAt, railLength, type RailPoint } from '../net/rail.ts';
+
 export const TILE = 64, EDGE = TILE + 1;
 /** биты nav */
 export const NAV = { walk: 1, water: 2, deep: 4, path: 8, noBuild: 16, track: 32 } as const;
@@ -57,23 +59,8 @@ export function cellAt(d: WorldData, a: Uint8Array | null, x: number, z: number)
   return a![t * TILE * TILE + Math.floor(z - d.tileZ[t]!) * TILE + Math.floor(x - d.tileX[t]!)]!;
 }
 
-export const RAIL_STEP = 4;
-export const railLength = (rail: ArrayLike<number>) => (rail.length / 3 - 1) * RAIL_STEP;
-export interface RailPose { x: number; y: number; z: number; /** по ходу */ yaw: number; /** уклон, dy/ds */ grade: number }
-/** Место на рельсах в s метрах от начала; за концами путь продолжается по прямой. То же самое считает сервер. */
-export function railAt(rail: ArrayLike<number>, s: number, out: RailPose): RailPose {
-  const n = rail.length / 3 - 1, L = n * RAIL_STEP, q = s < 0 ? 0 : s > L ? L : s, i = Math.min(n - 1, Math.floor(q / RAIL_STEP)), t = q / RAIL_STEP - i;
-  const b = i * 3, c = b + 3, a = i ? b - 3 : -1, e = i < n - 1 ? c + 3 : -1, over = s - q;
-  let dx = 0, dy = 0, dz = 0;
-  for (let k = 0; k < 3; k++) {
-    const p1 = rail[b + k]!, p2 = rail[c + k]!, p0 = a < 0 ? 2 * p1 - p2 : rail[a + k]!, p3 = e < 0 ? 2 * p2 - p1 : rail[e + k]!;
-    const m = (p2 - p0) / 2, w = 2 * p0 - 5 * p1 + 4 * p2 - p3, u = 3 * p1 - p0 - 3 * p2 + p3;
-    const v = p1 + t * (m + t * (w + t * u) / 2), g = (m + t * (w + 1.5 * t * u)) / RAIL_STEP;
-    if (k === 0) { out.x = v; dx = g; } else if (k === 1) { out.y = v; dy = g; } else { out.z = v; dz = g; }
-  }
-  const l = Math.hypot(dx, dz) || 1; out.x += dx * over; out.y += dy * over; out.z += dz * over;
-  out.yaw = Math.atan2(dx, dz); out.grade = dy / l; return out;
-}
+export { RAIL_STEP, railAt, railLength };
+export type RailPose = RailPoint;
 const pose: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 };
 /** Ближайшее место на пути. z вдоль пути только растёт, поэтому хватает деления пополам и нескольких уточнений. */
 export function nearestS(rail: ArrayLike<number>, x: number, z: number): number {

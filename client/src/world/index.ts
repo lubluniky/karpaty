@@ -2,9 +2,12 @@
 import type { Engine, System } from '../engine/types.ts';
 import { createCollide } from './collide.ts';
 import { cellAt, heightAt, nearestS, parseWorld, railAt, railLength, type WorldData } from './data.ts';
+import { createLitter } from './litter.ts';
+import { createSky } from './sky/index.ts';
 import { createTerrain } from './terrain.ts';
 import { createTrack } from './track.ts';
 import type { World } from './types.ts';
+import { createWeather } from './weather/index.ts';
 
 export async function readWorld(chapter: number): Promise<WorldData> {
   const get = async (f: string) => { const r = await fetch(`/assets/world/ch${chapter}.${f}`); if (!r.ok) throw new Error(`мир ${chapter}.${f}: ${r.status}`); return r; };
@@ -15,14 +18,13 @@ export async function readWorld(chapter: number): Promise<WorldData> {
 export async function loadWorld(chapter: number): Promise<World> { return buildWorld(await readWorld(chapter)); }
 
 export function buildWorld(d: WorldData): World {
-  const c = createCollide(d), parts: System[] = [createTerrain(d), createTrack(d)];
+  const height = (x: number, z: number) => heightAt(d, x, z), water = (x: number, z: number) => cellAt(d, d.depth, x, z) / 20;
+  const c = createCollide(d), sky = createSky(), weather = createWeather({ height, water }), land = createTerrain(d), parts: System[] = [land, createTrack(d), createLitter(d, land.canopy), sky, weather];
   return {
-    data: d,
+    data: d, sky, weather, height, water,
     async init(e: Engine) { await Promise.all(parts.map((p) => p.init?.(e))); },
     update(dt, e) { for (const p of parts) p.update(dt, e); },
     dispose() { for (const p of parts) p.dispose?.(); },
-    height: (x, z) => heightAt(d, x, z),
-    water: (x, z) => cellAt(d, d.depth, x, z) / 20,
     length: railLength(d.rail), railAt: (s, out) => railAt(d.rail, s, out), nearestS: (x, z) => nearestS(d.rail, x, z),
     walkable: c.walkable, slide: c.slide, floor: c.floor, nearestObject: c.nearest,
     objectType: (i) => d.types[d.type[i]!] ?? '',

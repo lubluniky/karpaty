@@ -1,9 +1,14 @@
 /** Договор мира. Формат файлов: docs/world.md. */
 import type { System } from '../engine/types.ts';
+import type { Sky } from './sky/index.ts';
+import type { WeatherSystem } from './weather/index.ts';
 import type { Point, RailPose, WorldData } from './data.ts';
 
 export interface World extends System {
   readonly data: WorldData;
+  /** Небо и погода уже внутри мира: отдельно в движок их не добавлять. */
+  readonly sky: Sky;
+  readonly weather: WeatherSystem;
   /** Высота земли в метрах, без обращения к картинке. */
   height(x: number, z: number): number;
   /** Глубина воды, 0 на суше. */
