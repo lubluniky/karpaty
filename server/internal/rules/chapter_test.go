@@ -730,3 +730,59 @@ func TestTreeIsWhereItIsSeen(t *testing.T) {
 		t.Error("not hurried with the way open: the check looks at nothing")
 	}
 }
+
+// What one has to take lies on top of things, not inside them: the seats and the bench of the
+// models assets/models/src/wagon, car.py and shop.py.
+func TestLootIsOnTop(t *testing.T) {
+	_, r := newGame(t, 1)
+	seen := 0
+	for _, l := range r.ch.Loot {
+		c := &r.d.train.Frames[l.Frame-1]
+		for _, f := range c.Fittings {
+			dx, dz := abs32(l.At[0]-f.At[0]), abs32(l.At[2]-f.At[2])
+			y := l.At[1] - c.Floor
+			switch {
+			case f.ID == "bench" && dx < 0.45 && dz < 0.5:
+				if seen++; dz < 0.15 || y < 0.46 || y > 0.6 {
+					t.Errorf("%s: %.2f m from the back of the bench, %.2f m above the floor", l.Item, dz, y)
+				}
+			case f.ID == "workbench" && dx < 0.5 && dz < 0.95:
+				if seen++; y < 0.84 || y > 1.1 {
+					t.Errorf("%s: %.2f m above the floor, the bench is 0.84", l.Item, y)
+				}
+			}
+		}
+	}
+	if seen < 4 {
+		t.Errorf("only %d things on something", seen)
+	}
+}
+
+// The two halves are read together for some seconds: with both in hand it must not flash by.
+func TestTicketIsRead(t *testing.T) {
+	g, r := newGame(t, 9)
+	a, b := g.Enter("a", 0), g.Enter("b", 1)
+	tick(t, g, 1)
+	for _, e := range append([]*game.Entity{}, r.items...) {
+		for _, p := range []*game.Player{a, b} {
+			if e.Type == r.d.tickets[p.Hero] {
+				g.Do(p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: e.ID})
+			}
+		}
+	}
+	tick(t, g, 0.5)
+	if count(a.Self.Slots, r.d.tickets[0]) == 0 || count(b.Self.Slots, r.d.tickets[1]) == 0 {
+		t.Fatal("they have no tickets")
+	}
+	g.Put(a, 2, 0, 1.05, 0.9)
+	g.Put(b, 2, 0, 1.05, 1.6)
+	a.State |= heroTicket
+	b.State |= heroTicket
+	from := g.Now
+	for !r.questDone("wake") && g.Now < from+30 {
+		tick(t, g, 0.1)
+	}
+	if d := g.Now - from; d < 3 || d > 6 {
+		t.Errorf("read in %.1f s", d)
+	}
+}
