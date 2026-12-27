@@ -23,6 +23,8 @@ const SEAT: Record<string, readonly number[]> = {
 /** Где кулак в клипе pull, пока держит рычаг (0,15–0,50 с), м. */
 /** Точка руки, которая должна лечь на цель, для каждого дела: рукоять, кулак на вещи, пропил, остриё гвоздя. Числа из clips.py. */
 const POINT = { pull: [0.035, -0.005, 0.56], gather: [0.035, -0.055, 0.57], saw: [0, -0.01, 0.7], hammer: [0.03, 0.03, 0.66] } as const, turn = new Quaternion(), TAN = Math.tan(25 * Math.PI / 180);
+/** К рычагу, вещи и доске рука тянется вперёд: ближе она закрыла бы кулаком всё, за что взялась. */
+const FAR = -0.13;
 /** Насколько рука сойдёт со своего места за целью: влево, вправо, вниз, вверх. Дальше не достать, и руки в кадре нет. */
 const SPAN = [-0.42, 0.36, -0.36, 0.24] as const;
 /** Билет читают вслух, а лампы обычно за ним: картон чуть просвечивает, иначе лицо чёрное. Материал свой, чтобы не засветить соседей по набору. */
@@ -33,7 +35,7 @@ export const paper = (o: Object3D): void => {
 
 type Jacket = 'mustard' | 'navy';
 export class Hands {
-  /** Куда тянется рука: точка от глаз, в осях мира. null — руке хватает своего места. */ grab: Vector3 | null = null; private readonly to = new Vector3(); private gx = 0; private gy = 0; /** До цели не дотянуться: руку не показываем. */ private miss = false; private readonly mid = new Vector3();
+  /** Куда тянется рука: точка от глаз, в осях мира. null — руке хватает своего места. */ grab: Vector3 | null = null; private readonly to = new Vector3(); private gx = 0; private gy = 0; private gz = 0; /** До цели не дотянуться: руку не показываем. */ private miss = false; private readonly mid = new Vector3();
   /** Инструмент на время работы: пила у верстака, молоток у окна. Топор в это время убран. */ job: 'saw' | 'hammer' | null = null;
   /** Кнопки слева: вещь к ним не двигаем. */ lefty = false;
   view: HandsView; private jacket: Jacket = 'mustard'; private meshes = 0; private count = 0; private readonly tally = (o: Object3D) => { if ((o as Mesh).isMesh) this.count++; }; private until = 0; private readonly rig = new Object3D(); private item: string | null | undefined; private down = 1; private next: string | null = null; /** Что должно быть в руке и что в ней видно сейчас. */ private hand: string | null | undefined; private shown: string | null | undefined; private tuck = 0; private rise = 1; private fall = 0; private todo = -1; private pace = 0; private anim = -1; private run = 0; private busy = 0;
@@ -77,12 +79,12 @@ export class Hands {
     // Кисть приходит туда, где дело на экране: у рук угол свой, поэтому сводим по лучу взгляда.
     const c = this.engine.camera, w = swap ? null : a === Anim.build ? this.job : this.until <= 0 || saw ? null : a === Anim.pull ? 'pull' : a === Anim.gather ? 'gather' : null; this.miss = false;
     if (w && this.grab) {
-      const t = this.to.copy(this.grab).applyQuaternion(c.getWorldQuaternion(turn).invert()), g = POINT[w], q = g[2] * TAN / Math.tan(c.fov * Math.PI / 360) / Math.max(0.2, -t.z), x = t.x * q - g[0], y = t.y * q - g[1], e = ease(22, dt);
-      this.miss = t.z > -0.2 || x < SPAN[0] || x > SPAN[1] || y < SPAN[2] || y > SPAN[3]; if (!this.miss) { this.gx += (x - this.gx) * e; this.gy += (y - this.gy) * e; }
-    } else if (this.until <= 0 || !w) { const e = ease(8, dt); this.gx -= this.gx * e; this.gy -= this.gy * e; }
+      const t = this.to.copy(this.grab).applyQuaternion(c.getWorldQuaternion(turn).invert()), g = POINT[w], d = g[2] - this.gz, q = d * TAN / Math.tan(c.fov * Math.PI / 360) / Math.max(0.2, -t.z), x = t.x * q - g[0], y = t.y * q - g[1], e = ease(22, dt);
+      this.miss = t.z > -0.2 || x < SPAN[0] || x > SPAN[1] || y < SPAN[2] || y > SPAN[3]; if (!this.miss) { this.gx += (x - this.gx) * e; this.gy += (y - this.gy) * e; } this.gz += ((w === 'saw' ? 0 : FAR) - this.gz) * e;
+    } else if (this.until <= 0 || !w) { const e = ease(8, dt); this.gx -= this.gx * e; this.gy -= this.gy * e; this.gz -= this.gz * e; }
     this.view.update(dt); this.count = 0; this.rig.traverse(this.tally); if (this.count !== this.meshes) { this.meshes = this.count; this.engine.hold(this.rig); if (this.item?.startsWith('ticket')) this.rig.getObjectByName(this.item)?.traverse(paper); } // модель и вещь приезжают позже: им тоже нужен угол рук, и тени от них быть не должно
     const s = eyes.sway, p = eyes.phase; this.run += ((h.speed > 4.4 ? 1 : 0) - this.run) * ease(6, dt);
-    this.rig.position.set(this.gx + low * (this.lefty ? Math.max(0, seat[k]!) : seat[k]!) + Math.sin(p) * 0.011 * s + eyes.lagYaw * 0.12, this.gy + low * seat[k + 1]! - Math.abs(Math.cos(p)) * 0.014 * s - this.down * 0.42 - h.thud * 0.05 + Math.sin(this.engine.time * 1.7) * 0.003, 0.01 * s);
+    this.rig.position.set(this.gx + low * (this.lefty ? Math.max(0, seat[k]!) : seat[k]!) + Math.sin(p) * 0.011 * s + eyes.lagYaw * 0.12, this.gy + low * seat[k + 1]! - Math.abs(Math.cos(p)) * 0.014 * s - this.down * 0.42 - h.thud * 0.05 + Math.sin(this.engine.time * 1.7) * 0.003, 0.01 * s + this.gz);
     this.rig.rotation.set(-eyes.lagPitch * 0.8 - this.down * 0.5 - this.run * 0.07, -eyes.lagYaw * 0.9, clamp(eyes.lagYaw * 0.7, -0.08, 0.08) + this.run * 0.08);
   }
   dispose(): void { this.engine.drop(this.rig); this.view.dispose(); }

@@ -1,5 +1,5 @@
 /** Руки от первого лица. Клипы модели hands: «<вещь>_<состояние>», нет такого — «<вещь>_idle», потом «<состояние>», потом «idle». Вещь висит на socket_r. */
-import { AnimationMixer, CylinderGeometry, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, type AnimationAction, type Object3D } from 'three';
+import { AnimationMixer, CylinderGeometry, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Vector3, type AnimationAction, type Object3D } from 'three';
 import { Anim, AnimNames } from '../net/proto.gen.ts';
 import { model } from './assets.ts';
 import { near } from './near.ts';
@@ -24,16 +24,17 @@ class Rails {
 }
 
 /** Полено под пилой и гвоздь в щепоти: лежат в осях рук и ходят по часам клипа, поэтому пила входит в дерево, а молоток бьёт по шляпке. Числа те же, что в clips.py. */
+const STEEL = new MeshStandardMaterial({ name: 'nail', color: 0xa39c90, roughness: 0.42, metalness: 0.35 }), LEAN = new Vector3(0.40, 0.20, 0.89).normalize();
 class Work {
   readonly root = new Group(); private readonly nail = new Group(); private readonly log = new Group();
   constructor(wood: Object3D) {
-    const pin = new Mesh(new CylinderGeometry(0.0021, 0.0012, 0.085, 6), IRON), head = new Mesh(new CylinderGeometry(0.0055, 0.0055, 0.0025, 10), IRON); pin.position.y = -0.0425; for (const m of [pin, head]) { m.castShadow = false; m.frustumCulled = false; this.nail.add(m); }
-    this.nail.rotation.x = Math.PI / 2; near(this.nail); // шляпкой к глазам
+    const pin = new Mesh(new CylinderGeometry(0.0026, 0.0014, 0.09, 7), STEEL), head = new Mesh(new CylinderGeometry(0.0072, 0.0072, 0.003, 12), STEEL); pin.position.y = -0.0425; for (const m of [pin, head]) { m.castShadow = false; m.frustumCulled = false; this.nail.add(m); }
+    this.nail.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), LEAN); near(this.nail); // шляпкой к глазам и чуть вбок, иначе стержня не видно
     // Взгляд вниз на 50°: полено лежит от себя, верх к потолку вагона.
     wood.position.y = -0.043; this.log.rotation.set(0.8763, 0, 0); const turn = new Group(); turn.rotation.y = Math.PI / 2 + 0.06; turn.add(wood); this.log.add(turn); this.root.add(this.nail, this.log); this.root.visible = false;
   }
   update(clip: string, t: number): void {
-    const saw = clip === 'saw_build', hit = clip === 'hammer_build'; this.root.visible = saw || hit; this.nail.visible = hit; this.log.visible = saw && t < 1.18; if (hit) this.nail.position.set(0.030, 0.030, t > 0.65 ? -0.618 : -0.595);
+    const saw = clip === 'saw_build', hit = clip === 'hammer_build'; this.root.visible = saw || hit; this.nail.visible = hit; this.log.visible = saw && t < 1.18; if (hit) this.nail.position.set(0.030, 0.030, -0.640).addScaledVector(LEAN, t > 0.65 ? 0.024 : 0.046);
     else if (saw) { const k = Math.min(1, t / 0.18), u = 1 - k * (2 - k); this.log.position.set(-0.08 * u, -0.0836 - 0.40 * u, -0.6946 + 0.10 * u); }
   }
 }

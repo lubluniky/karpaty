@@ -29,6 +29,8 @@ import { Glint, Want } from './want.ts';
 
 /** Рычаги кабины: какая деталь модели отвечает за дело. */
 const LEVER: Record<string, string> = { throttle: 'mv.regulator', brake: 'mv.brake', whistle: 'mv.whistle' };
+/** Берутся не за самый кончик: он торчит из кулака, и видно, что в руке. */
+const HOLD = 0.09;
 const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
 /** Небо и воздух мира, если он их уже поднял. */
 interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
@@ -170,7 +172,7 @@ export class Game implements System {
     if (!t) {
       const at = new Vector3(), p = new Vector3(), q = new Matrix4(), all: Vector3[] = []; let far = 0; o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert();
       o.traverse((m) => { const g = (m as Mesh).geometry?.attributes.position; if (g) { q.multiplyMatrices(inv, m.matrixWorld); for (let i = 0; i < g.count; i++) { const d = p.fromBufferAttribute(g, i).applyMatrix4(q).lengthSq(); if (name === 'mv.handbrake') all.push(p.clone()); if (d > far) { far = d; at.copy(p); } } } });
-      if (!far) return this.aim.copy(spot).sub(cam); this.tips.set(key, (t = { o, at, rim: all.filter((k) => k.lengthSq() > far * 0.8) }));
+      if (!far) return this.aim.copy(spot).sub(cam); if (name !== 'mv.whistle' && name !== 'mv.handbrake') at.multiplyScalar(Math.max(0.5, 1 - HOLD / Math.sqrt(far))); this.tips.set(key, (t = { o, at, rim: all.filter((k) => k.lengthSq() > far * 0.8) }));
     }
     if (t.rim.length && this.beat !== this.hero.beat) { let best = 1e9; for (const k of t.rim) { const d = o.localToWorld(this.aim.copy(k)).distanceToSquared(cam); if (d < best) { best = d; t.at.copy(k); } } }
     this.beat = this.hero.beat; return o.localToWorld(this.aim.copy(t.at)).sub(cam);
