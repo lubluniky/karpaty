@@ -49,9 +49,11 @@ const UNDER = [
   { make: () => P.fern(0), lite: () => P.fern(2), n: 58, w: [0.85, 1, 0.05, 0], s: [0.55, 1.5], noise: 0.4, scale: 0.13, reach: 1 }, { make: () => P.bilberry(), n: 84, w: [1, 0.75, 0.03, 0], s: [0.5, 1.2], noise: 0.36, scale: 0.17, reach: 0.9 },
   { make: () => P.grass(), n: 30, w: [0.7, 0.25, 0.35, 0.07], s: [0.6, 1.3], noise: 0.45, scale: 0.21, reach: 1 }, { make: () => P.tuft(), n: 60, w: [1, 0.55, 0.05, 0.04], s: [0.5, 1.2], noise: 0.34, scale: 0.29, reach: 0.62 },
   { make: () => P.flat(0), n: 30, w: [0.5, 1, 0.5, 0.18], s: [0.7, 1.5], noise: 0.2, scale: 0.4, reach: 0.6 }, { make: () => P.flat(1), n: 16, w: [1, 0.35, 0.02, 0], s: [0.7, 1.4], noise: 0.58, scale: 0.19, reach: 0.6 },
+  { make: () => P.stick(), n: 7, w: [0.6, 1, 0.3, 0.08], s: [0.5, 1.5], noise: 0.42, scale: 0.23, reach: 0.8 },
 ] as const;
-/** Как называются предметы в файле мира. */
-const ALIAS: Record<string, string> = { pine: 'spruce', birch: 'spruce', deadspruce: 'deadwood', mossrock: 'rock', bush: 'sapling' };
+/** Как называются предметы в файле мира. Сухостой — та же ель четвёртого вида, без хвои. */
+const DEAD = new Set(['deadspruce', 'deadwood']);
+const ALIAS: Record<string, string> = { pine: 'spruce', birch: 'spruce', deadspruce: 'spruce', deadwood: 'spruce', mossrock: 'rock', bush: 'sapling' };
 
 export function createFlora(d: WorldData): Flora {
   const N = d.count, S = new Float32Array(N * STRIDE), kinds = new Map<string, Kind>(), kindOf: (Kind | null)[] = [], variant = new Uint8Array(N), state = new Uint8Array(N), gone = new Float64Array(N).fill(NEVER), lev = new Uint8Array(N).fill(9), old = new Uint8Array(N), since = new Float32Array(N).fill(-99), lists: List[] = [];
@@ -85,12 +87,12 @@ export function createFlora(d: WorldData): Flora {
     add('fern', { v: 2, full: P.fern, far: 30, slope: 1, radius: 1.2, shade: false });
     add('timber', { v: 1, full: () => P.log(1), far: 46, slope: 1, extra: 40, radius: 2.4 });
     add('stump', { v: 2, full: P.stump, far: 46, extra: 60, radius: 1 });
-    add('deadwood', { v: 1, full: () => P.stick(), far: 30, slope: 1, radius: 1.2, shade: false });
+    add('branch', { v: 1, full: () => P.stick(), far: 30, slope: 1, radius: 1.2, shade: false });
     farList = list(quad(), mat.far, Math.min(count('spruce'), 2600), 'ели вдали'); farList.mesh.receiveShadow = false;
     UNDER.forEach((u, i) => { lite.push('lite' in u ? list(u.lite(), plantMaterial(liteLod), u.n * RING * RING, `подлесок${i}:упр`) : null); under.push(list(u.make(), plantMaterial(underLod[i]!), u.n * RING * RING, `подлесок${i}`)); });
     for (let t = 0; t < d.types.length; t++) kindOf[t] = kinds.get(ALIAS[d.types[t]!] ?? d.types[t]!) ?? null;
     for (let i = 0; i < N; i++) {
-      const k = kindOf[d.type[i]!]; if (!k) continue; const o = i * STRIDE, h = Math.imul(i + 1, 2654435761) >>> 0; let v = d.variant[i]!; if (k.tree) v = h % 17 === 0 || d.types[d.type[i]!] === 'deadspruce' ? 3 : young(d.x[i]!, d.z[i]!, v);
+      const k = kindOf[d.type[i]!]; if (!k) continue; const o = i * STRIDE, h = Math.imul(i + 1, 2654435761) >>> 0; let v = d.variant[i]!; if (k.tree) v = h % 17 === 0 || DEAD.has(d.types[d.type[i]!]!) ? 3 : young(d.x[i]!, d.z[i]!, v);
       variant[i] = v % k.full.length; S[o] = d.x[i]!; S[o + 1] = d.y[i]! - k.sink * d.scale[i]!; S[o + 2] = d.z[i]!; S[o + 3] = d.scale[i]! || 1; S[o + 4] = d.yaw[i]!; S[o + 5] = (h % 997) / 997; S[o + 6] = -99; S[o + 7] = NEVER; if (k.slope) slopeAt(d.x[i]!, d.z[i]!, o + 8, k.slope); S[o + 10] = d.yaw[i]!; S[o + 11] = 0;
       if (k.tall) { const g = ((h >>> 9) % 1009) / 1009, a = ((h >>> 5) % 628) / 100, q = 0.012 + 0.05 * g * g + (g > 0.94 ? 0.09 : 0); S[o + 8] = Math.cos(a) * q; S[o + 9] = Math.sin(a) * q; S[o + 11] = 1; }
     }

@@ -15,7 +15,7 @@ const engine = createEngine(document.getElementById('view') as HTMLCanvasElement
 
 /** Плотный лес вплотную к рельсам: шаг неровный, есть просветы. */
 function forest(): WorldData {
-  const w = fakeWorld(3); let q = 77; const r = () => { q = (Math.imul(q, 1664525) + 1013904223) >>> 0; return q / 4294967296; }, o: number[][] = [], types = ['spruce', 'sapling', 'rock', 'log', 'stump', 'deadwood', 'fern'];
+  const w = fakeWorld(3); let q = 77; const r = () => { q = (Math.imul(q, 1664525) + 1013904223) >>> 0; return q / 4294967296; }, o: number[][] = [], types = ['spruce', 'sapling', 'rock', 'log', 'stump', 'branch', 'fern'];
   for (let z = -60; z < 316; z += 2.9) for (let x = -124; x < 124; x += 2.9) {
     const a = x + (r() - 0.5) * 2.7, b = z + (r() - 0.5) * 2.7, k = r(), s = r(), v = r(), y = r(), l = Math.abs(a), gap = Math.sin(a * 0.19 + 1.7) * Math.sin(b * 0.15) + 0.4 * Math.sin(a * 0.43 + b * 0.31); if (l < 4.6 || Math.hypot(a - 9, b - 60) < 3.2) continue;
     const t = k < (l < 7 ? 0.3 : 0.62) * (gap > 0.62 ? 0.25 : 1) ? 0 : k < 0.7 ? (k > 0.65 ? 1 : -1) : k < 0.735 ? 2 : k < 0.75 ? 3 : k < 0.765 ? 4 : k < 0.8 ? 5 : k < 0.9 ? 6 : -1; if (t >= 0) o.push([t, (v * 4) | 0, a, b, y * 6.283, t === 2 ? 0.4 + s * 1.1 : 0.78 + s * 0.42]);
