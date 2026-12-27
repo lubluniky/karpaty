@@ -20,10 +20,36 @@ func (r *Rules) hush() bool {
 	return false
 }
 
+// siege runs before the first AI tick. Restore its inputs without moving any
+// monster, advancing AI timers or consuming random numbers during load.
+func (r *Rules) recountNight() {
+	r.count = tally{}
+	for _, e := range r.mons {
+		switch mon(e).Mode {
+		case modeFade, modeFlee:
+		case modeWatch, modeJump:
+			r.count.watchers++
+		case modeQueue:
+			r.count.queue++
+		default:
+			r.count.attackers++
+			switch mon(e).Mode {
+			case modeCome:
+				r.count.onGround++
+			case modeRoof:
+				r.count.roof++
+			case modeIn:
+				r.count.inside++
+			}
+		}
+	}
+}
+
 // Only deadlines and the current beat are saved. Everything about the pair
 // is read again on the next tick. All deadlines use play time, never wall time.
 type night struct {
 	Stop, Wipes                         int
+	Platform                            float32
 	Riding, Contact, SawPair, Encounter bool
 	Rest, Until, Knock, Rescue          float64
 }
@@ -97,6 +123,18 @@ func (r *Rules) siege(dt float32) {
 	if a.Stop != r.s.Stop {
 		a.Stop, a.SawPair, a.Encounter = r.s.Stop, false, false
 		a.Until, a.Knock = 0, 0
+	}
+	// Crossing the threshold with the throttle isn't a departure. Until
+	// the train clears the platform, a false start preserves wave and calls.
+	if !ride {
+		a.Platform = r.s.Engine.S
+	} else if !a.Riding {
+		if a.Platform == 0 {
+			a.Platform = r.ch.Track.Stops[r.s.Stop].S
+		}
+		if r.s.Engine.S-a.Platform < d.Ride.Clear {
+			return
+		}
 	}
 	if ride != a.Riding {
 		a.Riding, a.Until = ride, 0

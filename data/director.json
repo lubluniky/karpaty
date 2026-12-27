@@ -10,7 +10,7 @@
     "watchEvery": [2, 4], "knockEvery": [37, 59], "wave": [17, 26],
     "rest": [26, 40], "cadence": [0.85, 1.15], "call": 3, "retry": 2
   },
-  "ride": { "release": [40, 54], "rest": [40, 52], "skip": 0.25, "distant": [9, 14] },
+  "ride": { "clear": 30, "release": [40, 54], "rest": [40, 52], "skip": 0.25, "distant": [9, 14] },
   "pair": {
     "apart": 15, "hurt": 45, "lowFire": 18, "stalled": 180, "relief": 0.55,
     "rescue": 14, "recovery": 45

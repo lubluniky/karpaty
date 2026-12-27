@@ -31,7 +31,7 @@ type nightDef struct {
 	}
 	Ride struct {
 		Release, Rest, Distant [2]float32
-		Skip                   float32
+		Skip, Clear            float32
 	}
 	Pair   struct{ Apart, Hurt, LowFire, Stalled, Relief, Rescue, Recovery float32 }
 	Danger struct{ Waiting, Crowd, Inside, Roof, Down, Rest float32 }
@@ -47,7 +47,7 @@ func (n *nightDef) load(g *game.Game, d *data) error {
 			return fmt.Errorf("director.json: invalid range %v", a)
 		}
 	}
-	if len(n.Cast) == 0 || s.Tries < 1 || s.Clear <= 0 || s.Ahead <= s.Clear || s.Spacing <= 0 || w.Call <= 0 || w.Retry <= 0 || r.Skip < 0 || r.Skip > 1 || p.Relief <= 0 || p.Relief > 1 || p.Apart <= 0 || p.Stalled <= 0 || p.Rescue <= 0 || p.Recovery <= 0 {
+	if len(n.Cast) == 0 || s.Tries < 1 || s.Clear <= 0 || s.Ahead <= s.Clear || s.Spacing <= 0 || w.Call <= 0 || w.Retry <= 0 || r.Clear <= 0 || r.Skip < 0 || r.Skip > 1 || p.Relief <= 0 || p.Relief > 1 || p.Apart <= 0 || p.Stalled <= 0 || p.Rescue <= 0 || p.Recovery <= 0 {
 		return fmt.Errorf("director.json: invalid cast, distance, timing or probability")
 	}
 	for i := range n.Cast {

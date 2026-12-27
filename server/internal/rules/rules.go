@@ -151,6 +151,7 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	} else {
 		r.begin()
 	}
+	r.recountNight()
 	if r.s.Used == nil {
 		r.s.Used = map[string]uint8{}
 	}
