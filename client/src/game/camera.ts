@@ -1,93 +1,48 @@
-/** Камера от третьего лица: мягкая, держится над землёй, сама доворачивает по ходу, если её не трогают. */
-import { Vector3, type PerspectiveCamera } from 'three';
-import type { Intents } from '../input/types.ts';
-import type { World } from '../world/types.ts';
-import type { Hero } from './hero.ts';
-import { clamp, ease, lerp, turn } from './math.ts';
+/** Глаза: место героя в его системе отсчёта, поверх — покачивание, просадка и испуг. Тряска поезда приходит вместе с вагоном, прицел относительно вагона стоит. */
+import { Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three';
+import { EYE, LOW, type Hero } from './hero.ts';
+import { clamp, ease, lerp } from './math.ts';
 
-const REST = 0.33, LOW = -0.12, HIGH = 1.15;
-
-export class FollowCamera {
-  yaw = 0; pitch = REST;
-  /** 0–1: сколько рядом опасности и сколько уюта у огня. */
-  combat = 0; cosy = 0;
-  private dist = 6; private clear = 1;
-  private free = 0;
-  private readonly at = new Vector3(); private readonly look = new Vector3();
-  private lagX = 0; private lagZ = 0;
-  private trauma = 0; private t = 0; private started = false;
-  /** Настройка «тряска» из интерфейса. */
-  shakes = true;
-
-  constructor(private readonly cam: PerspectiveCamera) { cam.rotation.order = 'YXZ'; }
-
-  /** Поставить сразу за спину, без полёта через карту. */
-  snap(h: Hero): void { this.yaw = h.yaw; this.pitch = REST; this.started = false; this.trauma = 0; this.clear = 1; }
+export class Eyes {
+  readonly pos = new Vector3(); readonly dir = new Vector3(0, 0, 1);
+  /** Настройки: обзор по вертикали в градусах, покачивание, тряска. */
+  fov = 70; bob = true; shakes = true;
+  /** Сдвиг рук за взглядом, радианы: их читает hands.ts. */
+  lagYaw = 0; lagPitch = 0; phase = 0; sway = 0;
+  private trauma = 0; private t = 0; private wide = 0; private roll = 0; private eye = EYE; private w = 1; private h = 1; private lastYaw = 0; private lastPitch = 0; private shown = 0;
+  private readonly q = new Quaternion(); private readonly look = new Quaternion(); private readonly v = new Vector3();
+  constructor(private readonly cam: PerspectiveCamera) { cam.near = 0.05; }
   shake(power: number): void { if (this.shakes) this.trauma = Math.min(1, this.trauma + power); }
+  resize(w: number, h: number): void { this.w = w; this.h = h; this.shown = 0; }
 
-  resize(w: number, h: number): void {
-    this.cam.aspect = w / h;
-    // Телефон: экран мал и широк, вертикальный угол больше, чтобы земля под ногами и враги сзади были видны.
-    this.cam.fov = Math.min(w, h) < 500 ? 56 : 48;
-    this.cam.updateProjectionMatrix();
-  }
-
-  update(dt: number, h: Hero, it: Intents, world: World): void {
+  /** group — вагон, в котором стоит герой, или null на земле. */
+  update(dt: number, h: Hero, group: Object3D | null): void {
     this.t += dt;
-    const turned = Math.abs(it.lookX) + Math.abs(it.lookY) > 1e-4;
-    // lookX > 0 — вправо, lookY > 0 — вверх
-    this.yaw -= it.lookX; this.pitch = clamp(this.pitch - it.lookY, LOW, HIGH);
-    this.free = turned ? 0 : this.free + dt;
-    if (this.free > 1.1 && h.speed > 1 && !h.dodging) {
-      // Чем сильнее вбок, тем быстрее; навстречу камере не доворачиваем, иначе она кружит.
-      const off = turn(this.yaw, Math.atan2(h.vx, h.vz)), side = Math.sin(off);
-      const wake = Math.min(1, (this.free - 1.1) / 1.2);
-      if (Math.abs(off) < 2.5) this.yaw += side * wake * dt * (0.9 + h.speed * 0.13) * (1 - this.combat * 0.6);
-      this.pitch += (REST + this.combat * 0.1 - this.pitch) * ease(0.6 * wake, dt);
-    }
-    const want = lerp(lerp(5.9, 4.7, this.cosy * (1 - this.combat)), 8.2, this.combat) + clamp(h.speed - 4.2, 0, 2.3) * 0.25;
-    this.dist += (want - this.dist) * ease(1.8, dt);
-
-    // Взгляд чуть опережает бег.
-    this.lagX += (h.vx * 0.16 - this.lagX) * ease(2.6, dt); this.lagZ += (h.vz * 0.16 - this.lagZ) * ease(2.6, dt);
-    const px = h.x + this.lagX, py = h.y + h.lift + 1.42, pz = h.z + this.lagZ;
-    if (!this.started) { this.at.set(px, py, pz); this.dist = want; this.started = true; }
-    this.at.x += (px - this.at.x) * ease(15, dt); this.at.z += (pz - this.at.z) * ease(15, dt); this.at.y += (py - this.at.y) * ease(7, dt);
-
-    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), bx = -Math.sin(this.yaw) * cp, bz = -Math.cos(this.yaw) * cp;
-    // Холм между глазом и героем: идём вдоль луча и укорачиваем его там, где он входит в землю.
-    let clear = 1;
-    for (let i = 2; i <= 8; i++) {
-      const d = this.dist * i / 8, y = this.at.y + sp * d;
-      if (y < world.height(this.at.x + bx * d, this.at.z + bz * d) + 0.3) { clear = Math.max(0.3, (i - 1) / 8); break; }
-    }
-    this.clear += (clear - this.clear) * ease(clear < this.clear ? 14 : 2.2, dt);
-    const d = this.dist * this.clear, c = this.cam.position;
-    c.set(this.at.x + bx * d, this.at.y + sp * d, this.at.z + bz * d);
-    const floor = world.height(c.x, c.z) + 0.45 + world.water(c.x, c.z);
-    if (c.y < floor) c.y = floor;
-
-    this.look.set(this.at.x, this.at.y + 0.42, this.at.z);
-    const dx = this.look.x - c.x, dy = this.look.y - c.y, dz = this.look.z - c.z;
-    let ry = Math.atan2(-dx, -dz), rx = Math.atan2(dy, Math.hypot(dx, dz)), rz = 0;
+    const step = clamp(h.speed / 5.4, 0, 1), run = h.speed > 4.2 ? 1 : 0; this.phase = h.way * (h.speed > 4.2 ? 1.95 : 2.5);
+    this.sway += ((h.hop < 0 ? step : 0) - this.sway) * ease(8, dt);
+    const b = this.bob ? this.sway : 0, up = Math.sin(this.phase * 2) * 0.03 * b * (1 + run * 0.5), side = Math.sin(this.phase) * 0.022 * b;
+    this.eye = lerp(EYE, LOW, h.crouch) - h.thud * h.thud * 0.22 + Math.sin(this.t * 1.7) * 0.004 * (1 + h.breath * 3);
+    const st = h.vx * -Math.cos(h.yaw) + h.vz * Math.sin(h.yaw); this.roll += (-st * 0.0042 - this.roll) * ease(7, dt);
+    let rx = h.pitch, ry = h.yaw, rz = this.roll + Math.sin(this.phase) * 0.0035 * b;
     if (this.trauma > 0) {
-      const a = this.trauma * this.trauma, t = this.t * 31;
-      rx += a * 0.045 * (Math.sin(t * 1.13) + Math.sin(t * 0.61 + 2)) * 0.6;
-      ry += a * 0.045 * (Math.sin(t * 0.97 + 1) + Math.sin(t * 0.53 + 4)) * 0.6;
-      rz = a * 0.05 * Math.sin(t * 0.83 + 3);
-      c.y += a * 0.09 * Math.sin(t * 1.31);
-      this.trauma = Math.max(0, this.trauma - dt * 1.7);
+      const a = this.trauma * this.trauma, t = this.t * 29; rx += a * 0.05 * (Math.sin(t * 1.13) + Math.sin(t * 0.61 + 2)) * 0.6; ry += a * 0.05 * (Math.sin(t * 0.97 + 1) + Math.sin(t * 0.53 + 4)) * 0.6; rz += a * 0.06 * Math.sin(t * 0.83 + 3);
+      this.trauma = Math.max(0, this.trauma - dt * 1.6);
     }
-    this.cam.rotation.set(rx, ry, rz);
-  }
+    // three смотрит в −Z, а yaw 0 — это +Z.
+    const c = this.cam; c.rotation.set(rx, ry + Math.PI, rz, 'YXZ'); this.look.copy(c.quaternion);
+    this.v.set(h.x - Math.cos(h.yaw) * side, h.y + this.eye + up, h.z + Math.sin(h.yaw) * side);
+    if (group) { group.updateMatrixWorld(); c.position.copy(this.v).applyMatrix4(group.matrixWorld); this.q.copy(group.quaternion); c.quaternion.copy(this.q).multiply(this.look); }
+    else c.position.copy(this.v);
+    this.pos.copy(c.position); this.dir.set(0, 0, -1).applyQuaternion(c.quaternion);
 
-  /** Стартовый экран: медленно кружим вокруг точки. */
-  orbit(dt: number, x: number, z: number, world: World, r = 8.5): void {
-    this.t += dt;
-    const a = 0.7 + Math.sin(this.t * 0.05) * 0.6, c = this.cam.position, y = world.height(x, z);
-    c.set(x + Math.sin(a) * r, 0, z + Math.cos(a) * r);
-    c.y = Math.max(world.height(c.x, c.z) + world.water(c.x, c.z) + 0.7, y + 1.9);
-    this.cam.rotation.set(Math.atan2(y + 1.5 - c.y, r), a, 0);
-    this.started = false;
+    // Руки отстают от взгляда и догоняют.
+    const dy = h.yaw - this.lastYaw, dp = h.pitch - this.lastPitch; this.lastYaw = h.yaw; this.lastPitch = h.pitch;
+    if (Math.abs(dy) < 1) { this.lagYaw = clamp(this.lagYaw + dy, -0.12, 0.12); this.lagPitch = clamp(this.lagPitch + dp, -0.09, 0.09); }
+    const k = ease(9, dt); this.lagYaw -= this.lagYaw * k; this.lagPitch -= this.lagPitch * k;
+
+    // Широкий экран телефона при 70° по вертикали дал бы рыбий глаз: по горизонтали держим не больше 100°.
+    this.wide += ((h.speed > 4.4 ? 1 : 0) - this.wide) * ease(4, dt);
+    const max = 2 * Math.atan(Math.tan(50 * Math.PI / 180) / (this.w / this.h)) * 180 / Math.PI, fov = Math.min(this.fov, max * this.fov / 70) + this.wide * 3.5;
+    if (Math.abs(fov - this.shown) > 0.02) { this.shown = fov; c.fov = fov; c.aspect = this.w / this.h; c.updateProjectionMatrix(); }
   }
 }

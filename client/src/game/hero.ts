@@ -1,112 +1,163 @@
-/** Свой герой. Движение целиком считает клиент: сервер получает готовое место и только проверяет разумность. */
+/** Свой герой от первого лица. Живёт в координатах своей системы отсчёта: мир или вагон. Движение считает клиент, сервер проверяет разумность. */
 import { Anim } from '../net/proto.gen.ts';
-import type { Net } from '../net/types.ts';
+import type { Net2 as Net } from './net.ts';
 import type { Intents } from '../input/types.ts';
 import type { World } from '../world/types.ts';
-import { B } from './data.ts';
-import { clamp, ease, turn } from './math.ts';
+import { HERO } from './data.ts';
+import { clamp, ease, lerp, smooth, turn } from './math.ts';
+import { CARS, TRAIN, car, pushOutside, slideInside, toLocal, toWorld, type Pose, type Step, type V3 } from './train.ts';
 
-export const WALK = 4.2, RUN = 6.5;
-const R = B.hero.r, DODGE = B.hero.dodge, DODGE_LEN = 3.1;
-
-/** Что мешает пройти помимо мира: костры, стены, ящики. */
-export interface Solids { push(p: { x: number; z: number }, r: number): void }
+export const WALK = 3.2, RUN = 5.4, EYE = 1.62, LOW = 1.0;
+const R = 0.32;
+export type HopKind = 'board' | 'alight' | 'cross' | 'climb' | 'descend';
+/** Что можно сделать ногами прямо сейчас: подсказка для умной кнопки. */
+export interface Leap { kind: HopKind; frame: number; x: number; y: number; z: number; roof: boolean }
 
 export class Hero {
-  x = 0; y = 0; z = 0; yaw = 0; lift = 0;
-  vx = 0; vz = 0;
-  /** Настоящая скорость после столкновений, м/с. */
-  speed = 0;
-  /** Наклон корпуса вперёд и вбок, радианы: вес при разгоне и повороте. */
-  lean = 0; roll = 0;
-  anim: number = Anim.idle;
-  /** Растёт, когда то же движение начато заново. */
-  beat = 0;
-  /** Пройдено метров, по ним считаются шаги. */
-  way = 0;
-  water = 0;
-  dodgeLeft = 0;
-  private dodgeWait = 0; private dodgeYaw = 0;
-  private busyLeft = 0; private busyAnim = 0; private rooted = false; private slow = 1;
-  private faceLeft = 0; private faceYaw = 0;
-  private tired = false;
-  private readonly to = { x: 0, z: 0 };
-  onDodge: ((yaw: number) => void) | null = null;
+  frame = 0; x = 0; y = 0; z = 0;
+  /** Взгляд в системе отсчёта frame. pitch > 0 — вверх. */
+  yaw = 0; pitch = 0;
+  vx = 0; vz = 0; private vy = 0;
+  speed = 0; roof = false;
+  /** 0 стоит, 1 присел. */
+  crouch = 0;
+  /** Подошвы и взгляд в мире на этот кадр. */
+  readonly at: V3 = { x: 0, y: 0, z: 0 }; wyaw = 0;
+  anim: number = Anim.idle; beat = 0;
+  way = 0; water = 0; tired = false; breath = 0;
+  /** Толчок при приземлении, 0–1: просадка камеры. */
+  thud = 0;
+  /** Прыжок на подножку, лестница, переход через сцепку: 0–1 или −1. */
+  hop = -1; private hopTime = 0.5; private hopKind: HopKind = 'board'; private readonly from: V3 = { x: 0, y: 0, z: 0 }; private readonly goal: V3 = { x: 0, y: 0, z: 0 }; private arc = 0; private goalRoof = false;
+  private leanOut = 0; private ground = 0;
+  readonly leap: Leap = { kind: 'board', frame: 0, x: 0, y: 0, z: 0, roof: false }; canLeap = false;
+  private busyLeft = 0; private busyAnim = 0; private slow = 1;
+  private readonly to = { x: 0, z: 0 }; private readonly l: V3 = { x: 0, y: 0, z: 0 };
+  onHop: ((k: HopKind) => void) | null = null; onLand: ((power: number) => void) | null = null;
 
-  place(x: number, z: number, yaw: number, world: World | null): void {
-    this.x = x; this.z = z; this.yaw = yaw; this.vx = this.vz = this.speed = this.lean = this.roll = 0;
-    this.dodgeLeft = this.busyLeft = this.faceLeft = 0;
-    this.y = world ? world.height(x, z) : 0;
+  place(frame: number, x: number, y: number, z: number, yaw: number, poses: readonly Pose[], world: World | null): void {
+    this.frame = frame; this.x = x; this.z = z; this.yaw = yaw; this.pitch = 0; this.vx = this.vz = this.vy = this.speed = 0; this.hop = -1; this.busyLeft = 0;
+    const d = car(frame); this.roof = !!d && y > d.roof - 0.4; this.ground = d || !world ? 0 : world.height(x, z);
+    this.y = d ? (this.roof ? d.roof : d.floor) : this.ground + Math.max(0, y);
+    this.sync(poses);
   }
-  /** Занять тело движением на время. slow — какая доля шага остаётся. */
-  play(anim: number, time: number, slow = 0.15): void {
-    this.busyAnim = anim; this.busyLeft = time; this.slow = slow; this.beat++;
-  }
-  face(x: number, z: number, time = 0.35): void {
-    if (Math.hypot(x - this.x, z - this.z) < 0.05) return;
-    this.faceYaw = Math.atan2(x - this.x, z - this.z); this.faceLeft = time;
-  }
-  get busy(): boolean { return this.busyLeft > 0 || this.dodgeLeft > 0; }
-  get dodging(): boolean { return this.dodgeLeft > 0; }
+  play(anim: number, time: number, slow = 0.6): void { this.busyAnim = anim; this.busyLeft = time; this.slow = slow; this.beat++; }
+  keep(anim: number, time: number): void { if (this.busyAnim !== anim || this.busyLeft <= 0) this.play(anim, time, 1); else this.busyLeft = time; }
+  get busy(): boolean { return this.busyLeft > 0 || this.hop >= 0; }
 
-  update(dt: number, it: Intents, camYaw: number, world: World, solids: Solids, net: Net): void {
-    const self = net.state.self, entity = net.state.entities.get(net.state.me);
-    const down = !!entity && (entity.state & 8) !== 0;
-    this.rooted = down;
-    this.busyLeft = Math.max(0, this.busyLeft - dt); this.faceLeft = Math.max(0, this.faceLeft - dt); this.dodgeWait = Math.max(0, this.dodgeWait - dt);
-    // куда просят идти, в осях мира
-    const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
-    let wx = fx * it.moveY - fz * it.moveX, wz = fz * it.moveY + fx * it.moveX;
-    const push = Math.min(1, Math.hypot(wx, wz));
-    if (push > 0.001) { const l = Math.hypot(wx, wz); wx /= l; wz /= l; }
-    if (self.stamina <= 1) this.tired = true; else if (self.stamina > 14) this.tired = false;
-    const k = self.speed > 0 ? self.speed / 100 : 1;
-    const wet = 1 - 0.45 * clamp(this.water / 0.9, 0, 1);
-    let speed = 0;
-    if (push > 0.05 && !down) speed = (it.sprint && !this.tired ? RUN : WALK * clamp(push * 1.15, 0.35, 1)) * k * wet;
-    if (this.busyLeft > 0) speed *= this.slow;
+  private sync(poses: readonly Pose[]): void {
+    const p = this.frame ? poses[this.frame] : undefined;
+    if (p) { toWorld(p, this.x, this.y, this.z, this.at); this.wyaw = this.yaw + p.yaw; } else { this.at.x = this.x; this.at.y = this.y; this.at.z = this.z; this.wyaw = this.yaw; }
+  }
 
-    if (it.dodge && !down && this.dodgeLeft <= 0 && this.dodgeWait <= 0 && self.stamina >= B.hero.dodgeCost * 0.5) {
-      this.dodgeYaw = push > 0.1 ? Math.atan2(wx, wz) : this.yaw + (push > 0.1 ? 0 : Math.PI);
-      this.dodgeLeft = DODGE; this.dodgeWait = B.hero.dodgeCooldown; this.busyLeft = 0; this.beat++;
-      this.onDodge?.(this.dodgeYaw);
+  /** Сделать то, что предложено в leap. */
+  jump(poses: readonly Pose[]): void { if (this.canLeap && this.hop < 0) this.go(this.leap, poses); }
+  private go(q: Leap, poses: readonly Pose[]): void {
+    const a = this.frame ? poses[this.frame] : undefined, b = q.frame ? poses[q.frame] : undefined;
+    this.sync(poses);
+    if (b) toLocal(b, this.at.x, this.at.y, this.at.z, this.from); else { this.from.x = this.at.x; this.from.y = this.at.y; this.from.z = this.at.z; }
+    this.yaw += (a?.yaw ?? 0) - (b?.yaw ?? 0);
+    if (!q.frame) this.ground = q.y;
+    this.frame = q.frame; this.goal.x = q.x; this.goal.y = q.y; this.goal.z = q.z; this.goalRoof = q.roof; this.hopKind = q.kind;
+    this.x = this.from.x; this.y = this.from.y; this.z = this.from.z; this.vx = this.vz = this.vy = 0;
+    this.hopTime = q.kind === 'climb' || q.kind === 'descend' ? 1.15 : q.kind === 'cross' ? 0.42 : 0.52; this.arc = q.kind === 'board' ? 0.18 : q.kind === 'cross' ? 0.1 : 0.05;
+    this.hop = 0; this.canLeap = false; this.beat++; this.onHop?.(q.kind);
+  }
+  private set(kind: HopKind, frame: number, x: number, y: number, z: number, roof = false): void { const q = this.leap; q.kind = kind; q.frame = frame; q.x = x; q.y = y; q.z = z; q.roof = roof; this.canLeap = true; }
+
+  update(dt: number, it: Intents, world: World, poses: readonly Pose[], trainSpeed: number, net: Net): void {
+    const s = net.state, self = s.self, me = s.entities.get(s.me), down = !!me && (me.state & 2) !== 0;
+    this.yaw -= it.lookX; this.pitch = clamp(this.pitch + it.lookY, -1.45, 1.45);
+    this.busyLeft = Math.max(0, this.busyLeft - dt); this.thud = Math.max(0, this.thud - dt * 3.2);
+    const wantLow = down || (it.crouch && this.hop < 0) ? 1 : 0; this.crouch += (wantLow - this.crouch) * ease(11, dt);
+
+    if (this.hop >= 0) { this.fly(dt); this.sync(poses); this.send(net, down); return; }
+
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw); let wx = fx * it.moveY - fz * it.moveX, wz = fz * it.moveY + fx * it.moveX;
+    const push = Math.min(1, Math.hypot(wx, wz)); if (push > 0.001) { const l = Math.hypot(wx, wz); wx /= l; wz /= l; }
+    if (self.stamina <= 1) this.tired = true; else if (self.stamina > 18) this.tired = false;
+    const run = it.sprint && !this.tired && it.moveY > 0.3 && this.crouch < 0.5 && !down;
+    let speed = push < 0.05 || down ? 0 : (run ? RUN : WALK * clamp(push * 1.1, 0.3, 1) * (it.moveY < -0.2 ? 0.8 : 1)) * (self.speed > 0 ? self.speed / 100 : 1);
+    speed *= (1 - 0.5 * this.crouch) * (1 - 0.45 * clamp(this.water / 0.8, 0, 1)); if (this.busyLeft > 0) speed *= this.slow;
+    this.breath = clamp(this.breath + (run ? dt / 7 : -dt / 9), 0, 1);
+    const e = ease(speed > 0 ? 10 : 13, dt); this.vx += (wx * speed - this.vx) * e; this.vz += (wz * speed - this.vz) * e;
+    if (speed === 0 && Math.abs(this.vx) + Math.abs(this.vz) < 0.04) this.vx = this.vz = 0;
+
+    const ox = this.x, oz = this.z; this.canLeap = false;
+    if (this.frame === 0) this.outside(dt, world, poses, trainSpeed, wx, wz, push); else this.inside(dt, world, poses, trainSpeed, wx, wz, push);
+    if (this.hop < 0) {
+      const step = Math.hypot(this.x - ox, this.z - oz), real = dt > 0 ? step / dt : 0; this.speed += (Math.min(real, 8) - this.speed) * ease(16, dt); this.way += Math.min(step, 0.5);
     }
-    if (this.dodgeLeft > 0) {
-      const p = this.dodgeLeft / DODGE, v = DODGE_LEN / DODGE * (0.45 + 1.1 * p) * k;
-      this.dodgeLeft = Math.max(0, this.dodgeLeft - dt);
-      this.vx = Math.sin(this.dodgeYaw) * v; this.vz = Math.cos(this.dodgeYaw) * v;
-    } else {
-      // Разворот гасит ход: тело сначала поворачивается, потом разгоняется.
-      const want = Math.atan2(wx, wz), off = speed > 0 ? Math.abs(turn(this.yaw, want)) : 0;
-      if (off > 1.2 && this.busyLeft <= 0) speed *= 0.55;
-      const e = ease(speed > 0 ? 9 : 12, dt);
-      this.vx += (wx * speed - this.vx) * e; this.vz += (wz * speed - this.vz) * e;
-      if (speed === 0 && Math.hypot(this.vx, this.vz) < 0.05) this.vx = this.vz = 0;
-      const before = this.yaw;
-      if (this.faceLeft > 0) this.yaw += turn(this.yaw, this.faceYaw) * ease(22, dt);
-      else if (speed > 0) this.yaw += clamp(turn(this.yaw, want) * ease(12, dt), -11 * dt, 11 * dt);
-      const spin = turn(before, this.yaw) / Math.max(dt, 1e-3);
-      this.roll += (clamp(-spin * this.speed * 0.006, -0.16, 0.16) - this.roll) * ease(8, dt);
-    }
-    if (this.rooted) this.vx = this.vz = 0;
-    const ox = this.x, oz = this.z;
-    const dx = this.vx * dt, dz = this.vz * dt;
-    if (dx !== 0 || dz !== 0) {
-      world.slide(ox, oz, dx, dz, R, this.to);
-      solids.push(this.to, R);
-      if (world.walkable(this.to.x, this.to.z)) { this.x = this.to.x; this.z = this.to.z; }
-    }
-    const step = Math.hypot(this.x - ox, this.z - oz), real = dt > 0 ? step / dt : 0;
-    const gain = (real - this.speed) / Math.max(dt, 1e-3);
-    this.lean += (clamp(gain * 0.006 + real * 0.012, -0.14, 0.2) - this.lean) * ease(9, dt);
-    this.speed += (real - this.speed) * ease(18, dt);
-    this.way += step;
+    this.sync(poses); this.send(net, down);
+  }
+
+  private outside(dt: number, world: World, poses: readonly Pose[], v: number, wx: number, wz: number, push: number): void {
+    const to = this.to; world.slide(this.x, this.z, this.vx * dt, this.vz * dt, R, to); const hit = pushOutside(poses, to, this.y + 0.4, R);
+    if (hit || world.walkable(to.x, to.z)) { this.x = to.x; this.z = to.z; }
     this.water = world.water(this.x, this.z);
-    const ground = world.height(this.x, this.z);
-    this.y += (ground - this.y) * ease(Math.abs(ground - this.y) > 1.5 ? 60 : 22, dt);
-
-    this.anim = down ? Anim.down : this.dodgeLeft > 0 ? Anim.dodge : this.busyLeft > 0 ? this.busyAnim
-      : this.water > 0.95 ? Anim.swim : this.speed > (WALK + RUN) / 2 ? Anim.run : this.speed > 0.35 ? Anim.walk : Anim.idle;
-    net.sendMove(this.x, this.z, this.yaw, this.anim | (this.beat & 1) << 7, this.lift);
+    const ground = this.ground = world.height(this.x, this.z);
+    if (this.y > ground + 0.25 || this.vy < 0) {
+      this.vy -= 12 * dt; this.y += this.vy * dt;
+      if (this.y <= ground) { this.land(-this.vy); this.y = ground; this.vy = 0; }
+    } else this.y += (ground - this.y) * ease(20, dt);
+    // Подножка рядом: на стоящий поезд заходим сами, на ходу — по кнопке.
+    let best = 1e9;
+    for (let f = 1; f <= CARS; f++) {
+      const p = poses[f], d = car(f); if (!p || !d || Math.abs(p.x - this.x) + Math.abs(p.z - this.z) > 13) continue;
+      toLocal(p, this.x, this.y, this.z, this.l);
+      for (let i = 0; i < d.steps.length; i++) {
+        const q = d.steps[i]!, k = Math.hypot(this.l.x - q.x, this.l.z - q.z); if (k > Math.max(q.r + 0.35, Math.abs(v) > 0.5 ? TRAIN.board.reach : 0) || k > best) continue;
+        best = k; this.set('board', f, q.to[0], d.floor, q.to[1]);
+        const c = Math.cos(p.yaw), n = Math.sin(p.yaw), side = -Math.sign(q.x), lx = wx * c - wz * n;
+        this.leanOut = lx * side;
+      }
+      if (best > 1e8) for (let i = 0; i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.hypot(this.l.x - q.x, this.l.z - q.z) < q.r + 0.5) { best = 5; this.set('climb', f, q.top[0], d.roof, q.top[1], true); this.leanOut = 0; } }
+    }
+    if (this.canLeap && this.leap.kind === 'board' && Math.abs(v) < 1.2 && push > 0.3 && this.leanOut > 0.55) this.go(this.leap, poses);
   }
+
+  private inside(dt: number, world: World, poses: readonly Pose[], v: number, wx: number, wz: number, push: number): void {
+    const f = this.frame, d = car(f)!, to = this.to; slideInside(f, this.x, this.z, this.vx * dt, this.vz * dt, this.roof, to); this.x = to.x; this.z = to.z; this.water = 0;
+    this.y += ((this.roof ? d.roof : d.floor) - this.y) * ease(20, dt);
+    if (this.roof) {
+      for (let i = 0; i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.hypot(this.x - q.top[0], this.z - q.top[1]) < 0.9) this.set('descend', f, clamp(q.x, -0.7, 0.7), d.floor, clamp(q.z, d.rooms[d.rooms.length - 1]!.z[0] + 0.3, d.rooms[0]!.z[1] - 0.3)); }
+      this.across(f, poses, wz, push, true); return;
+    }
+    let side: Step | null = null;
+    for (let i = 0; i < d.steps.length; i++) { const q = d.steps[i]!; if (Math.abs(this.z - q.to[1]) < 0.55 && Math.abs(this.x - q.to[0]) < 0.42) { side = q; break; } }
+    if (side) {
+      const out = Math.sign(side.x), p = poses[f]!; toWorld(p, side.x + out * 0.35, 0, side.z, this.l);
+      // На ходу несёт вперёд вместе с поездом.
+      const carry = v * 0.35, x = this.l.x + Math.sin(p.yaw) * carry, z = this.l.z + Math.cos(p.yaw) * carry; this.set('alight', 0, x, world.height(x, z), z);
+      if (Math.abs(v) < 1.2 && push > 0.3 && wx * out > 0.6) { this.go(this.leap, poses); return; }
+    }
+    for (let i = 0; !this.canLeap && i < d.ladders.length; i++) { const q = d.ladders[i]!; if (Math.hypot(this.x - q.x, this.z - q.z) < 0.95) this.set('climb', f, q.top[0], d.roof, q.top[1], true); }
+    this.across(f, poses, wz, push, false);
+  }
+  /** Через сцепку в соседний вагон: идём в торец — перешагиваем сами. */
+  private across(f: number, poses: readonly Pose[], wz: number, push: number, roof: boolean): void {
+    const d = car(f)!, rooms = d.rooms, dir = Math.sign(wz), n = f - dir, o = car(n); if (!o || !poses[n] || push < 0.3 || Math.abs(wz) < 0.6) return;
+    const end = roof ? d.len / 2 - 0.35 : dir > 0 ? rooms[0]!.z[1] - 0.2 : -rooms[rooms.length - 1]!.z[0] - 0.2;
+    if (dir * this.z < end || (!roof && Math.abs(this.x - (f === 1 ? 0.55 : 0)) > 0.6)) return;
+    const far = dir > 0 ? o.rooms[o.rooms.length - 1]!.z[0] + 0.45 : o.rooms[0]!.z[1] - 0.45, z = roof ? -dir * (o.len / 2 - 0.6) : far;
+    this.set('cross', n, roof ? clamp(this.x, -0.6, 0.6) : n === 1 ? 0.55 : clamp(this.x, -0.15, 0.15), roof ? o.roof : o.floor, z, roof); this.go(this.leap, poses);
+  }
+
+  private fly(dt: number): void {
+    this.hop = Math.min(1, this.hop + dt / this.hopTime); const t = this.hop, a = this.from, b = this.goal, up = this.hopKind === 'climb', slow = up || this.hopKind === 'descend';
+    // По лестнице сначала вверх, потом вперёд; прыжок — дугой.
+    const h = slow ? smooth(up ? 0.6 : 0, up ? 1 : 0.4, t) : smooth(0, 1, t), y = slow ? smooth(up ? 0 : 0.3, up ? 0.8 : 1, t) : smooth(0, this.hopKind === 'board' ? 0.75 : 1, t);
+    const px = this.x, pz = this.z; this.x = lerp(a.x, b.x, h); this.z = lerp(a.z, b.z, h); this.y = lerp(a.y, b.y, y) + Math.sin(Math.PI * t) * this.arc;
+    this.speed = Math.min(4, Math.hypot(this.x - px, this.z - pz) / Math.max(dt, 1e-3));
+    if (t >= 1) { this.hop = -1; this.roof = this.goalRoof; this.land(this.hopKind === 'alight' ? 3.4 : 2); }
+  }
+  private land(v: number): void { this.thud = Math.max(this.thud, clamp(v / 7, 0, 1)); this.onLand?.(v); }
+
+  private send(net: Net, down: boolean): void {
+    this.anim = down ? Anim.down : this.busyLeft > 0 ? this.busyAnim : this.speed > (WALK + RUN) / 2 ? Anim.run : this.crouch > 0.5 ? (this.speed > 0.3 ? Anim.sneak : Anim.sit) : this.speed > 0.3 ? Anim.walk : Anim.idle;
+    // В мире высота считается от земли, в вагоне — от рельса.
+    net.sendMove(this.frame, this.x, this.frame ? this.y : Math.max(0, this.y - this.ground), this.z, this.yaw, this.pitch, this.anim | (this.beat & 1) << 7);
+  }
+  /** Довернуть взгляд к цели: помощь прицелу на касании. */
+  aim(yaw: number, pitch: number, k: number): void { this.yaw += turn(this.yaw, yaw) * k; this.pitch += (pitch - this.pitch) * k; }
 }

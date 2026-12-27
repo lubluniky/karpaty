@@ -7,13 +7,14 @@ import objects from '@data/objects.json';
 import props from '@data/props.json';
 import recipes from '@data/recipes.json';
 
-export interface ObjectDef { gives: string; n: number; also?: string; alsoN?: number; hp: number; tool?: string; act: 'chop' | 'mine' | 'pick'; regrow: number }
-export interface ItemDef { stack: number; kind: string; slot?: string; damage?: number; reach?: number; chop?: number; mine?: number; light?: number; fuel?: number; food?: number; hp?: number; throw?: number }
-export interface BuildDef { hp: number; r: number; solid?: boolean; fixed?: boolean; fuel?: number; start?: number; burn?: number; light?: [number, number]; onWater?: boolean }
+export interface ObjectDef { gives?: string; n?: number; hp: number; tool?: string; act: 'chop' | 'pry' | 'pick'; loot?: Record<string, [number, number]>; blocks?: boolean }
+export interface ItemDef { stack: number; kind: string; slot?: string; damage?: number; reach?: number; chop?: number; pry?: number; light?: number; cone?: number; fire?: number; food?: number; hp?: number; rate?: number; ammo?: string }
+export interface BuildDef { fixed?: boolean; on?: 'window' | 'mount' | 'ground'; hp?: number; r?: number; long?: number; solid?: boolean; light?: number; cone?: number; seats?: number; slots?: number }
 export interface RecipeDef { item?: string; n?: number; build?: string; needs: Record<string, number>; near?: string; time: number }
-export interface MonsterDef { hp: number; r: number; damage: number; reach: number; speed: { sneak: number; walk: number; lunge: number; flee: number }; windup: number; cooldown: number }
+export interface MonsterDef { hp: number; r: number; damage: number; reach: number; speed: Record<string, number>; windup: number; cooldown: number }
 
-export const B = balance;
+export const HERO = balance.hero;
+export const DOWN = balance.down;
 export const OBJECTS = objects as unknown as Record<string, ObjectDef>;
 export const ITEMS = items as unknown as Record<string, ItemDef>;
 export const BUILDS = builds as unknown as Record<string, BuildDef>;
