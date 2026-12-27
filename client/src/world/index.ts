@@ -16,6 +16,7 @@ import { createTerrain } from './terrain.ts';
 import { createTrack } from './track/index.ts';
 import type { World } from './types.ts';
 import { createWeather } from './weather/index.ts';
+import { wetness } from './wet/knob.ts';
 
 export async function readWorld(chapter: number): Promise<WorldData> {
   const get = async (f: string) => { const r = await fetch(`/assets/world/ch${chapter}.${f}`); if (!r.ok) throw new Error(`мир ${chapter}.${f}: ${r.status}`); return r; };
@@ -37,7 +38,7 @@ export function buildWorld(d: WorldData, b: Biome | null = null): World {
   return {
     data: d, sky, weather, air, biome, height, water,
     async init(e: Engine) { engine = e; e.post ??= post; await Promise.all(parts.map((p) => p.init?.(e))); },
-    update(dt, e) { for (const p of parts) p.update(dt, e); },
+    update(dt, e) { for (const p of parts) p.update(dt, e); wetness.follow(dt, weather.now.rain); },
     dispose() { for (const p of parts) p.dispose?.(); if (engine?.post === post) engine.post = null; post.dispose?.(); air.dispose(); },
     length: railLength(d.rail), railAt: (s, out) => railAt(d.rail, s, out), nearestS: (x, z) => nearestS(d.rail, x, z),
     walkable: c.walkable, slide: c.slide, floor: c.floor, nearestObject: c.nearest,
