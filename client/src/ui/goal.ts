@@ -17,6 +17,7 @@ const WANT: Record<string, Want> = {
   'ch1.windows.0': { aboard: true, then: { item: 'nails' } }, 'ch1.windows.1': { aboard: true, then: { fit: 'workbench' } }, 'ch1.windows.2': { aboard: true },
   'ch1.steam.0': { fit: 'firebox' },
   'ch1.depart.0': { fit: 'handbrake' }, 'ch1.depart.1': { aboard: true }, 'ch1.depart.2': { fit: 'throttle' },
+  'ch1.ride.0': { point: 'roof' }, 'ch2.ride.0': { point: 'roof' }, // точка есть, только пока зовут на крышу: game/game.ts, climb()
   'ch1.tree.0': { item: 'saw' }, 'ch1.tree.1': { point: 'tree' }, 'ch1.go_on.0': { aboard: true },
 };
 /** Отказ и вещь, в которой дело. */
