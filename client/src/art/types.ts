@@ -40,7 +40,7 @@ export interface Fx { burst(kind: string, pos: Vector3, dir?: Vector3): void }
 export interface ArtOptions { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }
 export interface Art {
   initArt(o: ArtOptions): void | Promise<void>;
-  preloadArt(kinds: string[]): Promise<unknown>;
+  preloadArt(kinds: string[], step?: (done: number, all: number) => void): Promise<unknown>;
   createTrain(): TrainView; createHands(jacket?: Jacket): HandsView; createPartner(jacket: Jacket, body?: Body): PartnerView; createMavka?(jacket: Jacket, body?: Body): MavkaView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
   fx: Fx;
   updateArt(dt: number, camera: Camera): void;

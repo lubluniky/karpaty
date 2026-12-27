@@ -1,0 +1,24 @@
+{
+ "id": "suitcase-1-open",
+ "sheet": "sheet-case",
+ "bytes": 38116,
+ "gpu_kb": 0,
+ "items": {
+  "suitcase-1-open": {
+   "tris": 2532,
+   "nodes": {
+    "suitcase-1-open": 2532
+   },
+   "min": [
+    -0.256,
+    0.0,
+    -0.442
+   ],
+   "max": [
+    0.256,
+    0.431,
+    0.216
+   ]
+  }
+ }
+}
