@@ -16,19 +16,19 @@
     0.9829
    ],
    "wrist": [
-    -0.9375,
-    -0.2955,
-    0.1837
+    -0.8788,
+    -0.4404,
+    0.1839
    ],
    "elbow": [
-    -0.7949,
-    -0.5167,
-    0.318
+    -0.7791,
+    -0.5394,
+    0.3196
    ],
    "up": [
-    -0.1654,
-    0.9854,
-    -0.0417
+    -0.2734,
+    0.9617,
+    -0.0213
    ]
   },
   "axe_one": {
@@ -143,26 +143,26 @@
   "pull": {
    "dur": 0.8,
    "loop": false,
-   "hit": 0.4
+   "hit": 0.18
   },
   "gather": {
    "dur": 0.7,
    "loop": false,
-   "hit": 0.35
+   "hit": 0.16
   },
   "wood_idle": {
    "dur": 4.0,
    "loop": true
   },
   "wood_stoke": {
-   "dur": 1.1,
+   "dur": 0.95,
    "loop": false,
-   "hit": 0.6
+   "hit": 0.32
   },
   "stoke": {
-   "dur": 1.1,
+   "dur": 0.95,
    "loop": false,
-   "hit": 0.6
+   "hit": 0.32
   },
   "idle": {
    "dur": 2.0,
@@ -176,7 +176,29 @@
    "dur": 1.1,
    "loop": true
   },
+  "axe_build": {
+   "dur": 0.8,
+   "loop": true,
+   "hit": 0.66
+  },
+  "build": {
+   "dur": 0.8,
+   "loop": true,
+   "hit": 0.66
+  },
+  "revive": {
+   "dur": 1.6,
+   "loop": true
+  },
+  "down": {
+   "dur": 4.0,
+   "loop": true
+  },
   "bandage_idle": {
+   "dur": 4.0,
+   "loop": true
+  },
+  "coal_idle": {
    "dur": 4.0,
    "loop": true
   },

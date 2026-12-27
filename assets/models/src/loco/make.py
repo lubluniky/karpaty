@@ -88,7 +88,7 @@ def lights():
 # ход подвижного, радианы и метры при 0 и 1; оси игры. Поворот +z ведёт стрелку по часовой, если смотреть вперёд
 # лобовые окна для мокрого стекла: рамка проёма, верх у них дугой, точный контур — сетка glass.front; лицом по z, без наклона
 PANES = [{"id": n, "mesh": "glass.front", "x": x, "y": 2.785, "z": -.9615, "w": .93, "h": .75} for n, x in (("front_l", .535), ("front_r", -.535))]
-MV = {"regulator": {"axis": "z", "from": .42, "to": 0}, "reverser": {"axis": "x", "from": .42, "to": -.42}, "brake": {"axis": "y", "from": 0, "to": -1.6}, "handbrake": {"axis": "y", "from": 0, "to": 9.42}, "whistle": {"slide": [0, -.06, 0]}, "headlight": {"axis": "z", "from": 2.6, "to": 0},
+MV = {"wood": {"slide": [0, -.50, 0]}, "coal": {"slide": [0, -.72, 0]}, "regulator": {"axis": "z", "from": .42, "to": 0}, "reverser": {"axis": "x", "from": .42, "to": -.42}, "brake": {"axis": "y", "from": 0, "to": -1.6}, "handbrake": {"axis": "y", "from": 0, "to": 9.42}, "whistle": {"slide": [0, -.06, 0]}, "headlight": {"axis": "z", "from": 2.6, "to": 0},
       "needle_boiler": {"axis": "z", "from": -2.356, "to": 2.356}, "needle_brake": {"axis": "z", "from": -2.356, "to": 2.356}, "needle_pipe": {"axis": "z", "from": -2.356, "to": 2.356}, "radio_needle": {"slide": [-.106, 0, 0]}, "firedoor": {"axis": "y", "from": 2.06, "to": 0}, "water_l": {"slide": [0, .20, 0]}, "water_r": {"slide": [0, .20, 0]},
       }
 # куда ложится ладонь: рычаг в покое, k = 0. Отсюда же берёт data/train.json
