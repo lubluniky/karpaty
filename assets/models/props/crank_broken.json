@@ -1,0 +1,12 @@
+{
+ "id": "crank_broken",
+ "layers": "train",
+ "tris": {
+  "static": 260
+ },
+ "lights": [],
+ "mv": {},
+ "bytes": {
+  ".glb": 5604
+ }
+}

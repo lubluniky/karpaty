@@ -1,5 +1,5 @@
 /** Загрузка моделей и текстур. Файл грузится один раз, второй запрос получает тот же. */
-import { DoubleSide, Group, MeshStandardMaterial, NoColorSpace, RepeatWrapping, type AnimationClip, type CompressedArrayTexture, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
+import { DoubleSide, Group, MeshStandardMaterial, NoColorSpace, RepeatWrapping, Vector2, type AnimationClip, type CompressedArrayTexture, type Mesh, type Object3D, type Texture, type WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -35,6 +35,14 @@ export const surfaces = (name: string): Promise<SurfaceSet> => once(sets, name, 
   return surfaceSet(name, c as unknown as CompressedArrayTexture, n as unknown as CompressedArrayTexture, i?.layers ?? [], anisotropy);
 });
 
+/** Общий лист мелких вещей: props/<имя>-color|normal|orm.ktx2, в json вещи `sheet`. tint — для сеток с оттенком в вершинах. */
+const sheets = new Map<string, Promise<{ plain: MeshStandardMaterial; tint: MeshStandardMaterial }>>();
+const sheet = (name: string): Promise<{ plain: MeshStandardMaterial; tint: MeshStandardMaterial }> => once(sheets, name, async () => {
+  const [map, normalMap, orm] = await Promise.all(['color', 'normal', 'orm'].map((k) => texture(`models/props/${name}-${k}.ktx2`))) as [Texture, Texture, Texture];
+  const plain = new MeshStandardMaterial({ name, map, normalMap, normalScale: new Vector2(1, -1), roughnessMap: orm, metalnessMap: orm, aoMap: orm, roughness: 1, metalness: 1 }), tint = plain.clone(); tint.vertexColors = true;
+  return { plain, tint };
+});
+
 const glass = new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false });
 /**
  * Модель из assets/models. Файла ещё нет — null, вместо неё встанет заглушка по размеру.
@@ -52,7 +60,10 @@ export const model = (id: string): Promise<Model | null> => once(models, id, asy
     root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const n = named(m), k = kind(n), cut = cuts.get(n) ?? cuts.get(n.replace(/[._]\d+$/, '')); if (cut) { m.material = cut; m.castShadow = m.receiveShadow = true; return; } m.material = k === 'glass' ? glass : k === 'glow' ? bulb(glows, n) : surf; m.castShadow = k === 'surf'; m.receiveShadow = k !== 'glow'; if (k === 'glass') m.renderOrder = 3; });
     // Вещи клонируются и прячут части по одной (lvl.*, whole/broken): им общий вызов не нужен.
     if (!id.startsWith('props/')) batch = Batch.of(root, surf);
-  } else root.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+  } else {
+    const sh = typeof info.sheet === 'string' ? await sheet(info.sheet) : null;
+    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; if (sh) m.material = m.geometry.hasAttribute('color') ? sh.tint : sh.plain; });
+  }
   return { root, clips: g.animations, info, batch };
 });
 /** gltfpack иногда вешает сетку на безымянного потомка: имя берём с ближайшего названного родителя. */
@@ -62,5 +73,5 @@ function bulb(m: Map<string, MeshStandardMaterial>, name: string): MeshStandardM
   const k = name.split('.')[1]?.replace(/[_\d]*$/, '') || 'lamp'; let g = m.get(k);
   if (!g) { const [c, p] = BULB[k] ?? BULB.lamp!; m.set(k, g = new MeshStandardMaterial({ name: `glow.${k}`, color: 0x000000, emissive: c, emissiveIntensity: p })); } return g;
 }
-const BULB: Record<string, [number, number]> = { lamp: [0xffb066, 9], lamps: [0xffb066, 9], bulb: [0xffb066, 9], dials: [0xffc890, 0.5], gauge: [0xffc890, 0.5], radio: [0xffa040, 1.2], ember: [0xff5a1a, 3], headlight: [0xffe2b0, 24] };
+const BULB: Record<string, [number, number]> = { lamp: [0xffb066, 9], lamps: [0xffb066, 9], bulb: [0xffb066, 9], dials: [0xffc890, 0.5], gauge: [0xffc890, 0.5], radio: [0xffa040, 1.2], ember: [0xff5a1a, 3], headlight: [0xffe2b0, 24], red: [0xff0a04, 5], green: [0x14c85a, 5] };
 function kind(n: string): 'surf' | 'glass' | 'glow' { return n.startsWith('glass') ? 'glass' : n.startsWith('glow') ? 'glow' : 'surf'; }

@@ -1,7 +1,7 @@
 {
  "id": "hands",
  "tris": [
-  9518
+  9440
  ],
  "grips": {
   "flashlight": {
@@ -115,14 +115,22 @@
    "loop": true
   },
   "axe_chop": {
-   "dur": 0.633,
+   "dur": 0.617,
    "loop": false,
    "hit": 0.27
   },
   "axe_attack": {
-   "dur": 0.633,
+   "dur": 0.617,
    "loop": false,
    "hit": 0.27
+  },
+  "ticket_left_idle": {
+   "dur": 5.0,
+   "loop": true
+  },
+  "ticket_right_idle": {
+   "dur": 5.0,
+   "loop": true
   },
   "regulator": {
    "dur": 4.0,
@@ -132,9 +140,85 @@
    "dur": 4.0,
    "loop": true
   },
-  "idle": {
+  "pull": {
+   "dur": 0.8,
+   "loop": false,
+   "hit": 0.4
+  },
+  "gather": {
+   "dur": 0.7,
+   "loop": false,
+   "hit": 0.35
+  },
+  "wood_idle": {
    "dur": 4.0,
    "loop": true
+  },
+  "wood_stoke": {
+   "dur": 1.1,
+   "loop": false,
+   "hit": 0.6
+  },
+  "stoke": {
+   "dur": 1.1,
+   "loop": false,
+   "hit": 0.6
+  },
+  "idle": {
+   "dur": 2.0,
+   "loop": true
+  },
+  "run": {
+   "dur": 0.717,
+   "loop": true
+  },
+  "climb": {
+   "dur": 1.1,
+   "loop": true
+  },
+  "bandage_idle": {
+   "dur": 4.0,
+   "loop": true
+  },
+  "tin_idle": {
+   "dur": 4.0,
+   "loop": true
+  },
+  "flare_idle": {
+   "dur": 4.0,
+   "loop": true
+  },
+  "lantern_idle": {
+   "dur": 5.0,
+   "loop": true
+  },
+  "crowbar_idle": {
+   "dur": 4.0,
+   "loop": true
+  },
+  "crowbar_attack": {
+   "dur": 0.617,
+   "loop": false,
+   "hit": 0.27
+  },
+  "saw_idle": {
+   "dur": 4.0,
+   "loop": true
+  },
+  "saw_chop": {
+   "dur": 0.617,
+   "loop": false,
+   "hit": 0.27
+  },
+  "attack": {
+   "dur": 0.617,
+   "loop": false,
+   "hit": 0.27
+  },
+  "flashlight_attack": {
+   "dur": 0.617,
+   "loop": false,
+   "hit": 0.27
   }
  }
 }

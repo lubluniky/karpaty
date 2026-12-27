@@ -163,6 +163,8 @@ func (t *talker) chapter(g *game.Game, c *chapter) error {
 			return v == ""
 		case "siege":
 			return stop(v)
+		case "ev": // what the script of the chapter tells: r.happen("ev:name")
+			return v != ""
 		case "start", "done":
 			return c.quest(v) >= 0
 		case "stop":
@@ -226,7 +228,7 @@ func (t *talker) push(r *Rules, k talk) {
 }
 
 // happen tells the scenes that something took place: start:<quest>, step:<quest>.<n>,
-// done:<quest>, stop:<stop>, siege:<stop>, depart, after:<scene>, hear:cabin_alone.
+// done:<quest>, stop:<stop>, siege:<stop>, depart, after:<scene>, hear:cabin_alone, ev:<name>.
 func (r *Rules) happen(what string) { r.happenTo(what, nil) }
 
 func (r *Rules) happenTo(what string, p *game.Player) {
@@ -260,6 +262,9 @@ func (r *Rules) begins(s *scene, p *game.Player) {
 func (r *Rules) vira(name string, p *game.Player) {
 	o := r.talker.often[name]
 	if o == nil || !r.questDone(r.ch.Radio) {
+		return
+	}
+	if (name == "low_fire" || name == "low_water") && r.hush() {
 		return
 	}
 	a := &r.s.Air
