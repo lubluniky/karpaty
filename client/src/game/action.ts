@@ -26,6 +26,7 @@ const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker']);
 const NEAR2 = 1.88 ** 2;
 /** Косинус 50°: что дальше от взгляда, то за плечом. */
 const LOOK = 0.64;
+const OPEN = (q: { done: boolean }): boolean => !q.done;
 /** Последняя глава мирная: очередь стоит спокойно, бить некого, кнопки удара нет. */
 const PEACE = 5;
 /** Модель сдвинута от своей точки: рука целит не в пол под точкой, а в саму вещь. Вверх и вперёд по yaw, метры. */
@@ -44,7 +45,7 @@ export class Reach {
   assist = 0.05; touchy = false;
   private readonly hint: ActionHint = { icon: '', key: '', progress: 0, danger: false }; private readonly ask: Action = { do: 0 };
   private wasUse = false; private useIn = 0; private hitWant = 0; private wasAttack = false; private rest = 0; private hitIn = -1; private hold = 0; private holdX = 0; private holdZ = 0; private low = false; private blunt = false; private quit = 0; private back = 0; private sawn = -1; private dry = 0; private tries = 0; private armed = -1e9; private lull = 0; private got = '';
-  /** Дело, за которое взялись последним: по нему рука находит цель. */ readonly touch: Touch = { deed: 'none', obj: -1, seen: null, pos: new Vector3(), dir: new Vector3() }; private readonly p = { x: 0, y: 0, z: 0 };
+  /** Дело, за которое взялись последним: по нему рука находит цель. */ readonly touch: Touch = { deed: 'none', obj: -1, seen: null, pos: new Vector3(), dir: new Vector3() }; private turned = false; private readonly p = { x: 0, y: 0, z: 0 };
   private far = false; private felled = false; private talked = false;
   onTouch: ((t: Touch) => void) | null = null; onSwing: ((d: Deed) => void) | null = null; /** Взялись пилить у верстака; null — бросили. */ onSaw: ((v: Seen | null) => void) | null = null;
   private readonly net: Net; private readonly ui: Ui; private readonly beings: Beings; private readonly want: Want;
@@ -157,7 +158,8 @@ export class Reach {
     if (this.deed === 'saw' && !this.sawNear(h)) this.blunt = true;
     if (foe) { if (this.deed !== 'revive') { this.set('attack', face); this.far = this.low = this.blunt = false; this.spot.set(face.x, face.y + 1.1, face.z); } return; }
     if (this.lull > 0 && (this.deed === 'door' || this.deed === 'none')) { this.set('none'); this.far = false; return; } // только что бились: нажатие вдогонку не откроет дверь и не столкнёт со ступеней
-    if (this.deed === 'none' && this.beings.dawn > 0 && !h.canLeap && this.held().startsWith('ticket')) { this.set('use'); this.spot.copy(d).multiplyScalar(0.5).add(o); } // рассвело, половина в руке: у билета есть оборот
+    if (this.beings.dawn <= 0) this.turned = false; // рассвело, половина в руке: у билета есть оборот. Зовём, пока не прочли; потом и на прощание молчим, но кто опустит глаза на билет, перевернёт его снова
+    if (this.deed === 'none' && this.beings.dawn > 30 && !h.canLeap && (d.y < -0.35 || (!this.turned && this.net.state.quests.some(OPEN))) && this.held().startsWith('ticket')) { this.set('use'); this.spot.copy(d).multiplyScalar(0.5).add(o); }
     if (this.deed === 'use' && h.canLeap && h.leap.kind === 'alight' && this.seen && this.seen.d2 > 1.7) this.set('none'); // стоят в самом проёме: плакат через всю рубку читать не зовём, сход важнее
     if (this.deed === 'none' && h.canLeap && h.leap.kind !== 'cross') { this.set(h.leap.kind); this.far = this.blunt = false; const q = h.leap.rail, p = poses[h.frame]; if (q && p) { toWorld(p, q.x, h.y + (h.roof ? 0.1 : 1.5), q.z, this.p); this.spot.set(this.p.x, this.p.y, this.p.z); } } // ступени важнее ели за ними
   }
@@ -275,6 +277,7 @@ export class Reach {
       case 'use': if (this.ui.fold?.()) { this.rest = 0.35; return; } break;
       default: break;
     }
+    if (d === 'use' && this.beings.dawn > 0 && (!v || (v.name === 'look5' && v.e.frame > 0))) this.turned = true;
     const a = this.clean(d === 'radio' ? Do.talk : d === 'throttle' ? Do.throttle : d === 'brake' ? Do.brake : d === 'whistle' ? Do.whistle : d === 'door' ? Do.door : Do.use); a.id = v?.id;
     if (d === 'throttle') a.n = s.train.throttle === 0 ? 100 : 0; if (d === 'brake') a.n = s.train.brake < 50 ? 100 : 0;
     if (d === 'radio') this.talked = true;
