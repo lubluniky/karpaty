@@ -15,7 +15,7 @@ const engine = createEngine(document.getElementById('view') as HTMLCanvasElement
 
 /** Плотный лес вплотную к рельсам: шаг неровный, есть просветы. */
 function forest(): WorldData {
-  const w = fakeWorld(3); let q = 77; const r = () => { q = (Math.imul(q, 1664525) + 1013904223) >>> 0; return q / 4294967296; }, o: number[][] = [], types = ['spruce', 'sapling', 'rock', 'log', 'stump', 'deadwood', 'fern'];
+  const w = fakeWorld(3); let q = 77; const r = () => { q = (Math.imul(q, 1664525) + 1013904223) >>> 0; return q / 4294967296; }, o: number[][] = [], types = ['spruce', 'sapling', 'rock', 'log', 'stump', 'branch', 'fern'];
   for (let z = -60; z < 316; z += 2.9) for (let x = -124; x < 124; x += 2.9) {
     const a = x + (r() - 0.5) * 2.7, b = z + (r() - 0.5) * 2.7, k = r(), s = r(), v = r(), y = r(), l = Math.abs(a), gap = Math.sin(a * 0.19 + 1.7) * Math.sin(b * 0.15) + 0.4 * Math.sin(a * 0.43 + b * 0.31); if (l < 4.6 || Math.hypot(a - 9, b - 60) < 3.2) continue;
     const t = k < (l < 7 ? 0.3 : 0.62) * (gap > 0.62 ? 0.25 : 1) ? 0 : k < 0.7 ? (k > 0.65 ? 1 : -1) : k < 0.735 ? 2 : k < 0.75 ? 3 : k < 0.765 ? 4 : k < 0.8 ? 5 : k < 0.9 ? 6 : -1; if (t >= 0) o.push([t, (v * 4) | 0, a, b, y * 6.283, t === 2 ? 0.4 + s * 1.1 : 0.78 + s * 0.42]);
@@ -33,6 +33,7 @@ engine.add(createTerrain(d)); engine.add(createTrack(d));
 // небо: только дымка и лучи, настоящее делает forge-2-sky
 const dome = new Mesh(new SphereGeometry(300, 24, 16), new MeshBasicMaterial({ color: 0, side: BackSide, depthWrite: false })); dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome);
 
+if (ask.has('snow')) shared.uSnowy.value.set(num('sz0', -1e4), num('sz1', -9e3), 0, num('snow', 1));
 const flora = createFlora(d), pos = new Vector3(), at = new Vector3(), dir = new Vector3(0, 0, 1);
 let best = 0, bd = 1e9; const nearest = (x: number, z: number, type = 0, v = -1) => { bd = 1e9; for (let i = 0; i < d.count; i++) { const q = Math.hypot(d.x[i]! - x, d.z[i]! - z); if (d.type[i] === type && (v < 0 || d.variant[i]! % 3 === v) && q < bd) { bd = q; best = i; } } return best; };
 const eye = (x: number, z: number, h = 1.62) => pos.set(x, heightAt(d, x, z) + h, z);
@@ -58,6 +59,7 @@ const head: Light = { kind: 'spot', pos: new Vector3(0, 3.1, view === 'cab' ? 23
 engine.mood.beams = num('beams', engine.mood.beams * 0.35); engine.light(torch); engine.light(head); camera.fov = num('fov', 70); camera.near = 0.08; camera.updateProjectionMatrix();
 if (day) { engine.mood.sky.set('#cfd8de'); engine.mood.ground.set('#6d6a5c'); engine.mood.ambient = 2.2; engine.mood.moonPower = 2; engine.mood.fogLow = 0.002; engine.mood.fogAll = 0.002; shared.uFogLow.value.set('#8b979c'); shared.uFogHigh.value.set('#aab6bd'); }
 engine.add(flora);
+if (ask.has('early')) for (let i = 0; i < d.count; i++) if (d.types[d.type[i]!] === ask.get('early')) flora.setObject(i, 1, 0);
 let bench = 0;
 /** lookAt не знает о сдвиге начала, поэтому поворот считаем сами. */
 const aim = () => { dir.subVectors(at, pos).normalize(); camera.position.copy(pos); camera.rotation.set(Math.asin(dir.y), Math.atan2(-dir.x, -dir.z), 0, 'YXZ'); };
@@ -72,5 +74,6 @@ const tally = () => { let calls = 0, tris = 0, shade = 0, shadeTris = 0; const b
 await engine.start();
 // снимок: пара кадров и стоп, чтобы процессор без видеокарты не крутил их зря
 if (!ask.has('live')) { engine.stop(); await new Promise((r) => setTimeout(r, 50)); for (let i = 0; i < 12; i++) engine.frame(i ? 1 / 20 : 1.2); }
+if (ask.has('cut')) { for (let i = 0; i < d.count; i++) if (d.types[d.type[i]!] === ask.get('cut')) flora.setObject(i, 1, 0); for (let i = 0; i < 4; i++) engine.frame(1.5); }
 if (view === 'chop') { const t = num('t', -1); if (t >= 0) { flora.hit(tree, -5.5, 7.5); engine.frame(0.05); if (t > 0) { flora.setObject(tree, 1, 0); engine.frame(t); engine.frame(0.01); } } }
 setTimeout(() => { document.documentElement.dataset.ready = '1'; }, 200);

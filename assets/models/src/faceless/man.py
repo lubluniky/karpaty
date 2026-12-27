@@ -1,0 +1,92 @@
+"""Безбилетник: крой montage-people (hands/wear.py) в гражданском сером, смазанная голова (flesh.py), общий скелет people/rig.py. -> out/faceless.glb
+    . assets/models/src/hands/src; python man.py [man]        STEP=view — только снимок тяжёлой сцены, STEP=clips — клипы и экспорт без запекания"""
+import os, sys; sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hands")]
+from wear import *
+from people import rig as RG, moves
+from kit.model import _raster
+import json, struct, subprocess, tempfile
+KIND = next((a for a in sys.argv[1:] if not a.startswith("-")), "man"); NAME = "faceless" if KIND == "man" else "faceless-" + KIND; STEP = os.environ.get("STEP", "all"); OUT = f"out/{NAME}.glb"; TMP = os.environ.get("KIT", "/root/kit") + "/faceless"; S = int(os.environ.get("SIZE", 2048)); reset()
+h = Human(tall=1.77, gender=1., age=.75, muscle=.35, weight=.35, height=.5); r = h.rig.pos
+# ---- наш скелет на суставах этого тела ----
+MAP = {"root": "Root", "hips": "pelvis", "spine": "spine_01", "chest": "spine_03", "neck": "neck_01", "head": "head", **{f"{a}_{s}": f"{b}_{s}" for s in "lr" for a, b in (("clavicle", "clavicle"), ("upperarm", "upperarm"), ("forearm", "lowerarm"), ("hand", "hand"), ("thumb", "thumb_01"), ("thigh", "thigh"), ("calf", "calf"), ("foot", "foot"), ("toe", "ball"))}}
+at = {k: r[v] for k, v in MAP.items() if v in r}; at["root"] = np.zeros(3); tip = {"head": np.array([0, h.v[h.gv["body"]][:, 1].max(), r["head"][2]])}
+for s in "lr": at[f"fingers_{s}"] = np.mean([r[f"{a}_01_{s}"] for a in FING[1:]], 0); tip |= {f"fingers_{s}": h.tail[f"middle_03_{s}"], f"thumb_{s}": h.tail[f"thumb_03_{s}"], f"toe_{s}": h.tail[f"ball_{s}"]}
+R = RG.human(extra=RG.COAT, at=at, tip=tip)
+os.makedirs('/tmp/stage-people', exist_ok=True); pickle.dump((at, tip), open(f'/tmp/stage-people/{NAME}-rig.pkl', 'wb'))
+def mine(n):
+    if n in ("Root", "root", "pelvis"): return "hips"
+    if n in ("spine_01", "spine_02"): return "spine"
+    if n == "spine_03": return "chest"
+    if n == "neck_01": return "neck"
+    for a, b in (("thumb", "thumb"), ("index", "fingers"), ("middle", "fingers"), ("ring", "fingers"), ("pinky", "fingers"), ("lowerarm", "forearm"), ("ball", "toe")):
+        if n.startswith(a): return b + n[-2:]
+    return n
+CV = np.zeros((len(h.rig.names), len(R.names)));
+for i, n in enumerate(h.rig.names): CV[i, R.names.index(mine(n))] = 1
+def weld(fn):
+    """Веса считаем на сшитой сетке: у двойников по шву развёртки они обязаны совпасть, иначе в движении ткань рвётся."""
+    def f(v, t): u, i = np.unique(np.round(v, 5), axis=0, return_inverse=True); i = i.reshape(-1); w = fn(u, i[t]); return w[i]
+    return f
+def tw(**k): return weld(lambda v, t: transfer(h, v, smooth=5, f=t, **k) @ CV)
+fing = {s: [f"hand_{s}"] + [f"{a}_0{j}_{s}" for a in FING for j in (1, 2, 3)] for s in "lr"}
+ARMS = [f"{a}_{s}" for a in ("upperarm", "lowerarm", "hand") for s in "lr"]
+def diffuse(w, t, n):
+    from scipy.sparse import coo_matrix, diags; e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); A = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(w),) * 2).tocsr(); A = ((A + A.T) > 0).astype(float); A = diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+    for _ in range(n): w = .4 * w + .6 * (A @ w)
+    return w
+def coatw(o):
+    """Пальто: рукав отличаем от бока по расстоянию до оси руки и размываем границу по самой ткани, а не по воздуху."""
+    v, t = verts(o), tris(o); WT = transfer(h, v, drop=("head", *ARMS, *fing["l"], *fing["r"])) @ CV; WA = transfer(h, v, only=ARMS) @ CV; m = np.zeros(len(v))
+    for s, x in (("l", 1), ("r", -1)):
+        a, b, c = r[f"upperarm_{s}"], r[f"lowerarm_{s}"], r[f"hand_{s}"]; d = np.full(len(v), 9.); al = (v - a) @ ((b - a) / np.linalg.norm(b - a))
+        for p, q, hi in ((a, b, 1.), (b, c, 1.4)): e = q - p; k = np.clip((v - p) @ e / (e @ e), 0, hi); d = np.minimum(d, np.linalg.norm(v - p - k[:, None] * e, axis=1))
+        lim = .098 - .022 * RG.step(al, .08, .22); m = np.maximum(m, (1 - RG.step(d, lim - .006, lim + .008)) * RG.step(al, -.012, .050) * (v[:, 0] * x > 0))
+    m = diffuse(m, t, 14)[:, None]; w = diffuse(WT * (1 - m) + WA * m, t, 10); d = RG.coat(v, R, {n: w[:, i] for i, n in enumerate(R.names)}, top=.97, soft=.12); w = np.stack([d.get(n, np.zeros(len(v))) for n in R.names], 1); w = diffuse(w, t, 4); tr = cKDTree(v)
+    def f(q, _): d, i = tr.query(q, 3); k = 1 / (d + 1e-4); return (w[i] * (k / k.sum(1)[:, None])[..., None]).sum(1)
+    return f
+one = lambda k: (lambda v, t: np.eye(len(R.names))[[R.names.index(k)] * len(v)])
+def scene():
+    """Тяжёлая сцена: всё, с чего печём."""
+    def dress():
+        c = coat(spread(h), hem=.50, flare=.055, waist=.022, ease=.017, fold=.008); u, f, _ = h.part("body"); w = h.w[u]; ok = sel(w, h, "head", *fing["l"], *fing["r"]) < .5; f2 = [q for q in f if ok[q].all()]; v = verts(c); nk = r["neck_01"][1]; pin = np.clip((v[:, 1] - (nk - .01)) / .03, 0, 1); cloth(c, ([x[u] for x in lower(h)], f2), [1, 6, 11, 16, 21], settle=20, grow=.035, stiff=20, bend=2., mass=.5, quality=5, pin=pin); return c
+    c, = stage(f"faceless_coat_{KIND}", dress); act(c); mod(c, "SUBSURF", levels=1); apply(c); v = verts(c); n = normals(v.astype(F), tris(c)); col = collar(c, h, up=.075, lean=.034, gap=.36); nk = r["neck_01"][1]; V = v.astype(np.float32); fr = n[:, 2] > .15
+    # борт, швы, карманы: рельеф; износ и вода: краска
+    edge = 1 / (1 + np.exp(-(v[:, 0] + .040) / .002)) * np.exp(-np.maximum(v[:, 0] + .04, 0) / .05); seam = lambda d, w=.003: -np.exp(-(d / w) ** 2) * .0020; ax = np.abs(v[:, 0]); px, py = ax - .125, v[:, 1] - .93 + .22 * (ax - .125); pock = np.clip((.088 - np.abs(px)) / .003, 0, 1) * np.clip((.028 - np.abs(py)) / .003, 0, 1) * fr
+    rel = np.where(fr, edge * .0055 + seam(v[:, 0] + .047, .0018), 0.) + pock * .0045 + seam(v[:, 0]) * (n[:, 2] < -.3) * (v[:, 1] < nk) + noise(V, 26, 5, 3) * .0012; attr(c, "relief", rel); wet = np.clip((.72 - v[:, 1]) / .30, 0, 1) * .65 + np.clip(n[:, 1], 0, 1) * .75 + np.clip(noise(V, (30, 2.4, 30), 2, 3) * 1.2, 0, 1) * .45; attr(c, "wet", np.clip(wet, 0, 1)); worn = np.clip(noise(V, 9, 4, 3) * .9 + .15, 0, 1); mud = np.clip((.585 - v[:, 1]) / .10 + noise(V, 22, 4, 3) * .8, 0, 1)[:, None] * .7; attr(c, "tint", (1 + .45 * worn[:, None]) * (1 - mud) + np.array([1.05, .86, .66]) * .9 * mud); [attr(col, k, np.full((len(col.data.vertices), 3), z)) for k, z in (("tint", 1.25), ("wet", .35), ("relief", 0))]
+    wool = mat("wool", "caban", .30, (.215, .216, .226), sat=0., rough=.92, bump=.34, attrs=("tint", "wet", "relief")); [o.data.materials.clear() or o.data.materials.append(wool) for o in (c, col)]; tr = cKDTree(v[fr]); B_ = []
+    for y in (nk - .11, nk - .25, nk - .39, nk - .53): j = tr.query([.004, y, .17])[1]; q = v[fr][j]; m = n[fr][j]; a = np.cross(m, (0, 1, 0)); a /= np.linalg.norm(a); b = np.cross(m, a); t = np.arange(18) / 18 * 2 * np.pi; B_.append(rings("btn", [q + m * (d + .004) + (np.cos(t)[:, None] * a + np.sin(t)[:, None] * b) * k * .0145 for k, d in ((1, .000), (1.05, .003), (.92, .0045), (.75, .0030), (.3, .0030))]))
+    btn = join("buttons", *B_); btn.data.materials.append(mat("btn", None, tint=(.030, .025, .021), rough=.30, noise=(90, .0004)))
+    z = np.load(f"{TMP}/man-head.npz"); hv = z["v"]; top = h.v[h.gv["body"]][:, 1].max(); eye = h.v[h.gv["helper-l-eye"]].mean(0); k = (top - eye[1]) / (1.752 - 1.640); hv = (hv - [0, 1.640, .115]) * k + [0, eye[1], eye[2] + .004]; from faceless.heavy import keep as kp; m = hv[:, 1] > nk - .035; C = np.c_[z["c"], z["r"]]; tr3 = z["f"][m[z["f"]].all(1)]; u = np.unique(tr3); ix = np.full(len(hv), -1); ix[u] = np.arange(len(u)); hd = big("head", hv[u], ix[tr3]); attr(hd, "tint", C[u, :3] * .72); attr(hd, "wet", 0 * C[u, 3]); attr(hd, "relief", noise(hv[u].astype(np.float32), 340, 3, 2) * .00010); sk = mat("skin", None, tint=(1, 1, 1), rough=.46, attrs=("tint", "relief")); hd.data.materials.append(sk)
+    u, f, uv = h.part("body"); hands = {}
+    for s in "lr": o = mesh("hand_" + s, h.v[u], f, uv); keep(o, sel(h.w[u], h, *fing[s]) + sel(h.w[u], h, f"lowerarm_{s}") * (h.v[u][:, 1] < r[f"hand_{s}"][1] + .05) > .45); mod(o, "SUBSURF", levels=2); apply(o); hands[s] = o
+    hm = mat("skinh", image=f"{SYS}/skins/old_caucasian_male/old_lightskinned_male_diffuse.png", tint=(.33, .47, .66), rough=.42); [o.data.materials.append(hm) for o in hands.values()]
+    legs = [tube(h, "leg_" + s, s, ("thigh", "calf"), .020, .055, .90) for s in "lr"]; dark = mat("trouser", "caban", .22, (.085, .084, .090), sat=0., rough=.88, bump=.2, attrs=("tint", "wet", "relief"))
+    for t in legs: q = verts(t); qn = normals(q.astype(F), tris(t)); q = q - qn * (.020 * RG.step(q[:, 1], .50, .70))[:, None]; setv(t, q); q32 = q.astype(np.float32); t.data.materials.append(dark); attr(t, "tint", np.full((len(q), 3), 1.)); attr(t, "wet", np.clip((.45 - q[:, 1]) / .3, 0, 1)); attr(t, "relief", noise(q32, (26, 5, 26), 7, 3) * .0035 + noise(q32, (8, 24, 8), 8, 2) * .0035 * np.clip((.22 - q[:, 1]) / .12, 0, 1) + np.exp(-((q[:, 0] - np.sign(q[:, 0]) * .1) / .004) ** 2) * (q[:, 2] > .02) * .002)
+    sh, _ = shoes(h, "shoes03"); mod(sh, "SUBSURF", levels=1); apply(sh); sh.data.materials.append(mat("boot", "brown_leather", .4, (.07, .062, .060), sat=.2, rough=.36, noise=(60, .0008)))
+    [o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons)) for o in bpy.data.objects if o.type == "MESH"]
+    # шарф: закрывает шею, поэтому поворот головы дальше человеческого не рвёт кожу
+    c0 = np.array([0, nk + .002, r["neck_01"][2] + .012]); t = np.arange(72) / 72 * 2 * np.pi; RR = []
+    for a_, (y, k) in enumerate(((-.050, .052), (-.030, .066), (-.008, .0725), (.010, .070), (.016, .064), (.026, .0675), (.044, .066), (.056, .058), (.052, .048))): RR.append(np.stack([np.sin(t) * (k + .0035 * np.sin(5 * t + a_)), c0[1] + y + .010 * np.cos(t + .7) - .016 * np.clip(np.cos(t), 0, 1), c0[2] + np.cos(t) * (k * 1.08 + .003 * np.sin(4 * t + a_ * 2)) * np.where(np.cos(t) < 0, .84, 1)], 1))
+    sc_ = rings("scarf", RR, cap=False); act(sc_); mod(sc_, "SUBSURF", levels=2); apply(sc_); q = verts(sc_).astype(np.float32); attr(sc_, "relief", noise(q, (20, 60, 20), 12, 2) * .004); attr(sc_, "tint", np.full((len(q), 3), 1.)); attr(sc_, "wet", np.full(len(q), .3)); sc_.data.materials.append(mat("scarf", "knitted_fleece", .16, (.150, .128, .108), sat=.2, rough=.92, bump=.5, attrs=("tint", "wet", "relief"))); sc_.data.polygons.foreach_set("use_smooth", [True] * len(sc_.data.polygons))
+    return dict(scarf=sc_, coat=c, collar=col, buttons=btn, head=hd, hands=hands, legs=legs, shoes=sh)
+def big(name, v, f):
+    me = bpy.data.meshes.new(name); me.vertices.add(len(v)); me.vertices.foreach_set("co", B(v).astype(np.float32).ravel()); me.loops.add(len(f) * 3); me.loops.foreach_set("vertex_index", f.astype(np.int32).ravel()); me.polygons.add(len(f)); me.polygons.foreach_set("loop_start", np.arange(len(f), dtype=np.int32) * 3); me.update(); o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o); return o
+def low_head(o, tris_=1500): from kit.model import reduce; v, f = reduce(verts(o).astype(np.float32), tris(o), 20000, 5); q = mesh("low_head", v, f); act(q); b = bmesh.new(); b.from_mesh(q.data); bmesh.ops.remove_doubles(b, verts=b.verts[:], dist=.0004); b.to_mesh(q.data); b.free(); mod(q, "DECIMATE", ratio=tris_ / len(tris(q))); apply(q); return q
+def headw(v, t):
+    a, b = r["neck_01"], r["head"]; W = np.zeros((len(v), len(R.names))); y = v[:, 1]; he = RG.step((y - b[1] + .035) * .952 + (v[:, 2] - b[2]) * .306, -.018, .012); ne = RG.step(y, a[1] - .02, a[1] + .03); I = R.names.index; W[:, I("head")] = he; W[:, I("neck")] = (1 - he) * ne; W[:, I("chest")] = (1 - he) * (1 - ne); return W
+M = Man(NAME, R)
+if STEP != "clips":
+    z = scene()
+    if STEP in ("view", "both"): view("out/man-hi.png", views=("front", "34", "back"), light="torch", spp=16); view("out/man-face.png", obs=[z["head"], z["collar"], z["coat"], z["scarf"]], views=("front", "34", "-40:0"), light="torch", size=(420, 480), at=r["head"] + [0, .05, .03], dist=1.25, spp=16); STEP == "view" and sys.exit()
+    M.add(P("coat", z["coat"], 2700, coatw(z["coat"]), 1.), P("collar", z["collar"], 260, tw(only=("neck_01", "spine_03")), 1.1), P("scarf", z["scarf"], 230, tw(only=("neck_01", "spine_03")), .9), P("buttons", z["buttons"], 96, one("chest"), lod=(0,)), P("head", z["head"], 1500, weld(headw), 2.5, low=low_head(z["head"]), ext=.006), *[P("hand_" + s, z["hands"][s], 620, tw(only=fing[s]), 1.7, ext=.004) for s in "lr"], *[P("leg_" + s, t, 240, tw(only=(f"calf_{s}", f"thigh_{s}")), .8) for s, t in zip("lr", z["legs"])], P("shoes", z["shoes"], 520, tw(only=("foot_l", "foot_r", "ball_l", "ball_r", "calf_l", "calf_r")), 1.1, ext=.006)); M.build(S)
+else: M.load()
+# ---- порядок рассыпания в альфу цвета ----
+if M.tex["color"].mode != "RGBA":
+    n = M.tex["color"].width; tri = np.full((n, n), -1, np.int64); bar = np.zeros((n, n, 3)); _raster(M.UV.astype(float), M.FA, n, 0., tri, bar); m = tri >= 0; q = (M.V[M.FA[tri[m]]] * bar[m][..., None]).sum(1).astype(np.float32); d = noise(q, 15, 31, 4) + .22 * noise(q, 130, 32, 2); d = .02 + .96 * np.argsort(np.argsort(d)) / len(d); from scipy.ndimage import distance_transform_edt as edt; ix = edt(~m, return_distances=False, return_indices=True); a = np.zeros((n, n), np.float32); a[m] = d; a = a[ix[0], ix[1]]; im = M.tex["color"].convert("RGBA"); im.putalpha(Image.fromarray((a * 255 + .5).astype(np.uint8))); M.tex["color"] = im
+if M.tex['orm'].width == M.tex['color'].width: M.tex['orm'] = M.tex['orm'].resize((M.tex['orm'].width // 2,) * 2, Image.LANCZOS)
+moves.faceless(M, only=os.environ["CLIPS"].split(",") if os.environ.get("CLIPS") else None); M.extras = {"look": KIND, "height": 1.77, **getattr(M, "more", {})}
+def export(path):
+    """Как Model.save, но материал двусторонний: полы пальто видно изнутри."""
+    raw = path + ".raw"; M.save(raw + ".glb", lods=(.36, .10), raw=True); b = open(raw + ".glb", "rb").read(); n = struct.unpack("<I", b[12:16])[0]; j = json.loads(b[20:20 + n]); j["materials"][0]["doubleSided"] = True; t = json.dumps(j).encode(); t += b" " * (-len(t) % 4); rest = b[20 + n:]; open(raw + ".glb", "wb").write(struct.pack("<III", 0x46546C67, 2, 20 + len(t) + len(rest)) + struct.pack("<II", len(t), 0x4E4F534A) + t + rest)
+    q = subprocess.run([os.environ["KIT"] + "/gltfpack", "-i", raw + ".glb", "-o", path, "-kn", "-km", "-ke", "-cc", "-vt", "14", "-vn", "10", "-tc", "-tq", "9", "-tj", "8", "-tu", "normal"], capture_output=True, text=True); print(q.stdout[-300:], q.stderr[-500:]); q.returncode and sys.exit("gltfpack"); os.replace(raw + ".json", path[:-4] + ".json"); os.remove(raw + ".glb"); i = json.load(open(path[:-4] + ".json")); i["pace"] = {k: c["pace"] for k, c in i["clips"].items() if "pace" in c}; json.dump(i, open(path[:-4] + ".json", "w"), ensure_ascii=False, indent=1); M.log(path, f"{os.path.getsize(path) / 1e6:.2f} МБ", i["tris"], {k: c["dur"] for k, c in i["clips"].items()})
+export(OUT); [M.tex[k].convert("RGB").resize((1024, 1024)).save(f"out/{NAME}-{k}.jpg") for k in M.tex]

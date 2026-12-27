@@ -94,12 +94,13 @@ ShaderChunk.fog_pars_fragment = /* glsl */`
       if ( far <= 0.0 ) continue;
       vec3 axis = uBeamDir[ i ].xyz, w = cameraPosition - uBeamPos[ i ].xyz;
       float c2 = uBeamDir[ i ].w * uBeamDir[ i ].w, b = dot( dir, axis ), e = dot( axis, w ), n = dot( w, dir );
-      float A = b * b - c2, B = b * e - c2 * n, D = B * B - A * ( e * e - c2 * dot( w, w ) );
+      float A = b * b - c2, B = b * e - c2 * n, C = e * e - c2 * dot( w, w ), D = B * B - A * C;
       if ( D <= 0.0 ) continue;
-      A = abs( A ) < 1e-4 ? 1e-4 : A;
-      float q = sqrt( D ), r0 = ( - B - q ) / A, r1 = ( - B + q ) / A, t0 = 0.0, t1 = d;
-      if ( A < 0.0 ) { t0 = max( 0.0, r1 ); t1 = min( d, r0 ); }
-      else if ( b > 0.0 ) t0 = max( 0.0, r0 > r1 ? r0 : r1 );
+      // Взгляд вдоль края конуса: A около нуля. Корни без вычитания близких чисел, иначе по кадру идёт пунктирная дуга.
+      if ( abs( A ) < 1e-7 ) A = A < 0.0 ? -1e-7 : 1e-7;
+      float q = B < 0.0 ? sqrt( D ) - B : - sqrt( D ) - B, r0 = q / A, r1 = C / q, t0 = 0.0, t1 = d;
+      if ( A < 0.0 ) { t0 = max( 0.0, min( r0, r1 ) ); t1 = min( d, max( r0, r1 ) ); }
+      else if ( b > 0.0 ) t0 = max( 0.0, max( r0, r1 ) );
       else t1 = min( d, min( r0, r1 ) );
       if ( t1 <= t0 || e + b * 0.5 * ( t0 + t1 ) <= 0.0 ) continue;
       // Ближе всего к оси: там ярче. Дальше света уже нет.

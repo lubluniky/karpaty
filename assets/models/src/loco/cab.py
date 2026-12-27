@@ -56,7 +56,7 @@ def shell():
         for v in (1.58, 2.42): cyl((s * .45, v, ZB), (s * .45, v, ZB + .055), .009, ST, 7)
     box((0, 3.02, ZB), (.79, .04, .036), K, .004); box((0, Y0 + .006, ZB + .03), (.75, .014, .10), "iron:step", .003)
     # потолок: лист дугой, рёбра с заклёпками, вентиляционный люк
-    N = 10; xs = [WX - i / N * 2 * WX for i in range(N + 1)]; add("ceil", [(x, top(x), z) for z in (ZB, ZF) for x in xs], [(i, i + 1, N + 2 + i, N + 1 + i) for i in range(N)], C + ":ceil", 0, 1, True, 60)
+    N = 10; xs = [WX - i / N * 2 * WX for i in range(N + 1)]; add("ceil", [(x, top(x), z) for z in (ZB, ZF) for x in xs], [(i, i + 1, N + 2 + i, N + 1 + i) for i in range(N)], C + ":ceil", 0, 1, True, 60); inward(OBJ[-1], (0, 1.5, -2.1))
     for z in (-1.02, -1.62, -2.30, -3.24):
         for i in range(N):
             a, b = Vector((xs[i], top(xs[i]) - .001, z)), Vector((xs[i + 1], top(xs[i + 1]) - .001, z)); beam(a, b, .055, .010, C + ":rib", 0); 
@@ -81,12 +81,12 @@ def boiler():
     for a in range(9): t = (a + 1) / 10 * math.pi; dome((-.525 * math.cos(t), Yc + .525 * math.sin(t), ZP + .006), (0, 0, -1), .013, K + ":back", 7, .55)
     for x, y in ((-.46, 1.95), (.46, 1.95), (-.16, 2.42), (.16, 2.42)): flange((x, y, ZP), (0, 0, -1), .034, .008, BR, 0, seg=12); hexa((x, y, ZP - .008), (0, 0, -1), .020, .020, BR)
     # обшивка сверху, где котёл уходит за стену, и пояс
-    lathe([(R0 + .012, -.02), (R0 + .012, .012)], (0, Yc, ZP + .045), (0, 0, 1), "brass:band", 40)
+    lathe([(R0 - .004, -.02), (R0 + .012, -.018), (R0 + .012, .012), (R0 - .004, .014)], (0, Yc, ZP + .045), (0, 0, 1), "brass:band", 40, cap=False, end=False)
     # рама шуровки
     plate(rrect(-.245, 1.425, .245, 1.855, .13, 6), [hole], lambda u, v, d: (u, v, ZP - d), .024, HOT, .004)
     for i in range(12): t = i / 12 * math.tau + .26; hexa((.213 * math.copysign(abs(math.cos(t)) ** .75, math.cos(t)), 1.64 + .183 * math.copysign(abs(math.sin(t)) ** .75, math.sin(t)), ZP - .024), (0, 0, -1), .012, .012, "iron:hot")
     # горловина
-    q = rrect(-.18, 1.50, .18, 1.78, .11, 6); n = len(q); add("glow.furnace", [(u, v, z) for z in (ZP - .02, ZP + .12) for u, v in q], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], "fire.wall", 0, 1, True, 60)
+    q = rrect(-.18, 1.50, .18, 1.78, .11, 6); n = len(q); add("glow.furnace", [(u, v, z) for z in (ZP - .02, ZP + .12) for u, v in q], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], "fire.wall", 0, 1, True, 60); inward(OBJ[-1], (0, 1.64, ZP + .05))
     box((0, 1.475, ZP - .07), (.44, .016, .13), HOT, .004); 
     for x in (-.17, .17): box((x, 1.445, ZP - .045), (.014, .06, .08), HOT, .002)
     # дверца: литая, с рёбрами, глазком и ручкой; ось слева
@@ -100,11 +100,11 @@ def boiler():
     cyl((.262, 1.47, ZP - .054), (.262, 1.81, ZP - .054), .008, ST, 8); box((-.262, 1.64, ZP - .035), (.03, .09, .045), HOT, .004)
     # нутро топки
     x, y0, y1, z0, z1 = .42, 1.24, 2.18, ZP + .10, .22
-    add("glow.furnace", [(-x, y0, z0), (x, y0, z0), (x, y1 - .15, z0), (-x, y1 - .15, z0), (-x, y0, z1), (x, y0, z1), (x, y1 - .15, z1), (-x, y1 - .15, z1), (-.22, y1, z0), (.22, y1, z0), (.22, y1, z1), (-.22, y1, z1)], [(0, 3, 7, 4), (1, 5, 6, 2), (4, 7, 11, 10, 6, 5), (3, 8, 11, 7), (2, 6, 10, 9), (8, 9, 10, 11)], "fire.wall", 0, 1, False)
-    add("glow.furnace", [(-x, y0, z0), (-.18, y0, z0), (-.18, 1.80, z0), (-x, 1.80, z0), (.18, y0, z0), (x, y0, z0), (x, 1.80, z0), (.18, 1.80, z0), (-x, y1, z0), (x, y1, z0), (-.18, 1.49, z0), (.18, 1.49, z0)], [(0, 1, 2, 3), (4, 5, 6, 7), (3, 6, 9, 8), (1, 4, 11, 10)], "fire.wall", 0, 1, False)
+    add("glow.furnace", [(-x, y0, z0), (x, y0, z0), (x, y1 - .15, z0), (-x, y1 - .15, z0), (-x, y0, z1), (x, y0, z1), (x, y1 - .15, z1), (-x, y1 - .15, z1), (-.22, y1, z0), (.22, y1, z0), (.22, y1, z1), (-.22, y1, z1)], [(0, 3, 7, 4), (1, 5, 6, 2), (4, 7, 11, 10, 6, 5), (3, 8, 11, 7), (2, 6, 10, 9), (8, 9, 10, 11)], "fire.wall", 0, 1, False); inward(OBJ[-1], (0, 1.62, -.4))
+    add("glow.furnace", [(-x, y0, z0), (-.18, y0, z0), (-.18, 1.80, z0), (-x, 1.80, z0), (.18, y0, z0), (x, y0, z0), (x, 1.80, z0), (.18, 1.80, z0), (-x, y1, z0), (x, y1, z0), (-.18, 1.49, z0), (.18, 1.49, z0)], [(0, 1, 2, 3), (4, 5, 6, 7), (3, 6, 9, 8), (1, 4, 11, 10)], "fire.wall", 0, 1, False); inward(OBJ[-1], (0, 1.62, -.4))
     box((0, 1.93, -.02), (.84, .07, .46), "fire.wall", .01, (-.38, 0, 0), name="glow.furnace"); n = 20
     def bed(u, w): return 1.335 + .055 * noise.noise(Vector((u * 9, w * 9, 1))) + .045 * noise.noise(Vector((u * 24, w * 24, 4))) + .05 * (w ** 2)
-    add("glow.firebed", [(-x + 2 * x * i / n, bed(i / n - .5, j / n), z0 + (z1 - z0) * j / n) for j in range(n + 1) for i in range(n + 1)], [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)], "fire.bed", 0, 1, True, 60)
+    add("glow.firebed", [(-x + 2 * x * i / n, bed(i / n - .5, j / n), z0 + (z1 - z0) * j / n) for j in range(n + 1) for i in range(n + 1)], [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)], "fire.bed", 0, 1, True, 60); inward(OBJ[-1], (0, 3, -.4))
 
 def fittings():
     # регулятор: сальник, сектор, длинный рычаг влево вверх, к руке машиниста
@@ -121,7 +121,7 @@ def fittings():
             flange((x, y, ZP), (0, 0, -1), .030, .008, BR, 0, seg=12); cyl((x, y, ZP - .008), (x, y, z), .013, BR, 10); box((x, y, z), (.036, .040, .036), BR, .005); cyl((x, y, z), (x, y - k * .042, z), .015, BR, 6); cyl((x - s * .018, y, z), (x - s * .046, y, z), .011, BR, 6)
             cyl((x + s * .018, y, z), (x + s * .040, y, z), .010, BR, 8); beam((x + s * .044, y - .012, z), (x + s * .044, y + .075 * k, z), .010, .016, BR, .003, (1, 0, 0)); ball((x + s * .044, y + .082 * k, z), .011, RED, 8)
         cyl((x, 1.90, z), (x, 2.20, z), .0085, "glass", 10, 0, name="glass.gauge_" + n)
-        with node("mv.water_" + n, (x, 1.905, z)): cyl((x, 1.905, z), (x, 2.195, z), .0062, "water", 8, 0)
+        with node("mv.water_" + n, (x, 1.905, z)): cyl((x, 1.700, z), (x, 1.912, z), .0060, "enamel:water", 8, 0)
         box((x, 2.05, z + .036), (.075, .25, .003), "dial:chevron", 0, name="glow.dials")["face"] = (x, 2.05, .0375, 3, .125)
         for dx in (-.040, .040): box((x + dx, 2.05, z + .004), (.003, .25, .066), "glass", 0, name="glass.guard_" + n)
         box((x, 2.05, z - .030), (.078, .25, .003), "glass", 0, name="glass.guard_" + n)
@@ -185,8 +185,8 @@ def radio():
     x, y, z = -.86, 1.955, -1.11; box((x, y - .012, z - .005), (.38, .018, .24), "veneer:shelf", .004)
     for dx in (-.14, .14): beam((x + dx, y - .02, ZF - .01), (x + dx, y - .15, ZF - .01), .016, .010, ST, .002, (0, 0, 1)); beam((x + dx, y - .024, z - .09), (x + dx, y - .14, ZF - .015), .016, .008, ST, .002)
     box((x, y + .095, z), (.30, .19, .17), "paint:radio", .010); box((x, y + .095, z - .087), (.27, .165, .008), "iron:face", .004)
-    box((x + .055, y + .135, z - .093), (.13, .050, .006), "iron:dark", .003); box((x + .055, y + .135, z - .0965), (.115, .036, .002), "dial:radio", 0, name="glow.dials")["face"] = (x + .055, y + .135, .0575, 4, .018); box((x + .055, y + .135, z - .0985), (.118, .039, .001), "glass", 0, name="glass.radio")
-    with node("mv.radio_needle", (x + .055, y + .135, z - .0980)): box((x + .040, y + .135, z - .0978), (.0014, .032, .0004), "paint:red", 0)
+    box((x + .055, y + .135, z - .093), (.13, .050, .006), "iron:dark", .003); box((x + .055, y + .135, z - .0965), (.115, .036, .002), "dial:radio", 0, name="glow.scale")["face"] = (x + .055, y + .135, .0575, 4, .018); box((x + .055, y + .135, z - .0985), (.118, .039, .001), "glass", 0, name="glass.radio")
+    with node("mv.radio_needle", (x + .055, y + .135, z - .0980)): box((x + .108, y + .135, z - .0978), (.0014, .032, .0004), "paint:red", 0)
     for i in range(7): box((x - .075, y + .055 + i * .014, z - .092), (.085, .005, .006), "iron:dark", .001)
     for i, (dx, r) in enumerate(((.005, .014), (.045, .011), (.085, .011), (.115, .008))): lathe([(r, 0), (r, .012), (r * .8, .016), (0, .016)], (x + dx, y + .062, z - .091), (0, 0, -1), "black", 12); box((x + dx, y + .062 + r * .5, z - .1078), (.0016, r * .8, .001), "enamel", 0)
     for i, dx in enumerate((-.108, -.088)): lathe([(.006, 0), (.006, .004), (0, .009)], (x + dx, y + .165, z - .091), (0, 0, -1), "lampglass:%d" % i, 9, name="glow.radio_%d" % i)
@@ -220,7 +220,7 @@ def stores():
         beam((x0, Y0 + H + .005, -2.55), (x1, Y0 + H + .005, -2.55), .050, .010, ST, .002)
     # уголь слева: куча из кусков
     n = 12; bx = lambda i: .42 + .68 * i / n; bz = lambda j: -3.28 + .72 * j / n; hh = lambda i, j: Y0 + .80 + .10 * noise.noise(Vector((i * .5, j * .5, 3))) + .10 * (1 - j / n) + .06 * (i / n)
-    add("coalbed", [(bx(i), hh(i, j), bz(j)) for j in range(n + 1) for i in range(n + 1)], [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)], "coal", 0, 1, False)
+    add("coalbed", [(bx(i), hh(i, j), bz(j)) for j in range(n + 1) for i in range(n + 1)], [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)], "coal", 0, 1, False); inward(OBJ[-1], (.75, 4, -2.9))
     for k in range(84):
         i, j = R.uniform(.4, n - .4), R.uniform(.4, n - .3); r = R.uniform(.018, .052); c = Vector((bx(i), hh(i, j) + r * .3, bz(j))); q = euler(R.uniform(0, 6), R.uniform(0, 6), R.uniform(0, 6)); vv = [Vector(p) * R.uniform(.72, 1.15) for p in ((1, .3, .5), (-1, .2, .6), (.3, 1, .1), (-.4, .9, -.6), (.6, -.8, .4), (-.6, -.9, .1), (.2, .1, 1), (.4, -.1, -1), (-.7, .1, -.9))]; hull(vv, c, q, r, "coal")
     for k in range(16): r = R.uniform(.010, .026); hull([Vector((R.uniform(-1, 1), R.uniform(-1, 1), R.uniform(-1, 1))).normalized() for _ in range(8)], Vector((R.uniform(-.1, .75), Y0 + r * .5, R.uniform(-2.5, -1.5))), euler(0, 0, 0), r, "coal")
@@ -250,6 +250,12 @@ def stores():
         z = ZP if k == "plate" else ZF; box((x, y, z - .003), (w + .016, h + .016, .006), BR if k == "plate" else "enamel", .002); o = add("glow.dials", [(x + w / 2, y - h / 2, z - .0068), (x - w / 2, y - h / 2, z - .0068), (x - w / 2, y + h / 2, z - .0068), (x + w / 2, y + h / 2, z - .0068)], [(0, 1, 2, 3)], m, 0, 1, False); o["face"] = (x, y, w / 2, 5 if k == "plate" else 6, h / 2)
         for dx in (-1, 1): dome((x + dx * (w / 2 + .002), y, z - .006), (0, 0, -1), .005, ST)
 
+def inward(o, c):
+    """Грани лицом к точке c: изнутри видно, снаружи прозрачно."""
+    c = B(c)
+    for p in o.data.polygons:
+        if p.normal.dot(c - p.center) < 0: p.flip()
+    o.data.update()
 def hull(P, c, q, r, m):
     b = bmesh.new(); [b.verts.new(B(c + (q @ p) * r)) for p in P]; bmesh.ops.convex_hull(b, input=b.verts); me = bpy.data.meshes.new("lump"); b.to_mesh(me); b.free(); return obj("lump", me, m, 0, 1, False)
 def split(c, axis, L, r, rot):
