@@ -12,7 +12,8 @@
  "cut": {
   "glass.fir": {
    "map": "props/fallen_tree-fir",
-   "rough": 0.95
+   "rough": 0.95,
+   "leaf": true
   }
  },
  "bytes": {

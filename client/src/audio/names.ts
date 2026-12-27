@@ -1,7 +1,7 @@
 /** Имена, которыми звук зовёт игра, → что звучит на самом деле: [звук банка, громкость, задержка с]. */
 export type Layer = [id: string, gain: number, delay?: number];
 export const NAMES: Record<string, Layer[]> = {
-  step_wood: [['step.wood', 1]], step_gravel: [['step.gravel', 1]], step_forest: [['step.forest', 1]], step_roof: [['step.iron', 1]],
+  step_wood: [['step.wood', 1]], step_gravel: [['step.gravel', 1]], step_forest: [['step.forest', 1]], step_roof: [['step.iron', 1]], step_snow: [['step.snow', 1]],
   ladder: [['step.iron', 0.8], ['cloth.move', 0.7, 0.05]], climb: [['step.iron', 0.9], ['cloth.move', 0.8, 0.06], ['step.iron', 0.7, 0.34]],
   hop: [['cloth.move', 1], ['breath.push', 0.5, 0.02]], fall: [['body.fall', 1], ['cloth.move', 0.7, 0.04]],
   click: [['light.click', 1]], swing: [['axe.swing', 1], ['cloth.move', 0.5]], chop: [['axe.wood', 1]], pry: [['wood.pry', 1]], pick: [['hand.pick', 1]],

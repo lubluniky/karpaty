@@ -21,7 +21,8 @@ export interface Art {
   initArt(o: { renderer: WebGLRenderer; scene: Scene; base: string; quality: Quality }): void | Promise<void>;
   preloadArt(kinds: string[]): Promise<unknown>;
   createTrain(): TrainView;
-  createHands(): HandsView;
+  /** Рукав того же цвета, что своя куртка. */
+  createHands(jacket?: 'mustard' | 'navy'): HandsView;
   /** Куртка и фигура выбираются порознь. */
   createPartner(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView;
   createMonster(kind: string): MonsterView;
