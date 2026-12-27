@@ -2,9 +2,9 @@
  "id": "loco-cab",
  "layers": "train",
  "tris": {
-  "static": 26244,
-  "static_near": 3679,
-  "glass.cab": 716,
+  "static": 19607,
+  "static_near": 2652,
+  "glass.cab": 240,
   "glass.side_l": 76,
   "glass.side_r": 76,
   "mv.brake": 148,
@@ -271,7 +271,7 @@
   3.5775
  ],
  "bytes": {
-  ".glb": 680380,
+  ".glb": 592136,
   "-lm.ktx2": 929385
  }
 }
