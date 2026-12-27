@@ -23,7 +23,7 @@ const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2,
 const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', look: 'use', sign: 'use', speaker: 'use', place1: 'use' };
 /** На это только смотрят: уступает любой вещи, с которой есть дело. */
 const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker']);
-/** Дальше сервер поднимать не даёт (reviveReach 1,9), в квадрате: в тесноте тело лежит не ровно там, где его место для сервера. */
+/** Дальше сервер поднимать не даёт (reviveReach 2,3), в квадрате. Запас нужен: наше место и место для сервера расходятся, а кнопка не должна звать туда, где он откажет. */
 const NEAR2 = 1.88 ** 2;
 /** Косинус 50°: что дальше от взгляда, то за плечом. */
 const LOOK = 0.64;
@@ -71,7 +71,7 @@ export class Reach {
       if (this.useIn > 0 && this.deed === 'alight' && this.touchy && (Math.abs(s.train.v) > 0.3 || s.train.throttle > 0)) { this.useIn = 0; this.drop = true; }
       else if (this.useIn > 0) { this.useIn = 0; this.go(h, poses); } else if (it.attack || this.hitWant > 0) { this.hitWant = 0; this.strike(h, eyes, world); }
       else if (again) this.go(h, poses);
-      else if (it.use && this.quit === 0 && !this.blunt && (this.deed === 'saw' || this.deed === 'chop' || this.deed === 'pry' || this.deed === 'gather')) this.go(h, poses);
+      else if (it.use && this.quit === 0 && !this.blunt && (this.deed === 'saw' || this.deed === 'chop' || this.deed === 'pry' || this.deed === 'gather' || this.deed === 'revive')) this.go(h, poses);
     }
     if (this.deed === 'none' && !this.far) this.ui.action(null); else { const q = this.hint; q.icon = this.far ? 'chop' : this.deed; q.key = this.far && !this.blunt ? 'act.chop.far' : this.far ? 'act.chop.axe' : this.key(); q.what = this.deed === 'pick' && this.seen ? NAME[this.seen.name] ??= `item.${this.seen.name}` : undefined; q.danger = this.deed === 'attack'; q.off = this.low || this.blunt || this.far; /* золотая — только та, что сработает */ q.percent = this.hold > 0 && this.deed === 'saw' ? Math.round(q.progress * 100) : undefined; this.ui.action(q); }
   }
