@@ -34,7 +34,7 @@
     { "id": "radio", "after": "wake", "steps": [ { "do": "use", "what": "radio", "n": 1, "say": "scene.ch1.call.1" }, { "do": "use", "what": "radio", "n": 2, "say": "scene.ch1.first.2" } ] },
     { "id": "axe", "after": "radio", "say": "scene.ch1.second.6", "steps": [ { "do": "take", "item": "axe", "n": 1 } ] },
     { "id": "wood", "after": "axe", "say": "scene.ch1.axe.1", "steps": [ { "do": "gather", "item": "wood", "n": 24, "tip": { "tool": "axe", "with": "hint.chop", "without": "hint.gather" } } ] },
-    { "id": "windows", "after": "wood", "until": "siege:forest", "steps": [ { "do": "take", "item": "nails", "n": 8 }, { "do": "craft", "item": "plank", "n": 2 }, { "do": "build", "build": "shutter", "n": 2 } ] },
+    { "id": "windows", "after": "wood", "until": "siege:forest", "steps": [ { "do": "take", "item": "nails", "n": 8, "tip": { "outside": "hint.to_train" } }, { "do": "craft", "item": "plank", "n": 2 }, { "do": "build", "build": "shutter", "n": 2 } ] },
     { "id": "steam", "after": "windows", "steps": [ { "do": "stoke", "n": 4, "say": "vira.low_fire.2" }, { "do": "pressure", "n": 45 } ] },
     { "id": "depart", "after": "steam", "live": true, "steps": [ { "do": "use", "what": "handbrake", "n": 1, "say": "scene.ch1.brake.2" }, { "do": "aboard", "say": "vira.left_one.2" }, { "do": "use", "what": "throttle", "n": 1, "say": "vira.aboard.1" } ] },
     { "id": "ride", "after": "depart", "back": "steam", "steps": [ { "do": "reach", "stop": "fallen" } ] },
