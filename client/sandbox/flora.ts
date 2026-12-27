@@ -8,7 +8,7 @@ import { EDGE, fakeWorld, heightAt, railAt, TILE, type RailPose, type WorldData 
 import { createFlora } from '../src/world/flora/index.ts';
 import { readWorld } from '../src/world/index.ts';
 import { createTerrain } from '../src/world/terrain.ts';
-import { createTrack } from '../src/world/track.ts';
+import { createTrack } from '../src/world/track/index.ts';
 
 const ask = new URLSearchParams(location.search), num = (k: string, v: number) => Number(ask.get(k) ?? v), view = ask.get('view') ?? 'walk', day = num('day', 0) > 0;
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { scene, camera } = engine, d = ask.has('ch') ? await readWorld(num('ch', 1)) : forest();
