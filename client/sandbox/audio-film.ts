@@ -14,6 +14,16 @@ const names = Object.keys(NAMES);
 plans.foley = { sec: names.length * 1.5 + 2, step(t, dt, at) { move(dt, 0); names.forEach((n, i) => { if (at(1 + i * 1.5)) audio.play(n, n.startsWith('step') ? undefined : { x: Math.sin(i) * 3, y: 1.5, z: 2 }); }); } };
 plans.voice = { sec: 26, step(t, dt, at) { audio.scene('inside', 1); move(dt, 6); if (at(1)) { audio.play('scene.ch1.call.1'); audio.play('scene.ch1.call.2'); audio.play('scene.ch1.speaker.1'); } if (at(16)) audio.play('passenger.1', { x: -1, y: 1.6, z: me.z }); if (at(19)) audio.play('scene.ch1.alone.1'); } };
 
+/** Показ на минуту: вагон на ходу → будка и топка → стоим, шаги → безбілетник → Віра. */
+plans.show = { sec: 66, step(t, dt, at) {
+  const v = t < 14 ? 9 : t < 24 ? 7 : Math.max(0, 7 - (t - 24) * 1.7), cab = t > 14 && t < 27 ? 1 : 0; audio.scene('inside', t < 14 || t > 45 ? 1 : 0); audio.scene('cab', cab); audio.train({ x: 0, y: 0, z: me.z + (cab ? 1.5 : 13) }, 0, { v, fire: 0.8, throttle: v > 6 ? 0.6 : 0 }); move(dt, v);
+  if (at(1)) audio.play('scene.ch1.word.1'); if (at(13.2)) audio.play('door', { x: 0, y: 1.5, z: me.z + 1 }); if (at(17)) audio.play('stoke', { x: 0, y: 1.5, z: me.z + 1 }); if (at(20.5)) audio.play('whistle', { x: 0, y: 3, z: me.z + 1.5 });
+  for (let i = 0; i < 9; i++) if (at(31.5 + i * 0.62)) audio.play('step_gravel', undefined, 0.6); for (let i = 0; i < 7; i++) if (at(37.6 + i * 0.66)) audio.play('step_forest', undefined, 0.6); for (let i = 0; i < 4; i++) if (at(43.4 + i * 0.6)) audio.play('step_wood', undefined, 0.6);
+  audio.scene('danger', t > 44 && t < 60 ? Math.min(0.75, (t - 44) / 10) : 0); audio.threat(t > 45 && t < 58 ? { x: 1.6, y: 0.4, z: me.z + 0.5 } : null);
+  if (at(47)) audio.play('window_knock', { x: 1.3, y: 1.8, z: me.z + 0.6 }); if (at(49.5)) audio.play('passenger.1', { x: 1.3, y: 1.7, z: me.z + 0.6 }); if (at(52)) audio.play('roof_palm', { x: 0.4, y: 3.5, z: me.z }); if (at(52.9)) audio.play('roof_palm', { x: 0, y: 3.5, z: me.z - 1 }); if (at(54)) audio.play('roof_nails', { x: -0.3, y: 3.5, z: me.z - 1.6 });
+  if (at(57)) audio.play('vira.knock.1');
+} };
+
 const p = plans[what]!, c = new OfflineAudioContext(2, Math.ceil(p.sec * R), R), F = 1 / 60;
 (globalThis as { karpatyAudioContext?: unknown }).karpatyAudioContext = c; audio.unlock(); await audio.ready(1);
 let last = 0; const step = (t: number): void => { const a = last; last = t; p.step(t, F, (s) => s >= a && s < t); audio.listener(0, 2.6, me.z, 0); };
