@@ -22,7 +22,7 @@ const touch = async () => {
   await T('touchStart', [1, 200, 180], [2, 600, 200]); await T('touchMove', [1, 200, 180], [2, 640, 190]); i = await step(p); ok('бег и обзор вместе', i.sprint && i.lookX > 0.1 && i.lookY > 0.01, [i.lookX, i.lookY]);
   i = await step(p); ok('обзор не копится', i.lookX === 0 && i.lookY === 0);
   await T('touchStart', [1, 200, 180], [2, 640, 190], [3, ...A]); i = await step(p); ok('три пальца: бег, обзор, удар', i.sprint && i.attack && !i.use);
-  await T('touchEnd', [1, 200, 180], [2, 640, 190]); i = await step(p); ok('отпустил удар, бег остался', !i.attack && i.sprint);
+  await T('touchMove', [1, 200, 180], [2, 640, 190]); i = await step(p); ok('отпустил удар, бег остался', !i.attack && i.sprint);
   await T('touchCancel'); i = await step(p); ok('потерянные касания: всё в ноль', i.moveX === 0 && i.moveY === 0 && !i.sprint && !i.attack && !i.use);
   await T('touchStart', [4, ...U]); await T('touchEnd'); i = await step(p); ok('короткий тап между кадрами не потерян', i.use); i = await step(p); ok('и не залип', !i.use);
   await T('touchStart', [5, ...C]); await T('touchEnd'); i = await step(p); ok('присел', i.crouch); await T('touchStart', [5, ...C]); await T('touchEnd'); i = await step(p); ok('встал', !i.crouch);
