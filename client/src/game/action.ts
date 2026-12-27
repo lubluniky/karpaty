@@ -9,7 +9,7 @@ import type { World } from '../world/types.ts';
 import { bench, turned, winch } from './craft.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
-import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, RECIPES } from './data.ts';
+import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, PEACE, RECIPES } from './data.ts';
 import type { Hero } from './hero.ts';
 import { clamp, turn } from './math.ts';
 import { car, toLocal, toWorld, type Pose } from './train.ts';
@@ -34,6 +34,7 @@ const LOOK = 0.64;
 /** Берутся один раз и держат: ель пилят, лебёдку крутят. Сколько сделано, говорит сервер. */
 const HOLDS: ReadonlySet<string> = new Set(['saw', 'crank']);
 const part = (v: Seen): number => (v.name === 'winch' ? turned(v.e.state) : v.e.value), over = (v: Seen): boolean => (v.name === 'winch' ? turned(v.e.state) >= 100 : v.e.hp <= 0);
+const OPEN = (q: { done: boolean }): boolean => !q.done;
 /** Модель сдвинута от своей точки: рука целит не в пол под точкой, а в саму вещь. Вверх и вперёд по yaw, метры. */
 const LEAN: Record<string, readonly [number, number]> = { ticket_wall: [1.3, -0.5], edges5: [0.8, 0.65], place5: [1.56, -0.45], chair5: [0.5, 0] };
 /** Люди главы 5: рядом с ними рука не ждёт драки. */
@@ -52,7 +53,7 @@ export class Reach {
   assist = 0.05; touchy = false;
   private readonly hint: ActionHint = { icon: '', key: '', progress: 0, danger: false }; private readonly ask: Action = { do: 0 };
   private wasUse = false; private useIn = 0; private hitWant = 0; private wasAttack = false; private rest = 0; private hitIn = -1; private hold = 0; private holdX = 0; private holdZ = 0; private low = false; private blunt = false; private quit = 0; private back = 0; private sawn = -1; private dry = 0; private tries = 0; private armed = -1e9; private lull = 0; private got = '';
-  /** Дело, за которое взялись последним: по нему рука находит цель. */ readonly touch: Touch = { deed: 'none', obj: -1, seen: null, pos: new Vector3(), dir: new Vector3() }; private readonly p = { x: 0, y: 0, z: 0 };
+  /** Дело, за которое взялись последним: по нему рука находит цель. */ readonly touch: Touch = { deed: 'none', obj: -1, seen: null, pos: new Vector3(), dir: new Vector3() }; private turned = false; private readonly p = { x: 0, y: 0, z: 0 };
   private far = false; private felled = false; private talked = false;
   onTouch: ((t: Touch) => void) | null = null; onSwing: ((d: Deed) => void) | null = null; /** Взялись пилить у верстака; null — бросили. */ onSaw: ((v: Seen | null) => void) | null = null;
   private readonly net: Net; private readonly ui: Ui; private readonly beings: Beings; private readonly want: Want;
@@ -168,7 +169,8 @@ export class Reach {
     if (this.deed === 'saw' && !this.sawNear(h)) this.blunt = true;
     if (foe) { if (this.deed !== 'revive') { this.set('attack', face); this.far = this.low = this.blunt = false; this.spot.set(face.x, face.y + 1.1, face.z); } return; }
     if (this.lull > 0 && (this.deed === 'door' || this.deed === 'none')) { this.set('none'); this.far = false; return; } // только что бились: нажатие вдогонку не откроет дверь и не столкнёт со ступеней
-    if (this.deed === 'none' && this.beings.dawn > 0 && !h.canLeap && this.held().startsWith('ticket')) { this.set('use'); this.spot.copy(d).multiplyScalar(0.5).add(o); } // рассвело, половина в руке: у билета есть оборот
+    if (this.beings.dawn <= 0) this.turned = false; // рассвело, половина в руке: у билета есть оборот. Зовём, пока не прочли; потом и на прощание молчим, но кто опустит глаза на билет, перевернёт его снова
+    if (this.deed === 'none' && this.beings.dawn > 30 && !h.canLeap && (d.y < -0.35 || (!this.turned && this.net.state.quests.some(OPEN))) && this.held().startsWith('ticket')) { this.set('use'); this.spot.copy(d).multiplyScalar(0.5).add(o); }
     if (this.deed === 'use' && h.canLeap && h.leap.kind === 'alight' && this.seen && this.seen.d2 > 1.7) this.set('none'); // стоят в самом проёме: плакат через всю рубку читать не зовём, сход важнее
     if (this.deed === 'none' && h.canLeap && h.leap.kind !== 'cross') { this.set(h.leap.kind); this.far = this.blunt = false; const q = h.leap.rail, p = poses[h.frame]; if (q && p) { toWorld(p, q.x, h.y + (h.roof ? 0.1 : 1.5), q.z, this.p); this.spot.set(this.p.x, this.p.y, this.p.z); } } // ступени важнее ели за ними
   }
@@ -217,7 +219,7 @@ export class Reach {
 
   /** Кто стоит прямо перед глазами ближе 2,5 м: взгляд упирается в тело от сапог до макушки, а не просто в его сторону. Снизу у подножки тоже он. */
   private front(eyes: Eyes, h: Hero, pose: Pose | undefined): Seen | null {
-    const o = eyes.pos, d = eyes.dir, list = this.beings.list, l = Math.hypot(d.x, d.z); let best: Seen | null = null, near = 2.5; if (l < 0.15) return null;
+    const o = eyes.pos, d = eyes.dir, list = this.beings.list, l = Math.hypot(d.x, d.z); let best: Seen | null = null, near = 2.5; if (l < 0.15 || this.net.state.chapter === PEACE) return null;
     // Под крышей: сколько от глаз до потолка у стены. Кто снаружи выше, того загораживает потолок.
     const c = car(h.frame), under = !!c && !!pose && !h.roof; let top = 9; if (under) { toLocal(pose, o.x, o.y, o.z, this.p); top = c.roof - 0.5 - this.p.y; }
     for (let i = 0; i < list.length; i++) {
@@ -233,7 +235,7 @@ export class Reach {
     for (let i = 0; i < c.steps.length; i++) { const q = c.steps[i]!.to; if (Math.hypot(h.x - q[0], h.z - q[1]) < 1) return true; } return false;
   }
   private foe(eyes: Eyes, reach: number, cone: number, mortal = false): Seen | null {
-    const o = eyes.pos, d = eyes.dir, list = this.beings.list; let best: Seen | null = null, score = 1e9;
+    const o = eyes.pos, d = eyes.dir, list = this.beings.list; let best: Seen | null = null, score = 1e9; if (this.net.state.chapter === PEACE) return null;
     for (let i = 0; i < list.length; i++) {
       const v = list[i]!; if (v.kind !== Kind.monster || (v.anim & 127) === Anim.die || CALM.has(v.name) || (mortal && !(MONSTERS[v.name]?.hp ?? 0))) continue;
       const x = v.x + v.sx - o.x, y = v.y + 1.1 - o.y, z = v.z + v.sz - o.z, t = Math.hypot(x, y, z); if (t > reach) continue;
@@ -268,6 +270,7 @@ export class Reach {
   }
 
   private strike(h: Hero, eyes: Eyes, world: World): void {
+    if (this.net.state.chapter === PEACE && this.deed !== 'chop') return;
     if (this.deed !== 'chop') this.arm('damage');
     const q = ITEMS[this.held()], reach = q?.reach ?? HERO.reach, foe = this.foe(eyes, reach + 0.5, q?.ammo ? 0.985 : 0.7) ?? (this.deed === 'attack' ? this.seen : null), t = this.touch;
     // Врага нет, а топор смотрит в ствол — рубим.
@@ -295,6 +298,7 @@ export class Reach {
       case 'use': if (this.ui.fold?.()) { this.rest = 0.35; return; } break;
       default: break;
     }
+    if (d === 'use' && this.beings.dawn > 0 && (!v || (v.name === 'look5' && v.e.frame > 0))) this.turned = true;
     const a = this.clean(d === 'radio' ? Do.talk : d === 'throttle' ? Do.throttle : d === 'brake' ? Do.brake : d === 'whistle' ? Do.whistle : d === 'door' ? Do.door : Do.use); a.id = v?.id;
     if (d === 'throttle') a.n = s.train.throttle === 0 ? 100 : 0; if (d === 'brake') a.n = s.train.brake < 50 ? 100 : 0;
     if (d === 'radio') this.talked = true;

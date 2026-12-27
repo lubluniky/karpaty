@@ -28,6 +28,7 @@ const WANT: Record<string, Want> = {
   'ch3.sit.0': { aboard: true }, 'ch3.leave.0': { aboard: true }, 'ch3.leave.1': { fit: 'throttle' },
   'ch4.brake.0': { fit: 'brake' }, 'ch4.lever.0': { point: 'lever' }, 'ch4.board.0': { aboard: true }, 'ch4.board.1': { aboard: true, then: { fit: 'throttle', still: true } }, 'ch4.stock.0': { point: 'fuel' }, // топливо или колонка: game/game.ts, places()
   'ch4.go.0': { aboard: true }, 'ch4.go.1': { aboard: true, then: { fit: 'firebox' } }, 'ch4.go.2': { aboard: true, then: { fit: 'throttle' } }, 'ch4.chase.0': { fit: 'firebox' },
+  'ch5.come.0': { point: 'glass5' }, 'ch5.come.1': { point: 'entry5' }, 'ch5.home.0': { aboard: true }, 'ch5.home.1': { fit: 'throttle' }, // у проверки и у ожидания метки нет: место видно и так
 };
 /** Отказ и вещь, в которой дело. */
 const BLAME: Record<string, Want> = { 'fail.handbrake': { fit: 'handbrake' }, 'fail.water': { point: 'column', word: 'prop.watertower' }, 'fail.fuel_low': { point: 'fuel' } };

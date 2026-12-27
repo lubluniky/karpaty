@@ -21,3 +21,5 @@ export const BUILDS = builds as unknown as Record<string, BuildDef>;
 export const RECIPES = recipes as unknown as Record<string, RecipeDef>;
 export const MONSTERS = monsters as unknown as Record<string, MonsterDef>;
 export const PROPS = props as unknown as Record<string, { chapter: number; /** Огонёк на вещи: точка от её нуля. */ light?: [number, number, number] }>;
+/** Последняя глава мирная: очередь, Контролер и хозяйка никому не враги. Нет ни удара, ни тревоги в звуке. */
+export const PEACE = 5;
