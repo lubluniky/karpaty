@@ -1,6 +1,6 @@
 {
   "chapter": 2,
-  "draft": true,
+  "draft": false,
   "name": "Лісова",
   "track": { "len": 2600, "start": 150, "stops": [
     { "id": "lisova", "s": 150, "pocket": 60 },

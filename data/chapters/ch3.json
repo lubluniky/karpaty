@@ -1,6 +1,6 @@
 {
   "chapter": 3,
-  "draft": true,
+  "draft": false,
   "name": "Тунель",
   "track": {"len": 2000, "start": 60, "stops": [{"id": "portal", "s": 60, "pocket": 40}, {"id": "station", "s": 1000, "pocket": 60}, {"id": "snow", "s": 1940, "end": true}]},
   "points": {
