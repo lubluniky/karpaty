@@ -50,10 +50,12 @@ export function createWindows(parent: Element, d: Deps): Windows {
       const b = paper(t('ui.pause'), false, 'pause'), m = el('nav', '', b), side = el('div', 'side', b), s = d.net.state;
       const go = (key: string, f: () => void, cls = '') => { const x = el('button', cls, m, t(key)); x.type = 'button'; x.onclick = f; };
       go('ui.pause.go', () => api.back(), 'main'); go('ui.start.settings', () => api.open('settings')); go('ui.help', () => api.open('help')); go('ui.pause.exit', () => location.reload());
-      el('small', '', side, t('ui.pause.who')); const who = el('ul', '', side); const world = el('p', 'still', side), now = el('div', 'now', side);
+      el('small', '', side, t('ui.pause.who')); const who = el('ul', '', side); const world = el('p', 'still', side), wait = el('p', 'both', side), now = el('div', 'now', side);
       live.push(() => {
         who.replaceChildren(...s.mates.map((x) => { const li = el('li', x.online ? '' : 'off'); el('b', '', li, x.name); el('span', '', li, x.online ? `${t('ui.ticket.seat')} ${x.hero ? 14 : 13}` : t('ui.pause.off')); return li; }));
-        world.textContent = t(s.world.paused ? 'ui.pause.still' : 'ui.pause.runs');
+        // Ответ сервера идёт долю секунды: до него молчим, чтобы строка не мигала. Один в игре (и с ботом) — мир встаёт сразу, поэтому про второго пишем, только пока мир идёт.
+        const o = s.mates.find((x) => x.id !== s.me && x.online), early = !s.world.paused && performance.now() - asked < 400;
+        world.textContent = early ? '\u00a0' : t(s.world.paused ? 'ui.pause.still' : 'ui.pause.runs'); wait.textContent = !early && !s.world.paused && o ? t('ui.pause.both', { name: o.name }) : '';
         const q = s.quests.find((x) => !x.done); now.hidden = !q; if (q) { const k = `quest.${q.id}.${q.step}`, v = t(k); now.replaceChildren(); el('small', '', now, t('ui.quest.now')); el('p', '', now, (v === k ? t(`quest.${q.id}`) : v) + (q.need > 1 ? `, ${q.n}/${q.need}` : '')); }
       });
     },
@@ -81,7 +83,8 @@ export function createWindows(parent: Element, d: Deps): Windows {
     const p = stack.at(-1); live = []; root.replaceChildren(); root.hidden = !p; root.dataset.page = p ?? ''; if (!p) return;
     pages[p](); for (const f of live) f(); root.setAttribute('aria-label', root.querySelector('h2')?.textContent ?? t('ui.set.brightness')); if (document.documentElement.dataset.input !== 'touch') root.querySelector<HTMLElement>('.main,.go,input[type=range]')?.focus({ preventScroll: true });
   };
-  const tell = (on: boolean, p?: Page) => { if (d.inGame() && p !== 'bag' && p !== 'crate') d.net.act({ do: Do.pause, n: on ? 1 : 0 }); d.changed(on); };
+  let asked = 0;
+  const tell = (on: boolean, p?: Page) => { if (d.inGame() && p !== 'bag' && p !== 'crate') { d.net.act({ do: Do.pause, n: on ? 1 : 0 }); if (on) { asked = performance.now(); setTimeout(fresh, 420); } } d.changed(on); };
   const api: Windows = {
     get page() { return stack.at(-1) ?? null; },
     open(p, f) { const was = stack.length; if (stack.at(-1) === p) return; stack.push(p); done = f ?? done; draw(); if (!was) tell(true, p); },
@@ -89,6 +92,6 @@ export function createWindows(parent: Element, d: Deps): Windows {
     close() { stack.length = Math.min(stack.length, 1); api.back(); },
     dispose() { for (const f of offs) f(); root.remove(); },
   };
-  const fresh = () => { for (const f of live) f(); }, offs = [onLang(draw), d.net.on('self', () => { if (stack.at(-1) === 'bag' || stack.at(-1) === 'crate') fresh(); }), d.net.on('note', (topic, v) => { if (topic !== 'crate') return; const x = v as { id: number; slots: (Record<string, number> | null)[] }; crate = { id: x.id, slots: (x.slots ?? []).map((q) => ({ item: q?.item ?? q?.Item ?? 0, n: q?.n ?? q?.N ?? 0, wear: q?.wear ?? q?.Wear ?? 0 })) }; if (stack.at(-1) === 'crate') fresh(); else if (!stack.length && d.inGame()) api.open('crate'); }), d.net.on('mates', fresh), d.net.on('quests', fresh), d.net.on('world', fresh)];
+  const fresh = () => { for (const f of live) f(); }, offs = [onLang(draw), d.net.on('link', () => { const p = stack[0]; if (d.net.state.link === 'open' && p && d.inGame()) tell(true, p); }), d.net.on('self', () => { if (stack.at(-1) === 'bag' || stack.at(-1) === 'crate') fresh(); }), d.net.on('note', (topic, v) => { if (topic !== 'crate') return; const x = v as { id: number; slots: (Record<string, number> | null)[] }; crate = { id: x.id, slots: (x.slots ?? []).map((q) => ({ item: q?.item ?? q?.Item ?? 0, n: q?.n ?? q?.N ?? 0, wear: q?.wear ?? q?.Wear ?? 0 })) }; if (stack.at(-1) === 'crate') fresh(); else if (!stack.length && d.inGame()) api.open('crate'); }), d.net.on('mates', fresh), d.net.on('quests', fresh), d.net.on('world', fresh)];
   return api;
 }
