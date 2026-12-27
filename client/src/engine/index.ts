@@ -235,7 +235,7 @@ class Core implements Engine {
     if (gap < 250) s.frame += (gap - s.frame) * 0.05;
     if (this.pinned && !this._auto) return;
     const g = this.gpu; g.mark();
-    if (g.fresh) { g.fresh = false; s.gpu += (g.hi - s.gpu) * 0.2; this.governor.gpu(g.lo / 1000, g.hi / 1000); }
+    if (g.fresh) { g.fresh = false; if (g.hi - g.lo < 6) s.gpu += (g.hi - s.gpu) * 0.2; this.governor.gpu(g.lo / 1000, g.hi / 1000); }
     const wish = this.governor.push(dt, js / 1000);
     if (wish === 'none') return;
     if (wish === 'scale') this.resized = true;
