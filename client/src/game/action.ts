@@ -20,10 +20,10 @@ export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'thro
 const REACH = 2.5, IMPACT = 0.42;
 /** Насколько крупно вещь ловится лучом, метры. */
 /** Столько радиан взгляда за одно касание — уже взмах. */ const SLID = 0.12;
-const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, look: 0.35, sign: 0.35, speaker: 0.35, place1: 0.45, lamp: 0.35, mirror: 0.6, guard_log: 0.3, guard_keys: 0.3, place3: 0.5, winch: 0.55, gate: 1, ticket_wall: 0.7, edges5: 0.35, look5: 0.35, search5: 0.3, cup5: 0.28, chair5: 0.35, place5: 0.45, lever: 0.55, watertower: 0.6 };
+const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, look: 0.35, sign: 0.35, speaker: 0.35, place1: 0.45, lamp: 0.35, mirror: 0.6, guard_log: 0.3, guard_keys: 0.3, place3: 0.5, winch: 0.55, gate: 1, ticket_wall: 0.7, edges5: 0.35, look5: 0.35, table5: 0.35, search5: 0.3, cup5: 0.28, chair5: 0.35, place5: 0.45, lever: 0.55, watertower: 0.6 };
 /** Насколько выше корня вещи то, за что берутся, м. */
 const UP: Record<string, number> = { door: 1, fallen_tree: 0.42, lever: 0.8, watertower: 1.2, place1: 0.38, winch: 0.84, gate: 1.2 };
-const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', look: 'use', sign: 'use', speaker: 'use', place1: 'use', lamp: 'use', mirror: 'use', guard_log: 'use', guard_keys: 'use', place3: 'use', winch: 'crank', gate: 'use', ticket_wall: 'use', edges5: 'use', look5: 'use', cup5: 'use', chair5: 'use', place5: 'use', search5: 'use', lever: 'use', watertower: 'use' };
+const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', look: 'use', sign: 'use', speaker: 'use', place1: 'use', lamp: 'use', mirror: 'use', guard_log: 'use', guard_keys: 'use', place3: 'use', winch: 'crank', gate: 'use', ticket_wall: 'use', edges5: 'use', look5: 'use', table5: 'use', cup5: 'use', chair5: 'use', place5: 'use', search5: 'use', lever: 'use', watertower: 'use' };
 /** Рычаг стрелки: берутся один раз и тянут, пока не отойдут. Младший байт State 1 — ещё тянется, старший — ход в процентах. */
 const pulls = (v: Seen | null): boolean => v !== null && v.name === 'lever' && (v.e.state & 255) === 1;
 /** На это только смотрят: уступает любой вещи, с которой есть дело. */
@@ -104,7 +104,7 @@ export class Reach {
       case 'chop': return this.blunt ? 'act.chop.axe' : this.felled ? 'act.chop' : 'act.chop.hold';
       case 'door': return s && s.e.state & 2 ? 'act.door.close' : 'act.door.open';
       case 'radio': return this.want.has('radio') ? 'act.radio' : 'act.radio.ask'; // ответили — дальше рацией спрашивают совета
-      case 'use': return !s ? 'act.turn' : s.name === 'place1' ? 'act.tag' : s.name === 'lever' || s.name === 'watertower' || s.name === 'lamp' ? `act.use.${s.name}` : 'act.use';
+      case 'use': return !s || s.name === 'table5' ? 'act.turn' : s.name === 'place1' ? 'act.tag' : s.name === 'lever' || s.name === 'watertower' || s.name === 'lamp' ? `act.use.${s.name}` : 'act.use';
       default: return `act.${this.deed}`;
     }
   }
@@ -130,6 +130,7 @@ export class Reach {
       if (v.name === 'lamp' && this.count('spare_lamp') < 1) deed = 'none'; // лампу вагона трогают, только когда есть чем заменить
       if (deed === 'sit' && this.held().startsWith('ticket')) deed = 'none'; // читают билет: лавка не перебивает
       if (deed === 'saw' && v.e.hp <= 0) deed = 'none'; // уже распилена
+      if (v.name === 'table5' && !this.beings.paper) deed = 'none'; // билет в руке, на столике пусто
       if ((talk && LEVERS.has(deed)) || (gate && deed !== 'pick' && deed !== 'revive')) deed = 'none';
       const asked = this.want.has(v.name); if (asked) size *= 1.5; // то, что просит задание, ловится легче
       if ((deed === 'door' || deed === 'sit') && h.canLeap && h.leap.sure) continue; if (deed === 'door') { if (!foe) { const t = this.leaf(v, o, d, poses[v.e.frame]); if (t > 0 && t < REACH && t < wall && 0.4 + t * 0.12 < best) { best = 0.4 + t * 0.12; this.set(deed, v); this.spot.copy(d).multiplyScalar(t).add(o); } continue; } } // смотрят на лестницу или в люк: дверь и лавка рядом молчат
@@ -303,7 +304,7 @@ export class Reach {
       case 'use': if (this.ui.fold?.()) { this.rest = 0.35; return; } break;
       default: break;
     }
-    if (d === 'use' && this.beings.dawn > 0 && (!v || (v.name === 'look5' && v.e.frame > 0))) this.turned = true;
+    if (d === 'use' && this.beings.dawn > 0 && (!v || v.name === 'table5')) this.turned = true;
     const a = this.clean(d === 'radio' ? Do.talk : d === 'throttle' ? Do.throttle : d === 'brake' ? Do.brake : d === 'whistle' ? Do.whistle : d === 'door' ? Do.door : Do.use); a.id = v?.id;
     if (d === 'throttle') a.n = s.train.throttle === 0 ? 100 : 0; if (d === 'brake') a.n = s.train.brake < 50 ? 100 : 0;
     if (d === 'radio') this.talked = true;

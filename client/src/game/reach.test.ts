@@ -62,13 +62,13 @@ test('ступени рядом важнее ели за ними', () => { asse
 test('рация: пока просит задание — «натиснути», потом «спитати Віру»', () => { const at = { frame: 1 }; assert.equal(key(look({ prop: 'radio' }, 1, [], { ...at, want: 'radio' })), 'act.radio'); assert.equal(key(look({ prop: 'radio' }, 1, [], at)), 'act.radio.ask'); });
 
 /** Дверь или ступени прямо по курсу и чужой рядом: что скажет кнопка и что уйдёт на сервер, если её нажать. foe — где стоит чужой относительно героя. */
-function fight(foe: { x: number; y: number; z: number; name?: string; anim?: number; frame?: number; state?: number } | null, o: { door?: boolean; step?: boolean; sit?: number; frame?: number; pitch?: number; chapter?: number; held?: string; dawn?: number } = {}) {
+function fight(foe: { x: number; y: number; z: number; name?: string; anim?: number; frame?: number; state?: number } | null, o: { door?: boolean; step?: boolean; sit?: number; frame?: number; pitch?: number; chapter?: number; held?: string; dawn?: number; table?: boolean } = {}) {
   const acts: number[] = [], hops: number[] = [], aims: number[] = [], frame = o.frame ?? (o.door ? 2 : 1), me = { state: 0, frame }, says: Say[] = [];
   const mk = (id: number, kind: number, name: string, p: { x: number; y: number; z: number }, anim = 0) => ({ id, kind, name, ...p, sx: 0, sz: 0, d2: p.x * p.x + p.z * p.z, anim, e: { frame, x: 0, y: 0, z: -4.3, state: 0, hp: 100, value: 0 } }) as unknown as Seen;
-  const list: Seen[] = []; if (o.door) list.push(mk(5, Kind.prop, 'door', { x: 0, y: 0, z: 1.8 })); const him = foe && mk(7, Kind.monster, foe.name ?? 'passenger', foe, foe.anim ?? 0); if (him) { list.push(him); Object.assign(him.e, { frame: foe!.frame ?? frame, state: foe!.state ?? 0 }); }
+  const list: Seen[] = []; if (o.door) list.push(mk(5, Kind.prop, 'door', { x: 0, y: 0, z: 1.8 })); if (o.table) list.push(mk(6, Kind.prop, 'table5', { x: 0, y: 1.2, z: 1.2 })); const him = foe && mk(7, Kind.monster, foe.name ?? 'passenger', foe, foe.anim ?? 0); if (him) { list.push(him); Object.assign(him.e, { frame: foe!.frame ?? frame, state: foe!.state ?? 0 }); }
   const quests = [{ id: 'x', done: false }];
   const net = { act: (a: { do: number }) => { acts.push(a.do); }, state: { chapter: o.chapter ?? 1, quests, me: 1, entities: new Map([[1, me]]), objects: new Map(), items: [o.held ?? ''], recipes: [], train: { throttle: 0, brake: 0 }, self: { held: 0, slots: [] } } } as unknown as Net;
-  const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: () => false, dawn: o.dawn ?? -1 } as unknown as Beings, want = { gather: false, has: () => false } as unknown as Want;
+  const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: () => false, dawn: o.dawn ?? -1, paper: (o.dawn ?? -1) > 0 && !(o.held ?? '').startsWith('ticket') } as unknown as Beings, want = { gather: false, has: () => false } as unknown as Want;
   const h = { frame, x: 0, z: 0, at: { x: 0, z: 0 }, hop: -1, still: false, canLeap: !!o.step, leap: { kind: 'alight' }, play() { /* рук нет */ }, keep() { /* рук нет */ }, jump: () => { hops.push(1); }, yaw: 0, wyaw: 0, sit: o.sit ?? 0, aim: (y: number) => { aims.push(y); } } as unknown as Hero;
   const ui = { action: (a: ActionHint | null) => { says.push(a && { key: a.key, off: !!a.off }); } } as unknown as Ui, reach = new Reach(net, ui, beings, want), it = { moveX: 0, moveY: 0, use: false, attack: false } as unknown as Intents, /* торцевая дверь вагона в 1,8 м */ poses = Array.from({ length: 4 }, () => ({ x: 0, y: o.frame ? -1.05 : 0, z: 6.1, yaw: 0, pitch: 0 }));
   const eyes = { pos: new Vector3(0, 1.6, 0), dir: new Vector3(0, o.pitch ?? -0.3, 1).normalize() } as unknown as Eyes, world = { nearestObject: () => -1 } as unknown as World;
@@ -76,7 +76,7 @@ function fight(foe: { x: number; y: number; z: number; name?: string; anim?: num
   const beat = () => { reach.touchy = true; (it as { attack: boolean }).attack = true; run(0.2); return aims.length > 0; };
   /** Палец на кнопке: сколько держит и на сколько за кадр уводит взгляд. */
   const thumb = (sec: number, turn: number, v: number, touchy = true): number => { reach.touchy = touchy; Object.assign(net.state.train, { v, throttle: v ? 100 : 0 }); const n = hops.length; Object.assign(it, { lookX: turn, lookY: 0 }); run(sec, true); Object.assign(it, { lookX: 0 }); run(0.2); return hops.length - n; };
-  return { run, acts, hops, him, list, beat, quests, eyes, thumb };
+  return { run, acts, hops, him, list, beat, thumb, quests, eyes, reach };
 }
 test('чужой перед глазами: кнопка одна, «Удар», и бьёт, а не открывает дверь и не сводит со ступеней', () => {
   for (const o of [{ door: true }, { step: true }]) for (const at of [{ x: 0, y: 0, z: 1.2 }, { x: 0.3, y: 0, z: 2.3 }, { x: 0, y: -1.05, z: 1.5 }]) {
@@ -107,6 +107,10 @@ test('оборот билета: зовём на рассвете, пока не
   const at = { chapter: 5, held: 'ticket_left' }; assert.equal(f0(10), ''); assert.equal(f0(60), 'act.turn'); function f0(dawn: number) { return key(fight(null, { ...at, dawn }).run(0.1)); }
   const f = fight(null, { ...at, dawn: 60 }); f.run(0.1); f.run(0.1, true); assert.ok(f.acts.includes(Do.use)); f.run(0.1); assert.equal(key(f.run(1)), ''); f.eyes.dir.set(0, -0.6, 1).normalize(); assert.equal(key(f.run(0.1)), 'act.turn');
   const last = fight(null, { ...at, dawn: 100 }); last.quests[0]!.done = true; assert.equal(key(last.run(0.1)), '');
+});
+test('столик: билет в руке — на столике пусто, убрали — лежит там и переворачивается', () => {
+  const at = { chapter: 5, dawn: 60, table: true, frame: 2 }, out = fight(null, { ...at, held: 'flashlight' }); assert.equal(key(out.run(0.1)), 'act.turn'); out.run(0.1, true); assert.ok(out.acts.includes(Do.use));
+  assert.equal(key(fight(null, { ...at, dawn: 0, held: 'flashlight' }).run(0.1)), ''); const own = fight(null, { ...at, held: 'ticket_left' }); own.run(0.1); assert.equal(own.reach.seen, null);
 });
 test('удар только по тому, до кого достать: не сквозь потолок, не с крыши, не сквозь стену вагона', () => {
   // С o.frame вагон опущен так, что пол под ногами: глаза в 1,6 м над ним, крыша в 2,5.
