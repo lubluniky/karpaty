@@ -31,7 +31,7 @@ export async function startBench(boot: Boot): Promise<void> {
   const veil = document.createElement('div'); veil.className = 'bench-veil'; const say = document.createElement('div'); say.className = 'bench-say'; veil.append(say); document.body.append(veil);
 
   // Длинный замер ходит кругами по 72 секунды.
-  const lap = Math.min(total, 72), laps = Math.max(1, Math.round(total / lap)), meter = new Meter(e, total + 10), programs0 = e.stats.programs;
+  const lap = Math.min(total, 72), laps = Math.max(1, Math.round(total / lap)), meter = new Meter(e, laps * lap + 30), programs0 = e.stats.programs;
   let leg = -1, t = 0, frames = 0, round = 0, dprMin = 9, dprMax = 0, dprWas = 0, qualityWas = '', moves = 0, mb = 0, hidden = 0, second = -1, end: () => void = () => {};
   const done = new Promise<void>((r) => { end = r; }), onHide = () => { if (document.hidden) hidden++; }; document.addEventListener('visibilitychange', onHide);
   meter.before = (dt) => {

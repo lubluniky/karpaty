@@ -1,0 +1,29 @@
+{
+ "1194x834@1": {
+  "window": { "calls": 80, "tris": 209806, "programs": 25, "geometries": 268, "textures": 30, "mb": 245.4, "texMb": 170, "engineMb": 72.6, "light": [ 49.2, 25.4 ] },
+  "wagon": { "calls": 272, "tris": 168940, "programs": 25, "geometries": 268, "textures": 30, "mb": 245.4, "texMb": 170, "engineMb": 72.6, "light": [ 44.4, 24.9 ] },
+  "cab": { "calls": 78, "tris": 193368, "programs": 25, "geometries": 268, "textures": 30, "mb": 245.4, "texMb": 170, "engineMb": 72.6, "light": [ 71, 37.5 ] },
+  "torch": { "calls": 52, "tris": 221650, "programs": 25, "geometries": 268, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 45.2, 21.5 ] },
+  "train": { "calls": 346, "tris": 232571, "programs": 25, "geometries": 270, "textures": 28, "mb": 201.5, "texMb": 138, "engineMb": 72.6, "light": [ 47.9, 33.2 ] },
+  "attack": { "calls": 77, "tris": 199516, "programs": 25, "geometries": 289, "textures": 28, "mb": 201.6, "texMb": 138, "engineMb": 72.6, "light": [ 43.5, 21.4 ] },
+  "logs": { "calls": 121, "tris": 169936, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 49.1, 22.3 ] },
+  "suitcases": { "calls": 244, "tris": 191915, "programs": 25, "geometries": 268, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 49.3, 22.7 ] },
+  "fallen": { "calls": 51, "tris": 147902, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 70.8, 25.1 ] },
+  "lisova": { "calls": 53, "tris": 183546, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 67.3, 24.2 ] },
+  "s60": { "calls": 53, "tris": 177182, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 58.6, 26.2 ] },
+  "s260": { "calls": 50, "tris": 196516, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 53.2, 20.7 ] },
+  "s460": { "calls": 57, "tris": 197016, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 53.7, 21.5 ] },
+  "s660": { "calls": 55, "tris": 173450, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 63.5, 24.7 ] },
+  "s860": { "calls": 55, "tris": 191278, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 52.6, 25 ] },
+  "s1060": { "calls": 53, "tris": 187417, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 54.2, 20.6 ] },
+  "s1260": { "calls": 52, "tris": 193061, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 53.9, 22.7 ] },
+  "s1460": { "calls": 51, "tris": 136592, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 59.5, 25.4 ] },
+  "s1660": { "calls": 48, "tris": 205808, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 59.7, 25 ] },
+  "s1860": { "calls": 49, "tris": 180054, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 57.3, 24 ] },
+  "s2060": { "calls": 53, "tris": 170138, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 60.9, 29.3 ] },
+  "s2260": { "calls": 47, "tris": 138778, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 72.4, 25.5 ] },
+  "s2460": { "calls": 52, "tris": 193276, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 58.3, 26 ] },
+  "s2660": { "calls": 53, "tris": 188338, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 56, 22 ] },
+  "s2860": { "calls": 56, "tris": 176569, "programs": 25, "geometries": 266, "textures": 28, "mb": 201.4, "texMb": 138, "engineMb": 72.6, "light": [ 66.3, 32.4 ] }
+ }
+}

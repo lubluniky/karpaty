@@ -15,7 +15,7 @@ import voice from '@data/voice.json';
 /** Кто говорит строку: voice.json. Нет там — строка без голоса. */
 const WHO: Record<string, string> = {}; for (const l of voice.lines as readonly { id: string; who: string }[]) WHO[l.id] = l.who;
 export class Feedback {
-  world: World | null = null; onPicked: ((item: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
+  world: World | null = null; private worked = -1e9; onPicked: ((item: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
   constructor(private readonly net: Net, private readonly ui: Ui, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly eyes: Eyes, private readonly hero: Hero, private readonly roll: Rolling) {}
   private at(v: Seen | null | undefined, e: Event, up: number): Vector3 {
     if (v && (v.x || v.z)) return this.p.set(v.x, v.y + (v.kind === Kind.build ? 0 : up), v.z);
@@ -26,6 +26,7 @@ export class Feedback {
   private shake(p: Vector3, power: number): void { const d = p.distanceTo(this.eyes.pos); if (d < 22) this.eyes.shake(power * (1 - d / 22)); }
 
   touch(t: Touch): void {
+    if (t.obj >= 0) this.worked = performance.now();
     const fx = this.art.fx, a = this.audio;
     switch (t.deed) {
       case 'chop': case 'pry': this.world?.hit(t.obj, t.dir.x, t.dir.z); this.d.copy(t.dir).multiplyScalar(-1); this.d.y += 0.4; fx.burst('chips', t.pos, this.d); a.play(t.deed, t.pos); this.eyes.shake(0.16); break;
@@ -73,7 +74,8 @@ export class Feedback {
       case What.scream: case What.whisper: { const p = this.at(src, e, 1.6); a.play(e.what === What.scream ? 'scream' : 'whisper', p); if (e.what === What.scream) this.shake(p, 0.3); if (e.key) this.ui.say(WHO[e.key] ?? 'passenger', e.key, e.n / 10 || undefined); break; }
       case What.say: case What.radio: if (e.key) { this.ui.say(WHO[e.key] ?? (e.what === What.radio ? 'vira' : ''), e.key, e.n / 10 || undefined); if (WHO[e.key]) { if (e.what === What.radio) a.play('radio', src ? this.at(src, e, 0) : undefined); a.play(e.key, src ? this.at(src, e, 0) : undefined); } } break;
       case What.toast: if (e.key) this.ui.toast(e.key, e.n || undefined); break;
-      case What.fail: if (e.key === 'fail.busy' || e.key === 'busy') break; if (e.key) this.ui.toast(e.key.includes('.') ? e.key : `fail.${e.key}`); a.play('fail'); break;
+      case What.fail: if (e.key === 'fail.busy' || e.key === 'busy' || (e.key === 'fail.gone' && performance.now() - this.worked < 1500)) break; // последний удар долетает, когда ель уже упала
+        if (e.key) this.ui.toast(e.key.includes('.') ? e.key : `fail.${e.key}`); a.play('fail'); break;
       case What.sound: if (e.key) a.play(e.key, e.has & 8 ? this.at(null, e, 1) : undefined); break;
       case What.quest: a.play('quest'); break;
       case What.chapter: if (e.n) this.ui.toast(`chapter.${e.n}`); break;

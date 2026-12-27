@@ -15,7 +15,9 @@ S=(ssh -o BatchMode=yes -o ConnectTimeout=15 -F "$F" "$ID"); R=/root/shots/w/$N
 # Ключи и личное (письмо владельца) на карту не едут.
 git ls-files -co --exclude-standard | grep -vE '(^|/)\.env|\.(pem|key|p12)$|^data/personal\.json$|^assets/personal/|^assets/models/src/|^(out|builder-out)/' | while read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done > "${TMPDIR:-/tmp}/karpaty-gpu-$N.txt"
 "${S[@]}" "mkdir -p $R && rm -rf $R/out $R/client $R/data"
-rsync -a --files-from="${TMPDIR:-/tmp}/karpaty-gpu-$N.txt" -e "ssh -o BatchMode=yes -F '$F'" ./ "$ID:$R/"
+# С мака едет только то, чего на карте ещё нет ни у кого: такие же файлы берём из шести свежих папок соседей (сверка по содержимому).
+NEAR=(); while read -r d; do NEAR+=(--copy-dest="$d"); done < <("${S[@]}" "ls -dt /root/shots/w/*/ 2>/dev/null | grep -v '/$N/' | head -6")
+rsync -ac ${NEAR[@]+"${NEAR[@]}"} --files-from="${TMPDIR:-/tmp}/karpaty-gpu-$N.txt" -e "ssh -o BatchMode=yes -F '$F'" ./ "$ID:$R/"
 # Съёмщик всегда тот, что рядом с этим файлом: в чужой копии он может быть старым.
 rsync -a -e "ssh -o BatchMode=yes -F '$F'" "$HERE/shot.mjs" "$ID:$R/tools/shot.mjs"
 if [ "$1" = --run ]; then shift; CMD="$*"; else
@@ -26,10 +28,11 @@ if [ "$1" = --run ]; then shift; CMD="$*"; else
 fi
 r=0; "${S[@]}" "bash -s" <<E2 || r=$?
 set -euo pipefail
-export PATH=/root/shots/node/bin:\$PATH PLAYWRIGHT_BROWSERS_PATH=/root/shots/pw
+export PATH=/root/shots/node/bin:/root/shots/go/bin:\$PATH GOPATH=/root/shots/gopath GOCACHE=/root/shots/gocache PLAYWRIGHT_BROWSERS_PATH=/root/shots/pw
 ( flock 9; cd /root/shots
   [ -f ok1 ] || { mkdir -p node; V=\$(curl -sfL https://nodejs.org/dist/latest-v24.x/ | grep -o 'node-v24[0-9.]*-linux-x64.tar.xz' | head -1); curl -sfL https://nodejs.org/dist/latest-v24.x/\$V | tar xJ -C node --strip-components 1
     npm init -y >/dev/null; npm i --silent --no-audit --no-fund playwright@1.66.1; npx playwright install --with-deps chromium >inst.log 2>&1; touch ok1; }
+  [ -x go/bin/go ] || curl -sfL https://go.dev/dl/\$(curl -sfL 'https://go.dev/VERSION?m=text' | head -1).linux-amd64.tar.gz | tar xz
 ) 9>/root/shots/.lock
 cd $R; H=\$(sha1sum package-lock.json | cut -c1-12); M=/root/shots/nm-\$H
 ( flock 9; [ -f \$M/ok ] || { mkdir -p \$M; cp package.json package-lock.json \$M/; (cd \$M && npm ci --silent --no-audit --no-fund && touch ok); } ) 9>/root/shots/.lock

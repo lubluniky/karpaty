@@ -407,8 +407,10 @@ export class NetClient implements Net {
     if (this.state.led) return;
     this.setMe(frame, x, y, z, yaw, pitch);
     const now = performance.now();
-    // Стоит — напоминаем о себе раз в секунду, иначе хост решит, что нас нет.
-    this.pending = !l.sent || frame !== l.frame || Math.abs(x - l.x) + Math.abs(z - l.z) + Math.abs(y - l.y) > 0.008 || Math.abs(yaw - l.yaw) + Math.abs(pitch - l.pitch) > 0.012 || anim !== l.anim || now - l.at > 1000;
+    // Стоит — напоминаем о себе раз в секунду, иначе хост решит, что нас нет. Сидит — чаще: Контролер смотрит,
+    // куда глядит сидящий, и молчание связи не должно сойти за неподвижный взгляд.
+    const seated = ((this.state.entities.get(this.state.me)?.state ?? 0) & 16) !== 0;
+    this.pending = !l.sent || frame !== l.frame || Math.abs(x - l.x) + Math.abs(z - l.z) + Math.abs(y - l.y) > 0.008 || Math.abs(yaw - l.yaw) + Math.abs(pitch - l.pitch) > 0.012 || anim !== l.anim || now - l.at > (seated ? 95 : 1000);
     if (this.pending && now - l.at >= 48) this.sendNow(now);
   }
   private sendNow(now: number): void {

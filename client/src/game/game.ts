@@ -60,7 +60,7 @@ export class Game implements System {
     const old = (this.world as Skies | null)?.air, air = (w as Skies | null)?.air; if (old && this.smoke) { const i = old.plumes.indexOf(this.smoke); if (i >= 0) old.plumes.splice(i, 1); } this.smoke = null; this.sky = -1;
     if (air) { this.smoke = { parent: this.roll.groups[1]!, pos: new Vector3(0, 3.35, 2.6), up: new Vector3(0, 2.6, 0), power: 0, life: 5, radius: 0.22, grow: 0.42, white: 0.25 }; air.plumes.push(this.smoke); }
     this.world = w; this.feedback.world = w; if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
-  settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; }
+  settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = s.leftHanded; }
 
   update(dt: number, e: Engine): void {
     const { net, ui, input, audio } = this.q, w = this.world, s = net.state, h = this.hero;
