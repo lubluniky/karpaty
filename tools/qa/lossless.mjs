@@ -67,7 +67,7 @@ PRESETS.edge = {
   hull: { page: GAME_URL, kind: 'game', at: { s: 620, frame: 0, near: 607, off: 1.7, yaw: -90, held: 2 }, steps: 45, label: 'Вплотную к вагону снаружи', motion: { stepFrames: 3 },
     path: [{ off: 1.62, yaw: 0 }, { off: 1.62, yaw: 180 }, { off: -1.62, yaw: 90 }, { off: 3, yaw: -90 }, { off: 6, yaw: -120, near: 612 }].map((o) => ({ s: 620, frame: 0, near: 607, ...o })) },
   beams: { page: GAME_URL, kind: 'game', at: { s: 120, frame: 0, near: 128, off: 2.5, yaw: 0, held: 2 }, steps: 45, label: 'Лучи гаснут и горят', motion: { stepFrames: 1 },
-    path: [{ act: 13, n: 1 }, { n: 6 }, { n: 6 }, { n: 6 }, { train: 0, n: 1 }, { n: 8 }, { n: 8 }, { n: 20 }, { act: 13, train: 1, n: 1 }, { n: 6 }, { n: 30 }] },
+    path: [{ act: 13, n: 1 }, { n: 6 }, { n: 6 }, { n: 6 }, { train: 0, n: 1 }, { n: 8 }, { n: 8 }, { n: 20 }, { act: 13, train: 2, n: 1 }, { n: 6 }, { n: 30 }] },
 };
 PRESETS.all = { ...PRESETS.edge, ...PRESETS.game, ...PRESETS.core, ...PRESETS.motion };
 
@@ -524,7 +524,7 @@ async function runCaptureLocal(outDir) {
             const t0 = now();
             const o = cfg.path?.[k], n = o?.n ?? cfg.motion.stepFrames ?? 30;
             if (o?.act) a.net.act({ do: o.act });
-            if (o?.train !== undefined) a.net.state.train.state = o.train;
+            if (o?.train !== undefined) a.net.state.train.flags = (a.net.state.train.flags & ~2) | o.train; // прожектор
             if (o?.frame !== undefined) globalThis.karpatyPut(o);
             if (cfg.kind === 'engine' && e?.frame) { for (let i = 0; i < n; i++) e.frame(1 / 60); }
             else globalThis.karpatyStep(n);
