@@ -20,12 +20,13 @@ import { clamp } from './math.ts';
 import { car } from './train.ts';
 import { Rolling } from './trainview.ts';
 
+const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
 export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Art; audio: Audio; bot?: boolean }
 
 export class Game implements System {
   readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; readonly feedback: Feedback;
   /** Фонарь в руке: луч с тенью. */
-  readonly torch: Lamp; readonly headlight: Lamp;
+  readonly torch: Lamp; readonly headlight: Lamp; /** Вещь под взглядом чуть теплеет. */ readonly hint: Lamp;
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly beam = new Vector3(0, 0, 1);
 
@@ -33,6 +34,7 @@ export class Game implements System {
     const { engine, net, ui, art, audio } = q;
     this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.beings = new Beings(engine, net, art, this.roll); this.reach = new Reach(net, ui, this.beings); this.hands = new Hands(engine, art);
     this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.soft = 0.7;
+    this.hint = new Lamp(engine); this.hint.color = 0xffd9a0; this.hint.range = 0.75;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffdca6, angle: 0.24, soft: 0.6, range: 70, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
     this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll); this.bot = q.bot ? new Bot(net, this.beings) : null;
     this.feedback.onPicked = (n) => this.reach.picked(n); this.reach.onTouch = (t) => this.feedback.touch(t); this.reach.onSwing = () => audio.play('swing');
@@ -58,11 +60,12 @@ export class Game implements System {
     if (!this.placed) return;
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);
     this.reach.touchy = input.kind === 'touch'; this.reach.assist = this.reach.touchy ? 0.12 : 0.04;
-    h.update(dt, input.intents, w, s.frames, s.train.v, net);
+    h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);
     this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null);
     if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
     this.beings.update(dt, h, w); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
     const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; this.hands.set(item); this.hands.update(dt, h, this.eyes);
+    const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); g.goal = lit ? 0.55 : 0; g.update(dt, 9);
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way / (h.speed > 4.2 ? 1.6 : 1.25)); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
@@ -86,5 +89,5 @@ export class Game implements System {
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
     const show = edge ? far > 4 : far > 9 || (m.e.state & 2) !== 0; return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
   }
-  dispose(): void { for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.torch.dispose(); this.headlight.dispose(); }
+  dispose(): void { for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
 }

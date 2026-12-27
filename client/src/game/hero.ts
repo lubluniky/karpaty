@@ -8,7 +8,7 @@ import { clamp, ease, lerp, smooth, turn } from './math.ts';
 import { CARS, TRAIN, car, pushOutside, slideInside, toLocal, toWorld, type Pose, type Step, type V3 } from './train.ts';
 
 export const WALK = 3.2, RUN = 5.4, EYE = 1.62, LOW = 1.0;
-const R = 0.32;
+const R = 0.32, NEAR = 0.7;
 export type HopKind = 'board' | 'alight' | 'cross' | 'climb' | 'descend';
 /** Что можно сделать ногами прямо сейчас: подсказка для умной кнопки. */
 export interface Leap { kind: HopKind; frame: number; x: number; y: number; z: number; roof: boolean }
@@ -33,6 +33,8 @@ export class Hero {
   readonly leap: Leap = { kind: 'board', frame: 0, x: 0, y: 0, z: 0, roof: false }; canLeap = false;
   private busyLeft = 0; private busyAnim = 0; private slow = 1;
   private readonly to = { x: 0, z: 0 }; private readonly l: V3 = { x: 0, y: 0, z: 0 };
+  /** Напарник: от него мягко отодвигаемся. */
+  other: { frame: number; x: number; z: number } | null = null;
   onHop: ((k: HopKind) => void) | null = null; onLand: ((power: number) => void) | null = null;
 
   place(frame: number, x: number, y: number, z: number, yaw: number, poses: readonly Pose[], world: World | null): void {
@@ -89,6 +91,8 @@ export class Hero {
     const e = ease(speed > 0 ? 10 : 13, dt); this.vx += (wx * speed - this.vx) * e; this.vz += (wz * speed - this.vz) * e;
     if (speed === 0 && Math.abs(this.vx) + Math.abs(this.vz) < 0.04) this.vx = this.vz = 0;
 
+    // Напарник не стена, в проходе разойтись можно, но в лицо друг другу не встаём.
+    const o = this.other; if (o && o.frame === this.frame && !down) { const dx = this.x - o.x, dz = this.z - o.z, q = Math.hypot(dx, dz); if (q < NEAR) { const k = (1 - q / NEAR) * 9 * dt, l = q > 0.02 ? 1 / q : 0; this.vx += (l ? dx * l : 1) * k * 2.4; this.vz += (l ? dz * l : 0) * k * 2.4; } }
     const ox = this.x, oz = this.z; this.canLeap = false;
     if (this.frame === 0) this.outside(dt, world, poses, trainSpeed, wx, wz, push); else this.inside(dt, world, poses, trainSpeed, wx, wz, push);
     if (this.hop < 0) {
