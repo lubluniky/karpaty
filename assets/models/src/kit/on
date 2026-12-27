@@ -1,5 +1,5 @@
 # Набор для лепки и съёмки на сервере: ставится один раз в общий кэш проекта, дальше включается за секунду. Свою машину держать не надо.
-#   builder run --as montage-ИМЯ --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 4 --mem 8 --collect out -- '. assets/models/src/kit/on; python assets/models/src/loco/cab.py'
+#   builder run --as КОМАНДА-ИМЯ --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 4 --mem 8 --collect out -- '. assets/models/src/kit/on; python assets/models/src/loco/cab.py'
 #   look out/a.glb -o out/a.png --views front,34      снимок glb в Хромиуме (свет fire|day|dark|sil|clay, клипы, кадры: см. look.mjs)
 #   DRAFT=1 — черновые текстуры в kit/model.py
 if [ -d /cache ]; then export KIT=/cache/kit; else export KIT=/root/kit; fi; _S=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); mkdir -p $KIT /tmp/kit

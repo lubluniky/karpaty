@@ -67,7 +67,8 @@ const TOUGH: Record<string, { hp: number }> = OBJECTS, STEPS = [FELL, MELT, MELT
 const DEAD = new Set(['deadspruce', 'deadwood']);
 const ALIAS: Record<string, string> = { pine: 'spruce', birch: 'spruce', deadspruce: 'spruce', deadwood: 'spruce', mossrock: 'rock', bush: 'sapling' };
 
-export function createFlora(d: WorldData): Flora {
+/** stone — место под горой: там каменный пол, и подлесок не растёт. */
+export function createFlora(d: WorldData, stone: ((x: number, z: number) => boolean) | null = null): Flora {
   const N = d.count, S = new Float32Array(N * STRIDE), kinds = new Map<string, Kind>(), kindOf: (Kind | null)[] = [], variant = new Uint8Array(N), state = new Uint8Array(N), blow = new Uint8Array(N), hidden = new Uint8Array(d.types.length), gone = new Float64Array(N).fill(NEVER), lev = new Uint8Array(N).fill(9), old = new Uint8Array(N), since = new Float32Array(N).fill(-99), lists: List[] = [];
   const lods = { tree: new Vector4(-2, -1, 1e8, 1e9), far: new Vector4(0, 0, 130, 150), small: new Vector4(-2, -1, 40, 46) }, underLod = UNDER.map(() => new Vector4(-2, -1, 20, 26));
   const depth = plantDepth(), nothing = new MeshBasicMaterial({ colorWrite: false, depthWrite: false }), frustum = new Frustum(), M = new Matrix4(), F = frustum.planes, stats = { near: 0, mid: 0, far: 0, under: 0, cells: 0 };
@@ -181,7 +182,7 @@ export function createFlora(d: WorldData): Flora {
       for (let k = 0; k < U.n; k++) {
         const x = (cx + r()) * CELL, z = (cz + r()) * CELL, a = r(), b = r(), c = r(), e = r(), t = tileAt(d, x, z); if (t < 0 || a > dense || (close.length && indoors(x, z, 'lite' in U ? 0.85 : 0.3))) continue;
         const i = Math.min(TILE, Math.max(0, Math.round(x - d.tileX[t]!))), j = Math.min(TILE, Math.max(0, Math.round(z - d.tileZ[t]!))), q = (t * E2 + j * EDGE + i) * 4, sp = d.splat, w = (sp[q]! * U.w[0] + sp[q + 1]! * U.w[1] + sp[q + 2]! * U.w[2] + sp[q + 3]! * U.w[3]) / 255;
-        if (b > w) continue; const g = tileNoise(x * U.scale + u * 31, z * U.scale, 4096, 4096, u), p = w * smooth(U.noise - 0.14, U.noise + 0.16, g); if (b > p) continue;
+        if (b > w) continue; const g = tileNoise(x * U.scale + u * 31, z * U.scale, 4096, 4096, u), p = w * smooth(U.noise - 0.14, U.noise + 0.16, g); if (b > p || stone?.(x, z)) continue;
         const o = n++ * STRIDE, y = heightAt(d, x, z); out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = (U.s[0] + (U.s[1] - U.s[0]) * c) * (0.7 + 0.3 * p); out[o + 4] = e * 6.283; out[o + 5] = (b * 7.3) % 1; out[o + 6] = -99; out[o + 7] = NEVER;
         out[o + 8] = (heightAt(d, x + 0.5, z) - y) * 2 + (a / dense - 0.5) * 0.4; out[o + 9] = (heightAt(d, x, z + 0.5) - y) * 2 + (c - 0.5) * 0.4; out[o + 10] = 0; out[o + 11] = 0;
       }

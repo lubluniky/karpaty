@@ -1,5 +1,5 @@
 // Один человек открывает игру в настоящем Chrome: входит через билет, идёт, перезагружает, оказывается там же.
-//   node tools/qa/gift.mjs <адрес> <снимок.png>     PLAYWRIGHT=<папка, где стоит playwright-core>
+//   node tools/qa/evening.mjs <адрес> <снимок.png>     PLAYWRIGHT=<папка, где стоит playwright-core>
 // Код 1, если что-то не вышло. Без окна, видеокарта под общим замком (см. tools/shot.mjs).
 import { createRequire } from 'node:module';
 import { mkdirSync, rmdirSync } from 'node:fs';
