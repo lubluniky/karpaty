@@ -9,3 +9,14 @@ export interface Intents {
   use: boolean;
   attack: boolean;
 }
+export interface Input {
+  readonly intents: Intents;
+  /** Раз в кадр до игры: складывает касания, клавиши и геймпад в intents. */
+  update(dt: number): void;
+  /** Открыто окно: всё в ноль. */
+  enabled: boolean;
+  look: number;
+  readonly kind: 'touch' | 'keys' | 'pad';
+  dispose(): void;
+}
+export type CreateInput = (surface: HTMLElement) => Input;
