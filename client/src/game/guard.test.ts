@@ -34,6 +34,16 @@ test('герой без места: две с половиной секунды 
   const r = rig(); r.body.placed = false; r.run(2); assert.equal(r.log.length, 0); r.run(1); assert.equal(r.log.length, 1);
 });
 test('без здорового места входит заново', () => { const r = rig({ mend: () => false }); r.body.placed = false; r.run(4); assert.match(r.log[0]!, /^вход/); });
+test('вошли, а себя в мире нет: двенадцать секунд терпим, входим заново, потом ещё раз, потом страница', () => {
+  const r = rig({ placed: false }); r.net.state.entities.clear(); r.run(11.5); assert.deepEqual(r.log, []); r.run(1); assert.match(r.log[0]!, /^вход/); assert.equal(r.log.length, 1);
+  r.run(26); assert.deepEqual(r.log.map((s) => s.split(' ')[0]), ['вход', 'вход', 'страница']);
+});
+test('поток занят двадцать секунд: письма ещё в очереди, заново не входим', () => {
+  const r = rig({ placed: false }); r.net.state.entities.clear(); r.run(1); r.stall(20); r.run(1); assert.deepEqual(r.log, []); r.net.state.entities.set(1, {} as never); r.body.placed = true; r.run(30); assert.deepEqual(r.log, []);
+});
+test('каждый кадр по две с половиной секунды: лечим всё равно', () => {
+  const r = rig({ placed: false }); r.net.state.entities.clear(); for (let i = 0; i < 9; i++) { r.stall(2.4); r.run(0.1); } assert.deepEqual(r.log, []); for (let i = 0; i < 5; i++) { r.stall(2.4); r.run(0.1); } assert.match(r.log[0] ?? '', /^вход/);
+});
 test('один упавший кадр не повод, шесть подряд повод', () => { const r = rig(); r.body.falls = 1; r.run(5); assert.equal(r.log.length, 0); r.body.falls = 6; r.run(1); assert.equal(r.log.length, 1); });
 test('нет связи или мира — это загрузка, а не поломка', () => { const r = rig(); r.body.placed = false; r.net.state.link = 'lost'; r.run(20); r.net.state.link = 'open'; r.body.world = null; r.run(20); assert.deepEqual(r.log, []); });
 test('видеокарта не вернулась: страница', () => { const r = rig(); r.e.lost = true; r.run(20); assert.equal(r.log.length, 0); r.run(6); assert.match(r.log[0]!, /^страница/); });

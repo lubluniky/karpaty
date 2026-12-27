@@ -74,6 +74,9 @@ func (r *Rules) Act(p *game.Player, a *proto.Act) {
 				it = 0
 			}
 			h.hands = hands{}
+			if r.ticket(it) && !r.ticket(p.Self.Held) {
+				h.was = p.Self.Held
+			}
 			p.Self.Held = it
 			p.Touch()
 		} else {
@@ -237,8 +240,16 @@ func (r *Rules) strike(p *game.Player, want *game.Entity) {
 		e := r.near[k].e
 		r.near[k].e = nil
 		r.wound(e, dmg, p)
+		// It reels but stays: say at once that this is not the thing for it.
+		if dmg < r.d.it(r.d.axe).Damage/2 && e.HP > 0 && !mon(e).Still && (h.weak == 0 || r.g.Now-h.weak > weakEvery) {
+			h.weak = r.g.Now
+			r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: "hint.weak_blow"})
+			r.log("weak blow", p)
+		}
 	}
 }
+
+const weakEvery = 90 // seconds between two such hints
 
 // ahead is what one can work on right in front, -1 if nothing.
 func (r *Rules) ahead(p *game.Player) int {
@@ -747,7 +758,7 @@ func (r *Rules) trunk(x, z float32, state uint8) {
 	})
 }
 
-// sawing: two at the ends of one saw are three times as fast.
+// sawing: two at the ends of one saw are almost twice as fast (saw in the chapter).
 func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 	if r.tree == nil || k.id != r.tree.ID {
 		*k = hands{}

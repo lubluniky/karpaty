@@ -2,7 +2,7 @@
  * Мелочь вагона одним вызовом. Щиты всех окон — одна партия на вагон, часы и стакан — по одной сетке вместе со своим стеклом.
  * Модель при этом не меняется: сетки берём из готовой вещи и складываем на видеокарте рядом.
  */
-import { BatchedMesh, BufferAttribute, BufferGeometry, Matrix4, ShaderChunk, type Material, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { BatchedMesh, BufferAttribute, BufferGeometry, Matrix4, ShaderChunk, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { PropView } from './art.ts';
 
@@ -19,10 +19,12 @@ function bake(m: Mesh, at: Matrix4, pane = 0): BufferGeometry {
 const under = (o: Object3D, word: string): boolean => { for (let p: Object3D | null = o; p; p = p.parent) if (p.name.startsWith(word)) return true; return false; };
 
 interface Board { at: Matrix4; shut: boolean; worn: boolean; id: number; /** Сколько секунд его прибивают; −1 — стоит готовый. */ age: number; /** О нём уже слышали от сервера. */ known: boolean }
-/** Удары молотка: доска, вторая, щит целиком. Всё дело длится 1,6 с (recipes.json, shutter). */
-const NAILED = [0.4, 0.85, 1.3];
+/** Когда встаёт первая доска, вторая и щит целиком. Доску сначала прижали, потом прибили: удары клипа hammer_build приходят в 0,66 и 1,46. Всё дело длится 1,6 с (recipes.json, shutter). */
+const NAILED = [0.1, 0.84, 1.5];
 const STEPS = ['lvl.33', 'lvl.67'];
-/** Сколько досок уже прибито через age секунд, 0–3. */
+/** Где какая доска на щите, м от середины окна: к ней прижат гвоздь. */
+const BOARD = [-0.08, 0.24] as const;
+/** Сколько досок уже стоит через age секунд, 0–3. */
 export const stageOf = (age: number): number => { let n = 0; for (const t of NAILED) if (age >= t) n++; return n; };
 /** Щиты вагона: место у каждого окна готово заранее, забили — показали, расшатали — сменили сетку на сломанную. */
 export class Boards {
@@ -47,6 +49,8 @@ export class Boards {
     const w = this.list.get(id); if (!w) return; if (shut !== w.shut) w.age = shut && w.known ? 0 : -1; // заколочено ещё до нас — щит уже стоит
     w.known = true; w.shut = shut; w.worn = wear >= 0.5; this.show(w);
   }
+  /** Доска, которую прибивают сейчас, в осях вагона. */
+  nail(id: string, to: Vector3): boolean { const w = this.list.get(id); if (!w) return false; to.set(BOARD[w.age < 0 ? (w.shut ? 1 : 0) : w.age < NAILED[1]! ? 0 : 1]!, 0.1, 0.03).applyMatrix4(w.at); return true; }
   update(dt: number): void { for (const w of this.list.values()) if (w.age >= 0) { const was = stageOf(w.age); w.age += dt; if (stageOf(w.age) !== was) { if (w.age >= NAILED[2]!) w.age = -1; this.show(w); } } }
   private show(w: Board): void {
     const b = this.mesh; if (!b) return;
