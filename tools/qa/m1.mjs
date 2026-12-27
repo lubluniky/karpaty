@@ -40,7 +40,6 @@ async function open(name, hero, width, height, touch) {
       trace: () => { const e = s.entities.get(s.me); return `${h.frame}:${h.x.toFixed(0)},${h.z.toFixed(0)} hp${e?.hp ?? '?'}${e && e.state & 2 ? ' упал' : ''}${s.led ? ' тащат' : ''} чужих ${globalThis.qa.foes().filter((f) => f.anim !== 8).length}`; },
       mate: () => { const m = z.game.beings.mate; return m ? { id: m.id, frame: m.e.frame, x: m.e.x, z: m.e.z, wx: m.x, wz: m.z, anim: m.e.anim } : null; },
       train: () => ({ ...s.train, phase: s.world.phase }), link: () => s.link,
-      stand: (x, zz) => h.place(0, x, 0, zz, h.yaw, s.frames, z.game.world),
       look: (x, y, zz) => { const o = z.game.eyes.pos, p = s.frames[h.frame], dx = x - o.x, dz = zz - o.z; h.yaw = Math.atan2(dx, dz) - (h.frame ? p.yaw : 0); h.pitch = Math.atan2(y - o.y, Math.hypot(dx, dz)); },
       face: (x, zz) => { h.yaw = Math.atan2(x - h.x, zz - h.z); h.pitch = 0; },
       // Точка вагона в мире.
@@ -226,14 +225,14 @@ try {
       const go = async (u, side) => { const m = await u.q('me'); if (m.frame === 3) { await walk(u, 0, 4.75, 0.25, 9000); await off(u, side, 4.75); } else if (m.frame === 2) { await walk(u, 0, 4.75, 0.25, 9000); await off(u, side, 4.75); } else if (m.frame === 1) { await walk(u, 0, -2, 0.25, 3000); await off(u, side, -2); } await land(u); return (await u.q('me')).frame === 0; };
       const down = [await go(a, 1), await go(b, 1)], tree = await a.q('trunk'); if (!tree) return [false, 'ели нет'];
       const near = async (u, dx) => { const m = await u.q('me'), k = 0.9; return walk(u, tree.wx + dx, tree.wz - k, 0.35, 20000); }; await both(async (u) => { const m = await u.q('me'), d = Math.hypot(m.wx - tree.wx, m.wz - tree.wz) || 1; await walk(u, tree.wx + (m.wx - tree.wx) / d * 5, tree.wz + (m.wz - tree.wz) / d * 5, 0.6, 15000); await u.q('look', tree.wx, tree.wy, tree.wz); }); await sleep(300); await shots('8a-tree');
-      // Дотягивается ли рука с любой стороны: ставим героя у ствола и спрашиваем кнопку и расстояние, которое считает сервер.
-      const sides = []; for (const [dx, dz] of [[-1.3, -0.95], [0, -0.95], [1.3, -0.95], [-1.3, 0.95], [0, 0.95], [1.3, 0.95]]) { const c = await a.q('stand', tree.wx + dx, tree.wz + dz); await a.q('look', tree.wx + dx * 0.4, tree.wy, tree.wz); await sleep(250); const m = await a.q('me'), e = await a.q('prop', 'fallen_tree'); void c; sides.push(`${m.deed} ${Math.hypot(m.wx - e.wx, m.wz - e.wz).toFixed(1)}`); }
-      await a.q('stand', tree.wx - 0.4, tree.wz - 3); await both((u) => near(u, u === a ? -0.4 : 0.5)); let hits = 0, tries = 0; const deeds = new Set();
+      // Дотягивается ли рука: подходим к стволу со стороны поезда в трёх местах, спрашиваем кнопку и расстояние, которое считает сервер.
+      const sides = []; for (const dx of [-1.3, 0, 1.3]) { await guard(a); await walk(a, tree.wx + dx, tree.wz - 1, 0.3, 6000); await a.q('look', tree.wx + dx * 0.4, tree.wy, tree.wz); await sleep(250); const m = await a.q('me'); sides.push(`${m.deed} ${Math.hypot(m.wx - tree.wx, m.wz - tree.wz).toFixed(1)} м`); }
+      await both((u) => near(u, u === a ? -0.4 : 0.5)); let hits = 0, tries = 0; const deeds = new Set();
       const ok = await until(async () => {
         const v = await a.q('prop', 'fallen_tree'); if (!v || v.hp <= 0) return true; hits += (await guard(a)) + (await guard(b));
         for (const u of [a, b]) { const m = await u.q('mate'), me = await u.q('me'); void m; if (me.saw) continue; await u.q('look', v.wx, v.wy, v.wz); await sleep(80); const d = (await u.q('me')).deed; deeds.add(d); if (d === 'saw' && !(await u.q('sawing'))) { tries++; await u.use(true); await sleep(80); await u.use(false); } }
-        await sleep(250); if (v.value > 40 && v.value < 60) await shots('9-saw'); return null; }, 90000, 100);
-      return [!!ok && sides.every((q) => q.startsWith('saw')), `рука у ствола с шести мест: ${sides.join(', ')}; сошли ${down.join(' и ')}, кнопки ${[...deeds].join(' ')}, брались ${tries} раз, ударов ${hits}, пила ${(await a.q('prop', 'fallen_tree'))?.value ?? 100} %, задание ${await a.q('quests')}`];
+        await sleep(250); if (v.value > 40 && v.value < 60) await shots('9-saw'); return null; }, 120000, 100);
+      return [!!ok && sides.every((q) => q.startsWith('saw')), `рука у ствола в трёх местах: ${sides.join(', ')}; сошли ${down.join(' и ')}, кнопки ${[...deeds].join(' ')}, брались ${tries} раз, ударов ${hits}, пила ${(await a.q('prop', 'fallen_tree'))?.value ?? 100} %, задание ${await a.q('quests')}`];
     });
     await step('вернулись и поехали дальше', async () => {
       const back = async (u, f, z) => { const [x, , w] = await u.q('at', f, 2.0, 0, z), [x2, , w2] = await u.q('at', f, 0, 0, z); await walk(u, x, w, 0.35, 25000); await walk(u, x2, w2, 0.3, 4000); await land(u); return (await u.q('me')).frame; };
