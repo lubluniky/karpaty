@@ -59,6 +59,10 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   game.beings.warm('passenger', 4); await engine.start(); ui.loading(1);
 
   document.addEventListener('visibilitychange', () => { (audio as Audio & { pause?: (on: boolean) => void }).pause?.(document.hidden); });
-  if (o.auto) { root.querySelectorAll<HTMLElement>('[data-start]').forEach((e) => { e.hidden = true; }); start(o.name ?? 'Гість', o.hero ?? 0); }
+  if (o.auto) {
+    // Идём тем же путём, что и человек: заполняем билет и отправляем.
+    const form = root.querySelector('form'), name = root.querySelector<HTMLInputElement>('form input:not([type=radio])'), jacket = root.querySelectorAll<HTMLInputElement>('form input[type=radio]')[o.hero ?? 0];
+    if (form && name) { name.value = o.name ?? 'Гість'; name.dispatchEvent(new Event('input')); jacket?.click(); form.requestSubmit(); } start(o.name ?? 'Гість', o.hero ?? 0);
+  }
   return app;
 }
