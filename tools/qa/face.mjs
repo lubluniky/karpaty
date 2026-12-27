@@ -9,6 +9,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { guard } from './alive.mjs';
+import { ours } from './host.mjs';
 
 const place = process.argv[2] ?? 'cab', N = Number(process.env.N ?? 10), wait = (ms) => new Promise((f) => setTimeout(f, ms)), dir = mkdtempSync(join(tmpdir(), 'face-')), exe = join(dir, 'host'), root = process.cwd(); mkdirSync('out/face', { recursive: true });
 const FRAME = { cab: 1, salon: 2, tree: 0 }[place], rules = join(root, 'server/internal/rules/rules.go'), src = readFileSync(rules, 'utf8'), swapped = src.replace('\tr.monsters(dt)\n', '\tr.face()\n\tr.monsters(dt)\n'); if (swapped === src) { console.error('rules.go изменился: нет r.monsters(dt)'); process.exit(1); }
@@ -41,8 +43,8 @@ const mod = readFileSync('server/go.mod', 'utf8').match(/^module (\S+)/m)[1]; wr
 writeFileSync(join(dir, 'o.json'), JSON.stringify({ Replace: { [rules]: join(dir, 'rules.go'), [join(root, 'server/internal/rules/zz_face.go')]: join(dir, 'face.go') } }));
 const built = spawnSync('go', ['build', '-overlay', join(dir, 'o.json'), '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status !== 0) { console.error('хост не собрался', built.error ?? built.stderr); process.exit(1); }
 const hosts = []; process.on('exit', () => { for (const p of hosts) p.kill('SIGKILL'); });
-const PORT = 20000 + (process.pid % 2000) * 5, host = (save, port, env, ...a) => { const p = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '3', ...a], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } }); p.log = ''; p.stderr.on('data', (b) => { p.log = (p.log + b).slice(-800); }); p.once('exit', (c) => { if (c) console.log(`хост вышел с кодом ${c}: ${p.log}`); }); hosts.push(p); return () => new Promise((f) => { p.once('exit', f); p.kill('SIGTERM'); }); };
-const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] });
+const PORT = 20000 + (process.pid % 2000) * 5, host = (save, port, env, ...a) => { const p = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '3', ...a], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } }); p.log = ''; p.stderr.on('data', (b) => { p.log = (p.log + b).slice(-800); }); p.once('exit', (c) => { if (c) console.log(`хост вышел с кодом ${c}: ${p.log}`); }); hosts.push(p); return Object.assign(() => new Promise((f) => { p.once('exit', f); p.kill('SIGTERM'); }), { p }); };
+const browser = guard(await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist'] }));
 const open = async (port, n, q) => { const c = await browser.newContext({ viewport: n ? { width: 912, height: 420 } : { width: 1194, height: 834 } }), p = await c.newPage(); p.bad = []; p.on('pageerror', (e) => p.bad.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning' && !/GPU stall|GL Driver/.test(m.text())) console.log(`страница ${n}: ${m.text().slice(0, 300)}`); }); let went = 0; p.on('framenavigated', () => { if (went++) console.log(`страница ${n} перезагрузилась: ${p.bad.slice(0, 2).join('; ')}`); }); await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&q=${q}&hero=${n}`, { timeout: 110000 }); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000 }); return p; };
 
 /** В странице: смотрит на нападающего, через раз идёт прямо в него и бьёт. На каждое нападение помнит самый близкий кадр. */
@@ -69,12 +71,12 @@ const play = async ([n, n0]) => {
   go(false); return { rows, mates, frame: h.frame, fps: tick / (performance.now() - t0) * 1000 };
 };
 const first = join(dir, 'first.json'); let spot = null;
-{ const down = host(first, PORT, {}, '-new'); await wait(1500); const [a] = await Promise.all([open(PORT, 0, 'low'), open(PORT, 1, 'low')]); await wait(1500);
+{ const down = host(first, PORT, {}, '-new'); await ours(down.p, PORT); const [a] = await Promise.all([open(PORT, 0, 'low'), open(PORT, 1, 'low')]); await wait(1500);
   spot = await a.evaluate(() => { const w = globalThis.karpaty.world, h = globalThis.karpaty.game.hero.at, o = { x: 0, y: 0, z: 0 }; for (let r = 6; r < 40; r += 2) for (let k = 0; k < 24; k++) { const x = h.x + Math.sin(k / 24 * 6.283) * r, z = h.z + Math.cos(k / 24 * 6.283) * r, i = w.nearestObject(x, z, 2); if (i < 0 || w.objectType(i) !== 'spruce') continue; w.objectPos(i, o); if (Math.hypot(o.x - h.x, o.z - h.z) > 7) return [o.x, o.z, h.x, h.z]; } return null; });
   for (const c of browser.contexts()) await c.close(); await down(); }
 const j = JSON.parse(readFileSync(first, 'utf8')), at = { cab: [[-0.35, -1.5], [0.4, -1.9]], salon: [[0, -0.6], [0, 0.7]] }[place];
 for (const p of j.players) if (FRAME) Object.assign(p, { Frame: FRAME, X: at[p.Hero][0], Y: 1.05, Z: at[p.Hero][1] }); else { const [x, z, hx, hz] = spot, l = Math.hypot(hx - x, hz - z), a = Math.atan2(hx - x, hz - z) + (p.Hero ? 0.6 : -0.6); void l; Object.assign(p, { Frame: 0, X: x + Math.sin(a) * 1.2, Y: 0, Z: z + Math.cos(a) * 1.2 }); }
-const save = join(dir, 'face.json'); writeFileSync(save, JSON.stringify(j)); const down = host(save, PORT + 1, { FACE: '1' }); await wait(1500);
+const save = join(dir, 'face.json'); writeFileSync(save, JSON.stringify(j)); const down = host(save, PORT + 1, { FACE: '1' }); await ours(down.p, PORT + 1);
 const pages = await Promise.all([0, 1].map((n) => open(PORT + 1, n, 'high'))), got = await Promise.all(pages.map((p, n) => p.evaluate(play, [N, n]))); let ok = true;
 got.forEach((t, n) => { t.rows.forEach((r, i) => { if (r.jpg) writeFileSync(`out/face/${place}-${i}-${n}.jpg`, Buffer.from(r.jpg.split(',')[1], 'base64')); delete r.jpg; });
   const near = Math.min(...t.rows.map((r) => r.near)), rule = Math.min(...t.rows.map((r) => r.rule)), good = t.rows.length >= N && near >= 0.45 && t.rows.every((r) => r.aside < 75 && r.push < 0.55) && t.mates.near >= 0.45 && t.mates.melt >= 0.5 && (!process.env.WHO || t.rows.every((r) => r.turn < 0.01)) && !pages[n].bad.length; ok &&= good;

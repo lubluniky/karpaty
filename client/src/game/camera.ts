@@ -1,6 +1,6 @@
 /** Глаза: место героя в его системе отсчёта, поверх — покачивание, просадка и испуг. Тряска поезда приходит вместе с вагоном, прицел относительно вагона стоит. */
 import { Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three';
-import { EYE, LOW, type Hero } from './hero.ts';
+import { EYE, LOW, SAT, type Hero } from './hero.ts';
 import { clamp, ease, lerp } from './math.ts';
 
 /** Голова сидящего впереди спинки, метры: место на лавке сервер называет по самой спинке. */
@@ -16,7 +16,8 @@ export class Eyes {
   kick = 0; private readonly tip = new Quaternion();
   private trauma = 0; private t = 0; private wide = 0; private roll = 0; private eye = EYE; private w = 1; private h = 1; private lastYaw = 0; private lastPitch = 0; private shown = 0; private prone = 0;
   private readonly q = new Quaternion(); private readonly look = new Quaternion(); private readonly v = new Vector3();
-  constructor(private readonly cam: PerspectiveCamera) { cam.near = 0.05; }
+  private readonly cam: PerspectiveCamera;
+  constructor(cam: PerspectiveCamera) { this.cam = cam; cam.near = 0.05; }
   shake(power: number): void { if (this.shakes) this.trauma = Math.min(1, this.trauma + power); }
   resize(w: number, h: number): void { this.w = w; this.h = h; this.shown = 0; }
 
@@ -29,7 +30,7 @@ export class Eyes {
     this.sway += ((h.hop < 0 ? step : 0) - this.sway) * ease(8, dt);
     const b = this.bob * this.sway, up = Math.sin(this.phase * 2) * 0.03 * b * (1 + run * 0.5), side = Math.sin(this.phase) * 0.022 * b;
     this.prone += ((h.down ? 1 : 0) - this.prone) * ease(h.down ? 3.2 : 5, dt); // упавший оседает на землю, а не проваливается
-    this.eye = lerp(lerp(EYE, LOW, h.crouch), 0.52, this.prone) - h.thud * h.thud * 0.22 + Math.sin(this.t * 1.7) * 0.004 * (1 + h.breath * 3);
+    this.eye = lerp(lerp(EYE, lerp(LOW, SAT, h.sit), h.crouch), 0.52, this.prone) - h.thud * h.thud * 0.22 + Math.sin(this.t * 1.7) * 0.004 * (1 + h.breath * 3);
     const st = h.vx * -Math.cos(h.yaw) + h.vz * Math.sin(h.yaw); this.roll += (-st * 0.0042 - this.roll) * ease(7, dt);
     let rx = h.pitch, ry = h.yaw, rz = this.roll + this.prone * 0.13 + Math.sin(this.phase) * 0.0035 * b;
     if (this.trauma > 0) {

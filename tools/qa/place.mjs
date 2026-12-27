@@ -8,6 +8,8 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch } from './page.mjs';
+import { guard } from './alive.mjs';
+import { ours } from './host.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), out = flag('out', 'out/place'); mkdirSync(out, { recursive: true });
 const tmp = mkdtempSync(join(tmpdir(), 'place-')), exe = join(tmp, 'host'), built = spawnSync('go', ['build', '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status !== 0) { console.error(built.stderr); process.exit(1); }
@@ -28,7 +30,7 @@ async function run(name, full, bad, b) {
   const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '7', '-personal', own], { stdio: ['ignore', 'pipe', 'pipe'] }); let log = ''; host.stdout.on('data', (d) => (log += d)); host.stderr.on('data', (d) => (log += d));
   const base = `http://127.0.0.1:${port}/`, ctx = [], two = [];
   try {
-    if (!(await until(() => fetch(base).then((r) => r.ok, () => false), 15000))) throw new Error('хост не поднялся');
+    await ours(host, port);
     for (const i of [0, 1]) {
       const c = await b.newContext(i ? { viewport: { width: 912, height: 420 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1194, height: 834 } }); ctx.push(c); const p = await c.newPage(); two.push(p);
       p.on('pageerror', (e) => no(`страница ${i}: ${e.message}`)); p.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) no(`консоль ${i}: ${m.text().slice(0, 200)}`); }); await p.addInitScript(() => { try { localStorage.setItem('kin.lit', '1'); } catch { /* */ } });
@@ -73,9 +75,9 @@ async function note(bad, b) {
   s.players.forEach((p) => { p.Frame = 0; p.X = q.x + 1; p.Y = 0; p.Z = q.z + (p.Hero ? 1.5 : 0); }); writeFileSync(save, JSON.stringify(s));
   const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', '7', '-personal', join(dir, 'нет.json')], { stdio: 'ignore' }), c = await b.newContext({ viewport: { width: 1194, height: 834 } }), p = await c.newPage();
   try {
-    await p.addInitScript(() => localStorage.setItem('kin.lit', '1')); await until(() => fetch(`http://127.0.0.1:${port}/`).then((r) => r.ok, () => false), 15000); await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=0&name=Перший&q=high&dpr=1`); await p.waitForFunction(() => globalThis.karpaty?.game?.placed && document.documentElement.dataset.ready === '1', null, { timeout: 90000 }); await sleep(2500);
+    await p.addInitScript(() => localStorage.setItem('kin.lit', '1')); await ours(host, port); await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=0&name=Перший&q=high&dpr=1`); await p.waitForFunction(() => globalThis.karpaty?.game?.placed && document.documentElement.dataset.ready === '1', null, { timeout: 90000 }); await sleep(2500);
     await aim(p, q.x, q.z, 0.05); await sleep(600); await p.keyboard.press('KeyE', { delay: 80 }); if (!(await until(async () => (await leaf(p)).on, 3000))) return no('не открылась'); await sleep(700); await p.keyboard.press('KeyE', { delay: 80 }); if (!(await until(async () => !(await leaf(p)).on, 1500))) no('второе нажатие не закрыло'); else console.log('[записка] открылась и закрылась той же кнопкой');
   } finally { await c.close(); host.kill('SIGTERM'); }
 }
-const bad = []; await Promise.all([launch({ gpu: true }).then(async (b) => { try { await note(bad, b); } catch (e) { bad.push(`записка: ${String(e).slice(0, 300)}`); } finally { await b.close(); } }), ...[['текст', true], ['пусто', false]].map(async ([n, f]) => { const b = await launch({ gpu: true }); try { await run(n, f, bad, b); } finally { await b.close(); } })]);
+const bad = []; await Promise.all([launch({ gpu: true }).then(async (b) => { guard(b); try { await note(bad, b); } catch (e) { bad.push(`записка: ${String(e).slice(0, 300)}`); } finally { await b.close(); } }), ...[['текст', true], ['пусто', false]].map(async ([n, f]) => { const b = guard(await launch({ gpu: true })); try { await run(n, f, bad, b); } finally { await b.close(); } })]);
 for (const x of bad) console.log('беда:', x); console.log(bad.length ? 'НЕТ' : 'да, оба случая'); process.exit(bad.length ? 1 : 0);
