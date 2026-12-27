@@ -19,7 +19,7 @@ const EVENTS: Record<string, string[]> = {
 
 const button = (name: string): string[] => {
   const d = name === 'window' ? 'build' : DEED[name], no: string[] = []; if (!d) return [`${name}: в DEED нет действия, кнопка не появится`];
-  if (!SIZE[name]) no.push(`${name}: нет в SIZE`); for (const k of KEYS[d] ?? [`act.${d}`]) for (const w of words) if (!w[k]) no.push(`${name}: нет слова ${k}`); return no;
+  if (!SIZE[name]) no.push(`${name}: нет в SIZE`); for (const k of (name === 'place1' ? ['act.tag'] : KEYS[d]) ?? [`act.${d}`]) for (const w of words) if (!w[k]) no.push(`${name}: нет слова ${k}`); return no;
 };
 const lift = (name: string): string[] => name in items ? words.some((w) => !w[`item.${name}`]) ? [`${name}: нет слова item.${name}`] : [] : [`${name}: такой вещи нет в items.json`];
 const holes = (ch: string, s: Step): string[] => {

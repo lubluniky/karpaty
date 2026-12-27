@@ -2,6 +2,7 @@
 import { IcosahedronGeometry, Vector3 } from 'three';
 import { Mesh3, type V } from './mesh.ts';
 import { clamp, fbm, mix, rng, smooth, type Rnd } from './rand.ts';
+import { CUT, STUMP_H } from './material.ts';
 import { LAYER } from './textures.ts';
 
 const { bark: BARK, rock: ROCK, moss: MOSS, bough: BOUGH, under: UNDER } = LAYER;
@@ -38,7 +39,7 @@ function bough(m: Mesh3, r: Rnd, at: Vector3, az: number, len: number, drop: num
 export function spruce(v: number, lod: 0 | 1): Mesh3 {
   const S = SPRUCE[v]!, m = new Mesh3(), r = rng(40 + v * 19), kH = 28, a0 = r() * 6.28, sw = 0.12 + r() * 0.2, P = v3();
   const at = (y: number, o: Vector3) => { const t = y / S.H; return o.set(Math.cos(a0) * (sw * Math.sin(t * 5) + t * t * 0.5), y, Math.sin(a0) * (sw * Math.sin(t * 4 + 1) - sw * 0.84)); }, rad = (y: number) => S.R * (1 - clamp(y / S.H)) ** 0.9 + 0.015;
-  const ys = lod ? [-0.4, 0.5, 4, S.H * 0.5, S.H] : [-0.4, 0, 0.14, 0.34, 0.65, 1.1, 1.8, 3, 5, 8, 12, S.H * 0.7, S.H], pts = ys.map((y) => at(y, v3())), rr = ys.map((y) => rad(Math.max(0, y)) * (lod ? 0.95 : 1));
+  const ys = lod ? [-0.4, 0.7, CUT, 4, S.H * 0.5, S.H] : [-0.4, 0, 0.14, 0.34, 0.8, CUT, 1.3, 1.8, 3, 5, 8, 12, S.H * 0.7, S.H], pts = ys.map((y) => at(y, v3())), rr = ys.map((y) => rad(Math.max(0, y)) * (lod ? 0.95 : 1));
   const lobes = 4 + (v % 2), p0 = r() * 6;
   m.tube(pts, rr, lod ? 6 : 14, BARK, {
     reps: 2, vLen: 1.15, at: (i) => { const y = ys[i]!; return { ao: mix(0.42, 1, smooth(-0.1, 0.8, y)), bend: y / kH, mark: 0.95 * (1 - smooth(0.05, 1.5, y)) + 0.16 }; },
@@ -142,6 +143,34 @@ function cap(m: Mesh3, c: Vector3, n: Vector3, u: Vector3, w: Vector3, r: number
   const o: V = { flag: 2 }, k = m.v(c.x, c.y, c.z, n.x, n.y, n.z, 0, 0, BARK, o), p = v3();
   for (let i = 0; i <= sides; i++) { const a = (i / sides) * 6.2832, x = Math.cos(a), y = Math.sin(a); p.copy(c).addScaledVector(u, x * r).addScaledVector(w, y * r); m.v(p.x, p.y, p.z, n.x, n.y, n.z, x, y, BARK, o); if (i) m.idx.push(k, k + i, k + i + 1); }
 }
+/** Щепа у пня: гуще к +Z, где стоял рубящий. Начало — на земле в центре ствола. Каждая щепка — скошенная пластинка с приподнятым краем и торцом, часть лежит корой вверх. */
+export function chips(): Mesh3 {
+  const m = new Mesh3(), r = rng(733), up = v3(), e = v3(), f = v3(), k = v3();
+  const face = (q: readonly Vector3[], bark: boolean, u: number, w: number, ao: number) => {
+    k.crossVectors(e.subVectors(q[1]!, q[0]!), f.subVectors(q[3]!, q[0]!)).normalize(); const flip = k.y < 0; if (flip) k.negate();
+    // срез красится по кругу колец: берём кусочек между сердцевиной и корой, волокно вдоль щепки
+    const o: V = bark ? { ao, mark: 0.12 } : { ao, flag: 2 }, uv = bark ? [[0, 0], [0.12, 0], [0.1, 0.09], [0.02, 0.09]] : [[u, w], [u + 0.07, w], [u + 0.05, w + 0.03], [u + 0.01, w + 0.03]];
+    const id = q.map((p, i) => m.v(p.x, p.y, p.z, k.x, k.y, k.z, uv[i]![0]!, uv[i]![1]!, BARK, o)); if (flip) id.reverse(); m.quad(id[0]!, id[1]!, id[2]!, id[3]!);
+  };
+  for (let i = 0; i < 36; i++) {
+    const big = i < 7, a = (r() + r() + r() - 1.5) * (i % 4 ? 1.5 : 4.2), R = 0.36 + (big ? 0.35 : 1.04) * r() ** 1.5, L = big ? 0.12 + 0.06 * r() : 0.045 + 0.06 * r(), W = L * (0.3 + 0.25 * r()), y = r() * 6.283, lift = W * (0.15 + 0.75 * r() * r()), t = 0.005 + (big ? 0.009 : 0.004) * r();
+    const c = v3(Math.sin(a) * R, 0.012, Math.cos(a) * R), X = v3(Math.cos(y), 0, -Math.sin(y)), Z = v3(Math.sin(y), 0, Math.cos(y)), at = (x: number, z: number, h: number) => c.clone().addScaledVector(X, x * L).addScaledVector(Z, z * W).addScaledVector(UP, h);
+    const s = (r() - 0.5) * 0.3, top = [at(-0.5, -0.5, t), at(0.5, -0.32, t), at(0.36 + s, 0.5, t + lift), at(-0.4 + s, 0.42, t + lift)], g = 0.25 + 0.3 * r(), h = r() * 6.283;
+    face(top, i % 5 === 3, g * Math.cos(h), g * Math.sin(h), 0.95);
+    up.set(0, -t, 0); face([top[3]!, top[2]!, top[2]!.clone().add(up).addScaledVector(Z, W * 0.05), top[3]!.clone().add(up).addScaledVector(Z, W * 0.05)], false, g * Math.cos(h), g * Math.sin(h), 0.6);
+  }
+  return m;
+}
+/** Поленья у пня: пять чурок вразброс, срезы светлые. */
+export function billets(): Mesh3 {
+  const m = new Mesh3(), r = rng(611), X = v3(), Z = v3(), n = v3();
+  for (const [x, z, a, R, L, y] of [[0, 0, 0.3, 0.12, 0.52, 0], [0.31, 0.12, 0.05, 0.1, 0.5, 0], [-0.3, -0.1, 0.75, 0.115, 0.46, 0], [0.13, 0.03, -0.5, 0.095, 0.5, 0.18], [0.62, -0.42, 1.9, 0.105, 0.48, 0]] as const) {
+    n.set(Math.sin(a), y ? 0.12 : 0, Math.cos(a)).normalize(); X.crossVectors(UP, n).normalize(); Z.crossVectors(n, X); const c = v3(x, R * 0.86 + y, z), p = c.clone().addScaledVector(n, -L / 2), q = c.clone().addScaledVector(n, L / 2), v0 = r();
+    m.tube([p, c, q], [R, R * 0.97, R * 0.99], 9, BARK, { reps: 1, vLen: 1.15, v0, at: () => ({ ao: 0.9, mark: 0.12 }), bump: (_, b) => 1 + 0.05 * Math.sin(b * 3 + v0 * 9) });
+    cap(m, p, n.clone().negate(), Z, X, R * 0.98, 9); cap(m, q, n.clone(), X, Z, R * 0.98, 9);
+  }
+  return m;
+}
 /** Лежат вдоль +Z, комлем назад. 0 — старый замшелый ствол, 1 — свежее бревно после рубки, 2 — ель, рухнувшая поперёк пути. */
 export function log(v: number): Mesh3 {
   const m = new Mesh3(), r = rng(900 + v), pts: Vector3[] = [], rad: number[] = [], L = [6.4, 3.6, 16][v]!, n = [12, 6, 16][v]!, R = [0.31, 0.24, 0.32][v]!, y0 = v === 2 ? 0.42 : R * 0.72, X = v3(1, 0, 0), Z = v3(0, 0, 1);
@@ -152,10 +181,11 @@ export function log(v: number): Mesh3 {
   if (v === 2) for (let i = 0; i < 16; i++) { const f = 0.42 + 0.56 * (i + r() * 0.5) / 16, s = i & 1 ? 1 : -1, z = (f - 0.5) * L; bough(m, r, v3(0, y0 + 0.1, z), (s > 0 ? 0 : Math.PI) + s * (0.55 + r() * 0.5), 1.5 + r() * 1.2 * (1.2 - f), 0.05 + r() * 0.3, 60, 1, 1.4); }
   return m;
 }
+export const STUMP = 0.29;
 export function stump(v: number): Mesh3 {
-  const m = new Mesh3(), R = v ? 0.36 : 0.29, ys = [-0.4, 0, 0.12, 0.26, 0.42], old = v === 1;
-  m.tube(ys.map((y) => v3(0, y, 0)), ys.map(() => R), 16, BARK, { reps: 2, vLen: 1.15, at: (i) => ({ ao: mix(0.42, 1, smooth(-0.1, 0.4, ys[i]!)), mark: old ? 1 : 0.8 - 0.6 * smooth(0, 0.4, ys[i]!) }), bump: (i, a) => 1 + Math.exp(-Math.max(0, ys[i]!) / 0.22) * (0.35 + 0.5 * Math.max(0, Math.sin(a * 5)) ** 1.5) + (old && i === 4 ? 0.12 * Math.sin(a * 4) : 0) });
-  cap(m, v3(0, 0.42, 0), UP, v3(0, 0, 1), v3(1, 0, 0), R * 1.03, 16); return m;
+  const m = new Mesh3(), R = v ? 0.36 : 0.29, ys = [-0.4, 0, 0.12, 0.26, STUMP_H], old = v === 1;
+  m.tube(ys.map((y) => v3(0, y, 0)), ys.map(() => R), 16, BARK, { reps: 2, vLen: 1.15, at: (i) => ({ ao: mix(0.42, 1, smooth(-0.1, 0.4, ys[i]!)), mark: old ? 1 : 0.8 - 0.6 * smooth(0, 0.4, ys[i]!) }), bump: (i, a) => 1 + Math.exp(-Math.max(0, ys[i]!) / 0.22) * (0.35 + 0.5 * Math.max(0, Math.sin(a * 5)) ** 1.5) + (old && i === 4 ? 0.12 * Math.sin(a * 4) : 0) - (old || i < 4 ? 0 : 0.12) });
+  cap(m, v3(0, STUMP_H, 0), UP, v3(0, 0, 1), v3(1, 0, 0), R * 1.03, 16); return m;
 }
 export function stick(): Mesh3 {
   const m = new Mesh3(), t = (p: Vector3[], r: number[]) => m.tube(p, r, 5, BARK, { reps: 0.3, at: () => ({ ao: 0.95, mark: 0.2 }) });

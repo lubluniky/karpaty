@@ -2,7 +2,7 @@
  "id": "wagon-shop-ext-lod2",
  "layers": "train",
  "tris": {
-  "static": 1874,
+  "static": 1858,
   "mv.wheel_1": 364,
   "mv.wheel_2": 364,
   "mv.wheel_3": 364,
@@ -29,7 +29,7 @@
   0.0001
  ],
  "bytes": {
-  ".glb": 70216,
-  "-lm.ktx2": 55088
+  ".glb": 70724,
+  "-lm.ktx2": 55411
  }
 }

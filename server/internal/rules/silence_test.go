@@ -118,3 +118,58 @@ func TestTheUnseenGivesASign(t *testing.T) {
 		}
 	}
 }
+
+// Killed at a window or on the roof, it sinks into its coat on the snow beside the car.
+func TestTheBeatenLiesOnTheGround(t *testing.T) {
+	for _, mode := range []int{modeHang, modeRoof} {
+		g, r := newGame(t, 1)
+		quiet(r)
+		a := g.Enter("a", 0)
+		tick(t, g, 0.1)
+		e := r.appear(modeCome, 0, 0)
+		if r.grab(e, mon(e), 2); mode == modeRoof {
+			g.SetFrame(e, 2, 0.6, 3.55, 0)
+			r.become(e, modeRoof)
+		}
+		r.wound(e, 1e3, a)
+		if m := mon(e); m.Mode != modeFade || e.Anim&127 != proto.AnimDie || e.Frame != 0 || e.Y != 0 {
+			t.Errorf("mode %d: now %d, anim %d, car %d, y %.2f", mode, m.Mode, e.Anim&127, e.Frame, e.Y)
+		}
+		if _, _, z := g.LocalOf(2, e.WX, 0, e.WZ); abs32(z) > 5.2 {
+			t.Errorf("mode %d: it lies at %.1f of the car", mode, z)
+		}
+	}
+}
+
+// Where it is and what State says are one thing in every tick of many nights.
+func TestStateSaysWhere(t *testing.T) {
+	seen := map[int]int{}
+	for seed := range int64(3) {
+		c := newPair(t, seed+1, 2, 0, "")
+		for c.g.Now < 900 && !c.r.s.Done {
+			c.tick(t, nil)
+			for _, e := range c.r.mons {
+				m := mon(e)
+				if m.Mode == modeFade || m.T == 0 {
+					continue
+				}
+				want := 0
+				switch {
+				case e.Frame == 0:
+				case m.Mode == modeHang:
+					want = monHangs
+				case e.Y > 3:
+					want = monRoof
+				default:
+					want = monInside
+				}
+				if seen[want]++; int(e.State)&(monHangs|monRoof|monInside) != want {
+					t.Fatalf("seed %d, %.1f s: mode %d in car %d at %.1f, state %d", seed+1, c.g.Now, m.Mode, e.Frame, e.Y, e.State)
+				}
+			}
+		}
+	}
+	if seen[monHangs] == 0 || seen[monInside] == 0 || seen[monRoof] == 0 {
+		t.Errorf("not all of it has happened: %v", seen)
+	}
+}

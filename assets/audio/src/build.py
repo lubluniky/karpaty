@@ -100,7 +100,7 @@ def make(a):
             x = x[max(0, int(np.argmax(np.abs(x) > .1 * np.abs(x).max())) - S(.003)):]
             x[:96] *= np.linspace(0, 1, 96)
         # тишина по краям: спереди это опоздание, сзади память
-        m = np.flatnonzero(np.abs(x) > .012 * np.abs(x).max())
+        m = np.flatnonzero(np.abs(x) > d.get('tail', .012) * np.abs(x).max())  # tail меньше — звук слышат в полной тишине, хвост не резать
         x = x[max(0, m[0] - S(.004)):m[-1] + S(.02)]
         k = min(S(.012), len(x) // 4)
         x[-k:] *= np.linspace(1, 0, k)
@@ -140,7 +140,7 @@ def main():
         if id not in clips:
             continue
         xs = clips[id]
-        R = d['rate'] if d['group'] == 'music' else max(cheap(x, d['rate'], d['lufs']) for x in xs)
+        R = d['rate'] if d['group'] == 'music' else max(d.get('least', 0), *(cheap(x, d['rate'], d['lufs']) for x in xs))  # least — ниже не опускать: в полной тишине слышен и слабый верх
         size.append((sum(len(x) for x in xs) / SR * R * 4e-6 * (id not in RARE), id, R))
         if id in RARE:
             up = min(PEAK / max(np.max(np.abs(x)) for x in xs), db(24))

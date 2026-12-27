@@ -6,12 +6,14 @@
   const off = (x, zz) => { const ss = z.world.nearestS(x, zz); z.world.railAt(ss, rail); return [ss, (x - rail.x) * Math.cos(rail.yaw) - (zz - rail.z) * Math.sin(rail.yaw)]; };
   // Из зала по галерее в караулку: точки с оси хода loop (она скруглена, углы из data лежат в стене) и дверь hut.
   const path = [[974, -5.5], [971, -8], [970, -16], [972.1, -20.4], [977.4, -23.4], [984.7, -25.1], [994.2, -25.6], [994.2, -29.5]];
-  let leg = -1, way = 0;
+  let leg = -1, way = 0, close = 1e9, stuck = 0;
   /** Идти по галерее: dir 1 к караулке, −1 к вагону. true — путь кончился. */
   const walk = (dir) => {
     if (h.frame) { leg = -1; step(0, ...at(...path[0]), 0.7); return false; }
     if (way !== dir || leg < 0) { way = dir; const [a, b] = off(h.at.x, h.at.z); leg = 0; let best = 1e9; const cave = b < -8.9; path.forEach((p, i) => { if (cave !== (p[1] < -8.9)) return; const l = Math.hypot(p[0] - a, p[1] - b); if (l < best) { best = l; leg = i; } }); }
     if (leg >= path.length) return true;
+    // Драка отбросила за угол, и до точки уже стена: три секунды не ближе — берём ближайшую заново.
+    { const [x, zz] = at(...path[leg]), l = Math.hypot(x - h.at.x, zz - h.at.z), key = leg * 1000 + l; if (Math.floor(close / 1000) !== leg || key < close - 0.15) { close = key; stuck = 0; } else if (++stuck > 60) { stuck = 0; close = 1e9; leg = -1; return false; } }
     if (step(0, ...at(...path[leg]), 0.7)) { leg += dir; if (leg < 0) leg = path.length; }
     return leg >= path.length;
   };
