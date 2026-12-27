@@ -5,7 +5,7 @@
 // НА НАСТОЯЩЕЙ ВИДЕОКАРТЕ, без очереди, одной командой с Mini (подробно в шапке tools/qa/gpu.sh), снимки ложатся в out/:
 //   tools/qa/gpu.sh <своё-имя> "sandbox/world.html|a.png|--dpr 2" "sandbox/world.html|b.png|--size 912x420 --dpr 1.75"
 // Качество закреплено: без своих ?q и ?dpr страница получает q=high и плотность из --dpr, чтобы кадр не зависел от скорости машины. --auto это отменяет.
-// ?bench=1 снимается сам, когда замер кончился.
+// ?bench=1 снимается сам, когда замер кончился; для ?bench=long нужен --timeout 1200 (секунды, обычно 180).
 // --need-gpu: код 1, если рисует процессор. Кто рисовал, печатается всегда.
 // Страница готова, когда document.documentElement.dataset.ready === '1'. Ошибки консоли печатаются и дают код 1.
 import { createServer } from 'node:http';
@@ -44,7 +44,7 @@ try {
   console.log('RENDERER', card);
   if (has('need-gpu') && /llvmpipe|swiftshader|softpipe|нет WebGL2/i.test(card)) throw new Error('рисует процессор, а не видеокарта');
   await p.goto(url.href);
-  await p.waitForFunction(() => document.documentElement.dataset.ready === '1' || document.documentElement.dataset.bench === 'done', null, { timeout: 180000 });
+  await p.waitForFunction(() => document.documentElement.dataset.ready === '1' || document.documentElement.dataset.bench === 'done', null, { timeout: Number(flag('timeout', '180')) * 1000 });
   await p.waitForTimeout(Number(flag('wait', '1500')));
   if (flag('eval')) console.log(JSON.stringify(await p.evaluate(flag('eval'))));
   if (has('stats')) console.log(JSON.stringify(await p.evaluate(() => globalThis.karpaty?.engine?.stats ?? null)));

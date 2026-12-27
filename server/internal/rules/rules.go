@@ -24,6 +24,7 @@ type Rules struct {
 	fix     [game.Frames][]*game.Entity
 	wins    []*game.Entity // all windows of the train
 	doors   []*game.Entity
+	wasOpen []bool       // the doors a tick ago, faceless_train.go
 	entries []entry      // where one gets in, see ways()
 	tree    *game.Entity // across the rails
 	gauges  struct{ fire, steam, water, throttle, brake, hand, radio, whistle, headlight *game.Entity }
@@ -56,11 +57,13 @@ type tally struct {
 
 // State is what the save file keeps besides entities.
 type State struct {
+	Night   night
 	Engine  Engine
 	Stop    int     // the last stop we stood at
 	T       float32 // seconds since the train stood still
 	Spawn   float32 // seconds to the next one who comes
 	Watch   float32
+	Lone    int     // stops where the one who stands apart was already seen, the last of them + 1
 	Ease    float32 // 1, less after every defeat
 	Jumper  int     // next of ride.jumpers
 	Calls   int     // how many the whistle has called
@@ -156,6 +159,7 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 	} else {
 		r.begin()
 	}
+	r.recountNight()
 	if r.s.Used == nil {
 		r.s.Used = map[string]uint8{}
 	}

@@ -18,6 +18,7 @@ type Point struct {
 	Yaw float32 `json:"yaw"`
 	R   float32 `json:"r"`
 	S   float32 `json:"s"` // where along the rails, for what the train meets
+	Y   float32 `json:"y"` // height in the world if it is not on the ground; Spawn finds the floor itself
 }
 
 const tile = 64 // metres, also cells of the ways
@@ -40,6 +41,9 @@ type Map struct {
 	objects     []Object
 	objAt       []int32 // where the objects of a cell of the grid begin in objIdx
 	objIdx      []int32
+	boxes       []box     // walls and floors, see boxes.go
+	boxAt       [][]int32 // which of them are in or near a tile
+	gate        []uint8   // of a cell near them: the sides one cannot pass
 }
 
 const (
@@ -49,6 +53,7 @@ const (
 	navPath
 	navNoBuild
 	navTrack       // rails and what a train takes
+	navNear  = 64  // the core's own: walls or floors are near, ask them
 	navTrain = 128 // the core's own: the train stands here
 )
 
@@ -94,6 +99,8 @@ func LoadMap(files fs.FS, chapter uint8) (*Map, error) {
 		Z0          int
 		Rows        [][2]int
 		Sections    map[string]section
+		Walls       []box
+		Floors      []box
 	}
 	if err := json.Unmarshal(raw, &h); err != nil {
 		return nil, fmt.Errorf("%s.json: %w", name, err)
@@ -159,6 +166,7 @@ func LoadMap(files fs.FS, chapter uint8) (*Map, error) {
 		}
 	}
 	m.index()
+	m.raise(h.Walls, h.Floors)
 	return m, nil
 }
 
@@ -265,8 +273,17 @@ func (m *Map) cell(cx, cz int) int {
 func (m *Map) at(x, z float32) int { return m.cell(idx(x), idx(z)) }
 
 // Height of the ground in metres.
-func (g *Game) Height(x, z float32) float32 {
-	m := g.Map
+func (g *Game) Height(x, z float32) float32 { return g.Map.ground(x, z) }
+
+// Floor is how high above the ground one stands here: 0, or on a platform.
+func (g *Game) Floor(x, z float32) float32 {
+	if !g.Map.near(x, z) {
+		return 0
+	}
+	return g.Map.level(x, z) - g.Map.ground(x, z)
+}
+
+func (m *Map) ground(x, z float32) float32 {
 	ix, iz := idx(x), idx(z)
 	fx, fz := x-float32(ix), z-float32(iz)
 	i := m.here(ix, iz)*(tile+1)*(tile+1) + (iz&(tile-1))*(tile+1) + ix&(tile-1)
@@ -318,6 +335,11 @@ func (g *Game) CanBuild(x, z, r float32) bool {
 	}
 	if hi-lo > 0.4+r*0.8 {
 		return false
+	}
+	if g.Map.near(x, z) {
+		if nx, nz := g.Map.shove(x, z, lo, r); nx != x || nz != z {
+			return false
+		}
 	}
 	ok := true
 	g.NearObjects(x, z, r+2, func(_ int, o *Object) bool {
