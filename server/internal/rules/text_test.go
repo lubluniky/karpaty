@@ -27,7 +27,7 @@ func TestWords(t *testing.T) {
 	add("*.go", `r\.fail\(p, "(\w+)"\)`, "fail.")
 	add("*.go", `"(hint\.\w+)"`, "")
 	add(data+"dialogs/*.json", `"((?:scene|vira|note|look|hear)\.[\w.]+)"`, "")
-	add(data+"chapters/*.json", `"((?:scene|vira)\.[\w.]+)"`, "")
+	add(data+"chapters/*.json", `"((?:scene|vira|hint)\.[\w.]+)"`, "")
 	_, r := newGame(t, 1)
 	for _, q := range r.ch.Quests {
 		keys["quest."+q.key], keys["quest."+q.key+".hint"] = "quests", "quests"

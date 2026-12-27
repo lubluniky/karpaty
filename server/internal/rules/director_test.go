@@ -43,7 +43,10 @@ func TestDirectorRecovery(t *testing.T) {
 		t.Fatal("no time to help a friend")
 	}
 	g.Now, r.s.Spawn = r.s.Night.Rescue, 0
-	r.siege(1.0 / game.Rate)
+	for k := 0; k < 5*game.Rate && len(r.mons) == 0; k++ { // a place may not be found at once
+		g.Now += 1.0 / game.Rate
+		r.siege(1.0 / game.Rate)
+	}
 	if len(r.mons) != 1 {
 		t.Fatal("nobody came after the pause")
 	}

@@ -1,0 +1,19 @@
+{
+ "id": "winch",
+ "layers": "train",
+ "tris": {
+  "static": 2534,
+  "mv.crank": 180
+ },
+ "lights": [],
+ "mv": {
+  "crank": {
+   "axis": "z",
+   "from": 0,
+   "to": -12.566
+  }
+ },
+ "bytes": {
+  ".glb": 42488
+ }
+}

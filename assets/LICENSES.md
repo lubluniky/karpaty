@@ -9,6 +9,7 @@
 | `basis/basis_transcoder.js`, `.wasm` | github.com/BinomialLLC/basis_universal, v2_50 | Binomial LLC | Apache 2.0 |
 
 <!-- текстуры: пишет tools/tex/pack.mjs --docs -->
+| --- | --- | --- | --- |
 | textures/flora/*, слой bark | https://polyhaven.com/a/pine_bark | Poly Haven | CC0 |
 | textures/flora/*, слой rock | https://polyhaven.com/a/mossy_rock | Poly Haven | CC0 |
 | textures/flora/*, слой moss | https://polyhaven.com/a/moss_01 | Poly Haven | CC0 |
@@ -25,6 +26,13 @@
 
 Остальное, дописывать в конец:
 
+Остальное, дописывать в конец:
+
+| --- | --- | --- | --- |
+| `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
+| `assets/models/faceless*` (тело, крой, кисти, ботинки) | [MPFB2 2.0.18](https://github.com/makehumancommunity/mpfb2) (данные тела), [MakeHuman system assets](http://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip): кожа `old_lightskinned_male`, `shoes03` | MakeHuman Community | CC0 |
+| `assets/models/faceless*` (ткань, шарф) | [caban](https://polyhaven.com/a/caban), [knitted_fleece](https://polyhaven.com/a/knitted_fleece), перепечено | colormass, Rico Cilliers (Poly Haven) | CC0 |
+| `assets/models/faceless*` (ботинки) | [brown_leather](https://polyhaven.com/a/brown_leather), перепечено | Rob Tuytel (Poly Haven) | CC0 |
 | `assets/textures/k1/fir_twigs*.webp` | https://polyhaven.com/a/fir_tree_01 | Poly Haven | CC0 |
 | `assets/textures/k1/gravel_stones*.webp` | https://polyhaven.com/a/gravel_stones | Poly Haven | CC0 |
 | `assets/textures/k1/forest_leaves_04*.webp` | https://polyhaven.com/a/forest_leaves_04 | Poly Haven | CC0 |
@@ -40,6 +48,9 @@
 | `assets/textures/k1/Metal053C_*.webp` | https://ambientcg.com/view?id=Metal053C | ambientCG | CC0 |
 | `assets/fonts/sofia.woff2` | Google Fonts, Sofia Sans Condensed, урезан `client/src/ui/bake/font.sh` | Lettersoup | OFL 1.1, `assets/fonts/sofia-OFL.txt` |
 | `assets/fonts/ptmono.woff2` | Google Fonts, PT Mono, урезан | ParaType | OFL 1.1, `assets/fonts/ptmono-OFL.txt` |
+| `world/ground-moss.webp` | polyhaven.com/a/forrest_ground_01 | Rob Tuytel | CC0 |
+| `world/ground-needles.webp` | polyhaven.com/a/forest_leaves_04 | Rob Tuytel | CC0 |
+| `world/ground-mud.webp` | polyhaven.com/a/forrest_sand_01 | Rob Tuytel | CC0 |
 | `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
 | `world/ground-gravel.webp` | polyhaven.com/a/gray_rocks | Dimitrios Savva | CC0 |
 | `world/ground-wood.webp` | polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
@@ -103,14 +114,13 @@
 | assets/models/props/oilcan.glb | [small_oil_can_01](https://polyhaven.com/a/small_oil_can_01), упрощено, перепечено, состарено | Raven van de Werken (Poly Haven) | CC0 1.0 |
 | assets/models/props/bucket.glb | [wooden_bucket_01](https://polyhaven.com/a/wooden_bucket_01), упрощено, перепечено, состарено | James Ray Cock (Poly Haven) | CC0 1.0 |
 | assets/models/props/crowbar.glb | [crowbar_01](https://polyhaven.com/a/crowbar_01), упрощено, перепечено, состарено | Alexander Otterbeck (Poly Haven) | CC0 1.0 |
-| assets/models/props/vice.glb | [bench_vice_01](https://polyhaven.com/a/bench_vice_01), упрощено, перепечено, состарено | Yann Kervran, Antanas Kep (Poly Haven) | CC0 1.0 |
 | assets/models/props/jerrycan.glb | [metal_jerrycan_green](https://polyhaven.com/a/metal_jerrycan_green), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
-| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, plaid, scheme, shutter | своя лепка, поверхности из слоёв surf-train выше | montage | своё, сканы CC0 1.0 |
+| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun | своя лепка, поверхности из слоёв surf-train выше | montage | своё, сканы CC0 1.0 |
 
 ## Звук
 
-Куски этих записей с freesound.org (набор FSD50K) смешаны в `audio/*.m4a`. Какой звук из чего собран — `audio/src/{foley,real,forest,people}.py`.
+Куски этих записей с freesound.org (набор FSD50K) смешаны в `audio/*.m4a`. Какой звук из чего собран — `audio/src/{foley,real,forest,people,ctl,empty,music}.py`.
 Голоса `audio/voice/*.m4a` — синтез ElevenLabs v4, это не чужая запись.
 
 | Freesound | Название | Автор | Лицензия |
@@ -121,6 +131,15 @@
 | [72718](https://freesound.org/s/72718/) | Tawny Owl (echoed).wav | nigelcoop | CC0 |
 | [79253](https://freesound.org/s/79253/) | Wind in Stanford Trees.wav | RoofDog | CC0 |
 | [82802](https://freesound.org/s/82802/) | stick snap.wav | payattention | CC0 |
+| [83116](https://freesound.org/s/83116/) | Manthey-A2.WAV | Meg | CC0 |
+| [83118](https://freesound.org/s/83118/) | Manthey-A4.WAV | Meg | CC0 |
+| [83122](https://freesound.org/s/83122/) | Manthey-C3.WAV | Meg | CC0 |
+| [83124](https://freesound.org/s/83124/) | Manthey-C5.WAV | Meg | CC0 |
+| [83127](https://freesound.org/s/83127/) | Manthey-D#2.WAV | Meg | CC0 |
+| [83129](https://freesound.org/s/83129/) | Manthey-D#4.WAV | Meg | CC0 |
+| [83131](https://freesound.org/s/83131/) | Manthey-F#1.WAV | Meg | CC0 |
+| [83132](https://freesound.org/s/83132/) | Manthey-F#2.WAV | Meg | CC0 |
+| [83133](https://freesound.org/s/83133/) | Manthey-F#3.WAV | Meg | CC0 |
 | [83507](https://freesound.org/s/83507/) | Metal door in MU 1.WAV | bsumusictech | CC0 |
 | [91114](https://freesound.org/s/91114/) | fire_crackling_oven.WAV | Fasolt | CC0 |
 | [119914](https://freesound.org/s/119914/) | Footsteps on Wooden Floor.aif | ftpalad | CC0 |
@@ -190,6 +209,7 @@
 | [395368](https://freesound.org/s/395368/) | Swish 5 | ihitokage | CC0 |
 | [395562](https://freesound.org/s/395562/) | Jogging in a forest.MP3 | SoundsForHim | CC0 |
 | [398396](https://freesound.org/s/398396/) | Knife scrape | Caitlin_100 | CC0 |
+| [399622](https://freesound.org/s/399622/) | Sigh #4.MP3 | SoundsForHim | CC0 |
 | [405705](https://freesound.org/s/405705/) | found matress hit.wav | apinasaundi | CC0 |
 | [407394](https://freesound.org/s/407394/) | Steam Whistle.wav | mike_stranks | CC0 |
 | [411070](https://freesound.org/s/411070/) | Crumpling Leaves | Hjkloom11 | CC0 |

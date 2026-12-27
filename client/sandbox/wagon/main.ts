@@ -4,6 +4,7 @@
  */
 import { Color, DataTexture, Group, Vector3 } from 'three';
 import { createEngine, shared, type Room } from '../../src/engine/index.ts';
+import { MOODS } from '../../src/engine/mood/index.ts';
 import { createPost } from '../../src/engine/post/index.ts';
 import { loaded } from './mats.ts';
 import { outside } from './outside.ts';
@@ -16,7 +17,7 @@ import { createGlass } from '../../src/world/glass/index.ts';
 const ask = new URLSearchParams(location.search), num = (k: string, d: number) => Number(ask.get(k) ?? d), B = num('b', 0) > 0, view = ask.get('view') ?? 'seat', FL = 1.05;
 const S0 = num('s', 900);
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { world, camera, mood } = engine;
-shared.uFogLow.value.set(ask.get('fog') ?? (B ? '#22323c' : '#141f26')); shared.uFogHigh.value.set(ask.get('fog2') ?? (B ? '#0c141a' : '#070c10')); Object.assign(mood, { ambient: 0.05, moonPower: num('moon', B ? 0.3 : 0.2), fogLow: num('fl', 0.04), fogAll: num('fa', 0.035), beams: 0.004, exposure: num('exp', 1.5) }); engine.post = createPost();
+shared.uFogLow.value.set(ask.get('fog') ?? (B ? '#22323c' : '#141f26')); shared.uFogHigh.value.set(ask.get('fog2') ?? (B ? '#0c141a' : '#070c10')); Object.assign(mood, { ambient: 0.05, moonPower: num('moon', B ? 0.3 : 0.2), fogLow: num('fl', 0.04), fogAll: num('fa', 0.035), beams: 0.004, exposure: num('exp', MOODS.forest.exposure) }); engine.post = createPost();
 
 initArt({ renderer: engine.renderer, scene: engine.scene, base: new URL('../assets/', location.href).href, quality: engine.quality });
 const cupOfTea = async () => { await preloadArt(['tea', 'clock']); const o = new Group(), s = steam(); s.position.y = 0.19; s.scale.setScalar(1.2); o.add(createProp('tea').root, s); return o; };

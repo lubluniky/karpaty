@@ -12,7 +12,7 @@ import type { Art, Audio } from './art.ts';
 import { createFakeNet, type FakeNet, type FakeOptions } from './fakeNet.ts';
 import { ITEMS, PROPS } from './data.ts';
 import { Game } from './game.ts';
-import { mixArt } from './mix.ts';
+import { BARE, mixArt } from './mix.ts';
 import { stubArt } from './stubs/art.ts';
 import { stubAudio } from './stubs/audio.ts';
 import { stubInput } from './stubs/input.ts';
@@ -31,7 +31,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   const engine = createEngine(canvas, { quality: o.quality ?? 'auto', onLost: () => location.reload() });
   const Client = nc?.NetClient as (new () => Net) | undefined, fake = o.fake || !Client, net: Net = fake ? createFakeNet({ hero: o.hero, ...o.fake }) : new Client!();
   let game: Game | null = null, started = false;
-  const start = (name: string, hero: number) => { if (started) return; started = true; audio.unlock(); net.connect({ name, hero }); };
+  const start = (name: string, hero: number, fig?: number) => { if (started) return; started = true; audio.unlock(); net.connect({ name, hero, fig }); };
   type Film = NonNullable<Engine['post']> & { setBrightness?(v: number): void };
   const bright = (v: number) => (engine.post as Film | null)?.setBrightness?.(v);
   const ui = createUi(root, {
@@ -41,7 +41,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   });
   ui.loading(0.05);
   await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', get quality() { return engine.quality; } });      // уровень меняется на ходу: искры и пламя читают его каждый кадр
-  ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS), 'shutter']); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
+  ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS).filter((k) => !BARE.has(k)), 'shutter']); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
   // Касания ловит вся страница: кнопки рисует интерфейс поверх холста.
   const input = createInput(document.body), app: App = { engine, net, ui, world: null, game: null as unknown as Game };
   game = app.game = new Game({ engine, net, ui, input, art, audio, bot: o.bot }); game.settings(ui.settings);
@@ -67,7 +67,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   if (o.auto) {
     // Идём тем же путём, что и человек: заполняем билет и отправляем.
     try { localStorage.setItem('kin.lit', '1'); } catch { /* память закрыта */ } // экран яркости при проверках не нужен
-    const form = root.querySelector('form'), name = root.querySelector<HTMLInputElement>('form input:not([type=radio])'), jacket = root.querySelectorAll<HTMLInputElement>('form input[type=radio]')[o.hero ?? 0];
+    const form = root.querySelector('form'), name = root.querySelector<HTMLInputElement>('form input:not([type=radio])'), jacket = root.querySelector<HTMLInputElement>(`form input[name=jacket][value="${o.hero ?? 0}"]`);
     if (form && name) { name.value = o.name ?? 'Гість'; name.dispatchEvent(new Event('input')); jacket?.click(); form.requestSubmit(); } start(o.name ?? 'Гість', o.hero ?? 0);
   }
   return app;

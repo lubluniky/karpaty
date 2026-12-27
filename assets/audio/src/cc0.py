@@ -66,7 +66,7 @@ def onsets(x, gap=.12, rise=9):
     return out
 
 
-def hits(ids, n, sec, pre=.008, gap=.12, rise=9, a=0, b=1e9, tail=.35):
+def hits(ids, n, sec, pre=.008, gap=.12, rise=9, a=0, b=1e9, tail=.35, body=0):
     """n самых чистых ударов из записей: громких, с тихим местом перед ними и без соседа внутри."""
     C = []
     for i in ids:
@@ -92,6 +92,9 @@ def hits(ids, n, sec, pre=.008, gap=.12, rise=9, a=0, b=1e9, tail=.35):
             if len(y) < .05 * SR:
                 continue
             top = level(y).max()
+            # одинокий камешек — не шаг: у шага есть тело
+            if body and (level(y)[:60] > top - 22).sum() * .005 < body:
+                continue
             floor = level(x[max(0, s - int(.05 * SR)):s + 1200]).min()
             C.append((min(top - floor, 40) + 14 * min(d / sec, 1), y, top, i))
     C.sort(key=lambda q: -q[0])

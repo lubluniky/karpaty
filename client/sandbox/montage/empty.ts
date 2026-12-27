@@ -26,7 +26,7 @@ engine.add({ update(dt) {
   spot(E, eye); it.look(loc.copy(eye).sub(it.root.position).applyAxisAngle(new Vector3(0, 1, 0), -yaw)); if (ask.has('k')) emptyBreath.phase = num('k', 0); it.update(ask.has('k') ? 0 : dt, 0);
   spot(A, at).sub(eye).normalize(); camera.position.copy(eye); camera.rotation.set(Math.asin(at.y), Math.atan2(-at.x, -at.z), 0, 'YXZ');
 } });
-engine.post = createPost(); setMood(engine, (ask.get('mood') ?? 'ch4') as 'ch4', 1); if (ask.has('clear')) Object.assign(engine.mood, { fogLow: 0.002, fogAll: 0.001, ambient: engine.mood.ambient * 5 });
+engine.post = createPost({ air: w.air }); setMood(engine, (ask.get('mood') ?? 'ch4') as 'ch4', 1); if (ask.has('clear')) Object.assign(engine.mood, { fogLow: 0.002, fogAll: 0.001, ambient: engine.mood.ambient * 5 });
 const seen: unknown[] = [], report: Record<string, unknown> = { seen }; (globalThis as Record<string, unknown>).karpaty = { engine, w, it, report }; await engine.start();
 /** Путь и угол колеса с кривошипом: угол должен равняться пути, делённому на радиус 0,35. */
 const wheel = () => { let a = 0, y = 0; it.root.traverse((o) => { if (o.name === 'mv.wheel_1' && !a) a = o.rotation.x; if (o.name === 'mv.rod_l' && !y) y = o.position.y; }); return { way: +(S - num('s', 96)).toFixed(3), a: +a.toFixed(3), rod: +y.toFixed(3) }; };
