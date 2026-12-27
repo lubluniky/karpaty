@@ -2,6 +2,26 @@
 
 Только CC0. Файл, источник, автор, лицензия.
 
+Программы:
+
+| Файл | Источник | Автор | Лицензия |
+| --- | --- | --- | --- |
+| `basis/basis_transcoder.js`, `.wasm` | github.com/BinomialLLC/basis_universal, v2_50 | Binomial LLC | Apache 2.0 |
+
+<!-- текстуры: пишет tools/tex/pack.mjs --docs -->
+| Файл | Источник | Автор | Лицензия |
+| --- | --- | --- | --- |
+| textures/ground/*, слой moss | https://polyhaven.com/a/forrest_ground_01 | Rob Tuytel | CC0 |
+| textures/ground/*, слой needles | https://polyhaven.com/a/forest_leaves_04 | Rob Tuytel | CC0 |
+| textures/ground/*, слой mud | https://polyhaven.com/a/forrest_sand_01 | Rob Tuytel | CC0 |
+| textures/ground/*, слой gravel | https://polyhaven.com/a/gray_rocks | Dimitrios Savva | CC0 |
+| textures/ground/*, слой wood | https://polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
+| textures/ground/*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/ground/*, слой cliff | https://polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
+<!-- /текстуры -->
+
+Остальное, дописывать в конец:
+
 | Файл | Источник | Автор | Лицензия |
 | --- | --- | --- | --- |
 | `assets/textures/k1/fir_twigs*.webp` | https://polyhaven.com/a/fir_tree_01 | Poly Haven | CC0 |
@@ -65,6 +85,7 @@
 | assets/textures/surf-world-*.ktx2, слой moss | [mossy_rock](https://polyhaven.com/a/mossy_rock) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой peeled | [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
+
 | models/loco-cab-dials.ktx2 | нарисовано кодом (`assets/models/src/loco/dials.py`), буквы набраны шрифтом Liberation Sans | Red Hat | SIL OFL 1.1, в игру уходит только картинка |
 | assets/models/props/axe.glb | [wooden_axe_02](https://polyhaven.com/a/wooden_axe_02), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
 | assets/models/props/flashlight.glb | [vintage_flashlight](https://polyhaven.com/a/vintage_flashlight), упрощено, перепечено, состарено | Omar M. El-Safy (Poly Haven) | CC0 1.0 |
