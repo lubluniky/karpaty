@@ -188,6 +188,7 @@
 .pause li span{font-size:.86em;white-space:nowrap}
 .pause li.off{color:var(--red)}
 .pause .still{margin:.8em 0 0;font-size:.95em;font-weight:600}
+.pause .both{margin:.1em 0 0;font-size:.95em;font-weight:600;color:#54412f}.pause .both:empty{display:none}
 .pause .now{margin-top:1.05em}
 .pause .now p{margin:.15em 0 0;font-size:1.14em;font-weight:700;text-wrap:balance}
 .set .body{display:grid;grid-template-columns:1fr 1fr;gap:0 2.4em;padding-top:.75em}
