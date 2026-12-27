@@ -157,6 +157,37 @@ func TestMatePlays(t *testing.T) {
 	}
 }
 
+// A chapter with other quests: the helper does not know the way there and does not fall over it.
+func TestMateInAnotherChapter(t *testing.T) {
+	for _, script := range []bool{false, true} {
+		l := &lab{}
+		g, r, _ := newAlone(t, 1)
+		for i := range r.ch.Quests {
+			q := &r.ch.Quests[i]
+			q.ID = "other_" + q.ID
+			if q.After != "" {
+				q.After = "other_" + q.After
+			}
+			if q.Back != "" {
+				q.Back = "other_" + q.Back
+			}
+		}
+		if script {
+			r.play = l
+		}
+		tick(t, g, float64(r.d.Mate.Stuck)+60)
+		if helperOf(g) == nil {
+			t.Fatal("no helper")
+		}
+		if script && (l.helps == 0 || l.leads == 0) {
+			t.Errorf("the script was asked %d times, %d of them to lead", l.helps, l.leads)
+		}
+		if r.moving() || r.s.Engine.Throttle > 0 {
+			t.Error("it went off by itself")
+		}
+	}
+}
+
 // The save of a game without a helper is read by one with it, and the other way round.
 func TestMateAndSaves(t *testing.T) {
 	for _, now := range []bool{true, false} {
