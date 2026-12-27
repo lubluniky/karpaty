@@ -1,13 +1,25 @@
 #!/bin/bash
 # tools/merge.sh — слить свою ветку в main. Запускать из своей копии, всё закоммичено.
-# По одному за раз: остальные ждут. main проверяется на сервере до слияния.
+# Проверка идёт до замка, у всех одновременно; замок держим секунду, только на само слияние.
+# Пока проверялись, main ушёл вперёд: другие части (сервер и клиент) — сливаем сразу; та же часть —
+# тоже сливаем, если git не спорит, и сразу проверяем уже слитый main. Красный — чинишь ты, первым делом.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"; B=$(git branch --show-current); MAIN=~/ensemble-work/karpaty; L=$MAIN/.git/merge.lock
 [ "$B" != main ] || { echo "ты в main, работай в своей копии"; exit 2; }
-[ -z "$(git status --porcelain)" ] || { echo "сначала закоммить"; git status --short; exit 2; }
-for i in $(seq 180); do mkdir "$L" 2>/dev/null && break; [ $i = 180 ] && { echo "замок занят 15 минут: $(cat "$L/who" 2>/dev/null)"; exit 3; }; sleep 5; done
-trap 'rm -rf "$L"' EXIT; echo "$B $(date +%T)" > "$L/who"
-git merge -q --no-edit main || { echo "конфликт с main: разреши, закоммить, повтори"; exit 4; }
-builder run --as "$(echo "$B" | tr / - | tr -cd 'a-z0-9-')" --cpu 2 --mem 3 --timeout 10m -- 'export PATH=$PATH:/usr/local/go/bin; npm ci --silent --no-audit --no-fund && npm run --silent check'
-git -C "$MAIN" merge -q --no-edit --no-ff "$B" -m "Слияние $B"
-echo "в main: $(git -C "$MAIN" rev-parse --short HEAD)"
+clean(){ [ -z "$(git status --porcelain)" ] || { echo "сначала закоммить"; git status --short; exit 2; }; }
+take(){ local i; for i in $(seq 4500); do mkdir "$L" 2>/dev/null && { echo "$B $(date +%T) $$" > "$L/who"; trap 'rm -rf "$L"' EXIT; return; }; sleep 0.2
+  [ $((i % 50)) = 0 ] && { p=$(cut -d' ' -f3 "$L/who" 2>/dev/null || true); [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null && { echo "замок остался от умершего слияния, снимаю"; rm -rf "$L"; }; }; done; echo "замок занят 15 минут: $(cat "$L/who" 2>/dev/null)"; exit 3; }
+drop(){ rm -rf "$L"; trap - EXIT; }
+sync(){ git merge -q --no-edit main || { echo "конфликт с main: разреши, закоммить, повтори"; exit 4; }; }
+check(){ builder run --as "$(echo "$B" | tr / - | tr -cd 'a-z0-9-')" --cpu 2 --mem 3 --timeout 10m -- 'export PATH=$PATH:/usr/local/go/bin; npm ci --silent --no-audit --no-fund && npm run --silent check'; }
+parts(){ git diff --name-only "$1" "$2" | awk '/\.md$/{next} /^(proto|data|package|tsconfig|vite)/{print "server";print "client";next} /^server\//{print "server";next} {print "client"}' | sort -u; } # что могло сломаться
+clean; sync; M=$(git rev-parse main); H=$(git rev-parse HEAD)
+[ "$M" != "$H" ] || { echo "сливать нечего"; exit 0; }
+MINE=$(parts "$M" "$H")
+if [ -z "$MINE" ]; then echo "только тексты .md, проверка не нужна"; else check; fi
+clean; [ "$(git rev-parse HEAD)" = "$H" ] || { echo "пока шла проверка, в ветке появились новые коммиты: запусти ещё раз"; exit 5; }
+take; NOW=$(git rev-parse main); AGAIN=
+if [ "$NOW" != "$M" ]; then sync; [ -n "$(comm -12 <(echo "$MINE" | sed '/^$/d') <(parts "$M" "$NOW"))" ] && AGAIN=1; fi
+git -C "$MAIN" merge -q --no-edit --no-ff "$B" -m "Слияние $B"; R=$(git -C "$MAIN" rev-parse --short HEAD); drop
+echo "в main: $R"
+[ -z "$AGAIN" ] || { echo "main за это время менялся в той же части, проверяю слитое"; sync; check || { echo "КРАСНО после слияния $R: сломалось вместе с чужой правкой. Чини сейчас, это твоё первое дело"; exit 6; }; echo "слитое проверено"; }
