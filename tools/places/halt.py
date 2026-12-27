@@ -1,5 +1,5 @@
 """Полустанок «на вимогу»: дощатая платформа, навес с шифером, лампа, часы, расписание, громкоговоритель. Ноль — ось пути, y=0 — верх рельса.
-  python tools/places/platform.py [draft] [bake]"""
+  python tools/places/halt.py [draft] [bake]"""
 import sys; sys.path[:0] = ["tools/places"]
 from lib import *
 start("platform", "rail"); Y = .55; X0, X1, Z0, Z1 = 1.35, 4.42, -4.5, 4.5; WET = (.62, .60, .58)

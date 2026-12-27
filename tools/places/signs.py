@@ -4,7 +4,7 @@ import json, os, math, random, numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 S = 1024
 # имя: (x, y, w, h) в пикселях
-RECT = {"name": (0, 0, 1024, 232), "accepted": (0, 236, 640, 150), "timetable": (0, 392, 440, 600), "clock": (448, 392, 256, 256), "note": (708, 392, 150, 190), "book": (448, 652, 330, 230), "calendar": (782, 652, 170, 230), "warn": (644, 236, 376, 150), "photo": (862, 392, 150, 190)}
+RECT = {"name": (0, 0, 1024, 232), "accepted": (0, 236, 640, 150), "timetable": (0, 392, 440, 600), "clock": (448, 392, 256, 256), "note": (708, 392, 150, 190), "book": (448, 652, 330, 230), "calendar": (782, 652, 170, 230), "warn": (644, 236, 376, 150), "door": (448, 886, 330, 134), "photo": (862, 392, 150, 190)}
 def uv(n): x, y, w, h = RECT[n]; e = 1.5; return ((x + e) / S, (y + e) / S, (x + w - e) / S, (y + h - e) / S)
 def A(cx, cy, rx, ry, a, b, n=14): return [(cx + rx * math.cos(math.radians(a + (b - a) * i / n)), cy + ry * math.sin(math.radians(a + (b - a) * i / n))) for i in range(n + 1)]
 O = A(.32, .5, .32, .5, 0, 360, 28); BOWL = lambda y0, y1, w=.55: [(0, y0), (w * .5, y0)] + A(w * .5, (y0 + y1) / 2, w * .5, (y1 - y0) / 2, -90, 90) + [(0, y1)]
@@ -75,10 +75,14 @@ def build(root=".", out="assets/world/places/signs.png"):
     w, h = RECT["name"][2:]; t = T.get("place.platform.name", "НА ВИМОГУ"); k = min(118, 118 * (w - 110) / width(t, 118)); m = mask(w, h, lambda m: (center(t, w, (h - k) / 2, k, k * .135, wob=.008)(m), ImageDraw.Draw(m).rectangle([26 * 4, 26 * 4, (w - 26) * 4, (h - 26) * 4], outline=255, width=16))); put("name", plate(w, h, (.70, .70, .64), (.035, .05, .085), m, 11, .62))
     w, h = RECT["accepted"][2:]; t = T.get("place.platform.sign", "ВИМОГУ ПРИЙНЯТО"); k = min(58, 58 * (w - 70) / width(t, 58)); put("accepted", plate(w, h, (.055, .10, .16), (.72, .70, .62), mask(w, h, center(t, w, (h - k) / 2, k, k * .15, wob=.006)), 23, .45))
     w, h = RECT["warn"][2:]; L = T.get("place.platform.warn", "ПО КОЛІЇ\nНЕ ХОДИТИ").split("\n"); put("warn", plate(w, h, (.62, .55, .20), (.04, .04, .04), mask(w, h, lambda m: [center(l, w, 26 + i * 54, 36, 5.6)(m) for i, l in enumerate(L)]), 31, .8))
-    w, h = RECT["timetable"][2:]; L = T.get("place.platform.timetable", "РОЗКЛАД\n117  03:33\n118  03:33\n119  03:33\n120  –\nЗВОРОТНИХ НЕМАЄ").split("\n")
+    w, h = RECT["timetable"][2:]; K = "place.platform.timetable."; fit = lambda t, q, mx: min(q, q * mx / max(1, width(t, q)))
     def tt(m):
-        d = ImageDraw.Draw(m); center(L[0], w, 44, 42, 6.4)(m); d.line([(40 * 4, 112 * 4), ((w - 40) * 4, 112 * 4)], fill=230, width=10)
-        for i, l in enumerate(L[1:]): y = 140 + i * 72; q = min(27, 27 * (w - 90) / max(1, width(l, 27))); write(m, l, 48, y, q, 3.6, seed=i, wob=.006); d.line([(40 * 4, (y + 48) * 4), ((w - 40) * 4, (y + 48) * 4)], fill=110, width=4)
+        d = ImageDraw.Draw(m); center(T.get(K + "title", "РОЗКЛАД"), w, 40, 42, 6.4)(m); d.line([(30 * 4, 104 * 4), ((w - 30) * 4, 104 * 4)], fill=230, width=10); col = (34, 128, 232)
+        for i, l in enumerate([T.get(K + "head", "")] + [T.get(K + str(j), "") for j in range(1, 6)]):
+            y = 122 + i * 66; C = l.split("\t")
+            for c, x, x1 in zip(C, col, (122, 224, w - 30)): q = fit(c, 15 if i == 0 else 25, x1 - x); write(m, c, x, y + (25 - q) / 2 + 6, q, 2.2 if i == 0 else 3.4, seed=i, wob=.006)
+            d.line([(30 * 4, (y + 48) * 4), ((w - 30) * 4, (y + 48) * 4)], fill=110, width=4)
+        t = T.get(K + "foot", ""); q = fit(t, 24, w - 70); write(m, t, 40, 540, q, 2.6, seed=77, wob=.05)
     put("timetable", paper(w, h, mask(w, h, tt), 41, damp=.75))
     w, h = RECT["clock"][2:]
     def ck(m):
@@ -86,6 +90,7 @@ def build(root=".", out="assets/world/places/signs.png"):
         for i in range(60): a = i * math.tau / 60; r0 = 104 if i % 5 else 94; d.line([((c + r0 * math.sin(a)) * 4, (c - r0 * math.cos(a)) * 4), ((c + 112 * math.sin(a)) * 4, (c - 112 * math.cos(a)) * 4)], fill=255, width=20 if i % 5 == 0 else 7)
         for i in range(1, 13): a = i * math.tau / 12; s = str(i); q = 23; write(m, s, c + 75 * math.sin(a) - width(s, q) / 2, c - 75 * math.cos(a) - q / 2, q, 3.6)
     put("clock", paper(w, h, mask(w, h, ck), 53, ink=(.03, .03, .035), tone=(.74, .71, .60), damp=.35))
+    w, h = RECT["door"][2:]; t = T.get("place.hut.door", "ВІДЧИНЯЮ ТІЛЬКИ ДВОМ").split(" "); L = [" ".join(t[:2]), " ".join(t[2:])]; put("door", paper(w, h, mask(w, h, lambda m: [write(m, l, 22 + i * 26, 26 + i * 50, 32, 4.4, seed=5 + i, wob=.035) for i, l in enumerate(L)]), 57, tone=(.42, .32, .20), ink=(.03, .03, .03), damp=.5))
     w, h = RECT["note"][2:]; put("note", paper(w, h, mask(w, h, lambda m: scrawl(m, 14, 34, w - 28, 24, 5, 3)), 61, ink=(.07, .08, .22), tone=(.76, .72, .60)))
     w, h = RECT["book"][2:]
     def bk(m): scrawl(m, 16, 26, w / 2 - 34, 21, 9, 5); scrawl(m, w / 2 + 18, 26, w / 2 - 34, 21, 5, 9)
