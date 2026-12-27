@@ -9,10 +9,12 @@ import { clamp, ease } from './math.ts';
 
 /** Сколько длится движение руки, с. Герой уже свободен, а рука дотягивает рычаг до конца. */
 const ONCE: Record<number, number> = { [Anim.chop]: 0.62, [Anim.attack]: 0.62, [Anim.pull]: 0.8, [Anim.stoke]: 0.95, [Anim.gather]: 0.65 };
-/** Делается пустой рукой: вещь на это время убираем. В топку летит полено, что бы ни было в руках: дрова берут из сумки. Доску прибивают топором, а без него кулаком. */
+/** Делается пустой рукой: вещь на это время убираем. В топку летит полено, что бы ни было в руках: дрова берут из сумки. На щит и доски рука берёт свой инструмент, см. job. */
 const BARE = new Set<number>([Anim.pull, Anim.gather, Anim.stoke, Anim.build, Anim.revive, Anim.down, Anim.climb]);
 /** За сколько вещь уходит под кадр перед делом пустой рукой, с. Исчезнуть или появиться на виду она не может, а само движение эти доли секунды догоняет: удар и рычаг приходятся на то же мгновение. */
-const TUCK = 0.08;
+const TUCK = 0.1, RISE = 0.12, smooth = (k: number): number => k * k * (3 - 2 * k);
+/** Модель молотка есть. Без неё щит прибивают кулаком. */
+const HAMMER = false;
 /** Место вещи в покое, м в осях камеры: iPad x, y, телефон x, y. Подобрано по снимкам tools/qa/hands.mjs: вещь видна, кнопки свободны, середина экрана пустая. */
 const SEAT: Record<string, readonly number[]> = {
   axe: [0, -0.045, -0.03, -0.04], flashlight: [0, 0, -0.08, 0], ticket_left: [-0.04, 0, -0.06, 0], ticket_right: [0.03, 0, 0.04, 0], wood: [-0.03, 0.03, 0, 0.03], bandage: [-0.05, 0.03, -0.08, 0.03],
@@ -30,8 +32,9 @@ export const paper = (o: Object3D): void => {
 type Jacket = 'mustard' | 'navy';
 export class Hands {
   /** Куда тянется рука к рычагу: точка от глаз, в осях мира. null — рычага нет. */ grab: Vector3 | null = null; private readonly to = new Vector3(); private gx = 0; private gy = 0;
+  /** Инструмент на время работы: пила у верстака, молоток у окна. Топор в это время убран. */ job: 'saw' | 'hammer' | null = null;
   /** Кнопки слева: вещь к ним не двигаем. */ lefty = false;
-  view: HandsView; private jacket: Jacket = 'mustard'; private meshes = 0; private count = 0; private readonly tally = (o: Object3D) => { if ((o as Mesh).isMesh) this.count++; }; private until = 0; private readonly rig = new Object3D(); private item: string | null | undefined; private down = 1; private next: string | null = null; /** Что должно быть в руке и что в ней видно сейчас. */ private hand: string | null | undefined; private shown: string | null | undefined; private tuck = 0; private todo = -1; private pace = 0; private anim = -1; private run = 0; private busy = 0;
+  view: HandsView; private jacket: Jacket = 'mustard'; private meshes = 0; private count = 0; private readonly tally = (o: Object3D) => { if ((o as Mesh).isMesh) this.count++; }; private until = 0; private readonly rig = new Object3D(); private item: string | null | undefined; private down = 1; private next: string | null = null; /** Что должно быть в руке и что в ней видно сейчас. */ private hand: string | null | undefined; private shown: string | null | undefined; private tuck = 0; private rise = 1; private todo = -1; private pace = 0; private anim = -1; private run = 0; private busy = 0;
   constructor(private readonly engine: Engine, private readonly art: Art) { this.view = art.createHands(this.jacket); this.rig.rotation.order = 'YXZ'; this.rig.add(this.view.root); engine.hold(this.rig); }
   set(item: string | null): void { this.next = item; }
   /** Куртку герой выбирает после загрузки: руки берём заново, модель и шейдеры те же. */
@@ -49,16 +52,18 @@ export class Hands {
   }
   update(dt: number, h: Hero, eyes: Eyes): void {
     if (this.item === undefined) { this.item = this.hand = this.shown = this.next; this.view.setItem(this.item); }
-    const swap = this.next !== this.item, tuck = this.tuck > 0; this.down += ((swap || tuck || (h.hop >= 0 && !h.rung) ? 1 : 0) - this.down) * ease(tuck ? 38 : swap ? 16 : this.hand !== this.item ? 38 : 9, dt);
-    if (swap && this.down > 0.92) { this.item = this.hand = this.next; this.until = this.tuck = 0; this.show(); }
-    if (this.tuck > 0 && (this.tuck -= dt) <= 0) { this.down = 1; this.show(); this.view.update(TUCK); }
+    const swap = this.next !== this.item, tuck = this.tuck > 0; this.down += ((swap || tuck || (h.hop >= 0 && !h.rung) ? 1 : 0) - this.down) * ease(swap ? 16 : 9, dt);
+    // Уход под кадр и подъём плавные: разгон и торможение, без скачка в первом кадре.
+    if (tuck) this.down = Math.max(this.down, smooth(clamp(1 - (this.tuck - dt) / TUCK, 0, 1))); else if (this.rise < RISE && !swap) { this.rise += dt; this.down = 1 - smooth(clamp(this.rise / RISE, 0, 1)); }
+    if (swap && this.down > 0.92) { this.item = this.hand = this.next; this.until = this.tuck = 0; this.rise = 1; this.show(); }
+    if (this.tuck > 0 && (this.tuck -= dt) <= 0) { this.down = 1; this.rise = 0; this.show(); this.view.update(TUCK); }
     const a = h.rung ? Anim.climb : h.anim & 127, seq = a | (h.beat & 0xffff) << 8, calm = a === Anim.idle || a === Anim.walk || a === Anim.run || a === Anim.crouch;
     // Пилят долго, а движение приходит одно: ход пилы повторяем, пока герой держит дело.
-    const saw = a === Anim.pull && this.item === 'saw' && !swap; if (saw && seq === this.anim && this.until <= dt) { this.until = ONCE[Anim.chop]! + dt; this.view.setState(Anim.chop, 0); }
+    const plank = a === Anim.build && this.job === 'saw', saw = plank || (a === Anim.pull && this.item === 'saw' && !swap); if (saw && seq === this.anim && this.tuck <= 0 && this.until <= dt) { this.until = ONCE[Anim.chop]! + dt; this.view.setState(Anim.chop, 0); }
     const over = this.until > 0 && (this.until -= dt) <= 0;
     if (seq !== this.anim && !(calm && this.until > 0)) {
-      this.anim = seq; this.until = ONCE[saw ? Anim.chop : a] ?? 0; const log = a === Anim.stoke && this.item !== 'wood', bare = log || (BARE.has(a) && !!this.item && !(saw || a === Anim.stoke || (a === Anim.build && this.item === 'axe')));
-      this.start(saw ? Anim.chop : a === Anim.crouch ? Anim.walk : a, log ? 'wood' : bare ? null : this.item, h.rung || h.speed);
+      this.anim = seq; this.until = ONCE[saw ? Anim.chop : a] ?? 0; const log = a === Anim.stoke && this.item !== 'wood', bare = log || (BARE.has(a) && !!this.item && !(saw || a === Anim.stoke));
+      this.start(saw ? Anim.chop : a === Anim.crouch ? Anim.walk : a, log ? 'wood' : plank ? 'saw' : a === Anim.build && this.job === 'hammer' && HAMMER ? 'hammer' : bare ? null : this.item, h.rung || h.speed);
     } else if (over && this.hand !== this.item) this.start(-1, this.item, 0);
     // Клипы montage сняты для середины экрана. В покое вещь уходит на своё место из SEAT, на дело рука возвращается туда, где её снимали.
     const act = (h.busy || this.until > 0) && (h.hop < 0 || h.rung !== 0); this.busy += ((act ? 1 : 0) - this.busy) * ease(act ? 22 : 5, dt); const low = 1 - this.busy, seat = SEAT[this.item ?? ''] ?? NONE, k = this.engine.camera.aspect > 1.9 ? 2 : 0;

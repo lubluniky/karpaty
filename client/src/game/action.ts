@@ -165,6 +165,8 @@ export class Reach {
   }
   /** Чем занята рука вместо предмета из сумки: пилят пилой, она одна на двоих; осталась лежать в вагоне — рубят своим топором. */
   get tool(): string | null { return this.hold > 0 && this.touch.deed === 'saw' && !this.beings.has('saw') ? 'saw' : null; }
+  /** Чем занята рука, пока идёт работа: доски пилят, щит прибивают. */
+  get job(): 'saw' | 'hammer' | null { return this.rest <= 0 ? null : this.touch.deed === 'plank' ? 'saw' : this.touch.deed === 'build' ? 'hammer' : null; }
   private held(): string { const s = this.net.state, me = s.entities.get(s.me); return s.items[me ? me.state >> 8 : 0] ?? ''; }
   private clean(what: number): Action { const a = this.ask; a.do = what; a.id = a.obj = a.item = a.n = a.at = a.yaw = a.key = undefined; return a; }
 
