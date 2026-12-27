@@ -9,7 +9,7 @@ import { fbm, mix, noise, smooth } from './lib.ts';
 const band = (a: number, b: number, soft: number, s: number) => smooth(a - soft, a + soft, s) * (1 - smooth(b - soft, b + soft, s));
 /** Диспетчерская. Вход с торца s0, коридор со стеной билетов, комната; окно к поезду, дверь на перрон (d0). Проёмы по 2 м. */
 export const HOUSE = { s0: 144.5, s1: 161.5, d0: 6.5, d1: 15.5, inner: { s: 152.5, d: 10.5 }, entry: [8, 10], exit: [157, 159], glass: [9.5, 14.5], sill: 0.9, lintel: 2.2, h: 3 } as const;
-const FLOOR = -0.95, T = 0.12;
+const FLOOR = -0.95, T = 0.12, r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 export const ch5: Design = {
   chapter: 5, seed: 337, length: 2600,
@@ -39,10 +39,12 @@ export const ch5: Design = {
     start: { s: 185.5, r: 2 }, terminal: { s: 200, r: 4 }, svitanok: { s: 2540, r: 4 }, stop1: { s: 200, r: 4 }, stop2: { s: 2540, r: 4 },
     entry5: { s: 143.5, d: 9, r: 1 }, exit5: { s: 158, d: 5, r: 1 }, room5: { s: 157, d: 10, r: 3 }, glass5: { s: 163, d: 12, r: 1 }, apart5: { s: 167, d: 14, r: 1 },
     wall5: { s: 148.5, d: 9.9, r: 1, yaw: -Math.PI / 2 }, empty5: { s: 151, d: 9.9, r: 1, yaw: -Math.PI / 2 },
-    search5: { s: 152, d: 7.1, r: 1, yaw: Math.PI / 2 }, cup5: { s: 160.2, d: 9.5, r: 1 }, chair5: { s: 159.6, d: 13.4, r: 1 }, edges5: { s: 159.4, d: 10.6, r: 1 }, place5: { s: 154.5, d: 14.9, r: 1, yaw: -Math.PI / 2 },
+    search5: { s: 152, d: 7.1, r: 1, yaw: Math.PI / 2 }, cup5: { s: 160.2, d: 9.5, r: 1 }, chair5: { s: 159.6, d: 13.4, r: 1 }, edges5: { s: 159.4, d: 10.6, r: 1 }, place5: { s: 154.5, d: 14.9, r: 1, yaw: -Math.PI / 2 }, handset5: { s: 160.24, d: 12.78, r: 1 },
   },
-  places: [],
+  places: [{ id: 'office', s: 153, d: 0 }],
   things(b: Builder) {
+    // Точки в доме стоят на полу, а не на земле под ним: сервер ставит вещи от высоты точки.
+    for (const [name, q] of Object.entries(ch5.points)) if (q.d !== undefined && q.s > HOUSE.s0 && q.s < HOUSE.s1 && q.d > HOUSE.d0 && q.d < HOUSE.d1) { const p = b.at(q.s, q.d); b.points[name] = { x: r3(p.x), z: r3(p.z), yaw: r3(p.yaw + (q.yaw ?? 0)), r: q.r ?? 2, y: FLOOR }; }
     const H = HOUSE, wall = (d0: number, s0: number, d1: number, s1: number, y0: number, y1: number) => { if (d1 - d0 > 0.01 && s1 - s0 > 0.01) { const p = b.at((s0 + s1) / 2, (d0 + d1) / 2); b.walls.push({ x: p.x, z: p.z, hx: (d1 - d0) / 2, hz: (s1 - s0) / 2, yaw: 0, y0: FLOOR + y0, y1: FLOOR + y1 }); } };
     const along = (d0: number, d1: number, s: number, y0 = -0.3, y1: number = H.h) => wall(d0, s - T, d1, s + T, y0, y1), across = (s0: number, s1: number, d: number, y0 = -0.3, y1: number = H.h) => wall(d - T, s0, d + T, s1, y0, y1);
     along(H.d0, H.entry[0], H.s0); along(H.entry[1], H.d1, H.s0); along(H.entry[0], H.entry[1], H.s0, H.lintel);

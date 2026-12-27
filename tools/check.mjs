@@ -12,13 +12,14 @@ let bad = 0, n = 0;
 for (const f of walk(join(root, 'data'))) if (f.endsWith('.json')) { try { JSON.parse(readFileSync(f, 'utf8')); n++; } catch (e) { console.error(f, String(e)); bad = 1; } }
 console.log(`данные: ${n} файлов читаются`);
 
-// Личное владельца в git не попадает никогда: здесь только пустая заготовка. На машине с картой её может не быть.
+// Личное владельца в git не попадает никогда: здесь только пустая заготовка. На машине с картой её нет, tools/card.sh личное не возит.
 // Содержимое не печатаем, даже если проверка красная.
-const STUB = '454b66657924c56054c340591cf5553d619f7794e1a1aa22f76b752e27a7f2aa', stub = join(root, 'data/personal.json');
+const STUB = '454b66657924c56054c340591cf5553d619f7794e1a1aa22f76b752e27a7f2aa', stub = join(root, 'data/personal.example.json');
 if (existsSync(stub) && createHash('sha256').update(readFileSync(stub)).digest('hex') !== STUB) {
-  console.error('ПЛОХО  data/personal.json изменён. В репозитории лежит только пустая заготовка: верни её (git checkout main -- data/personal.json). Настоящее письмо живёт вне репозитория, путь в server/internal/personal.');
+  console.error('ПЛОХО  data/personal.example.json изменён. Это пустая заготовка: верни её (git checkout main -- data/personal.example.json). Настоящее письмо живёт вне репозитория, путь в server/internal/own.');
   bad = 1;
 }
+if (existsSync(join(root, 'data/personal.json'))) { console.error('ПЛОХО  в копии лежит data/personal.json. Настоящему файлу место вне репозитория, путь в server/internal/own.'); bad = 1; }
 
 const run = (name, cmd, args, cwd = root) => new Promise((done) => {
   const t = performance.now(); let out = '';
@@ -63,6 +64,12 @@ if (tests.length && only !== 'server') jobs.push(run(`тесты клиента 
 if (only === 'client') { /* сервер не менялся */ }
 else if (spawnSync('go', ['version']).status === 0) jobs.push(run('go vet', 'go', ['vet', './...'], server), goTests());
 else { console.log('go нет, сервер не проверен'); if (only) bad = 1; }
+// Строка в assets/LICENSES.md у каждого файла. Пока предупреждение: главы 2–5 ещё дописывают свои.
+if (only !== 'server') jobs.push(new Promise((done) => {
+  let out = ''; const p = spawn('node', [join(root, 'tools/licenses.mjs')]); p.stdout.on('data', (b) => (out += b)); p.stderr.on('data', (b) => (out += b)); p.on('error', (e) => (out += String(e)));
+  p.on('close', (code) => { console.log(code ? `ВНИМАНИЕ  ${out.trim().replaceAll('ПЛОХО  ', '')}` : out.trim()); done(); });
+}));
+jobs.push(run('дорога на карту', 'node', ['--test', join(root, 'tools/card.test.mjs')]));
 await Promise.all(jobs);
 // Собранная страница о личном файле не знает: ни копии, ни следа в js.
 if (only !== 'server' && existsSync(join(root, 'dist'))) {

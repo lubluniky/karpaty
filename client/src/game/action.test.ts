@@ -6,15 +6,20 @@ import { test } from 'node:test';
 interface Step { do: string; what?: string; item?: string; build?: string }
 const root = new URL('../../../', import.meta.url), json = <T>(f: string): T => JSON.parse(readFileSync(new URL(f, root), 'utf8')) as T, src = readFileSync(new URL('./action.ts', import.meta.url), 'utf8');
 const pick = (line: string): Record<string, string> => Object.fromEntries([...new RegExp(`const ${line}: [^=]*= \\{(.*)\\};`).exec(src)![1]!.matchAll(/(\w+): '?([\w.]+)'?/g)].map((m) => [m[1]!, m[2]!]));
-const DEED = pick('DEED'), SIZE = pick('SIZE'), items = json<Record<string, unknown>>('data/items.json'), objects = json<Record<string, { gives?: string }>>('data/objects.json'), builds = json<Record<string, { on?: string }>>('data/builds.json');
+const DEED = pick('DEED'), SIZE = pick('SIZE'), items = json<Record<string, unknown>>('data/items.json'), objects = json<Record<string, { gives?: string; act?: string }>>('data/objects.json'), builds = json<Record<string, { on?: string }>>('data/builds.json');
 const recipes = json<Record<string, { item?: string; near?: string }>>('data/recipes.json');
 const words = ['uk', 'ru'].map((l) => Object.assign({}, ...readdirSync(new URL(`data/i18n/${l}/`, root)).map((f) => json(`data/i18n/${l}/${f}`))) as Record<string, string>);
 /** Подписи, которые key() собирает не из имени действия. */
-const KEYS: Record<string, string[]> = { door: ['act.door.open', 'act.door.close'], brake: ['act.brake', 'act.brake.off'], throttle: ['act.throttle', 'act.throttle.off'] };
+const KEYS: Record<string, string[]> = { door: ['act.door.open', 'act.door.close'], brake: ['act.brake', 'act.brake.off'], throttle: ['act.throttle', 'act.throttle.off'], plank: ['act.plank', 'act.mend', 'act.nailgun'], crank: ['act.crank', 'act.fit'] };
+/** Что умеет кнопка верстака: client/src/game/bench.ts. */
+const BENCH = new Set(['plank', 'crank', 'nailgun']);
 
-/** Событие главы говорит только «случилось». Чем человек его делает: «вещь» — кнопкой, «+имя» — поднять, «~» — глазами или ногами, кнопка не нужна. */
+/** Событие главы говорит только «случилось». Чем человек его делает: «вещь» — кнопкой, «+имя» — поднять, «*имя» — разобрать то, что стоит в мире, «~» — глазами или ногами, кнопка не нужна. */
 const EVENTS: Record<string, string[]> = {
   'ch3.mirror': ['~'], 'ch3.taken': ['+spare_lamp'], 'ch3.lamp': ['lamp'], 'ch3.pass': ['bench', '+ticket_left', '+ticket_right'],
+  'ch2.stub': ['+crank_broken'], 'ch2.iron': ['*scrap'], 'ch2.crank': ['workbench'], 'ch2.fitted': ['winch'], 'ch2.gate': ['winch'],
+  'ch4.warned': ['~'], 'ch4.stopped': ['brake'], 'ch4.switched': ['lever'], 'ch4.stocked': ['firebox', 'woodbox', 'watertower'], 'ch4.left': ['throttle'], 'ch4.away': ['firebox'],
+  'ch5.glass': ['~'], 'ch5.road': ['~'], 'ch5.offer': ['~'], 'ch5.check': ['+ticket_left', '+ticket_right'], 'ch5.pairs': ['~'], 'ch5.out': ['~'],
 };
 
 const button = (name: string): string[] => {
@@ -22,6 +27,7 @@ const button = (name: string): string[] => {
   if (!SIZE[name]) no.push(`${name}: нет в SIZE`); for (const k of (name === 'place1' ? ['act.tag'] : KEYS[d]) ?? [`act.${d}`]) for (const w of words) if (!w[k]) no.push(`${name}: нет слова ${k}`); return no;
 };
 const lift = (name: string): string[] => name in items ? words.some((w) => !w[`item.${name}`]) ? [`${name}: нет слова item.${name}`] : [] : [`${name}: такой вещи нет в items.json`];
+const world = (name: string): string[] => { const o = objects[name]; if (!o) return [`${name}: такого нет в objects.json`]; const k = `act.${o.act === 'pick' ? 'gather' : o.act}`; return words.some((w) => !w[k]) ? [`${name}: нет слова ${k}`] : []; };
 const holes = (ch: string, s: Step): string[] => {
   switch (s.do) {
     case 'use': return button(s.what!);
@@ -30,8 +36,8 @@ const holes = (ch: string, s: Step): string[] => {
     case 'clear': return button('fallen_tree');
     case 'gather': return Object.values(objects).some((o) => o.gives === s.item) ? [] : [`${s.item}: в мире его не с чего взять`];
     case 'build': return builds[s.build!]?.on === 'window' ? button('window') : [`${s.build}: строить умеем только на окнах`];
-    case 'craft': { const r = Object.entries(recipes).find(([k, v]) => k === s.item || v.item === s.item); return !r ? [`${s.item}: нет рецепта`] : r[0] === 'plank' ? button(r[1].near!) : [`${s.item}: кнопка верстака делает только доски`]; }
-    case 'event': return EVENTS[`${ch}.${s.what}`]?.flatMap((n) => n === '~' ? [] : n[0] === '+' ? lift(n.slice(1)) : button(n)) ?? [`событие ${s.what}: впиши в EVENTS, чем человек его делает`];
+    case 'craft': { const r = Object.entries(recipes).find(([k, v]) => k === s.item || v.item === s.item); return !r ? [`${s.item}: нет рецепта`] : BENCH.has(r[0]) ? button(r[1].near!) : [`${s.item}: кнопка верстака этого не делает`]; }
+    case 'event': return EVENTS[`${ch}.${s.what}`]?.flatMap((n) => n === '~' ? [] : n[0] === '+' ? lift(n.slice(1)) : n[0] === '*' ? world(n.slice(1)) : button(n)) ?? [`событие ${s.what}: впиши в EVENTS, чем человек его делает`];
     default: return []; // reach, aboard, pressure, hold_up: ногами, временем и билетом
   }
 };

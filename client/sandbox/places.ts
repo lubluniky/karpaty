@@ -1,5 +1,5 @@
 /**
- * Песочница построек. ?id=platform &eye=x,y,z &look=x,y,z (местные метры) &torch=0 &lamp=0 &day=1 &fly=0. WASD и мышь.
+ * Песочница построек. ?id=platform &eye=x,y,z &look=x,y,z (местные метры) &torch=0 &lamp=0 &day=1 &fly=0. WASD и мышь. &street=2.5 — улица в карте света как в игре, здесь по умолчанию 1.
  * Место стоит там же, где в главе &ch=1; нет его в chN.json — на метре &s=1503 или у точки с тем же именем.
  */
 import { Matrix4, Vector3 } from 'three';
@@ -15,7 +15,7 @@ const q = new URLSearchParams(location.search), num = (k: string, d: number) => 
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { camera, world } = engine, day = num('day', 0) > 0, id = q.get('id') ?? 'platform';
 const ch = num('ch', 1); setMood(engine, `ch${ch}` as 'ch1');
 if (day) { Object.assign(engine.mood, { ambient: 2.2, moonPower: 2, fogLow: 0.002, fogAll: 0.001, exposure: 1.6 }); engine.mood.sky.set('#8296ad'); engine.mood.ground.set('#3a4149'); shared.uFogLow.value.set('#8a959c'); shared.uFogHigh.value.set('#a4b0b8'); }
-shared.uBake.value.set(num('lamp', 1), 1, 1);
+shared.uBake.value.set(num('lamp', 1), num('street', 1), 1);
 
 const land = await loadWorld(ch), extra: PlaceRef[] = [], pose: RailPose = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 };
 let at = land.data.places.find((r) => r.id === id);

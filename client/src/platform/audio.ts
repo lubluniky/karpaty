@@ -9,25 +9,27 @@ export function keepAudio(ctx: AudioContext, onRun?: (on: boolean) => void): () 
   const session = (navigator as { audioSession?: Session }).audioSession;
   // Иначе бесшумный режим айфона выключает и игру. Обратная сторона: с 'playback' Safari играет и свёрнутый, поэтому при уходе останавливаем сами.
   if (session) try { session.type = 'playback'; } catch { /* старый Safari */ }
-  let on = false, check = 0, off = false;
+  let on = false, check = 0, off = false, tries = 0;
   const running = () => (ctx.state as string) === 'running';
   const tell = () => { const now = running(); if (now !== on) { on = now; onRun?.(on); } };
+  const rest = () => { clearTimeout(check); check = 0; };
   const wake = () => {
     if (off || document.hidden || ctx.state === 'closed') return;
-    if (!running()) void ctx.resume().then(tell, () => { /* ждём касания */ });
-    // Говорит, что играет, а время стоит: перезапускаем.
-    clearTimeout(check); const at = ctx.currentTime;
-    check = window.setTimeout(() => { if (!off && !document.hidden && running() && ctx.currentTime === at) void ctx.suspend().then(() => ctx.resume()).catch(() => {}); }, 600);
+    if (!running()) { rest(); void ctx.resume().then(tell, () => { /* ждём касания */ }); return; }
+    // Говорит, что играет, а время стоит: перезапускаем, до пяти раз подряд, дальше по касанию. Проверка уже ждёт — не сдвигаем её: касания идут чаще, чем она успевает.
+    if (check) return; const at = ctx.currentTime;
+    check = window.setTimeout(() => { check = 0; if (off || document.hidden || !running()) return; if (ctx.currentTime !== at) tries = 0; else if (tries++ < 5) void ctx.suspend().then(() => ctx.resume()).catch(() => {}); }, 600);
   };
-  const seen = () => { if (document.hidden) { clearTimeout(check); if (running()) void ctx.suspend().catch(() => {}); } else wake(); };
+  const seen = () => { if (off) return; if (document.hidden) { rest(); if (running()) void ctx.suspend().catch(() => {}); } else wake(); };
   // touchstart жестом не считается; pointerup, click и клавиша — считаются.
-  const touch = () => { if (!running()) wake(); };
-  const state = () => { tell(); if ((ctx.state as string) === 'interrupted') wake(); };
+  const touch = () => { tries = 0; wake(); };
+  // Смотрим любую перемену. После звонка Safari сам пишет 'running', иногда без звука, а иногда и свёрнутой странице. Быстро свернули и вернули — остановка доходит уже после возврата, её отменяем.
+  const state = () => { tell(); seen(); };
   ctx.addEventListener('statechange', state); document.addEventListener('visibilitychange', seen); addEventListener('pageshow', wake); addEventListener('focus', wake);
   for (const e of GESTURES) addEventListener(e, touch, { capture: true, passive: true });
   wake();
   return () => {
-    off = true; clearTimeout(check); ctx.removeEventListener('statechange', state); document.removeEventListener('visibilitychange', seen); removeEventListener('pageshow', wake); removeEventListener('focus', wake);
+    off = true; rest(); ctx.removeEventListener('statechange', state); document.removeEventListener('visibilitychange', seen); removeEventListener('pageshow', wake); removeEventListener('focus', wake);
     for (const e of GESTURES) removeEventListener(e, touch, { capture: true });
   };
 }

@@ -2,7 +2,8 @@
  "id": "watertower",
  "layers": "train",
  "tris": {
-  "static": 1868,
+  "static": 2668,
+  "glass.snow": 286,
   "mv.spout": 1656
  },
  "lights": [],
@@ -13,7 +14,13 @@
    "to": 1.571
   }
  },
+ "cut": {
+  "glass.snow": {
+   "map": "props/snow",
+   "rough": 0.82
+  }
+ },
  "bytes": {
-  ".glb": 41396
+  ".glb": 53988
  }
 }

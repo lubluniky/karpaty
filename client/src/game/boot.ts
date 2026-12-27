@@ -35,6 +35,8 @@ export interface BootOptions { fake?: FakeOptions; auto?: boolean; hero?: number
 export function comeBack(why: 'load' | 'start'): void {
   const ask = (): void => { void fetch('./stats', { cache: 'no-store' }).then((r) => { if (!r.ok || !again(why)) setTimeout(ask, r.ok ? 60e3 : 2000); }, () => setTimeout(ask, 2000)); }; setTimeout(ask, 3000);
 }
+/** Какая глава идёт у хоста. Спрашиваем до входа, чтобы сразу строить её мир, а не первой. Молчит дольше секунды — глава 1, настоящую скажет приветствие. */
+export const chapterNow = async (get: typeof fetch = fetch): Promise<number> => { try { const r = await get('./stats', { cache: 'no-store', signal: AbortSignal.timeout(1000) }), n = Number((await r.json() as { chapter?: number }).chapter); return Number.isInteger(n) && n > 0 ? n : 1; } catch { return 1; } };
 export interface App { engine: Engine; net: Net; game: Game; ui: Ui; world: World | null }
 
 /** Сорвалась первая загрузка: сразу говорим об этом и даём кнопку. Сама страница откроется заново через три секунды (main.ts), но не больше четырёх раз подряд, и без кнопки человек остался бы на «Подаємо потяг». */
@@ -42,9 +44,10 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
   let ui: Ui | null = null; try { return await build(canvas, root, o, (u) => { ui = u; }); } catch (e) { (ui as Ui | null)?.loading(1, 'ui.loading.failed'); throw e; }
 }
 async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOptions, made: (ui: Ui) => void): Promise<App> {
+  const asked = o.fake || o.plain ? Promise.resolve(1) : chapterNow();
   const [a, au, inp, nc] = await Promise.all([part('../art/index.ts'), part('../audio/index.ts'), part('../input/index.ts'), part('../net/client.ts')]);
   let art = { ...stubArt, ...(a ?? {}) } as Art; const audio = { ...stubAudio, ...((au?.audio as object | undefined) ?? au ?? {}) } as Audio, createInput = (inp?.createInput as CreateInput | undefined) ?? stubInput;
-  const engine = createEngine(canvas, { quality: o.quality ?? (weak() ? 'low' : 'auto'), onLost: () => { console.warn('картинка сломалась: видеокарта не вернулась, обновляю страницу'); leave('gl'); } });
+  const engine = createEngine(canvas, { quality: o.quality ?? (weak() ? 'low' : 'auto'), onLost: () => { console.warn('картинка сломалась: видеокарта не вернулась, обновляю страницу'); leave('gl'); }, onBack: () => game?.roll.shoot() });
   /** Открыть страницу заново; пробовали уже слишком часто — пусть решит человек, кнопкой. */
   const leave = (w: 'gl' | 'guard'): void => { if (!again(w)) ui.loading(1, 'ui.loading.failed'); };
   const Client = nc?.NetClient as (new () => Net) | undefined, fake = o.fake || !Client, net: Net = fake ? createFakeNet({ hero: o.hero, ...o.fake }) : new Client!();
@@ -61,7 +64,7 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   });
   made(ui); ui.loading(0.05);
   await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', get quality() { return engine.quality; } });      // уровень меняется на ходу: искры и пламя читают его каждый кадр
-  // Запускаем загрузку мира главы 1 и тяжёлых текстур земли/леса параллельно с preloadArt.
+  // Запускаем загрузку мира главы и тяжёлых текстур земли/леса параллельно с preloadArt.
   const earlyTex: Tex[] = [];
   if (!o.plain) {
     void ground().load(Math.min(8, engine.renderer.capabilities.getMaxAnisotropy()), engine.renderer);
@@ -71,7 +74,8 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
       tx.load('flora/normal', { owner: 'лес', layers: 5, priority: 70 }),
     );
   }
-  let earlyWorld: Promise<World> | null = o.plain ? null : loadWorld(1).catch((e: unknown) => {
+  const begin = await asked;
+  let earlyWorld: Promise<World> | null = o.plain ? null : loadWorld(begin).catch((e: unknown) => {
     if (!o.fake) throw e;
     console.warn('файлов главы нет, беру заглушку', e);
     return buildWorld(fakeWorld());
@@ -90,18 +94,18 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   const show = (): void => { up = true; bare = waits(); if (bare) ui.loading(0.95, 'ui.loading.world'); else ui.loading(1); };
   const enter = async (n: number): Promise<void> => {
     if (n === chapter || !n) return; chapter = n; const old = app.world; game!.setWorld(null); game!.placed = false; if (old) { ui.loading(0.1, 'ui.loading.world'); engine.remove(old); app.world = null; }
-    const taken = n === 1 && earlyWorld ? earlyWorld : null;
+    const taken = n === begin && earlyWorld ? earlyWorld : null;
     if (taken) earlyWorld = null;
     else if (earlyWorld) { const unused = earlyWorld; earlyWorld = null; void unused.then((u) => u.dispose?.(), () => undefined); }
     const w = o.plain ? buildWorld(fakeWorld()) : taken ? await taken : await loadWorld(n).catch((e: unknown) => { if (!o.fake) throw e; console.warn('файлов главы нет, беру заглушку', e); return buildWorld(fakeWorld()); });
-    // Плёнка рисует и воздух главы, поэтому у каждой главы она своя.
-    const last = engine.post; if (createPost) { engine.post = createPost({ air: (w as World & { air?: unknown }).air }); last?.dispose?.(); bright(ui.settings.brightness); } setMood?.(engine, `ch${n}`, 1);
+    // Плёнка рисует и воздух главы, поэтому у каждой главы она своя. Пока грузился новый мир, прежняя рисовала старый воздух и завела его картинки заново: отпускаем ещё раз.
+    const last = engine.post; if (createPost) { engine.post = createPost({ air: (w as World & { air?: unknown }).air }); last?.dispose?.(); (old as { air?: { dispose?(): void } } | null)?.air?.dispose?.(); bright(ui.settings.brightness); } setMood?.(engine, `ch${n}`, 1);
     app.world = w; engine.add(w); ui.loading(0.8, 'ui.loading.world');
     if (fake) (net as FakeNet).bind(w); else net.setWorld(w.data.rail, TRAIN.frames, (x, z) => w.height(x, z));
     if (old) await rehearse(engine, game!, art, n); game!.setWorld(w); if (old) { audio.warmup?.(n); if (up) show(); }
   };
   net.on('chapter', () => { if (!up) return; const n = net.state.chapter; busy = busy.then(() => enter(n)).catch((e: unknown) => { console.error('глава не загрузилась', e); ui.loading(1, 'ui.loading.failed'); comeBack('load'); }); });
-  do await enter(net.state.chapter || 1); while (chapter !== (net.state.chapter || 1)); // сохранение дальше первой главы: глава приходит, пока грузим
+  do await enter(net.state.chapter || begin); while (chapter !== (net.state.chapter || begin)); // глава могла смениться, пока грузим
   // Картинку отняли посреди игры: слова вместо пустого экрана, мир обоих стоит, пока снова не пойдут ровные кадры.
   const blind = new Blind({ show: (k) => ui.blind(k), tell: (n) => { if (net.state.link === 'open') net.act({ do: Do.pause, n }); }, usual: () => engine.stats.frame }), card = engine.renderer.getContext();
   canvas.addEventListener('webglcontextlost', () => blind.lose()); canvas.addEventListener('webglcontextrestored', () => blind.regain()); net.on('link', () => { if (net.state.link === 'open') blind.again(); });
@@ -110,7 +114,6 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   for (const t of earlyTex.splice(0)) t.release();
   show(); audio.warmup?.(chapter); if (net.state.chapter && net.state.chapter !== chapter) { busy = enter(net.state.chapter); await busy; }
 
-  document.addEventListener('visibilitychange', () => { (audio as Audio & { pause?: (on: boolean) => void }).pause?.(document.hidden); });
   if (o.auto) {
     // Идём тем же путём, что и человек: заполняем билет и отправляем.
     try { localStorage.setItem('kin.lit', '1'); } catch { /* память закрыта */ } // экран яркости при проверках не нужен

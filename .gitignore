@@ -10,7 +10,8 @@ builder-out/
 server/internal/web/site/*
 !server/internal/web/site/README
 
-# Личное владельца: письмо и снимки. Настоящий текст живёт только здесь, в git и на серверы не попадает.
+# Личное владельца: письмо и снимки. Настоящий файл живёт вне репозитория, путь в server/internal/own; здесь ему не место, в git и на серверы он не попадает.
+/data/personal.json
 /data/personal.local.json
 /assets/personal/
 /assets/world/places/*.png

@@ -4,6 +4,7 @@
 // --heal 90 сколько секунд ждать, что игра починит себя сама после поломки;
 // --only оба,дважды  выбрать случаи; --chapter 2 сразу с этой главы; --size 1194x834 --dpr 1 --q low; --shot — снимок каждого, а не только сломанного.
 // Код 1: кто-то без места, не в вагоне, камера не на герое, взгляд не слушается, показали лес вместо загрузки, страховка не помогла или в консоли ошибка.
+import { NO_POLL } from './chrome.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
