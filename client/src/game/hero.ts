@@ -69,6 +69,12 @@ export class Hero {
     const s = net.state, self = s.self, me = s.entities.get(s.me), down = !!me && (me.state & 2) !== 0;
     this.yaw -= it.lookX; this.pitch = clamp(this.pitch + it.lookY, -1.45, 1.45);
     this.busyLeft = Math.max(0, this.busyLeft - dt); this.thud = Math.max(0, this.thud - dt * 3.2);
+    // Тащит сервер: ноги не наши, смотреть можно. Догоняем его место мягко, обратно выходим с того же места.
+    if (s.led && me) {
+      if (me.frame !== this.frame) { const a = this.frame ? poses[this.frame] : undefined, b = me.frame ? poses[me.frame] : undefined; this.sync(poses); if (b) { toLocal(b, this.at.x, this.at.y, this.at.z, this.l); this.x = this.l.x; this.y = this.l.y; this.z = this.l.z; } else { this.x = this.at.x; this.y = this.at.y; this.z = this.at.z; } this.yaw += (a?.yaw ?? 0) - (b?.yaw ?? 0); this.frame = me.frame; }
+      this.hop = -1; this.busyLeft = 0; this.canLeap = false; this.vx = this.vz = this.vy = 0; this.crouch += (1 - this.crouch) * ease(6, dt); const k = ease(10, dt), d = car(me.frame); this.ground = d ? 0 : world.height(me.x, me.z);
+      const px = this.x, pz = this.z; this.x += (me.x - this.x) * k; this.z += (me.z - this.z) * k; this.y += (this.ground + me.y - this.y) * k; this.roof = !!d && me.y > d.roof - 0.4; this.speed = Math.min(3, Math.hypot(this.x - px, this.z - pz) / Math.max(dt, 1e-3)); this.anim = me.anim; this.sync(poses); return;
+    }
     const wantLow = down || (it.crouch && this.hop < 0) ? 1 : 0; this.crouch += (wantLow - this.crouch) * ease(11, dt);
 
     if (this.hop >= 0) { this.fly(dt); this.sync(poses); this.ground = world.height(this.at.x, this.at.z); this.send(net, down, poses); return; }

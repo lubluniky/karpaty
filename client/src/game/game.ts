@@ -35,7 +35,7 @@ export class Game implements System {
     this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.soft = 0.7;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffdca6, angle: 0.24, soft: 0.6, range: 70, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
     this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll); this.bot = q.bot ? new Bot(net, this.beings) : null;
-    this.reach.onTouch = (t) => this.feedback.touch(t); this.reach.onSwing = () => audio.play('swing');
+    this.feedback.onPicked = (n) => this.reach.picked(n); this.reach.onTouch = (t) => this.feedback.touch(t); this.reach.onSwing = () => audio.play('swing');
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
     this.beings.onFoot = (s) => audio.play(s.e.frame ? 'step_wood' : 'step_forest', this.v.set(s.x, s.y, s.z), s.partner ? 0.7 : 0.9);
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };

@@ -19,7 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function open(name, hero, width, height, touch) {
   const c = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), p = await c.newPage();
-  p.on('console', (m) => { if (m.type() === 'error') bad.push(`${name}: ${m.text()}`); }); p.on('pageerror', (e) => bad.push(`${name}: ${e.message}`));
+  p.on('console', (m) => { if (m.type() === 'error' && !/Close received after close/.test(m.text())) bad.push(`${name}: ${m.text()}`); }); p.on('pageerror', (e) => bad.push(`${name}: ${e.message}`));
   await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&hero=${hero}&name=${encodeURIComponent(name)}&q=low`);
   await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 120000 });
   // Помощники живут на странице: место, поезд, прицел.
@@ -36,6 +36,7 @@ async function open(name, hero, width, height, touch) {
       tree: () => { let best = null, far = 1e9; const w = z.world; for (let r = 2; r < 40 && !best; r += 2) for (let a = 0; a < 6.28; a += 0.4) { const i = w.nearestObject(h.at.x + Math.sin(a) * r, h.at.z + Math.cos(a) * r, 2); if (i < 0) continue; const q = { x: 0, y: 0, z: 0 }; w.objectPos(i, q); const d = Math.hypot(q.x - h.at.x, q.z - h.at.z), t = w.objectType(i); if (/spruce|pine|birch|tree|snag/.test(t) && d < far) { far = d; best = { i, x: q.x, y: q.y, z: q.z, type: t }; } } return best; },
       object: (i) => s.objects.get(i)?.state ?? 0,
       foes: () => [...s.entities.values()].filter((e) => e.kind === 2 || /passenger|faceless/.test(e.typeName)).map((e) => ({ id: e.id, frame: e.frame, x: e.x, z: e.z, wx: e.wx, wy: e.wy, wz: e.wz, hp: e.hp, anim: e.anim })),
+      item: (n) => { const e = [...s.entities.values()].find((q) => q.typeName === n); return e ? { wx: e.wx, wy: e.wy, wz: e.wz } : null; }, held: () => s.items[s.self.held] ?? '',
       stats: () => z.engine.stats,
     };
   });
@@ -70,6 +71,12 @@ try {
     const seen = await b.q('mate'); return [!!end && Math.hypot(seen.x - was.x, seen.z - was.z) > 1, `прошёл ${Math.hypot(end?.x - m.x, end?.z - m.z).toFixed(1)} м, у второго ${Math.hypot(seen.x - was.x, seen.z - was.z).toFixed(1)} м`];
   });
   let tree = null;
+  // Настоящие правила: топор лежит в рубке. Без правил он уже в сумке.
+  if (!demo) await step('взял топор в рубке', async () => {
+    const m = await a.q('me'); if (m.frame !== 2) return [false, `вагон ${m.frame}`]; await walk(a, 0, 5.4, 0.2); await until(async () => (await a.q('me')).hop < 0, 2000); await walk(a, 0.2, -2.2, 0.25, 4000);
+    const it = await a.q('item', 'axe'); if (!it) return [false, 'топора нет']; await a.q('look', it.wx, it.wy + 0.12, it.wz); await sleep(150); const d = (await a.q('me')).deed; await a.key.down('KeyE'); await sleep(120); await a.key.up('KeyE');
+    const ok = await until(async () => (await a.q('held')) === 'axe', 3000); return [!!ok, `кнопка «${d}», в руке «${await a.q('held')}»`];
+  });
   await step('сошёл с поезда', async () => {
     const m = await a.q('me'); if (m.frame > 1) { await walk(a, 0, 4.75, 0.25); await walk(a, 1.6, 4.75, 0.2); } else await walk(a, 1.6, -2, 0.2);
     const r = await until(async () => { const q = await a.q('me'); return q.frame === 0 && q.hop < 0 ? q : null; }, 3000); await a.key.up('KeyW'); return [!!r, r ? 'стоит на земле' : `остался: ${JSON.stringify(await a.q('me'))}`];

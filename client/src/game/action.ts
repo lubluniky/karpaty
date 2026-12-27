@@ -25,13 +25,13 @@ export class Reach {
   /** Запас прицела: на пальце больше, на мыши меньше. */
   assist = 0.05; touchy = false;
   private readonly hint: ActionHint = { icon: '', key: '', progress: 0, danger: false }; private readonly ask: Action = { do: 0 };
-  private wasUse = false; private wasAttack = false; private rest = 0; private hitIn = -1; private hold = 0; private holdX = 0; private holdZ = 0; private low = false;
+  private wasUse = false; private wasAttack = false; private rest = 0; private hitIn = -1; private hold = 0; private holdX = 0; private holdZ = 0; private low = false; private armed = -1e9; private got = '';
   private readonly touch: Touch = { deed: 'none', obj: -1, seen: null, pos: new Vector3(), dir: new Vector3() }; private readonly p = { x: 0, y: 0, z: 0 };
   onTouch: ((t: Touch) => void) | null = null; onSwing: ((d: Deed) => void) | null = null;
   constructor(private readonly net: Net, private readonly ui: Ui, private readonly beings: Beings) {}
 
   update(dt: number, it: Intents, h: Hero, eyes: Eyes, world: World, poses: readonly Pose[]): void {
-    this.rest = Math.max(0, this.rest - dt); const use = it.use && !this.wasUse, attack = it.attack && !this.wasAttack; this.wasUse = it.use; this.wasAttack = it.attack;
+    this.rest = Math.max(0, this.rest - dt); if (this.got) this.take(this.got); const use = it.use && !this.wasUse, attack = it.attack && !this.wasAttack; this.wasUse = it.use; this.wasAttack = it.attack;
     const s = this.net.state, me = s.entities.get(s.me), down = !me || (me.state & 2) !== 0;
     if (down || h.hop >= 0) { this.set('none'); this.hitIn = -1; this.hold = 0; } else this.scan(h, eyes, world, poses);
     if (this.hitIn >= 0 && (this.hitIn -= dt) < 0) { this.hitIn = -1; this.land(eyes); }
@@ -121,14 +121,29 @@ export class Reach {
   private held(): string { const s = this.net.state, me = s.entities.get(s.me); return s.items[me ? me.state >> 8 : 0] ?? ''; }
   private clean(what: number): Action { const a = this.ask; a.do = what; a.id = a.obj = a.item = a.n = a.at = a.yaw = a.key = undefined; return a; }
 
+  /** Рука сама берёт нужное: у ствола топор, в драке самое тяжёлое. Сервер подтвердит через self. */
+  private arm(by: 'chop' | 'pry' | 'damage'): void {
+    const s = this.net.state, l = s.self.slots; let best = -1, top = ITEMS[s.items[s.self.held] ?? '']?.[by] ?? 0; if (by !== 'damage' && top > 0) return;
+    for (let i = 0; i < l.length; i++) { const q = l[i]!, d = q.n > 0 ? ITEMS[s.items[q.item] ?? ''] : undefined, v = d?.slot === 'hand' ? d[by] ?? 0 : 0; if (v > top) { top = v; best = i; } }
+    if (best >= 0) this.equip(best);
+  }
+  private equip(slot: number): void { if (performance.now() - this.armed < 400) return; this.armed = performance.now(); const a = this.clean(Do.equip); a.n = slot; this.net.act(a); }
+  /** Поднял вещь для руки, а рука пустая или с билетом: берём сразу. Сумка приходит отдельно, поэтому ждём её в update. */
+  picked(item: string): void { this.got = item; }
+  private take(item: string): void {
+    const s = this.net.state, held = s.items[s.self.held] ?? ''; if (ITEMS[item]?.slot !== 'hand' || (held && ITEMS[held]?.kind !== 'quest')) { this.got = ''; return; }
+    for (let i = 0; i < s.self.slots.length; i++) if (s.self.slots[i]!.n > 0 && s.items[s.self.slots[i]!.item] === item) { this.got = ''; this.equip(i); return; }
+  }
+
   private strike(h: Hero, eyes: Eyes, world: World): void {
+    if (this.deed !== 'chop') this.arm('damage');
     const q = ITEMS[this.held()], reach = q?.reach ?? HERO.reach, foe = this.foe(eyes, reach + 0.5, q?.ammo ? 0.985 : 0.7), t = this.touch;
     // Врага нет, а топор смотрит в ствол — рубим.
     if (!foe && this.deed === 'chop') { this.swing('chop', h); return; }
     t.deed = 'attack'; t.seen = foe; t.obj = -1; const time = q?.rate ?? HERO.swing; h.play(Anim.attack, time, 0.7); this.rest = time; this.hitIn = -1; this.onSwing?.('attack');
     const a = this.clean(Do.attack); a.yaw = h.yaw; if (foe) a.id = foe.id; this.net.act(a); void world;
   }
-  private swing(d: Deed, h: Hero): void { const t = this.touch; t.deed = d; t.obj = this.obj; t.seen = this.seen; t.pos.copy(this.spot); h.play(d === 'gather' ? Anim.gather : Anim.chop, HERO.work, 0.45); this.rest = HERO.work; this.hitIn = HERO.work * IMPACT; this.onSwing?.(d); }
+  private swing(d: Deed, h: Hero): void { if (d === 'chop' || d === 'pry') this.arm(d); const t = this.touch; t.deed = d; t.obj = this.obj; t.seen = this.seen; t.pos.copy(this.spot); h.play(d === 'gather' ? Anim.gather : Anim.chop, HERO.work, 0.45); this.rest = HERO.work; this.hitIn = HERO.work * IMPACT; this.onSwing?.(d); }
 
   private go(h: Hero, poses: readonly Pose[]): void {
     const d = this.deed, v = this.seen, t = this.touch, s = this.net.state;

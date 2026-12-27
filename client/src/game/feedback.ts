@@ -12,7 +12,7 @@ import type { Hero } from './hero.ts';
 import type { Rolling } from './trainview.ts';
 
 export class Feedback {
-  world: World | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
+  world: World | null = null; onPicked: ((item: string) => void) | null = null; private readonly p = new Vector3(); private readonly d = new Vector3();
   constructor(private readonly net: Net, private readonly ui: Ui, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly eyes: Eyes, private readonly hero: Hero, private readonly roll: Rolling) {}
   private at(v: Seen | null | undefined, e: Event, up: number): Vector3 {
     if (v && (v.x || v.z)) return this.p.set(v.x, v.y + (v.kind === Kind.build ? 0 : up), v.z);
@@ -48,7 +48,7 @@ export class Feedback {
         const p = this.at(null, e, 1), i = this.world?.nearestObject(e.at.x, e.at.z, 0.6) ?? -1; this.away(src, p); if (i >= 0) this.world?.hit(i, this.d.x, this.d.z);
         this.d.x *= -1; this.d.z *= -1; fx.burst('chips', p, this.d); a.play('chop', p);
       } break;
-      case What.pick: if (own) { const n = s.items[e.type]; if (n && e.n > 0) this.ui.toast(`item.${n}`, e.n); } else a.play('pick', this.at(src, e, 1)); break;
+      case What.pick: if (own) { const n = s.items[e.type]; if (n) this.onPicked?.(n); if (n && e.n > 0) this.ui.toast(`item.${n}`, e.n); } else a.play('pick', this.at(src, e, 1)); break;
       case What.craft: a.play('craft', this.at(src, e, 1)); if (own) { const n = s.items[e.type]; if (n) this.ui.toast(`item.${n}`, Math.max(1, e.n)); } break;
       case What.build: { const p = this.at(dst, e, 0.3); fx.burst('dust', p); a.play('build', p); this.shake(p, 0.1); break; }
       case What.broke: { const p = this.at(dst, e, 0.5), glass = dst?.name === 'window'; fx.burst(glass ? 'glass' : 'chips', p); a.play(glass ? 'glass_break' : 'wood_break', p); this.shake(p, 0.35); break; }
