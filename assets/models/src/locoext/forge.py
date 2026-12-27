@@ -19,7 +19,7 @@ def noise(p, f=1., s=0):
 def fbm(p, f=1., s=0): return (noise(p, f, s) + .5 * noise(p, f * 2.1, s + 1) + .25 * noise(p, f * 4.3, s + 2)) / 1.75
 def mix(a, b, t): t = np.clip(t, 0, 1)[:, None]; return np.asarray(a) * (1 - t) + np.asarray(b) * t
 # Чёрная краска поверх ржавого скана: оттенок множится на слой paint
-BLACK = (.078, .078, .083); RUSTY = (.34, .17, .085); RED = (.42, .075, .05); SOOT = (.045, .045, .05); LIME = (.62, .60, .55)
+BLACK = (.056, .056, .061); RUSTY = (.34, .17, .085); RED = (.42, .075, .05); SOOT = (.045, .045, .05); LIME = (.62, .60, .55)
 def grime(base=BLACK, low=1.05, rust=1., s=0):
     """Краска: снизу и по пятнам ржавчина, вертикальные потёки, сверху копоть."""
     def fn(p, n):
@@ -51,7 +51,7 @@ def hash_(s):
 # ---------- листы ----------
 def rrect(x0, y0, x1, y1, r=.04, n=3):
     p = []
-    n = n if Q == 0 else 1
+    n = min(n, 2) if Q == 0 else 1
     for cx, cy, a in ((x1 - r, y0 + r, -90), (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180)): p += [(cx + r * math.cos(math.radians(a + 90 * i / n)), cy + r * math.sin(math.radians(a + 90 * i / n))) for i in range(n + 1)]
     return p
 def circ(x, y, r, n=12): n = seg(n); return [(x + r * math.cos(2 * math.pi * i / n), y + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
@@ -103,7 +103,7 @@ def front(z, s=1): return lambda u, v, d: (u, v, z - s * d)          # лист 
 def line(a, b, step): a, b = Vector(a), Vector(b); n = max(1, round((b - a).length / step)); return [a.lerp(b, i / n) for i in range(n + 1)]
 def rivs(name, pts, normal, layer="paint", r=.012, base=BLACK, n=6, h=.55, cap=False):
     """Заклёпки одной группой; normal — вектор или функция точки. Издали не нужны."""
-    if Q: return None
+    if Q or not len(pts): return None
     bm = bmesh.new()
     for p in pts:
         c = Vector(p); w = Vector(normal(c) if callable(normal) else normal).normalized(); u = w.orthogonal().normalized(); k = w.cross(u); a = [2 * math.pi * i / n for i in range(n)]
@@ -120,15 +120,15 @@ def hexes(name, pts, normal, r=.016, h=.014, layer="iron", base=(.5, .47, .45)):
     """Гайки."""
     if Q: return None
     return rivs(name, pts, normal, layer, r, base, 6, h / r, True)
-def box(name, size, at, layer="paint", base=BLACK, bevel=.004, fn=None, var=.15, **k):
+def box(name, size, at, layer="paint", base=BLACK, bevel=0, fn=None, var=.15, **k):
     if Q: bevel = 0
     o = bl.box(name, size, at, layer, bevel, **k); bl.paint(o, base, var, fn=fn); return o
-def beam(name, a, b, w, h, layer="paint", base=BLACK, up=(0, 1, 0), bevel=.003, var=.15):
+def beam(name, a, b, w, h, layer="paint", base=BLACK, up=(0, 1, 0), bevel=0, var=.15):
     """Брусок от a до b: w поперёк, h вдоль up."""
     a, b = Vector(a), Vector(b); d = (b - a); z = d.normalized(); u = Vector(up); u = (u - z * u.dot(z)).normalized(); x = u.cross(z); bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.); c = (a + b) / 2
     for v in bm.verts: q = v.co.copy(); v.co = c + x * q.x * w + u * q.y * h + z * q.z * d.length
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    if not Q: bl._bev(bm, min(bevel, min(w, h) * .4), 1)
+    if bevel and not Q: bl._bev(bm, min(bevel, min(w, h) * .4), 1)
     o = bl.obj(name, bm, layer); bl.paint(o, base, var); return o
 def cyl(name, a, b, r, layer="iron", base=(.6, .58, .55), n=12, r2=None, bevel=.0, var=.15):
     o = bl.cyl(name, a, b, r, layer, r2, seg(n), 0 if Q else bevel); bl.paint(o, base, var); return o
