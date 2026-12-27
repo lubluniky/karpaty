@@ -1,12 +1,13 @@
 /** Где вещь из задания. Место берём у живых предметов из сети: сдвинули вещь или поезд — метка идёт следом. */
 import type { Net, NetEntity } from '../net/types.ts';
 import { Kind } from '../net/proto.gen.ts';
+import { CARS, car, toWorld } from '../game/train.ts';
 
 /** Главное задание: первое несделанное. Щиты на окна по желанию, поэтому уступают любому другому. */
 export const chief = <Q extends { id: string; done: boolean }>(quests: readonly Q[]): Q | null => { let side: Q | null = null; for (let i = 0; i < quests.length; i++) { const q = quests[i]!; if (q.done) continue; if (!q.id.endsWith('.windows')) return q; side ??= q; } return side; };
 
 export interface Spot { x: number; y: number; z: number }
-export type Points = Record<string, { x: number; z: number; y?: number } | undefined>;
+export type Points = Record<string, { x: number; z: number; y?: number; word?: string } | undefined>;
 type Want = { item?: string | readonly [string, string]; /** Пока вещь ни у кого, ищем её, потом следующее. */ then?: Want; fit?: string; point?: string; aboard?: boolean };
 /** Ключ — задание и шаг. Чего здесь нет, у того нет одного места. */
 const WANT: Record<string, Want> = {
@@ -25,13 +26,15 @@ export function createGoal(net: Net): Goal {
   const s = net.state; let step = '', id = '', n = -1, seen: NetEntity | null = null, next = 0, far = 0, why: Want | null = null, until = 0, word = '';
   const look = (kind: number, name: string, me: NetEntity): NetEntity | null => { let best: NetEntity | null = null, d = 1e9; for (const e of s.entities.values()) { if (e.kind !== kind || e.typeName !== name) continue; const q = Math.hypot(e.wx - me.wx, e.wz - me.wz) + (e.frame === me.frame ? 0 : 3); if (q < d) { d = q; best = e; } } return best; };
   const put = (out: Spot, x: number, y: number, z: number, me: NetEntity) => { out.x = x; out.y = y; out.z = z; far = Math.hypot(x - me.wx, z - me.wz); return true; };
+  /** Вещь в вагоне, а мы снаружи: ведём к ближайшим ступеням, стена не в счёт. f — вагон, 0 — любой. Там же горит отблеск из game/want.ts. */
+  const step3 = { x: 0, y: 0, z: 0 }, enter = (f: number, out: Spot, me: NetEntity): boolean => { let d = 1e9; for (let i = f || 1; i <= (f || CARS); i++) { const c = car(i), p = s.frames[i]; if (!c || !p) continue; for (const q of c.steps) { toWorld(p, q.x, c.floor + 0.7, q.z, step3); const k = Math.hypot(step3.x - me.wx, step3.z - me.wz); if (k < d) { d = k; put(out, step3.x, step3.y, step3.z, me); } } } return d < 1e9; };
   const at = (w: Want, out: Spot, me: NetEntity, points?: Points): boolean => {
     if (w.item || w.fit) {
       if (!seen || s.entities.get(seen.id) !== seen || performance.now() > next) { next = performance.now() + 400; const hero = (s.mates.find((m) => m.id === s.me)?.hero ?? 0) & 1; seen = w.fit ? look(Kind.build, w.fit, me) : look(Kind.item, typeof w.item === 'string' ? w.item : w.item![hero]!, me); }
-      if (seen) word = `${w.fit ? 'build' : 'item'}.${seen.typeName}`; if (seen) return put(out, seen.wx, seen.wy + 0.12, seen.wz, me); return w.then ? at(w.then, out, me, points) : false;
+      if (seen) word = `${w.fit ? 'build' : 'item'}.${seen.typeName}`; if (seen && seen.frame && !me.frame && enter(seen.frame, out, me)) { word = 'ui.goal.enter'; return true; } if (seen) return put(out, seen.wx, seen.wy + 0.12, seen.wz, me); return w.then ? at(w.then, out, me, points) : false;
     }
-    if (w.point) { const p = points?.[w.point]; word = `ui.goal.${w.point}`; return p ? put(out, p.x, p.y ?? me.wy + 1, p.z, me) : false; }
-    const car = s.frames[2]; if (w.aboard && me.frame === 0) word = 'ui.goal.train'; if (w.aboard && me.frame === 0) return car ? put(out, car.x, car.y + 2, car.z, me) : false; return w.then ? at(w.then, out, me, points) : false;
+    if (w.point) { const p = points?.[w.point]; word = p?.word || `ui.goal.${w.point}`; return p ? put(out, p.x, p.y ?? me.wy + 1, p.z, me) : false; }
+    if (w.aboard && me.frame === 0) { word = 'ui.goal.enter'; return enter(0, out, me); } return w.then ? at(w.then, out, me, points) : false;
   };
   return {
     get step() { return step; }, get far() { return far; }, get word() { return word; },

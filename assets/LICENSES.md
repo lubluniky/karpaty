@@ -163,7 +163,7 @@
 | assets/models/strilochnyk.glb: фонарь | [Lantern_01](https://polyhaven.com/a/Lantern_01), упрощено, красное стекло | Rajil Jose Macatangay (Poly Haven) | CC0 1.0 |
 | assets/models/props/kettle.glb | [vintage_electric_kettle](https://polyhaven.com/a/vintage_electric_kettle), упрощено, перепечено, состарено | SV Garip (Poly Haven) | CC0 1.0 |
 | assets/models/props: saloon-bags, saloon-things, saloon-print, saloon-line, cab-things, cab-print, sheet-saloon-*.ktx2 | свои вещи и таблички; чемоданы и термос те же, что выше ([vintage_suitcase](https://polyhaven.com/a/vintage_suitcase), [modified_thermos](https://polyhaven.com/a/modified_thermos)); буквы набраны Liberation Sans и Serif (Red Hat, OFL 1.1), в игру уходит только картинка | montage; Maximilian Schuster, Alex Weber (Poly Haven) | своё, CC0 1.0 |
-| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun, signboard, searchlight, curtain, guard_log, guard_keys, guard_table, place3, cup5, handset, chair5, search5, pendant, plates1, plates2, sheet-wood | своя лепка, поверхности из слоёв surf-train выше; почерк на search5 нарисован кодом; цифры на guard_keys и place3 набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходит только картинка | montage | своё, сканы CC0 1.0 |
+| assets/models/props: ticket_*, saw, wood, bandage, tin, flare, coal, tea, hat, newspaper, clock, sack, stove, logpile, log*, coalheap, notes, note, plaid, scheme, shutter, plank, nails, iron, cloth, half, gear, bulb, fuse, key, coat, nailgun, signboard, searchlight, curtain, guard_log, guard_keys, guard_table, place3, cup5, handset, chair5, search5, sheet-wood | своя лепка, поверхности из слоёв surf-train выше; почерк на search5 нарисован кодом; цифры на guard_keys и place3 набраны Liberation Sans (Red Hat, OFL 1.1), в игру уходит только картинка | montage | своё, сканы CC0 1.0 |
 
 ## Звук
 
@@ -196,6 +196,8 @@
 | [113173](https://freesound.org/s/113173/) | wind_howling_01.wav | Fasolt | CC0 |
 | [119914](https://freesound.org/s/119914/) | Footsteps on Wooden Floor.aif | ftpalad | CC0 |
 | [147589](https://freesound.org/s/147589/) | chain drop | satanicupsman | CC0 |
+| [151088](https://freesound.org/s/151088/) | wood door knock.wav | ripper351 | CC0 |
+| [151894](https://freesound.org/s/151894/) | Knocking on door.aif | carroll27 | CC0 |
 | [166315](https://freesound.org/s/166315/) | Water_drop_3.wav | Adam_N | CC0 |
 | [166316](https://freesound.org/s/166316/) | Water_drop_2.wav | Adam_N | CC0 |
 | [166317](https://freesound.org/s/166317/) | Water_drop_1.wav | Adam_N | CC0 |

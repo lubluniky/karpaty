@@ -1,5 +1,5 @@
 /** Поезд на рельсах: ставит вагоны по готовым местам из сети и качает их. Качание — только картинка: в координаты и в сеть оно не попадает. */
-import { Color, Object3D, Vector3 } from 'three';
+import { Color, type Material, type Mesh, Object3D, Vector3 } from 'three';
 import type { Engine, Room, System } from '../engine/types.ts';
 import type { ReplicatedState } from '../net/types.ts';
 import { Weather } from '../net/proto.gen.ts';
@@ -9,6 +9,7 @@ import { boardAt, Boards } from './gather.ts';
 import { clamp, ease } from './math.ts';
 import { shared } from '../engine/shared.ts';
 import { Saloon } from './saloon.ts';
+import { tailgate } from './tailgate.ts';
 import { CARS, car } from './train.ts';
 
 /** Стык рельса каждые 9 метров: два удара тележек. */
@@ -31,6 +32,7 @@ export class Rolling {
     const t = (a[i + 3] = Math.min(9, a[i + 3]! + dt)), k = clamp((t - 0.2) / 0.26, 0, 1); return (a[i] = a[i + 1]! + (a[i + 2]! - a[i + 1]!) * k * k * (3 - 2 * k));
   }
   private jolt = 0; private v = 0; private t = 0; private toot = 0; private cord = 0;
+  private gate: Mesh | null = null;
   onJoint: ((f: number, power: number) => void) | null = null;
 
   /** Щиты вагона по номеру frame: все окна одним вызовом. */
@@ -44,6 +46,7 @@ export class Rolling {
       const g = new Object3D(); g.rotation.order = 'YXZ'; const u = this.view.units[f - 1]; if (u) { u.position.set(0, 0, 0); g.add(u); engine.reflects(u); }
       this.groups.push(g); engine.world.add(g);
       if (f === 1) for (const k of ['cab-things', 'cab-print']) { const v = art.createProp(k); g.add(v.root); engine.reflects(v.root); } // куртка, кружка, пам'ятка кочегару
+      if (f === CARS) { this.gate = tailgate(car(f)!); g.add(this.gate); }
       const in0 = car(f)!, win = in0.windows ?? [];
       if (win.length && f > 1) { const panes = panesOf(win), r = in0.rooms.find((q) => q.roofed && q.z[1] - q.z[0] > 1.5)!, gl = createGlass({ panes, min: new Vector3(r.x[0], in0.floor, r.z[0]), max: new Vector3(r.x[1], in0.roof, r.z[1]), quality: engine.quality, mirror: f === 2 }); gl.dirt = 0.55; gl.steam = 0.12; g.add(gl.root); this.glass.push({ f, g: gl, panes }); this.boards.set(f, new Boards(g, art.createProp('shutter'), panes.map((p) => [p.id, boardAt(p.x, p.y, p.z)] as const))); }
       // Внутри своя погода: ни луны, ни тумана.
@@ -85,7 +88,7 @@ export class Rolling {
     }
     const wet = s.world.weather === Weather.storm ? 1 : s.world.weather === Weather.rain ? 0.7 : s.world.weather === Weather.fog ? 0.25 : 0.1;
     for (const w of this.glass) { w.g.rain += (wet - w.g.rain) * ease(0.4, dt); w.g.speed = v; w.g.update(dt, this.engine); }
-    shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt);
+    shared.uVeil.value = 0; for (const w of this.saloons.values()) w.update(dt); for (const b of this.boards.values()) b.update(dt);
     const a = this.view; a.setFire(q.fire / 100); a.setHeadlight(q.flags & 2 ? 1 : 0); a.setSpeed(v); a.gauge('pressure', q.pressure / 100); a.gauge('water', q.water / 100); a.lever?.('throttle', this.arm(0, q.throttle / 100, dt)); a.lever?.('brake', this.arm(1, q.brake / 100, dt)); this.toot = Math.max(0, this.toot - dt); this.cord += ((this.toot > 0 ? 1 : 0) - this.cord) * ease(14, dt); a.lever?.('whistle', this.cord < 0.02 ? 0 : this.cord); a.update(dt);
   }
   /** Кто и что появится в вагонах потом: стекло кабины сразу на место, гости — на сцену репетиции. Звать, когда модели уже приехали. */
@@ -102,5 +105,5 @@ export class Rolling {
   }
   /** Ладонь или дыхание на стекле: точка в сцене. */
   palm(at: Vector3, turn = 0): void { for (const w of this.glass) if (w.g.palm(at, turn)) return; }
-  dispose(): void { this.engine.remove(this.parts); for (const w of this.saloons.values()) w.dispose(); for (const v of this.boards.values()) v.dispose(); this.boards.clear(); for (const w of this.glass) { w.g.root.removeFromParent(); (w.g as { dispose?: () => void }).dispose?.(); } for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
+  dispose(): void { this.engine.remove(this.parts); if (this.gate) { this.gate.geometry.dispose(); (this.gate.material as Material).dispose(); this.gate = null; } for (const w of this.saloons.values()) w.dispose(); for (const v of this.boards.values()) v.dispose(); this.boards.clear(); for (const w of this.glass) { w.g.root.removeFromParent(); (w.g as { dispose?: () => void }).dispose?.(); } for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
 }

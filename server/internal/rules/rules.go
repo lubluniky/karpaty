@@ -164,6 +164,7 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 				if e.Type == r.d.fallen && e.HP > 0 { // or it is sawn through
 					r.tree = e
 				}
+				r.again(e)
 				if e.Frame == 0 && r.nameOf(e) != "" { // older saves have the things of the hut under its floor
 					g.SetFrame(e, 0, e.X, r.above(int(e.Value)-1, e.X, e.Z), e.Z)
 				}

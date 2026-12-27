@@ -2,7 +2,7 @@
 import { BufferAttribute, DoubleSide, DynamicDrawUsage, InstancedBufferGeometry, InstancedBufferAttribute, Mesh, MeshLambertMaterial } from 'three';
 import { shared } from '../../engine/shared.ts';
 
-const CAP = 160, LIFE = 4;
+const CAP = 320, LIFE = 4;
 export function createNeedles() {
   const g = new InstancedBufferGeometry(), A = new InstancedBufferAttribute(new Float32Array(CAP * 4), 4).setUsage(DynamicDrawUsage), B = new InstancedBufferAttribute(new Float32Array(CAP * 4), 4).setUsage(DynamicDrawUsage); let head = 0, until = -1;
   g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('iA', A); g.setAttribute('iB', B); g.instanceCount = 0; for (let i = 0; i < CAP; i++) A.setW(i, -99);
@@ -22,13 +22,22 @@ export function createNeedles() {
   return {
     mesh,
     /** n штук: хвоя сыплется с высоты up, chips щепок летит из-под топора. */
-    burst(x: number, y: number, z: number, n: number, up: number, dir: number, chips = 18) {
-      const t = shared.uTime.value;
+    burst(x: number, y: number, z: number, n: number, up: number, dir: number, chips = 18, wait = 0) {
+      const t = shared.uTime.value + wait;
       for (let i = 0; i < n + chips; i++) {
         const k = head++ % CAP, chip = i >= n, a = Math.random() * 6.283, r = chip ? 0.25 : 0.4 + Math.random() * 1.8, q = dir + Math.PI + (Math.random() - 0.5) * 1.7, v = chip ? 1.2 + Math.random() * 2.6 : Math.random() * 0.5;
-        A.setXYZW(k, x + Math.sin(chip ? q : a) * r, y + (chip ? 1 + Math.random() * 0.2 : up * (0.35 + Math.random() * 0.65)), z + Math.cos(chip ? q : a) * r, t + (chip ? 0 : Math.random() * 0.5)); B.setXYZW(k, Math.sin(q) * v, chip ? 1 + Math.random() * 2.4 : 0, Math.cos(q) * v, chip ? -(0.004 + Math.random() * Math.random() * 0.013) : 0.014 + Math.random() * 0.012);
+        A.setXYZW(k, x + Math.sin(chip ? q : a) * r, y + (chip ? 0.95 + Math.random() * 0.15 : up * (0.35 + Math.random() * 0.65)), z + Math.cos(chip ? q : a) * r, t + (chip ? 0 : Math.random() * 0.5)); B.setXYZW(k, Math.sin(q) * v, chip ? 1 + Math.random() * 2.4 : 0, Math.cos(q) * v, chip ? -(0.004 + Math.random() * Math.random() * 0.013) : 0.014 + Math.random() * 0.012);
       }
-      A.needsUpdate = B.needsUpdate = true; until = t + LIFE + 0.6; g.instanceCount = CAP;
+      A.needsUpdate = B.needsUpdate = true; until = Math.max(until, t + LIFE + 0.6); g.instanceCount = CAP;
+    },
+    /** Крона легла: хвоя и сор взлетают вдоль ствола в обе стороны. rise — подъём земли по ходу. */
+    thud(x: number, y: number, z: number, n: number, dir: number, len: number, rise: number, wait: number) {
+      const t = shared.uTime.value + wait, sx = Math.sin(dir), sz = Math.cos(dir);
+      for (let i = 0; i < n; i++) {
+        const k = head++ % CAP, q = len * (0.08 + 0.85 * Math.random()), s = (Math.random() - 0.5) * 3, v = Math.sign(s) * (0.8 + Math.random() * 2.6), chip = i % 6 === 0;
+        A.setXYZW(k, x + sx * q + sz * s, y + rise * q + 0.15 + Math.random() * 0.8, z + sz * q - sx * s, t + q / len * 0.06 + Math.random() * 0.05); B.setXYZW(k, sz * v + sx * 0.8, 1.6 + Math.random() * 3.4, -sx * v + sz * 0.8, chip ? -(0.006 + Math.random() * 0.012) : 0.016 + Math.random() * 0.016);
+      }
+      A.needsUpdate = B.needsUpdate = true; until = Math.max(until, t + LIFE + 0.6); g.instanceCount = CAP;
     },
     update() { if (g.instanceCount && shared.uTime.value > until) g.instanceCount = 0; },
     dispose() { mesh.removeFromParent(); g.dispose(); m.dispose(); },

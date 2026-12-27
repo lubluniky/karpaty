@@ -86,3 +86,8 @@ if __name__ == "__main__":
     r = human(extra=COAT); W = r.fk(Pose())
     for n in r.names: assert np.allclose(W[n][1], r.pos[n]); print(f"{n:12s} <- {str(r.par[n]):12s} {np.round(r.pos[n], 3)}")
     for s in "lr": print(s, "плечо–локоть–кисть", *(round(float(np.linalg.norm(r.rest(f'{n}_{s}'))), 3) for n in ("forearm", "hand")), "бедро–колено–стопа", *(round(float(np.linalg.norm(r.rest(f'{n}_{s}'))), 3) for n in ("calf", "foot")))
+def order(names, FA, PID, n):
+    """Очередь таяния по вершинам для COLOR_0.a: кожа первой, пальто последним (client/src/art/actor.ts)."""
+    a = np.ones(n, np.float32)
+    for i, k in enumerate(names): a[np.unique(FA[np.asarray(PID) == i])] = 0. if k.startswith(("hand", "head")) else .3 if k.startswith(("scarf", "leg", "shoes", "shawl", "kepka")) else 1.
+    return a
