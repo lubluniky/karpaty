@@ -1,0 +1,54 @@
+// Обход построек настоящим героем: сходит с поезда, идёт клавишами по точкам, упирается в стены. Хост настоящий: нечестный шаг он вернёт назад («возвраты»).
+//   tools/qa/gpu.sh places --run '(cd server && go build -o ../karpaty-host ./cmd/karpaty) && node tools/qa/places.mjs'      снимки и итог в out/places/
+// Точки — в местных метрах постройки. to: [x, z] дойти; push: [x, z] давить туда полторы секунды, стена должна удержать; y — высота ног над началом постройки, ±0,12.
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+
+const ROUTES = {
+  hut: { place: 'hut', way: [{ to: [18, 27.4], run: 1 }, { to: [11, 20], run: 1 }, { to: [5, 12], run: 1 }, { to: [-1.1, 6.2], run: 1 }, { to: [-1.1, 2.4] }, { to: [-1.1, 1], y: 0.32, shot: 'inside' }, { push: [0, -6], y: 0.32 }, { push: [6, 0], y: 0.32 }, { push: [-6, 0], y: 0.32 }, { to: [0.1, 0], y: 0.32 }, { push: [0.9, 6], y: 0.32, shot: 'window' }, { to: [-1.1, 0.9], y: 0.32 }, { to: [-1.1, 2.4] }, { to: [-1.1, 6.2], shot: 'out' }, { push: [3, 0], away: 1 }] },
+  platform: { place: 'platform', way: [{ to: [5.6, -40], run: 1 }, { to: [6.8, -3], run: 1 }, { push: [0, -3], away: 1 }, { to: [7.6, 6], run: 1 }, { to: [7, 9], run: 1 }, { to: [2.9, 8] }, { to: [2.9, 6] }, { to: [2.9, 3.8], y: 0.55, shot: 'top' }, { to: [2, 1], y: 0.55 }, { to: [2, -3.6], y: 0.55 }, { push: [2, -9], y: 0.55 }, { push: [9, -3.6], y: 0.55, shot: 'end' }, { to: [2, -3.4], y: 0.55 }, { to: [2, 0], y: 0.55 }, { to: [2.9, 3.8], y: 0.55 }, { to: [2.9, 6.9] }] },
+  tank: { place: 'tank', way: [{ to: [7, 5] }, { to: [6.6, 0.4], shot: 'side' }, { push: [3.55, 0.9] }, { to: [6.6, -4] }, { to: [3.6, -4.4] }, { push: [3.55, 0] }, { to: [3.6, -4.4] }, { to: [6.6, -4] }, { to: [6.6, 3.6] }, { to: [3.55, 3.6] }, { push: [3.55, 0], shot: 'under' }, { to: [3.55, 3.6] }] },
+  windfall: { place: 'windfall', fake: 1503, start: [-4, -9], way: [{ to: [-4, -5] }, { push: [-4, 4], shot: 'trunk' }, { to: [-9, -5] }, { push: [-9.4, 4] }, { to: [-12.5, -4] }, { to: [-12.5, 4] }, { to: [-9.5, 3.6], shot: 'root' }, { push: [-9, -4] }, { to: [-4, 4.5] }] },
+};
+const only = process.argv[2]?.split(','), out = 'out/places'; mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] }), report = {}; let red = 0;
+
+/** На странице: ведёт героя и меряет каждый кадр. */
+const hike = async (r) => {
+  const z = globalThis.karpaty, h = z.game.hero, w = z.world, s = z.net.state, o = w.data.places.find((q) => q.id === r.place), c = Math.cos(o.yaw), n = Math.sin(o.yaw), W = ([x, q]) => [o.x + x * c + q * n, o.z + q * c - x * n];
+  const key = (code, on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, key: code, bubbles: true })), frame = () => new Promise((f) => requestAnimationFrame(f));
+  if (!globalThis.hike) { const t = (globalThis.hike = { back: 0, gap: 9, sink: 0, fly: 0, i: 0, at: '' }); z.net.on('place', () => { t.back++; t.at += ` возврат ${h.x.toFixed(1)},${h.z.toFixed(1)}`; }); }
+  const t = globalThis.hike, near = w.data.walls.map((e) => ({ ...e, c: Math.cos(e.yaw), n: Math.sin(e.yaw) }));
+  const look = () => {
+    if (h.frame) return;
+    for (const e of near) { if (h.y + 0.41 > e.y1 || h.y + 1.6 < e.y0) continue; const dx = h.x - e.x, dz = h.z - e.z, u = Math.abs(dx * e.c - dz * e.n) - e.hx, v = Math.abs(dx * e.n + dz * e.c) - e.hz, d = Math.max(u, v) > 0 ? Math.hypot(Math.max(u, 0), Math.max(v, 0)) : Math.max(u, v); if (d < t.gap) { t.gap = d; const X = h.x - o.x, Z = h.z - o.z; t.near = `у стены ${near.indexOf(e)} (${e.y0}…${e.y1}, ${e.hx}×${e.hz}) в точке ${(X * c - Z * n).toFixed(2)}, ${(X * n + Z * c).toFixed(2)}, ноги ${h.y.toFixed(2)}, шаг ${t.i}`; } }
+    const g = w.floor(h.x, h.z, h.y); t.sink = Math.max(t.sink, g - h.y); t.fly = Math.max(t.fly, h.y - g);
+  };
+  const q = r.way[t.i++], [x, y] = W(q.to ?? q.push), t0 = performance.now(), from = [h.x, h.z], limit = q.push ? 1500 : 26000; key('ShiftLeft', !!q.run); key('KeyW', true); let ok = !!q.push;
+  while (performance.now() - t0 < limit) { const d = Math.hypot(x - h.x, y - h.z); if (d < (q.run ? 0.8 : 0.25)) { ok = !q.push; break; } h.yaw = Math.atan2(x - h.x, y - h.z); h.pitch = -0.08; await frame(); look(); }
+  key('KeyW', false); key('ShiftLeft', false); for (let i = 0; i < 12; i++) { await frame(); look(); }
+  const up = h.y - o.y, dx = h.x - o.x, dz = h.z - o.z, at = [dx * c - dz * n, up, dx * n + dz * c].map((v) => +v.toFixed(2));
+  if (q.y !== undefined && Math.abs(up - q.y) > 0.12) ok = false;
+  return { ok, at, step: JSON.stringify(q.to ?? { push: q.push }), sec: +((performance.now() - t0) / 1000).toFixed(1), want: q.y, shot: q.shot, down: !!(s.entities.get(s.me)?.state & 2) };
+};
+const off = async () => { // из вагона наружу: к боковой двери и с подножки
+  const z = globalThis.karpaty, h = z.game.hero, key = (on) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyW', key: 'w', bubbles: true })), frame = () => new Promise((f) => requestAnimationFrame(f));
+  for (const [x, zz] of [[0, 4.75], [1.6, 4.75]]) { const t0 = performance.now(); key(true); while (h.frame && performance.now() - t0 < 14000 && Math.hypot(x - h.x, zz - h.z) > 0.2) { h.yaw = Math.atan2(x - h.x, zz - h.z); await frame(); } key(false); }
+  for (let i = 0; i < 240 && h.frame; i++) { if (h.canLeap && h.leap.kind === 'alight') h.jump(z.net.state.frames); await frame(); } for (let i = 0; i < 60; i++) await frame(); return [h.frame, h.x, h.y, h.z];
+};
+await Promise.all(Object.entries(ROUTES).filter(([k]) => !only || only.includes(k)).map(async ([name, r], i) => {
+  const port = 7810 + i, srv = spawn('./karpaty-host', ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(mkdtempSync(join(tmpdir(), 'karpaty-')), 's.json'), '-new', '-quiet', '-seed', '1'], { stdio: 'ignore' }), rows = [], errors = [];
+  try {
+    await new Promise((f) => setTimeout(f, 1500)); const p = await browser.newPage({ viewport: { width: 1194, height: 834 } }); p.on('pageerror', (e) => errors.push(e.message));
+    await p.goto(`http://127.0.0.1:${port}/index.html?auto=1&q=low&hero=0${r.fake ? `&fake=1&calm=1&spot=forest&s=${r.fake}` : ''}`); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 60000 });
+    if (r.fake) await p.evaluate(([r]) => { const z = globalThis.karpaty, o = z.world.data.places.find((q) => q.id === r.place), c = Math.cos(o.yaw), n = Math.sin(o.yaw), [x, q] = r.start; z.game.hero.place(0, o.x + x * c + q * n, 0, o.z + q * c - x * n, 0, z.net.state.frames, z.world); }, [r]);
+    else { const a = await p.evaluate(off); rows.push({ ok: a[0] === 0, step: 'сошёл с поезда', at: a.slice(1).map((v) => +v.toFixed(2)) }); }
+    for (const _ of r.way) { const q = await p.evaluate(hike, r); rows.push(q); if (q.shot) await p.screenshot({ path: `${out}/${name}-${q.shot}.png` }); if (!q.ok && !q.step.includes('push')) { await p.screenshot({ path: `${out}/${name}-stuck.png` }); break; } }
+    const t = await p.evaluate(() => globalThis.hike), bad = rows.filter((q) => !q.ok).length || t.back || t.gap < 0.28 || t.sink > 0.35 || errors.length; if (bad) red++; report[name] = { ok: !bad, ...t, rows, errors };
+  } catch (e) { red++; report[name] = { ok: false, rows, errors: [...errors, e.message.split('\n')[0]] }; } finally { srv.kill(); }
+}));
+for (const [k, r] of Object.entries(report)) { console.log(`${r.ok ? 'хорошо' : 'ПЛОХО '} ${k}: возвратов ${r.back}, ближе всего к стене ${r.gap?.toFixed(2)} м ${r.near ?? ''}, провал ${r.sink?.toFixed(2)}, взлёт ${r.fly?.toFixed(2)}${r.at ?? ''} ${r.errors.join('; ')}`); for (const q of r.rows) console.log(`   ${q.ok ? '+' : '-'} ${q.step} → ${q.at.join(' ')}${q.want !== undefined ? ` (ноги ${q.want})` : ''} ${q.sec ?? ''} с${q.down ? ' упал' : ''}`); }
+writeFileSync(`${out}/places.json`, JSON.stringify(report)); await browser.close(); process.exit(red ? 1 : 0);

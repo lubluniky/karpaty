@@ -4,6 +4,8 @@ import { cellAt, heightAt, TILE, type WorldData } from './data.ts';
 const CELL = 4, SKIN = 0.004;
 /** На сколько вверх шагаем не глядя, и рост: стена выше головы не мешает. */
 const STEP = 0.45, TALL = 1.75;
+/** Стена без пола сверху — мебель и борта: порог чуть ниже шага, иначе сквозь табурет в 45 см проходят насквозь. */
+const OVER = 0.4;
 export interface Collide {
   walkable(x: number, z: number): boolean;
   /** y — высота подошв: от неё зависит, какие стены мешают и можно ли ступить на пол. Не задана — по земле. */
@@ -68,7 +70,7 @@ export function createCollide(d: WorldData): Collide {
     for (const b of boxes) {
       const ex = px - b.x, ez = pz - b.z, m = b.far + r; if (ex * ex + ez * ez > m * m) continue;
       const u = ex * b.c - ez * b.s, v = ex * b.s + ez * b.c, qu = u < -b.hx ? -b.hx : u > b.hx ? b.hx : u, qv = v < -b.hz ? -b.hz : v > b.hz ? b.hz : v, du = u - qu, dv = v - qv, l2 = du * du + dv * dv; if (l2 >= r * r) continue;
-      if ((b.floor ? topAt(b.floor, qu, qv) : b.y1) <= feet + STEP || b.y0 >= feet + TALL) continue;
+      if ((b.floor ? topAt(b.floor, qu, qv) - STEP : b.y1 - OVER) <= feet || b.y0 >= feet + TALL) continue;
       let nu = 0, nv = 0;
       if (l2 > 1e-10) { const l = Math.sqrt(l2), k = (r + SKIN - l) / l; nu = du * k; nv = dv * k; }
       else { const a = b.hx - Math.abs(u), e = b.hz - Math.abs(v); if (a < e) nu = (u < 0 ? -1 : 1) * (a + r + SKIN); else nv = (v < 0 ? -1 : 1) * (e + r + SKIN); }
