@@ -17,6 +17,7 @@ func field(t testing.TB, seed int64) (*game.Game, *Rules, *game.Player, *game.Pl
 	g, r := newGame(t, seed)
 	a, b := g.Enter("a", 0), g.Enter("b", 1)
 	r.s.T = 200
+	r.s.Lone = 99 // nobody stands apart
 	r.s.Spawn, r.s.Watch = 1e9, 1e9
 	quiet(r)
 	x, _, z := g.WorldOf(2, 6, 0, 0)
@@ -49,7 +50,7 @@ func TestWatcherWaitsForTheDark(t *testing.T) {
 	}{{"nobody looks", false, false, false, true}, {"one looks", true, false, false, true}, {"both look", true, true, false, false}, {"one has a light", true, false, true, false}} {
 		g, r, a, b := field(t, 3)
 		x, z := beside(g, 21, 1)
-		for k := float32(-8); k < 12 && (!g.Sees(a.WX, a.WZ, x, z) || !g.Sees(b.WX, b.WZ, x, z)); k++ {
+		for k := float32(-8); k < 20 && (min(hyp(a.WX-x, a.WZ-z), hyp(b.WX-x, b.WZ-z)) < 16.1 || !g.Sees(a.WX, a.WZ, x, z) || !g.Sees(b.WX, b.WZ, x, z)); k++ { // nearer than 16 m it has no step to make
 			x, z = beside(g, 21, k)
 		}
 		e := r.appear(modeWatch, x, z)
@@ -612,6 +613,185 @@ func TestRoundTheTrain(t *testing.T) {
 	}
 	if len(r.mons) < 40 {
 		t.Errorf("only %d of 60 are left", len(r.mons))
+	}
+}
+
+// Steps on the roof: it goes to where somebody is and knocks. Now and then that is all, now and
+// then it comes down to a window.
+func TestRoof(t *testing.T) {
+	gone, down := 0, 0
+	for seed := range 16 {
+		g, r, a, e, _ := car(t, int64(seed+1), 10)
+		hero(a).Off = true
+		g.SetFrame(e, 2, 0.5, r.d.train.Frames[1].Roof, -4)
+		r.become(e, modeRoof)
+		mon(e).Knocks = 3
+		over := false
+		for i := 0; i < 40*game.Rate && e.Alive() && mon(e).Mode == modeRoof; i++ {
+			rideAt(r, 10)
+			quiet(r)
+			tick(t, g, 0.05)
+			over = over || abs32(e.Z-a.Z) < 1
+			if hero(a).HP < 100 {
+				t.Fatal("a blow through the roof")
+			}
+		}
+		switch {
+		case !over:
+			t.Fatalf("seed %d: it did not come over the head: %.1f, the hero %.1f", seed, e.Z, a.Z)
+		case !e.Alive() || mon(e).Mode == modeFlee:
+			gone++
+		case mon(e).Mode == modeHang:
+			down++
+		default:
+			t.Fatalf("seed %d: %+v", seed, mon(e))
+		}
+	}
+	if gone < 2 || down < 2 {
+		t.Fatalf("%d went away, %d came down: it has to be one or the other", gone, down)
+	}
+}
+
+// Who has put the hands down is not touched: one of them takes a seat in the same car and waits.
+// A move, and it gets up.
+func TestTheOtherIsAway(t *testing.T) {
+	g, r, a, e, _ := car(t, 1, 0)
+	hero(a).Off = true
+	g.Put(a, 2, 0, 1.05, 3.5)
+	r.vanish(e)
+	tick(t, g, float64(r.d.Passenger.Away)+1)
+	g.Quit(g.Players[1])
+	e = r.appear(modeCome, a.WX+9, a.WZ)
+	g.SetFrame(e, 2, 0, 1.05, -3)
+	r.become(e, modeIn)
+	hp := hero(a).HP
+	for range 30 * game.Rate {
+		quiet(r)
+		tick(t, g, 0.05)
+	}
+	if hero(a).HP < hp || e.Anim&127 != proto.AnimSit || e.Frame != 2 {
+		t.Fatalf("hp %.0f, anim %d, frame %d", hero(a).HP, e.Anim&127, e.Frame)
+	}
+	for i := range 20 * game.Rate {
+		quiet(r)
+		a.Yaw = float32(i%7) * 0.1
+		tick(t, g, 0.05)
+	}
+	if hero(a).HP == hp && hero(a).Down == 0 {
+		t.Fatal("the hero is back, and it still sits")
+	}
+}
+
+// The fallen in a car that stands is taken out to the ground and on into the dark; on the way
+// nobody is thrown off the train.
+func TestDragOutOfTheCar(t *testing.T) {
+	for _, v := range []float32{0, 10} {
+		g, r, a, e, _ := car(t, 1, v)
+		hero(a).Off = true
+		g.SetFrame(g.Players[1].Entity, 1, 0, 1.05, -2)
+		hero(g.Players[1]).Off = true
+		hero(a).HP = 1
+		out := false
+		for range 45 * game.Rate {
+			quiet(r)
+			hero(g.Players[1]).HP = 100
+			if v > 0 {
+				rideAt(r, v)
+			}
+			if hero(a).Down == 0 && out {
+				break
+			}
+			tick(t, g, 0.05)
+			out = out || a.Frame == 0
+		}
+		if hero(a).Down == 0 {
+			t.Fatalf("at %.0f m/s: no blow in 45 s, %+v", v, mon(e))
+		}
+		if out != (v == 0) {
+			t.Errorf("at %.0f m/s: out of the train: %v, frame %d z %.1f, %+v", v, out, a.Frame, a.Z, mon(e))
+		}
+	}
+}
+
+// One stands apart at a stop: no light and no step nearer moves it, and it never attacks.
+func TestTheOneApart(t *testing.T) {
+	g, r := newGame(t, 1)
+	a := g.Enter("a", 0)
+	quiet(r)
+	still := func() (e *game.Entity) {
+		for _, o := range r.mons {
+			if mon(o).Still {
+				e = o
+			}
+		}
+		return
+	}
+	r.s.T = 300 // the hand brake may turn the clock on at once
+	tick(t, g, 1)
+	e := still()
+	if e == nil {
+		t.Fatal("nobody stands apart")
+	}
+	x, z := e.X, e.Z
+	g.Put(a, 0, x+2, 0, z)
+	for range 30 * game.Rate {
+		quiet(r)
+		r.look(a.Entity, e.WX, e.WZ)
+		tick(t, g, 0.05)
+	}
+	if !e.Alive() || e.X != x || e.Z != z || hero(a).HP < 100 {
+		t.Fatalf("alive %v, moved %.1f m, hp %.0f", e.Alive(), hyp(e.X-x, e.Z-z), hero(a).HP)
+	}
+	r.wound(e, 1, a)
+	tick(t, g, 5)
+	if still() != nil {
+		t.Fatal("an axe finds nobody there, and yet it is back")
+	}
+}
+
+// While the story asks for quiet nobody begins: those between the trees stay there, the queue
+// stands and does not grow, those by the rails let the train go by. After it they come.
+func TestHush(t *testing.T) {
+	g, r, a, b := field(t, 1)
+	r.ch.NightQuiet = []quietSpan{{"start:scene", "done:scene"}}
+	r.s.Fired["start:scene"] = true
+	r.s.T, r.s.Air.Siege = r.stopDef().Quiet+1, true
+	var l []*game.Entity
+	for k, mode := range []int{modeWatch, modeWatch, modeQueue, modeJump} {
+		x, z := beside(g, 6+4.5+float32(k*8), 0)
+		l = append(l, r.appear(mode, x, z))
+	}
+	r.ch.Queue.N, r.ch.Queue.From, r.ch.Queue.Till = 9, 0, 1
+	type at struct{ x, z float32 }
+	var was []at
+	for _, e := range l {
+		was = append(was, at{e.X, e.Z})
+	}
+	look := func() {
+		away(r, a, l[0])
+		away(r, b, l[0])
+		r.s.Spawn, r.s.Watch = 1e9, 1e9
+		tick(t, g, 0.05)
+	}
+	for range 40 * game.Rate {
+		look()
+	}
+	if len(r.mons) != len(l) {
+		t.Fatalf("%d of them, there were %d", len(r.mons), len(l))
+	}
+	for k, e := range l {
+		if e.X != was[k].x || e.Z != was[k].z || r.count.attackers > 0 {
+			t.Errorf("%d moved: mode %d", k, mon(e).Mode)
+		}
+	}
+	r.s.Fired["done:scene"] = true
+	most := 0
+	for range 20 * game.Rate {
+		look()
+		most = max(most, r.count.attackers)
+	}
+	if most < 3 {
+		t.Fatalf("the quiet is over, and only %d come", most)
 	}
 }
 

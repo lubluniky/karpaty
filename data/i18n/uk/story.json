@@ -205,6 +205,8 @@
  "look.hut.stove": "Піч ще тепла.",
  "look.hut.bed": "Ковдру відгорнуто. З одного боку.",
  "look.hut.bucket": "Відро. Сухе.",
+ "hint.your_turn": "Тепер ти",
+ "hint.mate_turn": "Тепер не ти. Скажи вголос.",
  "chapter.5": "Кінцева",
  "chapter.5.time": "03:33",
  "quest.ch5.come": "Одне вікно",

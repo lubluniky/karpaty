@@ -93,7 +93,7 @@ export class Beings {
         if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value); }
         v.prop.update(dt);
       } else if (v.lamp) this.fixture(v, dt);
-      else if (v.name === 'window' && e.state !== v.state) { v.state = e.state; this.roll.window(e.frame, e.x, e.z, (e.state & 4) !== 0, (e.state & 8) !== 0); }
+      else if (v.name === 'window' && (e.state !== v.state || e.hp !== v.hp)) { v.state = e.state; v.hp = e.hp; this.roll.window(e.frame, e.x, e.z, (e.state & 4) !== 0, (e.state & 8) !== 0, e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
       else if (v.name === 'door' && e.state !== v.state) { v.state = e.state; this.roll.view.setDoor(e.frame - 1, e.z > 0 ? 'front' : 'back', e.state & 2 ? 1 : 0); }
     }
     for (let i = this.gone.length - 1; i >= 0; i--) {

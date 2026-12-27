@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"karpaty/internal/game"
@@ -97,6 +98,7 @@ type objectDef struct {
 }
 
 type monsterDef struct {
+	Chapter                 uint8
 	AI                      string
 	HP                      uint16
 	R, Damage, Reach        float32
@@ -204,6 +206,12 @@ type step struct {
 	item, build                        uint16
 	stop                               int
 }
+
+// figure is somebody who stands behind a window for one of the two, once. Nobody is there.
+type figure struct {
+	Stop, After, Until string // at this stop, after this quest, before this event
+	Sec                float32
+}
 type quest struct {
 	ID, After string
 	Side      bool
@@ -216,8 +224,9 @@ type quest struct {
 	key       string
 }
 type chapter struct {
-	Chapter int
-	Track   struct {
+	NightQuiet []quietSpan
+	Chapter    int
+	Track      struct {
 		Len, Start float32
 		Stops      []railStop
 	}
@@ -255,6 +264,7 @@ type chapter struct {
 		Near string
 		Dist [2]float32
 	}
+	Figures []figure
 	Radio   string // Vira does not speak by herself before this quest is done
 	Weather string
 	Next    uint8
@@ -264,6 +274,7 @@ type chapter struct {
 
 // data is everything from data/ with names turned into numbers.
 type data struct {
+	night    nightDef
 	items    table[itemDef]
 	builds   table[buildDef]
 	recipes  table[recipeDef]
@@ -334,6 +345,9 @@ func load(g *game.Game) (*data, error) {
 	}
 	d.types = []string{""}
 	d.tMonster = 1
+	if err := d.night.load(g, d); err != nil {
+		return nil, err
+	}
 	d.types = append(d.types, d.monsters.names...)
 	d.tBuild = uint16(len(d.types))
 	d.types = append(d.types, d.builds.names...)
@@ -426,6 +440,11 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 	if len(c.Track.Stops) < 2 || !c.Track.Stops[len(c.Track.Stops)-1].End {
 		return nil, bad("the way needs a beginning and an end")
 	}
+	for _, span := range c.NightQuiet {
+		if span.From == "" || span.From == span.Until {
+			return nil, bad("invalid nightQuiet interval %q..%q", span.From, span.Until)
+		}
+	}
 	for i := range c.Track.Stops {
 		s := &c.Track.Stops[i]
 		if s.siege = c.Stops[s.ID]; s.siege == nil && !s.End || s.siege != nil && len(s.siege.Siege) == 0 {
@@ -495,6 +514,11 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 				return nil, bad("quest %s: no stop %q", q.ID, s.Stop)
 			}
 			s.N = max(s.N, 1)
+		}
+	}
+	for _, f := range c.Figures {
+		if !slices.ContainsFunc(c.Track.Stops, func(s railStop) bool { return s.ID == f.Stop }) || f.After != "" && c.quest(f.After) < 0 || f.Sec <= 0 {
+			return nil, bad("figure %+v: no such stop or quest, or no time", f)
 		}
 	}
 	return c, nil
