@@ -20,7 +20,6 @@ for i, w in enumerate(who):
     y = h.eye["l"][0][1] - .03
     for j, (a, d) in enumerate(((0, .95), (35, .95), (90, .95))): pass
     Image.fromarray((updo.picture() * 255 + .5).astype(np.uint8)).save("/tmp/vhair.png"); v, F, T, FT, _ = updo.hairdo(h); T = np.c_[T[:, 0], 1 - T[:, 1]]; add("hair" + w, v, F, T, FT, "/tmp/vhair.png", alpha=True, at=at, rough=.55)
-    v, F, _ = things.wisps(h); add("wisp" + w, v, F.tolist(), at=at, rough=.5, color=(.10, .07, .05))
     v, F = things.glasses(h); add("specs" + w, v, F, at=at, rough=.3, color=(.035, .018, .012), sub=1)
     h_y = y; ls = []
     for nm, x, yy, z, p, c in (("sky.k", -.7, .35, .9, 9, (1, .80, .62)), ("sky.f", .9, .1, .7, 2.2, (.75, .85, 1)), ("sky.b", .4, .5, -.9, 5, (.8, .88, 1))): ls.append(bl.area(nm, (at[0] + x, y + yy, z), (at[0], y, 0), (.35, .35), p, c))
