@@ -26,9 +26,10 @@ try {
   const p = await open(); console.log(await p.evaluate(() => { const g = globalThis.karpaty.engine.renderer.getContext(), i = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(i.UNMASKED_RENDERER_WEBGL); }));
   // Сколько витков дают кадр около 28 мс на полном разрешении: подбираем на странице с прибитой плотностью.
   const q = await open(`&dpr=${await p.evaluate(() => { const e = globalThis.karpaty.engine; return e.stats.dpr / e.governor.scale; })}`); let n = 500, f = 0; for (; n < 4e5; n *= 1.5) { f = (await phase(q, { gpu: Math.round(n) }, 1)).frame; if (f > 27) break; } await q.context().close(); n = Math.round(n); console.log(`тяжёлая сцена: ${n} витков, ${f.toFixed(1)} мс на полном разрешении`);
-  let r = await phase(p, {}, sec); say('карта свободна', r); must(r.to === 1, 'свободная карта: доля не полная');
-  r = await phase(p, { cpu: 25 }, sec); say('скрипт 25 мс', r); must(r.low === 1, 'плотность упала из-за скрипта');
-  r = await phase(p, { hitch: 150, every: 3 }, sec * 1.5); say('заминка 150 мс каждые 3 с', r); must(r.low === 1, 'плотность упала из-за заминки');
+  // Подбор грузил карту соседней страницей: даём плотности вернуться и смотрим, за сколько.
+  let r = await phase(p, {}, 14); say('карта свободна', r); must(r.to === 1, 'свободная карта: доля не полная');
+  r = await phase(p, { cpu: 25 }, sec); say('скрипт 25 мс', r); must(r.low === r.from, 'плотность упала из-за скрипта');
+  r = await phase(p, { hitch: 150, every: 3 }, sec * 1.5); say('заминка 150 мс каждые 3 с', r); must(r.low === r.from, 'плотность упала из-за заминки');
   r = await phase(p, { gpu: n }, sec * 1.5); say('тяжёлая сцена', r); must(r.to < 0.9, 'тяжёлая сцена: плотность не снизилась'); must(r.turns <= 5, 'тяжёлая сцена: дёргается');
   r = await phase(p, {}, sec * 1.5); say('снова легко', r); must(r.to === 1, 'плотность не вернулась');
   if (!process.argv.includes('--one')) { const two = await open(), rs = await Promise.all([phase(p, {}, sec), phase(two, {}, sec)]); rs.forEach((x, i) => { say(`две игры в браузере, ${i + 1}-я`, x); must(x.to === 1, 'две игры: доля не полная'); }); }

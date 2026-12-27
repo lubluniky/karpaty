@@ -17,7 +17,7 @@ export interface Glow {
 export interface Light {
   kind: 'spot' | 'point';
   pos: Vector3; color: number; intensity: number; range: number;
-  /** pos и dir заданы в осях этого предмета: лампа едет с вагоном, фонарь — с рукой. */
+  /** pos и dir заданы в осях этого предмета: лампа едет с вагоном, фонарь — с рукой. Точечная лампа без parent принадлежит улице: внутрь Room она не светит. */
   parent?: Object3D;
   /** 0–1, дрожание. */
   flicker?: number;

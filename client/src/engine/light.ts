@@ -143,10 +143,11 @@ export class Lighting {
     }
     fogU.uBeamGlow.value.y = home ? 1 : 0;
     const info = litU.uRoomInfo.value; info.x = count;
-    // Лампа на улице, если её нет ни в одном помещении с запасом в 0,3 м: свои лампы висят у самых стен.
+    // Своя для помещения — лампа с parent в его коробке и в 0,3 м от неё. Лампа без parent принадлежит миру, даже если поезд едет сквозь неё.
     for (let i = 0; i < 3; i++) {
-      let out = 1;
-      for (let k = 0; k < count; k++) {
+      const own = this.lampPick.slots[i]!.src; let out = 1;
+      if (!own) continue;
+      for (let k = 0; own.l.parent && k < count; k++) {
         const r = best[k]!; v.copy(this.lamps[i]!.position).applyMatrix4(litU.uRoom.value[k]!);
         if (Math.abs(v.x) < 1 + 0.6 / (r.max.x - r.min.x) && Math.abs(v.y) < 1 + 0.6 / (r.max.y - r.min.y) && Math.abs(v.z) < 1 + 0.6 / (r.max.z - r.min.z)) { out = 0; break; }
       }
