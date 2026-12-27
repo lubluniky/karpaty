@@ -22,7 +22,7 @@ export class Carry {
     if (!this.far) this.far = Math.max(NEAR, -m.clone().applyMatrix4(c.matrixWorldInverse).z);
     if (!gone && this.t > WAIT) { r.position.copy(this.home); this.beings.carried = null; return; } // сервер не отдал: лежит, где лежала
     if (!this.hands.fist(q)) return;
-    if (this.met < 0) { const s = this.eye.copy(m).project(camera), x = (s.x - q.x) * c.aspect, y = s.y - q.y; if (x * x + y * y > TOUCH * TOUCH && this.t < LATE) return; this.met = this.t; near(r); /* у глаз сталь та же, что в руке: без отсвета лезвие чернело; материал уже прогрет, см. createHeld */ }
+    if (this.met < 0) { const s = this.eye.copy(m).project(camera), x = (s.x - q.x) * c.aspect, y = s.y - q.y; if (x * x + y * y > TOUCH * TOUCH && this.t < LATE) return; this.met = this.t; near(r); /* у глаз сталь та же, что в руке: без отсвета лезвие чернело; материал уже прогрет, см. flown в cast.ts */ }
     const low = q.y < -1.25 || this.t > 0.55; if (low && gone) { v.leaving = 0; r.visible = false; this.beings.carried = null; return; }
     const z = this.far + (NEAR - this.far) * soft((this.t - this.met) / PULL), h = Math.tan(c.fov * Math.PI / 360) * z; q.set(q.x * h * c.aspect, (this.t > 0.55 ? Math.min(q.y, -1.6) : q.y) * h, -z).applyMatrix4(c.matrixWorld);
     q.lerpVectors(m, q, soft((this.t - this.met) / MEET)); p.worldToLocal(q); r.position.copy(this.home).add(q).sub(this.mid);
