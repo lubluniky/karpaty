@@ -85,3 +85,22 @@ func TestSaveFromBeforeTheNextChapter(t *testing.T) {
 		}
 	}
 }
+
+// A chapter does not begin on an empty stomach, and who has eaten keeps it.
+func TestFoodAtTheDoor(t *testing.T) {
+	g, r := roadGame(t, false, "")
+	a, b := g.Enter("a", 0), g.Enter("b", 1)
+	tick(t, g, 1)
+	full := r.d.Hero.Food
+	if f := hero(a).Food; f > full*0.81 {
+		t.Errorf("chapter 1 begins with %.0f of %.0f", f, full)
+	}
+	hero(a).Food, hero(b).Food = 5, full*0.9
+	r.s.Done = true
+	for i := 0; i < 200*game.Rate && g.World.Chapter == 1; i++ {
+		tick(t, g, 1.0/game.Rate)
+	}
+	if g.World.Chapter != 2 || hero(a).Food < full*0.59 || hero(a).Food > full*0.6 || hero(b).Food < full*0.7 {
+		t.Errorf("chapter %d begins with %.0f and %.0f of %.0f", g.World.Chapter, hero(a).Food, hero(b).Food, full)
+	}
+}

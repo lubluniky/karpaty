@@ -260,6 +260,9 @@ func (r *Rules) begin() {
 			p.Value = 0
 		}
 		h.Down, h.HP, p.Rooted, h.hands = 0, max(h.HP, r.d.Hero.HP*0.8), false, hands{}
+		if g.World.Chapter > 1 { // there is next to no food on the way, and with none the wounds do not close
+			h.Food = max(h.Food, r.d.Hero.Food*0.6)
+		}
 		h.Wind = r.d.Down.SecondWind
 		r.seat(p)
 		r.show(p)
