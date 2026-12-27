@@ -90,7 +90,7 @@ def rim(p, seg, f, rings, own=0.):
         for a, b in inv: i, j, i2, j2 = (base + k * n + a, base + k * n + b, base + (k + 1) * n + a, base + (k + 1) * n + b); T += [(i, j, j2), (i, j2, i2)]
     if not T: return 0
     T = np.array(T); v = p.A[:, :3]; c = np.cross(v[T[:, 1]] - v[T[:, 0]], v[T[:, 2]] - v[T[:, 0]]); w = p.A[T][:, :, 3:6].mean(1); flip = (c * w).sum(1) < 0; T[flip] = T[flip][:, ::-1]; T = T[np.linalg.norm(c, axis=1) > 1e-9]; p.F = np.r_[p.F, T]; return len(T)
-LEVEL = [dict(L=.026, rings=[(.005, .005, .50, 0), (.010, .013, .10, 0), (.017, .028, .015, 0)], k=1.), dict(L=.05, rings=[(.008, .010, .12, 0)], k=1.), dict(L=.10, rings=[], k=.5)]
+LEVEL = [dict(L=.032, rings=[(.007, .007, .36, 0), (.017, .026, .015, 0)], k=1.), dict(L=.05, rings=[(.008, .010, .12, 0)], k=1.), dict(L=.10, rings=[], k=.5)]
 lods, stat = [], []
 for l, (src, o) in enumerate(zip(d["lods"], LEVEL)):
     out = []; st = {}
