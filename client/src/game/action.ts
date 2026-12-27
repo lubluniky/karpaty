@@ -112,7 +112,7 @@ export class Reach {
       else if (v.kind === Kind.build || v.kind === Kind.prop) { if (v.e.frame !== h.frame) continue; deed = v.name === 'window' ? ((v.e.state & 8) === 0 && this.boards() ? 'build' : 'none') : DEED[v.name] ?? 'none'; size = SIZE[v.name] ?? 0.3; up = v.name === 'door' ? 1 : v.name === 'fallen_tree' ? 0.42 : v.name === 'place1' ? 0.38 : 0; }
       if (deed === 'fill' && !this.fuel()) deed = 'none'; // пустыми руками ящик не трогаем
       if (deed === 'plank' && (this.count('wood') < 1 || this.count('plank') >= 2)) deed = 'none'; // досок уже на щит
-      if (v.name === 'lamp' && this.count('spare_lamp') < 1) deed = 'none'; // лампу вагона трогают, только когда есть чем заменить
+      const dead = v.name === 'lamp', at = poses[v.e.frame]; if (dead && (v.e.frame !== 2 || !at || this.count('spare_lamp') < 1)) deed = 'none'; // лампу вагона трогают, только когда есть чем заменить
       if (deed === 'sit' && this.held().startsWith('ticket')) deed = 'none'; // читают билет: лавка не перебивает
       if (deed === 'saw' && v.e.hp <= 0) deed = 'none'; // уже распилена
       if ((talk && LEVERS.has(deed)) || (gate && deed !== 'pick' && deed !== 'revive')) deed = 'none';
@@ -122,14 +122,14 @@ export class Reach {
       if (deed === 'pick') { // точка на самой вещи, на любой её части: топор длинный, шар вокруг середины его концов не накрывает. Вещь задания видна из-за плеча напарника
         const t = touch(v, o, d, 0.02 + this.assist * 0.3); if (t > 0 && t < REACH && (t < wall || asked)) { const q = t * 0.12 - (asked ? 2 : 0); if (q < best) { best = q; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); } continue; }
       }
-      const p = deed === 'revive' ? this.beings.body(v, 0, this.lain) : this.lain.set(v.x, v.y + up, v.z), x = p.x - o.x, y = p.y - o.y, z = p.z - o.z, t = x * d.x + y * d.y + z * d.z;
+      const p = deed === 'revive' ? this.beings.body(v, 0, this.lain) : dead ? (toWorld(at!, SCONCE[0], SCONCE[1], SCONCE[2], this.lain), this.lain) : this.lain.set(v.x, v.y + up, v.z), x = p.x - o.x, y = p.y - o.y, z = p.z - o.z, t = x * d.x + y * d.y + z * d.z;
       if (deed === 'revive') { // лежит у ног: поднимаем, даже если смотрят поверх него
         const l = Math.hypot(x, z), a = x * d.x + z * d.z, f = Math.hypot(d.x, d.z); if (best > -3 && l < 1.8 && v.d2 < NEAR2 && Math.abs(y) < 2 && (l < 0.6 || a > LOOK * l * f)) { best = -3; this.set(deed, v); this.spot.copy(p); continue; }
       } else if (t * t < LOOK * LOOK * (x * x + y * y + z * z)) continue; // за плечом и сбоку не предлагаем
       if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive' && v.name !== 'place1')) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
       const score = off / lim + t * 0.12 + (deed === 'revive' ? -4 : deed === 'sit' || IDLE.has(v.name) ? 1 : 0) - (asked ? 1.2 : 0); // вещь на лавке важнее лавки
-      if (score < best) { best = score; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); }
+      if (score < best) { best = score; this.set(deed, v); if (dead) toWorld(at!, SCONCE[0], SCONCE[1], SCONCE[2], this.spot); else this.spot.set(v.x, v.y + up, v.z); }
     }
     // Рычаги есть в самом вагоне: если сервер не завёл их существами, берём место из данных.
     const fit = car(h.frame)?.fittings, pose = poses[h.frame];
