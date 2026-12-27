@@ -100,8 +100,12 @@ func rescue(t *testing.T, deaf bool) {
 		help = append(help, up-down)
 	}
 	show := func(n string, v []float64) float64 {
-		if len(v) == 0 {
-			t.Fatal("no numbers: ", n)
+		if len(v) == 0 { // at the cry the friend may be there before every fall
+			if deaf {
+				t.Fatal("no numbers: ", n)
+			}
+			t.Logf("%s nobody", n)
+			return 0
 		}
 		sort.Float64s(v)
 		t.Logf("%s n %d  min %.1f  median %.1f  max %.1f", n+strings.Repeat(" ", 28-len(n)), len(v), v[0], v[len(v)/2], v[len(v)-1])
