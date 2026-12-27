@@ -7,5 +7,5 @@ dist/
 /builder-out/
 *.tsbuildinfo
 builder-out/
-server/internal/web/dist/*
-!server/internal/web/dist/README
+server/internal/web/site/*
+!server/internal/web/site/README
