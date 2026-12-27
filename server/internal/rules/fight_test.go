@@ -49,7 +49,7 @@ func TestWatcherWaitsForTheDark(t *testing.T) {
 	}{{"nobody looks", false, false, false, true}, {"one looks", true, false, false, true}, {"both look", true, true, false, false}, {"one has a light", true, false, true, false}} {
 		g, r, a, b := field(t, 3)
 		x, z := beside(g, 21, 1)
-		for k := float32(-8); k < 12 && (!g.Sees(a.WX, a.WZ, x, z) || !g.Sees(b.WX, b.WZ, x, z)); k++ {
+		for k := float32(-8); k < 20 && (min(hyp(a.WX-x, a.WZ-z), hyp(b.WX-x, b.WZ-z)) < 16.1 || !g.Sees(a.WX, a.WZ, x, z) || !g.Sees(b.WX, b.WZ, x, z)); k++ { // nearer than 16 m it has no step to make
 			x, z = beside(g, 21, k)
 		}
 		e := r.appear(modeWatch, x, z)

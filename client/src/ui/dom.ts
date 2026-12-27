@@ -17,12 +17,14 @@ export function svg(markup: string, cls = ''): SVGSVGElement {
 export class Txt {
   private last = '';
   constructor(readonly e: Element) {}
-  set(v: string) { if (v !== this.last) { this.last = v; this.e.textContent = v; } }
+  /** Правда, если строка новая. */
+  set(v: string): boolean { if (v === this.last) return false; this.last = v; this.e.textContent = v; return true; }
 }
 /** Класс-переключатель без лишних записей. */
 export class Flag {
   private last = false;
   constructor(readonly e: Element, readonly cls: string) {}
+  get on() { return this.last; }
   set(v: boolean) { if (v !== this.last) { this.last = v; this.e.classList.toggle(this.cls, v); } }
 }
 /** Число в CSS-переменной, с шагом: мелкая дрожь до DOM не доходит. */
