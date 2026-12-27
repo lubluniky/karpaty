@@ -64,3 +64,9 @@ for (const ch of [1, 2, 3, 4, 5]) {
     for (const [k, q] of Object.entries(d.points)) if (q.s === undefined) assert.ok(cellAt(d, d.nav, q.x, q.z) & 1, `точка ${k} недоступна`);
   });
 }
+test('лежачий ствол твёрдый по всей длине, а распиленный пропускает', () => {
+  const d = flat([[20, 30, 0.45]]); d.types = ['fallen']; d.yaw = Float32Array.of(Math.PI / 2);
+  for (const x of [14, 17, 20, 23, 26]) assert.ok(walk(d, x, 27, 0, 0.05, 120).z < 29.3, `прошёл сквозь ствол у x=${x}`);
+  assert.ok(walk(d, 29.5, 27, 0, 0.05, 120).z > 32, 'не обошёл конец ствола');
+  const c = createCollide(d); c.state[0] = 1; out.x = 17; out.z = 27; for (let i = 0; i < 120; i++) c.slide(out.x, out.z, 0, 0.05, 0.3, out); assert.ok(out.z > 32, 'распиленный ствол держит');
+});
