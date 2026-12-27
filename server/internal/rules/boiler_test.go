@@ -73,6 +73,18 @@ func TestRide(t *testing.T) {
 	if e.V > 1 || e.S > 1500 {
 		t.Fatalf("a cold engine runs: %.0f m, %.1f m/s", e.S, e.V)
 	}
+	// A dry one is slow, but gets there.
+	e = Engine{Fire: 60, Pressure: 20, Throttle: 60}
+	for range 20 * 60 * 8 {
+		e.Fire = 70
+		if e.Throttle = 60; e.V == 0 && e.Pressure < d.DepartAt {
+			e.Throttle = 0
+		}
+		e.step(d, f.MaxSpeed, 0, 1500, 0.05)
+	}
+	if e.S < 1400 {
+		t.Fatalf("a dry engine is stuck at %.0f m", e.S)
+	}
 	// The hand brake holds, and so does low pressure.
 	for _, e := range []Engine{{Fire: 50, Water: 50, Pressure: 90, Throttle: 100, Hand: true}, {Fire: 0, Water: 50, Pressure: 30, Throttle: 100}} {
 		for range 100 {
