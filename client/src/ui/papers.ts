@@ -19,7 +19,7 @@ export function createPapers(parent: Element, net: Net, on: Hooks): Papers {
   const read = () => { const h = title && t(title); lT.set(h || ''); lP.set(own || (key && t(key))); };
   const put = () => { id = ''; hold = 0; fLeaf.set(false); };
   /** Открыть листок там, где стоим. Длинный текст мельчает, пока не влезет. */
-  const lay = (sec: number) => { const me = s.entities.get(s.me); if (me) { at.x = me.x; at.z = me.z; at.f = me.frame; } hp = s.self.hp; read(); page.classList.toggle('shot', img !== null); page.classList.toggle('mute', img !== null && !own && !key); hold = sec; let k = 1; page.style.fontSize = ''; while (k > 0.66 && page.scrollHeight > page.clientHeight + 1) page.style.fontSize = `${(k -= 0.06).toFixed(2)}em`; fLeaf.set(true); };
+  const lay = (sec: number) => { const me = s.entities.get(s.me); if (me) { at.x = me.x; at.z = me.z; at.f = me.frame; } if (!fLeaf.on) hp = s.self.hp; read(); page.classList.toggle('shot', img !== null); page.classList.toggle('mute', img !== null && !own && !key); hold = sec; let k = 1; page.style.fontSize = ''; while (k > 0.66 && page.scrollHeight > page.clientHeight + 1) page.style.fontSize = `${(k -= 0.06).toFixed(2)}em`; fLeaf.set(true); };
   /** Личное место: слова владельца или свои, снимок рядом. Открывается обоим, и тому, кто стоит далеко, поэтому первые секунды от шага не уходит. */
   const place = async (q: { key: string; personal?: string; text?: string; photo?: string; by?: number }) => {
     if (fLeaf.on && id === `place.${q.personal ?? ''}`) return; // уже читаем: второй нажал для себя
