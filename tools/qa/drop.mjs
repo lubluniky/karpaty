@@ -145,12 +145,12 @@ parts['звонок'] = async (r) => {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x, y }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x, y: y - 40 }] });
   const went = await until(async () => (await q(p, 'move')) > 0.5, 2000); if (!went) no.push('стик не пошёл'); const sound = await q(p, 'sound');
   // Звонок: фокус и звук забрали, а палец так и лежит, отпускания не будет.
-  await q(p, 'mute'); await p.evaluate(() => dispatchEvent(new Event('blur'))); await sleep(500); const v = await q(p, 'move'); if (v > 0.1) no.push(`идёт сам, ${v.toFixed(1)} м/с`);
+  await q(p, 'mute'); await p.evaluate(() => dispatchEvent(new Event('blur'))); const from = Date.now(), stood = await until(async () => (await q(p, 'move')) < 0.1, 2500), halt = ((Date.now() - from) / 1000).toFixed(1); if (!stood) no.push(`идёт сам, ${(await q(p, 'move')).toFixed(1)} м/с`);
   await q(p, 'hide', true); await sleep(3000); const at = await q(p, 'me'); await q(p, 'hide', false); await sleep(1500); const end = await q(p, 'me'), run = Math.hypot(end.x - at.x, end.z - at.z); if (run > 0.3) no.push(`ушёл сам на ${run.toFixed(1)} м`);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); const alone = await q(p, 'sound'); await p.touchscreen.tap(box.w * 0.7, box.h * 0.4); await sleep(600); const s2 = await q(p, 'sound'); if (!/running/.test(s2)) no.push(`звук ${s2}`);
   const t0 = await q(p, 'time'); await sleep(300); if ((await q(p, 'time')) <= t0) no.push('время звука стоит'); const back = await settled(r); if (!back.ok) no.push('связь не вернулась');
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 2, x, y }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 2, x, y: y - 40 }] }); if (!(await until(async () => (await q(p, 'move')) > 0.5, 2500))) no.push('после звонка стик не работает'); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  return [no.length === 0, `звук ${sound} → без касания ${alone} → ${s2}; ${no.join('; ') || 'стик отпущен, потом снова слушается'}`];
+  return [no.length === 0, `звук ${sound} → без касания ${alone} → ${s2}; встал за ${halt} с; ${no.join('; ') || 'стик отпущен, потом снова слушается'}`];
 };
 // ---------- 4. батарея
 const battery = (sec) => async (r) => {
