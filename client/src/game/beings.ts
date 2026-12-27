@@ -22,7 +22,7 @@ export interface Seen {
 }
 const LEAVE = 0.3, MELT = 1.4, BOX = 60;   // в ящик у топки входит 60 поленьев: 6 мест по 10
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
-const LAY: Record<string, readonly [number, number]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4] };
+const LAY: Record<string, readonly [number, number, number?]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4], spare_lamp: [0, 1, 0.291] /* ноль у кольца: без подъёма лампа внутри ящика */ };
 
 /** State 1024, monCase: стоит в очереди с чемоданом. */
 const CASE = 1024;
@@ -61,7 +61,7 @@ export class Beings {
       if (e.typeName === 'lamp' || e.typeName === 'firebox') { v.lamp = new Lamp(this.engine); v.lampNo = e.typeName === 'lamp' ? e.z < -0.5 ? 1 : 0 : 0; v.lamp.color = e.typeName === 'lamp' ? 0xffb469 : 0xff9a52; v.lamp.range = e.typeName === 'lamp' ? 6 : 5; if (e.typeName === 'firebox') v.lamp.flicker = 0.5; }
     } else if (e.typeName === 'note' && e.frame === 1) { // пам'ятка кочегару: читают сам плакат на стене кабины (cab-print), второй листок рядом висел в воздухе
     } else { // value — это счёт, процент распила или положение, но не вариант модели; hp −1: поломку увидит и тот, кто вошёл позже
-      v.prop = this.art.createProp(e.typeName); v.root = v.prop.root; v.hp = -1; const q = LAY[e.typeName]; if (q) { const o = new Group(); o.add(v.root); v.root.rotation.x = q[0]; v.root.scale.setScalar(q[1]); v.root = o; } }
+      v.prop = this.art.createProp(e.typeName); v.root = v.prop.root; v.hp = -1; const q = LAY[e.typeName]; if (q) { const o = new Group(); o.add(v.root); v.root.rotation.x = q[0]; v.root.scale.setScalar(q[1]); v.root.position.y = q[2] ?? 0; v.root = o; } }
     if (v.prop && PROPS[v.name]?.light) { v.lamp = new Lamp(this.engine); v.lamp.color = 0xff9a4a; v.lamp.range = 5; v.lamp.flicker = 0.5; } // огарок на вещи: точка света в data/props.json
     if (v.root) { v.root.rotation.order = 'YXZ'; v.root.visible = true; v.root.scale.setScalar(1); }
     this.map.set(e.id, v); this.list.push(v);

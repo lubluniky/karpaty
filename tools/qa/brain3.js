@@ -12,8 +12,9 @@
     if (h.frame) { leg = -1; step(0, ...at(...path[0]), 0.7); return false; }
     if (way !== dir || leg < 0) { way = dir; const [a, b] = off(h.at.x, h.at.z); leg = 0; let best = 1e9; const cave = b < -8.9; path.forEach((p, i) => { if (cave !== (p[1] < -8.9)) return; const l = Math.hypot(p[0] - a, p[1] - b); if (l < best) { best = l; leg = i; } }); }
     if (leg >= path.length) return true;
-    // Драка отбросила за угол, и до точки уже стена: три секунды не ближе — берём ближайшую заново.
-    { const [x, zz] = at(...path[leg]), l = Math.hypot(x - h.at.x, zz - h.at.z), key = leg * 1000 + l; if (Math.floor(close / 1000) !== leg || key < close - 0.15) { close = key; stuck = 0; } else if (++stuck > 60) { stuck = 0; close = 1e9; leg = -1; return false; } }
+    // Драка отбросила за угол, и до точки уже стена: две с половиной секунды не ближе — отходим на точку назад, оттуда видно.
+    { const [x, zz] = at(...path[leg]), l = Math.hypot(x - h.at.x, zz - h.at.z), key = leg * 1000 + l; if (Math.floor(close / 1000) !== leg || key < close - 0.15) { close = key; stuck = 0; } else if (++stuck > 150) { stuck = 0; close = 1e9; leg = Math.max(0, Math.min(path.length - 1, leg - dir)); return false; } }
+    { const [a, b] = off(h.at.x, h.at.z); bot.job = `галерея ${leg} из ${dir}, s ${a.toFixed(1)} d ${b.toFixed(1)}, стоит ${stuck}${stuck > 40 ? ' рядом ' + all().filter((e) => e.id !== s.me && !e.frame && Math.hypot(e.wx - h.at.x, e.wz - h.at.z) < 2).map((e) => `${e.typeName}/${e.state}/${e.anim & 127}/${e.hp} ${Math.hypot(e.wx - h.at.x, e.wz - h.at.z).toFixed(1)}`).join(', ') : ''}`; if (stuck === 120) (globalThis.stucks ??= []).push(bot.job); }
     if (step(0, ...at(...path[leg]), 0.7)) { leg += dir; if (leg < 0) leg = path.length; }
     return leg >= path.length;
   };
