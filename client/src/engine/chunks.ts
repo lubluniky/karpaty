@@ -31,10 +31,16 @@ export const litU = {
   uRoom: { value: many(ROOMS, () => nowhere(new Matrix4())) },
   uRoomSky: { value: many(ROOMS, () => new Color(0)) },
   uRoomGround: { value: many(ROOMS, () => new Color(0)) },
-  /** цвет × яркость запечённых ламп, улицы, огня */
-  uBakeLight: { value: many(3, () => new Color(1, 1, 1)) },
+  /** цвет × яркость запечённых ламп, улицы, огня; последний — низ карты в помещении */
+  uBakeLight: { value: [...many(3, () => new Color(1, 1, 1)), one(new Color(0.7, 0.61, 0.52))] },
   /** x — число активных помещений 0..ROOMS */
   uRoomInfo: { value: one(new Vector4(0, 0, 0, 0)) },
+  /** ряд окон помещения в осях коробки: первое по z, шаг, последний номер, половина ширины; w = 0 — окон нет */
+  uRoomRow: { value: many(ROOMS, () => new Vector4()) },
+  /** середина по y, половина высоты, мягкость края по y и по z */
+  uRoomPane: { value: many(ROOMS, () => new Vector4(0, 1, 1, 1)) },
+  /** Свет помещения для рук: небо и доля «внутри», пол. Сглажен по времени, иначе на пороге вагона рука меняет цвет за кадр. */
+  uHandRoom: { value: many(2, () => new Vector4(0, 0, 0, 0)) },
   /** x — растяжение под свой угол обзора, y — доля глубины */
   uHands: { value: one(new Vector2(1, 0.02)) },
 };
@@ -192,6 +198,14 @@ patch('lights_pars_begin', 'return smoothstep( coneCosine, penumbraCosine, angle
 // Отрицательное затухание — метка лампы, которая уже есть в карте света.
 patch('lights_pars_begin', 'pow( lightDistance, decayExponent )', 'pow( max( lightDistance, LAMP_NEAR ), abs( decayExponent ) )');
 
+// Ручной фонарь (отрицательное затухание у прожектора) вплотную не ярче HAND_TOP: глаз привык, видно ткань и черты. Потолок растёт с расстоянием: в лесу на 4 м луч слабее на десятую, с 5 м прежний.
+// Рукам в кадре потолок свой, LAMP_NEAR.
+patch('lights_pars_begin', 'light.color *= getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay );', `float zFall = getDistanceAttenuation( lightDistance, spotLight.distance, spotLight.decay );
+#ifndef HANDS
+			if ( spotLight.decay < 0.0 ) { float hot = max( spotLight.color.r, max( spotLight.color.g, spotLight.color.b ) ) * zFall / ( HAND_TOP * max( 1.0, lightDistance / 1.5 ) ); hot *= hot; zFall /= sqrt( sqrt( 1.0 + hot * hot ) ); }
+#endif
+			light.color *= zFall;`);
+
 // Помещения и запечённое.
 // Руки в двух ладонях от своего фонаря: ближе LAMP_NEAR лампа для них не разгорается, иначе свет режется в белое и чёрное.
 patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
@@ -200,14 +214,23 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
 #else
   #define LAMP_NEAR 0.0
 #endif
+#define HAND_TOP 4.3
 #ifdef USE_FOG
   uniform mat4 uRoom[ ${ROOMS} ];
   uniform vec3 uRoomSky[ ${ROOMS} ];
   uniform vec3 uRoomGround[ ${ROOMS} ];
   // x — сколько помещений, y z w — лампа 0 1 2 стоит на улице
   uniform vec4 uRoomInfo;
+  uniform vec4 uRoomRow[ ${ROOMS} ];
+  uniform vec4 uRoomPane[ ${ROOMS} ];
+#ifdef HANDS
+  uniform vec4 uHandRoom[ 2 ];
+#endif
   // rgb — рассеянный свет помещения, a — насколько мы внутри
   vec4 karpatyRoom( vec3 p, float up ) {
+#ifdef HANDS
+    return vec4( mix( uHandRoom[ 1 ].rgb, uHandRoom[ 0 ].rgb, up * 0.5 + 0.5 ), uHandRoom[ 0 ].a );
+#endif
     vec4 sum = vec4( 0.0 );
     int n = int( uRoomInfo.x + 0.5 );
     for ( int i = 0; i < ${ROOMS}; i ++ ) {
@@ -217,6 +240,26 @@ patch('lights_pars_begin', 'float getDistanceAttenuation', /* glsl */`
       sum = max( sum, vec4( mix( uRoomGround[ i ], uRoomSky[ i ], up * 0.5 + 0.5 ), 1.0 ) * k );
     }
     return sum;
+  }
+  // Сколько света уличной лампы доходит до точки p, to — вектор до лампы: в помещение только через окна боковых стен.
+  float karpatyPane( vec3 p, vec3 to ) {
+    int n = int( uRoomInfo.x + 0.5 );
+    for ( int i = 0; i < ${ROOMS}; i ++ ) {
+      if ( i >= n ) break;
+      vec3 q = ( uRoom[ i ] * vec4( p, 1.0 ) ).xyz;
+      if ( max( abs( q.x ), max( abs( q.y ), abs( q.z ) ) ) >= 1.03 ) continue;
+      vec3 d = mat3( uRoom[ i ] ) * to;
+      if ( uRoomRow[ i ].w <= 0.0 || abs( d.x ) < 1e-4 ) return 0.0;
+      // где луч к лампе выходит сквозь стену; лампа ближе стены — стоит в самой стене
+      float t = ( sign( d.x ) - q.x ) / d.x;
+      if ( t < 0.0 || t > 1.0 ) return 0.0;
+      vec3 h = q + d * t;
+      float k = clamp( floor( ( h.z - uRoomRow[ i ].x ) / uRoomRow[ i ].y + 0.5 ), 0.0, uRoomRow[ i ].z );
+      vec2 e = vec2( uRoomPane[ i ].y - abs( h.y - uRoomPane[ i ].x ), uRoomRow[ i ].w - abs( h.z - uRoomRow[ i ].x - k * uRoomRow[ i ].y ) );
+      vec2 s = smoothstep( vec2( 0.0 ), uRoomPane[ i ].zw, e );
+      return s.x * s.y;
+    }
+    return 0.0;
   }
 #endif
 float getDistanceAttenuation`);
@@ -229,7 +272,7 @@ patch('lights_fragment_begin', 'IncidentLight directLight;', /* glsl */`
 // Уличной лампе стена помещения — преграда: тени у неё нет, и она светила бы насквозь.
 float zIn = zRoom.a;
 #if defined( USE_FOG ) && defined( USE_LIGHTMAP )
-  if ( uRoomInfo.y + uRoomInfo.z + uRoomInfo.w > 0.5 ) zIn = karpatyRoom( vFogWorld, 0.0 ).a;
+  zIn = karpatyRoom( vFogWorld, 0.0 ).a;
 #endif
   // Гора: x — сколько рассеянного света съела, y — сколько луны. Нужна и запечённому: вагон въезжает в тоннель вместе со всеми.
   vec2 zCave = vec2( 0.0 ); vec3 zGlow = vec3( 0.0 );
@@ -244,7 +287,7 @@ float zIn = zRoom.a;
 vec3 zKeep, zShine, zLamp = vec3( 0.0 ), zOpen = vec3( 0.0 );
 IncidentLight directLight;`);
 // Запечённая поверхность уже несёт весь неподвижный свет: ей остаются живые прожекторы и блики ламп.
-patch('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight );\n#ifdef USE_FOG\ndirectLight.color *= 1.0 - zIn * uRoomInfo[ UNROLLED_LOOP_INDEX + 1 ];\n#endif\nzKeep = reflectedLight.directDiffuse; zShine = reflectedLight.directSpecular;');
+patch('lights_fragment_begin', 'getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight );\n#ifdef USE_FOG\nif ( directLight.visible && zIn * uRoomInfo[ UNROLLED_LOOP_INDEX + 1 ] > 0.0 ) directLight.color *= mix( 1.0, karpatyPane( vFogWorld, ( vec4( pointLight.position - geometryPosition, 0.0 ) * viewMatrix ).xyz ), zIn );\n#endif\nzKeep = reflectedLight.directDiffuse; zShine = reflectedLight.directSpecular;');
 {
   const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
   const s = ShaderChunk.lights_fragment_begin, i = s.indexOf(call), tail = '\n#ifdef USE_LIGHTMAP\nif ( pointLight.decay < 0.0 ) { reflectedLight.directDiffuse = zKeep; zLamp += reflectedLight.directSpecular - zShine; reflectedLight.directSpecular = zShine; zOpen += directLight.color * saturate( dot( geometryNormal, directLight.direction ) ); }\n#endif\n';
@@ -273,23 +316,21 @@ patch('lights_fragment_begin', 'vec3 clearcoatRadiance = vec3( 0.0 );', '\n#ifde
 // Карта света: R лампы (их мигание — lightMapIntensity от Glow), G улица, B огонь, A затенение. В карте корень, чтобы тени не шли ступенями.
 patch('lights_fragment_maps', 'vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;', `vec3 zBake = lightMapTexel.rgb * lightMapTexel.rgb * 4.0;
 vec3 lightMapIrradiance = zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.g * uBakeLight[ 1 ] * ( 1.0 - zCave.x ) + zBake.b * uBakeLight[ 2 ];
+// Низ карты: в помещении без ламп глаз привыкает к темноте и различает лавку и проход. Тон тёплый. Форму даёт след погасших ламп: затенение в карте считалось от неба, под крышей оно ноль.
+lightMapIrradiance += uBakeLight[ 3 ] * ( 0.55 + 0.45 * min( 1.0, lightMapTexel.r * 2.0 ) ) * zIn;
 // У лампы нет тени, и блик светил бы сквозь стену. В помещении он остаётся как есть, на улице — только там, где лампа есть и в карте:
 // zOpen — сколько её света дошло бы без стен.
 if ( zLamp.r + zLamp.g + zLamp.b > 1e-4 ) {
   float zSeen = min( 1.0, 3.0 * dot( zBake.r * lightMapIntensity * uBakeLight[ 0 ] + zBake.b * uBakeLight[ 2 ], vec3( 1.0 ) ) / ( dot( zOpen, vec3( 1.0 ) ) + 0.01 ) );
-#ifdef USE_FOG
-  zSeen = mix( zSeen, 1.0, karpatyRoom( vFogWorld, 0.0 ).a );
-#endif
+  zSeen = mix( zSeen, 1.0, zIn );
   reflectedLight.directSpecular += zLamp * zSeen;
 }
 // Блик полусферы неба three считает сам, отдельно от карты отражений. Под крышей неба нет: без этого пол в тёмной комнате отсвечивает синим.
 #ifdef RE_IndirectSpecular
   radiance *= lightMapTexel.a * min( 1.0, dot( lightMapIrradiance, vec3( 0.6 ) ) + 0.15 );
-#ifdef USE_FOG
-  radiance *= 1.0 - karpatyRoom( vFogWorld, 0.0 ).a;
-#endif
+  radiance *= 1.0 - zIn;
 #endif`);
-patch('lightmap_pars_fragment', 'uniform float lightMapIntensity;', 'uniform float lightMapIntensity;\nuniform vec3 uBakeLight[ 3 ];');
+patch('lightmap_pars_fragment', 'uniform float lightMapIntensity;', 'uniform float lightMapIntensity;\nuniform vec3 uBakeLight[ 4 ];');
 patch('lights_fragment_maps', 'radiance += iblRadiance;', `iblRadiance *= 1.0 - zCave.x;
 #ifdef USE_LIGHTMAP
 iblRadiance *= lightMapTexel.a * min( 1.0, dot( lightMapIrradiance, vec3( 0.6 ) ) + 0.15 );

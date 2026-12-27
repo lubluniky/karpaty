@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"fmt"
 	"math/bits"
 	"strconv"
 	"strings"
@@ -80,6 +81,9 @@ func (r *Rules) checkQuests() {
 		s.T += dt
 		if q.Live { // what was undone has to be done again
 			for k := range s.Step {
+				if q.Steps[k].Do == "aboard" && r.inside() {
+					continue // one is down, but on the train: they have to raise them, not to look for the train
+				}
 				if r.progress(&q.Steps[k], s) < int(q.Steps[k].N) && !(q.Steps[k].N == 2 && s.One && r.progress(&q.Steps[k], s) > 0) {
 					s.Step, s.N, changed = k, 0, true
 					break
@@ -110,6 +114,9 @@ func (r *Rules) checkQuests() {
 			s.One = s.One || need < int(st.N) || st.Do == "hold_up" && s.T > patience
 			s.N, s.T, s.Told, s.Idle, s.Near, changed = 0, 0, 0, 0, 0, true
 			if s.Step++; s.Step < len(q.Steps) {
+				if q.Steps[s.Step].Do == "hold_up" {
+					r.halves(true)
+				}
 				if e := "step:" + q.ID + "." + strconv.Itoa(s.Step); !r.s.Fired[e] {
 					r.happen(e)
 				}
@@ -156,10 +163,36 @@ func (r *Rules) reserve(id string) {
 	}
 }
 
+// halves: both have theirs in hand by themselves, and afterwards what was there before.
+func (r *Rules) halves(up bool) {
+	for _, p := range r.g.Players {
+		h, t := hero(p), r.d.tickets[p.Hero&1]
+		switch {
+		case up && p.Self.Held != t && count(p.Self.Slots, t) > 0:
+			h.was, p.Self.Held = p.Self.Held, t
+		case !up && r.ticket(p.Self.Held):
+			back := h.was // whoever took it with an empty hand gets the lamp: paper is not left before the eyes
+			if back == 0 || r.ticket(back) || count(p.Self.Slots, back) == 0 {
+				back = r.d.flashlight
+			}
+			if count(p.Self.Slots, back) == 0 {
+				back = 0
+			}
+			p.Self.Held, h.was = back, 0
+		default:
+			continue
+		}
+		p.Touch()
+	}
+}
+
 func (r *Rules) finish(i int) {
 	q, s := &r.ch.Quests[i], &r.s.Quests[i]
 	s.Step, s.Done, s.On = len(q.Steps)-1, true, true
 	r.reserve(q.ID)
+	if q.Steps[len(q.Steps)-1].Do == "hold_up" {
+		r.halves(false)
+	}
 	if !s.Again {
 		r.emit(ev{what: proto.WhatQuest, key: q.key})
 	}
@@ -229,7 +262,7 @@ func (r *Rules) nudge(q *quest, s *questState) {
 	st := &q.Steps[s.Step]
 	r.tip(st, s)
 	if len(st.Help) > 0 {
-		r.stuck(st, s)
+		r.stuck(q, s)
 		return
 	}
 	if s.Told == 0 && s.T > hintAt {
@@ -239,14 +272,27 @@ func (r *Rules) nudge(q *quest, s *questState) {
 	if s.Told > 0 && s.T > sayAt+sayEvery*float32(s.Told-1) {
 		s.Told++
 		if k := r.reminder(q, s); k != "" {
-			r.talker.push(r, talk{Key: k, Pri: 3, Name: "remind"})
+			r.talker.push(r, talk{Key: k, Pri: 3, Name: "remind", Of: of(q, s)})
 		}
 	}
 }
 
+// of names a step, pending says whether it is still to be done.
+func of(q *quest, s *questState) string { return fmt.Sprintf("%s.%d", q.ID, s.Step) }
+
+func (r *Rules) pending(step string) bool {
+	for i := range r.ch.Quests {
+		if s := &r.s.Quests[i]; s.On && !s.Done && of(&r.ch.Quests[i], s) == step {
+			return true
+		}
+	}
+	return false
+}
+
 // stuck counts how long they get nowhere and has Vira say where to look, twice at most for a step.
 // Whoever cuts, carries, stokes or comes nearer to the place is about it and hears nothing.
-func (r *Rules) stuck(st *step, s *questState) {
+func (r *Rules) stuck(q *quest, s *questState) {
+	st := &q.Steps[s.Step]
 	const dt = 5.0 / game.Rate
 	if d, ok := r.toGo(st); ok && (s.Near == 0 || d < s.Near-1) {
 		s.Near, s.Idle = max(d, 0.01), 0
@@ -261,7 +307,7 @@ func (r *Rules) stuck(st *step, s *questState) {
 	if k := st.Help[s.Told]; strings.HasPrefix(k, "hint.") { // there is no radio yet, nobody says it
 		r.emit(ev{what: proto.WhatToast, key: k})
 	} else {
-		r.talker.push(r, talk{Key: k, Pri: 3, Name: "remind"})
+		r.talker.push(r, talk{Key: k, Pri: 3, Name: "remind", Of: of(q, s)})
 	}
 	r.log("help:"+st.Help[s.Told], nil)
 	s.Told, s.Idle, s.Near = s.Told+1, 0, 0
@@ -331,7 +377,11 @@ func (r *Rules) tip(st *step, s *questState) {
 // turnOf: one of two did it. Both are told whose turn it is, for they may sit in two rooms.
 func (r *Rules) turnOf(q *quest, s *questState) {
 	st := &q.Steps[s.Step]
-	if s.T < 20 || r.g.Now < r.turnAt || r.need(q, s) != 2 {
+	at, every := float32(20), 25.0
+	if st.Do == "use" { // whoever pressed sees at once that it was not in vain, and for as long as it takes
+		at, every = 0, 12
+	}
+	if s.T < at || r.g.Now < r.turnAt && r.turnFor == of(q, s) || r.need(q, s) != 2 {
 		return
 	}
 	did := func(p *game.Player) bool {
@@ -351,7 +401,7 @@ func (r *Rules) turnOf(q *quest, s *questState) {
 	if yes == nil || no == nil {
 		return
 	}
-	r.turnAt = r.g.Now + 25
+	r.turnAt, r.turnFor = r.g.Now+every, of(q, s)
 	r.emitTo(yes, ev{what: proto.WhatToast, dst: no.ID, key: "hint.mate_turn"})
 	r.emitTo(no, ev{what: proto.WhatToast, dst: no.ID, key: "hint.your_turn"})
 	r.log("turn", no)
@@ -445,6 +495,9 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 		}
 		return n
 	case "hold_up":
+		if st.Most > 0 && s.Step > 0 && s.T > st.Most {
+			return 1
+		}
 		if s.T < st.Least {
 			return 0
 		}
@@ -491,6 +544,9 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 	case "event":
 		return yes(r.s.Fired["ev:"+st.What])
 	case "craft":
+		if it, err := r.d.item(st.Item); err == nil && r.have(it) > 0 { // got it some other way: nobody is sent to make it
+			return max(r.s.Crafted[st.Item], int(st.N))
+		}
 		return r.s.Crafted[st.Item]
 	case "build":
 		if st.build == r.d.shutter {
@@ -513,13 +569,20 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 	return 0
 }
 
+const boilerDial = 16 // the last number on the gauge in the cab, see gauges in loco-cab.json
+
 func (r *Rules) showQuests() {
 	r.quest = r.quest[:0]
 	for i := range r.ch.Quests {
 		q, s := &r.ch.Quests[i], &r.s.Quests[i]
 		if s.On && !s.Done {
 			n := r.need(q, s)
-			r.quest = append(r.quest, proto.Quest{Id: q.key, Step: uint8(s.Step), N: uint16(min(s.N, n)), Need: uint16(n)})
+			have := min(s.N, n)
+			if q.Steps[s.Step].Do == "pressure" { // what the needle shows, not our percents
+				k := (n*boilerDial + 50) / 100
+				have, n = have*k/n, k
+			}
+			r.quest = append(r.quest, proto.Quest{Id: q.key, Step: uint8(s.Step), N: uint16(have), Need: uint16(n)})
 		}
 	}
 	for _, p := range r.g.Players {
@@ -595,5 +658,6 @@ func (r *Rules) theEnd(dt float32) {
 
 // sum is the last page of a chapter.
 func (r *Rules) sum(p *game.Player) {
+	r.log("last page", p)
 	r.g.Note(p, "chapter_end", map[string]any{"chapter": r.g.World.Chapter, "next": r.s.Next, "sec": int(r.g.Now), "stats": r.s.Stats})
 }

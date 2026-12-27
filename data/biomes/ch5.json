@@ -1,0 +1,10 @@
+{
+  "chapter": 5,
+  "moon": [-23.49127, 24.06423],
+  "dawn": [-71.61972, 0],
+  "view": { "mood": "terminus", "mist": 0.04, "beam": 0.0008, "halo": 0.0016, "tall": 2.4, "sound": { "forest": 1 } },
+  "zones": [
+    { "id": "ridge", "from": 1075, "to": 3000, "fade": 175, "view": { "mist": 0.003, "tall": 1.4, "gust": 0.35, "sound": { "forest": 0.35, "wind": 0.7 } } }
+  ],
+  "flora": { "cap": [0.4, 0.34, 0.33], "needle": [0.5, 0.53, 0.56] }
+}

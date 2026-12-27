@@ -38,12 +38,12 @@ export const createPartner = (jacket: Jacket, body: Body = jacket === 'navy' ? '
 /** Имена существ у правил и файлы моделей. */
 const POSES: Record<string, Words> = { controller: controllerPose, switchman: switchmanPose };
 const WHO: Record<string, string> = { passenger: 'faceless', controller: 'kontroler', switchman: 'strilochnyk' };
-export const createMonster = (kind: string): MonsterView => (kind === 'deadtrain' ? new Empty() : new Actor(WHO[kind] ?? kind, undefined, undefined, POSES[kind]));
+export const createMonster = (kind: string): MonsterView => kind === 'deadtrain' ? new Empty() : new Actor(WHO[kind] ?? kind, undefined, undefined, POSES[kind]);
 /** Вещи, которыми сервер ведёт через State, а не Value (data/STATE.md): ход 0–1, какая картина (узлы st.N) видна, whole или broken. Для них у вещи есть setState, и setLevel игра не зовёт. */
 type Show = (state: number) => [move: number, pic: number, hurt?: number];
 const swing: Show = (s) => [(s & 255) === 1 ? 1 : 0, 0];
 const SHOWS: Record<string, Show | undefined> = {
-  lever: (s) => [(s & 255) === 1 ? (s >> 8) / 100 : 1, 0], pointer: swing, repeater: swing, // рычаг: на прямом рукоять дожата, в тупике её тянут от нуля
+  lever: (s) => [(s & 255) === 1 ? (s >> 8) / 100 : 1, 0, (s & 255) === 2 ? 1 : 0], pointer: swing, repeater: swing, // рычаг: на прямом рукоять дожата, в тупике её тянут от нуля, заперто — защёлка упала (broken)
   mirror: (s) => [0, s], ticket_wall: (s) => [Math.min(1, (s & 255) / 40), 0, s >> 8 & 1], // стена: сорок мест (fill в json), бит 256 меняет whole на broken
 };
 /** Ряд одинаковых вещей одной сеткой (json fill: сетка → сколько их): порядок в uv1.x, setLevel показывает первые. */

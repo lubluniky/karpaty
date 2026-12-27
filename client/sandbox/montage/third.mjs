@@ -1,14 +1,14 @@
 // Третий в отражении, в настоящей игре: с каждого места у столика до, во время и после, плюс цена снимка.
 //   tools/qa/gpu.sh wagon-third --run 'node client/sandbox/montage/third.mjs [место …]'   → out/t-<место>-<миг>.png
 import { mkdirSync } from 'node:fs';
-import { goto, launch, openFrozen, serve } from '../../../tools/qa/page.mjs';
+import { goto, launch, openFrozen, serve, stats } from '../../../tools/qa/page.mjs';
 
 const page = 'index.html?auto=1&fake=1&spot=wagon&speed=12&n=0&calm=1', at = (x, z, yaw, pitch) => ({ s: 900, v: 12, frame: 2, x, z, yaw, pitch, held: 4 });
 /** Лавка у окна и у прохода, вторая лавка, на корточках перед столиком. stand — стоя: прийти не должен. */
 const SEATS = {
   window: at(-0.93, 2.8, -159, -2), aisle: at(-0.51, 2.8, -135, -2), across: at(-0.51, 1.4, -45, -2), near: at(-0.93, 1.4, -21, -2), low: at(-0.7, 2.1, -84, -3), stand: at(-0.7, 2.1, -84, -5),
   l2: at(0.51, 2.8, 135, -2), r4: at(-0.51, 0, -135, -2), l6: at(0.51, -2.8, 135, -2), r1: at(-0.93, 4.17, -159, -2) }, PANE = { l2: 'l2', r4: 'r4', l6: 'l6', r1: 'r1' };
-const [size, only] = [process.env.SIZE ?? '1194x834', process.argv.slice(2)], srv = await serve(), out = []; mkdirSync('out', { recursive: true });
+const [size, only] = [process.env.SIZE ?? '1194x834', process.argv.slice(2)], srv = await serve(); mkdirSync('out', { recursive: true });
 const arm = async ({ name, pane }) => {
   const { engine: e, game } = globalThis.karpaty, w = game.roll.saloons.get(2), g = w.ghostly, h = game.hero, i = e.renderer.info, gl = e.renderer.getContext(), nap = (ms) => new Promise((r) => setTimeout(r, ms)), clock = () => Performance.prototype.now.call(performance);
   const n = game.q.net, s0 = n.state;
@@ -26,15 +26,15 @@ const arm = async ({ name, pane }) => {
 };
 const phase = (p) => p.evaluate(() => { const w = globalThis.karpaty.game.roll.saloons.get(2), u = w.glass.root.material.uniforms; return `${w.ghostly.phase}, в стекле ${u.uSnapOn.value}, лампа ${w.level.toFixed(2)}`; });
 const run = async (b, name) => {
-  const q = { page, at: SEATS[name] }, p = await openFrozen(b, srv.url, q, { size }), snap = (n) => p.screenshot({ path: `out/t-${name}-${n}.png`, animations: 'disabled' }), step = (n) => p.evaluate((k) => globalThis.karpatyStep(k), n), say = [];
-  await goto(p, q, 60); say.push(await p.evaluate(arm, { name, pane: PANE[name] ?? 'r2' })); await snap('before');
+  const q = { page, at: SEATS[name] }, p = await openFrozen(b, srv.url, q, { size }), snap = (n) => p.screenshot({ path: `out/t-${name}-${n}.png`, animations: 'disabled' }), step = (n) => p.evaluate((k) => globalThis.karpatyStep(k), n), mem = async () => { const m = await stats(p); return `, текстуры ${m.texMb} МБ, всего ${m.mb}`; }, say = [];
+  await goto(p, q, 60); const was = await mem(); say.push(await p.evaluate(arm, { name, pane: PANE[name] ?? 'r2' }) + `; до съёмки${was}`); await snap('before');
   if (name !== 'stand') {
-    await step(14); say.push(`0,23 с: ${await phase(p)}`); await snap('dark'); await step(46); say.push(`1 с: ${await phase(p)}`); await snap('here');
+    await step(14); say.push(`0,23 с: ${await phase(p)}`); await snap('dark'); await step(46); say.push(`1 с: ${await phase(p)}${await mem()}`); await snap('here');
     await p.evaluate(() => { const h = globalThis.karpaty.game.hero; h.yaw += Math.PI; }); await step(3); say.push(`обернулся: ${await phase(p)}`); await snap('back');
-    await p.evaluate(() => { const h = globalThis.karpaty.game.hero; h.yaw -= Math.PI; }); await step(20); say.push(`снова в окно: ${await phase(p)}`); await snap('after');
+    await p.evaluate(() => { const h = globalThis.karpaty.game.hero; h.yaw -= Math.PI; }); await step(20); say.push(`снова в окно: ${await phase(p)}${await mem()}`); await snap('after');
   }
-  out.push(`${name}\n  ${say.join('\n  ')}\n  ошибки: ${[...new Set(p.errors)].join(' | ').slice(0, 400) || 'нет'}`); await p.close();
+  console.log(`${name}\n  ${say.join('\n  ')}\n  ошибки: ${[...new Set(p.errors)].join(' | ').slice(0, 400) || 'нет'}`); await p.close();
 };
 const names = Object.keys(SEATS).filter((n) => !only.length || only.includes(n));
 const b = await launch(); for (const n of names) await run(b, n); await b.close(); srv.close();
-console.log(out.join('\n')); process.exit(0);
+process.exit(0);

@@ -31,7 +31,7 @@ func TestHandsReach(t *testing.T) {
 				for x := m.X[0] + body; x <= m.X[1]-body; x += 0.05 {
 				next:
 					for z := m.Z[0] + body; z <= m.Z[1]-body; z += 0.05 {
-						for _, w := range c.Walls {
+						for i, w := range c.Walls {
 							dx, dz := w[2]-w[0], w[3]-w[1]
 							k := clamp(((x-w[0])*dx+(z-w[1])*dz)/(dx*dx+dz*dz), 0, 1)
 							if hyp(w[0]+k*dx-x, w[1]+k*dz-z) < body-0.01 {
@@ -39,6 +39,9 @@ func TestHandsReach(t *testing.T) {
 							}
 							if cross(0, z, x, z, w[0], w[1], w[2], w[3]) {
 								continue next // one cannot get there from the aisle
+							}
+							if c.ID == "loco" && i == 0 {
+								continue // it only keeps the head off the front glass: the levers are on the boiler behind it
 							}
 							if cross(x, z, q.At[0], q.At[2], w[0], w[1], w[2], w[3]) && q.ID != "woodbox" && q.ID != "coalbox" { // those are low boxes, open at the top
 								continue next

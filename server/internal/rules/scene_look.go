@@ -196,6 +196,9 @@ func (r *Rules) sounds() {
 		}
 		a.Halves = n
 	}
+	if r.echo() {
+		return
+	}
 	w := &r.talker.whisper
 	for i, p := range r.g.Players {
 		if !r.up(p) || i > 1 {
@@ -231,6 +234,33 @@ func (r *Rules) sounds() {
 			return
 		}
 	}
+}
+
+// echo: both fell and woke up in the car again. The second time and the third there is something
+// to hear, to each their own, so that they have to ask each other; later it is quiet.
+func (r *Rules) echo() bool {
+	a, k := &r.s.Air, r.s.Stats.Wipes-2
+	if a.Echo == 0 || r.g.Now < a.Echo+4.5 {
+		return false
+	}
+	if k < 0 || k >= len(r.ch.Echo) || r.g.Now > a.Echo+40 || r.moving() {
+		a.Echo = 0
+		return false
+	}
+	if r.g.Now < a.Free || r.fighting() {
+		return false
+	}
+	a.Echo = 0
+	for i, p := range r.g.Players {
+		if i > 1 || !r.up(p) || p.Frame < 2 || r.ch.Echo[k][p.Hero&1] == "" {
+			continue
+		}
+		key := r.ch.Echo[k][p.Hero&1]
+		a.Hear[i], a.Free = r.g.Now+r.talker.hearGap, r.g.Now+3
+		r.emitTo(p, ev{what: proto.WhatSay, src: p.ID, dst: p.ID, key: key, n: 30})
+		r.log(key, p)
+	}
+	return true
 }
 
 // figures: the lamp goes out for a moment, and there is somebody at the window one looks through.
