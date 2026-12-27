@@ -200,7 +200,7 @@ func TestFights(t *testing.T) {
 				won++
 				sec = append(sec, l[i].sec/60)
 			} else {
-				stuck[l[i].stuck]++
+				stuck[fmt.Sprintf("%s, зерно %d", l[i].stuck, i+1)]++
 			}
 		}
 		fmt.Fprintf(&b, "| %s | %.0f %% | %.1f | %v |\n", fightPairs[k].name, 100*float64(won)/float64(len(l)), mid(sec, 0.5), stuck)

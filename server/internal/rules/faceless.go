@@ -131,12 +131,12 @@ func (r *Rules) release(e *game.Entity) {
 	}
 }
 
-// rouse makes one who stands and waits come: from the queue first, but not before the hand brake
-// is off: till then the suitcases stand. false: nobody stands.
+// rouse makes one who stands and waits come: from the queue first, but not before the boarding
+// begins: till then the suitcases stand. false: nobody stands.
 func (r *Rules) rouse() bool {
 	for want := range 2 {
 		for _, e := range r.mons {
-			if m := mon(e); !m.Still && (want == 0 && m.Mode == modeQueue && !r.s.Engine.Hand || want == 1 && m.Mode == modeWatch) {
+			if m := mon(e); !m.Still && (want == 0 && m.Mode == modeQueue && r.boarding() || want == 1 && m.Mode == modeWatch) {
 				r.become(e, modeCome)
 				return true
 			}

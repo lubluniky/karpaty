@@ -147,12 +147,12 @@ func (r *Rules) line(dt float32) {
 			mon(e).Still = true
 		}
 	}
-	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.s.Engine.Hand == false {
+	if r.s.Stop != 0 || q.N == 0 || r.s.T < q.From || r.boarding() {
 		return
 	}
 	// One more every time nobody looks, and not more often than they could come up.
 	want := int(float32(q.N)*clamp((r.s.T-q.From)/max(1, q.Till-q.From), 0, 1)) + 1
-	if r.s.T > q.Till+90 || n >= min(want, q.N) || r.g.Tick%60 != 0 {
+	if n >= min(want, q.N) || r.g.Tick%60 != 0 {
 		return
 	}
 	if x, z := r.beside(tail-1.2-float32(n)*q.Gap, 0); r.unseen(x, z) {
@@ -174,8 +174,8 @@ func (r *Rules) beside(s, off float32) (x, z float32) {
 	return a[0] + (b[2]-a[2])*off, a[2] - (b[0]-a[0])*off
 }
 
-// wait: in the queue. The body faces the door, the head follows who goes by. When the hand
-// brake is off, the boarding begins: all the suitcases fall at once.
+// wait: in the queue. The body faces the door, the head follows who goes by. When
+// the boarding begins, all the suitcases fall at once.
 func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
 	e.State |= monStares
 	if s.lit {
@@ -186,7 +186,7 @@ func (r *Rules) wait(e *game.Entity, m *Mon, s sight) {
 		e.Target = p.ID
 	}
 	r.look(e, r.g.Pose[3].X, r.g.Pose[3].Z)
-	if !r.s.Engine.Hand || r.s.Phase != proto.PhaseStop {
+	if r.boarding() || r.s.Phase != proto.PhaseStop {
 		if m.wait -= 1.0 / game.Rate; m.wait > 0 && m.wait < 1.2 {
 			return
 		}
