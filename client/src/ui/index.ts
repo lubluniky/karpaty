@@ -31,7 +31,7 @@ export const createUi: CreateUi = (root, hooks) => {
   }, () => win.open('settings'), (lang) => set({ lang }));
   const gate = createGate(root, net, (p) => start.progress(p), () => { resume.forget(); start.swap(); }), away = createAway(hud.root, net), strike = createStrike(hud.root);
 
-  const papers = createPapers(root, net, { theme: (k) => hooks.onTheme?.(k), line: (w, n, who) => hud.line(w, n, who), radio: () => hooks.onRadio?.(), finished: () => mem.set(DONE, '1') });
+  const papers = createPapers(root, net, { theme: (k) => hooks.onTheme?.(k), line: (w, n, who) => hud.line(w, n, who), radio: () => hooks.onRadio?.(), finished: () => mem.set(DONE, '1'), stay: () => hud.rest(), exit: () => { resume.forget(); location.reload(); } });
   // Тема в меню: один раз, с первого касания. Кто уже доехал, у того тихо.
   const hum = () => { root.removeEventListener('pointerdown', hum, true); removeEventListener('keydown', hum, true); if (!playing && !mem.get(DONE)) hooks.onTheme?.('open'); }; root.addEventListener('pointerdown', hum, true); addEventListener('keydown', hum, true);
   const under = new Flag(hud.root, 'under'), dawn = new Flag(hud.root, 'dawn'), reads = new Flag(hud.root, 'reads');
@@ -44,7 +44,7 @@ export const createUi: CreateUi = (root, hooks) => {
   };
   // Esc при захваченной мыши браузер забирает себе: видим только, что мышь отпустили.
   const lock = () => { if (!document.pointerLockElement && free() && net.state.link === 'open') win.open('pause'); };
-  const tap = (e: Event) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); if (!a || !free()) return; if (a === 'pause') win.open('pause'); else if (a === 'bag') win.open('bag'); else if (a === 'ticket') hud.aids.ticket(); };
+  const tap = (e: Event) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); if ((win.page === 'bag' || win.page === 'crate') && !(e.target as Element).closest?.('button,.cell')) { const r = hud.root.querySelector('.pad-bag')!.getBoundingClientRect(), { clientX: x, clientY: y } = e as PointerEvent; if (x > r.left - 6 && x < r.right + 6 && y > r.top - 6 && y < r.bottom + 6 && performance.now() - opened > 300) win.close(); return; } if (!a || !free()) return; if (a === 'pause') win.open('pause'); else if (a === 'bag') win.open('bag'); else if (a === 'ticket') hud.aids.ticket(); };
   addEventListener('keydown', kd); document.addEventListener('pointerlockchange', lock); root.addEventListener('pointerup', tap);
   // Страницу обновили, выгрузил Safari или села батарея: сразу на своё место, без билета.
   const last = resume.recall(); if (last) queueMicrotask(() => { if (!playing) begin(last.name, last.hero, last.fig); });

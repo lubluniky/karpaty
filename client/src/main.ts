@@ -5,7 +5,11 @@
  *   ?auto=1 — без стартового экрана; ?hero=0|1; ?name=; ?bot=1 — играет сам; ?plain=1 — мир-заглушка; ?q=low|mid|high
  */
 import { boot, comeBack } from './game/boot.ts';
+import { returned } from './net/again.ts';
+import { noPicture, picture } from './ui/blank.ts';
+import { recall } from './ui/resume.ts';
 
+const known = recall() !== null; // до входа: потом метку пишет уже эта страница
 const q = new URLSearchParams(location.search), num = (k: string) => (q.has(k) ? Number(q.get(k)) : undefined);
 const hero = q.get('hero') === 'navy' ? 1 : q.get('hero') === 'mustard' ? 0 : num('hero');
 const bench = import.meta.glob<{ startBench(b: typeof boot): void }>('./bench/index.ts')['./bench/index.ts'];
@@ -15,6 +19,7 @@ else boot(document.getElementById('view') as HTMLCanvasElement, document.getElem
   fake: q.has('fake') ? { spot: (q.get('spot') as 'wagon' | null) ?? 'wagon', speed: num('speed'), s: num('s'), calm: q.has('calm'), passengers: num('n'), rain: q.has('rain') && q.get('rain') !== '0' } : undefined,
 }).then((app) => {
   (globalThis as unknown as { karpaty: unknown }).karpaty = app;
+  const back = setInterval(() => { if (app.game.placed) { clearInterval(back); returned(known); } }, 500);
   // Готов, когда герой на месте и прошло несколько кадров.
   const wait = (n: number): void => { requestAnimationFrame(() => { if (n <= 0) document.documentElement.dataset.ready = '1'; else wait(!q.has('auto') || app.game.placed ? n - 1 : n); }); }; wait(4);
-}).catch((e: unknown) => { console.error('игра не запустилась', e); if (!q.has('fake') && !q.has('bench')) comeBack(); });
+}).catch((e: unknown) => { console.error('игра не запустилась', e); if (q.has('fake') || q.has('bench')) return; if (picture()) comeBack('start'); else noPicture(document.getElementById('ui')!); });
