@@ -3,7 +3,7 @@ import glob, math, os
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import numpy as np
 S = 2                                                        # рисуем вдвое крупнее, потом сжимаем
-BOX = {0: (0, 0, 512, 512), 1: (512, 0, 768, 256), 2: (768, 0, 1024, 256), 3: (0, 512, 154, 1024), 4: (512, 256, 1024, 416), 5: (512, 416, 1024, 608), 6: (512, 608, 1024, 692)}
+BOX = {0: (0, 0, 512, 512), 1: (512, 0, 768, 256), 2: (768, 0, 1024, 256), 3: (0, 512, 154, 1024), 4: (512, 256, 1024, 416), 5: (512, 416, 1024, 608), 6: (512, 608, 1024, 692), 7: (512, 700, 1024, 978)}
 FONTS = ("LiberationSansNarrow-Bold", "LiberationSans-Bold", "FreeSansBold", "DejaVuSans-Bold", "FreeSans", "DejaVuSans")
 def font(z, C={}):
     """Системный шрифт с кириллицей: в игру уходит только картинка."""
@@ -30,6 +30,8 @@ def sheet(out):
     x0, y0, x1, y1 = (v * S for v in BOX[5]); d.rectangle((x0, y0, x1, y1), fill=(46, 32, 16)); g = (222, 176, 96); d.rectangle((x0 + 8 * S, y0 + 8 * S, x1 - 8 * S, y1 - 8 * S), outline=g, width=4 * S); m = (x0 + x1) / 2
     d.text((m, y0 + 44 * S), "ПАРОВОЗОБУДІВНИЙ ЗАВОД", font=font(29), fill=g, anchor="mm"); d.text((m, y0 + 100 * S), "№ 333", font=font(56), fill=g, anchor="mm"); d.text((m, y0 + 155 * S), "1933 · КОЛІЯ 760", font=font(27), fill=g, anchor="mm")
     x0, y0, x1, y1 = (v * S for v in BOX[6]); d.rectangle((x0, y0, x1, y1), fill=(206, 196, 168)); d.rectangle((x0 + 5 * S, y0 + 5 * S, x1 - 5 * S, y1 - 5 * S), outline=(150, 26, 14), width=4 * S); d.text(((x0 + x1) / 2, (y0 + y1) / 2), "СТЕЖ ЗА ВОДОЮ", font=font(46), fill=(150, 26, 14), anchor="mm")
+    x0, y0, x1, y1 = (v * S for v in BOX[7]); d.rectangle((x0, y0, x1, y1), fill=(214, 206, 186)); d.rectangle((x0 + 10 * S, y0 + 10 * S, x1 - 10 * S, y1 - 10 * S), outline=(26, 28, 34), width=6 * S)
+    for t, y in (("НЕ", 92), ("ВИСОВУВАТИСЬ", 188)): d.text(((x0 + x1) / 2, y0 + y * S), t, font=font(60), fill=(26, 28, 34), anchor="mm")
     im = im.resize((1024, 1024), Image.LANCZOS); a = np.asarray(im, np.float32) / 255; r = np.random.RandomState(3); n = np.zeros((1024, 1024), np.float32)
     # возраст: желтизна, пятна, мушиные точки, копоть к краям
     for z, w in ((8, .5), (32, .3), (128, .2)): n += w * np.asarray(Image.fromarray((r.rand(z, z) * 255).astype(np.uint8)).resize((1024, 1024), Image.BICUBIC), np.float32) / 255
