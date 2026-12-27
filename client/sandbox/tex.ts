@@ -1,21 +1,21 @@
 /**
  * Песочница текстур: слои набора полосами на земле, ночь, фонарь почти вдоль пола — так блоки и ступени видны лучше всего.
- *   ?from=ktx2|webp   новый путь или прежний (полосы WebP в RGBA8)      ?fmt=astc|bc7|etc2|rgba  во что распаковать
+ *   ?fmt=astc|bc7|etc2|rgba  во что распаковать; rgba — без сжатия в памяти, точка отсчёта для глаз
  *   ?close=1  в упор    ?churn=40  столько раз отпустить и взять снова на ходу    ?slow=1  не ждать загрузки: видна замена    ?still=1 без надписи
  * Итог лежит в globalThis.karpatyTex: формат, секунды, самая долгая порция, отчёт о памяти.
  */
 import { Color, FogExp2, GLSL3, Mesh, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer, type Texture } from 'three';
 import { textures, type Tex } from '../src/engine/textures.ts';
-import { ground, LAYERS } from '../src/world/ground.ts';
+import { LAYERS } from '../src/world/ground.ts';
 
-const q = new URLSearchParams(location.search), num = (k: string, d: number) => Number(q.get(k) ?? d), old = q.get('from') === 'webp', close = num('close', 0) > 0;
+const q = new URLSearchParams(location.search), num = (k: string, d: number) => Number(q.get(k) ?? d), close = num('close', 0) > 0;
 const canvas = document.getElementById('view') as HTMLCanvasElement, say = document.getElementById('say')!, renderer = new WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(num('dpr', devicePixelRatio)); renderer.setSize(innerWidth, innerHeight, false);
 const tx = textures(renderer), memory = tx.memory, scene = new Scene(), camera = new PerspectiveCamera(close ? 32 : 62, innerWidth / innerHeight, 0.02, 60); scene.fog = new FogExp2(0x05080a, 0.05); scene.background = new Color(0x05080a);
 const N = LAYERS.length, u = { tColor: { value: null as Texture | null }, tNormal: { value: null as Texture | null }, uEye: { value: new Vector3() }, uDir: { value: new Vector3() } };
 const open = (): Tex[] => [tx.load('ground/color', { owner: 'земля', priority: 10, layers: N, flat: ['#34382a', '#3a2c20', '#463c30', '#545454', '#36322e', '#462a1c', '#423e3a'], anisotropy: 8 }), tx.load('ground/normal', { owner: 'земля', priority: 5, layers: N, flat: [[128, 128, 128, 128]], anisotropy: 8 })];
 const t0 = performance.now(); let set: Tex[] = [], loaded = 0;
-if (old) { const g = ground(); u.tColor = g.color as never; u.tNormal = g.normal as never; void g.load(8).then(() => { loaded = performance.now() - t0; }); } else { set = open(); void Promise.all(set.map((t) => t.ready)).then((r) => { loaded = performance.now() - t0; if (r.includes(false)) console.error('скан не приехал'); }); }
+set = open(); void Promise.all(set.map((t) => t.ready)).then((r) => { loaded = performance.now() - t0; if (r.includes(false)) console.error('скан не приехал'); });
 
 const material = new ShaderMaterial({
   glslVersion: GLSL3, uniforms: { ...u, uN: { value: N } },
@@ -31,7 +31,7 @@ void main(){
   x = x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14); o = vec4(mix(x * 12.92, 1.055 * pow(x, vec3(1. / 2.4)) - .055, step(.0031308, x)), 1.);
 }`,
 });
-if (!old) { material.uniforms.tColor = set[0]!; material.uniforms.tNormal = set[1]!; }
+material.uniforms.tColor = set[0]!; material.uniforms.tNormal = set[1]!;
 const floor = new Mesh(new PlaneGeometry(40, 40, 1, 1).rotateX(-Math.PI / 2), material); floor.name = 'пол'; scene.add(floor);
 if (close) { const x = -3.3 + num('layer', 2) * 1.1; camera.position.set(x, 0.34, 0.55); camera.lookAt(x, 0, 0); u.uEye.value.set(x - 0.75, 0.3, 0.5); u.uDir.value.set(0.75, -0.28, -0.5).normalize(); }
 else { camera.position.set(0, 1.62, 3); camera.lookAt(0, 0.1, -1.6); u.uEye.value.set(0.25, 1.35, 3); u.uDir.value.set(-0.06, -0.38, -1).normalize(); }
@@ -43,8 +43,8 @@ function frame(now: number): void {
   renderer.render(scene, camera); frames++;
   const settled = !churn && tx.pending === 0; if ((loaded && settled) || (slow && frames > 2)) {
     if (document.documentElement.dataset.ready !== '1' && frames > 5) {
-      const r = memory.report(scene); (globalThis as { karpatyTex?: object }).karpatyTex = { from: old ? 'webp' : 'ktx2', format: old ? 'RGBA8' : tx.format, secure: isSecureContext, loadedMs: Math.round(loaded), worstGapMs: +worst.toFixed(1), ...tx.stats, exts: renderer.getContext().getSupportedExtensions()!.filter((x) => /compress/.test(x)), report: r };
-      if (!q.has('still')) say.textContent = `${old ? 'WebP → RGBA8' : `KTX2 → ${tx.format}`}   готово за ${loaded.toFixed(0)} мс, порция до ${tx.stats.worst.toFixed(1)} мс\nвидеопамять ${r.mb.toFixed(1)} МБ: ${Object.entries(r.kinds).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')}\n${r.owners.map((o) => `${o.owner} ${o.mb.toFixed(1)}`).join('\n')}`;
+      const r = memory.report(scene); (globalThis as { karpatyTex?: object }).karpatyTex = { format: tx.format, secure: isSecureContext, loadedMs: Math.round(loaded), worstGapMs: +worst.toFixed(1), ...tx.stats, exts: renderer.getContext().getSupportedExtensions()!.filter((x) => /compress/.test(x)), report: r };
+      if (!q.has('still')) say.textContent = `KTX2 → ${tx.format}   готово за ${loaded.toFixed(0)} мс, порция до ${tx.stats.worst.toFixed(1)} мс\nвидеопамять ${r.mb.toFixed(1)} МБ: ${Object.entries(r.kinds).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')}\n${r.owners.map((o) => `${o.owner} ${o.mb.toFixed(1)}`).join('\n')}`;
       document.documentElement.dataset.ready = '1';
     }
   }
