@@ -58,9 +58,20 @@ func playFight(seed int64, k fightPair) (out fight) {
 		v := struct {
 			B *balance
 			M *monsterDef
-		}{&r.d.balance, &r.d.monsters.defs[0]}
+			// Crowd: so many times more of them and so many times more often than the chapter says.
+			Crowd float32
+		}{&r.d.balance, &r.d.monsters.defs[0], 1}
 		if err := json.Unmarshal([]byte(*fightSet), &v); err != nil {
 			return fight{stuck: err.Error()}
+		}
+		for _, st := range r.ch.Stops {
+			for k := range st.Siege {
+				st.Siege[k].Max = int(float32(st.Siege[k].Max)*v.Crowd + 0.5)
+				st.Siege[k].Every /= v.Crowd
+			}
+		}
+		for k := range r.ch.Ride.Jumpers {
+			r.ch.Ride.Jumpers[k].N = int(float32(r.ch.Ride.Jumpers[k].N)*v.Crowd + 0.5)
 		}
 	}
 	for i := range out.stands {

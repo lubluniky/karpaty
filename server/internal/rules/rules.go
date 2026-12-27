@@ -57,6 +57,7 @@ type State struct {
 	T       float32 // seconds since the train stood still
 	Spawn   float32 // seconds to the next one who comes
 	Watch   float32
+	Lone    int     // stops where the one who stands apart was already seen, the last of them + 1
 	Ease    float32 // 1, less after every defeat
 	Jumper  int     // next of ride.jumpers
 	Calls   int     // how many the whistle has called
