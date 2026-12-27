@@ -96,6 +96,8 @@ export function createFlora(d: WorldData): Flora {
       variant[i] = v % k.full.length; S[o] = d.x[i]!; S[o + 1] = d.y[i]! - k.sink * d.scale[i]!; S[o + 2] = d.z[i]!; S[o + 3] = d.scale[i]! || 1; S[o + 4] = d.yaw[i]!; S[o + 5] = (h % 997) / 997; S[o + 6] = -99; S[o + 7] = NEVER; if (k.slope) slopeAt(d.x[i]!, d.z[i]!, o + 8, k.slope); S[o + 10] = d.yaw[i]!; S[o + 11] = 0;
       if (k.tall) { const g = ((h >>> 9) % 1009) / 1009, a = ((h >>> 5) % 628) / 100, q = 0.012 + 0.05 * g * g + (g > 0.94 ? 0.09 : 0); S[o + 8] = Math.cos(a) * q; S[o + 9] = Math.sin(a) * q; S[o + 11] = 1; }
     }
+    // сервер успел прислать срубленное раньше, чем построился лес
+    for (let i = 0; i < N; i++) if (state[i] && kindOf[d.type[i]!]) { const o = i * STRIDE; gone[i] = S[o + 7] = -60; if (!kindOf[d.type[i]!]!.tall) S[o + 11] = 2; }
     scene.add(needles.mesh);
   }
 
@@ -139,6 +141,12 @@ export function createFlora(d: WorldData): Flora {
     q.data[a + 12] = at; q.data[a + 13] = way; if (level === 2) { q.data[a + 11] = v; stats.far++; } else if (level) stats.mid++; else stats.near++;
   }
 
+  /** Бревно от предмета i: на away метров по направлению an, по рельефу. */
+  function lay(k: Kind, i: number, an: number, away: number, size: number): void {
+    const f = k.full[0]!, b = f.push(S, i), D = f.data, o = i * STRIDE; if (b < 0) return; const x = S[o]! + Math.sin(an) * away, z = S[o + 2]! + Math.cos(an) * away;
+    D[b] = x; D[b + 1] = heightAt(d, x, z); D[b + 2] = z; D[b + 3] = size; D[b + 4] = an; D[b + 7] = NEVER; D[b + 11] = 0; D[b + 8] = (heightAt(d, x + 0.8, z) - heightAt(d, x - 0.8, z)) / 1.6; D[b + 9] = (heightAt(d, x, z + 0.8) - heightAt(d, x, z - 0.8)) / 1.6;
+  }
+
   function collect(e: Engine, ex: number, ey: number, ez: number): void {
     const l = LEVEL[qual!], now = shared.uTime.value, O = shared.uOrigin.value; for (const q of lists) q.n = 0; wake = NEVER; stats.near = stats.mid = stats.far = stats.under = 0;
     const c = e.camera; M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); frustum.setFromProjectionMatrix(M);
@@ -152,8 +160,10 @@ export function createFlora(d: WorldData): Flora {
         if (falls) { if (gone[i]! + 6.35 < wake) wake = gone[i]! + 6.35; if (gone[i]! + 3.2 > now && gone[i]! + 3.2 < wake) wake = gone[i]! + 3.2; }
         if (k.tree && seen && dist < l.mid) {
           const w = 0, p = stump!.full[w]!, a = p.push(S, i); if (a >= 0) { p.data[a + 7] = NEVER; p.data[a + 8] = p.data[a + 9] = p.data[a + 11] = 0; if (stump!.shade[w] && dist < l.cast) stump!.shade[w]!.copy(p.data.subarray(a, a + STRIDE), 1); }
-          if (now > gone[i]! + 3.2) { const b = timber!.full[0]!.push(S, i), D = timber!.full[0]!.data, an = S[o + 10]!; if (b >= 0) { const sx = Math.sin(an), sz = Math.cos(an), q = S[o]! + sx * 2.9, u = S[o + 2]! + sz * 2.9; D[b] = q; D[b + 1] = heightAt(d, q, u); D[b + 2] = u; D[b + 3] = 1; D[b + 4] = an; D[b + 7] = NEVER; D[b + 11] = 0; D[b + 8] = (heightAt(d, q + 0.8, u) - heightAt(d, q - 0.8, u)) / 1.6; D[b + 9] = (heightAt(d, q, u + 0.8) - heightAt(d, q, u - 0.8)) / 1.6; } }
+          if (now > gone[i]! + 3.2) lay(timber!, i, S[o + 10]!, 2.9, 1);
         }
+        // распилили ель поперёк пути: комель и вершина лежат по сторонам, рельсы свободны
+        if (k === kinds.get('fallen') && seen && dist < l.mid) { lay(timber!, i, S[o + 4]!, 4.9, 1.15); lay(timber!, i, S[o + 4]! + 0.12, -5.2, 1.3); }
         if (k.tree ? !falls : now > gone[i]! + 0.5) continue; if (!k.tree && gone[i]! + 0.55 < wake) wake = gone[i]! + 0.55;
       }
       if (seen) {

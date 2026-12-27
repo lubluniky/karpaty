@@ -58,6 +58,7 @@ const head: Light = { kind: 'spot', pos: new Vector3(0, 3.1, view === 'cab' ? 23
 engine.mood.beams = num('beams', engine.mood.beams * 0.35); engine.light(torch); engine.light(head); camera.fov = num('fov', 70); camera.near = 0.08; camera.updateProjectionMatrix();
 if (day) { engine.mood.sky.set('#cfd8de'); engine.mood.ground.set('#6d6a5c'); engine.mood.ambient = 2.2; engine.mood.moonPower = 2; engine.mood.fogLow = 0.002; engine.mood.fogAll = 0.002; shared.uFogLow.value.set('#8b979c'); shared.uFogHigh.value.set('#aab6bd'); }
 engine.add(flora);
+if (ask.has('early')) for (let i = 0; i < d.count; i++) if (d.types[d.type[i]!] === ask.get('early')) flora.setObject(i, 1, 0);
 let bench = 0;
 /** lookAt не знает о сдвиге начала, поэтому поворот считаем сами. */
 const aim = () => { dir.subVectors(at, pos).normalize(); camera.position.copy(pos); camera.rotation.set(Math.asin(dir.y), Math.atan2(-dir.x, -dir.z), 0, 'YXZ'); };
@@ -72,5 +73,6 @@ const tally = () => { let calls = 0, tris = 0, shade = 0, shadeTris = 0; const b
 await engine.start();
 // снимок: пара кадров и стоп, чтобы процессор без видеокарты не крутил их зря
 if (!ask.has('live')) { engine.stop(); await new Promise((r) => setTimeout(r, 50)); for (let i = 0; i < 12; i++) engine.frame(i ? 1 / 20 : 1.2); }
+if (ask.has('cut')) { for (let i = 0; i < d.count; i++) if (d.types[d.type[i]!] === ask.get('cut')) flora.setObject(i, 1, 0); for (let i = 0; i < 4; i++) engine.frame(1.5); }
 if (view === 'chop') { const t = num('t', -1); if (t >= 0) { flora.hit(tree, -5.5, 7.5); engine.frame(0.05); if (t > 0) { flora.setObject(tree, 1, 0); engine.frame(t); engine.frame(0.01); } } }
 setTimeout(() => { document.documentElement.dataset.ready = '1'; }, 200);
