@@ -11,8 +11,14 @@ import (
 
 // One is in the wood and does not fight back, the other one feeds the fire. The first blow is a
 // cry to the fire; the friend who runs at once has to be there in time: before the end of the
-// minute the fallen lies, 95 times of 100.
+// minute the fallen lies, 95 times of 100. One who missed the cry and runs
+// at the fall has it harder: 90 of 100.
 func TestRescue(t *testing.T) {
+	t.Run("at the cry", func(t *testing.T) { rescue(t, false) })
+	t.Run("at the fall", func(t *testing.T) { rescue(t, true) })
+}
+
+func rescue(t *testing.T, deaf bool) {
 	const games = 100
 	var fall, call, word, away, help []float64
 	fell, late := 0, 0
@@ -50,7 +56,7 @@ func TestRescue(t *testing.T) {
 			c.tick(t, func(i int, k *bot) {
 				switch {
 				case i == 0: // stands there
-				case called == 0:
+				case called == 0 || deaf && down == 0:
 					k.stoke(60)
 				case hero(a).Down == 0:
 					if !k.fight() {
@@ -113,7 +119,11 @@ func TestRescue(t *testing.T) {
 	if m := show("dragged away, m", away); m > 30 {
 		t.Errorf("dragged %.0f m away", m)
 	}
-	if late*20 > games {
-		t.Errorf("the friend is late %d times of %d", late, games)
+	of, part := games, 20
+	if deaf { // here they come late when both of them fall, not because the minute is short
+		of, part = fell, 10
+	}
+	if late*part > of {
+		t.Errorf("the friend is late %d times of %d", late, of)
 	}
 }
