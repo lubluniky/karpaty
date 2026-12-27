@@ -15,11 +15,11 @@ export function createPapers(parent: Element, net: Net, on: Hooks): Papers {
   const s = net.state;
   // листок в руках: мир идёт дальше, отошёл — убрал
   const leaf = el('section', 'leaf', parent), page = el('div', 'leaf-page', leaf), lT = new Txt(el('h2', '', page)), lP = new Txt(el('p', '', page)), fLeaf = new Flag(leaf, 'on'); page.dataset.ui = '';
-  let id = '', title = '', key = '', own = '', hold = 0, img: HTMLImageElement | null = null, turnOf = 0; const at = { x: 0, z: 0, f: 0 };
+  let id = '', title = '', key = '', own = '', hold = 0, hp = 0, img: HTMLImageElement | null = null, turnOf = 0; const at = { x: 0, z: 0, f: 0 };
   const read = () => { const h = title && t(title); lT.set(h || ''); lP.set(own || (key && t(key))); };
   const put = () => { id = ''; hold = 0; fLeaf.set(false); };
   /** Открыть листок там, где стоим. Длинный текст мельчает, пока не влезет. */
-  const lay = (sec: number) => { const me = s.entities.get(s.me); if (me) { at.x = me.x; at.z = me.z; at.f = me.frame; } read(); page.classList.toggle('shot', img !== null); page.classList.toggle('mute', img !== null && !own && !key); hold = sec; let k = 1; page.style.fontSize = ''; while (k > 0.66 && page.scrollHeight > page.clientHeight + 1) page.style.fontSize = `${(k -= 0.06).toFixed(2)}em`; fLeaf.set(true); };
+  const lay = (sec: number) => { const me = s.entities.get(s.me); if (me) { at.x = me.x; at.z = me.z; at.f = me.frame; } hp = s.self.hp; read(); page.classList.toggle('shot', img !== null); page.classList.toggle('mute', img !== null && !own && !key); hold = sec; let k = 1; page.style.fontSize = ''; while (k > 0.66 && page.scrollHeight > page.clientHeight + 1) page.style.fontSize = `${(k -= 0.06).toFixed(2)}em`; fLeaf.set(true); };
   /** Личное место: слова владельца или свои, снимок рядом. Открывается обоим, и тому, кто стоит далеко, поэтому первые секунды от шага не уходит. */
   const place = async (q: { key: string; personal?: string; text?: string; photo?: string }) => {
     const n = ++turnOf, words = q.text?.trim() ?? '', show = (i: HTMLImageElement | null, w: string, k: string) => { drop(img); img = i; if (i) page.prepend(i); id = `place.${q.personal ?? ''}`; title = ''; own = w; key = k; lay(Math.min(20, 6 + (w || (k && t(k))).length / 14)); };
@@ -62,7 +62,7 @@ export function createPapers(parent: Element, net: Net, on: Hooks): Papers {
     get busy() { return !full.hidden || !end.hidden; }, get note() { return fLeaf.on; },
     close() { if (!full.hidden) { turn(); return true; } if (fLeaf.on) { put(); return true; } return false; },
     update(dt) {
-      if (fLeaf.on) { if (hold > 0) hold -= dt; const me: NetEntity | undefined = s.entities.get(s.me); if (!me || (me.state & 2) !== 0 || (hold <= 0 && (me.frame !== at.f || Math.hypot(me.x - at.x, me.z - at.z) > 0.9))) put(); }
+      if (fLeaf.on) { if (hold > 0) hold -= dt; const hit = s.self.hp < hp - 3; hp = s.self.hp; if (hit) { put(); return; } /* ударили: бумага из глаз сразу */ const me: NetEntity | undefined = s.entities.get(s.me); if (!me || (me.state & 2) !== 0 || (hold <= 0 && (me.frame !== at.f || Math.hypot(me.x - at.x, me.z - at.z) > 0.9))) put(); }
       if (!fin || !full.hidden) return; // письмо открыто: и тема, и страница ждут
       if (theme === 'end') { theme = ''; on.theme('end'); }
       if (end.hidden) { if ((wait -= dt) > 0) return; end.hidden = false; quiet = 0; void end.offsetWidth; fEnd.set(true); fLeaf.set(false); }

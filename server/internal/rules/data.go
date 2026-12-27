@@ -220,6 +220,9 @@ type step struct {
 type tip struct {
 	Tool, With, Without, Outside string
 	tool                         uint16
+	// Idle is for the one who does nothing while the other works or both wait: something to do,
+	// the first of these nobody has heard yet. While: only as long as this quest is open.
+	Idle []struct{ Say, While string }
 }
 
 // figure is somebody who stands behind a window for one of the two, once. Nobody is there.
