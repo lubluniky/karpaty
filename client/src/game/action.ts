@@ -26,7 +26,7 @@ const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', bra
 /** Рычаг стрелки: берутся один раз и тянут, пока не отойдут. Младший байт State 1 — ещё тянется, старший — ход в процентах. */
 const pulls = (v: Seen | null): boolean => v !== null && v.name === 'lever' && (v.e.state & 255) === 1;
 /** На это только смотрят: уступает любой вещи, с которой есть дело. */
-const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker']);
+const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker', 'look5']);
 /** Косинус 50°: что дальше от взгляда, то за плечом. */
 const LOOK = 0.64;
 /** Берутся один раз и держат: ель пилят, лебёдку крутят. Сколько сделано, говорит сервер. */
