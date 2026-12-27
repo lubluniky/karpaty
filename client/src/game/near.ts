@@ -38,3 +38,5 @@ export function nearScrap(w: World, x0: number, z0: number, x: number, z: number
   }
   if (iron < 0) return false; w.objectPos(iron, at); out.x = at.x; out.y = at.y + 0.6; out.z = at.z; out.word = 'object.scrap'; return true;
 }
+/** Напарник лежит рядом, ближе четырёх метров: его и поднимают, остальные метки подождут. */
+export const lying = (m: { e: { state: number }; d2: number } | null): boolean => m !== null && (m.e.state & 2) !== 0 && m.d2 < 16;
