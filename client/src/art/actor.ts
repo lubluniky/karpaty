@@ -222,8 +222,8 @@ export class Actor implements MonsterView, PartnerView {
   /** Перед рисованием кости уже на местах этого кадра. Мерим до отрезка таз — голова: над лежачим стоят, не проваливаясь в него. */
   private readonly vanish = (r: WebGLRenderer, _: Scene, eye: Camera): void => {
     const n = r.info.render.frame; if (n === this.seen) return; this.seen = n; const h = this.bones.get('hips'), t = this.head; C.setFromMatrixPosition(eye.matrixWorld);
-    if (h && t) { A.setFromMatrixPosition(h.matrixWorld); B.setFromMatrixPosition(t.matrixWorld).sub(A); const k = C.sub(A).dot(B) / Math.max(1e-4, B.lengthSq()); C.addScaledVector(B, -Math.max(0, Math.min(1, k))); } else C.sub(A.setFromMatrixPosition(this.root.matrixWorld)).setY(0);
-    const k = this.items ? 1 : 0.6; this.whole.value = ramp(WITHIN * k, NIGH * k, C.length());
+    if (h && t) { A.setFromMatrixPosition(h.matrixWorld); B.setFromMatrixPosition(t.matrixWorld).sub(A); const k = C.sub(A).dot(B) / Math.max(1e-4, B.lengthSq()); C.addScaledVector(B, -Math.max(0, Math.min(1, k))); } else C.sub(A.setFromMatrixPosition(this.root.matrixWorld)).setY(0); const far = C.length();
+    /* Сидят рядом: до соседа 0,31 м, и на обычных границах он пропадал бы весь. Глаза на высоте его головы — границы как у чужих. Вес берём у клипа: садится и встаёт — границы едут, а не прыгают. */ const s = this.acts.get('sit'), w = s && t && this.live.some((l) => l.act === s) ? s.getEffectiveWeight() : 0, near = w > 0 ? w * (1 - ramp(0.12, 0.3, C.setFromMatrixPosition(eye.matrixWorld).y - A.setFromMatrixPosition(t!.matrixWorld).y)) : 0, k = this.items ? 1 - 0.4 * near : 0.6; this.whole.value = ramp(WITHIN * k, NIGH * k, far);
   };
   /** Правая рука под вещь. Плечо держим в осях фигуры, а не груди: корпус в беге клонится, а ведро висит ровно и ствол смотрит вперёд. Меняется вещь или дело — рука доезжает за треть секунды, к выстрелу вдвое быстрее. */
   private reach(dt: number): void {

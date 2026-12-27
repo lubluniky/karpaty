@@ -2,7 +2,7 @@
 import type { Net, NetEntity } from '../net/types.ts';
 import { SITS } from './turn.ts';
 import { Kind } from '../net/proto.gen.ts';
-import { CARS, car, SCONCE, toWorld } from '../game/train.ts';
+import { beside, CARS, car, SCONCE, toWorld } from '../game/train.ts';
 
 /** Дела по желанию: в главе они помечены side. */
 const SIDE = new Set<string>();
@@ -12,7 +12,7 @@ export const chief = <Q extends { id: string; done: boolean }>(quests: readonly 
 
 export interface Spot { x: number; y: number; z: number }
 export type Points = Record<string, { x: number; z: number; y?: number; word?: string } | undefined>;
-type Want = { item?: string | readonly [string, string]; /** Пока вещь ни у кого, ищем её, потом следующее. */ then?: Want; fit?: string; /** Вещь только этого вагона: таких в поезде несколько. */ car?: number; /** Не сама вещь, а место в её вагоне. */ on?: readonly [number, number, number]; point?: string; aboard?: boolean; /** Ключ слова, если у места нет своего. */ word?: string; /** Только пока поезд стоит. */ still?: boolean; /** Метка горит всё время, и разбитое окно её не уводит. */ keen?: true; /** Кто стоит на месте. */ who?: string; /** Зовут сойти: ближайшие ступени своего вагона, снаружи метки нет. */ alight?: boolean };
+type Want = { item?: string | readonly [string, string]; /** Пока вещь ни у кого, ищем её, потом следующее. */ then?: Want; fit?: string; /** Вещь только этого вагона: таких в поезде несколько. */ car?: number; /** Не сама вещь, а место в её вагоне. */ on?: readonly [number, number, number]; point?: string; aboard?: boolean; /** Ключ слова, если у места нет своего. */ word?: string; /** Только пока поезд стоит. */ still?: boolean; /** Метка горит всё время, и разбитое окно её не уводит. */ keen?: true; /** Кто стоит на месте. */ who?: string; /** Зовут сойти: ближайшие ступени своего вагона, снаружи метки нет. */ alight?: boolean; /** Место на лавке рядом с тем, кто уже сел. */ seat?: true; /** Вещь в караулке главы 3: ведём ходом, а не сквозь стену. out — обратно к поезду. */ cave?: 'in' | 'out' };
 /** Ключ — задание и шаг. Чего здесь нет, у того нет одного места. */
 const WANT: Record<string, Want> = {
   'ch1.wake.0': { item: ['ticket_left', 'ticket_right'] },
@@ -25,8 +25,8 @@ const WANT: Record<string, Want> = {
   'ch1.ride.1': { fit: 'brake' }, 'ch1.tree.0': { item: 'saw' }, 'ch1.tree.1': { point: 'tree' }, 'ch1.go_on.0': { aboard: true },
   'ch2.gate.0': { item: 'crank_broken' }, 'ch2.iron.0': { point: 'iron', keen: true }, 'ch2.crank.0': { aboard: true, then: { fit: 'workbench' } }, 'ch2.winch.0': { point: 'winch', keen: true }, 'ch2.winch.1': { point: 'winch', keen: true },
   'ch2.steam.0': { fit: 'firebox' }, 'ch2.depart.0': { fit: 'handbrake' }, 'ch2.depart.1': { aboard: true }, 'ch2.depart.2': { fit: 'throttle' },
-  'ch3.tunnel.0': { fit: 'throttle' }, 'ch3.mirror.0': { point: 'mirror', keen: true }, 'ch3.lamp.0': { item: 'spare_lamp', then: { point: 'lamp' }, keen: true }, 'ch3.lamp.1': { fit: 'lamp', car: 2, on: SCONCE, keen: true },
-  'ch3.sit.0': { aboard: true }, 'ch3.leave.0': { aboard: true }, 'ch3.leave.1': { fit: 'throttle' },
+  'ch3.tunnel.0': { fit: 'throttle' }, 'ch3.mirror.0': { point: 'mirror', keen: true }, 'ch3.lamp.0': { item: 'spare_lamp', then: { point: 'lamp' }, keen: true, cave: 'in' }, 'ch3.lamp.1': { fit: 'lamp', car: 2, on: SCONCE, keen: true, cave: 'out' },
+  'ch3.sit.0': { aboard: true, seat: true, keen: true }, 'ch3.leave.0': { aboard: true }, 'ch3.leave.1': { fit: 'throttle' },
   'ch4.brake.0': { fit: 'brake' }, 'ch4.lever.0': { point: 'lever', keen: true }, 'ch4.board.0': { aboard: true }, 'ch4.board.1': { aboard: true, then: { fit: 'throttle', still: true } }, 'ch4.stock.0': { point: 'fuel', keen: true }, // топливо или колонка: game/game.ts, places()
   'ch4.go.0': { aboard: true }, 'ch4.go.1': { aboard: true, then: { fit: 'firebox' } }, 'ch4.go.2': { aboard: true, then: { fit: 'throttle' } }, 'ch4.chase.0': { fit: 'firebox' },
   'ch5.come.0': { point: 'glass5' }, 'ch5.come.1': { point: 'entry5' }, 'ch5.check.0': { who: 'controller' }, 'ch5.home.0': { aboard: true }, 'ch5.home.1': { fit: 'throttle' }, 'ch5.light.1': { alight: true }, // у ожидания метки нет: место видно и так
@@ -37,8 +37,20 @@ const FIRE: Want = { fit: 'firebox' }, LOGS: Want = { item: 'wood', then: FIRE }
 const BLAME: Record<string, Want> = { 'fail.handbrake': { fit: 'handbrake' }, 'fail.water': { point: 'column', word: 'prop.watertower' }, 'fail.fuel_low': { point: 'fuel' } };
 /** Вход на станцию главы 5 с дальнего торца, а смотрят в окно с другого. Ведём вокруг дома, вдоль очереди: угол, угол, дверь; кто уже внутри, того к лампе. Дом стоит по осям, x 7–15, z 144–162. */
 export const around5 = (x: number, z: number): { x: number; z: number; word: string } | null => x > 6.8 && z > 144.5 && z < 161.8 ? { x: 10, z: 157, word: 'ui.goal.room5' } : z >= 161.8 && x > 5 ? { x: 4.4, z: 162.5, word: 'ui.goal.entry5' } : z > 145 ? { x: 4.6, z: 142.8, word: 'ui.goal.entry5' } : null;
+/** Галерея главы 3: вход со станции, углы, дверь караулки, углы, второй вход. Числа — drifts в data/biomes/ch3.json. */
+const LOOP = [[-94.4, 948.6], [-105.6, 947.6], [-110.2, 963], [-109.3, 973.2], [-107, 986.9], [-98.8, 1000.2], [-90, 997.4]] as const, DOOR = 3, NEAR = 1.6;
+export const inHut = (x: number, z: number): boolean => x < -110.6 && x > -118 && z > 970.4 && z < 977;
+/** Куда идти к караулке (home — обратно к поезду): следующий угол хода, со станции — ближний вход. null — дальше видно и так. */
+export const hut3 = (x: number, z: number, home = false): { x: number; z: number; word: string } | null => {
+  const to = (i: number, word: string) => ({ x: LOOP[i]![0], z: LOOP[i]![1], word }), far = (i: number) => Math.hypot(x - LOOP[i]![0], z - LOOP[i]![1]), out = 'ui.goal.out', hut = 'ui.goal.lamp';
+  if (inHut(x, z)) return home ? to(DOOR, out) : null;
+  let k = -1, d = 2.2; for (let i = 0; i + 1 < LOOP.length; i++) { const [ax, az] = LOOP[i]!, [bx, bz] = LOOP[i + 1]!, u = bx - ax, v = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * u + (z - az) * v) / (u * u + v * v))), q = Math.hypot(x - ax - u * t, z - az - v * t); if (q < d) { d = q; k = i; } }
+  if (k < 0) return home ? null : to(far(0) < far(LOOP.length - 1) ? 0 : LOOP.length - 1, 'ui.goal.enter');
+  const up = k < DOOR; if (!home) { if (far(DOOR) < NEAR) return null; let i = up ? k + 1 : k; if (i !== DOOR && far(i) < NEAR) i += up ? 1 : -1; return to(i, hut); }
+  let i = up ? k : k + 1; if (far(i) < NEAR) i += up ? -1 : 1; return i < 0 || i >= LOOP.length ? null : to(i, out);
+};
 /** Ближе скольких метров слово у стрелки гаснет: дальше говорит кнопка. Выход подписан до самых ступеней, иначе стрелку принимают за «сзади». */
-export const hides = (word: string): number => word === 'ui.goal.out' ? 0 : word === 'ui.goal.window' ? 1.5 : 4;
+export const hides = (word: string): number => word === 'ui.goal.out' ? 0 : word === 'ui.goal.seat' ? 1 : word === 'ui.goal.window' ? 1.5 : 4;
 /** Подсказка, которая стоит, пока её не сделали: по дороге домой зовём сесть, пока не сели. */
 /** Своя поза по сети всегда 0, поэтому «сидит» берём битом состояния (data/STATE.md). */ export const lasts = (step: string, state = 0): boolean => step === 'ch5.light.0' && (state & SITS) === 0;
 export interface Goal { /** Сейчас open: задание и шаг, '' — нет. */ readonly step: string; /** До цели по земле, м. */ readonly far: number; /** Как назвать место: ключ слова. */ readonly word: string; find(out: Spot, points?: Points): boolean; /** Отказали из-за другой вещи: 10 секунд метка ведёт к ней. */ blame(key: string): void; /** Метку показывают, не дожидаясь её очереди. */ readonly blamed: boolean }
@@ -55,9 +67,14 @@ export function createGoal(net: Net): Goal {
   const at = (w: Want, out: Spot, me: NetEntity, points?: Points): boolean => {
     if (w.still && s.train.v > 0.5) return false;
     if (w.who) { const e = look(Kind.monster, w.who, me); word = 'ui.goal.check5'; return !!e && !me.frame && put(out, e.wx, e.wy + 1.3, e.wz, me); }
+    if (w.seat && me.frame) {
+      const m = s.mates.find((q) => q.id !== s.me), e = m && s.entities.get(m.id), b = e?.target ? s.entities.get(e.target) : undefined, p = b && s.frames[b.frame]; if (!e || !b || !p || b.typeName !== 'bench' || me.target === b.id) return false;
+      word = 'ui.goal.seat'; if (b.frame !== me.frame) return through(b.frame, out, me); toWorld(p, beside(b.x, e.x), b.y + 0.3, b.z + Math.cos(b.yaw) * 0.26, step3); return put(out, step3.x, step3.y, step3.z, me);
+    }
     if (w.alight) { word = 'ui.goal.out'; return me.frame > 0 && down(out, me); }
     if (w.item || w.fit) {
       if (!seen || s.entities.get(seen.id) !== seen || performance.now() > next) { next = performance.now() + 400; const hero = (s.mates.find((m) => m.id === s.me)?.hero ?? 0) & 1; seen = w.fit ? look(Kind.build, w.fit, me, w.car) : look(Kind.item, typeof w.item === 'string' ? w.item : w.item![hero]!, me); }
+      const q3 = w.cave && seen && !me.frame && (w.cave === 'out' || inHut(seen.wx, seen.wz)) ? hut3(me.wx, me.wz, w.cave === 'out') : null; if (q3) { word = q3.word; return put(out, q3.x, me.wy + 1, q3.z, me); }
       if (seen) word = `${w.fit ? 'build' : 'item'}.${seen.typeName}`; if (seen && seen.frame && !me.frame && enter(seen.frame, out, me)) { word = 'ui.goal.enter'; return true; } if (seen && seen.frame && me.frame && seen.frame !== me.frame && through(seen.frame, out, me)) return true; const p = seen && w.on && s.frames[seen.frame]; if (p) { toWorld(p, w.on![0], w.on![1], w.on![2], step3); word = 'ui.goal.sconce'; return put(out, step3.x, step3.y + 0.2, step3.z, me); } if (seen) return put(out, seen.wx, seen.wy + 0.12, seen.wz, me); return w.then ? at(w.then, out, me, points) : false;
     }
     if (w.point === 'entry5' && !me.frame) { const q = around5(me.wx, me.wz); if (q) { word = q.word; return put(out, q.x, me.wy + 1, q.z, me); } }

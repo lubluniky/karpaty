@@ -12,7 +12,7 @@ import type { Eyes } from './camera.ts';
 import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, PEACE, RECIPES } from './data.ts';
 import type { Hero } from './hero.ts';
 import { clamp, turn } from './math.ts';
-import { car, SCONCE, toLocal, toWorld, type Pose } from './train.ts';
+import { beside, car, SCONCE, toLocal, toWorld, type Pose } from './train.ts';
 import { touch } from './touch.ts';
 import type { Want } from './want.ts';
 
@@ -143,14 +143,16 @@ export class Reach {
       if (deed === 'plank') deed = this.bench();
       if (deed === 'crank') deed = winch(v.e.state, this.count('crank')); if (v.name === 'gate' && turned(v.e.state) >= 100) deed = 'none'; // ворота подняты
       const dead = v.name === 'lamp', at = poses[v.e.frame]; if (dead && (v.e.frame !== 2 || !at || this.count('spare_lamp') < 1)) deed = 'none'; // лампу вагона трогают, только когда есть чем заменить
-      if (deed === 'sit' && this.held().startsWith('ticket')) deed = 'none'; // читают билет: лавка не перебивает
+      // Напарник сел: рядом с ним зовём сесть по всему свободному месту, хоть он и загораживает. Сам уже сидишь — своя лавка и чужие молчат.
+      const by = deed === 'sit' && !!m && m.e.target === v.id && m.e.frame === v.e.frame && !!at; if (deed === 'sit' && h.sit > 0.5 && (this.net.state.entities.get(me)?.target === v.id || !by)) deed = 'none';
+      if (deed === 'sit' && !by && this.held().startsWith('ticket')) deed = 'none'; // читают билет: лавка не перебивает
       if (deed === 'saw' && v.e.hp <= 0) deed = 'none'; // уже распилена
       if (h.frame > 1 && deed !== 'none' && deed !== 'door' && deed !== 'revive' && deed !== 'build' && v.e.frame === h.frame && this.apart(h, v)) deed = 'none'; // вещь за стеной или закрытой дверью: сервер её не даст (act.go, reach), и дверь она не перебивает
       if (v.name === 'window' && deed === 'build' && this.boards() && !this.reaches(v, h, d)) deed = 'none'; // щит ставят только вплотную и лицом к окну
       if (v.name === 'table5' && !this.beings.paper) deed = 'none'; // билет в руке, на столике пусто
       if ((talk && LEVERS.has(deed)) || (gate && deed !== 'pick' && deed !== 'revive')) deed = 'none';
       if (STEP.has(v.name) && deed !== 'none' && Math.hypot(v.x - h.at.x, v.z - h.at.z) > HANDY) { deed = 'none'; const x = v.x - o.x, z = v.z - o.z; if (x * d.x + z * d.z > 0.9 * Math.hypot(x, z) * Math.hypot(d.x, d.z)) nigh = v.name; }
-      let asked = this.want.has(v.name); if (asked) size *= 1.5; // то, что просит задание, ловится легче
+      let asked = this.want.has(v.name) || by; if (by) size = 0.5; else if (asked) size *= 1.5; // то, что просит задание, ловится легче
       if (v.name === 'firebox' && !asked && this.hungry()) asked = true; // топка гаснет, дрова есть: регулятор над ней её не заслоняет
       if ((deed === 'door' || deed === 'sit') && h.canLeap && h.leap.sure) continue; if (deed === 'door') { if (!foe) { const t = this.leaf(v, o, d, poses[v.e.frame]); if (t > 0 && t < REACH && t < wall && 0.4 + t * 0.12 < best) { best = 0.4 + t * 0.12; this.set(deed, v); this.spot.copy(d).multiplyScalar(t).add(o); } continue; } } // смотрят на лестницу или в люк: дверь и лавка рядом молчат
       if (deed === 'none' || (foe && deed !== 'revive' && !HOLDS.has(deed))) continue;
@@ -158,12 +160,13 @@ export class Reach {
         const t = touch(v, o, d, 0.02 + this.assist * 0.3); if (t > 0 && t < REACH && (t < wall || asked)) { const q = t * 0.12 - (asked ? 2 : 0); if (q < best) { best = q; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); } continue; }
       }
       const lean = LEAN[v.name]; let vx = v.x, vz = v.z; if (lean) { up = lean[0]; vx += Math.sin(v.e.yaw) * lean[1]; vz += Math.cos(v.e.yaw) * lean[1]; }
+      if (by) { toWorld(at!, beside(v.e.x, m!.e.x), v.e.y + 0.1, v.e.z + Math.cos(v.e.yaw) * 0.26, this.lain); vx = this.lain.x; vz = this.lain.z; up = this.lain.y - v.y; }
       const p = deed === 'revive' ? this.beings.body(v, 0, this.lain) : dead ? (toWorld(at!, SCONCE[0], SCONCE[1], SCONCE[2], this.lain), this.lain) : this.lain.set(vx, v.y + up, vz), x = p.x - o.x, y = p.y - o.y, z = p.z - o.z, t = x * d.x + y * d.y + z * d.z;
       if (deed === 'revive') { // лежит у ног: поднимаем, даже если смотрят поверх него
         const l = Math.hypot(x, z), a = x * d.x + z * d.z, f = Math.hypot(d.x, d.z); if (best > -3 && l < 1.8 && v.d2 < NEAR2 && Math.abs(y) < 2 && (l < 0.6 || a > LOOK * l * f)) { best = -3; this.set(deed, v); this.spot.copy(p); continue; }
         if (v.d2 >= NEAR2) continue; // дальше NEAR2 не зовём: у самого края сервер (2,3 м) может отказать, и кнопка горела бы впустую, пока у лежащего идёт время
       } else if (t * t < LOOK * LOOK * (x * x + y * y + z * z)) continue; // за плечом и сбоку не предлагаем
-      if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive' && v.name !== 'place1')) continue;
+      if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive' && v.name !== 'place1' && !by)) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
       const score = off / lim + t * 0.12 + (deed === 'revive' ? -4 : deed === 'sit' || IDLE.has(v.name) || (deed === 'build' && !this.boards()) ? 1 : 0) - (asked ? 1.2 : 0); // вещь на лавке важнее лавки
       if (v.name === 'look' && score - 1 < glance) { glance = score - 1; peek = v; }
