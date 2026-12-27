@@ -12,6 +12,8 @@ export interface UiHooks {
   onSettings(s: Settings): void;
   /** В крафте выбрали постройку: окно уже закрыто, игра показывает призрак. recipe — номер рецепта из net.state.recipes. */
   onBuild(recipe: number): void;
+  /** Тема из трёх нот (docs/story/README.md): когда её начать и когда убрать, решает интерфейс. */
+  onTheme?(which: 'open' | 'end' | null): void;
 }
 export interface Ui {
   readonly settings: Settings;
