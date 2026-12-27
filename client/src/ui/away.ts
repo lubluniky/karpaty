@@ -1,6 +1,6 @@
 /** Тихая строка, пока напарник не на связи: что с ним и что с миром. */
 import type { Net } from '../net/types.ts';
-import { nameOf } from './goal.ts';
+import { nameOf } from './who.ts';
 import { el, Txt } from './dom.ts';
 import { onLang, t } from './i18n.ts';
 

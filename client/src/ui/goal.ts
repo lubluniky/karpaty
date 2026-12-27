@@ -1,12 +1,9 @@
 /** Где вещь из задания. Место берём у живых предметов из сети: сдвинули вещь или поезд — метка идёт следом. */
 import type { Net, NetEntity } from '../net/types.ts';
 import { Kind } from '../net/proto.gen.ts';
-import { t } from './i18n.ts';
 
 /** Главное задание: первое несделанное. Щиты на окна по желанию, поэтому уступают любому другому. */
 export const chief = <Q extends { id: string; done: boolean }>(quests: readonly Q[]): Q | null => { let side: Q | null = null; for (let i = 0; i < quests.length; i++) { const q = quests[i]!; if (q.done) continue; if (!q.id.endsWith('.windows')) return q; side ??= q; } return side; };
-/** Имя напарника; бота и того, кто пришёл без имени, зовём другом. */
-export const nameOf = (m: { name: string } | null | undefined): string => m?.name.trim() || t('ui.friend');
 
 export interface Spot { x: number; y: number; z: number }
 export type Points = Record<string, { x: number; z: number; y?: number } | undefined>;
