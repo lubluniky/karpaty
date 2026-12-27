@@ -44,9 +44,10 @@ type fightPair struct {
 	a, b   float64
 	afk    bool
 	heroes int
+	runs   bool // the first one does not wait for the second
 }
 
-var fightPairs = []fightPair{{"средняя", 0.5, 0.5, false, 2}, {"плохая", 0, 0, false, 2}, {"идеальная", 1, 1, false, 2}, {"средний и новичок", 0.6, 0, false, 2}, {"средний и АФК", 0.5, 0.5, true, 2}, {"один", 0.5, 0, false, 1}}
+var fightPairs = []fightPair{{"средняя", 0.5, 0.5, false, 2, false}, {"плохая", 0, 0, false, 2, false}, {"идеальная", 1, 1, false, 2, false}, {"средний и новичок", 0.6, 0, false, 2, false}, {"средний и АФК", 0.5, 0.5, true, 2, false}, {"один", 0.5, 0, false, 1, false}, {"средний бросает новичка", 0.6, 0, false, 2, true}}
 
 func playFight(seed int64, k fightPair) (out fight) {
 	r := New()
@@ -99,7 +100,7 @@ func playFight(seed int64, k fightPair) (out fight) {
 	var bots []*bot
 	for i := range k.heroes {
 		p := g.Enter(string(rune('a'+i)), uint8(i))
-		bots = append(bots, &bot{g: g, r: r, p: p, skill: []float64{k.a, k.b}[i], target: -1, rnd: rand.New(rand.NewSource(seed*7 + int64(i)))})
+		bots = append(bots, &bot{g: g, r: r, p: p, skill: []float64{k.a, k.b}[i], runs: k.runs, target: -1, rnd: rand.New(rand.NewSource(seed*7 + int64(i)))})
 	}
 	for g.Now < 45*60 && !r.s.Done {
 		left := k.afk && r.s.Quests[r.ch.quest("radio")].Done

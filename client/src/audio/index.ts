@@ -2,7 +2,7 @@
  *  Слушатель всегда стоит в нуле, а мир двигаем вокруг него: так не нужны AudioListener.positionX, которых нет в части Safari. */
 import type { Vector3 } from 'three';
 import { decode, markAt, type Bank, type Clip, type Loaded } from './bank.ts';
-import { NAMES } from './names.ts';
+import { NAMES, WAVE } from './names.ts';
 
 export interface TrainSound { v: number; fire?: number; pressure?: number; throttle?: number; brake?: number }
 export interface LoopHandle { move(x: number, y: number, z: number): void; gain(k: number): void; rate(k: number): void; stop(): void }
@@ -149,7 +149,7 @@ const own = Object.values(L), extra: Loop[] = [];
 
 // ——— поезд ———
 /** Паровоз: место, ход, нагрузка. Пока игра не зовёт train(), догадываемся по движению слушателя. */
-const T = { x: 0, y: 0, z: 0, dx: 0, dz: 1, v: 0, a: 0, fire: 0.6, pressure: 1, throttle: -1, brake: 0, known: false, seen: false, beat: 0, left: 0.1, moving: false, stopAt: -1e3, tick: 0, front: false, lastYaw: 0, curve: 0, turn: 0 };
+const T = { x: 0, y: 0, z: 0, dx: 0, dz: 1, v: 0, a: 0, fire: 0.6, pressure: 1, throttle: -1, brake: 0, known: false, seen: false, beat: 0, left: 0.1, moving: false, stopAt: -1e3, goneAt: -1e3, tick: 0, front: false, lastYaw: 0, curve: 0, turn: 0 };
 const at: P3 = { x: 0, y: 0, z: 0 };
 /** Точка поезда в dist метрах позади будки. */
 function back(dist: number, up = 0.6): P3 { at.x = T.x - T.dx * dist; at.y = T.y + up; at.z = T.z - T.dz * dist; return at; }
@@ -165,25 +165,39 @@ function joint(power: number): void {
   }
 }
 
+/** Сцепка номер i: первая сразу за паровозом, третья — хвост. В своём вагоне её слышно и телом, поэтому мимо стены, которая глушит улицу; к ней низ — удар рамы. */
+const HITCH = [3, 14, 24.5] as const;
+function clank(t: number, gain: number): void {
+  const home = now_.inside! > 0.5 || now_.cab! > 0.5;
+  for (let i = 0; i < 3; i++) {
+    const pos = { ...back(HITCH[i]!) }, near = home && Math.hypot(pos.x - me.x, pos.z - me.z) < 9, o: Shot = { at: t + WAVE[i]!, pos, gain: gain * (1 - i * 0.14), bus: near ? 'near' : undefined, ref: 8 };
+    shot('train.couple', o); if (near) shot('train.couple', { ...o, at: o.at! + 0.03, gain: gain * 0.6, rate: 0.55 });
+  }
+}
 function halt(t: number): void {
+  if (t - T.stopAt < 2) return; // событие остановки и сам ход говорят об одном
   // Всё обрывается слоями: буфера, пар, потом металл остывает, и только потом возвращается лес.
-  T.stopAt = t; T.tick = t + 3.2;
-  for (let i = 0; i < 3; i++) shot('train.couple', { at: t + 0.04 + i * 0.19, pos: { ...back(8 + i * CAR) }, gain: 0.8 - i * 0.15 });
+  T.stopAt = t; T.tick = t + 3.2; clank(t, 0.7);
   shot('steam.burst', { at: t + 0.8, pos: { ...back(-3) }, gain: 0.9 }); shot('steam.burst', { at: t + 3.1, pos: { ...back(-2) }, gain: 0.4 });
   shot('metal.settle', { at: t + 2.2, pos: { ...back(9) }, gain: 0.8 }); shot('metal.settle', { at: t + 6.5, pos: { ...back(1) }, gain: 0.6 });
 }
-function start(t: number): void { for (let i = 0; i < 3; i++) shot('train.couple', { at: t + 0.05 + i * 0.24, pos: { ...back(5 + i * CAR) }, gain: 0.85 - i * 0.12 }); }
+/** Тронулись: цилиндры выдыхают, сцепки натягиваются одна за другой, кузов скрипит, и сразу первый удар поршня. Дальше такт считает путь: удары редкие и учащаются сами. */
+function start(t: number): void {
+  T.goneAt = t; T.left = 0.05; clank(t, 0.95); shot('steam.burst', { at: t, pos: { ...back(-5, 0.4) }, gain: 1, bus: 'near', ref: 9 });
+  if (now_.inside! > 0.5 || now_.cab! > 0.5) shot('forest.creak', { at: t + 0.5, pos: { x: me.x, y: me.y + 0.6, z: me.z }, gain: 0.5, bus: 'near', rate: 0.8 });
+}
 
 function train(t: number, dt: number): void {
   const v = now_.ride! * 14, a = dt > 0 ? (v - T.v) / dt : 0; T.v = v; T.a += (a - T.a) * clamp(dt * 3);
-  if (!T.moving && v > 0.35) { T.moving = true; if (T.seen) start(t); } else if (T.moving && v < 0.12) { T.moving = false; halt(t); } T.seen = true;
+  if (!T.moving && v > 0.35) { T.moving = true; } else if (T.moving && v < 0.12) { T.moving = false; halt(t); } T.seen = true;
   const inside = now_.inside!, cab = now_.cab!, out = 1 - inside, k = v / 14, load = T.throttle >= 0 ? clamp(T.throttle * 1.2 + (T.a > 0.05 ? 0.25 : 0)) : T.a > 0.04 ? 1 : T.a < -0.25 ? 0 : 0.55;
   // Выхлоп слышен порознь, пока ухо их различает, дальше сливается в гул.
   // Такт считаем по пути, а не по времени: на первых сантиметрах следующий выхлоп был бы через пять секунд.
   T.left -= v * dt; if (T.left < -BEAT) T.left = 0;
   while (v > 0.05 && T.left < v * 0.1) {
-    const g = (0.45 + 0.55 * load) * (1 - clamp((v - 6) / 5)); T.beat = (T.beat + 1) & 3;
-    if (load > 0.02 && g > 0.05) shot('loco.chuff', { at: t + Math.max(0, T.left) / v, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 }); T.left += BEAT;
+    const first = 1 - clamp((t - T.goneAt - 6) / 6); // первые удары несут на себе всю минуту: в салоне их слышно сквозь стену
+    const g = (0.45 + 0.55 * load) * (1 - clamp((v - 6) / 5)) * (1 + 0.35 * first); T.beat = (T.beat + 1) & 3;
+    if (load > 0.02 && g > 0.05) shot('loco.chuff', { at: t + Math.max(0, T.left) / v, pos: { ...back(-5.5, 2.6) }, gain: g, beat: T.beat, rate: 1 + k * 0.12, ref: 7 + 9 * first * inside }); T.left += BEAT;
   }
   const nose = back(-5.5, 2.6); L.run.move(nose.x, nose.y, nose.z).gain(clamp((v - 4.5) / 4) * (0.35 + 0.65 * load) * TRIP).rate(clamp(v / 10, 0.55, 1.45)); L.drift.move(nose.x, nose.y, nose.z).gain(clamp(v / 3) * (1 - load) * 0.8).rate(0.8 + k * 0.4);
   const boiler = back(-2, 1.2); L.idle.move(boiler.x, boiler.y, boiler.z).gain((0.75 - 0.45 * clamp(v / 4)) * (0.06 + 0.94 * Math.sqrt(clamp(T.pressure))));
@@ -305,7 +319,7 @@ export const audio = {
   },
   play(name: string, pos?: Vector3 | P3, volume = 1): void {
     if (!ctx || !bank) return; const t = ctx.currentTime;
-    if (name === 'rail_joint') { joint(volume); return; }
+    if (name === 'rail_joint') { joint(volume); return; } if (name === 'depart') { start(t); return; } if (name === 'arrive') { halt(t); return; }
     if (now_.snow! > 0.5 && (name === 'step_forest' || name === 'step_gravel')) name = 'step_snow';
     const say = name in bank.voice ? name : `${name}@0` in bank.voice ? `${name}@${Math.random() < 0.5 && `${name}@1` in bank.voice ? 1 : 0}` : '';
     if (say) { speak(say, pos ? { x: pos.x, y: pos.y, z: pos.z } : null); return; }
