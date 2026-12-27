@@ -1,36 +1,38 @@
-// Третий в отражении: в чёрном окне за спиной игрока стоит человек, обернёшься — никого.
-//   tools/qa/gpu.sh wagon-third --run 'node client/sandbox/montage/third.mjs'   → out/t-<вид>.png, цена зеркала в конце
+// Третий в отражении, в настоящей игре: с каждого места у столика до, во время и после, плюс цена снимка.
+//   tools/qa/gpu.sh wagon-third --run 'node client/sandbox/montage/third.mjs [место …]'   → out/t-<место>-<миг>.png
 import { mkdirSync } from 'node:fs';
-import { AnimNames } from '../../src/net/proto.gen.ts';
 import { goto, launch, openFrozen, serve } from '../../../tools/qa/page.mjs';
 
 const page = 'index.html?auto=1&fake=1&spot=wagon&speed=12&n=0&calm=1', at = (x, z, yaw, pitch) => ({ s: 900, v: 12, frame: 2, x, z, yaw, pitch, held: 4 });
-const LOOK = at(-0.7, 2.1, -84, -5), BACK = at(-0.7, 2.1, 96, -5), size = '1194x834', srv = await serve(), out = []; mkdirSync('out', { recursive: true });
-/**
- * way: mirror — плоское зеркало каждый кадр, cube — один снимок салона с гостем внутри. dark — во сколько раз гость темнее обычного, more — сила отражения (в игре 3).
- * low — игрок сидит. Стоя он видит гостя без головы: верх окна на 3 см выше глаз. pos и turn — где гость и куда лицом, anim — поза, size — рост для снимка: у стены он крупнее, чтобы из окна выглядел как надо.
- */
-const AISLE = { pos: [0.22, 1.05, 2.42], turn: -1.87, anim: 'stare' }, BENCH = { pos: [0.68, 1.05, 2.62], turn: 3.14, anim: 'sit' }, WALL = { pos: [0.8, 0.735, 2.52], turn: -1.87, anim: 'stare', size: 1.3 };
-const SHOTS = [['cube', LOOK, { way: 'cube', dark: 0.16, more: 4, low: true, ...WALL }], ['clean', LOOK, { way: 'cube', dark: 1, more: 4, low: true, ...WALL, alone: true }], ['mirror', LOOK, { way: 'mirror', dark: 0.16, more: 4, low: true, ...AISLE }], ['back', BACK, { way: 'cube', dark: 0.16, more: 4, low: true, ...WALL }]].filter(([n]) => process.argv.length < 3 || process.argv.includes(n));
-const put = async ({ way, dark, more, low, pos, turn, size = 1, anim, alone: empty }) => {
-  const { engine: e, game } = globalThis.karpaty, w = game.roll.saloons.get(2), g = (w.ghost ??= w.guest()), gl = w.glass, i = e.renderer.info, off = [], nap = (ms) => new Promise((r) => setTimeout(r, ms));
-  for (let k = 0; k < 80 && !g.ready; k++) await nap(100);
-  // заглушка напарника в кадре лишняя
-  const mate = game.beings?.mate; (mate?.actor?.root ?? mate?.root)?.scale.setScalar(0.001);
-  if (low) Object.defineProperty(game.hero, 'crouch', { get: () => 1, set() {} }); globalThis.karpatyStep(40);
-  g.root.position.set(...pos); g.root.rotation.set(0, turn, 0); g.root.scale.setScalar(size); w.group.add(g.root); g.setState(anim, 0); for (let k = 0; k < 90; k++) g.update(1 / 60, 0); gl.mirrored = more;
-  g.root.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) { m.color?.multiplyScalar(dark); m.envMapIntensity = 0; m.roughness = 1; m.roughnessMap = null; m.metalness = 0; m.metalnessMap = null; m.needsUpdate = true; } });
-  const alone = (f) => { for (const s of [e.world, e.scene]) for (const o of s.children) if (o !== w.group && o !== e.world && o.visible && !o.isLight) { o.visible = false; off.push(o); } f(); for (const o of off) o.visible = true; off.length = 0; };
-  if (empty) g.root.visible = false;
-  const auto = i.autoReset; i.autoReset = false; const run = () => { const c = i.render.calls, q = i.render.triangles; if (way === 'cube') { const eye = w.group.worldToLocal(e.camera.getWorldPosition(g.root.position.clone())); alone(() => gl.shoot(e.renderer, e.scene, eye)); } else if (way === 'mirror') { const m = gl.root.material; if (m.defines.MIRROR === undefined) { m.defines.MIRROR = ''; m.needsUpdate = true; } alone(() => gl.mirror(e.renderer, e.scene, e.camera, 'r2', 640)); } return [i.render.calls - c, Math.round((i.render.triangles - q) / 1000)]; };
-  run(); await nap(1500); const [c, t] = run(); i.autoReset = auto; g.root.visible = false; globalThis.karpatyStep(1); const y = w.group.worldToLocal(e.camera.getWorldPosition(g.root.position.clone())).y; return `${way}: глаза ${y.toFixed(2)}, вызовов ${c}, тысяч треугольников ${t}, гость ${g.ready ? 'готов' : 'не приехал'}`;
+/** Лавка у окна и у прохода, вторая лавка, на корточках перед столиком. stand — стоя: прийти не должен. */
+const SEATS = {
+  window: at(-0.93, 2.8, -159, -2), aisle: at(-0.51, 2.8, -135, -2), across: at(-0.51, 1.4, -45, -2), near: at(-0.93, 1.4, -21, -2), low: at(-0.7, 2.1, -84, -3), stand: at(-0.7, 2.1, -84, -5),
+  l2: at(0.51, 2.8, 135, -2), r4: at(-0.51, 0, -135, -2), l6: at(0.51, -2.8, 135, -2), r1: at(-0.93, 4.17, -159, -2) }, PANE = { l2: 'l2', r4: 'r4', l6: 'l6', r1: 'r1' };
+const [size, only] = [process.env.SIZE ?? '1194x834', process.argv.slice(2)], srv = await serve(), out = []; mkdirSync('out', { recursive: true });
+const arm = async ({ name, pane }) => {
+  const { engine: e, game } = globalThis.karpaty, w = game.roll.saloons.get(2), g = w.ghostly, h = game.hero, i = e.renderer.info, gl = e.renderer.getContext(), nap = (ms) => new Promise((r) => setTimeout(r, ms)), clock = () => Performance.prototype.now.call(performance);
+  const n = game.q.net, s0 = n.state;
+  // напарника в вагоне нет, как и требует сцена; сидящему сервер называет его лавку
+  const m = game.beings.mate?.e.id; if (m !== undefined) { s0.entities.delete(m); game.beings.leave(m); }
+  if (name === 'low') Object.defineProperty(h, 'crouch', { get: () => 1, set() {} });
+  else if (name !== 'stand') { const b = [...s0.entities.values()].filter((x) => x.frame === 2 && s0.types[x.type] === 'bench').sort((a, c) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(c.x - h.x, c.z - h.z))[0]; s0.entities.get(s0.me).target = b.id; }
+  globalThis.karpatyStep(60);
+  const real = g.shoot.bind(g); g.shoot = (p) => { const c = i.render.calls, q = i.render.triangles, a = i.autoReset; i.autoReset = false; gl.finish(); const t0 = clock(); real(p); const cpu = clock() - t0; gl.finish(); globalThis.cost = `${i.render.calls - c} вызовов, ${Math.round((i.render.triangles - q) / 1000)} тыс., процессор ${cpu.toFixed(1)} мс, с картой ${(clock() - t0).toFixed(1)}`; i.autoReset = a; };
+  const ok = w.third(pane, 5, 30, () => true); for (let k = 0; k < 120 && !g.warm; k++) await nap(100);
+  for (let k = 0; k < 90 && !g.busy; k++) globalThis.karpatyStep(1);
+  const s = g.spot; return `глаз ${[12, 13, 14].map((k) => g.cam.elements[k].toFixed(2))}; взведён ${ok}, прогрет ${g.warm}, пришёл ${g.busy}, стоит x ${s.x.toFixed(2)} z ${s.z.toFixed(2)}; ${globalThis.cost ?? 'снимка не было'}`;
 };
-const b = await launch();
-try {
-  await Promise.all(SHOTS.map(async ([name, view, how]) => {
-    const q = { page, at: view }, p = await openFrozen(b, srv.url, q, { size }); await goto(p, q, 90);
-    out.push([name, await p.evaluate(put, { ...how, anim: AnimNames.indexOf(how.anim) }), [...new Set(p.errors)].join(' | ').slice(0, 300)]); await p.screenshot({ path: `out/t-${name}.png`, animations: 'disabled' }); await p.close();
-  }));
-} finally { await b.close(); srv.close(); }
-for (const r of out) console.log(...r);
-process.exit(0);
+const phase = (p) => p.evaluate(() => { const w = globalThis.karpaty.game.roll.saloons.get(2), u = w.glass.root.material.uniforms; return `${w.ghostly.phase}, в стекле ${u.uSnapOn.value}, лампа ${w.level.toFixed(2)}`; });
+const run = async (b, name) => {
+  const q = { page, at: SEATS[name] }, p = await openFrozen(b, srv.url, q, { size }), snap = (n) => p.screenshot({ path: `out/t-${name}-${n}.png`, animations: 'disabled' }), step = (n) => p.evaluate((k) => globalThis.karpatyStep(k), n), say = [];
+  await goto(p, q, 60); say.push(await p.evaluate(arm, { name, pane: PANE[name] ?? 'r2' })); await snap('before');
+  if (name !== 'stand') {
+    await step(14); say.push(`0,23 с: ${await phase(p)}`); await snap('dark'); await step(46); say.push(`1 с: ${await phase(p)}`); await snap('here');
+    await p.evaluate(() => { const h = globalThis.karpaty.game.hero; h.yaw += Math.PI; }); await step(3); say.push(`обернулся: ${await phase(p)}`); await snap('back');
+    await p.evaluate(() => { const h = globalThis.karpaty.game.hero; h.yaw -= Math.PI; }); await step(20); say.push(`снова в окно: ${await phase(p)}`); await snap('after');
+  }
+  out.push(`${name}\n  ${say.join('\n  ')}\n  ошибки: ${[...new Set(p.errors)].join(' | ').slice(0, 400) || 'нет'}`); await p.close();
+};
+const names = Object.keys(SEATS).filter((n) => !only.length || only.includes(n));
+await Promise.all([0, 1, 2, 3].map(async (k) => { const b = await launch(); try { for (const n of names.filter((_, i) => i % 4 === k)) await run(b, n); } finally { await b.close(); } })); srv.close();
+console.log(out.join('\n')); process.exit(0);
