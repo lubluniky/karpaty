@@ -12,6 +12,6 @@ import (
 func newRules(mate bool, own *personal.File) game.Rules {
 	r := rules.New()
 	r.Mate = mate
-	r.Letter = own.Letter
+	r.Personal = own
 	return r
 }

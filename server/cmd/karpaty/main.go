@@ -94,7 +94,8 @@ func main() {
 		}
 		_ = os.Remove(*save + ".bak")
 	}
-	rules := newRules(*mate, &personal.File{Path: *own, Stub: files})
+	private := &personal.File{Path: *own, Stub: files}
+	rules := newRules(*mate, private)
 	if *demo > 0 {
 		rules = &game.Demo{Monsters: *demo}
 	}
@@ -121,7 +122,7 @@ func main() {
 	defer stop()
 	signal.Ignore(syscall.SIGTSTP) // Ctrl+Z would freeze both players
 	st := &station{ts: ts, scr: scr, local: local, https: *https}
-	door := &host.Server{Game: g, Files: files, Name: st.name}
+	door := &host.Server{Game: g, Files: files, Name: st.name, Personal: private}
 	var wg sync.WaitGroup
 	if !*quiet {
 		host.Awake()
