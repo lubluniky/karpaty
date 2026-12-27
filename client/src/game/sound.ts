@@ -3,7 +3,7 @@ import type { Vector3 } from 'three';
 import { Kind, Phase, Weather } from '../net/proto.gen.ts';
 import type { Net } from '../net/types.ts';
 import type { World } from '../world/types.ts';
-import type { audio as Full } from '../audio/index.ts';
+import type { audio as Full, LoopHandle } from '../audio/index.ts';
 import type { Audio } from './art.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Hero } from './hero.ts';
@@ -22,7 +22,7 @@ const HOLD = 2.6;
 export class Sound {
   world: World | null = null;
   private readonly a: Ears; private readonly off: (() => void)[] = []; private readonly later: Later[] = []; private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
-  private t = 0; private chapter = 0; private placed = false; private wake = 0; private rain = 0; private hush = 0; private tick = 0; private knocked = false; private afraid = 0; private relief = 0; private danger = 0; private phase = -1; private sawed = -9; private seen: Seen | null = null; private blank = 0; private feet = 0; private footAt = 0;
+  private t = 0; private chapter = 0; private placed = false; private wake = 0; private rain = 0; private hush = 0; private tick = 0; private knocked = false; private afraid = 0; private relief = 0; private danger = 0; private phase = -1; private sawed = -9; private seen: Seen | null = null; private blank = 0; private hiss: LoopHandle | null = null; private feet = 0; private footAt = 0;
 
   constructor(private readonly net: Net, audio: Audio, private readonly beings: Beings, private readonly hero: Hero, private readonly roll: Rolling) {
     this.a = audio as Ears;
@@ -30,7 +30,7 @@ export class Sound {
       net.on('object', (i: number, st: number) => { const w = this.world; if (!this.placed || st !== 1 || !w || !TREES.has(w.objectType(i))) return; const p = { x: 0, y: 0, z: 0 }; w.objectPos(i, p); this.play('tree_fall', p); }),
     );
   }
-  dispose(): void { for (const f of this.off) f(); }
+  dispose(): void { for (const f of this.off) f(); this.hiss?.stop(); }
   private play(name: string, p?: Spot, volume?: number): void { this.a.play(name, p as Vector3 | undefined, volume); }
   private after(sec: number, f: () => void): void { this.later.push({ t: this.t + sec, f }); }
   /** Всё вокруг уходит на столько секунд. Остаётся то, что рядом, и голос. */
@@ -104,8 +104,12 @@ export class Sound {
     if (s.world.phase !== this.phase) { if (this.phase === Phase.stop && s.world.phase !== Phase.stop) this.ease(); this.phase = s.world.phase; }
 
     // Часы в салоне: стрелка дёргается на месте.
-    if ((this.tick -= dt) <= 0) { this.tick = 1; const c = h.frame === 2 ? car(2)?.fittings.find((x) => x.id === 'clock') : undefined, g = c && this.roll.groups[2]; if (c && g) { const [x, y, z] = c.at, m = g.matrix.elements; this.play('clock_tick', { x: m[0]! * x + m[4]! * y + m[8]! * z + m[12]!, y: m[1]! * x + m[5]! * y + m[9]! * z + m[13]!, z: m[2]! * x + m[6]! * y + m[10]! * z + m[14]! }); } }
+    if ((this.tick -= dt) <= 0) { this.tick = 1; const p = h.frame === 2 ? this.fitting(2, 'clock') : null; if (p) this.play('clock_tick', p); }
+    // Рация в кабине шипит, пока ей не ответили: её находят на слух раньше, чем глазами. Волна то ближе, то дальше.
+    if (this.wake <= 1 && this.asleep()) { const p = this.fitting(1, 'radio'); if (p) { this.hiss ??= a.loop?.('radio.static', p, 0, 'near') ?? null; this.hiss?.move(p.x, p.y, p.z); this.hiss?.gain(0.75 + 0.35 * Math.sin(t * 0.9) * Math.sin(t * 2.3)); } } else if (this.hiss) { this.hiss.stop(); this.hiss = null; }
   }
+  /** Где сейчас эта деталь вагона. */
+  private fitting(f: number, id: string): Spot | null { const c = car(f)?.fittings.find((x) => x.id === id), g = this.roll.groups[f]; if (!c || !g) return null; const [x, y, z] = c.at, m = g.matrix.elements; return { x: m[0]! * x + m[4]! * y + m[8]! * z + m[12]!, y: m[1]! * x + m[5]! * y + m[9]! * z + m[13]!, z: m[2]! * x + m[6]! * y + m[10]! * z + m[14]! }; }
   private wet(): number { const w = this.net.state.world.weather; return w === Weather.storm ? 1 : w === Weather.rain ? 0.7 : 0; }
   /** Самое начало: проснулись и ещё не поговорили с рацией. */
   private asleep(): boolean { const q = this.net.state.quests; if (this.chapter === 1) for (let i = 0; i < q.length; i++) if (!q[i]!.done && (q[i]!.id.endsWith('wake') || q[i]!.id.endsWith('radio'))) return true; return false; }
