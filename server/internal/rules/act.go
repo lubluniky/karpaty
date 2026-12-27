@@ -10,9 +10,16 @@ import (
 // Act is what a player wants. Everything is checked here.
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
-	p.Loading = false // who presses a button sees the game
+	p.Loading = false                                            // who presses a button sees the game
+	if on := a.Do == proto.DoPause && a.N != 0; on != h.paused { // who does anything else is back
+		h.paused = on
+		r.still()
+	}
+	if a.Do == proto.DoPause {
+		return
+	}
 	if h.Down > 0 {
-		if a.Do != proto.DoReady && a.Do != proto.DoPause {
+		if a.Do != proto.DoReady {
 			r.fail(p, "down")
 		}
 		return
