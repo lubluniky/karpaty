@@ -20,7 +20,8 @@ try {
     const form = p.locator('form').first(), box = form.locator('input:not([type=radio])').first(); await box.waitFor({ timeout: 15000 });
     const had = await box.inputValue(); if (!had) await box.fill(name);
     await form.locator('button[type=submit]').click();
-    for (let i = 0; i < 200; i++) { const m = await me(); if (m?.placed && m.link === 'open') return { ...m, had, sec: ((Date.now() - t) / 1000).toFixed(1) }; await sleep(100); }
+    // Первый вход спрашивает яркость: жмём то же, что и человек.
+    for (let i = 0; i < 200; i++) { const m = await me(), more = p.locator('button.go:visible'); if (!m?.placed) for (const x of await more.all()) if (!(await x.evaluate((e) => !!e.closest('form')).catch(() => true))) await x.click({ timeout: 2000 }).catch(() => {}); if (m?.placed && m.link === 'open') return { ...m, had, sec: ((Date.now() - t) / 1000).toFixed(1) }; await sleep(100); }
     throw new Error(`не вошёл: ${JSON.stringify(await me())}`);
   };
   const t0 = Date.now(); await p.goto(url, { timeout: 60000 }); const a = await enter('Гість');
