@@ -18,7 +18,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     if (a.do === Do.work) { const o = { x: 0, y: 0, z: 0 }; z.world.objectPos(a.obj, o); return { deed: 'chop', at: () => [o.x, o.y + 1.1, o.z], long: true }; }
     if (a.do === Do.craft) a = { ...a, id: find('workbench')?.id };
     const e = s.entities.get(a.id); if (!e) return null; const item = e.kind === me()?.kind ? 'revive' : SEE[e.typeName] ?? 'pick', up = item === 'pick' ? 0.12 : item === 'door' ? 1 : item === 'revive' ? 0.3 : 0;
-    return { deed: a.do === Do.attack ? 'attack' : item, at: () => { const q = s.entities.get(a.id); return q ? [q.wx, q.wy + (a.do === Do.attack ? 1.2 : up), q.wz] : null; }, long: item === 'revive' || item === 'saw' };
+    return { id: a.id, deed: a.do === Do.attack ? 'attack' : item, at: () => { const q = s.entities.get(a.id); return q ? [q.wx, q.wy + (a.do === Do.attack ? 1.2 : up), q.wz] : null; }, long: item === 'revive' || item === 'saw' };
   };
   const push = (a, on) => { if (hands === 'touch') { if (on) { const b = pad(a); if (!b) return false; finger('pointerdown', 7, b[1], b[2], b[0]); } else finger('pointerup', 7, 0, 0, document.body); return true; } if (a === 'attack') document.body.dispatchEvent(new PointerEvent(on ? 'pointerdown' : 'pointerup', { pointerType: 'mouse', pointerId: 99, button: 0, bubbles: true })); else window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: 'KeyE', key: 'e', bubbles: true })); return true; };
   /** Взгляд ложится на вещь, появляется кнопка, жмём. Не появилась за полторы секунды — записываем: человек тоже не увидел бы. */
@@ -26,7 +26,7 @@ globalThis.startBrain = async (first, meek = false, hands = '') => {
     if (holding) { if (now > holding.till) { push(holding.act, false); holding = null; } else if (holding.at) aim(holding.at()); return holding !== null; }
     if (!want) return false; const p = want.at(); if (!p) { want = null; return false; } aim(p); const got = z.game.reach.deed, hit = want.deed === 'attack';
     if (hands && (hit || got === want.deed)) { // первое нажатие этого рода на этом шаге: ждём, пока снимут то, что видит человек
-      const q = s.quests.find((x) => !x.done), k = `${(q?.id ?? 'нет').replace(/^ch\d+\./, '')}${q?.step ?? ''}-${want.deed}`; if (!peeked.has(k)) { peeked.add(k); bot.peek = k; } if (bot.peek) { want.from = now; return true; }
+      const q = s.quests.find((x) => !x.done), k = `${(q?.id ?? 'нет').replace(/^ch\d+\./, '')}${q?.step ?? ''}-${want.deed}`; if (!peeked.has(k)) { peeked.add(k); bot.peek = k; bot.peekId = want.id ?? 0; } if (bot.peek) { want.from = now; return true; }
     }
     if ((hit || got === want.deed) && now - want.from > 0.12) { if (push(hit ? 'attack' : 'use', true)) { bot.pressed[want.deed] = (bot.pressed[want.deed] ?? 0) + 1; holding = { act: hit ? 'attack' : 'use', till: now + (want.long && want.deed === 'chop' ? 0.65 : 0.12), at: want.at }; } else bot.missed.push(`${now.toFixed(0)} с: кнопки «${want.deed}» нет на экране`); want = null; return true; }
     if (now - want.from > 1.5) { const d = Math.hypot(p[0] - h.at.x, p[2] - h.at.z).toFixed(1); bot.missed.push(`${s.quests.find((q) => !q.done)?.id}: смотрю на «${want.deed}» с ${d} м (вагон ${h.frame}, ${h.x.toFixed(1)} ${h.z.toFixed(1)}), кнопка «${got}»`); want = null; return false; }

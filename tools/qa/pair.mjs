@@ -87,7 +87,7 @@ async function play(name, from, stopAfter, seed) {
       const r = await Promise.all(two.map((p) => p.evaluate((f) => globalThis.pace.step(f), full))); if (!full) continue;
       [x, y] = r; sec = n / 20; if (sec === 1) { c0 = cpu(); b0 = x.bytes + y.bytes; }
       for (const [i, r] of [x, y].entries()) { const now = new Set(r.words), fresh = r.words.filter((w) => !told[i].has(w)); told[i] = now; if (fresh.length) diary.push(`${String(sec).padStart(4)} с  ${i ? 'палец  ' : 'клавиши'}  ${fresh.join(' | ')}`); }
-      for (const [i, r] of [x, y].entries()) if (r.bot?.peek) { await shot(`жму-${String(++peeks).padStart(2, '0')}-${r.bot.peek}`, i); await two[i].evaluate(() => { globalThis.bot.peek = ''; }); }
+      for (const [i, r] of [x, y].entries()) if (r.bot?.peek) { await shot(`жму-${String(++peeks).padStart(2, '0')}-${r.bot.peek}`, i); const v = await visible(two[i]).catch((e) => ({ name: String(e).slice(0, 120), px: 0, all: 1 })); if (v) { say(`видно ли ${v.name}: ${v.px} точек (${r.bot.peek}, ${i ? 'палец' : 'клавиши'}, шум ${v.noise})`); if (v.px < v.all * 0.0002) bad.push(`${i ? 'палец' : 'клавиши'}: кнопка есть, а ${v.name} не видно (${r.bot.peek}, ${v.px} точек)`); } await two[i].evaluate(() => { globalThis.bot.peek = ''; }); }
       if (looks[0] && sec >= looks[0].at) await shots(looks.shift().tag);
       const open = x.q.filter((q) => !q[3]), now = open.map((q) => q[0]).join('+') || 'ничего', mark = JSON.stringify([x.q, Math.floor(x.train.s / 30), Math.floor(x.train.p / 10)]);
       const part = open.map((q) => `${q[0]}${q[1]}`).join('+'); if (hands && part !== step1) { if (step1 && now === quest) looks.push({ tag: `шаг-${part}`, at: sec + 1 }); step1 = part; }
@@ -112,6 +112,14 @@ async function play(name, from, stopAfter, seed) {
   if (/panic|fatal/i.test(log)) bad.push(`хост: ${log.slice(-600)}`);
   return { name, bad: [...new Set(bad)], seen, done };
 }
+
+/** Видно ли вещь: рисуем кадр с ней и без неё, считаем изменившиеся точки. null — вещь часть поезда, прятать нечего. */
+const visible = (p) => p.evaluate(() => {
+  const z = globalThis.karpaty, v = z.game.beings.map.get(globalThis.bot.peekId); if (!v?.root) return null; const e = z.engine, r = e.renderer, g = r.getContext(), w = g.drawingBufferWidth, h = g.drawingBufferHeight, was = r.getRenderTarget(), old = v.root.visible;
+  const grab = (on) => { v.root.visible = on; r.setRenderTarget(null); r.setViewport(0, 0, w / r.getPixelRatio(), h / r.getPixelRatio()); r.clear(); r.render(e.scene, e.camera); const b = new Uint8Array(w * h * 4); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, b); return b; };
+  const a = grab(true), b = grab(false), c = grab(true); v.root.visible = old; r.setRenderTarget(was); let n = 0, noise = 0; for (let i = 0; i < a.length; i += 4) { const d = (x, y) => Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]); if (d(a, b) > 6) n++; if (d(a, c) > 6) noise++; }
+  return { name: v.name, px: n, noise, all: w * h };
+});
 
 const list = parts ? readdirSync(parts).filter((f) => /^save-.*\.json$/.test(f)).map((f) => [f.slice(5, -5), join(parts, f)]).filter(([n]) => !only || only.includes(n)) : seeds.map((s) => [`ночь-${s}`, null, s]), queue = [...list], all = []; let code = 0;
 await Promise.all(Array.from({ length: Math.min(Number(flag('jobs', '4')), queue.length) }, async () => { for (let q; (q = queue.shift()); ) all.push(await play(q[0], q[1], !!parts, q[2] ?? seeds[0])); }));
