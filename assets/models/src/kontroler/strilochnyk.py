@@ -1,4 +1,4 @@
-"""Стрілочник (глава 4): фонарщик montage-people (hands/lantern.py), сшитый с отведёнными руками, чтобы тянуть стрелку и показывать без разрыва под мышкой.
+"""Стрілочник (глава 4): фонарщик из hands/lantern.py, сшитый с отведёнными руками, чтобы тянуть стрелку и показывать без разрыва под мышкой.
     . assets/models/src/hands/src; STEP=build|save|sheet python assets/models/src/kontroler/strilochnyk.py    -> out/strilochnyk.glb"""
 import os, sys; sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), x) for x in ("..", "../hands")]
 from wear import *; from kontroler import poses as KP
