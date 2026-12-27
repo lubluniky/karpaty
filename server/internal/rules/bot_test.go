@@ -22,9 +22,12 @@ type bot struct {
 	next   float64 // the next act
 	foe    *game.Entity
 	seen   float64 // when it saw the foe
+	calm   float64 // the last time a foe was near enough to matter
+	hp     float32
 	target int     // object to cut
 	bored  float64 // seconds when nothing happened around
 	dodged bool
+	short  bool // went for more wood
 }
 
 func (b *bot) do(a proto.Act) { b.g.Do(b.p, &a) }
@@ -195,11 +198,18 @@ func (b *bot) fight() bool {
 		}
 	}
 	if foe == nil {
-		b.foe = nil
+		b.foe, b.calm = nil, b.g.Now
 		return false
 	}
+	if foe.Frame == p.Frame || hero(p).HP < b.hp {
+		b.calm = b.g.Now
+	}
+	b.hp = hero(p).HP
 	if b.foe != foe {
 		b.foe, b.seen, b.dodged = foe, b.g.Now, false
+	}
+	if foe.Frame != p.Frame && b.g.Now-b.calm > 6 {
+		return false // it is out there and we are here: there is work to do
 	}
 	late := 0.75 - 0.4*b.skill
 	if b.g.Now-b.seen < late {
@@ -468,8 +478,25 @@ func (b *bot) fillBox() {
 	}
 }
 
+// fuel is all the wood at hand: in the bag and in the box by the fire.
+func (b *bot) fuel() int {
+	n := count(b.p.Self.Slots, b.r.d.wood)
+	for _, e := range b.r.fix[1] {
+		n += count(fixed(e).Slots, b.r.d.wood)
+	}
+	return n
+}
+
 func (b *bot) stoke(want float32) {
 	r := b.r
+	if b.g.Train.V < 0.1 && (b.short || b.fuel() == 0) { // out of wood: go and get some
+		b.short = count(b.p.Self.Slots, r.d.wood) < 10
+		if b.short {
+			b.weapon()
+			b.cut()
+			return
+		}
+	}
 	if r.s.Engine.Fire > want && b.p.Frame == 1 {
 		return
 	}
