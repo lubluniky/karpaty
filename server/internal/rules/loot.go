@@ -177,7 +177,12 @@ func (r *Rules) take(p *game.Player, e *game.Entity) bool {
 	r.emit(ev{what: proto.WhatPick, src: p.ID, dst: e.ID, typ: e.Type, n: int(e.Value - left)})
 	r.log("pick", p)
 	p.Touch()
-	if p.Self.Held == 0 && r.d.it(e.Type).Slot == "hand" {
+	late := false // a half of the ticket is held up only while that is the goal
+	if r.ticket(e.Type) {
+		q, _ := r.current()
+		late = q == nil || q.Steps[len(q.Steps)-1].Do != "hold_up"
+	}
+	if p.Self.Held == 0 && r.d.it(e.Type).Slot == "hand" && !late {
 		p.Self.Held = e.Type
 	}
 	if e.Value = left; left > 0 {
