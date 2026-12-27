@@ -12,6 +12,7 @@
 // --short 8 --seed 1,2,…: только старт, столько секунд игры и хватит. --pause 9: на третьей секунде страницы и такты молчат столько секунд жизни, как на перегруженной машине.
 // --poke "12:код;20:код": на такой секунде игры выполнить это на обеих страницах, например karpaty.game.sound.hear('hear.roof', () => {}).
 // --ear: записать звук обеих страниц, как его слышит игрок, в out/pair/<имя>-звук-0.wav и журнал .tsv: время, что прозвучало, громкость, метры. Разбор: python3 assets/audio/src/ear.py.
+// Есть watch<глава>.js — раз в секунду игры он сверяет картинку с сервером, а в конце полного прохода говорит, чего так и не проверил.
 // Код 1: глава не пройдена, застряли, ошибка в консоли, хост или сеть вышли за потолки GAME.md.
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -35,7 +36,7 @@ const door = join(process.cwd(), 'server/internal/host/host.go'), patient = read
 writeFileSync(join(tmp, 'o.json'), JSON.stringify({ Replace: { [door]: join(tmp, 'host.go'), [join(pkg, 'loop.go')]: join(tmp, 'loop.go'), [join(pkg, 'film_ticker.go')]: join(tmp, 'ticker.go') } }));
 const built = spawnSync('go', ['build', '-overlay', join(tmp, 'o.json'), '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' }); if (built.status !== 0) { console.error('хост не собрался', built.error ?? built.stderr); process.exit(1); }
 const ear = args.includes('--ear') ? await import('../../assets/audio/src/ear.mjs') : null;
-const chapter = Number(flag('chapter', '1')), brain = readdirSync(new URL('.', import.meta.url)).filter((f) => /^brain\d*\.js$/.test(f)).map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+const chapter = Number(flag('chapter', '1')), brain = readdirSync(new URL('.', import.meta.url)).filter((f) => /^brain\d*\.js$/.test(f)).map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n'), guard = new URL(`./watch${chapter}.js`, import.meta.url), watch = existsSync(guard) ? readFileSync(guard, 'utf8') : '';
 
 /** В странице: сообщения сети ждут начала шага, рисование выключено, пока не нужен снимок. */
 function pace() {
@@ -94,8 +95,8 @@ async function play(name, from, stopAfter, seed) {
     if (hands || idle) { await ctx[1].close(); ctx[1] = await b.newContext({ viewport: { width: 912, height: 420 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); await ctx[1].addInitScript(pace); if (ear) await ear.hook(ctx[1]); b.karpaty[`${sizes[1]}@1true`] = ctx[1]; }
     const front = hands && !from; two = await Promise.all(sizes.map((size, i) => openFrozen(b, base, { page: front ? `index.html?q=${quality}&dpr=1` : `index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=${quality}&dpr=1` }, { size, touch: !!(hands || idle) && i === 1, lit: !front })));
     if (front) await enter(two, name, say, bad);
-    await Promise.all(two.map(async (p, i) => { await p.addScriptTag({ content: brain }); await p.evaluate(async ([first, meek, hands, idle]) => { globalThis.pace.blind(true); if (idle) return; await globalThis.startBrain(first, meek, hands); }, [i === 0, i === 1 && args.includes('--meek'), hands ? (i ? 'touch' : 'keys') : '', idle]); }));
-    const t0 = Date.now(); let home = 0, step1 = '', c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null, looks = []; const pokes = (flag('poke') ?? '').split(';').filter(Boolean).map((q) => { const i = q.indexOf(':'); return [Number(q.slice(0, i)), q.slice(i + 1)]; }); const told = [new Set(), new Set()], diary = [];
+    await Promise.all(two.map(async (p, i) => { await p.addScriptTag({ content: brain }); if (watch) await p.addScriptTag({ content: watch }); await p.evaluate(async ([first, meek, hands, idle]) => { globalThis.pace.blind(true); if (idle) return; await globalThis.startBrain(first, meek, hands); }, [i === 0, i === 1 && args.includes('--meek'), hands ? (i ? 'touch' : 'keys') : '', idle]); }));
+    const t0 = Date.now(); let home = 0, step1 = '', c0 = 0, b0 = 0, last = '', moved = 0, quest = '', keep = null, x = null, y = null, looks = []; const pokes = (flag('poke') ?? '').split(';').filter(Boolean).map((q) => { const i = q.indexOf(':'); return [Number(q.slice(0, i)), q.slice(i + 1)]; }); const told = [new Set(), new Set()], diary = [], proved = [new Set(), new Set()];
     for (let n = 1; sec < cap; n++) {
       const full = n % 20 === 0;
       for (let k = 0; ; k++) { const beatOk = await fetch(`http://127.0.0.1:${beat}/tick`).then((r) => r.ok, (e) => { why = `${e.cause?.code ?? e.cause ?? e}`; return false; }); if (beatOk) break; if (host.exitCode !== null || host.signalCode || k > 20) {
@@ -105,6 +106,7 @@ async function play(name, from, stopAfter, seed) {
         } }
       const r = await Promise.all(two.map((p) => p.evaluate((f) => globalThis.pace.step(f), full))); if (!full) continue;
       [x, y] = r; sec = n / 20; if (sec === 1) { c0 = cpu(); b0 = x.bytes + y.bytes; }
+      if (watch && x.chapter === chapter) for (const [i, p] of two.entries()) { const v = await p.evaluate(() => globalThis.watch()); for (const q of v.ok) proved[i].add(q); for (const q of v.bad) { const t = `${i ? 'палец' : 'клавиши'}: ${q}`; if (!bad.includes(t)) { bad.push(t); say(`${sec} с БЕДА ${t}`); } } }
       for (const [i, r] of [x, y].entries()) { const now = new Set(r.words), fresh = r.words.filter((w) => !told[i].has(w)); told[i] = now; if (fresh.length) diary.push(`${String(sec).padStart(4)} с  ${i ? 'палец  ' : 'клавиши'}  ${fresh.join(' | ')}`); }
       for (const [i, r] of [x, y].entries()) if (r.bot?.peek) { await shot(`жму-${String(++peeks).padStart(2, '0')}-${r.bot.peek}`, i); const v = await visible(two[i]).catch((e) => ({ name: String(e).slice(0, 120), px: 0, all: 1 })); if (v) { eyed.add(v.name); say(`видно ли ${v.name}: ${v.px} точек (${r.bot.peek}, ${i ? 'палец' : 'клавиши'}, шум ${v.noise}, кадр ${Math.round(100 * v.lit / v.all)} %)${v.px ? '' : ` ${v.why}`}`); if (!v.lit) bad.push('проверка видимости: кадр пустой, выводов нет'); else if (v.px - v.noise < v.all * SEEN && !r.bot.peek.endsWith('attack')) bad.push(`${i ? 'палец' : 'клавиши'}: кнопка есть, а ${v.name} не видно (${r.bot.peek}, ${v.px} точек)`); } await two[i].evaluate(() => { globalThis.bot.peek = ''; }); }
       while (pokes[0] && sec >= pokes[0][0]) { const [, js] = pokes.shift(); await Promise.all(two.map((p) => p.evaluate(js))); }
@@ -132,6 +134,7 @@ async function play(name, from, stopAfter, seed) {
     say(`${sec} с игры за ${Math.round((Date.now() - t0) / 1000)} с; хост ${load.toFixed(1)} % ядра на секунду игры, ${mb.toFixed(0)} МБ; сеть ${kb.toFixed(1)} КБ/с на игрока; падали ${end.map((e) => e.downs).join(' и ')}, вставали ${end.map((e) => e.ups ?? 0).join(' и ')}, сервер возвращал на место ${end.map((e) => e.places).join(' и ')}, упирались ${end.map((e) => e.stuck ?? 0).join(' и ')}`);
     if (load > 3) bad.push(`хост ${load.toFixed(1)} % ядра, потолок 3 % (на Air проверить отдельно)`); if (mb > 60) bad.push(`хост ${mb.toFixed(0)} МБ, потолок 60`); if (kb > 30) bad.push(`сеть ${kb.toFixed(1)} КБ/с, потолок 30`);
     if (args.includes('--meek') && !parts) { const d = end[0].downs + end[1].downs, u = (end[0].ups ?? 0) + (end[1].ups ?? 0); if (!d) bad.push('никто не упал: подъём не проверен'); else if (!u) bad.push(`упали ${d} раз, никого не подняли`); }
+    if (watch) { const must = await two[0].evaluate(() => globalThis.watchMust); for (const [i, set] of proved.entries()) { say(`${i ? 'палец' : 'клавиши'}: сторож проверил ${[...set].join(', ')}`); if (!from && !parts && done) for (const m of must) if (!set.has(m)) bad.push(`${i ? 'палец' : 'клавиши'}: сторож не увидел «${m}»`); } }
     if (hands && !parts && done && chapter === 1) for (const m of MUST) if (!eyed.has(m)) bad.push(`не проверено, видно ли ${m}`);
     if (hands) for (const [i, e] of end.entries()) { say(`${i ? 'палец' : 'клавиши'}: нажато ${JSON.stringify(e.pressed)}; мимо кнопок ${JSON.stringify(e.cheats)}; кнопка не появилась ${e.missed.length}`); const seenMiss = {}; for (const m of e.missed) { const k = m.replace(/с [\d.]+ м.*?\), /, ''); (seenMiss[k] ??= [0, m])[0]++; } for (const k in seenMiss) bad.push(`${i ? 'палец' : 'клавиши'}: ${seenMiss[k][1]} (раз: ${seenMiss[k][0]})`); }
     for (const e of end) { if (e.error) bad.push(`мозг: ${e.error}`); if (e.nudged) bad.push('клиент не прислал ready, за него это сделал мозг'); } if (!done) bad.push(`не дошли за ${sec} с игры, стоим на ${quest}`);
