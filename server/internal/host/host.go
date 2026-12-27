@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"karpaty/internal/game"
+	"karpaty/internal/personal"
 	"karpaty/internal/proto"
 	"karpaty/internal/ws"
 )
@@ -43,13 +44,14 @@ func (s *Server) ours(hostport string) bool {
 }
 
 type Server struct {
-	Game   *game.Game
-	Files  fs.FS                      // the client, with assets and data
-	Name   func() string              // of this Mac in Tailscale, "" while it is off; nil: only localhost
-	Seen   func(who Guest, here bool) // somebody came in or went away; called from many goroutines
-	open   atomic.Int32
-	once   sync.Once
-	packed Packed
+	Game     *game.Game
+	Files    fs.FS                      // the client, with assets and data
+	Name     func() string              // of this Mac in Tailscale, "" while it is off; nil: only localhost
+	Seen     func(who Guest, here bool) // somebody came in or went away; called from many goroutines
+	Personal http.Handler               // pictures of the owner, by addresses the game has told to the players; may be nil
+	open     atomic.Int32
+	once     sync.Once
+	packed   Packed
 }
 
 // Guest is a player as the door sees them.
@@ -79,6 +81,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			Pid        int    `json:"pid"`
 		}{game.Look(), runtime.NumGoroutine(), s.packed.Build, os.Getpid()})
 	default:
+		if s.Personal != nil && strings.HasPrefix(q.URL.Path, personal.Prefix) {
+			s.Personal.ServeHTTP(w, q)
+			return
+		}
 		s.static(w, q)
 	}
 }
