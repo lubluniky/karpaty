@@ -343,7 +343,16 @@ func (r *Rules) progress(st *step, s *questState) (n int) {
 		case "throttle":
 			return yes(r.s.Engine.Throttle > 0 || r.s.Engine.V > 0.2)
 		}
-		return bits.OnesCount8(r.s.Used[st.What])
+		n = bits.OnesCount8(r.s.Used[st.What])
+		if st.What == "radio" && n == 1 && st.N == 2 && s.Step > 0 && s.T > 12 {
+			// The cab is narrow: who stands at the radio may hide it. The one beside them is heard too.
+			for _, p := range r.g.Players {
+				if m := r.mate(p); m != nil && r.up(p) && r.up(m) && p.Frame == 1 && m.Frame == 1 {
+					return 2
+				}
+			}
+		}
+		return n
 	case "stoke":
 		return r.s.Stoked
 	case "pressure":

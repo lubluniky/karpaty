@@ -3,6 +3,7 @@ package rules
 import (
 	"flag"
 	"fmt"
+	"math"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -540,5 +541,36 @@ func TestFigure(t *testing.T) {
 	look(b, 60)
 	if len(seen) != 2 || seen[1] != "figure:1b" {
 		t.Fatal("at the second stop: ", seen)
+	}
+}
+
+// Each wakes up by their own ticket with the other one not in between, and two in the narrow cab
+// need only one hand on the radio.
+func TestFirstMinute(t *testing.T) {
+	g, r := newGame(t, 9)
+	a, b := g.Enter("a", 0), g.Enter("b", 1)
+	tick(t, g, 0.5)
+	for _, p := range []*game.Player{a, b} {
+		m := r.mate(p)
+		for _, e := range r.items {
+			if e.Type != r.d.tickets[p.Hero] {
+				continue
+			}
+			d := between(p.Entity, e)
+			if side := float32(math.Sin(float64(r.turn(p.Entity, m.WX, m.WZ)))) * between(p.Entity, m.Entity); d > 1.2 || r.turn(p.Entity, e.WX, e.WZ) > 0.2 || r.turn(p.Entity, m.WX, m.WZ) < 1 && side < 0.4 {
+				t.Errorf("%s: the ticket is %.1f m away, turn %.1f, the other one is %.1f aside", p.Name, d, r.turn(p.Entity, e.WX, e.WZ), side)
+			}
+		}
+	}
+	r.s.Quests[0].On, r.s.Quests[0].Done = true, true
+	g.Put(a, 1, -0.4, 1.05, -1.9)
+	g.Put(b, 1, 0.4, 1.05, -2.4)
+	tick(t, g, 1)
+	g.Do(a, &proto.Act{Do: proto.DoTalk, Has: proto.ActHasId, Id: r.gauges.radio.ID})
+	if tick(t, g, 5); r.questDone("radio") {
+		t.Error("the other one had no time to press it")
+	}
+	if tick(t, g, 10); !r.questDone("radio") {
+		t.Error("the one behind cannot reach the radio and nothing goes on")
 	}
 }
