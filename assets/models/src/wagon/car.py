@@ -84,7 +84,9 @@ def bench(M, s, z, fr=True, bk=True):
     M.lm = .3; M.box((xm, .74, 0), (w, .80, .03), "veneer", "x", 0, skip="-y+y-x+x"); M.lm = 1.2; M.box((xm, 1.115, 0), (w + .01, .05, .10), "veneer", "x", .014, skip="-x+x"); M.lm = .3; M.box((xm, .20, 0), (w, .38, .025), "veneer", "x", 0, C=.4)
     M.tube([(x0 + .012, 1.14, 0), (x0 + .012, 1.185, 0), (x0 + .03, 1.205, 0), (x0 + .10, 1.205, 0), (x0 + .125, 1.19, 0), (x0 + .125, 1.13, 0)], .008, "brass", 6, smooth=1)
     for k, on in ((1, fr), (-1, bk)):
-        if not on: continue
+        if not on:
+            M.lm = .9; [M.box((xm, y, k * .022), (w, h, .02), "veneer", "x", .006, skip=("-z" if k > 0 else "+z") + "-x+x") for y, h in ((1.03, .12), (.42, .14))]; [M.box((xm + q * (w / 2 - .04), .725, k * .022), (.08, .47, .02), "veneer", "y", .006, skip=("-z" if k > 0 else "+z") + "-y+y") for q in (-1, 1)]; M.box((xm, .725, k * .017), (w - .15, .46, .012), "veneer", "x", .010, skip="-z" if k > 0 else "+z"); M.lm = .3
+            continue
         M.push(r=(0, 0 if k > 0 else np.pi, 0)); xx = xm * k
         M.box((xx, .375, .435), (w, .085, .026), "veneer", "x", .006, skip="-x+x"); M.box((xx, .34, .235), (w, .02, .40), "planks", "x", 0, C=.5, skip="-x+x"); M.box((xx, .055, .40), (w, .09, .02), "veneer", "x", .004, C=.7, skip="-x+x-y")
         askew = (s, z, k) in ((1, 1.4, 1), (-1, 0, -1)); M.lm = 1.1; sg = [(R.normal(-.1, .06), .03, .13, R.uniform(.012, .028)), (R.normal(.2, .05), .02, .13, R.uniform(.006, .02))]; M.pillow(w - .012, .43, .105, "leather", (xx + R.normal(0, .004), .365 + (.045 if askew else 0), .245 + abs(R.normal(0, .008)) + (.07 if askew else 0)), (-.035 - (.10 if askew else 0), R.normal(0, .010) + (.13 if askew else 0), .05 if askew else 0), 13, 8, .04, .012, sg, C=R.uniform(.72, 1.15))
@@ -94,7 +96,7 @@ def bench(M, s, z, fr=True, bk=True):
     M.lm = 1.; M.pop()
 def patch(M, x, y, a):
     """Заплата на спинке: кусок другой кожи, прихваченный суровой ниткой."""
-    w, h = R.uniform(.10, .15), R.uniform(.07, .11); t = -(np.pi / 2 - .09) + np.pi / 2; M.push((x, y, .083 + (.78 - y) * .09), (-.09, 0, a)); u = np.linspace(-1, 1, 5); P = np.array([[(p * w / 2 * (1 + R.normal(0, .02)), q * h / 2 * (1 + R.normal(0, .03)), .0035 * (1 - .8 * max(abs(p), abs(q)) ** 6)) for q in u] for p in u]); M.hue = (.50, .44, .42); M.grid(P, P[..., :2], "leather", C=np.full((5, 5), 1.0)); M.hue = (1, 1, 1)
+    w, h = R.uniform(.10, .15), R.uniform(.07, .11); t = -(np.pi / 2 - .09) + np.pi / 2; M.push((x, y, .0895 + (.78 - y) * .09), (-.09, 0, a)); u = np.linspace(-1, 1, 5); P = np.array([[(p * w / 2 * (1 + R.normal(0, .02)), q * h / 2 * (1 + R.normal(0, .03)), .0035 * (1 - .8 * max(abs(p), abs(q)) ** 6)) for q in u] for p in u]); M.hue = (.50, .44, .42); M.grid(P, P[..., :2], "leather", C=np.full((5, 5), 1.0)); M.hue = (1, 1, 1)
     M.hue = (.9, .8, .6)
     for p in np.linspace(-.85, .85, 6):
         for q in (-1, 1): M.box((p * w / 2, q * h / 2, .0035), (.0022, .013, .0022), "cloth", "y", 0, skip="-z", j=0)
