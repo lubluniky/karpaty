@@ -28,7 +28,6 @@ export class Sound {
     this.a = audio as Ears;
     this.off.push(
       net.on('object', (i: number, st: number) => { const w = this.world; if (!this.placed || st !== 1 || !w || !TREES.has(w.objectType(i))) return; const p = { x: 0, y: 0, z: 0 }; w.objectPos(i, p); this.play('tree_fall', p); }),
-      net.on('note', (topic: string) => { if (topic === 'chapter_end' && this.chapter < 5) this.after(2, () => this.a.theme?.('open')); }),
     );
   }
   dispose(): void { for (const f of this.off) f(); }
@@ -46,8 +45,6 @@ export class Sound {
   }
   /** Пила: сервер шлёт ход от каждого из двоих, а полотно у них одно. */
   saw(p: Spot): void { if (this.t - this.sawed < 0.5) return; this.sawed = this.t; this.play('saw', { x: p.x, y: p.y, z: p.z }); }
-  /** Кто-то сейчас пилит: второй держится за ту же пилу, даже если в руке у него был топор. */
-  get sawing(): boolean { return this.t - this.sawed < 2.5; }
   /** Голос, который не Віра: шипение пропадает раньше, чем он заговорит. */
   alone(sec: number): void { this.still(sec + 1.2); }
   /** Чей это шаг и по чему. */
@@ -65,6 +62,7 @@ export class Sound {
     this.after(wait, () => {
       switch (key) {
         case 'hear.knock': this.play('window_knock', this.glass() ?? at(1, 1, 1.6)); break;
+        case 'hear.knock_in': this.play('knock_three', at(1.8, 0.8, 1), 0.7); break;
         case 'hear.breath': { const p = this.glass() ?? at(1, 1, 1.6), l = a.loop?.('ghost.breath', p, 1.1, 'near'); if (l) this.after(4.2, () => l.stop()); break; }
         case 'hear.sigh': this.play('sigh', at(0.9, 0.5, 1.5)); break;
         case 'hear.seat': this.play('seat', at(2.6, 0.8, 0.8)); break;

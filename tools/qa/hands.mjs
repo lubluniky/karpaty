@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { POINTS, goto, launch, openFrozen, serve } from './page.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, only = flag('only')?.split(','), t0 = Date.now(), out = flag('out', 'out');
-const page = 'index.html?auto=1&fake=1&calm=1&spot=forest', wood = { page, at: { ...POINTS.torch.at, held: undefined } }, wagon = { page: 'index.html?auto=1&fake=1&calm=1&spot=wagon&speed=12', at: { ...POINTS.wagon.at, held: undefined } }, cab = { page: wagon.page, at: { ...POINTS.cab.at } };
+const more = flag('query', ''), page = 'index.html?auto=1&fake=1&calm=1&spot=forest' + more, wood = { page, at: { ...POINTS.torch.at, held: undefined } }, wagon = { page: 'index.html?auto=1&fake=1&calm=1&spot=wagon&speed=12' + more, at: { ...POINTS.wagon.at, held: undefined } }, cab = { page: wagon.page, at: { ...POINTS.cab.at } };
 const ITEMS = ['axe', 'flashlight', 'ticket_left', 'ticket_right', 'wood', 'bandage', 'crowbar', 'saw', 'lantern', 'tin', 'flare', 'coal'];
 /** anim и t — движение и секунда от его начала; hop — лезем (climb, descend, board); move — идём: [вперёд, бег, секунды]. */
 const SHOTS = [
@@ -50,7 +50,7 @@ const pose = (p, s) => p.evaluate(async ([s]) => {
   if (thing) { const lo = new V(9, 9, 9), hi = new V(-9, -9, -9), inv = thing.matrixWorld.clone().invert(); thing.traverse((m) => { if (m.isMesh) for (let i = 0; i < m.geometry.attributes.position.count; i += 3) { v.fromBufferAttribute(m.geometry.attributes.position, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); lo.min(v); hi.max(v); } }); hi.sub(lo); const ax = hi.x > hi.y && hi.x > hi.z ? new V(1, 0, 0) : hi.y > hi.z ? new V(0, 1, 0) : new V(0, 0, 1); ax.transformDirection(thing.matrixWorld); const mid = lo.clone().add(hi.clone().multiplyScalar(0.5)).applyMatrix4(thing.matrixWorld); for (const d of ['l', 'r']) { const h = bone(`hand_${d}`), e = bone(`upper_${d}`) ?? bone(`forearm_${d}`), q = h.clone().sub(mid), al = q.dot(ax), off = Math.sqrt(Math.max(0, q.lengthSq() - al * al)); if (off > 0.13 || Math.abs(al) > hi.length() / 2 + 0.05) continue; const g = Math.round(ax.angleTo(h.sub(e)) * 57.29578); grip = `${grip ? `${grip} ` : ''}${d}${Math.min(g, 180 - g)}`; far = +bone(`hand_${d}`).applyMatrix4(cam.matrixWorldInverse).z.toFixed(2); } }
   let mesh = 0; const held = root.getObjectByName(s.item || '-'); held?.traverse((o) => { if (o.isMesh) mesh++; }); const stub = !root.getObjectByName('hand_r');
   if (s.back) { g.hero.x = s.back[0]; g.hero.z = s.back[1]; }
-  return { stood: s.stood, deed: s.deed, bend, spot, grip, far, mesh, stub, speed: s.speed, item: g.hands.item };
+  return { due: g.hands.shown === s.item, stood: s.stood, deed: s.deed, bend, spot, grip, far, mesh, stub, speed: s.speed, item: g.hands.item };
 }, [s]);
 
 await Promise.all(SIZES.flatMap((size) => ['wood', 'wood+', 'wood++', 'wagon', 'wagon+', 'cab'].map(async (part) => {
@@ -60,7 +60,7 @@ await Promise.all(SIZES.flatMap((size) => ['wood', 'wood+', 'wood++', 'wagon', '
     for (const s of list) {
       await take(p, s.item); await p.waitForLoadState('networkidle'); await new Promise((r) => setTimeout(r, 250));
       const r = await pose(p, { ...s }); await p.waitForLoadState('networkidle'); told[`${size} ${s.name}`] = r; if (r.none) { bad.push(`${s.name}: такой вещи в игре нет`); continue; }
-      if (Math.max(r.bend.l ?? 0, r.bend.r ?? 0) > 25) bad.push(`${s.name}: сгиб запястья ${r.bend.l}/${r.bend.r}°`); if (s.use && r.deed !== s.use) bad.push(`${s.name}: смотрим на рычаг, а игра видит ${r.deed}`); if (r.stub) bad.push(`${s.name}: вместо рук болванки`); if (s.item && !s.hop && !r.mesh) bad.push(`${s.name}: модели вещи нет`);
+      if (Math.max(r.bend.l ?? 0, r.bend.r ?? 0) > 25) bad.push(`${s.name}: сгиб запястья ${r.bend.l}/${r.bend.r}°`); if (s.use && r.deed !== s.use) bad.push(`${s.name}: смотрим на рычаг, а игра видит ${r.deed}`); if (r.stub) bad.push(`${s.name}: вместо рук болванки`); if (s.item && r.due && !r.mesh) bad.push(`${s.name}: модели вещи нет`);
       await p.screenshot({ path: `${out}/hands/${size}-${s.name}.png`, animations: 'disabled' });
     }
     for (const e of new Set(p.errors)) bad.push(`${size} ${where}: консоль: ${e.slice(0, 200)}`);

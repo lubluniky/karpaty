@@ -508,6 +508,9 @@ func (r *Rules) halt() {
 	if s := r.ch.Track.Stops[r.s.Stop].S; e.S > s+25 && r.s.Phase == proto.PhaseStop {
 		r.s.T = max(r.s.T, r.stopDef().Quiet) // in the open they come at once
 	}
+	if r.s.Phase == proto.PhaseStop && r.s.T < r.stopDef().Quiet {
+		r.disperse()
+	}
 	e.Throttle, e.Brake = 0, 100
 	r.emit(ev{what: proto.WhatArrive, n: r.s.Stop})
 	r.log("halt", nil)
