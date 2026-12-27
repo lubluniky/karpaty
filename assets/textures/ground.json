@@ -9,7 +9,7 @@
    "srgb": true,
    "ch": "r g b h",
    "code": "xuastc 6x6",
-   "disk": 3378631,
+   "disk": 3355484,
    "gpu": 4384016,
    "raw": 39146912
   },
@@ -19,7 +19,7 @@
    "srgb": false,
    "ch": "nx -ny 0 1",
    "code": "xuastc 6x6",
-   "disk": 3364080,
+   "disk": 3358056,
    "gpu": 4384016,
    "raw": 39146912
   }
@@ -39,9 +39,9 @@
   },
   {
    "name": "mud",
-   "src": "ph:brown_mud_03",
+   "src": "ph:forrest_sand_01",
    "author": "Rob Tuytel",
-   "url": "https://polyhaven.com/a/brown_mud_03"
+   "url": "https://polyhaven.com/a/forrest_sand_01"
   },
   {
    "name": "gravel",

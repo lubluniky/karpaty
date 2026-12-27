@@ -17,7 +17,7 @@ export const SETS = {
     size: 1024, scene: 'старт', owner: 'земля',
     layers: [
       { name: 'moss', src: 'ph:forrest_ground_01', mod: [84, 88, 103], gamma: 0.95 }, { name: 'needles', src: 'ph:forest_leaves_04', mod: [80, 62, 99], gamma: 0.86 },
-      { name: 'mud', src: 'ph:brown_mud_03', mod: [96, 85, 98], gamma: 0.95 }, { name: 'gravel', src: 'ph:gray_rocks', mod: [66, 45, 100], gamma: 0.8 },
+      { name: 'mud', src: 'ph:forrest_sand_01', mod: [58, 92, 98], gamma: 0.9 }, { name: 'gravel', src: 'ph:gray_rocks', mod: [66, 45, 100], gamma: 0.8 },
       { name: 'wood', src: 'ph:rough_wood', mod: [66, 80, 98], gamma: 0.95 }, { name: 'rust', src: 'ph:rust_coarse_01', mod: [72, 70, 99], gamma: 0.8 },
       { name: 'cliff', src: 'ph:cliff_side', mod: [70, 26, 100], gamma: 0.72 },
     ].map((l) => ({ ao: [0.1, 0.95], stretch: true, ...l })),

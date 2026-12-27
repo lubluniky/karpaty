@@ -8,7 +8,7 @@ import { chromium, webkit } from 'playwright';
 
 const out = process.argv[2] ?? 'out', only = process.argv[3], dist = new URL('../../dist/', import.meta.url).pathname; mkdirSync(out, { recursive: true });
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png' };
-const srv = createServer((q, s) => { const f = join(dist, normalize(decodeURIComponent(q.url.split('?')[0]))); if (!f.startsWith(dist) || !existsSync(f) || !statSync(f).isFile()) return void s.writeHead(404).end(); s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream', 'content-length': statSync(f).size }); createReadStream(f).pipe(s); }).listen(0, '0.0.0.0');
+const srv = createServer((q, s) => { if (q.url === '/favicon.ico') return void s.writeHead(204).end(); const f = join(dist, normalize(decodeURIComponent(q.url.split('?')[0]))); if (!f.startsWith(dist) || !existsSync(f) || !statSync(f).isFile()) return void s.writeHead(404).end(); s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream', 'content-length': statSync(f).size }); createReadStream(f).pipe(s); }).listen(0, '0.0.0.0');
 await new Promise((r) => srv.once('listening', r));
 const ip = Object.values(networkInterfaces()).flat().find((n) => n.family === 'IPv4' && !n.internal)?.address ?? '127.0.0.1', base = `http://${ip}:${srv.address().port}/sandbox/tex.html`;
 const PAD = [1194, 834], PHONE = [912, 420], jobs = [
