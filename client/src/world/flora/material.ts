@@ -95,7 +95,11 @@ export function plantMaterial(lod: Vector4): MeshLambertMaterial {
         float zR = zNoise(gl_FragCoord.xy);
         if (zR >= vPFade.x || zR < max(vPFade.y, vPFade.z) || zR < 1. - smoothstep(.22, .55, distance(vPW, cameraPosition))) discard;
         vec3 zc = zT.rgb; gLeaf = leaf ? 1. : 0.;
-        if (leaf) zc = mix(vec3(dot(zc, vec3(.3, .55, .15))), zc, .72) * uNeedle.rgb * (.82 + .36 * vPA.z);
+        if (leaf) {
+          float g = dot(zc, vec3(.3, .55, .15)); bool low = zu.z > 3.5;
+          // подлесок глуше хвои: зелень выцвела, каждый третий куст рыжеет
+          zc = mix(vec3(g), zc, low ? .46 : .72) * uNeedle.rgb * (.82 + .36 * vPA.z); if (low) zc *= 1.35 * mix(vec3(1.), vec3(1.3, .92, .66), smoothstep(.6, 1., fract(vPA.z * 7.3)));
+        }
         else if (zu.z > 1.5) zc *= uCap.rgb * 1.15;
         else if (cutWood) { float r = length(vPUv.xy), a = atan(vPUv.y, vPUv.x), w = r + .03 * sin(a * 3. + vPA.z * 9.) + .012 * sin(a * 11.); zc = mix(vec3(.4, .27, .15), vec3(.56, .41, .25), .5 + .32 * sin(w * 74. + 2.5 * sin(w * 9.)) + .3 * (zM.a - .5)) * (.6 + .7 * zM.a) * (1. - .55 * smoothstep(.965, .995, sin(a * 5. + w * 3.)) * smoothstep(.15, .5, r)); zc = mix(zc, vec3(.05, .035, .025), smoothstep(.9, .95, r)); }
         diffuseColor.rgb *= zc;`)
