@@ -3,6 +3,7 @@ package rules
 import (
 	"flag"
 	"fmt"
+	"math"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -112,7 +113,8 @@ func (b *bot) sane() {
 			return
 		}
 		switch {
-		case b.on("depart", 0) && st.T > 60: // the other one sleeps
+		case b.on("depart", 0) && st.T > 60, // the other one sleeps
+			b.on("go_on", -1) && eng.Hand && b.p.Hero == 1: // somebody put it on again
 			if b.step(3, 0, -4.8, 0.5, false) && eng.Hand {
 				b.useIt(r.gauges.hand)
 			}
@@ -527,6 +529,7 @@ func TestFigure(t *testing.T) {
 		r.s.Quests[i].On, r.s.Quests[i].Done = true, true
 	}
 	g.Put(b, 2, 0, 1.05, 3)
+	b.Yaw = 0 // along the car, not at a window
 	look(a, 30)
 	look(b, 30)
 	if len(seen) != 1 || seen[0] != "figure:0a" {
@@ -540,5 +543,48 @@ func TestFigure(t *testing.T) {
 	look(b, 60)
 	if len(seen) != 2 || seen[1] != "figure:1b" {
 		t.Fatal("at the second stop: ", seen)
+	}
+}
+
+// Each wakes up by their own ticket with the other one not in between, and two in the narrow cab
+// need only one hand on the radio.
+func TestFirstMinute(t *testing.T) {
+	g, r := newGame(t, 9)
+	a, b := g.Enter("a", 0), g.Enter("b", 1)
+	tick(t, g, 0.5)
+	for _, p := range []*game.Player{a, b} {
+		m := r.mate(p)
+		for _, e := range r.items {
+			if e.Type != r.d.tickets[p.Hero] {
+				continue
+			}
+			d := between(p.Entity, e)
+			if side := float32(math.Sin(float64(r.turn(p.Entity, m.WX, m.WZ)))) * between(p.Entity, m.Entity); d > 1.2 || r.turn(p.Entity, e.WX, e.WZ) > 0.2 || r.turn(p.Entity, m.WX, m.WZ) < 1 && side < 0.4 {
+				t.Errorf("%s: the ticket is %.1f m away, turn %.1f, the other one is %.1f aside", p.Name, d, r.turn(p.Entity, e.WX, e.WZ), side)
+			}
+		}
+	}
+	r.s.Quests[0].On, r.s.Quests[0].Done = true, true
+	g.Put(a, 1, -0.4, 1.05, -1.9)
+	g.Put(b, 1, 0.4, 1.05, -2.4)
+	tick(t, g, 1)
+	g.Do(a, &proto.Act{Do: proto.DoTalk, Has: proto.ActHasId, Id: r.gauges.radio.ID})
+	if tick(t, g, 5); r.questDone("radio") {
+		t.Error("the other one had no time to press it")
+	}
+	if tick(t, g, 10); !r.questDone("radio") {
+		t.Error("the one behind cannot reach the radio and nothing goes on")
+	}
+}
+
+// In the wood both are told once what to do: the one with the axe and the one without.
+func TestTips(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	for !c.r.questDone("wood") && c.g.Now < 900 {
+		c.tick(t, nil)
+	}
+	log := strings.Join(c.log, "\n") + "\n"
+	if strings.Count(log, "tip:hint.chop0 a\n") != 1 || strings.Count(log, "tip:hint.gather1 b\n") != 1 || strings.Count(log, "tip:") != 2 {
+		t.Error("the tips:\n", c.tail(30))
 	}
 }

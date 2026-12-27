@@ -34,6 +34,12 @@
    "point": "guard_book",
    "key": "note.ch1.guard",
    "title": "note.ch1.guard.title"
+  },
+  {
+   "id": "search5",
+   "chapter": 5,
+   "point": "search5",
+   "key": "note.ch1.search"
   }
  ],
  "looks": [
@@ -112,6 +118,37 @@
     "look.hut.bucket"
    ]
   },
+  {
+   "at": "wall5",
+   "keys": [
+    "look.ch5.wall.1",
+    "look.ch5.wall.2"
+   ]
+  },
+  {
+   "at": "empty5",
+   "keys": [
+    "look.ch5.empty"
+   ]
+  },
+  {
+   "at": "cup5",
+   "keys": [
+    "look.ch5.cup"
+   ]
+  },
+  {
+   "at": "chair5",
+   "keys": [
+    "look.ch5.chair"
+   ]
+  },
+  {
+   "at": "edges5",
+   "keys": [
+    "look.ch5.edges"
+   ]
+  },
   {"at": "lift_scheme", "keys": ["look.ch2.scheme"]},
   {"at": "sink", "keys": ["look.ch2.sink"]},
   {"at": "plate1", "keys": ["look.ch2.plate1"]},
@@ -132,6 +169,12 @@
    "point": "place1",
    "key": "place.ch1",
    "personal": "ch1"
+  },
+  {
+   "chapter": 5,
+   "point": "place5",
+   "key": "place.ch5",
+   "personal": "ch5"
   },
   {"chapter": 2, "point": "place2", "key": "place.ch2", "personal": "ch2"}
  ]

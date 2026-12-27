@@ -1,0 +1,10 @@
+# Варианты сжатия рядом: METAL="…" WORLD="…" bash …/variants → out/try/*.glb, out/try-metal.jpg, out/try-world.jpg
+. assets/models/src/kit/on; S=assets/models/src/props; R="python $S/repack.py"; f=(); w=(); U="-tq color 10 -tu normal,attrib"; j() { while [ $(jobs -rp | wc -l) -ge 8 ]; do sleep .2; done; }
+for n in $METAL; do
+ j; $R $n:a $U -tq normal,attrib 10 & j; $R $n:f $U -tl normal 512 -tq normal 5 -tq attrib 1 & j; $R $n:g $U -tl normal 512 -tl attrib 256 -tq normal,attrib 8 & j; $R $n:h -tq color 8 -tu normal,attrib -tl normal 512 -tl attrib 256 -tq normal 4 -tq attrib 8 &
+ for t in a f g h; do f+=(out/try/$n.$t.glb); done; done
+for n in $WORLD; do
+ j; $R $n:a $U -tq normal,attrib 10 & j; $R $n:w -tq color 9 -tu normal -tq normal 2 -tc attrib -tq attrib 10 & j; $R $n:x -tq color 9 -tu normal,attrib -tq normal 2 -tl attrib 256 -tq attrib 6 &
+ for t in a w x; do w+=(out/try/$n.$t.glb); done; done; wait
+[ -z "$METAL" ] || node $S/sheet.mjs out/try-metal.jpg --views lamp --cols 4 --zoom ${Z:-2.6} --dy ${DY:-0} --cell 520x420 "${f[@]}" &
+[ -z "$WORLD" ] || node $S/sheet.mjs out/try-world.jpg --views lamp --cols 3 --zoom 1.6 --cell 560x380 "${w[@]}" & wait

@@ -7,8 +7,9 @@ from reg import sound
 _C = {}
 
 
-def thud(r, f, tau):
-    return dsp.thud(S(tau * 7), .001, f, tau, r)
+def thud(r, f, sec):
+    """Глухой низ удара; sec — сколько его слышно. Длиннее он гудит, как барабан-машина."""
+    return dsp.thud(S(sec * 2), .001, f, sec * .3, r)
 
 
 def modal(r, f, t60, a, spread=0):
@@ -45,12 +46,12 @@ def _(r, i):
 
 @sound('step.gravel', 10, lufs=-25, ref=1.6)
 def _(r, i):
-    return hp(H(i, 'gravel', [394856, 394859, 267499, 419931], 10, .5, gap=.22), 90)
+    return hp(H(i, 'gravel', [394856, 394859, 267499, 419931], 10, .5, gap=.22, body=.09), 90)
 
 
 @sound('step.forest', 10, lufs=-28, ref=1.6)
 def _(r, i):
-    return lp(hp(H(i, 'moss', [421791, 259697, 411070, 395562], 10, .5, gap=.22), 70), 7500)
+    return lp(hp(H(i, 'moss', [421791, 259697, 411070, 395562], 10, .5, gap=.22, body=.09), 70), 7500)
 
 
 @sound('step.iron', 8, lufs=-25, ref=2)
