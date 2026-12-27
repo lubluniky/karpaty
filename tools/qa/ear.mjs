@@ -11,7 +11,7 @@ export function ear() {
     const z = globalThis.karpaty, au = z?.game?.q?.audio; if (!au?.stats) { setTimeout(hook, 20); return; }
     const play = au.play; E.play = play.bind(au);
     au.play = function (name, pos, vol = 1) {
-      const n = E.starts.length, me = z.engine.camera.position, t = now(), had = new Set(au.stats().files), r = play.call(this, name, pos, vol), o = { t, name, vol, d: pos ? [pos.x - me.x, pos.y - me.y, pos.z - me.z] : null, sync: E.starts.length - n, bank: !!au.stats().bank, state: au.stats().state };
+      const n = E.starts.length, me = z.engine.camera.position, t = now(), had = new Set(au.stats().files), r = play.call(this, name, pos, vol), o = { t, name, vol, d: pos ? [pos.x - me.x, pos.y - me.y, pos.z - me.z] : null, sync: E.starts.length - n, bank: !!au.stats().bank, files: had.size, state: au.stats().state };
       E.asked.push(o); if (!o.sync) { const look = () => { const q = au.stats().files.filter((f) => !had.has(f)); if (q.length) { o.came = [q, Math.round(now() - t)]; } else if (now() - t < 6000) setTimeout(look, 30); }; setTimeout(look, 20); } return r;
     };
     let an = null, buf, quiet = 0; setInterval(() => { // громкость на выходе: полная тишина в поезде — это поломка
@@ -35,18 +35,21 @@ export const heard = (p) => p.evaluate(async () => {
     if (o.sync) { fine++; continue; }
     if (o.came) { late.push({ name: o.name, asked: rel(o.t), ms: o.came[1], file: o.came[0].join() }); continue; }
     // Молчал и ничего не догружал. Теперь всё загружено: тот же звук с того же расстояния. Зазвучал — значит, тогда он был немым.
+    if (!o.bank || !o.files) { mute.push({ name: o.name, asked: rel(o.t), bank: o.bank, state: o.state }); continue; } // тогда не было загружено вообще ничего
     const n = E.starts.length; E.play(o.name, o.d ? { x: me.x + o.d[0], y: me.y + o.d[1], z: me.z + o.d[2] } : undefined, o.vol); if (E.starts.length > n) mute.push({ name: o.name, asked: rel(o.t), bank: o.bank, state: o.state }); else far++; await wait(120);
   }
   const theme = got.find(([n]) => /theme.*open|open.*theme/.test(n)), snd = got.filter(([n]) => /\.m4a$/.test(n)); if (E.hush) E.quiet.push([E.hush, performance.now()]);
   return { load: +(E.t0 / 1000).toFixed(1), asked: asked.length, fine, far, mute, late, speech, theme: theme ? rel(theme[2]) : null, sounds: snd.length, last: snd.length ? rel(Math.max(...snd.map((q) => q[2]))) : null, tex: E.tex.map(([q, w]) => [rel(q), w]), quiet: E.quiet.map((q) => q.map(rel)).filter(([a, c]) => c - Math.max(a, 0) > 0.5 && c > 0), state: E.state.map(([q, s]) => [rel(q), s]), level: Math.round(E.level), unlock: rel(E.unlock), first: E.starts.filter(([, d]) => d > 0.01).slice(0, 1).map(([q]) => rel(q))[0] ?? null };
 });
 export async function slow(p, mbit) { const c = await p.context().newCDPSession(p); await c.send('Network.enable'); await c.send('Network.emulateNetworkConditions', { offline: false, latency: 5, downloadThroughput: mbit * 125000, uploadThroughput: mbit * 125000 }); }
+/** Скрип и шорохи сами по себе: в кадре им ничего не соответствует, опоздание не заметить. Остальное привязано к тому, что видно. */
+const AMBIENT = /^(wagon_creak|forest_creak|twig|owl)/;
 export function tellEar(w, q, bad, say = console.log) {
   say(`${w}: просили звуков ${q.asked}: сразу ${q.fine}, далеко или не для уха ${q.far}, немых ${q.mute.length}, редких с догрузкой ${q.late.length}, реплик ${q.speech.length}; звуковых файлов ${q.sounds}, последний на ${q.last} с; звук ${q.state.map(([a, s]) => `${s} ${a}`).join(' → ')}, первый звук ${q.first} с, пик ${q.level} дБ`);
   for (const s of q.speech) say(`   реплика ${s.name}: просили ${s.asked}, файл ${s.file ?? 'НЕТ'}, зазвучала ${s.heard ?? 'не видели'}`);
   if (!q.asked) bad.push(`${w}: игра не попросила ни одного звука, датчик не прижился`);
   for (const s of q.mute) bad.push(`${w}: немой звук ${s.name} на ${s.asked} с, звук ${s.state}, список звуков ${s.bank ? 'есть' : 'ещё не приехал'}`);
-  for (const s of q.late) if (s.ms > 400) bad.push(`${w}: ${s.name} на ${s.asked} с опоздал на ${s.ms} мс (${s.file})`); else say(`   ${s.name} на ${s.asked} с: задержка ${s.ms} мс`);
+  for (const s of q.late) if (s.ms > 400 && !AMBIENT.test(s.name)) bad.push(`${w}: ${s.name} на ${s.asked} с опоздал на ${s.ms} мс (${s.file})`); else say(`   ${s.name} на ${s.asked} с: задержка ${s.ms} мс`);
   for (const s of q.speech) if (s.file === null) bad.push(`${w}: реплика ${s.name} на ${s.asked} с не скачана`); else if (s.file > s.asked + 0.3) bad.push(`${w}: реплика ${s.name} просили на ${s.asked} с, файл приехал на ${s.file} с`);
   for (const [a, c] of q.quiet) if (c - Math.max(a, 0) > 2) bad.push(`${w}: полная тишина с ${a} до ${c} с`);
   if (q.state.at(-1)?.[1] !== 'running') bad.push(`${w}: звук в конце ${q.state.at(-1)?.[1]}`);

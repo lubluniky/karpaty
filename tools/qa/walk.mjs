@@ -23,7 +23,7 @@ const mate = (p) => p.evaluate(() => { const z = globalThis.karpaty, s = z.net.s
 let shared = null;
 const one = async (b, n) => {
   const t = Date.now(), p = single ? (shared ??= await openFrozen(b, srv.url, all.attack ?? all[n], { size, dpr, own, touch: own })) : await openFrozen(b, srv.url, all[n], { size, dpr, own, touch: own }), opened = Date.now(); if (args.includes('--mate')) await mate(p);
-  try { await goto(p, all[n]); const s = await stats(p), png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); if (args.includes('--top')) tops[n] = await heavy(p); p.missing.forEach((f) => missing.add(f)); spent.push([n, opened - t, Date.now() - opened]); return { s, png, errors: [...new Set(p.errors.splice(0))] }; } finally { if (!single) await p.close(); }
+  try { await goto(p, all[n]); const s = await stats(p); if (own) s.dpr = await p.evaluate(() => globalThis.karpaty?.engine.renderer.getPixelRatio()); const png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); if (args.includes('--top')) tops[n] = await heavy(p); p.missing.forEach((f) => missing.add(f)); spent.push([n, opened - t, Date.now() - opened]); return { s, png, errors: [...new Set(p.errors.splice(0))] }; } finally { if (!single) await p.close(); }
 };
 await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, async () => {
   const b = await launch({ gpu: true });
@@ -55,7 +55,7 @@ writeFileSync(`${out}/walk.json`, JSON.stringify({ ...old, [key]: only || page ?
 if (args.includes('--times')) for (const [n, a, c] of spent) console.log(`${n}: открытие ${a} мс, кадр ${c} мс`);
 for (const n in tops) { console.log(`\n${n}: самые тяжёлые текстуры, МБ`); for (const [mb, what, who] of tops[n]) console.log(`  ${String(mb).padStart(6)}  ${what}  ${who}`); }
 if (missing.size) console.log(`вместо моделей заглушки: ${[...missing].join(', ')}`);
-{ const top = [...shot].sort((a, b) => got[b].mb - got[a].mb); console.log(`память${args.includes('--mate') ? ', напарник рядом' : ''}${single ? ', одной страницей' : ''}, ${key}: больше всего ${top.slice(0, 5).map((n) => `${n} ${got[n].mb}`).join(', ')}; меньше всего ${top.at(-1)} ${got[top.at(-1)]?.mb}; выше ${LIMIT.mb} МБ: ${top.filter((n) => got[n].mb > LIMIT.mb).length} из ${top.length}${apple ? `; на Apple около ${(got[top[0]].mb - apple).toFixed(1)}, потолок 240` : ''}`); }
+{ const top = [...shot].sort((a, b) => got[b].mb - got[a].mb); console.log(`память${args.includes('--mate') ? ', напарник рядом' : ''}${single ? ', одной страницей' : ''}, ${key}${own ? `, движок выбрал плотность ${got[top[0]]?.dpr}` : ''}: больше всего ${top.slice(0, 5).map((n) => `${n} ${got[n].mb}`).join(', ')}; меньше всего ${top.at(-1)} ${got[top.at(-1)]?.mb}; выше ${LIMIT.mb} МБ: ${top.filter((n) => got[n].mb > LIMIT.mb).length} из ${top.length}${apple ? `; на Apple около ${(got[top[0]].mb - apple).toFixed(1)}, потолок 240` : ''}`); }
 console.log(`снято ${shot.length} из ${names.length} за ${((Date.now() - t0) / 1000).toFixed(0)} с, ${key}`);
 if (bad.length) { console.error(`\nБеды: ${bad.length}\n` + bad.sort().join('\n')); process.exit(1); }
 console.log('в потолках');
