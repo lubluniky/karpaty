@@ -4,11 +4,11 @@ from mathutils import Vector
 from scipy.spatial import cKDTree
 from human import *
 from kit.model import Model, normals, DRAFT, F
-from PIL import Image
+from PIL import Image; from kit import bl
 T0 = time.time(); log = lambda *a: print(f"[{time.time() - T0:5.1f}s]", *a, flush=True)
 B = lambda v: np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1); G = lambda v: np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1)
 TEX = SRC + "/tex/"
-def reset(): bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = "CYCLES"; s.cycles.device = "CPU"; s.world = bpy.data.worlds.new("w"); return s
+def reset(): bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = "CYCLES"; s.cycles.device = "CPU"; bl.gpu(s); s.world = bpy.data.worlds.new("w"); return s
 def mesh(name, v, f, uv=None, smooth=True):
     m = bpy.data.meshes.new(name); m.from_pydata(B(np.asarray(v, float)).tolist(), [], [list(map(int, q)) for q in f]); m.update()
     if uv is not None: l = m.uv_layers.new(name="UV0"); l.data.foreach_set("uv", np.concatenate(uv).astype(np.float32).ravel())
@@ -156,7 +156,7 @@ def view(path, obs=None, views=("34",), light="lamp", size=(420, 640), spp=24, a
     W = Image.new("RGB", (size[0] * len(T), size[1])); [W.paste(i, (j * size[0], 0)) for j, i in enumerate(T)]; os.makedirs(os.path.dirname(path) or ".", exist_ok=True); W.save(path); log("снимок", path)
 def stage(name, fn, force=False):
     """Готовая стадия лежит в файле .blend: симуляцию не повторяем."""
-    p = f"/tmp/stage/{name}.blend"; os.makedirs("/tmp/stage", exist_ok=True)
+    p = f"/tmp/stage-people/{name}.blend"; os.makedirs("/tmp/stage-people", exist_ok=True)
     if os.path.exists(p) and not force and not os.environ.get("FRESH"):
         with bpy.data.libraries.load(p) as (a, b): b.objects = a.objects
         for o in b.objects: bpy.context.collection.objects.link(o)

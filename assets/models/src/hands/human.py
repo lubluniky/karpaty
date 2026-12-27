@@ -3,7 +3,7 @@
 import os, glob, gzip, json, sys, pickle, numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from kit.anim import Rig, Pose, qrot, qaxis, qmul, qfrom, ID
-SRC = os.path.expanduser("~/src"); D = glob.glob(SRC + "/mpfb_x/*/src/mpfb/data")[0]; SYS = SRC + "/sys_x"
+SRC = os.environ.get("PEOPLE") or os.path.expanduser("~/src"); D = glob.glob(SRC + "/mpfb_x/*/src/mpfb/data")[0]; SYS = SRC + "/sys_x"
 FING = ("thumb", "index", "middle", "ring", "pinky")
 def obj(path):
     """obj -> v, vt, грани [(группа, [v...], [vt...])]."""
