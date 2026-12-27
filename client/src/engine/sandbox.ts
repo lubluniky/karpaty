@@ -3,7 +3,7 @@
  * ?view=forest|car|cab|far — где стоим; far — то же, что forest, но за 2900 м от нуля. ?q=low|mid|high, ?dpr=1, ?still=1 — без надписи, ?ride=1 — едем.
  */
 import { BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture, Group, InstancedMesh, LinearFilter, Matrix4, Mesh, BackSide, ShaderMaterial, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
-import { createEngine, fogUniforms, shared, type Light } from './index.ts';
+import { createEngine, fogUniforms, shared, type Light, type Room } from './index.ts';
 
 const ask = new URLSearchParams(location.search), view = ask.get('view') ?? 'forest', Z = view === 'far' ? 2900 : 0, ride = ask.has('ride');
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { world, camera } = engine;
@@ -50,7 +50,7 @@ for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const a = new Mesh(new Bo
 const glow = engine.glow('car1'), bulb = new MeshStandardMaterial({ color: '#000', emissive: '#ffb765', emissiveIntensity: 7 });
 for (const z of [-2.6, 0, 2.6]) { const b = new Mesh(new SphereGeometry(0.07, 14, 10), bulb); b.position.set(0, 3.2, z); car.add(b); engine.light({ kind: 'point', pos: new Vector3(0, 3.1, z), parent: car, color: 0xffb46a, intensity: 3.2, range: 6, flicker: 0.08, glow, baked: true }); }
 glow.add(car);
-engine.room({ object: car, min: new Vector3(-1.22, 0.95, -4.32), max: new Vector3(1.22, 3.5, 4.32), sky: new Color('#7a5230'), ground: new Color('#3a2416'), power: 1.1, glow });
+const cabin: Room = { object: car, min: new Vector3(-1.22, 0.95, -4.32), max: new Vector3(1.22, 3.5, 4.32), sky: new Color('#7a5230'), ground: new Color('#3a2416'), power: 1.1, glow }; engine.room(cabin);
 engine.reflects(car);
 function bake(): DataTexture { const n = 32, d = new Uint8Array(n * n * 4); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i / (n - 1), y = j / (n - 1), e = Math.min(1, 6 * Math.min(x, 1 - x, y, 1 - y) + 0.45), l = (0.5 + 0.3 * Math.cos(x * Math.PI * 6)) * e; d.set([Math.sqrt(l * 0.9 / 4) * 255, Math.sqrt(0.03 / 4) * 255, 0, e * 255], (j * n + i) * 4); } const t = new DataTexture(d, n, n); t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true; return t; }
 
@@ -86,6 +86,7 @@ engine.add({ update(_dt, e) {
 
 (globalThis as Record<string, unknown>).karpaty = { engine };
 await engine.start();
+if (!ask.has('noenv')) { cabin.env = engine.capture(new Vector3(0, 2.6, car.position.z)); await engine.warm(); }
 const say = document.getElementById('say')!, s = engine.stats;
 if (!ask.has('still')) setInterval(() => { say.textContent = `${engine.quality}  ${s.dpr.toFixed(2)}x  ${s.frame.toFixed(1)} мс, скрипт ${s.js.toFixed(1)}, движок ${s.own.toFixed(2)}\nвызовов ${s.calls}, ${(s.tris / 1000).toFixed(0)} тыс. треугольников, шейдеров ${s.programs}`; }, 500);
 if (ask.has('proof')) (globalThis as { karpaty?: Record<string, unknown> }).karpaty!.proof = await proof();

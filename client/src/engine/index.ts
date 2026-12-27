@@ -120,7 +120,7 @@ class Core implements Engine {
   unroom(r: Room): void { this.lighting.removeRoom(r); }
   glow(name: string): Glow { return this.lighting.glow(name); }
   reflects(root: Object3D): void { this.lighting.reflects(root); }
-  capture(at: Vector3): Texture { this.place(0); return this.lighting.capture(new Vector3().subVectors(at, this.origin)); }
+  capture(at: Vector3): Texture { this.place(0); return this.lighting.capture(new Vector3().subVectors(at, this.origin), this.camera); }
 
   private readonly inHand = new WeakMap<Material, Material>();
   hold(root: Object3D): void {
