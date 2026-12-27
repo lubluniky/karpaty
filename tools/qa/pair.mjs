@@ -20,7 +20,7 @@ import { launch, openFrozen } from './page.mjs';
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const cap = Number(flag('cap', '1500')), stall = Number(flag('stall', '240')), seeds = flag('seed', '7').split(','), out = flag('out', 'out/pair'), parts = flag('parts'), only = flag('only')?.split(','), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(out, { recursive: true });
-const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), quality = hands || idle ? 'high' : 'low';
+const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), quality = hands || (idle && !args.includes('--ear')) ? 'high' : 'low';
 const free = () => new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); });
 
 // Сервер тот же, подменён только источник тактов: ticker.go.txt (имя с .txt, чтобы Go не принял его за пакет).

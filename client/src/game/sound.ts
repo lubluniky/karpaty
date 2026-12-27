@@ -22,7 +22,7 @@ const HOLD = 2.6;
 export class Sound {
   world: World | null = null;
   private readonly a: Ears; private readonly off: (() => void)[] = []; private readonly later: Later[] = []; private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
-  private t = 0; private chapter = 0; private placed = false; private wake = 0; private rain = 0; private hush = 0; private tick = 0; private knocked = false; private afraid = 0; private relief = 0; private danger = 0; private phase = -1; private sawed = -9; private seen: Seen | null = null;
+  private t = 0; private chapter = 0; private placed = false; private wake = 0; private rain = 0; private hush = 0; private tick = 0; private knocked = false; private afraid = 0; private relief = 0; private danger = 0; private phase = -1; private sawed = -9; private seen: Seen | null = null; private blank = 0; private feet = 0; private footAt = 0;
 
   constructor(private readonly net: Net, audio: Audio, private readonly beings: Beings, private readonly hero: Hero, private readonly roll: Rolling) {
     this.a = audio as Ears;
@@ -46,10 +46,15 @@ export class Sound {
   }
   /** Пила: сервер шлёт ход от каждого из двоих, а полотно у них одно. */
   saw(p: Spot): void { if (this.t - this.sawed < 0.5) return; this.sawed = this.t; this.play('saw', { x: p.x, y: p.y, z: p.z }); }
+  /** Кто-то сейчас пилит: второй держится за ту же пилу, даже если в руке у него был топор. */
+  get sawing(): boolean { return this.t - this.sawed < 2.5; }
   /** Голос, который не Віра: шипение пропадает раньше, чем он заговорит. */
   alone(sec: number): void { this.still(sec + 1.2); }
   /** Чей это шаг и по чему. */
-  foot(s: Seen): void { const h = s.y; this.play(s.e.frame ? (s.e.y > ROOF ? 'roof_step' : 'step_wood') : this.byTrain(s.x, s.z) ? 'step_gravel' : 'step_forest', { x: s.x, y: h, z: s.z }, s.partner ? 0.7 : 0.9); }
+  foot(s: Seen): void {
+    // Толпа у двери топочет, но не пулемётом: дальних слышно, только пока молчат ближние.
+    this.feet = Math.min(2.5, this.feet + (this.t - this.footAt) * 7); this.footAt = this.t; if (this.feet < (s.partner ? 0 : s.d2 < 16 ? 1 : 1.8)) return; this.feet -= 1;
+    const h = s.y; this.play(s.e.frame ? (s.e.y > ROOF ? 'roof_step' : 'step_wood') : this.byTrain(s.x, s.z) ? 'step_gravel' : 'step_forest', { x: s.x, y: h, z: s.z }, s.partner ? 0.7 : 0.9); }
   private byTrain(x: number, z: number): boolean { const f = this.net.state.frames; for (let i = 1; i < f.length; i++) { const p = f[i]; if (!p) continue; const dx = x - p.x, dz = z - p.z, s = Math.sin(p.yaw), c = Math.cos(p.yaw), q = car(i); if (Math.abs(dx * c - dz * s) < 4 && Math.abs(dx * s + dz * c) < (q ? q.len / 2 : 5) + 2) return true; } return false; }
 
   /** hear.*: слышит один. Голоса у этих строк нет: они называют звук, поэтому звучит он сам. true — строку покажем позже, вместе со звуком. */
@@ -81,10 +86,10 @@ export class Sound {
 
   update(dt: number, eye: Vector3): void {
     const { a, net, hero: h } = this, s = net.state; this.t += dt; const t = this.t;
-    if (s.chapter && s.chapter !== this.chapter) { this.chapter = s.chapter; this.placed = false; void a.preload?.(s.chapter); }
-    if (!this.placed) { // первый кадр на месте: тема меню уходит, и мы просыпаемся
+    if (s.chapter && s.chapter !== this.chapter) { this.chapter = s.chapter; this.placed = false; this.blank = 0; void a.preload?.(s.chapter); }
+    if (!this.placed && (s.quests[0] || (this.blank += dt) > 1)) { // первый кадр на месте: тема меню уходит, и мы просыпаемся
       this.placed = true; a.theme?.(null); const q = s.quests[0]; this.phase = s.world.phase; this.knocked = false; this.afraid = 0;
-      if (this.chapter === 1 && q && !q.done && q.step === 0 && s.world.t < 1) { this.wake = 6.5; this.rain = 0.55; } else this.rain = this.wet();
+      if (this.chapter === 1 && q && !q.done && q.step === 0 && s.world.t < 25) { this.wake = 6.5; this.rain = 0.55; } else this.rain = this.wet();
     }
     for (let i = this.later.length - 1; i >= 0; i--) { const q = this.later[i]!; if (q.t <= t) { this.later.splice(i, 1); q.f(); } }
 
