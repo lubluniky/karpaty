@@ -35,7 +35,5 @@ def idle(t):                                     # почти не дышит; �
     q = Pose(); q.add("spine_03", .25 * S(tau * t / 6)); q.add("head", 5, 0, 3.5); q.add("neck_01", 2); q.add("lantern", 1.6 * S(tau * t / 2), 0, 1.0 * S(tau * t / 3 + .6)); return q
 def turn(t):                                     # медленно находит тебя лицом
     q = idle(t % 6); a = np.clip((t - .6) / 3.2, 0, 1); a = a * a * (3 - 2 * a); q["neck_01"] = qmul(R_(0, 26 * a, 0), q["neck_01"]); q["head"] = qmul(R_(0, 48 * a, 9 * a), q["head"]); return q
-def lift(t):                                     # поднимает фонарь: «стой»
-    q = idle(0); a = np.clip(t / 1.8, 0, 1); a = a * a * (3 - 2 * a); q["upperarm_r"] = R_(-68 * a, 0, -12 * a); q["lowerarm_r"] = R_(-38 * a, 0, 0); q["lantern"] = qmul(R_(106 * a, 0, 12 * a), R_(9 * S(t * 5.2) * np.exp(-max(0, t - 1.) * 1.1) * min(1, t), 0, 0)); return q
 from kit.anim import R as R_
-M.clip("idle", 6, idle); M.clip("stare", 5, turn, loop=False); M.clip("special", 4, lift, loop=False, events={"hit": 1.8}); M.extras = {"light": {"bone": "lantern", "offset": (lc - piv).round(4).tolist(), "color": "#ff2a12"}, "height": 1.86}; M.save(OUT)
+M.clip("idle", 6, idle); M.clip("stare", 5, turn, loop=False); M.extras = {"light": {"bone": "lantern", "offset": (lc - piv).round(4).tolist(), "color": "#ff2a12"}, "height": 1.86}; M.save(OUT, etc1s="color emit attrib")
