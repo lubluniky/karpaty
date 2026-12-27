@@ -51,7 +51,7 @@ export class Game implements System {
     this.hint = new Lamp(engine); this.hint.color = 0xffd9a0; this.hint.range = 0.75;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffe9cb, angle: 0.4, soft: 0.7, range: 95, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
     this.sound = new Sound(net, audio, this.beings, this.hero, this.roll); this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll, this.sound); this.bot = q.bot ? new Bot(net, this.beings) : null;
-    this.feedback.onPicked = (n) => this.reach.picked(n); this.reach.onTouch = (t) => this.feedback.touch(t); this.reach.onSwing = () => audio.play('swing');
+    this.feedback.onPicked = (n) => this.reach.picked(n); this.feedback.onFail = (k) => this.reach.refused(k); this.reach.onTouch = (t) => this.feedback.touch(t); this.reach.onSwing = () => audio.play('swing');
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
     this.beings.onFoot = (s) => this.sound.foot(s);
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };

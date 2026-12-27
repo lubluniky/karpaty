@@ -118,6 +118,7 @@ type balance struct {
 		Fist, Reach, Arc, Swing, SwingCost, Push     float32
 		Work, WorkCost, WorkReach, UseReach          float32
 		Dodge, DodgeCost, DodgeCooldown, HurtGrace   float32
+		HurtBusy                                     float32 // the same for who was at work and did not look around: time to turn
 	}
 	Down struct {
 		Revive, ReviveReach, HP, WakeAt, WakeHP float32
@@ -257,8 +258,10 @@ type chapter struct {
 		}
 	}
 	Quests []quest
-	Saw    struct{ Both, Alone float32 }
-	Queue  struct {
+	// Echo is what each of the two hears after the second fall of both, the third and so on.
+	Echo  [][2]string
+	Saw   struct{ Both, Alone float32 }
+	Queue struct {
 		From, Till, Gap float32
 		N               int
 	}

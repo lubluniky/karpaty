@@ -65,6 +65,7 @@ export class Sound {
     this.after(wait, () => {
       switch (key) {
         case 'hear.knock': this.play('window_knock', this.glass() ?? at(1, 1, 1.6)); break;
+        case 'hear.knock_in': this.play('knock_three', at(1.8, 0.8, 1), 0.7); break;
         case 'hear.breath': { const p = this.glass() ?? at(1, 1, 1.6), l = a.loop?.('ghost.breath', p, 1.1, 'near'); if (l) this.after(4.2, () => l.stop()); break; }
         case 'hear.sigh': this.play('sigh', at(0.9, 0.5, 1.5)); break;
         case 'hear.seat': this.play('seat', at(2.6, 0.8, 0.8)); break;

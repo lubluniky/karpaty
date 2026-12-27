@@ -30,6 +30,8 @@ export interface Ui {
   say(who: string, key: string, seconds?: number): void;
   toast(key: string, n?: number): void;
   hurt(power: number): void;
+  /** Чужой замахнулся или ударил: тень с его стороны. from — угол к нему от взгляда по часовой стрелке, спрашивается каждый кадр. */
+  strike(id: number, from: () => number, power: number, seconds: number): void;
   loading(part: number, key?: string): void;
   /** Открыто окно: игра не принимает управление. */
   readonly busy: boolean;
