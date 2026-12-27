@@ -5,13 +5,12 @@
 # Код 0 — хорошо, 1 — красно, 9 — ни одной машины нет. tools/ci.sh up — поднять машину Builder, одну на всех; down — снять её.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"; G=$(git rev-parse --path-format=absolute --git-common-dir); BOX=$G/warm.box; PART=${1:-}
-T=$(mktemp -d); W=; S=; trap 'rm -rf "$T"; free; [ -z "$W" ] || git branch -qD "ci/$W" 2>/dev/null || true' EXIT
-slot(){ # $1 имя машины, $2 сколько мест, $3 now — не ждать; место умершего забираем. S получает имя только после удачи: чужое не снимаем
-  local i n p s; for i in $(seq 1200); do for n in $(seq "$2"); do s=$G/warm.slot.$1.$n
-      if mkdir "$s" 2>/dev/null; then S=$s N=$n; echo $$ > "$S/pid"; return; fi
-      p=$(cat "$s/pid" 2>/dev/null || true); [ -z "$p" ] || kill -0 "$p" 2>/dev/null || rm -rf "$s"; done
-    [ -z "${3:-}" ] || return 9; [ "$i" != 1 ] || echo "места на $1 заняты, жду"; sleep 0.5; done; return 9; }
-free(){ [ -z "$S" ] || [ "$(cat "$S/pid" 2>/dev/null)" != $$ ] || rm -rf "$S"; S=; }
+T=$(mktemp -d); W=; trap 'rm -rf "$T"; free; [ -z "$W" ] || git branch -qD "ci/$W" 2>/dev/null || true' EXIT
+slot(){ # $1 имя машины, $2 сколько мест, $3 now — не ждать. Замок системный, на открытом файле 8: умер хозяин и его ssh — снялся сам
+  local i n; for i in $(seq 1200); do for n in $(seq "$2"); do exec 8>> "$G/warm.lock.$1.$n"
+      if perl -e 'open F, ">&=8"; exit !flock(F, 6)'; then N=$n; return; fi; done
+    [ -z "${3:-}" ] || { free; return 9; }; [ "$i" != 1 ] || echo "места на $1 заняты, жду"; sleep 0.5; done; free; return 9; }
+free(){ exec 8>&-; }
 
 card(){ # папка места живёт на машине постоянно, rsync досылает разницу
   local f="$HOME/.config/builder/gpu/$1.conf" r=0 d; local s=(ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=10 -F "$f" "$1")
