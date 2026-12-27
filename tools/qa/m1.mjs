@@ -183,14 +183,15 @@ try {
   if (full) await step('чужие на ходу: первый отбивается', async () => {
     // Ждём, кто полезет, и бьём ближнего, пока не исчезнет у обоих. Поезд едет сам.
     const met = await until(async () => { const l = await a.q('foes'); return l.length ? l : null; }, 100000, 250); if (!met) return [false, `за 100 с никто не пришёл, s=${(await a.q('train')).s.toFixed(0)}`];
-    await shots('6-foes'); let hits = 0, gone = null; const t0 = Date.now();
+    await shots('6-foes'); let hits = 0, gone = null, told = -9; const t0 = Date.now(), trail = [];
     while (Date.now() - t0 < 60000 && !gone) {
       const m = await a.q('me'), l = (await a.q('foes')).filter((f) => f.anim !== 8).map((f) => ({ ...f, d: Math.hypot(f.wx - m.wx, f.wz - m.wz) })).sort((p, q) => p.d - q.d), f = l[0]; if (!f) { await sleep(200); continue; }
+      if (Date.now() - t0 - told > 5000) { told = Date.now() - t0; trail.push(`${(told / 1000).toFixed(0)} с: ${l.slice(0, 3).map((q) => `${q.frame}:${q.x.toFixed(0)},${q.z.toFixed(0)} до ${q.d.toFixed(0)}`).join(' / ')}`); }
       if (f.d > 2.2) { if (f.frame === m.frame && f.frame) await walk(a, f.x, f.z, 1.6, 1500); else await sleep(150); continue; }
       await a.q('look', f.wx, f.wy + 1.2, f.wz); await a.hit(); hits++; await sleep(140); if (hits === 3) await shots('7-fight');
       if (!(await a.q('foes')).some((q) => q.id === f.id && q.anim !== 8)) gone = f.id;
     }
-    const both = gone && await until(async () => !(await b.q('foes')).some((q) => q.id === gone && q.anim !== 8), 4000); return [!!both, `пришло ${met.length}, ударов ${hits}, ${gone ? 'один исчез у обоих' : 'никого не достал'}, s=${(await a.q('train')).s.toFixed(0)} м, задание ${await a.q('quests')}`];
+    const both = gone && await until(async () => !(await b.q('foes')).some((q) => q.id === gone && q.anim !== 8), 4000); return [!!both, `пришло ${met.length}, ударов ${hits}, ${gone ? 'один исчез у обоих' : 'никого не достал'}, s=${(await a.q('train')).s.toFixed(0)} м, задание ${await a.q('quests')}${gone ? '' : ' | ' + trail.join('; ')}`];
   });
   await step('связь оборвалась и вернулась', async () => {
     await b.p.evaluate(() => globalThis.karpaty.net.ws.close()); const lost = await until(async () => (await b.q('link')) !== 'open', 2000, 10), t = Date.now(), ok = await until(async () => (await b.q('link')) === 'open' && (await b.q('mate')), 8000); await sleep(500);

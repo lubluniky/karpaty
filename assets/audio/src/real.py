@@ -23,7 +23,9 @@ def _(r, i):
 @sound('train.roll', group='train', lufs=-26, loop=True)
 def _(r, i):
     a = loopify(hp(rec('346957')[S(.4):S(9.2)], 70), 7.2, 1.4, .25)
-    return unit(a)
+    # в записи свистит рельс на 2,4 кГц: в петле он становится сигналом, прижимаем
+    b, c = signal.iirnotch(2400, 6, SR)
+    return unit(a - .75 * (a - signal.filtfilt(b, c, a)))
 
 
 @sound('train.roll.in', group='train', lufs=-25, loop=True)
@@ -51,7 +53,9 @@ def _(r, i):
 def _(r, i):
     a = H(i, 'chuff', [203175], 8, .5, pre=.03, gap=.3, rise=5)
     k = min(len(a), S(.5))
-    return mix((0, unit(hp(a[:k], 90))), (.02, unit(OLD['loco.chuff'](r, i)) * .75))
+    t = T(k)
+    e = np.minimum(1, t / .03) * np.exp(-np.maximum(0, t - .07) / .13)
+    return mix((0, unit(hp(a[:k], 90) * e)), (.02, unit(OLD['loco.chuff'](r, i)) * .75))
 
 
 @sound('loco.run', group='train', lufs=-20, loop=True, ref=7)

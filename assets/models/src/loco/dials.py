@@ -19,7 +19,7 @@ def gauge(d, b, top, step, red, name, unit, sub):
     d.text((c[0], c[1] - .26 * R), name, font=font(int(27 * k)), fill=(30, 27, 24), anchor="mm"); d.text((c[0], c[1] + .34 * R), unit, font=font(int(24 * k)), fill=(30, 27, 24), anchor="mm"); d.text((c[0], c[1] + .70 * R), "1933", font=font(int(20 * k)), fill=(60, 54, 46), anchor="mm")
 def sheet(out):
     im = Image.new("RGB", (1024 * S, 1024 * S), (20, 18, 16)); d = ImageDraw.Draw(im)
-    x0, y0, x1, y1 = (v * S for v in BOX[3]); d.rectangle((x0, y0, x1, y1), fill=(222, 214, 194)); w = 38 * S
+    x0, y0, x1, y1 = (v * S for v in BOX[3]); d.rectangle((x0, y0, x1, y1), fill=(122, 116, 100)); w = 38 * S
     for i in range(-6, 24): d.polygon([(x0, y0 + i * w * 2), (x1, y0 + i * w * 2 - (x1 - x0)), (x1, y0 + i * w * 2 - (x1 - x0) + w), (x0, y0 + i * w * 2 + w)], fill=(18, 17, 16))
     d.rectangle((x1, y0 - 200 * S, x1 + 40 * S, y1), fill=(20, 18, 16))
     gauge(d, BOX[0], 16, 2, 13, "КОТЕЛ", "кгс/см²", 5); gauge(d, BOX[1], 6, 1, 0, "ГАЛЬМО", "кгс/см²", 5); gauge(d, BOX[2], 10, 2, 0, "МАГІСТРАЛЬ", "кгс/см²", 2)
