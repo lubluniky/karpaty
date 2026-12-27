@@ -28,7 +28,7 @@ const run = (name, cmd, args, cwd = root) => new Promise((done) => {
   p.on('close', (code) => {
     if (code !== 0) bad = 1;
     console.log(`${code === 0 ? 'хорошо' : 'ПЛОХО'}  ${name}  ${((performance.now() - t) / 1000).toFixed(1)} с`);
-    if (code !== 0 && out.trim()) console.log(out.trim());
+    if (code !== 0 && out.trim()) console.log(out.slice(Math.max(0, out.indexOf('✖ failing tests'))).trim()); // из тестов — только упавшие
     done();
   });
 });
@@ -56,7 +56,7 @@ async function goTests() {
 }
 const tests = walk(join(root, 'client/src')).filter((f) => f.endsWith('.test.ts'));
 const only = process.argv[2], jobs = only === 'server' ? [] : [run('типы', join(bin, 'tsc'), ['--noEmit']), run('сборка', join(bin, 'vite'), ['build', '--logLevel', 'warn'])];
-if (tests.length && only !== 'server') jobs.push(run(`тесты клиента (${tests.length})`, 'node', ['--test', '--test-reporter=dot', ...tests]));
+if (tests.length && only !== 'server') jobs.push(run(`тесты клиента (${tests.length})`, 'node', ['--test', '--test-reporter=spec', ...tests]));
 if (only === 'client') { /* сервер не менялся */ }
 else if (spawnSync('go', ['version']).status === 0) jobs.push(run('go vet', 'go', ['vet', './...'], server), goTests());
 else { console.log('go нет, сервер не проверен'); if (only) bad = 1; }
