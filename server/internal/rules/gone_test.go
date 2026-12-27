@@ -380,3 +380,31 @@ func TestBadWifi(t *testing.T) {
 		t.Logf("seed %d: %.1f min, away %d times, %d falls, %d defeats", seed, g.Now/60, cuts, r.s.Stats.Downs, r.s.Stats.Wipes)
 	}
 }
+
+// Who opens the page again after the end of a chapter sees its last page and not an idle train.
+func TestLastPageAgain(t *testing.T) {
+	g, r, _, b := two(t)
+	pages := map[*game.Player]int{}
+	r.Log = func(what string, p *game.Player) {
+		if what == "last page" {
+			pages[p]++
+		}
+	}
+	r.Join(b, false)
+	if len(pages) != 0 {
+		t.Fatal("the last page in the middle of the chapter")
+	}
+	r.s.Done = true
+	tick(t, g, 45)
+	if len(pages) != 2 || pages[b] != 1 {
+		t.Fatalf("pages at the end: %v", pages)
+	}
+	r.Join(b, false)
+	if pages[b] != 2 {
+		t.Fatal("no last page after coming back")
+	}
+	g.World.Chapter = 5
+	if r.Join(b, false); pages[b] != 2 {
+		t.Fatal("a last page over the letter")
+	}
+}

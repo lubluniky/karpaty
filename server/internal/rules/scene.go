@@ -74,6 +74,7 @@ type air struct {
 	Alone  float32 // seconds one of them sits alone in the cab
 	Apart  float32
 	Halves int
+	Echo   float64 // when both woke up again after a fall, 0 once they heard what there was to hear
 	Figure float64 // when somebody stood behind a window
 	Third  float64 // and one more was in the glass
 }
@@ -456,6 +457,15 @@ func (r *Rules) notice(dt float32, fight bool) {
 	r.murmur(fight)
 }
 
+// past: the until of a scene or a line took place, or the train is past that metre.
+func (r *Rules) past(until string) bool {
+	if at, ok := strings.CutPrefix(until, "ride:"); ok {
+		s, _ := strconv.ParseFloat(at, 32)
+		return r.s.Engine.S >= float32(s)
+	}
+	return until != "" && r.s.Fired[until]
+}
+
 // speak gives the air to the next one.
 func (r *Rules) speak(fight bool) {
 	a, now := &r.s.Air, r.g.Now
@@ -463,11 +473,12 @@ func (r *Rules) speak(fight bool) {
 	for i := 0; i < len(a.Queue); {
 		k := &a.Queue[i]
 		stale := now > k.Till && k.Line == 0 || k.Of != "" && !r.pending(k.Of) ||
-			k.Name == "remind" && k.Of != "" && now-r.worked < 2 // they are about it already
+			k.Name == "remind" && k.Of != "" && now-r.worked < 2 || // they are about it already
+			r.moving() && (k.Name == "long_stop" || strings.HasPrefix(k.Key, "vira.help.") && r.onRoad(k.Of)) // they do not stand any more
 		if k.Scene != "" {
 			s := r.talker.byID[k.Scene]
-			stale = stale || s == nil || k.Line >= len(s.Lines) || s.Until != "" && r.s.Fired[s.Until]
-			for !stale && s.Lines[k.Line].Until != "" && r.s.Fired[s.Lines[k.Line].Until] {
+			stale = stale || s == nil || k.Line >= len(s.Lines) || r.past(s.Until)
+			for !stale && r.past(s.Lines[k.Line].Until) {
 				if k.Line++; k.Line == len(s.Lines) {
 					stale, over = true, append(over, "after:"+s.id)
 				}

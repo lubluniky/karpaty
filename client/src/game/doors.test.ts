@@ -51,3 +51,14 @@ for (const [name, dt] of [['60 кадров', 1 / 60], ['30 кадров', 1 / 3
   console.log(`${name}: проходов ${n}, застрял ${bad.length}, самый долгий ${slow.toFixed(2)} с`);
   assert.equal(bad.length, 0, `${bad.length} из ${n}:\n${[...by].map(([k, v]) => `${v} × ${k}`).join('\n')}\n${bad.slice(0, 12).join('\n')}`);
 });
+
+test('к рации, рычагам и ящикам подпускает на 0,75 м по полу, рукой достать можно: проводка в дверь от них не уводит', () => {
+  const bad: string[] = []; let n = 0; it.sprint = false;
+  for (let f = 1; f <= CARS; f++) for (const q of car(f)!.fittings) if (/^(throttle|brake|radio|firebox|woodbox|coalbox|chest|workbench|handbrake)$/.test(q.id)) for (const dx of [-0.3, 0, 0.3]) for (const dz of f === 1 ? [-2, -1.7] : [-0.7, 0, 0.7]) {
+    const z = f === 1 ? dz : Math.max(-4.7, Math.min(3.9, q.at[2] + dz)); if (q.id === 'handbrake' && dz) continue;
+    const h = new Hero(), yaw = Math.atan2(q.at[0] - dx, q.at[2] - z); h.place(f, dx, car(f)!.floor, z, yaw, poses, flat); h.yaw = yaw; let best = 9;
+    for (let t = 0; t < 1.5 && h.frame === f; t += 1 / 60) { h.update(1 / 60, it, flat, poses, 0, net); best = Math.min(best, Math.hypot(h.x - q.at[0], h.z - q.at[2])); }
+    n++; if (best > 0.75) bad.push(`${car(f)!.id}, ${q.id} из ${dx}, ${z}: ${best.toFixed(2)} м`);
+  }
+  assert.ok(n > 40); assert.equal(bad.length, 0, bad.join('\n'));
+});

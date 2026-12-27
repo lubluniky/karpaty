@@ -274,6 +274,11 @@ func (b *bot) step(frame uint8, x, z, near float32, run bool) bool {
 			b.g.Walk(p, n.frame, n.in[0], r.d.train.Frames[n.frame-1].Floor, n.in[1], p.Yaw)
 			return false
 		}
+		// Half a metre before the step: the way to a point right at the wall may end next to it.
+		ox, oz := n.x-n.in[0], n.z-n.in[1]
+		if l := hyp(ox, oz); l > 0 {
+			ex, _, ez = b.g.WorldOf(n.frame, n.x+ox/l*0.5, n.y, n.z+oz/l*0.5)
+		}
 		walk(ex, ez)
 		return false
 	}

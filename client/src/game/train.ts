@@ -68,6 +68,8 @@ function guide(f: number, x: number, z: number, dx: number, dz: number, out: { x
   for (let i = 0; i < l.length; i++) {
     const q = l[i]!, u = q.z ? z : x, d = q.z ? dz : dx; if (Math.abs(d) < go * TOWARD) continue;
     const far = d > 0 ? q.a - u : u - q.b; if (far < q.a - q.b - 0.01 || far > EARLY || Math.abs((q.z ? x : z) - q.mid) > q.s + 0.32 + Math.max(0, far)) continue;
+    // У боковой двери кабины рядом рация и тормоз: упрётся в стену дальше чем на 25 см от проёма — значит, шёл к ним.
+    if (!q.z && Math.abs(z - q.mid + dz / Math.abs(d) * Math.max(0, far - BODY)) > q.s + BODY + 0.27) continue;
     const r = q.s + Math.max(0, far - BODY); if (r < room) { room = r; p = q; }
   }
   if (!p) return;

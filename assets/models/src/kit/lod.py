@@ -456,10 +456,10 @@ def build_lod1(model_id, target_tris=5400, lm_size=512, models_dir="assets/model
         elif n.startswith("glass"):
             glass_ms.append(m)
         elif n.startswith("glow"):
-            # В -lod1 топка без шейдера createFurnace: переименовываем в glow.ember (тёплый оранжевый).
+            # Топки в -lod1 нет: с 28 м в шуровку не заглянуть, а угли просвечивали рыжим пятном между котлом и баком.
             # Мелкие циферблаты и шкалу рации (без текстуры dials.ktx2) из -lod1 убираем — в окна/дверь не видны и экономят вызовы.
             if n in ("glow.firebed", "glow.furnace"):
-                gname = "glow.ember"
+                continue
             elif n == "glow.gauge":
                 gname = "glow.lamp"
             elif n in ("glow.dials", "glow.scale") or n.startswith("glow.radio"):
