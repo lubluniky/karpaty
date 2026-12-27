@@ -19,7 +19,7 @@ srv.on('error', (e) => { console.error('хост не запустился:', e.
 const { chromium } = await import('playwright').catch(() => import('playwright-core'));
 const browser = await chromium.launch(has('gpu') ? { channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : { channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] });
 const bad = [], absent = new Set(), rows = []; let failed = 0;
-const cab = JSON.parse(readFileSync('data/train.json', 'utf8')).frames[0].fittings, spot = (id) => cab.find((q) => q.id === id).at;   // приборы кабины переставляют, берём место из данных
+const cab = JSON.parse(readFileSync('data/train.json', 'utf8')).frames[0].fittings, lies = (id) => { const [x, y, z] = JSON.parse(readFileSync('data/chapters/ch1.json', 'utf8')).loot.find((q) => q.item === id).at; return [x, y + 0.08, z]; }, spot = (id) => cab.find((q) => q.id === id).at;   // приборы кабины переставляют, берём место из данных
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function open(name, hero, width, height, touch) {
@@ -111,7 +111,7 @@ try {
   // Пока ждём, не стоим столбом: кто подошёл на удар, того бьём. Возвращает, сколько раз ударили.
   if (full) {
     await step('каждый взял свою половину билета и показал другому', async () => {
-      await walk(a, -0.15, 0.8, 0.2); await walk(b, 0.15, 2.0, 0.2); const [[x, kx], [y, ky]] = await Promise.all([press(a, 2, [-0.62, 1.58, 1.15], 'pick'), press(b, 2, [0.62, 1.64, 1.7], 'pick')]); await sleep(500);
+      await walk(a, -0.15, 0.8, 0.2); await walk(b, 0.15, 2.0, 0.2); const [[x, kx], [y, ky]] = await Promise.all([press(a, 2, lies('ticket_left'), 'pick'), press(b, 2, lies('ticket_right'), 'pick')]); await sleep(500);
       const h = [await a.q('held'), await b.q('held')]; await both(async (u) => { const m = await u.q('mate'); await u.q('look', m.wx, (await u.q('me')).wy + 1.5, m.wz); }); await shots('1a-tickets');
       const ok = await quest('radio', 8000); return [x && y && !!ok, `${kx} и ${ky}, в руках «${h.join('» и «')}», дальше: ${await a.q('quests')}`];
     });
@@ -216,9 +216,9 @@ try {
       const saw = await b.q('count', 'saw'); let stoked = 0, hits = 0; const log = []; let n = 0; const t1 = Date.now();
       const ok = await until(async () => {
         hits += (await guard(a)) + (await guard(b)); const t = await a.q('train'), sec = Math.floor((Date.now() - t1) / 15000); if (sec >= n) { n = sec + 1; log.push(`${sec * 15} с: s=${t.s.toFixed(0)} v=${t.v.toFixed(1)} огонь ${t.fire} пар ${t.pressure}, ${await a.q('trace')} / ${await b.q('trace')}`); }
-        if (Math.abs(t.v) < 0.1 && t.s > 1400) return true;
+        if (Math.abs(t.v) < 0.1 && t.s > 1490) return true;
         if (t.fire < 45 && (await a.q('count', 'wood')) > 0) { if (Math.hypot((await a.q('me')).x, (await a.q('me')).z + 1.9) > 0.5) await walk(a, 0, -1.9, 0.25, 2500); await press(a, 1, spot('firebox'), 'stoke'); stoked++; await sleep(700); }
-        else if (t.throttle === 0 && t.s < 1400 && t.flags & 16) await press(a, 1, spot('throttle'), 'throttle');
+        else if (t.throttle === 0 && t.s < 1480 && t.flags & 16) await press(a, 1, spot('throttle'), 'throttle');
         return null; }, 210000, 200);
       await shots('8-fallen'); const t = await a.q('train'); return [!!ok && saw > 0, `s ${t0.s.toFixed(0)} → ${t.s.toFixed(0)}, пила ${saw}, подброшено ${stoked}, ударов ${hits}, задание ${await a.q('quests')} | ${log.join('; ')}`];
     });
