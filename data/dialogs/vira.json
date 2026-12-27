@@ -1,0 +1,152 @@
+{
+ "gap": 5,
+ "events": {
+  "down": {
+   "priority": 5,
+   "cooldown": 8,
+   "lines": [
+    "vira.down.1",
+    "vira.down.2",
+    "vira.down.3",
+    "vira.down.4"
+   ]
+  },
+  "revived": {
+   "priority": 3,
+   "cooldown": 0,
+   "lines": [
+    "vira.revived.1",
+    "vira.revived.2",
+    "vira.revived.3"
+   ]
+  },
+  "wake_again": {
+   "priority": 5,
+   "cooldown": 0,
+   "lines": [
+    "vira.wake_again.1",
+    "vira.wake_again.2",
+    "vira.wake_again.3"
+   ]
+  },
+  "low_fire": {
+   "priority": 4,
+   "cooldown": 30,
+   "lines": [
+    "vira.low_fire.1",
+    "vira.low_fire.2",
+    "vira.low_fire.3"
+   ]
+  },
+  "low_water": {
+   "priority": 4,
+   "cooldown": 40,
+   "lines": [
+    "vira.low_water.1",
+    "vira.low_water.2"
+   ]
+  },
+  "long_stop": {
+   "priority": 2,
+   "cooldown": 45,
+   "lines": [
+    "vira.long_stop.1",
+    "vira.long_stop.2",
+    "vira.long_stop.3"
+   ]
+  },
+  "crowd": {
+   "priority": 3,
+   "cooldown": 40,
+   "lines": [
+    "vira.crowd.1",
+    "vira.crowd.2",
+    "vira.crowd.3"
+   ]
+  },
+  "roof": {
+   "priority": 3,
+   "cooldown": 40,
+   "lines": [
+    "vira.roof.1",
+    "vira.roof.2",
+    "vira.roof.3"
+   ]
+  },
+  "knock": {
+   "priority": 2,
+   "cooldown": 60,
+   "lines": [
+    "vira.knock.1",
+    "vira.knock.2",
+    "vira.knock.3"
+   ]
+  },
+  "window": {
+   "priority": 4,
+   "cooldown": 20,
+   "lines": [
+    "vira.window.1",
+    "vira.window.2",
+    "vira.window.3"
+   ]
+  },
+  "apart": {
+   "priority": 2,
+   "cooldown": 60,
+   "lines": [
+    "vira.apart.1",
+    "vira.apart.2",
+    "vira.apart.3"
+   ]
+  },
+  "left_one": {
+   "priority": 5,
+   "cooldown": 6,
+   "lines": [
+    "vira.left_one.1",
+    "vira.left_one.2",
+    "vira.left_one.3"
+   ]
+  },
+  "aboard": {
+   "priority": 3,
+   "cooldown": 30,
+   "lines": [
+    "vira.aboard.1",
+    "vira.aboard.2"
+   ]
+  },
+  "whistle": {
+   "priority": 3,
+   "cooldown": 20,
+   "lines": [
+    "vira.whistle.1",
+    "vira.whistle.2"
+   ]
+  },
+  "answer": {
+   "priority": 1,
+   "cooldown": 4,
+   "lines": [
+    "vira.answer.1",
+    "vira.answer.2",
+    "vira.answer.3",
+    "vira.answer.4"
+   ]
+  },
+  "talk": {
+   "priority": 0,
+   "cooldown": 80,
+   "lines": [
+    "vira.talk.1",
+    "vira.talk.2",
+    "vira.talk.3",
+    "vira.talk.4",
+    "vira.talk.5",
+    "vira.talk.6",
+    "vira.talk.7"
+   ]
+  }
+ }
+}
