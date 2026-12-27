@@ -48,7 +48,7 @@ async function open(name, hero, width, height, touch) {
       foes: () => [...s.entities.values()].filter((e) => e.kind === 2 || /passenger|faceless/.test(e.typeName)).map((e) => ({ id: e.id, frame: e.frame, x: e.x, z: e.z, wx: e.wx, wy: e.wy, wz: e.wz, hp: e.hp, anim: e.anim })),
       item: (n) => { const e = [...s.entities.values()].find((q) => q.typeName === n); return e ? { wx: e.wx, wy: e.wy, wz: e.wz } : null; }, sawing: () => z.game.reach.hold > 0, held: () => s.items[s.self.held] ?? '', count: (n) => s.self.slots.reduce((k, q) => k + (s.items[q.item] === n ? q.n : 0), 0),
       stats: () => z.engine.stats,
-      prop: (n) => { const e = [...s.entities.values()].find((q) => q.typeName === n); return e ? { id: e.id, wx: e.wx, wy: e.wy, wz: e.wz, value: e.value, frame: e.frame } : null; }, chapter: () => s.chapter, notes: () => notes,
+      prop: (n) => { const e = [...s.entities.values()].find((q) => q.typeName === n); return e ? { id: e.id, wx: e.wx, wy: e.wy, wz: e.wz, value: e.value, hp: e.hp, frame: e.frame } : null; }, chapter: () => s.chapter, notes: () => notes,
     };
   });
   const q = (f, ...a) => p.evaluate(([n, v]) => globalThis.qa[n](...v), [f, a]);
@@ -62,9 +62,11 @@ async function open(name, hero, width, height, touch) {
     use: async (on) => { if (!on) return lift(2); const r = await p.locator('[data-act=use]').boundingBox(); if (r) await press(2, r.x + r.width / 2, r.y + r.height / 2); } };
 }
 const until = async (f, ms = 8000, step = 60) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(step)) { const v = await f(); if (v) return v; } return null; };
+const last = arg('until', ''); let over = false;
 async function step(name, f) {
+  if (over) return;
   const t = Date.now(); let r; try { r = await f(); } catch (e) { r = [false, String(e.message ?? e).split('\n')[0]]; }
-  let [ok, text] = r; if (ok === false) failed++; if (a && b) { const f = [await a.q('fails').catch(() => ''), await b.q('fails').catch(() => '')]; if (f[0] || f[1]) text += ` | отказы: ${f[0] || '—'} / ${f[1] || '—'}`; } rows.push([ok === null ? '—' : ok ? 'да' : 'НЕТ', name, text]); console.log(`${rows.at(-1)[0].padEnd(4)}${name}: ${text} (${((Date.now() - t) / 1000).toFixed(1)} с)`);
+  let [ok, text] = r; if (ok === false) failed++; if (a && b) { const f = [await a.q('fails').catch(() => ''), await b.q('fails').catch(() => '')]; if (f[0] || f[1]) text += ` | отказы: ${f[0] || '—'} / ${f[1] || '—'}`; } rows.push([ok === null ? '—' : ok ? 'да' : 'НЕТ', name, text]); console.log(`${rows.at(-1)[0].padEnd(4)}${name}: ${text} (${((Date.now() - t) / 1000).toFixed(1)} с)`); if (last && name.includes(last)) over = true; // --until топор: дальше этого шага не идём
 }
 /** Идёт к точке своей системы отсчёта, пока не дойдёт или не сменит систему. */
 async function walk(u, x, z, near = 0.35, ms = 9000) {
@@ -91,7 +93,7 @@ try {
     const ok = await until(async () => (await a.q('mate')) && (await b.q('mate'))); if (!ok) return [false, 'напарника нет'];
     await sleep(500); const [m, seen] = [await a.q('me'), await b.q('mate')], d = Math.hypot(m.x - seen.x, m.z - seen.z); return [m.frame === seen.frame && d < 0.3, `вагон ${m.frame}, расхождение ${d.toFixed(2)} м`];
   });
-  await shots('1-together');
+  await sleep(2500); await shots('0-wake'); await shots('1-together');
   await step('первый идёт по вагону, второй это видит', async () => {
     const m = await a.q('me'), was = await b.q('mate'), z = m.z > 0 ? m.z - 2 : m.z + 2, end = await walk(a, 0, z); await sleep(400);
     const seen = await b.q('mate'); return [!!end && Math.hypot(seen.x - was.x, seen.z - was.z) > 1, `прошёл ${Math.hypot(end?.x - m.x, end?.z - m.z).toFixed(1)} м, у второго ${Math.hypot(seen.x - was.x, seen.z - was.z).toFixed(1)} м`];
@@ -219,7 +221,7 @@ try {
       const near = async (u, dx) => { const m = await u.q('me'), k = 1.1; return walk(u, tree.wx + dx, tree.wz - k, 0.35, 20000); }; await both(async (u) => { const m = await u.q('me'), d = Math.hypot(m.wx - tree.wx, m.wz - tree.wz) || 1; await walk(u, tree.wx + (m.wx - tree.wx) / d * 5, tree.wz + (m.wz - tree.wz) / d * 5, 0.6, 15000); await u.q('look', tree.wx, tree.wy + 0.3, tree.wz); }); await sleep(300); await shots('8a-tree');
       await both((u) => near(u, u === a ? -0.4 : 0.5)); let hits = 0, tries = 0; const deeds = new Set();
       const ok = await until(async () => {
-        const v = await a.q('prop', 'fallen_tree'); if (!v) return true; hits += (await guard(a)) + (await guard(b));
+        const v = await a.q('prop', 'fallen_tree'); if (!v || v.hp <= 0) return true; hits += (await guard(a)) + (await guard(b));
         for (const u of [a, b]) { const m = await u.q('mate'), me = await u.q('me'); void m; if (me.saw) continue; await u.q('look', v.wx, v.wy + 0.3, v.wz); await sleep(80); const d = (await u.q('me')).deed; deeds.add(d); if (d === 'saw' && !(await u.q('sawing'))) { tries++; await u.use(true); await sleep(80); await u.use(false); } }
         await sleep(250); if (v.value > 40 && v.value < 60) await shots('9-saw'); return null; }, 90000, 100);
       return [!!ok, `сошли ${down.join(' и ')}, кнопки ${[...deeds].join(' ')}, брались ${tries} раз, ударов ${hits}, пила ${(await a.q('prop', 'fallen_tree'))?.value ?? 100} %, задание ${await a.q('quests')}`];
