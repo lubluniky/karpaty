@@ -25,7 +25,7 @@ export class Saloon {
   private pane: Pane | null = null; private t = 0; private long = 0; private breath = 0;
 
   constructor(private readonly engine: Engine, private readonly art: Art, private readonly def: FrameDef, private readonly group: Object3D, private readonly unit: Object3D, private readonly room: Room, private readonly glass: Glass, private readonly panes: Pane[]) {
-    this.glow = engine.glow(def.id); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 1.6;
+    this.glow = engine.glow(def.id); this.pale.parent = group; glass.dirt = 0.35; glass.steam = 0.24; glass.mirrored = 1.9; glass.veil = 0.72;
     room.sky.set('#9a7450'); room.ground.set('#6a4a30'); room.power = 0.55;
     const clock = def.fittings.find((x) => x.id === 'clock'); if (!clock) return;
     this.put('clock', clock.at, Math.PI); this.put('tea', [TABLE.x, TABLE.y, TABLE.z], 0.9); this.steam = steam(); this.steam.position.copy(TABLE).y += 0.19; group.add(this.steam);
