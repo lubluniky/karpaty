@@ -40,7 +40,7 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
     onBuild(recipe) { void recipe; },
   });
   ui.loading(0.05);
-  await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', quality: engine.quality });
+  await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', get quality() { return engine.quality; } });      // уровень меняется на ходу: искры и пламя читают его каждый кадр
   ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS), 'shutter']); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
   // Касания ловит вся страница: кнопки рисует интерфейс поверх холста.
   const input = createInput(document.body), app: App = { engine, net, ui, world: null, game: null as unknown as Game };

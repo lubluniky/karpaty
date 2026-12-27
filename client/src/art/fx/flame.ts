@@ -42,7 +42,7 @@ void main() {
 
 const frag = /* glsl */ `
 uniform sampler3D uNoise;
-uniform float uTime;
+uniform float uTime; uniform int uSteps;
 varying vec3 vW;
 flat varying vec4 vA, vB, vC;
 
@@ -66,10 +66,10 @@ void main() {
   float ry = abs(rd.y) < 1e-4 ? 1e-4 : rd.y, y0 = -ro.y / ry, y1 = (1.08 - ro.y) / ry;
   float t0 = max(max((-b - h) / a, min(y0, y1)), 0.0), t1 = min((-b + h) / a, max(y0, y1));
   if (t1 <= t0) discard;
-  float ds = (t1 - t0) / float(STEPS);
+  float ds = (t1 - t0) / float(uSteps);
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uTime * 7.13);
   float acc = 0.0, wy = 0.0, peak = 0.0;
-  for (int i = 0; i < STEPS; i++) {
+  for (int i = 0; i < uSteps; i++) {
     vec3 p = ro + rd * (t0 + (float(i) + j) * ds);
     float d = field(p);
     if (d > 0.0) { float k = min(d, 1.1) * ds; acc += k; wy += k * p.y; peak = max(peak, d); }
@@ -103,12 +103,12 @@ export class Flames {
     g.boundingSphere = new Sphere(new Vector3(), 1e6); g.instanceCount = 0;
     const m = new ShaderMaterial({
       vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false, premultipliedAlpha: true, toneMapped: false,
-      defines: { STEPS: steps }, uniforms: { uNoise: { value: noise3() }, uTime: { value: 0 }, uShift: { value: new Vector3() } },
+      uniforms: { uSteps: { value: steps }, uNoise: { value: noise3() }, uTime: { value: 0 }, uShift: { value: new Vector3() } },
     });
     this.mesh = new Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20; this.mesh.name = 'fx-flames';
     this.mesh.onBeforeRender = () => { (m.uniforms.uShift!.value as Vector3).copy(this.at).sub(shared.uOrigin.value); m.uniformsNeedUpdate = true; };
   }
-  set steps(n: number) { const m = this.mesh.material; if (m.defines.STEPS !== n) { m.defines.STEPS = n; m.needsUpdate = true; } }
+  /** Шаги луча. Меняются на ходу без пересборки шейдера. */ set steps(n: number) { this.mesh.material.uniforms.uSteps!.value = n; }
   commit(count: number, time: number): void {
     this.mesh.geometry.instanceCount = count; this.mesh.visible = count > 0;
     this.buf.needsUpdate = true; this.at.copy(shared.uOrigin.value); this.mesh.material.uniforms.uTime!.value = time;

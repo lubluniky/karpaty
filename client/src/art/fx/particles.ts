@@ -23,7 +23,7 @@ export const LOOKS = {
   ember: { cell: CELL.glow, g: 0.32, drag: 1.1, turb: 0.8, wind: 1, size: [0.026, 0.010], a: ['#ff8a2b', 7], b: ['#c51d06', 2], glow: 1, fade: [0.05, 0.5], life: [2.2, 5], twinkle: 0.7 },
   smoke: { cell: CELL.smokeA, cells: 2, g: 0.42, drag: 0.5, turb: 0.16, wind: 1, size: [0.28, 1.25], spin: 0.35, a: ['#4a4642', 1], b: ['#3a3a3a', 1], glow: 0.05, alpha: 0.20, fade: [0.22, 0.75], life: [3.2, 5.5], lit: 1 },
   /** Дым из трубы: густой, чёрный, стелется над составом. */
-  plume: { cell: CELL.smokeA, cells: 2, g: 0.55, drag: 0.75, turb: 0.45, wind: 0.7, size: [0.30, 2.9], spin: 0.5, a: ['#2b2826', 1], b: ['#38383a', 1], glow: 0.02, alpha: 0.42, fade: [0.05, 0.8], life: [3.4, 6.2], lit: 1 },
+  plume: { cell: CELL.smokeA, cells: 2, g: 0.55, drag: 0.75, turb: 0.45, wind: 0.7, size: [0.30, 2.9], spin: 0.5, a: ['#393634', 1], b: ['#454549', 1], glow: 0.02, alpha: 0.36, fade: [0.05, 0.8], life: [3.4, 6.2], lit: 1 },
   /** Отработанный пар: белый, тает за секунды. */
   steam: { cell: CELL.smokeA, cells: 2, g: 0.65, drag: 1.5, turb: 0.35, wind: 0.8, size: [0.12, 1.35], spin: 0.7, a: ['#e4e6e8', 1], b: ['#b9bec4', 1], glow: 0.10, alpha: 0.34, fade: [0.04, 0.85], life: [1.1, 2.4], lit: 1 },
   /** Струя из-под клапана: узкая и злая, потом клубится. */

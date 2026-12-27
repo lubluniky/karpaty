@@ -33,7 +33,7 @@ def cloak(R, p):
     for s in "lr":
         for q, sg in (("f", 1), ("b", -1)):
             b = R.pos[f"coat_{q}1_{s}"]; need = 0.
-            for n, m, o in ((f"calf_{s}", .145, 0), (f"calf_{s}", .13, .5), (f"foot_{s}", .09 if q == "f" else .08, 0)): v = L(n, (R.pos[f"foot_{s}"] - R.pos[f"calf_{s}"]) * o); need = max(need, (np.arctan2(sg * (v[2] - b[2]) + m, max(b[1] - v[1], .1))))
+            for n, m, o in ((f"calf_{s}", .145, 0), (f"calf_{s}", .13, .5), (f"foot_{s}", .035 if q == "f" else .05, 0)): v = L(n, (R.pos[f"foot_{s}"] - R.pos[f"calf_{s}"]) * o); need = max(need, (np.arctan2(sg * (v[2] - b[2]) + m, max(b[1] - v[1], .1))))
             A[q, s] = np.degrees(need) * -sg
     for s, o in (("l", "r"), ("r", "l")):
         for q in "fb": a = .75 * A[q, s] + .25 * A[q, o] if abs(A[q, o]) > abs(A[q, s]) else A[q, s]; p[f"coat_{q}1_{s}"] = R_(a); p[f"coat_{q}2_{s}"] = R_(-.25 * a)

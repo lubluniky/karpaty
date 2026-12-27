@@ -48,7 +48,8 @@ export function createFurnace(fx: Fx, cab: Object3D): FurnaceView {
   cab.traverse((o) => { const q = o as Mesh; if (!q.isMesh) return; const m = is(o, 'glow.firebed') ? bedM : is(o, 'glow.furnace') ? wallM : null; if (m) { q.material = m; m.rel.multiplyMatrices(inv, q.matrixWorld);        // узор привязан к паровозу: на поворотах не ползёт
     q.castShadow = q.receiveShadow = false; } });
   const fires: Fire[] = [];
-  for (const [x, z, k] of [[-0.17, -0.62, 1], [0.15, -0.55, 0.9], [0.02, -0.25, 1.15]] as const) { const f = fx.flame('furnace'); f.root.position.set(x, 1.34, z); f.root.scale.setScalar(k); cab.add(f.root); f.frame = 1; f.carrier = cab; fires.push(f); }
+  // Передние языки у самой шуровки: стоящий человек смотрит вниз и видит только край углей, а огонь нужен и там.
+  for (const [x, y, z, k] of [[-0.10, 1.38, -0.80, 0.62], [0.11, 1.37, -0.76, 0.54], [0.0, 1.34, -0.42, 1.1]] as const) { const f = fx.flame('furnace'); f.root.position.set(x, y, z); f.root.scale.setScalar(k); cab.add(f.root); f.frame = 1; f.carrier = cab; fires.push(f); }
   fx.particles.carry(1, cab, new Vector3(-1.2, 0.9, -3.45), new Vector3(1.2, 3.4, 0.25));
   const mouth = new Vector3(0, 1.64, -1.16), light: FireLight = { pos: mouth.clone(), color: 0xff7a2e, intensity: 0, range: 7 };
   let heat = 1, door = 1, flash = 0, t = 0;

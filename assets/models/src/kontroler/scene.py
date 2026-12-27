@@ -14,9 +14,9 @@ print("лампы", [(i, l) for i, l in enumerate(car.LAMPS)]); look.outside(); 
 if w_ == "aisle":
     at = (0, FL, .68); bb = hi.pose(R, D, poses.aisle(R), at); lamps({6: 2.6, 4: 1.6, 5: .55, 2: .9, 0: .35}); eye, to, fov = (-.44, FL + 1.15, 2.40), (.05, FL + 1.52, .5), 68
 elif w_ in ("dark", "torch"):          # лицо: лампа над ним — чернота под козырьком; фонарь игрока в упор — гладкая кожа
-    at = (0, FL, 1.35); bb = hi.pose(R, D, poses.aisle(R), at); eye, to, fov = (-.51, FL + 1.15, 2.95), (-.02, FL + 1.98, 1.75), 48; lamps({5: 1.3, 6: 1., 1: .10} if w_ == "dark" else {6: .5})
-    if w_ == "torch": bl.lamp("lamp.torch", (-.38, FL + 1.0, 2.95), 26, .015, (1, .93, .82), 34, to)
+    at = (0, FL, .86); bb = hi.pose(R, D, poses.aisle(R), at); eye, to, fov = (-.51, FL + 1.15, 2.36), (-.02, FL + 2.0, 1.2), 46; lamps({5: 1.3, 6: 1., 1: .10} if w_ == "dark" else {6: .5})
+    if w_ == "torch": bl.lamp("lamp.torch", (-.38, FL + 1.25, 2.30), 26, .015, (1, .93, .82), 34, to)
 else:
-    at = (0, FL, -5.04); bb = hi.pose(R, D, poses.door(R), at); lamps({6: .45, 2: .2}); [setattr(q, "visible_glossy", False) for q in bpy.data.objects if q.name.startswith("glow.lamps")]; eye, to, fov = (-.16, FL + 1.15, -2.75), (.02, FL + 1.34, -4.3), 50; bl.box("tmp.fog", (9, 7, .02), (0, FL + 1.5, -9), "enamel"); bpy.data.objects["tmp.fog"].data.materials.clear(); bpy.data.objects["tmp.fog"].data.materials.append(bl.emissive("fogwall", (.42, .58, .75), .07)); bl.area("sky.back", (.9, FL + 2.6, -7.2), (0, FL + 1.3, -4.8), (1.4, 1.4), 60, (.55, .72, .9))
+    at = (0, FL, -5.04); bb = hi.pose(R, D, poses.door(R), at); lamps({6: .45, 2: .2}); [setattr(q, "visible_glossy", False) for q in bpy.data.objects if q.name.startswith(("glow.lamps", "lamp."))]; eye, to, fov = (-.16, FL + 1.15, -2.75), (.02, FL + 1.34, -4.3), 50; bl.box("tmp.fog", (9, 7, .02), (0, FL + 1.5, -9), "enamel"); bpy.data.objects["tmp.fog"].data.materials.clear(); bpy.data.objects["tmp.fog"].data.materials.append(bl.emissive("fogwall", (.42, .58, .75), .07)); bl.area("sky.back", (.9, FL + 2.6, -7.2), (0, FL + 1.3, -4.8), (1.4, 1.4), 60, (.55, .72, .9))
 for k in ("crown", "head", "coat", "hand_l", "hand_r", "shoes"): log(k, "низ", (bb[k][0] - [0, FL, 0]).round(2), "верх", (bb[k][1] - [0, FL, 0]).round(2))
 c = verts(D["crown"][0]); log("зазор фуражки до потолка", (car.ceil(np.clip(c[:, 0], -1.15, 1.15)) - .034 + FL - c[:, 1]).min().round(3)); bl.shot(f"out/k-{w_}.png", eye, to, fov, (W0, round(W0 * .7)), SP, EX)
