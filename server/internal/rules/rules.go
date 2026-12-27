@@ -86,6 +86,7 @@ type State struct {
 	Next    uint8
 	Air     air
 	Stats   Stats
+	Ch4     *ch4State `json:",omitempty"`
 	Ch5     *ch5State `json:",omitempty"`
 }
 
@@ -154,7 +155,7 @@ func (r *Rules) Start(g *game.Game, saved json.RawMessage) error {
 			case proto.KindItem:
 				r.items = append(r.items, e)
 			case proto.KindProp:
-				if e.Type == r.d.fallen {
+				if e.Type == r.d.fallen && e.HP > 0 { // or it is sawn through
 					r.tree = e
 				}
 			}
