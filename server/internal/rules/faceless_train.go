@@ -235,8 +235,7 @@ func (r *Rules) hang(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		e.Target = p.ID
 	}
 	if r.fear(e, m, s, dt) {
-		r.fall(e)
-		m.Back = true
+		r.fall(e) // and lies there first
 		return
 	}
 	if m.Knocks > 0 {

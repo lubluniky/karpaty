@@ -61,7 +61,8 @@ export class Hands {
   }
   update(dt: number, h: Hero, eyes: Eyes): void {
     if (this.item === undefined) { this.item = this.hand = this.shown = this.next; this.view.setItem(this.item); }
-    const swap = this.next !== this.item, tuck = this.tuck > 0; if (!swap) { this.down += ((tuck || this.miss || (h.hop >= 0 && !h.rung) ? 1 : 0) - this.down) * ease(this.miss ? 18 : 9, dt); this.fall = 0; } else { this.fall += dt; this.down = Math.max(this.down, smooth(clamp(this.fall / SWAP, 0, 1))); }
+    // Взятая вещь приходит в руку, когда рука её уже унесла: иначе движение обрывалось на полпути.
+    const swap = this.next !== this.item && !(this.item !== undefined && (this.anim & 255) === Anim.gather && this.until > SWAP), tuck = this.tuck > 0; if (!swap) { this.down += ((tuck || this.miss || (h.hop >= 0 && !h.rung) ? 1 : 0) - this.down) * ease(this.miss ? 18 : 9, dt); this.fall = 0; } else { this.fall += dt; this.down = Math.max(this.down, smooth(clamp(this.fall / SWAP, 0, 1))); }
     // Уход под кадр и подъём плавные: разгон и торможение, без скачка в первом кадре.
     if (tuck) this.down = Math.max(this.down, smooth(clamp(1 - (this.tuck - dt) / TUCK, 0, 1))); else if (this.rise < RISE && !swap) { this.rise += dt; this.down = 1 - smooth(clamp(this.rise / RISE, 0, 1)); }
     if (swap && this.down > 0.92) { this.item = this.hand = this.next; this.until = this.tuck = 0; this.rise = 1; this.show(); }
