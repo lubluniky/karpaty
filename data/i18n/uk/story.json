@@ -188,5 +188,21 @@
  "name.speaker": "Гучномовець",
  "name.passenger": "Безбілетник",
  "name.mustard": "Гірчична куртка",
- "name.blue": "Синя куртка"
+ "name.blue": "Синя куртка",
+ "place.platform.name": "ЗУПИНКА НА ВИМОГУ",
+ "place.platform.sign": "Вимогу прийнято",
+ "place.platform.timetable.title": "До ст. «Світанок»",
+ "place.platform.timetable.head": "Поїзд\tЧас\tСтан",
+ "place.platform.timetable.1": "116\t03:33\tвідбув",
+ "place.platform.timetable.2": "117\t03:33\tвідбув",
+ "place.platform.timetable.3": "118\t03:33\tвідбув",
+ "place.platform.timetable.4": "119\t03:33\tстоїть",
+ "place.platform.timetable.5": "120\t03:33\tочікується",
+ "place.platform.timetable.foot": "Зворотних поїздів немає",
+ "place.hut.door": "Відчиняю тільки двом",
+ "note.ch1.guard.title": "Зошит обхідника",
+ "note.ch1.guard": "Знов стоять біля колії. Рівно, з валізами.\nПосвітив. Відійшли трохи й стали.\nОдин спитав, чи в мене вільно.\nГаля пішла по воду. Відро тут.\nГляну, де вона. Я на хвилинку.",
+ "look.hut.stove": "Піч ще тепла.",
+ "look.hut.bed": "Ковдру відгорнуто. З одного боку.",
+ "look.hut.bucket": "Відро. Сухе."
 }
