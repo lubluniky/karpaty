@@ -17,6 +17,7 @@ export interface Design {
   /** [с, по, 1/R]: плюс — yaw растёт */ curves: [number, number, number][]; /** [s, y] */ grade: [number, number][];
   /** высота местности относительно рельса в (s, d) без насыпи */ ground(s: number, d: number, wx: number, wz: number): number;
   /** насколько крутым может быть откос у пути */ bank(s: number): number;
+  /** где брёвна не разбрасывать: рядом лежит то, что нельзя спутать */ noLogs?: { s: number; r: number }[];
   /** тупики: стрелка в s, путь отходит на 3,6 м вбок (side: +1 — в сторону +d) и тянется len метров; полотно под ним ровное */ sidings?: { s: number; side: 1 | -1; len: number }[];
   creeks: Creek[]; ponds: Pond[]; bridges: { s: number; r: number }[];
   /** тропы: [s, d][] */ paths: [number, number][][]; /** поляны */ glades: { s: number; d: number; r: number }[];
@@ -134,7 +135,7 @@ export class Builder {
     const U = random(D.seed + 202);
     rows.forEach(([a, n], r) => { for (let i = 0; i < n * T2 / 26; i++) {
       const x = (a + U() * n) * TILE, z = (z0 + r + U()) * TILE, u = U(), v = U(), e = U(), w = U(), q = this.sd(x, z), l = this.toRail(q.s, q.d); if (l > 62 || l < 3.7 || wet(x, z) || slope(x, z) > 1.1 || this.near(this.pathPts, x, z, 2) < 1.2) continue;
-      const damp = fbm(x * 0.05, z * 0.05, 3, 71), stones = fbm(x * 0.045, z * 0.045, 2, 73), type = u < smooth(0.42, 0.66, damp) * 0.85 ? 'fern' : v < smooth(0.6, 0.74, stones) * 0.35 + (slope(x, z) > 0.8 ? 0.12 : 0) ? 'rock' : v > 0.975 ? 'log' : ''; if (!type) continue;
+      const damp = fbm(x * 0.05, z * 0.05, 3, 71), stones = fbm(x * 0.045, z * 0.045, 2, 73), type = u < smooth(0.42, 0.66, damp) * 0.85 ? 'fern' : v < smooth(0.6, 0.74, stones) * 0.35 + (slope(x, z) > 0.8 ? 0.12 : 0) ? 'rock' : v > 0.975 && !D.noLogs?.some((c) => Math.hypot(q.s - c.s, q.d) < c.r) ? 'log' : ''; if (!type) continue;
       if (this.clears.some((c) => Math.hypot(x - c.x, z - c.z) < c.r * (type === 'fern' ? 0.6 : 1)) || !this.free(x, z, type === 'fern' ? 0.7 : 1.8) || type !== 'fern' && l < 5.5) continue;
       this.put({ type, variant: Math.floor(w * 4) & 3, x, z, yaw: e * 6.283, scale: type === 'rock' ? 0.35 + 1.1 * w * w : 0.65 + 0.6 * w });
     } });

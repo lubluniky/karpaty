@@ -31,9 +31,10 @@ export function createCollide(d: WorldData): Collide {
   for (let i = 0; i < start.length - 1; i++) start[i + 1]! += start[i]!;
   const fill = start.slice(); for (let i = 0; i < d.count; i++) if (own[i]! >= 0) items[fill[own[i]!]!++] = i;
 
-  // Лежачие стволы твёрдые по всей длине, а не кружком в середине. Полудлины — из flora/plants.ts: log.
-  const HALF: Record<string, number> = { fallen: 7.8, log: 3.1 }, lying: { i: number; ax: number; az: number; h: number; r: number }[] = [];
-  for (let i = 0; i < d.count; i++) { const h = HALF[d.types[d.type[i]!]!]; if (h) lying.push({ i, ax: Math.sin(d.yaw[i]!), az: Math.cos(d.yaw[i]!), h: h * d.scale[i]!, r: d.radius[d.type[i]!]! * d.scale[i]! }); }
+  // Лежачие стволы твёрдые по всей длине, а не кружком в середине: куски [от, до, распилен ли] вдоль ствола. Длины log — flora/plants.ts, ели на путях — props/fallen_tree:
+  // распиленная оставляет комель и крону по сторонам, между ними по рельсам проходят.
+  const LONG: Record<string, [number, number, number][]> = { log: [[-3.1, 3.1, 0]], fallen: [[-7.8, 7.8, 0], [-7.8, -2.6, 1], [1.6, 7.8, 1]] }, lying: { i: number; ax: number; az: number; a: number; b: number; far: number; cut: number; r: number }[] = [];
+  for (let i = 0; i < d.count; i++) for (const [a, b, cut] of LONG[d.types[d.type[i]!]!] ?? []) { const k = d.scale[i]!; lying.push({ i, ax: Math.sin(d.yaw[i]!), az: Math.cos(d.yaw[i]!), a: a * k, b: b * k, far: Math.max(-a, b) * k, cut, r: d.radius[d.type[i]!]! * k * 0.75 }); }
   const walkable = (x: number, z: number) => (cellAt(d, d.nav, x, z) & 1) === 1;
   const boxes = [...d.walls.map((w) => ({ ...w, c: Math.cos(w.yaw), s: Math.sin(w.yaw), far: Math.hypot(w.hx, w.hz), floor: null as null | (typeof d.floors)[number] })),
     ...d.floors.map((f) => ({ ...f, y0: -1e9, y1: 0, c: Math.cos(f.yaw), s: Math.sin(f.yaw), far: Math.hypot(f.hx, f.hz), floor: f }))];
@@ -70,8 +71,8 @@ export function createCollide(d: WorldData): Collide {
       }
     }
     for (const q of lying) {
-      const ex = px - d.x[q.i]!, ez = pz - d.z[q.i]!, m = q.r + r, far = q.h + m; if (ex > far || ex < -far || ez > far || ez < -far || state[q.i] === 1) continue;
-      const t = Math.max(-q.h, Math.min(q.h, ex * q.ax + ez * q.az)), ux = ex - q.ax * t, uz = ez - q.az * t, l2 = ux * ux + uz * uz; if (l2 >= m * m) continue;
+      const ex = px - d.x[q.i]!, ez = pz - d.z[q.i]!, m = q.r + r, far = q.far + m; if (ex > far || ex < -far || ez > far || ez < -far || (state[q.i] === 1 ? 1 : 0) !== q.cut) continue;
+      const t = Math.max(q.a, Math.min(q.b, ex * q.ax + ez * q.az)), ux = ex - q.ax * t, uz = ez - q.az * t, l2 = ux * ux + uz * uz; if (l2 >= m * m) continue;
       const l = Math.sqrt(l2); if (l < 1e-5) { px += q.az * (m + SKIN); pz -= q.ax * (m + SKIN); } else { const k = (m + SKIN - l) / l; px += ux * k; pz += uz * k; } clean = false;
     }
     const feet = py === py ? py : boxes.length ? heightAt(d, px, pz) : 0;

@@ -64,9 +64,19 @@ for (const ch of [1, 2, 3, 4, 5]) {
     for (const [k, q] of Object.entries(d.points)) if (q.s === undefined) assert.ok(cellAt(d, d.nav, q.x, q.z) & 1, `точка ${k} недоступна`);
   });
 }
-test('лежачий ствол твёрдый по всей длине, а распиленный пропускает', () => {
-  const d = flat([[20, 30, 0.45]]); d.types = ['fallen']; d.yaw = Float32Array.of(Math.PI / 2);
-  for (const x of [14, 17, 20, 23, 26]) assert.ok(walk(d, x, 27, 0, 0.05, 120).z < 29.3, `прошёл сквозь ствол у x=${x}`);
-  assert.ok(walk(d, 29.5, 27, 0, 0.05, 120).z > 32, 'не обошёл конец ствола');
-  const c = createCollide(d); c.state[0] = 1; out.x = 17; out.z = 27; for (let i = 0; i < 120; i++) c.slide(out.x, out.z, 0, 0.05, 0.3, out); assert.ok(out.z > 32, 'распиленный ствол держит');
+test('ель на путях твёрдая по всей длине, распиленная пропускает по рельсам, а половины лежат', () => {
+  const d = flat([[20, 30, 0.45]]); d.types = ['fallen']; d.yaw = Float32Array.of(Math.PI / 2); const c = createCollide(d);
+  const go = (x: number, from: number, dz: number) => { out.x = x; out.z = from; for (let i = 0; i < 120; i++) c.slide(out.x, out.z, 0, dz, 0.3, out); return out.z; };
+  for (const x of [13, 17, 19.9, 23, 27]) { assert.ok(go(x, 27, 0.05) < 29.5, `прошёл сквозь ствол у x=${x}`); assert.ok(go(x, 33, -0.05) > 30.5, `прошёл сквозь ствол обратно у x=${x}`); }
+  assert.ok(go(29, 27, 0.05) > 32, 'не обошёл конец ствола');
+  c.state[0] = 1; for (const x of [18.6, 20, 20.8]) assert.ok(go(x, 27, 0.05) > 32, `распиленный ствол держит у x=${x}`); for (const x of [14, 25]) assert.ok(go(x, 27, 0.05) < 29.5, `прошёл сквозь половину у x=${x}`);
+});
+test('ель на путях: модель лежит там же, где твёрдый ствол мира, и рядом нет похожих брёвен', () => {
+  const b = readFileSync('assets/models/props/fallen_tree.glb'), g = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+  const whole = g.nodes.find((n: { name?: string }) => n.name === 'whole').children.map((i: number) => g.nodes[i]).find((n: { mesh?: number }) => n.mesh !== undefined);
+  const box = g.accessors[g.meshes[whole.mesh].primitives[0].attributes.POSITION], mid = (k: number) => (box.min[k] + box.max[k]) / 2 * whole.scale[k] + whole.translation[k];
+  assert.ok(Math.abs(mid(2)) < 0.3, `середина ствола в ${mid(2).toFixed(2)} м от нуля вдоль пути`);
+  const bin = readFileSync('assets/world/ch1.bin'), d = parseWorld(JSON.parse(readFileSync('assets/world/ch1.json', 'utf8')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength)), at = d.points['tree']!, near: string[] = []; let trunk = -1;
+  for (let i = 0; i < d.count; i++) { const t = d.types[d.type[i]!]!, l = Math.hypot(d.x[i]! - at.x, d.z[i]! - at.z); if (t === 'fallen') { trunk = i; assert.ok(l < 1, `ствол мира в ${l.toFixed(2)} м от точки tree`); } else if (t === 'log' && l < 40) near.push(`${t} в ${l.toFixed(0)} м`); }
+  assert.ok(trunk >= 0); assert.ok(Math.abs(mid(0) - 0.6) < 0.3, `середина поперёк: ${mid(0)}`); assert.deepEqual(near, []);
 });
