@@ -7,8 +7,8 @@ import type { Rolling } from './trainview.ts';
 /** Длина дела и секунда, когда полено распилено: столько идёт клип saw_build, в SAWN на сервер уходит просьба о досках. */
 export const SAWING = 1.45, SAWN = 1.18;
 const DUST = [0.3, 0.42, 0.54, 0.66, 0.78, 0.9, 1.02, 1.14], LIE = 1.6, TAKE = 0.3;
-/** Верх стола над точкой верстака (train.json) и место полена на нём: ближе к глазам и мимо банок. */
-const TOP = 0.45, LOG = [0.03, TOP + 0.05, -0.1] as const;
+/** Верх стола над точкой верстака (train.json) и пропил полена на нём: свободное место между молотком и маслёнкой. */
+const TOP = 0.44, LOG = [0.11, TOP + 0.08, -0.18] as const;
 export class Bench {
   private t = -1; private next = 0; private left = 0; private seen: Seen | null = null; private readonly boards: Object3D[] = []; private readonly p = new Vector3(); private readonly d = new Vector3();
   constructor(private readonly art: Art, private readonly roll: Rolling, private readonly saw: (at: Vector3) => void) {}
@@ -30,7 +30,7 @@ export class Bench {
   }
   private lay(v: Seen): void {
     const g = this.roll.groups[v.e.frame]; if (!g) return; this.left = LIE;
-    this.boards.forEach((b, i) => { b.position.set(v.e.x + Math.sign(v.e.x) * (0.02 + i * 0.03), v.e.y + TOP + 0.004 + i * 0.048, v.e.z + LOG[2] + 0.05 - i * 0.07); b.rotation.set(0, Math.PI / 2 + 0.05 - i * 0.13, 0); g.add(b); });
+    this.boards.forEach((b, i) => { b.position.set(v.e.x - Math.sign(v.e.x) * (0.02 + i * 0.05), v.e.y + TOP + 0.004, v.e.z + LOG[2] - 0.105 + i * 0.21); b.rotation.set(0, 0.03 - i * 0.07, 0); g.add(b); });
   }
   dispose(): void { this.clear(); this.boards.length = 0; }
 }
