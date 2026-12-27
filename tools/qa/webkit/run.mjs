@@ -98,17 +98,17 @@ async function mac(r, dists) {
   const bin = join(tmpdir(), 'karpaty-wk-' + createHash('sha1').update(readFileSync(join(here, 'mac.swift'))).digest('hex').slice(0, 10));
   if (!existsSync(bin)) execFileSync('swiftc', ['-O', '-suppress-warnings', join(here, 'mac.swift'), '-o', bin], { stdio: 'inherit' });
   const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
-  const srv = createServer((q, s) => { const f = join(dists, normalize('/' + decodeURIComponent(q.url.split('?')[0]))); if (!existsSync(f) || !statSync(f).isFile()) return void s.writeHead(404).end(); s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream', 'content-length': statSync(f).size }); createReadStream(f).pipe(s); }).listen(0, '127.0.0.1'); await new Promise((ok) => srv.once('listening', ok));
-  const lock = '/tmp/karpaty-gpu.lock', port = srv.address().port;
+  const ports = {}, servers = []; for (const t of new Set(pages.map((p) => p.tree))) { const srv = createServer((q, s) => { const f = join(dists, t, normalize('/' + decodeURIComponent(q.url.split('?')[0]))); if (!existsSync(f) || !statSync(f).isFile()) return void s.writeHead(404).end(); s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream', 'content-length': statSync(f).size }); createReadStream(f).pipe(s); }).listen(0, '127.0.0.1'); await new Promise((ok) => srv.once('listening', ok)); ports[t] = srv.address().port; servers.push(srv); }
+  const lock = '/tmp/karpaty-gpu.lock';
   for (const p of pages) {
     const row = { ...p, engine: 'metal', console: [], ok: false, sec: 0 }; r.rows.push(row); if (r.broken[p.tree]) continue;
     for (let i = 0; ; i++) { try { mkdirSync(lock); break; } catch { if (i > 180) throw new Error('видеокарта занята: ' + lock); await new Promise((ok) => setTimeout(ok, 1000)); } }
     try {
-      const text = await new Promise((ok) => { let s = ''; const k = spawn(bin, [`http://127.0.0.1:${port}/${p.tree}/${p.page}?${p.query}`, join(out, p.id + '.metal.png'), '--size', size.join('x'), '--timeout', '30', '--inject', join(here, 'probe.js'), '--eval', '__probe.collect()']); k.stdout.on('data', (d) => (s += d)); k.on('close', () => ok(s)); });
+      const text = await new Promise((ok) => { let s = ''; const k = spawn(bin, [`http://127.0.0.1:${ports[p.tree]}/${p.page}?${p.query}`, join(out, p.id + '.metal.png'), '--size', size.join('x'), '--timeout', '30', '--inject', join(here, 'probe.js'), '--eval', '__probe.collect()']); k.stdout.on('data', (d) => (s += d)); k.on('close', () => ok(s)); });
       const v = JSON.parse(text || '{"ok":false,"sec":0,"console":["системный WebKit не ответил"]}'); Object.assign(row, { ok: v.ok, sec: v.sec, console: v.console, probe: v.value ?? null });
     } finally { rmdirSync(lock); }
   }
-  srv.close();
+  for (const s of servers) s.close();
 }
 
 function table(r) {

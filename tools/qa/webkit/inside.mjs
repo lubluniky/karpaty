@@ -10,15 +10,17 @@ const plan = JSON.parse(readFileSync('plan.json', 'utf8')), probe = readFileSync
 for (const [tree, files] of Object.entries(JSON.parse(readFileSync('files.json', 'utf8')))) { for (const [f, h] of Object.entries(files)) { const to = join('trees', tree, f); mkdirSync(dirname(to), { recursive: true }); linkSync(join('blobs', h), to); } if (!existsSync(join('trees', tree, 'data/personal.json'))) writeFileSync(join('trees', tree, 'data/personal.json'), '{}'); }
 const t0 = Date.now(), say = (...a) => console.error(`${((Date.now() - t0) / 1000).toFixed(0)}с`, ...a);
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4' };
-const srv = createServer((q, s) => {
-  const f = join('trees', normalize('/' + decodeURIComponent(q.url.split('?')[0])).replace(/^\/([^/]+)/, '$1/dist'));
+// У каждой копии свой порт: страницы просят /assets от корня, как на настоящем хосте.
+const ports = {}, servers = [];
+const serve = async (tree) => { const srv = createServer((q, s) => {
+  const f = join('trees', tree, 'dist', normalize('/' + decodeURIComponent(q.url.split('?')[0])));
   if (!existsSync(f) || !statSync(f).isFile()) return void s.writeHead(404).end();
   s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream', 'content-length': statSync(f).size }); createReadStream(f).pipe(s);
-}).listen(0, '0.0.0.0');
-await new Promise((r) => srv.once('listening', r));
+}).listen(0, '0.0.0.0'); await new Promise((r) => srv.once('listening', r)); ports[tree] = srv.address().port; servers.push(srv); };
+for (const t of new Set(plan.pages.map((p) => p.tree))) await serve(t);
 // loopback — безопасный контекст, как у игры по https. --http: адрес сети, как если бы открыли без https.
 const ip = Object.values(networkInterfaces()).flat().find((a) => a.family === 'IPv4' && !a.internal)?.address ?? '127.0.0.1';
-const base = `http://${plan.http ? ip : '127.0.0.1'}:${srv.address().port}`;
+const base = (tree) => `http://${plan.http ? ip : '127.0.0.1'}:${ports[tree]}`;
 
 async function pool(items, n, f) { const q = [...items]; await Promise.all(Array.from({ length: n }, async () => { for (let x; (x = q.shift());) await f(x); })); }
 const cores = availableParallelism(), broken = {};
@@ -45,7 +47,7 @@ async function visit({ page, engine }) {
     p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') add(`${m.type()}: ${m.text()}`); });
     let fell; const early = new Promise((r) => (fell = r)); p.on('pageerror', (e) => { add('ошибка: ' + e.message); setTimeout(fell, 8000); }); p.on('crash', () => add('ВКЛАДКА УПАЛА'));
     p.on('response', (r) => { if (r.status() >= 400 && !r.url().endsWith('favicon.ico')) add(`${r.status()} ${new URL(r.url()).pathname}`); });
-    await p.goto(`${base}/${page.tree}/${page.page}${page.query ? '?' + page.query : ''}`);
+    await p.goto(`${base(page.tree)}/${page.page}${page.query ? '?' + page.query : ''}`);
     // Упала с ошибкой — до конца срока не ждём.
     const ready = p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: plan.timeout, polling: 250 }).then(() => (row.ok = true), () => add(`не готова за ${plan.timeout / 1000} с`));
     await Promise.race([ready, early]); if (!row.ok && !row.console.some((x) => x.startsWith('не готова'))) add('не готова после ошибки');
@@ -58,7 +60,7 @@ async function visit({ page, engine }) {
 await pool(plan.pages.flatMap((page) => Object.keys(engines).map((engine) => ({ page, engine }))), Math.max(2, Math.min(cores, plan.parallel ?? cores)), visit);
 
 // Рядом: WebKit, Хромиум и разница, усиленная вчетверо.
-const b = await engines.chromium(), p = await b.newPage(); await p.goto(`${base}/none`).catch(() => {});
+const b = await engines.chromium(), p = await b.newPage(); await p.goto(`${base(plan.pages[0].tree)}/none`).catch(() => {});
 for (const page of plan.pages) {
   const [w, c] = ['webkit', 'chromium'].map((e) => rows.find((r) => r.id === page.id && r.engine === e)); if (!w?.png || !c?.png || !existsSync(join(out, w.png)) || !existsSync(join(out, c.png))) continue;
   const uri = (f) => 'data:image/png;base64,' + readFileSync(join(out, f)).toString('base64');
@@ -70,6 +72,6 @@ for (const page of plan.pages) {
   }, [uri(w.png), uri(c.png)]);
   writeFileSync(join(out, `${page.id}.pair.jpg`), Buffer.from(r.jpg.split(',')[1], 'base64')); w.diff = { mean: r.mean, far: r.far, light: r.light };
 }
-await b.close(); srv.close();
+await b.close(); for (const s of servers) s.close();
 if (plan.dist) for (const t of new Set(plan.pages.map((p) => p.tree))) if (!broken[t]) cpSync(join('trees', t, 'dist'), join('dists', t), { recursive: true });
 writeFileSync(join(out, 'report.json'), JSON.stringify({ sec: (Date.now() - t0) / 1000, cores, broken, rows }, null, 1)); say('всё');
