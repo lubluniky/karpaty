@@ -161,7 +161,7 @@ export class Game implements System {
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
-    this.sound.update(dt, this.eyes.pos); hearPlace(audio, this.world, this.beings, s.chapter); if (s.chapter === 4) this.world?.prop('signal', s.quests.some(OPEN) ? 1 : 0);
+    this.sound.update(dt, this.eyes.pos); hearPlace(audio, this.world, this.beings, s.chapter); if (s.chapter === 4) this.world?.prop('signal', s.quests.some(OPEN) ? 1 : 0); this.freeze();
     e.camera.updateWorldMatrix(true, false); // иначе метки ставит взгляд прошлого кадра, и в едущем поезде они отстают
     const b = this.q.art.emptyBreath; if (b) this.q.audio.breath?.(b.on ? b.at : null, b.phase); // Порожняк дышит
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
@@ -215,6 +215,12 @@ export class Game implements System {
     this.beat = this.hero.beat; return o.localToWorld(this.aim.copy(t.at)).sub(cam);
   }
   /** Луч выходит из руки, чуть отстаёт от взгляда и дрожит вместе с шагом. */
+  /** Глава 4, иней на окнах. Лобовые мёрзнут, когда топка остывает ниже 60; вагоны — по дороге от тоннеля, у обоих одинаково. Нарастает стекло само, сразу ставим только при входе в главу. */
+  private iced = false;
+  private freeze(): void {
+    const { chapter, train } = this.q.net.state, on = chapter === 4; if (!on && !this.iced) return; const now = on !== this.iced, k = (v: number) => (on ? Math.min(1, Math.max(0, v)) : 0); this.iced = on;
+    this.roll.frost(1, k(1 - train.fire / 60), now); const way = k((train.s - 180) / 800); this.roll.frost(2, way, now); this.roll.frost(3, way, now);
+  }
   private light(dt: number, on: boolean, item: string | null): void {
     const t = this.torch, q = ITEMS.flashlight, e = this.eyes, l = this.headlight, k = 1 - Math.exp(-dt * 14);
     this.beam.lerp(e.dir, k).normalize(); this.v.set(-Math.cos(this.hero.wyaw), 0, Math.sin(this.hero.wyaw)); t.pos.copy(e.pos).addScaledVector(this.v, 0.2); t.pos.y -= 0.16; t.pos.addScaledVector(e.dir, 0.2); // линза впереди кисти

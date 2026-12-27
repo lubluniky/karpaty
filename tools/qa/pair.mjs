@@ -11,6 +11,7 @@
 // --start файл: не с начала, а с этого сохранения. Конец каждой главы кладёт в out/pair/save-конец-N.json.
 // --idle 60 вместе с --parts: никто ничего не делает, пишем, что игра подсказывает сама.
 // --meek: второй герой не дерётся, его приходится поднимать. Код 1, если никто не упал или никого не подняли. Одному драться трудно: иная ночь так не проходится, это не поломка.
+// --density 1.6 плотность экрана, --q mid качество: для замера видеопамяти айпада; числа кадра печатаются на каждом снимке.
 // --short 8 --seed 1,2,…: только старт, столько секунд игры и хватит. --pause 9: на третьей секунде страницы и такты молчат столько секунд жизни, как на перегруженной машине.
 // --poke "12:код;20:код": на такой секунде игры выполнить это на обеих страницах, например karpaty.game.sound.hear('hear.roof', () => {}).
 // --film 4-8,11-15: в эти секунды игры писать на каждый такт ход поезда и угол взгляда относительно вагона в out/pair/<имя>-взгляд.tsv; с --frames 3 ещё и кадр каждые три такта.
@@ -31,7 +32,7 @@ import { watcher } from './alive.mjs';
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const cap = Number(flag('cap', '1500')), stall = Number(flag('stall', '240')), seeds = flag('seed', '7').split(','), out = flag('out', 'out/pair'), parts = flag('parts'), only = flag('only')?.split(','), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(out, { recursive: true });
-const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), short = Number(flag('short', '0')), quality = hands || (idle && !args.includes('--ear')) ? 'high' : 'low', film = (flag('film') ?? '').split(',').filter(Boolean).map((q) => q.split('-').map(Number)), frames = Number(flag('frames', '0'));
+const hands = args.includes('--hands'), idle = Number(flag('idle', '0')), short = Number(flag('short', '0')), density = flag('density', '1'), quality = flag('q') ?? (hands || (idle && !args.includes('--ear')) ? 'high' : 'low'), film = (flag('film') ?? '').split(',').filter(Boolean).map((q) => q.split('-').map(Number)), frames = Number(flag('frames', '0'));
 const free = () => new Promise((r) => { const q = createServer().listen(0, '127.0.0.1', () => { const n = q.address().port; q.close(() => r(n)); }); });
 
 // Сервер тот же, подменён только источник тактов: ticker.go.txt (имя с .txt, чтобы Go не принял его за пакет).
@@ -98,18 +99,20 @@ const SIDE = new Set(readdirSync('data/chapters').filter((f) => /^ch\d+\.json$/.
 /** Следующая глава готова: черновик сервер сам не включает. */
 const ready = (n) => { const f = `data/chapters/ch${n}.json`; return existsSync(f) && !JSON.parse(readFileSync(f, 'utf8')).draft; };
 
+/** Перед снимком двадцать живых кадров: дальний огонь (art/beacon.ts) ждёт ответа карты и разгорается не сразу, за два кадра его не видно. */
+const wake = (p) => p.evaluate(async () => { globalThis.pace.blind(false); globalThis.karpatyStep(2); for (let k = 0; k < 20; k++) { globalThis.karpaty.engine.frame(0); await new Promise((f) => setTimeout(f, 8)); } });
 async function play(name, from, stopAfter, seed) {
   const say = (t) => console.log(`[${name}] ${t}`), bad = [], dir = mkdtempSync(join(tmp, 'g-')), save = join(dir, 'save.json'), [port, beat] = await Promise.all([free(), free()]); if (from) copyFileSync(from, save);
   const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', save, '-quiet', '-seed', seed, '-personal', args.includes('--plain') ? '' : personal, ...(from ? [] : ['-new', '-chapter', String(START)])], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FILM_TICK: String(beat), GOTRACEBACK: 'all' } }), held = throttle(), born = Date.now(); let log = ''; host.stdout.on('data', (b) => (log += b)); host.stderr.on('data', (b) => (log += b));
   const cpu = () => { try { const f = readFileSync(`/proc/${host.pid}/stat`, 'utf8').split(') ')[1].split(' '); return (Number(f[11]) + Number(f[12])) / 100; } catch { return 0; } };
   const base = `http://127.0.0.1:${port}/`, b = await launch(), seen = []; let done = false, sec = 0, two = [];
   const eye = watcher(out, bad, say); // мир на экране у обоих при каждом снимке и раз в полминуты
-  let why = '', ending = 0, mark0 = 0, weigh = 0, tail = 0, peeks = 0, pause = Number(flag('pause', '0')); const eyed = new Set(), ended = [false, false]; const gone = [false, false], bags = [], shot = async (tag, i) => { const p = two[i]; if (gone[i]) { await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); return; } { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await eye(p, i ? 'палец' : 'клавиши', `${name}-${tag}`); await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
+  let why = '', ending = 0, mark0 = 0, weigh = 0, tail = 0, peeks = 0, pause = Number(flag('pause', '0')); const eyed = new Set(), ended = [false, false]; const gone = [false, false], bags = [], shot = async (tag, i) => { const p = two[i]; if (gone[i]) { await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); return; } { await wake(p); await p.screenshot({ path: `${out}/${name}-${tag}-${i}.jpg`, quality: 88 }).catch(() => {}); await eye(p, i ? 'палец' : 'клавиши', `${name}-${tag}`); { const m = await stats(p).catch(() => null); if (m) say(`числа ${tag}, ${i ? 'палец' : 'клавиши'}: вызовы ${m.calls}, треугольники ${Math.round(m.tris / 1000)} тыс., видеопамять ${m.mb} МБ`); } await p.evaluate(() => globalThis.pace.blind(true)); } }, shots = async (tag) => { for (const i of two.keys()) await shot(tag, i); };
   try {
     await ours(host, port);
     const sizes = ['1194x834', '912x420'], ctx = await Promise.all(sizes.map((s) => { const [width, height] = s.split('x').map(Number); return b.newContext({ viewport: { width, height } }); })); b.karpaty = {}; for (const [i, c] of ctx.entries()) { await c.addInitScript(pace); if (ear) await ear.hook(c); b.karpaty[`${sizes[i]}@1false`] = c; }
     if (hands || idle) { await ctx[1].close(); ctx[1] = await b.newContext({ viewport: { width: 912, height: 420 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); await ctx[1].addInitScript(pace); if (ear) await ear.hook(ctx[1]); b.karpaty[`${sizes[1]}@1true`] = ctx[1]; }
-    const front = hands && !from; two = await Promise.all(sizes.map((size, i) => openFrozen(b, base, { page: front ? `index.html?q=${quality}&dpr=1` : `index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=${quality}&dpr=1` }, { size, touch: !!(hands || idle) && i === 1, lit: !front })));
+    const front = hands && !from; two = await Promise.all(sizes.map((size, i) => openFrozen(b, base, { page: front ? `index.html?q=${quality}&dpr=${density}` : `index.html?auto=1&hero=${i}&name=${i ? 'Друга' : 'Перший'}&q=${quality}&dpr=${density}` }, { size, touch: !!(hands || idle) && i === 1, lit: !front })));
     // Страница посреди прохода обновилась сама — пишем, что она об этом сказала: иначе видно только «контекст пропал».
     for (const [i, p] of two.entries()) { const who = i ? 'палец' : 'клавиши'; p.on('console', (m) => { if (/^(картинка сломалась|сеть:)|context lost/i.test(m.text())) say(`${sec} с, ${who}: ${m.text().slice(0, 300)}`); }); p.on('framenavigated', (q) => { if (q === p.mainFrame()) say(`${sec} с, ${who}: страница открыта заново`); }); p.on('crash', () => say(`${sec} с, ${who}: вкладка упала`)); }
     for (const p of two) { p.said = []; p.on('console', (m) => { if (m.text().includes(MARK)) p.said.push(m.text()); }); }
@@ -169,7 +172,7 @@ async function play(name, from, stopAfter, seed) {
         tail = sec + 62; ending = x.chapter; ended.fill(false); say(`${sec} с: глава пройдена, смотрим конец ещё минуту`); for (let t = 6; t <= 60; t += 6) looks.push({ tag: `конец-${String(t).padStart(2, '0')}`, at: sec + t }); // Віра договаривает, потом страница конца, потом глава 2
       }
       if (mark !== last) { last = mark; moved = sec; } else if (sec - moved > stall) { bad.push(`застряли на ${now}: ${JSON.stringify(x)} ${JSON.stringify(y)}`); break; }
-      if (sec % 30 === 0) for (const [i, p] of two.entries()) if (!gone[i]) { await p.evaluate(() => { globalThis.pace.blind(false); globalThis.karpatyStep(2); }); await eye(p, i ? 'палец' : 'клавиши', `${name}-${sec}с`); await p.evaluate(() => globalThis.pace.blind(true)); }
+      if (sec % 30 === 0) for (const [i, p] of two.entries()) if (!gone[i]) { await wake(p); await eye(p, i ? 'палец' : 'клавиши', `${name}-${sec}с`); await p.evaluate(() => globalThis.pace.blind(true)); }
       if (sec % 30 === 0) say(`${sec} с ${JSON.stringify(open)} врагов ${x.foes} ${x.bot.job} @${x.at} hp ${x.hp} | ${y.bot.job} @${y.at} hp ${y.hp} | ${JSON.stringify(x.train)}`);
     }
     const load = (cpu() - c0) / Math.max(1, sec - 1) * 100, kb = (x.bytes + y.bytes - b0) / Math.max(1, sec - 1) / 1024 / 2; let mb = 0; try { mb = Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${host.pid}/status`, 'utf8'))[1]) / 1024; } catch { /* не Linux */ }
