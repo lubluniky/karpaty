@@ -8,7 +8,7 @@ import type { ActorView, Art, Lod, MonsterView, PartnerView, PropView } from './
 import { BUILDS } from './data.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
-import { TRAIN, car } from './train.ts';
+import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
 const UP = new Vector3(0, 1, 0);
@@ -111,11 +111,11 @@ export class Beings {
     l.pos.set(v.x + Math.sin(yaw) * 0.4 - Math.cos(yaw) * 0.2, v.y + 1.25, v.z + Math.cos(yaw) * 0.4 + Math.sin(yaw) * 0.2); l.dir.set(Math.sin(yaw) * c, Math.sin(e.pitch), Math.cos(yaw) * c); l.goal = light ? 26 : 0; l.update(dt);
   }
   private fixture(v: Seen, dt: number): void {
-    const l = v.lamp!, e = v.e; if (!l.parent && e.frame) { l.parent = this.roll.groups[e.frame]; l.glow = this.engine.glow(v.name === 'firebox' ? 'fire' : TRAIN.frames[e.frame - 1]!.id); l.baked = true; }
+    const l = v.lamp!, e = v.e; if (!l.parent && e.frame) { l.parent = this.roll.groups[e.frame]; l.glow = this.engine.glow(v.name === 'firebox' ? 'fire' : `blink${e.frame}`); l.baked = true; }
     if (v.name === 'firebox') { l.pos.set(e.x, e.y - 0.1, e.z - 0.45); l.goal = e.value > 0 ? 1 + e.value * 0.05 : 0; l.update(dt, 4); return; }
     l.pos.set(e.x, e.y - 0.18, e.z);
     let k = (e.state & 1) !== 0 && (e.state & 4) === 0 ? 1 : 0;
     if (k && (e.state & 32) !== 0) { const t = v.age * 13 + v.id; k = Math.sin(t) + Math.sin(t * 2.7) > 0.4 ? 0.15 : 0.9; }
-    l.goal = k * 4; l.update(dt, 22); this.roll.view.setLamp(e.frame - 1, v.lampNo, l.intensity / 4);
+    l.goal = k * 4; l.update(dt, 22); this.roll.lamp(e.frame, v.lampNo, l.intensity / 4);
   }
 }
