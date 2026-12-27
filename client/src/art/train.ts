@@ -44,7 +44,7 @@ export class Train implements TrainView {
   setHeadlight(k: number): void { this.beam = k; for (const m of this.head) m.emissiveIntensity = 24 * k; }
   setDoor(unit: number, id: string, open: number): void { if (id === 'fire') { this.set('0:firedoor', open); this.furnace?.setDoor(open); } else this.set(`${unit}:door_${id}`, open); }
   gauge(name: string, k: number): void { if (name === 'pressure') this.steam.pressure = k; this.set(`0:${ALIAS[name] ?? name}`, k); if (name === 'water') this.set('0:water_r', k); }
-  lever(name: string, k: number): void { const n = ALIAS[name] ?? name; if (n === 'regulator') this.steam.throttle = k; else if (n === 'whistle') this.steam.whistle = k; this.set(`0:${n}`, k); if (name === 'handbrake') { this.set('1:handbrake', k); this.set('2:handbrake', k); } }
+  lever(name: string, k: number): void { const n = ALIAS[name] ?? name; if (n === 'regulator') this.steam.throttle = k; else if (n === 'whistle') this.steam.whistle = k; else if (n === 'brake') this.steam.brake = k; this.set(`0:${n}`, k); if (name === 'handbrake') { this.set('1:handbrake', k); this.set('2:handbrake', k); } }
   stoke(): void { this.furnace?.stoke(); }
   setSpeed(v: number): void { this.v = this.steam.speed = v; }
   update(dt: number): void {
