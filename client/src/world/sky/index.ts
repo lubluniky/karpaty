@@ -37,20 +37,20 @@ void main(){
     vec3 t = normalize(cross(vec3(0., 1., 0.), uMoon.xyz)), b = cross(uMoon.xyz, t);
     vec2 q = vec2(dot(d, t), dot(d, b)) / R;
     float disc = smoothstep(1.03, .97, r / R), spots = textureLod(tNoise, q * .17 + .37, 1.).r, limb = sqrt(max(0., 1. - dot(q, q)));
-    vec3 moon = vec3(.93, .96, 1.) * mix(.62, 1.12, smoothstep(.3, .62, spots)) * (.55 + .45 * limb) * 2.1;
+    vec3 moon = vec3(.93, .96, 1.) * mix(.62, 1.12, smoothstep(.3, .62, spots)) * (.6 + .4 * limb) * 1.5;
     float halo = exp(-max(r - R, 0.) * 21.) * .2 + smoothstep(.055, 0., abs(r - .2)) * .006;
     /* облака */
     vec2 p = cloudPlane(d);
-    float n = cloudAt(p), k = cloudShape(n) * smoothstep(.015, .2, d.y);
+    float n = cloudAt(p), k = max(cloudShape(n), uCover * (.5 + .6 * n)) * smoothstep(.015, .2, d.y);
     vec2 toMoon = normalize(cloudPlane(uMoon.xyz) - p + 1e-4) * .022;
     float lit = sat((n - textureLod(tNoise, p + toMoon, 0.).r * .68 - .15) * 2.6 + .35), near = pow(max(m, 0.), 7.), thin = 1. - smoothstep(.15, .95, k);
-    c += uMoonColor * halo * (1. - k * .55);
-    c = mix(c, moon, disc * (1. - k * .93));
+    c += uMoonColor * halo * (1. - k * .35);
+    c = mix(c, moon, disc * (1. - k * .8));
     vec3 cloud = mix(uFogB * .85, uFogA * .8, lit * .6) * mix(1.5, 1., uNight);
     cloud += uMoonColor * (near * (.05 + .3 * thin) * lit + .012 * lit);
     if (uDawn.w > .001) { float s = dot(normalize(d.xz), uDawn.xz) * .5 + .5; cloud += uDawnHigh * pow(s, 6.) * uDawn.w * exp(-d.y * 3.5) * (1.1 - lit * .5) * .55; }
     cloud += vec3(.6, .8, .9) * uFlash * (.15 + .85 * n * n);
-    c = mix(c, cloud, k * .88);
+    c = mix(c, cloud, k * .88 * (1. - disc * .7));
   }
   gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>
@@ -63,11 +63,11 @@ uniform float uPixel;
 varying vec3 vC;
 void main(){
   vec3 d = position;
-  float k = cloudShape(cloudAt(cloudPlane(d)));
+  float n = cloudAt(cloudPlane(d)), k = max(cloudShape(n), uCover * (.5 + .6 * n));
   float tw = .72 + .28 * sin(uTime * (1.3 + fract(aStar.y * 7.3) * 3.2) + aStar.y * 40.) ;
   tw = mix(tw, 1., sat(d.y * 1.1));
   float moon = 1. - uMoon.w * .8 * smoothstep(.72, .995, dot(d, uMoon.xyz));
-  float a = aStar.x * tw * (1. - k) * smoothstep(.03, .3, d.y) * uNight * uNight * moon;
+  float a = aStar.x * tw * (1. - k) * (1. - k) * smoothstep(.03, .3, d.y) * uNight * uNight * moon;
   vC = mix(vec3(.62, .88, 1.), vec3(1., .86, .7), step(.82, fract(aStar.y * 13.7))) * a;
   vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * d, 1.);
   gl_Position = a < .02 ? vec4(2., 2., 2., 1.) : vec4(p.xy, p.w * .99999, p.w);

@@ -1,6 +1,7 @@
-/** Общее для неба, тумана и погоды: картинка шума, высоты вокруг камеры, лучи, цвет неба. */
-import { Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RGFormat, RepeatWrapping, UniformsLib, UniformsUtils, Matrix4, Vector2, Vector3, Vector4 } from 'three';
+/** Общее для неба, тумана и погоды: картинка шума, высоты вокруг камеры, свет лучей, цвет неба. Координаты в шейдерах сдвинутые, как у движка. */
+import { Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RGFormat, RepeatWrapping, Vector2, Vector4 } from 'three';
 import type { IUniform } from 'three';
+import { fogUniforms, litU } from '../../engine/chunks.ts';
 import { shared } from '../../engine/shared.ts';
 
 export const N = 256;
@@ -101,33 +102,15 @@ export const sky = {
   uRains: { value: new Vector4() },
 };
 
-const three = <T>(f: () => T): T[] => [f(), f(), f()];
-/** Лучи: мой фонарь, прожектор, фонарь напарника. Есть такие же имена в shared — берутся оттуда. */
-export const beams = {
-  /** настоящие координаты = координаты в шейдере + uOrigin */
-  uOrigin: { value: new Vector3() },
-  /** место и дальность, 0 — выключен */
-  uBeamPos: { value: three(() => new Vector4()) },
-  /** направление и косинус внешнего края */
-  uBeamDir: { value: three(() => new Vector4(0, 0, 1, 0.9)) },
-  /** линейный цвет × сила */
-  uBeamColor: { value: three(() => new Color(0, 0, 0)) },
-};
-/** Коробки паровоза и вагонов: внутри нет ни тумана, ни осадков. */
-export const shelter = {
-  uRoom: { value: three(() => new Matrix4()) },
-  uHalf: { value: three(() => new Vector3(-1, -1, -1)) },
-};
-
 export function uniforms(own: Record<string, IUniform>): Record<string, IUniform> {
   sky.tNoise.value = noiseMap().tex; sky.tGround.value ??= new GroundWindow(undefined).tex;
-  return { ...UniformsUtils.clone(UniformsLib.fog), ...beams, ...shelter, ...shared, ...sky, ...own };
+  return { ...fogUniforms(), uRoom: litU.uRoom, ...shared, ...sky, ...own };
 }
 
 export const GLSL = /* glsl */ `
 uniform sampler2D tNoise, tGround;
 uniform vec4 uMoon, uDawn, uRains;
-uniform vec4 uBeamPos[3], uBeamDir[3]; uniform vec3 uBeamColor[3], uOrigin; uniform mat4 uRoom[3]; uniform vec3 uHalf[3];
+uniform vec4 uBeamPos[3], uBeamDir[3]; uniform vec3 uBeamColor[3], uOrigin; uniform mat4 uRoom[3];
 #ifndef USE_FOG
 uniform vec3 uFogA, uFogB;
 #endif
@@ -158,14 +141,14 @@ vec3 beamAt(vec3 p){
   vec3 c = vec3(0.);
   for (int i = 0; i < 3; i++) if (uBeamPos[i].w > 0.) {
     vec3 v = p - uBeamPos[i].xyz; float d = length(v), k = sat(1. - d / uBeamPos[i].w), e = uBeamDir[i].w;
-    c += uBeamColor[i] * smoothstep(e, mix(e, 1., .6), dot(v, uBeamDir[i].xyz) / max(d, .01)) * k * k / (1. + d * d * .012);
+    c += uBeamColor[i] * smoothstep(e, mix(e, 1., .6), dot(v, uBeamDir[i].xyz) / max(d, .01)) * k * k / (1. + d * d * .05);
   }
   return c;
 }
 /* 0 внутри вагона, 1 снаружи */
 float outside(vec3 p){
   float o = 1.;
-  for (int i = 0; i < 3; i++) if (uHalf[i].x > 0.) { vec3 q = abs((uRoom[i] * vec4(p, 1.)).xyz) - uHalf[i]; o *= smoothstep(0., .12, max(q.x, max(q.y, q.z))); }
+  for (int i = 0; i < 3; i++) { vec3 q = abs((uRoom[i] * vec4(p, 1.)).xyz); o *= smoothstep(.99, 1.04, max(q.x, max(q.y, q.z))); }
   return o;
 }
 /* R высота земли или воды, G глубина воды */
