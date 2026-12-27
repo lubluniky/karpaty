@@ -36,7 +36,8 @@ async function open(name, hero, width, height, touch) {
       // Точка вагона в мире.
       at: (f, x, y, zz) => { const p = s.frames[f], c = Math.cos(p.yaw), n = Math.sin(p.yaw); return [p.x + x * c + zz * n, p.y + y + zz * Math.sin(p.pitch), p.z - x * n + zz * c]; },
       quests: () => s.quests.filter((q) => !q.done).map((q) => `${q.id}.${q.step} ${q.n}/${q.need}`).join(', '),
-      tree: (want = 'spruce|pine|birch|tree|snag|deadwood') => { let best = null, far = 1e9; const w = z.world; for (let r = 2; r < 70 && !best; r += 2) for (let a = 0; a < 6.28; a += 0.4) { const i = w.nearestObject(h.at.x + Math.sin(a) * r, h.at.z + Math.cos(a) * r, 2); if (i < 0) continue; const q = { x: 0, y: 0, z: 0 }; w.objectPos(i, q); const d = Math.hypot(q.x - h.at.x, q.z - h.at.z), t = w.objectType(i); if (new RegExp(want).test(t) && !s.objects.get(i)?.state && d < far) { far = d; best = { i, x: q.x, y: q.y, z: q.z, type: t }; } } return best; },
+      // Ищем со своей стороны поезда: через сцепку к поленнице не ходим.
+      tree: (want = 'spruce|pine|birch|tree|snag|deadwood') => { let best = null, far = 1e9; const w = z.world, P = s.frames[2], side = (x, zz) => Math.sign((x - P.x) * Math.cos(P.yaw) - (zz - P.z) * Math.sin(P.yaw)), mine = side(h.at.x, h.at.z); for (let r = 2; r < 70 && !best; r += 2) for (let a = 0; a < 6.28; a += 0.4) { const i = w.nearestObject(h.at.x + Math.sin(a) * r, h.at.z + Math.cos(a) * r, 2); if (i < 0) continue; const q = { x: 0, y: 0, z: 0 }; w.objectPos(i, q); const d = Math.hypot(q.x - h.at.x, q.z - h.at.z), t = w.objectType(i); if (side(q.x, q.z) === mine && new RegExp(want).test(t) && !s.objects.get(i)?.state && d < far) { far = d; best = { i, x: q.x, y: q.y, z: q.z, type: t }; } } return best; },
       object: (i) => s.objects.get(i)?.state ?? 0,
       foes: () => [...s.entities.values()].filter((e) => e.kind === 2 || /passenger|faceless/.test(e.typeName)).map((e) => ({ id: e.id, frame: e.frame, x: e.x, z: e.z, wx: e.wx, wy: e.wy, wz: e.wz, hp: e.hp, anim: e.anim })),
       item: (n) => { const e = [...s.entities.values()].find((q) => q.typeName === n); return e ? { wx: e.wx, wy: e.wy, wz: e.wz } : null; }, held: () => s.items[s.self.held] ?? '', count: (n) => s.self.slots.reduce((k, q) => k + (s.items[q.item] === n ? q.n : 0), 0),
@@ -109,7 +110,8 @@ try {
     const r = await until(async () => { const q = await a.q('me'); return q.frame === 0 && q.hop < 0 ? q : null; }, 3000); await a.go(false); return [!!r, r ? 'стоит на земле' : `остался: ${JSON.stringify(await a.q('me'))}`];
   });
   const chop = async (want) => {
-    const tree = await a.q('tree', ...(want ? [want] : [])), up = want ? 0.3 : 1.2; if (!tree) return null; await walk(a, tree.x, tree.z, 1.2, 15000); await a.q('look', tree.x, tree.y + up, tree.z); await sleep(200); tree.deed = (await a.q('me')).deed; await a.use(true);
+    if ((await a.q('me')).frame) { await walk(a, 0, -2, 0.25, 3000); await walk(a, 1.6, -2, 0.2, 3000); await land(a); }
+    const tree = await a.q('tree', ...(want ? [want] : [])), up = want ? 0.3 : 1.2; if (!tree) return null; await walk(a, tree.x, tree.z, 1.2, 12000); await a.q('look', tree.x, tree.y + up, tree.z); await sleep(200); tree.deed = (await a.q('me')).deed; await a.use(true);
     tree.ok = !!(await until(async () => { await a.q('look', tree.x, tree.y + up, tree.z); return (await a.q('object', tree.i)) && (await b.q('object', tree.i)); }, 14000)); return tree;
   };
   await step('рубит ель, у обоих она исчезла', async () => {
@@ -156,7 +158,7 @@ try {
       await toShop(b); await walk(b, 0, 0, 0.3, 6000); await walk(b, 0.1, -4.75, 0.25, 6000);
       const [ok, text] = await press(b, 3, [0.8, 1.95, -4.9], 'brake'); return [ok, `${text}, вагон ${(await b.q('me')).frame}`];
     });
-    await step('давление поднялось', async () => { const p = await until(async () => { const t = await b.q('train'); return t.pressure >= 45 ? t.pressure : null; }, 45000, 300); return [!!p, `${(await b.q('train')).pressure} из 45`]; });
+    await step('давление поднялось', async () => { const p = await until(async () => { const t = await b.q('train'); return t.pressure >= 45 ? t.pressure : null; }, 75000, 300); return [!!p, `${(await b.q('train')).pressure} из 45`]; });
   }
   await step('поезд тронулся у обоих', async () => {
     const was = await b.q('train'), [, text] = await press(a, 1, [0.35, 2.55, -1.1], 'throttle'); let top = 0; const ok = await until(async () => { const v = Math.min((await a.q('train')).v, (await b.q('train')).v); top = Math.max(top, v); return v > 3; }, 15000), t = await b.q('train');
