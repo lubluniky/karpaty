@@ -333,7 +333,7 @@ export const audio = {
   },
   /** ride, inside, danger — как зовёт игра; ещё понимает cab, tunnel, bridge, viaduct, storm, snow (шаги по снегу; preload(4) включает сам) и hush (1 — почти полная тишина вокруг). now — сразу, без разгона. */
   scene(name: string | Record<string, number>, amount = 1, now = false): void {
-    if (typeof name === 'string') { want[name] = amount; if (now) now_[name] = amount; else now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
+    if (typeof name === 'string') { want[name] = amount; if (now) { now_[name] = amount; if (name === 'ride') { T.v = amount * 14; T.a = 0; } /* уже едем, а не тронулись рывком */ } else now_[name] ??= amount; } else for (const k in name) audio.scene(k, Number(name[k]));
   },
   /** Необязательное: где паровоз и как он идёт. С ним выхлоп и топка стоят на своём месте. pos — середина паровоза, yaw — куда едет, доли 0…1. */
   train(pos: P3, yaw: number, s?: Partial<TrainSound>): void {
