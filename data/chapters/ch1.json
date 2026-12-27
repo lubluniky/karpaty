@@ -42,7 +42,7 @@
   ],
   "saw": { "both": 14, "alone": 42 },
   "queue": { "from": 150, "till": 300, "n": 8, "gap": 1.1 },
-  "loot": [ { "item": "ticket_left", "frame": 2, "at": [-0.65, 1.5, 1.4], "hero": 0 }, { "item": "ticket_right", "frame": 2, "at": [-0.65, 1.5, 2.8], "hero": 1 },
-    { "item": "axe", "frame": 1, "at": [0.5, 1.1, -3.6] }, { "item": "saw", "frame": 3, "at": [0.7, 1.4, 1.2] } ],
+  "loot": [ { "item": "ticket_left", "frame": 2, "at": [-0.72, 1.55, 1.35], "hero": 0 }, { "item": "ticket_right", "frame": 2, "at": [0.72, 1.55, 1.35], "hero": 1 },
+    { "item": "axe", "frame": 1, "at": [0.72, 1.95, -2.9] }, { "item": "saw", "frame": 3, "at": [0.75, 1.5, 0.6] } ],
   "next": 2
 }

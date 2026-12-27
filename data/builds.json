@@ -10,6 +10,7 @@
   "headlight": { "chapter": 1, "fixed": true, "light": 60, "cone": 0.2 },
   "watertank": { "chapter": 1, "fixed": true },
   "woodbox":   { "chapter": 1, "fixed": true, "slots": 6 },
+  "coalbox":   { "chapter": 1, "fixed": true, "slots": 6 },
   "bench":     { "chapter": 1, "fixed": true, "seats": 2 },
   "chest":     { "chapter": 1, "fixed": true, "slots": 12 },
   "scheme":    { "chapter": 1, "fixed": true },
