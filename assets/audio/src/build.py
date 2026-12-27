@@ -7,12 +7,16 @@ from scipy import signal
 from scipy.ndimage import minimum_filter1d
 from dsp import SR, S, db
 from reg import SOUNDS
-for m in ('train', 'foley', 'real', 'forest', 'people', 'music'):
+for m in ('train', 'foley', 'real', 'forest', 'people', 'ctl', 'empty', 'music'):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m + '.py')):
         __import__(m)
 
+# удары и щелчки: звук обязан попасть в кадр касания
+QUICK = ('step.', 'light.', 'window.', 'wood.', 'glass.', 'axe.wood', 'axe.body', 'hand.', 'build.', 'metal.bang', 'train.joint', 'radio.click', 'fire.door', 'forest.knock', 'roof.palm', 'body.fall', 'body.hit', 'trap.', 'nail.', 'ctl.punch', 'ctl.step')
+# длинные и редкие: лежат сжатыми, каждый вариант в своём файле, движок раскрывает их по требованию
+RARE = {'loco.whistle', 'ghost.out', 'ghost.whisper', 'metal.settle', 'train.flange', 'steam.burst', 'steam.injector', 'forest.owl', 'forest.creak', 'forest.twig', 'forest.knock', 'ctl.breath', 'cloth.wrap', 'roof.nails', 'breath.down', 'lamp.flicker'}
 OUT = os.environ.get('OUT', 'out')
-PEAK, MARK, PAD, EDGE = db(-2.2), .1, .06, .16
+PEAK, MARK, PAD, EDGE = db(-2.2), .1, .03, .16
 KBPS = {('core', 32000): 72, 'music': 56, 'bed': 44}
 
 
@@ -46,6 +50,30 @@ def limit(x, thr, loop):
     return y[k:k + len(x)]
 
 
+RATES = (8000, 12000, 16000, 24000, 32000)
+
+
+def cheap(x, cap, lufs):
+    """Самая низкая частота, которую не слышно. Считаем две беды: что срезано сверху и что добавит сам браузер —
+    он тянет буфер до 48 кГц по прямой, и верх отражается от частоты файла вниз. Вместе они на 28 дБ тише самого звука;
+    у тихих, до -30, хватает 18: сама ошибка тогда ниже -48 и тонет в шуме поезда."""
+    n, thr = 1024, 10 ** -(2.8 + np.clip((lufs + 20) / 10, -1, 0))
+    y = kweight(np.concatenate([x, np.zeros(n)]))
+    F = np.lib.stride_tricks.sliding_window_view(y, n)[::n // 2] * np.hanning(n)
+    P = np.abs(np.fft.rfft(F, axis=1)) ** 2
+    e = P.sum(1)
+    P = P[e > e.max() * 10 ** -2.4]
+    f = np.fft.rfftfreq(n, 1 / SR)
+    for r in RATES:
+        if r >= cap:
+            break
+        w = np.where(f > r * .45, 1., np.where(r - f < 15000, np.sinc(1 - f / r) ** 4, 0))
+        w[f > 16000] = 0
+        if np.percentile((P * w).sum(1) / P.sum(1), 90) < thr:
+            return r
+    return cap
+
+
 def one(a):
     try:
         return make(a)
@@ -68,6 +96,12 @@ def make(a):
         x = np.fft.irfft(X, len(x))
     else:
         x = signal.sosfilt(signal.butter(2, 28, 'high', fs=SR, output='sos'), x)
+        if id.startswith(QUICK):
+            x = x[max(0, int(np.argmax(np.abs(x) > .1 * np.abs(x).max())) - S(.003)):]
+            x[:96] *= np.linspace(0, 1, 96)
+        # тишина по краям: спереди это опоздание, сзади память
+        m = np.flatnonzero(np.abs(x) > .012 * np.abs(x).max())
+        x = x[max(0, m[0] - S(.004)):m[-1] + S(.02)]
         k = min(S(.012), len(x) // 4)
         x[-k:] *= np.linspace(1, 0, k)
     # громкость: тянем до цели; если пик не пускает, мягко прижимаем
@@ -100,17 +134,24 @@ def main():
         if x is None:
             continue
         clips.setdefault(id, []).append(x)
-    files, sounds = {}, {}
-    os.makedirs(f'{OUT}/wav', exist_ok=True)
+    files, sounds, size = {}, {}, []
+    os.makedirs(f'{OUT}/wav/rare', exist_ok=True)
     for id, d in SOUNDS.items():
         if id not in clips:
             continue
-        f = files.setdefault(f"{d['group']}{d['rate'] // 1000}", dict(group=d['group'], rate=d['rate'], parts=[], at=.2, kbps=0))
         xs = clips[id]
+        R = max(cheap(x, d['rate'], d['lufs']) for x in xs)
+        size.append((sum(len(x) for x in xs) / SR * R * 4e-6 * (id not in RARE), id, R))
+        if id in RARE:
+            up = min(PEAK / max(np.max(np.abs(x)) for x in xs), db(24))
+            for i, x in enumerate(xs):
+                files[f'{id}.{i}'] = dict(group=d['group'], rate=R, parts=[(.2, x * up)], at=.2 + len(x) / SR + PAD, rare=1)
+            sounds[id] = dict(f=f'{id}.0', g=round(1 / up, 4), rare=1, v=[[.2, round(len(x) / SR, 4)] for x in xs], **{k: d[k] for k in ('flat', 'hrtf', 'ref', 'fix') if k in d})
+            continue
+        f = files.setdefault(f"{d['group']}{R // 1000}", dict(group=d['group'], rate=R, parts=[], at=.2, kbps=0))
         # у звука одна громкость на все варианты: файл пишем громче, а в игре возвращаем
         up = min(PEAK / max(np.max(np.abs(x)) for x in xs), db(24))
-        e = dict(f=f"{d['group']}{d['rate'] // 1000}", g=round(1 / up, 4))
-        R = d['rate']
+        e = dict(f=f"{d['group']}{R // 1000}", g=round(1 / up, 4))
         q = lambda s: round(s * R) / R
         if d['loop']:
             x = xs[0] * up
@@ -124,7 +165,7 @@ def main():
                 f['parts'].append((f['at'], x * up))
                 e['v'].append([round(f['at'], 5), round(len(x) / SR, 4)])
                 f['at'] = q(f['at'] + len(x) / SR + PAD)
-        for k in ('flat', 'hrtf', 'ref'):
+        for k in ('flat', 'hrtf', 'ref', 'fix'):
             if k in d:
                 e[k] = d[k]
         sounds[id] = e
@@ -136,9 +177,11 @@ def main():
         for at, x in f['parts']:
             o[S(at):S(at) + len(x)] += x
         y = signal.resample_poly(o, f['rate'], SR) if f['rate'] != SR else o
-        sf.write(f'{OUT}/wav/{k}.wav', np.clip(y, -1, 1), f['rate'], subtype='PCM_24')
-        bank['files'][k] = dict(url=k + '.m4a', group=f['group'], rate=f['rate'], sec=round(len(y) / f['rate'], 2))
-        print(f"{k:12} {len(y) / f['rate']:7.1f} с  PCM {len(y) * 4 / 1e6:5.1f} МБ")
+        w = f"rare/{k}-{f['rate'] // 1000}" if 'rare' in f else k
+        sf.write(f'{OUT}/wav/{w}.wav', np.clip(y, -1, 1), f['rate'], subtype='PCM_24')
+        bank['files'][k] = dict(url=w + '.m4a', group=f['group'], rate=f['rate'], sec=round(len(y) / f['rate'], 2), **({'rare': 1} if 'rare' in f else {}))
+        'rare' in f or print(f"{k:12} {len(y) / f['rate']:7.1f} с  PCM {len(y) * 4 / 1e6:5.1f} МБ")
+    print(f'всего {sum(q[0] for q in size):.1f} МБ:', '  '.join(f'{k} {r // 1000}к {m:.2f}' for m, k, r in sorted(size, reverse=True)[:45]))
     json.dump(bank, open(f'{OUT}/bank.json', 'w'), separators=(',', ':'))
 
 

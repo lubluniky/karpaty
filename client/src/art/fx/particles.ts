@@ -19,11 +19,11 @@ interface Look {
 
 /** Виды частиц. Порядок и есть номер вида в шейдере. */
 export const LOOKS = {
-  spark: { cell: CELL.streak, g: 0.75, drag: 0.7, turb: 0.55, wind: 0.8, size: [0.017, 0.006], stretch: 0.030, a: ['#ffb057', 9], b: ['#e8330c', 3], glow: 1, fade: [0.02, 0.55], life: [0.9, 2.6], twinkle: 0.5 },
+  spark: { cell: CELL.streak, g: 0.75, drag: 0.7, turb: 0.55, wind: 0.8, size: [0.0062, 0.0026], stretch: 0.024, a: ['#ffb057', 12], b: ['#e8330c', 3], glow: 1, fade: [0.02, 0.55], life: [0.9, 2.6], twinkle: 0.5 },
   ember: { cell: CELL.glow, g: 0.32, drag: 1.1, turb: 0.8, wind: 1, size: [0.026, 0.010], a: ['#ff8a2b', 7], b: ['#c51d06', 2], glow: 1, fade: [0.05, 0.5], life: [2.2, 5], twinkle: 0.7 },
   smoke: { cell: CELL.smokeA, cells: 2, g: 0.42, drag: 0.5, turb: 0.16, wind: 1, size: [0.28, 1.25], spin: 0.35, a: ['#4a4642', 1], b: ['#3a3a3a', 1], glow: 0.05, alpha: 0.20, fade: [0.22, 0.75], life: [3.2, 5.5], lit: 1 },
   /** Дым из трубы: густой, чёрный, стелется над составом. */
-  plume: { cell: CELL.smokeA, cells: 2, g: 0.55, drag: 0.75, turb: 0.45, wind: 0.7, size: [0.30, 2.9], spin: 0.5, a: ['#2b2826', 1], b: ['#38383a', 1], glow: 0.02, alpha: 0.42, fade: [0.05, 0.8], life: [3.4, 6.2], lit: 1 },
+  plume: { cell: CELL.smokeA, cells: 2, g: 0.55, drag: 0.75, turb: 0.45, wind: 0.7, size: [0.30, 2.9], spin: 0.5, a: ['#393634', 1], b: ['#454549', 1], glow: 0.02, alpha: 0.36, fade: [0.05, 0.8], life: [3.4, 6.2], lit: 1 },
   /** Отработанный пар: белый, тает за секунды. */
   steam: { cell: CELL.smokeA, cells: 2, g: 0.65, drag: 1.5, turb: 0.35, wind: 0.8, size: [0.12, 1.35], spin: 0.7, a: ['#e4e6e8', 1], b: ['#b9bec4', 1], glow: 0.10, alpha: 0.34, fade: [0.04, 0.85], life: [1.1, 2.4], lit: 1 },
   /** Струя из-под клапана: узкая и злая, потом клубится. */
@@ -34,9 +34,9 @@ export const LOOKS = {
   chip: { cell: CELL.chip, g: -9.8, drag: 0.5, size: [0.030, 0.030], spin: 14, flip: 16, a: ['#b48a58', 1], glow: 0, fade: [0.001, 0.12], life: [1.6, 2.8], lit: 1 },
   bark: { cell: CELL.bark, g: -9.8, drag: 0.7, size: [0.026, 0.026], spin: 11, flip: 13, a: ['#4a382a', 1], glow: 0, fade: [0.001, 0.12], life: [1.6, 2.8], lit: 1 },
   shard: { cell: CELL.ice, g: -9.8, drag: 0.25, size: [0.022, 0.022], spin: 12, flip: 17, a: ['#c4d2d6', 1], glow: 0.25, alpha: 0.85, fade: [0.001, 0.15], life: [1.6, 3.0], lit: 1.6 },
-  glint: { cell: CELL.glint, g: -9.8, drag: 0.25, size: [0.012, 0.008], flip: 21, a: ['#e8f0f2', 1.4], glow: 0.9, alpha: 0.9, fade: [0.001, 0.5], life: [0.5, 1.2], lit: 1.6, twinkle: 0.9 },
+  glint: { cell: CELL.ice, g: -9.8, drag: 0.25, size: [0.0065, 0.0045], flip: 21, a: ['#e8f0f2', 1.4], glow: 0.9, alpha: 0.9, fade: [0.001, 0.5], life: [0.5, 1.2], lit: 1.6, twinkle: 0.9 },
   /** Хлопья: безбілетник рассыпается сгоревшей бумагой. */
-  ash: { cell: CELL.soot, g: -0.42, drag: 1.7, turb: 1.1, wind: 0.7, size: [0.016, 0.009], spin: 5, flip: 6, a: ['#3b3836', 1], b: ['#1c1a19', 1], glow: 0, fade: [0.02, 0.4], life: [1.8, 4.6], lit: 1 },
+  ash: { cell: CELL.soot, g: -0.42, drag: 1.7, turb: 1.1, wind: 0.7, size: [0.013, 0.007], spin: 4, flip: 3.4, a: ['#6a6561', 1], b: ['#2a2725', 1], glow: 0, fade: [0.02, 0.4], life: [1.8, 4.6], lit: 1 },
   flake: { cell: CELL.snow, g: -0.9, drag: 1.3, turb: 0.7, wind: 1, size: [0.016, 0.010], a: ['#dfe6ec', 1], glow: 0, alpha: 0.9, fade: [0.02, 0.4], life: [1.2, 2.8], lit: 1 },
   /** Искры из-под колёс и от удара по железу: летят камнем, отскакивают вниз. */
   grit: { cell: CELL.streak, g: -8.5, drag: 0.6, size: [0.0055, 0.002], stretch: 0.020, a: ['#ffdf9a', 12], b: ['#ff6a18', 4], glow: 1, fade: [0.001, 0.4], life: [0.25, 0.75], twinkle: 0.3 },
@@ -52,7 +52,7 @@ const vert = /* glsl */ `
 attribute vec4 p0, p1, p2; // место+рождение; скорость+жизнь; вид + 64 × система отсчёта, зерно, размер, пол
 uniform vec4 K[KINDS * 6];
 uniform float uTime, uPx;
-uniform vec3 uWind, uAmb;
+uniform vec3 uWind, uAmb, uBake;
 uniform vec4 uFire[4]; uniform vec3 uFireC[4];
 uniform mat4 uFrame[4]; uniform vec4 uBeamPos[3], uBeamDir[3], uBeamColor[3];
 varying vec2 vUv; varying vec4 vC; varying vec3 vE;
@@ -92,11 +92,12 @@ void main() {
   float cell = E.x + floor(h1(sd + 11.0) * E.y);
   vUv = (vec2(mod(cell, 4.0), floor(cell / 4.0)) + 0.5 + position.xy * vec2(0.48, -0.48)) / 4.0;
   float al = smoothstep(0.0, D.w, u) * (1.0 - smoothstep(1.0 - F.y, 1.0, u)) * C.w * dim;
-  al *= smoothstep(0.25, 1.1, -mv.z / max(size, 0.4));
+  al *= smoothstep(0.25, 1.1, -mv.z / max(size, 0.4)) * exp(min(0.0, (mv.z + 6.0) * 0.012));      // вплотную к глазу и в дальнем тумане тает
   vec3 col = mix(C.rgb, D.rgb, u);
   if (F.z > 0.0) col *= 1.0 - F.z * 0.5 * (1.0 + sin(age * (9.0 + 14.0 * h1(sd + 2.0)) + ph));
   if (E.z > 0.0) {
-    vec3 li = uAmb;
+    // под крышей светят лампы и топка, а не небо
+    vec3 li = fr == 0 ? uAmb : uAmb * (0.25 + 0.35 * uBake.y) + vec3(0.30, 0.185, 0.085) * uBake.x + vec3(0.17, 0.055, 0.012) * uBake.z;
     for (int i = 0; i < 4; i++) { vec3 d = uFire[i].xyz - pos; li += uFireC[i] * uFire[i].w / (0.35 + dot(d, d)); }
     // фонарь и прожектор: пар и пыль в луче видно сразу
     for (int i = 0; i < 3; i++) if (uBeamPos[i].w > 0.0) { vec3 d = pos - uBeamPos[i].xyz; float q = dot(d, d), l = sqrt(q); li += uBeamColor[i].rgb * smoothstep(uBeamDir[i].w, uBeamColor[i].w, dot(d, uBeamDir[i].xyz) / max(l, 1e-3)) * (1.0 - smoothstep(0.7, 1.0, l / uBeamPos[i].w)) * 0.22 / (0.6 + q * 0.6); }
@@ -144,7 +145,7 @@ export class Particles {
     const m = new ShaderMaterial({
       vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false, premultipliedAlpha: true, toneMapped: false, defines: { KINDS: looks.length },
       uniforms: {
-        K: { value: K }, uTime: { value: 0 }, uPx: { value: 1000 }, uWind: { value: new Vector3() }, uAmb: { value: new Color(0.05, 0.06, 0.07) },
+        K: { value: K }, uTime: { value: 0 }, uPx: { value: 1000 }, uWind: { value: new Vector3() }, uAmb: { value: new Color(0.05, 0.06, 0.07) }, uBake: shared.uBake,
         uFrame: { value: this.frames }, uBeamPos: shared.uBeamPos, uBeamDir: shared.uBeamDir, uBeamColor: shared.uBeamColor, uAtlas: { value: atlas() },
         uFire: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] }, uFireC: { value: [new Color(), new Color(), new Color(), new Color()] },
       },
@@ -152,7 +153,7 @@ export class Particles {
     this.mesh = new Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 21; this.mesh.name = 'fx-particles';
     // Движок двигает ноль уже после обновления систем, поэтому места считаем в последний миг перед отрисовкой.
     this.mesh.onBeforeRender = () => {
-      const o = shared.uOrigin.value, h = shared.uFogLow.value, k = 0.9 * (0.35 + 0.65 * shared.uMoon.value.w); this.frames[0]!.makeTranslation(-o.x, -o.y, -o.z); (m.uniforms.uAmb!.value as Color).setRGB(0.008 + h.r * k, 0.009 + h.g * k, 0.011 + h.b * k);
+      const o = shared.uOrigin.value, h = shared.uFogLow.value, w = shared.uMoon.value.w, k = 1.1 * (0.35 + 0.65 * w); this.frames[0]!.makeTranslation(-o.x, -o.y, -o.z); (m.uniforms.uAmb!.value as Color).setRGB(0.012 + h.r * k + 0.020 * w, 0.014 + h.g * k + 0.026 * w, 0.018 + h.b * k + 0.036 * w);
       for (let i = 1; i < 4; i++) { const c = this.carriers[i]; if (c) this.frames[i]!.copy(c.o.matrixWorld); } m.uniformsNeedUpdate = true;
     };
   }
