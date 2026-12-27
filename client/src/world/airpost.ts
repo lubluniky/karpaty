@@ -1,4 +1,4 @@
-/** Вывод с воздухом, пока нет плёнки forge-2-look: туман, лучи и дым поверх кадра, тон как у вывода по умолчанию. Плёнке воздух отдаём как world.air. */
+/** Вывод с воздухом, пока нет плёнки look: туман, лучи и дым поверх кадра, тон как у вывода по умолчанию. Плёнке воздух отдаём как world.air. */
 import { ShaderMaterial, type Texture } from 'three';
 import { drawFull, FULL_VERTEX } from '../engine/index.ts';
 import type { Post } from '../engine/types.ts';

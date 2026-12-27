@@ -71,7 +71,7 @@ def unwrap(lows, S, pad):
     """Один атлас на все сетки. Острые рёбра режут развёртку, чтобы карта нормалей не текла через край."""
     import xatlas; P = []; area = 0
     for o, d, fix in lows:
-        v, N = _arr(o); co = pts(o).astype(F) * d; key = np.unique(np.hstack([v[:, None], np.round(N * 50).astype(int)]), axis=0, return_inverse=True); u, ix = key[0], key[1].ravel(); first = np.zeros(len(u), int); first[ix] = np.arange(len(ix)); P.append((o, co[u[:, 0]], ix, N[first])); t = co[v].reshape(-1, 3, 3); area += np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum() / 2
+        v, N = _arr(o); co = (fix(pts(o).astype(F)) if fix else pts(o).astype(F)) * d; key = np.unique(np.hstack([v[:, None], np.round(N * 50).astype(int)]), axis=0, return_inverse=True); u, ix = key[0], key[1].ravel(); first = np.zeros(len(u), int); first[ix] = np.arange(len(ix)); P.append((o, co[u[:, 0]], ix, N[first])); t = co[v].reshape(-1, 3, 3); area += np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum() / 2
     d = S * (.72 / area) ** .5
     for _ in range(45):
         A = xatlas.Atlas(); c, p = xatlas.ChartOptions(), xatlas.PackOptions(); c.max_cost = 3.; c.normal_seam_weight = 1200.; c.normal_deviation_weight = 1.5; p.padding = pad; p.resolution = S; p.texels_per_unit = d; p.bilinear = True; p.bruteForce = False

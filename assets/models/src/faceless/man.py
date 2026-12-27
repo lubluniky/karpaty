@@ -1,4 +1,4 @@
-"""Безбилетник: крой montage-people (hands/wear.py) в гражданском сером, смазанная голова (flesh.py), общий скелет people/rig.py. -> out/faceless.glb
+"""Безбилетник: крой из hands/wear.py в гражданском сером, смазанная голова (flesh.py), общий скелет people/rig.py. -> out/faceless.glb
     . assets/models/src/hands/src; python man.py [man]        STEP=view — только снимок тяжёлой сцены, STEP=clips — клипы и экспорт без запекания"""
 import os, sys; sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hands")]
 from wear import *
@@ -108,6 +108,7 @@ if STEP != "clips":
     lift = np.array([0, -float(M.V[:, 1].min()), 0]); M.V = (M.V + lift).astype(M.V.dtype); at = {k: p + lift * (k != "root") for k, p in at.items()}; tip = {k: p + lift for k, p in tip.items()}; print("подошва", lift[1]); d = pickle.load(open(PK[1], "rb")); d["V"] = M.V; pickle.dump(d, open(PK[1], "wb")); pickle.dump((at, tip), open(PK[0], "wb"))
 else: M.load(); at, tip = pickle.load(open(PK[0], "rb"))
 M.rig = RG.human(extra=RG.COAT, at=at, tip=tip)
+from faceless import near; near.model(M)      # кисть вплотную к глазам: грани из-под пальто отданы пальцам и манжетам
 # ---- порядок рассыпания в альфу цвета ----
 if M.tex["color"].mode != "RGBA":
     n = M.tex["color"].width; tri = np.full((n, n), -1, np.int64); bar = np.zeros((n, n, 3)); _raster(M.UV.astype(float), M.FA, n, 0., tri, bar); m = tri >= 0; q = (M.V[M.FA[tri[m]]] * bar[m][..., None]).sum(1).astype(np.float32); d = noise(q, 15, 31, 4) + .22 * noise(q, 130, 32, 2); d = .02 + .96 * np.argsort(np.argsort(d)) / len(d); from scipy.ndimage import distance_transform_edt as edt; ix = edt(~m, return_distances=False, return_indices=True); a = np.zeros((n, n), np.float32); a[m] = d; a = a[ix[0], ix[1]]; im = M.tex["color"].convert("RGBA"); im.putalpha(Image.fromarray((a * 255 + .5).astype(np.uint8))); M.tex["color"] = im
@@ -116,7 +117,11 @@ from scipy.ndimage import gaussian_filter as gf, maximum_filter as mf
 q = np.asarray(M.tex['normal'].convert('RGB')).astype(np.float32) / 127.5 - 1; bad = q[..., 2] < .42; w = np.clip(gf(mf(bad.astype(np.float32), 9), 3), 0, 1)[..., None]; q = q * (1 - w) + np.array([0, 0, 1], np.float32) * w; q /= np.linalg.norm(q, axis=2, keepdims=True) + 1e-6; print("нормаль вправлена, доля карты %.4f" % bad.mean()); M.tex['normal'] = Image.fromarray(((q + 1) * 127.5).round().clip(0, 255).astype(np.uint8))
 for k, d in (('normal', 2), ('orm', 4)):      # предел видеопамяти на монстра 3,3 МБ: цвет 2048, нормали 1024, шероховатость 512
     M.tex[k] = M.tex[k].resize((M.tex['color'].width // d,) * 2, Image.LANCZOS)
-moves.faceless(M, only=os.environ["CLIPS"].split(",") if os.environ.get("CLIPS") else None); M.extras = {"look": KIND, "height": 1.77, "melt": 1, **getattr(M, "more", {})}
+# движения считаются пять минут, а зависят только от костей: повторно берём из файла
+import hashlib; CP = f"/tmp/stage-people/{NAME}-clips-{hashlib.md5(b''.join(open(m.__file__, 'rb').read() for m in (moves, RG, sys.modules['kit.anim'])) + open(PK[0], 'rb').read()).hexdigest()[:10]}.pkl"; only = os.environ.get("CLIPS")
+if os.path.exists(CP) and not only: M.clips, M.more = pickle.load(open(CP, "rb")); print("движения из файла")
+else: moves.faceless(M, only=only.split(",") if only else None); only or pickle.dump((M.clips, getattr(M, "more", {})), open(CP, "wb"))
+M.extras = {"look": KIND, "height": 1.77, "melt": 1, **getattr(M, "more", {})}
 def glb(path): b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; return json.loads(b[20:20 + n]), b[28 + n:]
 def graft(path, J, D):
     """Вставить в свежую модель материал и сжатые карты из готовой."""
@@ -134,7 +139,7 @@ def export(path):
     if keep: [j.pop(k, None) for k in ("images", "textures", "samplers")]; j["materials"] = [{"name": j["materials"][0].get("name", "faceless"), "doubleSided": True}]
     t = json.dumps(j).encode(); t += b" " * (-len(t) % 4); open(raw + ".glb", "wb").write(struct.pack("<III", 0x46546C67, 2, 28 + len(t) + len(D_)) + struct.pack("<II", len(t), 0x4E4F534A) + t + struct.pack("<II", len(D_), 0x4E4942) + bytes(D_))
     q = subprocess.run([os.environ["KIT"] + "/gltfpack", "-i", raw + ".glb", "-o", path, "-kn", "-km", "-ke", "-kv", "-cc", "-vtf", "-vn", "10", "-tc", "-tq", "9", "-tj", "8", "-tu", "normal"], capture_output=True, text=True); print(q.stdout[-300:], q.stderr[-500:]); q.returncode and sys.exit("gltfpack"); d = tempfile.mkdtemp(); [M.tex[k].save(f"{d}/{k}.png") for k in M.tex]
-    # сжатие forge-2-tex, но из исходных карт, а не из уже сжатых: цвет не портится дважды
+    # сжатие как в tools/tex, но из исходных карт, а не из уже сжатых: цвет не портится дважды
     if keep: graft(path, *keep)
     os.environ.get("TEX") not in ("0", "keep") and subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../tools/tex/glb.mjs"), path, "--color", "8x8", "--normal", "6x6", "--orm", "8x8", *[x for k in M.tex for x in (f"--from-{k}", f"{d}/{k}.png")]], check=True); [os.remove(f"{d}/{k}.png") for k in M.tex]; os.rmdir(d)
     os.replace(raw + ".json", path[:-4] + ".json"); os.remove(raw + ".glb"); i = json.load(open(path[:-4] + ".json")); i["pace"] = {k: c["pace"] for k, c in i["clips"].items() if "pace" in c}; i.update(M.extras); json.dump(i, open(path[:-4] + ".json", "w"), ensure_ascii=False, indent=1); M.log(path, f"{os.path.getsize(path) / 1e6:.2f} МБ", i["tris"], {k: c["dur"] for k, c in i["clips"].items()})

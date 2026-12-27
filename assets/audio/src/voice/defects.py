@@ -4,7 +4,7 @@
 import base64, fnmatch, json, re, subprocess, sys, tempfile, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-sys.path.insert(0, __import__('os').environ.get('TTS_TOOLS', '.'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tts import key  # noqa
 ROOT = Path(__file__).resolve().parents[4]
 D, OUT = Path(sys.argv[1]), Path(sys.argv[2])

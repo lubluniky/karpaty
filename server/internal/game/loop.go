@@ -32,6 +32,7 @@ type Stats struct {
 	Ents    int           `json:"entities"`
 	Online  int           `json:"online"`
 	Refused int           `json:"moves_refused"`
+	Chapter uint8         `json:"chapter"` // a page asks before it builds the world
 }
 
 // Receive takes one message of a client; it may wait. An error means: drop the connection.
@@ -74,6 +75,7 @@ func (g *Game) Gone(ctx context.Context, c *Client) {
 
 // Run is the game itself. It ends with ctx and saves then.
 func (g *Game) Run(ctx context.Context) error {
+	g.publish() // the page asks which chapter to build before anybody has come in
 	g.saving = make(chan []byte, 1)
 	done := make(chan struct{})
 	go func() { defer close(done); g.writer() }()

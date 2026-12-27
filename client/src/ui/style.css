@@ -175,6 +175,7 @@
 .pad-use.on{opacity:1;color:#20160c;background:rgba(255,197,132,.90);border-color:transparent}
 .pad-use.on .ic{filter:none;stroke-width:1.9}
 .pad-use.off{color:rgba(255,255,255,.6);background:rgba(60,64,68,.72)}
+.hud.peace .pad-attack{display:none}
 .pad-attack{width:68px;height:68px;right:calc(var(--r) + 100px);bottom:calc(var(--b) + 26px)}
 .pad-crouch{width:54px;height:54px;right:calc(var(--r) + 22px);bottom:calc(var(--b) + 6px)}
 .pad-light{width:54px;height:54px;right:calc(var(--r) + 104px);bottom:calc(var(--b) + 116px)}

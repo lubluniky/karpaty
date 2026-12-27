@@ -35,7 +35,9 @@ type ch3Def struct {
 	Lamp struct {
 		Item, Point string
 		Y           float32
-		Guests      []string // points where they come from
+		Sconce      [2]float32 // where it goes: the dead one by the table, x and z in car 2
+		Guests      []string   // points where they come from
+		After       float64    // seconds between them: both at once is too much for one who carries it alone
 	}
 }
 
@@ -55,20 +57,22 @@ const (
 
 type ch3 struct {
 	plain
-	r      *Rules
-	d      ch3Def
-	s      *ch3State
-	item   uint16
-	typ    uint16
-	him    *game.Entity
-	mirror *game.Entity
-	show   float32 // seconds of the picture
-	blind  float32 // since somebody looked
-	step   float32 // since his last step and click
-	click  float32
-	seen   []seen
-	glow   float32 // seconds since he is gone: the light comes back
-	right  uint16  // 1: those he passed by sat at his right, x < 0
+	r       *Rules
+	d       ch3Def
+	s       *ch3State
+	item    uint16
+	guests  []string // still to come for the lamp
+	guestAt float64
+	typ     uint16
+	him     *game.Entity
+	mirror  *game.Entity
+	show    float32 // seconds of the picture
+	blind   float32 // since somebody looked
+	step    float32 // since his last step and click
+	click   float32
+	seen    []seen
+	glow    float32 // seconds since he is gone: the light comes back
+	right   uint16  // 1: those he passed by sat at his right, x < 0
 }
 
 func (c *ch3) start() {
@@ -142,6 +146,7 @@ func (c *ch3) restart() {
 	}
 	c.drop()
 	c.lamps(9)
+	c.guests = nil
 }
 
 func (c *ch3) tick(dt float32) {
@@ -247,18 +252,21 @@ func (c *ch3) lamp() {
 		if r.power() < 0.75 {
 			n = (n + 1) / 2
 		}
-		for _, name := range c.d.Lamp.Guests[:n] {
-			if x, z, _, ok := r.spotOf(name); ok {
-				r.appear(modeCome, x, z)
-			}
+		c.guests = c.d.Lamp.Guests[:n]
+	}
+	if len(c.guests) > 0 && r.g.Now >= c.guestAt && !c.s.Lit {
+		if x, z, _, ok := r.spotOf(c.guests[0]); ok {
+			r.appear(modeCome, x, z)
 		}
+		c.guests, c.guestAt = c.guests[1:], r.g.Now+c.d.Lamp.After
 	}
 }
 
 // fix puts the spare lamp in; false: they only wanted the switch.
 func (c *ch3) fix(p *game.Player, e *game.Entity) bool {
 	r := c.r
-	if c.s.Lit || e.Frame != 2 || count(p.Self.Slots, c.item) == 0 || !r.reach(p, e) {
+	if c.s.Lit || e.Frame != 2 || p.Frame != 2 || count(p.Self.Slots, c.item) == 0 ||
+		!r.reach(p, e) && hyp(p.X-c.d.Lamp.Sconce[0], p.Z-c.d.Lamp.Sconce[1]) > r.d.Hero.UseReach {
 		return false
 	}
 	take(p.Self.Slots, c.item, 1)
@@ -439,7 +447,7 @@ func (c *ch3) body(dt, floor float32) {
 	}
 	c.r.g.SetFrame(e, 2, 0, floor, n.z)
 	e.State, e.Target, e.Value, e.Yaw = 0, 0, 0, 0
-	walks := n.Phase == inWalk || n.Phase == inPass || n.Phase == inBack
+	walks := n.Phase == inWalk || n.Phase == inPass || n.Phase == inBack && n.t >= ctlTurn
 	switch n.Phase {
 	case inDoor:
 		e.State = ctlDoor
@@ -448,7 +456,9 @@ func (c *ch3) body(dt, floor float32) {
 	case inPass:
 		e.State, e.Value = ctlWalks|ctlPassed, c.right // the face to them, not to the wall
 	case inBack:
-		e.State, e.Yaw = ctlLeaves, 3.1416
+		e.State, e.Yaw = ctlLeaves, 3.1416*clamp(n.t/ctlTurn, 0, 1)
+	case inHit:
+		e.State, e.Target, e.Value = ctlTurned|ctlRaised, c.r.g.Players[n.struck].ID, 100
 	case inCheck:
 		if f := n.fault; f.why != faultNone {
 			p, t := c.r.g.Players[f.who], n.left

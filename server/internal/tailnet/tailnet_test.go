@@ -85,10 +85,10 @@ func TestOnlyOurs(t *testing.T) {
 }
 
 func TestState(t *testing.T) {
-	f := &fake{status: `{"BackendState":"Running","Self":{"DNSName":"Air.t.ts.net.","TailscaleIPs":["100.64.0.1","fd7a::1"]},"CertDomains":["air.t.ts.net"],"Peer":{"a":{"HostName":"localhost","DNSName":"ipad.t.ts.net.","OS":"iOS","TailscaleIPs":["100.64.0.2"],"Online":true},"b":{"DNSName":"mini.t.ts.net.","OS":"macOS","TailscaleIPs":["100.64.0.3"]}}}`}
+	f := &fake{status: `{"BackendState":"Running","Self":{"DNSName":"Air.t.ts.net.","TailscaleIPs":["100.64.0.1","fd7a::1"]},"CertDomains":["air.t.ts.net"],"Peer":{"a":{"HostName":"localhost","DNSName":"ipad.t.ts.net.","OS":"iOS","TailscaleIPs":["100.64.0.2"],"Online":true},"b":{"DNSName":"desk.t.ts.net.","OS":"macOS","TailscaleIPs":["100.64.0.3"]}}}`}
 	n := &Net{Run: f.run}
 	s, err := n.State(context.Background())
-	if err != nil || s.Host != "air.t.ts.net" || s.IP != "100.64.0.1" || len(s.Devices) != 1 || s.Devices[0] != (Device{"ipad", "100.64.0.2", true}) || s.NameOf("100.64.0.3") != "mini" {
+	if err != nil || s.Host != "air.t.ts.net" || s.IP != "100.64.0.1" || len(s.Devices) != 1 || s.Devices[0] != (Device{"ipad", "100.64.0.2", true}) || s.NameOf("100.64.0.3") != "desk" {
 		t.Errorf("%+v %v", s, err)
 	}
 	f.status = strings.Replace(f.status, `"CertDomains":["air.t.ts.net"]`, `"CertDomains":null`, 1)
@@ -103,8 +103,8 @@ func TestState(t *testing.T) {
 
 func TestPing(t *testing.T) {
 	for out, want := range map[string]Path{
-		"pong from ipad (100.64.0.2) via DERP(waw) in 41ms\npong from ipad (100.64.0.2) via 192.168.1.20:41641 in 4ms\n": {Direct: true, Ms: 4, OK: true},
-		"pong from ipad (100.64.0.2) via DERP(waw) in 41ms\ndirect connection not established\n":                         {Relay: "waw", Ms: 41, OK: true},
+		"pong from ipad (100.64.0.2) via DERP(ams) in 41ms\npong from ipad (100.64.0.2) via 192.168.1.20:41641 in 4ms\n": {Direct: true, Ms: 4, OK: true},
+		"pong from ipad (100.64.0.2) via DERP(ams) in 41ms\ndirect connection not established\n":                         {Relay: "ams", Ms: 41, OK: true},
 		"pong from ipad (100.64.0.2) via [2001:db8::1]:41641 in 36ms\n":                                                 {Direct: true, Ms: 36, OK: true},
 		"pong from ipad (100.64.0.2) via peer-relay(1.2.3.4:5:vni:6) in 1.2s\n":                                          {Relay: "peer", Ms: 1200, OK: true},
 		"ping \"100.64.0.2\" timed out\nno reply\n":                                                                      {},

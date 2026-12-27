@@ -1,4 +1,4 @@
-/** Заготовки до моделей montage-people: стоящие фигуры и руки с топором и фонарём. */
+/** Заготовки до готовых моделей: стоящие фигуры и руки с топором и фонарём. */
 import { Color, Group, Matrix4, Mesh, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three';
 import { noise3 } from '../k1/geo.ts';
 import { scan, thing } from './mats.ts';

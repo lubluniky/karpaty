@@ -24,6 +24,11 @@ def pack(src, dst, keys):
     if r.returncode: raise SystemExit(f"gltfpack: {src}\n{r.stdout[-300:]}{r.stderr[-600:]}")
     return os.path.getsize(dst)
 def sizes(f): g = head(f); return {i.get("name", n): g["bufferViews"][i["bufferView"]]["byteLength"] // 1024 for n, i in enumerate(g.get("images", []))}
+def glow(n, k, out="out/props"):
+    """Слабая добавка к цвету той же картой (линейные rgb): в рыжем рассеянном свете синего нет, и белая бумага без неё кирпичная. Держать ниже яркости стены, иначе светится в темноте."""
+    f = f"{out}/{n}.glb"; b = open(f, "rb").read(); L = struct.unpack("<I", b[12:16])[0]; g = json.loads(b[20:20 + L])
+    for m in g["materials"]: m["emissiveFactor"] = list(k); m["emissiveTexture"] = m["pbrMetallicRoughness"]["baseColorTexture"]
+    j = json.dumps(g, separators=(",", ":")).encode(); j += b" " * (-len(j) % 4); t = b[20 + L:]; open(f, "wb").write(struct.pack("<III", 0x46546C67, 2, 20 + len(j) + len(t)) + struct.pack("<II", len(j), 0x4E4F534A) + j + t); q = f[:-4] + ".json"; d = json.load(open(q)); d["bytes"] = os.path.getsize(f); json.dump(d, open(q, "w"), ensure_ascii=False, indent=1)
 if __name__ == "__main__":
     if sys.argv[1] == "--raws":
         os.makedirs("out/raw", exist_ok=True); seen = {}
