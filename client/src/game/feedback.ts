@@ -26,9 +26,9 @@ export class Feedback {
   }
   private away(from: Seen | null, to: Vector3): Vector3 { if (from) this.d.set(to.x - from.x, 0.3, to.z - from.z).normalize(); else this.d.set(0, 1, 0); return this.d; }
   /** Тень у края экрана со стороны src. Кого видно перед собой, о том предупреждать незачем. */
-  private from(src: Seen | null, power: number, seconds: number, always = false): void {
-    if (!src) return; const h = this.hero, at = () => side(h.wyaw, src.x - h.at.x, src.z - h.at.z);
-    if (always || Math.abs(at()) > AHEAD) this.ui.strike(src.id, at, power, seconds);
+  private from(src: Seen | null, power: number, seconds: number, tail = 0): void {
+    if (!src) return; const h = this.hero, at = () => (this.beings.map.get(src.id) === src ? side(h.wyaw, src.x - h.at.x, src.z - h.at.z) : 0);
+    if (tail || Math.abs(at()) > AHEAD) this.ui.strike(src.id, at, power, seconds, tail);
   }
   private shake(p: Vector3, power: number): void { const d = p.distanceTo(this.eyes.pos); if (d < 22) this.eyes.shake(power * (1 - d / 22)); }
 
@@ -52,7 +52,7 @@ export class Feedback {
     switch (e.what) {
       case What.hit: {
         const p = this.at(dst, e, 1.1);
-        if (e.dst === s.me) { if (e.src) this.striker = e.src; this.ui.hurt(Math.min(1, 0.3 + e.n / 40)); this.from(src, 1, 0.7, true); this.eyes.shake(0.35 + Math.min(0.3, e.n / 80)); a.play('hurt'); if (!this.hero.busy) this.hero.play(Anim.hit, 0.25, 0.6); }
+        if (e.dst === s.me) { if (e.src) this.striker = e.src; this.ui.hurt(Math.min(1, 0.3 + e.n / 40)); this.from(src, 1, 0.7, 3.5); this.eyes.shake(0.35 + Math.min(0.3, e.n / 80)); a.play('hurt'); if (!this.hero.busy) this.hero.play(Anim.hit, 0.25, 0.6); }
         else if (dst?.name === 'window' || dst?.name === 'shutter' || dst?.name === 'door') { const glass = dst.name === 'window' && (dst.e.state & 8) === 0; fx.burst(glass ? 'glass' : 'chips', p, this.away(src, p)); a.play(glass ? (e.n < 8 ? 'window_knock' : 'glass_hit') : 'wood_hit', p); this.shake(p, 0.12); }
         else { fx.burst('dust', p, this.away(src, p)); a.play('hit', p); if (dst) dst.stop = 0.06; if (own) this.eyes.shake(0.24); }
         break;

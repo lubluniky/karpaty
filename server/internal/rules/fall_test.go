@@ -175,3 +175,41 @@ func TestBotGetsIn(t *testing.T) {
 		t.Fatalf("stuck at %s after %.0f s", x.stuck, x.sec)
 	}
 }
+
+// Who is attacked learns of it before the friend in the next car is told: a whisper from who was
+// not seen comes well before the blow, and the friend is called by the blow.
+func TestVictimKnowsFirst(t *testing.T) {
+	for _, at := range []struct {
+		car     uint8
+		z, from float32
+	}{{2, 0.5, -3.5}, {1, -1.2, -3}} {
+		for seed := range 5 {
+			g, r := newGame(t, int64(100+seed))
+			p, m := g.Enter("a", 0), g.Enter("b", 1)
+			tick(t, g, 1)
+			rideAt(r, 8)
+			floor := func(car uint8) float32 { return r.d.train.Frames[car-1].Floor }
+			g.Put(p, at.car, 0, floor(at.car), at.z)
+			g.Put(m, 3-at.car, 0, floor(3-at.car), 0)
+			p.Yaw = 0 // they come from behind
+			e := r.appear(modeIn, p.WX, p.WZ)
+			g.SetFrame(e, at.car, 0, floor(at.car), at.from)
+			called := 0.0
+			r.Log = func(what string, _ *game.Player) {
+				if what == "called" && called == 0 {
+					called = g.Now
+				}
+			}
+			sign := 0.0
+			for i := 0; i < 20*game.Rate && called == 0; i++ {
+				tick(t, g, 1.0/game.Rate)
+				if h := hero(p); h.signBy != 0 && sign == 0 {
+					sign = h.signAt
+				}
+			}
+			if called == 0 || sign == 0 || called-sign < 1.5 {
+				t.Errorf("car %d seed %d: the sign at %.2f, the friend is told at %.2f", at.car, seed, sign, called)
+			}
+		}
+	}
+}
