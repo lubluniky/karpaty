@@ -45,9 +45,9 @@ try {
   console.log('— 1. вход');
   await p.goto(`${base}?q=${arg('q', 'low')}&dpr=${arg('dpr', '0.5')}`, { waitUntil: 'commit' }); await p.waitForSelector('.start .go');
   await shot('1-start');
+  await sleep(500); ok('пока никто ничего не трогал, звука нет', await p.evaluate(() => globalThis.spy.audio.length === 0)); // тему меню включает первое касание
   await p.click('.tk-punch input'); await p.keyboard.type('Тарас'); await p.click('.tk-jackets label:nth-of-type(2)');
   ok('имя и синяя куртка', await p.evaluate(() => document.querySelector('.tk-punch input').value === 'ТАРАС' && document.querySelector('input[name=jacket][value="1"]').checked)); await shot('1-ticket');
-  ok('до нажатия звука нет', await p.evaluate(() => globalThis.spy.audio.length === 0));
   await p.keyboard.press('Enter').catch(() => {}); if (!(await until(() => p.$('.brightbar'), 4000))) await p.click('.start .go'); ok('после билета спросили яркость', await until(() => p.$('.brightbar'), 8000)); await shot('1-bright');
   await p.click('.brightbar .go'); const enter = Date.now();
   ok('звук включился от нажатия', await until(() => p.evaluate(() => globalThis.spy.audio.some((a) => a.state === 'running')), 20000), await p.evaluate(() => globalThis.spy.audio.map((a) => a.state)));
@@ -94,7 +94,7 @@ try {
   const h0 = JSON.stringify(await hand()), b0 = await bag(); await p.keyboard.press('KeyB'); const h1 = await until(async () => { const v = JSON.stringify(await hand()); return v !== h0 && v; }, 4000); await frames(4); await shot('3-ticket'); await p.keyboard.press('KeyB'); const back = await until(async () => JSON.stringify(await hand()) === h0, 4000);
   ok('B меняет билет в руке и возвращает прежнее', !!h1 && back, { было: h0, стало: h1, сумка: b0.slice(0, 260) });
   const words = await p.evaluate(async () => { const z = []; for (const k of ['Tab']) { dispatchEvent(new KeyboardEvent('keydown', { code: k, key: k, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 700)); z.push(document.querySelector('.win').textContent); dispatchEvent(new KeyboardEvent('keydown', { code: k, key: k, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 500)); } return z.join(' '); });
-  ok('в сумке нет слов про палец', !/оркн|осни|алец|альц/i.test(words), words.match(/[^.]{0,20}(оркн|осни|алец|альц)[^.]{0,30}/i)?.[0] ?? '');
+  ok('в сумке нет слов про палец', !/оркн|осни|алец|альц/i.test(words), words.match(/\S*(оркн|осни|алец|альц).{0,30}/i)?.[0] ?? '');
   await p.evaluate(() => { globalThis.spy.keys = []; }); for (const k of ['Space', 'Backspace', 'ArrowDown', 'PageDown', 'End', 'Tab', 'Tab', 'Quote', 'Slash']) { await p.keyboard.press(k); await sleep(330); } await frames(2);
   const q = await p.evaluate(() => ({ y: scrollY, body: document.body.scrollTop, scroll: globalThis.spy.scroll, unload: globalThis.spy.unload, keys: globalThis.spy.keys.map((k) => [k[0], k[2]]), url: location.pathname, focus: document.activeElement?.tagName })); ok('пробел, Backspace, стрелки страницу не листают и не закрывают', q.y === 0 && q.body === 0 && !q.unload, q);
   const ui = await p.evaluate(() => { const vis = (s) => [...document.querySelectorAll(s)].map((e) => getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0); const d = (s) => { const e = document.querySelector(s); return e && getComputedStyle(e).display; }; return { пады: vis('.pads').some(Boolean), стик: d('.stick'), kbd: d('.tip kbd') }; }); ok('кнопок для пальцев нет, у подсказки видна клавиша', !ui.пады && ui.kbd !== 'none', ui);
