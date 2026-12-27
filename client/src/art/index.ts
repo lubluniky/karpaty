@@ -5,10 +5,11 @@ import { initAssets, model, type ModelInfo, type Move } from './assets.ts';
 import { controllerPose, switchmanPose } from './controller.ts';
 import { getFx, makeBurst } from './fx/index.ts';
 import { Hands } from './hands.ts';
+import { Mavka } from './mavka.ts';
 import { near } from './near.ts';
 import { createTag } from './tag.ts';
 import { Train, UNITS } from './train.ts';
-import type { ArtOptions, Body, Fx, HandsView, Jacket, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
+import type { ArtOptions, Body, Fx, HandsView, Jacket, MavkaView, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
 
 export type * from './types.ts';
 export { model, surfaces, texture } from './assets.ts';
@@ -19,7 +20,7 @@ let height = 834, size: (() => number) | null = null, opts: ArtOptions | null = 
 export function initArt(o: ArtOptions): void {
   initAssets(o.renderer, o.base.replace(/\/?$/, '/')); const f = getFx(o.quality); opts = o; f.attach(o.scene); size = () => o.renderer.domElement.height;
 }
-const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'] };
+const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], mavka: ['mavka-m', 'mavka-f', 'partner-m', 'partner-f'], faceless: ['faceless', 'faceless-1', 'faceless-2', 'faceless-3'], controller: ['kontroler'], switchman: ['strilochnyk'] };
 /** Возвращает то, чего ещё нет в assets/models. Виды: train, hands, mustard, navy, faceless, имена вещей. */
 export async function preloadArt(kinds: string[]): Promise<string[]> {
   const ids = kinds.flatMap((k) => FILES[k] ?? [`props/${k}`]), got = await Promise.all(ids.map((i) => model(i).catch((e: unknown) => { console.error(`art: ${i}`, e); return null; }))); return ids.filter((_, i) => !got[i]);
@@ -34,6 +35,8 @@ const CLOTH: Record<Jacket, number> = { mustard: 0xc08a2a, navy: 0x2b3f63 };
 /** Рукава того же цвета, что своя куртка. */
 export const createHands = (jacket?: Jacket): HandsView => new Hands(item, jacket && { jacket: CLOTH[jacket] });
 export const createPartner = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): PartnerView => new Actor(`partner-${body}`, item, { jacket: CLOTH[jacket] });
+/** Та же фигура, куртка, вещь и свет, что у createPartner, и рассыпание, как у чудовищ. Карты и клипы берёт у напарника, поэтому стоит только своей сетки. */
+export const createMavka = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): MavkaView => new Mavka(`mavka-${body}`, item, { jacket: CLOTH[jacket] });
 /** Имена существ у правил и файлы моделей. */
 const POSES: Record<string, Words> = { controller: controllerPose, switchman: switchmanPose };
 const WHO: Record<string, string> = { passenger: 'faceless', controller: 'kontroler', switchman: 'strilochnyk' };

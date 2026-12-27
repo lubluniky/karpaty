@@ -66,9 +66,13 @@ export class Actor implements MonsterView, PartnerView {
   /** 1 — фигура целая, 0 — камера внутри неё. */ private readonly whole = { value: 1 }; private seen = -1;
   /** Где стоял в прошлый раз: в осях родителя и в настоящих координатах. slip — на сколько тело ещё отстаёт от места, которое сервер уже сменил. */
   private home: Object3D | null = null; private readonly spot = new Vector3(); private readonly real = new Vector3(); private readonly slip = new Vector3(); private late = 1; private lag = 0; private drop = false;
-  constructor(private readonly id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { this.root.castShadow = true; if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; else if (LOOKS[id]) this.mark = (state) => { this.place = state; }; void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
+  private readonly id: string;
+  /** id — имя модели, а у Мавки сразу сама модель: своя сетка с картами напарника. */
+  constructor(id: string | Promise<Model | null>, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { this.id = typeof id === 'string' ? id : ''; this.root.castShadow = true; if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; else if (LOOKS[this.id]) this.mark = (state) => { this.place = state; }; void (typeof id === 'string' ? model(id) : id).then((m) => { if (m && !this.gone) this.dress(m); }); }
 
-  private dress(m: Model): void {
+  /** Свой материал живого поверх общего. Мавка отвечает своим. */
+  protected skin(src: MeshStandardMaterial, shade: boolean): MeshStandardMaterial { return src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve, shade); }
+  protected dress(m: Model): void {
     const o = clone(m.root) as Group; this.melts = !!m.info.melt; this.pace = { ...PACE, ...(m.info.pace as Moving | undefined) }; const seen = new Map<MeshStandardMaterial, MeshStandardMaterial>();
     // Разовый клип у каждой модели свой: у безбилетника stare по кругу, у Стрілочника он поднимает фонарь один раз и держит.
     const once = Object.entries((m.info.clips ?? {}) as Record<string, { loop?: boolean }>).filter(([, c]) => c.loop === false); if (once.length) this.solo = new Set([...ONCE, ...once.map(([n]) => n)]); if (this.words && typeof m.info.height === 'number') this.tall = m.info.height * 0.86;
@@ -76,7 +80,7 @@ export class Actor implements MonsterView, PartnerView {
       if ((n as { isBone?: boolean }).isBone || /^socket/.test(n.name)) this.bones.set(n.name, n);
       const s = n as SkinnedMesh; if (!(n as Mesh).isMesh) return;
       const k = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; (this.lods[Number(k ?? 0)] ??= []).push(n); n.userData.cast = n.castShadow;
-      s.frustumCulled = true; const src = s.material as MeshStandardMaterial; let c = seen.get(src); if (!c) { seen.set(src, c = closing(src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve, !!m.info.shade), this.whole)); const t = this.tint?.[src.name]; if (t !== undefined) c.color.set(t); this.mine.push(c); } s.material = c; n.onBeforeRender = this.vanish;
+      s.frustumCulled = true; const src = s.material as MeshStandardMaterial; let c = seen.get(src); if (!c) { seen.set(src, c = closing(this.skin(src, !!m.info.shade), this.whole)); const t = this.tint?.[src.name]; if (t !== undefined) c.color.set(t); this.mine.push(c); } s.material = c; n.onBeforeRender = this.vanish;
     });
     // Поза уходит далеко от покоя (прыжок, стена), поэтому коробка с запасом. Кости должны стоять на местах, иначе шар уедет и живой пропадёт из кадра.
     o.updateMatrixWorld(true); o.traverse((n) => { const s = n as SkinnedMesh; if (s.isSkinnedMesh) { s.computeBoundingSphere(); if (s.boundingSphere) s.boundingSphere.radius *= 1.5; } });
