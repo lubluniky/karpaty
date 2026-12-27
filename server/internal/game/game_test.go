@@ -333,3 +333,30 @@ func TestLead(t *testing.T) {
 		t.Error("cannot walk again")
 	}
 }
+
+// Rules see how long a client has been silent and whether it still looks around.
+func TestHeard(t *testing.T) {
+	g := fresh(t, 0)
+	c := NewClient(func(string) {})
+	g.handle(&input{c: c, what: proto.TagHello, hello: proto.Hello{Version: proto.Version, Hero: 1, Fig: 0}})
+	p := c.p
+	g.Tick += 50
+	g.handle(&input{c: c, what: proto.TagPing})
+	if p.Heard != g.Tick || p.Moves != 0 {
+		t.Errorf("after a ping: heard %d at %d, %d moves", p.Heard, g.Tick, p.Moves)
+	}
+	was := p.Epoch()
+	g.handle(&input{c: c, what: proto.TagMove, move: proto.Move{Frame: p.Frame, X: p.X, Y: p.Y, Z: p.Z, Yaw: 1, Epoch: was}})
+	if p.Moves != 1 || p.Yaw != 1 || p.Fig != 0 || p.Hero != 1 {
+		t.Errorf("after a move: %d moves, yaw %.1f, figure %d", p.Moves, p.Yaw, p.Fig)
+	}
+	g.Put(p, 2, 0, 1, 0)
+	g.handle(&input{c: c, what: proto.TagMove, move: proto.Move{Frame: 2, Yaw: 2, Epoch: was}})
+	if p.Moves != 1 || p.Epoch() == was {
+		t.Errorf("a move from before the jump counts")
+	}
+	g.Look(p, 0.5, -0.2)
+	if p.Moves != 2 || p.Pitch != -0.2 {
+		t.Errorf("a look of a bot: %d moves, pitch %.1f", p.Moves, p.Pitch)
+	}
+}

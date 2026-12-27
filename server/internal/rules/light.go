@@ -40,7 +40,7 @@ func (r *Rules) lit(e *game.Entity) (by *game.Player, far float32) {
 		if d > b.reach || d > 0.6 && (dx*b.sin+dz*b.cos)/d < b.cone2 {
 			continue
 		}
-		if d > 3 && e.Frame == 0 && b.p.Frame == 0 && !r.g.Sees(b.x, b.z, e.WX, e.WZ) {
+		if e.Frame == 0 && b.p.Frame == 0 && (d > 3 && !r.g.Sees(b.x, b.z, e.WX, e.WZ) || r.g.Walled(b.x, b.z, e.WX, e.WZ)) {
 			continue
 		}
 		if by == nil || d < far {

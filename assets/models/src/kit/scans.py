@@ -104,7 +104,7 @@ def _nrm_png(d, dst, sz):
     nm = Image.open(d + "/normal.jpg").convert("RGB"); r = Image.open(d + "/rough.jpg").convert("L"); m = Image.open(d + "/metal.jpg").convert("L")
     if sz != nm.width: nm, r, m = nm.resize((sz, sz), Image.LANCZOS), r.resize((sz, sz), Image.LANCZOS), m.resize((sz, sz), Image.LANCZOS)
     nm = np.asarray(nm, np.uint8); Image.fromarray(np.dstack([nm[..., 0], nm[..., 1], np.asarray(r, np.uint8), np.asarray(m, np.uint8)])).save(dst)
-def arrays(s, out="assets/textures", nrm=512, rdo=2, split=False):
+def arrays(s, out="assets/textures", nrm=512, rdo=2, split=False, col=1024):
     ns = SETS[s]; getall(ns); t = TMP + "/arr"; os.makedirs(t, exist_ok=True); os.makedirs(out, exist_ok=True); K, env = ktx(); th = os.environ.get("KTX_THREADS", str(max(4, len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else 8)))
     A, Alo, B = [], [], []; hi, lo, mp = [], [], []
     for n in ns:
@@ -112,7 +112,7 @@ def arrays(s, out="assets/textures", nrm=512, rdo=2, split=False):
         if split and n in LO:
             p = f"{t}/{n}-c512.png"; c.resize((512, 512), Image.LANCZOS).save(p); Alo.append(p); mp.append([1, len(lo)]); lo.append(n)
         else:
-            p = f"{t}/{n}-c.png"; c.save(p); A.append(p); mp.append([0, len(hi)]); hi.append(n)
+            p = f"{t}/{n}-c{col}.png"; (c if col == 1024 else c.resize((col, col), Image.LANCZOS)).save(p); A.append(p); mp.append([0, len(hi)]); hi.append(n)
         pn = f"{t}/{n}-n{nrm}.png"; _nrm_png(d, pn, nrm); B.append(pn)
     job = [
         [K, "create", "--format", "R8G8B8_SRGB", "--layers", str(len(A)), "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "200", "--threads", th, *A, f"{out}/surf-{s}-color.ktx2"],
@@ -120,9 +120,9 @@ def arrays(s, out="assets/textures", nrm=512, rdo=2, split=False):
     ]
     if Alo: job.append([K, "create", "--format", "R8G8B8_SRGB", "--layers", str(len(Alo)), "--generate-mipmap", "--encode", "basis-lz", "--clevel", "3", "--qlevel", "200", "--threads", th, *Alo, f"{out}/surf-{s}-color-lo.ktx2"])
     for r in ThreadPoolExecutor(len(job)).map(lambda c: subprocess.run(c, env=env, capture_output=True, text=True), job): print(r.stdout[-300:], r.stderr[-600:])
-    meta = {"layers": ns, "metres": [L[n]["m"] for n in ns], "source": [L[n]["src"] for n in ns], "color_size": 1024, "nrm_size": nrm}
+    meta = {"layers": ns, "metres": [L[n]["m"] for n in ns], "source": [L[n]["src"] for n in ns], "color_size": col, "nrm_size": nrm}
     if Alo: meta |= {"color_lo_size": 512, "hi": hi, "lo": lo, "map": mp}
     json.dump(meta, open(f"{out}/surf-{s}.json", "w"), indent=1); print({f: round(os.path.getsize(f"{out}/{f}") / 1e6, 2) for f in os.listdir(out) if f.startswith("surf-" + s)})
 if __name__ == "__main__":
     a = sys.argv[1:]; opt = {x.split("=")[0]: x.split("=")[1] for x in a[1:] if "=" in x}; pos = [x for x in a[1:] if "=" not in x]
-    {"get": lambda: print(*getall(pos or None)), "sheet": lambda: sheet(pos[0]), "try": lambda: tryout(*pos), "arrays": lambda: [arrays(x, nrm=int(opt.get("nrm", 512)), rdo=float(opt.get("rdo", 2)), split=opt.get("split", "0") in ("1", "true")) for x in pos or SETS]}[a[0]]()
+    {"get": lambda: print(*getall(pos or None)), "sheet": lambda: sheet(pos[0]), "try": lambda: tryout(*pos), "arrays": lambda: [arrays(x, nrm=int(opt.get("nrm", 512)), col=int(opt.get("col", 1024)), rdo=float(opt.get("rdo", 2)), split=opt.get("split", "0") in ("1", "true")) for x in pos or SETS]}[a[0]]()

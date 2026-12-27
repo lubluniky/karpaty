@@ -2,9 +2,31 @@
 
 Только CC0. Файл, источник, автор, лицензия.
 
+Программы:
+
 | Файл | Источник | Автор | Лицензия |
 | --- | --- | --- | --- |
-| `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
+| `basis/basis_transcoder.js`, `.wasm` | github.com/BinomialLLC/basis_universal, v2_50 | Binomial LLC | Apache 2.0 |
+
+<!-- текстуры: пишет tools/tex/pack.mjs --docs -->
+| textures/flora/*, слой bark | https://polyhaven.com/a/pine_bark | Poly Haven | CC0 |
+| textures/flora/*, слой rock | https://polyhaven.com/a/mossy_rock | Poly Haven | CC0 |
+| textures/flora/*, слой moss | https://polyhaven.com/a/moss_01 | Poly Haven | CC0 |
+| textures/flora/*, слой bough | https://polyhaven.com/a/fir_tree_01 | Poly Haven | CC0 |
+| textures/flora/*, слой under | https://polyhaven.com/a/fern_02 | Poly Haven | CC0 |
+| textures/ground/*, слой moss | https://polyhaven.com/a/forrest_ground_01 | Rob Tuytel | CC0 |
+| textures/ground/*, слой needles | https://polyhaven.com/a/forest_leaves_04 | Rob Tuytel | CC0 |
+| textures/ground/*, слой mud | https://polyhaven.com/a/forrest_sand_01 | Rob Tuytel | CC0 |
+| textures/ground/*, слой gravel | https://polyhaven.com/a/gray_rocks | Dimitrios Savva | CC0 |
+| textures/ground/*, слой wood | https://polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
+| textures/ground/*, слой rust | https://polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
+| textures/ground/*, слой cliff | https://polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
+<!-- /текстуры -->
+
+Остальное, дописывать в конец:
+
+Остальное, дописывать в конец:
+
 | `assets/textures/k1/fir_twigs*.webp` | https://polyhaven.com/a/fir_tree_01 | Poly Haven | CC0 |
 | `assets/textures/k1/gravel_stones*.webp` | https://polyhaven.com/a/gravel_stones | Poly Haven | CC0 |
 | `assets/textures/k1/forest_leaves_04*.webp` | https://polyhaven.com/a/forest_leaves_04 | Poly Haven | CC0 |
@@ -20,9 +42,7 @@
 | `assets/textures/k1/Metal053C_*.webp` | https://ambientcg.com/view?id=Metal053C | ambientCG | CC0 |
 | `assets/fonts/sofia.woff2` | Google Fonts, Sofia Sans Condensed, урезан `client/src/ui/bake/font.sh` | Lettersoup | OFL 1.1, `assets/fonts/sofia-OFL.txt` |
 | `assets/fonts/ptmono.woff2` | Google Fonts, PT Mono, урезан | ParaType | OFL 1.1, `assets/fonts/ptmono-OFL.txt` |
-| `world/ground-moss.webp` | polyhaven.com/a/forrest_ground_01 | Rob Tuytel | CC0 |
-| `world/ground-needles.webp` | polyhaven.com/a/forest_leaves_04 | Rob Tuytel | CC0 |
-| `world/ground-mud.webp` | polyhaven.com/a/forrest_sand_01 | Rob Tuytel | CC0 |
+| `assets/models/faceless*`, `partner*` (основа тела) | [Human Base Meshes v1.4.1](https://www.blender.org/download/demo-files/#assets), `GEO-body_male_realistic`, `GEO-body_female_realistic` | Blender Studio | CC0 |
 | `world/ground-gravel.webp` | polyhaven.com/a/gray_rocks | Dimitrios Savva | CC0 |
 | `world/ground-wood.webp` | polyhaven.com/a/rough_wood | Rob Tuytel | CC0 |
 | `world/ground-rust.webp` | polyhaven.com/a/rust_coarse_01 | Dimitrios Savva, Rico Cilliers | CC0 |
@@ -34,7 +54,8 @@
 | `textures/flora/under_*`: мох | polyhaven.com/a/moss_01 | Rob Tuytel | CC0 |
 | `textures/flora/under_*`: листья черники | polyhaven.com/a/periwinkle_plant | Amal Kumar | CC0 |
 | `textures/flora/under_*`: кислица | polyhaven.com/a/shrub_sorrel_01 | Rico Cilliers | CC0 |
-| `world/ground-cliff.webp` | polyhaven.com/a/cliff_side | James Ray Cock, Jenelle van Heerden, Dario Barresi | CC0 |
+| `models/forest/axe*` | polyhaven.com/a/wooden_axe | Ulan Cabanilla | CC0 |
+| `models/forest/lantern*` (краска перекрашена) | polyhaven.com/a/vintage_flashlight | Omar M. El-Safy | CC0 |
 | `assets/textures/k1/wool_boucle*.webp` | https://polyhaven.com/a/wool_boucle | Poly Haven | CC0 |
 | assets/textures/surf-train-*.ktx2, слой veneer | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-train-*.ktx2, слой floor | [wood_floor_worn](https://polyhaven.com/a/wood_floor_worn) | Poly Haven | CC0 1.0 |
@@ -63,6 +84,19 @@
 | assets/textures/surf-world-*.ktx2, слой moss | [mossy_rock](https://polyhaven.com/a/mossy_rock) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой peeled | [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | Poly Haven | CC0 1.0 |
 | assets/textures/surf-world-*.ktx2, слой planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Poly Haven | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой tunnel | [rock_wall_08](https://polyhaven.com/a/rock_wall_08) | Amal Kumar | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой soot | [medieval_red_brick](https://polyhaven.com/a/medieval_red_brick) | Rob Tuytel | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой rock | [rock_face_03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой ice (камень) | [rock_face_03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой ice (лёд) | [Ice003](https://ambientcg.com/a/Ice003) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой snow | [Snow006](https://ambientcg.com/a/Snow006) | ambientCG (Lennart Demes) | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой packed | [snow_01](https://polyhaven.com/a/snow_01) | Rob Tuytel | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой tile | [floor_tiles_06](https://polyhaven.com/a/floor_tiles_06) | Rob Tuytel | CC0 1.0 |
+| assets/textures/surf-deep-*.ktx2, слой stucco | [PaintedPlaster010](https://ambientcg.com/a/PaintedPlaster010) | ambientCG (Lennart Demes) | CC0 1.0 |
+| `textures/cabin/veneer_*` | [lacquered_cherry_wood](https://polyhaven.com/a/lacquered_cherry_wood) | Poly Haven | CC0 1.0 |
+| `textures/cabin/iron_*` | [Metal021](https://ambientcg.com/a/Metal021) | ambientCG (Lennart Demes) | CC0 1.0 |
+| `textures/cabin/cloth_*` | [rough_linen](https://polyhaven.com/a/rough_linen) | Poly Haven | CC0 1.0 |
+
 | models/loco-cab-dials.ktx2 | нарисовано кодом (`assets/models/src/loco/dials.py`), буквы набраны шрифтом Liberation Sans | Red Hat | SIL OFL 1.1, в игру уходит только картинка |
 | assets/models/props/axe.glb | [wooden_axe_02](https://polyhaven.com/a/wooden_axe_02), упрощено, перепечено, состарено | Ulan Cabanilla (Poly Haven) | CC0 1.0 |
 | assets/models/props/flashlight.glb | [vintage_flashlight](https://polyhaven.com/a/vintage_flashlight), упрощено, перепечено, состарено | Omar M. El-Safy (Poly Haven) | CC0 1.0 |
@@ -185,3 +219,4 @@
 | [426783](https://freesound.org/s/426783/) | Oven Open_Close.wav | cMilan | CC0 |
 | [431980](https://freesound.org/s/431980/) | Ghost sigh2.wav | DissingCreeps | CC0 |
 | [433599](https://freesound.org/s/433599/) | Typewriter Button SLIDE 1B.wav | mincedbeats | CC0 |
+
