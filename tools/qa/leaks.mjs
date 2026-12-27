@@ -1,7 +1,8 @@
 // Утечки и мусор. Время шагает вручную, поэтому пять минут игры проходят быстрее пяти минут.
-//   tools/qa/gpu.sh leaks --run 'npx vite build --logLevel warn --minify false --outDir ../dist-dev && node tools/qa/leaks.mjs --dist dist-dev'
+//   tools/qa/gpu.sh leaks --run 'npx vite build --logLevel warn --minify false --outDir ../dist-dev && ln -sfn ../dist/assets dist-dev/assets && ln -sfn ../dist/data dist-dev/data && node tools/qa/leaks.mjs --dist dist-dev'
 //   --minutes 5  сколько игры в каждом сценарии;  --only ride,attack,stream;  --cap 55  секунд на всё: не успели — пишем, сколько прошли на самом деле
 // Сценарии идут одновременно: ride — едем в вагоне, attack — отбиваемся в лесу, stream — поезд пробегает главу кругами, куски мира грузятся и освобождаются.
+// Без ссылок на assets и data мир молча подменяется заглушкой; такой прогон считается проваленным.
 // Код 1: после прогрева куча растёт быстрее 0,5 МБ за минуту игры, растут геометрии, текстуры или видеопамять, появились новые программы шейдеров.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { POINTS, goto, launch, openFrozen, serve } from './page.mjs';
@@ -21,6 +22,7 @@ await Promise.all(names.map(async (name) => {
   const s = SCENES[name], b = await launch();
   try {
     const p = await openFrozen(b, srv.url, s.point, { size: '480x336' }), cdp = await p.context().newCDPSession(p); await goto(p, s.point); await cdp.send('HeapProfiler.enable');
+    if (p.errors.some((e) => /^404 \/(assets\/world|data)\//.test(e))) throw new Error('нет файлов мира, меряли бы заглушку: проверь ссылки dist-dev/assets и dist-dev/data');
     const look = async (min) => { await cdp.send('HeapProfiler.collectGarbage'); const h = await cdp.send('Runtime.getHeapUsage'); return { min, heap: h.usedSize / MB, ...(await p.evaluate(() => { const i = karpaty.engine.renderer.info, v = karpatyVram; return { geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs.length, vram: (v.tex + v.buf + v.rb) / 1048576, entities: karpaty.net.state.entities.size }; })) }; };
     const go = (n) => p.evaluate(([n, kind]) => { const a = karpaty, h = a.game.hero, t = a.net.state.train; for (let i = 0; i < n; i++) { const k = (globalThis.karpatyN = (globalThis.karpatyN ?? 0) + 1); if (kind === 'run') { t.s = 60 + (k * 2800 / 1200) % 2800; t.v = 12; } else if (kind === 'fight') { h.yaw += 0.03; if (k % 40 === 0) a.net.act({ do: 0 }); } karpatyStep(1); } }, [n, s.each]);
     const STEP = 1200, total = Math.round(minutes * 3600), rows = [await look(0)]; let done = 0;
