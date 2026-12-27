@@ -32,6 +32,11 @@ export class Feedback {
   }
   private shake(p: Vector3, power: number): void { const d = p.distanceTo(this.eyes.pos); if (d < 22) this.eyes.shake(power * (1 - d / 22)); }
 
+  /** Ель пошла вниз: через полторы секунды земля вздрагивает и вдоль ствола встаёт пыль. */
+  felled(i: number): void {
+    const w = this.world, to = new Vector3(), at = new Vector3(), len = w?.fall?.(i, to) ?? 0; if (!w || !len) return;
+    this.sound.after(1.5, () => { w.objectPos(i, at); this.d.set(0, 1, 0); for (const k of [0.12, 0.34, 0.56, 0.78]) { this.p.set(at.x + to.x * len * k, at.y + to.y * len * k + 0.25, at.z + to.z * len * k); this.art.fx.burst('dust', this.p, this.d); if (k < 0.4) this.shake(this.p, 0.42); } });
+  }
   touch(t: Touch): void {
     if (t.obj >= 0) this.worked = performance.now();
     const fx = this.art.fx, a = this.audio;

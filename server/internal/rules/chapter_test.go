@@ -593,6 +593,17 @@ func TestTips(t *testing.T) {
 	if strings.Count(log, "tip:hint.chop0 a\n") != 1 || strings.Count(log, "tip:hint.gather1 b\n") != 1 || strings.Count(log, "tip:") != 2 {
 		t.Error("the tips:\n", c.tail(30))
 	}
+	cut := 0
+	for _, o := range c.g.Objects {
+		if o.State == 1 && c.g.Map.ObjectTypes[o.Type] == "spruce" {
+			if cut++; o.HP == 0 {
+				t.Error("a tree fell, but nobody knows which way")
+			}
+		}
+	}
+	if cut == 0 {
+		t.Error("the first minutes went by without a single tree cut")
+	}
 }
 
 // On the way with half a fire the steam runs out. Vira says so before the train crawls.
