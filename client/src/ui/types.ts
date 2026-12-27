@@ -28,6 +28,8 @@ export interface Ui {
   /** Где вещь из задания, в мире. false — метку сейчас не показывать. Место на экране считает игра и зовёт marker('goal', …). */
   goal(out: { x: number; y: number; z: number }, points?: Record<string, { x: number; z: number; y?: number; word?: string } | undefined>): boolean;
   say(who: string, key: string, seconds?: number): void;
+  /** Открыт личный листок: нажатие закрывает его, просьба на сервер не нужна. */
+  fold?(): boolean;
   toast(key: string, n?: number): void;
   hurt(power: number): void;
   /** Чужой замахнулся или ударил: тень с его стороны. from — угол к нему от взгляда по часовой стрелке, спрашивается каждый кадр. tail — сколько секунд ещё держать слабее, пока он не перед глазами. */
