@@ -16,12 +16,12 @@ const SORREL: Rect = [0.504, 0.504, 0.746, 0.746], LITTER: Rect = [0.754, 0.504,
 
 // ---------- ель ----------
 export const SPRUCE = [
-  { H: 26, R: 0.33, live: 0.3, n: 74, spread: 3.3, dead: 34 }, { H: 22, R: 0.27, live: 0.36, n: 62, spread: 2.7, dead: 30 },
-  { H: 19, R: 0.2, live: 0.46, n: 44, spread: 2.0, dead: 34 }, { H: 17, R: 0.24, live: 2, n: 0, spread: 0, dead: 52 },
+  { H: 26, R: 0.33, live: 0.3, n: 92, spread: 3.3, dead: 34 }, { H: 22, R: 0.27, live: 0.36, n: 78, spread: 2.7, dead: 30 },
+  { H: 19, R: 0.2, live: 0.46, n: 56, spread: 2.0, dead: 34 }, { H: 17, R: 0.24, live: 2, n: 0, spread: 0, dead: 52 },
 ];
 /** Лапа: пологая карта сверху и занавеска свисающих веток под ней. */
 function bough(m: Mesh3, r: Rnd, at: Vector3, az: number, len: number, drop: number, kH: number, lod: 0 | 1, wide: number) {
-  const seg = lod ? 2 : 4, ca = Math.cos(az), sa = Math.sin(az), rows: Vector3[] = [], ph = r();
+  const seg = lod ? 2 : 3, ca = Math.cos(az), sa = Math.sin(az), rows: Vector3[] = [], ph = r();
   for (let i = 0; i <= seg; i++) { const q = i / seg, x = q * len * (1 - 0.1 * drop * q); rows.push(v3(at.x + ca * x, at.y - len * drop * (q * 0.95 - 0.5 * q * q * q), at.z + sa * x)); }
   const lat = v3(-sa, 0, ca), nrm = (p: Vector3, o: Vector3) => o.set((p.x - at.x) * 0.34 / len + ca * 0.18, 0.85, (p.z - at.z) * 0.34 / len + sa * 0.18).normalize();
   const w = len * 0.25 * wide, roll = (r() - 0.5) * 0.35, info = (k: number): V => ({ ao: mix(0.36, 1, (k / seg) ** 0.7), flutter: 0.1 + 0.5 * (k / seg), phase: ph, bend: at.y / kH });
@@ -45,15 +45,18 @@ export function spruce(v: number, lod: 0 | 1): Mesh3 {
   // сухие обломанные сучья
   const y1 = Math.min(S.H * 0.93, S.H * S.live + 1.5);
   for (let i = 0; i < S.dead; i++) {
-    const y = mix(v === 3 ? 1.9 : 1.6, y1, ((i + r() * 0.8) / S.dead) ** 1.15), a = i * 2.4 + r() * 1.2, l = (0.18 + r() ** 1.6 * (v === 3 ? 1.9 : 1.35)) * (0.6 + 0.5 * smooth(1.5, 5, y)), d = -0.1 - r() * 0.4, k = r(), q = r(), big = l > 0.75;
-    if (lod && (!big || i % 2)) continue; at(y, P); const R = rad(y) * 0.8, b = v3(P.x + Math.cos(a) * (R + l * 0.5), P.y + l * d * 0.35, P.z + Math.sin(a) * (R + l * 0.5)), c = v3(P.x + Math.cos(a + 0.12) * (R + l), P.y + l * d, P.z + Math.sin(a + 0.12) * (R + l)), w = 0.012 + 0.016 * k;
-    P.x += Math.cos(a) * R * 0.7; P.z += Math.sin(a) * R * 0.7;
-    m.tube(lod ? [P.clone(), c] : [P.clone(), b, c], lod ? [w, 0.006] : [w * 1.5, w, w * 0.45], lod ? 3 : 4, BARK, { reps: 0.25, vLen: 0.9, at: () => ({ ao: 0.74, bend: y / kH, mark: 0.3 }) });
-    if (big && q < 0.75) { const s = l * 1.15, side = v3(-Math.sin(a), (q - 0.4) * 0.8, Math.cos(a)).normalize().multiplyScalar(s * 0.42); m.strip([v3(b.x + Math.cos(a) * s * 0.75, b.y + s * d * 0.8, b.z + Math.sin(a) * s * 0.75), v3(b.x - Math.cos(a) * s * 0.25, b.y - s * d * 0.1, b.z - Math.sin(a) * s * 0.25)], side, UNDER, TWIGS, (_, o) => o.set(Math.cos(a), 0.6, Math.sin(a)).normalize(), () => ({ ao: 0.62, flutter: 0.12, phase: k, bend: y / kH })); }
+    const y = mix(v === 3 ? 1.5 : 1.15, y1, ((i + r() * 0.8) / S.dead) ** 1.15), a = i * 2.4 + r() * 1.4, l = 0.1 + r() ** 2.1 * (v === 3 ? 2.1 : 1.55) * (0.55 + 0.6 * smooth(1.5, 6, y)), d = -0.12 - r() * 0.45, k = r(), q = r(), big = l > 0.45, seg = lod ? 1 : big ? 4 : 2, w = 0.009 + 0.012 * k + 0.006 * l, j0 = r(), j1 = r();
+    if (lod && (l < 0.7 || i % 2)) continue; at(y, P); const R = rad(y), p = v3(P.x + Math.cos(a) * R * 0.75, P.y, P.z + Math.sin(a) * R * 0.75), pts2 = [p.clone()], w2 = [w * 1.5]; let an = a, dy = d * 0.4 + 0.1;
+    for (let s = 1; s <= seg; s++) { an += (r() - 0.5) * 0.5; dy += (d - dy) * 0.5 + (r() - 0.5) * 0.24; p.x += Math.cos(an) * l / seg; p.z += Math.sin(an) * l / seg; p.y += dy * l / seg; pts2.push(p.clone()); w2.push(w * (1 - 0.72 * s / seg)); }
+    m.tube(pts2, w2, lod || !big ? 3 : 4, BARK, { reps: 0.25, vLen: 0.9, at: () => ({ ao: 0.7, bend: y / kH, mark: 0.34 }) });
+    if (big) for (let s = 0; s < (l > 1 ? 2 : 1); s++) {
+      const z = l * (0.75 + 0.5 * j0) * (s ? 0.7 : 1), b0 = pts2[Math.max(0, pts2.length - 2 - s)]!, aa = an + (s ? 0.8 : -0.15) * (j1 > 0.5 ? 1 : -1), side = v3(-Math.sin(aa), (q - 0.5) * 1.3, Math.cos(aa)).normalize().multiplyScalar(z * 0.4), end = v3(b0.x + Math.cos(aa) * z, b0.y + z * (d - 0.1), b0.z + Math.sin(aa) * z);
+      m.strip([end, b0.clone()], side, UNDER, TWIGS, (_, o) => o.set(Math.cos(aa) * 0.4, 0.8, Math.sin(aa) * 0.4).normalize(), () => ({ ao: 0.6, flutter: 0.1, phase: k, bend: y / kH }));
+    }
   }
   for (let i = 0; i < S.n; i++) {
     const f = (i + r() * 0.6) / S.n, y = mix(S.live, 0.985, f ** 0.92) * S.H, az = i * 2.4 + r() * 0.7, shape = (1 - f) ** 0.72 * smooth(-0.1, 0.13, f) * 0.92 + 0.1, len = S.spread * shape * (0.72 + r() * 0.5), drop = mix(0.62, -0.25, smooth(0.1, 1, f)) + (r() - 0.5) * 0.2, wd = 1 + r() * 0.3; at(y, P);
-    if (lod && i % 2 && f < 0.85) continue; bough(m, r, P, az, len, drop, kH, lod, lod ? wd * 1.5 : wd * 1.12);
+    if (lod && i % 3) continue; bough(m, r, P, az, lod ? len * 1.12 : len, drop, kH, lod, lod ? wd * 2 : wd * 1.12);
   }
   return m;
 }
@@ -96,7 +99,7 @@ export function rock(v: number): Mesh3 {
     [[0, 0.3, 0, 1.2, 0.56, 0.86, 5]], [[0, 0.36, 0, 0.72, 0.62, 0.66, 6], [0.72, 0.22, -0.2, 0.56, 0.44, 0.5, 7]],
   ] as [number, number, number, number, number, number, number][][])[v]!;
   for (const [ox, oy, oz, rx, ry, rz, seed] of parts) {
-    const g = new IcosahedronGeometry(1, rx > 0.6 ? 7 : 4), p = g.getAttribute('position'), map = new Map<string, Vector3>(), nr = new Map<string, Vector3>(), key = (i: number) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+    const g = new IcosahedronGeometry(1, rx > 0.6 ? 5 : 3), p = g.getAttribute('position'), map = new Map<string, Vector3>(), nr = new Map<string, Vector3>(), key = (i: number) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
     // валун: сфера, срезанная плоскостями и помятая шумом
     const rr = rng(seed * 91), cuts = Array.from({ length: 11 }, () => ({ n: v3(rr() - 0.5, rr() - 0.4, rr() - 0.5).normalize(), d: 0.58 + rr() * 0.3 }));
     const shape = (q: Vector3) => { for (const c of cuts) { const e = q.dot(c.n) - c.d; if (e > 0) q.addScaledVector(c.n, -e * 0.9); } const b = 1 + (fbm(q.x * 2 + 9, q.y * 2 + q.z * 1.5 + 9, 64, 64, 4, seed) - 0.5) * 0.4; q.multiplyScalar(b); return q.set(ox + q.x * rx, oy + q.y * ry, oz + q.z * rz); };
@@ -122,13 +125,14 @@ function cap(m: Mesh3, c: Vector3, n: Vector3, u: Vector3, w: Vector3, r: number
   const o: V = { flag: 2 }, k = m.v(c.x, c.y, c.z, n.x, n.y, n.z, 0, 0, BARK, o), p = v3();
   for (let i = 0; i <= sides; i++) { const a = (i / sides) * 6.2832, x = Math.cos(a), y = Math.sin(a); p.copy(c).addScaledVector(u, x * r).addScaledVector(w, y * r); m.v(p.x, p.y, p.z, n.x, n.y, n.z, x, y, BARK, o); if (i) m.idx.push(k, k + i, k + i + 1); }
 }
-/** 0 — старый замшелый ствол, 1 — свежее бревно после рубки. */
+/** Лежат вдоль +Z, комлем назад. 0 — старый замшелый ствол, 1 — свежее бревно после рубки, 2 — ель, рухнувшая поперёк пути. */
 export function log(v: number): Mesh3 {
-  const m = new Mesh3(), r = rng(900 + v), pts: Vector3[] = [], rad: number[] = [], L = v ? 3.6 : 7, n = v ? 6 : 12, R = v ? 0.24 : 0.31;
-  for (let i = 0; i < n; i++) { const f = i / (n - 1); pts.push(v3((f - 0.5) * L, R * 0.72 - (v ? 0 : 0.1 * f) + 0.04 * Math.sin(f * 7), 0.13 * Math.sin(f * 3.4) * (v ? 0.3 : 1))); rad.push(mix(R, R * 0.7, f)); }
-  m.tube(pts, rad, 12, v ? BARK : MOSS, { reps: 2, vLen: 1.15, at: () => ({ ao: 0.9, mark: v ? 0.1 : 1 }), bump: (i, a) => 1 + (v ? 0.02 : 0.08) * Math.sin(a * 3 + i * 1.7) });
-  const X = v3(1, 0, 0), Z = v3(0, 0, 1); cap(m, pts[0]!, v3(-1, 0, 0), UP, Z, rad[0]! * 0.99, 12); cap(m, pts[n - 1]!, X, Z, UP, rad[n - 1]! * 0.99, 12);
-  for (let i = 0; i < (v ? 3 : 9); i++) { const p = pts[1 + ((r() * (n - 2)) | 0)]!.clone(), a = (r() - 0.5) * 2.6, l = 0.3 + r() * (v ? 0.25 : 0.7), b = p.clone().add(v3(l * 0.4, Math.cos(a) * l, Math.sin(a) * l)); m.tube([p, b], [0.04, 0.012], 5, BARK, { reps: 0.4, at: () => ({ ao: 0.8, mark: 0.3 }) }); }
+  const m = new Mesh3(), r = rng(900 + v), pts: Vector3[] = [], rad: number[] = [], L = [6.4, 3.6, 16][v]!, n = [12, 6, 16][v]!, R = [0.31, 0.24, 0.32][v]!, y0 = v === 2 ? 0.42 : R * 0.72, X = v3(1, 0, 0), Z = v3(0, 0, 1);
+  for (let i = 0; i < n; i++) { const f = i / (n - 1); pts.push(v3(0.13 * Math.sin(f * 3.4) * (v === 1 ? 0.3 : 1), y0 - (v ? 0 : 0.1 * f) + 0.04 * Math.sin(f * 7), (f - 0.5) * L)); rad.push(mix(R, R * (v === 2 ? 0.42 : 0.7), f)); }
+  m.tube(pts, rad, 12, v ? BARK : MOSS, { reps: 2, vLen: 1.15, at: () => ({ ao: 0.9, mark: v ? 0.12 : 1 }), bump: (i, a) => 1 + (v ? 0.03 : 0.08) * Math.sin(a * 3 + i * 1.7) });
+  cap(m, pts[0]!, v3(0, 0, -1), UP, X, rad[0]! * 0.99, 12); cap(m, pts[n - 1]!, Z, X, UP, rad[n - 1]! * 0.99, 12);
+  for (let i = 0; i < [9, 3, 34][v]!; i++) { const p = pts[1 + ((r() * (n - 2)) | 0)]!.clone(), a = (r() - 0.5) * (v === 2 ? 4.4 : 2.6), l = 0.25 + r() * [0.7, 0.25, 1.3][v]!, b = p.clone().add(v3(Math.sin(a) * l, Math.cos(a) * l, l * 0.4)); m.tube([p, p.clone().lerp(b, 0.5).add(v3((r() - 0.5) * 0.1, 0.05, 0)), b], [0.035, 0.022, 0.008], 4, BARK, { reps: 0.3, at: () => ({ ao: 0.8, mark: 0.3 }) }); }
+  if (v === 2) for (let i = 0; i < 16; i++) { const f = 0.42 + 0.56 * (i + r() * 0.5) / 16, s = i & 1 ? 1 : -1, z = (f - 0.5) * L; bough(m, r, v3(0, y0 + 0.1, z), (s > 0 ? 0 : Math.PI) + s * (0.55 + r() * 0.5), 1.5 + r() * 1.2 * (1.2 - f), 0.05 + r() * 0.3, 60, 1, 1.4); }
   return m;
 }
 export function stump(v: number): Mesh3 {
