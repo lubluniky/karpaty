@@ -1,0 +1,49 @@
+// Обход: закреплённые точки и весь путь главы, каждая точка — своя страница с остановленным временем, поэтому числа повторяются от запуска к запуску.
+//   tools/qa/gpu.sh walk --run 'node tools/qa/walk.mjs'                          все точки, итог out/walk.json, снимки out/walk/, общий лист out/walk.jpg
+//   … walk.mjs --only cab,torch,wagon   --size 912x420 --dpr 1.75   --jobs 4   --twice (снять каждую дважды и сверить пиксели)   --page 'sandbox/k1.html?view=cab' (своя страница вместо точек)
+// Сравнивает с docs/qa/walk.json. Принять новые числа за норму: cp out/walk.json docs/qa/walk.json
+// Код 1: вышли за потолок GAME.md, ошибка в консоли, чёрный кадр, точка не открылась. Скорость здесь не меряем: часы остановлены.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { POINTS, goto, launch, openFrozen, serve, stats } from './page.mjs';
+
+const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, t0 = Date.now();
+const out = flag('out', 'out'), size = flag('size', '1194x834'), dpr = Number(flag('dpr', '1')), jobs = Number(flag('jobs', '6')), only = flag('only')?.split(','), page = flag('page');
+const LIMIT = { calls: 150, tris: 400000, mb: 250 }, key = `${size}@${dpr}`;
+const all = page ? { page: { page } } : POINTS, unknown = only?.filter((n) => !all[n]) ?? [];
+if (unknown.length) { console.error('нет точек:', unknown.join(', '), '\nесть:', Object.keys(all).join(', ')); process.exit(2); }
+const names = Object.keys(all).filter((n) => !only || only.includes(n)), was = existsSync('docs/qa/walk.json') ? JSON.parse(readFileSync('docs/qa/walk.json', 'utf8'))[key] ?? {} : {};
+mkdirSync(`${out}/walk`, { recursive: true });
+
+const srv = await serve(), got = {}, bad = [], queue = [...names];
+const one = async (b, n) => {
+  const p = await openFrozen(b, srv.url, all[n], { size, dpr });
+  try { await goto(p, all[n]); const s = await stats(p), png = await p.screenshot({ path: `${out}/walk/${n}.png`, animations: 'disabled' }); return { s, png, errors: [...new Set(p.errors)] }; } finally { await p.close(); }
+};
+await Promise.all(Array.from({ length: Math.min(jobs, names.length) }, async () => {
+  const b = await launch();
+  for (let n; (n = queue.shift()); ) {
+    try {
+      const { s, png, errors } = await one(b, n); got[n] = s;
+      for (const k in LIMIT) if (s[k] > LIMIT[k]) bad.push(`${n}: ${k} ${s[k]}, потолок ${LIMIT[k]}`);
+      for (const e of errors) bad.push(`${n}: консоль: ${e.slice(0, 200)}`);
+      if (args.includes('--twice')) { const h = (x) => createHash('sha1').update(x).digest('hex'), again = await one(b, n); if (h(again.png) !== h(png)) bad.push(`${n}: второй раз вышел другой кадр`); if (JSON.stringify(again.s) !== JSON.stringify(s)) bad.push(`${n}: второй раз вышли другие числа ${JSON.stringify(again.s)}`); }
+    } catch (e) { bad.push(`${n}: не открылась: ${String(e).split('\n')[0].slice(0, 200)}`); }
+  }
+  await b.close();
+}));
+
+// Общий лист и проверка на чёрный кадр: разброс яркости почти ноль.
+const b = await launch(), p = await b.newPage({ viewport: { width: 1600, height: 900 } }), shot = names.filter((n) => got[n]);
+await p.setContent(`<style>body{margin:0;background:#111;color:#ddd;font:13px system-ui;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:6px}img{width:100%;display:block}</style>${shot.map((n) => `<div><img id="${n}" src="data:image/png;base64,${readFileSync(`${out}/walk/${n}.png`).toString('base64')}">${n}: ${got[n].calls} выз., ${Math.round(got[n].tris / 1000)} тыс., ${got[n].mb} МБ</div>`).join('')}`);
+const light = await p.evaluate(async () => { const r = {}; for (const i of document.images) { await i.decode(); const c = document.createElement('canvas'); c.width = 64; c.height = 48; const g = c.getContext('2d'); g.drawImage(i, 0, 0, 64, 48); const d = g.getImageData(0, 0, 64, 48).data; let a = 0, q = 0; for (let k = 0; k < d.length; k += 4) { const y = d[k] * 0.21 + d[k + 1] * 0.72 + d[k + 2] * 0.07; a += y; q += y * y; } const n = d.length / 4; a /= n; r[i.id] = [Math.round(a * 10) / 10, Math.round(Math.sqrt(Math.max(0, q / n - a * a)) * 10) / 10]; } return r; });
+for (const n of shot) { got[n].light = light[n]; if (light[n][1] < 1.5) bad.push(`${n}: кадр пустой, разброс яркости ${light[n][1]}`); }
+if (shot.length) await p.screenshot({ path: `${out}/walk.jpg`, fullPage: true, quality: 82 }); await b.close(); srv.close();
+
+const diff = (n, k) => { const a = was[n]?.[k]; return a === undefined || a === got[n][k] ? '' : ` (было ${a})`; };
+for (const n of shot) { const s = got[n]; console.log(`${n.padEnd(10)} вызовы ${s.calls}${diff(n, 'calls')}, треугольники ${s.tris}${diff(n, 'tris')}, память ${s.mb} МБ${diff(n, 'mb')} (текстуры ${s.texMb}, движок считает ${s.engineMb}), шейдеры ${s.programs}${diff(n, 'programs')}`); }
+const old = existsSync('docs/qa/walk.json') ? JSON.parse(readFileSync('docs/qa/walk.json', 'utf8')) : {};
+writeFileSync(`${out}/walk.json`, JSON.stringify({ ...old, [key]: only || page ? { ...was, ...got } : got }, null, 1).replace(/\n {3,}/g, ' ').replace(/\n {2}\}/g, ' }') + '\n');
+console.log(`снято ${shot.length} из ${names.length} за ${((Date.now() - t0) / 1000).toFixed(0)} с, ${key}`);
+if (bad.length) { console.error(`\nБеды: ${bad.length}\n` + bad.sort().join('\n')); process.exit(1); }
+console.log('в потолках');
