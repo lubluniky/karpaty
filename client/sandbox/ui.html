@@ -18,6 +18,7 @@ const state = { link: 'open', reason: '', me: 1, chapter: 1, entities: new Map([
 if (q.has('quest')) { const k = q.get('quest').split('.'), step = Number(k.pop()); state.quests = [{ id: k.join('.'), step, n: Number(q.get('n') ?? 0), need: Number(q.get('need') ?? 1), done: false }]; }
 const log = []; if (!q.has('first')) localStorage.setItem('kin.lit', '1'); else localStorage.removeItem('kin.lit');
 if (q.has('ticket')) { state.entities.get(1).state = 32; if (q.get('ticket') === '2') Object.assign(state.entities.get(2), { state: 32, x: 1, z: 1, wx: 1, wz: 1 }); }
+if (q.has('card')) state.entities.get(1).frame = 3; // карточка щита только в поезде
 if (q.has('card') || s === 'bag') state.entities.set(9, { ...ent(9, 1, 0, 0), typeName: 'workbench' });
 const ui = createUi(document.getElementById('ui'), { net: { state, act: (a) => log.push(a), on: (k, f) => { (on[k] ??= []).push(f); return () => { on[k] = on[k].filter((x) => x !== f); }; } }, onStart: (name, hero, fig) => log.push({ start: [name, hero, fig] }), onSettings: (v) => { log.last = v; }, onBuild() {}, onTheme: (k) => (globalThis.themes ??= []).push(k) });
 const input = createInput(document.body); document.documentElement.dataset.input = q.get('input') ?? 'touch';
