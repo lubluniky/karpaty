@@ -47,6 +47,8 @@ export class Hero {
   }
   play(anim: number, time: number, slow = 0.6): void { this.busyAnim = anim; this.busyLeft = time; this.slow = slow; this.beat++; }
   keep(anim: number, time: number): void { if (this.busyAnim !== anim || this.busyLeft <= 0) this.play(anim, time, 1); else this.busyLeft = time; }
+  /** Лезем, держась руками: 1 вверх, -1 вниз, 0 — руки свободны. */
+  get rung(): number { return this.hop < 0 ? 0 : this.hopKind === 'climb' || this.hopKind === 'board' ? 1 : this.hopKind === 'descend' ? -1 : 0; }
   get busy(): boolean { return this.busyLeft > 0 || this.hop >= 0; }
 
   private sync(poses: readonly Pose[]): void {
