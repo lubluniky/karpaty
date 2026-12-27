@@ -126,7 +126,7 @@ export class Beings {
   /** Никто не рисуется вплотную к глазам. Где он стоит по правилам, не меняется: v.x, v.z прежние. */
   private keepOff(v: Seen, r: Object3D, g: Object3D | undefined, h: Hero, world: World, dt: number): void {
     const e = v.e, a = e.anim & 127, cam = this.engine.camera.position, dx = v.x - cam.x, dz = v.z - cam.z;
-    r.rotation.x = 0; v.near = false; const q = v.apart; if (a === Anim.die && q) { r.position.x += q.x; r.position.z += q.z; return; } // падает там, где его ударили
+    v.near = false; const q = v.apart; r.rotation.x = a === Anim.die && q ? r.rotation.x * (1 - ease(6, dt)) : 0; if (a === Anim.die && q) { r.position.x += q.x; r.position.z += q.z; return; } // падает там, где его ударили
     const off = dx * dx + dz * dz > 9 || (h.frame === 0) !== (e.frame === 0) || Math.abs(v.y - h.at.y) > 1.6 || v.name === 'deadtrain'
       || (v.partner ? (e.state & 2) !== 0 || a === Anim.sit || a === Anim.down : a === Anim.die || (v.name === 'passenger' && (e.state & BEYOND) !== 0));
     if (off) { if (q) { q.reset(); v.sx = v.sz = 0; } return; }
@@ -147,7 +147,7 @@ export class Beings {
     // Сколько сдвинуть вдоль линии от глаз к подошвам, чтобы лицо вышло на круг FACE.
     const need = (): number => { if (d >= FACE) return 0; const m = dx * ux + dz * uz; return -m + Math.sqrt(Math.max(0, m * m - d * d + FACE * FACE)); };
     let k = need(); if (k < 0.005) return; const x = r.position.x, z = r.position.z; this.slide(x, z, ux * k, uz * k, this.to); const mx = this.to.x - x, mz = this.to.z - z;
-    r.position.x += mx; r.position.z += mz; v.sx += mx; v.sz += mz; dx += mx; dz += mz; d = Math.hypot(dx, dz); k = need(); // поворот вагона для прицела здесь не важен: сантиметры
+    r.position.x += mx; r.position.z += mz; s.x += mx; s.z += mz; v.sx += mx; v.sz += mz; dx += mx; dz += mz; d = Math.hypot(dx, dz); k = need(); // поворот вагона для прицела здесь не важен: сантиметры
     if (k > 0.005 && !v.partner) { const h = Math.hypot(tall, ahead); r.rotation.x = -Math.min(0.6, Math.asin(Math.min(0.95, k / h))); }
   }
   private f = 0; private w: World | null = null; private y = 0;
