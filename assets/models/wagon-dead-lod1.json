@@ -1,0 +1,36 @@
+{
+ "id": "wagon-dead-lod1",
+ "layers": "train",
+ "tris": {
+  "static": 5150,
+  "mv.door": 156,
+  "mv.trucks": 784,
+  "mv.wheel_1": 468,
+  "mv.wheel_2": 468,
+  "mv.wheel_3": 468,
+  "mv.wheel_4": 468
+ },
+ "lights": [],
+ "mv": {
+  "wheel_1": {
+   "wheel": 0.3
+  },
+  "wheel_2": {
+   "wheel": 0.3
+  },
+  "wheel_3": {
+   "wheel": 0.3
+  },
+  "wheel_4": {
+   "wheel": 0.3
+  },
+  "door": {
+   "axis": "y",
+   "from": 0,
+   "to": -1.95
+  }
+ },
+ "bytes": {
+  ".glb": 176804
+ }
+}
