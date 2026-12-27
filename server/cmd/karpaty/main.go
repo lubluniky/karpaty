@@ -38,6 +38,7 @@ func main() {
 	fresh := flag.Bool("new", false, "начать заново; прежнее сохранение остаётся рядом")
 	seed := flag.Int64("seed", time.Now().UnixNano(), "зерно случайностей")
 	demo := flag.Int("demo", 0, "без правил: столько монстров гонятся за игроками")
+	mate := flag.Bool("mate", false, "кто играет один, получает напарника; придёт живой — напарник уступит")
 	quiet := flag.Bool("quiet", false, "для разработки: только localhost, без Tailscale и экрана, журнал сюда же")
 	own := flag.String("personal", personal.Path(), "личный файл владельца, права 600; нет его — пустая заготовка")
 	lang := flag.String("lang", "uk", "язык экрана: uk или ru")
@@ -93,7 +94,8 @@ func main() {
 		}
 		_ = os.Remove(*save + ".bak")
 	}
-	rules := newRules(&personal.File{Path: *own, Stub: files})
+	private := &personal.File{Path: *own, Stub: files}
+	rules := newRules(*mate, private)
 	if *demo > 0 {
 		rules = &game.Demo{Monsters: *demo}
 	}
@@ -120,7 +122,7 @@ func main() {
 	defer stop()
 	signal.Ignore(syscall.SIGTSTP) // Ctrl+Z would freeze both players
 	st := &station{ts: ts, scr: scr, local: local, https: *https}
-	door := &host.Server{Game: g, Files: files, Name: st.name}
+	door := &host.Server{Game: g, Files: files, Name: st.name, Personal: private}
 	var wg sync.WaitGroup
 	if !*quiet {
 		host.Awake()
