@@ -8,7 +8,7 @@ import { LAYER_SHADOW } from '../../engine/shared.ts';
 import type { Engine, Glow, Light, Room, System } from '../../engine/types.ts';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { initAssets, surfaces, texture } from '../../art/assets.ts';
+import { Hold, initAssets, sweep } from '../../art/assets.ts';
 import { surfaceMaterial, swap } from '../../art/surface.ts';
 import type { PlaceRef } from '../data.ts';
 import { boxes, coarse, panes, reach, sharing, SMALL, stage, type Box } from './far.ts';
@@ -56,7 +56,7 @@ const shape = (url: string): Promise<Group> => { let p = models.get(url); if (!p
 
 class Spot implements Place {
   readonly root = new Group(); file: PlaceFile | null = null; power = 1;
-  readonly id: string; private glow: Glow | null = null; private readonly lights: Light[] = []; private readonly rooms: Room[] = []; private state = 0; private readonly seed: number;
+  readonly id: string; private glow: Glow | null = null; private readonly lights: Light[] = []; private readonly rooms: Room[] = []; private state = 0; private readonly seed: number; /** Картинки и наборы места: уйдут вместе с главой. */ private readonly hold = new Hold(); private gone = false;
   constructor(at: PlaceRef) {
     this.id = at.id; this.seed = (at.x * 0.37 + at.z * 0.11) % 17; this.root.name = `place:${at.id}`;
     this.root.position.set(at.x, at.y, at.z); this.root.rotation.y = at.yaw; this.root.visible = false; this.root.updateMatrixWorld();
@@ -66,10 +66,13 @@ class Spot implements Place {
     if (this.state) return; this.state = 1;
     const url = `${base}world/places/${this.id}`, r = await fetch(`${url}.json`);
     if (!r.ok) { console.warn(`место ${this.id}: файла нет`); return; }
-    const f = await r.json() as PlaceFile, [lm, signs, train, world, g] = await Promise.all([texture(`world/places/${f.model ?? this.id}-lm.ktx2`), texture(`world/places/${f.signs ?? 'signs'}.ktx2`), surfaces('train'), surfaces('world'), shape(`${base}world/places/${f.model ?? this.id}.glb`)]);
-    this.power *= f.power ?? 1; const deep = g.children.some((n) => n.name.startsWith('deep')) ? await surfaces('deep') : null; lm.anisotropy = 1;
+    const f = await r.json() as PlaceFile, h = this.hold; if (this.gone) return;
+    const [lm, signs, train, g] = await Promise.all([h.texture(`world/places/${f.model ?? this.id}-lm.ktx2`), h.texture(`world/places/${f.signs ?? 'signs'}.ktx2`), h.surfaces('train'), shape(`${base}world/places/${f.model ?? this.id}.glb`)]);
+    // Набор берём, только если в модели есть его детали: world на видеокарте весит 16,7 МБ.
+    const own = (k: string) => (g.children.some((n) => n.name.startsWith(k)) ? h.surfaces(k) : null), [world, deep] = await Promise.all([own('world'), own('deep')]); if (this.gone) return;
+    this.power *= f.power ?? 1; lm.anisotropy = 1;
     const o = { lightMap: lm, scale: f.scale, wet: f.wet ?? 0, rain: (f.wet ?? 0) > 0.2 ? 0.45 : 0 }, mats: Record<string, () => MeshStandardMaterial> = {
-      train: () => surfaceMaterial(train, o), world: () => surfaceMaterial(world, o), ...(deep && { deep: () => surfaceMaterial(deep, o) }), text: () => paper(signs, lm, f.scale),
+      train: () => surfaceMaterial(train, o), ...(world && { world: () => surfaceMaterial(world, o) }), ...(deep && { deep: () => surfaceMaterial(deep, o) }), text: () => paper(signs, lm, f.scale),
       glow: ember,
       glass: () => new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false }),
     };
@@ -82,7 +85,7 @@ class Spot implements Place {
     this.glow = e.glow(`place:${this.id}`); this.glow.add(this.root);
     for (const l of f.lamps ?? []) { const k = KIND[l.kind ?? 'bulb']; this.lights.push({ kind: 'point', pos: new Vector3(...l.at), color: k.color, intensity: l.power ?? k.power, range: l.range, parent: this.root, flicker: k.flicker, glow: this.glow, baked: true }); }
     for (const q of f.rooms ?? []) { const w = q.power ?? 0.5; this.rooms.push({ object: this.root, min: new Vector3(...q.min), max: new Vector3(...q.max), sky: new Color('#ffb880'), ground: new Color('#5a3420'), power: w, glow: this.glow }); }
-    await this.ease(f); if (warm) await e.warm(this.root); this.file = f; this.state = 2;
+    await this.ease(f); if (this.gone) return; if (warm) await e.warm(this.root); this.file = f; this.state = 2;
   }
   private shown = false; private readonly skins: { m: Mesh; steps: BufferGeometry[] }[] = []; private readonly dark: Mesh[] = []; private readonly around: Box = { x: 0, z: 0, hx: 0, hz: 0, y0: 0, y1: 0 }; private far = 0; private thin = 0; private wide = false;
   /** Виды издали и простая тень. У домов это коробки стен, у остального — та же форма без мелочи. Двор длинный, герой почти всегда рядом, поэтому полной тени у него нет вовсе. */
@@ -113,6 +116,7 @@ class Spot implements Place {
     if (on) this.glow!.level = this.power * blink(e.time + this.seed);
   }
   dispose(e: Engine): void {
+    this.gone = true; this.hold.free();
     if (this.shown) { for (const l of this.lights) e.unlight(l); for (const r of this.rooms) e.unroom(r); }
     this.root.traverse((n) => { const m = n as Mesh; if (m.isMesh) { (m.material as MeshStandardMaterial).dispose(); } }); this.root.removeFromParent();
   }
@@ -146,7 +150,7 @@ export function createPlaces(refs: readonly PlaceRef[], base = './assets/'): Pla
     async init(e) {
       engine = e; initAssets(e.renderer, base); for (const s of list) e.world.add(s.root);
       // Все места главы сразу: подгрузка на ходу останавливала кадр, а весят они меньше одного вагона.
-      await Promise.all(list.map((s) => s.load(e, base, false).catch((x) => console.error(`место ${s.id}`, x)))); done();
+      await Promise.all(list.map((s) => s.load(e, base, false).catch((x) => console.error(`место ${s.id}`, x)))); sweep(); done();
     },
     update(_dt, e) { for (let i = 0; i < list.length; i++) list[i]!.update(e, base); },
     dispose() { if (engine) for (const s of list) s.dispose(engine); for (const p of models.values()) void p.then((g) => g.traverse((n) => (n as Mesh).geometry?.dispose())); models.clear(); for (const a of light.values()) void a.then((l) => { for (const g of l) g.dispose(); }); light.clear(); },
