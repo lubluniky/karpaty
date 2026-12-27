@@ -17,11 +17,12 @@ import { Feedback } from './feedback.ts';
 import { Hands } from './hands.ts';
 import { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
-import { clamp } from './math.ts';
+import { clamp, turn } from './math.ts';
 import { Breath } from './steam.ts';
 import { Dawn } from './dawn.ts';
-import { car } from './train.ts';
+import { car, toWorld } from './train.ts';
 import { Rolling } from './trainview.ts';
+import { Glint, Want } from './want.ts';
 
 const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
 /** Небо и воздух мира, если он их уже поднял. */
@@ -36,12 +37,13 @@ export class Game implements System {
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
   private sky = -1; private readonly breath: Breath; readonly dawn: Dawn; private hatch = 0; private told = false; private settle = 0;
+  private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
-    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.dawn = new Dawn(engine, this.roll); this.beings = new Beings(engine, net, art, this.roll); this.reach = new Reach(net, ui, this.beings); this.hands = new Hands(engine, art);
+    this.eyes = new Eyes(engine.camera); this.roll = new Rolling(engine, art); this.breath = new Breath(this.roll.groups[1]!); this.dawn = new Dawn(engine, this.roll); this.beings = new Beings(engine, net, art, this.roll); this.want = new Want(net); this.glint = new Glint(engine); this.reach = new Reach(net, ui, this.beings, this.want); this.hands = new Hands(engine, art);
     this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.soft = 0.7;
     this.hint = new Lamp(engine); this.hint.color = 0xffd9a0; this.hint.range = 0.75;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffe9cb, angle: 0.4, soft: 0.7, range: 95, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
@@ -65,7 +67,8 @@ export class Game implements System {
   /** Новый мир уже в сцене; состояния предметов накладываем заново. */
   setWorld(w: World | null): void {
     this.breath.into((w as Skies | null)?.air ?? null); this.dawn.world(w, (w as Skies | null)?.air ?? null); this.sky = -1;
-    this.world = w; this.feedback.world = w; if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
+    this.world = w; this.feedback.world = w; if (this.q.art.real?.('props/fallen_tree')) w?.hide?.('fallen'); // ель на путях рисует своя модель, лес уступает
+    if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
   settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = s.leftHanded; }
 
   update(dt: number, e: Engine): void {
@@ -74,7 +77,7 @@ export class Game implements System {
     const el = e.renderer.domElement, cw = el.clientWidth, ch = el.clientHeight; if (cw !== this.w || ch !== this.hh) { this.w = cw; this.hh = ch; this.eyes.resize(Math.max(1, cw), Math.max(1, ch)); }
     this.roll.update(dt, s); this.breath.update(dt, s.train);
     if (s.link === 'open' && s.chapter && s.world.weather !== this.sky) { (w as Skies).weather?.set(s.world.weather, 1, this.sky < 0 ? 0 : 20); this.sky = s.world.weather; }
-    if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; h.place(f, x, y, z, yaw, s.frames, w); this.placed = true; }
+    if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; this.put(f, x, y, z, yaw, w); this.placed = true; }
     if (!this.placed) return;
     if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
     // Видение за окном живёт, пока игрок в том же вагоне.
@@ -85,9 +88,10 @@ export class Game implements System {
     h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);
     this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null);
     if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
-    this.beings.update(dt, h, w); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
+    this.fallen(dt); if (this.fresh > 0) this.waken(dt); this.beings.update(dt, h, w); this.want.update(); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
     const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; this.hands.set(item); this.hands.update(dt, h, this.eyes);
-    const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); g.goal = lit ? 0.55 : 0; g.update(dt, 9);
+    const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); this.glint.update(dt, this.want, this.beings, h.frame, this.eyes.pos); const far = this.glint.seen !== null && this.glint.seen.d2 < 30;
+    if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); else if (far) { g.pos.copy(this.glint.pos).addScaledVector(this.eyes.dir, -0.2); g.pos.y += 0.26; } g.goal = lit && !far ? 0.55 : far ? 1.1 : 0; g.update(dt, 9);
     // Дверца топки приоткрывается, когда к ней тянутся с дровами.
     const door = this.reach.deed === 'stoke' ? 1 : 0; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }
     this.dawn.update(dt, this.beings.dawn, h);
@@ -98,6 +102,24 @@ export class Game implements System {
     audio.scene('danger', clamp(1 - this.beings.threat / 16, 0, 1));
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
     if (ui.goal(this.mark, this.world?.data?.points)) { const q = this.screen(e, this.v.set(this.mark.x, this.mark.y, this.mark.z)); ui.marker('goal', (q.x + 1) / 2 * this.w, (1 - q.y) / 2 * this.hh, true); } else ui.marker('goal', 0, 0, false);
+  }
+  /** Сервер назвал место. Рядом с тем, где стоим, — не прыжок: взгляд остаётся наш, а тащат — плавно едем за своим снимком. */
+  private put(f: number, x: number, y: number, z: number, yaw: number, w: World): void {
+    const s = this.q.net.state, h = this.hero, p = f ? s.frames[f] : undefined; let near = false;
+    if (this.placed && w === this.at) { if (p) toWorld(p, x, y, z, this.spot); else { this.spot.x = x; this.spot.y = y; this.spot.z = z; } near = Math.hypot(this.spot.x - h.at.x, this.spot.z - h.at.z) < 3; }
+    this.at = w; if (near && s.led) return; const look = h.wyaw, pitch = h.pitch; h.place(f, x, y, z, yaw, s.frames, w); if (near) { h.yaw = look - (p?.yaw ?? 0); h.pitch = pitch; }
+  }
+  /** Только вошёл: глаза сами опускаются на то, что просит задание, если оно рядом. Первое движение взглядом — и дальше сам. */
+  private waken(dt: number): void {
+    const v = this.glint.seen, h = this.hero, it = this.q.input.intents; this.fresh -= dt; if (Math.abs(it.lookX) + Math.abs(it.lookY) > 0.002) this.fresh = 0; if (this.fresh <= 0 || this.fresh > 5.4 || !v || v.d2 > 6) return;
+    const x = v.x - h.at.x, z = v.z - h.at.z; h.aim(h.yaw + turn(h.wyaw, Math.atan2(x, z)), Math.atan2(v.y - this.eyes.pos.y, Math.max(0.2, Math.hypot(x, z))), Math.min(1, dt * 2.6));
+  }
+  /** Упал: сел там, где стоял, и видит того, кто свалил или тащит. Повёл взглядом сам — больше не мешаем. */
+  private fallen(dt: number): void {
+    const s = this.q.net.state, me = s.entities.get(s.me), h = this.hero, it = this.q.input.intents, down = !!me && (me.state & 2) !== 0;
+    if (!down) { this.fell = 0; return; } if (this.fell === 0) this.eyes.shake(0.5); this.fell += dt; if (Math.abs(it.lookX) + Math.abs(it.lookY) > 0.002 && this.fell > 0.6) this.fell = Math.max(this.fell, 9);
+    const v = this.fell < 3 ? this.beings.map.get(this.feedback.striker) : undefined; if (!v) return;
+    const x = v.x - h.at.x, z = v.z - h.at.z, d = Math.hypot(x, z); if (d > 0.3 && d < 12) h.aim(h.yaw + turn(h.wyaw, Math.atan2(x, z)), Math.atan2(v.y + 1.4 - this.eyes.pos.y, d), Math.min(1, dt * 2.4));
   }
   private onTrack(w: World): boolean { const q = w as World & { nearestS?: (x: number, z: number) => number }; void q; for (let f = 1; f < this.q.net.state.frames.length; f++) { const p = this.q.net.state.frames[f]; if (p && Math.hypot(p.x - this.hero.at.x, p.z - this.hero.at.z) < 6) return true; } return false; }
 
@@ -120,5 +142,5 @@ export class Game implements System {
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
     const show = down || (edge ? far > 4 : far > 9); return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
   }
-  dispose(): void { for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); this.dawn.dispose(); }
+  dispose(): void { for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.glint.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); this.dawn.dispose(); }
 }
