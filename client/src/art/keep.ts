@@ -1,3 +1,5 @@
+import type { Material, Mesh, Object3D, Texture } from 'three';
+
 /** Кто что держит из общего кэша: ключ жив, пока его держит хоть один. */
 const held = new Map<string, number>();
 
@@ -19,4 +21,10 @@ export class Flight {
     do { await Promise.race([Promise.allSettled(this.all), end]); await new Promise((ok) => setTimeout(ok)); } while (this.all.size && !late);
     clearTimeout(timer); return !this.all.size;
   }
+}
+
+/** Что модель держит на видеокарте: сетки и картинки. */
+export type Asset = { dispose(): void };
+export function assetsOf(root: Object3D, to: Set<Asset>): void {
+  root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; to.add(m.geometry); for (const x of [m.material].flat() as Material[]) for (const t of Object.values(x)) if ((t as Texture | null)?.isTexture) to.add(t as Texture); });
 }

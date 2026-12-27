@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Batch } from './batch.ts';
 import { ktx2 } from '../engine/textures.ts';
-import { Flight, Keep } from './keep.ts';
+import { assetsOf, Flight, Keep, type Asset } from './keep.ts';
 import { surfaceMaterial, surfaceSet, type SurfaceSet } from './surface.ts';
 
 export interface Model { root: Group; clips: AnimationClip[]; info: ModelInfo; batch: Batch | null }
@@ -90,8 +90,14 @@ export const model = (id: string): Promise<Model | null> => once(models, id, asy
     const sh = typeof info.sheet === 'string' ? await sheet(info.sheet) : null;
     root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; m.castShadow = info.shadow !== false; m.receiveShadow = true; if (sh && !(m.material as MeshStandardMaterial).name.startsWith('glow')) m.material = m.geometry.hasAttribute('color') ? sh.tint : sh.plain; });
   }
-  return { root, clips: g.animations, info, batch };
+  const out = { root, clips: g.animations, info, batch }; here.set(id, out); return out;
 });
+const here = new Map<string, Model>();
+/** Снять с видеокарты модели, на которые в этой главе никто не посмотрит. В памяти они остаются и зальются сами, если понадобятся. Общее с остальными не трогаем. */
+export function rest(asleep: (id: string) => boolean): void {
+  const used = new Set<Asset>(), off = new Set<Asset>(); for (const [id, m] of here) assetsOf(m.root, asleep(id) ? off : used);
+  for (const x of off) if (!used.has(x)) x.dispose();
+}
 /** gltfpack иногда вешает сетку на безымянного потомка: имя берём с ближайшего названного родителя. */
 export function named(o: Object3D): string { let p: Object3D | null = o; while (p && !/^(mv|glass|glow|static|roof)/.test(p.name)) p = p.parent; return p?.name ?? ''; }
 /** Лампочки одного рода делят материал: glow.lamp.1 и glow.lamp.2 мигают вместе, glow.dials отдельно. */
