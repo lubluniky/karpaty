@@ -89,8 +89,8 @@ export class Game implements System {
     const h = this.hero, d = car(h.frame), p = this.q.net.state.frames[h.frame]; if (h.roof) this.called = 0; if (!d || !p || h.hop >= 0) return false;
     const up = this.beings.list.some((v) => v.kind === Kind.monster && (v.e.state & 16) !== 0 && (v.anim & 127) !== Anim.die); if (h.roof ? up : !up && performance.now() > this.called) return false;
     const m = this.beings.mate, f = h.frame > 1 ? h.frame : h.roof || !m || m.e.frame === 1 ? 2 : 0, c = car(f), q = this.q.net.state.frames[f]; if (!c || !q) return false;
-    let best = 1e9; const s = this.stair; for (const l of c.ladders) { const x = h.roof ? l.top[0] : l.x, z = h.roof ? l.top[1] : l.z, k = f === h.frame ? Math.hypot(x - h.x, z - h.z) : 0; if (k >= best) continue; best = k; toWorld(q, x, h.roof ? c.roof + 0.25 : c.floor + 1.5, z, s); }
-    s.word = h.roof ? 'ui.goal.down' : 'ui.goal.roof'; return best < 1e9;
+    let best = 1e9; const s = this.stair; for (const l of c.ladders) { const x = h.roof ? l.top[0] : l.x, z = h.roof ? l.top[1] : l.z, k = f === h.frame ? Math.hypot(x - h.x, z - h.z) : 0; if (k >= best) continue; best = k; s.word = h.roof ? 'ui.goal.down' : l.shaft ? 'ui.goal.hatch' : 'ui.goal.roof'; toWorld(q, x, h.roof ? c.roof + 0.25 : c.floor + 1.5, z, s); }
+    return best < 1e9;
   }
   settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = this.hands.lefty = s.leftHanded; }
 

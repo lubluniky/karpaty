@@ -32,7 +32,7 @@ export class Hero {
   thud = 0;
   /** Прыжок на подножку, лестница, переход через сцепку: 0–1 или −1. */
   hop = -1; private hopTime = 0.5; private hopKind: HopKind = 'board'; private readonly from: V3 = { x: 0, y: 0, z: 0 }; private readonly goal: V3 = { x: 0, y: 0, z: 0 }; private arc = 0; private goalRoof = false; private was = 0; private shaft: readonly [number, number] | null = null;
-  private bench: { x: number; z: number } | null = null; private leanOut = 0; private ground = 0;
+  private bench: { x: number; z: number } | null = null; private back = 0; private leanOut = 0; private ground = 0;
   readonly leap: Leap = { kind: 'board', frame: 0, x: 0, y: 0, z: 0, roof: false, rail: null, sure: false }; canLeap = false;
   private busyLeft = 0; private busyAnim = 0; private slow = 1;
   private readonly to = { x: 0, z: 0 }; private readonly l: V3 = { x: 0, y: 0, z: 0 };
@@ -68,6 +68,11 @@ export class Hero {
     const dx = q.x - this.x, dz = q.z - this.z, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), t = dx * fx + dz * fz, eye = this.y + EYE - (EYE - LOW) * this.crouch, up = Math.tan(this.pitch);
     if (Math.hypot(dx, dz) < far && t > 0.05 && Math.abs(dx * fz - dz * fx) < 0.3) { const y = eye + up * t - floor; if (y > -0.2 && y < 2.5) return true; }
     if (!q.shaft || this.pitch < 0.35) return false; const k = (floor + 2.25 - eye) / up; return k < far + 0.4 && Math.hypot(this.x + fx * k - q.shaft[0], this.z + fz * k - q.shaft[1]) < 0.5;
+  }
+  /** К поезду ли герой: смотрит в его сторону (до 70° от ступеней) или пятится к нему, и ещё полторы секунды после. Кто стоит лицом к лесу, тому посадку не предлагаем. x, z — от героя до места в вагоне, по осям вагона. */
+  private toward(x: number, z: number, yaw: number, wx: number, wz: number, push: number): boolean {
+    const l = Math.hypot(x, z), c = Math.cos(yaw), n = Math.sin(yaw), a = this.yaw - yaw; if (l < 0.2 || (Math.sin(a) * x + Math.cos(a) * z) / l > 0.34) return true;
+    if (push > 0.1 && ((wx * c - wz * n) * x + (wx * n + wz * c) * z) / l > 0.3) { this.back = 1.5; return true; } return this.back > 0;
   }
   /** Сделать то, что предложено в leap. */
   jump(poses: readonly Pose[]): void { if (this.canLeap && this.hop < 0) this.go(this.leap, poses); }
@@ -131,17 +136,17 @@ export class Hero {
       if (this.y <= ground) { this.land(-this.vy); this.y = ground; this.vy = 0; }
     } else this.y += (ground - this.y) * ease(20, dt);
     // Подножка рядом: на стоящий поезд заходим сами, на ходу — по кнопке.
-    let best = 1e9;
+    let best = 1e9; this.back = Math.max(0, this.back - dt);
     for (let f = 1; f <= CARS; f++) {
       const p = poses[f], d = car(f); if (!p || !d || Math.abs(p.x - this.x) + Math.abs(p.z - this.z) > 13) continue;
       toLocal(p, this.x, this.y, this.z, this.l);
       for (let i = 0; i < d.steps.length; i++) {
-        const q = d.steps[i]!, k = Math.hypot(this.l.x - q.x, this.l.z - q.z); if (k > Math.max(q.r + 0.35, Math.abs(v) > 0.5 ? TRAIN.board.reach : 0) || k > best) continue;
+        const q = d.steps[i]!, k = Math.hypot(this.l.x - q.x, this.l.z - q.z); if (k > Math.max(q.r + 0.35, Math.abs(v) > 0.5 ? TRAIN.board.reach : 0) || k > best || !(Math.abs(v) > 0.5 || this.toward(q.to[0] - this.l.x, q.to[1] - this.l.z, p.yaw, wx, wz, push))) continue;
         best = k; this.set('board', f, q.to[0], d.floor, q.to[1]);
         const c = Math.cos(p.yaw), n = Math.sin(p.yaw), side = -Math.sign(q.x), lx = wx * c - wz * n;
         this.leanOut = lx * side;
       }
-      if (best > 1e8) for (let i = 0; i < d.ladders.length; i++) { const q = d.ladders[i]!; if (!q.shaft && Math.hypot(this.l.x - q.x, this.l.z - q.z) < q.r + 0.5) { best = 5; this.set('climb', f, q.top[0], d.roof, q.top[1], true, q); this.leanOut = 0; } }
+      if (best > 1e8) for (let i = 0; i < d.ladders.length; i++) { const q = d.ladders[i]!; if (!q.shaft && Math.hypot(this.l.x - q.x, this.l.z - q.z) < q.r + 0.5 && this.toward(q.top[0] - this.l.x, q.top[1] - this.l.z, p.yaw, wx, wz, push)) { best = 5; this.set('climb', f, q.top[0], d.roof, q.top[1], true, q); this.leanOut = 0; } }
     }
     if (this.canLeap && this.leap.kind === 'board' && Math.abs(v) < 1.2 && push > 0.3 && this.leanOut > 0.55) this.go(this.leap, poses);
   }

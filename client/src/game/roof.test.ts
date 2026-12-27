@@ -55,3 +55,10 @@ test('подъём через люк и спуск: приходим навер�
   go(); assert.ok(h.roof && Math.abs(h.y - d.roof) < 0.05); assert.ok(open && !h.hatch, 'люк открывался и закрылся'); assert.ok(h.canLeap && h.leap.kind === 'descend'); go(); assert.ok(!h.roof && Math.abs(h.y - d.floor) < 0.05); assert.ok(worst < 0.25, `в проёме отошли от люка на ${worst.toFixed(2)} м`);
   const a = h.x, b = h.z; h.update(1 / 60, still, world, poses, 6, net); assert.ok(Math.hypot(h.x - a, h.z - b) < 0.1, 'после спуска стоим на свободном месте'); assert.ok(h.canLeap && h.leap.kind === 'climb', 'и можно обратно');
 });
+test('посадка: предлагают тому, кто смотрит на поезд или пятится к нему; лицом к лесу молчат', () => {
+  const p = poses[2]!, d = car(2)!, q = d.steps[0]!, side = Math.sign(q.x), net = { state: { me: 1, self: { stamina: 100, speed: 100 }, entities: new Map([[1, { state: 0, target: 0 }]]), types: [], led: false }, sendMove() { /* сети нет */ } } as unknown as Net;
+  const stand = (turn: number, v = 0, it: Partial<Intents> = {}, frames = 1) => { const h = new Hero(), x = q.x + side * 0.5, c = Math.cos(p.yaw), n = Math.sin(p.yaw); h.place(0, p.x + x * c + q.z * n, 0, p.z - x * n + q.z * c, p.yaw - side * Math.PI / 2 + turn, poses, world); for (let i = 0; i < frames; i++) h.update(1 / 60, { ...still, ...it }, world, poses, v, net); return h; };
+  for (const a of [0, 0.6, -0.6, 1.1, -1.1]) { const h = stand(a); assert.ok(h.canLeap && h.leap.kind === 'board', `поворот ${a}`); }
+  for (const a of [Math.PI, 2.2, -2.2]) { assert.ok(!stand(a).canLeap, `лицом к лесу, ${a}`); assert.ok(stand(a, 4).canLeap, 'на ходу сесть можно всегда'); }
+  const h = stand(Math.PI, 0, { moveY: -1 }, 6); assert.ok(h.hop >= 0 || h.canLeap, 'пятится к поезду: сел или может сесть');
+});
