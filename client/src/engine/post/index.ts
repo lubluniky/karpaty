@@ -37,7 +37,8 @@ vec3 runs(vec2 p, float s, float dens, float seed){
 export function createPost(o: { air?: Air } = {}): FilmPost {
   const air = o.air, look: Look = { grain: 0.5, vignette: 0.34, glow: 0.5, halation: 0.35, shadow: new Vector3(0.93, 1.0, 1.09), light: new Vector3(1.03, 1.0, 0.94), saturation: 0.9, contrast: 1.0 };
   const half = new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true });
-  const airGl = air ? air.glsl : 'vec3 airOver(vec3 c, vec2 uv){ return c; }';
+  // Туман гладкий, поэтому на точку его читаем один раз (airAt), а сдвинутые пробы берём только из кадра. Кто дал лишь airOver, работает как раньше.
+  const airGl = air ? air.glsl : 'vec4 airAt(vec2 uv){ return vec4(0., 0., 0., 1.); } vec3 airOver(vec3 c, vec2 uv){ return c; }', once = airGl.includes('vec4 airAt(');
   const u = {
     tMap: { value: null as Texture | null }, tDepth: { value: null as Texture | null }, tGlow: { value: half.texture }, uTime: { value: 0 }, uExp: { value: 1 }, uToe: { value: 0.5 }, uPx: { value: new Vector2() }, uHalf: { value: new Vector2() },
     uLook: { value: new Vector4() }, uSh: { value: look.shadow }, uLi: { value: look.light }, uTone: { value: new Vector2() }, uInvView: { value: new Matrix4() }, uCab: { value: new Matrix4() }, uPane0: { value: new Vector4() }, uPane1: { value: new Vector4() }, uProj: { value: new Vector4() }, uGlassZ: { value: 0 }, uWipe: { value: new Vector4(0, 0, 0.001, 0.001) }, uRain: { value: 0 },
@@ -45,7 +46,7 @@ export function createPost(o: { air?: Air } = {}): FilmPost {
   };
   const glow = new ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: u, vertexShader: FULL_V, fragmentShader: /* glsl */`
     uniform sampler2D tMap; uniform vec2 uPx; varying vec2 vUv; ${airGl}
-    void main(){ vec3 c = vec3(0.); for (int i = 0; i < 4; i++) { vec2 p = vUv + (vec2(i & 1, i >> 1) - .5) * uPx; vec3 s = airOver(texture2D(tMap, p).rgb, p); c += s / (1. + max(s.r, max(s.g, s.b)) * .12); } gl_FragColor = vec4(min(c * .25, vec3(60.)), 1.); }` });
+    void main(){ vec3 c = vec3(0.); ${once ? 'vec4 av = airAt(vUv);' : ''} for (int i = 0; i < 4; i++) { vec2 p = vUv + (vec2(i & 1, i >> 1) - .5) * uPx; vec3 s = ${once ? 'texture2D(tMap, p).rgb * av.a + av.rgb' : 'airOver(texture2D(tMap, p).rgb, p)'}; c += s / (1. + max(s.r, max(s.g, s.b)) * .12); } gl_FragColor = vec4(min(c * .25, vec3(60.)), 1.); }` });
   const make = (withGlass: boolean, cheap: boolean) => new ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: u, vertexShader: FULL_V, fragmentShader: /* glsl */`
     uniform sampler2D tMap, tGlow, tDepth; uniform vec2 uPx, uHalf, uTone; uniform vec4 uLook; uniform vec3 uSh, uLi; uniform float uExp, uToe; varying vec2 vUv; ${withGlass ? GLASS : 'uniform float uTime;'}
     ${airGl}
@@ -65,11 +66,11 @@ export function createPost(o: { air?: Air } = {}): FilmPost {
         float mist = smoothstep(.085, 0., ed) * .35 + .012 + .035 * smoothstep(.8, 1.2, wl) + .03 * smoothstep(.45, .8, hash(floor(p * 900.)) * .3 + .5 * (.5 + .5 * sin(p.x * 21. + sin(p.y * 13.) * 2.)));
         add += lod(vUv, 4.5) * mist * (1. - n.z * .8); add *= 1.;
       }` : ''}
-      vec3 c = airOver(texture2D(tMap, uv).rgb, uv);
+      ${once ? 'vec4 av = airAt(uv); vec3 c = texture2D(tMap, uv).rgb * av.a + av.rgb;' : 'vec3 c = airOver(texture2D(tMap, uv).rgb, uv);'}
       { // туман берёт одну глубину на пиксель, и край на ярком фоне рвётся: на границе сводим пять готовых проб
         float z0 = LIN(texture2D(tDepth, uv).r), z1 = LIN(texture2D(tDepth, uv + vec2(uPx.x, 0.)).r), z2 = LIN(texture2D(tDepth, uv - vec2(uPx.x, 0.)).r), z3 = LIN(texture2D(tDepth, uv + vec2(0., uPx.y)).r), z4 = LIN(texture2D(tDepth, uv - vec2(0., uPx.y)).r);
         if (max(max(z1, z2), max(z3, z4)) > z0 * 1.12 || min(min(z1, z2), min(z3, z4)) < z0 * .88) { vec3 s = c * 1.4; for (int i = 0; i < 4; i++) { vec2 o = uv + vec2(i < 2 ? .4 : -.4, (i == 0 || i == 3) ? .85 : -.85) * (i == 1 || i == 3 ? uPx.yx * vec2(uPx.x / uPx.y, uPx.y / uPx.x) : uPx); s += airOver(texture2D(tMap, o).rgb, o); } c = s / 5.4; } }
-      ${cheap ? '' : /* glsl */`vec2 ca = q * dot(q, q) * .0075; c.r = mix(c.r, airOver(texture2D(tMap, uv + ca).rgb, uv + ca).r, .8); c.b = mix(c.b, airOver(texture2D(tMap, uv - ca).rgb, uv - ca).b, .8);
+      ${cheap ? '' : /* glsl */`vec2 ca = q * dot(q, q) * .0075; ${once ? 'c.r = mix(c.r, texture2D(tMap, uv + ca).r * av.a + av.r, .8); c.b = mix(c.b, texture2D(tMap, uv - ca).b * av.a + av.b, .8);' : 'c.r = mix(c.r, airOver(texture2D(tMap, uv + ca).rgb, uv + ca).r, .8); c.b = mix(c.b, airOver(texture2D(tMap, uv - ca).rgb, uv - ca).b, .8);'}
       vec3 g1 = lod(vUv, 1.), g2 = lod(vUv, 2.4), g3 = lod(vUv, 3.8), g4 = lod(vUv, 5.2);
       c = mix(c, g1 * .2 + g2 * .27 + g3 * .3 + g4 * .23, uLook.z * .42);
       c += max(g2 * .5 + g3 * .6 - .35, 0.) * vec3(1., .32, .14) * uLook.w * .3;`}
