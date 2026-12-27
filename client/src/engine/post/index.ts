@@ -88,7 +88,7 @@ export function createPost(o: { air?: Air } = {}): FilmPost {
     setBrightness(v) { v = Math.min(1, Math.max(0, v)); u.uToe.value = v < 0.5 ? v : 0.5 + (v - 0.5) * 5; },
     resize(f) { half.setSize(Math.max(2, f.width >> 1), Math.max(2, f.height >> 1)); },
     render(f, e) {
-      const r = e.renderer, c = e.camera, low = e.quality === 'low', g = self.glass, key = `${g ? 1 : 0}${low ? 1 : 0}`; air?.render(f, e);
+      const r = e.renderer, c = e.camera, low = e.quality === 'low', g = self.glass, key = `${g ? 1 : 0}${low ? 1 : 0}`; if (air) { e.mood.beams = 0; air.render(f, e); } // лучи рисует воздух, туман движка их не повторяет
       U.tMap.value = f.color; U.tDepth.value = f.depth; U.uTime.value = e.time; U.uExp.value = ((e as Engine & { mood?: { exposure: number } }).mood?.exposure ?? 1); U.uPx.value.set(1 / f.width, 1 / f.height); U.uHalf.value.set(2 / f.width, 2 / f.height); U.uLook.value.set(look.grain, look.vignette, look.glow, look.halation); U.uTone.value.set(look.saturation, look.contrast); U.uGrainPx.value = Math.max(1, f.outHeight / 900); U.uNF.value.set(c.near, c.far);
       if (g) { const p = c.projectionMatrix.elements; U.uInvView.value.copy(c.matrixWorld); U.uCab.value.copy(g.inverse); U.uPane0.value.copy(g.panes[0]); U.uPane1.value.copy(g.panes[1]); U.uGlassZ.value = g.z; U.uRain.value = g.rain; if (g.wipe) U.uWipe.value.copy(g.wipe); U.uProj.value.set(p[0]!, p[5]!, p[8]!, p[9]!); }
       if (!low) full(r, glow, half);
