@@ -23,7 +23,7 @@ const poses = [0, 1, 2, 3].map((i) => ({ x: i * 3, y: 0.5, z: -i * 11, yaw: 0.6,
 const world = { height: () => 0, water: () => 0, walkable: () => true, slide() { /* леса нет */ }, nearestObject: () => -1 } as unknown as World;
 /** Стоим в вагоне frame в точке x, z и смотрим на точку to вагона. Что говорит кнопка? */
 function at(frame: number, x: number, z: number, to: [number, number, number], open = false, roof = false) {
-  const d = car(frame)!, sent: number[] = [], me = { state: 0, frame, target: 0 }, state = { me: 1, self: { stamina: 100, speed: 100, held: 0, slots: [] }, entities: new Map([[1, me]]), objects: new Map(), items: [''], recipes: [], types: [], led: false, train: { throttle: 0, brake: 0 } };
+  const d = car(frame)!, sent: number[] = [], me = { state: 0, frame, target: 0 }, state = { me: 1, self: { stamina: 100, speed: 100, held: 0, slots: [] }, entities: new Map([[1, me]]), objects: new Map(), items: [''], recipes: [], types: [], led: false, world: { phase: 0 }, train: { throttle: 0, brake: 0 } };
   const net = { state, act: (a: { do: number }) => sent.push(a.do), sendMove() { /* сети нет */ } } as unknown as Net, h = new Hero();
   h.place(frame, x, roof ? d.roof : d.floor, z, 0, poses, world); const ex = to[0] - x, ez = to[2] - z, ey = to[1] - (h.y + 1.62); h.yaw = Math.atan2(ex, ez); h.pitch = Math.atan2(ey, Math.hypot(ex, ez));
   h.update(1 / 60, still, world, poses, 6, net);
@@ -64,7 +64,7 @@ test('посадка: предлагают тому, кто смотрит на 
 });
 /** Кабина: рычаги, топка и рация стоят на своих местах, задание просит регулятор. */
 function cab(x: number, z: number, to: [number, number, number], o: { assist: number; mate?: [number, number]; asked?: string; axe?: number; by?: [number, number] }) {
-  const p = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, d = car(1)!, me = { state: 0, frame: 1, target: 0 }, state = { me: 1, self: { stamina: 100, speed: 100, held: 0, slots: [] }, entities: new Map([[1, me]]), objects: new Map(), items: [''], recipes: [], types: [], led: false, train: { throttle: 0, brake: 0 } };
+  const p = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, d = car(1)!, me = { state: 0, frame: 1, target: 0 }, state = { me: 1, self: { stamina: 100, speed: 100, held: 0, slots: [] }, entities: new Map([[1, me]]), objects: new Map(), items: [''], recipes: [], types: [], led: false, world: { phase: 0 }, train: { throttle: 0, brake: 0 } };
   const net = { state, act() { /* сети нет */ }, sendMove() { /* сети нет */ } } as unknown as Net, h = new Hero(); h.place(1, x, d.floor, z, 0, [p, p], world); const eye = new Vector3(x, d.floor + 1.62, z), dir = new Vector3(...to).sub(eye).normalize(); h.yaw = Math.atan2(dir.x, dir.z); h.update(1 / 60, still, world, [p, p], 0, net);
   const list = d.fittings.filter((q) => ['firebox', 'throttle', 'brake', 'whistle', 'radio'].includes(q.id)).map((q, i) => ({ id: 10 + i, kind: Kind.build, name: q.id, x: q.at[0], y: q.at[1], z: q.at[2], d2: 1, anim: 0, e: { frame: 1, state: 0, x: q.at[0], y: q.at[1], z: q.at[2], hp: 100, value: 0 } }) as unknown as Seen);
   if (o.mate) list.push({ id: 2, kind: Kind.player, name: 'player', x: o.mate[0], y: d.floor, z: o.mate[1], d2: (o.mate[0] - x) ** 2 + (o.mate[1] - z) ** 2, anim: 0, e: { frame: 1, state: 2, x: o.mate[0], y: d.floor, z: o.mate[1], hp: 0, value: 0 } } as unknown as Seen);
