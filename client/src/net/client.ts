@@ -430,11 +430,12 @@ export class NetClient implements Net {
 
   /** now — performance.now(). */
   update(now: number): void {
-    this.dt = this.now ? Math.min(0.1, (now - this.now) / 1000) : 0;
+    const gap = this.now ? (now - this.now) / 1000 : 0; this.dt = Math.min(0.1, gap);
     this.now = now;
     this.shown = this.clock.shown(now);
     const tr = this.state.train, real = this.rolling.at(this.shown), leap = this.rolling.fresh;
-    const s = this.glide.at(real, this.dt, this.rolling);
+    // Ходу поезда нужно настоящее время: с обрезанным он после долгого кадра отставал от хоста на 20 м, и сход хост отменял.
+    const s = this.glide.at(real, gap, this.rolling);
     // Скорость называет хост. Из разницы мест её не считаем: длинный кадр, пробка и новая глава дают там сотни метров в секунду.
     // Одно решает картинка: поезд на экране замер (пауза, связи нет) — колёса, качка и стрелка тоже замирают.
     this.idle = Math.abs(s - tr.s) > 0.05 * this.dt ? 0 : this.idle + this.dt;
