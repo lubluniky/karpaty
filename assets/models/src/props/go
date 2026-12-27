@@ -1,0 +1,4 @@
+# Слепить и снять: assets/models/src/kit/gpu props 'bash assets/models/src/props/go hand axe flashlight'  → out/props/*.glb, out/props-hand.jpg
+export OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 NUMBA_NUM_THREADS=4; . assets/models/src/kit/on; export PLAYWRIGHT_BROWSERS_PATH=/root/shots/pw PATH=/root/shots/node/bin:$PATH; S=assets/models/src/props; f=$1; shift
+python $S/$f.py "$@" || exit 1; g=(); for i in "$@"; do [ -f out/props/$i.glb ] && g+=(out/props/$i.glb); done
+node $S/sheet.mjs out/props-$f.jpg ${VIEWS:+--views $VIEWS} ${CELL:+--cell $CELL} "${g[@]}"
