@@ -134,5 +134,12 @@
  "fail.saw": "Нужна пила или топор",
  "fail.not_yours": "Это не твоя половина",
  "fail.near_workbench": "Только у верстака",
- "fail.near_stove": "Только у печки"
+ "fail.near_stove": "Только у печки",
+ "prop.repeater": "Указатель стрелки",
+ "prop.pointer": "Стрелочный указатель",
+ "prop.buffer": "Упор",
+ "fail.mate": "Не все в поезде",
+ "fail.guests": "На поезде чужие",
+ "fail.water": "Мало воды",
+ "fail.fuel_low": "На подъём топлива не хватит"
 }
