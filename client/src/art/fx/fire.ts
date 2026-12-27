@@ -25,7 +25,7 @@ const SMALL: Record<FlameKind, Preset> = {
   torch: { h: 0.52, r: 0.115, heat: 1, freq: 0.75, turb: 0.95, alpha: 1, li: 7, range: 9, spark: 4, smoke: 0.5, y: 0 },
   lantern: { h: 0.17, r: 0.036, heat: 1.1, freq: 0.5, turb: 0.45, alpha: 0.95, li: 4, range: 8, spark: 0.4, smoke: 0, y: 0 },
   lamp: { h: 0.11, r: 0.022, heat: 1.1, freq: 0.45, turb: 0.35, alpha: 0.95, li: 2, range: 5, spark: 0, smoke: 0, y: 0 },
-  furnace: { h: 0.60, r: 0.15, heat: 0.52, freq: 1.5, turb: 1.5, alpha: 0.62, li: 0, range: 1, spark: 3, smoke: 0, y: 0 },
+  furnace: { h: 0.60, r: 0.15, heat: 0.46, freq: 1.5, turb: 1.5, alpha: 0.50, li: 0, range: 1, spark: 3, smoke: 0, y: 0 },
 };
 const KEYS = Object.keys(FIRE[0]!) as (keyof Preset)[];
 /** Плавный шум по времени для дрожи света. */
