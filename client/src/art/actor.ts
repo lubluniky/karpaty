@@ -296,6 +296,7 @@ float zNear = 0.0, zBump = 0.0;
 zNear = 1.0 - smoothstep( 0.9, 2.2, vViewPosition.z );
 if ( zNear > 0.0 ) {
   if ( vColor.a < 0.1 ) {
+    if ( vColor.a > 0.02 ) diffuseColor.rgb *= 1.0 + 0.7 * zNear; // кисть бледнее лица: оно в тени, а рука у самых глаз
     float zB = zNoise( vMapUv * 620.0 + 7.0 ), zPore = smoothstep( 0.62, 0.86, zNoise( vMapUv * 1500.0 ) );
     zBump = zNear * ( 0.00016 * zB - 0.00008 * zPore );
     diffuseColor.rgb *= mix( 1.0, ( 0.88 + 0.24 * zB ) * ( 1.0 - 0.28 * zPore ), zNear );
@@ -304,6 +305,11 @@ if ( zNear > 0.0 ) {
     zBump = zNear * 0.00022 * zW; diffuseColor.rgb *= mix( 1.0, 0.45 + 1.1 * zW, zNear );
   }
 }
+#endif`;
+/** Рука у самых глаз на фоне тумана была чёрной дырой. Туман светит на неё со всех сторон, по краю сильнее, поэтому видны кожа и сукно. Дальше метра двадцати этого нет: там он тёмная фигура. В вагоне и в тоннеле тоже нет: там светят лампы. */
+const HAZE = `
+#if defined( USE_FOG ) && defined( USE_COLOR_ALPHA )
+{ float zArm = 1.0 - smoothstep( 0.45, 1.2, vViewPosition.z ); if ( zArm > 0.0 && uCave.z <= 0.0 && karpatyExit( normalize( vFogWorld - cameraPosition ) ) <= 0.0 ) { float zE = 1.0 - abs( dot( normal, normalize( vViewPosition ) ) ); reflectedLight.indirectDiffuse += diffuseColor.rgb * uFogA * zArm * ( 1.35 + 0.9 * zE * zE ); } }
 #endif`;
 /** Производные берём вне ветвления, иначе на краях NaN и белая вспышка. */
 const BUMP = `
@@ -329,7 +335,7 @@ function dissolving(src: MeshStandardMaterial, u: { value: number }, shade: bool
       ['#include <map_fragment>', shade ? melted('1.0') : `#ifdef USE_COLOR_ALPHA\n#define Z_ORDER vColor.a\n#else\n#define Z_ORDER 1.0\n#endif\n${melted('Z_ORDER')}`],
       // иней: сперва седеет, к концу зерно гаснет, поэтому остаток не рябит
       ['#include <color_fragment>', `#include <color_fragment>${shade ? '' : CLOSE}\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.085, 0.105, 0.13 ) * ( 1.0 - 0.75 * zGone ), zFrost );`],
-      ...(shade ? [] : [['#include <normal_fragment_maps>', `#include <normal_fragment_maps>${BUMP}`] as [string, string],
+      ...(shade ? [] : [['#include <normal_fragment_maps>', `#include <normal_fragment_maps>${BUMP}`] as [string, string], ['#include <lights_fragment_end>', `#include <lights_fragment_end>${HAZE}`] as [string, string],
         // сукно по краю не блестит: лампа за спиной давала белые точки вдоль силуэта
         ['#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n#ifdef USE_COLOR_ALPHA\nmaterial.specularF90 = vColor.a < 0.1 ? 0.4 : 0.06;\n#endif`] as [string, string]]),
       // "shade": 1 в json модели: альфа цвета вершин гасит лампы, но не фонарь. Лицо под козырьком чёрное, пока на него не посветят.

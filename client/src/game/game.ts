@@ -30,6 +30,8 @@ import { Rolling } from './trainview.ts';
 import { Glint, Want } from './want.ts';
 import { Wares } from './wares.ts';
 
+/** Пропил на ели поперёк путей, в осях модели: верх коры и куда идёт полотно. Числа те же, что в art/kerf.ts. */
+const SAWN_TOP = new Vector3(-0.008, 0.648, 0.067), SAWN_ALONG = new Vector3(-0.218, 0, 0.976).normalize();
 /** Рычаги кабины: какая деталь модели отвечает за дело. */
 const LEVER: Record<string, string> = { throttle: 'mv.regulator', brake: 'mv.brake', whistle: 'mv.whistle' };
 /** Берутся не за самый кончик: он торчит из кулака, и видно, что в руке. */
@@ -63,7 +65,7 @@ export class Game implements System {
     this.hint = new Lamp(engine); this.hint.color = 0xffd9a0; this.hint.range = 0.75;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffe9cb, angle: 0.4, soft: 0.7, range: 95, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
     this.sound = new Sound(net, audio, this.beings, this.hero, this.roll); this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll, this.sound); this.bot = q.bot ? new Bot(net, this.beings) : null;
-    this.feedback.onPicked = (n) => this.reach.picked(n); this.feedback.onFail = (k) => this.reach.refused(k); this.reach.onTouch = (t) => { this.feedback.touch(t); if (t.deed === 'pick' && t.seen) this.carry.take(t.seen); }; this.reach.onSaw = (v) => { if (v) this.bench.start(v); else this.bench.stop(); }; this.reach.onSwing = () => audio.play('swing');
+    this.feedback.onPicked = (n) => this.reach.picked(n); this.feedback.onFail = (k) => this.reach.refused(k); this.feedback.onStruck = () => this.hands.struck(); this.reach.onTouch = (t) => { this.feedback.touch(t); if (t.deed === 'pick' && t.seen) this.carry.take(t.seen); }; this.reach.onSaw = (v) => { if (v) this.bench.start(v); else this.bench.stop(); }; this.reach.onSwing = () => audio.play('swing');
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
     this.beings.onFoot = (s) => this.sound.foot(s);
     this.feedback.onJerk = (k) => { this.roll.jerk.go(k); this.breath.gasp(Math.abs(k)); this.roll.view.lever?.('gasp', Math.abs(k)); };
@@ -190,10 +192,11 @@ export class Game implements System {
   private onTrack(w: World): boolean { const q = w as World & { nearestS?: (x: number, z: number) => number }; void q; for (let f = 1; f < this.q.net.state.frames.length; f++) { const p = this.q.net.state.frames[f]; if (p && Math.hypot(p.x - this.hero.at.x, p.z - this.hero.at.z) < 6) return true; } return false; }
 
   private readonly eye = new Vector3(); private readonly tips = new Map<string, { o: Object3D; at: Vector3; rim: Vector3[] }>(); private beat = -1;
-  private readonly aim = new Vector3();
+  private readonly aim = new Vector3(); private readonly cut = new Vector3();
   /** Куда сейчас тянется рука, от глаз. Цель берём у начатого дела, а не у взгляда: отвёл глаза — кисть осталась на рукояти. */
   private goal(): Vector3 | null {
     const t = this.reach.touch, v = t.seen, h = this.hero, a = h.anim & 127, g = this.aim; if (a !== Anim.pull && a !== Anim.gather && a !== Anim.build) return null;
+    this.hands.along = null; if (a === Anim.pull && t.deed === 'saw' && v?.root) { v.root.updateWorldMatrix(true, false); this.hands.along = this.cut.copy(SAWN_ALONG).transformDirection(v.root.matrixWorld); return v.root.localToWorld(g.copy(SAWN_TOP)).sub(this.q.engine.camera.getWorldPosition(this.eye)); }
     if (LEVER[t.deed]) return this.lever(v?.name === 'handbrake' ? 'mv.handbrake' : LEVER[t.deed]!, t.pos);
     // Дверь открывают за ручку: она стоит у края полотна и едет вместе с ним.
     if (t.deed === 'door' && v && Math.abs(v.e.x) < 1) { const n = v.e.z > 0 ? 'mv.handle_front' : 'mv.handle_back'; if (this.roll.groups[h.frame]?.getObjectByName(n)) return this.lever(n, t.pos); }

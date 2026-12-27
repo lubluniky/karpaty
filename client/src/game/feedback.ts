@@ -45,7 +45,7 @@ export class Feedback {
     if (t.obj >= 0) this.worked = performance.now();
     const fx = this.art.fx, a = this.audio;
     switch (t.deed) {
-      case 'chop': case 'pry': this.world?.hit(t.obj, t.dir.x, t.dir.z); this.d.copy(t.dir).multiplyScalar(-1); this.d.y += 0.4; fx.burst('chips', this.bite(t.obj, this.p.copy(t.pos)), this.d); a.play(t.deed, t.pos); this.eyes.shake(0.16); break;
+      case 'chop': case 'pry': this.world?.hit(t.obj, t.dir.x, t.dir.z); this.d.copy(t.dir).multiplyScalar(-1); this.d.y += 0.4; fx.burst('chips', this.bite(t.obj, this.p.copy(t.pos)), this.d); a.play(t.deed, t.pos); this.eyes.shake(0.16); this.onStruck?.(); break;
       case 'gather': case 'pick': a.play(t.seen?.name.startsWith('ticket') ? 'ticket' : 'pick', t.pos); break;
       case 'stoke': fx.burst('sparks', t.pos); a.play('stoke', t.pos); break;
       case 'throttle': case 'brake': case 'door': case 'whistle': case 'radio': a.play(t.deed, t.pos); break;
@@ -54,6 +54,7 @@ export class Feedback {
   }
   /** Кто ударил последним: упавший смотрит на него. */
   striker = 0;
+  /** Свой удар пришёлся: рука вздрагивает. */ onStruck: (() => void) | null = null;
   event(e: Event): void {
     // Событие одно на все кадры, сеть пишет в него только пришедшее. Чего в этом нет, осталось от прошлого: стираем.
     const has = e.has; if (!(has & EventHas.src)) e.src = 0; if (!(has & EventHas.dst)) e.dst = 0; if (!(has & EventHas.type)) e.type = 0; if (!(has & EventHas.n)) e.n = 0; if (!(has & EventHas.key)) e.key = ''; if (!(has & EventHas.frame)) e.frame = 0; if (!(has & EventHas.y)) e.y = 0;
@@ -63,7 +64,7 @@ export class Feedback {
         const p = this.at(dst, e, 1.1);
         if (e.dst === s.me) { if (e.src) this.striker = e.src; this.ui.hurt(Math.min(1, 0.3 + e.n / 40)); this.from(src, 1, 0.7, 3.5); this.eyes.shake(0.35 + Math.min(0.3, e.n / 80)); a.play('hurt'); if (!this.hero.busy) this.hero.play(Anim.hit, 0.25, 0.6); }
         else if (dst?.name === 'window' || dst?.name === 'shutter' || dst?.name === 'door') { const glass = dst.name === 'window' && (dst.e.state & 8) === 0; fx.burst(glass ? 'glass' : 'chips', p, this.away(src, p)); a.play(glass ? (e.n < 8 ? 'window_knock' : 'glass_hit') : 'wood_hit', p); this.shake(p, 0.12); }
-        else { fx.burst('dust', p, this.away(src, p)); a.play('hit', p); if (dst) dst.stop = 0.06; if (own) this.eyes.shake(0.24); }
+        else { fx.burst('dust', p, this.away(src, p)); a.play('hit', p); if (dst) dst.stop = 0.06; if (own) { this.eyes.shake(0.24); this.onStruck?.(); } }
         break;
       }
       case What.miss: if (!own) a.play('swing', this.at(src, e, 1.2)); break;
