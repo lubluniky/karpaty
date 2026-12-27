@@ -36,7 +36,7 @@ vec3 kMirror(vec3 P, vec3 dir, float gloss) {
 }`;
 
 export const VERT = /* glsl */`
-attribute vec3 info; attribute vec4 aA, aB, aC, aD;
+attribute vec3 info; attribute vec4 aA, aB, aC, aD, aE;
 uniform vec3 kEye;
 varying vec3 vK, vKW, vKS; varying vec2 vKuv; flat varying vec4 vKi; varying float vKf;
 float kHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
@@ -44,7 +44,7 @@ float kHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 float kWave(float x, float l) { return sin(x * 8.3 + l * 1.31) * sin(l * 5.3 + x * 2.) * .013 + sin(l * 1.7 + x * 1.3) * .014 - .012; }
 vec3 bend(out vec3 nrm) {
   vec3 p = position, n = normal; float seg = aC.x, id = seg * 7. + floor(info.z), mt = info.x; vKf = 1.;
-  bool gone = false;
+  bool gone = false; int flag = int(aE.x + .5);
   if (mt > 4.5) {
     // Камни и трава: метр повторяется, поэтому каждый кусок повёрнут и сдвинут по-своему.
     float cell = seg * 4. + aD.x, h = kHash(cell * 3.17 + 1.), own = kHash(cell + info.y * 91.3 + info.z * 37.1); vec3 c = vec3(info.z, 0., info.y); vec3 q = vec3(p.x - c.x, p.y, p.z - c.z);
@@ -56,9 +56,10 @@ vec3 bend(out vec3 nrm) {
     if (mt > 5.5) { if (on) k = 0.; float w = q.y - 0.; vec2 blow = vec2(sin(kTime * 1.3 + c.z * 2. + c.x), cos(kTime * 1.1 + c.z)) * uv.y * uv.y * .012; q.xz += blow; k *= step(.35, own); }
     else if (on) { if (own > .07) k = 0.; else q.y += .066; }
     q.xz *= k; q.y = mix(-.3, q.y + wave, min(1., k * 1.6)); p = c + q; vKf = own; gone = k <= 0.;
-    if (aC.w > .5 && mt < 5.5 && !on) gone = true;
+    if ((flag & 1) != 0) gone = true;
+    if ((flag & 4) != 0 && p.x * sign(aE.w) > .8) gone = true;     // рядом боковой путь
   } else {
-    if (mt < .5 && aC.w > .5) gone = true;                          // мостик: щебня нет
+    if (mt < .5 && (flag & 1) != 0) gone = true; if ((flag & 2) != 0 && info.z > .5) gone = true;                          // мостик: щебня нет
     if (mt > 2.5 && info.z < .5 && mod(seg, 2.) > .5) gone = true;  // накладки и болты на каждом втором стыке
     if (info.z > .5) {                                              // шпала и её костыли: каждая лежит по-своему
       float r = kHash(id), q = kHash(id + 91.7), a = (r - .5) * .07; vec2 o = vec2(p.x, p.z - info.y);
@@ -67,6 +68,9 @@ vec3 bend(out vec3 nrm) {
         p.x = p.x * (1. + (r - .5) * .06) + (q - .5) * .08; p.y -= q * q * .016 + (kHash(id + 7.) - .5) * .018 * p.x;
       } else p.y -= q * q * .006;
     }
+    // Стрелка: длинные шпалы и насыпь тянутся под уходящий путь, остряк тонкий и ходит от рамного рельса внутрь.
+    float grow = mix(aE.z, aE.w, clamp(p.z * .25, 0., 1.)); if (grow * p.x > 0. && (flag & 8) != 0) { if (mt < .5) p.x += grow * smoothstep(.6, 1.1, abs(p.x)); else if (mt < 1.5) p.x *= 1. + abs(grow) / .76; }
+    if (aE.y * p.x > 0. && mt > 1.5 && mt < 2.5) { float k = 1. - clamp(p.z * .25, 0., 1.), q = sign(p.x), s = q * ${f(RAIL_X)}; p.x = s + (p.x - s) * mix(1., .4, smoothstep(.35, 1., k)) - q * (.03 + .09 * (abs(aE.y) - 1.)) * k; p.y -= .004 * k; }
     if (mt < .5) p.y += kWave(p.x, p.z + seg * 4.) * smoothstep(2.45, 2.1, abs(p.x));
     if (mt > 1.5 && mt < 3.5) {
       // Стык просел, рельс чуть гуляет в стороны.

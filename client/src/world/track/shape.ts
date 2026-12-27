@@ -137,3 +137,21 @@ export function rubble(big: boolean): InstancedBufferGeometry {
   }
   return s.build();
 }
+
+/** Пролёт мостика, 4 м: две железные балки под рельсами, связи, мостки с перилами с одной стороны, деревянная опора. */
+export function span(): InstancedBufferGeometry {
+  const s = new Shape(), r = random(3), iron: V3 = [M.iron, 2, 0.6];
+  for (const q of [-1, 1]) {
+    const x = q * RAIL_X; s.box(x - 0.1, x + 0.1, -0.245, -0.225, 0, 4, iron); s.box(x - 0.008, x + 0.008, -0.66, -0.24, 0, 4, iron); s.box(x - 0.11, x + 0.11, -0.685, -0.662, 0, 4, iron);
+    for (const z of [0.6, 1.6, 2.6, 3.6]) s.box(x - 0.09, x + 0.09, -0.66, -0.24, z - 0.006, z + 0.006, iron);
+    // Нога опоры с развалом.
+    const y0 = -0.95, y1 = -5.2, w = 0.11, a = q * 0.55, b = q * 1.35, i: V3 = [M.wood, 2, 1];
+    s.hexa([[b - w, y1, 2 - w], [b + w, y1, 2 - w], [b + w, y1, 2 + w], [b - w, y1, 2 + w], [a - w, y0, 2 - w], [a + w, y0, 2 - w], [a + w, y0, 2 + w], [a - w, y0, 2 + w]], i);
+    const c = q * 0.98, m = -2.9; s.hexa([[-c - 0.04, m - 0.1, 2 + q * 0.14], [-c + 0.04, m - 0.1, 2 + q * 0.14], [-c + 0.04, m - 0.1, 2 + q * 0.2], [-c - 0.04, m - 0.1, 2 + q * 0.2], [q * 0.6 - 0.04, -1.05, 2 + q * 0.14], [q * 0.6 + 0.04, -1.05, 2 + q * 0.14], [q * 0.6 + 0.04, -1.05, 2 + q * 0.2], [q * 0.6 - 0.04, -1.05, 2 + q * 0.2]], i);
+  }
+  s.box(-0.95, 0.95, -0.95, -0.69, 1.88, 2.12, [M.wood, 2, 1]); for (const z of [1, 3]) s.box(-0.4, 0.4, -0.5, -0.43, z - 0.03, z + 0.03, iron);
+  for (const z of [0, 2]) { s.box(0.5, 1.42, -0.25, -0.17, z + 0.2, z + 0.29, iron); s.box(1.38, 1.43, -0.25, 0.92, z + 0.22, z + 0.27, iron); }
+  for (const y of [0.4, 0.9]) s.box(1.39, 1.42, y, y + 0.035, 0, 4, iron);
+  for (let i = 0; i < 17; i++) { if (i === 6) continue; const z = 0.12 + i * 0.235, g = r() * 0.012; s.box(0.82, 1.4 + r() * 0.06, -0.168 - g, -0.128 - g, z - 0.105, z + 0.105, [M.wood, z, i + 2]); }
+  return s.build();
+}
