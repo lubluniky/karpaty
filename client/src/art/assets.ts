@@ -77,7 +77,21 @@ export function named(o: Object3D): string { let p: Object3D | null = o; while (
 /** Лампочки одного рода делят материал: glow.lamp.1 и glow.lamp.2 мигают вместе, glow.dials отдельно. */
 function bulb(m: Map<string, MeshStandardMaterial>, name: string): MeshStandardMaterial {
   const k = name.split('.')[1]?.replace(/[_\d]*$/, '') || 'lamp'; let g = m.get(k);
-  if (!g) { const [c, p] = BULB[k] ?? BULB.lamp!; m.set(k, g = new MeshStandardMaterial({ name: `glow.${k}`, color: 0x000000, emissive: c, emissiveIntensity: p })); } return g;
+  if (!g) { const [c, p] = BULB[k] ?? BULB.lamp!; m.set(k, g = new MeshStandardMaterial({ name: `glow.${k}`, color: 0x000000, emissive: c, emissiveIntensity: p })); if (k === 'lamps') milky(g); } return g;
+}
+/** 1 — лампы снимают для бликов, и они светят в полную силу; 0 — на них смотрит глаз. */
+export const bulbHot = { value: 0 };
+/** Молочный плафон: середина тёплая и светлая, к краю стекло толще и рыжее, по кругу еле видные грани. Глазу яркость держим ниже среза в белое: иначе пропадает и форма, и сглаживание края. */
+function milky(m: MeshStandardMaterial): void {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uHot = bulbHot;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMilk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMilk = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMilk; uniform float uHot;').replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+      { float f = saturate(dot(normal, normalize(vViewPosition))), a = atan(vMilk.x, vMilk.z) * 14., w = fwidth(a); f *= f;
+        vec3 k = mix(vec3(.075, .058, .05), vec3(.22, .27, .36), f) * (1. - .16 * (.5 - .5 * cos(a)) * smoothstep(2.2, .6, w));
+        totalEmissiveRadiance *= mix(k, vec3(1.), uHot); }`);
+  };
+  m.customProgramCacheKey = () => 'milky';
 }
 const BULB: Record<string, [number, number]> = { lamp: [0xffb066, 9], lamps: [0xffb066, 9], bulb: [0xffb066, 9], dials: [0xffc890, 0.5], gauge: [0xffc890, 0.5], radio: [0xffa040, 1.2], ember: [0xff5a1a, 3], headlight: [0xffe2b0, 24], red: [0xff0a04, 5], green: [0x14c85a, 5] };
 function kind(n: string): 'surf' | 'glass' | 'glow' { return n.startsWith('glass') ? 'glass' : n.startsWith('glow') ? 'glow' : 'surf'; }
