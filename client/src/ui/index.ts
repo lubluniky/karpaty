@@ -23,7 +23,7 @@ export const createUi: CreateUi = (root, hooks) => {
   const begin = (name: string, hero: number, fig: number) => { playing = true; start.show(false); hud.show(true); gate.start(); hooks.onStart(name, hero, fig); };
   const start = createStart(root, (name, hero, fig) => {
     // Яркость показываем один раз и только живому человеку: проверки заполняют билет сами.
-    if (mem.get(LIT) || navigator.userActivation?.hasBeenActive === false) begin(name, hero, fig); else win.open('bright', () => { mem.set(LIT, '1'); set({}); begin(name, hero, fig); });
+    if (mem.get(LIT) || new URLSearchParams(location.search).has('auto') || navigator.userActivation?.hasBeenActive === false) begin(name, hero, fig); else win.open('bright', () => { mem.set(LIT, '1'); set({}); begin(name, hero, fig); });
   }, () => win.open('settings'), (lang) => set({ lang }));
   const gate = createGate(root, net, (p) => start.progress(p), () => start.swap());
 
