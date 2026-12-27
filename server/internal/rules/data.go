@@ -97,6 +97,7 @@ type objectDef struct {
 }
 
 type monsterDef struct {
+	Chapter                 uint8
 	AI                      string
 	HP                      uint16
 	R, Damage, Reach        float32
@@ -228,6 +229,7 @@ type chapter struct {
 
 // data is everything from data/ with names turned into numbers.
 type data struct {
+	night    nightDef
 	items    table[itemDef]
 	builds   table[buildDef]
 	recipes  table[recipeDef]
@@ -298,6 +300,9 @@ func load(g *game.Game) (*data, error) {
 	}
 	d.types = []string{""}
 	d.tMonster = 1
+	if err := d.night.load(g, d); err != nil {
+		return nil, err
+	}
 	d.types = append(d.types, d.monsters.names...)
 	d.tBuild = uint16(len(d.types))
 	d.types = append(d.types, d.builds.names...)

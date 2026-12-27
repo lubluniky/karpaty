@@ -1,0 +1,126 @@
+package rules
+
+import (
+	"fmt"
+	"karpaty/internal/game"
+)
+
+// One row per species. The three weights are independent. Exclusion is
+// symmetric and applies for as long as either participant is still present.
+type role struct {
+	Monster           string
+	Watch, Stop, Ride int
+	Limit             int
+	Excludes          []string
+	typ               uint16
+	blocked           []uint16
+}
+
+type nightDef struct {
+	Cast  []role
+	Space struct {
+		Tries                 int
+		Clear, Ahead, Spacing float32
+		Watch, Stop, Rail     [2]float32
+	}
+	Stop struct {
+		WatchEvery, KnockEvery, Wave, Rest, Cadence [2]float32
+		Call, Retry                                 float32
+	}
+	Ride struct {
+		Release, Rest, Distant [2]float32
+		Skip                   float32
+	}
+	Pair   struct{ Apart, Hurt, LowFire, Stalled, Relief, Rescue, Recovery float32 }
+	Danger struct{ Waiting, Crowd, Inside, Roof, Down, Rest float32 }
+}
+
+func (n *nightDef) load(g *game.Game, d *data) error {
+	if err := g.Data("director", n); err != nil {
+		return err
+	}
+	s, w, r, p := &n.Space, &n.Stop, &n.Ride, &n.Pair
+	for _, a := range [][2]float32{s.Watch, s.Stop, s.Rail, w.WatchEvery, w.KnockEvery, w.Wave, w.Rest, w.Cadence, r.Release, r.Rest, r.Distant} {
+		if a[0] <= 0 || a[1] < a[0] {
+			return fmt.Errorf("director.json: invalid range %v", a)
+		}
+	}
+	if len(n.Cast) == 0 || s.Tries < 1 || s.Clear <= 0 || s.Ahead <= s.Clear || s.Spacing <= 0 || w.Call <= 0 || w.Retry <= 0 || r.Skip < 0 || r.Skip > 1 || p.Relief <= 0 || p.Relief > 1 || p.Apart <= 0 || p.Stalled <= 0 || p.Rescue <= 0 || p.Recovery <= 0 {
+		return fmt.Errorf("director.json: invalid cast, distance, timing or probability")
+	}
+	for i := range n.Cast {
+		c := &n.Cast[i]
+		k := d.monsters.find(c.Monster)
+		if k < 0 || c.Limit < 0 || c.Stop < 0 || c.Watch < 0 || c.Ride < 0 || c.Stop+c.Watch+c.Ride == 0 {
+			return fmt.Errorf("director.json: invalid monster or weight for %q", c.Monster)
+		}
+		c.typ = d.tMonster + uint16(k)
+		for j := range i {
+			if n.Cast[j].typ == c.typ {
+				return fmt.Errorf("director.json: duplicate %s", c.Monster)
+			}
+		}
+	}
+	for i := range n.Cast {
+		c := &n.Cast[i]
+		for _, name := range c.Excludes {
+			k := d.monsters.find(name)
+			if k < 0 || name == c.Monster {
+				return fmt.Errorf("director.json: invalid exclusion %q for %s", name, c.Monster)
+			}
+			typ := d.tMonster + uint16(k)
+			c.blocked = append(c.blocked, typ)
+			for j := range n.Cast {
+				if n.Cast[j].typ == typ {
+					n.Cast[j].blocked = append(n.Cast[j].blocked, c.typ)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// chooseRole is called only at a possible entrance. Weighted reservoir
+// sampling needs neither a temporary slice nor a map traversal.
+func (r *Rules) chooseRole(mode int) uint16 {
+	var choice uint16
+	total := 0
+next:
+	for i := range r.d.night.Cast {
+		c := &r.d.night.Cast[i]
+		weight := c.Stop
+		switch mode {
+		case modeWatch:
+			weight = c.Watch
+		case modeJump:
+			weight = c.Ride
+		}
+		if weight == 0 || r.d.md(c.typ).Chapter > r.g.World.Chapter {
+			continue
+		}
+		if c.Limit > 0 || len(c.blocked) > 0 {
+			here := 0
+			for _, e := range r.mons {
+				if m := mon(e); m.Mode == modeFade || m.Mode == modeFlee {
+					continue
+				}
+				if e.Type == c.typ {
+					here++
+				}
+				for _, other := range c.blocked {
+					if other == e.Type {
+						continue next
+					}
+				}
+			}
+			if c.Limit > 0 && here >= c.Limit {
+				continue
+			}
+		}
+		total += weight
+		if choice == 0 || r.g.Rand.Intn(total) < weight {
+			choice = c.typ
+		}
+	}
+	return choice
+}
