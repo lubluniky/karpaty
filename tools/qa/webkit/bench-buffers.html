@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><canvas id="c" width="2388" height="1668"></canvas><script>
+// Сколько стоит буфер сцены на видеокарте Apple. Сцена одна: 40 полноэкранных слоёв с глубиной плюс мелкие треугольники, меняется только устройство буфера.
+const W = 2388, H = 1668, gl = c.getContext('webgl2', { antialias: false, depth: false, alpha: false, powerPreference: 'high-performance' }); gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('EXT_color_buffer_float');
+const prog = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(t); gl.shaderSource(h, '#version 300 es\nprecision highp float;precision highp sampler2D;\n' + s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(h); gl.attachShader(p, h); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw gl.getProgramInfoLog(p); return p; };
+const scene = prog(`uniform float t; out vec3 q; void main(){ float i = float(gl_InstanceID); int k = gl_VertexID; vec2 r = fract(vec2(i * .618, i * .755)) * 2. - 1.; vec2 a = vec2(float(k == 1), float(k == 2)) * .12 - .04; float s = sin(i + t), o = cos(i + t); q = vec3(r, i); gl_Position = vec4(r + mat2(o, s, -s, o) * a, fract(i * .37), 1.); }`,
+  `in vec3 q; out vec4 o; void main(){ vec3 a = vec3(.1); for (int i = 0; i < 6; i++) a += sin(a.yzx * 1.7 + q); o = vec4(a, 1.); }`);
+const full = `out vec2 u; void main(){ vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); u = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }`;
+const post = prog(full, `uniform sampler2D m; in vec2 u; out vec4 o; void main(){ o = vec4(texture(m, u).rgb * .5, 1.); }`), postZ = prog(full, `uniform sampler2D m, d; in vec2 u; out vec4 o; void main(){ o = vec4(texture(m, u).rgb * texture(d, u).r, 1.); }`);
+gl.bindVertexArray(gl.createVertexArray()); const px = new Uint8Array(4);
+function make({ msaa = 0, color = 'RGBA16F', depthTex = false, drop = false, split = false }) {
+  const tex = (f, a, b) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl[f], W, H); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.framebufferTexture2D(gl.FRAMEBUFFER, a, gl.TEXTURE_2D, t, 0); return t; };
+  const rb = (f, a, n) => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl[f], W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, a, gl.RENDERBUFFER, r); return r; };
+  const out = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, out); const t = tex(color, gl.COLOR_ATTACHMENT0), d = depthTex ? tex('DEPTH_COMPONENT24', gl.DEPTH_ATTACHMENT) : msaa ? null : (rb('DEPTH_COMPONENT24', gl.DEPTH_ATTACHMENT, 0), null);
+  let fb = out; const kill = [t, d].filter(Boolean), rbs = []; if (msaa) { fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); rbs.push(rb(color, gl.COLOR_ATTACHMENT0, msaa), rb('DEPTH_COMPONENT24', gl.DEPTH_ATTACHMENT, msaa)); }
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return null;
+  return { free() { kill.forEach((x) => gl.deleteTexture(x)); rbs.forEach((x) => gl.deleteRenderbuffer(x)); gl.deleteFramebuffer(out); if (fb !== out) gl.deleteFramebuffer(fb); },
+    frame(n) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, W, H); gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(scene); gl.uniform1f(gl.getUniformLocation(scene, 't'), n * .01);
+      if (split) { gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, 2000); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.useProgram(post); gl.scissor(0, 0, 4, 4); gl.enable(gl.SCISSOR_TEST); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); gl.enable(gl.DEPTH_TEST); gl.useProgram(scene); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, 2000); }
+      else gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, 4000);
+      if (msaa) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, out); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT | (depthTex ? gl.DEPTH_BUFFER_BIT : 0), gl.NEAREST); if (drop) gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); }
+      else if (drop && !depthTex) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); const p = depthTex ? postZ : post; gl.useProgram(p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); if (depthTex) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, d); gl.uniform1i(gl.getUniformLocation(p, 'd'), 1); } gl.uniform1i(gl.getUniformLocation(p, 'm'), 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    } };
+}
+const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), V = {
+  'без сглаживания': {}, 'без сглаживания, глубина выброшена': { drop: true }, 'без сглаживания, глубина текстурой': { depthTex: true },
+  'MSAA4 как в three': { msaa: 4 }, 'MSAA4, буфер выброшен': { msaa: 4, drop: true }, 'MSAA4 + глубина, как в three': { msaa: 4, depthTex: true }, 'MSAA4 + глубина, буфер выброшен': { msaa: 4, depthTex: true, drop: true },
+  'MSAA2 + глубина, как в three': { msaa: 2, depthTex: true }, 'MSAA4 + глубина, R11G11B10': { msaa: 4, depthTex: true, color: 'R11F_G11F_B10F' }, 'MSAA4 + глубина, проход разрезан': { msaa: 4, depthTex: true, split: true } };
+setTimeout(() => {
+  const R = {}, keys = Object.keys(V), objs = keys.map((k) => make(V[k])), T = keys.map(() => []);
+  for (let i = 0; i < 12; i++) { objs[i % objs.length]?.frame(i); wait(); }
+  for (let round = 0; round < 9; round++) keys.forEach((k, j) => { const o = objs[j]; if (!o) return; o.frame(0); wait(); const t = performance.now(); for (let n = 0; n < 12; n++) o.frame(n); wait(); T[j].push((performance.now() - t) / 12); });
+  keys.forEach((k, j) => { const a = T[j].sort((x, y) => x - y); R[k] = a.length ? [+a[a.length >> 1].toFixed(2), +a[0].toFixed(2)] : 'не собрался'; }); R.err = gl.getError(); window.__t = R;
+}, 200);
+</script>

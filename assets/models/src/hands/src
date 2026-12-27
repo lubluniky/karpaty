@@ -1,0 +1,23 @@
+# Источники людей и рук (всё CC0) в общий кэш: MPFB2, системные ассеты MakeHuman, базовые сетки Blender, ткани и предметы Poly Haven.  . assets/models/src/hands/src
+export PEOPLE=$KIT/people; mkdir -p $PEOPLE
+( flock 8; cd $PEOPLE; [ -f ok2 ] && exit 0
+  g(){ curl -sfL --retry 3 -A asset-fetch/1.0 -o "$1" "$2"; }
+  ( [ -d mpfb_x ] || { g mpfb.tgz https://codeload.github.com/makehumancommunity/mpfb2/tar.gz/refs/tags/v2.0.18 && mkdir -p mpfb_x && tar xzf mpfb.tgz -C mpfb_x; rm -f mpfb.tgz; } ) &
+  ( [ -d sys_x ] || { g sys.zip http://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip && python -I -m zipfile -e sys.zip sys_x; rm -f sys.zip; } ) &
+  ( [ -d hbm_x ] || { g hbm.zip https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip && python -I -m zipfile -e hbm.zip hbm_x; rm -f hbm.zip; } ) &
+  python -I - tex caban poly_wool_herringbone fabric_leather_01 brown_leather knitted_fleece rough_linen denim_fabric hessian_230 wool_boucle leather_white scuba_suede : pp hatchet wooden_axe vintage_flashlight vintage_radio_transceiver Lantern_01 rusted_spade_01 <<'P'
+import json,sys,os,urllib.request,concurrent.futures as cf
+def get(u,b=False):
+    r=urllib.request.urlopen(urllib.request.Request(u,headers={'User-Agent':'asset-fetch/1.0'}),timeout=60).read(); return r if b else json.loads(r)
+def put(p,u):
+    os.makedirs(os.path.dirname(p),exist_ok=True)
+    if not os.path.exists(p): open(p,'wb').write(get(u,True))
+def tex(i):
+    g=get('https://api.polyhaven.com/files/'+i); [put(f'tex/{i}-{n}.jpg',g[k]['1k']['jpg']['url']) for k,n in (('Diffuse','color'),('nor_gl','normal'),('Rough','rough'),('Displacement','disp')) if k in g]
+def pp(i):
+    g=get('https://api.polyhaven.com/files/'+i)['gltf']['1k']['gltf']; put(f'pp/{i}/{i}.gltf',g['url']); [put(f'pp/{i}/{k}',v['url']) for k,v in g['include'].items()]
+a=sys.argv[1:]; k=a.index(':')
+with cf.ThreadPoolExecutor(8) as ex: list(ex.map(tex,a[1:k])); list(ex.map(pp,a[k+2:]))
+P
+  e=$?; wait; [ $e = 0 ] && [ -d mpfb_x ] && [ -d sys_x ] && [ -d hbm_x ] && touch ok2; du -sh .
+) 8>$PEOPLE/.lock

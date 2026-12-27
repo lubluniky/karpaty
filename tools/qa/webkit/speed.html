@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Замер">
+<title>Замер</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;min-height:100vh;min-height:100dvh;box-sizing:border-box;padding:max(16px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:#0c0f12;color:#e8e6e1;font:17px/1.4 -apple-system,system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;gap:10px;-webkit-text-size-adjust:100%}
+#word{font-size:clamp(44px,13vw,110px);font-weight:700;line-height:1}
+#num{font-size:clamp(28px,8vw,64px);font-variant-numeric:tabular-nums;line-height:1.1}
+#num small{font-size:17px;color:#a5a39d}
+.fast #word{color:#7fd694}.mid #word{color:#e7c268}.slow #word{color:#f08a75}
+#facts{color:#a5a39d;font-size:15px;white-space:pre-line}
+#next{max-width:36em}
+button{align-self:flex-start;font:inherit;padding:10px 18px;border-radius:10px;border:1px solid #4a4e52;background:none;color:inherit}
+</style>
+</head>
+<body>
+<div id="word" role="status">Считаю…</div>
+<div id="num"></div>
+<div id="next">Подожди пять секунд, экран не трогай.</div>
+<div id="facts"></div>
+<button id="again" hidden>Ещё раз</button>
+<script>
+// Скорость JavaScript на этом устройстве. iOS 27 на страницах http:// выключает JIT (WebKit bug 324968): тот же код идёт раз в десять медленнее.
+// Число — миллисекунды на 10 млн шагов цикла. M4: с JIT около 18, без него около 220.
+var $ = function (id) { return document.getElementById(id); };
+function loop(n) { var x = 0.5, s = 0; for (var i = 0; i < n; i++) { x = 3.7 * x * (1 - x); s += Math.sqrt(x) * 0.5; } return s; }
+// Похоже на кадр игры: 400 предметов перемножают матрицы, как это делает three.js.
+var A = new Float64Array(16).map(function (_, i) { return Math.sin(i + 1); }), M = Array.from({ length: 400 }, function (_, k) { return { m: new Float64Array(16).fill(k / 400), out: new Float64Array(16) }; });
+function frame() { var t = 0; for (var k = 0; k < M.length; k++) { var b = M[k].m, o = M[k].out; for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) o[c * 4 + r] = A[r] * b[c * 4] + A[4 + r] * b[c * 4 + 1] + A[8 + r] * b[c * 4 + 2] + A[12 + r] * b[c * 4 + 3]; t += o[5]; } return t; }
+var sink = 0, mid = function (a) { return a.sort(function (x, y) { return x - y; })[a.length >> 1]; }, wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+function sample(f, scale, ms) { var a = [], end = performance.now() + ms; do { var t = performance.now(); sink += f(); a.push((performance.now() - t) * scale); } while (performance.now() < end || a.length < 5); return mid(a.slice(a.length >> 2)); }
+function fps() { return new Promise(function (r) { var n = 0, from = 0; requestAnimationFrame(function f(t) { if (!from) from = t; if (t - from > 800) r(Math.round(n * 1000 / (t - from))); else { n++; requestAnimationFrame(f); } }); setTimeout(function () { r(0); }, 2500); }); }
+var ask = new URLSearchParams(location.search), icon = !!navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+var ua = navigator.userAgent, seen = /Version\/([\d.]+)/.exec(ua), version = seen ? seen[1] : ask.get('v') || '?', touch = navigator.maxTouchPoints > 1;
+var device = /iPhone/.test(ua) ? 'iPhone' : touch && /Mac|iPad/.test(ua) ? 'iPad' : /Mac/.test(ua) ? 'Mac' : 'другое';
+// Значок на экране «Домой» запоминает адрес страницы: версия поедет в нём, потому что сам значок её не говорит.
+if (seen && !icon) try { history.replaceState(null, '', '?v=' + version); } catch (e) {}
+async function run() {
+  document.body.className = ''; $('again').hidden = true; $('word').textContent = 'Считаю…'; $('num').textContent = ''; await wait(400);
+  var ms = sample(function () { return loop(1e6); }, 10, 1800); await wait(50);
+  var n = 0, from = performance.now(), took = 0; do { for (var i = 0; i < 10; i++) sink += frame(); n += 10; took = performance.now() - from; } while (took < 700); var game = took / n; await wait(50);
+  var hz = await fps(), kind = ms < 60 ? 'fast' : ms < 110 ? 'mid' : 'slow';
+  document.body.className = kind; $('word').textContent = { fast: 'Быстро', mid: 'Средне', slow: 'Медленно' }[kind];
+  $('num').innerHTML = Math.round(ms) + ' <small>мс; быстро — около 20, медленно — от 150</small>';
+  $('facts').textContent = device + ', Safari ' + version + (icon ? ', со значка' : ', из Safari') + ', ' + (isSecureContext ? 'https' : 'http') + '\nматрицы ' + game.toFixed(2) + ' мс, экран ' + hz + ' Гц, ' + screen.width + '×' + screen.height + ' ×' + devicePixelRatio;
+  var sent = false, body = JSON.stringify({ at: new Date().toISOString(), kind: kind, ms: +ms.toFixed(1), matrix: +game.toFixed(3), hz: hz, device: device, version: version, icon: icon, scheme: location.protocol, secure: isSecureContext, screen: [screen.width, screen.height, devicePixelRatio], wakeLock: 'wakeLock' in navigator, audioSession: 'audioSession' in navigator, fullscreen: !!document.documentElement.requestFullscreen });
+  try { sent = (await fetch('result', { method: 'POST', body: body })).ok; } catch (e) {}
+  $('next').textContent = (sent ? 'Записал, фото не нужно. ' : 'Сфотографируй этот экран. ') + (icon ? 'Это всё, спасибо.' : 'Теперь «Поделиться» → «На экран Домой», открой значок и подожди ещё раз.');
+  $('again').hidden = false; window.__speed = JSON.parse(body);
+}
+$('again').onclick = run; run();
+</script>
+</body>
+</html>
