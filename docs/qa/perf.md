@@ -148,6 +148,25 @@ node tools/qa/lossless.mjs verify    --base out/lossless/base --out out/lossless
 
 ---
 
-## 4. Журнал проверенных правок (`forge/neon`)
+## 4. Журнал проверенных правок (`forge/neon`, база `forge/engine` `aadd830`)
 
-*(Заполняется по мере применения правок и прогонов `lossless.mjs verify` — одна правка = один коммит.)*
+Все правки проверены командой `node tools/qa/lossless.mjs verify --preset core --base out/lossless/base --dpr 2` (6 сцен `cab`, `forest`, `wagon` с `engine.capture`, `eng_cab`, `glass_wagon`, `land_cab`, калиброванный порог шума) + `ride_origin` (6 кадров движения 14 м/с через сдвиг начала координат 64 м) + `sandbox/engine.html?view=forest&proof=1` + `node tools/check.mjs` (`tsc`, `vite build`, 6 клиентских тестов, вкл. `engine.test.ts`).
+
+> На общей RTX PRO 6000 идут параллельные Blender-запечки, поэтому субмиллисекундные цифры `EXT_disjoint_timer_query_webgl2` (0.2–1.5 мс) подвержены джиттеру частоты/нагрузки карты и **не характеризуют FPS на iPad M2 / iPhone Air**. Выигрыш для Apple TBDR обоснован снятыми вычислениями на фрагмент/вершину (выборки текстур, `mat4*vec4`, тригонометрия, пропуск пустых циклов) и остаётся **предположением** до живого замера на iPad/iPhone.
+
+| Коммит | Файлы | Согласование | SSIM (все 6 сцен + motion) | maxΔ / meanΔ | Вызовы / Треуг. / Программы / VRAM | Что снято (для Apple TBDR — предположение) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `7fd0388` | `tools/qa/lossless.mjs`, `docs/qa/perf.md` | Свои файлы + стыковка с `forge-2-qa` | калибровка: 5/6 сцен `1.000000`, `glass_wagon` `0.999883` | `0` (5/6), `40 / 0.005` (`glass_wagon`) | — | Единая команда `budget` / `calibrate` / `baseline` / `verify` |
+| `e16fb7f` | `client/src/engine/chunks.ts`, `client/src/engine/light.ts` | Добро `forge-2-engine` (от `aadd830`) | **1.000000** (все 6 сцен + 6 кадров `ride_origin`) | **0 / 0.00000** | 100% без роста; `proof=1`: `выросло=0`, `ошибка GL=0`, `engine=0.0113 мс` | Ранний выход `karpatyBeams` при `mood.beams==0`; пропуск `karpatyExit` вне комнат; пропуск неиспользуемых `uRoom` (0..3) и `karpatyRoom` на `USE_LIGHTMAP`; `karpatyFogAlpha` для `FOG_ADD` |
+| `74f570b` | `client/src/world/air/index.ts`, `client/src/world/sky/common.ts` | `forge-2-sky` сдан (#161), `airAt` по запросу `forge-2-look` (#228) | **1.000000** (`minBlock >= 0.99965`) | `1/255` на `0.0002%` пикс. (FMA), `0` на 4/6 сцен | 100% без роста | Пропуск 13-шагового цикла конуса при `s.y==s.x` (~70–90% пикс. вне луча: -26 `tNoise` и -13 `tShade` на четвертной пиксель); вынос `uRoom` и `uShade` из циклов (до -223 `mat4*vec4`); пропуск `mistAt` внутри комнат; `airAt(uv)` для `post` |
+| `f74fde2` | `client/src/world/weather/index.ts` | `forge-2-sky` сдан (#161) | **1.000000** (`minBlock >= 0.99965`) | `1/255` на `0.0002%` пикс., `meanDiff=0` | 100% без роста; `check.mjs`: `типы OK`, `6 тестов OK`, `сборка OK` | Раннее отсечение капель/снега/листьев/пылинок (`outside(p)` и `a < порога`) до расчёта `beamAt(p)` (3 конуса) и поворота листьев в вершинном шейдере |
+
+Снимки до и после: `~/ensemble-work/karpaty-shots/neon/{cab,forest,wagon}-{before,after}.png`.
+
+### Что передано хозяевам и ждёт следующего хода
+
+- **`forge-2-flora`** (#224): уже забрал и влил AABB-отсечение елей и снятие лишнего `depthBuffer` у `shootFar` (-6 МБ).
+- **`forge-2-glass`**: после слияния коммита `7d2ea32` в `main` отдал нам `client/src/world/glass/shader.ts` для оставшихся 3 lossless-правок (`still()` до второго `h3()`, пропуск `bend()`+бусин при `tail==0`, пропуск выключенных `pointLights`).
+- **`forge-2-land`**: после завершения #182 и починки #255 — двухпроходный height-blend и `updateRanges` в `terrain.ts` / `track.ts`.
+- **`forge-2-look`**: после сдачи K1 — аудит `post` (часть уже закрыта нашим `airAt(uv)`).
+
