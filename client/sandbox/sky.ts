@@ -54,7 +54,7 @@ if (arg.has('cover')) weather.want.cover = weather.now.cover = num('cover', 0.5)
 for (const k of ['mist', 'beam', 'halo', 'tall'] as const) if (arg.has(k)) air.look[k] = num(k, 1);
 sky.dawn = num('dawn', 0); sky.setDawn(0.12); sky.setMoon(num('moon', -0.35), num('mh', view === 'moon' ? 0.42 : 0.5));
 
-const V: Record<string, number[]> = { cab: [0.98, 3.72, -0.9, 0.15, 2.6, 30], ahead: [3.4, 1.9, 27, -0.6, 2.8, 0], torch: [-9, 1.62, 14, -16, 1.5, 34], woods: [14, 1.62, 6, 7, 1.7, 40], side: [-7.5, 2.1, 14, 0.6, 3.1, 1], moon: [-3, 1.9, 0, -8, 8.5, 30] }, P = V[view] ?? V.cab!;
+const V: Record<string, number[]> = { cab: [0.98, 3.72, -0.9, 0.15, 2.6, 30], ahead: [3.4, 1.9, 27, -0.6, 2.8, 0], torch: [-9, 1.62, 14, -16, 1.5, 34], woods: [14, 1.62, 6, 7, 1.7, 40], side: [-5.2, 2.0, 9.5, 0.2, 3.4, 1.5], moon: [-3, 1.9, 0, -8, 8.5, 30] }, P = V[view] ?? V.cab!;
 camera.fov = view === 'moon' ? 60 : 62; camera.near = 0.08; camera.updateProjectionMatrix();
 const speed = num('v', 0), a = new Vector3(), b = new Vector3();
 engine.add({

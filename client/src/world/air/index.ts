@@ -5,7 +5,7 @@
  */
 import { Color, HalfFloatType, LinearFilter, Matrix4, NearestFilter, PointLight, ShaderMaterial, SpotLight, Vector2, Vector3, Vector4, WebGLRenderTarget } from 'three';
 import type { DepthTexture, IUniform, Object3D, Texture } from 'three';
-import { drawFull } from '../../engine/pass.ts';
+import { drawFull, FULL_VERTEX } from '../../engine/pass.ts';
 import type { Engine, Frame } from '../../engine/types.ts';
 import { shared } from '../../engine/shared.ts';
 import { GLSL, sky, uniforms } from '../sky/common.ts';
@@ -34,21 +34,29 @@ export interface Air {
   dispose(): void;
 }
 
-/** Для итогового прохода. Пять проб с весом по глубине: у края ствола туман не затекает на ствол. */
+/** Для итогового прохода. Четыре соседа с весом по глубине: у края ствола туман не затекает на ствол. */
 export const AIR_GLSL = /* glsl */ `
 uniform sampler2D tAir, tAirDepth; uniform vec3 uAirSize; uniform vec2 uAirNear;
 float airZ(vec2 u){ float d = textureLod(tAirDepth, u, 0.).r; return uAirNear.x * uAirNear.y / (uAirNear.y - d * (uAirNear.y - uAirNear.x)); }
 vec3 airOver(vec3 c, vec2 uv){
   if (uAirSize.z < .5) return c;
-  float z = airZ(uv), w = 0.; vec4 s = vec4(0.);
-  for (int i = 0; i < 5; i++) {
-    vec2 o = i == 4 ? vec2(0.) : vec2(i & 1, i >> 1) * 2. - 1.; o = vec2(o.x * .5 - o.y, o.y * .5 + o.x) * .95;
-    vec2 u = uv + o / uAirSize.xy; float r = (airZ(u) - z) / z, k = 1. / (.003 + r * r);
+  vec2 q = uv * uAirSize.xy - .5, b = floor(q), f = q - b; float z = airZ(uv), w = 0.; vec4 s = vec4(0.);
+  for (int i = 0; i < 4; i++) {
+    vec2 o = vec2(i & 1, i >> 1), u = (b + o + .5) / uAirSize.xy, g = mix(1. - f, f, o); float r = (airZ(u) - z) / z, k = (g.x * g.y + .02) / (.003 + r * r);
     s += textureLod(tAir, u, 0.) * k; w += k;
   }
   s /= w; return c * s.a + s.rgb;
 }`;
 
+/* сетка дизеринга 4×4 складывается в ровный тон, края держит глубина */
+const SMOOTH = /* glsl */ `
+uniform sampler2D tRaw, tDepth; uniform vec2 uNear, uTexel; varying vec2 vUv;
+float zAt(vec2 u){ float d = textureLod(tDepth, u, 0.).r; return uNear.x * uNear.y / (uNear.y - d * (uNear.y - uNear.x)); }
+void main(){
+  float z = zAt(vUv), w = 0.; vec4 s = vec4(0.);
+  for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) { vec2 u = vUv + vec2(x, y) * uTexel; float r = (zAt(u) - z) / z, k = 1. / (.004 + r * r); s += textureLod(tRaw, u, 0.) * k; w += k; }
+  gl_FragColor = s / w;
+}`;
 const VERT = /* glsl */ `
 uniform mat4 uProj, uEye;
 varying vec3 vRay; varying vec2 vUv;
@@ -113,7 +121,8 @@ void main(){
       float r = uPuffShape[i].x + uPuffShape[i].y * sqrt(s), n = ragged(vec3(wp.x, wp.y - uTime * 1.4, wp.z) * (3.2 / (1. + r * .5)));
       float d = smoothstep(1.05, .2, length(q - a * s) / r + (n - .5) * 1.5) * (1. - age) * (1. - age) * uPuffPos[i].w / (.3 + r * .55);
       float al = 1. - exp(-d * dt * 2.4 * outside(wp)); if (al < .002) continue;
-      vec3 l = (dim * 1.6 + uMoonColor * uMoon.w * .012 + beamAt(wp) * .012) * uPuffShape[i].z;
+      vec3 l = (dim * 3.2 + uMoonColor * uMoon.w * .03 + beamAt(wp) * .012) * uPuffShape[i].z;
+      for (int m = 0; m < 3; m++) if (uBeamPos[m].w > 0.) { vec3 h = wp - uBeamPos[m].xyz; l += uBeamColor[m].rgb * uPuffShape[i].z * .0011 / (1. + dot(h, h)); }
       S += T * al * l; T *= 1. - al;
     }
   }
@@ -151,6 +160,7 @@ export function createAir(): Air {
   };
   const mat = new ShaderMaterial({ name: 'air', uniforms: uniforms(own), vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false });
   const buf = new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
+  const raw = buf.clone(), soft = new ShaderMaterial({ name: 'air-smooth', uniforms: { tRaw: { value: raw.texture }, tDepth: own.tDepth, uNear: own.uNear, uTexel: { value: new Vector2() } }, vertexShader: FULL_VERTEX, fragmentShader: SMOOTH, depthTest: false, depthWrite: false });
   const out = { tAir: { value: buf.texture as Texture }, tAirDepth: { value: null as DepthTexture | null }, uAirSize: { value: new Vector3(4, 4, 0) }, uAirNear: own.uNear };
   let lamps: PointLight[] | null = null, key: SpotLight | undefined;
   const plumes: Plume[] = [], was = [new Vector3(NaN), new Vector3(NaN), new Vector3(NaN)], ride = [new Vector3(), new Vector3(), new Vector3()], at = new Vector3(), v = new Vector3(); let then = 0;
@@ -160,7 +170,7 @@ export function createAir(): Air {
       out.uAirSize.value.z = f.depth ? 1 : 0;
       if (!f.depth) return null;
       const w = Math.ceil(f.width / 4), h = Math.ceil(f.height / 4), cam = e.camera;
-      if (buf.width !== w || buf.height !== h) buf.setSize(w, h);
+      if (buf.width !== w || buf.height !== h) { buf.setSize(w, h); raw.setSize(w, h); soft.uniforms.uTexel!.value.set(1 / w, 1 / h); }
       f.depth.minFilter = f.depth.magFilter = NearestFilter;
       out.uAirSize.value.set(w, h, 1); out.tAirDepth.value = own.tDepth.value = f.depth;
       own.uProj.value.copy(cam.projectionMatrix); own.uEye.value.copy(cam.matrixWorld); own.uNear.value.set(cam.near, cam.far);
@@ -181,9 +191,9 @@ export function createAir(): Air {
       }
       lamps ??= e.scene.children.filter((o): o is PointLight => (o as PointLight).isPointLight).slice(0, 3);
       for (let i = 0; i < 3; i++) { const l = lamps[i], u = own.uLamp.value[i]!; if (l && l.intensity > 0) { u.set(l.position.x, l.position.y, l.position.z, l.distance || 20); own.uLampColor.value[i]!.copy(l.color).multiplyScalar(l.intensity); } else u.w = 0; }
-      drawFull(e.renderer, mat, buf);
+      drawFull(e.renderer, mat, raw); drawFull(e.renderer, soft, buf);
       return buf.texture;
     },
-    dispose() { mat.dispose(); buf.dispose(); },
+    dispose() { mat.dispose(); soft.dispose(); buf.dispose(); raw.dispose(); },
   };
 }

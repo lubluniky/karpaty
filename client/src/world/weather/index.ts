@@ -40,11 +40,11 @@ void main(){
   float a = smoothstep(.6, 2., dist) * smoothstep(.5, .36, length((p.xz - c.xz) / uBox.xz));
   vec3 side, along;
   if (splash > .5) {
-    p.y = g.r + .03; float s = (.03 + .1 * ph); side = normalize(vec3(to.z, 0., -to.x)) * s; along = vec3(0., s * .75, 0.); p.y += s * .6; a *= (1. - ph) * .8 * (g.g > 0. ? .4 : 1.);
+    p.y = g.r + .03; float s = (.012 + .035 * ph); side = normalize(vec3(to.z, 0., -to.x)) * s; along = vec3(0., s * .75, 0.); p.y += s * .6; a *= (1. - ph) * .3 * (g.g > 0. ? .4 : 1.);
   } else if (uSnow < .5) {
     side = normalize(cross(uVel, to)) * max(.0045, dist * uPx * .55); along = uVel * mix(.011, .02, aR.w); a *= .42;
   } else {
-    float s = mix(.011, .03, aR.w * aR.w); s = max(s, dist * uPx * .8);
+    float s = mix(.006, .017, aR.w * aR.w); s = max(s, dist * uPx * .8);
     vec3 v = uVel - to * dot(uVel, to); float sp = length(v); v = sp > .01 ? v / sp : vec3(0., 1., 0.);
     side = normalize(cross(v, to)) * s; along = v * (s + sp * .006 * uRains.z); a *= .9;
   }
@@ -138,7 +138,7 @@ export function createWeather(ground?: Ground): WeatherSystem {
     const m = new Mesh(quads(count), new ShaderMaterial({ name, uniforms: uniforms({ uPx, ...u, ...own }), vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, side: DoubleSide, blending: glow ? AdditiveBlending : NormalBlending }));
     return { m, u, count, name };
   };
-  const rain = cloud('rain', 1700, [22, 13, 22], FALL_V, FALL_F, { uSnow: { value: 0 } }), snow = cloud('snow', 2000, [22, 11, 22], FALL_V, FALL_F, { uSnow: { value: 1 } });
+  const rain = cloud('rain', 2600, [18, 11, 18], FALL_V, FALL_F, { uSnow: { value: 0 } }), snow = cloud('snow', 2800, [18, 9, 18], FALL_V, FALL_F, { uSnow: { value: 1 } });
   const motes = cloud('motes', 700, [16, 4.5, 16], DRIFT_V, DRIFT_F, { uLeaf: { value: 0 } }, true), leaves = cloud('leaves', 160, [26, 7, 26], DRIFT_V, DRIFT_F, { uLeaf: { value: 1 } });
   const parts = [rain, snow, motes, leaves], meshes = parts.map((p) => p.m);
   meshes.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = 50 + i; m.name = parts[i]!.name; m.visible = false; });
@@ -171,7 +171,7 @@ export function createWeather(ground?: Ground): WeatherSystem {
       const cam = cam0.setFromMatrixPosition(e.camera.matrixWorld); const o = e.origin; land.update(cam.x + o.x, cam.z + o.z); tmp.subVectors(cam, was).add(o).divideScalar(Math.max(dt, 0.001)); was.copy(cam).add(o);
       if (tmp.lengthSq() < 900) ride.lerp(tmp, Math.min(1, dt * 4));
       const blow = 0.3 + 2.4 * now.wind + 5 * now.blizzard; sky.uDrift.value.x += wx * blow * dt; sky.uDrift.value.y += wz * blow * dt;
-      const rw = 1 + 5 * now.wind; move(rain, wx * rw, -15, wz * rw, dt); { const v = rain.u.uShift.value; v.x %= 22; v.y %= 13; v.z %= 22; } show(rain, now.rain, q);
+      const rw = 1 + 5 * now.wind; move(rain, wx * rw, -15, wz * rw, dt); { const v = rain.u.uShift.value; v.x %= 18; v.y %= 11; v.z %= 18; } show(rain, now.rain, q);
       const sw = 0.4 + 2 * now.wind + 9 * now.blizzard; move(snow, wx * sw, -1.1 - 1.6 * now.blizzard, wz * sw, dt); show(snow, Math.max(now.snow, now.blizzard), q);
       const lw = 0.6 + 6 * now.wind; move(leaves, wx * lw, 0.6 + now.wind * 0.5, wz * lw, dt); show(leaves, now.leaves, q);
       move(motes, wx * 0.25, 0, wz * 0.25, dt); show(motes, now.motes, q);
