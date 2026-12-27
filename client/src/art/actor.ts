@@ -1,9 +1,10 @@
 /** Живые: скелет, клипы по именам AnimState, плавные переходы, взгляд, рассыпание, упрощение вдали. */
-import { AnimationMixer, Group, LoopOnce, LoopRepeat, Object3D, Quaternion, ShaderChunk, Vector3, type AnimationAction, type Mesh, type MeshStandardMaterial, type SkinnedMesh } from 'three';
+import { AnimationMixer, Group, LoopOnce, LoopRepeat, Object3D, Quaternion, ShaderChunk, Skeleton, SkinnedMesh, Sphere, Vector3, type AnimationAction, type Bone, type BufferGeometry, type Mesh, type MeshStandardMaterial } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { AnimNames } from '../net/proto.gen.ts';
 import { model, type Model } from './assets.ts';
 import { createBeacon } from './beacon.ts';
+import { Luggage } from './luggage.ts';
 import { swap } from './surface.ts';
 import type { Lod, MonsterView, PartnerView } from './types.ts';
 
@@ -15,7 +16,14 @@ const NEAR: Record<string, string> = { run: 'walk', gallop: 'run', crawl: 'gallo
 const PACE: Record<string, number> = { walk: 1.4, run: 4.2, gallop: 6.5, crawl: 1.2, carry: 1.2, flee: 5 };
 const FADE = 0.18, q = new Quaternion(), v = new Vector3(), UP = new Vector3(0, 1, 0), RIGHT = new Vector3(1, 0, 0);
 
+/** Облики: файлы вид-1, вид-2… с "share" в json. В них только сетка, остальное общее с основной моделью. */
+const LOOKS: Record<string, number> = { faceless: 4 };
+/** Кого собрали заранее, те разобрали облики по кругу: на репетиции (game/cast.ts) видеокарта видит все. Сфера одна на сетку: считать её по костям дорого. */
+let born = 0; const round = new WeakMap<BufferGeometry, Sphere>();
+/** Чемодан держат, пока стоят на двух ногах. */
+const CARRY = new Set(['idle', 'stare', 'walk', 'peek', 'hit']);
 interface Moving { [clip: string]: number }
+interface Look { lods: Object3D[][]; scale: number; pace: Moving; /** своя сетка облика; у основного она уже в теле */ on: Group | null }
 /** Поза по битам State, когда слов Anim мало. clip null — решает anim; gaze — можно ли смотреть на того, кого дал look. Готовые константы, без мусора. */
 export interface Pose { clip: string | null; gaze: boolean }
 export type Words = (state: number, value: number) => Pose;
@@ -30,7 +38,8 @@ export class Actor implements MonsterView, PartnerView {
   private head: Object3D | null = null; private readonly clean = new Map<Object3D, Quaternion>(); private readonly bones = new Map<string, Object3D>(); private readonly gaze = new Vector3(); private hasGaze = false; private yaw = 0; private pitch = 0; private tilt = 0;
   private eyes: { l?: Object3D; r?: Object3D; ll?: Object3D; lr?: Object3D; shut: number } = { shut: 0 }; private blink = 2; private dart = 0; private ex = 0; private ey = 0;
   private readonly dissolve = { value: 0 }; private pace: Moving = PACE; private solo: ReadonlySet<string> = ONCE; private pose: Pose | null = null; private tall = 1.6; private held: Object3D | null = null; private readonly mine: MeshStandardMaterial[] = [];
-  constructor(id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
+  private body: Group | null = null; private readonly looks: (Look | null)[] = []; private look0 = born++; private shown = -1; private bag: Luggage | null = null; private cased = false;
+  constructor(private readonly id: string, private readonly items?: (id: string) => Object3D, private readonly tint?: Record<string, number>, private readonly words?: Words) { if (words) this.mark = (state, value) => { this.pick(words(state, value)); }; void model(id).then((m) => { if (m && !this.gone) this.dress(m); }); }
 
   private dress(m: Model): void {
     const o = clone(m.root) as Group; this.pace = { ...PACE, ...(m.info.pace as Moving | undefined) }; const seen = new Map<MeshStandardMaterial, MeshStandardMaterial>();
@@ -49,12 +58,37 @@ export class Actor implements MonsterView, PartnerView {
     this.head = b.get('head') ?? null; for (const n of this.words ? ['chest', 'neck', 'head'] : ['head', 'eye_l', 'eye_r', 'lid_l', 'lid_r']) { const x = b.get(n); if (x) this.clean.set(x, x.quaternion.clone()); } this.mixer = new AnimationMixer(o);
     for (const c of m.clips) this.acts.set(c.name, this.mixer.clipAction(c));
     this.root.add(o); this.ready = true; const w = this.want; this.want = -1; this.setState(w, this.speed); if (this.held) this.hang(this.held);
+    this.body = o; const n = LOOKS[this.id]; if (!n) return; this.looks[0] = { lods: this.lods, scale: 1, pace: this.pace, on: null }; this.shown = 0; this.wear();
+    for (let i = 1; i < n; i++) void model(`${this.id}-${i}`).then((l) => { if (!l || this.gone) return; this.looks[i] = this.fit(l); this.wear(); });
+  }
+  /** Облик по номеру существа: у обоих игроков одно и то же. Можно звать до загрузки и на каждом появлении из пула. */
+  setLook(id: number): void { this.look0 = Math.abs(Math.trunc(id)); this.wear(); }
+  private wear(): void {
+    const n = this.look0 % (LOOKS[this.id] ?? 1), l = this.looks[n], b = this.body; if (!b || !l || n === this.shown) return; const old = this.looks[this.shown]; this.shown = n;
+    for (const a of this.lods) for (const o of a) o.visible = false; old?.on?.removeFromParent(); if (l.on) b.add(l.on);
+    this.lods = l.lods; this.pace = l.pace; b.scale.setScalar(l.scale);
+    this.lods.forEach((a, i) => { for (const o of a) o.visible = i === Math.min(this.lod, this.lods.length - 1); });
+  }
+  /** Чемодан в правой руке, пока стоит бит monCase. Бит погас — чемодан падает и лежит, пока жив хозяин; рассыпается вместе с ним. */
+  setCase(on: boolean): void { if (on === this.cased) return; this.cased = on; if (!on) this.bag?.fall(this.root, this.look0); this.show(); }
+  private show(): void { if (this.bag) this.bag.hand.visible = this.cased && CARRY.has(this.name); }
+  /** Надеть чужую сетку на свои кости и свой материал. */
+  private fit(m: Model): Look {
+    const lods: Object3D[][] = [], bones = new Map<Skeleton, Skeleton>(), mat = this.mine[0]!, on = new Group();
+    m.root.traverse((n) => {
+      const s = n as SkinnedMesh; if (!s.isSkinnedMesh) return; let k = bones.get(s.skeleton);
+      if (!k) bones.set(s.skeleton, k = new Skeleton(s.skeleton.bones.map((b) => this.bones.get(b.name) as Bone), s.skeleton.boneInverses));
+      let r = round.get(s.geometry); if (!r) { m.root.updateMatrixWorld(true); s.computeBoundingSphere(); round.set(s.geometry, r = s.boundingSphere!.clone()); r.radius *= 1.5; }
+      const o = new SkinnedMesh(s.geometry, mat); o.name = s.name; o.visible = false; o.castShadow = o.receiveShadow = true; o.bind(k, s.bindMatrix); o.boundingSphere = r.clone(); on.add(o);
+      const at = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; if (at) (lods[Number(at)] ??= []).push(o); else { this.body!.add(o); o.boundingSphere.radius += 0.8; this.bag = new Luggage(o, this.bones.get('hand_r')!); this.show(); }
+    });
+    return { lods, scale: Number(m.info.size ?? 1), pace: { ...PACE, ...(m.info.pace as Moving | undefined) }, on };
   }
   setState(anim: number, speed: number): void {
     this.speed = speed; const a = anim & 127; if (anim === this.seq && a === this.want) return; this.seq = anim; this.want = a; if (!this.mixer) return;
     let n: string | undefined = this.pose?.clip ?? AnimNames[a] ?? 'idle'; for (let i = 0; i < 6 && n && !this.acts.has(n); i++) n = NEAR[n]; const act = this.acts.get(n ?? 'idle') ?? this.acts.values().next().value; if (!act) return;
     const once = this.solo.has(n ?? ''); if (act === this.cur && !once) return;
-    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.enabled = true; act.setEffectiveWeight(1).play(); if (this.cur && this.cur !== act) this.cur.crossFadeTo(act, once ? 0.08 : FADE, false); this.cur = act; this.name = n ?? 'idle';
+    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.enabled = true; act.setEffectiveWeight(1).play(); if (this.cur && this.cur !== act) this.cur.crossFadeTo(act, once ? 0.08 : FADE, false); this.cur = act; this.name = n ?? 'idle'; this.show();
   }
   /** State и Value существа. Есть только у тех, у кого есть words: по нему игра отличает, чей взгляд ведёт сервер. */
   readonly mark?: (state: number, value: number) => void;
@@ -64,10 +98,10 @@ export class Actor implements MonsterView, PartnerView {
     if (lod !== this.lod) { this.lod = lod; for (let i = 0; i < this.lods.length; i++) { const on = i === Math.min(lod, this.lods.length - 1); for (const o of this.lods[i] ?? []) o.visible = on; } }
     // Вдали хватает 20 и 12 кадров движения в секунду.
     this.owed += dt; if (this.skip-- > 0) return; this.skip = lod === 0 ? 0 : lod === 1 ? 2 : 4; const d = this.owed; this.owed = 0;
-    const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
+    const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = this.name === 'crouch' && this.speed < 0.2 ? 0 : p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
     // three пишет в кость, только когда значение клипа изменилось. Взгляд мы домножаем сверху, поэтому сперва возвращаем чистую позу, иначе поворот копится.
     for (const [o, r] of this.clean) o.quaternion.copy(r); this.mixer.update(d); for (const [o, r] of this.clean) r.copy(o.quaternion);
-    this.turn(d); if (lod === 0 && this.eyes.l) this.face(d);
+    this.turn(d); if (lod === 0 && this.eyes.l) this.face(d); this.bag?.update(d);
   }
   private turn(dt: number): void {
     const h = this.head; if (!h || (!this.hasGaze && Math.abs(this.yaw) + Math.abs(this.pitch - this.tilt) < 1e-3 && this.tilt === 0)) return; let y = 0, p = this.tilt;
@@ -84,7 +118,7 @@ export class Actor implements MonsterView, PartnerView {
     if ((this.blink -= dt) < -0.16) this.blink = 2 + Math.random() * 4; const k = this.blink < 0 ? Math.sin(-this.blink / 0.16 * Math.PI) * e.shut : 0; if (k) for (const o of [e.ll, e.lr]) if (o) o.quaternion.multiply(q.setFromAxisAngle(RIGHT, k));
   }
   look(at: Vector3 | number | null): void { if (typeof at === 'number') { this.tilt = at * 0.7; return; } this.hasGaze = at !== null && (!this.words || !!this.pose?.gaze); if (at) this.gaze.copy(at); }
-  setDissolve(k: number): void { this.dissolve.value = k; this.root.visible = k < 0.999; }
+  setDissolve(k: number): void { this.dissolve.value = k; this.root.visible = k < 0.999; if (k === 0 && this.bag) { this.cased = false; this.bag.clear(); } }
   socket(name: string): Object3D | null { return this.bones.get(`socket_${name}`) ?? this.bones.get(name) ?? null; }
   setItem(item: string | null): void { this.held?.removeFromParent(); this.held = item && this.items ? this.items(item) : null; if (this.held) this.hang(this.held); }
   private hang(o: Object3D): void { this.socket('hand_r')?.add(o); }

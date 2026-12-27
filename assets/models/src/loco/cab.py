@@ -2,6 +2,7 @@
 Материалы — слои общей библиотеки; второй знак через «:» — оттенок (умножается на скан)."""
 import math
 from mathutils import Vector, noise
+from . import prims
 from .prims import *
 Y0, YC, ZF, ZB, WX = 1.05, 3.25, -.96, -3.30, 1.13          # пол, потолок, передняя стена, задняя стена, борт изнутри
 ZP = -1.03                                                   # лицо заднего листа котла
@@ -101,10 +102,10 @@ def boiler():
     for y in (1.55, 1.73): box((.262, y - .045 if y < 1.6 else y + .045, ZP - .036), (.05, .034, .06), HOT, .004)
     cyl((.262, 1.47, ZP - .054), (.262, 1.81, ZP - .054), .008, ST, 8); box((-.262, 1.64, ZP - .035), (.03, .09, .045), HOT, .004)
     # нутро топки
-    x, y0, y1, z0, z1 = .42, 1.24, 2.18, ZP + .10, .22
-    add("glow.furnace", [(-x, y0, z0), (x, y0, z0), (x, y1 - .15, z0), (-x, y1 - .15, z0), (-x, y0, z1), (x, y0, z1), (x, y1 - .15, z1), (-x, y1 - .15, z1), (-.22, y1, z0), (.22, y1, z0), (.22, y1, z1), (-.22, y1, z1)], [(0, 3, 7, 4), (1, 5, 6, 2), (4, 7, 11, 10, 6, 5), (3, 8, 11, 7), (2, 6, 10, 9), (8, 9, 10, 11)], "fire.wall", 0, 1, False); inward(OBJ[-1], (0, 1.62, -.4))
+    x, y0, y1, z0, z1, ye = .40, 1.24, 2.10, ZP + .10, 0., 1.92      # потолок топки падает вперёд: сверху её закрывает низкий котёл loco-nose
+    add("glow.furnace", [(-x, y0, z0), (x, y0, z0), (x, y1 - .15, z0), (-x, y1 - .15, z0), (-x, y0, z1), (x, y0, z1), (x, ye - .16, z1), (-x, ye - .16, z1), (-.22, y1, z0), (.22, y1, z0), (.20, ye, z1), (-.20, ye, z1)], [(0, 3, 7, 4), (1, 5, 6, 2), (4, 7, 11, 10, 6, 5), (3, 8, 11, 7), (2, 6, 10, 9), (8, 9, 10, 11)], "fire.wall", 0, 1, False); inward(OBJ[-1], (0, 1.62, -.4))
     add("glow.furnace", [(-x, y0, z0), (-.18, y0, z0), (-.18, 1.80, z0), (-x, 1.80, z0), (.18, y0, z0), (x, y0, z0), (x, 1.80, z0), (.18, 1.80, z0), (-x, y1, z0), (x, y1, z0), (-.18, 1.49, z0), (.18, 1.49, z0)], [(0, 1, 2, 3), (4, 5, 6, 7), (3, 6, 9, 8), (1, 4, 11, 10)], "fire.wall", 0, 1, False); inward(OBJ[-1], (0, 1.62, -.4))
-    box((0, 1.93, -.02), (.84, .07, .46), "fire.wall", .01, (-.38, 0, 0), name="glow.furnace"); n = 20
+    box((0, 1.78, -.32), (.64, .06, .34), "fire.wall", .01, (-.38, 0, 0), name="glow.furnace"); n = 20
     def bed(u, w): return 1.335 + .055 * noise.noise(Vector((u * 9, w * 9, 1))) + .045 * noise.noise(Vector((u * 24, w * 24, 4))) + .05 * (w ** 2)
     add("glow.firebed", [(-x + 2 * x * i / n, bed(i / n - .5, j / n), z0 + (z1 - z0) * j / n) for j in range(n + 1) for i in range(n + 1)], [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)], "fire.bed", 0, 1, True, 60); inward(OBJ[-1], (0, 3, -.4))
 
@@ -231,18 +232,21 @@ def stores():
         for i in range(int(H / .155)): box((xm, Y0 + .078 + i * .155, -2.55), (.70, .150, .030), "planks:bunk", .004)
         for x in (x0 + s * .03, x1 - s * .03): box((x, Y0 + H / 2, -2.526), (.045, H, .012), K, .002); rivets((x, Y0 + .06, -2.520), (x, Y0 + H - .06, -2.520), (0, 0, 1), ST, .009, .15)
         beam((x0, Y0 + H + .005, -2.55), (x1, Y0 + H + .005, -2.55), .050, .010, ST, .002)
-    # уголь слева: куча из кусков
-    n = 12; bx = lambda i: .42 + .68 * i / n; bz = lambda j: -3.28 + .72 * j / n; hh = lambda i, j: Y0 + .80 + .10 * noise.noise(Vector((i * .5, j * .5, 3))) + .10 * (1 - j / n) + .06 * (i / n)
+    # уголь слева: куча из кусков. Узел mv.coal: топливо убывает, и куча опускается в ящик (TrainView.setFill), верх у неё всегда один и тот же
+    prims.NODE = "mv.coal"; prims.node.ALL["mv.coal"] = (.76, Y0, -2.92); n = 12; bx = lambda i: .42 + .68 * i / n; bz = lambda j: -3.28 + .72 * j / n; hh = lambda i, j: Y0 + .80 + .10 * noise.noise(Vector((i * .5, j * .5, 3))) + .10 * (1 - j / n) + .06 * (i / n)
     add("coalbed", [(bx(i), hh(i, j), bz(j)) for j in range(n + 1) for i in range(n + 1)], [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)], "coal", 0, 1, False); inward(OBJ[-1], (.75, 4, -2.9))
     for k in range(84):
         i, j = R.uniform(.4, n - .4), R.uniform(.4, n - .3); r = R.uniform(.018, .052); c = Vector((bx(i), hh(i, j) + r * .3, bz(j))); q = euler(R.uniform(0, 6), R.uniform(0, 6), R.uniform(0, 6)); vv = [Vector(p) * R.uniform(.72, 1.15) for p in ((1, .3, .5), (-1, .2, .6), (.3, 1, .1), (-.4, .9, -.6), (.6, -.8, .4), (-.6, -.9, .1), (.2, .1, 1), (.4, -.1, -1), (-.7, .1, -.9))]; hull(vv, c, q, r, "coal")
+    prims.NODE = None
     for k in range(16): r = R.uniform(.010, .026); hull([Vector((R.uniform(-1, 1), R.uniform(-1, 1), R.uniform(-1, 1))).normalized() for _ in range(8)], Vector((R.uniform(-.1, .75), Y0 + r * .5, R.uniform(-2.5, -1.5))), euler(0, 0, 0), r, "coal")
-    # дрова справа: колотые поленья слоями
-    for row in range(6):
+    # дрова справа: колотые поленья слоями; так же опускаются узлом mv.wood, поэтому нижних рядов нет, их не видно никогда
+    prims.NODE = "mv.wood"; prims.node.ALL["mv.wood"] = (-.75, Y0, -2.93)
+    for row in range(3, 6):
         for i in range(5):
             r = R.uniform(.055, .078); x = -.475 - i * .135 + R.uniform(-.012, .012) + (.03 if row % 2 else 0); y = Y0 + .07 + row * .118 + R.uniform(-.008, .008)
             if x < -1.04: continue
             split((x, y, -2.93 + R.uniform(-.02, .03)), (R.uniform(-.05, .05), R.uniform(-.03, .03), 1), .62, r, R.uniform(0, 6))
+    prims.NODE = None
     # сиденье машиниста и помощника на стенке ящика
     for s in (1, -1):
         y = 1.62; box((s * .86, y, -2.36), (.34, .022, .30), "veneer:seat", .006); box((s * .86, y + .032, -2.36), (.32, .045, .28), "leather", .018, seg=2)

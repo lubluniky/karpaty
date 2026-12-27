@@ -1,0 +1,19 @@
+{
+ "id": "faceless-3",
+ "tris": [
+  7021,
+  2492,
+  782
+ ],
+ "clips": {},
+ "look": "высокий без шапки",
+ "height": 1.94,
+ "share": "faceless",
+ "size": 1.095,
+ "pace": {
+  "walk": 1.533,
+  "gallop": 7.117,
+  "crawl": 1.314,
+  "climb": 1.752
+ }
+}

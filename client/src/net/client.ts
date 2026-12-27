@@ -40,7 +40,7 @@ function reloaded(): boolean {
 
 export class NetClient implements Net {
   readonly state: ReplicatedState = {
-    link: 'connecting', reason: '', me: 0, led: false, chapter: 0, entities: new Map(), objects: new Map(), world: P.newWorld(), train: P.newTrain(), frames: [newPose(), newPose(), newPose(), newPose()], self: P.newSelf(),
+    link: 'connecting', reason: '', me: 0, led: false, chapter: 0, place: null, entities: new Map(), objects: new Map(), world: P.newWorld(), train: P.newTrain(), frames: [newPose(), newPose(), newPose(), newPose()], self: P.newSelf(),
     quests: [], mates: [], types: [], items: [], recipes: [], ping: 0,
   };
   /** Для замеров: байты и сообщения с начала. */
@@ -74,6 +74,8 @@ export class NetClient implements Net {
   private lastMove = { frame: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, anim: 0, at: 0, sent: false };
   private pending = false;
   private pinged = 0;
+  /** Когда сторож смотрел в прошлый раз и когда сами очнулись от долгой работы. */
+  private looked = 0; private woke = 0;
   private on_: Record<string, Set<Listener>> = {};
 
   /** Без адреса — тот же хост, что отдал страницу. */
@@ -172,11 +174,14 @@ export class NetClient implements Net {
   private watch(): void {
     if (!this.wanted) return;
     const now = performance.now();
+    // Поток был занят, например разбирал модели: молчали мы, а не хост, его письма ещё в очереди. Терпение считаем заново.
+    if (now - this.looked > 1000) this.woke = now;
+    this.looked = now;
     if (!this.ws) { if (this.retryAt && now >= this.retryAt) this.open(); return; }
     // Хост шлёт снимок каждые 50 мс. Тишина — мёртвая связь, которую Safari ещё не заметил.
     // Свёрнутая страница молчит: по молчанию хост за две секунды понимает, что человека нет, и бережёт героя.
     if (typeof document !== 'undefined' && document.hidden) return;
-    if (now - this.heard > 4000) this.again();
+    if (now - Math.max(this.heard, this.woke) > 4000) this.again();
     else if (this.state.link === 'open' && now - this.pinged > 450) {
       this.pinged = now;
       this.w.reset();
@@ -190,6 +195,8 @@ export class NetClient implements Net {
     this.tries = 0;
     if (!this.ws || this.ws.readyState > 1 || performance.now() - this.heard > 1500) this.open();
   }
+
+  renew(): void { if (!this.wanted || this.state.link === 'refused') return; this.tries = 0; this.state.place = null; this.open(); }
 
   private flush(): void {
     if (this.ws?.readyState !== 1) return;
@@ -238,6 +245,7 @@ export class NetClient implements Net {
           this.state.led = m.led;
           (s.entities.get(s.me) as Ent | undefined)?.track.clear();
           this.setMe(m.frame, m.x, m.y, m.z, m.yaw, 0);
+          s.place = { frame: m.frame, x: m.x, y: m.y, z: m.z, yaw: m.yaw, chapter: m.chapter };
           this.fire5('place', m.frame, m.x, m.y, m.z, m.yaw);
           break;
         }
@@ -433,6 +441,7 @@ export class NetClient implements Net {
   }
 
   sendMove(frame: number, x: number, y: number, z: number, yaw: number, pitch: number, anim: number): void {
+    if (!Number.isFinite(x + y + z + yaw + pitch)) return; // не число отравит и своё место, и чужой экран
     const m = this.move, l = this.lastMove;
     m.frame = frame; m.x = x; m.y = y; m.z = z; m.yaw = yaw; m.pitch = pitch; m.anim = anim;
     if (this.state.led) return;

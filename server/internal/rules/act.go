@@ -359,7 +359,7 @@ func (r *Rules) craft(p *game.Player, n int) {
 		r.fail(p, "later")
 		return
 	case !has(p.Self.Slots, c.needs):
-		r.fail(p, "needs")
+		r.lack(p, c.needs)
 		return
 	case c.Near != "" && !r.nearBuild(p, c.Near):
 		r.fail(p, "near_"+c.Near)
@@ -393,7 +393,7 @@ func (r *Rules) build(p *game.Player, n int, on *game.Entity, key string, x, z, 
 	}
 	d := r.d.bd(c.build)
 	if !has(p.Self.Slots, c.needs) {
-		r.fail(p, "needs")
+		r.lack(p, c.needs)
 		return
 	}
 	var made *game.Entity
@@ -650,9 +650,14 @@ func (r *Rules) use(p *game.Player, e *game.Entity, obj int) {
 		r.take(p, e)
 	case proto.KindProp:
 		if e == r.tree {
-			if r.hasSaw(p) || count(p.Self.Slots, r.d.axe) > 0 {
+			switch m := r.mate(p); {
+			case r.hasSaw(p):
 				r.hold(p, proto.DoWork, e.ID)
-			} else {
+			case m != nil && count(m.Self.Slots, r.d.saw) > 0:
+				r.fail(p, "saw_mate")
+			case r.have(r.d.saw) > 0:
+				r.fail(p, "saw_box")
+			default:
 				r.fail(p, "saw")
 			}
 		} else {
@@ -679,9 +684,14 @@ func (r *Rules) help(p *game.Player, e *game.Entity) {
 	r.hold(p, proto.DoRevive, e.ID)
 }
 
+// hasSaw: one saw is for both. Who has gone with it in the bag has left it by the tree.
 func (r *Rules) hasSaw(p *game.Player) bool {
-	m := r.mate(p)
-	return count(p.Self.Slots, r.d.saw) > 0 || m != nil && count(m.Self.Slots, r.d.saw) > 0 && between(p.Entity, m.Entity) < 6
+	for _, o := range r.g.Players {
+		if count(o.Self.Slots, r.d.saw) > 0 && (o == p || !r.here(o) || between(p.Entity, o.Entity) < 6) {
+			return true
+		}
+	}
+	return false
 }
 
 // trunk shows or hides the tree across the rails: it is drawn by the world, ours is what one saws.
@@ -700,12 +710,13 @@ func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 		*k = hands{}
 		return
 	}
-	rate := 1 / (r.ch.Saw.Alone * 1.4) // with an axe
-	if r.hasSaw(p) {
-		rate = 1 / r.ch.Saw.Alone
-		if m := r.mate(p); m != nil && hero(m).hands.on && hero(m).hands.id == k.id {
-			rate = 0.5 / r.ch.Saw.Both
-		}
+	if !r.hasSaw(p) { // it was given away or carried off
+		*k = hands{}
+		return
+	}
+	rate := 1 / r.ch.Saw.Alone
+	if m := r.mate(p); m != nil && hero(m).hands.on && hero(m).hands.id == k.id {
+		rate = 0.5 / r.ch.Saw.Both
 	}
 	r.s.Saw += rate * dt
 	r.tree.Value = uint16(r.s.Saw * 100)

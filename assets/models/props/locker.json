@@ -1,0 +1,14 @@
+{
+ "id": "locker",
+ "layers": "train",
+ "tris": {
+  "static": 604,
+  "broken": 712,
+  "whole": 756
+ },
+ "lights": [],
+ "mv": {},
+ "bytes": {
+  ".glb": 27404
+ }
+}

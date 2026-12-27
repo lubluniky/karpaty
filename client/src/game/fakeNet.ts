@@ -17,7 +17,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
   const subs: Record<string, ((...a: never[]) => void)[]> = {}, fire = (k: string, ...a: unknown[]) => { for (const f of subs[k] ?? []) (f as (...x: unknown[]) => void)(...a); };
   const self = newSelf(), wd = newWorld(), pose = (): Pose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
   const state: ReplicatedState = {
-    link: 'connecting', reason: '', led: false, me: 0, chapter: 1, entities: new Map(), objects: new Map(), world: wd, self, quests: [], mates: [], types: TYPES, items: ITEM, recipes: RECIPE, ping: 12,
+    link: 'connecting', reason: '', led: false, me: 0, chapter: 1, place: null, entities: new Map(), objects: new Map(), world: wd, self, quests: [], mates: [], types: TYPES, items: ITEM, recipes: RECIPE, ping: 12,
     train: { s: o.s ?? 120, v: o.speed ?? 0, fire: 38, water: 80, pressure: 40, throttle: o.speed ? 100 : 0, brake: 0, flags: 2 }, frames: Array.from({ length: CARS + 1 }, pose),
   };
   let world: World | null = null, next = 1, last = 0, me: NetEntity | null = null, mate: NetEntity | null = null, box: NetEntity | null = null, ready = false, wood = 0, mateObj = -1, busy = 0, mateDown = 0, reviving = 0, calmHp = 0, spawnIn = 2;
@@ -134,7 +134,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
     const drive = o.spot === 'driver', spot = drive ? 'cab' : o.spot ?? 'wagon', type = o.hero ?? 0; if (spot === 'wagon') self.held = 4; if (spot === 'cab') self.held = 0;
     let F = spot === 'cab' ? 1 : spot === 'wagon' ? 2 : 0, x = drive ? 0.62 : 0, z = drive ? -1.86 : spot === 'cab' ? -2.2 : 0.2, y = car(Math.max(1, F))!.floor, yaw = drive ? -0.085 : 0;
     if (!F) { toWorld(state.frames[2]!, 5.5, 0, 2, L); x = L.x; z = L.z; y = 0; yaw = state.frames[2]!.yaw + 0.5; }
-    me = spawn(Kind.player, '', F, x, y, z, 100, type); me.state = 1 | (self.slots[self.held - 1]?.item ?? 0) << 8; state.me = me.id;
+    me = spawn(Kind.player, '', F, x, y, z, 100, type); me.state = (drive ? 0 : 1) | (self.slots[self.held - 1]?.item ?? 0) << 8; state.me = me.id;
     if (o.mate !== false) { const f = F || 0; let mx = 0.25, mz = 1.9, my = 1.05; if (F === 1) { mx = -0.6; mz = -1.8; } if (!F) { toWorld(state.frames[2]!, 8, 0, 5, L); mx = L.x; mz = L.z; my = 0; } mate = spawn(Kind.player, '', f, mx, my, mz, 100, 1 - type); mate.yaw = F ? Math.PI : 0; mate.state = 1 | ITEM.indexOf(F ? 'flashlight' : 'axe') << 8; }
     for (let f = 1; f <= CARS; f++) {
       const c = car(f)!; for (const q of c.fittings) { const e = spawn(Kind.build, q.id, f, q.at[0], q.at[1], q.at[2]); e.yaw = q.yaw; if (q.id === 'lamp') e.state = 1; if (q.id === 'firebox') { e.state = 1; box = e; } }
@@ -142,7 +142,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
     }
     state.mates = [{ id: me.id, name: 'Я', hero: type, fig: type, online: true }]; if (mate) state.mates.push({ id: mate.id, name: 'Друг', hero: 1 - type, fig: 1 - type, online: true });
     Object.assign(wd, { chapter: 1, phase: o.speed ? Phase.ride : Phase.stop, stop: 0, t: 20, next: 600, weather: o.rain ? Weather.rain : Weather.fog, danger: 0, power: 100, flags: 0, paused: false }); state.quests = [{ id: 'ch1.wood', step: 0, n: 0, need: 12, done: false }];
-    state.link = 'open'; for (const k of ['link', 'chapter', 'mates', 'world', 'quests', 'self']) fire(k); fire('place', F, x, y, z, yaw);
+    state.link = 'open'; for (const k of ['link', 'chapter', 'mates', 'world', 'quests', 'self']) fire(k); state.place = { frame: F, x, y, z, yaw, chapter: state.chapter }; fire('place', F, x, y, z, yaw);
   };
   return {
     fake: true, state, get boiler() { return { fire: fireK, steam }; },

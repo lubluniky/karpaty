@@ -284,7 +284,12 @@ func TestStopOnClimb(t *testing.T) {
 	last := at
 	for range 25 {
 		tick(t, x.g, 1)
-		if x.c.s.Gap >= last || last-x.c.s.Gap > x.c.def.Chase.Speed+0.2 {
+		d := &x.c.def.Chase
+		fast := d.Speed
+		if last > d.Max {
+			fast = d.Come
+		}
+		if x.c.s.Gap >= last || last-x.c.s.Gap > fast+0.1 {
 			t.Fatalf("from %.1f to %.1f in a second", last, x.c.s.Gap)
 		}
 		last = x.c.s.Gap
@@ -346,9 +351,61 @@ func TestCaughtTwice(t *testing.T) {
 // A dry boiler on the climb: weak, but there is always a way on.
 func TestDryBoiler(t *testing.T) {
 	x := chasing(t, 7, 2, "")
-	x.r.s.Engine.Water = 0
+	e := &x.r.s.Engine
+	e.Water, e.Pressure = 0, 0
+	from := x.g.Now
+	x.until(t, "it stands", 120, func() bool { return e.V == 0 })
+	stood := x.g.Now
+	if x.c.s.Stage != stageLeft {
+		t.Fatalf("caught before it stood: %s", x.state())
+	}
+	x.until(t, "it comes", 180, func() bool { return x.c.s.Caught > 0 })
+	t.Logf("stands after %.0f s, caught %.0f s later", stood-from, x.g.Now-stood)
+	if x.g.Now-stood < 30 {
+		t.Error("no time to see what is wrong")
+	}
+	if e.Water < 50 || e.S > 1100 {
+		t.Fatalf("not at the booth with water: %s", x.state())
+	}
 	x.until(t, "the end", 25*60, x.done)
 	t.Logf("caught %d times, %s", x.c.s.Caught, x.state())
+}
+
+// A hot fire is seen in the window behind: with a good pressure it falls back into the fog, with
+// a bad one it is there again, and from there on it takes as long as ever.
+func TestPressureWinsDistance(t *testing.T) {
+	x := newTrip(t, 6, 2, "")
+	d, e := &x.c.def.Chase, &x.r.s.Engine
+	x.until(t, "it is near", 900, func() bool { return x.c.s.Close })
+	if x.c.s.Gap > d.Max {
+		t.Fatalf("not seen near: %s", x.state())
+	}
+	hold := func(p float32, sec float64, ok func() bool) float64 {
+		from := x.g.Now
+		for !ok() {
+			e.S, e.V, e.Pressure = 1500, 8, p
+			tick(t, x.g, 0.05)
+			if x.g.Now-from > sec {
+				t.Fatalf("pressure %.0f, not in %.0f s: %s", p, sec, x.state())
+			}
+		}
+		return x.g.Now - from
+	}
+	away := hold(d.Good+10, 40, func() bool { return x.c.s.Gap >= d.Far-0.1 })
+	if x.c.empty.State != 0 {
+		t.Error("it falls back and says it comes nearer")
+	}
+	back := hold(d.Good-10, 20, func() bool { return x.c.s.Gap <= d.Max+0.1 })
+	e.V, e.Throttle, e.Brake = 0, 0, 100
+	from := x.g.Now
+	for x.c.s.Stage == stageLeft {
+		e.V = 0
+		tick(t, x.g, 0.05)
+	}
+	t.Logf("%.0f s to %.0f m, %.0f s back to %.0f, caught %.0f s after they stood", away, d.Far, back, d.Max, x.g.Now-from)
+	if s := x.g.Now - from; s < 45 || s > 55 {
+		t.Error("the time to put it right has changed")
+	}
 }
 
 // The connection breaks on the bridge while the train stands: nothing comes nearer until both are

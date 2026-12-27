@@ -18,6 +18,7 @@ import (
 type line struct {
 	Who, Key string
 	Wait     float32 // seconds until the next line, from the beginning of this one
+	Until    string  // as in a scene: this one line is left out after it
 }
 
 type scene struct {
@@ -56,6 +57,7 @@ type talk struct {
 	Till  float64 // worth nothing after
 	To    uint8   `json:",omitempty"` // for hero To-1 only
 	From  uint16  `json:",omitempty"` // who it is about
+	Of    string  `json:",omitempty"` // quest.step it helps with: worth nothing once that is done
 }
 
 // air is what the save keeps of the radio.
@@ -72,6 +74,9 @@ type air struct {
 	Alone  float32 // seconds one of them sits alone in the cab
 	Apart  float32
 	Halves int
+	Echo   float64 // when both woke up again after a fall, 0 once they heard what there was to hear
+	Figure float64 // when somebody stood behind a window
+	Third  float64 // and one more was in the glass
 }
 
 // spoken is one line as it went out: for tests and the log.
@@ -198,6 +203,11 @@ func (t *talker) chapter(g *game.Game, c *chapter) error {
 		if !known(s.On) || s.Until != "" && !known(s.Until) || len(s.Lines) == 0 {
 			return fmt.Errorf("%s.json: scene %s: on %q, until %q, %d lines", name, s.id, s.On, s.Until, len(s.Lines))
 		}
+		for _, l := range s.Lines {
+			if l.Until != "" && !known(l.Until) {
+				return fmt.Errorf("%s.json: %s: until %q", name, l.Key, l.Until)
+			}
+		}
 		k, v, _ := strings.Cut(s.On, ":")
 		switch k {
 		case "at":
@@ -276,7 +286,7 @@ func (r *Rules) vira(name string, p *game.Player) {
 	case name == "answer": // who asks what to do hears just that
 		if q, s := r.current(); q != nil && r.g.Now-a.Said["asked"] > 8 {
 			if k.Key = r.reminder(q, s); k.Key != "" {
-				k.Pri, k.Name = 3, "asked"
+				k.Pri, k.Name, k.Of = 3, "asked", of(q, s)
 			}
 		}
 		for i := range a.Queue {
@@ -336,6 +346,7 @@ func (r *Rules) listen(dt float32) {
 	if !fight && now > a.Free+1 {
 		r.sounds()
 		r.figures()
+		r.thirds()
 	}
 }
 
@@ -401,7 +412,7 @@ func (r *Rules) notice(dt float32, fight bool) {
 	}
 
 	// They want to leave before they know what they came with.
-	if q, s := r.current(); q != nil && q.Steps[0].What == "ticket" && !r.s.Fired["ticket?"] {
+	if q, s := r.current(); q != nil && q.Steps[s.Step].What == "ticket" && !r.s.Fired["ticket?"] {
 		for _, p := range r.g.Players {
 			if r.up(p) && s.T > 5 && (p.Frame != 2 || abs32(p.Z) > r.d.train.Frames[1].Len/2-1.5) {
 				r.s.Fired["ticket?"] = true
@@ -449,12 +460,19 @@ func (r *Rules) notice(dt float32, fight bool) {
 // speak gives the air to the next one.
 func (r *Rules) speak(fight bool) {
 	a, now := &r.s.Air, r.g.Now
+	var over []string
 	for i := 0; i < len(a.Queue); {
 		k := &a.Queue[i]
-		stale := now > k.Till && k.Line == 0
+		stale := now > k.Till && k.Line == 0 || k.Of != "" && !r.pending(k.Of) ||
+			k.Name == "remind" && k.Of != "" && now-r.worked < 2 // they are about it already
 		if k.Scene != "" {
 			s := r.talker.byID[k.Scene]
 			stale = stale || s == nil || k.Line >= len(s.Lines) || s.Until != "" && r.s.Fired[s.Until]
+			for !stale && s.Lines[k.Line].Until != "" && r.s.Fired[s.Lines[k.Line].Until] {
+				if k.Line++; k.Line == len(s.Lines) {
+					stale, over = true, append(over, "after:"+s.id)
+				}
+			}
 		}
 		if k.To != 0 && !stale {
 			for _, p := range r.g.Players {
@@ -466,6 +484,9 @@ func (r *Rules) speak(fight bool) {
 			continue
 		}
 		i++
+	}
+	for _, what := range over {
+		r.happen(what)
 	}
 	if now < a.Free || !r.ready() {
 		return

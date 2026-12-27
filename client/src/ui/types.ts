@@ -3,7 +3,7 @@ import type { Net } from '../net/types.ts';
 import type { Quality } from '../engine/types.ts';
 
 /** Что сделает умная кнопка. icon — имя значка, key — строка в i18n. */
-export interface ActionHint { icon: string; key: string; /** Имя вещи, ключ перевода: «Підняти: сокира» */ what?: string; /** 0–1, пока держат */ progress: number; danger: boolean }
+export interface ActionHint { icon: string; key: string; /** Имя вещи, ключ перевода: «Підняти: сокира» */ what?: string; /** 0–1, пока держат */ progress: number; danger: boolean; /** Нечем или не из чего: кнопка серая, слова говорят, чего не хватает. */ off?: boolean; /** Доля дела числом рядом со словом. */ percent?: number }
 export interface Settings { lang: 'uk' | 'ru'; quality: Quality | 'auto'; sound: number; music: number; /** Скорость обзора, 1 — обычная. */ look: number; /** Угол обзора по вертикали, 60–85°. */ fov: number; /** Покачивание камеры на шаге, 0–1. */ bob: number; /** 0–1, обычная 0.5. Применяет вид через setBrightness. */ brightness: number; leftHanded: boolean; shake: boolean }
 export interface UiHooks {
   net: Net;
@@ -13,6 +13,8 @@ export interface UiHooks {
   /** В крафте выбрали постройку: окно уже закрыто, игра показывает призрак. recipe — номер рецепта из net.state.recipes. */
   onBuild(recipe: number): void;
   /** Тема из трёх нот (docs/story/README.md): когда её начать и когда убрать, решает интерфейс. */
+  /** Віра говорит словами владельца: голоса нет, нужен только шум рации. */
+  onRadio?(): void;
   onTheme?(which: 'open' | 'end' | null): void;
 }
 export interface Ui {
@@ -28,6 +30,8 @@ export interface Ui {
   say(who: string, key: string, seconds?: number): void;
   toast(key: string, n?: number): void;
   hurt(power: number): void;
+  /** Чужой замахнулся или ударил: тень с его стороны. from — угол к нему от взгляда по часовой стрелке, спрашивается каждый кадр. */
+  strike(id: number, from: () => number, power: number, seconds: number): void;
   loading(part: number, key?: string): void;
   /** Открыто окно: игра не принимает управление. */
   readonly busy: boolean;
