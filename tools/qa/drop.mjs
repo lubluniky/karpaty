@@ -24,6 +24,9 @@ const INIT = () => {
   try { if (!location.search.includes('bright')) localStorage.setItem('kin.lit', '1'); } catch { /* закрыто */ }
   const z = () => globalThis.karpaty, shown = (q) => { const e = document.querySelector(q); return !!e && !e.hidden && e.getClientRects().length > 0; };
   document.addEventListener('webglcontextlost', () => console.log('qa: WebGL потерян'), true);
+  // Занятый поток: сразу после первого письма хоста страница ничего не делает столько, сколько скажет kinBusy, как айпад на разборе моделей.
+  const WS = globalThis.WebSocket, net = (globalThis.qaNet = { socks: 0, ready: 0, busy: '' });
+  globalThis.WebSocket = class extends WS { constructor(...a) { super(...a); net.socks++; const ms = Number(sessionStorage.getItem('qa.busy') ?? 0); if (ms && net.socks === 1) super.addEventListener('message', () => { setTimeout(() => { net.busy = net.ready ? 'уже после ready' : 'до ready'; const end = performance.now() + ms; while (performance.now() < end); }, 0); }, { once: true }); } send(b) { if (b[0] === 3 && b[2] === 19) net.ready++; super.send(b); } };
   globalThis.qa = {
     hide(on) { hid = on; document.dispatchEvent(new Event('visibilitychange')); if (on) dispatchEvent(new Event('blur')); else dispatchEvent(new Event('focus')); },
     sound: () => ctxs.map((c) => c.state).join() || 'нет', mute: () => Promise.all(ctxs.map((c) => c.suspend())), time: () => ctxs[0]?.currentTime ?? 0,
@@ -124,7 +127,14 @@ parts['рваный'] = async (r) => {
 parts['сеть'] = async (r) => { await r.start(); const was = await memo(r.a); r.pa.vanish(); const back = await settled(r, 15000); await sleep(4500); return verdict(r, was, await settled(r)); };
 if (long) { parts['фон60'] = back(60); parts['фон600'] = back(600); parts['wifi120'] = wifi(120); }
 // Сеть оборвалась посреди загрузки: запросы упали, страница обязана начать заново сама.
-parts['загрузка'] = async (r) => { await r.start({ wait: 'a' }); await r.a.close(); await r.ca.clearCookies(); const p = (r.a = await r.ca.newPage()); p.setDefaultNavigationTimeout(90000); tale(p, 'А', r); let cuts = 0, first = 0; await p.route('**/js/index-*.js', async (route) => { if (!first++) await route.abort('internetdisconnected'); else await route.continue(); }); await p.route('**/assets/**', async (route) => { if (cuts < 3) { cuts++; await route.abort('internetdisconnected'); } else await route.continue(); }); await p.goto(`http://127.0.0.1:${r.pa.port}/index.html?q=low`); const t = Date.now(), taps = await enter(p, 'Перший', 0), m = await q(p, 'me'); return [m.hero === 0 && first > 1 && cuts === 3, `оборвали сам скрипт игры и ещё ${cuts} запроса: в игре через ${((Date.now() - t) / 1000).toFixed(0)} с, нажатий ${taps}, руками страницу не обновляли`]; };
+parts['загрузка'] = async (r) => { await r.start({ wait: 'a' }); await r.a.close(); await r.ca.clearCookies(); const p = (r.a = await r.ca.newPage()); p.setDefaultNavigationTimeout(90000); tale(p, 'А', r); let cuts = 0, first = 0; await p.route('**/js/*.js', async (route) => { if (!first++) await route.abort('internetdisconnected'); else await route.continue(); }); await p.route('**/assets/**', async (route) => { if (cuts < 3) { cuts++; await route.abort('internetdisconnected'); } else await route.continue(); }); await p.goto(`http://127.0.0.1:${r.pa.port}/index.html?q=low`); const t = Date.now(), taps = await enter(p, 'Перший', 0), m = await q(p, 'me'); return [m.hero === 0 && first > 1 && cuts === 3, `оборвали сам скрипт игры и ещё ${cuts} запроса: в игре через ${((Date.now() - t) / 1000).toFixed(0)} с, нажатий ${taps}, руками страницу не обновляли`]; };
+// Айпад разбирает модели: вошёл, и 20 с главный поток занят, ни одного слова хосту. Выкидывать нельзя.
+parts['занят20'] = async (r) => {
+  await r.start({ wait: 'a' }); await r.a.close(); const p = (r.a = await r.ca.newPage()); p.setDefaultNavigationTimeout(90000); tale(p, 'А', r); await p.addInitScript(() => sessionStorage.setItem('qa.busy', '20000')); await p.goto(`http://127.0.0.1:${r.pa.port}/index.html?q=low`);
+  const inp = p.locator('.start form input:not([type=radio])'); await inp.waitFor({ timeout: 90000 }); await inp.fill('Перший'); await p.evaluate(() => document.querySelector('.start input[name=jacket][value="0"]').click()); await p.locator('.start button.go').click(); // не ждём загрузки: жмём сразу
+  const t = Date.now(), ok = await until(() => p.evaluate(() => !!globalThis.karpaty && globalThis.qa.in() && globalThis.qaNet.ready > 0).catch(() => false), 120000, 200), sec = (Date.now() - t) / 1000; await sleep(1500); const n = await p.evaluate(() => globalThis.qaNet), link = (await q(p, 'me')).link;
+  return [!!ok && n.busy === 'до ready' && n.socks === 1 && link === 'open' && sec > 20, `молчал 20 с ${n.busy || 'не молчал'}: соединений ${n.socks}, в игре через ${sec.toFixed(0)} с, связь ${link}`];
+};
 // ---------- 3. звонок
 parts['звонок'] = async (r) => {
   await r.start(); const p = r.b, cdp = await p.context().newCDPSession(p), no = []; const box = await p.evaluate(() => ({ w: innerWidth, h: innerHeight })), x = 150, y = box.h - 110;
