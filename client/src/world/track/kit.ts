@@ -79,10 +79,10 @@ function semaphore(): BufferGeometry {
 export const STAND = { x: 2.32, lamp: 1.12 };
 function stand(lever = true): BufferGeometry {
   const k = new Kit(), X = STAND.x;
-  // Два длинных бруса лежат на насыпи у шпал, дальше их держат стойки.
-  for (const z of [-0.2, 0.2]) { k.box([X - 0.75, -0.17, z], [2.3, 0.12, 0.17], S.wood); k.box([X + 0.2, -0.75, z], [0.15, 1.1, 0.15], S.wood); }
+  // Два длинных бруса лежат на насыпи у шпал, дальше их держат стойки: длинные, на крутом откосе они уходят в снег.
+  for (const z of [-0.2, 0.2]) { k.box([X - 0.75, -0.17, z], [2.3, 0.12, 0.17], S.wood); k.box([X + 0.2, -1.2, z], [0.15, 2, 0.15], S.wood); }
   k.box([X, 0.02, 0], [0.4, 0.2, 0.32], S.iron); k.box([X / 2 + 0.17, -0.095, 0], [X - 0.34, 0.025, 0.05], S.iron); k.lathe([X, 0.1, -0.3], 2, [[0, 0.026], [0.6, 0.026]], 7, S.iron);
-  k.lathe([X, 0.1, 0.02], 1, [[0, 0.028], [0.86, 0.022]], 7, S.iron); k.box([X, STAND.lamp, 0.02], [0.17, 0.22, 0.17], S.black); k.lathe([X, STAND.lamp + 0.11, 0.02], 1, [[0, 0.1], [0.05, 0.04], [0.09, 0.03], [0.1, 0.001]], 8, S.black); for (const f of [-1, 1]) k.disc([X, STAND.lamp, 0.02 + f * 0.09], 0.055, f, S.lens, 12);
+  k.lathe([X, 0.1, 0.02], 1, [[0, 0.028], [0.92, 0.022]], 7, S.iron); k.box([X, STAND.lamp, 0.02], [0.17, 0.22, 0.17], S.black); k.lathe([X, STAND.lamp + 0.11, 0.02], 1, [[0, 0.1], [0.05, 0.04], [0.09, 0.03], [0.1, 0.001]], 8, S.black); for (const f of [-1, 1]) k.disc([X, STAND.lamp, 0.02 + f * 0.09], 0.055, f, S.lens, 12);
   if (!lever) return k.build();
   k.part = [3, X, 0.1, 0.84]; const a = -0.42, L = (d: number): V3 => [X + Math.sin(-a) * d, 0.1 + Math.cos(a) * d, -0.24]; k.box(L(0.48), [0.036, 0.96, 0.024], S.iron, a); k.lathe([L(0.62)[0], L(0.62)[1], -0.3], 2, [[0, 0.01], [0, 0.13], [0.06, 0.13], [0.06, 0.01]], 14, S.white); k.lathe([L(0.93)[0], L(0.93)[1], -0.265], 2, [[0, 0.004], [0, 0.028], [0.05, 0.028], [0.05, 0.004]], 7, S.iron); k.part = STILL;
   return k.build();
