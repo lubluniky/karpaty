@@ -4,7 +4,7 @@
  * До 100° от лица проём закрыт крышкой из его же ткани, поэтому отличий нет ни в силуэте, ни в свете, ни в тени. Дальше крышка уходит от середины к краям, и всё своё, что видно сквозь проём
  * (перед куртки, рукав, лямки), не рисуется: остаются загнутый край и мир за ней. Угол считает сама видеокарта, для каждого смотрящего свой. То же правило у тени, только «смотрит» лампа: смотрят и светят сзади — тени нет.
  */
-import { DoubleSide, Matrix4, MeshDepthMaterial, Vector3, type BufferGeometry, type Camera, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
+import { DoubleSide, MathUtils, Matrix4, MeshDepthMaterial, Vector3, type BufferGeometry, type Camera, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
 import { Actor } from './actor.ts';
 import { model, type Model } from './assets.ts';
 import { swap } from './surface.ts';
@@ -57,7 +57,7 @@ class Skin {
   constructor(melt: { value: number }) { this.u = { uDissolve: melt, uHole: { value: [0, 0, 0, 0] }, uTear: { value: [0, 0, 0, 0] }, uSpine: { value: 0 }, uTaper: { value: 1 }, uWatch: { value: 0 } }; }
   set(h: Hole, spine: number): void { const [a, b, n] = h.y; this.u.uHole.value = [h.za, h.zb, h.w[0] - 0.008, h.w[0] - 0.042]; this.u.uTaper.value = h.w[1] / h.w[0]; this.u.uTear.value = [a + 0.013, b + 0.02, a + 0.05, n - 0.035]; this.u.uSpine.value = spine; }
   /** Открыта ли она тому, чей это экран. Тень рисуется глазами лампы, сама она зрителя не знает. */
-  watch(o: Object3D, eye: Camera): void { E.setFromMatrixPosition(eye.matrixWorld).applyMatrix4(M.copy(o.matrixWorld).invert()); this.u.uWatch.value = -E.z / Math.hypot(E.x, E.z) > 0.27 ? 1 : 0; }
+  watch(o: Object3D, eye: Camera): void { E.setFromMatrixPosition(eye.matrixWorld).applyMatrix4(M.copy(o.matrixWorld).invert()); this.u.uWatch.value = MathUtils.smoothstep(-E.z / Math.hypot(E.x, E.z), 0.18, 0.36); }
   private vertex(p: Shader): void { Object.assign(p.uniforms, this.u); p.vertexShader = swap(p.vertexShader, [['#include <common>', `#include <common>${HEAD}`], ['#include <skinning_vertex>', `${EYE}#include <skinning_vertex>${BODY}`]]); }
   dress(src: MeshStandardMaterial): MeshStandardMaterial {
     const m = src.clone(); const thin = src.side === DoubleSide; m.transparent = false; m.shadowSide = m.side = DoubleSide;
@@ -72,14 +72,14 @@ class Skin {
     };
     m.customProgramCacheKey = () => `mavka-3${thin}`; return m;
   }
-  /** Тень. Обычно ровно тень напарника: у него в неё идут обратные грани. И смотрят, и светят сзади — тени нет вовсе, иначе всё, что видно в проёме, осталось бы тёмным. Кто смотрит спереди, тот видит обычную тень, откуда бы ни светили. */
+  /** Тень. Обычно ровно тень напарника: у него в неё идут обратные грани. И смотрят, и светят сзади — тени нет вовсе (тает точками вместе с крышкой, край карты теней их размывает), иначе всё, что видно в проёме, осталось бы тёмным. Кто смотрит спереди, тот видит обычную тень, откуда бы ни светили. */
   shade(thin: boolean): MeshDepthMaterial {
     const m = new MeshDepthMaterial({ side: DoubleSide });
     m.onBeforeCompile = (p) => {
       this.vertex(p);
-      p.fragmentShader = swap(p.fragmentShader, [['#include <common>', `#include <common>${FRAG}\nuniform float uWatch;`], ['#include <map_fragment>', `#include <map_fragment>\nif ( vOpen > 0.5 && uWatch > 0.5 ${thin ? '' : '|| gl_FrontFacing '}|| ( uDissolve > 0.0 && zMelt() < ( 0.1 + uDissolve * ( 0.6 + 0.25 * uDissolve ) ) ) ) discard;`]]);
+      p.fragmentShader = swap(p.fragmentShader, [['#include <common>', `#include <common>${FRAG}\nuniform float uWatch;`], ['#include <map_fragment>', `#include <map_fragment>\nif ( vOpen * uWatch > fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) + 0.002 ${thin ? '' : '|| gl_FrontFacing '}|| ( uDissolve > 0.0 && zMelt() < ( 0.1 + uDissolve * ( 0.6 + 0.25 * uDissolve ) ) ) ) discard;`]]);
     };
-    m.customProgramCacheKey = () => `mavka-shade-3${thin}`; return m;
+    m.customProgramCacheKey = () => `mavka-shade-4${thin}`; return m;
   }
 }
 
