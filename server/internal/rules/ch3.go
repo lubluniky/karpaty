@@ -68,6 +68,7 @@ type ch3 struct {
 	click  float32
 	seen   []seen
 	glow   float32 // seconds since he is gone: the light comes back
+	right  uint16  // 1: those he passed by sat at his right, x < 0
 }
 
 func (c *ch3) start() {
@@ -433,7 +434,12 @@ func (c *ch3) act(x did) {
 	case didLeave:
 		r.log("leaves", nil)
 	case didPass:
-		c.s.Passed = true
+		c.s.Passed, c.right = true, 0
+		for _, p := range r.g.Players {
+			if hero(p).Seat != 0 && p.X < 0 {
+				c.right = 1
+			}
+		}
 		c.sound("ctl.click")
 		r.emit(ev{what: proto.WhatSay, src: c.him.ID, at: c.him, key: "scene.ch3.controller.2", n: 20})
 		r.log("passed", nil)
@@ -489,7 +495,7 @@ func (c *ch3) body(dt, floor float32) {
 	case inWalk:
 		e.State = ctlWalks
 	case inPass:
-		e.State = ctlWalks | ctlPassed
+		e.State, e.Value = ctlWalks|ctlPassed, c.right // the face to them, not to the wall
 	case inBack:
 		e.State, e.Yaw = ctlLeaves, 3.1416
 	case inCheck:

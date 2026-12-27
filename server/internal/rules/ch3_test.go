@@ -30,6 +30,7 @@ type rider struct {
 	mind    float64
 	eager   bool // sits down and takes the ticket only when he comes
 	prompts int
+	bench   float32 // x of the bench they like
 }
 
 func newTunnel(t testing.TB, seed int64, heroes int, deaf float64, save string) (*pair, []*rider) {
@@ -43,7 +44,7 @@ func newTunnel(t testing.TB, seed int64, heroes int, deaf float64, save string) 
 	var l []*rider
 	for i, b := range c.bots {
 		b.p.Loading = false
-		l = append(l, &rider{bot: b, deaf: deaf, react: 0.4 + 0.2*b.rnd.Float64(), eager: (seed+int64(i))%3 == 0})
+		l = append(l, &rider{bot: b, bench: -0.72, deaf: deaf, react: 0.4 + 0.2*b.rnd.Float64(), eager: (seed+int64(i))%3 == 0})
 	}
 	return c, l
 }
@@ -143,7 +144,7 @@ func (b *rider) sitDown(c *ch3) {
 	}
 	late := b.eager && !now && (c.s.In.Phase == inWait || c.s.In.Phase == inDoor || c.s.In.Phase == inWalk || c.s.In.Phase == inCheck) && c.s.In.Tries == 0
 	var bench *game.Entity // by the table, or where the friend sits
-	near := func(e *game.Entity) float32 { return hyp(e.X+0.72, e.Z-1.4) }
+	near := func(e *game.Entity) float32 { return hyp(e.X-b.bench, e.Z-1.4) }
 	for _, e := range r.fix[2] {
 		if r.d.types[e.Type] == "bench" && (bench == nil || near(e) < near(bench)) {
 			bench = e
@@ -328,6 +329,30 @@ func TestTunnelSaves(t *testing.T) {
 		t.Fatalf("%d parts: %s\n%s", parts, c.where(), c.tail(30))
 	}
 	t.Logf("%d parts, %.1f min", parts, c.g.Now/60)
+}
+
+// He goes by with his face to them, whichever side they sit on.
+func TestTunnelSide(t *testing.T) {
+	for want, x := range []float32{0.72, -0.72} {
+		c, l := newTunnel(t, 1, 2, 0, "")
+		for _, b := range l {
+			b.bench = x
+		}
+		seen, sat := 0, float32(0)
+		c.through(t, l, 13*60, func() {
+			if c.r.s.Ch3.In.Phase == inCheck {
+				sat = c.g.Players[0].X
+			}
+			if e := c.r.play.(*ch3).him; e != nil && e.State&ctlPassed != 0 {
+				if seen++; int(e.Value) != want {
+					t.Fatalf("Value %d, they sat at x %.2f", e.Value, sat)
+				}
+			}
+		})
+		if seen == 0 || sat*x <= 0 {
+			t.Fatalf("passed for %d ticks, they sat at x %.2f, not on the side of %.2f", seen, sat, x)
+		}
+	}
 }
 
 // Both fall under his blows: they wake up with the lamps on, both halves and the lamp in its place.
