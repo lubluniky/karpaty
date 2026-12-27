@@ -10,6 +10,7 @@
 | `client/src/world/{index,data,terrain,collide,ground}.ts`, `tools/worldgen`, `assets/world` | `forge/land` | `loadWorld(глава)` → `World`, рельеф, путь, `nearestS(x, z)` |
 | `client/src/world/track`, `sandbox/track*` | `forge/track` | `createTrack(d)` → `Track`: рельсы, шпалы, насыпь; `stats` — свои вызовы и треугольники |
 | `client/src/world/places`, `assets/world/places`, `tools/places` | `forge/depot` | `createPlaces(places из chN.json)` → `System`: постройки, их лампы и помещения; `list[i].power` гасит свет места. Стены, полы и точки worldgen берёт из `<id>.json` |
+| `client/src/world/biome`, `data/biomes`, `sandbox/biome*` | `forge/biome` | `createBiome(b, d, { sky, weather, air })` → `Place`: вид места из `data/biomes/chN.json`, тоннели и виадуки. `world.biome.shelter` 0–1 — мы под горой, `sound` — громкость мест. Поля: [chapters-client.md](chapters-client.md) |
 | `client/src/world/flora` | `forge/flora` | ели, подлесок, камни; `setObject(i, state, hp)`, `hit(i)` |
 | `client/src/world/{sky,weather,air}` | `forge/sky` | небо, луна, туман и лучи, дождь |
 | `client/src/world/{glass,wet}` | `forge/glass` | `createGlass({ panes, min, max })` → стекло всех окон вагона одним вызовом: `rain`, `speed`, `steam`, `inside`, `touch`, `palm`, `crack`, `shut`, `shoot`; `wet(material, { porous, puddles, local })` и `wetness.follow(dt, weather.now.rain)` — мокрое поверх любого материала; `createDrips` — капель с крыши и веток |
