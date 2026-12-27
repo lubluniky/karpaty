@@ -11,11 +11,14 @@ def near(o, W):
 def dissolve(M):
     """Альфа цвета: порог, при котором точка исчезает. Клочьями, края и подол раньше."""
     S = M.tex["color"].width; tri = np.full((S, S), -1, np.int64); bar = np.zeros((S, S, 3)); _raster(M.UV.astype(float), M.FA, S, 0., tri, bar); m = tri >= 0; f = M.FA[tri[m]]; q = (M.V[f] * bar[m][..., None]).sum(1).astype(np.float32); d = noise(q, 14, 4, 31) * .5 + .10 * noise(q, 110, 2, 32) + .06 * np.clip(q[:, 1], 0, 2); o = np.argsort(np.argsort(d)); a = np.zeros((S, S), np.float32); a[m] = .02 + .96 * o / len(o); i = distance_transform_edt(~m, return_distances=False, return_indices=True); M.tex["color"].putalpha(Image.fromarray((a[i[0], i[1]] * 255 + .5).astype(np.uint8)))
+def shade(M):
+    """Лицо под козырьком: затенение почти до нуля. В three оно гасит рассеянный свет вагона, но не луч фонаря: под лампой чернота, в упор — гладкая кожа."""
+    S = M.tex["orm"].width; tri = np.full((S, S), -1, np.int64); bar = np.zeros((S, S, 3)); _raster(M.UV.astype(float), M.FA, S, 2., tri, bar); m = tri >= 0; t = tri[m]; q = (M.V[M.FA[t]] * bar[m][..., None]).sum(1); on = M.PID[t] == [p.name for p in M.parts].index("head"); c = q[on]; z0, z1 = c[:, 2].min(), c[:, 2].max(); k = np.clip((c[:, 2] - z0) / (z1 - z0) * 2.2 - .5, 0, 1); a = np.asarray(M.tex["orm"]).copy(); r = a[m]; r[on, 0] = (r[on, 0] * (1 - .92 * k)).astype(np.uint8); a[m] = r; M.tex["orm"] = Image.fromarray(a)
 def bake(S):
     reset(); R, D = hi.make(); hi.save(R, D); M = Man("kontroler", R)
     for k, (n, dens, ext, *lod) in TR.items(): o, W = D[k]; M.add(P(k, o, n, near(o, W), dens, lod=lod[0] if lod else (0, 1, 2), ext=ext))
-    M.build(S); dissolve(M); d = pickle.load(open(CACHE, "rb")); d["tex"] = M.tex; d["rig"] = (R.names, R.par, R.pos, R.tail); pickle.dump(d, open(CACHE, "wb"))
+    M.build(S); dissolve(M); shade(M); d = pickle.load(open(CACHE, "rb")); d["tex"] = M.tex; d["rig"] = (R.names, R.par, R.pos, R.tail); pickle.dump(d, open(CACHE, "wb"))
 def save():
     d = pickle.load(open(CACHE, "rb")); nm, par, pos, tail = d.pop("rig"); R = Rig(); [R.bone(n, par[n], pos[n]) for n in nm]; R.tail = tail; M = Man("kontroler", R); M.parts = [type("L", (), dict(name=n, lod=l))() for n, l in d.pop("lod")]; M.__dict__.update(d); clips.add(M)
-    M.extras = {"pace": {"walk": clips.PACE}, "stride": clips.STRIDE, "height": 2.5, "dissolve": "color.a: пиксель исчезает, когда a < uDissolve"}; M.save("out/kontroler.glb", lods=(.38, .12))
+    M.extras = {"pace": {"walk": clips.PACE}, "stride": clips.STRIDE, "height": 2.5, "dissolve": "color.a: пиксель исчезает, когда a < uDissolve"}; M.tex["normal"] = M.tex["normal"].resize((1024, 1024), Image.LANCZOS); M.tex["orm"] = M.tex["orm"].resize((512, 512), Image.LANCZOS); M.save("out/kontroler.glb", lods=(.38, .12))
 if __name__ == "__main__": bake(int(sys.argv[2]) if len(sys.argv) > 2 else 2048) if sys.argv[1] == "bake" else save()
