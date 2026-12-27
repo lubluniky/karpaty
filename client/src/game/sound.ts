@@ -28,7 +28,6 @@ export class Sound {
     this.a = audio as Ears;
     this.off.push(
       net.on('object', (i: number, st: number) => { const w = this.world; if (!this.placed || st !== 1 || !w || !TREES.has(w.objectType(i))) return; const p = { x: 0, y: 0, z: 0 }; w.objectPos(i, p); this.play('tree_fall', p); }),
-      net.on('note', (topic: string) => { if (topic === 'chapter_end' && this.chapter < 5) this.after(2, () => this.a.theme?.('open')); }),
     );
   }
   dispose(): void { for (const f of this.off) f(); }
@@ -46,8 +45,6 @@ export class Sound {
   }
   /** Пила: сервер шлёт ход от каждого из двоих, а полотно у них одно. */
   saw(p: Spot): void { if (this.t - this.sawed < 0.5) return; this.sawed = this.t; this.play('saw', { x: p.x, y: p.y, z: p.z }); }
-  /** Кто-то сейчас пилит: второй держится за ту же пилу, даже если в руке у него был топор. */
-  get sawing(): boolean { return this.t - this.sawed < 2.5; }
   /** Голос, который не Віра: шипение пропадает раньше, чем он заговорит. */
   alone(sec: number): void { this.still(sec + 1.2); }
   /** Чей это шаг и по чему. */

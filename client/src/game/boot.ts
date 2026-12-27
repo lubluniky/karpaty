@@ -48,8 +48,6 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
     onTheme: (k) => { (audio as Audio & { theme?: (which: 'open' | 'end' | null) => void }).theme?.(k); }, // тема меню и последней страницы главы
     onRadio: () => { audio.play('radio'); }, // слова владельца идут без голоса, только шум рации
   });
-  // Первое касание в меню: до него Safari молчит, поэтому тема начинается с него. Один раз, уходит, когда проснулись.
-  const hello = (): void => { for (const k of ['pointerup', 'keydown'] as const) removeEventListener(k, hello); if (started || o.auto) return; audio.unlock(); (audio as Audio & { theme?: (n: 'open') => void }).theme?.('open'); }; for (const k of ['pointerup', 'keydown'] as const) addEventListener(k, hello);
   ui.loading(0.05);
   await art.initArt({ renderer: engine.renderer, scene: engine.scene, base: './assets/', get quality() { return engine.quality; } });      // уровень меняется на ходу: искры и пламя читают его каждый кадр
   ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS).filter((k) => !BARE.has(k)), 'shutter']); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
