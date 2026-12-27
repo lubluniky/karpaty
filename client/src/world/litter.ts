@@ -1,5 +1,6 @@
 /** Мелочь под ногами: шишки, веточки, буковый лист. Глазу нужен знакомый размер, иначе земля — просто пятно. Клетки 4 м вокруг глаз, три вызова. */
 import { BufferAttribute, DynamicDrawUsage, Frustum, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, MeshLambertMaterial, ShaderChunk, Sphere, Vector2 } from 'three';
+import { shared } from '../engine/shared.ts';
 import type { Engine, Quality, System } from '../engine/types.ts';
 import { moonlit, type Canopy } from './canopy.ts';
 import { EDGE, heightAt, NAV, cellAt, TILE, tileAt, type WorldData } from './data.ts';
@@ -10,6 +11,9 @@ const KINDS = [
   { make: cone, n: 9, w: [0.7, 1, 0.5, 0.06], s: [0.75, 1.15] }, { make: twig, n: 30, w: [0.6, 1, 0.7, 0.12], s: [0.5, 1.5] }, { make: leaf, n: 26, w: [0.55, 0.8, 0.9, 0.16], s: [0.75, 1.25] },
 ];
 const DENSE: Record<Quality, number> = { low: 0.45, mid: 0.75, high: 1 };
+
+/** Какую долю мелочи накрыл снег у мировой z: поверх остаётся одна из двенадцати. */
+const white = (z: number) => { const v = shared.uSnowy.value; if (v.z + v.w <= 0) return 0; const t = Math.min(1, Math.max(0, (z - v.x) / (v.y - v.x))); return (v.z + (v.w - v.z) * t * t * (3 - 2 * t)) * 0.92; };
 
 export function createLitter(d: WorldData, canopy: Canopy): System {
   const root = new Group(), uEye = { value: new Vector2() }, material = new MeshLambertMaterial({ vertexColors: true, side: 2 }); root.name = 'litter';
@@ -40,7 +44,7 @@ export function createLitter(d: WorldData, canopy: Canopy): System {
       let px = r(), pz = r();
       for (let i = 0; i < k.n; i++) {
         const near = r() < 0.5, a = near ? px + (r() - 0.5) * 0.16 : r(), b = near ? pz + (r() - 0.5) * 0.16 : r(), keep = r(), size = r(), yaw = r(), thin = r(); px = a; pz = b;
-        const x = (cx + a) * CELL, z = (cz + b) * CELL, t = tileAt(d, x, z); if (t < 0 || thin > dense || cellAt(d, d.nav, x, z) & (NAV.water | NAV.deep)) continue;
+        const x = (cx + a) * CELL, z = (cz + b) * CELL, t = tileAt(d, x, z); if (t < 0 || thin > dense || cellAt(d, d.nav, x, z) & (NAV.water | NAV.deep) || thin < white(z)) continue;
         const o = (t * EDGE * EDGE + Math.round(z - d.tileZ[t]!) * EDGE + Math.round(x - d.tileX[t]!)) * 4, w = (d.splat[o]! * k.w[0]! + d.splat[o + 1]! * k.w[1]! + d.splat[o + 2]! * k.w[2]! + d.splat[o + 3]! * k.w[3]!) / 255; if (keep > w) continue;
         const y = heightAt(d, x, z), e = n++ * STRIDE; out[e] = x - cx * CELL; out[e + 1] = y; out[e + 2] = z - cz * CELL; out[e + 3] = k.s[0]! + (k.s[1]! - k.s[0]!) * size;
         out[e + 4] = yaw * 6.283; out[e + 5] = (heightAt(d, x + 0.5, z) - y) * 2; out[e + 6] = (heightAt(d, x, z + 0.5) - y) * 2; out[e + 7] = canopy.moon(x, z);

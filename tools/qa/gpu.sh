@@ -6,6 +6,7 @@
 # Вместо снимка можно любую команду: tools/qa/gpu.sh cabin --run 'node tools/qa/walk.mjs --out out'
 # Карту не поднимаем и не гасим. Её ID лежит в ~/ensemble-work/karpaty.shots/gpu.id; карты нет — снимай через builder, как в шапке tools/shot.mjs.
 set -euo pipefail
+[ "$(df -g / | awk 'END{print $4}')" -ge 20 ] || { echo "на диске меньше 20 ГБ: не начинаю. Убери своё лишнее и скажи forge-lead"; exit 8; }
 N=${1:?имя}; shift; [[ "$N" =~ ^[a-z0-9-]+$ ]] || { echo "имя: латиница, цифры, дефис"; exit 2; }
 [ $# -gt 0 ] || { echo "нечего снимать, пример в шапке $0"; exit 2; }
 HERE=$(cd "$(dirname "$0")/.." && pwd); cd "$(git rev-parse --show-toplevel)"

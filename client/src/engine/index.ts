@@ -1,5 +1,5 @@
 /** Движок: сцена, свет, туман, руки, качество и цикл кадра. Договор — types.ts. */
-import { Color, DepthTexture, FogExp2, Group, HalfFloatType, NoToneMapping, PerspectiveCamera, RGBAFormat, RGBFormat, Scene, UnsignedInt101111Type, UnsignedIntType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type Material, type Mesh, type Object3D, type Texture } from 'three';
+import { BackSide, Color, DepthTexture, DoubleSide, FogExp2, FrontSide, Group, HalfFloatType, MeshDepthMaterial, NoToneMapping, PerspectiveCamera, RGBAFormat, RGBFormat, Scene, UnsignedInt101111Type, UnsignedIntType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type BatchedMesh, type InstancedMesh, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture } from 'three';
 import { fogU, litU } from './chunks.ts';
 import { Governor } from './governor.ts';
 import { Lighting, materials } from './light.ts';
@@ -141,14 +141,39 @@ class Core implements Engine {
   }
   drop(root: Object3D): void { if (root.parent === this.camera) this.camera.remove(root); }
 
-  async start(): Promise<void> {
-    if (this.running) return;
+  async start(ready?: () => void): Promise<void> {
     while (this.inits.length) await Promise.all(this.inits.splice(0));
     this.place(0); this.fit();
-    await this.warm();
+    await this.warm(); ready?.(); this.trial();
+    if (this.running) return;
     this.governor.reset(); this.running = true; this.last = 0; this.visible();
   }
   stop(): void { this.running = false; cancelAnimationFrame(this.raf); this.raf = 0; }
+
+  /** Плёнка и воздух собирают свои программы в первом кадре, у низкого качества они другие. Рисуем оба кадра под экраном загрузки. */
+  private trial(): void {
+    const l = this.level;
+    for (const q of [l === 'low' ? 'high' : 'low', l] as const) { this.level = q; this.place(0); this.draw(0); }
+  }
+
+  /**
+   * Материал тени у three один на всех, а программу он выбирает заново, только когда меняется вид сетки (скелет, копии, пачка). Какая из них соберётся, решает порядок предметов в кадре,
+   * и недостающая вылезет посреди игры. Собираем каждое сочетание, какое есть в сцене.
+   */
+  private shades(root: Object3D): void {
+    const fog = this.scene.fog; this.scene.fog = null; // в проходе тени тумана нет
+    root.traverse((o) => {
+      const m = o as Mesh & Partial<InstancedMesh & SkinnedMesh & BatchedMesh>, g = m.geometry; if (!m.isMesh || !g || m.customDepthMaterial || (!m.castShadow && !m.isBatchedMesh)) return;
+      for (const src of materials(o) as MeshStandardMaterial[]) {
+        if (src.alphaTest > 0) continue;
+        const side = src.shadowSide ?? (src.side === DoubleSide ? DoubleSide : src.side === BackSide ? FrontSide : BackSide), key = [side, !!src.map, src.map?.channel, m.isBatchedMesh, m.isInstancedMesh, !!m.instanceColor, m.isSkinnedMesh, g.morphAttributes.position?.length, !!g.attributes.tangent].join();
+        if (this.shaded.has(key)) continue; this.shaded.add(key);
+        const own = m.material; m.material = new MeshDepthMaterial({ side, map: src.map }); this.renderer.compile(m, this.camera, this.scene); m.material = own;
+      }
+    });
+    this.scene.fog = fog;
+  }
+  private readonly shaded = new Set<string>();
 
   /** Собирает шейдеры всего, что есть в сцене, даже спрятанного, вместе с тенью. Рисует в крошечный буфер. */
   async warm(root?: Object3D): Promise<void> {
@@ -156,7 +181,7 @@ class Core implements Engine {
     if (this.lost) return;
     this.warmTarget ??= new WebGLRenderTarget(8, 8, this.hdr());
     // Цвет и тон входят в ключ шейдера, поэтому собираем при том же виде буфера, что и в игре.
-    r.setRenderTarget(this.warmTarget);
+    r.setRenderTarget(this.warmTarget); this.shades(root ?? this.scene);
     const done = root ? r.compileAsync(root, this.camera, this.scene) : r.compileAsync(this.scene, this.camera);
     r.setRenderTarget(null);
     await done;
@@ -203,6 +228,11 @@ class Core implements Engine {
     this.place(dt);
     this.stats.own += (performance.now() - t - this.stats.own) * 0.05;
     if (this.lost) return;
+    this.draw(dt);
+    this.focus.setFromMatrixPosition(this.camera.matrixWorld).add(this.origin);
+  }
+
+  private draw(dt: number): void {
     if (this.resized) this.fit();
     const r = this.renderer, post = this.post ?? this.plain;
     if (post !== this.seen) { this.seen = post; this.shapeChanged = true; this.build(); }
@@ -212,7 +242,6 @@ class Core implements Engine {
     post.render(this.shape, this, dt);
     const s = this.stats, i = r.info;
     s.calls = i.render.calls; s.tris = i.render.triangles; s.programs = i.programs?.length ?? 0; s.mb = (memory.tex + memory.buf) / 1048576;
-    this.focus.setFromMatrixPosition(this.camera.matrixWorld).add(this.origin);
   }
 
   /** Всё, что движок ставит в сцену перед отрисовкой. */
@@ -223,6 +252,8 @@ class Core implements Engine {
     if (Math.abs(cx) > CELL || Math.abs(cz) > CELL) {
       const dx = Math.round(cx / CELL) * CELL, dz = Math.round(cz / CELL) * CELL;
       o.x += dx; o.z += dz; this.world.position.set(-o.x, 0, -o.z); this.lighting.shift(dx, dz);
+      // Горы место уже посчитало в старых осях, а рисуем в новых.
+      for (const u of [shared.uCaveA, shared.uCaveB]) { u.value.x -= dx; u.value.y -= dz; } shared.uCaveGlow.value.x -= dx; shared.uCaveGlow.value.z -= dz;
     }
     this.scene.updateMatrixWorld();
     shared.uTime.value = this.time; shared.uNight.value = this.night; shared.uOrigin.value.copy(o);
@@ -279,7 +310,7 @@ class Core implements Engine {
   };
   private doom(ms: number): void { clearTimeout(this.lostTimer); this.lostTimer = window.setTimeout(() => { if (this.lost && !document.hidden) this.onLost?.(); }, ms); }
   private regain = (): void => {
-    clearTimeout(this.lostTimer); this.lost = false; this.renderer.shadowMap.enabled = true; this.renderer.info.autoReset = false; this.lighting.regain();
+    clearTimeout(this.lostTimer); this.lost = false; this.shaded.clear(); this.renderer.shadowMap.enabled = true; this.renderer.info.autoReset = false; this.lighting.regain();
     this.governor.reset(); this.shapeChanged = true;
     void this.warm();
   };
