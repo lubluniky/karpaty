@@ -2,9 +2,10 @@
  "id": "lever",
  "layers": "train",
  "tris": {
-  "static": 2884,
+  "static": 5084,
   "broken": 168,
-  "mv.lever": 724,
+  "glass.snow": 714,
+  "mv.lever": 819,
   "whole": 168
  },
  "lights": [],
@@ -15,7 +16,13 @@
    "to": -0.86
   }
  },
+ "cut": {
+  "glass.snow": {
+   "map": "props/snow",
+   "rough": 0.82
+  }
+ },
  "bytes": {
-  ".glb": 49148
+  ".glb": 85804
  }
 }
