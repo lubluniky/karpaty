@@ -20,6 +20,7 @@ import { Lamp } from './lamps.ts';
 import { clamp, turn } from './math.ts';
 import { Breath } from './steam.ts';
 import { car, toWorld } from './train.ts';
+import { Sound } from './sound.ts';
 import { Rolling } from './trainview.ts';
 import { Glint, Want } from './want.ts';
 
@@ -29,12 +30,11 @@ interface Skies { weather?: { set(w: number, power: number, seconds: number): vo
 export interface Parts { engine: Engine; net: Net; ui: Ui; input: Input; art: Art; audio: Audio; bot?: boolean }
 
 export class Game implements System {
-  readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; readonly feedback: Feedback;
+  readonly hero = new Hero(); readonly eyes: Eyes; readonly roll: Rolling; readonly beings: Beings; readonly reach: Reach; readonly hands: Hands; readonly feedback: Feedback; readonly sound: Sound;
   /** Фонарь в руке: луч с тенью. */
   readonly torch: Lamp; readonly headlight: Lamp; /** Вещь под взглядом чуть теплеет. */ readonly hint: Lamp;
   world: World | null = null; /** Герой на месте: сервер прислал place. */ placed = false;
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
-  private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
   private sky = -1; private readonly breath: Breath; private hatch = 0; private told = false; private settle = 0;
   private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
@@ -46,10 +46,10 @@ export class Game implements System {
     this.torch = new Lamp(engine, 'spot'); this.torch.color = 0xf6ecd4; this.torch.key = 1; this.torch.soft = 0.7;
     this.hint = new Lamp(engine); this.hint.color = 0xffd9a0; this.hint.range = 0.75;
     const d = car(1)!, q1 = d.fittings.find((x) => x.id === 'headlight')!.at; this.headlight = new Lamp(engine, 'spot'); Object.assign(this.headlight, { color: 0xffe9cb, angle: 0.4, soft: 0.7, range: 95, parent: this.roll.groups[1] }); this.headlight.pos.set(q1[0], q1[1], q1[2] + 0.15); this.headlight.dir.set(0, -0.045, 1).normalize();
-    this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll); this.bot = q.bot ? new Bot(net, this.beings) : null;
+    this.sound = new Sound(net, audio, this.beings, this.hero, this.roll); this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll, this.sound); this.bot = q.bot ? new Bot(net, this.beings) : null;
     this.feedback.onPicked = (n) => this.reach.picked(n); this.reach.onTouch = (t) => this.feedback.touch(t); this.reach.onSwing = () => audio.play('swing');
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
-    this.beings.onFoot = (s) => audio.play(s.e.frame ? 'step_wood' : 'step_forest', this.v.set(s.x, s.y, s.z), s.partner ? 0.7 : 0.9);
+    this.beings.onFoot = (s) => this.sound.foot(s);
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
     this.off.push(
       net.on('event', (e: Event) => this.feedback.event(e)),
@@ -66,7 +66,7 @@ export class Game implements System {
   /** Новый мир уже в сцене; состояния предметов накладываем заново. */
   setWorld(w: World | null): void {
     this.breath.into((w as Skies | null)?.air ?? null); this.sky = -1;
-    this.world = w; this.feedback.world = w; if (this.q.art.real?.('props/fallen_tree')) w?.hide?.('fallen'); // ель на путях рисует своя модель, лес уступает
+    this.world = w; this.feedback.world = w; this.sound.world = w; if (this.q.art.real?.('props/fallen_tree')) w?.hide?.('fallen'); // ель на путях рисует своя модель, лес уступает
     if (w) for (const [i, o] of this.q.net.state.objects) w.setObject(i, o.state, o.hp); }
   settings(s: Settings): void { this.eyes.shakes = s.shake; this.eyes.fov = s.fov; this.eyes.bob = s.bob; this.q.input.look = s.look; this.q.input.leftHanded = s.leftHanded; }
 
@@ -96,8 +96,7 @@ export class Game implements System {
     this.light(dt, me ? (me.state & 1) !== 0 : false, item);
     e.walkers[0]!.set(h.at.x, h.at.y, h.at.z, h.frame ? 0 : 0.6); const m = this.beings.mate; if (m) e.walkers[1]!.set(m.x, m.y, m.z, m.e.frame ? 0 : 0.6);
     const n = Math.floor(h.way / (h.speed > 4.2 ? 1.6 : 1.25)); if (n !== this.foot) { this.foot = n; if (h.speed > 0.6) audio.play(h.frame ? (h.roof ? 'step_roof' : 'step_wood') : this.onTrack(w) ? 'step_gravel' : 'step_forest', undefined, (h.speed > 4.2 ? 0.75 : 0.45) * (1 - h.crouch * 0.6)); }
-    audio.listener(this.eyes.pos.x, this.eyes.pos.y, this.eyes.pos.z, h.wyaw); audio.scene('ride', clamp(Math.abs(s.train.v) / 14, 0, 1)); audio.scene('inside', h.frame > 1 && !h.roof ? 1 : 0); audio.scene('cab', h.frame === 1 ? 1 : 0); const loco = s.frames[1]; if (loco && audio.train) { const q = this.tone, t = s.train; q.v = t.v; q.fire = t.fire / 100; q.pressure = t.pressure / 100; q.throttle = t.throttle / 100; q.brake = t.brake / 100; audio.train(loco, loco.yaw, q); }
-    audio.scene('danger', clamp(1 - this.beings.threat / 16, 0, 1));
+    this.sound.update(dt, this.eyes.pos);
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
     if (ui.goal(this.mark, this.world?.data?.points)) { const q = this.screen(e, this.v.set(this.mark.x, this.mark.y, this.mark.z)); ui.marker('goal', (q.x + 1) / 2 * this.w, (1 - q.y) / 2 * this.hh, true); } else ui.marker('goal', 0, 0, false);
   }
@@ -140,5 +139,5 @@ export class Game implements System {
     // Рядом и на виду подпись не нужна: экран хоррора пустой.
     const show = down || (edge ? far > 4 : far > 9); return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh, show ? 1 : 0);
   }
-  dispose(): void { for (const f of this.off) f(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.glint.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
+  dispose(): void { for (const f of this.off) f(); this.sound.dispose(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.glint.dispose(); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
 }
