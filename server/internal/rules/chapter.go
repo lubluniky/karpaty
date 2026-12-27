@@ -197,6 +197,7 @@ func (r *Rules) nudge(q *quest, s *questState) {
 		return
 	}
 	r.turnOf(q, s)
+	r.tip(&q.Steps[s.Step], s)
 	if s.Told == 0 && s.T > hintAt {
 		s.Told = 1
 		r.emit(ev{what: proto.WhatToast, key: "quest." + q.key + ".hint"})
@@ -205,6 +206,24 @@ func (r *Rules) nudge(q *quest, s *questState) {
 		s.Told++
 		if k := r.reminder(q, s); k != "" {
 			r.talker.push(r, talk{Key: k, Pri: 3, Name: "remind"})
+		}
+	}
+}
+
+// tip goes to each of them once: whoever holds no tool has something to do as well.
+func (r *Rules) tip(st *step, s *questState) {
+	if st.Tip == nil || s.T < 4 {
+		return
+	}
+	for _, p := range r.g.Players {
+		key := st.Tip.Without
+		if count(p.Self.Slots, st.Tip.tool) > 0 {
+			key = st.Tip.With
+		}
+		if id := "tip:" + key + strconv.Itoa(int(p.Hero)); key != "" && r.up(p) && !r.s.Fired[id] {
+			r.s.Fired[id] = true
+			r.emitTo(p, ev{what: proto.WhatToast, dst: p.ID, key: key})
+			r.log(id, p)
 		}
 	}
 }

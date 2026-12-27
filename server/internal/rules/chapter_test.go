@@ -113,7 +113,8 @@ func (b *bot) sane() {
 			return
 		}
 		switch {
-		case b.on("depart", 0) && st.T > 60: // the other one sleeps
+		case b.on("depart", 0) && st.T > 60, // the other one sleeps
+			b.on("go_on", -1) && eng.Hand && b.p.Hero == 1: // somebody put it on again
 			if b.step(3, 0, -4.8, 0.5, false) && eng.Hand {
 				b.useIt(r.gauges.hand)
 			}
@@ -573,5 +574,17 @@ func TestFirstMinute(t *testing.T) {
 	}
 	if tick(t, g, 10); !r.questDone("radio") {
 		t.Error("the one behind cannot reach the radio and nothing goes on")
+	}
+}
+
+// In the wood both are told once what to do: the one with the axe and the one without.
+func TestTips(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	for !c.r.questDone("wood") && c.g.Now < 900 {
+		c.tick(t, nil)
+	}
+	log := strings.Join(c.log, "\n") + "\n"
+	if strings.Count(log, "tip:hint.chop0 a\n") != 1 || strings.Count(log, "tip:hint.gather1 b\n") != 1 || strings.Count(log, "tip:") != 2 {
+		t.Error("the tips:\n", c.tail(30))
 	}
 }
