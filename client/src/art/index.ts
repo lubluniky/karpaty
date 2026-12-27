@@ -4,6 +4,7 @@ import { Actor } from './actor.ts';
 import { initAssets, model, type Move } from './assets.ts';
 import { getFx, makeBurst } from './fx/index.ts';
 import { Hands } from './hands.ts';
+import { near } from './near.ts';
 import { Train, UNITS } from './train.ts';
 import type { ArtOptions, Body, Fx, HandsView, Jacket, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
 
@@ -22,6 +23,8 @@ export async function preloadArt(kinds: string[]): Promise<string[]> {
   const ids = kinds.flatMap((k) => FILES[k] ?? [`props/${k}`]), got = await Promise.all(ids.map((i) => model(i).catch((e: unknown) => { console.error(`art: ${i}`, e); return null; }))); return ids.filter((_, i) => !got[i]);
 }
 const item = (id: string, then?: (o: Object3D, mv: Record<string, Move>) => void): Object3D => { const g = new Group(); g.name = id; void model(`props/${id}`).then((m) => { if (m) { const o = m.root.clone(); g.add(o); then?.(o, m.info.mv ?? {}); } }); return g; };
+/** Та же вещь, что покажут руки: материал для света у самых глаз собирается при загрузке, а не в первом кадре. */
+export const createHeld = (id: string): Object3D => item(id, (o) => { near(o); o.traverse((n) => { n.castShadow = false; }); });
 let train: Train | null = null;
 export const createTrain = (): TrainView => train = new Train();
 /** Чья куртка — цвет, чья фигура — модель; одно от другого не зависит, выбирают игроки. Куртка в модели серая, цвет даём тут. */

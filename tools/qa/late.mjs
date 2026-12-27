@@ -24,11 +24,12 @@ export function watchLate() {
 export const late = (p) => p.evaluate(() => {
   const L = globalThis.karpatyLate, info = globalThis.karpaty?.engine?.renderer.info.programs ?? [], f = [...L.frames].sort((a, b) => a - b), q = (k) => Math.round((f[Math.min(f.length - 1, Math.floor(f.length * k))] ?? 0) * 10) / 10;
   return { load: L.load, frames: f.length, p50: q(0.5), p99: q(0.99), max: q(1), long: L.long, buffers: L.buffers, textures: L.textures,
-    programs: L.programs.map(({ o, ...e }) => { const m = info.find((k) => k.program === o); return { ...e, name: m?.name ?? '?', type: m?.type, key: m?.cacheKey?.slice(0, 700) ?? '' }; }) };
+    programs: L.programs.map(({ o, ...e }) => { const m = info.find((k) => k.program === o); const cut = (k) => k.cacheKey.split(','), near = m && info.filter((k) => k !== m && k.type === m.type && k.name === m.name).map((k) => { const a = cut(m), b = cut(k); return a.map((v, i) => (v === b[i] ? '' : `${i}: ${String(b[i]).slice(0, 40)} → ${v.slice(0, 40)}`)).filter(Boolean); }).sort((a, b) => a.length - b.length)[0];
+      return { ...e, name: m?.name ?? '?', type: m?.type, key: m?.cacheKey?.slice(0, 700) ?? '', near: near?.slice(0, 6).join('; ') }; }) };
 });
 export function tell(name, r) {
   console.log(`${name}: загрузка ${(r.load / 1000).toFixed(1)} с; после неё программ ${r.programs.length}, текстур ${r.textures.length}, больших буферов ${r.buffers.length}; кадров ${r.frames}, половина ${r.p50} мс, 99% ${r.p99} мс, худший ${r.max} мс, дольше 33 мс ${r.long.length}`);
-  for (const e of r.programs) console.log(`  программа ${e.t} с [${e.step}] ${e.name} ${e.type ?? ''} | ${e.from}${e.type === 'MeshDepthMaterial' ? ` | ${e.key.slice(0, 160)}` : ''}`);
+  for (const e of r.programs) console.log(`  программа ${e.t} с [${e.step}] ${e.name} ${e.type ?? ''} | ${e.from}${e.near ? ` | отличие ${e.near}` : ''}`);
   const by = new Map(); for (const e of [...r.textures.filter((q) => q.kpx >= 16).map((q) => ({ ...q, k: `текстура ${q.what}` })), ...r.buffers.map((q) => ({ ...q, k: `буфер ${q.kb} КБ` }))]) { const k = `${e.k} | ${e.from}`, v = by.get(k) ?? { n: 0, e }; v.n++; by.set(k, v); }
   for (const [k, v] of by) console.log(`  ${v.e.t} с [${v.e.step}] ×${v.n} ${k}`);
   for (const e of [...r.long].sort((a, b) => b.ms - a.ms).slice(0, 12)) console.log(`  кадр ${e.ms} мс на ${e.t} с [${e.step}]`);
@@ -41,6 +42,11 @@ if (process.argv[1]?.endsWith('late.mjs')) {
   const { POINTS, goto, launch, serve, openFrozen } = await import('./page.mjs'), { mkdirSync, readFileSync, writeFileSync } = await import('node:fs');
   const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? d : process.argv[i + 1]; }, qs = arg('q', 'high,low').split(','), out = arg('out', 'out/late'), json = (f) => JSON.parse(readFileSync(new URL(`../../data/${f}.json`, import.meta.url), 'utf8'));
   const items = Object.keys(json('items')), props = Object.entries(json('props')).filter(([, v]) => v.chapter <= 1).map(([k]) => k), srv = await serve(), b = await launch(), all = {}; mkdirSync(out, { recursive: true }); let bad = 0;
+  // --load 6: только время загрузки, без показа. Первая идёт с пустым кэшем шейдеров. Сравнивать две сборки — запускать обе разом: машина общая.
+  const loads = Number(arg('load', 0)); if (loads) {
+    const t = []; for (let i = 0; i < loads; i++) { const c = await b.newContext({ viewport: { width: 1194, height: 834 } }); await c.addInitScript(watchLate); const p = await openFrozen({ newContext: () => c }, srv.url, { page: `${POINTS.wagon.page}&q=${qs[0]}`, frozen: false }); await p.waitForFunction(() => globalThis.karpatyLate.load > 0, null, { timeout: 120000 }); t.push(await p.evaluate(() => globalThis.karpatyLate.load)); await c.close(); }
+    const w = t.slice(1).sort((x, y) => x - y); console.log(`загрузка, мс: первая ${t[0]}, дальше половина ${w[w.length >> 1]}, лучшая ${w[0]} (${t.join(' ')})`); await b.close(); srv.close(); process.exit(0);
+  }
   await Promise.all(qs.map(async (quality) => {
     // Обёртка ставится раньше остановленных часов, поэтому время кадров здесь настоящее.
     const c = await b.newContext({ viewport: { width: 1194, height: 834 } }); await c.addInitScript(watchLate); const own = { newContext: () => c }, p = await openFrozen(own, srv.url, { page: `${POINTS.wagon.page.replace('n=3', 'n=4')}&q=${quality}` });
@@ -59,7 +65,8 @@ if (process.argv[1]?.endsWith('late.mjs')) {
     await run('рубка ели', () => { const d = karpaty.world.data, h = karpaty.game.hero.at; let k = -1, m = 1e9; for (let i = 0; i < d.count; i++) if (d.types[d.type[i]] === 'spruce') { const q = Math.hypot(d.x[i] - h.x, d.z[i] - h.z); if (q < m) { m = q; k = i; } } karpaty.world.hit(k, 1, 0); karpatyStep(10); karpaty.world.setObject(k, 1, 0); karpatyStep(400); });
     await mark('ель на путях'); await goto(p, POINTS.fallen, 10); await run('ель распилена', () => { const d = karpaty.world.data; for (let i = 0; i < d.count; i++) if (d.types[d.type[i]] === 'fallen') karpaty.world.setObject(i, 1, 0); karpatyStep(60); });
     for (const n of ['low', 'mid', 'high']) await run(`качество ${n}`, (n) => { karpaty.engine.quality = n; karpatyStep(20); }, n);
-    const r = (all[quality] = await late(p)); r.long = []; tell(quality, r); bad += r.programs.length + r.textures.filter((q) => q.kpx >= 64).length; for (const e of new Set(p.errors)) console.log(`  консоль: ${e.slice(0, 200)}`);
+    const r = (all[quality] = await late(p)); r.long = []; tell(quality, r); bad += r.programs.length + r.buffers.length + r.textures.filter((q) => q.kpx >= 64 && !q.step.startsWith('качество')).length; // смена качества пересоздаёт буферы кадра: это не загрузка
+    for (const e of new Set(p.errors)) console.log(`  консоль: ${e.slice(0, 200)}`);
   }));
   await b.close(); srv.close(); writeFileSync(`${out}/late.json`, JSON.stringify(all, null, 1)); console.log(bad ? `после загрузки появилось: ${bad}` : 'после загрузки не собралось и не залилось ничего'); process.exit(bad ? 1 : 0);
 }

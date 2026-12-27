@@ -10,6 +10,7 @@ import { fakeWorld } from '../world/data.ts';
 import type { World } from '../world/types.ts';
 import type { Art, Audio } from './art.ts';
 import { createFakeNet, type FakeNet, type FakeOptions } from './fakeNet.ts';
+import { rehearse } from './cast.ts';
 import { ITEMS, PROPS } from './data.ts';
 import { Game } from './game.ts';
 import { BARE, mixArt } from './mix.ts';
@@ -56,12 +57,12 @@ export async function boot(canvas: HTMLCanvasElement, root: HTMLElement, o: Boot
     const last = engine.post; if (createPost) { engine.post = createPost({ air: (w as World & { air?: unknown }).air }); last?.dispose?.(); bright(ui.settings.brightness); } setMood?.(engine, `ch${n}`, 1);
     app.world = w; engine.add(w); ui.loading(0.8, 'ui.loading.world');
     if (fake) (net as FakeNet).bind(w); else net.setWorld(w.data.rail, TRAIN.frames, (x, z) => w.height(x, z));
-    if (old) await engine.warm(); game!.setWorld(w); if (old) ui.loading(1);
+    if (old) await rehearse(engine, game!, art, n); game!.setWorld(w); if (old) ui.loading(1);
   };
   net.on('chapter', () => { const n = net.state.chapter; busy = busy.then(() => enter(n)).catch((e: unknown) => { console.error('глава не загрузилась', e); ui.loading(1, 'ui.loading.failed'); }); });
   await enter(net.state.chapter || 1);
   engine.add({ update(dt) { art.updateArt(dt, engine.camera); ui.update(dt); } });
-  game.beings.warm('passenger', 4); await engine.start(); ui.loading(1);
+  await rehearse(engine, game, art, chapter); ui.loading(1);
 
   document.addEventListener('visibilitychange', () => { (audio as Audio & { pause?: (on: boolean) => void }).pause?.(document.hidden); });
   if (o.auto) {

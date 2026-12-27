@@ -67,6 +67,10 @@ export class Beings {
   }
   /** Собрать монстров заранее: первая волна не дёрнет кадр. */
   warm(kind: string, n: number): void { const p = this.pool.get(kind) ?? []; this.pool.set(kind, p); while (p.length < n) p.push(this.art.createMonster(kind)); }
+  /** Напарник любой фигуры в любой куртке: кто сядет рядом, до входа неизвестно. */
+  warmMates(): void { for (const j of ['mustard', 'navy'] as const) for (const b of ['m', 'f'] as const) { const k = `${j}-${b}`; if (!this.pool.get(k)?.length) this.pool.set(k, [this.art.createPartner(j, b)]); } }
+  /** Всех, кто ждёт выхода, — на сцену репетиции. */
+  stage(to: Object3D): void { for (const l of this.pool.values()) for (const a of l) to.add(a.root); }
   clear(): void { for (const v of [...this.map.values(), ...this.gone]) this.drop(v); this.gone.length = 0; this.mate = null; }
   dispose(): void { for (const f of this.off) f(); this.clear(); for (const p of this.pool.values()) for (const a of p) a.dispose(); this.pool.clear(); }
 
