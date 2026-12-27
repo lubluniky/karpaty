@@ -63,7 +63,7 @@ export class Feedback {
       case What.stoke: if (!own) { const p = this.at(dst, e, 0); fx.burst('sparks', p); a.play('stoke', p); } break;
       case What.door: a.play('door', this.at(dst, e, 1)); break;
       case What.steam: a.play('steam', this.at(dst, e, 0)); break;
-      case What.whistle: { const p = this.at(dst ?? src, e, 0); a.play('whistle', p); this.shake(p, 0.2); break; }
+      case What.whistle: { const p = this.at(dst ?? src, e, 0); a.play('whistle', p); this.roll.blow(); this.shake(p, 0.2); break; }
       case What.bang: { const p = this.at(dst ?? src, e, 1); a.play(e.key === 'roof' ? 'roof_palm' : 'bang', p); this.shake(p, 0.22); break; }
       case What.climb: a.play('climb', this.at(src, e, 1)); break;
       case What.fall: a.play('fall', this.at(dst ?? src, e, 0.3)); break;
