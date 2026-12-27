@@ -58,13 +58,14 @@ globalThis.startBrain = async (first) => {
     if (step(1, 0, -1.7, 0.4) && s.train.fire <= want) act({ do: Do.stoke }, 1.4);
   };
   const fill = () => { const b = find('woodbox'); if (b && step(1, 0, -2.4, 0.5)) act({ do: Do.use, id: b.id }, 1.2); };
-  const q = (id) => s.quests.find((x) => x.id === id && !x.done);
+  const bare = (id) => id.replace(/^ch\d+\./, ''), q = (id) => s.quests.find((x) => bare(x.id) === id && !x.done);
   const plan = () => {
     const m = mate(), list = s.quests.filter((x) => !x.done), at = list[0]; if (!m) { press(false); bot.job = 'жду напарника'; return; }
     if (m.state & 2) { bot.job = 'поднимаю'; if (step(m.frame, m.x, m.z, 1.1)) { look(m); act({ do: Do.revive, id: m.id }, 6); } return; }
     if (fight()) return;
     if (s.self.hp < 55 && count('bandage')) act({ do: Do.eat, item: s.items.indexOf('bandage') }, 1);
-    if (!at) { bot.job = 'заданий нет'; press(false); return; } bot.job = `${at.id}.${at.step}`; let w;
+    // Сервер не начнёт главу, пока оба не скажут «вижу игру». Если клиент промолчал три секунды, говорим за него и записываем это как беду.
+    if (!at) { bot.job = 'заданий нет'; press(false); if (!s.quests.length && !bot.nudged && now - born > 3) { bot.nudged = true; z.net.act({ do: 19 }); } return; } bot.job = `${bare(at.id)}.${at.step}`; let w;
     if ((w = q('wake'))) { const t = first ? 'ticket_left' : 'ticket_right'; if (w.step === 0) { const e = find(t) ?? all().find((x) => x.typeName.startsWith('ticket') && x.kind === 3); if (e && !s.self.slots.some((x) => x.n && s.items[x.item].startsWith('ticket'))) use(e, 0.45); else press(false); } else { const mine = s.items.find((n, i) => n.startsWith('ticket') && s.self.slots.some((x) => x.n && x.item === i)); if (mine) hold(mine); if (step(m.frame, m.x, m.z, 1.3)) look(m); } return; }
     if (q('radio')) { const r = find('radio'); if (r && step(1, first ? -0.3 : 0.3, -1.7, 0.45) ) { look(r); act({ do: Do.talk, id: r.id }, 3); } return; }
     if (q('axe')) { const e = find('axe'); if (e && first) use(e, 0.5); else press(false); return; }
@@ -84,8 +85,9 @@ globalThis.startBrain = async (first) => {
     if (first) { const t = s.train, r = find('throttle'); if (t.throttle === 0 && t.pressure > 48 && m.frame) { if (step(1, 0.3, -1.8, 0.35)) act({ do: Do.throttle, id: r?.id, n: 100 }, 2); return; } return stoke(60); }
     step(2, 0, h.frame === 2 ? 2.4 * Math.sin(now / 9) : 2, 0.6);
   };
+  let born = 0;
   const beat = () => {
-    if (!bot.alive) { press(false); return; } requestAnimationFrame(beat); now = performance.now() / 1000; const m = me(); if (s.link !== 'open' || !z.game.placed || !m) { press(false); return; }
+    if (!bot.alive) { press(false); return; } requestAnimationFrame(beat); now = performance.now() / 1000; born ||= now; const m = me(); if (s.link !== 'open' || !z.game.placed || !m) { press(false); return; }
     const down = (m.state & 2) !== 0; if (down && !wasDown) bot.downs++; wasDown = down; if (down) { press(false); return; }
     // Упёрся: полсекунды в сторону; дерево, к которому не пройти, откладываем.
     if (key && Math.hypot(h.x - lastX, h.z - lastZ) < 0.25) { if (now - stuckAt > 1.2) { dodge = now + 0.6; stuckAt = now; bot.stuck = (bot.stuck ?? 0) + 1; if (bot.stuck % 5 === 0 && tree >= 0) { barred.set(tree, now + 60); tree = -1; } } } else { lastX = h.x; lastZ = h.z; stuckAt = now; }
