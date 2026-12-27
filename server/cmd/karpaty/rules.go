@@ -1,6 +1,9 @@
 package main
 
-import "karpaty/internal/game"
+import (
+	"karpaty/internal/game"
+	"karpaty/internal/rules"
+)
 
-// newRules picks the rules of the game. Until package rules is ready the demo plays.
-func newRules() game.Rules { return &game.Demo{Monsters: 12} }
+// newRules picks the rules of the game. game.Demo is the other choice, to measure the core alone.
+func newRules() game.Rules { return rules.New() }

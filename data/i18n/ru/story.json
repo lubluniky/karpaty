@@ -188,5 +188,21 @@
  "name.speaker": "Громкоговоритель",
  "name.passenger": "Безбилетник",
  "name.mustard": "Горчичная куртка",
- "name.blue": "Синяя куртка"
+ "name.blue": "Синяя куртка",
+ "place.platform.name": "ОСТАНОВКА ПО ТРЕБОВАНИЮ",
+ "place.platform.sign": "Требование принято",
+ "place.platform.timetable.title": "До ст. «Свитанок»",
+ "place.platform.timetable.head": "Поезд\tВремя\tСтатус",
+ "place.platform.timetable.1": "116\t03:33\tотбыл",
+ "place.platform.timetable.2": "117\t03:33\tотбыл",
+ "place.platform.timetable.3": "118\t03:33\tотбыл",
+ "place.platform.timetable.4": "119\t03:33\tстоит",
+ "place.platform.timetable.5": "120\t03:33\tожидается",
+ "place.platform.timetable.foot": "Обратных поездов нет",
+ "place.hut.door": "Открываю только двоим",
+ "note.ch1.guard.title": "Тетрадь обходчика",
+ "note.ch1.guard": "Опять стоят у путей. Ровно, с чемоданами.\nПосветил. Отошли немного и встали.\nОдин спросил, свободно ли у меня.\nГаля пошла за водой. Ведро тут.\nГляну, где она. Я на минутку.",
+ "look.hut.stove": "Печь ещё тёплая.",
+ "look.hut.bed": "Одеяло откинуто. С одной стороны.",
+ "look.hut.bucket": "Ведро. Сухое."
 }

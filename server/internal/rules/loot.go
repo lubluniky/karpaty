@@ -1,0 +1,163 @@
+package rules
+
+import (
+	"math"
+
+	"karpaty/internal/game"
+	"karpaty/internal/proto"
+)
+
+// Loot is a thing that lies somewhere.
+type Loot struct {
+	Till  float64 // when it is gone
+	From  uint16  // who dropped it: it does not jump back at once
+	Wait  float32
+	Glow  float32 // seconds it still burns
+	Still bool    // one has to take it by hand
+	For   uint8   // only for hero For-1
+}
+
+func loot(e *game.Entity) *Loot {
+	l, _ := e.Data.(*Loot)
+	if l == nil {
+		l = &Loot{}
+		e.Data = l
+	}
+	return l
+}
+
+func (r *Rules) lay(item, n uint16, frame uint8, x, y, z float32, from uint16) *game.Entity {
+	if len(r.items) >= r.d.World.MaxItems { // the oldest goes
+		old := r.items[0]
+		for _, e := range r.items {
+			if loot(e).Till < loot(old).Till {
+				old = e
+			}
+		}
+		r.items = without(r.items, old)
+		r.g.Remove(old)
+	}
+	e := r.g.Spawn(proto.KindItem, item, x, z)
+	r.g.SetFrame(e, frame, x, y, z)
+	e.Yaw = r.g.Rand.Float32() * 6
+	e.Value = n
+	*loot(e) = Loot{Till: r.g.Now + r.d.World.ItemLife, From: from, Wait: 2.5}
+	r.items = append(r.items, e)
+	return e
+}
+
+// loot jumps into the bag of who comes by.
+func (r *Rules) loot(dt float32) {
+	for i := len(r.items) - 1; i >= 0; i-- {
+		e := r.items[i]
+		l := loot(e)
+		l.Wait -= dt
+		if l.Glow > 0 {
+			if l.Glow -= dt; l.Glow <= 0 {
+				l.Till = 0
+			}
+		}
+		if r.g.Now > l.Till {
+			r.items = without(r.items, e)
+			r.g.Remove(e)
+			continue
+		}
+		if l.Glow > 0 || l.Still {
+			continue
+		}
+		for _, p := range r.g.Players {
+			if r.up(p) && p.Frame == e.Frame && (l.From != p.ID || l.Wait < 0) && hyp(p.X-e.X, p.Z-e.Z) < 0.9 && r.take(p, e) {
+				break
+			}
+		}
+	}
+}
+
+// take a thing into the bag; true if nothing is left of it.
+func (r *Rules) take(p *game.Player, e *game.Entity) bool {
+	if e.Kind != proto.KindItem || !e.Alive() || loot(e).Glow > 0 {
+		return false
+	}
+	if between(p.Entity, e) > r.d.Hero.UseReach {
+		r.fail(p, "far")
+		return false
+	}
+	if f := loot(e).For; f != 0 && f != p.Hero+1 && r.online() > 1 {
+		r.fail(p, "not_yours")
+		return false
+	}
+	left := put(p.Self.Slots, e.Type, e.Value, r.d.it(e.Type).Stack)
+	if left == e.Value {
+		r.fail(p, "bag")
+		return false
+	}
+	r.emit(ev{what: proto.WhatPick, src: p.ID, dst: e.ID, typ: e.Type, n: int(e.Value - left)})
+	r.log("pick", p)
+	p.Touch()
+	if p.Self.Held == 0 && r.d.it(e.Type).Slot == "hand" {
+		p.Self.Held = e.Type
+	}
+	if e.Value = left; left > 0 {
+		return false
+	}
+	r.items = without(r.items, e)
+	r.g.Remove(e)
+	return true
+}
+
+// gain puts things in the bag; what does not fit falls at the feet.
+func (r *Rules) gain(p *game.Player, item, n uint16) {
+	if n == 0 {
+		return
+	}
+	left := put(p.Self.Slots, item, n, r.d.it(item).Stack)
+	if n > left {
+		r.emit(ev{what: proto.WhatPick, src: p.ID, typ: item, n: int(n - left)})
+		p.Touch()
+	}
+	if left > 0 {
+		r.fail(p, "bag")
+		r.lay(item, left, p.Frame, p.X, p.Y, p.Z, p.ID)
+	}
+}
+
+func (r *Rules) drop(p *game.Player, slot, n int) {
+	if slot >= len(p.Self.Slots) || p.Self.Slots[slot].Item == 0 {
+		return
+	}
+	s := &p.Self.Slots[slot]
+	if n <= 0 || n > int(s.N) {
+		n = int(s.N)
+	}
+	x, z := math.Sincos(float64(p.Yaw))
+	k := float32(1)
+	if p.Frame != 0 {
+		k = 0.4
+	}
+	r.lay(s.Item, uint16(n), p.Frame, p.X+float32(x)*k, p.Y, p.Z+float32(z)*k, p.ID)
+	if s.N -= uint16(n); s.N == 0 {
+		*s = proto.Slot{}
+	}
+	p.Touch()
+}
+
+// toss throws a thing: a flare burns where it falls and keeps them off.
+func (r *Rules) toss(p *game.Player, item uint16, x, z float32) {
+	h := hero(p)
+	d := r.d.it(item)
+	if h.cool > 0 || d.Throw == 0 || !take(p.Self.Slots, item, 1) {
+		return
+	}
+	if d := hyp(x-p.WX, z-p.WZ); d > 18 {
+		x, z = p.WX+(x-p.WX)*18/d, p.WZ+(z-p.WZ)*18/d
+	}
+	h.cool = 0.7 * r.tire(h, r.d.Hero.SwingCost)
+	p.Touch()
+	r.emit(ev{what: proto.WhatSound, src: p.ID, typ: item, x: x, z: z, key: "throw"})
+	if d.Glow > 0 {
+		loot(r.lay(item, 1, 0, x, 0, z, p.ID)).Glow = d.Glow
+	}
+	if d.Scares {
+		r.scare(x, z, 7, 3)
+	}
+}
