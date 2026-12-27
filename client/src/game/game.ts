@@ -22,6 +22,8 @@ import { Breath } from './steam.ts';
 import { car } from './train.ts';
 import { Rolling } from './trainview.ts';
 
+/** Конец рычага от его точки в train.json, м: отпущен и дожат. Замерено по модели кабины. */
+const LEVER: Record<string, readonly (readonly [number, number, number])[]> = { throttle: [[0.06, 0.09, -0.23], [0.07, -0.37, -0.23]], brake: [[-0.04, 0, -0.03], [0.29, 0, -0.04]], whistle: [[0, -0.05, 0], [0, -0.11, 0]] };
 const GLOW: ReadonlySet<string> = new Set(['pick', 'stoke', 'throttle', 'brake', 'whistle', 'radio', 'open', 'use', 'build', 'fill']);
 /** Небо и воздух мира, если он их уже поднял. */
 interface Skies { weather?: { set(w: number, power: number, seconds: number): void }; air?: Air }
@@ -85,7 +87,7 @@ export class Game implements System {
     this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null);
     if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
     this.beings.update(dt, h, w); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
-    const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(item); this.hands.update(dt, h, this.eyes);
+    const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(item); this.hands.grab = this.lever(); this.hands.update(dt, h, this.eyes);
     const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); g.goal = lit ? 0.55 : 0; g.update(dt, 9);
     // Дверца топки приоткрывается, когда к ней тянутся с дровами.
     const door = this.reach.deed === 'stoke' ? 1 : 0; if (Math.abs(door - this.hatch) > 0.002) { this.hatch += (door - this.hatch) * Math.min(1, dt * 7); this.roll.view.setDoor(0, 'fire', this.hatch); }
@@ -99,6 +101,11 @@ export class Game implements System {
   }
   private onTrack(w: World): boolean { const q = w as World & { nearestS?: (x: number, z: number) => number }; void q; for (let f = 1; f < this.q.net.state.frames.length; f++) { const p = this.q.net.state.frames[f]; if (p && Math.hypot(p.x - this.hero.at.x, p.z - this.hero.at.z) < 6) return true; } return false; }
 
+  /** Конец рычага, к которому тянемся, от глаз: кисть ложится на рукоять, а не на подпись. */
+  private lever(): Vector3 | null {
+    const d = this.reach.deed, t = this.q.net.state.train, l = LEVER[d], a = l?.[(d === 'throttle' ? t.throttle : d === 'brake' ? t.brake : 0) > 50 ? 1 : 0], car = this.hero.frame ? this.roll.groups[this.hero.frame] : null;
+    return a && car ? this.v.set(a[0], a[1], a[2]).applyQuaternion(car.quaternion).add(this.reach.spot).sub(this.eyes.pos) : null;
+  }
   /** Луч выходит из руки, чуть отстаёт от взгляда и дрожит вместе с шагом. */
   private light(dt: number, on: boolean, item: string | null): void {
     const t = this.torch, q = ITEMS.flashlight, e = this.eyes, l = this.headlight, k = 1 - Math.exp(-dt * 14);
