@@ -1,0 +1,432 @@
+package rules
+
+import (
+	"math"
+	"math/rand"
+
+	"karpaty/internal/game"
+	"karpaty/internal/proto"
+)
+
+// bot plays like a person who is not in a hurry: it reads the quests, walks on its feet, looks
+// where it goes, thinks between two things and is late with every answer.
+type bot struct {
+	g     *game.Game
+	r     *Rules
+	p     *game.Player
+	rnd   *rand.Rand
+	skill float64 // 0 a beginner, 1 at home here
+
+	think  float64 // until then it stands and thinks
+	job    string
+	next   float64 // the next act
+	foe    *game.Entity
+	seen   float64 // when it saw the foe
+	target int     // object to cut
+	bored  float64 // seconds when nothing happened around
+	dodged bool
+}
+
+func (b *bot) do(a proto.Act) { b.g.Do(b.p, &a) }
+
+func (b *bot) useIt(e *game.Entity) {
+	if b.g.Now < b.next {
+		return
+	}
+	b.next = b.g.Now + 0.45 + b.rnd.Float64()*0.4
+	b.do(proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: e.ID})
+}
+
+// step walks towards a place in a frame; true when there.
+func (b *bot) step(frame uint8, x, z, near float32, run bool) bool {
+	p, r := b.p, b.r
+	speed := r.d.Hero.Walk
+	if run && !hero(p).Tired {
+		speed = r.d.Hero.Run
+	}
+	speed *= min(1, p.SpeedK*6.5/r.d.Hero.Run)
+	d := speed / game.Rate
+	walk := func(tx, tz float32) bool {
+		dx, dz := tx-p.X, tz-p.Z
+		l := hyp(dx, dz)
+		if l < 0.05 {
+			return true
+		}
+		k := min(1, d/l)
+		b.g.Walk(p, p.Frame, p.X+dx*k, p.Y, p.Z+dz*k, float32(math.Atan2(float64(dx), float64(dz))))
+		return l <= d
+	}
+	if p.Frame == frame {
+		if hyp(x-p.X, z-p.Z) <= near {
+			return true
+		}
+		if frame != 0 && max(z-p.Z, p.Z-z) > 0.6 && max(p.X, -p.X) > 0.25 {
+			walk(0, p.Z) // to the aisle first
+			return false
+		}
+		if frame != 0 {
+			b.openAhead(z)
+			if max(z-p.Z, p.Z-z) > 0.3 {
+				walk(0, z)
+				return false
+			}
+		}
+		walk(x, z)
+		return false
+	}
+	if p.Frame != 0 && frame != 0 { // along the train
+		sign := float32(1)
+		if frame > p.Frame {
+			sign = -1
+		}
+		end := r.d.train.Frames[p.Frame-1].Len/2 - 0.3
+		if p.Frame == 1 {
+			end = 3.2
+		}
+		b.openAhead(sign * end)
+		if max(p.X, -p.X) > 0.25 {
+			walk(0, p.Z)
+			return false
+		}
+		if walk(0, sign*end) {
+			n := uint8(int(p.Frame) - int(sign))
+			z := -sign * (r.d.train.Frames[n-1].Len/2 - 0.3)
+			if n == 1 {
+				z = -3.2
+			}
+			b.g.Walk(p, n, 0, r.d.train.Frames[n-1].Floor, z, p.Yaw)
+		}
+		return false
+	}
+	// On or off by the nearest step.
+	best, bd := 0, float32(1e9)
+	wx, wz := x, z
+	if frame != 0 {
+		wx, _, wz = b.g.WorldOf(frame, x, 1, z)
+	}
+	for i := range r.entries {
+		n := &r.entries[i]
+		if n.win != nil || p.Frame != 0 && n.frame != p.Frame || frame != 0 && n.frame != frame && p.Frame == 0 && frame != 1 {
+			continue
+		}
+		if frame == 1 && n.frame != 1 {
+			continue
+		}
+		ex, _, ez := b.g.WorldOf(n.frame, n.x, n.y, n.z)
+		if l := hyp(ex-p.WX, ez-p.WZ) + hyp(ex-wx, ez-wz); l < bd {
+			best, bd = i, l
+		}
+	}
+	n := &r.entries[best]
+	ex, _, ez := b.g.WorldOf(n.frame, n.x, n.y, n.z)
+	if p.Frame == 0 {
+		if hyp(ex-p.X, ez-p.Z) < 0.7 {
+			b.g.Walk(p, n.frame, n.in[0], r.d.train.Frames[n.frame-1].Floor, n.in[1], p.Yaw)
+			return false
+		}
+		walk(ex, ez)
+		return false
+	}
+	if hyp(n.in[0]-p.X, n.in[1]-p.Z) < 0.5 {
+		if b.g.Train.V < 1 {
+			b.g.Walk(p, 0, ex, 0, ez, p.Yaw)
+		}
+		return false
+	}
+	if max(n.in[1]-p.Z, p.Z-n.in[1]) > 0.3 {
+		b.openAhead(n.in[1])
+		if max(p.X, -p.X) > 0.25 {
+			walk(0, p.Z)
+		} else {
+			walk(0, n.in[1])
+		}
+	} else {
+		walk(n.in[0], n.in[1])
+	}
+	return false
+}
+
+// openAhead opens the door between here and z of the car.
+func (b *bot) openAhead(z float32) {
+	for _, d := range b.r.doors {
+		if d.Frame == b.p.Frame && d.State&(buildOpen|buildBroken) == 0 && max(d.X, -d.X) < 0.5 && (d.Z-b.p.Z)*(d.Z-z) < 0 && max(d.Z-b.p.Z, b.p.Z-d.Z) < 1.2 {
+			b.useIt(d)
+		}
+	}
+}
+
+func (b *bot) hold(item uint16) {
+	if b.p.Self.Held == item || b.g.Now < b.next {
+		return
+	}
+	for i, s := range b.p.Self.Slots {
+		if s.Item == item {
+			b.do(proto.Act{Do: proto.DoEquip, Has: proto.ActHasN, N: uint16(i)})
+			b.next = b.g.Now + 0.3
+			return
+		}
+	}
+}
+
+func (b *bot) weapon() {
+	if count(b.p.Self.Slots, b.r.d.axe) > 0 {
+		b.hold(b.r.d.axe)
+	} else {
+		b.hold(b.r.d.flashlight)
+	}
+}
+
+// fight answers whoever is close. true while it is busy with it.
+func (b *bot) fight() bool {
+	p, r := b.p, b.r
+	var foe *game.Entity
+	bd := float32(7)
+	for _, e := range r.mons {
+		m := mon(e)
+		if m.Mode == modeWatch || m.Mode == modeQueue || m.Mode == modeFade || m.Mode == modeFlee || m.Mode == modeJump {
+			continue
+		}
+		d := between(p.Entity, e)
+		if e.Frame != p.Frame {
+			d *= 1.8
+		}
+		if d < bd {
+			foe, bd = e, d
+		}
+	}
+	if foe == nil {
+		b.foe = nil
+		return false
+	}
+	if b.foe != foe {
+		b.foe, b.seen, b.dodged = foe, b.g.Now, false
+	}
+	late := 0.75 - 0.4*b.skill
+	if b.g.Now-b.seen < late {
+		return true
+	}
+	if h := hero(p); h.Off {
+		b.do(proto.Act{Do: proto.DoLight})
+	}
+	r.look(p.Entity, foe.WX, foe.WZ)
+	b.weapon()
+	m := mon(foe)
+	reach := max(r.d.it(p.Self.Held).Reach, r.d.Hero.Reach) + foe.R
+	if m.Wind > 0 && !b.dodged && bd < 2.4 {
+		b.dodged = true
+		if b.rnd.Float64() < 0.2+0.5*b.skill {
+			b.do(proto.Act{Do: proto.DoDodge})
+		}
+	}
+	if m.Wind <= 0 {
+		b.dodged = false
+	}
+	if between(p.Entity, foe) < reach-0.2 && r.touchable(p, foe) {
+		if hero(p).cool <= 0 && b.rnd.Float64() < 0.25+0.3*b.skill {
+			b.do(proto.Act{Do: proto.DoAttack, Has: proto.ActHasId, Id: foe.ID})
+		}
+		return true
+	}
+	// Go to them only in the same car or if they are near on the ground.
+	if foe.Frame == p.Frame && bd > 1.4 && (p.Frame != 0 || bd < 5) && m.Beam == 0 {
+		x, z := foe.X, foe.Z
+		if p.Frame != 0 {
+			x = clamp(x, -0.8, 0.8)
+		}
+		b.step(p.Frame, x, z, 1.3, false)
+		r.look(p.Entity, foe.WX, foe.WZ)
+	}
+	return foe.Frame == p.Frame || bd < 4
+}
+
+func (b *bot) quest(id string) (int, bool) {
+	i := b.r.ch.quest(id)
+	return b.r.s.Quests[i].Step, b.r.s.Quests[i].On && !b.r.s.Quests[i].Done
+}
+
+func (b *bot) pause(job string, sec float64) {
+	if b.job != job {
+		b.job = job
+		b.think = b.g.Now + sec*(1.6-b.skill)*(0.5+b.rnd.Float64())
+	}
+}
+
+func (b *bot) tick() {
+	g, r, p := b.g, b.r, b.p
+	h := hero(p)
+	if h.Down > 0 || !p.Online {
+		return
+	}
+	m := r.mate(p)
+	if m != nil && hero(m).Down > 0 && (b.foe == nil || between(p.Entity, b.foe) > 3) { // first of all
+		if b.step(m.Frame, m.X, m.Z, 1.2, true) && !h.hands.on {
+			b.do(proto.Act{Do: proto.DoRevive, Has: proto.ActHasId, Id: m.ID})
+		}
+		b.fight()
+		return
+	}
+	if b.fight() {
+		b.bored = g.Now
+		return
+	}
+	if h.HP < 55 {
+		if it, _ := r.d.item("bandage"); count(p.Self.Slots, it) > 0 && b.g.Now > b.next {
+			b.do(proto.Act{Do: proto.DoEat, Has: proto.ActHasItem, Item: it})
+			b.next = g.Now + 1
+		}
+	}
+	first := p.Hero == 0 || m == nil
+	ga := &r.gauges
+	eng := &r.s.Engine
+	switch {
+	case b.on("wake", 0):
+		b.pause("ticket", 6)
+		for _, e := range r.items {
+			if e.Type == r.d.tickets[p.Hero&1] && g.Now > b.think && b.step(e.Frame, e.X*0.3, e.Z, 0.4, false) {
+				b.useIt(e)
+				break
+			}
+		}
+		if m == nil { // alone: both halves
+			for _, e := range r.items {
+				if e.Type == r.d.tickets[1] && count(p.Self.Slots, r.d.tickets[0]) > 0 && b.step(e.Frame, e.X*0.3, e.Z, 0.4, false) {
+					b.useIt(e)
+					break
+				}
+			}
+		}
+	case b.on("wake", 1):
+		b.pause("hold", 5)
+		if g.Now > b.think {
+			b.hold(r.d.tickets[p.Hero&1])
+			if m == nil || b.step(m.Frame, m.X, m.Z, 1.2, false) {
+				if m != nil {
+					r.look(p.Entity, m.WX, m.WZ)
+				}
+			}
+		}
+	case b.on("radio", -1):
+		b.pause("radio", 9)
+		if g.Now > b.think && r.s.Used["radio"]&(1<<p.Hero) == 0 && b.step(1, -0.3*float32(1-2*int(p.Hero&1)), -1.7, 0.5, false) {
+			b.useIt(ga.radio)
+		}
+	case b.on("axe", 0):
+		b.pause("axe", 5)
+		for _, e := range r.items {
+			if first && e.Type == r.d.axe && g.Now > b.think && b.step(e.Frame, 0, -2.2, 0.5, false) {
+				b.useIt(e)
+				break
+			}
+		}
+	case b.on("wood", 0):
+		b.pause("wood", 6)
+		if g.Now > b.think {
+			b.weapon()
+			b.cut()
+		}
+	case b.on("steam", -1):
+		b.pause("steam", 4)
+		if first {
+			b.stoke(65)
+		} else if count(p.Self.Slots, r.d.wood) > 0 && b.step(1, 0, -2.4, 0.5, false) {
+			for _, e := range r.fix[1] {
+				if r.d.types[e.Type] == "woodbox" {
+					b.useIt(e)
+				}
+			}
+		}
+	case b.on("depart", 0):
+		b.pause("brake", 5)
+		if first {
+			b.stoke(65)
+		}
+		if g.Now > b.think && (!first || m == nil) && b.step(3, 0, -4.8, 0.5, false) && eng.Hand {
+			b.useIt(ga.hand)
+		}
+	case b.on("depart", -1), b.on("ride", -1), b.on("go_on", -1), r.tree == nil && !r.s.Done:
+		b.pause("go", 4)
+		if first {
+			if eng.Throttle == 0 && r.aboard() && eng.Pressure > r.d.train.Boiler.DepartAt+3 && !eng.Hand && g.Now > b.think {
+				if b.step(1, 0.3, -1.8, 0.4, false) {
+					b.useIt(ga.throttle)
+				}
+				return
+			}
+			b.stoke(60)
+		} else if p.Frame != 2 {
+			b.step(2, 0, 2, 1, p.Frame == 0)
+		} else {
+			b.step(2, 0, 3*float32(math.Sin(g.Now/9)), 0.6, false) // up and down the car
+		}
+	case b.on("tree", 0):
+		b.pause("tree", 7)
+		if g.Now < b.think {
+			return
+		}
+		if first && count(p.Self.Slots, r.d.saw) == 0 && (m == nil || count(m.Self.Slots, r.d.saw) == 0) {
+			for _, e := range r.items {
+				if e.Type == r.d.saw && b.step(e.Frame, 0.2, e.Z, 0.5, false) {
+					b.useIt(e)
+					break
+				}
+			}
+			return
+		}
+		side := 1.4 - 2.8*float32(p.Hero&1)
+		if b.step(0, r.tree.X+side, r.tree.Z, 0.5, true) && !h.hands.on {
+			b.useIt(r.tree)
+		}
+	}
+}
+
+func (b *bot) on(id string, step int) bool {
+	s, ok := b.quest(id)
+	return ok && (step < 0 || s == step)
+}
+
+// cut finds wood around the train, and brings it to the fire when the bag is heavy.
+func (b *bot) cut() {
+	p, r, g := b.p, b.r, b.g
+	if hero(p).Off {
+		b.do(proto.Act{Do: proto.DoLight})
+	}
+	if b.target < 0 || g.Objects[b.target].State != 0 {
+		b.target = -1
+		best := float32(1e9)
+		tx, _, tz := g.WorldOf(2, 0, 0, 0)
+		g.NearObjects(tx, tz, 55, func(i int, o *game.Object) bool {
+			d := r.kinds[o.Type]
+			if o.State != 0 || d == nil || d.gives != r.d.wood {
+				return true
+			}
+			side := float32(0)
+			if (i&1 == 0) == (p.Hero == 0) {
+				side = 4 // not the same one as the friend
+			}
+			if l := hyp(o.X-p.WX, o.Z-p.WZ) + side + b.rnd.Float32()*8; l < best {
+				b.target, best = i, l
+			}
+			return true
+		})
+		b.think = g.Now + 1.5*(1.5-b.skill)
+		return
+	}
+	o := &g.Objects[b.target]
+	if b.step(0, o.X, o.Z, o.R+1.3, false) {
+		r.look(p.Entity, o.X, o.Z)
+		if hero(p).cool <= 0 {
+			b.do(proto.Act{Do: proto.DoWork, Has: proto.ActHasObj, Obj: uint16(b.target)})
+		}
+	}
+}
+
+func (b *bot) stoke(want float32) {
+	r := b.r
+	if r.s.Engine.Fire > want && b.p.Frame == 1 {
+		return
+	}
+	if b.step(1, 0, -1.7, 0.4, b.p.Frame == 0) && r.s.Engine.Fire <= want && b.g.Now > b.next {
+		b.next = b.g.Now + 1.3 + b.rnd.Float64()*1.2
+		b.do(proto.Act{Do: proto.DoStoke})
+	}
+}
