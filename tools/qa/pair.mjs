@@ -77,6 +77,8 @@ async function enter(two, name, say, bad) {
   }));
 }
 
+/** Побочные задания: глава кончается и без них. */
+const SIDE = new Set(readdirSync('data/chapters').filter((f) => /^ch\d+\.json$/.test(f)).flatMap((f) => (JSON.parse(readFileSync(`data/chapters/${f}`, 'utf8')).quests ?? []).filter((q) => q.side).map((q) => `${/\d+/.exec(f)[0]}.${q.id}`)));
 /** Следующая глава готова: черновик сервер сам не включает. */
 const ready = (n) => { const f = `data/chapters/ch${n}.json`; return existsSync(f) && !JSON.parse(readFileSync(f, 'utf8')).draft; };
 
@@ -107,7 +109,7 @@ async function play(name, from, stopAfter, seed) {
       for (const [i, r] of [x, y].entries()) if (r.bot?.peek) { await shot(`жму-${String(++peeks).padStart(2, '0')}-${r.bot.peek}`, i); const v = await visible(two[i]).catch((e) => ({ name: String(e).slice(0, 120), px: 0, all: 1 })); if (v) { eyed.add(v.name); say(`видно ли ${v.name}: ${v.px} точек (${r.bot.peek}, ${i ? 'палец' : 'клавиши'}, шум ${v.noise}, кадр ${Math.round(100 * v.lit / v.all)} %)${v.px ? '' : ` ${v.why}`}`); if (!v.lit) bad.push('проверка видимости: кадр пустой, выводов нет'); else if (v.px - v.noise < v.all * SEEN && !r.bot.peek.endsWith('attack')) bad.push(`${i ? 'палец' : 'клавиши'}: кнопка есть, а ${v.name} не видно (${r.bot.peek}, ${v.px} точек)`); } await two[i].evaluate(() => { globalThis.bot.peek = ''; }); }
       while (pokes[0] && sec >= pokes[0][0]) { const [, js] = pokes.shift(); await Promise.all(two.map((p) => p.evaluate(js))); }
       if (looks[0] && sec >= looks[0].at) await shots(looks.shift().tag);
-      const open = x.q.filter((q) => !q[3]), now = open.map((q) => q[0]).join('+') || 'ничего', mark = JSON.stringify([x.q, Math.floor(x.train.s / 30), Math.floor(x.train.p / 10)]);
+      const open = x.q.filter((q) => !q[3] && !SIDE.has(`${x.chapter}.${q[0]}`)), now = open.map((q) => q[0]).join('+') || 'ничего', mark = JSON.stringify([x.q, Math.floor(x.train.s / 30), Math.floor(x.train.p / 10)]);
       const part = open.map((q) => `${q[0]}${q[1]}`).join('+'); if (hands && part !== step1) { if (step1 && now === quest) looks.push({ tag: `шаг-${part}`, at: sec + 1 }); step1 = part; }
       if (now !== quest && !tail) {
         if (quest) { seen.push([quest, sec]); say(`${sec} с: ${quest} → ${now} (${Math.round((Date.now() - t0) / 1000)} с жизни)`); if (hands) looks.push({ tag: now, at: sec + 2 }); else await shots(now); if (!from && seed === seeds[0] && open.length) keep = { now, was: existsSync(save) ? statSync(save).mtimeMs : 0 }; if (stopAfter && quest !== 'ничего') { done = true; break; } }
