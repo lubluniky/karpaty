@@ -15,7 +15,7 @@ export function createAids(parent: Element, net: Net): Aids {
   const wait = el('div', 'wait', parent), wT = new Txt(el('span', '', wait)), fWait = new Flag(wait, 'on'), fMe = new Flag(wait, 'me'); el('i', '', wait);
   const card = el('div', 'card', parent), cT = new Txt(el('b', '', card)), rows = el('div', '', card), need = Object.entries(RECIPES.shutter?.needs ?? {}).map(([item, n]) => { const r = el('p', '', rows); return { item, n, name: new Txt(el('span', '', r)), have: new Txt(el('em', '', r)), ok: new Flag(r, 'ok') }; });
   const how = new Txt(el('small', '', card)), make = el('button', '', card), key = el('kbd', '', make, 'R'), mT = new Txt(el('span', '', make)), fCard = new Flag(card, 'on'), fMake = new Flag(card, 'can'); make.type = 'button'; void key;
-  let before = -1, told = '', tTold = 0, tick = 0, near = false, has = false;
+  let atQ = '', atS = 0, before = -1, told = '', tTold = 0, tick = 0, near = false, has = false;
   const s = net.state, count = (item: string) => { let n = 0; for (let i = 0; i < s.self.slots.length; i++) { const q = s.self.slots[i]!; if (q.n > 0 && s.items[q.item] === item) n += q.n; } return n; };
   const slot = (ok: (name: string) => boolean) => { for (let i = 0; i < s.self.slots.length; i++) { const q = s.self.slots[i]!; if (q.n > 0 && ok(s.items[q.item] ?? '')) return i; } return -1; };
   const isTicket = (n: string) => HALF.includes(n) || n === 'ticket', mateOf = () => { for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id !== s.me && m.online) return m; } return null; };
@@ -41,10 +41,11 @@ export function createAids(parent: Element, net: Net): Aids {
       const me = s.entities.get(s.me), m = mateOf(), o = m ? s.entities.get(m.id) : undefined; if (!me) { fSlip.set(false); fWait.set(false); fCard.set(false); return; }
       const mine = (me.state & TICKET) !== 0, held = s.items[s.self.held] ?? '', my = held === 'ticket_right' ? 1 : held === 'ticket_left' ? 0 : ((s.mates.find((x) => x.id === s.me)?.hero ?? 0) & 1);
       const both = mine && !!o && (o.state & TICKET) !== 0 && Math.hypot(o.wx - me.wx, o.wz - me.wz) < 2.6; fSlip.set(mine); if (mine) { fBoth.set(both); fL.set(my === 0 || both); fR.set(my === 1 || both); }
+      let now = null; for (let i = 0; i < s.quests.length; i++) if (!s.quests[i]!.done) { now = s.quests[i]!; break; } if ((now?.id ?? '') !== atQ || (now?.step ?? 0) !== atS) { atQ = now?.id ?? ''; atS = now?.step ?? 0; tTold = 0; } // дело сделано: «чекаємо» больше не о чем
       if (tTold > 0) tTold -= dt; let w = o ? whose(me, o) : 0; if (!w && tTold > 0) w = told === 'hint.your_turn' ? 1 : 2; if (me.state & DOWN) w = 0;
       if (w && m) { wT.set(t(w === 1 ? 'hint.your_turn' : 'hint.mate_turn', { name: m.name })); fMe.set(w === 1); } fWait.set(w > 0 && !!m);
       if ((tick -= dt) > 0) return; tick = 0.2; has = slot(isTicket) >= 0;
-      const q = s.quests.find((x) => !x.done && x.id.endsWith('.windows')); fCard.set(!!q); if (!q) return;
+      const q = s.quests.find((x) => !x.done && x.id.endsWith('.windows')); fCard.set(!!q && me.frame > 0); if (!q || me.frame === 0) return;
       let short = false; for (const n of need) { const h = count(n.item); n.have.set(`${Math.min(h, 99)}/${n.n}`); n.ok.set(h >= n.n); if (n.item === 'plank' && h < n.n) short = true; }
       near = false; for (const e of s.entities.values()) if (e.typeName === 'workbench' && Math.hypot(e.wx - me.wx, e.wz - me.wz) < 2.4) { near = true; break; } fMake.set(short && near && count('wood') > 0);
     },
