@@ -50,13 +50,17 @@
 
 Потолки: руки с предметом до 12 тыс. треугольников, напарник до 12 тыс., монстр до 8 тыс. с упрощением вдали, вагон изнутри до 40 тыс. и 10 вызовов, кабина до 30 тыс. и 8 вызовов.
 
-Состояния (`AnimState`, байт `anim`): 0 idle, 1 walk, 2 run, 3 chop, 4 attack, 5 gather, 6 hit, 7 down, 8 revive, 9 warm, 10 dodge, 11 die, 12 special, 13 stunned, 14 sit, 15 cheer, 16 build, 17 sneak, 18 throw, 19 carry, 20 swim, 21 row, 22 talk, 23 stare, 24 emerge, 25 howl, 26 flee. Новые для поезда лид согласует с forge.
+Клипы называем словами из `Anim` в `client/src/net/proto.gen.ts`: idle, walk, run, chop, sit, crouch, stare, gallop, climb, hang, bang, crawl, stoke, pull, peek, beckon, point, sleep, wake… Нет клипа — `actor.ts` берёт ближайший по смыслу. Темп шага, если не 1,4/4,2 м/с, пиши в json модели: `pace: {walk: 1.3}`.
+
+**Подвижное у поезда** описывается в json (`extras` у `bl.export`): `mv: {имя: {axis, from, to}}` в радианах при 0 и 1, `{slide: [x, y, z]}`, `{wheel: радиус}`, спарник `{crank: [r, фаза]}`, шатун `{rod: [r, длина, фаза]}`, поршень `{piston: [r, длина, фаза]}`.
+
+**Посмотреть модель в настоящем движке:** `tools/qa/gpu.sh <имя> "sandbox/art.html?m=loco-cab&eye=0.3,2.67,-2.1&at=0,2.4,2|a.png"`. Живой: `?actor=faceless&anim=21&t=0.4`, руки: `?hands=axe&anim=3`, вещь: `?item=axe`. Файлы должны лежать в `assets/models/`.
 
 ## Как работаем
 
 - Своя копия: `git -C ~/ensemble-work/karpaty worktree add ~/ensemble-work/karpaty.wt.noindex/montage-<имя> -b montage/<имя> montage/lead`. Коммить мелко, лид сливает.
 - **Набор ставить не надо**, он общий: `. assets/models/src/kit/on` (bpy 5.0.1, three, gltfpack, ktx, сканы в кэше).
-  - Рендер и запекание — на видеокарте, она общая и быстрая: `assets/models/src/kit/gpu <имя> 'python assets/models/src/…'`. Папка `out/` сама возвращается к тебе. Команды разных людей идут одновременно; не жди очереди, но и не бросай там зависшее.
+  - Рендер и запекание — на видеокарте под запечку (своя у montage, id в `gpu-bake.id`): `assets/models/src/kit/gpu <имя> 'python assets/models/src/…'`. Папка `out/` сама возвращается к тебе. У каждого имени свои 8 ядер (`CORES=16` перед командой, если правда нужно): квота карты 27 ядер на всех. Команды разных людей идут одновременно; не жди очереди, но и не бросай там зависшее.
   - Лепка, экспорт, сжатие, снимки glb — на сервере: `builder run --as montage-<имя> --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 4 --mem 8 --collect out -- '. assets/models/src/kit/on; …'`. Свою `builder up` не держим.
   - На Mini пакеты не ставим и не рендерим.
 - **Смотри на каждый кадр глазами** и сравнивай с фотографией такого же места. Правь, пока не поверишь, что это снято камерой. «Скрипт отработал» не результат.

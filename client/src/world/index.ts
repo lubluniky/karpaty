@@ -3,7 +3,7 @@ import type { Engine, System } from '../engine/types.ts';
 import { createCollide } from './collide.ts';
 import { cellAt, heightAt, nearestS, parseWorld, railAt, railLength, type WorldData } from './data.ts';
 import { createTerrain } from './terrain.ts';
-import { createTrack } from './track.ts';
+import { createTrack } from './track/index.ts';
 import type { World } from './types.ts';
 
 export async function readWorld(chapter: number): Promise<WorldData> {

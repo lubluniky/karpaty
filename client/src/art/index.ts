@@ -6,7 +6,7 @@ import { getFx } from './fx/index.ts';
 import type { Kind } from './fx/particles.ts';
 import { Hands } from './hands.ts';
 import { Train, UNITS } from './train.ts';
-import type { ArtOptions, Fx, HandsView, Jacket, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
+import type { ArtOptions, Body, Fx, HandsView, Jacket, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
 
 export type * from './types.ts';
 export { model, surfaces, texture } from './assets.ts';
@@ -17,7 +17,7 @@ let height = 834, size: (() => number) | null = null;
 export function initArt(o: ArtOptions): void {
   initAssets(o.renderer, o.base.replace(/\/?$/, '/')); const f = getFx(o.quality); f.setQuality(o.quality); f.attach(o.scene); size = () => o.renderer.domElement.height;
 }
-const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], mustard: ['partner-mustard'], navy: ['partner-navy'], faceless: ['faceless'] };
+const FILES: Record<string, readonly string[]> = { train: UNITS.flat(), hands: ['hands'], partner: ['partner-m', 'partner-f'], mustard: ['partner-m', 'partner-f'], navy: ['partner-m', 'partner-f'], faceless: ['faceless'] };
 /** Возвращает то, чего ещё нет в assets/models. Виды: train, hands, mustard, navy, faceless, имена вещей. */
 export async function preloadArt(kinds: string[]): Promise<string[]> {
   const ids = kinds.flatMap((k) => FILES[k] ?? [`props/${k}`]), got = await Promise.all(ids.map((i) => model(i).catch((e: unknown) => { console.error(`art: ${i}`, e); return null; }))); return ids.filter((_, i) => !got[i]);
@@ -25,7 +25,9 @@ export async function preloadArt(kinds: string[]): Promise<string[]> {
 const item = (id: string): Object3D => { const g = new Group(); g.name = id; void model(`props/${id}`).then((m) => { if (m) g.add(m.root.clone()); }); return g; };
 export const createTrain = (): TrainView => new Train();
 export const createHands = (): HandsView => new Hands(item);
-export const createPartner = (jacket: Jacket): PartnerView => new Actor(`partner-${jacket}`, item);
+/** Чья куртка — цвет, чья фигура — модель; одно от другого не зависит, выбирают игроки. Куртка в модели серая, цвет даём тут. */
+const CLOTH: Record<Jacket, number> = { mustard: 0xc08a2a, navy: 0x2b3f63 };
+export const createPartner = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): PartnerView => new Actor(`partner-${body}`, item, { jacket: CLOTH[jacket] });
 export const createMonster = (kind: string): MonsterView => new Actor(kind);
 export function createProp(kind: string, variant = 0): PropView {
   const root = item(variant ? `${kind}-${variant}` : kind); let shake = 0;
