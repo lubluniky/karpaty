@@ -5,7 +5,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { SETS } from './sets.mjs';
@@ -34,10 +34,10 @@ async function scan(src, size) {
 
 // ————— картинки: Float32, 4 канала, 0–1
 let sharp;
-async function magick(file) { const o = { encoding: 'buffer', maxBuffer: 1 << 28 }, [w, h] = (await sh('magick', ['identify', '-format', '%w %h', file])).stdout.split(' ').map(Number); return { data: (await sh('magick', [file, '-colorspace', 'sRGB', '-depth', '8', 'rgba:-'], o)).stdout, info: { width: w, height: h, channels: 4 } }; }
+async function magick(file, size) { const o = { encoding: 'buffer', maxBuffer: 1 << 28 }; let [w, h] = (await sh('magick', ['identify', '-format', '%w %h', file])).stdout.split(' ').map(Number); const fit = w === h ? [] : ['-filter', 'Lanczos', '-resize', `${size}x${size}!`]; if (w !== h) [w, h] = [size, size]; return { data: (await sh('magick', [file, ...fit, '-colorspace', 'sRGB', '-depth', '8', 'rgba:-'], o)).stdout, info: { width: w, height: h, channels: 4 } }; }
 async function image(file, size) {
   sharp ??= await import('sharp').then((m) => m.default, () => 'magick');
-  const { data, info } = sharp === 'magick' ? await magick(file) : await sharp(file).toColourspace('srgb').raw().toBuffer({ resolveWithObject: true }), n = info.channels, src = new Float32Array(info.width * info.height * 4);
+  const { data, info } = sharp === 'magick' ? await magick(file, size) : await sharp(file).toColourspace('srgb').raw().toBuffer({ resolveWithObject: true }), n = info.channels, src = new Float32Array(info.width * info.height * 4);
   for (let i = 0, k = 0; i < data.length; i += n, k += 4) { src[k] = data[i] / 255; src[k + 1] = data[i + (n > 2 ? 1 : 0)] / 255; src[k + 2] = data[i + (n > 2 ? 2 : 0)] / 255; src[k + 3] = n === 4 || n === 2 ? data[i + n - 1] / 255 : 1; }
   let w = info.width, a = src; if (w !== info.height) throw new Error(`${file}: не квадрат ${w}×${info.height}`);
   while (w > size) { a = halve(a, w); w >>= 1; } if (w !== size) throw new Error(`${file}: ${info.width}, надо ${size}`); return a;
@@ -59,6 +59,10 @@ function stretch(a) { const h = new Uint32Array(256); for (let i = 0; i < a.leng
 async function layer(l, size) {
   const s = l.files ? { ...l.files, author: l.author, url: l.url } : l.src.startsWith('file:') ? { c: join(root, l.src.slice(5)) } : await scan(l.src, size); if (l.files) for (const k of ['c', 'n', 'h', 'ao', 'rough', 'metal']) if (s[k]) s[k] = join(root, s[k]);
   const [c, n, h, ao, rough, metal] = await Promise.all(['c', 'n', 'h', 'ao', 'rough', 'metal'].map((k) => (s[k] ? image(s[k], size) : null))), N = size * size * 4, raw = n ? Float32Array.from(n) : null;
+  if (l.kit) { // как get() в scans.py: затенение на 60 %, насыщенность, яркость, оттенок
+    const [B, K, T] = l.kit.tone; for (let i = 0; i < N; i += 4) { const k = ao ? 0.4 + 0.6 * ao[i] : 1, r = c[i] * k, g = c[i + 1] * k, b = c[i + 2] * k, y = 0.3 * r + 0.59 * g + 0.11 * b; c[i] = clamp((y + (r - y) * K) * B * T[0]); c[i + 1] = clamp((y + (g - y) * K) * B * T[1]); c[i + 2] = clamp((y + (b - y) * K) * B * T[2]); }
+    l = { ...l, roughMul: l.kit.rough[0], roughAdd: l.kit.rough[1], roughElse: 0.7, roughMin: 0.04, metal: l.kit.metal > 0.5 && metal ? 'map' : l.kit.metal };
+  }
   if (l.ao && (ao ?? h)) { const q = ao ?? h, [lo, hi] = l.ao; for (let i = 0; i < N; i += 4) { const k = clamp((q[i] - lo) / (hi - lo)); c[i] *= k; c[i + 1] *= k; c[i + 2] *= k; } }
   if (l.mod) modulate(c, l.mod);
   for (let i = 0; i < N; i++) if (i % 4 < 3) c[i] = lin(clamp(c[i]) ** (1 / (l.gamma ?? 1)));
@@ -66,32 +70,34 @@ async function layer(l, size) {
   if (h && l.stretch) stretch(h);
   const m = new Float32Array(N), v = new Float32Array(N);
   for (let i = 0; i < N; i += 4) {
-    m[i] = h ? h[i] : 0.5; m[i + 1] = ao ? ao[i] : 1; m[i + 2] = clamp(typeof l.rough === 'number' ? l.rough : (rough ? rough[i] : 0.8) * (l.roughMul ?? 1) + (l.roughAdd ?? 0)); m[i + 3] = typeof l.metal === 'number' ? l.metal : metal ? metal[i] : 0;
+    m[i] = h ? h[i] : 0.5; m[i + 1] = ao ? ao[i] : 1; m[i + 2] = Math.max(l.roughMin ?? 0, clamp(typeof l.rough === 'number' ? l.rough : (rough ? rough[i] : l.roughElse ?? 0.8) * (l.roughMul ?? 1) + (l.roughAdd ?? 0))); m[i + 3] = typeof l.metal === 'number' ? l.metal : metal ? metal[i] : 0;
     let x = n ? n[i] * 2 - 1.00392 : 0, y = n ? n[i + 1] * 2 - 1.00392 : 0; const z = Math.sqrt(Math.max(0, 1 - x * x - y * y)), q = 1 / Math.hypot(x, y, z || 1e-3); v[i] = x * q; v[i + 1] = y * q; v[i + 2] = z * q; v[i + 3] = 1;
   }
-  return { c, n: v, m, raw, leaf: !!l.leaf, author: s.author, url: s.url };
+  return { c, n: v, m, raw, leaf: !!l.leaf, kit: !!l.kit, author: s.author, url: s.url };
 }
 /** Все мипы слоя. У листвы цвет взвешен вырезом, иначе вокруг неё кайма. */
 function pyramid(L, size) {
   const out = [{ ...L, size }]; let p = L, s = size;
   while (s > 1) {
     let c = p.c; if (L.leaf) { c = Float32Array.from(c); for (let i = 0; i < c.length; i += 4) { const a = c[i + 3] + 0.004; c[i] *= a; c[i + 1] *= a; c[i + 2] *= a; } }
-    c = halve(c, s); if (L.leaf) for (let i = 0; i < c.length; i += 4) { const a = c[i + 3] + 0.004; c[i] /= a; c[i + 1] /= a; c[i + 2] /= a; }
-    p = { c, n: halve(p.n, s), m: halve(p.m, s), raw: p.raw && halve(p.raw, s) }; s >>= 1; out.push({ ...p, size: s });
+    const was = p.c; c = halve(c, s); if (L.leaf) for (let i = 0; i < c.length; i += 4) { const a = c[i + 3] + 0.004; c[i] /= a; c[i + 1] /= a; c[i + 2] /= a; }
+    if (L.leaf) for (let y = 0, o = 3, w = s * 4; y < s >> 1; y++) for (let x = 0; x < s >> 1; x++, o += 4) { const q = (y * 2 * s + x * 2) * 4 + 3; c[o] = c[o] * 0.6 + 0.4 * Math.max(was[q], was[q + 4], was[q + w], was[q + w + 4]); } // тонкие веточки не рвутся вдали, как у forge-2-flora
+    p = { c, n: halve(p.n, s), m: halve(p.m, s), raw: p.raw && halve(p.raw, s), kit: p.kit }; s >>= 1; out.push({ ...p, size: s });
   }
   if (L.leaf) keepCover(out); return out;
 }
 function keepCover(P) {
   const part = (a, q) => { let k = 0; for (let i = 3; i < a.length; i += 4) if (a[i] * q >= 0.5) k++; return k / (a.length / 4); }, want = part(P[0].c, 1);
-  for (const p of P.slice(1, -2)) { let lo = 1, hi = 6; const a = p.c; for (let i = 0; i < 10; i++) { const q = (lo + hi) / 2; if (part(a, q) < want) lo = q; else hi = q; } p.k = lo; }
+  for (const p of P.slice(1, -2)) { let lo = 0.4, hi = 6; const a = p.c; for (let i = 0; i < 10; i++) { const q = (lo + hi) / 2; if (part(a, q) < want) lo = q; else hi = q; } p.k = lo; }
 }
 function bytes(p, ch, srgb, own) {
   const N = p.size * p.size, o = Buffer.alloc(N * 4), C = { r: 0, g: 1, b: 2 };
   const pick = ch.map((k) => {
     if (typeof k === 'number') return () => k; if (k in C) return srgb ? (i) => gam(p.c[i + C[k]]) : (i) => p.c[i + C[k]]; if (k === 'a') return (i) => p.c[i + 3] * (p.k ?? 1); if (k === 'h') return (i) => p.m[i]; if (k === 'ao') return (i) => p.m[i + 1]; if (k === 'metal') return (i) => p.m[i + 3];
     // Нормаль размылась — блик шире: так мокрое вдали не искрит.
-    if (k === 'rough') return (i) => { const r = Math.min(1, Math.hypot(p.n[i], p.n[i + 1], p.n[i + 2])), a = p.m[i + 2] ** 2; return clamp((a * a + Math.min(0.18, 2 * (1 - r) / Math.max(0.05, r))) ** 0.25); };
-    const f = { nx: [0, 1], ny: [1, 1], '-ny': [1, -1], nz: [2, 1] }[k]; if (f) return (i) => (p.n[i + f[0]] * f[1] / (Math.hypot(p.n[i], p.n[i + 1], p.n[i + 2]) || 1)) / 2 + 0.50196;
+    if (k === 'rough') return p.kit ? (i) => p.m[i + 2] : (i) => { const r = Math.min(1, Math.hypot(p.n[i], p.n[i + 1], p.n[i + 2])), a = p.m[i + 2] ** 2; return clamp((a * a + Math.min(0.18, 2 * (1 - r) / Math.max(0.05, r))) ** 0.25); };
+    const f = { nx: [0, 1], ny: [1, 1], '-ny': [1, -1], nz: [2, 1] }[k]; // Среднее как есть, без перенормировки: вдали наклоны гаснут, и мокрая земля не блестит фольгой. Так же усредняли видеокарта у земли и ktx у montage.
+    if (f) return (i) => p.n[i + f[0]] * f[1] / 2 + 0.50196;
     if (k.startsWith('n.')) { const q = 'rgba'.indexOf(k[2]); return (i) => p.raw[i + q]; } throw new Error(`канал ${k}`);
   });
   for (let i = 0; i < N * 4; i += 4) for (let c = 0; c < 4; c++) o[i + c] = Math.round(clamp(pick[c](i)) * 255);
@@ -163,6 +169,6 @@ export function docs() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const a = process.argv.slice(2), i = a.indexOf('--out'), out = i < 0 ? join(root, 'assets/textures') : a.splice(i, 2)[1];
+  const a = process.argv.slice(2), i = a.indexOf('--out'), out = i < 0 ? join(root, 'assets/textures') : resolve(a.splice(i, 2)[1]); // wasm видит только полные пути
   if (a[0] === '--docs') docs(); else for (const s of a.length ? a : Object.keys(SETS)) await pack(s, out);
 }

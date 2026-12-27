@@ -43,6 +43,8 @@ export interface Textures {
   readonly memory: Memory;
   /** Сколько ещё едет и во что распаковываем. */
   readonly pending: number; readonly format: string;
+  /** Ждать, пока приедет всё, что просили. Нужно тем, кто снимает картинку с текстур: после потери контекста они едут заново. */
+  idle(): Promise<void>;
   /** Самая долгая порция выгрузки, мс, и сколько байт приехало по сети. */
   readonly stats: { worst: number; portions: number; net: number; transcode: number };
   dispose(): void;
@@ -149,6 +151,7 @@ class Manager implements Textures {
     this.format = pickTarget((e) => renderer.extensions.has(e), linux, new URLSearchParams(location.search).get('fmt'));
     renderer.domElement.addEventListener('webglcontextrestored', this.regain);
   }
+  async idle(): Promise<void> { while (this.pending && !this.closed) await new Promise((ok) => setTimeout(ok, 50)); }
   get pending(): number { let n = 0; for (const j of this.jobs.values()) if (j.owners.length && j.stage !== 'готова' && j.stage !== 'сбой') n++; return n; }
 
   load(path: string, o: TexOptions): Tex {

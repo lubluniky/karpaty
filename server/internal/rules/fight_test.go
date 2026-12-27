@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"testing"
@@ -49,19 +50,22 @@ func TestWatcherWaitsForTheDark(t *testing.T) {
 		comes       bool
 	}{{"nobody looks", false, false, false, true}, {"one looks", true, false, false, true}, {"both look", true, true, false, false}, {"one has a light", true, false, true, false}} {
 		g, r, a, b := field(t, 3)
-		x, z := beside(g, 21, 1)
-		for k := float32(-8); k < 20 && (min(hyp(a.WX-x, a.WZ-z), hyp(b.WX-x, b.WZ-z)) < 16.1 || !g.Sees(a.WX, a.WZ, x, z) || !g.Sees(b.WX, b.WZ, x, z)); k++ { // nearer than 16 m it has no step to make
-			x, z = beside(g, 21, k)
+		open := func(x, z float32) bool {
+			return g.Sees(a.WX, a.WZ, x, z) && g.Sees(b.WX, b.WZ, x, z) && min(hyp(a.WX-x, a.WZ-z), hyp(b.WX-x, b.WZ-z)) > 13 && hyp(a.WX-x, a.WZ-z) < 17 // so late it comes to nine metres; the light reaches 18
+		}
+		x, z := a.WX, a.WZ
+		for k := 0; k < 400 && !open(x, z); k++ {
+			x, z = beside(g, 16+float32(k%10), float32(k/10)-20)
 		}
 		e := r.appear(modeWatch, x, z)
 		hero(a).Off, hero(b).Off = !c.light, true
-		r.s.T = 600
-		if !g.Sees(a.WX, a.WZ, x, z) || !g.Sees(b.WX, b.WZ, x, z) {
+		r.s.T = 900
+		if !open(x, z) {
 			t.Fatal("the test needs an open place")
 		}
 		d := between(e, a.Entity)
 		for range 25 * game.Rate {
-			r.s.T = 600
+			r.s.T = 900
 			for _, l := range []struct {
 				p  *game.Player
 				at bool
@@ -83,6 +87,26 @@ func TestWatcherWaitsForTheDark(t *testing.T) {
 		}
 		if came := e.Alive() && between(e, a.Entity) < d-2; came != c.comes {
 			t.Errorf("%s: from %.1f to %.1f m, mode %d", c.name, d, between(e, a.Entity), mon(e).Mode)
+		}
+	}
+}
+
+// Rested and in the dark, two steps from a hero, it strikes. It used to stop a hand's breadth out of
+// reach and stare for as long as nobody moved.
+func TestNearAndRestedItStrikes(t *testing.T) {
+	for k := range 8 {
+		g, r, a, b := field(t, int64(k+1))
+		hero(a).Off, hero(b).Off = true, true
+		s, c := math.Sincos(float64(k) * math.Pi / 4)
+		e := r.appear(modeCome, a.WX+1.8*float32(s), a.WZ+1.8*float32(c))
+		up := false
+		for i := 0; i < 2*game.Rate && !up; i++ {
+			hero(a).HP, hero(b).HP = 100, 100
+			tick(t, g, 0.05)
+			up = mon(e).Wind > 0
+		}
+		if !up {
+			t.Errorf("side %d: it stands %.2f m away and does nothing: %+v", k, between(e, a.Entity), mon(e))
 		}
 	}
 }
@@ -470,7 +494,8 @@ func TestLightDrivesOut(t *testing.T) {
 	run(true, 1)
 	for _, o := range r.doors {
 		if o.Frame == 2 && o.Z > 0 {
-			o.State |= buildOpen // the other one throws it open
+			o.State |= buildOpen
+			r.opened(o) // the other one throws it open
 		}
 	}
 	if run(true, 1.2) {
@@ -504,6 +529,87 @@ func TestWayOut(t *testing.T) {
 		if n := r.s.Stats.Broken; n != c.glass {
 			t.Errorf("%+v: %d windows broken", c, n)
 		}
+	}
+}
+
+// Which way out there is: from the cab and from the end of a car over the steps, not through the
+// glass and not through a shut door.
+func TestWayOutOverTheSteps(t *testing.T) {
+	for _, c := range []struct {
+		frame uint8
+		z     float32
+	}{{1, -1.5}, {1, -2.2}, {2, 4.65}, {2, -4.65}} {
+		g, r, a, e, run := car(t, 1, 10)
+		if c.frame == 1 {
+			g.Put(a, 1, 0, r.d.train.Frames[0].Floor, -2.9)
+		} else {
+			g.Put(a, c.frame, 0, 1.05, c.z*0.98)
+			g.SetFrame(e, 2, 0, 1.05, c.z)
+		}
+		g.SetFrame(e, c.frame, 0.2, r.d.train.Frames[c.frame-1].Floor, c.z)
+		z := c.z
+		for i := 0; i < 9*game.Rate && run(true, 0.05); i++ {
+			if c.frame == 2 && abs32(e.Z) < 4.3 {
+				t.Fatalf("%+v: through the shut door to %.2f", c, e.Z)
+			}
+			z = e.Z
+		}
+		if e.Frame != 0 || r.s.Stats.Broken > 0 {
+			t.Fatalf("%+v: frame %d, %d windows broken, %+v", c, e.Frame, r.s.Stats.Broken, mon(e))
+		}
+		if to := map[uint8]float32{1: 2, 2: 4.75}[c.frame]; abs32(abs32(z)-to) > 0.35 {
+			t.Errorf("%+v: it left at %.2f", c, z)
+		}
+		for _, o := range r.doors {
+			if o.State&buildOpen != 0 {
+				t.Errorf("%+v: a door is open at %.1f", c, o.Z)
+			}
+		}
+	}
+}
+
+// Two in the light: the door one of them goes out by does not throw out the other, and a door
+// behind another shut door throws out nobody.
+func TestTheDoorOfAnother(t *testing.T) {
+	g, r, _, e, run := car(t, 1, 10)
+	x, z := beside(g, 9, 0)
+	o := r.appear(modeCome, x, z)
+	g.SetFrame(o, 2, 0, 1.05, 0.2)
+	r.become(o, modeIn)
+	mon(e).Out = 4
+	run(true, 3.5)
+	if e.Frame != 0 || o.Frame != 2 || mon(o).Fling {
+		t.Fatalf("the first in frame %d, the second in frame %d %+v", e.Frame, o.Frame, mon(o))
+	}
+
+	_, r, _, e, run = car(t, 1, 10)
+	g = r.g
+	g.Put(g.Players[0], 3, 0, 1.05, 4.8) // from the next car, through the end of the first
+	g.SetFrame(e, 2, 0, 1.05, -4.65)
+	if run(true, 0.2); !r.watched(e).lit || mon(e).Out == 0 {
+		t.Fatal("no light on it")
+	}
+	for _, d := range r.doors {
+		if d.Frame == 2 && d.Z > 0 {
+			d.State |= buildOpen
+			r.opened(d)
+		}
+	}
+	if mon(e).Fling {
+		t.Fatal("the front door throws out one behind the shut back door")
+	}
+}
+
+// What it was about to do is saved: it does not forget the door behind it or the way round.
+func TestMonSaved(t *testing.T) {
+	a := Mon{Around: 3, Fling: true, Back: true, Fx: 5, Fz: 6, Out: 2, Exit: 7}
+	raw, err := json.Marshal(a)
+	var b Mon
+	if err == nil {
+		err = json.Unmarshal(raw, &b)
+	}
+	if err != nil || a != b {
+		t.Fatalf("%v: %+v, was %+v", err, b, a)
 	}
 }
 
