@@ -529,10 +529,9 @@ func (r *Rules) ready() bool {
 	return true
 }
 
-func (r *Rules) say(who, key string, wait float32, k *talk, fight bool) {
-	long := max(wait, r.talker.long[key]+0.4, 1.5)
-	r.s.Air.Free = r.g.Now + float64(long)
-	v := ev{what: proto.WhatRadio, key: key, n: int(long * 10), dst: k.From}
+// aired is a line and where it is heard from: the radio, unless the one who speaks is right there.
+func (r *Rules) aired(who, key string, long float32) ev {
+	v := ev{what: proto.WhatRadio, key: key, n: int(long * 10)}
 	if r.gauges.radio != nil {
 		v.src = r.gauges.radio.ID
 	}
@@ -542,6 +541,17 @@ func (r *Rules) say(who, key string, wait float32, k *talk, fight bool) {
 			v.src, v.at = e.ID, e
 		}
 	}
+	if c, ok := r.play.(*ch5); ok && who == "vira" && c.host() != nil {
+		v.what, v.src, v.at = proto.WhatSay, c.host().ID, c.host()
+	}
+	return v
+}
+
+func (r *Rules) say(who, key string, wait float32, k *talk, fight bool) {
+	long := max(wait, r.talker.long[key]+0.4, 1.5)
+	r.s.Air.Free = r.g.Now + float64(long)
+	v := r.aired(who, key, long)
+	v.dst = k.From
 	if r.talker.tape {
 		r.talker.last = append(r.talker.last, spoken{r.g.Now, r.s.Air.Free, key, k.To, fight, k.Pri, k.Name})
 	}

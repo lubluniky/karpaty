@@ -112,6 +112,7 @@
 @keyframes tune{0%{opacity:.15;transform:translateX(-5px) skewX(-14deg);filter:blur(1.5px)}16%{opacity:.8;transform:translateX(4px)}28%{opacity:.25;transform:translateX(-3px) skewX(9deg)}44%{opacity:.9;transform:none;filter:none}58%{opacity:.4;transform:translateX(2px)}70%,100%{opacity:1;transform:none}}
 .note{position:absolute;left:50%;top:calc(max(var(--st),18px));transform:translateX(-50%);font-weight:600;opacity:0;transition:opacity .3s}
 .note.on{opacity:.95}
+.mate-away{position:absolute;left:50%;top:calc(max(var(--st),18px) + 26px);transform:translateX(-50%);width:max-content;max-width:min(32em,50vw);text-align:center;text-wrap:balance;font-size:15px;font-weight:500;color:#c3cbca;opacity:.85}
 .note.long{top:calc(max(var(--st),18px) + 50px);width:max-content;max-width:min(30em,58vw);text-align:center;text-wrap:balance}
 .mate,.goal{position:absolute;left:0;top:0;opacity:0;transition:opacity .25s}
 .mate.on,.goal.on{opacity:1}

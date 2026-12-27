@@ -1,4 +1,30 @@
 {
+ "set": "surf-world",
+ "scene": "старт",
+ "owner": "станции",
+ "maps": {
+  "color": {
+   "size": 1024,
+   "layers": 10,
+   "srgb": true,
+   "ch": "r g b 1",
+   "code": "xuastc 8x8",
+   "disk": 2738126,
+   "gpu": 3495680,
+   "raw": 55924160
+  },
+  "nrm": {
+   "size": 512,
+   "layers": 10,
+   "srgb": false,
+   "ch": "nx ny rough metal",
+   "code": "xuastc 5x5",
+   "disk": 1593154,
+   "gpu": 2276800,
+   "raw": 13981120
+  }
+ },
+ "flat": true,
  "layers": [
   "gravel",
   "sleeper",
@@ -14,10 +40,10 @@
  "metres": [
   1.2,
   1.6,
-  1.0,
+  1,
   0.9,
   1.6,
-  2.0,
+  2,
   1.6,
   1.2,
   1.6,
@@ -34,5 +60,77 @@
   "ph:mossy_rock",
   "ph:peeling_painted_wall",
   "ph:weathered_planks"
+ ],
+ "credits": [
+  {
+   "name": "gravel",
+   "src": "ph:gray_rocks",
+   "metres": 1.2,
+   "author": "Dimitrios Savva",
+   "url": "https://polyhaven.com/a/gray_rocks"
+  },
+  {
+   "name": "sleeper",
+   "src": "ph:weathered_brown_planks",
+   "metres": 1.6,
+   "author": "Dimitrios Savva, Rico Cilliers",
+   "url": "https://polyhaven.com/a/weathered_brown_planks"
+  },
+  {
+   "name": "rust",
+   "src": "ph:rust_coarse_01",
+   "metres": 1,
+   "author": "Dimitrios Savva, Rico Cilliers",
+   "url": "https://polyhaven.com/a/rust_coarse_01"
+  },
+  {
+   "name": "iron",
+   "src": "acg:Metal021",
+   "metres": 0.9,
+   "author": "ambientCG (Lennart Demes)",
+   "url": "https://ambientcg.com/a/Metal021"
+  },
+  {
+   "name": "brick",
+   "src": "ph:worn_brick_wall",
+   "metres": 1.6,
+   "author": "Amal Kumar",
+   "url": "https://polyhaven.com/a/worn_brick_wall"
+  },
+  {
+   "name": "concrete",
+   "src": "ph:concrete_wall_006",
+   "metres": 2,
+   "author": "Dario Barresi, Charlotte Baglioni",
+   "url": "https://polyhaven.com/a/concrete_wall_006"
+  },
+  {
+   "name": "slate",
+   "src": "ph:asbestos_sheet",
+   "metres": 1.6,
+   "author": "Amal Kumar",
+   "url": "https://polyhaven.com/a/asbestos_sheet"
+  },
+  {
+   "name": "moss",
+   "src": "ph:mossy_rock",
+   "metres": 1.2,
+   "author": "Rob Tuytel",
+   "url": "https://polyhaven.com/a/mossy_rock"
+  },
+  {
+   "name": "peeled",
+   "src": "ph:peeling_painted_wall",
+   "metres": 1.6,
+   "author": "Dimitrios Savva",
+   "url": "https://polyhaven.com/a/peeling_painted_wall"
+  },
+  {
+   "name": "planks",
+   "src": "ph:weathered_planks",
+   "metres": 1.6,
+   "author": "Dario Barresi, Dimitrios Savva",
+   "url": "https://polyhaven.com/a/weathered_planks"
+  }
  ]
 }
