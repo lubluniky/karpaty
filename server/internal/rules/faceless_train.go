@@ -370,11 +370,18 @@ func (r *Rules) carAt(a float32) (uint8, float32) {
 func (r *Rules) pass(e *game.Entity, m *Mon, d *monsterDef, x, to, speed, dt float32) {
 	a := r.along(e.Frame, e.Z)
 	dir := side(to - a)
+	left := (to - a) * dir
 	for _, o := range r.doors {
-		if o.X != 0 || o.State&buildOpen != 0 {
+		if o.X != 0 {
 			continue
 		}
 		if at := r.along(o.Frame, o.Z); (at-a)*dir > 0 && (at-a)*dir < 0.8 && (to-at)*dir > 0 {
+			if o.State&buildOpen != 0 { // through the doorway, not through the wall beside it
+				if x = clamp(x, -0.2, 0.2); abs32(e.X) > 0.3 {
+					left = max(0, min(left, (at-a)*dir-0.2))
+				}
+				continue
+			}
 			if m.Cool <= 0 {
 				m.Cool = 1.4
 				e.Play(proto.AnimBang)
@@ -391,8 +398,7 @@ func (r *Rules) pass(e *game.Entity, m *Mon, d *monsterDef, x, to, speed, dt flo
 			}
 		}
 	}
-	left := (to - a) * dir
-	if left > 1.2 {
+	if (to-a)*dir > 1.2 {
 		x = clamp(x, -0.25, 0.25) // by the aisle between the benches
 	}
 	dx := clamp(x-e.X, -speed*dt, speed*dt)
@@ -419,7 +425,7 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	if m.Stun > 0 {
 		m.Stun -= dt
 		anim(e, proto.AnimStunned)
-		if m.Back && m.Stun < r.d.Passenger.BeamHold && r.g.Tick%2 == 0 { // back along the car
+		if m.Back && m.Stun < r.d.Passenger.BeamHold && r.g.Tick%2 == 0 { // back along the car; on a platform there is nowhere to go
 			_, _, z := r.g.LocalOf(e.Frame, m.Fx, r.g.Pose[e.Frame].Y, m.Fz)
 			if m.Aboard {
 				z = m.Fs - r.g.Cars[e.Frame-1].Offset
@@ -434,7 +440,7 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 					}
 					r.g.SetFrame(e, 1, x, e.Y, to)
 				}
-			} else if to := clamp(e.Z+side(e.Z-z)*0.1, -lim, lim); r.doorsOpen(e.Frame, e.Z, to) {
+			} else if to := clamp(e.Z+side(e.Z-z)*0.1, -lim, lim); abs32(e.Z) <= c.shut && r.doorsOpen(e.Frame, e.Z, to) {
 				r.g.SetFrame(e, e.Frame, clamp(e.X, -0.6, 0.6), e.Y, to)
 			}
 		}
@@ -483,7 +489,7 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 		}
 		return
 	}
-	if (e.Frame == p.Frame && r.doorsOpen(e.Frame, e.Z, p.Z) || m.Wind > 0) && r.blow(e, m, d, p, s, dt) {
+	if (e.Frame == p.Frame || m.Wind > 0) && r.blow(e, m, d, p, s, dt) {
 		return
 	}
 	speed := d.Speed.Walk * 1.5
@@ -492,7 +498,7 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	} else if r.lampNear(e) {
 		speed *= 0.7
 	}
-	if e.Frame == p.Frame && between(e, p.Entity) < 0.95 {
+	if e.Frame == p.Frame && between(e, p.Entity) < 0.95 && !r.apart(e, p.Entity) {
 		r.look(e, p.WX, p.WZ)
 		return
 	}
