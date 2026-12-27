@@ -3,7 +3,7 @@ kit/model.py умеет один непрозрачный материал, по
 import io, json, os, struct, subprocess, tempfile, numpy as np
 from kit.anim import ID
 F = np.float32
-def write(path, name, V, N, J, W, lods, mats, rig, clips, UV=None, COL=None, extras=None, tq=9, etc1s=("color",), raw=False):
+def write(path, name, V, N, J, W, lods, mats, rig, clips, UV=None, COL=None, extras=None, tq=9, etc1s=("color", "attrib"), raw=False):
     """lods — список уровней, уровень — [(имя материала, треугольники (K,3)), …]. mats[имя] = dict(color=Image или (r,g,b), normal=, orm=, rough=, alpha=порог или None, double=)."""
     B = bytearray(); views, acc = [], []
     def view(b, target=None):

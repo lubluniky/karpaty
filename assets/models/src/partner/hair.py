@@ -4,6 +4,10 @@ from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter
 from partner.mesh import tris, vnormals
 from partner.cloth import D, noise
+PLACE = {"hair": (0, 0, 512, 416), "lash": (0, 424, 512, 512)}      # x0, y0, x1, y1 на картинке 512
+def place(name, uv, e=1.):
+    """Развёртка 0..1 детали -> 0..1 общей картинки волос, с отступом e пикселей."""
+    a, b, c, d = PLACE[name]; uv = np.clip(uv, 0, 1); return np.stack([a + e + uv[:, 0] * (c - a - 2 * e), b + e + uv[:, 1] * (d - b - 2 * e)], 1) / 512
 def picture(S, col, seed=4, short=False):
     rs = np.random.RandomState(seed); O = 3; H, W = S * O, S * O; a = np.zeros((H, W)); c = np.zeros((H, W, 3)); hgt = np.zeros((H, W)); lane = W / 4; yy = np.arange(H) / H
     for k in range(4):
