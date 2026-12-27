@@ -183,7 +183,7 @@ export class Beings {
   }
   /** Что у напарника в руке. */
   private mateItem(v: Seen, p: PartnerView): void {
-    const e = v.e, down = (e.state & 2) !== 0, item = down ? 0 : e.state >> 8; // лежит: топор выпал
+    const e = v.e, down = (e.state & 2) !== 0, item = down || (e.anim & 127) === Anim.climb ? 0 : e.state >> 8; // лежит: топор выпал; лезет: обе руки на перекладинах
     const a = e.anim & 127, saw = a === Anim.pull && this.saws(v), log = a === Anim.stoke && !down, now = saw ? -2 : log ? -3 : item; // в топку суёт полено, а не топор, который выбран
     if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : log ? 'wood' : item > 0 ? this.net.state.items[item] ?? null : null); }
   }
