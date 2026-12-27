@@ -142,5 +142,11 @@
  "fail.mate": "Не все в поезде",
  "fail.guests": "На поезде чужие",
  "fail.water": "Мало воды",
- "fail.fuel_low": "На подъём топлива не хватит"
+ "fail.fuel_low": "На подъём топлива не хватит",
+ "item.spare_lamp": "Запасная лампа",
+ "item.spare_lamp.hint": "Целая. Теперь донести.",
+ "prop.mirror": "Зеркало",
+ "hint.ch3.seat": "Сядь рядом",
+ "hint.ch3.ticket": "Возьми билет в руку",
+ "hint.ch3.look": "Опусти глаза"
 }

@@ -4,10 +4,10 @@
  "tris": {
   "static": 19776,
   "mv.handbrake": 426,
-  "mv.wheel_1": 1092,
-  "mv.wheel_2": 1092,
-  "mv.wheel_3": 1092,
-  "mv.wheel_4": 1092
+  "mv.wheel_1": 1112,
+  "mv.wheel_2": 1112,
+  "mv.wheel_3": 1112,
+  "mv.wheel_4": 1112
  },
  "lights": [],
  "mv": {
@@ -30,12 +30,12 @@
   }
  },
  "scale": [
-  0.0146,
+  0.009,
   0.8789,
   0.0001
  ],
  "bytes": {
-  ".glb": 314200,
-  "-lm.ktx2": 593313
+  ".glb": 314512,
+  "-lm.ktx2": 627578
  }
 }
