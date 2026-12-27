@@ -24,9 +24,10 @@ export async function preloadArt(kinds: string[]): Promise<string[]> {
 const item = (id: string): Object3D => { const g = new Group(); g.name = id; void model(`props/${id}`).then((m) => { if (m) g.add(m.root.clone()); }); return g; };
 let train: Train | null = null;
 export const createTrain = (): TrainView => train = new Train();
-export const createHands = (): HandsView => new Hands(item);
 /** Чья куртка — цвет, чья фигура — модель; одно от другого не зависит, выбирают игроки. Куртка в модели серая, цвет даём тут. */
 const CLOTH: Record<Jacket, number> = { mustard: 0xc08a2a, navy: 0x2b3f63 };
+/** Рукава того же цвета, что своя куртка. */
+export const createHands = (jacket?: Jacket): HandsView => new Hands(item, jacket && { jacket: CLOTH[jacket] });
 export const createPartner = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): PartnerView => new Actor(`partner-${body}`, item, { jacket: CLOTH[jacket] });
 export const createMonster = (kind: string): MonsterView => new Actor(kind);
 export function createProp(kind: string, variant = 0): PropView {
