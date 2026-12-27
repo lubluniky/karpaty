@@ -4,7 +4,7 @@
 // Сервер понарошку (fake=1), клиент настоящий. Раз в минуту сборка мусора и запись: видеопамять по вызовам WebGL2, куча, текстуры, сетки, программы, узлы страницы.
 // Итог: out/soak.json и график out/soak.png. Код 1 — растёт. Первые четыре минуты прогрев: вещи показываются впервые.
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { launch, openFrozen, serve } from './page.mjs';
+import { heavy, launch, openFrozen, serve } from './page.mjs';
 
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const minutes = Number(flag('minutes', '20')), out = flag('out', 'out'), STOPS = [120, 700, 1480, 2600], MB = 1048576; mkdirSync(out, { recursive: true });
@@ -26,8 +26,10 @@ const rows = [], look = async (min) => {
   const r = { min, heap: u.usedSize / MB, nodes: m('Nodes'), listeners: m('JSEventListeners'), ...(await p.evaluate(() => { const i = karpaty.engine.renderer.info, v = karpatyVram; return { vram: (v.tex + v.buf + v.rb) / 1048576, tex: v.tex / 1048576, textures: i.memory.textures, geometries: i.memory.geometries, programs: i.programs.length, entities: karpaty.net.state.entities.size, calls: karpaty.engine.stats.calls, ...karpatySoak }; })) };
   rows.push(r); console.log(`${String(min).padStart(2)} мин (${r.leg}): видеопамять ${r.vram.toFixed(1)} МБ, куча ${r.heap.toFixed(2)} МБ, текстуры ${r.textures}, сетки ${r.geometries}, программы ${r.programs}, узлы ${r.nodes}, слушатели ${r.listeners}, существа ${r.entities}, кадров ${r.frames}, длиннее 100 мс ${r.long}`); writeFileSync(`${out}/soak.json`, JSON.stringify(rows, null, 1));
 };
-const t0 = Date.now(); await p.waitForTimeout(2000); await look(0);
-for (let i = 1; i <= minutes; i++) { await p.waitForTimeout(Math.max(0, t0 + i * 60000 - 1500 - Date.now())); await look(i); }
+/** Прыгнула видеопамять — сразу говорим, какие текстуры и буферы прибавились. */
+let tops = null; const blame = async () => { const n = rows.length, now = await heavy(p, 400), count = (l) => { const m = new Map(); for (const [mb, what, who] of l) { const k = `${what} ${who}`, q = m.get(k) ?? [0, 0]; q[0]++; q[1] += mb; m.set(k, q); } return m; }, a = tops && count(tops), z = count(now); tops = now; if (n > 1 && Math.abs(rows[n - 1].vram - rows[n - 2].vram) > 15) { console.log(`  прыжок ${(rows[n - 1].vram - rows[n - 2].vram).toFixed(1)} МБ, текстуры ${(rows[n - 1].tex - rows[n - 2].tex).toFixed(1)} МБ:`); [...new Set([...a.keys(), ...z.keys()])].map((k) => [k, (z.get(k)?.[1] ?? 0) - (a.get(k)?.[1] ?? 0), z.get(k)?.[0] ?? 0]).filter((q) => Math.abs(q[1]) > 0.5).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 12).forEach(([k, d, c]) => console.log(`    ${d > 0 ? '+' : ''}${d.toFixed(1)} МБ, штук ${c}: ${k.slice(0, 160)}`)); } };
+const t0 = Date.now(); await p.waitForTimeout(2000); await look(0); await blame();
+for (let i = 1; i <= minutes; i++) { await p.waitForTimeout(Math.max(0, t0 + i * 60000 - 1500 - Date.now())); await look(i); await blame(); }
 
 // Сравниваем минуты с одинаковым местом: вторую четвёрку с последней.
 const bad = [], KEYS = { vram: ['видеопамять, МБ', 1], heap: ['куча, МБ', 1.5], textures: ['текстуры', 0], geometries: ['сетки', 0], programs: ['программы', 0], nodes: ['узлы страницы', 20] };

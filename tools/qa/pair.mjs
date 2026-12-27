@@ -59,8 +59,8 @@ async function enter(two, name, say, bad) {
     }
     for (let k = 0; k < 200 && !(await p.evaluate(() => globalThis.karpaty.game.placed)); k++) { await step(p, 3); await sleep(20); } if (!(await p.evaluate(() => globalThis.karpaty.game.placed))) throw new Error(`${i ? 'палец' : 'клавиши'}: после билета в вагон не попали`);
     await step(p, 40); await snap(p, i, '4-вагон');
-    { // взгляд ещё не трогали: видна ли первая вещь прямо с места пробуждения
-      const t = i ? 'ticket_right' : 'ticket_left', v = await visible(p, t).catch((e) => ({ px: 0, noise: 0, lit: 0, all: 1, why: String(e).slice(0, 120) })); say(`с места пробуждения ${t}: ${v ? `${v.px} точек` : 'вещи нет в игре'}`); if (!v || v.px - v.noise < v.all * SEEN) bad.push(`${i ? 'палец' : 'клавиши'}: проснулся, а ${t} в кадре нет`); }
+    { // взгляд ещё не трогали; герой просыпается и сам опускает глаза, даём ему три секунды. Видна ли первая вещь прямо с места пробуждения
+      await step(p, 180); await snap(p, i, '5-проснулся'); const t = i ? 'ticket_right' : 'ticket_left', v = await visible(p, t).catch((e) => ({ px: 0, noise: 0, lit: 0, all: 1, why: String(e).slice(0, 120) })); say(`с места пробуждения ${t}: ${v ? `${v.px} точек` : 'вещи нет в игре'}`); if (!v || v.px - v.noise < v.all * SEEN) bad.push(`${i ? 'палец' : 'клавиши'}: проснулся, а ${t} в кадре нет`); }
     // Взгляд настоящей мышью и пальцем: куда-то повернулись?
     const yaw = () => p.evaluate(() => globalThis.karpaty.game.hero.yaw), was = await yaw();
     if (i) { const c = await p.context().newCDPSession(p), t = (type, x) => c.send('Input.dispatchTouchEvent', { type, touchPoints: x === null ? [] : [{ id: 1, x, y: 200 }] }); await t('touchStart', 600); for (let x = 600; x < 700; x += 20) { await t('touchMove', x); await step(p, 1); } await t('touchEnd', null); }
