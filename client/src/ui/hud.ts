@@ -6,14 +6,20 @@ import { icon } from './icons.ts';
 import { onLang, t } from './i18n.ts';
 import { DOWN } from './gate.ts';
 import { createAids, type Aids } from './aids.ts';
+import { createGoal, type Points, type Spot } from './goal.ts';
 
 const FAR = 28;
+/** Эти задания на виду всё время: человек ещё учится. */
+const EARLY = /^ch1\.(wake|radio|axe|wood)\b/;
+/** Пока говорит рация или её ждут, рычаги рядом молчат. */
+const BUSY: ReadonlySet<string> = new Set(['act.throttle', 'act.throttle.off', 'act.brake', 'act.brake.off', 'act.stoke', 'msg.need_wood']);
 export interface Hud {
   root: HTMLElement;
   readonly aids: Aids;
   update(dt: number): void;
   action(h: ActionHint | null): void;
   marker(id: string, x: number, y: number, visible: boolean): void;
+  goal(out: Spot, points?: Points): boolean;
   say(who: string, key: string, seconds?: number): void;
   toast(key: string, n?: number): void;
   hurt(power: number): void;
@@ -31,11 +37,11 @@ export function createHud(parent: Element, net: Net): Hud {
   const tip = el('div', 'tip', root), key = el('kbd', '', tip, 'E'), tipT = new Txt(el('span', '', tip)), fTip = new Flag(tip, 'on'), keyT = new Txt(key);
 
   const mate = el('div', 'mate', root), mIcon = el('i', '', mate); mIcon.append(icon('revive')); const mS = el('span', '', mate), mT = new Txt(mS), vShift = new Num(mS, '--dx', 1, 'px'), fMate = new Flag(mate, 'on'), fDown = new Flag(mate, 'down');
-  const goal = el('div', 'goal', root), fGoal = new Flag(goal, 'on');
+  const goal = el('div', 'goal', root), fGoal = new Flag(goal, 'on'), fEdge = new Flag(goal, 'edge'), vTurn = new Num(goal, '--a', 6, 'deg'); goal.append(svg('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l9 8-9 8"/></svg>'));
 
-  const quest = el('div', 'quest', root), qT = new Txt(el('span', '', quest)), qN = new Txt(el('b', '', quest)), fQ = new Flag(quest, 'on');
+  const quest = el('div', 'quest', root), qT = new Txt(el('span', '', quest)), qN = new Txt(el('b', '', quest)), fQ = new Flag(quest, 'on'), qH = new Txt(el('small', '', quest)), fQH = new Flag(quest, 'more'), fQC = new Flag(quest, 'count');
   const radio = el('div', 'radio', root); const rWho = new Txt(el('b', '', radio)), rT = new Txt(el('p', '', radio)), fR = new Flag(radio, 'on');
-  const note = el('div', 'note', root), nT = new Txt(note), fN = new Flag(note, 'on');
+  const note = el('div', 'note', root), nT = new Txt(note), fN = new Flag(note, 'on'), fLong = new Flag(note, 'long');
 
   // кнопки под большим пальцем: рисует экран, нажатия читает client/src/input по data-act
   const pads = el('div', 'pads', root);
@@ -44,6 +50,9 @@ export function createHud(parent: Element, net: Net): Hud {
   const aids = createAids(root, net); const fUse = new Flag(use, 'on'), fUseD = new Flag(use, 'danger');
 
   let peeked = false, hintKey = '', useIcon = 'pick', hurtK = 0, tRadio = 0, tNote = 0, tQuest = 0, qSeen = '', runK = 0, mx = NaN, my = NaN, gx = NaN, gy = NaN, mateVis = false, sayKey = '';
+  const aim = createGoal(net); let age = 0, many = false, late = '', lateN = 0, hintOf = '', hinted = false;
+  /** Первые минуты и каждые полминуты без успеха задание и метка на виду, в остальное время экран пустой. */
+  const open = () => EARLY.test(aim.step) || tQuest > 0 || age % 30 > 24, calling = () => aim.step.startsWith('ch1.radio') || tRadio > 0;
   // Метка и её подпись целиком в кадре, с отступом под вырез. Меряем только при смене размера экрана и слов.
   const safe = el('div', 'safe', root), box = { l: 0, r: 0, t: 0, b: 0 }; let labelW = 0;
   const measure = () => { const r = safe.getBoundingClientRect(); box.l = r.left; box.r = r.right; box.t = r.top; box.b = r.bottom; mx = gx = NaN; }, ro = new ResizeObserver(measure); ro.observe(safe);
@@ -55,6 +64,7 @@ export function createHud(parent: Element, net: Net): Hud {
     root, aids,
     show(v) { root.hidden = !v; },
     action(a) {
+      if (a && calling() && BUSY.has(a.key)) a = null; hinted = !!a;
       fOn.set(!!a); fTip.set(!!a); fUse.set(!!a); fDanger.set(!!a?.danger); fUseD.set(!!a?.danger);
       if (!a) { vProg.set(100); return; }
       if (!peeked && aids.hasTicket && a.key.startsWith('act.door')) { peeked = true; h.toast(document.documentElement.dataset.input === 'keys' ? 'ui.ticket.peek.k' : 'ui.ticket.peek'); }
@@ -65,12 +75,13 @@ export function createHud(parent: Element, net: Net): Hud {
     },
     marker(id, x, y, visible) {
       if (id === 'mate') { mateVis = visible; if (Math.abs(x - mx) + Math.abs(y - my) < 0.75) return; mx = x; my = y; }
-      else if (id === 'goal') { fGoal.set(visible); if (Math.abs(x - gx) + Math.abs(y - gy) < 0.75) return; gx = x; gy = y; }
+      else if (id === 'goal') { fGoal.set(visible); if (!visible) return; const kx = x / innerWidth * 2 - 1, ky = y / innerHeight * 2 - 1, far = Math.abs(kx) > 0.92 || Math.abs(ky) > 0.84; fEdge.set(far); if (far) { /* вещь не в кадре: стрелка по овалу вокруг середины, у краёв её закрывают кнопки и слова */ const q = Math.hypot(kx, ky) || 1; vTurn.set(Math.atan2(ky * innerHeight, kx * innerWidth) * 57.2958); x = innerWidth * (0.5 + 0.24 * kx / q); y = innerHeight * (0.5 + 0.3 * ky / q); } if (Math.abs(x - gx) + Math.abs(y - gy) < 0.75) return; gx = x; gy = y; }
       const X = fit(x, box.l + 19, box.r - 19), Y = fit(y, box.t + 19, box.b - 46); if (id === 'mate') vShift.set(fit(X, box.l + labelW, box.r - labelW) - X);
       const e = at[id]; if (e) e.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`;
     },
-    say(who, k, seconds) { sayKey = k; const s = t(k); rWho.set(t(`ui.radio.${who}`)); rT.set(s); tRadio = seconds ?? Math.max(3, 1.6 + s.length * 0.062); fR.set(false); void radio.offsetWidth; fR.set(true); },
-    toast(k, n) { if (aids.turn(k)) return; nT.set(t(k, { n: n ?? 0 })); tNote = 2.6; fN.set(true); },
+    say(who, k, seconds) { sayKey = k; const s = t(k); const f = who === 'lad' ? 0 : who === 'lass' ? 1 : -1; rWho.set(f < 0 ? t(`ui.radio.${who}`) : net.state.mates.find((m) => m.fig === f)?.name ?? ''); rT.set(s); tRadio = seconds ?? Math.max(3, 1.6 + s.length * 0.062); fR.set(false); void radio.offsetWidth; fR.set(true); },
+    goal(out, points) { return aim.find(out, points) && open() && !(hinted && aim.far < 1.6) && !(aim.step === 'ch1.radio.1' && aids.waits); },
+    toast(k, n) { if (aids.turn(k)) return; if (calling() && k === 'msg.need_wood') return; if (fQ.on && fQH.on && k === hintOf) return; if (tRadio > 0 && k.startsWith('quest.')) { late = k; lateN = n ?? 0; return; } const w = t(k, { n: n ?? 0 }); nT.set(w); fLong.set(w.length > 24); tNote = Math.max(2.6, 1.4 + w.length * 0.06); fN.set(true); },
     hurt(p) { hurtK = Math.min(1, Math.max(hurtK, 0.35 + p * 0.65)); },
     update(dt) {
       aids.update(dt); fTk.set(aids.hasTicket);
@@ -78,7 +89,7 @@ export function createHud(parent: Element, net: Net): Hud {
       const low = Math.max(0, (0.62 - hp) / 0.62); vDim.set(low); fBad.set(hp < 0.3);
       if (hurtK > 0) hurtK = Math.max(0, hurtK - dt * 1.7); vHit.set(hurtK * hurtK);
       const st = Math.min(1, me.stamina / 100); if (st < 0.98) runK = 0.9; else runK = Math.max(0, runK - dt); fRun.set(runK > 0); vRun.set(100 - st * 100);
-      if (tRadio > 0 && (tRadio -= dt) <= 0) { fR.set(false); sayKey = ''; }
+      if (tRadio > 0 && (tRadio -= dt) <= 0) { fR.set(false); sayKey = ''; if (late) { h.toast(late, lateN); late = ''; } }
       if (tNote > 0 && (tNote -= dt) <= 0) fN.set(false);
       // напарник: знак только если лежит или далеко
       let need = false; const mine = s.entities.get(s.me);
@@ -86,8 +97,8 @@ export function createHud(parent: Element, net: Net): Hud {
         const d = Math.hypot(e.wx - mine.wx, e.wz - mine.wz), down = (e.state & DOWN) !== 0; need = down || d > FAR; if (need) { fDown.set(down); label(down ? t('ui.mate.down', { name: m.name }) : t('ui.mate.far', { name: m.name, n: Math.round(d / 5) * 5 })); } break; }
       fMate.set(need && mateVis);
       // цель: показали, когда сменилась, и убрали
-      for (let i = 0; i < s.quests.length; i++) { const q = s.quests[i]!; if (q.done) continue; const id = `${q.id}.${q.step}.${q.n}`; if (id !== qSeen) { qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); qT.set(v === k ? t(`quest.${q.id}`) : v); qN.set(q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; fQ.set(true); } break; }
-      if (tQuest > 0 && (tQuest -= dt) <= 0) fQ.set(false);
+      let any = false; for (let i = 0; i < s.quests.length; i++) { const q = s.quests[i]!; if (q.done) continue; any = true; const id = `${q.id}.${q.step}.${q.n}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(st)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); qT.set(v === k ? t(`quest.${q.id}`) : v); qN.set(q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; many = q.need > 2; hintOf = `quest.${q.id}.hint`; const w = t(hintOf); qH.set(w === hintOf ? '' : w); if (w === hintOf) hintOf = ''; } break; }
+      age += dt; if (tQuest > 0) tQuest -= dt; fQH.set(hintOf !== '' && age > 14 && age < 44); const full = any && (EARLY.test(qSeen) || tQuest > 0 || age % 30 > 24); fQ.set(full || (any && many)); fQC.set(!full);
     },
     dispose() { off(); ro.disconnect(); aids.dispose(); root.remove(); },
   };
