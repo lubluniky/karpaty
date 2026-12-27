@@ -237,7 +237,7 @@ func (r *Rules) sounds() {
 // Only that one is told; the other one has not seen a thing.
 func (r *Rules) figures() {
 	now := r.g.Now
-	if now <= r.s.Air.Free+1 || r.s.Phase != proto.PhaseStop {
+	if now <= r.s.Air.Free+1 || r.s.Phase != proto.PhaseStop || r.s.Air.Third > 0 && now < r.s.Air.Third+r.ch.Third.Gap {
 		return
 	}
 	for i := range r.ch.Figures {
@@ -255,7 +255,7 @@ func (r *Rules) figures() {
 					continue
 				}
 				r.s.Fired[id], r.s.Fired[me] = true, true
-				r.s.Air.Free = now + float64(f.Sec)
+				r.s.Air.Free, r.s.Air.Figure = now+float64(f.Sec), now
 				r.g.Note(p, "figure", map[string]any{"frame": w.Frame, "window": fixed(w).Place, "sec": f.Sec})
 				r.log(id, p)
 				return
