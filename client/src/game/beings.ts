@@ -128,7 +128,7 @@ export class Beings {
         if (e.hp !== v.hp) { if (e.hp < v.hp) v.prop.hit(); v.hp = e.hp; v.prop.setDamage(e.hpMax > 0 ? 1 - e.hp / e.hpMax : 0); }
         if (v.prop.setState) { if (e.state !== v.state) { v.state = e.state; v.prop.setState(e.state); } } // Value у таких вещей — номер в главе
         else if (e.value !== v.level) { v.level = e.value; v.prop.setLevel(e.value > 1 ? e.value / 100 : e.value); }
-        if (v.name === 'table5' && v.root) v.root.visible = this.paper;
+        if (v.name === 'table5' && v.root && v.light === this.paper) { v.light = !this.paper; v.root.visible = this.paper; } // light тут значит «спрятан»: трогаем, только когда сменилось
         v.prop.update(dt);
       } else if (v.lamp) this.fixture(v, dt);
       else if (v.name === 'clock') { if (e.value !== v.level) { v.level = e.value; this.roll.saloons.get(e.frame)?.late(e.value > 0); } }

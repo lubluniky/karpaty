@@ -76,7 +76,7 @@ function fight(foe: { x: number; y: number; z: number; name?: string; anim?: num
   const beat = () => { reach.touchy = true; (it as { attack: boolean }).attack = true; run(0.2); return aims.length > 0; };
   /** Палец на кнопке: сколько держит и на сколько за кадр уводит взгляд. */
   const thumb = (sec: number, turn: number, v: number, touchy = true): number => { reach.touchy = touchy; Object.assign(net.state.train, { v, throttle: v ? 100 : 0 }); const n = hops.length; Object.assign(it, { lookX: turn, lookY: 0 }); run(sec, true); Object.assign(it, { lookX: 0 }); run(0.2); return hops.length - n; };
-  return { run, acts, hops, him, list, beat, thumb, quests, eyes, reach };
+  return { run, acts, hops, him, list, beat, thumb, quests, eyes, reach, h: h as unknown as { z: number } };
 }
 test('чужой перед глазами: кнопка одна, «Удар», и бьёт, а не открывает дверь и не сводит со ступеней', () => {
   for (const o of [{ door: true }, { step: true }]) for (const at of [{ x: 0, y: 0, z: 1.2 }, { x: 0.3, y: 0, z: 2.3 }, { x: 0, y: -1.05, z: 1.5 }]) {
@@ -107,6 +107,10 @@ test('оборот билета: зовём на рассвете, пока не
   const at = { chapter: 5, held: 'ticket_left' }; assert.equal(f0(10), ''); assert.equal(f0(60), 'act.turn'); function f0(dawn: number) { return key(fight(null, { ...at, dawn }).run(0.1)); }
   const f = fight(null, { ...at, dawn: 60 }); f.run(0.1); f.run(0.1, true); assert.ok(f.acts.includes(Do.use)); f.run(0.1); assert.equal(key(f.run(1)), ''); f.eyes.dir.set(0, -0.6, 1).normalize(); assert.equal(key(f.run(0.1)), 'act.turn');
   const last = fight(null, { ...at, dawn: 100 }); last.quests[0]!.done = true; assert.equal(key(last.run(0.1)), '');
+});
+test('из тамбура сундук за стеной вагона дверь не перебивает, а в самом вагоне открывается', () => {
+  const at = (z: number, thing: number) => { const f = fight(null, { frame: 3, pitch: -0.6 }); f.list.push({ id: 6, kind: Kind.prop, name: 'chest', x: 0, y: 0.3, z: 1.4, sx: 0, sz: 0, d2: 2, anim: 0, e: { frame: 3, x: 0, y: 0, z: thing, state: 0, hp: 100, value: 0 } } as unknown as Seen); f.h.z = z; return key(f.run(0.1)); };
+  assert.equal(at(-2.5, -3.8), 'act.open'); assert.equal(at(-4.9, -3.8), '');
 });
 test('столик: билет в руке — на столике пусто, убрали — лежит там и переворачивается', () => {
   const at = { chapter: 5, dawn: 60, table: true, frame: 2 }, out = fight(null, { ...at, held: 'flashlight' }); assert.equal(key(out.run(0.1)), 'act.turn'); out.run(0.1, true); assert.ok(out.acts.includes(Do.use));

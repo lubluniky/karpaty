@@ -1,8 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { Kind } from '../net/proto.gen.ts';
 import type { Net } from '../net/types.ts';
-import { around5, createGoal, type Spot } from './goal.ts';
+import type { Spot } from './goal.ts';
+
+const data = new URL('../../../data/', import.meta.url).href; // @data знает только сборщик, см. walls.test.ts
+registerHooks({
+  resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
+  load: (u, c, next) => u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
+});
+const { around5, createGoal } = await import('./goal.ts');
 
 /** Поезд стоит вдоль оси z, головой к плюсу: кабина впереди, вагоны за ней. */
 function aim(quest: string, step: number, me: { frame: number; x: number; z: number }, thing?: { kind: number; typeName: string; frame: number; x: number; z: number }) {
