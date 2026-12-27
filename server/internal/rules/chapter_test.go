@@ -381,7 +381,7 @@ func TestTicketInThePocket(t *testing.T) {
 				end = c.g.Now
 			}
 		}
-		if t.Logf("radio %v: %.0f s after the tickets", radio, end-wake); end == 0 || radio && end-wake > 5 || end-wake > 2*patience+5 {
+		if t.Logf("radio %v: %.0f s after the tickets", radio, end-wake); end == 0 || radio && end-wake > 5 || end-wake > 10 {
 			t.Errorf("radio %v: the chapter waits for the tickets, %s", radio, c.where())
 		}
 	}
@@ -904,7 +904,7 @@ func TestHelpWhenStuck(t *testing.T) {
 // Every refusal of the chapter that asks for a thing says where that thing is.
 func TestRefusalSaysWhere(t *testing.T) {
 	where := map[string][2]string{
-		"handbrake": {"останньому вагоні", "последнем вагоне"}, "saw": {"верстаку", "верстаке"}, "needs_nails": {"верстаку", "верстаке"},
+		"handbrake": {"останньому вагоні", "последнем вагоне"}, "saw": {"верстаку", "верстаке"}, "saw_mate": {"напарника", "напарника"}, "saw_box": {"скрині", "сундуке"}, "needs_nails": {"верстаку", "верстаке"},
 		"needs_plank": {"верстаку", "верстаке"}, "near_workbench": {"останньому вагоні", "последнем вагоне"}, "needs_wood": {"лісі", "лесу"},
 		"fuel": {"лісі", "лесу"}, "pressure": {"топку", "топку"}, "not_yours": {"лавці", "лавке"}, "place": {"раму", "раму"},
 		"bag": {"скриню", "сундук"}, "blocked": {"перед паровозом", "перед паровозом"}, "ammo": {"верстаку", "верстаке"},
@@ -944,5 +944,328 @@ func TestQueueHasCases(t *testing.T) {
 	}
 	if stood == 0 || fell == 0 {
 		t.Fatalf("stood %d, went %d", stood, fell)
+	}
+}
+
+// Who falls inside the moving train is still on it: the goal does not send them to look for the train.
+func TestDownOnTheTrain(t *testing.T) {
+	c := newPair(t, 4, 2, 0.8, "")
+	i := c.r.ch.quest("go_on")
+	q := &c.r.s.Quests[i]
+	for c.g.Now < 900 && !(q.On && q.Step == 1 && c.r.moving()) {
+		c.tick(t, nil)
+	}
+	b := c.g.Players[1]
+	hero(b).Down, b.Rooted = 0.01, true
+	idle := func(int, *bot) {}
+	for range 2 * game.Rate {
+		c.tick(t, idle)
+	}
+	if hero(b).Down == 0 || b.Frame == 0 {
+		t.Fatal("does not lie on the train")
+	}
+	if q.Step != 1 {
+		t.Fatalf("one is down, and the goal is go_on.%d", q.Step)
+	}
+	c.g.Put(b, 0, b.WX+3, c.g.Floor(b.WX+3, b.WZ), b.WZ)
+	for range game.Rate {
+		c.tick(t, idle)
+	}
+	if q.Step != 0 {
+		t.Error("one is out in the snow, and the goal does not call them back")
+	}
+}
+
+// The tree is for the saw only: the axe is refused with the place of the saw, the goal leads to it,
+// and once there is one the goal is the trunk and nobody speaks of the workbench again.
+func TestTreeNeedsTheSaw(t *testing.T) {
+	c := newPair(t, 4, 2, 0.8, "")
+	i := c.r.ch.quest("tree")
+	q := &c.r.s.Quests[i]
+	for c.g.Now < 900 && !q.On {
+		c.tick(t, nil)
+	}
+	r, a, b := c.r, c.g.Players[0], c.g.Players[1]
+	step := func(sec float64) {
+		for end := c.g.Now + sec; c.g.Now < end; {
+			for len(r.mons) > 0 {
+				r.vanish(r.mons[0])
+			}
+			hero(a).HP, hero(b).HP = 1e6, 1e6
+			c.tick(t, func(int, *bot) {})
+		}
+	}
+	for _, p := range c.g.Players {
+		take(p.Self.Slots, r.d.saw, 9)
+	}
+	take(a.Self.Slots, r.d.axe, 1)
+	put(a.Self.Slots, r.d.axe, 1, 1)
+	stand := func(p *game.Player, side float32) {
+		c.g.Put(p, 0, r.tree.X+side, c.g.Floor(r.tree.X+side, r.tree.Z), r.tree.Z)
+	}
+	press := func(p *game.Player) {
+		hero(p).cool = 0
+		c.g.Do(p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: r.tree.ID})
+	}
+	stand(a, 1.4)
+	stand(b, -1.4)
+	step(1)
+	if q.Step != 0 {
+		t.Fatalf("no saw, and the goal is tree.%d", q.Step)
+	}
+	if press(a); hero(a).hands.on {
+		t.Fatal("sawn with an axe")
+	}
+	put(b.Self.Slots, r.d.saw, 1, 1)
+	if step(1); q.Step != 1 {
+		t.Fatalf("they have the saw, and the goal is tree.%d", q.Step)
+	}
+	c.g.Put(b, 0, b.X, b.Y, b.Z-12)
+	if press(a); hero(a).hands.on {
+		t.Fatal("sawn with a saw that is far away")
+	}
+	stand(b, -1.4)
+	press(a)
+	press(b)
+	n := len(c.log)
+	if step(10); !hero(a).hands.on || !hero(b).hands.on || r.s.Saw < 0.3 || r.s.Saw > 0.6 {
+		t.Fatalf("%.2f in ten seconds by two", r.s.Saw)
+	}
+	hero(b).hands = hands{}
+	c.g.Put(b, 0, b.X, b.Y, b.Z+3)
+	r.s.Saw = 0 // the whole trunk alone takes longer than Vira waits
+	if step(41.5); !hero(a).hands.on {
+		t.Fatal("one alone does not go on")
+	}
+	for _, l := range c.log[n:] {
+		if strings.Contains(l, "help:") {
+			t.Error("helped while they saw: ", l)
+		}
+	}
+}
+
+// The ticket is a moment, not a riddle: the halves are in hand by themselves, and whatever the two do
+// the step is over in ten seconds.
+func TestTicketIsNoRiddle(t *testing.T) {
+	stay := func(*pair, *game.Player) {}
+	for name, do := range map[string]func(c *pair, p *game.Player){
+		"stand": stay,
+		"apart": func(c *pair, p *game.Player) { c.g.Put(p, 2, 0, 1.05, 6*float32(p.Hero)-3) },
+		"away":  func(c *pair, p *game.Player) { c.g.Put(p, 1+2*p.Hero, 0, c.r.d.train.Frames[2*p.Hero].Floor, 0) },
+		"hide":  func(c *pair, p *game.Player) { p.Self.Held = 0 },
+		"drop":  func(c *pair, p *game.Player) { take(p.Self.Slots, c.r.d.tickets[p.Hero&1], 1) },
+		"one off": func(c *pair, p *game.Player) {
+			if p.Hero == 1 && p.Online {
+				c.g.Quit(p)
+			}
+		},
+	} {
+		c := newPair(t, 5, 2, 0.5, "")
+		q := &c.r.s.Quests[0]
+		for c.g.Now < 60 && q.Step == 0 {
+			c.tick(t, nil)
+		}
+		for _, p := range c.g.Players {
+			if p.Self.Held != c.r.d.tickets[p.Hero&1] {
+				t.Errorf("%s: %s has no ticket in hand", name, p.Name)
+			}
+		}
+		from := c.g.Now
+		for c.g.Now < from+30 && !q.Done {
+			for _, p := range c.g.Players {
+				do(c, p)
+			}
+			c.tick(t, func(int, *bot) {})
+		}
+		if d := c.g.Now - from; d < 3.9 || d > 10 {
+			t.Errorf("%s: %.1f s", name, d)
+		}
+	}
+}
+
+// A hint of one step is not shown on the next one: where a quest has several, each has its own or none.
+func TestStepHints(t *testing.T) {
+	raw, err := os.ReadFile("../../../data/i18n/uk/story.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var words map[string]string
+	if err := json.Unmarshal(raw, &words); err != nil {
+		t.Fatal(err)
+	}
+	if h, ok := words["quest.ch1.wake.1.hint"]; !ok || h == words["quest.ch1.wake.hint"] || strings.Contains(h, "лавці") {
+		t.Errorf("the second step of the ticket says %q", h)
+	}
+	if h, ok := words["quest.ch1.windows.2.hint"]; !ok || h != "" {
+		t.Errorf("with the boards in hand they are sent to the workbench: %q", h)
+	}
+}
+
+// What Vira says to those who are stuck is for one step: it is not heard once the step is done,
+// nor while they are about it, even if it already waited for the air.
+func TestHelpIsNotLate(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	for c.g.Now < 3 {
+		c.tick(t, nil)
+	}
+	r, a, n := c.r, &c.r.s.Air, 0
+	ask := talk{}
+	for i := range r.ch.Quests {
+		q := &r.ch.Quests[i]
+		for k := range q.Steps {
+			for h, key := range q.Steps[k].Help {
+				if !strings.HasPrefix(key, "vira.") {
+					continue
+				}
+				n++
+				// heard: the help waits for the end of another word, something happens, the air is free.
+				heard := func(asked bool, then func(s *questState)) bool {
+					for j := range r.s.Quests {
+						r.s.Quests[j] = questState{On: j <= i, Done: j < i}
+					}
+					s := &r.s.Quests[i]
+					s.Step, s.Told, s.Idle, s.Near = k, h, helpAt, 0.01
+					clear(a.Said)
+					a.Queue, a.Free, r.worked, r.talker.last = nil, r.g.Now+5, -99, nil
+					if asked {
+						a.Said["answer"], a.Said["asked"] = -99, -99
+						r.vira("answer", nil)
+					} else {
+						r.stuck(q, s)
+					}
+					if len(a.Queue) != 1 || a.Queue[0].Key != key {
+						t.Fatalf("%s: asked %v, in the queue %+v", key, asked, a.Queue)
+					}
+					ask = a.Queue[0]
+					then(s)
+					r.speak(false)
+					a.Free = r.g.Now - 5
+					r.speak(false)
+					return len(r.talker.last) > 0
+				}
+				next := func(s *questState) {
+					if s.Step++; s.Step == len(q.Steps) {
+						s.Step, s.Done = k, true
+					}
+				}
+				for _, asked := range []bool{false, true} {
+					if asked && i <= r.ch.quest(r.ch.Radio) {
+						continue // there is nobody to ask yet
+					}
+					if !heard(asked, func(*questState) {}) {
+						t.Errorf("%s (asked %v) is never heard", key, asked)
+					}
+					if heard(asked, next) {
+						t.Errorf("%s (asked %v) is heard after its step: %+v", key, asked, ask)
+					}
+				}
+				if heard(false, func(*questState) { r.worked = r.g.Now }) {
+					t.Errorf("%s is heard while they are about it", key)
+				}
+			}
+		}
+	}
+	if t.Logf("%d words", n); n < 20 {
+		t.Errorf("only %d words", n)
+	}
+}
+
+// A line that sends them for the axe is left out when there is one; the scene still comes to its end.
+func TestLateLineIsLeftOut(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		c := newPair(t, 4, 2, 0.5, "")
+		for c.g.Now < 3 {
+			c.tick(t, nil)
+		}
+		r, a := c.r, &c.r.s.Air
+		s := r.talker.byID["second"]
+		a.Queue, a.Free, r.talker.last = nil, 0, nil
+		r.s.Fired["done:axe"] = late
+		r.begins(s, nil)
+		for range 40 {
+			r.g.Now++
+			r.speak(false)
+		}
+		said := false
+		for _, l := range r.talker.last {
+			said = said || l.key == "scene.ch1.second.6"
+		}
+		if said == late {
+			t.Errorf("axe in hand %v, sent for it %v", late, said)
+		}
+		if !r.s.Fired["after:second"] {
+			t.Errorf("axe in hand %v: the scene has no end", late)
+		}
+	}
+}
+
+// The goal counts what the needle shows: the dial in the cab ends with 16, not with 100.
+func TestPressureOnTheDial(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	r := c.r
+	i := r.ch.quest("steam")
+	for j := range r.s.Quests {
+		r.s.Quests[j] = questState{On: j <= i, Done: j < i}
+	}
+	s := &r.s.Quests[i]
+	s.Step = 1
+	for _, w := range [][2]int{{0, 0}, {20, 3}, {44, 6}, {45, 7}, {90, 7}} {
+		s.N = w[0]
+		r.showQuests()
+		for _, q := range r.quest {
+			if q.Id == "ch1.steam" && (q.Need != 7 || int(q.N) != w[1]) {
+				t.Errorf("at %d%% the goal says %d of %d", w[0], q.N, q.Need)
+			}
+		}
+		if len(r.quest) == 0 {
+			t.Fatal("no goal")
+		}
+	}
+}
+
+// Whoever pressed the button of the radio hears at once that the other one is waited for, and
+// again as long as it takes; with both hands on it the goal is another one at once.
+func TestRadioWaitsForTheOther(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	i := c.r.ch.quest("radio")
+	q := &c.r.s.Quests[i]
+	idle := func(int, *bot) {}
+	for c.g.Now < 300 && !q.On {
+		c.tick(t, nil)
+	}
+	if !q.On {
+		t.Fatal("no radio")
+	}
+	turns := func() (n int) {
+		for _, l := range c.log {
+			if strings.Contains(l, " turn") {
+				n++
+			}
+		}
+		return
+	}
+	was := turns()
+	c.r.touched(c.r.gauges.radio.Type, c.g.Players[0])
+	for range game.Rate {
+		c.tick(t, idle)
+	}
+	if q.Step != 1 || turns() != was+1 {
+		t.Fatalf("a second after the first one: step %d, told %d times", q.Step, turns()-was)
+	}
+	for range 13 * game.Rate {
+		c.tick(t, idle)
+	}
+	if !q.Done && turns() < was+2 {
+		t.Error("they are told once and never again")
+	}
+	c.r.touched(c.r.gauges.radio.Type, c.g.Players[1])
+	for range game.Rate / 2 {
+		c.tick(t, idle)
+	}
+	if !q.Done {
+		t.Error("both pressed and the goal is the same")
+	}
+	if _, s := c.r.current(); s == q {
+		t.Error("no next goal")
 	}
 }

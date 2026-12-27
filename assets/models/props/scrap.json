@@ -1,0 +1,13 @@
+{
+ "id": "scrap",
+ "layers": "train",
+ "tris": {
+  "broken": 340,
+  "whole": 2980
+ },
+ "lights": [],
+ "mv": {},
+ "bytes": {
+  ".glb": 62920
+ }
+}

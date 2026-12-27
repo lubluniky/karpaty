@@ -38,7 +38,7 @@ def load(name, fps=30):
         go(p); a, o = W0[p]; W0[i] = (qmul(a, r0), o + qrot(a, t0)); a, o = W[p]; W[i] = (mulv(a, r), o + rotv(a, t))
     for i in range(len(nd)): go(i)
     nm = {q["name"]: i for i, q in enumerate(nd) if "name" in q}; return {k: W0[i] for k, i in nm.items()}, {k: W[i] for k, i in nm.items()}, N
-CURL = {"rest": (24, 34, 12), "soft": (42, 52, 20), "fist": (74, 88, 38), "open": (8, 12, 0)}      # сгиб пальцев: основание, фаланги, большой, градусы
+CURL = {"rest": (24, 34, 12), "soft": (32, 44, 5), "hold": (16, 26, 2), "fist": (74, 88, 38), "open": (8, 12, 0)}      # сгиб пальцев: основание, фаланги, большой, градусы
 def hands(r, p, l="rest", rr=None):
     """Пальцы кисти: сгиб в сторону ладони."""
     for s, x, c in (("l", 1, l), ("r", -1, rr or l)):
@@ -105,7 +105,7 @@ def warp(fr, keys, fps=30):
     """Переложить движение по времени: keys = [(секунда клипа, секунда источника)…]. Источник закольцован, секунды могут идти за его конец."""
     from scipy.interpolate import PchipInterpolator
     a, b = np.array(keys, float).T; f = PchipInterpolator(a, b); n = int(round(a[-1] * fps)); L = len(fr) - 1; out = []
-    for i in range(n + 1): x = float(f(min(i / fps, a[-1]))) * 30 % L; j = int(x); out.append(blend(fr[j], fr[min(j + 1, L)], x - j))
+    for i in range(n + 1): x = float(f(min(i / fps, a[-1]))) * 30; x = x if x <= L else x % L; j = int(x); out.append(blend(fr[j], fr[min(j + 1, L)], x - j))
     return out
 def frame(f, n): f = np.asarray(f, float); f = f / np.linalg.norm(f); n = np.asarray(n, float); n = n - (n @ f) * f; n = n / np.linalg.norm(n); return np.stack([f, n, np.cross(f, n)], 1)
 def hand0(r, s): f = r.pos[f"fingers_{s}"] - r.pos[f"hand_{s}"]; return frame(f, (-(1 if s == "l" else -1) * .82, -.35, .10))      # покой кисти: куда пальцы, куда ладонь
@@ -126,3 +126,17 @@ def sway(r, fr, breath=1., turn=1., n=3):
         u = 2 * np.pi * i / L; b = np.sin(n * u) * breath; y = (np.sin(u + .6) * 7 + np.sin(2 * u + 2.1) * 4) * turn; p.add("spine", -.5 * b, 0, .5 * np.sin(u) * turn).add("chest", -1.1 * b, y * .12, 0).add("neck", .6 * b, y * .35, 0).add("head", .5 * b + 1.6 * np.sin(2 * u + .4) * turn, y * .55, 1.4 * np.sin(u + 1.9) * turn)
         for s, x in (("l", 1), ("r", -1)): p.add(f"clavicle_{s}", 0, 0, x * .9 * b)
     return fr
+def gait(r, a, b, u=.5):
+    """Смешать два шага по фазе (вынос левой стопы): из ходьбы и бега выходит быстрая трусца. u — доля b."""
+    ph = [int(np.argmax([(lambda W: W["foot_l"][1][2] - W["hips"][1][2])(r.fk(p)) for p in f[:-1]])) for f in (a, b)]; n = [len(f) - 1 for f in (a, b)]; N = int(round(n[0] ** (1 - u) * n[1] ** u)); out = []
+    def at(f, L, x): x %= L; i = int(x); return blend(f[i], f[min(i + 1, L)], x - i)
+    for i in range(N): out.append(blend(at(a, n[0], ph[0] + n[0] * i / N), at(b, n[1], ph[1] + n[1] * i / N), u))
+    low = np.array([min(W[f"{b}_{s}"][1][1] - r.pos[f"{b}_{s}"][1] for b in ("foot", "toe") for s in "lr") for W in map(r.fk, out)]); from scipy.ndimage import gaussian_filter1d, minimum_filter1d; up = gaussian_filter1d(np.maximum(0, -minimum_filter1d(low, 3, mode="wrap")), 1., mode="wrap")
+    for p, u_ in zip(out, up): p.move["hips"] = p.move["hips"] + [0, float(u_), 0]      # смешение опускает стопу в пол: приподнять таз ровно на столько
+    return out + [out[0].copy()]
+def cut(fr, least):
+    """Кусок не короче least секунд, у которого конец ближе всего к началу: готовая петля из длинного движения."""
+    B = sorted({b for p in fr for b in p}); Q = np.array([[p.get(b, ID) for b in B] for p in fr]); n = len(fr); best = (999., 0, n - 1)
+    for i in range(0, n, 2):
+        for j in range(i + int(least * 30), n, 2): best = min(best, (float(np.degrees(2 * np.arccos(np.clip(np.abs((Q[i] * Q[j]).sum(1)), 0, 1))).max()), i, j))
+    print("петля из куска", best); return fr[best[1]:best[2] + 1]

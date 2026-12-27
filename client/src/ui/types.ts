@@ -13,6 +13,8 @@ export interface UiHooks {
   /** В крафте выбрали постройку: окно уже закрыто, игра показывает призрак. recipe — номер рецепта из net.state.recipes. */
   onBuild(recipe: number): void;
   /** Тема из трёх нот (docs/story/README.md): когда её начать и когда убрать, решает интерфейс. */
+  /** Віра говорит словами владельца: голоса нет, нужен только шум рации. */
+  onRadio?(): void;
   onTheme?(which: 'open' | 'end' | null): void;
 }
 export interface Ui {
@@ -28,6 +30,8 @@ export interface Ui {
   say(who: string, key: string, seconds?: number): void;
   toast(key: string, n?: number): void;
   hurt(power: number): void;
+  /** Чужой замахнулся или ударил: тень с его стороны. from — угол к нему от взгляда по часовой стрелке, спрашивается каждый кадр. */
+  strike(id: number, from: () => number, power: number, seconds: number): void;
   loading(part: number, key?: string): void;
   /** Открыто окно: игра не принимает управление. */
   readonly busy: boolean;

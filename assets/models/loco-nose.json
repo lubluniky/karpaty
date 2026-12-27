@@ -2,7 +2,7 @@
  "id": "loco-nose",
  "layers": "train",
  "tris": {
-  "static": 2818
+  "static": 2930
  },
  "lights": [
   {
@@ -45,18 +45,18 @@
  "lm": {
   "size": 512,
   "pad": 2,
-  "px_per_cm": 0.663,
-  "util": 0.845,
+  "px_per_cm": 0.636,
+  "util": 0.844,
   "vis_faces": 1.0,
   "vis_area": 1.0
  },
  "scale": [
-  0.7722,
-  0.7432,
-  0.3744
+  0.8073,
+  0.7454,
+  0.1904
  ],
  "bytes": {
-  ".glb": 52632,
-  "-lm.ktx2": 237753
+  ".glb": 52916,
+  "-lm.ktx2": 239071
  }
 }

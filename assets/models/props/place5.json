@@ -1,0 +1,16 @@
+{
+ "id": "place5",
+ "layers": "train",
+ "tris": {
+  "glass.tw_1": 4
+ },
+ "lights": [],
+ "mv": {},
+ "cut": {
+  "glass.tw": {
+   "map": "props/ticket_wall-paper",
+   "rough": 0.92,
+   "color": 11050898
+  }
+ }
+}
