@@ -472,7 +472,9 @@ func (r *Rules) drive(dt float32) {
 		}
 	}
 	if r.s.Phase != proto.PhaseArrive {
-		if e.Fire < 12 && (e.V > 0.5 || r.s.Stoked > 0) {
+		// On the way with the throttle open the steam holds only from a fire of 65: say so before they crawl.
+		spent := e.V > 0.5 && e.Throttle > 0 && e.Pressure < 25 && e.Fire < 60
+		if spent || e.Fire < 12 && (e.V > 0.5 || r.s.Stoked > 0) {
 			r.vira("low_fire", nil)
 		}
 		if e.Water < 15 {

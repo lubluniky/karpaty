@@ -580,11 +580,37 @@ func TestFirstMinute(t *testing.T) {
 // In the wood both are told once what to do: the one with the axe and the one without.
 func TestTips(t *testing.T) {
 	c := newPair(t, 4, 2, 0.5, "")
-	for !c.r.questDone("wood") && c.g.Now < 900 {
+	for !c.r.questDone("windows") && c.g.Now < 900 {
 		c.tick(t, nil)
 	}
 	log := strings.Join(c.log, "\n") + "\n"
+	if !strings.Contains(log, "tip:hint.to_train") {
+		t.Error("nobody was sent back to the train:\n", c.tail(30))
+	}
+	log = strings.ReplaceAll(log, "tip:hint.to_train", "")
 	if strings.Count(log, "tip:hint.chop0 a\n") != 1 || strings.Count(log, "tip:hint.gather1 b\n") != 1 || strings.Count(log, "tip:") != 2 {
 		t.Error("the tips:\n", c.tail(30))
+	}
+}
+
+// On the way with half a fire the steam runs out. Vira says so before the train crawls.
+func TestSteamRunsOut(t *testing.T) {
+	c := newPair(t, 4, 2, 0.5, "")
+	for !c.r.questDone("depart") && c.g.Now < 900 {
+		c.tick(t, nil)
+	}
+	e := &c.r.s.Engine
+	delete(c.r.s.Air.Said, "low_fire")
+	e.Pressure = 30 // it falls by a quarter a second
+	low := 0
+	for i := 0; i < 20*60 && c.r.s.Air.Said["low_fire"] == 0; i++ {
+		e.Fire, e.Throttle, e.V = 45, 100, max(e.V, 6)
+		c.tick(t, nil)
+		if e.Pressure < 1 {
+			low++
+		}
+	}
+	if c.r.s.Air.Said["low_fire"] == 0 || low > 0 {
+		t.Errorf("said %v, %d ticks without steam:\n%s", c.r.s.Air.Said["low_fire"], low, c.tail(20))
 	}
 }
