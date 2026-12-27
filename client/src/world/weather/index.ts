@@ -114,9 +114,9 @@ void main(){
 
 /* в тумане дождя нет, но с веток изредка капает */
 const PRESET: Record<Kind, Amounts> = {
-  [Kind.clear]: { mist: 0.55, rain: 0, snow: 0, blizzard: 0, motes: 0.7, leaves: 0.05, cover: 0.5, wind: 0.25 },
+  [Kind.clear]: { mist: 0.65, rain: 0, snow: 0, blizzard: 0, motes: 0.7, leaves: 0.05, cover: 0.5, wind: 0.25 },
   [Kind.fog]: { mist: 1, rain: 0.03, snow: 0, blizzard: 0, motes: 1, leaves: 0, cover: 0.62, wind: 0.1 },
-  [Kind.rain]: { mist: 0.6, rain: 0.8, snow: 0, blizzard: 0, motes: 0.1, leaves: 0.08, cover: 0.85, wind: 0.4 },
+  [Kind.rain]: { mist: 0.85, rain: 0.8, snow: 0, blizzard: 0, motes: 0.1, leaves: 0.08, cover: 0.85, wind: 0.4 },
   [Kind.snow]: { mist: 0.4, rain: 0, snow: 0.7, blizzard: 0, motes: 0.1, leaves: 0, cover: 0.65, wind: 0.2 },
   [Kind.storm]: { mist: 0.65, rain: 1, snow: 0, blizzard: 0, motes: 0, leaves: 0.6, cover: 1, wind: 0.95 },
   [Kind.wind]: { mist: 0.25, rain: 0, snow: 0, blizzard: 0, motes: 0.3, leaves: 1, cover: 0.5, wind: 0.85 },

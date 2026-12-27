@@ -2,7 +2,7 @@
  * Песочница воздуха. Параметры:
  *   room=1 — мы в вагоне, snowy=1 — глава со снегом
  *   view=cab|ahead|side|torch|woods|moon  w=clear|fog|rain|snow|storm|wind  power=0..1  night=0..1  dawn=0..1  q=low|mid|high
- *   cover=0..1  bolt=1  t=секунд прогреть  still=1  v=скорость поезда м/с  noair=1  over=имена через запятую или пусто — сколько раз наши частицы красят пиксель, итог в karpaty.over
+ *   cover=0..1  bolt=1  t=секунд прогреть  still=1  v=скорость поезда м/с  noair=1  cost=1 — цена на процессоре, over=имена через запятую или пусто — сколько раз наши частицы красят пиксель, итог в karpaty.over
  */
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, HalfFloatType, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, Quaternion, ShaderMaterial, Vector3, WebGLRenderTarget } from 'three';
 import { createEngine } from '../src/engine/index.ts';
@@ -99,6 +99,8 @@ if (arg.has('over')) { // наши частицы складываются по 
   const r = engine.renderer, w = innerWidth, h = innerHeight, t = new WebGLRenderTarget(w, h, { type: HalfFloatType }), px = new Uint16Array(w * h * 4); r.setRenderTarget(t); r.setClearColor(0, 1); r.clear(); r.render(scene, camera); r.readRenderTargetPixels(t, 0, 0, w, h, px);
   let sum = 0, max = 0; for (let i = 0; i < px.length; i += 4) { const v = px[i]!, x = v >> 10 & 31, f = (x ? 2 ** (x - 15) * (1 + (v & 1023) / 1024) : (v & 1023) * 2 ** -24) * 64; sum += f; if (f > max) max = f; } over = { mean: +(sum / w / h).toFixed(3), max: Math.round(max) };
 }
-Object.assign(globalThis, { karpaty: { engine, sky, weather, air, over } });
+/** Сколько процессора стоит погода и небо на ходу, мкс на кадр: камера едет 14 м/с. */
+const cost = () => { const z = camera.position.z, t = performance.now(); for (let i = 0; i < 2000; i++) { camera.position.z += 0.233; camera.updateMatrixWorld(); weather.update(1 / 60, engine); sky.update(1 / 60, engine); } const r = Math.round((performance.now() - t) / 2); camera.position.z = z; return r; };
+Object.assign(globalThis, { karpaty: { engine, sky, weather, air, over: arg.has('cost') ? { us: cost(), origin: engine.origin.z } : over } });
 if (!arg.has('still') && !arg.has('bolt') && !over) await engine.start();
 document.documentElement.dataset.ready = '1';

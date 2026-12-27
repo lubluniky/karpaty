@@ -79,10 +79,12 @@ float ragged(vec3 p){
   float a = textureLod(tNoise, (p.xz - uDrift) * .021 + p.y * .012, 0.).r, b = textureLod(tNoise, (vec2(p.x + p.z * .55, p.y * 1.6 - p.z * .3) - uDrift) * .083, 0.).r;
   return a * .55 + b * .45;
 }
-float mistAt(vec3 p){
-  float h = p.y - groundAt(p.xz).r; if (h > uAir.w * 1.3) return 0.;
+/* x — плотность, y — близость к земле */
+vec2 mistAt(vec3 p){
+  float h = p.y - groundAt(p.xz).r; if (h > uAir.w * 1.3) return vec2(0.);
   float n = ragged(p), top = uAir.w * (.15 + 1.15 * n);
-  return smoothstep(-.4, .1, h) * smoothstep(top, top * .08, h) * smoothstep(.22, .74, n + uRains.w * .12);
+  /* клубы и тонкая ровная пелена у самой земли: на ней читаются ноги, корни и камни без фонаря */
+  return vec2(smoothstep(-.4, .1, h) * (smoothstep(top, top * .08, h) * smoothstep(.22, .74, n + uRains.w * .12) + (.55 + .7 * n) * exp(-max(h, 0.) * 1.7)), exp(-max(h, 0.) * .9));
 }
 /* где луч взгляда идёт внутри конуса: конус выпуклый, отрезок один */
 bool within(vec3 o, vec3 v, vec3 d, float c, float t){ vec3 q = o + v * t; return dot(q, d) > c * length(q); }
@@ -106,9 +108,9 @@ void main(){
   float N = float(uSteps), last = 0.;
   if (uAir.x * uRains.w > .01) for (int i = 0; i < uSteps; i++) {
     float t = far * pow((float(i) + j) / N, 1.7), dt = far * pow(float(i + 1) / N, 1.7) - last; last += dt;
-    vec3 p = eye + v * t; float d = mistAt(p); if (d < .001) continue;
-    float a = 1. - exp(-d * uRains.w * uAir.x * dt * outside(p) * smoothstep(62., 45., t));
-    S += T * a * dim; T *= 1. - a;
+    vec3 p = eye + v * t; vec2 d = mistAt(p); if (d.x < .001) continue;
+    float a = 1. - exp(-d.x * uRains.w * uAir.x * dt * outside(p) * smoothstep(62., 45., t));
+    S += T * a * dim * (1. + .9 * d.y); T *= 1. - a;
   }
   /* дым и пар: отрезок взгляда рядом с осью струи, шесть проб */
   for (int i = 0; i < 3; i++) if (uPuffPos[i].w > .01) {
