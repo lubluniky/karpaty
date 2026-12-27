@@ -38,11 +38,12 @@ def load(name, fps=30):
         go(p); a, o = W0[p]; W0[i] = (qmul(a, r0), o + qrot(a, t0)); a, o = W[p]; W[i] = (mulv(a, r), o + rotv(a, t))
     for i in range(len(nd)): go(i)
     nm = {q["name"]: i for i, q in enumerate(nd) if "name" in q}; return {k: W0[i] for k, i in nm.items()}, {k: W[i] for k, i in nm.items()}, N
-CURL = {"rest": (24, 34, 12), "soft": (32, 44, 5), "hold": (16, 26, 2), "fist": (74, 88, 38), "open": (8, 12, 0)}      # сгиб пальцев: основание, фаланги, большой, градусы
+CURL = {"rest": (24, 34, 12), "soft": (32, 44, 5), "hold": (16, 26, 2), "fist": (62, 88, 38), "open": (8, 12, 0)}      # сгиб пальцев: основание, фаланги, градусы; большой: 0 покой .. 38 лёг поперёк черенка. Фаланги — одна жёсткая кость, поэтому кулак чуть плотнее черенка
+THUMB = np.array([.80, .535, -.267]), np.array([.74, .58, .34])      # куда смотрит большой в осях кисти (пальцы, ладонь, к мизинцу): покой и обхват
 def hands(r, p, l="rest", rr=None):
     """Пальцы кисти: сгиб в сторону ладони."""
     for s, x, c in (("l", 1, l), ("r", -1, rr or l)):
-        a, b, t = CURL[c] if isinstance(c, str) else c; P = r.pos; f0 = P[f"fingers_{s}"] - P[f"hand_{s}"]; f0 = f0 / np.linalg.norm(f0); n0 = np.array([-x * .82, -.35, .10]); n0 = n0 - (n0 @ f0) * f0; n0 /= np.linalg.norm(n0); ax = np.cross(f0, n0); p[f"fingers_{s}"] = qaxis(ax, a); p[f"grip_{s}"] = qaxis(ax, b); p[f"thumb_{s}"] = qmul(qaxis(f0, -x * t * .6), qaxis(ax, t))
+        a, b, t = CURL[c] if isinstance(c, str) else c; P = r.pos; f0 = P[f"fingers_{s}"] - P[f"hand_{s}"]; f0 = f0 / np.linalg.norm(f0); n0 = np.array([-x * .82, -.35, .10]); n0 = n0 - (n0 @ f0) * f0; n0 /= np.linalg.norm(n0); ax = np.cross(f0, n0); p[f"fingers_{s}"] = qaxis(ax, a); p[f"grip_{s}"] = qaxis(ax, b); M = np.stack([f0, n0, np.cross(f0, n0) * x], 1); a0, a1 = (M @ (v / np.linalg.norm(v)) for v in THUMB); p[f"thumb_{s}"] = qaxis(np.cross(a0, a1), np.degrees(np.arccos(a0 @ a1)) * t / 38)
     return p
 def take(r, name, out=7., feet=True, a=0., b=None, speed=1., head=1., fing="rest", lift=0.):
     """out — отвести руки от тела на столько градусов (куртка толстая); a, b — кусок в секундах; speed — ускорить; head — доля поворотов головы."""
@@ -87,9 +88,11 @@ def tool(r, fr, lo=.14, hi=.40, along=None):
     for p in fr: W = r.fk(p); q, h = W["hand_r"]; Y = qrot(q, ax["r"]); g = h + qrot(q, o["r"]); lq, lh = W["hand_l"]; at.append((g, Y, float((lh + qrot(lq, o["l"]) - g) @ Y), qrot(lq, f_["l"]), W["forearm_l"][1]))
     from scipy.ndimage import gaussian_filter1d
     t = np.array([a[2] for a in at]); print("хват левой по черенку, м", t.min().round(2), t.max().round(2)); t = gaussian_filter1d(np.clip(t, lo, hi), 2, mode="nearest") if along is None else np.full(len(t), along)
+    bend = []
     for p, (g, Y, _, f, el), k in zip(fr, at, t):
-        f = f - (f @ Y) * Y; f /= np.linalg.norm(f); q = mat2q(np.stack([f, Y, np.cross(f, Y)], 1) @ M0.T); w = g + Y * k - qrot(q, o["l"]); W = r.fk(p); sh = W["upperarm_l"][1]; r.ik(p, "upperarm_l", "forearm_l", "hand_l", w, el - (sh + w) / 2 + np.array([.15, -.10, 0]), end=q)
-    return fr
+        a = g + Y * k - el; a = a / np.linalg.norm(a); f = .3 * f + a      # кисть вокруг черенка идёт за предплечьем, иначе запястье ломается под прямым углом; в ладони он лежит наискось, до 30°
+        c = float(np.clip(a @ Y, -.5, .5)); f = f - (f @ Y) * Y; f = f / np.linalg.norm(f) * np.sqrt(1 - c * c) + Y * c; Z = Y - (Y @ f) * f; Z /= np.linalg.norm(Z); q = mat2q(np.stack([f, Z, np.cross(f, Z)], 1) @ M0.T); w = g + Y * k - qrot(q, o["l"]); W = r.fk(p); sh = W["upperarm_l"][1]; r.ik(p, "upperarm_l", "forearm_l", "hand_l", w, el - (sh + w) / 2 + np.array([.15, -.10, 0]), end=q); W = r.fk(p); a = W["hand_l"][1] - W["forearm_l"][1]; bend.append(np.degrees(np.arccos(np.clip(a / np.linalg.norm(a) @ qrot(W["hand_l"][0], f_["l"]), -1, 1))))
+    print("запястье левой, градусы: в среднем", round(np.mean(bend)), "до", round(max(bend))); return fr
 def close(fr, n=6):
     """Свести конец с началом, чтобы петля не дёргалась."""
     d = max(np.degrees(2 * np.arccos(min(1, abs(fr[0].get(b, ID) @ fr[-1].get(b, ID))))) for b in fr[0]); out = list(fr)
