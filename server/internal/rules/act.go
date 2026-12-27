@@ -394,11 +394,20 @@ func (r *Rules) craft(p *game.Player, n int) {
 		r.fail(p, "near_"+c.Near)
 		return
 	}
+	h.cool, h.making = c.Time, n
+}
+
+// made: the hands are through with it, now it is there. Whoever fell or left meanwhile has the wood still.
+func (r *Rules) made(p *game.Player, n int) {
+	hero(p).making = 0
+	c := &r.d.recipe[n]
+	if !r.up(p) || !has(p.Self.Slots, c.needs) {
+		return
+	}
 	for _, s := range c.needs {
 		take(p.Self.Slots, s.item, int(s.n))
 	}
 	r.gain(p, c.item, max(c.N, 1))
-	h.cool = c.Time
 	r.s.Crafted[c.Item]++
 	p.Touch()
 	r.emit(ev{what: proto.WhatCraft, src: p.ID, typ: c.item, n: int(max(c.N, 1))})

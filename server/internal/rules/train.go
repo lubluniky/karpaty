@@ -172,6 +172,9 @@ func (r *Rules) smash(e *game.Entity, dmg float32, by *game.Entity) bool {
 	if e.Type == r.d.door {
 		e.State |= buildOpen
 	}
+	if e.Type == r.d.window {
+		r.pane = e.Frame
+	}
 	r.s.Stats.Broken++
 	r.emit(ev{what: proto.WhatBroke, src: by.ID, dst: e.ID, typ: e.Type, at: e})
 	r.log("broken", nil)
@@ -182,7 +185,13 @@ func (r *Rules) smash(e *game.Entity, dmg float32, by *game.Entity) bool {
 func (r *Rules) operate(p *game.Player, e *game.Entity) {
 	h := hero(p)
 	d := r.d.bd(e.Type)
-	r.touched(e.Type, p)
+	if e.Type == r.d.radio { // the goal changes when the hand is on the button, not before
+		if h.press == 0 {
+			h.press = r.g.Now + 0.6
+		}
+	} else {
+		r.touched(e.Type, p)
+	}
 	r.regard(p, e)
 	switch e.Type {
 	case r.d.firebox:
