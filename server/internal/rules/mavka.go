@@ -90,6 +90,8 @@ func (c *ch2) haunt(dt float32) {
 	switch {
 	case two < 2 || c.s.Open || r.s.Phase != proto.PhaseStop: // there is nobody to pretend to be
 		c.dismiss("")
+	case m.show == showGlimpse && c.s.Kept && r.unseen(m.e.WX, m.e.WZ): // they were quick
+		c.dismiss("")
 	case m.gone > 0:
 		if m.gone += dt; m.gone > 1 {
 			c.dismiss(m.how)
@@ -110,14 +112,12 @@ func (c *ch2) summon() {
 	if r.online() < 2 || r.s.Phase != proto.PhaseStop || c.s.Open || r.fighting() || c.s.Guests > 0 {
 		return
 	}
-	next := -1
-	switch {
-	case c.s.Made:
-		next = showNiche
-	case c.s.Kept:
+	next := showGlimpse
+	if c.s.Kept || c.s.Made { // on the way out of the shed, or later on the way to the winch
 		next = showLure
-	default:
-		next = showGlimpse
+		if c.s.Made && c.s.Shown&(1<<showLure) != 0 {
+			next = showNiche
+		}
 	}
 	if c.s.Shown&(1<<next) != 0 {
 		return
@@ -135,10 +135,10 @@ func (c *ch2) summon() {
 		switch next {
 		case showGlimpse: // in the canteen or beside its windows
 			ok = x > 9 && x < 26 && z > 155 && z < 171
-		case showLure: // at the shed, on the side of the stacks
-			ok = x > 11 && x < 26 && z > 178 && z < 193
-		case showNiche:
-			ok = z > 130 && z < 180
+		case showLure: // about the shed, or passing it
+			ok = x > 3 && x < 26 && z > 174 && z < 197
+		case showNiche: // anywhere, if the booth is not in sight
+			ok = z > 130 && hyp(x-at.X, z-at.Z) > 9
 		}
 		if !ok || !r.unseen(at.X, at.Z) && r.g.Sees(x, z, at.X, at.Z) {
 			continue

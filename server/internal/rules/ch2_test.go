@@ -505,7 +505,7 @@ func (c *pair2) stages() (s string) {
 		var what string
 		if _, err := fmt.Sscanf(l, "%f %s", &at, &what); err == nil {
 			switch what {
-			case "ev:stub", "ev:iron", "ev:crank", "ev:fitted", "ev:gate", "ev:lured", "ev:caught", "ev:glimpse", "done:steam", "depart", "restart", "over", "done:ride":
+			case "mavka:glimpse", "mavka:lure", "mavka:niche", "ev:stub", "ev:iron", "ev:crank", "ev:fitted", "ev:gate", "ev:lured", "ev:caught", "ev:glimpse", "done:steam", "depart", "restart", "over", "done:ride":
 				s += fmt.Sprintf(" %s %.0f", what, at)
 			}
 		}
@@ -800,7 +800,11 @@ func TestCrank(t *testing.T) {
 	pick := func(p *game.Player, it uint16) {
 		for _, e := range r.items {
 			if e.Type == it {
-				g.Put(p, e.Frame, e.X*0.5, e.Y, e.Z)
+				x := e.X
+				if e.Frame != 0 {
+					x *= 0.5
+				}
+				g.Put(p, e.Frame, x, e.Y, e.Z)
 				g.Do(p, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: e.ID})
 				tick(t, g, 1)
 				return
@@ -938,4 +942,24 @@ func TestCh2Mate(t *testing.T) {
 		t.Fatalf("%.0f s, quest %s.%d, %+v", g.Now, q.ID, st.Step, c.s)
 	}
 	t.Logf("the gate is open after %.0f s", g.Now)
+}
+
+// The yard with her in it: must stay within what BenchmarkTick gives to chapter 1.
+func BenchmarkCh2Tick(b *testing.B) {
+	g, r := ch2Game(b)
+	a, m := g.Enter("a", 0), g.Enter("b", 1)
+	c := r.play.(*ch2)
+	q, _ := g.Point("shed_out")
+	b.ReportAllocs()
+	for b.Loop() {
+		if c.mavka == nil {
+			c.s.Kept, c.s.Shown, c.s.Guests = true, 0, 0
+		}
+		g.Put(a, 0, q.X, 0, q.Z)
+		a.Yaw = math.Pi
+		hero(a).HP, hero(m).HP = 1e6, 1e6
+		if err := g.Advance(); err != nil {
+			b.Fatal(err)
+		}
+	}
 }
