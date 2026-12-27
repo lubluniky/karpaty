@@ -36,7 +36,7 @@ export class Game implements System {
   /** Сказали серверу, что глава на экране: до этого он держит героя в покое. */
   private readonly tone = { v: 0, fire: 0, pressure: 0, throttle: 0, brake: 0 };
   private sky = -1; private readonly breath: Breath; private hatch = 0; private told = false; private settle = 0;
-  private readonly want: Want; private readonly glint: Glint; private fell = 0; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
+  private readonly want: Want; private readonly glint: Glint; private fell = 0; private fresh = 6; private at: World | null = null; private readonly spot = { x: 0, y: 0, z: 0 };
   private haunt = 0; // вагон, где сейчас кто-то стоит за стеклом
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
@@ -87,7 +87,7 @@ export class Game implements System {
     h.other = this.beings.mate?.e ?? null; h.update(dt, input.intents, w, s.frames, s.train.v, net);
     this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null);
     if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
-    this.fallen(dt); this.beings.update(dt, h, w); this.want.update(); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
+    this.fallen(dt); if (this.fresh > 0) this.waken(dt); this.beings.update(dt, h, w); this.want.update(); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
     const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; this.hands.set(item); this.hands.update(dt, h, this.eyes);
     const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); this.glint.update(dt, this.want, this.beings, h.frame, this.eyes.pos); const far = this.glint.seen !== null && this.glint.seen.d2 < 30;
     if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); else if (far) { g.pos.copy(this.glint.pos).addScaledVector(this.eyes.dir, -0.2); g.pos.y += 0.22; } g.goal = lit ? 0.55 : far ? 0.4 : 0; g.update(dt, 9);
@@ -106,6 +106,11 @@ export class Game implements System {
     const s = this.q.net.state, h = this.hero, p = f ? s.frames[f] : undefined; let near = false;
     if (this.placed && w === this.at) { if (p) toWorld(p, x, y, z, this.spot); else { this.spot.x = x; this.spot.y = y; this.spot.z = z; } near = Math.hypot(this.spot.x - h.at.x, this.spot.z - h.at.z) < 3; }
     this.at = w; if (near && s.led) return; const look = h.wyaw, pitch = h.pitch; h.place(f, x, y, z, yaw, s.frames, w); if (near) { h.yaw = look - (p?.yaw ?? 0); h.pitch = pitch; }
+  }
+  /** Только вошёл: глаза сами опускаются на то, что просит задание, если оно рядом. Первое движение взглядом — и дальше сам. */
+  private waken(dt: number): void {
+    const v = this.glint.seen, h = this.hero, it = this.q.input.intents; this.fresh -= dt; if (Math.abs(it.lookX) + Math.abs(it.lookY) > 0.002) this.fresh = 0; if (this.fresh <= 0 || this.fresh > 5.4 || !v || v.d2 > 6) return;
+    const x = v.x - h.at.x, z = v.z - h.at.z; h.aim(h.yaw + turn(h.wyaw, Math.atan2(x, z)), Math.atan2(v.y - this.eyes.pos.y, Math.max(0.2, Math.hypot(x, z))), Math.min(1, dt * 2.6));
   }
   /** Упал: сел там, где стоял, и видит того, кто свалил или тащит. Повёл взглядом сам — больше не мешаем. */
   private fallen(dt: number): void {
