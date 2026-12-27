@@ -1,9 +1,9 @@
 /**
  * Страница открывает себя заново. Каждый раз говорим хосту причину одним словом, чтобы утром было видно в его журнале:
- * gl — видеокарта отняла картинку, load — не загрузилась глава, start — не запустилась игра, build — на хосте новая сборка,
+ * gl — видеокарта отняла картинку, load — не загрузилась глава, start — не запустилась игра, guard — страховка картинки (game/guard.ts), build — на хосте новая сборка,
  * hand и exit — нажал человек, other — страницу закрыл и открыл кто-то другой, например Safari, когда кончилась память.
  */
-export type Why = 'gl' | 'load' | 'start' | 'build' | 'hand' | 'exit' | 'other';
+export type Why = 'gl' | 'load' | 'start' | 'guard' | 'build' | 'hand' | 'exit' | 'other';
 const KEY = 'kin.why', SPAN = 5 * 60e3, MANY = 4;
 interface Note { w: Why; at: number }
 const read = (): Note[] => { try { const l = JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as Note[]; return l.filter((n) => Date.now() - n.at < SPAN); } catch { return []; } };

@@ -46,6 +46,10 @@ export class Hero {
     this.y = d ? (this.roof ? d.roof : d.floor) : this.ground + Math.max(0, y);
     this.sync(poses);
   }
+  /** Все ли числа — числа. */
+  get sound(): boolean { return Number.isFinite(this.x + this.y + this.z + this.yaw + this.pitch + this.crouch + this.thud + this.breath + this.way + this.speed + this.at.x + this.at.y + this.at.z); }
+  /** Забыть накопленное, кроме места: после поломки в нём могут быть не числа. */
+  reset(): void { this.crouch = this.thud = this.breath = this.way = this.water = this.speed = this.leanOut = this.edge = 0; this.canLeap = false; }
   play(anim: number, time: number, slow = 0.6): void { this.busyAnim = anim; this.busyLeft = time; this.slow = slow; this.beat++; }
   keep(anim: number, time: number): void { if (this.busyAnim !== anim || this.busyLeft <= 0) this.play(anim, time, 1); else this.busyLeft = time; }
   /** Лезем, держась руками: 1 вверх, -1 вниз, 0 — руки свободны. */
@@ -146,7 +150,9 @@ export class Hero {
       this.across(f, poses, wz, push, true); return;
     }
     let side: Step | null = null;
-    for (let i = 0; i < d.steps.length; i++) { const q = d.steps[i]!; if (Math.abs(this.z - q.to[1]) < 0.55 && Math.abs(this.x - q.to[0]) < 0.42) { side = q; break; } }
+    // В кабине сходят только из самого проёма: рядом, у регулятора, кнопка не должна ссаживать машиниста.
+    const gap = f === 1 ? 0.3 : 0.55;
+    for (let i = 0; i < d.steps.length; i++) { const q = d.steps[i]!; if (Math.abs(this.z - q.to[1]) < gap && Math.abs(this.x - q.to[0]) < 0.42) { side = q; break; } }
     if (side) {
       const out = Math.sign(side.x), p = poses[f]!; toWorld(p, side.x + out * 0.35, 0, side.z, this.l);
       // На ходу несёт вперёд вместе с поездом.

@@ -167,7 +167,7 @@
 
 ## Звук
 
-Куски этих записей с freesound.org (набор FSD50K) смешаны в `audio/*.m4a`. Какой звук из чего собран — `audio/src/{foley,real,forest,people,ctl,empty,pass4,pass5,music}.py`.
+Куски этих записей с freesound.org (набор FSD50K) смешаны в `audio/*.m4a`. Какой звук из чего собран — `audio/src/{foley,real,forest,people,ctl,empty,pass4,pass5,pass6,music}.py`.
 Голоса `audio/voice/*.m4a` — синтез ElevenLabs v4, это не чужая запись.
 
 | Freesound | Название | Автор | Лицензия |
@@ -192,6 +192,7 @@
 | [83507](https://freesound.org/s/83507/) | Metal door in MU 1.WAV | bsumusictech | CC0 |
 | [91114](https://freesound.org/s/91114/) | fire_crackling_oven.WAV | Fasolt | CC0 |
 | [94133](https://freesound.org/s/94133/) | SqueakyClick1.wav | BMacZero | CC0 |
+| [94773](https://freesound.org/s/94773/) | Door Knock.wav | taylorsyoung@gmail.com | CC0 |
 | [113173](https://freesound.org/s/113173/) | wind_howling_01.wav | Fasolt | CC0 |
 | [119914](https://freesound.org/s/119914/) | Footsteps on Wooden Floor.aif | ftpalad | CC0 |
 | [147589](https://freesound.org/s/147589/) | chain drop | satanicupsman | CC0 |
@@ -205,6 +206,8 @@
 | [171510](https://freesound.org/s/171510/) | Rollercoaster ratchet.wav | esperar | CC0 |
 | [177045](https://freesound.org/s/177045/) | Log Split | Veridiansunrise | CC0 |
 | [182359](https://freesound.org/s/182359/) | MrM_Gas_Steam_Escape.wav | mrmccormack | CC0 |
+| [183450](https://freesound.org/s/183450/) | Wood Crack 5 | corkscr3w | CC0 |
+| [183453](https://freesound.org/s/183453/) | Wood Crack 1 | corkscr3w | CC0 |
 | [187136](https://freesound.org/s/187136/) | BodyFall.wav | 000600 | CC0 |
 | [187381](https://freesound.org/s/187381/) | Foley Snow Footsteps .wav | jamesrodavidson | CC0 |
 | [202271](https://freesound.org/s/202271/) | breathing | dragdark | CC0 |
@@ -227,6 +230,7 @@
 | [318086](https://freesound.org/s/318086/) | Sigh_5_Female | Drkvixn91 | CC0 |
 | [319230](https://freesound.org/s/319230/) | Stick Snap 2.wav | worthahep88 | CC0 |
 | [319231](https://freesound.org/s/319231/) | Stick Snap 1.wav | worthahep88 | CC0 |
+| [319640](https://freesound.org/s/319640/) | handsaw-sawing-wood-01.wav | Vehicle | CC0 |
 | [320167](https://freesound.org/s/320167/) | small-shot-glass-breaking.wav | joshs | CC0 |
 | [320733](https://freesound.org/s/320733/) | Chopping Kindling.wav | PapercutterJohn | CC0 |
 | [321139](https://freesound.org/s/321139/) | Breaking glass | jsbarrett | CC0 |
@@ -237,6 +241,7 @@
 | [336888](https://freesound.org/s/336888/) | Gate-Heavy-OpenClose-WAV.wav | Omnisis | CC0 |
 | [338372](https://freesound.org/s/338372/) | Rain in the woods | Trollarch2 | CC0 |
 | [340490](https://freesound.org/s/340490/) | Metal_Jar_Banging.wav | mickyman5000 | CC0 |
+| [340984](https://freesound.org/s/340984/) | Exhale | SoundsAreGr8 | CC0 |
 | [341068](https://freesound.org/s/341068/) | bottle clink | Sevin7 | CC0 |
 | [342546](https://freesound.org/s/342546/) | Ice cracking | timbreknight | CC0 |
 | [344403](https://freesound.org/s/344403/) | Knife Swish 1.wav | jawbutch | CC0 |
@@ -249,12 +254,15 @@
 | [349301](https://freesound.org/s/349301/) | Knocking_14.wav | Adam_N | CC0 |
 | [351422](https://freesound.org/s/351422/) | Wood crack | Diramus | CC0 |
 | [352418](https://freesound.org/s/352418/) | inside_train.aif | joseph.larralde | CC0 |
+| [354095](https://freesound.org/s/354095/) | Seven branches are breaking (short), close up, H6.wav | Bini_trns | CC0 |
+| [354099](https://freesound.org/s/354099/) | pile of boughs and branches breaks, close up, H6.wav | Bini_trns | CC0 |
 | [354103](https://freesound.org/s/354103/) | few small branches snapping, close up, high frequency,H6.wav | Bini_trns | CC0 |
 | [366111](https://freesound.org/s/366111/) | Indoor Footsteps.wav | dkiller2204 | CC0 |
 | [366897](https://freesound.org/s/366897/) | Flashlight clicking.wav | Marissrar | CC0 |
 | [367826](https://freesound.org/s/367826/) | Snapping Stick.wav | shutup_outcast | CC0 |
 | [370732](https://freesound.org/s/370732/) | door_rattle_04.mp3 | smokenweewALT | CC0 |
 | [371786](https://freesound.org/s/371786/) | G8_breaking window.mp3 | Iamgiorgio | CC0 |
+| [378292](https://freesound.org/s/378292/) | destruction of tree branch.wav | 13GPanska_Langerova_Lucie | CC0 |
 | [380133](https://freesound.org/s/380133/) | Typewriter - Very Old Typing Sounds.wav | yottasounds | CC0 |
 | [381656](https://freesound.org/s/381656/) | oblékání a svlékání bundy - dressing and undressing jackets.wav | 13FPanska_Prochazkova_Lucie | CC0 |
 | [384181](https://freesound.org/s/384181/) | Filling bucket with water | XiiiSamples | CC0 |
@@ -272,13 +280,16 @@
 | [395368](https://freesound.org/s/395368/) | Swish 5 | ihitokage | CC0 |
 | [395562](https://freesound.org/s/395562/) | Jogging in a forest.MP3 | SoundsForHim | CC0 |
 | [398396](https://freesound.org/s/398396/) | Knife scrape | Caitlin_100 | CC0 |
+| [398944](https://freesound.org/s/398944/) | 151920_carroll27_exhale_mono.aif | carroll27 | CC0 |
 | [399453](https://freesound.org/s/399453/) | cemeterygate3.aif | celadon_noise | CC0 |
 | [399622](https://freesound.org/s/399622/) | Sigh #4.MP3 | SoundsForHim | CC0 |
 | [405705](https://freesound.org/s/405705/) | found matress hit.wav | apinasaundi | CC0 |
 | [407394](https://freesound.org/s/407394/) | Steam Whistle.wav | mike_stranks | CC0 |
+| [408741](https://freesound.org/s/408741/) | Alarm clock ticking.wav | straget | CC0 |
 | [411070](https://freesound.org/s/411070/) | Crumpling Leaves | Hjkloom11 | CC0 |
 | [412550](https://freesound.org/s/412550/) | deck of cards.wav | hmilleo | CC0 |
 | [413270](https://freesound.org/s/413270/) | Door Knock | Timmeh515 | CC0 |
+| [415236](https://freesound.org/s/415236/) | rain_tin_roof.flac | Cheeseness | CC0 |
 | [418011](https://freesound.org/s/418011/) | Clock 2 | derjuli | CC0 |
 | [419928](https://freesound.org/s/419928/) | Chopping wood.wav | 14FPanskaSilovsky_Petr | CC0 |
 | [419931](https://freesound.org/s/419931/) | Walk on a gravel.wav | 14FPanskaSilovsky_Petr | CC0 |
@@ -293,6 +304,7 @@
 | [423357](https://freesound.org/s/423357/) | Train Rythms_6.wav | troycavas | CC0 |
 | [423358](https://freesound.org/s/423358/) | Train Rythms_5.wav | troycavas | CC0 |
 | [426783](https://freesound.org/s/426783/) | Oven Open_Close.wav | cMilan | CC0 |
+| [426816](https://freesound.org/s/426816/) | paper_rustle_1.wav | StarTowerStudio | CC0 |
 | [431980](https://freesound.org/s/431980/) | Ghost sigh2.wav | DissingCreeps | CC0 |
 | [433599](https://freesound.org/s/433599/) | Typewriter Button SLIDE 1B.wav | mincedbeats | CC0 |
 

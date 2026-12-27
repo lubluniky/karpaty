@@ -94,7 +94,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	}
 }
 
-var whys = []string{"gl", "load", "start", "build", "hand", "exit", "other", "script"}
+var whys = []string{"gl", "load", "start", "guard", "build", "hand", "exit", "other", "script"}
 
 // why writes down that a page opens itself anew: one word of ours and numbers, nothing a person wrote.
 func (s *Server) why(w http.ResponseWriter, q *http.Request) {
