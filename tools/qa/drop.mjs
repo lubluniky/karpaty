@@ -174,26 +174,54 @@ const gl = (kind) => async (r) => {
   if (!ok1) return [false, `${word}за 90 с сама не поднялась: ${await r.a.evaluate(() => (globalThis.karpaty?.engine.lost ? 'чёрный экран' : 'билет')).catch(() => '?')}`]; await sleep(1200); const lum = await q(r.a, 'lum'), [ok, text] = await verdict(r, was, await settled(r));
   return [ok && lum > before * 0.4, `${word}картинка снова через ${sec} с, яркость ${before.toFixed(1)} → ${lum.toFixed(1)}; ${text}`];
 };
+// Экран на время потери: у одного (кто = 1) или у обоих сразу (2). Карта вернулась через 5 с, и ещё 6 с страница дёргается по 400 мс, как у слепого прохода.
+const screen = (who) => async (r) => {
+  await r.start(); const no = [], was = [await memo(r.a), await memo(r.b)], hit = who > 1 ? [r.a, r.b] : [r.a], train = (await q(r.b, 'me')).s;
+  const watch = (p) => p.evaluate(() => { const w = (globalThis.qaG = { lost: 0, on: 0, off: 0, back: 0, press: 0, holes: 0 }), c = globalThis.karpaty.engine.renderer.domElement, now = () => performance.now(), up = () => { const e = document.querySelector('.load.gl'); return !!e && !e.hidden && e.getClientRects().length > 0; };
+    c.addEventListener('webglcontextrestored', () => { w.back = now(); const end = now() + 6000, jam = () => { if (now() > end) return; const t = now() + 400; while (now() < t); requestAnimationFrame(jam); }; jam(); });
+    const act = globalThis.karpaty.net.act; globalThis.karpaty.net.act = function (a) { if (w.on && !w.off && a.do !== 25) w.press++; return act.call(this, a); };
+    setInterval(() => { if (up()) { if (!w.on) w.on = now(); if (w.off) { w.holes++; w.off = 0; } } else if (w.on && !w.off) w.off = now(); }, 20); w.x = c.getContext('webgl2').getExtension('WEBGL_lose_context'); });
+  await Promise.all(hit.map(watch)); const t = Date.now(); await Promise.all(hit.map((p) => p.evaluate(() => { globalThis.qaG.lost = performance.now(); globalThis.qaG.x.loseContext(); setTimeout(() => globalThis.qaG.x.restoreContext(), 5000); })));
+  await sleep(1200); await r.a.screenshot({ path: `${out}/lost-${who}.png`, timeout: 8000 }).catch(() => {});
+  // Жмём во всё подряд: ход, удар, фонарь, сумка, пауза, касания по кнопкам.
+  for (const k of ['KeyW', 'KeyE', 'KeyF', 'KeyB', 'KeyI', 'Escape']) { await r.a.keyboard.down(k); await sleep(120); await r.a.keyboard.up(k); } await r.a.mouse.click(600, 420); await r.a.mouse.click(1140, 760); if (who > 1) for (const [x, y] of [[840, 350], [760, 380], [880, 30]]) await r.b.touchscreen.tap(x, y);
+  if (await r.a.evaluate(() => globalThis.karpaty.ui.settings && !!document.querySelector('.win:not([hidden])'))) no.push('открылось меню');
+  if (!(await q(r.a, 'paused')) || !(await q(r.b, 'paused'))) no.push('мир не стоит'); let see = '';
+  if (who < 2) { see = await until(async () => (/Чекаємо/.test(await q(r.b, 'link')) ? q(r.b, 'link') : ''), 3000, 100); if (!see) no.push('второй не видит, кого ждём'); await r.b.screenshot({ path: `${out}/waits.png`, timeout: 8000 }).catch(() => {}); if (!(await r.b.evaluate(() => globalThis.karpaty.ui.busy))) no.push('второй может ходить в стоящем мире'); }
+  await sleep(Math.max(0, 9000 - (Date.now() - t))); if (!(await q(r.a, 'paused'))) no.push('мир пошёл, пока картинка дёргается');
+  const W = await Promise.all(hit.map(async (p) => { await until(() => p.evaluate(() => globalThis.qaG.off > 0), 40000, 100); await sleep(500); return p.evaluate(() => { const w = globalThis.qaG; return { show: w.on - w.lost, calm: w.off - w.back - 6000, all: w.off - w.lost, press: w.press, holes: w.holes, off: w.off }; }); }));
+  for (const w of W) { if (!(w.show >= 0 && w.show < 500)) no.push(`экран через ${w.show.toFixed(0)} мс`); if (!w.off) no.push('экран не ушёл'); else if (w.calm < 0) no.push('экран ушёл посреди рывков'); if (w.press) no.push(`нажатий прошло ${w.press}`); if (w.holes) no.push(`экран мигал ${w.holes}`); }
+  const go = await until(async () => !(await q(r.a, 'paused')) && !(await q(r.b, 'paused')) && !(await q(r.a, 'link')) && !(await q(r.b, 'link')), 5000, 100); if (!go) no.push('мир не пошёл дальше'); if (Math.abs((await q(r.b, 'me')).s - train) > 60) no.push('поезд уехал без них');
+  const [ok, tail] = await verdict(r, was[0], await settled(r)); no.push(...same(was[1], await memo(r.b)).map((x) => `у второго ${x}`));
+  return [ok && !no.length, `экран через ${W.map((w) => w.show.toFixed(0)).join(' и ')} мс, ушёл сам через ${W.map((w) => (w.all / 1000).toFixed(1)).join(' и ')} с, на ${W.map((w) => (w.calm / 1000).toFixed(1)).join(' и ')} с позже последнего рывка; ${see ? `второй видит «${see}»; ` : ''}${no.join('; ') || 'мир стоял у обоих, нажатия не прошли, меню не открылось, потом мир пошёл'}; ${tail}`];
+};
+parts['webgl-экран'] = screen(1); parts['webgl-оба'] = screen(2);
+// Карта не вернулась: на 15-й секунде кнопка, нажали — назад на своё место.
+parts['webgl-кнопка'] = async (r) => {
+  await r.start(); const was = await memo(r.a), t = Date.now(); await q(r.a, 'gl', 0); const b = r.a.locator('.load.gl button.go'); await b.waitFor({ timeout: 17500 }).catch(() => {}); const sec = (Date.now() - t) / 1000, ok = await b.isVisible().catch(() => false); if (!ok) return [false, 'кнопки нет'];
+  await r.a.screenshot({ path: `${out}/lost-button.png`, timeout: 8000 }).catch(() => {}); await b.click({ timeout: 2000 }).catch(() => {}); const back = await until(() => r.a.evaluate(() => !!globalThis.karpaty && globalThis.qa.in()).catch(() => false), 90000, 100), [good, tail] = await verdict(r, was, await settled(r));
+  return [sec > 14 && sec < 17 && !!back && good, `кнопка через ${sec.toFixed(1)} с, нажали, в игре через ${((Date.now() - t) / 1000).toFixed(0)} с от потери; ${tail}`];
+};
 parts['webgl'] = gl('вернулся'); parts['webgl-нет'] = gl('нет'); parts['webgl-фон'] = gl('фон');
-// Картинку отняли и 45 с не дают новую: слова и кнопка, ни одной лишней перезагрузки, второй играет, потом назад само.
+// Картинку отняли и 65 с не дают новую: слова и кнопка, ни одной лишней перезагрузки, второй играет, потом назад само.
 parts['webgl-запрет'] = async (r) => {
   await r.start(); const was = await memo(r.a), no = []; let loads = 0; r.a.on('framenavigated', (f) => { if (f === r.a.mainFrame()) loads++; });
-  await r.a.evaluate(() => sessionStorage.setItem('qa.nogl', String(Date.now() + 45000))); const t = Date.now(); await q(r.a, 'gl', 0); await sleep(1200); const first = await r.a.evaluate(() => (document.querySelector('.load')?.hidden === false ? document.querySelector('.load-what').textContent : 'ничего')); if (!/Картинка/.test(first)) no.push(`сразу после потери на экране: ${first}`);
+  await r.a.evaluate(() => sessionStorage.setItem('qa.nogl', String(Date.now() + 65000))); const t = Date.now(); await q(r.a, 'gl', 0); await sleep(1200); const first = await r.a.evaluate(() => (document.querySelector('.load')?.hidden === false ? document.querySelector('.load-what').textContent : 'ничего')); if (!/Картинка/.test(first)) no.push(`сразу после потери на экране: ${first}`);
   const blank = r.a.locator('.blank'); if (!(await blank.waitFor({ timeout: 30000 }).then(() => true, () => false))) no.push('экрана со словами нет'); else await r.a.screenshot({ path: `${out}/blank.png` }).catch(() => {});
-  const text = (await blank.innerText().catch(() => '')).replace(/\n+/g, ' '), button = await blank.locator('button.go').isVisible().catch(() => false), see = await noticed(r.b, 10000); if (!button) no.push('кнопки нет'); if (!see.ok) no.push(see.text); const had = await q(r.b, 'bag'), id = await q(r.b, 'item', 'ticket_right'); await q(r.b, 'act', { do: 2, id }); if (await q(r.b, 'paused') || !(await until(async () => (await q(r.b, 'bag')) !== had, 5000))) no.push('второй не смог поднять свой билет: мир стоит');
-  await sleep(Math.max(0, 43000 - (Date.now() - t))); if (loads !== 1) no.push(`перезагрузок за это время ${loads}`);
+  const text = (await blank.innerText().catch(() => '')).replace(/\n+/g, ' '), button = await blank.locator('button.go').isVisible().catch(() => false), see = await noticed(r.b, 10000); if (!button) no.push('кнопки нет'); if (!see.ok) no.push(see.text); const free = await until(async () => !(await q(r.b, 'paused')), 30000, 100), wait = ((Date.now() - t) / 1000).toFixed(0); if (!free) no.push('мир второго так и стоит'); const had = await q(r.b, 'bag'), id = await q(r.b, 'item', 'ticket_right'); await q(r.b, 'act', { do: 2, id }); if (!(await until(async () => (await q(r.b, 'bag')) !== had, 5000))) no.push('второй не смог поднять свой билет: мир стоит');
+  await sleep(Math.max(0, 63000 - (Date.now() - t))); if (loads !== 1) no.push(`перезагрузок за это время ${loads}`);
   const back = await until(() => r.a.evaluate(() => !!globalThis.karpaty && globalThis.qa.in()).catch(() => false), 90000, 100); if (!back) return [false, `не вернулась сама; ${no.join('; ')}`]; const sec = ((Date.now() - t) / 1000).toFixed(0); if (loads !== 2) no.push(`перезагрузок всего ${loads}`);
-  const [ok, tail] = await verdict(r, was, await settled(r)); return [ok && !no.length, `на экране «${text}»; ${see.text}; ${no.join('; ') || 'второй за это время поднял свой билет, лишних перезагрузок нет'}; назад сама через ${sec} с при запрете 45 с; ${tail}`];
+  const [ok, tail] = await verdict(r, was, await settled(r)); return [ok && !no.length, `на экране «${text}»; ${see.text}; ${no.join('; ') || `мир ждал ${wait} с, дальше второй играл один и поднял свой билет, лишних перезагрузок нет`}; назад сама через ${sec} с при запрете 65 с; ${tail}`];
 };
 // Видеокарта отнимает картинку снова и снова: каждый раз назад на место без билета, второй раз уже с низким качеством, а после четырёх раз страница не крутится, а просит нажать.
 parts['webgl-круг'] = async (r) => {
   await r.start(); const was = await memo(r.a), no = [], secs = []; let loads = 0; r.a.on('framenavigated', (f) => { if (f === r.a.mainFrame()) loads++; });
   for (let i = 1; i <= 4; i++) {
-    const t = Date.now(); await q(r.a, 'gl', 0); if (!(await until(() => loads === i, 15000))) { no.push(`${i}-й раз не перезагрузилась`); break; }
+    const t = Date.now(); await q(r.a, 'gl', 0); if (!(await until(() => loads === i, 26000))) { no.push(`${i}-й раз не перезагрузилась`); break; }
     if (!(await until(() => r.a.evaluate(() => !!globalThis.karpaty && globalThis.qa.in()).catch(() => false), 90000, 100))) { no.push(`${i}-й раз не вошла сама`); break; } secs.push(((Date.now() - t) / 1000).toFixed(0)); await sleep(700);
     const d = same(was, await memo(r.a)); if (d.length) no.push(`${i}-й раз: ${d.join(', ')}`);
   }
-  if (!no.length) { await q(r.a, 'gl', 0); await sleep(12000); if (loads !== 4) no.push(`пятый раз: перезагрузок ${loads}`); const b = r.a.locator('.load button.go'); if (!(await b.isVisible().catch(() => false))) no.push('кнопки нет'); else { await b.click(); if (!(await until(() => r.a.evaluate(() => !!globalThis.karpaty && globalThis.qa.in()).catch(() => false), 90000, 100))) no.push('после кнопки не вошла'); else { await sleep(700); no.push(...same(was, await memo(r.a))); } } }
+  if (!no.length) { await q(r.a, 'gl', 0); await sleep(21000); if (loads !== 4) no.push(`пятый раз: перезагрузок ${loads}`); const b = r.a.locator('.load button.go'); if (!(await b.isVisible().catch(() => false))) no.push('кнопки нет'); else { await b.click(); if (!(await until(() => r.a.evaluate(() => !!globalThis.karpaty && globalThis.qa.in()).catch(() => false), 90000, 100))) no.push('после кнопки не вошла'); else { await sleep(700); no.push(...same(was, await memo(r.a))); } } }
   await sleep(300); const said = r.host.log.split('\n').filter((l) => /page /.test(l)).map((l) => l.replace(/^.*?page /, '')); if (said.filter((l) => l.includes('anew: gl')).length !== 4 || !said.some((l) => l.includes('gives up: gl')) || !said.some((l) => l.includes('back: gl'))) no.push(`в журнале не всё: ${said.join(' | ')}`);
   return [!no.length, `четыре потери подряд: назад за ${secs.join(', ')} с; ${no.join('; ') || 'всё своё на месте, пятый раз ждёт кнопки, после неё снова в игре'}; журнал: ${said.join(' | ')}`];
 };

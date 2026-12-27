@@ -33,6 +33,8 @@ export interface Ui {
   /** Чужой замахнулся или ударил: тень с его стороны. from — угол к нему от взгляда по часовой стрелке, спрашивается каждый кадр. */
   strike(id: number, from: () => number, power: number, seconds: number): void;
   loading(part: number, key?: string): void;
+  /** Видеокарта отняла картинку: 1 — экран со словами, 2 — ещё и кнопка, 0 — картинка снова идёт ровно. */
+  blind(k: 0 | 1 | 2): void;
   /** Открыто окно: игра не принимает управление. */
   readonly busy: boolean;
   dispose(): void;
