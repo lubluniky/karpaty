@@ -1,14 +1,27 @@
 """Детали станций поверх набора montage (assets/models/src/kit/bl.py): доски, срубы, шифер, лампы, таблички, мох, вывод в игру.
-Координаты игровые, метры, +Z вперёд, Y вверх. Сетка делится по массивам текстур: train и world (слои montage), text — атлас signs, glow — лампочки."""
+Координаты игровые, метры, +Z вперёд, Y вверх. Сетка делится по массивам текстур: train, world и deep (слои montage; deep — главы 3–5), text — атлас signs, glow — лампочки."""
 import sys, os, math, json, random, subprocess; sys.path[:0] = ["assets/models/src", "tools/places"]
 import numpy as np, bpy, bmesh
 from mathutils import Vector, Matrix, noise
 from kit import bl, scans
 import signs
-OUT = "assets/world/places"; T, W = scans.SETS["train"], scans.SETS["world"]; IDS = {**{n: len(T) + i for i, n in enumerate(W)}, **{n: i for i, n in enumerate(T)}}
-R = random.Random(333); META = {}
-def start(name, anchor):
-    global R; bl.reset(); R = random.Random(name); META.clear(); META.update(id=name, anchor=anchor, flat=[], clear=[], floors=[], walls=[], doors=[], items=[], stands=[], rooms=[], lamps=[], glass=0)
+OUT = "assets/world/places"; T, W, D = (scans.SETS.get(k, ()) for k in ("train", "world", "deep"))
+R = random.Random(333); META = {}; SHEET = signs
+# Один материал на слой, оттенок хранит сам предмет: иначе у каждой доски свой материал, и сцена на две тысячи досок собирается минутами.
+_mat, _obj, _paint = bl.mat, bl.obj, bl.paint
+def _layer(layer, tint=(1, 1, 1), rough=1.): return _mat(layer, (1, 1, 1), rough)
+def _made(name, bm, layer=None, *a, **k):
+    t = k.pop("tint", (1, 1, 1)); m = _layer(layer, rough=k.get("rough", 1.)) if layer and not isinstance(layer, bpy.types.Material) else None
+    if m: m["tint"] = list(t)
+    o = _obj(name, bm, layer, *a, **k); o["t"] = list(t); return o
+def _tinted(o, *a, **k):
+    m = o.data.materials[0] if len(o.data.materials) else None
+    if m and "t" in o: m["tint"] = list(o["t"])
+    return _paint(o, *a, **k)
+bl.mat, bl.obj, bl.paint = _layer, _made, _tinted
+def start(name, anchor, sheet=signs):
+    """sheet — модуль с атласом надписей главы: signs или signs2."""
+    global R, SHEET; SHEET = sheet; bl.reset(); R = random.Random(name); META.clear(); META.update(id=name, anchor=anchor, signs=None if sheet is signs else sheet.__name__, flat=[], clear=[], floors=[], walls=[], doors=[], items=[], stands=[], rooms=[], lamps=[], glass=0)
     for o in bpy.context.scene.world.node_tree.nodes: 
         if o.type == "BACKGROUND": o.inputs[0].default_value = (1, 1, 1, 1); o.inputs[1].default_value = 1.
 u = lambda a, b: R.uniform(a, b)
@@ -19,14 +32,14 @@ def grime(base=-.5, h=.5, dark=.45, moss=0.):
         k = 1 - dark * np.clip(1 - (p[:, 1] - base) / h, 0, 1) ** 1.5; q = np.array([noise.noise(Vector(x * 2.3)) for x in p]); g = np.clip(moss * (n[:, 1] * .7 + .3) * (q * 1.6 + .5), 0, 1)[:, None]; return np.repeat(k[:, None], 3, 1) * (1 - g) + g * np.array([.42, .62, .26])
     return f
 def tint(o, f, var=.10): bl.paint(o, var=var, fn=f, seed=R.random()); return o
-def plank(name, size, at, layer="planks", rot=(0, 0, 0), t=(1, 1, 1), var=.16, bevel=.004, f=None, wear=.004, grain="auto", cut=0):
-    """Доска: кромки не прямые, концы неровные, чуть скручена."""
+def plank(name, size, at, layer="planks", rot=(0, 0, 0), t=(1, 1, 1), var=.16, bevel=.004, f=None, wear=.004, grain="auto", cut=0, twist=1.):
+    """Доска: кромки не прямые, концы неровные, чуть скручена (twist: 0 — ровная)."""
     ax = max(range(3), key=lambda i: size[i]); L = size[ax]; bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.); 
     for v in bm.verts: v.co = Vector([v.co[i] * size[i] for i in range(3)])
     if bevel: bl._bev(bm, min(bevel, min(size) * .3), 1)
     if cut and L > .8: 
         for k in range(1, cut): bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=Vector([(-L / 2 + L * k / cut) if i == ax else 0 for i in range(3)]), plane_no=Vector([float(i == ax) for i in range(3)]))
-    s = R.random() * 99; tw = u(-1, 1) * .006 * L; b = u(-1, 1) * .003 * L; o2 = [i for i in range(3) if i != ax]; th = min(o2, key=lambda i: size[i]); wd = [i for i in o2 if i != th][0]
+    s = R.random() * 99; tw = u(-1, 1) * .006 * L * twist; b = u(-1, 1) * .003 * L * twist; o2 = [i for i in range(3) if i != ax]; th = min(o2, key=lambda i: size[i]); wd = [i for i in o2 if i != th][0]
     for v in bm.verts:
         q = v.co[ax] / L * 2; v.co[th] += tw * (v.co[wd] / size[wd]) * q * 2 + b * (1 - q * q); v.co[wd] += wear * noise.noise(Vector((q * L * 1.7 + s, v.co[wd] * 9, s))) * 1.8
         if abs(q) > .96: v.co[ax] += u(-1, 1) * .006
@@ -52,28 +65,96 @@ def log(name, a, b, r, layer="log", r2=None, n=12, t=(1, 1, 1), f=None, rough=.0
         for l in c.loops: k = l.vert.co - (a if c is caps[0] else b); k = q.inverted() @ k; l[uvl].uv = (k.x / m * .6 + s, k.y / m * .6)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o = bl.obj(name, bm, layer, smooth=45, uv=False, tint=t); bl.paint(o, var=.12, fn=f, seed=R.random()); return o
 # ---------- кровля ----------
-def slate(name, at, w=1.12, l=1.75, slope=0., yaw=0, waves=8, h=.022, broke=None, t=(1, 1, 1), f=None, lift=0.):
+def slate(name, at, w=1.12, l=1.75, slope=0., yaw=0, waves=8, h=.022, broke=None, t=(1, 1, 1), f=None, lift=0., thin=False, fine=5):
     """Лист волнового шифера: волны вдоль ската, ширина w по местной z, длина l по x вниз. slope — градусы вниз к +x. broke=(угол, размер) — отбитый угол."""
-    nu, nv = waves * 5, 1; bm = bmesh.new(); s = R.random() * 9; V = [[None] * (nv + 1) for _ in range(nu + 1)]
+    nu, nv = waves * fine, 1; bm = bmesh.new(); s = R.random() * 9; V = [[None] * (nv + 1) for _ in range(nu + 1)]
     for i in range(nu + 1):
-        for j in range(nv + 1): z = (i / nu - .5) * w; x = j / nv * l; V[i][j] = bm.verts.new((x, h * math.cos(i / 5 * math.tau) + .004 * noise.noise(Vector((x * 2, z * 2, s))) + lift * (j / nv) * abs(z) / w, z))
+        for j in range(nv + 1): z = (i / nu - .5) * w; x = j / nv * l; V[i][j] = bm.verts.new((x, h * math.cos(i / fine * math.tau) + .004 * noise.noise(Vector((x * 2, z * 2, s))) + lift * (j / nv) * abs(z) / w, z))
     for i in range(nu):
         for j in range(nv): bm.faces.new((V[i][j], V[i][j + 1], V[i + 1][j + 1], V[i + 1][j]))
     if broke:
         c, r = broke; bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1); cx, cz = (l if c[0] > 0 else 0), (w / 2 if c[1] > 0 else -w / 2); bad = [q for q in bm.faces if abs(q.calc_center_median().x - cx) / r + abs(q.calc_center_median().z - cz) / (r * .8) + .35 * noise.noise(q.calc_center_median() * 9) < 1]; bmesh.ops.delete(bm, geom=bad, context="FACES")
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=.007); o = bl.obj(name, bm, "slate", at, (0, yaw, -slope), smooth=50, tint=t, grain="x"); bl.paint(o, var=.14, fn=f, seed=R.random()); return o
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if thin:                                                                          # только лицо: под ним потолок, испод не увидеть
+        if sum(q.normal.y for q in bm.faces) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    else: bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=.007)
+    o = bl.obj(name, bm, "slate", at, (0, yaw, -slope), smooth=50, tint=t, grain="x"); bl.paint(o, var=.14, fn=f, seed=R.random()); return o
 def moss(name, at, r, h=.35, squash=(1, 1, 1), t=(1, 1, 1)):
     bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2 if r > .085 else 1, radius=1.); s = R.random() * 99
     for v in bm.verts: k = 1 + .35 * noise.noise(v.co * 1.6 + Vector((s, 0, 0))) + .16 * noise.noise(v.co * 5 + Vector((s, 0, 0))); v.co = Vector((v.co.x * r * k * squash[0], max(v.co.y, -.15) * r * h * k * squash[1], v.co.z * r * k * squash[2]))
     o = bl.obj(name, bm, "moss", at, (u(-6, 6), u(0, 360), u(-6, 6)), tint=t, smooth=80); bl.paint(o, var=.2, seed=R.random()); return o
+# ---------- постройки из коробок ----------
+def holes_of(q, at): return sorted([h for h in q.get("holes", ()) if h[0] == at], key=lambda h: h[1])
+def shell(q, t=.12, low=-.3, door=2.15):
+    """Стены для мира по описанию дома {x0, z0, x1, z1, h, holes: [(сторона n|s|w|e, от, до[, низ, верх])]}. Те же коробки, что в tools/worldgen/ch2.ts."""
+    for at in "nswe":
+        al = at in "ns"; c = q[{"n": "z1", "s": "z0", "w": "x0", "e": "x1"}[at]]; end = q["x1"] if al else q["z1"]; a = q["x0"] if al else q["z0"]
+        def put(a, e, y0, y1):
+            if e - a > .01 and y1 - y0 > .01: wall(a, c - t, e, c + t, y0, y1) if al else wall(c - t, a, c + t, e, y0, y1)
+        for h in holes_of(q, at):
+            put(a, h[1], low, q["h"]); y0, y1 = (h[3], h[4]) if len(h) > 3 else (None, door)
+            if y0: put(h[1], h[2], low, y0)
+            put(h[1], h[2], y1, q["h"]); a = h[2]
+        put(a, end, low, q["h"])
+def skin(name, ax, at, n, a0, a1, y0, y1, holes, layer, t=(1, 1, 1), f=None, step=.55, var=.08, bow=0.):
+    """Полотно стены с проёмами: ax — вдоль какой оси идёт, at — где стоит, n — куда смотрит (±1), holes — [(от, до, низ, верх)]. Сетка мелкая, чтобы грязь ложилась по вершинам."""
+    def cuts(a, b, e): p = sorted({a, b, *[v for v in e if a < v < b]}); return [p[i] + (p[i + 1] - p[i]) * j / m for i in range(len(p) - 1) for m in [max(1, round((p[i + 1] - p[i]) / step))] for j in range(m)] + [b]
+    A_, Y = cuts(a0, a1, [v for h in holes for v in h[:2]]), cuts(y0, y1, [v for h in holes for v in h[2:4]]); bm = bmesh.new(); s = R.random() * 99; P = lambda a, y: (a, y, at + bow * noise.noise(Vector((a * .5, y * .8, s)))) if ax == "x" else (at + bow * noise.noise(Vector((a * .5, y * .8, s))), y, a); g = [[bm.verts.new(P(a, y)) for y in Y] for a in A_]
+    for i in range(len(A_) - 1):
+        for j in range(len(Y) - 1):
+            ca, cy = (A_[i] + A_[i + 1]) / 2, (Y[j] + Y[j + 1]) / 2
+            if any(h[0] < ca < h[1] and h[2] < cy < h[3] for h in holes): continue
+            q = (g[i][j], g[i + 1][j], g[i + 1][j + 1], g[i][j + 1]); bm.faces.new(q if (n > 0) == (ax == "x") else q[::-1])
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS"); o = bl.obj(name, bm, layer, smooth=60, tint=t); bl.paint(o, var=var, fn=f, seed=R.random()); return o
+def casing(name, ax, at, x0, x1, y0, y1, d=.30, w=.07, layer="siding", t=(.78, .86, .92), f=None, sill=True, over=.0):
+    """Коробка проёма насквозь: верх, бока, подоконник."""
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; Q = [("t", x1 - x0 + 2 * w, w, cx, y1 + w / 2 - over), ("l", w, y1 - y0, x0 - w / 2 + over, cy), ("r", w, y1 - y0, x1 + w / 2 - over, cy)] + ([("b", x1 - x0 + 2 * w, w * .7, cx, y0 - w * .35 + over)] if sill else [])
+    for k, sx, sy, a, b in Q: e = d + (.10 if k == "b" else 0); plank(f"{name}{k}", (sx, sy, e) if ax == "x" else (e, sy, sx), (a, b, at) if ax == "x" else (at, b, a), layer, t=t, f=f, bevel=.006, grain="y" if k in "lr" else ax)
+def sash(name, ax, at, x0, x1, y0, y1, cols=2, rows=2, layer="siding", t=(.8, .88, .92), pane=True, b=.035):
+    """Переплёт и стекло."""
+    P = lambda a, y: (a, y, at) if ax == "x" else (at, y, a); Z = lambda sa, sy, d: (sa, sy, d) if ax == "x" else (d, sy, sa)
+    for i in range(cols + 1): a = x0 + (x1 - x0) * i / cols + (b / 2 if i == 0 else -b / 2 if i == cols else 0); bl.box(f"{name}v{i}", Z(b, y1 - y0, .045), P(a, (y0 + y1) / 2), layer, 0, tint=t)
+    for j in range(rows + 1): y = y0 + (y1 - y0) * (j / rows if j in (0, rows) else .68 if rows == 2 else j / rows) + (b / 2 if j == 0 else -b / 2 if j == rows else 0); bl.box(f"{name}h{j}", Z(x1 - x0, b, .04), P((x0 + x1) / 2, y), layer, 0, tint=t)
+    if pane: bm = bmesh.new(); bm.faces.new([bm.verts.new(P(a, y)) for a, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]); bl.obj(f"glass.{name}", bm, bl.glass(), smooth=0)
+def boards(name, ax, at, n, a0, a1, y0, y1, holes=(), w=.16, th=.022, gap=.006, layer="planks", t=(.7, .68, .66), f=None, miss=0., var=.35, top=0., lean=.4):
+    """Обшивка вертикальными досками с проёмами. miss — доля выпавших, top — неровный верх."""
+    m = max(1, round((a1 - a0) / w)); w = (a1 - a0) / m
+    for i in range(m):
+        a = a0 + w * (i + .5); seg = [(y0, y1 + u(-top, top))]
+        for h in holes:
+            if h[0] - w * .45 < a < h[1] + w * .45: seg = [q for s0, s1 in seg for q in ((s0, min(s1, h[2])), (max(s0, h[3]), s1)) if q[1] - q[0] > .05]
+        if R.random() < miss: continue
+        for k, (s0, s1) in enumerate(seg):
+            c = at + n * (th / 2 + (.006 if i % 2 else 0)); l = u(-lean, lean) if s1 - s0 > 1 else 0; plank(f"{name}{i}.{k}", (w - gap, s1 - s0, th) if ax == "x" else (th, s1 - s0, w - gap), (a, (s0 + s1) / 2, c) if ax == "x" else (c, (s0 + s1) / 2, a), layer, rot=(0, 0, l) if ax == "x" else (l, 0, 0), t=tuple(np.array(t) * u(1 - var, 1 + var * .5)), f=f, grain="y", bevel=0, wear=.003)
+def fence(x0, z0, x1, z1, h=1.95, base=-.4, n=1, post=2.4, w=.15, t=(.66, .64, .62), f=None, gone=(), name="fn", ends=(True, True)):
+    """Глухой забор вдоль оси: столбы, две слеги, доски лицом к n. Ставить на линии стены."""
+    ax = "x" if abs(x1 - x0) > abs(z1 - z0) else "z"; at = z0 if ax == "x" else x0; a0, a1 = sorted((x0, x1) if ax == "x" else (z0, z1)); P = lambda a, y, o=0.: (a, y, at + o) if ax == "x" else (at + o, y, a); L = a1 - a0; k = max(1, round(L / post)); id = f"{name}{x0:.0f}.{z0:.0f}"
+    for i in range(k + 1):
+        if (i == 0 and not ends[0]) or (i == k and not ends[1]): continue
+        a = a0 + L * i / k; log(f"fnp{id}{i}", P(a, base), P(a + u(-.03, .03), h - .05, -n * .06 + u(-.02, .02)), .075, "log", .06, n=7, seg=2, t=tuple(np.array((.60, .64, .70)) * u(.85, 1.05)), f=f)
+    for y in (.38, h - .42):
+        for i in range(k): plank(f"fnr{id}{y}{i}", (L / k, .09, .045) if ax == "x" else (.045, .09, L / k), P(a0 + L * (i + .5) / k, y + u(-.015, .015), -n * .035), "planks", t=tuple(np.array(t) * u(.75, 1)), f=f, bevel=0)
+    boards(f"fnb{id}", ax, at - n * .012, n, a0, a1, base + .12, h, gone, w, .022, .008, "planks", t, f, 0, .35, .035, .9)
+def gable(name, x0, x1, z0, z1, y, slope, ax="z", ov=.45, layer=(1.12, 1.75), t=(.74, .76, .74), f=None, broke=(), waves=8, thin=False, fine=5):
+    """Двускатная шиферная крыша: конёк вдоль ax, y — верх стены. Возвращает высоту конька."""
+    a0, a1, b0, b1 = (z0, z1, x0, x1) if ax == "z" else (x0, x1, z0, z1); m = (b0 + b1) / 2; run = (b1 - b0) / 2 + ov; tn = math.tan(math.radians(slope)); RH = y + (b1 - b0) / 2 * tn + .10; w, l = layer; n = math.ceil((a1 - a0 + 2 * ov - .06) / (w - .06)); w = (a1 - a0 + 2 * ov) / n + .06; k = math.ceil((run / math.cos(math.radians(slope))) / (l - .14)); step = run / k
+    for s in (1, -1):
+        for i in range(n):
+            for j in range(k):
+                a = a0 - ov + (i + .5) * (w - .06); r = .02 + j * step; yy = RH - r * tn + .03 + .022 * (k - 1 - j) / max(1, k - 1) + (i % 2) * .008; p = (m + s * r, yy, a) if ax == "z" else (a, yy, m + s * r); yaw = (0 if s > 0 else 180) if ax == "z" else -90 * s
+                slate(f"{name}{s}{i}.{j}", p, w, step / math.cos(math.radians(slope)) + .13, slope + u(-.4, .4), yaw + u(-.5, .5), waves=waves, broke=((1, R.choice((-1, 1))), .4) if (s, i, j) in broke else None, t=tuple(np.array(t) * u(.85, 1.1)), f=f, thin=thin and j < k - 1, fine=fine)
+    p = [(m, RH + .05, a0 - ov - .03), (m, RH + .045, a1 + ov + .03)] if ax == "z" else [(a0 - ov - .03, RH + .05, m), (a1 + ov + .03, RH + .045, m)]; bl.pipe(name + "ridge", p, .075, "rust", n=8, tint=(.7, .65, .6)); return RH
+def bracket(name, at, d, r=.16, t=(.32, .42, .36)):
+    """Плафон на гнутом кронштейне от стены. at — точка на стене, d — (dx, dz) наружу. Возвращает место лампочки."""
+    x, y, z = at; dx, dz = d; bl.pipe(name + "arm", [(x, y, z), (x + dx * .22, y + .16, z + dz * .22), (x + dx * .42, y + .14, z + dz * .42), (x + dx * .44, y - .02, z + dz * .44)], .012, "iron", bend=.08, n=7, tint=(.6, .58, .55)); bl.box(name + "pl", (.09 if dz else .014, .13, .014 if dz else .09), (x + dx * .006, y, z + dz * .006), "iron", .003, tint=(.55, .53, .5)); q = (x + dx * .44, y - .17, z + dz * .44); lampshade(q, r, t=t); return q
 # ---------- таблички ----------
 def atlas():
     m = bpy.data.materials.get("text")
     if m: return m
-    p = signs.build("."); m = bpy.data.materials.new("text"); m["layer"] = "text"; m.use_nodes = True; t = m.node_tree; n = t.nodes.new("ShaderNodeTexImage"); n.image = bpy.data.images.load(os.path.abspath(p)); v = t.nodes.new("ShaderNodeUVMap"); v.uv_map = "UV0"; t.links.new(v.outputs[0], n.inputs[0]); t.links.new(n.outputs[0], t.nodes["Principled BSDF"].inputs["Base Color"]); t.nodes["Principled BSDF"].inputs["Roughness"].default_value = .55; return m
+    p = SHEET.build("."); m = bpy.data.materials.new("text"); m["layer"] = "text"; m.use_nodes = True; t = m.node_tree; n = t.nodes.new("ShaderNodeTexImage"); n.image = bpy.data.images.load(os.path.abspath(p)); v = t.nodes.new("ShaderNodeUVMap"); v.uv_map = "UV0"; t.links.new(v.outputs[0], n.inputs[0]); t.links.new(n.outputs[0], t.nodes["Principled BSDF"].inputs["Base Color"]); t.nodes["Principled BSDF"].inputs["Roughness"].default_value = .55; return m
 def sign(name, rect, size, at, rot=(0, 0, 0), curl=0., n=1, disc=False):
     """Прямоугольник (или круг) size=(ширина, высота) с картинкой из атласа, лицом к +Z до поворота."""
-    a, b, c, d = signs.uv(rect); bm = bmesh.new(); l = bm.loops.layers.uv.new("UV0"); w, h = size
+    a, b, c, d = SHEET.uv(rect); bm = bmesh.new(); l = bm.loops.layers.uv.new("UV0"); w, h = size
     if disc:
         v = [bm.verts.new((w / 2 * math.sin(i * math.tau / 32), h / 2 * math.cos(i * math.tau / 32), 0)) for i in range(32)]; f = bm.faces.new(v[::-1]); fs = [f]
     else:
@@ -104,13 +185,15 @@ def export(name, lm=1024, samples=192, gain=(1., 1., 1.), light=True, pads=(2, 1
     from PIL import Image; os.makedirs(OUT, exist_ok=True); ms = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith("tmp.")]; G = {}
     for o in ms:
         k = "glow" if o.name.startswith("glow") else None; ly = str(o.data.materials[0].get("layer", "")) if len(o.data.materials) else ""
-        if not k: k = "text" if ly == "text" else "train" if ly in T else "world" if ly in W else "glass" if ly == "glass" else None
+        if not k: k = "text" if ly == "text" else "train" if ly in T else "world" if ly in W else "deep" if ly in D else "glass" if ly == "glass" else None
         if not k: raise SystemExit(f"{o.name}: слой {ly}?")
         if k != "glow" and not o.data.uv_layers.get("UV0"): bl.boxuv(o)
         if not o.data.color_attributes.get("tint"): bl.paint(o, var=0)
         for l in [l for l in o.data.uv_layers if l.name != "UV0"]: o.data.uv_layers.remove(l)
         o.data.transform(Matrix.Translation(o.location)); o.location = (0, 0, 0); bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.triangulate(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free(); G.setdefault(k, []).append(o)
-    pre = [o for k, v in G.items() if k not in ("glow", "glass") for o in v]; bl.log("деталей", len(pre), "граней", sum(len(o.data.polygons) for o in pre))
+    import re; top = {}
+    for o in ms: q = re.match(r"[a-zA-Z.]+", o.name).group(); top[q] = top.get(q, 0) + len(o.data.polygons)
+    bl.log("по деталям", *[f"{k}:{v}" for k, v in sorted(top.items(), key=lambda q: -q[1])[:14]]); pre = [o for k, v in G.items() if k not in ("glow", "glass") for o in v]; bl.log("деталей", len(pre), "граней", sum(len(o.data.polygons) for o in pre))
     for pad in pads:
         try: bl.uv1(pre, lm, pad=pad, density=dens); break
         except AttributeError: bl.log("карта света: не влезло с отступом", pad)
@@ -124,13 +207,13 @@ def export(name, lm=1024, samples=192, gain=(1., 1., 1.), light=True, pads=(2, 1
         for o in lit: v = o.data.uv_layers["UV0"]; o.data.uv_layers.active = v; v.active_render = True
         for i in range(3): m = median_filter(E[..., i], 3); E[..., i] = np.where(E[..., i] > m * 1.6 + 1e-3, m, E[..., i])
         q = [max(1e-4, float(np.percentile(E[..., i], 99.7))) for i in range(3)]; META["scale"] = [round(q[i] * gain[i], 4) for i in range(3)]; bl.log("единица карты света", META["scale"]); I = np.dstack([np.sqrt(np.clip(E[..., i] / q[i], 0, 1)) for i in range(3)] + [np.clip(E[..., 3], 0, 1)]); Image.fromarray((I * 255 + .5).astype(np.uint8)).save(f"{OUT}/{name}-lm.png")
-    K, env = scans.ktx(); J = [["--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1", "--zstd", "18", f"{OUT}/{name}-lm.png", f"{OUT}/{name}-lm.ktx2"], ["--format", "R8G8B8_SRGB", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1.5", "--zstd", "18", f"{OUT}/signs.png", f"{OUT}/signs.ktx2"]]
+    K, env = scans.ktx(); J = [["--format", "R8G8B8A8_UNORM", "--assign-tf", "linear", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1", "--zstd", "18", f"{OUT}/{name}-lm.png", f"{OUT}/{name}-lm.ktx2"], ["--format", "R8G8B8_SRGB", "--generate-mipmap", "--encode", "uastc", "--uastc-quality", "2", "--uastc-rdo", "--uastc-rdo-l", "1.5", "--zstd", "18", f"{OUT}/{SHEET.__name__}.png", f"{OUT}/{SHEET.__name__}.ktx2"]]
     P = [subprocess.Popen([K, "create", *j], env=env) for j in J if os.path.exists(j[-2])]; [q.wait() for q in P]
     one = {k: bpy.data.materials.new(k) for k in ("surf", "text", "glow", "glass")}
     for o in obs:
         me = o.data
-        if o.name in ("train", "world"):
-            ly = np.array([IDS[m["layer"]] - (len(T) if o.name == "world" else 0) for m in me.materials]); mi = np.empty(len(me.polygons), int); me.polygons.foreach_get("material_index", mi); al = np.repeat(ly[mi], 3) / 255.
+        if o.name in ("train", "world", "deep"):
+            ly = np.array([list(scans.SETS[o.name]).index(m["layer"]) for m in me.materials]); mi = np.empty(len(me.polygons), int); me.polygons.foreach_get("material_index", mi); al = np.repeat(ly[mi], 3) / 255.
         else: al = np.zeros(len(me.loops))
         c = np.empty(len(me.loops) * 4, np.float32); me.color_attributes["tint"].data.foreach_get("color", c); c = c.reshape(-1, 4); c[:, 3] = al; b = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER"); b.data.foreach_set("color", c.ravel()); me.color_attributes.remove(me.color_attributes["tint"]); me.color_attributes.active_color = me.color_attributes["Color"]; me.color_attributes.render_color_index = 0; me.materials.clear(); me.materials.append(one[o.name if o.name in one else "surf"])
     bpy.ops.object.select_all(action="DESELECT"); [o.select_set(True) for o in obs]; t = f"{scans.TMP}/{name}-raw.glb"; os.makedirs(scans.TMP, exist_ok=True)
