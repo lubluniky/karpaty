@@ -24,6 +24,7 @@ type Rules struct {
 	fix     [game.Frames][]*game.Entity
 	wins    []*game.Entity // all windows of the train
 	doors   []*game.Entity
+	wasOpen []bool       // the doors a tick ago, faceless_train.go
 	entries []entry      // where one gets in, see ways()
 	tree    *game.Entity // across the rails
 	gauges  struct{ fire, steam, water, throttle, brake, hand, radio, whistle, headlight *game.Entity }
