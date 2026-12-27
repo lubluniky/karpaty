@@ -14,8 +14,8 @@ import type { Lod, MonsterView, PartnerView } from './types.ts';
 const ONCE = new Set(['attack', 'hit', 'die', 'dodge', 'throw', 'down', 'gather', 'wake', 'shoot']);
 /** Нет своего клипа — ближайший по смыслу. */
 const NEAR: Record<string, string> = { run: 'walk', gallop: 'run', crawl: 'gallop', climb: 'gallop', hang: 'climb', bang: 'attack', chop: 'attack', stoke: 'chop', pull: 'gather', saw: 'pull', build: 'gather', revive: 'gather', warm: 'crouch', carry: 'walk', flee: 'run', stare: 'idle', peek: 'stare', beckon: 'idle', point: 'idle', sleep: 'sit', wake: 'sit', down: 'die', stunned: 'hit', aim: 'idle', shoot: 'aim', cheer: 'idle', special: 'idle', crouch: 'idle', sit: 'idle' };
-/** Сервер шлёт дело, а не чем его делают: «тянет» с пилой в руках — это пилит. */
-const tool = (n: string, item: string | null): string => (item === 'saw' && n === 'pull' ? 'saw' : n);
+/** Сервер шлёт дело, а не чем его делают: «тянет» с пилой в руках — это пилит, «идёт» с поленом — несёт. */
+const tool = (n: string, item: string | null): string => (item === 'saw' && n === 'pull' ? 'saw' : item === 'wood' && n === 'walk' ? 'carry' : n);
 /** С какой скоростью, м/с, снят шаг, если в json модели не сказано. */
 const PACE: Record<string, number> = { walk: 1.4, run: 4.2, gallop: 6.5, crawl: 1.2, carry: 1.2, flee: 5 };
 const FADE = 0.18, q = new Quaternion(), v = new Vector3(), UP = new Vector3(0, 1, 0), RIGHT = new Vector3(1, 0, 0);
@@ -164,12 +164,15 @@ export class Actor implements MonsterView, PartnerView {
   private play(n: string, fade: number): void {
     const act = this.acts.get(n) ?? this.acts.values().next().value; if (!act) return; const once = this.solo.has(n); if (act === this.cur && !once) return;
     let own = false; for (const l of this.live) { l.from = l.act.getEffectiveWeight(); if (l.act === act) own = true; } if (!own) this.live.push({ act, from: this.live.length ? 0 : 1 });
-    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.play(); if (this.melts && (n === 'fall' || (n === 'die' && this.high()))) { this.drop = true; this.fell = this.stick = 0; this.loose = 0.35; if (n === 'fall') this.hold = 1.05; } else if (this.name === 'mount') this.loose = this.stick = 0.35; this.cur = act; this.name = n; this.mixed = 0; this.mix = fade; this.blend(0); this.show();
+    act.reset(); act.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Infinity); act.clampWhenFinished = once; act.play(); if (n === 'die') this.hold = 0;      // последний удар: вздрогнул и сразу умирает, второй раз смерть не начинаем
+    if (this.melts && (n === 'fall' || (n === 'die' && this.high()))) { this.drop = true; this.fell = this.stick = 0; this.loose = 0.35; if (n === 'fall') this.hold = 1.05; } else if (this.name === 'mount') this.loose = this.stick = 0.35; this.cur = act; this.name = n; this.mixed = 0; this.mix = fade; this.blend(0); this.show();
   }
   private blend(dt: number): void {
     if (this.live.length === 1 && this.mixed > 0) return; this.mixed += dt; const k = this.mix > 0 ? Math.min(1, this.mixed / this.mix) : 1; for (const l of this.live) l.act.setEffectiveWeight(l.act === this.cur ? l.from + (1 - l.from) * k : l.from * (1 - k));
     if (k < 1) return; for (const l of this.live) if (l.act !== this.cur) l.act.stop(); this.live = this.live.filter((l) => l.act === this.cur); this.mixed = 1;
   }
+  /** Из запаса на сцену: ни позы, ни подъёма от прошлого раза. */
+  fresh(): void { for (const l of this.live) l.act.stop(); this.live.length = 0; this.cur = null; this.name = this.was = ''; this.want = this.seq = -1; this.rise = 0; this.settled = false; if (this.body) this.body.position.z = 0; }
   /** Разовый клип сразу на последний кадр: вошёл в видимость, а человек уже лежит. */
   settle(): void { this.settled = !this.mixer; if (this.cur && this.solo.has(this.name)) this.cur.time = this.cur.getClip().duration; }
   /** State и Value существа. Есть только у тех, у кого есть words: по нему игра отличает, чей взгляд ведёт сервер. */
@@ -183,6 +186,8 @@ export class Actor implements MonsterView, PartnerView {
     if (this.melt === 0) this.near = lod === 0; this.owed += dt; if (this.skip-- > 0) return; this.skip = lod === 0 ? 0 : lod === 1 ? 2 : 4; const d = this.owed; this.owed = 0;
     if (this.pose?.next && !this.over && this.name === this.pose.clip && this.cur?.paused) { this.over = true; this.seq = -1; this.setState(this.want, this.speed); }
     if (this.name === 'rise' && this.cur && this.cur.time > 0.62) this.play(this.after, 0.2); if (this.melts) this.follow(d); this.was = this.name; this.perch = Math.max(0, this.place); if (this.stick <= 0) this.blend(d); const p = this.pace[this.name]; if (this.cur) this.cur.timeScale = this.name === 'fall' && this.drop && this.cur.time > LAND - 0.03 ? 0 : this.rise > 0 ? -this.cur.getClip().duration / RISE : this.name === 'crouch' && this.speed < 0.2 ? 0 : p ? Math.min(2.2, Math.max(0.35, this.speed / p)) : 1;
+    // Ещё поднимался с земли, когда спросили позу, а повис у окна: подножка ниже STEP, окно выше.
+    if ((this.name === 'step' || this.name === 'mount') && (this.place & HANGS) !== 0 && this.root.position.y > STEP) { this.seq = -1; this.setState(this.want, this.speed); }
     if (this.hold > 0 && (this.hold -= d) <= 0) { this.hold = 0; this.seq = -1; this.setState(this.want, this.speed); }
     if (this.rise > 0 && (this.rise -= d) <= 0) { this.rise = 0; this.name = ''; this.seq = -1; this.setState(this.want, this.speed); }
     if (this.body) { const c = this.cur, t = c && this.name === 'down' ? Math.min(1, c.time / (c.getClip().duration * 0.7)) : 0; if (t > 0 || !this.melts) this.body.position.z = -LAY * t * t * (3 - 2 * t); }
