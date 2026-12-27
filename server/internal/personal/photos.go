@@ -91,7 +91,7 @@ func (f *File) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	f.mu.Lock()
 	p, ok := f.open[strings.TrimPrefix(q.URL.Path, Prefix)]
 	f.mu.Unlock()
-	if !ok || time.Now().After(p.till) {
+	if !ok || f.Path == "" || time.Now().After(p.till) {
 		http.NotFound(w, q)
 		return
 	}

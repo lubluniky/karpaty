@@ -149,6 +149,17 @@ func TestPhotos(t *testing.T) {
 	if (*File)(nil).Show("1.JPG") != "" || (&File{}).Show("1.JPG") != "" {
 		t.Error("a picture out of nothing")
 	}
+	f.Path = "" // -personal "": the open link on the Mini runs like this
+	for _, u := range []string{u, u2, Prefix, Prefix + "1.JPG"} {
+		if w := get(u); w.Code != 404 || f.Show("1.JPG") != "" {
+			t.Errorf("switched off, and %s answers %d", u, w.Code)
+		}
+	}
+	w := httptest.NewRecorder()
+	(&File{}).ServeHTTP(w, httptest.NewRequest("GET", Prefix+"0123456789abcdef0123456789abcdef", nil))
+	if w.Code != 404 {
+		t.Errorf("switched off from the start: %d", w.Code)
+	}
 }
 
 func TestPath(t *testing.T) {

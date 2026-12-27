@@ -249,6 +249,9 @@ func (e *evening) clean() {
 			e.t.Errorf("%s is in the log", n)
 		}
 	}
+	if e.said.hears(personal.Prefix) {
+		e.t.Error("an address of a picture is in the log")
+	}
 	look := func(p string) {
 		b, _ := os.ReadFile(p)
 		for n, s := range secrets {

@@ -87,6 +87,7 @@ type State struct {
 	Air     air
 	Stats   Stats
 	Own     ownState  // no word of it, only how many were said
+	Ch4     *ch4State `json:",omitempty"`
 	Ch5     *ch5State `json:",omitempty"`
 }
 

@@ -45,7 +45,7 @@ export class Train implements TrainView {
   /** Ступени для взгляда из леса: приезжают после поезда и загрузку не держат. */
   private async distant(u: number, id: string, near: Object3D): Promise<void> {
     const steps: (Object3D | null)[] = [near]; const inner = !HAS_LOD.test(id); this.far.push({ u, at: this.units[u]!, inner, steps });
-    for (const n of inner ? [1] : [1, 2]) { const m = await model(`${id}-lod${n}`); if (this.gone) return; steps[n] = m?.root ?? null; if (m) { m.root.visible = false; this.wire(u, m.root, m.info.mv ?? {}, m.batch); this.units[u]!.add(m.root); } }
+    for (const n of inner ? [1] : [1, 2]) { const m = await model(`${id}-lod${n}`); if (this.gone) return; steps[n] = m?.root ?? null; if (m) { m.root.visible = false; if (inner) m.root.traverse((o) => { o.castShadow = false; }); this.wire(u, m.root, m.info.mv ?? {}, m.batch); this.units[u]!.add(m.root); } }
   }
   /**
    * Зовёт updateArt: где глаза. Далёкое берёт ступень проще, и чужие кузова, пока мы внутри, тоже: их видно лишь краем в окне. Внутри вагона тень бросает только его нутро, снаружи — только кузова:
