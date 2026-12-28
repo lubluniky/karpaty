@@ -7,6 +7,7 @@
     paint    {часть: "модуль:функция"}: f(p0, s, along, k, edge, cav, h) -> цвет sRGB, шероховатость, рельеф в мм
     hair     "модуль:функция" f(h) -> v, f, uv 0..1, n, t или веса; picture f(size, цвет) -> цвет, альфа
     cut      (выше глаз, наклон) линия шапки, None — голова целая, "модуль:функция" f(h, p) -> больше нуля спрятано
+    shaft    высота голенища (выше .24 — сапоги); legs {loose…: wide свобода у голени, low низ штанин, tuck заправлены, grow, bend, style для wear.trousers}
     hide     (части, которых не видно под своим: "hand_r" под рукавицей)
     brow, lines (морщины 0..1), beard (щетина), tris {часть: треугольники}, jacket {настройки кроя, см. cloth.jacket}
 Файлы: прежние m и f — partner-<ключ>, остальные — who-<ключ>."""
@@ -18,7 +19,7 @@ SEX = dict(
     female=dict(cut=(.050, .33), brow=("eyebrows/eyebrow004", (.20, .13, .085), .88), beard=None, waist=.165, loose=.006, packw=.97,
         tris=dict(head=2550, hand=640, jacket=2450, hood=520, jeans=1080, boots=800, hat=636, pack=940)))
 def load(key):
-    o = importlib.import_module("partner.who." + key).WHO; b = SEX[o["sex"]]; r = {"age": 0., "lines": 0., "posture": {}, "extra": [], "hide": (), "paint": {}, "jacket": {}, "legacy": False, "cloth": None, "hair": "hair:cards", "picture": "hair:picture", **b, **o}
+    o = importlib.import_module("partner.who." + key).WHO; b = SEX[o["sex"]]; r = {"age": 0., "lines": 0., "posture": {}, "extra": [], "hide": (), "shaft": .172, "legs": {}, "paint": {}, "jacket": {}, "legacy": False, "cloth": None, "hair": "hair:cards", "picture": "hair:picture", **b, **o}
     r["parts"] = {**PARTS, **o.get("parts", {})}; r["tris"] = {**b["tris"], **o.get("tris", {})}; r["key"] = key; r["male"] = o["sex"] == "male"; return r
 def pick(name):
     """"модуль:функция" из папки partner."""
