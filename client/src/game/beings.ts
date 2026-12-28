@@ -228,6 +228,7 @@ export class Beings {
     const a = e.anim & 127, saw = a === Anim.pull && this.saws(v), log = a === Anim.stoke && !down, now = saw ? -2 : log ? -3 : item; // в топку суёт полено, а не топор, который выбран
     if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : log ? 'wood' : item > 0 ? this.net.state.items[item] ?? null : null); }
   }
+  /** Связка: луч второго ярче или гаснет на миг. */ beamK = 1;
   private mateLook(v: Seen, p: PartnerView, dt: number): void {
     const e = v.e, down = (e.state & 2) !== 0, light = (e.state & 1) !== 0; if (!v.sham) this.mate = v; // лежит: взгляд никуда
     if (light !== v.light) { v.light = light; p.setLight?.(light); }
@@ -236,7 +237,7 @@ export class Beings {
     // Упал — фонарь откатился вперёд и светит на него самого: лежачего видно издали и в темноте, даже если шёл без света.
     if (down) { const yaw = v.root!.rotation.y + turn, s = Math.sin(yaw), c = Math.cos(yaw); const q = e.frame ? 0 : smooth(16, 100, v.d2); l.pos.set(v.x + s * 1.8 - c * 0.5, v.y + 0.55 + q, v.z + c * 1.8 + s * 0.5); l.dir.set(v.x, v.y + 0.2, v.z).sub(l.pos).normalize(); l.goal = e.frame ? 7 : 34 + q * 110; /* с 4–10 м свет выше и ярче: туман съедает тело раньше, чем до него дойдут */ l.update(dt, 5); return; }
     const yaw = e.yaw + turn, c = Math.cos(e.pitch);
-    l.pos.set(v.x + v.sx + Math.sin(yaw) * 0.4 - Math.cos(yaw) * 0.2, v.y + 1.25, v.z + v.sz + Math.cos(yaw) * 0.4 + Math.sin(yaw) * 0.2); l.dir.set(Math.sin(yaw) * c, Math.sin(e.pitch), Math.cos(yaw) * c); l.goal = light ? 26 : 0; l.update(dt);
+    l.pos.set(v.x + v.sx + Math.sin(yaw) * 0.4 - Math.cos(yaw) * 0.2, v.y + 1.25, v.z + v.sz + Math.cos(yaw) * 0.4 + Math.sin(yaw) * 0.2); l.dir.set(Math.sin(yaw) * c, Math.sin(e.pitch), Math.cos(yaw) * c); l.goal = light ? 26 * this.beamK : 0; l.update(dt, 22);
   }
   /** Рядом ель, которую ещё пилят: в руках у обоих одна пила, чья бы она ни была. */
   private saws(v: Seen): boolean { const l = this.list; for (let i = 0; i < l.length; i++) { const q = l[i]!; if (q.name === 'fallen_tree') return q.e.hp > 0 && !this.has('saw') && Math.hypot(q.x - v.x, q.z - v.z) < 4; } return false; }
