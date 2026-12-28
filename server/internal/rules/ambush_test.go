@@ -1,6 +1,8 @@
 package rules
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"karpaty/internal/game"
@@ -192,5 +194,82 @@ func TestAmbushGalleryWaitsForCover(t *testing.T) {
 	c.lamp()
 	if len(r.mons) != 1 {
 		t.Fatal("late approach during the scene")
+	}
+}
+
+func TestAmbushGalleryDirection(t *testing.T) {
+	c := lampParty(t, 2)
+	r := c.r
+	a, b := r.g.Players[0], r.g.Players[1]
+	c.lamp()
+	r.g.Now += c.d.Lamp.Ambush.Gap
+	c.lamp()
+	if len(r.mons) != 2 {
+		t.Fatalf("want two approaches, got %d", len(r.mons))
+	}
+	first, second := r.mons[0].ID, r.mons[1].ID
+	if hero(b).signBy != first || hero(a).signBy != second {
+		t.Fatalf("both entrances need a directional cue: got %d and %d, want %d and %d", hero(b).signBy, hero(a).signBy, first, second)
+	}
+}
+
+func TestAmbushGalleryApart(t *testing.T) {
+	c := lampParty(t, 2)
+	r := c.r
+	a, b := r.g.Players[0], r.g.Players[1]
+	c.lamp()
+	r.g.Put(a, 0, a.WX-r.d.roster.ComboRadius-1, 0, a.WZ)
+	a.Yaw = -1.5
+	r.g.Now += c.d.Lamp.Ambush.Gap
+	c.lamp()
+	if len(r.mons) != 2 || hero(a).signBy != 0 || hero(b).signBy != r.mons[1].ID {
+		t.Fatalf("send directions to the nearby player when apart: %d and %d", hero(a).signBy, hero(b).signBy)
+	}
+}
+
+func TestAmbushGalleryBreaksOff(t *testing.T) {
+	c := lampParty(t, 2)
+	r := c.r
+	c.lamp()
+	e := r.mons[0]
+	other := r.appear(modeCome, e.WX+3, e.WZ)
+	mon(e).T, mon(other).T = 30, 30
+	mon(e).Wind = 0.3
+	c.lamp()
+	if mon(e).Mode != modeCome {
+		t.Fatal("canceled a swing in progress")
+	}
+	mon(e).Wind = 0
+	c.lamp()
+	if mon(e).Mode != modeFlee || mon(other).Mode != modeCome {
+		t.Fatalf("the gallery chase must end independently: %d and %d", mon(e).Mode, mon(other).Mode)
+	}
+}
+
+func TestAmbushGalleryChaseSave(t *testing.T) {
+	c := lampParty(t, 2)
+	c.lamp()
+	c.r.g.Now += c.d.Lamp.Ambush.Gap
+	c.lamp()
+	b, err := c.r.g.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "save.json")
+	if err := os.WriteFile(file, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	x, _ := newTunnel(t, 17, 2, 0, file)
+	if len(x.r.mons) != 2 {
+		t.Fatalf("loaded %d guests", len(x.r.mons))
+	}
+	for _, e := range x.r.mons {
+		mon(e).T = c.d.Lamp.Ambush.Chase
+	}
+	x.r.play.(*ch3).lamp()
+	for _, e := range x.r.mons {
+		if mon(e).Mode != modeFlee {
+			t.Fatal("lost the end of the chase across a save")
+		}
 	}
 }

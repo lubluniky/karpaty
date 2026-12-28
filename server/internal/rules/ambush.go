@@ -18,9 +18,19 @@ func (r *Rules) canAmbush() bool {
 }
 
 func (r *Rules) warnApproach(e *game.Entity) {
-	if p := r.nearest(e, false); p != nil {
-		r.emit(ev{what: proto.WhatWhisper, src: e.ID, dst: p.ID, at: e})
+	p := r.nearest(e, false)
+	if p == nil {
+		return
 	}
+	// Both hear the sound. Give nearby partners a direction each so
+	// either screen can warn of an approach from outside the view.
+	if c, ok := r.play.(*ch3); ok {
+		if q := r.mate(p); c.warned == p.ID && q != nil && q.Frame == p.Frame && r.closeEnough(p, q) {
+			p = q
+		}
+		c.warned = p.ID
+	}
+	r.emit(ev{what: proto.WhatWhisper, src: e.ID, dst: p.ID, at: e})
 }
 
 // At the fork, the same two guests approach from opposite bends. Wait for
@@ -46,9 +56,29 @@ func (c *ch3) gallery() {
 		}
 	}
 	if e := r.appear(modeCome, x, z); e != nil {
+		c.s.Gallery = append(c.s.Gallery, e.ID)
 		c.guests = c.guests[1:]
 		r.warnApproach(e)
 	}
+}
+
+// A short pursuit leaves a way back. Finish a committed swing, and
+// leave anyone who has entered a carriage or taken hold to the normal AI.
+func (c *ch3) endPursuit() {
+	r := c.r
+	active := c.s.Gallery[:0]
+	for _, id := range c.s.Gallery {
+		e := r.g.Get(id)
+		if e == nil || !r.ordinaryBlow(e) || mon(e).Mode != modeCome {
+			continue
+		}
+		if m := mon(e); m.Wind <= 0 && m.T >= c.d.Lamp.Ambush.Chase {
+			r.become(e, modeFlee)
+			continue
+		}
+		active = append(active, id)
+	}
+	c.s.Gallery = active
 }
 
 // Place the ordinary watchers on the side of the fuel yard while the
