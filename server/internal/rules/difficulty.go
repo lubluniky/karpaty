@@ -34,27 +34,9 @@ type coverMark struct {
 	shown bool // Fx is transient. A zero on reload differs from a cleared effect during play.
 }
 
-// watched has already checked visibility for each pair of eyes. Only a
-// second flashlight pointed at the target counts, not a second onlooker.
-func (r *Rules) breakCover(e *game.Entity, s sight) bool {
-	if !s.lit || s.by == nil {
-		return false
-	}
-	if s.by.Who == signal && r.using(s.by) {
-		return true
-	}
-	for i := range r.beams {
-		b := &r.beams[i]
-		if !b.on || b.p == s.by || s.who&(1<<(b.p.Hero&1)) == 0 {
-			continue
-		}
-		dx, dz := e.WX-b.x, e.WZ-b.z
-		d := hyp(dx, dz)
-		if d <= b.reach && (d <= 0.6 || (dx*b.sin+dz*b.cos)/d >= b.cone2) {
-			return true
-		}
-	}
-	return false
+// A second onlooker need not have a clear beam through the window.
+func (r *Rules) breakCover(m *Mon, s sight) bool {
+	return m.Light.direct == 3 || (m.Light.direct != 0 && s.by != nil && s.by.Who == signal && r.using(s.by))
 }
 
 func (r *Rules) cover(e *game.Entity, m *Mon, s sight, dt float32) {
@@ -66,7 +48,7 @@ func (r *Rules) cover(e *game.Entity, m *Mon, s sight, dt float32) {
 	interrupted := e.Fx != fxCover && (e.Fx != 0 || c.shown)
 	expired := c.Tried && now >= c.Until
 	if m.Mode != modeCome || e.Frame != 0 || m.Still || m.Wind > 0 || m.Stun > 0 ||
-		interrupted || expired || !r.hardNight() || r.hush() || r.breakCover(e, s) {
+		interrupted || expired || !r.hardNight() || r.hush() || r.breakCover(m, s) {
 		c.Until = 0
 		if e.Fx == fxCover {
 			e.Fx = 0
