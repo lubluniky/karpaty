@@ -19,7 +19,7 @@ SEX = dict(
     female=dict(cut=(.050, .33), brow=("eyebrows/eyebrow004", (.20, .13, .085), .88), beard=None, waist=.165, loose=.006, packw=.97,
         tris=dict(head=2550, hand=640, jacket=2450, hood=520, jeans=1080, boots=800, hat=636, pack=940)))
 def load(key):
-    o = importlib.import_module("partner.who." + key).WHO; b = SEX[o["sex"]]; r = {"age": 0., "lines": 0., "posture": {}, "extra": [], "hide": (), "shaft": .172, "legs": {}, "paint": {}, "jacket": {}, "legacy": False, "cloth": None, "hair": "hair:cards", "picture": "hair:picture", **b, **o}
+    o = importlib.import_module("partner.who." + key).WHO; b = SEX[o["sex"]]; r = {"age": 0., "lines": 0., "posture": {}, "extra": [], "hide": (), "shaft": .172, "hairlen": 1., "legs": {}, "paint": {}, "jacket": {}, "legacy": False, "cloth": None, "hair": "hair:cards", "picture": "hair:picture", **b, **o}
     r["parts"] = {**PARTS, **o.get("parts", {})}; r["tris"] = {**b["tris"], **o.get("tris", {})}; r["key"] = key; r["male"] = o["sex"] == "male"; return r
 def pick(name):
     """"модуль:функция" из папки partner."""

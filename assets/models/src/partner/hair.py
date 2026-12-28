@@ -48,7 +48,7 @@ def cards(h, seed=None):
             for a, ln, wd, off, ln_ in ((49, .215, .030, .004, 0), (55, .245, .034, .007, 1), (44, .175, .022, .008, 1)): strand(sg * (a + rs.uniform(-2, 2)), ln * rs.uniform(.92, 1.06), wd, off, 8, ln_, back=.22, fall=.8, side=sg * .05)
     else:
         for sg in (-1, 1):
-            for i in range(17): a = 62 + 118 * (i + rs.uniform(-.3, .3)) / 17; strand(sg * a, rs.uniform(.026, .044) if a > 105 else rs.uniform(.020, .034), rs.uniform(.017, .024), .0015 + .002 * (i % 2), 2, rs.randint(0, 3), side=-sg * .12)
+            for i in range(17): a = 62 + 118 * (i + rs.uniform(-.3, .3)) / 17; strand(sg * a, h.o["hairlen"] * (rs.uniform(.026, .044) if a > 105 else rs.uniform(.020, .034)), rs.uniform(.017, .024), .0015 + .002 * (i % 2), 2, rs.randint(0, 3), side=-sg * .12)
         for a in (-38, -27, -14, 4, 15, 29, 41): strand(a + rs.uniform(-4, 4), rs.uniform(.018, .034), rs.uniform(.011, .017), .002, 2, 3, side=rs.uniform(-.5, .5), out=.15)
     v = np.concatenate(V); i = np.abs((ph[None] - np.degrees(np.arctan2(v[:, 0], v[:, 2] - ctr[2]))[:, None] + 180) % 360 - 180).argmin(1); rd = (v - ctr) * [1, 0, 1]; r_ = np.linalg.norm(rd, axis=1); lim = np.linalg.norm((rim[i] - ctr) * [1, 0, 1], axis=1) - .009
     if not h.o["male"]: k = step(v[:, 1], rim[i, 1] - .010, rim[i, 1] - .002) * np.maximum(0, r_ - lim); v = v - rd / r_[:, None] * k[:, None]      # выше кромки шапки прядь только под шапкой
