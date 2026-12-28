@@ -52,5 +52,7 @@
  "act.fit": "Поставить рукоять",
  "act.mend": "Починить рукоять",
  "ui.radio.controller": "Контролёр",
- "act.nailgun": "Собрать гвоздомёт"
+ "act.nailgun": "Собрать гвоздомёт",
+ "act.up.take": "Взять",
+ "act.up.hold": "Держи свет"
 }

@@ -39,28 +39,19 @@
 .ui .tk-punch input{position:absolute;inset:-.4em 0;width:100%;border:0;padding:0;background:none;color:transparent;caret-color:transparent;font-size:max(16px,1em);outline:0;border-radius:0;-webkit-user-select:text;user-select:text}
 .ui .tk-punch input::selection{background:transparent}
 .tk-name:focus-within .tk-punch{border-bottom:1px solid var(--red)}
-.tk-facts{position:absolute;left:1.45em;bottom:3.32em;margin:0}
+.tk-facts{position:absolute;left:1.45em;bottom:1.05em;margin:0}
 .tk-facts dd{margin:0;font:1.42em/1.05 Mashynka,monospace;letter-spacing:-.02em}
-.ticket.right .tk-facts,.ticket.right .tk-name.ask .tk-punch{border-bottom:2px solid var(--red);animation:ask .42s}.tk-name.ask em{color:var(--red);font-weight:700}
+.ticket.right .tk-facts{left:1.9em}.tk-name.ask .tk-punch{border-bottom:2px solid var(--red);animation:ask .42s}.tk-name.ask em{color:var(--red);font-weight:700}
 @keyframes ask{20%,60%{transform:translateX(-.35em)}40%,80%{transform:translateX(.35em)}}
-.tk-figs{left:1.9em}
-.tk-figs{position:absolute;left:1.45em;bottom:.42em;margin:0;padding:0;border:0;display:flex;gap:.1em;transform:translateX(-.55em)}
-.tk-figs label{position:relative;width:3em;height:3em;display:grid;place-items:center;cursor:pointer}
-.tk-figs input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.person{height:2.05em;fill:#2c241d;opacity:.42}
-.tk-figs .ring{left:0;top:0;width:3em;height:3em;margin:0;stroke-width:4.5}
-.tk-figs input:checked~.ring{opacity:.82;stroke-dashoffset:0;transition:stroke-dashoffset .32s cubic-bezier(.3,.6,.3,1)}
-.tk-figs input:checked~.person{opacity:.95}
-.tk-figs input:focus-visible~.person{outline:1px dashed var(--red);outline-offset:2px}
 .tk-jackets{position:absolute;right:1.5em;bottom:.45em;margin:0;padding:0;border:0;display:flex;gap:.5em}
 .ticket.right .tk-jackets{right:1.1em}
 .tk-jackets label{position:relative;display:block;width:5.2em;text-align:center;cursor:pointer}
 .tk-jackets input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
-.jacket{display:block;width:4em;height:3.7em;margin:0 auto;filter:drop-shadow(0 .12em .12em rgba(40,25,10,.5));opacity:.5}
-.tk-jackets span{display:block;margin-top:.34em;font-size:.84em;font-weight:600;opacity:.72}
-.ring{position:absolute;left:50%;top:-.62em;width:5.1em;height:4.6em;margin-left:-2.55em;fill:none;stroke:var(--red);stroke-width:3.4;stroke-linecap:round;opacity:0;stroke-dasharray:300;stroke-dashoffset:300}
+.tk-jackets b{display:block;font:2.2em/1.25 Mashynka,monospace;opacity:.6}
+.tk-jackets span{display:block;margin-top:.3em;font-size:.84em;font-weight:600;opacity:.72;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-jackets .no{cursor:default}.tk-jackets .no b{opacity:.3;text-decoration:line-through}.tk-jackets input:checked~b,.tk-jackets b:has(~input:checked){opacity:1}
+.ring{position:absolute;left:50%;top:-.5em;width:4.9em;height:3.7em;margin-left:-2.45em;fill:none;stroke:var(--red);stroke-width:3.4;stroke-linecap:round;opacity:0;stroke-dasharray:300;stroke-dashoffset:300}
 .tk-jackets input:checked~.ring{opacity:.82;stroke-dashoffset:0;transition:stroke-dashoffset .32s cubic-bezier(.3,.6,.3,1)}
-.tk-jackets input:checked~.jacket{opacity:1}
 .tk-jackets input:checked~span{opacity:1}
 .tk-jackets input:focus-visible~span{text-decoration:underline;text-underline-offset:.2em}
 .ui .go{position:relative;height:3.15em;border-radius:.28em;color:#2a1a0b;font-weight:700;background:linear-gradient(#f3c98c,#d99a50);box-shadow:0 0 0 .14em #1b1511,0 0 0 .2em #6d5233,0 .5em 1.4em rgba(0,0,0,.6),0 0 2.6em rgba(255,176,92,.20);transition:filter .15s,transform .08s}
@@ -101,6 +92,13 @@
 .ret .run{stroke:rgba(255,255,255,.78);stroke-width:1.6;stroke-dasharray:100;opacity:0;transition:opacity .3s}
 .ret.runs .run{opacity:1}
 .ret .prog{stroke:var(--lamp);stroke-width:2.2;stroke-dasharray:100;stroke-dashoffset:100}
+/* два сундука: что внутри. Полоса между целью и прицелом: ниже середины живут «Відкрити» и кнопки */
+.offers{position:absolute;left:max(var(--sl),16px);right:max(var(--sr),16px);top:calc(max(var(--st),18px) + max(50px,var(--qh,24px) + 12px));bottom:calc(50% + 14px);pointer-events:none}
+.offer{position:absolute;left:0;top:0;width:max-content;max-width:min(17em,30vw);transform:translate(var(--x,0),var(--y,0));opacity:0;transition:opacity .25s;font-size:17px;text-align:center;text-wrap:balance}
+.offer.on{opacity:.86}.offer.on.hot{opacity:1}
+.offer div{transform-origin:50% 100%;transition:transform .2s}.offer.hot div{transform:scale(1.07)}
+.offer b{display:block;font-weight:700;line-height:1.15}.offer span{display:block;margin-top:2px;font-size:15px;line-height:1.18;font-weight:500;color:#d3d9d6}
+.offer.hot b{color:var(--lamp)}.offer.hot span{color:#fff}
 .tip{position:absolute;left:50%;top:calc(50% + 30px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;white-space:nowrap;opacity:0;transition:opacity .12s}
 .tip.on{opacity:1}
 .tip kbd{display:grid;place-items:center;min-width:23px;height:23px;border-radius:4px;border:1.5px solid rgba(255,255,255,.85);font:600 14px/1 Sofia;text-shadow:none;background:rgba(0,0,0,.35)}
