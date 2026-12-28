@@ -16,12 +16,13 @@ type sent struct {
 	hp, hpMax                   uint16
 	state, value, target, owner uint16
 	yaw, pitch, anim, r, frame  uint8
+	fx                          uint8
 	kind                        uint8
 	typ                         uint16
 }
 
 func (e *Entity) quantize() {
-	e.q = sent{e.serial, proto.Q32(e.X), proto.Q32(e.Z), proto.Q(e.Y), e.HP, e.HPMax, e.State, e.Value, e.Target, e.Owner, proto.QA(e.Yaw), proto.QA(e.Pitch), e.Anim, uint8(clamp(e.R*16, 0, 255)), e.Frame, e.Kind, e.Type}
+	e.q = sent{e.serial, proto.Q32(e.X), proto.Q32(e.Z), proto.Q(e.Y), e.HP, e.HPMax, e.State, e.Value, e.Target, e.Owner, proto.QA(e.Yaw), proto.QA(e.Pitch), e.Anim, uint8(clamp(e.R*16, 0, 255)), e.Frame, e.Fx, e.Kind, e.Type}
 }
 
 func (q *sent) spot() proto.Spot {
@@ -117,7 +118,7 @@ func (g *Game) write(c *Client) {
 		c.roster = false
 		m := proto.Roster{}
 		for _, p := range g.Players {
-			m.List = append(m.List, proto.Mate{Id: p.ID, Name: p.Name, Hero: p.Hero, Fig: p.Fig, Online: !g.away(p)})
+			m.List = append(m.List, proto.Mate{Id: p.ID, Name: p.Name, Hero: p.Hero, Fig: p.Fig, Online: !g.away(p), Who: p.Who, Eye: p.Eye})
 		}
 		m.Write(w)
 	}
@@ -266,6 +267,11 @@ func (g *Game) diff(c *Client) {
 			m.Has |= proto.EntHasTarget
 			m.Target = q.target
 			b.target = q.target
+		}
+		if b.fx != q.fx {
+			m.Has |= proto.EntHasFx
+			m.Fx = q.fx
+			b.fx = q.fx
 		}
 		if m.Has != 0 {
 			s.Ents = append(s.Ents, m)

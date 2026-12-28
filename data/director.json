@@ -15,5 +15,9 @@
     "apart": 15, "hurt": 45, "lowFire": 18, "stalled": 180, "relief": 0.55,
     "rescue": 14, "recovery": 45
   },
+  "hard": {
+    "cadence": 0.8, "skip": 0.5, "damage": 1.2,
+    "coverChance": 0.35, "coverRaise": 0.35, "coverTime": 3, "coverFear": 0.25
+  },
   "danger": { "waiting": 32, "crowd": 8, "inside": 25, "roof": 10, "down": 22, "rest": 0.25 }
 }

@@ -43,6 +43,7 @@ type savedPlayer struct {
 	savedEntity
 	Name, Token string
 	Hero, Fig   uint8
+	Who         uint8 // 0 in the saves of before: they choose on entry
 	Self        proto.Self
 	Quests      []proto.Quest
 	PData       json.RawMessage `json:",omitempty"`
@@ -79,7 +80,7 @@ func (g *Game) Snapshot() ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		sp := savedPlayer{savedEntity: x, Name: p.Name, Token: p.token, Hero: p.Hero, Fig: p.Fig, Self: p.Self, Quests: p.Quests}
+		sp := savedPlayer{savedEntity: x, Name: p.Name, Token: p.token, Hero: p.Hero, Fig: p.Fig, Who: p.kept(), Self: p.Self, Quests: p.Quests}
 		if p.Data != nil {
 			if sp.PData, err = json.Marshal(p.Data); err != nil {
 				return nil, err
@@ -266,8 +267,8 @@ func (g *Game) load(s *saved) error {
 		if err != nil {
 			return err
 		}
-		p := &Player{Entity: e, Name: x.Name, Hero: x.Hero, Fig: x.Fig, Self: x.Self, Quests: x.Quests, SpeedK: 1}
-		p.token = x.Token
+		p := &Player{Entity: e, Name: x.Name, Hero: x.Hero, Fig: x.Fig, Who: x.Who, Self: x.Self, Quests: x.Quests, SpeedK: 1}
+		p.token, p.fig, p.settled = x.Token, x.Fig, x.Who != 0
 		for k := range p.Self.Slots {
 			it, ok := items(p.Self.Slots[k].Item)
 			if !ok {
@@ -317,6 +318,9 @@ func (g *Game) publish() {
 	s.Ents, s.Online, s.Chapter = len(g.ents), g.online(), g.World.Chapter
 	for _, p := range g.Players {
 		s.Refused += p.strikes
+		if !p.Bot && !g.away(p) {
+			s.Seats[p.Hero&1] = p.Name
+		}
 	}
 	last.Store(&s)
 }

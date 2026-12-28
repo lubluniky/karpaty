@@ -85,7 +85,8 @@ func (c *pass) chase(dt float32) {
 			return
 		}
 		v, most := c.pace()
-		if s.Grace > 0 {
+		grace := s.Grace > 0
+		if grace {
 			s.Grace -= dt
 			v = max(v, 0)
 		}
@@ -96,6 +97,9 @@ func (c *pass) chase(dt float32) {
 			c.enter(stageCaught)
 			r.log("caught", nil)
 			return
+		}
+		if !grace {
+			c.relayTick(dt)
 		}
 		if s.Gap < d.Near && v < 0 {
 			c.tell("ch4.near", "scene.ch4.near.1", 12)
@@ -122,7 +126,7 @@ func (c *pass) chase(dt float32) {
 // absent: somebody who plays is not here now.
 func (c *pass) absent() bool {
 	for _, p := range c.r.g.Players {
-		if !p.Bot && (!p.Online || p.Loading) {
+		if !p.Bot && (!p.Online || p.Loading || c.s.Relay.Order[0] != 0 && !c.r.plays(p)) {
 			return true
 		}
 	}

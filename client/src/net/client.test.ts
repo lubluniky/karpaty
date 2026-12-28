@@ -179,3 +179,33 @@ test('поезд на экране там же, где у хоста, и пос�
       `${name}: отстал на ${(end.host - end.s).toFixed(1)} м`);
   }
 });
+
+const refuse = (s: Sock): void => say(s, (w) => P.writeRefuse(w, { reason: 'hero_taken' }));
+/** Хост отвечает, кто на местах. */
+async function seats(list: string[] | null, f: () => Promise<void>): Promise<void> {
+  const real = globalThis.fetch; globalThis.fetch = (async () => { if (!list) throw new Error('сети нет'); return { json: async () => ({ seats: list }) }; }) as unknown as typeof fetch;
+  try { await f(); } finally { globalThis.fetch = real; }
+}
+const settle = (): Promise<void> => new Promise((ok) => setTimeout(ok, 5));
+test('половину билета заняли из-под руки: один раз пересаживаемся сами, потом решает человек', async () => {
+  for (const [list, moved] of [[['Леся', ''], true], [['Леся', 'Тарас'], false], [null, false]] as const) await seats(list as string[] | null, async () => {
+    const c = new NetClient('ws://x/'); c.connect({ name: 'Один', hero: 0 }); const s = Sock.all.at(-1)!; s.onopen!(); refuse(s); await settle();
+    if (!moved) { assert.equal(c.state.link, 'refused'); assert.equal(c.state.reason, 'hero_taken'); assert.equal(Sock.all.at(-1), s); c.close(); return; }
+    const n = Sock.all.at(-1)!; assert.notEqual(n, s); n.onopen!(); assert.equal(P.readHello(n.got(P.CTag.Hello)[0]!, P.newHello()).hero, 1);
+    refuse(n); await settle(); assert.equal(c.state.link, 'refused', 'второй раз не прыгает'); assert.equal(Sock.all.at(-1), n); c.close();
+  });
+});
+test('у кого есть ключ от места, тот на чужое не садится', async () => {
+  await seats(['Леся', ''], async () => { const { c } = enter(), n = again(c); refuse(n); await settle(); assert.equal(c.state.link, 'refused'); assert.equal(Sock.all.at(-1), n); c.close(); });
+});
+test('что на ком действует: приходит разницей, новое существо под старым номером начинает с нуля', () => {
+  const { c, s } = enter(); snap(s, 1, 0, true); const e = () => c.state.entities.get(7)!; assert.equal(e().fx, 0);
+  const d = P.newEnt(); d.id = 7; d.has = P.EntHas.fx; d.fx = 103; say(s, (w) => P.writeSnap(w, { ...P.newSnap(), tick: 2, ents: [d], entsN: 1 })); assert.equal(e().fx, 103);
+  snap(s, 3, 1, false); assert.equal(e().fx, 103); snap(s, 4, 0, true); assert.equal(e().fx, 0); c.close();
+});
+test('перезарядка убывает сама и стоит вместе с миром', () => {
+  const { c, s } = enter(), me = (cool: number) => say(s, (w) => P.writeMe(w, { self: { ...P.newSelf(), cool, coolMax: 300 } })), at = performance.now(); me(300);
+  c.update(at); for (let i = 1; i <= 20; i++) c.update(at + i * 50); assert.ok(Math.abs(c.state.self.cool - 290) < 0.01, `${c.state.self.cool}`); assert.equal(c.state.self.coolMax, 300);
+  say(s, (w) => P.writeState(w, { world: { ...P.newWorld(), chapter: 1, paused: true } })); c.update(at + 1100); assert.ok(Math.abs(c.state.self.cool - 290) < 0.01);
+  say(s, (w) => P.writeState(w, { world: { ...P.newWorld(), chapter: 1 } })); me(1); for (let i = 1; i <= 20; i++) c.update(at + 1100 + i * 50); assert.equal(c.state.self.cool, 0); c.close();
+});

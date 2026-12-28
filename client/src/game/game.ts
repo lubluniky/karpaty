@@ -10,6 +10,7 @@ import type { Net, NetEntity } from '../net/types.ts';
 import type { Settings, Ui } from '../ui/types.ts';
 import type { Air } from '../world/air/index.ts';
 import type { World } from '../world/types.ts';
+import { Ability } from './ability.ts';
 import { Reach } from './action.ts';
 import type { Art, Audio } from './art.ts';
 import { Beings } from './beings.ts';
@@ -61,6 +62,7 @@ export class Game implements System {
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; /** насколько луч сведён к прицелу: 0 — идёт рядом со взглядом */ private meet = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
   /** Рассвет последней главы; в остальных молчит. */
+  /** Вещи попутчиков: кнопка и всё, что от них видно. */ readonly ability: Ability;
   readonly dawn: Dawn; private readonly finale = new Finale(); private readonly pane = new Pane();
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
@@ -71,12 +73,13 @@ export class Game implements System {
     this.sound = new Sound(net, audio, this.beings, this.hero, this.roll); this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll, this.sound); this.bot = q.bot ? new Bot(net, this.beings) : null;
     this.feedback.onPicked = (n) => this.reach.picked(n); this.feedback.onFail = (k) => this.reach.refused(k); this.feedback.onStruck = () => this.hands.struck(); this.reach.onTouch = (t) => { this.feedback.touch(t); if (t.deed === 'pick' && t.seen) this.carry.take(t.seen); }; this.reach.onSaw = (v) => { if (v) this.bench.start(v); else this.bench.stop(); }; this.reach.onSwing = () => audio.play('swing');
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
+    this.ability = new Ability(net, ui, audio, this.hero, this.hands as object, this.beings); this.ability.ground = (x, z) => this.world?.height(x, z) ?? 0;
     this.beings.onFoot = (s) => this.sound.foot(s);
     this.feedback.onJerk = (k) => { this.roll.jerk.go(k); this.breath.gasp(Math.abs(k)); this.roll.view.lever?.('gasp', Math.abs(k)); };
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
     this.dawn = new Dawn(engine, this.roll); this.off.push(() => this.dawn.dispose());
     this.off.push(
-      net.on('event', (e: Event) => { this.hear(e); this.feedback.event(e); }),
+      net.on('event', (e: Event) => { this.hear(e); this.feedback.event(e); this.ability.event(e); }),
       net.on('note', (topic: string, value: unknown) => {
         if (topic === 'third') { // напарник на своём экране его не увидит, поэтому только в одиночку
           const q = value as { frame: number; window: string; sec: number; wait: number };
@@ -146,7 +149,7 @@ export class Game implements System {
     if (!this.placed && !this.placing && s.place && s.place.chapter === s.chapter) { const p = s.place; this.placing = [p.frame, p.x, p.y, p.z, p.yaw]; }
     if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; if (!this.placed) this.fresher(); this.put(f, x, y, z, yaw, w); this.placed = true; }
     if (!this.placed) return;
-    if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
+    if (!this.told && s.link === 'open' && !this.beings.people.busy) { this.told = true; net.act({ do: Do.ready }); }
     // Видение за окном живёт, пока игрок в том же вагоне.
     if (this.haunt && h.frame !== this.haunt) { this.roll.saloons.get(this.haunt)?.calm(); this.haunt = 0; }
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);
@@ -156,7 +159,7 @@ export class Game implements System {
     if ((this.astray = !h.sound)) return;
     this.eyes.kick = h.frame ? this.roll.jerk.tilt(h.frame) : 0; this.eyes.update(dt, h, h.frame ? this.roll.groups[h.frame]! : null); if ((this.astray = !Number.isFinite(this.eyes.pos.x + this.eyes.pos.y + this.eyes.pos.z + this.eyes.dir.x))) return;
     if (input.intents.light) { net.act({ do: Do.light }); audio.play('click'); }
-    this.fallen(dt); if (this.fresh > 0) this.waken(dt); this.beings.update(dt, h, w); this.wares.update(dt); this.want.update(); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
+    this.fallen(dt); if (this.fresh > 0) this.waken(dt); this.beings.update(dt, h, w); this.ability.update(dt, input.intents); this.wares.update(dt); this.want.update(); this.reach.update(dt, input.intents, h, this.eyes, w, s.frames); input.aim = this.reach.deed === 'none' ? 0 : 0.6;
     const me = s.entities.get(s.me), item = me ? s.items[me.state >> 8] || null : null; if (me) this.hands.wear(Beings.jacket(me)); this.hands.set(this.reach.tool ?? item); this.hands.grab = this.goal(); this.hands.job = this.reach.job; this.hands.update(dt, h, this.eyes); this.carry.update(dt, e.camera); this.bench.update(dt, this.eyes.pos); this.whole = true; this.keep();
     const g = this.hint, o = this.reach, lit = GLOW.has(o.deed); this.glint.update(dt, this.want, this.beings, h.frame, this.eyes.pos, s.frames); const far = this.glint.seen !== null && this.glint.seen.d2 < 30;
     if (lit) g.pos.copy(o.spot).addScaledVector(this.eyes.dir, -0.22); else if (far) { g.pos.copy(this.glint.pos).addScaledVector(this.eyes.dir, -0.2); g.pos.y += 0.26; } g.goal = lit && !far ? 0.55 : far ? 1.1 : 0; g.update(dt, 9);
