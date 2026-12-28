@@ -122,7 +122,7 @@ func TestStalkNoSwap(t *testing.T) {
 		t.Fatal("need windup")
 	}
 	g.Put(b, 2, 0, 1.05, 1)
-	for range 10 {
+	for range 16 {
 		g.Now += .05
 		r.monsters(.05)
 	}
@@ -252,11 +252,11 @@ func TestStalkRecoil(t *testing.T) {
 			g.Now += .05
 		}
 	}
-	advance(22)
+	advance(28)
 	if hero(a).HP >= 100 || m.Cool <= 0 || between(e, a.Entity) < 2.6 {
 		t.Fatalf("no recoil after hit, hp %.1f, cool %.2f, dist %.2f", hero(a).HP, m.Cool, between(e, a.Entity))
 	}
-	advance(60)
+	advance(66)
 	if hero(a).HP > 50 {
 		t.Fatalf("failed to return after recoil: %.2f m, %+v", between(e, a.Entity), m)
 	}
@@ -328,7 +328,7 @@ func TestStalkLunge(t *testing.T) {
 		if mon(e).Wind < .5 || hero(a).signBy != e.ID || between(e, a.Entity) < 3.4 {
 			t.Fatal("no advance warning of the lunge")
 		}
-		for i := range 10 {
+		for i := range 16 {
 			if step && i >= 2 {
 				g.Put(a, 0, a.WX-.16, 0, a.WZ)
 			}
@@ -442,6 +442,9 @@ func TestStalkYardScatter(t *testing.T) {
 		t.Fatal("need a clear path and a wall")
 	}
 	r.loseTrail(source)
+	if r.s.Night.Rest < g.Now+float64(r.d.night.Pair.Recovery) {
+		t.Fatal("rescue allowed a new wave before the pair recovered")
+	}
 	if mon(near).Mode != modeFlee {
 		t.Fatal("the nearby witness waited for another swing")
 	}
@@ -498,5 +501,23 @@ func TestStalkYardHandOff(t *testing.T) {
 	}
 	if hero(a).HP >= 100 || m.Mode != modeFlee || mon(o).Mode != modeCome {
 		t.Fatal("did not yield to the other pursuer")
+	}
+}
+
+func TestStalkCry(t *testing.T) {
+	for _, tc := range []struct {
+		ch, mode int
+		lead     float32
+	}{{1, 2, .3}, {1, 1, 0}, {2, 2, .3}, {2, 1, 0}, {3, 2, 0}} {
+		g, r, a, _ := stalkField(t)
+		g.World.Chapter, g.World.Mode = uint8(tc.ch), uint8(tc.mode)
+		x, z := beside(g, 7, 0)
+		e := r.appear(modeCome, x, z)
+		r.look(a.Entity, x, z)
+		m, d := mon(e), r.d.md(e.Type)
+		m.Known = 3
+		if !r.blow(e, m, d, a, sight{}, .05) || m.Wind != d.Windup+tc.lead || (e.State&monWindup) == 0 {
+			t.Errorf("chapter %d mode %d warning %.2f want %.2f", tc.ch, tc.mode, m.Wind, d.Windup+tc.lead)
+		}
 	}
 }

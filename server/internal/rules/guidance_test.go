@@ -127,3 +127,43 @@ func TestGuidanceRoles(t *testing.T) {
 		}
 	}
 }
+
+// The blind driver lit the trees from this spot. The two positions are
+// from the later save, not a reconstruction of any missing movement.
+func TestGuidanceWatch(t *testing.T) {
+	g, r, p, q := castForTest(t, signal, stoker)
+	g.Put(p, 0, -14.89, -1.65, 106.45)
+	g.Look(p, -1.786, -.179)
+	g.Put(q, 0, -21.72, -1.42, 112.79)
+	hero(q).Off = true
+	r.s.T = 30
+	g.Do(p, &proto.Act{Do: proto.DoAbility})
+	r.light()
+	for i, pos := range [][2]float32{{-30.77, 105.44}, {-28.56, 108.03}} {
+		e := r.appear(modeWatch, pos[0], pos[1])
+		m := mon(e)
+		d := between(e, p.Entity)
+		t.Logf("distance %.2f angle %.3f seen %v", d, r.turn(p.Entity, e.WX, e.WZ), r.sees(p, e, d))
+		if r.sees(p, e, d) != (i == 0) {
+			t.Fatal("expected a clear beam and one obstructed by a tree")
+		}
+		r.watch(e, m, r.d.md(e.Type), r.watched(e), .05)
+		if i == 1 {
+			if e.Anim&127 == proto.AnimStunned {
+				t.Fatal("flash went through cover")
+			}
+			continue
+		}
+		if e.Anim&127 != proto.AnimStunned || e.Target != p.ID || m.Mode != modeWatch || m.Stun > 0 {
+			t.Errorf("no visible reaction to dynamo: anim %d target %d mode %d", e.Anim, e.Target, m.Mode)
+		}
+		g.Look(p, 0, 0)
+		r.light()
+		r.watch(e, m, r.d.md(e.Type), r.watched(e), .05)
+		if e.Anim&127 == proto.AnimStunned {
+			t.Fatal("flinched after the light moved away")
+		}
+		g.Look(p, -1.786, -.179)
+		r.light()
+	}
+}

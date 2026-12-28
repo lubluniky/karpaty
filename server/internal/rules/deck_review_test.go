@@ -155,3 +155,22 @@ func TestNightDeferredSignal(t *testing.T) {
 		}
 	}
 }
+
+// A journey can end on this very tick. There may be no next eventTick.
+func TestNightSignalAtArrival(t *testing.T) {
+	for _, id := range []uint8{3, 4, 7, 8} {
+		r, _, _ := earlyPair(t, id)
+		var e *game.Entity
+		if id == 3 {
+			e = nightGlass(t, r, 1150)
+		} else {
+			e = earlyRun(t, r, id)
+		}
+		r.s.Engine.S = r.ch.Track.Stops[len(r.ch.Track.Stops)-1].S
+		r.halt()
+		s := r.s.Deck.Scene[id]
+		if !s.Done || s.Won || e.Fx != 0 {
+			t.Errorf("scene %d not closed at arrival, state %+v fx=%d", id, s, e.Fx)
+		}
+	}
+}

@@ -221,6 +221,7 @@ func (r *Rules) scatterYard(e *game.Entity) {
 		return
 	}
 	r.become(e, modeFlee)
+	r.s.Night.Rest = max(r.s.Night.Rest, r.g.Now+float64(r.d.night.Pair.Recovery))
 	for _, o := range r.mons {
 		if mon(o).Wind <= 0 && r.yardWitness(e, o) {
 			r.become(o, modeFlee)
