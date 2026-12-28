@@ -1,28 +1,28 @@
 {
  "id": "who-medic",
  "tris": [
-  11923,
-  3137,
-  1085
+  11826,
+  3134,
+  1017
  ],
  "parts": [
   {
-   "body": 9681,
+   "body": 9680,
    "badge": 40,
-   "hair": 2202
+   "hair": 2106
   },
   {
-   "body": 2567,
+   "body": 2588,
    "badge": 11,
-   "hair": 559
+   "hair": 535
   },
   {
-   "body": 875,
+   "body": 833,
    "badge": 3,
-   "hair": 207
+   "hair": 181
   }
  ],
- "bytes": 1415344,
+ "bytes": 1425308,
  "clips": {},
  "face": {
   "blink": 0.593,
