@@ -576,7 +576,7 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 	m.Prey, m.Wind = p.ID, d.Windup
 	// Hold the stare after the cry on the first leg and in the yard.
 	// Keep the arm animation and the committed step at their usual speed.
-	if r.g.World.Chapter == 1 && r.stalking() || r.inYard(e) {
+	if r.g.World.Chapter == 1 && r.stalking() || r.stalkPair() && r.inYard(e) {
 		m.Wind += r.d.night.Stalk.Warning
 	}
 	// Fix the landing point at the warning. No steering after the step

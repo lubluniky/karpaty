@@ -78,7 +78,12 @@ func (r *Rules) earlyMark(id uint8, show bool) {
 func (r *Rules) earlyStart(id uint8) {
 	r.nightSeen(id)
 	r.earlyMark(id, true)
-	r.emit(ev{what: proto.WhatToast, key: fmt.Sprintf("hint.night_%d", id), at: r.g.Get(r.s.Deck.Scene[id].A)})
+	e := r.g.Get(r.s.Deck.Scene[id].A)
+	key := fmt.Sprintf("hint.night_%d", id)
+	if id == 4 && e != nil && e.Frame == 3 {
+		key = "hint.night_4_shop"
+	}
+	r.emit(ev{what: proto.WhatToast, key: key, at: e})
 }
 
 func (r *Rules) earlyEnd(id uint8, won bool) {
