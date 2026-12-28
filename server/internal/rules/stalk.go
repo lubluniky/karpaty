@@ -183,8 +183,7 @@ func (r *Rules) platform(e *game.Entity) int {
 	return -1
 }
 
-// The yard has room to retreat. Count contacts independently of a
-// cancelled windup, even when the next wave is on hold.
+// Even between waves a pursuer can decide to leave the yard.
 func (r *Rules) inYard(e *game.Entity) bool {
 	return r.g.World.Chapter == 2 && r.s.Phase == proto.PhaseStop && e.Frame == 0 &&
 		r.stalkPair() && !r.hush() && !r.s.Done && mon(e).Mode == modeCome && r.ordinaryBlow(e)
@@ -196,12 +195,18 @@ func (r *Rules) yardWitness(e, o *game.Entity) bool {
 		r.g.Sees(e.WX, e.WZ, o.WX, o.WZ) && r.g.Clear(e, o)
 }
 
+// A hit and a blow actively stopped by an item each cost one attempt.
+// A clean miss is free. Keep this count when the rush itself is reset.
+func (r *Rules) spentChase(m *Mon) bool {
+	m.YardContacts++
+	return m.YardContacts >= r.d.night.Stalk.YardContacts
+}
+
 func (r *Rules) yardContact(e *game.Entity, m *Mon, s sight) {
 	if !r.inYard(e) {
 		return
 	}
-	m.YardHits++
-	if m.YardHits >= r.d.night.Stalk.YardHits || s.lit && m.Light.direct > 0 {
+	if r.spentChase(m) || s.lit && m.Light.direct > 0 {
 		r.become(e, modeFlee)
 		return
 	}
@@ -219,6 +224,9 @@ func (r *Rules) yardContact(e *game.Entity, m *Mon, s sight) {
 func (r *Rules) scatterYard(e *game.Entity) {
 	if !r.inYard(e) {
 		return
+	}
+	if r.spentChase(mon(e)) {
+		r.become(e, modeFlee)
 	}
 	for _, o := range r.mons {
 		if mon(o).Wind <= 0 && r.yardWitness(e, o) {

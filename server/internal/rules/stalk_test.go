@@ -417,7 +417,6 @@ func TestStalkYardBreakOff(t *testing.T) {
 		t.Fatal("first contact")
 	}
 	r.s.Night.Rest = g.Now + 10 // no new rush, do not prolong the old one either
-	r.loseTrail(e)              // a later save must not grant a fresh set of attacks
 	hero(a).grace = 0
 	swing()
 	if m.Mode != modeFlee {
@@ -443,6 +442,14 @@ func TestStalkYardScatter(t *testing.T) {
 	}
 	if mon(hidden).Mode != modeCome || mon(far).Mode != modeCome || mon(still).Mode != modeWatch || mon(source).Mode != modeCome || mon(source).Cool < r.d.deck.LostTrail {
 		t.Fatal("reaction crossed a wall, reached a bystander or changed the source")
+	}
+	if mon(source).YardContacts != 1 {
+		t.Fatal("the saved contact did not shorten the chase")
+	}
+	g.Now += float64(r.d.deck.LostTrail)
+	r.loseTrail(source)
+	if mon(source).Mode != modeFlee || mon(source).Cool < r.d.deck.LostTrail {
+		t.Fatal("another timely save should end this chase")
 	}
 }
 

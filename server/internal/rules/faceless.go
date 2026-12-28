@@ -72,7 +72,9 @@ type Mon struct {
 	Known      uint8   // the heroes who have seen or heard it, a bit for each
 	Cover      coverMark
 	Stalk      stalkMark `json:",omitzero"`
-	YardHits   uint8     `json:",omitzero"`
+
+	// Hits and timely saves count even if the rush has ended.
+	YardContacts uint8 `json:",omitzero"`
 
 	ring   bool    // only goes round the prey: there are enough of others
 	shown  bool    // the light was on it
