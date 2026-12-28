@@ -1,6 +1,9 @@
 #!/bin/bash
 # Пересобрать Мавок из нынешних людей: assets/models/src/mavka/rebuild [m f ranger …]   (Builder, 2 ядра, минуты полторы; без имён — m и f)
 # Нужно после каждой правки partner-*.glb или who-*.glb: сетка Мавки сделана из сетки человека и берёт его карты. Забыл — tools/check.mjs и сама игра скажут «перепечён».
-set -e; cd "$(git rev-parse --show-toplevel)"; K=${*:-m f}
-builder run --as "${AS:-mavka-rebuild}" --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 2 --mem 4 --collect out --out builder-out/mavka -- ". assets/models/src/kit/on; mkdir -p out; for k in $K; do python assets/models/src/mavka/build.py \$k > out/b-\$k.txt 2>&1 || { tail -20 out/b-\$k.txt; exit 1; }; tail -n 3 out/b-\$k.txt; done"
-for k in $K; do cp builder-out/mavka/out/mavka-$k.{glb,json} assets/models/; done; ls -l assets/models/mavka-*
+# Едет не вся копия: Builder взял бы и новое, чего ещё нет в git. Что можно везти, решает tools/card.sh, сюда хватает людей и сценариев.
+set -eo pipefail; cd "$(git rev-parse --show-toplevel)"; R=$PWD; K=${*:-m f}; B=$(mktemp -d); trap 'rm -rf "$B"' EXIT; T=$B/karpaty; mkdir "$T"
+tools/card.sh list assets/models/src/{kit,mavka,partner,people} ':(glob)assets/models/partner-*' ':(glob)assets/models/who-*' ':(glob)assets/models/people-*' > "$B/list"
+tar -cf - -T "$B/list" | tar -xf - -C "$T"; cd "$T"; git init -q
+builder run --as "${AS:-mavka-rebuild}" --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 2 --mem 4 --collect out --out "$R/builder-out/mavka" -- ". assets/models/src/kit/on; mkdir -p out; for k in $K; do python assets/models/src/mavka/build.py \$k > out/b-\$k.txt 2>&1 || { tail -20 out/b-\$k.txt; exit 1; }; tail -n 3 out/b-\$k.txt; done"
+cd "$R"; for k in $K; do cp builder-out/mavka/out/mavka-$k.{glb,json} assets/models/; done; ls -l assets/models/mavka-*
