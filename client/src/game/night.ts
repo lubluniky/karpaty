@@ -10,19 +10,20 @@ import { ease } from './math.ts';
 import { CALL, held, lampOf, lure, nightly, offered, omen, shift, sideOf, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
 import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
+import type { Ui } from '../ui/types.ts';
 
 interface Mark { v: Seen; fx: number; t: number; beat: number; seen: number; near: number; pane: string; /** когда подать голос, −1 — уже */ due: number }
 /** Чемодан на месте сундука: закрытый и раскрытый. Модели и лист те же, что у багажа на полках. До первого кадра игры видны оба: так их проходит репетиция (cast.ts). */
 interface Box { root: Group; shut: Object3D; open: Object3D; v: Seen | null }
-/** Подпись предложения: рисует интерфейс, место на экране считаем мы. */
-interface Labels { offer?(i: 0 | 1, x: number, y: number, up: number, hot: boolean): void }
 const SIZE = 1.4, FAR = 40, UP = new Vector3(0, 1, 0);
 
 export class Night {
   private readonly marks = new Map<number, Mark>(); private readonly boxes = new Map<number, Box>(); private readonly look: Omen = { r: 0, g: 0, b: 0, k: 0, wide: 1, shine: 0, shake: 0 };
   private readonly p = new Vector3(); private readonly q = new Vector3(); private readonly line: Mark[] = []; private n = 0; private age = 0; private live = false;
   private readonly shown: [number, number] = [0, 0]; /** край экрана и высота подписи, пока сундук не виден */ private readonly side: [number, number] = [0, 0]; private readonly high: [number, number] = [0, 0]; private readonly wiping: { f: number; id: string; t: number }[] = [];
-  constructor(private readonly engine: Engine, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly roll: Rolling, private readonly eyes: Eyes, private readonly net: Net, private readonly ui: object) {
+  private readonly engine: Engine; private readonly art: Art; private readonly audio: Audio; private readonly beings: Beings; private readonly roll: Rolling; private readonly eyes: Eyes; private readonly net: Net; private readonly ui: Ui;
+  constructor(engine: Engine, art: Art, audio: Audio, beings: Beings, roll: Rolling, eyes: Eyes, net: Net, ui: Ui) {
+    this.engine = engine; this.art = art; this.audio = audio; this.beings = beings; this.roll = roll; this.eyes = eyes; this.net = net; this.ui = ui;
     beings.lampKs.push((v) => { const m = this.marks.get(v.id); return m ? lampOf(m.fx, m.t, v.id, v.e.frame === 1 ? 0 : 1) : 1; });
     for (const f of [2, 3]) { const d = car(f)!, at = d.fittings.find((x) => x.id === 'chest')?.at, g = this.roll.groups[f]; if (!at || !g) continue;
       const root = new Group(), shut = art.createProp('suitcase-1').root, open = art.createProp('suitcase-1-open').root; root.name = 'сундук'; root.position.set(at[0], d.floor, at[2]); root.rotation.y = at[0] > 0 ? -Math.PI / 2 : Math.PI / 2; root.scale.setScalar(SIZE);
@@ -102,7 +103,7 @@ export class Night {
   }
   /** Обе подписи сразу: выбор есть, только когда видно, от чего отказываешься. На улице и в кабине они не мешают. */
   private words(screen: (p: Vector3) => { x: number; y: number; edge: boolean }): void {
-    const ui = this.ui as Labels; if (!ui.offer) return; const f = this.me()?.frame ?? 0;
+    const ui = this.ui; if (!ui.offer) return; const f = this.me()?.frame ?? 0;
     for (const i of [0, 1] as const) {
       const v = this.boxes.get(i + 2)?.v, up = v && f > 1 ? offered(v.e.fx) : 0; if (!up) { if (this.shown[i]) { this.shown[i] = this.side[i] = 0; ui.offer(i, 0, 0, 0, false); } continue; }
       const { pos, dir } = this.eyes, x = v!.x - pos.x, z = v!.z - pos.z, a = Math.atan2(dir.x * z - dir.z * x, dir.x * x + dir.z * z), p = screen(this.p.set(v!.x, v!.y + 0.35, v!.z)); this.shown[i] = up;

@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { Object3D, Vector3, Vector4 } from 'three';
+import { What, newEvent } from '../net/proto.gen.ts';
+import type { Seen } from './beings.ts';
+
+const data = new URL('../../../data/', import.meta.url).href; // @data знает только сборщик, см. walls.test.ts
+registerHooks({
+  resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
+  load: (u, c, next) => u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
+});
+const { Night } = await import('./night.ts');
+
+/** Поезд понарошку: вещи лежат где в data/train.json, стекло, звук и подписи записывают, что им велели. */
+function stage() {
+  const log: string[] = [], said: [number, number | undefined][] = [], offers: Record<number, [number, number, boolean]> = {}, list: Seen[] = [], groups = [0, 1, 2, 3].map(() => new Object3D());
+  const marks = Array.from({ length: 4 }, () => ({ at: new Vector3(), r: 0, glow: new Vector4(), shake: new Vector3() })), lampKs: ((v: Seen) => number)[] = [], eyes = { pos: new Vector3(0, 2.6, 0), dir: new Vector3(0, 0, -1), shake: () => log.push('shake') };
+  const saloon = { lurk: (id: string, k: number) => log.push(`lurk ${id} ${k < 0 ? 'ушёл' : 'тут'}`) }, me = { id: 1, frame: 2, x: 0, y: 1, z: 0, yaw: 0, state: 0, fx: 0 };
+  const roll = { groups, saloons: new Map([[2, saloon]]), sills: () => [{ id: 'l1', x: -1.2, y: 2.2, z: 0.7 }], wipe: (_f: number, id: string, k: number) => log.push(`wipe ${id} ${k === 0 ? 'дочиста' : 'слегка'}`), breath: () => log.push('breath'), palm: () => log.push('palm'), shiver: () => log.push('shiver'), frost: (_f: number, k: number, _n: boolean, id: string) => log.push(`frost ${id} ${k}`) };
+  const night = new Night({ marks } as never, { createProp: () => ({ root: new Object3D() }), fx: { burst: (k: string) => log.push(k) } } as never, { night: (fx: number, _p: unknown, _f: number, id?: number) => said.push([fx, id]) } as never, { list, lampKs, mate: null } as never, roll as never, eyes as never, { state: { me: 1, entities: new Map([[1, me]]) } } as never, { offer: (i: number, x: number, _y: number, up: number, hot: boolean) => { offers[i] = [up, x, hot]; } });
+  const put = (id: number, name: string, frame: number, x: number, y: number, z: number, fx: number): Seen => { const v = { id, name, x, y, z, d2: x * x + z * z, age: 9, e: { id, frame, x, y, z, fx, state: 0, yaw: 0 } } as unknown as Seen; list.push(v); return v; };
+  const run = (sec: number, open = true): void => { for (let t = 0; t < sec; t += 1 / 30) night.update(1 / 30, open, (p) => ({ x: p.x, y: p.y, edge: p.z > 0 })); };
+  return { night, log, said, offers, marks, lampKs, put, run, groups, me, eyes, list, lit: () => marks.filter((m) => m.r > 0).length, box: (f: number) => groups[f]!.children.find((o) => o.name === 'сундук')! };
+}
+const FX: [string, number, number[]][] = [['sign', 0, [20]], ['chest', 2, [21, 41, 71]], ['chest', 3, [22, 46, 76]], ['window', 2, [23, 24, 25, 31, 35, 39, 61]], ['lamp', 3, [26, 27, 30, 37, 60]], ['scheme', 2, [32, 51]], ['door', 2, [34]], ['guard_keys', 0, [36, 39]], ['bench', 2, [38, 53, 62]], ['firebox', 1, [50]], ['clock', 2, [56]]];
+
+test('признак исчез: вещь снова прежняя, на ней нет ни отсвета, ни дрожи, ни пара', () => {
+  for (const [name, frame, all] of FX) for (const fx of all) {
+    const s = stage(), win = name === 'window', v = s.put(7, name, frame, win ? -1.2 : 0.7, 1.4, win ? 0.7 : -3.8, 0); s.run(1); assert.equal(s.said.length + s.log.length + s.lit(), 0, `${name} ${fx}: до события тихо`);
+    v.e.fx = fx; s.run(3); const seen = s.lit() + s.log.length + (Math.abs(s.lampKs[0]!(v) - 1) > 0.05 ? 1 : 0); assert.ok(seen > 0 || fx === 27, `${name} ${fx}: признак виден`); v.e.fx = 0; s.run(1); s.log.length = 0; s.run(1);
+    assert.deepEqual([s.lit(), s.log.length, s.lampKs[0]!(v)], [0, 0, 1], `${name} ${fx}: вернулась`); if (fx < 50 || fx > 57) assert.deepEqual(s.said.at(-1), [0, 7], `${name} ${fx}: замолчала`); else assert.equal(s.said.length, 0);
+  }
+});
+test('окно после признака протёрто, фигура ушла, иней снят', () => { for (const [fx, word] of [[23, 'wipe l1 дочиста'], [31, 'lurk l1 ушёл'], [61, 'frost l1 0']] as const) { const s = stage(), v = s.put(7, 'window', 2, -1.2, 2.2, 0.7, fx); s.run(2); v.e.fx = 0; s.run(1); assert.ok(s.log.includes(word), `${fx}: ${word}`); } });
+test('вещь пропала вместе с признаком: место свободно, звук снят', () => { const s = stage(); s.put(7, 'bench', 2, 0.7, 1.5, -1.4, 38); s.run(1); s.list.length = 0; s.run(0.1); assert.equal(s.lit(), 0); assert.deepEqual(s.said.at(-1), [0, 7]); });
+test('загрузка посреди события: вид сразу полный, удар не повторяется', () => {
+  const s = stage(); s.put(7, 'window', 2, -1.2, 2.2, 0.7, 25); s.put(8, 'chest', 2, 0.7, 1.35, -3.8, 41); s.put(9, 'firebox', 1, 0, 1.6, -1, 50); s.run(0.05); assert.deepEqual(s.said, [[41, 8]]); assert.ok(!s.log.includes('dust') && !s.log.includes('shake')); assert.equal(s.lit(), 2); assert.ok(s.marks[0]!.glow.x > 0.5, 'без разгорания');
+  s.night.forget(); s.run(1); assert.equal(s.said.length, 1, 'смена главы не повторяет');
+});
+test('обрыв связи посреди события: вернулись — признак тот же, звук один', () => { const s = stage(); s.put(8, 'chest', 2, 0.7, 1.35, -3.8, 41); s.run(2); s.run(1, false); s.run(2); assert.deepEqual(s.said, [[41, 8]]); assert.equal(s.lit(), 1); });
+test('сундук раскрыт, пока есть что предложить, и закрыт потом', () => {
+  const s = stage(), v = s.put(8, 'chest', 2, 0.7, 1.35, -3.8, 0), look = (): boolean[] => s.box(2).children.map((o) => o.visible); s.run(1); assert.deepEqual(look(), [true, false]);
+  for (const fx of [41, 71, 41]) { v.e.fx = fx; s.run(1); assert.deepEqual(look(), [false, true]); assert.deepEqual([s.offers[0]![0], s.offers[0]![2]], [41, fx === 71]); } v.e.fx = 0; s.run(0.1); assert.deepEqual(look(), [true, false]); assert.equal(s.offers[0]![0], 0);
+});
+test('обе подписи видны сразу, за спиной край не скачет, на улице их нет', () => {
+  const s = stage(); s.put(8, 'chest', 2, 0.7, 1.35, -3.8, 41); s.put(9, 'chest', 3, -0.75, 1.35, 12, 44); s.run(0.2); assert.equal(s.offers[0]![0], 41); assert.equal(s.offers[1]![0], 44); const was = s.offers[1]![1]; assert.equal(Math.abs(was), 1e4);
+  s.eyes.dir.set(-0.12, 0, -1).normalize(); s.run(0.1); assert.equal(s.offers[1]![1], was); s.me.frame = 0; s.run(0.1); assert.deepEqual([s.offers[0]![0], s.offers[1]![0]], [0, 0]);
+});
+test('установка звучит только по названию, успех — по щелчку и двум подсказкам', () => {
+  const s = stage(); s.put(7, 'lamp', 3, 0, 3, 2, 30); s.run(3); s.said.length = 0; const say = (what: number, key: string, src = 0): void => { const e = newEvent(); e.what = what; e.key = key; e.src = src; s.night.event(e); };
+  say(What.toast, 'hint.night_chests'); say(What.bang, '', 7); say(What.click, '', 99); assert.equal(s.said.length, 0); say(What.click, '', 7); say(What.toast, 'hint.night_glass'); say(What.toast, 'night.up43.name'); assert.deepEqual(s.said.map((q) => q[0]), [1, 1, 53]);
+});
+test('вторая лампа звенит через полпериода после первой', () => { const s = stage(); s.put(7, 'lamp', 1, 0, 3, -2, 30); s.put(8, 'lamp', 3, 0, 3, 2, 30); s.run(1); assert.deepEqual(s.said, [[30, 7]]); s.run(0.4); assert.deepEqual(s.said, [[30, 7], [30, 8]]); });
+test('живое событие важнее следов: следов пять, а место для события есть', () => { const s = stage(); for (let i = 0; i < 5; i++) s.put(10 + i, 'clock', 2, 0, 3, i * 0.1, 56); s.put(7, 'chest', 2, 0.7, 1.35, -3.8, 41); s.run(1); assert.equal(s.lit(), 4); assert.ok(s.marks.some((m) => Math.abs(m.at.z + 3.8) < 0.01)); });
