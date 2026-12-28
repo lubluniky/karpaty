@@ -47,6 +47,7 @@ type Bot struct {
 	Ents    map[uint16]*Ent
 	Objects map[uint16]proto.Obj
 	Mates   []proto.Mate
+	Want    uint8 // whom to play; 0: 3 at place 0, 2 at place 1. Taken: the first who is free
 	Events  []proto.Event
 	Notes   []proto.Note
 	Refused string
@@ -231,12 +232,42 @@ func (b *Bot) Take(p []byte) {
 			var m proto.Roster
 			m.Read(&r)
 			b.Mates = m.List
+			b.choose()
 		default:
 			panic(fmt.Sprintf("message %d", t))
 		}
 	}
 	if r.Err != nil {
 		panic(r.Err)
+	}
+}
+
+// choose takes a hero at once, without looking at them: the world never waits for a bot.
+func (b *Bot) choose() {
+	if b.c == nil {
+		return
+	}
+	taken, want := map[uint8]bool{}, b.Want
+	for _, m := range b.Mates {
+		if m.Id != b.Me {
+			taken[m.Who] = true
+			continue
+		}
+		if m.Who != 0 {
+			if m.Eye != 0 { // refused until the other one has taken too, but then the roster comes again
+				b.Send(&proto.Act{Do: proto.DoChoose, Has: proto.ActHasItem, Item: 3})
+			}
+			return
+		}
+		if want == 0 {
+			want = 3 - m.Hero&1
+		}
+	}
+	for n := uint8(1); taken[want] && n <= 6; n++ {
+		want = n
+	}
+	if want != 0 {
+		b.Send(&proto.Act{Do: proto.DoChoose, Has: proto.ActHasItem | proto.ActHasN, Item: 1, N: uint16(want)})
 	}
 }
 

@@ -33,6 +33,7 @@ type Stats struct {
 	Online  int           `json:"online"`
 	Refused int           `json:"moves_refused"`
 	Chapter uint8         `json:"chapter"` // a page asks before it builds the world
+	Seats   [2]string     `json:"seats"`   // who sits there now, "" is free: the ticket offers the other half
 }
 
 // Receive takes one message of a client; it may wait. An error means: drop the connection.
@@ -163,7 +164,7 @@ func (g *Game) handle(in *input) {
 		if in.act.Do == proto.DoReady {
 			c.p.Loading = false
 		}
-		g.rules.Act(c.p, in.act)
+		g.act(c.p, in.act)
 	case proto.TagPing:
 		c.pongs = append(c.pongs, proto.Pong{T: in.ping, Tick: g.Tick})
 	}
@@ -197,7 +198,8 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 		}
 	}
 	p, first := g.seat(h.Token, h.Name, h.Hero)
-	p.Fig = h.Fig & 1
+	p.fig = h.Fig & 1
+	g.dress(p)
 	for _, o := range slices.Clone(g.clients) {
 		if o.p == p {
 			g.clients = slices.DeleteFunc(g.clients, func(x *Client) bool { return x == o })
@@ -215,10 +217,12 @@ func (g *Game) hello(c *Client, h *proto.Hello) {
 	p.moved, p.Heard, p.late = g.Tick, g.Tick, 0
 	g.Put(p, p.Frame, p.X, p.Y, p.Z)
 	p.rev++
-	g.rules.Join(p, first)
-	for _, o := range g.clients {
-		o.roster = true
+	p.choosing = false // the new page says it itself, if it asks
+	if p.Who == 0 {
+		p.Eye = 0
 	}
+	g.rules.Join(p, first)
+	g.roster()
 	log.Printf("%s is here", p.Name)
 }
 
@@ -248,6 +252,9 @@ func (g *Game) seat(token, name string, hero uint8) (p *Player, first bool) {
 	}
 	name = strings.ToValidUTF8(name, "") // the cut may go through a letter
 	p.Name = cmp.Or(name, p.Name)
+	if p.Bot && !p.settled {
+		p.Who, p.Eye = 0, 0 // the server played it, not they
+	}
 	p.Online, p.Bot = true, false
 	return p, first
 }
@@ -259,10 +266,9 @@ func (g *Game) drop(c *Client) {
 	g.clients = slices.DeleteFunc(g.clients, func(x *Client) bool { return x == c })
 	c.p.Online = false
 	c.p.Anim = proto.AnimIdle
+	c.p.choosing = false
 	g.rules.Leave(c.p)
-	for _, o := range g.clients {
-		o.roster = true
-	}
+	g.roster()
 	log.Printf("%s has left", c.p.Name)
 	if g.online() == 0 {
 		g.save(false)
