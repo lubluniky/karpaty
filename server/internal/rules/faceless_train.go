@@ -643,7 +643,7 @@ func (r *Rules) driven(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float3
 		return false
 	}
 	m.Wind, m.Beam = 0, 0
-	m.Out += dt
+	m.Out += dt * m.Light.rate()
 	if s.lit {
 		e.State |= monLit
 	}
@@ -672,7 +672,7 @@ func (r *Rules) driven(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float3
 		}
 		e.Target = o.ID // the eyes go there again and again
 	}
-	speed := b.Walk
+	speed := b.Walk * m.Light.rate()
 	if m.Fling {
 		speed = d.Speed.Run
 	}
