@@ -21,7 +21,7 @@ const DOWN = 2, MEDIC = 3, KEY = 5, REACH = heroes.heroes[MEDIC - 1]!.radius;
 
 export class Ability {
   readonly press = new Press(); readonly reply = new Reply(heroes.comboWindow, heroes.comboRadius);
-  private readonly pad: AbilityPad = { who: 0, part: 1, answer: 0, seat: 0, ready: 0, denied: 0, almost: 0, closer: false, side: 0 }; private readonly apart: Apart = { far: 1e9, aboard: false };
+  private readonly pad: AbilityPad = { who: 0, part: 1, wait: 0, answer: 0, seat: 0, ready: 0, denied: 0, almost: 0, closer: false, side: 0 }; private readonly apart: Apart = { far: 1e9, aboard: false };
   private readonly heard = { who: 0, cool: 0, coolMax: 0, free: false }; private mate = 0; private ready = 0; private asks = false; private off = 0; private open = false; private chapter = 0;
   constructor(private readonly net: Net, private readonly ui: Ui, private readonly audio: Audio, private readonly hero: Hero, private readonly hands: Gifted, private readonly beings: Beings, private readonly gifts: Gifts) {}
 
@@ -45,7 +45,7 @@ export class Ability {
     // Ответить нельзя или он за спиной: первая же чужая вещь должна что-то показать, иначе о связке не догадаться.
     const waits = h.free && !!friend && this.reply.from > 0 && (a.aboard || a.far <= HEARD); this.off = waits ? aside(this.hero.wyaw, friend.x - this.hero.at.x, friend.z - this.hero.at.z, this.off) : 0;
     pad.almost = h.free && this.reply.almost(a, p.part >= 1) ? this.reply.from : 0; pad.closer = pad.almost > 0 && p.part >= 1; pad.side = this.off * this.reply.from;
-    pad.who = quiet || down ? 0 : mine; pad.part = p.part; pad.answer = asks ? this.reply.part : 0; pad.seat = friend?.e.type === 1 ? 1 : 0; pad.ready = p.ready; pad.denied = p.denied; this.ui.ability?.(pad); if (!s.world.paused) this.gifts.update(dt);
+    pad.who = quiet || down ? 0 : mine; pad.part = p.part; pad.wait = p.part < 1 ? Math.ceil(h.cool / 10) : 0; pad.answer = asks ? this.reply.part : 0; pad.seat = friend?.e.type === 1 ? 1 : 0; pad.ready = p.ready; pad.denied = p.denied; this.ui.ability?.(pad); if (!s.world.paused) this.gifts.update(dt);
   }
   private push(friend: NetEntity | undefined, me: NetEntity | undefined): void {
     const h = this.heard, p = this.press, was = p.denied;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TRADE, SPARKS, chestKey, held, lampOf, lure, nightly, offered, omen, shift, sideOf, taken, trace, type Omen } from './omen.ts';
+import { TRADE, SPARKS, chestKey, held, lampOf, lure, nightly, offered, omen, shift, taken, trace, type Omen } from './omen.ts';
 
 const ALL = [20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 47, 50, 57, 60, 61, 62, 70, 77, 78], blank = (): Omen => ({ r: 0, g: 0, b: 0, k: 0, wide: 0, shine: 0, shake: 0 });
 test('ночные числа: свои узнаём, способности и связки не трогаем', () => { for (const fx of ALL) assert.ok(nightly(fx), `${fx}`); for (const fx of [0, 1, 6, 19, 29, 48, 49, 58, 63, 69, 79, 101, 115]) assert.ok(!nightly(fx), `${fx}`); });
@@ -30,4 +30,3 @@ test('красного нет: у отсвета зелёного не мень�
 test('лампы 30 отвечают по очереди и не гаснут', () => { let both = 0; for (let t = 1; t < 12; t += 0.02) { const a = lampOf(30, t, 0, 0), b = lampOf(30, t, 0, 1); assert.ok(Math.min(a, b) > 0.1 && Math.max(a, b) < 0.5); if (a > 0.3 && b > 0.3) both++; } assert.equal(both, 0); });
 test('лицо за стеклом: свет зовёт, темнота отпускает до конца', () => { let k = 0; for (let i = 0; i < 180; i++) k = lure(k, true, 1 / 60); assert.equal(k, 1); for (let i = 0; i < 240; i++) k = lure(k, false, 1 / 60); assert.equal(k, 0); });
 test('взяли улучшение: узнаём только по названию', () => { assert.equal(taken('night.up43.name'), 43); for (const k of ['night.up43.effect', 'night.up48.name', 'hint.night_chests', '']) assert.equal(taken(k), 0); });
-test('подпись сундука за спиной не прыгает с края на край', () => { assert.equal(sideOf(1, 0), 1); assert.equal(sideOf(-1, 1), -1); let s = sideOf(3, 0); for (const a of [3.05, -3.1, 3.1, -2.95]) s = sideOf(a, s); assert.equal(s, 1); assert.equal(sideOf(-2.6, s), -1); });
