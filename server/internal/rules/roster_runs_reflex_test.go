@@ -38,7 +38,10 @@ func rosterVisible(r *Rules, p *game.Player, e *game.Entity) bool {
 // Separate noticing a windup from committing to a press. While a visible
 // attacker steps closer the reaction clock runs, but it may still miss.
 func rosterNotice(r *Rules, p *game.Player) (cue rosterCue, withinReach bool) {
-	if !r.up(p) || p.Paused || p.Self.Cool > 0 || hero(p).hands.on || r.ticket(p.Self.Held) && !r.shown() {
+	if !r.up(p) || p.Paused || p.Self.Cool > 0 || r.ticket(p.Self.Held) && !r.shown() {
+		return rosterCue{}, false
+	}
+	if h := hero(p).hands; h.on && h.what != proto.DoWork && h.what != proto.DoRevive {
 		return rosterCue{}, false
 	}
 	d := r.d.roster.person(p.Who)
@@ -125,7 +128,7 @@ func (o *rosterRow) react(g *game.Game, r *Rules) {
 		}
 		// 450 ms for a beginner, 325 ms at medium, 200 ms at full
 		// skill, rounded up to the next simulation tick.
-		if !withinReach || k.answered || g.Now-k.since < 0.45-0.25*o.Skill[p.Hero] {
+		if !withinReach || k.answered || g.Now-k.since < rosterDelay(o.Skill[p.Hero]) {
 			continue
 		}
 		rank := 1 // first aid

@@ -340,8 +340,11 @@ func (w *walker) think() {
 	if m := r.mate(p); w.near && m != nil && !m.Bot && m.Online && m.Frame == 0 && r.s.Phase == proto.PhaseStop {
 		close := false // somebody comes at the friend
 		for _, e := range r.mons {
-			d := mon(e).Mode
-			close = close || d == modeCome && e.Frame == 0 && between(m.Entity, e) < 9
+			if w.combat != nil {
+				close = close || e.Frame == 0 && rosterFoe(w.bot, e) && between(m.Entity, e) < 9
+			} else {
+				close = close || mon(e).Mode == modeCome && e.Frame == 0 && between(m.Entity, e) < 9
+			}
 		}
 		if !close {
 			w.stood = 0
