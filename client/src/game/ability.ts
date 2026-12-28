@@ -1,0 +1,69 @@
+/** Вещи попутчиков: нажатие, кнопка, звук и всё, что от них видно в мире. Правила кнопки и окна ответа — press.ts, решает сервер. */
+import type { Group } from 'three';
+import heroes from '@data/heroes.json';
+import type { Intents } from '../input/types.ts';
+import { Do, EventHas, What, type Event } from '../net/proto.gen.ts';
+import type { Net, NetEntity } from '../net/types.ts';
+import { pairOf } from '../ui/heroes.ts';
+import type { AbilityPad, Ui } from '../ui/types.ts';
+import type { Audio } from './art.ts';
+import type { Beings } from './beings.ts';
+import type { Hero } from './hero.ts';
+import { Press, Reply, type Apart } from './press.ts';
+import { toWorld } from './train.ts';
+
+/** Что руки умеют с вещью; пока их новой сборки нет, кнопка работает и без жеста. */
+interface Gifted { hero?(who: number): void; ability?(who: number, kind: number): boolean | void; answer?(on: boolean): void; deny?(): void }
+const DOWN = 2, MEDIC = 3, KEY = 5, REACH = heroes.heroes[MEDIC - 1]!.radius;
+
+export class Ability {
+  readonly press = new Press(); readonly reply = new Reply(heroes.comboWindow, heroes.comboRadius);
+  private readonly pad: AbilityPad = { who: 0, part: 1, answer: false, ready: 0, denied: 0 }; private readonly apart: Apart = { far: 1e9, aboard: false };
+  private readonly heard = { who: 0, cool: 0, coolMax: 0, free: false }; private mate = 0; private ready = 0; private asks = false;
+  constructor(private readonly net: Net, private readonly ui: Ui, private readonly audio: Audio, private readonly hero: Hero, private readonly hands: Gifted, private readonly beings: Beings) {}
+
+  private tapped = false; /** Нажать без кнопки: песочница и снимки. */ tap(): void { this.tapped = true; }
+  /** После beings.update: место второго уже нынешнее. */
+  update(dt: number, it: Intents): void {
+    const s = this.net.state, me = s.entities.get(s.me), h = this.heard, p = this.press, pad = this.pad; let mine = 0, other = 0;
+    for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) mine = m.who; else if (m.online) other = m.who; }
+    if (mine !== h.who || other !== this.mate) { h.who = mine; this.mate = other; this.hands.hero?.(mine); this.audio.hero?.(mine, other); }
+    const friend = this.beings.mate, down = !me || (me.state & DOWN) !== 0; h.cool = s.self.cool; h.coolMax = s.self.coolMax; h.free = s.link === 'open' && !down && !s.led && !s.world.paused;
+    if (it.ability || this.tapped) { this.tapped = false; this.push(friend?.e, me); }
+    p.update(dt, h); if (p.ready !== this.ready) { this.ready = p.ready; this.audio.cool?.(); }
+    // Окна нет ни у лежащего, ни без связи: сервер его тоже закрыл.
+    if (s.link !== 'open' || down || !friend || !other || (friend.e.state & DOWN) !== 0) this.reply.shut(); else if (!s.world.paused) this.reply.update(dt);
+    const a = this.apart; a.far = friend ? Math.hypot(friend.x - this.hero.at.x, friend.y - this.hero.at.y, friend.z - this.hero.at.z) : 1e9; a.aboard = !!friend && this.hero.frame > 0 && friend.e.frame > 0;
+    const asks = h.free && this.reply.calls(a, p.part >= 1); if (asks !== this.asks) { this.asks = asks; this.hands.answer?.(asks); this.audio.answer?.(asks ? mine : 0); }
+    pad.who = mine; pad.part = p.part; pad.answer = asks; pad.ready = p.ready; pad.denied = p.denied; this.ui.ability?.(pad);
+  }
+  private push(friend: NetEntity | undefined, me: NetEntity | undefined): void {
+    const h = this.heard, p = this.press, was = p.denied;
+    if (p.push(h)) { this.net.act({ do: Do.ability }); this.hands.ability?.(h.who, this.kind(friend, me)); this.audio.ability?.(h.who, true, null, this.hero.frame > 0); }
+    else if (p.denied !== was) { this.audio.deny?.(); this.ui.toast('fail.ability_cool'); }
+  }
+  /** Второй вариант жеста: Марта тянется к другу, Орися на земле бьёт ключом о кольцо. Кому бинт, решит сервер по тому же правилу. */
+  private kind(friend: NetEntity | undefined, me: NetEntity | undefined): number {
+    const who = this.heard.who; if (who === KEY) return this.hero.frame ? 0 : 1; if (who !== MEDIC || !friend || !me || (friend.state & DOWN) !== 0) return 0;
+    return Math.hypot(friend.wx - me.wx, friend.wy - me.wy, friend.wz - me.wz) <= REACH && friend.hp <= me.hp ? 1 : 0;
+  }
+  event(e: Event): void {
+    const s = this.net.state;
+    if (e.what === What.fail && e.key.startsWith('fail.ability_')) { this.press.refuse(); this.hands.deny?.(); return; }
+    if (e.what !== What.ability && e.what !== What.combo) return; const at = this.at(e);
+    if (e.key === 'held') { this.audio.held?.(e.what === What.combo ? 12 : e.n, at); return; }
+    if (e.key === 'burst') { this.audio.burst?.(at); return; } if (e.key === 'echo') { this.audio.echo?.(at); return; } if (e.key) return;
+    if (e.what === What.combo) { this.reply.shut(); this.audio.combo?.(e.n || pairOf(this.heard.who, this.mate), { a: this.spot(e.src), b: this.spot(e.dst), at }); return; }
+    if (e.src === s.me) return; // свой жест и звук были в миг нажатия
+    this.audio.ability?.(e.n, false, at, e.frame > 0); this.reply.hear(e.n, s.ping / 1000);
+  }
+  /** Репетиция (cast.ts): всё, что вещи покажут в мире, видеокарта видит до первого кадра. Кнопке показывать нечего, эффекты добавят своё. */
+  stage(to: Group): void { void to; }
+  private spot(id: number): { x: number; y: number; z: number } | null { const v = this.beings.map.get(id); return v ? { x: v.x, y: v.y + 1.1, z: v.z } : id === this.net.state.me ? { x: this.hero.at.x, y: this.hero.at.y + 1.1, z: this.hero.at.z } : null; }
+  /** Где это случилось. Старая точка манка едет вместе с вагоном, поэтому место приходит в его осях. */
+  private at(e: Event): { x: number; y: number; z: number } | null {
+    if (e.key === 'burst' || e.key === 'echo') { const s = this.net.state, p = s.frames[e.frame], o = { x: e.at.x, y: e.y, z: e.at.z }; if (e.frame && p) toWorld(p, e.at.x, e.y, e.at.z, o); else if (!(e.has & EventHas.y)) o.y = this.ground(o.x, o.z); o.y += 1.1; return o; }
+    return this.spot(e.key ? e.dst || e.src : e.src);
+  }
+  /** Высота земли: мир сменяется главой, поэтому спрашиваем игру. */ ground: (x: number, z: number) => number = () => 0;
+}

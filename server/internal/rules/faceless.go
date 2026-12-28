@@ -50,11 +50,13 @@ const (
 // Mon is what the rules know of a monster, saved with it.
 type Mon struct {
 	Mode       int
+	Call       callMark
 	T          float32 // seconds in this mode
 	Entry      int     // of r.entries, -1 none
 	Cool, Wind float32
-	Beam       float32 // how long the light was on it
-	Nerve      int     // how many times the light drove it back
+	Beam       float32   // how long the light was on it
+	Light      lightMark // timed effects and direct beams this tick
+	Nerve      int       // how many times the light drove it back
 	Stun       float32
 	Still      bool    // the one who stands apart and never comes
 	Prey       uint16  // the hero it is after
@@ -68,6 +70,7 @@ type Mon struct {
 	Around     float32 // seconds it still goes round, the light stops them
 	Fling      bool    // a door was opened behind its back: out at once
 	Known      uint8   // the heroes who have seen or heard it, a bit for each
+	Cover      coverMark
 
 	ring   bool    // only goes round the prey: there are enough of others
 	shown  bool    // the light was on it
@@ -213,6 +216,9 @@ type sight struct {
 }
 
 func (r *Rules) watched(e *game.Entity) (s sight) {
+	m := mon(e)
+	ordinary := r.lightTarget(e, m)
+	m.Light.direct, m.Light.scale = 0, 1
 	for i, p := range r.g.Players {
 		if !r.up(p) {
 			continue
@@ -233,10 +239,28 @@ func (r *Rules) watched(e *game.Entity) (s sight) {
 		}
 		s.eyes++
 		s.who |= 1 << (p.Hero & 1)
-		if i < len(r.beams) && r.beams[i].on && d <= r.beams[i].reach && c >= r.beams[i].cone2 && (!s.lit || d < s.far) {
+		if i >= len(r.beams) {
+			continue
+		}
+		b := &r.beams[i]
+		if !b.on || d > b.reach || c < b.cone2 {
+			continue
+		}
+		if !ordinary && b.scale > 1 && c < b.normal {
+			continue
+		}
+		if ordinary && p.Who != 0 && !r.clearBeam(p, e, d) {
+			continue
+		}
+		m.Light.direct |= 1 << (p.Hero & 1)
+		if ordinary {
+			m.Light.scale = max(m.Light.scale, b.scale)
+		}
+		if !s.lit || d < s.far {
 			s.lit, s.by, s.far = true, p, d
 		}
 	}
+	r.pairLight(e, m, &s, ordinary)
 	return
 }
 
@@ -362,7 +386,13 @@ func (r *Rules) fear(e *game.Entity, m *Mon, s sight, dt float32) bool {
 	}
 	b := &r.d.Passenger
 	e.State |= monLit
-	m.Beam += dt * r.d.md(e.Type).Fear
+	if m.Light.Flash > r.g.Now {
+		return false // the beam must not turn a standstill into a retreat
+	}
+	if e.Fx == fxCover {
+		dt *= r.d.night.Hard.CoverFear
+	}
+	m.Beam += dt * r.d.md(e.Type).Fear * m.Light.rate()
 	if m.Beam < b.Beam*(1+0.35*float32(min(m.Nerve, 4))) {
 		return false
 	}
@@ -413,7 +443,12 @@ func (r *Rules) monsters(dt float32) {
 			continue
 		}
 		s := r.watched(e)
+		if r.called(e, m, d, s, dt) {
+			r.whereabouts(e, m)
+			continue
+		}
 		m.Known |= s.who
+		r.cover(e, m, s, dt)
 		switch m.Mode {
 		case modeWatch:
 			r.count.watchers++
@@ -500,7 +535,7 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 			return true
 		}
 		m.Wind, m.Cool = 0, d.Cooldown*(0.8+0.6*r.g.Rand.Float32())
-		if far > d.Reach || !level || !r.hurt(p, d.Damage, e) {
+		if far > d.Reach || !level || !r.hurt(p, d.Damage*r.nightDamage(), e) {
 			r.emit(ev{what: proto.WhatMiss, src: e.ID, dst: p.ID})
 		}
 		return true
