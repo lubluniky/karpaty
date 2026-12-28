@@ -61,6 +61,14 @@ func (r *Rules) entry(e *game.Entity, own bool) int {
 		case w.win.State&buildBroken != 0:
 			s -= 4
 		}
+		if w.win == nil && r.stalking() && r.ordinaryBlow(e) {
+			for _, p := range r.g.Players {
+				if p.Frame == w.frame {
+					s -= r.d.night.Stalk.Near
+					break
+				}
+			}
+		}
 		if s < bs {
 			best, bs = k, s
 		}
@@ -172,12 +180,15 @@ func (r *Rules) leap(e *game.Entity, m *Mon, s sight, dt float32) {
 	if m.Beam > 0.35 || !r.room() {
 		return
 	}
+	if m.Entry < 0 && r.stalking() && e.Type == r.d.tMonster && !m.Still {
+		m.Entry = r.platform(e)
+	}
 	if m.Entry < 0 { // which car: not all in one place
 		m.Entry = -2 - r.g.Rand.Intn(2)
 	}
 	for k := range r.entries {
 		w := &r.entries[k]
-		if int(w.frame) != -m.Entry {
+		if m.Entry >= 0 && k != m.Entry || m.Entry < 0 && int(w.frame) != -m.Entry {
 			continue
 		}
 		x, _, z := r.g.LocalOf(w.frame, e.WX, r.g.Pose[w.frame].Y, e.WZ)
@@ -194,7 +205,8 @@ func (r *Rules) grab(e *game.Entity, m *Mon, k int) {
 	r.become(e, modeHang)
 	m.Entry, m.Prey, m.Cool = k, 0, r.d.Passenger.Hangs*(0.7+0.6*r.g.Rand.Float32())
 	m.Knocks = 0
-	if r.roll(0.35) {
+	m.Stalk = stalkMark{}
+	if r.roll(0.35) && !(w.win == nil && r.stalking() && r.ordinaryBlow(e)) {
 		m.Knocks = 2 + r.g.Rand.Intn(4) // this one goes up
 	}
 	e.Yaw = float32(math.Atan2(float64(-w.x), 0))
@@ -296,6 +308,13 @@ func (r *Rules) roof(e *game.Entity, m *Mon, d *monsterDef, dt float32) {
 		return
 	}
 	p := r.nearest(e, false)
+	if m.Wind > 0 && r.stalkPair() {
+		p = r.playerOf(r.g.Get(m.Prey))
+		if p == nil || !r.up(p) || p.Frame != e.Frame || !r.onRoof(p.Entity) {
+			m.Wind = 0
+			return
+		}
+	}
 	x, z := float32(0), float32(0)
 	if p != nil {
 		e.Target = p.ID
@@ -450,6 +469,9 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 	bd := float32(1e9)
 	me := r.along(e.Frame, e.Z)
 	for _, o := range r.g.Players {
+		if m.Wind > 0 && r.stalkPair() && m.Prey != o.ID {
+			continue
+		}
 		if !r.prey(o) || o.Frame == 0 || o.Y > r.d.train.Frames[o.Frame-1].Roof-0.6 {
 			continue
 		}
@@ -489,12 +511,19 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 		}
 		return
 	}
+	if r.threshold(e, m, p, s) || m.Stalk.Target == p.ID && r.g.Now < m.Stalk.Turn && r.stalking() {
+		r.look(e, p.WX, p.WZ)
+		anim(e, proto.AnimStare)
+		return
+	}
 	if (e.Frame == p.Frame || m.Wind > 0) && r.blow(e, m, d, p, s, dt) {
 		return
 	}
 	speed := d.Speed.Walk * 1.5
 	if s.lit {
 		speed *= 0.3
+	} else if r.stalking() && r.ordinaryBlow(e) && bd < r.d.night.Stalk.Near {
+		speed = d.Speed.Run
 	} else if r.lampNear(e) {
 		speed *= 0.7
 	}

@@ -105,6 +105,10 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 		if g != nil {
 			out.Min = g.Now / 60
 		}
+		if roster != nil && r != nil {
+			// Report the deal even for a timeout, after the last bot decision.
+			roster.Plan = r.s.Deck.Plan
+		}
 		if *runsLog || !out.Done {
 			out.Log = log
 			if !*runsLog {
@@ -119,6 +123,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 	}
 	skills := []float64{k.a, k.b}
 	var step func()
+	var crew []*bot
 	end := func() bool { return r.s.Done }
 	var scale func() map[string]float64 // what must never go back
 	switch ch {
@@ -128,6 +133,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 		for i := range heroes {
 			l = append(l, &bot{g: g, r: r, p: g.Enter(string(rune('a'+i)), uint8(i)), skill: skills[i], target: -1, rnd: rand.New(rand.NewSource(seed*7 + int64(i)))})
 		}
+		crew = l
 		step = func() {
 			for _, b := range l {
 				b.tick()
@@ -140,6 +146,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 	case 2:
 		c := newCh2(t, seed, heroes, "")
 		g, r = c.g, c.r
+		crew = c.bots
 		for i, b := range c.bots {
 			b.skill = skills[i]
 			c.w[i].near = *runsNear
@@ -159,6 +166,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 	case 3: // how one fares with the Controller is in deaf and not in skill
 		c, l := newTunnel(t, seed, heroes, 0, "")
 		g, r = c.g, c.r
+		crew = c.bots
 		for i, b := range l {
 			b.skill = skills[i]
 			b.deaf = max(0, 0.5-0.6*skills[i])
@@ -178,6 +186,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 	case 4:
 		x := newTrip(t, seed, heroes, "")
 		g, r = x.g, x.r
+		crew = x.bots
 		for i, b := range x.bots {
 			b.skill = skills[i]
 		}
@@ -217,6 +226,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 				r.s.Halves += 10
 			}
 			b.plan(actRoad)
+			crew = append(crew, &b.bot)
 			l = append(l, b)
 		}
 		if !k.two {
@@ -260,7 +270,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 	was := r.Log
 	r.Log = func(what string, p *game.Player) {
 		if roster != nil {
-			roster.record(what)
+			roster.record(what, p)
 		}
 		if was != nil {
 			was(what, p)
@@ -320,13 +330,16 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 	limit := 40 * 60
 	if roster != nil {
 		roster.choose(t, g, r)
+		for _, b := range crew {
+			roster.combat(b)
+		}
 		limit = roster.Limit
 	}
 	// Every driver above advances exactly one tick. Bound attempts too:
 	// a paused world keeps ticking but its game clock does not advance.
 	for ticks := 0; ticks < limit*game.Rate && g.Now < float64(limit) && !end(); ticks++ {
 		if roster != nil {
-			roster.press(g, r)
+			roster.beforeStep(g, r, crew)
 		}
 		step()
 		n := r.count.attackers

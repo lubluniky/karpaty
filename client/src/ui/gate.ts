@@ -39,6 +39,8 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
 
   let started = false, part = 0, key = '', lost = 0, seen = false, wipe = 0, hold = 0, ruleN = Math.floor(Math.random() * RULES), ruleT = 0, linkKey = '', dark: 0 | 1 | 2 = 0, stood = 0, why = ''; const stuck = new Stuck();
   const other = () => { const s = net.state; return s.mates.find((m) => m.id !== s.me); };
+  /** Второй ещё решает, кем ехать: мир ждёт его. */
+  const picks = () => { const o = other(); return !!o?.online && (!o.who || o.eye > 0); };
   const failed = () => key === 'ui.loading.failed', here = () => net.state.link !== 'connecting' && net.state.entities.has(net.state.me);
   const showLoad = () => {
     load.classList.toggle('gl', dark > 0); const on = failed() || (started && net.state.link !== 'refused' && (dark > 0 || part < 1 || (!seen && !here()))); if (load.hidden === on) load.hidden = !on; if (!on) { if (started && here()) seen = true; stuck.at(false); rolled = -1; clearInterval(tick); tick = 0; return; }
@@ -48,7 +50,7 @@ export function createGate(parent: Element, net: Net, progress: (p: number) => v
   };
   const showLink = () => {
     const s = net.state, no = s.link === 'refused', still = !no && lost <= 0.8 && stood > 0.5, on = no || still || (seen && lost > 0.8); if (link.hidden === on) link.hidden = !on; if (!on) return;
-    const why = no ? (['version', 'hero_taken', 'replaced'].includes(s.reason) ? s.reason : 'other') : still ? 'still' : lost > 15 ? 'long' : 'lost'; if (why === linkKey) return; linkKey = why; const name = still ? nameOf(other()!) : '';
+    const why = no ? (['version', 'hero_taken', 'replaced'].includes(s.reason) ? s.reason : 'other') : still ? (picks() ? 'picks' : 'still') : lost > 15 ? 'long' : 'lost'; if (why === linkKey) return; linkKey = why; const name = still ? nameOf(other()!) : '';
     link.className = no ? 'link no' : 'link'; lT.set(t(`ui.link.${why}`, { name })); lP.set(t(`ui.link.${why}.more`, { name })); lB.hidden = why === 'lost' || still; lBT.set(t(why === 'hero_taken' ? 'ui.link.swap' : why === 'replaced' ? 'ui.link.here' : 'ui.reload'));
   };
   lB.onclick = () => { if (linkKey === 'hero_taken') back(); reopen('hand'); };

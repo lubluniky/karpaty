@@ -61,19 +61,6 @@ export function sheet(): SVGSVGElement {
 <linearGradient id="wf"><stop offset="0" stop-opacity="0"/><stop offset=".487" stop-opacity=".03"/><stop offset=".5" stop-opacity=".20"/><stop offset=".505" stop-color="#fff" stop-opacity=".16"/><stop offset=".53" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
 <rect width="${W}" height="${H}" fill="#cfc0a0"/><g fill="none" stroke="#8d4a3c" stroke-width=".7" opacity=".15">${waves}</g><rect width="${W}" height="${H}" filter="url(#wp)"/><rect width="${W}" height="${H}" fill="url(#wf)"/><rect width="${W}" height="${H}" fill="url(#wl)"/></svg>`, 'paper');
 }
-/** Куртка, лежащая ровно: одна форма, цвет ткани свой. */
-export function jacket(k: 0 | 1): SVGSVGElement {
-  const [a, b, c, d] = k ? ['#4a6d96', '#2c4767', '#182a40', '#7f9dbf'] : ['#d09a35', '#a06e1b', '#5e3d0d', '#ecc478'];
-  return svg(`<svg viewBox="0 0 100 92" aria-hidden="true"><defs><linearGradient id="j${k}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>
-<path d="M33 9 15 19C9 23 7 30 5 40L1 69c0 4 11 6 14 3l7-25v40c8 4 48 4 56 0V47l7 25c3 3 14 1 14-3l-4-29c-2-10-4-17-10-21L67 9Z" fill="url(#j${k})" stroke="${c}" stroke-width="1.4"/>
-<path d="M22 47c1-8 1-13-1-19M78 47c-1-8-1-13 1-19" fill="none" stroke="${c}" stroke-width="1.6"/>
-<path d="M33 9c2 9 9 15 17 17C58 24 65 18 67 9c-5-5-29-5-34 0Z" fill="${c}"/><path d="M33 9c-3 5-3 10-1 15 6 5 12 6 18 2-9-3-15-9-17-17ZM67 9c3 5 3 10 1 15-6 5-12 6-18 2 9-3 15-9 17-17Z" fill="${b}" stroke="${c}" stroke-width="1.200"/>
-<path d="M50 26v63" stroke="${c}" stroke-width="2.600"/><path d="M50 27v61" stroke="${d}" stroke-width=".9" stroke-dasharray="1.300 1.700"/>
-<path d="M28 35h15v3H28zM57 35h15v3H57z" fill="${c}" opacity=".75"/><path d="m27 74 13-10M73 74 60 64" stroke="${c}" stroke-width="2"/><path d="M22 82c10 3 46 3 56 0" fill="none" stroke="${c}" stroke-width="1.300"/>
-<path d="M17 24c-5 6-7 14-9 25M37 40c-2 12-2 24 0 38M64 44c1 11 1 21-1 33" fill="none" stroke="${d}" stroke-width="1.300" opacity=".32"/></svg>`, 'jacket');
-}
-/** Фигура: знак, какие висят на дверях в вагонах. 0 мужская, 1 женская, как fig в протоколе. */
-export const person = (k: 0 | 1): SVGSVGElement => svg(`<svg viewBox="0 0 40 60" aria-hidden="true"><circle cx="20" cy="8" r="6.200"/>${k ? '<path d="M14.500 17h11c2 0 3 1 3.600 2.800l5 14.200-3.600 1.400-4.600-11L31 43h-5.500v14h-4.300V43h-2.400v14h-4.300V43H9l5.100-18.600-4.600 11L5.900 34l5-14.200C11.500 18 12.500 17 14.500 17Z"/>' : '<path d="M13 17h14c3 0 5 2 5 5v16h-4V24h-1v33h-5.600V39h-2.800v18H13V24h-1v14H8V22c0-3 2-5 5-5Z"/>'}</svg>`, 'person');
 /** Пустая половина билета: дальше её заполняет экран. */
 export function half(parent: Element): { root: HTMLDivElement; body: HTMLDivElement } {
   const root = el('div', 'ticket', parent); root.append(paper()); return { root, body: el('div', 'tk', root) };

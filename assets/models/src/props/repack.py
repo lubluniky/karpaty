@@ -6,10 +6,11 @@ import glob, json, os, shutil, struct, subprocess, sys
 NEAR = "axe flashlight ticket_left ticket_right".split()      # держат у самых глаз: цвет 1024, нормали 512
 SMALL = "nails half note cloth key fuse bulb".split()      # мелочь: каждой свой лист 256 (игра грузит вещи по одной, общий лист завести нельзя)
 METAL = "axe flashlight lantern radio shovel saw tin flare iron tea crowbar bucket nailgun gear key fuse bulb kettle clock stove thermos oil_lamp oilcan jerrycan toolbox hammer wrench vice".split()
+GIFT = "warmer call gauze dynamo railkey watch".split()      # вещи попутчиков: вплотную к глазам, в памяти не больше двух
 def keys(n):
     """Ключи сжатия. Цвет ETC1S (на Apple ложится в ETC2, полбайта на точку), нормали UASTC (ASTC 4x4, байт на точку). Грубость ETC1S на гладком металле идёт квадратами, ему UASTC."""
-    b = n.split("-")[0]; q = lambda *a: [str(x) for x in a]; c, r, o = (1024, 256, 256) if n in ("radio", "place3") else (512, 256, 128) if n in "tin flare iron saw tea".split() else (1024, 512, 256) if n in NEAR else (256, 256, 128) if n in SMALL else (512, 256, 256)
-    return q("-tq", "color", 10, "-tl", "color", c, "-tl", "normal", r, "-tl", "attrib", o, "-tu", "normal", "-tq", "normal", 8) + (q("-tu", "attrib", "-tq", "attrib", 8) if b in METAL else q("-tc", "attrib", "-tq", "attrib", 10))
+    b = n.split("-")[0]; q = lambda *a: [str(x) for x in a]; c, r, o = (512, 512, 256) if n in GIFT else (1024, 256, 256) if n in ("radio", "place3") else (512, 256, 128) if n in "tin flare iron saw tea".split() else (1024, 512, 256) if n in NEAR else (256, 256, 128) if n in SMALL else (512, 256, 256)
+    return q("-tq", "color", 10, "-tl", "color", c, "-tl", "normal", r, "-tl", "attrib", o, "-tu", "normal", "-tq", "normal", 8) + (q("-tu", "attrib", "-tq", "attrib", 8) if b in METAL or b in GIFT else q("-tc", "attrib", "-tq", "attrib", 10))
 def dims(f):
     """Размеры и вид карт внутри сжатого glb. ETC1S (supercompressionScheme 1) на iPad занимает полбайта на точку, UASTC байт."""
     b = open(f, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; g = json.loads(b[20:20 + n]); o = 28 + n; r = []
