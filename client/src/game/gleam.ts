@@ -22,9 +22,7 @@ export const shy = (fx: number): number => (fx === 28 ? 1 : fx === 107 ? 0.72 : 
 export function relay(t: number, i: number, left: number): number { const s = t - i * 0.16; if (s < 0) return 1; if (s < 0.1) return 0.12; return 1 + 0.6 * smooth(0.1, 0.2, s) * smooth(0, 0.5, left); }
 /** 6: уход от удара, −1…1: рывок в сторону за 0,09 с, четверть секунды там и возврат с лёгким перехлёстом. */
 export const sway = (t: number): number => (t >= 0.95 ? 0 : smooth(0, 0.09, t) * (1 - smooth(0.3, 0.65, t)) - 0.12 * smooth(0.5, 0.65, t) * (1 - smooth(0.65, 0.95, t)));
-/** Ход засова, м. */
-export const TRAVEL = 0.52;
-/** Где засов через t секунд, 0 — открыт, 1 — заперт: влетает за 0,09 с и отскакивает на волос, назад ползёт полсекунды. */
+/** Где засов через t секунд, 0 — открыт, 1 — заперт: падает за 0,09 с и подскакивает на волос, назад поднимается полсекунды. */
 export const slide = (t: number, from: number, shut: boolean): number => (shut ? from + (1 - from) * (smooth(0, 0.09, t) - 0.1 * smooth(0.09, 0.13, t) * (1 - smooth(0.13, 0.2, t))) : from * (1 - smooth(0.05, 0.6, t)));
 /** Цвет между двумя, k 0–1. */
 export function tint(a: number, b: number, k: number): number { let r = 0; for (const s of [16, 8, 0]) { const x = (a >> s) & 255, y = (b >> s) & 255; r |= Math.round(x + (y - x) * k) << s; } return r; }

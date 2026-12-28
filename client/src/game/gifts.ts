@@ -9,7 +9,6 @@ import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
-import { REACH } from './latches.ts';
 import { Duets } from './duets.ts';
 import { bound, dynamo, ember, PUFFS, SHUT, shy, sway, tint } from './gleam.ts';
 import type { Rolling } from './trainview.ts';
@@ -81,7 +80,7 @@ export class Gifts {
     if (i === 0) { way.copy(this.eyes.dir); const yaw = this.hero.wyaw, c = Math.cos(yaw), n = Math.sin(yaw); out.copy(this.eyes.pos).addScaledVector(way, 1); out.x += c * 0.3; out.z -= n * 0.3; out.y -= 0.3; way.x += c * 0.45; way.z -= n * 0.45; way.y += 0.25; way.normalize(); return true; }
     const m = this.beings.mate; if (!m) return false; const yaw = m.e.wyaw; way.set(Math.sin(yaw), -0.35, Math.cos(yaw)); out.set(m.x, m.y + 1.5, m.z).addScaledVector(way, 0.28); return true;
   }
-  /** Засовы: от головы вагона к хвосту, по паре окон каждые 0,24 с. Засов влетает в гнездо, с него же искры, стекло вздрагивает и держит. */
+  /** Засовы: от головы вагона к хвосту, по паре окон каждые 0,24 с. Пруток падает в скобы, с них же искры, стекло вздрагивает и держит. */
   private bolts(b: Bearer, frame: number, i: number): void {
     const f = frame === 1 ? 2 : frame, l = this.roll.latches.get(f); if (!l || !frame) { if (b.bolt === 0 && b.t > 0.3) { b.bolt = 1; this.palm(i, this.p); if (!i) this.p.addScaledVector(this.eyes.dir, 0.12); this.art.fx.burst('tick', this.p, this.up); } return; }
     for (let k = 0; k < l.list.length; k++) if ((b.bolt & (1 << k)) === 0 && b.t >= l.when(k)) { b.bolt |= 1 << k; this.bolt(f, k); if (!i) this.eyes.shake(0.05); }
@@ -89,7 +88,7 @@ export class Gifts {
   /** Один засов встал на место. */
   private bolt(f: number, k: number): void {
     const l = this.roll.latches.get(f)!, q = l.list[k]!, g = this.roll.groups[f]!; l.set(k, true); if (q.axis === 2) this.roll.shiver(f, q.z, 2.2, 0.9);
-    this.p.set(q.x + q.nx * 0.04, q.y, q.z + q.nz * 0.04); this.p.setComponent(q.axis, this.p.getComponent(q.axis) + REACH * q.way); this.art.fx.burst('bolt', this.p.applyMatrix4(g.matrix), this.v.set(q.nx, 0.5, q.nz).transformDirection(g.matrix));
+    for (const s of [-1, 1]) { this.p.set(q.x + q.nx * 0.04, q.y, q.z + q.nz * 0.04); this.p.setComponent(q.axis, this.p.getComponent(q.axis) + s * q.reach); this.art.fx.burst('bolt', this.p.applyMatrix4(g.matrix), this.v.set(q.nx, 0.5, q.nz).transformDirection(g.matrix)); }
   }
   /** Заперто, пока вещь или связка 11 действуют; потом засовы сами отходят. После обрыва они уже стоят закрытыми. */
   private latches(): void {
