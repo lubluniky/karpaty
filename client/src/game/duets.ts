@@ -8,9 +8,10 @@ import { relay } from './gleam.ts';
 import type { Hero } from './hero.ts';
 import { calm, SCORES, sign, type Cue, type Sign } from './scores.ts';
 import { car } from './train.ts';
+import { Kind } from '../net/proto.gen.ts';
 import type { Rolling } from './trainview.ts';
 
-const RELAY = 13;
+const RELAY = 13, QUEUE = 108;
 /** left — сколько ещё действовать; late — вошли посреди: конец узнаём по Fx. */
 interface Run { n: number; t: number; next: number; loop: number; a: number; b: number; long: number; late: boolean }
 export interface Hands { /** Губы и рука человека в мире: 0 — я, 1 — напарник. */ mouth(side: 0 | 1, at: Vector3, way: Vector3): boolean; palm(side: 0 | 1, at: Vector3): boolean; /** Место свиста в мире; не знаем — нет. */ call(at: Vector3): boolean; /** Все засовы вагона разом. */ bolts(frame: number): void }
@@ -47,12 +48,18 @@ export class Duets {
     if (c === 'breath') { if (this.who.mouth(side, p, this.v)) fx.burst(side ? 'huff' : 'sigh', p, this.v); return; }
     if (c === 'glass' || c === 'ring') { if (frame > 1) this.roll.shiver(frame, z, c === 'ring' ? 0.5 : 1.1, 3.5); if (c === 'glass') return; }
     if (c === 'board') { this.hiss(frame, side); return; }
+    if (c === 'halt' || c === 'row') { let k = 0; if (c === 'halt') for (let i = 0; i < r.next - 1; i++) if (SCORES[r.n - 1]!.beats[i]![1] === 'halt') k++; this.queue(c === 'halt' ? k : -1); return; }
     if (c === 'bolts') { if (frame) this.who.bolts(frame); return; }
     if (c === 'knock') { const o = this.beings.mate?.e.frame ?? 0, h = this.hero.frame; this.roll.knock(h, 4.5); if (o !== h) this.roll.knock(o, 4.5); this.eyes.shake(0.4); if (frame > 1) this.roll.shiver(frame, z, 2, 9); if (this.who.palm(r.b as 0 | 1, p)) fx.burst('tick', p, this.up); return; }
     if (c === 'shed') { if (this.who.call(p) && !this.roofed(p)) { p.y -= 1.2; fx.burst('stir', p, this.up); p.y += 4.6; fx.burst('shed', p, this.v.set(0, -1, 0)); } return; }
     if (!this.who.palm(side, p)) return; if (side === 0) p.addScaledVector(this.eyes.dir, 0.25);
     if (c === 'coal') { if (!this.who.call(this.v)) return; this.v.y -= 1.2; const k = Math.min(1, r.t / 0.5); p.lerp(this.v, k); p.y += Math.sin(k * Math.PI) * 0.9; fx.burst('coal', p, this.up); return; }
     fx.burst(c === 'warm' ? (side ? 'warmth' : 'waft') : 'tick', p, this.up); if (c === 'strike' && !side) this.eyes.shake(0.12);
+  }
+  /** Очередь (связка 8): чужие встают по одному, из-под ног летит сор, изо рта пар; −1 — выдохнул весь ряд. */
+  private queue(k: number): void {
+    const l = this.beings.list; for (let i = 0, n = 0; i < l.length; i++) { const v = l[i]!; if (v.kind !== Kind.monster || !v.root || v.e.fx !== QUEUE) continue; if (k >= 0 && n++ !== k) continue;
+      const s = Math.sin(v.e.wyaw), c = Math.cos(v.e.wyaw); if (k >= 0) this.art.fx.burst('halt', this.p.set(v.x, v.y + 0.12, v.z), this.up); this.art.fx.burst('gasp', this.p.set(v.x + s * 0.3, v.y + 1.5, v.z + c * 0.3), this.v.set(s * 0.6, 0.7, c * 0.6)); }
   }
   /** Точка внутри вагона: дождя и веток там нет. */
   private roofed(p: Vector3): boolean { for (let f = 1; f < this.roll.groups.length; f++) { const d = car(f), g = this.roll.groups[f]; if (!d || !g) continue; const q = this.roll.inside(f, this.v.copy(p)); if (Math.abs(q.x) < d.half + 0.2 && Math.abs(q.z) < d.len / 2 && q.y > 0 && q.y < d.roof + 1.5) return true; } return false; }
