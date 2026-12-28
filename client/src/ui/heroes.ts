@@ -25,8 +25,3 @@ export function whoAt(f: Frame, x: number, y: number): number {
 export const seatedOrder = (f: Frame): number[] => Object.keys(f.people).map(Number).sort((a, b) => f.people[a]!.zone[0] - f.people[b]!.zone[0]);
 /** Что сделает кнопка под тем, на кого светят. */
 export const deed = (eye: number, mine: number, theirs: number): '' | 'take' | 'free' | 'busy' => (!eye ? '' : eye === mine ? 'free' : eye === theirs ? 'busy' : 'take');
-/** Кого взять без вопросов: просили — его, иначе по месту (0 — Марта, 1 — Назар), иначе первый свободный. */
-export function anyFree(want: number, hero: number, theirs: number, no: ReadonlySet<number>): number {
-  for (const w of [want, hero ? 2 : 3, 1, 2, 3, 4, 5, 6]) if (w >= 1 && w <= 6 && w !== theirs && !no.has(w)) return w;
-  return 0;
-}

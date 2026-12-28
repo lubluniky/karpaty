@@ -41,7 +41,7 @@
 .tk-name:focus-within .tk-punch{border-bottom:1px solid var(--red)}
 .tk-facts{position:absolute;left:1.45em;bottom:1.05em;margin:0}
 .tk-facts dd{margin:0;font:1.42em/1.05 Mashynka,monospace;letter-spacing:-.02em}
-.ticket.right .tk-facts,.ticket.right .tk-name.ask .tk-punch{border-bottom:2px solid var(--red);animation:ask .42s}.tk-name.ask em{color:var(--red);font-weight:700}
+.ticket.right .tk-facts{left:1.9em}.tk-name.ask .tk-punch{border-bottom:2px solid var(--red);animation:ask .42s}.tk-name.ask em{color:var(--red);font-weight:700}
 @keyframes ask{20%,60%{transform:translateX(-.35em)}40%,80%{transform:translateX(.35em)}}
 .tk-jackets{position:absolute;right:1.5em;bottom:.45em;margin:0;padding:0;border:0;display:flex;gap:.5em}
 .ticket.right .tk-jackets{right:1.1em}

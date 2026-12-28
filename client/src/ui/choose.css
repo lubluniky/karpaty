@@ -35,6 +35,10 @@
 .cz-lit img.raw{filter:brightness(2.4) sepia(.25)}
 .held .cz-lit img{opacity:.35}/* свет на человеке уже запечён в его слое */
 .mate .cz-lit img{filter:saturate(.6) hue-rotate(-14deg)}
+/* пока фонарь никто не взял, он сам медленно идёт по вагону: и видно, что делать, и экран живой */
+.cz-beam.me.idle{opacity:.8;animation:cz-walk 15s ease-in-out infinite alternate}.idle .cz-lit{animation:cz-walk-back 15s ease-in-out infinite alternate}
+@keyframes cz-walk{0%{transform:translate3d(calc(var(--w)*.13),calc(var(--h)*.44),0)}28%{transform:translate3d(calc(var(--w)*.34),calc(var(--h)*.33),0)}52%{transform:translate3d(calc(var(--w)*.52),calc(var(--h)*.42),0)}76%{transform:translate3d(calc(var(--w)*.72),calc(var(--h)*.31),0)}100%{transform:translate3d(calc(var(--w)*.87),calc(var(--h)*.43),0)}}
+@keyframes cz-walk-back{0%{transform:translate3d(calc(var(--w)*-.13),calc(var(--h)*-.44),0)}28%{transform:translate3d(calc(var(--w)*-.34),calc(var(--h)*-.33),0)}52%{transform:translate3d(calc(var(--w)*-.52),calc(var(--h)*-.42),0)}76%{transform:translate3d(calc(var(--w)*-.72),calc(var(--h)*-.31),0)}100%{transform:translate3d(calc(var(--w)*-.87),calc(var(--h)*-.43),0)}}
 .cz-flare{position:absolute;inset:0;border-radius:50%;background:radial-gradient(34% 30% at 47% 45%,rgba(255,226,170,.17),transparent),radial-gradient(closest-side,rgba(255,214,150,.10),rgba(255,205,140,.05) 58%,rgba(255,214,160,.075) 70%,rgba(255,205,140,.02) 82%,transparent)}
 .mate .cz-flare{background:radial-gradient(34% 30% at 53% 46%,rgba(190,216,255,.15),transparent),radial-gradient(closest-side,rgba(170,200,240,.09),rgba(160,195,240,.045) 58%,rgba(175,205,245,.07) 70%,rgba(160,195,240,.02) 82%,transparent)}
 /* пыль отстаёт от луча: ближняя сильнее, дальняя слабее */
@@ -46,7 +50,7 @@
 
 /* чей это фонарь и кто уже занят: имя над головой */
 .cz-tag{position:absolute;transform:translate(-50%,-135%);font-size:.95em;font-weight:700;white-space:nowrap;color:#bcd2ee;text-shadow:0 0 6px #000,0 1px 2px #000;opacity:0;transition:opacity .5s}
-.cz-tag.on{opacity:1}
+.cz-tag.on{opacity:1}.cz-tag.mine{color:var(--lamp)}.cz-tag.on.look{opacity:.62;font-weight:600}
 .cz-zone{position:absolute;pointer-events:auto;cursor:none}
 .ui .cz-zone:focus-visible{outline:2px solid var(--lamp);outline-offset:-10px;border-radius:14px}
 @media (hover:none){.choose,.cz-zone{cursor:auto}}
@@ -95,4 +99,4 @@
 .choose.out .cz-stage{animation:cz-out 1.3s linear forwards}
 .choose.out .cz-top,.choose.out .cz-card{opacity:0!important;transition:opacity .35s!important}
 @keyframes cz-out{0%{opacity:1}9%{opacity:.35}14%{opacity:.95}30%{opacity:.9}36%{opacity:.2}41%{opacity:.6}58%,100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.cz-jit,.cz-unjit,.cz-flare,.cz-breath,.cz-dust::before{animation:none}.choose.out .cz-stage{animation:none;opacity:0;transition:opacity .4s}}
+@media (prefers-reduced-motion:reduce){.cz-jit,.cz-unjit,.cz-flare,.cz-breath,.cz-dust::before{animation:none}.cz-beam.me.idle,.idle .cz-lit{animation:none}.choose.out .cz-stage{animation:none;opacity:0;transition:opacity .4s}}

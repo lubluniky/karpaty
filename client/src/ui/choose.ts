@@ -3,7 +3,7 @@
 import { Do, type Mate } from '../net/proto.gen.ts';
 import type { Net } from '../net/types.ts';
 import { el, Flag, Txt } from './dom.ts';
-import { anyFree, cover, deed, HEROES, pairOf, seatedOrder, shapeOf, whoAt, type Frame, type Shape } from './heroes.ts';
+import { cover, deed, HEROES, pairOf, seatedOrder, shapeOf, whoAt, type Frame, type Shape } from './heroes.ts';
 import { onLang, t } from './i18n.ts';
 import type { UiHooks } from './types.ts';
 import { nameOf } from './who.ts';
@@ -23,14 +23,14 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   for (const i of [dark]) { i.alt = ''; i.draggable = false; }
   const beam = (cls: string) => {
     const b = el('div', `cz-beam ${cls}`, stage), jit = el('div', 'cz-jit', b), lit = el('img', '', el('div', 'cz-lit', el('div', 'cz-unjit', jit))); lit.alt = ''; lit.draggable = false;
-    el('i', 'cz-dust', jit); el('i', 'cz-dust far', jit); el('i', 'cz-flare', b); return { b, lit, on: new Flag(b, 'on'), held: new Flag(b, 'held') };
+    el('i', 'cz-dust', jit); el('i', 'cz-dust far', jit); el('i', 'cz-flare', b); return { b, lit, on: new Flag(b, 'on'), held: new Flag(b, 'held'), idle: new Flag(b, 'idle') };
   };
   const theirs = beam('mate'), mine = beam('me');
   const tags = el('div', 'cz-all', stage), zones = el('div', 'cz-all', stage); zones.setAttribute('role', 'group');
   const spots = HEROES.map((k, id) => {
     if (!id) return null; const air = el('i', 'cz-breath', breath), pic = el('img', 'cz-who', people), tag = el('b', 'cz-tag', tags), z = el('button', 'cz-zone', zones); pic.alt = ''; pic.draggable = false; z.type = 'button';
     z.onfocus = () => { if (z.matches(':focus-visible')) look(id); }; z.onclick = (e) => { if (e.detail === 0) { look(id); act(); } }; // палец и мышь идут через up
-    return { k, air, pic, tag: new Txt(tag), tagOn: new Flag(tag, 'on'), z, lit: new Flag(pic, 'on'), cold: new Flag(pic, 'cold'), dim: new Flag(pic, 'dim') };
+    return { k, air, pic, tag: new Txt(tag), tagOn: new Flag(tag, 'on'), tagMine: new Flag(tag, 'mine'), tagLook: new Flag(tag, 'look'), z, lit: new Flag(pic, 'on'), cold: new Flag(pic, 'cold'), dim: new Flag(pic, 'dim') };
   });
   // слова
   const top = el('div', 'cz-top', root), state = new Txt(el('p', 'cz-state', top)), mode = el('fieldset', 'cz-mode', top), modeSay = new Txt(el('small', '', mode));
@@ -42,9 +42,12 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   const deeds = el('div', 'cz-deeds', card), busy = new Txt(el('p', '', deeds)), drop = el('button', 'cz-drop', deeds), dropT = new Txt(drop), go = el('button', 'go', deeds), goT = new Txt(el('span', '', go)); drop.type = go.type = 'button';
   const say = el('p', 'sr', root), said = new Txt(say); say.setAttribute('aria-live', 'polite');
 
-  const q = new URLSearchParams(location.search), want = Number(q.get('who') ?? 0), auto = !q.has('choose') && (q.has('auto') || q.has('bot') || want > 0), refused = new Set<number>();
+  // Проверки и боты берут персонажа сами (game/entry.ts), экран им не нужен. &choose=1 — показать всё равно.
+  const q = new URLSearchParams(location.search), auto = !q.has('choose') && ['auto', 'bot', 'who'].some((k) => q.has(k));
   let mateWas = [0, 0], waiting = false, shown = false, leaving = false, eye = 0, asked = -1, askedAt = 0, told = -1, tellT = 0, veil = 0, hold = 0, dwell = 0, shape: Shape | '' = '', frames = PLAIN, box = { x: 0, y: 0, w: 1, h: 1 };
   const me = (): Mate | undefined => net.state.mates.find((m) => m.id === net.state.me), mate = (): Mate | undefined => net.state.mates.find((m) => m.id !== net.state.me && (m.online || m.who));
+  /** Кого держит второй. Ушёл, не доехав до «поехали» (eye ещё горит), — не держит никого: так же считает сервер. */
+  const taken = (): number => { const m = mate(); return m && (m.online || !m.eye) ? m.who : 0; };
   /** Кого держу я: нажатое показываем сразу, правду потом скажет сервер. */
   const held = (): number => (asked >= 0 ? asked : me()?.who ?? 0);
   const frame = (): Frame => frames[shape || 'wide'];
@@ -69,7 +72,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   const move = (b: HTMLElement, x: number, y: number) => { b.style.setProperty('--x', `${x.toFixed(1)}px`); b.style.setProperty('--y', `${y.toFixed(1)}px`); };
   const aim = () => {
     let [x, y] = eye ? face(eye) : [px * box.w, py * box.h]; if (free && eye) { x += (px * box.w - x) * 0.28; y += (py * box.h - y) * 0.16; }
-    move(mine.b, x, y); mine.on.set(free || eye > 0); mine.held.set(eye > 0);
+    move(mine.b, x, y); mine.on.set(free || eye > 0); mine.idle.set(!free && !eye); mine.held.set(eye > 0);
     const m = mate(), at = m?.online ? m.eye || m.who || 0 : 0; theirs.on.set(at > 0 && at !== eye); theirs.held.set(at > 0); if (at) { const [a, b] = face(at); move(theirs.b, a, b); }
   };
 
@@ -78,7 +81,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   const tell = () => { if (tellT) return; /* первое слово — «выбираю», мир стоит, пока оно в силе */ const send = () => { tellT = 0; if (told === eye || net.state.link !== 'open' || !shown) return; told = eye; net.act({ do: Do.choose, n: eye, item: LIGHT }); tellT = window.setTimeout(send, 200); }; send(); };
   const look = (id: number) => { clearTimeout(dwell); dwell = 0; if (id === eye || leaving) { aim(); return; } eye = id; play('light', id, side(id)); draw(); tell(); };
   const act = () => {
-    if (leaving) return; const now = held(), what = deed(eye, now, mate()?.who ?? 0); if (what !== 'take' && what !== 'free') return;
+    if (leaving) return; const now = held(), what = deed(eye, now, taken()); if (what !== 'take' && what !== 'free') return;
     asked = what === 'take' ? eye : 0; askedAt = performance.now(); net.act(what === 'take' ? { do: Do.choose, n: eye, item: TAKE } : { do: Do.choose, n: now, item: DROP }); play(what === 'take' ? 'take' : 'back', what === 'take' ? eye : now, side(eye)); setTimeout(news, ASK + 50); draw();
   };
   const letGo = () => { const k = held(); if (k) { eye = k; act(); } };
@@ -92,8 +95,8 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
 
   // ---- слова на экране
   const draw = () => {
-    if (!shown) return; const s = net.state, m = mate(), own = held(), other = m?.who ?? 0, what = deed(eye, own, other), k = HEROES[eye] ?? '', who = m ? nameOf(m) : '', both = own > 0 && other > 0, looks = m?.online ? m.eye : 0;
-    for (const [id, p] of spots.entries()) { if (!p) continue; const my = id === eye || id === own, his = id === other || id === looks; p.lit.set(my || his); p.cold.set(his && !my); p.dim.set(id !== eye && id !== looks); const tag = id === own ? t('ui.choose.you') : id === other || (id === looks && id !== eye) ? who : ''; if (tag) p.tag.set(tag); p.tagOn.set(!!tag); p.z.setAttribute('aria-pressed', String(id === own)); p.z.setAttribute('aria-label', `${t(`hero.${p.k}.name`)}, ${t(`hero.${p.k}.trade`)}. ${t(`hero.${p.k}.why`)}${id === other ? ` ${t('ui.choose.busy', { name: who })}` : ''}`); p.z.tabIndex = id === (eye || seatedOrder(frame())[0]) ? 0 : -1; }
+    if (!shown) return; const s = net.state, m = mate(), own = held(), other = taken(), what = deed(eye, own, other), k = HEROES[eye] ?? '', who = m ? nameOf(m) : '', both = own > 0 && other > 0, looks = m?.online ? m.eye : 0;
+    for (const [id, p] of spots.entries()) { if (!p) continue; const my = id === eye || id === own, his = id === other || id === looks; p.lit.set(my || his); p.cold.set(his && !my); p.dim.set(id !== eye && id !== looks); const tag = id === own ? t('ui.choose.you') : id === other || (id === looks && id !== eye) ? who : ''; if (tag) p.tag.set(tag); p.tagOn.set(!!tag); p.tagMine.set(id === own); p.tagLook.set(id !== own && id !== other); p.z.setAttribute('aria-pressed', String(id === own)); p.z.setAttribute('aria-label', `${t(`hero.${p.k}.name`)}, ${t(`hero.${p.k}.trade`)}. ${t(`hero.${p.k}.why`)}${id === other ? ` ${t('ui.choose.busy', { name: who })}` : ''}`); p.z.tabIndex = id === (eye || seatedOrder(frame())[0]) ? 0 : -1; }
     askOn.set(!eye && !leaving); deeds.inert = leaving; cardOn.set(eye > 0);
     if (eye) {
       name.set(t(`hero.${k}.name`)); trade.set(t(`hero.${k}.trade`)); why.set(t(`hero.${k}.why`)); for (const f of fact) f.dd.set(t(`hero.${k}.${f.k}`)); fact[0]!.dt.set(t(`hero.${k}.skill`));
@@ -116,17 +119,17 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
     let once = false; const lit = () => { if (once) return; once = true; requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('lit'))); }; void dark.decode().then(lit, lit); setTimeout(lit, 1500); if (padSeen) pads(); eye = me()?.who ?? 0; draw(); tell();
   };
   const news = () => {
+    if (auto) return;
     const w = me()?.who, open = net.state.link === 'open', choosing = !w || !!me()?.eye; // выбрал насовсем — сервер гасит eye
     if (w === undefined) { if (open && me() && waiting) { waiting = false; clearTimeout(veil); root.hidden = !shown; } return; }
-    if (auto) { if (open && !w) { const id = anyFree(want, me()!.hero & 1, mate()?.who ?? 0, refused); if (id) { refused.add(id); net.act({ do: Do.choose, n: id, item: TAKE }); } } else if (w && waiting) { waiting = false; } return; }
     if (!shown) { if (!open) return; if (choosing) show(); else if (waiting) { waiting = false; clearTimeout(veil); root.hidden = true; } return; }
-    const o = mate(), now = [o?.online ? o.eye : 0, o?.who ?? 0]; if (now[0] !== mateWas[0]) play('light', now[0], side(now[0]!), true); if (now[1] !== mateWas[1]) play(now[1] ? 'take' : 'back', now[1] || mateWas[1], side(now[1] || mateWas[1]!), true); mateWas = now;
+    const o = mate(), now = [o?.online ? o.eye : 0, taken()]; if (now[0] !== mateWas[0]) play('light', now[0], side(now[0]!), true); if (now[1] !== mateWas[1]) play(now[1] ? 'take' : 'back', now[1] || mateWas[1], side(now[1] || mateWas[1]!), true); mateWas = now;
     if (asked >= 0) {
       if (w === asked) asked = -1; else if (asked && mate()?.who === asked) { asked = -1; said.set(t('ui.choose.busy', { name: nameOf(mate()) })); play('busy', eye, side(eye)); card.classList.remove('late'); void card.offsetWidth; card.classList.add('late'); } // опередили на миг
       else if (performance.now() - askedAt > ASK) asked = -1; // ответа нет: показываем, как есть
     }
     if (open && !choosing && told >= 0) { leave(); return; }
-    const both = w > 0 && asked < 0 && (mate()?.who ?? 0) > 0 && mate()!.online; draw();
+    const both = w > 0 && asked < 0 && taken() > 0 && mate()!.online; draw();
     if (leaving) return; if (both && !hold) { if (eye !== w) look(w); const n = pairOf(w, mate()!.who); said.set(`${t(`pair.${n}.name`)}. ${t(`pair.${n}.both`)}`); hold = window.setTimeout(ride, HOLD); } else if (!both && hold) { clearTimeout(hold); hold = 0; }
   };
   const offs = [net.on('mates', news), net.on('world', () => draw()), net.on('link', () => { if (net.state.link === 'open') { told = -1; if (shown) tell(); } news(); draw(); }), onLang(words)];
@@ -139,7 +142,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   root.addEventListener('pointermove', (e) => { if (!shown || leaving || words_(e) || (e.pointerType === 'touch' && !e.buttons)) return; at(e); if (py > 0.66 && eye) { free = false; clearTimeout(dwell); dwell = 0; aim(); return; } free = true; find(e.pointerType === 'touch'); });
   root.addEventListener('pointerup', (e) => { if (!shown || !down || words_(e)) return; const tap = e.timeStamp - down < 500 && Math.hypot(e.clientX - sx, e.clientY - sy) < 12; down = 0; if (e.pointerType === 'touch') { free = false; aim(); } if (tap && eye && eye === was && whoAt(frame(), px, py) === eye) act(); });
   const step = (d: number) => { const o = seatedOrder(frame()), i = o.indexOf(eye), id = o[i < 0 ? (d > 0 ? 0 : o.length - 1) : (i + d + o.length) % o.length]!; free = false; look(id); };
-  const enter = () => { if (eye && eye === held() && !go.hidden) ride(); else if (deed(eye, held(), mate()?.who ?? 0) === 'take') act(); };
+  const enter = () => { if (eye && eye === held() && !go.hidden) ride(); else if (deed(eye, held(), taken()) === 'take') act(); };
   const kd = (e: KeyboardEvent) => {
     if (!shown || leaving || e.metaKey || e.ctrlKey || e.altKey) return; const on = document.activeElement, inMode = on?.closest?.('.cz-mode');
     if (!inMode && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { step(e.code === 'ArrowLeft' ? -1 : 1); spots[eye]?.z.focus({ preventScroll: true }); } else if (e.code === 'Enter' && !e.repeat && on !== go && on !== drop) enter(); else if (e.code === 'Escape' && !e.repeat) letGo(); else return;
@@ -153,7 +156,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   void fetch(`${DIR}choose.json`).then((r) => (r.ok ? r.json() : null)).then((j: Partial<Record<Shape, Frame>> | null) => { if (j) { frames = { ...PLAIN, ...j }; shape = ''; lay(); draw(); } }, () => {});
   return {
     get open() { return shown || (waiting && !root.hidden); },
-    start() { waiting = true; if (!auto) { root.hidden = false; root.classList.add('veil'); veil = window.setTimeout(() => { if (!shown) root.hidden = true; }, 900); } /* хост отвечает за миг: до него темно, а не мелькнувшая загрузка */ news(); },
+    start() { if (auto) return; waiting = true; root.hidden = false; root.classList.add('veil'); veil = window.setTimeout(() => { if (!shown) root.hidden = true; }, 900); /* хост отвечает за миг: до него темно, а не мелькнувшая загрузка */ news(); },
     dispose() { for (const f of offs) f(); clearTimeout(hold); clearTimeout(veil); clearTimeout(dwell); clearTimeout(tellT); clearInterval(padT); ro.disconnect(); removeEventListener('keydown', kd, true); removeEventListener('gamepadconnected', gp); root.remove(); },
   };
 }

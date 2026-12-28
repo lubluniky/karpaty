@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { anyFree, cover, deed, HEROES, pairOf, seatedOrder, shapeOf, whoAt, type Frame } from './heroes.ts';
+import { cover, deed, HEROES, pairOf, seatedOrder, shapeOf, whoAt, type Frame } from './heroes.ts';
 
 test('номер пары: все пятнадцать по порядку, порядок двоих не важен', () => {
   let n = 0; for (let a = 1; a <= 6; a++) for (let b = a + 1; b <= 6; b++) { n++; assert.equal(pairOf(a, b), n); assert.equal(pairOf(b, a), n); }
@@ -27,6 +27,3 @@ test('кадр закрывает экран целиком, лица по кр�
   }
 });
 test('что делает кнопка: взять, отпустить, занято', () => { assert.equal(deed(0, 2, 3), ''); assert.equal(deed(2, 2, 3), 'free'); assert.equal(deed(3, 2, 3), 'busy'); assert.equal(deed(4, 2, 3), 'take'); });
-test('без вопросов берут просимого, потом своё место, потом свободного; отказ не повторяют', () => {
-  const no = new Set<number>(); assert.equal(anyFree(5, 0, 0, no), 5); assert.equal(anyFree(5, 0, 5, no), 3); assert.equal(anyFree(0, 1, 1, no), 2); no.add(2); assert.equal(anyFree(0, 1, 1, no), 3); assert.equal(anyFree(0, 0, 3, no), 1);
-});
