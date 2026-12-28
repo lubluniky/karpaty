@@ -486,6 +486,9 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	h.calm, h.grace = 0, r.d.Hero.HurtGrace
 	if h.hands.on {
 		h.grace = r.d.Hero.HurtBusy
+		if r.calmAtTree() {
+			h.grace = max(h.grace, r.ch.Saw.CalmGrace)
+		}
 	}
 	if ordinary && h.HP <= 0 && r.linked(12) && !r.skill(p).PulseUsed {
 		d := r.duo(12)
