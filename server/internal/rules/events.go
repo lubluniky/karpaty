@@ -20,6 +20,7 @@ type eventState struct {
 	Noticed, Found   bool
 	Light, Gap       float64
 	Chests, Answered bool
+	ChestHint        bool `json:",omitzero"`
 	Offer            [2]uint8
 	Platform         uint8 // one-based, zero until the first offer
 	Taken            bool
