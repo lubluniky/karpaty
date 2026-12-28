@@ -874,6 +874,12 @@ func (r *Rules) trunk(x, z float32, state uint8) {
 	})
 }
 
+// Even after the cut, the pair can still be helping one another back to the train.
+func (r *Rules) calmAtTree() bool {
+	return r.g.World.Mode != 2 && r.g.World.Chapter == 1 && r.s.Phase == proto.PhaseStop &&
+		r.ch.Track.Stops[r.s.Stop].Forced
+}
+
 // sawing: two at the ends of one saw are almost twice as fast (saw in the chapter).
 func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 	if r.tree == nil || k.id != r.tree.ID {
@@ -903,6 +909,17 @@ func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 	r.trunk(r.tree.WX, r.tree.WZ, 1)
 	r.tree.HP, r.tree.R = 0, 0 // two halves lie on both sides of the rails
 	r.tree = nil
+	if r.calmAtTree() {
+		near, grace := r.d.Down.BreathNear, r.ch.Saw.CalmGrace
+		// A longer stun would freeze them before the first step back.
+		r.startBack(p, near, min(grace, r.d.Passenger.BeamHold))
+		for _, other := range r.g.Players {
+			if r.up(other) && between(p.Entity, other.Entity) < near {
+				h := hero(other)
+				h.grace = max(h.grace, grace)
+			}
+		}
+	}
 	for _, o := range r.g.Players {
 		if r.here(o) && hero(o).hands.what == proto.DoWork {
 			hero(o).hands = hands{}
