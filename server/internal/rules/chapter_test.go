@@ -448,7 +448,7 @@ func TestNothingIsSilent(t *testing.T) {
 	acts := []proto.Act{}
 	for do := uint8(0); int(do) < len(proto.DoNames); do++ {
 		if do == proto.DoReady || do == proto.DoEmote || do == proto.DoPause ||
-			do == proto.DoChoose || do == proto.DoMode || do == proto.DoAbility { // the core answers the first two with a roster and the state; an ability is not here yet
+			do == proto.DoChoose || do == proto.DoMode { // answered by the core
 			continue
 		}
 		acts = append(acts, proto.Act{Do: do}, proto.Act{Do: do, Has: proto.ActHasId, Id: 64000}, proto.Act{Do: do, Has: proto.ActHasId, Id: g.Players[1].ID},
