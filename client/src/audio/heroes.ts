@@ -78,14 +78,14 @@ export const NIGHT: Record<number, Night> = {
   20: each(2.6, ['night.rattle', 1]), 21: each(3.4, ['night.chest', 1]), 22: each(3.1, ['night.chest', 0.5], ['night.rattle', 1.3, 0.02]),
   23: each(2.9, ['night.nail', 1]), 24: each(1.7, ['night.thin', 1]), 25: once(['night.chest', 1.2], ['wood.hit', 0.5, 0.02]),
   26: each(1.9, ['night.spark', 1]), 27: once(['pair.saloon', 0.8]), 28: once(['cloth.move', 1.4]),
-  30: { ...each(2.4, ['night.lamp', 1]), even: true }, // две лампы отвечают друг другу: сдвиг даёт тот, кто зовёт, поэтому ровно
-  31: each(3, ['night.fog', 1]),
+  30: { ...each(2.4, ['night.lamp', 1.35]), even: true }, // две лампы отвечают друг другу: сдвиг даёт тот, кто зовёт, поэтому ровно
+  31: each(3, ['night.fog', 1.6]),
   32: each(3.2, ['night.spark', 1.4], ['step.gravel', 0.5, 0.12], ['step.gravel', 0.4, 0.32], ['step.gravel', 0.25, 0.5]), 33: each(2.8, ['night.tray', 1]), 34: each(3.6, ['night.draft', 1]),
-  35: each(3, ['night.spring', 0.8], ['night.spring', 0.6, 0.42]), 36: each(3.3, ['key.ring', 0.4]), 37: each(3.4, ['wood.hit', 0.3], ['wood.hit', 0.3, 0.2], ['wood.hit', 0.2, 0.8]),
-  38: each(3.4, ['night.bench', 1]), 39: each(3, ['night.spark', 0.6], ['night.lamp', 1.2, 0.12]),
-  50: once(['fire.flare', 1.2]), 51: once(['wood.hit', 0.55], ['wood.hit', 0.5, 0.24]), 52: once(['wood.break', 0.2], ['night.spark', 1.6, 0.03]), 53: once(['night.spring', 1.2]),
-  54: once(['night.ratchet', 1]), 55: once(['night.toot', 1]), 56: once(['key.ring', 0.7]), 57: once(['pair.steam', 0.7]),
-  60: each(2.6, ['night.buzz', 1]), 61: each(2.9, ['night.frost', 1]), 62: { ...each(3, ['wood.hit', 0.3], ['wood.hit', 0.25, 0.2]), rail: true },
+  35: each(3, ['night.spring', 0.8], ['night.spring', 0.6, 0.42]), 36: each(3.3, ['key.ring', 0.4]), 37: each(3.4, ['wood.hit', 0.5], ['wood.hit', 0.5, 0.2], ['wood.hit', 0.35, 0.8]),
+  38: each(3.4, ['night.bench', 1.35]), 39: each(3, ['night.spark', 0.6], ['night.lamp', 1.2, 0.12]),
+  50: once(['fire.flare', 1.2]), 51: once(['wood.hit', 0.8], ['wood.hit', 0.75, 0.24]), 52: once(['wood.break', 0.2], ['night.spark', 1.6, 0.03]), 53: once(['night.spring', 1.2]),
+  54: once(['night.ratchet', 1]), 55: once(['night.toot', 1]), 56: once(['key.ring', 1]), 57: once(['pair.steam', 0.7]),
+  60: each(2.6, ['night.buzz', 1.5]), 61: each(2.9, ['night.frost', 1]), 62: { ...each(3, ['wood.hit', 0.6], ['wood.hit', 0.5, 0.2]), rail: true },
 };
 /** Сундуки, по восемь мест: 40–47 крышка приоткрыта, 70–77 её держат светом. В мастерской (frame 3) они железные. */
 const LID = each(3.4, ['night.lid', 1]), IRON = each(3.4, ['night.iron', 1]), KEPT: Night = { beats: [['night.catch', 1]], every: 0, hold: 'night.hold' };
