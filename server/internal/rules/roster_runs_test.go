@@ -45,11 +45,11 @@ func TestRosterRunsMeter(t *testing.T) {
 // A row is one fresh game. Pair is the ID in heroes.json; Who, Skill and
 // Buttons are in seat order, even when the characters swap places.
 type rosterRow struct {
-	Ch, Seed, Pair, Mode int
-	Who                  [2]uint8
-	Skill                [2]float64
-	Ability              bool
-	Limit                int
+	Ch, Seed, Pair, Mode   int
+	Who                    [2]uint8
+	Skill                  [2]float64
+	Ability, WaitForThreat bool
+	Limit                  int
 	rosterMeter
 	Done, Timeout       bool
 	Stuck               string
@@ -66,11 +66,9 @@ func (o *rosterRow) choose(t testing.TB, g *game.Game, r *Rules) {
 	if *rosterReverse {
 		o.Who[0], o.Who[1] = o.Who[1], o.Who[0]
 	}
-	// Start from the chosen seats, as in castForTest. This harness tests
-	// gameplay, not negotiation of the two choices over the network.
-	g.World.Mode = uint8(o.Mode)
+	g.Do(g.Players[0], &proto.Act{Do: proto.DoMode, Has: proto.ActHasN, N: uint16(o.Mode)})
 	for _, p := range g.Players {
-		p.Who = o.Who[p.Hero]
+		g.Do(p, &proto.Act{Do: proto.DoChoose, Has: proto.ActHasN | proto.ActHasItem, N: uint16(o.Who[p.Hero]), Item: 1})
 	}
 	g.Do(g.Players[0], &proto.Act{Do: proto.DoChoose, Has: proto.ActHasItem, Item: 3})
 	for _, p := range g.Players {
@@ -88,6 +86,22 @@ func (o *rosterRow) press(g *game.Game, r *Rules) {
 	}
 	for _, p := range g.Players {
 		if !r.up(p) || p.Self.Cool > 0 || r.ticket(p.Self.Held) && !r.shown() {
+			return
+		}
+	}
+	if o.WaitForThreat {
+		near := false
+		for _, e := range r.mons {
+			if !r.hearsCall(e) {
+				continue
+			}
+			for _, p := range g.Players {
+				if between(e, p.Entity) <= r.d.roster.ComboRadius {
+					near = true
+				}
+			}
+		}
+		if !near || !r.closeEnough(g.Players[0], g.Players[1]) {
 			return
 		}
 	}
@@ -109,6 +123,7 @@ var (
 	rosterOut     = flag.String("rosterout", "", "enable TestRosterRuns and write JSONL to this path")
 	rosterPair    = flag.Int("rosterpair", 0, "pair ID in heroes.json (0: all)")
 	rosterMode    = flag.Int("rostermode", 0, "mode 1 or 2 (0: both)")
+	rosterThreat  = flag.Bool("rosterthreat", false, "save the two abilities for a nearby attacker")
 	rosterReverse = flag.Bool("rosterreverse", false, "swap characters between seats")
 	rosterSkill   = flag.Float64("rosterskill", 0.5, "bot skill, 0 to 1")
 	rosterOther   = flag.Float64("rosterskill2", -1, "second bot skill (-1: same)")
@@ -156,7 +171,7 @@ func TestRosterRuns(t *testing.T) {
 		wg.Go(func() {
 			for row := range jobs {
 				row.play(t)
-				if row.Done && row.Ability && row.Ch < 5 && row.Combos == 0 {
+				if row.Done && row.Ability && row.Ch < 5 && row.Combos == 0 && (!row.WaitForThreat || row.Uses > 0) {
 					t.Errorf("no combo: chapter %d, pair %d, mode %d, seed %d", row.Ch, row.Pair, row.Mode, row.Seed)
 				}
 				mu.Lock()
@@ -176,6 +191,7 @@ func TestRosterRuns(t *testing.T) {
 	}
 	rosterGrid(*runsOf, *rosterPair, *rosterMode, func(row rosterRow) {
 		row.Skill, row.Limit = skill, *rosterLimit
+		row.WaitForThreat = *rosterThreat
 		for n := range *runsN {
 			row.Seed = *runsBy + n
 			for _, row.Ability = range use {
@@ -249,5 +265,20 @@ func TestRosterRunsTimeout(t *testing.T) {
 		if o.Buttons != [2]int{n, n} || o.Uses != 2*n || o.Combos != n {
 			t.Fatalf("wrong counts: %+v", o)
 		}
+	}
+}
+
+func TestRosterThreat(t *testing.T) {
+	g, r, a, _ := castForTest(t, ranger, medic)
+	g.Tick = game.Rate
+	o := rosterRow{Ch: 1, Ability: true, WaitForThreat: true}
+	o.press(g, r)
+	if o.Buttons[0] != 0 {
+		t.Fatal("spent before a threat")
+	}
+	e := r.appear(modeCome, a.WX+1, a.WZ)
+	o.press(g, r)
+	if o.Buttons[0] != 1 || !r.linked(6) || mon(e).Call.Until <= g.Now {
+		t.Fatal("no response to an approach")
 	}
 }
