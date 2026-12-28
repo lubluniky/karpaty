@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { fogUniforms } from '../../engine/index.ts';
 import { shared } from '../../engine/shared.ts';
+import { MARKS } from '../../engine/chunks.ts';
 import type { Quality, System } from '../../engine/types.ts';
 import { crack, tile } from './maps.ts';
 import { FRAG, PANES, VERT } from './shader.ts';
@@ -54,8 +55,12 @@ export interface Glass extends System {
   touch(at: Vector3, radius?: number): boolean;
   /** Отпечаток ладони, turn — поворот в радианах. */
   palm(at: Vector3, turn?: number, power?: number): boolean;
+  /** Стекло вздрогнуло и держит: отражения дрожат, трещин нет. z — где по вагону, wide — на сколько метров расходится. Гаснет само за полсекунды. */
+  shiver(z: number, power: number, wide: number): void;
   /** Кто-то дышит на стекло. */
   breathe(at: Vector3, radius?: number, power?: number): boolean;
+  /** Стереть с окна следы и дыхание; keep — какая доля остаётся. */
+  wipe(id: string, keep?: number): void;
   /** Снять салон для отражения. Дорого, на загрузке и когда внутри что-то переставили. Звать после engine.start(): непрогретый шейдер в первый раз может не нарисоваться, и вещь пропадёт из отражения. inside считается от этого света. */
   shoot(renderer: WebGLRenderer, scene: Scene, at?: Vector3): void;
   /** Точный снимок отражения того окна, на которое смотрим. Ещё один рендер сцены, поэтому по вызову. Нужен mirror: true. null — выключить и отдать память. */
@@ -144,13 +149,13 @@ export function createGlass(o: GlassOptions): Glass {
   let cube: WebGLCubeRenderTarget | null = null, snap: WebGLRenderTarget | null = null, eye: PerspectiveCamera | null = null;
   const u = {
     ...UniformsUtils.clone(UniformsLib.lights), ...fogUniforms(), uTime: shared.uTime, uFogLow: shared.uFogLow, uFogHigh: shared.uFogHigh, uMoon: shared.uMoon, uFlash: shared.uFlash, uMoonC: { value: new Color('#8ea6c4').multiplyScalar(0.6) },
-    uPane: { value: own }, uFrost: { value: new Float32Array(PANES) }, uRain: { value: 0 }, uSteam: { value: 0 }, uDirt: { value: 0 }, uFast: { value: 0 }, uInside: { value: 1 }, uMirror: { value: 1 }, uVeil: { value: 0 },
+    uPane: { value: own }, uFrost: { value: new Float32Array(PANES) }, uShake: { value: new Vector3() }, uRain: { value: 0 }, uSteam: { value: 0 }, uDirt: { value: 0 }, uFast: { value: 0 }, uInside: { value: 1 }, uMirror: { value: 1 }, uVeil: { value: 0 },
     uRun: { value: [0, 0] }, uFlow: { value: [new Vector4(0, -1, 0, -1), new Vector4(0, -1, 0, -1)] }, uTurn: { value: new Vector4(1, 1, 0, 0) },
     uBoxMin: { value: o.min.clone() }, uBoxMax: { value: o.max.clone() }, uAt: { value: at.clone() }, uEnv: { value: blank.texture },
     uTile: { value: maps.tile }, uCrack: { value: maps.crack }, uMask: { value: mask }, uSnap: { value: null as WebGLRenderTarget['texture'] | null }, uSnapM: { value: new Matrix4() }, uSnapOn: { value: 0 },
   };
   const mat = new ShaderMaterial({
-    name: 'glass', uniforms: u, vertexShader: VERT, fragmentShader: FRAG, defines: { ...(o.mirror ? { MIRROR: '' } : {}), ...(o.clear ? { CLEAR: '' } : {}) }, lights: true, side: DoubleSide, transparent: true, depthWrite: false,
+    name: 'glass', uniforms: u, vertexShader: VERT, fragmentShader: FRAG, defines: { MARKS, ...(o.mirror ? { MIRROR: '' } : {}), ...(o.clear ? { CLEAR: '' } : {}) }, lights: true, side: DoubleSide, transparent: true, depthWrite: false,
     premultipliedAlpha: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, forceSinglePass: true,
   });
   const root = new Mesh(geo, mat); root.name = 'glass'; root.renderOrder = 60;
@@ -181,7 +186,7 @@ export function createGlass(o: GlassOptions): Glass {
     if (x * f.x + y * f.y > 0.985) return;
     f.set(x, y, f.x, f.y); if (i) { t.y = 0; t.w = 1 - t.w; } else { t.x = 0; t.z = 1 - t.z; }
   };
-  let clock = 0, ripe = 0;
+  let clock = 0, ripe = 0, shake = 0, since = 9;
 
   const self: Glass = {
     root, rain: 0, speed: 0, steam: 0.25, inside: 1, mirrored: 1, veil: 0, dirt: 0.4,
@@ -198,15 +203,20 @@ export function createGlass(o: GlassOptions): Glass {
       const i = hit(p); if (i < 0) return false;
       const { x: cx, y: cy } = v, c = Math.cos(turn), s = Math.sin(turn), F = [[-0.036, 0.03, -0.062, 0.088, 0.0085], [-0.013, 0.042, -0.02, 0.112, 0.0095], [0.011, 0.043, 0.016, 0.117, 0.0095], [0.033, 0.036, 0.05, 0.1, 0.0088], [0.04, -0.018, 0.083, 0.024, 0.0105]];
       paint(i, 0, cx - 0.14, cx + 0.14, cy - 0.14, cy + 0.14, (X, Y) => {
-        const x = (X - cx) * c + (Y - cy) * s, y = (Y - cy) * c - (X - cx) * s; let k = Math.max(rod(x, y, -0.022, -0.03, -0.024, 0.018, 0.021), rod(x, y, 0.018, -0.03, 0.02, 0.018, 0.022)) * (0.75 + 0.25 * Math.min(1, Math.hypot(x, y + 0.004) / 0.02));
+        const x = (X - cx) * c + (Y - cy) * s, y = (Y - cy) * c - (X - cx) * s; let k = Math.max(rod(x, y, -0.022, -0.03, -0.024, 0.018, 0.021), rod(x, y, 0.018, -0.03, 0.02, 0.018, 0.022), rod(x, y, -0.002, -0.034, -0.002, 0.012, 0.02)) * (0.75 + 0.25 * Math.min(1, Math.hypot(x, y + 0.004) / 0.02));
         for (const f of F) k = Math.max(k, rod(x, y, f[0]!, f[1]!, f[2]!, f[3]!, f[4]!)); return k * power;
       });
       return true;
     },
+    shiver(z, k, wide) { if (k < shake * Math.exp(-since * 6)) return; shake = k; since = 0; const q = u.uShake.value; q.x = z; q.z = 1 / (wide * wide); },
     breathe(p, r = 0.09, power = 0.9) {
       const i = hit(p); if (i < 0) return false; const { x: cx, y: cy } = v;
       paint(i, 1, cx - r * 1.5, cx + r * 1.5, cy - r * 1.5, cy + r * 1.5, (x, y) => power * Math.max(0, 1 - ((x - cx) ** 2 + ((y - cy) * 1.25) ** 2) / (r * r * 1.6)) ** 1.2);
       return true;
+    },
+    wipe(id, keep = 0) {
+      const i = panes.findIndex((p) => p.id === id); if (i < 0 || !live[i]) return; const x0 = (i % SIDE) * T, y0 = Math.floor(i / SIDE) * T;
+      for (let y = y0; y < y0 + T; y++) for (let k = (y * N + x0) * 2, e = k + T * 2; k < e; k++) ink[k] = ink[k]! * keep; mask.needsUpdate = true;
     },
     shoot(renderer, scene, p) {
       // Мипы не нужны: на экране куб всегда растянут. 384² — 3,4 МБ, 256² — 1,5 МБ.
@@ -237,7 +247,7 @@ export function createGlass(o: GlassOptions): Glass {
     },
     setQuality(q) { const low = q === 'low'; if (low === (mat.defines.LOW !== undefined)) return; if (low) mat.defines.LOW = ''; else delete mat.defines.LOW; mat.needsUpdate = true; },
     update(dt) {
-      clock += dt; const s = Math.abs(self.speed), wet = self.rain, ice = u.uFrost.value;
+      clock += dt; since += dt; u.uShake.value.y = since < 1.2 ? 0.05 * shake * Math.exp(-since * 6) * Math.sin(since * 82) : 0; const s = Math.abs(self.speed), wet = self.rain, ice = u.uFrost.value;
       for (let i = 0; i < n; i++) if (ice[i] !== cold[i]) ice[i] = ice[i]! < cold[i]! ? Math.min(cold[i]!, ice[i]! + dt / 40) : Math.max(cold[i]!, ice[i]! - dt / 12);
       u.uRain.value = wet; u.uFast.value = Math.min(1, s / 13); u.uSteam.value = self.steam; u.uDirt.value = self.dirt; u.uInside.value = self.inside; u.uMirror.value = self.mirrored; u.uVeil.value = self.veil;
       // Дождя нет — остались капли и сухие следы, никуда не бегут.

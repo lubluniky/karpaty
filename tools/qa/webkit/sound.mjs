@@ -38,7 +38,7 @@ const p = await c.newPage(); p.setDefaultTimeout(90000); await p.addInitScript(e
 p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' || /звук не/.test(m.text())) errors.push(m.text().slice(0, 200)); }); p.on('response', (r) => { if (r.status() >= 400 && !/favicon|personal/.test(r.url())) errors.push(`${r.status()} ${r.url()}`); });
 const mid = async (s) => { const q = await p.locator(s).first().boundingBox(); await p.touchscreen.tap(q.x + q.width / 2, q.y + q.height / 2); }, S = () => p.evaluate(() => ({ state: spy.ctx?.state, t: spy.ctx?.currentTime, calls: spy.calls.splice(0) }));
 try {
-  await p.goto(`${base}?q=low&dpr=0.5`, { waitUntil: 'commit' }); await p.waitForSelector('.start .go'); await sleep(800);
+  await p.goto(`${base}?q=low&dpr=0.5&who=3`, { waitUntil: 'commit' }); await p.waitForSelector('.start .go'); await sleep(800);
   ok('до касания звука нет', await p.evaluate(() => spy.made === 0));
   await p.touchscreen.tap(600, 60); await sleep(1500); const a = await p.evaluate(() => ({ made: spy.made, st: spy.st, ev: spy.ev, t: spy.ctx?.currentTime, state: spy.ctx?.state, woke: spy.woke })); ok('первое касание титула: контекст один и идёт', a.made === 1 && a.state === 'running' && a.t > 0, a);
   if (arg('part') === 'music') {

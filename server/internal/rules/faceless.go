@@ -71,6 +71,10 @@ type Mon struct {
 	Fling      bool    // a door was opened behind its back: out at once
 	Known      uint8   // the heroes who have seen or heard it, a bit for each
 	Cover      coverMark
+	Stalk      stalkMark `json:",omitzero"`
+
+	// Keep the number of hits even when the rush has ended.
+	YardContacts uint8 `json:",omitzero"`
 
 	ring   bool    // only goes round the prey: there are enough of others
 	shown  bool    // the light was on it
@@ -520,6 +524,15 @@ func (r *Rules) lost(e *game.Entity) bool {
 
 // blow is a stroke at a hero: the arm goes up, half a second later it falls. True while it lasts.
 func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s sight, dt float32) bool {
+	if m.Wind > 0 && m.Stalk.Lunge {
+		if !r.stalking() || r.breakCover(m, s) || m.Prey != p.ID || !r.sees(p, e, between(e, p.Entity)) {
+			m.Wind, m.Stalk.Lunge = 0, false
+			return true
+		}
+		if m.Wind <= r.d.night.Stalk.Spring {
+			r.walk(e, m.Stalk.X, m.Stalk.Z, d.Speed.Run, dt)
+		}
+	}
 	far := between(e, p.Entity) - e.R - p.R
 	level := e.WY-p.WY < 1.6 && p.WY-e.WY < 1.6
 	if far < d.Reach && (e.Frame|p.Frame != 0 && r.apart(e, p.Entity) || e.Frame|p.Frame == 0 && r.g.Walled(e.WX, e.WZ, p.WX, p.WZ)) {
@@ -537,10 +550,16 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 		m.Wind, m.Cool = 0, d.Cooldown*(0.8+0.6*r.g.Rand.Float32())
 		if far > d.Reach || !level || !r.hurt(p, d.Damage*r.nightDamage(), e) {
 			r.emit(ev{what: proto.WhatMiss, src: e.ID, dst: p.ID})
+		} else {
+			r.yardContact(e, m, s)
 		}
 		return true
 	}
-	if m.Cool > 0 || far > d.Reach*0.7 || !level || s.lit && m.Nerve < 3 || hero(p).Down > 0 {
+	lunge := m.Mode == modeCome && e.Frame == 0 && p.Frame == 0 && far > d.Reach*0.7 &&
+		between(e, p.Entity) <= r.d.night.Stalk.Lunge && r.stalking() && r.ordinaryBlow(e) &&
+		!r.breakCover(m, s) && r.sees(p, e, between(e, p.Entity))
+	rush := m.Stalk.Target == p.ID && m.Stalk.Until > r.g.Now && r.stalking() && !r.breakCover(m, s)
+	if m.Cool > 0 || far > d.Reach*0.7 && !lunge || !level || s.lit && m.Nerve < 3 && !rush || hero(p).Down > 0 {
 		return false
 	}
 	for _, o := range r.mons { // one at a time: the other hand is raised when this one falls
@@ -555,6 +574,18 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 		return false
 	}
 	m.Prey, m.Wind = p.ID, d.Windup
+	// Hold the stare after the cry on the first leg and in the yard.
+	// Keep the arm animation and the committed step at their usual speed.
+	if r.g.World.Chapter == 1 && r.stalking() || r.inYard(e) {
+		m.Wind += r.d.night.Stalk.Warning
+	}
+	// Fix the landing point at the warning. No steering after the step
+	// starts, and the normal range and wall checks still decide the hit.
+	m.Stalk.Lunge = lunge
+	if lunge {
+		k := (d.Reach*0.7 + e.R + p.R) / between(e, p.Entity)
+		m.Stalk.X, m.Stalk.Z = p.WX+(e.WX-p.WX)*k, p.WZ+(e.WZ-p.WZ)*k
+	}
 	if r.turn(p.Entity, e.WX, e.WZ) > 1.2 {
 		m.Wind += 0.3 // from behind: time to turn round at the cry
 	}

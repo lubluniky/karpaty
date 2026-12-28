@@ -5,6 +5,8 @@ import type { Quality } from '../engine/types.ts';
 export type Lod = 0 | 1 | 2;
 export type Jacket = 'mustard' | 'navy';
 export type Body = 'm' | 'f';
+/** Кого видно: 1–6 — попутчик из data/heroes.json, m и f — прежние фигуры, пока персонажа нет. */
+export type Look = Body | number;
 export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; /** Разовый клип сразу на последний кадр. */ settle?(): void; /** Забыть позу прошлого раза: взяли из запаса. */ fresh?(): void; dispose(): void }
 export interface MonsterView extends ActorView {
   /** 0 — целый, 1 — рассыпался. */
@@ -14,13 +16,14 @@ export interface MonsterView extends ActorView {
   /** Облик по номеру существа (e.id): у обоих игроков один и тот же. */
   setLook?(id: number): void;
   /** Чемодан в руке: бит monCase (1024) в State. Погас — чемодан падает на землю сам. */
-  setCase?(on: boolean): void;
+  setCase?(on: boolean): void; /** 0–1: ладонь к глазам, щурится от света. */ shade?(k: number): void;
   /** State и Value с сервера: у кого поз больше, чем слов в Anim (Контролер), сам выбирает по ним клип. */
   mark?(state: number, value: number): void;
   /** Огонь в руке: точечный свет вешает игра. null — нет или модель ещё едет. */
   readonly lamp?: { bone: Object3D; offset: readonly [number, number, number]; color: string } | null;
 }
-export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight(on: boolean): void; socket(name: string): Object3D | null; look(pitch: number): void }
+export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight(on: boolean): void; socket(name: string): Object3D | null; look(pitch: number): void;
+  /** Вещь персонажа 1–6 на поясе, 0 — ничего. socket('gift') — сама вещь. */ hero?(who: number): void; /** Открыто окно ответа: вещь на поясе подрагивает. */ answer?(on: boolean): void }
 /** Мавка: всё, что умеет напарник, и рассыпание. Проём на спине открывается сам, когда смотрят сзади (с 100° от лица). */
 export interface MavkaView extends PartnerView { setDissolve(k: number): void }
 /** root в осях камеры: глаза в нуле, −Z вперёд, угол 50° (engine.hold). */
@@ -45,7 +48,7 @@ export interface ArtOptions { renderer: WebGLRenderer; scene: Scene; base: strin
 export interface Art {
   initArt(o: ArtOptions): void | Promise<void>;
   preloadArt(kinds: string[], step?: (done: number, all: number) => void): Promise<unknown>;
-  createTrain(): TrainView; createHands(jacket?: Jacket): HandsView; createPartner(jacket: Jacket, body?: Body): PartnerView; createMavka?(jacket: Jacket, body?: Body): MavkaView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
+  createTrain(): TrainView; createHands(jacket?: Jacket): HandsView; createPartner(jacket: Jacket, look?: Look): PartnerView; createMavka?(jacket: Jacket, look?: Look): MavkaView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
   fx: Fx;
   updateArt(dt: number, camera: Camera): void;
 }

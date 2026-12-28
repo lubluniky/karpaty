@@ -5,6 +5,7 @@ import "karpaty/internal/game"
 // Absolute deadlines are in game time. The host saves Now, not the tick
 // number. Seats index these arrays even if the second player joins first.
 type skillSeat struct {
+	WarmHands             float32
 	Frame                 uint8
 	X, Y, Z               float32
 	Target                uint16
@@ -14,6 +15,8 @@ type skillSeat struct {
 	Bandage               float64
 	PulseUsed             bool
 	Practised             bool
+	Parry                 parry
+	Saved                 bool
 }
 
 type skillState struct {
@@ -22,6 +25,7 @@ type skillState struct {
 	Pair          uint8
 	Until         float64
 	First, Linked bool
+	PairHint      [2]bool
 }
 
 func (r *Rules) skill(p *game.Player) *skillSeat {

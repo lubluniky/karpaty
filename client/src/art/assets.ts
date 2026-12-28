@@ -38,6 +38,10 @@ export const arrived = (ms: number): Promise<boolean> => flight.landed(ms);
 const need = <T>(x: T | null): T => { if (!x) throw new Error('art: сначала initArt'); return x; };
 const json = async <T>(url: string): Promise<T | null> => { const r = await fetch(url); return r.ok && /json/.test(r.headers.get('content-type') ?? 'json') ? await r.json() as T : null; };
 
+/** Одни числа рядом с моделями: дорожки рук, ходы частей. Нет файла — null. */
+const books = new Map<string, Promise<unknown>>();
+export const tracks = <T>(id: string): Promise<T | null> => once(books, id, () => json<unknown>(`${base}models/${id}.json`)) as Promise<T | null>;
+
 const picture = (path: string): Promise<Texture> => once(maps, path, async () => { const t = await need(ktx).loadAsync(`${base}${path}`); t.anisotropy = anisotropy; return t; });
 const surface = (name: string): Promise<SurfaceSet> => once(sets, name, async () => {
   const [c, n, i] = await Promise.all([need(ktx).loadAsync(`${base}textures/surf-${name}-color.ktx2`), need(ktx).loadAsync(`${base}textures/surf-${name}-nrm.ktx2`), json<{ layers: string[]; slots?: number[] }>(`${base}textures/surf-${name}.json`)]);
@@ -75,7 +79,7 @@ const glass = new MeshStandardMaterial({ name: 'glass', color: 0x0a0d10, roughne
  */
 export const model = (id: string): Promise<Model | null> => once(models, id, async () => {
   const url = `${base}models/${id}`, info = await json<ModelInfo>(`${url}.json`); if (!info) return null;
-  if (typeof info.same === 'string') return model(info.same); // та же вещь под другим именем: ни сетка, ни текстуры не грузятся второй раз
+  if (typeof info.same === 'string') { same.set(id, info.same); return model(info.same); } // та же вещь под другим именем: ни сетка, ни текстуры не грузятся второй раз
   const lm = info.scale ? texture(`models/${id}-lm.ktx2`) : null, set = info.layers || info.scale ? surfaces(info.layers ?? 'train') : null, g = await need(gltf).loadAsync(`${url}.glb`), root = g.scene; let batch: Batch | null = null;
   // GLTFLoader выбрасывает из имён точки; настоящие лежат рядом.
   if (!g.animations.length) root.traverse((o) => { if (typeof o.userData.name === 'string') o.name = o.userData.name; });
@@ -92,7 +96,9 @@ export const model = (id: string): Promise<Model | null> => once(models, id, asy
   }
   const out = { root, clips: g.animations, info, batch }; here.set(id, out); return out;
 });
-const here = new Map<string, Model>();
+const here = new Map<string, Model>(), same = new Map<string, string>();
+/** Под каким именем лежит сама модель: у вещи с другим именем (same) сетка чужая. */
+export const idOf = (id: string): string => same.get(id) ?? id;
 /** Снять с видеокарты модели, на которые в этой главе никто не посмотрит. В памяти они остаются и зальются сами, если понадобятся. Общее с остальными не трогаем. */
 export function rest(asleep: (id: string) => boolean): void {
   const used = new Set<Asset>(), off = new Set<Asset>(); for (const [id, m] of here) assetsOf(m.root, asleep(id) ? off : used);

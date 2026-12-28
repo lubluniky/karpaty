@@ -34,6 +34,10 @@ type ch4Def struct {
 		Spare    float32 // fuel around a stand there always is, in units of the fire
 		Hold     float32 // until they took the first fuel the time there does not go over this,
 		Patience float32 // but only so many seconds
+		Ambush   struct {
+			Quiet       float32
+			Side, Along [2]float32
+		}
 	}
 	Chase chaseDef
 	Relay relayDef

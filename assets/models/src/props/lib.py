@@ -163,6 +163,8 @@ def export(name, items, img, S, dens, q=8):
             mk = "atlas" if k == "atlas" else "glass" if k == "glass" else n; M.setdefault(mk, bpy.data.materials.get(mk) or bpy.data.materials.new(mk)); o.data.materials.clear(); o.data.materials.append(M[mk]); o.name = n; o.data.name = n; piv = it.extra.get("pivot", {}).get(n)
             if piv is not None: bl.origin(o, piv)
             o.parent = root; sel.append(o); tr[n] = len(o.data.polygons)
+        for n, q in it.extra.pop("under", {}).items():      # деталь ездит вместе с подвижной: свет в дырочках крышки
+            a, b = bpy.data.objects[n], bpy.data.objects[q]; bl.origin(a, [b.location.x, b.location.z, -b.location.y]); a.parent = b; a.location = (0, 0, 0)
         for n, at in it.extra.pop("sockets", {}).items(): e = bpy.data.objects.new(n, None); bpy.context.scene.collection.objects.link(e); e.location = G(at); e.parent = root; sel.append(e)      # пустой узел: точка пара, искр, руки
         p = pts(root); info["items"][it.id] = {"tris": sum(tr.values()), "nodes": tr, "min": [round(float(x), 3) for x in p.min(0)], "max": [round(float(x), 3) for x in p.max(0)], **{k: v for k, v in it.extra.items() if k != "pivot"}}
     bpy.ops.object.select_all(action="DESELECT"); [o.select_set(True) for o in sel]; t = f"{tempfile.mkdtemp()}/a.glb"; bpy.ops.export_scene.gltf(filepath=t, use_selection=True, export_format="GLB", export_yup=True, export_apply=False, export_animations=False, export_materials="EXPORT", export_lights=False, export_vertex_color="NONE")
