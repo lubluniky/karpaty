@@ -310,13 +310,25 @@ func (r *Rules) heroes(dt float32) {
 // body: breath, hunger, warmth, wounds.
 func (r *Rules) body(p *game.Player, h *Hero, dt float32) {
 	b := &r.d.Hero
+	d := r.d.roster.person(p.Who)
+	rest := b.StaminaRest
+	if p.Who == traveller {
+		rest = d.RestDelay
+	}
 	if h.speed > (b.Walk+b.Run)/2 && h.dodging <= 0 {
-		h.Stamina -= b.SprintCost * dt
+		cost := b.SprintCost
+		if p.Who == stoker {
+			cost *= d.SprintScale
+		}
+		h.Stamina -= cost * (dt - r.careTime(5, dt))
 		h.rest = 0
-	} else if h.rest > b.StaminaRest {
+	} else if h.rest > rest {
 		k := float32(1)
 		if h.Food < b.RegenFood {
 			k = 0.6
+		}
+		if p.Who == ranger && p.Frame != 0 || p.Who == attendant && p.Frame == 0 {
+			k *= d.RestScale
 		}
 		h.Stamina += b.StaminaRegen * k * dt
 	}
@@ -334,6 +346,9 @@ func (r *Rules) body(p *game.Player, h *Hero, dt float32) {
 		}
 		if p.Frame != 0 {
 			heal = max(heal, b.RegenAboard)
+		}
+		if p.Who == medic || p.Who == attendant && p.Frame != 0 {
+			heal *= d.RegenScale
 		}
 		h.HP = min(b.HP, h.HP+heal*dt)
 	}
@@ -451,12 +466,30 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 		dmg *= r.d.Solo.Damage
 	}
 	dmg *= 0.6 + 0.4*r.s.Ease
+	ordinary := r.ordinaryBlow(e)
+	if ordinary {
+		var avoided bool
+		dmg, avoided = r.guardBlow(p, dmg)
+		if avoided {
+			return false // blow reports the miss
+		}
+	}
 	h.HP -= dmg
 	h.calm, h.grace = 0, r.d.Hero.HurtGrace
 	if h.hands.on {
 		h.grace = r.d.Hero.HurtBusy
 	}
-	h.hands, h.Seat = hands{}, 0
+	if ordinary && h.HP <= 0 && r.linked(12) && !r.skill(p).PulseUsed {
+		d := r.duo(12)
+		r.skill(p).PulseUsed = true
+		h.HP, h.grace = d.MinHP, max(h.grace, d.Grace)
+		r.emit(ev{what: proto.WhatCombo, key: "held", n: int(d.ID), dst: p.ID, at: p.Entity})
+	}
+	working := h.hands.on && (h.hands.what == proto.DoWork || h.hands.what == proto.DoRevive)
+	if !working || !ordinary || !r.linked(15) || h.HP <= 0 {
+		h.hands = hands{}
+	}
+	h.Seat = 0
 	r.emit(ev{what: proto.WhatHit, src: e.ID, dst: p.ID, at: p.Entity, n: int(dmg + 0.5)})
 	r.log("hurt", p)
 	if r.Log != nil {
@@ -465,6 +498,7 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	r.callMate(p)
 	if h.HP <= 0 {
 		h.HP, h.Down = 0, 0.01
+		r.skill(p).Answer = 0
 		p.Rooted = true
 		p.Play(proto.AnimDown)
 		r.s.Stats.Downs++
@@ -611,9 +645,17 @@ func (r *Rules) busy(p *game.Player, h *Hero, dt float32) {
 			return
 		}
 		hero(o).Down = max(0.01, hero(o).Down-dt) // the time stops while somebody helps
-		if k.t >= r.d.Down.Revive {
+		seconds, hp := r.d.Down.Revive, r.d.Down.HP
+		if r.linked(11) {
+			d := r.duo(11)
+			seconds, hp = d.Revive, d.ReviveHP
+		} else if p.Who == medic {
+			seconds = r.d.roster.person(medic).Revive
+		}
+		// 36 float32 ticks fall just short of 1.8 s. Keep the old unassisted timing.
+		if k.t >= seconds || seconds != r.d.Down.Revive && seconds-k.t < 1e-6 {
 			*k = hands{}
-			r.raiseHero(o, r.d.Down.HP, p)
+			r.raiseHero(o, hp, p)
 		}
 	case proto.DoWork:
 		if r.play == nil || !r.play.work(p, h, dt) {
