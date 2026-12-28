@@ -37,6 +37,11 @@ test('вход с дальнего торца: стрелка ведёт вок�
   while (!inside({ x, z }) && ++n < 400) { const q = around5(x, z) ?? { x: 9, z: 144.6 }, d = Math.hypot(q.x - x, q.z - z); x += (q.x - x) / d * Math.min(d, 0.2); z += (q.z - z) / d * Math.min(d, 0.2); assert.ok(!inside({ x, z }) || z < 145.5, `сквозь стену у ${x.toFixed(1)}, ${z.toFixed(1)}`); }
   assert.ok(n < 400, 'не дошли'); assert.equal(around5(10, 150)!.word, 'ui.goal.room5'); assert.equal(aim('ch5.come', 1, { frame: 0, x: 9, z: 141 })!.word, 'ui.goal.entry5');
 });
+test('глава 3: половина билета на лавке — метка на ней, а в сумке — на месте рядом с другом', () => {
+  const at = (bag: string[], hero = 0) => { const e = (id: number, kind: number, typeName: string, x: number, z: number, target = 0) => [id, { id, kind, typeName, frame: 2, x, y: 1.6, z, wx: x, wy: 1.6, wz: z, yaw: 0, state: 0, target }] as const, o = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, items = ['', 'ticket_left', 'ticket_right'];
+    const g = createGoal({ state: { me: 1, mates: [{ id: 1, hero }, { id: 2, hero: 1 - hero }], quests: [{ id: 'ch3.sit', step: 0, n: 0, done: false }], entities: new Map([e(1, Kind.player, 'hero', 0, 0.7), e(2, Kind.player, 'hero', 0.93, 0, 5), e(3, Kind.item, 'ticket_left', -0.62, 1.7), e(4, Kind.item, 'ticket_right', 0.62, 1.7), e(5, Kind.build, 'bench', 0.72, 0)]), frames: [o, o, o, o], items, self: { slots: bag.map((b) => ({ item: items.indexOf(b), n: 1 })) } } } as unknown as Net), out: Spot = { x: 0, y: 0, z: 0 }; return g.find(out) ? [g.word, +out.x.toFixed(2), +out.z.toFixed(2)] : null; };
+  assert.deepEqual(at([]), ['item.ticket_left', -0.62, 1.7]); assert.deepEqual(at([], 1), ['item.ticket_right', 0.62, 1.7]); assert.deepEqual(at(['ticket_right']), ['item.ticket_left', -0.62, 1.7], 'чужая половина не в счёт'); assert.equal(at(['ticket_left'])![0], 'ui.goal.seat');
+});
 test('проверка: стрелка на том, кто у двери', () => { assert.deepEqual(aim('ch5.check', 0, { frame: 0, x: 10, z: 155 }, { kind: Kind.monster, typeName: 'controller', frame: 0, x: 7, z: 158 }), { x: 7, z: 158, word: 'ui.goal.check5' }); });
 
 test('караулка: ведём входом и ходом, а не сквозь стену; обратно — к станции', () => {
