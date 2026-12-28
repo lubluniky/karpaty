@@ -267,7 +267,7 @@ type chapter struct {
 	Quests []quest
 	// Echo is what each of the two hears after the second fall of both, the third and so on.
 	Echo  [][2]string
-	Saw   struct{ Both, Alone float32 }
+	Saw   struct{ Both, Alone, CalmGrace float32 }
 	Queue struct {
 		From, Till, Gap float32
 		N               int
@@ -490,6 +490,9 @@ func (d *data) loadChapter(g *game.Game, n uint8) (*chapter, error) {
 	bad := func(f string, a ...any) error { return fmt.Errorf("%s.json: "+f, append([]any{name}, a...)...) }
 	if len(c.Track.Stops) < 2 || !c.Track.Stops[len(c.Track.Stops)-1].End {
 		return nil, bad("the way needs a beginning and an end")
+	}
+	if n == 1 && (c.Saw.Both <= 0 || c.Saw.Alone <= 0 || c.Saw.CalmGrace <= 0) {
+		return nil, bad("invalid saw timing")
 	}
 	for _, span := range c.NightQuiet {
 		if span.From == "" || span.From == span.Until {

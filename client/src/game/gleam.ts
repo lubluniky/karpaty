@@ -27,8 +27,8 @@ export const SNUFF = 6.4;
 export function snuff(t: number): number { return t >= SNUFF ? 1 : Math.max(0.25 * smooth(5, 5.08, t) * (1 - smooth(5.12, 5.3, t)), smooth(5.5, SNUFF, t)); }
 /** 27: реле щёлкнуло, свет вернулся ровно: из темноты за треть секунды, дальше покой. */
 export const steady = (t: number): number => 0.1 + 0.9 * smooth(0.03, 0.3, t);
-/** 13: плафоны щёлкают один за другим и три секунды светят в полную силу. i — который по порядку, left — сколько связке ещё действовать. */
-export function relay(t: number, i: number, left: number): number { const s = t - i * 0.16; if (s < 0) return 1; if (s < 0.1) return 0.12; return 1 + 0.6 * smooth(0.1, 0.2, s) * smooth(0, 0.5, left); }
+/** 13: щелчок — в вагоне темно, и плафоны загораются один за другим, ярче обычного, до конца связки. i — который по порядку, left — сколько связке ещё действовать. */
+export function relay(t: number, i: number, left: number): number { const lit = smooth(0, 0.07, t - 0.4 - i * 0.28), dark = 1 - 0.9 * smooth(0, 0.08, t); return dark + (1 + 0.7 * smooth(0, 0.5, left) - dark) * lit; }
 /** 6: уход от удара, −1…1: рывок в сторону за 0,09 с, четверть секунды там и возврат с лёгким перехлёстом. */
 export const sway = (t: number): number => (t >= 0.95 ? 0 : smooth(0, 0.09, t) * (1 - smooth(0.3, 0.65, t)) - 0.12 * smooth(0.5, 0.65, t) * (1 - smooth(0.65, 0.95, t)));
 /** Где засов через t секунд, 0 — открыт, 1 — заперт: падает за 0,09 с и подскакивает на волос, назад поднимается полсекунды. */
