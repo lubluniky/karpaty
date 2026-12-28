@@ -57,7 +57,7 @@ export class Night {
     this.light(line); this.cases(); this.words(screen);
   }
   private turn(m: Mark, fx: number, late: boolean): void {
-    const was = m.fx, s = shift(was, fx, late), v = m.v, e = v.e; m.fx = fx; if (s.fresh) { m.t = late ? 60 : 0; m.beat = -1; } m.due = -1;
+    const was = m.fx, s = shift(was, fx, late), v = m.v, e = v.e; m.fx = fx; if (s.fresh) { m.t = late ? 60 : 0; m.beat = -1; m.near = 0; } m.due = -1;
     // Вторая лампа отвечает через полпериода: её черёд ждём, а не звеним в один голос.
     if (s.say !== null) { if ((fx === 30 || fx === 37) && v.name === 'lamp' && e.frame !== 1) m.due = m.t + CALL / 2; else this.say(s.say, v); }
     if (m.pane && (fx < 23 || fx > 24)) { this.wiping.push({ f: e.frame, id: m.pane, t: 0 }); if (was === 31) this.roll.saloons.get(e.frame)?.lurk(m.pane, -1); if (was === 61) this.roll.frost(e.frame, 0, false, m.pane); m.pane = ''; }
@@ -75,7 +75,8 @@ export class Night {
     const { v, fx, t } = m, e = v.e, r = this.roll; if (v.d2 > 900) return;
     const s = SPARKS[fx]; if (s) { const k = Math.floor(t / s[0]); if (k !== m.beat) { m.beat = k; if (v.d2 < 300) { this.p.set(v.x, v.y + (v.name === 'lamp' ? -0.12 : 0.12), v.z); this.art.fx.burst(s[1], this.p, UP); } } return; }
     if (fx === 34) { this.door(e, draught(t, (e.state & 2) !== 0)); return; }
-    if (fx === 61) { r.frost(e.frame, 1, t < 0.1, m.pane); return; }
+    // К концу главы 4 в инее весь вагон: это окно отличают треск, холодный отсвет и то, что под лучом оно тает на глазах.
+    if (fx === 61) { m.near = lure(m.near, this.beam(v), dt); r.frost(e.frame, 1 - 0.85 * m.near, t < 0.1, m.pane); return; }
     if (fx !== 23 && fx !== 24 && fx !== 31 && fx !== 35) return;
     if (fx === 31) { m.near = lure(m.near, this.beam(v), dt); r.saloons.get(e.frame)?.lurk(m.pane, m.near); }
     // Стекло сохнет само, поэтому подпитываем его три раза в секунду. 24: луч держат — пятно сжимается.

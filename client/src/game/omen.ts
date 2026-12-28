@@ -43,9 +43,10 @@ export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
     case 21: return set(out, WARM, 0.6 + 0.8 * beat(t, 3.4), 0.85, 0.12, 0.008 * beat(t, 3.4));
     case 22: return set(out, COOL, 0.6 + 0.8 * beat(t, 3.1), 0.85, 0.25, 0.008 * beat(t, 3.1));
     // Свет через запотевшее стекло ложится на раму и шторы: с другого конца вагона самого пятна не видно.
-    case 23: case 35: return set(out, COOL, 0.7 + 0.7 * breath, 1, 0.02, 0);
-    case 24: return set(out, PALE, 1.8, 1, 0.02, 0);
-    case 61: return set(out, COOL, 0.8, 1, 0.05, 0);
+    case 23: case 35: return set(out, COOL, 2 + 2.5 * breath, 1.2, 0.02, 0);
+    case 24: return set(out, PALE, 5.5, 1.2, 0.02, 0);
+    case 31: return set(out, WARM, 1 + 2.5 * (0.5 + 0.5 * Math.sin(t * 2.1)), 1.1, 0.02, 0);
+    case 61: return set(out, COOL, 1.8 + 3 * beat(t, 2.9), 1.1, 0.02, 0);
     case 30: case 37: return set(out, WARM, 5 + 2.5 * breath, 1.05, 0.01, 0);
     case 32: return set(out, AMBER, 0.5 + 1.2 * beat(t, 2.4), 0.6, 0.2, 0.008 * beat(t, 2.4));
     case 33: return set(out, PALE, 0.7, 0.6, 0.5, 0.004 + 0.004 * breath);
