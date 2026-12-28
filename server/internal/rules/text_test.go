@@ -2,6 +2,7 @@ package rules
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -28,6 +29,15 @@ func TestWords(t *testing.T) {
 	add("*.go", `"(hint\.\w+)"`, "")
 	add(data+"dialogs/*.json", `"((?:scene|vira|note|look|hear)\.[\w.]+)"`, "")
 	add(data+"chapters/*.json", `"((?:scene|vira|hint)\.[\w.]+)"`, "")
+	// These keys are formatted at runtime, out of reach of the literal scan.
+	for _, id := range []int{2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16} {
+		keys[fmt.Sprintf("hint.night_%d", id)] = "early.go, late.go"
+	}
+	for i := range partPlaces {
+		for _, label := range []string{"name", "effect"} {
+			keys[fmt.Sprintf("night.up%d.%s", 40+i, label)] = "parts.go"
+		}
+	}
 	_, r := newGame(t, 1)
 	for _, q := range r.ch.Quests {
 		keys["quest."+q.key], keys["quest."+q.key+".hint"] = "quests", "quests"
@@ -45,7 +55,7 @@ func TestWords(t *testing.T) {
 			}
 		}
 		for k, f := range keys {
-			if words[k] == nil {
+			if words[k] == nil || words[k] == "" {
 				t.Errorf("%s: no words for %s from %s", l, k, f)
 			}
 		}
