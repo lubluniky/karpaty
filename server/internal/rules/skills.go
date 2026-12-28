@@ -25,6 +25,7 @@ type skillState struct {
 	Pair          uint8
 	Until         float64
 	First, Linked bool
+	PairHint      [2]bool
 }
 
 func (r *Rules) skill(p *game.Player) *skillSeat {

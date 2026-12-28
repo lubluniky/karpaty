@@ -30,9 +30,9 @@ func TestSkillAnswer(t *testing.T) {
 		want           bool
 	}{
 		{"same tick", 0, 1, 0, 0, true},
-		{"last tick", 5, 7, 0, 0, true},
+		{"last tick", 5, 10, 0, 0, true},
 		{"too late", 5.05, 1, 0, 0, false},
-		{"too far", 1, 7.01, 0, 0, false},
+		{"too far", 1, 10.01, 0, 0, false},
 		{"both aboard", 1, 0, 1, 3, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -73,7 +73,7 @@ type Mon struct {
 	Cover      coverMark
 	Stalk      stalkMark `json:",omitzero"`
 
-	// Hits and timely saves count even if the rush has ended.
+	// Keep the number of hits even when the rush has ended.
 	YardContacts uint8 `json:",omitzero"`
 
 	ring   bool    // only goes round the prey: there are enough of others
