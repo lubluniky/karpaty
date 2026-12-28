@@ -67,6 +67,8 @@ export const SPARKS: Readonly<Record<number, readonly [every: number, kind: stri
 export const WON = new Set(['hint.night_glass', 'hint.night_cache']);
 /** «night.up43.name» приходит в тот миг, когда улучшение взяли; возвращает 40–47 или 0. */
 export const taken = (key: string): number => { const m = /^night\.up(4[0-7])\.name$/.exec(key); return m ? +m[1]! : 0; };
+/** 34: открытую дверь мотает сквозняком, 0–1; закрытая стоит и только дрожит. */
+export const draught = (t: number, open: boolean): number => (open ? 1 - (0.24 + 0.16 * Math.sin(t * 1.9) + 0.06 * Math.sin(t * 5.3)) * smooth(0, 0.8, t) : 0);
 /** Насколько близко лицо к стеклу, 0–1: свет зовёт его за две секунды, темнота отпускает за три. */
 export const lure = (near: number, lit: boolean, dt: number): number => Math.min(1, Math.max(0, near + (lit ? dt / 2 : -dt / 3)));
 /** С какого края экрана подписать то, чего не видно: 1 справа, −1 слева. angle — угол от взгляда, −π…π. Почти за спиной держим прежний край, иначе подпись скачет. */

@@ -7,7 +7,7 @@ import type { Art, Audio } from './art.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import { ease } from './math.ts';
-import { CALL, held, lampOf, lure, nightly, offered, omen, shift, sideOf, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
+import { CALL, draught, held, lampOf, lure, nightly, offered, omen, shift, sideOf, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
 import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
 import type { Ui } from '../ui/types.ts';
@@ -59,10 +59,12 @@ export class Night {
     // Вторая лампа отвечает через полпериода: её черёд ждём, а не звеним в один голос.
     if (s.say !== null) { if ((fx === 30 || fx === 37) && v.name === 'lamp' && e.frame !== 1) m.due = m.t + CALL / 2; else this.say(s.say, v); }
     if (m.pane && (fx < 23 || fx > 24)) { this.wiping.push({ f: e.frame, id: m.pane, t: 0 }); if (was === 31) this.roll.saloons.get(e.frame)?.lurk(m.pane, -1); if (was === 61) this.roll.frost(e.frame, 0, false, m.pane); m.pane = ''; }
+    if (was === 34) this.door(e, e.state & 2 ? 1 : 0);
     if (v.name === 'window' && fx) m.pane = this.pane(e);
     // Рама приняла удар: стекло вздрогнуло, с дерева слетела пыль, вблизи это чувствуется и телом.
     if (fx === 25 && !late) { this.roll.shiver(e.frame, e.z, 1.6, 0.8); this.art.fx.burst('dust', this.p.set(v.x, v.y + 0.3, v.z), UP); if (v.d2 < 25) this.eyes.shake(0.22); }
   }
+  private door(e: NetEntity, k: number): void { const q = car(e.frame)?.doors?.find((d) => Math.abs(d.x - e.x) < 0.7 && Math.abs(d.z - e.z) < 0.7); if (q) this.roll.view.setDoor(e.frame - 1, q.id, k); }
   private say(fx: number, v: Seen): void { this.audio.night?.(fx, { x: v.x, y: v.y, z: v.z }, v.e.frame, v.id); }
   private pane(e: NetEntity): string { let best = 0.8, id = ''; for (const w of this.roll.sills(e.frame)) { const d = Math.hypot(w.x - e.x, w.z - e.z); if (d < best) { best = d; id = w.id; } } return id; }
 
@@ -70,6 +72,7 @@ export class Night {
   private show(m: Mark, dt: number): void {
     const { v, fx, t } = m, e = v.e, r = this.roll; if (v.d2 > 900) return;
     const s = SPARKS[fx]; if (s) { const k = Math.floor(t / s[0]); if (k !== m.beat) { m.beat = k; if (v.d2 < 300) { this.p.set(v.x, v.y + (v.name === 'sign' ? 0.9 : v.name === 'lamp' ? -0.12 : 0.12), v.z); this.art.fx.burst(s[1], this.p, UP); } } return; }
+    if (fx === 34) { this.door(e, draught(t, (e.state & 2) !== 0)); return; }
     if (fx === 61) { r.frost(e.frame, 1, t < 0.1, m.pane); return; }
     if (fx !== 23 && fx !== 24 && fx !== 31 && fx !== 35) return;
     if (fx === 31) { m.near = lure(m.near, this.beam(v), dt); r.saloons.get(e.frame)?.lurk(m.pane, m.near); }
