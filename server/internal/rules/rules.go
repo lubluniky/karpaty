@@ -224,6 +224,7 @@ func (r *Rules) begin() {
 	}
 	r.s.Engine = Engine{S: r.ch.Track.Start, Fire: b.StartFire, Water: b.StartWater, Pressure: b.StartPressure, Brake: 100, Hand: true}
 	r.s.Events.Upgrade = old.Events.Upgrade
+	r.s.Events.CabReady = old.Events.CabReady
 	r.s.Deck = nightDeck{Seed: old.Deck.Seed, Plan: old.Deck.Plan, Parts: old.Deck.Parts, Mounted: old.Deck.Mounted}
 	g.Train.S = r.s.Engine.S
 	for i := range r.ch.Track.Stops {
