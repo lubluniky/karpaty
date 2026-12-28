@@ -14,32 +14,32 @@ const (
 )
 
 type personDef struct {
-	ID, Fig                                uint8
-	Key, Item                              string
-	Cooldown, Duration, Radius             float32
-	Warmth, FuelScale, SprintScale         float32
-	Limit                                  int
-	DangerRadius, RestScale                float32
-	ChopBonus                              uint8
-	Heal, DamageScale, Revive, RegenScale  float32
-	Cone, BeamScale, BoostScale, WorkScale float32
-	Stun, StunRadius, Stamina, RestDelay   float32
+	ID, Fig                                                 uint8
+	Key, Item                                               string
+	Cooldown, Duration, Radius                              float32
+	Warmth, FuelScale, SprintScale, Fire, FireRadius, FitHP float32
+	Limit                                                   int
+	DangerRadius, RestScale                                 float32
+	ChopBonus                                               uint8
+	Heal, DamageScale, Revive, RegenScale                   float32
+	Cone, BeamScale, BoostScale, WorkScale                  float32
+	Stun, StunRadius, Stamina, RestDelay                    float32
 }
 
 type pairDef struct {
 	ID, A, B                                                      uint8
 	Key                                                           string
-	Duration, Radius, Delay, Stun, HealRate, Cone, Stamina        float32
+	Duration, Radius, Delay, Stun, HealRate, Near, Stamina        float32
 	Limit                                                         int
 	SpeedScale, WorkScale, Revive, ReviveHP, Grace, MinHP, Linger float32
 }
 
 type rosterDef struct {
-	Version                  int
-	ComboWindow, ComboRadius float32
-	Heroes                   []personDef
-	Pairs                    []pairDef
-	pairID                   [7][7]uint8
+	Version                                    int
+	ComboWindow, ComboRadius, PracticeCooldown float32
+	Heroes                                     []personDef
+	Pairs                                      []pairDef
+	pairID                                     [7][7]uint8
 }
 
 func (d *rosterDef) person(id uint8) *personDef {
@@ -62,7 +62,7 @@ func (d *rosterDef) pair(a, b uint8) *pairDef {
 
 func (d *rosterDef) validate() error {
 	keys := [...]string{"stoker", "ranger", "medic", "signal", "attendant", "traveller"}
-	if d.Version != 1 || len(d.Heroes) != len(keys) || len(d.Pairs) != len(keys)*(len(keys)-1)/2 || d.ComboWindow <= 0 || d.ComboRadius <= 0 {
+	if d.Version != 1 || len(d.Heroes) != len(keys) || len(d.Pairs) != len(keys)*(len(keys)-1)/2 || d.ComboWindow <= 0 || d.ComboRadius <= 0 || d.PracticeCooldown <= d.ComboWindow {
 		return fmt.Errorf("heroes.json: expected v1, six heroes, fifteen pairs and a positive window and range")
 	}
 	for i, h := range d.Heroes {
@@ -72,11 +72,11 @@ func (d *rosterDef) validate() error {
 		var valid bool
 		switch h.ID {
 		case stoker:
-			valid = h.Warmth > 0 && h.FuelScale > 1 && h.SprintScale > 1
+			valid = h.Fire > 0 && h.FireRadius > 0 && h.Warmth > 0 && h.FuelScale > 1 && h.SprintScale > 1
 		case ranger:
 			valid = h.Limit > 0 && h.ChopBonus > 0 && h.DangerRadius > 0 && h.DangerRadius < h.Radius && h.RestScale > 0 && h.RestScale < 1
 		case medic:
-			valid = h.Heal > 0 && h.DamageScale > 0 && h.DamageScale < 1 && h.Revive > 0 && h.RegenScale > 0 && h.RegenScale < 1
+			valid = h.FitHP > 0 && h.Stamina > 0 && h.Heal > 0 && h.DamageScale > 0 && h.DamageScale < 1 && h.Revive > 0 && h.RegenScale > 0 && h.RegenScale < 1
 		case signal:
 			valid = h.Cone > 0 && h.Cone <= 1 && h.BeamScale > 1 && h.BoostScale > h.BeamScale && h.WorkScale > 1
 		case attendant:
@@ -103,7 +103,7 @@ func (d *rosterDef) validate() error {
 			case 2:
 				valid = p.HealRate > 0
 			case 3:
-				valid = p.Cone > 0 && p.Cone <= 1 && p.Radius > 0
+				valid = p.Radius > 0
 			case 4, 13:
 				valid = p.Radius > 0
 			case 5:
@@ -117,7 +117,7 @@ func (d *rosterDef) validate() error {
 			case 9:
 				valid = p.SpeedScale > 1 && p.WorkScale > 0 && p.WorkScale < 1
 			case 10:
-				valid = p.HealRate > 0 && p.Radius > 0
+				valid = p.HealRate > 0 && p.Radius >= p.Near && p.Near > 0
 			case 11:
 				valid = p.Revive > 0 && p.ReviveHP > 0
 			case 12:
