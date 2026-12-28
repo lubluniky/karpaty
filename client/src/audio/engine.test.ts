@@ -8,7 +8,7 @@ class Param { value = 0; setTargetAtTime(v: number): this { this.value = v; retu
 let cut = 0, live = 0;
 class Node0 { gain = new Param(); frequency = new Param(); Q = new Param(); positionX = new Param(); positionY = new Param(); positionZ = new Param(); threshold = new Param(); knee = new Param(); ratio = new Param(); attack = new Param(); release = new Param(); playbackRate = new Param(); from = 0; till = 0; loop = false; onended: (() => void) | null = null;
   connect(n: unknown): unknown { return n; } disconnect(): void { /* пусто */ }
-  start(t = 0, _o = 0, d = 1e9): void { this.from = Math.max(t, ctx.currentTime); this.till = this.from + d; if (d < 1e9) live++; }
+  start(t = 0, _o = 0, d = 1e9): void { this.from = Math.max(t, ctx.currentTime); this.till = this.from + d / (this.playbackRate.value || 1); /* быстрее лента — раньше конец */ if (d < 1e9) live++; }
   /** Остановили посреди звука — обрыв. */ stop(): void { if (this.till < 1e8 && this.from <= ctx.currentTime && this.till > ctx.currentTime + 0.01) cut++; } }
 const buffer = (n: number, r: number): unknown => { const d = new Float32Array(n); const k = Math.round(0.1 * r); if (k < n) d[k] = 0.7; return { length: n, sampleRate: r, duration: n / r, getChannelData: () => d }; };
 const make = (): Node0 => new Node0();
