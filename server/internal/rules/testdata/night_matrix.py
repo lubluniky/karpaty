@@ -53,8 +53,12 @@ def main():
         key = ch, seed, pair, mode, skill, policy
         check(key not in grid, "duplicate game")
         grid.add(key)
-        seats.setdefault(key[:-1], who)
-        check(seats[key[:-1]] == who, "seats differ between control and experiment")
+        # A matched itinerary uses the same seats across chapters, profiles
+        # and both button policies. Check the comparison itself even in pilots.
+        check(seats.setdefault((pair, seed), who) == who, "seats changed within a night")
+        first = r.get("FirstDown", 0)
+        check((r["Falls"] == 0 and first == 0) or (r["Falls"] > 0 and 0 < first <= 60*r["Min"] + .01),
+              "invalid first fall time")
         groups[ch, mode, skill, policy].append(r)
         check("Saved" in r and "Ordinary" in r and "Plan" in r, "missing instrumentation")
         check(0 <= r.get("Ordinary", 0) <= r["Blows"], "ordinary blows")
@@ -104,6 +108,9 @@ def main():
         expected = set(itertools.product(range(1, 6), seeds, range(1, 16), (1, 2), ((0, 0), (.5, .5), (.6, 0)), ("off", "react")))
         print("missing",len(expected-grid),"unexpected",len(grid-expected))
         check(grid == expected, "incomplete grid")
+        for i, pair in enumerate(pairs, 1):
+            order = collections.Counter(seats.get((i, seed)) for seed in seeds)
+            check(order[pair] == order[pair[::-1]], f"unbalanced seats for pair {i}")
         check(all(5 <= len(s) <= 6 for s in actual.values()), "fewer than five encounters actually shown")
         print("actual encounters per itinerary", sorted(collections.Counter(map(len, actual.values())).items()))
         print("distinct actual nights", len({tuple(sorted(s)) for s in actual.values()}))
@@ -127,6 +134,13 @@ def main():
     print("chapter mode skill policy | games falls falls/100 wipes worst blows ordinary saved/presses saved/uses first-aid median(min)")
     for k,g in sorted(groups.items()):
         print(*k, "|", *report(g))
+    print("first fall, ch 1 | mode skill policy games-with-fall before-180s min(s) median(s)")
+    for (ch,mode,skill,policy), g in sorted(groups.items()):
+        if ch != 1:
+            continue
+        times = [r["FirstDown"] for r in g if r.get("FirstDown")]
+        print("first", mode, skill, policy, len(times), sum(t < 180 for t in times),
+              round(min(times),2) if times else "—", round(statistics.median(times),2) if times else "—")
     for ch in range(1, 5):
         a,b = (groups[ch,2,(.5,.5),p] for p in ("off","react"))
         if not a or not b:

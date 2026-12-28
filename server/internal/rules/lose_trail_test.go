@@ -38,3 +38,28 @@ func TestNightLostTrail(t *testing.T) {
 		}
 	}
 }
+
+func TestNightWitness(t *testing.T) {
+	for _, ch := range []uint8{1, 3} {
+		s := rescueScene(t, ch, stoker)
+		for _, tc := range []struct {
+			name       string
+			dist, wind float32
+			wait       bool
+		}{{"near", 2, 0, true}, {"committed", 2, .2, false}, {"distant", 8, 0, false}} {
+			t.Run(fmt.Sprintf("%d/%s", ch, tc.name), func(t *testing.T) {
+				e := s.appear(modeCome, s.foe.WX+tc.dist, s.foe.WZ)
+				if ch == 3 {
+					s.g.SetFrame(e, 2, 0, s.foe.Y, s.foe.Z-tc.dist)
+					s.become(e, modeIn)
+				}
+				m := mon(e)
+				m.Cool, m.Wind = 0, tc.wind
+				s.loseTrail(s.foe)
+				if (m.Cool >= 6) != tc.wait || m.Wind != tc.wind {
+					t.Fatalf("witness recovery %.2f wind %.2f", m.Cool, m.Wind)
+				}
+			})
+		}
+	}
+}
