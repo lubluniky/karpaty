@@ -326,7 +326,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 	// a paused world keeps ticking but its game clock does not advance.
 	for ticks := 0; ticks < limit*game.Rate && g.Now < float64(limit) && !end(); ticks++ {
 		if roster != nil {
-			roster.press(g)
+			roster.press(g, r)
 		}
 		step()
 		n := r.count.attackers

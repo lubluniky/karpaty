@@ -66,12 +66,13 @@ func (o *rosterRow) choose(t testing.TB, g *game.Game, r *Rules) {
 	if *rosterReverse {
 		o.Who[0], o.Who[1] = o.Who[1], o.Who[0]
 	}
-	a := g.Players[0]
-	g.Do(a, &proto.Act{Do: proto.DoMode, Has: proto.ActHasN, N: uint16(o.Mode)})
+	// Start from the chosen seats, as in castForTest. This harness tests
+	// gameplay, not negotiation of the two choices over the network.
+	g.World.Mode = uint8(o.Mode)
 	for _, p := range g.Players {
-		g.Do(p, &proto.Act{Do: proto.DoChoose, Has: proto.ActHasN | proto.ActHasItem, N: uint16(o.Who[p.Hero]), Item: 1})
+		p.Who = o.Who[p.Hero]
 	}
-	g.Do(a, &proto.Act{Do: proto.DoChoose, Has: proto.ActHasItem, Item: 3})
+	g.Do(g.Players[0], &proto.Act{Do: proto.DoChoose, Has: proto.ActHasItem, Item: 3})
 	for _, p := range g.Players {
 		if !p.Online || p.Who != o.Who[p.Hero] || p.Eye != 0 || int(g.World.Mode) != o.Mode {
 			t.Fatalf("choice failed: seat %d, who %d, eye %d, mode %d", p.Hero, p.Who, p.Eye, g.World.Mode)
@@ -81,12 +82,12 @@ func (o *rosterRow) choose(t testing.TB, g *game.Game, r *Rules) {
 
 // Both try together when ready, even if apart. Never consume a random
 // number from either bot or the world to schedule an attempt.
-func (o *rosterRow) press(g *game.Game) {
-	if !o.Ability || g.Tick == 0 || g.Tick%game.Rate != 0 {
+func (o *rosterRow) press(g *game.Game, r *Rules) {
+	if !o.Ability || o.Ch == 5 || g.Tick == 0 || g.Tick%game.Rate != 0 || r.quietHands() {
 		return
 	}
 	for _, p := range g.Players {
-		if !p.Online || hero(p).Down > 0 || p.Self.Cool > 0 {
+		if !r.up(p) || p.Self.Cool > 0 || r.ticket(p.Self.Held) && !r.shown() {
 			return
 		}
 	}
@@ -155,6 +156,9 @@ func TestRosterRuns(t *testing.T) {
 		wg.Go(func() {
 			for row := range jobs {
 				row.play(t)
+				if row.Done && row.Ability && row.Ch < 5 && row.Combos == 0 {
+					t.Errorf("no combo: chapter %d, pair %d, mode %d, seed %d", row.Ch, row.Pair, row.Mode, row.Seed)
+				}
 				mu.Lock()
 				if err == nil {
 					err = enc.Encode(row)
@@ -225,6 +229,25 @@ func TestRosterRunsGrid(t *testing.T) {
 		}
 		if n != want {
 			t.Fatalf("game %v visited %d times, want %d", k, n, want)
+		}
+	}
+}
+
+// Two seconds cannot finish chapter 1. They include exactly one opportunity
+// for both players to press, close enough to trigger a single answer.
+func TestRosterRunsTimeout(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		o := rosterRow{Ch: 1, Pair: 6, Mode: 2, Seed: 17, Limit: 2, Ability: enabled}
+		o.play(t)
+		if o.Done || !o.Timeout || o.Stuck == "" || o.Min*60 < 2 || o.Min*60 > 2.05 {
+			t.Fatalf("expected a timed-out game: %+v", o)
+		}
+		n := 0
+		if enabled {
+			n = 1
+		}
+		if o.Buttons != [2]int{n, n} || o.Uses != 2*n || o.Combos != n {
+			t.Fatalf("wrong counts: %+v", o)
 		}
 	}
 }
