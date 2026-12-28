@@ -529,7 +529,11 @@ func newCh2(t testing.TB, seed int64, heroes int, save string) *pair2 {
 }
 
 func (c *pair2) play(t testing.TB, sec float64) bool {
-	return c.run(t, sec, func(i int, _ *bot) {
+	return c.run(t, sec, c.turns(t))
+}
+
+func (c *pair2) turns(t testing.TB) func(int, *bot) {
+	return func(i int, _ *bot) {
 		w := c.w[i]
 		if c.g.Now < c.late {
 			return
@@ -543,7 +547,7 @@ func (c *pair2) play(t testing.TB, sec float64) bool {
 		if at := yCell(w.p.X, w.p.Z); w.p.Frame == 0 && at >= 0 && w.y.solid[at] {
 			t.Fatalf("%s is in a wall at %.2f %.2f, %.0f s", w.p.Name, w.p.X, w.p.Z, w.g.Now)
 		}
-	})
+	}
 }
 
 func (c *pair2) report(t testing.TB) string {
