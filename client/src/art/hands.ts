@@ -45,6 +45,8 @@ export const iron = (): Object3D => { const g = new Group(), b = new CylinderGeo
 
 const ONCE = new Set(['board', 'attack', 'chop', 'hit', 'throw', 'gather', 'pull', 'stoke', 'shoot', 'dodge']);
 /** Своего клипа нет: держим, как похожую вещь. */ const LIKE: Record<string, string> = { nailgun: 'hammer' };
+/** Держим левой: ответная вещь тогда справа, иначе слева от топорища. */
+const LEFTY = new Set(['flashlight', 'lantern', 'ticket_left']);
 /** Клипы способностей (hands-gifts.glb): у них есть ходы крышки, рычага, стрелки и сила жара. */
 interface Gifts { clips: AnimationClip[]; info: ModelInfo & { parts?: Record<string, Record<string, [number, number][]>>; mv?: Record<string, Record<string, Way>> } }
 export class Hands implements HandsView {
@@ -73,7 +75,7 @@ export class Hands implements HandsView {
   ability(who: number, kind: number): void { const n = `${GIFTS[who]}_use`, k = kind ? `${n}${kind + 1}` : n; this.anim = 0; this.start(this.acts.has(k) ? k : n, true, true); }
   /** Сколько идёт клип и когда щелчок, с. null — клипы ещё едут. */
   timing(who: number, kind: number): { dur: number; hit: number } | null { const c = this.gifts?.info.clips as Record<string, { dur: number; hit?: number }> | undefined, n = `${GIFTS[who]}_use`, k = (kind && c?.[`${n}${kind + 1}`]) || c?.[n]; return k ? { dur: k.dur, hit: k.hit ?? 0 } : null; }
-  answer(on: boolean): void { this.waiting = on; }
+  answer(on: boolean): void { this.waiting = on; } private side = 0.05;
   /** Бинт на левом запястье: держится, пока идёт лечение. */
   wrap(on: boolean): void { this.bound = on; }
   /** Точка света или звука на вещи, в мире. */
@@ -102,7 +104,7 @@ export class Hands implements HandsView {
     if (use && this.held) drive(this.held, g?.mv?.[id], way, t);
     const tie = way?.wrap ? course(way.wrap, t) : this.bound ? 1 : 0; this.tie += (tie - this.tie) * Math.min(1, dt * (way?.wrap ? 60 : 5)); this.sleeve?.wrap(this.tie);
     // Ответ: вещь показывается у нижнего края и подрагивает. В руках остаётся то, что было.
-    this.wait += ((this.waiting && !use ? 1 : 0) - this.wait) * Math.min(1, dt * 9); const b = this.belt; if (b) { this.soften(b); const w = this.wait; b.visible = w > 0.02; if (b.visible) { const c = this.clock, k = Math.max(0, Math.sin(c * 4.4)) ** 3; b.position.set(0.05 + Math.sin(c * 47) * 0.0011 * k, -0.176 - 0.15 * (1 - w) + Math.sin(c * 61) * 0.0013 * k, -0.47); b.rotation.set(0.42, 0.3, Math.sin(c * 53) * 0.035 * k + Math.sin(c * 2.2) * 0.03); } }
+    this.wait += ((this.waiting && !use ? 1 : 0) - this.wait) * Math.min(1, dt * 9); const b = this.belt; if (b) { this.soften(b); const w = this.wait; if (!b.visible) this.side = !this.item || LEFTY.has(this.item) ? 0.05 : -0.05; b.visible = w > 0.02; if (b.visible) { const c = this.clock, k = Math.max(0, Math.sin(c * 4.4)) ** 3; b.position.set(this.side + Math.sin(c * 47) * 0.0011 * k, -0.176 - 0.15 * (1 - w) + Math.sin(c * 61) * 0.0013 * k, -0.47); b.rotation.set(0.42, 0.3, Math.sin(c * 53) * 0.035 * k + Math.sin(c * 2.2) * 0.03); } }
     const lit = way?.glow ? course(way.glow, t) : 0.12; if (use && this.held !== this.lamp && this.held?.userData.soft) { this.lamp = this.held; this.glow = glowing(this.held!); } if (use) for (const m of this.glow) m.emissiveIntensity = 0.5 + 2.6 * lit;
     const s = this.sleeve; if (s) { if (id === 'warmer' && way?.glow && this.held && this.body?.parent) { this.held.localToWorld(this.spot.set(0, 0.024, 0)); this.root.parent?.parent?.worldToLocal(this.spot); s.heat(this.spot.x, this.spot.y, this.spot.z, lit * (1 + 0.10 * Math.sin(this.clock * 31) + 0.07 * Math.sin(this.clock * 47))); } else s.heat(0, 0, 0, 0); }
   }

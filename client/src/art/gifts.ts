@@ -104,8 +104,16 @@ function embers(c: MeshStandardMaterial, m: Mesh): void {
       ['#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float r = length( vBed ), n = eN( vBed * 5.5 + 3.0 ) * 0.62 + eN( vBed * 17.0 ) * 0.38, h = smoothstep( 0.24, 0.80, n + 0.16 - 0.30 * r * r ); totalEmissiveRadiance *= mix( vec3( 0.045, 0.018, 0.010 ), vec3( 0.62, 0.62, 0.70 ), h * h ); }']]);
   };
 }
+/** Стекло динамо-фонаря светлеет вместе с лампочкой: к середине ярче, к ободу тает. */
+function shine(c: MeshStandardMaterial, m: Mesh): void {
+  m.geometry.computeBoundingSphere(); const b = m.geometry.boundingSphere!, u = { value: new Vector4(b.center.x, b.center.y, b.center.z, 1 / b.radius) }; c.emissive.setRGB(1, 0.68, 0.34); c.customProgramCacheKey = () => 'gift-shine';
+  c.onBeforeCompile = (p) => {
+    p.uniforms.uBed = u; p.vertexShader = swap(p.vertexShader, [['#include <common>', '#include <common>\nuniform vec4 uBed; varying vec3 vBed;'], ['#include <begin_vertex>', '#include <begin_vertex>\nvBed = ( position - uBed.xyz ) * uBed.w;']]);
+    p.fragmentShader = swap(p.fragmentShader, [['#include <common>', '#include <common>\nvarying vec3 vBed;'], ['#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float r = length( vBed ), k = 0.10 + 1.1 * exp( - r * r * 5.0 ); totalEmissiveRadiance *= k; diffuseColor.a = max( diffuseColor.a, saturate( k * emissive.r * 0.28 ) ); }']]);
+  };
+}
 /** Светится внутри вещи (glow.*). Материалы только этой вещи: у второго игрока и у пояса такая же модель, а жар свой. */
-export const glowing = (o: Object3D): MeshStandardMaterial[] => { const own = new Map<Material, MeshStandardMaterial>(); o.traverse((n) => { const m = n as Mesh, s = m.material as MeshStandardMaterial | undefined; if (!m.isMesh || !s || !/^glow/.test(s.name)) return; let c = own.get(s); if (!c) { own.set(s, c = s.clone()); if (s.name === 'glow.coals') embers(c, m); } m.material = c; }); return [...own.values()]; };
+export const glowing = (o: Object3D): MeshStandardMaterial[] => { const own = new Map<Material, MeshStandardMaterial>(), lamp = !!o.getObjectByName('glow.lamp'); o.traverse((n) => { const m = n as Mesh, s = m.material as MeshStandardMaterial | undefined; if (!m.isMesh || !s || !(lamp ? /^glow|^glass/ : /^glow/).test(s.name)) return; let c = own.get(s); if (!c) { own.set(s, c = s.clone()); if (s.name === 'glow.coals') embers(c, m); else if (s.name.startsWith('glass')) shine(c, m); } m.material = c; }); return [...own.values()]; };
 type Keys = readonly (readonly [number, number])[];
 /** Ход частей вещи: поворот, сдвиг или натяжение (лента бинта). stretch — вдоль какой оси тянется, доля 1 — длина как в модели. */
 export type Way = Move & { stretch?: 'x' | 'y' | 'z' };
