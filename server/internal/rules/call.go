@@ -5,11 +5,13 @@ import (
 	"karpaty/internal/proto"
 )
 
-// The point stays in the caller's seat, in its original frame. Freeze may
+// Keep an independent point per listener. A second whistle during the
+// first practice echo cannot move it to the new location. Freeze may
 // outlast the whistle. A past, nonzero Freeze also records a spent beam.
 type callMark struct {
 	Until, Freeze float64
-	Seat          uint8
+	Seat, Frame   uint8
+	X, Z          float32
 	Line          bool
 }
 
@@ -122,6 +124,16 @@ func (r *Rules) pairCall(a, b *game.Player, d *pairDef) {
 			}
 		}
 	case 8:
+		// The ring replaces the ordinary whistle. A listener just outside
+		// the shorter range must not keep running to the old point.
+		for _, e := range r.mons {
+			m := mon(e)
+			if m.Call.Until > r.g.Now && m.Call.Seat == a.Hero {
+				m.Call = callMark{}
+				m.think = 0
+				e.Fx = 0
+			}
+		}
 		r.lure(a, d.Radius, d.Limit, until, true)
 	case 11:
 		for _, e := range r.mons {
@@ -204,7 +216,7 @@ func (r *Rules) lure(p *game.Player, radius float32, limit int, until float64, l
 		}
 		r.breakGrip(best)
 		m := mon(best)
-		m.Call = callMark{Until: until, Seat: p.Hero, Line: line}
+		m.Call = callMark{Until: until, Seat: p.Hero, Frame: point.Frame, X: point.X, Z: point.Z, Line: line}
 		best.Fx = ranger
 		if line {
 			m.Call.Freeze = until
@@ -229,8 +241,7 @@ func (r *Rules) called(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float3
 		m.think = 0
 		return false
 	}
-	point := &r.s.Skills.Seats[c.Seat]
-	x, _, z := r.g.WorldOf(point.Frame, point.X, point.Y, point.Z)
+	x, _, z := r.g.WorldOf(c.Frame, c.X, 0, c.Z)
 	if c.Freeze == 0 && r.linked(7) && s.lit && s.by != nil {
 		if by, _ := r.lit(e); by != nil {
 			c.Freeze = r.g.Now + float64(r.duo(7).Stun)
@@ -269,11 +280,11 @@ func (r *Rules) called(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float3
 		}
 		return true
 	}
-	r.followCall(e, m, d, s, dt, point, x, z)
+	r.followCall(e, m, d, s, dt, c, x, z)
 	return true
 }
 
-func (r *Rules) followCall(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32, point *skillSeat, x, z float32) {
+func (r *Rules) followCall(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32, point *callMark, x, z float32) {
 	if m.Mode == modeIn && r.driven(e, m, d, s, dt) {
 		return
 	}
