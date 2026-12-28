@@ -35,7 +35,7 @@ export const MARKS = 4;
 /** Ночные вещи (game/night.ts): отсвет и мелкая дрожь вокруг точки. Не лампа: мест у движка не занимает, теней и вызовов не прибавляет, а слитую обстановку вагона иначе не тронуть. */
 export const markU = {
   /** место в сцене и 1/радиус */ uMarkAt: { value: many(MARKS, () => new Vector4(0, -1e4, 0, 1)) },
-  /** цвет × сила, w — доля металлического блеска; меньше нуля — ровное пятно с краем */ uMarkGlow: { value: many(MARKS, () => new Vector4()) },
+  /** цвет × сила, w — доля металлического блеска; меньше нуля — пятно только на полу, край мягкий */ uMarkGlow: { value: many(MARKS, () => new Vector4()) },
   /** сдвиг вершин в этом кадре, м */ uMarkShake: { value: many(MARKS, () => new Vector3()) },
   /** x — сколько занято; 0 — шейдер их не считает */ uMarkInfo: { value: one(new Vector2()) },
 };
@@ -421,7 +421,8 @@ if ( uMarkInfo.x > 0.5 ) {
 // И светится сама: рассеянный отсвет её же цветом и блик навстречу взгляду, поэтому видно и со стороны, куда лампа не достаёт.
 patch('lights_fragment_end', '#if defined( RE_IndirectDiffuse )', /* glsl */`#if defined( USE_FOG ) && ! defined( HANDS )
 if ( uMarkInfo.x > 0.5 ) for ( int i = 0; i < ${MARKS}; i ++ ) {
-  float zNear = 1.0 - smoothstep( uMarkGlow[ i ].w < 0.0 ? 0.86 : 0.0, 1.0, distance( vFogWorld, uMarkAt[ i ].xyz ) * uMarkAt[ i ].w ), zFace = saturate( dot( geometryNormal, geometryViewDir ) );
+  float zNear = 1.0 - smoothstep( uMarkGlow[ i ].w < 0.0 ? 0.35 : 0.0, 1.0, distance( vFogWorld, uMarkAt[ i ].xyz ) * uMarkAt[ i ].w ), zFace = saturate( dot( geometryNormal, geometryViewDir ) );
+  if ( uMarkGlow[ i ].w < 0.0 ) zNear *= smoothstep( 0.3, 0.75, inverseTransformDirection( geometryNormal, viewMatrix ).y ); // круг под ногами: ножки верстака и ведро под ним не загораются
   reflectedLight.indirectDiffuse += uMarkGlow[ i ].rgb * zNear * ( diffuseColor.rgb * ( 0.35 + 0.65 * zFace ) + max( uMarkGlow[ i ].w, 0.0 ) * pow( zFace, 12.0 ) );
 }
 #endif

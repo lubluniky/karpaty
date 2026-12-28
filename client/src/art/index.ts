@@ -12,6 +12,7 @@ import { Mavka } from './mavka.ts';
 import { Loner } from './loner.ts';
 import { near } from './near.ts';
 import { createTag } from './tag.ts';
+import { lying } from './lying.ts';
 import { Glint } from './glint.ts';
 import { Train, UNITS } from './train.ts';
 import { viraPose } from './vira.ts';
@@ -83,7 +84,7 @@ export function createProp(kind: string, variant = 0): PropView {
   };
   let kerf: Kerf | null = null;
   let glint: Glint | null = null;
-  const root = item(variant ? `${kind}-${variant}` : LIES[kind] ?? kind, (o, mv, info) => { if (kind === 'place1') o.add(createTag(0.568, 0.117)); if (kind === 'crank_broken') glint = new Glint(o, [0, 0.02, 0.1]); kerf?.dress(o); fill(o, info, fills); o.traverse((n) => { const m = n.name.startsWith('mv.') ? mv[n.name.slice(3)] : undefined; if (m) parts.push({ o: n, m, p: n.position.clone() }); }); apply(); });
+  const root = item(variant ? `${kind}-${variant}` : LIES[kind] ?? kind, (o, mv, info) => { if (kind === 'place1') o.add(createTag(0.568, 0.117)); if (kind.startsWith('ticket')) lying(o); if (kind === 'crank_broken') glint = new Glint(o, [0, 0.02, 0.1]); kerf?.dress(o); fill(o, info, fills); o.traverse((n) => { const m = n.name.startsWith('mv.') ? mv[n.name.slice(3)] : undefined; if (m) parts.push({ o: n, m, p: n.position.clone() }); }); apply(); });
   if (kind === 'fallen_tree') { level = 0; kerf = new Kerf(root as Group, (k, at, dir) => fx.burst(k, at, dir)); }
   return {
     root, setLevel(k) { level = moved = k; apply(); }, setDamage(k) { hurt = k; apply(); }, hit() { shake = 1; },

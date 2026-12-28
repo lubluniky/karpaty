@@ -1,0 +1,57 @@
+{
+ "id": "mavka-traveller",
+ "tris": [
+  12433,
+  3299,
+  1055
+ ],
+ "parts": [
+  {
+   "body": 10446,
+   "badge": 40,
+   "hair": 1947
+  },
+  {
+   "body": 2813,
+   "badge": 11,
+   "hair": 475
+  },
+  {
+   "body": 902,
+   "badge": 2,
+   "hair": 151
+  }
+ ],
+ "bytes": 219716,
+ "clips": {
+  "beckon": {
+   "dur": 9.2,
+   "loop": true
+  }
+ },
+ "like": "who-traveller",
+ "clips_from": "people-f",
+ "hips": [
+  0.0,
+  0.8926,
+  0.0245
+ ],
+ "hole": {
+  "w": [
+   0.1376,
+   0.1308
+  ],
+  "za": -0.076,
+  "zb": -0.076,
+  "x": 0.1431,
+  "y": [
+   0.951,
+   1.3375,
+   1.4282
+  ],
+  "bone": "pack"
+ },
+ "height": 1.67,
+ "of": 1475540,
+ "mate": "b57222a4e203fd29"
+}

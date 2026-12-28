@@ -34,7 +34,7 @@ const LED = new Set(['controller', 'switchman', 'vira', 'loner']);
 /** State Контролера: идёт или уходит (server/internal/rules/ch3.go: ctlWalks, ctlLeaves). */
 const STRIDES = 2 | 16;
 /** Как лежит мелочь: наклон и во сколько раз крупнее, чем в руке. Билет на лавке должен быть виден от прохода. */
-const LAY: Record<string, readonly [number, number, number?]> = { ticket_left: [-1.2, 2], ticket_right: [-1.2, 2], nails: [0, 1.4], spare_lamp: [0, 1, 0.291] /* ноль у кольца: без подъёма лампа внутри ящика */, crank_broken: [-1, 2] /* из щебня торчит, в вагоне лежит: см. update */ };
+const LAY: Record<string, readonly [number, number, number?]> = { ticket_left: [-1, 2, 0.012], ticket_right: [-1, 2, 0.012] /* край приподнят к проходу */, nails: [0, 1.4], spare_lamp: [0, 1, 0.291] /* ноль у кольца: без подъёма лампа внутри ящика */, crank_broken: [-1, 2] /* из щебня торчит, в вагоне лежит: см. update */ };
 
 /** State 1024, monCase: стоит в очереди с чемоданом. */
 const CASE = 1024;

@@ -10,9 +10,9 @@ export function createOffers(parent: Element): Offers {
   const size = () => { L = root.offsetLeft; T = root.offsetTop; W = root.offsetWidth; H = root.offsetHeight; for (const q of at) { q.w = q.up ? q.b.offsetWidth : 0; q.h = q.b.offsetHeight; } };
   const words = () => { for (const q of at) if (q.up) { q.name.set(t(`night.up${q.up}.name`)); q.effect.set(t(`night.up${q.up}.effect`)); } size(); put(); };
   const put = () => { for (const [i, p] of layOffers(W, H, at.map((q) => ({ x: q.x - L, y: q.y - T, w: q.w, h: q.h }))).entries()) { const q = at[i]!; if (q.up) { q.X.set(p.x); q.Y.set(p.y); } } };
-  const ro = new ResizeObserver(() => { size(); put(); }); ro.observe(root); const off = onLang(words);
+  const ro = new ResizeObserver(() => { size(); put(); }); ro.observe(root); const note = parent.querySelector('.note'), high = new Num(root, '--nh', 1, 'px'), rn = new ResizeObserver(() => high.set((note as HTMLElement).offsetHeight)); if (note) rn.observe(note); /* подсказка сервера стоит в той же полосе: пока она видна, подписи начинаются под ней */ const off = onLang(words);
   return {
     set(i, x, y, up, hot) { const q = at[i]; q.x = x; q.y = y; q.on.set(up > 0); q.hot.set(up > 0 && hot); if (up !== q.up) { q.up = up; words(); } else if (up) put(); },
-    dispose() { off(); ro.disconnect(); root.remove(); },
+    dispose() { off(); ro.disconnect(); rn.disconnect(); root.remove(); },
   };
 }

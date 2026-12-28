@@ -53,6 +53,8 @@ test('отправка: на той стороне только список', {
 const ALL = { 'assets/models/src/kit/gpu': ['t', 'true'], 'assets/models/src/props/gpu': ['true'], 'assets/models/src/mavka/rebuild': [], 'tools/places/gpu.sh': ['office', 'day'], 'tools/qa/gpu.sh': ['t', '--run', 'true'], 'tools/ci.sh': ['client'] };
 for (const [f, args] of Object.entries(ALL)) test(`${f}: личное не увёз и назвал`, { skip: far || (!existsSync(join(root, f)) && 'его здесь нет') }, (t) => {
   const w = tree(t); w.put(f, readFileSync(join(root, f))); chmodSync(join(w.d, f), 0o755); for (const x of ['m.glb', 'f.glb', 'm.json', 'f.json']) w.put(`assets/models/partner-${x}`); w.put('assets/models/src/mavka/build.py'); mkdirSync(join(w.card, 'w/t'), { recursive: true }); for (const p of ['w/props', 'w/depot-office/out', 'w/mavka-b/out', 'shots/w/t/tools', ...[1, 2, 3, 4, 5, 6].map((n) => `ci/u${n}`)]) mkdirSync(join(w.card, p), { recursive: true });
+  // Кто считает на Builder, у того вместо сервера та же соседняя папка: в неё ложится всё, что Builder забрал бы из текущей папки.
+  writeFileSync(join(w.box, 'bin/builder'), `#!/bin/bash\nmkdir -p '${w.card}/w/builder'; cp -R . '${w.card}/w/builder/'; exit 1\n`); chmodSync(join(w.box, 'bin/builder'), 0o755);
   const r = w.go(f, args), got = walk(w.card); assert.ok(got.length, `ничего не уехало: ${r.err}`); named(r.err + r.out, PRIVATE);
   assert.deepEqual(got.filter(bad(w.card)), []);
 });

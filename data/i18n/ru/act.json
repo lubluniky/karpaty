@@ -3,6 +3,9 @@
  "act.chop.hold": "Рубить: держи",
  "act.chop.far": "Рубить: подойди ближе",
  "act.chop.axe": "Нужен топор",
+ "act.break": "Ломать",
+ "act.break.hold": "Ломать: держи",
+ "act.break.far": "Ломать: подойди ближе",
  "act.saw.on": "Пилим",
  "act.pry": "Оторвать",
  "act.gather": "Собрать",
@@ -16,7 +19,7 @@
  "act.handbrake.off": "Отпустить ручной тормоз",
  "act.whistle": "Гудок",
  "act.radio": "Нажать кнопку рации",
- "act.radio.ask": "Спросить Виру",
+ "act.radio.ask": "Спросить Веру",
  "act.door.open": "Открыть",
  "act.door.close": "Закрыть",
  "act.open": "Открыть",
@@ -30,7 +33,7 @@
  "act.turn": "Перевернуть билет",
  "act.tag": "Прочитать бирку",
  "act.revive": "Держи, чтобы поднять",
- "act.attack": "Удар",
+ "act.attack": "Отбиться",
  "act.board": "Сесть в поезд",
  "act.alight": "Сойти",
  "act.climb": "На крышу",
@@ -43,7 +46,7 @@
  "act.build": "Забить окно",
  "act.saw": "Пилить",
  "act.fill": "Сложить в ящик",
- "ui.radio.voice": "Віра",
+ "ui.radio.voice": "Вера",
  "ui.radio.speaker": "Громкоговоритель",
  "ui.radio.passenger": "…",
  "ui.radio.": "",
@@ -55,5 +58,5 @@
  "act.nailgun": "Собрать гвоздомёт",
  "act.up.light": "Нужен свет",
  "act.up.take": "Взять",
- "act.up.hold": "Держи свет"
+ "act.up.hold": "Свети: берёт друг"
 }
