@@ -10,7 +10,7 @@ import { calm, SCORES, sign, type Cue, type Sign } from './scores.ts';
 import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
-const RELAY = 13, ECHO = 6;
+const RELAY = 13;
 /** left — сколько ещё действовать; late — вошли посреди: конец узнаём по Fx. */
 interface Run { n: number; t: number; next: number; loop: number; a: number; b: number; long: number; late: boolean }
 export interface Hands { /** Губы и рука человека в мире: 0 — я, 1 — напарник. */ mouth(side: 0 | 1, at: Vector3, way: Vector3): boolean; palm(side: 0 | 1, at: Vector3): boolean; /** Место свиста в мире; не знаем — нет. */ call(at: Vector3): boolean; /** Все засовы вагона разом. */ bolts(frame: number): void }
@@ -31,8 +31,7 @@ export class Duets {
   lamp(v: Seen): number {
     const r = this.run; if (!r) return 1; const f = v.e.frame, m = this.beings.mate?.e.frame ?? 0, h = this.hero.frame; if (!f || (f !== h && f !== m)) return 1;
     if (r.n === RELAY) return relay(r.t, v.lampNo + (f % 2) * 2, r.long - r.t);
-    let z = f === h ? this.hero.z : this.beings.mate!.e.z; if (r.n === ECHO) z = this.who.call(this.p) ? this.roll.inside(f, this.p).z : -z; // мигает тот, что над местом свиста
-    const near = f === 1 || (z < 0 ? 1 : 0) === v.lampNo; return (r.n === ECHO ? !near : near) ? this.now.near : this.now.away;
+    const z = f === h ? this.hero.z : this.beings.mate!.e.z; return f === 1 || (z < 0 ? 1 : 0) === v.lampNo ? this.now.near : this.now.away;
   }
   update(dt: number): void {
     const r = this.run; if (!r) return; r.t += dt; const s = SCORES[r.n - 1]!; sign(r.n, r.t, r.long - r.t, this.now);

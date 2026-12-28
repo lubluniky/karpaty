@@ -44,15 +44,17 @@ export function sign(n: number, t: number, left: number, o: Sign): Sign {
   else if (n === 2) { o.low = o.high = on * (0.8 + 0.2 * Math.sin(t * 3.5)); }
   else if (n === 3) { const k = on * (1 - 0.35 * smooth(0.6, 2.2, t)); o.near = o.away = 1 - 0.8 * k; o.copper = k; o.beam = 1 + 0.5 * k; o.low = o.high = 1.3 * k; }
   else if (n === 4) o.fog = smooth(0.05, 0.4, t) * smooth(0, 1, left);
-  else if (n === 5) { const k = Math.max(dip(t, 0.05, 0.6), dip(t, 1.2, 0.6)); o.chest = k; lamps(1 + 0.45 * k); }
-  else if (n === 6) { const k = Math.max(dip(t, 0.05, 0.12), dip(t, 0.35, 0.12), dip(t, 4, 0.12), dip(t, 4.3, 0.12)); o.away = 1 - 0.9 * k; o.beam = 1 - 0.6 * k; o.heads = on; }
-  else if (n === 7) { o.near = o.away = 1 - 0.6 * on; o.wide = on; o.beam = 1 + 0.6 * on; }
-  else if (n === 8) { lamps(1 - 0.35 * on); o.heads = -on; }
-  else if (n === 9) { const b = (t % 1.2) / 1.2, k = (b < 0.5 ? 1 - smooth(0.02, 0.4, b) : 0.45 * (1 - smooth(0.52, 0.8, b))) * on; lamps(1 + 0.6 * k - 0.15 * on); }
+  else if (n === 5) { const k = t < 2.4 ? Math.sin(((t % 1.2) / 1.2) * Math.PI) ** 2 : 0; o.chest = k; lamps(1 - 0.8 * k); }
+  // Эхо: мигнул ближний плафон — отозвался дальний, а через четыре секунды наоборот.
+  else if (n === 6) { o.near = 1 - 0.9 * Math.max(dip(t, 0.05, 0.2), dip(t, 4.4, 0.2)); o.away = 1 - 0.9 * Math.max(dip(t, 0.42, 0.2), dip(t, 4, 0.2)); o.beam = Math.min(o.near, o.away); o.heads = on; }
+  else if (n === 7) { o.near = o.away = 1 - 0.75 * on; o.wide = on; o.beam = 1 + 0.6 * on; }
+  else if (n === 8) { lamps(1 - 0.6 * on); o.heads = -on; }
+  else if (n === 9) { const b = (t % 1.2) / 1.2, k = (b < 0.5 ? 1 - smooth(0.02, 0.4, b) : 0.45 * (1 - smooth(0.52, 0.8, b))) * on; lamps(1 - 0.75 * on + 0.9 * k); }
   else if (n === 10) { o.near = 1 + 0.6 * on; o.away = 1 - 0.75 * on; o.low = on; }
   else if (n === 12) lamps(1 - 0.85 * Math.max(dip(t, 0.05, 0.12), 0.8 * dip(t, 0.36, 0.16)));
   else if (n === 13) { o.wide = on; o.beam = 1 + 0.4 * on; }
   else if (n === 14) o.trail = on;
-  else if (n === 15) lamps(1 + 0.8 * Math.max(dip(t, 0.08, 0.05), dip(t, 0.53, 0.05)));
+  // Последний звонок: первый удар — темно, второй — снова светло.
+  else if (n === 15) lamps(1 - 0.88 * dip(t, 0.08, 0.42));
   return o;
 }
