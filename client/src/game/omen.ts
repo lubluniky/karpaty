@@ -49,18 +49,20 @@ export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
     case 21: return set(out, WARM, 0.6 + 0.8 * beat(t, 3.4), 0.85, 0.12, 0.008 * beat(t, 3.4));
     case 22: return set(out, COOL, 0.6 + 0.8 * beat(t, 3.1), 0.85, 0.25, 0.008 * beat(t, 3.1));
     // Свет через запотевшее стекло ложится на раму и шторы: с другого конца вагона самого пятна не видно.
-    case 23: case 35: return set(out, COOL, 2 + 2.5 * breath, 1.2, 0.02, 0);
+    case 23: case 35: return set(out, COOL, 3 + 3 * breath, 1.5, 0.02, 0);
     case 24: return set(out, PALE, 3, 1.4, 0.02, 0);
     case 31: return set(out, WARM, 1 + 2.5 * (0.5 + 0.5 * Math.sin(t * 2.1)), 1.1, 0.02, 0);
     case 61: return set(out, COOL, 1.8 + 3 * beat(t, 2.9), 1.1, 0.02, 0);
     // Круг ярче и слабее вместе с лампой: он её свет, а не пятно сам по себе.
     case 30: case 37: return set(out, WARM, 1 + 9 * Math.min(0.42, lampOf(fx, t, 0, frame === 1 ? 0 : 1)), 1, EDGE, 0);
+    // Под этой лампой надо погасить фонарь: круг холодный и ходит вместе с тенью.
+    case 60: return set(out, COOL, 0.6 + 3 * lampOf(fx, t, 0, 0), 1, EDGE, 0);
     case 32: return set(out, AMBER, 0.5 + 1.2 * beat(t, 2.4), 0.6, 0.2, 0.008 * beat(t, 2.4));
     case 33: return set(out, PALE, 2.6, 0.45, 0.5, 0.004 + 0.004 * breath);
     case 34: return set(out, COOL, 1.6 + 1.4 * breath, 1, 0.1, 0.007 * (0.4 + 0.6 * breath));
     case 36: return set(out, PALE, 1.6 + 2 * beat(t, 0.9), 0.5, 0.6, 0.004 + 0.008 * beat(t, 0.9));
     case 38: return set(out, COOL, 2.2 + breath, 1, 0.05, 0.007 + 0.005 * breath);
-    case 39: return set(out, PALE, 0.8 + 2.4 * smooth(0.75, 1, breath), 0.7, 0.8, 0);
+    case 39: return set(out, PALE, 0.8 + 1.6 * smooth(0.75, 1, breath), 0.7, 0.2, 0);
     case 50: return set(out, WARM, 2.4 + 0.5 * breath, 0.8, 0.1, 0);
     case 51: return set(out, PALE, 0.55, 0.6, 0.3, 0);
     case 52: return set(out, AMBER, 5, 0.7, 0.05, 0);
@@ -69,7 +71,7 @@ export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
     case 55: return set(out, PALE, 0.7, 0.35, 0.8, 0);
     case 56: return set(out, WARM, 0.8 + 0.1 * breath, 0.4, 0.2, 0);
     case 57: return set(out, PALE, 5, 0.7, 0.15, 0);
-    case 62: return set(out, COOL, 1.2 + 3 * beat(t, 0.8), 0.9, 0.1, 0.013 * beat(t, 0.8));
+    case 62: return set(out, COOL, 2 + 4.5 * beat(t, 0.8), 1.1, 0.1, 0.013 * beat(t, 0.8));
     default: return false;
   }
 }
