@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Vector3 } from 'three';
-import { Aside, cuts, type Part } from './blade.ts';
+import { Aside, cuts, droop, NEAR, type Part } from './blade.ts';
 
 const v = (x: number, y: number, z: number): Vector3 => ({ x, y, z }) as Vector3, K = Math.tan(25 * Math.PI / 180) / Math.tan(30 * Math.PI / 180);
 /** Снято со стенда tools/qa/twosaw.mjs: зубья и направление вдоль пропила; полотно мимо друга; он пилит справа и он же стоит там с топором. */
@@ -23,4 +23,7 @@ test('друг за спиной или слева в стороне полот�
 test('друг качается вместе с пилой у самой границы: полотно отвернулось один раз и не мечется', () => {
   const a = new Aside(); let flips = 0, was = false; for (let i = 0; i < 600; i++) { const now = a.update(T, ALONG, man(1.15 + 0.35 * Math.sin(i / 60 * 6), 0.8), K, 1 / 60); if (now !== was) flips++; was = now; } assert.equal(flips, 1); assert.ok(was);
   let back = 0; while (a.update(T, ALONG, [], K, 1 / 60)) back++; assert.ok(back > 60 && back < 120, `ушёл — вернулось через ${back} кадров`); assert.ok(!a.on);
+});
+test('полотно мимо друга: куда ни смотри, кисть внизу кадра, и рукав его не закрывает', () => { // высоты пропила со стенда: взгляд от прямого до почти под ноги
+  for (let ty = -0.5; ty <= 0.45; ty += 0.05) { const hand = ty + Math.sin(droop(ty)) * NEAR; assert.ok(hand < -0.25, `пропил ${ty.toFixed(2)}, кисть ${hand.toFixed(2)}`); }
 });
