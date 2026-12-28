@@ -108,10 +108,11 @@ export function createHud(parent: Element, net: Net): Hud {
     spot.x = W * (0.5 + 0.24 * Math.cos(k)); spot.y = H * (0.5 + 0.3 * Math.sin(k)); (id === 'goal' ? vTurn : mTurn).set(Math.atan2(Math.sin(k) * 0.3 * H, Math.cos(k) * 0.24 * W) * 57.2958); return true;
   };
   /** Подсказки, которые пришли во время реплики: голос важнее, они ждут его конца и выходят по одной. Отказы не ждут. */
-  const late: [string, number][] = [], WAITS = /^(ui|quest|hint)\./, HINT = /^quest\..+\.hint$/;
+  const late: [string, number][] = [], WAITS = /^(ui|quest|hint)\./, HINT = /^quest\..+\.hint$/, /** Ночная встреча: задание и итог. Висят не меньше четырёх секунд, обычные подсказки ждут. */ NIGHT = /^hint\.night_/;
+  const queue = (k: string, n?: number): void => { if (!late.some((q) => q[0] === k)) late.push([k, n ?? 0]); if (late.length > 3) late.shift(); };
   /** Подсказка задания имеет смысл, только пока это задание главное; у шага может быть своя, тогда говорим её. */
   const stale = (k: string): string => { const q = chief(net.state.quests); if (!q || !k.startsWith(`quest.${q.id}.`)) return ''; return hintOf; };
-  let noteKey = '', lined = false, band = 0, tall = 24, awayE: HTMLElement | null = null; const inside = () => (net.state.entities.get(net.state.me)?.frame ?? 0) > 0;
+  let noteKey = '', lined = false, noteN = 0, tHold = 0, /** Встреча, которую перебил отказ. */ again: [string, number] | null = null, band = 0, tall = 24, awayE: HTMLElement | null = null; const inside = () => (net.state.entities.get(net.state.me)?.frame ?? 0) > 0;
   /** Просьба, которая уже выполнена: в поезде не зовём в поезд, с пилой не посылаем за пилой. */
   const vain = (k: string): boolean => k === 'hint.to_train' ? inside() : k.startsWith('fail.fuel') && hinted && (hintKey === 'msg.need_wood' || hintKey === k) ? true /* эти слова встанут на самой кнопке */ : k.startsWith('fail.saw') && (hinted && (hintKey === 'act.saw.on' || hintKey === k) || net.state.self.slots.some((q) => q.n > 0 && net.state.items[q.item] === 'saw'));
   const ahead = (): string => { const r = road(net.state.world.next); return r ? t(r.key, r.n === undefined ? undefined : { n: r.n }) : ''; };
@@ -136,7 +137,7 @@ export function createHud(parent: Element, net: Net): Hud {
       if (a && calling() && BUSY.has(a.key)) a = null; hinted = !!a; aids.window(a?.icon === 'build');
       fOn.set(!!a); fTip.set(!!a); fUse.set(!!a); fDanger.set(!!a?.danger); fUseD.set(!!a?.danger); fUseOff.set(!!a?.off || (!!a && aids.waits && a.key.startsWith('act.radio'))); // своё нажал, ждём второго
       if (!a) { vProg.set(100); return; }
-      if (!peeked && aids.hasTicket && a.key.startsWith('act.door')) { peeked = true; h.toast(document.documentElement.dataset.input === 'keys' ? 'ui.ticket.peek.k' : 'ui.ticket.peek'); }
+      if (!peeked && aids.hasTicket && a.key.startsWith('act.door') && tNote <= 0 && !again && !late.length && tRadio <= 0 && after <= 0) { const k = document.documentElement.dataset.input === 'keys' ? 'ui.ticket.peek.k' : 'ui.ticket.peek'; h.toast(k); peeked = noteKey === k && tNote > 0; } // чужую подсказку не затираем: дождётся следующего взгляда на дверь
       if (a.key !== hintKey || a.what !== hintWhat || a.percent !== hintPart) { hintKey = a.key; hintWhat = a.what; hintPart = a.percent; const n = a.what ? t(a.what) : ''; tipT.set(n && n !== a.what ? `${t(a.key)}: ${n[0]!.toLowerCase()}${n.slice(1)}` : a.percent === undefined ? t(a.key) : `${t(a.key)} ${a.percent} %`); }
       keyT.set(a.danger ? '●' : 'E');
       if (a.icon !== useIcon) { useIcon = a.icon; use.replaceChildren(icon(a.icon)); }
@@ -160,10 +161,10 @@ export function createHud(parent: Element, net: Net): Hud {
     say(who, k, seconds) { sayKey = k; const s = t(k); const f = who === 'lad' ? 0 : who === 'lass' ? 1 : -1; rWho.set(f < 0 ? t(`ui.radio.${who}`) : nameOf(net.state.mates.find((m) => m.fig === f))); rT.set(s); tRadio = seconds ?? Math.max(3, 1.6 + s.length * 0.062); fR.set(false); void radio.offsetWidth; fR.set(true); },
     line(w, seconds, who) { sayKey = ''; rWho.set(who ? t(who) : ''); rT.set(w); tRadio = seconds; fR.set(false); void radio.offsetWidth; fR.set(true); },
     goal(out, points) { return after <= 0 && !fall.on && aim.find(out, points) && !(hinted && aim.far < 1.6 && hintKey.startsWith(LEVER[aim.word] ?? '')) && !(hinted && aim.word.startsWith('object.') && hintKey.startsWith('act.chop')) && !(aim.step === 'ch1.radio.1' && aids.waits); },
-    toast(k, n) { if (vain(k)) return; if (aids.turn(k) || k === 'msg.down' || (fall.on && !k.startsWith('item.'))) return; if (calling() && k === 'msg.need_wood') return; if (HINT.test(k)) { /* подсказка от прошлого шага опоздала */ const now = stale(k); if (!now) return; k = now; } if (hintUp && k === hintOf) return; if (WAITS.test(k) && (tRadio > 0 || (late.length && tNote > 0))) { if (!late.some((q) => q[0] === k)) late.push([k, n ?? 0]); if (late.length > 3) late.shift(); return; } aim.blame(k); const w = t(k, { n: n ?? 0 }); noteKey = k; nT.set(w); fLong.set(w.length > 24); tNote = Math.max(2.6, 1.4 + w.length * 0.06); fN.set(true); },
-    hush(k, keep) { for (let i = late.length - 1; i >= 0 && !keep; i--) if (late[i]![0] === k) late.splice(i, 1); /* ждала конца реплики */ if (noteKey === k && tNote > 0) { tNote = 0; fN.set(false); } },
+    toast(k, n) { if (vain(k)) return; if (aids.turn(k) || k === 'msg.down' || (fall.on && !k.startsWith('item.'))) return; if (calling() && k === 'msg.need_wood') return; if (HINT.test(k)) { /* подсказка от прошлого шага опоздала */ const now = stale(k); if (!now) return; k = now; } if (hintUp && k === hintOf) return; if (tHold > 0 && tNote > 0 && !NIGHT.test(k)) { if (!k.startsWith('fail.')) return void queue(k, n); again = [noteKey, noteN]; /* отказ нужен сразу, встреча вернётся следом */ } if (WAITS.test(k) && (tRadio > 0 || (late.length && tNote > 0 && !NIGHT.test(k)))) return void queue(k, n); aim.blame(k); if (NIGHT.test(k)) again = null; const w = t(k, { n: n ?? 0 }); noteKey = k; noteN = n ?? 0; nT.set(w); fLong.set(w.length > 24); tHold = NIGHT.test(k) ? 4.3 : 0; tNote = Math.max(2.6, tHold, 1.4 + w.length * 0.06); fN.set(true); },
+    hush(k, keep) { for (let i = late.length - 1; i >= 0 && !keep; i--) if (late[i]![0] === k) late.splice(i, 1); /* ждала конца реплики */ if (again?.[0] === k) again = null; if (noteKey === k && tNote > 0) { tNote = 0; fN.set(false); } },
     rest() { restCh = net.state.chapter; },
-    woke() { after = 3; said = false; fN.set(false); tNote = 0; late.length = 0; },
+    woke() { after = 3; said = false; fN.set(false); tNote = 0; late.length = 0; again = null; },
     hurt(p) { hurtK = Math.min(1, Math.max(hurtK, 0.35 + p * 0.65)); },
     update(dt) {
       fall.update(dt); aids.update(dt); gift.update(dt); if (after > 0 && tRadio <= 0 && (after -= dt) <= 2.4 && !said) { said = true; h.toast('ui.woke'); } fTk.set(aids.hasTicket); fPeace.set(net.state.chapter === 5); for (let i = 0; i < names.length; i++) { const n = names[i]!; if (n.left > 0 && (n.act !== 'ticket' || aids.hasTicket)) n.left -= dt; n.on.set(n.left > 0); }
@@ -172,7 +173,7 @@ export function createHud(parent: Element, net: Net): Hud {
       if (hurtK > 0) hurtK = Math.max(0, hurtK - dt * 1.7); vHit.set(hurtK * hurtK);
       const st = Math.min(1, me.stamina / 100); if (st < 0.98) runK = 0.9; else runK = Math.max(0, runK - dt); fRun.set(runK > 0); vRun.set(100 - st * 100);
       if (tRadio > 0 && (tRadio -= dt) <= 0) { fR.set(false); sayKey = ''; }
-      if (tNote > 0 && (tNote -= dt) <= 0) fN.set(false); if (late.length && tRadio <= 0 && tNote <= 0) { const q = late.shift()!; h.toast(q[0], q[1]); /* устаревшие отсеет toast */ }
+      if (tHold > 0) tHold -= dt; if (tNote > 0 && (tNote -= dt) <= 0) fN.set(false); if ((again || late.length) && tRadio <= 0 && tNote <= 0) { const q = again ?? late.shift()!; again = null; h.toast(q[0], q[1]); /* устаревшие отсеет toast */ }
       // Внизу по центру бывает голос: метки держим выше них.
       const base = tRadio > 0 ? 140 : 46; if (base !== floor) { floor = base; mx = gx = NaN; }
       if (tNote > 0 && vain(noteKey)) tNote = 1e-3; // вошёл — звать больше некуда
@@ -189,7 +190,7 @@ export function createHud(parent: Element, net: Net): Hud {
       const rest = !any && restCh === s.chapter; if (rest && qSeen !== 'rest') { qSeen = 'rest'; age = 99; tQuest = 6; qT.set(t('ui.fin.rest')); qN.set(''); tail = t('ui.fin.stayed'); tip2 = hintOf = ''; }
       age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && (now === 'up' || age > hintAfter(qSeen) && age < 44 || q?.id === 'ch5.check' && age > 120 && (age - 120) % 45 < 12 || age > 14 && lasts(aim.step, mine?.state)); /* у проверки стоят дольше двух минут — та же подсказка тихо возвращается раз в 45 с; в пути домой она стоит, пока не сели */ const way = q && q.id === 'ch1.go_on' && q.step === 1 ? ahead() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
       hintUp = hintNow;
-      // Цель на экране всегда, так решено: в покое, лёжа и сразу после пробуждения она только бледнеет.
+      // Цель на экране всегда, так решено: в покое, лёжа и сразу после пробуждения она только бледнеет. Кроме чёрного экрана «03:33» (.hud.dawn): там её прячет style.css.
       const calm = after > 0 || fall.on || !open(); fQ.set(any || rest); fQC.set(calm); fCalm.set(calm);
     },
     dispose() { off(); ro.disconnect(); aids.dispose(); root.remove(); },

@@ -73,8 +73,8 @@
 /* ---- игра */
 .hud{position:absolute;inset:0;text-shadow:0 1px 2px rgba(0,0,0,.85),0 0 10px rgba(0,0,0,.5)}
 .hud.under{opacity:0}
-/* упал: на экране только помощь; очнулись: только голос поверх темноты */
-.hud.down>:not(.fall,.radio,.dim,.hit,.pads,.quest),.hud.dawn>:not(.radio,.quest){opacity:0!important}
+/* упал: на экране только помощь; очнулись, экран ещё чёрный: только голос, цель выйдет вместе с картинкой */
+.hud.down>:not(.fall,.radio,.dim,.hit,.pads,.quest),.hud.dawn>:not(.radio){opacity:0!important}
 .hud.film>:not(.radio){opacity:0!important;pointer-events:none}
 .hud.dawn{z-index:1}
 .hud.down .pad:not(.pad-pause){display:none}.hud.down .quest,.hud.down .pads{z-index:2}
@@ -121,7 +121,7 @@
 .radio p{margin:0;font:16.5px/1.32 Mashynka,monospace;color:#eef1ef;text-wrap:balance}
 .radio.on p{animation:tune .75s steps(1) both}
 @keyframes tune{0%{opacity:.15;transform:translateX(-5px) skewX(-14deg);filter:blur(1.5px)}16%{opacity:.8;transform:translateX(4px)}28%{opacity:.25;transform:translateX(-3px) skewX(9deg)}44%{opacity:.9;transform:none;filter:none}58%{opacity:.4;transform:translateX(2px)}70%,100%{opacity:1;transform:none}}
-.note{position:absolute;left:50%;top:calc(max(var(--st),18px) + max(50px,var(--qh,24px) + 12px));/* всегда под целью: в одной строке с длинной они сталкиваются */transform:translateX(-50%);font-weight:600;opacity:0;transition:opacity .3s}
+.note{position:absolute;left:50%;top:calc(max(var(--st),18px) + max(50px,var(--qh,24px) + 12px));/* всегда под целью: в одной строке с длинной они сталкиваются */transform:translateX(-50%);font-weight:600;opacity:0;transition:opacity .3s;/* та же тёмная подложка, что у имени друга: на плафоне и светлом дереве белое иначе не прочесть; отступ сверху снят, слова на прежнем месте */margin-top:-.3em;padding:.3em .75em;border-radius:.3em;background:rgba(5,7,8,.62)}
 .note.on{opacity:.95}
 .mate-away{position:absolute;left:50%;top:calc(max(var(--st),18px) + max(58px,var(--qh,24px) + 14px));transform:translateX(-50%);width:max-content;max-width:min(32em,50vw);text-align:center;text-wrap:balance;font-size:20px;line-height:1.25;font-weight:700;color:#fff;padding:.4em .9em;border-radius:.3em;background:rgba(5,7,8,.62)}.hud:has(.card.on) .note.long{max-width:min(26em,44vw)}.hud:has(.mate-away:not([hidden])) .note{top:calc(max(var(--st),18px) + max(128px,var(--qh,24px) + 84px))}
 .note.long{width:max-content;max-width:min(30em,58vw);text-align:center;text-wrap:balance}

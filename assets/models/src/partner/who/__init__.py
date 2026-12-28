@@ -3,7 +3,7 @@
     posture  {spine|chest|neck|head: градусы (вперёд, вбок, наклон)}: запекается в позу покоя, клипы у всех общие
     look     цвета sRGB: knit, pack, denim, boot, line, eye, hair; cloth — цвет куртки sRGB
     parts    {jacket, hood, hat, jeans, boots, pack: "модуль:функция" или None}; функция f(ключ) пишет cloth.save(ключ, часть, …)
-    extra    [dict(name, make, mat, tris, dens, weights)] — своё сверх этого: шарф, сумка, провод
+    extra    [dict(name, make, mat, tris, dens, weights, ao)] — своё сверх этого: шарф, сумка, провод; ao (0..1, необязательно) — не темнее этого затенение слоя, который виден только в движении
     paint    {часть: "модуль:функция"}: f(p0, s, along, k, edge, cav, h) -> цвет sRGB, шероховатость, рельеф в мм
     hair     "модуль:функция" f(h) -> v, f, uv 0..1, n, t или веса; picture f(size, цвет) -> цвет, альфа
     cut      (выше глаз, наклон) линия шапки, None — голова целая, "модуль:функция" f(h, p) -> больше нуля спрятано

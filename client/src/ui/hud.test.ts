@@ -34,7 +34,7 @@ function stage(quest: string, step: number) {
   const entities = new Map([ent(1, Kind.player, 'hero'), ent(2, Kind.player, 'hero', { wx: 1 }), ent(3, Kind.build, 'workbench', { wx: 1 }), ent(4, Kind.build, 'brake', { frame: 1 })].map((e) => [e.id, e])), items = ['', 'wood', 'plank', 'nails'];
   const state = { me: 1, chapter: 1, entities, frames: [0, 11, 0, -11].map((z) => ({ x: 0, y: 0, z, yaw: 0, pitch: 0 })), items, recipes: ['plank'], types: [], world: { next: 0 }, train: { s: 1400, v: 9, brake: 0, throttle: 0 }, self: { hp: 100, hpMax: 100, stamina: 100, held: 0, slots: [] as { item: number; n: number }[] }, quests: [{ id: quest, step, n: 0, need: 1, done: false }], mates: [{ id: 1, name: 'Я', hero: 0, fig: 0, who: 1, online: true }, { id: 2, name: 'Леся', hero: 1, fig: 1, who: 5, online: true }] };
   const root = new Node(), hud = createHud(root as unknown as Element, { state, act() { /* сервера нет */ }, on: () => () => undefined } as unknown as Net), run = (sec: number) => { for (let i = 0; i < sec * 20; i++) hud.update(0.05); };
-  return { state, hud, run, root, title: () => root.find('quest').kids[0]!.textContent, hint: () => root.find('quest').kids[2]!.textContent, card: () => root.find('card'), mark: (c: string) => root.find(c).className.split(' ').includes('on') };
+  return { state, hud, run, root, title: () => root.find('quest').kids[0]!.textContent, hint: () => root.find('quest').kids[2]!.textContent, card: () => root.find('card'), mark: (c: string) => root.find(c).className.split(' ').includes('on'), quest: () => root.find('quest'), note: () => root.find('note') };
 }
 const ROOF = 'Стукають згори: другий на дах', GUEST = 16;
 
@@ -71,6 +71,26 @@ test('сумка: чего не сделать самому, может дать
   const says = (...slots: { item: number; n: number }[]) => { s.state.self.slots = slots; draw(); return body.find('recipes').kids.map((r) => r.textContent.includes('може дати друг')); };
   assert.deepEqual(says({ item: 2, n: 2 }), [true, false, false], 'доски есть, гвоздей нет'); assert.deepEqual(says({ item: 1, n: 1 }, { item: 3, n: 4 }), [false, false, true], 'доски напилит сам, ткани нет');
   assert.deepEqual(says({ item: 1, n: 1 }, { item: 2, n: 2 }, { item: 3, n: 4 }, { item: 4, n: 2 }), [false, false, false], 'всего хватает'); s.state.mates[1]!.online = false; assert.deepEqual(says(), [false, false, false], 'друга нет в игре');
+});
+test('чёрный экран «03:33»: видно только голос, а цель выходит после пробуждения и лёжа остаётся', () => {
+  const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  /** Прячет ли style.css часть экрана (.quest, .radio), пока на .hud стоит state. */
+  const hides = (state: string, part: string): boolean => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(([, who, what]) => /opacity:0!important/.test(what!) && [...who!.matchAll(/\.hud\.(\w+)>:not\(([^)]*)\)/g)].some(([, on, but]) => on === state && !but!.split(',').includes(`.${part}`)));
+  assert.ok(hides('dawn', 'quest'), 'экран чёрный: цели нет'); assert.ok(!hides('dawn', 'radio'), 'голос слышно и видно'); assert.ok(!hides('down', 'quest'), 'лежачий цель видит, как раньше');
+  const s = stage('ch1.ride', 0); s.run(8); s.hud.woke(); s.run(0.1); assert.ok(s.quest().classList.contains('on') && s.quest().classList.contains('calm'), 'очнулись: цель на месте, но бледная'); assert.equal(s.title(), 'Не зупиняйтеся');
+});
+test('подсказка про билет у двери ждёт чужую подсказку и считается показанной, только когда её показали', () => {
+  const s = stage('ch1.ride', 0), TICKET = 'Квиток завжди під рукою', door = () => { s.hud.action({ key: 'act.door.open', icon: 'use', progress: 0 } as Parameters<typeof s.hud.action>[0]); s.run(0.05); };
+  s.state.items.push('ticket_left'); s.state.self.slots = [{ item: s.state.items.indexOf('ticket_left'), n: 1 }]; s.run(0.5); assert.ok(s.hud.aids.hasTicket);
+  s.hud.toast('fail.signal'); const night = s.note().textContent; assert.ok(night && !night.includes(TICKET)); door(); assert.equal(s.note().textContent, night, 'встреча на экране: билет её не затирает'); assert.ok(s.note().classList.contains('on'));
+  s.run(12); assert.ok(!s.note().classList.contains('on')); s.hud.say('lad', 'ui.woke', 4); door(); assert.ok(!s.note().classList.contains('on'), 'говорят — ждём'); s.run(5);
+  door(); assert.ok(s.note().classList.contains('on') && s.note().textContent.includes(TICKET), 'экран свободен: подсказка вышла'); s.run(12); door(); assert.ok(!s.note().classList.contains('on'), 'второй раз не говорим');
+});
+test('строка ночной встречи висит не меньше четырёх секунд: обычная подсказка ждёт, отказ сразу, и встреча возвращается', () => {
+  const s = stage('ch1.ride', 0), on = () => s.note().classList.contains('on') ? s.note().textContent : ''; s.run(1); s.hud.toast('hint.night_cache'); const won = on(); assert.ok(won);
+  s.hud.toast('hint.closer'); s.hud.toast('msg.water'); s.run(4); assert.equal(on(), won, 'через 4 секунды итог ещё на экране'); const seen: string[] = []; for (let i = 0; i < 300; i++) { s.run(0.05); const w = on(); if (w && w !== seen.at(-1)) seen.push(w); } assert.equal(seen.length, 3, seen.join(' | ')); assert.equal(seen[0], won); assert.equal(seen[2], 'Води додалося', 'потом подсказки по одной'); assert.equal(on(), '');
+  s.hud.toast('hint.night_home'); const task = on(); s.run(0.5); s.hud.toast('hint.night_glass'); assert.notEqual(on(), task, 'итог сменяет задание сразу'); const glass = on(); s.run(1);
+  s.hud.toast('fail.signal'); assert.notEqual(on(), glass, 'отказ нужен сразу'); assert.ok(on()); s.run(8); assert.equal(on(), glass, 'и встреча вернулась'); s.run(8); assert.equal(on(), '');
 });
 test('сумка открыта, а друг отошёл: «Дати» гаснет, подошёл — загорается', () => {
   const s = stage('ch1.windows', 2), body = new Node(), draw = bagPage(body as unknown as Element, { net: { state: s.state } as unknown as Net, close() { /* нечего */ }, build() { /* нечего */ } }, () => null);
