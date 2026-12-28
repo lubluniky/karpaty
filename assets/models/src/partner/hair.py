@@ -23,9 +23,9 @@ def weights(h, v):
     """Волосы держит голова, концы ложатся на грудь и спину."""
     P, K = h.rig.pos, h.o["height"] / 1.75; low = step(-v[:, 1], -(P["head"][1] - .02), -(P["neck"][1] - .10 * K)).astype(float) * .80; return {"head": 1 - low, "chest": low * .85, "neck": low * .15}
 def cards(h, seed=None):
-    who = h.who; K = h.o["height"] / 1.75; rs = np.random.RandomState(seed or (74 if who == "f" else 6)); e = (h.eye["l"][0] + h.eye["r"][0]) / 2; q = {n: np.load(f"{D}/{who}-{n}.npz") for n in ("beanie", "jacket")}; f = tris(h.faces); n = vnormals(h.v, f); m = (h.W["head"] + h.W["neck"] + h.W["jaw"]) > .5; P = [h.v[m]]; N = [n[m]]
+    who = h.who; K = h.o["height"] / 1.75; rs = np.random.RandomState(seed or (6 if h.o["male"] else 74)); e = (h.eye["l"][0] + h.eye["r"][0]) / 2; q = {n: np.load(f"{D}/{who}-{n}.npz") for n in ("hat", "jacket")}; f = tris(h.faces); n = vnormals(h.v, f); m = (h.W["head"] + h.W["neck"] + h.W["jaw"]) > .5; P = [h.v[m]]; N = [n[m]]
     for a in ("jacket",): P.append(q[a]["v"]); N.append(vnormals(q[a]["v"], q[a]["f"]))
-    P, N = np.concatenate(P), np.concatenate(N); T = cKDTree(P); bn = q["beanie"]; L = bn["edge"]; rim = bn["p0"][(L > .004) & (L < .012)]; ctr = np.array([0, 0, e[2] - .085]); ph = np.degrees(np.arctan2(rim[:, 0], rim[:, 2] - ctr[2])); V, F, UV, NN, TT = [], [], [], [], []; o = 0
+    P, N = np.concatenate(P), np.concatenate(N); T = cKDTree(P); bn = q["hat"]; L = bn["edge"]; rim = bn["p0"][(L > .004) & (L < .012)]; ctr = np.array([0, 0, e[2] - .085]); ph = np.degrees(np.arctan2(rim[:, 0], rim[:, 2] - ctr[2])); V, F, UV, NN, TT = [], [], [], [], []; o = 0
     def push(p, off):
         d, i = T.query(p, k=6); w = 1 / (d + 1e-3); w /= w.sum(); s = ((p - P[i]) * N[i]).sum(1) @ w; nn = (N[i] * w[:, None]).sum(0); nn /= np.linalg.norm(nn); return (p + nn * max(0, off - s) if d.min() < .06 else p), nn
     def strand(a, length, wd, off, seg, lane, fall=1., out=0., side=0., back=0.):
@@ -38,7 +38,7 @@ def cards(h, seed=None):
         for i in range(seg):
             for k in (0, 1): b = o + i * 3 + k; F.extend([(b, b + 1, b + 3), (b + 1, b + 4, b + 3)])
         o += 3 * (seg + 1)
-    if who == "f":      # волосы убраны назад: от виска над ухом за плечо и по спине, у щёк по три плотные пряди: редкие и узкие читались расчёской
+    if not h.o["male"]:      # волосы убраны назад: от виска над ухом за плечо и по спине, у щёк по три плотные пряди: редкие и узкие читались расчёской
         for sg in (-1, 1):
             for lay, (cnt, off, wd) in enumerate(((9, .004, .040), (5, .010, .040), (3, .016, .026))):
                 for i in range(cnt):
@@ -51,5 +51,5 @@ def cards(h, seed=None):
             for i in range(17): a = 62 + 118 * (i + rs.uniform(-.3, .3)) / 17; strand(sg * a, rs.uniform(.026, .044) if a > 105 else rs.uniform(.020, .034), rs.uniform(.017, .024), .0015 + .002 * (i % 2), 2, rs.randint(0, 3), side=-sg * .12)
         for a in (-38, -27, -14, 4, 15, 29, 41): strand(a + rs.uniform(-4, 4), rs.uniform(.018, .034), rs.uniform(.011, .017), .002, 2, 3, side=rs.uniform(-.5, .5), out=.15)
     v = np.concatenate(V); i = np.abs((ph[None] - np.degrees(np.arctan2(v[:, 0], v[:, 2] - ctr[2]))[:, None] + 180) % 360 - 180).argmin(1); rd = (v - ctr) * [1, 0, 1]; r_ = np.linalg.norm(rd, axis=1); lim = np.linalg.norm((rim[i] - ctr) * [1, 0, 1], axis=1) - .009
-    if who == "f": k = step(v[:, 1], rim[i, 1] - .010, rim[i, 1] - .002) * np.maximum(0, r_ - lim); v = v - rd / r_[:, None] * k[:, None]      # выше кромки шапки прядь только под шапкой
+    if not h.o["male"]: k = step(v[:, 1], rim[i, 1] - .010, rim[i, 1] - .002) * np.maximum(0, r_ - lim); v = v - rd / r_[:, None] * k[:, None]      # выше кромки шапки прядь только под шапкой
     return v, np.array(F), np.concatenate(UV), np.concatenate(NN), np.concatenate(TT)

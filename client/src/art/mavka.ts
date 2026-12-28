@@ -66,12 +66,12 @@ class Skin {
       p.fragmentShader = swap(p.fragmentShader, [
         ['#include <common>', `#include <common>${FRAG}`],
         // Изнанка тёмная везде, кроме рукавов: на сгибе плеча ткань выворачивается, и чёрное там читалось бы дырой.
-        ['#include <map_fragment>', `#include <map_fragment>\nfloat zFace = ${thin ? '1.0' : 'gl_FrontFacing || abs( vHole.a - 0.5 ) < 0.25 ? 1.0 : 0.0; if ( ! gl_FrontFacing && vOpen < 0.05 ) discard'}; float zP = zPort( zFace ); if ( zGone( zP ) ) discard;\nfloat zM = zMelt(), zK = ( 0.1 + uDissolve * ( 0.6 + 0.25 * uDissolve ) ); if ( zM < zK - 0.001 && uDissolve > 0.0 ) discard;\ndiffuseColor.rgb *= mix( 1.0, vHole.g, vOpen ) * mix( 0.04, 1.0, smoothstep( 0.0, 0.012, zP ) ) * ( 1.0 - 0.85 * smoothstep( zK + 0.09, zK, zM ) * step( 0.001, uDissolve ) ) * mix( 0.05, 1.0, zFace );`],
+        ['#include <map_fragment>', `#include <map_fragment>\nfloat zFace = ${thin ? 'vHole.a < 0.25 && ! gl_FrontFacing ? 0.0 : 1.0' : 'gl_FrontFacing || abs( vHole.a - 0.5 ) < 0.25 ? 1.0 : 0.0; if ( ! gl_FrontFacing && vOpen < 0.05 ) discard'}; float zP = zPort( zFace ); if ( zGone( zP ) ) discard;\nfloat zM = zMelt(), zK = ( 0.1 + uDissolve * ( 0.6 + 0.25 * uDissolve ) ); if ( zM < zK - 0.001 && uDissolve > 0.0 ) discard;\ndiffuseColor.rgb *= mix( 1.0, vHole.g, vOpen ) * mix( 0.04, 1.0, smoothstep( 0.0, 0.012, zP ) ) * ( 1.0 - 0.85 * smoothstep( zK + 0.09, zK, zM ) * step( 0.001, uDissolve ) ) * mix( 0.05, 1.0, zFace );`],
         // Изнанка не блестит: там нет ни лампы, ни неба.
         ['#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 1.0, max( 1.0 - zFace, ( 1.0 - vHole.g ) * vOpen ) );'],
       ]);
     };
-    m.customProgramCacheKey = () => `mavka-4${thin}`; return m;
+    m.customProgramCacheKey = () => `mavka-5${thin}`; return m;
   }
   /** Тень. Обычно ровно тень напарника: у него в неё идут обратные грани. И смотрят, и светят сзади — тени нет вовсе (тает точками вместе с крышкой, край карты теней их размывает), иначе всё, что видно в проёме, осталось бы тёмным. Кто смотрит спереди, тот видит обычную тень, откуда бы ни светили. */
   shade(thin: boolean): MeshDepthMaterial {

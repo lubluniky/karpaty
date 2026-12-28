@@ -12,7 +12,7 @@ def beckon(d):
     """Зовёт левой рукой за собой, в правой фонарь (игра вешает вещь в hand_r). Тело — idle напарника, поэтому и дышит, и стоит она как он.
     Корпус повёрнут в другую сторону, чем в idle (там он смотрит градусов на 27 вбок): в обеих точках, где она зовёт, игрок стоит с этого бока, и спина к нему открыта. Лицо прямо.
     Один взмах — 3 с, по чистой синусоиде: человек в конце взмаха задержался бы, она нет."""
-    r = d["rig"]; r.hint = {f"upperarm_{x}": np.array([0, 0, -1.]) for x in "lr"}; k = (r.pos["neck"][1] / 1.561); fr = read.clip(d, "idle"); n = len(fr) - 1; waves = max(1, round(n / 30 / 3.07)); out = []; mix = lambda a, b, u: np.asarray(a, float) * (1 - u) + np.asarray(b, float) * u
+    r = d["rig"]; r.hint = {f"upperarm_{x}": np.array([0, 0, -1.]) for x in "lr"}; k = (r.pos["neck"][1] / 1.561); src = d.get("clips", d); fr = read.clip(src, "idle"); k0 = r.pos["hips"][1] / src["rig"].pos["hips"][1]; [p.move.__setitem__(b, np.asarray(x) * k0) for p in fr for b, x in list(p.move.items())]; n = len(fr) - 1; waves = max(1, round(n / 30 / 3.07)); out = []; mix = lambda a, b, u: np.asarray(a, float) * (1 - u) + np.asarray(b, float) * u
     for i, p in enumerate(fr):
         p = p.copy(); u = .5 - .5 * np.cos(2 * np.pi * waves * (i % n) / n); turn(r, p, TURN); W = r.fk(p); S = W["upperarm_l"][1]
         at = S + mix((.075, -.135, .425), (.020, -.010, .285), u) * k; dirn = mix((.12, .22, 1.), (-.28, 1., -.10), u); pal = mix((-.18, 1., -.25), (-.25, .05, -1.), u); mv.palm(r, p, "l", at, dirn, pal, (.75, -1., -.15))
