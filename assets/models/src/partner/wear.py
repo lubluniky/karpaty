@@ -9,8 +9,8 @@ def headmask(h): return h.W["head"] + h.W["jaw"] + sum(h.W[f"lid_{q}"] for q in 
 def eyes(h): return (h.eye["l"][0] + h.eye["r"][0]) / 2
 # ---------- капюшон поднят ----------
 def opening(h, p):
-    """Проём капюшона: больше нуля — ткань, меньше — открытое лицо. Верх нависает над лбом, низ уходит к вороту."""
-    e = eyes(h); K = h.o["height"] / 1.75; y = p[:, 1] - e[1]; edge = e[2] + (.028 - .030 * step(-y, .0, .09) - .5 * np.maximum(y - .055, 0)) * K; return edge - p[:, 2]
+    """Проём капюшона: больше нуля — ткань, меньше — открытое лицо. Верх нависает над лбом, под подбородком капюшон застёгнут."""
+    e = eyes(h); K = h.o["height"] / 1.75; y = p[:, 1] - e[1]; edge = e[2] + (.028 - .030 * step(-y, .0, .09) - .5 * np.maximum(y - .055, 0) + .20 * step(-y, .088, .150) - .5 * np.maximum(np.abs(p[:, 0]) - .055, 0)) * K; return edge - p[:, 2]
 def hidden(h, p):
     """Кожа глубже 5 см за краем проёма не видна ниоткуда."""
     e = eyes(h); return np.where((p[:, 1] > h.rig.pos["head"][1] - .01), opening(h, p) - .062, -1.)
@@ -22,10 +22,10 @@ def hood_up(who):
     pk = np.array([0, e[1] + .100 * K, e[2] - .150 * K]); q = g - pk; a = np.radians(-38); yy, zz = q[..., 1] * np.cos(a) - q[..., 2] * np.sin(a), q[..., 1] * np.sin(a) + q[..., 2] * np.cos(a); cone = (np.sqrt((X / (.070 * K)) ** 2 + (yy / (.070 * K)) ** 2 + (zz / (.105 * K)) ** 2) - 1) * .070 * K
     sm = lambda a, b, k: np.minimum(a, b) - np.maximum(k - np.abs(a - b), 0) ** 2 / (4 * k); d = sm(d, cone, .06)
     # юбка: от подбородка расходится на плечи
-    t = np.clip((e[1] - .085 * K - Y) / (.150 * K), 0, 1); r = np.sqrt((X / (1.18 + .30 * t)) ** 2 + (Z - c[2] - (.018 - .010 * t) * K) ** 2); d = sm(d, np.maximum(r - (.108 + .040 * t ** 1.4) * K, np.maximum(Y - e[1] + .07 * K, P["neck"][1] - .055 * K - Y)), .05); d = gaussian_filter(d, 1.)
-    v, t0 = mc(d, lo, s_); v, fq = quads(v, t0, .0062); v = np.asarray(v); fq = np.array([q if len(q) == 4 else (*q, q[-1]) for q in fq]); low = P["neck"][1] - .030 * K; v, fq = take(v, fq, (opening(h, v) > 0) & (v[:, 1] > low), biggest=True); ed = rim(fq); eo = opening(h, v)[ed]; front = eo < .012; v[ed[front], 2] += eo[front]; v[ed[~front], 1] = low
+    t = np.clip((e[1] - .085 * K - Y) / (.150 * K), 0, 1); r = np.sqrt((X / (1.06 + .20 * t)) ** 2 + (Z - c[2] - (.016 - .006 * t) * K) ** 2); d = sm(d, np.maximum(r - (.106 + .024 * t ** 1.4) * K, np.maximum(Y - e[1] + .07 * K, P["neck"][1] - .085 * K - Y)), .05); d = gaussian_filter(d, 1.)
+    v, t0 = mc(d, lo, s_); v, fq = quads(v, t0, .0062); v = np.asarray(v); fq = np.array([q if len(q) == 4 else (*q, q[-1]) for q in fq]); low = P["neck"][1] - .062 * K; v, fq = take(v, fq, (opening(h, v) > 0) & (v[:, 1] > low), biggest=True); ed = rim(fq); eo = opening(h, v)[ed]; front = eo < .012; v[ed[front], 2] += eo[front]; v[ed[~front], 1] = low
     nq = vnormals(v, np.concatenate([fq[:, [0, 1, 2]], fq[:, [0, 2, 3]]])); o = opening(h, v); mid = np.abs(v[:, 0]); yb = v[:, 1] - low; hemline = np.abs(o - .024 * K); seam = np.where(o > .05, np.abs(mid - .052 * K * step(v[:, 1], e[1] - .06, e[1] + .02) - .016), .05); s = np.minimum(np.minimum(hemline, seam), np.abs(yb - .014)); pin = np.clip(np.maximum(step(-o, -.026, -.010), .8 * step(-yb, -.045, -.010)), 0, 1); base = v + nq * (.0035 * step(-o, -.026, -.022) - .0015 * G(s / .004))[:, None]; B = h.v, f.tolist()
-    wv = cloth(base, fq.tolist(), pin, 34, grow=.035, bend=1.6, mass=.35, grav=.9, stiff=20., body=B, gap=.004, quality=5); (wv, p0), t2 = dense([wv, v], fq.tolist(), 1); (sd,), _ = dense([np.stack([s, yb, o], 1)], fq.tolist(), 1); save(who, "hood", v=wv, f=t2, p0=p0, s=sd[:, 0], along=sd[:, 1], k=np.full(len(p0), 3), edge=np.minimum(sd[:, 1], sd[:, 2]))
+    wv = cloth(base, fq.tolist(), pin, 26, grow=.022, bend=8., mass=.3, grav=.5, stiff=24., body=B, gap=.004, quality=5); (wv, p0), t2 = dense([wv, v], fq.tolist(), 1); (sd,), _ = dense([np.stack([s, yb, o], 1)], fq.tolist(), 1); save(who, "hood", v=wv, f=t2, p0=p0, s=sd[:, 0], along=sd[:, 1], k=np.full(len(p0), 3), edge=np.minimum(sd[:, 1], sd[:, 2]))
 def hood_weights(h, v):
     """Верх капюшона ходит с головой, юбка лежит на груди."""
     y0, y1 = h.rig.pos["neck"][1] + .005, h.rig.pos["head"][1] + .035; t = step(v[:, 1], y0, y1).astype(float); return {"head": t ** 1.3, "neck": (1 - t ** 1.3) * .55 * t ** .5, "chest": (1 - t ** 1.3) * (1 - .55 * t ** .5)}

@@ -48,11 +48,11 @@ def rim(f):
 def save(who, part, **k): np.savez(f"{D}/{who}-{part}.npz", **k); bl.log("готово", who, part, len(k["v"]), "точек", len(k["f"]), "тр.")
 CU = .014      # манжета заходит за запястье, м
 ARMS = [f"{b}_{s}" for b in ("upperarm", "forearm", "hand", "fingers", "grip", "thumb") for s in "lr"]
-JACKET = dict(style="puffer", hem=.895, ease=.034, sleeve=.021, depth=.128, collar=.070, collar_r=.081, close="zip", rib=True, pockets=(), row=.088, grow=.078, press=5., bend=.09, shoulder=-.006, belt=None)
+JACKET = dict(style="puffer", hem=.895, ease=.034, sleeve=.021, depth=.128, collar=.070, collar_r=.081, close="zip", rib=True, pockets=(), row=.088, grow=.078, press=5., bend=.09, shoulder=-.006, belt=None, grav=.5)
 def jacket(who):
     """Верхняя одежда по меркам из описания (jacket = {…}, общее в JACKET; доли роста 1,75 м).
     style: puffer — поперечные швы и пух; quilt — телогрейка, продольная стёжка; plain — гладкая плотная ткань, складки сами.
-    hem подол, ease и sleeve свобода тела и рукава, depth полуглубина подола, collar и collar_r высота и радиус ворота, close: zip|buttons, rib резинки, pockets ((x, y, полуширина, полувысота), …), belt высота пояса."""
+    hem подол, ease и sleeve свобода тела и рукава, depth полуглубина подола, collar и collar_r высота и радиус ворота, close: zip|buttons, rib резинки, pockets ((x, y, полуширина, полувысота), …), belt высота кулиски на поясе, grav вес ткани."""
     h = human.make(who); J = {**JACKET, **h.o["jacket"]}; CO = J["collar"]; QUILT, PLAIN = J["style"] == "quilt", J["style"] == "plain"; K = h.o["height"] / 1.75; f = tris(h.faces); n = vnormals(h.v, f); P = h.rig.pos; arm = sum(h.W[b] for b in ARMS); s_ = .009; lo = np.array([-.60, min(.80, J["hem"] - .07), -.36]) * K; hi = np.array([.60, 1.68, .38]) * K; g, sh = grid(lo, hi, s_); X, Y, Z = g[..., 0], g[..., 1], g[..., 2]
     head = h.W["head"] + h.W["jaw"] + sum(h.W[f"lid_{q}"] for q in "lr"); T = (arm < .5) & (head < .35); A = arm >= .45
     dt = gaussian_filter(cloud(h.v[T], n[T], g), .022 / s_); da = gaussian_filter(cloud(h.v[A], n[A], g), .010 / s_); up = step(Y, 1.40 * K, 1.50 * K)
@@ -75,10 +75,10 @@ def jacket(who):
     for px, py, pw, ph_ in J["pockets"]:      # накладной карман: приподнят, по краю строчка
         for sx in (-1, 1): r2 = np.maximum(np.abs(x - sx * px * K) - pw * K, np.abs(y - py * K) - ph_ * K); r2 = np.where(front & ~isarm & ~iscol, r2, .05); up_ += .0045 * step(-r2, -.001, .003) + .003 * step(-r2, -.001, .002) * step(y - py * K, ph_ * K * .35, ph_ * K * .35 + .004); s = np.minimum(s, np.abs(r2 + .004)); s = np.minimum(s, np.where(r2 < 0, np.abs(y - py * K - ph_ * K * .35), .05)); kind = np.where((r2 < 0) & (kind == 0), 7, kind)
     if not ZIP: up_ += .0035 * np.where(front & ~isarm, step(-np.abs(x + .002), -.030, -.026), 0)      # планка с пуговицами
-    if J["belt"]: bd = np.where(isarm | iscol, .05, np.abs(y - J["belt"] * K)); kind = np.where(bd < .020, 8, kind); up_ += .0040 * step(-bd, -.021, -.018) - .010 * G(bd / .03); s = np.minimum(s, np.abs(bd - .019))
-    if PLAIN: pin = np.clip(np.maximum(.55 * step(-edge, -.02, -.004), np.maximum(step(y, P["upperarm_l"][1] + .005, P["upperarm_l"][1] + .045), np.where(iscol, .8, 0))), 0, 1); pin = np.maximum(pin, np.where(kind == 8, .9, 0)); pin = np.maximum(pin, .35 * step(-zipd, -.03, -.01) * ~isarm)
+    if J["belt"]: bd = np.where(isarm | iscol, .05, np.abs(y - J["belt"] * K)); kind = np.where(bd < .010, 8, kind); up_ -= (.013 + .005 * np.sin(np.arctan2(x, z) * 46)) * G(bd / .024); s = np.minimum(s, np.abs(bd - .010))
+    if PLAIN: pin = np.clip(np.maximum(.55 * step(-edge, -.02, -.004), np.maximum(step(y, P["upperarm_l"][1] + .005, P["upperarm_l"][1] + .045), np.where(iscol, .8, 0))), 0, 1); pin = np.maximum(pin, np.where(kind == 8, .7, 0)); pin = np.maximum(pin, .35 * step(-zipd, -.03, -.01) * ~isarm)
     base = v + nq * up_[:, None] - nq * (deep * (0 if PLAIN else 1) * G(s / wide) + .0018 * PLAIN * G(s / .004) + np.where(rib, np.where(isarm, .006, .010), 0) + np.where(zipm, .004, 0))[:, None]
-    bl.log("выкройка", len(v), "точек, закреплено", int((pin > .9).sum())); fr = int(os.environ.get("FRAMES", 34)); wv = base if os.environ.get("NOSIM") else cloth(base, fq.tolist(), pin, fr, grow=J["grow"], pressure=J["press"], bend=J["bend"], **(dict(mass=.35, grav=.8, stiff=22., body=(h.v, f.tolist()), gap=.004, quality=5) if PLAIN else dict(mass=.12, grav=.5, stiff=10.)))
+    bl.log("выкройка", len(v), "точек, закреплено", int((pin > .9).sum())); fr = int(os.environ.get("FRAMES", 34)); wv = base if os.environ.get("NOSIM") else cloth(base, fq.tolist(), pin, fr, grow=J["grow"], pressure=J["press"], bend=J["bend"], **(dict(mass=.30, grav=J["grav"], stiff=24., body=(h.v, f.tolist()), gap=.004, quality=5) if PLAIN else dict(mass=.12, grav=.5, stiff=10.)))
     (wv, p0), t2 = dense([wv, v], fq.tolist(), 1); j = cKDTree(v).query(p0, workers=8)[1]; (sd,), _ = dense([np.stack([s, along, np.zeros(len(s))], 1)], fq.tolist(), 1); save(who, "jacket", v=wv, f=t2, p0=p0, s=sd[:, 0], along=sd[:, 1], k=kind[j], edge=edge[j])
 def hood(who):
     """Капюшон лежит на спине: мешок с раскрытым верхом, тот же стёганый крой."""
