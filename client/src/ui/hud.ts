@@ -133,7 +133,7 @@ export function createHud(parent: Element, net: Net): Hud {
       if (a && calling() && BUSY.has(a.key)) a = null; hinted = !!a; aids.window(a?.icon === 'build');
       fOn.set(!!a); fTip.set(!!a); fUse.set(!!a); fDanger.set(!!a?.danger); fUseD.set(!!a?.danger); fUseOff.set(!!a?.off || (!!a && aids.waits && a.key.startsWith('act.radio'))); // своё нажал, ждём второго
       if (!a) { vProg.set(100); return; }
-      if (!peeked && aids.hasTicket && a.key.startsWith('act.door')) { peeked = true; h.toast(document.documentElement.dataset.input === 'keys' ? 'ui.ticket.peek.k' : 'ui.ticket.peek'); }
+      if (!peeked && aids.hasTicket && a.key.startsWith('act.door') && tNote <= 0 && !late.length && tRadio <= 0 && after <= 0) { const k = document.documentElement.dataset.input === 'keys' ? 'ui.ticket.peek.k' : 'ui.ticket.peek'; h.toast(k); peeked = noteKey === k && tNote > 0; } // чужую подсказку не затираем: дождётся следующего взгляда на дверь
       if (a.key !== hintKey || a.what !== hintWhat || a.percent !== hintPart) { hintKey = a.key; hintWhat = a.what; hintPart = a.percent; const n = a.what ? t(a.what) : ''; tipT.set(n && n !== a.what ? `${t(a.key)}: ${n[0]!.toLowerCase()}${n.slice(1)}` : a.percent === undefined ? t(a.key) : `${t(a.key)} ${a.percent} %`); }
       keyT.set(a.danger ? '●' : 'E');
       if (a.icon !== useIcon) { useIcon = a.icon; use.replaceChildren(icon(a.icon)); }
