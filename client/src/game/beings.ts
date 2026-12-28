@@ -168,7 +168,7 @@ export class Beings {
     v.lamp.update(dt);
   }
   /** Точка на теле лежачего: along метров от пояса к голове (меньше нуля — к ногам). */
-  body(v: Seen, along: number, out: Vector3): Vector3 { const r = v.root!, g = v.e.frame ? this.roll.groups[v.e.frame] : undefined; out.set(0, 0.18, along).applyQuaternion(r.quaternion).add(r.position); return g ? out.applyMatrix4(g.matrix) : out; }
+  body(v: Seen, along: number, out: Vector3): Vector3 { const r = v.root; if (!r) return out.set(v.x, v.y + 0.18, v.z); /* вошёл, а друг уже лежит: фигуры ещё нет, место известно */ const g = v.e.frame ? this.roll.groups[v.e.frame] : undefined; out.set(0, 0.18, along).applyQuaternion(r.quaternion).add(r.position); return g ? out.applyMatrix4(g.matrix) : out; }
   /** Никто не рисуется вплотную к глазам. Где он стоит по правилам, не меняется: v.x, v.z прежние. */
   private keepOff(v: Seen, r: Object3D, g: Object3D | undefined, h: Hero, world: World, dt: number): void {
     const e = v.e, a = e.anim & 127, cam = this.engine.camera.position, dx = v.x - cam.x, dz = v.z - cam.z;
