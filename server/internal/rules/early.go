@@ -98,6 +98,9 @@ func (r *Rules) earlyHint(id uint8) {
 	if id == 4 && e != nil && e.Frame == 3 {
 		key = "hint.night_4_shop"
 	}
+	if id == 7 && e != nil && e.State&buildOpen != 0 {
+		key = "hint.night_7_open"
+	}
 	r.emit(ev{what: proto.WhatToast, key: key, at: e})
 }
 

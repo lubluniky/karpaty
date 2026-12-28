@@ -94,7 +94,7 @@ func (r *Rules) earlyGround(id uint8, dt float64) {
 func (r *Rules) earlyAnswer(p *game.Player) bool {
 	const id = 5
 	s, d := &r.s.Deck.Scene[id], &r.d.deck.Scene[id]
-	if !s.Seen || s.Done || r.s.Deck.Legacy || !r.dealt(id) || !r.atStopReady() || !r.cacheOpen() {
+	if !s.Seen || s.Pending || s.Done || r.s.Deck.Legacy || !r.dealt(id) || !r.atStopReady() || !r.cacheOpen() {
 		return false
 	}
 	e := r.g.Get(s.A)

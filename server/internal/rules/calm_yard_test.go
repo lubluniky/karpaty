@@ -23,12 +23,11 @@ func TestCalmYard(t *testing.T) {
 					g.World.Mode, a.Who, b.Who = 0, 0, 0
 				}
 				m.Prey = a.ID
-				for range 2 {
-					r.yardContact(e, m, sight{})
-					if m.Mode == modeFlee {
-						break
-					}
+				r.yardContact(e, m, sight{})
+				if m.Mode != modeCome {
+					t.Fatal("gave up after only one contact in the dark")
 				}
+				r.yardContact(e, m, sight{})
 				if m.Mode != modeFlee {
 					t.Fatal("unlimited pursuit")
 				}

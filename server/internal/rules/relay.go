@@ -111,14 +111,18 @@ func (c *pass) relayFitting(frame uint8) *game.Entity {
 
 // Each contact is a new task. Name the actual car even if all the
 // windows on the intended side have already broken.
-func (c *pass) relayHint(l *game.Entity) {
+func relayKey(kind, frame uint8) string {
 	keys := [4][2]string{
 		{"hint.night_relay_home", "hint.night_relay_shop"},
 		{"hint.night_14", "hint.night_14_shop"},
 		{"hint.night_15", "hint.night_15_shop"},
 		{"hint.night_16", "hint.night_16_shop"},
 	}
-	c.r.emit(ev{what: proto.WhatToast, key: keys[c.s.Relay.Kind-13][l.Frame-2], at: l})
+	return keys[kind-13][frame-2]
+}
+
+func (c *pass) relayHint(l *game.Entity) {
+	c.r.emit(ev{what: proto.WhatToast, key: relayKey(c.s.Relay.Kind, l.Frame), at: l})
 }
 
 func (c *pass) startRelay() {
@@ -180,7 +184,18 @@ func (c *pass) relayTick(dt float32) {
 			return
 		}
 		s.Lamp = l.ID
-		if previous == nil || previous.Frame != l.Frame {
+		changedCar := previous == nil || previous.Frame != l.Frame
+		if s.Kind == 15 {
+			// A new window needs time to aim and hold. Allow the full trip
+			// across cars and keep the next contact from cutting it short.
+			if changedCar {
+				s.Left = d.Window
+			} else {
+				s.Left = max(s.Left, 2*r.d.deck.Scene[s.Kind].Hold)
+			}
+			s.Wait = max(s.Wait, s.Left+d.Glow)
+		}
+		if changedCar {
 			c.relayHint(l)
 		}
 	}

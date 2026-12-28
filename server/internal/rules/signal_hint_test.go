@@ -4,10 +4,11 @@ import (
 	"fmt"
 	"testing"
 	"karpaty/internal/game"
+	"karpaty/internal/proto"
 )
 
 func TestHintEachContact(t *testing.T) {
-	for id := uint8(14); id <= 16; id++ {
+	for id := uint8(13); id <= 16; id++ {
 		t.Run(fmt.Sprint(id), func(t *testing.T) {
 			x := relayVariant(t, id)
 			x.c.chooseRelay()
@@ -16,6 +17,19 @@ func TestHintEachContact(t *testing.T) {
 				x.c.startRelay()
 				if x.r.sent != before+1 {
 					t.Errorf("signal %d missing location", i+1)
+				}
+				l := x.g.Get(x.c.s.Relay.Lamp)
+				want := fmt.Sprintf("hint.night_%d", id)
+				if id == 13 {
+					want = "hint.night_relay_home"
+					if l.Frame == 3 {
+						want = "hint.night_relay_shop"
+					}
+				} else if l.Frame == 3 {
+					want += "_shop"
+				}
+				if got := relayKey(id, l.Frame); got != want {
+					t.Errorf("car %d: got %q, want %q", l.Frame, got, want)
 				}
 				x.c.s.Relay.Left = 0
 			}
@@ -104,5 +118,74 @@ func TestDraftClosedAfterOpening(t *testing.T) {
 	earlySteps(r, 1)
 	if !r.s.Deck.Scene[7].Won {
 		t.Fatal("a real close must stop the draft")
+	}
+}
+
+func TestTradeNeedsPrice(t *testing.T) {
+	r, a, b := earlyPair(t, 5)
+	e := r.prop("lift_scheme")
+	earlyStand(t, r, a, e, 12, 170)
+	earlyStand(t, r, b, e, 13.5, 169)
+	hero(a).Off, hero(b).Off = false, true
+	coal := r.d.events.coal
+	put(b.Self.Slots, coal, 1, 10)
+	r.s.Air.Free = r.g.Now + 60
+	earlySteps(r, 2*game.Rate)
+	press := func() { r.g.Do(b, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: e.ID}) }
+	press()
+	if count(b.Self.Slots, coal) != 1 || r.s.Deck.Scene[5].Done {
+		t.Fatal("charged before seeing price")
+	}
+	r.s.Air.Free = 0
+	r.s.Air.Queue = nil
+	earlySteps(r, 2*game.Rate)
+	press()
+	if !r.s.Deck.Scene[5].Won || count(b.Self.Slots, coal) != 0 {
+		t.Fatal("declined a confirmed trade")
+	}
+}
+
+func TestDraftTwoHands(t *testing.T) {
+	r, a, b := earlyPair(t, 7)
+	door := earlyRun(t, r, 7)
+	use(r.g, a, door)
+	if door.State&buildOpen == 0 {
+		t.Fatal("need the first player to open")
+	}
+	use(r.g, b, door)
+	if door.State&buildOpen != 0 {
+		t.Fatal("need the second to close")
+	}
+	earlySteps(r, 1)
+	if !r.s.Deck.Scene[7].Won {
+		t.Fatal("missed the close between ticks")
+	}
+}
+
+func TestRelayLastSecond(t *testing.T) {
+	for _, swap := range []bool{false, true} {
+		x := relayVariant(t, 15)
+		w := relayTarget(t, x, 15)
+		s := &x.c.s.Relay
+		s.Left, s.Wait = 1, 13
+		for _, e := range x.r.wins {
+			if e == w || swap && e.Frame == w.Frame {
+				e.State |= buildBroken
+				e.HP = 0
+			}
+		}
+		relaySteps(x, 1)
+		next := x.g.Get(s.Lamp)
+		if next == nil || (next.Frame != w.Frame) != swap {
+			t.Fatal("bad replacement")
+		}
+		if s.Left < 3 || swap && s.Left < x.c.def.Relay.Window-0.1 || s.Wait < s.Left+x.c.def.Relay.Glow {
+			t.Errorf("impossible replacement: time %.1f next %.1f", s.Left, s.Wait)
+		}
+		nightAim(x.r, x.bots[1].p, next)
+		relaySteps(x, 2*game.Rate)
+		if s.Solved != 1 {
+			t.Error("could not finish after retarget")
+		}
 	}
 }
