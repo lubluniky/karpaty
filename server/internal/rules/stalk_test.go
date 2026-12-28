@@ -140,12 +140,12 @@ func TestStalkWall(t *testing.T) {
 	for _, o := range r.doors {
 		o.State &^= buildOpen | buildBroken
 	}
-	for range 10 {
+	for range 32 {
 		r.monsters(.05)
 		g.Now += .05
-	}
-	if mon(e).Wind != 0 || hero(a).HP != 100 || e.Z < 4.3 {
-		t.Fatal("through closed door")
+		if mon(e).Wind != 0 || hero(a).HP != 100 || e.Z < 4.3 {
+			t.Fatalf("through closed door at %.2f s", g.Now)
+		}
 	}
 }
 
