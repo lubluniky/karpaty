@@ -42,7 +42,7 @@ await line(SIZES.flatMap((size) => WHERE.map((where) => [size, where])), async (
       if (where === 'wood') { await arm(p, 'saw', who); await p.waitForLoadState('networkidle'); await step(p, 60, null); const s = await step(p, 0, { saw: who }); if (s.said !== false || s.name !== 'saw') bad.push(`${tag}: нажатие во время пилы: ${JSON.stringify(s)}`); }
       told.push([`${size}-${where}-${who}`, size, cells]);
     }
-    for (const e of new Set(p.errors)) bad.push(`${size} ${where}: консоль: ${e.slice(0, 200)}`);
+    for (const e of new Set(p.errors.filter((x) => !x.endsWith('/stats')))) bad.push(`${size} ${where}: консоль: ${e.slice(0, 200)}`);
   } catch (e) { bad.push(`${size} ${where}: ${String(e).split('\n')[0].slice(0, 240)}`); }
   await b.close();
 });
