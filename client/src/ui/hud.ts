@@ -9,6 +9,7 @@ import { road } from './road.ts';
 import { DOWN } from './gate.ts';
 import { createAids, type Aids } from './aids.ts';
 import { createFall } from './fall.ts';
+import { nowOf, type Now } from './now.ts';
 import { nameOf } from './who.ts';
 import { HEROES } from './heroes.ts';
 import { chief, createGoal, hides, lasts, type Points, type Spot } from './goal.ts';
@@ -93,7 +94,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const aids = createAids(root, net), fall = createFall(root, net); const fUse = new Flag(use, 'on'), fUseD = new Flag(use, 'danger'), fUseOff = new Flag(use, 'off'); let hintPart: number | undefined;
 
   let peeked = false, hintKey = '', hintWhat: string | undefined, useIcon = 'pick', hurtK = 0, tRadio = 0, tNote = 0, tQuest = 0, qSeen = '', runK = 0, mx = NaN, my = NaN, gx = NaN, gy = NaN, mateVis = false, sayKey = '';
-  const aim = createGoal(net); let age = 0, back = false, floor = 46, hintOf = '', hinted = false, tail = '', tip2 = '', hintUp = false;
+  const aim = createGoal(net); let age = 0, back = false, floor = 46, hintOf = '', hinted = false, tail = '', tip2 = '', hintUp = false, now: Now = '';
   /** Вещь или человек не в кадре: стрелка по овалу вокруг середины (у краёв её закрывают кнопки и слова) и поворачивает плавно, даже если он прошёл за спиной. */
   const turns = { mate: NaN, goal: NaN }, spot = { x: 0, y: 0 };
   const round = (id: 'mate' | 'goal', x: number, y: number): boolean => {
@@ -173,11 +174,11 @@ export function createHud(parent: Element, net: Net): Hud {
         const d = Math.hypot(e.wx - mine.wx, e.wz - mine.wz), down = (e.state & DOWN) !== 0; need = down || d > FAR; if (need) { fDown.set(down); label(down ? t('ui.mate.down', { name: nameOf(m), n: Math.round(d) }) : t('ui.mate.far', { name: nameOf(m), n: Math.round(d / 5) * 5 })); } break; }
       fMate.set(need && mateVis);
       // цель: показали, когда сменилась, и убрали
-      const q = chief(s.quests), any = q !== null; if (q) {
+      const q = chief(s.quests), any = q !== null; now = q ? nowOf(`${q.id}.${q.step}`, s) : ''; if (q) {
         let side = null; for (let i = 0; i < s.quests.length; i++) { const x = s.quests[i]!; if (!x.done && x !== q) { side = x; break; } } // побочное: мелкой строкой под главным
-        const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}${side ? `+${side.id}.${side.step}` : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(`${st}.`)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.aboard') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `${k}.hint`; if (t(hintOf) === hintOf) hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); /* у шага своя подсказка, пустая — никакой */ if (w === hintOf) hintOf = ''; const sk = side ? `quest.${side.id}.${side.step}` : '', sw = sk ? t(sk) : ''; tail = out ? w0 : sw === sk ? '' : sw; tip2 = hintOf ? w : ''; } }
+        const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}${now && `.${now}`}${side ? `+${side.id}.${side.step}` : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(`${st}.`)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(now === 'held' ? `${k}.held` : k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.aboard') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `${k}.hint`; if (t(hintOf) === hintOf) hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); /* у шага своя подсказка, пустая — никакой */ if (w === hintOf || now === 'held' || now === 'idle') hintOf = ''; const sk = side ? `quest.${side.id}.${side.step}` : '', sw = sk ? t(sk) : ''; tail = out ? w0 : sw === sk ? '' : sw; tip2 = hintOf ? w : ''; } }
       const rest = !any && restCh === s.chapter; if (rest && qSeen !== 'rest') { qSeen = 'rest'; age = 99; tQuest = 6; qT.set(t('ui.fin.rest')); qN.set(''); tail = t('ui.fin.stayed'); tip2 = hintOf = ''; }
-      age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && (age > hintAfter(qSeen) && age < 44 || q?.id === 'ch5.check' && age > 120 && (age - 120) % 45 < 12 || age > 14 && lasts(aim.step, mine?.state)); /* у проверки стоят дольше двух минут — та же подсказка тихо возвращается раз в 45 с; в пути домой она стоит, пока не сели */ const way = q && q.id === 'ch1.go_on' && q.step === 1 ? ahead() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
+      age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && (now === 'up' || age > hintAfter(qSeen) && age < 44 || q?.id === 'ch5.check' && age > 120 && (age - 120) % 45 < 12 || age > 14 && lasts(aim.step, mine?.state)); /* у проверки стоят дольше двух минут — та же подсказка тихо возвращается раз в 45 с; в пути домой она стоит, пока не сели */ const way = q && q.id === 'ch1.go_on' && q.step === 1 ? ahead() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
       hintUp = hintNow;
       // Цель на экране всегда, так решено: в покое, лёжа и сразу после пробуждения она только бледнеет.
       const calm = after > 0 || fall.on || !open(); fQ.set(any || rest); fQC.set(calm); fCalm.set(calm);

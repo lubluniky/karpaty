@@ -166,7 +166,7 @@
 .card p.ok{color:var(--ink)}
 .card small{display:block;margin-top:6px;font-size:14px;font-weight:600;color:#54412f;line-height:1.2}
 .card button{display:none;width:100%;margin-top:7px;height:44px;border-radius:4px;background:#2c241d;color:#f0dcb4;font-weight:700;align-items:center;justify-content:center;gap:8px}
-.card.on.can button{display:flex;pointer-events:auto}.card.can small{display:none}
+.card.on.can button{display:flex;pointer-events:auto}.card.can small:not(.pal){display:none}.card small.pal{display:none;color:var(--ink)}.card.ask small.pal{display:block}
 .card kbd{border:1.500px solid currentColor;border-radius:4px;padding:1px 6px;font:600 14px/1.2 Sofia}[data-input=touch] .card kbd{display:none}
 
 .pads{display:none}
