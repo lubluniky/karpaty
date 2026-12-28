@@ -214,8 +214,8 @@ func (r *Rules) begin() {
 	g, b := r.g, &r.d.train.Boiler
 	old := r.s
 	r.s = State{Ease: 1, Stats: old.Stats, Halves: old.Halves, Own: old.Own, Quests: make([]questState, len(r.ch.Quests)), Used: map[string]uint8{}, Crafted: map[string]int{}, Fired: map[string]bool{}}
-	r.s.Events.Upgrade = old.Events.Upgrade
 	r.s.Engine = Engine{S: r.ch.Track.Start, Fire: b.StartFire, Water: b.StartWater, Pressure: b.StartPressure, Brake: 100, Hand: true}
+	r.s.Events.Upgrade = old.Events.Upgrade
 	g.Train.S = r.s.Engine.S
 	for i := range r.ch.Track.Stops {
 		if r.ch.Track.Stops[i].S <= r.s.Engine.S+1 {
