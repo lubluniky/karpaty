@@ -54,13 +54,14 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   const Client = nc?.NetClient as (new () => Net) | undefined, fake = o.fake || !Client, net: Net = fake ? createFakeNet({ hero: o.hero, ...o.fake }) : new Client!();
   let game: Game | null = null, started = false;
   const start = (name: string, hero: number, fig?: number) => { if (started) return; started = true; audio.unlock(); keepAwake(true); net.connect({ name, hero, fig }); }; // сразу: персонажей выбирают, пока глава грузится
-  const missed = early(net); if (o.auto || o.bot) pick(net, o.who);
+  const missed = early(net); if (o.auto || o.bot || o.who) pick(net, o.who);
   type Film = NonNullable<Engine['post']> & { setBrightness?(v: number): void };
   const bright = (v: number) => (engine.post as Film | null)?.setBrightness?.(v);
   const ui = createUi(root, {
     net, onStart: start,
     onSettings(s) { game?.settings(s); bright(s.brightness); if (s.quality === 'auto' && weak()) engine.quality = 'low'; else if (s.quality === 'auto') engine.auto = true; else engine.quality = s.quality; (audio as Audio & { volume?: (sound: number, music: number) => void }).volume?.(s.sound, s.music); },
     onBuild(recipe) { void recipe; },
+    onChoose: (...a) => { (audio as Audio & { choose?: (...a: unknown[]) => void }).choose?.(...a); },
     onTheme: (k) => { (audio as Audio & { theme?: (which: 'open' | 'end' | null) => void }).theme?.(k); }, // тема меню и последней страницы главы
     onRadio: () => { audio.play('radio'); }, // слова владельца идут без голоса, только шум рации
   });
