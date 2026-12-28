@@ -112,3 +112,70 @@ func TestCalmLight(t *testing.T) {
 		})
 	}
 }
+
+// A locked door should make the pursuer wait at the far end of the aisle,
+// facing the door, not within arm's reach of the pair.
+func TestCalmLightAisle(t *testing.T) {
+	for _, tc := range []string{"locked", "blocked", "both", "open"} {
+		t.Run(tc, func(t *testing.T) {
+			crew, _ := newTunnel(t, 403, 2, 0, "")
+			g, r := crew.g, crew.r
+			g.World.Mode = 1
+			r.s.Phase = proto.PhaseStop
+			r.play.(*ch3).s.Lit = true
+			a, b := g.Players[0], g.Players[1]
+			a.Who, b.Who = attendant, stoker
+			r.putIn(a, 2, 0, 1.5, 0)
+			r.putIn(b, 2, -.1, .35, 0)
+			z, want := float32(2.5), float32(1)
+			if tc == "blocked" || tc == "open" {
+				z, want = .45, -1
+				r.putIn(b, 2, .1, 2.4, 0)
+			}
+			if tc == "both" {
+				r.putIn(b, 2, -.22, 3.35, 0)
+			}
+			for _, o := range r.doors {
+				if o.Frame == 2 {
+					o.State &^= buildOpen
+				}
+			}
+			if tc != "open" {
+				r.skill(a).Active = g.Now + 10
+				r.skill(a).GuardFrame = 2
+			}
+			e := r.appear(modeIn, a.WX, a.WZ)
+			g.SetFrame(e, 2, 0, r.d.train.Frames[1].Floor, z)
+			const dt = 1.0 / game.Rate
+			for i := 0; i < 9*game.Rate; i++ {
+				r.monsters(dt)
+				g.Now += dt
+				if e.Frame == 0 {
+					if tc != "open" {
+						t.Fatal("walked through a lock")
+					}
+					break
+				}
+				if i == 0 && (e.Z-z)*want <= 0 {
+					t.Fatalf("first step %.2f to %.2f, direction %.0f", z, e.Z, want)
+				}
+				for _, p := range g.Players {
+					if hyp(e.X-p.X, e.Z-p.Z) < .4 {
+						t.Fatalf("crossed a player at tick %d: %.2f %.2f", i, e.X, e.Z)
+					}
+				}
+				wx, _, wz := g.WorldOf(2, 0, e.Y, 4.3*want)
+				if i >= 4*game.Rate && (e.Z*want < 3.75 || e.Z*want > 4.24 || r.turn(e, wx, wz) > .25) {
+					t.Fatalf("waiting at %.2f %.2f, yaw %.2f", e.X, e.Z, e.Yaw)
+				}
+			}
+			r.skill(a).Active = 0
+			for i := 0; i < 3*game.Rate && e.Frame != 0; i++ {
+				r.monsters(dt)
+			}
+			if e.Frame != 0 || r.s.Stats.Broken != 0 || hero(a).HP != 100 || hero(b).HP != 100 {
+				t.Fatal("unsafe exit")
+			}
+		})
+	}
+}
