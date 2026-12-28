@@ -30,7 +30,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   const spots = HEROES.map((k, id) => {
     if (!id) return null; const air = el('i', 'cz-breath', breath), pic = el('img', 'cz-who', people), tag = el('b', 'cz-tag', tags), z = el('button', 'cz-zone', zones); pic.alt = ''; pic.draggable = false; z.type = 'button';
     z.onfocus = () => { if (z.matches(':focus-visible')) look(id); }; z.onclick = (e) => { if (e.detail === 0) { look(id); act(); } }; // палец и мышь идут через up
-    return { k, air, pic, tag: new Txt(tag), tagOn: new Flag(tag, 'on'), tagMine: new Flag(tag, 'mine'), tagLook: new Flag(tag, 'look'), z, lit: new Flag(pic, 'on'), cold: new Flag(pic, 'cold'), dim: new Flag(pic, 'dim') };
+    return { k, air, pic, tag: new Txt(tag), tagOn: new Flag(tag, 'on'), tagMine: new Flag(tag, 'mine'), tagLook: new Flag(tag, 'look'), z, lit: new Flag(pic, 'on'), cold: new Flag(pic, 'cold'), dim: new Flag(pic, 'aside') };
   });
   // слова
   const top = el('div', 'cz-top', root), state = new Txt(el('p', 'cz-state', top)), mode = el('fieldset', 'cz-mode', top), modeSay = new Txt(el('small', '', mode));
