@@ -102,11 +102,7 @@ func (r *Rules) drawParts(stop uint8) {
 	s := &r.s.Events
 	s.Offer = [2]uint8{a, pool[draw.Intn(n-1)]}
 	s.Platform, s.Chests, s.Answered, s.Taken = stop, true, false, false
-	key := "hint.night_chests"
-	if r.s.Deck.Mounted[r.g.World.Chapter-1] != 0 {
-		key = "hint.night_replace"
-	}
-	r.emit(ev{what: proto.WhatToast, key: key})
+	s.ChestHint = false
 	r.log("night:chests", nil)
 }
 
@@ -174,8 +170,30 @@ func (r *Rules) lightChests(dt float64) {
 		if !s.Answered {
 			s.Answered = true
 			r.emit(ev{what: proto.WhatBang, src: e.ID, at: e})
-			r.emit(ev{what: proto.WhatToast, key: "hint.night_answer"})
+			key := "hint.night_answer"
+			if r.s.Deck.Mounted[r.g.World.Chapter-1] != 0 {
+				key = "hint.night_replace_ready"
+			}
+			r.emit(ev{what: proto.WhatToast, key: key})
 		}
+	}
+	// Give the lid's response priority if the radio goes quiet in
+	// the middle of a beam. Neither speech nor distance delays the draw.
+	if dt <= 0 || s.ChestHint || s.Answered || s.Aim[0].Held > 0 || s.Aim[1].Held > 0 || !r.radioQuiet() {
+		return
+	}
+	for _, p := range r.g.Players {
+		e := boxes[p.Frame]
+		if e == nil || r.onRoof(p.Entity) || between(p.Entity, e) > d.Range || !r.doorsOpen(e.Frame, p.Z, e.Z) {
+			continue
+		}
+		key := "hint.night_chests"
+		if r.s.Deck.Mounted[r.g.World.Chapter-1] != 0 {
+			key = "hint.night_replace"
+		}
+		r.emit(ev{what: proto.WhatToast, key: key})
+		s.ChestHint = true
+		return
 	}
 }
 

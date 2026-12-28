@@ -509,3 +509,55 @@ func TestPartsIntent(t *testing.T) {
 		})
 	}
 }
+
+func TestPartsHintAtChest(t *testing.T) {
+	r, a, b := nightPair(t, 7, 2)
+	r.s.Quests[r.ch.quest("wood")].Done = true
+	r.s.Air.Queue, r.s.Air.Free = nil, 0
+	r.g.Put(a, 1, 0, 1.05, -2)
+	r.g.Put(b, 1, 0, 1.05, -1)
+	hero(a).Off, hero(b).Off = true, true
+	tick := func(want int, where string) {
+		t.Helper()
+		start := r.sent
+		r.chestTick(true, 1.0/game.Rate)
+		if got := int(r.sent - start); got != want {
+			t.Errorf("%s: sent %d, want %d", where, got, want)
+		}
+	}
+	tick(0, "both in cab")
+	offers := partOffer(t, r)
+	e := r.eventChest(3)
+	r.g.Put(b, e.Frame, 0, r.d.train.Frames[e.Frame-1].Roof, e.Z)
+	tick(0, "on roof")
+	r.g.Put(b, e.Frame, 0, 1.05, e.Z)
+	r.s.Air.Free = r.g.Now + 10
+	tick(0, "speech")
+	r.s.Air.Free = 0
+	tick(1, "beside chest")
+	tick(0, "already told")
+	r = nightReload(t, r)
+	r.s.Air.Queue, r.s.Air.Free = nil, 0
+	tick(0, "restored")
+	if next := partOffer(t, r); next != offers {
+		t.Fatalf("changed offers after reload %v -> %v", offers, next)
+	}
+}
+
+func TestPartsHintReadyDuringSpeech(t *testing.T) {
+	r, a, _ := nightPair(t, 7, 2)
+	r.s.Quests[r.ch.quest("wood")].Done = true
+	r.s.Air.Queue, r.s.Air.Free = nil, r.g.Now+10
+	r.s.Deck.Mounted[0], r.s.Deck.Parts = 40, partBit(40)
+	nightAim(r, a, r.eventChest(2))
+	nightTicks(r, 13)
+	if r.s.Events.Answered {
+		t.Fatal("chest ready too soon")
+	}
+	r.s.Air.Free = 0
+	start := r.sent
+	nightTicks(r, 2)
+	if !r.s.Events.Answered || r.sent != start+2 {
+		t.Fatalf("want lid sound and replacement warning only, got %d events", r.sent-start)
+	}
+}

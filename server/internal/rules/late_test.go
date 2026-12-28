@@ -82,8 +82,8 @@ func TestLateStation(t *testing.T) {
 				r.s.Ch3.Shown = true
 				r.s.Air.Free = r.g.Now + 1
 				lateSteps(r, 1)
-				if r.s.Deck.Scene[id].Seen {
-					t.Fatal("interrupted story")
+				if s := r.s.Deck.Scene[id]; id == 9 && s.Seen || id != 9 && (!s.Seen || !s.Pending) {
+					t.Fatal("station mark must defer the invitation during speech")
 				}
 				r.s.Air.Free = 0
 				if id == 9 {

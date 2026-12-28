@@ -136,6 +136,16 @@ def main():
     print("chapter mode skill policy | games falls falls/100 wipes worst blows ordinary saved/presses saved/uses first-aid median(min)")
     for k,g in sorted(groups.items()):
         print(*k, "|", *report(g))
+    if not args.pilot:
+        for (ch, mode, skill, policy), calm in list(groups.items()):
+            if mode != 1:
+                continue
+            hard = groups.get((ch, 2, skill, policy))
+            if hard:
+                check(rate(calm, "Falls") <= rate(hard, "Falls"),
+                      f"calm harder than hard in chapter {ch}, {skill}, {policy}")
+            if ch == 2 and policy == "react":
+                check(rate(calm, "Falls") <= 40, f"calm yard above 40 falls per 100, {skill}")
     print("first fall, ch 1 | mode skill policy games-with-fall before-180s min(s) median(s)")
     for (ch,mode,skill,policy), g in sorted(groups.items()):
         if ch != 1:
@@ -160,6 +170,7 @@ def main():
             changes = [y[k]-x[k] for k in x.keys() & y.keys()]
             print("fewer/same/more falls",ch,sum(d<0 for d in changes),changes.count(0),sum(d>0 for d in changes))
         elif not args.pilot:
+            check(20 <= rate(b, "Falls") <= 40, "chapter 4 falls outside 20–40")
             check(total(b,"Ordinary") > 0, "no ordinary blows in chapter 4")
         print("saved/presses by person", ch, [fraction(hero[ch,i]["saves"], presses[ch,2,(.5,.5),"react",i]) for i in range(1,7)])
         print("saved/uses by person",ch,[fraction(hero[ch,i]["saves"], hero[ch,i]["uses"]) for i in range(1,7)])
