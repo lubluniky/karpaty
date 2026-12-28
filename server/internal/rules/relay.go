@@ -18,6 +18,8 @@ type relayDef struct {
 // Both countdowns stop with the chase. Wait runs from the start of one
 // contact to the next, regardless of how quickly the first was answered.
 type relayState struct {
+	Kind             uint8
+	Solved           int
 	Order            [2]uint8 // both zero for a game without a choice
 	Count            int
 	Lamp             uint16
@@ -26,42 +28,85 @@ type relayState struct {
 }
 
 func (c *pass) chooseRelay() {
-	s := &c.s.Relay
+	r, s := c.r, &c.s.Relay
+	r.dealNight()
 	if s.Order[0] != 0 {
+		if s.Kind == 0 {
+			// Old saves only knew the two lamps. Preserve even a partly lit one.
+			s.Kind = 13
+			r.s.Deck.Plan[3] = [2]uint8{13}
+			if s.Count > 0 {
+				old := &r.s.Deck.Scene[13]
+				old.Seen = true
+				old.Done = s.Count == len(s.Order) && s.Left <= 0
+				if s.Glow > 0 {
+					s.Solved = 1
+				}
+			}
+		}
 		return
 	}
-	for _, p := range c.r.g.Players {
-		if p.Who != 0 {
-			s.Order = [2]uint8{2, 3}
-			if c.r.g.Rand.Intn(2) != 0 {
-				s.Order = [2]uint8{3, 2}
-			}
-			s.Wait = c.def.Relay.Delay
-			return
-		}
+	id := r.s.Deck.Plan[3][0]
+	if id < 13 || id > 16 {
+		return
 	}
+	s.Kind, s.Order = id, [2]uint8{2, 3}
+	if id == 16 || r.drawNight(int(id)).Intn(2) != 0 {
+		s.Order = [2]uint8{3, 2}
+	}
+	s.Wait = c.def.Relay.Delay
 }
 
 // Fx is not in the snapshot. Restoring it must not replay a hint or a reward.
 func (c *pass) showRelay() {
 	s := &c.s.Relay
-	if l := c.r.g.Get(s.Lamp); l != nil && l.Type == c.r.d.lamp {
-		switch {
-		case s.Left > 0:
-			l.Fx = relayDim
-		case s.Glow > 0:
-			l.Fx = relayOn
-		case l.Fx == relayDim || l.Fx == relayOn:
-			l.Fx = 0
-		}
+	l := c.r.g.Get(s.Lamp)
+	if l == nil || l.Fx == 25 {
+		return
+	}
+	fx := uint8(relayDim)
+	if s.Kind >= 14 {
+		fx = 60 + s.Kind - 14
+	}
+	switch {
+	case s.Left > 0:
+		l.Fx = fx
+	case s.Glow > 0:
+		l.Fx = relayOn
+	case l.Fx == fx || l.Fx == relayOn:
+		l.Fx = 0
 	}
 }
 
 func (c *pass) resetRelay() {
 	s := &c.s.Relay
+	// Keep paid or expired contacts across retries. A blackout interrupts
+	// the current one without charging for it or replaying an earlier reward.
+	if c.r.s.Engine.S >= c.def.Chase.Away {
+		c.r.nightEnd(s.Kind, false)
+	} else if s.Left > 0 {
+		s.Count--
+	}
 	s.Left, s.Glow = 0, 0
 	c.showRelay()
-	*s = relayState{Order: s.Order, Wait: c.def.Relay.Delay}
+	s.Lamp, s.Wait, s.Lit = 0, c.def.Relay.Delay, [2]float64{}
+}
+
+func (c *pass) relayFitting(frame uint8) *game.Entity {
+	switch c.s.Relay.Kind {
+	case 15:
+		if e := c.r.lateFitting(frame, "window"); e != nil {
+			return e
+		}
+		return c.r.lateFitting(5-frame, "window")
+	case 16:
+		if frame == 3 {
+			return c.r.lateFitting(frame, "workbench")
+		}
+		return c.r.lateFitting(frame, "bench")
+	default:
+		return c.r.lateFitting(frame, "lamp")
+	}
 }
 
 func (c *pass) startRelay() {
@@ -69,25 +114,31 @@ func (c *pass) startRelay() {
 	frame := s.Order[s.Count]
 	s.Count++
 	s.Wait = d.Interval
-	for _, l := range r.fix[frame] {
-		if l.Type != r.d.lamp || l.State&buildBroken != 0 {
-			continue
+	l := c.relayFitting(frame)
+	if l == nil {
+		if s.Count == len(s.Order) {
+			r.nightEnd(s.Kind, false)
 		}
-		s.Lamp, s.Left, s.Lit = l.ID, d.Window, [2]float64{}
-		c.showRelay()
+		return
+	}
+	s.Lamp, s.Left, s.Lit = l.ID, d.Window, [2]float64{}
+	c.showRelay()
+	if s.Kind == 13 {
 		key := "hint.night_relay_home"
 		if frame == 3 {
 			key = "hint.night_relay_shop"
 		}
 		r.emit(ev{what: proto.WhatToast, key: key})
-		r.log("night:relay", nil)
-		return
+	} else if !r.s.Deck.Scene[s.Kind].Seen {
+		r.lateHint(s.Kind)
 	}
+	r.nightSeen(s.Kind)
+	r.log("night:relay", nil)
 }
 
 func (c *pass) relayTick(dt float32) {
 	r, s, d := c.r, &c.s.Relay, &c.def.Relay
-	if s.Order[0] == 0 {
+	if s.Order[0] == 0 || c.s.Stage != stageLeft || c.s.Grace > 0 || !r.lateReady() {
 		return
 	}
 	if s.Glow > 0 {
@@ -95,6 +146,9 @@ func (c *pass) relayTick(dt float32) {
 			c.showRelay()
 			s.Lamp = 0
 		}
+	}
+	if r.s.Deck.Scene[s.Kind].Done {
+		return
 	}
 	if s.Count < len(s.Order) {
 		s.Wait -= float64(dt)
@@ -107,13 +161,43 @@ func (c *pass) relayTick(dt float32) {
 		return
 	}
 	l := r.g.Get(s.Lamp)
+	if l == nil || l.State&buildBroken != 0 || s.Kind == 15 && l.HP == 0 {
+		if l != nil && l.Fx != 25 {
+			l.Fx = 0
+		}
+		l = c.relayFitting(s.Order[s.Count-1])
+		s.Lit = [2]float64{}
+		if l == nil {
+			s.Left, s.Lamp = 0, 0
+			if s.Count == len(s.Order) {
+				r.nightEnd(s.Kind, false)
+			}
+			return
+		}
+		s.Lamp = l.ID
+	}
+	c.showRelay()
 	var lit [2]float64
-	for _, b := range r.beams {
-		if b.on && r.nearRelay(b.p, l, d.Under) {
-			i := b.p.Hero & 1
-			lit[i] = s.Lit[i] + float64(dt)
-			if lit[i] >= d.Hold {
-				c.answerRelay()
+	spec := r.d.deck.Scene[s.Kind]
+	for i, p := range r.g.Players {
+		var ok bool
+		hold := spec.Hold
+		switch s.Kind {
+		case 13:
+			ok = r.beams[i].on && r.nearRelay(p, l, d.Under)
+			hold = d.Hold
+		case 14:
+			ok = hero(p).Off && r.nearRelay(p, l, spec.Range)
+		case 15:
+			ok = !r.onRoof(p.Entity) && r.eventLight(i, l, spec.Range)
+		case 16:
+			ok = r.lateStill(p, l, spec.Range)
+		}
+		if ok {
+			seat := p.Hero & 1
+			lit[seat] = s.Lit[seat] + float64(dt)
+			if lit[seat] >= hold {
+				c.answerRelay(p)
 				return
 			}
 		}
@@ -126,29 +210,50 @@ func (c *pass) relayTick(dt float32) {
 		}
 		c.showRelay()
 		s.Lamp = 0
+		if s.Count == len(s.Order) {
+			r.nightEnd(s.Kind, false)
+		}
 		r.emit(ev{what: proto.WhatToast, key: "hint.night_relay_miss"})
 	}
 }
 
 func (r *Rules) nearRelay(p *game.Player, l *game.Entity, radius float32) bool {
-	return l != nil && p.Frame == l.Frame && r.up(p) && !r.onRoof(p.Entity) && hyp(p.X-l.X, p.Z-l.Z) <= radius
+	return l != nil && p.Frame == l.Frame && r.up(p) && !r.onRoof(p.Entity) && hyp(p.X-l.X, p.Z-l.Z) <= radius && r.doorsOpen(l.Frame, p.Z, l.Z)
 }
 
 func (r *Rules) relayAbility(p *game.Player) {
 	c, ok := r.play.(*pass)
-	if !ok || c.s.Stage != stageLeft || c.s.Relay.Left <= 0 || c.s.Grace > 0 || c.absent() {
+	if !ok || c.s.Stage != stageLeft || c.s.Relay.Kind != 13 || c.s.Relay.Left <= 0 || c.s.Grace > 0 || c.absent() || !r.lateReady() {
 		return
 	}
-	if r.nearRelay(p, r.g.Get(c.s.Relay.Lamp), c.def.Relay.Reach) {
-		c.answerRelay()
+	l := r.g.Get(c.s.Relay.Lamp)
+	if r.nearRelay(p, l, c.def.Relay.Reach) && l.State&buildBroken == 0 {
+		c.answerRelay(p)
 	}
 }
 
-func (c *pass) answerRelay() {
+func (c *pass) answerRelay(p *game.Player) {
 	r, s := c.r, &c.s.Relay
-	s.Left, s.Glow = 0, c.def.Relay.Glow
+	s.Left = 0
+	if s.Kind == 13 {
+		s.Glow = c.def.Relay.Glow
+	}
+	s.Solved++
+	reward := c.def.Relay.Reward
+	if s.Count == len(s.Order) {
+		if s.Kind == 14 || s.Kind == 16 {
+			if other := r.mate(p); other != nil && r.lateCab(other) {
+				reward += r.d.deck.Scene[s.Kind].Reward
+				r.log("night:driver", other)
+			}
+		}
+		r.nightEnd(s.Kind, s.Solved == len(s.Order))
+	}
 	e := &r.s.Engine
-	e.Pressure = min(r.d.train.Boiler.Pressure, e.Pressure+c.def.Relay.Reward)
+	e.Pressure = min(r.d.train.Boiler.Pressure, e.Pressure+reward)
 	c.showRelay()
+	if s.Glow <= 0 {
+		s.Lamp = 0
+	}
 	r.emit(ev{what: proto.WhatToast, key: "hint.night_relay_ok"})
 }
