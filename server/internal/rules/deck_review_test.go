@@ -127,3 +127,31 @@ func TestNightReviewWarmth(t *testing.T) {
 		}
 	}
 }
+
+// A line of dialogue can cover the entire end of the draw interval.
+// Delay the cue until the following quiet tick of this ride only.
+func TestNightDeferredSignal(t *testing.T) {
+	for _, id := range []uint8{3, 4, 7, 8} {
+		for _, next := range []bool{false, true} {
+			r, _, _ := earlyPair(t, id)
+			rideAt(r, 10)
+			r.s.Engine.S = r.d.events.Glass.Track[r.g.World.Chapter-1][1]
+			r.s.Air.Free = r.g.Now + .5
+			nightTicks(r, 1)
+			r.earlyTick(1.0 / game.Rate)
+			if r.s.Deck.Scene[id].Seen {
+				t.Fatalf("scene %d interrupted speech", id)
+			}
+			if next {
+				r.s.Stop = 1
+			}
+			r.s.Engine.S += 5
+			r.g.Now = r.s.Air.Free
+			nightTicks(r, 1)
+			r.earlyTick(1.0 / game.Rate)
+			if r.s.Deck.Scene[id].Seen == next {
+				t.Errorf("scene %d: seen=%v on next stretch=%v", id, next, next)
+			}
+		}
+	}
+}
