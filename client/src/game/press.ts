@@ -39,6 +39,7 @@ export class Reply {
   hear(who: number, lag: number): void { this.from = who; this.left = this.seconds - Math.min(1, Math.max(0.1, lag)); }
   /** Ответили, упал один из двоих, ушёл второй, новая глава, обрыв. */
   shut(): void { this.from = 0; this.left = 0; }
+  /** Сколько окна осталось, 0–1. */ get part(): number { return Math.max(0, this.left / this.seconds); }
   update(dt: number): void { if (this.left > 0 && (this.left -= dt) <= 0) this.shut(); }
   near(a: Apart): boolean { return a.aboard || a.far <= this.metres; }
   /** Пора ли звать «ответь»: окно открыто, моя вещь готова, второй достаточно близко. */

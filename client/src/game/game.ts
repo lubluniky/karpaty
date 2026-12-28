@@ -1,4 +1,5 @@
 /** Игра: связывает сеть, героя, поезд, руки, луч и отклики. Первая система кадра; мир и всё остальное идут за ней. */
+import { Gifts } from './gifts.ts';
 import { Finale } from './finale.ts';
 import { Pane } from './pane.ts';
 import { lying, nearFuel, nearScrap, nearTree } from './near.ts';
@@ -62,7 +63,7 @@ export class Game implements System {
   private readonly off: (() => void)[] = []; private readonly bot: Bot | null; private placing: [number, number, number, number, number] | null = null; private foot = 0; /** насколько луч сведён к прицелу: 0 — идёт рядом со взглядом */ private meet = 0; private w = 0; private hh = 0; private readonly v = new Vector3(); private readonly mark = { x: 0, y: 0, z: 0 }; private readonly beam = new Vector3(0, 0, 1);
 
   /** Рассвет последней главы; в остальных молчит. */
-  /** Вещи попутчиков: кнопка и всё, что от них видно. */ readonly ability: Ability;
+  /** Вещи попутчиков: кнопка и всё, что от них видно. */ readonly ability: Ability; private readonly gifts: Gifts;
   readonly dawn: Dawn; private readonly finale = new Finale(); private readonly pane = new Pane();
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
@@ -73,7 +74,7 @@ export class Game implements System {
     this.sound = new Sound(net, audio, this.beings, this.hero, this.roll); this.feedback = new Feedback(net, ui, art, audio, this.beings, this.eyes, this.hero, this.roll, this.sound); this.bot = q.bot ? new Bot(net, this.beings) : null;
     this.feedback.onPicked = (n) => this.reach.picked(n); this.feedback.onFail = (k) => this.reach.refused(k); this.feedback.onStruck = () => this.hands.struck(); this.reach.onTouch = (t) => { this.feedback.touch(t); if (t.deed === 'pick' && t.seen) this.carry.take(t.seen); }; this.reach.onSaw = (v) => { if (v) this.bench.start(v); else this.bench.stop(); }; this.reach.onSwing = () => audio.play('swing');
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
-    this.ability = new Ability(net, ui, audio, this.hero, this.hands as object, this.beings); this.ability.ground = (x, z) => this.world?.height(x, z) ?? 0;
+    this.ability = new Ability(net, ui, audio, this.hero, this.hands as object, this.beings, this.gifts = new Gifts(engine, net, art, this.beings, this.roll, this.hero, this.eyes, this.hands as object)); this.ability.ground = (x, z) => this.world?.height(x, z) ?? 0;
     this.beings.onFoot = (s) => this.sound.foot(s);
     this.feedback.onJerk = (k) => { this.roll.jerk.go(k); this.breath.gasp(Math.abs(k)); this.roll.view.lever?.('gasp', Math.abs(k)); };
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
@@ -241,7 +242,7 @@ export class Game implements System {
     this.beam.lerp(e.dir, k).normalize(); this.v.set(-Math.cos(this.hero.wyaw), 0, Math.sin(this.hero.wyaw)); t.pos.copy(e.pos).addScaledVector(this.v, 0.2); t.pos.y -= 0.16; t.pos.addScaledVector(e.dir, 0.2); // линза впереди кисти
     // Линза правее и ниже глаз: в упор луч шёл мимо, в плечо. К живому чужому, что стоит спереди ближе четырёх метров в том же месте, пятно плавно сводится под прицел. Того, кто за спиной, за стеной или на крыше, луч не выдаёт.
     const h = this.hero; let near = 4; if (this.q.net.state.chapter !== PEACE) for (const v of this.beings.list) { const a = v.e; if (v.kind === Kind.monster && v.d2 < near * near && (v.anim & 127) !== Anim.die && (a.state & 1) === 0 && (v.x - e.pos.x) * e.dir.x + (v.z - e.pos.z) * e.dir.z > 0.3 && (!h.frame || !a.frame || (a.frame === h.frame && (a.state & 8) === 0 && ((a.state & 16) !== 0) === h.roof)) && this.reach['open'](h, v)) near = Math.sqrt(v.d2); }
-    this.meet += clamp((1 - smooth(2, 4, near)) / Math.max(0.8, near) - this.meet, -2.5 * dt, 2.5 * dt); t.dir.copy(e.pos).sub(t.pos).multiplyScalar(this.meet).add(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25; t.goal = on ? (this.hero.frame && !this.hero.roof ? (this.hero.frame === 1 ? 3 : 11) : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
+    this.meet += clamp((1 - smooth(2, 4, near)) / Math.max(0.8, near) - this.meet, -2.5 * dt, 2.5 * dt); t.dir.copy(e.pos).sub(t.pos).multiplyScalar(this.meet).add(this.beam); t.dir.y += Math.sin(e.phase * 2) * 0.004 * e.sway; t.dir.normalize(); t.range = (q?.light ?? 18) * 1.4; t.angle = (q?.cone ?? 0.32) * 1.25 * this.gifts.cone(0); t.goal = on ? (this.hero.frame && !this.hero.roof ? (this.hero.frame === 1 ? 3 : 11) : 60) : 0; t.update(dt, 25); void item; // в вагоне стены в метре: глаз привыкает, иначе белое пятно
     this.q.engine.clear += ((this.hero.frame === 1 && !this.hero.roof ? this.q.engine.night : 0) - this.q.engine.clear) * ease(2.5, dt);
     // В кабине тень важнее от прожектора: он держит весь кадр.
     l.key = this.hero.frame === 1 ? 2 : 0; l.goal = this.q.net.state.train.flags & 2 ? 620 + 280 * this.q.engine.clear : 0; l.angle = 0.4 - 0.04 * this.q.engine.clear; l.update(dt, 8);
@@ -258,5 +259,5 @@ export class Game implements System {
     // Пока рядом Мавка, метки нет ни над кем: она выдала бы, кто из двоих настоящий (docs/story/ch2-design.md).
     const show = down || (!this.beings.has('mavka') && (edge ? far > 4 : far > 9)), lift = down && !edge ? 52 * smooth(2.5, 7, far) : 0; /* издали значок с подписью крупнее тела: поднимаем, чтобы тело было видно под ними */ return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh - lift, show ? 1 : 0);
   }
-  dispose(): void { for (const f of this.off) f(); this.pane.dispose(); this.sound.dispose(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.bench.dispose(); this.glint.dispose(); this.wares.into(null); this.torch.dispose(); this.hint.dispose(); this.headlight.dispose(); }
+  dispose(): void { for (const f of this.off) f(); this.pane.dispose(); this.sound.dispose(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.bench.dispose(); this.glint.dispose(); this.wares.into(null); this.torch.dispose(); this.hint.dispose(); this.gifts.dispose(); this.headlight.dispose(); }
 }
