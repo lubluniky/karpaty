@@ -1,5 +1,6 @@
 // Вещи попутчиков кадр за кадром, часы стоят: node tools/qa/gifts.mjs <сцена> [--who 1] [--mate 2] [--spot wagon] [--size 1194x834] [--q high] [--out out/gifts]
 // --gpu — на видеокарте Mini из готового dist, по одному, под общим замком с tools/shot.mjs. Без него рисует процессор: годится для проверок, не для картинки.
+// gift — вещь кадр за кадром с двух мест: сам нажал и смотрю на второго; pair — второй нажал, я ответил. --n 3 ставит чужих.
 // button — кнопка: покой, нажата, половина, готова, «ответь», отказ, левша, клавиши. Заодно считает поломки, код 1, если кнопка ведёт себя не так.
 import { launch, openFrozen, serve } from './page.mjs';
 import { mkdirSync, rmdirSync } from 'node:fs';
@@ -24,5 +25,18 @@ if (scene === 'button' || scene === 'keys') {
   await p.evaluate(() => { for (const m of globalThis.karpaty.net.state.mates) m.who = 0; }); await step(0.1); // без письма mates: на него помощник входа выбрал бы снова
   s = await pad(); say(!s.on, 'не выбран: кнопки нет');
   if (scene === 'button') { await p.evaluate((w) => { globalThis.karpaty.fake.choose(w[0], w[1]); document.getElementById('ui').classList.add('lefty'); }, [who, mate]); await step(0.2); const a = await apart(); s = await pad(); say(s.x < 100 && !a.length, `левша: x ${s.x} ${a.join(', ')}`); await snap('7-lefty'); }
+}
+if (scene === 'gift' || scene === 'pair') {
+  const car = spot !== 'forest', at = (l) => p.evaluate((l) => { for (const a of l) globalThis.karpaty.fake.stand(...a); }, l), foes = +flag('n', 0); if (foes) await step(9);
+  // В вагоне оси вагона; в лесу — от места, где я стою.
+  const o = car ? { x: 0, z: -1.2 } : await p.evaluate(() => { const h = globalThis.karpaty.game.hero; return { x: h.at.x, z: h.at.z }; }), F = car ? 2 : 0;
+  const cast = [[1, F, o.x + (car ? 0.12 : 0.35), o.z + 2.3, Math.PI + 0.25], ...(car ? [[0.1, 5.2], [-0.35, 4.2], [0.35, 6]] : [[-0.9, 5], [-2.2, 4.2], [2.4, 5.5]]).slice(0, foes).map(([x, z], i) => [2 + i, F, o.x + x, o.z + z, Math.PI])];
+  await at([[0, F, o.x, o.z, 0], ...cast]); await step(0.8);
+  const film = async (name, side, times) => { let t = 0; await press(side); for (const k of times) { await step(k - t); t = k; await snap(`${name}-${String(k).replace('.', '_')}`); } };
+  await snap('before'); if (foes) await p.evaluate(() => globalThis.karpaty.engine.stats && 0);
+  const T = flag('at', '0.3,0.6,1.2,2.4').split(',').map(Number), only = flag('side', '');
+  if (scene === 'gift') { if (only !== '1') { await film('mine', 0, T); await step(46); await at(cast); await step(1); } if (only !== '0') await film('mate', 1, T); }
+  else { await press(1); await step(0.9); await film('answer', 0, T); }
+  console.log('stats', JSON.stringify(await p.evaluate(() => { const s = globalThis.karpaty.engine.stats; return { calls: s.calls, tris: s.tris }; })));
 }
 for (const e of p.errors) say(false, `консоль: ${e}`); await b.close(); srv.close(); process.exit(bad ? 1 : 0);

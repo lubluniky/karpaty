@@ -19,7 +19,7 @@ const DOWN = 2, MEDIC = 3, KEY = 5, REACH = heroes.heroes[MEDIC - 1]!.radius;
 
 export class Ability {
   readonly press = new Press(); readonly reply = new Reply(heroes.comboWindow, heroes.comboRadius);
-  private readonly pad: AbilityPad = { who: 0, part: 1, answer: false, ready: 0, denied: 0 }; private readonly apart: Apart = { far: 1e9, aboard: false };
+  private readonly pad: AbilityPad = { who: 0, part: 1, answer: 0, seat: 0, ready: 0, denied: 0 }; private readonly apart: Apart = { far: 1e9, aboard: false };
   private readonly heard = { who: 0, cool: 0, coolMax: 0, free: false }; private mate = 0; private ready = 0; private asks = false; private chapter = 0;
   constructor(private readonly net: Net, private readonly ui: Ui, private readonly audio: Audio, private readonly hero: Hero, private readonly hands: Gifted, private readonly beings: Beings, private readonly gifts: Gifts) {}
 
@@ -38,7 +38,7 @@ export class Ability {
     if (s.link !== 'open' || down || !friend || !other || (friend.e.state & DOWN) !== 0) this.reply.shut(); else if (!s.world.paused) this.reply.update(dt);
     const a = this.apart; a.far = friend ? Math.hypot(friend.x - this.hero.at.x, friend.y - this.hero.at.y, friend.z - this.hero.at.z) : 1e9; a.aboard = !!friend && this.hero.frame > 0 && friend.e.frame > 0;
     const asks = h.free && this.reply.calls(a, p.part >= 1); if (asks !== this.asks) { this.asks = asks; this.hands.answer?.(asks); this.audio.answer?.(asks ? mine : 0); }
-    pad.who = mine; pad.part = p.part; pad.answer = asks; pad.ready = p.ready; pad.denied = p.denied; this.ui.ability?.(pad); if (!s.world.paused) this.gifts.update(dt);
+    pad.who = mine; pad.part = p.part; pad.answer = asks ? this.reply.part : 0; pad.seat = friend?.e.type === 1 ? 1 : 0; pad.ready = p.ready; pad.denied = p.denied; this.ui.ability?.(pad); if (!s.world.paused) this.gifts.update(dt);
   }
   private push(friend: NetEntity | undefined, me: NetEntity | undefined): void {
     const h = this.heard, p = this.press, was = p.denied;
@@ -54,10 +54,9 @@ export class Ability {
     const s = this.net.state;
     if (e.what === What.fail && e.key.startsWith('fail.ability_')) { this.press.refuse(); this.gifts.cancel(); this.hands.deny?.(); return; }
     if (e.what !== What.ability && e.what !== What.combo) return; const at = this.at(e);
-    if (e.key === 'held') { if (e.what === What.ability && e.n === MEDIC) this.gifts.tie(e.dst === s.me ? 0 : 1, false); this.audio.held?.(e.what === What.combo ? 12 : e.n, at); return; }
+    if (e.key === 'held') { this.audio.held?.(e.what === What.combo ? 12 : e.n, at); return; }
     if (e.key === 'burst') { this.audio.burst?.(at); return; } if (e.key === 'echo') { this.audio.echo?.(at); return; } if (e.key) return;
     if (e.what === What.combo) { this.reply.shut(); this.gifts.answer(e.n); this.audio.combo?.(e.n || pairOf(this.heard.who, this.mate), { a: this.spot(e.src), b: this.spot(e.dst), at }); return; }
-    if (e.n === MEDIC) this.gifts.tie(e.dst === s.me ? 0 : 1, true);
     if (e.n === RANGER) this.gifts.whistle(e.frame, e.at.x, e.frame || e.has & EventHas.y ? e.y : this.ground(e.at.x, e.at.z), e.at.z);
     if (e.src === s.me) return; // свой жест и звук были в миг нажатия
     this.audio.ability?.(e.n, false, at, e.frame > 0); this.gifts.start(1, e.n); this.reply.hear(e.n, s.ping / 1000);
