@@ -48,7 +48,7 @@ if (only !== 'glass') {
 if (only !== 'chest') {
   const g = save(2), r = g.rules; g.players.forEach((p, i) => { p.Token = ''; p.Frame = 2; p.X = i ? 0.1 : -0.1; p.Y = 1.2; p.Z = i ? -0.6 : 1.2; }); g.entities = g.entities.filter((e) => e.Kind !== 2);
   // Перегон после первой остановки: событие у окна живёт на 450–1150 м
-  g.train.S = r.Engine.S = 520; g.train.V = r.Engine.V = 11; g.train.Throttle = r.Engine.Throttle = 100; Object.assign(r.Engine, { Fire: 90, Water: 90, Pressure: 90 }); g.world.Phase = r.Phase = 2; g.world.Stop = r.Stop = 0; g.world.Danger = 0; for (const q of r.Quests ?? []) q.On = q.Done = true;
+  g.train.S = r.Engine.S = 520; g.train.V = r.Engine.V = 11; g.train.Throttle = r.Engine.Throttle = 100; Object.assign(r.Engine, { Fire: 90, Water: 90, Pressure: 90, Brake: 0, Hand: false }); g.train.Brake = 0; g.world.Phase = r.Phase = 2; g.world.Stop = r.Stop = 0; g.world.Danger = 0; for (const q of r.Quests ?? []) q.On = q.Done = true;
   r.Night = { ...r.Night, Riding: true, Rescue: 0, Until: 0 }; r.Deck = { ...(r.Deck ?? {}), Seed: 7, Plan: [[1, 3], [1, 3], [1, 0], [1, 0]] }; r.Events = { ...(r.Events ?? {}), Glass: { At: 530, Pick: 3, Riding: 99, Held: 0, Until: 0, Window: 0, Done: false } };
   ok = await pass('окно', g, async ({ s, need, until }) => {
     const q = await until((v) => v.every((x) => x.all.some((e) => e.fx === 23)), 90); if (!need(q, 'сервер начал событие у окна')) { console.log(JSON.stringify(await s.facts()).slice(0, 700)); await s.shot('0-нет'); return; }
