@@ -68,7 +68,7 @@ struct Quest { id str  step u8  n u16  need u16  done bool }
 # hero — место и куртка (0 горчичная, 1 синяя), fig — фигура: 0 мужская, 1 женская. Одно от другого не зависит
 message c Hello { version u16  token str  name str  hero u8  fig u8 }
 message c Move { seq u8  frame u8  x far  z far  y pos  yaw ang  pitch ang  anim u8  epoch u8 }
-# choose — выбор персонажа: n = 1–6, item 0 светит на него, 1 берёт, 2 передумал. mode: n = 1 или 2. ability — без полей
+# choose — выбор персонажа: n = 1–6, item 0 светит на него, 1 берёт, 2 передумал, 3 поехали (когда взяли все, кто на связи). mode: n = 1 или 2. ability — без полей
 message c Act { do u8  seq u8  id u16?  obj u16?  item u16?  n u16?  at Vec?  yaw ang?  key str? }
 message c Ping { t u32 }
 
@@ -86,6 +86,6 @@ message s Place { frame u8  x far  z far  y pos  yaw ang  epoch u8  chapter u8  
 message s Note { topic str  json str }
 message s Pong { t u32  tick u32 }
 message s Roster { list Mate[] }
-# who — персонаж 1–6, 0 ещё не выбран. eye — на кого светит его фонарь, пока выбирают; 0 — выбор кончен или не начат
+# who — персонаж 1–6, 0 ещё не выбран. eye — на кого светит его фонарь, пока выбирают; 0 — выбор кончен или не начат: who ≠ 0 и eye = 0 значит, что он в игре
 struct Mate { id u16  name str  hero u8  fig u8  online bool  who u8  eye u8 }
 message s Rail { train Train }

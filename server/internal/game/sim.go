@@ -41,7 +41,7 @@ func (g *Game) Walk(p *Player, frame uint8, x, y, z, yaw float32) bool {
 	return ok
 }
 
-func (g *Game) Do(p *Player, a *proto.Act) { g.rules.Act(p, a) }
+func (g *Game) Do(p *Player, a *proto.Act) { g.act(p, a) }
 
 // Look turns the head as a move of a client does.
 func (g *Game) Look(p *Player, yaw, pitch float32) {

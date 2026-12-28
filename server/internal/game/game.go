@@ -55,6 +55,7 @@ type Game struct {
 	saveTo  string
 	saving  chan []byte
 	nextSav float64
+	figs    map[uint8]uint8 // the figure of each hero, see choose.go
 }
 type freed struct {
 	id   uint16
@@ -66,6 +67,7 @@ func New(files fs.FS, rules Rules, seed int64, save string) (*Game, error) {
 	g := &Game{fs: files, rules: rules, Rand: rand.New(rand.NewSource(seed)), byID: make([]*Entity, 1, 512), in: make(chan input, 256), saveTo: save}
 	g.World.Chapter = 1
 	g.Pose[0] = Pose{cy: 1, cp: 1}
+	g.loadHeroes()
 	if err := g.loadCars(); err != nil {
 		return nil, err
 	}
@@ -133,9 +135,10 @@ func (g *Game) away(p *Player) bool {
 
 // stands: nobody looks. Everybody who is here has it on pause, or has gone silent. Or one of them
 // has lost the picture and it is on its way back, maybe through a new page: the other one waits.
+// Or somebody still chooses whom to play.
 func (g *Game) stands() bool {
 	for _, p := range g.Players {
-		if !p.Bot && p.Blind > g.Tick {
+		if !p.Bot && p.Blind > g.Tick || g.chooses(p) {
 			return true
 		}
 	}
@@ -334,16 +337,19 @@ func (g *Game) Note(p *Player, topic string, v any) {
 func (p *Player) Touch() { p.rev++ }
 
 type pl struct {
-	quiet   bool // away, as the others were told
-	token   string
-	rev     uint32
-	epoch   uint8
-	budget  float32 // metres they may still go
-	moved   uint32  // tick when the last move came
-	late    float32 // seconds of silence before the moves that come now: the Wi-Fi held them
-	strikes int
-	led     bool
-	ledAt   uint32
+	fig      uint8 // the figure they came with
+	choosing bool  // has the choice open and has not taken anybody
+	settled  bool  // Who is theirs for good
+	quiet    bool  // away, as the others were told
+	token    string
+	rev      uint32
+	epoch    uint8
+	budget   float32 // metres they may still go
+	moved    uint32  // tick when the last move came
+	late     float32 // seconds of silence before the moves that come now: the Wi-Fi held them
+	strikes  int
+	led      bool
+	ledAt    uint32
 }
 
 // RunSpeed is what SpeedK 1 means, m/s, from GAME.md.
