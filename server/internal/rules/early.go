@@ -198,6 +198,19 @@ func (r *Rules) earlyWindow(id, frame uint8) uint16 {
 	return pool[r.drawNight(int(id)*10+int(frame)).Intn(len(pool))]
 }
 
+// Halt runs after the event hooks. Finish live cues here because the
+// host can travel to the next chapter without another tick of this one.
+func (r *Rules) endRideSignals() {
+	if r.s.Events.Glass.Window != 0 {
+		r.glassTick(false, 0)
+	}
+	for _, id := range [...]uint8{4, 7, 8} {
+		if s := &r.s.Deck.Scene[id]; s.Seen && !s.Done {
+			r.earlyEnd(id, false)
+		}
+	}
+}
+
 func (r *Rules) earlyRide(id uint8, dt float64) {
 	s, d := &r.s.Deck.Scene[id], &r.d.deck.Scene[id]
 	if s.Done {

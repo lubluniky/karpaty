@@ -195,6 +195,18 @@ test('половину билета заняли из-под руки: один 
     refuse(n); await settle(); assert.equal(c.state.link, 'refused', 'второй раз не прыгает'); assert.equal(Sock.all.at(-1), n); c.close();
   });
 });
+test('пересадили — билет помнит новое место, но только когда хост пустил', async () => {
+  const mem = new Map([['kin.me', '{"name":"Один","hero":0,"lang":"uk"}']]), g = globalThis as { localStorage?: unknown }, real = Object.getOwnPropertyDescriptor(g, 'localStorage'), me = () => JSON.parse(mem.get('kin.me')!) as unknown;
+  Object.defineProperty(g, 'localStorage', { configurable: true, value: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); } } });
+  const c = new NetClient('ws://x/');
+  try {
+    await seats(['Леся', ''], async () => {
+      c.connect({ name: 'Один', hero: 0 }); const s = Sock.all.at(-1)!; s.onopen!(); refuse(s); await settle(); assert.deepEqual(me(), { name: 'Один', hero: 0, lang: 'uk' });
+      const n = Sock.all.at(-1)!; n.onopen!(); welcome(n, 'ключ'); assert.deepEqual(me(), { name: 'Один', hero: 1, lang: 'uk' }); assert.equal(mem.get('karpaty.token1'), 'ключ'); assert.equal(mem.has('karpaty.token0'), false);
+    });
+    mem.delete('kin.me'); enter().c.close(); assert.equal(mem.has('kin.me'), false); // проверки без билета его не заводят
+  } finally { c.close(); if (real) Object.defineProperty(g, 'localStorage', real); else delete g.localStorage; }
+});
 test('у кого есть ключ от места, тот на чужое не садится', async () => {
   await seats(['Леся', ''], async () => { const { c } = enter(), n = again(c); refuse(n); await settle(); assert.equal(c.state.link, 'refused'); assert.equal(Sock.all.at(-1), n); c.close(); });
 });

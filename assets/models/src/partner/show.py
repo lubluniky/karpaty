@@ -3,7 +3,8 @@ import sys, numpy as np, bpy
 from kit import bl; from partner import human; from partner.cloth import D, put
 name, who, parts = sys.argv[1:4]; views = (sys.argv[4] if len(sys.argv) > 4 else "front,34,back").split(","); bl.reset(); h = human.make(who)
 def mat(n, c, r): m = bpy.data.materials.new(n); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = (*c, 1); b.inputs["Roughness"].default_value = r; return m
-COL = {"jacket": ((.42, .22, .035), .5), "hood": ((.42, .22, .035), .5), "jeans": ((.05, .075, .13), .85), "beanie": ((.05, .055, .05), .9), "pack": ((.06, .062, .045), .75), "boots": ((.06, .04, .025), .5), "body": ((.45, .28, .2), .55)}
+COL = {"jacket": ((.42, .22, .035), .5), "hood": ((.42, .22, .035), .5), "jeans": ((.05, .075, .13), .85), "hat": ((.05, .055, .05), .9), "pack": ((.06, .062, .045), .75), "boots": ((.06, .04, .025), .5), "body": ((.45, .28, .2), .55)}
+C_ = tuple(x ** 2.2 for x in h.o["cloth"]) if h.o["cloth"] else COL["jacket"][0]; COL["jacket"] = COL["hood"] = (C_, .8)
 for p in ["body"] + [x for x in parts.split(",") if x]:
     if p == "body": v, f = h.v, h.faces
     else: q = np.load(f"{D}/{who}-{p}.npz"); v, f = q["v"], q["f"]

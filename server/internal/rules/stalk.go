@@ -195,18 +195,13 @@ func (r *Rules) yardWitness(e, o *game.Entity) bool {
 		r.g.Sees(e.WX, e.WZ, o.WX, o.WZ) && r.g.Clear(e, o)
 }
 
-// A hit and a blow actively stopped by an item each cost one attempt.
-// A clean miss is free. Keep this count when the rush itself is reset.
-func (r *Rules) spentChase(m *Mon) bool {
-	m.YardContacts++
-	return m.YardContacts >= r.d.night.Stalk.YardContacts
-}
-
+// A clean miss is free. Keep successful contacts across rushes.
 func (r *Rules) yardContact(e *game.Entity, m *Mon, s sight) {
 	if !r.inYard(e) {
 		return
 	}
-	if r.spentChase(m) || s.lit && m.Light.direct > 0 {
+	m.YardContacts++
+	if m.YardContacts >= r.d.night.Stalk.YardContacts || s.lit && m.Light.direct > 0 {
 		r.become(e, modeFlee)
 		return
 	}
@@ -225,9 +220,8 @@ func (r *Rules) scatterYard(e *game.Entity) {
 	if !r.inYard(e) {
 		return
 	}
-	if r.spentChase(mon(e)) {
-		r.become(e, modeFlee)
-	}
+	r.become(e, modeFlee)
+	r.s.Night.Rest = max(r.s.Night.Rest, r.g.Now+float64(r.d.night.Pair.Recovery))
 	for _, o := range r.mons {
 		if mon(o).Wind <= 0 && r.yardWitness(e, o) {
 			r.become(o, modeFlee)

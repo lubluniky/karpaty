@@ -88,6 +88,20 @@ func (r *Rules) watch(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32
 			return
 		}
 	}
+	// A watcher can flinch without becoming an attacker, losing a
+	// turn or awarding a save. Face the actual source, not the nearest seat.
+	for i := range r.beams {
+		b := &r.beams[i]
+		if !b.on || b.p.Who != signal || !r.using(b.p) || s.who&(1<<(b.p.Hero&1)) == 0 {
+			continue
+		}
+		if d := between(b.p.Entity, e); d <= b.reach && r.turn(b.p.Entity, e.WX, e.WZ) <= r.d.roster.person(signal).Cone && r.clearBeam(b.p, e, d) {
+			e.Target = b.p.ID
+			r.look(e, b.p.WX, b.p.WZ)
+			anim(e, proto.AnimStunned)
+			return
+		}
+	}
 	if s.lit || s.eyes >= min(2, r.online()) {
 		m.step = 0
 		anim(e, proto.AnimStare)

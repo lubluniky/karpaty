@@ -217,6 +217,7 @@ func (r *Rules) begin() {
 	old := r.s
 	r.s = State{Ease: 1, Stats: old.Stats, Halves: old.Halves, Own: old.Own, Quests: make([]questState, len(r.ch.Quests)), Used: map[string]uint8{}, Crafted: map[string]int{}, Fired: map[string]bool{}}
 	r.s.Skills.First, r.s.Skills.Linked = old.Skills.First, old.Skills.Linked
+	r.s.Skills.PairHint = old.Skills.PairHint
 	for _, p := range g.Players {
 		if old.Skills.Seats[p.Hero&1].AutoLight {
 			hero(p).Off = true

@@ -92,6 +92,8 @@ def main():
             logged[label] = set(marks)
             totals.update(marks)
         check(logged["won"].isdisjoint(logged["lost"]) and (logged["won"] | logged["lost"]) <= logged["seen"], "contradictory result")
+        if r["Done"]:
+            check(logged["won"] | logged["lost"] == logged["seen"], "encounter without a result")
         actual[seed, pair, mode, skill, policy].update(logged["seen"])
 
     plans = {p for values in nights.values() for p in values if p}
