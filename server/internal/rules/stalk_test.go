@@ -419,6 +419,11 @@ func TestStalkYardBreakOff(t *testing.T) {
 	r.s.Night.Rest = g.Now + 10 // no new rush, do not prolong the old one either
 	hero(a).grace = 0
 	swing()
+	if m.Mode != modeCome || m.YardContacts != 2 {
+		t.Fatal("an isolated unlit target still has to get away")
+	}
+	hero(a).grace = 0
+	swing()
 	if m.Mode != modeFlee {
 		t.Fatal("stayed for another swing instead of breaking off")
 	}
@@ -440,16 +445,11 @@ func TestStalkYardScatter(t *testing.T) {
 	if mon(near).Mode != modeFlee {
 		t.Fatal("the nearby witness waited for another swing")
 	}
-	if mon(hidden).Mode != modeCome || mon(far).Mode != modeCome || mon(still).Mode != modeWatch || mon(source).Mode != modeCome || mon(source).Cool < r.d.deck.LostTrail {
-		t.Fatal("reaction crossed a wall, reached a bystander or changed the source")
+	if mon(hidden).Mode != modeCome || mon(far).Mode != modeCome || mon(still).Mode != modeWatch {
+		t.Fatal("reaction crossed a wall or reached a bystander")
 	}
-	if mon(source).YardContacts != 1 {
-		t.Fatal("the saved contact did not shorten the chase")
-	}
-	g.Now += float64(r.d.deck.LostTrail)
-	r.loseTrail(source)
 	if mon(source).Mode != modeFlee || mon(source).Cool < r.d.deck.LostTrail {
-		t.Fatal("another timely save should end this chase")
+		t.Fatal("a timely save should end this chase")
 	}
 }
 
