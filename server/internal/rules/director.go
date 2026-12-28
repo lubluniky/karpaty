@@ -247,6 +247,11 @@ func (r *Rules) siege(dt float32) {
 	r.s.Spawn = max(d.Stop.Call, step.Every*r.pick(d.Stop.Cadence)/pow)
 	if r.hardNight() {
 		r.s.Spawn *= d.Hard.Cadence
+		// Close in pairs on the first beat only. Keep the existing cap,
+		// whistle, end of wave and rests even if the lead is driven off.
+		if r.g.World.Chapter <= 2 && r.count.attackers == 0 && r.s.Calls == 0 && r.stalking() && r.closeWatcher(typ) != nil {
+			r.s.Spawn = min(r.s.Spawn, d.Stalk.Follow)
+		}
 	}
 	r.s.Calls = max(0, r.s.Calls-1)
 	// Nobody is hurried on while the way is closed.
@@ -308,6 +313,12 @@ func (r *Rules) canCall(e *game.Entity, typ uint16) bool {
 }
 
 func (r *Rules) callFromWood(typ uint16) bool {
+	if r.g.World.Chapter <= 2 && r.stalking() {
+		if e := r.closeWatcher(typ); e != nil {
+			r.become(e, modeCome)
+			return true
+		}
+	}
 	who := -1
 	n := 0
 	for i, e := range r.mons {
