@@ -3,6 +3,7 @@
 import type { Vector3 } from 'three';
 import { decode, markAt, type Bank, type Clip, type Loaded } from './bank.ts';
 import { NAMES, WAVE } from './names.ts';
+import { ABILITY, BREATH, BURST, CHOOSE, COOL, DENY, ECHO, HELD, HUM, NIGHT, PAIRS, RIDE, SEAT, WINDOW, groups, weak, type Beat, type ChooseStep, type From } from './heroes.ts';
 import { keepAudio } from '../platform/audio.ts';
 
 export interface TrainSound { v: number; fire?: number; pressure?: number; throttle?: number; brake?: number }
@@ -77,7 +78,7 @@ function pool(c: AudioContext, n: number, kind: '' | PanningModelType): Voice[] 
     return { g, send, p, bus: null, room: null, src: null, end: 0, loud: 0, x: 0, y: 0, z: 0, ride: false };
   });
 }
-/** Свободный голос, а если все заняты — самый тихий. Громче нас никого не глушим. */
+/** Свободный голос, а если все заняты — самый тихий. Громче нас никого не глушим. t — сейчас, а не когда зазвучит новый: иначе отложенный звук обрывает тот, что ещё слышен. */
 function take(from: Voice[], loud: number, t: number): Voice | null {
   let best: Voice | null = null, low = loud * 1.1;
   for (const v of from) { if (v.end <= t) return v; const k = v.loud * clamp((v.end - t) * 3, 0.2, 1); if (k < low) { low = k; best = v; } }
@@ -106,7 +107,7 @@ function shot(id: string, o: Shot = {}): number {
   const t = Math.max(ctx.currentTime, o.at ?? 0), v = c?.v, cut = v ? v[pick >= 0 ? pick : variant(id, v.length, o.beat === undefined ? 1 : 4, o.beat ?? 0) % v.length]! : [0, o.dur ?? b.buf.duration] as [number, number];
   const pos = c?.flat ? null : o.pos ?? null, ref = o.ref ?? c?.ref ?? 2.5, d = pos ? Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) : 0, att = pos ? ref / Math.max(d, ref) : 1;
   const g = (o.gain ?? 1) * (c?.g ?? 1), loud = (o.gain ?? 1) * att; if (loud < 0.003) return 0;
-  const from = !pos ? pools.flat : c?.hrtf || o.head ? pools.head : pools.world, q = take(from, loud, t); if (!q) return 0;
+  const from = !pos ? pools.flat : c?.hrtf || o.head ? pools.head : pools.world, q = take(from, loud, ctx.currentTime); if (!q) return 0;
   if (q.src) { q.src.onended = null; try { q.src.stop(); } catch { /* уже кончился */ } q.src.disconnect(); }
   const bus = G.bus[o.bus ?? (pos ? 'world' : 'near')], room = o.bus === 'near' || !pos ? G.room : G.forest;
   if (q.bus !== bus) { const n = q.p ?? q.g; if (q.bus) n.disconnect(q.bus); n.connect(bus); q.bus = bus; }
@@ -144,7 +145,7 @@ const L = {
   roll: new Loop('train.roll', 'world'), rollIn: new Loop('train.roll.in', 'near'), bridge: new Loop('train.bridge', 'world'), body: new Loop('train.body', 'near', 0.5), brake: new Loop('train.brake', 'world', 0.12),
   run: new Loop('loco.run', 'world'), drift: new Loop('loco.drift', 'world'), idle: new Loop('steam.idle', 'world'), fire: new Loop('fire.roar', 'world', 0.4), fireIn: new Loop('fire.roar', 'near', 0.4),
   wind: new Loop('amb.wind', 'amb', 1.2), drops: new Loop('amb.drops', 'amb', 1.6), rush: new Loop('amb.rush', 'amb', 0.5), rain: new Loop('amb.rain', 'amb', 1.5), roof: new Loop('rain.roof', 'near', 1.5),
-  ghost: new Loop('ghost.breath', 'near', 0.5), wheels: new Loop('empty.wheels', 'near', 0.5), viaduct: new Loop('amb.viaduct', 'amb', 1.2), emptyIn: new Loop('empty.in', 'world', 0.09), emptyOut: new Loop('empty.out', 'world', 0.09), dread: new Loop('dread.low', 'music', 1.8), heart: new Loop('body.heart', 'voice', 0.6),
+  ghost: new Loop('ghost.breath', 'near', 0.5), wheels: new Loop('empty.wheels', 'near', 0.5), night: new Loop('choose.room', 'near', 0.5), viaduct: new Loop('amb.viaduct', 'amb', 1.2), emptyIn: new Loop('empty.in', 'world', 0.09), emptyOut: new Loop('empty.out', 'world', 0.09), dread: new Loop('dread.low', 'music', 1.8), heart: new Loop('body.heart', 'voice', 0.6),
 };
 const own = Object.values(L), extra: Loop[] = [];
 
@@ -225,8 +226,8 @@ function mood(t: number, dt: number): void {
       shot(q < 0.4 && now_.snow! < 0.5 ? 'forest.twig' : q < 0.7 ? 'forest.creak' : q < 0.84 ? 'forest.knock' : 'forest.owl', { pos: p, gain: rnd(0.6, 1), ref: 9 });
     }
   } else scatter = 0;
-  tired = Math.max(0, tired - dt * 0.14);
-  if (tired > 0.45 && t > puffAt) { puffAt = t + 1.5 - tired * 0.55; shot('breath.run', { gain: 0.35 + tired * 0.5, bus: 'voice' }); }
+  const w = weak(H.mine, now_.inside! > 0.5), slow = w.down < 1; tired = Math.max(0, tired - dt * 0.14 * w.down);
+  if (tired > (slow ? 0.3 : 0.45) && t > puffAt) { puffAt = t + 1.5 - tired * 0.55 + (slow ? 0.5 : 0); shot(H.mine === 1 ? 'breath.heavy' : 'breath.run', { gain: 0.35 + tired * 0.5, bus: 'voice', rate: BREATH[H.mine] ?? 1 }); }
 }
 
 // ——— голоса ———
@@ -253,6 +254,63 @@ function talk(t: number): void {
   void w.catch(() => undefined).finally(() => { busy = false; });
 }
 
+// ——— шестеро: способности, связки, экран выбора ———
+interface Wait { t: number; id: string; gain: number; x: number; y: number; z: number; flat: boolean; ride: boolean }
+const H = { mine: 0, mate: 0, choosing: false, groups: ['hero', 'pair'] as string[], used: 0, a: null as P3 | null, b: null as P3 | null, at: null as P3 | null, lit: 0, lit2: 0, x: 0, x2: 0, rideAt: 0, timer: 0 as ReturnType<typeof setInterval> | 0 };
+const waits: Wait[] = [], spot: P3 = { x: 0, y: 0, z: 0 }, naps = [0, 0, 0, 0, 0, 0, 0];
+const moving = (): boolean => now_.ride! > 0.04;
+/** Ближе вытянутой руки — это мы сами: звук идёт в ушах, без места. */
+const away = (p: P3 | null | undefined): P3 | null => (p && Math.hypot(p.x - me.x, p.z - me.z) > 0.7 ? p : null);
+/** Откуда звук. true — точка в spot, false — у нас в руках. */
+function from(f: From | undefined): boolean {
+  if (f === undefined) return false;
+  if (typeof f === 'number') { const s = f % 2 ? 1.1 : -1.1; spot.x = me.x + T.dx * f + T.dz * s; spot.y = me.y + 0.2; spot.z = me.z + T.dz * f - T.dx * s; return true; }
+  if (f === 'wood') { const q = rnd(0, Math.PI * 2), r = rnd(24, 38); spot.x = me.x + Math.sin(q) * r; spot.y = me.y + 2; spot.z = me.z + Math.cos(q) * r; return true; }
+  const p = away(f === 'a' ? H.a : f === 'b' ? H.b : H.at); if (!p) return false; spot.x = p.x; spot.y = p.y; spot.z = p.z; return true;
+}
+function strike(id: string, gain: number, pos: P3 | null, at: number): void {
+  const near = pos && (now_.inside! > 0.5 || now_.cab! > 0.5) && Math.hypot(pos.x - me.x, pos.y - me.y, pos.z - me.z) < 11; shot(id, { gain, pos, at, bus: near ? 'near' : undefined });
+}
+/** Разложить удары по времени. Далёкие по времени ждут своей секунды: место за это время уедет вместе с вагоном. */
+function cue(beats: readonly Beat[], pos: P3 | null, k = 1): void {
+  if (!ctx) return; const t = ctx.currentTime;
+  for (const [id, g, wait = 0, f] of beats) {
+    const far = f === undefined ? pos !== null : from(f); if (far && f === undefined) { spot.x = pos!.x; spot.y = pos!.y; spot.z = pos!.z; }
+    if (wait < 0.25) { strike(id, g * k, far ? { ...spot } : null, t + wait); continue; }
+    const ride = far && moving(); waits.push({ t: t + wait, id, gain: g * k, x: spot.x - (ride ? me.x : 0), y: spot.y - (ride ? me.y : 0), z: spot.z - (ride ? me.z : 0), flat: !far, ride });
+  }
+}
+/** Вещь зовёт: тихая петля с её места. till — когда замолчит сама. */
+interface Hum { l: Loop; who: number; till: number; far: boolean; ride: boolean; x: number; y: number; z: number }
+const hums: Hum[] = [];
+function hum(who: number, pos: P3 | null, k: number, sec: number): void {
+  const id = HUM[who]; if (!id || !ctx) return; const l = new Loop(id, pos && !(now_.inside! > 0.5) ? 'world' : 'near', 0.12), ride = !!pos && moving(); if (pos) l.move(pos.x, pos.y, pos.z); l.gain(k); extra.push(l);
+  hums.push({ l, who, till: ctx.currentTime + sec, far: !!pos, ride, x: (pos?.x ?? 0) - (ride ? me.x : 0), y: (pos?.y ?? 0) - (ride ? me.y : 0), z: (pos?.z ?? 0) - (ride ? me.z : 0) });
+}
+/** Ночные вещи стоят в вагоне долго, а поезд едет: место помним от паровоза, вдоль и поперёк хода. */
+interface Dark { fx: number; next: number; car: boolean; x: number; y: number; z: number }
+const darks: Dark[] = [];
+function dark(d: Dark): P3 { if (d.car) { spot.x = T.x + T.dx * d.x + T.dz * d.z; spot.z = T.z + T.dz * d.x - T.dx * d.z; spot.y = T.y + d.y; } else { spot.x = d.x; spot.y = d.y; spot.z = d.z; } return spot; }
+function hush(who = 0): void { for (const h of hums) if (!who || h.who === who) h.till = 0; }
+const calls = (who: number): boolean => { for (const h of hums) if (h.who === who && h.till > 0) return true; return false; };
+/** Место на экране выбора: x −1…1 слева направо, метрах в двух перед нами. */
+function seat(x: number): P3 { const s = x * 2.4, f = 2.2; return { x: me.x - s * me.cos + f * me.sin, y: me.y - 0.3, z: me.z + s * me.sin + f * me.cos }; }
+function heroes(t: number): void {
+  for (let i = waits.length - 1; i >= 0; i--) { const w = waits[i]!; if (w.t > t + 0.03) continue; waits.splice(i, 1); const r = w.ride; strike(w.id, w.gain, w.flat ? null : { x: w.x + (r ? me.x : 0), y: w.y + (r ? me.y : 0), z: w.z + (r ? me.z : 0) }, w.t); }
+  for (let i = hums.length - 1; i >= 0; i--) { const h = hums[i]!; if (t > h.till) { h.l.end(); hums.splice(i, 1); } else if (h.ride) h.l.move(h.x + me.x, h.y + me.y, h.z + me.z); }
+  for (const d of darks) if (t > d.next) { const n = NIGHT[d.fx]!, p = dark(d); d.next = n.every ? t + n.every * rnd(0.75, 1.35) : Infinity; cue(n.beats, { x: p.x, y: p.y, z: p.z }); }
+  if (!H.choosing) return;
+  if (H.rideAt) { if (t > H.rideAt) audio.choose('close'); return; }
+  // Страницу обновили, и экран открылся раньше касания: вещь под лучом зазвучит, как только появится звук.
+  if (H.lit && !calls(H.lit)) hum(H.lit, seat(H.x), 1.6, 1e6); if (H.lit2 && !calls(H.lit2)) hum(H.lit2, seat(H.x2), 0.9, 1e6);
+  // Шестеро спят каждый в своём ритме. Под лучом дыхание чуть ближе и сбивается.
+  for (let w = 1; w <= 6; w++) if (t > naps[w]!) { const first = !naps[w], lit = w === H.lit || w === H.lit2; naps[w] = t + (first ? rnd(0.2, 3.4) : rnd(3.3, 4.6) / BREATH[w]!) * (lit ? 0.85 : 1); if (!first) shot('sleep', { pos: seat(SEAT[w]!), gain: lit ? 1.5 : 0.9, rate: BREATH[w]!, bus: 'near' }); }
+}
+function regroup(): void {
+  H.groups = groups(H.mine, H.mate, H.choosing); for (const [k, f] of Object.entries(bank?.files ?? {})) if (/^(h\d|choose)$/.test(f.group) && !stays(f.group)) { files.delete(k); wanted.delete(k); }
+  void load(H.groups);
+}
+
 // ——— каждый кадр ———
 /** Топор слишком громкий: после удара лес молчит дольше, чем надо. */
 let before = 0, opened = 0, numbFrom = 0, numbTill = 0; const goal = { lp: 0, wg: 0, amb: 0, ag: 0, duck: 0, room: 0, tun: 0, forest: 0 };
@@ -262,12 +320,12 @@ function tick(): void {
   for (const k in want) { const w = want[k]!, s = k === 'ride' ? 12 : k === 'danger' ? 1.5 : k === 'hush' ? (w > now_[k]! ? 2.2 : 0.9) : 6; now_[k]! += (w - now_[k]!) * (1 - Math.exp(-s * dt)); if (Math.abs(w - now_[k]!) < 0.002) now_[k] = w; }
   const i = now_.inside!, cab = now_.cab!, open = soft((opened - t) / 1.2), shut = i * (1 - open * 0.7);
   // Стены вагона держат верх: снаружи остаются гул и удары. Открыли дверь — мир ворвался.
-  to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); const still = (1 - now_.hush! * 0.97) * (t < hushTill ? 0.45 : 1); // тишина по просьбе сюжета: поезд и лес уходят, остаются голос и то, что рядом
+  to(G.lp.frequency, 'lp', 18000 * Math.pow(850 / 18000, shut) * (1 - cab * 0.6), t, 0.08); const still = (1 - now_.hush! * 0.97) * (t < hushTill ? 0.45 : 1) * (H.choosing && !H.rideAt ? 0.08 : 1); // тишина по просьбе сюжета: поезд и лес уходят, остаются голос и то, что рядом
   to(G.worldG.gain, 'wg', (1 - shut * 0.35 - cab * 0.1) * still, t, 0.1);
   to(G.ambLp.frequency, 'amb', 18000 * Math.pow(620 / 18000, shut) * (1 - cab * 0.5), t, 0.1); const numb = t > numbFrom && t < numbTill; to(G.bus.amb.gain, 'ag', (1 - shut * 0.45) * (0.12 + 0.88 * still) * (numb ? 0.15 : 1), t, numb ? 0.05 : numbTill > t - 4 ? 0.8 : 0.12);
   to(G.duck.gain, 'duck', t < sayEnd ? 0.52 - 0.2 * now_.ride! : 1, t, t < sayEnd ? 0.12 : 1.1); to(G.room.gain, 'room', clamp(i * 0.55 + cab * 0.3), t, 0.15); to(G.forest.gain, 'forest', 0.7 - 0.4 * now_.ride!, t, 0.3); to(G.tunnel.gain, 'tun', now_.tunnel! * 0.6, t, 0.25);
   if (now_.tunnel! > 0.01 !== inTunnel) { inTunnel = !inTunnel; for (const b of [G.bus.world, G.bus.near]) if (inTunnel) b.connect(G.tunnel); else b.disconnect(G.tunnel); }
-  train(t, dt); mood(t, dt); talk(t);
+  train(t, dt); mood(t, dt); talk(t); heroes(t);
   for (const l of own) l.tick(t); for (let k = extra.length - 1; k >= 0; k--) { extra[k]!.tick(t); if (extra[k]!.done) extra.splice(k, 1); }
   for (const l of [pools.world, pools.head]) for (const v of l) if (v.end > t) { if (v.ride) aim(v.p!, me.x + v.x, me.y + v.y, me.z + v.z); else aim(v.p!, v.x, v.y, v.z); }
 }
@@ -309,7 +367,7 @@ const rankOf = (key: string, lists: readonly (readonly string[])[]): number => {
 };
 let asked = 1, background = false;
 /** Нужна ли группа сейчас. Пока файл раскрывался, глава могла смениться. */
-const stays = (g: string): boolean => GROUPS.includes(g) || !!CHAPTER[asked]?.includes(g);
+const stays = (g: string): boolean => GROUPS.includes(g) || H.groups.includes(g) || !!CHAPTER[asked]?.includes(g);
 async function fetchRare(keys: string[], b: Bank): Promise<void> {
   let i = 0;
   const run = async (): Promise<void> => {
@@ -377,6 +435,49 @@ export const audio = {
     all = base.then(() => preload(asked));
   },
   floor(name: string): void { under = name; },
+  /** Кто мы и кто с нами, 1–6; 0 — ещё не выбран. Грузит вещи этих двоих и отпускает чужие, заодно решает, кто как дышит. Звать, когда выбор известен или сменился. */
+  hero(mine: number, mate = 0): void { if (mine === H.mine && mate === H.mate) return; H.mine = mine; H.mate = mate; regroup(); },
+  /** Способность. own — нажали мы: звук ближе и суше, места не нужно. at — где напарник. inCar — нажавший в вагоне или кабине, без него смотрим, где мы. */
+  ability(who: number, own: boolean, at: P3 | null = null, inCar = now_.inside! > 0.5 || now_.cab! > 0.5): void {
+    const s = ABILITY[who]; if (!s || !ctx) return; if (!H.groups.includes(`h${who}`)) { H.groups.push(`h${who}`); void load(H.groups); }
+    const p = own ? null : at; H.used = who; hush(who); cue(own ? s.own : s.mate, p); const more = inCar ? s.car : s.ground; if (more) cue(more, p, own ? 1 : 0.9);
+  },
+  /** Связка сработала, id 1–15. a — где тот из пары, чей номер меньше, b — второй, at — где сработало (старая точка манка). Своё место можно не давать. */
+  combo(id: number, w: { a?: P3 | null; b?: P3 | null; at?: P3 | null } = {}): void {
+    const p = PAIRS[id]; if (!p || !ctx) return; hush(); H.a = w.a ?? null; H.b = w.b ?? null; H.at = w.at ?? null;
+    const first = H.used === p.a ? p.b : p.a; hum(first, away(first === p.a ? H.a : H.b), 1.8, 1.1); // первый нажал до пяти секунд назад: его вещь напоминает о себе
+    cue(p.beats, null);
+  },
+  /** Связка 1: крышка вспыхнула у манка. Связка 6: манок свистнул ещё раз. Время знает сервер. */
+  burst(at: P3 | null): void { cue(BURST, away(at)); },
+  echo(at: P3 | null): void { cue(ECHO, away(at)); },
+  /** Окно ответа: вещь этого человека еле слышно зовёт. at — где он, без места — в нашей ладони. 0 — окно закрылось. Замолчит и сама: через пять секунд, от нажатия, от связки. */
+  answer(who: number, at: P3 | null = null): void { hush(); if (who) { const p = away(at); hum(who, p, p ? 1.2 : 1, WINDOW); } },
+  /** Способность снова готова: пряжка, один раз и только у себя. */
+  cool(): void { cue([COOL], null); },
+  /** Нажали, а рано. */
+  deny(): void { cue(DENY, null); },
+  /** Защита сработала: 3 бинт смягчил, 5 окно удержано, 6 ушли от удара, 12 (или 112) второй пульс. at — у кого. */
+  held(what: number, at: P3 | null = null): void { const b = HELD[what]; if (b) cue(b, away(at)); },
+  /** Ночная вещь: fx 20–28 появился или сменился, 0 — снялся. at — где вещь, по месту и узнаём, чей это fx. */
+  night(fx: number, at: P3 | null = null): void {
+    if (!at) { if (!fx) darks.length = 0; return; } let best = -1, low = 1.5; for (let i = 0; i < darks.length; i++) { const p = dark(darks[i]!), d = Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z); if (d < low) { low = d; best = i; } }
+    if (best >= 0) darks.splice(best, 1); const n = NIGHT[fx]; if (!n) return; if (!n.every) { cue(n.beats, away(at)); return; }
+    const dx = at.x - T.x, dz = at.z - T.z, car = T.known && (Math.abs(T.v) > 0.05 || Math.abs(dx * T.dz - dz * T.dx) < 2), d: Dark = { fx, next: 0, car, x: at.x, y: at.y, z: at.z };
+    if (car) { d.x = dx * T.dx + dz * T.dz; d.z = dx * T.dz - dz * T.dx; d.y = at.y - T.y; } darks.push(d); if (darks.length > 8) darks.shift();
+  },
+  /** Экран выбора. x — где человек на экране, −1…1; mate — это луч или выбор второго игрока. light с who = 0 — луч ни на ком. */
+  choose(step: ChooseStep, who = 0, x = SEAT[who] ?? 0, mate = false): void {
+    if (step === 'open') {
+      if (H.choosing) return; H.choosing = true; H.lit = H.lit2 = 0; H.rideAt = 0; naps.fill(0); want.inside = 1; audio.theme(null); regroup(); L.night.gain(1); if (!filming && typeof setInterval === 'function') H.timer = setInterval(tick, 50); return;
+    }
+    if (step === 'close') { if (!H.choosing) return; H.choosing = false; if (H.timer) clearInterval(H.timer); H.timer = 0; hush(); L.night.gain(0); regroup(); return; }
+    if (!H.choosing) audio.choose('open');
+    if (step === 'ride') { hush(); L.night.gain(0); H.rideAt = (ctx?.currentTime ?? 0) + RIDE; cue(CHOOSE.ride, null); return; }
+    const p = who ? seat(x) : null, was = mate ? H.lit2 : H.lit;
+    if (step === 'light') { if (was === who) return; if (was && was !== (mate ? H.lit : H.lit2)) hush(was); if (mate) { H.lit2 = who; H.x2 = x; } else { H.lit = who; H.x = x; } cue(CHOOSE.light, null, mate ? 0.35 : who ? 1 : 0.6); return; }
+    cue(CHOOSE[step], p, mate ? 0.6 : 1);
+  },
   listener(x: number, y: number, z: number, yaw: number): void {
     if (!T.known) { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); if (want.ride! > 0.05 && d > 0.02 && d < 3) { T.dx += (dx / d - T.dx) * 0.1; T.dz += (dz / d - T.dz) * 0.1; const n = Math.hypot(T.dx, T.dz) || 1; T.dx /= n; T.dz /= n; } if (want.ride! > 0.05 || want.inside! > 0.5 || !T.seen) { T.x = x + T.dx * 9; T.y = y - 1.7; T.z = z + T.dz * 9; } }
     me.x = x; me.y = y; me.z = z; me.sin = Math.sin(yaw); me.cos = Math.cos(yaw); tick();
@@ -389,7 +490,7 @@ export const audio = {
     const say = name in bank.voice ? name : `${name}@0` in bank.voice ? `${name}@${Math.random() < 0.5 && `${name}@1` in bank.voice ? 1 : 0}` : '';
     if (say) { speak(say, pos ? { x: pos.x, y: pos.y, z: pos.z } : null); return; }
     if (DOORS.has(name)) opened = t + 1.5;
-    if (STEPS.has(name) && !pos) { const gap = t - stepAt; stepAt = t; tired = gap < 0.42 ? Math.min(1, tired + 0.09) : tired; }
+    if (STEPS.has(name) && !pos) { const gap = t - stepAt; stepAt = t; tired = gap < 0.42 ? Math.min(1, tired + 0.09 * weak(H.mine, now_.inside! > 0.5).up) : tired; }
     if (now_.inside! < 0.5 && (name === 'chop' || name === 'tree_fall')) { numbFrom = t + (name === 'chop' ? 0 : 1.6); numbTill = numbFrom + (name === 'chop' ? 1.5 : 3); }
     const p = pos ? { x: pos.x, y: pos.y, z: pos.z } : null, near = p && name !== 'roof_step' && (now_.inside! > 0.5 || now_.cab! > 0.5) && Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) < 7;
     const ls = NAMES[name]; if (!ls) { shot(name, { pos: p, gain: volume }); return; }
