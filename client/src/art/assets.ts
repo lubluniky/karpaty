@@ -38,6 +38,10 @@ export const arrived = (ms: number): Promise<boolean> => flight.landed(ms);
 const need = <T>(x: T | null): T => { if (!x) throw new Error('art: сначала initArt'); return x; };
 const json = async <T>(url: string): Promise<T | null> => { const r = await fetch(url); return r.ok && /json/.test(r.headers.get('content-type') ?? 'json') ? await r.json() as T : null; };
 
+/** Одни числа рядом с моделями: дорожки рук, ходы частей. Нет файла — null. */
+const books = new Map<string, Promise<unknown>>();
+export const tracks = <T>(id: string): Promise<T | null> => once(books, id, () => json<unknown>(`${base}models/${id}.json`)) as Promise<T | null>;
+
 const picture = (path: string): Promise<Texture> => once(maps, path, async () => { const t = await need(ktx).loadAsync(`${base}${path}`); t.anisotropy = anisotropy; return t; });
 const surface = (name: string): Promise<SurfaceSet> => once(sets, name, async () => {
   const [c, n, i] = await Promise.all([need(ktx).loadAsync(`${base}textures/surf-${name}-color.ktx2`), need(ktx).loadAsync(`${base}textures/surf-${name}-nrm.ktx2`), json<{ layers: string[]; slots?: number[] }>(`${base}textures/surf-${name}.json`)]);

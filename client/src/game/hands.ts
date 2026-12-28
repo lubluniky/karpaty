@@ -8,6 +8,15 @@ import type { Eyes } from './camera.ts';
 import type { Hero } from './hero.ts';
 import { clamp, ease } from './math.ts';
 
+/** Вещи попутчиков по номеру персонажа, как в art/gifts.ts. */
+const GIFTS = ['', 'warmer', 'call', 'gauze', 'dynamo', 'railkey', 'watch'];
+/** Чего у рук может ещё не быть: заглушка и старый вид. */
+interface Gifted { hero?(who: number): void; ability?(who: number, kind: number): void; answer?(on: boolean): void; timing?(who: number, kind: number): { dur: number; hit: number } | null; tip?(out: Vector3): boolean; wrap?(on: boolean): void }
+/** Метка вместо движения в start: клип способности. */
+const GIFT = 1000;
+/** Дело, которое держит обе руки: нажатие его не прерывает, клипа нет, а способность работает. */
+const TIED = new Set<number>([Anim.pull, Anim.build, Anim.revive, Anim.climb, Anim.down, Anim.stoke]);
+
 /** Сколько длится движение руки, с. Герой уже свободен, а рука дотягивает рычаг до конца. */
 const ONCE: Record<number, number> = { [Anim.chop]: 0.62, [Anim.attack]: 0.62, [Anim.pull]: 0.8, [Anim.stoke]: 0.95, [Anim.gather]: 0.65 };
 /** Делается пустой рукой: вещь на это время убираем. В топку летит полено, что бы ни было в руках: дрова берут из сумки. На щит и доски рука берёт свой инструмент, см. job. */
@@ -17,7 +26,7 @@ const TUCK = 0.12, RISE = 0.095, SWAP = 0.2, TAKEN = 0.16 /* за столько
 /** Клип сам уводит руку под кадр: опускать её ещё раз незачем. */
 const SUNK = new Set<number>([Anim.pull, Anim.gather, Anim.stoke]);
 /** Насколько опустить руку, чтобы вещь ушла из кадра вся, доля полного хода. Меньше путь — спокойнее рука. Замерено по вершинам на iPad и телефоне. */
-const DEEP: Record<string, number> = { axe: 0.6, flashlight: 0.4, ticket_left: 0.3, ticket_right: 0.3, wood: 0.25, bandage: 0.2, saw: 0.7, hammer: 0.7, lantern: 0.5, crowbar: 0.65, tin: 0.25, flare: 0.4, coal: 0.3 }, deep = (item: string | null | undefined): number => (item ? DEEP[item] ?? 1 : 0.6);
+const DEEP: Record<string, number> = { axe: 0.6, flashlight: 0.4, ticket_left: 0.3, ticket_right: 0.3, wood: 0.25, bandage: 0.2, saw: 0.7, hammer: 0.7, lantern: 0.5, crowbar: 0.65, tin: 0.25, flare: 0.4, coal: 0.3, warmer: 0.45 }, deep = (item: string | null | undefined): number => (item ? DEEP[item] ?? 1 : 0.6);
 /** Место вещи в покое, м в осях камеры: iPad x, y, телефон x, y. Подобрано по снимкам tools/qa/hands.mjs: вещь видна, кнопки свободны, середина экрана пустая. */
 const SEAT: Record<string, readonly number[]> = {
   axe: [0, -0.045, -0.03, -0.04], flashlight: [0.08, 0.02, -0.03, 0.02], ticket_left: [-0.04, 0, -0.06, 0], ticket_right: [0.03, 0, 0.04, 0], wood: [-0.03, 0.03, 0, 0.03], bandage: [-0.05, 0.03, -0.08, 0.03],
@@ -51,6 +60,23 @@ export class Hands {
   /** Куда тянется рука: точка от глаз, в осях мира. null — руке хватает своего места. */ grab: Vector3 | null = null; private readonly to = new Vector3(); private gx = 0; private gy = 0; private gz = 0; /** До цели не дотянуться: руку не показываем. */ private miss = false; private readonly mid = new Vector3();
   /** Инструмент на время работы: пила у верстака, молоток у окна. Топор в это время убран. */ job: 'saw' | 'hammer' | null = null;
   /** Кнопки слева: вещь к ним не двигаем. */ lefty = false;
+  /** Кто я, 1–6: рукава, кисти и вещь. */ private who = 0; private gift: { kind: number; dur: number } | null = null; private asked = false; /** В руке вещь попутчика: уходит она сама, клипом. */ private gifted = false; private tied = false; private wants = false; private bound = false; private nudge = 0; private jolt = 0;
+  hero(who: number): void { if (who === this.who) return; this.who = who; this.plus.hero?.(who); this.meshes = 0; }
+  /** Нажали способность. kind 1 — второй вариант (Марта — к другу, Орися — на земле). false — руки заняты, клипа не будет. */
+  ability(who: number, kind = 0): boolean {
+    this.hero(who); const t = this.plus.timing?.(who, kind); if (!t || this.tied) return false; this.gift = { kind, dur: t.dur }; this.asked = true; return true;
+  }
+  /** Открыто окно ответа: вещь подрагивает у пояса. */
+  answer(on: boolean): void { if (on === this.wants) return; this.wants = on; this.plus.answer?.(on); }
+  /** Сервер отказал: рука, не доведя жест, уходит вниз. */
+  deny(): void { this.asked = false; if (this.gifted) this.until = Math.min(this.until, 1e-3); }
+  /** Бинт на левом запястье, пока идёт лечение. */
+  wrap(on: boolean): void { if (on === this.bound) return; this.bound = on; this.plus.wrap?.(on); }
+  /** Отклик руки на то, что её вещь сработала, до 0,5 с: 3 — бинт натянулся, 6 — рука ушла от удара, 12 — вздрогнула. */
+  held(who: number): void { this.nudge = who; this.jolt = 0; }
+  /** Точка на вещи в мире: крышка грелки, свисток, лампа. false — вещи в кадре нет. */
+  tip(out: Vector3): boolean { return this.plus.tip?.(out) ?? false; }
+  private get plus(): Gifted { return this.view as unknown as Gifted; }
   view: HandsView; private jacket: Jacket = 'mustard'; private meshes = 0; private count = 0; private readonly tally = (o: Object3D) => { if ((o as Mesh).isMesh) this.count++; }; private until = 0; private readonly rig = new Object3D(); private item: string | null | undefined; private down = 1; private next: string | null = null; /** Что должно быть в руке и что в ней видно сейчас. */ private hand: string | null | undefined; private shown: string | null | undefined; private tuck = 0; private span = TUCK; /** Подъём: доля пути, его время и откуда. */ private rise = 1; private lift = RISE; private from = 1; private quick = false; private fall = 0; /** Скорость спуска, 1/с. */ private sink = 0; /** Дело ждёт руку. */ private rush = false; /** Рука сменилась под кадром: на новое место встаёт сразу. */ private fresh = false; private todo = -1; private pace = 0; private anim = -1; private run = 0; private busy = 0;
   constructor(private readonly engine: Engine, private readonly art: Art) { this.view = art.createHands(this.jacket); this.rig.rotation.order = 'YXZ'; this.rig.add(this.view.root); engine.hold(this.rig); }
   set(item: string | null): void { this.next = item; }
@@ -63,7 +89,7 @@ export class Hands {
   }
   /** Куртку герой выбирает после загрузки: руки берём заново, модель и шейдеры те же. */
   wear(j: Jacket): void {
-    if (j === this.jacket) return; this.jacket = j; this.view.dispose(); this.view = this.art.createHands(j); this.rig.add(this.view.root); this.item = undefined; this.anim = -1; this.until = this.tuck = 0; this.rise = 1; this.meshes = 0;
+    if (j === this.jacket) return; this.jacket = j; this.view.dispose(); this.view = this.art.createHands(j); this.rig.add(this.view.root); this.plus.hero?.(this.who); this.plus.answer?.(this.wants); this.plus.wrap?.(this.bound); this.gift = null; this.gifted = this.asked = false; this.item = undefined; this.anim = -1; this.until = this.tuck = 0; this.rise = 1; this.meshes = 0;
   }
   /** Начать движение todo (−1 — прежнее) с вещью hand. Вещь другая — сначала убираем руку вниз. */
   private start(todo: number, hand: string | null, pace: number, sunk = false): void {
@@ -74,10 +100,10 @@ export class Hands {
   }
   /** Под кадром: прошлая вещь пропала, новая поднимается. Полено клип поднимает сам. */
   private flip(): void {
-    const log = this.hand === 'wood' && this.item !== 'wood'; this.down = this.from = log ? 0 : deep(this.hand); this.rise = log ? 1 : 0; this.quick = this.rush; this.lift = this.rush ? RISE : BACK; this.sink = 0; this.fresh = true; this.show(); this.view.cut?.();
+    const log = (this.hand === 'wood' && this.item !== 'wood') || this.todo === GIFT; this.down = this.from = log ? 0 : deep(this.hand); this.rise = log ? 1 : 0; this.quick = this.rush; this.lift = this.rush ? RISE : BACK; this.sink = 0; this.fresh = true; this.show(); this.view.cut?.();
   }
   private show(): void {
-    if (this.hand !== this.shown) { this.shown = this.hand; this.view.setItem(this.hand ?? null); } if (this.todo >= 0) this.view.setState(this.todo, this.pace); this.todo = -1;
+    if (this.hand !== this.shown) { this.shown = this.hand; this.view.setItem(this.hand ?? null); } if (this.todo === GIFT) this.plus.ability?.(this.who, this.pace); else if (this.todo >= 0) this.view.setState(this.todo, this.pace); this.todo = -1;
   }
   update(dt: number, h: Hero, eyes: Eyes): void {
     if (this.item === undefined) { this.item = this.hand = this.shown = this.next; this.view.setItem(this.item); }
@@ -97,12 +123,17 @@ export class Hands {
     // Лебёдку и рычаг стрелки держат долго, а клип рывка короткий: кулак замирает на рукояти и едет вместе с ней.
     const grip = a === Anim.pull && h.still && !saw && !this.along && !!this.grab; this.age += dt; if (grip && seq === this.anim) this.until = Math.max(this.until, ONCE[Anim.pull]! - GRIPPED); const off = this.gripped && !grip && this.age > GRIPPED && this.tuck <= 0 && this.until > 0 ? LETGO - GRIPPED : 0; this.gripped = grip; if (off) this.until = Math.max(dt, this.until - off); // отпустил: кисть раскрывается сразу
     const over = this.until > 0 && (this.until -= dt) <= 0;
-    const sunk = calm && this.until <= 0 && SUNK.has(this.anim & 255) && this.shown !== this.item; this.rush = this.tuck > 0 ? this.rush : false;
+    this.tied = h.rung !== 0 || (h.busy && TIED.has(a)) || (this.until > 0 && !this.gifted && TIED.has(this.anim & 255)) || !!this.along;
+    if (this.asked) {
+      this.asked = false; const g = this.gift; // нажали снова раньше конца — клип начинается заново
+      if (g && !this.tied) { this.gifted = true; this.anim = seq; this.blow = -1; this.until = g.dur; this.rush = true; this.start(GIFT, GIFTS[this.who]!, g.kind, !this.shown); }
+    } else if (this.gifted && ((seq !== this.anim && !calm) || swap)) this.gifted = false; // начали другое дело: оно важнее жеста
+    const sunk = calm && this.until <= 0 && (SUNK.has(this.anim & 255) || this.gifted) && this.shown !== this.item; this.rush = this.tuck > 0 ? this.rush : false;
     if (seq !== this.anim && !(calm && this.until > 0)) {
       this.rush = !calm; if (a === Anim.attack || (a === Anim.chop && !saw)) { this.blow = 0; this.since = -1; } else if (!calm) this.blow = -1;
       this.anim = seq; this.until = plank ? SAWING : ONCE[saw ? Anim.chop : a] ?? 0; const log = a === Anim.stoke && this.item !== 'wood', bare = log || (BARE.has(a) && !!this.item && !(saw || a === Anim.stoke));
       this.start(saw ? Anim.chop : a === Anim.crouch ? Anim.walk : a, log ? 'wood' : plank ? 'saw' : a === Anim.build && this.job === 'hammer' ? 'hammer' : bare ? null : this.item, h.rung || h.speed, sunk);
-    } else if (over && this.hand !== this.item) { this.rush = false; this.start(-1, this.item, 0, sunk); }
+    } else if (over && this.hand !== this.item) { this.gifted = this.rush = false; this.start(-1, this.item, 0, sunk); }
     // Клипы рук сняты для середины экрана. В покое вещь уходит на своё место из SEAT, на дело рука возвращается туда, где её снимали.
     const act = (h.busy || this.until > 0) && (h.hop < 0 || h.rung !== 0), fresh = this.fresh, hide = this.tuck > 0; this.fresh = false; if (fresh) this.busy = act ? 1 : 0; else if (!hide) this.busy += ((act ? 1 : 0) - this.busy) * ease(act ? 22 : 5, dt); const low = 1 - this.busy, seat = SEAT[this.item ?? ''] ?? NONE, k = this.engine.camera.aspect > 1.9 ? 2 : 0;
     // Кисть приходит туда, где дело на экране: у рук угол свой, поэтому сводим по лучу взгляда.
@@ -123,6 +154,9 @@ export class Hands {
       const k = this.since > 0 ? bounce(this.since) : 0, m = this.past += ((this.since < 0 ? carry(this.blow - HIT - 0.02) : 0) - this.past) * ease(this.since < 0 ? 60 : 30, dt);
       this.rig.position.x -= m * 0.05; this.rig.position.y += k * 0.035 - m * 0.02; this.rig.position.z += k * 0.07; this.rig.rotation.x += k * 0.16 - m * 0.05; this.rig.rotation.z += m * 0.1;
     } else this.past = 0;
+    if (this.nudge) { // резко туда, мягко обратно
+      const t = this.jolt += dt, r = this.rig; if (t >= 0.5) this.nudge = 0; else { const u = Math.min(1, t / 0.07), k = u * u * (3 - 2 * u) * (1 - clamp((t - 0.09) / 0.41, 0, 1)) ** 2;
+        if (this.nudge === 3) { r.position.x -= 0.012 * k; r.position.z += 0.022 * k; r.rotation.z += 0.05 * k; } else if (this.nudge === 6) { r.position.x += 0.055 * k; r.position.y -= 0.03 * k; r.position.z += 0.04 * k; r.rotation.z -= 0.14 * k; } else { const q = Math.sin(t * 58) * k; r.position.y += 0.006 * q - 0.008 * k; r.rotation.x += 0.02 * q; } } }
     { const on = saw && !!this.along && !!this.grab; if (fresh) this.lay = on ? 1 : 0; else if (!hide && !swap) this.lay += ((on ? 1 : 0) - this.lay) * ease(on ? 14 : 6, dt); this.place(on); } // за кадром ставим сразу, на виду ведём плавно
   }
   /** Полотно лежит на стволе: зубья на луче взгляда к пропилу. */
