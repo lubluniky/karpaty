@@ -53,6 +53,11 @@
 .ring{position:absolute;left:50%;top:-.5em;width:4.9em;height:3.7em;margin-left:-2.45em;fill:none;stroke:var(--red);stroke-width:3.4;stroke-linecap:round;opacity:0;stroke-dasharray:300;stroke-dashoffset:300}
 .tk-jackets input:checked~.ring{opacity:.82;stroke-dashoffset:0;transition:stroke-dashoffset .32s cubic-bezier(.3,.6,.3,1)}
 .tk-jackets input:checked~span{opacity:1}
+/* свободное место ждёт кружка: пунктир карандашом и слова, что оно нажимается */
+.tk-jackets b::after{content:"";position:absolute;left:50%;top:-.2em;width:2.1em;height:1.62em;margin-left:-1.05em;border:.045em dashed var(--red);border-radius:50%;transform:rotate(-7deg);opacity:0;transition:opacity .3s}
+.tk-jackets label:not(.no) input:not(:checked)~b::after{opacity:.7}
+.tk-jackets label:not(.no) input:not(:checked)~span{opacity:.95;text-decoration:underline;text-decoration-color:rgba(141,47,42,.5);text-underline-offset:.22em}
+.tk-jackets label:not(.no) input:not(:checked)~b{opacity:.75}
 .tk-jackets input:focus-visible~span{text-decoration:underline;text-underline-offset:.2em}
 .ui .go{position:relative;height:3.15em;border-radius:.28em;color:#2a1a0b;font-weight:700;background:linear-gradient(#f3c98c,#d99a50);box-shadow:0 0 0 .14em #1b1511,0 0 0 .2em #6d5233,0 .5em 1.4em rgba(0,0,0,.6),0 0 2.6em rgba(255,176,92,.20);transition:filter .15s,transform .08s}
 .go::after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(70% 120% at 50% 0,rgba(255,246,222,.55),rgba(255,246,222,0) 70%)}
@@ -92,6 +97,13 @@
 .ret .run{stroke:rgba(255,255,255,.78);stroke-width:1.6;stroke-dasharray:100;opacity:0;transition:opacity .3s}
 .ret.runs .run{opacity:1}
 .ret .prog{stroke:var(--lamp);stroke-width:2.2;stroke-dasharray:100;stroke-dashoffset:100}
+/* два сундука: что внутри. Полоса между целью и прицелом: ниже середины живут «Відкрити» и кнопки */
+.offers{position:absolute;left:max(var(--sl),16px);right:max(var(--sr),16px);top:calc(max(var(--st),18px) + max(50px,var(--qh,24px) + 12px));bottom:calc(50% + 14px);pointer-events:none}
+.offer{position:absolute;left:0;top:0;width:max-content;max-width:min(17em,30vw);transform:translate(var(--x,0),var(--y,0));opacity:0;transition:opacity .25s;font-size:17px;text-align:center;text-wrap:balance}
+.offer.on{opacity:.86}.offer.on.hot{opacity:1}
+.offer div{transform-origin:50% 100%;transition:transform .2s}.offer.hot div{transform:scale(1.07)}
+.offer b{display:block;font-weight:700;line-height:1.15}.offer span{display:block;margin-top:2px;font-size:15px;line-height:1.18;font-weight:500;color:#d3d9d6}
+.offer.hot b{color:var(--lamp)}.offer.hot span{color:#fff}
 .tip{position:absolute;left:50%;top:calc(50% + 30px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;white-space:nowrap;opacity:0;transition:opacity .12s}
 .tip.on{opacity:1}
 .tip kbd{display:grid;place-items:center;min-width:23px;height:23px;border-radius:4px;border:1.5px solid rgba(255,255,255,.85);font:600 14px/1 Sofia;text-shadow:none;background:rgba(0,0,0,.35)}

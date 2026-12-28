@@ -30,6 +30,16 @@ export const fogU = {
   uBeamDir: { value: shared.uBeamDir.value.map(one) },
   uBeamColor: { value: shared.uBeamColor.value.map(one) },
 };
+/** Сколько ночных вещей разом светится и дрожит. */
+export const MARKS = 4;
+/** Ночные вещи (game/night.ts): отсвет и мелкая дрожь вокруг точки. Не лампа: мест у движка не занимает, теней и вызовов не прибавляет, а слитую обстановку вагона иначе не тронуть. */
+export const markU = {
+  /** место в сцене и 1/радиус */ uMarkAt: { value: many(MARKS, () => new Vector4(0, -1e4, 0, 1)) },
+  /** цвет × сила, w — доля металлического блеска; меньше нуля — ровное пятно с краем */ uMarkGlow: { value: many(MARKS, () => new Vector4()) },
+  /** сдвиг вершин в этом кадре, м */ uMarkShake: { value: many(MARKS, () => new Vector3()) },
+  /** x — сколько занято; 0 — шейдер их не считает */ uMarkInfo: { value: one(new Vector2()) },
+};
+Object.assign(fogU, markU);
 export const litU = {
   uRoom: { value: many(ROOMS, () => nowhere(new Matrix4())) },
   uRoomSky: { value: many(ROOMS, () => new Color(0)) },
@@ -69,6 +79,9 @@ function patch(chunk: keyof typeof ShaderChunk, from: string, to: string): void 
 ShaderChunk.fog_pars_vertex = /* glsl */`
 #ifdef USE_FOG
   varying vec3 vFogWorld;
+  uniform vec4 uMarkAt[ ${MARKS} ];
+  uniform vec3 uMarkShake[ ${MARKS} ];
+  uniform vec2 uMarkInfo;
 #endif
 `;
 ShaderChunk.fog_vertex = /* glsl */`
@@ -78,6 +91,9 @@ ShaderChunk.fog_vertex = /* glsl */`
 `;
 ShaderChunk.fog_pars_fragment = /* glsl */`
 #ifdef USE_FOG
+  uniform vec4 uMarkAt[ ${MARKS} ];
+  uniform vec4 uMarkGlow[ ${MARKS} ];
+  uniform vec2 uMarkInfo;
   uniform vec3 uFogA;
   uniform vec3 uFogB;
   uniform vec3 uFogSun, uFogSunDir;
@@ -392,6 +408,24 @@ patch('project_vertex', 'gl_Position = projectionMatrix * mvPosition;', `gl_Posi
 gl_Position.xy *= uHands.x;
 gl_Position.z = ( gl_Position.z + gl_Position.w ) * uHands.y - gl_Position.w;
 #endif`);
+
+// Ночная вещь дрожит на месте. Люди и руки рядом с ней — нет.
+patch('project_vertex', 'mvPosition = modelViewMatrix * mvPosition;', /* glsl */`mvPosition = modelViewMatrix * mvPosition;
+#if defined( USE_FOG ) && ! defined( HANDS ) && ! defined( USE_SKINNING )
+if ( uMarkInfo.x > 0.5 ) {
+  vec3 zAt = cameraPosition + mvPosition.xyz * mat3( viewMatrix ), zMove = vec3( 0.0 );
+  for ( int i = 0; i < ${MARKS}; i ++ ) zMove += uMarkShake[ i ] * ( 1.0 - smoothstep( 0.45, 1.0, distance( zAt, uMarkAt[ i ].xyz ) * uMarkAt[ i ].w ) );
+  mvPosition.xyz += mat3( viewMatrix ) * zMove;
+}
+#endif`);
+// И светится сама: рассеянный отсвет её же цветом и блик навстречу взгляду, поэтому видно и со стороны, куда лампа не достаёт.
+patch('lights_fragment_end', '#if defined( RE_IndirectDiffuse )', /* glsl */`#if defined( USE_FOG ) && ! defined( HANDS )
+if ( uMarkInfo.x > 0.5 ) for ( int i = 0; i < ${MARKS}; i ++ ) {
+  float zNear = 1.0 - smoothstep( uMarkGlow[ i ].w < 0.0 ? 0.86 : 0.0, 1.0, distance( vFogWorld, uMarkAt[ i ].xyz ) * uMarkAt[ i ].w ), zFace = saturate( dot( geometryNormal, geometryViewDir ) );
+  reflectedLight.indirectDiffuse += uMarkGlow[ i ].rgb * zNear * ( diffuseColor.rgb * ( 0.35 + 0.65 * zFace ) + max( uMarkGlow[ i ].w, 0.0 ) * pow( zFace, 12.0 ) );
+}
+#endif
+#if defined( RE_IndirectDiffuse )`);
 
 Object.assign(UniformsLib.fog, fogU);
 for (const s of Object.values(ShaderLib) as { uniforms: Record<string, IUniform> }[]) if (s.uniforms?.fogColor) Object.assign(s.uniforms, fogU, litU);
