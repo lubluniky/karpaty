@@ -67,7 +67,7 @@ face = np.median(c[hd][np.linalg.norm(Pq[hd] - (h.tip + [0, .09, -.03]), axis=1)
 soc = np.zeros(len(Pb), F32)
 for s_ in "lr": soc = np.maximum(soc, np.exp(-(((Pb - h.eye[s_][0] - [0, .009, .012]) / [.021, .013, .03]) ** 2).sum(1)))
 soc = (np.maximum(soc, np.exp(-(((Pb - (h.eye["l"][0] + h.eye["r"][0]) / 2 - [0, .012, .02]) / [.012, .016, .03]) ** 2).sum(1))) * on('head'))[:, None]
-skn = on('head', 'hand_l', 'hand_r')[:, None]; C = np.clip(C, 0, 1) * (1 - (1 - Ab[:, None]) * np.where(skn, np.array([[.24, .27, .28]]) * (1 - .85 * soc), .45)); C = np.clip(C * (1 + (.17 if male else .08) * soc), 0, 1); lips = np.exp(-(((Pb - h.mo) / [.030, .012, .03]) ** 2).sum(1)); deep = (np.maximum(step(-Ab, -.42, -.16), step(-Ab, -.74, -.40) * np.clip(lips * 1.6, 0, 1)) * on('head'))[:, None]; C = C * (1 - .93 * deep); R = np.maximum(R, .92 * deep[:, 0]); face_ = on('head') & (Pb[:, 2] > h.eye['l'][0][2] - .02)
+skn = on('head', 'hand_l', 'hand_r')[:, None]; C = np.clip(C, 0, 1) * (1 - (1 - Ab[:, None]) * np.where(skn, np.array([[.24, .27, .28]]) * (1 - .85 * soc), .45)); C = np.clip(C * (1 + (.17 if male else .08) * soc), 0, 1); C = C if h.o["legacy"] else C * np.where(on('hand_l', 'hand_r')[:, None], np.array(h.o["tan"]) * [.90, .88, .86], np.where(skn, np.array(h.o["tan"]), 1.)); lips = np.exp(-(((Pb - h.mo) / [.030, .012, .03]) ** 2).sum(1)); deep = (np.maximum(step(-Ab, -.42, -.16), step(-Ab, -.74, -.40) * np.clip(lips * 1.6, 0, 1)) * on('head'))[:, None]; C = C * (1 - .93 * deep); R = np.maximum(R, .92 * deep[:, 0]); face_ = on('head') & (Pb[:, 2] > h.eye['l'][0][2] - .02)
 # верх нижней губы и край нижнего века смотрят в потолок: лампа сверху рисовала там светлую нитку
 rim_ = np.exp(-(((Pb - h.mo) / [.030, .008, .03]) ** 2).sum(1)) * 1.3 * step(h.mo[1] + .003 - Pb[:, 1], 0, .002)
 for s_ in "lr": rim_ = np.maximum(rim_, step(.021 - np.linalg.norm(Pb - h.eye[s_][0], axis=1), 0, .003) * step(h.eye[s_][0][1] - Pb[:, 1], 0, .002))
@@ -98,7 +98,14 @@ def level(total, drop=(), w={}):
     fs, ks = [], []; have = {i: (PID == i).sum() for i in range(len(names)) if names[i] not in drop}; tot = sum(have.values())
     for i, c_ in have.items(): f = FA[PID == i]; r_ = min(1., total / tot * w.get(names[i], 1.)); g_ = simplify(V.astype(F32), N.astype(F32), U.astype(F32), f.astype(np.uint32), r_, .25) if r_ < .98 else f; fs.append(np.asarray(g_).reshape(-1, 3)); ks.append(np.full(len(fs[-1]), i))
     return split(np.concatenate(fs), np.concatenate(ks))
-big = {"hair": 1.6 if male else 1.0, "head": .8}; lods = [split(FA, PID), level(3700 if h.o["legacy"] else 3300, ("lash", "lining"), big), level(1080 if h.o["legacy"] else 860, ("lash", "lining", "eye_l", "eye_r"), {"hair": 1.3, "head": .75, "hand_l": .5, "hand_r": .5})]; print("уровни", [sum(len(f) for _, f in l) for l in lods])
+def far(want, most=1035):
+    """Самая дальняя ступень. Мелкие куски упрощаются хуже, чем просят, поэтому у шестерых просим меньше, пока не уложимся в прежнего напарника (1 039)."""
+    for _ in range(6):
+        l = level(want, ("lash", "lining", "eye_l", "eye_r"), {"hair": 1.3, "head": .75, "hand_l": .5, "hand_r": .5}); n = sum(len(f) for _, f in l)
+        if h.o["legacy"] or n <= most: break
+        want -= (n - most) * 1.3 + 5
+    return l
+big = {"hair": 1.6 if male else 1.0, "head": .8}; lods = [split(FA, PID), level(3700 if h.o["legacy"] else 3300, ("lash", "lining"), big), far(1080 if h.o["legacy"] else 860)]; print("уровни", [sum(len(f) for _, f in l) for l in lods])
 rg = h.rig; rg.bone("pack", "chest", Z["packc"]); assert rg.names == [str(x) for x in Z["bones"]]
 common = dict(color=color, normal=normal, orm=orm); mt = {**({"jacket": dict(common)} if h.o["legacy"] else {"badge": dict(common)}), "body": dict(common), "hair": dict(color=hI, tag="hair-", rough=.55, alpha=.42, double=True)}; hI.save(f"out/map-{WHO}-hair.png"); color.save(f"out/map-{WHO}-color.png", compress_level=1); normal.save(f"out/map-{WHO}-normal.png", compress_level=1); orm.save(f"out/map-{WHO}-orm.png", compress_level=1)
 with open(f"{D}/{WHO}-ready.pkl", "wb") as f: pickle.dump(dict(V=V, N=N, J=J, W=W, U=U, lods=lods, mats=mt, rig=rg, face=dict(blink=float(np.round(np.radians(h.blink), 3)), yaw=30, pitch=20), height=h.o["height"]), f)
