@@ -22,9 +22,9 @@
 .pad-ability.ready span{animation:gift-ready .9s ease-out 1}
 @keyframes gift-ready{0%{transform:none}22%{transform:rotate(-13deg) translateY(-2px)}48%{transform:rotate(9deg)}72%{transform:rotate(-4deg)}100%{transform:none}}
 /* Второй нажал своё и ждёт: вещь в цвете его места и дрожит в руке, обводка бьётся раз в секунду и за окно ответа убывает. */
-.pad-ability .ring{position:absolute;inset:-1.500px;width:auto;height:auto;fill:none;stroke:var(--seat);stroke-width:3;stroke-dasharray:100;stroke-dashoffset:var(--w,100);opacity:0;pointer-events:none}
+.pad-ability .gift-ring{position:absolute;left:-1.500px;top:-1.500px;width:calc(100% + 3px);height:calc(100% + 3px);fill:none;stroke:var(--seat);stroke-width:3;stroke-dasharray:100;stroke-dashoffset:var(--w,100);opacity:0;pointer-events:none}
 .pad.pad-ability.asks{border-color:rgba(255,255,255,.12);background:rgba(9,12,15,.5)}
-.pad-ability.asks .ring{opacity:1;animation:gift-beat 1s ease-out infinite}
+.pad-ability.asks .gift-ring{opacity:1;animation:gift-beat 1s ease-out infinite}
 .pad-ability.asks .ic{color:var(--seat)}.pad-ability.asks .full{fill:var(--seat);fill-opacity:.42}
 .pad.pad-ability.asks b{color:var(--seat);opacity:1;font-size:15px;transition:none}
 @keyframes gift-beat{0%{stroke-width:6;filter:brightness(1.35)}55%,100%{stroke-width:3;filter:none}}
@@ -33,4 +33,4 @@
 /* Рано: серая и короткий толчок вбок. */
 .pad-ability.no{animation:gift-no .45s linear 1}
 @keyframes gift-no{0%,100%{transform:none;filter:grayscale(1) brightness(.7)}20%,60%{transform:translateX(-3px);filter:grayscale(1) brightness(.7)}40%,80%{transform:translateX(3px)}}
-@media (prefers-reduced-motion:reduce){.pad-ability span,.pad-ability.no,.pad-ability.ready span,.pad-ability.asks span,.pad-ability.asks .ring{animation:none}}
+@media (prefers-reduced-motion:reduce){.pad-ability span,.pad-ability.no,.pad-ability.ready span,.pad-ability.asks span,.pad-ability.asks .gift-ring{animation:none}}

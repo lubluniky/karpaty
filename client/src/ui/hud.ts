@@ -33,7 +33,7 @@ const GIFTS = ['',
 const SEAT = ['#eab043', '#86b1ee'];
 /** Кнопка вещи. На касаниях она в кусте под пальцем, на клавишах и геймпаде — маленькая в том же углу. Стиль: input/style.css. */
 function createGift(root: Element) {
-  const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), left5 = new Num(b, '--w', 1), ring = svg('<svg class="ring" viewBox="0 0 62 62" aria-hidden="true"><circle pathLength="100" cx="31" cy="31" r="29.500" transform="rotate(-90 31 31)"/></svg>'), empty = new Flag(b, 'empty'), gone = new Num(b, '--e', 1, '%');
+  const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), left5 = new Num(b, '--w', 1), ring = svg('<svg class="gift-ring" viewBox="0 0 62 62" aria-hidden="true"><circle pathLength="100" cx="31" cy="31" r="29.500" transform="rotate(-90 31 31)"/></svg>'), empty = new Flag(b, 'empty'), gone = new Num(b, '--e', 1, '%');
   let who = 0, ready = 0, denied = 0, left = NAMED; b.append(ring); let call = false, seat = -1; const once = (c: string) => { b.classList.remove('ready', 'no'); void b.offsetWidth; b.classList.add(c); };
   const word = () => { const k = call ? 'ui.pad.answer' : `hero.${HEROES[who]}.skill`, w = who ? t(k) : ''; name.set(w === k ? '' : w); };
   return {
