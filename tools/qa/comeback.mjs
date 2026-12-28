@@ -22,11 +22,11 @@ const parts = {
   поздний: async () => {
     const s = await Stand.open({ build, dir: join(out, 'поздний'), log: join(out, 'поздний/own'), pace: 0, late: true }), t = tools(s);
     try {
-      await s.board(['Перший', 'Друга'], null, [0]); await s.wait(1000); await s.shot('1-один'); await t.zone(0, 1); await t.go(0); await s.shot('2-взял-один'); if (await s.spot(0, '.cz-deeds .go')) await t.go(0); need(await t.until((f) => f[0].who === 1 && !f[0].eye), 'один может поехать без второго'); await s.wait(1800); await s.settle(); await s.wait(4000); await s.shot('3-едет-один');
+      await s.board(['Перший', 'Друга'], null, [0]); await s.wait(1000); await s.shot('1-один'); await t.zone(0, 1); await t.go(0); await s.shot('2-взял-один'); if (await s.spot(0, '.cz-deeds .go')) await t.go(0); need(await t.until((f) => f[0].who === 1 && !f[0].eye), 'один может поехать без второго'); await s.wait(1800); await s.settle(); await s.wait(4000); await s.shot('3-едет-один'); need(!(await s.facts())[0].paused, 'один едет, мир идёт');
       await s.join(); await s.board(['Перший', 'Друга'], null, [1]); await s.wait(1500); await sleep(500); await s.shot('4-второй-выбирает'); need(await t.choosing(1), 'опоздавший попал на выбор'); need(!(await t.choosing(0)), 'первого не вернуло на выбор');
-      const a = (await s.facts())[0].t; await s.wait(2000); const b = (await s.facts())[0].t; need(a === b, `пока второй выбирает, мир стоит (${a} → ${b})`);
+      const a = (await s.facts())[0]; await s.wait(2000); const b = (await s.facts())[0]; need(a.paused && b.paused && a.t === b.t, 'пока второй выбирает, мир стоит');
       await t.zone(1, 1); need(!(await s.spot(1, '.cz-deeds .go')), 'опоздавший не может взять того, кто уже едет'); await s.shot('5-занят'); await t.zone(1, 4); await t.go(1); if (await s.spot(1, '.cz-deeds .go')) await t.go(1);
-      need(await t.until((f) => f[1].who === 4 && !f[1].eye), 'опоздавший взял свободного и поехал'); await s.wait(1800); await s.settle(); await s.wait(3000); await s.shot('6-вдвоём'); const c = (await s.facts()); need(c[0].t !== b, 'мир снова идёт'); need(c.map((f) => f.who).join() === '1,4', `в мире едут 1 и 4 (${c.map((f) => f.who)})`);
+      need(await t.until((f) => f[1].who === 4 && !f[1].eye), 'опоздавший взял свободного и поехал'); await s.wait(1800); await s.settle(); await s.wait(3000); await s.shot('6-вдвоём'); const c = (await s.facts()); need(!c[0].paused, 'мир снова идёт'); need(c.map((f) => f.who).join() === '1,4', `в мире едут 1 и 4 (${c.map((f) => f.who)})`);
     } finally { bad.push(...s.bad, ...new Set(s.errors)); await s.close(); }
   },
 };
