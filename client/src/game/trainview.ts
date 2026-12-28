@@ -120,6 +120,13 @@ export class Rolling {
   }
   /** Иней на окнах вагона f, 0–1: 1 паровоз (лобовые), 2 вагон, 3 мастерская. Можно звать каждый кадр; now — сразу, без нарастания; id — одно окно. */
   frost(f: number, power: number, now = false, id: string | null = null): void { for (const w of this.glass) if (w.f === f) w.g.frost(id, power, now); }
+  /** Окна вагона f вздрогнули и держат: z — у какого места, wide — на сколько метров вокруг. */
+  shiver(f: number, z: number, power: number, wide: number): void { for (const w of this.glass) if (w.f === f) w.g.shiver(z, power, wide); }
+  private readonly dew = new Vector3();
+  /** Конденсат на окне вагона f: место в осях вагона. */
+  breath(f: number, x: number, y: number, z: number, r: number, power: number): void { const g = this.groups[f]; if (g) for (const w of this.glass) if (w.f === f) w.g.breathe(g.localToWorld(this.dew.set(x, y, z)), r, power); }
+  /** Засовы вагона f: где стоят окна, от головы к хвосту. */
+  sills(f: number): readonly Pane[] { for (const w of this.glass) if (w.f === f) return w.panes; return []; }
   /** Ладонь или дыхание на стекле: точка в сцене. */
   palm(at: Vector3, turn = 0): void { for (const w of this.glass) if (w.g.palm(at, turn)) return; }
   dispose(): void { this.engine.remove(this.parts); if (this.gate) { this.gate.geometry.dispose(); (this.gate.material as Material).dispose(); this.gate = null; } for (const w of this.saloons.values()) w.dispose(); for (const v of this.boards.values()) v.dispose(); this.boards.clear(); for (const w of this.glass) { w.g.root.removeFromParent(); (w.g as { dispose?: () => void }).dispose?.(); } for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
