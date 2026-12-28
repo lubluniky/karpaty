@@ -38,7 +38,7 @@ test('засов: влетает за десятую секунды, откры�
 test('цвет между двумя', () => { assert.equal(tint(0x102030, 0xffffff, 0), 0x102030); assert.equal(tint(0x102030, 0xfedcba, 1), 0xfedcba); });
 test('лампа 26 тлеет у самого дна и вспыхивает: на трети силы плафон для глаза цел', () => {
   for (const id of [82, 83, 7, 140]) { let low = 9, high = 0, deep = 0, n = 0, flash = 0, was = 0; for (let t = 1; t < 21; t += 1 / 60) { const k = sag(t, id); low = Math.min(low, k); high = Math.max(high, k); n++; if (k < 0.12) deep++; if (k > 0.25 && was <= 0.25) flash++; was = k; }
-    assert.ok(low >= 0.04 && high > 0.3 && high < 0.5, `${low}…${high}`); assert.ok(deep / n > 0.6, `темна только ${deep / n}`); assert.ok(flash >= 10 && flash < 60, `вспышек за 20 с: ${flash}, а чаще трёх в секунду глазам вредно`); }
+    assert.ok(low >= 0.03 && high > 0.4 && high < 0.6, `${low}…${high}`); assert.ok(deep / n > 0.65, `темна только ${deep / n}`); assert.ok(flash >= 14 && flash <= 30, `вспышек за 20 с: ${flash}, чаще — лампа не успевает потемнеть, а глазам тяжело`); }
   assert.ok(sag(0, 7) > 0.9);
 });
 test('27: свет встаёт ровно за треть секунды', () => { assert.ok(steady(0) < 0.2); for (let t = 0.3; t < 5; t += 0.1) assert.equal(steady(t), 1); });
