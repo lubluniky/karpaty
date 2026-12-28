@@ -320,7 +320,9 @@ func TestNightEventClear(t *testing.T) {
 			r.s.Air.Queue = []talk{{Name: "asked", Pri: 3}}
 		}
 		nightTicks(r, 1)
-		clear := method == "light" || method == "ability"
+		// An unrelated radio question cannot cancel the last tick of
+		// light. Only its deadline pauses, as in TestNightReviewGlass.
+		clear := method == "light" || method == "ability" || method == "help"
 		if w.Fx != 0 || w.HP != old || (r.s.Night.Rest > r.g.Now+11.9) != clear {
 			t.Fatalf("%s: fx %d hp %d rest %f", method, w.Fx, w.HP, r.s.Night.Rest)
 		}
