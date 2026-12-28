@@ -237,6 +237,8 @@ func (c *pass) answerRelay(p *game.Player) {
 	s.Left = 0
 	if s.Kind == 13 {
 		s.Glow = c.def.Relay.Glow
+	} else if e := r.g.Get(s.Lamp); e != nil {
+		r.emit(ev{what: proto.WhatClick, src: e.ID, at: e})
 	}
 	s.Solved++
 	reward := c.def.Relay.Reward

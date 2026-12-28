@@ -136,7 +136,18 @@ func TestLateStation(t *testing.T) {
 				if !won {
 					r.s.Ch3.Taken = true
 				}
+				sent := r.sent
 				lateSteps(r, 1)
+				events := 0
+				if won {
+					events++ // click on the fitting
+					if id == 12 {
+						events++ // pickup
+					}
+				}
+				if r.sent-sent != events {
+					t.Fatalf("station response: %d events, want %d", r.sent-sent, events)
+				}
 				resolved := r.g.Now
 				check := func() {
 					t.Helper()

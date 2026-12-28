@@ -177,6 +177,7 @@ func (r *Rules) lateTick(dt float32) {
 	}
 	clearSignal()
 	r.nightEnd(id, true)
+	r.emit(ev{what: proto.WhatClick, src: a.ID, at: a})
 	switch id {
 	case 9:
 		r.s.Night.Rest = max(r.s.Night.Rest, r.g.Now+d.Rest)

@@ -72,7 +72,15 @@ func TestRelayVariants(t *testing.T) {
 						if x.r.s.Engine.Pressure != want {
 							t.Fatal("early reward")
 						}
+						sent := x.r.sent
 						relaySteps(x, 1)
+						events := 1 // confirmation
+						if id != 13 {
+							events++ // click on the fitting
+						}
+						if x.r.sent-sent != events {
+							t.Fatalf("response: %d events, want %d", x.r.sent-sent, events)
+						}
 						want += 6
 						if i == 1 && (id == 14 || id == 16) {
 							want += 3
