@@ -32,6 +32,17 @@
 @keyframes gift-beat{0%{stroke-width:6;filter:brightness(1.35)}55%,100%{stroke-width:3;filter:none}}
 .pad-ability.asks span{animation:gift-asks 1s linear infinite}
 @keyframes gift-asks{0%,46%,100%{transform:none}6%,22%,38%{transform:translateX(-1.200px) rotate(-2.500deg) scale(1.060)}14%,30%{transform:translateX(1.200px) rotate(2.500deg) scale(1.060)}}
+/* Связка действует: обе вещи рядом, кольцо цвета второго ровно убывает. Кончилась — его вещь уходит, моя остывает. */
+.pad-ability .ic.ic2,.pad-ability.empty .ic.ic2{width:42%;height:42%;color:var(--seat);opacity:0;transform:translate(46%,42%)}
+.pad.pad-ability.duo{border-color:rgba(255,255,255,.12);background:rgba(9,12,15,.62)}
+.pad-ability.duo .gift-ring{opacity:1}
+.pad-ability.duo .ic{opacity:1;transform:translate(-22%,-20%) scale(.78)}
+.pad-ability.duo .ic.ic2{opacity:1}
+.pad.pad-ability.duo b{opacity:1;font-size:15px;transition:none}
+.pad-ability.last .gift-ring,.pad-ability.last .ic.ic2{animation:gift-last .5s ease-in-out infinite alternate}
+@keyframes gift-last{to{opacity:.3}}
+.pad-ability.part .ic.ic2{animation:gift-part .6s ease-in 1}
+@keyframes gift-part{0%{opacity:1;transform:translate(46%,42%)}100%{opacity:0;transform:translate(125%,95%)}}
 /* Второй достал вещь, а мне ответить нечем: кольцо дважды тихо берёт цвет его вещи. Не зовёт, только говорит «почти». */
 .pad-ability.almost .gift-ring{stroke:var(--thing);stroke-width:2.500;stroke-dashoffset:0;animation:gift-almost 1.3s ease-in-out 2}
 .pad.pad-ability.closer b{color:var(--thing);opacity:1;transition:none}
@@ -44,4 +55,4 @@
 /* Рано: серая и короткий толчок вбок. */
 .pad-ability.no{animation:gift-no .45s linear 1}
 @keyframes gift-no{0%,100%{transform:none;filter:grayscale(1) brightness(.7)}20%,60%{transform:translateX(-3px);filter:grayscale(1) brightness(.7)}40%,80%{transform:translateX(3px)}}
-@media (prefers-reduced-motion:reduce){.pad-ability span,.pad-ability.no,.pad-ability.ready span,.pad-ability.asks span,.pad-ability.asks .gift-ring,.gift-edge.on{animation:none}.pad-ability.almost .gift-ring{animation:none;opacity:.5}}
+@media (prefers-reduced-motion:reduce){.pad-ability span,.pad-ability.no,.pad-ability.ready span,.pad-ability.asks span,.pad-ability.asks .gift-ring,.gift-edge.on,.pad-ability.last .gift-ring,.pad-ability.last .ic.ic2,.pad-ability.part .ic.ic2{animation:none}.pad-ability.almost .gift-ring{animation:none;opacity:.5}}

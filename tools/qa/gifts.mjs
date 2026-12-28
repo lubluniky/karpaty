@@ -6,7 +6,7 @@
 import { late, watchLate } from './late.mjs';
 import { launch, openFrozen, serve } from './page.mjs';
 import { What } from '../../client/src/net/proto.gen.ts';
-import { mkdirSync, readdirSync, rmdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmdirSync } from 'node:fs';
 const [scene = 'button', ...rest] = process.argv.slice(2), flag = (n, d) => { const i = rest.indexOf(`--${n}`); return i < 0 ? d : rest[i + 1]; };
 const who = +flag('who', 1), mate = +flag('mate', 2), spot = flag('spot', 'wagon'), size = flag('size', '1194x834'), q = flag('q', 'high'), dir = flag('out', 'out/gifts'); mkdirSync(dir, { recursive: true });
 const gpu = rest.includes('--gpu'), lock = '/tmp/karpaty-gpu.lock', first = () => { try { return readdirSync('/tmp/karpaty-gpu.first').length > 0; } catch { return false; } }; /* зритель впереди всех */ let mine = false; process.on('exit', () => { if (mine) rmdirSync(lock); }); for (const k of ['SIGINT', 'SIGTERM']) process.on(k, () => process.exit(130));
@@ -56,6 +56,23 @@ if (scene === 'near') {
     await put(1, 0.4, 5, Math.PI); await step(0.5); f = await look(); told(f, f.asks && !f.almost && f.word.length > 3 && f.word !== near, 'подошёл, пока окно открыто: приглашение со словом'); await snap('asks');
     await put(1, 0.6, 40, Math.PI); await calm(); await press(1); await step(0.45); f = await look(); told(f, !f.almost && !f.edge && !f.asks, 'друг в 40 м: тихо');
   } else { await put(1, 0.3, -3.4, 0); await calm(); await press(1); await step(0.6); f = await look(); told(f, !!f.edge && f.asks, 'в вагоне за спиной: отсвет и приглашение'); await snap('behind'); }
+}
+// duo — все пятнадцать связок: пока связка длится, на кнопке обе вещи, её имя и убывающее кольцо; кончилась — обычный откат. --pairs 1,15 — только эти. Кадры: начало, середина, конец.
+if (scene === 'duo') {
+  const { pairs } = JSON.parse(readFileSync('data/heroes.json', 'utf8')), names = JSON.parse(readFileSync('data/i18n/uk/heroes.json', 'utf8')), some = flag('pairs', '').split(',').filter(Boolean).map(Number), car = spot !== 'forest', F = car ? 2 : 0;
+  const o = car ? { x: 0, z: -1.2 } : await p.evaluate(() => { const h = globalThis.karpaty.game.hero; return { x: h.at.x, z: h.at.z }; });
+  const look = () => p.evaluate(() => { const b = document.querySelector('.pad-ability'), w = b.querySelector('b'), two = b.querySelector('.ic2'); return { duo: b.classList.contains('duo'), word: +getComputedStyle(w).opacity > 0.5 ? w.textContent : '', ring: +getComputedStyle(b.querySelector('.gift-ring')).opacity > 0.2 ? Math.round(100 - parseFloat(b.style.getPropertyValue('--w'))) : 0, two: !!two && +getComputedStyle(two).opacity > 0.2, sec: b.querySelector('i').textContent }; });
+  const told = (f, ok, w) => say(ok, `${w}: ${JSON.stringify(f)}`);
+  for (const d of pairs) {
+    if (some.length && !some.includes(d.id)) continue; const [a, m] = d.id % 2 ? [d.a, d.b] : [d.b, d.a], name = names[`pair.${d.id}.name`], cut = (n) => p.screenshot({ path: `${dir}/duo-${String(d.id).padStart(2, '0')}-${spot}-${size}-${n}.png`, timeout: 60000 });
+    await p.evaluate((w) => { globalThis.karpaty.fake.free = false; globalThis.karpaty.fake.choose(...w); }, [a, m]); await p.evaluate((l) => { for (const q of l) globalThis.karpaty.fake.stand(...q); }, [[0, F, o.x, o.z, 0], [1, F, o.x + (car ? 0.12 : 0.8), o.z + 2.3, Math.PI + 0.25]]); await step(1.2);
+    await press(1); await step(0.9); let f = await look(); told(f, !f.duo && !f.two, `связка ${d.id}: ещё не ответил`);
+    await press(0); await step(0.8); f = await look(); told(f, f.duo && f.two && f.word === name && f.ring > 60 && !f.sec, `связка ${d.id}, начало`); await cut('1');
+    await step(d.duration / 2 - 0.8); f = await look(); told(f, f.duo && f.two && f.word === name && Math.abs(f.ring - 50) < 6, `связка ${d.id}, середина`); await cut('2');
+    await step(d.duration / 2 - 0.5); f = await look(); told(f, f.duo && f.word === name && f.ring < 25, `связка ${d.id}, вот-вот кончится`); await cut('3');
+    await step(1.5); await p.waitForTimeout(700); /* уход вещи идёт по обычным часам */ f = await look(); told(f, !f.duo && !f.two && !f.ring && f.word !== name && +f.sec > 0, `связка ${d.id}, кончилась`); await cut('4');
+    await p.evaluate(() => globalThis.karpaty.fake.clear()); await step(1.5);
+  }
 }
 // jobs "gift:1:1,pair:1:2,night:1:2:23,held:6:1:6" — много раскадровок за одну загрузку страницы: сцена, кто я, кто второй, fx.
 const jobs = scene === 'jobs' ? flag('jobs', '').split(',').map((j) => { const [s, a, b, fx] = j.split(':'); return { s, a: +a, b: +b, fx: +(fx ?? 0) }; }) : ['gift', 'pair', 'night', 'held'].includes(scene) ? [{ s: scene, a: who, b: mate, fx: +flag('fx', 28) }] : [];

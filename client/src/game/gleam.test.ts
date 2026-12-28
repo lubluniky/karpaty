@@ -39,3 +39,7 @@ test('цвет между двумя', () => { assert.equal(tint(0x102030, 0xfff
 test('лампа 26 проседает, но не гаснет, и 27 возвращает ровный свет', () => { let low = 9, high = 0; for (let t = 1; t < 20; t += 1 / 60) { const k = sag(t, 7); low = Math.min(low, k); high = Math.max(high, k); } assert.ok(low >= 0.12 && high < 0.5, `${low}…${high}`); assert.ok(high - low > 0.1, 'не трещит'); assert.equal(sag(0, 7) > 0.9, true); assert.ok(steady(0) < 0.5); for (let t = 0.6; t < 5; t += 0.1) assert.equal(steady(t), 1); });
 test('дребезг: резкий удар и быстрый спад', () => { assert.equal(drum(0), 0); assert.ok(drum(0.02) > 0.8 && drum(1.5) < 0.01); });
 test('второй пульс: ровно два удара, и через секунду света уже нет', () => { let hits = 0, was = 0, up = false; for (let t = 0; t < 1; t += 1 / 60) { const k = revive(t); if (k > was) up = true; else if (up && k < was) { hits++; up = false; } was = k; } assert.equal(hits, 2); assert.equal(revive(0), 0); assert.equal(revive(0.8), 0); assert.equal(revive(9), 0); });
+test('пока связка действует, мир об этом помнит: ни одной тихой полутора секунд до самого конца', () => PAIRS.forEach((p, i) => {
+  if (p.duration <= 2) return; const o = calm(); let quiet = 0;
+  for (let t = 0; t < p.duration - 0.5; t += 1 / 60) { sign(i + 1, t, p.duration - t, o); quiet = Math.max(Math.abs(o.near - 1), Math.abs(o.away - 1), Math.abs(o.beam - 1), o.low, o.high, o.fog, o.trail) > 0.1 ? 0 : quiet + 1 / 60; assert.ok(quiet < 1.5, `связка ${i + 1}: тихо к ${t.toFixed(1)} с из ${p.duration}`); }
+}));

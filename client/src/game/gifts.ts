@@ -17,7 +17,7 @@ import type { Rolling } from './trainview.ts';
 
 export const STOKER = 1, RANGER = 2, MEDIC = 3, SIGNAL = 4, WARDEN = 5, RIDER = 6;
 const EMBER = 0xff7a2e, COPPER = 0xff7430, BLOOD = 0xd8301c, LINEN = 0xf3eee0, BEAM = 0xf6ecd4, TORCH = 0xf3ead2;
-/** Номера связок, у которых свет у рук особый. */ const TRAIL = 1, FLASH = 3, QUEUE = 8, LAMP = 10, WARD = 11, PULSE = 12;
+/** Номера связок, у которых свет у рук особый. */ const TRAIL = 1, FLASH = 3, ECHO = 6, QUEUE = 8, LAMP = 10, WARD = 11, PULSE = 12;
 const sec = (who: number): number => heroes.heroes[who - 1]!.duration, NARROW = 0.32, WIDE = heroes.heroes[SIGNAL - 1]!.cone! / NARROW, CLEARING = 107;
 /** Стоит или идёт на своих ногах: руки свободны. Висящему за поручень ладонь к глазам не поднять. */
 const FREE = new Set<number>([Anim.idle, Anim.walk, Anim.stare, Anim.stunned, Anim.flee]);
@@ -63,7 +63,7 @@ export class Gifts {
       if (b.who === RIDER && b.puff === 0 && b.t >= 0.12 && b.t < 1) { b.puff = 1; if (this.mouth(i as 0 | 1, this.p, this.v)) this.art.fx.burst(i ? 'huff' : 'sigh', this.p, this.v); }
       if (e && b.who === WARDEN && b.t < 4) this.bolts(b, e.frame, i);
       const now = this.duets.now, n = this.duets.n, low = i === this.duets.low, live = b.fx === STOKER, own = e && (live || b.who === STOKER) ? ember(b.t, live) : 0, pairs = e ? low ? now.low : now.high : 0, late = e ? now.trail : 0, alive = e ? revive(b.saved) : 0, hot = Math.max(own, pairs, late, alive);
-      if (hot > 0) { b.lamp.color = alive > 0 ? BLOOD : late > 0 ? TORCH : pairs < own ? EMBER : n === FLASH ? COPPER : n === LAMP || n === WARD || n === QUEUE ? LINEN : n === PULSE ? BLOOD : EMBER; b.lamp.range = n === QUEUE && pairs > own ? 7 : late > 0 || n === FLASH ? 4.5 : 3.4; }
+      if (hot > 0) { b.lamp.color = alive > 0 ? BLOOD : late > 0 ? TORCH : pairs < own ? EMBER : n === FLASH ? COPPER : n === ECHO || n === LAMP || n === WARD || n === QUEUE ? LINEN : n === PULSE ? BLOOD : EMBER; b.lamp.range = n === QUEUE && pairs > own ? 7 : late > 0 || n === FLASH ? 4.5 : 3.4; }
       // Своя лампа в полуметре от глаз: на улице она светит в туман перед лицом, поэтому слабее, чем у напарника.
       if (hot > 0 || b.lamp.on) {
         this.palm(i, this.p); let f = e?.frame ?? 0, k = i ? f ? 2.6 : 3.4 : f ? 3.6 : 1.3;

@@ -38,6 +38,24 @@ export function aside(yaw: number, dx: number, dz: number, was: number): number 
   return off < (was ? 0.5 : 0.7) ? 0 : off > 2.8 && was ? was : a > 0 ? 1 : -1;
 }
 
+/** Связка действует: какая и сколько ей осталось. Начало знаем из письма combo, конец — по Fx: его сервер держит у обоих ровно до конца. */
+export class Both {
+  /** 1–15, 0 — связки нет. */ n = 0;
+  /** Какая доля осталась, 1–0. Вошли посреди и начала не видели — полная до самого конца. */ part = 0;
+  private long = 0; private t = 0; private seen = false;
+  start(n: number, seconds: number): void { this.n = n; this.long = seconds; this.t = 0; this.seen = false; this.part = 1; }
+  stop(): void { this.n = 0; this.part = 0; }
+  /** fx — мой Ent.fx. Вернёт номер связки, которая кончилась в этот кадр. */
+  update(dt: number, fx: number): number {
+    const now = fx > 100 && fx <= 115 ? fx - 100 : 0; this.t += dt;
+    if (now && now !== this.n && (!this.n || this.seen)) { this.start(now, 0); this.seen = true; }
+    if (!this.n) return 0; if (now === this.n) this.seen = true;
+    // Письмо обгоняет снимок с Fx на доли секунды; за секунду не пришёл — связки у нас нет.
+    if (now !== this.n && (this.seen || this.t > 1)) { const was = this.n; this.stop(); return was; }
+    this.part = this.long ? Math.max(0.02, 1 - this.t / this.long) : 1; return 0;
+  }
+}
+
 /** Где двое: метры между ними по миру и на борту ли оба. */
 export interface Apart { far: number; aboard: boolean }
 /** Окно ответа: второй нажал свою вещь, и ещё несколько секунд моя даст связку. */
