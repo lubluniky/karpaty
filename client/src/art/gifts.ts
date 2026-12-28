@@ -95,8 +95,17 @@ export class Sleeve {
 export const course = (keys: readonly (readonly [number, number])[], t: number): number => {
   if (!keys.length) return 0; if (t <= keys[0]![0]) return keys[0]![1]; for (let i = 1; i < keys.length; i++) { const a = keys[i - 1]!, b = keys[i]!; if (t <= b[0]) return a[1] + (b[1] - a[1]) * (t - a[0]) / Math.max(1e-6, b[0] - a[0]); } return keys[keys.length - 1]![1];
 };
+/** Угли: у стенок бордовые, в середине и в трещинах рыжие. Ровная заливка на такой яркости становится жёлтой бумагой. */
+function embers(c: MeshStandardMaterial, m: Mesh): void {
+  m.geometry.computeBoundingSphere(); const b = m.geometry.boundingSphere!, u = { value: new Vector4(b.center.x, b.center.y, b.center.z, 1 / b.radius) }; c.customProgramCacheKey = () => 'gift-embers';
+  c.onBeforeCompile = (p) => {
+    p.uniforms.uBed = u; p.vertexShader = swap(p.vertexShader, [['#include <common>', '#include <common>\nuniform vec4 uBed; varying vec2 vBed;'], ['#include <begin_vertex>', '#include <begin_vertex>\nvBed = ( position - uBed.xyz ).xz * uBed.w;']]);
+    p.fragmentShader = swap(p.fragmentShader, [['#include <common>', '#include <common>\nvarying vec2 vBed;\nfloat eH( vec2 p ) { return fract( sin( dot( p, vec2( 41.3, 289.1 ) ) ) * 43758.5453 ); }\nfloat eN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( eH( i ), eH( i + vec2( 1, 0 ) ), f.x ), mix( eH( i + vec2( 0, 1 ) ), eH( i + vec2( 1, 1 ) ), f.x ), f.y ); }'],
+      ['#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float r = length( vBed ), n = eN( vBed * 5.5 + 3.0 ) * 0.62 + eN( vBed * 17.0 ) * 0.38, h = smoothstep( 0.24, 0.80, n + 0.16 - 0.30 * r * r ); totalEmissiveRadiance *= mix( vec3( 0.045, 0.018, 0.010 ), vec3( 0.62, 0.62, 0.70 ), h * h ); }']]);
+  };
+}
 /** Светится внутри вещи (glow.*). Материалы только этой вещи: у второго игрока и у пояса такая же модель, а жар свой. */
-export const glowing = (o: Object3D): MeshStandardMaterial[] => { const own = new Map<Material, MeshStandardMaterial>(); o.traverse((n) => { const m = n as Mesh, s = m.material as MeshStandardMaterial | undefined; if (!m.isMesh || !s || !/^glow/.test(s.name)) return; let c = own.get(s); if (!c) own.set(s, c = s.clone()); m.material = c; }); return [...own.values()]; };
+export const glowing = (o: Object3D): MeshStandardMaterial[] => { const own = new Map<Material, MeshStandardMaterial>(); o.traverse((n) => { const m = n as Mesh, s = m.material as MeshStandardMaterial | undefined; if (!m.isMesh || !s || !/^glow/.test(s.name)) return; let c = own.get(s); if (!c) { own.set(s, c = s.clone()); if (s.name === 'glow.coals') embers(c, m); } m.material = c; }); return [...own.values()]; };
 type Keys = readonly (readonly [number, number])[];
 /** Ход частей вещи: поворот, сдвиг или натяжение (лента бинта). stretch — вдоль какой оси тянется, доля 1 — длина как в модели. */
 export type Way = Move & { stretch?: 'x' | 'y' | 'z' };
