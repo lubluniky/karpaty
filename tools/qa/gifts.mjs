@@ -35,15 +35,15 @@ if (jobs.length) {
   const o = car ? { x: 0, z: -1.2 } : await p.evaluate(() => { const h = globalThis.karpaty.game.hero; return { x: h.at.x, z: h.at.z }; }), F = car ? 2 : 0;
   const cast = [[1, F, o.x + (car ? 0.12 : 0.35), o.z + 2.3, Math.PI + 0.25], ...(car ? [[0.1, 5.2], [-0.35, 4.2], [0.35, 6]] : [[-0.9, 5], [-2.2, 4.2], [2.4, 5.5]]).slice(0, foes).map(([x, z], i) => [2 + i, F, o.x + x, o.z + z, Math.PI])];
   const T = flag('at', '0.3,0.6,1.2,2.4').split(',').map(Number), only = flag('side', '');
+  const cost = () => p.evaluate(() => { const s = globalThis.karpaty.engine.stats; return [s.calls, s.tris]; }); let top = [0, 0];
   for (const j of jobs) {
-    const shot = (n) => p.screenshot({ path: `${dir}/${j.s}-${j.a}${j.b}${j.fx ? `-fx${j.fx}` : ''}-${spot}-${size}-${n}.png`, timeout: 60000 }), film = async (name, go, times) => { let t = 0, away = false; // свистнул и отошёл: видно, что идут на место свиста, а не ко мне
+    const shot = async (n) => { const c = await cost(); top = [Math.max(top[0], c[0]), Math.max(top[1], c[1])]; await p.screenshot({ path: `${dir}/${j.s}-${j.a}${j.b}${j.fx ? `-fx${j.fx}` : ''}-${spot}-${size}-${n}.png`, timeout: 60000 }); }, film = async (name, go, times) => { let t = 0, away = false; // свистнул и отошёл: видно, что идут на место свиста, а не ко мне
       if (go) await go(); for (const k of times) { await step(k - t); t = k; if (!car && j.a === 2 && name !== 'mate' && k >= 0.6 && !away) { away = true; await at([[0, F, o.x + 1.6, o.z - 3.2, -0.35]]); await step(0.05); } await shot(`${name}-${String(k).replace('.', '_')}`); } };
-    await p.evaluate((w) => globalThis.karpaty.fake.choose(w[0], w[1]), [j.a, j.b]); await at([[0, F, o.x, o.z, 0], ...cast]); await step(1.2); await shot('before');
+    await p.evaluate((w) => globalThis.karpaty.fake.choose(w[0], w[1]), [j.a, j.b]); await at([[0, F, o.x, o.z, 0], ...cast]); await step(1.2); const base = await cost(); top = base; await shot('before');
     if (j.s === 'gift') { if (only !== '1') { await film('mine', () => press(0), T); await p.evaluate((w) => globalThis.karpaty.fake.choose(w[0], w[1]), [j.a, j.b]); await at(cast); await step(3); } if (only !== '0') await film('mate', () => press(1), T); }
     else if (j.s === 'night' || j.s === 'held') await film('mine', () => p.evaluate(([s, n]) => globalThis.karpaty.fake[s](n), [j.s, j.fx]), T);
     else { await press(1); await step(0.9); await film('answer', () => press(0), T); }
-    await p.evaluate(() => globalThis.karpaty.fake.clear()); await step(1.5);
+    console.log(`${j.s} ${j.a}+${j.b}${j.fx ? ` fx ${j.fx}` : ''}: вызовы ${base[0]} → ${top[0]}, треугольники ${base[1]} → ${top[1]}`); await p.evaluate(() => globalThis.karpaty.fake.clear()); await step(1.5);
   }
-  console.log('stats', JSON.stringify(await p.evaluate(() => { const s = globalThis.karpaty.engine.stats; return { calls: s.calls, tris: s.tris }; })));
 }
 for (const e of p.errors) say(false, `консоль: ${e}`); await b.close(); srv.close(); process.exit(bad ? 1 : 0);
