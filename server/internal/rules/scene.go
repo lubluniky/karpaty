@@ -256,6 +256,11 @@ func (r *Rules) begins(s *scene, p *game.Player) {
 	if r.s.Fired["scene:"+s.id] {
 		return
 	}
+	// The milepost opens a window for the conversation. A guest may
+	// arrive later, or never make it onto the roof on this journey.
+	if s.id == "roof" && (r.past(s.Until) || r.onRoofNow() == 0) {
+		return
+	}
 	r.s.Fired["scene:"+s.id] = true
 	k := talk{Scene: s.id, Pri: max(s.Pri, 3), At: r.g.Now + float64(s.Delay), Till: r.g.Now + float64(s.Delay) + 150}
 	if s.kind != "" {

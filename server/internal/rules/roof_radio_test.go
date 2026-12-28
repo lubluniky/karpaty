@@ -52,3 +52,30 @@ func TestRoofRadio(t *testing.T) {
 		})
 	}
 }
+
+func TestRoofRadioArrival(t *testing.T) {
+	r, _, _ := nightPair(t, 7, 2)
+	r.s.Engine.S = 430
+	r.s.Air.Queue = nil
+	r.notice(.25, false)
+	if r.s.Fired["scene:roof"] {
+		t.Error("crossing the marker without a guest spent the roof conversation")
+	}
+	r.s.Air.Queue = nil
+	e := r.appear(modeRoof, 0, 0)
+	r.g.SetFrame(e, 2, 0, r.d.train.Frames[1].Roof, 0)
+	r.s.Engine.S = 650
+	r.notice(.25, false)
+	if !r.s.Fired["scene:roof"] {
+		t.Fatal("no conversation after arrival")
+	}
+	r.talker.tape = true
+	r.talker.last = nil
+	for i, want := range []string{"scene.ch1.roof.1", "scene.ch1.roof.2"} {
+		r.s.Air.Free = r.g.Now - 5
+		r.speak(false)
+		if got := r.talker.last; len(got) != i+1 || got[i].key != want {
+			t.Fatalf("want %s, got %+v", want, got)
+		}
+	}
+}
