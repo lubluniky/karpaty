@@ -22,3 +22,5 @@ export const shy = (fx: number): number => (fx === 28 ? 1 : fx === 107 ? 0.72 : 
 export function relay(t: number, i: number, left: number): number { const s = t - i * 0.12; if (s < 0) return 1; if (s < 0.07) return 0.15; return 1 + 0.35 * smooth(0.07, 0.16, s) * smooth(0, 0.5, left); }
 /** 6: уход от удара, −1…1: рывок в сторону за 0,09 с и возврат с лёгким перехлёстом. */
 export const sway = (t: number): number => (t >= 0.7 ? 0 : smooth(0, 0.09, t) * (1 - smooth(0.12, 0.45, t)) - 0.12 * smooth(0.3, 0.45, t) * (1 - smooth(0.45, 0.7, t)));
+/** Вспышка связки у рукава: разгорается за 0,15 с, держится полсекунды и гаснет к концу второй. */
+export const flare = (t: number): number => smooth(0.02, 0.17, t) * (1 - smooth(0.6, 2.1, t));

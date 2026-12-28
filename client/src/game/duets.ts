@@ -32,10 +32,10 @@ export class Duets {
   private play(cue: Cue, side: 0 | 1 | 2, r: Run): void { if (side !== 1) this.cue(cue, r.a as 0 | 1); if (side !== 0) this.cue(cue, r.b as 0 | 1); }
   private cue(c: Cue, side: 0 | 1): void {
     const fx = this.art.fx, p = this.p, m = this.beings.mate, frame = side ? m?.e.frame ?? 0 : this.hero.frame; if (side && !m) return;
-    if (c === 'breath') { if (this.who.mouth(side, p, this.v)) fx.burst('breath', p, this.v); return; }
+    if (c === 'breath') { if (this.who.mouth(side, p, this.v)) fx.burst(side ? 'breath' : 'sigh', p, this.v); return; }
     if (c === 'glass' || c === 'ring') { if (frame > 1) this.roll.shiver(frame, side ? m!.e.z : this.hero.z, c === 'ring' ? 0.5 : 1.1, 3.5); if (c === 'glass') return; }
     if (c === 'board') { this.hiss(frame, side); return; }
-    if (!this.who.palm(side, p)) return; if (side === 0) p.addScaledVector(this.eyes.dir, 0.12);
+    if (!this.who.palm(side, p)) return; if (side === 0) p.addScaledVector(this.eyes.dir, 0.25);
     fx.burst(c === 'warm' ? (side ? 'warmth' : 'waft') : c === 'dust' ? 'lint' : 'tick', p, this.up); if (c === 'strike' && !side) this.eyes.shake(0.12);
   }
   /** Пар вдоль обоих бортов, от головы вагона к хвосту; на земле — у самых ног. */

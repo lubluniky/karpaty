@@ -10,7 +10,7 @@ import type { Eyes } from './camera.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
 import { Duets } from './duets.ts';
-import { bound, dynamo, ember, PUFFS, SHUT, shy, sway } from './gleam.ts';
+import { bound, dynamo, ember, flare, PUFFS, SHUT, shy, sway } from './gleam.ts';
 import type { Rolling } from './trainview.ts';
 
 export const STOKER = 1, RANGER = 2, MEDIC = 3, SIGNAL = 4, WARDEN = 5, RIDER = 6;
@@ -45,13 +45,14 @@ export class Gifts {
       const b = this.pair[i]!, e = i ? this.beings.mate?.e : s.entities.get(s.me); b.t += dt; b.flash += dt; b.slip += dt; b.fx = e?.fx ?? 0; if (!e) b.t = Infinity;
       b.beam = Math.max(0, b.beam - dt); if (b.fx === SIGNAL && b.beam <= 0) { b.beam = 0.5; b.t = Infinity; } // вошёл посреди: жеста не видел, луч уже широкий
       b.wide = dynamo(b.who === SIGNAL ? b.t : Infinity, b.beam); const tied = bound(b.tied, b.fx); if (tied !== b.tied) { b.tied = tied; if (i) (this.beings.mate?.partner as Tip | null | undefined)?.wrap?.(tied); else this.hands.wrap?.(tied); }
-      if (b.who === RANGER && b.puff === 0 && b.t >= 0.25 && b.t < 1) { b.puff = 1; if (this.mouth(i as 0 | 1, this.p, this.v)) this.art.fx.burst('breath', this.p, this.v); }
-      if (b.who === RIDER && b.puff === 0 && b.t >= 0.12 && b.t < 1) { b.puff = 1; if (this.mouth(i as 0 | 1, this.p, this.v)) this.art.fx.burst('breath', this.p, this.v); }
+      if (b.who === RANGER && b.puff === 0 && b.t >= 0.25 && b.t < 1) { b.puff = 1; if (this.mouth(i as 0 | 1, this.p, this.v)) this.art.fx.burst(i ? 'breath' : 'sigh', this.p, this.v); }
+      if (b.who === RIDER && b.puff === 0 && b.t >= 0.12 && b.t < 1) { b.puff = 1; if (this.mouth(i as 0 | 1, this.p, this.v)) this.art.fx.burst(i ? 'breath' : 'sigh', this.p, this.v); }
       if (e && b.who === WARDEN && b.t < 4) this.bolts(b, e.frame, i);
-      const live = b.fx === STOKER, own = e && (live || b.who === STOKER) ? ember(b.t, live) : 0, lit = b.fx === LAMPLIT && b.tied ? 0.34 : 0, hot = e ? Math.max(own, 0.8 * ember(b.flash, false), lit) : 0; if (hot > 0) { b.lamp.color = own < hot && b.fx === FLARE ? COPPER : lit === hot ? LINEN : EMBER; b.lamp.range = lit === hot ? 2 : 3.4; }
+      const live = b.fx === STOKER, own = e && (live || b.who === STOKER) ? ember(b.t, live) : 0, lit = b.fx === LAMPLIT && b.tied ? 0.34 : 0, hot = e ? Math.max(own, 1.3 * flare(b.flash), lit) : 0; if (hot > 0) { b.lamp.color = own < hot && b.fx === FLARE ? COPPER : lit === hot ? LINEN : EMBER; b.lamp.range = lit === hot ? 2 : 3.4; }
       // Своя лампа в полуметре от глаз: на улице она светит в туман перед лицом, поэтому слабее, чем у напарника.
       if (hot > 0 || b.lamp.on) { this.palm(i, this.p); this.shine(b.lamp, e?.frame ?? 0, (i ? e?.frame ? 2.6 : 3.4 : e?.frame ? 3.6 : 1.3) * hot, dt); }
-      if (own > 0 && b.who === STOKER && b.puff < PUFFS.length && b.t >= PUFFS[b.puff]!) { if (b.t < SHUT + 0.3) this.art.fx.burst(i ? 'warmth' : 'waft', this.v.copy(this.p).addScaledVector(this.up, 0.1), this.up); b.puff++; }
+      if (own > 0 && b.who === STOKER && b.puff < PUFFS.length && b.t >= PUFFS[b.puff]!) { if (b.t < SHUT + 0.3) this.art.fx.burst(i ? 'warmth' : 'waft', i ? this.v.copy(this.p).addScaledVector(this.up, 0.1) : this.v.copy(this.p).addScaledVector(this.eyes.dir, 0.25), this.up); b.puff++; }
+      if (b.who === MEDIC && b.puff === 0 && b.t >= 0.45 && b.t < 1 && e) { b.puff = 1; this.palm(i, this.p); if (!i) this.p.addScaledVector(this.eyes.dir, 0.2); this.art.fx.burst('lint', this.p, this.up); }
     }
     const lamp = this.beings.mate?.lamp; if (lamp) lamp.angle = 0.34 * this.cone(1);
     this.dodge(); this.duets.update(dt); this.heads(); this.squint();
@@ -62,13 +63,13 @@ export class Gifts {
   }
   /** Губы и куда дует: свист виден на морозе коротким выдохом. */
   private mouth(i: 0 | 1, out: Vector3, way: Vector3): boolean {
-    if (i === 0) { way.copy(this.eyes.dir); out.copy(this.eyes.pos).addScaledVector(way, 0.3); out.y -= 0.12; return true; }
+    if (i === 0) { way.copy(this.eyes.dir); out.copy(this.eyes.pos).addScaledVector(way, 0.7); out.y -= 0.24; return true; }
     const m = this.beings.mate; if (!m) return false; const yaw = m.e.wyaw; way.set(Math.sin(yaw), 0.1, Math.cos(yaw)); out.set(m.x, m.y + 1.55, m.z).addScaledVector(way, 0.18); return true;
   }
   /** Засовы: от головы вагона к хвосту, по окну каждые 0,13 с. Стекло у каждого вздрагивает и держит, с рамы летит пыль. */
   private bolts(b: Bearer, frame: number, i: number): void {
     const l = this.roll.sills(frame === 1 ? 2 : frame), f = frame === 1 ? 2 : frame, g = this.roll.groups[f]; if (!g || !frame) { if (b.bolt === 0 && b.t > 0.3) { b.bolt = 1; this.palm(i, this.p); if (!i) this.p.addScaledVector(this.eyes.dir, 0.12); this.art.fx.burst('tick', this.p, this.up); } return; }
-    while (b.bolt < l.length && b.t >= 0.25 + b.bolt * 0.13) { const w = l.length - 1 - b.bolt++, q = l[w]!; this.roll.shiver(f, q.z, 1, 0.7); this.p.set(q.x - Math.sign(q.x) * 0.05, q.y + q.h / 2, q.z).applyMatrix4(g.matrix); this.art.fx.burst('lint', this.p); }
+    while (b.bolt < l.length && b.t >= 0.25 + b.bolt * 0.13) { const w = l.length - 1 - b.bolt++, q = l[w]!; this.roll.shiver(f, q.z, 2.2, 0.9); this.p.set(q.x - Math.sign(q.x) * 0.07, q.y + q.h * 0.42, q.z).applyMatrix4(g.matrix); this.art.fx.burst('bolt', this.p, this.v.set(-Math.sign(q.x), 0.4, 0).transformDirection(g.matrix)); if (!i && b.bolt % 4 === 1) this.eyes.shake(0.09); }
   }
   /** Защита сработала (What.ability, held): коротко и там, где удар. what — 3 бинт, 5 засов, 6 уход, 12 второй пульс. */
   held(what: number, side: 0 | 1 | -1, frame: number, at: Vector3Like | null): void {
@@ -77,7 +78,7 @@ export class Gifts {
     else if (what === WARDEN) { const g = this.roll.groups[frame]; if (!g) return; fx.burst('dust', this.p); this.roll.shiver(frame, g.worldToLocal(this.v.copy(this.p).sub(this.engine.origin)).z, 1.8, 0.9); }
     else if (side === -1) return;
     else if (what === RIDER) this.pair[side].slip = 0;
-    else { if (this.mouth(side, this.p, this.v)) fx.burst('breath', this.p, this.v); if (side === 0) this.eyes.shake(0.35); }
+    else { if (this.mouth(side, this.p, this.v)) fx.burst(side ? 'breath' : 'sigh', this.p, this.v); if (side === 0) this.eyes.shake(0.35); }
   }
   /** Старая точка манка: burst — шипит грелка, echo — свист сам собой, на траве только пар. */
   far(burst: boolean, at: Vector3Like): void { this.p.set(at.x, at.y - (burst ? 0.7 : 0), at.z); if (burst) { this.art.fx.burst('vent', this.p, this.up); this.art.fx.burst('warmth', this.p, this.up); } else this.art.fx.burst('breath', this.p, this.up); }
