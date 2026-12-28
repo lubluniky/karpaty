@@ -17,6 +17,8 @@ const press = (side) => p.evaluate((s) => (s ? globalThis.karpaty.fake.press(1) 
 /** Кнопки не налезают друг на друга и целиком на экране. */
 const apart = () => p.evaluate(() => { const c = [...document.querySelectorAll('.pad')].filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width).map((e) => { const r = e.getBoundingClientRect(); return { n: e.dataset.act, x: r.x + r.width / 2, y: r.y + r.height / 2, r: r.width / 2 }; }), out = []; for (let i = 0; i < c.length; i++) { if (c[i].x - c[i].r < 0 || c[i].x + c[i].r > innerWidth || c[i].y - c[i].r < 0 || c[i].y + c[i].r > innerHeight) out.push(`${c[i].n} за краем`); for (let j = 0; j < i; j++) if (Math.hypot(c[i].x - c[j].x, c[i].y - c[j].y) < c[i].r + c[j].r) out.push(`${c[i].n} на ${c[j].n}`); } return out; });
 await step(1.5);
+// На занятой машине загрузка дольше: снимаем, когда её экран ушёл, а не через полторы секунды.
+for (const end = Date.now() + 90000; await p.evaluate(() => document.querySelector('.load')?.checkVisibility({ opacityProperty: true, visibilityProperty: true })); ) { if (Date.now() > end) { say(false, 'экран загрузки не ушёл за 90 с'); process.exit(1); } await new Promise((r) => setTimeout(r, 200)); await step(0.1); }
 if (scene === 'button' || scene === 'keys') {
   let s = await pad(); say(s.on, `кнопка есть: ${JSON.stringify(s)}`); if (scene === 'button') { const a = await apart(); say(!a.length, `кнопки врозь ${a.join(', ')}`); } await snap('1-ready');
   await press(0); await step(1 / 60); s = await pad(); say(/empty/.test(s.cls) && !/ no/.test(s.cls), `нажал, тот же кадр: ${s.clip}`); await step(0.4); await snap('2-pressed');
