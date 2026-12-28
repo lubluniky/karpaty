@@ -24,7 +24,7 @@ function stage() {
   const run = (sec: number, open = true): void => { for (let t = 0; t < sec; t += 1 / 30) night.update(1 / 30, open, (p) => ({ x: p.x, y: p.y, edge: p.z > 0 })); };
   return { night, log, said, offers, marks, lampKs, put, run, groups, me, eyes, list, lit: () => marks.filter((m) => m.r > 0).length, box: (f: number) => groups[f]!.children.find((o) => o.name === 'сундук')! };
 }
-const FX: [string, number, number[]][] = [['sign', 0, [20]], ['chest', 2, [21, 41, 71]], ['chest', 3, [22, 46, 76]], ['window', 2, [23, 24, 25, 31, 35, 39, 61]], ['lamp', 3, [26, 27, 30, 37, 60]], ['scheme', 2, [32, 51]], ['door', 2, [34]], ['guard_keys', 0, [36, 39]], ['bench', 2, [38, 53, 62]], ['firebox', 1, [50]], ['clock', 2, [56]]];
+const FX: [string, number, number[]][] = [['sign', 0, [20]], ['chest', 2, [21, 41, 71]], ['chest', 3, [22, 46, 76]], ['window', 2, [23, 24, 25, 31, 35, 39, 61]], ['lamp', 3, [26, 27, 30, 37, 60]], ['scheme', 2, [32, 51, 78]], ['door', 2, [34]], ['guard_keys', 0, [36, 39]], ['bench', 2, [38, 53, 62]], ['firebox', 1, [50]], ['clock', 2, [56]]];
 
 test('признак исчез: вещь снова прежняя, на ней нет ни отсвета, ни дрожи, ни пара', () => {
   for (const [name, frame, all] of FX) for (const fx of all) {
@@ -44,6 +44,9 @@ test('обрыв связи посреди события: вернулись �
 test('сундук раскрыт, пока есть что предложить, и закрыт потом', () => {
   const s = stage(), v = s.put(8, 'chest', 2, 0.7, 1.35, -3.8, 0), look = (): boolean[] => s.box(2).children.map((o) => o.visible); s.run(1); assert.deepEqual(look(), [true, false]);
   for (const fx of [41, 71, 41]) { v.e.fx = fx; s.run(1); assert.deepEqual(look(), [false, true]); assert.deepEqual([s.offers[0]![0], s.offers[0]![2]], [41, fx === 71]); } v.e.fx = 0; s.run(0.1); assert.deepEqual(look(), [true, false]); assert.equal(s.offers[0]![0], 0);
+});
+test('обмен: от смены 32 и 78 лишней искры нет, голос свой у каждого', () => {
+  const s = stage(), v = s.put(7, 'look', 0, 0.7, 1.4, -3.8, 32); s.run(3); s.log.length = 0; for (const fx of [78, 32, 78]) { v.e.fx = fx; s.run(0.1); } assert.deepEqual(s.log, []); assert.deepEqual(s.said.map((q) => q[0]), [32, 78, 32, 78]); s.run(5); assert.equal(s.log.filter((k) => k === 'tick').length, 1);
 });
 test('обе подписи видны сразу, за спиной край не скачет, на улице их нет', () => {
   const s = stage(); s.put(8, 'chest', 2, 0.7, 1.35, -3.8, 41); s.put(9, 'chest', 3, -0.75, 1.35, 12, 44); s.run(0.2); assert.equal(s.offers[0]![0], 41); assert.equal(s.offers[1]![0], 44); const was = s.offers[1]![1]; assert.equal(Math.abs(was), 1e4);

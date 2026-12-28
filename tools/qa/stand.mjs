@@ -123,7 +123,7 @@ export class Stand {
   async join() { this.pages[1] = await this.enter(1); await this.wait(300); }
   /** Обновить страницу экрана i посреди прохода. Память браузера остаётся, второй экран и сервер в это время стоят. gone — сколько мс игры сервер прожил без неё. */
   async reload(i, gone = 0) { const p = this.pages[i]; p.live = false; p.hand.on.clear(); await p.evaluate((ms) => sessionStorage.setItem('stand.now', String(Date.now() + ms)), gone); await p.goto('about:blank'); if (gone) { const all = this.pages; this.pages = all.filter((q) => q !== p); await this.wait(gone); this.pages = all; } await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); await this.wait(300); }
-  take = take; lend = give;
+  take = take; lend = give; /** Держим карту, а слепой игрок пришёл — пропустить его ход. Для долгих проходов со своими часами. */ async yield() { if (mine && polite && guest()) { give(); await take(); } }
   /** Игрок сам нажал «Обновить»: страница открылась заново, со своими живыми часами. Сервер с мига перехода живёт 1,5 с сам и замечает уход, потом снова берём часы в руки. */
   async back(p) { p.hand.on.clear(); await p.gone; p.gone = null; await p.waitForLoadState('domcontentloaded'); await this.stop(p); }
   /** Спросить страницу; ушла посреди вопроса — дождаться новой и спросить ещё раз. */
