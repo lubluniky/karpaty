@@ -1,0 +1,57 @@
+{
+ "id": "mavka-attendant",
+ "tris": [
+  11549,
+  3422,
+  1660
+ ],
+ "parts": [
+  {
+   "body": 11028,
+   "badge": 40,
+   "hair": 481
+  },
+  {
+   "body": 3330,
+   "badge": 11,
+   "hair": 81
+  },
+  {
+   "body": 1625,
+   "badge": 3,
+   "hair": 32
+  }
+ ],
+ "bytes": 243772,
+ "clips": {
+  "beckon": {
+   "dur": 9.2,
+   "loop": true
+  }
+ },
+ "like": "who-attendant",
+ "clips_from": "people-f",
+ "hips": [
+  0.0,
+  0.8944,
+  0.0269
+ ],
+ "hole": {
+  "w": [
+   0.1376,
+   0.1308
+  ],
+  "za": -0.0688,
+  "zb": -0.0688,
+  "x": 0.1431,
+  "y": [
+   0.9501,
+   1.3366,
+   1.4272
+  ],
+  "bone": "pack"
+ },
+ "height": 1.67,
+ "of": 1443608,
+ "mate": "788f40eb9157bd87"
+}

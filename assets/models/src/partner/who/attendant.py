@@ -10,6 +10,6 @@ WHO = dict(sex="female", age=.46, height=1.67, weight=-.06, muscle=0., skin="mid
   brow=("eyebrows/eyebrow004", (0.27, 0.245, 0.22), 1.), look=dict(knit=(.46, .055, .085), pack=(.20, .17, .15), denim=(.105, .120, .165), boot=(.145, .125, .115), line=(.13, .13, .16), eye=(.36, .42, .46), hair=(.40, .36, .32)), cloth=(.115, .145, .235),
  posture=dict(spine=(-2, 0, 0), chest=(-4, 0, 0), neck=(3, 0, 0), head=(2, 0, 0)),
  jacket=dict(style="plain", hem=.800, ease=.032, sleeve=.021, depth=.124, collar=.046, collar_r=.078, close="buttons", rib=False, pockets=((.094, .915, .050, .044),), belt=1.065, grow=.014, press=1., bend=12., grav=.18), waist=.160,
- parts=dict(hood=None, hat=None, pack=None, jeans="wear_f:legs"), cut="wear_f:covered", shaft=.33, hair="wear_f:band", picture="wear_f:pic_attendant",
- extra=[dict(name="skirt", make="wear_f:skirt", tris=820, dens=.85, weights="wear_f:skirt_w", grp=4), dict(name="kerchief", make="wear_f:kerchief", tris=1350, dens=1.05, weights="wear_f:kerchief_w", grp=3)],
+ parts=dict(jacket="wear_f:coat", hood=None, hat=None, pack=None, jeans="wear_f:legs"), cut="wear_f:covered", shaft=.33, hair="wear_f:band", picture="wear_f:pic_attendant",
+ extra=[dict(name="skirt", make="wear_f:skirt", tris=1000, dens=.85, weights="wear_f:skirt_w", grp=4), dict(name="kerchief", make="wear_f:kerchief", tris=1350, dens=1.05, weights="wear_f:kerchief_w", grp=3)],
  paint=dict(jacket="wear_f:uniform", jeans="wear_f:tights_c", skirt="wear_f:skirt_c", kerchief="wear_f:kerchief_c"), tris=dict(head=2550, jacket=2500, jeans=420, boots=900))
