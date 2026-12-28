@@ -74,7 +74,7 @@ async function hurt(p, how) {
 
 let code = 0, good = 0, hurried = 0, entered = 0;
 for (const [n, [name, c]] of list.entries()) {
-  const t0 = Date.now(), port = await free(), host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(tmp, `s${n}.json`), '-quiet', '-new', ...(flag('chapter') ? ['-chapter', flag('chapter')] : [])], { stdio: 'ignore' }), url = `http://127.0.0.1:${port}/?q=${flag('q', 'low')}&dpr=${dpr}`, who = (i) => (i ? 'второй' : 'первый');
+  const t0 = Date.now(), port = await free(), host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(tmp, `s${n}.json`), '-quiet', '-new', ...(flag('chapter') ? ['-chapter', flag('chapter')] : [])], { stdio: 'ignore' }), url = `http://127.0.0.1:${port}/?q=${flag('q', 'low')}&dpr=${dpr}&who=3`, who = (i) => (i ? 'второй' : 'первый');
   await ours(host, port);
   const b = guard(await launch()), errors = [[], []], notes = [], bad = []; let early = false, extra = '';
   try {

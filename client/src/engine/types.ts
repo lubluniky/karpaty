@@ -3,6 +3,9 @@ import type { Color, DepthTexture, Group, Object3D, PerspectiveCamera, Scene, Te
 
 export type Quality = 'low' | 'mid' | 'high';
 
+/** Ночная вещь: место в мире и радиус в метрах, цвет × сила и доля блеска, сдвиг в этом кадре. */
+export interface Mark { at: Vector3; r: number; glow: Vector4; shake: Vector3 }
+
 /** Группа света: одна ручка яркости на запечённое, лампочки и живые лампы вагона. Мигает — крути level. */
 export interface Glow {
   level: number;
@@ -112,6 +115,8 @@ export interface Engine {
   capture(at: Vector3): Texture;
   /** Кто мнёт траву: xyz и радиус. */
   readonly walkers: Vector4[];
+  /** Ночные вещи: отсвет и дрожь вокруг точки мира без новой лампы. r 0 — место свободно. */
+  readonly marks: Mark[];
   /** Собрать шейдеры заранее. start() делает это сам для всей сцены; для того, что появится позже, зови до появления. */
   warm(root?: Object3D): Promise<void>;
   /** Дождаться init всех систем, прогреть шейдеры и пойти. ready — между прогревом и первым кадром: убрать лишнее со сцены, снять отражения. Уже идёт — всё то же самое, без остановки. */

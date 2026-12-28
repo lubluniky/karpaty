@@ -134,6 +134,7 @@ type Player struct {
 //	g.Flee(e, x, z, speed, dt)       away from a point
 //	g.Go(e, x, z, speed, dt)         the same to a point
 //	g.Step(e, dx, dz)                a push in metres, slides along what it hits
+//	g.PreviewStep(e, dx, dz)         where Step would put it, nothing moves; e may be a copy with the same ID
 //	g.Put(p, frame, x, y, z)         moves a hero: respawn, a throw
 //	g.Cast(p, who)                   whom the server's friend plays
 //	g.Lead(p, frame, x, y, z)        the same, but smooth: call it every tick while something drags them; it ends by itself

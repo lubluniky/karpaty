@@ -28,9 +28,7 @@ func (r *Rules) glassQuiet() bool {
 }
 
 func (r *Rules) glassLive(w *game.Entity) bool {
-	s := &r.s.Events.Glass
-	return w.HP > 0 && w.State&buildBroken == 0 && r.glassQuiet() &&
-		max(r.s.Air.Said["asked"], r.s.Air.Said["answer"]) <= s.Until-r.glassMode().Time
+	return w.HP > 0 && w.State&buildBroken == 0 && r.glassQuiet() && r.earlyReady()
 }
 
 func (r *Rules) endGlass(w *game.Entity) {
@@ -43,6 +41,7 @@ func (r *Rules) endGlass(w *game.Entity) {
 
 func (r *Rules) clearGlass(w *game.Entity, p *game.Player) {
 	r.endGlass(w)
+	r.nightEnd(3, true)
 	r.s.Night.Rest = max(r.s.Night.Rest, r.g.Now+r.d.events.Glass.Rest)
 	r.emit(ev{what: proto.WhatToast, key: "hint.night_glass", at: w})
 	r.log("night:clear", p)
@@ -58,9 +57,20 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 	}
 	if s.Window != 0 {
 		w := r.g.Get(s.Window)
-		if !pair || w == nil || !r.glassLive(w) {
+		if w == nil || w.HP == 0 || w.State&buildBroken != 0 || r.s.Done || r.s.Phase != proto.PhaseRide {
 			r.endGlass(w)
+			r.nightEnd(3, false)
 			r.log("night:cancel", nil)
+			return
+		}
+		// Silence, a missing seat and return grace pause the same window.
+		// Never carry half a beam or count the unattended time as a miss.
+		if !pair || !r.glassLive(w) {
+			s.Until += dt
+			s.Held = 0
+			if w.Fx == 23 || w.Fx == 24 {
+				w.Fx = 0
+			}
 			return
 		}
 		var by *game.Player
@@ -94,21 +104,25 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 			if w.HP < hp || fixed(w).Boards < boards {
 				r.emit(ev{what: proto.WhatToast, key: "hint.night_crack", at: w})
 			}
+			r.nightEnd(3, false)
 			r.log("night:miss", nil)
 		}
 		return
 	}
-	if !pair {
+	if !pair || !r.earlyReady() {
 		return
 	}
 	span := d.Track[r.g.World.Chapter-1]
-	if r.s.Engine.S > span[1] {
+	// The draw sets the earliest cue. Dialogue or a rescue can delay it
+	// beyond the interval, but never into a different stretch of track.
+	if r.s.Deck.Legacy && r.s.Engine.S > span[1] || !r.s.Deck.Legacy && (r.s.Done || r.s.Stop != 0 || r.s.Phase == proto.PhaseArrive) {
 		s.Done = true
 		return
 	}
 	if s.At == 0 {
-		s.At = r.pick(span)
-		s.Pick = r.g.Rand.Int()
+		rng := r.drawNight(3)
+		s.At = span[0] + (span[1]-span[0])*rng.Float32()
+		s.Pick = rng.Int()
 	}
 	if r.s.Phase == proto.PhaseDepart || r.s.Phase == proto.PhaseRide {
 		s.Riding += dt
@@ -136,5 +150,8 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 	}
 	key := [2]string{"hint.night_home", "hint.night_shop"}[w.Frame-2]
 	r.emit(ev{what: proto.WhatToast, key: key, at: w})
+	if !r.s.Deck.Legacy {
+		r.nightSeen(3)
+	}
 	r.log("night:glass", nil)
 }

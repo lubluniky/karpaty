@@ -30,7 +30,7 @@ const mid = async (p, s) => { const l = p.locator(s).first(), q = await l.boundi
 const facts = (p) => p.evaluate(() => { const z = globalThis.karpaty, i = z.engine.renderer.info; return { calls: z.engine.stats.calls, tris: z.engine.stats.tris ?? i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries, programs: i.programs.length, frame: z.game.hero.frame }; });
 
 await Promise.all(two.map(async (p, i) => {
-  await p.goto(`http://127.0.0.1:${port}/?q=${flag('q', 'low')}&dpr=1`); await p.waitForSelector('.tk-name'); if (i) await p.locator('.tk-jackets label').nth(1).tap(); await p.locator('.tk-name').tap(); await p.keyboard.type(i ? 'Макс' : 'Оля'); await mid(p, 'form button.go');
+  await p.goto(`http://127.0.0.1:${port}/?q=${flag('q', 'low')}&dpr=1&who=3`); await p.waitForSelector('.tk-name'); if (i) await p.locator('.tk-jackets label').nth(1).tap(); await p.locator('.tk-name').tap(); await p.keyboard.type(i ? 'Макс' : 'Оля'); await mid(p, 'form button.go');
   const go = p.locator('.brightbar button.go'); await go.waitFor({ timeout: 4000 }).catch(() => {}); if (await go.count()) await mid(p, '.brightbar button.go');
   await p.waitForFunction(() => globalThis.ear.t0, null, { timeout: 120000, polling: 50 });
 }));

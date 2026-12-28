@@ -413,11 +413,16 @@ func (g *Game) face(e *Entity, x, z float32) {
 
 // Step moves by dx, dz, slides along what it hits and keeps out of others.
 func (g *Game) Step(e *Entity, dx, dz float32) {
-	x, z := e.X+dx, e.Z+dz
+	e.X, e.Y, e.Z = g.PreviewStep(e, dx, dz)
+	g.place(e)
+}
+
+// PreviewStep is where Step would put e, in the frame of e. Nothing moves. e may be a copy that is led on for
+// some ticks: keep its ID, by it the one it was taken from is not in its way.
+func (g *Game) PreviewStep(e *Entity, dx, dz float32) (float32, float32, float32) {
+	x, y, z := e.X+dx, e.Y, e.Z+dz
 	if e.Frame != 0 {
-		e.X, e.Z = x, z
-		g.place(e)
-		return
+		return x, y, z
 	}
 	if !g.Walkable(x, z) && g.Walkable(e.X, e.Z) {
 		switch {
@@ -438,7 +443,7 @@ func (g *Game) Step(e *Entity, dx, dz float32) {
 			return true
 		})
 		g.Near(x, z, e.R+3, func(o *Entity) bool {
-			if o == e || o.R == 0 || o.Frame != 0 {
+			if o.ID == e.ID || o.R == 0 || o.Frame != 0 {
 				return true
 			}
 			if o.Solid {
@@ -452,27 +457,26 @@ func (g *Game) Step(e *Entity, dx, dz float32) {
 		x, z = g.aside(x, z, e.R)
 	}
 	if g.Map.near(x, z) {
-		x, z = g.indoors(e, x, z)
+		x, y, z = g.indoors(e, x, z)
 	}
 	if (x != wx || z != wz) && !g.Walkable(x, z) {
 		x, z = e.X, e.Z
 	}
-	e.X, e.Z = x, z
-	g.place(e)
+	return x, y, z
 }
 
 // indoors is a step near walls and floors. The way is cut in pieces: walls are thin.
-func (g *Game) indoors(e *Entity, tx, tz float32) (float32, float32) {
-	x, z, feet := e.X, e.Z, g.Height(e.X, e.Z)+e.Y
+func (g *Game) indoors(e *Entity, tx, tz float32) (float32, float32, float32) {
+	x, up, z, feet := e.X, e.Y, e.Z, g.Height(e.X, e.Z)+e.Y
 	n := int(hyp(tx-x, tz-z)/piece) + 1
 	for i := n; i > 0; i-- {
 		x, z = g.Map.shove(x+(tx-x)/float32(i), z+(tz-z)/float32(i), feet, clamp(e.R, 0.1, body)) // no wider than the way was looked for
 	}
 	// Who falls or climbs higher up is led by the rules, not by the floor.
-	if y := g.Map.floorAt(x, z, feet) - g.Height(x, z); e.Y-y < 1.7 {
-		e.Y = max(y, e.Y-0.4)
+	if y := g.Map.floorAt(x, z, feet) - g.Height(x, z); up-y < 1.7 {
+		up = max(y, up-0.4)
 	}
-	return x, z
+	return x, up, z
 }
 
 // push moves x, z out of a circle, k is how much of the way.
