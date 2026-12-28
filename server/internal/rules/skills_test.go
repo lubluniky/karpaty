@@ -199,3 +199,104 @@ func TestSkillQuietAndDown(t *testing.T) {
 		t.Fatal("story interrupted")
 	}
 }
+
+// Exercise effects through the action and simulation path, without
+// touching the individual handlers or seeding the pair state.
+func TestSkillEffects(t *testing.T) {
+	tap := &proto.Act{Do: proto.DoAbility}
+	t.Run("warmth and healing", func(t *testing.T) {
+		g, r, p, q := castForTest(t, stoker, medic)
+		hero(p).Warmth, hero(p).HP, hero(q).HP = 20, 30, 60
+		g.Do(p, tap)
+		g.Do(q, tap)
+		if hero(p).Warmth != 45 || hero(p).HP != 58 || r.skill(q).Target != p.ID {
+			t.Fatalf("warmth %.2f hp %.2f target %d", hero(p).Warmth, hero(p).HP, r.skill(q).Target)
+		}
+		tick(t, g, 1)
+		if hero(p).HP < 60.9 || hero(q).HP < 62.9 {
+			t.Fatal("no shared healing")
+		}
+	})
+	t.Run("late echo", func(t *testing.T) {
+		g, r, p, q := castForTest(t, medic, ranger)
+		g.Do(p, tap)
+		g.Do(q, tap)
+		tick(t, g, 3.8)
+		if r.s.Skills.Delayed {
+			t.Fatal("too soon")
+		}
+		tick(t, g, 0.3)
+		if !r.s.Skills.Delayed || !r.using(q) {
+			t.Fatal("echo never came")
+		}
+	})
+	t.Run("stamina", func(t *testing.T) {
+		g, _, p, q := castForTest(t, traveller, stoker)
+		hero(p).Stamina, hero(q).Stamina = 1, 3
+		g.Do(p, tap)
+		if hero(p).Stamina != 25 {
+			t.Fatal("no second wind")
+		}
+		g.Do(q, tap)
+		if hero(p).Stamina != 35 || hero(q).Stamina != 35 {
+			t.Fatal("no floor")
+		}
+	})
+	t.Run("flash", func(t *testing.T) {
+		g, r, p, q := castForTest(t, signal, stoker)
+		g.Put(p, 0, 20, 0, 40)
+		g.Put(q, 0, 20, 0, 39)
+		g.Look(p, 0, 0)
+		e := r.appear(modeCome, 20, 43)
+		g.Do(q, tap)
+		g.Do(p, tap)
+		if mon(e).Stun == 0 || mon(e).Back {
+			t.Fatalf("flash did not stop retreat: %+v", mon(e))
+		}
+	})
+}
+
+func TestSkillTravel(t *testing.T) {
+	g, r, p, q := castForTest(t, signal, attendant)
+	g.World.Mode = 2
+	g.Do(p, &proto.Act{Do: proto.DoAbility})
+	g.Do(q, &proto.Act{Do: proto.DoAbility})
+	if hero(p).Off || !r.linked(13) {
+		t.Fatal("no light")
+	}
+	g.Travel(2)
+	if err := g.Advance(); err != nil {
+		t.Fatal(err)
+	}
+	if !hero(p).Off || r.s.Skills.Pair != 0 || p.Self.Cool != 0 || q.Self.CoolMax != 0 || q.Fx != 0 || r.using(p) || p.Who != signal || q.Who != attendant || g.World.Mode != 2 {
+		t.Fatalf("chapter transition changed choice or kept timers: %+v", r.s.Skills)
+	}
+}
+
+func TestSkillWork(t *testing.T) {
+	g, r, p, q := castForTest(t, ranger, traveller)
+	put(p.Self.Slots, r.d.saw, 1, 1)
+	k := hands{what: proto.DoWork, on: true, id: r.tree.ID}
+	hero(p).hands, hero(q).hands = k, k
+	r.sawing(p, &hero(p).hands, 0.1)
+	before := r.s.Saw
+	g.Do(q, &proto.Act{Do: proto.DoAbility})
+	g.Do(p, &proto.Act{Do: proto.DoAbility})
+	r.sawing(p, &hero(p).hands, 0.1)
+	if before == 0 || abs32(r.s.Saw-before*2.6) > 1e-5 {
+		t.Fatalf("saw progress %v -> %v", before, r.s.Saw)
+	}
+	for i, o := range g.Objects {
+		if kind := r.kinds[o.Type]; kind != nil && kind.Act == "chop" && o.State == 0 {
+			g.Put(p, 0, o.X+o.R+0.3, 0, o.Z)
+			g.SetObject(i, 0, 20)
+			p.Self.Held = r.d.axe
+			r.work(p, i)
+			if g.Objects[i].HP != 19-r.d.it(r.d.axe).Chop || abs32(hero(p).cool-r.d.Hero.Work*0.5) > 1e-5 {
+				t.Fatalf("chop HP %d time %v", g.Objects[i].HP, hero(p).cool)
+			}
+			return
+		}
+	}
+	t.Fatal("no trees")
+}

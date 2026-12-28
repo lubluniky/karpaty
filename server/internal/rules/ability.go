@@ -64,6 +64,8 @@ func (r *Rules) useAbility(p *game.Player) {
 	case attendant:
 		k.GuardFrame = r.guardCar(p, d.Radius)
 	}
+	r.startCare(p)
+	r.startCall(p)
 	r.emit(ev{what: proto.WhatAbility, src: p.ID, dst: k.Target, n: int(p.Who), at: p.Entity})
 	r.log("ability", p)
 	if match {
@@ -86,6 +88,12 @@ func (r *Rules) answerAbility(a, b *game.Player, d *pairDef) {
 		if d.ID == 7 && p.Who == signal {
 			k.Active = s.Until
 		}
+	}
+	r.pairCare(a, b, d)
+	r.pairCall(a, b, d)
+	if d.ID == 3 {
+		r.light()
+		r.flashPair(a, b)
 	}
 	r.emit(ev{what: proto.WhatCombo, src: b.ID, dst: a.ID, n: int(d.ID), at: b.Entity})
 	r.log("combo", b)
