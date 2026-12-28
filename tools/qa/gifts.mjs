@@ -39,10 +39,13 @@ if (jobs.length) {
   const cost = () => p.evaluate(() => { const s = globalThis.karpaty.engine.stats; return [s.calls, s.tris]; }); let top = [0, 0];
   for (const j of jobs) {
     const shot = async (n) => { const c = await cost(); top = [Math.max(top[0], c[0]), Math.max(top[1], c[1])]; await p.screenshot({ path: `${dir}/${j.s}-${j.a}${j.b}${j.fx ? `-fx${j.fx}` : ''}-${spot}-${size}-${n}.png`, timeout: 60000 }); }, film = async (name, go, times) => { let t = 0, away = false; // свистнул и отошёл: видно, что идут на место свиста, а не ко мне
-      if (go) await go(); for (const k of times) { await step(k - t); t = k; if (!car && j.a === 2 && name !== 'mate' && k >= 0.6 && !away) { away = true; await at([[0, F, o.x + 1.6, o.z - 3.2, -0.35]]); await step(0.05); } await shot(`${name}-${String(k).replace('.', '_')}`); } };
+      if (go) await go(); for (const k of times) { await step(k - t); t = k; if (!car && j.a === 2 && name !== 'mate' && k >= 0.6 && !away) { away = true; await at([[0, F, o.x + 1.6, o.z - 3.2, -0.35]]); await step(0.05); }
+        if (j.s === 'pair' && j.a + j.b === 10 && j.a !== 5 && k >= 0.9 && !away) { away = true; /* луч увели, а свет остался */ await at([[0, F, o.x, o.z, 0.55]]); await step(0.1); } await shot(`${name}-${String(k).replace('.', '_')}`); } };
     await p.evaluate((w) => globalThis.karpaty.fake.choose(w[0], w[1]), [j.a, j.b]); await at([[0, F, o.x, o.z, 0], ...cast]); await p.evaluate((n) => { globalThis.karpatyLate.step = n; }, `${j.s} ${j.a}+${j.b}`); await step(1.2); const base = await cost(); top = base; await shot('before');
     if (j.s === 'gift') { if (only !== '1') { await film('mine', () => press(0), T); await p.evaluate((w) => globalThis.karpaty.fake.choose(w[0], w[1]), [j.a, j.b]); await at(cast); await step(3); } if (only !== '0') await film('mate', () => press(1), T); }
-    else if (j.s === 'night' || j.s === 'held') await film('mine', () => p.evaluate(([s, n]) => globalThis.karpaty.fake[s](n), [j.s, j.fx]), T);
+    else if (j.s === 'night') await film('mine', () => p.evaluate((n) => globalThis.karpaty.fake.night(n), j.fx), T);
+    // Удар приходит после нажатия: сначала вещь, через 0,8 с — защита. Кнопка на всех кадрах должна перезаряжаться.
+    else if (j.s === 'held') { await press(0); await step(0.8); const s = await pad(); say(!/^inset\(0(px|%)/.test(s.clip), `${j.s} ${j.a}: кнопка перезаряжается (${s.clip})`); await film('mine', () => p.evaluate((n) => globalThis.karpaty.fake.held(n), j.fx), T); }
     else { await press(1); await step(0.9); await film('answer', () => press(0), T); }
     console.log(`${j.s} ${j.a}+${j.b}${j.fx ? ` fx ${j.fx}` : ''}: вызовы ${base[0]} → ${top[0]}, треугольники ${base[1]} → ${top[1]}`); await p.evaluate(() => globalThis.karpaty.fake.clear()); await step(1.5);
   }

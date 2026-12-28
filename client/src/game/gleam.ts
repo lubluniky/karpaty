@@ -20,7 +20,11 @@ export const bound = (was: boolean, fx: number): boolean => (fx === 3 || fx === 
 export const shy = (fx: number): number => (fx === 28 ? 1 : fx === 107 ? 0.72 : fx === 113 || fx === 114 ? 0.85 : 0);
 /** 13: плафоны щёлкают один за другим и три секунды светят в полную силу. i — который по порядку, left — сколько связке ещё действовать. */
 export function relay(t: number, i: number, left: number): number { const s = t - i * 0.16; if (s < 0) return 1; if (s < 0.1) return 0.12; return 1 + 0.6 * smooth(0.1, 0.2, s) * smooth(0, 0.5, left); }
-/** 6: уход от удара, −1…1: рывок в сторону за 0,09 с и возврат с лёгким перехлёстом. */
-export const sway = (t: number): number => (t >= 0.7 ? 0 : smooth(0, 0.09, t) * (1 - smooth(0.12, 0.45, t)) - 0.12 * smooth(0.3, 0.45, t) * (1 - smooth(0.45, 0.7, t)));
-/** Вспышка связки у рукава: разгорается за 0,15 с, держится полсекунды и гаснет к концу второй. */
-export const flare = (t: number): number => smooth(0.02, 0.17, t) * (1 - smooth(0.6, 2.1, t));
+/** 6: уход от удара, −1…1: рывок в сторону за 0,09 с, четверть секунды там и возврат с лёгким перехлёстом. */
+export const sway = (t: number): number => (t >= 0.95 ? 0 : smooth(0, 0.09, t) * (1 - smooth(0.3, 0.65, t)) - 0.12 * smooth(0.5, 0.65, t) * (1 - smooth(0.65, 0.95, t)));
+/** Ход засова, м. */
+export const TRAVEL = 0.2;
+/** Где засов через t секунд, 0 — открыт, 1 — заперт: влетает за 0,09 с и отскакивает на волос, назад ползёт полсекунды. */
+export const slide = (t: number, from: number, shut: boolean): number => (shut ? from + (1 - from) * (smooth(0, 0.09, t) - 0.1 * smooth(0.09, 0.13, t) * (1 - smooth(0.13, 0.2, t))) : from * (1 - smooth(0.05, 0.6, t)));
+/** Цвет между двумя, k 0–1. */
+export function tint(a: number, b: number, k: number): number { let r = 0; for (const s of [16, 8, 0]) { const x = (a >> s) & 255, y = (b >> s) & 255; r |= Math.round(x + (y - x) * k) << s; } return r; }
