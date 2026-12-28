@@ -298,6 +298,38 @@ func (c *ch3) fix(p *game.Player, e *game.Entity) bool {
 
 // ---- the Controller
 
+// The quest asks both to sit and locks their items as soon as the lamp is lit.
+func (c *ch3) safeLight() bool { return c.r.g.World.Mode != 2 && c.hush() }
+
+// Stop ordinary pursuers before the next swing, including on reload.
+func (c *ch3) leaveLight(e *game.Entity) {
+	r := c.r
+	if !c.safeLight() || !r.ordinaryBlow(e) {
+		return
+	}
+	m := mon(e)
+	r.release(e)
+	if m.Mode == modeIn && e.Frame != 0 {
+		m.Around, m.Entry, m.Exit = r.d.Passenger.Around, -1, 0
+	}
+	m.Prey, e.Target = 0, 0
+	r.become(e, modeFlee)
+}
+
+// Leave through the nearest available door without breaking a lit window.
+func (c *ch3) litDoor(e *game.Entity) *game.Entity {
+	var nearest *game.Entity
+	for _, door := range c.r.doors {
+		if door.Frame != e.Frame || c.r.latchOwner(door) != nil {
+			continue
+		}
+		if nearest == nil || abs32(door.Z-e.Z) < abs32(nearest.Z-e.Z) {
+			nearest = door
+		}
+	}
+	return nearest
+}
+
 // clear: nobody is after them. Those who still hang about let go after a while.
 func (c *ch3) clear() bool {
 	r := c.r

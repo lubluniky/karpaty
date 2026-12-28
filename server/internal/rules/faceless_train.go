@@ -541,7 +541,14 @@ func (r *Rules) slip(e *game.Entity, m *Mon, d *monsterDef, dt float32) bool {
 	if porch {
 		m.Exit = 0
 	} else {
-		if o = r.g.Get(m.Exit); o == nil || o.Frame != e.Frame || r.latchOwner(o) != nil {
+		if c, ok := r.play.(*ch3); ok && c.safeLight() && m.Mode == modeFlee {
+			o = c.litDoor(e)
+			if o == nil { // The attendant has latched every door. Wait for the key.
+				m.Around = r.d.Passenger.Around
+				anim(e, proto.AnimStunned)
+				return true
+			}
+		} else if o = r.g.Get(m.Exit); o == nil || o.Frame != e.Frame || r.latchOwner(o) != nil {
 			_, _, at := r.g.LocalOf(e.Frame, m.Fx, r.g.Pose[e.Frame].Y, m.Fz)
 			if m.Exit = r.exit(e, at); m.Exit == 0 {
 				return false
