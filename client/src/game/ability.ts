@@ -54,9 +54,10 @@ export class Ability {
     const s = this.net.state;
     if (e.what === What.fail && e.key.startsWith('fail.ability_')) { this.press.refuse(); this.gifts.cancel(); this.hands.deny?.(); return; }
     if (e.what !== What.ability && e.what !== What.combo) return; const at = this.at(e);
-    if (e.key === 'held') { this.audio.held?.(e.what === What.combo ? 12 : e.n, at); return; }
-    if (e.key === 'burst') { this.audio.burst?.(at); return; } if (e.key === 'echo') { this.audio.echo?.(at); return; } if (e.key) return;
-    if (e.what === What.combo) { this.reply.shut(); this.gifts.answer(e.n); this.audio.combo?.(e.n || pairOf(this.heard.who, this.mate), { a: this.spot(e.src), b: this.spot(e.dst), at }); return; }
+    if (e.key === 'held') { const what = e.what === What.combo ? 12 : e.n, id = e.dst || e.src; this.audio.held?.(what, at); this.gifts.held(what, id === s.me ? 0 : id === this.beings.mate?.id ? 1 : -1, e.frame, at); return; }
+    if (e.key === 'burst' || e.key === 'echo') { const hot = e.key === 'burst'; if (hot) this.audio.burst?.(at); else this.audio.echo?.(at); if (at) this.gifts.far(hot, at); return; } if (e.key) return;
+    if (e.what === What.combo) { const n = e.n || pairOf(this.heard.who, this.mate), low = this.heard.who < this.mate ? 0 : 1, a = this.spot(e.src), b = this.spot(e.dst), first = (e.src === s.me) === (low === 0); // a — тот из пары, чей номер меньше
+      this.reply.shut(); this.gifts.answer(n, low, low ? 0 : 1); this.audio.combo?.(n, { a: first ? a : b, b: first ? b : a, at }); return; }
     if (e.n === RANGER) this.gifts.whistle(e.frame, e.at.x, e.frame || e.has & EventHas.y ? e.y : this.ground(e.at.x, e.at.z), e.at.z);
     if (e.src === s.me) return; // свой жест и звук были в миг нажатия
     this.audio.ability?.(e.n, false, at, e.frame > 0); (this.beings as { gesture?(e: Event): void }).gesture?.(e); this.gifts.start(1, e.n); this.reply.hear(e.n, s.ping / 1000);

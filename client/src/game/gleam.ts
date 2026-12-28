@@ -16,3 +16,15 @@ export function dynamo(t: number, left: number): number {
 }
 /** Бинт на запястье. Fx 3 — на том, на ком он держится, 111 — у обоих. Своя вещь или связка на время закрывают этот Fx, бинт под ними никуда не делся; ноль — сняли. */
 export const bound = (was: boolean, fx: number): boolean => (fx === 3 || fx === 111 ? true : fx === 0 ? false : was);
+/** Как чужой терпит свет, 0–1: доля руки к глазам. 28 — закрылся ладонью, 107 — замер и щурится, 113 и 114 — щурится в общем свете и после луча. */
+export const shy = (fx: number): number => (fx === 28 ? 1 : fx === 107 ? 0.72 : fx === 113 || fx === 114 ? 0.85 : 0);
+/** Дребезг: сила за один удар. t — секунды от удара. */
+export const drum = (t: number): number => Math.min(1, t / 0.02) * Math.exp(-t * 5.5);
+/** 26: лампа проседает и трещит. Полностью не гаснет: темнота — это уже другая поломка. */
+export function sag(t: number, seed = 0): number { const low = 1 - 0.62 * smooth(0, 0.7, t), c = Math.sin(t * 9.1 + seed) + Math.sin(t * 23.7 + seed * 1.7) * 0.7; return Math.max(0.12, low - (c > 1.05 ? 0.2 : 0) * smooth(0.3, 0.9, t) + 0.03 * Math.sin(t * 3.1)); }
+/** 27: реле щёлкнуло, свет вернулся ровно: короткий провал, подъём и покой. */
+export const steady = (t: number): number => 0.38 + 0.62 * smooth(0.06, 0.55, t);
+/** 13: плафоны щёлкают один за другим и три секунды светят в полную силу. i — который по порядку, left — сколько связке ещё действовать. */
+export function relay(t: number, i: number, left: number): number { const s = t - i * 0.12; if (s < 0) return 1; if (s < 0.07) return 0.15; return 1 + 0.35 * smooth(0.07, 0.16, s) * smooth(0, 0.5, left); }
+/** 6: уход от удара, −1…1: рывок в сторону за 0,09 с и возврат с лёгким перехлёстом. */
+export const sway = (t: number): number => (t >= 0.7 ? 0 : smooth(0, 0.09, t) * (1 - smooth(0.12, 0.45, t)) - 0.12 * smooth(0.3, 0.45, t) * (1 - smooth(0.45, 0.7, t)));

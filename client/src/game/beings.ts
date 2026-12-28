@@ -241,13 +241,14 @@ export class Beings {
   }
   /** Рядом ель, которую ещё пилят: в руках у обоих одна пила, чья бы она ни была. */
   private saws(v: Seen): boolean { const l = this.list; for (let i = 0; i < l.length; i++) { const q = l[i]!; if (q.name === 'fallen_tree') return q.e.hp > 0 && !this.has('saw') && Math.hypot(q.x - v.x, q.z - v.z) < 4; } return false; }
+  /** Плафон ярче или слабее обычного: ночное событие и связка (nightfx.ts, duets.ts). */ lampK: (v: Seen) => number = () => 1;
   private fixture(v: Seen, dt: number): void {
     const l = v.lamp!, e = v.e; if (!l.parent && e.frame) { l.parent = this.roll.groups[e.frame]; l.glow = this.engine.glow(v.name === 'firebox' ? 'fire' : `blink${e.frame}`); l.baked = true; }
     if (v.name === 'firebox') { l.pos.set(e.x, e.y - 0.1, e.z - 0.45); l.goal = e.value > 0 ? 0.6 + e.value * 0.03 : 0; l.update(dt, 4); return; }
     const sw = this.roll.jerk.swing(e.frame); l.pos.set(e.x, e.y - 0.18, e.z - sw * 0.3); // плафон в модели стоит, качается его свет
     let k = (e.state & 1) !== 0 && (e.state & 4) === 0 ? 1 : 0;
     if (k && (e.state & 32) !== 0) { const t = v.age * 13 + v.id; k = Math.sin(t) + Math.sin(t * 2.7) > 0.4 ? 0.15 : 0.9; }
-    l.goal = k * 4 * (1 - 0.4 * Math.max(0, sw)); l.update(dt, 22); this.roll.lamp(e.frame, v.lampNo, l.intensity / 4); if (e.frame === 2 && v.lampNo === 0) this.sconce(l.intensity / 4, dt);
+    k *= this.lampK(v); l.goal = k * 4 * (1 - 0.4 * Math.max(0, sw)); l.update(dt, 22); this.roll.lamp(e.frame, v.lampNo, l.intensity / 4); if (e.frame === 2 && v.lampNo === 0) this.sconce(l.intensity / 4, dt);
   }
   /** Бра у стола: запасную лампу поставили — горит до конца главы, гаснет и мигает вместе с ближним плафоном. */
   private spare: Lamp | null = null; private bulb: Mesh | null = null;

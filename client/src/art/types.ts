@@ -14,7 +14,7 @@ export interface MonsterView extends ActorView {
   /** Облик по номеру существа (e.id): у обоих игроков один и тот же. */
   setLook?(id: number): void;
   /** Чемодан в руке: бит monCase (1024) в State. Погас — чемодан падает на землю сам. */
-  setCase?(on: boolean): void;
+  setCase?(on: boolean): void; /** 0–1: ладонь к глазам, щурится от света. */ shade?(k: number): void;
   /** State и Value с сервера: у кого поз больше, чем слов в Anim (Контролер), сам выбирает по ним клип. */
   mark?(state: number, value: number): void;
   /** Огонь в руке: точечный свет вешает игра. null — нет или модель ещё едет. */
