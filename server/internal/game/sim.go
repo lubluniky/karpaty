@@ -19,6 +19,10 @@ func (g *Game) Quit(p *Player) {
 	p.Online = false
 	p.Anim = proto.AnimIdle
 	g.rules.Leave(p)
+	if p.Bot && !p.settled { // a hero of the helper goes with it: whoever sits down chooses
+		p.Who, p.Eye = 0, 0
+		g.dress(p)
+	}
 	p.Bot = false
 	g.roster()
 }
