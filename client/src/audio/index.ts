@@ -3,7 +3,7 @@
 import type { Vector3 } from 'three';
 import { decode, markAt, type Bank, type Clip, type Loaded } from './bank.ts';
 import { NAMES, WAVE } from './names.ts';
-import { ABILITY, BREATH, BURST, CHOOSE, COOL, DENY, ECHO, HELD, HUM, NIGHT, PAIRS, RIDE, SEAT, WINDOW, groups, weak, type Beat, type ChooseStep, type From } from './heroes.ts';
+import { ABILITY, BREATH, BURST, CHOOSE, COOL, DENY, ECHO, HELD, HUM, PAIRS, RIDE, SEAT, WINDOW, groups, night as dusk, weak, type Beat, type ChooseStep, type From, type Night } from './heroes.ts';
 import { keepAudio } from '../platform/audio.ts';
 
 export interface TrainSound { v: number; fire?: number; pressure?: number; throttle?: number; brake?: number }
@@ -161,6 +161,7 @@ function joint(power: number): void {
   if (!ctx) return; power *= TRIP * (1 - 0.85 * now_.hush!); const t = ctx.currentTime, v = Math.max(1, T.v), inside = now_.inside! > 0.5, gap = AXLE / v; T.front = !T.front;
   const side = T.front ? 3 : -3; at.x = me.x + T.dx * side; at.y = me.y - 1.6; at.z = me.z + T.dz * side; const x = at.x, y = at.y, z = at.z;
   for (let i = 0; i < 2; i++) { const o: Shot = { gain: power * (i ? 0.8 : 1), at: t + i * gap, pos: { x, y, z }, ref: 4 }; if (inside) shot('train.joint.in', { ...o, bus: 'near' }); else shot('train.joint', o); }
+  for (const d of darks) if (d.n.rail && T.v > 1) { const p = dark(d); strike(d.n.beats[0]![0], d.n.beats[0]![1], { ...p }, t); strike(d.n.beats[1]![0], d.n.beats[1]![1], { ...p }, t + gap); }
   // Те же стыки под соседними вагонами: их слышно раньше и позже нашего.
   for (const k of v > 9 ? [1, -1] : [1, -1, 2]) {
     const wait = ((((k * CAR) % JOINT) + JOINT) % JOINT) / v, p = { x: me.x - T.dx * k * CAR, y, z: me.z - T.dz * k * CAR };
@@ -257,7 +258,7 @@ function talk(t: number): void {
 
 // ——— шестеро: способности, связки, экран выбора ———
 interface Wait { t: number; id: string; gain: number; x: number; y: number; z: number; flat: boolean; ride: boolean }
-const H = { mine: 0, mate: 0, choosing: false, groups: ['hero', 'pair'] as string[], used: 0, a: null as P3 | null, b: null as P3 | null, at: null as P3 | null, lit: 0, lit2: 0, x: 0, x2: 0, rideAt: 0, timer: 0 as ReturnType<typeof setInterval> | 0 };
+const H = { mine: 0, mate: 0, choosing: false, groups: ['hero', 'pair', 'night'] as string[], used: 0, a: null as P3 | null, b: null as P3 | null, at: null as P3 | null, lit: 0, lit2: 0, x: 0, x2: 0, rideAt: 0, timer: 0 as ReturnType<typeof setInterval> | 0 };
 const waits: Wait[] = [], spot: P3 = { x: 0, y: 0, z: 0 }, naps = [0, 0, 0, 0, 0, 0, 0];
 const moving = (): boolean => now_.ride! > 0.04;
 /** Ближе вытянутой руки — это мы сами: звук идёт в ушах, без места. */
@@ -289,9 +290,10 @@ function hum(who: number, pos: P3 | null, k: number, sec: number): void {
   hums.push({ l, who, till: ctx.currentTime + sec, far: !!pos, ride, x: (pos?.x ?? 0) - (ride ? me.x : 0), y: (pos?.y ?? 0) - (ride ? me.y : 0), z: (pos?.z ?? 0) - (ride ? me.z : 0) });
 }
 /** Ночные вещи стоят в вагоне долго, а поезд едет: место помним от паровоза, вдоль и поперёк хода. */
-interface Dark { fx: number; next: number; car: boolean; x: number; y: number; z: number }
+interface Dark { n: Night; next: number; frame: number; l: Loop | null; car: boolean; x: number; y: number; z: number }
 const darks: Dark[] = [];
 function dark(d: Dark): P3 { if (d.car) { spot.x = T.x + T.dx * d.x + T.dz * d.z; spot.z = T.z + T.dz * d.x - T.dx * d.z; spot.y = T.y + d.y; } else { spot.x = d.x; spot.y = d.y; spot.z = d.z; } return spot; }
+const undark = (i: number): void => { darks[i]!.l?.end(); darks.splice(i, 1); };
 function hush(who = 0): void { for (const h of hums) if (!who || h.who === who) h.till = 0; }
 const calls = (who: number): boolean => { for (const h of hums) if (h.who === who && h.till > 0) return true; return false; };
 /** Место на экране выбора: x −1…1 слева направо, метрах в двух перед нами. */
@@ -299,7 +301,10 @@ function seat(x: number): P3 { const s = x * 2.4, f = 2.2; return { x: me.x - s 
 function heroes(t: number): void {
   for (let i = waits.length - 1; i >= 0; i--) { const w = waits[i]!; if (w.t > t + 0.03) continue; waits.splice(i, 1); const r = w.ride; strike(w.id, w.gain, w.flat ? null : { x: w.x + (r ? me.x : 0), y: w.y + (r ? me.y : 0), z: w.z + (r ? me.z : 0) }, w.t); }
   for (let i = hums.length - 1; i >= 0; i--) { const h = hums[i]!; if (t > h.till) { h.l.end(); hums.splice(i, 1); } else if (h.ride) h.l.move(h.x + me.x, h.y + me.y, h.z + me.z); }
-  for (const d of darks) if (t > d.next) { const n = NIGHT[d.fx]!, p = dark(d); d.next = n.every ? t + n.every * rnd(0.75, 1.35) : Infinity; cue(n.beats, { x: p.x, y: p.y, z: p.z }); }
+  for (const d of darks) {
+    if (d.l) { const p = dark(d); d.l.move(p.x, p.y, p.z); }
+    if (t <= d.next || (d.n.rail && T.v > 1)) continue; const p = dark(d), n = d.n; d.next = !n.every ? Infinity : n.even && t - d.next < n.every ? d.next + n.every : t + n.every * (n.even ? 1 : rnd(0.75, 1.35)); cue(n.beats, { x: p.x, y: p.y, z: p.z });
+  }
   if (!H.choosing) return;
   if (H.rideAt) { if (t > H.rideAt) audio.choose('close'); return; }
   // Страницу обновили, и экран открылся раньше касания: вещь под лучом зазвучит, как только появится звук.
@@ -460,12 +465,14 @@ export const audio = {
   deny(): void { cue(DENY, null); },
   /** Защита сработала: 3 бинт смягчил, 5 окно удержано, 6 ушли от удара, 12 (или 112) второй пульс. at — у кого. */
   held(what: number, at: P3 | null = null): void { const b = HELD[what]; if (b) cue(b, away(at)); },
-  /** Ночная вещь: fx 20–28 появился или сменился, 0 — снялся. at — где вещь, по месту и узнаём, чей это fx. */
-  night(fx: number, at: P3 | null = null): void {
-    if (!at) { if (!fx) darks.length = 0; return; } let best = -1, low = 1.5; for (let i = 0; i < darks.length; i++) { const p = dark(darks[i]!), d = Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z); if (d < low) { low = d; best = i; } }
-    if (best >= 0) darks.splice(best, 1); const n = NIGHT[fx]; if (!n) return; if (!n.every) { cue(n.beats, away(at)); return; }
-    const dx = at.x - T.x, dz = at.z - T.z, car = T.known && (Math.abs(T.v) > 0.05 || Math.abs(dx * T.dz - dz * T.dx) < 2), d: Dark = { fx, next: 0, car, x: at.x, y: at.y, z: at.z };
-    if (car) { d.x = dx * T.dx + dz * T.dz; d.z = dx * T.dz - dz * T.dx; d.y = at.y - T.y; } darks.push(d); if (darks.length > 8) darks.shift();
+  /** Ночная вещь: fx появился или сменился, 1 — получилось, 0 — снялся или упустили. at — где вещь, по месту и узнаём, чей это fx; frame — вагон: 2 салон, 3 мастерская. */
+  night(fx: number, at: P3 | null = null, frame = 0): void {
+    if (!at) { if (!fx) while (darks.length) undark(0); return; }
+    let best = -1, low = 1.5; for (let i = 0; i < darks.length; i++) { const q = darks[i]!, p = dark(q), d = Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z); if (d < low && (!frame || !q.frame || frame === q.frame)) { low = d; best = i; } }
+    if (best >= 0) undark(best); const n = dusk(fx, frame); if (!n) return; if (!n.every && !n.hold) { cue(n.beats, away(at)); return; }
+    const dx = at.x - T.x, dz = at.z - T.z, car = T.known && (Math.abs(T.v) > 0.05 || Math.abs(dx * T.dz - dz * T.dx) < 2), d: Dark = { n, next: ctx ? ctx.currentTime - 0.001 : 0, frame, l: null, car, x: at.x, y: at.y, z: at.z };
+    if (car) { d.x = dx * T.dx + dz * T.dz; d.z = dx * T.dz - dz * T.dx; d.y = at.y - T.y; }
+    if (n.hold) { d.l = new Loop(n.hold, now_.inside! > 0.5 ? 'near' : 'world', 0.35).move(at.x, at.y, at.z).gain(1); extra.push(d.l); } darks.push(d); if (darks.length > 12) undark(0);
   },
   /** Экран выбора. x — где человек на экране, −1…1; mate — это луч или выбор второго игрока. light с who = 0 — луч ни на ком. */
   choose(step: ChooseStep, who = 0, x = SEAT[who] ?? 0, mate = false): void {
@@ -543,7 +550,7 @@ export const audio = {
   /** Для песочницы. */
   stats(): { calls: number; held: string[]; said: number; state: string; shots: number; loops: string[]; levels: Record<string, number>; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
     const t = ctx?.currentTime ?? 0; let n = 0, pcm = 0; for (const p of Object.values(pools)) for (const v of p) if (v.end > t) n++; for (const f of files.values()) pcm += f.buf.length * 4 / 1e6;
-    let said = 0; for (const q of ready.values()) said += q.length * 4 / 1e6; let calling = 0; for (const h of hums) if (h.till > t) calling++; return { calls: calling, held: [...raw.keys()], said, state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), levels: Object.fromEntries(own.filter((l) => l.on).map((l) => [l.id, l.level])), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
+    let said = 0; for (const q of ready.values()) said += q.length * 4 / 1e6; let calling = 0; for (const h of hums) if (h.till > t) calling++; return { calls: calling, held: [...raw.keys()], said, state: String(ctx?.state ?? 'нет'), shots: n, loops: [...own, ...extra].filter((l) => l.on).map((l) => l.id), levels: Object.fromEntries(own.filter((l) => l.on).map((l) => [l.id, l.level])), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
   },
 };
 if (typeof window !== 'undefined') void load(['core']);

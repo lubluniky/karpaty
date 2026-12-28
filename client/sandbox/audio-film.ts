@@ -71,6 +71,9 @@ plans.pairs = { sec: 92, step(_t, dt, at) {
 plans.choose = { sec: 32, step(t, dt, at) {
   move(dt, 0); if (at(0.5)) audio.choose('open'); for (let w = 1; w <= 6; w++) if (at(3 + (w - 1) * 2.6)) audio.choose('light', w); if (at(19)) audio.choose('light', 3, undefined, true); if (at(20.5)) audio.choose('busy', 3); if (at(22)) audio.choose('take', 6); if (t > 24.5 && at(24.6)) audio.choose('ride');
 } };
+/** Ночные вещи в вагоне на ходу, каждая по четыре секунды, в двух метрах. Порядок — DUSK. */
+const DUSK = [30, 31, 40, 43, 70, 50, 51, 52, 53, 54, 55, 56, 57, 1, 20, 23, 32, 33, 34, 35, 36, 37, 38, 39, 60, 61, 62];
+plans.dusk = { sec: DUSK.length * 4 + 3, step(_t, dt, at) { audio.scene('inside', 1); move(dt, 9); const p = { x: 0.9, y: 1.4, z: me.z + 1.8 }; DUSK.forEach((fx, i) => { if (at(2 + i * 4)) { audio.night(0); audio.night(fx, p, fx === 43 ? 3 : 2); } }); if (at(2 + DUSK.length * 4)) audio.night(0); } };
 /** Способность и связка поверх Віри: слова должны остаться разборчивыми. */
 plans.over = { sec: 22, step(_t, dt, at) { audio.scene('inside', 1); move(dt, 6); const p = { x: 0.6, y: 1.4, z: me.z + 2 }; if (at(1)) { audio.play('scene.ch1.call.1'); audio.play('scene.ch1.call.2'); } if (at(4)) audio.ability(1, true); if (at(6)) { audio.ability(5, false, p); audio.combo(4, { b: p }); } if (at(10)) audio.ability(4, true); if (at(13)) audio.held(5); } };
 

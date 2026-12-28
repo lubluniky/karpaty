@@ -43,6 +43,15 @@ test('окно ответа закрывается само, пряжка зве
   let t = ctx.currentTime; audio.cool(); live_(2); assert.equal(since(t, /^buckle$/).length, 1);
   t = ctx.currentTime; audio.night(20, mate); live_(9); assert.ok(since(t, /^night\.rattle$/).length >= 2); audio.night(0, mate); t = ctx.currentTime + 0.1; live_(6); assert.equal(since(t, /^night\./).length, 0); audio.night(25, mate); live_(6); assert.equal(since(t, /^night\.chest$/).length, 1);
 });
+test('две лампы отвечают друг другу ровно через половину периода', () => {
+  const p2 = { x: -4, y: 2, z: 9 }; let t = ctx.currentTime; audio.night(30, mate, 1); live_(1.2); audio.night(30, p2, 3); live_(24); const b = since(t, /^night\.lamp$/).map((q) => q.t); assert.ok(b.length >= 20, `${b.length}`);
+  for (let i = 1; i < b.length; i++) assert.ok(Math.abs(b[i]! - b[i - 1]! - 1.2) < 0.06, `${i}: ${(b[i]! - b[i - 1]!).toFixed(3)}`); audio.night(0); t = ctx.currentTime + 0.1; live_(5); assert.equal(since(t, /^night\./).length, 0);
+});
+test('сундук: дерево в салоне, железо в мастерской; под светом щелчок и тон, пока держат', () => {
+  const hold = (): boolean => audio.stats().loops.some((q) => q.startsWith('night.hold')); let t = ctx.currentTime; audio.night(41, mate, 2); live_(1); assert.equal(since(t, /^night\.lid$/).length, 1); t = ctx.currentTime; audio.night(71, mate, 2); live_(6);
+  assert.equal(since(t, /^night\.catch$/).length, 1); assert.equal(since(t, /^night\.lid$/).length, 0); assert.ok(hold()); audio.night(1, mate, 2); live_(4); assert.ok(!hold()); assert.equal(since(t, /^night\.good$/).length, 1); live_(4); assert.equal(since(t, /^night\.good$/).length, 1);
+  t = ctx.currentTime; audio.night(41, mate, 3); live_(1); assert.equal(since(t, /^night\.iron$/).length, 1); audio.night(41, mate, 2); live_(0.2); audio.night(0, mate, 3); t = ctx.currentTime + 0.1; live_(6); assert.equal(since(t, /^night\.iron$/).length, 0); assert.ok(since(t, /^night\.lid$/).length, 'сняли чужой сундук'); audio.night(0);
+});
 test('экран выбора: вещь под лучом зовёт, шестеро дышат, отъезд закрывает экран сам', async () => {
   audio.choose('open'); await audio.load(['choose']); live_(5); const t = ctx.currentTime; assert.ok(since(t - 5, /^sleep$/).length >= 4); audio.choose('light', 4); audio.choose('light', 4); live_(0.5); assert.equal(audio.stats().calls, 1); audio.choose('light', 0); live_(0.2); assert.equal(audio.stats().calls, 0);
   audio.choose('take', 4); live_(1); assert.equal(since(t, /^buckle$/).length, 1); audio.choose('ride'); const r = ctx.currentTime; live_(6.5); assert.ok(since(r, /^choose\.dark$/).length && since(r, /^train\.joint\.in$/).length >= 6); const z = ctx.currentTime; live_(6); assert.equal(since(z, /^sleep$/).length, 0);
