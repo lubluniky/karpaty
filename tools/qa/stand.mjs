@@ -64,6 +64,15 @@ export function ending(file, chapter, root) {
   for (const p of g.players) { p.Token = ''; p.Frame = 2; p.X = 0; p.Y = 1.2; p.Z = 1 - 2 * p.Hero; } return g;
 }
 
+/** Стадия главы 4 для места: без неё сервер вернёт поезд к стрелке или к будке. ride — место не остановка, поезд едет. */
+const PASS = { booth: { stage: 4 }, chase: { stage: 5, ride: 2150 }, away: { stage: 7, ride: 3050 } };
+/** То же сохранение, но поезд на остановке stop своей главы (номер) или на месте из PASS (имя), оба в вагоне: мерить тяжёлые места, не проезжая всю главу. */
+export function standing(file, stop, root) {
+  const g = JSON.parse(readFileSync(file, 'utf8')), r = g.rules, c = JSON.parse(readFileSync(join(root, `data/chapters/ch${g.world.Chapter}.json`), 'utf8')), ch4 = g.world.Chapter === 4, at = ch4 && PASS[stop]?.ride ? { id: stop, s: PASS[stop].ride } : c.track.stops[stop]; if (!at) throw new Error(`в главе ${g.world.Chapter} остановок ${c.track.stops.length}`);
+  const p4 = ch4 ? PASS[at.id] : null, go = !!p4?.ride; if (p4) { r.Ch4.Stage = p4.stage; r.Ch4.T = 0; r.Ch4.Wait = false; }
+  g.train.S = r.Engine.S = at.s; g.train.V = r.Engine.V = go ? 14 : 0; g.train.Throttle = r.Engine.Throttle = go ? 100 : 0; if (go) Object.assign(r.Engine, { Fire: 90, Water: 90, Pressure: 90 }); g.world.Phase = r.Phase = go ? 2 : 0; /* PhaseRide, PhaseStop */ g.world.Stop = r.Stop = go ? 2 : stop; g.world.Danger = 0; g.entities = g.entities.filter((e) => e.Kind !== 2); for (const p of g.players) { p.Token = ''; p.Frame = 2; p.X = 0; p.Y = 1.2; p.Z = 1 - 2 * p.Hero; } return { save: g, id: at.id, s: at.s };
+}
+
 let mine = false; const give = () => { if (mine) { mine = false; try { rmdirSync(LOCK); } catch { /* уже убрали */ } } }; process.on('exit', give);
 /** Ход слепого игрока идёт первым: blind.mjs turn кладёт сюда свой PID, остальные стенды до конца хода карту не берут, а взятую отдают. */
 export const FIRST = '/tmp/karpaty-gpu.first'; let polite = true;
