@@ -1,28 +1,28 @@
 {
  "id": "who-ranger",
  "tris": [
-  11212,
-  3227,
-  1137
+  11032,
+  3211,
+  1086
  ],
  "parts": [
   {
-   "body": 10470,
+   "body": 10410,
    "badge": 40,
-   "hair": 702
+   "hair": 582
   },
   {
-   "body": 2965,
+   "body": 3004,
    "badge": 12,
-   "hair": 250
+   "hair": 195
   },
   {
-   "body": 1074,
+   "body": 1041,
    "badge": 3,
-   "hair": 60
+   "hair": 42
   }
  ],
- "bytes": 1429040,
+ "bytes": 1434556,
  "clips": {},
  "face": {
   "blink": 0.593,
