@@ -20,7 +20,7 @@ const PLAIN: Record<Shape, Frame> = { wide: plain([1824, 840]), tall: plain([238
 
 export function createChoose(parent: Element, net: Net, play: NonNullable<UiHooks['onChoose']>): Choose {
   const root = el('section', 'choose', parent); root.hidden = true; root.dataset.ui = '';
-  const stage = el('div', 'cz-stage', root), dark = el('img', 'cz-dark', stage), breath = el('div', 'cz-all', stage), people = el('div', 'cz-all', stage), chilled = el('div', 'cz-all', stage);
+  const stage = el('div', 'cz-stage', root), dark = el('img', 'cz-dark', stage), breath = el('div', 'cz-all', stage), people = el('div', 'cz-all', stage), chilled = el('div', 'cz-all', stage), shades = el('div', 'cz-all', stage);
   for (const i of [dark]) { i.alt = ''; i.draggable = false; }
   const beam = (cls: string) => {
     const air = el('div', `cz-cone ${cls}`, stage); el('i', '', air); // свет в воздухе: от фонаря к пятну
@@ -30,9 +30,9 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   const theirs = beam('pal'), mine = beam('me');
   const tags = el('div', 'cz-all', stage), zones = el('div', 'cz-all', stage); zones.setAttribute('role', 'group');
   const spots = HEROES.map((k, id) => {
-    if (!id) return null; const air = el('i', 'cz-breath', breath), pic = el('img', 'cz-who', people), icy = el('img', 'cz-who', chilled), tag = el('b', 'cz-tag', tags), z = el('button', 'cz-zone', zones); pic.alt = icy.alt = ''; pic.draggable = icy.draggable = false; z.type = 'button';
+    if (!id) return null; const air = el('i', 'cz-breath', breath), pic = el('img', 'cz-who', people), icy = el('img', 'cz-who', chilled), shade = el('i', 'cz-shade', shades), tag = el('b', 'cz-tag', tags), z = el('button', 'cz-zone', zones); pic.alt = icy.alt = ''; pic.draggable = icy.draggable = false; z.type = 'button';
     z.onfocus = () => { if (z.matches(':focus-visible')) look(id); }; z.onclick = (e) => { if (e.detail === 0) { look(id); act(); } }; // палец и мышь идут через up
-    return { k, air, pic, icy, icyOn: new Flag(icy, 'on'), icyDim: new Flag(icy, 'aside'), tag: new Txt(tag), tagOn: new Flag(tag, 'on'), tagMine: new Flag(tag, 'mine'), tagLook: new Flag(tag, 'look'), z, lit: new Flag(pic, 'on'), cold: new Flag(pic, 'cold'), dim: new Flag(pic, 'aside') };
+    return { k, air, pic, icy, shade, up: new Flag(shade, 'up'), icyOn: new Flag(icy, 'on'), tag: new Txt(tag), tagOn: new Flag(tag, 'on'), tagMine: new Flag(tag, 'mine'), tagLook: new Flag(tag, 'look'), z, lit: new Flag(pic, 'on'), cold: new Flag(pic, 'cold') };
   });
   // слова
   const top = el('div', 'cz-top', root), state = new Txt(el('p', 'cz-state', top)), mode = el('fieldset', 'cz-mode', top), modeSay = new Txt(el('small', '', mode));
@@ -59,7 +59,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
     if (root.hidden) return; const w = root.clientWidth, hh = root.clientHeight; if (!w || !hh) return;
     const s = shapeOf(w, hh); if (s !== shape) { shape = s; paint(); } const f = frame(), P = (n: number) => `${(n * 100).toFixed(3)}%`; box = cover(w, hh, f.size); const D = f.people[1]!.zone[2] * box.w * 2.1, chin = Math.max(...Object.values(f.people).map((v) => v.face[1] + v.face[3]));
     stage.style.cssText = `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;--w:${box.w}px;--h:${box.h}px;--d:${Math.round(D)}px;--wy:${Math.round(chin * box.h + D * 0.4)}px`; // ничей луч бродит под лицами, по рукам: осветит лицо — кажется, что человек проснулся, а слов рядом нет
-    for (const [id, p] of spots.entries()) { if (!p) continue; const v = f.people[id]!, put = (e: HTMLElement, [x, y, a, b]: readonly number[]) => { Object.assign(e.style, { left: P(x!), top: P(y!), width: P(a!), height: P(b!) }); }; const chest = [v.zone[0], v.face[1] - 0.06, v.zone[2], 0.84 - v.face[1]] as const; /* дышит сам человек, а не весь кусок света вокруг него */ put(p.pic, v.rect); put(p.icy, v.rect); put(p.air, chest); put(p.z, v.zone); p.air.style.setProperty('--bx', `${-chest[0] * box.w}px`); p.air.style.setProperty('--by', `${-chest[1] * box.h}px`); Object.assign((p.tag.e as HTMLElement).style, { left: P(v.face[0] + v.face[2] / 2), top: P(v.face[1]) }); }
+    for (const [id, p] of spots.entries()) { if (!p) continue; const v = f.people[id]!, put = (e: HTMLElement, [x, y, a, b]: readonly number[]) => { Object.assign(e.style, { left: P(x!), top: P(y!), width: P(a!), height: P(b!) }); }; const chest = [v.zone[0], v.face[1] - 0.06, v.zone[2], 0.84 - v.face[1]] as const; /* дышит сам человек, а не весь кусок света вокруг него */ put(p.pic, v.rect); put(p.icy, v.rect); put(p.shade, [v.zone[0] - v.zone[2] * 0.14, v.zone[1] - v.zone[3] * 0.1, v.zone[2] * 1.28, v.zone[3] * 1.3]); put(p.air, chest); put(p.z, v.zone); p.air.style.setProperty('--bx', `${-chest[0] * box.w}px`); p.air.style.setProperty('--by', `${-chest[1] * box.h}px`); Object.assign((p.tag.e as HTMLElement).style, { left: P(v.face[0] + v.face[2] / 2), top: P(v.face[1]) }); }
     // ничей луч ходит по пяти точкам, как в choose.css, и конус за ним
     [[0.13, 0.02], [0.34, 0], [0.52, 0.03], [0.72, 0.005], [0.87, 0.02]].forEach(([x, y], i) => stage.style.setProperty(`--c${i}`, ray(0, x! * box.w, Math.round(chin * box.h + D * 0.4) + y! * box.h)));
     aim();
@@ -79,6 +79,12 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
       const p = spots[id], v = f.people[id]!; if (!p) continue; const at = (x: number, d: number) => `${(((x + d - v.rect[0]) / v.rect[2]) * 100).toFixed(1)}%`, l = on.has(id) && on.has(o[i - 1] ?? 0), r = on.has(id) && on.has(o[i + 1] ?? 0), x = v.zone[0], y = x + v.zone[2];
       for (const e of [p.pic, p.icy]) e.style.setProperty('--part', l || r ? `linear-gradient(90deg,${l ? `transparent ${at(x, -0.014)},#000 ${at(x, 0.014)}` : '#000 0%'},${r ? `#000 ${at(y, -0.014)},transparent ${at(y, 0.014)}` : '#000 100%'})` : 'none');
     }
+  };
+  /** Кто только что погас, ещё виден четверть секунды: границу с соседом держим, пока он не исчезнет, иначе его слой ляжет соседу на лицо. */
+  let lately = new Set<number>(), nowUp = '', splitT = 0;
+  const split = (ids: number[]) => {
+    const on = new Set(ids.filter(Boolean)), key = [...on].sort().join(); if (key !== nowUp) { nowUp = key; clearTimeout(splitT); splitT = window.setTimeout(() => { lately = on; part(on); }, 350); }
+    for (const id of on) lately.add(id); part(lately);
   };
   /** Второй на связи — везём и холодные слои: свет его фонаря уже в картинке. */
   const chill = () => { if (!shape || !mate()?.online) return; for (const [id, p] of spots.entries()) if (p && frame().people[id]!.cold && !p.icy.src) p.icy.src = `${DIR}${shape}-${id}-cold.webp`; };
@@ -119,8 +125,8 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   // ---- слова на экране
   const draw = () => {
     if (!shown) return; const s = net.state, m = mate(), own = held(), other = taken(), what = deed(eye, own, other), k = HEROES[eye] ?? '', who = m ? nameOf(m) : '', both = own > 0 && other > 0, looks = m?.online ? m.eye : 0; chill();
-    for (const [id, p] of spots.entries()) { if (!p) continue; const my = id === eye || id === own, his = id === other || id === looks; const icy = his && !my && !!p.icy.src, aside = id !== eye && id !== looks; p.lit.set(my || (his && !icy)); p.icyOn.set(icy); p.cold.set(his && !my && !icy); p.dim.set(aside); p.icyDim.set(aside); const tag = id === own ? t('ui.choose.you') : id === other || (id === looks && id !== eye) ? who : ''; if (tag) p.tag.set(tag); p.tagOn.set(!!tag); p.tagMine.set(id === own); p.tagLook.set(id !== own && id !== other); p.z.setAttribute('aria-pressed', String(id === own)); p.z.setAttribute('aria-label', `${t(`hero.${p.k}.name`)}, ${t(`hero.${p.k}.trade`)}. ${t(`hero.${p.k}.why`)}${id === other ? ` ${t('ui.choose.busy', { name: who })}` : ''}`); p.z.tabIndex = id === (eye || seatedOrder(frame())[0]) ? 0 : -1; }
-    part(new Set([eye, own, other, looks]));
+    for (const [id, p] of spots.entries()) { if (!p) continue; const my = id === eye || id === own, his = id === other || id === looks; const icy = his && !my && !!p.icy.src; p.lit.set(my || (his && !icy)); p.icyOn.set(icy); p.cold.set(his && !my && !icy); p.up.set(my || his); const tag = id === own ? t('ui.choose.you') : id === other || (id === looks && id !== eye) ? who : ''; if (tag) p.tag.set(tag); p.tagOn.set(!!tag); p.tagMine.set(id === own); p.tagLook.set(id !== own && id !== other); p.z.setAttribute('aria-pressed', String(id === own)); p.z.setAttribute('aria-label', `${t(`hero.${p.k}.name`)}, ${t(`hero.${p.k}.trade`)}. ${t(`hero.${p.k}.why`)}${id === other ? ` ${t('ui.choose.busy', { name: who })}` : ''}`); p.z.tabIndex = id === (eye || seatedOrder(frame())[0]) ? 0 : -1; }
+    split([eye, own, other, looks]);
     askOn.set(!eye && !leaving); worded.set(eye > 0); deeds.inert = leaving; cardOn.set(eye > 0);
     if (eye) {
       name.set(t(`hero.${k}.name`)); trade.set(t(`hero.${k}.trade`)); why.set(t(`hero.${k}.why`)); skill.set(t(`hero.${k}.skill`)); doesT.set(t(`hero.${k}.does`)); trait.set(t(`hero.${k}.trait`));

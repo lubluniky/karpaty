@@ -12,7 +12,7 @@ export const chief = <Q extends { id: string; done: boolean }>(quests: readonly 
 
 export interface Spot { x: number; y: number; z: number }
 export type Points = Record<string, { x: number; z: number; y?: number; word?: string } | undefined>;
-type Want = { item?: string | readonly [string, string]; /** Пока вещь ни у кого, ищем её, потом следующее. */ then?: Want; fit?: string; /** Вещь только этого вагона: таких в поезде несколько. */ car?: number; /** Не сама вещь, а место в её вагоне. */ on?: readonly [number, number, number]; point?: string; aboard?: boolean; /** Ключ слова, если у места нет своего. */ word?: string; /** Только пока поезд стоит. */ still?: boolean; /** Метка горит всё время, и разбитое окно её не уводит. */ keen?: true; /** Кто стоит на месте. */ who?: string; /** Зовут сойти: ближайшие ступени своего вагона, снаружи метки нет. */ alight?: boolean; /** Место на лавке рядом с тем, кто уже сел. */ seat?: true; /** Вещь в караулке главы 3: ведём ходом, а не сквозь стену. out — обратно к поезду. */ cave?: 'in' | 'out' };
+type Want = { item?: string | readonly [string, string]; /** Пока вещь ни у кого, ищем её, потом следующее. */ then?: Want; fit?: string; /** Вещь только этого вагона: таких в поезде несколько. */ car?: number; /** Не сама вещь, а место в её вагоне. */ on?: readonly [number, number, number]; point?: string; aboard?: boolean; /** Ключ слова, если у места нет своего. */ word?: string; /** Только пока поезд стоит. */ still?: boolean; /** Метка горит всё время, и разбитое окно её не уводит. */ keen?: true; /** Тормоз повёрнут — дело сделано, осталось ждать. */ held?: true; /** Кто стоит на месте. */ who?: string; /** Зовут сойти: ближайшие ступени своего вагона, снаружи метки нет. */ alight?: boolean; /** Место на лавке рядом с тем, кто уже сел. */ seat?: true; /** Вещь в караулке главы 3: ведём ходом, а не сквозь стену. out — обратно к поезду. */ cave?: 'in' | 'out' };
 /** Ключ — задание и шаг. Чего здесь нет, у того нет одного места. */
 const WANT: Record<string, Want> = {
   'ch1.wake.0': { item: ['ticket_left', 'ticket_right'] },
@@ -22,17 +22,18 @@ const WANT: Record<string, Want> = {
   'ch1.steam.0': { fit: 'firebox' },
   'ch1.depart.0': { fit: 'handbrake' }, 'ch1.depart.1': { aboard: true }, 'ch1.depart.2': { fit: 'throttle' },
   'ch1.ride.0': { point: 'roof' }, 'ch2.ride.0': { point: 'roof' }, // точка есть, только пока зовут на крышу: game/game.ts, climb()
-  'ch1.ride.1': { fit: 'brake' }, 'ch1.tree.0': { item: 'saw' }, 'ch1.tree.1': { point: 'tree' }, 'ch1.go_on.0': { aboard: true },
+  'ch1.ride.1': { fit: 'brake', held: true }, 'ch1.tree.0': { item: 'saw' }, 'ch1.tree.1': { point: 'tree' }, 'ch1.go_on.0': { aboard: true },
   'ch2.gate.0': { item: 'crank_broken' }, 'ch2.iron.0': { point: 'iron', keen: true }, 'ch2.crank.0': { aboard: true, then: { fit: 'workbench' } }, 'ch2.winch.0': { point: 'winch', keen: true }, 'ch2.winch.1': { point: 'winch', keen: true },
   'ch2.steam.0': { fit: 'firebox' }, 'ch2.depart.0': { fit: 'handbrake' }, 'ch2.depart.1': { aboard: true }, 'ch2.depart.2': { fit: 'throttle' },
   'ch3.tunnel.0': { fit: 'throttle' }, 'ch3.mirror.0': { point: 'mirror', keen: true }, 'ch3.lamp.0': { item: 'spare_lamp', then: { point: 'lamp' }, keen: true, cave: 'in' }, 'ch3.lamp.1': { fit: 'lamp', car: 2, on: SCONCE, keen: true, cave: 'out' },
   'ch3.sit.0': { aboard: true, seat: true, keen: true }, 'ch3.leave.0': { aboard: true }, 'ch3.leave.1': { fit: 'throttle' },
-  'ch4.brake.0': { fit: 'brake' }, 'ch4.lever.0': { point: 'lever', keen: true }, 'ch4.board.0': { aboard: true }, 'ch4.board.1': { aboard: true, then: { fit: 'throttle', still: true } }, 'ch4.stock.0': { point: 'fuel', keen: true }, // топливо или колонка: game/game.ts, places()
+  'ch4.brake.0': { fit: 'brake', held: true }, 'ch4.lever.0': { point: 'lever', keen: true }, 'ch4.board.0': { aboard: true }, 'ch4.board.1': { aboard: true, then: { fit: 'throttle', still: true } }, 'ch4.stock.0': { point: 'fuel', keen: true }, // топливо или колонка: game/game.ts, places()
   'ch4.go.0': { aboard: true }, 'ch4.go.1': { aboard: true, then: { fit: 'firebox' } }, 'ch4.go.2': { aboard: true, then: { fit: 'throttle' } }, 'ch4.chase.0': { fit: 'firebox' },
   'ch5.come.0': { point: 'glass5' }, 'ch5.come.1': { point: 'entry5' }, 'ch5.check.0': { who: 'controller' }, 'ch5.home.0': { aboard: true }, 'ch5.home.1': { fit: 'throttle' }, 'ch5.light.1': { alight: true }, // у ожидания метки нет: место видно и так
 };
 /** Нет пара: дрова в сумке — к топке, нет — туда, где они лежат. */
 const FIRE: Want = { fit: 'firebox' }, LOGS: Want = { item: 'wood', then: FIRE };
+/** Рычаг тормоза повёрнут. */ export const BRAKED = 50;
 /** Отказ и вещь, в которой дело. */
 const BLAME: Record<string, Want> = { 'fail.handbrake': { fit: 'handbrake' }, 'fail.water': { point: 'column', word: 'prop.watertower' }, 'fail.fuel_low': { point: 'fuel' } };
 /** Вход на станцию главы 5 с дальнего торца, а смотрят в окно с другого. Ведём вокруг дома, вдоль очереди: угол, угол, дверь; кто уже внутри, того к лампе. Дом стоит по осям, x 7–15, z 144–162. */
@@ -65,7 +66,7 @@ export function createGoal(net: Net): Goal {
   /** Сходим: ступени на том конце вагона, куда смотрят, если другой не ближе на четыре метра. Из салона ведём к двери того конца, а не к ступеням за стеной. */
   const down = (out: Spot, me: NetEntity): boolean => { const c = car(me.frame), p = s.frames[me.frame]; let k = 1e9, z = 0; if (!c || !p) return false; for (const q of c.steps) { const l = Math.abs(q.z - me.z) + Math.abs(q.x - me.x) * 0.2 - 2 * Math.cos(me.yaw) * Math.sign(q.z - me.z); if (l < k) { k = l; z = q.z; toWorld(p, q.to[0]!, c.floor + 1, q.to[1]!, step3); } } if (k === 1e9) return false; const d = c.doors?.find((q) => q.id === (z > 0 ? 'front' : 'back')); if (d && Math.abs(z) > Math.abs(d.z) && (z > 0 ? me.z < d.z - 0.5 : me.z > d.z + 0.5)) toWorld(p, d.x, c.floor + 1.2, d.z, step3); return put(out, step3.x, step3.y, step3.z, me); };
   const at = (w: Want, out: Spot, me: NetEntity, points?: Points): boolean => {
-    if (w.still && s.train.v > 0.5) return false;
+    if (w.still && s.train.v > 0.5) return false; if (w.held && s.train.brake >= BRAKED) return false;
     if (w.who) { const e = look(Kind.monster, w.who, me); word = 'ui.goal.check5'; return !!e && !me.frame && put(out, e.wx, e.wy + 1.3, e.wz, me); }
     if (w.seat && me.frame) { // без своей половины билета садиться рано: сперва ведём к ней, за спинкой лавки её не видно
       const half = ['ticket_left', 'ticket_right'][(s.mates.find((m) => m.id === s.me)?.hero ?? 0) & 1]!, lost = s.self.slots.some((q) => q.n > 0 && s.items[q.item] === half) ? null : look(Kind.item, half, me);
