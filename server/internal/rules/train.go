@@ -154,7 +154,7 @@ func (r *Rules) showWindow(w *game.Entity) {
 func (r *Rules) smash(e *game.Entity, dmg float32, by *game.Entity) bool {
 	f := fixed(e)
 	r.emit(ev{what: proto.WhatBang, src: by.ID, dst: e.ID, at: e})
-	if r.latched(e) {
+	if r.latched(e) || r.frameGuard(e) {
 		return false
 	}
 	if f.Boards > 0 {

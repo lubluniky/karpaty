@@ -438,6 +438,10 @@ func (r *Rules) Tick(dt float32) {
 	r.light()
 	r.careTick(dt)
 	r.callTick(dt)
+	r.eventTick(dt)
+	for _, p := range r.g.Players {
+		r.heatRest(p, dt)
+	}
 	r.heroes(dt)
 	r.sitting()
 	r.drive(dt)
