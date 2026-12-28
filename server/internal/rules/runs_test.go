@@ -90,7 +90,7 @@ type runPair struct {
 
 var runPairs = []runPair{{"новички", 0, 0, true, false}, {"средние", 0.5, 0.5, true, false}, {"смешанная", 0.6, 0, true, false}, {"один с другом-ботом", 0.5, 0, false, true}, {"один без друга", 0.5, 0, false, false}}
 
-func playRun(t testing.TB, ch int, seed int64, k runPair) (out run) {
+func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (out run) {
 	out = run{Ch: ch, Seed: int(seed), Pair: k.name, Soon: -1, Extra: map[string]float64{}}
 	var g *game.Game
 	var r *Rules
@@ -144,7 +144,8 @@ func playRun(t testing.TB, ch int, seed int64, k runPair) (out run) {
 			b.skill = skills[i]
 			c.w[i].near = *runsNear
 		}
-		step = func() { c.play(t, 0.04) }
+		turns := c.turns(t)
+		step = func() { c.tick(t, turns) }
 		scale = func() map[string]float64 {
 			s := r.s.Ch2
 			n := func(b bool) float64 {
@@ -162,7 +163,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair) (out run) {
 			b.skill = skills[i]
 			b.deaf = max(0, 0.5-0.6*skills[i])
 		}
-		step = func() { c.through(t, l, 0.04, nil) }
+		step = func() { c.tick(t, func(i int, _ *bot) { l[i].ride() }) }
 		scale = func() map[string]float64 {
 			s := r.s.Ch3
 			m := map[string]float64{"shown": 0, "lit": 0}
@@ -258,6 +259,9 @@ func playRun(t testing.TB, ch int, seed int64, k runPair) (out run) {
 	}
 	was := r.Log
 	r.Log = func(what string, p *game.Player) {
+		if roster != nil {
+			roster.record(what)
+		}
 		if was != nil {
 			was(what, p)
 		}
@@ -313,7 +317,17 @@ func playRun(t testing.TB, ch int, seed int64, k runPair) (out run) {
 	}
 	at, since := "", g.Now
 	best := map[string]float64{}
-	for g.Now < 40*60 && !end() {
+	limit := 40 * 60
+	if roster != nil {
+		roster.choose(t, g, r)
+		limit = roster.Limit
+	}
+	// Every driver above advances exactly one tick. Bound attempts too:
+	// a paused world keeps ticking but its game clock does not advance.
+	for ticks := 0; ticks < limit*game.Rate && g.Now < float64(limit) && !end(); ticks++ {
+		if roster != nil {
+			roster.press(g)
+		}
 		step()
 		n := r.count.attackers
 		out.Most = max(out.Most, n)
@@ -339,6 +353,9 @@ func playRun(t testing.TB, ch int, seed int64, k runPair) (out run) {
 	out.Done = end()
 	if !out.Done {
 		out.Stuck = at
+		if roster != nil {
+			roster.Timeout = true
+		}
 	}
 	return
 }
@@ -370,7 +387,7 @@ func TestRuns(t *testing.T) {
 	for range runtime.GOMAXPROCS(0) {
 		wg.Go(func() {
 			for j := range jobs {
-				o := playRun(t, *runsOf, int64(*runsBy+j.i), j.k)
+				o := playRun(t, *runsOf, int64(*runsBy+j.i), j.k, nil)
 				raw, _ := json.Marshal(o)
 				mu.Lock()
 				if !o.Done {

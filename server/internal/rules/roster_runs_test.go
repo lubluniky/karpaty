@@ -1,0 +1,230 @@
+package rules
+
+import (
+	"encoding/json"
+	"flag"
+	"os"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+
+	"karpaty/internal/game"
+	"karpaty/internal/proto"
+)
+
+// Buttons count requests. Only the server journal confirms a use or a combo.
+type rosterMeter struct {
+	Buttons              [2]int
+	Uses, Combos, Events int
+	Night                map[string]int
+}
+
+func (m *rosterMeter) record(what string) {
+	switch {
+	case what == "ability":
+		m.Uses++
+	case what == "combo":
+		m.Combos++
+	case strings.HasPrefix(what, "night:"):
+		m.Events++
+		m.Night[what]++
+	}
+}
+
+func TestRosterRunsMeter(t *testing.T) {
+	m := rosterMeter{Night: map[string]int{}}
+	for _, what := range []string{"ability", "ability", "combo", "ability:held", "combo:echo", "night:offer", "night:offer", "night:take", "nightfall", "hurt"} {
+		m.record(what)
+	}
+	if m.Uses != 2 || m.Combos != 1 || m.Events != 3 || m.Night["night:offer"] != 2 || m.Night["night:take"] != 1 {
+		t.Fatalf("journal counts: %+v", m)
+	}
+}
+
+// A row is one fresh game. Pair is the ID in heroes.json; Who, Skill and
+// Buttons are in seat order, even when the characters swap places.
+type rosterRow struct {
+	Ch, Seed, Pair, Mode int
+	Who                  [2]uint8
+	Skill                [2]float64
+	Ability              bool
+	Limit                int
+	rosterMeter
+	Done, Timeout       bool
+	Stuck               string
+	Min                 float64
+	Falls, Wipes, Blows int
+}
+
+func (o *rosterRow) choose(t testing.TB, g *game.Game, r *Rules) {
+	if len(g.Players) != 2 || int(g.World.Chapter) != o.Ch {
+		t.Fatalf("chapter %d, players %d", g.World.Chapter, len(g.Players))
+	}
+	pair := r.d.roster.Pairs[o.Pair-1]
+	o.Who = [2]uint8{pair.A, pair.B}
+	if *rosterReverse {
+		o.Who[0], o.Who[1] = o.Who[1], o.Who[0]
+	}
+	a := g.Players[0]
+	g.Do(a, &proto.Act{Do: proto.DoMode, Has: proto.ActHasN, N: uint16(o.Mode)})
+	for _, p := range g.Players {
+		g.Do(p, &proto.Act{Do: proto.DoChoose, Has: proto.ActHasN | proto.ActHasItem, N: uint16(o.Who[p.Hero]), Item: 1})
+	}
+	g.Do(a, &proto.Act{Do: proto.DoChoose, Has: proto.ActHasItem, Item: 3})
+	for _, p := range g.Players {
+		if !p.Online || p.Who != o.Who[p.Hero] || p.Eye != 0 || int(g.World.Mode) != o.Mode {
+			t.Fatalf("choice failed: seat %d, who %d, eye %d, mode %d", p.Hero, p.Who, p.Eye, g.World.Mode)
+		}
+	}
+}
+
+// Both try together when ready, even if apart. Never consume a random
+// number from either bot or the world to schedule an attempt.
+func (o *rosterRow) press(g *game.Game) {
+	if !o.Ability || g.Tick == 0 || g.Tick%game.Rate != 0 {
+		return
+	}
+	for _, p := range g.Players {
+		if !p.Online || hero(p).Down > 0 || p.Self.Cool > 0 {
+			return
+		}
+	}
+	for _, p := range g.Players {
+		o.Buttons[p.Hero]++
+		g.Do(p, &proto.Act{Do: proto.DoAbility})
+	}
+}
+
+func (o *rosterRow) play(t testing.TB) {
+	o.Night = map[string]int{}
+	k := runPair{two: true, a: o.Skill[0], b: o.Skill[1]}
+	result := playRun(t, o.Ch, int64(o.Seed), k, o)
+	o.Done, o.Stuck, o.Min = result.Done, result.Stuck, result.Min
+	o.Falls, o.Wipes, o.Blows = len(result.Falls), result.Wipes, result.Blows
+}
+
+var (
+	rosterOut     = flag.String("rosterout", "", "enable TestRosterRuns and write JSONL to this path")
+	rosterPair    = flag.Int("rosterpair", 0, "pair ID in heroes.json (0: all)")
+	rosterMode    = flag.Int("rostermode", 0, "mode 1 or 2 (0: both)")
+	rosterReverse = flag.Bool("rosterreverse", false, "swap characters between seats")
+	rosterSkill   = flag.Float64("rosterskill", 0.5, "bot skill, 0 to 1")
+	rosterOther   = flag.Float64("rosterskill2", -1, "second bot skill (-1: same)")
+	rosterAbility = flag.String("rosterability", "on", "on, off, or both for matched games")
+	rosterLimit   = flag.Int("rosterseconds", 40*60, "time limit per game in seconds")
+)
+
+// TestRosterRuns reuses the two-player TestRuns drivers and their end markers.
+// From server, one game per pair, chapter and mode (150 JSON lines):
+//
+//	go test ./internal/rules -count=1 -timeout 25m -run '^TestRosterRuns$' -rosterout /tmp/rows.jsonl -runsn 1
+//
+// Add -chruns 1 -rosterpair 6 -rostermode 2 -runsfrom 17 -rosterskill 0.6
+// -rosterskill2 0 -rosterability both to compare two games on one seed.
+func TestRosterRuns(t *testing.T) {
+	if *rosterOut == "" {
+		t.Skip("no -rosterout")
+	}
+	skill := [2]float64{*rosterSkill, *rosterOther}
+	if skill[1] == -1 {
+		skill[1] = skill[0]
+	}
+	for _, v := range skill {
+		if !(v >= 0 && v <= 1) {
+			t.Fatal("bot skill must be in [0,1]")
+		}
+	}
+	if *runsOf < 0 || *runsOf > 5 || *rosterPair < 0 || *rosterPair > 15 || *rosterMode < 0 || *rosterMode > 2 || *runsN < 1 || *rosterLimit < 1 {
+		t.Fatal("expected chapter 0..5, pair 0..15, mode 0..2, positive seed count and timeout")
+	}
+	use, ok := map[string][]bool{"off": {false}, "on": {true}, "both": {false, true}}[*rosterAbility]
+	if !ok {
+		t.Fatal("-rosterability must be off, on or both")
+	}
+	f, err := os.Create(*rosterOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := json.NewEncoder(f)
+	jobs := make(chan rosterRow)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	rows, bad, timeouts := 0, 0, 0
+	for range min(2, runtime.GOMAXPROCS(0)) {
+		wg.Go(func() {
+			for row := range jobs {
+				row.play(t)
+				mu.Lock()
+				if err == nil {
+					err = enc.Encode(row)
+				}
+				rows++
+				if !row.Done {
+					bad++
+				}
+				if row.Timeout {
+					timeouts++
+				}
+				mu.Unlock()
+			}
+		})
+	}
+	rosterGrid(*runsOf, *rosterPair, *rosterMode, func(row rosterRow) {
+		row.Skill, row.Limit = skill, *rosterLimit
+		for n := range *runsN {
+			row.Seed = *runsBy + n
+			for _, row.Ability = range use {
+				jobs <- row
+			}
+		}
+	})
+	close(jobs)
+	wg.Wait()
+	if e := f.Close(); e != nil {
+		t.Error(e)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d games, %d incomplete (%d timeouts)", rows, bad, timeouts)
+	if bad > 0 {
+		t.Errorf("see %s for incomplete runs", *rosterOut)
+	}
+}
+
+func rosterGrid(ch, pair, mode int, visit func(rosterRow)) {
+	for c := 1; c <= 5; c++ {
+		if ch != 0 && ch != c {
+			continue
+		}
+		for p := 1; p <= 15; p++ {
+			if pair != 0 && pair != p {
+				continue
+			}
+			for m := 1; m <= 2; m++ {
+				if mode == 0 || mode == m {
+					visit(rosterRow{Ch: c, Pair: p, Mode: m})
+				}
+			}
+		}
+	}
+}
+
+func TestRosterRunsGrid(t *testing.T) {
+	seen := map[[3]int]int{}
+	rosterGrid(0, 0, 0, func(o rosterRow) { seen[[3]int{o.Ch, o.Pair, o.Mode}]++ })
+	if len(seen) != 150 {
+		t.Fatalf("got %d distinct games", len(seen))
+	}
+	rosterGrid(1, 6, 2, func(o rosterRow) { seen[[3]int{o.Ch, o.Pair, o.Mode}]++ })
+	for k, n := range seen {
+		want := 1
+		if k == [3]int{1, 6, 2} {
+			want = 2
+		}
+		if n != want {
+			t.Fatalf("game %v visited %d times, want %d", k, n, want)
+		}
+	}
+}
