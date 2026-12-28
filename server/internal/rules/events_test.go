@@ -20,6 +20,14 @@ func nightPair(t *testing.T, seed int64, mode uint8) (*Rules, *game.Player, *gam
 	return r, a, b
 }
 
+// These unit tests exercise specific encounters, independently of the draw.
+func cacheAndGlass(t *testing.T, seed int64, mode uint8) (*Rules, *game.Player, *game.Player) {
+	r, a, b := nightPair(t, seed, mode)
+	r.dealNight()
+	r.s.Deck.Plan[0] = [2]uint8{1, 3}
+	return r, a, b
+}
+
 // Exercise the hooks directly, without running the director or a second set of ticks.
 func nightTicks(r *Rules, n int) {
 	for range n {
@@ -113,7 +121,7 @@ func nightGather(t *testing.T, r *Rules, e *game.Entity) {
 
 func TestNightEventCache(t *testing.T) {
 	for _, mode := range []uint8{1, 2} {
-		r, a, b := nightPair(t, 11, mode)
+		r, a, b := cacheAndGlass(t, 11, mode)
 		ids := [2]string{"sign", "hut_stove"}
 		nightTicks(r, 1)
 		if r.prop(ids[0]).Fx != 0 || r.prop(ids[1]).Fx != 0 {
@@ -162,41 +170,27 @@ func TestNightEventChoice(t *testing.T) {
 		r, a, b := nightPair(t, 7, frame-1)
 		r.s.Quests[r.ch.quest("wood")].Done = true
 		nightTicks(r, 1)
-		var chest [4]*game.Entity
-		for _, f := range []uint8{2, 3} {
-			for _, e := range r.fix[f] {
-				if fixed(e).Place == "chest" {
-					chest[f] = e
-				}
-			}
-			if chest[f] == nil || chest[f].Fx != 19+f {
-				t.Fatalf("chest %d not offered", f)
-			}
-		}
-		e := chest[frame]
-		e.State |= buildOpen
+		partOffer(t, r)
+		r.s.Events.Offer = [2]uint8{40, 41}
+		e := r.eventChest(frame)
 		nightAim(r, a, e)
-		r.g.Put(b, 1, 0, 1.05, -2)
-		nightTicks(r, 13)
+		nightTicks(r, 14)
 		r.eventAbility(b)
-		nightTicks(r, 1)
-		r.eventAbility(a)
-		away(r, a, e)
-		r.eventAbility(b)
-		r.look(a.Entity, e.WX, e.WZ)
+		if e.Fx != 68+frame {
+			t.Fatal("ability took the offer")
+		}
 		b.Online = false
-		r.eventAbility(b)
+		r.operate(b, e)
 		b.Online = true
-		if e.Fx == 0 {
-			t.Fatal("early, own, stale or offline answer")
+		nightTicks(r, 14)
+		use(r.g, b, e)
+		if r.s.Deck.Mounted[0] != 38+frame || r.s.Deck.Parts != 1<<(frame-2) {
+			t.Fatal("wrong mounting")
 		}
-		r.eventAbility(b)
-		if chest[2].Fx != 0 || chest[3].Fx != 0 || e.State&buildOpen == 0 {
-			t.Fatal("choice not settled or lid closed")
-		}
-		nightAim(r, a, chest[5-frame])
+		nightAim(r, a, r.eventChest(5-frame))
 		nightTicks(r, 20)
-		r.eventAbility(b)
+		use(r.g, b, r.eventChest(5-frame))
+		r.g.Put(b, 1, 0, 1.05, -2)
 		h := hero(b)
 		h.Stamina, h.Warmth = 10, 10
 		r.s.Engine.Fire = 19
@@ -271,11 +265,16 @@ func TestNightEventGlass(t *testing.T) {
 		sec    int
 		damage uint16
 	}{{1, 22, 12}, {2, 15, 30}} {
-		r, _, _ := nightPair(t, 31, tc.mode)
+		r, _, _ := cacheAndGlass(t, 31, tc.mode)
 		w := nightGlass(t, r, 1150)
 		hp := w.HP
 		nightTicks(r, game.Rate*5)
 		r = nightReload(t, r)
+		// nightTicks runs only event hooks, without heroes() or return grace.
+		for _, p := range r.g.Players {
+			r.comeBack(p, hero(p))
+			hero(p).back = 0
+		}
 		w = r.g.Get(w.ID)
 		nightTicks(r, game.Rate*(tc.sec-5)-1)
 		if w.Fx != 23 || w.HP != hp {
@@ -294,7 +293,7 @@ func TestNightEventGlass(t *testing.T) {
 
 func TestNightEventClear(t *testing.T) {
 	for _, method := range []string{"light", "ability", "stop", "down", "broken", "boards", "help"} {
-		r, a, b := nightPair(t, 33, 1)
+		r, a, b := cacheAndGlass(t, 33, 1)
 		w := nightGlass(t, r, 1150)
 		old := w.HP
 		nightAim(r, a, w)
@@ -339,6 +338,8 @@ func TestNightEventChapters(t *testing.T) {
 			t.Fatal(err)
 		}
 		a.Loading, b.Loading = false, false
+		r.dealNight()
+		r.s.Deck.Legacy = true // old saves can still finish their cache and glass
 		ids := [2]string{"lift_scheme", "plate1"}
 		if chapter == 3 {
 			ids = [2]string{"guard3", "guard_keys"}
@@ -369,7 +370,7 @@ func TestNightEventChapters(t *testing.T) {
 			nightTicks(r, 1)
 			offered := false
 			for _, v := range r.fix[2] {
-				offered = offered || v.Fx == 21
+				offered = offered || fixed(v).Place == "chest" && v.Fx >= 40 && v.Fx <= 47
 			}
 			if !offered {
 				t.Fatal("missed second chance")
@@ -390,7 +391,7 @@ func TestNightEventSeed(t *testing.T) {
 	}
 	sites := map[string]bool{}
 	for seed := int64(1); seed <= 10; seed++ {
-		r, _, _ = nightPair(t, seed, 1)
+		r, _, _ = cacheAndGlass(t, seed, 1)
 		r.s.Quests[r.ch.quest("axe")].Done = true
 		nightTicks(r, 1)
 		e := nightSpot(t, r, [2]string{"sign", "hut_stove"})
@@ -435,6 +436,8 @@ func TestNightEventSurfaces(t *testing.T) {
 			if e == nil {
 				t.Fatalf("missing %s", id)
 			}
+			r.dealNight()
+			r.s.Deck.Legacy = true
 			r.s.Events.Cache = e.ID
 			nightTicks(r, 1)
 			if id == "sign" {
@@ -465,7 +468,7 @@ func TestNightEventSurfaces(t *testing.T) {
 // On load, Start reconstructs the list of windows by ID. The original
 // spawn order may differ when a chapter reuses entity IDs.
 func TestNightEventSchedule(t *testing.T) {
-	r, _, _ := nightPair(t, 8, 2)
+	r, _, _ := cacheAndGlass(t, 8, 2)
 	rideAt(r, 10)
 	r.s.Engine.S = 449
 	nightTicks(r, 1)
@@ -480,7 +483,7 @@ func TestNightEventSchedule(t *testing.T) {
 	}
 	r.count.attackers = 0
 	slices.Reverse(r.wins)
-	saved := nightReload(t, r)
+	saved := earlyResume(t, r)
 	w := nightGlass(t, r, 1150)
 	v := nightGlass(t, saved, 1150)
 	if w.ID != v.ID {
@@ -529,7 +532,7 @@ func TestNightEventLegacy(t *testing.T) {
 }
 
 func TestNightEventBeforeUnlock(t *testing.T) {
-	r, _, _ := nightPair(t, 11, 1)
+	r, _, _ := cacheAndGlass(t, 11, 1)
 	nightTicks(r, 1)
 	if r.s.Events.Cache == 0 || r.g.Get(r.s.Events.Cache).Fx != 0 {
 		t.Fatal("cache missing from plan or marked too early")
