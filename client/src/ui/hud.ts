@@ -183,7 +183,7 @@ export function createHud(parent: Element, net: Net): Hud {
       const rest = !any && restCh === s.chapter; if (rest && qSeen !== 'rest') { qSeen = 'rest'; age = 99; tQuest = 6; qT.set(t('ui.fin.rest')); qN.set(''); tail = t('ui.fin.stayed'); tip2 = hintOf = ''; }
       age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && (now === 'up' || age > hintAfter(qSeen) && age < 44 || q?.id === 'ch5.check' && age > 120 && (age - 120) % 45 < 12 || age > 14 && lasts(aim.step, mine?.state)); /* у проверки стоят дольше двух минут — та же подсказка тихо возвращается раз в 45 с; в пути домой она стоит, пока не сели */ const way = q && q.id === 'ch1.go_on' && q.step === 1 ? ahead() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
       hintUp = hintNow;
-      // Цель на экране всегда, так решено: в покое, лёжа и сразу после пробуждения она только бледнеет.
+      // Цель на экране всегда, так решено: в покое, лёжа и сразу после пробуждения она только бледнеет. Кроме чёрного экрана «03:33» (.hud.dawn): там её прячет style.css.
       const calm = after > 0 || fall.on || !open(); fQ.set(any || rest); fQC.set(calm); fCalm.set(calm);
     },
     dispose() { off(); ro.disconnect(); aids.dispose(); root.remove(); },

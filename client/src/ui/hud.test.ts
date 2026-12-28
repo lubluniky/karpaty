@@ -33,7 +33,7 @@ function stage(quest: string, step: number) {
   const entities = new Map([ent(1, Kind.player, 'hero'), ent(2, Kind.player, 'hero', { wx: 1 }), ent(3, Kind.build, 'workbench', { wx: 1 }), ent(4, Kind.build, 'brake', { frame: 1 })].map((e) => [e.id, e])), items = ['', 'wood', 'plank', 'nails'];
   const state = { me: 1, chapter: 1, entities, frames: [0, 11, 0, -11].map((z) => ({ x: 0, y: 0, z, yaw: 0, pitch: 0 })), items, recipes: ['plank'], types: [], world: { next: 0 }, train: { s: 1400, v: 9, brake: 0, throttle: 0 }, self: { hp: 100, hpMax: 100, stamina: 100, held: 0, slots: [] as { item: number; n: number }[] }, quests: [{ id: quest, step, n: 0, need: 1, done: false }], mates: [{ id: 1, name: 'Я', hero: 0, fig: 0, who: 1, online: true }, { id: 2, name: 'Леся', hero: 1, fig: 1, who: 5, online: true }] };
   const root = new Node(), hud = createHud(root as unknown as Element, { state, act() { /* сервера нет */ }, on: () => () => undefined } as unknown as Net), run = (sec: number) => { for (let i = 0; i < sec * 20; i++) hud.update(0.05); };
-  return { state, hud, run, title: () => root.find('quest').kids[0]!.textContent, hint: () => root.find('quest').kids[2]!.textContent, card: () => root.find('card') };
+  return { state, hud, run, title: () => root.find('quest').kids[0]!.textContent, hint: () => root.find('quest').kids[2]!.textContent, card: () => root.find('card'), quest: () => root.find('quest') };
 }
 const ROOF = 'Стукають згори: другий на дах', GUEST = 16;
 
@@ -70,4 +70,11 @@ test('сумка: чего не сделать самому, может дать
   const says = (...slots: { item: number; n: number }[]) => { s.state.self.slots = slots; draw(); return body.find('recipes').kids.map((r) => r.textContent.includes('може дати друг')); };
   assert.deepEqual(says({ item: 2, n: 2 }), [true, false, false], 'доски есть, гвоздей нет'); assert.deepEqual(says({ item: 1, n: 1 }, { item: 3, n: 4 }), [false, false, true], 'доски напилит сам, ткани нет');
   assert.deepEqual(says({ item: 1, n: 1 }, { item: 2, n: 2 }, { item: 3, n: 4 }, { item: 4, n: 2 }), [false, false, false], 'всего хватает'); s.state.mates[1]!.online = false; assert.deepEqual(says(), [false, false, false], 'друга нет в игре');
+});
+test('чёрный экран «03:33»: видно только голос, а цель выходит после пробуждения и лёжа остаётся', () => {
+  const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  /** Прячет ли style.css часть экрана (.quest, .radio), пока на .hud стоит state. */
+  const hides = (state: string, part: string): boolean => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(([, who, what]) => /opacity:0!important/.test(what!) && [...who!.matchAll(/\.hud\.(\w+)>:not\(([^)]*)\)/g)].some(([, on, but]) => on === state && !but!.split(',').includes(`.${part}`)));
+  assert.ok(hides('dawn', 'quest'), 'экран чёрный: цели нет'); assert.ok(!hides('dawn', 'radio'), 'голос слышно и видно'); assert.ok(!hides('down', 'quest'), 'лежачий цель видит, как раньше');
+  const s = stage('ch1.ride', 0); s.run(8); s.hud.woke(); s.run(0.1); assert.ok(s.quest().classList.contains('on') && s.quest().classList.contains('calm'), 'очнулись: цель на месте, но бледная'); assert.equal(s.title(), 'Не зупиняйтеся');
 });
