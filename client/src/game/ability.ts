@@ -59,7 +59,7 @@ export class Ability {
     if (e.what === What.combo) { this.reply.shut(); this.gifts.answer(e.n); this.audio.combo?.(e.n || pairOf(this.heard.who, this.mate), { a: this.spot(e.src), b: this.spot(e.dst), at }); return; }
     if (e.n === RANGER) this.gifts.whistle(e.frame, e.at.x, e.frame || e.has & EventHas.y ? e.y : this.ground(e.at.x, e.at.z), e.at.z);
     if (e.src === s.me) return; // свой жест и звук были в миг нажатия
-    this.audio.ability?.(e.n, false, at, e.frame > 0); this.gifts.start(1, e.n); this.reply.hear(e.n, s.ping / 1000);
+    this.audio.ability?.(e.n, false, at, e.frame > 0); (this.beings as { gesture?(e: Event): void }).gesture?.(e); this.gifts.start(1, e.n); this.reply.hear(e.n, s.ping / 1000);
   }
   /** Репетиция (cast.ts): всё, что вещи покажут в мире, видеокарта видит до первого кадра. Кнопке показывать нечего, эффекты добавят своё. */
   stage(to: Group): void { void to; }
