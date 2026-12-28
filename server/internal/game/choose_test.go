@@ -15,6 +15,7 @@ import (
 type noted struct {
 	Demo
 	told []uint16 // place·10 + Who
+	used int      // abilities the rules heard of
 }
 
 func (n *noted) Act(p *Player, a *proto.Act) {
@@ -22,6 +23,9 @@ func (n *noted) Act(p *Player, a *proto.Act) {
 		n.told = append(n.told, uint16(p.Hero)*10+a.N)
 		p.Loading, p.Paused, p.Blind = false, false, 0 // as the real ones do with any act
 		return
+	}
+	if a.Do == proto.DoAbility {
+		n.used++
 	}
 	n.Demo.Act(p, a)
 }
@@ -343,6 +347,63 @@ func TestChooseHelper(t *testing.T) {
 	b.take(1, 2)
 	b.ride(1)
 	b.want("may take the same", 3, 2, "[3,12]", false)
+}
+
+// The helper went away by itself: the next person must not find the place already dressed.
+func TestChooseAfterHelper(t *testing.T) {
+	b := newTable(t, cast, "")
+	b.in(0)
+	b.take(0, 3)
+	b.ride(0)
+	h := b.g.Enter("", 1)
+	h.Bot = true
+	b.g.Cast(h, 2)
+	b.g.Quit(h)
+	b.want("the helper has gone", 3, 0, "[3]", false)
+	p := b.in(1)
+	b.look(1, 0)
+	b.want("a person chooses", 3, 0, "[3]", true)
+	if p.Fig != 0 {
+		t.Error("in the figure of the helper")
+	}
+	b.take(1, 4)
+	b.ride(1)
+	b.want("and goes", 3, 4, "[3,14]", false)
+	// One who has settled stays who they are, whoever plays the place meanwhile.
+	b.g.Quit(p)
+	h = b.g.Enter("", 1)
+	h.Bot = true
+	b.g.Cast(h, 5)
+	b.g.Quit(h)
+	b.want("their own is kept", 3, 4, "[3,14]", false)
+}
+
+// Taken is not yet gone: a button pressed at the choice does nothing.
+func TestAbilityWaitsForTheChoice(t *testing.T) {
+	b := newTable(t, cast, "")
+	b.in(0)
+	b.in(1)
+	b.take(0, 3)
+	b.act(0, proto.DoAbility, 0, 0)
+	if b.n.used != 0 {
+		t.Error("an ability before the choice is over")
+	}
+	b.take(1, 2)
+	b.ride(0)
+	b.act(0, proto.DoAbility, 0, 0)
+	b.act(1, proto.DoAbility, 0, 0)
+	if b.n.used != 2 {
+		t.Errorf("%d abilities after it is over, wanted 2", b.n.used)
+	}
+	// The friend the server plays never settles, but may help.
+	c := newTable(t, cast, "")
+	h := c.g.Enter("", 1)
+	h.Bot = true
+	c.g.Cast(h, 2)
+	c.g.Do(h, &proto.Act{Do: proto.DoAbility})
+	if c.n.used != 1 {
+		t.Error("the helper is not let")
+	}
 }
 
 // Fx goes to everybody once when it changes, for one's own hero and for things too, and costs nothing while it does not.

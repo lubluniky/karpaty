@@ -63,6 +63,10 @@ func (g *Game) act(p *Player, a *proto.Act) {
 		g.choose(p, uint8(min(a.N, 255)), a.Item)
 	case proto.DoMode:
 		g.mode(uint8(min(a.N, 255)))
+	case proto.DoAbility:
+		if p.Bot || p.settled || p.Who == 0 { // taken is not yet gone
+			g.rules.Act(p, a)
+		}
 	default:
 		g.rules.Act(p, a)
 	}
