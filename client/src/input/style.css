@@ -4,3 +4,28 @@
 .stick i{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.30);border:1.5px solid rgba(255,255,255,.45)}
 .stick.run::before{border-color:rgba(255,197,132,.95);border-width:2px}
 .stick.run i{background:rgba(255,197,132,.55)}
+
+/* Вещь попутчика: над главной кнопкой. Силуэт наполняется снизу, пока она набирается. Кнопку рисует ui/hud.ts. */
+.pad.pad-ability{width:62px;height:62px;right:calc(var(--r) + 17px);bottom:calc(var(--b) + 172px);transition:border-color .3s,background-color .15s}
+.lefty .pad.pad-ability{right:auto;left:calc(var(--l) + 17px)}
+.pad-ability span{position:absolute;inset:0;display:grid;place-items:center}
+.pad-ability .ic{grid-area:1/1;width:54%;height:54%}
+.pad-ability .full{fill:rgba(255,255,255,.30);clip-path:inset(var(--e,0%) 0 0 0)}
+.pad-ability.empty .ic:not(.full){opacity:.34}
+.pad.pad-ability b{right:calc(100% + 8px)}.lefty .pad.pad-ability b{right:auto;left:calc(100% + 8px)}
+.pad-ability kbd{display:none}
+:root:not([data-input=touch]) .pad.pad-ability{width:52px;height:52px;right:var(--r);bottom:var(--b);background:none;border-color:transparent;pointer-events:none}
+:root:not([data-input=touch]) .lefty .pad.pad-ability{right:auto;left:var(--l)}
+:root:not([data-input=touch]) .pad-ability .ic{width:64%;height:64%}
+:root:not([data-input=touch]) .pad-ability kbd{display:block;position:absolute;right:-5px;bottom:-3px;border:1.500px solid currentColor;border-radius:4px;padding:1px 5px;font:600 12px/1.2 Sofia;background:rgba(9,12,15,.6)}
+/* Готова: один взмах, как рукой издалека. */
+.pad-ability.ready span{animation:gift-ready .9s ease-out 1}
+@keyframes gift-ready{0%{transform:none}22%{transform:rotate(-13deg) translateY(-2px)}48%{transform:rotate(9deg)}72%{transform:rotate(-4deg)}100%{transform:none}}
+/* Второй нажал своё: вещь чуть дрожит в руке, дважды в секунду с передышкой. */
+.pad-ability.asks{border-color:rgba(255,197,132,.62)}
+.pad-ability.asks span{animation:gift-asks .95s linear infinite}
+@keyframes gift-asks{0%,46%,100%{transform:none}6%,22%,38%{transform:translateX(-1.200px) rotate(-2.500deg)}14%,30%{transform:translateX(1.200px) rotate(2.500deg)}}
+/* Рано: серая и короткий толчок вбок. */
+.pad-ability.no{animation:gift-no .45s linear 1}.pad-ability.no .ic{color:#8d9296}
+@keyframes gift-no{0%,100%{transform:none;filter:grayscale(1) brightness(.7)}20%,60%{transform:translateX(-3px);filter:grayscale(1) brightness(.7)}40%,80%{transform:translateX(3px)}}
+@media (prefers-reduced-motion:reduce){.pad-ability span,.pad-ability.no,.pad-ability.ready span,.pad-ability.asks span{animation:none}}
