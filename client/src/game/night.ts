@@ -7,7 +7,7 @@ import type { Art, Audio } from './art.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import { ease } from './math.ts';
-import { CALL, draught, held, lampOf, lure, nightly, offered, omen, shift, sideOf, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
+import { CALL, chestKey, draught, held, lampOf, lure, nightly, offered, omen, shift, sideOf, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
 import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
 import type { Ui } from '../ui/types.ts';
@@ -15,6 +15,8 @@ import type { Ui } from '../ui/types.ts';
 interface Mark { v: Seen; fx: number; t: number; beat: number; seen: number; near: number; pane: string; /** когда подать голос, −1 — уже */ due: number }
 /** Чемодан на месте сундука: закрытый и раскрытый. Модели и лист те же, что у багажа на полках. До первого кадра игры видны оба: так их проходит репетиция (cast.ts). */
 interface Box { root: Group; shut: Object3D; open: Object3D; v: Seen | null }
+/** Докуда фонарь достаёт до вещи по правилам: окно 6 м, крышка сундука 3 м (data/night-events.json). */
+const REACH = 6.4, LID = 3.3;
 const SIZE = 1.4, FAR = 40, UP = new Vector3(0, 1, 0);
 
 export class Night {
@@ -86,8 +88,11 @@ export class Night {
   private me(): NetEntity | undefined { const s = this.net.state; return s.entities.get(s.me); }
   /** Чей-то фонарь смотрит на вещь: мой — по взгляду, второго — по тому, куда он повёрнут. */
   beam(v: Seen): boolean { return this.mine(v) || this.other(v); }
-  mine(v: Seen): boolean { const s = this.me(); if (!s || (s.state & 1) === 0 || s.frame !== v.e.frame) return false; const q = this.q.set(v.x, v.y, v.z).sub(this.eyes.pos), d = q.length(); return d < 6.5 && q.dot(this.eyes.dir) > 0.92 * d; }
-  other(v: Seen): boolean { const m = this.beings.mate, e = m?.e; if (!e || (e.state & 3) !== 1 || e.frame !== v.e.frame) return false; const x = v.e.x - e.x, z = v.e.z - e.z, d = Math.hypot(x, z); return d < 6.5 && x * Math.sin(e.yaw) + z * Math.cos(e.yaw) > 0.88 * d; }
+  mine(v: Seen, far = REACH): boolean { const s = this.me(); if (!s || (s.state & 1) === 0 || s.frame !== v.e.frame) return false; const q = this.q.set(v.x, v.y, v.z).sub(this.eyes.pos), d = q.length(); return d < far && q.dot(this.eyes.dir) > 0.92 * d; }
+  other(v: Seen, far = REACH): boolean { const m = this.beings.mate, e = m?.e; if (!e || (e.state & 3) !== 1 || e.frame !== v.e.frame) return false; const x = v.e.x - e.x, z = v.e.z - e.z, d = Math.hypot(x, z); return d < far && x * Math.sin(e.yaw) + z * Math.cos(e.yaw) > 0.88 * d; }
+
+  /** Слова кнопки у сундука. */
+  key(v: Seen): string { return chestKey(v.e.fx, this.mine(v, LID), this.other(v, LID)); }
 
   /** Мест четыре: сперва живое событие, потом сундуки и следы, из равных — ближнее. */
   private light(line: Mark[]): void {

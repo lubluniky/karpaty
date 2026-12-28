@@ -7,7 +7,6 @@ import type { Action, Net } from '../net/types.ts';
 import type { ActionHint, Ui } from '../ui/types.ts';
 import type { World } from '../world/types.ts';
 import { bench, turned, winch } from './craft.ts';
-import { chestKey } from './omen.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, PEACE, RECIPES } from './data.ts';
@@ -107,7 +106,7 @@ export class Reach {
     const mine = this.net.state.entities.get(this.net.state.me)?.target === v.id; if (part(v) !== this.sawn) { this.sawn = part(v); if (mine) { this.dry = this.tries = 0; return; } } if ((this.dry += dt) < (mine ? 1.3 : 0.5)) return; // ход мог идти и от рук напарника
     this.dry = 0; if (++this.tries > 3) { this.hold = 0; return; } const a = this.clean(Do.use); a.id = v.id; this.net.act(a);
   }
-  /** Кто светит на сундук: от этого зависят слова кнопки. */ night: { mine(v: Seen): boolean; other(v: Seen): boolean } | null = null;
+  /** Кто светит на сундук: от этого зависят слова кнопки. */ night: { key(v: Seen): string } | null = null;
   private key(): string {
     const t = this.net.state.train, s = this.seen;
     switch (this.deed) {
@@ -121,7 +120,7 @@ export class Reach {
       case 'door': return s && s.e.state & 2 ? 'act.door.close' : 'act.door.open';
       case 'radio': return this.want.has('radio') ? 'act.radio' : 'act.radio.ask'; // ответили — дальше рацией спрашивают совета
       case 'use': return !s || s.name === 'table5' ? 'act.turn' : s.name === 'place1' ? 'act.tag' : s.name === 'lever' || s.name === 'watertower' || s.name === 'lamp' ? `act.use.${s.name}` : 'act.use';
-      case 'open': return s && this.night ? chestKey(s.e.fx, this.night.mine(s), this.night.other(s)) : 'act.open';
+      case 'open': return s && this.night ? this.night.key(s) : 'act.open';
       default: return `act.${this.deed}`;
     }
   }

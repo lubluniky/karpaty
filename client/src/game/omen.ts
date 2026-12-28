@@ -19,10 +19,10 @@ export function shift(was: number, now: number, late: boolean): { say: number | 
   return { say: loud ? now : sang ? 0 : null, fresh: !(offered(was) && offered(was) === offered(now)) };
 }
 
-/** Во сколько раз плафон ярче своей обычной силы. turn — чья очередь: у кабины 0, у остальных 1. */
+/** Во сколько раз плафон ярче своей обычной силы: движок режет её на единице, поэтому пульс идёт вниз. turn — чья очередь: у кабины 0, у остальных 1. */
 export function lampOf(fx: number, t: number, seed: number, turn: 0 | 1): number {
   if (fx === 26) return sag(t, seed); if (fx === 27) return steady(t);
-  if (fx === 30 || fx === 37) { const k = (t / CALL + turn * 0.5) % 1; return 1 + (0.55 + 0.95 * smooth(0, 0.08, k) * (1 - smooth(0.3, 0.55, k)) - 1) * smooth(0, 0.4, t); }
+  if (fx === 30 || fx === 37) { const k = (t / CALL + turn * 0.5) % 1; return 1 + (0.35 + 0.65 * smooth(0, 0.08, k) * (1 - smooth(0.3, 0.55, k)) - 1) * smooth(0, 0.4, t); }
   if (fx === 60) return 1 - (0.42 + 0.1 * Math.sin(t * 2.3) + 0.06 * Math.sin(t * 7.9)) * smooth(0, 0.6, t);
   return 1;
 }
@@ -37,12 +37,16 @@ const beat = (t: number, every: number): number => drum(t % every);
 /** Вид самой вещи; false — этот признак живёт в стекле или в лампе, отсвета у вещи нет. frame — вагон: в мастерской железо и холод, в салоне дерево и тепло. */
 export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
   const breath = 0.5 + 0.5 * Math.sin(t * 2.6 - 1.5), side = frame === 3 ? COOL : WARM;
-  if (offered(fx)) return held(fx) ? set(out, side, 3, 1.7, 0.2, 0) : set(out, side, 1.1 + 0.9 * breath, 1.5, 0.1, 0);
+  if (offered(fx)) return held(fx) ? set(out, side, 3, 1.7, 0.02, 0) : set(out, side, 1.1 + 0.9 * breath, 1.5, 0.02, 0);
   switch (fx) {
     case 20: return set(out, PALE, 0.3 + 1.6 * beat(t, 2.6), 0.9, 0.5, 0.014 * beat(t, 2.6));
     case 21: return set(out, WARM, 0.6 + 0.8 * beat(t, 3.4), 0.85, 0.12, 0.008 * beat(t, 3.4));
     case 22: return set(out, COOL, 0.6 + 0.8 * beat(t, 3.1), 0.85, 0.25, 0.008 * beat(t, 3.1));
-    case 30: case 37: return set(out, WARM, 1.6 + 0.8 * breath, 0.95, 0.05, 0);
+    // Свет через запотевшее стекло ложится на раму и шторы: с другого конца вагона самого пятна не видно.
+    case 23: case 35: return set(out, COOL, 0.7 + 0.7 * breath, 1, 0.02, 0);
+    case 24: return set(out, PALE, 1.8, 1, 0.02, 0);
+    case 61: return set(out, COOL, 0.8, 1, 0.05, 0);
+    case 30: case 37: return set(out, WARM, 5 + 2.5 * breath, 1.05, 0.01, 0);
     case 32: return set(out, AMBER, 0.5 + 1.2 * beat(t, 2.4), 0.6, 0.2, 0.008 * beat(t, 2.4));
     case 33: return set(out, PALE, 0.7, 0.6, 0.5, 0.004 + 0.004 * breath);
     case 34: return set(out, COOL, 0.45 + 0.3 * breath, 1, 0.1, 0.007 * (0.4 + 0.6 * breath));
