@@ -215,3 +215,30 @@ func TestRosterReactCare(t *testing.T) {
 		t.Fatal("did not treat the visible friend")
 	}
 }
+
+// A step can bring the attacker into reach at the very end of a visible
+// windup. A player can notice the warning before it gets close enough.
+func TestRosterReactStep(t *testing.T) {
+	g, r, p, q := castForTest(t, stoker, traveller)
+	g.Put(p, 0, 22, 0, 92)
+	g.Put(q, 0, 22, 0, 98)
+	e := r.appear(modeCome, 22, 89.1)
+	e.State, e.Target = monWindup, p.ID
+	r.look(p.Entity, e.WX, e.WZ)
+	o := rosterRow{Ch: 1, React: true, Ability: true, Skill: [2]float64{0.5, 0.5}}
+	for i := range 8 {
+		g.SetFrame(e, 0, 22, 0, 89.1+float32(i)*0.125)
+		if !g.Sees(p.WX, p.WZ, e.WX, e.WZ) {
+			t.Fatalf("test needs a clear path at step %d", i)
+		}
+		observeRoster(&o, g, r, 1)
+	}
+	if o.Buttons != [2]int{} {
+		t.Fatal("spent before the attacker came within reach")
+	}
+	g.SetFrame(e, 0, 22, 0, 90.2)
+	observeRoster(&o, g, r, 1)
+	if o.Buttons != [2]int{1, 0} {
+		t.Fatalf("started thinking only after the step: now=%v pending=%+v visible=%v", g.Now, o.pending, rosterVisible(r, p, e))
+	}
+}

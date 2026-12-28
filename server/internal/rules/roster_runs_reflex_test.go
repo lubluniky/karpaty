@@ -35,13 +35,15 @@ func rosterVisible(r *Rules, p *game.Player, e *game.Entity) bool {
 	return r.sees(p, e, d) && (d >= 3 || r.g.Sees(p.WX, p.WZ, e.WX, e.WZ))
 }
 
-func rosterNotice(r *Rules, p *game.Player) rosterCue {
+// Separate noticing a windup from committing to a press. While a visible
+// attacker steps closer the reaction clock runs, but it may still miss.
+func rosterNotice(r *Rules, p *game.Player) (cue rosterCue, withinReach bool) {
 	if !r.up(p) || p.Paused || p.Self.Cool > 0 || hero(p).hands.on || r.ticket(p.Self.Held) && !r.shown() {
-		return rosterCue{}
+		return rosterCue{}, false
 	}
 	d := r.d.roster.person(p.Who)
 	if d == nil {
-		return rosterCue{}
+		return rosterCue{}, false
 	}
 	// The dressing goes to the worse hurt of the two, friend on ties.
 	patient := p
@@ -51,6 +53,7 @@ func rosterNotice(r *Rules, p *game.Player) rosterCue {
 		}
 	}
 	var help rosterCue
+	var helpNear bool
 	for _, e := range r.mons {
 		// State and Target are replicated. Do not ask the AI about its
 		// intended prey, remaining windup, or whether the blow will land.
@@ -64,9 +67,10 @@ func rosterNotice(r *Rules, p *game.Player) rosterCue {
 				continue
 			}
 		}
-		if between(e, target.Entity) > r.d.md(e.Type).Reach+e.R+target.R || abs32(e.WY-target.WY) >= 1.6 {
+		if abs32(e.WY-target.WY) >= 1.6 || r.apart(e, target.Entity) || e.Frame == 0 && r.g.Walled(e.WX, e.WZ, target.WX, target.WZ) {
 			continue
 		}
+		near := between(e, target.Entity) <= r.d.md(e.Type).Reach+e.R+target.R
 		dist := between(p.Entity, e)
 		switch p.Who {
 		case traveller:
@@ -92,17 +96,17 @@ func rosterNotice(r *Rules, p *game.Player) rosterCue {
 		}
 		cue := rosterCue{e.ID, target.ID}
 		if target == p {
-			return cue
+			return cue, near
 		}
-		help = cue
+		help, helpNear = cue, near
 	}
 	if help.target != 0 {
-		return help
+		return help, helpNear
 	}
 	if p.Who == medic && float32(patient.HP) <= r.d.Hero.HP-d.Heal {
-		return rosterCue{target: patient.ID}
+		return rosterCue{target: patient.ID}, true
 	}
-	return rosterCue{}
+	return rosterCue{}, false
 }
 
 func (o *rosterRow) react(g *game.Game, r *Rules) {
@@ -114,14 +118,14 @@ func (o *rosterRow) react(g *game.Game, r *Rules) {
 	priority := 0
 	for _, p := range g.Players {
 		k := &o.pending[p.Hero]
-		cue := rosterNotice(r, p)
+		cue, withinReach := rosterNotice(r, p)
 		if cue != k.cue {
 			*k = rosterReaction{cue: cue, since: g.Now}
 			continue
 		}
 		// 450 ms for a beginner, 325 ms at medium, 200 ms at full
 		// skill, rounded up to the next simulation tick.
-		if cue.target == 0 || k.answered || g.Now-k.since < 0.45-0.25*o.Skill[p.Hero] {
+		if !withinReach || k.answered || g.Now-k.since < 0.45-0.25*o.Skill[p.Hero] {
 			continue
 		}
 		rank := 1 // first aid
