@@ -1,6 +1,6 @@
 // Упавший напарник вдвоём на настоящем сервере: лежит сразу после загрузки сохранения, лежит у другого после входа заново, поднимают по телу, встаёт.
 //   tools/qa/gpu.sh down --run 'node tools/qa/down.mjs save-depart.json'   [--only track,cab] [--places папка с местами прошлого прогона out/места-N.json: минутой быстрее]   → out/down-<место>-<кто лёг>-<миг>-<чей экран>.jpg
-// Место и падение ставим правкой сохранения, остальное настоящее. Код 1: кость выше или ниже земли, кнопки нет на теле, есть спиной к нему, не встал.
+// Место и падение ставим правкой сохранения, остальное настоящее. Код 1: кость выше или ниже земли, кнопки нет на теле, нет её у ног (до 1,5 м) при любом повороте, есть спиной к дальнему, не встал.
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -42,7 +42,7 @@ async function scene(name, who) {
   try {
     await sleep(700); const a = await probe(p); await sleep(250); await shot('1-загрузка'); console.log(tag, 'после загрузки', JSON.stringify(a)); const say = (t) => bad.push(`${tag}: ${t}`);
     if (!a.down) say('сервер не считает упавшим'); if ((a.bones.head.length === 3) !== (d[0] > 0)) say('лежит не там, куда положили'); for (const [n, [y]] of Object.entries(a.bones)) if (y < -0.12 || y > (n.startsWith('hand') ? 0.6 : 0.42)) say(`${n} на ${y} м от пола`);
-    if (name === 'far') return; for (const k of ['голова', 'пояс', 'ноги']) if (a.deeds[k] !== 'revive' && a.dist < 1.8) say(`кнопки нет: ${k} (${a.deeds[k]})`); if (a.deeds.спиной === 'revive') say('кнопка есть, а стоят спиной');
+    if (name === 'far') return; for (const k of ['голова', 'пояс', 'ноги']) if (a.deeds[k] !== 'revive' && a.dist < 1.8) say(`кнопки нет: ${k} (${a.deeds[k]})`); if (a.dist < 1.4 && a.deeds.спиной !== 'revive') say('лежит у ног, а спиной к нему кнопки нет'); if (a.dist > 1.6 && a.deeds.спиной === 'revive') say('кнопка есть, а стоят спиной');
     if (name === 'saloon' || name === 'track') { // оба входят заново: сначала упавший (спасатель смотрит), потом спасатель
       await two[who].close(); await sleep(500); const c = await probe(p); if (c.bones.head[0] > 0.42) say(`упавший вышел, а тело встало: ${c.bones.head[0]}`); two[who] = await enter(h.url, who); await sleep(600); const e = await probe(p); if (!e.down || e.bones.head[0] > 0.42) say(`упавший вошёл заново и стоит: ${JSON.stringify(e.bones.head)}`); await shot('2-он-вошёл');
       await two[me].close(); p = two[me] = await enter(h.url, me); await sleep(300); const f = await probe(p); console.log(tag, 'спасатель вошёл заново', JSON.stringify(f)); if (!f.down || f.bones.head[0] > 0.42) say(`спасатель вошёл заново, а напарник стоит; журнал: ${readFileSync(`${save}.log`, 'utf8').trim().split('\n').slice(-12).join(' | ')}`); await sleep(200); await shot('3-я-вошёл');
