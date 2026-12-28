@@ -194,13 +194,13 @@ def _(r, i):
 
 
 # ——— вещь зовёт: окно ответа и луч на экране выбора ———
-def hum(who, sec=2.4):
+def hum(who, sec=2.4, lufs=-36):
     def d(fn):
         def g(r, i):
             q = Ring(sec)
             fn(r, q)
             return q.x
-        return sound(f'hum.{who}', group='hero', lufs=-36, loop=True, ref=2)(g)
+        return sound(f'hum.{who}', group='hero', lufs=lufs, loop=True, ref=2)(g)
     return d
 
 
@@ -220,14 +220,14 @@ def _(r, q):
     q.add(whistle(r, ((0, 1130), (.6, 1040)), .7, 1.1, [(0, 0), (.3, .35), (.7, 0)]), 1.35, .7)
 
 
-@hum('gauze')
+@hum('gauze', lufs=-41)
 def _(r, q):
     for t, k in ((.05, 0), (.8, 3), (1.6, 1)):
         q.add(hp(unit(cloth(k)), 400), t, r.uniform(.6, 1))
     q.add(rip(r, .12, 2200, 3000), 1.25, .25)
 
 
-@hum('dynamo')
+@hum('dynamo', lufs=-39)
 def _(r, q):
     for t in (.1, 1.2):
         q.add(ratchet(r, .55, [(0, 14), (.55, 6)]), t, .8)
@@ -239,7 +239,7 @@ def _(r, q):
         q.add(ping(r, list(np.array([1980, 2700, 4100, 5900]) * r.uniform(.93, 1.08)), [.3, .22, .14, .08]), t, r.uniform(.25, .8))
 
 
-@hum('watch')
+@hum('watch', lufs=-34)
 def _(r, q):
     for k in range(12):
         q.add(tick(r, 1 if k % 2 else .93), .05 + k * .2, 1 if k % 2 else .75)
@@ -329,7 +329,7 @@ def _(r, i):
     return mix(*o)
 
 
-@sound('pair.breath', 2, group='pair', lufs=-25, flat=1)
+@sound('pair.breath', 2, group='pair', lufs=-23, flat=1)
 def _(r, i):
     """5: ровно дышится. Широкий медленный выдох, под ним колёса, ни одного тона."""
     return mix((0, exhale(r, 1.25, .95)), (1.5, exhale(r, .8, 1.35, 1.6) * .5), (0, beat(r, .38)), (1.4, beat(r, .38)))
@@ -363,10 +363,10 @@ def _(r, i):
     return mix(*o)
 
 
-@sound('pair.rhythm', 1, group='pair', lufs=-23, flat=1)
+@sound('pair.rhythm', 1, group='pair', lufs=-20, flat=1)
 def _(r, i):
     """9: работаем в такт. Сухие щелчки четыре раза в секунду, на сильную долю — короткий свист."""
-    o = [(k * .25, tick(r, .85 if k % 4 == 0 else 1, 1 if k % 4 == 0 else .55)) for k in range(8)]
+    o = [(k * .25, tick(r, .85 if k % 4 == 0 else 1, 1 if k % 4 == 0 else .9)) for k in range(8)]
     for t, f in ((0, 1460), (1., 1460)):
         o.append((t, whistle(r, ((0, f * .94), (.05, f), (.16, f * .99)), .17, .2, [(0, 0), (.015, 1), (.1, .8), (.17, 0)]) * .8))
     return mix(*o)
