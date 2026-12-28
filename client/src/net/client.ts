@@ -51,6 +51,8 @@ export class NetClient implements Net {
   private url: string;
   private ws: WebSocket | null = null;
   private hello = P.newHello();
+  /** Половину билета взяли у нас из-под руки: на другую пересаживаемся сами, но один раз. */
+  private swapped = false;
   /** Хранилище бывает закрыто, а вернуться после обрыва надо на своё место. */
   private token = '';
   private wanted = false;
@@ -285,6 +287,7 @@ export class NetClient implements Net {
         }
         case P.STag.Refuse: {
           const m = P.readRefuse(r, P.newRefuse());
+          if (m.reason === 'hero_taken' && !this.swapped && !this.token && !store.get(this.hello.hero)) { this.swapped = true; void this.swap(); break; }
           this.wanted = false;
           this.link('refused', m.reason === 'version' && reloaded() ? 'reload' : m.reason);
           break;
@@ -292,6 +295,14 @@ export class NetClient implements Net {
         default: throw new RangeError(`метка ${tag}`);
       }
     }
+  }
+
+  /** Место заняли, пока мы нажимали: если второе свободно, садимся туда. У кого есть ключ от места, тот его и ждёт. */
+  private async swap(): Promise<void> {
+    const ws = this.ws, other = 1 - this.hello.hero; this.ws = null; this.retryAt = 0; ws?.close(); let free = false;
+    try { free = ((await (await fetch('./stats', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).json()) as { seats?: string[] }).seats?.[other] === ''; } catch { /* не узнали — значит, решает человек */ }
+    if (!this.wanted) return;
+    if (free) { this.hello.hero = other; this.open(); } else { this.wanted = false; this.link('refused', 'hero_taken'); }
   }
 
   private apply(m: P.Snap, now: number): void {
