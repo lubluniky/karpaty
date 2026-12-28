@@ -30,6 +30,7 @@ type Ent struct {
 	Target       uint16
 	Pitch        float32
 	R            uint8
+	Fx           uint8
 }
 
 type Bot struct {
@@ -281,6 +282,9 @@ func (b *Bot) ent(m *proto.Ent) {
 	}
 	if m.Has&proto.EntHasPitch != 0 {
 		e.Pitch = m.Pitch
+	}
+	if m.Has&proto.EntHasFx != 0 {
+		e.Fx = m.Fx
 	}
 	if m.Has&proto.EntHasValue != 0 {
 		e.Value = m.Value

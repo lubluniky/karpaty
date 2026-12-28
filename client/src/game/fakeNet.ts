@@ -25,7 +25,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
   const R4: RailPoint = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }, railAt = (s: number, out: V3) => { if (!world) return; railPoint(world.data.rail, s, R4); out.x = R4.x; out.y = R4.y; out.z = R4.z; };
 
   const spawn = (kind: number, name: string, frame: number, x: number, y: number, z: number, hp = 1, type = TYPES.indexOf(name)): NetEntity => {
-    const e: NetEntity = { id: next++, kind, type, typeName: name, frame, x, y, z, yaw: 0, pitch: 0, wx: 0, wy: 0, wz: 0, wyaw: 0, speed: 0, anim: 0, animSeq: 0, hp, hpMax: hp, state: 0, value: 0, target: 0, owner: 0, r: 0.35 };
+    const e: NetEntity = { id: next++, kind, type, typeName: name, frame, x, y, z, yaw: 0, pitch: 0, wx: 0, wy: 0, wz: 0, wyaw: 0, speed: 0, anim: 0, animSeq: 0, fx: 0, hp, hpMax: hp, state: 0, value: 0, target: 0, owner: 0, r: 0.35 };
     state.entities.set(e.id, e); fire('spawn', e); return e;
   };
   const vanish = (e: NetEntity) => { state.entities.delete(e.id); minds.delete(e.id); fire('vanish', e); };
@@ -143,7 +143,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
       const c = car(f)!; for (const q of c.fittings) { const e = spawn(Kind.build, q.id, f, q.at[0], q.at[1], q.at[2]); e.yaw = q.yaw; if (q.id === 'lamp') e.state = 1; if (q.id === 'firebox') { e.state = 1; box = e; } }
       for (const w of c.windows ?? []) spawn(Kind.build, 'window', f, w.x, w.y, w.z, BUILDS.window!.hp ?? 30).yaw = w.x > 0 ? Math.PI / 2 : -Math.PI / 2; for (const d of c.doors ?? []) { const e = spawn(Kind.build, 'door', f, d.x, c.floor, d.z, 120); e.state = 2; e.yaw = d.yaw; }
     }
-    state.mates = [{ id: me.id, name: 'Я', hero: type, fig: type, online: true }]; if (mate) state.mates.push({ id: mate.id, name: 'Друг', hero: 1 - type, fig: 1 - type, online: true });
+    state.mates = [{ id: me.id, name: 'Я', hero: type, fig: type, online: true, who: 0, eye: 0 }]; if (mate) state.mates.push({ id: mate.id, name: 'Друг', hero: 1 - type, fig: 1 - type, online: true, who: 0, eye: 0 });
     // Ель на путях — как у сервера: в точке tree, вдоль рельсов.
     const tree = world.point('tree'); if (tree) spawn(Kind.prop, 'fallen_tree', 0, tree.x, 0, tree.z, 100).yaw = tree.yaw ?? 0;
     if (o.dawn !== undefined) spawn(Kind.prop, 'dawn', 2, 0, 1.05, 0).state = o.dawn;

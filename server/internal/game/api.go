@@ -53,6 +53,7 @@ type Entity struct {
 	State      uint16 // free bits, for the look: 1 burning, 2 armed, … see docs/story/state.md
 	Value      uint16 // one number for the look: fuel, size of a pile, level
 	Target     uint16 // whom it looks at
+	Fx         uint8  // what works on it now, for the look: 0 nothing, 1–6 an ability, 100+n the combo of pair n, the rest is up to the rules. Not saved
 	Owner      uint16
 	R          float32 // radius; 0: nobody bumps into it
 	Long       float32 // half the length of a wall, across Yaw; 0 is a round thing of radius R
@@ -86,6 +87,8 @@ type Player struct {
 	Name   string
 	Hero   uint8 // the seat and the jacket: 0 mustard, 1 blue
 	Fig    uint8 // the figure: 0 a man, 1 a woman
+	Who    uint8 // the hero of data/heroes.json, 1–6; 0: not chosen yet, which is legal. See choose.go
+	Eye    uint8 // whom their light is on while they choose; 0: the choice is over or has not begun. Not saved
 	Online bool
 	Self   proto.Self
 	Quests []proto.Quest

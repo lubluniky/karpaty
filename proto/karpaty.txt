@@ -8,7 +8,7 @@
 # местное: начало посередине вагона на уровне рельса, +Z вперёд по ходу.
 # T[] — список. T[*] — список, который в TS читается в старые объекты, без мусора.
 # «?» — поле шлётся, только когда поднят его бит в has. Числа из нескольких байт — little endian.
-version 4
+version 5
 
 enum Kind none player monster build item prop
 # stop — стоим, depart — тронулись, но ещё можно запрыгнуть, ride — едем, arrive — конец главы
@@ -16,8 +16,8 @@ enum Phase stop depart ride arrive
 enum Weather clear fog rain snow storm wind
 # Первые 17 — договор с client/src/art, порядок не менять, новые только в конец.
 enum Anim idle walk run chop attack gather hit down revive warm dodge die special stunned sit cheer build crouch throw carry stare gallop climb hang bang crawl stoke pull aim shoot peek beckon point flee sleep wake talk
-enum Do attack use pick work craft build demolish equip drop eat revive give talk light throttle brake stoke whistle door ready emote dodge move_item throw answer pause
-enum What none hit miss die spawn vanish chop pry pick craft build broke door eat heal down revive scream whisper say radio toast sound quest chapter depart arrive whistle stoke steam bang climb board fall trap shake flicker click emote gift fail
+enum Do attack use pick work craft build demolish equip drop eat revive give talk light throttle brake stoke whistle door ready emote dodge move_item throw answer pause choose mode ability
+enum What none hit miss die spawn vanish chop pry pick craft build broke door eat heal down revive scream whisper say radio toast sound quest chapter depart arrive whistle stoke steam bang climb board fall trap shake flicker click emote gift fail ability combo
 
 struct Vec { x far  z far }
 struct Spot { frame u8  x far  z far  y pos }
@@ -25,6 +25,7 @@ struct Step { dx i8  dz i8 }
 struct Slot { item u16  n u16  wear u8 }
 struct Born { kind u8  type u16  owner u16  r u8 }
 
+# fx — что на него действует, для вида: 0 ничего, 1–6 способность героя, 100+n связка пары n, остальное называют правила
 # Одно существо. Чаще всего идут step и yaw: 6 байт на монстра.
 struct Ent {
   id u16
@@ -40,21 +41,25 @@ struct Ent {
   hpMax u16?
   born Born?
   pitch ang?
+  fx u8?
 }
 
 struct Obj { i u16  state u8  hp u8 }
 
 struct Event { what u8  src u16?  dst u16?  type u16?  at Vec?  n i16?  key str?  frame u8?  y pos? }
 
+# mode — как страшно: 0 не спрашивали, 1 спокойно, 2 страшно
 # stop — номер остановки в chapters/chN.json, next — метров до следующей, danger 0–100 — насколько их уже много
-struct World { chapter u8  phase u8  stop u8  t f32  next f32  weather u8  danger u8  power u8  flags u32  paused bool }
+struct World { chapter u8  phase u8  stop u8  t f32  next f32  weather u8  danger u8  power u8  flags u32  paused bool  mode u8 }
 
 # Паровоз. s — где голова поезда на пути, throttle и brake 0–100, fire water pressure 0–100. flags: 1 свисток, 2 прожектор, 4 путь закрыт, 8 пар травит, 16 всё готово к отходу
 struct Train { s f32  v f32  fire u8  water u8  pressure u8  throttle u8  brake u8  flags u8 }
 
+# cool — сколько до способности, десятые доли секунды; приходит при изменении, между ними клиент считает сам
 struct Self {
   hp u16  hpMax u16  stamina u16  food u16  warmth u16  held u16  effects u32  speed u8
   slots Slot[]
+  cool u16  coolMax u16
 }
 
 struct Quest { id str  step u8  n u16  need u16  done bool }
@@ -63,6 +68,7 @@ struct Quest { id str  step u8  n u16  need u16  done bool }
 # hero — место и куртка (0 горчичная, 1 синяя), fig — фигура: 0 мужская, 1 женская. Одно от другого не зависит
 message c Hello { version u16  token str  name str  hero u8  fig u8 }
 message c Move { seq u8  frame u8  x far  z far  y pos  yaw ang  pitch ang  anim u8  epoch u8 }
+# choose — выбор персонажа: n = 1–6, item 0 светит на него, 1 берёт, 2 передумал. mode: n = 1 или 2. ability — без полей
 message c Act { do u8  seq u8  id u16?  obj u16?  item u16?  n u16?  at Vec?  yaw ang?  key str? }
 message c Ping { t u32 }
 
@@ -80,5 +86,6 @@ message s Place { frame u8  x far  z far  y pos  yaw ang  epoch u8  chapter u8  
 message s Note { topic str  json str }
 message s Pong { t u32  tick u32 }
 message s Roster { list Mate[] }
-struct Mate { id u16  name str  hero u8  fig u8  online bool }
+# who — персонаж 1–6, 0 ещё не выбран. eye — на кого светит его фонарь, пока выбирают; 0 — выбор кончен или не начат
+struct Mate { id u16  name str  hero u8  fig u8  online bool  who u8  eye u8 }
 message s Rail { train Train }

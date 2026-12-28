@@ -24,7 +24,11 @@ export interface PartnerView extends ActorView { setItem(item: string | null): v
 /** Мавка: всё, что умеет напарник, и рассыпание. Проём на спине открывается сам, когда смотрят сзади (с 100° от лица). */
 export interface MavkaView extends PartnerView { setDissolve(k: number): void }
 /** root в осях камеры: глаза в нуле, −Z вперёд, угол 50° (engine.hold). */
-export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; update(dt: number): void; dispose(): void }
+export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; update(dt: number): void; dispose(): void;
+  /** Рукав и кисть персонажа 1–6, 0 — прежние. */ hero?(who: number): void;
+  /** Клип способности и вещь: kind 0 обычный, 1 второй вариант (Марта тянется к другу, Орися на земле). */ ability?(who: number, kind: number): void;
+  /** Открыто окно ответа: вещь чуть подрагивает. */ answer?(on: boolean): void;
+}
 export interface TrainView {
   /** 0 — паровоз, 1 и 2 — вагоны. Место и поворот ставит игра. */
   units: Object3D[];

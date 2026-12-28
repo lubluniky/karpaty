@@ -314,13 +314,13 @@ export class NetClient implements Net {
           if (!e) {
             born = true;
             e = {
-              id: d.id, kind: b.kind, type: b.type, typeName: '', frame: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, wx: 0, wy: 0, wz: 0, wyaw: 0, speed: 0, anim: 0, animSeq: 0, hp: 0, hpMax: 0, state: 0,
+              id: d.id, kind: b.kind, type: b.type, typeName: '', frame: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, wx: 0, wy: 0, wz: 0, wyaw: 0, speed: 0, anim: 0, animSeq: 0, hp: 0, hpMax: 0, state: 0, fx: 0,
               value: 0, target: 0, owner: 0, r: 0, track: new Track(), qx: 0, qy: 0, qz: 0, qa: 0, qp: 0, raw: 0, stale: false, moved: false, px: 0, pz: 0, rx: 0, ry: 0, rz: 0, ox: 0, oy: 0, oz: 0,
             };
             all.set(d.id, e);
           }
           e.stale = false;
-          e.hp = e.hpMax = e.state = e.value = e.target = 0;
+          e.hp = e.hpMax = e.state = e.value = e.target = e.fx = 0;
           e.qa = e.qp = 0;
           e.raw = 0; e.anim = 0;
           e.typeName = b.kind === P.Kind.player ? (b.type ? 'lass' : 'lad') : (b.kind === P.Kind.item ? this.state.items : this.state.types)[b.type] ?? '';
@@ -345,6 +345,7 @@ export class NetClient implements Net {
       if (has & P.EntHas.state) e.state = d.state;
       if (has & P.EntHas.value) e.value = d.value;
       if (has & P.EntHas.target) e.target = d.target;
+      if (has & P.EntHas.fx) e.fx = d.fx;
       if (has & (P.EntHas.at | P.EntHas.step | P.EntHas.y | P.EntHas.yaw | P.EntHas.pitch) && (d.id !== this.state.me || born || this.state.led)) {
         e.track.push(t, e.qx / 64, e.qy, e.qz / 64, e.qa, e.qp);
         e.moved = true;
@@ -452,7 +453,7 @@ export class NetClient implements Net {
     if (this.rail) for (let i = 0; i < this.cars.length && i < 3; i++) carPose(this.rail, this.cars[i]!, s, this.state.frames[i + 1]!);
     this.state.entities.forEach(this.frame);
     const w = this.state.world;
-    if (this.state.link === 'open' && !w.paused) { w.t += this.dt; w.next = Math.max(0, w.next - tr.v * this.dt); }
+    if (this.state.link === 'open' && !w.paused) { w.t += this.dt; w.next = Math.max(0, w.next - tr.v * this.dt); const c = this.state.self; if (c.cool > 0) c.cool = Math.max(0, c.cool - this.dt * 10); }
     if (this.pending && now - this.lastMove.at >= 48) this.sendNow(now);
   }
 
