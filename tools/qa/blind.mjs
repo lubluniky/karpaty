@@ -2,6 +2,7 @@
 //   1. сборка:  tools/qa/stand.sh main
 //   2. стенд, в фоне:  node tools/qa/blind.mjs open --box ~/ensemble-work/karpaty.shots/blind/вечер1 --build main [--seed 5] [--idle 60]
 //        глава N так, как её начнёт пара из прошлой: --chapter 2 --save tools/qa/blind-2.json. Без --save глава с пустыми руками. Билет с главы 2 заполняем сами, выбор остаётся игроку.
+//        --pick 2,3 --mode 1: и персонажей с режимом (1 «спокойно», 2 «страшно») берём сами, теми же касаниями; первый снимок уже в главе. Что было до неё, игрок прочтёт в view/раньше.txt (из tools/qa/blind-N.txt).
 //   3. игроку дать docs/qa/blind-player.md и папку box/view; первый снимок там 0-0.jpg и 0-1.jpg.
 //        ход за оба экрана:  node tools/qa/blind.mjs turn --box … '{"0":[["walk",0,1,1500]],"1":[["tap",800,300]]}'
 //        ход за один экран (два игрока, каждый видит только свой):  … turn --box … --screen 0 '[["walk",0,1,1500]]'    стенд ждёт обоих
@@ -46,9 +47,16 @@ try {
   if (again) { const g = JSON.parse(readFileSync(join(own, 'save.json'), 'utf8')); for (const p of g.players) p.Token = ''; save = join(own, 'again.json'); writeFileSync(save, JSON.stringify(g)); }
   s = await Stand.open({ build, dir: view, log: own, chapter, from: save, seed: Number(arg('seed', '5')), first: true, hook: again ? (p, i) => p.addInitScript((v) => { try { if (v && !localStorage.getItem('kin.set')) localStorage.setItem('kin.set', v); } catch { /* about:blank */ } }, kept(i)) : null });
   if (chapter > 1 || again) await s.board(...(again ? [JSON.parse(readFileSync(join(own, 'save.json'), 'utf8')).players.sort((a, b) => a.Hero - b.Hero).map((p) => p.Name)] : []));
+  let met = false; if (arg('pick') && !again) { // выбор за игрока: те же касания по экрану выбора, потом ждём саму главу
+    const who = arg('pick').split(',').map(Number), until = async (f, sec, what) => { for (let k = 0; k < sec * 20; k++) { if (f(await s.facts())) return; await s.tick(); } throw new Error(what); };
+    await s.wait(800); await sleep(700); await s.wait(800); await s.tap(0, '.cz-mode label', Number(arg('mode', '1')) - 1);
+    for (const i of [0, 1]) { await s.tap(i, '.cz-zone', who[i] - 1); await s.wait(700); await s.tap(i, '.cz-deeds .go'); await until((f) => f[i]?.who === who[i], 3, `сервер не отдал персонажа ${who[i]} экрану ${i}`); }
+    await until((f) => f.every((x) => x?.who && !x.eye && x.ch === chapter && x.placed), 180, `за 180 с пара не попала в главу ${chapter}`); const mode = await s.pages[0].evaluate(() => globalThis.karpaty.net.state.world.mode); if ((mode || 1) !== Number(arg('mode', '1'))) throw new Error(`режим ${mode}, а просили ${arg('mode', '1')}`); met = true;
+  }
+  const note = new URL(`./blind-${chapter}.txt`, import.meta.url); if (chapter > 1 && existsSync(note)) writeFileSync(join(view, 'раньше.txt'), readFileSync(note));
   const see = async (n, ms = LONG) => { for (const [i, v] of (await Promise.all(s.pages.map((p) => s.ask(p, () => localStorage.getItem('kin.set'))))).entries()) if (v) writeFileSync(join(own, `set-${i}.json`), v); if (!(await s.settle(ms))) { const why = await s.stuck(); log(n, s.ticks, 'не ожило', why); if (n === s.name) late = `ход прерван: за ${LONG / 1000} с экран так и не ожил. ${why}`; } if (!(await s.shot(n))) throw new Error(`нет картинки: ${s.bad.join('; ')}`); log(n, s.ticks, await s.facts()); s.lend(); };
   let first = 1; if (again) { first = Number(readFileSync(join(wire, 'next'), 'utf8')); await see(`${first - 1}-снова`); console.log(`продолжаю с хода ${first}`); } else { await see('0'); put(join(wire, 'next'), '1'); } console.log(`готов: ${s.card}, сборка ${readFileSync(join(root, 'commit'), 'utf8').trim()}, снимки ${view}`);
-  let moved = from === '' || again;
+  let moved = from === '' || again || met;
   for (let n = first, born = Date.now(); Date.now() - born < idle && !existsSync(join(wire, 'end'));) {
     const f = (k = '') => join(wire, `req-${n}${k}.json`), get = (k) => JSON.parse(readFileSync(f(k), 'utf8')); let q = null; if (existsSync(f())) q = get(); else if (existsSync(f('-0')) && existsSync(f('-1'))) q = [get('-0'), get('-1')]; if (!q) { await sleep(40); continue; }
     await s.take(); s.name = n; late = ''; const t = s.ticks, note = await s.play([q[0] ?? [], q[1] ?? []]); await s.wait(600);
