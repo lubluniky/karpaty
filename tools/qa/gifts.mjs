@@ -8,7 +8,7 @@ import { mkdirSync, rmdirSync } from 'node:fs';
 const [scene = 'button', ...rest] = process.argv.slice(2), flag = (n, d) => { const i = rest.indexOf(`--${n}`); return i < 0 ? d : rest[i + 1]; };
 const who = +flag('who', 1), mate = +flag('mate', 2), spot = flag('spot', 'wagon'), size = flag('size', '1194x834'), q = flag('q', 'high'), dir = flag('out', 'out/gifts'); mkdirSync(dir, { recursive: true });
 const gpu = rest.includes('--gpu'), lock = '/tmp/karpaty-gpu.lock'; let mine = false; process.on('exit', () => { if (mine) rmdirSync(lock); }); for (const k of ['SIGINT', 'SIGTERM']) process.on(k, () => process.exit(130));
-if (gpu) for (let i = 0; !mine; i++) { try { mkdirSync(lock); mine = true; } catch { if (i > 120) { console.error('видеокарта занята, замок', lock); process.exit(3); } await new Promise((r) => setTimeout(r, 1000)); } }
+if (gpu) for (let i = 0; !mine; i++) { try { mkdirSync(lock); mine = true; } catch { if (i > 600) { console.error('видеокарта занята, замок', lock); process.exit(3); } await new Promise((r) => setTimeout(r, 1000)); } }
 const srv = await serve(), b = gpu ? await (await import('playwright-core')).chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }) : await launch(); let bad = 0; const say = (ok, w) => { console.log(ok ? 'да ' : 'НЕТ', w); if (!ok) bad++; };
 const page = `sandbox/ability.html?bare=1&who=${who}&mate=${mate}&spot=${spot}&n=${flag('n', 0)}&calm=1&q=${q}`, p = await openFrozen(b, srv.url, { page }, { size, dpr: 1, touch: scene !== 'keys' });
 const step = (s) => p.evaluate((n) => globalThis.karpatyStep(n), Math.round(s * 60)), snap = (n) => p.screenshot({ path: `${dir}/${scene}-${who}${mate}-${spot}-${size}-${n}.png`, timeout: 60000 });
@@ -27,18 +27,22 @@ if (scene === 'button' || scene === 'keys') {
   s = await pad(); say(!s.on, 'не выбран: кнопки нет');
   if (scene === 'button') { await p.evaluate((w) => { globalThis.karpaty.fake.choose(w[0], w[1]); document.getElementById('ui').classList.add('lefty'); }, [who, mate]); await step(0.2); const a = await apart(); s = await pad(); say(s.x < 100 && !a.length, `левша: x ${s.x} ${a.join(', ')}`); await snap('7-lefty'); }
 }
-if (['gift', 'pair', 'night', 'held'].includes(scene)) {
+// jobs "gift:1:1,pair:1:2,night:1:2:23,held:6:1:6" — много раскадровок за одну загрузку страницы: сцена, кто я, кто второй, fx.
+const jobs = scene === 'jobs' ? flag('jobs', '').split(',').map((j) => { const [s, a, b, fx] = j.split(':'); return { s, a: +a, b: +b, fx: +(fx ?? 0) }; }) : ['gift', 'pair', 'night', 'held'].includes(scene) ? [{ s: scene, a: who, b: mate, fx: +flag('fx', 28) }] : [];
+if (jobs.length) {
   const car = spot !== 'forest', at = (l) => p.evaluate((l) => { for (const a of l) globalThis.karpaty.fake.stand(...a); }, l), foes = +flag('n', 0); if (foes) await step(9);
   // В вагоне оси вагона; в лесу — от места, где я стою.
   const o = car ? { x: 0, z: -1.2 } : await p.evaluate(() => { const h = globalThis.karpaty.game.hero; return { x: h.at.x, z: h.at.z }; }), F = car ? 2 : 0;
   const cast = [[1, F, o.x + (car ? 0.12 : 0.35), o.z + 2.3, Math.PI + 0.25], ...(car ? [[0.1, 5.2], [-0.35, 4.2], [0.35, 6]] : [[-0.9, 5], [-2.2, 4.2], [2.4, 5.5]]).slice(0, foes).map(([x, z], i) => [2 + i, F, o.x + x, o.z + z, Math.PI])];
-  await at([[0, F, o.x, o.z, 0], ...cast]); await step(0.8);
-  const film = async (name, side, times) => { let t = 0; await press(side); for (const k of times) { await step(k - t); t = k; await snap(`${name}-${String(k).replace('.', '_')}`); } };
-  await snap('before'); if (foes) await p.evaluate(() => globalThis.karpaty.engine.stats && 0);
   const T = flag('at', '0.3,0.6,1.2,2.4').split(',').map(Number), only = flag('side', '');
-  if (scene === 'gift') { if (only !== '1') { await film('mine', 0, T); await step(46); await at(cast); await step(1); } if (only !== '0') await film('mate', 1, T); }
-  else if (scene === 'night' || scene === 'held') { const fx = +flag('fx', 28); let t = 0; await p.evaluate(([s, n]) => globalThis.karpaty.fake[s](n), [scene, fx]); for (const k of T) { await step(k - t); t = k; await snap(`mine-${fx}-${String(k).replace('.', '_')}`); } }
-  else { await press(1); await step(0.9); await film('answer', 0, T); }
+  for (const j of jobs) {
+    const shot = (n) => p.screenshot({ path: `${dir}/${j.s}-${j.a}${j.b}${j.fx ? `-fx${j.fx}` : ''}-${spot}-${size}-${n}.png`, timeout: 60000 }), film = async (name, go, times) => { let t = 0; if (go) await go(); for (const k of times) { await step(k - t); t = k; await shot(`${name}-${String(k).replace('.', '_')}`); } };
+    await p.evaluate((w) => globalThis.karpaty.fake.choose(w[0], w[1]), [j.a, j.b]); await at([[0, F, o.x, o.z, 0], ...cast]); await step(1.2); await shot('before');
+    if (j.s === 'gift') { if (only !== '1') { await film('mine', () => press(0), T); await p.evaluate((w) => globalThis.karpaty.fake.choose(w[0], w[1]), [j.a, j.b]); await at(cast); await step(3); } if (only !== '0') await film('mate', () => press(1), T); }
+    else if (j.s === 'night' || j.s === 'held') await film('mine', () => p.evaluate(([s, n]) => globalThis.karpaty.fake[s](n), [j.s, j.fx]), T);
+    else { await press(1); await step(0.9); await film('answer', () => press(0), T); }
+    await p.evaluate(() => globalThis.karpaty.fake.clear()); await step(1.5);
+  }
   console.log('stats', JSON.stringify(await p.evaluate(() => { const s = globalThis.karpaty.engine.stats; return { calls: s.calls, tris: s.tris }; })));
 }
 for (const e of p.errors) say(false, `консоль: ${e}`); await b.close(); srv.close(); process.exit(bad ? 1 : 0);
