@@ -27,6 +27,7 @@ const (
 	fxWarm
 	fxTogether
 	fxAlone
+	fxQuiet
 )
 
 // Hero is what the rules know of a player.
@@ -444,6 +445,7 @@ func (r *Rules) show(p *game.Player) {
 	add(h.Warmth < 25, fxCold)
 	add(h.near, fxTogether)
 	add(!h.near && p.Frame == 0, fxAlone)
+	add(r.abilityQuiet(p), fxQuiet)
 	if r.ch.Cold > 0 {
 		for i := range s.Slots {
 			if it := s.Slots[i].Item; it != 0 && r.d.it(it).Cold > 0 {

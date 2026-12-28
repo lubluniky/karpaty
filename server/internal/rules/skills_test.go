@@ -330,3 +330,40 @@ func TestSkillWork(t *testing.T) {
 	}
 	t.Fatal("no trees")
 }
+
+func TestSkillQuietBit(t *testing.T) {
+	g, r, p, q := castForTest(t, stoker, traveller)
+	check := func(stage string, want bool) {
+		t.Helper()
+		r.show(p)
+		if (p.Self.Effects&128 != 0) != want {
+			t.Errorf("%s: effects=%d, quiet=%v", stage, p.Self.Effects, want)
+		}
+	}
+	check("ordinary", false)
+	p.Self.Held = r.d.tickets[0]
+	put(p.Self.Slots, p.Self.Held, 1, 1)
+	check("ticket", true)
+	r.show(q)
+	if q.Self.Effects&128 != 0 {
+		t.Error("another passenger holds the ticket")
+	}
+	p.Self.Held = 0
+	check("put away", false)
+	r.s.Done = true
+	check("chapter over", true)
+	r.s.Done = false
+	g.Travel(3)
+	if err := g.Advance(); err != nil {
+		t.Fatal(err)
+	}
+	r.s.Ch3.Lit = true
+	check("hush", true)
+	r.s.Ch3.Lit = false
+	check("resume", false)
+	g.Travel(5)
+	if err := g.Advance(); err != nil {
+		t.Fatal(err)
+	}
+	check("chapter five", true)
+}
