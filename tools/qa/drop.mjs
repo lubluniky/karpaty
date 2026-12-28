@@ -80,7 +80,7 @@ class Rig {
   async stop() { await Promise.all([this.ca?.close(), this.cb?.close()]).catch(() => {}); this.pa?.close(); this.pb?.close(); await this.host.down('SIGKILL').catch(() => {}); }
 }
 /** Что было со страницей: переходы, потерянный WebGL, ошибки. Печатаем у провалившейся части. */
-function tale(p, who, r) { const t0 = (r.t0 ??= Date.now()), put = (t) => (r.story ??= []).push(`${((Date.now() - t0) / 1000).toFixed(1)} ${who} ${t}`); p.on('framenavigated', (f) => { if (f === p.mainFrame()) put('страница открыта заново'); }); p.on('console', (m) => { if (m.type() === 'error' || m.text().startsWith('qa:')) put(m.text().slice(0, 200)); }); p.on('requestfailed', (q) => { if (!q.url().endsWith('/stats')) put(`не пришло ${new URL(q.url()).pathname} ${q.failure()?.errorText}`); }); }
+function tale(p, who, r) { const t0 = (r.t0 ??= Date.now()), put = (t) => (r.story ??= []).push(`${((Date.now() - t0) / 1000).toFixed(1)} ${who} ${t}`); p.on('framenavigated', (f) => { if (f === p.mainFrame()) put('страница открыта заново'); }); p.on('console', (m) => { if (m.type() === 'error' || m.text().startsWith('qa:')) put(m.text().slice(0, 200)); }); p.on('requestfailed', (q) => { if (!new URL(q.url()).pathname.endsWith('/stats')) put(`не пришло ${new URL(q.url()).pathname} ${q.failure()?.errorText}`); }); }
 const q = (p, f, ...a) => p.evaluate(([n, v]) => globalThis.qa[n](...v), [f, a]);
 /** Как человек: имя, куртка, кнопка. Вернула страница в игру сама — ничего не жмём. Отдаёт, сколько нажатий понадобилось. */
 async function enter(p, name, hero, ms = 90000) {
