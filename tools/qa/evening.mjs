@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const [url, png] = process.argv.slice(2), lock = '/tmp/karpaty-gpu.lock', sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { chromium } = createRequire(join(process.env.PLAYWRIGHT ?? process.cwd(), 'x.js'))('playwright-core');
-for (let i = 0; ; i++) { try { mkdirSync(lock); break; } catch { if (i > 240) { console.error('видеокарта занята, замок', lock); process.exit(3); } await sleep(1000); } }
+for (const end = Date.now() + 240e3; ; ) { try { mkdirSync(lock); break; } catch { if (Date.now() > end) { console.error('видеокарта занята, замок', lock); process.exit(3); } await sleep(10); } } // стенды спрашивают каждые 10 мс: раз в секунду карту не взять никогда
 let browser, code = 0; const bad = [], lost = new Set();
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
