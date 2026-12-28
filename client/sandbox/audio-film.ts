@@ -1,4 +1,4 @@
-/** Прогон звука без ушей: сценарий поездки в OfflineAudioContext, итог WAV и числа. ?t=ride|out|fear|foley|voice. */
+/** Прогон звука без ушей: сценарий поездки в OfflineAudioContext, итог WAV и числа. ?t=ride|out|fear|foley|voice, шестеро: six-wood|six-car|six-cave|pairs|choose|over. */
 import { audio } from '../src/audio/index.ts';
 import { NAMES } from '../src/audio/names.ts';
 
@@ -57,8 +57,26 @@ plans.show = { sec: 66, step(t, dt, at) {
   if (at(57)) audio.play('vira.knock.1');
 } };
 
+/** Шестеро: сначала каждая способность в своих руках, потом у напарника в шести метрах. six-wood — в лесу, six-car — в вагоне на ходу, six-cave — в тоннеле. */
+for (const place of ['wood', 'car', 'cave']) plans[`six-${place}`] = { sec: 62, step(t, dt, at) {
+  audio.scene('inside', place === 'car' ? 1 : 0); audio.scene('tunnel', place === 'cave' ? 1 : 0); move(dt, place === 'car' ? 9 : 0); const p = { x: 2, y: 1.4, z: me.z + 5.6 };
+  for (let w = 1; w <= 6; w++) { if (at(1 + (w - 1) * 5)) audio.ability(w, true); if (at(31 + (w - 1) * 5)) audio.ability(w, false, p); }
+} };
+/** Пятнадцать связок по шесть секунд: первый нажал, через полсекунды ответил второй, мир откликнулся; у 1 и 6 ещё вторая половина. */
+plans.pairs = { sec: 92, step(_t, dt, at) {
+  audio.scene('inside', 0); move(dt, 0); const p = { x: 1.6, y: 1.4, z: me.z + 3 }, lure = { x: -5, y: 1.4, z: me.z + 6 }; let n = 0;
+  for (let a = 1; a <= 6; a++) for (let b = a + 1; b <= 6; b++) { const s = 1 + n++ * 6; if (at(s)) audio.ability(a, true); if (at(s + 1.2)) { audio.ability(b, false, p); audio.combo(n, { b: p, at: lure }); } if (n === 1 && at(s + 3.2)) audio.burst(lure); if (n === 6 && at(s + 5.2)) audio.echo(lure); }
+} };
+/** Экран выбора: вагон спит, луч обходит шестерых, занято, взял, поехали. */
+plans.choose = { sec: 32, step(t, dt, at) {
+  move(dt, 0); if (at(0.5)) audio.choose('open'); for (let w = 1; w <= 6; w++) if (at(3 + (w - 1) * 2.6)) audio.choose('light', w); if (at(19)) audio.choose('light', 3, undefined, true); if (at(20.5)) audio.choose('busy', 3); if (at(22)) audio.choose('take', 6); if (t > 24.5 && at(24.6)) audio.choose('ride');
+} };
+/** Способность и связка поверх Віри: слова должны остаться разборчивыми. */
+plans.over = { sec: 22, step(_t, dt, at) { audio.scene('inside', 1); move(dt, 6); const p = { x: 0.6, y: 1.4, z: me.z + 2 }; if (at(1)) { audio.play('scene.ch1.call.1'); audio.play('scene.ch1.call.2'); } if (at(4)) audio.ability(1, true); if (at(6)) { audio.ability(5, false, p); audio.combo(4, { b: p }); } if (at(10)) audio.ability(4, true); if (at(13)) audio.held(5); } };
+
 const p = plans[what]!, c = new OfflineAudioContext(2, Math.ceil(p.sec * R), R), F = 1 / 60;
 (globalThis as { karpatyAudioContext?: unknown }).karpatyAudioContext = c; audio.unlock(); await audio.ready(1); if (what === 'ctl' || what === 'hush') { await audio.ready(3); await audio.load(['empty']); } if (what === 'ch4') { await audio.ready(4); await audio.load(['ch2']); }
+if (/^(six|pairs|over|choose)/.test(what)) { audio.hero(1, 2); await audio.load(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'choose']); }
 let last = 0; const step = (t: number): void => { const a = last; last = t; p.step(t, F, (s) => s >= a && s < t); audio.listener(0, 2.6, me.z, 0); };
 for (let k = 1; k * F < p.sec - 0.01; k++) void c.suspend(k * F).then(() => { step(k * F); void c.resume(); });
 const t0 = performance.now(), b = await c.startRendering(), took = performance.now() - t0, d = [b.getChannelData(0), b.getChannelData(1)];
