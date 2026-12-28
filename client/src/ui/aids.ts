@@ -12,7 +12,7 @@ import { nameOf } from './who.ts';
 
 const LINES = 4;
 const HALF = ['ticket_left', 'ticket_right'];
-export interface Aids { /** Достать половину или убрать и вернуть в руку то, что было. */ ticket(): void; /** На экране листок с билетом. */ readonly paper: boolean; /** Смотрит на окно, которое можно забить. */ window(v: boolean): void; /** Сделать то, что просит рецепт на виду. */ craft(): boolean; /** Сервер сказал, чья очередь. */ turn(key: string): boolean; readonly hasTicket: boolean; /** Ждём напарника: своё уже сделано. */ readonly waits: boolean; update(dt: number): void; dispose(): void }
+export interface Aids { /** Достать половину или убрать и вернуть в руку то, что было. */ ticket(): void; /** На экране листок с билетом. */ readonly paper: boolean; /** Смотрит на окно, которое можно забить. */ window(v: boolean): void; /** Сделать то, что просит рецепт на виду. */ craft(): boolean; /** Сервер сказал, чья очередь. */ turn(key: string): boolean; readonly hasTicket: boolean; /** Ждём напарника: своё уже сделано. */ readonly waits: boolean; /** «Чекаємо» или «Твоя черга» на экране */ readonly line: boolean; update(dt: number): void; dispose(): void }
 export function createAids(parent: Element, net: Net): Aids {
   // билет крупно, на той же бумаге, что на старте. Своя половина уходит сама, вторая приезжает, когда напарник показал свою
   const slip = el('div', 'slip', parent), L = el('div', 'slip-l', slip), R = el('div', 'slip-r', slip), side = [L, R].map((p, k) => { const h = half(p); h.root.classList.toggle('right', k === 1); return Array.from({ length: LINES }, () => new Txt(el('span', '', h.body))); }), fSlip = new Flag(slip, 'on'), fL = new Flag(L, 'on'), fR = new Flag(R, 'on'), fBoth = new Flag(slip, 'both');
@@ -26,7 +26,7 @@ export function createAids(parent: Element, net: Net): Aids {
   const words = () => { // вторая строка — одно слово, разорванное пополам: СВІТА|НОК
     for (const [k, name] of ['left', 'right'].entries()) side[k]!.forEach((x, i) => x.set(t(`ticket.${name}.${i + 1}`) )); cT.set(t('ui.card.shutter')); for (const n of need) n.name.set(t(`item.${n.item}`)); how.set(t('ui.card.how')); pal.set(t('ui.card.pal')); mT.set(t('ui.card.saw')); };
   const api: Aids = {
-    get hasTicket() { return has; }, get paper() { return fSlip.on; }, get waits() { return fWait.on && !fMe.on; }, window(v) { atWindow = v; },
+    get hasTicket() { return has; }, get paper() { return fSlip.on; }, get waits() { return fWait.on && !fMe.on; }, get line() { return fWait.on; }, window(v) { atWindow = v; },
     ticket() {
       const i = slot(isTicket); if (i < 0) return; const held = s.items[s.self.held] ?? '';
       if (!isTicket(held)) { before = s.self.held; net.act({ do: Do.equip, n: i }); return; }
