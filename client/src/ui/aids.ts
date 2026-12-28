@@ -46,7 +46,7 @@ export function createAids(parent: Element, net: Net): Aids {
       if (w && m) { wT.set(t(w === 1 ? 'hint.your_turn' : 'hint.mate_turn', { name: nameOf(m) })); fMe.set(w === 1); } fWait.set(w > 0 && !!m);
       if ((tick -= dt) > 0) return; tick = 0.2; has = slot(isTicket) >= 0;
       // Листок про щит нужен тому, кто стоит у верстака или у окна, а не всем в поезде.
-      const q = s.quests.find((x) => !x.done && x.id.endsWith('.windows')); near = false; let hole = false; if (q && me.frame > 0) for (const e of s.entities.values()) { const b = e.typeName === 'workbench'; if (!b && (e.typeName !== 'window' || (e.state & 12) !== 4)) continue; if (Math.hypot(e.wx - me.wx, e.wz - me.wz) < (b ? 2.4 : 2)) { if (b) near = true; else hole = true; } }
+      const q = s.quests.find((x) => !x.done && x.id.endsWith('.windows')); near = false; let hole = false; if (q && me.frame > 0) for (const e of s.entities.values()) { if (e.frame !== me.frame) continue; /* верстак за стеной соседнего вагона не в счёт */ const b = e.typeName === 'workbench'; if (!b && (e.typeName !== 'window' || (e.state & 12) !== 4)) continue; if (Math.hypot(e.wx - me.wx, e.wz - me.wz) < (b ? 2.4 : 2)) { if (b) near = true; else hole = true; } }
       fCard.set(!!q && me.frame > 0 && (near || hole || atWindow)); if (!fCard.on) return;
       let short = false, lack = false; for (const n of need) { const h = count(n.item); n.have.set(`${Math.min(h, n.n)}/${n.n}`); n.ok.set(h >= n.n); if (h < n.n) { if (n.item === 'plank') short = true; else lack = true; } }
       const saw = short && near && count('wood') > 0; fMake.set(saw); fPal.set(!!m && (lack || (short && !saw))); // что в сумке у друга, клиент не знает: говорим только, что вещь можно передать

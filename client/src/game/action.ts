@@ -35,6 +35,8 @@ const NEAR2 = 1.88 ** 2, /** Он у ног: кнопка есть, куда н�
 const SPARE = 0.2, HANDY = HERO.useReach - SPARE, WORK = HERO.workReach - SPARE;
 /** Рычаг стрелки и колонка: крупные, видны издалека. Ближе HANDY — золотая кнопка, дальше — серая «підійди ближче», а не молчание. */
 const STEP: ReadonlySet<string> = new Set(['lever', 'watertower']);
+/** Колонка наливает, только пока паровоз рядом: сервер берёт с 14 м от него (ch4.go, use), запас — на торможение. */
+const HOSE = 13.5;
 /** Косинус 50°: что дальше от взгляда, то за плечом. */
 const LOOK = 0.64;
 /** Берутся один раз и держат: ель пилят, лебёдку крутят. Сколько сделано, говорит сервер. */
@@ -158,6 +160,7 @@ export class Reach {
       if (v.name === 'window' && deed === 'build' && this.boards() && !this.reaches(v, h, d)) deed = 'none'; // щит ставят только вплотную и лицом к окну
       if (v.name === 'table5' && !this.beings.paper) deed = 'none'; // билет в руке, на столике пусто
       if ((talk && LEVERS.has(deed)) || (gate && deed !== 'pick' && deed !== 'revive')) deed = 'none';
+      if (v.name === 'watertower' && deed !== 'none') { const q = poses[1]; if (q && Math.hypot(q.x - v.x, q.z - v.z) > HOSE) deed = 'none'; } // поезд уехал или не доехал: «Задалеко» стоящему вплотную только путает
       if (STEP.has(v.name) && deed !== 'none' && Math.hypot(v.x - h.at.x, v.z - h.at.z) > HANDY) { deed = 'none'; const x = v.x - o.x, z = v.z - o.z; if (x * d.x + z * d.z > 0.9 * Math.hypot(x, z) * Math.hypot(d.x, d.z)) nigh = v.name; }
       if (deed !== 'none' && deed !== 'revive' && deed !== 'build' && !this.handy(v, h, deed === 'pick' ? 0 : v.e.r ?? 0, dead ? at : undefined)) deed = 'none'; // дотянуться взглядом мало: сервер ответит «Задалеко»
       let asked = this.want.has(v.name) || by; if (by) size = 0.5; else if (asked) size *= 1.5; // то, что просит задание, ловится легче

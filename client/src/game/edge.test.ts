@@ -22,7 +22,7 @@ const train = JSON.parse(readFileSync(new URL('train.json', data), 'utf8')) as {
 /** Меньше этого между нашим краем и серверным — уже обещание впустую: за один такт сети шагом проходят 16 см. */
 const STEP = 0.16, EYES = 1.6, TURNS = [-0.25, 0, 0.25], poses = Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }));
 interface At { x: number; z: number }
-interface Case { list?: Seen[]; frame?: number; has?: string[]; asked?: boolean; objects?: { type: string; x: number; z: number; r: number }[]; mate?: Seen }
+interface Case { list?: Seen[]; frame?: number; has?: string[]; asked?: boolean; objects?: { type: string; x: number; z: number; r: number }[]; mate?: Seen; /** где паровоз, по z */ loco?: number }
 /** Что горит у того, кто стоит в at и смотрит в точку to. Серая кнопка не обещание: её не считаем. */
 function lit(c: Case, at: At, to: Vector3, assist = 0.05): string {
   const list = c.list ?? [], bag = ['wood', 'plank', 'nails', 'crank', 'spare_lamp', 'axe', 'saw'], frame = c.frame ?? 0, wood = list.some((v) => v.name === 'workbench') ? bag.filter((n) => n !== 'plank') : bag;
@@ -31,7 +31,7 @@ function lit(c: Case, at: At, to: Vector3, assist = 0.05): string {
   const objects = c.objects ?? [], world = { nearestObject: (x: number, z: number, r: number) => { let best = -1, bd = r; objects.forEach((o, i) => { const l = Math.hypot(o.x - x, o.z - z) - o.r; if (l <= bd) { bd = l; best = i; } }); return best; }, objectType: (i: number) => objects[i]!.type, objectPos: (i: number, p: Vector3) => { p.x = objects[i]!.x; p.y = 0; p.z = objects[i]!.z; } } as unknown as World;
   const reach = new Reach(net, {} as Ui, beings, { gather: false, has: () => !!c.asked } as unknown as Want); reach.assist = assist;
   const pos = new Vector3(at.x, EYES, at.z), dir = to.clone().sub(pos).normalize(), h = { frame, x: at.x, y: 0, z: at.z, at: { x: at.x, y: 0, z: at.z }, hop: -1, sit: 0, canLeap: false, leap: {} };
-  (reach as unknown as { scan(h: unknown, e: unknown, w: World, p: unknown): void }).scan(h, { pos, dir }, world, poses); return reach.low || reach.far || reach.blunt ? 'none' : reach.deed;
+  (reach as unknown as { scan(h: unknown, e: unknown, w: World, p: unknown): void }).scan(h, { pos, dir }, world, c.loco === undefined ? poses : poses.map((q, i) => (i === 1 ? { ...q, z: c.loco! } : q))); return reach.low || reach.far || reach.blunt ? 'none' : reach.deed;
 }
 const box = new BoxGeometry(0.6, 0.12, 0.12);
 function thing(kind: number, name: string, p: { x: number; y: number; z: number }, me: At, r: number, frame = 0, state = 0): Seen {
@@ -81,4 +81,26 @@ test('упавший напарник', () => {
 test('свободное место рядом с севшим напарником', () => {
   let on = 0; for (let d = 0.6; d < 4.2; d += 0.05) for (const x of [-0.4, 0, 0.4]) { const v = thing(Kind.prop, 'bench', { x: 0, y: 0, z: d }, me, 0, 0), mate = thing(Kind.player, 'hero', { x: 0.4, y: 0, z: d }, me, 0.35); Object.assign(mate.e, { state: 16, target: 9, frame: 0 }); if (lit({ list: [v], mate }, me, new Vector3(x, 0.5, d)) !== 'sit') continue; on++; assert.ok(d <= hero.useReach - STEP, `горит в ${d.toFixed(2)} м`); }
   assert.ok(on > 20, `${on}`);
+});
+test('слепой зритель главы 3: дзеркало с 2,63 м и чемодан с 2,7 молчат, с шага ближе горят', () => {
+  const see = (name: string, frame: number, p: { x: number; y: number; z: number }, at: At): string => { const v = thing(frame ? Kind.build : Kind.prop, name, p, at, 0, frame); return lit({ list: [v], frame, asked: name === 'mirror' }, at, new Vector3(p.x, p.y, p.z), 0.12); };
+  assert.equal(see('mirror', 0, { x: -93.29, y: 1.5, z: 958.49 }, { x: -91.83, z: 960.69 }), 'none', 'ход 30, большой экран'); assert.equal(see('mirror', 0, { x: -93.29, y: 1.5, z: 958.49 }, { x: -92.68, z: 960.54 }), 'use', 'ход 30, малый: у него и открылось');
+  assert.equal(see('chest', 2, { x: 0.7, y: 1.35, z: -3.8 }, { x: 0.2, z: -1.15 }), 'none', 'ход 21'); assert.equal(see('chest', 2, { x: 0.7, y: 1.35, z: -3.8 }, { x: 0.2, z: -1.75 }), 'open');
+});
+test('колонка: без паровоза рядом не зовёт', () => {
+  const see = (loco: number): string => lit({ list: [thing(Kind.prop, 'watertower', { x: 0, y: 0, z: 1.6 }, me, 0.35)], loco }, me, new Vector3(0, 1.2, 1.6)); assert.equal(see(1.6 + 14 - STEP), 'none'); assert.equal(see(1.6 - 20), 'none'); assert.equal(see(1.6 + 13), 'use'); assert.equal(see(-6), 'use');
+});
+/** Стена или закрытая дверь между двумя в одном вагоне: act.go, parts. */
+const turnOf = (px: number, pz: number, qx: number, qz: number, x: number, z: number): boolean => (qx - px) * (z - pz) > (qz - pz) * (x - px);
+const cross = (a: At, b: At, c: At, d: At): boolean => turnOf(a.x, a.z, b.x, b.z, c.x, c.z) !== turnOf(a.x, a.z, b.x, b.z, d.x, d.z) && turnOf(c.x, c.z, d.x, d.z, a.x, a.z) !== turnOf(c.x, c.z, d.x, d.z, b.x, b.z);
+test('настоящие вагоны: ни одна вещь не зовёт сквозь стену и закрытую дверь, и дальше руки тоже', () => {
+  const cars = (JSON.parse(readFileSync(new URL('train.json', data), 'utf8')) as { frames: { walls: [number, number, number, number][] }[] }).frames, seen = new Set<string>(); let walled = 0;
+  for (const frame of [1, 2, 3]) { const f = train.frames[frame - 1]!, doors = f.doors ?? [], shut = Math.max(0, ...doors.filter((q) => !q.x).map((q) => Math.abs(q.z)));
+    for (const closed of [true, false]) for (const q of f.fittings) { if (!DEED[q.id] || q.id === 'door' || q.id === 'lamp') continue; const [x, y, z] = q.at;
+      for (let ax = -1.8; ax <= 1.8; ax += 0.3) for (let az = Math.max(-5.1, z - 3); az <= Math.min(5.1, z + 3); az += 0.15) { const at = { x: ax, z: az }, v = thing(Kind.build, q.id, { x, y, z }, at, 0, frame, STATE[q.id]);
+        const list = [v, ...doors.map((d, i) => { const e = thing(Kind.build, 'door', { x: d.x, y: 0, z: d.z }, at, 0, frame, closed ? 0 : 2); e.id = 20 + i; return e; })], deed = lit({ list, frame, has: f.fittings.map((o) => o.id) }, at, new Vector3(x, y, z)); if (deed === 'none' || deed === 'door' && q.id !== 'door') continue;
+        seen.add(`${frame} ${q.id}`); assert.ok(Math.hypot(ax - x, az - z) <= hero.useReach - STEP, `${frame} ${q.id}: с ${ax.toFixed(1)} ${az.toFixed(2)} далеко`);
+        const wall = shut > 0 && cars[frame - 1]!.walls.some((w) => Math.max(Math.abs(w[1]), Math.abs(w[3])) <= shut && cross(at, { x, z }, { x: w[0], z: w[1] }, { x: w[2], z: w[3] })), leaf = closed && doors.some((d) => { const w = d.x ? 0 : d.w / 2, l = d.x ? d.w / 2 : 0; return cross(at, { x, z }, { x: d.x - w, z: d.z - l }, { x: d.x + w, z: d.z + l }); });
+        if (wall || leaf) walled++; assert.ok(!wall && !leaf, `${frame} ${q.id}: ${deed} с ${ax.toFixed(1)} ${az.toFixed(2)} сквозь ${wall ? 'стену' : 'дверь'}`); } } }
+  assert.equal(walled, 0); assert.ok(seen.size >= 12, [...seen].join());
 });
