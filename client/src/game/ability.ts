@@ -15,6 +15,7 @@ import { toWorld } from './train.ts';
 
 /** Что руки умеют с вещью; пока их новой сборки нет, кнопка работает и без жеста. */
 interface Gifted { hero?(who: number): void; ability?(who: number, kind: number): boolean | void; answer?(on: boolean): void; deny?(): void }
+/** Бит Self.effects: правила сейчас вещей не дают (server/internal/rules/hero.go, fxQuiet). Кнопка уходит, пока он стоит. */ export const QUIET = 128;
 const DOWN = 2, MEDIC = 3, KEY = 5, REACH = heroes.heroes[MEDIC - 1]!.radius;
 
 export class Ability {
@@ -29,16 +30,16 @@ export class Ability {
     const s = this.net.state, me = s.entities.get(s.me), h = this.heard, p = this.press, pad = this.pad; let mine = 0, other = 0;
     for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) mine = m.who; else if (m.online) other = m.who; }
     if (mine !== h.who || other !== this.mate) { h.who = mine; this.mate = other; this.hands.hero?.(mine); this.audio.hero?.(mine, other); }
-    const friend = this.beings.mate, down = !me || (me.state & DOWN) !== 0; h.cool = s.self.cool; h.coolMax = s.self.coolMax; h.free = s.link === 'open' && !down && !s.led && !s.world.paused;
+    const friend = this.beings.mate, down = !me || (me.state & DOWN) !== 0, quiet = (s.self.effects & QUIET) !== 0; h.cool = s.self.cool; h.coolMax = s.self.coolMax; h.free = s.link === 'open' && !down && !quiet && !s.led && !s.world.paused;
     if (it.ability || this.tapped) { this.tapped = false; this.push(friend?.e, me); }
     p.update(dt, h); if (p.ready !== this.ready) { this.ready = p.ready; this.audio.cool?.(); }
     // Связь моргнула — вещи идут по своим часам дальше: жест не повторяем, бинт и луч остаются, сколько им положено. Новая глава начинает заново.
     if (s.chapter !== this.chapter) { this.chapter = s.chapter; this.gifts.forget(); }
     // Окна нет ни у лежащего, ни без связи: сервер его тоже закрыл.
-    if (s.link !== 'open' || down || !friend || !other || (friend.e.state & DOWN) !== 0) this.reply.shut(); else if (!s.world.paused) this.reply.update(dt);
+    if (s.link !== 'open' || down || quiet || !friend || !other || (friend.e.state & DOWN) !== 0) this.reply.shut(); else if (!s.world.paused) this.reply.update(dt);
     const a = this.apart; a.far = friend ? Math.hypot(friend.x - this.hero.at.x, friend.y - this.hero.at.y, friend.z - this.hero.at.z) : 1e9; a.aboard = !!friend && this.hero.frame > 0 && friend.e.frame > 0;
     const asks = h.free && this.reply.calls(a, p.part >= 1); if (asks !== this.asks) { this.asks = asks; this.hands.answer?.(asks); this.audio.answer?.(asks ? mine : 0); }
-    pad.who = mine; pad.part = p.part; pad.answer = asks ? this.reply.part : 0; pad.seat = friend?.e.type === 1 ? 1 : 0; pad.ready = p.ready; pad.denied = p.denied; this.ui.ability?.(pad); if (!s.world.paused) this.gifts.update(dt);
+    pad.who = quiet ? 0 : mine; pad.part = p.part; pad.answer = asks ? this.reply.part : 0; pad.seat = friend?.e.type === 1 ? 1 : 0; pad.ready = p.ready; pad.denied = p.denied; this.ui.ability?.(pad); if (!s.world.paused) this.gifts.update(dt);
   }
   private push(friend: NetEntity | undefined, me: NetEntity | undefined): void {
     const h = this.heard, p = this.press, was = p.denied;
