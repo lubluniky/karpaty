@@ -67,6 +67,8 @@
 | `assets/fonts/ptmono.woff2` | Google Fonts, PT Mono, урезан | ParaType | OFL 1.1, `assets/fonts/ptmono-OFL.txt` |
 | `assets/ui/window-wide.webp`, `window-tall.webp`, `dev-forest.webp` | своё: сцена и рисунок кодом, `client/src/ui/bake/window.py` и `forest.py` | команда игры | своё |
 | `assets/ui/choose/*.webp`, `choose.json` | своё: вагон и шестеро попутчиков, снято в Blender, `client/src/ui/bake/choose.py` | команда игры | своё, источники людей и сканов — в их строках |
+| `assets/ui/choose/*.webp` | своё: вагон и шестеро попутчиков, снято в Blender, `client/src/ui/bake/choose.py` | команда игры | своё, источники людей и сканов — в их строках |
+| `assets/ui/choose/choose.json` | своё: места лиц, вещей и лучей в слоях, пишет `client/src/ui/bake/choosepack.py` | команда игры | своё |
 | `assets/ui/dark.webp` | свой кадр игры, подкрашен `client/src/ui/bake/dark.sh`; в кадре безбилетник и лес, их источники ниже и выше | команда игры | своё, сканы CC0 1.0 |
 | `assets/world/ch*.bin` | своё: рельеф и расстановка, `tools/worldgen` | команда игры | своё |
 | `assets/world/places/*` | своё: постройки и места, `tools/places`; поверхности из слоёв surf-train и surf-world выше, свет запечён, буквы вывесок нарисованы кодом (`signs.py`, `signs2.py`), шрифтов нет | команда игры | своё, сканы CC0 1.0 |
