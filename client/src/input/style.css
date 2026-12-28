@@ -5,13 +5,15 @@
 .stick.run::before{border-color:rgba(255,197,132,.95);border-width:2px}
 .stick.run i{background:rgba(255,197,132,.55)}
 
-/* Вещь попутчика: над главной кнопкой. Силуэт наполняется снизу, пока она набирается. Кнопку рисует ui/hud.ts. */
+/* Вещь попутчика: над главной кнопкой. Пока не готова, силуэт тусклый, а поверх стоит, сколько секунд осталось: наполовину залитый принимали за готовый. Кнопку рисует ui/hud.ts. */
 .pad.pad-ability{width:62px;height:62px;right:calc(var(--r) + 17px);bottom:calc(var(--b) + 172px);transition:border-color .3s,background-color .15s}
 .lefty .pad.pad-ability{right:auto;left:calc(var(--l) + 17px)}
 .pad-ability span{position:absolute;inset:0;display:grid;place-items:center}
 .pad-ability .ic{grid-area:1/1;width:54%;height:54%}
-.pad-ability .full{fill:rgba(255,255,255,.30);clip-path:inset(var(--e,0%) 0 0 0)}
-.pad-ability.empty .ic:not(.full){opacity:.34}
+.pad-ability .full{fill:rgba(255,255,255,.30)}
+.pad-ability.empty .ic{opacity:.2}.pad-ability.empty .full{opacity:0}
+.pad-ability i{position:absolute;inset:0;display:grid;place-items:center;font:700 25px/1 Sofia;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 0 4px #000,0 1px 2px #000}
+:root:not([data-input=touch]) .pad-ability i{font-size:22px}
 .pad.pad-ability b{right:calc(100% + 8px)}.lefty .pad.pad-ability b{right:auto;left:calc(100% + 8px)}
 .pad-ability kbd{display:none}
 :root:not([data-input=touch]) .pad.pad-ability{width:52px;height:52px;right:var(--r);bottom:var(--b);background:none;border-color:transparent;pointer-events:none}

@@ -7,7 +7,7 @@ import type { Art, Audio } from './art.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import { ease } from './math.ts';
-import { CALL, chestKey, FACE, outside, PALM, draught, held, lampOf, lure, nightly, offered, omen, shift, sideOf, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
+import { CALL, chestKey, FACE, outside, PALM, draught, held, lampOf, lure, nightly, offered, omen, shift, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
 import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
 import type { Ui } from '../ui/types.ts';
@@ -21,10 +21,13 @@ const REACH = 6.4, LID = 3.3;
 const DARK = 0.04;
 const SIZE = 1.4, FAR = 40, UP = new Vector3(0, 1, 0);
 
+/** Стою у сундука: тот же вагон, не на площадке за торцевой дверью и не дальше, чем достаёт луч. on — подпись уже видна: у самой границы она не мигает. */
+function beside(me: NetEntity, e: NetEntity, far: number, on: boolean): boolean { return me.frame === e.frame && far < (on ? LID + 0.4 : LID) && !!car(e.frame)?.doors?.filter((d) => Math.abs(d.x) < 0.7).every((d) => Math.sign(d.z - me.z) === Math.sign(d.z - e.z)); }
+
 export class Night {
   private readonly marks = new Map<number, Mark>(); private readonly boxes = new Map<number, Box>(); /** сняты только что: ждут щелчка */ private readonly gone = new Map<number, Seen>(); private wait = 0; private readonly look: Omen = { r: 0, g: 0, b: 0, k: 0, wide: 1, shine: 0, shake: 0 };
   private readonly p = new Vector3(); private readonly q = new Vector3(); private readonly line: Mark[] = []; private n = 0; private age = 0; private live = false;
-  private readonly shown: [number, number] = [0, 0]; /** край экрана и высота подписи, пока сундук не виден */ private readonly side: [number, number] = [0, 0]; private readonly high: [number, number] = [0, 0]; private readonly wiping: { f: number; id: string; t: number }[] = [];
+  private readonly shown: [number, number] = [0, 0]; private readonly wiping: { f: number; id: string; t: number }[] = [];
   private readonly engine: Engine; private readonly art: Art; private readonly audio: Audio; private readonly beings: Beings; private readonly roll: Rolling; private readonly eyes: Eyes; private readonly net: Net; private readonly ui: Ui;
   constructor(engine: Engine, art: Art, audio: Audio, beings: Beings, roll: Rolling, eyes: Eyes, net: Net, ui: Ui) {
     this.engine = engine; this.art = art; this.audio = audio; this.beings = beings; this.roll = roll; this.eyes = eyes; this.net = net; this.ui = ui;
@@ -60,7 +63,7 @@ export class Night {
     this.light(line); this.cases(dt); this.words(screen);
   }
   private turn(m: Mark, fx: number, late: boolean): void {
-    const was = m.fx, s = shift(was, fx, late), v = m.v, e = v.e; m.fx = fx; if (!fx && nightly(was) && !trace(was)) { this.gone.set(v.id, v); this.wait = 0.5; } if (s.fresh) { m.t = late ? 60 : 0; m.beat = -1; m.near = 0; } m.due = -1;
+    const was = m.fx, s = shift(was, fx, late), v = m.v, e = v.e; m.fx = fx; if (!fx && nightly(was) && !trace(was)) { this.gone.set(v.id, v); this.wait = 0.5; } if (s.fresh) { m.t = late ? 60 : 0; m.beat = -1; m.near = 0; } else if (SPARKS[fx]) m.beat = Math.floor(m.t / SPARKS[fx]![0]); /* сменился только ритм: лишней искры нет */ m.due = -1;
     // Вторая лампа отвечает через полпериода: её черёд ждём, а не звеним в один голос.
     if (s.say !== null) { if ((fx === 30 || fx === 37) && v.name === 'lamp' && e.frame !== 1) m.due = m.t + CALL / 2; else this.say(s.say, v); }
     if (m.pane && (fx < 23 || fx > 24)) { this.wiping.push({ f: e.frame, id: m.pane, t: 0 }); if (was === 31) this.roll.saloons.get(e.frame)?.lurk(m.pane, -1); if (was === 61) this.roll.frost(e.frame, 0, false, m.pane); m.pane = ''; }
@@ -122,13 +125,12 @@ export class Night {
       if (on) { const to = offered(v!.e.fx) && !held(v!.e.fx) ? DARK : 1; b.lit += (to - b.lit) * ease(9, dt); for (const c of this.cloth(b)) c.color.setScalar(b.lit); }
       if (v) b.root.visible = v.d2 < FAR * FAR; }
   }
-  /** Обе подписи сразу: выбор есть, только когда видно, от чего отказываешься. На улице и в кабине они не мешают. */
+  /** Подпись только у самой вещи: стою в том же салоне, рядом, и сундук в кадре. Раньше обе висели сквозь стены и в небе и ложились на цель и кнопки. Сундуки в разных вагонах, поэтому больше одной не бывает. */
   private words(screen: (p: Vector3) => { x: number; y: number; edge: boolean }): void {
-    const ui = this.ui; if (!ui.offer) return; const f = this.me()?.frame ?? 0;
+    const ui = this.ui; if (!ui.offer) return; const me = this.me();
     for (const i of [0, 1] as const) {
-      const v = this.boxes.get(i + 2)?.v, up = v && f > 1 ? offered(v.e.fx) : 0; if (!up) { if (this.shown[i]) { this.shown[i] = this.side[i] = 0; ui.offer(i, 0, 0, 0, false); } continue; }
-      const { pos, dir } = this.eyes, x = v!.x - pos.x, z = v!.z - pos.z, a = Math.atan2(dir.x * z - dir.z * x, dir.x * x + dir.z * z), p = screen(this.p.set(v!.x, v!.y + 0.35, v!.z)); this.shown[i] = up;
-      if (p.edge) this.side[i] = sideOf(a, this.side[i]); else { this.side[i] = 0; this.high[i] = p.y; } ui.offer(i, p.edge ? this.side[i] * 1e4 : p.x, this.high[i], up, held(v!.e.fx));
+      const v = this.boxes.get(i + 2)?.v, p = v && offered(v.e.fx) && me && beside(me, v.e, this.eyes.pos.distanceTo(this.p.set(v.x, v.y, v.z)), this.shown[i] > 0) ? screen(this.p.set(v.x, v.y + 0.35, v.z)) : null, up = p && !p.edge ? offered(v!.e.fx) : 0; if (!up) { if (this.shown[i]) { this.shown[i] = 0; ui.offer(i, 0, 0, 0, false); } continue; }
+      this.shown[i] = up; ui.offer(i, p!.x, p!.y, up, held(v!.e.fx));
     }
   }
   dispose(): void { for (const m of this.engine.marks) m.r = 0; for (const b of this.boxes.values()) b.root.removeFromParent(); for (const b of this.boxes.values()) for (const c of b.cloth) c.dispose(); this.boxes.clear(); this.marks.clear(); }

@@ -18,13 +18,13 @@ export function createAids(parent: Element, net: Net): Aids {
   const slip = el('div', 'slip', parent), L = el('div', 'slip-l', slip), R = el('div', 'slip-r', slip), side = [L, R].map((p, k) => { const h = half(p); h.root.classList.toggle('right', k === 1); return Array.from({ length: LINES }, () => new Txt(el('span', '', h.body))); }), fSlip = new Flag(slip, 'on'), fL = new Flag(L, 'on'), fR = new Flag(R, 'on'), fBoth = new Flag(slip, 'both');
   const wait = el('div', 'wait', parent), wT = new Txt(el('span', '', wait)), fWait = new Flag(wait, 'on'), fMe = new Flag(wait, 'me'); el('i', '', wait);
   const card = el('div', 'card', parent), cT = new Txt(el('b', '', card)), rows = el('div', '', card), need = Object.entries(RECIPES.shutter?.needs ?? {}).map(([item, n]) => { const r = el('p', '', rows); return { item, n, name: new Txt(el('span', '', r)), have: new Txt(el('em', '', r)), ok: new Flag(r, 'ok') }; });
-  const how = new Txt(el('small', '', card)), make = el('button', '', card), key = el('kbd', '', make, 'R'), mT = new Txt(el('span', '', make)), fCard = new Flag(card, 'on'), fMake = new Flag(card, 'can'); make.type = 'button'; void key;
+  const how = new Txt(el('small', '', card)), pal = new Txt(el('small', 'pal', card)), fPal = new Flag(card, 'ask'), make = el('button', '', card), key = el('kbd', '', make, 'R'), mT = new Txt(el('span', '', make)), fCard = new Flag(card, 'on'), fMake = new Flag(card, 'can'); make.type = 'button'; void key;
   let atWindow = false, atQ = '', atS = 0, before = -1, told = '', tTold = 0, tick = 0, near = false, has = false, stay = 0, seenT = 0, had = false, fused = false, ax = 0, az = 0, af = 0;
   const s = net.state, count = (item: string) => { let n = 0; for (let i = 0; i < s.self.slots.length; i++) { const q = s.self.slots[i]!; if (q.n > 0 && s.items[q.item] === item) n += q.n; } return n; };
   const slot = (ok: (name: string) => boolean) => { for (let i = 0; i < s.self.slots.length; i++) { const q = s.self.slots[i]!; if (q.n > 0 && ok(s.items[q.item] ?? '')) return i; } return -1; };
   const isTicket = (n: string) => HALF.includes(n) || n === 'ticket', mateOf = () => { for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id !== s.me && m.online) return m; } return null; };
   const words = () => { // вторая строка — одно слово, разорванное пополам: СВІТА|НОК
-    for (const [k, name] of ['left', 'right'].entries()) side[k]!.forEach((x, i) => x.set(t(`ticket.${name}.${i + 1}`) )); cT.set(t('ui.card.shutter')); for (const n of need) n.name.set(t(`item.${n.item}`)); how.set(t('ui.card.how')); mT.set(t('ui.card.saw')); };
+    for (const [k, name] of ['left', 'right'].entries()) side[k]!.forEach((x, i) => x.set(t(`ticket.${name}.${i + 1}`) )); cT.set(t('ui.card.shutter')); for (const n of need) n.name.set(t(`item.${n.item}`)); how.set(t('ui.card.how')); pal.set(t('ui.card.pal')); mT.set(t('ui.card.saw')); };
   const api: Aids = {
     get hasTicket() { return has; }, get paper() { return fSlip.on; }, get waits() { return fWait.on && !fMe.on; }, window(v) { atWindow = v; },
     ticket() {
@@ -48,8 +48,8 @@ export function createAids(parent: Element, net: Net): Aids {
       // Листок про щит нужен тому, кто стоит у верстака или у окна, а не всем в поезде.
       const q = s.quests.find((x) => !x.done && x.id.endsWith('.windows')); near = false; let hole = false; if (q && me.frame > 0) for (const e of s.entities.values()) { const b = e.typeName === 'workbench'; if (!b && (e.typeName !== 'window' || (e.state & 12) !== 4)) continue; if (Math.hypot(e.wx - me.wx, e.wz - me.wz) < (b ? 2.4 : 2)) { if (b) near = true; else hole = true; } }
       fCard.set(!!q && me.frame > 0 && (near || hole || atWindow)); if (!fCard.on) return;
-      let short = false; for (const n of need) { const h = count(n.item); n.have.set(`${Math.min(h, n.n)}/${n.n}`); n.ok.set(h >= n.n); if (n.item === 'plank' && h < n.n) short = true; }
-      fMake.set(short && near && count('wood') > 0);
+      let short = false, lack = false; for (const n of need) { const h = count(n.item); n.have.set(`${Math.min(h, n.n)}/${n.n}`); n.ok.set(h >= n.n); if (h < n.n) { if (n.item === 'plank') short = true; else lack = true; } }
+      const saw = short && near && count('wood') > 0; fMake.set(saw); fPal.set(!!m && (lack || (short && !saw))); // что в сумке у друга, клиент не знает: говорим только, что вещь можно передать
     },
     dispose() { off(); slip.remove(); wait.remove(); card.remove(); },
   };

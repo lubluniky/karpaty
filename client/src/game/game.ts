@@ -6,7 +6,7 @@ import { lying, nearFuel, nearScrap, nearTree } from './near.ts';
 import { Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { Engine, System } from '../engine/types.ts';
 import type { Input } from '../input/types.ts';
-import { Anim, Do, Kind, What, type Event } from '../net/proto.gen.ts';
+import { Anim, Do, Kind, type Event } from '../net/proto.gen.ts';
 import type { Net, NetEntity } from '../net/types.ts';
 import type { Settings, Ui } from '../ui/types.ts';
 import type { Air } from '../world/air/index.ts';
@@ -14,6 +14,7 @@ import type { World } from '../world/types.ts';
 import { Ability } from './ability.ts';
 import { Night } from './night.ts';
 import { Reach } from './action.ts';
+import { aloft } from './aloft.ts';
 import type { Art, Audio } from './art.ts';
 import { Beings } from './beings.ts';
 import { Bot } from './bot.ts';
@@ -83,7 +84,7 @@ export class Game implements System {
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
     this.dawn = new Dawn(engine, this.roll); this.off.push(() => this.dawn.dispose());
     this.off.push(
-      net.on('event', (e: Event) => { this.hear(e); this.feedback.event(e); this.ability.event(e); this.night.event(e); }),
+      net.on('event', (e: Event) => { this.feedback.event(e); this.ability.event(e); this.night.event(e); }),
       net.on('note', (topic: string, value: unknown) => {
         if (topic === 'third') { // напарник на своём экране его не увидит, поэтому только в одиночку
           const q = value as { frame: number; window: string; sec: number; wait: number };
@@ -117,13 +118,12 @@ export class Game implements System {
     if (c && this.q.net.state.train.water < 80 && (!m || d <= Math.hypot(c.x - m.x, c.z - m.z))) { this.tap.x = c.x; this.tap.y = w.height(c.x, c.z) + 1.3; this.tap.z = c.z; return this.tap; }
     return nearFuel(w, me.wx, me.wz, performance.now(), this.pile) ? this.pile : undefined;
   }
-  /** Дорога на крышу и обратно. Зовут голос по рации, стук и тот, кто там сидит; побывал наверху — зов забыт. Машиниста с напарником метка от рычагов не уводит. */
-  private readonly stair = { x: 0, y: 0, z: 0, word: '' }; private called = 0; private lid = 0;
-  private hear(e: Event): void { if (e.key.startsWith('scene.ch1.roof') || (e.what === What.bang && e.key === 'roof')) this.called = performance.now() + 60000; }
+  /** Дорога на крышу и обратно. Зовёт только тот, кто там сидит: ушёл — метки нет, иначе лезут на пустую крышу. Машиниста с напарником метка от рычагов не уводит. */
+  private readonly stair = { x: 0, y: 0, z: 0, word: '' }; private lid = 0;
   private climb(): boolean {
     if (!this.hero.roof && lying(this.beings.mate)) return false; // сперва поднять, «на дах» подождёт
-    const h = this.hero, d = car(h.frame), p = this.q.net.state.frames[h.frame]; if (h.roof) this.called = 0; if (!d || !p || h.hop >= 0) return false;
-    const up = this.beings.list.some((v) => v.kind === Kind.monster && (v.e.state & 16) !== 0 && (v.anim & 127) !== Anim.die); if (h.roof ? up : !up && performance.now() > this.called) return false;
+    const h = this.hero, d = car(h.frame), p = this.q.net.state.frames[h.frame]; if (!d || !p || h.hop >= 0) return false;
+    if (h.roof === aloft(this.q.net.state.entities)) return false;
     const m = this.beings.mate, f = h.frame > 1 ? h.frame : h.roof || !m || m.e.frame === 1 ? 2 : 0, c = car(f), q = this.q.net.state.frames[f]; if (!c || !q) return false;
     let best = 1e9; const s = this.stair; for (const l of c.ladders) { const x = h.roof ? l.top[0] : l.x, z = h.roof ? l.top[1] : l.z, k = f === h.frame ? Math.hypot(x - h.x, z - h.z) : 0; if (k >= best) continue; best = k; s.word = h.roof ? 'ui.goal.down' : l.shaft ? 'ui.goal.hatch' : 'ui.goal.roof'; toWorld(q, x, h.roof ? c.roof + 0.25 : c.floor + 1.5, z, s); }
     return best < 1e9;
