@@ -86,6 +86,7 @@ export const NIGHT: Record<number, Night> = {
   50: once(['fire.flare', 1.2]), 51: once(['wood.hit', 0.8], ['wood.hit', 0.75, 0.24]), 52: once(['wood.break', 0.2], ['night.spark', 1.6, 0.03]), 53: once(['night.spring', 1.2]),
   54: once(['night.ratchet', 1]), 55: once(['night.toot', 1]), 56: once(['key.ring', 1]), 57: once(['pair.steam', 0.7]),
   60: each(2.6, ['night.buzz', 1.5]), 61: each(2.9, ['night.frost', 1]), 62: { ...each(3, ['wood.hit', 0.6], ['wood.hit', 0.5, 0.2]), rail: true },
+  78: each(4.8, ['night.spark', 0.7], ['step.gravel', 0.25, 0.12], ['step.gravel', 0.18, 0.32]), // схему осветили: те же искры и уголь, но тише и реже
 };
 /** Сундуки, по восемь мест: 40–47 крышка приоткрыта, 70–77 её держат светом. В мастерской (frame 3) они железные. */
 const LID = each(3.4, ['night.lid', 1]), IRON = each(3.4, ['night.iron', 1]), KEPT: Night = { beats: [['night.catch', 1]], every: 0, hold: 'night.hold' };
