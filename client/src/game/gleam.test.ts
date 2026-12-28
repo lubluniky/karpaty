@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bound, drum, dynamo, ember, flare, relay, sag, shy, steady, sway } from './gleam.ts';
-import { SCORES } from './scores.ts';
+import { bound, drum, dynamo, ember, relay, sag, shy, slide, steady, sway, tint } from './gleam.ts';
+import { calm, SCORES, sign, type Sign } from './scores.ts';
 
 test('грелка: тлеет, пока крышка закрыта, ярко, пока открыта, и тлеет до конца действия', () => {
   assert.equal(ember(0, true), 0); assert.ok(ember(0.15, true) <= 0.31, 'до крышки только тлеет'); assert.ok(ember(0.6, true) > 0.95); assert.ok(ember(0.6, false) > 0.95, 'письмо с Fx ещё в пути'); const late = ember(1.8, true); assert.ok(late > 0.2 && late < 0.4); assert.equal(ember(3, false), 0);
@@ -14,10 +14,27 @@ test('динамо: луч расходится за секунду, держи�
   let was = 0; for (let t = 0; t < 7.2; t += 1 / 60) { const k = dynamo(t, Math.max(0, 7 - t)); assert.ok(k >= 0 && k <= 1 && Math.abs(k - was) < 0.12, `скачок на ${t.toFixed(2)}`); was = k; }
 });
 test('бинт: держится под своей вещью и связкой, ноль снимает', () => { let on = false; const seen = [3, 3, 1, 105, 3, 0, 1, 111, 0].map((fx) => (on = bound(on, fx))); assert.deepEqual(seen, [true, true, true, true, true, false, false, true, false]); });
-test('связка 13: плафоны щёлкают по очереди и возвращаются к обычной силе', () => { assert.equal(relay(0.03, 0, 3.4), 0.15); assert.equal(relay(0.03, 1, 3.4), 1); assert.equal(relay(0.15, 1, 3.3), 0.15); assert.ok(relay(1, 0, 2.5) > 1.3); assert.equal(relay(3.5, 0, 0), 1); });
+test('связка 13: плафоны щёлкают по очереди и возвращаются к обычной силе', () => { assert.equal(relay(0.03, 0, 3.4), 0.12); assert.equal(relay(0.03, 1, 3.4), 1); assert.equal(relay(0.2, 1, 3.3), 0.12); assert.ok(relay(1, 0, 2.5) > 1.5); assert.equal(relay(3.5, 0, 0), 1); });
 test('щурятся только от света, а не от свиста', () => { assert.equal(shy(28), 1); for (const fx of [107, 113, 114]) assert.ok(shy(fx) > 0.6); for (const fx of [0, 2, 108, 23]) assert.equal(shy(fx), 0); });
-test('уход от удара: быстро вбок и назад в ноль', () => { assert.equal(sway(0), 0); assert.ok(sway(0.1) > 0.95); assert.ok(Math.abs(sway(0.69)) < 0.02); assert.equal(sway(9), 0); });
-test('партитур пятнадцать, миги по порядку и укладываются в связку', () => { const pairs = (JSON.parse(readFileSync(new URL('../../../data/heroes.json', import.meta.url), 'utf8')) as { pairs: { id: number; duration: number }[] }).pairs; assert.equal(SCORES.length, pairs.length); SCORES.forEach((s, i) => { let t = -1; assert.ok(s.beats.length); for (const [at] of s.beats) { assert.ok(at >= t && at <= pairs[i]!.duration, `связка ${i + 1}`); t = at; } if (s.every) assert.ok(s.every.from > t && s.every.step >= 1); }); });
-test('вспышка связки: быстро вверх, к концу второй секунды темно', () => { assert.equal(flare(0), 0); assert.ok(flare(0.3) > 0.99); assert.ok(flare(1.3) > 0.2); assert.equal(flare(2.2), 0); });
+test('уход от удара: быстро вбок и назад в ноль', () => { assert.equal(sway(0), 0); assert.ok(sway(0.1) > 0.95); assert.ok(Math.abs(sway(0.94)) < 0.02); assert.equal(sway(9), 0); });
+test('партитур пятнадцать, миги по порядку и укладываются в связку', () => { const pairs = (JSON.parse(readFileSync(new URL('../../../data/heroes.json', import.meta.url), 'utf8')) as { pairs: { id: number; duration: number }[] }).pairs; assert.equal(SCORES.length, pairs.length); SCORES.forEach((s, i) => { let t = -1; assert.ok(s.beats.length); for (const [at] of s.beats) { assert.ok(at >= t && at <= pairs[i]!.duration, `связка ${i + 1}`); t = at; } if (s.every) assert.ok(s.every.from > t && (s.every.step >= 1 || s.every.cue === 'coal')); }); });
+const PAIRS = (JSON.parse(readFileSync(new URL('../../../data/heroes.json', import.meta.url), 'utf8')) as { pairs: { duration: number }[] }).pairs;
+/** Что глаз видит в первые две секунды: все каналы знака и крупные миги партитуры. */
+const seen = (n: number): number[] => {
+  const long = PAIRS[n - 1]!.duration, out: number[] = [], o = calm(), beats = SCORES[n - 1]!.beats, big = (c: string, t: number): number => (beats.some((b) => b[1] === c && t >= b[0] && t < b[0] + 0.3) ? 1 : 0);
+  for (let t = 0.05; t < 2; t += 0.05) { sign(n, t, long - t, o); out.push(o.near, o.away, o.beam, o.wide, o.copper, o.low, o.high, o.fog, o.heads, o.chest, o.trail, big('bolts', t), big('knock', t)); } return out;
+};
+test('у каждой связки свой знак: за две секунды любые две расходятся заметно', () => {
+  const rest = calm(), still: number[] = []; for (let i = 0; i < seen(1).length / 13; i++) still.push(rest.near, rest.away, rest.beam, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  const gap = (a: number[], b: number[]): number => a.reduce((m, x, i) => Math.max(m, Math.abs(x - b[i]!)), 0), all = PAIRS.map((_, i) => seen(i + 1));
+  all.forEach((a, i) => { assert.ok(gap(a, still) > 0.4, `связка ${i + 1} ничего не меняет`); for (let j = 0; j < i; j++) assert.ok(gap(a, all[j]!) > 0.4, `связки ${j + 1} и ${i + 1} похожи`); });
+});
+test('знак виден за полсекунды, гаснет к концу связки и не скачет в покой', () => PAIRS.forEach((p, i) => {
+  if (i !== 10 && i !== 14 && i !== 12) { const o = calm(); let top = 0; for (let t = 0; t <= 0.5; t += 1 / 60) { sign(i + 1, t, p.duration - t, o); top = Math.max(top, Math.abs(o.near - 1), Math.abs(o.away - 1), o.low, o.fog, Math.abs(o.heads), o.trail, o.chest); } assert.ok(top > 0.3, `связка ${i + 1}: за полсекунды ${top}`); }
+  const o = sign(i + 1, p.duration, 0, calm()); assert.deepEqual(o, calm(), `связка ${i + 1}`);
+}));
+test('знак после обрыва: долгое видно сразу', () => { const o: Sign = calm(); sign(10, 9, 1e9, o); assert.ok(o.away < 0.3 && o.low > 0.9); sign(4, 9, 1e9, o); assert.equal(o.fog, 1); sign(14, 9, 1e9, o); assert.equal(o.trail, 1); });
+test('засов: влетает за десятую секунды, открывается медленно, без скачков', () => { assert.equal(slide(0, 0, true), 0); assert.ok(slide(0.1, 0, true) > 0.9); assert.equal(slide(1, 0, true), 1); assert.ok(slide(0.1, 1, false) > 0.9); assert.equal(slide(1, 1, false), 0); });
+test('цвет между двумя', () => { assert.equal(tint(0x102030, 0xffffff, 0), 0x102030); assert.equal(tint(0x102030, 0xfedcba, 1), 0xfedcba); });
 test('лампа 26 проседает, но не гаснет, и 27 возвращает ровный свет', () => { let low = 9, high = 0; for (let t = 1; t < 20; t += 1 / 60) { const k = sag(t, 7); low = Math.min(low, k); high = Math.max(high, k); } assert.ok(low >= 0.12 && high < 0.5, `${low}…${high}`); assert.ok(high - low > 0.1, 'не трещит'); assert.equal(sag(0, 7) > 0.9, true); assert.ok(steady(0) < 0.5); for (let t = 0.6; t < 5; t += 0.1) assert.equal(steady(t), 1); });
 test('дребезг: резкий удар и быстрый спад', () => { assert.equal(drum(0), 0); assert.ok(drum(0.02) > 0.8 && drum(1.5) < 0.01); });

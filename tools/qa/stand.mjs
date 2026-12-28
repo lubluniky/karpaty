@@ -20,7 +20,9 @@ const LOCK = '/tmp/karpaty-gpu.lock', free = () => new Promise((r) => { const q 
 
 /** Часы страницы. Ставятся до её кода. До hold() время обычное, после — только шагами. */
 function clock() {
-  const W = globalThis, now0 = performance.now.bind(performance), raf0 = requestAnimationFrame.bind(W), st0 = setTimeout.bind(W), ct0 = clearTimeout.bind(W), D = Date, T0 = D.now() - now0();
+  const W = globalThis, now0 = performance.now.bind(performance), raf0 = requestAnimationFrame.bind(W), st0 = setTimeout.bind(W), ct0 = clearTimeout.bind(W), D = Date;
+  /** Часы не идут назад: после обновления страница продолжает с того времени, на котором её закрыли, даже если такты шли быстрее жизни. Иначе свои же метки в памяти браузера окажутся из будущего. */
+  let last = 0; try { last = Number(sessionStorage.getItem('stand.now')) || 0; } catch { /* about:blank */ } const T0 = Math.max(D.now(), last) - now0();
   let held = false, V = 0, n = 1e6, frames = [], booked = false; const timers = new Map(), now = () => (held ? V : now0());
   performance.now = now; W.Date = new Proxy(D, { construct: (_, a) => (a.length ? new D(...a) : new D(T0 + now())), apply: () => new D(T0 + now()).toString(), get: (_, k) => (k === 'now' ? () => Math.round(T0 + now()) : D[k]) });
   const stamp = Object.getOwnPropertyDescriptor(Event.prototype, 'timeStamp').get; Object.defineProperty(Event.prototype, 'timeStamp', { configurable: true, get() { return held ? V : stamp.call(this); } });
@@ -48,7 +50,7 @@ function clock() {
     css(50); await new Promise((r) => st0(r, 0));
   };
   /** Ждать нечего: загрузки на экране нет, а кто вошёл, тот стоит в мире или выбирает. */
-  S.idle = () => { const on = (q) => { const e = document.querySelector(q); return !!e && !e.hidden && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }; return !on('.load') && (on('.start') || on('.choose') || on('.brightbar') || !!W.karpaty?.game?.placed); };
+  S.idle = () => { const on = (q) => { const e = document.querySelector(q); return !!e && !e.hidden && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }; return on('.choose') || (!on('.load') && (on('.start') || on('.brightbar') || !!W.karpaty?.game?.placed)); }; // под экраном выбора глава догружается до 99 % и ждёт, кого выберут: это не загрузка, которую надо пережидать
 }
 
 /** Сохранение, где прошлая глава в последних секундах: всё сделано, поезд на конечной, оба в вагоне. Через 15 с выйдет страница итогов, ещё через 12 сервер сам повезёт в главу chapter, вещи остаются у пары. */
@@ -62,7 +64,7 @@ export function ending(file, chapter, root) {
 
 let mine = false; const give = () => { if (mine) { mine = false; try { rmdirSync(LOCK); } catch { /* уже убрали */ } } }; process.on('exit', give);
 /** Взять видеокарту. Ждём честно, очередь общая с tools/shot.mjs --gpu. */
-const take = async (ms = 600000) => { if (mine) return; for (const end = Date.now() + ms; ; await sleep(200)) { try { mkdirSync(LOCK); mine = true; return; } catch { if (Date.now() > end) throw new Error(`видеокарта занята дольше ${ms / 1000} с: ${LOCK}`); } } };
+const take = async (ms = 600000) => { if (mine) return; for (const end = Date.now() + ms; ; await sleep(10)) { try { mkdirSync(LOCK); mine = true; return; } catch { if (Date.now() > end) throw new Error(`видеокарта занята дольше ${ms / 1000} с: ${LOCK}`); } } };
 
 /** Mini перегружен — ждём, а не добавляем: на нём живут все агенты. mac-load отвечает кодом 0, когда можно. */
 async function calm(ms = 600000) { for (let k = 0, end = Date.now() + ms; ; k++) { const r = spawnSync('mac-load', { encoding: 'utf8' }); if (r.error || r.status === 0) return; if (Date.now() > end) throw new Error(`Mini занят: ${r.stdout.trim()}`); if (!k) console.log(`жду Mini: ${r.stdout.trim()}`); await sleep(10000); } }
@@ -79,7 +81,7 @@ class Hand {
 export class Stand {
   /** build — имя из tools/qa/stand.sh или папка; dir — куда класть снимки и журнал; from — сохранение; query — добавка к адресу. */
   static async open({ build = 'main', dir, chapter = 1, seed = 7, from = '', query = '', q = 'high', dpr = 1, log = dir, hook = null, /** мс жизни на такт: 50 — как в жизни, 0 — как успеет машина */ pace = TICK, /** второй экран откроет join(), когда придёт время */ late = false }) {
-    const s = new Stand(), root = existsSync(build) ? resolve(build) : join(BUILDS, build); Object.assign(s, { root, dir, log, bad: [], errors: [], ticks: 0, busy: 0, name: 0, pace }); mkdirSync(dir, { recursive: true }); mkdirSync(log, { recursive: true });
+    const s = new Stand(), root = existsSync(build) ? resolve(build) : join(BUILDS, build); Object.assign(s, { root, dir, log, bad: [], errors: [], missing: new Set(), ticks: 0, busy: 0, name: 0, pace }); mkdirSync(dir, { recursive: true }); mkdirSync(log, { recursive: true });
     if (!existsSync(join(root, 'host'))) throw new Error(`нет сборки ${root}: tools/qa/stand.sh ${build}`);
     await calm();
     const { chromium } = createRequire(join(process.env.PLAYWRIGHT ?? '/private/tmp/claude-501/pw', 'x.js'))('playwright-core');
@@ -99,14 +101,14 @@ export class Stand {
   async enter(i) {
     const [width, height] = SIZES[i], c = await this.browser.newContext({ viewport: { width, height }, deviceScaleFactor: this.dpr, hasTouch: true, isMobile: true }), p = await c.newPage(); await p.addInitScript(clock); await p.addInitScript(voidSpy); if (this.hook) await this.hook(p, i);
     const tell = (t) => { this.errors.push(`${i}: ${t}`); appendFileSync(join(this.log, 'errors.log'), `${i} такт ${this.ticks}: ${t}\n`); };
-    p.on('pageerror', (e) => tell(e.message)); p.on('crash', () => tell('вкладка упала')); p.on('console', (m) => { if (m.type() === 'error' || /CONTEXT_LOST|Context Lost|^ПУСТО|^картинка/.test(m.text())) tell(m.text().slice(0, 500)); }); p.on('response', (r) => { if (r.status() >= 400) tell(`${r.status()} ${r.url()}`); });
+    p.on('pageerror', (e) => tell(e.message)); p.on('crash', () => tell('вкладка упала')); p.on('console', (m) => { if (/^Failed to load resource/.test(m.text())) return; /* адрес скажет ответ ниже */ if (m.type() === 'error' || /CONTEXT_LOST|Context Lost|^ПУСТО|^картинка/.test(m.text())) tell(m.text().slice(0, 500)); }); p.on('response', (r) => { if (r.status() < 400) return; const f = new URL(r.url()).pathname; /* модели ещё нет в сборке, вместо неё заглушка: заметка, а не поломка */ if (f.startsWith('/assets/models/')) this.missing.add(f.slice(15)); else tell(`${r.status()} ${f}`); });
     await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); p.hand = new Hand(await c.newCDPSession(p)); return p;
   }
   async stop(p) { await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000, polling: 50 }); await p.evaluate(() => globalThis.stand.hold()); }
   /** Второй пришёл позже: стенд открыт с late: true, первый уже где-то в игре. Дальше обычные tap(1, …). */
   async join() { this.pages[1] = await this.enter(1); await this.wait(300); }
   /** Обновить страницу экрана i посреди прохода. Память браузера остаётся, второй экран и сервер в это время стоят. gone — сколько мс игры сервер прожил без неё. */
-  async reload(i, gone = 0) { const p = this.pages[i]; p.hand.on.clear(); await p.goto('about:blank'); if (gone) { const all = this.pages; this.pages = all.filter((q) => q !== p); await this.wait(gone); this.pages = all; } await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); await this.wait(300); }
+  async reload(i, gone = 0) { const p = this.pages[i]; p.hand.on.clear(); await p.evaluate((ms) => sessionStorage.setItem('stand.now', String(Date.now() + ms)), gone); await p.goto('about:blank'); if (gone) { const all = this.pages; this.pages = all.filter((q) => q !== p); await this.wait(gone); this.pages = all; } await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); await this.wait(300); }
   take = take; lend = give;
   /** 50 мс игры на сервере и обеих страницах. */
   async tick() {
@@ -140,7 +142,7 @@ export class Stand {
   /** Снимок обоих экранов. Мира нет хоть на одном — ложь: слепой не должен играть вслепую по-настоящему. */
   async shot(tag) { await Promise.all(this.pages.map((_, i) => this.photo(i, `${tag}-${i}`))); const v = []; for (const [i, p] of this.pages.entries()) v.push(await this.eye(p, String(i), String(tag))); return v.every((q) => q !== false); }
   /** Правда сервера для журнала; игроку не показывать. */
-  facts() { return Promise.all(this.pages.map((p) => p.evaluate(() => { const z = globalThis.karpaty, s = z?.net?.state; if (!s) return null; const h = z.game?.hero, me = s.mates.find((m) => m.id === s.me), f = s.entities.get(s.mates.find((m) => m.id !== s.me)?.id); return { link: s.link, ch: s.chapter, t: +s.world.t.toFixed(2), s: Math.round(s.train.s), v: +s.train.v.toFixed(1), who: me?.who ?? 0, eye: me?.eye ?? 0, placed: !!z.game?.placed, at: h?.at ? [h.frame, +h.at.x.toFixed(2), +h.at.y.toFixed(2), +h.at.z.toFixed(2), +h.yaw.toFixed(3), +h.pitch.toFixed(3)] : null, hp: s.self.hp, cool: s.self.cool, fx: s.entities.get(s.me)?.fx ?? 0, mateFx: f?.fx ?? 0, q: s.quests.map((q) => `${q.id}.${q.step}:${q.n}/${q.need}${q.done ? '+' : ''}`).join(' '), foes: [...s.entities.values()].filter((e) => e.kind === 2).length }; }))); }
+  facts() { return Promise.all(this.pages.map((p) => p.evaluate(() => { const z = globalThis.karpaty, s = z?.net?.state; if (!s) return null; const h = z.game?.hero, me = s.mates.find((m) => m.id === s.me), f = s.entities.get(s.mates.find((m) => m.id !== s.me)?.id); return { link: s.link, ch: s.chapter, t: +s.world.t.toFixed(2), paused: s.world.paused, s: Math.round(s.train.s), v: +s.train.v.toFixed(1), who: me?.who ?? 0, eye: me?.eye ?? 0, placed: !!z.game?.placed, at: h?.at ? [h.frame, +h.at.x.toFixed(2), +h.at.y.toFixed(2), +h.at.z.toFixed(2), +h.yaw.toFixed(3), +h.pitch.toFixed(3)] : null, hp: s.self.hp, cool: s.self.cool, fx: s.entities.get(s.me)?.fx ?? 0, mateFx: f?.fx ?? 0, q: s.quests.map((q) => `${q.id}.${q.step}:${q.n}/${q.need}${q.done ? '+' : ''}`).join(' '), foes: [...s.entities.values()].filter((e) => e.kind === 2).length }; }))); }
   /** Середина элемента в точках экрана или null, если его не видно. */
   async spot(i, css, k = 0) { const l = this.pages[i].locator(css).nth(k); if (!(await l.isVisible().catch(() => false))) return null; const b = await l.boundingBox(); return b && [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)]; }
   /** Нажать пальцем то, что видно. */
@@ -148,7 +150,7 @@ export class Stand {
   /** Билет и яркость за обоих, теми же касаниями. Дальше выбор персонажа. */
   async board(names = ['Перший', 'Друга'], seen = null, who = [0, 1]) {
     for (const i of who) { await this.tap(i, '.tk-jackets label', i); await this.tap(i, '.tk-name'); await this.pages[i].keyboard.type(names[i]); await this.wait(100); if (seen) await seen(i); await this.tap(i, 'form button.go'); await this.wait(200); if (await this.spot(i, '.brightbar button.go')) await this.tap(i, '.brightbar button.go'); }
-    if (!(await this.settle())) throw new Error('после билета загрузка не кончилась за 180 с');
+    if (!(await this.settle(60000))) throw new Error('после билета загрузка не кончилась за 60 с');
   }
   async close() { for (const p of this.pages ?? []) await this.eye?.(p, '?', 'конец').catch(() => {}); await this.browser?.close().catch(() => {}); if (this.host) { this.host.kill('SIGTERM'); await sleep(200); } give(); }
 }

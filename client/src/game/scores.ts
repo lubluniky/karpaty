@@ -1,24 +1,60 @@
+import { smooth } from './math.ts';
 /** Партитуры пятнадцати связок по номеру пары: играет duets.ts, проверяет gleam.test.ts. */
-/** Что делает миг: выдох, тепло у рук, искра о железо, дрожь окон, пар вдоль борта. */
-export type Cue = 'breath' | 'warm' | 'strike' | 'glass' | 'board' | 'dust' | 'ring';
+/** Что делает миг: выдох, тепло у рук, искра о железо, дрожь окон, пар вдоль борта, все засовы разом, толчок вагона, капли с веток над местом свиста, уголёк по дороге туда. */
+export type Cue = 'breath' | 'warm' | 'strike' | 'glass' | 'board' | 'ring' | 'bolts' | 'knock' | 'shed' | 'coal';
 /** когда, что, у кого: 0 — у младшего номера пары, 1 — у старшего, 2 — у обоих */
 export type Beat = readonly [t: number, cue: Cue, side: 0 | 1 | 2];
 /** every — та же партитура повторяется, пока держится Fx. */
 export interface Score { beats: readonly Beat[]; every?: { from: number; step: number; cue: Cue; side: 0 | 1 | 2 } }
 export const SCORES: readonly Score[] = [
-  { beats: [[0.2, 'warm', 0], [0.35, 'breath', 1]] },
-  { beats: [[0.15, 'warm', 0], [0.35, 'breath', 2], [1.15, 'breath', 2]], every: { from: 1.8, step: 1.5, cue: 'warm', side: 1 } },
-  { beats: [[0.2, 'warm', 0]] },
-  { beats: [[0.1, 'warm', 0], [0.2, 'board', 2], [0.3, 'strike', 1]] },
-  { beats: [[0.15, 'breath', 0], [0.3, 'breath', 1], [0.95, 'breath', 2]], every: { from: 2.2, step: 1.3, cue: 'breath', side: 2 } },
-  { beats: [[0.3, 'breath', 0], [0.6, 'dust', 1]] },
-  { beats: [[0.3, 'breath', 0]] },
-  { beats: [[0.1, 'ring', 1], [0.35, 'breath', 0], [0.5, 'ring', 1]] },
-  { beats: [[0.1, 'breath', 0], [0.7, 'breath', 0]], every: { from: 1.3, step: 1.2, cue: 'breath', side: 0 } },
-  { beats: [[0.2, 'dust', 0]] },
-  { beats: [[0.15, 'dust', 0], [0.4, 'ring', 1]] },
-  { beats: [[0.1, 'breath', 2], [0.85, 'breath', 2]] },
-  { beats: [[0.1, 'ring', 1], [0.25, 'glass', 1]] },
-  { beats: [[0.2, 'breath', 1]] },
-  { beats: [[0.1, 'strike', 0], [0.45, 'strike', 0], [0.5, 'glass', 0]] },
+  /* 1 */ { beats: [[0.05, 'warm', 0], [0.12, 'coal', 0], [0.22, 'coal', 0], [0.32, 'coal', 0], [0.42, 'coal', 0]], every: { from: 0.7, step: 0.25, cue: 'coal', side: 0 } },
+  /* 2 */ { beats: [[0.15, 'warm', 2]], every: { from: 1.8, step: 1.8, cue: 'warm', side: 2 } },
+  /* 3 */ { beats: [[0.1, 'warm', 0]] },
+  /* 4 */ { beats: [[0.1, 'board', 2], [0.3, 'strike', 1], [0.9, 'board', 2]] },
+  /* 5 */ { beats: [[0.15, 'breath', 0], [0.3, 'breath', 1], [1.25, 'breath', 2]] },
+  /* 6 */ { beats: [[0.1, 'shed', 0], [0.3, 'breath', 0]] },
+  /* 7 */ { beats: [[0.3, 'breath', 0]] },
+  /* 8 */ { beats: [[0.1, 'ring', 1], [0.35, 'breath', 0]] },
+  /* 9 */ { beats: [[0.1, 'breath', 0]] },
+  /* 10 */ { beats: [[0.1, 'glass', 0]] },
+  /* 11 */ { beats: [[0.15, 'bolts', 1], [0.15, 'strike', 1]] },
+  /* 12 */ { beats: [[0.1, 'breath', 2]] },
+  /* 13 */ { beats: [[0.1, 'ring', 1], [0.25, 'glass', 1]] },
+  /* 14 */ { beats: [[0.2, 'breath', 1]] },
+  /* 15 */ { beats: [[0.1, 'knock', 0], [0.55, 'knock', 0]] },
 ];
+
+/** Знак связки: что меняется в мире и видно с трёх метров за полсекунды. У каждой пары свой, пар и искры — только добавка. */
+export interface Sign {
+  /** плафоны вагона, где стоят свои: ближний к паре и дальний, во сколько раз */ near: number; away: number;
+  /** фонари обоих, во сколько раз ярче и насколько шире (0–1), доля меди в цвете */ beam: number; wide: number; copper: number;
+  /** свет у рук 0–1: у младшего номера пары и у старшего */ low: number; high: number;
+  /** окна белеют от пара, 0–1 */ fog: number;
+  /** чужие: 1 — разом повернулись к месту свиста, −1 — опустили головы */ heads: number;
+  /** напарник распрямился на вдохе, 0–1 */ chest: number;
+  /** свет задержался там, куда светили, 0–1 */ trail: number;
+}
+export const calm = (): Sign => ({ near: 1, away: 1, beam: 1, wide: 0, copper: 0, low: 0, high: 0, fog: 0, heads: 0, chest: 0, trail: 0 });
+const dip = (t: number, at: number, long: number): number => smooth(at, at + 0.05, t) * (1 - smooth(at + long, at + long + 0.1, t));
+/** t — секунды от ответа, left — сколько связке ещё действовать. Вошёл посреди (обрыв) — t большое: начало не повторяем, долгое видно сразу. */
+export function sign(n: number, t: number, left: number, o: Sign): Sign {
+  o.near = o.away = o.beam = 1; o.wide = o.copper = o.low = o.high = o.fog = o.heads = o.chest = o.trail = 0; if (t < 0 || left <= 0) return o;
+  const on = smooth(0, 0.18, t) * smooth(0, 0.4, left), lamps = (k: number): void => { o.near = o.away = o.beam = k; };
+  if (n === 1) o.low = t < 2 ? 0.75 * on : Math.max(0, 1.6 * (1 - smooth(2.1, 3.4, t)));
+  else if (n === 2) { o.low = o.high = on * (0.8 + 0.2 * Math.sin(t * 3.5)); }
+  else if (n === 3) { const k = on * (1 - 0.35 * smooth(0.6, 2.2, t)); o.near = o.away = 1 - 0.8 * k; o.copper = k; o.beam = 1 + 0.5 * k; o.low = o.high = 1.3 * k; }
+  else if (n === 4) o.fog = smooth(0.05, 0.4, t) * smooth(0, 1, left);
+  else if (n === 5) { const k = t < 2.4 ? Math.sin(((t % 1.2) / 1.2) * Math.PI) ** 2 : 0; o.chest = k; lamps(1 - 0.8 * k); }
+  // Эхо: мигнул ближний плафон — отозвался дальний, а через четыре секунды наоборот.
+  else if (n === 6) { o.near = 1 - 0.9 * Math.max(dip(t, 0.05, 0.2), dip(t, 4.4, 0.2)); o.away = 1 - 0.9 * Math.max(dip(t, 0.42, 0.2), dip(t, 4, 0.2)); o.beam = Math.min(o.near, o.away); o.heads = on; }
+  else if (n === 7) { o.near = o.away = 1 - 0.75 * on; o.wide = on; o.beam = 1 + 0.6 * on; }
+  else if (n === 8) { lamps(1 - 0.6 * on); o.heads = -on; }
+  else if (n === 9) { const b = (t % 1.2) / 1.2, k = (b < 0.5 ? 1 - smooth(0.02, 0.4, b) : 0.45 * (1 - smooth(0.52, 0.8, b))) * on; lamps(1 - 0.75 * on + 0.9 * k); }
+  else if (n === 10) { o.near = 1 + 0.6 * on; o.away = 1 - 0.75 * on; o.low = on; }
+  else if (n === 12) lamps(1 - 0.85 * Math.max(dip(t, 0.05, 0.12), 0.8 * dip(t, 0.36, 0.16)));
+  else if (n === 13) { o.wide = on; o.beam = 1 + 0.4 * on; }
+  else if (n === 14) o.trail = on;
+  // Последний звонок: первый удар — темно, второй — снова светло.
+  else if (n === 15) lamps(1 - 0.88 * dip(t, 0.08, 0.42));
+  return o;
+}

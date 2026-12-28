@@ -6,7 +6,7 @@ export type Lod = 0 | 1 | 2;
 export type Jacket = 'mustard' | 'navy';
 export type Look = 'm' | 'f' | number;
 export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; /** Разовый клип сразу на последний кадр. */ settle?(): void; /** Забыть позу прошлого раза: взяли из запаса. */ fresh?(): void; dispose(): void }
-export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight?(on: boolean): void; socket?(name: string): Object3D | null | undefined; look?(pitch: number): void }
+export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight?(on: boolean): void; socket?(name: string): Object3D | null | undefined; look?(pitch: number): void; /** Вещь персонажа на поясе; socket('gift') — она сама. */ hero?(who: number): void; ability?(who: number, kind: number): void; answer?(on: boolean): void }
 /** Безбилетник: тает и поворачивает голову к точке в осях root. */
 export interface MonsterView extends ActorView { setDissolve?(k: number): void; setLook?(id: number): void; setCase?(on: boolean): void; /** 0–1: ладонь к глазам, щурится от света. */ shade?(k: number): void; look?(at: Vector3 | null): void; /** State и Value: у кого поз больше, чем слов в Anim. Есть mark — смотрит не на камеру, а на того, кто в Target. */ mark?(state: number, value: number): void; struck?(): void; /** Огонь в руке, свет к нему вешает игра. */ readonly lamp?: { bone: Object3D; offset: readonly [number, number, number]; color: string } | null; /** Порожняк: путь главы и метры до нашего хвоста. */ rail?: ArrayLike<number> | null; gap?: number }
 /** Руки: root в координатах глаза (−Z вперёд). Рисуются своим углом 50°. */
