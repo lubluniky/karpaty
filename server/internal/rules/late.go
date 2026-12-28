@@ -10,17 +10,12 @@ import (
 // The chase is itself a hush span. Use the same protection for both chapters,
 // but let each script decide which part of the story is open.
 func (r *Rules) lateReady() bool {
-	if len(r.g.Players) != 2 || r.s.Done || r.s.Wipe > 0 || r.s.Phase == proto.PhaseArrive || r.s.Night.Rescue > r.g.Now || r.s.Air.Free > r.g.Now {
+	if len(r.g.Players) != 2 || r.s.Done || r.s.Wipe > 0 || r.s.Phase == proto.PhaseArrive || r.s.Night.Rescue > r.g.Now {
 		return false
 	}
 	for _, p := range r.g.Players {
 		// Join sets Gone before heroes starts the return grace period.
 		if !r.up(p) || p.Paused || hero(p).Gone || hero(p).back > 0 || r.lacks(p) {
-			return false
-		}
-	}
-	for _, line := range r.s.Air.Queue {
-		if line.At <= r.g.Now && (line.Scene != "" || line.Name == "asked" || line.Name == "answer") {
 			return false
 		}
 	}
@@ -69,7 +64,7 @@ func (r *Rules) lateCab(p *game.Player) bool {
 }
 
 func (r *Rules) lateStill(p *game.Player, e *game.Entity, radius float32) bool {
-	return r.nearRelay(p, e, radius) && hero(p).speed == 0 && !hero(p).hands.on
+	return r.nearRelay(p, e, radius) && hero(p).speed <= .15 && !hero(p).hands.on
 }
 
 func (r *Rules) lateHolding(id uint8, a, b *game.Entity) *game.Player {
@@ -152,12 +147,16 @@ func (r *Rules) lateTick(dt float32) {
 			}
 		}
 		r.nightSeen(id)
-		r.lateHint(id)
+		s.Pending = true
 	}
 	if a == nil || s.B != 0 && b == nil || a.State&buildBroken != 0 && a.Kind == proto.KindBuild {
 		clearSignal()
 		r.nightEnd(id, false)
 		return
+	}
+	if s.Pending && r.radioQuiet() {
+		s.Pending = false
+		r.lateHint(id)
 	}
 	if a.Fx != 25 {
 		a.Fx = fx

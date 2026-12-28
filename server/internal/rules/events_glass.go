@@ -15,20 +15,12 @@ func (r *Rules) glassMode() glassMode {
 	return r.d.events.Glass.Calm
 }
 
-func (r *Rules) glassQuiet() bool {
-	if r.s.Phase != proto.PhaseRide || !r.moving() || r.s.Night.Rescue > r.g.Now {
-		return false
-	}
-	for _, line := range r.s.Air.Queue {
-		if line.At <= r.g.Now && (line.Name == "asked" || line.Name == "answer" || line.Scene != "") {
-			return false
-		}
-	}
-	return true
+func (r *Rules) glassMoving() bool {
+	return r.s.Phase == proto.PhaseRide && r.moving()
 }
 
 func (r *Rules) glassLive(w *game.Entity) bool {
-	return w.HP > 0 && w.State&buildBroken == 0 && r.glassQuiet() && r.earlyReady()
+	return w.HP > 0 && w.State&buildBroken == 0 && r.glassMoving() && r.pairReady()
 }
 
 func (r *Rules) endGlass(w *game.Entity) {
@@ -63,7 +55,7 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 			r.log("night:cancel", nil)
 			return
 		}
-		// Silence, a missing seat and return grace pause the same window.
+		// A missing seat and return grace pause the same window.
 		// Never carry half a beam or count the unattended time as a miss.
 		if !pair || !r.glassLive(w) {
 			s.Until += dt
@@ -95,6 +87,10 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 				w.Fx = 24
 			}
 		}
+		if !r.radioQuiet() {
+			s.Until += dt
+			return
+		}
 		if r.g.Now+1e-6 >= s.Until {
 			r.endGlass(w)
 			// A sound without an attacker. smash needs a non-nil source, and
@@ -108,6 +104,11 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 			r.log("night:miss", nil)
 		}
 		return
+	}
+	// As in earlyRide, speech delays the cue without extending the
+	// first-fight grace period. A live window still pauses above.
+	if pair && (r.s.Phase == proto.PhaseDepart || r.s.Phase == proto.PhaseRide) {
+		s.Riding += dt
 	}
 	if !pair || !r.earlyReady() {
 		return
@@ -124,10 +125,7 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 		s.At = span[0] + (span[1]-span[0])*rng.Float32()
 		s.Pick = rng.Int()
 	}
-	if r.s.Phase == proto.PhaseDepart || r.s.Phase == proto.PhaseRide {
-		s.Riding += dt
-	}
-	if r.s.Engine.S < s.At || !r.glassQuiet() || s.Riding < d.Quiet && (r.count.attackers > 0 || r.s.Night.Contact || r.fighting()) {
+	if r.s.Engine.S < s.At || !r.glassMoving() || s.Riding < d.Quiet && (r.count.attackers > 0 || r.s.Night.Contact || r.fighting()) {
 		return
 	}
 	var intact []*game.Entity

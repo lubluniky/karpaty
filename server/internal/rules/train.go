@@ -243,6 +243,10 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 		}
 		e.State ^= buildOpen
 		if e.State&buildOpen != 0 {
+			// Both players can use the same door between simulation ticks.
+			if s := &r.s.Deck.Scene[7]; s.Seen && !s.Done && s.A == e.ID {
+				s.B = e.ID
+			}
 			r.opened(e)
 		}
 		r.emit(ev{what: proto.WhatDoor, src: p.ID, dst: e.ID, at: e, n: int(e.State & buildOpen)})

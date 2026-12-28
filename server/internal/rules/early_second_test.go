@@ -63,7 +63,7 @@ func testEarlyTrade(t *testing.T) {
 		r.s.Night.Rescue = r.g.Now + 1
 		press(b, proto.DoUse)
 		r.s.Night.Rescue = 0
-		if e.Fx != 32 || count(b.Self.Slots, coal) != 2 || count(a.Self.Slots, coal) != 1 {
+		if e.Fx != 78 || count(b.Self.Slots, coal) != 2 || count(a.Self.Slots, coal) != 1 {
 			t.Fatal("own, wrong action, stale, blocked, far, looking away or rescue")
 		}
 		if !won {

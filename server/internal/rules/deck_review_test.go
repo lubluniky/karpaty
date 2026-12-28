@@ -28,8 +28,14 @@ func TestNightReviewGlass(t *testing.T) {
 			case "scene":
 				r.s.Air.Queue = []talk{{Scene: "word"}}
 			}
+			want := uint8(0)
+			if why == "radio" || why == "scene" {
+				hero(a).Off = true
+				want = 23 // mark stays visible, deadline stays frozen
+			}
 			nightTicks(r, game.Rate*20)
-			if s.Window != w.ID || s.Done || w.Fx != 0 || s.Held != 0 || math.Abs(s.Until-r.g.Now-remaining) > 1e-4 {
+			hero(a).Off = false
+			if s.Window != w.ID || s.Done || w.Fx != want || s.Held != 0 || math.Abs(s.Until-r.g.Now-remaining) > 1e-4 {
 				t.Fatalf("interrupted window: %+v fx=%d", s, w.Fx)
 			}
 			b.Online, b.Loading, b.Paused = true, false, false
@@ -171,6 +177,40 @@ func TestNightSignalAtArrival(t *testing.T) {
 		s := r.s.Deck.Scene[id]
 		if !s.Done || s.Won || e.Fx != 0 {
 			t.Errorf("scene %d not closed at arrival, state %+v fx=%d", id, s, e.Fx)
+		}
+	}
+}
+
+// A minute into the ride, a continuing pursuit no longer postpones
+// the cue. Speech still blocks it, without restarting the first minute.
+func TestNightDepartureClock(t *testing.T) {
+	for _, id := range []uint8{3, 4, 7, 8} {
+		r, _, _ := earlyPair(t, id)
+		rideAt(r, 10)
+		r.s.Engine.S = r.d.events.Glass.Track[r.g.World.Chapter-1][1]
+		r.count.attackers = 1
+		tickRide := func() {
+			if id == 3 {
+				nightTicks(r, 1)
+			} else {
+				earlySteps(r, 1)
+			}
+		}
+		tickRide()
+		if r.s.Deck.Scene[id].Seen {
+			t.Fatalf("scene %d opened during the first attack", id)
+		}
+		r.s.Air.Free = r.g.Now + r.d.events.Glass.Quiet + 1
+		for range int(r.d.events.Glass.Quiet * game.Rate) {
+			tickRide()
+		}
+		if r.s.Deck.Scene[id].Seen {
+			t.Fatalf("scene %d interrupted speech", id)
+		}
+		r.s.Air.Free = 0
+		tickRide()
+		if !r.s.Deck.Scene[id].Seen {
+			t.Errorf("scene %d ignored the time in motion", id)
 		}
 	}
 }

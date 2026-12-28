@@ -9,8 +9,8 @@ import (
 )
 
 // The first two chapters have at most one stop and one ride encounter.
-// Their clocks are play time: a call, a rescue or a missing seat suspends
-// the effect and the countdown. Leaving the stop closes the offer for good.
+// Timed threats wait for the radio. Optional fittings at a stop remain
+// usable during speech. Leaving the stop closes the offer for good.
 func (r *Rules) earlyTick(dt float32) {
 	if r.s.Deck.Legacy {
 		return
@@ -35,8 +35,8 @@ func (r *Rules) earlyTick(dt float32) {
 	}
 }
 
-func (r *Rules) earlyReady() bool {
-	if !r.eventPair() || r.s.Night.Rescue > r.g.Now || r.s.Air.Free > r.g.Now || r.s.Wipe > 0 {
+func (r *Rules) pairReady() bool {
+	if !r.eventPair() || r.s.Night.Rescue > r.g.Now || r.s.Wipe > 0 {
 		return false
 	}
 	for _, p := range r.g.Players {
@@ -44,6 +44,19 @@ func (r *Rules) earlyReady() bool {
 		if h := hero(p); h.Gone || h.back > 0 {
 			return false
 		}
+	}
+	return true
+}
+
+func (r *Rules) earlyReady() bool {
+	return r.pairReady() && r.radioQuiet()
+}
+
+// Speech defers new timed tasks and penalties. A mark already on screen
+// can still be answered, including with a personal item.
+func (r *Rules) radioQuiet() bool {
+	if r.s.Air.Free > r.g.Now {
+		return false
 	}
 	for _, q := range r.s.Air.Queue {
 		if q.At <= r.g.Now && (q.Scene != "" || q.Name == "asked" || q.Name == "answer") {
@@ -65,7 +78,7 @@ func (r *Rules) earlyMark(id uint8, show bool) {
 		}
 		if show && e.Fx != 25 {
 			e.Fx = fx
-		} else if !show && e.Fx == fx {
+		} else if !show && (e.Fx == fx || id == 5 && e.Fx == tradeReady) {
 			e.Fx = 0
 		}
 	}
@@ -78,7 +91,36 @@ func (r *Rules) earlyMark(id uint8, show bool) {
 func (r *Rules) earlyStart(id uint8) {
 	r.nightSeen(id)
 	r.earlyMark(id, true)
-	r.emit(ev{what: proto.WhatToast, key: fmt.Sprintf("hint.night_%d", id), at: r.g.Get(r.s.Deck.Scene[id].A)})
+	if !r.earlyReady() {
+		r.s.Deck.Scene[id].Pending = true
+		return
+	}
+	r.earlyHint(id)
+}
+
+func draftHint(frame uint8, open bool) string {
+	if frame == 3 {
+		if open {
+			return "hint.night_7_open_shop"
+		}
+		return "hint.night_7_shop"
+	}
+	if open {
+		return "hint.night_7_open"
+	}
+	return "hint.night_7"
+}
+
+func (r *Rules) earlyHint(id uint8) {
+	e := r.g.Get(r.s.Deck.Scene[id].A)
+	key := fmt.Sprintf("hint.night_%d", id)
+	if id == 4 && e != nil && e.Frame == 3 {
+		key = "hint.night_4_shop"
+	}
+	if id == 7 && e != nil {
+		key = draftHint(e.Frame, e.State&buildOpen != 0)
+	}
+	r.emit(ev{what: proto.WhatToast, key: key, at: e})
 }
 
 func (r *Rules) earlyEnd(id uint8, won bool) {
@@ -108,7 +150,7 @@ func (r *Rules) earlyStop(id uint8, dt float64) {
 		}
 		return
 	}
-	if !r.earlyReady() {
+	if !r.pairReady() {
 		if s.Seen {
 			r.earlyMark(id, false)
 		}
@@ -118,6 +160,11 @@ func (r *Rules) earlyStop(id uint8, dt float64) {
 		r.earlyLamps(dt)
 	} else {
 		r.earlyGround(id, dt)
+	}
+	// A solved trade or a departed train must never replay an invitation.
+	if s.Pending && !s.Done && r.earlyReady() {
+		s.Pending = false
+		r.earlyHint(id)
 	}
 }
 
@@ -223,7 +270,19 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 		}
 		return
 	}
-	if !r.earlyReady() {
+	// Remember a draft opened on the way to a marked, initially closed
+	// door. A real close counts even if the radio delayed the response.
+	if id == 7 && s.Seen && s.B == 0 {
+		if door := r.g.Get(s.A); door != nil && door.State&buildOpen != 0 {
+			s.B = door.ID
+		}
+	}
+	// The grace period for the first fight starts at departure, even
+	// when the radio is busy. The response clock starts at the cue.
+	if !s.Seen && r.eventPair() && (r.s.Phase == proto.PhaseRide || r.s.Phase == proto.PhaseDepart) {
+		s.Left += dt
+	}
+	if !r.pairReady() || !s.Seen && !r.radioQuiet() {
 		if s.Seen {
 			r.earlyMark(id, false)
 		}
@@ -233,12 +292,7 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 		if s.At == 0 {
 			s.At = span[0] + (span[1]-span[0])*r.drawNight(int(id)).Float32()
 		}
-		// As for the existing glass event, avoid the first fight. Left counts
-		// motion before the signal, then time remaining until it expires.
-		if r.s.Phase == proto.PhaseRide || r.s.Phase == proto.PhaseDepart {
-			s.Left += dt
-		}
-		if r.s.Engine.S < s.At || !r.glassQuiet() || s.Left < r.d.events.Glass.Quiet && (r.count.attackers > 0 || r.s.Night.Contact || r.fighting()) {
+		if r.s.Engine.S < s.At || !r.glassMoving() || s.Left < r.d.events.Glass.Quiet && (r.count.attackers > 0 || r.s.Night.Contact || r.fighting()) {
 			return
 		}
 		if !r.earlyTargets(id) {
@@ -248,7 +302,7 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 		r.earlyStart(id)
 		return
 	}
-	if !r.glassQuiet() {
+	if !r.glassMoving() {
 		r.earlyMark(id, false)
 		return
 	}

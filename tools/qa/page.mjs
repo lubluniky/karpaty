@@ -46,7 +46,8 @@ function freeze({ seed, frozen }) {
   if (!frozen) return;
   let s = seed >>> 0, V = 1000, q = [], id = 0, held = false, booked = false;
   Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const D = Date, T = Date.UTC(2026, 11, 27, 3, 33); performance.now = () => V;
+  let ago = 0; try { ago = Number(sessionStorage.getItem('film.ago') ?? 0); } catch { /* about:blank */ } // страницу обновили посреди прохода: календарь идёт дальше, а не с начала
+  const D = Date, T = Date.UTC(2026, 11, 27, 3, 33) + ago; performance.now = () => V;
   globalThis.Date = new Proxy(D, { construct: (_, a) => (a.length ? new D(...a) : new D(T + V)), get: (_, k) => (k === 'now' ? () => T + V : D[k]) });
   const raf = globalThis.requestAnimationFrame.bind(globalThis);
   const run = () => { V += 1000 / 60; const a = q; q = []; for (const e of a) if (e.f) { try { e.f(V); } catch (x) { console.error(x); } } };

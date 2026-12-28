@@ -10,6 +10,7 @@ import (
 // The last two chapters use only their first slot.
 type nightPlan [4][2]uint8
 type sceneState struct {
+	Pending                  bool `json:",omitzero"` // wait for the end of the current line before showing the hint
 	Seen, Done, Won, Witness bool
 	A, B                     uint16
 	Held, Left               float64
