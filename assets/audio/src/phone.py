@@ -68,7 +68,7 @@ def film(f, marks):
 if __name__ == '__main__':
     if not self_test():
         sys.exit(1)
-    if sys.argv[1].endswith('.wav'):
+    if sys.argv[1].endswith(('.wav', '.flac')):
         film(sys.argv[1], sys.argv[2:])
         sys.exit(0)
     O, B, bad = sys.argv[1], None, 0
