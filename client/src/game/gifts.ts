@@ -77,8 +77,8 @@ export class Gifts {
   private called(out: Vector3): boolean { const c = this.call, g = c.frame ? this.roll.groups[c.frame] : undefined; if (!c.x && !c.z) return false; out.set(c.x, c.y, c.z); if (g) out.applyMatrix4(g.matrix); return true; }
   /** Губы и куда дует: свист виден на морозе коротким выдохом. */
   private mouth(i: 0 | 1, out: Vector3, way: Vector3): boolean {
-    if (i === 0) { way.copy(this.eyes.dir); const yaw = this.hero.wyaw, c = Math.cos(yaw), n = Math.sin(yaw); out.copy(this.eyes.pos).addScaledVector(way, 1); out.x += c * 0.3; out.z -= n * 0.3; out.y -= 0.3; way.x += c * 0.45; way.z -= n * 0.45; way.y += 0.25; way.normalize(); return true; }
-    const m = this.beings.mate; if (!m) return false; const yaw = m.e.wyaw; way.set(Math.sin(yaw), -0.35, Math.cos(yaw)); out.set(m.x, m.y + 1.5, m.z).addScaledVector(way, 0.28); return true;
+    if (i === 0) { way.copy(this.eyes.dir); const yaw = this.hero.wyaw, c = Math.cos(yaw), n = Math.sin(yaw); out.copy(this.eyes.pos).addScaledVector(way, 1); out.x += c * 0.3; out.z -= n * 0.3; out.y -= 0.14; way.x += c * 0.45; way.z -= n * 0.45; way.y += 0.4; way.normalize(); return true; }
+    const m = this.beings.mate; if (!m) return false; const yaw = m.e.wyaw; const n = Math.sin(yaw), c = Math.cos(yaw); /* вбок и вверх, мимо лица: видно и спереди, и со спины, над плечом */ way.set(n * 0.35 + c * 0.55, 0.75, c * 0.35 - n * 0.55); out.set(m.x + n * 0.16 + c * 0.2, m.y + 1.5, m.z + c * 0.16 - n * 0.2); way.normalize(); return true;
   }
   /** Засовы: от головы вагона к хвосту, по паре окон каждые 0,24 с. Пруток падает в скобы, с них же искры, стекло вздрагивает и держит. */
   private bolts(b: Bearer, frame: number, i: number): void {
