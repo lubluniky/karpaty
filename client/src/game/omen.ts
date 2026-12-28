@@ -90,7 +90,5 @@ export const taken = (key: string): number => { const m = /^night\.up(4[0-7])\.n
 export const draught = (t: number, open: boolean): number => (open ? 1 - (0.24 + 0.16 * Math.sin(t * 1.9) + 0.06 * Math.sin(t * 5.3)) * smooth(0, 0.8, t) : 0);
 /** Насколько близко лицо к стеклу, 0–1: свет зовёт его за две секунды, темнота отпускает за три. */
 export const lure = (near: number, lit: boolean, dt: number): number => Math.min(1, Math.max(0, near + (lit ? dt / 2 : -dt / 3)));
-/** С какого края экрана подписать то, чего не видно: 1 справа, −1 слева. angle — угол от взгляда, −π…π. Почти за спиной держим прежний край, иначе подпись скачет. */
-export const sideOf = (angle: number, was: number): number => (was && Math.abs(angle) > Math.PI - 0.27 ? was : angle < 0 ? -1 : 1);
 /** Что написать на кнопке у сундука. mine — свечу я, other — светит второй. */
 export function chestKey(fx: number, mine: boolean, other: boolean): 'act.open' | 'act.up.light' | 'act.up.take' | 'act.up.hold' { return !offered(fx) ? 'act.open' : !held(fx) ? 'act.up.light' : mine && !other ? 'act.up.hold' : 'act.up.take'; }

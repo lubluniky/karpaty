@@ -1,6 +1,7 @@
 /** Экран в игре: точка, подсказка у предмета и больше ничего. Остальное приходит, когда плохо, и уходит само. */
 import type { Net, NetEntity } from '../net/types.ts';
 import type { AbilityPad, ActionHint } from './types.ts';
+import type { Box } from './chestlay.ts';
 import { el, Flag, Num, svg, Txt } from './dom.ts';
 import { icon } from './icons.ts';
 import { hintAfter } from './hurry.ts';
@@ -34,7 +35,7 @@ const SEAT = ['#eab043', '#86b1ee'];
 const THING = ['', '#ff9a4d', '#cfdde2', '#f2e8d2', '#ffcf73', '#d8a85c', '#e6d3a0'];
 /** Кнопка вещи. На касаниях она в кусте под пальцем, на клавишах и геймпаде — маленькая в том же углу. Стиль: input/style.css. */
 function createGift(root: Element) {
-  const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), left5 = new Num(b, '--w', 1), ring = svg('<svg class="gift-ring" viewBox="0 0 62 62" aria-hidden="true"><circle pathLength="100" cx="31" cy="31" r="29.500" transform="rotate(-90 31 31)"/></svg>'), empty = new Flag(b, 'empty'), gone = new Num(b, '--e', 1, '%'), near = new Flag(b, 'almost'), far = new Flag(b, 'closer'), edge = el('div', 'gift-edge', root), edgeOn = new Flag(edge, 'on'), edgeR = new Flag(edge, 'right');
+  const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), sec = new Txt(el('i', '', b)), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), left5 = new Num(b, '--w', 1), ring = svg('<svg class="gift-ring" viewBox="0 0 62 62" aria-hidden="true"><circle pathLength="100" cx="31" cy="31" r="29.500" transform="rotate(-90 31 31)"/></svg>'), empty = new Flag(b, 'empty'), near = new Flag(b, 'almost'), far = new Flag(b, 'closer'), edge = el('div', 'gift-edge', root), edgeOn = new Flag(edge, 'on'), edgeR = new Flag(edge, 'right');
   let who = 0, ready = 0, denied = 0, left = NAMED; b.append(ring); let call = false, cool = false, seat = -1, closer = false; const once = (c: string) => { b.classList.remove('ready', 'no'); void b.offsetWidth; b.classList.add(c); };
   const word = () => { const k = call ? 'ui.pad.answer' : closer ? 'ui.pad.closer' : `hero.${HEROES[who]}.skill`, w = who ? t(k) : ''; name.set(w === k ? '' : w); };
   return {
@@ -43,7 +44,7 @@ function createGift(root: Element) {
       if (p.who !== who) { who = p.who; left = NAMED; b.style.display = who ? '' : 'none'; if (!who) edgeOn.set(false); const s = `<svg viewBox="0 0 24 24" aria-hidden="true">${GIFTS[who] ?? ''}</svg>`; glyph.replaceChildren(svg(s, 'ic'), svg(s, 'ic full')); word(); ready = p.ready; denied = p.denied; }
       if (p.almost) b.style.setProperty('--thing', THING[p.almost] ?? THING[1]!); near.set(p.almost > 0); if (p.closer !== closer) { closer = p.closer; far.set(closer); word(); }
       if (p.side) { edge.style.setProperty('--thing', THING[Math.abs(p.side)] ?? THING[1]!); edgeR.set(p.side > 0); } edgeOn.set(p.side !== 0 && p.who > 0);
-      gone.set(100 - 100 * p.part); empty.set(p.part < 1); left5.set(100 - 100 * p.answer); if (p.answer > 0 !== call) { call = p.answer > 0; asks.set(call); word(); } if (p.seat !== seat) { seat = p.seat; b.style.setProperty('--seat', SEAT[seat] ?? SEAT[0]!); } cool = p.part < 1;
+      sec.set(p.part < 1 && p.wait > 0 ? String(p.wait) : ''); empty.set(p.part < 1); left5.set(100 - 100 * p.answer); if (p.answer > 0 !== call) { call = p.answer > 0; asks.set(call); word(); } if (p.seat !== seat) { seat = p.seat; b.style.setProperty('--seat', SEAT[seat] ?? SEAT[0]!); } cool = p.part < 1;
       if (p.ready !== ready) { ready = p.ready; once('ready'); } if (p.denied !== denied) { denied = p.denied; once('no'); }
     },
     update(dt: number) { if (!who) return; if (left > 0) left -= dt; named.set(call || closer || cool || left > 0); kbd.set(document.documentElement.dataset.input === 'pad' ? 'RB' : 'Q'); },
@@ -56,6 +57,7 @@ export interface Hud {
   action(h: ActionHint | null): void;
   ability(p: AbilityPad): void;
   marker(id: string, x: number, y: number, visible: boolean): void;
+  /** Где сейчас метки цели и напарника вместе со словами, точки экрана. */ marks: () => Box[];
   goal(out: Spot, points?: Points): boolean;
   say(who: string, key: string, seconds?: number): void;
   /** Готовая строка внизу, без имени. */ line(text: string, seconds: number, who?: string): void;
@@ -113,7 +115,7 @@ export function createHud(parent: Element, net: Net): Hud {
   /** Первые минуты и каждые полминуты без успеха задание и метка яркие, в остальное время бледные. */
   const open = () => aim.blamed || EARLY.test(qSeen) || tQuest > 0 || age % 30 > 24, calling = () => aim.step.startsWith('ch1.radio') || tRadio > 0;
   // Метка и её подпись целиком в кадре, с отступом под вырез. Меряем только при смене размера экрана и слов.
-  const safe = el('div', 'safe', root), box = { l: 0, r: 0, t: 0, b: 0 }; let labelW = 0, goalW = 0, mateX = 0, mateY = 0, W = innerWidth, H = innerHeight; // размер окна читаем только здесь: каждое чтение заставляет браузер считать разметку
+  const safe = el('div', 'safe', root), box = { l: 0, r: 0, t: 0, b: 0 }; let labelW = 0, goalW = 0, mateX = 0, mateY = 0, goalX = 0, goalY = 0, W = innerWidth, H = innerHeight; // размер окна читаем только здесь: каждое чтение заставляет браузер считать разметку
   const measure = () => { const r = safe.getBoundingClientRect(); box.l = r.left; box.r = r.right; box.t = r.top; box.b = r.bottom; W = innerWidth; H = innerHeight; mx = gx = NaN; }, ro = new ResizeObserver(measure); ro.observe(safe);
   const label = (s: string) => { if (mT.set(s)) { labelW = mS.offsetWidth / 2; mx = NaN; } }, fit = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
   const at = { mate, goal } as Record<string, HTMLElement>, gS = el('span', '', goal), gT = new Txt(gS), gShift = new Num(gS, '--dx', 1, 'px');
@@ -137,6 +139,7 @@ export function createHud(parent: Element, net: Net): Hud {
       vProg.set(100 - 100 * a.progress);
     },
     ability(p) { gift.set(p); },
+    marks: () => { const o: Box[] = [], g = Math.max(goalW, 13), m = Math.max(labelW, 19); if (fGoal.on) o.push({ x: goalX - g, y: goalY - 14, w: 2 * g, h: goalW > 13 ? 50 : 28 }); if (fMate.on) o.push({ x: mateX - m, y: mateY - (mSouth.on ? 48 : fDown.on ? 19 : 5), w: 2 * m, h: mSouth.on ? 67 : fDown.on ? 65 : 34 }); return o; },
     marker(id, x, y, visible) {
       if (id === 'mate') { mateVis = visible; if (!visible) return; const far = fDown.on && round('mate', x, y); mEdge.set(far); mSouth.set(far && spot.y - H / 2 > 0.4 * Math.abs(spot.x - W / 2)); if (far) { x = spot.x; y = spot.y; } if (Math.abs(x - mx) + Math.abs(y - my) < 0.75) return; mx = x; my = y; }
       else if (id === 'goal') { fGoal.set(visible); if (!visible) return; goalWord(); fEdge.set(round('goal', x, y)); x = spot.x; y = spot.y; if (Math.abs(x - gx) + Math.abs(y - gy) < 0.75) return; gx = x; gy = y; }
@@ -144,7 +147,7 @@ export function createHud(parent: Element, net: Net): Hud {
       // Снизу голос и билет, в углу кнопки, сверху слова: подпись нигде под них не заходит.
       const busy = (half: number) => Math.abs(S - W / 2) < w + half; if (band >= 1000 && busy(120) && y > H / 2 - 12 && y < H / 2 + 74) y = H / 2 + 74; const top = band % 1000 > 62 && busy(W * 0.29) ? band % 1000 : 62;
       const under = touch && (lefty ? S - w < box.l + PADS : S + w > box.r - PADS), tall2 = under && gift.on && (lefty ? S - w < box.l + GIFT : S + w > box.r - GIFT); let Y = fit(y, box.t + top, box.b - Math.max(floor, tall2 ? 286 : under ? 224 : 0)); if (id === 'mate') { mateX = S; mateY = Y; } else if (fMate.on && Math.abs(S - mateX) < w + labelW + 8 && Math.abs(Y - mateY) < 40) Y = mateY - 44;
-      (id === 'mate' ? vShift : gShift).set(S - X);
+      if (id === 'goal') { goalX = S; goalY = Y; } (id === 'mate' ? vShift : gShift).set(S - X);
       const e = at[id]; if (e) e.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`;
     },
     say(who, k, seconds) { sayKey = k; const s = t(k); const f = who === 'lad' ? 0 : who === 'lass' ? 1 : -1; rWho.set(f < 0 ? t(`ui.radio.${who}`) : nameOf(net.state.mates.find((m) => m.fig === f))); rT.set(s); tRadio = seconds ?? Math.max(3, 1.6 + s.length * 0.062); fR.set(false); void radio.offsetWidth; fR.set(true); },
