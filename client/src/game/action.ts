@@ -24,15 +24,17 @@ const REACH = 2.5, IMPACT = 0.42;
 const SIZE: Record<string, number> = { firebox: 0.42, throttle: 0.2, brake: 0.2, whistle: 0.18, radio: 0.28, door: 0.5, chest: 0.4, woodbox: 0.42, coalbox: 0.42, handbrake: 0.25, bench: 0.38, workbench: 0.45, watertank: 0.4, scheme: 0.35, switch: 0.4, axe_block: 0.35, note: 0.3, window: 0.4, fallen_tree: 0.9, look: 0.35, sign: 0.35, speaker: 0.35, place1: 0.45, lamp: 0.35, mirror: 0.6, guard_log: 0.3, guard_keys: 0.3, place3: 0.5, winch: 0.55, gate: 1, ticket_wall: 0.7, edges5: 0.35, look5: 0.35, table5: 0.35, search5: 0.3, cup5: 0.28, chair5: 0.35, place5: 0.45, lever: 0.55, watertower: 0.6 };
 /** Насколько выше корня вещи то, за что берутся, м. */
 const UP: Record<string, number> = { door: 1, fallen_tree: 0.42, lever: 0.8, watertower: 1.2, place1: 0.38, winch: 0.84, gate: 1.2 };
-const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', look: 'use', sign: 'use', speaker: 'use', place1: 'use', lamp: 'use', mirror: 'use', guard_log: 'use', guard_keys: 'use', place3: 'use', winch: 'crank', gate: 'use', ticket_wall: 'use', edges5: 'use', look5: 'use', table5: 'use', cup5: 'use', chair5: 'use', place5: 'use', search5: 'use', lever: 'use', watertower: 'use' };
+export const DEED: Record<string, Deed> = { firebox: 'stoke', throttle: 'throttle', brake: 'brake', whistle: 'whistle', radio: 'radio', door: 'door', chest: 'open', woodbox: 'fill', coalbox: 'fill', fallen_tree: 'saw', handbrake: 'brake', bench: 'sit', workbench: 'plank', watertank: 'use', scheme: 'use', switch: 'use', axe_block: 'use', note: 'use', look: 'use', sign: 'use', speaker: 'use', place1: 'use', lamp: 'use', mirror: 'use', guard_log: 'use', guard_keys: 'use', place3: 'use', winch: 'crank', gate: 'use', ticket_wall: 'use', edges5: 'use', look5: 'use', table5: 'use', cup5: 'use', chair5: 'use', place5: 'use', search5: 'use', lever: 'use', watertower: 'use' };
 /** Рычаг стрелки: берутся один раз и тянут, пока не отойдут. Младший байт State 1 — ещё тянется, старший — ход в процентах. */
 const pulls = (v: Seen | null): boolean => v !== null && v.name === 'lever' && (v.e.state & 255) === 1;
 /** На это только смотрят: уступает любой вещи, с которой есть дело. */
 const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker']);
 /** Дальше сервер поднимать не даёт (reviveReach 2,3), в квадрате. Запас нужен: наше место и место для сервера расходятся, а кнопка не должна звать туда, где он откажет. */
 const NEAR2 = 1.88 ** 2, /** Он у ног: кнопка есть, куда ни смотри. */ FEET = 1.2, /** Метка всё ещё пишет «1 м»: за спиной поднимаем, если взгляд не на другом деле. */ METRE = 1.5, /** От ног до лежащего по высоте, м: любой склон и порог вагона, но не пол под крышей, на которой стоишь. */ STEEP = 2.4;
-/** Рычаг стрелки и колонка: крупные, видны издалека, а сервер берёт с 2,6 м (useReach). Ближе — золотая кнопка, дальше — серая «підійди ближче», а не молчание. */
-const STEP: ReadonlySet<string> = new Set(['lever', 'watertower']), HANDY = 2.45;
+/** Дальше этого рука ничего не обещает. Сервер меряет от ног до середины вещи по полу (act.go, reach) и берёт с useReach; запас — на шаг между нажатием и ударом и на округление в сети. */
+const SPARE = 0.2, HANDY = HERO.useReach - SPARE, WORK = HERO.workReach - SPARE;
+/** Рычаг стрелки и колонка: крупные, видны издалека. Ближе HANDY — золотая кнопка, дальше — серая «підійди ближче», а не молчание. */
+const STEP: ReadonlySet<string> = new Set(['lever', 'watertower']);
 /** Косинус 50°: что дальше от взгляда, то за плечом. */
 const LOOK = 0.64;
 /** Берутся один раз и держат: ель пилят, лебёдку крутят. Сколько сделано, говорит сервер. */
@@ -157,6 +159,7 @@ export class Reach {
       if (v.name === 'table5' && !this.beings.paper) deed = 'none'; // билет в руке, на столике пусто
       if ((talk && LEVERS.has(deed)) || (gate && deed !== 'pick' && deed !== 'revive')) deed = 'none';
       if (STEP.has(v.name) && deed !== 'none' && Math.hypot(v.x - h.at.x, v.z - h.at.z) > HANDY) { deed = 'none'; const x = v.x - o.x, z = v.z - o.z; if (x * d.x + z * d.z > 0.9 * Math.hypot(x, z) * Math.hypot(d.x, d.z)) nigh = v.name; }
+      if (deed !== 'none' && deed !== 'revive' && deed !== 'build' && !this.handy(v, h, deed === 'pick' ? 0 : v.e.r ?? 0, dead ? at : undefined)) deed = 'none'; // дотянуться взглядом мало: сервер ответит «Задалеко»
       let asked = this.want.has(v.name) || by; if (by) size = 0.5; else if (asked) size *= 1.5; // то, что просит задание, ловится легче
       if (v.name === 'firebox' && !asked && this.hungry()) asked = true; // топка гаснет, дрова есть: регулятор над ней её не заслоняет
       if ((deed === 'door' || deed === 'sit') && h.canLeap && h.leap.sure) continue; if (deed === 'door') { if (!foe) { const t = this.leaf(v, o, d, poses[v.e.frame]); if (t > 0 && t < REACH && t < wall && 0.4 + t * 0.12 < best) { best = 0.4 + t * 0.12; this.set(deed, v); this.spot.copy(d).multiplyScalar(t).add(o); } continue; } } // смотрят на лестницу или в люк: дверь и лавка рядом молчат
@@ -184,14 +187,14 @@ export class Reach {
     const fit = car(h.frame)?.fittings, pose = poses[h.frame];
     if (fit && pose && !talk && !gate) for (let i = 0; i < fit.length; i++) {
       const q = fit[i]!; if (!BARE.has(q.id) || this.beings.has(q.id)) continue;
-      toWorld(pose, q.at[0], q.at[1], q.at[2], this.p); const x = this.p.x - o.x, y = this.p.y - o.y, z = this.p.z - o.z, t = x * d.x + y * d.y + z * d.z, size = SIZE[q.id] ?? 0.3; if (t < 0.05 || t > REACH + size || t * t < LOOK * LOOK * (x * x + y * y + z * z)) continue;
+      toWorld(pose, q.at[0], q.at[1], q.at[2], this.p); const x = this.p.x - o.x, y = this.p.y - o.y, z = this.p.z - o.z, t = x * d.x + y * d.y + z * d.z, size = SIZE[q.id] ?? 0.3; if (Math.hypot(this.p.x - h.at.x, this.p.z - h.at.z) > HANDY || t < 0.05 || t > REACH + size || t * t < LOOK * LOOK * (x * x + y * y + z * z)) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
       const score = off / lim + t * 0.12; if (score < best) { best = score; this.set(DEED[q.id]!); this.spot.set(this.p.x, this.p.y, this.p.z); }
     }
     if (h.frame === 0) {
       const l = Math.hypot(d.x, d.z);
-      if (l > 0.12) for (let r = 0.7; r < 2.3; r += 0.75) {
-        const i = world.nearestObject(o.x + d.x / l * r, o.z + d.z / l * r, 0.4); if (i < 0) continue;
+      if (l > 0.12) for (let r = 0.7; r < WORK; r += 0.6) { // край вещи не дальше workReach с запасом: последний шаг щупает ближе
+        const i = world.nearestObject(o.x + d.x / l * r, o.z + d.z / l * r, Math.min(0.4, WORK - r)); if (i < 0) continue;
         const act = OBJECTS[world.objectType(i)]?.act; if (!act || (this.net.state.objects.get(i)?.state ?? 0) !== 0) continue;
         world.objectPos(i, this.p); const x = this.p.x - o.x, z = this.p.z - o.z, far = Math.hypot(x, z), side = Math.abs(x * d.z - z * d.x) / l;
         // Низкое — смотреть вниз, ствол — куда угодно, только не в небо.
@@ -219,6 +222,11 @@ export class Reach {
   private barred(h: Hero, eyes: Eyes): boolean { const v = Math.abs(this.net.state.train.v), m = this.beings.mate; return h.leap.kind === 'alight' && v > 0.3 && ((v > 3 && !(m && m.e.frame === 0)) || this.behind(h, eyes, 3) !== null); }
   /** Окно, за которое сервер возьмётся: он складывает метры с половиной угла до окна (nearWindow), предел тот же useReach. */
   private reaches(v: Seen, h: Hero, d: Vector3): boolean { const x = v.x - h.at.x, z = v.z - h.at.z, a = Math.abs(Math.atan2(x * d.z - z * d.x, x * d.x + z * d.z)); return Math.hypot(x, z) + a * 0.5 < HANDY; }
+  /** Возьмёт ли её сервер отсюда. Мелочь он меряет без размера (loot.go, take), лампу — ещё и от её бра (ch3.go, fix). */
+  private handy(v: Seen, h: Hero, r: number, lamp?: Pose): boolean {
+    if (Math.hypot(v.x - h.at.x, v.z - h.at.z) - r <= HANDY) return true; if (!lamp) return false;
+    toWorld(lamp, SCONCE[0], SCONCE[1], SCONCE[2], this.p); return Math.hypot(this.p.x - h.at.x, this.p.z - h.at.z) <= HANDY;
+  }
   /** Взгляд уходит в боковой проём кабины. */
   private gate(h: Hero, o: Vector3, d: Vector3, pose: Pose | undefined): boolean {
     const c = car(h.frame); if (h.frame !== 1 || !c || !pose) return false; const l = this.p; toLocal(pose, o.x, o.y, o.z, l); const ox = l.x, oy = l.y, oz = l.z; toLocal(pose, o.x + d.x, o.y + d.y, o.z + d.z, l); const dx = l.x - ox, dy = l.y - oy, dz = l.z - oz; if (Math.abs(dx) < 0.05) return false;

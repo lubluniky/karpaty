@@ -174,7 +174,7 @@ export function createHud(parent: Element, net: Net): Hud {
       // напарник: знак только если лежит или далеко
       let need = false; const mine = s.entities.get(s.me);
       for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) continue; const e: NetEntity | undefined = s.entities.get(m.id); if (!e || !mine) continue;
-        const d = Math.hypot(e.wx - mine.wx, e.wz - mine.wz), down = (e.state & DOWN) !== 0; need = down || d > FAR; if (need) { fDown.set(down); label(down ? t('ui.mate.down', { name: nameOf(m), n: Math.round(d) }) : t('ui.mate.far', { name: nameOf(m), n: Math.round(d / 5) * 5 })); } break; }
+        const d = Math.hypot(e.wx - mine.wx, e.wz - mine.wz), down = (e.state & DOWN) !== 0; need = down ? !(hinted && hintKey === 'act.revive') : d > FAR; /* кнопка подъёма уже горит: метка у ног легла бы на её слова */ if (need) { fDown.set(down); label(down ? t('ui.mate.down', { name: nameOf(m), n: Math.round(d) }) : t('ui.mate.far', { name: nameOf(m), n: Math.round(d / 5) * 5 })); } break; }
       fMate.set(need && mateVis);
       // цель: показали, когда сменилась, и убрали
       const q = chief(s.quests), any = q !== null; now = q ? nowOf(`${q.id}.${q.step}`, s) : ''; if (q) {
