@@ -57,6 +57,13 @@ func (r *Rules) earlyGround(id uint8, dt float64) {
 			}
 			if !player.Bot && r.eventLight(i, e, d.Range) {
 				*held = min(*held+dt, d.Hold)
+				if *held >= d.Hold && !s.Witness {
+					other := r.g.Players[1-i]
+					if count(other.Self.Slots, r.d.events.coal) > 0 {
+						r.emitTo(other, ev{what: proto.WhatToast, key: "hint.night_trade", at: e})
+						s.Witness = true
+					}
+				}
 			} else {
 				*held = 0
 			}

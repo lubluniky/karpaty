@@ -109,6 +109,18 @@ func (c *pass) relayFitting(frame uint8) *game.Entity {
 	}
 }
 
+// Each contact is a new task. Name the actual car even if all the
+// windows on the intended side have already broken.
+func (c *pass) relayHint(l *game.Entity) {
+	keys := [4][2]string{
+		{"hint.night_relay_home", "hint.night_relay_shop"},
+		{"hint.night_14", "hint.night_14_shop"},
+		{"hint.night_15", "hint.night_15_shop"},
+		{"hint.night_16", "hint.night_16_shop"},
+	}
+	c.r.emit(ev{what: proto.WhatToast, key: keys[c.s.Relay.Kind-13][l.Frame-2], at: l})
+}
+
 func (c *pass) startRelay() {
 	r, s, d := c.r, &c.s.Relay, &c.def.Relay
 	frame := s.Order[s.Count]
@@ -123,15 +135,7 @@ func (c *pass) startRelay() {
 	}
 	s.Lamp, s.Left, s.Lit = l.ID, d.Window, [2]float64{}
 	c.showRelay()
-	if s.Kind == 13 {
-		key := "hint.night_relay_home"
-		if frame == 3 {
-			key = "hint.night_relay_shop"
-		}
-		r.emit(ev{what: proto.WhatToast, key: key})
-	} else if !r.s.Deck.Scene[s.Kind].Seen {
-		r.lateHint(s.Kind)
-	}
+	c.relayHint(l)
 	r.nightSeen(s.Kind)
 	r.log("night:relay", nil)
 }
@@ -165,6 +169,7 @@ func (c *pass) relayTick(dt float32) {
 		if l != nil && l.Fx != 25 {
 			l.Fx = 0
 		}
+		previous := l
 		l = c.relayFitting(s.Order[s.Count-1])
 		s.Lit = [2]float64{}
 		if l == nil {
@@ -175,6 +180,9 @@ func (c *pass) relayTick(dt float32) {
 			return
 		}
 		s.Lamp = l.ID
+		if previous == nil || previous.Frame != l.Frame {
+			c.relayHint(l)
+		}
 	}
 	c.showRelay()
 	var lit [2]float64
