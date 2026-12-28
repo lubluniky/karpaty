@@ -305,6 +305,7 @@ type chapter struct {
 
 // data is everything from data/ with names turned into numbers.
 type data struct {
+	events   eventDef
 	roster   rosterDef
 	night    nightDef
 	items    table[itemDef]
@@ -374,6 +375,12 @@ func load(g *game.Game) (*data, error) {
 		if err := g.Data(f.name, f.v); err != nil {
 			return nil, err
 		}
+	}
+	if err := g.Data("night-events", &d.events); err != nil {
+		return nil, err
+	}
+	if err := d.events.validate(d); err != nil {
+		return nil, err
 	}
 	if err := d.roster.validate(); err != nil {
 		return nil, err
