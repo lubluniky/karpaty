@@ -16,7 +16,7 @@ interface Mark { v: Seen; fx: number; t: number; beat: number; seen: number; nea
 /** Чемодан на месте сундука: закрытый и раскрытый. Модели и лист те же, что у багажа на полках. До первого кадра игры видны оба: так их проходит репетиция (cast.ts). */
 interface Box { root: Group; shut: Object3D; open: Object3D; v: Seen | null; /** свой цвет раскрытого: темнеет только он, а не весь багаж */ cloth: MeshStandardMaterial[]; lit: number }
 /** Докуда фонарь достаёт до вещи по правилам: окно 6 м, крышка сундука 3 м (data/night-events.json). */
-const REACH = 6.4, LID = 3.3;
+const REACH = 6.4, LID = 3.3, /** табличка и другие тайники, cache.range */ CACHE = 8;
 /** Без луча внутри чемодана темно: видно, что он открыт, но не что там лежит. */
 const DARK = 0.04;
 const SIZE = 1.4, FAR = 40, UP = new Vector3(0, 1, 0);
@@ -79,6 +79,7 @@ export class Night {
   /** То, чего отсветом не покажешь: стекло, фигура за окном, искры. */
   private show(m: Mark, dt: number): void {
     const { v, fx, t } = m, e = v.e, r = this.roll; if (v.d2 > 900) return;
+    if (fx === 20) m.near += ((this.mine(v, CACHE) ? 1 : 0) + (this.other(v, CACHE) ? 1 : 0) - m.near) * ease(7, dt); // сколько лучей на вещи, плавно
     const s = SPARKS[fx]; if (s) { const k = Math.floor(t / s[0]); if (k !== m.beat) { m.beat = k; if (v.d2 < 300) { this.p.set(v.x, v.y + (v.name === 'lamp' ? -0.12 : 0.12), v.z); this.art.fx.burst(s[1], this.p, UP); } } return; }
     if (fx === 34) { this.door(e, draught(t, (e.state & 2) !== 0)); return; }
     // К концу главы 4 в инее весь вагон: это окно отличают треск, холодный отсвет и то, что под лучом оно тает на глазах.
@@ -105,7 +106,7 @@ export class Night {
   private light(line: Mark[]): void {
     const w = (m: Mark): number => (trace(m.fx) ? 1e4 : 0) + m.v.d2; line.sort((a, b) => w(a) - w(b)); let i = 0; const { marks } = this.engine, o = this.look;
     for (const m of line) {
-      if (i >= marks.length) break; const v = m.v; if (v.d2 > 1200 || !omen(m.fx, m.t, v.e.frame, o)) continue; const s = marks[i++]!, near = Math.min(1, m.t / 0.4); s.at.set(v.x, v.y, v.z);
+      if (i >= marks.length) break; const v = m.v; if (v.d2 > 1200 || !omen(m.fx, m.t, v.e.frame, o, m.fx === 20 ? m.near : 0)) continue; const s = marks[i++]!, near = Math.min(1, m.t / 0.4); s.at.set(v.x, v.y, v.z);
       if (v.name === 'lamp') { const d = car(v.e.frame), a = m.t * 1.3, g = this.roll.groups[v.e.frame]; if (d && g) s.at.set(v.e.x + Math.sin(a) * 0.22, d.floor + 0.02, v.e.z + Math.cos(a) * 0.3).applyMatrix4(g.matrix); } // круг под лампой: сюда встать
       else if (v.name === 'chest') s.at.y += 0.35; /* над раскрытой крышкой: стена за лавкой светлеет, и сундук видно из прохода */ else if (v.name === 'bench') s.at.y += 0.1; else if (v.name === 'workbench') s.at.y += 0.45; /* столешница, а не ведро под ней */ else if (v.name === 'guard_table') { s.at.y += 0.8; o.shine = 0; } // светится столешница, края у пятна нет
       s.r = o.wide; s.glow.set(o.r * o.k * near, o.g * o.k * near, o.b * o.k * near, o.shine); s.shake.set(Math.sin(m.t * 71) * o.shake, Math.sin(m.t * 57 + 1) * o.shake * 0.5, Math.sin(m.t * 63 + 2) * o.shake);
