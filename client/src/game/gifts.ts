@@ -1,5 +1,6 @@
 /** Что вещи попутчиков делают с миром: свет, пар, движение. Жест начинается по событию, а держится по Ent.fx: вошёл посреди — видишь продолжение, а не жест заново. */
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3, type Group, type Object3D } from 'three';
+import { GIFTS, glowing } from '../art/gifts.ts';
 import type { Engine } from '../engine/types.ts';
 import type { Net } from '../net/types.ts';
 import heroes from '@data/heroes.json';
@@ -15,7 +16,7 @@ import type { Rolling } from './trainview.ts';
 
 export const STOKER = 1, RANGER = 2, MEDIC = 3, SIGNAL = 4, WARDEN = 5, RIDER = 6;
 const EMBER = 0xff7a2e, COPPER = 0xff7430, BLOOD = 0xd8301c, LINEN = 0xf3eee0, BEAM = 0xf6ecd4, TORCH = 0xf3ead2;
-/** Номера связок, у которых свет у рук особый. */ const TRAIL = 1, FLASH = 3, LAMP = 10, WARD = 11, PULSE = 12;
+/** Номера связок, у которых свет у рук особый. */ const TRAIL = 1, FLASH = 3, QUEUE = 8, LAMP = 10, WARD = 11, PULSE = 12;
 const sec = (who: number): number => heroes.heroes[who - 1]!.duration, NARROW = 0.32, WIDE = heroes.heroes[SIGNAL - 1]!.cone! / NARROW, CLEARING = 107;
 /** Стоит или идёт на своих ногах: руки свободны. Висящему за поручень ладонь к глазам не поднять. */
 const FREE = new Set<number>([Anim.idle, Anim.walk, Anim.stare, Anim.stunned, Anim.flee]);
@@ -37,13 +38,23 @@ export class Gifts {
   start(side: 0 | 1, who: number): void { const b = this.pair[side]; b.t = 0; b.who = who; b.puff = 0; b.bolt = 0; if (who === SIGNAL) b.beam = sec(SIGNAL); }
   /** Связка: на просеке динамо светит ещё столько же от ответа. */
   answer(n: number, a: 0 | 1, b: 0 | 1): void { this.duets.start(n, a, b); const d = heroes.pairs[n - 1]; if (d && 100 + n === CLEARING) for (const b of this.pair) if (b.who === SIGNAL) b.beam = Math.max(b.beam, d.duration); }
+  /** Репетиция: каждая вещь в тех же материалах, что на поясе у напарника, у моих глаз и в моей руке, когда светится. Иначе первое нажатие собирает шейдеры посреди игры. */
+  private shown = false; stage(to: Group): () => Object3D[] {
+    const art = this.art; if (this.shown || !art.createHeld) return () => []; this.shown = true; const held: Object3D[] = [], lit: Object3D[] = []; for (const id of GIFTS) if (id) { const v = art.createHeld(id), u = art.createHeld(id), m = art.createProp(id).root; held.push(v, u); lit.push(u, m); to.add(m); }
+    return () => { for (const o of lit) glowing(o); return held; };
+  }
+  /** Шейдеры собраны у всех шести, а сетки и картинки нужны двоим: остальное с видеокарты снимаем, на айпаде каждый мегабайт на счету. Сменился человек — его вещь зальётся сама, собирать уже нечего. */
+  private worn = -1; private spare(): void {
+    const s = this.net.state; let mine = 0, other = 0; for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) mine = m.who; else other = m.who; } const now = mine * 8 + other; if (!this.shown || now === this.worn) return;
+    this.worn = now; this.art.rest?.(GIFTS.filter((id, i) => id && i !== mine && i !== other), []);
+  }
   /** Во сколько раз луч шире обычного: полуугол 0,32 → 0,5. */
   cone(side: 0 | 1): number { return (1 + (WIDE - 1) * this.pair[side].wide) * (1 + 0.35 * this.duets.now.wide); }
   /** Связка ведёт и фонари: во сколько раз ярче и какого цвета мой луч. */ get beam(): number { return this.duets.now.beam; } get beamTint(): number { return tint(BEAM, COPPER, this.duets.now.copper); }
   /** Сервер отказал: жеста не было. */
   cancel(): void { const b = this.pair[0]; b.t = Infinity; b.beam = 0; }
   update(dt: number): void {
-    const s = this.net.state; for (let i = 0; i < 2; i++) {
+    this.spare(); const s = this.net.state; for (let i = 0; i < 2; i++) {
       const b = this.pair[i]!, e = i ? this.beings.mate?.e : s.entities.get(s.me); b.t += dt; b.slip += dt; b.fx = e?.fx ?? 0; if (!e) b.t = Infinity;
       b.beam = Math.max(0, b.beam - dt); if (b.fx === SIGNAL && b.beam <= 0) { b.beam = 0.5; b.t = Infinity; } // вошёл посреди: жеста не видел, луч уже широкий
       b.wide = dynamo(b.who === SIGNAL ? b.t : Infinity, b.beam); const tied = bound(b.tied, b.fx); if (tied !== b.tied) { b.tied = tied; if (i) (this.beings.mate?.partner as Tip | null | undefined)?.wrap?.(tied); else this.hands.wrap?.(tied); }
@@ -51,11 +62,12 @@ export class Gifts {
       if (b.who === RIDER && b.puff === 0 && b.t >= 0.12 && b.t < 1) { b.puff = 1; if (this.mouth(i as 0 | 1, this.p, this.v)) this.art.fx.burst(i ? 'huff' : 'sigh', this.p, this.v); }
       if (e && b.who === WARDEN && b.t < 4) this.bolts(b, e.frame, i);
       const now = this.duets.now, n = this.duets.n, low = i === this.duets.low, live = b.fx === STOKER, own = e && (live || b.who === STOKER) ? ember(b.t, live) : 0, pairs = e ? low ? now.low : now.high : 0, late = e ? now.trail : 0, hot = Math.max(own, pairs, late);
-      if (hot > 0) { b.lamp.color = late > 0 ? TORCH : pairs < own ? EMBER : n === FLASH ? COPPER : n === LAMP || n === WARD ? LINEN : n === PULSE ? BLOOD : EMBER; b.lamp.range = late > 0 || n === FLASH ? 4.5 : 3.4; }
+      if (hot > 0) { b.lamp.color = late > 0 ? TORCH : pairs < own ? EMBER : n === FLASH ? COPPER : n === LAMP || n === WARD || n === QUEUE ? LINEN : n === PULSE ? BLOOD : EMBER; b.lamp.range = n === QUEUE && pairs > own ? 7 : late > 0 || n === FLASH ? 4.5 : 3.4; }
       // Своя лампа в полуметре от глаз: на улице она светит в туман перед лицом, поэтому слабее, чем у напарника.
       if (hot > 0 || b.lamp.on) {
         this.palm(i, this.p); let f = e?.frame ?? 0, k = i ? f ? 2.6 : 3.4 : f ? 3.6 : 1.3;
         if (late > 0) { k = 2.2; this.linger(b, i, dt); } else if (n === TRAIL && low && pairs > 0 && this.called(this.v)) { const w = Math.min(1, this.duets.t / 0.5); this.v.y -= 1.1; this.p.lerp(this.v, w); if (w > 0.5) f = this.call.frame; k += (4.5 - k) * w; } // жар ушёл на место свиста
+        else if (n === QUEUE && pairs > own) k *= 2.4; // искра бьёт на всю очередь
         this.shine(b.lamp, f, k * hot, dt); }
       if (own > 0 && b.who === STOKER && b.puff < PUFFS.length && b.t >= PUFFS[b.puff]!) { if (b.t < SHUT + 0.3) this.art.fx.burst(i ? 'warmth' : 'waft', i ? this.v.copy(this.p).addScaledVector(this.up, 0.1) : this.v.copy(this.p).addScaledVector(this.eyes.dir, 0.25), this.up); b.puff++; }
     }

@@ -76,8 +76,8 @@ if (jobs.length) {
     // Удар приходит после нажатия: сначала вещь, через 0,8 с — защита. Кнопка на всех кадрах должна перезаряжаться.
     else if (j.s === 'held') { await press(0); await step(0.8); const s = await pad(); say(!/^inset\(0(px|%)/.test(s.clip), `${j.s} ${j.a}: кнопка перезаряжается (${s.clip})`); await film('mine', () => p.evaluate((n) => globalThis.karpaty.fake.held(n), j.fx), T); }
     else { await press(1); await step(0.9); await film('answer', () => press(0), T); }
-    console.log(`${j.s} ${j.a}+${j.b}${j.fx ? ` fx ${j.fx}` : ''}: вызовы ${base[0]} → ${top[0]}, треугольники ${base[1]} → ${top[1]}`); await p.evaluate(() => globalThis.karpaty.fake.clear()); await step(1.5);
+    console.log(`${j.s} ${j.a}+${j.b}${j.fx ? ` fx ${j.fx}` : ''}: вызовы ${base[0]} → ${top[0]}, треугольники ${base[1]} → ${top[1]}, на карте ${await p.evaluate(() => Math.round(globalThis.karpaty.engine.stats.mb))} МБ`); await p.evaluate(() => globalThis.karpaty.fake.clear()); await step(1.5);
   }
 }
-if (jobs.length) { const l = await late(p); for (const e of l.programs) say(false, `шейдер собрался после загрузки: ${e.name} на ${e.step || 'расстановке'}`); say(!l.textures.some((t) => t.kpx >= 16), `новых текстур после загрузки ${l.textures.filter((t) => t.kpx >= 16).length}`); }
+if (jobs.length) { const l = await late(p); for (const e of l.programs) say(false, `шейдер собрался после загрузки: ${e.name} на ${e.step || 'расстановке'}, ${e.t} с${e.near ? `, отличие ${e.near}` : `, такого ещё не было: ${e.key.slice(0, 160)}`}`); say(!l.textures.some((t) => t.kpx >= 16), `новых текстур после загрузки ${l.textures.filter((t) => t.kpx >= 16).length}`); }
 for (const e of p.errors) say(false, `консоль: ${e}`); await b.close(); srv.close(); process.exit(bad ? 1 : 0);
