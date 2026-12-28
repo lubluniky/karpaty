@@ -10,6 +10,19 @@ import (
 // Act is what a player wants. Everything is checked here.
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
+	if a.Do == proto.DoChoose {
+		r.showSkill(p)
+		return
+	}
+	if a.Do == proto.DoAbility {
+		if h.Down > 0 {
+			r.fail(p, "down")
+			return
+		}
+		h.acted = r.g.Now
+		r.useAbility(p)
+		return
+	}
 	if a.Do == proto.DoPause && a.N == 2 { // the picture is gone; 3: it is back
 		if p.Blind == 0 {
 			p.Blind = r.g.Tick + blind*game.Rate
@@ -98,6 +111,7 @@ func (r *Rules) Act(p *game.Player, a *proto.Act) {
 		r.gift(p, e, a.Item, int(a.N))
 	case proto.DoLight:
 		if count(p.Self.Slots, r.d.flashlight) > 0 {
+			r.skill(p).AutoLight = false
 			h.Off = !h.Off
 			r.emit(ev{what: proto.WhatClick, src: p.ID})
 		} else {
@@ -387,10 +401,21 @@ func (r *Rules) work(p *game.Player, i int) {
 	switch d.Act {
 	case "chop":
 		pow, what = max(1, it.Chop), proto.WhatChop
+		if p.Who == ranger && it.Chop > 0 {
+			pow += r.d.roster.person(ranger).ChopBonus
+		}
 	case "pry":
 		pow, what = max(1, it.Pry), proto.WhatPry
 	}
 	h.cool = r.d.Hero.Work * r.tire(h, r.d.Hero.WorkCost)
+	if d.Act == "chop" || d.Act == "pry" {
+		if p.Who == signal {
+			h.cool *= r.d.roster.person(signal).WorkScale
+		}
+		if r.linked(9) {
+			h.cool *= r.duo(9).WorkScale
+		}
+	}
 	h.hands = hands{}
 	hp := o.HP
 	if hp == 0 {
@@ -836,6 +861,9 @@ func (r *Rules) sawing(p *game.Player, k *hands, dt float32) {
 	rate := 1 / r.ch.Saw.Alone
 	if m := r.mate(p); m != nil && hero(m).hands.on && hero(m).hands.id == k.id {
 		rate = 0.5 / r.ch.Saw.Both
+		if r.linked(9) {
+			rate *= r.duo(9).SpeedScale
+		}
 	}
 	r.s.Saw += rate * dt
 	r.tree.Value = uint16(r.s.Saw * 100)
