@@ -15,7 +15,7 @@ import { nameOf } from './who.ts';
 import { HEROES } from './heroes.ts';
 import { chief, createGoal, hides, lasts, type Points, type Spot } from './goal.ts';
 
-const FAR = 28, NAMED = 20, PADS = 196, GIFT = 100;
+const FAR = 28, NAMED = 20, /** столько от края занимают кнопки вместе с подписью «Відбитись» */ PADS = 236, GIFT = 100;
 /** Эти задания на виду всё время: человек ещё учится. */
 /** В кабине всё ближе полутора метров: метка рычага гаснет, только когда в прицеле он сам, а не гудок рядом. */
 const LEVER: Record<string, string | undefined> = { 'build.brake': 'act.brake', 'build.throttle': 'act.throttle', 'ui.goal.out': 'act.alight' };
@@ -112,7 +112,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const queue = (k: string, n?: number): void => { if (!late.some((q) => q[0] === k)) late.push([k, n ?? 0]); if (late.length > 3) late.shift(); };
   /** Подсказка задания имеет смысл, только пока это задание главное; у шага может быть своя, тогда говорим её. */
   const stale = (k: string): string => { const q = chief(net.state.quests); if (!q || !k.startsWith(`quest.${q.id}.`)) return ''; return hintOf; };
-  let noteKey = '', noteN = 0, tHold = 0, /** Встреча, которую перебил отказ. */ again: [string, number] | null = null, band = 0, tall = 24, awayE: HTMLElement | null = null; const inside = () => (net.state.entities.get(net.state.me)?.frame ?? 0) > 0;
+  let noteKey = '', lined = false, noteN = 0, tHold = 0, /** Встреча, которую перебил отказ. */ again: [string, number] | null = null, band = 0, tall = 24, awayE: HTMLElement | null = null; const inside = () => (net.state.entities.get(net.state.me)?.frame ?? 0) > 0;
   /** Просьба, которая уже выполнена: в поезде не зовём в поезд, с пилой не посылаем за пилой. */
   const vain = (k: string): boolean => k === 'hint.to_train' ? inside() : k.startsWith('fail.fuel') && hinted && (hintKey === 'msg.need_wood' || hintKey === k) ? true /* эти слова встанут на самой кнопке */ : k.startsWith('fail.saw') && (hinted && (hintKey === 'act.saw.on' || hintKey === k) || net.state.self.slots.some((q) => q.n > 0 && net.state.items[q.item] === 'saw'));
   const ahead = (): string => { const r = road(net.state.world.next); return r ? t(r.key, r.n === undefined ? undefined : { n: r.n }) : ''; };
@@ -151,7 +151,10 @@ export function createHud(parent: Element, net: Net): Hud {
       const w = id === 'mate' ? labelW : goalW, X = fit(x, box.l + 19, box.r - 19), S = fit(X, box.l + w, box.r - w), touch = document.documentElement.dataset.input !== 'keys', lefty = root.parentElement?.classList.contains('lefty');
       // Снизу голос и билет, в углу кнопки, сверху слова: подпись нигде под них не заходит.
       const busy = (half: number) => Math.abs(S - W / 2) < w + half; if (band >= 1000 && busy(120) && y > H / 2 - 12 && y < H / 2 + 74) y = H / 2 + 74; const top = band % 1000 > 62 && busy(W * 0.29) ? band % 1000 : 62;
-      const under = touch && (lefty ? S - w < box.l + PADS : S + w > box.r - PADS), tall2 = under && gift.on && (lefty ? S - w < box.l + GIFT : S + w > box.r - GIFT); let Y = fit(y, box.t + top, box.b - Math.max(floor, tall2 ? 286 : under ? 224 : 0)); if (id === 'mate') { mateX = S; mateY = Y; } else if (fMate.on && Math.abs(S - mateX) < w + labelW + 8 && Math.abs(Y - mateY) < 40) Y = mateY - 44;
+      const under = touch && (lefty ? S - w < box.l + PADS : S + w > box.r - PADS), tall2 = under && gift.on && (lefty ? S - w < box.l + GIFT : S + w > box.r - GIFT); const low = box.b - Math.max(floor, tall2 ? 286 : under ? 224 : 0); let Y = fit(y, box.t + top, low);
+      // «Чекаємо» и «Твоя черга» стоят под прицелом: метка с подписью уходит ниже строки, а не помещается — выше неё и слов кнопки.
+      if (lined && busy(120)) { const up = id === 'goal' ? 14 : mSouth.on ? 48 : fDown.on ? 19 : 5, down = id === 'goal' ? goalW > 13 ? 36 : 14 : mSouth.on ? 19 : fDown.on ? 46 : 29, a = H / 2 + 60, b = H / 2 + 92; if (Y + down > a && Y - up < b) Y = b + up <= low ? b + up : H / 2 + 26 - down; }
+      if (id === 'mate') { mateX = S; mateY = Y; } else if (fMate.on && Math.abs(S - mateX) < w + labelW + 8 && Math.abs(Y - mateY) < 40) Y = mateY - 44;
       if (id === 'goal') { goalX = S; goalY = Y; } (id === 'mate' ? vShift : gShift).set(S - X);
       const e = at[id]; if (e) e.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`;
     },
@@ -174,7 +177,7 @@ export function createHud(parent: Element, net: Net): Hud {
       // Внизу по центру бывает голос: метки держим выше них.
       const base = tRadio > 0 ? 140 : 46; if (base !== floor) { floor = base; mx = gx = NaN; }
       if (tNote > 0 && vain(noteKey)) tNote = 1e-3; // вошёл — звать больше некуда
-      const slip = aids.paper ? (H < 500 ? 112 : 150) : 0, cut = !!(awayE ??= root.querySelector<HTMLElement>('.mate-away')) && !awayE.hidden, up = slip + (cut ? (tNote > 0 ? 200 : 128) : tNote > 0 ? 122 : slip ? 50 : 0) + (cut || tNote > 0 ? Math.max(0, tall - 38) : 0), next = up + (hinted ? 1000 : 0); if (next !== band) { band = next; mx = gx = NaN; }
+      const slip = aids.paper ? (H < 500 ? 112 : 150) : 0, cut = !!(awayE ??= root.querySelector<HTMLElement>('.mate-away')) && !awayE.hidden, up = slip + (cut ? (tNote > 0 ? 200 : 128) : tNote > 0 ? 122 : slip ? 50 : 0) + (cut || tNote > 0 ? Math.max(0, tall - 38) : 0), next = up + (hinted ? 1000 : 0); if (next !== band || lined !== aids.line) { band = next; lined = aids.line; mx = gx = NaN; }
       // напарник: знак только если лежит или далеко
       let need = false; const mine = s.entities.get(s.me);
       for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) continue; const e: NetEntity | undefined = s.entities.get(m.id); if (!e || !mine) continue;

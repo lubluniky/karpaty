@@ -97,7 +97,7 @@ function fight(foe: { x: number; y: number; z: number; name?: string; anim?: num
   /** Палец на кнопке: сколько держит и на сколько за кадр уводит взгляд. */
   const thumb = (sec: number, turn: number, v: number, touchy = true): number => { reach.touchy = touchy; Object.assign(net.state.train, { v, throttle: v ? 100 : 0 }); const n = hops.length; Object.assign(it, { lookX: turn, lookY: 0 }); run(sec, true); Object.assign(it, { lookX: 0 }); run(0.2); return hops.length - n; };
   const ride = (v: number) => { Object.assign(net.state.train, { v }); };
-  return { run, hit, ride, acts, aimed, hops, him, list, beat, thumb, quests, eyes, reach, h: h as unknown as { z: number } };
+  return { run, hit, ride, acts, aimed, hops, him, list, beat, thumb, quests, eyes, reach, net, beings, h: h as unknown as { z: number } };
 }
 test('держат «підняти», а сервер отказал: через три секунды просим снова, а не держим впустую', () => {
   const f = fight(null, { frame: 2, fallen: 1.4 }), asked = () => f.acts.filter((d) => d === Do.revive).length; assert.equal(key(f.run(0.1)), 'act.revive'); f.run(2.5, true); assert.equal(asked(), 1); f.run(1.5, true); assert.equal(asked(), 2); f.run(4); assert.equal(asked(), 2);
@@ -268,4 +268,46 @@ test('вещи сквозь стену вагона не берутся: те ж
     const c = cabin(3, open ? 2 : 0), v = what === 'chest' ? { kind: Kind.prop, e: { frame: 3, x: tx, z: tz, state: 0 } } : c.list.find((q) => q.name === what)!; assert.ok(v, what);
     assert.equal(c.apart(x, z, v as Seen), far, `${what} ${x}/${z}, дверь ${open ? 'открыта' : 'закрыта'}`);
   }
+});
+/** Чужой в вагоне перед глазами, рядом лавка. yaw 0 — спиной к нам, π — лицом. */
+type Alien = { anim: number; target?: number; yaw?: number; state?: number; name?: string };
+function bench(o: Alien & { chapter?: number; mode?: number; quest?: string; mate?: { x: number; z: number }; low?: { x: number; z: number; drop: number } }) {
+  const f = fight({ x: 0, y: 0, z: 2, anim: o.anim, state: (o.state ?? 0) | 32, name: o.name ?? 'passenger' }, { frame: 2, chapter: o.chapter ?? 3, low: o.low }), s = f.net.state as unknown as { world: object; quests: object[] };
+  s.world = { phase: Phase.stop, mode: o.mode ?? 0 }; s.quests.splice(0, 9, { id: o.quest ?? 'ch3.sit', step: 0, done: false }); Object.assign(f.him!.e, { target: o.target ?? 0, yaw: o.yaw ?? 0 });
+  if (o.mate) Object.assign(f.beings, { mate: { ...o.mate, y: 0, e: { state: 0, frame: 2 } } });
+  f.list.push({ id: 30, kind: Kind.prop, name: 'bench', x: 0, y: 0.9, z: 2.1, sx: 0, sz: 0, d2: 4.41, anim: 0, e: { frame: 2, x: 0, y: 0, z: 0, yaw: 0, state: 0, hp: 100, value: 0, fx: 0, r: 0 } } as unknown as Seen); return f;
+}
+const says = (o: Parameters<typeof bench>[0]): string => key(bench(o).run(0.1));
+test('уходящего бить не зовём: на лавке «Спокойно» и спиной к обоим на бегу', () => {
+  for (const anim of [Anim.walk, Anim.idle, Anim.climb, Anim.flee]) for (const yaw of [0, 1.6, Math.PI]) assert.equal(says({ anim, yaw }), 'act.sit', `сцена на лавке: ${anim}, ${yaw}`);
+  for (const chapter of [1, 2, 3, 4]) { const run = { chapter, quest: 'x', anim: Anim.flee, target: 1 }; assert.equal(says(run), 'act.sit', `глава ${chapter}: бежит прочь`); assert.equal(says({ ...run, mate: { x: 0.4, z: -1 } }), 'act.sit', 'и от друга тоже'); }
+});
+test('кто опасен, того бить зовём: замах, удар, отскок лицом к жертве, цель, «Страшно»', () => {
+  for (const chapter of [1, 3]) for (const quest of ['ch3.sit', 'x']) for (const target of [0, 1]) for (const yaw of [0, Math.PI]) for (const mode of [0, 2]) {
+    const at = { chapter, quest, target, yaw, mode }, why = JSON.stringify(at); for (const anim of [Anim.walk, Anim.idle, Anim.stare, Anim.flee, Anim.attack]) assert.equal(says({ ...at, anim, state: 4 }), 'act.attack', `замах ${anim} ${why}`);
+    assert.equal(says({ ...at, anim: Anim.attack }), 'act.attack', `удар ${why}`); assert.equal(says({ ...at, target: 1, anim: Anim.walk }), 'act.attack', `идёт за нами ${why}`);
+  }
+  const back = { chapter: 1, quest: 'x', anim: Anim.flee, target: 1 }; assert.equal(says({ ...back, yaw: Math.PI }), 'act.attack', 'отскочил и смотрит на меня'); assert.equal(says({ ...back, mate: { x: 0.6, z: 3 } }), 'act.attack', 'ко мне спиной, но смотрит на друга');
+  assert.equal(says({ anim: Anim.walk, mode: 2 }), 'act.attack', '«Страшно»: лампа никого не уводит'); assert.equal(says({ anim: Anim.walk, quest: 'ch3.lamp' }), 'act.attack', 'лампа ещё не горит'); assert.equal(says({ anim: Anim.walk, name: 'mavka' }), key(fight({ x: 0, y: 0, z: 2, name: 'mavka', state: 32 }, { frame: 2 }).run(0.1)));
+  const f = bench({ anim: Anim.walk }); assert.equal(key(f.run(0.1)), 'act.sit'); f.him!.e.state |= 4; assert.equal(key(f.run(1 / 60)), 'act.attack', 'поднял руку: кнопка в тот же кадр');
+});
+test('уходящий не отбирает подъём: друг лежит с любой стороны, что при нём, что при опасном', () => {
+  let up = 0; for (const drop of SLOPES) for (const d of [0.3, 0.78, 1, 1.45, 1.8]) for (const deg of [0, 45, 85, 120, 180]) { const low = around(d, deg * Math.PI / 180, drop), foe = says({ anim: Anim.walk, target: 1, low }), gone = says({ anim: Anim.walk, low }); if (foe === 'act.revive') { up++; assert.equal(gone, 'act.revive', `${d} м, ${deg}°, ниже на ${drop}`); } }
+  assert.ok(up > 90, String(up));
+});
+test('встреча 7: смотришь на дверь, из которой дует, — лавка молчит; на лавку или на обычную дверь — как прежде', () => {
+  const at = (fx: number, back: number, state = 0, pitch = -0.2, side = 0): string => { const f = fight(null, { door: true, pitch }); f.eyes.pos.set(0, 1.6, -back); f.eyes.dir.set(side, pitch, 1).normalize(); Object.assign((f.h as unknown as { at: object }), { at: { x: 0, y: 0, z: -back } }); Object.assign(f.list[0]!.e, { fx, state });
+    f.list[0]!.d2 = (1.8 + back) ** 2; f.list.push({ id: 30, kind: Kind.prop, name: 'bench', x: -0.2, y: 1.2, z: 1.4 - back, sx: 0, sz: 0, d2: 2, anim: 0, e: { frame: 2, x: 0, y: 0, z: -6, yaw: 0, state: 0, hp: 100, value: 0, fx: 0, r: 0 } } as unknown as Seen); return key(f.run(0.1)); };
+  for (const back of [1.5, 2.5, 3.5]) for (const state of [0, 2]) { assert.equal(at(0, back, state), 'act.sit', `обычная дверь, ${back}`); assert.equal(at(34, back, state), '', `дует, ${1.8 + back} м, ${state ? 'открыта' : 'закрыта'}`); }
+  assert.equal(at(34, 0), 'act.door.open'); assert.equal(at(34, 0, 2), 'act.door.close'); assert.equal(at(34, 2.5, 0, -0.55, -0.25), 'act.sit', 'смотрит на саму лавку');
+});
+test('что не поддаётся с одного нажатия, то и подписано «тримай»: все вещи леса и двора, обе речи', () => {
+  const words = (l: string) => JSON.parse(readFileSync(new URL(`i18n/${l}/act.json`, data), 'utf8')) as Record<string, string>, uk = words('uk'), ru = words('ru'), slow: string[] = [];
+  for (const [object, q] of Object.entries(OBJECTS)) for (const bag of [[], ['axe'], ['crowbar']]) { if (!q.act) continue; const said = look({ object }, 1.2, bag); if (!said || said.off) continue; // серая сама говорит, чего нет
+    const tool = q.act === 'pry' && bag[0] === 'crowbar' ? 3 : q.act === 'chop' && bag[0] === 'axe' ? 2 : 1, hits = Math.ceil((q.hp ?? 1) / tool), why = `${object}, ${bag[0] ?? 'руками'}: ${hits} уд., «${uk[said.key]}»`;
+    assert.ok(uk[said.key] && ru[said.key], said.key); if (hits > 1) slow.push(object); assert.equal(/тримай/i.test(uk[said.key]!), hits > 1, why); assert.equal(/держи/i.test(ru[said.key]!), hits > 1, why); }
+  for (const object of ['logpile', 'coalheap', 'crate', 'locker']) assert.ok(slow.includes(object), object); assert.match(uk['act.revive']!, /^Тримай/); assert.match(ru['act.revive']!, /^Держи/);
+});
+test('стрелка и пила: нажал один раз — работа идёт сама, «тримай» им не нужно', () => {
+  for (const prop of ['lever', 'fallen_tree']) { const f = fight(null, { frame: 0, prop, pitch: prop === 'lever' ? -0.5 : -0.75 }); Object.assign(f.net.state.self, { slots: [{ item: 0, n: 1 }] }); f.net.state.items[0] = 'saw'; const said = key(f.run(0.1)); assert.ok(said === 'act.use.lever' || said === 'act.saw', `${prop}: ${said}`); f.run(0.1, true); f.run(0.8); assert.ok((f.reach as unknown as { hold: number }).hold > 0, `${prop}: отпустил, а работа идёт`); }
 });

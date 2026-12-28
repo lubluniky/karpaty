@@ -24,7 +24,8 @@ class Node {
   replaceChildren(...k: Node[]) { this.kids = []; this.append(...k); } setAttribute() { /* не нужно */ } addEventListener() { /* не нужно */ } remove() { /* не нужно */ } querySelector() { return new Node(); } getBoundingClientRect() { return { left: 0, top: 0, right: 1194, bottom: 834, width: 1194, height: 834 }; }
   find(c: string): Node { const go = (n: Node): Node | undefined => n.className.split(' ').includes(c) ? n : n.kids.map(go).find(Boolean); return go(this) ?? assert.fail(`нет .${c}`); }
 }
-Object.assign(globalThis, { document: { createElement: () => new Node(), documentElement: new Node() }, innerWidth: 1194, innerHeight: 834, ResizeObserver: class { observe() { /* размер один */ } } });
+const sized: (() => void)[] = [];
+Object.assign(globalThis, { document: { createElement: () => new Node(), documentElement: new Node() }, innerWidth: 1194, innerHeight: 834, ResizeObserver: class { constructor(f: () => void) { sized.push(f); } observe() { /* зовут сами */ } } });
 const { createHud } = await import('./hud.ts'), { bagPage } = await import('./bag.ts');
 
 type Ent = { id: number; kind: number; typeName: string; frame: number; state: number; anim: number; wx: number; wz: number; wy: number; x: number; y: number; z: number; yaw: number };
@@ -33,7 +34,7 @@ function stage(quest: string, step: number) {
   const entities = new Map([ent(1, Kind.player, 'hero'), ent(2, Kind.player, 'hero', { wx: 1 }), ent(3, Kind.build, 'workbench', { wx: 1 }), ent(4, Kind.build, 'brake', { frame: 1 })].map((e) => [e.id, e])), items = ['', 'wood', 'plank', 'nails'];
   const state = { me: 1, chapter: 1, entities, frames: [0, 11, 0, -11].map((z) => ({ x: 0, y: 0, z, yaw: 0, pitch: 0 })), items, recipes: ['plank'], types: [], world: { next: 0 }, train: { s: 1400, v: 9, brake: 0, throttle: 0 }, self: { hp: 100, hpMax: 100, stamina: 100, held: 0, slots: [] as { item: number; n: number }[] }, quests: [{ id: quest, step, n: 0, need: 1, done: false }], mates: [{ id: 1, name: 'Я', hero: 0, fig: 0, who: 1, online: true }, { id: 2, name: 'Леся', hero: 1, fig: 1, who: 5, online: true }] };
   const root = new Node(), hud = createHud(root as unknown as Element, { state, act() { /* сервера нет */ }, on: () => () => undefined } as unknown as Net), run = (sec: number) => { for (let i = 0; i < sec * 20; i++) hud.update(0.05); };
-  return { state, hud, run, title: () => root.find('quest').kids[0]!.textContent, hint: () => root.find('quest').kids[2]!.textContent, card: () => root.find('card'), quest: () => root.find('quest'), note: () => root.find('note') };
+  return { state, hud, run, root, title: () => root.find('quest').kids[0]!.textContent, hint: () => root.find('quest').kids[2]!.textContent, card: () => root.find('card'), mark: (c: string) => root.find(c).className.split(' ').includes('on'), quest: () => root.find('quest'), note: () => root.find('note') };
 }
 const ROOF = 'Стукають згори: другий на дах', GUEST = 16;
 
@@ -96,4 +97,21 @@ test('сумка открыта, а друг отошёл: «Дати» гасн
   Object.assign(s.state, { recipes: [], items: ['', 'wood'] }); s.state.self.slots = [{ item: 1, n: 3 }]; draw(); (body.find('cells').kids[0]!.onclick as () => void)();
   const me = s.state.entities.get(s.state.me)!, pal = s.state.entities.get(s.state.mates[1]!.id)!, at = (d: number) => { pal.wx = me.wx + d; pal.wz = me.wz; const was = draw.stale(); if (was) draw(); return [was, body.find('acts').kids.some((b) => b.textContent.startsWith('Дати'))]; };
   at(9); assert.deepEqual(at(2), [true, true]); assert.deepEqual(at(2.7), [false, true], 'зря не перерисовываем'); assert.deepEqual(at(2.85), [true, false], 'сервер берёт с 3 м, запас на его шаг'); assert.deepEqual(at(5), [false, false]);
+});
+test('друг лежит: метка у ног уступает словам «Тримай, щоб підняти» и возвращается, когда кнопка о другом', () => {
+  const s = stage('ch1.ride', 0), on = (k: string | null, progress = 0): boolean => { s.hud.action(k ? { icon: 'revive', key: k, progress } as unknown as Parameters<typeof s.hud.action>[0] : null); s.hud.marker('mate', 400, 300, true); s.run(0.1); return s.mark('mate'); };
+  s.state.entities.get(2)!.state = 2; assert.ok(on(null)); assert.ok(on('act.attack'), 'поднять нельзя, а где он — видно'); for (const p of [0, 0.5, 0.95]) assert.ok(!on('act.revive', p), `держат, ${p}`); assert.ok(on('act.sit')); assert.ok(on(null), 'отошёл'); s.state.entities.get(2)!.state = 0; assert.ok(!on(null), 'встал');
+});
+test('телефон: метка лежащего и метка цели не ложатся ни на «Чекаємо», ни на «Відбитись»', () => {
+  const W = 912, H = 420, wide = { innerWidth, innerHeight }; Object.assign(globalThis, { innerWidth: W, innerHeight: H });
+  try {
+    const s = stage('ch1.ride', 0), safe = s.root.find('safe'), box = { left: 16, top: 12, right: W - 16, bottom: H - 12, width: W - 32, height: H - 24 }; safe.getBoundingClientRect = () => box; sized.at(-1)!(); s.root.find('mate').kids.forEach((k) => { k.offsetWidth = 124; });
+    // строка .wait: на 64 ниже середины, 17 px; подпись «Відбитись» левее кнопки: 18 + 100 + 68 + 8 от края и 47 своих, 13 px
+    const wait = { x: W / 2 - 66, y: H / 2 + 64, w: 132, h: 22 }, hit = { x: W - 241, y: H - 85, w: 47, h: 15 }, over = (a: typeof wait, b: typeof wait) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    s.state.entities.get(2)!.state = 2; const bad: string[] = [];
+    for (const waits of [false, true]) { s.run(0.1); const turn = (): void => { if (waits) s.hud.toast('hint.mate_turn'); }; for (const word of [null, 'act.attack', 'act.door.open']) { s.hud.action(word ? { icon: 'use', key: word, progress: 0 } as unknown as Parameters<typeof s.hud.action>[0] : null); turn(); s.run(0.1); assert.equal(s.mark('wait'), waits);
+      for (const id of ['mate', 'goal'] as const) for (let x = -100; x <= W + 100; x += 24) { turn(); for (let y = -60; y <= H + 60; y += 12) { s.hud.marker('mate', id === 'mate' ? x : 80, id === 'mate' ? y : 90, true); s.hud.marker('goal', id === 'goal' ? x : 80, id === 'goal' ? y : 200, id === 'goal'); s.run(0.05);
+        for (const m of s.hud.marks()) { if (waits && over(m, wait)) bad.push(`${id} на «Чекаємо»: ${x} ${y} ${word}`); if (over(m, hit)) bad.push(`${id} на «Відбитись»: ${x} ${y}`); if (m.y < 0 || m.y + m.h > H) bad.push(`${id} за краем: ${x} ${y}`); } } } } }
+    assert.deepEqual([bad.length, ...bad.slice(0, 6)], [0]);
+  } finally { Object.assign(globalThis, wide); }
 });
