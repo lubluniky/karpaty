@@ -91,3 +91,9 @@ test('строка ночной встречи висит не меньше че
   s.hud.toast('hint.night_home'); const task = on(); s.run(0.5); s.hud.toast('hint.night_glass'); assert.notEqual(on(), task, 'итог сменяет задание сразу'); const glass = on(); s.run(1);
   s.hud.toast('fail.signal'); assert.notEqual(on(), glass, 'отказ нужен сразу'); assert.ok(on()); s.run(8); assert.equal(on(), glass, 'и встреча вернулась'); s.run(8); assert.equal(on(), '');
 });
+test('сумка открыта, а друг отошёл: «Дати» гаснет, подошёл — загорается', () => {
+  const s = stage('ch1.windows', 2), body = new Node(), draw = bagPage(body as unknown as Element, { net: { state: s.state } as unknown as Net, close() { /* нечего */ }, build() { /* нечего */ } }, () => null);
+  Object.assign(s.state, { recipes: [], items: ['', 'wood'] }); s.state.self.slots = [{ item: 1, n: 3 }]; draw(); (body.find('cells').kids[0]!.onclick as () => void)();
+  const me = s.state.entities.get(s.state.me)!, pal = s.state.entities.get(s.state.mates[1]!.id)!, at = (d: number) => { pal.wx = me.wx + d; pal.wz = me.wz; const was = draw.stale(); if (was) draw(); return [was, body.find('acts').kids.some((b) => b.textContent.startsWith('Дати'))]; };
+  at(9); assert.deepEqual(at(2), [true, true]); assert.deepEqual(at(2.7), [false, true], 'зря не перерисовываем'); assert.deepEqual(at(2.85), [true, false], 'сервер берёт с 3 м, запас на его шаг'); assert.deepEqual(at(5), [false, false]);
+});

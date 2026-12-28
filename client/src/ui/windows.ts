@@ -25,7 +25,7 @@ let uid = 0;
 
 export function createWindows(parent: Element, d: Deps): Windows {
   const root = el('section', 'win', parent); root.dataset.ui = ''; root.hidden = true; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true');
-  const stack: Page[] = []; let done: (() => void) | undefined, live: (() => void)[] = [];
+  const stack: Page[] = []; let done: (() => void) | undefined, live: ((() => void) & { stale?(): boolean })[] = [];
 
   const slider = (to: Element, key: string, k: 'brightness' | 'sound' | 'music' | 'look' | 'fov' | 'bob', a: number, b: number, step: number, show: (v: number) => string, moved?: (v: number) => void) => {
     const l = el('label', 'sl', to); el('span', '', l, t(key)); const out = el('output', '', l), r = el('input', '', l); r.type = 'range'; r.min = String(a); r.max = String(b); r.step = String(step); r.value = String(d.get()[k]);
@@ -96,6 +96,6 @@ export function createWindows(parent: Element, d: Deps): Windows {
     close() { stack.length = Math.min(stack.length, 1); api.back(); },
     dispose() { for (const f of offs) f(); root.remove(); },
   };
-  const fresh = () => { for (const f of live) f(); }, offs = [onLang(draw), d.net.on('link', () => { const p = stack[0]; if (d.net.state.link === 'open' && p && d.inGame()) tell(true, p); }), d.net.on('self', () => { if (stack.at(-1) === 'bag' || stack.at(-1) === 'crate') fresh(); }), d.net.on('note', (topic, v) => { if (topic !== 'crate') return; const x = v as { id: number; slots: (Record<string, number> | null)[] }; crate = { id: x.id, slots: (x.slots ?? []).map((q) => ({ item: q?.item ?? q?.Item ?? 0, n: q?.n ?? q?.N ?? 0, wear: q?.wear ?? q?.Wear ?? 0 })) }; if (stack.at(-1) === 'crate') fresh(); else if (!stack.length && d.inGame()) api.open('crate'); }), d.net.on('mates', fresh), d.net.on('quests', fresh), d.net.on('world', fresh)];
+  const fresh = () => { for (const f of live) f(); }, pace = setInterval(() => { if (stack.at(-1) === 'bag') for (const f of live) if (f.stale?.()) f(); }, 250), offs = [() => clearInterval(pace), onLang(draw), d.net.on('link', () => { const p = stack[0]; if (d.net.state.link === 'open' && p && d.inGame()) tell(true, p); }), d.net.on('self', () => { if (stack.at(-1) === 'bag' || stack.at(-1) === 'crate') fresh(); }), d.net.on('note', (topic, v) => { if (topic !== 'crate') return; const x = v as { id: number; slots: (Record<string, number> | null)[] }; crate = { id: x.id, slots: (x.slots ?? []).map((q) => ({ item: q?.item ?? q?.Item ?? 0, n: q?.n ?? q?.N ?? 0, wear: q?.wear ?? q?.Wear ?? 0 })) }; if (stack.at(-1) === 'crate') fresh(); else if (!stack.length && d.inGame()) api.open('crate'); }), d.net.on('mates', fresh), d.net.on('quests', fresh), d.net.on('world', fresh)];
   return api;
 }
