@@ -63,7 +63,7 @@ def item(bl, flat, kind, c):
         l = bl.lamp("fire.warmer", T(0, .03, .085), .55, .03, (1, .42, .12))
     if kind == "call": bl.lathe("call", [(0, -.045), (.008, -.045), (.0095, -.030), (.0085, -.012), (.0125, .004), (.0135, .024), (.010, .042), (.006, .046), (0, .044)], c, flat("it.pear", (.22, .10, .040), .38, coat=.3, scale=220), 28, rot=(20, 0, 28)); bl.pipe("cord", [T(.012, -.03, .0), T(.02, -.09, .01), T(-.02, -.13, .0), T(-.05, -.06, -.02)], .0018, flat("it.cord", (.10, .075, .05), .9), .02)
     if kind == "gauze":
-        w = flat("it.gauze", (.80, .77, .70), .95, bump=.6, scale=260); bl.cyl("gauze", T(-.048, 0, 0), T(.048, 0, 0), .033, w, n=40, bevel=.006); bl.sheet("tail", lambda u, v: T(-.044 + .088 * v, -.012 - .115 * u, .033 + .010 * math.sin(u * 5)), 20, 6, w, thick=.0012)
+        w = flat("it.gauze", (.36, .31, .245), .95, bump=.6, scale=260); bl.cyl("gauze", T(-.048, 0, 0), T(.048, 0, 0), .033, w, n=40, bevel=.006); bl.sheet("tail", lambda u, v: T((-.044 + .088 * v) * (1 - .10 * u) + .010 * u * u, -.012 - .078 * u + .006 * v * u, .033 + .013 * math.sin(u * 7) + .004 * math.sin(v * 6)), 24, 10, w, thick=.0012)
     if kind == "dynamo":
         d = flat("it.dyn", (.085, .105, .090), .42, .3, bump=.2); bl.lathe("dyn", [(0, -.055), (.018, -.055), (.026, -.040), (.026, .020), (.031, .040), (.031, .056), (.027, .058)], c, d, 32, rot=(90, 0, 0)); bl.lathe("lens", [(0, .053), (.027, .056)], c, flat("it.lens", (.65, .68, .66), .08, .6), 32, rot=(90, 0, 0)); bl.box("lever", (.018, .010, .085), T(0, -.040, -.005), st, .004, rot=(-10, 0, 0))
     if kind == "key":
@@ -72,6 +72,9 @@ def item(bl, flat, kind, c):
         bl.cyl("watch", T(0, 0, -.007), T(0, 0, .007), .029, st, n=48, bevel=.003); bl.cyl("dial", T(0, 0, .0068), T(0, 0, .0078), .0245, flat("it.dial", (.78, .75, .66), .5), n=48, bevel=0); bl.cyl("crown", T(0, .028, 0), T(0, .042, 0), .005, st, n=16); bl.box("hand", (.0012, .019, .0008), T(.003, .008, .0085), flat("it.blk", (.01, .01, .01), .5), 0, rot=(0, 0, -18)); [bl.box("tick", (.0011, .0035, .0006), T(.0215 * math.sin(a), .0215 * math.cos(a), .0082), flat("it.blk", (.01, .01, .01), .5), 0, rot=(0, 0, -math.degrees(a))) for a in np.arange(12) / 12 * math.tau]
         bl.pipe("cord", [T(0, .045, 0), T(-.02, .03, -.02), T(-.035, -.05, -.02), T(-.01, -.13, -.0), T(.02, -.06, -.03)], .002, flat("it.cord2", (.16, .02, .02), .9), .02)
 # ================= кадры =================
+def beam(p, E=lambda n, d: float(os.environ.get(n, d))):
+    """Откуда бьёт фонарь, куда и какой раствор: по этим же числам экран рисует конус с пылью."""
+    f, q = np.array(p["face"]), np.array(p["item"]); a = E("AIM", .42); return (f[0] + (1 if f[0] < .2 else -1) * E("SIDE", 2.15), E("TOP", 1.95), 3.15), tuple(f * a + q * (1 - a)), E("CONE", 16.)
 def shot(k, K, spp, what):
     import bpy; from mathutils import Vector
     bpy.ops.wm.open_mainfile(filepath=FR + "/wagon.blend"); s = bpy.context.scene; pts = {}
@@ -80,20 +83,35 @@ def shot(k, K, spp, what):
         pts[i] = json.load(open(f"{FR}/{i}.json"))
         with bpy.data.libraries.load(f"{FR}/{i}.blend") as (src_, dst): dst.collections = [c for c in src_.collections if c in (f"{i}s", f"{i}a")]
         [s.collection.children.link(c) for c in dst.collections]
-    G = lambda p: Vector((p[0], -p[2], p[1]))
-    def area(name, at, to, size, e, col): l = bpy.data.lights.new(name, "AREA"); l.shape = "RECTANGLE"; l.size, l.size_y = size; l.energy = e; l.color = col; o = bpy.data.objects.new(name, l); s.collection.objects.link(o); o.location = G(at); o.rotation_euler = (G(to) - G(at)).to_track_quat("-Z", "Y").to_euler(); o.visible_camera = o.visible_glossy = False; return o
     E = lambda n, d: float(os.environ.get(n, d))
-    area("fill", (-.5, 2.6, 4.2), (0, .8, .3), (4., 1.6), E("FILL", 4.), (.55, .70, 1.)); area("fogl", (0, 1.9, -.75), (0, .9, 1.2), (7., 1.0), E("BACK", 30.), (.66, .82, 1.)); area("stove", (-4.2, .9, 2.2), (-.5, .7, .3), (.5, .5), E("STOVE", 13.), (1, .40, .13))
+    for m in bpy.data.materials:      # ворс тише и цвет глуше: в холодном свете сукно иначе синее и велюровое
+        if not m.use_nodes: continue
+        for n_ in m.node_tree.nodes:
+            if n_.type == "HUE_SAT": who = m.name.split(".")[0][-1]; n_.inputs["Saturation"].default_value *= {"1": 1.12, "3": 1.05, "4": .85, "5": .85}.get(who, 1.); n_.inputs["Hue"].default_value = {"3": .503}.get(who, .5)      # герой узнаётся по цвету: охра и бордо не должны сереть
+            if n_.type == "BSDF_PRINCIPLED": n_.inputs["Sheen Weight"].default_value *= E("SHEEN", .3)
+            if n_.type == "BSDF_PRINCIPLED" and m.name.startswith("puddle"): n_.inputs["Alpha"].default_value = .5
+    G = lambda p: Vector((p[0], -p[2], p[1]))
+    def area(name, at, to, size, e, col, spread=180): l = bpy.data.lights.new(name, "AREA"); l.spread = math.radians(spread); l.shape = "RECTANGLE"; l.size, l.size_y = size; l.energy = e; l.color = col; o = bpy.data.objects.new(name, l); s.collection.objects.link(o); o.location = G(at); o.rotation_euler = (G(to) - G(at)).to_track_quat("-Z", "Y").to_euler(); o.visible_camera = o.visible_glossy = False; return o
+    area("fill", (-.5, 2.6, 4.2), (0, .8, .3), (4., 1.6), E("FILL", 4.), (.55, .70, 1.)); area("fogl", (0, 1.9, -.75), (0, .9, 1.2), (7., 1.0), E("BACK", 170.), (.66, .82, 1.)); area("stove", (-4.2, .9, 2.2), (-.5, .7, .3), (.5, .5), E("STOVE", 28.), (1, .40, .13))
+    area("rim", (0, 1.74, .10), (0, 1.05, .34), (7., .06), E("RIM", 14.), (.68, .84, 1.), 120); area("low", (0, 1.05, 2.9), (0, .22, .45), (6.4, .3), E("LOW", 8.), (.80, .87, 1.), 48)      # край по плечам от окон; слабый низ, чтобы ноги и пол не проваливались
+    for n_ in ("night", "wet"): next(x for x in bpy.data.materials[n_].node_tree.nodes if x.type == "EMISSION").inputs[1].default_value = E("FOG", 1.5)
     cd = bpy.data.cameras.new("c"); cam = bpy.data.objects.new("c", cd); s.collection.objects.link(cam); s.camera = cam; l, t, W, H = view(k); d = CAM[2] - PZ; cam.location = G(CAM); cam.rotation_euler = (math.pi / 2, 0, 0); cd.sensor_fit = "HORIZONTAL"; cd.sensor_width = 36; cd.lens = 36 * d / W; cd.shift_x = (l + W / 2 - CAM[0]) / W; cd.shift_y = (t - H / 2 - CAM[1]) / W; cd.clip_start = .05; cd.dof.use_dof = True; cd.dof.focus_distance = d; cd.dof.aperture_fstop = 2.8
     y = s.cycles; s.render.engine = "CYCLES"; y.device = "CPU"; y.samples = spp; y.use_adaptive_sampling = True; y.adaptive_threshold = .02; y.use_denoising = True; y.denoiser = "OPENIMAGEDENOISE"; y.max_bounces = 7; y.transparent_max_bounces = 24; y.sample_clamp_indirect = 3; y.caustics_reflective = y.caustics_refractive = False; s.render.use_persistent_data = True
     w, h = SIZE[k]; s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = round(w * K), round(h * K), 100; s.view_settings.view_transform = "AgX"; s.view_settings.look = "AgX - Medium High Contrast"; s.view_settings.exposure = E("EXP", .5); s.render.image_settings.file_format = "PNG"; s.render.image_settings.color_depth = "16"; os.makedirs("out/choose/raw", exist_ok=True)
-    def torch(to, ang, e, blend=.75, at=(.75, .80, 3.7)): l = bpy.data.lights.new("torch", "SPOT"); l.energy = e; l.color = (1, .87, .70); l.spot_size = math.radians(ang); l.spot_blend = blend; l.shadow_soft_size = .022; o = bpy.data.objects.new("torch", l); s.collection.objects.link(o); o.location = G(at); o.rotation_euler = (G(to) - G(at)).to_track_quat("-Z", "Y").to_euler(); return o
+    def torch(to, ang, e, blend=.75, at=(.75, .80, 3.7)): l = bpy.data.lights.new("torch", "SPOT"); l.energy = e; l.color = (1, .80, .55); l.spot_size = math.radians(ang); l.spot_blend = blend; l.shadow_soft_size = .06; o = bpy.data.objects.new("torch", l); s.collection.objects.link(o); o.location = G(at); o.rotation_euler = (G(to) - G(at)).to_track_quat("-Z", "Y").to_euler(); return o
     for n in what:
         for i in range(1, 7):
             for st in "sa": c = bpy.data.collections.get(f"{i}{st}"); c and setattr(c, "hide_render", (st == "a") != (n == str(i)))
         o = None
-        if n == "lit": o = torch((0, .95, .3), 62, E("TORCH", 420) * 1.7, 1.)
-        elif n != "dark": p = pts[int(n)]; f, q = np.array(p["face"]), np.array(p["item"]); at = (f[0] + (1.45 if f[0] < .2 else -1.45), 1.62, 3.45); o = torch(tuple(f * .66 + q * .34), 16.5, E("TORCH", 230), .85, at)
+        if n == "lit": o = torch((0, .95, .3), 62, E("TORCH", 420), 1.)
+        elif n != "dark":
+            p = pts[int(n)]; f, q = np.array(p["face"]), np.array(p["item"]); at, to, ang = beam(p, E); o = torch(to, ang, E("TORCH", 370), .55, at)
+            pool = bpy.data.collections.get("pool") or bpy.data.collections.new("pool"); [pool.objects.unlink(q) for q in list(pool.objects)]; mates = {q.name for j in range(1, 7) if j != int(n) for st in "sa" for q in (bpy.data.collections.get(f"{j}{st}").objects if bpy.data.collections.get(f"{j}{st}") else ())}; [pool.objects.link(q) for q in s.objects if q.type != "LIGHT" and q.name not in mates]; o.light_linking.receiver_collection = pool      # луч находит одного: соседи остаются в темноте
+        box = None      # одному человеку хватает своего куска кадра: остальное упаковка берёт из тёмного
+        if n not in ("dark", "lit") and not os.environ.get("FULL"): cx = proj(k, pts[int(n)]["face"])[0]; box = [max(0, cx - .215), min(1, cx + .215), .03, .84]
+        r_ = s.render; r_.use_border = box is not None; r_.use_crop_to_border = False
+        if box: r_.border_min_x, r_.border_max_x, r_.border_min_y, r_.border_max_y = box[0], box[1], 1 - box[3], 1 - box[2]
+        json.dump(box, open(f"out/choose/raw/{k}-{n}.json", "w"))
         t0 = time.time(); s.render.filepath = os.path.abspath(f"out/choose/raw/{k}-{n}.png"); bpy.ops.render.render(write_still=True); print("кадр", k, n, round(time.time() - t0), "с", flush=True)
         if o: bpy.data.objects.remove(o)
 if __name__ == "__main__":
