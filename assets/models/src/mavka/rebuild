@@ -1,9 +1,6 @@
 #!/bin/bash
-# Пересобрать обеих Мавок из нынешнего напарника: assets/models/src/mavka/rebuild   (на общей карте, 6 ядер, полминуты)
-# Нужно после каждой правки partner-m.glb или partner-f.glb: сетка Мавки сделана из его сетки и берёт его карты. Забыл — tools/check.mjs и сама игра скажут «перепечён напарник».
-# Не через kit/gpu: тот возит на карту всё дерево, а здесь хватает напарника и сценариев.
-set -e; cd "$(git rev-parse --show-toplevel)"; D=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)").shots; ID=$(cat $D/gpu-bake.id 2>/dev/null || cat $D/gpu.id); F="$HOME/.config/builder/gpu/$ID.conf"; R=/root/w/mavka-b
-[ -f "$F" ] || { echo "карты сейчас нет: спроси, кто её поднимает"; exit 1; }
-tools/card.sh put $ID $R assets/models/src/{kit,mavka,partner,people} assets/models/partner-{m,f}.{glb,json} -- -a --timeout=60 --rsync-path="mkdir -p $R && rsync"
-ssh -F "$F" $ID "cd $R; mkdir -p out; rm -f out/mavka-*; taskset -cp 48-53 \$\$ >/dev/null; export OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3; . assets/models/src/kit/on; python assets/models/src/mavka/build.py m > out/b-m.txt 2>&1 & a=\$!; cd $R; export OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3; . assets/models/src/kit/on; python assets/models/src/mavka/build.py f > out/b-f.txt 2>&1; b=\$?; wait \$a; a=\$?; tail -n 9 out/b-m.txt out/b-f.txt; exit \$((a+b))"
-tools/card.sh get $ID "$R/out/mavka-*" out/ --timeout=60; cp out/mavka-{m,f}.{glb,json} assets/models/; ls -l assets/models/mavka-*
+# Пересобрать Мавок из нынешних людей: assets/models/src/mavka/rebuild [m f ranger …]   (Builder, 2 ядра, минуты полторы; без имён — m и f)
+# Нужно после каждой правки partner-*.glb или who-*.glb: сетка Мавки сделана из сетки человека и берёт его карты. Забыл — tools/check.mjs и сама игра скажут «перепечён».
+set -e; cd "$(git rev-parse --show-toplevel)"; K=${*:-m f}
+builder run --as "${AS:-mavka-rebuild}" --image mcr.microsoft.com/playwright:v1.66.1-noble --cpu 2 --mem 4 --collect out --out builder-out/mavka -- ". assets/models/src/kit/on; mkdir -p out; for k in $K; do python assets/models/src/mavka/build.py \$k > out/b-\$k.txt 2>&1 || { tail -20 out/b-\$k.txt; exit 1; }; tail -n 3 out/b-\$k.txt; done"
+for k in $K; do cp builder-out/mavka/out/mavka-$k.{glb,json} assets/models/; done; ls -l assets/models/mavka-*

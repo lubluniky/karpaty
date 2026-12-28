@@ -79,8 +79,8 @@ if (only !== 'server' && existsSync(join(root, 'dist'))) {
   if (leak.length) { console.error(`ПЛОХО  личный файл попал в сборку: ${leak.length} мест`); bad = 1; }
 }
 // Мавка сделана из сетки напарника и берёт его карты: перепекли его — на ней чужие пятна. Только предупреждение: другим веткам это не мешает.
-for (const k of only === 'server' ? [] : ['m', 'f']) {
-  const f = (n) => join(root, `assets/models/${n}-${k}`); if (!existsSync(`${f('mavka')}.json`) || !existsSync(`${f('partner')}.glb`)) continue;
-  if (JSON.parse(readFileSync(`${f('mavka')}.json`, 'utf8')).mate !== createHash('sha256').update(readFileSync(`${f('partner')}.glb`)).digest('hex').slice(0, 16)) console.warn(`ВНИМАНИЕ  mavka-${k}: перепечён напарник, запусти assets/models/src/mavka/rebuild`);
+for (const f of only === 'server' ? [] : readdirSync(join(root, 'assets/models')).filter((x) => /^mavka-.*\.json$/.test(x))) {
+  const own = JSON.parse(readFileSync(join(root, 'assets/models', f), 'utf8')), mate = join(root, `assets/models/${own.like}.glb`); if (!existsSync(mate)) continue;
+  if (own.mate !== createHash('sha256').update(readFileSync(mate)).digest('hex').slice(0, 16)) console.warn(`ВНИМАНИЕ  ${f.slice(0, -5)}: перепечён ${own.like}, запусти assets/models/src/mavka/rebuild`);
 }
 process.exit(bad);
