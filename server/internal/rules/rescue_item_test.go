@@ -334,3 +334,69 @@ func TestRescueCancelled(t *testing.T) {
 		})
 	}
 }
+
+func TestRescueLunge(t *testing.T) {
+	for _, who := range []uint8{stoker, medic, traveller, signal} {
+		for _, scene := range []string{"closing", "stepped aside", "blocked", "two beams", "dodge after press"} {
+			guard := who == medic || who == traveller
+			if scene == "dodge after press" && !guard {
+				continue
+			}
+			t.Run(fmt.Sprintf("%d/%s", who, scene), func(t *testing.T) {
+				for _, press := range []bool{false, true} {
+					g, r, a, b := stalkField(t)
+					a.Who, b.Who = who, ranger
+					g.Put(b, 3, 0, 1.05, 0)
+					hero(a).Off = true
+					x, z := beside(g, 9.5, 0)
+					e := r.appear(modeCome, x, z)
+					r.look(a.Entity, e.WX, e.WZ)
+					mon(e).Known = 3
+					s := &rescueTrial{Rules: r, user: a, victim: a, other: b, foe: e}
+					s.observe(t)
+					const dt = float32(1) / game.Rate
+					r.monsters(dt)
+					if !mon(e).Stalk.Lunge || e.Target != a.ID || between(e, a.Entity)-e.R-a.R <= r.d.md(e.Type).Reach {
+						t.Fatal("expected a lunge from outside arm's reach")
+					}
+					switch scene {
+					case "stepped aside":
+						g.Put(a, 0, a.X-1.6, 0, a.Z)
+					case "blocked":
+						o := g.Spawn(proto.KindProp, 0, (a.X+e.X)/2, (a.Z+e.Z)/2)
+						o.Solid, o.R = true, .8
+					case "two beams":
+						g.Put(b, 0, a.X, 0, a.Z)
+						r.look(b.Entity, e.WX, e.WZ)
+						hero(a).Off, hero(b).Off = false, false
+					}
+					if press {
+						r.useAbility(a)
+						if guard && s.saves != 0 {
+							t.Fatal("guard credited before contact")
+						}
+					}
+					if scene == "dodge after press" {
+						g.Put(a, 0, a.X-1.6, 0, a.Z)
+					}
+					for range 10 {
+						g.Now += float64(dt)
+						r.light()
+						r.monsters(dt)
+					}
+					hit, save := 0, 0
+					if scene == "closing" {
+						if press {
+							save = 1
+						} else {
+							hit = 1
+						}
+					}
+					if (s.uses == 1) != press || s.hits != hit || s.saves != save || (hero(a).HP < 100) != (hit == 1) {
+						t.Fatalf("pressed=%v uses=%d hits=%d saves=%d hp=%.1f", press, s.uses, s.hits, s.saves, hero(a).HP)
+					}
+				}
+			})
+		}
+	}
+}

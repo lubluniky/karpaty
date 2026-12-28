@@ -21,6 +21,20 @@ type threat struct {
 	at     float64
 }
 
+// A lunge commits to a point, not the current position of the player.
+// Follow walk on a copy, keeping all other bodies at their current positions.
+// Only a real contact can consume a pending defence.
+func (r *Rules) previewLunge(e *game.Entity, m *Mon, speed, dt float32) {
+	dx, dz := m.Stalk.X-e.WX, m.Stalk.Z-e.WZ
+	d := hyp(dx, dz)
+	if d < 0.03 {
+		return
+	}
+	k := min(speed*dt, d) / d
+	e.X, e.Y, e.Z = r.g.PreviewStep(e, dx*k, dz*k)
+	e.WX, e.WY, e.WZ = r.g.WorldOf(e.Frame, e.X, e.Y, e.Z)
+}
+
 // blow allows one raised hand per target. Take the snapshot before changing
 // any light, protections or targets, including those changed by an answer.
 func (r *Rules) incoming() (hits [2]threat) {
@@ -30,6 +44,7 @@ func (r *Rules) incoming() (hits [2]threat) {
 		return hits
 	}
 	sampled := false
+attack:
 	for _, e := range r.mons {
 		m := mon(e)
 		if m.Wind <= 0 || e.State&monWindup == 0 || e.Target != m.Prey || m.Stun > 0 || !r.ordinaryBlow(e) || m.Mode == modeDrag || m.Mode == modeHang {
@@ -41,7 +56,7 @@ func (r *Rules) incoming() (hits [2]threat) {
 		}
 		d := r.d.md(e.Type)
 		distance := between(e, p.Entity)
-		if distance-e.R-p.R > d.Reach || abs32(e.WY-p.WY) >= 1.6 ||
+		if m.Stalk.Lunge && !r.stalking() ||
 			r.apart(e, p.Entity) || e.Frame == 0 && !r.sees(p, e, distance) {
 			continue
 		}
@@ -75,9 +90,27 @@ func (r *Rules) incoming() (hits [2]threat) {
 			at += float64(dt)
 			if sight.lit && m.Mode != modeRoof {
 				beam += dt * d.Fear * state.Light.rate()
+				if beam >= r.d.Passenger.Beam*(1+.35*float32(min(m.Nerve, 4))) {
+					continue attack
+				}
+			} else {
+				beam = max(0, beam-dt*0.7)
+			}
+			if m.Stalk.Lunge {
+				if r.breakCover(&state, sight) {
+					continue attack
+				}
+				if wind <= r.d.night.Stalk.Spring {
+					r.previewLunge(&view, &state, d.Speed.Run, dt)
+					distance = between(&view, p.Entity)
+					if !r.sees(p, &view, distance) {
+						continue attack
+					}
+					sight = r.watched(&view)
+				}
 			}
 		}
-		if remaining > 0 || sight.lit && m.Mode != modeRoof && beam >= r.d.Passenger.Beam*(1+.35*float32(min(m.Nerve, 4))) {
+		if remaining > 0 || distance-e.R-p.R > d.Reach || abs32(view.WY-p.WY) >= 1.6 {
 			continue
 		}
 		k := r.skill(p)
