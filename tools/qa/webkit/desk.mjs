@@ -46,11 +46,11 @@ try {
   const PART = arg('part', ''), mouse = !PART || PART === 'mouse', keys = !PART || PART === 'keys', lock = async (v, ms = 5000) => until(async () => (await me()).lock === v, ms); let m, n;
   if (mouse) {
   console.log('— 1. вход');
-  await p.goto(`${base}?q=${arg('q', 'low')}&dpr=${arg('dpr', '0.5')}`, { waitUntil: 'commit' }); await p.waitForSelector('.start .go');
+  await p.goto(`${base}?q=${arg('q', 'low')}&dpr=${arg('dpr', '0.5')}&who=3`, { waitUntil: 'commit' }); await p.waitForSelector('.start .go');
   await shot('1-start');
   await sleep(500); ok('пока никто ничего не трогал, звука нет', await p.evaluate(() => globalThis.spy.audio.length === 0)); // тему меню включает первое касание
   await p.click('.tk-punch input'); await p.keyboard.type('Тарас'); await p.click('.tk-jackets label:nth-of-type(2)');
-  ok('имя и синяя куртка', await p.evaluate(() => document.querySelector('.tk-punch input').value === 'ТАРАС' && document.querySelector('input[name=jacket][value="1"]').checked)); await shot('1-ticket');
+  ok('имя и место 14', await p.evaluate(() => document.querySelector('.tk-punch input').value === 'ТАРАС' && document.querySelector('input[name=jacket][value="1"]').checked)); await shot('1-ticket');
   await p.keyboard.press('Enter').catch(() => {}); if (!(await until(() => p.$('.brightbar'), 4000))) await p.click('.start .go'); ok('после билета спросили яркость', await until(() => p.$('.brightbar'), 8000)); await shot('1-bright');
   await p.click('.brightbar .go'); const enter = Date.now();
   ok('звук включился от нажатия', await until(() => p.evaluate(() => globalThis.spy.audio.some((a) => a.state === 'running')), 20000), await p.evaluate(() => globalThis.spy.audio.map((a) => a.state)));
