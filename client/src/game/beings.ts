@@ -7,6 +7,7 @@ import type { World } from '../world/types.ts';
 import type { ActorView, Art, Lod, MonsterView, PartnerView, PropView } from './art.ts';
 import { Apart } from './apart.ts';
 import { Bed } from './bed.ts';
+import type { Part } from './blade.ts';
 import { BUILDS, PEACE, PROPS } from './data.ts';
 import { passage } from './passage.ts';
 import type { Hero } from './hero.ts';
@@ -23,7 +24,7 @@ export interface Seen {
   root: Object3D | null; actor: ActorView | null; partner: PartnerView | null; prop: PropView | null; lamp: Lamp | null; lampNo: number;
   frame: number; /** место в мире: подошвы или середина вещи */ x: number; y: number; z: number;
   anim: number; held: number; light: boolean; hp: number; level: number; state: number;
-  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** насколько рисунок сдвинут от места по правилам, метры мира: вплотную к глазам никого не рисуем */ sx: number; sz: number; apart: Apart | null; near?: boolean; /** 0–1: стоит над сидящим, и отступ от глаз ему не нужен */ rest?: number; /** куда повёрнут рисунок: убитый падает, как стоял */ face?: number; head: (Object3D | undefined)[] | null; /** Мавка: с виду напарник. */ readonly sham: boolean; /** под каким именем фигура ждёт следующего выхода */ key: string;
+  acc: number; tick: number; age: number; leaving: number; stop: number; way: number; foot: number; d2: number; /** насколько рисунок сдвинут от места по правилам, метры мира: вплотную к глазам никого не рисуем */ sx: number; sz: number; apart: Apart | null; near?: boolean; /** 0–1: стоит над сидящим, и отступ от глаз ему не нужен */ rest?: number; /** куда повёрнут рисунок: убитый падает, как стоял */ face?: number; head: (Object3D | undefined)[] | null; torso?: (Object3D | undefined)[]; torsoOf?: Object3D; /** Мавка: с виду напарник. */ readonly sham: boolean; /** под каким именем фигура ждёт следующего выхода */ key: string;
 }
 /** Сидящий от середины вагона: ближе — локоть в боковине лавки, дальше — плечо в стене, м. */
 const SIDE = 0.57, WINDOW = 0.88;
@@ -40,7 +41,7 @@ const LAY: Record<string, readonly [number, number, number?]> = { ticket_left: [
 /** State 1024, monCase: стоит в очереди с чемоданом. */
 const CASE = 1024;
 /** Висит за окном или стоит на крыше: между ним и глазами стекло и доски. */
-const BEYOND = 8 | 16, REACH = 0.45, FACE = 0.72, LIMBS = ['head', 'hand_l', 'hand_r', 'chest'];
+const BEYOND = 8 | 16, REACH = 0.45, FACE = 0.72, LIMBS = ['head', 'hand_l', 'hand_r', 'chest'], /** Кость и радиус вокруг неё с одеждой, м. */ TORSO: [string, number][] = [['head', 0.17], ['chest', 0.29], ['hips', 0.24]];
 
 export class Beings {
   readonly map = new Map<number, Seen>();
@@ -168,6 +169,12 @@ export class Beings {
   private glow(v: Seen, m: MonsterView, dt: number): void {
     const l = m.lamp; if (!l) return; if (!v.lamp) { v.lamp = new Lamp(this.engine); v.lamp.parent = l.bone; v.lamp.pos.fromArray(l.offset); v.lamp.color = parseInt(l.color.slice(1), 16); v.lamp.range = 12; v.lamp.goal = 28; }
     v.lamp.update(dt);
+  }
+  /** Напарник стоя, части тела от глаз (мир): голова, грудь, таз. Там, где он нарисован. Далеко, лежит или его нет — пусто. */
+  torso(eye: Vector3, out: Part[]): void {
+    const v = this.mate, r = v?.root; if (!v || !r || v.e.frame !== 0 || (v.e.state & 2) !== 0 || Math.hypot(r.position.x - this.engine.camera.position.x, r.position.z - this.engine.camera.position.z) > 3) { out.length = 0; return; }
+    while (out.length < TORSO.length) out.push({ at: new Vector3(), r: 0 }); if (!v.torso?.[0] || v.torsoOf !== r) { v.torsoOf = r; v.torso = TORSO.map(([n]) => r.getObjectByName(n)); }
+    for (let i = 0; i < TORSO.length; i++) { const p = out[i]!, b = v.torso[i]; p.r = TORSO[i]![1]; (b ? p.at.setFromMatrixPosition(b.matrixWorld) : r.localToWorld(p.at.set(0, 1, 0))).sub(eye); }
   }
   /** Точка на теле лежачего: along метров от пояса к голове (меньше нуля — к ногам). */
   body(v: Seen, along: number, out: Vector3): Vector3 { const r = v.root!, g = v.e.frame ? this.roll.groups[v.e.frame] : undefined; out.set(0, 0.18, along).applyQuaternion(r.quaternion).add(r.position); return g ? out.applyMatrix4(g.matrix) : out; }

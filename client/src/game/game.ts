@@ -210,7 +210,7 @@ export class Game implements System {
   /** Куда сейчас тянется рука, от глаз. Цель берём у начатого дела, а не у взгляда: отвёл глаза — кисть осталась на рукояти. */
   private goal(): Vector3 | null {
     const t = this.reach.touch, v = t.seen, h = this.hero, a = h.anim & 127, g = this.aim; if (a !== Anim.pull && a !== Anim.gather && a !== Anim.build) return null;
-    this.hands.along = null; if (a === Anim.pull && t.deed === 'saw' && v?.root) { v.root.updateWorldMatrix(true, false); this.hands.along = this.cut.copy(SAWN_ALONG).transformDirection(v.root.matrixWorld); return v.root.localToWorld(g.copy(SAWN_TOP)).sub(this.q.engine.camera.getWorldPosition(this.eye)); }
+    this.hands.along = null; if (a === Anim.pull && t.deed === 'saw' && v?.root) { v.root.updateWorldMatrix(true, false); this.hands.along = this.cut.copy(SAWN_ALONG).transformDirection(v.root.matrixWorld); this.q.engine.camera.getWorldPosition(this.eye); this.beings.torso(this.eye, this.hands.beside); return v.root.localToWorld(g.copy(SAWN_TOP)).sub(this.eye); }
     if (LEVER[t.deed]) return this.lever(v?.name === 'handbrake' ? 'mv.handbrake' : LEVER[t.deed]!, t.pos);
     if (v && HANDLE[v.name]) return this.lever(HANDLE[v.name]!, t.pos, v.root);
     // Дверь открывают за ручку: она стоит у края полотна и едет вместе с ним.
