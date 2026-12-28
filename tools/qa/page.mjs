@@ -69,7 +69,7 @@ export async function openFrozen(browser, base, point, { size = '1194x834', dpr 
   if (lit) await p.addInitScript(() => { try { localStorage.setItem('kin.lit', '1'); } catch { /* нет хранилища */ } });
   await p.addInitScript(freeze, { seed, frozen }); await p.addInitScript({ content: vram });
   const u = new URL(point.page, base); if (!u.searchParams.has('q')) u.searchParams.set('q', 'high'); if (!own && !u.searchParams.has('dpr')) u.searchParams.set('dpr', String(dpr));
-  await p.goto(u.href); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000, polling: 50 }); await p.waitForLoadState('networkidle');
+  await p.goto(u.href); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: +(process.env.LOAD_MS ?? 90000), polling: 50 }); await p.waitForLoadState('networkidle');
   return p;
 }
 /** Поставить поезд и героя, дать сцене устояться. Для песочниц (без place) просто шагает. */
