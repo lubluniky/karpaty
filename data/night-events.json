@@ -1,7 +1,7 @@
 {
   "cache": {
     "spots": [["sign", "hut_stove"], ["lift_scheme", "plate1"], ["guard3", "guard_keys"]],
-    "notice": 14, "face": 0.06, "range": 8, "hold": 1.5, "grace": 0.5,
+    "notice": 14, "face": 0.06, "signBack": 0.16, "range": 8, "hold": 1.5, "grace": 0.5,
     "coal": 1, "bandage": 1
   },
   "chest": { "range": 3, "hold": 0.7 },

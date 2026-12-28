@@ -546,3 +546,67 @@ func TestNightEventBeforeUnlock(t *testing.T) {
 		}
 	}
 }
+
+func TestNightSign(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		x1, z1, x2, z2 float32
+		blocked        bool
+	}{
+		{"front", 3, 158, 3, 159, false},
+		{"back", 6, 158, 6, 159, false},
+		{"opposite", 3, 158, 8, 159, false},
+		{"post", 2, 156.3, 3, 159, true},
+		{"far", 3, 158, 13, 159, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, a, b := cacheAndGlass(t, 11, 2)
+			e := r.prop("sign")
+			r.s.Events.Cache = e.ID
+			r.s.Quests[r.ch.quest("axe")].Done = true
+			nightTicks(r, 1)
+			aim := func(p *game.Player, x, z float32) {
+				if !r.g.Walkable(x, z) {
+					t.Fatalf("bad test position %.2f %.2f", x, z)
+				}
+				r.g.Put(p, 0, x, r.g.Floor(x, z), z)
+				r.look(p.Entity, e.WX, e.WZ)
+				hero(p).Off = false
+			}
+			aim(a, tc.x1, tc.z1)
+			aim(b, tc.x2, tc.z2)
+			nightTicks(r, 29)
+			if r.s.Events.Found {
+				t.Fatal("too soon")
+			}
+			nightTicks(r, 1)
+			if r.s.Events.Found == tc.blocked {
+				t.Fatalf("found=%v, light=%v", r.s.Events.Found, r.s.Events.Light)
+			}
+		})
+	}
+}
+
+func TestNightSignLoading(t *testing.T) {
+	r, a, b := cacheAndGlass(t, 11, 2)
+	e := r.prop("sign")
+	r.s.Events.Cache = e.ID
+	r.s.Quests[r.ch.quest("axe")].Done = true
+	r.s.Air.Free, r.s.Air.Queue = 0, nil
+	r.g.Put(a, 0, 6, 0, 158)
+	for _, p := range []*game.Player{a, b} {
+		p.Loading = true
+		nightTicks(r, 1)
+		p.Loading = false
+		p.Blind = 100
+		nightTicks(r, 1)
+		p.Blind = 0
+		if e.Fx != 0 || r.s.Deck.Scene[1].Seen || r.s.Events.Noticed {
+			t.Fatal("cache appeared before both ready")
+		}
+	}
+	nightTicks(r, 60)
+	if e.Fx != 20 || !r.s.Events.Noticed {
+		t.Fatal("glint or hint missing once both ready")
+	}
+}
