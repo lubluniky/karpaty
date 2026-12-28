@@ -49,7 +49,10 @@ test('с топором: издалека серая «ближче», впло�
   const near = look({ object: 'spruce' }, 1.2, ['axe']), far = look({ object: 'spruce' }, 4, ['axe']);
   assert.deepEqual(near, { key: 'act.chop.hold', off: false }); assert.deepEqual(far, { key: 'act.chop.far', off: true });
 });
-test('сухостою топор не нужен: голыми руками тоже можно', () => { assert.deepEqual(look({ object: 'deadwood' }, 1.2, []), { key: 'act.chop.hold', off: false }); assert.equal(key(look({ object: 'deadwood' }, 4, [])), 'act.chop.far'); });
+test('сухостою топор не нужен: голыми руками ломают, с топором рубят', () => {
+  assert.deepEqual(look({ object: 'deadwood' }, 1.2, []), { key: 'act.break.hold', off: false }); assert.equal(key(look({ object: 'deadwood' }, 4, [])), 'act.break.far');
+  assert.deepEqual(look({ object: 'deadwood' }, 1.2, ['axe']), { key: 'act.chop.hold', off: false }); assert.equal(key(look({ object: 'deadwood' }, 4, ['axe'])), 'act.chop.far');
+});
 test('без пилы ствол на путях серый с любого места, с пилой золотой', () => {
   const none = way.map((d) => look({ prop: 'fallen_tree' }, d, ['axe'])).filter((s) => s !== null), has = way.map((d) => look({ prop: 'fallen_tree' }, d, ['saw'])).filter((s) => s !== null);
   assert.ok(none.length > 10 && has.length === none.length); for (const s of none) assert.equal(s!.off, true); for (const s of has) assert.equal(s!.off, false);

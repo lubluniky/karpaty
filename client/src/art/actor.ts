@@ -100,6 +100,7 @@ export class Actor implements MonsterView, PartnerView {
   hero(who: number): void { this.who = who; this.given?.hero(who); }
   ability(who: number, kind: number): boolean { this.who = who; return this.given?.ability(who, kind) ?? false; }
   answer(on: boolean): void { this.given?.answer(on); }
+  wrap(on: boolean): void { this.given?.wrap(on); }
   /** Свой материал живого поверх общего. Мавка отвечает своим. */
   protected skin(src: MeshStandardMaterial, shade: boolean): MeshStandardMaterial { return src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve, shade); }
   protected dress(m: Model): void {
@@ -206,7 +207,7 @@ export class Actor implements MonsterView, PartnerView {
   fresh(): void { this.shield?.cut(); for (const l of this.live) l.act.stop(); this.live.length = 0; this.cur = null; this.name = this.was = ''; this.want = this.seq = -1; this.rise = 0; this.settled = false; this.given?.stop(); if (this.body) this.body.position.z = 0; }
   /** Разовый клип сразу на последний кадр: вошёл в видимость, а человек уже лежит. */
   settle(): void { this.settled = !this.mixer; if (this.cur && this.solo.has(this.name)) this.cur.time = this.cur.getClip().duration; }
-  /** Чужой прикрывает глаза ладонью: рука поверх клипа. */ private shield: Shield | null = null; shade(k: number): void { if (this.shield) this.shield.goal = k; }
+  /** Чужой прикрывает глаза ладонью: рука поверх клипа. */ private shield: Shield | null = null; shade(k: number): void { if (this.shield) this.shield.goal = k; } /** Прижать ладонь к стеклу: точка в осях сцены; null — опустить руку. */ press(at: Vector3 | null): void { const s = this.shield; if (s) { s.to = at; s.goal = at ? 1 : 0; } }
   /** State и Value существа. Есть только у тех, у кого есть words: по нему игра отличает, чей взгляд ведёт сервер. */
   readonly mark?: (state: number, value: number) => void;
   private over = false;

@@ -13,7 +13,7 @@ p.on('console', (m) => { if (m.type() === 'error') { bad = 1; console.error('к�
 const base = `http://127.0.0.1:${srv.address().port}/client/sandbox/people.html`, url = existsSync(join(dist, 'client/sandbox/people.html')) ? base : base.replace('/client', '');
 await p.goto(`${url}?${qs[0]}&still=1&q=high&dpr=1`); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 240_000 });
 const shots = [];
-for (const q of qs) { await p.evaluate(async (x) => { await globalThis.karpaty.stage(x); }, `${q}&still=1`); await p.waitForTimeout(Number(new URLSearchParams(q).get('hold') ?? 900)); shots.push((await p.screenshot({ type: 'png' })).toString('base64')); }
+for (const q of qs) { await p.evaluate(async (x) => { await globalThis.karpaty.stage(x); }, `${q}&still=1`); await p.waitForTimeout(Number(new URLSearchParams(q).get('hold') ?? 900)); shots.push((await p.screenshot({ type: 'png', timeout: 120_000 })).toString('base64')); }
 console.log('всего', await p.evaluate(() => { const s = globalThis.karpaty.engine.stats; return `вызовов ${s.calls}, ${(s.tris / 1000).toFixed(1)} тыс., ${s.mb.toFixed(1)} МБ`; }));
 const g = await b.newPage({ viewport: { width: w * Math.min(n, qs.length), height: h * Math.ceil(qs.length / n) } }); await g.setContent(`<style>body{margin:0;background:#000;display:grid;grid-template-columns:repeat(${Math.min(n, qs.length)},${w}px)}img{display:block}</style>${shots.map((x) => `<img src="data:image/png;base64,${x}">`).join('')}`); await g.waitForTimeout(300);
 mkdirSync(dirname(out), { recursive: true }); await g.screenshot({ path: out }); await b.close(); srv.close(); process.exit(bad);

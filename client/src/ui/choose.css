@@ -35,10 +35,18 @@
 .cz-lit img.raw{filter:brightness(2.4) sepia(.25)}
 .held .cz-lit img{opacity:0}/* свет на человеке уже запечён в его слое, а в общем кадре он ещё сидит, опустив голову */
 .pal .cz-lit img{filter:saturate(.6) hue-rotate(-14deg)}
+/* свет в воздухе: треугольник от фонаря за краем кадра к пятну. Едет вместе с лучом, у человека сходит на нет */
+.cz-cone{position:absolute;left:0;top:calc(var(--w)*-.125);width:calc(var(--w)*.5);height:calc(var(--w)*.25);transform-origin:0 50%;background:var(--airy) 0 0/100% 100%;opacity:0;pointer-events:none;transition:transform .46s cubic-bezier(.16,.72,.24,1),opacity .5s;will-change:transform,opacity}
+.cz-cone.pal{background-image:var(--icy);transition-duration:.9s,.7s}
+.cz-cone.on{opacity:1}
+.cz-cone.me.idle{opacity:.8;animation:cz-cone 15s ease-in-out infinite alternate}
+@keyframes cz-cone{0%{transform:var(--c0)}28%{transform:var(--c1)}52%{transform:var(--c2)}76%{transform:var(--c3)}100%{transform:var(--c4)}}
+.cz-cone i{position:absolute;inset:0;overflow:hidden;-webkit-mask:var(--motes) 0 0/100% 100%;mask:var(--motes) 0 0/100% 100%}
+.cz-cone i::before{content:"";position:absolute;inset:-160px;background-image:radial-gradient(circle at 24% 38%,#fff .5px,transparent 1.1px),radial-gradient(circle at 66% 17%,#fff .4px,transparent .9px),radial-gradient(circle at 81% 73%,#fff .6px,transparent 1.2px);background-size:67px 79px;opacity:.6;animation:cz-dust 27s linear infinite}
 /* пока фонарь никто не взял, он сам медленно идёт по вагону: и видно, что делать, и экран живой */
 .cz-beam.me.idle{opacity:.8;animation:cz-walk 15s ease-in-out infinite alternate}.idle .cz-lit{animation:cz-walk-back 15s ease-in-out infinite alternate}
-@keyframes cz-walk{0%{transform:translate3d(calc(var(--w)*.13),calc(var(--h)*.44),0)}28%{transform:translate3d(calc(var(--w)*.34),calc(var(--h)*.33),0)}52%{transform:translate3d(calc(var(--w)*.52),calc(var(--h)*.42),0)}76%{transform:translate3d(calc(var(--w)*.72),calc(var(--h)*.31),0)}100%{transform:translate3d(calc(var(--w)*.87),calc(var(--h)*.43),0)}}
-@keyframes cz-walk-back{0%{transform:translate3d(calc(var(--w)*-.13),calc(var(--h)*-.44),0)}28%{transform:translate3d(calc(var(--w)*-.34),calc(var(--h)*-.33),0)}52%{transform:translate3d(calc(var(--w)*-.52),calc(var(--h)*-.42),0)}76%{transform:translate3d(calc(var(--w)*-.72),calc(var(--h)*-.31),0)}100%{transform:translate3d(calc(var(--w)*-.87),calc(var(--h)*-.43),0)}}
+@keyframes cz-walk{0%{transform:translate3d(calc(var(--w)*.13),calc(var(--wy) + var(--h)*.02),0)}28%{transform:translate3d(calc(var(--w)*.34),calc(var(--wy)),0)}52%{transform:translate3d(calc(var(--w)*.52),calc(var(--wy) + var(--h)*.03),0)}76%{transform:translate3d(calc(var(--w)*.72),calc(var(--wy) + var(--h)*.005),0)}100%{transform:translate3d(calc(var(--w)*.87),calc(var(--wy) + var(--h)*.02),0)}}
+@keyframes cz-walk-back{0%{transform:translate3d(calc(var(--w)*-.13),calc(var(--wy) * -1 - var(--h)*.02),0)}28%{transform:translate3d(calc(var(--w)*-.34),calc(var(--wy) * -1),0)}52%{transform:translate3d(calc(var(--w)*-.52),calc(var(--wy) * -1 - var(--h)*.03),0)}76%{transform:translate3d(calc(var(--w)*-.72),calc(var(--wy) * -1 - var(--h)*.005),0)}100%{transform:translate3d(calc(var(--w)*-.87),calc(var(--wy) * -1 - var(--h)*.02),0)}}
 .cz-flare{position:absolute;inset:0;background:var(--warm) 0 0/100% 100%}
 .pal .cz-flare{background-image:var(--cold)}
 /* пыль отстаёт от луча: ближняя сильнее, дальняя слабее */
@@ -72,7 +80,8 @@
 .cz-ask,.cz-card{position:absolute;left:calc(max(var(--sl),1.4em) + 1vw);right:calc(max(var(--sr),1.4em) + 1vw);bottom:max(var(--sb),1.1em);pointer-events:none}
 .choose.lit .cz-ask.on{opacity:1;transition-delay:1.3s}
 .cz-ask{text-align:center}
-.cz-ask p{margin:0;font-size:1.15em;color:#aab4b7;text-shadow:0 1px 3px #000}
+.cz-ask b{display:block;font-size:1.9em;line-height:1.1;font-weight:800;color:#f6eedd;text-shadow:0 0 12px #000,0 1px 3px #000;text-wrap:balance}
+.cz-ask p{margin:.35em 0 0;font-size:1.15em;font-weight:600;color:#c9d0d1;text-shadow:0 0 8px #000,0 1px 3px #000}
 .cz-card{display:grid;grid-template-columns:minmax(0,1fr) 17em;grid-template-areas:"name pair" "why pair" "does deeds" "trait deeds";column-gap:2em;row-gap:.3em;align-items:end}
 .choose.lit .cz-card.on{opacity:1;transition:opacity .5s .12s}
 .cz-card h2{grid-area:name;margin:0;display:flex;align-items:baseline;gap:.5em;font-size:1.9em;line-height:1.05;font-weight:800;color:#f6eedd}
@@ -98,4 +107,4 @@
 .choose.out .cz-stage{animation:cz-out 1.3s linear forwards}
 .choose.out .cz-top,.choose.out .cz-card{opacity:0!important;transition:opacity .35s!important}
 @keyframes cz-out{0%{opacity:1}9%{opacity:.35}14%{opacity:.95}30%{opacity:.9}36%{opacity:.2}41%{opacity:.6}58%,100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.cz-jit,.cz-unjit,.cz-flare,.cz-breath,.cz-dust::before{animation:none}.cz-beam.me.idle,.idle .cz-lit{animation:none}.choose.out .cz-stage{animation:none;opacity:0;transition:opacity .4s}}
+@media (prefers-reduced-motion:reduce){.cz-jit,.cz-unjit,.cz-flare,.cz-breath,.cz-dust::before,.cz-cone i::before{animation:none}.cz-cone.me.idle{animation:none;opacity:0}.cz-beam.me.idle{animation:none;transform:translate3d(calc(var(--w)*.43),var(--wy),0)}.idle .cz-lit{animation:none;transform:translate3d(calc(var(--w)*-.43),calc(var(--wy)*-1),0)}.choose.out .cz-stage{animation:none;opacity:0;transition:opacity .4s}}

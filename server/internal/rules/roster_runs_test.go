@@ -70,7 +70,7 @@ type rosterRow struct {
 	rosterMeter
 	Done, Timeout       bool
 	Stuck               string
-	Min                 float64
+	Min, FirstDown      float64 // Minutes played, then seconds to first fall (zero when nobody fell).
 	Falls, Wipes, Blows int
 }
 
@@ -141,6 +141,9 @@ func (o *rosterRow) play(t testing.TB) {
 	result := playRun(t, o.Ch, int64(o.Seed), k, o)
 	o.Done, o.Stuck, o.Min = result.Done, result.Stuck, result.Min
 	o.Falls, o.Wipes, o.Blows = len(result.Falls), result.Wipes, result.Blows
+	if o.Falls > 0 {
+		o.FirstDown = result.Falls[0].At
+	}
 }
 
 var (

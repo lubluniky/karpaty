@@ -27,13 +27,19 @@ func (r *Rules) quietHands() bool {
 	return false
 }
 
+// Cooldown and being down are already visible to the client. The
+// story and the ticket can block an otherwise ready hand independently.
+func (r *Rules) abilityQuiet(p *game.Player) bool {
+	return r.quietHands() || r.ticket(p.Self.Held) && !r.shown()
+}
+
 func (r *Rules) useAbility(p *game.Player) {
 	d := r.d.roster.person(p.Who)
 	if d == nil {
 		r.fail(p, "ability_choose")
 		return
 	}
-	if !r.up(p) || r.quietHands() || r.ticket(p.Self.Held) && !r.shown() {
+	if !r.up(p) || r.abilityQuiet(p) {
 		r.fail(p, "ability_quiet")
 		return
 	}
@@ -84,12 +90,31 @@ func (r *Rules) useAbility(p *game.Player) {
 			r.answerAbility(m, p, pair)
 			ward = pair.ID == 11
 		}
-	} else if m != nil && r.up(m) && !m.Bot && !r.s.Skills.First && r.closeEnough(p, m) && r.skill(m).Ready <= now && r.d.roster.person(m.Who) != nil {
-		r.s.Skills.First = true
-		r.emitTo(m, ev{what: proto.WhatToast, key: "hint.ability_first"})
+	} else if m != nil && r.up(m) && !m.Bot && !r.abilityQuiet(m) && r.d.roster.person(m.Who) != nil {
+		r.invite(p, m)
 	}
 	r.rescueAfter(p, hits, ward)
 	r.showSkill(p)
+}
+
+// Explain the timing once per listener when they cannot answer yet.
+// Save the immediate invitation for the first real opportunity.
+func (r *Rules) invite(from, to *game.Player) {
+	s := &r.s.Skills
+	key := "hint.ability_first"
+	if !r.closeEnough(from, to) || r.skill(to).Ready > r.g.Now {
+		if s.PairHint[to.Hero&1] {
+			return
+		}
+		s.PairHint[to.Hero&1] = true
+		key = "hint.ability_pair"
+	} else if !s.First {
+		s.First = true
+	} else {
+		return
+	}
+	r.emitTo(to, ev{what: proto.WhatToast, key: key})
+	r.log(key, to)
 }
 
 func (r *Rules) answerAbility(a, b *game.Player, d *pairDef) {
