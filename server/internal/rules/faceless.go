@@ -68,6 +68,7 @@ type Mon struct {
 	Around     float32 // seconds it still goes round, the light stops them
 	Fling      bool    // a door was opened behind its back: out at once
 	Known      uint8   // the heroes who have seen or heard it, a bit for each
+	Cover      coverMark
 
 	ring   bool    // only goes round the prey: there are enough of others
 	shown  bool    // the light was on it
@@ -414,6 +415,7 @@ func (r *Rules) monsters(dt float32) {
 		}
 		s := r.watched(e)
 		m.Known |= s.who
+		r.cover(e, m, s, dt)
 		switch m.Mode {
 		case modeWatch:
 			r.count.watchers++
