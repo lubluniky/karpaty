@@ -1,5 +1,6 @@
 /** Что вещи попутчиков делают с миром: свет, пар, движение. Жест начинается по событию, а держится по Ent.fx: вошёл посреди — видишь продолжение, а не жест заново. */
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3, type Group, type Object3D } from 'three';
+import { GIFTS, glowing } from '../art/gifts.ts';
 import type { Engine } from '../engine/types.ts';
 import type { Net } from '../net/types.ts';
 import heroes from '@data/heroes.json';
@@ -37,6 +38,11 @@ export class Gifts {
   start(side: 0 | 1, who: number): void { const b = this.pair[side]; b.t = 0; b.who = who; b.puff = 0; b.bolt = 0; if (who === SIGNAL) b.beam = sec(SIGNAL); }
   /** Связка: на просеке динамо светит ещё столько же от ответа. */
   answer(n: number, a: 0 | 1, b: 0 | 1): void { this.duets.start(n, a, b); const d = heroes.pairs[n - 1]; if (d && 100 + n === CLEARING) for (const b of this.pair) if (b.who === SIGNAL) b.beam = Math.max(b.beam, d.duration); }
+  /** Репетиция: каждая вещь в тех же материалах, что на поясе у напарника, у моих глаз и в моей руке, когда светится. Иначе первое нажатие собирает шейдеры посреди игры. */
+  private shown = false; stage(to: Group): () => Object3D[] {
+    const art = this.art; if (this.shown || !art.createHeld) return () => []; this.shown = true; const held: Object3D[] = [], lit: Object3D[] = []; for (const id of GIFTS) if (id) { const v = art.createHeld(id), u = art.createHeld(id), m = art.createProp(id).root; held.push(v, u); lit.push(u, m); to.add(m); }
+    return () => { for (const o of lit) glowing(o); return held; };
+  }
   /** Во сколько раз луч шире обычного: полуугол 0,32 → 0,5. */
   cone(side: 0 | 1): number { return (1 + (WIDE - 1) * this.pair[side].wide) * (1 + 0.35 * this.duets.now.wide); }
   /** Связка ведёт и фонари: во сколько раз ярче и какого цвета мой луч. */ get beam(): number { return this.duets.now.beam; } get beamTint(): number { return tint(BEAM, COPPER, this.duets.now.copper); }
