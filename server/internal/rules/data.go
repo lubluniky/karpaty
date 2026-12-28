@@ -128,7 +128,7 @@ type balance struct {
 		Back                                    float32 // seconds nobody touches who was cut off and came back
 		Missing                                 float64 // seconds after a friend was cut off without a defeat
 		Breath, BreathNear                      float32 // seconds nobody strikes after one of the two fell, and how near to them
-		Raised                                  float32 // seconds nobody strikes the one a friend has raised
+		Raised                                  float32 // seconds of protection for both players after a revive
 	}
 	Solo      struct{ Count, Damage float32 }
 	Passenger struct {
@@ -306,6 +306,7 @@ type chapter struct {
 // data is everything from data/ with names turned into numbers.
 type data struct {
 	events   eventDef
+	deck     deckDef
 	roster   rosterDef
 	night    nightDef
 	items    table[itemDef]
@@ -371,12 +372,15 @@ func load(g *game.Game) (*data, error) {
 	for _, f := range []struct {
 		name string
 		v    any
-	}{{"heroes", &d.roster}, {"items", &d.items}, {"builds", &d.builds}, {"recipes", &d.recipes}, {"objects", &d.objects}, {"monsters", &d.monsters}, {"props", &d.props}, {"balance", &d.balance}, {"train", &d.train}} {
+	}{{"heroes", &d.roster}, {"night-deck", &d.deck}, {"items", &d.items}, {"builds", &d.builds}, {"recipes", &d.recipes}, {"objects", &d.objects}, {"monsters", &d.monsters}, {"props", &d.props}, {"balance", &d.balance}, {"train", &d.train}} {
 		if err := g.Data(f.name, f.v); err != nil {
 			return nil, err
 		}
 	}
 	if err := g.Data("night-events", &d.events); err != nil {
+		return nil, err
+	}
+	if err := d.deck.validate(); err != nil {
 		return nil, err
 	}
 	if err := d.events.validate(d); err != nil {

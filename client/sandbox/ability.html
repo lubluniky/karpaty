@@ -6,15 +6,15 @@
 <div id="desk" data-ui><select id="a"></select><select id="b"></select><button id="mine">Жму я (Q)</button><button id="mate">Жмёт он</button><button id="both">Он, потом я</button><label><input type="checkbox" id="free"> без ожидания</label><select id="night"><option value="">ночное…</option></select></div>
 <script type="module">
 // Вещи попутчиков без сервера. ?who=1&mate=2 &spot=wagon|forest|cab &n=3 (чужих) &calm=1 (чужие стоят) &q=low|mid|high &speed=0 &bare=1 — без панели, для снимков.
-// Из консоли и снимков: karpaty.fake.press(0) — жму я, press(1) — он, choose(1,3), night(23), held(3).
+// Из консоли и снимков: karpaty.fake.press(0) — жму я, press(1) — он, choose(1,3), night(23), held(3), stand(1, 2, 0.2, 2.4, 3.14) — поставить второго (0 я, 1 он, 2… чужие).
 import { boot } from '../src/game/boot.ts';
 import { createFake } from '../src/game/abilityFake.ts';
 const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? Number(q.get(k)) : d), $ = (id) => document.getElementById(id);
 const names = ['—', 'Остап', 'Назар', 'Марта', 'Левко', 'Орися', 'Ярина'], fake = createFake([num('who', 1), num('mate', 2)]); document.body.classList.toggle('bare', q.has('bare'));
 for (const s of [$('a'), $('b')]) names.forEach((n, i) => i && s.append(new Option(n, i))); $('a').value = fake.who[0]; $('b').value = fake.who[1];
-for (let i = 20; i <= 28; i++) $('night').append(new Option(i, i));
+for (const [a, b] of [[20, 28], [30, 39], [40, 47], [50, 57], [60, 62], [70, 77]]) for (let i = a; i <= b; i++) $('night').append(new Option(i, i));
 const app = await boot($('view'), $('ui'), { auto: true, hero: [0, 0, 0, 1, 0, 1, 1][fake.who[0]], quality: q.get('q') ?? undefined, plain: q.has('plain'), fake: { spot: q.get('spot') ?? 'wagon', speed: num('speed', 0), passengers: num('n', 0), calm: q.has('calm'), chapter: num('ch', 1), who: fake.who, act: (a) => fake.act(a) } });
-fake.join(app.net); app.engine.add({ update: (dt) => fake.update(dt) }); globalThis.karpaty = Object.assign(app, { fake });
+fake.join(app.net); { const n = app.net, was = n.update.bind(n); let at = 0; n.update = (t) => { was(t); fake.pose(Math.min(0.05, at ? (t - at) / 1000 : 0)); at = t; }; } app.engine.add({ update: (dt) => fake.update(dt) }); globalThis.karpaty = Object.assign(app, { fake });
 $('mine').onclick = () => { app.game.ability.tap(); }; $('mate').onclick = () => fake.press(1); $('both').onclick = () => { fake.press(1); setTimeout(() => app.game.ability.tap(), 900); };
 $('a').onchange = $('b').onchange = () => fake.choose(+$('a').value, +$('b').value); $('free').onchange = (e) => { fake.free = e.target.checked; }; $('night').onchange = (e) => { if (e.target.value) fake.night(+e.target.value); e.target.value = ''; };
 const wait = (n) => requestAnimationFrame(() => { if (n <= 0) document.documentElement.dataset.ready = '1'; else wait(app.game.placed ? n - 1 : n); }); wait(4);

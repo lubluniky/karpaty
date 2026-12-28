@@ -3,6 +3,7 @@ import type { Net, NetEntity } from '../net/types.ts';
 import type { AbilityPad, ActionHint } from './types.ts';
 import { el, Flag, Num, svg, Txt } from './dom.ts';
 import { icon } from './icons.ts';
+import { hintAfter } from './hurry.ts';
 import { onLang, t } from './i18n.ts';
 import { road } from './road.ts';
 import { DOWN } from './gate.ts';
@@ -16,32 +17,36 @@ const FAR = 28, NAMED = 20, PADS = 196, GIFT = 100;
 /** Эти задания на виду всё время: человек ещё учится. */
 /** В кабине всё ближе полутора метров: метка рычага гаснет, только когда в прицеле он сам, а не гудок рядом. */
 const LEVER: Record<string, string | undefined> = { 'build.brake': 'act.brake', 'build.throttle': 'act.throttle', 'ui.goal.out': 'act.alight' };
-/** До преграды около десяти секунд: где тормоз, говорим сразу, а не через 14 с. */
-const RUSH = /^(ch1\.ride\.1|ch4\.brake\.0|ch5\.light\.1)\./;
 const EARLY = /^(ch1\.(wake|radio|axe|wood|windows|steam|depart|tree)|ch3\.(mirror|lamp|sit)|ch4\.(brake|lever|board|stock|go))\b/;
 /** Пока говорит рация или её ждут, рычаги рядом молчат. */
 const BUSY: ReadonlySet<string> = new Set(['act.throttle', 'act.throttle.off', 'act.brake', 'act.brake.off', 'act.stoke', 'msg.need_wood']);
 /** Вещи шестерых силуэтом, по номеру who: грелка, манок, бинт, динамо, ключ, секундомер. Тело каждой замкнуто: по нему и видно, сколько набралось. */
 const GIFTS = ['',
-  '<path d="M6.500 10.500h11V18a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3Z"/><path d="M6.500 10.500V8a5 5 0 0 1 5-5h1a5 5 0 0 1 5 5v2.500Z"/><path d="M9.700 7.500h.01M12 6.300h.01M14.300 7.500h.01"/>',
-  '<path d="m3.500 16.500 8-8 4 4-8 8c-2.500 1-5-1.500-4-4Z"/><path d="m11.500 8.500 3.800-3.800c1.200-1.200 5.200 2.800 4 4l-3.800 3.800ZM8.500 11.500l4 4"/>',
+  '<path d="M4.500 12.800h13v1.200a6.500 6.500 0 0 1-13 0ZM8.500 20.800h5"/><path d="M4.500 11 16 4.900A6.500 6.500 0 0 0 4.500 11Z"/><path d="M6.700 7.600h.01M9 5.700h.01M11.700 4.900h.01M9.400 8.200h.01"/><path fill="none" d="M17.500 14.500 20.500 16v5"/>',
+  '<g transform="rotate(-38 12 12) translate(1.300 1.300) scale(.89)"><path d="M1.500 10.500c3-.4 5-1.300 8-1.300h2.500v5.600H9.500c-3 0-5-.9-8-1.300Z"/><path d="M12 9.200h2.500v5.600H12Z"/><path d="M14.500 9.200c3 0 5-1.700 7.500-3.200v12c-2.500-1.500-4.500-3.200-7.500-3.200Z"/></g>',
   '<path d="M4.500 7.500v9c0 3.300 10 3.300 10 0v-9c0 3.300-10 3.300-10 0Z"/><path d="M4.500 7.500c0-3.300 10-3.300 10 0s-10 3.300-10 0Z"/><path d="M14.500 18.500h5.500v-7h-5.500M8.500 7.500h2"/>',
-  '<path d="M3 7.500h10.500L18 5v10l-4.500-2.500H3Z"/><path d="M4.500 12.500 7 19h5l-1.500-6.500ZM20.500 7.500v5"/>',
-  '<path d="M4 4.500h16v4H4Z"/><path d="M10 8.500h4V15h-4Z"/><path d="M8.500 15h7v5.500h-7Z"/><path d="M12 17v1.500"/>',
+  '<path d="M2.500 10.500h11.500v10.500H2.500Z"/><path fill="none" d="m9.300 12.700-2.600 3.500h3l-1.400 2.900M14 15.800h3.300V6.800"/><path d="M13.300 3h8.200v3.800h-8.200Z"/>',
+  '<path d="M3.500 6.200h12.500v2.800H3.500Z"/><path d="M8.300 9h2.900v5H8.300Z"/><path d="M6 14h7.500v7H6Z"/><path d="m9.750 15.700 2 3.500h-4Z"/><path d="M18.800 7.600m-2.800 0a2.800 2.800 0 1 0 5.600 0 2.800 2.800 0 1 0-5.600 0M18.800 10.400v3.600"/>',
   '<path d="M12 7.500a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600Z"/><path d="M10.200 3h3.600v2.600h-3.600ZM17.300 6.800l1.400 1.400"/><path d="M12 11v3.300l2.200 1.300"/>'];
+/** Цвет места того, кто ждёт ответа: горчичная куртка или синяя. */
+const SEAT = ['#eab043', '#86b1ee'];
+/** Отсвет вещи по её хозяину: угли, пар, бинт, лампа, латунь, часы. */
+const THING = ['', '#ff9a4d', '#cfdde2', '#f2e8d2', '#ffcf73', '#d8a85c', '#e6d3a0'];
 /** Кнопка вещи. На касаниях она в кусте под пальцем, на клавишах и геймпаде — маленькая в том же углу. Стиль: input/style.css. */
 function createGift(root: Element) {
-  const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), empty = new Flag(b, 'empty'), gone = new Num(b, '--e', 1, '%');
-  let who = 0, ready = 0, denied = 0, left = NAMED; const once = (c: string) => { b.classList.remove('ready', 'no'); void b.offsetWidth; b.classList.add(c); };
-  const word = () => { const k = `hero.${HEROES[who]}.skill`, w = who ? t(k) : ''; name.set(w === k ? '' : w); };
+  const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), left5 = new Num(b, '--w', 1), ring = svg('<svg class="gift-ring" viewBox="0 0 62 62" aria-hidden="true"><circle pathLength="100" cx="31" cy="31" r="29.500" transform="rotate(-90 31 31)"/></svg>'), empty = new Flag(b, 'empty'), gone = new Num(b, '--e', 1, '%'), near = new Flag(b, 'almost'), far = new Flag(b, 'closer'), edge = el('div', 'gift-edge', root), edgeOn = new Flag(edge, 'on'), edgeR = new Flag(edge, 'right');
+  let who = 0, ready = 0, denied = 0, left = NAMED; b.append(ring); let call = false, cool = false, seat = -1, closer = false; const once = (c: string) => { b.classList.remove('ready', 'no'); void b.offsetWidth; b.classList.add(c); };
+  const word = () => { const k = call ? 'ui.pad.answer' : closer ? 'ui.pad.closer' : `hero.${HEROES[who]}.skill`, w = who ? t(k) : ''; name.set(w === k ? '' : w); };
   return {
     get on() { return who > 0; }, word,
     set(p: AbilityPad) {
-      if (p.who !== who) { who = p.who; left = NAMED; b.style.display = who ? '' : 'none'; const s = `<svg viewBox="0 0 24 24" aria-hidden="true">${GIFTS[who] ?? ''}</svg>`; glyph.replaceChildren(svg(s, 'ic'), svg(s, 'ic full')); word(); ready = p.ready; denied = p.denied; }
-      gone.set(100 - 100 * p.part); empty.set(p.part < 1); asks.set(p.answer); if (p.part < 0.5) left = 0;
+      if (p.who !== who) { who = p.who; left = NAMED; b.style.display = who ? '' : 'none'; if (!who) edgeOn.set(false); const s = `<svg viewBox="0 0 24 24" aria-hidden="true">${GIFTS[who] ?? ''}</svg>`; glyph.replaceChildren(svg(s, 'ic'), svg(s, 'ic full')); word(); ready = p.ready; denied = p.denied; }
+      if (p.almost) b.style.setProperty('--thing', THING[p.almost] ?? THING[1]!); near.set(p.almost > 0); if (p.closer !== closer) { closer = p.closer; far.set(closer); word(); }
+      if (p.side) { edge.style.setProperty('--thing', THING[Math.abs(p.side)] ?? THING[1]!); edgeR.set(p.side > 0); } edgeOn.set(p.side !== 0 && p.who > 0);
+      gone.set(100 - 100 * p.part); empty.set(p.part < 1); left5.set(100 - 100 * p.answer); if (p.answer > 0 !== call) { call = p.answer > 0; asks.set(call); word(); } if (p.seat !== seat) { seat = p.seat; b.style.setProperty('--seat', SEAT[seat] ?? SEAT[0]!); } cool = p.part < 1;
       if (p.ready !== ready) { ready = p.ready; once('ready'); } if (p.denied !== denied) { denied = p.denied; once('no'); }
     },
-    update(dt: number) { if (!who) return; if (left > 0) left -= dt; named.set(left > 0); kbd.set(document.documentElement.dataset.input === 'pad' ? 'RB' : 'Q'); },
+    update(dt: number) { if (!who) return; if (left > 0) left -= dt; named.set(call || closer || cool || left > 0); kbd.set(document.documentElement.dataset.input === 'pad' ? 'RB' : 'Q'); },
   };
 }
 export interface Hud {
@@ -55,7 +60,7 @@ export interface Hud {
   say(who: string, key: string, seconds?: number): void;
   /** Готовая строка внизу, без имени. */ line(text: string, seconds: number, who?: string): void;
   toast(key: string, n?: number): void;
-  /** Убрать эту подсказку раньше времени, если на экране ещё она. */ hush(key: string): void;
+  /** Убрать эту подсказку раньше времени, если на экране ещё она. keep — ту, что ещё ждёт конца реплики, не трогать. */ hush(key: string, keep?: boolean): void;
   hurt(power: number): void;
   show(v: boolean): void;
   /** Оба упали и очнулись: сначала голос, потом «всё на месте», потом задание. */ woke(): void;
@@ -68,7 +73,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const vDim = new Num(dim, '--k', 0.04), fBad = new Flag(dim, 'bad'), vHit = new Num(hit, 'opacity', 0.04);
 
   const ret = el('div', 'ret', root); const fOn = new Flag(ret, 'on'), fDanger = new Flag(ret, 'danger');
-  const arc = svg('<svg viewBox="0 0 48 48" aria-hidden="true"><path class="run" pathLength="100" d="M9.500 33.500A17.500 17.500 0 0 0 38.500 33.500"/><circle class="prog" pathLength="100" cx="24" cy="24" r="13" transform="rotate(-90 24 24)"/></svg>'); ret.append(arc); el('i', '', ret);
+  const arc = svg('<svg viewBox="0 0 48 48" aria-hidden="true"><path class="bed" d="M9.500 33.500A17.500 17.500 0 0 0 38.500 33.500"/><path class="run" pathLength="100" d="M9.500 33.500A17.500 17.500 0 0 0 38.500 33.500"/><circle class="prog" pathLength="100" cx="24" cy="24" r="13" transform="rotate(-90 24 24)"/></svg>'); ret.append(arc); el('i', '', ret);
   const vRun = new Num(arc.querySelector<SVGElement>('.run')!, 'stroke-dashoffset', 2), fRun = new Flag(ret, 'runs'), vProg = new Num(arc.querySelector<SVGElement>('.prog')!, 'stroke-dashoffset', 1);
   const tip = el('div', 'tip', root), key = el('kbd', '', tip, 'E'), tipT = new Txt(el('span', '', tip)), fTip = new Flag(tip, 'on'), keyT = new Txt(key);
 
@@ -146,7 +151,7 @@ export function createHud(parent: Element, net: Net): Hud {
     line(w, seconds, who) { sayKey = ''; rWho.set(who ? t(who) : ''); rT.set(w); tRadio = seconds; fR.set(false); void radio.offsetWidth; fR.set(true); },
     goal(out, points) { return after <= 0 && !fall.on && aim.find(out, points) && !(hinted && aim.far < 1.6 && hintKey.startsWith(LEVER[aim.word] ?? '')) && !(hinted && aim.word.startsWith('object.') && hintKey.startsWith('act.chop')) && !(aim.step === 'ch1.radio.1' && aids.waits); },
     toast(k, n) { if (vain(k)) return; if (aids.turn(k) || k === 'msg.down' || (fall.on && !k.startsWith('item.'))) return; if (calling() && k === 'msg.need_wood') return; if (HINT.test(k)) { /* подсказка от прошлого шага опоздала */ const now = stale(k); if (!now) return; k = now; } if (hintUp && k === hintOf) return; if (WAITS.test(k) && (tRadio > 0 || (late.length && tNote > 0))) { if (!late.some((q) => q[0] === k)) late.push([k, n ?? 0]); if (late.length > 3) late.shift(); return; } aim.blame(k); const w = t(k, { n: n ?? 0 }); noteKey = k; nT.set(w); fLong.set(w.length > 24); tNote = Math.max(2.6, 1.4 + w.length * 0.06); fN.set(true); },
-    hush(k) { if (noteKey === k && tNote > 0) { tNote = 0; fN.set(false); } },
+    hush(k, keep) { for (let i = late.length - 1; i >= 0 && !keep; i--) if (late[i]![0] === k) late.splice(i, 1); /* ждала конца реплики */ if (noteKey === k && tNote > 0) { tNote = 0; fN.set(false); } },
     rest() { restCh = net.state.chapter; },
     woke() { after = 3; said = false; fN.set(false); tNote = 0; late.length = 0; },
     hurt(p) { hurtK = Math.min(1, Math.max(hurtK, 0.35 + p * 0.65)); },
@@ -172,7 +177,7 @@ export function createHud(parent: Element, net: Net): Hud {
         let side = null; for (let i = 0; i < s.quests.length; i++) { const x = s.quests[i]!; if (!x.done && x !== q) { side = x; break; } } // побочное: мелкой строкой под главным
         const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}${side ? `+${side.id}.${side.step}` : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(`${st}.`)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.aboard') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `${k}.hint`; if (t(hintOf) === hintOf) hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); /* у шага своя подсказка, пустая — никакой */ if (w === hintOf) hintOf = ''; const sk = side ? `quest.${side.id}.${side.step}` : '', sw = sk ? t(sk) : ''; tail = out ? w0 : sw === sk ? '' : sw; tip2 = hintOf ? w : ''; } }
       const rest = !any && restCh === s.chapter; if (rest && qSeen !== 'rest') { qSeen = 'rest'; age = 99; tQuest = 6; qT.set(t('ui.fin.rest')); qN.set(''); tail = t('ui.fin.stayed'); tip2 = hintOf = ''; }
-      age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && (age > (RUSH.test(qSeen) ? 0.5 : 14) && age < 44 || q?.id === 'ch5.check' && age > 120 && (age - 120) % 45 < 12 || age > 14 && lasts(aim.step, mine?.state)); /* у проверки стоят дольше двух минут — та же подсказка тихо возвращается раз в 45 с; в пути домой она стоит, пока не сели */ const way = q && q.id === 'ch1.go_on' && q.step === 1 ? ahead() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
+      age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && (age > hintAfter(qSeen) && age < 44 || q?.id === 'ch5.check' && age > 120 && (age - 120) % 45 < 12 || age > 14 && lasts(aim.step, mine?.state)); /* у проверки стоят дольше двух минут — та же подсказка тихо возвращается раз в 45 с; в пути домой она стоит, пока не сели */ const way = q && q.id === 'ch1.go_on' && q.step === 1 ? ahead() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
       hintUp = hintNow;
       // Цель на экране всегда, так решено: в покое, лёжа и сразу после пробуждения она только бледнеет.
       const calm = after > 0 || fall.on || !open(); fQ.set(any || rest); fQC.set(calm); fCalm.set(calm);

@@ -410,6 +410,10 @@ func (r *Rules) idle(st *step, s *questState) {
 		if !r.up(p) || r.g.Now-hero(p).did < 10 || r.g.Now-hero(p).told < 25 {
 			continue
 		}
+		// The axe may have changed hands since the other player went to work.
+		if tool := st.Tip.tool; tool != 0 && count(p.Self.Slots, tool) != 0 {
+			continue
+		}
 		for _, t := range st.Tip.Idle {
 			if i := r.ch.quest(t.While); r.s.Fired["idle:"+t.Say] || i >= 0 && (!r.s.Quests[i].On || r.s.Quests[i].Done) {
 				continue

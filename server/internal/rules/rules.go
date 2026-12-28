@@ -47,7 +47,8 @@ type Rules struct {
 	alone  float32 // seconds somebody has been alone
 	ticked uint32  // the last tick the world did not stand
 
-	Log func(what string, p *game.Player) // for bots and tests
+	Log     func(what string, p *game.Player) // for bots and tests
+	warning [2]func(proto.Event)              // listen to a seat's audible cues in simulations without clients
 
 	Personal *own.File // what the owner wrote, may be nil: see own.go
 }
@@ -68,6 +69,7 @@ type State struct {
 	Skills  skillState
 	Night   night
 	Events  eventState
+	Deck    nightDeck
 	Engine  Engine
 	Stop    int     // the last stop we stood at
 	T       float32 // seconds since the train stood still
@@ -215,6 +217,7 @@ func (r *Rules) begin() {
 	old := r.s
 	r.s = State{Ease: 1, Stats: old.Stats, Halves: old.Halves, Own: old.Own, Quests: make([]questState, len(r.ch.Quests)), Used: map[string]uint8{}, Crafted: map[string]int{}, Fired: map[string]bool{}}
 	r.s.Skills.First, r.s.Skills.Linked = old.Skills.First, old.Skills.Linked
+	r.s.Skills.PairHint = old.Skills.PairHint
 	for _, p := range g.Players {
 		if old.Skills.Seats[p.Hero&1].AutoLight {
 			hero(p).Off = true
@@ -223,6 +226,8 @@ func (r *Rules) begin() {
 	}
 	r.s.Engine = Engine{S: r.ch.Track.Start, Fire: b.StartFire, Water: b.StartWater, Pressure: b.StartPressure, Brake: 100, Hand: true}
 	r.s.Events.Upgrade = old.Events.Upgrade
+	r.s.Events.CabReady = old.Events.CabReady
+	r.s.Deck = nightDeck{Seed: old.Deck.Seed, Plan: old.Deck.Plan, Parts: old.Deck.Parts, Mounted: old.Deck.Mounted}
 	g.Train.S = r.s.Engine.S
 	for i := range r.ch.Track.Stops {
 		if r.ch.Track.Stops[i].S <= r.s.Engine.S+1 {
@@ -302,7 +307,11 @@ func (r *Rules) pack() {
 	}
 }
 
-func (r *Rules) Save() any { return &r.s }
+func (r *Rules) Save() any {
+	// A host can save immediately after the choice, before the next Tick.
+	r.dealNight()
+	return &r.s
+}
 
 func (r *Rules) NewData(e *game.Entity) any {
 	switch e.Kind {
@@ -369,6 +378,7 @@ func (v ev) proto() proto.Event {
 
 func (r *Rules) emit(v ev) {
 	r.sent++
+	event := v.proto()
 	switch v.what {
 	case proto.WhatChop, proto.WhatPick, proto.WhatCraft, proto.WhatBuild, proto.WhatStoke, proto.WhatRevive:
 		r.worked = r.g.Now
@@ -380,9 +390,12 @@ func (r *Rules) emit(v ev) {
 			if h := hero(p); h.signBy != v.src || r.g.Now-h.signAt > 4 { // the first sign before this blow
 				h.signBy, h.signAt = v.src, r.g.Now
 			}
+			if hear := r.warning[p.Hero]; hear != nil {
+				hear(event)
+			}
 		}
 	}
-	r.g.Emit(v.proto())
+	r.g.Emit(event)
 }
 func (r *Rules) emitTo(p *game.Player, v ev) { r.sent++; r.g.EmitTo(p, v.proto()) }
 
@@ -439,6 +452,8 @@ func (r *Rules) Tick(dt float32) {
 	r.careTick(dt)
 	r.callTick(dt)
 	r.eventTick(dt)
+	r.earlyTick(dt)
+	r.lateTick(dt)
 	for _, p := range r.g.Players {
 		r.heatRest(p, dt)
 	}

@@ -1,0 +1,15 @@
+"""Орися, 54, провідниця. Худое строгое лицо, нос с горбинкой, тонкие губы, веки тяжёлые, носогубные складки. На Віру не похожа: та круглая и в очках."""
+WHO = dict(sex="female", age=.46, height=1.67, weight=-.06, muscle=0., skin="middleage_caucasian_female", lines=1.,
+  units={"browInnerUp": .18, "browOuterUpLeft": .16, "browOuterUpRight": .08, "eyeBlinkLeft": .06, "eyeBlinkRight": .10, "mouthPressLeft": .22, "mouthPressRight": .16, "mouthSmileLeft": .05, "mouthSmileRight": .09},
+  face={"head/head-oval": .30, "head/head-diamond": .30, "head/head-age-incr": .34, "head/head-fat-decr": .28, "forehead/forehead-temple-decr": .20, "eyebrows/eyebrows-angle-up": .18,
+   "nose/nose-hump-incr": .52, "nose/nose-scale-vert-incr": .20, "nose/nose-scale-depth-incr": .20, "nose/nose-width1-decr": .20, "nose/nose-point-down": .30, "nose/nose-point-width-decr": .10,
+   "eyes/l-eye-bag-incr": .75, "eyes/r-eye-bag-incr": .85, "eyes/l-eye-corner2-down": .36, "eyes/r-eye-corner2-down": .48, "eyes/l-eye-eyefold-down": .62, "eyes/r-eye-eyefold-down": .74,
+   "mouth/mouth-upperlip-volume-decr": .55, "mouth/mouth-lowerlip-volume-decr": .30, "mouth/mouth-laugh-lines-in": .55, "mouth/mouth-angles-down": .22,
+   "chin/chin-width-decr": .18, "chin/chin-prominent-incr": .12, "chin/chin-jaw-drop-incr": .22, "neck/neck-double-incr": .12, "neck/neck-scale-horiz-decr": .35, "cheek/l-cheek-bones-incr": .55, "cheek/r-cheek-bones-incr": .48, "cheek/l-cheek-inner-decr": .30, "cheek/r-cheek-inner-decr": .36, "cheek/l-cheek-trans-down": .20, "cheek/r-cheek-trans-down": .28,
+   "asym/asym-nose-3-l": .3, "asym/asym-mouth-2-r": .35, "asym/asym-jaw-2-l": .35, "asym/asym-brown-1-l": .45, "asym/asym-eye-7-l": .35, "asym/asym-cheek-2-l": .35, "asym/asym-top-2-r": .3},
+  brow=("eyebrows/eyebrow004", (0.27, 0.245, 0.22), 1.), look=dict(knit=(.46, .055, .085), pack=(.20, .17, .15), denim=(.105, .120, .165), boot=(.145, .125, .115), line=(.13, .13, .16), eye=(.36, .42, .46), hair=(.40, .36, .32)), cloth=(.115, .145, .235),
+ posture=dict(spine=(-2, 0, 0), chest=(-4, 0, 0), neck=(3, 0, 0), head=(2, 0, 0)),
+ jacket=dict(style="plain", hem=.800, ease=.032, sleeve=.021, depth=.124, collar=.046, collar_r=.078, close="buttons", rib=False, pockets=((.094, .915, .050, .044),), belt=1.065, grow=.014, press=1., bend=12., grav=.18), waist=.160,
+ parts=dict(jacket="wear_f:coat", hood=None, hat=None, pack=None, jeans="wear_f:legs"), cut="wear_f:covered", shaft=.33, hair="wear_f:band", picture="wear_f:pic_attendant",
+ extra=[dict(name="skirt", make="wear_f:skirt", tris=1000, dens=.85, weights="wear_f:skirt_w", grp=4), dict(name="kerchief", make="wear_f:kerchief", tris=1350, dens=1.05, weights="wear_f:kerchief_w", grp=3)],
+ paint=dict(jacket="wear_f:uniform", jeans="wear_f:tights_c", skirt="wear_f:skirt_c", kerchief="wear_f:kerchief_c"), tris=dict(head=2550, jacket=2500, jeans=420, boots=900))

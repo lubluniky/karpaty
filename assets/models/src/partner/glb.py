@@ -76,3 +76,7 @@ def clip(dur, fn, fps=30, loop=True, events=None):
     n = max(2, int(round(dur * fps)) + 1); fr = [fn(min(i / fps, dur)) for i in range(n)]
     if loop: fr[-1] = fr[0].copy()
     return dict(dur=(n - 1) / fps, fps=fps, frames=fr, loop=loop, events=events or {})
+def facts(path):
+    """Треугольники по материалам и по уровням из готового файла: gltfpack выбрасывает вырожденные уже после того, как их посчитали мы. -> (parts, tris)"""
+    b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; g = json.loads(b[20:20 + n]); nd = {x.get("name"): x["mesh"] for x in g["nodes"] if "mesh" in x}
+    parts = [{g["materials"][q["material"]]["name"]: g["accessors"][q["indices"]]["count"] // 3 for q in g["meshes"][nd[f"lod{l}_mesh"]]["primitives"]} for l in range(3)]; return parts, [sum(x.values()) for x in parts]

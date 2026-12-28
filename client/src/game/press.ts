@@ -1,5 +1,7 @@
 /** Кнопка способности: что она знает сама, пока сервер не ответил. Без картинки, звука и чисел игры: всё это передают снаружи, поэтому правила проверяет press.test.ts. */
 
+import { side } from '../ui/side.ts';
+
 /** Сколько ждём ответа сервера на нажатие, с. Не ответил — будто и не нажимали. */
 export const WAIT = 1.2;
 export interface Heard { who: number; /** Десятые доли секунды, как в Self. */ cool: number; coolMax: number; /** Стою, на связи, окна закрыты: нажатие имеет смысл. */ free: boolean }
@@ -28,6 +30,14 @@ export class Press {
   }
 }
 
+/** Дальше этого чужую вещь не видно и не слышно, м. */
+export const HEARD = 25;
+/** С какой стороны от взгляда второй: -1 слева, 1 справа, 0 — он на виду. yaw — куда смотрю, dx и dz — до него, was — что показывали: у самого края знак не мигает. */
+export function aside(yaw: number, dx: number, dz: number, was: number): number {
+  const a = side(yaw, dx, dz), off = Math.abs(a);
+  return off < (was ? 0.5 : 0.7) ? 0 : off > 2.8 && was ? was : a > 0 ? 1 : -1;
+}
+
 /** Где двое: метры между ними по миру и на борту ли оба. */
 export interface Apart { far: number; aboard: boolean }
 /** Окно ответа: второй нажал свою вещь, и ещё несколько секунд моя даст связку. */
@@ -39,8 +49,11 @@ export class Reply {
   hear(who: number, lag: number): void { this.from = who; this.left = this.seconds - Math.min(1, Math.max(0.1, lag)); }
   /** Ответили, упал один из двоих, ушёл второй, новая глава, обрыв. */
   shut(): void { this.from = 0; this.left = 0; }
+  /** Сколько окна осталось, 0–1. */ get part(): number { return Math.max(0, this.left / this.seconds); }
   update(dt: number): void { if (this.left > 0 && (this.left -= dt) <= 0) this.shut(); }
   near(a: Apart): boolean { return a.aboard || a.far <= this.metres; }
+  /** «Почти»: второй достал вещь где-то рядом, а ответить нечем — моя ещё стынет или он в паре шагов дальше, чем надо. */
+  almost(a: Apart, ready: boolean): boolean { return this.from > 0 && !this.calls(a, ready) && (a.aboard || a.far <= HEARD); }
   /** Пора ли звать «ответь»: окно открыто, моя вещь готова, второй достаточно близко. */
   calls(a: Apart, ready: boolean): boolean { return this.from > 0 && ready && this.near(a); }
 }

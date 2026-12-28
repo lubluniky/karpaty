@@ -262,7 +262,9 @@ func (r *Rules) operate(p *game.Player, e *game.Entity) {
 		case r.d.types[e.Type] == "woodbox" || r.d.types[e.Type] == "coalbox":
 			r.fill(p, e)
 		case d.Slots > 0:
-			r.showBox(p, e)
+			if !r.mountPart(p, e) {
+				r.showBox(p, e)
+			}
 		case d.Seats > 0:
 			r.bench(p, e)
 		}
@@ -366,6 +368,12 @@ func (r *Rules) stoke(p *game.Player, item uint16) {
 	if p.Who == stoker && (it == r.d.wood || r.d.items.names[it-1] == "coal") {
 		fuel *= r.d.roster.person(stoker).FuelScale
 	}
+	if it == r.d.wood && r.hasPart(42) {
+		fuel *= r.d.deck.Parts.Wood
+	}
+	if it == r.d.events.coal && r.hasPart(47) && r.s.Engine.Pressure < r.d.train.Boiler.Pressure/2 {
+		r.s.Engine.Pressure = min(r.d.train.Boiler.Pressure, r.s.Engine.Pressure+r.d.deck.Parts.Pressure)
+	}
 	r.s.Engine.Fire = min(r.d.train.Boiler.Fire, r.s.Engine.Fire+fuel)
 	r.s.Stoked++
 	r.s.Stats.Stoked++
@@ -435,6 +443,10 @@ func (r *Rules) whistle(p *game.Player) {
 	r.scare(p.WX, p.WZ, 60, d.Scares)
 	if r.s.Phase == proto.PhaseStop {
 		r.s.Calls += d.Calls
+	}
+	if r.hasPart(45) && r.g.Now >= r.s.Events.CabReady && !r.hush() && !r.s.Done {
+		r.s.Night.Rest = max(r.s.Night.Rest, r.g.Now+float64(r.d.deck.Parts.Cab))
+		r.s.Events.CabReady = r.g.Now + float64(r.d.deck.Parts.Interval)
 	}
 	r.vira("whistle", p)
 }
@@ -528,6 +540,7 @@ func (r *Rules) drive(dt float32) {
 func (r *Rules) halt() {
 	e := &r.s.Engine
 	r.s.Phase = proto.PhaseStop
+	r.endRideSignals()
 	for i := range r.ch.Track.Stops {
 		if s := &r.ch.Track.Stops[i]; i > r.s.Stop && e.S > s.S-25 {
 			r.s.Stop, r.s.T, r.s.Spawn = i, 0, 0

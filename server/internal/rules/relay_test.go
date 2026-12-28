@@ -16,6 +16,7 @@ func relaySteps(x *trip, ticks int) {
 		x.g.Now += 1.0 / game.Rate
 		x.r.light()
 		x.c.tick(1.0 / game.Rate)
+		x.r.speak(false) // an unplayed scene would hold the contact forever
 	}
 }
 
@@ -27,6 +28,9 @@ func relayTrip(t *testing.T, seed int64, mode uint8) *trip {
 		for i, b := range x.bots {
 			b.p.Who = uint8(i + 1)
 		}
+		x.g.Do(x.bots[0].p, &proto.Act{Do: proto.DoChoose, Item: 3})
+		x.r.dealNight()
+		x.r.s.Deck.Plan[3] = [2]uint8{13}
 	}
 	x.c.s.Wait = false
 	x.c.enter(stageLeft)
@@ -162,6 +166,7 @@ func TestRelayReconnect(t *testing.T) {
 	relaySteps(x, 40*game.Rate)
 	x.r.relayAbility(p)
 	x.g.Enter("a", 0)
+	lateResume(x.r)
 	relaySteps(x, 5*game.Rate)
 	x.r.relayAbility(p)
 	if x.r.s.Engine.Pressure != 75 || l.Fx != 26 {
@@ -176,26 +181,29 @@ func TestRelayReconnect(t *testing.T) {
 	}
 }
 
-func TestRelaySaveRetry(t *testing.T) {
-	reload := func(x *trip) *trip {
-		t.Helper()
-		raw, err := x.g.Snapshot()
-		if err != nil {
-			t.Fatal(err)
-		}
-		path := filepath.Join(t.TempDir(), "save.json")
-		if err := os.WriteFile(path, raw, 0600); err != nil {
-			t.Fatal(err)
-		}
-		return newTrip(t, 99, 2, path)
+func reloadRelay(t *testing.T, x *trip) *trip {
+	t.Helper()
+	raw, err := x.g.Snapshot()
+	if err != nil {
+		t.Fatal(err)
 	}
+	path := filepath.Join(t.TempDir(), "save.json")
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	y := newTrip(t, 99, 2, path)
+	lateResume(y.r)
+	return y
+}
+
+func TestRelaySaveRetry(t *testing.T) {
 	x := relayTrip(t, 1, 2)
 	l := firstRelay(t, x)
 	p := x.bots[1].p
 	x.g.Put(p, l.Frame, l.X, 1.05, l.Z)
 	hero(p).Off = false
 	relaySteps(x, game.Rate)
-	y := reload(x)
+	y := reloadRelay(t, x)
 	if m := relayLamp(t, y); m == nil || m.ID != l.ID || m.Fx != 26 {
 		t.Fatal("lost the active contact on load")
 	}
@@ -203,7 +211,7 @@ func TestRelaySaveRetry(t *testing.T) {
 	if y.r.s.Engine.Pressure != 81 {
 		t.Fatal("lost progress on load")
 	}
-	z := reload(y)
+	z := reloadRelay(t, y)
 	z.r.relayAbility(z.bots[1].p)
 	relaySteps(z, 3*game.Rate)
 	if relayLamp(t, z) != nil || z.r.s.Engine.Pressure != 81 {
@@ -213,8 +221,8 @@ func TestRelaySaveRetry(t *testing.T) {
 	z.c.enter(stageLeft)
 	z.r.s.Engine.V = 9
 	m := firstRelay(t, z)
-	if m.ID != l.ID {
-		t.Fatal("order changed on retry")
+	if m.Frame == l.Frame || z.c.s.Relay.Count != 2 {
+		t.Fatal("retry offered a paid contact again")
 	}
 	z.c.s.Gap, z.r.s.Engine.V = 0.001, 0
 	relaySteps(z, 1)
@@ -243,6 +251,8 @@ func TestRelayRide(t *testing.T) {
 	x.g.World.Mode = 2
 	x.bots[0].p.Who, x.bots[1].p.Who = 1, 2
 	x.g.Do(x.bots[0].p, &proto.Act{Do: proto.DoChoose, Item: 3})
+	x.r.dealNight()
+	x.r.s.Deck.Plan[3] = [2]uint8{13}
 	var starts []float64
 	log := x.r.Log
 	x.r.Log = func(what string, p *game.Player) {

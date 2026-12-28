@@ -3,7 +3,7 @@ import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter } from 'three';
 
 export const CELL = {
   glow: 0, streak: 1, smokeA: 2, smokeB: 3, chip: 4, stone: 5, snow: 6, crystal: 7,
-  leaf: 8, bark: 9, soot: 10, drop: 11, ice: 12, moss: 13, ring: 14, glint: 15,
+  leaf: 8, bark: 9, soot: 10, drop: 11, ice: 12, moss: 13, wispA: 14, wispB: 15,
 } as const;
 
 const S = 128;
@@ -58,8 +58,16 @@ export function atlas(): CanvasTexture {
   cell(CELL.drop, () => { g.fillStyle = grey(190, 0.8); g.beginPath(); g.moveTo(0, -52); g.bezierCurveTo(12, -20, 26, 4, 26, 22); g.arc(0, 22, 26, 0, Math.PI); g.bezierCurveTo(-26, 4, -12, -20, 0, -52); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-9, 18, 6, 12, 0.3, 0, 7); g.fill(); });
   cell(CELL.ice, () => { poly([[-4, -56], [16, -16], [12, 40], [-6, 54], [-20, 10]], grey(170, 0.75)); poly([[-4, -56], [2, -8], [-6, 54], [-20, 10]], grey(255, 0.9)); });
   cell(CELL.moss, () => { g.lineCap = 'round'; for (let k = 0; k < 70; k++) { const a = rnd() * 6.283, r = 12 + rnd() * 36, v = Math.round(120 + rnd() * 120); g.strokeStyle = grey(v); g.lineWidth = 2 + rnd() * 4; g.beginPath(); g.moveTo(Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2); g.quadraticCurveTo(Math.cos(a + 0.4) * r * 0.7, Math.sin(a + 0.4) * r * 0.7, Math.cos(a) * r, Math.sin(a) * r); g.stroke(); } });
-  cell(CELL.ring, () => radial(60, [[0, 0], [0.66, 0], [0.82, 0.55], [0.9, 1], [0.95, 0.4], [1, 0]]));
-  cell(CELL.glint, () => { radial(26, [[0, 1], [0.4, 0.4], [1, 0]]); for (let k = 0; k < 4; k++) { g.rotate(Math.PI / 2); const q = g.createLinearGradient(0, 0, 0, -60); q.addColorStop(0, '#fff'); q.addColorStop(1, 'rgba(255,255,255,0)'); poly([[-4, 0], [0, -60], [4, 0]], '#fff'); g.fillStyle = q; } });
+  // дымка: тонкие рваные пряди, каждая вьётся по-своему и тает к концам
+  for (const i of [CELL.wispA, CELL.wispB]) cell(i, () => {
+    for (let k = 0; k < 7; k++) {
+      const x0 = (rnd() - 0.5) * 34, lean = (rnd() - 0.5) * 26, bend = 7 + rnd() * 13, ph = rnd() * 6.283, from = -52 + rnd() * 34, to = 52 - rnd() * 30, wide = 3.5 + rnd() * 5;
+      for (let y = from; y < to; y += 1.6) {
+        const u = (y - from) / (to - from), end = Math.sin(u * Math.PI), hole = 0.55 + 0.45 * Math.sin(u * 17 + ph * 3), x = x0 + lean * u + Math.sin(u * 5.2 + ph) * bend * u, r = wide * (0.5 + end) * (0.7 + rnd() * 0.6), a = 0.085 * end * hole, q = g.createRadialGradient(x, y, 0, x, y, r);
+        q.addColorStop(0, grey(225, a)); q.addColorStop(1, grey(190, 0)); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+      }
+    }
+  });
 
   tex = new CanvasTexture(cv);
   tex.minFilter = LinearMipmapLinearFilter; tex.magFilter = LinearFilter; tex.generateMipmaps = true; tex.flipY = false; tex.premultiplyAlpha = false;

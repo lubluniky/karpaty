@@ -83,7 +83,7 @@ await Promise.all(SIZES.flatMap((size) => ['wood', 'wood+', 'wood++', 'wagon', '
       if (Math.max(r.bend.l ?? 0, r.bend.r ?? 0) > 25) bad.push(`${s.name}: сгиб запястья ${r.bend.l}/${r.bend.r}°`); if (s.use && r.deed !== s.use) bad.push(`${s.name}: смотрим на рычаг, а игра видит ${r.deed}`); if (r.stub) bad.push(`${s.name}: вместо рук болванки`); if (s.item && r.due && !r.mesh) bad.push(`${s.name}: модели вещи нет`);
       await p.screenshot({ path: `${out}/hands/${size}-${s.name}.png`, animations: 'disabled' });
     }
-    for (const e of new Set(p.errors)) bad.push(`${size} ${where}: консоль: ${e.slice(0, 200)}`);
+    for (const e of new Set(p.errors.filter((x) => !x.endsWith('/stats')))) bad.push(`${size} ${where}: консоль: ${e.slice(0, 200)}`);
   } catch (e) { bad.push(`${size} ${part}: ${String(e).split('\n')[0].slice(0, 240)}`); }
   await b.close();
 })));

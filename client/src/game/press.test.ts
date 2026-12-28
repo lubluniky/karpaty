@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Press, Reply, WAIT } from './press.ts';
+import { aside, Press, Reply, WAIT } from './press.ts';
 
 const free = (cool = 0, coolMax = 0, who = 1) => ({ who, cool, coolMax, free: true });
 test('нажал — вещь пуста в тот же кадр, раньше ответа сервера', () => {
@@ -25,7 +25,7 @@ test('обрыв посреди перезарядки: сервер присл�
 
 const close = { far: 6.9, aboard: false }, far = { far: 7.1, aboard: false }, train = { far: 19, aboard: true };
 test('окно ответа: 7 м по земле или оба на борту, моя вещь готова', () => {
-  const r = new Reply(5, 7); assert.equal(r.calls(close, true), false); r.hear(2, 0.05);
+  const r = new Reply(5, 7); assert.equal(r.calls(close, true), false); r.hear(2, 0.05); assert.ok(r.part > 0.9); r.update(2.4); assert.ok(Math.abs(r.part - 0.5) < 0.03, 'обводка убывает вместе с окном');
   assert.deepEqual([r.calls(close, true), r.calls(far, true), r.calls(train, true), r.calls(close, false)], [true, false, true, false]);
 });
 test('окно закрывается раньше сервера ровно на дорогу письма', () => {
@@ -33,3 +33,15 @@ test('окно закрывается раньше сервера ровно н�
   r.hear(3, 0); r.update(4.95); assert.equal(r.from, 0, 'десятая доля про запас');
 });
 test('ответ, падение и обрыв закрывают окно', () => { const r = new Reply(5, 7); r.hear(2, 0); r.shut(); assert.equal(r.calls(close, true), false); r.update(1); assert.equal(r.from, 0); });
+
+test('«почти»: друг достал вещь, а моя стынет или до него чуть дальше предела; когда зовут по-настоящему — нет', () => {
+  const r = new Reply(5, 7); assert.equal(r.almost(close, false), false); r.hear(4, 0);
+  // 7,73 м — на столько разошлась первая же живая пара
+  assert.deepEqual([r.almost(close, false), r.almost({ far: 7.73, aboard: false }, true), r.almost(close, true), r.almost({ far: 26, aboard: false }, true), r.almost(train, false)], [true, true, false, false, true]);
+  r.update(5); assert.equal(r.almost(close, false), false);
+});
+test('сторона друга: слева, справа, на виду, и у края не мигает', () => {
+  assert.deepEqual([aside(0, 5, 0, 0), aside(0, -5, 0, 0), aside(0, 0.5, 5, 0)], [-1, 1, 0]); // смотрю вдоль +z, левая рука на +x
+  assert.equal(aside(Math.PI / 2, 0, 5, 0), 1); assert.equal(aside(0, Math.sin(0.6) * 5, Math.cos(0.6) * 5, 0), 0); assert.equal(aside(0, Math.sin(0.6) * 5, Math.cos(0.6) * 5, -1), -1);
+  assert.equal(aside(0, 0.1, -5, 1), 1, 'точно за спиной сторону не меняет'); assert.notEqual(aside(0, 0, -5, 0), 0);
+});

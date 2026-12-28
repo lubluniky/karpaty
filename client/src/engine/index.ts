@@ -1,6 +1,6 @@
 /** Движок: сцена, свет, туман, руки, качество и цикл кадра. Договор — types.ts. */
 import { BackSide, Color, DepthTexture, DoubleSide, FogExp2, FrontSide, Group, HalfFloatType, MeshDepthMaterial, NoToneMapping, PerspectiveCamera, RGBAFormat, RGBFormat, Scene, UnsignedInt101111Type, UnsignedIntType, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type BatchedMesh, type InstancedMesh, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture } from 'three';
-import { fogU, litU } from './chunks.ts';
+import { fogU, litU, MARKS, markU } from './chunks.ts';
 import { Governor } from './governor.ts';
 import { GpuClock } from './gpu.ts';
 import { density, deviceOf, LEVEL, ORDER, type Device } from './level.ts';
@@ -10,7 +10,7 @@ import { plainPost } from './pass.ts';
 import { shared } from './shared.ts';
 import { Sight } from './sight.ts';
 import { textures } from './textures.ts';
-import type { Engine, EngineOptions, Frame, Glow, Light, Mood, Post, Quality, Room, System } from './types.ts';
+import type { Engine, EngineOptions, Frame, Glow, Light, Mark, Mood, Post, Quality, Room, System } from './types.ts';
 import type { Memory } from './vram.ts';
 
 export { shared, BEAMS, LAYER_SHADOW } from './shared.ts';
@@ -32,6 +32,7 @@ class Core implements Engine {
   readonly origin = new Vector3();
   readonly camera = new PerspectiveCamera(70, 1, 0.06, 420);
   readonly walkers = Array.from({ length: 6 }, () => new Vector4());
+  readonly marks: Mark[] = Array.from({ length: MARKS }, () => ({ at: new Vector3(), r: 0, glow: new Vector4(), shake: new Vector3() }));
   readonly focus = new Vector3();
   readonly mood: Mood = {
     sky: new Color('#6f8797'), ground: new Color('#1c2226'), ambient: 0.16,
@@ -288,6 +289,8 @@ class Core implements Engine {
     this.scene.updateMatrixWorld();
     shared.uTime.value = this.time; shared.uNight.value = this.night; shared.uOrigin.value.copy(o);
     for (let i = 0; i < 6; i++) { const w = this.walkers[i]!; shared.uWalkers.value[i]!.set(w.x - o.x, w.y, w.z - o.z, w.w); }
+    let lit = 0; for (const w of this.marks) if (w.r > 0) { markU.uMarkAt.value[lit]!.set(w.at.x - o.x, w.at.y, w.at.z - o.z, 1 / w.r); markU.uMarkGlow.value[lit]!.copy(w.glow); markU.uMarkShake.value[lit++]!.copy(w.shake); }
+    if (lit || markU.uMarkInfo.value.x) for (let i = lit; i < MARKS; i++) { markU.uMarkGlow.value[i]!.set(0, 0, 0, 0); markU.uMarkShake.value[i]!.set(0, 0, 0); } markU.uMarkInfo.value.x = lit;
     this.lighting.clear = this.clear; this.lighting.update(dt, c, o, this.time, m);
     const thick = (0.4 + this.fog * 1.7) * (1 - 0.35 * this.clear), g = fogU.uFogShape.value, y = c.matrixWorld.elements[13]! - 1.6;
     // Слой тумана плавно едет за землёй под ногами, а не прыгает на кочках.

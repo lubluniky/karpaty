@@ -2,6 +2,7 @@
  * Салон вагона: одна яркость на карту света, лампочки и отражения, вещи на столике и тот, кого в окне быть не должно.
  * Поезд и стекло делают другие; здесь они только живут вместе.
  */
+import { FACE, outside, PALM } from './omen.ts';
 import { AdditiveBlending, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type MeshStandardMaterial, type Object3D, type PointLight, type SpotLight } from 'three';
 import type { Engine, Glow, Light, Quality, Room } from '../engine/types.ts';
 import { bulbHot } from '../art/assets.ts';
@@ -18,6 +19,7 @@ import type { FrameDef } from './train.ts';
 const TABLE = new Vector3(-0.95, 1.767, 2.16);
 /** Мигание перед темнотой: секунда → яркость. */
 const BLINK: [number, number][] = [[0, 1], [0.05, 0.25], [0.14, 0.9], [0.2, 0.12], [0.33, 0.7], [0.4, 0.07]];
+const FRONT = new Vector3(0, 1.62, 3);
 const p = new Vector3();
 
 export class Saloon {
@@ -56,16 +58,23 @@ export class Saloon {
 
   /** Кто-то стоит за окном: лампа мигает, гаснет, и он виден. Зажглась — за окном пусто, на стекле тает дыхание. sec — вся сцена. */
   figure(window: string, sec: number): boolean {
-    const w = this.panes.find((x) => x.id === window); if (!w || this.pane || this.ghostly.busy) return false;
+    const w = this.panes.find((x) => x.id === window); if (!w || this.pane || this.lurks || this.ghostly.busy) return false;
     this.pane = w; this.t = 0; this.long = Math.max(1.5, sec); this.breath = 0; return true;
   }
+  /** Кто-то ждёт за стеклом, лампы при этом горят как горели. near 0–1 — насколько он у самого окна, меньше нуля — ушёл. */
+  lurk(window: string, near: number): void {
+    const w = this.panes.find((x) => x.id === window), g = near < 0 ? this.ghost : this.ghost ??= this.guest(); if (!g || this.pane) return;
+    if (near < 0 || !w) { if (this.lurks) { g.press?.(null); g.root.removeFromParent(); } this.lurks = false; return; }
+    const side = Math.sign(w.x); g.root.position.set(w.x + side * outside(near), w.y - 1.62, w.z + side * FACE); this.group.localToWorld(this.hand.set(w.x + side * 0.03, w.y + 0.02, w.z + side * PALM)); g.press?.(this.hand); if (!this.lurks) { g.setLook?.(0); g.look?.(FRONT); this.lurks = true; g.root.rotation.set(0, -side * Math.PI / 2, 0); this.group.add(g.root); g.setState(Anim.idle, 0); }
+  }
+  private lurks = false; /** где его ладонь на стекле, в осях сцены */ private readonly hand = new Vector3();
   /** Он может отразиться в окне, когда игрок сядет у него один: миг выбирает сам. wait — сколько секунд ждать, free — рядом никого. */
   third(window: string, sec: number, wait: number, free: () => boolean): boolean { return this.ghostly.arm(window, sec, wait, free); }
   /** Окно заколотили, игрок вышел: видения больше нет. */
   calm(window?: string): void { this.ghostly.calm(window); if (this.pane && (!window || this.pane.id === window)) this.t = Math.max(this.t, this.long); }
 
   update(dt: number): void {
-    if (!this.lit) this.collect();
+    if (!this.lit) this.collect(); if (this.lurks && !this.pane) this.ghost?.update(dt, 0);
     if (this.quality !== this.engine.quality) this.glass.setQuality(this.quality = this.engine.quality);
     this.quiet = this.pane ? 0 : this.quiet + dt; let dip = this.ghostly.update(dt, this.quiet > 120 && this.power[0]! + this.power[1]! > 1.6);
     if (this.pane) {
