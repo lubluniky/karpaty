@@ -234,7 +234,7 @@ def bob(h):
         if (n * (vtx - cn)).sum() < 0: f = f[:, ::-1]; n = -n
         rows = np.repeat(np.linspace(0, 1, R_), M); uu = np.tile(np.abs((u + 1) % 2 - 1), R_); V.append(vtx); F.append(f + o); NN.append(n); UV.append(np.stack([uu, (.055 + .90 * rows) * updo.CUT], 1)); o += len(vtx)
         for q_, (j, i0, i1, wd_, lift) in enumerate(((1, 3, 14, .0075, .0035), (2, 1, 11, .0065, .0050), (4, 2, 14, .0085, .0030), (7, 1, 13, .0080, .0034), (10, 2, 14, .0090, .0030), (13, 1, 12, .0085, .0032), (15, 3, 14, .0080, .0028))):
-            c_ = g[i0:i1 + 1, j + 1]; ou = unit(c_ - cn); L = smoothline(c_ + ou * lift * K + np.array([0, 0, .006 * K if j < 3 else 0]) * np.linspace(0, 1, len(c_))[:, None] ** 2, 8); uu_ = np.linspace(0, 1, 8); w_ = wd_ * K * np.interp(uu_, [0, .15, .7, 1], [.12, .85, 1., .12]); locks.append(strand(L, w_, w_ * .34, 4, .08 + .12 * q_, .26 + .12 * q_, .06, .95, side=np.cross(unit(np.gradient(L, axis=0)), unit(L - cn))))
+            c_ = g[i0:i1 + 1, j + 1]; ou = unit(c_ - cn); L = smoothline(c_ + ou * lift * K + np.array([0, 0, .006 * K if j < 3 else 0]) * np.linspace(0, 1, len(c_))[:, None] ** 2, nk := 7 if q_ < 5 else 6); uu_ = np.linspace(0, 1, nk); w_ = wd_ * K * np.interp(uu_, [0, .15, .7, 1], [.12, .85, 1., .12]); locks.append(strand(L, w_, w_ * .34, 4, .08 + .12 * q_, .26 + .12 * q_, .06, .95, side=np.cross(unit(np.gradient(L, axis=0)), unit(L - cn))))
     v, f_, uv_, n_ = join([(np.concatenate(V), np.concatenate(F), np.concatenate(UV), np.concatenate(NN))] + locks); low = .55 * step(-v[:, 1], -(e[1] - .055 * K), -(e[1] - .125 * K)); return v, f_, uv_, n_, {"head": 1 - low, "neck": low}
 # ---------- окрас ----------
 def weave(p0, s, cav, col, h, fade=(.60, .52, .50), warp=700, seed=140):
