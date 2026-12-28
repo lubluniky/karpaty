@@ -52,6 +52,26 @@ export const SOLID: readonly Float32Array[] = TRAIN.frames.map((f, k) => {
   return new Float32Array(l.flat());
 });
 export const BODY = 0.24;
+/** Лавка сбоку: спинка от прохода до стены и боковина у прохода. Полтолщины вдоль вагона, верх над полом, от и до по ширине, м. Числа из assets/models/src/wagon/car.py, bench. */
+const BENCH = [[0.05, 1.145, 0.3, 1.2], [0.09, 1.04, 0.3, 1.2], [0.13, 0.8, 0.3, 1.2], [0.455, 0.65, 0.28, 0.32]] as const;
+/** Закрывает ли лавка точку b от глаз в a. Обе в осях вагона f. Сиденье не считаем: что закатилось под него, видно плохо, но взять можно. */
+export function backed(f: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+  const c = car(f), l = SEATS[f - 1]; if (!c || !l) return false;
+  for (let i = 0; i < l.length; i++) {
+    const z = l[i]!.z, s = Math.sign(l[i]!.x); if (Math.min(az, bz) > z + 0.46 || Math.max(az, bz) < z - 0.46) continue;
+    for (let k = 0; k < BENCH.length; k++) {
+      const [w, h, from, to] = BENCH[k]!, top = c.floor + h; if (k === 3 && by < c.floor + 0.4) continue;
+      if (Math.abs(bz - z) < w && by < top && bx * s > from && bx * s < to) continue; // вещь прижата к самой лавке
+      U = 0; V = 1; slab(az - z, bz - az, -w, w); slab(ay, by - ay, -9, top); slab(ax * s, (bx - ax) * s, from, to); if (U < V) return true;
+    }
+  }
+  return false;
+}
+/** Какая часть отрезка, от U до V, лежит между двумя плоскостями. */
+let U = 0, V = 1;
+function slab(a: number, d: number, lo: number, hi: number): void {
+  if (Math.abs(d) < 1e-9) { if (a < lo || a > hi) V = -1; return; } const p = (lo - a) / d, q = (hi - a) / d; U = Math.max(U, Math.min(p, q)); V = Math.min(V, Math.max(p, q));
+}
 
 /** Где рисовать напарника в проходе. Герою у лавки можно встать в 0,28 м от середины, а плечо и рука шире: рукав входит в торец. Поэтому рисунок у самой лавки жмётся к середине, место по правилам прежнее. */
 export function aisle(f: number, x: number, z: number): number {

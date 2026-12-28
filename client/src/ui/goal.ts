@@ -67,7 +67,9 @@ export function createGoal(net: Net): Goal {
   const at = (w: Want, out: Spot, me: NetEntity, points?: Points): boolean => {
     if (w.still && s.train.v > 0.5) return false;
     if (w.who) { const e = look(Kind.monster, w.who, me); word = 'ui.goal.check5'; return !!e && !me.frame && put(out, e.wx, e.wy + 1.3, e.wz, me); }
-    if (w.seat && me.frame) {
+    if (w.seat && me.frame) { // без своей половины билета садиться рано: сперва ведём к ней, за спинкой лавки её не видно
+      const half = ['ticket_left', 'ticket_right'][(s.mates.find((m) => m.id === s.me)?.hero ?? 0) & 1]!, lost = s.self.slots.some((q) => q.n > 0 && s.items[q.item] === half) ? null : look(Kind.item, half, me);
+      if (lost && lost.frame) { word = `item.${half}`; return (lost.frame !== me.frame && through(lost.frame, out, me)) || put(out, lost.wx, lost.wy + 0.12, lost.wz, me); }
       const m = s.mates.find((q) => q.id !== s.me), e = m && s.entities.get(m.id), b = e?.target ? s.entities.get(e.target) : undefined, p = b && s.frames[b.frame]; if (!e || !b || !p || b.typeName !== 'bench' || me.target === b.id) return false;
       word = 'ui.goal.seat'; if (b.frame !== me.frame) return through(b.frame, out, me); toWorld(p, beside(b.x, e.x), b.y + 0.3, b.z + Math.cos(b.yaw) * 0.26, step3); return put(out, step3.x, step3.y, step3.z, me);
     }

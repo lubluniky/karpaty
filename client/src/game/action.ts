@@ -13,8 +13,8 @@ import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, PEACE, RECIPES } from './data.ts'
 import type { Hero } from './hero.ts';
 import { TRADE } from './omen.ts';
 import { clamp, turn } from './math.ts';
-import { beside, car, SCONCE, toLocal, toWorld, type Pose } from './train.ts';
-import { touch } from './touch.ts';
+import { backed, beside, car, SCONCE, toLocal, toWorld, type Pose } from './train.ts';
+import { mark, MARKS, touch } from './touch.ts';
 import type { Want } from './want.ts';
 
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank' | 'mend' | 'nailgun' | 'crank';
@@ -127,7 +127,7 @@ export class Reach {
   }
   private set(d: Deed, seen: Seen | null = null, obj = -1): void { this.deed = d; this.seen = seen; this.obj = obj; }
 
-  private readonly lain = new Vector3();
+  private readonly lain = new Vector3(); private readonly part = new Vector3();
   private scan(h: Hero, eyes: Eyes, world: World, poses: readonly Pose[]): void {
     this.poses = poses;
     const o = eyes.pos, d = eyes.dir, list = this.beings.list, me = this.net.state.me; let best = 1e9, peek: Seen | null = null, glance = 1e9; this.set('none'); this.low = this.far = this.blunt = false; this.nigh = ''; this.short = ''; let nigh = ''; const talk = h.frame === 1 && !this.talked && this.want.has('radio');
@@ -160,7 +160,7 @@ export class Reach {
       if ((deed === 'door' || deed === 'sit') && h.canLeap && h.leap.sure) continue; if (deed === 'door') { if (!foe) { const t = this.leaf(v, o, d, poses[v.e.frame]); if (t > 0 && t < REACH && t < wall && 0.4 + t * 0.12 < best) { best = 0.4 + t * 0.12; this.set(deed, v); this.spot.copy(d).multiplyScalar(t).add(o); } continue; } } // смотрят на лестницу или в люк: дверь и лавка рядом молчат
       if (deed === 'none' || (foe && deed !== 'revive' && !HOLDS.has(deed))) continue;
       if (deed === 'pick') { // точка на самой вещи, на любой её части: топор длинный, шар вокруг середины его концов не накрывает. Вещь задания видна из-за плеча напарника
-        const t = touch(v, o, d, 0.02 + this.assist * 0.3); if (t > 0 && t < REACH && (t < wall || asked)) { const q = t * 0.12 - (asked ? 2 : 0); if (q < best) { best = q; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); } continue; }
+        const t = touch(v, o, d, 0.02 + this.assist * 0.3); if (t > 0 && t < REACH && (t < wall || asked)) { if (this.under(h.frame, o, v)) continue; const q = t * 0.12 - (asked ? 2 : 0); if (q < best) { best = q; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); } continue; }
       }
       const lean = LEAN[v.name]; let vx = v.x, vz = v.z; if (lean) { up = lean[0]; vx += Math.sin(v.e.yaw) * lean[1]; vz += Math.cos(v.e.yaw) * lean[1]; }
       if (by) { toWorld(at!, beside(v.e.x, m!.e.x), v.e.y + 0.1, v.e.z + Math.cos(v.e.yaw) * 0.26, this.lain); vx = this.lain.x; vz = this.lain.z; up = this.lain.y - v.y; }
@@ -171,6 +171,7 @@ export class Reach {
       } else if (t * t < LOOK * LOOK * (x * x + y * y + z * z)) continue; // за плечом и сбоку не предлагаем
       if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive' && v.name !== 'place1' && !by)) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
+      if (deed === 'pick' && this.under(h.frame, o, v)) continue;
       const score = off / lim + t * 0.12 + (deed === 'revive' ? -4 : deed === 'sit' || IDLE.has(v.name) || (deed === 'build' && !this.boards()) ? 1 : 0) - (asked ? 1.2 : 0); // вещь на лавке важнее лавки
       if (v.name === 'look' && score - 1 < glance) { glance = score - 1; peek = v; }
       if (score < best) { best = score; this.set(deed, v); if (dead) toWorld(at!, SCONCE[0], SCONCE[1], SCONCE[2], this.spot); else this.spot.set(vx, v.y + up, vz); }
@@ -286,6 +287,11 @@ export class Reach {
     if (v.kind !== Kind.monster && f === h.frame) return this.parts(f, h.x, h.z, v.e.x, v.e.z); /* вещь стоит на месте */ toLocal(me, v.x, v.y, v.z, l); if (f === h.frame && (v.e.state & HANGS) !== 0 && car(f)!.windows?.some((w) => w.x * v.e.x > 0 && Math.abs(w.z - v.e.z) < 0.5)) return false;
     if (this.parts(h.frame, h.x, h.z, l.x, l.z)) return true; if (f === 0 || f === h.frame || !his) return false;
     toWorld(me, h.x, h.y, h.z, l); toLocal(his, l.x, l.y, l.z, l); const x = l.x, z = l.z; toLocal(his, v.x, v.y, v.z, l); return this.parts(f, x, z, l.x, l.z);
+  }
+  /** Вещь за лавкой, видно разве что уголок: руке туда можно, а глазам нет. Чего не видно, того не предлагаем, ведёт туда метка. */
+  private under(f: number, o: Vector3, v: Seen): boolean {
+    const p = f > 1 ? this.poses[f] : undefined, l = this.p; if (!p) return false; toLocal(p, o.x, o.y, o.z, l); const x = l.x, y = l.y, z = l.z;
+    let n = 0; for (let k = 0; k < MARKS; k++) { const q = mark(v, k, this.part); toLocal(p, q.x, q.y, q.z, l); if (!backed(f, x, y, z, l.x, l.y, l.z) && ++n > 1) return false; } return true; // один уголок над спинкой глаз не заметит
   }
   /** То же в одном вагоне. Перила площадок и ящики кабины руке не мешают: стены считаем только до торцевых дверей, а у паровоза дверей нет. */
   private parts(f: number, ax: number, az: number, bx: number, bz: number): boolean {
