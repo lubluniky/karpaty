@@ -1,5 +1,5 @@
 /** Вещь попутчика у напарника и у того, кто им притворился: висит на поясе, по нажатию оказывается в руке. Руки ведут дорожки partner-gifts.json (src/partner/gifts.py) поверх любого клипа: способность жмут и на бегу, ноги идут дальше. */
-import { Quaternion, type Object3D } from 'three';
+import { LatheGeometry, Mesh, MeshStandardMaterial, Quaternion, Vector2, Vector3, type Object3D } from 'three';
 import { tracks } from './assets.ts';
 import { course, drive, GIFTS, glowing, type Way } from './gifts.ts';
 
@@ -13,7 +13,19 @@ const a = new Quaternion(), b = new Quaternion(), up = new Quaternion();
 /** Нет гнезда socket_belt — висит у правого бедра, метры для роста 1,75. */
 const BELT = [-0.178, -0.012, 0.075] as const;
 
+/** Бинт на запястье: пять витков внахлёст поверх края рукава, метры. Один на всех: материал и сетка общие. */
+let band: { geo: LatheGeometry; mat: MeshStandardMaterial } | null = null;
+const bandage = (): Mesh => {
+  if (!band) { const p: Vector2[] = [new Vector2(0.020, -0.036)]; for (let i = 0; i < 5; i++) { const y = -0.034 + i * 0.013, r = 0.0268 + i * 0.0014; p.push(new Vector2(r + 0.0022, y), new Vector2(r, y + 0.0125)); } p.push(new Vector2(0.024, 0.033)); band = { geo: new LatheGeometry(p, 14), mat: new MeshStandardMaterial({ name: 'bandage', color: 0xd9d2c2, roughness: 0.95 }) }; }
+  const m = new Mesh(band.geo, band.mat); m.name = 'bandage'; m.castShadow = false; return m;
+};
+
 export class Given {
+  private tape: Mesh | null = null;
+  /** Бинт на левом запястье, пока держится лечение. Витки сужаются к кисти. */
+  wrap(on: boolean): void {
+    const f = this.bones.get('forearm_l'), h = this.bones.get('hand_l'); if (!f || !h) return; if (!this.tape) { if (!on) return; const t = this.tape = bandage(), d = new Vector3().copy(h.position).normalize(); t.position.copy(h.position).addScaledVector(d, -0.012); t.quaternion.setFromUnitVectors(new Vector3(0, -1, 0), d); f.add(t); } this.tape.visible = on;
+  }
   /** Сама вещь: к ней цепляют звук, пар и свет. */ thing: Object3D | null = null; private who = 0; private run: Track | null = null; private name = ''; private t = 0; private w = 0; private book: Book | null = null; private ways: Ways | null = null;
   private readonly arms: (Object3D | undefined)[]; private inHand = false; private clock = 0; private waiting = false; private wait = 0; private lamps: { emissiveIntensity: number }[] | null = null;
   constructor(private readonly bones: Map<string, Object3D>, private readonly body: Object3D, private readonly fig: 'm' | 'f', private readonly tall: number, private readonly items: (id: string) => Object3D) {
@@ -26,7 +38,7 @@ export class Given {
   }
   answer(on: boolean): void { this.waiting = on; }
   /** Из запаса: прошлого жеста нет. */
-  stop(): void { this.run = null; this.w = this.wait = 0; this.waiting = false; if (this.inHand) this.belt(); }
+  stop(): void { this.run = null; this.w = this.wait = 0; this.waiting = false; this.wrap(false); if (this.inHand) this.belt(); }
   private belt(): void { const o = this.thing, s = this.bones.get('socket_belt') ?? this.bones.get('hips'), k = this.tall / 1.75; if (!o || !s) return; this.inHand = false; s.add(o); o.quaternion.identity(); if (s.name === 'socket_belt') o.position.set(0, 0, 0); else o.position.set(BELT[0] * k, BELT[1] * k, BELT[2] * k); }
   private take(): void { const o = this.thing, s = this.bones.get('socket_hand_r'), i = this.run?.item; if (!o || !s || !i) return; this.inHand = true; s.add(o); o.quaternion.fromArray(i, 0); o.position.fromArray(i, 4); }
   /** После клипа, хвата и перед взглядом. Возвращает, занята ли правая рука вещью: тогда прежнюю прячут. */

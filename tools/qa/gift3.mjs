@@ -1,6 +1,7 @@
 // Способности со стороны: напарник обеих фигур и тот, кто им притворился, стоя и на бегу, с топором в руке. Раскадровка и числа.
 //   node tools/qa/gift3.mjs --who 1 [--kind 0] [--actor navy,mustard,mavka-navy] [--break stay]  после vite build; stay — жест не зовём: проверка обязана покраснеть
-// Код 1: вещи нет на поясе, не пришла в руку к щелчку, осталась в руке после жеста, прежняя вещь видна вместе с ней, сгиб запястья больше 27°, ноги на бегу встали, ошибка в консоли.
+// У Марты (3) заодно бинт на левом запястье.
+// Код 1: вещи нет на поясе, нет бинта, не пришла в руку к щелчку, осталась в руке после жеста, прежняя вещь видна вместе с ней, сгиб запястья больше 27°, ноги на бегу встали, ошибка в консоли.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { goto, launch, openFrozen, serve } from './page.mjs';
@@ -15,6 +16,7 @@ await line(ACT, async (actor) => {
       for (const d of ['l', 'r']) { const e = at(`forearm_${d}`), w = at(`hand_${d}`), m = at(`fingers_${d}`); if (e && w && m) bend = Math.max(bend, Math.round(m.sub(w).angleTo(w.clone().sub(e)) * 57.29578)); }
       return { where: g?.parent?.name ?? '', shown: !!g?.visible && g.children.length > 0, axe: h?.children.some((o) => o.name === 'axe' && o.visible) ?? false, bend, foot: at('foot_l')?.toArray().map((x) => +x.toFixed(3)) };
     }, [n, act]);
+    if (who === 3 && !(await p.evaluate(() => { const a = globalThis.karpaty.body; a.wrap?.(true); return a.root.getObjectByName('bandage')?.visible === true; }))) bad.push(`${tag}: нет бинта на запястье`);
     const start = await look(1); if (!start.shown || !/belt|hips/.test(start.where)) bad.push(`${tag}: на поясе вещи нет: ${JSON.stringify(start)}`); const cells = []; let at = 0, feet = new Set();
     for (const [i, t] of T.entries()) {
       const r = await look(Math.max(1, Math.round((t - at) * 60)), i || broke === 'stay' ? null : [who, KIND]); at = t; feet.add(String(r.foot)); await p.screenshot({ path: `${out}/gift3/${tag}-${t}.png`, animations: 'disabled' }); cells.push([`${tag}-${t}.png`, `${tag} ${t} с · ${r.where} · сгиб ${r.bend}°`]); console.log(tag, t, JSON.stringify(r));
