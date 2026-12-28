@@ -7,11 +7,11 @@ import type { Art, Audio } from './art.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import { ease } from './math.ts';
-import { held, lampOf, lure, nightly, offered, omen, shift, sideOf, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
+import { CALL, held, lampOf, lure, nightly, offered, omen, shift, sideOf, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
 import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
-interface Mark { v: Seen; fx: number; t: number; beat: number; seen: number; near: number; pane: string }
+interface Mark { v: Seen; fx: number; t: number; beat: number; seen: number; near: number; pane: string; /** когда подать голос, −1 — уже */ due: number }
 /** Чемодан на месте сундука: закрытый и раскрытый. Модели и лист те же, что у багажа на полках. */
 interface Box { root: Group; shut: Object3D; open: Object3D; v: Seen | null }
 /** Подпись предложения: рисует интерфейс, место на экране считаем мы. */
@@ -34,9 +34,9 @@ export class Night {
 
   /** Получилось или взяли: сервер сказал словами или щелчком. Само исчезновение признака — тихий конец. */
   event(e: Event): void {
-    if (e.what === What.click) { const m = e.src ? this.marks.get(e.src) : undefined; if (m && nightly(m.fx) && !trace(m.fx)) this.audio.night?.(1, this.at(m.v)); return; }
+    if (e.what === What.click) { const m = e.src ? this.marks.get(e.src) : undefined; if (m && nightly(m.fx) && !trace(m.fx)) this.say(1, m.v); return; }
     if (e.what !== What.toast || !e.key) return; const up = taken(e.key); if (!up && !WON.has(e.key)) return;
-    const g = e.frame ? this.roll.groups[e.frame] : undefined, p = this.p.set(e.at.x, e.y, e.at.z); if (g) p.applyMatrix4(g.matrix); this.audio.night?.(up ? up + 10 : 1, { x: p.x, y: p.y, z: p.z });
+    const g = e.frame ? this.roll.groups[e.frame] : undefined, p = this.p.set(e.at.x, e.y, e.at.z); if (g) p.applyMatrix4(g.matrix); this.audio.night?.(up ? up + 10 : 1, { x: p.x, y: p.y, z: p.z }, e.frame);
   }
 
   /** screen — точка мира на экране в пикселях; edge — её не видно. */
@@ -46,21 +46,23 @@ export class Night {
     for (let i = 0; i < l.length; i++) {
       const v = l[i]!, fx = v.e.fx, box = v.name === 'chest' ? this.boxes.get(v.e.frame) : undefined; if (box) box.v = v; let m = this.marks.get(v.id);
       if (!nightly(fx)) { if (m) { this.marks.delete(v.id); this.turn(m, 0, false); } continue; }
-      if (!m) this.marks.set(v.id, m = { v, fx: 0, t: 0, beat: -1, seen: 0, near: 0, pane: '' }); m.v = v; m.seen = this.n;
-      if (m.fx !== fx) this.turn(m, fx, this.age < 0.5 || v.age < 0.3); m.t += dt; this.show(m, dt); line.push(m);
+      if (!m) this.marks.set(v.id, m = { v, fx: 0, t: 0, beat: -1, seen: 0, near: 0, pane: '', due: -1 }); m.v = v; m.seen = this.n;
+      if (m.fx !== fx) this.turn(m, fx, this.age < 0.5 || v.age < 0.3); m.t += dt; if (m.due >= 0 && m.t >= m.due) { m.due = -1; this.say(m.fx, v); } this.show(m, dt); line.push(m);
     }
     for (const m of this.marks.values()) if (m.seen !== this.n) { this.marks.delete(m.v.id); this.turn(m, 0, false); }
     for (let i = this.wiping.length - 1; i >= 0; i--) { const w = this.wiping[i]!; this.roll.wipe(w.f, w.id, w.t > 0.4 ? 0 : 1 - ease(6, dt)); if ((w.t += dt) > 0.5) this.wiping.splice(i, 1); }
     this.light(line); this.cases(); this.words(screen);
   }
   private turn(m: Mark, fx: number, late: boolean): void {
-    const was = m.fx, s = shift(was, fx, late), v = m.v, e = v.e; m.fx = fx; if (s.fresh) { m.t = late ? 60 : 0; m.beat = -1; } if (s.say !== null) this.audio.night?.(s.say, this.at(v));
+    const was = m.fx, s = shift(was, fx, late), v = m.v, e = v.e; m.fx = fx; if (s.fresh) { m.t = late ? 60 : 0; m.beat = -1; } m.due = -1;
+    // Вторая лампа отвечает через полпериода: её черёд ждём, а не звеним в один голос.
+    if (s.say !== null) { if ((fx === 30 || fx === 37) && v.name === 'lamp' && e.frame !== 1) m.due = m.t + CALL / 2; else this.say(s.say, v); }
     if (m.pane && (fx < 23 || fx > 24)) { this.wiping.push({ f: e.frame, id: m.pane, t: 0 }); if (was === 31) this.roll.saloons.get(e.frame)?.lurk(m.pane, -1); if (was === 61) this.roll.frost(e.frame, 0, false, m.pane); m.pane = ''; }
     if (v.name === 'window' && fx) m.pane = this.pane(e);
     // Рама приняла удар: стекло вздрогнуло, с дерева слетела пыль, вблизи это чувствуется и телом.
     if (fx === 25 && !late) { this.roll.shiver(e.frame, e.z, 1.6, 0.8); this.art.fx.burst('dust', this.p.set(v.x, v.y + 0.3, v.z), UP); if (v.d2 < 25) this.eyes.shake(0.22); }
   }
-  private at(v: Seen): { x: number; y: number; z: number } { return { x: v.x, y: v.y, z: v.z }; }
+  private say(fx: number, v: Seen): void { this.audio.night?.(fx, { x: v.x, y: v.y, z: v.z }, v.e.frame); }
   private pane(e: NetEntity): string { let best = 0.8, id = ''; for (const w of this.roll.sills(e.frame)) { const d = Math.hypot(w.x - e.x, w.z - e.z); if (d < best) { best = d; id = w.id; } } return id; }
 
   /** То, чего отсветом не покажешь: стекло, фигура за окном, искры. */
