@@ -67,6 +67,7 @@ type tally struct {
 type State struct {
 	Skills  skillState
 	Night   night
+	Events  eventState
 	Engine  Engine
 	Stop    int     // the last stop we stood at
 	T       float32 // seconds since the train stood still
@@ -221,6 +222,7 @@ func (r *Rules) begin() {
 		p.Self.Cool, p.Self.CoolMax, p.Fx = 0, 0, 0
 	}
 	r.s.Engine = Engine{S: r.ch.Track.Start, Fire: b.StartFire, Water: b.StartWater, Pressure: b.StartPressure, Brake: 100, Hand: true}
+	r.s.Events.Upgrade = old.Events.Upgrade
 	g.Train.S = r.s.Engine.S
 	for i := range r.ch.Track.Stops {
 		if r.ch.Track.Stops[i].S <= r.s.Engine.S+1 {
