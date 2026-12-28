@@ -469,7 +469,7 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	ordinary := r.ordinaryBlow(e)
 	if ordinary {
 		var avoided bool
-		dmg, avoided = r.guardBlow(p, dmg)
+		dmg, avoided = r.guardImpact(p, dmg, e)
 		if avoided {
 			return false // blow reports the miss
 		}

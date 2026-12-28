@@ -1,0 +1,137 @@
+package rules
+
+import (
+	"math"
+
+	"karpaty/internal/game"
+	"karpaty/internal/proto"
+)
+
+// A pending defence belongs to one seat and one particular incoming blow.
+// Use game time: a save does not preserve the server's tick number.
+type parry struct {
+	Foe, By uint16
+	At      float64
+	Watch   bool
+}
+
+type threat struct {
+	foe    *game.Entity
+	target *game.Player
+	at     float64
+}
+
+// blow allows one raised hand per target. Take the snapshot before changing
+// any light, protections or targets, including those changed by an answer.
+func (r *Rules) incoming() (hits [2]threat) {
+	sampled := false
+	for _, e := range r.mons {
+		m := mon(e)
+		if m.Wind <= 0 || e.State&monWindup == 0 || e.Target != m.Prey || m.Stun > 0 || !r.ordinaryBlow(e) || m.Mode == modeDrag || m.Mode == modeHang {
+			continue
+		}
+		p := r.playerOf(r.g.Get(m.Prey))
+		if p == nil || !r.up(p) || hero(p).Gone || p.Frame != e.Frame || r.onRoof(p.Entity) != r.onRoof(e) || m.Mode == modeCome && m.ring {
+			continue
+		}
+		d := r.d.md(e.Type)
+		distance := between(e, p.Entity)
+		if distance-e.R-p.R > d.Reach || abs32(e.WY-p.WY) >= 1.6 ||
+			r.apart(e, p.Entity) || e.Frame == 0 && !r.sees(p, e, distance) {
+			continue
+		}
+		// heroes reduces protection before monsters reduces Wind, in float32.
+		// Repeat the same subtractions, including the last fraction of a tick.
+		const dt = float32(1) / game.Rate
+		h := hero(p)
+		remaining := max(h.dodging, h.grace, h.back)
+		at := r.g.Now
+		if !sampled {
+			r.light()
+			sampled = true
+		}
+		// watched updates beam history. Probe a copy so looking cannot extend it.
+		view, state := *e, *m
+		view.Data = &state
+		sight := r.watched(&view)
+		if m.Mode == modeIn && r.driving() && (sight.lit || m.Fling) {
+			continue
+		}
+		beam := m.Beam
+		for wind := m.Wind; wind > 0; wind -= dt {
+			remaining -= dt
+			at += float64(dt)
+			if sight.lit && m.Mode != modeRoof {
+				beam += dt * d.Fear * state.Light.rate()
+			}
+		}
+		if remaining > 0 || sight.lit && m.Mode != modeRoof && beam >= r.d.Passenger.Beam*(1+.35*float32(min(m.Nerve, 4))) {
+			continue
+		}
+		k := r.skill(p)
+		if p.Who == traveller && k.Active > at || k.Parry.Foe == e.ID && k.Parry.At == at {
+			continue
+		}
+		hits[p.Hero&1] = threat{e, p, at}
+	}
+	return
+}
+
+func (r *Rules) creditSave(p *game.Player) {
+	if k := r.skill(p); !k.Saved {
+		k.Saved = true
+		r.log("saved", p)
+	}
+}
+
+func (r *Rules) rescueAfter(p *game.Player, hits [2]threat, ward bool) {
+	if p.Who == signal {
+		r.light()
+	}
+	for _, hit := range hits {
+		e, q := hit.foe, hit.target
+		if e == nil {
+			continue
+		}
+		m := mon(e)
+		if m.Prey != 0 && m.Prey != q.ID {
+			continue
+		}
+		if m.Wind > 0 && p.Who == signal {
+			// Only the activating player's direct beam can dazzle on this tick.
+			r.watched(e)
+			if m.Light.direct&(1<<(p.Hero&1)) != 0 {
+				r.breakGrip(e)
+				m.Stun, m.Back, m.Beam = r.d.Passenger.BeamHold, false, 0
+				e.State |= monLit
+				anim(e, proto.AnimStunned)
+			}
+		}
+		if m.Wind <= 0 {
+			e.State &^= monWindup
+			r.creditSave(p)
+			continue
+		}
+		watch := p == q && p.Who == traveller
+		if watch || ward || p.Who == medic && r.skill(p).Target == q.ID {
+			r.skill(q).Parry = parry{Foe: e.ID, By: p.ID, At: hit.at, Watch: watch}
+		}
+	}
+}
+
+// Called by hurt only after range, walls, dodging and grace have passed.
+// An early dressing still reduces damage normally, even after a missed swing.
+func (r *Rules) guardImpact(p *game.Player, dmg float32, e *game.Entity) (float32, bool) {
+	k := r.skill(p)
+	mark := k.Parry
+	dressed := k.Bandage > r.g.Now
+	dmg, avoided := r.guardBlow(p, dmg)
+	k.Parry = parry{}
+	if mark.Foe == e.ID && math.Abs(mark.At-r.g.Now) < .5/game.Rate && mark.Watch == avoided && (avoided || dressed) {
+		if by := r.playerOf(r.g.Get(mark.By)); by != nil {
+			r.creditSave(by)
+		}
+		return 0, true
+	}
+	return dmg, avoided
+}
