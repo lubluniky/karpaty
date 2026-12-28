@@ -36,6 +36,7 @@ type ch4Def struct {
 		Patience float32 // but only so many seconds
 	}
 	Chase chaseDef
+	Relay relayDef
 }
 
 // ch4State is saved.
@@ -51,6 +52,7 @@ type ch4State struct {
 	Grace  float32
 	Miss   int
 	Caught int
+	Relay  relayState
 	Fed    bool // they took the first fuel by the booth
 }
 
@@ -104,6 +106,8 @@ func (c *pass) start() {
 		c.man = r.g.Spawn(proto.KindMonster, c.kind("switchman"), x, z)
 		c.man.Yaw, c.man.R = yaw, r.d.md(c.man.Type).R
 	}
+	c.chooseRelay()
+	c.showRelay()
 	c.showPoints(0)
 }
 
@@ -125,6 +129,9 @@ func (c *pass) begin() {
 }
 
 func (c *pass) enter(stage int) {
+	if c.s.Stage == stageLeft {
+		c.resetRelay()
+	}
 	c.s.Stage, c.s.T = stage, 0
 	c.r.log([]string{"run", "warned", "missed", "locked", "booth", "left", "caught", "away"}[stage], nil)
 }
@@ -169,6 +176,9 @@ func (c *pass) tell(name, key string, gap float64) {
 
 func (c *pass) tick(dt float32) {
 	r, s, e := c.r, c.s, &c.r.s.Engine
+	if s.Relay.Order[0] == 0 {
+		c.chooseRelay() // a choice made after loading an older save
+	}
 	if s.Wait {
 		e.V = 0
 		if s.T += dt; !r.up1() || c.absent() && s.T < 25 {
