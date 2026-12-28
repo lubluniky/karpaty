@@ -25,7 +25,7 @@ test('обрыв посреди перезарядки: сервер присл�
 
 const close = { far: 6.9, aboard: false }, far = { far: 7.1, aboard: false }, train = { far: 19, aboard: true };
 test('окно ответа: 7 м по земле или оба на борту, моя вещь готова', () => {
-  const r = new Reply(5, 7); assert.equal(r.calls(close, true), false); r.hear(2, 0.05);
+  const r = new Reply(5, 7); assert.equal(r.calls(close, true), false); r.hear(2, 0.05); assert.ok(r.part > 0.9); r.update(2.4); assert.ok(Math.abs(r.part - 0.5) < 0.03, 'обводка убывает вместе с окном');
   assert.deepEqual([r.calls(close, true), r.calls(far, true), r.calls(train, true), r.calls(close, false)], [true, false, true, false]);
 });
 test('окно закрывается раньше сервера ровно на дорогу письма', () => {
