@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chestKey, held, lampOf, lure, nightly, offered, omen, shift, taken, trace, type Omen } from './omen.ts';
+import { TRADE, SPARKS, chestKey, held, lampOf, lure, nightly, offered, omen, shift, taken, trace, type Omen } from './omen.ts';
 
-const ALL = [20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 47, 50, 57, 60, 61, 62, 70, 77], blank = (): Omen => ({ r: 0, g: 0, b: 0, k: 0, wide: 0, shine: 0, shake: 0 });
-test('ночные числа: свои узнаём, способности и связки не трогаем', () => { for (const fx of ALL) assert.ok(nightly(fx), `${fx}`); for (const fx of [0, 1, 6, 19, 29, 48, 49, 58, 63, 69, 78, 101, 115]) assert.ok(!nightly(fx), `${fx}`); });
+const ALL = [20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 47, 50, 57, 60, 61, 62, 70, 77, 78], blank = (): Omen => ({ r: 0, g: 0, b: 0, k: 0, wide: 0, shine: 0, shake: 0 });
+test('ночные числа: свои узнаём, способности и связки не трогаем', () => { for (const fx of ALL) assert.ok(nightly(fx), `${fx}`); for (const fx of [0, 1, 6, 19, 29, 48, 49, 58, 63, 69, 79, 101, 115]) assert.ok(!nightly(fx), `${fx}`); });
 test('признак исчез: вещь возвращается к прежнему виду, звук замолкает', () => {
   for (const fx of ALL) { assert.equal(shift(fx, 0, false).say, trace(fx) ? null : 0, `${fx}`); }
   assert.equal(omen(0, 5, 2, blank()), false); for (const t of [0, 1, 9]) assert.equal(lampOf(0, t, 3, 1), 1);
@@ -16,6 +16,11 @@ test('след улучшения молчит всегда: в новой гл�
 test('сундук: луч навели и увели — предложение то же и не начинается сначала', () => {
   for (let up = 40; up < 48; up++) { assert.equal(offered(up), up); assert.equal(offered(up + 30), up); assert.ok(held(up + 30) && !held(up)); assert.deepEqual(shift(up, up + 30, false), { say: up + 30, fresh: false }); assert.deepEqual(shift(up + 30, up, false), { say: up, fresh: false }); }
   assert.equal(offered(50), 0); assert.ok(shift(40, 41, false).fresh); const a = blank(), b = blank(); for (let t = 0; t < 9; t += 0.1) { omen(42, t, 3, a); omen(72, t, 3, b); assert.ok(b.k > a.k * 1.25, 'удержанная крышка ярче'); }
+});
+test('обмен: луч удержали или увели — вещь та же, только спокойнее', () => {
+  assert.deepEqual(shift(32, TRADE, false), { say: TRADE, fresh: false }); assert.deepEqual(shift(TRADE, 32, false), { say: 32, fresh: false }); assert.ok(shift(0, TRADE, false).fresh && shift(TRADE, 41, false).fresh);
+  const a = blank(), b = blank(), span = (o: Omen, fx: number): number => { let lo = 9, hi = 0; for (let t = 0; t < 10; t += 0.02) { omen(fx, t, 2, o); lo = Math.min(lo, o.k); hi = Math.max(hi, o.k); } return hi - lo; };
+  assert.ok(span(b, TRADE) < span(a, 32) / 2, 'свет ровнее'); assert.deepEqual([b.r, b.g, b.b, b.wide, b.shake], [a.r, a.g, a.b, a.wide, 0]); assert.ok(b.k >= 1); assert.equal(SPARKS[TRADE]![1], SPARKS[32]![1]); assert.ok(SPARKS[TRADE]![0] > SPARKS[32]![0]);
 });
 test('кнопка сундука верит серверу: взять может тот, кто не светит', () => {
   for (const mine of [true, false]) for (const other of [true, false]) { assert.equal(chestKey(41, mine, other), 'act.up.light'); assert.equal(chestKey(21, mine, other), 'act.open'); }
