@@ -67,7 +67,7 @@ func (w *stationWalker) notice() *game.Entity {
 	var mark *game.Entity
 	inspect := func(e *game.Entity) {
 		switch e.Fx {
-		case 20, 30, 32, 33, 36, 37:
+		case 20, 30, 32, 33, 36, 37, 78:
 			if w.visible(e) {
 				mark = e
 			}
@@ -253,7 +253,7 @@ func (w *stationWalker) respond(t *testing.T, fx uint8, second bool, age int, va
 		return
 	}
 	e := w.notice()
-	if e == nil || e.Fx != fx || !w.aim(e) {
+	if e == nil || !stationSignal(e.Fx, fx) || !w.aim(e) {
 		return
 	}
 	if fx == 32 && second {

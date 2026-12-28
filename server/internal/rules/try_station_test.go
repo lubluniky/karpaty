@@ -111,6 +111,10 @@ func (s stationStop) setup(t *testing.T, variant string) *Rules {
 
 // Controllers have no reference to Rules. The judge alone watches outcomes,
 // including ticks when the server keeps the encounter open without an effect.
+func stationSignal(got, want uint8) bool {
+	return got == want || want == 32 && got == 78
+}
+
 func tryStation(t *testing.T, s stationStop, variant string) string {
 	r := s.setup(t, variant)
 	g := r.g
@@ -152,9 +156,8 @@ func tryStation(t *testing.T, s stationStop, variant string) string {
 		if end != 0 {
 			break
 		}
-		// Only the judge checks this recorded flag. It says nothing about
-		// whether a person noticed the toast or the client displayed it.
-		if s.id == 5 && readyTick == 0 && r.s.Deck.Scene[5].Witness {
+		// The button can change only once this mark reaches the client.
+		if s.id == 5 && readyTick == 0 && g.Get(observed) != nil && g.Get(observed).Fx == 78 {
 			readyTick = int(g.Tick)
 		}
 		if start < 0 {
@@ -173,7 +176,7 @@ func tryStation(t *testing.T, s stationStop, variant string) string {
 		if r.s.Air.Free > g.Now {
 			busy++
 		}
-		if mark := g.Get(observed); mark == nil || mark.Fx != fx {
+		if mark := g.Get(observed); mark == nil || !stationSignal(mark.Fx, fx) {
 			gap++
 			if r.hush() {
 				hush++

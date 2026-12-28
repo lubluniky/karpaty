@@ -47,15 +47,15 @@ func TestHintCoal(t *testing.T) {
 	earlySteps(r, 2*game.Rate-1)
 	before := r.sent
 	earlySteps(r, 1)
-	if r.sent != before+1 {
-		t.Fatal("no cue when ready")
+	if r.sent != before+2 {
+		t.Fatal("need a cue for each player when ready")
 	}
 	hero(a).Off = true
 	earlySteps(r, 1)
 	hero(a).Off = false
 	earlySteps(r, 3*game.Rate)
-	if r.sent != before+1 {
-		t.Fatal("repeated trade cue")
+	if r.sent != before+4 {
+		t.Fatal("want one new cue per player after reacquiring the beam")
 	}
 }
 
@@ -186,6 +186,53 @@ func TestRelayLastSecond(t *testing.T) {
 		relaySteps(x, 2*game.Rate)
 		if s.Solved != 1 {
 			t.Error("could not finish after retarget")
+		}
+	}
+}
+
+func TestTradeLamp(t *testing.T) {
+	r, a, b := earlyPair(t, 5)
+	e := r.prop("lift_scheme")
+	earlyStand(t, r, a, e, 12, 170)
+	earlyStand(t, r, b, e, 13.5, 169)
+	hero(a).Off, hero(b).Off = false, true
+	coal := r.d.events.coal
+	put(b.Self.Slots, coal, 1, 10)
+	r.s.Air.Free = r.g.Now + 10
+	earlySteps(r, 2*game.Rate)
+	if e.Fx != 32 {
+		t.Fatal("offered before price")
+	}
+	r.s.Air.Free = 0
+	earlySteps(r, 2)
+	if e.Fx != 78 {
+		t.Errorf("trade not visible after price: %d", e.Fx)
+	}
+	hero(a).Off = true
+	earlySteps(r, 1)
+	if e.Fx != 32 {
+		t.Fatal("stale trade")
+	}
+	hero(a).Off = false
+	earlySteps(r, 2*game.Rate)
+	if e.Fx != 78 {
+		t.Errorf("trade did not return: %d", e.Fx)
+	}
+	r.g.Look(b, b.Yaw+.35, b.Pitch)
+	r.g.Do(b, &proto.Act{Do: proto.DoUse, Has: proto.ActHasId, Id: e.ID})
+	if !r.s.Deck.Scene[5].Won || e.Fx != 0 || count(b.Self.Slots, coal) != 0 || r.s.Air.Turn["look:lift_scheme"] != 0 {
+		t.Fatal("button lit but trade missed or overwritten by inspection")
+	}
+}
+
+func TestDraftHint(t *testing.T) {
+	for _, tc := range []struct {
+		frame uint8
+		open  bool
+		want  string
+	}{{2, false, "hint.night_7"}, {2, true, "hint.night_7_open"}, {3, false, "hint.night_7_shop"}, {3, true, "hint.night_7_open_shop"}} {
+		if got := draftHint(tc.frame, tc.open); got != tc.want {
+			t.Errorf("car %d open=%t: got %q, want %q", tc.frame, tc.open, got, tc.want)
 		}
 	}
 }

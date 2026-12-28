@@ -78,7 +78,7 @@ func (r *Rules) earlyMark(id uint8, show bool) {
 		}
 		if show && e.Fx != 25 {
 			e.Fx = fx
-		} else if !show && e.Fx == fx {
+		} else if !show && (e.Fx == fx || id == 5 && e.Fx == tradeReady) {
 			e.Fx = 0
 		}
 	}
@@ -98,14 +98,27 @@ func (r *Rules) earlyStart(id uint8) {
 	r.earlyHint(id)
 }
 
+func draftHint(frame uint8, open bool) string {
+	if frame == 3 {
+		if open {
+			return "hint.night_7_open_shop"
+		}
+		return "hint.night_7_shop"
+	}
+	if open {
+		return "hint.night_7_open"
+	}
+	return "hint.night_7"
+}
+
 func (r *Rules) earlyHint(id uint8) {
 	e := r.g.Get(r.s.Deck.Scene[id].A)
 	key := fmt.Sprintf("hint.night_%d", id)
 	if id == 4 && e != nil && e.Frame == 3 {
 		key = "hint.night_4_shop"
 	}
-	if id == 7 && e != nil && e.State&buildOpen != 0 {
-		key = "hint.night_7_open"
+	if id == 7 && e != nil {
+		key = draftHint(e.Frame, e.State&buildOpen != 0)
 	}
 	r.emit(ev{what: proto.WhatToast, key: key, at: e})
 }
