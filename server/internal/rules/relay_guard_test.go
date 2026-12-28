@@ -26,7 +26,13 @@ func TestRelayProtected(t *testing.T) {
 			case "back":
 				hero(p).back = 5
 			}
-			x.r.relayAbility(q)
+			if block == "radio" {
+				// No response: the contact must wait. TestSpeechOnRelay
+				// covers a player choosing to answer during the same line.
+				hero(q).Off = true
+			} else {
+				x.r.relayAbility(q)
+			}
 			relaySteps(x, 3*game.Rate)
 			if x.r.s.Engine.Pressure != 75 || x.c.s.Relay != before {
 				t.Fatalf("contact changed during %s, pressure %g, state %+v", block, x.r.s.Engine.Pressure, x.c.s.Relay)

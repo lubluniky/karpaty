@@ -109,6 +109,22 @@ func (c *pass) relayFitting(frame uint8) *game.Entity {
 	}
 }
 
+// Each contact is a new task. Name the actual car even if all the
+// windows on the intended side have already broken.
+func relayKey(kind, frame uint8) string {
+	keys := [4][2]string{
+		{"hint.night_relay_home", "hint.night_relay_shop"},
+		{"hint.night_14", "hint.night_14_shop"},
+		{"hint.night_15", "hint.night_15_shop"},
+		{"hint.night_16", "hint.night_16_shop"},
+	}
+	return keys[kind-13][frame-2]
+}
+
+func (c *pass) relayHint(l *game.Entity) {
+	c.r.emit(ev{what: proto.WhatToast, key: relayKey(c.s.Relay.Kind, l.Frame), at: l})
+}
+
 func (c *pass) startRelay() {
 	r, s, d := c.r, &c.s.Relay, &c.def.Relay
 	frame := s.Order[s.Count]
@@ -121,17 +137,10 @@ func (c *pass) startRelay() {
 		}
 		return
 	}
+	r.s.Deck.Scene[s.Kind].Pending = false
 	s.Lamp, s.Left, s.Lit = l.ID, d.Window, [2]float64{}
 	c.showRelay()
-	if s.Kind == 13 {
-		key := "hint.night_relay_home"
-		if frame == 3 {
-			key = "hint.night_relay_shop"
-		}
-		r.emit(ev{what: proto.WhatToast, key: key})
-	} else if !r.s.Deck.Scene[s.Kind].Seen {
-		r.lateHint(s.Kind)
-	}
+	c.relayHint(l)
 	r.nightSeen(s.Kind)
 	r.log("night:relay", nil)
 }
@@ -150,7 +159,8 @@ func (c *pass) relayTick(dt float32) {
 	if r.s.Deck.Scene[s.Kind].Done {
 		return
 	}
-	if s.Count < len(s.Order) {
+	quiet := r.radioQuiet()
+	if quiet && s.Count < len(s.Order) {
 		s.Wait -= float64(dt)
 		if s.Wait <= 0 && r.moving() {
 			c.startRelay()
@@ -165,6 +175,7 @@ func (c *pass) relayTick(dt float32) {
 		if l != nil && l.Fx != 25 {
 			l.Fx = 0
 		}
+		previous := l
 		l = c.relayFitting(s.Order[s.Count-1])
 		s.Lit = [2]float64{}
 		if l == nil {
@@ -175,6 +186,24 @@ func (c *pass) relayTick(dt float32) {
 			return
 		}
 		s.Lamp = l.ID
+		changedCar := previous == nil || previous.Frame != l.Frame
+		if s.Kind == 15 {
+			// A new window needs time to aim and hold. Allow the full trip
+			// across cars and keep the next contact from cutting it short.
+			if changedCar {
+				s.Left = d.Window
+			} else {
+				s.Left = max(s.Left, 2*r.d.deck.Scene[s.Kind].Hold)
+			}
+			s.Wait = max(s.Wait, s.Left+d.Glow)
+		}
+		if changedCar {
+			r.s.Deck.Scene[s.Kind].Pending = true
+		}
+	}
+	if scene := &r.s.Deck.Scene[s.Kind]; scene.Pending && quiet {
+		scene.Pending = false
+		c.relayHint(l)
 	}
 	c.showRelay()
 	var lit [2]float64
@@ -203,6 +232,9 @@ func (c *pass) relayTick(dt float32) {
 		}
 	}
 	s.Lit = lit
+	if !quiet {
+		return
+	}
 	if s.Left -= float64(dt); s.Left <= 0 {
 		e := &r.s.Engine
 		if r.g.World.Mode == 2 && e.Pressure > c.def.Booth.Pressure {
@@ -240,6 +272,7 @@ func (c *pass) answerRelay(p *game.Player) {
 	} else if e := r.g.Get(s.Lamp); e != nil {
 		r.emit(ev{what: proto.WhatClick, src: e.ID, at: e})
 	}
+	r.s.Deck.Scene[s.Kind].Pending = false
 	s.Solved++
 	reward := c.def.Relay.Reward
 	if s.Count == len(s.Order) {
