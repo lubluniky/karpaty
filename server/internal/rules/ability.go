@@ -48,6 +48,8 @@ func (r *Rules) useAbility(p *game.Player) {
 	if !k.Practised && r.g.World.Chapter == 1 && !r.questDone("wood") {
 		cooldown = r.d.roster.PracticeCooldown
 	}
+	hits := r.incoming()
+	k.Saved = false
 	k.Practised = true
 	k.Ready, k.Active, k.Answer = now+float64(cooldown), now+float64(d.Duration), now+float64(r.d.roster.ComboWindow)
 	k.Frame, k.X, k.Y, k.Z, k.Target = p.Frame, p.X, p.Y, p.Z, 0
@@ -72,14 +74,17 @@ func (r *Rules) useAbility(p *game.Player) {
 		r.eventAbility(p)
 	}
 	r.relayAbility(p)
+	ward := false
 	if match {
 		if pair := r.d.roster.pair(m.Who, p.Who); pair != nil {
 			r.answerAbility(m, p, pair)
+			ward = pair.ID == 11
 		}
 	} else if m != nil && r.up(m) && !m.Bot && !r.s.Skills.First && r.closeEnough(p, m) && r.skill(m).Ready <= now && r.d.roster.person(m.Who) != nil {
 		r.s.Skills.First = true
 		r.emitTo(m, ev{what: proto.WhatToast, key: "hint.ability_first"})
 	}
+	r.rescueAfter(p, hits, ward)
 	r.showSkill(p)
 }
 
@@ -177,6 +182,9 @@ func (r *Rules) skillTick() {
 			for i := range r.s.Skills.Seats {
 				r.s.Skills.Seats[i].Answer = 0
 			}
+		}
+		if k.Parry.Foe != 0 && r.g.Now > k.Parry.At+.5/game.Rate {
+			k.Parry = parry{}
 		}
 		if k.AutoLight && !r.using(p) {
 			k.AutoLight = false
