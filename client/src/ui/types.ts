@@ -32,6 +32,8 @@ export interface Ui {
   ability?(p: AbilityPad): void;
   /** Метка над точкой экрана: имя напарника, стрелка к цели за краем. */
   marker(id: string, x: number, y: number, visible: boolean): void;
+  /** Подпись у сундука i: что внутри (night.up<up>.name и .effect), точка на экране как у marker, up = 0 — убрать, hot — крышку держат светом. */
+  offer?(i: 0 | 1, x: number, y: number, up: number, hot: boolean): void;
   /** Где вещь из задания, в мире. false — метку сейчас не показывать. Место на экране считает игра и зовёт marker('goal', …). */
   goal(out: { x: number; y: number; z: number }, points?: Record<string, { x: number; z: number; y?: number; word?: string } | undefined>): boolean;
   say(who: string, key: string, seconds?: number): void;

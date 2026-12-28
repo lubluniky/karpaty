@@ -199,8 +199,8 @@
  "ui.aboard": "Поверніться в потяг",
  "ui.goal.iron": "сарай із залізом",
  "ui.goal.winch": "лебідка",
- "ui.choose.ask": "Хто ти сьогодні?",
- "ui.choose.how": "Посвіти на когось",
+ "ui.choose.ask": "Ким ти їдеш цієї ночі?",
+ "ui.choose.how": "Посвіти на людей і обери одного",
  "ui.choose.take": "Сьогодні я {name}",
  "ui.choose.drop": "Передумати",
  "ui.choose.go": "Рушаймо",
@@ -217,5 +217,5 @@
  "ui.choose.mode.1.more": "Чужі приходять рідше. Для вас обох",
  "ui.choose.mode.2.more": "Чужі частіше й б’ють сильніше. Для вас обох",
  "ui.ticket.yours": "твоє",
- "ui.ticket.free": "вільне"
+ "ui.ticket.free": "сісти сюди"
 }

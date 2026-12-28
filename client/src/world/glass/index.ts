@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { fogUniforms } from '../../engine/index.ts';
 import { shared } from '../../engine/shared.ts';
+import { MARKS } from '../../engine/chunks.ts';
 import type { Quality, System } from '../../engine/types.ts';
 import { crack, tile } from './maps.ts';
 import { FRAG, PANES, VERT } from './shader.ts';
@@ -58,6 +59,8 @@ export interface Glass extends System {
   shiver(z: number, power: number, wide: number): void;
   /** Кто-то дышит на стекло. */
   breathe(at: Vector3, radius?: number, power?: number): boolean;
+  /** Стереть с окна следы и дыхание; keep — какая доля остаётся. */
+  wipe(id: string, keep?: number): void;
   /** Снять салон для отражения. Дорого, на загрузке и когда внутри что-то переставили. Звать после engine.start(): непрогретый шейдер в первый раз может не нарисоваться, и вещь пропадёт из отражения. inside считается от этого света. */
   shoot(renderer: WebGLRenderer, scene: Scene, at?: Vector3): void;
   /** Точный снимок отражения того окна, на которое смотрим. Ещё один рендер сцены, поэтому по вызову. Нужен mirror: true. null — выключить и отдать память. */
@@ -152,7 +155,7 @@ export function createGlass(o: GlassOptions): Glass {
     uTile: { value: maps.tile }, uCrack: { value: maps.crack }, uMask: { value: mask }, uSnap: { value: null as WebGLRenderTarget['texture'] | null }, uSnapM: { value: new Matrix4() }, uSnapOn: { value: 0 },
   };
   const mat = new ShaderMaterial({
-    name: 'glass', uniforms: u, vertexShader: VERT, fragmentShader: FRAG, defines: { ...(o.mirror ? { MIRROR: '' } : {}), ...(o.clear ? { CLEAR: '' } : {}) }, lights: true, side: DoubleSide, transparent: true, depthWrite: false,
+    name: 'glass', uniforms: u, vertexShader: VERT, fragmentShader: FRAG, defines: { MARKS, ...(o.mirror ? { MIRROR: '' } : {}), ...(o.clear ? { CLEAR: '' } : {}) }, lights: true, side: DoubleSide, transparent: true, depthWrite: false,
     premultipliedAlpha: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, forceSinglePass: true,
   });
   const root = new Mesh(geo, mat); root.name = 'glass'; root.renderOrder = 60;
@@ -200,7 +203,7 @@ export function createGlass(o: GlassOptions): Glass {
       const i = hit(p); if (i < 0) return false;
       const { x: cx, y: cy } = v, c = Math.cos(turn), s = Math.sin(turn), F = [[-0.036, 0.03, -0.062, 0.088, 0.0085], [-0.013, 0.042, -0.02, 0.112, 0.0095], [0.011, 0.043, 0.016, 0.117, 0.0095], [0.033, 0.036, 0.05, 0.1, 0.0088], [0.04, -0.018, 0.083, 0.024, 0.0105]];
       paint(i, 0, cx - 0.14, cx + 0.14, cy - 0.14, cy + 0.14, (X, Y) => {
-        const x = (X - cx) * c + (Y - cy) * s, y = (Y - cy) * c - (X - cx) * s; let k = Math.max(rod(x, y, -0.022, -0.03, -0.024, 0.018, 0.021), rod(x, y, 0.018, -0.03, 0.02, 0.018, 0.022)) * (0.75 + 0.25 * Math.min(1, Math.hypot(x, y + 0.004) / 0.02));
+        const x = (X - cx) * c + (Y - cy) * s, y = (Y - cy) * c - (X - cx) * s; let k = Math.max(rod(x, y, -0.022, -0.03, -0.024, 0.018, 0.021), rod(x, y, 0.018, -0.03, 0.02, 0.018, 0.022), rod(x, y, -0.002, -0.034, -0.002, 0.012, 0.02)) * (0.75 + 0.25 * Math.min(1, Math.hypot(x, y + 0.004) / 0.02));
         for (const f of F) k = Math.max(k, rod(x, y, f[0]!, f[1]!, f[2]!, f[3]!, f[4]!)); return k * power;
       });
       return true;
@@ -210,6 +213,10 @@ export function createGlass(o: GlassOptions): Glass {
       const i = hit(p); if (i < 0) return false; const { x: cx, y: cy } = v;
       paint(i, 1, cx - r * 1.5, cx + r * 1.5, cy - r * 1.5, cy + r * 1.5, (x, y) => power * Math.max(0, 1 - ((x - cx) ** 2 + ((y - cy) * 1.25) ** 2) / (r * r * 1.6)) ** 1.2);
       return true;
+    },
+    wipe(id, keep = 0) {
+      const i = panes.findIndex((p) => p.id === id); if (i < 0 || !live[i]) return; const x0 = (i % SIDE) * T, y0 = Math.floor(i / SIDE) * T;
+      for (let y = y0; y < y0 + T; y++) for (let k = (y * N + x0) * 2, e = k + T * 2; k < e; k++) ink[k] = ink[k]! * keep; mask.needsUpdate = true;
     },
     shoot(renderer, scene, p) {
       // Мипы не нужны: на экране куб всегда растянут. 384² — 3,4 МБ, 256² — 1,5 МБ.
