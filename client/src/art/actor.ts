@@ -100,6 +100,7 @@ export class Actor implements MonsterView, PartnerView {
   hero(who: number): void { this.who = who; this.given?.hero(who); }
   ability(who: number, kind: number): boolean { this.who = who; return this.given?.ability(who, kind) ?? false; }
   answer(on: boolean): void { this.given?.answer(on); }
+  wrap(on: boolean): void { this.given?.wrap(on); }
   /** Свой материал живого поверх общего. Мавка отвечает своим. */
   protected skin(src: MeshStandardMaterial, shade: boolean): MeshStandardMaterial { return src.alphaTest > 0 ? src.clone() : dissolving(src, this.dissolve, shade); }
   protected dress(m: Model): void {
