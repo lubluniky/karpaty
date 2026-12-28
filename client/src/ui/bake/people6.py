@@ -4,7 +4,7 @@ import os, sys, json, numpy as np, bpy
 from scipy.spatial import cKDTree
 from PIL import Image
 from kit import bl; from kit.anim import *; from kit.sdf import step
-from people import moves; from partner import human, skin, src, sit, who as people
+from people import moves; from partner import hair, human, skin, src, sit, who as people
 from partner.mesh import tris, vnormals
 from partner.cloth import D, put, read, noise, ARMS, G as gs
 TMP = "/tmp/f2f"; os.makedirs(TMP, exist_ok=True); lin = lambda c: np.clip(c, 0, 1) ** 2.2
@@ -156,11 +156,13 @@ def missing(i): o = people.load(KEY[i]); return [p for p in [n for n in ("jacket
 def build(i, at, new, item):
     """Два набора сеток: <i>s спит, <i>a проснулся. Возвращает точки лица и вещи."""
     key = KEY[i]; h = human.make(key); r = h.rig; k = r.k; K = h.o["height"] / 1.75; P = r.pos; a, b, (kind, c) = poses(i, r); org = np.array(at, float); fit = lambda v: np.asarray(v) + org; pts = {}
-    f = f"{TMP}/{key}"; col, rg, H = skin.paint(h, 2048, (.5, .3, 1., .8)); Image.fromarray((np.clip(col, 0, 1) * 255 + .5).astype(np.uint8)).save(f + ".png"); Image.fromarray((np.clip(rg, 0, 1) * 255).astype(np.uint8)).save(f + "-r.png"); Image.fromarray((np.clip(H / .6 + .5, 0, 1) * 65535).astype(np.uint16)).save(f + "-h.png"); bl.log("кожа")
+    import hashlib; f = f"{os.environ.get('FRAME', TMP)}/skin-{key}-" + hashlib.md5(repr(sorted((q, repr(h.o[q])) for q in ("face", "units", "skin", "age", "lines", "beard", "brow", "height", "weight", "muscle", "cut"))).encode()).hexdigest()[:8]
+    if not os.path.exists(f + "-h.png"): col, rg, H = skin.paint(h, 2048, (.5, .3, 1., .8)); Image.fromarray((np.clip(col, 0, 1) * 255 + .5).astype(np.uint8)).save(f + ".png"); Image.fromarray((np.clip(rg, 0, 1) * 255).astype(np.uint8)).save(f + "-r.png"); Image.fromarray((np.clip(H / .6 + .5, 0, 1) * 65535).astype(np.uint16)).save(f + "-h.png")
+    bl.log("кожа")
     M_ = {"face": flesh(f"sk{i}", f + ".png", f + "-r.png", f + "-h.png", (.5, .3, 1., .8)), "hand": flesh(f"hd{i}", skin.tex("mh/skins/" + h.o["skin"]), tint=(.72, .60, .55))}; feel = {"jeans": {"wool": "wool", "canvas": "canvas", "denim": "cotton", "cord": "wool"}[LEGS.get(i, ("wool",))[0]], "boots": "hide", "hat": "knit", "jacket": CLOTH[i], "hood": CLOTH[i], "fleece": "fur", "bag": "canvas", "kerchief": "cotton", "scarf": "knit", "wire": "hide", "mitt": "canvas"}
     parts = [n for n in ("jeans", "boots", "jacket", "hood", "hat") if h.o["parts"].get(n)] + [x["name"] for x in h.o["extra"]]; Q = {n: wear(h, n) for n in parts}
     for n in parts: q = Q[n]; cc, rr, hh = dye(h, i, n, q, q["v"].astype(float)); q["col"], q["rgh"] = lin(cc), rr; M_[n] = painted(f"{n}{i}", feel[n], MUTE[i] if n != "kerchief" else .45, .80 if n not in ("fleece", "scarf") else .55); bl.log("окрас", n, len(q["v"]))
-    pic, alp = people.pick(h.o["picture"])(1024, np.array(h.o["look"]["hair"])) if h.o["hair"] else (None, None); Image.fromarray((np.dstack([np.clip(pic, 0, 1), alp]) * 255).astype(np.uint8)).save(f + "-hair.png"); hv_, hf_, hu_, _, hw_ = people.pick(h.o["hair"])(h); hw_ = hw_ if isinstance(hw_, dict) else __import__("partner.hair", fromlist=["x"]).weights(h, hv_); hw_ = {b_: np.asarray(x, float) * np.ones(len(hv_)) for b_, x in hw_.items()}; M_["hair"] = card(f"hr{i}", f + "-hair.png", rough=.5)
+    pic, alp, *_ = people.pick(h.o["picture"])(512, np.array(h.o["look"]["hair"]) * 1.25); Image.fromarray((np.dstack([np.clip(pic, 0, 1), alp]) * 255).astype(np.uint8)).save(f + "-hair.png"); hv_, hf_, hu_, _, hw_ = people.pick(h.o["hair"])(h); hw_ = hw_ if isinstance(hw_, dict) else hair.weights(h, hv_); hw_ = {b_: np.asarray(x, float) * np.ones(len(hv_)) for b_, x in hw_.items()}; M_["hair"] = card(f"hr{i}", f + "-hair.png", rough=.5)
     W = {q: x.copy() for q, x in h.W.items()}; W["head"] = W["head"] + W.pop("jaw") + W.pop("lid_l") + W.pop("lid_r"); arm = sum(h.W[q] for q in ARMS); ax = np.array([0, .955, .30]); ax /= np.linalg.norm(ax); lowc = (h.v - P["neck"]) @ ax; cut = h.o["cut"]; e0 = (h.eye["l"][0] + h.eye["r"][0]) / 2; Lb = np.full(len(h.v), -9.) if cut is None else people.pick(cut)(h, h.v) if isinstance(cut, str) else h.v[:, 1] - (e0[1] + cut[0] + (h.v[:, 2] - e0[2]) * cut[1])
     ff = [j for j, q in enumerate(h.faces) if lowc[list(q)].min() > -.050 and arm[list(q)].max() < .3 and Lb[list(q)].min() < .020]; hw = {s_: sum(h.W[f"{x}_{s_}"] for x in ("hand", "fingers", "grip", "thumb")) for s_ in "lr"}; hf = [j for j, q in enumerate(h.faces) if any(f"hand_{s_}" not in h.o["hide"] and hw[s_][list(q)].min() > .5 for s_ in "lr")]; bt = tris(h.faces)
     for st, pose in (("s", a), ("a", b)):
