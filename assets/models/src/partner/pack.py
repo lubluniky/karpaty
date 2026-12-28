@@ -4,7 +4,7 @@ import hashlib, json, os, struct, subprocess, sys, pickle, numpy as np
 from partner import glb
 from partner.cloth import D; from partner import who as people
 who = sys.argv[1]; PEOPLE = who.startswith("people-"); who = who[-1] if PEOPLE else who; O = people.load(who); LEG = O["legacy"]; NAME = f"people-{who}" if PEOPLE else people.file(who)
-only = sys.argv[2].split(",") if len(sys.argv) > 2 else None; q = pickle.load(open(f"{D}/{who}-ready.pkl", "rb"))
+only = sys.argv[2].split(",") if len(sys.argv) > 2 else None; q = None if PEOPLE else pickle.load(open(f"{D}/{who}-ready.pkl", "rb"))
 if PEOPLE:      # один крошечный треугольник, чтобы gltfpack не выбросил кости
     from partner import clips, human; r = clips.sockets(human.make(who).rig); cl = clips.all(r, who, only); pace = cl.pop("pace", None); n = len(r.names); one = np.eye(3) * 1e-4 + r.pos["hips"]
     glb.write(f"out/{NAME}.glb", NAME, one, np.tile([0., 0, 1], (3, 1)), np.zeros((3, 4), np.uint8), np.tile([1., 0, 0, 0], (3, 1)), [[("body", np.array([[0, 1, 2]]))]], {"body": dict(color=(1., 1., 1.))}, r, cl, extras={"height": O["height"], "hips": [round(float(x), 4) for x in r.pos["hips"]], "pace": pace}); raise SystemExit

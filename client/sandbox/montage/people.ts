@@ -6,11 +6,11 @@
  * torch=1 — фонарь смотрящего; lamp=40,3,2.1 — лампа: градусы, метры, высота; night=0.3 — небо; ground=0 — без пола;
  * chapter=2&here=lure3&cam=glimpse4 — на земле главы, с её туманом. lod=1 — ступень вдали.
  */
-import { AnimationClip, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3, type VectorKeyframeTrack } from 'three';
-import { Actor } from '../../src/art/actor.ts';
-import { model } from '../../src/art/assets.ts';
-import { Mavka } from '../../src/art/mavka.ts';
-import { createPartner, initArt, preloadArt, updateArt } from '../../src/art/index.ts';
+import heroes from '@data/heroes.json';
+import { Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three';
+import type { Actor } from '../../src/art/actor.ts';
+import { createMavka, createPartner, initArt, preloadArt, updateArt } from '../../src/art/index.ts';
+import { doubleModel, humanModel } from '../../src/art/who.ts';
 import { createEngine, type Light } from '../../src/engine/index.ts';
 import { setMood } from '../../src/engine/mood/index.ts';
 import { createPost } from '../../src/engine/post/index.ts';
@@ -19,18 +19,12 @@ import { loadWorld } from '../../src/world/index.ts';
 import type { World } from '../../src/world/types.ts';
 
 let seed = 7, ask = new URLSearchParams(location.search); Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-const num = (k: string, d: number): number => Number(ask.get(k) ?? d), rad = Math.PI / 180, MARK = [0xd9a21b, 0x3f6fb5];
+const num = (k: string, d: number): number => Number(ask.get(k) ?? d), rad = Math.PI / 180, HERO = new Map(heroes.heroes.map((h) => [h.key, h.id]));
 const engine = createEngine(document.getElementById('view') as HTMLCanvasElement), { world, camera } = engine, say = document.getElementById('say')!;
 initArt({ renderer: engine.renderer, scene: engine.scene, base: new URL('../assets/', location.href).href, quality: engine.quality });
 let land: World | null = null; if (ask.has('chapter')) { const n = num('chapter', 2); land = await loadWorld(n); engine.post = createPost({ air: (land as unknown as { air?: never }).air }); setMood(engine, `ch${n}` as 'ch2', 1); engine.add(land); }
 const spot = (k: string): Vector3 => { const s = ask.get(k) ?? '0,0', p = land?.point(s), [x = 0, z = 0] = p ? [p.x, p.z] : s.split(',').map(Number); return new Vector3(x, land?.height(x, z) ?? 0, z); };
 const missing = await preloadArt(['partner', 'flashlight', 'axe']), names = AnimNames as readonly string[], sky = { ambient: engine.mood.ambient, moon: engine.mood.moonPower, exp: engine.mood.exposure }, props: Mesh[] = [], lights: Light[] = [], live: Actor[] = []; let left = 0;
-/** Пока загрузчик игры не знает clips_from, клипы общего файла подставляет страница: таз по росту. */
-const clips = async (id: string): Promise<void> => {
-  const m = await model(id); if (!m) { missing.push(id); return; } const from = m.info.clips_from as string | undefined, src = from && await model(from); if (!src || m.clips.length > 1) return;
-  const k = (m.info.height as number) / (src.info.height as number), own = new Set(m.clips.map((c) => c.name));
-  for (const c of src.clips) if (!own.has(c.name)) m.clips.push(new AnimationClip(c.name, c.duration, c.tracks.map((t) => { if (!t.name.endsWith('.position')) return t; const q = t.clone() as VectorKeyframeTrack; q.values = q.values.map((x) => x * k); return q; })));
-};
 /** Поставить кадр заново на той же странице: модели и шейдеры уже на карте. */
 async function stage(q: string): Promise<void> {
   ask = new URLSearchParams(q); seed = 7; for (const o of props.splice(0)) o.removeFromParent(); for (const l of lights.splice(0)) engine.unlight(l); for (const a of live.splice(0)) { a.root.removeFromParent(); a.dispose(); }
@@ -40,8 +34,9 @@ async function stage(q: string): Promise<void> {
   if (!land && num('ground', 1)) { const g = new Mesh(new PlaneGeometry(60, 60), new MeshStandardMaterial({ color: 0x3a352c, roughness: 0.95 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; world.add(g); props.push(g); }
   const anim = Math.max(0, names.indexOf(ask.get('anim') ?? 'idle')), right = new Vector3(Math.cos(from), 0, -Math.sin(from));
   for (const [i, k] of who.entries()) {
-    const old = k === 'm' || k === 'f', id = old ? `partner-${k}` : k.startsWith('mavka-') ? k : `who-${k}`; if (!old) { await clips(k.startsWith('mavka-') ? `who-${k.slice(6)}` : id); if (id !== `who-${k}`) await model(id); }
-    const a = old ? createPartner(k === 'm' ? 'navy' : 'mustard', k as 'm') as Actor : id.startsWith('mavka-') ? new Mavka(id, undefined, { badge: MARK[num('mark', 0)]! }) : new Actor(id, undefined, { badge: MARK[num('mark', 0)]! });
+    const twin = k.startsWith('mavka-'), key = twin ? k.slice(6) : k, look = key === 'm' || key === 'f' ? key : HERO.get(key), jacket = num('mark', key === 'm' ? 1 : 0) ? 'navy' as const : 'mustard' as const;
+    if (look === undefined) { missing.push(k); continue; } const m = await (twin ? doubleModel : humanModel)(jacket, look); if (typeof look === 'number' && !m?.info.clips_from) missing.push(`who-${key}`); if (twin && !m?.info.hole) missing.push(k);
+    const a = (twin ? createMavka : createPartner)(jacket, look) as Actor;
     const x = (i - (who.length - 1) / 2) * num('gap', 1); a.root.position.copy(here).addScaledVector(right, x); if (land) a.root.position.y = land.height(a.root.position.x, a.root.position.z); if (land && ask.has('cam')) a.root.rotation.y = Math.atan2(eye.x - here.x, eye.z - here.z) - from; world.add(a.root); engine.reflects(a.root); live.push(a);
     if (ask.has('item')) { a.setItem(ask.get('item') as 'axe'); a.setLight(ask.get('item') === 'flashlight'); } a.setState(anim, num('v', { walk: 1.4, run: 4.2 }[ask.get('anim') ?? ''] ?? 0));
   }
