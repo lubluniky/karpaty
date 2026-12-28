@@ -47,7 +47,7 @@ try {
   const build = arg('build', 'main'), root = existsSync(build) ? resolve(build) : join(homedir(), 'ensemble-work/karpaty.shots/stand', build); let save = ''; if (from) { save = join(own, 'start.json'); writeFileSync(save, JSON.stringify(ending(from, chapter, root))); }
   if (again) { const g = JSON.parse(readFileSync(join(own, 'save.json'), 'utf8')); for (const p of g.players) p.Token = ''; save = join(own, 'again.json'); writeFileSync(save, JSON.stringify(g)); }
   s = await Stand.open({ build, dir: view, log: own, chapter, from: save, seed: Number(arg('seed', '5')), first: true, hook: again ? (p, i) => p.addInitScript((v) => { try { if (v && !localStorage.getItem('kin.set')) localStorage.setItem('kin.set', v); } catch { /* about:blank */ } }, kept(i)) : null });
-  if (chapter > 1 || again) await s.board(...(again ? [JSON.parse(readFileSync(join(own, 'save.json'), 'utf8')).players.sort((a, b) => a.Hero - b.Hero).map((p) => p.Name)] : []));
+  if (chapter > 1 || again || arg('pick')) await s.board(...(again ? [JSON.parse(readFileSync(join(own, 'save.json'), 'utf8')).players.sort((a, b) => a.Hero - b.Hero).map((p) => p.Name)] : []));
   let met = false; if (arg('pick') && !again) { // выбор за игрока: те же касания по экрану выбора, потом ждём саму главу
     const who = arg('pick').split(',').map(Number), until = async (f, sec, what) => { for (let k = 0; k < sec * 20; k++) { if (f(await s.facts())) return; await s.tick(); if (k % 40 === 39) { s.lend(); await sleep(60); await s.take(); } /* дорога до главы — почти минута: карту отдаём соседям раз в 2 с */ } throw new Error(what); };
     await s.wait(800); await sleep(700); await s.wait(800); await s.tap(0, '.cz-mode label', Number(arg('mode', '1')) - 1);
