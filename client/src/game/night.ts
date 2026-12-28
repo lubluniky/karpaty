@@ -71,7 +71,7 @@ export class Night {
   /** То, чего отсветом не покажешь: стекло, фигура за окном, искры. */
   private show(m: Mark, dt: number): void {
     const { v, fx, t } = m, e = v.e, r = this.roll; if (v.d2 > 900) return;
-    const s = SPARKS[fx]; if (s) { const k = Math.floor(t / s[0]); if (k !== m.beat) { m.beat = k; if (v.d2 < 300) { this.p.set(v.x, v.y + (v.name === 'sign' ? 0.9 : v.name === 'lamp' ? -0.12 : 0.12), v.z); this.art.fx.burst(s[1], this.p, UP); } } return; }
+    const s = SPARKS[fx]; if (s) { const k = Math.floor(t / s[0]); if (k !== m.beat) { m.beat = k; if (v.d2 < 300) { this.p.set(v.x, v.y + (v.name === 'lamp' ? -0.12 : 0.12), v.z); this.art.fx.burst(s[1], this.p, UP); } } return; }
     if (fx === 34) { this.door(e, draught(t, (e.state & 2) !== 0)); return; }
     if (fx === 61) { r.frost(e.frame, 1, t < 0.1, m.pane); return; }
     if (fx !== 23 && fx !== 24 && fx !== 31 && fx !== 35) return;
@@ -95,7 +95,7 @@ export class Night {
     for (const m of line) {
       if (i >= marks.length) break; const v = m.v; if (v.d2 > 1200 || !omen(m.fx, m.t, v.e.frame, o)) continue; const s = marks[i++]!, near = Math.min(1, m.t / 0.4); s.at.set(v.x, v.y, v.z);
       if (v.name === 'lamp') { const d = car(v.e.frame), a = m.t * 1.3, g = this.roll.groups[v.e.frame]; if (d && g) s.at.set(v.e.x + Math.sin(a) * 0.22, d.floor + 0.02, v.e.z + Math.cos(a) * 0.3).applyMatrix4(g.matrix); } // круг под лампой: сюда встать
-      else if (v.name === 'chest') s.at.y -= 0.12; else if (v.name === 'sign') s.at.y += 0.9; else if (v.name === 'bench') s.at.y += 0.1;
+      else if (v.name === 'chest') s.at.y += 0.35; /* над раскрытой крышкой: стена за лавкой светлеет, и сундук видно из прохода */ else if (v.name === 'bench') s.at.y += 0.1;
       s.r = o.wide; s.glow.set(o.r * o.k * near, o.g * o.k * near, o.b * o.k * near, o.shine); s.shake.set(Math.sin(m.t * 71) * o.shake, Math.sin(m.t * 57 + 1) * o.shake * 0.5, Math.sin(m.t * 63 + 2) * o.shake);
     }
     for (; i < marks.length; i++) marks[i]!.r = 0;
