@@ -121,6 +121,7 @@ func (r *Rules) rescueAfter(p *game.Player, hits [2]threat, ward bool) {
 		}
 		if m.Wind <= 0 {
 			e.State &^= monWindup
+			r.loseTrail(e)
 			r.creditSave(p)
 			continue
 		}
@@ -141,9 +142,25 @@ func (r *Rules) guardImpact(p *game.Player, dmg float32, e *game.Entity) (float3
 	k.Parry = parry{}
 	if mark.Foe == e.ID && math.Abs(mark.At-r.g.Now) < .5/game.Rate && mark.Watch == avoided && (avoided || dressed) {
 		if by := r.playerOf(r.g.Get(mark.By)); by != nil {
+			r.loseTrail(e)
 			r.creditSave(by)
 		}
 		return 0, true
 	}
 	return dmg, avoided
+}
+
+// Losing a windup to a passenger's quick reaction breaks that pursuer's
+// rush. Preserve its own response (flight, whistle, stun) and leave every
+// other attacker free to act. There is no immunity on the player.
+func (r *Rules) loseTrail(e *game.Entity) {
+	if !r.stalkPair() || !r.hardNight() {
+		return
+	}
+	m := mon(e)
+	if m.Mode != modeIn && m.Mode != modeCome {
+		return
+	}
+	m.Stalk = stalkMark{}
+	m.Cool = max(m.Cool, r.d.deck.LostTrail)
 }
