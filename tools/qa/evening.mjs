@@ -27,10 +27,22 @@ try {
     for (let i = 0; i < 600; i++) { const m = await me(), more = p.locator('button.go:visible'); if (!m?.placed) for (const x of await more.all()) if (!(await x.evaluate((e) => !!e.closest('form'), null, { timeout: 300 }).catch(() => true))) await x.click({ timeout: 2000 }).catch(() => {}); if (m?.placed && m.link === 'open') return { ...m, had, sec: ((Date.now() - t) / 1000).toFixed(1) }; await sleep(100); }
     throw new Error(`не вошёл: ${JSON.stringify(await me())}`);
   };
+  // Экран выбора попутчика: один человек берёт первого и едет. После перезагрузки персонаж уже есть, экрана не будет.
+  const pick = async () => {
+    const box = p.locator('.choose'), go = p.locator('.cz-deeds .go'); let took = false;
+    for (let i = 0; i < 300; i++) {
+      if (!(await box.isVisible().catch(() => false))) { if (took || i > 20) return took; await sleep(100); continue; }
+      if (!took) { await p.locator('.cz-zone').first().click({ timeout: 2000 }).catch(() => {}); await sleep(700); }
+      if (await go.isVisible().catch(() => false)) { await go.click({ timeout: 2000 }).catch(() => {}); took = true; }
+      await sleep(500);
+    }
+    throw new Error('экран выбора не отпускает одного игрока');
+  };
   const net = await p.context().newCDPSession(p), slow = (v) => net.send('Network.emulateNetworkConditions', { offline: false, latency: v ? 5 : 0, downloadThroughput: v, uploadThroughput: v }); await net.send('Network.enable'); await slow(8e6); // как домашний Wi-Fi, 64 Мбит/с
   const t0 = Date.now(); await p.goto(url, { timeout: 60000 }); const a = await enter('Гість'); await slow(-1);
   console.log(`вошёл за ${((Date.now() - t0) / 1000).toFixed(1)} с: глава ${a.chapter}, вагон ${a.frame}${early ? ', нажал ещё во время загрузки' : ''}`);
-  await sleep(1000);
+  console.log((await pick()) ? 'персонаж выбран, поехали' : 'экрана выбора не было');
+  await sleep(1500); Object.assign(a, await me());
   let far = 0, b = a; for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) { await p.keyboard.down(k); await sleep(900); await p.keyboard.up(k); await sleep(200); b = await me(); far = Math.max(far, Math.hypot(b.x - a.x, b.z - a.z)); if (far > 0.8) break; }
   if (far < 0.5) throw new Error(`не ходит: сдвинулся на ${far.toFixed(2)} м`);
   console.log(`прошёлся: ${far.toFixed(2)} м, вагон ${b.frame}`);

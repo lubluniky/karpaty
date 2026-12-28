@@ -256,6 +256,11 @@ func (r *Rules) begins(s *scene, p *game.Player) {
 	if r.s.Fired["scene:"+s.id] {
 		return
 	}
+	// The milepost opens a window for the conversation. A guest may
+	// arrive later, or never make it onto the roof on this journey.
+	if s.id == "roof" && (r.past(s.Until) || r.onRoofNow() == 0) {
+		return
+	}
 	r.s.Fired["scene:"+s.id] = true
 	k := talk{Scene: s.id, Pri: max(s.Pri, 3), At: r.g.Now + float64(s.Delay), Till: r.g.Now + float64(s.Delay) + 150}
 	if s.kind != "" {
@@ -479,6 +484,18 @@ func (r *Rules) leaving() bool {
 	return q != nil && q.Steps[s.Step].What == "throttle"
 }
 
+// A climber may have slipped off or reached a window since the last
+// knock, even in the same tick. The director counts before that move.
+func (r *Rules) onRoofNow() int {
+	n := 0
+	for _, e := range r.mons {
+		if e.HP > 0 && e.Frame != 0 && mon(e).Mode == modeRoof {
+			n++
+		}
+	}
+	return n
+}
+
 // speak gives the air to the next one.
 func (r *Rules) speak(fight bool) {
 	a, now := &r.s.Air, r.g.Now
@@ -488,6 +505,7 @@ func (r *Rules) speak(fight bool) {
 		stale := now > k.Till && k.Line == 0 || k.Of != "" && !r.pending(k.Of) ||
 			k.Name == "remind" && k.Of != "" && now-r.worked < 2 || // they are about it already
 			k.Name == "long_stop" && r.leaving() ||
+			(k.Name == "roof" || k.Scene == "roof") && r.onRoofNow() == 0 ||
 			r.moving() && strings.HasPrefix(k.Key, "vira.help.") && r.onRoad(k.Of) // they do not stand any more
 		if k.Scene != "" {
 			s := r.talker.byID[k.Scene]
@@ -558,6 +576,10 @@ func (r *Rules) speak(fight bool) {
 		l := r.talker.often[k.Name].Lines
 		key = l[a.Turn[k.Name]%len(l)]
 		a.Turn[k.Name]++
+		if key == "vira.roof.2" && r.onRoofNow() != 3 { // "There are three of them."
+			key = l[a.Turn[k.Name]%len(l)]
+			a.Turn[k.Name]++
+		}
 	}
 	a.Said[k.Name] = now
 	r.say("vira", key, 0, k, fight)

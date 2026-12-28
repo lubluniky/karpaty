@@ -8,6 +8,7 @@ import type { ActorView, Art, Lod, MonsterView, PartnerView, PropView } from './
 import { Apart } from './apart.ts';
 import { Bed } from './bed.ts';
 import { BUILDS, PEACE, PROPS } from './data.ts';
+import { passage } from './passage.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
 import { SEAT } from './camera.ts';
@@ -138,6 +139,7 @@ export class Beings {
         if (dead) { const m = v.actor as MonsterView; m.rail ??= world.data.rail; m.gap = e.value; }
         const every = v.partner || dead || lod === 0 ? 1 : lod === 1 ? 2 : 4; if ((this.frame + v.tick) % every === 0) { v.actor.update(v.acc, lod); v.acc = 0; if (v.near) this.keepFace(v, g); }
         v.way += e.speed * dt / (e.speed > 4 ? 1.35 : 0.8); const foot = Math.floor(v.way); if (foot !== v.foot) { v.foot = foot; if (far < 26 && !dead) this.onFoot?.(v, e.speed > 4); }
+        if (s.chapter === PEACE && v.name === 'controller') passage(world, e.type, e.state);
         if (!v.partner && (far < 30 || dead)) { const m = v.actor as MonsterView; if (m.look) { if (a === Anim.die) m.look(null); else if (LED.has(v.name)) this.glare(e, m, g); else { this.p.set(cam.x, cam.y, cam.z); if (g) this.p.applyMatrix4(this.inv.copy(g.matrix).invert()); this.p.sub(v.root!.position).applyAxisAngle(UP, -v.root!.rotation.y); m.look(this.p); } } }
         if (v.partner) this.mateLook(v, v.partner, dt); else if (a !== Anim.die && (e.state & 1) === 0 && s.chapter !== PEACE && v.d2 < threat) threat = v.d2;
       } else if (v.prop) {

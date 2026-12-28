@@ -16,7 +16,7 @@
     "rescue": 14, "recovery": 45
   },
   "stalk": {
-    "yardContacts": 3, "trail": 35, "noise": 18, "follow": 1, "learn": 0.25, "near": 9,
+    "yardContacts": 3, "calmContacts": 2, "trail": 35, "noise": 18, "follow": 1, "learn": 0.25, "near": 9,
     "side": 4, "turn": 0.3, "warning": 0.3, "rush": 2.4, "listen": 0.5,
     "lunge": 3.9, "spring": 0.4, "recoil": 3.1
   },

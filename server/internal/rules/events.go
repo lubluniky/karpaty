@@ -20,6 +20,7 @@ type eventState struct {
 	Noticed, Found   bool
 	Light, Gap       float64
 	Chests, Answered bool
+	ChestHint        bool `json:",omitzero"`
 	Offer            [2]uint8
 	Platform         uint8 // one-based, zero until the first offer
 	Taken            bool
@@ -44,10 +45,10 @@ type glassMode struct {
 
 type eventDef struct {
 	Cache struct {
-		Spots               [3][2]string
-		Face, Range, Notice float32
-		Hold, Grace         float64
-		Coal, Bandage       uint16
+		Spots                         [3][2]string
+		Face, SignBack, Range, Notice float32
+		Hold, Grace                   float64
+		Coal, Bandage                 uint16
 	}
 	Chest struct {
 		Range float32
@@ -66,7 +67,7 @@ type eventDef struct {
 
 func (d *eventDef) validate(all *data) error {
 	c, h, g := d.Cache, d.Heat, d.Glass
-	if c.Notice < c.Range || c.Face <= 0 || c.Range <= 0 || c.Hold <= 0 || c.Grace < 0 || c.Coal == 0 || c.Bandage == 0 || d.Chest.Range <= 0 || d.Chest.Hold <= 0 ||
+	if c.Notice < c.Range || c.Face <= 0 || c.SignBack <= 0 || c.Range <= 0 || c.Hold <= 0 || c.Grace < 0 || c.Coal == 0 || c.Bandage == 0 || d.Chest.Range <= 0 || d.Chest.Hold <= 0 ||
 		h.Fire <= 0 || h.Range <= 0 || h.Stamina <= 0 || h.Warmth <= 0 || d.Guard <= 0 || g.Quiet <= 0 || g.Hold <= 0 || g.Rest <= 0 || g.Range <= 0 || g.Answer <= 0 ||
 		g.Calm.Time <= g.Hold || g.Hard.Time <= g.Hold || g.Calm.Damage < 1 || g.Hard.Damage < 1 {
 		return fmt.Errorf("night-events.json: missing or invalid event settings")
@@ -109,10 +110,16 @@ func (r *Rules) eventLight(i int, e *game.Entity, reach float32) bool {
 		return false
 	}
 	if e.Frame == 0 {
-		// The map points are inside the solid model (2.5 cm for the
-		// stove). Trace to its front face, keeping aim and range on the prop.
+		// Aim and range use the map point inside the solid prop. Trace
+		// just outside its surface. Only the free-standing sign glints
+		// on both sides. Its point is 1 cm behind the front, 13 from the back.
 		sy, cy := math.Sincos(float64(e.Yaw))
-		face := game.Entity{WX: e.WX + r.d.events.Cache.Face*float32(sy), WZ: e.WZ + r.d.events.Cache.Face*float32(cy)}
+		nx, nz := float32(sy), float32(cy)
+		offset := r.d.events.Cache.Face
+		if dx*nx+dz*nz > 0 && r.g.World.Chapter == 1 && r.nameOf(e) == "sign" {
+			offset = -r.d.events.Cache.SignBack
+		}
+		face := game.Entity{WX: e.WX + offset*nx, WZ: e.WZ + offset*nz}
 		return r.sees(b.p, &face, d)
 	}
 	return b.p.Y < r.d.train.Frames[e.Frame-1].Roof && r.doorsOpen(e.Frame, b.p.Z, e.Z)

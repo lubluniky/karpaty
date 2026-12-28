@@ -138,6 +138,7 @@ type watcher struct {
 	in   bool
 	last at // of the doorway: the last place on this side
 	had  bool
+	told bool // of the doorway: heard it since they came up to it
 }
 
 type ch5 struct {
@@ -515,18 +516,22 @@ func (c *ch5) doorway(dt float32) {
 			c.bar = 0.6
 		}
 		s, side := r.g.Map.Rail.Near(p.WX, p.WZ), c.side(p)
-		if s < d.S[0]-0.3 || s > d.S[1]+0.3 || max(side-d.D, d.D-side) > 0.7 {
-			w.last, w.had = at{p.X, p.Z}, true
+		off := max(side-d.D, d.D-side)
+		if s < d.S[0]-0.3 || s > d.S[1]+0.3 || off > 0.85 {
+			w.last, w.had, w.told = at{p.X, p.Z}, true, false
 			continue
 		}
+		// The client stops them 5 cm before he would (game/passage.ts), so he bars the way and speaks a
+		// little earlier than he puts anybody back.
 		c.bar = 2
-		if w.had {
+		if h := hero(p); w.had && !w.told && r.g.Now-h.looked > 3 {
+			w.told, h.looked = true, r.g.Now
+			r.emitTo(p, ev{what: proto.WhatSay, src: c.man.ID, dst: p.ID, key: "look.ch5.door", n: 30})
+		}
+		if off > 0.7 {
+			w.last, w.had = at{p.X, p.Z}, true
+		} else if w.had {
 			r.g.Put(p, 0, w.last[0], 0, w.last[1])
-			h := hero(p)
-			if r.g.Now-h.looked > 3 {
-				h.looked = r.g.Now
-				r.emitTo(p, ev{what: proto.WhatSay, src: c.man.ID, dst: p.ID, key: "look.ch5.door", n: 30})
-			}
 		}
 	}
 }

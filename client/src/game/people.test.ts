@@ -18,7 +18,8 @@ function table(...mates: Mate[]) {
   const p = new People(engine, net, art, () => { seen++; });
   return { p, s, log, alive, slow: (w: Promise<void>) => { wait = w; }, say: async (...m: Mate[]) => { s.mates = m; for (const f of on) f(); await tick(); }, seen: () => seen };
 }
-const tick = () => new Promise((r) => setTimeout(r, 20));
+/** Четыре оборота подряд, а не 20 мс разом: замри машина между нашим таймером и таймером людей, один общий сработал бы раньше них. */
+const tick = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 5)); };
 
 test('пока выбирают, не грузим никого; оба взяли — качаем одного второго; поехали — показываем', async () => {
   const t = table(row(1), row(2)); await t.p.go(); assert.equal(t.p.busy, true);

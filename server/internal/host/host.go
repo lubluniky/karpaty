@@ -55,6 +55,7 @@ type Server struct {
 	told     atomic.Int32
 	once     sync.Once
 	packed   Packed
+	holds    holds
 }
 
 // Guest is a player as the door sees them.
@@ -79,12 +80,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	case "/stats":
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
+		v := q.URL.Query()
 		_ = json.NewEncoder(w).Encode(struct {
 			game.Stats
+			*Held
 			Goroutines int    `json:"goroutines"`
 			Build      string `json:"build"`
 			Pid        int    `json:"pid"`
-		}{game.Look(), runtime.NumGoroutine(), s.packed.Build, os.Getpid()})
+		}{game.Look(), s.holds.see(v.Get("hold"), v.Get("seat"), time.Now()), runtime.NumGoroutine(), s.packed.Build, os.Getpid()})
 	default:
 		if s.Personal != nil && strings.HasPrefix(q.URL.Path, own.Prefix) {
 			s.Personal.ServeHTTP(w, q)
