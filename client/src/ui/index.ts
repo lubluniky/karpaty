@@ -12,7 +12,7 @@ import { createChoose } from './choose.ts';
 import { createGate } from './gate.ts';
 import { createPapers } from './papers.ts';
 import { createAway } from './away.ts';
-import { createOffers } from './offer.ts';
+import { createOffers } from './chests.ts';
 import { createStrike } from './strike.ts';
 import { Warn } from './side.ts';
 import * as resume from './resume.ts';
