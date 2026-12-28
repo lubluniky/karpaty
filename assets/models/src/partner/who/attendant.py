@@ -11,5 +11,5 @@ WHO = dict(sex="female", age=.46, height=1.67, weight=-.06, muscle=0., skin="mid
  posture=dict(spine=(-2, 0, 0), chest=(-4, 0, 0), neck=(3, 0, 0), head=(2, 0, 0)),
  jacket=dict(style="plain", hem=.800, ease=.032, sleeve=.021, depth=.124, collar=.046, collar_r=.078, close="buttons", rib=False, pockets=((.094, .915, .050, .044),), belt=1.065, grow=.014, press=1., bend=12., grav=.18), waist=.160,
  parts=dict(jacket="wear_f:coat", hood=None, hat=None, pack=None, jeans="wear_f:legs"), cut="wear_f:covered", shaft=.33, hair="wear_f:band", picture="wear_f:pic_attendant",
- extra=[dict(name="skirt", make="wear_f:skirt", tris=1000, dens=.85, weights="wear_f:skirt_w", grp=4), dict(name="kerchief", make="wear_f:kerchief", tris=1350, dens=1.05, weights="wear_f:kerchief_w", grp=3)],
- paint=dict(jacket="wear_f:uniform", jeans="wear_f:tights_c", skirt="wear_f:skirt_c", kerchief="wear_f:kerchief_c"), tris=dict(head=2550, jacket=2500, jeans=420, boots=900))
+ extra=[dict(name="skirt", make="wear_f:skirt", tris=1000, dens=.85, weights="wear_f:skirt_w", grp=4), dict(name="petti", make="wear_f:petti", tris=280, dens=.42, weights="wear_f:petti_w", grp=3, ao=.86), dict(name="kerchief", make="wear_f:kerchief", tris=1350, dens=1.05, weights="wear_f:kerchief_w", grp=3)],
+ scalp="wear_f:scalp", tan=(.85, .77, .67), paint=dict(jacket="wear_f:uniform", jeans="wear_f:tights_c", skirt="wear_f:skirt_c", petti="wear_f:petti_c", kerchief="wear_f:kerchief_c"), tris=dict(head=2550, jacket=2500, jeans=420, boots=900))
