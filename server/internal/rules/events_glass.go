@@ -43,6 +43,7 @@ func (r *Rules) endGlass(w *game.Entity) {
 
 func (r *Rules) clearGlass(w *game.Entity, p *game.Player) {
 	r.endGlass(w)
+	r.nightEnd(3, true)
 	r.s.Night.Rest = max(r.s.Night.Rest, r.g.Now+r.d.events.Glass.Rest)
 	r.emit(ev{what: proto.WhatToast, key: "hint.night_glass", at: w})
 	r.log("night:clear", p)
@@ -60,6 +61,7 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 		w := r.g.Get(s.Window)
 		if !pair || w == nil || !r.glassLive(w) {
 			r.endGlass(w)
+			r.nightEnd(3, false)
 			r.log("night:cancel", nil)
 			return
 		}
@@ -94,6 +96,7 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 			if w.HP < hp || fixed(w).Boards < boards {
 				r.emit(ev{what: proto.WhatToast, key: "hint.night_crack", at: w})
 			}
+			r.nightEnd(3, false)
 			r.log("night:miss", nil)
 		}
 		return
@@ -107,8 +110,9 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 		return
 	}
 	if s.At == 0 {
-		s.At = r.pick(span)
-		s.Pick = r.g.Rand.Int()
+		rng := r.drawNight(3)
+		s.At = span[0] + (span[1]-span[0])*rng.Float32()
+		s.Pick = rng.Int()
 	}
 	if r.s.Phase == proto.PhaseDepart || r.s.Phase == proto.PhaseRide {
 		s.Riding += dt
@@ -136,5 +140,8 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 	}
 	key := [2]string{"hint.night_home", "hint.night_shop"}[w.Frame-2]
 	r.emit(ev{what: proto.WhatToast, key: key, at: w})
+	if !r.s.Deck.Legacy {
+		r.nightSeen(3)
+	}
 	r.log("night:glass", nil)
 }

@@ -119,14 +119,17 @@ func (r *Rules) eventLight(i int, e *game.Entity, reach float32) bool {
 }
 
 func (r *Rules) eventTick(dt float32) {
+	r.dealNight()
 	r.guardFx()
-	if r.g.World.Chapter > 3 {
+	if r.g.World.Chapter > 4 {
 		return
 	}
 	pair := r.eventPair()
-	r.cacheTick(pair, float64(dt))
-	if r.g.World.Chapter <= 2 {
-		r.chestTick(pair, float64(dt))
+	if r.dealt(1) || r.s.Deck.Legacy && r.g.World.Chapter <= 3 {
+		r.cacheTick(pair, float64(dt))
+	}
+	r.chestTick(pair, float64(dt))
+	if r.dealt(3) || r.s.Deck.Legacy && r.g.World.Chapter <= 2 {
 		r.glassTick(pair, float64(dt))
 	}
 }
@@ -152,7 +155,7 @@ func (r *Rules) cacheTick(pair bool, dt float64) {
 	// save before they have the tool. A restored RNG starts at a new seed.
 	ids := d.Cache.Spots[r.g.World.Chapter-1]
 	if pair && s.Cache == 0 {
-		i := r.g.Rand.Intn(len(ids))
+		i := r.drawNight(1).Intn(len(ids))
 		e := r.prop(ids[i])
 		if e == nil {
 			e = r.prop(ids[1-i])
@@ -168,6 +171,9 @@ func (r *Rules) cacheTick(pair bool, dt float64) {
 		return
 	}
 	if !pair || !r.cacheOpen() {
+		if r.s.Fired["depart"] {
+			r.nightEnd(1, false)
+		}
 		s.Light, s.Gap = 0, 0
 		if e.Fx == 20 {
 			e.Fx = 0
@@ -176,6 +182,9 @@ func (r *Rules) cacheTick(pair bool, dt float64) {
 	}
 	if !s.Noticed {
 		s.Noticed = true
+		if !r.s.Deck.Legacy {
+			r.nightSeen(1)
+		}
 		key := "hint.night_together"
 		if r.g.World.Chapter == 1 {
 			key = "hint.night_sign"
@@ -210,6 +219,7 @@ func (r *Rules) cacheTick(pair bool, dt float64) {
 		return
 	}
 	s.Found, e.Fx = true, 0
+	r.nightEnd(1, true)
 	for _, p := range r.g.Players {
 		if p.Hero == 0 {
 			r.gain(p, d.coal, d.Cache.Coal)
