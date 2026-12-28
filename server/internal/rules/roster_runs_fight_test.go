@@ -308,3 +308,42 @@ func TestRosterReactFightMoving(t *testing.T) {
 		t.Fatalf("missed sound in moving car, angle %.2f", r.turn(p.Entity, e.WX, e.WZ))
 	}
 }
+
+// A fight may leave the player next to the step, in the last cell
+// of the yard. Reproduce the actual approach with its navigation cache.
+func TestRosterReactBoard(t *testing.T) {
+	o := rosterRow{Ch: 2, Pair: 10, Seed: 73, Mode: 2, React: true, Ability: true, Skill: [2]float64{.5, .5}, Limit: 40 * 60}
+	o.play(t)
+	if !o.Done || o.Timeout {
+		t.Fatalf("did not depart: %s after %.1f min, falls=%d", o.Stuck, o.Min, o.Falls)
+	}
+}
+
+// One walker, no opponents and no ability presses. Like the approach
+// during play, first route to a cell beside the train, then board.
+func TestRosterReactLastStep(t *testing.T) {
+	for _, goal := range [][2]float32{{2.50, 144.50}, {1.50, 144.50}, {1.50, 143.50}, {1.50, 145.50}, {2.50, 143.50}, {2.50, 145.50}} {
+		c := newCh2(t, 73, 1, "")
+		w := c.w[0]
+		o := rosterRow{Ch: 2, React: true}
+		o.combat(w.bot)
+		if err := c.g.Advance(); err != nil {
+			t.Fatal(err)
+		}
+		c.g.Put(w.p, 0, 7.50, 0, 144.50)
+		c.g.Go(w.p.Entity, goal[0], goal[1], 1, 1.0/game.Rate)
+		c.g.Put(w.p, 0, 2.50, 0, 144.50)
+		for range game.Rate {
+			if err := c.g.Advance(); err != nil {
+				t.Fatal(err)
+			}
+			w.goTo(1, .3, -1.8, .4, true)
+			if w.p.Frame == 1 {
+				break
+			}
+		}
+		if w.p.Frame != 1 {
+			t.Errorf("from %v did not board: %.3f %.3f", goal, w.p.X, w.p.Z)
+		}
+	}
+}

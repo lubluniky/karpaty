@@ -231,6 +231,19 @@ func (w *walker) goTo(frame uint8, x, z, near float32, run bool) bool {
 			}
 		}
 		if d < 1.2 {
+			// A cached route to a nearby goal can lead back to the middle
+			// of the last cell, outside boarding range. Walk the last half
+			// metre towards the step itself, with normal collision checks.
+			if w.combat != nil && d >= 0.7 {
+				speed := min(w.r.d.Hero.Walk, p.SpeedK*game.RunSpeed)
+				dx, dz := tx-p.X, tz-p.Z
+				k := speed / game.Rate / d
+				nx, ny, nz := w.g.PreviewStep(p.Entity, dx*k, dz*k)
+				if hyp(tx-nx, tz-nz) < d && hyp(nx-p.X, nz-p.Z) <= speed/game.Rate+0.001 {
+					w.g.Walk(p, 0, nx, ny, nz, float32(math.Atan2(float64(dx), float64(dz))))
+					return false
+				}
+			}
 			return w.step(frame, x, z, near, run)
 		}
 	}
