@@ -76,7 +76,27 @@ q_ = .55 + .30 * (1 - step(v[:, 1], v[:, 1].min() + .02, v[:, 1].min() + .14))  
 for s_ in "lr": W[f"hips"] = W["hips"] + (1 - q_) * W[f"thigh_{s_}"]; W[f"thigh_{s_}"] = W[f"thigh_{s_}"] * q_
 v, f = np.asarray(v, float), np.asarray(f); e = rim(f); iu = {s_: (P[f"hand_{s_}"] - P[f"forearm_{s_}"]) / np.linalg.norm(P[f"hand_{s_}"] - P[f"forearm_{s_}"]) for s_ in "lr"}
 into = lambda p: -ax if (p - c) @ ax > .03 and abs(p[0]) < .13 else np.array([0, 1., 0]) if abs(p[0]) < .24 * K and p[1] < jk["v"][:, 1].min() + .08 else -iu["l" if p[0] > 0 else "r"]
-v2, lq = lip(v, f, np.ones(len(v), bool), into, .020, .010); parts.append(Part("jacket", v, f, CLOTH, 1., high="jacket", W=W, grp=0)); W_ = {b: np.r_[a, a[e]] for b, a in W.items()}; u = np.unique(lq); r = np.full(len(v2), -1); r[u] = np.arange(len(u)); parts.append(Part("lining", v2[u], r[lq], "body", .55, W={b: a[u] for b, a in W_.items()}))
+def inside(v2, v, f, lq, gap=.007):
+    """Загиб подола держать под лёгкой сеткой куртки: где ткань над кромкой вогнута, прямой загиб вылезал наружу клиньями."""
+    T = BVHTree.FromPolygons(v.tolist(), f.tolist()); e = v[rim(f)]; hem = e[:, 1].min(); e = e[(np.abs(e[:, 0]) < .24 * K) & (e[:, 1] < hem + .08 * K)]; zc = e[:, 2].mean(); v2 = v2.copy(); far = []
+    for i in range(len(v), len(v2)):
+        p = v2[i]
+        if abs(p[0]) > .24 * K or p[1] > hem + .11 * K: continue
+        c0 = np.array([0, p[1], zc]); d = p - c0; r = np.linalg.norm(d); hit = T.ray_cast(c0.tolist(), (d / r).tolist(), .4)[3]
+        if hit is not None and r > hit - gap: v2[i] = c0 + d / r * (hit - gap); far.append(r - hit + gap)
+    t = v[f]; t = t[(t[:, :, 1].max(1) < hem + .16 * K) & (np.abs(t[:, :, 0]).max(1) < .24 * K)]; n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12; w = np.random.default_rng(2).dirichlet((1, 1, 1), 24); lq = np.asarray(lq)
+    for go in range(24):      # между точками загиба ткань тоже бывает вогнута: дожать те треугольники, что ещё видны снаружи
+        L = BVHTree.FromPolygons(v2.tolist(), lq.tolist()); push = {}
+        for x, a in ((x, a) for q, a in zip(t, n) for x in w @ q):
+            _, _, j, d = L.ray_cast((x + a * 2e-4).tolist(), a.tolist(), .03)
+            if j is not None:
+                for i in lq[j]:
+                    if i >= len(v): push[i] = max(push.get(i, 0), d + .002)
+        if not push: break
+        for i, d in push.items(): c0 = np.array([0, v2[i, 1], zc]); q = v2[i] - c0; v2[i] -= q / np.linalg.norm(q) * min(d, .008)
+    print("дожато за", go, "проходов;", end=" ")
+    print("загиб подола под куртку: точек", len(far), "дальше всего мм", round(max(far, default=0) * 1e3, 1)); return v2
+v2, lq = lip(v, f, np.ones(len(v), bool), into, .020, .010); v2 = v2 if O_["legacy"] else inside(v2, v, f, lq); parts.append(Part("jacket", v, f, CLOTH, 1., high="jacket", W=W, grp=0)); W_ = {b: np.r_[a, a[e]] for b, a in W.items()}; u = np.unique(lq); r = np.full(len(v2), -1); r[u] = np.arange(len(u)); parts.append(Part("lining", v2[u], r[lq], "body", .55, W={b: a[u] for b, a in W_.items()}))
 def bones(spec, v, default):
     """Веса части: словарь {кость: вес}, "near" — как у тела под ней, "модуль:функция" f(h, v) -> {кость: веса}."""
     spec = spec or default; one = np.ones(len(v))
@@ -86,6 +106,12 @@ if has("hood"): q = load("hood"); v, f = reduce(q["v"].astype(F32), q["f"], TR["
 def under(v, W):
     """Штаны под курткой ходят вместе с ней: выше подола веса берём у куртки, иначе в шаге пояс вылезает сквозь ткань."""
     p = next(p for p in parts if p.name == "jacket"); hem = O_["jacket"].get("hem", .8); t = step(v[:, 1], (hem - .030) * K, (hem + .004) * K); d, j = cKDTree(p.v).query(v, k=4); w = 1 / (d + 1e-4); w /= w.sum(1)[:, None]; z = np.zeros(len(v)); zp = np.zeros(len(p.v)); return {b: W.get(b, z) * (1 - t) + (p.W.get(b, zp)[j] * w).sum(1) * t for b in {*W, *p.W}}
+def poke(names=("jeans", "lining")):
+    """Что торчит сквозь куртку у подола: доля её точек, перед которыми снаружи до 3 см лежит другая деталь. Норма 0."""
+    p = next(p for p in parts if p.name == "jacket"); t = p.v[p.f]; lo = p.v[:, 1].min(); m = (t[:, :, 1].max(1) < lo + .16 * K) & (np.abs(t[:, :, 0]).max(1) < .24 * K); t = t[m]; n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12; w = np.random.default_rng(1).dirichlet((1, 1, 1), 24); X = np.einsum("kj,tjd->tkd", w, t); r = {}
+    for k in names:
+        q = next(p for p in parts if p.name == k); T = BVHTree.FromPolygons(q.v.tolist(), q.f.tolist()); r[k] = round(100 * float(np.mean([T.ray_cast((x + a * 2e-4).tolist(), a.tolist(), .03)[0] is not None for X_, a in zip(X, n) for x in X_])), 2)
+    print("торчит сквозь подол, % точек:", r)
 q = load("jeans"); keep = q["v"][:, 1] < max(.955, O_["jacket"].get("hem", 0) + .045) * K; hv_, hf_ = take(q["v"], q["f"], keep); v, f = reduce(hv_.astype(F32), hf_, TR["jeans"], 6); v = snap(v, f, hv_, hf_); v = v if O_["legacy"] else v - vnormals(v, f) * (.009 * step(v[:, 1], (O_["jacket"].get("hem", .8) - .010) * K, (O_["jacket"].get("hem", .8) + .008) * K))[:, None]; W = smooth(near(v, (isarm < .05) & (h.v[:, 1] < 1.18 * K)), f, 5); W = W if O_["legacy"] else under(v, W); parts.append(Part("jeans", v, f, "body", .82, high="jeans", W=W, grp=1))
 q = load("boots"); v, f = reduce(q["v"].astype(F32), q["f"], TR["boots"], 6); W = near(v, h.v[:, 1] < (O_["shaft"] + .128) * K); W = {b: (a if b.split("_")[0] in ("foot", "toe", "calf") else a * 0) for b, a in W.items()}; parts.append(Part("boots", v, f, "body", .72, high="boots", W=smooth(W, f, 2), grp=0))
 if has("hat"): q = load("hat"); v, f = reduce(q["v"].astype(F32), q["f"], TR["hat"], 6); f = plug(np.asarray(f)); parts.append(Part("hat", v, f, "body", 1.15, high="hat", W={"head": np.ones(len(v))}, grp=0))
@@ -113,6 +139,7 @@ for s_ in "lr":
 lvv, lff, lT, lFT, _ = human.mhclo(h, "mh/eyelashes/eyelashes02/eyelashes02.mhclo"); lt, ltu = tris(lff), tris(lFT); up = np.array([lvv[t][:, 1].mean() > h.eye["l" if lvv[t][0, 0] > 0 else "r"][0][1] - .004 for t in lt]); lt, ltu = lt[up], ltu[up]; ku = np.unique(np.stack([lt.ravel(), ltu.ravel()], 1), axis=0); ix = {tuple(a): i for i, a in enumerate(ku)}; F_ = np.array([[ix[(a, b)] for a, b in zip(t, q)] for t, q in zip(lt, ltu)]); V_ = lvv[ku[:, 0]]; m = h.v[:, 2] > eyeC[2] - .02; p = Part("lash", V_, F_, uv=lT[ku[:, 1]], W=near(V_, m & (h.v[:, 1] > eyeC[1] - .003), 2)); p.fix = "lash"; p.mat = "hair"; parts.append(p)
 hv_, hf_, hu_, hn_, ht_ = people.pick(O_["hair"])(h); p = Part("hair", hv_, hf_, uv=hu_, n=hn_, W=ht_ if isinstance(ht_, dict) else hair.weights(h, hv_)); p.fix = "hair"; p.mat = "hair"; parts.append(p)
 parts = [p for p in parts if p.name not in O_["hide"]]
+poke()
 print("треугольники", {p.name: len(p.f) for p in parts}, sum(len(p.f) for p in parts))
 # ---------- атлас ----------
 import xatlas
