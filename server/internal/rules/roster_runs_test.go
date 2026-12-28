@@ -13,17 +13,30 @@ import (
 	"karpaty/internal/proto"
 )
 
-// Buttons count requests. Only the server journal confirms a use or a combo.
+// Buttons count requests. Only the journal confirms uses, combos and saves.
+// Buttons are per seat. UsesBy and SavedBy are per character (Who - 1).
 type rosterMeter struct {
 	Buttons              [2]int
 	Uses, Combos, Events int
+	Saved, Ordinary      int
+	SavedBy, UsesBy      [game.Heroes]int
 	Night                map[string]int
 }
 
-func (m *rosterMeter) record(what string) {
+func (m *rosterMeter) record(what string, p *game.Player) {
 	switch {
 	case what == "ability":
 		m.Uses++
+		if p != nil && p.Who > 0 && p.Who <= game.Heroes {
+			m.UsesBy[p.Who-1]++
+		}
+	case what == "saved":
+		m.Saved++
+		if p != nil && p.Who > 0 && p.Who <= game.Heroes {
+			m.SavedBy[p.Who-1]++
+		}
+	case what == "ordinary":
+		m.Ordinary++ // Blows also includes other sources of damage.
 	case what == "combo":
 		m.Combos++
 	case strings.HasPrefix(what, "night:"):
@@ -35,7 +48,7 @@ func (m *rosterMeter) record(what string) {
 func TestRosterRunsMeter(t *testing.T) {
 	m := rosterMeter{Night: map[string]int{}}
 	for _, what := range []string{"ability", "ability", "combo", "ability:held", "combo:echo", "night:offer", "night:offer", "night:take", "nightfall", "hurt"} {
-		m.record(what)
+		m.record(what, nil)
 	}
 	if m.Uses != 2 || m.Combos != 1 || m.Events != 3 || m.Night["night:offer"] != 2 || m.Night["night:take"] != 1 {
 		t.Fatalf("journal counts: %+v", m)
@@ -49,6 +62,9 @@ type rosterRow struct {
 	Who                    [2]uint8
 	Skill                  [2]float64
 	Ability, WaitForThreat bool
+	React                  bool
+	Plan                   [4][2]uint8
+	pending                [2]rosterReaction
 	Limit                  int
 	rosterMeter
 	Done, Timeout       bool
@@ -78,10 +94,17 @@ func (o *rosterRow) choose(t testing.TB, g *game.Game, r *Rules) {
 	}
 }
 
-// Both try together when ready, even if apart. Never consume a random
-// number from either bot or the world to schedule an attempt.
+// No schedule consumes random numbers from either bot or the world.
 func (o *rosterRow) press(g *game.Game, r *Rules) {
-	if !o.Ability || o.Ch == 5 || g.Tick == 0 || g.Tick%game.Rate != 0 || r.quietHands() {
+	if !o.Ability || o.Ch == 5 || g.Tick == 0 {
+		return
+	}
+	if o.React {
+		o.react(g, r)
+		return
+	}
+	// Original policies try together once a second.
+	if g.Tick%game.Rate != 0 || r.quietHands() {
 		return
 	}
 	for _, p := range g.Players {
@@ -123,6 +146,7 @@ var (
 	rosterOut     = flag.String("rosterout", "", "enable TestRosterRuns and write JSONL to this path")
 	rosterPair    = flag.Int("rosterpair", 0, "pair ID in heroes.json (0: all)")
 	rosterMode    = flag.Int("rostermode", 0, "mode 1 or 2 (0: both)")
+	rosterReact   = flag.Bool("rosterreact", false, "react to visible attacks and injuries instead of pressing together")
 	rosterThreat  = flag.Bool("rosterthreat", false, "save the two abilities for a nearby attacker")
 	rosterReverse = flag.Bool("rosterreverse", false, "swap characters between seats")
 	rosterSkill   = flag.Float64("rosterskill", 0.5, "bot skill, 0 to 1")
@@ -138,6 +162,8 @@ var (
 //
 // Add -chruns 1 -rosterpair 6 -rostermode 2 -runsfrom 17 -rosterskill 0.6
 // -rosterskill2 0 -rosterability both to compare two games on one seed.
+// Add -rosterreact for delayed individual reactions. React labels both rows,
+// including the control (Ability=false), and supersedes -rosterthreat.
 func TestRosterRuns(t *testing.T) {
 	if *rosterOut == "" {
 		t.Skip("no -rosterout")
@@ -171,7 +197,7 @@ func TestRosterRuns(t *testing.T) {
 		wg.Go(func() {
 			for row := range jobs {
 				row.play(t)
-				if row.Done && row.Ability && row.Ch < 5 && row.Combos == 0 && (!row.WaitForThreat || row.Uses > 0) {
+				if row.Done && row.Ability && !row.React && row.Ch < 5 && row.Combos == 0 && (!row.WaitForThreat || row.Uses > 0) {
 					t.Errorf("no combo: chapter %d, pair %d, mode %d, seed %d", row.Ch, row.Pair, row.Mode, row.Seed)
 				}
 				mu.Lock()
@@ -191,7 +217,8 @@ func TestRosterRuns(t *testing.T) {
 	}
 	rosterGrid(*runsOf, *rosterPair, *rosterMode, func(row rosterRow) {
 		row.Skill, row.Limit = skill, *rosterLimit
-		row.WaitForThreat = *rosterThreat
+		row.React = *rosterReact
+		row.WaitForThreat = *rosterThreat && !row.React
 		for n := range *runsN {
 			row.Seed = *runsBy + n
 			for _, row.Ability = range use {
