@@ -12,7 +12,7 @@ import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
 
 interface Mark { v: Seen; fx: number; t: number; beat: number; seen: number; near: number; pane: string; /** когда подать голос, −1 — уже */ due: number }
-/** Чемодан на месте сундука: закрытый и раскрытый. Модели и лист те же, что у багажа на полках. */
+/** Чемодан на месте сундука: закрытый и раскрытый. Модели и лист те же, что у багажа на полках. До первого кадра игры видны оба: так их проходит репетиция (cast.ts). */
 interface Box { root: Group; shut: Object3D; open: Object3D; v: Seen | null }
 /** Подпись предложения: рисует интерфейс, место на экране считаем мы. */
 interface Labels { offer?(i: 0 | 1, x: number, y: number, up: number, hot: boolean): void }
@@ -62,7 +62,7 @@ export class Night {
     // Рама приняла удар: стекло вздрогнуло, с дерева слетела пыль, вблизи это чувствуется и телом.
     if (fx === 25 && !late) { this.roll.shiver(e.frame, e.z, 1.6, 0.8); this.art.fx.burst('dust', this.p.set(v.x, v.y + 0.3, v.z), UP); if (v.d2 < 25) this.eyes.shake(0.22); }
   }
-  private say(fx: number, v: Seen): void { this.audio.night?.(fx, { x: v.x, y: v.y, z: v.z }, v.e.frame); }
+  private say(fx: number, v: Seen): void { this.audio.night?.(fx, { x: v.x, y: v.y, z: v.z }, v.e.frame, v.id); }
   private pane(e: NetEntity): string { let best = 0.8, id = ''; for (const w of this.roll.sills(e.frame)) { const d = Math.hypot(w.x - e.x, w.z - e.z); if (d < best) { best = d; id = w.id; } } return id; }
 
   /** То, чего отсветом не покажешь: стекло, фигура за окном, искры. */
@@ -109,7 +109,5 @@ export class Night {
       if (p.edge) this.side[i] = sideOf(a, this.side[i]); else { this.side[i] = 0; this.high[i] = p.y; } ui.offer(i, p.edge ? this.side[i] * 1e4 : p.x, this.high[i], up, held(v!.e.fx));
     }
   }
-  /** Репетиция: оба вида чемодана проходят перед видеокартой под экраном загрузки. */
-  stage(): void { for (const b of this.boxes.values()) b.open.visible = b.shut.visible = b.root.visible = true; }
   dispose(): void { for (const m of this.engine.marks) m.r = 0; for (const b of this.boxes.values()) b.root.removeFromParent(); this.boxes.clear(); this.marks.clear(); }
 }

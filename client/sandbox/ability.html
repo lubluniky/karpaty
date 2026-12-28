@@ -12,7 +12,7 @@ import { createFake } from '../src/game/abilityFake.ts';
 const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? Number(q.get(k)) : d), $ = (id) => document.getElementById(id);
 const names = ['—', 'Остап', 'Назар', 'Марта', 'Левко', 'Орися', 'Ярина'], fake = createFake([num('who', 1), num('mate', 2)]); document.body.classList.toggle('bare', q.has('bare'));
 for (const s of [$('a'), $('b')]) names.forEach((n, i) => i && s.append(new Option(n, i))); $('a').value = fake.who[0]; $('b').value = fake.who[1];
-for (let i = 20; i <= 28; i++) $('night').append(new Option(i, i));
+for (const [a, b] of [[20, 28], [30, 39], [40, 47], [50, 57], [60, 62], [70, 77]]) for (let i = a; i <= b; i++) $('night').append(new Option(i, i));
 const app = await boot($('view'), $('ui'), { auto: true, hero: [0, 0, 0, 1, 0, 1, 1][fake.who[0]], quality: q.get('q') ?? undefined, plain: q.has('plain'), fake: { spot: q.get('spot') ?? 'wagon', speed: num('speed', 0), passengers: num('n', 0), calm: q.has('calm'), chapter: num('ch', 1), who: fake.who, act: (a) => fake.act(a) } });
 fake.join(app.net); { const n = app.net, was = n.update.bind(n); let at = 0; n.update = (t) => { was(t); fake.pose(Math.min(0.05, at ? (t - at) / 1000 : 0)); at = t; }; } app.engine.add({ update: (dt) => fake.update(dt) }); globalThis.karpaty = Object.assign(app, { fake });
 $('mine').onclick = () => { app.game.ability.tap(); }; $('mate').onclick = () => fake.press(1); $('both').onclick = () => { fake.press(1); setTimeout(() => app.game.ability.tap(), 900); };
