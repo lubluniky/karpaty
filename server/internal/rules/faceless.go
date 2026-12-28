@@ -389,6 +389,9 @@ func (r *Rules) fear(e *game.Entity, m *Mon, s sight, dt float32) bool {
 	if m.Light.Flash > r.g.Now {
 		return false // the beam must not turn a standstill into a retreat
 	}
+	if e.Fx == fxCover {
+		dt *= r.d.night.Hard.CoverFear
+	}
 	m.Beam += dt * r.d.md(e.Type).Fear * m.Light.rate()
 	if m.Beam < b.Beam*(1+0.35*float32(min(m.Nerve, 4))) {
 		return false
@@ -532,7 +535,7 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 			return true
 		}
 		m.Wind, m.Cool = 0, d.Cooldown*(0.8+0.6*r.g.Rand.Float32())
-		if far > d.Reach || !level || !r.hurt(p, d.Damage, e) {
+		if far > d.Reach || !level || !r.hurt(p, d.Damage*r.nightDamage(), e) {
 			r.emit(ev{what: proto.WhatMiss, src: e.ID, dst: p.ID})
 		}
 		return true
