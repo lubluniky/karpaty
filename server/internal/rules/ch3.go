@@ -67,6 +67,7 @@ type ch3 struct {
 	item    uint16
 	guests  []string // still to come for the lamp
 	guestAt float64
+	warned  uint16 // who got the first direction at the fork
 	typ     uint16
 	him     *game.Entity
 	mirror  *game.Entity

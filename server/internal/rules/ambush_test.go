@@ -194,3 +194,33 @@ func TestAmbushGalleryWaitsForCover(t *testing.T) {
 		t.Fatal("late approach during the scene")
 	}
 }
+
+func TestAmbushGalleryDirection(t *testing.T) {
+	c := lampParty(t, 2)
+	r := c.r
+	a, b := r.g.Players[0], r.g.Players[1]
+	c.lamp()
+	r.g.Now += c.d.Lamp.Ambush.Gap
+	c.lamp()
+	if len(r.mons) != 2 {
+		t.Fatalf("want two approaches, got %d", len(r.mons))
+	}
+	first, second := r.mons[0].ID, r.mons[1].ID
+	if hero(b).signBy != first || hero(a).signBy != second {
+		t.Fatalf("both entrances need a directional cue: got %d and %d, want %d and %d", hero(b).signBy, hero(a).signBy, first, second)
+	}
+}
+
+func TestAmbushGalleryApart(t *testing.T) {
+	c := lampParty(t, 2)
+	r := c.r
+	a, b := r.g.Players[0], r.g.Players[1]
+	c.lamp()
+	r.g.Put(a, 0, a.WX-r.d.roster.ComboRadius-1, 0, a.WZ)
+	a.Yaw = -1.5
+	r.g.Now += c.d.Lamp.Ambush.Gap
+	c.lamp()
+	if len(r.mons) != 2 || hero(a).signBy != 0 || hero(b).signBy != r.mons[1].ID {
+		t.Fatalf("send directions to the nearby player when apart: %d and %d", hero(a).signBy, hero(b).signBy)
+	}
+}
