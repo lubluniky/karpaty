@@ -63,7 +63,9 @@ def knotat(h): e = eyes(h); K = h.o["height"] / 1.75; return np.array([.066 * K,
 def face_open(h, p):
     """Больше нуля — ткань. Надо лбом видна полоса волос, у щёк край уходит за скулу, под челюстью сходится к узлу."""
     e = eyes(h); K = h.o["height"] / 1.75; y = (p[..., 1] - e[1]) / K; z = (p[..., 2] - e[2]) / K; edge = np.interp(y, [-.16, -.115, -.090, -.050, .0, .040, .070, .100, .13], [.030, .020, -.022, -.046, -.050, -.040, -.022, -.030, -.07]); return (edge - z) * K
-def covered(h, p): return np.where(p[:, 1] > h.rig.pos["neck"][1] + .02, face_open(h, p) - .040, -1.)
+def covered(h, p):
+    """Что спрятано под косынкой: затылок, шея сзади и уши целиком."""
+    K, e, o = h.o["height"] / 1.75, eyes(h), face_open(h, p); ear = (np.abs(p[:, 0]) > .0665 * K) & (np.abs(p[:, 1] - e[1] + .010) < .060) & (p[:, 2] < e[2] - .050); return np.where(p[:, 1] > h.rig.pos["neck"][1] + .02, np.where(ear, o - .006, o - .040), -1.)
 def lowline(h, p):
     """Нижний край косынки: под подбородком по шее, сзади угол платка лежит на спине поверх ворота."""
     K, c = h.o["height"] / 1.75, h.rig.pos["neck"]; f = np.arctan2(p[..., 0] - .010 * K, -(p[..., 2] - c[2] + .01)); return c[1] + .012 * K - .118 * K * np.exp(-(np.abs(f) / .78) ** 1.7)
@@ -72,7 +74,7 @@ def kerchief(who):
     h = human.make(who); K = h.o["height"] / 1.75; P = h.rig.pos; e = eyes(h); f = tris(h.faces); n = vnormals(h.v, f); m = (headmask(h) | (h.W["neck"] > .4)) & (h.v[:, 1] > P["neck"][1] - .03); ear = np.abs(h.v[:, 0]) > .070 * K; m &= ~(ear & (np.abs(h.v[:, 1] - e[1]) < .06)); s_ = .0040; lo, hi = np.array([-.16, P["neck"][1] - .02, e[2] - .30]), np.array([.19, e[1] + .19, e[2] + .09]); g, sh = grid(lo, hi, s_); X, Y, Z = g[..., 0], g[..., 1], g[..., 2]
     top = step(Y, e[1] + .0, e[1] + .06); back = step(-Z, -e[2] + .05, -e[2] + .14); d = gaussian_filter(cloud(h.v[m], n[m], g), 2.6) - (.0085 + .0085 * top + .0040 * back) * K; bun = np.sqrt((X / 1.05) ** 2 + ((Y - e[1] + .012 * K) / 1.0) ** 2 + ((Z - e[2] + .190 * K) / .85) ** 2) - .040 * K; d = sm(d, bun, .045); c = P["neck"]; t = step(-Y, -c[1] - .075 * K, -c[1] + .090 * K); cone = np.hypot(X, Z - c[2] - .012) - (.070 + .070 * t) * K; cone = np.maximum(np.maximum(cone, Y - c[1] - .070 * K), Z - c[2] - .004); A = gaussian_filter(sm(d, cone, .060), .8)
     v, t = mc(A, lo, s_); v, fq = quads(v, t, .0050); v = np.asarray(v); fq = np.array([q if len(q) == 4 else (*q, q[-1]) for q in fq]); v, fq = take(v, fq, (face_open(h, v) > 0) & (v[:, 1] > lowline(h, v)), biggest=True); from partner.cloth import rim; ed = rim(fq); eo = face_open(h, v)[ed]; fr = eo < .010; v[ed[fr], 2] += eo[fr]; v[ed[~fr], 1] = lowline(h, v[ed[~fr]]); v = outside(who, h, v, fq); (v,), t2 = dense([v], fq.tolist(), 1); p0 = v.copy(); nn = vnormals(v, t2); o = face_open(h, p0); kn = knotat(h); q = p0 - kn; r = np.linalg.norm(q, axis=1); th = np.arctan2(q[:, 1], -q[:, 2] - .35 * q[:, 0]); wob = noise(p0, 14, 21, 2)
-    amp = np.exp(-r / (.150 * K)) * .0088 + .0016; fold = np.abs(np.sin(th * 7.5 + 1.6 * wob)) ** .8 * 2 - 1.1; H = amp * fold + .0022 * noise(p0, (20, 34, 20), 22, 2) - .0060 * G(r / .030); lw = p0[:, 1] - lowline(h, p0); cape = step(-p0[:, 1], -c[1] - .06 * K, -c[1] + .03 * K) * step(-p0[:, 2], -c[2] - .01, -c[2] + .05); fi = np.arctan2(p0[:, 0], -(p0[:, 2] - c[2])); H = H + cape * (.0052 * np.abs(np.sin(fi * 6.5 + 1.2 * wob)) - .0015); o = np.minimum(o, lw + .001); hemm = .0016 * step(-o, -.011, -.008); v = v + nn * (H + hemm)[:, None]; parts = [(v, t2, p0, np.abs(o - .010), np.full(len(v), 50), np.maximum(o, 0))]
+    amp = np.exp(-r / (.170 * K)) * .0115 + .0018; fold = np.abs(np.sin(th * 7.5 + 1.6 * wob)) ** .8 * 2 - 1.1; H = amp * fold + .0012 * noise(p0, (20, 34, 20), 22, 2) - .0060 * G(r / .030); lw = p0[:, 1] - lowline(h, p0); cape = step(-p0[:, 1], -c[1] - .06 * K, -c[1] + .03 * K) * step(-p0[:, 2], -c[2] - .01, -c[2] + .05); fi = np.arctan2(p0[:, 0], -(p0[:, 2] - c[2])); H = H + cape * (.0052 * np.abs(np.sin(fi * 6.5 + 1.2 * wob)) - .0015); o = np.minimum(o, lw + .001); hemm = .0016 * step(-o, -.011, -.008); v = v + nn * (H + hemm)[:, None]; parts = [(v, t2, p0, np.abs(o - .010), np.full(len(v), 50), np.maximum(o, 0))]
     # узел и два конца
     T, _ = tree(who, True); lo, hi = kn - .05, kn + .05; g, sh = grid(lo, hi, .0022); q = (g.reshape(-1, 3) - kn - [.010, 0, .004]) / K; a = np.radians(24); x, y, z = q[:, 0], q[:, 1] * np.cos(a) - q[:, 2] * np.sin(a), q[:, 1] * np.sin(a) + q[:, 2] * np.cos(a); A = (np.sqrt((x / .015) ** 2 + (y / .021) ** 2 + (z / .018) ** 2) - 1) * .015 + .0024 * np.sin(np.arctan2(y, z) * 3 + x * 260); v_, f_ = mc(A.reshape(sh), lo, .0022); parts.append((v_, f_, v_ - kn, np.full(len(v_), .05), np.full(len(v_), 51), np.ones(len(v_)) * .05))
     for (dx, dy, dz), wd, b in (((.050, -.112, .040), .031, .5), ((.034, -.088, -.036), .027, -.4)):
@@ -110,19 +112,15 @@ def trousers(who):
     """Брюки общего кроя, пояс убран под куртку."""
     from partner import cloth; cloth.jeans(who); h = human.make(who); K = h.o["height"] / 1.75; hem = h.o["jacket"]["hem"] * K; q = dict(np.load(f"{D}/{who}-jeans.npz")); q["v"] = tuck(h, q["v"], hem - .035 * K, hem + .004); save(who, "jeans", **q)
 def legs(who):
-    """Орися: ноги под юбкой — колготки и голенища сапог до середины икры. Пишется как jeans: общая сборка берёт низ оттуда."""
-    h = human.make(who); K = h.o["height"] / 1.75; f = tris(h.faces); n = vnormals(h.v, f); s_ = .0050; arm = sum(h.W[b] for b in ARMS); parts = []
-    for sx in (1, -1):
-        m = (h.v[:, 0] * sx > 0) & (h.v[:, 1] < .74 * K) & (h.v[:, 1] > .10 * K) & (arm < .3); lo, hi = h.v[m].min(0) - .045, h.v[m].max(0) + .045; lo[1], hi[1] = .075 * K, .70 * K; g, sh = grid(lo, hi, s_); y = g[..., 1]; d0 = cloud(h.v[m], n[m], g); j = max(1, int((.150 * K - lo[1]) / s_)); d0[:, :j] = d0[:, j:j + 1]; d = gaussian_filter(d0, 1.8)
-        an = np.arctan2(g[..., 0] - sx * .09 * K, g[..., 2]); cr = step(-y, -.21 * K, -.13 * K); fold = .0024 * cr * np.sin(y * 2 * np.pi / .036 + 1.9 * np.sin(an + .6 * sx) + sx) * (.6 + .4 * np.cos(an)); top = .360 * K + .012 * np.cos(an); shaft = d - (.0105 + .0045 * step(y, .24 * K, .35 * K) + .008 * cr) * K - fold; leg = d - .0028; A = np.where(y < top, shaft, leg); v, t = mc(A, lo, s_); v, t = take(v, t, (v[:, 1] > .095 * K) & (v[:, 1] < .665 * K), biggest=True); an = np.arctan2(v[:, 0] - sx * .09 * K, v[:, 2]); tp = .360 * K + .012 * np.cos(an); k = np.where(v[:, 1] < tp + .001, 71, 70); parts.append((v, t, np.abs(v[:, 1] - tp), k))
-    o = 0; F_ = []
-    for p in parts: F_.append(p[1] + o); o += len(p[0])
-    v = np.concatenate([p[0] for p in parts]); save(who, "jeans", v=v, f=np.concatenate(F_), p0=v, s=np.concatenate([p[2] for p in parts]), along=v[:, 1], k=np.concatenate([p[3] for p in parts]), edge=v[:, 1] - .095 * K)
+    """Орися: ноги под юбкой в плотных колготках, от сапога до бедра. Пишется как jeans: общая сборка берёт низ оттуда."""
+    h = human.make(who); K = h.o["height"] / 1.75; f = tris(h.faces); n = vnormals(h.v, f); s_ = .0050; arm = sum(h.W[b] for b in ARMS); parts = []; y0 = (h.o["shaft"] - .045) * K
+    for sx in (1, -1): m = (h.v[:, 0] * sx > 0) & (h.v[:, 1] < .74 * K) & (h.v[:, 1] > y0 - .06) & (arm < .3); lo, hi = h.v[m].min(0) - .03, h.v[m].max(0) + .03; lo[1], hi[1] = y0 - .02, .70 * K; g, sh = grid(lo, hi, s_); v, t = mc(gaussian_filter(cloud(h.v[m], n[m], g), 1.2) - .0030, lo, s_); parts.append(take(v, t, (v[:, 1] > y0) & (v[:, 1] < .665 * K), biggest=True))
+    v = np.concatenate([p[0] for p in parts]); save(who, "jeans", v=v, f=np.concatenate([parts[0][1], parts[1][1] + len(parts[0][0])]), p0=v, s=np.full(len(v), .05), along=v[:, 1], k=np.full(len(v), 70), edge=np.ones(len(v)))
 def skirt(who):
     """Орися: прямая суконная юбка ниже колена. Ткань висит на бёдрах, четыре мягкие складки от бедра, симуляция на теле и сапогах."""
     h = human.make(who); K = h.o["height"] / 1.75; f = tris(h.faces); n = vnormals(h.v, f); P = h.rig.pos; arm = sum(h.W[b] for b in ARMS); m = (h.v[:, 1] > .60 * K) & (h.v[:, 1] < 1.02 * K) & (arm < .3); s_ = .0075; y0, y1 = .405 * K, .905 * K; lo, hi = np.array([-.30, .39, -.27]) * K, np.array([.30, .96, .27]) * K; g, sh = grid(lo, hi, s_); X, Y, Z = g[..., 0], g[..., 1], g[..., 2]
     d = gaussian_filter(cloud(h.v[m], n[m], g), 1.6) - .010 * K; hv = h.v[m & (np.abs(h.v[:, 1] - .83 * K) < .02)]; rx, zc = np.abs(hv[:, 0]).max() + .012 * K, .5 * (hv[:, 2].max() + hv[:, 2].min()); rz = .5 * (hv[:, 2].max() - hv[:, 2].min()) + .012 * K; t = step(-Y, -.86 * K, -.40 * K); zl = zc * (1 - t) + .010 * t; an = np.arctan2(X, Z - zl); pl = .0085 * K * t * np.cos(an * 9 + .8 * np.sin(an * 2 + 1)); q = (np.abs(X) / (rx + .022 * K * t)) ** 2.3 + (np.abs(Z - zl) / (rz + .030 * K * t)) ** 2.3; tube = (q ** (1 / 2.3) - 1) * .13 * K - pl; A = np.where(Y > .84 * K, np.minimum(d, tube + (Y - .84 * K) * 1.2), np.minimum(tube, np.where(Y > .74 * K, d, .05))); A = gaussian_filter(A, .8)
-    v, t0 = mc(A, lo, s_); v, fq = quads(v, t0, .0072); v = np.asarray(v); fq = np.array([q if len(q) == 4 else (*q, q[-1]) for q in fq]); v, fq = take(v, fq, (v[:, 1] > y0) & (v[:, 1] < y1), biggest=True); from partner.cloth import rim, cloth; e = rim(fq); e = e[v[e, 1] < .5 * K]; v[e, 1] = y0; import os; os.path.exists(f"{D}/{who}-jeans.npz") or legs(who); L = np.load(f"{D}/{who}-jeans.npz"); hb = (h.v[:, 1] > .55 * K) & (h.v[:, 1] < 1.1 * K) & (arm < .3); hv_, hf_ = take(h.v, f, hb)
+    v, t0 = mc(A, lo, s_); v, fq = quads(v, t0, .0072); v = np.asarray(v); fq = np.array([q if len(q) == 4 else (*q, q[-1]) for q in fq]); v, fq = take(v, fq, (v[:, 1] > y0) & (v[:, 1] < y1), biggest=True); from partner.cloth import rim, cloth; e = rim(fq); e = e[v[e, 1] < .5 * K]; v[e, 1] = y0; import os; os.path.exists(f"{D}/{who}-jeans.npz") or legs(who); B_ = np.load(f"{D}/{who}-boots.npz"); L = np.load(f"{D}/{who}-jeans.npz"); L = dict(v=np.r_[L["v"], B_["v"]], f=np.r_[L["f"], B_["f"] + len(L["v"])]); hb = (h.v[:, 1] > .55 * K) & (h.v[:, 1] < 1.1 * K) & (arm < .3); hv_, hf_ = take(h.v, f, hb)
     wv = cloth(v, fq.tolist(), step(v[:, 1], .80 * K, .86 * K), 40, grow=.035, mass=.35, bend=2.2, stiff=24., body=(np.r_[hv_, L["v"]], np.r_[hf_, L["f"] + len(hv_)].tolist()), gap=.004, quality=5); (wv, p0), t2 = dense([wv, v], fq.tolist(), 1); y = p0[:, 1]; side = np.where(np.abs(p0[:, 2] - zc) < .03, np.abs(p0[:, 2] - zc), .05); wv = tuck(h, wv, h.o["jacket"]["hem"] * K - .030 * K, h.o["jacket"]["hem"] * K + .006); save(who, "skirt", v=wv, f=t2, p0=p0, s=side, along=y, k=np.zeros(len(p0), int), edge=y - y0)
 def skirt_w(h, v):
     """Юбка идёт за бёдрами: спереди и сзади плавно от одной ноги к другой, колено подол не ломает, а чуть уводит."""
@@ -135,7 +133,7 @@ def scarf(who):
     for q in (slice(0, 110), slice(110, 220)): d, i = tubefield(p[m], S[q], np.full(110, .036 * K), np.full(110, .023 * K), [0, 1., 0]); A[m] = np.minimum(A[m], d - .0050 * wob[m])
     v, f = mc(A.reshape(sh), lo, s_); v, f = take(v, f, np.ones(len(v), bool), biggest=True); (v,), f = dense([v], f.tolist(), 1) if len(f) < 60000 else ((v,), f); d, i = cKDTree(S).query(v, workers=4); nn = vnormals(v, f); an = np.arctan2(v[:, 1] - S[i, 1], ((v - S[i]) * out[i]).sum(1)); rib = np.cos(an * 11 + .8 * noise(v, 12, 32, 2)); fold = noise(np.stack([a[i] * .03, an * .05, 0 * an], 1), (24, 30, 1), 33, 2); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(S, axis=0), axis=1))][i]; v = v + nn * (.0016 * rib + .0050 * fold)[:, None]; parts = [(v, f, np.stack([an * .03, L, 0 * L], 1), np.abs(an * 11 / np.pi - np.round(an * 11 / np.pi)) * .01, np.full(len(v), 60), np.full(len(v), .2))]
     ax = lambda p: np.array([p[0] * .5, min(p[1], P["upperarm_l"][1] - .02 * K), P["chest"][2]])
-    for way, wd in (([(-.030, 1.475, .100), (-.052, 1.42, .16), (-.062, 1.33, .18), (-.066, 1.22, .19), (-.070, 1.115, .19)], .048), ([(.050, 1.47, -.105), (.070, 1.41, -.16), (.078, 1.33, -.18), (.080, 1.245, -.18)], .044)):
+    for way, wd in (([(-.030, 1.475, .100), (-.052, 1.42, .16), (-.062, 1.33, .18), (-.066, 1.22, .19), (-.070, 1.115, .19)], .048), ([(.040, 1.515, -.085), (.066, 1.43, -.15), (.078, 1.33, -.18), (.080, 1.245, -.18)], .044)):
         M = smoothline(np.array(way) * K, 70); M[4:] = onto(T, M[4:], ax, .0030); M = gaussian_filter1d(M, 2.4, axis=0, mode="nearest"); O = np.array([ax(q) for q in M]); nr = gaussian_filter1d(unit(M - O), 3, axis=0); w = wd * K * np.interp(np.linspace(0, 1, 70), [0, .15, .5, 1], [.55, .80, 1., 1.06]); v_, f_, p_ = ribbon(M, nr, w, .0100 * K, m=41, crown=.45); up = p_[:, 2] > .05; no = vnormals(v_, f_); rb = np.cos(p_[:, 0] * 2 * np.pi / .0085); v_ = v_ + no * (np.where(up, .0014 * rb + .0040 * noise(v_, (26, 9, 26), 34, 2), 0))[:, None]; L = p_[:, 1].max(); parts.append((v_, f_, p_, np.abs((p_[:, 0] / .0085) % 1 - .5) * .01, np.full(len(v_), 60), L - p_[:, 1]))
         for j in range(9):      # бахрома кистями
             u = (j - 4) / 4.4; b = M[-1]; tg = unit(M[-1] - M[-4]); sd = np.cross(tg, nr[-1]); q0 = b + sd * u * w[-1] + nr[-1] * .004; S2 = onto(T, smoothline([q0 - tg * .004, q0 + tg * .022 + sd * .002 * np.sin(j * 2.1), q0 + tg * .046 + sd * .005 * np.sin(j * 3.7)], 9), ax, .0045); v_, f_, p_ = ribbon(S2, np.broadcast_to(nr[-1], S2.shape), np.linspace(.0040, .0052, 9), .0050, m=5, crown=.8); parts.append((v_, f_, p_, np.full(len(v_), .05), np.full(len(v_), 61), .046 - p_[:, 1]))
@@ -151,7 +149,7 @@ def tint(col, grey, seed=3, size=512):
     """Лист прядей из vira/updo.py, перекрашенный: grey — сколько седых прядей."""
     from vira import updo; a = updo.picture(size, size, seed); lum = a[..., :3] @ np.array([.3, .59, .11]); l0 = np.median(lum); k = np.clip((lum / l0 - .72) / .9, 0, 1)[..., None] * grey; c = np.clip(np.array(col) * (lum / l0)[..., None] ** 1.15, 0, 1); return np.clip(c * (1 - k) + k * np.array([.66, .645, .62]) * np.clip(lum / l0, .5, 1.3)[..., None], 0, 1), a[..., 3]
 def pic_medic(S, col): return tint(col, .06, 3, S)
-def pic_attendant(S, col): return tint(col, .85, 5, S)
+def pic_attendant(S, col): return tint(col, .46, 5, S)
 def pic_traveller(S, col): return tint(col, .14, 7, S)
 def comb(h, V, F, C, seed=5, vol=.0085, lock=.0034):
     """Живой зачёс: крупные пряди от лба к узлу, объём на темени, у самой кромки волосы лежат плотно. Нормали по новой форме, шов развёртки не виден."""
@@ -169,8 +167,13 @@ def join(ps):
     return np.concatenate([p[0] for p in ps]), np.concatenate(F), np.concatenate([p[2] for p in ps]), np.concatenate([p[3] for p in ps])
 def wisps(h, ways):
     """Выбившиеся пряди: (точки от середины глаз, полуширина). Висят от виска вдоль щеки, к концу сходят на нет."""
-    e, K = eyes(h), h.o["height"] / 1.75; out = []
-    for i, (w, wd) in enumerate(ways): S = smoothline(e + np.array(w) * K, 7); u = np.linspace(0, 1, 7); q = wd * K * np.interp(u, [0, .25, .7, 1], [.55, 1., .8, .10]); out.append(strand(S, q, q * .35, 4, .1 + .17 * i % .8, .25 + .17 * i % .8, side=(.45, 0, .9)))
+    e, K = eyes(h), h.o["height"] / 1.75; out = []; from mathutils.bvhtree import BVHTree; hd = h.W["head"] + h.W["neck"] + h.W["jaw"]; T = BVHTree.FromPolygons(h.v.tolist(), [tuple(map(int, f)) for f in h.faces if hd[list(f)].min() > .5])
+    for i, (w, wd) in enumerate(ways):
+        S = smoothline(e + np.array(w) * K, 7)
+        for j, p in enumerate(S):      # прядь лежит на коже снаружи, а не тонет в виске
+            o = np.array([0, p[1], e[2] - .075]); dr = unit(p - o); q = T.ray_cast((o + dr * .2).tolist(), (-dr).tolist(), .2)[0]
+            if q is not None: S[j] = o + dr * max(np.linalg.norm(p - o), np.linalg.norm(np.array(q) - o) + .0022 + .0030 * j / 6)
+        u = np.linspace(0, 1, 7); q = wd * K * np.interp(u, [0, .25, .7, 1], [.55, 1., .8, .10]); out.append(strand(S, q, q * .35, 4, .1 + .17 * i % .8, .25 + .17 * i % .8, side=(.45, 0, .9)))
     return out
 def tail(h):
     """Марта: мягкий зачёс и коса до лопаток, перехвачена шнурком, у висков выбились пряди. Коса лежит поверх ворота, а не сквозь него."""
@@ -234,11 +237,8 @@ def skirt_c(p0, s, al, k, e, cav, h):
     """Юбка из того же сукна, что форма, чуть темнее, подшитый край, внизу следы снега и соли."""
     c, r, hh, a, b = weave(p0, s, cav, np.array(h.o["cloth"]) * .88, h, (.34, .38, .48), 820, 190); st = G((e - .030) / .0012); c = c * (1 - .30 * st)[:, None]; hh = hh - .3 * st; salt = np.clip(step(-e, -.11, -.01) * (noise(p0, 18, 191, 3) + .1), 0, 1)[:, None]; return c * (1 - .22 * salt) + .22 * salt * np.array([.46, .46, .47]), r, hh
 def tights_c(p0, s, al, k, e, cav, h):
-    """Плотные шерстяные колготки и голенища сапог: k 71 — кожа с заломами у щиколотки."""
-    a, b = noise(p0, 16, 201, 3), noise(p0, 90, 202, 2); rib = np.cos(np.arctan2(p0[:, 0] - np.sign(p0[:, 0]) * .09, p0[:, 2]) * 46); c = np.array([.135, .115, .120]) * (1 + .12 * a + .07 * b + .10 * rib)[:, None]; r = np.full(len(c), .93); hh = .12 * rib; m = k == 71; wear = np.clip(-cav * 5, 0, 1)[:, None]; l = np.array(h.o["look"]["boot"]) * (1 + .15 * a + .08 * b)[:, None]; l = l * (1 - .35 * wear) + .35 * wear * np.array([.42, .36, .30]); c[m] = l[m]; r[m] = np.clip(.46 + .12 * a + .08 * b, .28, .8)[m]; hh[m] = (.08 * b)[m]; top = m & (s < .0035); c[top] *= .6; return c, r, hh
-def slacks(p0, s, al, k, e, cav, h):
-    """Брюки: ровная шерсть без рыжей строчки, стрелка, низ в грязи."""
-    K = h.o["height"] / 1.75; c, r, hh, a, b = weave(p0, s, cav, h.o["look"]["denim"], h, (.42, .42, .46), 760, 170); cr = G((np.abs(p0[:, 0]) - .105 * K - .05 * (.9 * K - p0[:, 1])) / .0016) * (p0[:, 2] > 0) * step(-p0[:, 1], -.80 * K, -.70 * K); c = c * (1 + .22 * cr)[:, None]; mud = np.clip(step(-p0[:, 1], -.24 * K, -.05 * K) * (.25 + noise(p0, 26, 173, 3)), 0, 1)[:, None]; return c * (1 - .45 * mud) + .45 * mud * np.array([.30, .27, .23]), r, hh
+    """Плотные шерстяные колготки в рубчик."""
+    a, b = noise(p0, 16, 201, 3), noise(p0, 90, 202, 2); rib = np.cos(np.arctan2(p0[:, 0] - np.sign(p0[:, 0]) * .09, p0[:, 2]) * 46); return np.array([.135, .115, .120]) * (1 + .12 * a + .07 * b + .10 * rib)[:, None], np.full(len(p0), .93), .12 * rib
 def fleece_c(p0, s, al, k, e, cav, h):
     """Овчина: завитки, свалявшиеся впадины темнее и желтее."""
     a, b, d = noise(p0, 24, 181, 3), noise(p0, 230, 182, 3), noise(p0, 620, 183, 2); pit = np.clip(cav * 5 - .5 * b, 0, 1)[:, None]; c = np.array(h.o["look"]["knit"]) * (1 + .06 * a + .14 * b + .08 * d)[:, None]; return c * (1 - pit * np.array([.30, .37, .48])), np.full(len(p0), .97), .55 * b + .25 * d
