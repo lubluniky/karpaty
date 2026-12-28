@@ -9,11 +9,12 @@ def lids(p, k, blink=34.):
 def nopack(p):
     """Рюкзак снят: на скамье за спиной спинка."""
     p.scale = {"pack": (.001,) * 3}; return p
-def sockets(r):
+def sockets(r, belt=(-.185, .02, .05)):
     """Гнездо вещи в кулаке: ноль в середине хвата, +Y вещи к большому пальцу (обух топора вверх), -Z (лезвие) от предплечья."""
     r.rot = {}
     for s, x in (("l", 1), ("r", -1)):
         f, h = r.pos[f"fingers_{s}"], r.pos[f"hand_{s}"]; f0 = f - h; f0 = f0 / np.linalg.norm(f0); n0 = np.array([-x * .82, -.35, .10]); n0 = n0 - (n0 @ f0) * f0; n0 /= np.linalg.norm(n0); y = np.cross(f0, n0); y = y if y[2] > 0 else -y; z = -f0; r.bone(f"socket_hand_{s}", f"hand_{s}", h + (f - h) * .92 + n0 * .030); r.rot[f"socket_hand_{s}"] = mat2q(np.stack([np.cross(y, z), y, z], 1))
+    r.bone("socket_belt", "hips", r.pos["hips"] + np.array(belt) * r.k)      # вещь на поясе: справа, поверх одежды, +Y вверх, +Z вперёд
     return r
 def pack(fr, loop, **ev): return dict(dur=(len(fr) - 1) / 30, fps=30, frames=fr, loop=loop, events=ev)
 def lean(r, p0, down=0., fwd=0., pitch=0., chest=0., yaw=0.):
@@ -34,6 +35,7 @@ def moves_(ks, dur, loop): return [keys(min(i / 30, dur), ks) for i in range(int
 SRC = dict(run=("jog", True, dict(out=4, fing="soft", b=34 / 30), {}), crouch=("crouch-walk", True, dict(out=4, fing="soft"), {}), revive=("fixing-kneeling", True, dict(out=4, fing="hold", a=.9, b=5.5), {}), talk=("idle-talking", True, dict(out=5, lift=.02), {}), hit=("hit-chest", False, dict(out=5, fing="soft"), {}))
 WALK = dict(m="walk-relaxed", f="walk-female")
 def all(r, who, only=None):
+    from partner import who as people; who = "m" if people.load(who)["male"] else "f"      # клипов два набора: мужской и женский
     out, pc = {}, {}; k = r.k; need = lambda *n: not only or any(x in only for x in n); say = lambda n, fr, t="": print(f"{n:8s} {(len(fr) - 1) / 30:.2f} с {t}")
     src_ = dict(SRC); src_.update({n: (n[1:], False, dict(out=3), {}) for n in only or () if n[0] == "@"})      # @имя — посмотреть источник как есть
     for n, (s, loop, kw, ev) in src_.items():
