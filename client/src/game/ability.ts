@@ -1,5 +1,5 @@
 /** Вещи попутчиков: нажатие, кнопка, звук и всё, что от них видно в мире. Правила кнопки и окна ответа — press.ts, решает сервер. */
-import type { Group } from 'three';
+import type { Group, Object3D } from 'three';
 import heroes from '@data/heroes.json';
 import type { Intents } from '../input/types.ts';
 import { Do, EventHas, What, type Event } from '../net/proto.gen.ts';
@@ -69,8 +69,8 @@ export class Ability {
     if (e.src === s.me) return; // свой жест и звук были в миг нажатия
     this.audio.ability?.(e.n, false, at, e.frame > 0); (this.beings as { gesture?(e: Event): void }).gesture?.(e); this.gifts.start(1, e.n); this.reply.hear(e.n, s.ping / 1000);
   }
-  /** Репетиция (cast.ts): всё, что вещи покажут в мире, видеокарта видит до первого кадра. Кнопке показывать нечего, эффекты добавят своё. */
-  stage(to: Group): void { void to; }
+  /** Репетиция (cast.ts): всё, что вещи покажут в мире, видеокарта видит до первого кадра. Возвращает, что доделать, когда модели приехали: вещи, которые надо подержать у глаз. */
+  stage(to: Group): () => Object3D[] { return this.gifts.stage(to); }
   private spot(id: number): { x: number; y: number; z: number } | null { const v = this.beings.map.get(id); return v ? { x: v.x, y: v.y + 1.1, z: v.z } : id === this.net.state.me ? { x: this.hero.at.x, y: this.hero.at.y + 1.1, z: this.hero.at.z } : null; }
   /** Где это случилось. Старая точка манка едет вместе с вагоном, поэтому место приходит в его осях. */
   private at(e: Event): { x: number; y: number; z: number } | null {
