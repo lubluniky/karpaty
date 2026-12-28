@@ -21,8 +21,8 @@ interface Bearer { lamp: Lamp; /** секунд от жеста */ t: number; wh
 interface Tip { tip?(out: Vector3): boolean; wrap?(on: boolean): void }
 export class Gifts {
   private readonly pair: readonly [Bearer, Bearer]; private readonly p = new Vector3(); private readonly up = new Vector3(0, 1, 0);
-  constructor(engine: Engine, private readonly net: Net, private readonly art: Art, private readonly beings: Beings, private readonly roll: Rolling, private readonly hero: Hero, private readonly eyes: Eyes, private readonly hands: Tip) {
-    const one = (): Bearer => { const lamp = new Lamp(engine); lamp.color = 0xff7a2e; lamp.range = 3.4; lamp.flicker = 0.35; return { lamp, t: Infinity, who: 0, puff: 0, fx: 0, beam: 0, wide: 0, tied: false }; }; this.pair = [one(), one()];
+  constructor(private readonly engine: Engine, private readonly net: Net, private readonly art: Art, private readonly beings: Beings, private readonly roll: Rolling, private readonly hero: Hero, private readonly eyes: Eyes, private readonly hands: Tip) {
+    const one = (): Bearer => { const lamp = new Lamp(engine); lamp.color = 0xff7a2e; lamp.range = 3.4; lamp.flicker = 0.35; lamp.key = 4; return { lamp, t: Infinity, who: 0, puff: 0, fx: 0, beam: 0, wide: 0, tied: false }; }; this.pair = [one(), one()];
   }
   /** Жест начался: 0 — мой, 1 — напарника. */
   start(side: 0 | 1, who: number): void { const b = this.pair[side]; b.t = 0; b.who = who; b.puff = 0; if (who === SIGNAL) b.beam = sec(SIGNAL); }
@@ -39,7 +39,7 @@ export class Gifts {
       b.wide = dynamo(b.who === SIGNAL ? b.t : Infinity, b.beam); const tied = bound(b.tied, b.fx); if (tied !== b.tied) { b.tied = tied; if (i) (this.beings.mate?.partner as Tip | null | undefined)?.wrap?.(tied); else this.hands.wrap?.(tied); }
       if (b.who === RANGER && b.puff === 0 && b.t >= 0.25 && b.t < 1) { b.puff = 1; this.mouth(i, this.p, this.v); this.art.fx.burst('breath', this.p, this.v); }
       const live = b.fx === STOKER, hot = e && (live || b.who === STOKER) ? ember(b.t, live) : 0;
-      if (hot > 0 || b.lamp.on) { this.palm(i, this.p); this.shine(b.lamp, e?.frame ?? 0, (e?.frame ? 2.6 : 11) * hot, dt); }
+      if (hot > 0 || b.lamp.on) { this.palm(i, this.p); this.shine(b.lamp, e?.frame ?? 0, (e?.frame ? 2.6 : 3.4) * hot, dt); }
       if (hot > 0 && b.who === STOKER && b.puff < PUFFS.length && b.t >= PUFFS[b.puff]!) { if (b.t < SHUT + 0.3) this.art.fx.burst(i ? 'warmth' : 'waft', this.v.copy(this.p).addScaledVector(this.up, 0.1), this.up); b.puff++; }
     }
     const lamp = this.beings.mate?.lamp; if (lamp) lamp.angle = 0.34 * this.cone(1);
@@ -47,17 +47,17 @@ export class Gifts {
   }
   /** Лампа вещи живёт в осях вагона: свет салона на неё места не жалеет, а сквозь стену она не светит. */
   private shine(l: Lamp, frame: number, goal: number, dt: number): void {
-    const g = frame ? this.roll.groups[frame] : undefined; l.parent = g; l.pos.copy(this.p); if (g) g.worldToLocal(l.pos); l.goal = goal; l.update(dt, 16);
+    const g = frame ? this.roll.groups[frame] : undefined; l.parent = g; l.pos.copy(this.p); if (g) g.worldToLocal(l.pos.sub(this.engine.origin)); l.goal = goal; l.update(dt, 16);
   }
   /** Губы и куда дует: свист виден на морозе коротким выдохом. */
   private mouth(i: number, out: Vector3, way: Vector3): void {
     if (i === 0) { way.copy(this.eyes.dir); out.copy(this.eyes.pos).addScaledVector(way, 0.3); out.y -= 0.12; return; }
     const m = this.beings.mate; if (!m) return; const yaw = m.e.wyaw; way.set(Math.sin(yaw), 0.1, Math.cos(yaw)); out.set(m.x, m.y + 1.55, m.z).addScaledVector(way, 0.18);
   }
-  /** Где вещь: своя перед глазами, у напарника в ладони. */
+  /** Где вещь: своя перед глазами, у напарника в ладони. Всё здесь в настоящих координатах, а матрицы движка сдвинуты на origin. */
   private palm(i: number, out: Vector3): void {
     if (i === 0) { if (this.hands.tip?.(out)) return; const e = this.eyes, yaw = this.hero.wyaw; out.copy(e.pos).addScaledVector(e.dir, 0.42); out.x -= Math.cos(yaw) * 0.12; out.z += Math.sin(yaw) * 0.12; out.y -= 0.22; return; }
-    const m = this.beings.mate; if (!m) return; const o = m.partner?.socket?.('gift') ?? m.partner?.socket?.('hand_l'); if (o) { o.getWorldPosition(out); return; }
+    const m = this.beings.mate; if (!m) return; const o = m.partner?.socket?.('gift') ?? m.partner?.socket?.('hand_l'); if (o) { o.getWorldPosition(out).add(this.engine.origin); return; }
     const yaw = m.e.wyaw; out.set(m.x + Math.sin(yaw) * 0.32, m.y + 1.12, m.z + Math.cos(yaw) * 0.32);
   }
   /** Место свиста в осях вагона или земли: вагон едет, и точка едет с ним. */
@@ -69,7 +69,7 @@ export class Gifts {
   private heads(): void {
     const c = this.call; if (!c.on) return; let any = false; const l = this.beings.list;
     for (let i = 0; i < l.length; i++) { const v = l[i]!; if (v.kind !== Kind.monster || !HEARS(v.e.fx) || !v.root) continue; any = true;
-      const m = v.actor as MonsterView | null; if (!m?.look) continue; this.p.set(c.x, c.y, c.z); const g = c.frame ? this.roll.groups[c.frame] : undefined; if (g) g.localToWorld(this.p); v.root.updateWorldMatrix(true, false);
+      const m = v.actor as MonsterView | null; if (!m?.look) continue; this.p.set(c.x, c.y, c.z); const g = c.frame ? this.roll.groups[c.frame] : undefined; if (g) g.localToWorld(this.p); else this.p.sub(this.engine.origin); v.root.updateWorldMatrix(true, false);
       this.p.sub(v.root.getWorldPosition(this.v)).applyQuaternion(v.root.getWorldQuaternion(this.q).invert()); m.look(this.p); }
     if (!any && this.pair[0].t > 8 && this.pair[1].t > 8) c.on = false;
   }
