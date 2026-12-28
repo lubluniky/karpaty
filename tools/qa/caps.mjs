@@ -1,6 +1,6 @@
 // Потолки одной меркой до и после: начало главы, оба экрана, плотность 1,6, q=high. Вызовы, треугольники, видеопамять по кругу взгляда; байты на игрока и процессор сервера за 30 с игры.
 //   node tools/qa/caps.mjs --build before,main --ch 1,2,3,4,5 [--pair 1+4] [--out папка]     итог: таблица и <out>/потолки.jsonl
-//   --fmt bc7 — форматы картинок, как на ПК (без ключа — как на Apple, это колонка iPad в docs/textures.md); --q mid,high; --stops all — ещё и на каждой остановке главы: берётся сохранение въезда, поезд ставится на остановку
+//   --fmt bc7 — форматы картинок, как на ПК (без ключа — как на Apple, это колонка iPad в docs/textures.md); --q mid,high; --stops all — ещё и на каждой остановке главы: берётся сохранение въезда, поезд ставится на остановку; --stops 1 — только эта остановка, если въезд в ту же --out уже мерили
 // Экран выбора есть — берём пару и нажимаем обе вещи посреди замера; нет (сборка до персонажей) — просто едем. Кадры в секунду здесь не меряем: время идёт тактами.
 import { BUILDS, SIZES, Stand, standing } from './stand.mjs';
 import { stats, vram } from './page.mjs';
@@ -13,7 +13,7 @@ const out = resolve(arg('out', join(homedir(), 'ensemble-work/karpaty.shots/chec
 /** Процессорные секунды сервера. */
 const cpu = (pid) => { const t = spawnSync('ps', ['-o', 'cputime=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim().split(':').map(Number); return t.reduce((s, v) => s * 60 + v, 0); };
 let red = 0;
-const fmt = arg('fmt', ''), /** колонки ПК и iPad в docs/textures.md; --mb N — проверить, что счёт умеет краснеть */ MB = Number(arg('mb', fmt === 'bc7' ? 316 : 240)), jobs = []; for (const ch of arg('ch', '1').split(',').map(Number)) for (const build of arg('build', 'main').split(',')) { const n = arg('stops') === 'all' ? JSON.parse(readFileSync(join(BUILDS, build, `data/chapters/ch${ch}.json`), 'utf8')).track.stops.length : 1, qs = arg('q', 'high').split(','); for (const q of qs) jobs.push([ch, build, q, 0]); for (let k = 1; k < n - 1; k++) jobs.push([ch, build, qs.at(-1), k]); /* последняя остановка — конец главы, там уже титр */ if (n > 1 && ch === 4) for (const k of ['chase', 'away']) jobs.push([ch, build, qs.at(-1), k]); }
+const fmt = arg('fmt', ''), /** колонки ПК и iPad в docs/textures.md; --mb N — проверить, что счёт умеет краснеть */ MB = Number(arg('mb', fmt === 'bc7' ? 316 : 240)), jobs = []; for (const ch of arg('ch', '1').split(',').map(Number)) for (const build of arg('build', 'main').split(',')) { if (/^\d+$/.test(arg('stops', ''))) { jobs.push([ch, build, arg('q', 'high').split(',').at(-1), Number(arg('stops'))]); continue; } const n = arg('stops') === 'all' ? JSON.parse(readFileSync(join(BUILDS, build, `data/chapters/ch${ch}.json`), 'utf8')).track.stops.length : 1, qs = arg('q', 'high').split(','); for (const q of qs) jobs.push([ch, build, q, 0]); for (let k = 1; k < n - 1; k++) jobs.push([ch, build, qs.at(-1), k]); /* последняя остановка — конец главы, там уже титр */ if (n > 1 && ch === 4) for (const k of ['chase', 'away']) jobs.push([ch, build, qs.at(-1), k]); }
 for (const [ch, build, q, stop] of jobs) {
   const dir = join(out, `${build}-гл${ch}-${stop}-${q}${fmt && `-${fmt}`}`), entry = join(out, `${build}-гл${ch}.save.json`); let s = null, from = '', where = 'въезд'; mkdirSync(dir, { recursive: true });
   try {

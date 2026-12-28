@@ -1,5 +1,6 @@
 // Живой проход пары персонажей: билет → выбор → занятый → пара → мир → напарник вблизи → нажатие → ответ → связка. Настоящий сервер, касания, снимки обоих экранов по шагам.
 //   node tools/qa/heroes.mjs --pair 1+4 [--build main] [--chapter 3 --save tools/qa/blind-3.json] [--out папка]      --pair 1+4,2+3 несколько подряд, --pair all все пятнадцать
+//   --film 3,4.5,6: ещё снимки через столько секунд после ответа (больше 2,3), связка бывает и с задержкой.
 //   --swap: вторым нажимает первый экран. --q high|mid|low, --dpr 1. Снимки: <out>/<пара>[-глава]/<шаг>-<экран>.jpg, итог строкой и в <out>/итог.jsonl.
 // Код 1: кнопки нет, сервер не принял выбор или нажатие, связка не вышла, на экране нет мира, ошибка страницы.
 import { ending, Stand } from './stand.mjs';
@@ -10,7 +11,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf(`--${k}`); return i < 0 ? d : args[i + 1]; };
 const build = arg('build', 'main'), chapter = Number(arg('chapter', '1')), from = arg('save', ''), root = existsSync(build) ? resolve(build) : join(homedir(), 'ensemble-work/karpaty.shots/stand', build), out = resolve(arg('out', join(homedir(), 'ensemble-work/karpaty.shots/check', build)));
-const all = [1, 2, 3, 4, 5].flatMap((a) => [2, 3, 4, 5, 6].filter((b) => b > a).map((b) => [a, b])), pairs = arg('pair', '1+4') === 'all' ? all : arg('pair', '1+4').split(',').map((p) => p.split('+').map(Number)), swap = args.includes('--swap');
+const all = [1, 2, 3, 4, 5].flatMap((a) => [2, 3, 4, 5, 6].filter((b) => b > a).map((b) => [a, b])), pairs = arg('pair', '1+4') === 'all' ? all : arg('pair', '1+4').split(',').map((p) => p.split('+').map(Number)), swap = args.includes('--swap'), film = arg('film', '').split(',').filter(Boolean).map(Number);
 const number = (a, b) => 1 + all.findIndex(([x, y]) => x === Math.min(a, b) && y === Math.max(a, b));
 
 async function pass(who) {
@@ -39,7 +40,7 @@ async function pass(who) {
     const [a, b] = swap ? [1, 0] : [0, 1], pad = async (i) => need(await s.spot(i, '.pad-ability'), `экран ${i}: кнопки вещи не видно`);
     /* Глава 5 начинается с тишины: вещи молчат, и кнопки их быть не должно. */ const hush = chapter === 5; if (hush) for (const i of [0, 1]) need(!(await s.spot(i, '.pad-ability')), `экран ${i}: тихо, а кнопка вещи на экране`);
     if (!hush && await pad(a)) { await s.tap(a, '.pad-ability'); await s.wait(250); await shot('8-нажатие'); need((await facts())[a].cool > 0, `сервер не принял нажатие персонажа ${who[a]}`); await s.wait(500); await shot('8б-ответь'); }
-    if (!hush && await pad(b)) { await s.tap(b, '.pad-ability'); await s.wait(250); await shot('9-ответ'); need((await facts())[b].cool > 0, `сервер не принял нажатие персонажа ${who[b]}`); await s.wait(600); await shot('10-связка'); const n = number(...who), ear = await Promise.all(s.pages.map((p) => p.evaluate(() => globalThis.ear))), fx = (await facts()).flatMap((x) => [x.fx, x.mateFx]); num.fx = fx; writeFileSync(join(own, 'events.json'), JSON.stringify(ear)); need(ear.every((e) => e.some((q) => q[0] === What.combo && q[3] === n)), `связка ${n} не пришла обоим, fx ${fx}`); await s.wait(1700); await shot('11-после'); }
+    if (!hush && await pad(b)) { await s.tap(b, '.pad-ability'); await s.wait(250); await shot('9-ответ'); need((await facts())[b].cool > 0, `сервер не принял нажатие персонажа ${who[b]}`); await s.wait(600); await shot('10-связка'); const n = number(...who), ear = await Promise.all(s.pages.map((p) => p.evaluate(() => globalThis.ear))), fx = (await facts()).flatMap((x) => [x.fx, x.mateFx]); num.fx = fx; writeFileSync(join(own, 'events.json'), JSON.stringify(ear)); need(ear.every((e) => e.some((q) => q[0] === What.combo && q[3] === n)), `связка ${n} не пришла обоим, fx ${fx}`); await s.wait(1700); await shot('11-после'); let at = 2.3; for (const t of film.filter((q) => q > at)) { await s.wait(Math.round((t - at) * 1000)); at = t; await face(); await shot(`12-через-${t}`); } }
   } catch (e) { bad.push(e.message.split('\n')[0]); await s.shot('стоп').catch(() => {}); } finally { bad.push(...s.bad, ...new Set(s.errors)); const none = [...s.missing], r = { pair: name, ok: !bad.length, bad, none, num, sec: Math.round((Date.now() - t0) / 1000), ticks: s.ticks, ms: +(s.busy / s.ticks).toFixed(1), eye: s.eye.told() }; await s.close(); appendFileSync(join(out, 'итог.jsonl'), `${JSON.stringify(r)}\n`); console.log(`${r.ok ? 'хорошо' : 'ПЛОХО '} ${name} за ${r.sec} с, ${dir}${none.length ? `\n   нет в сборке, стоит заглушка: ${none.join(', ')}` : ''}${bad.map((t) => `\n   ${t.slice(0, 300)}`).join('')}`); }
   return !bad.length;
 }
