@@ -94,9 +94,11 @@
 .ret i{position:absolute;left:22px;top:22px;width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.72);box-shadow:0 0 0 1px rgba(0,0,0,.4);transition:transform .12s}
 .ret.on i{transform:scale(1.7);background:#fff}
 .ret svg{position:absolute;inset:0;fill:none;stroke-linecap:round}
-.ret .run{stroke:rgba(255,255,255,.78);stroke-width:1.6;stroke-dasharray:100;opacity:0;transition:opacity .3s}
+.ret svg{filter:drop-shadow(0 0 1.2px rgba(0,0,0,.95))}
+.ret .bed{stroke:rgba(255,255,255,.2);stroke-width:3;opacity:0;transition:opacity .3s}.ret.runs .bed{opacity:1}
+.ret .run{stroke:#fff;stroke-width:3;stroke-dasharray:100;opacity:0;transition:opacity .3s}
 .ret.runs .run{opacity:1}
-.ret .prog{stroke:var(--lamp);stroke-width:2.2;stroke-dasharray:100;stroke-dashoffset:100}
+.ret .prog{stroke:var(--lamp);stroke-width:3.4;stroke-dasharray:100;stroke-dashoffset:100}
 /* два сундука: что внутри. Полоса между целью и прицелом: ниже середины живут «Відкрити» и кнопки */
 .offers{position:absolute;left:max(var(--sl),16px);right:max(var(--sr),16px);top:calc(max(var(--st),18px) + max(50px,var(--qh,24px) + 12px));bottom:calc(50% + 14px);pointer-events:none}
 .hud:has(.note.on) .offers{top:calc(max(var(--st),18px) + max(50px,var(--qh,24px) + 12px) + var(--nh,22px) + 14px)}.hud:has(.slip.on) .offers{visibility:hidden}/* смотрит в билет: он лежит на том же месте */
