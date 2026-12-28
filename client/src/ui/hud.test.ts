@@ -85,3 +85,9 @@ test('подсказка про билет у двери ждёт чужую п�
   s.run(12); assert.ok(!s.note().classList.contains('on')); s.hud.say('lad', 'ui.woke', 4); door(); assert.ok(!s.note().classList.contains('on'), 'говорят — ждём'); s.run(5);
   door(); assert.ok(s.note().classList.contains('on') && s.note().textContent.includes(TICKET), 'экран свободен: подсказка вышла'); s.run(12); door(); assert.ok(!s.note().classList.contains('on'), 'второй раз не говорим');
 });
+test('строка ночной встречи висит не меньше четырёх секунд: обычная подсказка ждёт, отказ сразу, и встреча возвращается', () => {
+  const s = stage('ch1.ride', 0), on = () => s.note().classList.contains('on') ? s.note().textContent : ''; s.run(1); s.hud.toast('hint.night_cache'); const won = on(); assert.ok(won);
+  s.hud.toast('hint.closer'); s.hud.toast('msg.water'); s.run(4); assert.equal(on(), won, 'через 4 секунды итог ещё на экране'); const seen: string[] = []; for (let i = 0; i < 300; i++) { s.run(0.05); const w = on(); if (w && w !== seen.at(-1)) seen.push(w); } assert.equal(seen.length, 3, seen.join(' | ')); assert.equal(seen[0], won); assert.equal(seen[2], 'Води додалося', 'потом подсказки по одной'); assert.equal(on(), '');
+  s.hud.toast('hint.night_home'); const task = on(); s.run(0.5); s.hud.toast('hint.night_glass'); assert.notEqual(on(), task, 'итог сменяет задание сразу'); const glass = on(); s.run(1);
+  s.hud.toast('fail.signal'); assert.notEqual(on(), glass, 'отказ нужен сразу'); assert.ok(on()); s.run(8); assert.equal(on(), glass, 'и встреча вернулась'); s.run(8); assert.equal(on(), '');
+});
