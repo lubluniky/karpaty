@@ -35,7 +35,7 @@ func (r *Rules) earlyTick(dt float32) {
 	}
 }
 
-func (r *Rules) atStopReady() bool {
+func (r *Rules) pairReady() bool {
 	if !r.eventPair() || r.s.Night.Rescue > r.g.Now || r.s.Wipe > 0 {
 		return false
 	}
@@ -49,7 +49,13 @@ func (r *Rules) atStopReady() bool {
 }
 
 func (r *Rules) earlyReady() bool {
-	if !r.atStopReady() || r.s.Air.Free > r.g.Now {
+	return r.pairReady() && r.radioQuiet()
+}
+
+// Speech defers new timed tasks and penalties. A mark already on screen
+// can still be answered, including with a personal item.
+func (r *Rules) radioQuiet() bool {
+	if r.s.Air.Free > r.g.Now {
 		return false
 	}
 	for _, q := range r.s.Air.Queue {
@@ -131,7 +137,7 @@ func (r *Rules) earlyStop(id uint8, dt float64) {
 		}
 		return
 	}
-	if !r.atStopReady() {
+	if !r.pairReady() {
 		if s.Seen {
 			r.earlyMark(id, false)
 		}
@@ -263,7 +269,7 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 	if !s.Seen && r.eventPair() && (r.s.Phase == proto.PhaseRide || r.s.Phase == proto.PhaseDepart) {
 		s.Left += dt
 	}
-	if !r.earlyReady() {
+	if !r.pairReady() || !s.Seen && !r.radioQuiet() {
 		if s.Seen {
 			r.earlyMark(id, false)
 		}
@@ -273,7 +279,7 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 		if s.At == 0 {
 			s.At = span[0] + (span[1]-span[0])*r.drawNight(int(id)).Float32()
 		}
-		if r.s.Engine.S < s.At || !r.glassQuiet() || s.Left < r.d.events.Glass.Quiet && (r.count.attackers > 0 || r.s.Night.Contact || r.fighting()) {
+		if r.s.Engine.S < s.At || !r.glassMoving() || s.Left < r.d.events.Glass.Quiet && (r.count.attackers > 0 || r.s.Night.Contact || r.fighting()) {
 			return
 		}
 		if !r.earlyTargets(id) {
@@ -283,7 +289,7 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 		r.earlyStart(id)
 		return
 	}
-	if !r.glassQuiet() {
+	if !r.glassMoving() {
 		r.earlyMark(id, false)
 		return
 	}

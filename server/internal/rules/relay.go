@@ -137,6 +137,7 @@ func (c *pass) startRelay() {
 		}
 		return
 	}
+	r.s.Deck.Scene[s.Kind].Pending = false
 	s.Lamp, s.Left, s.Lit = l.ID, d.Window, [2]float64{}
 	c.showRelay()
 	c.relayHint(l)
@@ -158,7 +159,8 @@ func (c *pass) relayTick(dt float32) {
 	if r.s.Deck.Scene[s.Kind].Done {
 		return
 	}
-	if s.Count < len(s.Order) {
+	quiet := r.radioQuiet()
+	if quiet && s.Count < len(s.Order) {
 		s.Wait -= float64(dt)
 		if s.Wait <= 0 && r.moving() {
 			c.startRelay()
@@ -196,8 +198,12 @@ func (c *pass) relayTick(dt float32) {
 			s.Wait = max(s.Wait, s.Left+d.Glow)
 		}
 		if changedCar {
-			c.relayHint(l)
+			r.s.Deck.Scene[s.Kind].Pending = true
 		}
+	}
+	if scene := &r.s.Deck.Scene[s.Kind]; scene.Pending && quiet {
+		scene.Pending = false
+		c.relayHint(l)
 	}
 	c.showRelay()
 	var lit [2]float64
@@ -226,6 +232,9 @@ func (c *pass) relayTick(dt float32) {
 		}
 	}
 	s.Lit = lit
+	if !quiet {
+		return
+	}
 	if s.Left -= float64(dt); s.Left <= 0 {
 		e := &r.s.Engine
 		if r.g.World.Mode == 2 && e.Pressure > c.def.Booth.Pressure {
@@ -263,6 +272,7 @@ func (c *pass) answerRelay(p *game.Player) {
 	} else if e := r.g.Get(s.Lamp); e != nil {
 		r.emit(ev{what: proto.WhatClick, src: e.ID, at: e})
 	}
+	r.s.Deck.Scene[s.Kind].Pending = false
 	s.Solved++
 	reward := c.def.Relay.Reward
 	if s.Count == len(s.Order) {

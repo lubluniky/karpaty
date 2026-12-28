@@ -166,7 +166,7 @@ func testEarlyPalm(t *testing.T) {
 		r.s.Air.Queue = []talk{{Name: "asked"}}
 		earlySteps(r, 1)
 		r.s.Air.Queue = nil
-		if w.Fx != 0 || left != r.s.Deck.Scene[4].Left {
+		if w.Fx != 31 || left != r.s.Deck.Scene[4].Left {
 			t.Fatal("timer running without a pair or during a call")
 		}
 		log := r.Log

@@ -66,10 +66,11 @@ func (r *Rules) earlyRespond(id uint8, dt float64) {
 	switch id {
 	case 4:
 		// Turning away is a choice only once someone has seen the hand.
+		// A glance within 37 degrees is enough, even outside the beam.
 		// Remember the witness even if both then leave the car.
 		if !s.Witness {
 			for _, p := range r.g.Players {
-				if p.Frame == a.Frame && !r.onRoof(p.Entity) && between(p.Entity, a) <= d.Range && r.doorsOpen(a.Frame, p.Z, a.Z) && r.turn(p.Entity, a.WX, a.WZ) <= r.d.it(r.d.flashlight).Cone {
+				if p.Frame == a.Frame && !r.onRoof(p.Entity) && between(p.Entity, a) <= d.Range && r.doorsOpen(a.Frame, p.Z, a.Z) && r.turn(p.Entity, a.WX, a.WZ) <= .65 {
 					s.Witness = true
 					break
 				}
@@ -103,6 +104,9 @@ func (r *Rules) earlyRespond(id uint8, dt float64) {
 			r.s.Night.Rest = max(r.s.Night.Rest, r.g.Now+d.Rest)
 		}
 		r.earlyEnd(id, true)
+		return
+	}
+	if !r.radioQuiet() {
 		return
 	}
 	s.Left -= dt

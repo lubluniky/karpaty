@@ -28,8 +28,14 @@ func TestNightReviewGlass(t *testing.T) {
 			case "scene":
 				r.s.Air.Queue = []talk{{Scene: "word"}}
 			}
+			want := uint8(0)
+			if why == "radio" || why == "scene" {
+				hero(a).Off = true
+				want = 23 // mark stays visible, deadline stays frozen
+			}
 			nightTicks(r, game.Rate*20)
-			if s.Window != w.ID || s.Done || w.Fx != 0 || s.Held != 0 || math.Abs(s.Until-r.g.Now-remaining) > 1e-4 {
+			hero(a).Off = false
+			if s.Window != w.ID || s.Done || w.Fx != want || s.Held != 0 || math.Abs(s.Until-r.g.Now-remaining) > 1e-4 {
 				t.Fatalf("interrupted window: %+v fx=%d", s, w.Fx)
 			}
 			b.Online, b.Loading, b.Paused = true, false, false
