@@ -7,7 +7,7 @@ import { ABILITY, BURST, CHOOSE, COOL, DENY, ECHO, HELD, HUM, NIGHT, PAIRS, grou
 const root = new URL('../../../', import.meta.url), bank = JSON.parse(readFileSync(new URL('assets/audio/bank.json', root), 'utf8')) as Bank;
 const WHO = [1, 2, 3, 4, 5, 6], NEW = /^(hero|pair|night|choose|h\d)$/, ids = (b: Beat[]): string[] => b.map((q) => q[0]), group = (id: string): string => bank.files[bank.sounds[id]!.f]!.group;
 const ALWAYS = new Set(['core', 'train', 'bed', 'more', 'hero', 'pair', 'night']);
-const span = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, i) => a + i), FX = [1, ...span(20, 28), ...span(30, 47), ...span(50, 57), 60, 61, 62, ...span(70, 77)];
+const span = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, i) => a + i), FX = [1, ...span(20, 28), ...span(30, 47), ...span(50, 57), 60, 61, 62, ...span(70, 78)];
 /** Звук есть, лежит в памяти в этот миг и раскрыт заранее: редкие догружаются и опаздывают. */
 function has(id: string, extra: string[], why: string, loop = false): void {
   const c = bank.sounds[id]; assert.ok(c, `${why}: нет звука ${id}`); assert.ok(loop ? c.loop : c.v?.length, `${why}: ${id} ${loop ? 'не петля' : 'без вариантов'}`);
@@ -26,6 +26,7 @@ test('защита, пряжка, отказ, ночные вещи и экра�
   for (const k of [3, 5, 6, 12]) for (const id of ids(HELD[k]!)) has(id, [], `held ${k}`); for (const id of ids([COOL, ...DENY])) has(id, [], 'пряжка');
   for (const k of FX) for (const frame of [2, 3]) { const n = night(k, frame); assert.ok(n, `ночной ${k} молчит`); for (const id of ids(n.beats)) has(id, [], `ночной ${k}`); if (n.hold) has(n.hold, [], `ночной ${k}`, true); }
   assert.equal(night(29), undefined); assert.notDeepEqual(night(40, 2), night(40, 3)); assert.equal(Object.keys(NIGHT).length + 16, FX.length);
+  const wait = NIGHT[32]!, hold = NIGHT[78]!, loud = (n: typeof wait): number => n.beats.reduce((s, b) => s + (b[1] ?? 1), 0); assert.ok(hold.every > wait.every && loud(hold) < loud(wait) * 0.6, 'схема под лучом звучит спокойнее'); for (const id of ids(hold.beats)) assert.ok(ids(wait.beats).includes(id), id);
   for (const [k, b] of Object.entries(CHOOSE)) for (const id of ids(b)) has(id, ['choose'], `выбор ${k}`); has('sleep', ['choose'], 'сон'); has('choose.room', ['choose'], 'гул', true); has('breath.heavy', [], 'одышка');
 });
 test('в памяти вещи только тех, кто едет', () => { assert.deepEqual(groups(2, 5, false), ['hero', 'pair', 'night', 'h2', 'h5']); assert.deepEqual(groups(0, 0, true), ['hero', 'pair', 'night', 'choose']); assert.deepEqual(groups(3, 3, false), ['hero', 'pair', 'night', 'h3']); });
