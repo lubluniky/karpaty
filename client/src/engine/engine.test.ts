@@ -138,3 +138,9 @@ test('плотность high: iPad 1,7, MacBook 2,0, iPhone 1,75; mid и low н
   assert.deepEqual([pad, desk, phone].map((d) => density('mid', d)), [1.6, 1.6, 1.5]);
   assert.deepEqual([pad, desk, phone].map((d) => density('low', d)), [1.3, 1.3, 1.25]);
 });
+test('лампа с key в руке обходит плафоны и светит через четверть секунды, а место возвращает без скачка', () => {
+  const p = new Picker(3, 'point', near), at = new Vector3(), list = [lit(-1, { intensity: 15 }), lit(1, { intensity: 15 }), lit(2, { intensity: 15 })]; run(p, list, at, 2);
+  const gift = lit(0.5, { intensity: 4, key: 4 }), was = p.slots.map((s) => s.power); let jump = 0; const step = (sec: number) => { for (let t = 0; t < sec; t += 1 / 60) { p.update(1 / 60, list, at, t, null); p.slots.forEach((s, i) => { jump = Math.max(jump, Math.abs(s.power - was[i]!)); was[i] = s.power; }); } };
+  list.push(gift); step(0.27); assert.ok(p.slots.some((s) => s.src === gift && s.fade > 0.95), 'вещь не дождалась места'); assert.ok(jump < 4, `скачок ${jump}`);
+  list.pop(); step(1); assert.equal(on(p).length, 3); assert.ok(!p.slots.some((s) => s.src === gift));
+});
