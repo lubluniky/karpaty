@@ -30,6 +30,7 @@ export interface Ui {
   action(h: ActionHint | null): void;
   /** Каждый кадр, объект один и тот же. */
   ability?(p: AbilityPad): void;
+  /** Надпись больше не нужна: убрать с экрана и из очереди. keep — из очереди не убирать. */ hush?(key: string, keep?: boolean): void;
   /** Метка над точкой экрана: имя напарника, стрелка к цели за краем. */
   marker(id: string, x: number, y: number, visible: boolean): void;
   /** Подпись у сундука i: что внутри (night.up<up>.name и .effect), точка на экране как у marker, up = 0 — убрать, hot — крышку держат светом. */
