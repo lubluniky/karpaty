@@ -32,6 +32,7 @@ type road struct {
 	log    []string
 	bad    []string
 	drive  func()
+	onCrew func([]*bot)
 }
 
 func (x *road) open(save string) {
@@ -69,6 +70,9 @@ func (x *road) crew() {
 	var bots []*bot
 	for i, p := range x.ps {
 		bots = append(bots, &bot{g: g, r: r, p: p, skill: 0.6, target: -1, rnd: rand.New(rand.NewSource(x.seed*7 + int64(i) + int64(g.World.Chapter)*100))})
+	}
+	if x.onCrew != nil {
+		x.onCrew(bots)
 	}
 	switch g.World.Chapter {
 	case 1:
