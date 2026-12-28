@@ -553,6 +553,9 @@ func (r *Rules) drag(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 	r.look(e, p.WX, p.WZ)
 	if l > 0.8 {
 		k := (l - 0.8) / l
-		r.lead(p, 0, p.WX+(e.WX-p.WX)*k, 0, p.WZ+(e.WZ-p.WZ)*k)
+		// The puller's route may skirt a post while the passenger cuts
+		// the corner. Slide the passenger's own body along the ground.
+		x, y, z := r.g.PreviewStep(p.Entity, (e.WX-p.WX)*k, (e.WZ-p.WZ)*k)
+		r.lead(p, 0, x, y, z)
 	}
 }

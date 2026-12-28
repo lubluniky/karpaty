@@ -55,3 +55,43 @@ func TestRestAfterARaise(t *testing.T) {
 		}
 	}
 }
+
+// A late arrival wasn't in the circle at the instant of the rescue.
+// Test both seats, including the 1.4 s gap observed by the live pair.
+func TestRestForRescuer(t *testing.T) {
+	for _, mode := range []uint8{1, 2} {
+		for _, ticks := range []int{28, 4*game.Rate - 1, 4*game.Rate + 2} {
+			g, r, a, b := castForTest(t, ranger, medic)
+			g.World.Mode = mode
+			quiet(r)
+			x, z := beside(g, 6, 0)
+			g.Put(a, 0, x, 0, z)
+			g.Put(b, 0, x, 0, z+1)
+			hero(a).HP, hero(a).Down = 0, 1
+			late := r.appear(modeCome, x, z+r.d.Down.BreathNear+1)
+			close := r.appear(modeCome, x, z+2)
+			m := mon(close)
+			m.Known = 3
+			r.look(b.Entity, x, z+2)
+			if !r.blow(close, m, r.d.md(close.Type), b, sight{}, .05) || m.Wind <= 0 {
+				t.Fatal("expected a committed swing near the rescuer")
+			}
+			r.raiseHero(a, r.d.Down.HP, b)
+			if m.Wind > 0 || !m.Back || mon(late).Back {
+				t.Fatal("retreat should cancel only the nearby swing")
+			}
+			for range ticks {
+				g.Now += 1.0 / game.Rate
+				r.heroes(1.0 / game.Rate)
+			}
+			g.SetFrame(late, 0, b.WX, 0, b.WZ+1)
+			wantHit := ticks >= 4*game.Rate
+			for _, p := range []*game.Player{a, b} {
+				hp := hero(p).HP
+				if hit := r.hurt(p, 22, late); hit != wantHit || (hero(p).HP < hp) != wantHit {
+					t.Errorf("mode %d, tick %d, rescuer %t: hit %t, hp %.1f -> %.1f", mode, ticks, p == b, hit, hp, hero(p).HP)
+				}
+			}
+		}
+	}
+}

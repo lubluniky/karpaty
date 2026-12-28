@@ -203,10 +203,10 @@ void main(){
     float bq = -dot(o, v), hq = sqrt(max(dot(o, o) - bq * bq, .02)), near = (atan((len - bq) / hq) + atan(bq / hq)) / hq * exp(-hq * .35);
     S += uBeamColor[i].rgb * uAir.y * (L * glow * (.35 + .65 * T) + near * .045 * (big ? 1. - uClear : 1.) * smoothstep(1.5, 3.5, length(o)) * (.35 + max(face, 0.)));
   }
-  /* ореолы ламп: свет точки вдоль взгляда считается формулой */
+  /* ореолы ламп: свет точки вдоль взгляда считается формулой. У самых глаз лампа светила бы в туман сразу во все стороны, и вместо леса стояла рыжая стена, поэтому на улице ближе 4,5 м ореол сходит */
   for (int i = 0; i < 3; i++) if (uLamp[i].w > 0.) {
     vec3 q = uLamp[i].xyz - eye; float b = dot(q, v), h = sqrt(max(dot(q, q) - b * b, .0036)), k = sat(1. - h / uLamp[i].w);
-    S += uLampColor[i] * (atan((len - b) / h) + atan(b / h)) / h * k * k * uAir.z * mix(.12, 1., room) * (.4 + .6 * uRains.w);
+    S += uLampColor[i] * (atan((len - b) / h) + atan(b / h)) / h * k * k * uAir.z * mix(.12, max(.03, smoothstep(0., 4.5, length(q))), room) * (.4 + .6 * uRains.w);
   }
   gl_FragColor = vec4(S, T);
 }`;
