@@ -1,8 +1,8 @@
 package rules
 
 import (
+	"fmt"
 	"slices"
-	"strconv"
 
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
@@ -78,7 +78,7 @@ func (r *Rules) earlyMark(id uint8, show bool) {
 func (r *Rules) earlyStart(id uint8) {
 	r.nightSeen(id)
 	r.earlyMark(id, true)
-	r.emit(ev{what: proto.WhatToast, key: "hint.night_" + strconv.Itoa(int(id)), at: r.g.Get(r.s.Deck.Scene[id].A)})
+	r.emit(ev{what: proto.WhatToast, key: fmt.Sprintf("hint.night_%d", id), at: r.g.Get(r.s.Deck.Scene[id].A)})
 }
 
 func (r *Rules) earlyEnd(id uint8, won bool) {
