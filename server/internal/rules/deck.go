@@ -10,10 +10,10 @@ import (
 // The last two chapters use only their first slot.
 type nightPlan [4][2]uint8
 type sceneState struct {
-	Seen, Done, Won bool
-	A, B            uint16
-	Held, Left      float64
-	At              float32
+	Seen, Done, Won, Witness bool
+	A, B                     uint16
+	Held, Left               float64
+	At                       float32
 }
 type nightDeck struct {
 	Seed    int64
@@ -24,7 +24,8 @@ type nightDeck struct {
 	Legacy  bool // finish events already scheduled by an older save, this chapter only
 }
 type deckDef struct {
-	Scene [17]struct {
+	LostTrail float32
+	Scene     [17]struct {
 		Hold, Time, Rest    float64
 		Range, Reward, Near float32
 	}
@@ -36,7 +37,7 @@ type deckDef struct {
 func (d *deckDef) validate() error {
 	for _, i := range []int{2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16} {
 		s := d.Scene[i]
-		if s.Hold <= 0 || s.Range <= 0 || s.Time < 0 || s.Rest < 0 || s.Reward < 0 || s.Near < 0 ||
+		if (i == 7 || i == 11) && s.Reward > 25 || s.Hold <= 0 || s.Range <= 0 || s.Time < 0 || s.Rest < 0 || s.Reward < 0 || s.Near < 0 ||
 			(i == 4 || i == 7 || i == 8) && s.Time <= s.Hold ||
 			(i == 4 || i == 8 || i == 9) && s.Rest <= 0 ||
 			(i == 5 || i == 9 || i == 10 || i == 12) && s.Near <= 0 ||
@@ -45,7 +46,7 @@ func (d *deckDef) validate() error {
 		}
 	}
 	p := d.Parts
-	if p.Wood <= 1 || p.Bench <= 0 || p.Cap <= 0 || p.Range <= 0 || p.Drive <= 1 || p.Cab <= 0 || p.Interval <= p.Cab || p.Raise <= 1 || p.Pressure <= 0 {
+	if d.LostTrail <= 0 || p.Wood <= 1 || p.Bench <= 0 || p.Cap <= 0 || p.Range <= 0 || p.Drive <= 1 || p.Cab <= 0 || p.Interval <= p.Cab || p.Raise <= 1 || p.Pressure <= 0 {
 		return fmt.Errorf("night-deck.json: invalid upgrade")
 	}
 	return nil

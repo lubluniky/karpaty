@@ -170,41 +170,27 @@ func TestNightEventChoice(t *testing.T) {
 		r, a, b := nightPair(t, 7, frame-1)
 		r.s.Quests[r.ch.quest("wood")].Done = true
 		nightTicks(r, 1)
-		var chest [4]*game.Entity
-		for _, f := range []uint8{2, 3} {
-			for _, e := range r.fix[f] {
-				if fixed(e).Place == "chest" {
-					chest[f] = e
-				}
-			}
-			if chest[f] == nil || chest[f].Fx != 19+f {
-				t.Fatalf("chest %d not offered", f)
-			}
-		}
-		e := chest[frame]
-		e.State |= buildOpen
+		partOffer(t, r)
+		r.s.Events.Offer = [2]uint8{40, 41}
+		e := r.eventChest(frame)
 		nightAim(r, a, e)
-		r.g.Put(b, 1, 0, 1.05, -2)
-		nightTicks(r, 13)
+		nightTicks(r, 14)
 		r.eventAbility(b)
-		nightTicks(r, 1)
-		r.eventAbility(a)
-		away(r, a, e)
-		r.eventAbility(b)
-		r.look(a.Entity, e.WX, e.WZ)
+		if e.Fx != 68+frame {
+			t.Fatal("ability took the offer")
+		}
 		b.Online = false
-		r.eventAbility(b)
+		r.operate(b, e)
 		b.Online = true
-		if e.Fx == 0 {
-			t.Fatal("early, own, stale or offline answer")
+		nightTicks(r, 14)
+		use(r.g, b, e)
+		if r.s.Deck.Mounted[0] != 38+frame || r.s.Deck.Parts != 1<<(frame-2) {
+			t.Fatal("wrong mounting")
 		}
-		r.eventAbility(b)
-		if chest[2].Fx != 0 || chest[3].Fx != 0 || e.State&buildOpen == 0 {
-			t.Fatal("choice not settled or lid closed")
-		}
-		nightAim(r, a, chest[5-frame])
+		nightAim(r, a, r.eventChest(5-frame))
 		nightTicks(r, 20)
-		r.eventAbility(b)
+		use(r.g, b, r.eventChest(5-frame))
+		r.g.Put(b, 1, 0, 1.05, -2)
 		h := hero(b)
 		h.Stamina, h.Warmth = 10, 10
 		r.s.Engine.Fire = 19
@@ -284,6 +270,11 @@ func TestNightEventGlass(t *testing.T) {
 		hp := w.HP
 		nightTicks(r, game.Rate*5)
 		r = nightReload(t, r)
+		// nightTicks runs only event hooks, without heroes() or return grace.
+		for _, p := range r.g.Players {
+			r.comeBack(p, hero(p))
+			hero(p).back = 0
+		}
 		w = r.g.Get(w.ID)
 		nightTicks(r, game.Rate*(tc.sec-5)-1)
 		if w.Fx != 23 || w.HP != hp {
@@ -379,7 +370,7 @@ func TestNightEventChapters(t *testing.T) {
 			nightTicks(r, 1)
 			offered := false
 			for _, v := range r.fix[2] {
-				offered = offered || v.Fx == 21
+				offered = offered || fixed(v).Place == "chest" && v.Fx >= 40 && v.Fx <= 47
 			}
 			if !offered {
 				t.Fatal("missed second chance")
@@ -492,7 +483,7 @@ func TestNightEventSchedule(t *testing.T) {
 	}
 	r.count.attackers = 0
 	slices.Reverse(r.wins)
-	saved := nightReload(t, r)
+	saved := earlyResume(t, r)
 	w := nightGlass(t, r, 1150)
 	v := nightGlass(t, saved, 1150)
 	if w.ID != v.ID {

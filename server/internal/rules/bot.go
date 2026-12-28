@@ -27,6 +27,7 @@ type bot struct {
 	eyes          bool    // knows only of those it saw, heard or felt, as people do
 	dark          bool    // never lights the lamp
 	knows         map[uint16]float64
+	combat        func() bool // optional perception policy for simulated players
 
 	think  float64 // until then it stands and thinks
 	job    string
@@ -347,8 +348,15 @@ func (b *bot) weapon() {
 	}
 }
 
+type fightSigns struct {
+	inside, windup, lit, stunned bool
+}
+
 // fight answers whoever is close. true while it is busy with it.
 func (b *bot) fight() bool {
+	if b.combat != nil {
+		return b.combat()
+	}
 	p, r := b.p, b.r
 	var foe *game.Entity
 	bd := float32(7)
@@ -370,6 +378,17 @@ func (b *bot) fight() bool {
 			foe, bd = e, d
 		}
 	}
+	var signs fightSigns
+	if foe != nil {
+		m := mon(foe)
+		signs = fightSigns{inside: m.Mode == modeIn, windup: m.Wind > 0, lit: m.Beam != 0, stunned: m.Stun > 0}
+	}
+	return b.engage(foe, bd, signs)
+}
+
+// Movement, aim, action checks and odds are shared by both policies.
+func (b *bot) engage(foe *game.Entity, bd float32, signs fightSigns) bool {
+	p, r := b.p, b.r
 	if foe == nil {
 		b.foe, b.calm, b.blow = nil, b.g.Now, b.g.Now
 		return false
@@ -389,7 +408,7 @@ func (b *bot) fight() bool {
 	}
 	// Timid players keep a beam on anything inside the moving train
 	// and wait for it to leave before risking a close approach.
-	if b.timid && p.Frame != 0 && r.moving() && mon(foe).Mode == modeIn && b.g.Now-b.seen < 10 {
+	if b.timid && p.Frame != 0 && r.moving() && signs.inside && b.g.Now-b.seen < 10 {
 		if hero(p).Off {
 			b.do(proto.Act{Do: proto.DoLight})
 		}
@@ -405,15 +424,14 @@ func (b *bot) fight() bool {
 	}
 	b.aim(foe)
 	b.weapon()
-	m := mon(foe)
 	reach := max(r.d.it(p.Self.Held).Reach, r.d.Hero.Reach) + foe.R
-	if m.Wind > 0 && !b.dodged && bd < 2.4 {
+	if signs.windup && !b.dodged && bd < 2.4 {
 		b.dodged = true
 		if b.rnd.Float64() < 0.2+0.5*b.skill {
 			b.do(proto.Act{Do: proto.DoDodge})
 		}
 	}
-	if m.Wind <= 0 {
+	if !signs.windup {
 		b.dodged = false
 	}
 	if between(p.Entity, foe) < reach-0.2 && r.touchable(p, foe) {
@@ -428,7 +446,7 @@ func (b *bot) fight() bool {
 		return false
 	}
 	// Go to them only in the same car or if they are near on the ground.
-	if behind := p.Frame != 0 && b.r.apart(p.Entity, foe); foe.Frame == p.Frame && (bd > 1.4 || behind) && (p.Frame != 0 || bd < 5) && (m.Beam == 0 || m.Stun > 0 && p.Frame != 0 || b.g.Now-b.seen > 6) { // the light holds it: come and hit, or they stand so till morning
+	if behind := p.Frame != 0 && b.r.apart(p.Entity, foe); foe.Frame == p.Frame && (bd > 1.4 || behind) && (p.Frame != 0 || bd < 5) && (!signs.lit || signs.stunned && p.Frame != 0 || b.g.Now-b.seen > 6) { // the light holds it: come and hit, or they stand so till morning
 		x, z := foe.X, foe.Z
 		if p.Frame != 0 {
 			x = clamp(x, -0.8, 0.8)
