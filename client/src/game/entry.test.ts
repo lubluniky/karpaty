@@ -1,9 +1,17 @@
 /** Вход без экрана и выбор персонажа у сервера понарошку: те же правила, что в server/internal/game/choose.go. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { Do, What } from '../net/proto.gen.ts';
 import { early, pick } from './entry.ts';
-import { createFakeNet } from './fakeNet.ts';
+
+const data = new URL('../../../data/', import.meta.url).href; // @data знает только сборщик, см. walls.test.ts
+registerHooks({
+  resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
+  load: (u, c, next) => u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
+});
+const { createFakeNet } = await import('./fakeNet.ts');
 
 const who = (n: ReturnType<typeof createFakeNet>) => n.state.mates.map((m) => [m.who, m.eye]);
 test('проверка берёт персонажа сразу и едет', () => {

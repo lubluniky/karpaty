@@ -39,7 +39,9 @@ func TestRulesSurviveSaving(t *testing.T) {
 					return true
 				})
 			case 20:
-				g.Do(p, &proto.Act{Do: uint8(n / 37 % 28), Has: proto.ActHasN, N: uint16(n % 100)})
+				if do := uint8(n / 37 % len(proto.DoNames)); do != proto.DoChoose { // the world would stand and nothing would happen any more
+					g.Do(p, &proto.Act{Do: do, Has: proto.ActHasN, N: uint16(n % 100)})
+				}
 			}
 			g.Walk(p, p.Frame, p.X, p.Y, p.Z+0.1*float32(1-2*(n/80%2)), 0)
 		}
