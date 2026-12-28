@@ -1219,3 +1219,22 @@ func TestCh2Stall(t *testing.T) {
 		}
 	}
 }
+
+// A post separates the fallen passenger from the one pulling them.
+// These are the last positions before the blocked cell on seed 416.
+func TestYardDragPastPost(t *testing.T) {
+	c := newCh2(t, 416, 2, "")
+	g, r, a := c.g, c.r, c.w[0].p
+	g.Put(a, 0, 5.00441, 0, 138.49542)
+	g.Put(c.w[1].p, 0, -6, 0, 138)
+	hero(a).HP, hero(a).Down, hero(a).back = 0, .31, 0
+	e := r.appear(modeDrag, 5.238506, 139.271515)
+	mon(e).Prey = a.ID
+	if c.y.solid[yCell(a.X, a.Z)] {
+		t.Fatal("expected to start outside the post")
+	}
+	r.drag(e, mon(e), r.d.md(e.Type), sight{}, 0)
+	if !hero(a).Held || c.y.solid[yCell(a.X, a.Z)] {
+		t.Fatalf("drag at %.5f %.5f held=%t", a.X, a.Z, hero(a).Held)
+	}
+}
