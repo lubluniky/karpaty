@@ -25,6 +25,7 @@ type difficultyDef struct {
 
 type nightDef struct {
 	Stalk struct {
+		YardHits                                                       uint8
 		Trail, Lunge, Spring, Recoil, Follow, Noise, Learn, Near, Side float32
 		Turn, Rush, Listen                                             float64
 	}
@@ -61,7 +62,7 @@ func (n *nightDef) load(g *game.Game, d *data) error {
 		return fmt.Errorf("director.json: invalid cast, distance, timing or probability")
 	}
 	c := &n.Stalk
-	if c.Trail <= 0 || c.Lunge <= 0 || c.Spring <= 0 || c.Recoil <= 0 || c.Follow <= 0 || c.Noise <= 0 || c.Learn <= 0 || c.Near <= 0 || c.Side <= 0 || c.Turn <= 0 || c.Listen <= 0 || c.Rush <= max(c.Turn, c.Listen) {
+	if c.YardHits == 0 || c.Trail <= 0 || c.Lunge <= 0 || c.Spring <= 0 || c.Recoil <= 0 || c.Follow <= 0 || c.Noise <= 0 || c.Learn <= 0 || c.Near <= 0 || c.Side <= 0 || c.Turn <= 0 || c.Listen <= 0 || c.Rush <= max(c.Turn, c.Listen) {
 		return fmt.Errorf("director.json: invalid stalk distance or timing")
 	}
 	h := &n.Hard

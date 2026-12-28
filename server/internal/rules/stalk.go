@@ -182,3 +182,47 @@ func (r *Rules) platform(e *game.Entity) int {
 	}
 	return -1
 }
+
+// The yard has room to retreat. Count contacts independently of a
+// cancelled windup, even when the next wave is on hold.
+func (r *Rules) inYard(e *game.Entity) bool {
+	return r.g.World.Chapter == 2 && r.s.Phase == proto.PhaseStop && e.Frame == 0 &&
+		r.stalkPair() && !r.hush() && !r.s.Done && mon(e).Mode == modeCome && r.ordinaryBlow(e)
+}
+
+func (r *Rules) yardWitness(e, o *game.Entity) bool {
+	return o != e && o.Frame == 0 && mon(o).Mode == modeCome && r.ordinaryBlow(o) &&
+		between(e, o) <= r.d.night.Stalk.Near && !r.g.Walled(e.WX, e.WZ, o.WX, o.WZ) &&
+		r.g.Sees(e.WX, e.WZ, o.WX, o.WZ) && r.g.Clear(e, o)
+}
+
+func (r *Rules) yardContact(e *game.Entity, m *Mon, s sight) {
+	if !r.inYard(e) {
+		return
+	}
+	m.YardHits++
+	if m.YardHits >= r.d.night.Stalk.YardHits || s.lit && m.Light.direct > 0 {
+		r.become(e, modeFlee)
+		return
+	}
+	// Yield the chase instead of taking turns hitting the same target.
+	for _, o := range r.mons {
+		if mon(o).Prey == m.Prey && r.yardWitness(e, o) {
+			r.become(e, modeFlee)
+			return
+		}
+	}
+}
+
+// A foiled swing scatters the witnesses waiting close by in the yard.
+// Flee uses the regular walkable route and lets them leave out of sight.
+func (r *Rules) scatterYard(e *game.Entity) {
+	if !r.inYard(e) {
+		return
+	}
+	for _, o := range r.mons {
+		if mon(o).Wind <= 0 && r.yardWitness(e, o) {
+			r.become(o, modeFlee)
+		}
+	}
+}

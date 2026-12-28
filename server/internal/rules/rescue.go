@@ -196,4 +196,5 @@ func (r *Rules) loseTrail(e *game.Entity) {
 	}
 	m.Stalk = stalkMark{}
 	m.Cool = max(m.Cool, r.d.deck.LostTrail)
+	r.scatterYard(e)
 }
