@@ -38,16 +38,16 @@ const FIRE: Want = { fit: 'firebox' }, LOGS: Want = { item: 'wood', then: FIRE }
 const BLAME: Record<string, Want> = { 'fail.handbrake': { fit: 'handbrake' }, 'fail.water': { point: 'column', word: 'prop.watertower' }, 'fail.fuel_low': { point: 'fuel' } };
 /** Вход на станцию главы 5 с дальнего торца, а смотрят в окно с другого. Ведём вокруг дома, вдоль очереди: угол, угол, дверь; кто уже внутри, того к лампе. Дом стоит по осям, x 7–15, z 144–162. */
 export const around5 = (x: number, z: number): { x: number; z: number; word: string } | null => x > 6.8 && z > 144.5 && z < 161.8 ? { x: 10, z: 157, word: 'ui.goal.room5' } : z >= 161.8 && x > 5 ? { x: 4.4, z: 162.5, word: 'ui.goal.entry5' } : z > 145 ? { x: 4.6, z: 142.8, word: 'ui.goal.entry5' } : null;
-/** Галерея главы 3: вход со станции, углы, дверь караулки, углы, второй вход. Числа — drifts в data/biomes/ch3.json. */
-const LOOP = [[-94.4, 948.6], [-105.6, 947.6], [-110.2, 963], [-109.3, 973.2], [-107, 986.9], [-98.8, 1000.2], [-90, 997.4]] as const, DOOR = 3, NEAR = 1.6;
+/** Галерея главы 3: вход со станции, углы, дверь караулки, углы, второй вход. Числа — drifts в data/biomes/ch3.json, но углы хода скруглены: узел стоит там, где можно встать, а не на изломе. Проверка — walk3.test.ts. */
+const LOOP = [[-93.4, 948.6], [-104.4, 949], [-110.2, 963], [-109.3, 973.2], [-107, 986.9], [-98.8, 1000.2], [-90, 997.4]] as const, DOOR = 3, NEAR = 1.6;
 export const inHut = (x: number, z: number): boolean => x < -110.6 && x > -118 && z > 970.4 && z < 977;
 /** Куда идти к караулке (home — обратно к поезду): следующий угол хода, со станции — ближний вход. null — дальше видно и так. */
 export const hut3 = (x: number, z: number, home = false): { x: number; z: number; word: string } | null => {
   const to = (i: number, word: string) => ({ x: LOOP[i]![0], z: LOOP[i]![1], word }), far = (i: number) => Math.hypot(x - LOOP[i]![0], z - LOOP[i]![1]), out = 'ui.goal.out', hut = 'ui.goal.lamp';
-  if (inHut(x, z)) return home ? to(DOOR, out) : null;
+  if (inHut(x, z) || (home && x < -109.8 && z > 970.4 && z < 977)) return home ? to(DOOR, out) : null; // дверь ещё не пройдена: угол за косяком
   let k = -1, d = 2.2; for (let i = 0; i + 1 < LOOP.length; i++) { const [ax, az] = LOOP[i]!, [bx, bz] = LOOP[i + 1]!, u = bx - ax, v = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * u + (z - az) * v) / (u * u + v * v))), q = Math.hypot(x - ax - u * t, z - az - v * t); if (q < d) { d = q; k = i; } }
   if (k < 0) return home ? null : to(far(0) < far(LOOP.length - 1) ? 0 : LOOP.length - 1, 'ui.goal.enter');
-  const up = k < DOOR; if (!home) { if (far(DOOR) < NEAR) return null; let i = up ? k + 1 : k; if (i !== DOOR && far(i) < NEAR) i += up ? 1 : -1; return to(i, hut); }
+  const up = k < DOOR; if (!home) { if (far(DOOR) < NEAR) return null; if (k === 0 && x > -95.2 && Math.abs(z - LOOP[0]![1]) > 1) return to(0, 'ui.goal.enter'); /* сбоку от проёма угол за стеной: сперва встаём напротив */ let i = up ? k + 1 : k; if (i !== DOOR && far(i) < NEAR) i += up ? 1 : -1; return to(i, hut); }
   let i = up ? k : k + 1; if (far(i) < NEAR) i += up ? -1 : 1; return i < 0 || i >= LOOP.length ? null : to(i, out);
 };
 /** Ближе скольких метров слово у стрелки гаснет: дальше говорит кнопка. Выход подписан до самых ступеней, иначе стрелку принимают за «сзади». */
