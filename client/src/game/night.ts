@@ -60,7 +60,7 @@ export class Night {
     this.light(line); this.cases(dt); this.words(screen);
   }
   private turn(m: Mark, fx: number, late: boolean): void {
-    const was = m.fx, s = shift(was, fx, late), v = m.v, e = v.e; m.fx = fx; if (!fx && nightly(was) && !trace(was)) { this.gone.set(v.id, v); this.wait = 0.5; } if (s.fresh) { m.t = late ? 60 : 0; m.beat = -1; m.near = 0; } m.due = -1;
+    const was = m.fx, s = shift(was, fx, late), v = m.v, e = v.e; m.fx = fx; if (!fx && nightly(was) && !trace(was)) { this.gone.set(v.id, v); this.wait = 0.5; } if (s.fresh) { m.t = late ? 60 : 0; m.beat = -1; m.near = 0; } else if (SPARKS[fx]) m.beat = Math.floor(m.t / SPARKS[fx]![0]); /* сменился только ритм: лишней искры нет */ m.due = -1;
     // Вторая лампа отвечает через полпериода: её черёд ждём, а не звеним в один голос.
     if (s.say !== null) { if ((fx === 30 || fx === 37) && v.name === 'lamp' && e.frame !== 1) m.due = m.t + CALL / 2; else this.say(s.say, v); }
     if (m.pane && (fx < 23 || fx > 24)) { this.wiping.push({ f: e.frame, id: m.pane, t: 0 }); if (was === 31) this.roll.saloons.get(e.frame)?.lurk(m.pane, -1); if (was === 61) this.roll.frost(e.frame, 0, false, m.pane); m.pane = ''; }

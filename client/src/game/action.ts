@@ -11,6 +11,7 @@ import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, PEACE, RECIPES } from './data.ts';
 import type { Hero } from './hero.ts';
+import { TRADE } from './omen.ts';
 import { clamp, turn } from './math.ts';
 import { beside, car, SCONCE, toLocal, toWorld, type Pose } from './train.ts';
 import { touch } from './touch.ts';
@@ -119,7 +120,7 @@ export class Reach {
       case 'chop': return this.blunt ? 'act.chop.axe' : this.byHand() ? this.felled ? 'act.break' : 'act.break.hold' : this.felled ? 'act.chop' : 'act.chop.hold';
       case 'door': return s && s.e.state & 2 ? 'act.door.close' : 'act.door.open';
       case 'radio': return this.want.has('radio') ? 'act.radio' : 'act.radio.ask'; // ответили — дальше рацией спрашивают совета
-      case 'use': return !s || s.name === 'table5' ? 'act.turn' : s.name === 'place1' ? 'act.tag' : s.name === 'lever' || s.name === 'watertower' || s.name === 'lamp' ? `act.use.${s.name}` : 'act.use';
+      case 'use': return !s || s.name === 'table5' ? 'act.turn' : s.name === 'place1' ? 'act.tag' : s.name === 'lever' || s.name === 'watertower' || s.name === 'lamp' ? `act.use.${s.name}` : s.e.fx === TRADE && this.count('coal') > 0 ? 'act.trade' : 'act.use'; // нажатие отдаёт уголь: говорим до него, и только тому, у кого он есть
       case 'open': return s && this.night ? this.night.key(s) : 'act.open';
       default: return `act.${this.deed}`;
     }
