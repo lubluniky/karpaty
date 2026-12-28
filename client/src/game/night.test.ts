@@ -73,3 +73,13 @@ test('табличка отвечает на луч: один её греет, �
     assert.ok(none.warm < 1.1 && one.warm > 3, `цвет: ${none.warm.toFixed(2)} → ${one.warm.toFixed(2)}`); assert.ok(one.k > none.k * 1.3 && two.k > one.k * 1.8, `яркость ${[none, one, two].map((q) => q.k.toFixed(2))}`); assert.ok(two.shake > one.shake * 1.5, 'дрожит под двумя');
     s.me.state = 0; s.friend(0.5, 0, side > 0 ? 0 : Math.PI, 0); s.run(1.5); assert.ok(Math.abs(look().warm - none.warm) < 0.05, 'лучи увели: снова холодная'); }
 });
+const word = (s: ReturnType<typeof stage>, key: string): void => { const e = newEvent(); e.what = What.toast; e.key = key; s.night.event(e); };
+test('встреча 13 не вышла: её лампа темна 4–6 с и разгорается, соседняя горит, порядок слов и признака любой', () => {
+  for (const first of ['слова', 'признак']) { const s = stage(), v = s.put(82, 'lamp', 2, 0, 3.2, 2, 26), w = s.put(83, 'lamp', 2, 0, 3.2, -2, 0), k = (): number => s.lampKs[0]!(v); s.run(3); if (first === 'слова') word(s, 'hint.night_relay_miss'); v.e.fx = 0; if (first !== 'слова') { s.run(0.1); word(s, 'hint.night_relay_miss'); }
+    let dark = 0; for (let i = 0; i < 300; i++) { s.run(1 / 30); if (k() < 0.02) dark++; assert.equal(s.lampKs[0]!(w), 1); } assert.ok(dark / 30 >= 4 && dark / 30 <= 6, `${first}: темно ${dark / 30} с`); assert.equal(k(), 1, 'снова горит'); }
+});
+test('темнота только у 13 и только после неудачи', () => {
+  for (const [fx, key] of [[60, 'hint.night_relay_miss'], [26, 'hint.night_relay_ok'], [26, '']] as const) { const s = stage(), v = s.put(82, 'lamp', 2, 0, 3.2, 2, fx); s.run(3); if (key) word(s, key); v.e.fx = 0; s.run(0.1); assert.equal(s.lampKs[0]!(v), 1, `${fx} ${key}`); }
+  const s = stage(), v = s.put(82, 'lamp', 2, 0, 3.2, 2, 26); s.run(3); v.e.fx = 27; s.run(0.4); assert.equal(s.lampKs[0]!(v), 1, 'успех: сразу ровно'); v.e.fx = 0; s.run(1); word(s, 'hint.night_relay_miss'); assert.equal(s.lampKs[0]!(v), 1, 'слова о другой встрече');
+  const a = stage(), b = a.put(82, 'lamp', 2, 0, 3.2, 2, 26); a.run(3); b.e.fx = 0; word(a, 'hint.night_relay_miss'); a.run(1); assert.equal(a.lampKs[0]!(b), 0); a.night.forget(); assert.equal(a.lampKs[0]!(b), 1, 'новая глава начинает со светом');
+});

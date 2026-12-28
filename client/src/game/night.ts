@@ -6,6 +6,7 @@ import type { Net, NetEntity } from '../net/types.ts';
 import type { Art, Audio } from './art.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
+import { SNUFF, snuff } from './gleam.ts';
 import { ease } from './math.ts';
 import { CALL, chestKey, FACE, outside, PALM, draught, held, lampOf, lure, nightly, offered, omen, shift, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
 import { car } from './train.ts';
@@ -17,6 +18,8 @@ interface Mark { v: Seen; fx: number; t: number; beat: number; seen: number; nea
 interface Box { root: Group; shut: Object3D; open: Object3D; v: Seen | null; /** свой цвет раскрытого: темнеет только он, а не весь багаж */ cloth: MeshStandardMaterial[]; lit: number }
 /** Докуда фонарь достаёт до вещи по правилам: окно 6 м, крышка сундука 3 м (data/night-events.json). */
 const REACH = 6.4, LID = 3.3, /** табличка и другие тайники, cache.range */ CACHE = 8;
+/** Встреча 13–16 не вышла. Гаснет от этого только лампа 13, на ней было 26. */
+const MISS = 'hint.night_relay_miss', SAG = 26;
 /** Без луча внутри чемодана темно: видно, что он открыт, но не что там лежит. */
 const DARK = 0.04;
 const SIZE = 1.4, FAR = 40, UP = new Vector3(0, 1, 0);
@@ -25,32 +28,34 @@ const SIZE = 1.4, FAR = 40, UP = new Vector3(0, 1, 0);
 function beside(me: NetEntity, e: NetEntity, far: number, on: boolean): boolean { return me.frame === e.frame && far < (on ? LID + 0.4 : LID) && !!car(e.frame)?.doors?.filter((d) => Math.abs(d.x) < 0.7).every((d) => Math.sign(d.z - me.z) === Math.sign(d.z - e.z)); }
 
 export class Night {
-  private readonly marks = new Map<number, Mark>(); private readonly boxes = new Map<number, Box>(); /** сняты только что: ждут щелчка */ private readonly gone = new Map<number, Seen>(); private wait = 0; private readonly look: Omen = { r: 0, g: 0, b: 0, k: 0, wide: 1, shine: 0, shake: 0 };
+  private readonly marks = new Map<number, Mark>(); private readonly boxes = new Map<number, Box>(); /** сняты только что: ждут щелчка */ private readonly gone = new Map<number, Seen>(); private wait = 0; /** лампа, с которой только что сняли 26 */ private sunk = 0; /** погасшие лампы: сколько секунд назад */ private readonly out = new Map<number, number>(); private readonly look: Omen = { r: 0, g: 0, b: 0, k: 0, wide: 1, shine: 0, shake: 0 };
   private readonly p = new Vector3(); private readonly q = new Vector3(); private readonly line: Mark[] = []; private n = 0; private age = 0; private live = false;
   private readonly shown: [number, number] = [0, 0]; private readonly wiping: { f: number; id: string; t: number }[] = [];
   private readonly engine: Engine; private readonly art: Art; private readonly audio: Audio; private readonly beings: Beings; private readonly roll: Rolling; private readonly eyes: Eyes; private readonly net: Net; private readonly ui: Ui;
   constructor(engine: Engine, art: Art, audio: Audio, beings: Beings, roll: Rolling, eyes: Eyes, net: Net, ui: Ui) {
     this.engine = engine; this.art = art; this.audio = audio; this.beings = beings; this.roll = roll; this.eyes = eyes; this.net = net; this.ui = ui;
-    beings.lampKs.push((v) => { const m = this.marks.get(v.id); return m ? lampOf(m.fx, m.t, v.id, v.e.frame === 1 ? 0 : 1) : 1; });
+    beings.lampKs.push((v) => { const m = this.marks.get(v.id), dark = this.out.get(v.id); return m ? lampOf(m.fx, m.t, v.id, v.e.frame === 1 ? 0 : 1) : dark === undefined ? 1 : snuff(dark); });
     for (const f of [2, 3]) { const d = car(f)!, at = d.fittings.find((x) => x.id === 'chest')?.at, g = this.roll.groups[f]; if (!at || !g) continue;
       const root = new Group(), shut = art.createProp('suitcase-1').root, open = art.createProp('suitcase-1-open').root; root.name = 'сундук'; root.position.set(at[0], d.floor, at[2]); root.rotation.y = at[0] > 0 ? -Math.PI / 2 : Math.PI / 2; root.scale.setScalar(SIZE);
       // Закрытый лежит плашмя, как и раскрытый.
       shut.rotation.x = -Math.PI / 2; shut.position.set(0, 0.087, 0.21); root.add(shut, open); g.add(root); this.boxes.set(f, { root, shut, open, v: null, cloth: [], lit: DARK }); }
   }
   /** Глава сменилась: что уже идёт, идёт дальше, разовых ударов прошлого не повторяем. */
-  forget(): void { this.age = 0; this.gone.clear(); }
+  forget(): void { this.age = 0; this.gone.clear(); this.out.clear(); this.sunk = 0; }
 
   /** Получилось или взяли: сервер сказал словами или щелчком. Само исчезновение признака — тихий конец. */
   event(e: Event): void {
     // Число с вещи и щелчок успеха приходят одним тактом, и число часто раньше: только что снятый признак ещё считается.
     if (e.what === What.click) { const m = this.marks.get(e.src), v = m ? nightly(m.fx) && !trace(m.fx) ? m.v : null : this.gone.get(e.src); this.gone.delete(e.src); if (v) this.say(1, v); return; }
+    // Слова и снятый признак приходят одним тактом, порядок любой: пока на лампе ещё 26, она тлеет, потом темно.
+    if (e.what === What.toast && e.key === MISS) { let id = this.sunk; for (const m of this.marks.values()) if (m.fx === SAG) id = m.v.id; this.sunk = 0; if (id) this.out.set(id, 0); return; }
     if (e.what !== What.toast || !e.key) return; const up = taken(e.key); if (!up && !WON.has(e.key)) return;
     const g = e.frame ? this.roll.groups[e.frame] : undefined, p = this.p.set(e.at.x, e.y, e.at.z); if (g) p.applyMatrix4(g.matrix); this.audio.night?.(up ? up + 10 : 1, { x: p.x, y: p.y, z: p.z }, e.frame);
   }
 
   /** screen — точка мира на экране в пикселях; edge — её не видно. */
   update(dt: number, open: boolean, screen: (p: Vector3) => { x: number; y: number; edge: boolean }): void {
-    if (open !== this.live) { this.live = open; if (open) this.age = 0; } this.age += dt; this.n++; if (this.gone.size && (this.wait -= dt) < 0) this.gone.clear(); const l = this.beings.list, line = this.line; line.length = 0;
+    if (open !== this.live) { this.live = open; if (open) this.age = 0; } this.age += dt; this.n++; if (this.gone.size && (this.wait -= dt) < 0) { this.gone.clear(); this.sunk = 0; } for (const [id, t] of this.out) if (t + dt < SNUFF) this.out.set(id, t + dt); else this.out.delete(id); const l = this.beings.list, line = this.line; line.length = 0;
     for (const b of this.boxes.values()) b.v = null;
     for (let i = 0; i < l.length; i++) {
       const v = l[i]!, fx = v.e.fx, box = v.name === 'chest' ? this.boxes.get(v.e.frame) : undefined; if (box) box.v = v; let m = this.marks.get(v.id);
@@ -63,7 +68,7 @@ export class Night {
     this.light(line); this.cases(dt); this.words(screen);
   }
   private turn(m: Mark, fx: number, late: boolean): void {
-    const was = m.fx, s = shift(was, fx, late), v = m.v, e = v.e; m.fx = fx; if (!fx && nightly(was) && !trace(was)) { this.gone.set(v.id, v); this.wait = 0.5; } if (s.fresh) { m.t = late ? 60 : 0; m.beat = -1; m.near = 0; } else if (SPARKS[fx]) m.beat = Math.floor(m.t / SPARKS[fx]![0]); /* сменился только ритм: лишней искры нет */ m.due = -1;
+    const was = m.fx, s = shift(was, fx, late), v = m.v, e = v.e; m.fx = fx; if (!fx && nightly(was) && !trace(was)) { this.gone.set(v.id, v); this.wait = 0.5; if (was === SAG) this.sunk = v.id; } if (fx) this.out.delete(v.id); if (s.fresh) { m.t = late ? 60 : 0; m.beat = -1; m.near = 0; } else if (SPARKS[fx]) m.beat = Math.floor(m.t / SPARKS[fx]![0]); /* сменился только ритм: лишней искры нет */ m.due = -1;
     // Вторая лампа отвечает через полпериода: её черёд ждём, а не звеним в один голос.
     if (s.say !== null) { if ((fx === 30 || fx === 37) && v.name === 'lamp' && e.frame !== 1) m.due = m.t + CALL / 2; else this.say(s.say, v); }
     if (m.pane && (fx < 23 || fx > 24)) { this.wiping.push({ f: e.frame, id: m.pane, t: 0 }); if (was === 31) this.roll.saloons.get(e.frame)?.lurk(m.pane, -1); if (was === 61) this.roll.frost(e.frame, 0, false, m.pane); m.pane = ''; }
