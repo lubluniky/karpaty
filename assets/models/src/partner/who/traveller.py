@@ -12,4 +12,4 @@ WHO = dict(sex="female", age=.20, height=1.67, weight=.08, muscle=0., skin="midd
  jacket=dict(style="puffer", hem=.925, ease=.040, sleeve=.022, depth=.130, collar=.052, collar_r=.082, close="buttons", rib=False, row=.054, grow=.034, press=1.7, bend=.45), waist=.176, parts=dict(hood=None, hat=None, pack=None, jeans="wear_f:trousers"),
  cut=None, hair="wear_f:bob", picture="wear_f:pic_traveller",
  extra=[dict(name="scarf", make="wear_f:scarf", tris=1500, dens=.95, weights="wear_f:scarf_w", grp=3)],
- paint=dict(jacket="wear_f:wadded", jeans="wear_f:cord", scarf="wear_f:scarf_c"), tris=dict(head=2600, jacket=2550))
+ scalp="wear_f:scalp", tan=(.85, .77, .67), paint=dict(jacket="wear_f:wadded", jeans="wear_f:cord", scarf="wear_f:scarf_c"), tris=dict(head=2600, jacket=2550))

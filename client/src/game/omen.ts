@@ -43,12 +43,13 @@ export const outside = (near: number): number => 0.52 - 0.2 * near;
 export const FACE = -0.1, PALM = 0.24;
 const set = (o: Omen, c: readonly number[], k: number, wide: number, shine: number, shake: number): true => { o.r = c[0]!; o.g = c[1]!; o.b = c[2]!; o.k = k; o.wide = wide; o.shine = shine; o.shake = shake; return true; };
 const beat = (t: number, every: number): number => drum(t % every);
-/** Вид самой вещи; false — этот признак живёт в стекле или в лампе, отсвета у вещи нет. frame — вагон: в мастерской железо и холод, в салоне дерево и тепло. */
-export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
+/** Вид самой вещи; false — этот признак живёт в стекле или в лампе, отсвета у вещи нет. frame — вагон: в мастерской железо и холод, в салоне дерево и тепло. beams — сколько фонарей на ней, 0–2: так отвечает только 20. */
+export function omen(fx: number, t: number, frame: number, out: Omen, beams = 0): boolean {
   const breath = 0.5 + 0.5 * Math.sin(t * 2.6 - 1.5), side = frame === 3 ? COOL : WARM;
   if (offered(fx)) return held(fx) ? set(out, side, 3, 1.7, 0.02, 0) : set(out, side, 1.1 + 0.9 * breath, 1.5, 0.02, 0);
   switch (fx) {
-    case 20: return set(out, PALE, 1.2 + 5 * beat(t, 2.6), 1.5, 0.3, 0.014 * beat(t, 2.6));
+    // Сама мигает холодным. Первый луч её греет, под двумя она горит янтарём и дрожит: видно и спереди, и с пустой изнанки, что дело в свете и что нужен второй.
+    case 20: { const w = Math.min(1, beams), b = beat(t, 2.6) * (1 - 0.5 * beams); set(out, PALE, 0.6 + 5 * b + 1.6 * w + 4.4 * Math.max(0, beams - 1), 1.5, 0.3 * (1 - w), 0.014 * b + 0.007 * Math.max(0, beams - 1)); out.r += (AMBER[0]! - out.r) * w; out.g += (AMBER[1]! - out.g) * w; out.b += (AMBER[2]! - out.b) * w; return true; }
     case 21: return set(out, WARM, 0.6 + 0.8 * beat(t, 3.4), 0.85, 0.12, 0.008 * beat(t, 3.4));
     case 22: return set(out, COOL, 0.6 + 0.8 * beat(t, 3.1), 0.85, 0.25, 0.008 * beat(t, 3.1));
     // Свет через запотевшее стекло ложится на раму и шторы: с другого конца вагона самого пятна не видно.

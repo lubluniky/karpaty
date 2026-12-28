@@ -46,7 +46,7 @@ test('проверка: стрелка на том, кто у двери', () =>
 
 test('караулка: ведём входом и ходом, а не сквозь стену; обратно — к станции', () => {
   assert.ok(inHut(-115.26, 973.73)); assert.equal(hut3(-115.26, 973.73), null); assert.equal(hut3(-114, 973, true)!.x, -109.3);
-  assert.deepEqual(hut3(-91, 958), { x: -94.4, z: 948.6, word: 'ui.goal.enter' }); assert.equal(hut3(-88, 990)!.z, 997.4);
-  assert.equal(hut3(-94.4, 948.6)!.x, -105.6); assert.equal(hut3(-108, 955)!.x, -110.2); assert.equal(hut3(-110, 966)!.x, -109.3); assert.equal(hut3(-109.4, 972.8), null);
-  assert.equal(hut3(-108, 981)!.x, -109.3); assert.equal(hut3(-108, 955, true)!.x, -105.6); assert.equal(hut3(-94.6, 948.6, true), null); assert.equal(hut3(-88, 958, true), null);
+  assert.deepEqual(hut3(-91, 958), { x: -93.4, z: 948.6, word: 'ui.goal.enter' }); assert.equal(hut3(-88, 990)!.z, 997.4);
+  assert.equal(hut3(-94.4, 948.6)!.x, -104.4); assert.equal(hut3(-94.3, 946.5)!.x, -93.4, 'сбоку от проёма'); assert.equal(hut3(-108, 955)!.x, -110.2); assert.equal(hut3(-110, 966)!.x, -109.3); assert.equal(hut3(-109.4, 972.8), null);
+  assert.equal(hut3(-108, 981)!.x, -109.3); assert.equal(hut3(-108, 955, true)!.x, -104.4); assert.equal(hut3(-94.6, 948.6, true), null); assert.equal(hut3(-88, 958, true), null);
 });
