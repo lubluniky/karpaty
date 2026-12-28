@@ -57,7 +57,7 @@ func (r *Rules) earlyGround(id uint8, dt float64) {
 			}
 			if !player.Bot && r.eventLight(i, e, d.Range) {
 				*held = min(*held+dt, d.Hold)
-				if *held >= d.Hold && !s.Witness {
+				if *held >= d.Hold && !s.Witness && !s.Pending && r.earlyReady() {
 					other := r.g.Players[1-i]
 					if count(other.Self.Slots, r.d.events.coal) > 0 {
 						r.emitTo(other, ev{what: proto.WhatToast, key: "hint.night_trade", at: e})
@@ -94,7 +94,7 @@ func (r *Rules) earlyGround(id uint8, dt float64) {
 func (r *Rules) earlyAnswer(p *game.Player) bool {
 	const id = 5
 	s, d := &r.s.Deck.Scene[id], &r.d.deck.Scene[id]
-	if !s.Seen || s.Done || r.s.Deck.Legacy || !r.dealt(id) || !r.earlyReady() || !r.cacheOpen() {
+	if !s.Seen || s.Done || r.s.Deck.Legacy || !r.dealt(id) || !r.atStopReady() || !r.cacheOpen() {
 		return false
 	}
 	e := r.g.Get(s.A)

@@ -23,7 +23,7 @@ func TestCalmYard(t *testing.T) {
 					g.World.Mode, a.Who, b.Who = 0, 0, 0
 				}
 				m.Prey = a.ID
-				for range r.d.night.Stalk.YardContacts {
+				for range 2 {
 					r.yardContact(e, m, sight{})
 					if m.Mode == modeFlee {
 						break

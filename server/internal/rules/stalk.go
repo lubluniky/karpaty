@@ -201,7 +201,11 @@ func (r *Rules) yardContact(e *game.Entity, m *Mon, s sight) {
 		return
 	}
 	m.YardContacts++
-	if m.YardContacts >= r.d.night.Stalk.YardContacts || s.lit && m.Light.direct > 0 {
+	limit := r.d.night.Stalk.YardContacts
+	if r.g.World.Mode != 2 {
+		limit = r.d.night.Stalk.CalmContacts
+	}
+	if m.YardContacts >= limit || s.lit && m.Light.direct > 0 {
 		r.become(e, modeFlee)
 		return
 	}
