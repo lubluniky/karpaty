@@ -80,4 +80,4 @@ if (jobs.length) {
   }
 }
 if (jobs.length) { const l = await late(p); for (const e of l.programs) say(false, `шейдер собрался после загрузки: ${e.name} на ${e.step || 'расстановке'}, ${e.t} с${e.near ? `, отличие ${e.near}` : `, такого ещё не было: ${e.key.slice(0, 160)}`}`); say(!l.textures.some((t) => t.kpx >= 16), `новых текстур после загрузки ${l.textures.filter((t) => t.kpx >= 16).length}`); }
-for (const e of p.errors) say(false, `консоль: ${e}`); await b.close(); srv.close(); process.exit(bad ? 1 : 0);
+for (const e of p.errors) if (e !== '404 /stats') /* хоста здесь нет */ say(false, `консоль: ${e}`); await b.close(); srv.close(); process.exit(bad ? 1 : 0);
