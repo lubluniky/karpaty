@@ -50,6 +50,7 @@ const (
 // Mon is what the rules know of a monster, saved with it.
 type Mon struct {
 	Mode       int
+	Call       callMark
 	T          float32 // seconds in this mode
 	Entry      int     // of r.entries, -1 none
 	Cool, Wind float32
@@ -413,6 +414,10 @@ func (r *Rules) monsters(dt float32) {
 			continue
 		}
 		s := r.watched(e)
+		if r.called(e, m, d, s, dt) {
+			r.whereabouts(e, m)
+			continue
+		}
 		m.Known |= s.who
 		switch m.Mode {
 		case modeWatch:
