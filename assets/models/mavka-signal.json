@@ -1,0 +1,57 @@
+{
+ "id": "mavka-signal",
+ "tris": [
+  11049,
+  3448,
+  1213
+ ],
+ "parts": [
+  {
+   "body": 10488,
+   "badge": 40,
+   "hair": 521
+  },
+  {
+   "body": 3270,
+   "badge": 12,
+   "hair": 166
+  },
+  {
+   "body": 1170,
+   "badge": 3,
+   "hair": 40
+  }
+ ],
+ "bytes": 232808,
+ "clips": {
+  "beckon": {
+   "dur": 9.2,
+   "loop": true
+  }
+ },
+ "like": "who-signal",
+ "clips_from": "people-m",
+ "hips": [
+  0.0,
+  0.9617,
+  0.0067
+ ],
+ "hole": {
+  "w": [
+   0.1442,
+   0.137
+  ],
+  "za": -0.0864,
+  "zb": -0.0864,
+  "x": 0.15,
+  "y": [
+   1.0221,
+   1.4271,
+   1.5221
+  ],
+  "bone": "pack"
+ },
+ "height": 1.75,
+ "of": 1459816,
+ "mate": "ee432e2caa753d18"
+}
