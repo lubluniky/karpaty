@@ -15,7 +15,7 @@ const face = (s, i, pitch = -0.12) => s.pages[i].evaluate((v) => { const g = glo
 /** Повернуть второго: a — куда ему идти относительно направления на смотрящего. */
 const turn = (s, a) => s.pages[1].evaluate((v) => { const g = globalThis.karpaty.game, m = g.beings.mate, h = g.hero; h.yaw += Math.atan2(m.x - h.at.x, m.z - h.at.z) + v - h.wyaw; h.pitch = 0; }, a);
 let red = 0; const say = (ok, t) => { console.log(`${ok ? 'да ' : 'НЕТ'} ${t}`); if (!ok) red++; };
-const start = async (name, who, spots) => { const own = join(out, 'own', name), from = join(own, 'start.json'); mkdirSync(own, { recursive: true }); writeFileSync(from, JSON.stringify(staged(who, spots))); const s = await Stand.open({ build, dir: out, log: own, chapter: 1, from, q: 'high', dpr, pace: 0 }); await s.board(); await s.wait(2500); await s.settle(); await s.wait(3500); for (const p of s.pages) await p.evaluate(() => { globalThis.ear = []; globalThis.karpaty.net.on('event', (e) => globalThis.ear.push(e.what)); }); return s; };
+const start = async (name, who, spots) => { const own = join(out, 'own', name), from = join(own, 'start.json'); mkdirSync(own, { recursive: true }); writeFileSync(from, JSON.stringify(staged(who, spots))); const s = await Stand.open({ build, dir: out, log: own, chapter: 1, from, q: 'high', dpr, pace: 0 }); await s.board(); await s.wait(2500); await s.settle(); await s.wait(3500); for (const p of s.pages) await p.evaluate(() => { globalThis.ear = []; globalThis.karpaty.net.on('event', (e) => globalThis.ear.push(e.key ? `${e.what}:${e.key}` : e.what)); }); return s; };
 const done = async (s) => { for (const t of [...s.bad, ...new Set(s.errors)]) say(false, t); await s.close(); };
 if (arg('who')) {
   const who = [Number(arg('by', '6')), Number(arg('who'))];
@@ -37,7 +37,7 @@ for (const pair of arg('forest', '').split(',').filter(Boolean)) {
   try {
     for (let k = 0; k < 3; k++) { for (const i of [0, 1]) await face(s, i); await s.wait(300); } await s.shot(`лес-${pair}-до`); await s.tap(0, '.pad-ability'); await s.wait(900); await s.tap(1, '.pad-ability'); let at = 0.1;
     for (const t of arg('film', '0.4,1.2,2.4').split(',').map(Number)) { await s.wait(Math.round((t - at) * 1000)); at = t; for (const i of [0, 1]) await face(s, i, 0); await s.shot(`лес-${pair}-${t}`); }
-    say((await Promise.all(s.pages.map((p) => p.evaluate((w) => globalThis.ear.includes(w), What.combo)))).every(Boolean), `лес, ${pair}: связка дошла до обоих`);
+    say((await Promise.all(s.pages.map((p) => p.evaluate((w) => globalThis.ear.includes(w), What.combo)))).every(Boolean), `лес, ${pair}: связка дошла до обоих`); const late = await Promise.all(s.pages.map((p) => p.evaluate((w) => globalThis.ear.filter((e) => String(e).startsWith(`${w}:`)).join(' '), What.combo))); if (/^(1\+2|2\+3)$/.test(pair) && at > 4.4) say(late.every((e) => /burst|echo/.test(e)), `лес, ${pair}: отложенное действие дошло до обоих: ${late.join(' и ') || 'нет'}`);
   } catch (e) { say(false, `лес, ${pair}: ${e.message.split('\n')[0]}`); } finally { await done(s); }
 }
 process.exit(red ? 1 : 0);
