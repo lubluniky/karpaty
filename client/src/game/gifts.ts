@@ -48,7 +48,8 @@ export class Gifts {
       if (b.who === RIDER && b.puff === 0 && b.t >= 0.12 && b.t < 1) { b.puff = 1; if (this.mouth(i as 0 | 1, this.p, this.v)) this.art.fx.burst('breath', this.p, this.v); }
       if (e && b.who === WARDEN && b.t < 4) this.bolts(b, e.frame, i);
       const live = b.fx === STOKER, own = e && (live || b.who === STOKER) ? ember(b.t, live) : 0, lit = b.fx === LAMPLIT && b.tied ? 0.34 : 0, hot = e ? Math.max(own, 0.8 * ember(b.flash, false), lit) : 0; if (hot > 0) { b.lamp.color = own < hot && b.fx === FLARE ? COPPER : lit === hot ? LINEN : EMBER; b.lamp.range = lit === hot ? 2 : 3.4; }
-      if (hot > 0 || b.lamp.on) { this.palm(i, this.p); this.shine(b.lamp, e?.frame ?? 0, (e?.frame ? 2.6 : 3.4) * hot, dt); }
+      // Своя лампа в полуметре от глаз: на улице она светит в туман перед лицом, поэтому слабее, чем у напарника.
+      if (hot > 0 || b.lamp.on) { this.palm(i, this.p); this.shine(b.lamp, e?.frame ?? 0, (i ? e?.frame ? 2.6 : 3.4 : e?.frame ? 3.6 : 1.3) * hot, dt); }
       if (own > 0 && b.who === STOKER && b.puff < PUFFS.length && b.t >= PUFFS[b.puff]!) { if (b.t < SHUT + 0.3) this.art.fx.burst(i ? 'warmth' : 'waft', this.v.copy(this.p).addScaledVector(this.up, 0.1), this.up); b.puff++; }
     }
     const lamp = this.beings.mate?.lamp; if (lamp) lamp.angle = 0.34 * this.cone(1);
@@ -73,8 +74,9 @@ export class Gifts {
     const fx = this.art.fx; if (at) this.p.set(at.x, at.y, at.z); else if (side >= 0) this.palm(side, this.p); else return;
     if (what === MEDIC) { if (side >= 0) this.palm(side, this.p); if (side === 0) this.p.addScaledVector(this.eyes.dir, 0.15); fx.burst('lint', this.p, this.up); if (side === 0) this.eyes.shake(0.12); }
     else if (what === WARDEN) { const g = this.roll.groups[frame]; if (!g) return; fx.burst('dust', this.p); this.roll.shiver(frame, g.worldToLocal(this.v.copy(this.p).sub(this.engine.origin)).z, 1.8, 0.9); }
-    else if (what === RIDER && side >= 0) this.pair[side].slip = 0;
-    else if (side >= 0) { if (this.mouth(side, this.p, this.v)) fx.burst('breath', this.p, this.v); if (side === 0) this.eyes.shake(0.35); }
+    else if (side === -1) return;
+    else if (what === RIDER) this.pair[side].slip = 0;
+    else { if (this.mouth(side, this.p, this.v)) fx.burst('breath', this.p, this.v); if (side === 0) this.eyes.shake(0.35); }
   }
   /** Старая точка манка: burst — шипит грелка, echo — свист сам собой, на траве только пар. */
   far(burst: boolean, at: Vector3Like): void { this.p.set(at.x, at.y - (burst ? 0.7 : 0), at.z); if (burst) { this.art.fx.burst('vent', this.p, this.up); this.art.fx.burst('warmth', this.p, this.up); } else this.art.fx.burst('breath', this.p, this.up); }
