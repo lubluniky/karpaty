@@ -13,7 +13,8 @@ const EDGE = `
 { float k = mix( 0.34, 1.0, smoothstep( 0.05, 0.72, saturate( dot( geometryNormal, geometryViewDir ) ) ) ); reflectedLight.directDiffuse *= k; reflectedLight.indirectDiffuse *= k; }`;
 /** Стали у глаз нечего отражать, и полотно пилы чернело, как вырезанное из бумаги. Отсвет комнаты считаем сами: светлее там, где плоскость глядит на потолок и лампу. */
 const SHEEN = `
-{ vec3 r = reflect( - geometryViewDir, geometryNormal ); float q = ( vViewPosition.x * 1.1 - vViewPosition.y * 0.5 + 0.16 ) * 4.5, k = 0.22 + 1.3 * smoothstep( -0.35, 0.80, r.y + 0.55 * r.x ) + 1.5 * exp( - q * q ); reflectedLight.indirectSpecular += irradiance * min( 1.0, metalnessFactor * 2.2 ) * mix( vec3( 0.30 ), diffuseColor.rgb, 0.35 ) * k * ( 1.0 - 0.5 * roughnessFactor ); }`;
+{ float hi = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), own = smoothstep( 0.45, 0.65, 1.0 - min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) / max( hi, 0.01 ) ); // латунь и медь отражают в свой цвет, сталь — серым
+  vec3 r = reflect( - geometryViewDir, geometryNormal ); float q = ( vViewPosition.x * 1.1 - vViewPosition.y * 0.5 + 0.16 ) * 4.5, k = 0.22 + 1.3 * smoothstep( -0.35, 0.80, r.y + 0.55 * r.x ) + 1.5 * exp( - q * q ); reflectedLight.indirectSpecular += irradiance * min( 1.0, metalnessFactor * 2.2 ) * mix( vec3( 0.30 ), diffuseColor.rgb, mix( 0.35, 1.0, own ) ) * k * ( 1.0 - 0.5 * roughnessFactor ); }`;
 /** Ткань и кожа рассеивают свет: он заходит за край складки. Без этого поджатый свет режет рукав на рыжее и чёрное. */
 const WRAP = new Set(['jacket', 'hands']), PARS = '#include <lights_physical_pars_fragment>';
 const wrap = (): string => swap(ShaderChunk.lights_physical_pars_fragment, [['reflectedLight.directDiffuse += irradiance * diffuseBRDF', 'reflectedLight.directDiffuse += saturate( ( dot( geometryNormal, directLight.direction ) + 0.5 ) / 1.5 ) * directLight.color * diffuseBRDF']]);

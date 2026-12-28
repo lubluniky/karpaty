@@ -117,7 +117,7 @@ export class Actor implements MonsterView, PartnerView {
     const li = m.info.light as { bone: string; offset: [number, number, number]; color: string } | undefined, lb = li && b.get(li.bone); if (li && lb) { this.lamp = { bone: lb, offset: li.offset, color: li.color }; createBeacon(lb, li.offset, li.color); }
     this.head = b.get('head') ?? null; for (const n of this.words ? ['chest', 'neck', 'head', 'eye_l', 'eye_r', 'lid_l', 'lid_r'] : ['head', 'eye_l', 'eye_r', 'lid_l', 'lid_r']) { const x = b.get(n); if (x) this.clean.set(x, x.quaternion.clone()); }
     if (this.items && m.info.grip) { this.grips = m.info.grip as Record<string, number[]>; for (const n of ARM) { const x = b.get(n)!; this.arm.push(x); this.clean.set(x, x.quaternion.clone()); } }
-    if (this.items && b.get('hand_l')) { for (const n of REACH) { const x = b.get(n); if (x && !this.clean.has(x)) this.clean.set(x, x.quaternion.clone()); } this.given = new Given(b, o, /f$/.test(m.info.id) ? 'f' : 'm', Number(m.info.height ?? 1.75), this.items); if (this.who) this.given.hero(this.who); }
+    if (this.items && b.get('hand_l')) { for (const n of REACH) { const x = b.get(n); if (x && !this.clean.has(x)) this.clean.set(x, x.quaternion.clone()); } this.given = new Given(b, o, /(-f|medic|attendant|traveller)$/.test(String(m.info.clips_from ?? m.info.id)) ? 'f' : 'm', Number(m.info.height ?? 1.75), this.items); if (this.who) this.given.hero(this.who); }
     this.mixer = new AnimationMixer(o);
     for (const c of m.clips) this.acts.set(c.name, this.mixer.clipAction(c));
     this.level(); this.root.add(o); this.ready = true; const w = this.want; this.want = -1; this.setState(w, this.speed); if (this.settled) this.settle(); if (this.held) this.hang(this.held);

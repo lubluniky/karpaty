@@ -11,7 +11,7 @@ import { clamp, ease } from './math.ts';
 /** Вещи попутчиков по номеру персонажа, как в art/gifts.ts. */
 const GIFTS = ['', 'warmer', 'call', 'gauze', 'dynamo', 'railkey', 'watch'];
 /** Чего у рук может ещё не быть: заглушка и старый вид. */
-interface Gifted { hero?(who: number): void; ability?(who: number, kind: number): void; answer?(on: boolean): void; timing?(who: number, kind: number): { dur: number; hit: number } | null; tip?(out: Vector3): boolean }
+interface Gifted { hero?(who: number): void; ability?(who: number, kind: number): void; answer?(on: boolean): void; timing?(who: number, kind: number): { dur: number; hit: number } | null; tip?(out: Vector3): boolean; wrap?(on: boolean): void }
 /** Метка вместо движения в start: клип способности. */
 const GIFT = 1000;
 /** Дело, которое держит обе руки: нажатие его не прерывает, клипа нет, а способность работает. */
@@ -60,7 +60,7 @@ export class Hands {
   /** Куда тянется рука: точка от глаз, в осях мира. null — руке хватает своего места. */ grab: Vector3 | null = null; private readonly to = new Vector3(); private gx = 0; private gy = 0; private gz = 0; /** До цели не дотянуться: руку не показываем. */ private miss = false; private readonly mid = new Vector3();
   /** Инструмент на время работы: пила у верстака, молоток у окна. Топор в это время убран. */ job: 'saw' | 'hammer' | null = null;
   /** Кнопки слева: вещь к ним не двигаем. */ lefty = false;
-  /** Кто я, 1–6: рукава, кисти и вещь. */ private who = 0; private gift: { kind: number; dur: number } | null = null; private asked = false; /** В руке вещь попутчика: уходит она сама, клипом. */ private gifted = false; private tied = false; private wants = false;
+  /** Кто я, 1–6: рукава, кисти и вещь. */ private who = 0; private gift: { kind: number; dur: number } | null = null; private asked = false; /** В руке вещь попутчика: уходит она сама, клипом. */ private gifted = false; private tied = false; private wants = false; private bound = false; private nudge = 0; private jolt = 0;
   hero(who: number): void { if (who === this.who) return; this.who = who; this.plus.hero?.(who); this.meshes = 0; }
   /** Нажали способность. kind 1 — второй вариант (Марта — к другу, Орися — на земле). false — руки заняты, клипа не будет. */
   ability(who: number, kind = 0): boolean {
@@ -70,6 +70,10 @@ export class Hands {
   answer(on: boolean): void { if (on === this.wants) return; this.wants = on; this.plus.answer?.(on); }
   /** Сервер отказал: рука, не доведя жест, уходит вниз. */
   deny(): void { this.asked = false; if (this.gifted) this.until = Math.min(this.until, 1e-3); }
+  /** Бинт на левом запястье, пока идёт лечение. */
+  wrap(on: boolean): void { if (on === this.bound) return; this.bound = on; this.plus.wrap?.(on); }
+  /** Отклик руки на то, что её вещь сработала, до 0,5 с: 3 — бинт натянулся, 6 — рука ушла от удара, 12 — вздрогнула. */
+  held(who: number): void { this.nudge = who; this.jolt = 0; }
   /** Точка на вещи в мире: крышка грелки, свисток, лампа. false — вещи в кадре нет. */
   tip(out: Vector3): boolean { return this.plus.tip?.(out) ?? false; }
   private get plus(): Gifted { return this.view as unknown as Gifted; }
@@ -85,7 +89,7 @@ export class Hands {
   }
   /** Куртку герой выбирает после загрузки: руки берём заново, модель и шейдеры те же. */
   wear(j: Jacket): void {
-    if (j === this.jacket) return; this.jacket = j; this.view.dispose(); this.view = this.art.createHands(j); this.rig.add(this.view.root); this.plus.hero?.(this.who); this.plus.answer?.(this.wants); this.gift = null; this.gifted = this.asked = false; this.item = undefined; this.anim = -1; this.until = this.tuck = 0; this.rise = 1; this.meshes = 0;
+    if (j === this.jacket) return; this.jacket = j; this.view.dispose(); this.view = this.art.createHands(j); this.rig.add(this.view.root); this.plus.hero?.(this.who); this.plus.answer?.(this.wants); this.plus.wrap?.(this.bound); this.gift = null; this.gifted = this.asked = false; this.item = undefined; this.anim = -1; this.until = this.tuck = 0; this.rise = 1; this.meshes = 0;
   }
   /** Начать движение todo (−1 — прежнее) с вещью hand. Вещь другая — сначала убираем руку вниз. */
   private start(todo: number, hand: string | null, pace: number, sunk = false): void {
@@ -150,6 +154,9 @@ export class Hands {
       const k = this.since > 0 ? bounce(this.since) : 0, m = this.past += ((this.since < 0 ? carry(this.blow - HIT - 0.02) : 0) - this.past) * ease(this.since < 0 ? 60 : 30, dt);
       this.rig.position.x -= m * 0.05; this.rig.position.y += k * 0.035 - m * 0.02; this.rig.position.z += k * 0.07; this.rig.rotation.x += k * 0.16 - m * 0.05; this.rig.rotation.z += m * 0.1;
     } else this.past = 0;
+    if (this.nudge) { // резко туда, мягко обратно
+      const t = this.jolt += dt, r = this.rig; if (t >= 0.5) this.nudge = 0; else { const u = Math.min(1, t / 0.07), k = u * u * (3 - 2 * u) * (1 - clamp((t - 0.09) / 0.41, 0, 1)) ** 2;
+        if (this.nudge === 3) { r.position.x -= 0.012 * k; r.position.z += 0.022 * k; r.rotation.z += 0.05 * k; } else if (this.nudge === 6) { r.position.x += 0.055 * k; r.position.y -= 0.03 * k; r.position.z += 0.04 * k; r.rotation.z -= 0.14 * k; } else { const q = Math.sin(t * 58) * k; r.position.y += 0.006 * q - 0.008 * k; r.rotation.x += 0.02 * q; } } }
     { const on = saw && !!this.along && !!this.grab; if (fresh) this.lay = on ? 1 : 0; else if (!hide && !swap) this.lay += ((on ? 1 : 0) - this.lay) * ease(on ? 14 : 6, dt); this.place(on); } // за кадром ставим сразу, на виду ведём плавно
   }
   /** Полотно лежит на стволе: зубья на луче взгляда к пропилу. */

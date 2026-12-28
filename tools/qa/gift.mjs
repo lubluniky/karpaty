@@ -23,13 +23,14 @@ const step = (p, n, what) => p.evaluate(async ([n, what, gift]) => {
   if (held) held.traverse((m) => { if (!m.isMesh) return; const c = m.geometry.attributes.position.count; for (let i = 0; i < c; i += 3) { all++; m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).applyMatrix4(cam.matrixWorldInverse); if (v.z > -0.02) continue; const x = 0.5 + v.x / -v.z / tan / cam.aspect / 2, y = 0.5 - v.y / -v.z / tan / 2; if (x < 0 || x > 1 || y < 0 || y > 1) continue; seen++; b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); if (Math.hypot((x - 0.5) * cam.aspect, y - 0.5) < 0.07) mid++; for (const q of pads) if (Math.hypot(x * W - q.r.x - q.r.width / 2, y * H - q.r.y - q.r.height / 2) < q.r.width / 2) under.add(q.n.replace(/.*pad-(\w+).*/, '$1')); } });
   return { said, name, mine: name === gift, seen: all ? +(seen / all).toFixed(2) : 0, box: b[0] < 9 ? b.map((x) => +x.toFixed(2)) : null, mid, bend, under: [...under], clip: h.view.clip, down: +h.down.toFixed(2) };
 }, [n, what, GIFT[what?.who ?? what?.press ?? 1]]);
-await Promise.all(SIZES.flatMap((size) => WHERE.map(async (where) => {
+const line = async (list, f) => { if (process.platform !== 'darwin') return Promise.all(list.map(f)); for (const x of list) await f(x); }; // на маке по одному: видеокарта и память общие
+await line(SIZES.flatMap((size) => WHERE.map((where) => [size, where])), async ([size, where]) => {
   const b = await launch(), dpr = size === '912x420' ? 1.75 : 1;
   try {
     const p = await openFrozen(b, srv.url, PLACE[where], { size, dpr, touch: true }); await goto(p, PLACE[where]); await p.waitForLoadState('networkidle');
     for (const who of WHO) {
       const item = flag('item', ITEM[where]), tag = `${size}-${where}-${who}`; await arm(p, item, who); await p.waitForLoadState('networkidle'); await new Promise((r) => setTimeout(r, 1500)); await step(p, 40, null);
-      if (broke === 'bend') await p.evaluate(() => { const h = globalThis.karpaty.game.hands, up = h.update.bind(h); h.update = (...x) => { up(...x); h.view.root.getObjectByName('hand_r').rotation.x += 0.9; }; });
+      if (broke === 'bend') await p.evaluate(() => { const h = globalThis.karpaty.game.hands, up = h.update.bind(h); h.update = (...x) => { up(...x); h.view.root.getObjectByName('forearm_r').rotation.x += 0.9; }; });
       const cells = []; let at = 0, first = null;
       for (const [i, t] of T.entries()) {
         const n = Math.max(1, Math.round((t - at) * 60)); at = t; const r = await step(p, i || broke !== 'late' ? n : n + 0, i ? { who } : { press: broke === 'late' ? 0 : who, kind: KIND, who });
@@ -44,6 +45,6 @@ await Promise.all(SIZES.flatMap((size) => WHERE.map(async (where) => {
     for (const e of new Set(p.errors)) bad.push(`${size} ${where}: консоль: ${e.slice(0, 200)}`);
   } catch (e) { bad.push(`${size} ${where}: ${String(e).split('\n')[0].slice(0, 240)}`); }
   await b.close();
-})));
+});
 const b = await launch(); for (const [name, size, cells] of told) { const p = await b.newPage({ viewport: { width: 2000, height: 900 } }), f = resolve(out, 'gift', `${name}.html`); writeFileSync(f, `<style>body{margin:0;background:#111;color:#ddd;font:15px system-ui;display:grid;grid-template-columns:repeat(${size === '912x420' ? 3 : 4},1fr);gap:6px;padding:6px}img{width:100%;display:block}</style>${cells.map(([i, s]) => `<div><img src="${i}">${s}</div>`).join('')}`); await p.goto(`file://${f}`); await p.screenshot({ path: `${out}/gift-${name}.jpg`, fullPage: true, quality: 86, type: 'jpeg' }); await p.close(); }
 await b.close(); srv.close(); if (bad.length) { console.error(`Беды: ${bad.length}\n${[...new Set(bad)].sort().join('\n')}`); process.exit(1); } console.log('чисто');

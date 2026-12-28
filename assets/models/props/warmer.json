@@ -1,14 +1,15 @@
 {
  "id": "warmer",
  "atlas": 1024,
- "px_mm": 2.54,
+ "px_mm": 3.78,
  "items": {
   "warmer": {
-   "tris": 4612,
+   "tris": 2298,
    "nodes": {
-    "warmer": 2860,
-    "mv.lid": 1500,
-    "glow.coals": 252
+    "warmer": 1252,
+    "mv.lid": 846,
+    "glow.holes": 120,
+    "glow.coals": 80
    },
    "min": [
     -0.035,
@@ -17,8 +18,8 @@
    ],
    "max": [
     0.049,
-    0.039,
-    0.04
+    0.017,
+    0.036
    ],
    "radius": 0.0342,
    "light": [
@@ -31,11 +32,16 @@
      1,
      0.36,
      0.07
+    ],
+    "glow.holes": [
+     1,
+     0.3,
+     0.05
     ]
    }
   }
  },
- "bytes": 465172,
+ "bytes": 452528,
  "maps": [
   [
    512,

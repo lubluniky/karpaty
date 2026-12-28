@@ -6,7 +6,8 @@ import { resolve } from 'node:path';
 import { goto, launch, openFrozen, serve } from './page.mjs';
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, out = flag('out', 'out'), WHO = flag('who', '1').split(',').map(Number), KIND = Number(flag('kind', '0')), ACT = flag('actor', 'navy,mustard,mavka-navy').split(','), T = flag('t', '0,0.12,0.26,0.5,0.9,1.4').split(',').map(Number), broke = flag('break', ''), bad = [], told = [];
 mkdirSync(`${out}/gift3`, { recursive: true }); const srv = await serve();
-await Promise.all(ACT.map(async (actor) => {
+const line = async (list, f) => { if (process.platform !== 'darwin') return Promise.all(list.map(f)); for (const x of list) await f(x); }; // на маке по одному: видеокарта и память общие
+await line(ACT, async (actor) => {
   const b = await launch(); try { for (const [mode, anim, v] of [['stand', 0, 0], ['run', 2, 4.4]]) for (const who of WHO) {
     const tag = `${actor}-${mode}-${who}`, pt = { page: `sandbox/art.html?actor=${actor}&live=1&still=1&gift=${who}&hold=axe&anim=${anim}&v=${v}&eye=-0.75,1.42,1.75&at=0,1.08,0&fov=46&torch=1` }, p = await openFrozen(b, srv.url, pt, { size: '520x640' }); await goto(p, pt); await p.waitForLoadState('networkidle'); await goto(p, pt, 60);
     const look = (n, act) => p.evaluate(([n, act]) => {
@@ -21,7 +22,7 @@ await Promise.all(ACT.map(async (actor) => {
     }
     if (mode === 'run' && feet.size < T.length - 1) bad.push(`${tag}: ноги встали`); for (const e of new Set(p.errors)) bad.push(`${tag}: консоль: ${e.slice(0, 200)}`); if (p.missing.size) bad.push(`${tag}: нет файлов ${[...p.missing]}`); told.push(cells); await p.close();
   } } catch (e) { bad.push(`${actor}: ${String(e).split('\n')[0].slice(0, 240)}`); } await b.close();
-}));
+});
 const b = await launch(), p = await b.newPage({ viewport: { width: 300 * T.length, height: 800 } }), f = resolve(out, 'gift3', 'all.html'); writeFileSync(f, `<style>body{margin:0;background:#111;color:#ddd;font:12px system-ui;display:grid;grid-template-columns:repeat(${T.length},1fr);gap:4px}img{width:100%;display:block}</style>${told.sort((a, b) => (a[0][0] < b[0][0] ? -1 : 1)).flat().map(([i, s]) => `<div><img src="${i}">${s}</div>`).join('')}`);
 await p.goto(`file://${f}`); await p.screenshot({ path: `${out}/gift3.jpg`, fullPage: true, type: 'jpeg', quality: 86 }); await b.close(); srv.close();
 if (bad.length) { console.error(`Беды: ${bad.length}\n${[...new Set(bad)].sort().join('\n')}`); process.exit(1); } console.log('чисто');
