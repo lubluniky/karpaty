@@ -5,6 +5,8 @@ import type { Light } from './types.ts';
 /** Занявший место уступает его, только если соперник заметнее на треть: иначе на границе лампы мигают. */
 const KEEP = 1.33;
 const FADE = 0.35;
+/** Точечная лампа с key ждать не может: вещь в руке светит две секунды, и треть секунды на смену мест — это пропущенный жест. */
+const HASTE = 3;
 
 /** Источник вместе с местом в координатах сцены. */
 export interface Lit { l: Light; pos: Vector3; dir: Vector3; /** заметность в этом кадре. Поле, а не ответ функции: иначе V8 кладёт в кучу по числу на лампу */ s: number }
@@ -16,7 +18,7 @@ export interface Slot {
 const wave = (t: number, p: number) => 0.5 * Math.sin(t * 11.3 + p) + 0.3 * Math.sin(t * 6.7 + p * 1.7) + 0.2 * Math.sin(t * 23.9 + p * 2.3);
 export const near = (a: Lit, at: Vector3): void => {
   const l = a.l, power = l.intensity * (l.glow ? l.glow.level : 1);
-  a.s = power > 0 && l.range > 0 ? (power * l.range) / (1 + a.pos.distanceToSquared(at) / (l.range * l.range)) : 0;
+  a.s = power > 0 && l.range > 0 ? ((power * l.range) / (1 + a.pos.distanceToSquared(at) / (l.range * l.range))) * (l.kind === 'point' ? 1 + (l.key ?? 0) : 1) : 0;
 };
 export const rank = (a: Lit): void => { a.s = a.l.kind === 'spot' && a.l.intensity > 0 ? (a.l.key ?? 0) : 0; };
 
@@ -51,9 +53,11 @@ export class Picker {
         marks[k] = s; top[k] = a; break;
       }
     }
+    let rush = 1;
+    for (let k = 0; k < n; k++) { const a = top[k]; if (!a || a.l.kind !== 'point' || !a.l.key) continue; let has = false; for (let m = 0; m < n; m++) if (slots[m]!.src === a && slots[m]!.fade === 1) has = true; if (!has) rush = HASTE; }
     for (let k = 0; k < n; k++) {
       const s = slots[k]!, on = s.src !== null && top.includes(s.src);
-      s.fade = Math.min(1, Math.max(0, s.fade + (on ? dt : -dt) / FADE));
+      s.fade = Math.min(1, Math.max(0, s.fade + ((on ? dt : -dt) * rush) / FADE));
       if (!on && s.fade === 0) s.src = null;
     }
     // Новичок ждёт, пока освободится место: лампа никогда не прыгает зажжённой.

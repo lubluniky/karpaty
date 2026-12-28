@@ -1,6 +1,7 @@
 /** Живые: скелет, клипы по именам AnimState, плавные переходы, взгляд, рассыпание, упрощение вдали. */
 import { faceTo } from './aim.ts';
 import { Given, REACH } from './given.ts';
+import { Shield } from './shield.ts';
 import { AnimationMixer, Group, LoopOnce, LoopRepeat, Object3D, Quaternion, ShaderChunk, Skeleton, SkinnedMesh, Sphere, Vector3, type AnimationAction, type Bone, type BufferGeometry, type Camera, type Mesh, type MeshStandardMaterial, type Scene, type WebGLRenderer } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { AnimNames } from '../net/proto.gen.ts';
@@ -118,6 +119,7 @@ export class Actor implements MonsterView, PartnerView {
     this.head = b.get('head') ?? null; for (const n of this.words ? ['chest', 'neck', 'head', 'eye_l', 'eye_r', 'lid_l', 'lid_r'] : ['head', 'eye_l', 'eye_r', 'lid_l', 'lid_r']) { const x = b.get(n); if (x) this.clean.set(x, x.quaternion.clone()); }
     if (this.items && m.info.grip) { this.grips = m.info.grip as Record<string, number[]>; for (const n of ARM) { const x = b.get(n)!; this.arm.push(x); this.clean.set(x, x.quaternion.clone()); } }
     if (this.items && b.get('hand_l')) { for (const n of REACH) { const x = b.get(n); if (x && !this.clean.has(x)) this.clean.set(x, x.quaternion.clone()); } this.given = new Given(b, o, /(-f|medic|attendant|traveller)$/.test(String(m.info.clips_from ?? m.info.id)) ? 'f' : 'm', Number(m.info.height ?? 1.75), this.items); if (this.who) this.given.hero(this.who); }
+    if (this.melts && (this.shield = Shield.of(b, o))) for (const n of ['upperarm_l', 'forearm_l']) { const x = b.get(n)!; if (!this.clean.has(x)) this.clean.set(x, x.quaternion.clone()); }
     this.mixer = new AnimationMixer(o);
     for (const c of m.clips) this.acts.set(c.name, this.mixer.clipAction(c));
     this.level(); this.root.add(o); this.ready = true; const w = this.want; this.want = -1; this.setState(w, this.speed); if (this.settled) this.settle(); if (this.held) this.hang(this.held);
@@ -201,9 +203,10 @@ export class Actor implements MonsterView, PartnerView {
     if (k < 1) return; for (const l of this.live) if (l.act !== this.cur) l.act.stop(); this.live = this.live.filter((l) => l.act === this.cur); this.mixed = 1;
   }
   /** Из запаса на сцену: ни позы, ни подъёма от прошлого раза. */
-  fresh(): void { for (const l of this.live) l.act.stop(); this.live.length = 0; this.cur = null; this.name = this.was = ''; this.want = this.seq = -1; this.rise = 0; this.settled = false; this.given?.stop(); if (this.body) this.body.position.z = 0; }
+  fresh(): void { this.shield?.cut(); for (const l of this.live) l.act.stop(); this.live.length = 0; this.cur = null; this.name = this.was = ''; this.want = this.seq = -1; this.rise = 0; this.settled = false; this.given?.stop(); if (this.body) this.body.position.z = 0; }
   /** Разовый клип сразу на последний кадр: вошёл в видимость, а человек уже лежит. */
   settle(): void { this.settled = !this.mixer; if (this.cur && this.solo.has(this.name)) this.cur.time = this.cur.getClip().duration; }
+  /** Чужой прикрывает глаза ладонью: рука поверх клипа. */ private shield: Shield | null = null; shade(k: number): void { if (this.shield) this.shield.goal = k; }
   /** State и Value существа. Есть только у тех, у кого есть words: по нему игра отличает, чей взгляд ведёт сервер. */
   readonly mark?: (state: number, value: number) => void;
   private over = false;
@@ -223,7 +226,7 @@ export class Actor implements MonsterView, PartnerView {
     if (this.body) { const c = this.cur, t = c && this.name === 'down' ? Math.min(1, c.time / (c.getClip().duration * 0.7)) : 0; if (t > 0 || !this.melts) this.body.position.z = -LAY * t * t * (3 - 2 * t); }
     // three пишет в кость, только когда значение клипа изменилось. Взгляд мы домножаем сверху, поэтому сперва возвращаем чистую позу, иначе поворот копится.
     for (const [o, r] of this.clean) o.quaternion.copy(r); this.mixer.update(d); for (const [o, r] of this.clean) r.copy(o.quaternion);
-    this.reach(d); const g = this.given; if (g && g.update(d, lod === 0 && this.whole.value > 0.4 && this.melt < 0.3) && this.held) this.held.visible = false; this.turn(d); if (this.pose?.eyes !== undefined) this.aim(d); if (lod === 0 && this.eyes.l) this.face(d); this.bag?.update(d); this.fade(); if (this.melts) this.cold(d);
+    this.reach(d); const g = this.given; if (g && g.update(d, lod === 0 && this.whole.value > 0.4 && this.melt < 0.3) && this.held) this.held.visible = false; this.turn(d); this.shield?.update(d); if (this.pose?.eyes !== undefined) this.aim(d); if (lod === 0 && this.eyes.l) this.face(d); this.bag?.update(d); this.fade(); if (this.melts) this.cold(d);
   }
   /** Перед рисованием кости уже на местах этого кадра. Мерим до отрезка таз — голова: над лежачим стоят, не проваливаясь в него. */
   private readonly vanish = (r: WebGLRenderer, _: Scene, eye: Camera): void => {
