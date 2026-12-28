@@ -12,6 +12,8 @@ export interface Intents {
   crouch: boolean;
   /** Фонарь: одно нажатие, true один кадр. */
   light: boolean;
+  /** Вещь попутчика: одно нажатие, true один кадр. */
+  ability: boolean;
 }
 export interface Input {
   readonly intents: Intents;

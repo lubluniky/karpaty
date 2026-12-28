@@ -305,6 +305,8 @@ type chapter struct {
 
 // data is everything from data/ with names turned into numbers.
 type data struct {
+	events   eventDef
+	roster   rosterDef
 	night    nightDef
 	items    table[itemDef]
 	builds   table[buildDef]
@@ -369,10 +371,19 @@ func load(g *game.Game) (*data, error) {
 	for _, f := range []struct {
 		name string
 		v    any
-	}{{"items", &d.items}, {"builds", &d.builds}, {"recipes", &d.recipes}, {"objects", &d.objects}, {"monsters", &d.monsters}, {"props", &d.props}, {"balance", &d.balance}, {"train", &d.train}} {
+	}{{"heroes", &d.roster}, {"items", &d.items}, {"builds", &d.builds}, {"recipes", &d.recipes}, {"objects", &d.objects}, {"monsters", &d.monsters}, {"props", &d.props}, {"balance", &d.balance}, {"train", &d.train}} {
 		if err := g.Data(f.name, f.v); err != nil {
 			return nil, err
 		}
+	}
+	if err := g.Data("night-events", &d.events); err != nil {
+		return nil, err
+	}
+	if err := d.events.validate(d); err != nil {
+		return nil, err
+	}
+	if err := d.roster.validate(); err != nil {
+		return nil, err
 	}
 	d.types = []string{""}
 	d.tMonster = 1

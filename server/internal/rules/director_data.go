@@ -18,7 +18,13 @@ type role struct {
 	blocked           []uint16
 }
 
+type difficultyDef struct {
+	Cadence, Skip, Damage                         float32
+	CoverChance, CoverRaise, CoverTime, CoverFear float32
+}
+
 type nightDef struct {
+	Hard  difficultyDef
 	Cast  []role
 	Space struct {
 		Tries                 int
@@ -49,6 +55,11 @@ func (n *nightDef) load(g *game.Game, d *data) error {
 	}
 	if len(n.Cast) == 0 || s.Tries < 1 || s.Clear <= 0 || s.Ahead <= s.Clear || s.Spacing <= 0 || w.Call <= 0 || w.Retry <= 0 || r.Clear <= 0 || r.Skip < 0 || r.Skip > 1 || p.Relief <= 0 || p.Relief > 1 || p.Apart <= 0 || p.Stalled <= 0 || p.Rescue <= 0 || p.Recovery <= 0 {
 		return fmt.Errorf("director.json: invalid cast, distance, timing or probability")
+	}
+	h := &n.Hard
+	if h.Cadence <= 0 || h.Cadence > 1 || h.Skip < 0 || h.Skip > 1 || h.Damage < 1 ||
+		h.CoverChance < 0 || h.CoverChance > 1 || h.CoverRaise <= 0 || h.CoverTime <= 0 || h.CoverFear <= 0 || h.CoverFear > 1 {
+		return fmt.Errorf("director.json: invalid hard mode timing, probability or multiplier")
 	}
 	for i := range n.Cast {
 		c := &n.Cast[i]

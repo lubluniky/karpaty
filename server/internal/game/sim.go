@@ -19,6 +19,10 @@ func (g *Game) Quit(p *Player) {
 	p.Online = false
 	p.Anim = proto.AnimIdle
 	g.rules.Leave(p)
+	if p.Bot && !p.settled { // a hero of the helper goes with it: whoever sits down chooses
+		p.Who, p.Eye = 0, 0
+		g.dress(p)
+	}
 	p.Bot = false
 	g.roster()
 }
@@ -41,7 +45,7 @@ func (g *Game) Walk(p *Player, frame uint8, x, y, z, yaw float32) bool {
 	return ok
 }
 
-func (g *Game) Do(p *Player, a *proto.Act) { g.rules.Act(p, a) }
+func (g *Game) Do(p *Player, a *proto.Act) { g.act(p, a) }
 
 // Look turns the head as a move of a client does.
 func (g *Game) Look(p *Player, yaw, pitch float32) {

@@ -46,6 +46,10 @@ func (r *Rules) seen(p *game.Player) {
 }
 
 func (r *Rules) leave(p *game.Player, h *Hero) {
+	for i := range r.s.Skills.Seats {
+		r.s.Skills.Seats[i].Answer = 0
+	}
+	r.showSkill(p)
 	if h.Gone {
 		return
 	}

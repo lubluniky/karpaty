@@ -154,6 +154,9 @@ func (r *Rules) showWindow(w *game.Entity) {
 func (r *Rules) smash(e *game.Entity, dmg float32, by *game.Entity) bool {
 	f := fixed(e)
 	r.emit(ev{what: proto.WhatBang, src: by.ID, dst: e.ID, at: e})
+	if r.latched(e) || r.frameGuard(e) {
+		return false
+	}
 	if f.Boards > 0 {
 		f.Boards -= min(f.Boards, uint16(dmg))
 		if r.showWindow(e); f.Boards == 0 {
@@ -359,7 +362,11 @@ func (r *Rules) stoke(p *game.Player, item uint16) {
 		return
 	}
 	h.cool = 1.1
-	r.s.Engine.Fire = min(r.d.train.Boiler.Fire, r.s.Engine.Fire+r.d.it(it).Fire)
+	fuel := r.d.it(it).Fire
+	if p.Who == stoker && (it == r.d.wood || r.d.items.names[it-1] == "coal") {
+		fuel *= r.d.roster.person(stoker).FuelScale
+	}
+	r.s.Engine.Fire = min(r.d.train.Boiler.Fire, r.s.Engine.Fire+fuel)
 	r.s.Stoked++
 	r.s.Stats.Stoked++
 	r.emit(ev{what: proto.WhatStoke, src: p.ID, dst: g.ID, typ: it})

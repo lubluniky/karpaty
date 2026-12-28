@@ -243,6 +243,9 @@ func (r *Rules) siege(dt float32) {
 		a.Until = r.nightAfter(d.Stop.Wave)
 	}
 	r.s.Spawn = max(d.Stop.Call, step.Every*r.pick(d.Stop.Cadence)/pow)
+	if r.hardNight() {
+		r.s.Spawn *= d.Hard.Cadence
+	}
 	r.s.Calls = max(0, r.s.Calls-1)
 	// Nobody is hurried on while the way is closed.
 	shut := r.tree != nil && r.ch.Track.Stops[r.s.Stop].Forced
@@ -265,7 +268,11 @@ func (r *Rules) passing() {
 		return
 	}
 	last := r.s.Jumper == len(l) || l[r.s.Jumper].S >= r.wall()
-	if now < a.Rest || now < a.Rescue || a.Contact || (!last || a.Encounter) && r.roll(d.Ride.Skip) {
+	skip := d.Ride.Skip
+	if r.hardNight() {
+		skip *= d.Hard.Skip
+	}
+	if now < a.Rest || now < a.Rescue || a.Contact || (!last || a.Encounter) && r.roll(skip) {
 		if !a.Encounter && last || now >= a.Rest && !a.Contact {
 			r.entrance(modeWatch, d.Space.Ahead, d.Ride.Distant)
 		}

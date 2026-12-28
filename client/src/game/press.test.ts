@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Press, Reply, WAIT } from './press.ts';
+
+const free = (cool = 0, coolMax = 0, who = 1) => ({ who, cool, coolMax, free: true });
+test('нажал — вещь пуста в тот же кадр, раньше ответа сервера', () => {
+  const p = new Press(); p.update(0.016, free()); assert.equal(p.part, 1); assert.equal(p.push(free()), true); assert.equal(p.part, 0);
+  p.update(0.016, free()); assert.equal(p.part, 0, 'сервер ещё молчит'); assert.equal(p.push(free()), false, 'второй раз не уходит'); assert.equal(p.denied, 0);
+  p.update(0.05, free(320, 320)); assert.equal(p.waits, false); p.update(0.05, free(80, 320)); assert.equal(p.part, 0.75);
+});
+test('длину перезарядки говорит сервер: первая проба короче', () => { const p = new Press(); p.push(free()); p.update(0.1, free(60, 120)); assert.equal(p.part, 0.5); });
+test('готова — одна отмашка, а после входа ни одной', () => {
+  const p = new Press(); p.update(0.016, free()); assert.equal(p.ready, 0); const q = new Press(); q.update(0.016, free(50, 320)); assert.equal(q.ready, 0);
+  q.update(5, free(0, 320)); q.update(0.016, free(0, 320)); assert.equal(q.ready, 1);
+});
+test('отказ и молчание сервера возвращают вещь без отмашки', () => {
+  const p = new Press(); p.update(0.016, free()); p.push(free()); p.refuse(); p.update(0.016, free()); assert.deepEqual([p.part, p.denied, p.ready], [1, 1, 0]);
+  p.push(free()); p.update(WAIT + 0.1, free()); assert.deepEqual([p.part, p.denied, p.ready], [1, 1, 0]); assert.equal(p.push(free()), true);
+});
+test('рано нажал — отказ, и просьба не уходит; не выбран, лежит или окно открыто — тихо', () => {
+  const p = new Press(); assert.equal(p.push(free(10, 320)), false); assert.equal(p.denied, 1);
+  assert.equal(p.push(free(0, 0, 0)), false); assert.equal(p.push({ ...free(), free: false }), false); assert.equal(p.denied, 1);
+});
+test('обрыв посреди перезарядки: сервер прислал остаток заново', () => { const p = new Press(); p.update(0.1, free(200, 320)); p.update(0.1, free(0, 0, 0)); p.update(0.1, free(160, 320)); assert.equal(p.part, 0.5); assert.equal(p.ready, 0); });
+
+const close = { far: 6.9, aboard: false }, far = { far: 7.1, aboard: false }, train = { far: 19, aboard: true };
+test('окно ответа: 7 м по земле или оба на борту, моя вещь готова', () => {
+  const r = new Reply(5, 7); assert.equal(r.calls(close, true), false); r.hear(2, 0.05);
+  assert.deepEqual([r.calls(close, true), r.calls(far, true), r.calls(train, true), r.calls(close, false)], [true, false, true, false]);
+});
+test('окно закрывается раньше сервера ровно на дорогу письма', () => {
+  const r = new Reply(5, 7); r.hear(2, 0.3); r.update(4.65); assert.equal(r.calls(close, true), true); r.update(0.1); assert.equal(r.calls(close, true), false); assert.equal(r.from, 0);
+  r.hear(3, 0); r.update(4.95); assert.equal(r.from, 0, 'десятая доля про запас');
+});
+test('ответ, падение и обрыв закрывают окно', () => { const r = new Reply(5, 7); r.hear(2, 0); r.shut(); assert.equal(r.calls(close, true), false); r.update(1); assert.equal(r.from, 0); });
