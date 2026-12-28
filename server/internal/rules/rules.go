@@ -68,6 +68,7 @@ type State struct {
 	Skills  skillState
 	Night   night
 	Events  eventState
+	Deck    nightDeck
 	Engine  Engine
 	Stop    int     // the last stop we stood at
 	T       float32 // seconds since the train stood still
@@ -223,6 +224,7 @@ func (r *Rules) begin() {
 	}
 	r.s.Engine = Engine{S: r.ch.Track.Start, Fire: b.StartFire, Water: b.StartWater, Pressure: b.StartPressure, Brake: 100, Hand: true}
 	r.s.Events.Upgrade = old.Events.Upgrade
+	r.s.Deck = nightDeck{Seed: old.Deck.Seed, Plan: old.Deck.Plan, Parts: old.Deck.Parts, Mounted: old.Deck.Mounted}
 	g.Train.S = r.s.Engine.S
 	for i := range r.ch.Track.Stops {
 		if r.ch.Track.Stops[i].S <= r.s.Engine.S+1 {
@@ -302,7 +304,11 @@ func (r *Rules) pack() {
 	}
 }
 
-func (r *Rules) Save() any { return &r.s }
+func (r *Rules) Save() any {
+	// A host can save immediately after the choice, before the next Tick.
+	r.dealNight()
+	return &r.s
+}
 
 func (r *Rules) NewData(e *game.Entity) any {
 	switch e.Kind {
