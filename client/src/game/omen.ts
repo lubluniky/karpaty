@@ -71,7 +71,7 @@ export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
     case 55: return set(out, PALE, 0.7, 0.35, 0.8, 0);
     case 56: return set(out, WARM, 0.8 + 0.1 * breath, 0.4, 0.2, 0);
     case 57: return set(out, PALE, 5, 0.7, 0.15, 0);
-    case 62: return set(out, COOL, 2 + 4.5 * beat(t, 0.8), 1.1, 0.1, 0.013 * beat(t, 0.8));
+    case 62: return set(out, PALE, 5 + 9 * beat(t, 0.8), 1.2, 0.1, 0.013 * beat(t, 0.8));
     default: return false;
   }
 }
