@@ -23,7 +23,7 @@ if (mode === 'turn') {
   mkdirSync(FIRST, { recursive: true }); const mark = join(FIRST, String(process.pid)); writeFileSync(mark, ''); process.on('exit', () => rmSync(mark, { force: true })); for (const k of ['SIGTERM', 'SIGINT']) process.on(k, () => process.exit(143));
   const n = Number(readFileSync(join(wire, 'next'), 'utf8')); put(join(wire, me === undefined ? `req-${n}.json` : `req-${n}-${me}.json`), JSON.stringify(q));
   const ok = join(wire, `${n}.ok`); while (!existsSync(ok)) { if (existsSync(join(wire, 'over'))) { console.error('стенд закрыт'); process.exit(3); } await sleep(50); }
-  const a = JSON.parse(readFileSync(ok, 'utf8')); console.log(`ход ${n}, в игре прошло ${a.sec} с`); for (const f of a.files) if (me === undefined || new RegExp(`^\\d+-${me}\\b`).test(f)) console.log(join(view, f)); for (const t of a.note) console.log(t);
+  const a = JSON.parse(readFileSync(ok, 'utf8')); console.log(`ход ${n}, в игре прошло ${a.sec} с`); for (const f of a.files) if (me === undefined || new RegExp(`^\\d+-${me}\\b`).test(f)) console.log(join(view, f)); for (const t of a.note) console.log(t); if (a.late) { console.error(a.late); process.exit(4); }
   process.exit(0);
 }
 if (mode === 'end') { put(join(wire, 'end'), ''); while (existsSync(wire) && !existsSync(join(wire, 'over'))) await sleep(100); console.log('закрыт'); process.exit(0); }
@@ -32,21 +32,21 @@ if (mode !== 'open') { console.error('open, turn или end: примеры в �
 if (existsSync(join(wire, 'next')) && !existsSync(join(wire, 'over'))) { console.error(`в ${box} уже есть стенд: end или другая папка`); process.exit(2); }
 for (const d of [view, wire]) rmSync(d, { recursive: true, force: true }); for (const d of [view, own, wire]) mkdirSync(d, { recursive: true });
 const chapter = Number(arg('chapter', '1')), from = arg('save', ''), idle = Number(arg('idle', '60')) * 60000, log = (...v) => appendFileSync(join(own, 'turns.jsonl'), `${JSON.stringify(v)}\n`);
-let code = 0, s = null;
+let code = 0, s = null, late = ''; const /** предел хода, мс игры */ LONG = Number(arg('limit', '60')) * 1000;
 try {
   const build = arg('build', 'main'), root = existsSync(build) ? resolve(build) : join(homedir(), 'ensemble-work/karpaty.shots/stand', build); let save = ''; if (from) { save = join(own, 'start.json'); writeFileSync(save, JSON.stringify(ending(from, chapter, root))); }
   s = await Stand.open({ build, dir: view, log: own, chapter, from: save, seed: Number(arg('seed', '5')), first: true });
   if (chapter > 1) await s.board();
-  const see = async (n) => { await s.settle(); if (!(await s.shot(n))) throw new Error(`нет картинки: ${s.bad.join('; ')}`); log(n, s.ticks, await s.facts()); s.lend(); };
+  const see = async (n, ms = LONG) => { if (!(await s.settle(ms))) { const why = await s.stuck(); log(n, s.ticks, 'не ожило', why); if (n !== '0') late = `ход прерван: за ${LONG / 1000} с экран так и не ожил. ${why}`; } if (!(await s.shot(n))) throw new Error(`нет картинки: ${s.bad.join('; ')}`); log(n, s.ticks, await s.facts()); s.lend(); };
   await see('0'); put(join(wire, 'next'), '1'); console.log(`готов: ${s.card}, сборка ${readFileSync(join(root, 'commit'), 'utf8').trim()}, снимки ${view}`);
   let moved = from === '';
   for (let n = 1, born = Date.now(); Date.now() - born < idle && !existsSync(join(wire, 'end'));) {
     const f = (k = '') => join(wire, `req-${n}${k}.json`), get = (k) => JSON.parse(readFileSync(f(k), 'utf8')); let q = null; if (existsSync(f())) q = get(); else if (existsSync(f('-0')) && existsSync(f('-1'))) q = [get('-0'), get('-1')]; if (!q) { await sleep(40); continue; }
-    await s.take(); s.name = n; const t = s.ticks, note = await s.play([q[0] ?? [], q[1] ?? []]); await s.wait(600);
+    await s.take(); s.name = n; late = ''; const t = s.ticks, note = await s.play([q[0] ?? [], q[1] ?? []]); await s.wait(600);
     // Из прошлой главы: оба выбрали — ждём, пока сервер сам довезёт до новой.
     if (!moved && (await s.facts()).every((x) => x?.who && !x.eye)) { for (const end = Date.now() + 180000; !moved; ) { moved = (await s.facts()).every((x) => x?.ch === chapter && x.placed); if (Date.now() > end) throw new Error(`за 180 с пара не попала в главу ${chapter}`); if (!moved) await s.tick(); } }
-    await see(n); const files = [0, 1].flatMap((i) => [...q[i] ?? []].flatMap((c) => (c[0] === 'snap' ? [`${n}-${i}-${c[1] ?? 'a'}.jpg`] : [])).concat(`${n}-${i}.jpg`));
-    put(join(wire, 'next'), String(n + 1)); put(join(wire, `${n}.ok`), JSON.stringify({ sec: ((s.ticks - t) / 20).toFixed(1), files, note })); n++; born = Date.now();
+    await see(n, Math.max(1000, LONG - (s.ticks - t) * 50)); if (late) console.error(`ход ${n}: ${late}`); const files = [0, 1].flatMap((i) => [...q[i] ?? []].flatMap((c) => (c[0] === 'snap' ? [`${n}-${i}-${c[1] ?? 'a'}.jpg`] : [])).concat(`${n}-${i}.jpg`));
+    put(join(wire, 'next'), String(n + 1)); put(join(wire, `${n}.ok`), JSON.stringify({ sec: ((s.ticks - t) / 20).toFixed(1), files, note, late })); n++; born = Date.now();
   }
 } catch (e) { code = 1; console.error(e.message); appendFileSync(join(own, 'errors.log'), `стенд: ${e.stack}\n`); } finally { put(join(wire, 'over'), ''); console.log(s?.eye?.told() ?? 'не открылся'); await s?.close(); }
 process.exit(code);

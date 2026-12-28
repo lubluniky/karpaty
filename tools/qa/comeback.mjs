@@ -1,5 +1,5 @@
 // Выбор персонажа, когда всё идёт не по порядку: обновили страницу посреди выбора и в мире, второй пришёл, когда первый уже едет.
-//   node tools/qa/comeback.mjs --build main [--only обновил|поздний] [--out папка]      снимки по шагам, код 1 — если что-то не так
+//   node tools/qa/comeback.mjs --build main [--only место|обновил|поздний] [--out папка]      снимки по шагам, код 1 — если что-то не так
 // Гонку двоих за одного человека проверяет client/src/ui/choose-stand.mjs.
 import { Stand, sleep } from './stand.mjs';
 import { homedir } from 'node:os';
@@ -8,6 +8,14 @@ const args = process.argv.slice(2), arg = (k, d) => { const i = args.indexOf(`--
 const bad = [], need = (ok, what) => { console.log(`${ok ? 'да ' : 'НЕТ'} ${what}`); if (!ok) bad.push(what); return ok; };
 const tools = (s) => ({ zone: (i, id) => s.tap(i, '.cz-zone', id - 1).then(() => s.wait(500)), go: (i) => s.tap(i, '.cz-deeds .go').then(() => s.wait(500)), who: async () => (await s.facts()).map((f) => f?.who ?? 0), until: async (f, sec = 8) => { for (let k = 0; k < sec * 20; k++) { if (f(await s.facts())) return true; await s.tick(); } return false; }, choosing: (i) => s.spot(i, '.choose') });
 const parts = {
+  место: async () => { // стенд сам: оба на 13 и нажали разом, потом игрок обновляет страницу кнопкой игры. Про игру то же самое отвечает place13.mjs
+    const s = await Stand.open({ build, dir: join(out, 'место'), log: join(out, 'место/own'), pace: 0 }), t = tools(s);
+    try {
+      for (const i of [0, 1]) { await s.tap(i, '.tk-name'); await s.pages[i].keyboard.type(['Перший', 'Друга'][i]); } const both = async (css) => { const at = await Promise.all([0, 1].map((i) => s.spot(i, css))); await s.play(at.map((a) => (a ? [['tap', ...a], ['wait', 100]] : []))); await s.wait(300); };
+      await both('form button.go'); await both('.brightbar button.go'); const t0 = s.ticks; need(await s.settle(60000), `загрузка кончилась за ${((s.ticks - t0) / 20).toFixed(0)} с`); await s.wait(500); await s.shot('1-оба'); const f = await s.facts(); need(f.every((x) => x.link === 'open'), `связь у обоих есть (${f.map((x) => x.link)})`); need(await t.choosing(0) && await t.choosing(1), 'оба на выборе');
+      await s.pages[1].evaluate(() => { globalThis.stand.soon(() => location.reload()); }); await s.wait(1500); need(await s.settle(60000), 'страница обновилась сама, стенд жив'); await s.wait(1000); await s.shot('2-обновил-сам'); need((await s.facts())[1].link === 'open' && await t.choosing(1), 'и второй снова на выборе');
+    } finally { bad.push(...s.bad, ...new Set(s.errors)); await s.close(); }
+  },
   обновил: async () => {
     const s = await Stand.open({ build, dir: join(out, 'обновил'), log: join(out, 'обновил/own'), pace: 0 }), t = tools(s);
     try {
