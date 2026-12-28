@@ -10,6 +10,7 @@ import type { ActionHint, Ui } from '../ui/types.ts';
 import type { World } from '../world/types.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
+import type { FakeNet } from './fakeNet.ts';
 import type { Hero } from './hero.ts';
 import type { Want } from './want.ts';
 
@@ -18,14 +19,14 @@ registerHooks({
   resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
   load: (u, c, next) => u.startsWith(data) ? { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true } : next(u, c),
 });
-const { Reach } = await import('./action.ts'), { OBJECTS } = await import('./data.ts'), { Anim, Do, Kind, Phase } = await import('../net/proto.gen.ts');
+const { Reach } = await import('./action.ts'), { createFake } = await import('./abilityFake.ts'), { OBJECTS } = await import('./data.ts'), { Anim, Do, Kind, Phase } = await import('../net/proto.gen.ts');
 
 type Say = { key: string; off: boolean } | null;
 /** Герой в начале координат смотрит на вещь в d метрах. bag — что в сумке, step — рядом ступени вагона. */
-function look(what: { object?: string; prop?: string }, d: number, bag: string[], o: { frame?: number; step?: boolean; want?: string; refused?: string; state?: number; phase?: number } = {}): Say {
+function look(what: { object?: string; prop?: string }, d: number, bag: string[], o: { frame?: number; step?: boolean; want?: string; refused?: string; state?: number; phase?: number; fx?: number } = {}): Say {
   const frame = o.frame ?? 0, items = ['', ...bag], low = what.prop ? 0.45 : 0.9, me = { state: 0, frame };
   const net = { act() { /* сети нет */ }, state: { me: 1, world: { phase: o.phase ?? Phase.stop }, entities: new Map([[1, me]]), objects: new Map(), items, recipes: [], train: { throttle: 0, brake: 0 }, self: { held: 0, slots: bag.map((_, i) => ({ item: i + 1, n: 5 })) } } } as unknown as Net;
-  const thing = what.prop ? { id: 9, kind: Kind.prop, name: what.prop, x: 0, y: 0, z: d, d2: d * d, anim: 0, e: { frame, state: o.state ?? 0, hp: 100, value: 0 } } as unknown as Seen : null, list = thing ? [thing] : [];
+  const thing = what.prop ? { id: 9, kind: Kind.prop, name: what.prop, x: 0, y: 0, z: d, d2: d * d, anim: 0, e: { frame, state: o.state ?? 0, hp: 100, value: 0, fx: o.fx ?? 0 } } as unknown as Seen : null, list = thing ? [thing] : [];
   const beings = { list, map: new Map(list.map((v) => [v.id, v])), mate: null, has: (n: string) => n === 'saw' && !bag.includes('saw') } as unknown as Beings; // пилы в сумке нет — значит, лежит в вагоне
   const want = { gather: !what.prop, has: (n: string) => n === o.want } as unknown as Want;
   const world = { nearestObject: (x: number, z: number, r: number) => what.object && Math.hypot(x, z - d) < r ? 0 : -1, objectType: () => what.object, objectPos: (_: number, p: { x: number; y: number; z: number }) => { p.x = 0; p.y = 0; p.z = d; } } as unknown as World;
@@ -59,6 +60,16 @@ test('без пилы ствол на путях серый с любого ме
 });
 test('сервер сказал, где пила, — причина остаётся на серой кнопке, а с пилой её нет', () => {
   const refused = 'fail.saw_mate'; assert.deepEqual(look({ prop: 'fallen_tree' }, 1.4, ['axe'], { refused }), { key: refused, off: true }); assert.deepEqual(look({ prop: 'fallen_tree' }, 1.4, ['saw'], { refused }), { key: 'act.saw', off: false });
+});
+test('схема: обмен назван, когда луч удержан и уголь свой, иначе прежнее слово', () => {
+  const at = (fx: number, bag: string[]): Say => look({ prop: 'look' }, 1.2, bag, { fx }); // имя lift_scheme знает только сервер, сюда она приходит как look
+  assert.deepEqual(at(78, ['wood', 'coal']), { key: 'act.trade', off: false }); assert.deepEqual(at(78, ['wood']), { key: 'act.use', off: false }, 'угля нет'); assert.deepEqual(at(78, []), { key: 'act.use', off: false });
+  for (const fx of [0, 32, 51]) assert.deepEqual(at(fx, ['coal']), { key: 'act.use', off: false }, `${fx}: обмена ещё нет`);
+  for (const [lang, word] of [['uk', 'Обміняти вугілля'], ['ru', 'Обменять уголь']] as const) assert.equal((JSON.parse(readFileSync(new URL(`../../../data/i18n/${lang}/act.json`, import.meta.url), 'utf8')) as Record<string, string>)['act.trade'], word);
+});
+test('в песочнице 78 ложится на схему, а не на сундук', () => {
+  const prop = (id: number, typeName: string) => ({ id, kind: Kind.prop, typeName, wx: id, wz: 0, fx: 0 }), chest = prop(2, 'chest'), scheme = prop(3, 'scheme'), all = new Map([[1, { id: 1, kind: Kind.player, typeName: 'hero', wx: 0, wz: 0, fx: 0 }], [2, chest], [3, scheme]].map((q) => q as [number, unknown]));
+  const fake = createFake([1, 2]); fake.join({ state: { me: 1, mates: [], self: {}, entities: all }, fire() { /* сети нет */ } } as unknown as FakeNet); fake.night(78); assert.deepEqual([scheme.fx, chest.fx], [78, 0]);
 });
 test('топка без дров серая и просит дрова', () => { for (const d of [1, 1.8, 2.4]) assert.deepEqual(look({ prop: 'firebox' }, d, [], { frame: 1 }), { key: 'msg.need_wood', off: true }); });
 test('приехали: пустая топка про дрова не говорит, а с дровами топится', () => { for (const refused of [undefined, 'fail.fuel_out']) assert.equal(look({ prop: 'firebox' }, 1, [], { frame: 1, phase: Phase.arrive, refused }), null); assert.equal(key(look({ prop: 'firebox' }, 1, ['wood'], { frame: 1, phase: Phase.arrive })), 'act.stoke'); });

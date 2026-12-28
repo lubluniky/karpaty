@@ -91,7 +91,7 @@ def poses(i, r):
     L = lambda p, d, neck=.45, up=(0, 1, 0): moves.look(r, p, d, neck=neck, up=up)
     if i == 2:      # Назар: вытянулся, капюшон на груди; просыпается вполоборота, манок у груди
         a = base(r, .5, -.1, 6, 7, (.15, .52), (-.14, .47), 16, -14); rest(r, a, "l", (.05, .60, .20), (-.85, -.1, .4)); rest(r, a, "r", (.07, .635, .19), (-.85, -.1, .4)); L(a, (-.16, -.62, 1), up=(-.06, 1, 0))
-        b = base(r, .2, -.1, -8, 3, (.15, .52), (-.14, .47), 16, -14); rest(r, b, "r", (.12, .60, .22)); one(r, b, "l", (.02, .86, .27)); L(b, (.20, .02, 1), up=(.05, 1, 0)); return a, b, ("call", (.02, .875, .275))
+        b = base(r, .2, -.1, -8, 3, (.15, .52), (-.14, .47), 16, -14); rest(r, b, "r", (.12, .665, .22)); one(r, b, "l", (.02, .86, .27)); L(b, (.20, .02, 1), up=(.05, 1, 0)); return a, b, ("call", (.02, .875, .275))
     if i == 5:      # Орися: прямая, руки на коленях; ключ поднят на кольце
         a = base(r, -.35, 0, 0, -4, (.085, .33), (-.085, .33), 4, -4); rest(r, a, "l", (.085, .585, .27), (-.35, -.1, .95)); rest(r, a, "r", (.085, .585, .27), (-.35, -.1, .95)); L(a, (.03, -.36, 1), .3)
         b = base(r, -.35, 0, 0, -4, (.085, .33), (-.085, .33), 4, -4); rest(r, b, "l", (.085, .585, .27), (-.35, -.1, .95)); one(r, b, "r", (-.075, .80, .30)); L(b, (.0, .03, 1), .3); return a, b, ("key", (-.070, .80, .315))
@@ -103,7 +103,7 @@ def poses(i, r):
         b = base(r, .3, .1, 0, 0, (.06, .42), (-.13, .30), -2, -12); cup(r, b, (.01, .73, .32), .034, 38, 40); L(b, (.03, .03, 1), .4, (-.06, 1, 0)); return a, b, ("gauze", (.01, .735, .335))
     if i == 4:      # Левко: развалился, затылок к стеклу, кепка на глазах; динамо
         a = base(r, .25, -.25, -5, 13, (.21, .56), (-.19, .50), 26, -24); rest(r, a, "l", (.13, .60, .20), (-.55, -.15, .85)); rest(r, a, "r", (.15, .59, .22), (-.3, -.15, .9)); L(a, (-.22, .10, 1), .5, (-.22, 1, 0))
-        b = base(r, .9, .1, 5, -3, (.21, .48), (-.19, .44), 26, -24); rest(r, b, "l", (.14, .60, .25), (-.35, -.15, .9)); one(r, b, "r", (-.03, .77, .34)); L(b, (.0, .05, 1), .4, (-.10, 1, 0)); return a, b, ("dynamo", (-.028, .785, .355))
+        b = base(r, .9, .1, 5, -3, (.21, .48), (-.19, .44), 26, -24); rest(r, b, "l", (.14, .665, .25), (-.35, -.15, .9)); one(r, b, "r", (-.03, .77, .34)); L(b, (.0, .05, 1), .4, (-.10, 1, 0)); return a, b, ("dynamo", (-.028, .785, .355))
     if i == 6:      # Ярина: привалилась к стойке, голова набок; секундомер
         a = base(r, .8, 1.25, -8, 3, (.04, .36), (-.17, .36), -10, -16); rest(r, a, "l", (.10, .60, .22), (-.6, -.15, .7)); rest(r, a, "r", (.03, .63, .20), (-.9, -.1, .35)); L(a, (.30, -.38, 1), .5, (.62, 1, 0))
         b = base(r, .5, .5, -4, 1, (.04, .36), (-.17, .36), -10, -16); rest(r, b, "r", (.09, .60, .24), (-.6, -.15, .7)); one(r, b, "l", (.045, .80, .31)); L(b, (-.04, .02, 1), .4, (.20, 1, 0)); return a, b, ("watch", (.045, .815, .325))
@@ -149,6 +149,13 @@ def over(v, f, u, g, gap=.007):
     d, j = cKDTree(u).query(v); n = vnormals(u, g)[j]; h = ((v - u[j]) * n).sum(1); q = np.where(d < .05, np.clip(gap - h, 0, .05), 0)[:, None] * n; A = ring(f, len(v))
     for _ in range(12): q = np.where(np.linalg.norm(A @ q, axis=1)[:, None] > np.linalg.norm(q, axis=1)[:, None], A @ q, q)
     return v + q
+def hang(v, v0, neck, u, g, own, gap=.010):
+    """Висящий конец шарфа поверх куртки: каждый ряд едет вперёд целиком, на сколько куртка выступает перед ним. Поточечный сдвиг мял вязку."""
+    low = step(neck - v0[:, 1], .08, .14); m = np.where(low > 0)[0]; ax = np.array([0, 0, 1.]); f_ = own & (vnormals(u, g) @ ax > .2); u = u[f_]; near_ = cKDTree(u[:, :2]).query_ball_point(v[m][:, :2], .012); s = u[:, 2]; t = v[m][:, 2]
+    need = np.array([max([x for x in s[a] - t_ if x < .09], default=-gap) + gap for a, t_ in zip(near_, t)]).clip(0, None)
+    y = v0[m, 1]; Y = np.linspace(y.min(), y.max(), 40); R = np.array([np.percentile(need[np.abs(y - c) < .015], 96) if (np.abs(y - c) < .015).any() else 0. for c in Y])
+    for _ in range(6): R = np.maximum(R, np.convolve(np.pad(R, 1, "edge"), [.25, .5, .25], "valid"))
+    print("шарф вперёд, мм", (R[::8] * 1000).round(), flush=True); q = v.copy(); q[m] += (np.interp(y, Y, R) * low[m])[:, None] * ax; return q
 # ---------- человек ----------
 CLOTH = {1: "quilt", 2: "canvas", 3: "wool", 4: "cotton", 5: "suit", 6: "nylon"}; MUTE = {1: .30, 2: .25, 3: .38, 4: .30, 5: .30, 6: .35}
 def missing(i): o = people.load(KEY[i]); return [p for p in [n for n in ("jacket", "hood", "hat", "jeans", "boots") if o["parts"].get(n)] + [x["name"] for x in o["extra"]] if not os.path.exists(f"{D}/{KEY[i]}-{p}.npz")]
@@ -161,7 +168,6 @@ def soften(i):
         for s_ in ("Left", "Right"): u["eyeBlink" + s_] = max(u.get("eyeBlink" + s_, 0), .12)
     if i == 3: u.update(browDownLeft=0., browDownRight=0., browInnerUp=.72, browOuterUpLeft=.10, browOuterUpRight=.06, mouthSmileLeft=.15, mouthSmileRight=.12, eyeBlinkLeft=.20, eyeBlinkRight=.23, eyeWideLeft=0., mouthPressLeft=0., mouthPressRight=0., jawOpen=.03); f.update({"eyebrows/eyebrows-trans-down": 0., "eyebrows/eyebrows-angle-up": .50, "eyebrows/eyebrows-trans-up": .18})
     r = dict(units=u, face={n: v for n, v in f.items() if v})
-    if i == 1: r["beard"] = dict(o["beard"], length=.0165, cards=75)      # усы короче и реже: сплошные смотрелись наклейкой
     return r
 def build(i, at, new, item):
     """Два набора сеток: <i>s спит, <i>a проснулся. Возвращает точки лица и вещи."""
@@ -191,6 +197,8 @@ def build(i, at, new, item):
                 for _ in range(40): v = v + free * .5 * (A @ v - v)
                 an = np.arctan2(v0[:, 0], v0[:, 2]); wv = np.sin(an * 13 + 2.2 * np.sin(an * 3 + 1) + 1.5 * y) + .5 * np.sin(an * 29 + 4 * y); v = v + vnormals(v, q["f"]) * (.0045 * wv * step(-y, -.80, -.45))[:, None]; under = (v, q["f"])      # сукно тяжёлое: складки сами, без расчёта ткани, он рвал её между коленями
             if n == "jacket": pin = np.where(q["k"] == 2, .9, 0) + np.where((q["k"] != 2) & (q["k"] == 1) & (q["edge"] < .045), 1, 0); pin = np.clip(np.maximum(pin, .7 * step(v0[:, 1], P["upperarm_l"][1] - .02, P["upperarm_l"][1] + .04)), 0, 1); v = drape(v0, v, q["f"], pin, cage, 16000, bend={"canvas": 3., "quilt": .6, "wool": .5, "suit": .9, "cotton": 1.6, "nylon": .25}[CLOTH[i]], gap=.008, tag=f"{i}{st} верх"); v = over(v, q["f"], *under) if "skirt" in Q else v
+            if n == "jacket": top = (v, q["f"], sum(np.asarray(q["W"].get(b_, 0.)) * np.ones(len(v)) for b_ in ARMS) < .3)
+            if n == "scarf": v = hang(v, v0, P["neck"][1], *top)
             if n == "bag": v = v + np.asarray(q["W"]["hips"])[:, None] * [0, .055, .055]
             o = cl(n, v, q["f"], M_[n], p0=q["p0"]); me = o.data; me.attributes.new("col", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.c_[q["col"], np.ones(len(v))].astype(np.float32).ravel()); me.attributes.new("rgh", "FLOAT", "POINT").data.foreach_set("value", np.asarray(q["rgh"], np.float32) * np.ones(len(v), np.float32))
             if n in ("jacket", "hood"): o.modifiers.new("t", "SOLIDIFY").thickness = -.004
