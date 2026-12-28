@@ -14,8 +14,8 @@ def proj(k, p):
 # ================= сборка =================
 def build(part):
     import bpy; from PIL import Image, ImageDraw, ImageFilter
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, "assets/models/src")
-    import people6 as P; from people6 import bl, human, sit, mesh, fabric, flat, knit, flesh, card, noise, step, tris, vnormals, Pose, qrot; from kit import scans; from wagon import car, look, geo; from mathutils.bvhtree import BVHTree
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, "assets/models/src"); LK = os.environ.get("LOOKS", FR + "/looks"); os.path.isdir(LK) and sys.path.insert(0, LK)      # чистые облики, пока их ветка не в main
+    import people6 as P; from people6 import bl, flat; from wagon import car, look, geo
     s = bl.reset(); C = bpy.data.collections; new = lambda n: (lambda c: (s.collection.children.link(c), c)[1])(C.new(n))
     done = lambda: (bpy.ops.file.pack_all(), bpy.ops.wm.save_as_mainfile(filepath=f"{FR}/{part}.blend", compress=False), bl.log("готово", part, round(os.path.getsize(f"{FR}/{part}.blend") / 1e6), "МБ"))
     if part == "wagon":
@@ -35,71 +35,25 @@ def build(part):
             if q and q.links: a_ = q.links[0].from_socket; x = m.node_tree.nodes.new("ShaderNodeVectorMath"); x.operation = "SCALE"; x.inputs["Scale"].default_value = g; m.node_tree.links.new(a_, x.inputs[0]); m.node_tree.links.new(x.outputs[0], q)
         # чемоданы и узлы в сетке
         for j, (x, w, h, d, c, r) in enumerate(((-1.75, .62, .20, .26, (.13, .055, .025), 3), (-.55, .46, .24, .24, (.055, .06, .045), -4), (.62, .70, .18, .27, (.09, .035, .02), 2), (1.72, .44, .26, .25, (.10, .085, .06), -3))): bl.box(f"case{j}", (w, h, d), (x, 1.80 + h / 2 - .028, .16), flat(f"case{j}", c, .5, bump=.4, scale=90), .022, rot=(0, r, 0), seg=4); [bl.box(f"strap{j}{q}", (.028, h + .008, d + .008), (x + q * w * .28, 1.80 + h / 2 - .028, .16), flat("strap", (.05, .025, .012), .6), .004, rot=(0, r, 0)) for q in (-1, 1)]; bl.pipe(f"grip{j}", [(x - .06, 1.80 + h * .55, .30), (x - .05, 1.80 + h * .55, .335), (x + .05, 1.80 + h * .55, .335), (x + .06, 1.80 + h * .55, .30)], .009, flat("strap", (.05, .025, .012), .6), .02)
-        # ---- за стеклом: туман и ели, самое светлое место кадра
-        W_, H_ = 3000, 900; rng = np.random.default_rng(3); v = np.linspace(0, 1, H_)[:, None]; u = np.linspace(0, 1, W_)[None]
-        def fb(cell, seed):
-            a = 0; q = .5
-            for o in range(4): r = np.random.default_rng(seed + o); n = r.random((H_ // max(4, cell >> o) + 2, W_ // max(4, cell >> o) + 2)); a = a + q * np.asarray(Image.fromarray((n * 255).astype("u1")).resize((W_, H_), Image.BICUBIC), float) / 255; q /= 2
-            return a
-        fog = (.30 + .75 * np.exp(-((v - .56) / .26) ** 2)) * (.70 + .62 * fb(500, 5)) * (.80 + .35 * np.exp(-((u - .40) / .22) ** 2))
-        def spr(n, h0, h1, dens, val, seed, img, sig):
-            r = np.random.RandomState(seed); m = Image.new("L", (W_, H_), 0); d = ImageDraw.Draw(m)
-            for i in range(n):
-                cx = r.uniform(-60, W_ + 60); h = r.uniform(h0, h1); g = H_ + 20; top = g - h; wd = h * r.uniform(.12, .17); d.polygon([(cx - 5, g), (cx + 5, g), (cx + 1, top), (cx - 1, top)], fill=255)
-                for j in range(int(h / 11)):
-                    t = j * 11 / h; y = top + h * t * .95; w = wd * t ** .85 * r.uniform(.6, 1.1)
-                    for sg in (-1, 1): e = w * r.uniform(.7, 1.1); d.polygon([(cx, y - 3), (cx + sg * e * .55, y + e * .14), (cx + sg * e, y + e * .36), (cx + sg * e * .5, y + e * .30 + 4), (cx, y + 8)], fill=255)
-            a = np.asarray(m.filter(ImageFilter.GaussianBlur(sig)), float) / 255 * dens; return img * (1 - a) + val * a
-        fog = spr(120, 330, 480, .22, .22, 1, fog, 5); fog = spr(44, 420, 600, .34, .14, 2, fog, 3.); fog = spr(12, 560, 820, .50, .07, 3, fog, 2.); fog = fog * (1 - .55 * np.clip((v - .86) / .14, 0, 1)); im = np.stack([fog * .60, fog * .80, fog * .96], -1); Image.fromarray((np.clip(im, 0, 1) ** (1 / 2.2) * 255).astype("u1")).save(P.TMP + "/night.png")
-        m = bpy.data.materials.new("night"); m.use_nodes = True; N, K = m.node_tree.nodes, m.node_tree.links.new; N.clear(); e = N.new("ShaderNodeEmission"); t = N.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(P.TMP + "/night.png"); t.image.pack(); o = N.new("ShaderNodeOutputMaterial"); K(t.outputs[0], e.inputs[0]); e.inputs[1].default_value = .42; K(e.outputs[0], o.inputs[0]); me = bpy.data.meshes.new("night"); me.from_pydata([(-7.5, 3, -.6), (7.5, 3, -.6), (7.5, 3, 3.9), (-7.5, 3, 3.9)], [], [(0, 1, 2, 3)]); l = me.uv_layers.new(); [setattr(l.data[i], "uv", c) for i, c in enumerate([(0, 0), (1, 0), (1, 1), (0, 1)])]; me.materials.append(m); s.collection.objects.link(bpy.data.objects.new("night", me))
+        # у ног: чемодан под лавкой, заплечный мешок, узел; лужа натекла с сапог
+        lea = flat("case.f", (.105, .050, .024), .45, bump=.5, scale=70); bl.box("case.f", (.50, .33, .17), (.60, .175, .30), lea, .022, rot=(0, 5, 0), seg=4); [bl.box("case.c", (.050, .050, .176), (.60 + q * .228, .175 + w * .143, .30 - q * .020), flat("brass.f", (.26, .17, .07), .4, 1.), .006, rot=(0, 5, 0), seg=2) for q in (-1, 1) for w in (-1, 1)]; bl.pipe("case.g", [(.53, .34, .305), (.54, .385, .305), (.66, .385, .295), (.67, .34, .295)], .010, lea, .02)
+        def sack(n, at, r, mt, seed, tie):
+            u = np.linspace(0, 1, 34); a = np.linspace(0, 2 * np.pi, 56, endpoint=False); R_ = np.interp(u, [0, .04, .30, .62, .80, .86, .93, 1], [.0, .80, 1., .80, .34, .20, .34, .30]); U, A = np.meshgrid(u, a, indexing="ij"); rr = R_[:, None] * (1 + .10 * np.sin(A * 3 + seed + U * 4) * (1 - U) + .16 * np.sin(A * 11 + seed) * np.clip((U - .55) / .3, 0, 1) * R_[:, None]); V = np.stack([at[0] + r[0] * rr * np.sin(A), at[1] + r[1] * U - .03 * np.sin(A * 2 + seed) * U, at[2] + r[2] * rr * np.cos(A)], -1).reshape(-1, 3); m_ = len(a); F = [(i * m_ + j, i * m_ + (j + 1) % m_, (i + 1) * m_ + (j + 1) % m_, (i + 1) * m_ + j) for i in range(len(u) - 1) for j in range(m_)]; P.mesh(s.collection, n, V, F, mt); q = r[1] * .86 + at[1]; bl.pipe(n + ".tie", [(at[0] + r[0] * .24 * math.sin(t), q, at[2] + r[2] * .24 * math.cos(t)) for t in np.linspace(0, math.tau, 25)], .007, tie, raw=True)
+        rope = flat("rope", (.20, .15, .09), .9, bump=.6, scale=300); sack("sack", (-1.245, .0, .50), (.155, .40, .130), flat("sack", (.085, .078, .050), .92, bump=.5, scale=130), 1., rope); sack("bundle", (1.250, .0, .47), (.150, .29, .125), flat("bundle", (.100, .085, .075), .95, bump=.5, scale=150), 2.6, rope)
+        rp = np.random.default_rng(8); an = np.linspace(0, 2 * np.pi, 90, endpoint=False); wet = flat("puddle", (.012, .010, .009), .05); wet.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = .6
+        for cx, cz, rx, rz, sd in ((-.36, .98, .26, .13, 1.), (.02, 1.16, .07, .035, 2.), (-.62, 1.12, .05, .03, 4.)): q = 1 + .22 * np.sin(an * 2 + sd) + .13 * np.sin(an * 5 + sd * 2) + .07 * np.sin(an * 9 + sd * 5); P.mesh(s.collection, f"puddle{sd}", np.stack([cx + rx * q * np.sin(an), np.full(90, .0025), cz + rz * q * np.cos(an)], 1), [tuple(range(90))], wet)
+        # ---- за стеклом: ночь, туман и ели; на стекле сырость. См. night.py
+        import night as NT; f16 = lambda n, a: (lambda im: (im.colorspace_settings.__setattr__("name", "Non-Color"), im.pixels.foreach_set(np.dstack([a, np.ones(a.shape[:2])])[::-1].astype(np.float32).ravel()), im.pack(), im)[-1])(bpy.data.images.new(n, a.shape[1], a.shape[0], alpha=False, float_buffer=True))
+        def pane(n, im, q, glow, al=None):
+            m = bpy.data.materials.new(n); m.use_nodes = True; N, K = m.node_tree.nodes, m.node_tree.links.new; N.clear(); e = N.new("ShaderNodeEmission"); t = N.new("ShaderNodeTexImage"); t.image = im; o = N.new("ShaderNodeOutputMaterial"); K(t.outputs[0], e.inputs[0]); e.inputs[1].default_value = glow; sh = e
+            if al: ta = N.new("ShaderNodeTexImage"); ta.image = al; d = N.new("ShaderNodeBsdfDiffuse"); d.inputs[0].default_value = (.10, .11, .12, 1); ad = N.new("ShaderNodeAddShader"); K(e.outputs[0], ad.inputs[0]); K(d.outputs[0], ad.inputs[1]); tr = N.new("ShaderNodeBsdfTransparent"); sh = N.new("ShaderNodeMixShader"); K(ta.outputs[0], sh.inputs[0]); K(tr.outputs[0], sh.inputs[1]); K(ad.outputs[0], sh.inputs[2])
+            K(sh.outputs[0], o.inputs[0]); me = bpy.data.meshes.new(n); me.from_pydata([(q[0], q[4], q[2]), (q[1], q[4], q[2]), (q[1], q[4], q[3]), (q[0], q[4], q[3])], [], [(0, 1, 2, 3)]); l = me.uv_layers.new(); [setattr(l.data[i], "uv", c) for i, c in enumerate([(0, 0), (1, 0), (1, 1), (0, 1)])]; me.materials.append(m); ob = bpy.data.objects.new(n, me); s.collection.objects.link(ob); return ob
+        pane("night", f16("night", NT.fog()), (-7.5, 7.5, -.6, 3.9, 3), 1.); c, al = NT.wet([(X[4] + .03, 1.30, .19, .95), (X[6] - .16, 1.24, .13, .7)]); g = pane("wet", f16("wet", c), (NT.X0, NT.X1, NT.Y0, NT.Y1, .052), 1., f16("wet.a", np.dstack([al] * 3))); g.visible_shadow = False
         [(c_.objects.unlink(q), W0.objects.link(q)) for W0 in [new("wagon")] for q in list(s.collection.objects) for c_ in [s.collection]]; return done()
-    # ---- люди
-    COL = {1: (.215, .135, .058), 2: (.085, .105, .055), 3: (.165, .020, .028), 4: (.095, .135, .185), 5: (.022, .034, .085), 6: (.120, .138, .170)}; LEG = {1: (.045, .042, .040), 2: (.060, .052, .036), 3: (.040, .045, .060), 4: (.055, .070, .100), 5: (.022, .030, .062), 6: (.075, .060, .055)}
-    PLAIN = {1: .25, 2: .92, 3: .85, 4: .80, 5: .95, 6: .05}; FAT = {1: .016, 2: .006, 3: -.002, 4: .0, 5: .0, 6: .0}; SC = {1: 1.0, 2: 1.03, 3: 1.0, 4: .985, 5: .985, 6: 1.0}; pts = {}
-    for i in [int(part)]:
-        h = P.person(i); r = h.ref.rig; k = r.k; a, b, (kind, c) = P.poses(i, r); mats = {}; f = P.paint(h); png = P.skin.tex(h.cfg["skin"]); org = np.array([X[i], 0, HZ]); male = h.who == "m"; dh = r.pos["head"] - h.rig.pos["head"]; kn = r.pos["neck"]; ax = np.array([0, .955, .30]); ax /= np.linalg.norm(ax)
-        fit = lambda v: (np.asarray(v) - [0, .42, 0]) * SC[i] + [0, .42, 0] + org
-        M_ = {"jacket": fabric(f"jk{i}", COL[i], .9 if i != 6 else .55, .3, 900 if i != 2 else 500, .10 + .28 * PLAIN[i], .30), "legs": fabric(f"lg{i}", LEG[i], .92, .2, 1100, .22, .35), "boots": flat(f"bt{i}", (.035, .024, .016), .5, bump=.3), "face": flesh(f"sk{i}", f + ".png", f + "-r.png", f + "-h.png", (.5, .3, 1., .8)), "hand": flesh(f"hd{i}", png, tint=(.80, .70, .66)), "dark": flat("dark", (.012, .011, .010), .9)}
-        coll = {3: (.62, .57, .48), 5: (.022, .034, .085)}.get(i); M_["collar"] = fabric(f"cl{i}", coll, .9, .4, 700, .2, .15) if coll else M_["jacket"]
-        jk, jn, bt = P.wear(h, "jacket"), P.wear(h, "jeans"), P.wear(h, "boots"); hp = P.wear(h, "hood") if i in (4, 6) else None
-        W = {q: x.copy() for q, x in h.W.items()}; W["head"] = W["head"] + W.pop("jaw") + W.pop("lid_l") + W.pop("lid_r"); arm = sum(h.W[q] for q in P.ARMS); lowc = (h.v - h.rig.pos["neck"]) @ ax; ff = [j for j, q in enumerate(h.faces) if lowc[list(q)].min() > -.050 and arm[list(q)].max() < .3]; hw = sum(h.W[f"{x}_{q}"] for x in ("hand", "fingers", "grip", "thumb") for q in "lr") > .55; hf = [j for j, q in enumerate(h.faces) if hw[list(q)].all()]
-        G = {n: P.hat(h, n) for n in {1: ["fur"], 2: ["hood"], 3: [], 4: ["cap"], 5: ["kerchief"], 6: ["scarf"]}[i]}
-        for st, pose in (("s", a), ("a", b)):
-            col = new(f"{i}{st}"); cl = lambda n, v, fc, mt, **kw: mesh(col, f"{i}{st}.{n}", fit(v), fc, mt, **kw)
-            hv = h.v.copy()
-            if st == "s": hv = hv + h.dblink["l"] + h.dblink["r"]
-            elif i in (2, 6): hv = hv + .12 * (h.dblink["l"] + h.dblink["r"])
-            pv = P.lbs(r, pose, hv + dh, W); cl("face", pv, [h.faces[j] for j in ff], M_["face"], uv=h.uv, fuv=[h.fuv[j] for j in ff], sub=2); cl("hands", P.lbs(r, pose, h.ref.v, h.ref.W), [h.faces[j] for j in hf], M_["hand"], uv=h.uv, fuv=[h.fuv[j] for j in hf], sub=2)
-            for n, pth, mt in (("eyes", "mh/eyes/high-poly/high-poly", card(f"ey{i}", f"{P.src.D}/mh/eyes/materials/{h.cfg['eye']}_eye.png", None, .06) if "eye" not in mats else mats["eye"]), ("lash", "mh/eyelashes/eyelashes02/eyelashes02", card(f"la{i}", P.skin.tex("mh/eyelashes/eyelashes02")))):
-                if n == "lash" and st == "s": continue
-                v, F, T, FT, w = P.mhclo(h, pth + ".mhclo"); cl(n, P.lbs(r, pose, v + dh, {"head": np.ones(len(v))}), F, mt, uv=T, fuv=FT)
-            if h.cfg["hair"]: v, F, T, FT, w = P.mhclo(h, h.cfg["hair"] + "/" + h.cfg["hair"].split("/")[-1] + ".mhclo"); wd = step(v[:, 1], h.rig.pos["neck"][1] - .02, h.rig.pos["neck"][1] + .06); cl("hair", P.lbs(r, pose, v + dh, {"head": wd + 1e-6, "chest": 1 - wd}), F, card(f"hr{i}", P.skin.tex(h.cfg["hair"]), h.cfg["hcol"]), uv=T, fuv=FT)
-            v = jk["v"] * (1 - PLAIN[i]) + jk["p0"] * PLAIN[i]; nn = vnormals(jk["v"], jk["f"]); v = v + nn * (FAT[i] + .0045 * PLAIN[i] * noise(jk["p0"], (11, 17, 11), 40 + i, 3))[:, None]; jv = P.lbs(r, pose, v, jk["W"]); jf = jk["f"]; isc = (jk["k"][jf] == 2).all(1); sm_ = jk["s"] if PLAIN[i] < .5 else np.where(jk["k"] == 5, .0, .05)
-            o = cl("jacket", jv, jf, M_["jacket"], p0=jk["p0"], s=sm_); o.data.materials.append(M_["collar"]); o.data.polygons.foreach_set("material_index", isc.astype(np.int32)); o.modifiers.new("t", "SOLIDIFY").thickness = -.004
-            cl("legs", P.lbs(r, pose, jn["v"], jn["W"]), jn["f"], M_["legs"], p0=jn["p0"], s=jn["s"]); cl("boots", P.lbs(r, pose, bt["v"], bt["W"]), bt["f"], M_["boots"])
-            if hp is not None: cl("hood", P.lbs(r, pose, hp["v"], hp["W"]), hp["f"], M_["jacket"], p0=hp["p0"], s=hp["s"])
-            for n, (v, fc, w) in G.items(): mt = {"fur": lambda: fabric("fur1", (.026, .019, .014), .97, .25, 260, .5, .5), "hood": lambda: M_["jacket"], "cap": lambda: fabric("cap4", (.060, .064, .070), .95, .5, 420, .2, .3), "kerchief": lambda: fabric("ker5", (.230, .018, .034), .75, .4, 900, .35, .25), "scarf": lambda: fabric("scf6", (.55, .50, .41), .95, .6, 300, .4, .2)}[n](); cl(n, P.lbs(r, pose, v + dh, {"head": w, "chest": 1 - w}), fc, mt, p0=v)
-            bv = BVHTree.FromPolygons(fit(jv).tolist(), jf.tolist())
-            def lie(q, lift=.005):      # точка на груди: луч спереди
-                hit = bv.ray_cast((float(q[0]), float(q[1]), 2.), (0, 0, -1.)); return np.array(hit[0]) + np.array(hit[1]) * lift if hit[0] is not None else None
-            sh = {q: fit(r.fk(pose)[f"upperarm_{q}"][1]) for q in "lr"}; hipc = fit(r.fk(pose)["hips"][1])
-            if i in (3, 4):      # ремень сумки, провод у плеча
-                A, B = (sh["l"] + [-.055, .06, 0], hipc + [-.15, .02, 0]) if i == 3 else (sh["r"] + [.02, .04, 0], sh["r"] + [.10, -.30, 0]); L = [q for q in (lie(A * (1 - t) + B * t + ([.02 * math.sin(t * 9), 0, 0] if i == 4 else 0), .006) for t in np.linspace(0, 1, 26)) if q is not None]
-                if len(L) > 4:
-                    L = np.array(L); L[1:-1] = (L[:-2] + 2 * L[1:-1] + L[2:]) / 4
-                    if i == 4: q = bl.pipe(f"{i}{st}.wire", L.tolist(), .0035, M_["dark"], raw=True)
-                    else: d = (B - A) / np.linalg.norm(B - A); sd = np.cross(d, [0, 0, 1.]); V_ = np.concatenate([np.stack([p - sd * .017, p + [0, 0, .003], p + sd * .017]) for p in L]); F__ = [(j * 3 + q, j * 3 + q + 1, j * 3 + q + 4, j * 3 + q + 3) for j in range(len(L) - 1) for q in (0, 1)]; q = mesh(col, f"{i}{st}.strap", V_, F__, flat("strap3", (.075, .040, .018), .55)); q.modifiers.new("t", "SOLIDIFY").thickness = .004; q = None
-                    if q: [c_.objects.unlink(q) for c_ in q.users_collection]; col.objects.link(q)
-            if i == 5:      # пуговицы формы в два ряда
-                for q in (-1, 1):
-                    for y in np.linspace(sh["l"][1] - .10, hipc[1] + .10, 4):
-                        t = lie((org[0] + q * .052, y), .002)
-                        if t is not None: u_ = bl.glow("btn", tuple(t), .0085); u_.data.materials.clear(); u_.data.materials.append(flat("btn", (.62, .42, .16), .3, 1.)); u_.scale = (1, .45, 1); [c_.objects.unlink(u_) for c_ in u_.users_collection]; col.objects.link(u_)
-            if st == "a":
-                ic = fit(np.array(c) * k); old = set(bpy.data.objects); item(bl, flat, kind, ic); [([c_.objects.unlink(q) for c_ in q.users_collection], col.objects.link(q)) for q in set(bpy.data.objects) - old]
-                fc = fit(P.lbs(r, pose, ((h.eye["l"][0] + h.eye["r"][0]) / 2 + dh)[None] - [0, .030, 0], {"head": np.ones(1)}))[0]; pts[i] = dict(face=fc.tolist(), item=ic.tolist())
-            bl.log("человек", i, st)
-    json.dump(pts[i], open(f"{FR}/{i}.json", "w")); done()
+    # ---- люди: пока у looks нет всех вещей человека, его прежняя часть остаётся
+    i = int(part); no = P.missing(i)
+    if no: return print("нет вещей", P.KEY[i], no, flush=True)
+    pts = P.build(i, (X[i], 0, HZ), new, item); json.dump(pts, open(f"{FR}/{i}.json", "w")); done()
 def item(bl, flat, kind, c):
     x, y, z = c; br = flat("it.brass", (.60, .38, .13), .32, 1., bump=.15, scale=160); st = flat("it.steel", (.42, .42, .41), .35, 1.); T = lambda *p: (x + p[0], y + p[1], z + p[2])
     if kind == "warmer":
@@ -129,7 +83,7 @@ def shot(k, K, spp, what):
     G = lambda p: Vector((p[0], -p[2], p[1]))
     def area(name, at, to, size, e, col): l = bpy.data.lights.new(name, "AREA"); l.shape = "RECTANGLE"; l.size, l.size_y = size; l.energy = e; l.color = col; o = bpy.data.objects.new(name, l); s.collection.objects.link(o); o.location = G(at); o.rotation_euler = (G(to) - G(at)).to_track_quat("-Z", "Y").to_euler(); o.visible_camera = o.visible_glossy = False; return o
     E = lambda n, d: float(os.environ.get(n, d))
-    area("fill", (-.5, 2.6, 4.2), (0, .8, .3), (4., 1.6), E("FILL", 15.), (.50, .68, 1.)); area("fogl", (0, 1.9, -.75), (0, .9, 1.2), (7., 1.0), E("BACK", 26.), (.58, .76, 1.)); area("stove", (-4.2, .9, 2.2), (-.5, .7, .3), (.5, .5), E("STOVE", 52.), (1, .40, .13))
+    area("fill", (-.5, 2.6, 4.2), (0, .8, .3), (4., 1.6), E("FILL", 4.), (.55, .70, 1.)); area("fogl", (0, 1.9, -.75), (0, .9, 1.2), (7., 1.0), E("BACK", 30.), (.66, .82, 1.)); area("stove", (-4.2, .9, 2.2), (-.5, .7, .3), (.5, .5), E("STOVE", 13.), (1, .40, .13))
     cd = bpy.data.cameras.new("c"); cam = bpy.data.objects.new("c", cd); s.collection.objects.link(cam); s.camera = cam; l, t, W, H = view(k); d = CAM[2] - PZ; cam.location = G(CAM); cam.rotation_euler = (math.pi / 2, 0, 0); cd.sensor_fit = "HORIZONTAL"; cd.sensor_width = 36; cd.lens = 36 * d / W; cd.shift_x = (l + W / 2 - CAM[0]) / W; cd.shift_y = (t - H / 2 - CAM[1]) / W; cd.clip_start = .05; cd.dof.use_dof = True; cd.dof.focus_distance = d; cd.dof.aperture_fstop = 2.8
     y = s.cycles; s.render.engine = "CYCLES"; y.device = "CPU"; y.samples = spp; y.use_adaptive_sampling = True; y.adaptive_threshold = .02; y.use_denoising = True; y.denoiser = "OPENIMAGEDENOISE"; y.max_bounces = 7; y.transparent_max_bounces = 24; y.sample_clamp_indirect = 3; y.caustics_reflective = y.caustics_refractive = False; s.render.use_persistent_data = True
     w, h = SIZE[k]; s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = round(w * K), round(h * K), 100; s.view_settings.view_transform = "AgX"; s.view_settings.look = "AgX - Medium High Contrast"; s.view_settings.exposure = E("EXP", .5); s.render.image_settings.file_format = "PNG"; s.render.image_settings.color_depth = "16"; os.makedirs("out/choose/raw", exist_ok=True)
@@ -139,7 +93,7 @@ def shot(k, K, spp, what):
             for st in "sa": c = bpy.data.collections.get(f"{i}{st}"); c and setattr(c, "hide_render", (st == "a") != (n == str(i)))
         o = None
         if n == "lit": o = torch((0, .95, .3), 62, E("TORCH", 420) * 1.7, 1.)
-        elif n != "dark": p = pts[int(n)]; f, q = np.array(p["face"]), np.array(p["item"]); at = (.55 * f[0] + (.62 if f[0] < 1.2 else -.62), .80, 3.55); o = torch(tuple(f * .62 + q * .38), 17.5, E("TORCH", 420), .8, at)
+        elif n != "dark": p = pts[int(n)]; f, q = np.array(p["face"]), np.array(p["item"]); at = (f[0] + (1.45 if f[0] < .2 else -1.45), 1.62, 3.45); o = torch(tuple(f * .66 + q * .34), 16.5, E("TORCH", 230), .85, at)
         t0 = time.time(); s.render.filepath = os.path.abspath(f"out/choose/raw/{k}-{n}.png"); bpy.ops.render.render(write_still=True); print("кадр", k, n, round(time.time() - t0), "с", flush=True)
         if o: bpy.data.objects.remove(o)
 if __name__ == "__main__":
