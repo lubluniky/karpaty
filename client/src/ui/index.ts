@@ -33,7 +33,7 @@ export const createUi: CreateUi = (root, hooks) => {
     // Яркость показываем один раз и только живому человеку: проверки заполняют билет сами.
     if (mem.get(LIT) || new URLSearchParams(location.search).has('auto') || navigator.userActivation?.hasBeenActive === false) begin(name, hero); else win.open('bright', () => { mem.set(LIT, '1'); set({}); begin(name, hero); });
   }, () => win.open('settings'), (lang) => set({ lang }));
-  const gate = createGate(root, net, (p) => start.progress(p), () => { resume.forget(); start.swap(); }, () => win.page !== null), away = createAway(hud.root, net), strike = createStrike(hud.root), warn = new Warn();
+  const gate = createGate(root, net, (p) => start.progress(p), () => { resume.forget(); start.swap(); }, () => win.page !== null || choose.open), away = createAway(hud.root, net), strike = createStrike(hud.root), warn = new Warn();
 
   const choose = createChoose(root, net, (...a) => hooks.onChoose?.(...a));
 
