@@ -38,6 +38,8 @@ attribute vec4 aPane;
 attribute float aId;
 uniform vec4 uPane[ ${PANES} ];
 uniform float uFrost[ ${PANES} ];
+/** дрожь: x — где по вагону, y — сейчас, z — 1/ширина² */
+uniform vec3 uShake;
 
 varying vec4 vPane;
 varying vec3 vView, vP;
@@ -54,7 +56,7 @@ void main() {
   vPane = aPane; vP = position; vLT = aT; vLN = aN; vId = aId; vOwn = uPane[ int( aId ) ]; vFrost = uFrost[ int( aId ) ];
   vEye = ( inverse( modelMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz;
   mat3 m = mat3( modelViewMatrix );
-  vT = normalize( m * aT ); vB = normalize( m * vec3( 0.0, 1.0, 0.0 ) ); vN = normalize( m * aN );
+  vT = normalize( m * aT ); vB = normalize( m * vec3( 0.0, 1.0, 0.0 ) ); { float d = position.z - uShake.x, k = abs( aN.x ) > .5 ? uShake.y * exp( - d * d * uShake.z ) : 0.; vec3 t = normalize( aN + aT * k + vec3( 0., k * .7, 0. ) ); vLN = t; vN = normalize( m * t ); }
   vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
   vView = mvPosition.xyz;
   gl_Position = projectionMatrix * mvPosition;
