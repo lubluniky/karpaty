@@ -43,10 +43,10 @@ export class Gifts {
     const art = this.art; if (this.shown || !art.createHeld) return () => []; this.shown = true; const held: Object3D[] = [], lit: Object3D[] = []; for (const id of GIFTS) if (id) { const v = art.createHeld(id), u = art.createHeld(id), m = art.createProp(id).root; held.push(v, u); lit.push(u, m); to.add(m); }
     return () => { for (const o of lit) glowing(o); return held; };
   }
-  /** Шейдеры собраны у всех шести, а сетки и картинки нужны двоим: остальное с видеокарты снимаем, на айпаде каждый мегабайт на счету. Сменился человек — его вещь зальётся сама, собирать уже нечего. */
-  private worn = -1; private spare(): void {
-    const s = this.net.state; let mine = 0, other = 0; for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) mine = m.who; else other = m.who; } const now = mine * 8 + other; if (!this.shown || now === this.worn) return;
-    this.worn = now; this.art.rest?.(GIFTS.filter((id, i) => id && i !== mine && i !== other), []);
+  /** Шейдеры собраны у всех шести, а сетки и картинки нужны двоим: остальное с видеокарты снимаем, на айпаде каждый мегабайт на счету. Сменился человек — его вещь зальётся сама, собирать уже нечего. Прежний напарник ещё кадр-другой на сцене со старой вещью, поэтому снимаем и тогда, когда вышла новая фигура. */
+  private worn = -1; private figure: unknown = null; private spare(): void {
+    const s = this.net.state; let mine = 0, other = 0; for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) mine = m.who; else other = m.who; } const now = mine * 8 + other, view = this.beings.mate?.partner ?? null; if (!this.shown || (now === this.worn && view === this.figure)) return;
+    this.worn = now; this.figure = view; this.art.rest?.(GIFTS.filter((id, i) => id && i !== mine && i !== other), []);
   }
   /** Во сколько раз луч шире обычного: полуугол 0,32 → 0,5. */
   cone(side: 0 | 1): number { return (1 + (WIDE - 1) * this.pair[side].wide) * (1 + 0.35 * this.duets.now.wide); }
