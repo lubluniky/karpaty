@@ -15,7 +15,7 @@ import { toWorld } from './train.ts';
 
 /** Что руки умеют с вещью; пока их новой сборки нет, кнопка работает и без жеста. */
 interface Gifted { hero?(who: number): void; ability?(who: number, kind: number): boolean | void; answer?(on: boolean): void; deny?(): void }
-/** Бит Self.effects: правила сейчас вещей не дают (server/internal/rules/hero.go, fxQuiet). Кнопка уходит, пока он стоит. */ export const QUIET = 128;
+/** Бит Self.effects: правила сейчас вещей не дают (server/internal/rules/hero.go, fxQuiet). Кнопка уходит, пока он стоит; у лежащего её тоже нет, на это бита не ставят. */ export const QUIET = 128;
 const DOWN = 2, MEDIC = 3, KEY = 5, REACH = heroes.heroes[MEDIC - 1]!.radius;
 
 export class Ability {
@@ -39,7 +39,7 @@ export class Ability {
     if (s.link !== 'open' || down || quiet || !friend || !other || (friend.e.state & DOWN) !== 0) this.reply.shut(); else if (!s.world.paused) this.reply.update(dt);
     const a = this.apart; a.far = friend ? Math.hypot(friend.x - this.hero.at.x, friend.y - this.hero.at.y, friend.z - this.hero.at.z) : 1e9; a.aboard = !!friend && this.hero.frame > 0 && friend.e.frame > 0;
     const asks = h.free && this.reply.calls(a, p.part >= 1); if (asks !== this.asks) { this.asks = asks; this.hands.answer?.(asks); this.audio.answer?.(asks ? mine : 0); }
-    pad.who = quiet ? 0 : mine; pad.part = p.part; pad.answer = asks ? this.reply.part : 0; pad.seat = friend?.e.type === 1 ? 1 : 0; pad.ready = p.ready; pad.denied = p.denied; this.ui.ability?.(pad); if (!s.world.paused) this.gifts.update(dt);
+    pad.who = quiet || down ? 0 : mine; pad.part = p.part; pad.answer = asks ? this.reply.part : 0; pad.seat = friend?.e.type === 1 ? 1 : 0; pad.ready = p.ready; pad.denied = p.denied; this.ui.ability?.(pad); if (!s.world.paused) this.gifts.update(dt);
   }
   private push(friend: NetEntity | undefined, me: NetEntity | undefined): void {
     const h = this.heard, p = this.press, was = p.denied;
