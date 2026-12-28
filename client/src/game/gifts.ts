@@ -9,13 +9,14 @@ import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
+import { REACH } from './latches.ts';
 import { Duets } from './duets.ts';
 import { bound, dynamo, ember, PUFFS, SHUT, shy, sway, tint } from './gleam.ts';
 import type { Rolling } from './trainview.ts';
 
 export const STOKER = 1, RANGER = 2, MEDIC = 3, SIGNAL = 4, WARDEN = 5, RIDER = 6;
-const EMBER = 0xff7a2e, COPPER = 0xff7430, LINEN = 0xf3eee0, BEAM = 0xf6ecd4, TORCH = 0xf3ead2;
-/** Номера связок, у которых свет у рук особый. */ const TRAIL = 1, FLASH = 3, LAMP = 10, WARD = 11;
+const EMBER = 0xff7a2e, COPPER = 0xff7430, BLOOD = 0xd8301c, LINEN = 0xf3eee0, BEAM = 0xf6ecd4, TORCH = 0xf3ead2;
+/** Номера связок, у которых свет у рук особый. */ const TRAIL = 1, FLASH = 3, LAMP = 10, WARD = 11, PULSE = 12;
 const sec = (who: number): number => heroes.heroes[who - 1]!.duration, NARROW = 0.32, WIDE = heroes.heroes[SIGNAL - 1]!.cone! / NARROW, CLEARING = 107;
 /** Стоит или идёт на своих ногах: руки свободны. Висящему за поручень ладонь к глазам не поднять. */
 const FREE = new Set<number>([Anim.idle, Anim.walk, Anim.stare, Anim.stunned, Anim.flee]);
@@ -51,7 +52,7 @@ export class Gifts {
       if (b.who === RIDER && b.puff === 0 && b.t >= 0.12 && b.t < 1) { b.puff = 1; if (this.mouth(i as 0 | 1, this.p, this.v)) this.art.fx.burst(i ? 'huff' : 'sigh', this.p, this.v); }
       if (e && b.who === WARDEN && b.t < 4) this.bolts(b, e.frame, i);
       const now = this.duets.now, n = this.duets.n, low = i === this.duets.low, live = b.fx === STOKER, own = e && (live || b.who === STOKER) ? ember(b.t, live) : 0, pairs = e ? low ? now.low : now.high : 0, late = e ? now.trail : 0, hot = Math.max(own, pairs, late);
-      if (hot > 0) { b.lamp.color = late > 0 ? TORCH : pairs < own ? EMBER : n === FLASH ? COPPER : n === LAMP ? LINEN : EMBER; b.lamp.range = late > 0 || n === FLASH ? 4.5 : 3.4; }
+      if (hot > 0) { b.lamp.color = late > 0 ? TORCH : pairs < own ? EMBER : n === FLASH ? COPPER : n === LAMP || n === WARD ? LINEN : n === PULSE ? BLOOD : EMBER; b.lamp.range = late > 0 || n === FLASH ? 4.5 : 3.4; }
       // Своя лампа в полуметре от глаз: на улице она светит в туман перед лицом, поэтому слабее, чем у напарника.
       if (hot > 0 || b.lamp.on) {
         this.palm(i, this.p); let f = e?.frame ?? 0, k = i ? f ? 2.6 : 3.4 : f ? 3.6 : 1.3;
@@ -77,7 +78,7 @@ export class Gifts {
   private called(out: Vector3): boolean { const c = this.call, g = c.frame ? this.roll.groups[c.frame] : undefined; if (!c.x && !c.z) return false; out.set(c.x, c.y, c.z); if (g) out.applyMatrix4(g.matrix); return true; }
   /** Губы и куда дует: свист виден на морозе коротким выдохом. */
   private mouth(i: 0 | 1, out: Vector3, way: Vector3): boolean {
-    if (i === 0) { way.copy(this.eyes.dir); out.copy(this.eyes.pos).addScaledVector(way, 1.1); out.y -= 0.34; return true; }
+    if (i === 0) { way.copy(this.eyes.dir); const yaw = this.hero.wyaw, c = Math.cos(yaw), n = Math.sin(yaw); out.copy(this.eyes.pos).addScaledVector(way, 1); out.x += c * 0.3; out.z -= n * 0.3; out.y -= 0.3; way.x += c * 0.45; way.z -= n * 0.45; way.y += 0.25; way.normalize(); return true; }
     const m = this.beings.mate; if (!m) return false; const yaw = m.e.wyaw; way.set(Math.sin(yaw), -0.35, Math.cos(yaw)); out.set(m.x, m.y + 1.5, m.z).addScaledVector(way, 0.28); return true;
   }
   /** Засовы: от головы вагона к хвосту, по паре окон каждые 0,24 с. Засов влетает в гнездо, с него же искры, стекло вздрагивает и держит. */
@@ -88,7 +89,7 @@ export class Gifts {
   /** Один засов встал на место. */
   private bolt(f: number, k: number): void {
     const l = this.roll.latches.get(f)!, q = l.list[k]!, g = this.roll.groups[f]!; l.set(k, true); if (q.axis === 2) this.roll.shiver(f, q.z, 2.2, 0.9);
-    this.p.set(q.x + q.nx * 0.04, q.y, q.z + q.nz * 0.04); this.p.setComponent(q.axis, this.p.getComponent(q.axis) + 0.2 * q.way); this.art.fx.burst('bolt', this.p.applyMatrix4(g.matrix), this.v.set(q.nx, 0.5, q.nz).transformDirection(g.matrix));
+    this.p.set(q.x + q.nx * 0.04, q.y, q.z + q.nz * 0.04); this.p.setComponent(q.axis, this.p.getComponent(q.axis) + REACH * q.way); this.art.fx.burst('bolt', this.p.applyMatrix4(g.matrix), this.v.set(q.nx, 0.5, q.nz).transformDirection(g.matrix));
   }
   /** Заперто, пока вещь или связка 11 действуют; потом засовы сами отходят. После обрыва они уже стоят закрытыми. */
   private latches(): void {

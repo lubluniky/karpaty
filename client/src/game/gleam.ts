@@ -23,7 +23,7 @@ export function relay(t: number, i: number, left: number): number { const s = t 
 /** 6: уход от удара, −1…1: рывок в сторону за 0,09 с, четверть секунды там и возврат с лёгким перехлёстом. */
 export const sway = (t: number): number => (t >= 0.95 ? 0 : smooth(0, 0.09, t) * (1 - smooth(0.3, 0.65, t)) - 0.12 * smooth(0.5, 0.65, t) * (1 - smooth(0.65, 0.95, t)));
 /** Ход засова, м. */
-export const TRAVEL = 0.2;
+export const TRAVEL = 0.52;
 /** Где засов через t секунд, 0 — открыт, 1 — заперт: влетает за 0,09 с и отскакивает на волос, назад ползёт полсекунды. */
 export const slide = (t: number, from: number, shut: boolean): number => (shut ? from + (1 - from) * (smooth(0, 0.09, t) - 0.1 * smooth(0.09, 0.13, t) * (1 - smooth(0.13, 0.2, t))) : from * (1 - smooth(0.05, 0.6, t)));
 /** Цвет между двумя, k 0–1. */

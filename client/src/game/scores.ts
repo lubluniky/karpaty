@@ -45,13 +45,17 @@ export function sign(n: number, t: number, left: number, o: Sign): Sign {
   else if (n === 3) { const k = on * (1 - 0.35 * smooth(0.6, 2.2, t)); o.near = o.away = 1 - 0.8 * k; o.copper = k; o.beam = 1 + 0.5 * k; o.low = o.high = 1.3 * k; }
   else if (n === 4) o.fog = smooth(0.05, 0.4, t) * smooth(0, 1, left);
   else if (n === 5) { const k = t < 2.4 ? Math.sin(((t % 1.2) / 1.2) * Math.PI) ** 2 : 0; o.chest = k; lamps(1 - 0.8 * k); }
-  // Эхо: мигнул ближний плафон — отозвался дальний, а через четыре секунды наоборот.
-  else if (n === 6) { o.near = 1 - 0.9 * Math.max(dip(t, 0.05, 0.2), dip(t, 4.4, 0.2)); o.away = 1 - 0.9 * Math.max(dip(t, 0.42, 0.2), dip(t, 4, 0.2)); o.beam = Math.min(o.near, o.away); o.heads = on; }
+  // Эхо: свет в вагоне дважды моргает, как свист, и через четыре секунды отвечает тем же.
+  else if (n === 6) { const k = Math.max(dip(t, 0.05, 0.22), dip(t, 0.5, 0.22), dip(t, 4, 0.22), dip(t, 4.45, 0.22)); lamps(1 - 0.9 * k); o.heads = on; }
   else if (n === 7) { o.near = o.away = 1 - 0.75 * on; o.wide = on; o.beam = 1 + 0.6 * on; }
-  else if (n === 8) { lamps(1 - 0.6 * on); o.heads = -on; }
+  // Шаги обрываются по одному: свет садится тремя щелчками и ждёт вместе с очередью.
+  else if (n === 8) { lamps(1 - 0.27 * (dip(t, 0.05, 99) + dip(t, 0.35, 99) + dip(t, 0.65, 99)) * smooth(0, 0.4, left)); o.heads = -on; }
   else if (n === 9) { const b = (t % 1.2) / 1.2, k = (b < 0.5 ? 1 - smooth(0.02, 0.4, b) : 0.45 * (1 - smooth(0.52, 0.8, b))) * on; lamps(1 - 0.75 * on + 0.9 * k); }
-  else if (n === 10) { o.near = 1 + 0.6 * on; o.away = 1 - 0.75 * on; o.low = on; }
-  else if (n === 12) lamps(1 - 0.85 * Math.max(dip(t, 0.05, 0.12), 0.8 * dip(t, 0.36, 0.16)));
+  else if (n === 10) { o.near = o.away = 1 - 0.75 * on; o.low = 1.5 * on; }
+  // Все засовы разом: свет моргнул от удара, у обоих белеет бинт.
+  else if (n === 11) { lamps(1 - 0.85 * dip(t, 0.15, 0.16)); o.low = o.high = 0.9 * smooth(0.4, 0.6, t) * (1 - smooth(1.8, 2.8, t)); }
+  // Два удара сердца у обоих, трижды, и темнее вокруг.
+  else if (n === 12) { const b = t % 1.3, k = t < 3.9 ? Math.max(1 - smooth(0.05, 0.28, b), b > 0.3 ? 1 - smooth(0.36, 0.7, b) : 0) * smooth(0, 0.05, t) : 0; lamps(1 - 0.75 * on * (1 - smooth(3.6, 4.2, t))); o.low = o.high = 1.3 * k; }
   else if (n === 13) { o.wide = on; o.beam = 1 + 0.4 * on; }
   else if (n === 14) o.trail = on;
   // Последний звонок: первый удар — темно, второй — снова светло.
