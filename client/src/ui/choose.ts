@@ -25,7 +25,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
     const b = el('div', `cz-beam ${cls}`, stage), jit = el('div', 'cz-jit', b), lit = el('img', '', el('div', 'cz-lit', el('div', 'cz-unjit', jit))); lit.alt = ''; lit.draggable = false;
     el('i', 'cz-dust', jit); el('i', 'cz-dust far', jit); el('i', 'cz-flare', b); return { b, lit, on: new Flag(b, 'on'), held: new Flag(b, 'held'), idle: new Flag(b, 'idle') };
   };
-  const theirs = beam('mate'), mine = beam('me');
+  const theirs = beam('pal'), mine = beam('me');
   const tags = el('div', 'cz-all', stage), zones = el('div', 'cz-all', stage); zones.setAttribute('role', 'group');
   const spots = HEROES.map((k, id) => {
     if (!id) return null; const air = el('i', 'cz-breath', breath), pic = el('img', 'cz-who', people), tag = el('b', 'cz-tag', tags), z = el('button', 'cz-zone', zones); pic.alt = ''; pic.draggable = false; z.type = 'button';
