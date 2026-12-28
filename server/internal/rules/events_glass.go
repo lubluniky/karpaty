@@ -113,7 +113,9 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 		return
 	}
 	span := d.Track[r.g.World.Chapter-1]
-	if r.s.Engine.S > span[1] {
+	// The draw sets the earliest cue. Dialogue or a rescue can delay it
+	// beyond the interval, but never into a different stretch of track.
+	if r.s.Deck.Legacy && r.s.Engine.S > span[1] || !r.s.Deck.Legacy && (r.s.Done || r.s.Stop != 0 || r.s.Phase == proto.PhaseArrive) {
 		s.Done = true
 		return
 	}

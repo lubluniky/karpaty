@@ -217,9 +217,6 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 		return
 	}
 	if !s.Seen {
-		if r.s.Engine.S > span[1] {
-			return
-		}
 		if s.At == 0 {
 			s.At = span[0] + (span[1]-span[0])*r.drawNight(int(id)).Float32()
 		}
