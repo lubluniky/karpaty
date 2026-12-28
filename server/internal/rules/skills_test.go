@@ -13,7 +13,8 @@ func castForTest(t *testing.T, a, b uint8) (*game.Game, *Rules, *game.Player, *g
 	t.Helper()
 	g, r := newGame(t, 22)
 	p, q := g.Enter("a", 0), g.Enter("b", 1)
-	p.Who, q.Who = a, b
+	g.Do(p, &proto.Act{Do: proto.DoChoose, Item: 1, N: uint16(a)})
+	g.Do(q, &proto.Act{Do: proto.DoChoose, Item: 1, N: uint16(b)})
 	g.Do(p, &proto.Act{Do: proto.DoChoose, Item: 3})
 	tick(t, g, 0.1)
 	return g, r, p, q
@@ -96,7 +97,6 @@ func TestSkillLimits(t *testing.T) {
 	}
 	g.Quit(q)
 	q = g.Enter("b", 1)
-	q.Who = signal
 	g.Do(q, &proto.Act{Do: proto.DoChoose, Item: 3})
 	g.Do(q, &tap)
 	if r.linked(13) {
@@ -197,6 +197,36 @@ func TestSkillQuietAndDown(t *testing.T) {
 	g.Do(p, &tap)
 	if r.skill(p).Ready != 0 || hero(p).why != "ability_quiet" {
 		t.Fatal("story interrupted")
+	}
+}
+
+func TestSkillHandOff(t *testing.T) {
+	g, r := newGame(t, 22)
+	p := g.Enter("a", 0)
+	g.Do(p, &proto.Act{Do: proto.DoChoose, Item: 1, N: uint16(stoker)})
+	g.Do(p, &proto.Act{Do: proto.DoChoose, Item: 3})
+	r.Mate = true
+	r.alone = float32(r.d.Mate.Wait)
+	r.company(0.05)
+	b := r.mate(p)
+	if b == nil || !b.Bot || b.Who != ranger {
+		t.Fatal("no helper with a different coat")
+	}
+	g.Do(p, &proto.Act{Do: proto.DoAbility})
+	r.company(0.05)
+	if !r.linked(1) || b.Self.Cool == 0 {
+		t.Fatal("no answer")
+	}
+	g.Quit(b)
+	q := g.Enter("b", 1)
+	g.Do(q, &proto.Act{Do: proto.DoChoose, Item: 1, N: uint16(medic)})
+	g.Do(q, &proto.Act{Do: proto.DoChoose, Item: 3})
+	if q.Who != medic || q.Fx != 0 || q.Self.CoolMax != 0 || r.using(q) || r.linked(1) || p.Self.Cool == 0 {
+		t.Fatalf("new partner inherited old effect: %+v", r.s.Skills)
+	}
+	g.Do(q, &proto.Act{Do: proto.DoAbility})
+	if !r.using(q) {
+		t.Fatal("new partner cannot act")
 	}
 }
 
