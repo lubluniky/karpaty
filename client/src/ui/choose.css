@@ -13,10 +13,15 @@
 .cz-breath:nth-child(2){animation-duration:5.3s;animation-delay:-1.9s}.cz-breath:nth-child(3){animation-duration:4.1s;animation-delay:-3.1s}.cz-breath:nth-child(4){animation-duration:5.8s;animation-delay:-.8s}.cz-breath:nth-child(5){animation-duration:4.9s;animation-delay:-2.6s}.cz-breath:nth-child(6){animation-duration:5.1s;animation-delay:-4s}
 @keyframes cz-breath{0%,100%{transform:none}42%{transform:scale(1.004,1.011)}58%{transform:scale(1.004,1.010)}}
 
-/* поднял голову */
-.cz-who{-webkit-mask-image:var(--part,none);mask-image:var(--part,none);opacity:0;transition:opacity .7s ease-in .05s;will-change:opacity}
-.cz-who.on{opacity:1;transition:opacity .42s cubic-bezier(.2,.7,.3,1) .1s}
-.cz-who.on.aside{opacity:.5}
+/* поднял голову. Две позы не растворяются друг в друге — у человека было бы две головы: свет на миг гаснет, и поза меняется в темноте */
+.cz-who,.cz-shade{-webkit-mask-image:var(--part,none);mask-image:var(--part,none);opacity:0;will-change:opacity}
+.cz-who{transition:opacity .06s linear .21s}
+.cz-who.on{opacity:1}
+.cz-shade{filter:brightness(0);animation:cz-dip-down .54s ease-in-out}
+.cz-shade.up{animation-name:cz-dip-up}
+.cz-shade.up.aside{opacity:.5}
+@keyframes cz-dip-down{37%,53%{opacity:.97}}
+@keyframes cz-dip-up{37%,53%{opacity:.97}}
 .cz-who.cold{filter:saturate(.62) hue-rotate(-14deg) brightness(.86)}
 
 /* луч: круглое окно в освещённый кадр. Окно едет, картинка внутри едет ровно назад и потому стоит. Чуть отстаёт от руки и дрожит. */

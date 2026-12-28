@@ -15,14 +15,15 @@ const { Night } = await import('./night.ts');
 
 /** Поезд понарошку: вещи лежат где в data/train.json, стекло, звук и подписи записывают, что им велели. */
 function stage() {
+  let back = false;
   const log: string[] = [], said: [number, number | undefined][] = [], offers: Record<number, [number, number, boolean]> = {}, list: Seen[] = [], groups = [0, 1, 2, 3].map(() => new Object3D());
   const marks = Array.from({ length: 4 }, () => ({ at: new Vector3(), r: 0, glow: new Vector4(), shake: new Vector3() })), lampKs: ((v: Seen) => number)[] = [], eyes = { pos: new Vector3(0, 2.6, 0), dir: new Vector3(0, 0, -1), shake: () => log.push('shake') };
   const saloon = { lurk: (id: string, k: number) => log.push(`lurk ${id} ${k < 0 ? 'ушёл' : 'тут'}`) }, me = { id: 1, frame: 2, x: 0, y: 1, z: 0, yaw: 0, state: 0, fx: 0 };
   const roll = { groups, saloons: new Map([[2, saloon]]), sills: () => [{ id: 'l1', x: -1.2, y: 2.2, z: 0.7 }], wipe: (_f: number, id: string, k: number) => log.push(`wipe ${id} ${k === 0 ? 'дочиста' : 'слегка'}`), breath: () => log.push('breath'), palm: () => log.push('palm'), shiver: () => log.push('shiver'), view: { setDoor: (_f: number, id: string, k: number) => log.push(`door ${id} ${k}`) }, frost: (_f: number, k: number, _n: boolean, id: string) => log.push(`frost ${id} ${k}`) };
   const night = new Night({ marks } as never, { createProp: () => ({ root: new Object3D() }), fx: { burst: (k: string) => log.push(k) } } as never, { night: (fx: number, _p: unknown, _f: number, id?: number) => said.push([fx, id]) } as never, { list, lampKs, mate: null } as never, roll as never, eyes as never, { state: { me: 1, entities: new Map([[1, me]]) } } as never, { offer: (i: number, x: number, _y: number, up: number, hot: boolean) => { offers[i] = [up, x, hot]; } });
   const put = (id: number, name: string, frame: number, x: number, y: number, z: number, fx: number): Seen => { const v = { id, name, x, y, z, d2: x * x + z * z, age: 9, e: { id, frame, x, y, z, fx, state: 0, yaw: 0 } } as unknown as Seen; list.push(v); return v; };
-  const run = (sec: number, open = true): void => { for (let t = 0; t < sec; t += 1 / 30) night.update(1 / 30, open, (p) => ({ x: p.x, y: p.y, edge: p.z > 0 })); };
-  return { night, log, said, offers, marks, lampKs, put, run, groups, me, eyes, list, lit: () => marks.filter((m) => m.r > 0).length, box: (f: number) => groups[f]!.children.find((o) => o.name === 'сундук')! };
+  const run = (sec: number, open = true): void => { for (let t = 0; t < sec; t += 1 / 30) night.update(1 / 30, open, (p) => ({ x: p.x, y: p.y, edge: back })); };
+  return { edge: (v: boolean) => { back = v; }, night, log, said, offers, marks, lampKs, put, run, groups, me, eyes, list, lit: () => marks.filter((m) => m.r > 0).length, box: (f: number) => groups[f]!.children.find((o) => o.name === 'сундук')! };
 }
 const FX: [string, number, number[]][] = [['sign', 0, [20]], ['chest', 2, [21, 41, 71]], ['chest', 3, [22, 46, 76]], ['window', 2, [23, 24, 25, 31, 35, 39, 61]], ['lamp', 3, [26, 27, 30, 37, 60]], ['scheme', 2, [32, 51]], ['door', 2, [34]], ['guard_keys', 0, [36, 39]], ['bench', 2, [38, 53, 62]], ['firebox', 1, [50]], ['clock', 2, [56]]];
 
@@ -42,12 +43,15 @@ test('загрузка посреди события: вид сразу полн
 });
 test('обрыв связи посреди события: вернулись — признак тот же, звук один', () => { const s = stage(); s.put(8, 'chest', 2, 0.7, 1.35, -3.8, 41); s.run(2); s.run(1, false); s.run(2); assert.deepEqual(s.said, [[41, 8]]); assert.equal(s.lit(), 1); });
 test('сундук раскрыт, пока есть что предложить, и закрыт потом', () => {
-  const s = stage(), v = s.put(8, 'chest', 2, 0.7, 1.35, -3.8, 0), look = (): boolean[] => s.box(2).children.map((o) => o.visible); s.run(1); assert.deepEqual(look(), [true, false]);
+  const s = stage(); s.eyes.pos.z = s.me.z = -2; const v = s.put(8, 'chest', 2, 0.7, 1.35, -3.8, 0), look = (): boolean[] => s.box(2).children.map((o) => o.visible); s.run(1); assert.deepEqual(look(), [true, false]);
   for (const fx of [41, 71, 41]) { v.e.fx = fx; s.run(1); assert.deepEqual(look(), [false, true]); assert.deepEqual([s.offers[0]![0], s.offers[0]![2]], [41, fx === 71]); } v.e.fx = 0; s.run(0.1); assert.deepEqual(look(), [true, false]); assert.equal(s.offers[0]![0], 0);
 });
-test('обе подписи видны сразу, за спиной край не скачет, на улице их нет', () => {
-  const s = stage(); s.put(8, 'chest', 2, 0.7, 1.35, -3.8, 41); s.put(9, 'chest', 3, -0.75, 1.35, 12, 44); s.run(0.2); assert.equal(s.offers[0]![0], 41); assert.equal(s.offers[1]![0], 44); const was = s.offers[1]![1]; assert.equal(Math.abs(was), 1e4);
-  s.eyes.dir.set(-0.12, 0, -1).normalize(); s.run(0.1); assert.equal(s.offers[1]![1], was); s.me.frame = 0; s.run(0.1); assert.deepEqual([s.offers[0]![0], s.offers[1]![0]], [0, 0]);
+test('подпись одна и только у самого сундука: тот же вагон, рядом, в кадре, не с площадки', () => {
+  const s = stage(), at = (frame: number, z: number, look = -1): number[] => { Object.assign(s.me, { frame, x: 0, z }); s.eyes.pos.set(0, 2.6, z); s.eyes.dir.set(0, 0, look); s.run(0.1); return [s.offers[0]?.[0] ?? 0, s.offers[1]?.[0] ?? 0]; };
+  s.put(7, 'scheme', 2, -0.7, 2.4, 4.2, 51); s.put(8, 'chest', 2, 0.7, 1.35, -3.8, 41); s.put(9, 'chest', 3, -0.75, 1.35, -3.8, 44); // два предложения и след третьего, взятого раньше
+  assert.deepEqual(at(2, -2), [41, 0], 'салон, у сундука'); assert.deepEqual(at(3, -2), [0, 44], 'мастерская, у сундука'); assert.deepEqual(at(2, 1), [0, 0], 'другой конец салона'); assert.deepEqual(at(2, -4.8), [0, 0], 'площадка за дверью'); assert.deepEqual(at(1, -2), [0, 0], 'кабина'); assert.deepEqual(at(0, -2), [0, 0], 'улица');
+  assert.deepEqual(at(2, -2), [41, 0]); s.edge(true); assert.deepEqual(at(2, -2), [0, 0], 'за спиной'); s.edge(false);
+  assert.deepEqual(at(2, -1.1), [41, 0], 'рядом'); const seen = [-1.02, -0.98, -1.02, -0.98].map((z) => at(2, z)[0]); assert.equal(new Set(seen).size, 1, 'у границы не мигает');
 });
 test('установка звучит только по названию, успех — по щелчку и двум подсказкам', () => {
   const s = stage(); s.put(7, 'lamp', 3, 0, 3, 2, 30); s.run(3); s.said.length = 0; const say = (what: number, key: string, src = 0): void => { const e = newEvent(); e.what = what; e.key = key; e.src = src; s.night.event(e); };

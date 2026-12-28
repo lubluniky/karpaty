@@ -34,19 +34,27 @@ export function createStart(parent: Element, go: (name: string, hero: number) =>
   const set = el('button', 'corner', root); set.type = 'button'; set.append(icon('gear')); set.onclick = settings;
   const lg = el('div', 'langs', root); const lb = (['uk', 'ru'] as const).map((l) => { const x = el('button', '', lg, l === 'uk' ? 'УКР' : 'РУС'); x.type = 'button'; x.onclick = () => { setLang(l); setLangUser(l); }; return [l, x] as const; });
 
-  let hero = 0, asked = false, seats: string[] = []; const mem = (() => { try { return JSON.parse(localStorage.getItem('kin.me') ?? '{}') as { name?: string; hero?: number }; } catch { return {}; } })();
+  let hero = 0, asked = false, seats: string[] = [], holds: number[] = [], chosen = false; const mem = (() => { try { return JSON.parse(localStorage.getItem('kin.me') ?? '{}') as { name?: string; hero?: number }; } catch { return {}; } })();
   inp.value = cleanName(mem.name ?? '').toUpperCase(); hero = mem.hero === 1 ? 1 : 0;
   const draw = () => { punch(cv, inp.value, document.activeElement === inp); hint.hidden = inp.value.length > 0; const no = !inp.value.trim(); btn.classList.toggle('waits', no); if (!no && asked) { asked = false; nm.classList.remove('ask'); hint.textContent = t('ui.ticket.name'); } };
   const place = () => { carT.textContent = `${t('ui.ticket.car')} 2, ${t('ui.ticket.seat').toLowerCase()} ${hero ? 14 : 13}`; };
   // Кто уже сидит, говорит хост: свободная половина ложится в руку сама, занятую не взять. Своё место после обновления страницы ещё числится за нами.
   const taken = (k: number) => !!seats[k] && cleanName(seats[k]!).toUpperCase().trim() !== inp.value.trim();
-  const sit = () => picks.forEach((p, k) => { const no = taken(k); p.r.disabled = no; p.l.classList.toggle('no', no); p.s.textContent = no ? seats[k]! : t(k === hero ? 'ui.ticket.yours' : 'ui.ticket.free'); });
+  const sit = () => picks.forEach((p, k) => { const no = taken(k); p.r.disabled = no; p.l.classList.toggle('no', no); p.s.textContent = no ? seats[k]! : t(holds[k] ? 'ui.ticket.mate' : k === hero ? 'ui.ticket.yours' : 'ui.ticket.free'); });
   const move = () => { if (taken(hero) && !taken(1 - hero)) setHero(1 - hero); else sit(); };
   const setHero = (k: number) => { hero = k; tk.root.classList.toggle('right', k === 1); picks[k]!.r.checked = true; place(); sit(); dest.dataset.half = k ? 'r' : 'l'; };
   inp.oninput = () => { const v = cleanName(inp.value).toUpperCase(); if (v !== inp.value) inp.value = v; draw(); };
   inp.onfocus = inp.onblur = draw;
-  picks.forEach((p, k) => (p.r.onchange = () => setHero(k)));
-  const ask = () => { if (root.hidden || document.hidden) return; void fetch('./stats', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j: { seats?: string[] } | null) => { if (Array.isArray(j?.seats) && j.seats.join() !== seats.join()) { seats = j.seats.map(String); move(); } }, () => {}); };
+  picks.forEach((p, k) => (p.r.onchange = () => { chosen = true; setHero(k); ask(); }));
+  /** Пока оба с билетами в руках, сервер помнит, какая страница держит какое место и кто взял его раньше (first). Уступает второй, и только пока сам место не нажимал. */
+  const page = Math.floor(Math.random() * 2 ** 31) + 1;
+  const ask = () => {
+    if (root.hidden || document.hidden) return; const k = hero;
+    void fetch(`./stats?hold=${page}&seat=${k}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j: { seats?: string[]; holds?: number[]; first?: boolean } | null) => {
+      if (!Array.isArray(j?.seats) || k !== hero) return; const h = Array.isArray(j.holds) ? j.holds.map(Number) : [], news = j.seats.join() !== seats.join() || h.join() !== holds.join(); seats = j.seats.map(String); holds = h;
+      if (j.first === false && !chosen && holds[1 - k] === 0 && !seats[1 - k]) { setHero(1 - k); ask(); } else if (news) move();
+    }, () => {});
+  };
   ask(); const asks = setInterval(ask, 2500);
   col.onsubmit = (e) => { e.preventDefault(); const name = inp.value.trim(); if (!name) { asked = true; hint.textContent = t('ui.ticket.ask'); nm.classList.remove('ask'); void nm.offsetWidth; nm.classList.add('ask'); inp.focus(); return; } inp.blur(); keep(); clearInterval(asks); go(name, hero); };
 
