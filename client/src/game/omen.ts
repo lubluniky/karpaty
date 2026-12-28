@@ -23,7 +23,8 @@ export function shift(was: number, now: number, late: boolean): { say: number | 
 export function lampOf(fx: number, t: number, seed: number, turn: 0 | 1): number {
   if (fx === 26) return sag(t, seed); if (fx === 27) return steady(t);
   if (fx === 30 || fx === 37) { const k = (t / CALL + turn * 0.5) % 1; return 1 + (0.12 + 0.3 * smooth(0, 0.08, k) * (1 - smooth(0.3, 0.55, k)) - 1) * smooth(0, 0.4, t); }
-  if (fx === 60) return 1 - (0.42 + 0.1 * Math.sin(t * 2.3) + 0.06 * Math.sin(t * 7.9)) * smooth(0, 0.6, t);
+  // Кто-то ходит между лампой и вагоном: раз в 2,6 с тень наползает и отпускает, а накал мелко дрожит.
+  if (fx === 60) { const k = (t / 2.6) % 1; return 1 - (0.3 + 0.55 * smooth(0.1, 0.4, k) * (1 - smooth(0.55, 0.85, k)) + 0.05 * Math.sin(t * 41)) * smooth(0, 0.6, t); }
   return 1;
 }
 /** Две лампы отвечают друг другу: период, с. */
@@ -55,10 +56,10 @@ export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
     case 30: case 37: return set(out, WARM, 3.6 + 0.8 * breath, 0.85, EDGE, 0);
     case 32: return set(out, AMBER, 0.5 + 1.2 * beat(t, 2.4), 0.6, 0.2, 0.008 * beat(t, 2.4));
     case 33: return set(out, PALE, 0.7, 0.6, 0.5, 0.004 + 0.004 * breath);
-    case 34: return set(out, COOL, 0.45 + 0.3 * breath, 1, 0.1, 0.007 * (0.4 + 0.6 * breath));
+    case 34: return set(out, COOL, 1.6 + 1.4 * breath, 1, 0.1, 0.007 * (0.4 + 0.6 * breath));
     case 36: return set(out, PALE, 0.8 + 0.5 * beat(t, 0.9), 0.5, 0.6, 0.004 + 0.008 * beat(t, 0.9));
-    case 38: return set(out, COOL, 0.5, 1, 0.05, 0.007 + 0.005 * breath);
-    case 39: return set(out, PALE, 0.4 + 1.4 * smooth(0.75, 1, breath), 0.7, 0.8, 0);
+    case 38: return set(out, COOL, 2.2 + breath, 1, 0.05, 0.007 + 0.005 * breath);
+    case 39: return set(out, PALE, 1 + 4 * smooth(0.75, 1, breath), 0.7, 0.8, 0);
     case 50: return set(out, WARM, 2.4 + 0.5 * breath, 0.8, 0.1, 0);
     case 51: return set(out, PALE, 0.55, 0.6, 0.3, 0);
     case 52: return set(out, AMBER, 5, 0.7, 0.05, 0);
@@ -67,7 +68,7 @@ export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
     case 55: return set(out, PALE, 0.7, 0.35, 0.8, 0);
     case 56: return set(out, WARM, 0.8 + 0.1 * breath, 0.4, 0.2, 0);
     case 57: return set(out, PALE, 5, 0.7, 0.15, 0);
-    case 62: return set(out, COOL, 0.4 + 0.9 * beat(t, 0.8), 0.9, 0.1, 0.013 * beat(t, 0.8));
+    case 62: return set(out, COOL, 1.2 + 3 * beat(t, 0.8), 0.9, 0.1, 0.013 * beat(t, 0.8));
     default: return false;
   }
 }
