@@ -135,6 +135,7 @@ type Player struct {
 //	g.Go(e, x, z, speed, dt)         the same to a point
 //	g.Step(e, dx, dz)                a push in metres, slides along what it hits
 //	g.Put(p, frame, x, y, z)         moves a hero: respawn, a throw
+//	g.Cast(p, who)                   whom the server's friend plays
 //	g.Lead(p, frame, x, y, z)        the same, but smooth: call it every tick while something drags them; it ends by itself
 //	g.Emit(ev)  g.EmitTo(p, ev)      something to see or hear, proto.What*
 //	g.Note(p, topic, v)              anything rare as JSON; p nil: to both

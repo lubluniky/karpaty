@@ -1,0 +1,16 @@
+{
+  "cache": {
+    "spots": [["sign", "hut_stove"], ["lift_scheme", "plate1"], ["guard3", "guard_keys"]],
+    "face": 0.06, "range": 8, "hold": 1.5, "grace": 0.5,
+    "coal": 1, "bandage": 1
+  },
+  "chest": { "range": 3, "hold": 0.7 },
+  "heat": { "fire": 20, "range": 2.5, "stamina": 12, "warmth": 3 },
+  "guard": 1,
+  "glass": {
+    "track": [[450, 1150], [600, 1900]],
+    "quiet": 60, "range": 6, "hold": 1.6, "answer": 3, "rest": 12,
+    "calm": { "time": 22, "damage": 12 },
+    "hard": { "time": 15, "damage": 30 }
+  }
+}
