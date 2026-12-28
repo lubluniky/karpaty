@@ -48,7 +48,7 @@
     if (q('sit')) {
       if (h.frame !== 2) { home(2, 0, 1.2, 0.5); return; }
       const mine = first ? 'ticket_left' : 'ticket_right', b = seat();
-      if (!count(mine)) { const e = find(mine); if (e && stand()) use(e, 0.45); return; }
+      if (!count(mine)) { const e = find(mine); if (e && stand()) use(e, globalThis.farTicket ? 0.45 : 0.2); return; } // ближе 0,3 м к половинке по z: дальше от неё её закрывает спинка лавки (М29)
       if (!b) {
         const m = mate(), on = m?.target ? s.entities.get(m.target) : null; let to = on?.typeName === 'bench' ? on : null;
         if (!to && first) to = benches().sort((x, y) => Math.hypot(x.x + 0.72, x.z - 1.4) - Math.hypot(y.x + 0.72, y.z - 1.4))[0];
