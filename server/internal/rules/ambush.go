@@ -56,9 +56,29 @@ func (c *ch3) gallery() {
 		}
 	}
 	if e := r.appear(modeCome, x, z); e != nil {
+		c.s.Gallery = append(c.s.Gallery, e.ID)
 		c.guests = c.guests[1:]
 		r.warnApproach(e)
 	}
+}
+
+// A short pursuit leaves a way back. Finish a committed swing, and
+// leave anyone who has entered a carriage or taken hold to the normal AI.
+func (c *ch3) endPursuit() {
+	r := c.r
+	active := c.s.Gallery[:0]
+	for _, id := range c.s.Gallery {
+		e := r.g.Get(id)
+		if e == nil || !r.ordinaryBlow(e) || mon(e).Mode != modeCome {
+			continue
+		}
+		if m := mon(e); m.Wind <= 0 && m.T >= c.d.Lamp.Ambush.Chase {
+			r.become(e, modeFlee)
+			continue
+		}
+		active = append(active, id)
+	}
+	c.s.Gallery = active
 }
 
 // Place the ordinary watchers on the side of the fuel yard while the
