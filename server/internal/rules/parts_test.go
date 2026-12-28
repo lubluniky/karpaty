@@ -457,3 +457,55 @@ func TestPartsSignals(t *testing.T) {
 		}
 	}
 }
+
+func TestPartsIntent(t *testing.T) {
+	for _, tc := range []struct {
+		name                             string
+		action                           uint8
+		helperLight, helperUse, takeover bool
+	}{
+		{"work", proto.DoWork, false, false, false},
+		{"pick", proto.DoPick, false, false, false},
+		{"helper-light", proto.DoUse, true, false, false},
+		{"helper-open", proto.DoUse, false, true, false},
+		{"changed-seat", proto.DoUse, true, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, a, b := nightPair(t, 7, 1)
+			r.s.Quests[r.ch.quest("wood")].Done = true
+			nightTicks(r, 1)
+			options := partOffer(t, r)
+			e := r.eventChest(2)
+			nightAim(r, a, e)
+			r.g.Put(b, 2, 0, 1.05, e.Z)
+			if !tc.takeover {
+				a.Bot, b.Bot = tc.helperLight, tc.helperUse
+			}
+			nightTicks(r, 14)
+			if !a.Bot && !b.Bot && e.Fx != options[0]+30 {
+				t.Fatalf("no ready signal: %d", e.Fx)
+			}
+			a.Bot, b.Bot = tc.helperLight, tc.helperUse
+			put(fixed(e).Slots, r.d.wood, 1, 10)
+			r.g.Do(b, &proto.Act{Do: tc.action, Has: proto.ActHasId, Id: e.ID})
+			if r.s.Deck.Mounted[0] != 0 || r.s.Deck.Parts != 0 || r.s.Events.Taken {
+				t.Fatalf("unexpected choice: %d", r.s.Deck.Mounted[0])
+			}
+			if a.Bot || b.Bot {
+				if e.Fx >= 70 || e.Value != 1 {
+					t.Fatalf("helper enabled confirmation or blocked storage: fx %d, value %d", e.Fx, e.Value)
+				}
+				a.Bot, b.Bot = false, false
+				nightTicks(r, 13)
+				if e.Fx != options[0] {
+					t.Fatalf("stale progress after helper left: %d", e.Fx)
+				}
+				nightTicks(r, 1)
+			}
+			use(r.g, b, e)
+			if r.s.Deck.Mounted[0] != options[0] {
+				t.Fatal("human use could not confirm")
+			}
+		})
+	}
+}

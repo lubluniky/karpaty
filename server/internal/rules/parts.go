@@ -46,6 +46,12 @@ func (r *Rules) importPart() {
 // There are two decisions at most per chapter. A stop in open country
 // does not count. At the signal the driver can brake well before the sign.
 func (r *Rules) partStop() uint8 {
+	// The helper follows a human's gaze. It must not supply either hand
+	// of a permanent choice, even if a seat changes just before use.
+	crew := r.g.Players
+	if len(crew) != 2 || crew[0].Bot || crew[1].Bot {
+		return 0
+	}
 	if r.s.Phase != proto.PhaseStop || r.s.Done || r.s.Night.Rescue > r.g.Now {
 		return 0
 	}
@@ -180,6 +186,12 @@ func (r *Rules) mountPart(p *game.Player, e *game.Entity) bool {
 	}
 	if !r.eventPair() || r.partStop() != s.Platform {
 		r.closeChests()
+		return false
+	}
+	// DoWork and DoPick also reach operate. Only the explicit open
+	// action with this chest as its target can spend the offer.
+	a := &hero(p).now
+	if a.Do != proto.DoUse || a.Has&proto.ActHasId == 0 || a.Id != e.ID {
 		return false
 	}
 	if p.Frame != e.Frame || r.onRoof(p.Entity) || !r.reach(p, e) {
