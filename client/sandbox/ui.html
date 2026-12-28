@@ -28,7 +28,7 @@ if (s === 'choose') { Object.assign(state.mates[0], { who: N('took'), eye: N('to
 const heard = (a) => { log.push(a); if (s !== 'choose') return; if (a.do === Do.choose) pickAct(state.mates[0], a); else if (a.do === Do.mode) { state.world.mode = a.n; setTimeout(() => fire('world'), 30); } }; if (!q.has('first')) localStorage.setItem('kin.lit', '1'); else localStorage.removeItem('kin.lit');
 if (q.has('ticket')) { state.entities.get(1).state = 32; if (q.get('ticket') === '2') Object.assign(state.entities.get(2), { state: 32, x: 1, z: 1, wx: 1, wz: 1 }); }
 if (q.has('card')) state.entities.get(1).frame = 3; // карточка щита только в поезде
-if (q.has('card') || s === 'bag') state.entities.set(9, { ...ent(9, 1, 0, 0), typeName: 'workbench' });
+if (q.has('card') || s === 'bag') state.entities.set(9, { ...ent(9, 1, 0, 0), typeName: 'workbench', frame: state.entities.get(1).frame }); // верстак в одном вагоне с игроком, как требует сервер
 const ui = createUi(document.getElementById('ui'), { net: { state, act: heard, on: (k, f) => { (on[k] ??= []).push(f); return () => { on[k] = on[k].filter((x) => x !== f); }; } }, onStart: (name, hero) => log.push({ start: [name, hero] }), onChoose: (...a) => (globalThis.heardChoose ??= []).push(a), onSettings: (v) => { log.last = v; }, onBuild() {}, onTheme: (k) => (globalThis.themes ??= []).push(k), onRadio: () => { globalThis.hiss = (globalThis.hiss ?? 0) + 1; } });
 const input = createInput(document.body); document.documentElement.dataset.input = q.get('input') ?? 'touch';
 globalThis.karpatyUi = { mateDo: (item, n) => pickAct(state.mates[1], { item, n }), ui, state, input, log, fire, note: (k, v) => (on.note ?? []).forEach((f) => f(k, v)) };
