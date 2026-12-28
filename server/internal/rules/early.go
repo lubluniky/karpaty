@@ -83,6 +83,17 @@ func (r *Rules) earlyStart(id uint8) {
 
 func (r *Rules) earlyEnd(id uint8, won bool) {
 	r.earlyMark(id, false)
+	if won && id != 2 { // the two lamps already click together
+		s := r.s.Deck.Scene[id]
+		if e := r.g.Get(s.A); e != nil {
+			r.emit(ev{what: proto.WhatClick, src: e.ID, at: e})
+		}
+		if id == 8 {
+			if e := r.g.Get(s.B); e != nil {
+				r.emit(ev{what: proto.WhatClick, src: e.ID, at: e})
+			}
+		}
+	}
 	r.nightEnd(id, won)
 }
 

@@ -39,7 +39,9 @@ func (r *Rules) earlyGround(id uint8, dt float64) {
 	p, q := r.g.Players[0], r.g.Players[1]
 	a, b := r.earlyNear(p, e, d.Range), r.earlyNear(q, e, d.Range)
 	if !s.Seen {
-		if !a && !b {
+		// Let the noise lead them off the platform. Waiting for line
+		// of sight here would hide the canteen from the normal route.
+		if p.Frame != 0 && q.Frame != 0 {
 			return
 		}
 		r.earlyStart(id)
@@ -53,7 +55,7 @@ func (r *Rules) earlyGround(id uint8, dt float64) {
 			if player.Hero == 1 {
 				held = &s.Left
 			}
-			if count(player.Self.Slots, r.d.events.coal) > 0 && r.eventLight(i, e, d.Range) {
+			if !player.Bot && r.eventLight(i, e, d.Range) {
 				*held = min(*held+dt, d.Hold)
 			} else {
 				*held = 0
@@ -101,7 +103,7 @@ func (r *Rules) earlyAnswer(p *game.Player) bool {
 		if other.Hero == 1 {
 			held = s.Left
 		}
-		if held < d.Hold || count(other.Self.Slots, r.d.events.coal) == 0 {
+		if held < d.Hold || other.Bot || p.Bot {
 			return false
 		}
 		r.light()

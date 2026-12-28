@@ -65,6 +65,18 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 			r.log("night:cancel", nil)
 			return
 		}
+		// Join marks Gone before heroes() restores the player. Keep the
+		// remaining time, never an old beam, until both see the glass again.
+		for _, p := range r.g.Players {
+			if h := hero(p); h.Gone || h.back > 0 {
+				s.Until += dt
+				s.Held = 0
+				if w.Fx == 23 || w.Fx == 24 {
+					w.Fx = 0
+				}
+				return
+			}
+		}
 		var by *game.Player
 		for i, p := range r.g.Players {
 			if r.eventLight(i, w, d.Range) {

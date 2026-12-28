@@ -25,10 +25,12 @@ func testEarlyTrade(t *testing.T) {
 		earlyStand(t, r, b, e, 13.5, 169)
 		hero(a).Off = false
 		put(b.Self.Slots, coal, 2, 10)
+		a.Bot = true
 		earlySteps(r, 40)
 		if e.Fx != 32 || r.s.Deck.Scene[5].Held != 0 {
-			t.Fatal("unfunded beam or missing signal")
+			t.Fatal("a helper must not prepare a trade")
 		}
+		a.Bot = false
 		put(a.Self.Slots, coal, 1, 10)
 		earlySteps(r, 20)
 		r = earlyResume(t, r)

@@ -270,6 +270,11 @@ func TestNightEventGlass(t *testing.T) {
 		hp := w.HP
 		nightTicks(r, game.Rate*5)
 		r = nightReload(t, r)
+		// nightTicks runs only event hooks, without heroes() or return grace.
+		for _, p := range r.g.Players {
+			r.comeBack(p, hero(p))
+			hero(p).back = 0
+		}
 		w = r.g.Get(w.ID)
 		nightTicks(r, game.Rate*(tc.sec-5)-1)
 		if w.Fx != 23 || w.HP != hp {

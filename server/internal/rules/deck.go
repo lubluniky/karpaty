@@ -10,10 +10,10 @@ import (
 // The last two chapters use only their first slot.
 type nightPlan [4][2]uint8
 type sceneState struct {
-	Seen, Done, Won bool
-	A, B            uint16
-	Held, Left      float64
-	At              float32
+	Seen, Done, Won, Witness bool
+	A, B                     uint16
+	Held, Left               float64
+	At                       float32
 }
 type nightDeck struct {
 	Seed    int64

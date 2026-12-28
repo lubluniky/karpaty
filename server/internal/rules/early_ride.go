@@ -65,7 +65,17 @@ func (r *Rules) earlyRespond(id uint8, dt float64) {
 	holding := false
 	switch id {
 	case 4:
-		holding = !lit(0, a) && !lit(1, a)
+		// Turning away is a choice only once someone has seen the hand.
+		// Remember the witness even if both then leave the car.
+		if !s.Witness {
+			for _, p := range r.g.Players {
+				if p.Frame == a.Frame && !r.onRoof(p.Entity) && between(p.Entity, a) <= d.Range && r.doorsOpen(a.Frame, p.Z, a.Z) && r.turn(p.Entity, a.WX, a.WZ) <= r.d.it(r.d.flashlight).Cone {
+					s.Witness = true
+					break
+				}
+			}
+		}
+		holding = s.Witness && !lit(0, a) && !lit(1, a)
 	case 7:
 		if a.State&buildOpen == 0 {
 			if s.B != 0 {
