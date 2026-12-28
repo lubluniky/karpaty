@@ -196,6 +196,7 @@ func (r *Rules) loseTrail(e *game.Entity) {
 	}
 	m.Stalk = stalkMark{}
 	m.Cool = max(m.Cool, r.d.deck.LostTrail)
+	r.scatterYard(e)
 	if ch := r.g.World.Chapter; ch == 1 || ch == 3 {
 		r.hesitate(e)
 	}

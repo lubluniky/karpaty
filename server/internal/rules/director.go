@@ -247,9 +247,9 @@ func (r *Rules) siege(dt float32) {
 	r.s.Spawn = max(d.Stop.Call, step.Every*r.pick(d.Stop.Cadence)/pow)
 	if r.hardNight() {
 		r.s.Spawn *= d.Hard.Cadence
-		// Close in pairs on the first beat only. Keep the existing cap,
+		// Only the brief first-chapter stop opens in pairs. Keep the cap,
 		// whistle, end of wave and rests even if the lead is driven off.
-		if r.g.World.Chapter <= 2 && r.count.attackers == 0 && r.s.Calls == 0 && r.stalking() && r.closeWatcher(typ) != nil {
+		if r.g.World.Chapter == 1 && r.count.attackers == 0 && r.s.Calls == 0 && r.stalking() && r.closeWatcher(typ) != nil {
 			r.s.Spawn = min(r.s.Spawn, d.Stalk.Follow)
 		}
 	}

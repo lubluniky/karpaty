@@ -364,3 +364,139 @@ func TestStalkRoof(t *testing.T) {
 		t.Fatal("swing survived leaving the roof")
 	}
 }
+
+func TestStalkYardCadence(t *testing.T) {
+	c := newCh2(t, 3, 2, "")
+	g, r := c.g, c.r
+	g.World.Mode, g.Players[0].Who, g.Players[1].Who = 2, ranger, medic
+	r.s.T, r.s.Watch, r.s.Spawn = r.stopDef().Quiet+1, 100, 0
+	for i := range 3 {
+		x, z := beside(g, 20+float32(i), 0)
+		r.appear(modeWatch, x, z)
+	}
+	r.siege(.05)
+	if r.s.Night.Until == 0 || !r.stalking() {
+		t.Fatal("need an active wave")
+	}
+	if r.s.Spawn <= r.d.night.Stop.Call {
+		t.Fatalf("yard compressed two approaches to %.2f s", r.s.Spawn)
+	}
+}
+
+func TestStalkYardBreakOff(t *testing.T) {
+	g, r, a, b := stalkField(t)
+	g.World.Chapter = 2
+	g.Put(b, 3, 0, 1.05, 0)
+	hero(a).Off = true
+	x, z := beside(g, 7, 0)
+	e := r.appear(modeCome, x, z)
+	m, d := mon(e), r.d.md(e.Type)
+	m.Known, m.Prey = 3, a.ID
+	if !r.stalking() || r.s.Phase != proto.PhaseStop {
+		t.Fatal("need active pursuit")
+	}
+	swing := func() {
+		t.Helper()
+		m.Cool = 0
+		if !r.blow(e, m, d, a, sight{}, .05) || m.Wind == 0 {
+			t.Fatal("no windup")
+		}
+		for m.Wind > 0 {
+			g.Now += .05
+			r.blow(e, m, d, a, sight{}, .05)
+		}
+	}
+	hero(a).dodging = 1
+	swing()
+	if hero(a).HP != 100 || m.Mode != modeCome {
+		t.Fatal("miss counted as a hit")
+	}
+	hero(a).dodging = 0
+	swing()
+	if hero(a).HP >= 100 || m.Mode != modeCome {
+		t.Fatal("first contact")
+	}
+	r.s.Night.Rest = g.Now + 10 // no new rush, do not prolong the old one either
+	hero(a).grace = 0
+	swing()
+	if m.Mode != modeFlee {
+		t.Fatal("stayed for another swing instead of breaking off")
+	}
+}
+
+func TestStalkYardScatter(t *testing.T) {
+	g, r, _, _ := castForTest(t, ranger, medic)
+	g.World.Mode, g.World.Chapter = 2, 2
+	r.s.Phase, r.s.T = proto.PhaseStop, 650
+	source := r.appear(modeCome, 32, 90.4)
+	near := r.appear(modeCome, 31, 90.4)
+	hidden := r.appear(modeCome, 32, 89.25)
+	far := r.appear(modeCome, 18, 90.4)
+	still := r.appear(modeWatch, 33, 90.4)
+	if !r.hardNight() || !g.Walled(source.WX, source.WZ, hidden.WX, hidden.WZ) || g.Walled(source.WX, source.WZ, near.WX, near.WZ) {
+		t.Fatal("need a clear path and a wall")
+	}
+	r.loseTrail(source)
+	if mon(near).Mode != modeFlee {
+		t.Fatal("the nearby witness waited for another swing")
+	}
+	if mon(hidden).Mode != modeCome || mon(far).Mode != modeCome || mon(still).Mode != modeWatch || mon(source).Mode != modeCome || mon(source).Cool < r.d.deck.LostTrail {
+		t.Fatal("reaction crossed a wall, reached a bystander or changed the source")
+	}
+	if mon(source).YardContacts != 1 {
+		t.Fatal("the saved contact did not shorten the chase")
+	}
+	g.Now += float64(r.d.deck.LostTrail)
+	r.loseTrail(source)
+	if mon(source).Mode != modeFlee || mon(source).Cool < r.d.deck.LostTrail {
+		t.Fatal("another timely save should end this chase")
+	}
+}
+
+func TestStalkYardLight(t *testing.T) {
+	g, r, a, _ := stalkField(t)
+	g.World.Chapter = 2
+	x, z := beside(g, 7, 0)
+	e := r.appear(modeCome, x, z)
+	m, d := mon(e), r.d.md(e.Type)
+	m.Known, m.Prey = 3, a.ID
+	r.blow(e, m, d, a, sight{}, .05)
+	if m.Wind == 0 {
+		t.Fatal("no swing")
+	}
+	r.look(a.Entity, e.WX, e.WZ)
+	r.light()
+	s := r.watched(e)
+	if !s.lit || m.Light.direct == 0 {
+		t.Fatal("need a beam on the approaching pursuer")
+	}
+	for m.Wind > 0 {
+		g.Now += .05
+		r.blow(e, m, d, a, s, .05)
+	}
+	if hero(a).HP >= 100 || m.Mode != modeFlee {
+		t.Fatal("stayed in the light after the hit")
+	}
+}
+
+func TestStalkYardHandOff(t *testing.T) {
+	g, r, a, _ := stalkField(t)
+	g.World.Chapter = 2
+	x, z := beside(g, 7, 0)
+	e := r.appear(modeCome, x, z)
+	m, d := mon(e), r.d.md(e.Type)
+	x, z = beside(g, 8, 1)
+	o := r.appear(modeCome, x, z)
+	m.Known, m.Prey, mon(o).Prey = 3, a.ID, a.ID
+	r.blow(e, m, d, a, sight{}, .05)
+	if m.Wind == 0 {
+		t.Fatal("no swing")
+	}
+	for m.Wind > 0 {
+		g.Now += .05
+		r.blow(e, m, d, a, sight{}, .05)
+	}
+	if hero(a).HP >= 100 || m.Mode != modeFlee || mon(o).Mode != modeCome {
+		t.Fatal("did not yield to the other pursuer")
+	}
+}
