@@ -5,6 +5,8 @@ import type { Quality } from '../engine/types.ts';
 export type Lod = 0 | 1 | 2;
 export type Jacket = 'mustard' | 'navy';
 export type Body = 'm' | 'f';
+/** Кого видно: 1–6 — попутчик из data/heroes.json, m и f — прежние фигуры, пока персонажа нет. */
+export type Look = Body | number;
 export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; /** Разовый клип сразу на последний кадр. */ settle?(): void; /** Забыть позу прошлого раза: взяли из запаса. */ fresh?(): void; dispose(): void }
 export interface MonsterView extends ActorView {
   /** 0 — целый, 1 — рассыпался. */
@@ -46,7 +48,7 @@ export interface ArtOptions { renderer: WebGLRenderer; scene: Scene; base: strin
 export interface Art {
   initArt(o: ArtOptions): void | Promise<void>;
   preloadArt(kinds: string[], step?: (done: number, all: number) => void): Promise<unknown>;
-  createTrain(): TrainView; createHands(jacket?: Jacket): HandsView; createPartner(jacket: Jacket, body?: Body): PartnerView; createMavka?(jacket: Jacket, body?: Body): MavkaView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
+  createTrain(): TrainView; createHands(jacket?: Jacket): HandsView; createPartner(jacket: Jacket, look?: Look): PartnerView; createMavka?(jacket: Jacket, look?: Look): MavkaView; createMonster(kind: string): MonsterView; createProp(kind: string, variant?: number): PropView;
   fx: Fx;
   updateArt(dt: number, camera: Camera): void;
 }

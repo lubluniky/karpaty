@@ -3,6 +3,8 @@ import type { Camera, Object3D, Scene, Vector3, WebGLRenderer } from 'three';
 import type { Quality } from '../engine/types.ts';
 
 export type Lod = 0 | 1 | 2;
+export type Jacket = 'mustard' | 'navy';
+export type Look = 'm' | 'f' | number;
 export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; /** Разовый клип сразу на последний кадр. */ settle?(): void; /** Забыть позу прошлого раза: взяли из запаса. */ fresh?(): void; dispose(): void }
 export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight?(on: boolean): void; socket?(name: string): Object3D | null | undefined; look?(pitch: number): void; /** Вещь персонажа на поясе; socket('gift') — она сама. */ hero?(who: number): void; ability?(who: number, kind: number): void; answer?(on: boolean): void }
 /** Безбилетник: тает и поворачивает голову к точке в осях root. */
@@ -27,10 +29,12 @@ export interface Art {
   createTrain(): TrainView;
   /** Рукав того же цвета, что своя куртка. */
   createHands(jacket?: 'mustard' | 'navy'): HandsView;
-  /** Куртка и фигура выбираются порознь. */
-  createPartner(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView;
+  /** jacket — цвет места, look — персонаж 1–6; m и f — прежняя фигура, пока персонажа нет. */
+  createPartner(jacket: Jacket, look?: Look): PartnerView;
+  /** Скачать этих людей (double — и двойника каждого). Остальных rest() снимет с видеокарты. */
+  loadPeople?(list: readonly { jacket: Jacket; look: Look }[], double: boolean): Promise<void>;
   /** Мавка: напарник спереди, со спины сквозь неё виден мир. Нет её модели — обычный напарник. */
-  createMavka?(jacket: 'mustard' | 'navy', body?: 'm' | 'f'): PartnerView & MonsterView;
+  createMavka?(jacket: Jacket, look?: Look): PartnerView & MonsterView;
   createMonster(kind: string): MonsterView;
   createProp(kind: string, variant?: number): PropView;
   /** Вещь такой, какой её держат перед глазами. Нужна заранее, для прогрева. */

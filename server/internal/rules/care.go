@@ -30,6 +30,7 @@ func (r *Rules) startCare(p *game.Player) {
 		h.HP = min(b.HP, h.HP+d.Heal)
 		s := r.skill(target)
 		s.Bandage = max(s.Bandage, r.g.Now+float64(d.Duration))
+		r.showSkill(target)
 	case traveller:
 		h := hero(p)
 		h.Stamina = min(b.Stamina, h.Stamina+d.Stamina)
@@ -137,6 +138,7 @@ func (r *Rules) guardBlow(p *game.Player, dmg float32) (float32, bool) {
 	if p.Who == traveller {
 		if r.using(p) {
 			s.Active = 0
+			r.showSkill(p)
 			r.emit(ev{what: proto.WhatAbility, key: "held", n: int(traveller), dst: p.ID, at: p.Entity})
 			return 0, true
 		}
@@ -147,6 +149,7 @@ func (r *Rules) guardBlow(p *game.Player, dmg float32) (float32, bool) {
 	}
 	if s.Bandage > r.g.Now {
 		s.Bandage = 0
+		r.showSkill(p)
 		dmg *= r.d.roster.person(medic).DamageScale
 		r.emit(ev{what: proto.WhatAbility, key: "held", n: int(medic), dst: p.ID, at: p.Entity})
 	}
