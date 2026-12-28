@@ -298,6 +298,60 @@ func (c *ch3) fix(p *game.Player, e *game.Entity) bool {
 
 // ---- the Controller
 
+// The quest asks both to sit and locks their items as soon as the lamp is lit.
+func (c *ch3) safeLight() bool { return c.r.g.World.Mode != 2 && c.hush() }
+
+// Stop ordinary pursuers before the next swing, including on reload.
+func (c *ch3) leaveLight(e *game.Entity) {
+	r := c.r
+	if !c.safeLight() || !r.ordinaryBlow(e) {
+		return
+	}
+	m := mon(e)
+	r.release(e)
+	if m.Mode == modeIn && e.Frame != 0 {
+		m.Around, m.Entry, m.Exit = r.d.Passenger.Around, -1, 0
+	}
+	m.Prey, e.Target = 0, 0
+	r.become(e, modeFlee)
+}
+
+// A clear aisle comes first, then an unlocked door, then distance.
+// A latch delays opening the door, never the walk away from the pair.
+func (c *ch3) litDoor(e *game.Entity) *game.Entity {
+	var best *game.Entity
+	var cost float32
+	for _, door := range c.r.doors {
+		if door.Frame != e.Frame {
+			continue
+		}
+		d := hyp(door.X-e.X, door.Z-e.Z)
+		if c.r.latchOwner(door) != nil {
+			d += 10
+		}
+		for _, p := range c.r.g.Players {
+			if p.Frame == e.Frame && !c.r.onRoof(p.Entity) && abs32(p.X) < .45 && (door.Z-p.Z)*(p.Z-e.Z) > 0 {
+				d += 20
+			}
+		}
+		if best == nil || d < cost {
+			best, cost = door, d
+		}
+	}
+	return best
+}
+
+// When both ends are occupied, pass on the free side of the aisle.
+func (c *ch3) aisle(e *game.Entity, x, z float32) float32 {
+	nearest := float32(1)
+	for _, p := range c.r.g.Players {
+		if p.Frame == e.Frame && !c.r.onRoof(p.Entity) && abs32(p.X) < .45 && abs32(p.Z-e.Z) < nearest && (p.Z-e.Z)*side(z-e.Z) > -.35 {
+			x, nearest = -side(p.X)*.28, abs32(p.Z-e.Z)
+		}
+	}
+	return x
+}
+
 // clear: nobody is after them. Those who still hang about let go after a while.
 func (c *ch3) clear() bool {
 	r := c.r

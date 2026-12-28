@@ -137,6 +137,14 @@ func (r *Rules) earlyEnd(id uint8, won bool) {
 		}
 	}
 	r.nightEnd(id, won)
+	switch {
+	case id == 4 && won:
+		r.emit(ev{what: proto.WhatToast, key: "hint.night_palm_rest"})
+	case id == 4:
+		r.emit(ev{what: proto.WhatToast, key: "hint.night_palm_miss"})
+	case id == 7 && !won: // warmHands already tells them about a win
+		r.emit(ev{what: proto.WhatToast, key: "hint.night_draft_miss"})
+	}
 }
 
 func (r *Rules) earlyStop(id uint8, dt float64) {

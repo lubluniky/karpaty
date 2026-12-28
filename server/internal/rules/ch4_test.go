@@ -670,3 +670,15 @@ func TestFuelMate(t *testing.T) {
 		t.Errorf("the other one has it: %q, told at %v", why, at)
 	}
 }
+
+// The first reminder calls the pair back. Asking again from the cab
+// after boarding must not send both players back outside.
+func TestBoardReminder(t *testing.T) {
+	r := newTrip(t, 10, 2, "").r
+	q := &r.ch.Quests[r.ch.quest("board")]
+	for step, want := range []string{"scene.ch4.stay.4", "vira.aboard.2"} {
+		if got := r.reminder(q, &questState{Step: step}); got != want {
+			t.Errorf("board.%d: got %q, want %q", step, got, want)
+		}
+	}
+}
