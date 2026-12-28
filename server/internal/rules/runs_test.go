@@ -339,16 +339,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 	// a paused world keeps ticking but its game clock does not advance.
 	for ticks := 0; ticks < limit*game.Rate && g.Now < float64(limit) && !end(); ticks++ {
 		if roster != nil {
-			// The chapter drivers consult the last foe before deciding
-			// whether to approach a fallen friend.
-			if roster.React {
-				for _, b := range crew {
-					if b.foe != nil && !rosterFoe(b, b.foe) {
-						b.foe = nil
-					}
-				}
-			}
-			roster.press(g, r)
+			roster.beforeStep(g, r, crew)
 		}
 		step()
 		n := r.count.attackers

@@ -26,16 +26,17 @@ func TestNightRoad(t *testing.T) {
 					x.open("")
 					o := rosterRow{Ch: 1, Pair: pair, Seed: seed, Mode: mode, Ability: true, React: true, Skill: [2]float64{.6, .6}}
 					o.choose(t, x.g, x.r)
+					x.roster = &o
 					expected := planNight(int64(seed))
 					var seen []uint8
 					for ch := uint8(1); ch <= 5; ch++ {
 						x.crew()
-						o.Ch = int(ch)
+
 						for ticks := 0; !x.r.s.Done && !(ch == 5 && x.r.s.Fired["ev:out"]); ticks++ {
 							if ticks >= 40*60*game.Rate {
 								t.Fatalf("timeout ch %d: %s", ch, x.state())
 							}
-							o.press(x.g, x.r)
+							o.beforeStep(x.g, x.r, x.bots)
 							x.drive()
 							x.tick()
 						}
@@ -88,4 +89,32 @@ func TestNightEventGlassReturn(t *testing.T) {
 	if w.HP != hp {
 		t.Fatal("glass broke during return grace")
 	}
+}
+
+// Both road drivers must limit ordinary combat as well as button presses.
+func TestNightCrew(t *testing.T) {
+	x := &road{t: t, seed: 71, heroes: 2}
+	x.open("")
+	o := rosterRow{Ch: 1, Pair: 1, Seed: 71, Mode: 2, Ability: true, React: true}
+	o.choose(t, x.g, x.r)
+	x.roster = &o
+	x.crew()
+	for _, p := range x.ps {
+		if x.r.warning[p.Hero] == nil {
+			t.Fatalf("seat %d still has unrestricted perception", p.Hero)
+		}
+	}
+}
+
+func (o *rosterRow) beforeStep(g *game.Game, r *Rules, crew []*bot) {
+	// The chapter drivers consult the last foe before deciding
+	// whether to approach a fallen friend.
+	if o.React {
+		for _, b := range crew {
+			if b.foe != nil && !rosterFoe(b, b.foe) {
+				b.foe = nil
+			}
+		}
+	}
+	o.press(g, r)
 }

@@ -18,7 +18,7 @@ var partRoads = flag.Int("partroads", 0, "continuous journeys choosing parts at 
 // own step routine. Nobody is placed beside a chest or given a light.
 type partTrip struct {
 	*road
-	bots      []*bot
+
 	frame     uint8
 	started   float64
 	held      int
@@ -137,19 +137,20 @@ func TestPartsRoad(t *testing.T) {
 		t.Run(fmt.Sprintf("seed-%d", seed), func(t *testing.T) {
 			t.Parallel()
 			x := &partTrip{road: &road{t: t, seed: int64(seed), heroes: 2}, frame: 2 + uint8(i%2)}
-			x.onCrew = func(bots []*bot) { x.bots = bots }
+
 			x.open("")
 			o := rosterRow{Ch: 1, Pair: 1 + i%15, Seed: seed, Mode: 1 + i%2, Ability: true, React: true, Skill: [2]float64{.6, .6}}
 			o.choose(t, x.g, x.r)
+			x.roster = &o
 			for ch := uint8(1); ch <= 5; ch++ {
 				x.crew()
-				o.Ch = int(ch)
+
 				for ticks := 0; !x.r.s.Done && !(ch == 5 && x.r.s.Fired["ev:out"]); ticks++ {
 					if ticks >= 40*60*game.Rate {
 						t.Fatalf("timeout: %s", x.state())
 					}
 					if !x.choosePart() {
-						o.press(x.g, x.r)
+						o.beforeStep(x.g, x.r, x.bots)
 						x.drive()
 					}
 					x.tick()
