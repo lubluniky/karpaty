@@ -168,7 +168,20 @@ func (c *pair) tail(n int) string { return strings.Join(c.log[max(0, len(c.log)-
 // The air: one voice at a time, the story to the end and in its order, no talk in a fight.
 func TestAir(t *testing.T) {
 	c := newPair(t, 3, 2, 0.4, "")
-	if !c.run(t, 40*60, nil) {
+	// The roof conversation needs a visitor between its milepost and
+	// the stop. Check the actual journey independently of the radio.
+	roof := c.r.talker.byID["roof"]
+	visited := false
+	if !c.run(t, 40*60, func(i int, b *bot) {
+		b.sane()
+		if i == 0 && !visited && c.r.s.Engine.S >= roof.num && !c.r.past(roof.Until) {
+			for _, e := range c.r.mons {
+				if e.State&monRoof != 0 && e.HP > 0 {
+					visited = true
+				}
+			}
+		}
+	}) {
 		t.Fatalf("not at the end: %s", c.where())
 	}
 	c.r.ch.Next = 0 // this is about chapter 1: the next one would empty the train under the bots
@@ -201,6 +214,12 @@ func TestAir(t *testing.T) {
 			if keys[l.Key] > 0 {
 				n++
 			}
+		}
+		if s.id == "roof" && !visited {
+			if n != 0 {
+				t.Errorf("heard %d lines about an empty roof", n)
+			}
+			continue
 		}
 		if n < len(s.Lines) {
 			t.Logf("scene %s: %d of %d lines", s.id, n, len(s.Lines))

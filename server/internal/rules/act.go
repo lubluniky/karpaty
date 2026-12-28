@@ -816,8 +816,8 @@ func (r *Rules) use(p *game.Player, e *game.Entity, obj int) {
 	case proto.KindItem:
 		r.take(p, e)
 	case proto.KindProp:
-		if r.nameOf(e) == "lift_scheme" {
-			r.earlyAnswer(p)
+		if r.nameOf(e) == "lift_scheme" && r.earlyAnswer(p) {
+			return
 		}
 		if e == r.tree {
 			switch m := r.mate(p); {
