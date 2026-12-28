@@ -59,6 +59,8 @@ export class Beings {
   private fig(e: NetEntity): number { const l = this.net.state.mates; for (let i = 0; i < l.length; i++) if (l[i]!.id === e.id) return l[i]!.fig; return e.type === 1 ? 0 : 1; }
   /** Чью куртку и фигуру надела Мавка: Value — номер героя. Сервер выводит её, только когда в игре двое. */
   private guise(e: NetEntity): { jacket: 'mustard' | 'navy'; fig: number } { const l = this.net.state.mates; let fig = e.value === 1 ? 0 : 1; for (let i = 0; i < l.length; i++) if (l[i]!.hero === e.value) fig = l[i]!.fig; return { jacket: e.value === 1 ? 'navy' : 'mustard', fig }; }
+  /** Кто он из шести: у Мавки вещь того, кого она надела. */
+  private who(v: Seen): number { const l = this.net.state.mates; for (let i = 0; i < l.length; i++) if (v.sham ? l[i]!.hero === v.e.value : l[i]!.id === v.e.id) return l[i]!.who; return 0; }
   private sham(jacket: 'mustard' | 'navy', fig: number): PartnerView { return this.art.createMavka?.(jacket, fig ? 'f' : 'm') ?? this.art.createPartner(jacket, fig ? 'f' : 'm'); }
   private torch(v: Seen): void { v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; v.lamp.hand = true; }
   private static suit(e: NetEntity, fig: number): string { return `${Beings.jacket(e)}-${fig ? 'f' : 'm'}`; }
@@ -225,7 +227,7 @@ export class Beings {
   }
   /** Что у напарника в руке. */
   private mateItem(v: Seen, p: PartnerView): void {
-    const e = v.e, down = (e.state & 2) !== 0, item = down || (e.anim & 127) === Anim.climb ? 0 : e.state >> 8; // лежит: топор выпал; лезет: обе руки на перекладинах
+    p.hero?.(this.who(v)); const e = v.e, down = (e.state & 2) !== 0, item = down || (e.anim & 127) === Anim.climb ? 0 : e.state >> 8; // лежит: топор выпал; лезет: обе руки на перекладинах
     const a = e.anim & 127, saw = a === Anim.pull && this.saws(v), log = a === Anim.stoke && !down, now = saw ? -2 : log ? -3 : item; // в топку суёт полено, а не топор, который выбран
     if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : log ? 'wood' : item > 0 ? this.net.state.items[item] ?? null : null); }
   }
