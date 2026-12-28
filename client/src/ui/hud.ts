@@ -26,7 +26,7 @@ const GIFTS = ['',
   '<path d="M4.500 12.800h13v1.200a6.500 6.500 0 0 1-13 0ZM8.500 20.800h5"/><path d="M4.500 11 16 4.900A6.500 6.500 0 0 0 4.500 11Z"/><path d="M6.700 7.600h.01M9 5.700h.01M11.700 4.900h.01M9.400 8.200h.01"/><path fill="none" d="M17.500 14.500 20.500 16v5"/>',
   '<g transform="rotate(-38 12 12) translate(1.300 1.300) scale(.89)"><path d="M1.500 10.500c3-.4 5-1.300 8-1.300h2.500v5.600H9.500c-3 0-5-.9-8-1.300Z"/><path d="M12 9.200h2.500v5.600H12Z"/><path d="M14.500 9.200c3 0 5-1.700 7.500-3.200v12c-2.500-1.500-4.500-3.200-7.500-3.200Z"/></g>',
   '<path d="M4.500 7.500v9c0 3.300 10 3.300 10 0v-9c0 3.300-10 3.300-10 0Z"/><path d="M4.500 7.500c0-3.300 10-3.300 10 0s-10 3.300-10 0Z"/><path d="M14.500 18.500h5.500v-7h-5.500M8.500 7.500h2"/>',
-  '<path d="M4 6.800h9.500v5.400H4a1.200 1.200 0 0 1-1.200-1.200V8A1.200 1.200 0 0 1 4 6.800Z"/><path d="M13.500 5.500h3.500v8h-3.500Z"/><path fill="none" d="M13 14.800c-1.500 3.700-5 4.700-9 3.200"/><path d="m19.700 6.200 1.800-1.200M20.200 9.500h2M19.700 12.800l1.800 1.200"/>',
+  '<path d="M2.500 10.500h11.500v10.500H2.500Z"/><path fill="none" d="m9.300 12.700-2.600 3.500h3l-1.400 2.900M14 15.800h3.300V6.800"/><path d="M13.300 3h8.200v3.800h-8.200Z"/>',
   '<path d="M3.500 6.200h12.500v2.800H3.500Z"/><path d="M8.300 9h2.900v5H8.300Z"/><path d="M6 14h7.500v7H6Z"/><path d="m9.750 15.700 2 3.500h-4Z"/><path d="M18.800 7.600m-2.800 0a2.800 2.800 0 1 0 5.600 0 2.800 2.800 0 1 0-5.600 0M18.800 10.400v3.600"/>',
   '<path d="M12 7.500a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600Z"/><path d="M10.200 3h3.600v2.600h-3.600ZM17.300 6.800l1.400 1.400"/><path d="M12 11v3.300l2.200 1.300"/>'];
 /** Цвет места того, кто ждёт ответа: горчичная куртка или синяя. */
@@ -34,16 +34,16 @@ const SEAT = ['#eab043', '#86b1ee'];
 /** Кнопка вещи. На касаниях она в кусте под пальцем, на клавишах и геймпаде — маленькая в том же углу. Стиль: input/style.css. */
 function createGift(root: Element) {
   const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), left5 = new Num(b, '--w', 1), ring = svg('<svg class="gift-ring" viewBox="0 0 62 62" aria-hidden="true"><circle pathLength="100" cx="31" cy="31" r="29.500" transform="rotate(-90 31 31)"/></svg>'), empty = new Flag(b, 'empty'), gone = new Num(b, '--e', 1, '%');
-  let who = 0, ready = 0, denied = 0, left = NAMED; b.append(ring); let call = false, seat = -1; const once = (c: string) => { b.classList.remove('ready', 'no'); void b.offsetWidth; b.classList.add(c); };
+  let who = 0, ready = 0, denied = 0, left = NAMED; b.append(ring); let call = false, cool = false, seat = -1; const once = (c: string) => { b.classList.remove('ready', 'no'); void b.offsetWidth; b.classList.add(c); };
   const word = () => { const k = call ? 'ui.pad.answer' : `hero.${HEROES[who]}.skill`, w = who ? t(k) : ''; name.set(w === k ? '' : w); };
   return {
     get on() { return who > 0; }, word,
     set(p: AbilityPad) {
       if (p.who !== who) { who = p.who; left = NAMED; b.style.display = who ? '' : 'none'; const s = `<svg viewBox="0 0 24 24" aria-hidden="true">${GIFTS[who] ?? ''}</svg>`; glyph.replaceChildren(svg(s, 'ic'), svg(s, 'ic full')); word(); ready = p.ready; denied = p.denied; }
-      gone.set(100 - 100 * p.part); empty.set(p.part < 1); left5.set(100 - 100 * p.answer); if (p.answer > 0 !== call) { call = p.answer > 0; asks.set(call); word(); } if (p.seat !== seat) { seat = p.seat; b.style.setProperty('--seat', SEAT[seat] ?? SEAT[0]!); } if (p.part < 0.5) left = 0;
+      gone.set(100 - 100 * p.part); empty.set(p.part < 1); left5.set(100 - 100 * p.answer); if (p.answer > 0 !== call) { call = p.answer > 0; asks.set(call); word(); } if (p.seat !== seat) { seat = p.seat; b.style.setProperty('--seat', SEAT[seat] ?? SEAT[0]!); } cool = p.part < 1;
       if (p.ready !== ready) { ready = p.ready; once('ready'); } if (p.denied !== denied) { denied = p.denied; once('no'); }
     },
-    update(dt: number) { if (!who) return; if (left > 0) left -= dt; named.set(call || left > 0); kbd.set(document.documentElement.dataset.input === 'pad' ? 'RB' : 'Q'); },
+    update(dt: number) { if (!who) return; if (left > 0) left -= dt; named.set(call || cool || left > 0); kbd.set(document.documentElement.dataset.input === 'pad' ? 'RB' : 'Q'); },
   };
 }
 export interface Hud {

@@ -69,12 +69,13 @@ func (r *Rules) startCall(p *game.Player) {
 	case ranger:
 		r.lure(p, h.Radius, h.Limit, r.skill(p).Active, false)
 	case attendant:
-		if p.Frame != 0 {
-			return
-		}
 		for _, e := range r.mons {
 			m := mon(e)
-			if e.Frame == 0 && r.hearsCall(e) && between(e, p.Entity) <= h.StunRadius {
+			// Aboard, ring the key only at a raised hand in the same room.
+			if e.Frame != p.Frame || p.Frame != 0 && (m.Mode != modeIn || m.Wind <= 0 || r.onRoof(p.Entity) || r.apart(e, p.Entity)) {
+				continue
+			}
+			if r.hearsCall(e) && between(e, p.Entity) <= h.StunRadius {
 				r.breakGrip(e)
 				if m.Stun < h.Stun {
 					m.Stun, m.Back = h.Stun, false
@@ -214,8 +215,13 @@ func (r *Rules) lure(p *game.Player, radius float32, limit int, until float64, l
 		if best == nil {
 			break
 		}
-		r.breakGrip(best)
 		m := mon(best)
+		// Finishing an interrupted swing takes the usual recovery. A
+		// listener already at the whistle cannot immediately hit again.
+		if m.Wind > 0 && m.Mode != modeHang {
+			m.Cool = max(m.Cool, r.d.md(best.Type).Cooldown)
+		}
+		r.breakGrip(best)
 		m.Call = callMark{Until: until, Seat: p.Hero, Frame: point.Frame, X: point.X, Z: point.Z, Line: line}
 		best.Fx = ranger
 		if line {
@@ -242,10 +248,8 @@ func (r *Rules) called(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float3
 		return false
 	}
 	x, _, z := r.g.WorldOf(c.Frame, c.X, 0, c.Z)
-	if c.Freeze == 0 && r.linked(7) && s.lit && s.by != nil {
-		if by, _ := r.lit(e); by != nil {
-			c.Freeze = r.g.Now + float64(r.duo(7).Stun)
-		}
+	if r.freezeCall(e, c, s, r.g.Now) {
+		c.Freeze = r.g.Now + float64(r.duo(7).Stun)
 	}
 	e.Fx = ranger
 	if c.Freeze <= r.g.Now && m.Stun > 0 {
@@ -284,6 +288,20 @@ func (r *Rules) called(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float3
 	return true
 }
 
+func (r *Rules) freezeCall(e *game.Entity, c *callMark, s sight, at float64) bool {
+	if c.Freeze != 0 || r.s.Skills.Pair != 7 || r.s.Skills.Until <= at || !s.lit || s.by == nil {
+		return false
+	}
+	by, _ := r.lit(e)
+	return by != nil
+}
+
+// Both the listener and its prey must remain at the sound for every
+// tick of a swing. Check the same boundary when assessing a rescue.
+func (r *Rules) atCall(e *game.Entity, x, z float32) bool {
+	return hyp(e.WX-x, e.WZ-z) < r.d.roster.person(ranger).DangerRadius
+}
+
 func (r *Rules) followCall(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32, point *callMark, x, z float32) {
 	if m.Mode == modeIn && r.driven(e, m, d, s, dt) {
 		return
@@ -300,11 +318,9 @@ func (r *Rules) followCall(e *game.Entity, m *Mon, d *monsterDef, s sight, dt fl
 		return
 	}
 	// No attacks en route. Only someone still at the source risks a blow.
-	radius := r.d.roster.person(ranger).DangerRadius
-	distance := hyp(e.WX-x, e.WZ-z)
-	if distance < radius {
+	if r.atCall(e, x, z) {
 		for _, p := range r.g.Players {
-			if p.Frame != e.Frame || !r.up(p) || hyp(p.WX-x, p.WZ-z) >= radius || m.Wind > 0 && m.Prey != p.ID {
+			if p.Frame != e.Frame || !r.up(p) || !r.atCall(p.Entity, x, z) || m.Wind > 0 && m.Prey != p.ID {
 				continue
 			}
 			e.Target = p.ID
@@ -315,7 +331,7 @@ func (r *Rules) followCall(e *game.Entity, m *Mon, d *monsterDef, s sight, dt fl
 	}
 	m.Wind, m.Prey, e.Target = 0, 0, 0
 	r.look(e, x, z)
-	if distance <= e.R {
+	if hyp(e.WX-x, e.WZ-z) <= e.R {
 		anim(e, proto.AnimStare)
 		return
 	}
