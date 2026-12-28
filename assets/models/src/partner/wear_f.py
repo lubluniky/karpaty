@@ -150,7 +150,7 @@ def petti(who):
     import os; p = f"{D}/{who}-skirt.npz"; os.path.exists(p) or skirt(who); h = human.make(who); K = h.o["height"] / 1.75; q = dict(np.load(p)); v = q["v"].astype(float); c = .010; r = np.hypot(v[:, 0], v[:, 2] - c); m = 1 - .008 / np.maximum(r, .03); v[:, 0] *= m; v[:, 2] = c + (v[:, 2] - c) * m; v[:, 1] += .012 * step(-v[:, 1], -.46 * K, -.38 * K); q["v"] = v; save(who, "petti", **q)
 def petti_w(h, v): return skirt_w(h, v, True)
 def petti_c(p0, s, al, k, e, cav, h):
-    c, r, hh = skirt_c(p0, s, al, k, e, cav, h); return c * .84, r, hh
+    c, r, hh = skirt_c(p0, s, al, k, e, cav, h); return c * .94, r, hh
 def skirt_w(h, v, inner=False):
     """Юбка идёт за бёдрами: спереди и сзади плавно от одной ноги к другой, колено подол не ломает, а чуть уводит. Сзади середина шире: на бегу она висит между ногами, а не расходится штанинами. У подола пальто веса те же, что у него, иначе на бегу одна ткань лезет сквозь другую."""
     K = h.o["height"] / 1.75; y = v[:, 1]; wide = (.095 + .055 * step(-v[:, 2], .0, .06)) * K; l = step(v[:, 0] / wide, -1., 1.).astype(float); d = step(-y, -.90 * K, -.70 * K).astype(float); c = .16 * step(-y, -.50 * K, -.40 * K); l, c = (np.clip(.5 + v[:, 0] / (.8 * K), 0, 1), 0 * c) if inner else (l, c); t = .92 * d; A = {"hips": 1 - t, "thigh_l": t * l * (1 - c), "thigh_r": t * (1 - l) * (1 - c), "calf_l": t * l * c, "calf_r": t * (1 - l) * c}
