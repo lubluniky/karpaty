@@ -1,12 +1,12 @@
 /**
  * Мавка: спереди напарник, со спины сквозь неё виден мир.
- * Сетка своя (assets/models/mavka-*.glb, собирает src/mavka/build.py), карты и клипы — напарника, те же объекты в памяти.
+ * Сетка своя (assets/models/mavka-*.glb, собирает src/mavka/build.py), карты и клипы — напарника, те же объекты в памяти: сводит их who.ts.
  * До 100° от лица проём закрыт крышкой из его же ткани, поэтому отличий нет ни в силуэте, ни в свете, ни в тени. Дальше крышка уходит от середины к краям, и всё своё, что видно сквозь проём
  * (перед куртки, рукав, лямки), не рисуется: остаются загнутый край и мир за ней. Угол считает сама видеокарта, для каждого смотрящего свой. То же правило у тени, только «смотрит» лампа: смотрят и светят сзади — тени нет.
  */
-import { DoubleSide, MathUtils, Matrix4, MeshDepthMaterial, Vector3, type BufferGeometry, type Camera, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
+import { DoubleSide, MathUtils, Matrix4, MeshDepthMaterial, Vector3, type Camera, type Material, type MeshStandardMaterial, type Object3D, type SkinnedMesh } from 'three';
 import { Actor } from './actor.ts';
-import { model, type Model } from './assets.ts';
+import type { Model } from './assets.ts';
 import { swap } from './surface.ts';
 import type { MavkaView } from './types.ts';
 
@@ -14,18 +14,6 @@ interface Hole { w: [number, number]; za: number; zb: number; x: number; y: [num
 type Shader = Parameters<Material['onBeforeCompile']>[0];
 
 const E = new Vector3(), M = new Matrix4();
-/** Своя сетка, материалы и клипы напарника. */
-const cache = new Map<string, Promise<Model | null>>();
-const load = (id: string): Promise<Model | null> => {
-  let p = cache.get(id); if (p) return p;
-  p = (async () => {
-    const own = await model(id); if (!own) return null; const mate = await model(own.info.like as string); if (!mate) return null; if (own.info.of !== mate.info.bytes) console.error(`${id}: перепечён напарник, запусти assets/models/src/mavka/rebuild`); const mats = new Map<string, Material>();
-    mate.root.traverse((o) => { const m = (o as Mesh).material as Material | undefined; if (m) mats.set(m.name, m); });
-    own.root.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; const g = m.geometry as BufferGeometry; if (g.hasAttribute('color')) { g.setAttribute('aHole', g.getAttribute('color')); g.deleteAttribute('color'); } const like = mats.get((m.material as Material).name); if (like) m.material = like; });
-    const mine = new Set(own.clips.map((c) => c.name)); return { root: own.root, clips: [...own.clips, ...mate.clips.filter((c) => !mine.has(c.name))], batch: null, info: { ...mate.info, ...own.info, clips: { ...(mate.info.clips as object), ...(own.info.clips as object) } } };
-  })(); cache.set(id, p); return p;
-};
-
 const HEAD = /* glsl */`
 attribute vec4 aHole; varying vec4 vHole; varying vec3 vRest; varying vec3 vBody; varying vec3 vEye; varying float vOpen; uniform float uSpine;`;
 /** Глаз и точка в осях спины: кость рюкзака твёрдая, обратный поворот — транспонированный. Край и лоскуты загибаются внутрь вместе с открытием. */
@@ -88,11 +76,11 @@ export class Mavka extends Actor implements MavkaView {
   private look3: Skin | null = null; private readonly depth: MeshDepthMaterial[] = [];
   /** Доля рассыпания как её задала игра: у напарника порог сдвинут под его зерно. */
   private readonly crumble = { value: 0 };
-  constructor(id: string, items?: ConstructorParameters<typeof Actor>[1], tint?: Record<string, number>) { super(load(id), items, tint); }
+  /** Её сетки нет (art/who.ts): выглядит им целиком и тает, как все. */ private whole3 = false;
   private get coat(): Skin { return this.look3 ??= new Skin(this.crumble); }
-  protected override skin(src: MeshStandardMaterial): MeshStandardMaterial { return this.coat.dress(src); }
+  protected override skin(src: MeshStandardMaterial, shade: boolean): MeshStandardMaterial { return this.whole3 ? super.skin(src, shade) : this.coat.dress(src); }
   protected override dress(m: Model): void {
-    super.dress(m); const h = m.info.hole as Hole, d = this.depth; d.push(this.coat.shade(false), this.coat.shade(true)); let spine = 0;
+    this.whole3 = !m.info.hole; super.dress(m); if (this.whole3) return; const h = m.info.hole as Hole, d = this.depth; d.push(this.coat.shade(false), this.coat.shade(true)); let spine = 0;
     this.root.traverse((o) => { const s = o as SkinnedMesh; if (!s.isSkinnedMesh) return; const i = s.skeleton.bones.findIndex((b) => b.name === h.bone); if (i >= 0) spine = i; s.customDepthMaterial = d[(s.material as MeshStandardMaterial).alphaTest ? 1 : 0]; s.onBeforeShadow = (_r, o, eye) => { this.coat.watch(o, eye); }; }); this.coat.set(h, spine);
   }
   override setDissolve(v: number): void { super.setDissolve(v); this.crumble.value = Math.min(1, Math.max(0, v)); }
