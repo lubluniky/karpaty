@@ -47,7 +47,8 @@ type Rules struct {
 	alone  float32 // seconds somebody has been alone
 	ticked uint32  // the last tick the world did not stand
 
-	Log func(what string, p *game.Player) // for bots and tests
+	Log     func(what string, p *game.Player) // for bots and tests
+	warning [2]func(proto.Event)              // listen to a seat's audible cues in simulations without clients
 
 	Personal *own.File // what the owner wrote, may be nil: see own.go
 }
@@ -376,6 +377,7 @@ func (v ev) proto() proto.Event {
 
 func (r *Rules) emit(v ev) {
 	r.sent++
+	event := v.proto()
 	switch v.what {
 	case proto.WhatChop, proto.WhatPick, proto.WhatCraft, proto.WhatBuild, proto.WhatStoke, proto.WhatRevive:
 		r.worked = r.g.Now
@@ -387,9 +389,12 @@ func (r *Rules) emit(v ev) {
 			if h := hero(p); h.signBy != v.src || r.g.Now-h.signAt > 4 { // the first sign before this blow
 				h.signBy, h.signAt = v.src, r.g.Now
 			}
+			if hear := r.warning[p.Hero]; hear != nil {
+				hear(event)
+			}
 		}
 	}
-	r.g.Emit(v.proto())
+	r.g.Emit(event)
 }
 func (r *Rules) emitTo(p *game.Player, v ev) { r.sent++; r.g.EmitTo(p, v.proto()) }
 

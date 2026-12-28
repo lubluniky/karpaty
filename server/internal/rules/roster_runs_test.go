@@ -19,6 +19,7 @@ type rosterMeter struct {
 	Buttons              [2]int
 	Uses, Combos, Events int
 	Saved, Ordinary      int
+	FirstAid             int // Confirmed medic uses prompted by injury alone, without a visible windup on the patient.
 	SavedBy, UsesBy      [game.Heroes]int
 	Night                map[string]int
 }
