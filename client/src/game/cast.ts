@@ -33,7 +33,7 @@ export async function rehearse(e: Engine, g: Game, art: Art, n: number): Promise
     // Существа поздних глав приезжают только к своей главе; без модели репетировать нечего.
     await art.preloadArt(beings.filter((k) => k !== 'passenger' && fresh(k)));
     g.beings.warm('passenger', CROWD); for (const k of beings) g.beings.warm(k, 1);
-    g.beings.stage(stage, new Set(Object.keys(MONSTERS).filter((k) => !need.has(k)))); g.roll.stage(stage); stage.add(g.bench.pile());
+    g.beings.stage(stage, new Set(Object.keys(MONSTERS).filter((k) => !need.has(k)))); g.roll.stage(stage); (g as { ability?: { stage(to: Group): void } }).ability?.stage(stage); stage.add(g.bench.pile());
     on = need; last = n;
   }
   // Люди и чудища новой главы ещё едут: без них репетиция прошла бы впустую. Застрял файл — через десять секунд начинаем без него.
