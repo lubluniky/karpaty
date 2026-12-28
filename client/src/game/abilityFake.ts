@@ -62,7 +62,7 @@ export function createFake(who: [number, number]): Fake {
         const e = p.e; if (!s.entities.has(e.id)) { posts.delete(e.id); continue; } let anim = e.kind === Kind.monster ? Anim.stare : Anim.idle as number, v = 0, to: { x: number; z: number } | null = null; const w = { x: p.x, y: 0, z: p.z }, q = s.frames[p.frame]; if (p.frame && q) toWorld(q, p.x, p.y, p.z, w); const base = p.frame && q ? q.yaw : 0;
         if ((p.scared -= dt) > 0) { v = -2.2; to = p.from; anim = Anim.walk; } else if (e.fx === 2 && call) { v = Math.hypot(call.x - p.x, call.z - p.z) > 0.8 ? 1.3 : 0; to = call.w; anim = v ? Anim.walk : Anim.stare; } else if (e.fx === 108 && call) { to = call.w; } else if (e.fx === 107 || e.fx === 113 || e.fx === 114) anim = Anim.stunned;
         if (to) { const a = Math.atan2(to.x - w.x, to.z - w.z) - base; p.yaw += turn(p.yaw, a) * Math.min(1, dt * 7); p.x += Math.sin(p.yaw) * v * dt; p.z += Math.cos(p.yaw) * v * dt; }
-        if (anim !== p.anim) { p.anim = anim; p.seq++; } e.frame = p.frame; e.x = p.x; e.y = p.y; e.z = p.z; e.yaw = p.yaw; e.speed = Math.abs(v); e.anim = p.anim; e.animSeq = p.seq; e.state &= ~(8 | 16); if (p.frame && q) toWorld(q, e.x, e.y, e.z, w); e.wx = w.x; e.wz = w.z; e.wyaw = e.yaw + base;
+        if (anim !== p.anim) { p.anim = anim; p.seq++; } e.frame = p.frame; e.x = p.x; e.y = p.y; e.z = p.z; e.yaw = p.yaw; e.speed = Math.abs(v); e.anim = p.anim; e.animSeq = p.seq; e.state &= ~(8 | 16); if (e.kind === Kind.player && who[1] === 4) e.state |= 1; /* у Левка фонарь включён: без него широкого луча не увидеть */ if (p.frame && q) toWorld(q, e.x, e.y, e.z, w); e.wx = w.x; e.wz = w.z; e.wyaw = e.yaw + base;
       }
     },
     /** Ночное событие на ближайшей подходящей вещи. */
