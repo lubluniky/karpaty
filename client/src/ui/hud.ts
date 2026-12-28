@@ -31,19 +31,23 @@ const GIFTS = ['',
   '<path d="M12 7.500a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600Z"/><path d="M10.200 3h3.600v2.600h-3.600ZM17.300 6.800l1.400 1.400"/><path d="M12 11v3.300l2.200 1.300"/>'];
 /** Цвет места того, кто ждёт ответа: горчичная куртка или синяя. */
 const SEAT = ['#eab043', '#86b1ee'];
+/** Отсвет вещи по её хозяину: угли, пар, бинт, лампа, латунь, часы. */
+const THING = ['', '#ff9a4d', '#cfdde2', '#f2e8d2', '#ffcf73', '#d8a85c', '#e6d3a0'];
 /** Кнопка вещи. На касаниях она в кусте под пальцем, на клавишах и геймпаде — маленькая в том же углу. Стиль: input/style.css. */
 function createGift(root: Element) {
-  const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), left5 = new Num(b, '--w', 1), ring = svg('<svg class="gift-ring" viewBox="0 0 62 62" aria-hidden="true"><circle pathLength="100" cx="31" cy="31" r="29.500" transform="rotate(-90 31 31)"/></svg>'), empty = new Flag(b, 'empty'), gone = new Num(b, '--e', 1, '%');
-  let who = 0, ready = 0, denied = 0, left = NAMED; b.append(ring); let call = false, cool = false, seat = -1; const once = (c: string) => { b.classList.remove('ready', 'no'); void b.offsetWidth; b.classList.add(c); };
-  const word = () => { const k = call ? 'ui.pad.answer' : `hero.${HEROES[who]}.skill`, w = who ? t(k) : ''; name.set(w === k ? '' : w); };
+  const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), left5 = new Num(b, '--w', 1), ring = svg('<svg class="gift-ring" viewBox="0 0 62 62" aria-hidden="true"><circle pathLength="100" cx="31" cy="31" r="29.500" transform="rotate(-90 31 31)"/></svg>'), empty = new Flag(b, 'empty'), gone = new Num(b, '--e', 1, '%'), near = new Flag(b, 'almost'), far = new Flag(b, 'closer'), edge = el('div', 'gift-edge', root), edgeOn = new Flag(edge, 'on'), edgeR = new Flag(edge, 'right');
+  let who = 0, ready = 0, denied = 0, left = NAMED; b.append(ring); let call = false, cool = false, seat = -1, closer = false; const once = (c: string) => { b.classList.remove('ready', 'no'); void b.offsetWidth; b.classList.add(c); };
+  const word = () => { const k = call ? 'ui.pad.answer' : closer ? 'ui.pad.closer' : `hero.${HEROES[who]}.skill`, w = who ? t(k) : ''; name.set(w === k ? '' : w); };
   return {
     get on() { return who > 0; }, word,
     set(p: AbilityPad) {
-      if (p.who !== who) { who = p.who; left = NAMED; b.style.display = who ? '' : 'none'; const s = `<svg viewBox="0 0 24 24" aria-hidden="true">${GIFTS[who] ?? ''}</svg>`; glyph.replaceChildren(svg(s, 'ic'), svg(s, 'ic full')); word(); ready = p.ready; denied = p.denied; }
+      if (p.who !== who) { who = p.who; left = NAMED; b.style.display = who ? '' : 'none'; if (!who) edgeOn.set(false); const s = `<svg viewBox="0 0 24 24" aria-hidden="true">${GIFTS[who] ?? ''}</svg>`; glyph.replaceChildren(svg(s, 'ic'), svg(s, 'ic full')); word(); ready = p.ready; denied = p.denied; }
+      if (p.almost) b.style.setProperty('--thing', THING[p.almost] ?? THING[1]!); near.set(p.almost > 0); if (p.closer !== closer) { closer = p.closer; far.set(closer); word(); }
+      if (p.side) { edge.style.setProperty('--thing', THING[Math.abs(p.side)] ?? THING[1]!); edgeR.set(p.side > 0); } edgeOn.set(p.side !== 0 && p.who > 0);
       gone.set(100 - 100 * p.part); empty.set(p.part < 1); left5.set(100 - 100 * p.answer); if (p.answer > 0 !== call) { call = p.answer > 0; asks.set(call); word(); } if (p.seat !== seat) { seat = p.seat; b.style.setProperty('--seat', SEAT[seat] ?? SEAT[0]!); } cool = p.part < 1;
       if (p.ready !== ready) { ready = p.ready; once('ready'); } if (p.denied !== denied) { denied = p.denied; once('no'); }
     },
-    update(dt: number) { if (!who) return; if (left > 0) left -= dt; named.set(call || cool || left > 0); kbd.set(document.documentElement.dataset.input === 'pad' ? 'RB' : 'Q'); },
+    update(dt: number) { if (!who) return; if (left > 0) left -= dt; named.set(call || closer || cool || left > 0); kbd.set(document.documentElement.dataset.input === 'pad' ? 'RB' : 'Q'); },
   };
 }
 export interface Hud {
@@ -57,7 +61,7 @@ export interface Hud {
   say(who: string, key: string, seconds?: number): void;
   /** Готовая строка внизу, без имени. */ line(text: string, seconds: number, who?: string): void;
   toast(key: string, n?: number): void;
-  /** Убрать эту подсказку раньше времени, если на экране ещё она. */ hush(key: string): void;
+  /** Убрать эту подсказку раньше времени, если на экране ещё она. keep — ту, что ещё ждёт конца реплики, не трогать. */ hush(key: string, keep?: boolean): void;
   hurt(power: number): void;
   show(v: boolean): void;
   /** Оба упали и очнулись: сначала голос, потом «всё на месте», потом задание. */ woke(): void;
@@ -148,7 +152,7 @@ export function createHud(parent: Element, net: Net): Hud {
     line(w, seconds, who) { sayKey = ''; rWho.set(who ? t(who) : ''); rT.set(w); tRadio = seconds; fR.set(false); void radio.offsetWidth; fR.set(true); },
     goal(out, points) { return after <= 0 && !fall.on && aim.find(out, points) && !(hinted && aim.far < 1.6 && hintKey.startsWith(LEVER[aim.word] ?? '')) && !(hinted && aim.word.startsWith('object.') && hintKey.startsWith('act.chop')) && !(aim.step === 'ch1.radio.1' && aids.waits); },
     toast(k, n) { if (vain(k)) return; if (aids.turn(k) || k === 'msg.down' || (fall.on && !k.startsWith('item.'))) return; if (calling() && k === 'msg.need_wood') return; if (HINT.test(k)) { /* подсказка от прошлого шага опоздала */ const now = stale(k); if (!now) return; k = now; } if (hintUp && k === hintOf) return; if (WAITS.test(k) && (tRadio > 0 || (late.length && tNote > 0))) { if (!late.some((q) => q[0] === k)) late.push([k, n ?? 0]); if (late.length > 3) late.shift(); return; } aim.blame(k); const w = t(k, { n: n ?? 0 }); noteKey = k; nT.set(w); fLong.set(w.length > 24); tNote = Math.max(2.6, 1.4 + w.length * 0.06); fN.set(true); },
-    hush(k) { if (noteKey === k && tNote > 0) { tNote = 0; fN.set(false); } },
+    hush(k, keep) { for (let i = late.length - 1; i >= 0 && !keep; i--) if (late[i]![0] === k) late.splice(i, 1); /* ждала конца реплики */ if (noteKey === k && tNote > 0) { tNote = 0; fN.set(false); } },
     rest() { restCh = net.state.chapter; },
     woke() { after = 3; said = false; fN.set(false); tNote = 0; late.length = 0; },
     hurt(p) { hurtK = Math.min(1, Math.max(hurtK, 0.35 + p * 0.65)); },
