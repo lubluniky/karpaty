@@ -7,6 +7,7 @@
 //        ход за оба экрана:  node tools/qa/blind.mjs turn --box … '{"0":[["walk",0,1,1500]],"1":[["tap",800,300]]}'
 //        ход за один экран (два игрока, каждый видит только свой):  … turn --box … --screen 0 '[["walk",0,1,1500]]'    стенд ждёт обоих
 //   4. конец:  node tools/qa/blind.mjs end --box …
+// Сколько потянет Mini (28.12, замер): стенд держит 1–1,8 ГБ, ход в 3,5 с игры занимает карту на 6,2 с, думает зритель 30–75 с. Карты хватит и на четверых, памяти — на двоих, пока рядом не идёт pair.mjs: четыре браузера сразу дали предупреждение системы о памяти.
 // Для нас, игроку не показывать: box/own/turns.jsonl — правда сервера до и после каждого хода, errors.log, host.log.
 import { ending, FIRST, Stand, sleep } from './stand.mjs';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -48,7 +49,7 @@ try {
   s = await Stand.open({ build, dir: view, log: own, chapter, from: save, seed: Number(arg('seed', '5')), first: true, hook: again ? (p, i) => p.addInitScript((v) => { try { if (v && !localStorage.getItem('kin.set')) localStorage.setItem('kin.set', v); } catch { /* about:blank */ } }, kept(i)) : null });
   if (chapter > 1 || again) await s.board(...(again ? [JSON.parse(readFileSync(join(own, 'save.json'), 'utf8')).players.sort((a, b) => a.Hero - b.Hero).map((p) => p.Name)] : []));
   let met = false; if (arg('pick') && !again) { // выбор за игрока: те же касания по экрану выбора, потом ждём саму главу
-    const who = arg('pick').split(',').map(Number), until = async (f, sec, what) => { for (let k = 0; k < sec * 20; k++) { if (f(await s.facts())) return; await s.tick(); } throw new Error(what); };
+    const who = arg('pick').split(',').map(Number), until = async (f, sec, what) => { for (let k = 0; k < sec * 20; k++) { if (f(await s.facts())) return; await s.tick(); if (k % 40 === 39) { s.lend(); await sleep(60); await s.take(); } /* дорога до главы — почти минута: карту отдаём соседям раз в 2 с */ } throw new Error(what); };
     await s.wait(800); await sleep(700); await s.wait(800); await s.tap(0, '.cz-mode label', Number(arg('mode', '1')) - 1);
     for (const i of [0, 1]) { await s.tap(i, '.cz-zone', who[i] - 1); await s.wait(700); await s.tap(i, '.cz-deeds .go'); await until((f) => f[i]?.who === who[i], 3, `сервер не отдал персонажа ${who[i]} экрану ${i}`); }
     await until((f) => f.every((x) => x?.who && !x.eye && x.ch === chapter && x.placed), 180, `за 180 с пара не попала в главу ${chapter}`); const mode = await s.pages[0].evaluate(() => globalThis.karpaty.net.state.world.mode); if ((mode || 1) !== Number(arg('mode', '1'))) throw new Error(`режим ${mode}, а просили ${arg('mode', '1')}`); met = true;
