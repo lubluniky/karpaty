@@ -12,7 +12,7 @@ export const SPOTS = {
   door: [2, 0, 1.4, 0, 2.1, 4.3, 'door'], firebox: [1, 0.1, -2.9, 0, 1.6, -1.05, 'firebox'], gauge: [1, 0.2, -2.6, 0.7, 2.33, -1.08, 'gauge'], whistle: [1, 0, -2.8, -0.5, 2.9, -1.5, 'whistle'], lampcab: [1, 0, -3.1, 0, 3.05, -2, 'lamp'], coalbox: [1, 0, -1.5, 0.74, 1.5, -2.75, 'coalbox'], woodbox: [1, 0, -1.5, -0.72, 1.5, -2.7, 'woodbox'],
 };
 let mine = false; process.on('exit', () => { if (mine) rmdirSync(lock); }); for (const k of ['SIGINT', 'SIGTERM']) process.on(k, () => process.exit(130));
-if (gpu) for (let i = 0; !mine; i++) { try { mkdirSync(lock); mine = true; } catch { if (i > 600) { console.error('видеокарта занята, замок', lock); process.exit(3); } await new Promise((r) => setTimeout(r, 1000)); } }
+if (gpu) for (let i = 0; !mine; i++) { try { mkdirSync(lock); mine = true; } catch { if (i > 1500) { console.error('видеокарта занята, замок', lock); process.exit(3); } await new Promise((r) => setTimeout(r, 400)); } }
 const srv = await serve(), b = gpu ? await (await import('playwright-core')).chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }) : await launch();
 const p = await openFrozen(b, srv.url, { page: `sandbox/ability.html?bare=1&who=4&mate=3&spot=${flag('spot', 'wagon')}&calm=1&ch=${ch}&q=${flag('q', 'high')}` }, { size, dpr: 1, touch: true }), step = (s) => p.evaluate((n) => globalThis.karpatyStep(n), Math.round(s * 60));
 // Готово ещё не значит «на экране»: заставка уходит по своим часам, и первый кадр снимался поверх неё.
