@@ -65,6 +65,7 @@ type tally struct {
 
 // State is what the save file keeps besides entities.
 type State struct {
+	Skills  skillState
 	Night   night
 	Engine  Engine
 	Stop    int     // the last stop we stood at
@@ -103,7 +104,7 @@ type State struct {
 // Stats is for the report and the last page of the story.
 type Stats struct {
 	Downs, Wipes, Woke, Revives, Faded, Chopped, Built, Stoked, Broken int
-	Together, Apart                                              float64
+	Together, Apart                                                    float64
 }
 
 func New() *Rules { return &Rules{} }
@@ -212,6 +213,13 @@ func (r *Rules) begin() {
 	g, b := r.g, &r.d.train.Boiler
 	old := r.s
 	r.s = State{Ease: 1, Stats: old.Stats, Halves: old.Halves, Own: old.Own, Quests: make([]questState, len(r.ch.Quests)), Used: map[string]uint8{}, Crafted: map[string]int{}, Fired: map[string]bool{}}
+	r.s.Skills.First, r.s.Skills.Linked = old.Skills.First, old.Skills.Linked
+	for _, p := range g.Players {
+		if old.Skills.Seats[p.Hero&1].AutoLight {
+			hero(p).Off = true
+		}
+		p.Self.Cool, p.Self.CoolMax, p.Fx = 0, 0, 0
+	}
 	r.s.Engine = Engine{S: r.ch.Track.Start, Fire: b.StartFire, Water: b.StartWater, Pressure: b.StartPressure, Brake: 100, Hand: true}
 	g.Train.S = r.s.Engine.S
 	for i := range r.ch.Track.Stops {
@@ -424,6 +432,7 @@ func (r *Rules) log(what string, p *game.Player) {
 func (r *Rules) Tick(dt float32) {
 	r.resume()
 	r.company(dt)
+	r.skillTick()
 	r.light()
 	r.heroes(dt)
 	r.sitting()

@@ -253,6 +253,9 @@ func (c *ch2) work(p *game.Player, h *Hero, dt float32) bool {
 	rate := 1 / c.conf.Crank.Alone
 	if m := r.mate(p); m != nil && hero(m).hands.on && hero(m).hands.id == c.winch.ID {
 		rate = 0.5 / c.conf.Crank.Both
+		if r.linked(9) {
+			rate *= r.duo(9).SpeedScale
+		}
 	}
 	c.s.Turn = min(1, c.s.Turn+rate*dt)
 	c.show()
