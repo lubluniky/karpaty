@@ -110,6 +110,9 @@ func (r *Rules) Join(p *game.Player, first bool) {
 	}
 	h.frame, h.px, h.pz, h.calm = p.Frame, p.X, p.Z, 99
 	p.Paused = false
+	if !first && r.s.Events.Chests {
+		r.closeChests()
+	}
 	if !first { // whoever opens the page again was away, even if nobody has noticed
 		r.leave(p, h)
 		if r.shown() {
@@ -126,6 +129,9 @@ func (r *Rules) Join(p *game.Player, first bool) {
 }
 
 func (r *Rules) Leave(p *game.Player) {
+	if r.s.Events.Chests {
+		r.closeChests()
+	}
 	if h := hero(p); !h.Gone {
 		r.seen(p)
 		r.leave(p, h)
@@ -651,6 +657,9 @@ func (r *Rules) busy(p *game.Player, h *Hero, dt float32) {
 			seconds, hp = d.Revive, d.ReviveHP
 		} else if p.Who == medic {
 			seconds = r.d.roster.person(medic).Revive
+		}
+		if r.hasPart(46) && p.Frame >= 2 && p.Frame == o.Frame && !r.onRoof(p.Entity) && !r.onRoof(o.Entity) && r.doorsOpen(p.Frame, p.Z, o.Z) {
+			seconds /= r.d.deck.Parts.Raise
 		}
 		// 36 float32 ticks fall just short of 1.8 s. Keep the old unassisted timing.
 		if k.t >= seconds || seconds != r.d.Down.Revive && seconds-k.t < 1e-6 {

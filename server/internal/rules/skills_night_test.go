@@ -11,12 +11,19 @@ func TestSkillNight(t *testing.T) {
 	for _, f := range []uint8{2, 3} {
 		g, r, p, q := castForTest(t, stoker, attendant)
 		r.s.Quests[r.ch.quest("wood")].Done = true
+		nightTicks(r, 1)
+		partOffer(t, r)
+		r.s.Events.Offer = [2]uint8{40, 41}
 		chest := r.eventChest(f)
 		nightAim(r, p, chest)
 		g.Put(q, f, 0, 1.05, chest.Z)
 		tick(t, g, 0.8)
 		g.Do(q, tap)
-		if r.s.Events.Upgrade != f || chest.Fx != 0 {
+		if chest.Fx != 68+f || q.Self.Cool == 0 {
+			t.Fatal("skill took the offer or did not fire")
+		}
+		use(g, q, chest)
+		if r.s.Deck.Mounted[0] != 38+f || chest.Fx != 0 {
 			t.Fatalf("no upgrade for %d, fx %d", f, chest.Fx)
 		}
 		if f == 2 {
