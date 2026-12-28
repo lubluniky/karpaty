@@ -36,19 +36,22 @@ const SEAT = ['#eab043', '#86b1ee'];
 const THING = ['', '#ff9a4d', '#cfdde2', '#f2e8d2', '#ffcf73', '#d8a85c', '#e6d3a0'];
 /** Кнопка вещи. На касаниях она в кусте под пальцем, на клавишах и геймпаде — маленькая в том же углу. Стиль: input/style.css. */
 function createGift(root: Element) {
-  const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), sec = new Txt(el('i', '', b)), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), left5 = new Num(b, '--w', 1), ring = svg('<svg class="gift-ring" viewBox="0 0 62 62" aria-hidden="true"><circle pathLength="100" cx="31" cy="31" r="29.500" transform="rotate(-90 31 31)"/></svg>'), empty = new Flag(b, 'empty'), near = new Flag(b, 'almost'), far = new Flag(b, 'closer'), edge = el('div', 'gift-edge', root), edgeOn = new Flag(edge, 'on'), edgeR = new Flag(edge, 'right');
-  let who = 0, ready = 0, denied = 0, left = NAMED; b.append(ring); let call = false, cool = false, seat = -1, closer = false; const once = (c: string) => { b.classList.remove('ready', 'no'); void b.offsetWidth; b.classList.add(c); };
-  const word = () => { const k = call ? 'ui.pad.answer' : closer ? 'ui.pad.closer' : `hero.${HEROES[who]}.skill`, w = who ? t(k) : ''; name.set(w === k ? '' : w); };
+  const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), sec = new Txt(el('i', '', b)), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), left5 = new Num(b, '--w', 1), ring = svg('<svg class="gift-ring" viewBox="0 0 62 62" aria-hidden="true"><circle pathLength="100" cx="31" cy="31" r="29.500" transform="rotate(-90 31 31)"/></svg>'), empty = new Flag(b, 'empty'), near = new Flag(b, 'almost'), duo = new Flag(b, 'duo'), last = new Flag(b, 'last'), far = new Flag(b, 'closer'), edge = el('div', 'gift-edge', root), edgeOn = new Flag(edge, 'on'), edgeR = new Flag(edge, 'right');
+  let who = 0, ready = 0, denied = 0, left = NAMED; b.append(ring); let call = false, cool = false, pair = 0, other = 0, seat = -1, closer = false; const once = (c: string) => { b.classList.remove('ready', 'no', 'part'); void b.offsetWidth; b.classList.add(c); };
+  const word = () => { const k = call ? 'ui.pad.answer' : pair ? `pair.${pair}.name` : closer ? 'ui.pad.closer' : `hero.${HEROES[who]}.skill`, w = who ? t(k) : ''; name.set(w === k ? '' : w); };
   return {
     get on() { return who > 0; }, word,
     set(p: AbilityPad) {
-      if (p.who !== who) { who = p.who; left = NAMED; b.style.display = who ? '' : 'none'; if (!who) edgeOn.set(false); const s = `<svg viewBox="0 0 24 24" aria-hidden="true">${GIFTS[who] ?? ''}</svg>`; glyph.replaceChildren(svg(s, 'ic'), svg(s, 'ic full')); word(); ready = p.ready; denied = p.denied; }
+      if (p.who !== who) { who = p.who; left = NAMED; b.style.display = who ? '' : 'none'; if (!who) edgeOn.set(false); const s = `<svg viewBox="0 0 24 24" aria-hidden="true">${GIFTS[who] ?? ''}</svg>`; glyph.replaceChildren(svg(s, 'ic'), svg(s, 'ic full')); other = 0; word(); ready = p.ready; denied = p.denied; }
       if (p.almost) b.style.setProperty('--thing', THING[p.almost] ?? THING[1]!); near.set(p.almost > 0); if (p.closer !== closer) { closer = p.closer; far.set(closer); word(); }
       if (p.side) { edge.style.setProperty('--thing', THING[Math.abs(p.side)] ?? THING[1]!); edgeR.set(p.side > 0); } edgeOn.set(p.side !== 0 && p.who > 0);
-      sec.set(p.part < 1 && p.wait > 0 ? String(p.wait) : ''); empty.set(p.part < 1); left5.set(100 - 100 * p.answer); if (p.answer > 0 !== call) { call = p.answer > 0; asks.set(call); word(); } if (p.seat !== seat) { seat = p.seat; b.style.setProperty('--seat', SEAT[seat] ?? SEAT[0]!); } cool = p.part < 1;
+      // Связка действует: обе вещи вместе, её имя и убывающее кольцо. Кончилась — вещи расходятся, дальше обычный откат.
+      if (p.duo && p.mate !== other) { other = p.mate; glyph.querySelector('.ic2')?.remove(); glyph.append(svg(`<svg viewBox="0 0 24 24" aria-hidden="true">${GIFTS[other] ?? ''}</svg>`, 'ic ic2')); }
+      if (p.duo !== pair) { if (pair && !p.duo) once('part'); else b.classList.remove('part'); pair = p.duo; duo.set(pair > 0); word(); } last.set(pair > 0 && p.left < 0.2);
+      sec.set(!pair && p.part < 1 && p.wait > 0 ? String(p.wait) : ''); empty.set(p.part < 1); left5.set(100 - 100 * (p.answer || (pair ? p.left : 0))); if (p.answer > 0 !== call) { call = p.answer > 0; asks.set(call); word(); } if (p.seat !== seat) { seat = p.seat; b.style.setProperty('--seat', SEAT[seat] ?? SEAT[0]!); } cool = p.part < 1;
       if (p.ready !== ready) { ready = p.ready; once('ready'); } if (p.denied !== denied) { denied = p.denied; once('no'); }
     },
-    update(dt: number) { if (!who) return; if (left > 0) left -= dt; named.set(call || closer || cool || left > 0); kbd.set(document.documentElement.dataset.input === 'pad' ? 'RB' : 'Q'); },
+    update(dt: number) { if (!who) return; if (left > 0) left -= dt; named.set(call || pair > 0 || closer || cool || left > 0); kbd.set(document.documentElement.dataset.input === 'pad' ? 'RB' : 'Q'); },
   };
 }
 export interface Hud {

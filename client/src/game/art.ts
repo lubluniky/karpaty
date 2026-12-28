@@ -49,7 +49,7 @@ export interface Art {
 type P = { x: number; y: number; z: number } | null;
 export interface Audio {
   /** Персонажи: кто я и кто второй; способность, связка и ответы на них. Зовёт game/ability.ts, экран выбора — choose. */
-  hero?(mine: number, mate?: number): void; ability?(who: number, own: boolean, at?: P, inCar?: boolean): void; combo?(id: number, w?: { a?: P; b?: P; at?: P }): void; burst?(at: P): void; echo?(at: P): void; held?(what: number, at?: P): void; answer?(who: number, at?: P): void; cool?(): void; deny?(): void;
+  hero?(mine: number, mate?: number): void; ability?(who: number, own: boolean, at?: P, inCar?: boolean): void; combo?(id: number, w?: { a?: P; b?: P; at?: P }): void; /** Связка кончилась. */ done?(id: number): void; burst?(at: P): void; echo?(at: P): void; held?(what: number, at?: P): void; answer?(who: number, at?: P): void; cool?(): void; deny?(): void;
   choose?(step: 'open' | 'light' | 'take' | 'busy' | 'back' | 'ride' | 'close', who?: number, x?: number, mate?: boolean): void;
   night?(fx: number, at?: P, frame?: number, id?: number): void;
   unlock(): void;

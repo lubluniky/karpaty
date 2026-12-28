@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aside, Press, Reply, WAIT } from './press.ts';
+import { aside, Both, Press, Reply, WAIT } from './press.ts';
 
 const free = (cool = 0, coolMax = 0, who = 1) => ({ who, cool, coolMax, free: true });
 test('нажал — вещь пуста в тот же кадр, раньше ответа сервера', () => {
@@ -44,4 +44,10 @@ test('сторона друга: слева, справа, на виду, и у 
   assert.deepEqual([aside(0, 5, 0, 0), aside(0, -5, 0, 0), aside(0, 0.5, 5, 0)], [-1, 1, 0]); // смотрю вдоль +z, левая рука на +x
   assert.equal(aside(Math.PI / 2, 0, 5, 0), 1); assert.equal(aside(0, Math.sin(0.6) * 5, Math.cos(0.6) * 5, 0), 0); assert.equal(aside(0, Math.sin(0.6) * 5, Math.cos(0.6) * 5, -1), -1);
   assert.equal(aside(0, 0.1, -5, 1), 1, 'точно за спиной сторону не меняет'); assert.notEqual(aside(0, 0, -5, 0), 0);
+});
+test('связка на кнопке: от письма до снятого Fx, кольцо убывает ровно', () => {
+  const b = new Both(); assert.equal(b.update(0.1, 0), 0); assert.equal(b.n, 0); b.start(15, 10); assert.equal(b.update(0.1, 5), 0, 'Fx ещё в пути'); assert.equal(b.n, 15);
+  b.update(4.9, 115); assert.ok(Math.abs(b.part - 0.5) < 0.01); b.update(5.2, 115); assert.ok(b.n === 15 && b.part > 0, 'сервер ещё держит'); assert.equal(b.update(0.05, 0), 15, 'конец — ровно один раз'); assert.equal(b.update(0.05, 0), 0); assert.equal(b.n, 0);
+  b.start(4, 3); b.update(0.5, 0); assert.equal(b.update(0.6, 0), 4, 'Fx так и не пришёл');
+  b.update(0.1, 109); assert.deepEqual([b.n, b.part], [9, 1], 'вошёл посреди: видно, что действует'); b.update(3, 109); assert.equal(b.part, 1); assert.equal(b.update(0.1, 6), 9);
 });
