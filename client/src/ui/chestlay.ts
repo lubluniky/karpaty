@@ -1,4 +1,4 @@
-const GAP = 16;
+const GAP = 32;
 /** Левый верхний угол каждой подписи: стоит над своей вещью, не выходит из полосы и не ложится на соседнюю. w = 0 — подписи нет. */
 export function layOffers(W: number, H: number, a: readonly { x: number; y: number; w: number; h: number }[]): { x: number; y: number }[] {
   const o = a.map((q) => ({ x: Math.max(0, Math.min(W - q.w, q.x - q.w / 2)), y: Math.max(0, Math.min(H - q.h, q.y - q.h - 12)) })), [p, q] = a, [u, v] = o;
