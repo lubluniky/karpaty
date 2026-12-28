@@ -245,6 +245,11 @@ def buttons(c, r, hh, p0, k, h, xs, col, step_=.092, rad=.0105, y0=0., lo=1.02, 
     for x0 in xs:
         yy = ((p0[:, 1] / K - y0) % step_ - step_ / 2) * K; rr = np.hypot(p0[:, 0] - x0, yy); on = (p0[:, 2] > 0) & np.isin(k, (0, 7)) & (rr < rad) & (p0[:, 1] > lo * K) & (p0[:, 1] < hi * K); dome = np.sqrt(np.clip(1 - (rr[on] / rad) ** 2, 0, 1)); c[on] = np.array(col) * (.62 + .55 * dome)[:, None]; r[on] = .34; hh[on] = 1.2 * dome
         ring = (p0[:, 2] > 0) & np.isin(k, (0, 7)) & (rr >= rad) & (rr < rad * 1.25) & (p0[:, 1] > lo * K) & (p0[:, 1] < hi * K); c[ring] *= .55
+def scalp(p, c, h):
+    """Кожа у кромки волос: корни просвечивают мягкой тенью на 9 мм от волос. Прозрачность в игре режется жёстко, и без этой тени край шёл светлыми зубцами."""
+    v = people_hair(h)[0]; d = cKDTree(v).query(p, workers=4)[0]; t = np.exp(-(np.maximum(d - .0025, 0) / .0055) ** 2) * (.80 + .30 * noise(p, (420, 160, 420), 77, 2)); t = np.clip(t, 0, .82)[:, None] * step(p[:, 1], eyes(h)[1] + .012, eyes(h)[1] + .034)[:, None]; return c * (1 - t) + t * np.array(h.o["look"]["hair"]) * .85
+def people_hair(h):
+    from partner import who; return who.pick(h.o["hair"])(h)
 def wool_medic(p0, s, al, k, e, cav, h):
     """Бордовая куртка: плотное сукно, пришитый пояс и манжеты с двойной строчкой, крупные роговые пуговицы, потёртые петли."""
     K = h.o["height"] / 1.75; c, r, hh, a, b = weave(p0, s, cav, h.o["cloth"], h, (.62, .40, .38)); x, y = p0[:, 0], p0[:, 1]
