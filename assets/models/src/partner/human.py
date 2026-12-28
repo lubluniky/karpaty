@@ -4,7 +4,7 @@
 import gzip, json, os, numpy as np
 from functools import lru_cache
 from kit.anim import *; from people import rig as prig
-from partner import src
+from partner import src, who as people
 BODY = 13380
 SOLE = .0205
 @lru_cache(None)
@@ -25,30 +25,15 @@ def target(name, folder=None):
         if len(s) == 4 and s[0].isdigit(): d[int(s[0])] = [float(x) for x in s[1:]]
     return d
 def unit(name): return target(name, src.path("faceunits01") + "/targets/faceunits")
-# Черты: имя цели -> сила. Парные l-/r- задаются разной силой: живое лицо несимметрично.
-WHO = {
- "m": dict(sex="male", height=1.79, weight=-.15, muscle=0., skin="young_caucasian_male2", units={"browInnerUp": .42, "browDownLeft": -.08, "eyeWideLeft": .07, "eyeWideRight": .02, "mouthSmileLeft": .13, "mouthSmileRight": .19, "cheekSquintRight": .06}, face={
-   "head/head-oval": .45, "head/head-rectangular": .10, "head/head-fat-decr": .12, "forehead/forehead-temple-decr": .1, "forehead/forehead-nubian-decr": .30, "eyebrows/eyebrows-trans-backward": .45, "eyebrows/eyebrows-angle-down": .20,
-   "nose/nose-hump-incr": .26, "nose/nose-scale-depth-incr": .15, "nose/nose-width1-decr": .2, "nose/nose-width2-decr": .1, "nose/nose-scale-vert-incr": .12, "nose/nose-volume-decr": .15, "nose/nose-point-width-incr": .15,
-   "eyes/l-eye-scale-incr": .05, "eyes/r-eye-height2-decr": .02, "eyes/l-eye-bag-incr": .5, "eyes/r-eye-bag-incr": .6, "eyes/l-eye-corner2-down": .3, "eyes/r-eye-corner2-down": .22, "eyes/l-eye-eyefold-down": .25, "eyes/r-eye-eyefold-down": .42,
-   "mouth/mouth-scale-horiz-decr": .05, "mouth/mouth-upperlip-volume-decr": .25, "mouth/mouth-lowerlip-volume-decr": .05, "mouth/mouth-cupidsbow-incr": .2, "mouth/mouth-philtrum-volume-incr": .3, "mouth/mouth-laugh-lines-in": .2,
-   "chin/chin-width-decr": .30, "chin/chin-bones-decr": .25, "chin/chin-jaw-drop-decr": .15, "chin/chin-height-decr": .1, "cheek/l-cheek-bones-decr": .10, "cheek/r-cheek-bones-decr": .05, "cheek/l-cheek-volume-decr": .18, "cheek/r-cheek-volume-decr": .28,
-   "ears/l-ear-wing-incr": .35, "ears/r-ear-wing-incr": .15, "neck/neck-scale-horiz-decr": .25,
-   "asym/asym-nose-1-l": .35, "asym/asym-nose-3-r": .3, "asym/asym-mouth-1-r": .35, "asym/asym-jaw-1-l": .4, "asym/asym-brown-1-r": .5, "asym/asym-eye-4-l": .35, "asym/asym-eye-7-r": .3, "asym/asym-cheek-1-l": .45, "asym/asym-top-1-r": .3, "asym/asym-temple-1-l": .3}),
- "f": dict(sex="female", height=1.67, weight=-.10, muscle=0., skin="young_caucasian_female", units={"browInnerUp": .66, "browDownLeft": -.18, "browDownRight": -.26, "eyeBlinkLeft": .02, "eyeWideLeft": .06, "eyeWideRight": .08, "mouthSmileLeft": .25, "mouthSmileRight": .18, "cheekSquintLeft": .10}, face={
-   "head/head-oval": .4, "head/head-round": .15, "forehead/forehead-nubian-decr": .1, "eyebrows/eyebrows-angle-up": .15, "eyebrows/eyebrows-trans-backward": .25,
-   "nose/nose-scale-horiz-incr": .05, "nose/nose-point-up": .1, "nose/nose-point-width-incr": .2, "nose/nose-hump-incr": .16, "nose/nose-width1-decr": .1, "nose/nose-scale-vert-incr": .08,
-   "eyes/l-eye-height2-decr": .05, "eyes/r-eye-height2-decr": .12, "eyes/l-eye-bag-incr": .45, "eyes/r-eye-bag-incr": .5, "eyes/l-eye-corner2-down": .22, "eyes/r-eye-corner2-down": .30, "eyes/l-eye-eyefold-down": .30, "eyes/r-eye-eyefold-down": .18,
-   "mouth/mouth-upperlip-volume-decr": .15, "mouth/mouth-lowerlip-volume-decr": .05, "mouth/mouth-cupidsbow-incr": .2, "mouth/mouth-philtrum-volume-incr": .25, "mouth/mouth-scale-horiz-decr": .05,
-   "chin/chin-width-incr": .12, "chin/chin-jaw-drop-decr": .1, "cheek/l-cheek-bones-incr": .05, "cheek/l-cheek-volume-incr": .15, "cheek/r-cheek-volume-incr": .08, "ears/l-ear-scale-decr": .15, "ears/r-ear-scale-decr": .2,
-   "asym/asym-nose-2-r": .35, "asym/asym-mouth-2-l": .35, "asym/asym-jaw-2-r": .4, "asym/asym-brown-2-l": .45, "asym/asym-eye-2-r": .3, "asym/asym-eye-6-l": .3, "asym/asym-cheek-2-r": .4, "asym/asym-top-2-l": .3})}
 MAP = {"Root": "hips", "pelvis": "hips", "spine_01": "spine", "spine_02": "chest", "spine_03": "chest", "neck_01": "neck", "head": "head", **{f"{a}_{s}": f"{b}_{s}" for s in "lr" for a, b in {"clavicle": "clavicle", "upperarm": "upperarm", "lowerarm": "forearm", "hand": "hand", "thigh": "thigh", "calf": "calf", "foot": "foot", "ball": "toe", "thumb_01": "thumb", "thumb_02": "thumb", "thumb_03": "thumb", **{f"{f}_0{i}": ("fingers" if i == 1 else "grip") for f in ("index", "middle", "ring", "pinky") for i in (1, 2, 3)}}.items()}}
 class Human: pass
 def make(who, over=None):
-    o = {**WHO[who], **(over or {})}; V0, T, F, FT, G = base(); V = V0.copy(); g = o["sex"]; w, mu = o["weight"], o["muscle"]
-    V += target(f"macrodetails/caucasian-{g}-young"); V += target(f"macrodetails/universal-{g}-young-averagemuscle-averageweight") * (1 - abs(w) - abs(mu))
-    if w: V += target(f"macrodetails/universal-{g}-young-averagemuscle-{'max' if w > 0 else 'min'}weight") * abs(w)
-    if mu: V += target(f"macrodetails/universal-{g}-young-{'max' if mu > 0 else 'min'}muscle-averageweight") * abs(mu)
+    o = {**people.load(who), **(over or {})}; V0, T, F, FT, G = base(); V = V0.copy(); g = o["sex"]; w, mu = o["weight"], o["muscle"]
+    for yo, q in (("young", 1 - o["age"]), ("old", o["age"])):      # цели MakeHuman смешиваются: 0 — двадцать пять, 1 — девяносто
+        if q < 1e-3: continue
+        V += target(f"macrodetails/caucasian-{g}-{yo}") * q; V += target(f"macrodetails/universal-{g}-{yo}-averagemuscle-averageweight") * q * (1 - abs(w) - abs(mu))
+        if w: V += target(f"macrodetails/universal-{g}-{yo}-averagemuscle-{'max' if w > 0 else 'min'}weight") * abs(w) * q
+        if mu: V += target(f"macrodetails/universal-{g}-{yo}-{'max' if mu > 0 else 'min'}muscle-averageweight") * abs(mu) * q
     V += target(f"macrodetails/proportions/{g}-young-averagemuscle-averageweight-idealproportions") * .35
     for n, k in o["face"].items(): V += target(n) * k
     for n, k in o.get("units", {}).items(): V += unit(n) * k
@@ -85,6 +70,9 @@ def make(who, over=None):
         a0, a1 = P[f"toe_{sd}"] - P[f"foot_{sd}"], R0.pos[f"toe_{sd}"] - R0.pos[f"foot_{sd}"]; Q[f"foot_{sd}"] = R(0, np.degrees(np.arctan2(a1[0], a1[2]) - np.arctan2(a0[0], a0[2])), 0)      # стопа плоская: только разворот носка
         hd, fi = f"hand_{sd}", f"fingers_{sd}"; d0 = u(P[fi] - P[hd]); across = J(f"{sd}-finger-2-1") - J(f"{sd}-finger-5-1"); n0 = u(np.cross(d0, across) * x); d1 = u(R0.pos[fi] - R0.pos[hd]); n1 = np.array([-x * .82, -.35, .10]); n1 = u(n1 - (n1 @ d1) * d1)
         n0 = u(n0 - (n0 @ d0) * d0); Q[hd] = mat2q(np.stack([d1, n1, np.cross(d1, n1)], 1) @ np.stack([d0, n0, np.cross(d0, n0)], 1).T); Q[fi] = Q[f"grip_{sd}"] = Q[f"thumb_{sd}"] = Q[hd]; Q[f"toe_{sd}"] = Q[f"foot_{sd}"]
+    # осанка: спина сутулится в самой позе покоя, руки и голова только переезжают вслед; клипы ложатся сверху как всем
+    for b, a in o["posture"].items(): Q[b] = R(*(a if isinstance(a, (tuple, list)) else (a, 0, 0)))
+    if "chest" in o["posture"]: Q["clavicle_l"] = Q["clavicle_r"] = Q["chest"]
     for n in order: p = par[n]; N[n] = P[n].copy() if p not in N else N[p] + qrot(Q[p], P[n] - P[p])
     M = {b: np.stack([qrot(Q[b], e) for e in np.eye(3)], 1) for b in P}; out = np.zeros_like(V); D = {b: np.zeros_like(V) for b in ()}
     # скручивание предплечья: доля поворота кисти растёт к запястью, иначе «фантик» у запястья
@@ -130,7 +118,8 @@ def mhclo(h, path):
         elif s[0] == "f": q = [x.split("/") for x in s[1:]]; F.append([int(x[0]) - 1 for x in q]); FT.append([int(x[1]) - 1 for x in q] if len(q[0]) > 1 and q[0][1] else [0] * len(q))
     assert nv == len(v), (path, nv, len(v)); W = {b: (w[idx] * off[:, :3]).sum(1) for b, w in h.Wall.items()}; return v, F, np.array(T), FT, W
 if __name__ == "__main__":
-    for w in "mf":
+    import sys
+    for w in sys.argv[1:] or "mf":
         h = make(w); print(w, "без веса", h.lost, "рост", h.v[:, 1].max().round(3), "глаз", {s: (np.round(c, 3).tolist(), round(r, 4)) for s, (c, r) in h.eye.items()})
         R0 = prig.human(h.o["height"])
         for b in prig.BASE[1:]:
