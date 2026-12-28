@@ -63,13 +63,13 @@ export class Gifts {
   }
   /** Губы и куда дует: свист виден на морозе коротким выдохом. */
   private mouth(i: 0 | 1, out: Vector3, way: Vector3): boolean {
-    if (i === 0) { way.copy(this.eyes.dir); out.copy(this.eyes.pos).addScaledVector(way, 0.7); out.y -= 0.24; return true; }
+    if (i === 0) { way.copy(this.eyes.dir); out.copy(this.eyes.pos).addScaledVector(way, 1.1); out.y -= 0.34; return true; }
     const m = this.beings.mate; if (!m) return false; const yaw = m.e.wyaw; way.set(Math.sin(yaw), 0.1, Math.cos(yaw)); out.set(m.x, m.y + 1.55, m.z).addScaledVector(way, 0.18); return true;
   }
-  /** Засовы: от головы вагона к хвосту, по окну каждые 0,13 с. Стекло у каждого вздрагивает и держит, с рамы летит пыль. */
+  /** Засовы: от головы вагона к хвосту, по паре окон каждые 0,24 с. Стекло у каждого вздрагивает и держит, с рамы летит пыль. */
   private bolts(b: Bearer, frame: number, i: number): void {
     const l = this.roll.sills(frame === 1 ? 2 : frame), f = frame === 1 ? 2 : frame, g = this.roll.groups[f]; if (!g || !frame) { if (b.bolt === 0 && b.t > 0.3) { b.bolt = 1; this.palm(i, this.p); if (!i) this.p.addScaledVector(this.eyes.dir, 0.12); this.art.fx.burst('tick', this.p, this.up); } return; }
-    while (b.bolt < l.length && b.t >= 0.25 + b.bolt * 0.13) { const w = l.length - 1 - b.bolt++, q = l[w]!; this.roll.shiver(f, q.z, 2.2, 0.9); this.p.set(q.x - Math.sign(q.x) * 0.07, q.y + q.h * 0.42, q.z).applyMatrix4(g.matrix); this.art.fx.burst('bolt', this.p, this.v.set(-Math.sign(q.x), 0.4, 0).transformDirection(g.matrix)); if (!i && b.bolt % 4 === 1) this.eyes.shake(0.09); }
+    while (b.bolt < l.length && b.t >= 0.25 + (b.bolt >> 1) * 0.24) { const q = l[b.bolt++]!; this.roll.shiver(f, q.z, 2.2, 0.9); this.p.set(q.x - Math.sign(q.x) * 0.07, q.y + q.h * 0.2, q.z).applyMatrix4(g.matrix); this.art.fx.burst('bolt', this.p, this.v.set(-Math.sign(q.x), 0.4, 0).transformDirection(g.matrix)); if (!i && b.bolt % 2 === 1) this.eyes.shake(0.09); }
   }
   /** Защита сработала (What.ability, held): коротко и там, где удар. what — 3 бинт, 5 засов, 6 уход, 12 второй пульс. */
   held(what: number, side: 0 | 1 | -1, frame: number, at: Vector3Like | null): void {
@@ -83,7 +83,7 @@ export class Gifts {
   /** Старая точка манка: burst — шипит грелка, echo — свист сам собой, на траве только пар. */
   far(burst: boolean, at: Vector3Like): void { this.p.set(at.x, at.y - (burst ? 0.7 : 0), at.z); if (burst) { this.art.fx.burst('vent', this.p, this.up); this.art.fx.burst('warmth', this.p, this.up); } else this.art.fx.burst('breath', this.p, this.up); }
   /** Ушёл от удара: тело качнулось в сторону и вернулось. Ноги стоят, где стояли: дело не прервано. */
-  private dodge(): void { const [a, b] = this.pair; this.eyes.lean = sway(a.slip); const k = sway(b.slip), m = this.beings.mate?.root; if (k && m) { m.rotation.z += k * 0.3; m.position.x -= Math.cos(m.rotation.y) * k * 0.12; m.position.z += Math.sin(m.rotation.y) * k * 0.12; } }
+  private dodge(): void { const [a, b] = this.pair; this.eyes.lean = sway(a.slip); const k = sway(b.slip), m = this.beings.mate?.root; if (k && m) { m.rotation.z += k * 0.36; m.position.x -= Math.cos(m.rotation.y) * k * 0.12; m.position.z += Math.sin(m.rotation.y) * k * 0.12; } }
   /** Где вещь: своя перед глазами, у напарника в ладони. Всё здесь в настоящих координатах, а матрицы движка сдвинуты на origin. */
   private palm(i: number, out: Vector3): void {
     if (i === 0) { if (this.hands.tip?.(out)) { out.add(this.engine.origin); return; } const e = this.eyes, yaw = this.hero.wyaw; out.copy(e.pos).addScaledVector(e.dir, 0.42); out.x -= Math.cos(yaw) * 0.12; out.z += Math.sin(yaw) * 0.12; out.y -= 0.22; return; }

@@ -125,8 +125,9 @@ export class Rolling {
   private readonly dew = new Vector3();
   /** Конденсат на окне вагона f: место в осях вагона. */
   breath(f: number, x: number, y: number, z: number, r: number, power: number): void { const g = this.groups[f]; if (g) for (const w of this.glass) if (w.f === f) w.g.breathe(g.localToWorld(this.dew.set(x, y, z)), r, power); }
-  /** Засовы вагона f: где стоят окна, от головы к хвосту. */
-  sills(f: number): readonly Pane[] { for (const w of this.glass) if (w.f === f) return w.panes; return []; }
+  /** Окна вагона f от головы к хвосту, по паре с двух бортов. */
+  sills(f: number): readonly Pane[] { let l = this.rows.get(f); if (!l) { const g = this.glass.find((w) => w.f === f); if (!g) return []; this.rows.set(f, l = [...g.panes].sort((a, b) => b.z - a.z)); } return l; }
+  private readonly rows = new Map<number, readonly Pane[]>();
   /** Ладонь или дыхание на стекле: точка в сцене. */
   palm(at: Vector3, turn = 0): void { for (const w of this.glass) if (w.g.palm(at, turn)) return; }
   dispose(): void { this.engine.remove(this.parts); if (this.gate) { this.gate.geometry.dispose(); (this.gate.material as Material).dispose(); this.gate = null; } for (const w of this.saloons.values()) w.dispose(); for (const v of this.boards.values()) v.dispose(); this.boards.clear(); for (const w of this.glass) { w.g.root.removeFromParent(); (w.g as { dispose?: () => void }).dispose?.(); } for (const r of this.rooms) this.engine.unroom(r); for (const g of this.groups) g.removeFromParent(); this.view.dispose(); }
