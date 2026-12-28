@@ -23,8 +23,8 @@ func (r *Rules) warnApproach(e *game.Entity) {
 	}
 }
 
-// At the fork, the same two guests approach from opposite bends. A player
-// watching one of them can prevent that entrance altogether.
+// At the fork, the same two guests approach from opposite bends. Wait for
+// a hidden opening. Installing the lamp ends the entire opportunity.
 func (c *ch3) gallery() {
 	r, d := c.r, &c.d.Lamp
 	if r.s.Phase != proto.PhaseStop || !r.canAmbush() || r.crowded() || r.aboard() {
@@ -36,7 +36,7 @@ func (c *ch3) gallery() {
 		x += d.Ambush.Offset[0]
 		z += d.Ambush.Offset[1]
 	}
-	c.guests, c.guestAt = c.guests[1:], r.g.Now+d.Ambush.Gap
+	c.guestAt = r.g.Now + d.Ambush.Gap
 	if !ok || !r.g.Walkable(x, z) || !r.unseen(x, z) {
 		return
 	}
@@ -46,6 +46,7 @@ func (c *ch3) gallery() {
 		}
 	}
 	if e := r.appear(modeCome, x, z); e != nil {
+		c.guests = c.guests[1:]
 		r.warnApproach(e)
 	}
 }

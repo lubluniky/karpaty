@@ -170,3 +170,27 @@ func TestAmbushTunnel(t *testing.T) {
 		})
 	}
 }
+
+func TestAmbushGalleryWaitsForCover(t *testing.T) {
+	c := lampParty(t, 2)
+	r := c.r
+	x, z, _, _ := r.spotOf(c.d.Lamp.Guests[0])
+	p := r.g.Players[0]
+	r.look(p.Entity, x, z)
+	c.lamp()
+	if len(r.mons) != 0 || len(c.guests) != 2 {
+		t.Fatalf("watched entrance: %d present, %d still waiting", len(r.mons), len(c.guests))
+	}
+	p.Yaw = -1.5
+	r.g.Now += c.d.Lamp.Ambush.Gap
+	c.lamp()
+	if len(r.mons) != 1 || len(c.guests) != 1 {
+		t.Fatal("missed the next opening")
+	}
+	c.s.Lit = true
+	r.g.Now += 5
+	c.lamp()
+	if len(r.mons) != 1 {
+		t.Fatal("late approach during the scene")
+	}
+}
