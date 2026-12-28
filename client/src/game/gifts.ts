@@ -43,13 +43,18 @@ export class Gifts {
     const art = this.art; if (this.shown || !art.createHeld) return () => []; this.shown = true; const held: Object3D[] = [], lit: Object3D[] = []; for (const id of GIFTS) if (id) { const v = art.createHeld(id), u = art.createHeld(id), m = art.createProp(id).root; held.push(v, u); lit.push(u, m); to.add(m); }
     return () => { for (const o of lit) glowing(o); return held; };
   }
+  /** Шейдеры собраны у всех шести, а сетки и картинки нужны двоим: остальное с видеокарты снимаем, на айпаде каждый мегабайт на счету. Сменился человек — его вещь зальётся сама, собирать уже нечего. */
+  private worn = -1; private spare(): void {
+    const s = this.net.state; let mine = 0, other = 0; for (let i = 0; i < s.mates.length; i++) { const m = s.mates[i]!; if (m.id === s.me) mine = m.who; else other = m.who; } const now = mine * 8 + other; if (!this.shown || now === this.worn) return;
+    this.worn = now; this.art.rest?.(GIFTS.filter((id, i) => id && i !== mine && i !== other), []);
+  }
   /** Во сколько раз луч шире обычного: полуугол 0,32 → 0,5. */
   cone(side: 0 | 1): number { return (1 + (WIDE - 1) * this.pair[side].wide) * (1 + 0.35 * this.duets.now.wide); }
   /** Связка ведёт и фонари: во сколько раз ярче и какого цвета мой луч. */ get beam(): number { return this.duets.now.beam; } get beamTint(): number { return tint(BEAM, COPPER, this.duets.now.copper); }
   /** Сервер отказал: жеста не было. */
   cancel(): void { const b = this.pair[0]; b.t = Infinity; b.beam = 0; }
   update(dt: number): void {
-    const s = this.net.state; for (let i = 0; i < 2; i++) {
+    this.spare(); const s = this.net.state; for (let i = 0; i < 2; i++) {
       const b = this.pair[i]!, e = i ? this.beings.mate?.e : s.entities.get(s.me); b.t += dt; b.slip += dt; b.fx = e?.fx ?? 0; if (!e) b.t = Infinity;
       b.beam = Math.max(0, b.beam - dt); if (b.fx === SIGNAL && b.beam <= 0) { b.beam = 0.5; b.t = Infinity; } // вошёл посреди: жеста не видел, луч уже широкий
       b.wide = dynamo(b.who === SIGNAL ? b.t : Infinity, b.beam); const tied = bound(b.tied, b.fx); if (tied !== b.tied) { b.tied = tied; if (i) (this.beings.mate?.partner as Tip | null | undefined)?.wrap?.(tied); else this.hands.wrap?.(tied); }
