@@ -34,9 +34,11 @@ function clock() {
   const run = () => { const a = frames; frames = []; for (const e of a) if (e.f) try { e.f(now()); } catch (x) { console.error(x); } };
   const book = () => { if (booked || held) return; booked = true; raf0(() => { booked = false; if (held) return; run(); if (frames.length) book(); }); };
   W.requestAnimationFrame = (f) => { const e = { id: ++n, f }; frames.push(e); book(); return e.id; }; W.cancelAnimationFrame = (id) => { const e = frames.find((q) => q.id === id); if (e) e.f = null; };
-  // сеть: сообщения ждут начала шага
-  const Real = W.WebSocket; let box = [], sock = null; const S = (W.stand = { heard: 0, bytes: 0, get now() { return now(); }, get online() { return sock?.readyState === 1; } });
-  W.WebSocket = class extends Real { constructor(...a) { super(...a); sock = this; box = []; let f = null; Object.defineProperty(this, 'onmessage', { get: () => f, set: (g) => { f = g; } }); super.addEventListener('message', (e) => { S.heard++; S.bytes += e.data.byteLength ?? e.data.length; if (held) box.push([this, e.data]); else f?.({ data: e.data }); }); } };
+  addEventListener('pagehide', () => { try { sessionStorage.setItem('stand.now', String(Math.max(T0 + now(), Number(sessionStorage.getItem('stand.now')) || 0))); } catch { /* about:blank */ } });
+  // сеть: сообщения ждут начала шага, и конец связи тоже: обгонит последнее письмо — страница не узнает, почему ей отказали
+  const Real = W.WebSocket; let box = [], sock = null; const S = (W.stand = { soon: (f) => st0(f, 20), heard: 0, bytes: 0, get now() { return now(); }, get online() { return sock?.readyState === 1; } });
+  W.WebSocket = class extends Real { constructor(...a) { super(...a); sock = this; box = []; let f = null; Object.defineProperty(this, 'onmessage', { get: () => f, set: (g) => { f = g; } }); super.addEventListener('message', (e) => { S.heard++; S.bytes += e.data.byteLength ?? e.data.length; if (held) box.push([this, 'onmessage', { data: e.data }]); else f?.({ data: e.data }); });
+    for (const k of ['close', 'error']) { let g = null; Object.defineProperty(this, `on${k}`, { get: () => g, set: (q) => { g = q; } }); super.addEventListener(k, (e) => { if (held) box.push([this, `on${k}`, e]); else g?.(e); }); } } };
   const seen = new WeakSet();
   const css = (dt) => { for (const a of document.getAnimations()) { if (a.playState === 'finished') continue; if (a.playState !== 'paused') { seen.add(a); a.pause(); } else if (!seen.has(a)) continue; /* остановила сама игра */ const end = a.effect?.getComputedTiming().endTime ?? 0, at = Number(a.currentTime ?? 0) + dt * (a.playbackRate || 1); try { if (at >= end) a.finish(); else a.currentTime = at; } catch { /* уже убрали */ } } };
   S.hold = () => { if (held) return; V = now0(); held = true; for (const t of timers.values()) ct0(t.real); css(0); };
@@ -44,13 +46,13 @@ function clock() {
   /** Один такт: ответ сервера, таймеры, три кадра, CSS. Рисуем последний кадр из трёх. */
   S.step = async (wait) => {
     for (let k = 0; wait && k < 40 && S.heard === was; k++) await new Promise((r) => st0(r, 1)); was = S.heard;
-    const a = box; box = []; for (const [w, d] of a) if (w === sock) w.onmessage?.({ data: d });
+    const a = box; box = []; for (const [w, k, e] of a) if (w === sock) w[k]?.(e);
     const e = W.karpaty?.engine, r = e?.renderer; if (e?.sight) e.sight.look = () => false;
     for (let k = 0; k < 3; k++) { V += 50 / 3; for (const t of [...timers.values()].filter((t) => t.at <= V && !t.soon).sort((x, y) => x.at - y.at)) fire(t); if (r && k < 2) { const own = r.render; r.render = () => {}; try { run(); } finally { r.render = own; } } else run(); }
     css(50); await new Promise((r) => st0(r, 0));
   };
   /** Ждать нечего: загрузки на экране нет, а кто вошёл, тот стоит в мире или выбирает. */
-  S.idle = () => { const on = (q) => { const e = document.querySelector(q); return !!e && !e.hidden && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }; return on('.choose') || (!on('.load') && (on('.start') || on('.brightbar') || !!W.karpaty?.game?.placed)); }; // под экраном выбора глава догружается до 99 % и ждёт, кого выберут: это не загрузка, которую надо пережидать
+  S.idle = () => { const on = (q) => { const e = document.querySelector(q); return !!e && !e.hidden && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }; return on('.choose') || on('.link button') || on('.load button') /* игра сама просит нажать: решать игроку */ || (!on('.load') && (on('.start') || on('.brightbar') || !!W.karpaty?.game?.placed)); }; // под экраном выбора глава догружается до 99 % и ждёт, кого выберут: это не загрузка, которую надо пережидать
 }
 
 /** Сохранение, где прошлая глава в последних секундах: всё сделано, поезд на конечной, оба в вагоне. Через 15 с выйдет страница итогов, ещё через 12 сервер сам повезёт в главу chapter, вещи остаются у пары. */
@@ -70,7 +72,7 @@ const guest = () => { let on = false; try { for (const f of readdirSync(FIRST)) 
 const take = async (ms = 600000) => { if (mine) return; for (const end = Date.now() + ms; ; await sleep(10)) { if (polite && guest()) { if (Date.now() > end) throw new Error(`слепой игрок ходит дольше ${ms / 1000} с`); await sleep(90); continue; } try { mkdirSync(LOCK); mine = true; return; } catch { if (Date.now() > end) throw new Error(`видеокарта занята дольше ${ms / 1000} с: ${LOCK}`); } } };
 
 /** Mini перегружен — ждём, а не добавляем: на нём живут все агенты. mac-load отвечает кодом 0, когда можно. */
-async function calm(ms = 600000) { for (let k = 0, end = Date.now() + ms; ; k++) { const r = spawnSync('mac-load', { encoding: 'utf8' }); if (r.error || r.status === 0) return; if (Date.now() > end) throw new Error(`Mini занят: ${r.stdout.trim()}`); if (!k) console.log(`жду Mini: ${r.stdout.trim()}`); await sleep(10000); } }
+export async function calm(ms = 600000) { for (let k = 0, end = Date.now() + ms; ; k++) { const r = spawnSync('mac-load', { encoding: 'utf8' }); if (r.error || r.status === 0) return; if (Date.now() > end) throw new Error(`Mini занят: ${r.stdout.trim()}`); if (!k) console.log(`жду Mini: ${r.stdout.trim()}`); await sleep(10000); } }
 
 /** Касания одного экрана: несколько пальцев сразу. */
 class Hand {
@@ -102,27 +104,33 @@ export class Stand {
   }
   /** Новая страница экрана i: своя память браузера, часы стоят с мига, как показан билет. */
   async enter(i) {
-    const [width, height] = SIZES[i], c = await this.browser.newContext({ viewport: { width, height }, deviceScaleFactor: this.dpr, hasTouch: true, isMobile: true }), p = await c.newPage(); await p.addInitScript(clock); await p.addInitScript(voidSpy); if (this.hook) await this.hook(p, i);
+    const [width, height] = SIZES[i], c = await this.browser.newContext({ viewport: { width, height }, deviceScaleFactor: this.dpr, hasTouch: true, isMobile: true }), p = await c.newPage(); p.on('framenavigated', (f) => { if (p.live && f === p.mainFrame()) { p.live = false; p.gone = (async () => { for (let k = 0; k < 30; k++) await fetch(`http://127.0.0.1:${this.beat}/tick`).catch(() => {}); })(); } }); await p.addInitScript(clock); await p.addInitScript(voidSpy); if (this.hook) await this.hook(p, i);
     const tell = (t) => { this.errors.push(`${i}: ${t}`); appendFileSync(join(this.log, 'errors.log'), `${i} такт ${this.ticks}: ${t}\n`); };
     p.on('pageerror', (e) => tell(e.message)); p.on('crash', () => tell('вкладка упала')); p.on('console', (m) => { if (/^Failed to load resource/.test(m.text())) return; /* адрес скажет ответ ниже */ if (m.type() === 'error' || /CONTEXT_LOST|Context Lost|^ПУСТО|^картинка/.test(m.text())) tell(m.text().slice(0, 500)); }); p.on('response', (r) => { if (r.status() < 400) return; const f = new URL(r.url()).pathname; /* модели ещё нет в сборке, вместо неё заглушка: заметка, а не поломка */ if (f.startsWith('/assets/models/')) this.missing.add(f.slice(15)); else tell(`${r.status()} ${f}`); });
     await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); p.hand = new Hand(await c.newCDPSession(p)); return p;
   }
-  async stop(p) { await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000, polling: 50 }); await p.evaluate(() => globalThis.stand.hold()); }
+  async stop(p) { await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000, polling: 50 }); await p.evaluate(() => globalThis.stand.hold()); p.live = true; }
   /** Второй пришёл позже: стенд открыт с late: true, первый уже где-то в игре. Дальше обычные tap(1, …). */
   async join() { this.pages[1] = await this.enter(1); await this.wait(300); }
   /** Обновить страницу экрана i посреди прохода. Память браузера остаётся, второй экран и сервер в это время стоят. gone — сколько мс игры сервер прожил без неё. */
-  async reload(i, gone = 0) { const p = this.pages[i]; p.hand.on.clear(); await p.evaluate((ms) => sessionStorage.setItem('stand.now', String(Date.now() + ms)), gone); await p.goto('about:blank'); if (gone) { const all = this.pages; this.pages = all.filter((q) => q !== p); await this.wait(gone); this.pages = all; } await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); await this.wait(300); }
+  async reload(i, gone = 0) { const p = this.pages[i]; p.live = false; p.hand.on.clear(); await p.evaluate((ms) => sessionStorage.setItem('stand.now', String(Date.now() + ms)), gone); await p.goto('about:blank'); if (gone) { const all = this.pages; this.pages = all.filter((q) => q !== p); await this.wait(gone); this.pages = all; } await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); await this.wait(300); }
   take = take; lend = give;
+  /** Игрок сам нажал «Обновить»: страница открылась заново, со своими живыми часами. Сервер с мига перехода живёт 1,5 с сам и замечает уход, потом снова берём часы в руки. */
+  async back(p) { p.hand.on.clear(); await p.gone; p.gone = null; await p.waitForLoadState('domcontentloaded'); await this.stop(p); }
+  /** Спросить страницу; ушла посреди вопроса — дождаться новой и спросить ещё раз. */
+  async ask(p, f, a) { if (p.gone) await this.back(p); try { return await p.evaluate(f, a); } catch (e) { if (!/context was destroyed|because of a navigation|Cannot find context/.test(e.message)) throw e; await this.back(p); return p.evaluate(f, a); } }
   /** 50 мс игры на сервере и обеих страницах. */
   async tick() {
     if (mine && polite && guest()) { give(); await take(); }
-    const t = performance.now(), on = await Promise.all(this.pages.map((p) => p.evaluate(() => globalThis.stand.online))); let ok = false;
+    const t = performance.now(), on = await Promise.all(this.pages.map((p) => this.ask(p, () => globalThis.stand.online))); let ok = false;
     if (on.some(Boolean)) ok = await fetch(`http://127.0.0.1:${this.beat}/tick`).then((r) => r.ok, () => false); if (this.host.exitCode !== null) throw new Error(`сервер вышел с кодом ${this.host.exitCode}`);
-    await Promise.all(this.pages.map((p, i) => p.evaluate((w) => globalThis.stand.step(w), ok && on[i]))); this.ticks++; const d = performance.now() - t; this.busy += d; if (d < this.pace) await sleep(this.pace - d);
+    await Promise.all(this.pages.map((p, i) => this.ask(p, (w) => globalThis.stand.step(w), ok && on[i]))); this.ticks++; const d = performance.now() - t; this.busy += d; if (d < this.pace) await sleep(this.pace - d);
   }
   async wait(ms) { for (let i = 0; i < Math.round(ms / TICK); i++) await this.tick(); }
   /** Пока на экране загрузка, живой игрок просто ждёт. */
-  async settle(ms = 180000) { const end = Date.now() + ms, own = this.pace; let k = 0; this.pace = TICK; /* загрузке нужно время жизни */ for (;;) { const ok = (await Promise.all(this.pages.map((p) => p.evaluate(() => globalThis.stand.idle())))).every(Boolean); k = ok ? k + 1 : 0; if (k > 6 || Date.now() > end) { this.pace = own; return k > 6; } await this.tick(); } }
+  async settle(ms = 180000) { const end = this.ticks + ms / TICK, own = this.pace; let k = 0; this.pace = TICK; /* загрузке нужно время жизни */ for (;;) { const ok = (await Promise.all(this.pages.map((p) => this.ask(p, () => globalThis.stand.idle())))).every(Boolean); k = ok ? k + 1 : 0; if (k > 6 || this.ticks > end) { this.pace = own; return k > 6; } await this.tick(); } }
+  /** Что мешает экранам ожить: одна строка на каждый, кто не готов. */
+  async stuck() { return (await Promise.all(this.pages.map((p, i) => this.ask(p, () => (globalThis.stand.idle() ? '' : `связь ${globalThis.karpaty?.net?.state?.link ?? 'не начата'}, на экране «${(document.querySelector('.load')?.checkVisibility() ? document.querySelector('.load') : document.body).innerText.replace(/\s+/g, ' ').trim().slice(0, 120)}»`)).then((v) => v && `экран ${i}: ${v}`)))).filter(Boolean).join('; '); }
   /** Действия одного экрана: отдаёт управление на каждом такте. */
   async *run(i, steps, id = 1) {
     const p = this.pages[i]; if (!p) return; const [W, H] = SIZES[i], h = p.hand, n = (ms, max = 30000) => Math.max(1, Math.round(Math.min(Number(ms) || 0, max) / TICK));

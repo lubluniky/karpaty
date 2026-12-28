@@ -27,13 +27,19 @@ func (r *Rules) quietHands() bool {
 	return false
 }
 
+// Cooldown and being down are already visible to the client. The
+// story and the ticket can block an otherwise ready hand independently.
+func (r *Rules) abilityQuiet(p *game.Player) bool {
+	return r.quietHands() || r.ticket(p.Self.Held) && !r.shown()
+}
+
 func (r *Rules) useAbility(p *game.Player) {
 	d := r.d.roster.person(p.Who)
 	if d == nil {
 		r.fail(p, "ability_choose")
 		return
 	}
-	if !r.up(p) || r.quietHands() || r.ticket(p.Self.Held) && !r.shown() {
+	if !r.up(p) || r.abilityQuiet(p) {
 		r.fail(p, "ability_quiet")
 		return
 	}
