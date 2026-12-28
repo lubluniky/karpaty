@@ -8,6 +8,7 @@ import { pairOf } from '../ui/heroes.ts';
 import type { AbilityPad, Ui } from '../ui/types.ts';
 import type { Audio } from './art.ts';
 import type { Beings } from './beings.ts';
+import { RANGER, type Gifts } from './gifts.ts';
 import type { Hero } from './hero.ts';
 import { Press, Reply, type Apart } from './press.ts';
 import { toWorld } from './train.ts';
@@ -18,9 +19,9 @@ const DOWN = 2, MEDIC = 3, KEY = 5, REACH = heroes.heroes[MEDIC - 1]!.radius;
 
 export class Ability {
   readonly press = new Press(); readonly reply = new Reply(heroes.comboWindow, heroes.comboRadius);
-  private readonly pad: AbilityPad = { who: 0, part: 1, answer: false, ready: 0, denied: 0 }; private readonly apart: Apart = { far: 1e9, aboard: false };
-  private readonly heard = { who: 0, cool: 0, coolMax: 0, free: false }; private mate = 0; private ready = 0; private asks = false;
-  constructor(private readonly net: Net, private readonly ui: Ui, private readonly audio: Audio, private readonly hero: Hero, private readonly hands: Gifted, private readonly beings: Beings) {}
+  private readonly pad: AbilityPad = { who: 0, part: 1, answer: 0, seat: 0, ready: 0, denied: 0 }; private readonly apart: Apart = { far: 1e9, aboard: false };
+  private readonly heard = { who: 0, cool: 0, coolMax: 0, free: false }; private mate = 0; private ready = 0; private asks = false; private chapter = 0;
+  constructor(private readonly net: Net, private readonly ui: Ui, private readonly audio: Audio, private readonly hero: Hero, private readonly hands: Gifted, private readonly beings: Beings, private readonly gifts: Gifts) {}
 
   private tapped = false; /** Нажать без кнопки: песочница и снимки. */ tap(): void { this.tapped = true; }
   /** После beings.update: место второго уже нынешнее. */
@@ -31,15 +32,17 @@ export class Ability {
     const friend = this.beings.mate, down = !me || (me.state & DOWN) !== 0; h.cool = s.self.cool; h.coolMax = s.self.coolMax; h.free = s.link === 'open' && !down && !s.led && !s.world.paused;
     if (it.ability || this.tapped) { this.tapped = false; this.push(friend?.e, me); }
     p.update(dt, h); if (p.ready !== this.ready) { this.ready = p.ready; this.audio.cool?.(); }
+    // Связь моргнула — вещи идут по своим часам дальше: жест не повторяем, бинт и луч остаются, сколько им положено. Новая глава начинает заново.
+    if (s.chapter !== this.chapter) { this.chapter = s.chapter; this.gifts.forget(); }
     // Окна нет ни у лежащего, ни без связи: сервер его тоже закрыл.
     if (s.link !== 'open' || down || !friend || !other || (friend.e.state & DOWN) !== 0) this.reply.shut(); else if (!s.world.paused) this.reply.update(dt);
     const a = this.apart; a.far = friend ? Math.hypot(friend.x - this.hero.at.x, friend.y - this.hero.at.y, friend.z - this.hero.at.z) : 1e9; a.aboard = !!friend && this.hero.frame > 0 && friend.e.frame > 0;
     const asks = h.free && this.reply.calls(a, p.part >= 1); if (asks !== this.asks) { this.asks = asks; this.hands.answer?.(asks); this.audio.answer?.(asks ? mine : 0); }
-    pad.who = mine; pad.part = p.part; pad.answer = asks; pad.ready = p.ready; pad.denied = p.denied; this.ui.ability?.(pad);
+    pad.who = mine; pad.part = p.part; pad.answer = asks ? this.reply.part : 0; pad.seat = friend?.e.type === 1 ? 1 : 0; pad.ready = p.ready; pad.denied = p.denied; this.ui.ability?.(pad); if (!s.world.paused) this.gifts.update(dt);
   }
   private push(friend: NetEntity | undefined, me: NetEntity | undefined): void {
     const h = this.heard, p = this.press, was = p.denied;
-    if (p.push(h)) { this.net.act({ do: Do.ability }); this.hands.ability?.(h.who, this.kind(friend, me)); this.audio.ability?.(h.who, true, null, this.hero.frame > 0); }
+    if (p.push(h)) { this.gifts.start(0, h.who); this.net.act({ do: Do.ability }); this.hands.ability?.(h.who, this.kind(friend, me)); this.audio.ability?.(h.who, true, null, this.hero.frame > 0); }
     else if (p.denied !== was) { this.audio.deny?.(); this.ui.toast('fail.ability_cool'); }
   }
   /** Второй вариант жеста: Марта тянется к другу, Орися на земле бьёт ключом о кольцо. Кому бинт, решит сервер по тому же правилу. */
@@ -49,13 +52,15 @@ export class Ability {
   }
   event(e: Event): void {
     const s = this.net.state;
-    if (e.what === What.fail && e.key.startsWith('fail.ability_')) { this.press.refuse(); this.hands.deny?.(); return; }
+    if (e.what === What.fail && e.key.startsWith('fail.ability_')) { this.press.refuse(); this.gifts.cancel(); this.hands.deny?.(); return; }
     if (e.what !== What.ability && e.what !== What.combo) return; const at = this.at(e);
-    if (e.key === 'held') { this.audio.held?.(e.what === What.combo ? 12 : e.n, at); return; }
-    if (e.key === 'burst') { this.audio.burst?.(at); return; } if (e.key === 'echo') { this.audio.echo?.(at); return; } if (e.key) return;
-    if (e.what === What.combo) { this.reply.shut(); this.audio.combo?.(e.n || pairOf(this.heard.who, this.mate), { a: this.spot(e.src), b: this.spot(e.dst), at }); return; }
+    if (e.key === 'held') { const what = e.what === What.combo ? 12 : e.n, id = e.dst || e.src; this.audio.held?.(what, at); this.gifts.held(what, id === s.me ? 0 : id === this.beings.mate?.id ? 1 : -1, e.frame, at); return; }
+    if (e.key === 'burst' || e.key === 'echo') { const hot = e.key === 'burst'; if (hot) this.audio.burst?.(at); else this.audio.echo?.(at); if (at) this.gifts.far(hot, at); return; } if (e.key) return;
+    if (e.what === What.combo) { const n = e.n || pairOf(this.heard.who, this.mate), low = this.heard.who < this.mate ? 0 : 1, a = this.spot(e.src), b = this.spot(e.dst), first = (e.src === s.me) === (low === 0); // a — тот из пары, чей номер меньше
+      this.reply.shut(); this.gifts.answer(n, low, low ? 0 : 1); this.audio.combo?.(n, { a: first ? a : b, b: first ? b : a, at }); return; }
+    if (e.n === RANGER) this.gifts.whistle(e.frame, e.at.x, e.frame || e.has & EventHas.y ? e.y : this.ground(e.at.x, e.at.z), e.at.z);
     if (e.src === s.me) return; // свой жест и звук были в миг нажатия
-    this.audio.ability?.(e.n, false, at, e.frame > 0); this.reply.hear(e.n, s.ping / 1000);
+    this.audio.ability?.(e.n, false, at, e.frame > 0); (this.beings as { gesture?(e: Event): void }).gesture?.(e); this.gifts.start(1, e.n); this.reply.hear(e.n, s.ping / 1000);
   }
   /** Репетиция (cast.ts): всё, что вещи покажут в мире, видеокарта видит до первого кадра. Кнопке показывать нечего, эффекты добавят своё. */
   stage(to: Group): void { void to; }
