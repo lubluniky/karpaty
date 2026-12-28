@@ -59,19 +59,7 @@ func rescueScene(t *testing.T, ch, who uint8) *rescueTrial {
 	}
 	mon(e).Known = 3
 	tr := &rescueTrial{Rules: r, user: p, victim: a, other: b, foe: e}
-	r.Log = func(what string, by *game.Player) {
-		switch what {
-		case "ability":
-			tr.uses++
-		case "saved":
-			if by != p {
-				t.Errorf("credited wrong seat %d", by.Hero)
-			}
-			tr.saves++
-		case "hurt":
-			tr.hits++
-		}
-	}
+	tr.observe(t)
 	for range game.Rate * 2 {
 		tr.advance(t, 1)
 		if mon(e).Wind > 0 && mon(e).Wind <= .21 && e.State&monWindup != 0 && e.Target == a.ID && mon(e).Prey == a.ID {
@@ -80,6 +68,22 @@ func rescueScene(t *testing.T, ch, who uint8) *rescueTrial {
 	}
 	t.Fatalf("no windup ch=%d mode=%d target=%d want=%d wind=%g level=%g", g.World.Chapter, mon(e).Mode, e.Target, a.ID, mon(e).Wind, e.WY-a.WY)
 	return nil
+}
+
+func (tr *rescueTrial) observe(t *testing.T) {
+	tr.Log = func(what string, by *game.Player) {
+		switch what {
+		case "ability":
+			tr.uses++
+		case "saved":
+			if by != tr.user {
+				t.Errorf("credited wrong seat %d", by.Hero)
+			}
+			tr.saves++
+		case "hurt":
+			tr.hits++
+		}
+	}
 }
 
 func (s *rescueTrial) advance(t *testing.T, n int) {
@@ -285,4 +289,48 @@ func TestRescueProtection(t *testing.T) {
 			t.Fatal("return protection consumed or credited bandage")
 		}
 	})
+}
+
+// In both controls the raised hand will miss without any intervention,
+// although the target is still within arm's reach when the key is pressed.
+func TestRescueCancelled(t *testing.T) {
+	for _, name := range []string{"left whistle", "resume"} {
+		t.Run(name, func(t *testing.T) {
+			for _, press := range []bool{false, true} {
+				var s *rescueTrial
+				if name == "resume" {
+					s = rescueScene(t, 1, stoker)
+					s.user.Paused, s.other.Paused = true, true
+					s.advance(t, 2)
+					if !s.g.World.Paused {
+						t.Fatal("did not pause")
+					}
+					s.user.Paused, s.other.Paused = false, false
+				} else {
+					r, a, b := callField(t, ranger, stoker)
+					r.g.Put(b, 0, a.X, 0, a.Z-2)
+					e := r.appear(modeCome, a.X, a.Z+1)
+					mon(e).Known = 3
+					r.g.Do(a, &proto.Act{Do: proto.DoAbility})
+					s = &rescueTrial{Rules: r, user: b, victim: a, other: a, foe: e}
+					s.advance(t, 4)
+					if mon(e).Call.Until <= r.g.Now || mon(e).Prey != a.ID || mon(e).Wind <= 0 {
+						t.Fatal("no attack at whistle")
+					}
+					r.g.Put(a, 0, a.X, 0, a.Z+1.6)
+					s.observe(t)
+				}
+				if press {
+					s.press()
+					if s.uses != 1 {
+						t.Fatal("not activated")
+					}
+				}
+				s.advance(t, game.Rate/2)
+				if s.hits != 0 || s.saves != 0 || mon(s.foe).Wind > 0 {
+					t.Fatalf("pressed=%v hits=%d saves=%d wind=%g", press, s.hits, s.saves, mon(s.foe).Wind)
+				}
+			}
+		})
+	}
 }

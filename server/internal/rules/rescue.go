@@ -24,6 +24,11 @@ type threat struct {
 // blow allows one raised hand per target. Take the snapshot before changing
 // any light, protections or targets, including those changed by an answer.
 func (r *Rules) incoming() (hits [2]threat) {
+	// An action may arrive after unpausing but before resume runs.
+	// The next Advance increments Tick before it grants return protection.
+	if r.ticked != 0 && r.g.Tick > r.ticked {
+		return hits
+	}
 	sampled := false
 	for _, e := range r.mons {
 		m := mon(e)
@@ -56,6 +61,13 @@ func (r *Rules) incoming() (hits [2]threat) {
 		sight := r.watched(&view)
 		if m.Mode == modeIn && r.driving() && (sight.lit || m.Fling) {
 			continue
+		}
+		next := r.g.Now + float64(dt)
+		if c := &m.Call; c.Until > next {
+			x, _, z := r.g.WorldOf(c.Frame, c.X, 0, c.Z)
+			if c.Freeze > next || r.freezeCall(e, c, sight, next) || !r.atCall(e, x, z) || !r.atCall(p.Entity, x, z) {
+				continue
+			}
 		}
 		beam := m.Beam
 		for wind := m.Wind; wind > 0; wind -= dt {
