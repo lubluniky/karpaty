@@ -3,20 +3,21 @@ import { Quaternion, Vector3 } from 'three';
 import type { Engine } from '../engine/types.ts';
 import type { Net } from '../net/types.ts';
 import heroes from '@data/heroes.json';
-import { Kind } from '../net/proto.gen.ts';
-import type { Art, Audio, MonsterView } from './art.ts';
-import type { Beings } from './beings.ts';
+import { Anim, Kind } from '../net/proto.gen.ts';
+import type { Art, MonsterView } from './art.ts';
+import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import type { Hero } from './hero.ts';
 import { Lamp } from './lamps.ts';
 import { Duets } from './duets.ts';
-import { bound, dynamo, ember, PUFFS, SHUT, sway } from './gleam.ts';
-import { Night } from './nightfx.ts';
+import { bound, dynamo, ember, PUFFS, SHUT, shy, sway } from './gleam.ts';
 import type { Rolling } from './trainview.ts';
 
 export const STOKER = 1, RANGER = 2, MEDIC = 3, SIGNAL = 4, WARDEN = 5, RIDER = 6;
 const EMBER = 0xff7a2e, COPPER = 0xe08a45, LINEN = 0xf3eee0;
 const sec = (who: number): number => heroes.heroes[who - 1]!.duration, NARROW = 0.32, WIDE = heroes.heroes[SIGNAL - 1]!.cone! / NARROW, CLEARING = 107, FLARE = 103, LAMPLIT = 110;
+/** Стоит или идёт на своих ногах: руки свободны. Висящему за поручень ладонь к глазам не поднять. */
+const FREE = new Set<number>([Anim.idle, Anim.walk, Anim.stare, Anim.stunned, Anim.flee]);
 /** Кого манок держит за уши: идёт на звук или стоит к нему лицом. */
 const HEARS = (fx: number): boolean => fx === RANGER || fx === 108;
 /** Один из двоих: я или напарник. */
@@ -25,12 +26,12 @@ interface Vector3Like { x: number; y: number; z: number }
 interface Tip { tip?(out: Vector3): boolean; wrap?(on: boolean): void }
 export class Gifts {
   private readonly pair: readonly [Bearer, Bearer]; private readonly p = new Vector3(); private readonly up = new Vector3(0, 1, 0);
-  constructor(private readonly engine: Engine, private readonly net: Net, private readonly art: Art, private readonly beings: Beings, private readonly roll: Rolling, private readonly hero: Hero, private readonly eyes: Eyes, private readonly hands: Tip, audio: Audio) {
+  constructor(private readonly engine: Engine, private readonly net: Net, private readonly art: Art, private readonly beings: Beings, private readonly roll: Rolling, private readonly hero: Hero, private readonly eyes: Eyes, private readonly hands: Tip) {
     const one = (): Bearer => { const lamp = new Lamp(engine); lamp.color = 0xff7a2e; lamp.range = 3.4; lamp.flicker = 0.35; lamp.key = 4; return { lamp, t: Infinity, who: 0, puff: 0, fx: 0, beam: 0, wide: 0, tied: false, flash: 9, slip: 9, bolt: 0 }; }; this.pair = [one(), one()];
-    this.duets = new Duets(art, beings, roll, hero, eyes, { mouth: (i, at, way) => this.mouth(i, at, way), palm: (i, at) => { if (i && !this.beings.mate) return false; this.palm(i, at); return true; } }); this.night = new Night(engine, art, audio, beings, roll, eyes);
-    beings.lampK = (v) => this.night.lamp(v) * this.duets.lamp(v);
+    this.duets = new Duets(art, beings, roll, hero, eyes, { mouth: (i, at, way) => this.mouth(i, at, way), palm: (i, at) => { if (i && !this.beings.mate) return false; this.palm(i, at); return true; } });
+    beings.lampKs.push(this.lampK);
   }
-  private readonly duets: Duets; private readonly night: Night;
+  private readonly duets: Duets; private readonly lampK = (v: Seen): number => this.duets.lamp(v);
   /** Жест начался: 0 — мой, 1 — напарника. */
   start(side: 0 | 1, who: number): void { const b = this.pair[side]; b.t = 0; b.who = who; b.puff = 0; b.bolt = 0; if (who === SIGNAL) b.beam = sec(SIGNAL); }
   /** Связка: на просеке динамо светит ещё столько же от ответа. */
@@ -53,7 +54,7 @@ export class Gifts {
       if (own > 0 && b.who === STOKER && b.puff < PUFFS.length && b.t >= PUFFS[b.puff]!) { if (b.t < SHUT + 0.3) this.art.fx.burst(i ? 'warmth' : 'waft', this.v.copy(this.p).addScaledVector(this.up, 0.1), this.up); b.puff++; }
     }
     const lamp = this.beings.mate?.lamp; if (lamp) lamp.angle = 0.34 * this.cone(1);
-    this.dodge(); this.duets.update(dt); this.night.update(dt, s.link === 'open'); this.heads();
+    this.dodge(); this.duets.update(dt); this.heads(); this.squint();
   }
   /** Лампа вещи живёт в осях вагона: свет салона на неё места не жалеет, а сквозь стену она не светит. */
   private shine(l: Lamp, frame: number, goal: number, dt: number): void {
@@ -92,7 +93,7 @@ export class Gifts {
   private readonly call = { on: false, frame: 0, x: 0, y: 0, z: 0 }; private readonly q = new Quaternion();
   whistle(frame: number, x: number, y: number, z: number): void { const c = this.call; c.on = true; c.frame = frame; c.x = x; c.y = y + 1.5; c.z = z; }
   /** Новая глава: где свистели, больше не знаем, и головы смотрят как обычно. */
-  forget(): void { this.call.on = false; this.duets.stop(); this.night.forget(); for (const b of this.pair) { b.t = Infinity; b.beam = 0; } }
+  forget(): void { this.call.on = false; this.duets.stop(); for (const b of this.pair) { b.t = Infinity; b.beam = 0; } }
   /** Кто идёт на звук, смотрит туда, а не на нас: beings.ts только что повернул голову к камере, здесь её отпускаем. */
   private heads(): void {
     const c = this.call; if (!c.on) return; let any = false; const l = this.beings.list;
@@ -101,6 +102,8 @@ export class Gifts {
       this.p.sub(v.root.getWorldPosition(this.v)).applyQuaternion(v.root.getWorldQuaternion(this.q).invert()); m.look(this.p); }
     if (!any && this.pair[0].t > 8 && this.pair[1].t > 8) c.on = false;
   }
+  /** Кому светит в лицо, тот прикрывается: 28, 107, 113, 114. */
+  private squint(): void { const l = this.beings.list; for (let i = 0; i < l.length; i++) { const v = l[i]!; if (v.kind === Kind.monster) (v.actor as MonsterView | null)?.shade?.(FREE.has(v.e.anim & 127) ? shy(v.e.fx) : 0); } }
   private readonly v = new Vector3();
-  dispose(): void { this.beings.lampK = () => 1; this.night.dispose(); for (const b of this.pair) b.lamp.dispose(); }
+  dispose(): void { const l = this.beings.lampKs, i = l.indexOf(this.lampK); if (i >= 0) l.splice(i, 1); for (const b of this.pair) b.lamp.dispose(); }
 }
