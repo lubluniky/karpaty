@@ -1,7 +1,7 @@
 {
  "id": "mavka-stoker",
  "tris": [
-  10686,
+  10684,
   3421,
   1039
  ],
@@ -9,7 +9,7 @@
   {
    "body": 9718,
    "badge": 40,
-   "hair": 928
+   "hair": 926
   },
   {
    "body": 3011,
@@ -22,7 +22,7 @@
    "hair": 86
   }
  ],
- "bytes": 210920,
+ "bytes": 212212,
  "clips": {
   "beckon": {
    "dur": 9.2,
@@ -52,6 +52,6 @@
   "bone": "pack"
  },
  "height": 1.75,
- "of": 1398404,
- "mate": "df176f5a4e0c7bbe"
+ "of": 1396052,
+ "mate": "6e2c6da6dc0de3a1"
 }
