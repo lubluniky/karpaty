@@ -35,10 +35,10 @@
 .pad.pad-ability.closer b{color:var(--thing);opacity:1;transition:none}
 @keyframes gift-almost{0%,100%{opacity:0}35%{opacity:.75}}
 /* Он за спиной или сбоку: с той стороны на край ложится отсвет его вещи, повернулся к нему — гаснет. */
-.gift-edge{position:absolute;top:0;bottom:0;left:0;width:30%;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(ellipse 100% 62% at 0 55%,var(--thing,#ff9a4d),transparent 72%)}
-.gift-edge.right{left:auto;right:0;background:radial-gradient(ellipse 100% 62% at 100% 55%,var(--thing,#ff9a4d),transparent 72%)}
-.gift-edge.on{opacity:.42;animation:gift-edge 1.6s ease-in-out infinite}
-@keyframes gift-edge{0%,100%{opacity:.16}40%{opacity:.46}}
+.gift-edge{position:absolute;top:0;bottom:0;left:0;width:30%;pointer-events:none;opacity:0;transition:opacity .35s;background:linear-gradient(90deg,var(--thing,#ff9a4d),transparent 7%),radial-gradient(ellipse 100% 70% at 0 55%,var(--thing,#ff9a4d),transparent 70%)}
+.gift-edge.right{left:auto;right:0;background:linear-gradient(270deg,var(--thing,#ff9a4d),transparent 7%),radial-gradient(ellipse 100% 70% at 100% 55%,var(--thing,#ff9a4d),transparent 70%)}
+.gift-edge.on{opacity:.7;animation:gift-edge 1.6s ease-in-out infinite}
+@keyframes gift-edge{0%,100%{opacity:.45}40%{opacity:.95}}
 /* Рано: серая и короткий толчок вбок. */
 .pad-ability.no{animation:gift-no .45s linear 1}
 @keyframes gift-no{0%,100%{transform:none;filter:grayscale(1) brightness(.7)}20%,60%{transform:translateX(-3px);filter:grayscale(1) brightness(.7)}40%,80%{transform:translateX(3px)}}
