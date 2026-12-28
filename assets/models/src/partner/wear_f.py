@@ -145,9 +145,15 @@ def bridge(who):
             hull.append((x, y))
         H[n] = np.interp(X, *np.array(hull).T)
     up = gaussian_filter(np.maximum(gaussian_filter(H, 2.) - Z, 0), .8) * (step(Y, 1.06 * K, 1.12 * K) * step(-Y, -1.38 * K, -1.30 * K))[:, None] * step(-np.abs(X), -.145 * K, -.115 * K)[None]; d = RegularGridInterpolator((Y, X), up, bounds_error=False, fill_value=0.)(v[:, [1, 0]]); print("грудь натянута, до мм", round(float(up.max() * 1e3), 1)); v[:, 2] += np.where(m, .85 * d, 0); q["v"] = v; save(who, "jacket", **q)
-def skirt_w(h, v):
+def petti(who):
+    """Орися: нижний слой юбки. Верхний слой идёт за своей ногой, и на шаге половины расходились, как широкие брюки. Нижний держится середины между ногами и закрывает просвет тем же сукном."""
+    import os; p = f"{D}/{who}-skirt.npz"; os.path.exists(p) or skirt(who); h = human.make(who); K = h.o["height"] / 1.75; q = dict(np.load(p)); v = q["v"].astype(float); c = .010; r = np.hypot(v[:, 0], v[:, 2] - c); m = 1 - .008 / np.maximum(r, .03); v[:, 0] *= m; v[:, 2] = c + (v[:, 2] - c) * m; v[:, 1] += .012 * step(-v[:, 1], -.46 * K, -.38 * K); q["v"] = v; save(who, "petti", **q)
+def petti_w(h, v): return skirt_w(h, v, True)
+def petti_c(p0, s, al, k, e, cav, h):
+    c, r, hh = skirt_c(p0, s, al, k, e, cav, h); return c * .84, r, hh
+def skirt_w(h, v, inner=False):
     """Юбка идёт за бёдрами: спереди и сзади плавно от одной ноги к другой, колено подол не ломает, а чуть уводит. Сзади середина шире: на бегу она висит между ногами, а не расходится штанинами. У подола пальто веса те же, что у него, иначе на бегу одна ткань лезет сквозь другую."""
-    K = h.o["height"] / 1.75; y = v[:, 1]; wide = (.095 + .055 * step(-v[:, 2], .0, .06)) * K; l = step(v[:, 0] / wide, -1., 1.).astype(float); d = step(-y, -.90 * K, -.70 * K).astype(float); c = .16 * step(-y, -.50 * K, -.40 * K); t = .92 * d; A = {"hips": 1 - t, "thigh_l": t * l * (1 - c), "thigh_r": t * (1 - l) * (1 - c), "calf_l": t * l * c, "calf_r": t * (1 - l) * c}
+    K = h.o["height"] / 1.75; y = v[:, 1]; wide = (.095 + .055 * step(-v[:, 2], .0, .06)) * K; l = step(v[:, 0] / wide, -1., 1.).astype(float); d = step(-y, -.90 * K, -.70 * K).astype(float); c = .16 * step(-y, -.50 * K, -.40 * K); l, c = (np.clip(.5 + v[:, 0] / (.8 * K), 0, 1), 0 * c) if inner else (l, c); t = .92 * d; A = {"hips": 1 - t, "thigh_l": t * l * (1 - c), "thigh_r": t * (1 - l) * (1 - c), "calf_l": t * l * c, "calf_r": t * (1 - l) * c}
     hem = h.o["jacket"]["hem"] * K; m = step(y, hem - .11 * K, hem - .005); ix = np.where((sum(h.W[b] for b in ARMS) < .25) & (h.W["head"] < .2))[0]; e, i = cKDTree(h.v[ix]).query(v, k=6); w = 1 / (e + .004) ** 2; w /= w.sum(1)[:, None]; B = {b: (a[ix][i] * w).sum(1) for b, a in h.W.items()}; q = .55 + .30 * (1 - step(y, hem + .02, hem + .14))
     for s in "lr": B["hips"] = B["hips"] + (1 - q) * B[f"thigh_{s}"]; B[f"thigh_{s}"] = B[f"thigh_{s}"] * q
     return {b: A.get(b, 0) * (1 - m) + B[b] * m for b in B}
@@ -246,8 +252,11 @@ def buttons(c, r, hh, p0, k, h, xs, col, step_=.092, rad=.0105, y0=0., lo=1.02, 
         yy = ((p0[:, 1] / K - y0) % step_ - step_ / 2) * K; rr = np.hypot(p0[:, 0] - x0, yy); on = (p0[:, 2] > 0) & np.isin(k, (0, 7)) & (rr < rad) & (p0[:, 1] > lo * K) & (p0[:, 1] < hi * K); dome = np.sqrt(np.clip(1 - (rr[on] / rad) ** 2, 0, 1)); c[on] = np.array(col) * (.62 + .55 * dome)[:, None]; r[on] = .34; hh[on] = 1.2 * dome
         ring = (p0[:, 2] > 0) & np.isin(k, (0, 7)) & (rr >= rad) & (rr < rad * 1.25) & (p0[:, 1] > lo * K) & (p0[:, 1] < hi * K); c[ring] *= .55
 def scalp(p, c, h):
-    """Кожа у кромки волос: корни просвечивают мягкой тенью на 9 мм от волос. Прозрачность в игре режется жёстко, и без этой тени край шёл светлыми зубцами."""
-    v = people_hair(h)[0]; d = cKDTree(v).query(p, workers=4)[0]; t = np.exp(-(np.maximum(d - .0025, 0) / .0055) ** 2) * (.80 + .30 * noise(p, (420, 160, 420), 77, 2)); t = np.clip(t, 0, .82)[:, None] * step(p[:, 1], eyes(h)[1] + .012, eyes(h)[1] + .034)[:, None]; return c * (1 - t) + t * np.array(h.o["look"]["hair"]) * .85
+    """Кожа у кромки волос: корни просвечивают мягкой тенью на 9 мм от волос. Прозрачность в игре режется жёстко, и без этой тени край шёл светлыми зубцами. Расстояние — до поверхности зачёса, а не до его вершин: от редких вершин тень ложилась бусинами. Отдельные пряди тени не дают."""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    v, f = people_hair(h)[:2]; v = np.asarray(v, float); f = np.asarray(f); u = np.unique(np.round(v, 6), axis=0, return_inverse=True)[1].ravel(); g = u[f]; n = u.max() + 1; lb = connected_components(coo_matrix((np.ones(2 * len(g)), (np.r_[g[:, 0], g[:, 1]], np.r_[g[:, 1], g[:, 2]])), (n, n)), directed=False)[1]; f = f[np.bincount(lb)[lb[g[:, 0]]] >= 150]
+    q = v[f]; q = q[(q[:, :, 1] > eyes(h)[1] - .02).any(1)]; N = 16; ab = np.array([(a, b) for a in range(N + 1) for b in range(N + 1 - a)]) / N; s = (q[:, None, 0] + ab[None, :, :1] * (q[:, None, 1] - q[:, None, 0]) + ab[None, :, 1:] * (q[:, None, 2] - q[:, None, 0])).reshape(-1, 3)
+    d = cKDTree(s).query(p, workers=4)[0]; t = np.exp(-(np.maximum(d - .0025, 0) / .0055) ** 2) * (.74 + .30 * noise(p, (420, 160, 420), 77, 2)); t = np.clip(t, 0, .82)[:, None] * step(p[:, 1], eyes(h)[1] + .012, eyes(h)[1] + .034)[:, None]; print("тень корней: точек зачёса", len(s), "затемнено", int((t > .1).sum())); return c * (1 - t) + t * np.array(h.o["look"]["hair"]) * .85
 def people_hair(h):
     from partner import who; return who.pick(h.o["hair"])(h)
 def wool_medic(p0, s, al, k, e, cav, h):
