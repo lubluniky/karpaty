@@ -414,3 +414,19 @@ func TestListenRoad(t *testing.T) {
 		}
 	}
 }
+
+var listenRange = flag.Bool("listenrange", false, "try variable targets over -runsfrom and -runsn seeds")
+
+func TestRoadDiversity(t *testing.T) {
+	if !*listenRange {
+		t.Skip("use -listenrange to vary the fittings")
+	}
+	for i := range *runsN {
+		seed := int64(*runsBy + i)
+		for _, id := range []uint8{3, 4, 7, 8, 13, 14, 15, 16} {
+			t.Run(fmt.Sprintf("%d-%d", seed, id), func(t *testing.T) {
+				listenRun(t, id, seed, id == 7 && seed%2 == 0, "quick")
+			})
+		}
+	}
+}

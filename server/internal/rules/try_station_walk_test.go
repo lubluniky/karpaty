@@ -257,6 +257,18 @@ func (w *stationWalker) respond(t *testing.T, fx uint8, second bool, age int, va
 		return
 	}
 	if fx == 32 && second {
+		if variant == "button" {
+			if e.Fx != 78 {
+				w.call = 0
+				return
+			}
+			if w.call == 0 {
+				w.call = w.g.Tick
+			}
+			if w.presses != 0 || w.g.Tick-w.call < 6 {
+				return
+			}
+		}
 		if variant == "count" && (w.call == 0 || w.g.Tick-w.call < 48) {
 			return
 		}

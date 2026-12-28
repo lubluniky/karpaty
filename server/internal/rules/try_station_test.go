@@ -109,12 +109,12 @@ func (s stationStop) setup(t *testing.T, variant string) *Rules {
 	return r
 }
 
-// Controllers have no reference to Rules. The judge alone watches outcomes,
-// including ticks when the server keeps the encounter open without an effect.
 func stationSignal(got, want uint8) bool {
 	return got == want || want == 32 && got == 78
 }
 
+// Controllers have no reference to Rules. The judge alone watches outcomes,
+// including ticks when the server keeps the encounter open without an effect.
 func tryStation(t *testing.T, s stationStop, variant string) string {
 	r := s.setup(t, variant)
 	g := r.g
@@ -249,6 +249,9 @@ func tryStation(t *testing.T, s stationStop, variant string) string {
 		if variant == "once" && (b.presses != 1 || b.firstPress < a.firstLight || b.firstPress-a.firstLight >= 2*game.Rate) {
 			t.Error("need a genuinely early press")
 		}
+		if variant == "button" && (b.presses != 1 || readyTick == 0 || int(b.firstPress) < readyTick+6) {
+			t.Error("need a single press after seeing the exchange button")
+		}
 		if variant == "count" && b.presses != 1 {
 			t.Error("expected a single press after counting")
 		}
@@ -308,7 +311,7 @@ func TestTryStation(t *testing.T) {
 			case 2:
 				variants = append(variants, "overlap")
 			case 5:
-				variants = append(variants, "empty", "other", "once", "count", "overlap")
+				variants = append(variants, "empty", "other", "once", "count", "button", "overlap")
 			case 6:
 				variants = append(variants, "pace", "overlap")
 			case 9:
@@ -321,7 +324,7 @@ func TestTryStation(t *testing.T) {
 			t.Run(s.name+"/"+v, func(t *testing.T) {
 				result := tryStation(t, s, v)
 				totals[v+"/"+result]++
-				expect := v == "respond" || v == "late" || v == "overlap" || v == "count" || v == "pace"
+				expect := v == "respond" || v == "late" || v == "overlap" || v == "count" || v == "button" || v == "pace"
 				if (result == "won") != expect {
 					t.Errorf("%s: got %s, expected win=%v", v, result, expect)
 				}
