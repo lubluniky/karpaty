@@ -540,6 +540,7 @@ func (r *Rules) drive(dt float32) {
 func (r *Rules) halt() {
 	e := &r.s.Engine
 	r.s.Phase = proto.PhaseStop
+	r.endRideSignals()
 	for i := range r.ch.Track.Stops {
 		if s := &r.ch.Track.Stops[i]; i > r.s.Stop && e.S > s.S-25 {
 			r.s.Stop, r.s.T, r.s.Spawn = i, 0, 0
