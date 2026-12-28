@@ -73,7 +73,7 @@ type Mon struct {
 	Cover      coverMark
 	Stalk      stalkMark `json:",omitzero"`
 
-	// Hits and timely saves count even if the rush has ended.
+	// Keep the number of hits even when the rush has ended.
 	YardContacts uint8 `json:",omitzero"`
 
 	ring   bool    // only goes round the prey: there are enough of others
@@ -574,6 +574,11 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 		return false
 	}
 	m.Prey, m.Wind = p.ID, d.Windup
+	// Hold the stare after the cry on the first leg and in the yard.
+	// Keep the arm animation and the committed step at their usual speed.
+	if r.g.World.Chapter == 1 && r.stalking() || r.inYard(e) {
+		m.Wind += r.d.night.Stalk.Warning
+	}
 	// Fix the landing point at the warning. No steering after the step
 	// starts, and the normal range and wall checks still decide the hit.
 	m.Stalk.Lunge = lunge

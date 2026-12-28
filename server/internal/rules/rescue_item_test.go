@@ -379,7 +379,7 @@ func TestRescueLunge(t *testing.T) {
 					if scene == "dodge after press" {
 						g.Put(a, 0, a.X-1.6, 0, a.Z)
 					}
-					for range 10 {
+					for range 16 {
 						g.Now += float64(dt)
 						r.light()
 						r.monsters(dt)

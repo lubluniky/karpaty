@@ -44,10 +44,10 @@ type glassMode struct {
 
 type eventDef struct {
 	Cache struct {
-		Spots         [3][2]string
-		Face, Range   float32
-		Hold, Grace   float64
-		Coal, Bandage uint16
+		Spots               [3][2]string
+		Face, Range, Notice float32
+		Hold, Grace         float64
+		Coal, Bandage       uint16
 	}
 	Chest struct {
 		Range float32
@@ -66,7 +66,7 @@ type eventDef struct {
 
 func (d *eventDef) validate(all *data) error {
 	c, h, g := d.Cache, d.Heat, d.Glass
-	if c.Face <= 0 || c.Range <= 0 || c.Hold <= 0 || c.Grace < 0 || c.Coal == 0 || c.Bandage == 0 || d.Chest.Range <= 0 || d.Chest.Hold <= 0 ||
+	if c.Notice < c.Range || c.Face <= 0 || c.Range <= 0 || c.Hold <= 0 || c.Grace < 0 || c.Coal == 0 || c.Bandage == 0 || d.Chest.Range <= 0 || d.Chest.Hold <= 0 ||
 		h.Fire <= 0 || h.Range <= 0 || h.Stamina <= 0 || h.Warmth <= 0 || d.Guard <= 0 || g.Quiet <= 0 || g.Hold <= 0 || g.Rest <= 0 || g.Range <= 0 || g.Answer <= 0 ||
 		g.Calm.Time <= g.Hold || g.Hard.Time <= g.Hold || g.Calm.Damage < 1 || g.Hard.Damage < 1 {
 		return fmt.Errorf("night-events.json: missing or invalid event settings")
@@ -146,6 +146,15 @@ func (r *Rules) cacheOpen() bool {
 	return false
 }
 
+func (r *Rules) nearCache(e *game.Entity) bool {
+	for _, p := range r.g.Players {
+		if p.Frame == e.Frame && between(p.Entity, e) <= r.d.events.Cache.Notice {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Rules) cacheTick(pair bool, dt float64) {
 	s, d := &r.s.Events, &r.d.events
 	if s.Found {
@@ -180,21 +189,6 @@ func (r *Rules) cacheTick(pair bool, dt float64) {
 		}
 		return
 	}
-	if !s.Noticed {
-		s.Noticed = true
-		if !r.s.Deck.Legacy {
-			r.nightSeen(1)
-		}
-		key := "hint.night_together"
-		if r.g.World.Chapter == 1 {
-			key = "hint.night_sign"
-			if r.nameOf(e) == ids[1] {
-				key = "hint.night_stove"
-			}
-		}
-		r.emit(ev{what: proto.WhatToast, key: key})
-		r.log("night:cache", nil)
-	}
 	// The older chapter and its saves use an offset from the platform,
 	// metres from the sign built into the model. Reattach only the chosen
 	// prop, leaving the neighbouring note and the loot where they were.
@@ -206,6 +200,22 @@ func (r *Rules) cacheTick(pair bool, dt float64) {
 	}
 	e.Fx = 20
 	a, b := r.eventLight(0, e, d.Cache.Range), r.eventLight(1, e, d.Cache.Range)
+	// The glint is in the world even if neither passenger visits it.
+	if !r.s.Deck.Legacy {
+		r.nightSeen(1)
+	}
+	if !s.Noticed && r.earlyReady() && (a || b || r.nearCache(e)) {
+		s.Noticed = true
+		key := "hint.night_together"
+		if r.g.World.Chapter == 1 {
+			key = "hint.night_sign"
+			if r.nameOf(e) == ids[1] {
+				key = "hint.night_stove"
+			}
+		}
+		r.emit(ev{what: proto.WhatToast, key: key})
+		r.log("night:cache", nil)
+	}
 	if !a || !b {
 		s.Gap += dt
 		if !a && !b || r.g.World.Mode == 2 || s.Gap > d.Cache.Grace+1e-6 {
