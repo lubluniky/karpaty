@@ -1,7 +1,7 @@
 // Сделано protogen из proto/karpaty.txt. Руками не править.
 import type { R, W } from './codec.ts';
 
-export const VERSION = 4;
+export const VERSION = 5;
 
 export const Kind = { none: 0, player: 1, monster: 2, build: 3, item: 4, prop: 5 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
@@ -19,13 +19,13 @@ export const Anim = { idle: 0, walk: 1, run: 2, chop: 3, attack: 4, gather: 5, h
 export type Anim = (typeof Anim)[keyof typeof Anim];
 export const AnimNames = ['idle', 'walk', 'run', 'chop', 'attack', 'gather', 'hit', 'down', 'revive', 'warm', 'dodge', 'die', 'special', 'stunned', 'sit', 'cheer', 'build', 'crouch', 'throw', 'carry', 'stare', 'gallop', 'climb', 'hang', 'bang', 'crawl', 'stoke', 'pull', 'aim', 'shoot', 'peek', 'beckon', 'point', 'flee', 'sleep', 'wake', 'talk'] as const;
 
-export const Do = { attack: 0, use: 1, pick: 2, work: 3, craft: 4, build: 5, demolish: 6, equip: 7, drop: 8, eat: 9, revive: 10, give: 11, talk: 12, light: 13, throttle: 14, brake: 15, stoke: 16, whistle: 17, door: 18, ready: 19, emote: 20, dodge: 21, move_item: 22, throw: 23, answer: 24, pause: 25 } as const;
+export const Do = { attack: 0, use: 1, pick: 2, work: 3, craft: 4, build: 5, demolish: 6, equip: 7, drop: 8, eat: 9, revive: 10, give: 11, talk: 12, light: 13, throttle: 14, brake: 15, stoke: 16, whistle: 17, door: 18, ready: 19, emote: 20, dodge: 21, move_item: 22, throw: 23, answer: 24, pause: 25, choose: 26, mode: 27, ability: 28 } as const;
 export type Do = (typeof Do)[keyof typeof Do];
-export const DoNames = ['attack', 'use', 'pick', 'work', 'craft', 'build', 'demolish', 'equip', 'drop', 'eat', 'revive', 'give', 'talk', 'light', 'throttle', 'brake', 'stoke', 'whistle', 'door', 'ready', 'emote', 'dodge', 'move_item', 'throw', 'answer', 'pause'] as const;
+export const DoNames = ['attack', 'use', 'pick', 'work', 'craft', 'build', 'demolish', 'equip', 'drop', 'eat', 'revive', 'give', 'talk', 'light', 'throttle', 'brake', 'stoke', 'whistle', 'door', 'ready', 'emote', 'dodge', 'move_item', 'throw', 'answer', 'pause', 'choose', 'mode', 'ability'] as const;
 
-export const What = { none: 0, hit: 1, miss: 2, die: 3, spawn: 4, vanish: 5, chop: 6, pry: 7, pick: 8, craft: 9, build: 10, broke: 11, door: 12, eat: 13, heal: 14, down: 15, revive: 16, scream: 17, whisper: 18, say: 19, radio: 20, toast: 21, sound: 22, quest: 23, chapter: 24, depart: 25, arrive: 26, whistle: 27, stoke: 28, steam: 29, bang: 30, climb: 31, board: 32, fall: 33, trap: 34, shake: 35, flicker: 36, click: 37, emote: 38, gift: 39, fail: 40 } as const;
+export const What = { none: 0, hit: 1, miss: 2, die: 3, spawn: 4, vanish: 5, chop: 6, pry: 7, pick: 8, craft: 9, build: 10, broke: 11, door: 12, eat: 13, heal: 14, down: 15, revive: 16, scream: 17, whisper: 18, say: 19, radio: 20, toast: 21, sound: 22, quest: 23, chapter: 24, depart: 25, arrive: 26, whistle: 27, stoke: 28, steam: 29, bang: 30, climb: 31, board: 32, fall: 33, trap: 34, shake: 35, flicker: 36, click: 37, emote: 38, gift: 39, fail: 40, ability: 41, combo: 42 } as const;
 export type What = (typeof What)[keyof typeof What];
-export const WhatNames = ['none', 'hit', 'miss', 'die', 'spawn', 'vanish', 'chop', 'pry', 'pick', 'craft', 'build', 'broke', 'door', 'eat', 'heal', 'down', 'revive', 'scream', 'whisper', 'say', 'radio', 'toast', 'sound', 'quest', 'chapter', 'depart', 'arrive', 'whistle', 'stoke', 'steam', 'bang', 'climb', 'board', 'fall', 'trap', 'shake', 'flicker', 'click', 'emote', 'gift', 'fail'] as const;
+export const WhatNames = ['none', 'hit', 'miss', 'die', 'spawn', 'vanish', 'chop', 'pry', 'pick', 'craft', 'build', 'broke', 'door', 'eat', 'heal', 'down', 'revive', 'scream', 'whisper', 'say', 'radio', 'toast', 'sound', 'quest', 'chapter', 'depart', 'arrive', 'whistle', 'stoke', 'steam', 'bang', 'climb', 'board', 'fall', 'trap', 'shake', 'flicker', 'click', 'emote', 'gift', 'fail', 'ability', 'combo'] as const;
 
 /** Первый байт сообщения клиента. */
 export const CTag = { Hello: 1, Move: 2, Act: 3, Ping: 4 } as const;
@@ -103,9 +103,9 @@ export function readBorn(r: R, m: Born): Born {
   return m;
 }
 
-export const EntHas = { step: 1, yaw: 2, anim: 4, hp: 8, at: 16, state: 32, value: 64, target: 128, y: 256, hpMax: 512, born: 1024, pitch: 2048 } as const;
-export interface Ent { has: number; id: number; step: Step; yaw: number; anim: number; hp: number; at: Spot; state: number; value: number; target: number; y: number; hpMax: number; born: Born; pitch: number }
-export function newEnt(): Ent { return { has: 0, id: 0, step: newStep(), yaw: 0, anim: 0, hp: 0, at: newSpot(), state: 0, value: 0, target: 0, y: 0, hpMax: 0, born: newBorn(), pitch: 0 }; }
+export const EntHas = { step: 1, yaw: 2, anim: 4, hp: 8, at: 16, state: 32, value: 64, target: 128, y: 256, hpMax: 512, born: 1024, pitch: 2048, fx: 4096 } as const;
+export interface Ent { has: number; id: number; step: Step; yaw: number; anim: number; hp: number; at: Spot; state: number; value: number; target: number; y: number; hpMax: number; born: Born; pitch: number; fx: number }
+export function newEnt(): Ent { return { has: 0, id: 0, step: newStep(), yaw: 0, anim: 0, hp: 0, at: newSpot(), state: 0, value: 0, target: 0, y: 0, hpMax: 0, born: newBorn(), pitch: 0, fx: 0 }; }
 export function writeEnt(w: W, m: Ent): void {
   w.var(m.has);
   w.u16(m.id);
@@ -144,6 +144,9 @@ export function writeEnt(w: W, m: Ent): void {
   }
   if (m.has & 2048) {
     w.ang(m.pitch);
+  }
+  if (m.has & 4096) {
+    w.u8(m.fx);
   }
 }
 export function readEnt(r: R, m: Ent): Ent {
@@ -184,6 +187,9 @@ export function readEnt(r: R, m: Ent): Ent {
   }
   if (m.has & 2048) {
     m.pitch = r.ang();
+  }
+  if (m.has & 4096) {
+    m.fx = r.u8();
   }
   return m;
 }
@@ -263,8 +269,8 @@ export function readEvent(r: R, m: Event): Event {
   return m;
 }
 
-export interface World { chapter: number; phase: number; stop: number; t: number; next: number; weather: number; danger: number; power: number; flags: number; paused: boolean }
-export function newWorld(): World { return { chapter: 0, phase: 0, stop: 0, t: 0, next: 0, weather: 0, danger: 0, power: 0, flags: 0, paused: false }; }
+export interface World { chapter: number; phase: number; stop: number; t: number; next: number; weather: number; danger: number; power: number; flags: number; paused: boolean; mode: number }
+export function newWorld(): World { return { chapter: 0, phase: 0, stop: 0, t: 0, next: 0, weather: 0, danger: 0, power: 0, flags: 0, paused: false, mode: 0 }; }
 export function writeWorld(w: W, m: World): void {
   w.u8(m.chapter);
   w.u8(m.phase);
@@ -276,6 +282,7 @@ export function writeWorld(w: W, m: World): void {
   w.u8(m.power);
   w.u32(m.flags);
   w.bool(m.paused);
+  w.u8(m.mode);
 }
 export function readWorld(r: R, m: World): World {
   m.chapter = r.u8();
@@ -288,6 +295,7 @@ export function readWorld(r: R, m: World): World {
   m.power = r.u8();
   m.flags = r.u32();
   m.paused = r.bool();
+  m.mode = r.u8();
   return m;
 }
 
@@ -315,8 +323,8 @@ export function readTrain(r: R, m: Train): Train {
   return m;
 }
 
-export interface Self { hp: number; hpMax: number; stamina: number; food: number; warmth: number; held: number; effects: number; speed: number; slots: Slot[] }
-export function newSelf(): Self { return { hp: 0, hpMax: 0, stamina: 0, food: 0, warmth: 0, held: 0, effects: 0, speed: 0, slots: [] }; }
+export interface Self { hp: number; hpMax: number; stamina: number; food: number; warmth: number; held: number; effects: number; speed: number; slots: Slot[]; cool: number; coolMax: number }
+export function newSelf(): Self { return { hp: 0, hpMax: 0, stamina: 0, food: 0, warmth: 0, held: 0, effects: 0, speed: 0, slots: [], cool: 0, coolMax: 0 }; }
 export function writeSelf(w: W, m: Self): void {
   w.u16(m.hp);
   w.u16(m.hpMax);
@@ -328,6 +336,8 @@ export function writeSelf(w: W, m: Self): void {
   w.u8(m.speed);
   w.var(m.slots.length);
   for (let i = 0; i < m.slots.length; i++) writeSlot(w, m.slots[i]!);
+  w.u16(m.cool);
+  w.u16(m.coolMax);
 }
 export function readSelf(r: R, m: Self): Self {
   m.hp = r.u16();
@@ -340,6 +350,8 @@ export function readSelf(r: R, m: Self): Self {
   m.speed = r.u8();
   m.slots = [];
   for (let i = 0, n = r.count(); i < n; i++) m.slots.push(readSlot(r, newSlot()));
+  m.cool = r.u16();
+  m.coolMax = r.u16();
   return m;
 }
 
@@ -666,14 +678,16 @@ export function readRoster(r: R, m: Roster): Roster {
   return m;
 }
 
-export interface Mate { id: number; name: string; hero: number; fig: number; online: boolean }
-export function newMate(): Mate { return { id: 0, name: '', hero: 0, fig: 0, online: false }; }
+export interface Mate { id: number; name: string; hero: number; fig: number; online: boolean; who: number; eye: number }
+export function newMate(): Mate { return { id: 0, name: '', hero: 0, fig: 0, online: false, who: 0, eye: 0 }; }
 export function writeMate(w: W, m: Mate): void {
   w.u16(m.id);
   w.str(m.name);
   w.u8(m.hero);
   w.u8(m.fig);
   w.bool(m.online);
+  w.u8(m.who);
+  w.u8(m.eye);
 }
 export function readMate(r: R, m: Mate): Mate {
   m.id = r.u16();
@@ -681,6 +695,8 @@ export function readMate(r: R, m: Mate): Mate {
   m.hero = r.u8();
   m.fig = r.u8();
   m.online = r.bool();
+  m.who = r.u8();
+  m.eye = r.u8();
   return m;
 }
 
