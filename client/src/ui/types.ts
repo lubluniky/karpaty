@@ -5,10 +5,13 @@ import type { Quality } from '../engine/types.ts';
 /** Что сделает умная кнопка. icon — имя значка, key — строка в i18n. */
 export interface ActionHint { icon: string; key: string; /** Имя вещи, ключ перевода: «Підняти: сокира» */ what?: string; /** 0–1, пока держат */ progress: number; danger: boolean; /** Нечем или не из чего: кнопка серая, слова говорят, чего не хватает. */ off?: boolean; /** Доля дела числом рядом со словом. */ percent?: number }
 export interface Settings { lang: 'uk' | 'ru'; quality: Quality | 'auto'; sound: number; music: number; /** Скорость обзора, 1 — обычная. */ look: number; /** Угол обзора по вертикали, 60–85°. */ fov: number; /** Покачивание камеры на шаге, 0–1. */ bob: number; /** 0–1, обычная 0.5. Применяет вид через setBrightness. */ brightness: number; leftHanded: boolean; shake: boolean }
+export type ChooseStep = 'open' | 'light' | 'take' | 'busy' | 'back' | 'ride' | 'close';
 export interface UiHooks {
   net: Net;
   /** Нажали «Грати»: здесь же браузер разрешает звук. */
-  /** hero — куртка и место, fig — фигура (0 мужская, 1 женская): друг от друга не зависят. */ onStart(name: string, hero: number, fig: number): void;
+  /** hero — место и половина билета. Кем едет, выберут на следующем экране: ui/choose.ts. */ onStart(name: string, hero: number): void;
+  /** Экран выбора звучит: договор audio.choose. x — где человек на экране, −1…1, mate — это сделал второй. */
+  onChoose?(step: ChooseStep, who?: number, x?: number, mate?: boolean): void;
   onSettings(s: Settings): void;
   /** В крафте выбрали постройку: окно уже закрыто, игра показывает призрак. recipe — номер рецепта из net.state.recipes. */
   onBuild(recipe: number): void;
