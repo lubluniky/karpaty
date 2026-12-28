@@ -103,8 +103,5 @@ def all(r, who, only=None):
         look_ = nopack(mocap.hands(r, sit.awake(r, 0.), "rest")); moves.look(r, look_, (.75, .02, 1), neck=.45, up=(.03, 1, 0)); up_ = nopack(mocap.hands(r, sit.awake(r, .95), "rest")); moves.look(r, up_, (.22, -.20, 1), neck=.45, up=(.16, 1, .02)); K_ = [(0, slp(0)), (.35, slp(0)), (.50, blend(slp(0), up_, .16), "out"), (1.05, up_), (1.65, look_), (2.05, look_), (2.75, sits(0))]
         def wk(t): p = keys(t, K_); e = np.interp(t, [0, .45, .62, .72, .86, 1.0, 1.12, 1.3, 1.42, 1.52, 2.75], [1, 1, .62, .9, .45, .55, .12, .06, .95, 0, 0]); return nopack(lids(p, float(e)))
         out["wake"] = glb.clip(2.75, wk, loop=False)
-    try: from partner import gifts      # клипы способностей (хозяин hands)
-    except ImportError: gifts = None
-    if gifts: gifts.add(r, who, out, need)
     if pc: out["pace"] = pc
     return out

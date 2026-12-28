@@ -62,8 +62,13 @@ def swap(path, blobs):
     out += b"\0" * (-len(out) % 4); J["buffers"][0]["byteLength"] = len(out); j = json.dumps(J, ensure_ascii=False, separators=(",", ":")).encode(); j += b" " * (-len(j) % 4)
     open(path, "wb").write(struct.pack("<4sIIII", b"glTF", 2, 28 + len(j) + len(out), len(j), 0x4E4F534A) + j + struct.pack("<II", len(out), 0x004E4942) + bytes(out))
 def images(path): b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; J = json.loads(b[20:20 + n]); B = b[28 + n:]; return [B[(v := J["bufferViews"][i["bufferView"]]).get("byteOffset", 0):][:v["byteLength"]] for i in J["images"]]
+def ffmpeg():
+    """glb.mjs читает png через ffmpeg, а в образе Builder его нет. Делаем рядом такую же команду на Pillow: только этот один вызов, картинка -> rgba нужного размера."""
+    import shutil, tempfile
+    if shutil.which("ffmpeg"): return dict(os.environ)
+    d = tempfile.mkdtemp(); f = d + "/ffmpeg"; open(f, "w").write(f"#!{sys.executable}\nimport sys, re\nfrom PIL import Image\na = sys.argv; m = re.search(r'scale=(\\d+):(\\d+)', ' '.join(a)); im = Image.open(a[a.index('-i') + 1]).convert('RGBA'); s = (int(m[1]), int(m[2])); im = im if im.size == s else im.resize(s, Image.LANCZOS); sys.stdout.buffer.write(im.tobytes())\n"); os.chmod(f, 0o755); return {**os.environ, "PATH": d + ":" + os.environ["PATH"]}
 if C:      # сжатие идёт минуты, а меняются чаще клипы: готовые картинки держим по отпечатку исходных
     maps = [f"out/map-{who}-{k}.png" for k in ("color", "normal", "orm", "hair")]; key = hashlib.sha1("|".join((C, N, M)).encode() + b"".join(open(m, "rb").read() for m in maps) + open("tools/tex/glb.mjs", "rb").read()).hexdigest()[:16]; tag = f"{who}-tex-{C}-"; kept = f"{D}/{tag}{key}.pkl"
     if os.path.exists(kept): swap(o, pickle.load(open(kept, "rb"))); print("картинки из запаса", key)
-    else: subprocess.run(["node", "tools/tex/glb.mjs", o, "--color", C, "--normal", N, "--orm", M, "--from-normal", f"out/map-{who}-normal.png", "--from-orm", f"out/map-{who}-orm.png"], check=True); [os.remove(f"{D}/{f}") for f in os.listdir(D) if f.startswith(tag)]; pickle.dump(images(o), open(kept, "wb"))
+    else: subprocess.run(["node", "tools/tex/glb.mjs", o, "--color", C, "--normal", N, "--orm", M, "--from-normal", f"out/map-{who}-normal.png", "--from-orm", f"out/map-{who}-orm.png"], check=True, env=ffmpeg()); [os.remove(f"{D}/{f}") for f in os.listdir(D) if f.startswith(tag)]; pickle.dump(images(o), open(kept, "wb"))
     j = json.load(open(o[:-4] + ".json")); j["bytes"] = os.path.getsize(o); from partner import grip; j["grip"] = grip.table(o, j["height"], None); grip.save(o[:-4] + ".json", j); print("файл", j["bytes"])

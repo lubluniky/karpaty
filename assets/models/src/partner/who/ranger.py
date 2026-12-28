@@ -1,5 +1,5 @@
 """Назар, лесник, 35: мшистый брезентовый плащ, поднятый капюшон, короткая борода. Лицо сухое, обветренное, нос с горбинкой, глаза узкие."""
-WHO = dict(sex="male", age=.14, height=1.83, weight=-.10, muscle=.12, skin="middleage_caucasian_male", lines=.45, cloth=(.285, .315, .215),
+WHO = dict(sex="male", age=.14, height=1.83, weight=-.10, muscle=.12, skin="middleage_caucasian_male", lines=.45, cloth=(.300, .312, .222),
  units={"browDownLeft": .22, "browDownRight": .12, "eyeSquintLeft": .30, "eyeSquintRight": .20, "mouthPressLeft": .10, "mouthSmileRight": .06},
  face={
    "head/head-rectangular": .45, "head/head-oval": .15, "head/head-fat-decr": .30, "forehead/forehead-nubian-decr": .20, "forehead/forehead-temple-decr": .20, "eyebrows/eyebrows-trans-down": .25, "eyebrows/eyebrows-angle-down": .15,
