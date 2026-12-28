@@ -223,6 +223,11 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 		}
 		return
 	}
+	// The grace period for the first fight starts at departure, even
+	// when the radio is busy. The response clock starts at the cue.
+	if !s.Seen && r.eventPair() && (r.s.Phase == proto.PhaseRide || r.s.Phase == proto.PhaseDepart) {
+		s.Left += dt
+	}
 	if !r.earlyReady() {
 		if s.Seen {
 			r.earlyMark(id, false)
@@ -232,11 +237,6 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 	if !s.Seen {
 		if s.At == 0 {
 			s.At = span[0] + (span[1]-span[0])*r.drawNight(int(id)).Float32()
-		}
-		// As for the existing glass event, avoid the first fight. Left counts
-		// motion before the signal, then time remaining until it expires.
-		if r.s.Phase == proto.PhaseRide || r.s.Phase == proto.PhaseDepart {
-			s.Left += dt
 		}
 		if r.s.Engine.S < s.At || !r.glassQuiet() || s.Left < r.d.events.Glass.Quiet && (r.count.attackers > 0 || r.s.Night.Contact || r.fighting()) {
 			return
