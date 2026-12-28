@@ -28,9 +28,7 @@ func (r *Rules) glassQuiet() bool {
 }
 
 func (r *Rules) glassLive(w *game.Entity) bool {
-	s := &r.s.Events.Glass
-	return w.HP > 0 && w.State&buildBroken == 0 && r.glassQuiet() &&
-		max(r.s.Air.Said["asked"], r.s.Air.Said["answer"]) <= s.Until-r.glassMode().Time
+	return w.HP > 0 && w.State&buildBroken == 0 && r.glassQuiet() && r.earlyReady()
 }
 
 func (r *Rules) endGlass(w *game.Entity) {
@@ -59,23 +57,21 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 	}
 	if s.Window != 0 {
 		w := r.g.Get(s.Window)
-		if !pair || w == nil || !r.glassLive(w) {
+		if w == nil || w.HP == 0 || w.State&buildBroken != 0 || r.s.Done || r.s.Phase != proto.PhaseRide {
 			r.endGlass(w)
 			r.nightEnd(3, false)
 			r.log("night:cancel", nil)
 			return
 		}
-		// Join marks Gone before heroes() restores the player. Keep the
-		// remaining time, never an old beam, until both see the glass again.
-		for _, p := range r.g.Players {
-			if h := hero(p); h.Gone || h.back > 0 {
-				s.Until += dt
-				s.Held = 0
-				if w.Fx == 23 || w.Fx == 24 {
-					w.Fx = 0
-				}
-				return
+		// Silence, a missing seat and return grace pause the same window.
+		// Never carry half a beam or count the unattended time as a miss.
+		if !pair || !r.glassLive(w) {
+			s.Until += dt
+			s.Held = 0
+			if w.Fx == 23 || w.Fx == 24 {
+				w.Fx = 0
 			}
+			return
 		}
 		var by *game.Player
 		for i, p := range r.g.Players {
@@ -113,7 +109,7 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 		}
 		return
 	}
-	if !pair {
+	if !pair || !r.earlyReady() {
 		return
 	}
 	span := d.Track[r.g.World.Chapter-1]

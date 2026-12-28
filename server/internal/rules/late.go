@@ -184,10 +184,7 @@ func (r *Rules) lateTick(dt float32) {
 	case 10:
 		r.s.Engine.Pressure = min(r.d.train.Boiler.Pressure, r.s.Engine.Pressure+d.Reward)
 	case 11:
-		for _, u := range r.g.Players {
-			h := hero(u)
-			h.Warmth = min(r.d.Hero.Warmth, h.Warmth+d.Reward)
-		}
+		r.warmHands(d.Reward)
 	case 12:
 		r.gain(p, r.d.events.bandage, uint16(d.Reward))
 	}

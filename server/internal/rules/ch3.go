@@ -265,6 +265,10 @@ func (c *ch3) lamp() {
 		c.endPursuit()
 	}
 	if len(c.guests) > 0 && r.g.Now >= c.guestAt && !c.s.Lit {
+		// The quiet earned at the keys also applies to the scripted guests.
+		if r.s.Deck.Scene[9].Won && r.g.Now < r.s.Night.Rest {
+			return
+		}
 		if r.chosenNight() {
 			c.gallery()
 			return

@@ -483,7 +483,7 @@ func TestNightEventSchedule(t *testing.T) {
 	}
 	r.count.attackers = 0
 	slices.Reverse(r.wins)
-	saved := nightReload(t, r)
+	saved := earlyResume(t, r)
 	w := nightGlass(t, r, 1150)
 	v := nightGlass(t, saved, 1150)
 	if w.ID != v.ID {

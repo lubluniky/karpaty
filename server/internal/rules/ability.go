@@ -48,6 +48,10 @@ func (r *Rules) useAbility(p *game.Player) {
 	if !k.Practised && r.g.World.Chapter == 1 && !r.questDone("wood") {
 		cooldown = r.d.roster.PracticeCooldown
 	}
+	if k.WarmHands > 0 {
+		cooldown *= 1 - k.WarmHands/100
+		k.WarmHands = 0
+	}
 	hits := r.incoming()
 	k.Saved = false
 	k.Practised = true
@@ -192,4 +196,15 @@ func (r *Rules) skillTick() {
 		}
 		r.showSkill(p)
 	}
+}
+
+// Chapters 2 and 3 are warm already. Resting also lets each traveller
+// prepare the next use of their own item, even at full body warmth.
+func (r *Rules) warmHands(amount float32) {
+	for _, p := range r.g.Players {
+		h, k := hero(p), r.skill(p)
+		h.Warmth = min(r.d.Hero.Warmth, h.Warmth+amount)
+		k.WarmHands = max(k.WarmHands, amount)
+	}
+	r.emit(ev{what: proto.WhatToast, key: "hint.night_warm"})
 }

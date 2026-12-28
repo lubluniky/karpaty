@@ -37,7 +37,7 @@ type deckDef struct {
 func (d *deckDef) validate() error {
 	for _, i := range []int{2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16} {
 		s := d.Scene[i]
-		if s.Hold <= 0 || s.Range <= 0 || s.Time < 0 || s.Rest < 0 || s.Reward < 0 || s.Near < 0 ||
+		if (i == 7 || i == 11) && s.Reward > 25 || s.Hold <= 0 || s.Range <= 0 || s.Time < 0 || s.Rest < 0 || s.Reward < 0 || s.Near < 0 ||
 			(i == 4 || i == 7 || i == 8) && s.Time <= s.Hold ||
 			(i == 4 || i == 8 || i == 9) && s.Rest <= 0 ||
 			(i == 5 || i == 9 || i == 10 || i == 12) && s.Near <= 0 ||

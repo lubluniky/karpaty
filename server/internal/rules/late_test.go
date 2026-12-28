@@ -141,6 +141,9 @@ func TestLateStation(t *testing.T) {
 				events := 0
 				if won {
 					events++ // click on the fitting
+					if id == 11 {
+						events++
+					} // warm hands
 					if id == 12 {
 						events++ // pickup
 					}

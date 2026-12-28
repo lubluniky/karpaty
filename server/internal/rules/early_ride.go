@@ -79,14 +79,11 @@ func (r *Rules) earlyRespond(id uint8, dt float64) {
 	case 7:
 		if a.State&buildOpen == 0 {
 			if s.B != 0 {
-				// An open door can only be closed by hand, or by a restart
-				// (which leaves the ride and cancels this encounter).
-				for _, p := range r.g.Players {
-					if p.Frame == a.Frame && !r.onRoof(p.Entity) && r.reach(p, a) && r.doorsOpen(p.Frame, p.Z, a.Z) {
-						s.Held = d.Hold
-						holding = true
-					}
-				}
+				// The door was open at the signal. Closing it is the action,
+				// even from the next platform or while the radio was talking.
+				// Restarting ends the ride before this hook can run.
+				s.Held = d.Hold
+				holding = true
 			} else {
 				holding = lit(0, a) || lit(1, a)
 			}
@@ -101,10 +98,7 @@ func (r *Rules) earlyRespond(id uint8, dt float64) {
 	}
 	if s.Held >= d.Hold {
 		if id == 7 {
-			for _, p := range r.g.Players {
-				h := hero(p)
-				h.Warmth = min(r.d.Hero.Warmth, h.Warmth+d.Reward)
-			}
+			r.warmHands(d.Reward)
 		} else {
 			r.s.Night.Rest = max(r.s.Night.Rest, r.g.Now+d.Rest)
 		}
