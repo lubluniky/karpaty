@@ -11,4 +11,4 @@ WHO = dict(sex="female", age=.10, height=1.67, weight=-.12, muscle=0., skin="you
  jacket=dict(style="plain", hem=.950, ease=.040, sleeve=.024, depth=.138, collar=.044, collar_r=.080, close="buttons", rib=False, pockets=((.086, 1.040, .044, .052),), grow=.012, press=1.2, bend=14., grav=.15), waist=.176,
  parts=dict(hood=None, hat=None, pack=None, jeans="wear_f:trousers"), loose=.009, cut=None, hair="wear_f:tail", picture="wear_f:pic_medic",
  extra=[dict(name="fleece", make="wear_f:fleece", tris=620, dens=.95, weights="wear_f:fleece_w", grp=3), dict(name="bag", make="wear_f:bag", tris=960, dens=.9, weights="wear_f:bag_w", grp=4)],
- paint=dict(jacket="wear_f:wool_medic", jeans="wear_f:slacks", fleece="wear_f:fleece_c", bag="wear_f:bag_c"), tris=dict(head=2650, jacket=2250, jeans=880, boots=720))
+ scalp="wear_f:scalp", paint=dict(jacket="wear_f:wool_medic", jeans="wear_f:slacks", fleece="wear_f:fleece_c", bag="wear_f:bag_c"), tris=dict(head=2650, jacket=2250, jeans=880, boots=720))
