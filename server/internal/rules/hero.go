@@ -110,10 +110,10 @@ func (r *Rules) Join(p *game.Player, first bool) {
 	}
 	h.frame, h.px, h.pz, h.calm = p.Frame, p.X, p.Z, 99
 	p.Paused = false
-	if !first && r.s.Events.Chests {
-		r.closeChests()
-	}
 	if !first { // whoever opens the page again was away, even if nobody has noticed
+		if r.s.Events.Chests {
+			r.closeChests()
+		}
 		r.leave(p, h)
 		if r.shown() {
 			r.pocket(p)
@@ -497,6 +497,9 @@ func (r *Rules) hurt(p *game.Player, dmg float32, e *game.Entity) bool {
 	}
 	h.Seat = 0
 	r.emit(ev{what: proto.WhatHit, src: e.ID, dst: p.ID, at: p.Entity, n: int(dmg + 0.5)})
+	if ordinary {
+		r.log("ordinary", p)
+	}
 	r.log("hurt", p)
 	if r.Log != nil {
 		r.log(r.blowLine(p, h, e, dmg), p)

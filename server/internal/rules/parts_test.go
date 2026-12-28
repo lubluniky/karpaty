@@ -2,6 +2,7 @@ package rules
 
 import (
 	"math"
+	"math/bits"
 	"slices"
 	"testing"
 
@@ -307,6 +308,152 @@ func TestPartsReplace(t *testing.T) {
 			if o.Fx == 51 || fixed(o).Place == "woodbox" && o.Fx != 52 {
 				t.Fatal("stale mark after reload")
 			}
+		}
+	}
+}
+
+func TestPartsCarryWhistle(t *testing.T) {
+	r, p, _ := nightPair(t, 11, 1)
+	r.s.Deck.Parts = 1 << 5
+	r.s.Deck.Mounted[0] = 45
+	r.s.Engine.Pressure = 45
+	r.whistle(p)
+	now := r.g.Now
+	r.g.Travel(2)
+	if err := r.g.Advance(); err != nil {
+		t.Fatal(err)
+	}
+	r.s.Engine.Pressure = 45
+	r.whistle(p)
+	if r.s.Events.CabReady != now+60 || r.s.Night.Rest > 0 {
+		t.Fatal("extra rest after chapter change")
+	}
+}
+
+func TestPartsOrdinaryLog(t *testing.T) {
+	r, p, _ := nightPair(t, 11, 1)
+	var got []string
+	r.Log = func(name string, who *game.Player) {
+		if who == p && (name == "ordinary" || name == "hurt") {
+			got = append(got, name)
+		}
+	}
+	e := r.g.Spawn(proto.KindMonster, r.d.tMonster, 0, 0)
+	mon(e).Mode = modeCome
+	r.hurt(p, 1, e)
+	r.hurt(p, 1, e) // inside grace
+	hero(p).grace = 0
+	mon(e).Still = true
+	r.hurt(p, 1, e)
+	if !slices.Equal(got, []string{"ordinary", "hurt", "hurt"}) {
+		t.Fatalf("logged %v", got)
+	}
+}
+
+func TestPartsJourney(t *testing.T) {
+	r, p, q := nightPair(t, 12, 2)
+	var mask uint8
+	for chapter := uint8(1); chapter <= 4; chapter++ {
+		if chapter > 1 {
+			r.g.Travel(chapter)
+			if err := r.g.Advance(); err != nil {
+				t.Fatal(err)
+			}
+			p.Loading, q.Loading = false, false
+		}
+		switch chapter {
+		case 1:
+			r.s.Quests[r.ch.quest("wood")].Done = true
+		case 2:
+			r.s.Ch2.Open = true
+		case 4:
+			r.s.Ch4.Wait = false
+			r.s.Ch4.Stage = stageWarned
+			r.s.Stop = 1
+			r.s.Engine.S = r.ch.Track.Stops[1].S
+			r.s.Phase = proto.PhaseStop
+		}
+		for choice := 0; choice < 2; choice++ {
+			if choice == 1 {
+				if chapter == 2 {
+					break
+				}
+				r.s.Stop++
+				r.s.Engine.S = r.ch.Track.Stops[r.s.Stop].S
+				if chapter == 3 {
+					r.s.Ch3.Lit = true
+					nightTicks(r, 1)
+					if r.eventChest(2).Fx != 0 {
+						t.Fatal("during quiet scene")
+					}
+					r.s.Ch3.Lit = false
+				}
+				if chapter == 4 {
+					r.s.Ch4.Stage = stageBooth
+				}
+			}
+			hero(p).Off = true
+			nightTicks(r, 1)
+			offers := partOffer(t, r)
+			for _, fx := range offers {
+				if mask&(1<<(fx-40)) != 0 {
+					t.Fatalf("already installed: %d", fx)
+				}
+			}
+			if chapter == 3 && choice == 1 {
+				continue
+			} // keep the first one
+			e := r.eventChest(2)
+			nightAim(r, p, e)
+			nightTicks(r, 14)
+			if e.Fx != offers[0]+30 {
+				t.Fatal("not ready")
+			}
+			before := r.s.Deck.Mounted[chapter-1]
+			if before != 0 {
+				mask &^= 1 << (before - 40)
+			}
+			mask |= 1 << (offers[0] - 40)
+			use(r.g, q, e)
+			if r.s.Deck.Parts != mask || r.s.Deck.Mounted[chapter-1] != offers[0] {
+				t.Fatalf("chapter %d stop %d: got %08b, want %08b", chapter, choice, r.s.Deck.Parts, mask)
+			}
+		}
+	}
+	if bits.OnesCount8(mask) != 4 {
+		t.Fatalf("wrong count: %08b", mask)
+	}
+}
+
+func TestPartsSignals(t *testing.T) {
+	r, _, _ := nightPair(t, 11, 1)
+	places := []string{"firebox", "scheme", "woodbox", "bench", "workbench", "whistle", "clock", "coalbox"}
+	for i, name := range places {
+		r.s.Deck.Parts = 1 << i
+		nightTicks(r, 1)
+		var seen *game.Entity
+		for _, car := range r.fix[1:] {
+			for _, e := range car {
+				if e.Fx >= 50 && e.Fx <= 57 {
+					if fixed(e).Place != name || e.Fx != uint8(50+i) {
+						t.Fatalf("wrong trace for %s", name)
+					}
+					seen = e
+				}
+			}
+		}
+		if seen == nil {
+			t.Fatalf("no trace for %s", name)
+		}
+		seen.Fx = 62
+		nightTicks(r, 1)
+		if seen.Fx != 62 {
+			t.Fatal("temporary signal lost")
+		}
+		seen.Fx = 0
+		nightTicks(r, 1)
+		if seen.Fx != uint8(50+i) {
+			t.Fatal("trace not restored")
 		}
 	}
 }

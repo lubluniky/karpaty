@@ -277,7 +277,6 @@ func (r *Rules) frameGuard(e *game.Entity) bool {
 }
 
 func (r *Rules) guardFx() {
-
 	for _, g := range r.s.Events.Guards {
 		if e := r.g.Get(g.Window); e != nil {
 			if r.hasPart(41) && r.g.Now+1e-6 < g.Until {

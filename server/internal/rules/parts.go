@@ -14,7 +14,8 @@ var partPlaces = [...]string{"firebox", "scheme", "woodbox", "bench", "workbench
 func partBit(fx uint8) uint8 { return 1 << (fx - 40) }
 
 func (r *Rules) hasPart(fx uint8) bool {
-	return r.g.World.Chapter <= 4 && r.s.Deck.Parts&partBit(fx) != 0
+	return r.g.World.Chapter <= 4 && (r.s.Deck.Parts&partBit(fx) != 0 ||
+		fx == 40 && r.s.Events.Upgrade == 2 || fx == 41 && r.s.Events.Upgrade == 3)
 }
 
 // In old saves only the chosen car travelled. Chests itself did not,
@@ -125,7 +126,7 @@ func (r *Rules) chestTick(pair bool, dt float64) {
 	}
 	stop := r.partStop()
 	if !pair || stop == 0 || stop < s.Platform || stop == s.Platform && s.Taken {
-		if s.Chests {
+		if s.Chests && !s.Taken {
 			r.closeChests()
 		}
 		return
@@ -143,7 +144,7 @@ func (r *Rules) chestTick(pair bool, dt float64) {
 // or a light switch can arrive between two simulation ticks.
 func (r *Rules) lightChests(dt float64) {
 	s, d := &r.s.Events, &r.d.events.Chest
-	boxes := [4]*game.Entity{2: r.eventChest(2), 3: r.eventChest(3)}
+	boxes := [game.Frames]*game.Entity{2: r.eventChest(2), 3: r.eventChest(3)}
 	for i, fx := range s.Offer {
 		if e := boxes[i+2]; e != nil {
 			e.Fx = fx
