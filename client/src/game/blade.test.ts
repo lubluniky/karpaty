@@ -14,7 +14,12 @@ const aside = (m: readonly Part[]): boolean => new Aside().update(T, ALONG, m, K
 
 test('один у ели — полотно вдоль пропила, как было', () => { assert.ok(!aside([])); });
 test('друг справа вплотную: вдоль пропила полотно шло сквозь него, а прямо от себя — мимо', () => { for (const m of [SAWS, STANDS]) { assert.ok(aside(m)); assert.ok(!cuts(P, PAST, m, K)); } });
-test('друг по ту сторону ствола, слева поодаль или за спиной полотну не мешает', () => { for (const [x, far] of [[0.1, 2.6], [-0.6, 2.6], [0.3, -0.8], [-1.6, 0.9]] as const) assert.ok(!aside(man(x, far)), `${x}, ${far}`); });
+test('друг через ствол стоит на другом конце пилы: полотно остаётся вдоль пропила, к нему', () => {
+  const ACROSS = [part(0.17, 0.19, 0.32, -1.99), part(0.29, 0.06, 0.24, -2.35), part(0.24, 0, -0.02, -2.5)], CORNER = [part(0.17, -0.46, 0.29, -1.91), part(0.29, -0.78, 0.16, -2.09), part(0.24, -0.87, -0.12, -2.19)];
+  for (const [name, m] of Object.entries({ ACROSS, CORNER })) assert.ok(!aside(m), name);
+});
+test('друг по мою сторону, но поодаль справа: полотно всё равно отворачивается', () => { const WIDE = [part(0.17, 0.64, 0.03, -1.07), part(0.29, 0.93, -0.19, -0.95), part(0.24, 1.01, -0.48, -1.02)]; assert.ok(aside(WIDE)); assert.ok(!cuts(P, PAST, WIDE, K)); });
+test('друг за спиной или слева в стороне полотну не мешает', () => { for (const [x, far] of [[0.3, -0.8], [-1.6, 0.9]] as const) assert.ok(!aside(man(x, far)), `${x}, ${far}`); });
 test('друг качается вместе с пилой у самой границы: полотно отвернулось один раз и не мечется', () => {
   const a = new Aside(); let flips = 0, was = false; for (let i = 0; i < 600; i++) { const now = a.update(T, ALONG, man(1.15 + 0.35 * Math.sin(i / 60 * 6), 0.8), K, 1 / 60); if (now !== was) flips++; was = now; } assert.equal(flips, 1); assert.ok(was);
   let back = 0; while (a.update(T, ALONG, [], K, 1 / 60)) back++; assert.ok(back > 60 && back < 120, `ушёл — вернулось через ${back} кадров`); assert.ok(!a.on);

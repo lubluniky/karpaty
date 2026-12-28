@@ -12,7 +12,7 @@ export interface Part { at: Vector3; r: number }
 export function cuts(t: Vector3, u: Vector3, body: readonly Part[], k: number, side = SIDE): boolean {
   for (let i = 0; i <= BITS; i++) {
     const s = NEAR + (TIP - NEAR) * i / BITS, z = -(t.z + u.z * s); if (z < 0.12) continue; const x = (t.x + u.x * s) / z;
-    for (const p of body) { const far = -p.at.z; if (far < 0.15) continue; if (Math.abs(x - p.at.x / far * k) < p.r / far * k + side && far - p.r < z + CLEAR) return true; }
+    for (const p of body) { const far = -p.at.z; if (far < 0.15 || far - p.r > -t.z) continue; /* за спиной или по ту сторону ствола: там он на другом конце пилы, так и надо */ if (Math.abs(x - p.at.x / far * k) < p.r / far * k + side && far - p.r < z + CLEAR) return true; }
   }
   return false;
 }
