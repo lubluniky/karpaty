@@ -1,5 +1,5 @@
 /** Сервер понарошку, прямо в странице: поезд, напарник, ели, топка, безбилетники в окнах. Для песочниц и снимков, правил игры здесь нет. */
-import { Anim, Do, EventHas, Kind, Phase, Weather, What, newEvent, newSelf, newWorld, type Event } from '../net/proto.gen.ts';
+import { Anim, Do, EventHas, Kind, Phase, Weather, What, newEvent, newSelf, newWorld, type Event, type Mate } from '../net/proto.gen.ts';
 import type { Action, Net, NetEntity, ReplicatedState } from '../net/types.ts';
 import { railAt as railPoint, railLength, type RailPoint } from '../net/rail.ts';
 import type { World } from '../world/types.ts';
@@ -9,8 +9,8 @@ import { CARS, car, placeCar, toWorld, type Pose, type V3 } from './train.ts';
 
 const TYPES = ['', ...Object.keys(MONSTERS), ...Object.keys(BUILDS), ...Object.keys(PROPS)], ITEM = ['', ...Object.keys(ITEMS)], RECIPE = ['', ...Object.keys(RECIPES)];
 interface Mind { mode: 'watch' | 'run' | 'hang' | 'climb' | 'in' | 'back' | 'dead'; t: number; cd: number; side: number; win: NetEntity | null }
-export interface FakeOptions { passengers?: number; mate?: boolean; hero?: number; calm?: boolean; /** старт: вагон, кабина, место машиниста (вид кадра K1) или лес */ spot?: 'wagon' | 'cab' | 'driver' | 'forest' | 'seat'; /** скорость поезда на старте */ speed?: number; s?: number; night?: boolean; /** в мире дождь, иначе туман */ rain?: boolean; /** глава и рассвет 0–100 для снимков */ chapter?: number; dawn?: number; /** погода числом из Weather, главнее rain: 3 — снег */ weather?: number }
-export interface FakeNet extends Net { bind(w: World): void; readonly fake: true; readonly boiler: { fire: number; steam: number } }
+export interface FakeOptions { passengers?: number; mate?: boolean; hero?: number; /** персонажи, свой и напарника: уже выбраны */ who?: [number, number]; /** просьбу разобрали снаружи: true (способности — abilityFake.ts) */ act?: (a: Action) => boolean; calm?: boolean; /** старт: вагон, кабина, место машиниста (вид кадра K1) или лес */ spot?: 'wagon' | 'cab' | 'driver' | 'forest' | 'seat'; /** скорость поезда на старте */ speed?: number; s?: number; night?: boolean; /** в мире дождь, иначе туман */ rain?: boolean; /** глава и рассвет 0–100 для снимков */ chapter?: number; dawn?: number; /** погода числом из Weather, главнее rain: 3 — снег */ weather?: number }
+export interface FakeNet extends Net { bind(w: World): void; readonly fake: true; readonly boiler: { fire: number; steam: number }; emit(what: number, p?: Partial<Event>): void; fire(topic: string): void }
 
 export function createFakeNet(o: FakeOptions = {}): FakeNet {
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -25,7 +25,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
   const R4: RailPoint = { x: 0, y: 0, z: 0, yaw: 0, grade: 0 }, railAt = (s: number, out: V3) => { if (!world) return; railPoint(world.data.rail, s, R4); out.x = R4.x; out.y = R4.y; out.z = R4.z; };
 
   const spawn = (kind: number, name: string, frame: number, x: number, y: number, z: number, hp = 1, type = TYPES.indexOf(name)): NetEntity => {
-    const e: NetEntity = { id: next++, kind, type, typeName: name, frame, x, y, z, yaw: 0, pitch: 0, wx: 0, wy: 0, wz: 0, wyaw: 0, speed: 0, anim: 0, animSeq: 0, hp, hpMax: hp, state: 0, value: 0, target: 0, owner: 0, r: 0.35 };
+    const e: NetEntity = { id: next++, kind, type, typeName: name, frame, x, y, z, yaw: 0, pitch: 0, wx: 0, wy: 0, wz: 0, wyaw: 0, speed: 0, anim: 0, animSeq: 0, fx: 0, hp, hpMax: hp, state: 0, value: 0, target: 0, owner: 0, r: 0.35 };
     state.entities.set(e.id, e); fire('spawn', e); return e;
   };
   const vanish = (e: NetEntity) => { state.entities.delete(e.id); minds.delete(e.id); fire('vanish', e); };
@@ -55,6 +55,7 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
   // Лавка, как у сервера (rules/seat.go): сел — она в target, ушёл с места дальше 0,35 м — встал.
   const SEAT = 0.51, sit = (e: NetEntity) => { if (!me) return; const up = me.target === e.id; me.target = up ? 0 : e.id; me.state = up ? me.state & ~16 : me.state | 16; me.frame = e.frame; me.x = up ? 0 : Math.sign(e.x) * SEAT; me.z = e.z; me.yaw = e.yaw; state.place = { frame: e.frame, x: me.x, y: car(e.frame)!.floor, z: me.z, yaw: me.yaw, chapter: state.chapter }; fire('place', e.frame, me.x, state.place.y, me.z, me.yaw); };
   const act = (a: Action) => {
+    if (a.do === Do.choose) { choose(a.n ?? 0, a.item ?? 0); return; } if (a.do === Do.mode) { if ((a.n === 1 || a.n === 2) && !over()) { wd.mode = a.n; fire('world'); } return; } if (o.act?.(a)) return;
     if (!me || !world) return; const t = a.id ? state.entities.get(a.id) : undefined;
     if (a.obj !== undefined) { strike(me, a.obj); return; }
     if (a.do === Do.use && t?.typeName === 'bench') { sit(t); return; }
@@ -130,11 +131,28 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
     t.fire = Math.round(fireK); t.pressure = Math.round(steam); if (box) box.value = Math.round(fireK);
     for (let f = 1; f <= CARS; f++) placeCar(car(f)!, t.s, railAt, state.frames[f]!);
   };
+  // Выбор персонажа, как у хоста (game/choose.go). Напарник думает пару секунд; экрана нет, сразу «беру» — берёт сразу и он.
+  const row = (hero: number, name: string, who = 0): Mate => ({ id: hero, name, hero, fig: hero, online: true, who, eye: 0 }), rows: Mate[] = []; let open = false;
+  const free = (want: number): number => [want, 1, 2, 3, 4, 5, 6].find((n) => n !== rows[0]!.who) ?? 0, over = (): boolean => rows[0]!.who > 0 && !rows[0]!.eye;
+  const friend = (step: 'eye' | 'take'): void => { const m = rows[1]; if (!m || m.who || over()) return; m.eye = free(3 - m.hero); if (step === 'take') m.who = m.eye; fire('mates'); };
+  const choose = (n: number, item: number): void => {
+    const m = rows[0]; if (!m || over() || n > 6) return;
+    if (item === 0) { m.eye = n || m.who; if (!open) { open = true; wd.paused = true; setTimeout(() => friend('eye'), 1500); setTimeout(() => friend('take'), 4000); fire('world'); } }
+    else if (item === 1 && n) { if (rows[1]?.who === n) { emit(What.fail, { key: 'fail.hero_taken' }); return; } m.who = m.eye = n; if (!open) friend('take'); }
+    else if (item === 2) m.who = 0;
+    else if (item === 3 && rows.every((q) => q.who)) { for (const q of rows) q.eye = 0; open = false; wd.paused = false; fire('world'); } else return;
+    fire('mates');
+  };
+  /** Вошли: состав виден сразу, мир придёт, когда загрузится глава. */
+  const enter = (h: { name: string; hero: number }) => {
+    if (ready) return; ready = true; const type = o.hero ?? h.hero; rows.push(row(type, h.name || 'Я', o.who?.[0])); if (o.mate !== false) rows.push(row(1 - type, 'Друг', o.who?.[1]));
+    rows.forEach((m, i) => { m.id = next + i; }); state.me = next; state.mates = rows; state.link = 'open'; for (const k of ['link', 'mates', 'world']) fire(k); start();
+  };
   const start = () => {
     if (!world || !ready) return; state.entities.clear(); minds.clear(); railTick(0);
     Object.assign(self, { hp: 100, hpMax: 100, stamina: 100, food: 80, warmth: 90, held: 1, effects: 0, speed: 100 }); self.slots = Array.from({ length: HERO.slots }, () => ({ item: 0, n: 0, wear: 0 }));
     const put = (i: number, n: string, k: number) => { self.slots[i]!.item = ITEM.indexOf(n); self.slots[i]!.n = k; }; put(0, 'axe', 1); put(1, 'flashlight', 1); put(2, 'wood', 6); put(3, 'ticket', 1); put(4, 'bandage', 2);
-    const drive = o.spot === 'driver', spot = drive ? 'cab' : o.spot === 'seat' ? 'wagon' : o.spot ?? 'wagon', type = o.hero ?? 0; if (spot === 'wagon') self.held = 4; if (spot === 'cab') self.held = 0;
+    const drive = o.spot === 'driver', spot = drive ? 'cab' : o.spot === 'seat' ? 'wagon' : o.spot ?? 'wagon', type = rows[0]!.hero; if (spot === 'wagon') self.held = 4; if (spot === 'cab') self.held = 0;
     let F = spot === 'cab' ? 1 : spot === 'wagon' ? 2 : 0, x = drive ? 0.62 : 0, z = drive ? -1.86 : spot === 'cab' ? -2.2 : 0.2, y = car(Math.max(1, F))!.floor, yaw = drive ? -0.085 : 0;
     if (!F) { toWorld(state.frames[2]!, 5.5, 0, 2, L); x = L.x; z = L.z; y = 0; yaw = state.frames[2]!.yaw + 0.5; }
     me = spawn(Kind.player, '', F, x, y, z, 100, type); me.state = (drive ? 0 : 1) | (self.slots[self.held - 1]?.item ?? 0) << 8; state.me = me.id;
@@ -143,19 +161,19 @@ export function createFakeNet(o: FakeOptions = {}): FakeNet {
       const c = car(f)!; for (const q of c.fittings) { const e = spawn(Kind.build, q.id, f, q.at[0], q.at[1], q.at[2]); e.yaw = q.yaw; if (q.id === 'lamp') e.state = 1; if (q.id === 'firebox') { e.state = 1; box = e; } }
       for (const w of c.windows ?? []) spawn(Kind.build, 'window', f, w.x, w.y, w.z, BUILDS.window!.hp ?? 30).yaw = w.x > 0 ? Math.PI / 2 : -Math.PI / 2; for (const d of c.doors ?? []) { const e = spawn(Kind.build, 'door', f, d.x, c.floor, d.z, 120); e.state = 2; e.yaw = d.yaw; }
     }
-    state.mates = [{ id: me.id, name: 'Я', hero: type, fig: type, online: true }]; if (mate) state.mates.push({ id: mate.id, name: 'Друг', hero: 1 - type, fig: 1 - type, online: true });
+    rows[0]!.id = me.id; if (mate) rows[1]!.id = mate.id;
     // Ель на путях — как у сервера: в точке tree, вдоль рельсов.
     const tree = world.point('tree'); if (tree) spawn(Kind.prop, 'fallen_tree', 0, tree.x, 0, tree.z, 100).yaw = tree.yaw ?? 0;
     if (o.dawn !== undefined) spawn(Kind.prop, 'dawn', 2, 0, 1.05, 0).state = o.dawn;
-    Object.assign(wd, { chapter: o.chapter ?? 1, phase: o.speed ? Phase.ride : Phase.stop, stop: 0, t: 20, next: 600, weather: o.weather ?? (o.rain ? Weather.rain : Weather.fog), danger: 0, power: 100, flags: 0, paused: false }); state.quests = [{ id: 'ch1.wood', step: 0, n: 0, need: 12, done: false }];
-    state.link = 'open'; for (const k of ['link', 'chapter', 'mates', 'world', 'quests', 'self']) fire(k); state.place = { frame: F, x, y, z, yaw, chapter: state.chapter }; fire('place', F, x, y, z, yaw);
+    Object.assign(wd, { chapter: o.chapter ?? 1, phase: o.speed ? Phase.ride : Phase.stop, stop: 0, t: 20, next: 600, weather: o.weather ?? (o.rain ? Weather.rain : Weather.fog), danger: 0, power: 100, flags: 0, paused: open }); state.quests = [{ id: 'ch1.wood', step: 0, n: 0, need: 12, done: false }];
+    for (const k of ['chapter', 'mates', 'world', 'quests', 'self']) fire(k); state.place = { frame: F, x, y, z, yaw, chapter: state.chapter }; fire('place', F, x, y, z, yaw);
     if (o.spot === 'seat') { const q = [...state.entities.values()].filter((e) => e.typeName === 'bench' && e.frame === 2).sort((a, b) => Math.abs(a.z) - Math.abs(b.z))[0]; if (q) sit(q); }
   };
   return {
     fake: true, state, get boiler() { return { fire: fireK, steam }; },
-    bind(w: World) { world = w; start(); }, connect() { ready = true; if (state.link !== 'open') start(); }, setWorld() {},
+    bind(w: World) { world = w; start(); }, emit, fire, connect(h: { name: string; hero: number }) { enter(h); }, setWorld() {},
     update(now: number) {
-      const dt = clamp((now - last) / 1000, 0, 0.05); last = now; if (!me || !world) return; wd.t += dt; railTick(dt);
+      const dt = clamp((now - last) / 1000, 0, 0.05); last = now; if (!me || !world || open) return; wd.t += dt; railTick(dt);
       const run = (me.anim & 127) === Anim.run; self.stamina = clamp(self.stamina + (run ? -7 : 16) * dt, 0, 100); if ((calmHp -= dt) < 0) self.hp = Math.min(100, self.hp + 2 * dt); me.hp = self.hp;
       for (let i = later.length - 1; i >= 0; i--) if ((later[i]!.t -= dt) <= 0) { const f = later[i]!.f; later.splice(i, 1); f(); }
       mateTick(dt); foeTick(dt);

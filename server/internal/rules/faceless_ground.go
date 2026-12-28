@@ -386,7 +386,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		m.Around -= dt
 	}
 	speed := d.Speed.Run * (0.9 + 0.1*float32(e.Value)/255)
-	if s.lit {
+	if s.lit && e.Fx != 28 {
 		speed *= 0.35
 	}
 	p := r.playerOf(r.g.Get(m.Prey))
@@ -483,6 +483,9 @@ func (r *Rules) after(e *game.Entity, p *game.Player, speed, dt float32) {
 
 // guarded: somebody on their feet is with the fallen, or raises them already.
 func (r *Rules) guarded(p *game.Player) bool {
+	if r.linked(11) {
+		return true
+	}
 	m := r.mate(p)
 	return m != nil && r.up(m) && (hero(m).hands.on && hero(m).hands.id == p.ID || between(m.Entity, p.Entity) < 2.5)
 }

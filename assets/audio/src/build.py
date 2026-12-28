@@ -7,12 +7,12 @@ from scipy import signal
 from scipy.ndimage import minimum_filter1d
 from dsp import SR, S, db
 from reg import SOUNDS
-for m in ('train', 'foley', 'real', 'forest', 'people', 'ctl', 'empty', 'pass4', 'pass5', 'pass6', 'pass7', 'pass8', 'music'):
+for m in ('train', 'foley', 'real', 'forest', 'people', 'ctl', 'empty', 'pass4', 'pass5', 'pass6', 'pass7', 'pass8', 'heroes', 'music'):
     if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), m + '.py')):
         __import__(m)
 
 # удары и щелчки: звук обязан попасть в кадр касания
-QUICK = ('step.', 'light.', 'window.', 'wood.', 'glass.', 'axe.wood', 'axe.body', 'hand.', 'build.', 'metal.bang', 'train.joint', 'radio.click', 'fire.door', 'forest.knock', 'roof.palm', 'body.fall', 'body.hit', 'trap.', 'nail.', 'ctl.punch', 'ctl.step', 'latch', 'ratchet', 'gate', 'lever', 'clack', 'minute', 'half', 'suitcase', 'door.knock', 'clock.', 'saw', 'late.clock.', 'late.door.', 'late.suitcase', 'plate', 'cup')
+QUICK = ('step.', 'light.', 'window.', 'wood.', 'glass.', 'axe.wood', 'axe.body', 'hand.', 'build.', 'metal.bang', 'train.joint', 'radio.click', 'fire.door', 'forest.knock', 'roof.palm', 'body.fall', 'body.hit', 'trap.', 'nail.', 'ctl.punch', 'ctl.step', 'latch', 'ratchet', 'gate', 'lever', 'clack', 'minute', 'half', 'suitcase', 'door.knock', 'clock.', 'saw', 'late.clock.', 'late.door.', 'late.suitcase', 'plate', 'cup', 'warmer', 'gauze', 'key.', 'watch', 'buckle', 'dynamo', 'held.gauze', 'held.window', 'held.dodge', 'pair.bell', 'pair.saloon', 'choose.dark')
 # длинные и редкие: лежат сжатыми, каждый вариант в своём файле, движок раскрывает их по требованию
 RARE = {'loco.whistle', 'ghost.out', 'ghost.whisper', 'metal.settle', 'train.flange', 'steam.burst', 'steam.injector', 'forest.owl', 'forest.creak', 'forest.twig', 'forest.knock', 'ctl.breath', 'cloth.wrap', 'roof.nails', 'breath.down', 'lamp.flicker', 'water', 'gate', 'theme.open', 'theme.end', 'tree.fall', 'bird', 'feet', 'late.breath.glass', 'late.breath.relief', 'late.queue.ahem'}
 OUT = os.environ.get('OUT', 'out')
@@ -122,7 +122,11 @@ def make(a):
 
 def main():
     flt = sys.argv[1] if len(sys.argv) > 1 else ''
+    # ONLY=h1,h2,pair — собрать банк только из этих групп; encode.sh вложит их в общий, остальное не тронет
+    only = [g for g in os.environ.get('ONLY', '').split(',') if g]
     ids = [k for k in SOUNDS if flt in k or any(k.startswith(p) for p in flt.split(','))]
+    if only:
+        ids = [k for k in ids if SOUNDS[k]['group'] in only]
     t = time.time()
     with Pool(int(os.environ.get('JOBS', 2))) as p:
         res = p.map(one, [(k, i) for k in ids for i in range(SOUNDS[k]['n'])], chunksize=1)
@@ -169,7 +173,7 @@ def main():
             if k in d:
                 e[k] = d[k]
         sounds[id] = e
-    bank = dict(mark=MARK, files={}, sounds=sounds)
+    bank = dict(mark=MARK, files={}, sounds=sounds, **({'only': only} if only else {}))
     for k, f in files.items():
         o = np.zeros(S(f['at'] + .15))
         m = np.arange(-S(.004), S(.004)) / SR

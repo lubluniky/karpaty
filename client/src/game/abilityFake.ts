@@ -1,0 +1,55 @@
+/** Правила способностей понарошку: перезарядка, окно ответа, связка и Fx на людях и чужих. Нужны песочнице и снимкам, в игре решает server/internal/rules/hero.go. */
+import data from '@data/heroes.json';
+import { Do, Kind, What } from '../net/proto.gen.ts';
+import type { Action, NetEntity } from '../net/types.ts';
+import { pairOf } from '../ui/heroes.ts';
+import type { FakeNet } from './fakeNet.ts';
+
+interface Rule { id: number; a?: number; duration: number; radius: number; cooldown?: number; limit?: number; delay?: number }
+const HEROES = data.heroes as Rule[], PAIRS = data.pairs as Rule[], WALK = [107, 108, 113, 114];
+interface Mark { e: NetEntity; fx: number; t: number }
+/** 0 — я, 1 — напарник. */
+export type Side = 0 | 1;
+export interface Fake { readonly who: [number, number]; act(a: Action): boolean; join(net: FakeNet): void; update(dt: number): void; press(side: Side): boolean; choose(mine: number, mate: number): void; /** Перезарядки нет: жми сколько хочешь. */ free: boolean; readonly left: [number, number]; night(fx: number): void; held(what: number): void; clear(): void }
+
+export function createFake(who: [number, number]): Fake {
+  let net: FakeNet | null = null, open: { side: Side; who: number; t: number; at: { x: number; z: number }; y: number; frame: number } | null = null; const marks: Mark[] = [], later: { t: number; f: () => void }[] = [];
+  const left: [number, number] = [0, 0], man = (side: Side): NetEntity | undefined => { const s = net!.state; return side === 0 ? s.entities.get(s.me) : [...s.entities.values()].find((e) => e.kind === Kind.player && e.id !== s.me); };
+  /** Связка важнее вещи, вещь — ночной повадки: наверху самый важный из живых. */
+  const rank = (fx: number): number => (fx > 100 ? 2 : fx < 20 ? 1 : 0), show = (e: NetEntity): void => { let best = 0, r = -1; for (const m of marks) if (m.e === e && rank(m.fx) >= r) { r = rank(m.fx); best = m.fx; } e.fx = best; };
+  const mark = (e: NetEntity | undefined, fx: number, t: number): void => { if (!e) return; const was = marks.find((m) => m.e === e && m.fx === fx); if (was) was.t = Math.max(was.t, t); else marks.push({ e, fx, t }); show(e); };
+  const foes = (x: number, z: number, r: number, n = 9): NetEntity[] => [...net!.state.entities.values()].filter((e) => e.kind === Kind.monster && Math.hypot(e.wx - x, e.wz - z) <= r).sort((a, b) => Math.hypot(a.wx - x, a.wz - z) - Math.hypot(b.wx - x, b.wz - z)).slice(0, n);
+  const self = (side: Side, rule: Rule): void => { if (side !== 0 || !net) return; const c = net.state.self; c.coolMax = rule.cooldown! * 10; c.cool = fake.free ? 0 : c.coolMax; net.fire('self'); };
+  const combo = (side: Side, from: NonNullable<typeof open>): void => {
+    const n = pairOf(fake.who[side], from.who), rule = PAIRS[n - 1], a = man(side), b = man(from.side); if (!rule || !a || !b) return; net!.emit(What.combo, { src: a.id, dst: b.id, n, at: { x: a.x, z: a.z }, y: a.y, frame: a.frame });
+    for (const e of [a, b]) mark(e, 100 + n, rule.duration); const r = rule.radius || 9;
+    if (WALK.includes(100 + n)) for (const e of foes(a.wx, a.wz, r, rule.limit ?? 9)) mark(e, 100 + n, n === 14 ? rule.duration : Math.min(5, rule.duration));
+    if (rule.delay) later.push({ t: rule.delay, f: () => net!.emit(What.combo, { src: a.id, dst: b.id, n, key: n === 1 ? 'burst' : 'echo', at: from.at, y: from.y, frame: from.frame }) });
+  };
+  const fake: Fake = {
+    who, left, free: false,
+    act(a) { if (a.do !== Do.ability) return false; fake.press(0); return true; },
+    join(n) { net = n; fake.choose(who[0], who[1]); },
+    choose(mine, mate) { fake.clear(); who[0] = mine; who[1] = mate; if (!net) return; const s = net.state; for (const m of s.mates) m.who = m.id === s.me ? mine : mate; s.self.cool = s.self.coolMax = 0; net.fire('mates'); net.fire('self'); },
+    press(side) {
+      const rule = HEROES[who[side] - 1], e = net && man(side); if (!net || !rule || !e) return false; if (left[side] > 0 && !fake.free) { if (side === 0) net.emit(What.fail, { key: 'fail.ability_cool' }); return false; }
+      left[side] = rule.cooldown!; self(side, rule); const other = man(side ? 0 : 1); let on = e; if (rule.id === 3 && other && Math.hypot(other.wx - e.wx, other.wz - e.wz) <= rule.radius && other.hp <= e.hp) on = other;
+      net.emit(What.ability, { src: e.id, dst: rule.id === 3 ? on.id : 0, n: rule.id, at: { x: e.x, z: e.z }, y: e.y, frame: e.frame }); mark(on, rule.id, rule.duration); if (rule.id === 2) for (const f of foes(e.wx, e.wz, rule.radius, rule.limit)) mark(f, 2, rule.duration);
+      const near = other && (Math.hypot(other.wx - e.wx, other.wz - e.wz) <= data.comboRadius || (other.frame > 0 && e.frame > 0));
+      if (open && open.side !== side && near) { const from = open; open = null; combo(side, from); } else open = { side, who: rule.id, t: data.comboWindow, at: { x: e.x, z: e.z }, y: e.y, frame: e.frame };
+      return true;
+    },
+    update(dt) {
+      if (!net) return; const c = net.state.self; if (c.cool > 0) c.cool = Math.max(0, c.cool - dt * 10); left[0] = Math.max(0, left[0] - dt); left[1] = Math.max(0, left[1] - dt); if (open && (open.t -= dt) <= 0) open = null;
+      for (let i = marks.length - 1; i >= 0; i--) if ((marks[i]!.t -= dt) <= 0) { const m = marks.splice(i, 1)[0]!; show(m.e); } for (let i = later.length - 1; i >= 0; i--) if ((later[i]!.t -= dt) <= 0) later.splice(i, 1)[0]!.f();
+    },
+    /** Ночное событие на ближайшей подходящей вещи. */
+    night(fx) {
+      if (!net) return; const me = man(0)!, kind = fx === 28 ? null : fx === 20 ? ['stove', 'platform_sign'] : fx <= 22 ? ['crate', 'chest'] : fx <= 25 ? ['window'] : ['lamp'];
+      const e = [...net.state.entities.values()].filter((v) => (kind ? kind.includes(v.typeName) : v.kind === Kind.monster)).sort((a, b) => Math.hypot(a.wx - me.wx, a.wz - me.wz) - Math.hypot(b.wx - me.wx, b.wz - me.wz))[0]; mark(e, fx, fx === 25 ? 1 : 8);
+    },
+    held(what) { const e = net && man(0); if (e) net!.emit(what === 12 ? What.combo : What.ability, { src: e.id, dst: e.id, n: what, key: 'held', at: { x: e.x, z: e.z }, y: e.y, frame: e.frame }); },
+    clear() { for (const m of marks.splice(0)) m.e.fx = 0; later.length = 0; open = null; left[0] = left[1] = 0; },
+  };
+  return fake;
+}

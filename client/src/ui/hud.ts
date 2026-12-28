@@ -1,6 +1,6 @@
 /** Экран в игре: точка, подсказка у предмета и больше ничего. Остальное приходит, когда плохо, и уходит само. */
 import type { Net, NetEntity } from '../net/types.ts';
-import type { ActionHint } from './types.ts';
+import type { AbilityPad, ActionHint } from './types.ts';
 import { el, Flag, Num, svg, Txt } from './dom.ts';
 import { icon } from './icons.ts';
 import { onLang, t } from './i18n.ts';
@@ -9,9 +9,10 @@ import { DOWN } from './gate.ts';
 import { createAids, type Aids } from './aids.ts';
 import { createFall } from './fall.ts';
 import { nameOf } from './who.ts';
+import { HEROES } from './heroes.ts';
 import { chief, createGoal, hides, lasts, type Points, type Spot } from './goal.ts';
 
-const FAR = 28, NAMED = 20, PADS = 196;
+const FAR = 28, NAMED = 20, PADS = 196, GIFT = 100;
 /** Эти задания на виду всё время: человек ещё учится. */
 /** В кабине всё ближе полутора метров: метка рычага гаснет, только когда в прицеле он сам, а не гудок рядом. */
 const LEVER: Record<string, string | undefined> = { 'build.brake': 'act.brake', 'build.throttle': 'act.throttle', 'ui.goal.out': 'act.alight' };
@@ -20,11 +21,35 @@ const RUSH = /^(ch1\.ride\.1|ch4\.brake\.0|ch5\.light\.1)\./;
 const EARLY = /^(ch1\.(wake|radio|axe|wood|windows|steam|depart|tree)|ch3\.(mirror|lamp|sit)|ch4\.(brake|lever|board|stock|go))\b/;
 /** Пока говорит рация или её ждут, рычаги рядом молчат. */
 const BUSY: ReadonlySet<string> = new Set(['act.throttle', 'act.throttle.off', 'act.brake', 'act.brake.off', 'act.stoke', 'msg.need_wood']);
+/** Вещи шестерых силуэтом, по номеру who: грелка, манок, бинт, динамо, ключ, секундомер. Тело каждой замкнуто: по нему и видно, сколько набралось. */
+const GIFTS = ['',
+  '<path d="M6.500 10.500h11V18a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3Z"/><path d="M6.500 10.500V8a5 5 0 0 1 5-5h1a5 5 0 0 1 5 5v2.500Z"/><path d="M9.700 7.500h.01M12 6.300h.01M14.300 7.500h.01"/>',
+  '<path d="m3.500 16.500 8-8 4 4-8 8c-2.500 1-5-1.500-4-4Z"/><path d="m11.500 8.500 3.800-3.800c1.200-1.200 5.200 2.800 4 4l-3.800 3.800ZM8.500 11.500l4 4"/>',
+  '<path d="M4.500 7.500v9c0 3.300 10 3.300 10 0v-9c0 3.300-10 3.300-10 0Z"/><path d="M4.500 7.500c0-3.300 10-3.300 10 0s-10 3.300-10 0Z"/><path d="M14.500 18.500h5.500v-7h-5.500M8.500 7.500h2"/>',
+  '<path d="M3 7.500h10.500L18 5v10l-4.500-2.500H3Z"/><path d="M4.500 12.500 7 19h5l-1.500-6.500ZM20.500 7.500v5"/>',
+  '<path d="M4 4.500h16v4H4Z"/><path d="M10 8.500h4V15h-4Z"/><path d="M8.500 15h7v5.500h-7Z"/><path d="M12 17v1.500"/>',
+  '<path d="M12 7.500a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600Z"/><path d="M10.200 3h3.600v2.600h-3.600ZM17.300 6.800l1.400 1.400"/><path d="M12 11v3.300l2.200 1.300"/>'];
+/** Кнопка вещи. На касаниях она в кусте под пальцем, на клавишах и геймпаде — маленькая в том же углу. Стиль: input/style.css. */
+function createGift(root: Element) {
+  const b = el('div', 'pad pad-ability', root); b.dataset.act = 'ability'; b.style.display = 'none'; const glyph = el('span', '', b), kbd = new Txt(el('kbd', '', b)), name = new Txt(el('b', '', b)), named = new Flag(b, 'named'), asks = new Flag(b, 'asks'), empty = new Flag(b, 'empty'), gone = new Num(b, '--e', 1, '%');
+  let who = 0, ready = 0, denied = 0, left = NAMED; const once = (c: string) => { b.classList.remove('ready', 'no'); void b.offsetWidth; b.classList.add(c); };
+  const word = () => { const k = `hero.${HEROES[who]}.skill`, w = who ? t(k) : ''; name.set(w === k ? '' : w); };
+  return {
+    get on() { return who > 0; }, word,
+    set(p: AbilityPad) {
+      if (p.who !== who) { who = p.who; left = NAMED; b.style.display = who ? '' : 'none'; const s = `<svg viewBox="0 0 24 24" aria-hidden="true">${GIFTS[who] ?? ''}</svg>`; glyph.replaceChildren(svg(s, 'ic'), svg(s, 'ic full')); word(); ready = p.ready; denied = p.denied; }
+      gone.set(100 - 100 * p.part); empty.set(p.part < 1); asks.set(p.answer); if (p.part < 0.5) left = 0;
+      if (p.ready !== ready) { ready = p.ready; once('ready'); } if (p.denied !== denied) { denied = p.denied; once('no'); }
+    },
+    update(dt: number) { if (!who) return; if (left > 0) left -= dt; named.set(left > 0); kbd.set(document.documentElement.dataset.input === 'pad' ? 'RB' : 'Q'); },
+  };
+}
 export interface Hud {
   root: HTMLElement;
   readonly aids: Aids;
   update(dt: number): void;
   action(h: ActionHint | null): void;
+  ability(p: AbilityPad): void;
   marker(id: string, x: number, y: number, visible: boolean): void;
   goal(out: Spot, points?: Points): boolean;
   say(who: string, key: string, seconds?: number): void;
@@ -59,6 +84,7 @@ export function createHud(parent: Element, net: Net): Hud {
   // Подпись живёт, пока кнопку не нажали, но не дольше NAMED секунд на экране: значок удара сам себя не объясняет.
   const names: { act: string; t: Txt; on: Flag; left: number }[] = [], pad = (act: string, ic: string) => { const b = el('div', `pad pad-${act}`, pads); b.dataset.act = act; b.append(icon(ic)); if (act !== 'use' && act !== 'pause') names.push({ act, t: new Txt(el('b', '', b)), on: new Flag(b, 'named'), left: act === 'attack' ? Infinity : NAMED }); return b; };
   const use = pad('use', 'pick'); pad('attack', 'attack'); pad('crouch', 'crouch'); pad('light', 'light'); pad('bag', 'bag'); pad('pause', 'pause'); const fTk = new Flag(pad('ticket', 'ticket'), 'has'), fPeace = new Flag(root, 'peace'); // в последней главе бить некого: кнопки «Удар» нет
+  const gift = createGift(root);
   const aids = createAids(root, net), fall = createFall(root, net); const fUse = new Flag(use, 'on'), fUseD = new Flag(use, 'danger'), fUseOff = new Flag(use, 'off'); let hintPart: number | undefined;
 
   let peeked = false, hintKey = '', hintWhat: string | undefined, useIcon = 'pick', hurtK = 0, tRadio = 0, tNote = 0, tQuest = 0, qSeen = '', runK = 0, mx = NaN, my = NaN, gx = NaN, gy = NaN, mateVis = false, sayKey = '';
@@ -90,7 +116,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const goalWord = () => { const w = aim.word, v = aim.far < hides(w) || !w ? '' : t(w); if (gT.set(!v || v === w ? '' : `${v[0]!.toLowerCase()}${v.slice(1)}, ${t('ui.goal.m', { n: aim.far < 20 ? Math.round(aim.far) : Math.round(aim.far / 5) * 5 })}`)) { goalW = gS.offsetWidth / 2; gx = NaN; } };
   const named = () => { for (const n of names) n.t.set(t(`ui.pad.${n.act}`)); }; named();
   pads.addEventListener('pointerdown', (e) => { const a = (e.target as Element).closest?.('[data-act]')?.getAttribute('data-act'); for (const n of names) if (n.act === a && n.act !== 'attack') n.left = 0; }); // «Удар» подписан всегда: в бою искать его некогда
-  const off = onLang(() => { named(); hintKey = ''; if (sayKey) rT.set(t(sayKey)); qSeen = ''; fall.words(); });
+  const off = onLang(() => { named(); gift.word(); hintKey = ''; if (sayKey) rT.set(t(sayKey)); qSeen = ''; fall.words(); });
 
   const h: Hud = {
     root, aids,
@@ -105,13 +131,14 @@ export function createHud(parent: Element, net: Net): Hud {
       if (a.icon !== useIcon) { useIcon = a.icon; use.replaceChildren(icon(a.icon)); }
       vProg.set(100 - 100 * a.progress);
     },
+    ability(p) { gift.set(p); },
     marker(id, x, y, visible) {
       if (id === 'mate') { mateVis = visible; if (!visible) return; const far = fDown.on && round('mate', x, y); mEdge.set(far); mSouth.set(far && spot.y - H / 2 > 0.4 * Math.abs(spot.x - W / 2)); if (far) { x = spot.x; y = spot.y; } if (Math.abs(x - mx) + Math.abs(y - my) < 0.75) return; mx = x; my = y; }
       else if (id === 'goal') { fGoal.set(visible); if (!visible) return; goalWord(); fEdge.set(round('goal', x, y)); x = spot.x; y = spot.y; if (Math.abs(x - gx) + Math.abs(y - gy) < 0.75) return; gx = x; gy = y; }
       const w = id === 'mate' ? labelW : goalW, X = fit(x, box.l + 19, box.r - 19), S = fit(X, box.l + w, box.r - w), touch = document.documentElement.dataset.input !== 'keys', lefty = root.parentElement?.classList.contains('lefty');
       // Снизу голос и билет, в углу кнопки, сверху слова: подпись нигде под них не заходит.
       const busy = (half: number) => Math.abs(S - W / 2) < w + half; if (band >= 1000 && busy(120) && y > H / 2 - 12 && y < H / 2 + 74) y = H / 2 + 74; const top = band % 1000 > 62 && busy(W * 0.29) ? band % 1000 : 62;
-      const under = touch && (lefty ? S - w < box.l + PADS : S + w > box.r - PADS); let Y = fit(y, box.t + top, box.b - Math.max(floor, under ? 224 : 0)); if (id === 'mate') { mateX = S; mateY = Y; } else if (fMate.on && Math.abs(S - mateX) < w + labelW + 8 && Math.abs(Y - mateY) < 40) Y = mateY - 44;
+      const under = touch && (lefty ? S - w < box.l + PADS : S + w > box.r - PADS), tall2 = under && gift.on && (lefty ? S - w < box.l + GIFT : S + w > box.r - GIFT); let Y = fit(y, box.t + top, box.b - Math.max(floor, tall2 ? 286 : under ? 224 : 0)); if (id === 'mate') { mateX = S; mateY = Y; } else if (fMate.on && Math.abs(S - mateX) < w + labelW + 8 && Math.abs(Y - mateY) < 40) Y = mateY - 44;
       (id === 'mate' ? vShift : gShift).set(S - X);
       const e = at[id]; if (e) e.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`;
     },
@@ -124,7 +151,7 @@ export function createHud(parent: Element, net: Net): Hud {
     woke() { after = 3; said = false; fN.set(false); tNote = 0; late.length = 0; },
     hurt(p) { hurtK = Math.min(1, Math.max(hurtK, 0.35 + p * 0.65)); },
     update(dt) {
-      fall.update(dt); aids.update(dt); if (after > 0 && tRadio <= 0 && (after -= dt) <= 2.4 && !said) { said = true; h.toast('ui.woke'); } fTk.set(aids.hasTicket); fPeace.set(net.state.chapter === 5); for (let i = 0; i < names.length; i++) { const n = names[i]!; if (n.left > 0 && (n.act !== 'ticket' || aids.hasTicket)) n.left -= dt; n.on.set(n.left > 0); }
+      fall.update(dt); aids.update(dt); gift.update(dt); if (after > 0 && tRadio <= 0 && (after -= dt) <= 2.4 && !said) { said = true; h.toast('ui.woke'); } fTk.set(aids.hasTicket); fPeace.set(net.state.chapter === 5); for (let i = 0; i < names.length; i++) { const n = names[i]!; if (n.left > 0 && (n.act !== 'ticket' || aids.hasTicket)) n.left -= dt; n.on.set(n.left > 0); }
       const s = net.state, me = s.self, hp = me.hpMax ? me.hp / me.hpMax : 1;
       const low = Math.max(0, (0.62 - hp) / 0.62); vDim.set(low); fBad.set(hp < 0.3);
       if (hurtK > 0) hurtK = Math.max(0, hurtK - dt * 1.7); vHit.set(hurtK * hurtK);

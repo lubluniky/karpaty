@@ -21,6 +21,8 @@ export interface NetEntity {
   anim: number;
   /** Меняется, когда анимация началась заново, хотя бы и та же: тогда снова зови setState. */
   animSeq: number;
+  /** Что на нём действует: 0 ничего, 1–6 способность, 100+n связка пары n, 20–39 ночные события. Бывает у любого существа. */
+  fx: number;
   hp: number; hpMax: number; state: number; value: number; target: number; owner: number; r: number;
 }
 export type Link = 'connecting' | 'open' | 'lost' | 'refused';
@@ -41,6 +43,7 @@ export interface ReplicatedState {
   train: Train;
   /** Где сейчас мир (нули), паровоз и вагоны: ставь по ним модели и камеру того, кто внутри. */
   frames: Pose[];
+  /** self.cool убывает само, между письмами хоста: десятые доли секунды, дробное. */
   self: Self;
   quests: Quest[];
   mates: Mate[];

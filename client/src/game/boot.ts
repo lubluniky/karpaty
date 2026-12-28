@@ -15,6 +15,7 @@ import type { World } from '../world/types.ts';
 import type { Art, Audio } from './art.ts';
 import { createFakeNet, type FakeNet, type FakeOptions } from './fakeNet.ts';
 import { rehearse } from './cast.ts';
+import { early, pick } from './entry.ts';
 import { ITEMS, PROPS } from './data.ts';
 import { Game } from './game.ts';
 import { Guard } from './guard.ts';
@@ -30,7 +31,7 @@ import { again, weak } from '../net/again.ts';
 const late = import.meta.glob<Record<string, unknown>>(['../art/index.ts', '../audio/index.ts', '../input/index.ts', '../net/client.ts', '../engine/mood/index.ts', '../engine/post/index.ts']);
 const part = async (path: string): Promise<Record<string, unknown> | null> => (late[path] ? late[path]() : null);
 
-export interface BootOptions { fake?: FakeOptions; auto?: boolean; hero?: number; name?: string; quality?: Quality | 'auto'; bot?: boolean; /** мир-заглушка вместо файлов главы */ plain?: boolean }
+export interface BootOptions { fake?: FakeOptions; auto?: boolean; hero?: number; /** персонаж 1–6 для auto и bot */ who?: number; name?: string; quality?: Quality | 'auto'; bot?: boolean; /** мир-заглушка вместо файлов главы */ plain?: boolean }
 /** Загрузка сорвалась, скорее всего пропала сеть: ждём хост и начинаем заново. */
 export function comeBack(why: 'load' | 'start'): void {
   const ask = (): void => { void fetch('./stats', { cache: 'no-store' }).then((r) => { if (!r.ok || !again(why)) setTimeout(ask, r.ok ? 60e3 : 2000); }, () => setTimeout(ask, 2000)); }; setTimeout(ask, 3000);
@@ -51,8 +52,9 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   /** Открыть страницу заново; пробовали уже слишком часто — пусть решит человек, кнопкой. */
   const leave = (w: 'gl' | 'guard'): void => { if (!again(w)) ui.loading(1, 'ui.loading.failed'); };
   const Client = nc?.NetClient as (new () => Net) | undefined, fake = o.fake || !Client, net: Net = fake ? createFakeNet({ hero: o.hero, ...o.fake }) : new Client!();
-  let game: Game | null = null, started = false, join: (() => void) | null = null;
-  const start = (name: string, hero: number, fig?: number) => { if (started) return; started = true; audio.unlock(); keepAwake(true); join = () => net.connect({ name, hero, fig }); if (game) join(); };
+  let game: Game | null = null, started = false;
+  const start = (name: string, hero: number, fig?: number) => { if (started) return; started = true; audio.unlock(); keepAwake(true); net.connect({ name, hero, fig }); }; // сразу: персонажей выбирают, пока глава грузится
+  const missed = early(net); if (o.auto || o.bot) pick(net, o.who);
   type Film = NonNullable<Engine['post']> & { setBrightness?(v: number): void };
   const bright = (v: number) => (engine.post as Film | null)?.setBrightness?.(v);
   const ui = createUi(root, {
@@ -81,16 +83,16 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
     return buildWorld(fakeWorld());
   });
   earlyWorld?.catch(() => undefined);
-  ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'mustard', 'navy', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS).filter((k) => !BARE.has(k)), 'shutter'], (k, n) => ui.loading(0.15 + 0.35 * k / n)); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
+  ui.loading(0.15); const absent = await art.preloadArt(['train', 'hands', 'faceless', ...Object.keys(ITEMS), ...Object.keys(PROPS).filter((k) => !BARE.has(k)), 'shutter'], (k, n) => ui.loading(0.15 + 0.35 * k / n)); if (a) art = mixArt(art, new Set((absent as string[] | undefined) ?? [])); ui.loading(0.5);
   // Касания ловит вся страница: кнопки рисует интерфейс поверх холста.
   const input = createInput(document.body), app: App = { engine, net, ui, world: null, game: null as unknown as Game };
-  game = app.game = new Game({ engine, net, ui, input, art, audio, bot: o.bot }); game.settings(ui.settings);
-  engine.add(game); (join as (() => void) | null)?.(); // вошли раньше, чем собралась игра: место героя приходит один раз, слушать его уже есть кому
+  game = app.game = missed(() => new Game({ engine, net, ui, input, art, audio, bot: o.bot })); game.settings(ui.settings);
+  engine.add(game);
 
   const [mood, film] = await Promise.all([part('../engine/mood/index.ts'), part('../engine/post/index.ts')]), setMood = mood?.setMood as ((e: Engine, name: string, k?: number) => void) | undefined, createPost = film?.createPost as ((o: { air?: unknown }) => NonNullable<Engine['post']>) | undefined;
   let chapter = 0, busy: Promise<void> = Promise.resolve(), up = false, bare = false;
-  // Пока герой не встал на место, на экране загрузка, а не лес с висящими рукавами.
-  const waits = (): boolean => !!game && !game.placed && net.state.link === 'open' && net.state.entities.has(net.state.me);
+  // Пока герой не встал на место, а персонажей не выбрали, на экране загрузка, а не лес с висящими рукавами.
+  const waits = (): boolean => !!game && (!game.placed || game.beings.people.busy) && net.state.link === 'open' && net.state.entities.has(net.state.me);
   const show = (): void => { up = true; bare = waits(); if (bare) ui.loading(0.95, 'ui.loading.world'); else ui.loading(1); };
   const enter = async (n: number): Promise<void> => {
     if (n === chapter || !n) return; chapter = n; const old = app.world; game!.setWorld(null); game!.placed = false; if (old) { ui.loading(0.1, 'ui.loading.world'); engine.remove(old); app.world = null; }
@@ -109,7 +111,7 @@ async function build(canvas: HTMLCanvasElement, root: HTMLElement, o: BootOption
   // Картинку отняли посреди игры: слова вместо пустого экрана, мир обоих стоит, пока снова не пойдут ровные кадры.
   const blind = new Blind({ show: (k) => ui.blind(k), tell: (n) => { if (net.state.link === 'open') net.act({ do: Do.pause, n }); }, usual: () => engine.stats.frame }), card = engine.renderer.getContext();
   canvas.addEventListener('webglcontextlost', () => blind.lose()); canvas.addEventListener('webglcontextrestored', () => blind.regain()); net.on('link', () => { if (net.state.link === 'open') blind.again(); });
-  engine.add({ update(dt) { if (!blind.on && card.isContextLost()) blind.lose(); blind.frame(); art.updateArt(dt, engine.camera); if (up && game!.world && bare !== waits()) show(); ui.update(dt); } }); engine.add(new Guard(game, net, { reload: () => leave('guard') }));
+  engine.add({ update(dt) { if (!blind.on && card.isContextLost()) blind.lose(); blind.frame(); art.updateArt(dt, engine.camera); game!.beings.people.update(dt); if (up && game!.world && bare !== waits()) show(); ui.update(dt); } }); engine.add(new Guard(game, net, { reload: () => leave('guard') }));
   await rehearse(engine, game, art, chapter);
   for (const t of earlyTex.splice(0)) t.release();
   show(); audio.warmup?.(chapter); if (net.state.chapter && net.state.chapter !== chapter) { busy = enter(net.state.chapter); await busy; }

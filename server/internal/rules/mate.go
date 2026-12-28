@@ -70,6 +70,13 @@ func (r *Rules) company(dt float32) {
 		}
 		r.log("mate", me)
 	}
+	if you.Who != 0 && me.Who == 0 {
+		who := stoker
+		if you.Who == who {
+			who = ranger
+		}
+		r.g.Cast(me, who)
+	}
 	if h := r.helper; h == nil || h.p != me || h.world != r.g.Map {
 		r.helper = &helper{world: r.g.Map, yours: r.g.Now}
 		r.helper.bot = bot{g: r.g, r: r, p: me, skill: r.d.Mate.Skill, target: -1, rnd: rand.New(rand.NewSource(r.g.Rand.Int63()))}
@@ -91,6 +98,12 @@ func (h *helper) help(you *game.Player) {
 	if me.Down > 0 {
 		h.lead = false
 		return
+	}
+	// The human chooses the moment. The helper answers without interrupting
+	// work and never spends the person's ability to make a story decision.
+	if p.Who != 0 && r.up(you) && r.canAnswer(you) && r.closeEnough(p, you) &&
+		r.skill(p).Ready <= g.Now && !r.quietHands() && (!r.ticket(p.Self.Held) || r.shown()) {
+		b.do(proto.Act{Do: proto.DoAbility})
 	}
 	if y.Down > 0 && (b.foe == nil || between(p.Entity, b.foe) > 3) {
 		if b.step(you.Frame, you.X, you.Z, 1.2, true) && !me.hands.on {

@@ -9,7 +9,7 @@ WHO = dict(sex="male", age=.14, height=1.83, weight=-.10, muscle=.12, skin="midd
    "chin/chin-width-incr": .15, "chin/chin-jaw-drop-incr": .10, "cheek/l-cheek-bones-incr": .45, "cheek/r-cheek-bones-incr": .38, "cheek/l-cheek-volume-decr": .50, "cheek/r-cheek-volume-decr": .42, "ears/l-ear-scale-incr": .10,
    "asym/asym-nose-2-r": .45, "asym/asym-mouth-2-l": .30, "asym/asym-jaw-2-r": .35, "asym/asym-brown-2-l": .50, "asym/asym-eye-2-r": .30, "asym/asym-cheek-2-r": .35, "asym/asym-temple-1-l": .3},
  brow=("eyebrows/eyebrow006", (.17, .12, .08), .92), beard=dict(k=1.8, grey=.08, hair=(.17, .12, .085), face="full", cards=130, length=.019, gap=.0056),
- look=dict(knit=(.3, .3, .3), pack=(.300, .265, .190), denim=(.250, .235, .195), boot=(.180, .150, .120), line=(.17, .17, .13), eye=(.33, .38, .28), hair=(.20, .145, .10), button=(.17, .125, .08)),
- jacket=dict(style="plain", hem=.775, ease=.036, sleeve=.022, depth=.148, collar=.078, collar_r=.086, close="buttons", rib=False, pockets=((.098, .965, .062, .082), (.088, 1.255, .048, .052)), belt=1.075, grow=.024, press=0., bend=12.),
- waist=.196, parts=dict(hood="wear:hood_up", hat=None), hoodgrp=3, weights=dict(hood="wear:hood_weights"), cut="wear:hidden", hair="wear:beard", paint=dict(jacket="wear:canvas", hood="wear:canvas"),
- tris=dict(head=2350, hood=900, jacket=2700))
+ look=dict(knit=(.3, .3, .3), pack=(.300, .265, .190), denim=(.330, .290, .215), boot=(.180, .150, .120), line=(.17, .17, .13), eye=(.33, .38, .28), hair=(.20, .145, .10), button=(.17, .125, .08)),
+ jacket=dict(style="plain", hem=.775, ease=.036, sleeve=.022, depth=.160, collar=.078, collar_r=.086, close="buttons", rib=False, pockets=((.098, .965, .062, .082), (.088, 1.255, .048, .052)), belt=1.075, grow=.018, press=0., bend=12.),
+ waist=.206, parts=dict(hood="wear:hood_up", hat=None, pack=None), hoodgrp=3, weights=dict(hood="wear:hood_weights"), cut="wear:hidden", hair="wear:beard", paint=dict(jacket="wear:canvas", hood="wear:canvas", jeans="wear:trousers"), loose=.018, legs=dict(style="canvas", wide=.016, low=.150, tuck=True, bend=7., grow=.05), shaft=.205,
+ tris=dict(head=2600, hood=1250, jacket=3000))

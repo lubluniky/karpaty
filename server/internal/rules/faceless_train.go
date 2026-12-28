@@ -512,7 +512,7 @@ func (r *Rules) slip(e *game.Entity, m *Mon, d *monsterDef, dt float32) bool {
 	if porch {
 		m.Exit = 0
 	} else {
-		if o = r.g.Get(m.Exit); o == nil || o.Frame != e.Frame {
+		if o = r.g.Get(m.Exit); o == nil || o.Frame != e.Frame || r.latchOwner(o) != nil {
 			_, _, at := r.g.LocalOf(e.Frame, m.Fx, r.g.Pose[e.Frame].Y, m.Fz)
 			if m.Exit = r.exit(e, at); m.Exit == 0 {
 				return false
@@ -600,7 +600,7 @@ func (r *Rules) driving() bool { return r.s.Engine.V >= r.d.Passenger.Eject.Spee
 func (r *Rules) exit(e *game.Entity, lightZ float32) uint16 {
 	best, bs := uint16(0), float32(1e9)
 	try := func(o *game.Entity, cost float32) {
-		if o.Frame != e.Frame {
+		if o.Frame != e.Frame || r.latchOwner(o) != nil {
 			return
 		}
 		s := abs32(o.Z-e.Z) + cost
@@ -643,7 +643,7 @@ func (r *Rules) driven(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float3
 		return false
 	}
 	m.Wind, m.Beam = 0, 0
-	m.Out += dt
+	m.Out += dt * m.Light.rate()
 	if s.lit {
 		e.State |= monLit
 	}
@@ -651,7 +651,7 @@ func (r *Rules) driven(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float3
 	o := r.g.Get(m.Exit)
 	if porch {
 		o, m.Exit = nil, 0
-	} else if o == nil || o.Frame != e.Frame || o.State&buildBoarded != 0 {
+	} else if o == nil || o.Frame != e.Frame || o.State&buildBoarded != 0 || r.latchOwner(o) != nil {
 		at := float32(1e6)
 		if s.by != nil {
 			_, _, at = r.g.LocalOf(e.Frame, s.by.WX, s.by.WY, s.by.WZ)
@@ -672,7 +672,7 @@ func (r *Rules) driven(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float3
 		}
 		e.Target = o.ID // the eyes go there again and again
 	}
-	speed := b.Walk
+	speed := b.Walk * m.Light.rate()
 	if m.Fling {
 		speed = d.Speed.Run
 	}
