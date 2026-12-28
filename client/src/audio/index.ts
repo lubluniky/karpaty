@@ -290,7 +290,7 @@ function hum(who: number, pos: P3 | null, k: number, sec: number): void {
   hums.push({ l, who, till: ctx.currentTime + sec, far: !!pos, ride, x: (pos?.x ?? 0) - (ride ? me.x : 0), y: (pos?.y ?? 0) - (ride ? me.y : 0), z: (pos?.z ?? 0) - (ride ? me.z : 0) });
 }
 /** Ночные вещи стоят в вагоне долго, а поезд едет: место помним от паровоза, вдоль и поперёк хода. */
-interface Dark { n: Night; next: number; frame: number; l: Loop | null; car: boolean; x: number; y: number; z: number }
+interface Dark { n: Night; next: number; frame: number; id: number; l: Loop | null; car: boolean; x: number; y: number; z: number }
 const darks: Dark[] = [];
 function dark(d: Dark): P3 { if (d.car) { spot.x = T.x + T.dx * d.x + T.dz * d.z; spot.z = T.z + T.dz * d.x - T.dx * d.z; spot.y = T.y + d.y; } else { spot.x = d.x; spot.y = d.y; spot.z = d.z; } return spot; }
 const undark = (i: number): void => { darks[i]!.l?.end(); darks.splice(i, 1); };
@@ -465,12 +465,12 @@ export const audio = {
   deny(): void { cue(DENY, null); },
   /** Защита сработала: 3 бинт смягчил, 5 окно удержано, 6 ушли от удара, 12 (или 112) второй пульс. at — у кого. */
   held(what: number, at: P3 | null = null): void { const b = HELD[what]; if (b) cue(b, away(at)); },
-  /** Ночная вещь: fx появился или сменился, 1 — получилось, 0 — снялся или упустили. at — где вещь, по месту и узнаём, чей это fx; frame — вагон: 2 салон, 3 мастерская. */
-  night(fx: number, at: P3 | null = null, frame = 0): void {
+  /** Ночная вещь: fx появился или сменился, 1 — получилось, 0 — снялся или упустили. at — где вещь, frame — вагон: 2 салон, 3 мастерская. id — номер вещи: по нему и узнаём, чей это fx. Без номера — по месту, а оно на кривой уходит: в салоне до 0,7 м, в мастерской до 2,4. */
+  night(fx: number, at: P3 | null = null, frame = 0, id = 0): void {
     if (!at) { if (!fx) while (darks.length) undark(0); return; }
-    let best = -1, low = 1.5; for (let i = 0; i < darks.length; i++) { const q = darks[i]!, p = dark(q), d = Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z); if (d < low && (!frame || !q.frame || frame === q.frame)) { low = d; best = i; } }
+    let best = -1, low = frame === 2 ? 0.8 : 1.5; for (let i = 0; i < darks.length; i++) { const q = darks[i]!; if (id && q.id) { if (id === q.id) { best = i; break; } continue; } const p = dark(q), d = Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z); if (d < low && (!frame || !q.frame || frame === q.frame)) { low = d; best = i; } }
     if (best >= 0) undark(best); const n = dusk(fx, frame); if (!n) return; if (!n.every && !n.hold) { cue(n.beats, away(at)); return; }
-    const dx = at.x - T.x, dz = at.z - T.z, car = T.known && (Math.abs(T.v) > 0.05 || Math.abs(dx * T.dz - dz * T.dx) < 2), d: Dark = { n, next: ctx ? ctx.currentTime - 0.001 : 0, frame, l: null, car, x: at.x, y: at.y, z: at.z };
+    const dx = at.x - T.x, dz = at.z - T.z, car = T.known && (Math.abs(T.v) > 0.05 || Math.abs(dx * T.dz - dz * T.dx) < 2), d: Dark = { n, next: ctx ? ctx.currentTime - 0.001 : 0, frame, id, l: null, car, x: at.x, y: at.y, z: at.z };
     if (car) { d.x = dx * T.dx + dz * T.dz; d.z = dx * T.dz - dz * T.dx; d.y = at.y - T.y; }
     if (n.hold) { d.l = new Loop(n.hold, now_.inside! > 0.5 ? 'near' : 'world', 0.35).move(at.x, at.y, at.z).gain(1); extra.push(d.l); } darks.push(d); if (darks.length > 12) undark(0);
   },

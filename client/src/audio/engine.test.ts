@@ -52,6 +52,11 @@ test('сундук: дерево в салоне, железо в мастерс
   assert.equal(since(t, /^night\.catch$/).length, 1); assert.equal(since(t, /^night\.lid$/).length, 0); assert.ok(hold()); audio.night(1, mate, 2); live_(4); assert.ok(!hold()); assert.equal(since(t, /^night\.good$/).length, 1); live_(4); assert.equal(since(t, /^night\.good$/).length, 1);
   t = ctx.currentTime; audio.night(41, mate, 3); live_(1); assert.equal(since(t, /^night\.iron$/).length, 1); audio.night(41, mate, 2); live_(0.2); audio.night(0, mate, 3); t = ctx.currentTime + 0.1; live_(6); assert.equal(since(t, /^night\.iron$/).length, 0); assert.ok(since(t, /^night\.lid$/).length, 'сняли чужой сундук'); audio.night(0);
 });
+test('сундук и скамья в метре друг от друга — две вещи; с номером вещь узнаём и там, куда её увела кривая', () => {
+  const chest = { x: 0.7, y: 1.35, z: -3.8 }, bench = { x: 0.72, y: 1.5, z: -2.8 }; let t = ctx.currentTime; audio.night(41, chest, 2); audio.night(38, bench, 2); live_(6); assert.ok(since(t, /^night\.lid$/).length && since(t, /^night\.bench$/).length);
+  audio.night(0, bench, 2); t = ctx.currentTime + 0.1; live_(6); assert.equal(since(t, /^night\.bench$/).length, 0); assert.ok(since(t, /^night\.lid$/).length); audio.night(0);
+  audio.night(42, chest, 3, 7); audio.night(30, bench, 3, 8); live_(3); audio.night(0, { x: 3, y: 1.35, z: -3.8 }, 3, 7); t = ctx.currentTime + 0.1; live_(6); assert.equal(since(t, /^night\.iron$/).length, 0); assert.ok(since(t, /^night\.lamp$/).length); audio.night(0);
+});
 test('экран выбора: вещь под лучом зовёт, шестеро дышат, отъезд закрывает экран сам', async () => {
   audio.choose('open'); await audio.load(['choose']); live_(5); const t = ctx.currentTime; assert.ok(since(t - 5, /^sleep$/).length >= 4); audio.choose('light', 4); audio.choose('light', 4); live_(0.5); assert.equal(audio.stats().calls, 1); audio.choose('light', 0); live_(0.2); assert.equal(audio.stats().calls, 0);
   audio.choose('take', 4); live_(1); assert.equal(since(t, /^buckle$/).length, 1); audio.choose('ride'); const r = ctx.currentTime; live_(6.5); assert.ok(since(r, /^choose\.dark$/).length && since(r, /^train\.joint\.in$/).length >= 6); const z = ctx.currentTime; live_(6); assert.equal(since(z, /^sleep$/).length, 0);
