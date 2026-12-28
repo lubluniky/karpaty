@@ -186,7 +186,7 @@ func (r *Rules) platform(e *game.Entity) int {
 // Even between waves a pursuer can decide to leave the yard.
 func (r *Rules) inYard(e *game.Entity) bool {
 	return r.g.World.Chapter == 2 && r.s.Phase == proto.PhaseStop && e.Frame == 0 &&
-		r.stalkPair() && !r.hush() && !r.s.Done && mon(e).Mode == modeCome && r.ordinaryBlow(e)
+		(r.g.World.Mode != 2 || r.stalkPair()) && !r.hush() && !r.s.Done && mon(e).Mode == modeCome && r.ordinaryBlow(e)
 }
 
 func (r *Rules) yardWitness(e, o *game.Entity) bool {

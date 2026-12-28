@@ -187,6 +187,10 @@ func (r *Rules) guardImpact(p *game.Player, dmg float32, e *game.Entity) (float3
 // rush. Preserve its own response (flight, whistle, stun). Neither a
 // committed attack nor a passenger's vulnerability changes.
 func (r *Rules) loseTrail(e *game.Entity) {
+	if r.g.World.Mode != 2 {
+		r.scatterYard(e)
+		return
+	}
 	if !r.stalkPair() || !r.hardNight() {
 		return
 	}
