@@ -7,20 +7,20 @@ import { swap } from './surface.ts';
 export const GIFTS = ['', 'warmer', 'call', 'gauze', 'dynamo', 'railkey', 'watch'] as const;
 export interface Dress {
   /** Ткань, sRGB. */ cloth: number;
-  /** Узор: 0 гладко, 1 стёжка вдоль, 2 брезент, 3 ромбом. */ quilt: number;
+  /** Узор: 0 гладко, 1 стёжка вдоль, 2 брезент, 3 валики поперёк. */ quilt: number;
   /** Край рукава: цвет и ширина, м. */ hem: number; hemWide: number;
   /** Сажа и грязь у кисти, 0–1. */ soot: number;
   /** Рабочая рукавица на правой руке: цвет, 0 — голая рука. */ glove: number;
   /** Кожа: множитель цвета и рельеф. С возрастом тыл кисти суше и рельефнее. */ skin: number; age: number;
 }
 const D = (cloth: number, quilt: number, hem: number, hemWide: number, soot: number, glove: number, skin: number, age: number): Dress => ({ cloth, quilt, hem, hemWide, soot, glove, skin, age });
-export const DRESS: readonly (Dress | null)[] = [null,
-  D(0x9c7a43, 1, 0x3b2f22, 0.014, 0.85, 0x5a4a37, 0xf2e2d8, 1.25), // Остап, 47: выцветшая охра, рукавица в саже
-  D(0x565d3f, 2, 0x474d35, 0.02, 0.3, 0, 0xf6e6da, 1.0), // Назар, 35: мшистый брезент
-  D(0x6b2230, 0, 0xcbbfa8, 0.024, 0.08, 0, 0xffefe6, 0.8), // Марта, 32: бордовая, светлый край
-  D(0x55687f, 0, 0x3c4a5c, 0.016, 0.22, 0, 0xffece0, 0.7), // Левко, 26: серо-синяя
-  D(0x222c47, 0, 0x7a2434, 0.007, 0.05, 0, 0xf4e4da, 1.3), // Орися, 54: форма, вишнёвый кант
-  D(0x7d8b9b, 3, 0x9aa5b0, 0.012, 0.06, 0, 0xfff0e8, 0.85), // Ярина, 39: сизая стёжка
+export const DRESS: readonly (Dress | null)[] = [null, // ткань — та же, что у фигуры: cloth в assets/models/src/partner/who/<ключ>.py
+  D(0x99743c, 1, 0, 0, 0.7, 0x5a4a37, 0xf2e2d8, 1.25), // Остап, 47: выцветшая охра, рукавица в саже
+  D(0x4d5039, 2, 0, 0, 0.25, 0, 0xf6e6da, 1.0), // Назар, 35: болотный брезент
+  D(0x661f26, 0, 0, 0, 0.05, 0, 0xffefe6, 0.8), // Марта, 32: гладкое бордовое сукно
+  D(0x4a5867, 0, 0x3f4b59, 0.03, 0.15, 0, 0xffece0, 0.7), // Левко, 26: серо-синяя рубаха с манжетой
+  D(0x1d253c, 0, 0, 0, 0.03, 0, 0xf4e4da, 1.3), // Орися, 54: тёмно-синяя форма
+  D(0x6d7c8b, 3, 0, 0, 0.04, 0, 0xfff0e8, 0.85), // Ярина, 39: сизая куртка валиками поперёк
 ];
 
 const VERT_PARS = `#include <common>
@@ -38,14 +38,14 @@ vec2 zUv() { return vec2( atan( vRest.y, vRest.x ) * 0.048, vRest.z ); }
 /** Высота стёжки, метры: валик между строчками. */
 float zQuilt( vec2 p ) {
   if ( uCloth.w < 0.5 ) return 0.0; if ( uCloth.w > 1.5 && uCloth.w < 2.5 ) return ( sin( p.x * 5200.0 ) * sin( p.y * 5200.0 ) ) * 0.00006 + zF( p * 90.0 ) * 0.0007;
-  vec2 q = uCloth.w < 1.5 ? vec2( p.x / 0.0302, 0.5 ) : vec2( p.x + p.y * 0.8, p.x - p.y * 0.8 ) / 0.0302;
-  vec2 d = abs( fract( q ) - 0.5 ) * 2.0; float e = uCloth.w < 1.5 ? d.x : max( d.x, d.y ); return 0.0032 * sqrt( max( 0.0, 1.0 - e * e * 0.98 ) ) + zF( p * 70.0 ) * 0.0008; }`;
+  vec2 q = uCloth.w < 1.5 ? vec2( p.x / 0.0302, 0.5 ) : vec2( ( p.y + zN( p * 40.0 ) * 0.004 ) / 0.046, 0.5 );
+  vec2 d = abs( fract( q ) - 0.5 ) * 2.0; float e = d.x; return 0.0032 * sqrt( max( 0.0, 1.0 - e * e * 0.98 ) ) + zF( p * 70.0 ) * 0.0008; }`;
 const CLOTH = `#include <color_fragment>
 { vec2 p = zUv(); float hem = vRest.z - 0.036, n = zF( p * 38.0 ); vec3 own = diffuseColor.rgb; // карта ткани серая: её свет и складки оставляем
   float edge = uHem.w > 0.0 ? 1.0 - smoothstep( uHem.w - 0.0008, uHem.w + 0.0008, hem ) : 0.0; own = mix( own * uCloth.rgb, own * uHem.rgb, edge );
   if ( uCloth.w > 0.5 ) { float h = zQuilt( p ); if ( uCloth.w < 1.5 || uCloth.w > 2.5 ) own *= mix( 0.42, 1.0, smoothstep( 0.0004, 0.0017, h ) ); }
   own *= 0.86 + 0.28 * zF( p * 150.0 ) ; own = mix( own, own * 1.22 + 0.012, smoothstep( 0.52, 0.8, n ) * 0.5 ); // выцвело пятнами
-  float tab = smoothstep( 0.0006, 0.0, abs( hem - 0.052 ) - 0.0062 ); own = mix( own, uSeat.rgb * dot( diffuseColor.rgb, vec3( 0.8 ) ), tab * uSeat.w ); // нашивка цвета места
+  float tab = smoothstep( 0.0005, 0.0, abs( hem - 0.011 ) - 0.0017 ); own = mix( own, uSeat.rgb * dot( diffuseColor.rgb, vec3( 0.8 ) ), tab * uSeat.w ); // узкая полоска цвета места у манжеты
   float soot = uSoot * smoothstep( 0.30, 0.95, 1.0 - hem / 0.17 + ( n - 0.5 ) * 1.3 ); own = mix( own, vec3( 0.017, 0.014, 0.012 ), soot * 0.86 );
   diffuseColor.rgb = own; }`;
 const SKIN = `#include <color_fragment>

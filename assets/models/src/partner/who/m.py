@@ -1,0 +1,10 @@
+"""Прежний напарник, мужчина. Куртка серая, цвет даёт клиент (материал jacket)."""
+WHO = dict(sex="male", height=1.79, weight=-.15, muscle=0., skin="young_caucasian_male2", units={"browInnerUp": .42, "browDownLeft": -.08, "eyeWideLeft": .07, "eyeWideRight": .02, "mouthSmileLeft": .13, "mouthSmileRight": .19, "cheekSquintRight": .06}, face={
+   "head/head-oval": .45, "head/head-rectangular": .10, "head/head-fat-decr": .12, "forehead/forehead-temple-decr": .1, "forehead/forehead-nubian-decr": .30, "eyebrows/eyebrows-trans-backward": .45, "eyebrows/eyebrows-angle-down": .20,
+   "nose/nose-hump-incr": .26, "nose/nose-scale-depth-incr": .15, "nose/nose-width1-decr": .2, "nose/nose-width2-decr": .1, "nose/nose-scale-vert-incr": .12, "nose/nose-volume-decr": .15, "nose/nose-point-width-incr": .15,
+   "eyes/l-eye-scale-incr": .05, "eyes/r-eye-height2-decr": .02, "eyes/l-eye-bag-incr": .5, "eyes/r-eye-bag-incr": .6, "eyes/l-eye-corner2-down": .3, "eyes/r-eye-corner2-down": .22, "eyes/l-eye-eyefold-down": .25, "eyes/r-eye-eyefold-down": .42,
+   "mouth/mouth-scale-horiz-decr": .05, "mouth/mouth-upperlip-volume-decr": .25, "mouth/mouth-lowerlip-volume-decr": .05, "mouth/mouth-cupidsbow-incr": .2, "mouth/mouth-philtrum-volume-incr": .3, "mouth/mouth-laugh-lines-in": .2,
+   "chin/chin-width-decr": .30, "chin/chin-bones-decr": .25, "chin/chin-jaw-drop-decr": .15, "chin/chin-height-decr": .1, "cheek/l-cheek-bones-decr": .10, "cheek/r-cheek-bones-decr": .05, "cheek/l-cheek-volume-decr": .18, "cheek/r-cheek-volume-decr": .28,
+   "ears/l-ear-wing-incr": .35, "ears/r-ear-wing-incr": .15, "neck/neck-scale-horiz-decr": .25,
+   "asym/asym-nose-1-l": .35, "asym/asym-nose-3-r": .3, "asym/asym-mouth-1-r": .35, "asym/asym-jaw-1-l": .4, "asym/asym-brown-1-r": .5, "asym/asym-eye-4-l": .35, "asym/asym-eye-7-r": .3, "asym/asym-cheek-1-l": .45, "asym/asym-top-1-r": .3, "asym/asym-temple-1-l": .3},
+ brow=("eyebrows/eyebrow008", (.16, .105, .07), .85), legacy=True, look=dict(knit=(.300, .315, .315), pack=(.390, .385, .300), denim=(.330, .395, .490), boot=(.375, .265, .180), line=(.20, .19, .18), eye=(.36, .43, .45), hair=(.235, .165, .115)))

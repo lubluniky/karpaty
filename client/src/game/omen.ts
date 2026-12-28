@@ -33,11 +33,11 @@ export const CALL = 2.4;
 /** Отсвет: цвет, сила, радиус в метрах, блеск 0–1, размах дрожи в метрах. */
 export interface Omen { r: number; g: number; b: number; k: number; wide: number; shine: number; shake: number }
 const WARM = [1, 0.72, 0.36], COOL = [0.55, 0.78, 1], PALE = [0.92, 0.95, 1], AMBER = [1, 0.62, 0.2];
-/** shine меньше нуля: пятно ровное, с видимым краем. Так светится круг, в который надо встать. */
+/** shine меньше нуля: пятно лежит только на полу и к краю сходит. Так светится круг, в который надо встать. */
 const EDGE = -1;
-/** Как далеко за стеклом стоит тот, кого приманили светом, м; он левее ладони, она правее, и друг друга они не закрывают. */
-export const outside = (near: number): number => 0.95 - 0.62 * near;
-export const FACE = 0.1, PALM = -0.24;
+/** Как далеко за стеклом стоит тот, кого приманили светом, м: рука достаёт до стекла и издали. Он прижал левую ладонь, поэтому изнутри она всегда правее лица; у другого борта всё наоборот, вдоль вагона это знак x. */
+export const outside = (near: number): number => 0.52 - 0.2 * near;
+export const FACE = -0.1, PALM = 0.24;
 const set = (o: Omen, c: readonly number[], k: number, wide: number, shine: number, shake: number): true => { o.r = c[0]!; o.g = c[1]!; o.b = c[2]!; o.k = k; o.wide = wide; o.shine = shine; o.shake = shake; return true; };
 const beat = (t: number, every: number): number => drum(t % every);
 /** Вид самой вещи; false — этот признак живёт в стекле или в лампе, отсвета у вещи нет. frame — вагон: в мастерской железо и холод, в салоне дерево и тепло. */
@@ -45,21 +45,22 @@ export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
   const breath = 0.5 + 0.5 * Math.sin(t * 2.6 - 1.5), side = frame === 3 ? COOL : WARM;
   if (offered(fx)) return held(fx) ? set(out, side, 3, 1.7, 0.02, 0) : set(out, side, 1.1 + 0.9 * breath, 1.5, 0.02, 0);
   switch (fx) {
-    case 20: return set(out, PALE, 0.3 + 1.6 * beat(t, 2.6), 0.9, 0.5, 0.014 * beat(t, 2.6));
+    case 20: return set(out, PALE, 1.2 + 5 * beat(t, 2.6), 1.5, 0.3, 0.014 * beat(t, 2.6));
     case 21: return set(out, WARM, 0.6 + 0.8 * beat(t, 3.4), 0.85, 0.12, 0.008 * beat(t, 3.4));
     case 22: return set(out, COOL, 0.6 + 0.8 * beat(t, 3.1), 0.85, 0.25, 0.008 * beat(t, 3.1));
     // Свет через запотевшее стекло ложится на раму и шторы: с другого конца вагона самого пятна не видно.
     case 23: case 35: return set(out, COOL, 2 + 2.5 * breath, 1.2, 0.02, 0);
-    case 24: return set(out, PALE, 5.5, 1.2, 0.02, 0);
+    case 24: return set(out, PALE, 3, 1.4, 0.02, 0);
     case 31: return set(out, WARM, 1 + 2.5 * (0.5 + 0.5 * Math.sin(t * 2.1)), 1.1, 0.02, 0);
     case 61: return set(out, COOL, 1.8 + 3 * beat(t, 2.9), 1.1, 0.02, 0);
-    case 30: case 37: return set(out, WARM, 3.6 + 0.8 * breath, 0.85, EDGE, 0);
+    // Круг ярче и слабее вместе с лампой: он её свет, а не пятно сам по себе.
+    case 30: case 37: return set(out, WARM, 1 + 9 * Math.min(0.42, lampOf(fx, t, 0, frame === 1 ? 0 : 1)), 1, EDGE, 0);
     case 32: return set(out, AMBER, 0.5 + 1.2 * beat(t, 2.4), 0.6, 0.2, 0.008 * beat(t, 2.4));
-    case 33: return set(out, PALE, 0.7, 0.6, 0.5, 0.004 + 0.004 * breath);
+    case 33: return set(out, PALE, 2.6, 0.45, 0.5, 0.004 + 0.004 * breath);
     case 34: return set(out, COOL, 1.6 + 1.4 * breath, 1, 0.1, 0.007 * (0.4 + 0.6 * breath));
-    case 36: return set(out, PALE, 0.8 + 0.5 * beat(t, 0.9), 0.5, 0.6, 0.004 + 0.008 * beat(t, 0.9));
+    case 36: return set(out, PALE, 1.6 + 2 * beat(t, 0.9), 0.5, 0.6, 0.004 + 0.008 * beat(t, 0.9));
     case 38: return set(out, COOL, 2.2 + breath, 1, 0.05, 0.007 + 0.005 * breath);
-    case 39: return set(out, PALE, 1 + 4 * smooth(0.75, 1, breath), 0.7, 0.8, 0);
+    case 39: return set(out, PALE, 0.8 + 2.4 * smooth(0.75, 1, breath), 0.7, 0.8, 0);
     case 50: return set(out, WARM, 2.4 + 0.5 * breath, 0.8, 0.1, 0);
     case 51: return set(out, PALE, 0.55, 0.6, 0.3, 0);
     case 52: return set(out, AMBER, 5, 0.7, 0.05, 0);

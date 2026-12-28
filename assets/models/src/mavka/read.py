@@ -18,7 +18,7 @@ class Glb:
         s.memo[i] = r; return r
     def acc(s, i):
         a = s.g["accessors"][i]; k = NC[a["type"]]; r, st = s.view(a["bufferView"]); t = np.dtype(CT[a["componentType"]]); st = st or t.itemsize * k; x = np.ndarray((a["count"], k), t, r, a.get("byteOffset", 0), (st, t.itemsize)); return np.maximum(x / np.iinfo(t).max, -1) if a.get("normalized") else x.astype(float)
-def load(path):
+def load(path, mesh=True):
     """-> dict(rig, lods=[[часть…]…], clips): часть = dict(mat, V, N, U, J, W, F). U — в тех же долях, что лежат в файле: сдвиг и масштаб развёртки сидят в самих картах напарника, а карты у Мавки его же."""
     G = Glb(path); g = G.g; names = [n.get("name") for n in g["nodes"]]; sk = g["skins"][0]; ib = G.acc(sk["inverseBindMatrices"]).reshape(-1, 4, 4); par = {c: i for i, n in enumerate(g["nodes"]) for c in n.get("children", [])}
     r = Rig(); r.rot = {}; joints = sk["joints"]
@@ -28,7 +28,7 @@ def load(path):
     todo = [i for i, n in enumerate(g["nodes"]) if n.get("name") and not n["name"].startswith("lod")]
     for i in todo: r.bone(names[i], names[par[i]] if i in par and names[par[i]] else None, world(i)); q = g["nodes"][i].get("rotation"); q and r.rot.__setitem__(names[i], np.array(q))
     root = joints.index(names.index("chest")); M = ib[root].T; sc = np.linalg.norm(M[:3, 0]); off = M[:3, 3] + r.pos["chest"]; lods = []
-    for l in range(3):
+    for l in range(3 if mesh else 0):
         nd = next(n for n in g["nodes"] if n.get("name") == f"lod{l}_mesh"); ps = []
         for p in g["meshes"][nd["mesh"]]["primitives"]:
             a = {k: G.acc(v) for k, v in p["attributes"].items()}; J = np.array([r.names.index(names[j]) for j in joints])[a["JOINTS_0"].astype(int)]; W = a["WEIGHTS_0"]; W = W / W.sum(1)[:, None]; N = a["NORMAL"]; N = N / np.linalg.norm(N, axis=1)[:, None]
