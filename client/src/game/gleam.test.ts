@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { bound, drum, dynamo, ember, relay, sag, shy, slide, steady, sway, tint } from './gleam.ts';
-import { calm, SCORES, sign, type Sign } from './scores.ts';
+import { calm, revive, SCORES, sign, type Sign } from './scores.ts';
 
 test('грелка: тлеет, пока крышка закрыта, ярко, пока открыта, и тлеет до конца действия', () => {
   assert.equal(ember(0, true), 0); assert.ok(ember(0.15, true) <= 0.31, 'до крышки только тлеет'); assert.ok(ember(0.6, true) > 0.95); assert.ok(ember(0.6, false) > 0.95, 'письмо с Fx ещё в пути'); const late = ember(1.8, true); assert.ok(late > 0.2 && late < 0.4); assert.equal(ember(3, false), 0);
@@ -38,3 +38,4 @@ test('засов: влетает за десятую секунды, откры�
 test('цвет между двумя', () => { assert.equal(tint(0x102030, 0xffffff, 0), 0x102030); assert.equal(tint(0x102030, 0xfedcba, 1), 0xfedcba); });
 test('лампа 26 проседает, но не гаснет, и 27 возвращает ровный свет', () => { let low = 9, high = 0; for (let t = 1; t < 20; t += 1 / 60) { const k = sag(t, 7); low = Math.min(low, k); high = Math.max(high, k); } assert.ok(low >= 0.12 && high < 0.5, `${low}…${high}`); assert.ok(high - low > 0.1, 'не трещит'); assert.equal(sag(0, 7) > 0.9, true); assert.ok(steady(0) < 0.5); for (let t = 0.6; t < 5; t += 0.1) assert.equal(steady(t), 1); });
 test('дребезг: резкий удар и быстрый спад', () => { assert.equal(drum(0), 0); assert.ok(drum(0.02) > 0.8 && drum(1.5) < 0.01); });
+test('второй пульс: ровно два удара, и через секунду света уже нет', () => { let hits = 0, was = 0, up = false; for (let t = 0; t < 1; t += 1 / 60) { const k = revive(t); if (k > was) up = true; else if (up && k < was) { hits++; up = false; } was = k; } assert.equal(hits, 2); assert.equal(revive(0), 0); assert.equal(revive(0.8), 0); assert.equal(revive(9), 0); });

@@ -38,6 +38,8 @@ export const calm = (): Sign => ({ near: 1, away: 1, beam: 1, wide: 0, copper: 0
 const dip = (t: number, at: number, long: number): number => smooth(at, at + 0.05, t) * (1 - smooth(at + long, at + long + 0.1, t));
 /** Искра: вспыхнула за кадр-другой и погасла за четверть секунды. */
 const snap = (t: number): number => (t < 0 ? 0 : smooth(0, 0.03, t) * (1 - smooth(0.08, 0.28, t)));
+/** Второй пульс спас того, кто должен был упасть: один двойной удар сердца светом, меньше секунды. */
+export const revive = (t: number): number => { const hit = (x: number): number => (x < 0 ? 0 : smooth(0, 0.05, x) * (1 - smooth(0.14, 0.38, x))); return Math.max(hit(t - 0.03), 0.8 * hit(t - 0.4)); };
 /** t — секунды от ответа, left — сколько связке ещё действовать. Вошёл посреди (обрыв) — t большое: начало не повторяем, долгое видно сразу. */
 export function sign(n: number, t: number, left: number, o: Sign): Sign {
   o.near = o.away = o.beam = 1; o.wide = o.copper = o.low = o.high = o.fog = o.heads = o.chest = o.trail = 0; if (t < 0 || left <= 0) return o;
