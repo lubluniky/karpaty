@@ -81,7 +81,7 @@ class Hand {
 export class Stand {
   /** build — имя из tools/qa/stand.sh или папка; dir — куда класть снимки и журнал; from — сохранение; query — добавка к адресу. */
   static async open({ build = 'main', dir, chapter = 1, seed = 7, from = '', query = '', q = 'high', dpr = 1, log = dir, hook = null, /** мс жизни на такт: 50 — как в жизни, 0 — как успеет машина */ pace = TICK, /** второй экран откроет join(), когда придёт время */ late = false }) {
-    const s = new Stand(), root = existsSync(build) ? resolve(build) : join(BUILDS, build); Object.assign(s, { root, dir, log, bad: [], errors: [], ticks: 0, busy: 0, name: 0, pace }); mkdirSync(dir, { recursive: true }); mkdirSync(log, { recursive: true });
+    const s = new Stand(), root = existsSync(build) ? resolve(build) : join(BUILDS, build); Object.assign(s, { root, dir, log, bad: [], errors: [], missing: new Set(), ticks: 0, busy: 0, name: 0, pace }); mkdirSync(dir, { recursive: true }); mkdirSync(log, { recursive: true });
     if (!existsSync(join(root, 'host'))) throw new Error(`нет сборки ${root}: tools/qa/stand.sh ${build}`);
     await calm();
     const { chromium } = createRequire(join(process.env.PLAYWRIGHT ?? '/private/tmp/claude-501/pw', 'x.js'))('playwright-core');
@@ -101,7 +101,7 @@ export class Stand {
   async enter(i) {
     const [width, height] = SIZES[i], c = await this.browser.newContext({ viewport: { width, height }, deviceScaleFactor: this.dpr, hasTouch: true, isMobile: true }), p = await c.newPage(); await p.addInitScript(clock); await p.addInitScript(voidSpy); if (this.hook) await this.hook(p, i);
     const tell = (t) => { this.errors.push(`${i}: ${t}`); appendFileSync(join(this.log, 'errors.log'), `${i} такт ${this.ticks}: ${t}\n`); };
-    p.on('pageerror', (e) => tell(e.message)); p.on('crash', () => tell('вкладка упала')); p.on('console', (m) => { if (m.type() === 'error' || /CONTEXT_LOST|Context Lost|^ПУСТО|^картинка/.test(m.text())) tell(m.text().slice(0, 500)); }); p.on('response', (r) => { if (r.status() >= 400) tell(`${r.status()} ${r.url()}`); });
+    p.on('pageerror', (e) => tell(e.message)); p.on('crash', () => tell('вкладка упала')); p.on('console', (m) => { if (/^Failed to load resource/.test(m.text())) return; /* адрес скажет ответ ниже */ if (m.type() === 'error' || /CONTEXT_LOST|Context Lost|^ПУСТО|^картинка/.test(m.text())) tell(m.text().slice(0, 500)); }); p.on('response', (r) => { if (r.status() < 400) return; const f = new URL(r.url()).pathname; /* модели ещё нет в сборке, вместо неё заглушка: заметка, а не поломка */ if (f.startsWith('/assets/models/')) this.missing.add(f.slice(15)); else tell(`${r.status()} ${f}`); });
     await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); p.hand = new Hand(await c.newCDPSession(p)); return p;
   }
   async stop(p) { await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000, polling: 50 }); await p.evaluate(() => globalThis.stand.hold()); }

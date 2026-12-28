@@ -17,7 +17,7 @@ const parts = {
       await s.reload(0, 1500); await s.settle(); await s.wait(1500); await sleep(500); await s.shot('4-первый-обновил'); const w = await t.who(); console.log(`    у взявшего после обновления: ${w[0] || 'никого, выбирает заново'}`); need(await t.choosing(0), 'взявший после обновления тоже на выборе');
       if (!w[0]) { await t.zone(0, 2); await t.go(0); } await t.zone(1, 3); await t.go(1); need(await t.until((f) => f.every((x) => x.who && !x.eye)), 'после двух обновлений пара всё равно поехала'); await s.wait(1800); await s.settle(); await s.wait(3000); await s.shot('5-мир'); need((await t.who()).join() === '2,3', `в мире едут 2 и 3 (${await t.who()})`);
       const was = (await s.facts())[1].at; await s.reload(1, 1500); await s.settle(); await s.wait(1500); await s.shot('6-обновил-в-мире'); const f = (await s.facts())[1]; need(!(await t.choosing(1)) && f.who === 3 && f.placed, 'в мире обновление страницы возвращает тем же персонажем, без выбора'); need(Math.hypot(...[1, 2, 3].map((k) => f.at[k] - was[k])) < 0.5, 'и на то же место');
-    } finally { bad.push(...s.bad, ...new Set(s.errors)); await s.close(); }
+    } finally { if (s.missing.size) console.log(`    нет в сборке, стоит заглушка: ${[...s.missing].join(', ')}`); bad.push(...s.bad, ...new Set(s.errors)); await s.close(); }
   },
   поздний: async () => {
     const s = await Stand.open({ build, dir: join(out, 'поздний'), log: join(out, 'поздний/own'), pace: 0, late: true }), t = tools(s);
@@ -27,7 +27,7 @@ const parts = {
       const a = (await s.facts())[0]; await s.wait(2000); const b = (await s.facts())[0]; need(a.paused && b.paused && a.t === b.t, 'пока второй выбирает, мир стоит');
       await t.zone(1, 1); need(!(await s.spot(1, '.cz-deeds .go')), 'опоздавший не может взять того, кто уже едет'); await s.shot('5-занят'); await t.zone(1, 4); await t.go(1); if (await s.spot(1, '.cz-deeds .go')) await t.go(1);
       need(await t.until((f) => f[1].who === 4 && !f[1].eye), 'опоздавший взял свободного и поехал'); await s.wait(1800); await s.settle(); await s.wait(3000); await s.shot('6-вдвоём'); const c = (await s.facts()); need(!c[0].paused, 'мир снова идёт'); need(c.map((f) => f.who).join() === '1,4', `в мире едут 1 и 4 (${c.map((f) => f.who)})`);
-    } finally { bad.push(...s.bad, ...new Set(s.errors)); await s.close(); }
+    } finally { if (s.missing.size) console.log(`    нет в сборке, стоит заглушка: ${[...s.missing].join(', ')}`); bad.push(...s.bad, ...new Set(s.errors)); await s.close(); }
   },
 };
 for (const [n, f] of Object.entries(parts)) if (!arg('only') || arg('only') === n) { console.log(`— ${n}`); try { await f(); } catch (e) { need(false, `${n}: ${e.message.split('\n')[0]}`); } }
