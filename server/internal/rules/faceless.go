@@ -73,6 +73,9 @@ type Mon struct {
 	Cover      coverMark
 	Stalk      stalkMark `json:",omitzero"`
 
+	// Hits and timely saves count even if the rush has ended.
+	YardContacts uint8 `json:",omitzero"`
+
 	ring   bool    // only goes round the prey: there are enough of others
 	shown  bool    // the light was on it
 	gx, gz float32 // where it steps to
@@ -547,6 +550,8 @@ func (r *Rules) blow(e *game.Entity, m *Mon, d *monsterDef, p *game.Player, s si
 		m.Wind, m.Cool = 0, d.Cooldown*(0.8+0.6*r.g.Rand.Float32())
 		if far > d.Reach || !level || !r.hurt(p, d.Damage*r.nightDamage(), e) {
 			r.emit(ev{what: proto.WhatMiss, src: e.ID, dst: p.ID})
+		} else {
+			r.yardContact(e, m, s)
 		}
 		return true
 	}
