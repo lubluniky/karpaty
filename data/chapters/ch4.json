@@ -32,7 +32,7 @@
     { "id": "run", "steps": [ { "do": "event", "what": "warned" } ] },
     { "id": "brake", "after": "run", "say": "scene.ch4.warned.1", "steps": [ { "do": "event", "what": "stopped" } ] },
     { "id": "lever", "after": "brake", "say": "scene.ch4.stopped.1", "steps": [ { "do": "event", "what": "switched" } ] },
-    { "id": "board", "after": "lever", "live": true, "say": "scene.ch4.stay.4", "steps": [ { "do": "aboard" }, { "do": "reach", "stop": "booth" } ] },
+    { "id": "board", "after": "lever", "live": true, "say": "scene.ch4.stay.4", "steps": [ { "do": "aboard" }, { "do": "reach", "stop": "booth", "say": "vira.aboard.2" } ] },
     { "id": "stock", "after": "board", "say": "scene.ch4.booth.1", "steps": [ { "do": "event", "what": "stocked" } ] },
     { "id": "go", "after": "stock", "live": true, "say": "scene.ch4.booth.3", "steps": [ { "do": "aboard" }, { "do": "pressure", "n": 60, "say": "scene.ch4.low.1" }, { "do": "event", "what": "left" } ] },
     { "id": "chase", "after": "go", "steps": [ { "do": "event", "what": "away" } ] },

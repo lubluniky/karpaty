@@ -537,11 +537,18 @@ func (r *Rules) in(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32) {
 // slip: out of a standing car by the nearest way that is not past the light, still after them.
 func (r *Rules) slip(e *game.Entity, m *Mon, d *monsterDef, dt float32) bool {
 	var o *game.Entity
+	c, ok := r.play.(*ch3)
+	lit := ok && c.safeLight() && m.Mode == modeFlee
 	x, z, porch := r.porch(e)
 	if porch {
 		m.Exit = 0
 	} else {
-		if o = r.g.Get(m.Exit); o == nil || o.Frame != e.Frame || r.latchOwner(o) != nil {
+		if lit {
+			o = c.litDoor(e)
+			if o == nil {
+				return false
+			}
+		} else if o = r.g.Get(m.Exit); o == nil || o.Frame != e.Frame || r.latchOwner(o) != nil {
 			_, _, at := r.g.LocalOf(e.Frame, m.Fx, r.g.Pose[e.Frame].Y, m.Fz)
 			if m.Exit = r.exit(e, at); m.Exit == 0 {
 				return false
@@ -555,7 +562,23 @@ func (r *Rules) slip(e *game.Entity, m *Mon, d *monsterDef, dt float32) bool {
 			z -= side(o.Z) * 0.35 // before the door, not in it
 		}
 	}
-	if l := hyp(x-e.X, z-e.Z); l > 0.15 {
+	if lit && o != nil {
+		m.Around = r.d.Passenger.Around
+		r.look(e, o.WX, o.WZ)
+		if hyp(x-e.X, z-e.Z) > .15 {
+			if abs32(z-e.Z) > .15 {
+				x = c.aisle(e, 0, z)
+			}
+			step := d.Speed.Walk * dt
+			r.g.SetFrame(e, e.Frame, e.X+clamp(x-e.X, -step, step), e.Y, e.Z+clamp(z-e.Z, -step, step))
+			anim(e, proto.AnimWalk)
+			return true
+		}
+		if r.latchOwner(o) != nil {
+			anim(e, proto.AnimIdle)
+			return true
+		}
+	} else if l := hyp(x-e.X, z-e.Z); l > 0.15 {
 		k := min(d.Speed.Walk*dt, l) / l
 		r.g.SetFrame(e, e.Frame, e.X+(x-e.X)*k, e.Y, e.Z+(z-e.Z)*k)
 		r.look(e, m.Fx, m.Fz)

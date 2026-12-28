@@ -446,6 +446,9 @@ func (r *Rules) monsters(dt float32) {
 			r.vanish(e)
 			continue
 		}
+		if c, ok := r.play.(*ch3); ok {
+			c.leaveLight(e)
+		}
 		s := r.watched(e)
 		if r.called(e, m, d, s, dt) {
 			r.whereabouts(e, m)

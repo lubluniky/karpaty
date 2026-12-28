@@ -236,3 +236,42 @@ func TestDraftHint(t *testing.T) {
 		}
 	}
 }
+
+// A click or a bang alone doesn't tell the pair whether they earned a rest.
+// The warm hands result already carries its own toast.
+func TestRideResultHints(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		id     uint8
+		win    bool
+		events int
+	}{{"hand-away", 4, true, 2}, {"hand-late", 4, false, 2}, {"draft-lit", 7, true, 2}, {"draft-late", 7, false, 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, a, b := earlyPair(t, tc.id)
+			e := earlyRun(t, r, tc.id)
+			hero(a).Off, hero(b).Off = true, true
+			switch tc.id {
+			case 4:
+				nightAim(r, b, e)
+				earlySteps(r, 1)
+				hero(b).Off = tc.win
+			case 7:
+				// From two metres back, aim down at the gap under the door.
+				r.g.Put(a, e.Frame, 0, 1.05, e.Z-2*side(e.Z))
+				r.look(a.Entity, e.WX, e.WZ)
+				r.g.Look(a, a.Yaw, -.7)
+				hero(a).Off = !tc.win
+			}
+			start := r.sent
+			earlySteps(r, 21*game.Rate)
+			earlyResult(t, r, tc.id, tc.win)
+			if got := r.sent - start; got != tc.events {
+				t.Fatalf("sent %d events, want %d including a result", got, tc.events)
+			}
+			earlySteps(r, 2*game.Rate)
+			if r.sent-start != tc.events {
+				t.Fatal("result replayed")
+			}
+		})
+	}
+}
