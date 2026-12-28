@@ -92,6 +92,10 @@ func earlyRun(t *testing.T, r *Rules, id uint8) *game.Entity {
 func TestEarly(t *testing.T) {
 	t.Run("lamps", testEarlyLamps)
 	t.Run("palm", testEarlyPalm)
+	t.Run("trade", testEarlyTrade)
+	t.Run("tray", testEarlyTray)
+	t.Run("door", testEarlyDoor)
+	t.Run("windows", testEarlyWindows)
 }
 
 func testEarlyLamps(t *testing.T) {

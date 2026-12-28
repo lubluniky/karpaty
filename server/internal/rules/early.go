@@ -23,6 +23,15 @@ func (r *Rules) earlyTick(dt float32) {
 		if r.dealt(4) {
 			r.earlyRide(4, float64(dt))
 		}
+	case 2:
+		for _, id := range r.s.Deck.Plan[1] {
+			switch id {
+			case 5, 6:
+				r.earlyStop(id, float64(dt))
+			case 7, 8:
+				r.earlyRide(id, float64(dt))
+			}
+		}
 	}
 }
 
@@ -93,7 +102,11 @@ func (r *Rules) earlyStop(id uint8, dt float64) {
 		}
 		return
 	}
-	r.earlyLamps(dt)
+	if id == 2 {
+		r.earlyLamps(dt)
+	} else {
+		r.earlyGround(id, dt)
+	}
 }
 
 func (r *Rules) earlyLamps(dt float64) {
@@ -206,8 +219,7 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 		if r.s.Engine.S < s.At || !r.glassQuiet() || s.Left < r.d.events.Glass.Quiet && (r.count.attackers > 0 || r.s.Night.Contact || r.fighting()) {
 			return
 		}
-		s.A = r.earlyWindow(id, 0)
-		if s.A == 0 {
+		if !r.earlyTargets(id) {
 			return
 		}
 		s.Left = d.Time
@@ -218,25 +230,5 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 		r.earlyMark(id, false)
 		return
 	}
-	a := r.g.Get(s.A)
-	if a == nil || a.HP == 0 || a.State&buildBroken != 0 {
-		r.earlyEnd(id, false)
-		return
-	}
-	r.earlyMark(id, true)
-	if r.eventLight(0, a, d.Range) || r.eventLight(1, a, d.Range) {
-		s.Held = 0
-	} else {
-		s.Held += dt
-	}
-	if s.Held >= d.Hold {
-		r.s.Night.Rest = max(r.s.Night.Rest, r.g.Now+d.Rest)
-		r.earlyEnd(id, true)
-		return
-	}
-	s.Left -= dt
-	if s.Left <= 1e-6 {
-		r.earlyEnd(id, false)
-		r.emit(ev{what: proto.WhatBang, dst: a.ID, at: a})
-	}
+	r.earlyRespond(id, dt)
 }
