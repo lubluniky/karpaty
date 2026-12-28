@@ -105,6 +105,10 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 		if g != nil {
 			out.Min = g.Now / 60
 		}
+		if roster != nil && r != nil {
+			// Report the deal even for a timeout, after the last bot decision.
+			roster.Plan = r.s.Deck.Plan
+		}
 		if *runsLog || !out.Done {
 			out.Log = log
 			if !*runsLog {
@@ -260,7 +264,7 @@ func playRun(t testing.TB, ch int, seed int64, k runPair, roster *rosterRow) (ou
 	was := r.Log
 	r.Log = func(what string, p *game.Player) {
 		if roster != nil {
-			roster.record(what)
+			roster.record(what, p)
 		}
 		if was != nil {
 			was(what, p)
