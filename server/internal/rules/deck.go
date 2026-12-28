@@ -24,8 +24,8 @@ type nightDeck struct {
 	Legacy  bool // finish events already scheduled by an older save, this chapter only
 }
 type deckDef struct {
-	LostTrail float32
-	Scene     [17]struct {
+	LostTrail, WitnessRange float32
+	Scene                   [17]struct {
 		Hold, Time, Rest    float64
 		Range, Reward, Near float32
 	}
@@ -46,7 +46,7 @@ func (d *deckDef) validate() error {
 		}
 	}
 	p := d.Parts
-	if d.LostTrail <= 0 || p.Wood <= 1 || p.Bench <= 0 || p.Cap <= 0 || p.Range <= 0 || p.Drive <= 1 || p.Cab <= 0 || p.Interval <= p.Cab || p.Raise <= 1 || p.Pressure <= 0 {
+	if d.LostTrail <= 0 || d.WitnessRange <= 0 || p.Wood <= 1 || p.Bench <= 0 || p.Cap <= 0 || p.Range <= 0 || p.Drive <= 1 || p.Cab <= 0 || p.Interval <= p.Cab || p.Raise <= 1 || p.Pressure <= 0 {
 		return fmt.Errorf("night-deck.json: invalid upgrade")
 	}
 	return nil

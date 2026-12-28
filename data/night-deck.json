@@ -1,5 +1,5 @@
 {
-  "lostTrail": 6,
+  "lostTrail": 6, "witnessRange": 6,
   "scene": [
     {}, {},
     {"hold":2, "range":1.5, "reward":30},
