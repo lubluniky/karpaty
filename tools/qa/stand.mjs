@@ -20,7 +20,9 @@ const LOCK = '/tmp/karpaty-gpu.lock', free = () => new Promise((r) => { const q 
 
 /** Часы страницы. Ставятся до её кода. До hold() время обычное, после — только шагами. */
 function clock() {
-  const W = globalThis, now0 = performance.now.bind(performance), raf0 = requestAnimationFrame.bind(W), st0 = setTimeout.bind(W), ct0 = clearTimeout.bind(W), D = Date, T0 = D.now() - now0();
+  const W = globalThis, now0 = performance.now.bind(performance), raf0 = requestAnimationFrame.bind(W), st0 = setTimeout.bind(W), ct0 = clearTimeout.bind(W), D = Date;
+  /** Часы не идут назад: после обновления страница продолжает с того времени, на котором её закрыли, даже если такты шли быстрее жизни. Иначе свои же метки в памяти браузера окажутся из будущего. */
+  let last = 0; try { last = Number(sessionStorage.getItem('stand.now')) || 0; } catch { /* about:blank */ } const T0 = Math.max(D.now(), last) - now0();
   let held = false, V = 0, n = 1e6, frames = [], booked = false; const timers = new Map(), now = () => (held ? V : now0());
   performance.now = now; W.Date = new Proxy(D, { construct: (_, a) => (a.length ? new D(...a) : new D(T0 + now())), apply: () => new D(T0 + now()).toString(), get: (_, k) => (k === 'now' ? () => Math.round(T0 + now()) : D[k]) });
   const stamp = Object.getOwnPropertyDescriptor(Event.prototype, 'timeStamp').get; Object.defineProperty(Event.prototype, 'timeStamp', { configurable: true, get() { return held ? V : stamp.call(this); } });
@@ -48,7 +50,7 @@ function clock() {
     css(50); await new Promise((r) => st0(r, 0));
   };
   /** Ждать нечего: загрузки на экране нет, а кто вошёл, тот стоит в мире или выбирает. */
-  S.idle = () => { const on = (q) => { const e = document.querySelector(q); return !!e && !e.hidden && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }; return !on('.load') && (on('.start') || on('.choose') || on('.brightbar') || !!W.karpaty?.game?.placed); };
+  S.idle = () => { const on = (q) => { const e = document.querySelector(q); return !!e && !e.hidden && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }; return on('.choose') || (!on('.load') && (on('.start') || on('.brightbar') || !!W.karpaty?.game?.placed)); }; // под экраном выбора глава догружается до 99 % и ждёт, кого выберут: это не загрузка, которую надо пережидать
 }
 
 /** Сохранение, где прошлая глава в последних секундах: всё сделано, поезд на конечной, оба в вагоне. Через 15 с выйдет страница итогов, ещё через 12 сервер сам повезёт в главу chapter, вещи остаются у пары. */
@@ -62,7 +64,7 @@ export function ending(file, chapter, root) {
 
 let mine = false; const give = () => { if (mine) { mine = false; try { rmdirSync(LOCK); } catch { /* уже убрали */ } } }; process.on('exit', give);
 /** Взять видеокарту. Ждём честно, очередь общая с tools/shot.mjs --gpu. */
-const take = async (ms = 600000) => { if (mine) return; for (const end = Date.now() + ms; ; await sleep(200)) { try { mkdirSync(LOCK); mine = true; return; } catch { if (Date.now() > end) throw new Error(`видеокарта занята дольше ${ms / 1000} с: ${LOCK}`); } } };
+const take = async (ms = 600000) => { if (mine) return; for (const end = Date.now() + ms; ; await sleep(10)) { try { mkdirSync(LOCK); mine = true; return; } catch { if (Date.now() > end) throw new Error(`видеокарта занята дольше ${ms / 1000} с: ${LOCK}`); } } };
 
 /** Mini перегружен — ждём, а не добавляем: на нём живут все агенты. mac-load отвечает кодом 0, когда можно. */
 async function calm(ms = 600000) { for (let k = 0, end = Date.now() + ms; ; k++) { const r = spawnSync('mac-load', { encoding: 'utf8' }); if (r.error || r.status === 0) return; if (Date.now() > end) throw new Error(`Mini занят: ${r.stdout.trim()}`); if (!k) console.log(`жду Mini: ${r.stdout.trim()}`); await sleep(10000); } }
@@ -106,7 +108,7 @@ export class Stand {
   /** Второй пришёл позже: стенд открыт с late: true, первый уже где-то в игре. Дальше обычные tap(1, …). */
   async join() { this.pages[1] = await this.enter(1); await this.wait(300); }
   /** Обновить страницу экрана i посреди прохода. Память браузера остаётся, второй экран и сервер в это время стоят. gone — сколько мс игры сервер прожил без неё. */
-  async reload(i, gone = 0) { const p = this.pages[i]; p.hand.on.clear(); await p.goto('about:blank'); if (gone) { const all = this.pages; this.pages = all.filter((q) => q !== p); await this.wait(gone); this.pages = all; } await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); await this.wait(300); }
+  async reload(i, gone = 0) { const p = this.pages[i]; p.hand.on.clear(); await p.evaluate((ms) => sessionStorage.setItem('stand.now', String(Date.now() + ms)), gone); await p.goto('about:blank'); if (gone) { const all = this.pages; this.pages = all.filter((q) => q !== p); await this.wait(gone); this.pages = all; } await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); await this.wait(300); }
   take = take; lend = give;
   /** 50 мс игры на сервере и обеих страницах. */
   async tick() {
@@ -148,7 +150,7 @@ export class Stand {
   /** Билет и яркость за обоих, теми же касаниями. Дальше выбор персонажа. */
   async board(names = ['Перший', 'Друга'], seen = null, who = [0, 1]) {
     for (const i of who) { await this.tap(i, '.tk-jackets label', i); await this.tap(i, '.tk-name'); await this.pages[i].keyboard.type(names[i]); await this.wait(100); if (seen) await seen(i); await this.tap(i, 'form button.go'); await this.wait(200); if (await this.spot(i, '.brightbar button.go')) await this.tap(i, '.brightbar button.go'); }
-    if (!(await this.settle())) throw new Error('после билета загрузка не кончилась за 180 с');
+    if (!(await this.settle(60000))) throw new Error('после билета загрузка не кончилась за 60 с');
   }
   async close() { for (const p of this.pages ?? []) await this.eye?.(p, '?', 'конец').catch(() => {}); await this.browser?.close().catch(() => {}); if (this.host) { this.host.kill('SIGTERM'); await sleep(200); } give(); }
 }
