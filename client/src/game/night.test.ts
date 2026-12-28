@@ -53,5 +53,9 @@ test('установка звучит только по названию, усп
   const s = stage(); s.put(7, 'lamp', 3, 0, 3, 2, 30); s.run(3); s.said.length = 0; const say = (what: number, key: string, src = 0): void => { const e = newEvent(); e.what = what; e.key = key; e.src = src; s.night.event(e); };
   say(What.toast, 'hint.night_chests'); say(What.bang, '', 7); say(What.click, '', 99); assert.equal(s.said.length, 0); say(What.click, '', 7); say(What.toast, 'hint.night_glass'); say(What.toast, 'night.up43.name'); assert.deepEqual(s.said.map((q) => q[0]), [1, 1, 53]);
 });
+test('щелчок успеха пришёл сразу после того, как число сняли: успех звучит, а через секунду уже нет', () => {
+  const click = (s: ReturnType<typeof stage>): void => { const e = newEvent(); e.what = What.click; e.src = 7; s.night.event(e); }, s = stage(), v = s.put(7, 'window', 2, -1.2, 2.2, 0.7, 35); s.run(2); v.e.fx = 0; s.run(0.05); s.said.length = 0; click(s); click(s); assert.deepEqual(s.said, [[1, 7]]);
+  v.e.fx = 35; s.run(1); v.e.fx = 0; s.run(1); s.said.length = 0; click(s); assert.equal(s.said.length, 0);
+});
 test('вторая лампа звенит через полпериода после первой', () => { const s = stage(); s.put(7, 'lamp', 1, 0, 3, -2, 30); s.put(8, 'lamp', 3, 0, 3, 2, 30); s.run(1); assert.deepEqual(s.said, [[30, 7]]); s.run(0.4); assert.deepEqual(s.said, [[30, 7], [30, 8]]); });
 test('живое событие важнее следов: следов пять, а место для события есть', () => { const s = stage(); for (let i = 0; i < 5; i++) s.put(10 + i, 'clock', 2, 0, 3, i * 0.1, 56); s.put(7, 'chest', 2, 0.7, 1.35, -3.8, 41); s.run(1); assert.equal(s.lit(), 4); assert.ok(s.marks.some((m) => Math.abs(m.at.z + 3.8) < 0.01)); });
