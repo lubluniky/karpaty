@@ -24,7 +24,7 @@
 .cz-beam.pal{transition-duration:.9s,.7s}
 .cz-beam.on{opacity:1}
 .cz-jit,.cz-unjit,.cz-lit{position:absolute;inset:0}
-.cz-jit{overflow:hidden;border-radius:50%;-webkit-mask:radial-gradient(closest-side,#000 38%,rgba(0,0,0,.62) 62%,rgba(0,0,0,.2) 84%,transparent);mask:radial-gradient(closest-side,#000 38%,rgba(0,0,0,.62) 62%,rgba(0,0,0,.2) 84%,transparent)}
+.cz-jit{overflow:hidden;border-radius:50%;-webkit-mask:var(--spot) 0 0/100% 100%;mask:var(--spot) 0 0/100% 100%}
 .cz-jit,.cz-flare{animation:cz-jit 5.7s ease-in-out infinite}
 .cz-unjit{animation:cz-unjit 5.7s ease-in-out infinite}
 @keyframes cz-jit{0%,100%{transform:none}17%{transform:translate(3px,-2px)}31%{transform:translate(1px,2px)}46%{transform:translate(-3px,1px)}63%{transform:translate(-1px,-3px)}81%{transform:translate(2px,2px)}}
@@ -39,8 +39,8 @@
 .cz-beam.me.idle{opacity:.8;animation:cz-walk 15s ease-in-out infinite alternate}.idle .cz-lit{animation:cz-walk-back 15s ease-in-out infinite alternate}
 @keyframes cz-walk{0%{transform:translate3d(calc(var(--w)*.13),calc(var(--h)*.44),0)}28%{transform:translate3d(calc(var(--w)*.34),calc(var(--h)*.33),0)}52%{transform:translate3d(calc(var(--w)*.52),calc(var(--h)*.42),0)}76%{transform:translate3d(calc(var(--w)*.72),calc(var(--h)*.31),0)}100%{transform:translate3d(calc(var(--w)*.87),calc(var(--h)*.43),0)}}
 @keyframes cz-walk-back{0%{transform:translate3d(calc(var(--w)*-.13),calc(var(--h)*-.44),0)}28%{transform:translate3d(calc(var(--w)*-.34),calc(var(--h)*-.33),0)}52%{transform:translate3d(calc(var(--w)*-.52),calc(var(--h)*-.42),0)}76%{transform:translate3d(calc(var(--w)*-.72),calc(var(--h)*-.31),0)}100%{transform:translate3d(calc(var(--w)*-.87),calc(var(--h)*-.43),0)}}
-.cz-flare{position:absolute;inset:0;border-radius:50%;background:radial-gradient(34% 30% at 47% 45%,rgba(255,226,170,.17),transparent),radial-gradient(closest-side,rgba(255,214,150,.10),rgba(255,205,140,.05) 58%,rgba(255,214,160,.075) 70%,rgba(255,205,140,.02) 82%,transparent)}
-.pal .cz-flare{background:radial-gradient(34% 30% at 53% 46%,rgba(190,216,255,.15),transparent),radial-gradient(closest-side,rgba(170,200,240,.09),rgba(160,195,240,.045) 58%,rgba(175,205,245,.07) 70%,rgba(160,195,240,.02) 82%,transparent)}
+.cz-flare{position:absolute;inset:0;background:var(--warm) 0 0/100% 100%}
+.pal .cz-flare{background-image:var(--cold)}
 /* пыль отстаёт от луча: ближняя сильнее, дальняя слабее */
 .cz-dust{position:absolute;inset:-60px -160px;transition:transform .46s cubic-bezier(.16,.72,.24,1);transform:translate3d(calc(var(--x)*-.14),0,0);will-change:transform}
 .cz-dust.far{transform:translate3d(calc(var(--x)*-.07),0,0)}
@@ -56,7 +56,8 @@
 @media (hover:none){.choose,.cz-zone{cursor:auto}}
 
 /* слова живут внизу, как титры */
-.choose::after{content:"";position:absolute;inset:52% 0 0;background:linear-gradient(transparent,rgba(4,5,6,.80) 48%,rgba(4,5,6,.93));pointer-events:none}
+.choose::after{content:"";position:absolute;inset:52% 0 0;background:linear-gradient(transparent,rgba(4,5,6,.80) 48%,rgba(4,5,6,.93));pointer-events:none;opacity:0;transition:opacity .6s}
+.choose.worded::after{opacity:1}
 .cz-top,.cz-ask,.cz-card{z-index:1;opacity:0;transition:opacity .6s}
 .choose.lit .cz-top{opacity:1;transition-delay:1s}
 .cz-top{position:absolute;left:max(var(--sl),1.4em);right:max(var(--sr),1.4em);top:max(var(--st),.2em);display:flex;justify-content:space-between;align-items:center;pointer-events:none;text-shadow:0 1px 3px #000}
@@ -70,30 +71,28 @@
 .cz-mode input:focus-visible~span{outline:2px solid var(--lamp);outline-offset:4px}
 .cz-ask,.cz-card{position:absolute;left:calc(max(var(--sl),1.4em) + 1vw);right:calc(max(var(--sr),1.4em) + 1vw);bottom:max(var(--sb),1.1em);pointer-events:none}
 .choose.lit .cz-ask.on{opacity:1;transition-delay:1.3s}
-.cz-ask{text-align:center;padding-bottom:2.2vh}
-.cz-ask h2{margin:0;font-size:2.1em;line-height:1.15;font-weight:800;color:#f3ead8}
-.cz-ask p{margin:.25em 0 0;font-size:1.1em;color:#b9c4c8}
-.cz-card{display:grid;grid-template-columns:minmax(0,1fr) 17em;grid-template-areas:"name pair" "why pair" "facts deeds";column-gap:2em;row-gap:.3em;align-items:end}
+.cz-ask{text-align:center}
+.cz-ask p{margin:0;font-size:1.15em;color:#aab4b7;text-shadow:0 1px 3px #000}
+.cz-card{display:grid;grid-template-columns:minmax(0,1fr) 17em;grid-template-areas:"name pair" "why pair" "does deeds" "trait deeds";column-gap:2em;row-gap:.3em;align-items:end}
 .choose.lit .cz-card.on{opacity:1;transition:opacity .5s .12s}
 .cz-card h2{grid-area:name;margin:0;display:flex;align-items:baseline;gap:.5em;font-size:1.9em;line-height:1.05;font-weight:800;color:#f6eedd}
 .cz-card h2 em{font:600 .6em/1 Sofia,sans-serif;color:var(--lamp)}
 .cz-why{grid-area:why;margin:0;font-size:1.04em;line-height:1.25;color:#d3d6d2;text-wrap:pretty}
-.cz-facts{grid-area:facts;align-self:start;margin:.3em 0 0;display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:1.3em}
-.cz-facts dt{font-size:.88em;line-height:1.2;font-weight:600;color:#98a3a7}
-.cz-facts dd{margin:0;font-size:1em;line-height:1.2;font-weight:600;color:#eee7d8;text-wrap:pretty}
-.cz-facts .need dd{color:#e7b7a4}
+.cz-does{grid-area:does;margin:.2em 0 0;font-size:1.32em;line-height:1.18;font-weight:700;color:#f3ead8;text-wrap:balance}
+.cz-does b{margin-right:.55em;font-weight:700;color:#b9935c}
+.cz-trait{grid-area:trait;margin:0;font-size:1em;line-height:1.25;color:#a9b2b4;text-wrap:pretty}
 .cz-pair{grid-area:pair;align-self:end;text-align:right;opacity:0;transition:opacity .5s}
 .cz-pair.on{opacity:1}
 .cz-pair b{display:block;font-size:1.2em;line-height:1.15;font-weight:800;color:var(--lamp)}
-.cz-pair span{font-size:1em;line-height:1.2;font-weight:500;color:#e2ddd0}
+.cz-pair span{display:block;text-wrap:balance;font-size:1em;line-height:1.2;font-weight:500;color:#e2ddd0}
 .cz-deeds{grid-area:deeds;display:flex;justify-content:flex-end;align-items:center;gap:1em;min-height:44px;pointer-events:auto;cursor:auto}
 .cz-deeds p{margin:0;font-weight:700;color:#bcd2ee}
 .ui .cz-deeds .go{height:max(44px,2.7em);padding:0 1.3em;white-space:nowrap;box-shadow:0 0 0 .1em #1b1511,0 .4em 1.2em rgba(0,0,0,.6)}
 .cz-deeds .go span{font-size:1.18em}
 .ui .cz-drop{height:44px;padding:0 .4em;font-weight:600;color:#cfd4d2;text-decoration:underline;text-decoration-color:rgba(207,212,210,.4);text-underline-offset:.25em}
 .cz-card.late .cz-deeds p{animation:ask .42s}
-.lefty .cz-card{grid-template-columns:17em minmax(0,1fr);grid-template-areas:"pair name" "pair why" "deeds facts"}.lefty .cz-pair{text-align:left}.lefty .cz-deeds{justify-content:flex-start;flex-direction:row-reverse}
-@media (min-height:600px){.cz-ask{padding-bottom:7vh}.cz-card{bottom:calc(max(var(--sb),1em) + 3.2vh);row-gap:.55em}.cz-card h2{font-size:2.5em}.cz-facts{margin-top:.7em}}
+.lefty .cz-card{grid-template-columns:17em minmax(0,1fr);grid-template-areas:"pair name" "pair why" "deeds does" "deeds trait"}.lefty .cz-pair{text-align:left}.lefty .cz-deeds{justify-content:flex-start;flex-direction:row-reverse}
+@media (min-height:600px){.cz-ask{padding-bottom:4vh}.cz-card{bottom:calc(max(var(--sb),1em) + 3.2vh);row-gap:.55em}.cz-card h2{font-size:2.5em}.cz-does{margin-top:.4em}}
 
 /* поехали: лампа мигнула и погасла */
 .choose.out .cz-stage{animation:cz-out 1.3s linear forwards}

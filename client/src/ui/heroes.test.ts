@@ -10,7 +10,7 @@ test('номер пары: все пятнадцать по порядку, по
 test('у шестерых и у пятнадцати пар есть все слова', () => {
   for (const l of ['uk', 'ru']) {
     const w = JSON.parse(readFileSync(new URL(`../../../data/i18n/${l}/heroes.json`, import.meta.url), 'utf8')) as Record<string, string>;
-    for (const k of HEROES.slice(1)) for (const f of ['name', 'trade', 'why', 'skill', 'does', 'gift', 'need']) assert.ok(w[`hero.${k}.${f}`]?.trim(), `${l} hero.${k}.${f}`);
+    for (const k of HEROES.slice(1)) for (const f of ['name', 'trade', 'why', 'skill', 'does', 'trait']) assert.ok(w[`hero.${k}.${f}`]?.trim(), `${l} hero.${k}.${f}`);
     for (let i = 1; i <= 15; i++) for (const f of ['name', 'both']) assert.ok(w[`pair.${i}.${f}`]?.trim(), `${l} pair.${i}.${f}`);
   }
 });

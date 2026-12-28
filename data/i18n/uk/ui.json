@@ -200,7 +200,6 @@
  "ui.goal.winch": "лебідка",
  "ui.choose.ask": "Хто ти сьогодні?",
  "ui.choose.how": "Посвіти на когось",
- "ui.choose.how.touch": "Веди пальцем по вагону",
  "ui.choose.take": "Сьогодні я {name}",
  "ui.choose.drop": "Передумати",
  "ui.choose.go": "Рушаймо",
@@ -211,13 +210,11 @@
  "ui.choose.alone": "Друге місце ще порожнє",
  "ui.choose.looks": "{name} роздивляється",
  "ui.choose.lost": "Зв’язок зник, чекаємо",
- "ui.choose.gift": "Краще за інших",
- "ui.choose.need": "Слабке місце",
  "ui.choose.mode": "Яка буде ніч",
  "ui.choose.mode.1": "спокійно",
  "ui.choose.mode.2": "страшно",
- "ui.choose.mode.1.more": "Чужі приходять рідше. Одне на двох",
- "ui.choose.mode.2.more": "Чужі частіше й б’ють сильніше. Одне на двох",
+ "ui.choose.mode.1.more": "Чужі приходять рідше. Для вас обох",
+ "ui.choose.mode.2.more": "Чужі частіше й б’ють сильніше. Для вас обох",
  "ui.ticket.yours": "твоє",
  "ui.ticket.free": "вільне"
 }
