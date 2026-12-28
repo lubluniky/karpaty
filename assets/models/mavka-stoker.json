@@ -1,0 +1,57 @@
+{
+ "id": "mavka-stoker",
+ "tris": [
+  10686,
+  3421,
+  1107
+ ],
+ "parts": [
+  {
+   "body": 9718,
+   "badge": 40,
+   "hair": 928
+  },
+  {
+   "body": 3011,
+   "badge": 12,
+   "hair": 398
+  },
+  {
+   "body": 1008,
+   "badge": 3,
+   "hair": 96
+  }
+ ],
+ "bytes": 212224,
+ "clips": {
+  "beckon": {
+   "dur": 9.2,
+   "loop": true
+  }
+ },
+ "like": "who-stoker",
+ "clips_from": "people-m",
+ "hips": [
+  0.0,
+  0.972,
+  0.007
+ ],
+ "hole": {
+  "w": [
+   0.1442,
+   0.137
+  ],
+  "za": -0.1364,
+  "zb": -0.1364,
+  "x": 0.15,
+  "y": [
+   1.0035,
+   1.4085,
+   1.5035
+  ],
+  "bone": "pack"
+ },
+ "height": 1.75,
+ "of": 1399540,
+ "mate": "c268eea2127bb504"
+}

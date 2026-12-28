@@ -10,10 +10,10 @@ def eyes(h): return (h.eye["l"][0] + h.eye["r"][0]) / 2
 # ---------- капюшон поднят ----------
 def opening(h, p):
     """Проём капюшона: больше нуля — ткань, меньше — открытое лицо. Верх нависает над лбом, под подбородком капюшон застёгнут."""
-    e = eyes(h); K = h.o["height"] / 1.75; y = p[:, 1] - e[1]; edge = e[2] + (.028 - .030 * step(-y, .0, .09) - .5 * np.maximum(y - .055, 0) + .13 * step(-y, .080, .160) - .5 * np.maximum(np.abs(p[:, 0]) - .055, 0)) * K; return edge - p[:, 2]
+    e = eyes(h); K = h.o["height"] / 1.75; y = p[:, 1] - e[1]; edge = e[2] + (.028 - .030 * step(-y, .0, .09) + .10 * step(y, .036, .060) + .13 * step(-y, .080, .160) - .5 * np.maximum(np.abs(p[:, 0]) - .055, 0)) * K; return edge - p[:, 2]
 def hidden(h, p):
     """Кожа глубже 5 см за краем проёма не видна ниоткуда."""
-    e = eyes(h); return np.where((p[:, 1] > h.rig.pos["head"][1] - .01), opening(h, p) - .062, -1.)
+    e = eyes(h); return np.where((p[:, 1] > h.rig.pos["head"][1] - .01), opening(h, p) - .078, -1.)
 def hood_up(who):
     """Поднятый капюшон: по голове с запасом, мягкий затылок; ткани больше, чем нужно, поэтому она сама собирается складками на лбу и у плеч."""
     h = human.make(who); K = h.o["height"] / 1.75; P = h.rig.pos; f = tris(h.faces); n = vnormals(h.v, f); e = eyes(h); m = headmask(h); s_ = .006; lo, hi = np.array([-.24, P["neck"][1] - .12 * K, e[2] - .36]), np.array([.24, e[1] + .25, e[2] + .10]); g, sh = grid(lo, hi, s_); X, Y, Z = g[..., 0], g[..., 1], g[..., 2]; c = P["neck"]
@@ -43,8 +43,8 @@ def beard(h, seed=8):
         if picked and np.min(np.linalg.norm(p[picked] - p[i], axis=1)) < gap: continue
         picked.append(i)
     for i in picked:
-        nn = n[f[t[i]]].T @ a[i]; nn /= np.linalg.norm(nn); st = stache[i]; sx = np.sign(p[i, 0]) or 1; d = np.array([sx * (.55 if st else .10), -1., .10 if st else .22]) + rs.normal(0, .10, 3); d -= nn * (d @ nn) * .82; d /= np.linalg.norm(d); L = b["length"] * (rs.uniform(.75, 1.15)) * (b.get("stache", .9) if st else 1.); sd = np.cross(d, nn); sd /= np.linalg.norm(sd); w = rs.uniform(.0085, .0125); r0 = p[i] - nn * .0012; mid = r0 + d * L * .5 + nn * (.0030 if st else .0038); end = r0 + d * L + nn * .0022; k = rs.randint(0, 3); u0, u1 = (k + .06) / 4, (k + .94) / 4; vt = .05
-        V += [r0 - sd * w / 2, r0 + sd * w / 2, mid - sd * w / 2, mid + sd * w / 2, end - sd * w * .36, end + sd * w * .36]; UV += [(u0, vt), (u1, vt), (u0, .5), (u1, .5), (u0, .97), (u1, .97)]; NN += [nn] * 6; F += [(o, o + 1, o + 2), (o + 1, o + 3, o + 2), (o + 2, o + 3, o + 4), (o + 3, o + 5, o + 4)]; R_ += [p[i]] * 6; o += 6
+        nn = n[f[t[i]]].T @ a[i]; nn /= np.linalg.norm(nn); st = stache[i]; sx = np.sign(p[i, 0]) or 1; d = np.array([sx * (.55 if st else .10), -1., .10 if st else .22]) + rs.normal(0, .10, 3); d -= nn * (d @ nn) * .82; d /= np.linalg.norm(d); L = b["length"] * (rs.uniform(.75, 1.15)) * (b.get("stache", .9) if st else 1.); sd = np.cross(d, nn); sd /= np.linalg.norm(sd); w = rs.uniform(.0060, .0092); r0 = p[i] - nn * .0012; mid = r0 + d * L * .5 + nn * (.0030 if st else .0038); end = r0 + d * L + nn * .0022; k = rs.randint(0, 3); u0, u1 = (k + .06) / 4, (k + .94) / 4; vt = .05
+        V += [r0 - sd * w / 2, r0 + sd * w / 2, mid - sd * w / 2, mid + sd * w / 2, end - sd * w * .24, end + sd * w * .24]; UV += [(u0, vt), (u1, vt), (u0, .5), (u1, .5), (u0, .97), (u1, .97)]; NN += [nn] * 6; F += [(o, o + 1, o + 2), (o + 1, o + 3, o + 2), (o + 2, o + 3, o + 4), (o + 3, o + 5, o + 4)]; R_ += [p[i]] * 6; o += 6
     V, F, UV, NN = np.array(V), np.array(F), np.array(UV), np.array(NN); x = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); bad = (x * NN[F[:, 0]]).sum(1) < 0; F[bad] = F[bad][:, ::-1]; dd, j = cKDTree(h.v).query(np.array(R_), k=3); w = 1 / (dd + 1e-4); w /= w.sum(1)[:, None]; W = {k: (x[j] * w).sum(1) for k, x in h.W.items()}; print("борода, прядок", len(picked)); return V, F, UV, NN, {k: x for k, x in W.items() if x.max() > 0}
 def both(h):
     """Волосы из-под шапки и усы или борода одной деталью."""
