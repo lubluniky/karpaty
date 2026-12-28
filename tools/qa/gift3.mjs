@@ -1,16 +1,16 @@
 // Способности со стороны: напарник обеих фигур и тот, кто им притворился, стоя и на бегу, с топором в руке. Раскадровка и числа.
-//   node tools/qa/gift3.mjs --who 1 [--kind 0] [--actor navy,mustard,mavka-navy] [--break stay]  после vite build; stay — жест не зовём: проверка обязана покраснеть
-// У Марты (3) заодно бинт на левом запястье.
+//   node tools/qa/gift3.mjs --who 1 [--kind 0] [--actor navy,mustard,mavka-navy] [--as own] [--break stay]  после vite build; stay — жест не зовём: проверка обязана покраснеть
+// --as own — на фигуре самого персонажа (who-<key>), без него на прежней. У Марты (3) заодно бинт на левом запястье.
 // Код 1: вещи нет на поясе, нет бинта, не пришла в руку к щелчку, осталась в руке после жеста, прежняя вещь видна вместе с ней, сгиб запястья больше 27°, ноги на бегу встали, ошибка в консоли.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { goto, launch, openFrozen, serve } from './page.mjs';
-const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, out = flag('out', 'out'), WHO = flag('who', '1').split(',').map(Number), KIND = Number(flag('kind', '0')), ACT = flag('actor', 'navy,mustard,mavka-navy').split(','), T = flag('t', '0,0.12,0.26,0.5,0.9,1.4').split(',').map(Number), broke = flag('break', ''), bad = [], told = [];
+const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, out = flag('out', 'out'), WHO = flag('who', '1').split(',').map(Number), KIND = Number(flag('kind', '0')), ACT = flag('actor', 'navy,mustard,mavka-navy').split(','), T = flag('t', '0,0.12,0.26,0.5,0.9,1.4').split(',').map(Number), broke = flag('break', ''), OWN = flag('as', '') === 'own', bad = [], told = [];
 mkdirSync(`${out}/gift3`, { recursive: true }); const srv = await serve();
 const line = async (list, f) => { if (process.platform !== 'darwin') return Promise.all(list.map(f)); for (const x of list) await f(x); }; // на маке по одному: видеокарта и память общие
 await line(ACT, async (actor) => {
   const b = await launch(); try { for (const [mode, anim, v] of [['stand', 0, 0], ['run', 2, 4.4]]) for (const who of WHO) {
-    const tag = `${actor}-${mode}-${who}`, pt = { page: `sandbox/art.html?actor=${actor}&live=1&still=1&gift=${who}&hold=axe&anim=${anim}&v=${v}&eye=-0.75,1.42,1.75&at=0,1.08,0&fov=46&torch=1` }, p = await openFrozen(b, srv.url, pt, { size: '520x640' }); await goto(p, pt); await p.waitForLoadState('networkidle'); await goto(p, pt, 60);
+    const tag = `${actor}-${mode}-${who}`, pt = { page: `sandbox/art.html?actor=${actor}&live=1&still=1&gift=${who}${OWN ? `&as=${who}` : ''}&hold=axe&anim=${anim}&v=${v}&eye=-0.75,1.42,1.75&at=0,1.08,0&fov=46&torch=1` }, p = await openFrozen(b, srv.url, pt, { size: '520x640' }); await goto(p, pt); await p.waitForLoadState('networkidle'); await goto(p, pt, 60);
     const look = (n, act) => p.evaluate(([n, act]) => {
       const a = globalThis.karpaty.body, V = a.root.position.constructor; if (act) a.ability(act[0], act[1]); globalThis.karpatyStep(n); const g = a.socket('gift'), h = a.socket('hand_r'); a.root.updateWorldMatrix(true, true); let bend = 0; const at = (x) => a.root.getObjectByName(x)?.getWorldPosition(new V());
       for (const d of ['l', 'r']) { const e = at(`forearm_${d}`), w = at(`hand_${d}`), m = at(`fingers_${d}`); if (e && w && m) bend = Math.max(bend, Math.round(m.sub(w).angleTo(w.clone().sub(e)) * 57.29578)); }
