@@ -226,3 +226,35 @@ func TestDifficultyNoCover(t *testing.T) {
 		t.Fatal("rerolled cover")
 	}
 }
+
+// At arm's length both can look at it, but a boarded window still blocks the beam.
+func TestDifficultyBlockedBeam(t *testing.T) {
+	r, e, a, b := difficultyField(t)
+	for _, w := range r.wins {
+		if w.Frame != 2 {
+			continue
+		}
+		g := r.g
+		x, _, z := g.WorldOf(w.Frame, w.X*1.5, 0, w.Z)
+		g.SetFrame(e, 0, x, 0, z)
+		x, _, z = g.WorldOf(w.Frame, w.X*3, 0, w.Z)
+		g.Put(a, 0, x, 0, z)
+		g.Put(b, w.Frame, w.X*0.75, 1.05, w.Z)
+		hero(b).Off = false
+		r.look(a.Entity, e.WX, e.WZ)
+		r.look(b.Entity, e.WX, e.WZ)
+		r.light()
+		w.State |= buildBoarded
+		r.monsters(1.0 / game.Rate)
+		if mon(e).Light.direct != 1 || e.Fx != 28 {
+			t.Fatalf("boards: direct %b, Fx %d", mon(e).Light.direct, e.Fx)
+		}
+		w.State &^= buildBoarded
+		r.monsters(1.0 / game.Rate)
+		if mon(e).Light.direct != 3 || e.Fx == 28 {
+			t.Fatal("second beam failed to break cover through a clear window")
+		}
+		return
+	}
+	t.Fatal("missing window")
+}

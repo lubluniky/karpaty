@@ -46,9 +46,31 @@ def self_test():
     return all(ok for _, ok in q)
 
 
+def film(f, marks):
+    """Запись film.mjs: имя=с,до … — самые громкие 100 мс куска, тот же кусок в телефоне и на сколько он выше фона (тихая десятая часть записи)."""
+    x = sf.read(f)[0]
+    side = x if x.ndim == 1 else x
+    m = side.mean(1) if side.ndim > 1 else side
+    w = S(.1)
+    lv = np.array([loud(m[k:k + w], True) for k in range(S(.5), len(m) - w, w)])
+    floor = np.percentile(lv, 10)
+    print(f'{f}: фон {floor:.1f} LUFS, пик {20 * np.log10(np.abs(x).max()):.1f} дБ')
+    for q in marks:
+        n, _, t = q.partition('=')
+        a, b = map(float, t.split(','))
+        y = m[S(a):S(b)]
+        l = loud(y, False)
+        c, tone, k = look(y)
+        lr = 20 * np.log10((np.sqrt((side[S(a):S(b), 0] ** 2).mean()) + 1e-9) / (np.sqrt((side[S(a):S(b), 1] ** 2).mean()) + 1e-9))
+        print(f'  {n:14} {l:6.1f} LUFS  над фоном {l - floor:5.1f}  телефон {loud(small(y), False) - l:5.1f}  центр {c:5.0f} Гц  тон {tone:.2f}  ударов/с {k:.1f}  лево−право {lr:5.1f} дБ')
+
+
 if __name__ == '__main__':
     if not self_test():
         sys.exit(1)
+    if sys.argv[1].endswith(('.wav', '.flac')):
+        film(sys.argv[1], sys.argv[2:])
+        sys.exit(0)
     O, B, bad = sys.argv[1], None, 0
     B = json.load(open(f'{O}/bank.json'))
     F = {}
