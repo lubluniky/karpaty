@@ -131,6 +131,8 @@ export class Rolling {
   private readonly dew = new Vector3();
   /** Конденсат на окне вагона f: место в осях вагона. */
   breath(f: number, x: number, y: number, z: number, r: number, power: number): void { const g = this.groups[f]; if (g) for (const w of this.glass) if (w.f === f) w.g.breathe(g.localToWorld(this.dew.set(x, y, z)), r, power); }
+  /** Стереть с окна всё, что на нём надышали; keep — какая доля остаётся. */
+  wipe(f: number, id: string, keep = 0): void { for (const w of this.glass) if (w.f === f) w.g.wipe(id, keep); }
   /** Окна вагона f от головы к хвосту, по паре с двух бортов. */
   sills(f: number): readonly Pane[] { let l = this.rows.get(f); if (!l) { const g = this.glass.find((w) => w.f === f); if (!g) return []; this.rows.set(f, l = [...g.panes].sort((a, b) => b.z - a.z)); } return l; }
   private readonly rows = new Map<number, readonly Pane[]>();

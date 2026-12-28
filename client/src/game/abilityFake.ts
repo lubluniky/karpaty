@@ -16,6 +16,8 @@ interface Post { e: NetEntity; frame: number; x: number; y: number; z: number; y
 export type Side = 0 | 1;
 export interface Fake { readonly who: [number, number]; act(a: Action): boolean; join(net: FakeNet): void; update(dt: number): void; press(side: Side): boolean; choose(mine: number, mate: number): void; /** Перезарядки нет: жми сколько хочешь. */ free: boolean; readonly left: [number, number]; night(fx: number): void; /** Поставить: 0 — я, 1 — напарник, 2 и дальше — чужие по порядку. Не ставили — живёт сам. */ stand(who: number, frame: number, x: number, z: number, yaw: number): void; /** Звать сразу после net.update. */ pose(dt: number): void; held(what: number): void; clear(): void }
 
+/** На какой вещи живёт ночное число: docs/night-events.md. Чего здесь нет — окно, 40–47 и 70–77 — сундук. */
+const WHERE: Record<number, string[]> = { 20: ['sign', 'hut_stove'], 21: ['chest'], 22: ['chest'], 26: ['lamp'], 27: ['lamp'], 30: ['lamp'], 32: ['lift_scheme', 'scheme'], 33: ['plate1'], 34: ['door'], 36: ['guard_keys'], 37: ['lamp'], 38: ['bench'], 50: ['firebox'], 51: ['scheme'], 52: ['woodbox'], 53: ['bench'], 54: ['workbench'], 55: ['whistle'], 56: ['clock'], 57: ['coalbox'], 60: ['lamp'], 62: ['workbench', 'bench'] };
 export function createFake(who: [number, number]): Fake {
   let net: FakeNet | null = null, open: { side: Side; who: number; t: number; at: { x: number; z: number }; y: number; frame: number } | null = null; const posts = new Map<number, Post>(), marks: Mark[] = [], later: { t: number; f: () => void }[] = [];
   let call: { x: number; z: number; w: { x: number; z: number } } | null = null;
@@ -67,8 +69,8 @@ export function createFake(who: [number, number]): Fake {
     },
     /** Ночное событие на ближайшей подходящей вещи. */
     night(fx) {
-      if (!net) return; const me = man(0)!, kind = fx === 28 ? null : fx === 20 ? ['stove', 'platform_sign'] : fx <= 22 ? ['crate', 'chest'] : fx <= 25 ? ['window'] : ['lamp'];
-      const e = [...net.state.entities.values()].filter((v) => (kind ? kind.includes(v.typeName) : v.kind === Kind.monster)).sort((a, b) => Math.hypot(a.wx - me.wx, a.wz - me.wz) - Math.hypot(b.wx - me.wx, b.wz - me.wz))[0]; mark(e, fx, fx === 25 ? 1 : 8);
+      if (!net) return; const me = man(0)!, kind = fx === 28 ? null : WHERE[fx] ?? (fx >= 70 || (fx >= 40 && fx < 48) ? ['chest'] : ['window']);
+      const e = [...net.state.entities.values()].filter((v) => (kind ? kind.includes(v.typeName) : v.kind === Kind.monster)).sort((a, b) => Math.hypot(a.wx - me.wx, a.wz - me.wz) - Math.hypot(b.wx - me.wx, b.wz - me.wz))[0]; mark(e, fx, fx === 25 ? 1 : fx >= 50 && fx < 58 ? 1e6 : 12);
     },
     held(what) { const e = net && man(0); if (e) net!.emit(what === 12 ? What.combo : What.ability, { src: e.id, dst: e.id, n: what, key: 'held', at: { x: e.x, z: e.z }, y: e.y, frame: e.frame }); },
     clear() { for (const m of marks.splice(0)) m.e.fx = 0; later.length = 0; open = null; left[0] = left[1] = 0; },
