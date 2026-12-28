@@ -191,6 +191,19 @@ const small = async () => {
   const icon = await p.evaluate(() => { const r = document.querySelector('.pad-bag').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await p.touchscreen.tap(...icon); await p.waitForTimeout(450); const open1 = (await S(p)).page; await p.touchscreen.tap(...icon); await p.waitForTimeout(150); ok('сумка: значок открыл, он же закрыл', open1 === 'bag' && !(await S(p)).page, open1);
   await p.evaluate(() => { const z = globalThis.karpatyUi; z.state.quests = [{ id: 'ch1.wood', step: 0, n: 0, need: 12, done: false }]; }); await p.waitForTimeout(200); await p.evaluate(() => { const { ui } = globalThis.karpatyUi; ui.say('vira', 'scene.ch1.steam.1', 1); ui.toast('quest.ch1.wake.hint'); }); await run(p, 1500); ok('подсказка от прошлого задания не догоняет', !(await has('.note')), await T('.note')); await p.context().close();
 };
+const offers = async () => {
+  for (const lang of ['uk', 'ru']) for (const [name, o, q] of [['iphone', {}, '&notch=1'], ['ipad', { viewport: { width: 1194, height: 834 } }, '']]) {
+    const p = await open(`s=calm&kit=1&ticket=1&quest=ch1.wood.0&n=6&need=24&mate=Юрій&lang=${lang}${q}`, o), bad = [], here = `подписи у сундуков, ${name}, ${lang}`;
+    for (const [a, b] of [[40, 41], [42, 43], [44, 45], [46, 47], [47, 43]]) for (const [x, y, u, v] of [[0.5, 0.5, 1, 0.5], [0, 0.4, 0.5, 0.9], [0.48, 0.6, 0.52, 0.3], [0.95, 0.1, 0.9, 0.95], [0.05, 0.9, 0.1, 0.1]]) {
+      bad.push(...await p.evaluate(async ([a, b, x, y, u, v]) => {
+        const { ui } = globalThis.karpatyUi, W = innerWidth, H = innerHeight; ui.action({ icon: 'use', key: 'act.up.take', what: `night.up${a}.name`, progress: 0, danger: false }); ui.offer(0, x * W, y * H, a, true); ui.offer(1, u * W, v * H, b, false); await new Promise((r) => setTimeout(r, 420));
+        const r = [...document.querySelectorAll('.offer.on,.tip.on,.quest.on span,.quest.on b,.pad')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => [e.className || e.parentElement.className, e.getBoundingClientRect()]).filter(([, q]) => q.width), no = [], off = r.filter(([c]) => c.startsWith('offer'));
+        if (off.length !== 2) no.push(`видно ${off.length}`); for (const [c, q] of off) { if (q.left < 0 || q.right > W || q.top < 0) no.push(`${c} за краем`); for (const [d, z] of r) if (q !== z && q.left < z.right - 1 && z.left < q.right - 1 && q.top < z.bottom - 1 && z.top < q.bottom - 1) no.push(`${c} на ${d}`); } const tip = r.find(([c]) => c.startsWith('tip')); if (tip && (tip[1].left < 0 || tip[1].right > W - 190)) no.push('«Взяти» доходит до кнопок'); return no.map((n) => `${n}: ${a}+${b} в ${x},${y} и ${u},${v}`);
+      }, [a, b, x, y, u, v]));
+    }
+    ok(`${here}: не на кнопках, не на «Взяти», не друг на друге`, !bad.length, [...new Set(bad)].slice(0, 6).join('; ')); await p.evaluate(() => { globalThis.karpatyUi.ui.offer(0, 0, 0, 0, false); globalThis.karpatyUi.ui.offer(1, 0, 0, 0, false); }); await p.waitForTimeout(400); ok(`${here}: up = 0 убирает`, await p.evaluate(() => ![...document.querySelectorAll('.offer')].some((e) => e.checkVisibility({ opacityProperty: true })))); await p.context().close();
+  }
+};
 const words = async () => {
   const p = await open('s=calm&kit=1&quest=ch1.radio.1&need=2'), T = (q) => p.evaluate((x) => document.querySelector(x).textContent, q), has = (q, c = 'on') => p.evaluate(([a, b]) => document.querySelector(a).classList.contains(b), [q, c]), go = (id, step, frame) => p.evaluate(([a, b, c]) => { const z = globalThis.karpatyUi; z.state.entities.get(1).frame = c; z.state.quests = [{ id: a, step: b, n: 0, need: 2, done: false }]; }, [id, step, frame]);
   await p.evaluate(() => globalThis.karpatyUi.ui.toast('hint.mate_turn')); await p.waitForTimeout(300); ok('ответил первым: «Чекаємо»', await has('.wait')); await go('ch1.axe', 0, 1); await p.waitForTimeout(300); ok('ответили оба: «Чекаємо» ушло вместе с заданием', !(await has('.wait')));
@@ -227,5 +240,5 @@ const notes = async () => {
     await g.touchscreen.tap(...c); await g.waitForTimeout(500); const one = await S(g); await shot(g, 'bag-open'); await g.touchscreen.tap(...c); await g.waitForTimeout(400); const two = await S(g); await shot(g, 'bag-shut'); ok(`${d} ${l}: рюкзак открыл и закрыл сумку`, one.page === 'bag' && !two.page, [one.page, two.page]); await g.context().close();
   })));
 };
-const all = { pick, notes, blind, small, own, lanes, words, sheets, falls, touch, keys, windows, first, things, goals }, only = process.argv[2]; // время кадра меряем одни, остальное разом
+const all = { pick, offers, notes, blind, small, own, lanes, words, sheets, falls, touch, keys, windows, first, things, goals }, only = process.argv[2]; // время кадра меряем одни, остальное разом
 if (!only || only === 'still') await still(); if (only !== 'still') await Promise.all(Object.entries(all).filter(([k]) => !only || only.split(',').includes(k)).map(([, f]) => f())); await b.close(); srv.close(); console.log(bad ? `не прошло: ${bad}` : 'всё прошло'); process.exit(bad ? 1 : 0);
