@@ -5,6 +5,7 @@
 // button — кнопка: покой, нажата, половина, готова, «ответь», отказ, левша, клавиши. Заодно считает поломки, код 1, если кнопка ведёт себя не так.
 import { late, watchLate } from './late.mjs';
 import { launch, openFrozen, serve } from './page.mjs';
+import { What } from '../../client/src/net/proto.gen.ts';
 import { mkdirSync, rmdirSync } from 'node:fs';
 const [scene = 'button', ...rest] = process.argv.slice(2), flag = (n, d) => { const i = rest.indexOf(`--${n}`); return i < 0 ? d : rest[i + 1]; };
 const who = +flag('who', 1), mate = +flag('mate', 2), spot = flag('spot', 'wagon'), size = flag('size', '1194x834'), q = flag('q', 'high'), dir = flag('out', 'out/gifts'); mkdirSync(dir, { recursive: true });
@@ -30,6 +31,22 @@ if (scene === 'button' || scene === 'keys') {
   await p.evaluate(() => { for (const m of globalThis.karpaty.net.state.mates) m.who = 0; }); await step(0.1); // без письма mates: на него помощник входа выбрал бы снова
   s = await pad(); say(!s.on, 'не выбран: кнопки нет');
   if (scene === 'button') { await p.evaluate((w) => { globalThis.karpaty.fake.choose(w[0], w[1]); document.getElementById('ui').classList.add('lefty'); }, [who, mate]); await step(0.2); const a = await apart(); s = await pad(); say(s.x < 100 && !a.length, `левша: x ${s.x} ${a.join(', ')}`); await snap('7-lefty'); }
+}
+// near — друг достал вещь, а ответить нельзя или он за спиной: знак «почти», «подойди ближе», отсвет с его стороны, приглашение, подсказка поверх.
+if (scene === 'near') {
+  const car = spot !== 'forest', F = car ? 2 : 0, o = car ? { x: 0, z: -1.2 } : await p.evaluate(() => { const h = globalThis.karpaty.game.hero; return { x: h.at.x, z: h.at.z }; });
+  const put = (who, x, z, yaw) => p.evaluate((a) => globalThis.karpaty.fake.stand(...a), [who, F, o.x + x, o.z + z, yaw]), calm = async () => { await p.evaluate((w) => { globalThis.karpaty.fake.free = true; globalThis.karpaty.fake.choose(...w); }, [who, mate]); await step(6); };
+  const look = () => p.evaluate(() => { const b = document.querySelector('.pad-ability'), e = document.querySelector('.gift-edge'), c = getComputedStyle(b.querySelector('b')); return { asks: b.classList.contains('asks'), almost: b.classList.contains('almost'), word: +c.opacity > 0.5 ? b.querySelector('b').textContent : '', edge: e?.classList.contains('on') ? e.classList.contains('right') ? 'справа' : 'слева' : '' }; });
+  const told = (f, ok, w) => say(ok, `${w}: ${JSON.stringify(f)}`);
+  await put(0, 0, 0, 0); // смотрю вдоль +z, левая рука на +x
+  if (!car) for (const [x, z, w] of [[5, 0, 'слева'], [-5, 0, 'справа'], [-1, -5, 'справа']]) { await put(1, x, z, 0); await calm(); await press(1); await step(0.6); const f = await look(); told(f, f.edge === w && f.asks, `друг в 5 м ${w}, моя вещь готова`); await snap(`side-${x}_${z}`); if (z) { await put(0, 0, 0, Math.PI); await step(0.6); const t = await look(); told(t, !t.edge, 'повернулся к нему: отсвет погас'); await put(0, 0, 0, 0); } }
+  await put(1, 0.4, car ? 4 : 5, Math.PI); await calm(); await press(0); await step(5.4); await press(1); await step(0.45); let f = await look(); told(f, f.almost && !f.asks && !f.edge, 'друг передо мной, моя стынет: кольцо «почти» без зова'); await snap('cool');
+  if (!car) {
+    await put(1, 0.6, 14, Math.PI); await calm(); await press(1); await step(0.45); f = await look(); told(f, f.almost && !f.asks && f.word.length > 3, 'друг в 14 м, моя готова: «подойди ближе»'); await snap('closer');
+    const near = f.word; await p.evaluate((n) => globalThis.karpaty.net.emit(n, { key: 'hint.ability_pair' }), What.toast); await step(0.4); const lap = await p.evaluate(() => { const r = (q) => { const e = document.querySelector(q); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }, a = r('.note.on'), b = r('.pad-ability b'), c = r('.pad-ability'); return { note: a, word: b, pad: c, text: document.querySelector('.note.on')?.textContent, hit: !a || [b, c].some((q) => a[0] < q[2] && q[0] < a[2] && a[1] < q[3] && q[1] < a[3]) }; }); told(lap, !lap.hit, 'подсказка и слово на кнопке врозь'); await snap('closer-hint');
+    await put(1, 0.4, 5, Math.PI); await step(0.5); f = await look(); told(f, f.asks && !f.almost && f.word.length > 3 && f.word !== near, 'подошёл, пока окно открыто: приглашение со словом'); await snap('asks');
+    await put(1, 0.6, 40, Math.PI); await calm(); await press(1); await step(0.45); f = await look(); told(f, !f.almost && !f.edge && !f.asks, 'друг в 40 м: тихо');
+  } else { await put(1, 0.3, -3.4, 0); await calm(); await press(1); await step(0.6); f = await look(); told(f, !!f.edge && f.asks, 'в вагоне за спиной: отсвет и приглашение'); await snap('behind'); }
 }
 // jobs "gift:1:1,pair:1:2,night:1:2:23,held:6:1:6" — много раскадровок за одну загрузку страницы: сцена, кто я, кто второй, fx.
 const jobs = scene === 'jobs' ? flag('jobs', '').split(',').map((j) => { const [s, a, b, fx] = j.split(':'); return { s, a: +a, b: +b, fx: +(fx ?? 0) }; }) : ['gift', 'pair', 'night', 'held'].includes(scene) ? [{ s: scene, a: who, b: mate, fx: +flag('fx', 28) }] : [];

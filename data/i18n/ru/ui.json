@@ -13,6 +13,8 @@
  "ui.pad.attack": "Удар",
  "ui.pad.crouch": "Присесть",
  "ui.pad.light": "Фонарь",
+ "ui.pad.answer": "Ответь",
+ "ui.pad.closer": "Подойди ближе",
  "ui.pad.bag": "Сумка",
  "ui.pad.ticket": "Билет",
  "ui.ticket.void": "Без второй половины недействителен",

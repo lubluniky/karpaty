@@ -107,7 +107,7 @@ export class Gifts {
     else { if (this.mouth(side, this.p, this.v)) fx.burst(side ? 'huff' : 'sigh', this.p, this.v); if (side === 0) this.eyes.shake(0.35); }
   }
   /** Старая точка манка: burst — шипит грелка, echo — свист сам собой, на траве только пар. */
-  far(burst: boolean, at: Vector3Like): void { this.p.set(at.x, at.y - (burst ? 0.7 : 0), at.z); if (burst) { this.art.fx.burst('vent', this.p, this.up); this.art.fx.burst('warmth', this.p, this.up); } else this.art.fx.burst('breath', this.p, this.up); }
+  far(burst: boolean, at: Vector3Like): void { this.p.set(at.x, at.y - (burst ? 0.7 : 0), at.z); if (burst) { this.art.fx.burst('blaze', this.p, this.up); } else this.art.fx.burst('breath', this.p, this.up); }
   /** Ушёл от удара: тело качнулось в сторону и вернулось. Ноги стоят, где стояли: дело не прервано. */
   private dodge(): void { const [a, b] = this.pair; this.eyes.lean = sway(a.slip); const k = sway(b.slip), m = this.beings.mate?.root; if (k && m) { m.rotation.z += k * 0.42; m.position.x -= Math.cos(m.rotation.y) * k * 0.22; m.position.z += Math.sin(m.rotation.y) * k * 0.22; } const up = this.duets.now.chest; if (up && m) { m.rotation.x -= up * 0.16; } }
   /** Где вещь: своя перед глазами, у напарника в ладони. Всё здесь в настоящих координатах, а матрицы движка сдвинуты на origin. */
