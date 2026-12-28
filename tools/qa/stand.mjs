@@ -7,7 +7,7 @@ import { NO_POLL } from './chrome.mjs';
 import { voidSpy } from './void.mjs';
 import { watcher } from './alive.mjs';
 import { ours } from './host.mjs';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
@@ -64,6 +64,9 @@ let mine = false; const give = () => { if (mine) { mine = false; try { rmdirSync
 /** Взять видеокарту. Ждём честно, очередь общая с tools/shot.mjs --gpu. */
 const take = async (ms = 600000) => { if (mine) return; for (const end = Date.now() + ms; ; await sleep(200)) { try { mkdirSync(LOCK); mine = true; return; } catch { if (Date.now() > end) throw new Error(`видеокарта занята дольше ${ms / 1000} с: ${LOCK}`); } } };
 
+/** Mini перегружен — ждём, а не добавляем: на нём живут все агенты. mac-load отвечает кодом 0, когда можно. */
+async function calm(ms = 600000) { for (let k = 0, end = Date.now() + ms; ; k++) { const r = spawnSync('mac-load', { encoding: 'utf8' }); if (r.error || r.status === 0) return; if (Date.now() > end) throw new Error(`Mini занят: ${r.stdout.trim()}`); if (!k) console.log(`жду Mini: ${r.stdout.trim()}`); await sleep(10000); } }
+
 /** Касания одного экрана: несколько пальцев сразу. */
 class Hand {
   constructor(d) { this.d = d; this.on = new Map(); }
@@ -75,10 +78,10 @@ class Hand {
 
 export class Stand {
   /** build — имя из tools/qa/stand.sh или папка; dir — куда класть снимки и журнал; from — сохранение; query — добавка к адресу. */
-  static async open({ build = 'main', dir, chapter = 1, seed = 7, from = '', query = '', q = 'high', dpr = 1, log = dir, hook = null, /** мс жизни на такт: 50 — как в жизни, 0 — как успеет машина */ pace = TICK }) {
+  static async open({ build = 'main', dir, chapter = 1, seed = 7, from = '', query = '', q = 'high', dpr = 1, log = dir, hook = null, /** мс жизни на такт: 50 — как в жизни, 0 — как успеет машина */ pace = TICK, /** второй экран откроет join(), когда придёт время */ late = false }) {
     const s = new Stand(), root = existsSync(build) ? resolve(build) : join(BUILDS, build); Object.assign(s, { root, dir, log, bad: [], errors: [], ticks: 0, busy: 0, name: 0, pace }); mkdirSync(dir, { recursive: true }); mkdirSync(log, { recursive: true });
     if (!existsSync(join(root, 'host'))) throw new Error(`нет сборки ${root}: tools/qa/stand.sh ${build}`);
-    try { const l = execFileSync('mac-load', { encoding: 'utf8' }); if (!/^ok/.test(l)) throw new Error(`Mini занят: ${l.trim()}`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    await calm();
     const { chromium } = createRequire(join(process.env.PLAYWRIGHT ?? '/private/tmp/claude-501/pw', 'x.js'))('playwright-core');
     await take(); process.on('SIGTERM', () => process.exit(143)); process.on('SIGINT', () => process.exit(130));
     try {
@@ -87,17 +90,23 @@ export class Stand {
       process.on('exit', () => s.host.kill('SIGTERM')); for (const o of [s.host.stdout, s.host.stderr]) o.on('data', (b) => appendFileSync(join(log, 'host.log'), b)); await ours(s.host, port, { root, quiet: true });
       s.browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', NO_POLL] }); s.pages = [];
       s.eye = watcher(log, s.bad, () => {});
-      s.pages = await Promise.all(SIZES.map(async ([width, height], i) => {
-        const c = await s.browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, hasTouch: true, isMobile: true }), p = await c.newPage(); await p.addInitScript(clock); await p.addInitScript(voidSpy); if (hook) await hook(p, i);
-        const tell = (t) => { s.errors.push(`${i}: ${t}`); appendFileSync(join(log, 'errors.log'), `${i} такт ${s.ticks}: ${t}\n`); };
-        p.on('pageerror', (e) => tell(e.message)); p.on('crash', () => tell('вкладка упала')); p.on('console', (m) => { if (m.type() === 'error' || /CONTEXT_LOST|Context Lost|^ПУСТО|^картинка/.test(m.text())) tell(m.text().slice(0, 500)); }); p.on('response', (r) => { if (r.status() >= 400) tell(`${r.status()} ${r.url()}`); });
-        await p.goto(`http://127.0.0.1:${port}/?q=${q}&dpr=${dpr}${query}`, { waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000, polling: 50 });
-        p.hand = new Hand(await c.newCDPSession(p)); return p;
-      }));
+      s.url = `http://127.0.0.1:${port}/?q=${q}&dpr=${dpr}${query}`; s.dpr = dpr; s.hook = hook; s.pages = await Promise.all((late ? [0] : [0, 1]).map((i) => s.enter(i)));
       const card = await s.pages[0].evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), i = g?.getExtension('WEBGL_debug_renderer_info'); return i ? String(g.getParameter(i.UNMASKED_RENDERER_WEBGL)) : 'нет'; }); if (!/metal|apple/i.test(card)) throw new Error(`рисует не видеокарта: ${card}`); s.card = card;
-      await Promise.all(s.pages.map((p) => p.evaluate(() => globalThis.stand.hold()))); for (let i = 0; i < 10; i++) await s.tick(); return s;
+      await s.wait(500); return s;
     } catch (e) { await s.close(); throw e; }
   }
+  /** Новая страница экрана i: своя память браузера, часы стоят с мига, как показан билет. */
+  async enter(i) {
+    const [width, height] = SIZES[i], c = await this.browser.newContext({ viewport: { width, height }, deviceScaleFactor: this.dpr, hasTouch: true, isMobile: true }), p = await c.newPage(); await p.addInitScript(clock); await p.addInitScript(voidSpy); if (this.hook) await this.hook(p, i);
+    const tell = (t) => { this.errors.push(`${i}: ${t}`); appendFileSync(join(this.log, 'errors.log'), `${i} такт ${this.ticks}: ${t}\n`); };
+    p.on('pageerror', (e) => tell(e.message)); p.on('crash', () => tell('вкладка упала')); p.on('console', (m) => { if (m.type() === 'error' || /CONTEXT_LOST|Context Lost|^ПУСТО|^картинка/.test(m.text())) tell(m.text().slice(0, 500)); }); p.on('response', (r) => { if (r.status() >= 400) tell(`${r.status()} ${r.url()}`); });
+    await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); p.hand = new Hand(await c.newCDPSession(p)); return p;
+  }
+  async stop(p) { await p.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 90000, polling: 50 }); await p.evaluate(() => globalThis.stand.hold()); }
+  /** Второй пришёл позже: стенд открыт с late: true, первый уже где-то в игре. Дальше обычные tap(1, …). */
+  async join() { this.pages[1] = await this.enter(1); await this.wait(300); }
+  /** Обновить страницу экрана i посреди прохода. Память браузера остаётся, второй экран и сервер в это время стоят. gone — сколько мс игры сервер прожил без неё. */
+  async reload(i, gone = 0) { const p = this.pages[i]; p.hand.on.clear(); await p.goto('about:blank'); if (gone) { const all = this.pages; this.pages = all.filter((q) => q !== p); await this.wait(gone); this.pages = all; } await p.goto(this.url, { waitUntil: 'domcontentloaded' }); await this.stop(p); await this.wait(300); }
   take = take; lend = give;
   /** 50 мс игры на сервере и обеих страницах. */
   async tick() {
@@ -110,7 +119,7 @@ export class Stand {
   async settle(ms = 180000) { const end = Date.now() + ms, own = this.pace; let k = 0; this.pace = TICK; /* загрузке нужно время жизни */ for (;;) { const ok = (await Promise.all(this.pages.map((p) => p.evaluate(() => globalThis.stand.idle())))).every(Boolean); k = ok ? k + 1 : 0; if (k > 6 || Date.now() > end) { this.pace = own; return k > 6; } await this.tick(); } }
   /** Действия одного экрана: отдаёт управление на каждом такте. */
   async *run(i, steps, id = 1) {
-    const p = this.pages[i], [W, H] = SIZES[i], h = p.hand, n = (ms, max = 30000) => Math.max(1, Math.round(Math.min(Number(ms) || 0, max) / TICK));
+    const p = this.pages[i]; if (!p) return; const [W, H] = SIZES[i], h = p.hand, n = (ms, max = 30000) => Math.max(1, Math.round(Math.min(Number(ms) || 0, max) / TICK));
     const drag = async function* (x, y, a, b, ms, hold) { await h.down(id, x, y); const k = n(ms); for (let j = 1; j <= k; j++) { yield; await h.move(id, x + (a - x) * j / k, y + (b - y) * j / k); } for (let j = 0; j < hold; j++) yield; await h.up(id); yield; };
     for (const [cmd, ...v] of steps) {
       if (cmd === 'tap') { await h.down(id, v[0], v[1]); yield; yield; await h.up(id); yield; }
@@ -137,8 +146,8 @@ export class Stand {
   /** Нажать пальцем то, что видно. */
   async tap(i, css, k = 0) { const at = await this.spot(i, css, k); if (!at) throw new Error(`экран ${i}: не видно ${css}`); const q = [[], []]; q[i] = [['tap', ...at], ['wait', 100]]; const bad = await this.play(q); if (bad.length) throw new Error(bad.join('; ')); }
   /** Билет и яркость за обоих, теми же касаниями. Дальше выбор персонажа. */
-  async board(names = ['Перший', 'Друга'], seen = null) {
-    for (const i of [0, 1]) { await this.tap(i, '.tk-jackets label', i); await this.tap(i, '.tk-name'); await this.pages[i].keyboard.type(names[i]); await this.wait(100); if (seen) await seen(i); await this.tap(i, 'form button.go'); await this.wait(200); if (await this.spot(i, '.brightbar button.go')) await this.tap(i, '.brightbar button.go'); }
+  async board(names = ['Перший', 'Друга'], seen = null, who = [0, 1]) {
+    for (const i of who) { await this.tap(i, '.tk-jackets label', i); await this.tap(i, '.tk-name'); await this.pages[i].keyboard.type(names[i]); await this.wait(100); if (seen) await seen(i); await this.tap(i, 'form button.go'); await this.wait(200); if (await this.spot(i, '.brightbar button.go')) await this.tap(i, '.brightbar button.go'); }
     if (!(await this.settle())) throw new Error('после билета загрузка не кончилась за 180 с');
   }
   async close() { for (const p of this.pages ?? []) await this.eye?.(p, '?', 'конец').catch(() => {}); await this.browser?.close().catch(() => {}); if (this.host) { this.host.kill('SIGTERM'); await sleep(200); } give(); }
