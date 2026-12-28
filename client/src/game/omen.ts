@@ -55,11 +55,11 @@ export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
     case 61: return set(out, COOL, 1.8 + 3 * beat(t, 2.9), 1.1, 0.02, 0);
     case 30: case 37: return set(out, WARM, 3.6 + 0.8 * breath, 0.85, EDGE, 0);
     case 32: return set(out, AMBER, 0.5 + 1.2 * beat(t, 2.4), 0.6, 0.2, 0.008 * beat(t, 2.4));
-    case 33: return set(out, PALE, 0.7, 0.6, 0.5, 0.004 + 0.004 * breath);
+    case 33: return set(out, PALE, 2.6, 0.45, 0.5, 0.004 + 0.004 * breath);
     case 34: return set(out, COOL, 1.6 + 1.4 * breath, 1, 0.1, 0.007 * (0.4 + 0.6 * breath));
-    case 36: return set(out, PALE, 0.8 + 0.5 * beat(t, 0.9), 0.5, 0.6, 0.004 + 0.008 * beat(t, 0.9));
+    case 36: return set(out, PALE, 1.6 + 2 * beat(t, 0.9), 0.5, 0.6, 0.004 + 0.008 * beat(t, 0.9));
     case 38: return set(out, COOL, 2.2 + breath, 1, 0.05, 0.007 + 0.005 * breath);
-    case 39: return set(out, PALE, 1 + 4 * smooth(0.75, 1, breath), 0.7, 0.8, 0);
+    case 39: return set(out, PALE, 0.8 + 2.4 * smooth(0.75, 1, breath), 0.7, 0.8, 0);
     case 50: return set(out, WARM, 2.4 + 0.5 * breath, 0.8, 0.1, 0);
     case 51: return set(out, PALE, 0.55, 0.6, 0.3, 0);
     case 52: return set(out, AMBER, 5, 0.7, 0.05, 0);
