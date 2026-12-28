@@ -186,6 +186,7 @@ func (r *Rules) siege(dt float32) {
 	if !r.clock() {
 		return
 	}
+	rush := r.boothRush()
 	step, i, _ := r.siegeNow()
 	if r.s.Watch -= dt; r.s.Watch <= 0 {
 		r.s.Watch = r.pick(d.Stop.WatchEvery)
@@ -235,7 +236,8 @@ func (r *Rules) siege(dt float32) {
 		return
 	}
 	typ := r.chooseRole(modeCome)
-	if typ == 0 || !r.callFromWood(typ) {
+	called := rush && typ != 0 && r.callByBooth(typ, most-r.count.attackers)
+	if typ == 0 || !called && !r.callFromWood(typ) {
 		r.s.Spawn = d.Stop.Retry
 		return
 	}
@@ -245,6 +247,11 @@ func (r *Rules) siege(dt float32) {
 	r.s.Spawn = max(d.Stop.Call, step.Every*r.pick(d.Stop.Cadence)/pow)
 	if r.hardNight() {
 		r.s.Spawn *= d.Hard.Cadence
+		// Only the brief first-chapter stop opens in pairs. Keep the cap,
+		// whistle, end of wave and rests even if the lead is driven off.
+		if r.g.World.Chapter == 1 && r.count.attackers == 0 && r.s.Calls == 0 && r.stalking() && r.closeWatcher(typ) != nil {
+			r.s.Spawn = min(r.s.Spawn, d.Stalk.Follow)
+		}
 	}
 	r.s.Calls = max(0, r.s.Calls-1)
 	// Nobody is hurried on while the way is closed.
@@ -264,6 +271,11 @@ func (r *Rules) passing() {
 	}
 	j := l[r.s.Jumper]
 	r.s.Jumper++
+	// This marker exists only for a chosen pair. A protected crossing
+	// expires silently, without even drawing a watcher from the old stream.
+	if r.g.World.Chapter == 3 && (!r.canAmbush() || a.Contact || !r.aboard()) {
+		return
+	}
 	if j.S <= r.s.Engine.S {
 		return
 	}
@@ -301,6 +313,12 @@ func (r *Rules) canCall(e *game.Entity, typ uint16) bool {
 }
 
 func (r *Rules) callFromWood(typ uint16) bool {
+	if r.g.World.Chapter <= 2 && r.stalking() {
+		if e := r.closeWatcher(typ); e != nil {
+			r.become(e, modeCome)
+			return true
+		}
+	}
 	who := -1
 	n := 0
 	for i, e := range r.mons {
@@ -327,7 +345,14 @@ func (r *Rules) castAt(typ uint16, mode int, ahead float32, off [2]float32) bool
 	if typ == 0 {
 		return false
 	}
-	x, z, ok := r.place(ahead, off[0], off[1])
+	var x, z float32
+	var ok bool
+	if mode == modeWatch && ahead == 0 {
+		x, z, ok = r.boothPost()
+	}
+	if !ok {
+		x, z, ok = r.place(ahead, off[0], off[1])
+	}
 	if !ok {
 		return false
 	}

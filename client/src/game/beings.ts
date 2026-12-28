@@ -1,7 +1,7 @@
 /** Все из net.state.entities → то, что видно. Кто в вагоне, висит на группе вагона и едет вместе с ней. */
 import { Group, Matrix4, Float32BufferAttribute, LatheGeometry, Mesh, MeshBasicMaterial, Quaternion, Vector2, Vector3, type Object3D } from 'three';
 import type { Engine } from '../engine/types.ts';
-import { Anim, Kind } from '../net/proto.gen.ts';
+import { Anim, Kind, type Event } from '../net/proto.gen.ts';
 import type { Net, NetEntity } from '../net/types.ts';
 import type { World } from '../world/types.ts';
 import type { ActorView, Art, Lod, MonsterView, PartnerView, PropView } from './art.ts';
@@ -57,6 +57,8 @@ export class Beings {
     this.people = new People(engine, net, art, () => { this.recast(); }); for (const e of net.state.entities.values()) this.add(e);
   }
   /** Кто как выглядит: попутчики, прежние фигуры и двойник. */ readonly people: People;
+  /** Кто он из шести: у Мавки вещь того, кого она надела. */
+  private who(v: Seen): number { const l = this.net.state.mates; for (let i = 0; i < l.length; i++) if (v.sham ? l[i]!.hero === v.e.value : l[i]!.id === v.e.id) return l[i]!.who; return 0; }
   private torch(v: Seen): void { v.lamp = new Lamp(this.engine, 'spot'); v.lamp.color = 0xf3ead2; v.lamp.angle = 0.34; v.lamp.soft = 0.6; v.lamp.range = 16; v.lamp.hand = true; }
   static jacket(e: NetEntity): 'mustard' | 'navy' { return e.type === 1 ? 'navy' : 'mustard'; }
 
@@ -222,9 +224,11 @@ export class Beings {
     const o = this.hold, top = car(e.frame)!.roof; rungs(q, o); r.rotation.y += turn(r.rotation.y, o.yaw) * this.hung; if (q.shaft) return; // под люк сервер ставит сам
     const k = this.hung * (this.downward ? 1 : 1 - smooth(top - 0.7, top, e.y)); r.position.x += (o.x - e.x) * k; r.position.z += (o.z - e.z) * k;
   }
+  /** Второй нажал кнопку вещи: его жест. Орися на земле бьёт ключом о кольцо, Марта тянется к другу, если бинт не себе. */
+  gesture(e: Event): void { this.map.get(e.src)?.partner?.ability?.(e.n, e.n === 5 ? (e.frame ? 0 : 1) : e.n === 3 && e.dst && e.dst !== e.src ? 1 : 0); }
   /** Что у напарника в руке. */
   private mateItem(v: Seen, p: PartnerView): void {
-    const e = v.e, down = (e.state & 2) !== 0, item = down || (e.anim & 127) === Anim.climb ? 0 : e.state >> 8; // лежит: топор выпал; лезет: обе руки на перекладинах
+    p.hero?.(this.who(v)); const e = v.e, down = (e.state & 2) !== 0, item = down || (e.anim & 127) === Anim.climb ? 0 : e.state >> 8; // лежит: топор выпал; лезет: обе руки на перекладинах
     const a = e.anim & 127, saw = a === Anim.pull && this.saws(v), log = a === Anim.stoke && !down, now = saw ? -2 : log ? -3 : item; // в топку суёт полено, а не топор, который выбран
     if (now !== v.held) { v.held = now; p.setItem(saw ? 'saw' : log ? 'wood' : item > 0 ? this.net.state.items[item] ?? null : null); }
   }

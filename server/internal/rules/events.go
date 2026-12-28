@@ -8,8 +8,8 @@ import (
 	"karpaty/internal/proto"
 )
 
-// The two values of Upgrade are the frames of the chests. Only Upgrade
-// travels. A spent guard retains the window ID even after the shake ends.
+// Upgrade is the chest frame in old saves. A spent guard retains the
+// window ID even after the shake ends or the mounting changes.
 type eventState struct {
 	Upgrade uint8
 	Guards  [2]struct {
@@ -20,6 +20,10 @@ type eventState struct {
 	Noticed, Found   bool
 	Light, Gap       float64
 	Chests, Answered bool
+	Offer            [2]uint8
+	Platform         uint8 // one-based, zero until the first offer
+	Taken            bool
+	CabReady         float64
 	Aim              [2]struct {
 		Frame uint8
 		Held  float64
@@ -115,14 +119,17 @@ func (r *Rules) eventLight(i int, e *game.Entity, reach float32) bool {
 }
 
 func (r *Rules) eventTick(dt float32) {
+	r.dealNight()
 	r.guardFx()
-	if r.g.World.Chapter > 3 {
+	if r.g.World.Chapter > 4 {
 		return
 	}
 	pair := r.eventPair()
-	r.cacheTick(pair, float64(dt))
-	if r.g.World.Chapter <= 2 {
-		r.chestTick(pair, float64(dt))
+	if r.dealt(1) || r.s.Deck.Legacy && r.g.World.Chapter <= 3 {
+		r.cacheTick(pair, float64(dt))
+	}
+	r.chestTick(pair, float64(dt))
+	if r.dealt(3) || r.s.Deck.Legacy && r.g.World.Chapter <= 2 {
 		r.glassTick(pair, float64(dt))
 	}
 }
@@ -148,7 +155,7 @@ func (r *Rules) cacheTick(pair bool, dt float64) {
 	// save before they have the tool. A restored RNG starts at a new seed.
 	ids := d.Cache.Spots[r.g.World.Chapter-1]
 	if pair && s.Cache == 0 {
-		i := r.g.Rand.Intn(len(ids))
+		i := r.drawNight(1).Intn(len(ids))
 		e := r.prop(ids[i])
 		if e == nil {
 			e = r.prop(ids[1-i])
@@ -164,6 +171,9 @@ func (r *Rules) cacheTick(pair bool, dt float64) {
 		return
 	}
 	if !pair || !r.cacheOpen() {
+		if r.s.Fired["depart"] {
+			r.nightEnd(1, false)
+		}
 		s.Light, s.Gap = 0, 0
 		if e.Fx == 20 {
 			e.Fx = 0
@@ -172,6 +182,9 @@ func (r *Rules) cacheTick(pair bool, dt float64) {
 	}
 	if !s.Noticed {
 		s.Noticed = true
+		if !r.s.Deck.Legacy {
+			r.nightSeen(1)
+		}
 		key := "hint.night_together"
 		if r.g.World.Chapter == 1 {
 			key = "hint.night_sign"
@@ -206,6 +219,7 @@ func (r *Rules) cacheTick(pair bool, dt float64) {
 		return
 	}
 	s.Found, e.Fx = true, 0
+	r.nightEnd(1, true)
 	for _, p := range r.g.Players {
 		if p.Hero == 0 {
 			r.gain(p, d.coal, d.Cache.Coal)
@@ -217,11 +231,6 @@ func (r *Rules) cacheTick(pair bool, dt float64) {
 	r.log("night:found", nil)
 }
 
-func (r *Rules) offerChests() bool {
-	return r.s.Events.Upgrade == 0 && (r.g.World.Chapter == 1 && r.questDone("wood") ||
-		r.g.World.Chapter == 2 && r.s.Ch2 != nil && r.s.Ch2.Open && r.s.Phase == proto.PhaseStop && !r.s.Fired["depart"])
-}
-
 func (r *Rules) eventChest(frame uint8) *game.Entity {
 	for _, e := range r.fix[frame] {
 		if fixed(e).Place == "chest" {
@@ -229,59 +238,6 @@ func (r *Rules) eventChest(frame uint8) *game.Entity {
 		}
 	}
 	return nil
-}
-
-func (r *Rules) closeChests() {
-	for frame := uint8(2); frame <= 3; frame++ {
-		if e := r.eventChest(frame); e != nil && e.Fx == 19+frame {
-			e.Fx = 0
-		}
-	}
-	for i := range r.s.Events.Aim {
-		a := &r.s.Events.Aim[i]
-		a.Frame, a.Held = 0, 0
-	}
-}
-
-func (r *Rules) chestTick(pair bool, dt float64) {
-	s := &r.s.Events
-	if s.Upgrade != 0 {
-		return
-	}
-	if !pair || !r.offerChests() {
-		if s.Chests {
-			r.closeChests()
-		}
-		return
-	}
-	if !s.Chests {
-		s.Chests = true
-		r.emit(ev{what: proto.WhatToast, key: "hint.night_chests"})
-		r.log("night:chests", nil)
-	}
-	var boxes [game.Frames]*game.Entity
-	for f := uint8(2); f <= 3; f++ {
-		if e := r.eventChest(f); e != nil {
-			boxes[f], e.Fx = e, 19+f
-		}
-	}
-	for i, p := range r.g.Players {
-		a := &s.Aim[p.Hero]
-		e := boxes[p.Frame]
-		if e == nil || !r.eventLight(i, e, r.d.events.Chest.Range) {
-			a.Frame, a.Held = 0, 0
-			continue
-		}
-		if a.Frame != p.Frame {
-			a.Frame, a.Held = p.Frame, 0
-		}
-		a.Held += dt
-		if a.Held >= r.d.events.Chest.Hold && !s.Answered {
-			s.Answered = true
-			r.emit(ev{what: proto.WhatBang, src: e.ID, at: e})
-			r.emit(ev{what: proto.WhatToast, key: "hint.night_answer"})
-		}
-	}
 }
 
 func (r *Rules) eventAbility(p *game.Player) {
@@ -292,31 +248,11 @@ func (r *Rules) eventAbility(p *game.Player) {
 	if w := r.g.Get(s.Glass.Window); w != nil && w.Frame == p.Frame && between(p.Entity, w) <= r.d.events.Glass.Answer && r.glassLive(w) {
 		r.clearGlass(w, p)
 	}
-	if !s.Chests || !r.offerChests() {
-		return
-	}
-	for i, other := range r.g.Players {
-		a := s.Aim[other.Hero]
-		if other == p || a.Frame != other.Frame || a.Held < r.d.events.Chest.Hold {
-			continue
-		}
-		// Input can move or switch off the other light between two server ticks.
-		r.light()
-		e := r.eventChest(a.Frame)
-		if e == nil || !r.eventLight(i, e, r.d.events.Chest.Range) {
-			continue
-		}
-		s.Upgrade = a.Frame
-		r.closeChests()
-		r.emit(ev{what: proto.WhatToast, key: [2]string{"hint.night_heat", "hint.night_frames"}[a.Frame-2]})
-		r.log([2]string{"night:heat", "night:frames"}[a.Frame-2], p)
-		return
-	}
 }
 
 func (r *Rules) heatRest(p *game.Player, dt float32) {
 	d := &r.d.events.Heat
-	if r.s.Events.Upgrade != 2 || p.Frame != 1 || !r.up(p) || r.s.Engine.Fire < d.Fire || r.gauges.fire == nil ||
+	if !r.hasPart(40) || p.Frame != 1 || !r.up(p) || r.s.Engine.Fire < d.Fire || r.gauges.fire == nil ||
 		p.Y >= r.d.train.Frames[0].Roof || between(p.Entity, r.gauges.fire) > d.Range {
 		return
 	}
@@ -327,7 +263,7 @@ func (r *Rules) heatRest(p *game.Player, dt float32) {
 
 func (r *Rules) frameGuard(e *game.Entity) bool {
 	s := &r.s.Events
-	if s.Upgrade != 3 || e == nil || e.Frame < 2 || e.Frame > 3 || e.Type != r.d.window || e.HP == 0 || e.State&(buildBroken|buildOpen) != 0 {
+	if !r.hasPart(41) || e == nil || e.Frame < 2 || e.Frame > 3 || e.Type != r.d.window || e.HP == 0 || e.State&(buildBroken|buildOpen) != 0 {
 		return false
 	}
 	g := &s.Guards[e.Frame-2]
@@ -341,12 +277,9 @@ func (r *Rules) frameGuard(e *game.Entity) bool {
 }
 
 func (r *Rules) guardFx() {
-	if r.s.Events.Upgrade != 3 {
-		return
-	}
 	for _, g := range r.s.Events.Guards {
 		if e := r.g.Get(g.Window); e != nil {
-			if r.g.Now+1e-6 < g.Until {
+			if r.hasPart(41) && r.g.Now+1e-6 < g.Until {
 				e.Fx = 25
 			} else if e.Fx == 25 {
 				e.Fx = 0

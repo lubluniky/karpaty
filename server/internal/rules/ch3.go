@@ -14,12 +14,13 @@ func init() { scripts[3] = func(r *Rules) script { return &ch3{r: r} } }
 
 // ch3State is what the save keeps of it.
 type ch3State struct {
-	Shown  bool    // the mirror was seen to the end
-	Taken  bool    // the lamp was taken once: they came for it
-	Lit    bool    // and is in its place
-	Calm   float32 // seconds of silence in the car before the first check
-	Passed bool
-	In     inspector
+	Shown   bool    // the mirror was seen to the end
+	Taken   bool    // the lamp was taken once: they came for it
+	Lit     bool    // and is in its place
+	Calm    float32 // seconds of silence in the car before the first check
+	Passed  bool
+	In      inspector
+	Gallery []uint16 `json:",omitempty"` // only those who came for the lamp
 }
 
 type ch3Def struct {
@@ -38,6 +39,11 @@ type ch3Def struct {
 		Sconce      [2]float32 // where it goes: the dead one by the table, x and z in car 2
 		Guests      []string   // points where they come from
 		After       float64    // seconds between them: both at once is too much for one who carries it alone
+		Ambush      struct {
+			Offset [2]float32
+			Gap    float64
+			Chase  float32
+		}
 	}
 }
 
@@ -63,6 +69,7 @@ type ch3 struct {
 	item    uint16
 	guests  []string // still to come for the lamp
 	guestAt float64
+	warned  uint16 // who got the first direction at the fork
 	typ     uint16
 	him     *game.Entity
 	mirror  *game.Entity
@@ -254,7 +261,18 @@ func (c *ch3) lamp() {
 		}
 		c.guests = c.d.Lamp.Guests[:n]
 	}
+	if len(c.s.Gallery) > 0 {
+		c.endPursuit()
+	}
 	if len(c.guests) > 0 && r.g.Now >= c.guestAt && !c.s.Lit {
+		// The quiet earned at the keys also applies to the scripted guests.
+		if r.s.Deck.Scene[9].Won && r.g.Now < r.s.Night.Rest {
+			return
+		}
+		if r.chosenNight() {
+			c.gallery()
+			return
+		}
 		if x, z, _, ok := r.spotOf(c.guests[0]); ok {
 			r.appear(modeCome, x, z)
 		}

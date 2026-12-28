@@ -23,7 +23,7 @@ const stop = setTimeout(() => { console.log('время вышло'); void end(3
 const url = (i) => `http://127.0.0.1:${port}/?auto=1&hero=${i}&name=${i ? 'B' : 'A'}`, inside = (i, n) => P[i].waitForFunction((n) => { const z = globalThis.karpaty, l = document.querySelector('.load'); return z?.game?.placed && z.net.state.chapter === n && !(l && l.checkVisibility()); }, n, { timeout: limit, polling: 200 });
 /** Билет настоящими касаниями и сразу, пока модели ещё едут: так игра подключается до сборки шейдеров. С auto=1 она подключилась бы после, и тишины не было бы видно. */
 async function ticket(i) {
-  const p = P[i]; await p.goto(`http://127.0.0.1:${port}/`); await p.waitForSelector('.tk-name'); if (i) await p.locator('.tk-jackets label').nth(1).tap(); await p.locator('.tk-name').tap(); await p.keyboard.type(i ? 'B' : 'A'); await p.locator('form button.go').tap(); const early = await p.evaluate(() => !globalThis.karpaty);
+  const p = P[i]; await p.goto(`http://127.0.0.1:${port}/?who=3`); await p.waitForSelector('.tk-name'); if (i) await p.locator('.tk-jackets label').nth(1).tap(); await p.locator('.tk-name').tap(); await p.keyboard.type(i ? 'B' : 'A'); await p.locator('form button.go').tap(); const early = await p.evaluate(() => !globalThis.karpaty);
   const l = p.locator('.brightbar button.go'); await l.waitFor({ timeout: 4000 * slow }).catch(() => {}); if (await l.count()) await l.tap(); console.log(`${who[i]}: «Грати» ${early ? 'нажал до конца загрузки' : 'нажал, когда всё уже загружено'}, ${sec(Date.now())} с`);
 }
 /** Тишина длиннее секунды с момента t: отдельно под загрузкой и в игре. */

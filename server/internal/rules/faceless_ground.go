@@ -294,6 +294,11 @@ func (r *Rules) choose(e *game.Entity, m *Mon) {
 		if s > r.d.md(e.Type).Sight+20 {
 			continue
 		}
+		if r.trail(e, p) {
+			s -= r.d.night.Stalk.Trail
+		} else if h.hands.on && h.hands.what == proto.DoWork && r.stalking() && r.ordinaryBlow(e) {
+			s -= r.d.night.Stalk.Noise
+		}
 		if p.ID == m.Prey {
 			s -= 5
 		}
@@ -374,7 +379,7 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 		}
 		return
 	}
-	if m.think <= 0 {
+	if m.think <= 0 && (m.Wind <= 0 || !r.stalkPair()) {
 		m.think = r.d.Passenger.Think * (1 + r.g.Rand.Float32())
 		r.choose(e, m)
 	}
@@ -391,6 +396,9 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 	}
 	p := r.playerOf(r.g.Get(m.Prey))
 	if p == nil || p.Frame != 0 || !r.prey(p) {
+		if r.stalkPair() {
+			m.Wind = 0
+		}
 		if m.Prey = 0; r.moving() {
 			r.gallop(e, m, d, s, dt)
 		} else {
@@ -418,6 +426,9 @@ func (r *Rules) come(e *game.Entity, m *Mon, d *monsterDef, s sight, dt float32)
 			anim(e, proto.AnimGallop)
 			r.after(e, p, speed, dt)
 		}
+		return
+	}
+	if r.recoil(e, m, d, p, dt) || r.flank(e, m, d, p, s, dt) {
 		return
 	}
 	if !m.ring && r.blow(e, m, d, p, s, dt) {

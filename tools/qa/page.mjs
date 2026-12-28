@@ -24,8 +24,9 @@ export async function serve(dist = join(root, 'dist')) {
 /** gpu: замер на настоящей карте. Рисует процессор (llvmpipe, SwiftShader) — падаем сразу: таким числам верить нельзя. */
 let told = false;
 export async function launch({ gpu = false } = {}) {
-  const { chromium } = await import('playwright');
-  const b = await chromium.launch({ channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist', '--js-flags=--expose-gc', ...(process.env.CHROME_LOG ? ['--enable-logging=stderr'] : [])] });
+  // На маке рисует его видеокарта через установленный Chrome; сборка лежит в dist, пакет — где угодно, путь в PW.
+  const mac = process.platform === 'darwin', { chromium } = await import(process.env.PW ?? 'playwright');
+  const b = await chromium.launch(mac ? { channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', NO_POLL, '--js-flags=--expose-gc'] } : { channel: 'chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', NO_POLL, '--ignore-gpu-blocklist', '--js-flags=--expose-gc', ...(process.env.CHROME_LOG ? ['--enable-logging=stderr'] : [])] });
   if (gpu) {
     const p = await b.newPage(), card = await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), i = g?.getExtension('WEBGL_debug_renderer_info'); return i ? String(g.getParameter(i.UNMASKED_RENDERER_WEBGL)) : 'нет WebGL2'; }); await p.close();
     if (!told) { told = true; console.log('RENDERER', card); }
