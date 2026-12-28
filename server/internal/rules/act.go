@@ -11,6 +11,26 @@ import (
 func (r *Rules) Act(p *game.Player, a *proto.Act) {
 	h := hero(p)
 	if a.Do == proto.DoChoose {
+		// The core sends this once, for a newly confirmed choice only. A
+		// returning passenger keeps their timers. A helper lends no powers.
+		if k := r.skill(p); k.Practised {
+			if k.AutoLight {
+				h.Off = true
+			}
+			// A whistle in progress belongs to the old occupant.
+			for _, e := range r.mons {
+				if m := mon(e); m.Call.Until != 0 && m.Call.Seat == p.Hero {
+					m.Call = callMark{}
+					e.Fx = 0
+				}
+			}
+			*k = skillSeat{}
+			p.Self.CoolMax = 0
+			r.s.Skills.Pair, r.s.Skills.Until = 0, 0
+			if m := r.mate(p); m != nil {
+				r.showSkill(m)
+			}
+		}
 		r.showSkill(p)
 		return
 	}
@@ -18,6 +38,9 @@ func (r *Rules) Act(p *game.Player, a *proto.Act) {
 		if h.Down > 0 {
 			r.fail(p, "down")
 			return
+		}
+		if a.Has&proto.ActHasYaw != 0 {
+			p.Yaw = a.Yaw
 		}
 		h.acted = r.g.Now
 		r.useAbility(p)

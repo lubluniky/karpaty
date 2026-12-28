@@ -90,9 +90,36 @@ func (r *Rules) lightTarget(e *game.Entity, m *Mon) bool {
 	return false
 }
 
+// A sideways view from the steps can still cut across the end wall.
+// Check the point where it enters the car, not just the far end of the ray.
+func (r *Rules) endWall(from, to *game.Entity) bool {
+	if from.Frame == 0 || from.Frame == to.Frame || r.onRoof(from) {
+		return false
+	}
+	c := &r.d.train.Frames[from.Frame-1]
+	if c.shut == 0 || abs32(from.Z) <= c.shut {
+		return false
+	}
+	x, _, z := r.g.LocalOf(from.Frame, to.WX, to.WY, to.WZ)
+	for _, door := range c.Doors {
+		if door.X != 0 || door.Z*from.Z <= 0 || (from.Z-door.Z)*(z-door.Z) >= 0 {
+			continue
+		}
+		at := abs32(from.X + (x-from.X)*(door.Z-from.Z)/(z-from.Z))
+		if at >= c.Half {
+			return false
+		}
+		return at > door.W/2 || !r.doorsOpen(from.Frame, from.Z, z)
+	}
+	return false
+}
+
 // watched already checked the view from the holder except at arm's length.
 // Also test the wall of the destination car, looking out towards the source.
 func (r *Rules) clearBeam(p *game.Player, e *game.Entity, d float32) bool {
+	if r.endWall(p.Entity, e) || r.endWall(e, p.Entity) {
+		return false
+	}
 	if d <= 1.5 && p.Frame != 0 && !r.sees(p, e, d) {
 		return false
 	}

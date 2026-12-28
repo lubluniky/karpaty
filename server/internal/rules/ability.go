@@ -68,6 +68,10 @@ func (r *Rules) useAbility(p *game.Player) {
 	r.startCall(p)
 	r.emit(ev{what: proto.WhatAbility, src: p.ID, dst: k.Target, n: int(p.Who), at: p.Entity})
 	r.log("ability", p)
+	if !p.Bot {
+		r.eventAbility(p)
+	}
+	r.relayAbility(p)
 	if match {
 		if pair := r.d.roster.pair(m.Who, p.Who); pair != nil {
 			r.answerAbility(m, p, pair)
@@ -117,24 +121,37 @@ func (r *Rules) guardCar(p *game.Player, radius float32) uint8 {
 	return car
 }
 
-func (r *Rules) latched(e *game.Entity) bool {
+// The route out of a car and a real hit consult the same latch. Looking for
+// a route must not play the sound of a hit.
+func (r *Rules) latchOwner(e *game.Entity) *game.Player {
 	if e.Frame == 0 || e.State&buildOpen != 0 || e.State&buildBroken != 0 && fixed(e).Boards == 0 {
-		return false
+		return nil
 	}
 	for _, p := range r.g.Players {
 		if p.Who == attendant && r.using(p) && r.skill(p).GuardFrame == e.Frame {
-			r.emit(ev{what: proto.WhatAbility, key: "held", n: int(attendant), src: p.ID, dst: e.ID, at: e})
-			return true
+			return p
 		}
 	}
-	return false
+	return nil
+}
+
+func (r *Rules) latched(e *game.Entity) bool {
+	p := r.latchOwner(e)
+	if p == nil {
+		return false
+	}
+	r.emit(ev{what: proto.WhatAbility, key: "held", n: int(attendant), src: p.ID, dst: e.ID, at: e})
+	return true
 }
 
 func (r *Rules) showSkill(p *game.Player) {
 	k := r.skill(p)
 	fx := uint8(0)
 	if p.Who != 0 {
-		if k.Active > r.g.Now {
+		if k.Bandage > r.g.Now {
+			fx = medic
+		}
+		if p.Who != medic && k.Active > r.g.Now {
 			fx = p.Who
 		}
 		if s := &r.s.Skills; s.Until > r.g.Now {
