@@ -8,7 +8,7 @@ export function pairOf(a: number, b: number): number {
 
 /** Кадр выбора: assets/ui/choose/choose.json, всё в долях кадра [x, y, ширина, высота]. */
 export type Box = [number, number, number, number];
-export interface Frame { size: [number, number]; people: Record<string, { rect: Box; face: Box; zone: Box; item?: [number, number] }> }
+export interface Frame { size: [number, number]; people: Record<string, { rect: Box; face: Box; zone: Box; item?: [number, number]; /** фонарь x, y; центр пятна x, y; радиус пятна в долях ширины */ beam?: [number, number, number, number, number]; /** есть слой `<вид>-<id>-cold.webp`: свет второго уже холодный */ cold?: boolean }> }
 export type Shape = 'wide' | 'tall';
 /** Между телефоном и айпадом лучше срезать низ и верх у высокого кадра, чем лица по краям у широкого. */
 export const shapeOf = (w: number, h: number): Shape => (w / h >= 1.9 ? 'wide' : 'tall');

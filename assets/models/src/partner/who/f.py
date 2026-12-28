@@ -1,0 +1,9 @@
+"""Прежняя напарница. Куртка серая, цвет даёт клиент (материал jacket)."""
+WHO = dict(sex="female", height=1.67, weight=-.10, muscle=0., skin="young_caucasian_female", units={"browInnerUp": .66, "browDownLeft": -.18, "browDownRight": -.26, "eyeBlinkLeft": .02, "eyeWideLeft": .06, "eyeWideRight": .08, "mouthSmileLeft": .25, "mouthSmileRight": .18, "cheekSquintLeft": .10}, face={
+   "head/head-oval": .4, "head/head-round": .15, "forehead/forehead-nubian-decr": .1, "eyebrows/eyebrows-angle-up": .15, "eyebrows/eyebrows-trans-backward": .25,
+   "nose/nose-scale-horiz-incr": .05, "nose/nose-point-up": .1, "nose/nose-point-width-incr": .2, "nose/nose-hump-incr": .16, "nose/nose-width1-decr": .1, "nose/nose-scale-vert-incr": .08,
+   "eyes/l-eye-height2-decr": .05, "eyes/r-eye-height2-decr": .12, "eyes/l-eye-bag-incr": .45, "eyes/r-eye-bag-incr": .5, "eyes/l-eye-corner2-down": .22, "eyes/r-eye-corner2-down": .30, "eyes/l-eye-eyefold-down": .30, "eyes/r-eye-eyefold-down": .18,
+   "mouth/mouth-upperlip-volume-decr": .15, "mouth/mouth-lowerlip-volume-decr": .05, "mouth/mouth-cupidsbow-incr": .2, "mouth/mouth-philtrum-volume-incr": .25, "mouth/mouth-scale-horiz-decr": .05,
+   "chin/chin-width-incr": .12, "chin/chin-jaw-drop-decr": .1, "cheek/l-cheek-bones-incr": .05, "cheek/l-cheek-volume-incr": .15, "cheek/r-cheek-volume-incr": .08, "ears/l-ear-scale-decr": .15, "ears/r-ear-scale-decr": .2,
+   "asym/asym-nose-2-r": .35, "asym/asym-mouth-2-l": .35, "asym/asym-jaw-2-r": .4, "asym/asym-brown-2-l": .45, "asym/asym-eye-2-r": .3, "asym/asym-eye-6-l": .3, "asym/asym-cheek-2-r": .4, "asym/asym-top-2-l": .3},
+ brow=("eyebrows/eyebrow004", (.20, .13, .085), .88), legacy=True, look=dict(knit=(.800, .745, .640), pack=(.420, .250, .235), denim=(.245, .275, .330), boot=(.300, .215, .165), line=(.24, .20, .19), eye=(.33, .26, .175), hair=(.36, .25, .165)))

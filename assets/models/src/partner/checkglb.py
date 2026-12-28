@@ -1,9 +1,9 @@
 """Сверить готовый glb с тем, что клали: python checkglb.py m|f — у каких треугольников уехала развёртка."""
 import sys, json, struct, ctypes, pickle, numpy as np
 from scipy.spatial import cKDTree
-from kit import _simplify as m; from partner.cloth import D
+from kit import _simplify as m; from partner.cloth import D; from partner import who as people
 import os
-lib = ctypes.CDLL(os.path.join(os.path.dirname(m.__file__), "libmeshopt.so")); z = ctypes.c_size_t; who = sys.argv[1]; b = open(f"out/partner-{who}.glb", "rb").read(); n = struct.unpack("<I", b[12:16])[0]; g = json.loads(b[20:20 + n]); bb = b[28 + n:]; CT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+lib = ctypes.CDLL(os.path.join(os.path.dirname(m.__file__), "libmeshopt.so")); z = ctypes.c_size_t; who = sys.argv[1]; b = open(f"out/{people.file(who)}.glb", "rb").read(); n = struct.unpack("<I", b[12:16])[0]; g = json.loads(b[20:20 + n]); bb = b[28 + n:]; CT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 def view(i):
     v = g["bufferViews"][i]; e = v.get("extensions", {}).get("EXT_meshopt_compression")
     if not e: o = v.get("byteOffset", 0); return bb[o:o + v["byteLength"]], v.get("byteStride")

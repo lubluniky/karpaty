@@ -3,6 +3,7 @@ import type { Net, NetEntity } from '../net/types.ts';
 import type { AbilityPad, ActionHint } from './types.ts';
 import { el, Flag, Num, svg, Txt } from './dom.ts';
 import { icon } from './icons.ts';
+import { hintAfter } from './hurry.ts';
 import { onLang, t } from './i18n.ts';
 import { road } from './road.ts';
 import { DOWN } from './gate.ts';
@@ -16,8 +17,6 @@ const FAR = 28, NAMED = 20, PADS = 196, GIFT = 100;
 /** Эти задания на виду всё время: человек ещё учится. */
 /** В кабине всё ближе полутора метров: метка рычага гаснет, только когда в прицеле он сам, а не гудок рядом. */
 const LEVER: Record<string, string | undefined> = { 'build.brake': 'act.brake', 'build.throttle': 'act.throttle', 'ui.goal.out': 'act.alight' };
-/** До преграды около десяти секунд: где тормоз, говорим сразу, а не через 14 с. */
-const RUSH = /^(ch1\.ride\.1|ch4\.brake\.0|ch5\.light\.1)\./;
 const EARLY = /^(ch1\.(wake|radio|axe|wood|windows|steam|depart|tree)|ch3\.(mirror|lamp|sit)|ch4\.(brake|lever|board|stock|go))\b/;
 /** Пока говорит рация или её ждут, рычаги рядом молчат. */
 const BUSY: ReadonlySet<string> = new Set(['act.throttle', 'act.throttle.off', 'act.brake', 'act.brake.off', 'act.stoke', 'msg.need_wood']);
@@ -74,7 +73,7 @@ export function createHud(parent: Element, net: Net): Hud {
   const vDim = new Num(dim, '--k', 0.04), fBad = new Flag(dim, 'bad'), vHit = new Num(hit, 'opacity', 0.04);
 
   const ret = el('div', 'ret', root); const fOn = new Flag(ret, 'on'), fDanger = new Flag(ret, 'danger');
-  const arc = svg('<svg viewBox="0 0 48 48" aria-hidden="true"><path class="run" pathLength="100" d="M9.500 33.500A17.500 17.500 0 0 0 38.500 33.500"/><circle class="prog" pathLength="100" cx="24" cy="24" r="13" transform="rotate(-90 24 24)"/></svg>'); ret.append(arc); el('i', '', ret);
+  const arc = svg('<svg viewBox="0 0 48 48" aria-hidden="true"><path class="bed" d="M9.500 33.500A17.500 17.500 0 0 0 38.500 33.500"/><path class="run" pathLength="100" d="M9.500 33.500A17.500 17.500 0 0 0 38.500 33.500"/><circle class="prog" pathLength="100" cx="24" cy="24" r="13" transform="rotate(-90 24 24)"/></svg>'); ret.append(arc); el('i', '', ret);
   const vRun = new Num(arc.querySelector<SVGElement>('.run')!, 'stroke-dashoffset', 2), fRun = new Flag(ret, 'runs'), vProg = new Num(arc.querySelector<SVGElement>('.prog')!, 'stroke-dashoffset', 1);
   const tip = el('div', 'tip', root), key = el('kbd', '', tip, 'E'), tipT = new Txt(el('span', '', tip)), fTip = new Flag(tip, 'on'), keyT = new Txt(key);
 
@@ -178,7 +177,7 @@ export function createHud(parent: Element, net: Net): Hud {
         let side = null; for (let i = 0; i < s.quests.length; i++) { const x = s.quests[i]!; if (!x.done && x !== q) { side = x; break; } } // побочное: мелкой строкой под главным
         const out = q.id === 'ch1.windows' && (mine?.frame ?? 1) === 0, id = `${q.id}.${q.step}.${q.n}${out ? '.out' : ''}${side ? `+${side.id}.${side.step}` : ''}`; if (id !== qSeen) { const st = `${q.id}.${q.step}`; if (!qSeen.startsWith(`${st}.`)) age = 0; qSeen = id; const k = `quest.${q.id}.${q.step}`; const v = t(k); const w0 = v === k ? t(`quest.${q.id}`) : v; back = out; qT.set(out ? t('ui.aboard') : w0); qN.set(!out && q.need > 1 ? `${q.n}/${q.need}` : ''); tQuest = 6; hintOf = `${k}.hint`; if (t(hintOf) === hintOf) hintOf = `quest.${q.id}.hint`; const w = out ? w0 : t(hintOf); /* у шага своя подсказка, пустая — никакой */ if (w === hintOf) hintOf = ''; const sk = side ? `quest.${side.id}.${side.step}` : '', sw = sk ? t(sk) : ''; tail = out ? w0 : sw === sk ? '' : sw; tip2 = hintOf ? w : ''; } }
       const rest = !any && restCh === s.chapter; if (rest && qSeen !== 'rest') { qSeen = 'rest'; age = 99; tQuest = 6; qT.set(t('ui.fin.rest')); qN.set(''); tail = t('ui.fin.stayed'); tip2 = hintOf = ''; }
-      age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && (age > (RUSH.test(qSeen) ? 0.5 : 14) && age < 44 || q?.id === 'ch5.check' && age > 120 && (age - 120) % 45 < 12 || age > 14 && lasts(aim.step, mine?.state)); /* у проверки стоят дольше двух минут — та же подсказка тихо возвращается раз в 45 с; в пути домой она стоит, пока не сели */ const way = q && q.id === 'ch1.go_on' && q.step === 1 ? ahead() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
+      age += dt; if (tQuest > 0) tQuest -= dt; const hintNow = !back && tip2 !== '' && (age > hintAfter(qSeen) && age < 44 || q?.id === 'ch5.check' && age > 120 && (age - 120) % 45 < 12 || age > 14 && lasts(aim.step, mine?.state)); /* у проверки стоят дольше двух минут — та же подсказка тихо возвращается раз в 45 с; в пути домой она стоит, пока не сели */ const way = q && q.id === 'ch1.go_on' && q.step === 1 ? ahead() : ''; const fresh = qH.set(way || (hintNow ? tip2 : tail)); fQH.set(way !== '' || hintNow || tail !== ''); if (fresh || high !== W || qWas !== qSeen) { high = W; qWas = qSeen; vCard.set(tall = quest.offsetHeight); } // листок рецепта всегда ниже строк задания
       hintUp = hintNow;
       // Цель на экране всегда, так решено: в покое, лёжа и сразу после пробуждения она только бледнеет.
       const calm = after > 0 || fall.on || !open(); fQ.set(any || rest); fQC.set(calm); fCalm.set(calm);

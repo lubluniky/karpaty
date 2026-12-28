@@ -1,13 +1,14 @@
-"""Мавка из готового напарника: python build.py m|f  ->  out/mavka-<кто>.glb и .json
-Берёт assets/models/partner-<кто>.glb, режет на спине рваный проём и загибает края. Карт и чужих клипов в файле нет: игра берёт их у напарника (json: like), поэтому второй раз видеопамять не тратится.
+"""Мавка из готового напарника: python build.py КЛЮЧ (m, f или из partner/who)  ->  out/mavka-<кто>.glb и .json
+Берёт assets/models/partner-<кто>.glb или who-<ключ>.glb, режет на спине рваный проём и загибает края. Карт и чужих клипов в файле нет: игра берёт их у напарника (json: like), поэтому второй раз видеопамять не тратится.
 Вырезанное не выброшено, а помечено: пока на неё смотрят спереди и сбоку (до 100° от лица), крышка на месте и отличий от напарника нет совсем. Открывает её шейдер в client/src/art/mavka.ts, он же не рисует то своё, что видно сквозь проём.
 Цвет вершин — служебный: r крышка (0 — не крышка, иначе насколько глубоко от края), g яркость ткани (изнанка темнеет), b насколько край загнут внутрь, когда проём открыт, a — исчезает ли деталь, если видна сквозь проём."""
 import hashlib, json, os, subprocess, sys, tempfile, numpy as np
 from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
-from kit.sdf import F as F32; from mavka import read, moves; from partner import glb
+from kit.sdf import F as F32; from mavka import read, moves; from partner import glb, who as people
 from partner.cloth import noise
-WHO = sys.argv[1]; SRC = f"assets/models/partner-{WHO}"; info = json.load(open(SRC + ".json")); d = read.load(SRC + ".glb"); r = d["rig"]; NB = len(r.names); ix = r.names.index
+WHO = sys.argv[1]; O_ = people.load(WHO); LEG = O_["legacy"]; SRC = f"assets/models/{people.file(WHO)}"; info = json.load(open(SRC + ".json")); d = read.load(SRC + ".glb"); r = d["rig"]; NB = len(r.names); ix = r.names.index
 assert [sum(len(p["F"]) for p in l) for l in d["lods"]] == info["tris"], "glb и json напарника разошлись"
+if "clips_from" in info: d["clips"] = read.load(f"assets/models/{info['clips_from']}.glb", mesh=False)      # у шестерых клипы общие
 ARM = [i for i, b in enumerate(r.names) if any(k in b.lower() for k in ('arm', 'hand', 'elbow', 'wrist', 'finger', 'thumb')) and 'pack' not in b]; print('руки:', [r.names[i] for i in ARM])
 class Part:
     """Кусок сетки с плотными весами: так просто резать рёбра пополам."""
@@ -17,10 +18,12 @@ class Part:
 def pieces(p):
     q = np.unique(np.round(p.V, 4), axis=0, return_inverse=True)[1].ravel(); f = q[p.F]; n = q.max() + 1; lab = connected_components(coo_matrix((np.ones(len(f) * 2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), (n, n)), directed=False)[1][q]; return lab, np.bincount(lab[p.F[:, 0]], minlength=lab.max() + 1)
 # ---------- форма проёма: по телу, а не по числам одной фигуры ----------
-p0 = Part(d["lods"][0][1]); lab, cnt = pieces(p0); pk = [i for i in range(len(cnt)) if cnt[i] and p0.W[lab == i][:, ix("pack")].mean() > .5]; big = max(pk, key=lambda i: cnt[i]); PV = p0.V[lab == big]; X = np.percentile(np.abs(PV[:, 0]), 99); Y0, Y1 = PV[:, 1].min(), PV[:, 1].max(); ZA = float(np.percentile(PV[:, 2], 2)); neck = r.pos["neck"][1]; ZB = float(r.pos["pack"][2])
+p0 = Part(next(q for q in d["lods"][0] if q["mat"] == "body")); lab, cnt = pieces(p0); pk = [i for i in range(len(cnt)) if cnt[i] and p0.W[lab == i][:, ix("pack")].mean() > .5]; neck = r.pos["neck"][1]; ZB = float(r.pos["pack"][2]); K = O_["height"] / 1.75; PACK = bool(pk)
+if PACK: big = max(pk, key=lambda i: cnt[i]); PV = p0.V[lab == big]; X = np.percentile(np.abs(PV[:, 0]), 99); Y0, Y1 = PV[:, 1].min(), PV[:, 1].max(); ZA = float(np.percentile(PV[:, 2], 2))
+else: X, Y1, ZA = .150 * K, neck - .095 * K, ZB; Y0 = max(neck - .50 * K, O_["jacket"].get("hem", .895) * K + .005)      # без рюкзака проём прямо в спине куртки, от подола до ворота
 box = lambda x, y, x0, x1, y0, y1, R: np.hypot(np.maximum(np.abs(x - (x0 + x1) / 2) - (x1 - x0) / 2 + R, 0), np.maximum(np.abs(y - (y0 + y1) / 2) - (y1 - y0) / 2 + R, 0)) + np.minimum(np.maximum(np.abs(x - (x0 + x1) / 2) - (x1 - x0) / 2 + R, np.abs(y - (y0 + y1) / 2) - (y1 - y0) / 2 + R), 0) - R
 # рюкзак сверху уже, чем посередине: полуширина по высоте снята с самой сетки
-_y = np.linspace(Y0 + .02, Y1 - .025, 14); _w = np.array([np.abs(PV[np.abs(PV[:, 1] - q) < .03, 0]).max() for q in _y]); _w = np.convolve(np.r_[_w[0], _w, _w[-1]], [.25, .5, .25], "valid"); HW = lambda y: np.interp(y, _y, _w)
+_y = np.linspace(Y0 + .02, Y1 - .025, 14); _w = np.array([np.abs(PV[np.abs(PV[:, 1] - q) < .03, 0]).max() for q in _y]) if PACK else X * (1 - .10 * np.linspace(0, 1, 14) ** 2); _w = np.convolve(np.r_[_w[0], _w, _w[-1]], [.25, .5, .25], "valid"); HW = lambda y: np.interp(y, _y, _w)
 def rag(x, y, seed, k=1., big=.030, slit=.026):
     """Рвётся по нити: глубокие узкие надрывы и мелкая бахрома."""
     q = np.stack([x, y, np.zeros_like(x) + seed * 3.1], 1); a = noise(q, 9, seed, 2); b = noise(q, (30, 20, 1), seed + 1, 1); return k * (big * a + slit * np.abs(b) - .3 * slit)
@@ -108,14 +111,16 @@ def rim(p, seg, f, rings, own=0.):
         for a, b in inv: i, j, i2, j2 = (base + k * n + a, base + k * n + b, base + (k + 1) * n + a, base + (k + 1) * n + b); T += [(i, j, j2), (i, j2, i2)]
     if not T: return 0
     T = np.array(T); v = p.A[:, :3]; c = np.cross(v[T[:, 1]] - v[T[:, 0]], v[T[:, 2]] - v[T[:, 0]]); w = p.A[T][:, :, 3:6].mean(1); flip = (c * w).sum(1) < 0; T[flip] = T[flip][:, ::-1]; T = T[np.linalg.norm(c, axis=1) > 1e-9]; p.F = np.r_[p.F, T]; return len(T)
-LEVEL = [dict(L=.041 if WHO == "m" else .053, rings=[(.007, .007, .36, 0), (.017, .026, .015, 0)], k=1.), dict(L=.05, rings=[(.008, .010, .12, 0)], k=1.), dict(L=.10, rings=[], k=.5)]
+LEVEL = [dict(L=.041 if WHO == "m" else .053 if LEG else .050, rings=[(.007, .007, .36, 0), (.017, .026, .015, 0)], k=1.), dict(L=.05, rings=[(.008, .010, .12, 0)], k=1.), dict(L=.10, rings=[], k=.5)]
 lods, stat = [], []
 for l, (src, o) in enumerate(zip(d["lods"], LEVEL)):
     out = []; st = {}
     for q in src:
         p = Part(q); tn = lambda p: p.N[p.F].mean(1); tc = lambda p: p.V[p.F].mean(1); a, b = (lambda P: fA(P, o["k"])), (lambda P: fB(P, o["k"]))
-        if p.mat == "body":      # только сам рюкзак: лямки и петля висят как висели
+        if p.mat == "body" and PACK:      # только сам рюкзак: лямки и петля висят как висели
             lab, cnt = pieces(p); own = p.W[:, ix("pack")] > .5; c_ = np.array([abs(p.V[lab == i][:, 0].mean()) if (lab == i).any() else 9 for i in range(len(cnt))]); strap = c_ > .05; pack = own & ~strap[lab]; p.C[pack, 3] = 0; idp = pack.astype(float); idp_ = lambda p: p.A[:, -1] > .99; p.A = np.hstack([p.A, idp[:, None]]); mark = lambda p: (p.A[p.F][:, :, -1].min(1) > .99) & (tn(p)[:, 2] < .30); split(p, o["L"], mark, a); seg, n = cut(p, mark, a, X * .8); l < 2 and bend(p, idp_(p), a, True); st["рюкзак"] = (n, rim(p, seg, a, o["rings"])); p.A = p.A[:, :-1]
+        if p.mat == "body" and not LEG:      # куртка шестерых лежит вместе со всем остальным: спина — это место, а не материал; рюкзак с лямками не трогаем
+            arm = p.W[:, [i for i in ARM if any(k in r.names[i] for k in ("upperarm", "forearm"))]].sum(1); own = p.W[:, ix("pack")] > .5; p.C[~own, 3] = (1 - .5 * np.clip(arm * 2.2, 0, 1))[~own]; mark = lambda p: (tn(p)[:, 2] < .25) & (tc(p)[:, 2] < -.045) & (p.W[p.F][:, :, ix("pack")].max(1) < .5) & (tc(p)[:, 1] > Y0) & (tc(p)[:, 1] < neck + .03); split(p, o["L"] * 1.9, mark, b); seg, n = cut(p, mark, b, X * .8); st["спина"] = (n, rim(p, seg, b, o["rings"] if not PACK else o["rings"][-1:], .5))
         if p.mat == "jacket": arm = p.W[:, ARM].sum(1); p.C[:, 3] = 1 - .5 * np.clip(arm * 2.2, 0, 1); mark = lambda p: (tn(p)[:, 2] < .25) & (tc(p)[:, 2] < -.045); split(p, o["L"] * 1.9, mark, b); seg, n = cut(p, mark, b, X * .8); st["куртка"] = (n, rim(p, seg, b, o["rings"][-1:], .5))
         out.append(p)
     lods.append(out); stat.append(st); print("ступень", l, {p.mat: len(p.F) for p in out}, sum(len(p.F) for p in out), "крышка, край:", st)
@@ -125,9 +130,9 @@ for l in lods:
     fs = []
     for p in l: u = np.unique(p.F); m = np.full(len(p.A), -1); m[u] = np.arange(len(u)) + o; Vs.append(p.A[u]); fs.append((p.mat, m[p.F])); o += len(u)
     Fs.append(fs)
-A = np.concatenate(Vs); J, W = glb.top4({b: A[:, 12 + i] for i, b in enumerate(r.names) if A[:, 12 + i].any()}, r.names); mats = {k: dict(color=(1., 1., 1.), rough=1.) for k in ("jacket", "body", "hair")}
+A = np.concatenate(Vs); J, W = glb.top4({b: A[:, 12 + i] for i, b in enumerate(r.names) if A[:, 12 + i].any()}, r.names); mats = {k: dict(color=(1., 1., 1.), rough=1.) for k in ("jacket" if LEG else "badge", "body", "hair")}
 cl = moves.all(d, WHO); raw = f"out/mavka-{WHO}-raw.glb"; path = f"out/mavka-{WHO}.glb"
 hole = dict(w=[round(float(HW(np.linspace(Y0 + .02, Y0 + .6 * H_, 9)).min()), 4), round(float(HW(Y1 - .05)), 4)], za=round(ZA, 4), zb=round(ZB, 4), x=round(float(X), 4), y=[round(float(Y0), 4), round(float(Y1), 4), round(float(neck), 4)], bone="pack")
-glb.write(raw, f"mavka-{WHO}", A[:, :3], A[:, 3:6], J, W, Fs, mats, r, cl, UV=A[:, 6:8], COL=np.clip(A[:, 8:12], 0, 1), extras={"like": f"partner-{WHO}", "hole": hole, "height": info["height"], "of": info["bytes"], "mate": hashlib.sha256(open(SRC + ".glb", "rb").read()).hexdigest()[:16]}, raw=True)
+glb.write(raw, f"mavka-{WHO}", A[:, :3], A[:, 3:6], J, W, Fs, mats, r, cl, UV=A[:, 6:8], COL=np.clip(A[:, 8:12], 0, 1), extras={"like": people.file(WHO), **{k: info[k] for k in ("clips_from", "hips") if k in info}, "hole": hole, "height": info["height"], "of": info["bytes"], "mate": hashlib.sha256(open(SRC + ".glb", "rb").read()).hexdigest()[:16]}, raw=True)
 q = subprocess.run([os.environ["KIT"] + "/gltfpack", "-i", raw, "-o", path, "-kn", "-km", "-ke", "-kv", "-cc", "-vpf", "-vtf", "-vn", "10", "-vc", "8", "-at", "16", "-ar", "12", "-af", "30"], capture_output=True, text=True); print((q.stdout + q.stderr)[-500:]); assert q.returncode == 0
 glb.name_lods(path); j = json.load(open(raw[:-4] + ".json")); j["bytes"] = os.path.getsize(path); json.dump(j, open(path[:-4] + ".json", "w"), ensure_ascii=False, indent=1); os.remove(raw); os.remove(raw[:-4] + ".json"); print("готово", path, j["bytes"], j["tris"], "вершин", len(A), "геометрия на карте, МБ", round((len(A) * (12 + 8 + 4 + 4 + 8 + 4) + sum(j["tris"]) * 6) / 1e6, 2), hole)

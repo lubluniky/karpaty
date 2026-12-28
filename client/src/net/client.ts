@@ -24,6 +24,8 @@ const KEY = 'karpaty.token';
 const store = {
   get(hero: number): string { try { return localStorage.getItem(KEY + hero) ?? ''; } catch { return ''; } },
   set(hero: number, v: string): void { try { localStorage.setItem(KEY + hero, v); } catch { /* частное окно */ } },
+  /** Сел не туда, куда просился: билет (ui/start.ts, ui/resume.ts) должен помнить новое место, иначе после обновления страница попросится на чужое. */
+  sit(hero: number): void { try { const v = localStorage.getItem('kin.me'), me = v && JSON.parse(v) as { hero?: number }; if (me && me.hero !== hero) localStorage.setItem('kin.me', JSON.stringify({ ...me, hero })); } catch { /* частное окно */ } },
 };
 
 /** Сборка этой страницы: ставит tools/pack.mjs, в разработке пусто. */
@@ -274,7 +276,7 @@ export class NetClient implements Net {
         }
         case P.STag.Welcome: {
           const m = P.readWelcome(r, P.newWelcome());
-          store.set(this.hello.hero, (this.token = m.token));
+          store.set(this.hello.hero, (this.token = m.token)); store.sit(this.hello.hero);
           s.me = m.id; s.types = m.types; s.items = m.items; s.recipes = m.recipes;
           for (const e of s.entities.values()) (e as Ent).stale = true;
           this.fresh = true;

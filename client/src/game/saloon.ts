@@ -2,7 +2,7 @@
  * Салон вагона: одна яркость на карту света, лампочки и отражения, вещи на столике и тот, кого в окне быть не должно.
  * Поезд и стекло делают другие; здесь они только живут вместе.
  */
-import { FACE, outside } from './omen.ts';
+import { FACE, outside, PALM } from './omen.ts';
 import { AdditiveBlending, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type MeshStandardMaterial, type Object3D, type PointLight, type SpotLight } from 'three';
 import type { Engine, Glow, Light, Quality, Room } from '../engine/types.ts';
 import { bulbHot } from '../art/assets.ts';
@@ -64,10 +64,10 @@ export class Saloon {
   /** Кто-то ждёт за стеклом, лампы при этом горят как горели. near 0–1 — насколько он у самого окна, меньше нуля — ушёл. */
   lurk(window: string, near: number): void {
     const w = this.panes.find((x) => x.id === window), g = near < 0 ? this.ghost : this.ghost ??= this.guest(); if (!g || this.pane) return;
-    if (near < 0 || !w) { if (this.lurks) g.root.removeFromParent(); this.lurks = false; return; }
-    const side = Math.sign(w.x); g.root.position.set(w.x + side * outside(near), w.y - 1.62, w.z + FACE); if (!this.lurks) { g.setLook?.(0); g.look?.(FRONT); this.lurks = true; g.root.rotation.set(0, -side * Math.PI / 2, 0); this.group.add(g.root); g.setState(Anim.idle, 0); }
+    if (near < 0 || !w) { if (this.lurks) { g.press?.(null); g.root.removeFromParent(); } this.lurks = false; return; }
+    const side = Math.sign(w.x); g.root.position.set(w.x + side * outside(near), w.y - 1.62, w.z + side * FACE); this.group.localToWorld(this.hand.set(w.x + side * 0.03, w.y + 0.02, w.z + side * PALM)); g.press?.(this.hand); if (!this.lurks) { g.setLook?.(0); g.look?.(FRONT); this.lurks = true; g.root.rotation.set(0, -side * Math.PI / 2, 0); this.group.add(g.root); g.setState(Anim.idle, 0); }
   }
-  private lurks = false;
+  private lurks = false; /** где его ладонь на стекле, в осях сцены */ private readonly hand = new Vector3();
   /** Он может отразиться в окне, когда игрок сядет у него один: миг выбирает сам. wait — сколько секунд ждать, free — рядом никого. */
   third(window: string, sec: number, wait: number, free: () => boolean): boolean { return this.ghostly.arm(window, sec, wait, free); }
   /** Окно заколотили, игрок вышел: видения больше нет. */

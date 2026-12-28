@@ -146,7 +146,7 @@ func TestDefeat(t *testing.T) {
 	if tick(t, g, 4); hero(a).Down != 0 || r.s.Stats.Revives != 1 {
 		t.Fatalf("a was not raised: %+v", hero(b).hands)
 	}
-	hero(a).grace = 0
+	hero(a).grace, hero(b).grace = 0, 0
 	r.hurt(a, 500, m)
 	r.hurt(b, 500, m)
 	if tick(t, g, 6); a.Frame != 2 || b.Frame != 2 || hero(a).Down+hero(b).Down != 0 || r.s.Ease >= 1 {

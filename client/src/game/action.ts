@@ -99,7 +99,7 @@ export class Reach {
       else if (again) this.go(h, poses);
       else if (it.use && this.quit === 0 && !this.blunt && (HOLDS.has(this.deed) || this.deed === 'chop' || this.deed === 'pry' || this.deed === 'gather' || this.deed === 'revive')) this.go(h, poses);
     }
-    if (this.deed === 'none' && !this.far) this.ui.action(null); else { const q = this.hint; q.icon = this.nigh ? 'use' : this.far ? 'chop' : this.deed; q.key = this.nigh ? `act.use.${this.nigh}.far` : this.far && !this.blunt ? 'act.chop.far' : this.far ? 'act.chop.axe' : this.key(); q.what = this.deed === 'pick' && this.seen ? NAME[this.seen.name] ??= `item.${this.seen.name}` : q.key === 'act.up.take' ? `night.up${this.seen!.e.fx - 30}.name` : undefined; q.danger = this.deed === 'attack'; q.off = this.low || this.blunt || this.far || q.key === 'act.up.hold' || q.key === 'act.up.light'; /* золотая — только та, что сработает */ q.percent = this.hold > 0 && HOLDS.has(this.deed) ? Math.round(q.progress * 100) : undefined; if (q.key.startsWith('act.up.')) q.icon = q.key === 'act.up.take' ? 'pick' : 'light'; this.ui.action(q); }
+    if (this.deed === 'none' && !this.far) this.ui.action(null); else { const q = this.hint; q.icon = this.nigh || this.deed === 'open' || this.byHand() ? 'use' : this.far ? 'chop' : this.deed; /* чемодан берут рукой: дверь на кнопке звала к выходу */ q.key = this.nigh ? `act.use.${this.nigh}.far` : this.far && !this.blunt ? this.byHand() ? 'act.break.far' : 'act.chop.far' : this.far ? 'act.chop.axe' : this.key(); q.what = this.deed === 'pick' && this.seen ? NAME[this.seen.name] ??= `item.${this.seen.name}` : q.key === 'act.up.take' ? `night.up${this.seen!.e.fx - 30}.name` : undefined; q.danger = this.deed === 'attack'; q.off = this.low || this.blunt || this.far || q.key === 'act.up.hold' || q.key === 'act.up.light'; /* золотая — только та, что сработает */ q.percent = this.hold > 0 && HOLDS.has(this.deed) ? Math.round(q.progress * 100) : undefined; if (q.key.startsWith('act.up.')) q.icon = q.key === 'act.up.take' ? 'pick' : 'light'; this.ui.action(q); }
   }
   /** Удар или смена вещи в руке снимают руки с пилы, а сервер об этом не пишет: доля распила встала — берёмся снова. Не пошло и с третьего раза — отпускаем. */
   private keepOn(dt: number, v: Seen): void {
@@ -116,7 +116,7 @@ export class Reach {
       case 'build': return this.short ? `fail.needs_${this.short}` : 'act.build';
       case 'saw': return this.hold > 0 ? 'act.saw.on' : this.blunt && this.why || 'act.saw';
       case 'crank': return s && s.e.state & 1 ? 'act.crank' : 'act.fit';
-      case 'chop': return this.blunt ? 'act.chop.axe' : this.felled ? 'act.chop' : 'act.chop.hold';
+      case 'chop': return this.blunt ? 'act.chop.axe' : this.byHand() ? this.felled ? 'act.break' : 'act.break.hold' : this.felled ? 'act.chop' : 'act.chop.hold';
       case 'door': return s && s.e.state & 2 ? 'act.door.close' : 'act.door.open';
       case 'radio': return this.want.has('radio') ? 'act.radio' : 'act.radio.ask'; // ответили — дальше рацией спрашивают совета
       case 'use': return !s || s.name === 'table5' ? 'act.turn' : s.name === 'place1' ? 'act.tag' : s.name === 'lever' || s.name === 'watertower' || s.name === 'lamp' ? `act.use.${s.name}` : 'act.use';
@@ -246,6 +246,8 @@ export class Reach {
   private sawNear(h: Hero): boolean { if (this.count('saw') > 0) return true; if (this.beings.has('saw')) return false; const m = this.beings.mate; return !m || (m.e.frame === 0 && Math.hypot(m.x - h.at.x, m.z - h.at.z) < 6); }
   /** Сервер отказал: руки пустые, сами больше не берёмся, пока не нажмут снова. */
   refused(key: string): void { if (this.deed === 'stoke' && key.startsWith('fail.fuel')) this.why = key; /* у кого топливо и где его взять, остаётся на кнопке */ if (this.hold > 0 && this.touch.seen?.name === 'lever' && key.startsWith('fail.')) { this.hold = 0; this.quit = 1; } /* за рычаг не взялись: руки свободны, следующее нажатие снова просит */ if (this.deed === 'saw' && key.startsWith('fail.saw')) this.why = key; /* сказать мало: пока пилы нет, причина остаётся на кнопке */ if (this.hold > 0 && this.touch.deed === 'saw' && key.startsWith('fail.saw')) { this.hold = 0; this.back = 0; this.quit = 1; } }
+  /** Сухостой без топора ломают руками: слова и значок про топор тут врут. */
+  private byHand(): boolean { return (this.deed === 'chop' || (this.far && !this.nigh)) && !this.blunt && !this.chops(); }
   private chops(): boolean { const s = this.net.state, l = s.self.slots; for (let i = 0; i < l.length; i++) if (l[i]!.n > 0 && (ITEMS[s.items[l[i]!.item] ?? '']?.chop ?? 0) > 1) return true; return false; }
   private fuel(): boolean { const s = this.net.state, l = s.self.slots; for (let i = 0; i < l.length; i++) if (l[i]!.n > 0 && (ITEMS[s.items[l[i]!.item] ?? '']?.fire ?? 0) > 0) return true; return false; }
 

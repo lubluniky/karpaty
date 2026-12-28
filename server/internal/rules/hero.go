@@ -584,8 +584,11 @@ func (r *Rules) raiseHero(p *game.Player, hp float32, by *game.Player) {
 	if by != nil {
 		v.src = by.ID
 		r.s.Stats.Revives++
-		if d := &r.d.Down; d.Raised > 0 { // whoever struck them down stands there still
+		if d := &r.d.Down; d.Raised > 0 {
+			// A late arrival outside the retreat radius can reach either player.
 			h.grace = max(h.grace, d.Raised)
+			helper := hero(by)
+			helper.grace = max(helper.grace, d.Raised)
 			r.startBack(p, d.BreathNear, d.Raised)
 		}
 		r.vira("revived", p)
