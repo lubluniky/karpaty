@@ -232,6 +232,45 @@ func TestCh5NotAlone(t *testing.T) {
 	}
 }
 
+// The client stops them 5 cm before he would put them back. He bars the way there and says why, once
+// for every time somebody comes up to it; whoever goes further is still put back.
+func TestCh5Doorway(t *testing.T) {
+	f := newFive(t, 1, 0)
+	f.door()
+	d, said, last := &f.c.d.Door, 0, hero(f.a).looked
+	stand := func(side float32, sec float64) {
+		t.Helper()
+		f.put(f.a, 158, side)
+		for end := f.g.Now + sec; f.g.Now < end; {
+			if f.run(0.05); hero(f.a).looked != last {
+				said, last = said+1, hero(f.a).looked
+			}
+		}
+	}
+	at := func(want float32, times int) {
+		t.Helper()
+		if s := f.c.side(f.a); s < want-0.03 || s > want+0.03 || said != times {
+			t.Fatalf("stands at %.2f, want %.2f; said %d times, want %d", s, want, said, times)
+		}
+	}
+	stand(d.D+1.5, 1)
+	at(d.D+1.5, 0)
+	stand(d.D+0.75, 10)
+	at(d.D+0.75, 1)
+	if f.c.man.State&doorBar == 0 {
+		t.Error("he does not bar the way")
+	}
+	stand(d.D+1.5, 1)
+	stand(d.D+0.75, 4)
+	at(d.D+0.75, 2)
+	stand(d.D+0.3, 1)
+	at(d.D+0.75, 2)
+	f.meet()
+	f.act(actHat, 3)
+	stand(d.D+0.3, 1)
+	at(d.D+0.3, 2)
+}
+
 // The line is cut: before the click, while the halves come together, in the scene after it, at dawn.
 func TestCh5Cut(t *testing.T) {
 	for _, quiet := range []bool{false, true} {

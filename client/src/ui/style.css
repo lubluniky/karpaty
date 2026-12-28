@@ -166,7 +166,7 @@
 .card p.ok{color:var(--ink)}
 .card small{display:block;margin-top:6px;font-size:14px;font-weight:600;color:#54412f;line-height:1.2}
 .card button{display:none;width:100%;margin-top:7px;height:44px;border-radius:4px;background:#2c241d;color:#f0dcb4;font-weight:700;align-items:center;justify-content:center;gap:8px}
-.card.on.can button{display:flex;pointer-events:auto}.card.can small{display:none}
+.card.on.can button{display:flex;pointer-events:auto}.card.can small:not(.pal){display:none}.card small.pal{display:none;color:var(--ink)}.card.ask small.pal{display:block}
 .card kbd{border:1.500px solid currentColor;border-radius:4px;padding:1px 6px;font:600 14px/1.2 Sofia}[data-input=touch] .card kbd{display:none}
 
 .pads{display:none}
@@ -283,6 +283,7 @@
 .rec span{display:flex;flex-wrap:wrap;gap:0 .9em}
 .rec em{font:600 .88em/1.25 Sofia;color:#54412f}
 .rec em.less{color:var(--red)}
+.rec small{grid-column:2;color:var(--ink);text-wrap:balance;font-size:.88em;font-weight:700;line-height:1.2;padding-top:.1em}
 .rec.cant{opacity:.8}.rec.cant b,.rec.cant .ic{opacity:.62}
 .rec:not(.cant)::after{content:"";position:absolute;right:.2em;top:50%;width:.62em;height:.62em;margin-top:-.4em;border:solid var(--red);border-width:.16em .16em 0 0;transform:rotate(45deg)}
 .rec.done{animation:made .5s}

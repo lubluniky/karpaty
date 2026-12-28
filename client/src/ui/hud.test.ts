@@ -1,0 +1,73 @@
+/** Настоящий экран игры на крошечном DOM: что человек читает под целью и на листке щита, когда рядом меняется дело, а шаг задания тот же. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { registerHooks, stripTypeScriptTypes } from 'node:module';
+import { Anim, Kind } from '../net/proto.gen.ts';
+import type { Net } from '../net/types.ts';
+
+const data = new URL('../../../data/', import.meta.url).href, read = (p: string) => readFileSync(new URL(p, data), 'utf8'), glob = (m: Record<string, string>) => `({${Object.entries(m).map(([k, v]) => `${JSON.stringify(k)}: ${v}`).join(',')}})`;
+const words = Object.fromEntries(['uk', 'ru'].flatMap((l) => readdirSync(new URL(`i18n/${l}/`, data)).filter((f) => f.endsWith('.json')).map((f) => [`/i18n/${l}/${f}`, read(`i18n/${l}/${f}`)])));
+registerHooks({ // @data и import.meta.glob знает только сборщик
+  resolve: (s, c, next) => s.startsWith('@data/') ? { url: data + s.slice(6), format: 'module', shortCircuit: true } : next(s, c),
+  load: (u, c, next) => {
+    if (u.startsWith(data)) return { format: 'module', source: `export default ${readFileSync(new URL(u), 'utf8')}`, shortCircuit: true }; if (!/\/client\/src\/.*\.ts$/.test(u) || u.endsWith('.test.ts')) return next(u, c);
+    const src = readFileSync(new URL(u), 'utf8').replace(/import\.meta\.glob(<.*?>>)?\([^)]*\)/, () => (u.endsWith('/i18n.ts') ? glob(words) : '({})')); return { format: 'module', source: stripTypeScriptTypes(src, { mode: 'transform' }), shortCircuit: true };
+  },
+});
+class Node {
+  kids: Node[] = []; className = ''; hidden = false; own = ''; dataset: Record<string, string> = {}; offsetWidth = 0; offsetHeight = 0; parentElement: Node | null = null; type = ''; onclick: unknown = null; innerHTML = '';
+  style = { setProperty() { /* вида нет */ } }; content = { get firstElementChild() { return new Node(); } };
+  classList = { add: (c: string) => this.classList.toggle(c, true), remove: (c: string) => this.classList.toggle(c, false), contains: (c: string) => this.className.split(' ').includes(c), toggle: (c: string, on?: boolean) => { const has = this.classList.contains(c), v = on ?? !has; if (v !== has) this.className = v ? `${this.className} ${c}`.trim() : this.className.split(' ').filter((x) => x !== c).join(' '); return v; } };
+  get textContent(): string { return this.own + this.kids.map((k) => k.textContent).join(''); } set textContent(v: string) { this.own = v; this.kids = []; }
+  append(...k: (Node | string)[]) { for (const x of k) if (typeof x === 'string') this.own += x; else { x.parentElement = this; this.kids.push(x); } }
+  replaceChildren(...k: Node[]) { this.kids = []; this.append(...k); } setAttribute() { /* не нужно */ } addEventListener() { /* не нужно */ } remove() { /* не нужно */ } querySelector() { return new Node(); } getBoundingClientRect() { return { left: 0, top: 0, right: 1194, bottom: 834, width: 1194, height: 834 }; }
+  find(c: string): Node { const go = (n: Node): Node | undefined => n.className.split(' ').includes(c) ? n : n.kids.map(go).find(Boolean); return go(this) ?? assert.fail(`нет .${c}`); }
+}
+Object.assign(globalThis, { document: { createElement: () => new Node(), documentElement: new Node() }, innerWidth: 1194, innerHeight: 834, ResizeObserver: class { observe() { /* размер один */ } } });
+const { createHud } = await import('./hud.ts'), { bagPage } = await import('./bag.ts');
+
+type Ent = { id: number; kind: number; typeName: string; frame: number; state: number; anim: number; wx: number; wz: number; wy: number; x: number; y: number; z: number; yaw: number };
+const ent = (id: number, kind: number, typeName: string, o: Partial<Ent> = {}): Ent => ({ id, kind, typeName, frame: 2, state: 0, anim: 0, wx: 0, wy: 1, wz: 0, x: 0, y: 1, z: 0, yaw: 0, ...o });
+function stage(quest: string, step: number) {
+  const entities = new Map([ent(1, Kind.player, 'hero'), ent(2, Kind.player, 'hero', { wx: 1 }), ent(3, Kind.build, 'workbench', { wx: 1 }), ent(4, Kind.build, 'brake', { frame: 1 })].map((e) => [e.id, e])), items = ['', 'wood', 'plank', 'nails'];
+  const state = { me: 1, chapter: 1, entities, frames: [0, 11, 0, -11].map((z) => ({ x: 0, y: 0, z, yaw: 0, pitch: 0 })), items, recipes: ['plank'], types: [], world: { next: 0 }, train: { s: 1400, v: 9, brake: 0, throttle: 0 }, self: { hp: 100, hpMax: 100, stamina: 100, held: 0, slots: [] as { item: number; n: number }[] }, quests: [{ id: quest, step, n: 0, need: 1, done: false }], mates: [{ id: 1, name: 'Я', hero: 0, fig: 0, who: 1, online: true }, { id: 2, name: 'Леся', hero: 1, fig: 1, who: 5, online: true }] };
+  const root = new Node(), hud = createHud(root as unknown as Element, { state, act() { /* сервера нет */ }, on: () => () => undefined } as unknown as Net), run = (sec: number) => { for (let i = 0; i < sec * 20; i++) hud.update(0.05); };
+  return { state, hud, run, title: () => root.find('quest').kids[0]!.textContent, hint: () => root.find('quest').kids[2]!.textContent, card: () => root.find('card') };
+}
+const ROOF = 'Стукають згори: другий на дах', GUEST = 16;
+
+test('на крышу зовём, только пока наверху чужой', () => {
+  const s = stage('ch1.ride', 0), e = ent(9, Kind.monster, 'passenger', { state: GUEST });
+  s.run(20); assert.equal(s.hint(), '', 'никого нет: подсказки нет и через 20 секунд дороги');
+  s.state.entities.set(9, e); s.run(0.1); assert.ok(s.hint().includes(ROOF), 'пришёл — слова сразу'); s.run(60); assert.ok(s.hint().includes(ROOF), 'он ещё там');
+  e.state = 8; s.run(0.1); assert.equal(s.hint(), '', 'слез и висит на окне'); e.state = GUEST; e.anim = Anim.die; s.run(0.1); assert.equal(s.hint(), '', 'выцветает');
+  e.anim = 0; e.typeName = 'mavka'; s.run(0.1); assert.equal(s.hint(), '', 'двойника подсказка не выдаёт'); e.typeName = 'passenger'; s.state.entities.get(2)!.state = 2; s.run(0.1); assert.equal(s.hint(), '', 'друг лежит: сперва поднять'); assert.equal(s.title(), 'Не зупиняйтеся');
+});
+test('рычаг тормоза повёрнут: ждём остановки, метки и подсказки нет; отпустили — всё вернулось', () => {
+  const s = stage('ch1.ride', 1), out = { x: 0, y: 0, z: 0 }; s.run(1); assert.equal(s.title(), 'Гальмуйте! Колію перекрито'); assert.equal(s.hint(), 'Гальмо паровоза в кабіні'); assert.ok(s.hud.goal(out, {}));
+  s.state.train.brake = 100; s.run(0.1); assert.equal(s.title(), 'Гальмуємо. Дочекайтеся зупинки'); assert.equal(s.hint(), ''); assert.ok(!s.hud.goal(out, {}), 'метка погасла');
+  s.state.train.brake = 0; s.run(0.1); assert.equal(s.title(), 'Гальмуйте! Колію перекрито'); assert.equal(s.hint(), 'Гальмо паровоза в кабіні'); assert.ok(s.hud.goal(out, {}));
+});
+test('щит: не хватает вещи — листок говорит, что её может дать друг', () => {
+  const s = stage('ch1.windows', 2), asks = () => s.card().classList.contains('ask') && s.card().textContent.includes('може дати друг'); s.state.self.slots = [{ item: 2, n: 2 }]; s.run(0.5); assert.ok(s.card().classList.contains('on')); assert.ok(asks(), 'доски есть, гвоздей нет');
+  s.state.self.slots = [{ item: 1, n: 3 }, { item: 3, n: 4 }]; s.run(0.5); assert.ok(!asks() && s.card().classList.contains('can'), 'гвозди есть, доски напилит сам');
+  s.state.self.slots = [{ item: 2, n: 2 }, { item: 3, n: 4 }]; s.run(0.5); assert.ok(!asks(), 'всё есть'); s.state.self.slots = [{ item: 3, n: 4 }]; s.run(0.5); assert.ok(asks(), 'нет ни досок, ни дров'); s.state.mates[1]!.online = false; s.run(0.5); assert.ok(!asks(), 'друга нет в игре');
+});
+test('красный фонарь: рычаг повёрнут — ждём остановки, как у завала', () => {
+  const s = stage('ch4.brake', 0), out = { x: 0, y: 0, z: 0 }; s.run(1); assert.ok(s.title().startsWith('Червоний ліхтар! Загальмуй')); assert.ok(s.hud.goal(out, {}));
+  s.state.train.brake = 100; s.run(0.1); assert.equal(s.title(), 'Гальмуємо. Дочекайтеся зупинки'); s.run(20); assert.equal(s.hint(), ''); assert.ok(!s.hud.goal(out, {}), 'метка погасла');
+  s.state.train.brake = 0; s.run(0.1); assert.ok(s.title().startsWith('Червоний ліхтар!')); assert.ok(s.hud.goal(out, {}));
+});
+test('встали, не доехав до завала: ждать остановки не просим, у завала слова не мелькают', () => {
+  const s = stage('ch1.ride', 1), at = (JSON.parse(read('chapters/ch1.json')) as { track: { stops: { id: string; s: number }[] } }).track.stops.find((x) => x.id === 'fallen')!.s - 25;
+  Object.assign(s.state.train, { brake: 100, v: 2, s: at - 100 }); s.run(0.1); assert.equal(s.title(), 'Гальмуємо. Дочекайтеся зупинки');
+  s.state.train.v = 0; s.run(0.1); assert.equal(s.title(), 'Не зупиняйтеся'); assert.equal(s.hint(), ''); s.state.train.s = at - 1; s.run(0.1); assert.equal(s.title(), 'Не зупиняйтеся'); s.state.train.s = at + 1; s.run(0.1); assert.equal(s.title(), 'Гальмуємо. Дочекайтеся зупинки');
+});
+test('сумка: чего не сделать самому, может дать друг — один раз, под первым таким рецептом', () => {
+  const s = stage('ch1.windows', 2), body = new Node(), draw = bagPage(body as unknown as Element, { net: { state: s.state } as unknown as Net, close() { /* нечего */ }, build() { /* нечего */ } }, () => null);
+  Object.assign(s.state, { recipes: ['shutter', 'plank', 'bandage'], items: ['', 'wood', 'plank', 'nails', 'cloth'] });
+  const says = (...slots: { item: number; n: number }[]) => { s.state.self.slots = slots; draw(); return body.find('recipes').kids.map((r) => r.textContent.includes('може дати друг')); };
+  assert.deepEqual(says({ item: 2, n: 2 }), [true, false, false], 'доски есть, гвоздей нет'); assert.deepEqual(says({ item: 1, n: 1 }, { item: 3, n: 4 }), [false, false, true], 'доски напилит сам, ткани нет');
+  assert.deepEqual(says({ item: 1, n: 1 }, { item: 2, n: 2 }, { item: 3, n: 4 }, { item: 4, n: 2 }), [false, false, false], 'всего хватает'); s.state.mates[1]!.online = false; assert.deepEqual(says(), [false, false, false], 'друга нет в игре');
+});
