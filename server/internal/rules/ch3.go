@@ -38,6 +38,10 @@ type ch3Def struct {
 		Sconce      [2]float32 // where it goes: the dead one by the table, x and z in car 2
 		Guests      []string   // points where they come from
 		After       float64    // seconds between them: both at once is too much for one who carries it alone
+		Ambush      struct {
+			Offset [2]float32
+			Gap    float64
+		}
 	}
 }
 
@@ -255,6 +259,10 @@ func (c *ch3) lamp() {
 		c.guests = c.d.Lamp.Guests[:n]
 	}
 	if len(c.guests) > 0 && r.g.Now >= c.guestAt && !c.s.Lit {
+		if r.chosenNight() {
+			c.gallery()
+			return
+		}
 		if x, z, _, ok := r.spotOf(c.guests[0]); ok {
 			r.appear(modeCome, x, z)
 		}
