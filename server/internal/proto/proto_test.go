@@ -65,7 +65,7 @@ func known(m message) {
 				walk(v.Field(i))
 			}
 			if f := v.FieldByName("Has"); f.IsValid() {
-				n := map[string]int{"Ent": 12, "Event": 8, "Act": 7}[v.Type().Name()]
+				n := map[string]int{"Ent": 13, "Event": 8, "Act": 7}[v.Type().Name()]
 				f.SetUint(f.Uint() & (1<<n - 1))
 			}
 		case reflect.Slice:

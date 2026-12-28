@@ -2,7 +2,7 @@
 
 package proto
 
-const Version = 4
+const Version = 5
 
 const (
 	KindNone    uint8 = 0
@@ -104,9 +104,12 @@ const (
 	DoThrow    uint8 = 23
 	DoAnswer   uint8 = 24
 	DoPause    uint8 = 25
+	DoChoose   uint8 = 26
+	DoMode     uint8 = 27
+	DoAbility  uint8 = 28
 )
 
-var DoNames = []string{"attack", "use", "pick", "work", "craft", "build", "demolish", "equip", "drop", "eat", "revive", "give", "talk", "light", "throttle", "brake", "stoke", "whistle", "door", "ready", "emote", "dodge", "move_item", "throw", "answer", "pause"}
+var DoNames = []string{"attack", "use", "pick", "work", "craft", "build", "demolish", "equip", "drop", "eat", "revive", "give", "talk", "light", "throttle", "brake", "stoke", "whistle", "door", "ready", "emote", "dodge", "move_item", "throw", "answer", "pause", "choose", "mode", "ability"}
 
 const (
 	WhatNone    uint8 = 0
@@ -150,9 +153,11 @@ const (
 	WhatEmote   uint8 = 38
 	WhatGift    uint8 = 39
 	WhatFail    uint8 = 40
+	WhatAbility uint8 = 41
+	WhatCombo   uint8 = 42
 )
 
-var WhatNames = []string{"none", "hit", "miss", "die", "spawn", "vanish", "chop", "pry", "pick", "craft", "build", "broke", "door", "eat", "heal", "down", "revive", "scream", "whisper", "say", "radio", "toast", "sound", "quest", "chapter", "depart", "arrive", "whistle", "stoke", "steam", "bang", "climb", "board", "fall", "trap", "shake", "flicker", "click", "emote", "gift", "fail"}
+var WhatNames = []string{"none", "hit", "miss", "die", "spawn", "vanish", "chop", "pry", "pick", "craft", "build", "broke", "door", "eat", "heal", "down", "revive", "scream", "whisper", "say", "radio", "toast", "sound", "quest", "chapter", "depart", "arrive", "whistle", "stoke", "steam", "bang", "climb", "board", "fall", "trap", "shake", "flicker", "click", "emote", "gift", "fail", "ability", "combo"}
 
 type Vec struct {
 	X float32
@@ -261,6 +266,7 @@ const EntHasY uint16 = 256
 const EntHasHpMax uint16 = 512
 const EntHasBorn uint16 = 1024
 const EntHasPitch uint16 = 2048
+const EntHasFx uint16 = 4096
 
 type Ent struct {
 	Has    uint16 // which of the optional fields are set
@@ -277,6 +283,7 @@ type Ent struct {
 	HpMax  uint16
 	Born   Born
 	Pitch  float32
+	Fx     uint8
 }
 
 func (m *Ent) Write(w *W) {
@@ -317,6 +324,9 @@ func (m *Ent) Write(w *W) {
 	}
 	if m.Has&EntHasPitch != 0 {
 		w.Ang(m.Pitch)
+	}
+	if m.Has&EntHasFx != 0 {
+		w.U8(m.Fx)
 	}
 }
 
@@ -359,6 +369,9 @@ func (m *Ent) Read(r *R) {
 	}
 	if m.Has&EntHasPitch != 0 {
 		m.Pitch = r.Ang()
+	}
+	if m.Has&EntHasFx != 0 {
+		m.Fx = r.U8()
 	}
 }
 
@@ -473,6 +486,7 @@ type World struct {
 	Power   uint8
 	Flags   uint32
 	Paused  bool
+	Mode    uint8
 }
 
 func (m *World) Write(w *W) {
@@ -486,6 +500,7 @@ func (m *World) Write(w *W) {
 	w.U8(m.Power)
 	w.U32(m.Flags)
 	w.Bool(m.Paused)
+	w.U8(m.Mode)
 }
 
 // Read takes the message. Errors stay in r.
@@ -500,6 +515,7 @@ func (m *World) Read(r *R) {
 	m.Power = r.U8()
 	m.Flags = r.U32()
 	m.Paused = r.Bool()
+	m.Mode = r.U8()
 }
 
 type Train struct {
@@ -546,6 +562,8 @@ type Self struct {
 	Effects uint32
 	Speed   uint8
 	Slots   []Slot
+	Cool    uint16
+	CoolMax uint16
 }
 
 func (m *Self) Write(w *W) {
@@ -561,6 +579,8 @@ func (m *Self) Write(w *W) {
 	for i := range m.Slots {
 		m.Slots[i].Write(w)
 	}
+	w.U16(m.Cool)
+	w.U16(m.CoolMax)
 }
 
 // Read takes the message. Errors stay in r.
@@ -584,6 +604,8 @@ func (m *Self) Read(r *R) {
 			m.Slots[i].Read(r)
 		}
 	}
+	m.Cool = r.U16()
+	m.CoolMax = r.U16()
 }
 
 type Quest struct {
@@ -1148,6 +1170,8 @@ type Mate struct {
 	Hero   uint8
 	Fig    uint8
 	Online bool
+	Who    uint8
+	Eye    uint8
 }
 
 func (m *Mate) Write(w *W) {
@@ -1156,6 +1180,8 @@ func (m *Mate) Write(w *W) {
 	w.U8(m.Hero)
 	w.U8(m.Fig)
 	w.Bool(m.Online)
+	w.U8(m.Who)
+	w.U8(m.Eye)
 }
 
 // Read takes the message. Errors stay in r.
@@ -1165,6 +1191,8 @@ func (m *Mate) Read(r *R) {
 	m.Hero = r.U8()
 	m.Fig = r.U8()
 	m.Online = r.Bool()
+	m.Who = r.U8()
+	m.Eye = r.U8()
 }
 
 const TagRail uint8 = 13
