@@ -58,7 +58,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
     if (root.hidden) return; const w = root.clientWidth, hh = root.clientHeight; if (!w || !hh) return;
     const s = shapeOf(w, hh); if (s !== shape) { shape = s; paint(); } const f = frame(), P = (n: number) => `${(n * 100).toFixed(3)}%`; box = cover(w, hh, f.size);
     stage.style.cssText = `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;--w:${box.w}px;--h:${box.h}px;--d:${Math.round(f.people[1]!.zone[2] * box.w * 2.1)}px`;
-    for (const [id, p] of spots.entries()) { if (!p) continue; const v = f.people[id]!, put = (e: HTMLElement, [x, y, a, b]: readonly number[]) => { Object.assign(e.style, { left: P(x!), top: P(y!), width: P(a!), height: P(b!) }); }; put(p.pic, v.rect); put(p.air, v.rect); put(p.z, v.zone); p.air.style.setProperty('--bx', `${-v.rect[0] * box.w}px`); p.air.style.setProperty('--by', `${-v.rect[1] * box.h}px`); Object.assign((p.tag.e as HTMLElement).style, { left: P(v.face[0] + v.face[2] / 2), top: P(v.face[1]) }); }
+    for (const [id, p] of spots.entries()) { if (!p) continue; const v = f.people[id]!, put = (e: HTMLElement, [x, y, a, b]: readonly number[]) => { Object.assign(e.style, { left: P(x!), top: P(y!), width: P(a!), height: P(b!) }); }; const chest = [v.zone[0], v.face[1] - 0.06, v.zone[2], 0.84 - v.face[1]] as const; /* дышит сам человек, а не весь кусок света вокруг него */ put(p.pic, v.rect); put(p.air, chest); put(p.z, v.zone); p.air.style.setProperty('--bx', `${-chest[0] * box.w}px`); p.air.style.setProperty('--by', `${-chest[1] * box.h}px`); Object.assign((p.tag.e as HTMLElement).style, { left: P(v.face[0] + v.face[2] / 2), top: P(v.face[1]) }); }
     aim();
   };
   const paint = () => {

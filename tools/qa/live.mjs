@@ -7,10 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launch } from './page.mjs';
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; }, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const [width, height] = flag('size', '912x420').split('x').map(Number), out = flag('out', 'out/live'), hold = Number(flag('hold', '0')) * 1000, pick = args.includes('--choose'), port = 20000 + Math.floor(Math.random() * 20000);
+const [width, height] = flag('size', '912x420').split('x').map(Number), out = flag('out', 'out/live'), hold = Number(flag('hold', '0')) * 1000, onPick = args.includes('--choose'), port = 20000 + Math.floor(Math.random() * 20000);
 mkdirSync(out, { recursive: true }); const tmp = mkdtempSync(join(tmpdir(), 'live-')), exe = join(tmp, 'host'), built = spawnSync('go', ['build', '-p', '4', '-o', exe, './cmd/karpaty'], { cwd: 'server', encoding: 'utf8' });
 if (built.status !== 0) { console.error('хост не собрался', built.error ?? built.stderr); process.exit(1); }
-const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(tmp, 's.json'), '-quiet', '-new'], { stdio: 'ignore' }), url = `http://127.0.0.1:${port}/?q=${flag('q', 'low')}&lang=${flag('lang', 'uk')}${pick ? '' : '&who=3'}`;
+const host = spawn(exe, ['-dir', '.', '-addr', `127.0.0.1:${port}`, '-save', join(tmp, 's.json'), '-quiet', '-new'], { stdio: 'ignore' }), url = `http://127.0.0.1:${port}/?q=${flag('q', 'low')}&lang=${flag('lang', 'uk')}${onPick ? '' : '&who=3'}`;
 for (let k = 0; k < 100; k++) { if (await fetch(url).then((r) => r.ok, () => false)) break; await sleep(100); }
 const b = await launch(); let worst = 99;
 try {
@@ -21,7 +21,7 @@ try {
   const go = p.locator('.brightbar button.go'); await go.waitFor({ timeout: 3000 }).catch(() => {}); if (await go.count()) await go.tap();
   c.on('Page.screencastFrame', (f) => { shots.push([f.metadata.timestamp, f.data]); void c.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}); });
   await c.send('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: width, maxHeight: height }); const t0 = Date.now() / 1000;
-  await p.waitForFunction((c) => (c || document.querySelector('.load')?.hidden) && globalThis.karpaty?.game.placed, pick, { timeout: 120000 }); const t1 = await p.evaluate(() => performance.timeOrigin / 1000 + performance.now() / 1000); await c.send('Page.stopScreencast');
+  await p.waitForFunction((c) => (c || document.querySelector('.load')?.hidden) && globalThis.karpaty?.game.placed, onPick, { timeout: 120000 }); const t1 = await p.evaluate(() => performance.timeOrigin / 1000 + performance.now() / 1000); await c.send('Page.stopScreencast');
   const busy = await p.evaluate(() => Math.max(0, ...globalThis.busy)); await p.close();
   const w = await x.newPage(), all = shots.filter(([t]) => t >= t0 && t < t1 - 0.3), pick = []; for (const s of all) if (!pick.length || s[0] - pick.at(-1)[0] >= 0.2) pick.push(s);
   let same = pick[0]?.[0] ?? t0, at = 0; worst = same - t0;
