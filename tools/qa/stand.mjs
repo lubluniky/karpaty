@@ -8,7 +8,7 @@ import { voidSpy } from './void.mjs';
 import { watcher } from './alive.mjs';
 import { ours } from './host.mjs';
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmdirSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
@@ -63,8 +63,11 @@ export function ending(file, chapter, root) {
 }
 
 let mine = false; const give = () => { if (mine) { mine = false; try { rmdirSync(LOCK); } catch { /* уже убрали */ } } }; process.on('exit', give);
+/** Ход слепого игрока идёт первым: blind.mjs turn кладёт сюда свой PID, остальные стенды до конца хода карту не берут, а взятую отдают. */
+export const FIRST = '/tmp/karpaty-gpu.first'; let polite = true;
+const guest = () => { let on = false; try { for (const f of readdirSync(FIRST)) try { process.kill(Number(f), 0); on = true; } catch { rmSync(join(FIRST, f), { force: true }); /* игрок ушёл, метка осталась */ } } catch { /* меток ещё не было */ } return on; };
 /** Взять видеокарту. Ждём честно, очередь общая с tools/shot.mjs --gpu. */
-const take = async (ms = 600000) => { if (mine) return; for (const end = Date.now() + ms; ; await sleep(10)) { try { mkdirSync(LOCK); mine = true; return; } catch { if (Date.now() > end) throw new Error(`видеокарта занята дольше ${ms / 1000} с: ${LOCK}`); } } };
+const take = async (ms = 600000) => { if (mine) return; for (const end = Date.now() + ms; ; await sleep(10)) { if (polite && guest()) { if (Date.now() > end) throw new Error(`слепой игрок ходит дольше ${ms / 1000} с`); await sleep(90); continue; } try { mkdirSync(LOCK); mine = true; return; } catch { if (Date.now() > end) throw new Error(`видеокарта занята дольше ${ms / 1000} с: ${LOCK}`); } } };
 
 /** Mini перегружен — ждём, а не добавляем: на нём живут все агенты. mac-load отвечает кодом 0, когда можно. */
 async function calm(ms = 600000) { for (let k = 0, end = Date.now() + ms; ; k++) { const r = spawnSync('mac-load', { encoding: 'utf8' }); if (r.error || r.status === 0) return; if (Date.now() > end) throw new Error(`Mini занят: ${r.stdout.trim()}`); if (!k) console.log(`жду Mini: ${r.stdout.trim()}`); await sleep(10000); } }
@@ -80,10 +83,10 @@ class Hand {
 
 export class Stand {
   /** build — имя из tools/qa/stand.sh или папка; dir — куда класть снимки и журнал; from — сохранение; query — добавка к адресу. */
-  static async open({ build = 'main', dir, chapter = 1, seed = 7, from = '', query = '', q = 'high', dpr = 1, log = dir, hook = null, /** мс жизни на такт: 50 — как в жизни, 0 — как успеет машина */ pace = TICK, /** второй экран откроет join(), когда придёт время */ late = false }) {
+  static async open({ build = 'main', dir, chapter = 1, seed = 7, from = '', query = '', q = 'high', dpr = 1, log = dir, hook = null, /** мс жизни на такт: 50 — как в жизни, 0 — как успеет машина */ pace = TICK, /** второй экран откроет join(), когда придёт время */ late = false, /** это стенд слепого игрока: карту никому не уступает */ first = false }) {
     const s = new Stand(), root = existsSync(build) ? resolve(build) : join(BUILDS, build); Object.assign(s, { root, dir, log, bad: [], errors: [], missing: new Set(), ticks: 0, busy: 0, name: 0, pace }); mkdirSync(dir, { recursive: true }); mkdirSync(log, { recursive: true });
     if (!existsSync(join(root, 'host'))) throw new Error(`нет сборки ${root}: tools/qa/stand.sh ${build}`);
-    await calm();
+    polite = !first; await calm();
     const { chromium } = createRequire(join(process.env.PLAYWRIGHT ?? '/private/tmp/claude-501/pw', 'x.js'))('playwright-core');
     await take(); process.on('SIGTERM', () => process.exit(143)); process.on('SIGINT', () => process.exit(130));
     try {
@@ -112,6 +115,7 @@ export class Stand {
   take = take; lend = give;
   /** 50 мс игры на сервере и обеих страницах. */
   async tick() {
+    if (mine && polite && guest()) { give(); await take(); }
     const t = performance.now(), on = await Promise.all(this.pages.map((p) => p.evaluate(() => globalThis.stand.online))); let ok = false;
     if (on.some(Boolean)) ok = await fetch(`http://127.0.0.1:${this.beat}/tick`).then((r) => r.ok, () => false); if (this.host.exitCode !== null) throw new Error(`сервер вышел с кодом ${this.host.exitCode}`);
     await Promise.all(this.pages.map((p, i) => p.evaluate((w) => globalThis.stand.step(w), ok && on[i]))); this.ticks++; const d = performance.now() - t; this.busy += d; if (d < this.pace) await sleep(this.pace - d);

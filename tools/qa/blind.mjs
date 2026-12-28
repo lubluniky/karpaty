@@ -7,7 +7,7 @@
 //        ход за один экран (два игрока, каждый видит только свой):  … turn --box … --screen 0 '[["walk",0,1,1500]]'    стенд ждёт обоих
 //   4. конец:  node tools/qa/blind.mjs end --box …
 // Для нас, игроку не показывать: box/own/turns.jsonl — правда сервера до и после каждого хода, errors.log, host.log.
-import { ending, Stand, sleep } from './stand.mjs';
+import { ending, FIRST, Stand, sleep } from './stand.mjs';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -20,6 +20,7 @@ const check = (list) => { if (!Array.isArray(list)) throw new Error('дейст�
 if (mode === 'turn') {
   const me = arg('screen'), raw = rest.at(-1); let q; try { q = JSON.parse(raw); if (me === undefined) { check(q[0] ?? []); check(q[1] ?? []); } else check(q); } catch (e) { console.error(`ход не отправлен: ${e.message}`); process.exit(2); }
   if (!existsSync(join(wire, 'next'))) { console.error('стенд ещё не готов'); process.exit(3); }
+  mkdirSync(FIRST, { recursive: true }); const mark = join(FIRST, String(process.pid)); writeFileSync(mark, ''); process.on('exit', () => rmSync(mark, { force: true })); for (const k of ['SIGTERM', 'SIGINT']) process.on(k, () => process.exit(143));
   const n = Number(readFileSync(join(wire, 'next'), 'utf8')); put(join(wire, me === undefined ? `req-${n}.json` : `req-${n}-${me}.json`), JSON.stringify(q));
   const ok = join(wire, `${n}.ok`); while (!existsSync(ok)) { if (existsSync(join(wire, 'over'))) { console.error('стенд закрыт'); process.exit(3); } await sleep(50); }
   const a = JSON.parse(readFileSync(ok, 'utf8')); console.log(`ход ${n}, в игре прошло ${a.sec} с`); for (const f of a.files) if (me === undefined || new RegExp(`^\\d+-${me}\\b`).test(f)) console.log(join(view, f)); for (const t of a.note) console.log(t);
@@ -34,7 +35,7 @@ const chapter = Number(arg('chapter', '1')), from = arg('save', ''), idle = Numb
 let code = 0, s = null;
 try {
   const build = arg('build', 'main'), root = existsSync(build) ? resolve(build) : join(homedir(), 'ensemble-work/karpaty.shots/stand', build); let save = ''; if (from) { save = join(own, 'start.json'); writeFileSync(save, JSON.stringify(ending(from, chapter, root))); }
-  s = await Stand.open({ build, dir: view, log: own, chapter, from: save, seed: Number(arg('seed', '5')) });
+  s = await Stand.open({ build, dir: view, log: own, chapter, from: save, seed: Number(arg('seed', '5')), first: true });
   if (chapter > 1) await s.board();
   const see = async (n) => { await s.settle(); if (!(await s.shot(n))) throw new Error(`нет картинки: ${s.bad.join('; ')}`); log(n, s.ticks, await s.facts()); s.lend(); };
   await see('0'); put(join(wire, 'next'), '1'); console.log(`готов: ${s.card}, сборка ${readFileSync(join(root, 'commit'), 'utf8').trim()}, снимки ${view}`);
