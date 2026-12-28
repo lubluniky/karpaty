@@ -104,7 +104,7 @@ export class Actor implements MonsterView, PartnerView {
       if ((n as { isBone?: boolean }).isBone || /^socket/.test(n.name)) this.bones.set(n.name, n);
       const s = n as SkinnedMesh; if (!(n as Mesh).isMesh) return;
       const k = /lod(\d)/.exec(n.name)?.[1] ?? /lod(\d)/.exec(n.parent?.name ?? '')?.[1]; (this.lods[Number(k ?? 0)] ??= []).push(n); n.userData.cast = n.castShadow;
-      s.frustumCulled = true; const src = s.material as MeshStandardMaterial; let c = seen.get(src); if (!c) { seen.set(src, c = closing(this.skin(src, !!m.info.shade), this.whole)); const t = this.tint?.[src.name]; if (t !== undefined) c.color.set(t); this.mine.push(c); } s.material = c; n.onBeforeRender = this.vanish;
+      s.frustumCulled = true; const src = s.material as MeshStandardMaterial; let c = seen.get(src); if (!c) { seen.set(src, c = closing(this.skin(src, !!m.info.shade), this.whole)); const t = src.name === 'jacket' && m.info.clips_from ? undefined /* у попутчика куртка своя, цвет места только на нашивке */ : this.tint?.[src.name]; if (t !== undefined) c.color.set(t); this.mine.push(c); } s.material = c; n.onBeforeRender = this.vanish;
     });
     // Поза уходит далеко от покоя (прыжок, стена), поэтому коробка с запасом. Кости должны стоять на местах, иначе шар уедет и живой пропадёт из кадра.
     o.updateMatrixWorld(true); o.traverse((n) => { const s = n as SkinnedMesh; if (s.isSkinnedMesh) { s.computeBoundingSphere(); if (s.boundingSphere) s.boundingSphere.radius *= 1.5; } });
@@ -290,7 +290,7 @@ export class Actor implements MonsterView, PartnerView {
   }
   private hang(o: Object3D): void { const g = this.grip = this.grips[this.item!]; this.raised = this.grips[`${this.item}_attack`] ?? g; this.low = this.grips[`${this.item}_crouch`] ?? g; this.socket('hand_r')?.add(o); }
   setLight(on: boolean): void { this.held?.traverse((o) => { if (o.name.startsWith('glow')) o.visible = on; }); }
-  dispose(): void { this.gone = true; this.mixer?.stopAllAction(); this.root.removeFromParent(); this.root.clear(); for (const m of this.mine) m.dispose(); }
+  dispose(): void { this.gone = true; this.mixer?.stopAllAction(); this.root.removeFromParent(); this.root.clear(); for (const m of this.mine) m.dispose(); this.body?.traverse((n) => { (n as SkinnedMesh).skeleton?.dispose(); }); }
 }
 
 /**

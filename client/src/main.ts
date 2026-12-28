@@ -23,5 +23,5 @@ else boot(document.getElementById('view') as HTMLCanvasElement, document.getElem
   (globalThis as unknown as { karpaty: unknown }).karpaty = app;
   const back = setInterval(() => { if (app.game.placed) { clearInterval(back); returned(known); } }, 500);
   // Готов, когда герой на месте и прошло несколько кадров.
-  const wait = (n: number): void => { requestAnimationFrame(() => { if (n <= 0) document.documentElement.dataset.ready = '1'; else wait(!q.has('auto') || app.game.placed ? n - 1 : n); }); }; wait(4);
+  const wait = (n: number): void => { requestAnimationFrame(() => { if (n <= 0) document.documentElement.dataset.ready = '1'; else wait(!q.has('auto') || (app.game.placed && !app.game.beings.people.busy) ? n - 1 : n); }); }; wait(4);
 }).catch((e: unknown) => { console.error('игра не запустилась', e); if (q.has('fake') || q.has('bench')) return; if (picture()) comeBack('start'); else noPicture(document.getElementById('ui')!); });

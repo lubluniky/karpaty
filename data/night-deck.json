@@ -1,0 +1,21 @@
+{
+  "scene": [
+    {}, {},
+    {"hold":2, "range":1.5, "reward":30},
+    {},
+    {"hold":4, "time":18, "rest":15, "range":6},
+    {"hold":2, "range":6, "near":3, "reward":2},
+    {"hold":3, "range":6, "reward":1},
+    {"hold":2, "range":6, "time":20, "reward":15},
+    {"hold":1.2, "range":6, "time":24, "rest":20},
+    {"hold":3, "near":6, "range":8, "rest":18},
+    {"hold":2, "near":1.5, "range":6, "reward":6},
+    {"hold":4, "range":2.5, "reward":25},
+    {"hold":1.5, "near":3, "range":6, "reward":1},
+    {},
+    {"hold":2, "range":2, "reward":3},
+    {"hold":2, "range":6},
+    {"hold":2, "range":2, "reward":3}
+  ],
+  "parts": {"wood":1.25, "bench":2, "cap":50, "range":2.5, "drive":2, "cab":12, "interval":60, "raise":1.5, "pressure":6}
+}
