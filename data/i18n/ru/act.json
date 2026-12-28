@@ -53,6 +53,7 @@
  "act.mend": "Починить рукоять",
  "ui.radio.controller": "Контролёр",
  "act.nailgun": "Собрать гвоздомёт",
+ "act.up.light": "Нужен свет",
  "act.up.take": "Взять",
  "act.up.hold": "Держи свет"
 }

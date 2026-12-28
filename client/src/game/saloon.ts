@@ -2,6 +2,7 @@
  * Салон вагона: одна яркость на карту света, лампочки и отражения, вещи на столике и тот, кого в окне быть не должно.
  * Поезд и стекло делают другие; здесь они только живут вместе.
  */
+import { FACE, outside } from './omen.ts';
 import { AdditiveBlending, Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type MeshStandardMaterial, type Object3D, type PointLight, type SpotLight } from 'three';
 import type { Engine, Glow, Light, Quality, Room } from '../engine/types.ts';
 import { bulbHot } from '../art/assets.ts';
@@ -18,6 +19,7 @@ import type { FrameDef } from './train.ts';
 const TABLE = new Vector3(-0.95, 1.767, 2.16);
 /** Мигание перед темнотой: секунда → яркость. */
 const BLINK: [number, number][] = [[0, 1], [0.05, 0.25], [0.14, 0.9], [0.2, 0.12], [0.33, 0.7], [0.4, 0.07]];
+const FRONT = new Vector3(0, 1.62, 3);
 const p = new Vector3();
 
 export class Saloon {
@@ -63,7 +65,7 @@ export class Saloon {
   lurk(window: string, near: number): void {
     const w = this.panes.find((x) => x.id === window), g = near < 0 ? this.ghost : this.ghost ??= this.guest(); if (!g || this.pane) return;
     if (near < 0 || !w) { if (this.lurks) g.root.removeFromParent(); this.lurks = false; return; }
-    const side = Math.sign(w.x); g.root.position.set(w.x + side * (0.95 - 0.5 * near), w.y - 1.62, w.z); if (!this.lurks) { this.lurks = true; g.root.rotation.set(0, -side * Math.PI / 2, 0); this.group.add(g.root); g.setState(Anim.stare, 0); }
+    const side = Math.sign(w.x); g.root.position.set(w.x + side * outside(near), w.y - 1.62, w.z + FACE); if (!this.lurks) { g.setLook?.(0); g.look?.(FRONT); this.lurks = true; g.root.rotation.set(0, -side * Math.PI / 2, 0); this.group.add(g.root); g.setState(Anim.idle, 0); }
   }
   private lurks = false;
   /** Он может отразиться в окне, когда игрок сядет у него один: миг выбирает сам. wait — сколько секунд ждать, free — рядом никого. */

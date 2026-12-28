@@ -22,7 +22,7 @@ export function shift(was: number, now: number, late: boolean): { say: number | 
 /** Во сколько раз плафон ярче своей обычной силы: движок режет её на единице, поэтому пульс идёт вниз. turn — чья очередь: у кабины 0, у остальных 1. */
 export function lampOf(fx: number, t: number, seed: number, turn: 0 | 1): number {
   if (fx === 26) return sag(t, seed); if (fx === 27) return steady(t);
-  if (fx === 30 || fx === 37) { const k = (t / CALL + turn * 0.5) % 1; return 1 + (0.35 + 0.65 * smooth(0, 0.08, k) * (1 - smooth(0.3, 0.55, k)) - 1) * smooth(0, 0.4, t); }
+  if (fx === 30 || fx === 37) { const k = (t / CALL + turn * 0.5) % 1; return 1 + (0.12 + 0.3 * smooth(0, 0.08, k) * (1 - smooth(0.3, 0.55, k)) - 1) * smooth(0, 0.4, t); }
   if (fx === 60) return 1 - (0.42 + 0.1 * Math.sin(t * 2.3) + 0.06 * Math.sin(t * 7.9)) * smooth(0, 0.6, t);
   return 1;
 }
@@ -32,6 +32,11 @@ export const CALL = 2.4;
 /** Отсвет: цвет, сила, радиус в метрах, блеск 0–1, размах дрожи в метрах. */
 export interface Omen { r: number; g: number; b: number; k: number; wide: number; shine: number; shake: number }
 const WARM = [1, 0.72, 0.36], COOL = [0.55, 0.78, 1], PALE = [0.92, 0.95, 1], AMBER = [1, 0.62, 0.2];
+/** shine меньше нуля: пятно ровное, с видимым краем. Так светится круг, в который надо встать. */
+const EDGE = -1;
+/** Как далеко за стеклом стоит тот, кого приманили светом, м; он левее ладони, она правее, и друг друга они не закрывают. */
+export const outside = (near: number): number => 0.95 - 0.62 * near;
+export const FACE = 0.1, PALM = -0.24;
 const set = (o: Omen, c: readonly number[], k: number, wide: number, shine: number, shake: number): true => { o.r = c[0]!; o.g = c[1]!; o.b = c[2]!; o.k = k; o.wide = wide; o.shine = shine; o.shake = shake; return true; };
 const beat = (t: number, every: number): number => drum(t % every);
 /** Вид самой вещи; false — этот признак живёт в стекле или в лампе, отсвета у вещи нет. frame — вагон: в мастерской железо и холод, в салоне дерево и тепло. */
@@ -47,7 +52,7 @@ export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
     case 24: return set(out, PALE, 5.5, 1.2, 0.02, 0);
     case 31: return set(out, WARM, 1 + 2.5 * (0.5 + 0.5 * Math.sin(t * 2.1)), 1.1, 0.02, 0);
     case 61: return set(out, COOL, 1.8 + 3 * beat(t, 2.9), 1.1, 0.02, 0);
-    case 30: case 37: return set(out, WARM, 5 + 2.5 * breath, 1.05, 0.01, 0);
+    case 30: case 37: return set(out, WARM, 3.6 + 0.8 * breath, 0.85, EDGE, 0);
     case 32: return set(out, AMBER, 0.5 + 1.2 * beat(t, 2.4), 0.6, 0.2, 0.008 * beat(t, 2.4));
     case 33: return set(out, PALE, 0.7, 0.6, 0.5, 0.004 + 0.004 * breath);
     case 34: return set(out, COOL, 0.45 + 0.3 * breath, 1, 0.1, 0.007 * (0.4 + 0.6 * breath));
@@ -79,4 +84,4 @@ export const lure = (near: number, lit: boolean, dt: number): number => Math.min
 /** С какого края экрана подписать то, чего не видно: 1 справа, −1 слева. angle — угол от взгляда, −π…π. Почти за спиной держим прежний край, иначе подпись скачет. */
 export const sideOf = (angle: number, was: number): number => (was && Math.abs(angle) > Math.PI - 0.27 ? was : angle < 0 ? -1 : 1);
 /** Что написать на кнопке у сундука. mine — свечу я, other — светит второй. */
-export function chestKey(fx: number, mine: boolean, other: boolean): 'act.open' | 'act.up.take' | 'act.up.hold' { return !held(fx) ? 'act.open' : mine && !other ? 'act.up.hold' : 'act.up.take'; }
+export function chestKey(fx: number, mine: boolean, other: boolean): 'act.open' | 'act.up.light' | 'act.up.take' | 'act.up.hold' { return !offered(fx) ? 'act.open' : !held(fx) ? 'act.up.light' : mine && !other ? 'act.up.hold' : 'act.up.take'; }

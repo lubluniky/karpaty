@@ -18,11 +18,11 @@ test('сундук: луч навели и увели — предложение
   assert.equal(offered(50), 0); assert.ok(shift(40, 41, false).fresh); const a = blank(), b = blank(); for (let t = 0; t < 9; t += 0.1) { omen(42, t, 3, a); omen(72, t, 3, b); assert.ok(b.k > a.k * 1.25, 'удержанная крышка ярче'); }
 });
 test('кнопка сундука верит серверу: взять может тот, кто не светит', () => {
-  for (const mine of [true, false]) for (const other of [true, false]) assert.equal(chestKey(41, mine, other), 'act.open');
+  for (const mine of [true, false]) for (const other of [true, false]) { assert.equal(chestKey(41, mine, other), 'act.up.light'); assert.equal(chestKey(21, mine, other), 'act.open'); }
   assert.equal(chestKey(71, false, true), 'act.up.take'); assert.equal(chestKey(71, true, false), 'act.up.hold'); assert.equal(chestKey(71, true, true), 'act.up.take'); assert.equal(chestKey(71, false, false), 'act.up.take');
 });
 test('красного нет: у отсвета зелёного не меньше шести десятых от красного', () => { const o = blank(); for (const fx of ALL) for (const f of [1, 2, 3]) if (omen(fx, 1, f, o)) assert.ok(o.g >= 0.6 * o.r, `${fx}`); });
-test('лампы 30 отвечают по очереди и не гаснут', () => { let both = 0; for (let t = 1; t < 12; t += 0.02) { const a = lampOf(30, t, 0, 0), b = lampOf(30, t, 0, 1); assert.ok(Math.min(a, b) > 0.3 && Math.max(a, b) <= 1); if (a > 0.7 && b > 0.7) both++; } assert.equal(both, 0); });
+test('лампы 30 отвечают по очереди и не гаснут', () => { let both = 0; for (let t = 1; t < 12; t += 0.02) { const a = lampOf(30, t, 0, 0), b = lampOf(30, t, 0, 1); assert.ok(Math.min(a, b) > 0.1 && Math.max(a, b) < 0.5); if (a > 0.3 && b > 0.3) both++; } assert.equal(both, 0); });
 test('лицо за стеклом: свет зовёт, темнота отпускает до конца', () => { let k = 0; for (let i = 0; i < 180; i++) k = lure(k, true, 1 / 60); assert.equal(k, 1); for (let i = 0; i < 240; i++) k = lure(k, false, 1 / 60); assert.equal(k, 0); });
 test('взяли улучшение: узнаём только по названию', () => { assert.equal(taken('night.up43.name'), 43); for (const k of ['night.up43.effect', 'night.up48.name', 'hint.night_chests', '']) assert.equal(taken(k), 0); });
 test('подпись сундука за спиной не прыгает с края на край', () => { assert.equal(sideOf(1, 0), 1); assert.equal(sideOf(-1, 1), -1); let s = sideOf(3, 0); for (const a of [3.05, -3.1, 3.1, -2.95]) s = sideOf(a, s); assert.equal(s, 1); assert.equal(sideOf(-2.6, s), -1); });
