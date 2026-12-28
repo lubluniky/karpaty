@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"math"
 	"math/rand"
 	"testing"
 
@@ -14,8 +15,13 @@ func (o *rosterRow) combat(b *bot) {
 	if !o.React {
 		return
 	}
-	v := &rosterView{bot: b}
+	v := &rosterView{bot: b, health: b.p.HP}
 	b.combat = v.fightVisible
+	b.r.warning[b.p.Hero] = func(sound proto.Event) {
+		if sound.Has&proto.EventHasAt != 0 {
+			v.sound, v.heard, v.scan = sound, b.g.Now, 0
+		}
+	}
 }
 
 func rosterFoe(b *bot, e *game.Entity) bool {
@@ -25,15 +31,19 @@ func rosterFoe(b *bot, e *game.Entity) bool {
 
 type rosterView struct {
 	*bot
-	wind  rosterReaction
-	sound game.Entity
-	heard float64
+	wind   rosterReaction
+	sound  proto.Event
+	heard  float64
+	health uint16
+	scan   float64
 }
 
 func rosterDelay(skill float64) float64 { return 0.45 - 0.25*skill }
 
 func (v *rosterView) fightVisible() bool {
 	b, p, now := v.bot, v.p, v.g.Now
+	lost := p.HP < v.health
+	v.health = p.HP
 	var foe *game.Entity
 	bd := float32(7)
 	for _, e := range b.r.mons {
@@ -56,23 +66,40 @@ func (v *rosterView) fightVisible() bool {
 	}
 	if foe == nil {
 		b.engage(nil, bd, fightSigns{})
-		// The addressed warning carries a position. Remember that single
-		// point, never the moving entity. Hearing is enough to turn only.
-		if h := hero(p); h.signBy != 0 && h.signAt == now {
-			if source := v.g.Get(h.signBy); source != nil {
-				v.sound = game.Entity{WX: source.WX, WZ: source.WZ}
-				v.heard = now
+		// A noise gives us the point of emission in the car or on the
+		// ground. Never follow the source, even on the first tick.
+		speed := min(float64(botTurn), 2.5+5*b.skill)
+		if sound := v.sound; sound.What != 0 {
+			age := now - v.heard
+			x, _, z := b.g.WorldOf(sound.Frame, sound.At.X, sound.Y, sound.At.Z)
+			delay := rosterDelay(b.skill)
+			if age < delay+math.Pi/speed && b.r.turn(p.Entity, x, z) > .3 {
+				if age >= delay {
+					b.aim(&game.Entity{WX: x, WZ: z})
+				}
+				return true
 			}
+			v.sound = proto.Event{}
 		}
-		if age := now - v.heard; v.heard > 0 && age < 1 && b.r.turn(p.Entity, v.sound.WX, v.sound.WZ) > 0.3 {
-			if age >= rosterDelay(b.skill) {
-				b.aim(&v.sound)
+		// The hit event is at the victim. Without a directional cue,
+		// check behind at normal turn speed irrespective of who hit us.
+		if lost && v.scan == 0 {
+			v.scan = now + rosterDelay(b.skill)
+		}
+		if v.scan > 0 {
+
+			if now < v.scan {
+				return true
 			}
-			return true
+			if (now-v.scan)*speed < math.Pi {
+				p.Yaw += float32(speed / game.Rate)
+				return true
+			}
+			v.scan = 0
 		}
 		return false
 	}
-	v.heard = 0
+	v.sound, v.scan = proto.Event{}, 0
 	return b.engage(foe, bd, fightSigns{
 		inside:  foe.State&monInside != 0,
 		windup:  cue.attacker != 0 && now-v.wind.since >= rosterDelay(b.skill),
@@ -185,8 +212,8 @@ func TestRosterReactWorking(t *testing.T) {
 			}
 		}
 	}
-
 }
+
 func TestRosterReactFightSound(t *testing.T) {
 	g, r, p, _ := castForTest(t, stoker, traveller)
 	g.Put(p, 0, 22, 0, 92)
@@ -196,11 +223,11 @@ func TestRosterReactFightSound(t *testing.T) {
 	o := rosterRow{Ch: 1, React: true}
 	o.combat(b)
 	r.emit(ev{what: proto.WhatWhisper, src: e.ID, dst: p.ID, at: e})
+	g.SetFrame(e, 0, 21, 0, 91)
 	b.tick()
 	if b.foe != nil || p.Yaw != 0 {
 		t.Error("sound instantly revealed a target")
 	}
-	g.SetFrame(e, 0, 21, 0, 91)
 	for i := range 7 {
 		g.Tick++
 		g.Now += 1.0 / game.Rate
@@ -211,5 +238,73 @@ func TestRosterReactFightSound(t *testing.T) {
 	}
 	if p.Yaw == 0 {
 		t.Fatal("did not turn towards the last sound")
+	}
+}
+
+// A hit without a sound gives no bearing. Look around only after losing
+// visible health, and acquire a target only if it comes into view.
+func TestRosterReactFightHit(t *testing.T) {
+	for _, hit := range []bool{false, true} {
+		g, r, p, _ := castForTest(t, stoker, traveller)
+		g.Put(p, 0, 22, 0, 92)
+		e := r.appear(modeCome, 22, 90.85)
+		g.Look(p, 0, 0)
+		r.show(p)
+		b := &bot{g: g, r: r, p: p, skill: .5, rnd: rand.New(rand.NewSource(1)), target: -1}
+		o := rosterRow{Ch: 1, React: true}
+		o.combat(b)
+		g.Now = 1
+		b.fight()
+		if hit && !r.hurt(p, 22, e) {
+			t.Fatal("expected a hit")
+		}
+		r.show(p)
+		for i := range 24 {
+			g.Tick++
+			g.Now += 1.0 / game.Rate
+			b.from()
+			b.fight()
+			b.settle()
+			if (!hit || i < 6) && (p.Yaw != 0 || b.foe != nil) {
+				t.Fatal("turned without delayed evidence")
+			}
+			if b.foe != nil && !rosterVisible(r, p, e) {
+				t.Fatal("acquired hidden attacker")
+			}
+		}
+		if hit && b.foe != e {
+			t.Fatal("did not look around after damage")
+		}
+	}
+}
+
+// An event aboard is sent in car coordinates. The listener and the
+// source of the noise travel with the car during the reaction delay.
+func TestRosterReactFightMoving(t *testing.T) {
+	g, r, p, _ := castForTest(t, stoker, traveller)
+	g.Put(p, 2, 0, 1.05, 0)
+	e := r.appear(modeIn, 0, 0)
+	g.SetFrame(e, 2, 0, 1.05, 1)
+	g.Look(p, math.Pi, 0)
+	b := &bot{g: g, r: r, p: p, skill: .5, rnd: rand.New(rand.NewSource(1)), target: -1}
+	o := rosterRow{Ch: 1, React: true}
+	o.combat(b)
+	g.Now = 1
+	r.emit(ev{what: proto.WhatWhisper, src: e.ID, dst: p.ID, at: e})
+	for i := range 20 {
+		b.tick()
+		if i < 6 && (b.foe != nil || r.turn(p.Entity, e.WX, e.WZ) < 3) {
+			t.Fatal("turned too early")
+		}
+		pose := &g.Pose[2]
+		pose.X += .4 * float32(math.Sin(float64(pose.Yaw)))
+		pose.Z += .4 * float32(math.Cos(float64(pose.Yaw)))
+		g.SetFrame(p.Entity, 2, 0, 1.05, 0)
+		g.SetFrame(e, 2, 0, 1.05, 1)
+		g.Tick++
+		g.Now += 1.0 / game.Rate
+	}
+	if b.foe != e {
+		t.Fatalf("missed sound in moving car, angle %.2f", r.turn(p.Entity, e.WX, e.WZ))
 	}
 }

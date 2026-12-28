@@ -189,7 +189,7 @@ func TestRosterReactBlow(t *testing.T) {
 			}
 			t.Logf("who=%d on=%t hp=%.1f -> %.1f uses=%v saves=%v ordinary=%d", who, enabled, before, hero(victim).HP, o.UsesBy, o.SavedBy, o.Ordinary)
 			if !enabled && (hero(victim).HP >= before || o.Uses != 0 || o.Saved != 0) ||
-				enabled && (hero(victim).HP < before || o.Uses != 1 || o.Saved != 1 || o.SavedBy[who-1] != 1 || o.UsesBy[who-1] != 1) {
+				enabled && (o.FirstAid != 0 || hero(victim).HP < before || o.Uses != 1 || o.Saved != 1 || o.SavedBy[who-1] != 1 || o.UsesBy[who-1] != 1) {
 				t.Errorf("wrong result for who=%d enabled=%t: %+v", who, enabled, o)
 			}
 		}
@@ -205,13 +205,14 @@ func TestRosterReactCare(t *testing.T) {
 	away(r, p, q.Entity)
 	g.Tick = game.Rate
 	o := rosterRow{Ch: 1, React: true, Ability: true}
+	r.Log = o.record
 	observeRoster(&o, g, r, game.Rate)
 	if o.Buttons != [2]int{} {
 		t.Fatal("treated an unseen friend")
 	}
 	r.look(p.Entity, q.WX, q.WZ)
 	observeRoster(&o, g, r, game.Rate)
-	if o.Buttons != [2]int{1, 0} || hero(q).HP <= 40 {
+	if o.Buttons != [2]int{1, 0} || hero(q).HP <= 40 || o.Uses != 1 || o.FirstAid != 1 || o.Saved != 0 {
 		t.Fatal("did not treat the visible friend")
 	}
 }

@@ -152,5 +152,9 @@ func (o *rosterRow) react(g *game.Game, r *Rules) {
 		}
 	}
 	o.Buttons[first.Hero]++
+	before := o.Uses
 	g.Do(first, &proto.Act{Do: proto.DoAbility})
+	if cue.attacker == 0 && o.Uses > before {
+		o.FirstAid++
+	}
 }
