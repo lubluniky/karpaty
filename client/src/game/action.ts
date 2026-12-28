@@ -13,8 +13,8 @@ import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, PEACE, RECIPES } from './data.ts'
 import type { Hero } from './hero.ts';
 import { TRADE } from './omen.ts';
 import { clamp, turn } from './math.ts';
-import { beside, car, SCONCE, toLocal, toWorld, type Pose } from './train.ts';
-import { touch } from './touch.ts';
+import { backed, beside, car, SCONCE, toLocal, toWorld, type Pose } from './train.ts';
+import { mark, MARKS, touch } from './touch.ts';
 import type { Want } from './want.ts';
 
 export type Deed = 'none' | 'chop' | 'pry' | 'gather' | 'pick' | 'stoke' | 'throttle' | 'brake' | 'whistle' | 'radio' | 'door' | 'open' | 'sit' | 'use' | 'revive' | 'attack' | 'board' | 'alight' | 'climb' | 'descend' | 'build' | 'saw' | 'fill' | 'plank' | 'mend' | 'nailgun' | 'crank';
@@ -30,7 +30,7 @@ const pulls = (v: Seen | null): boolean => v !== null && v.name === 'lever' && (
 /** На это только смотрят: уступает любой вещи, с которой есть дело. */
 const IDLE: ReadonlySet<string> = new Set(['look', 'sign', 'speaker']);
 /** Дальше сервер поднимать не даёт (reviveReach 2,3), в квадрате. Запас нужен: наше место и место для сервера расходятся, а кнопка не должна звать туда, где он откажет. */
-const NEAR2 = 1.88 ** 2;
+const NEAR2 = 1.88 ** 2, /** Он у ног: кнопка есть, куда ни смотри. */ FEET = 1.2, /** Метка всё ещё пишет «1 м»: за спиной поднимаем, если взгляд не на другом деле. */ METRE = 1.5, /** От ног до лежащего по высоте, м: любой склон и порог вагона, но не пол под крышей, на которой стоишь. */ STEEP = 2.4;
 /** Рычаг стрелки и колонка: крупные, видны издалека, а сервер берёт с 2,6 м (useReach). Ближе — золотая кнопка, дальше — серая «підійди ближче», а не молчание. */
 const STEP: ReadonlySet<string> = new Set(['lever', 'watertower']), HANDY = 2.45;
 /** Косинус 50°: что дальше от взгляда, то за плечом. */
@@ -64,6 +64,7 @@ export class Reach {
   private wasUse = false; private useIn = 0; private hitWant = 0; private wasAttack = false; private rest = 0; private hitIn = -1; private hold = 0; private holdX = 0; private holdZ = 0; private low = false; private blunt = false; private quit = 0; private back = 0; private sawn = -1; private dry = 0; private tries = 0; private armed = -1e9; private lull = 0; private got = ''; private drop = false; private slid = 0; private why = '';
   /** Дело, за которое взялись последним: по нему рука находит цель. */ readonly touch: Touch = { deed: 'none', obj: -1, seen: null, pos: new Vector3(), dir: new Vector3() }; private turned = false; private readonly p = { x: 0, y: 0, z: 0 };
   /** Большая вещь впереди, до которой ещё шаг. */ private nigh = ''; /** Чего не хватает на щит. */ private short = ''; /** Столько ещё разворачиваемся к тому, кто бьёт сзади, с. */ private round = 0; private bare = 0; private asked = 0;
+  /** Чужой прямо перед глазами. */ private face: Seen | null = null;
   private far = false; private felled = false; private talked = false;
   onTouch: ((t: Touch) => void) | null = null; onSwing: ((d: Deed) => void) | null = null; /** Взялись пилить у верстака; null — бросили. */ onSaw: ((v: Seen | null) => void) | null = null;
   private readonly net: Net; private readonly ui: Ui; private readonly beings: Beings; private readonly want: Want;
@@ -76,6 +77,7 @@ export class Reach {
     this.useIn = it.use && !this.wasUse ? 0.5 : Math.max(0, this.useIn - dt); this.hitWant = it.attack && !this.wasAttack ? 0.35 : Math.max(0, this.hitWant - dt); this.wasUse = it.use; this.wasAttack = it.attack;
     const s = this.net.state, me = s.entities.get(s.me), down = !me || (me.state & 2) !== 0;
     if (down || h.hop >= 0) this.drop = false; if (down) this.useIn = this.hitWant = 0; if (down || h.hop >= 0) { this.set('none'); if (this.hitIn >= 0 && this.touch.deed === 'plank') this.onSaw?.(null); this.hitIn = -1; this.hold = 0; } else this.scan(h, eyes, world, poses);
+    if (this.hold > 0 && this.touch.deed === 'revive' && this.touch.seen && (this.touch.seen.e.state & 2) !== 0) { this.set('revive', this.touch.seen); this.far = this.low = this.blunt = false; this.nigh = ''; } // уже поднимаем: куда ни поверни голову, кнопка и полоса те же
     if (this.hitIn >= 0 && (this.hitIn -= dt) < 0) { this.hitIn = -1; this.land(eyes); }
     if (this.deed === 'attack' && (this.useIn > 0 || (it.use && this.hold <= 0))) { this.useIn = 0; this.hitWant = 0.35; } // главная кнопка сейчас и есть удар, держать тоже можно
     this.hint.progress = 0; if (!this.felled && this.touch.obj >= 0 && (s.objects.get(this.touch.obj)?.state ?? 0) !== 0) this.felled = true; if (this.talked && !this.want.has('radio')) this.talked = false;
@@ -127,12 +129,12 @@ export class Reach {
   }
   private set(d: Deed, seen: Seen | null = null, obj = -1): void { this.deed = d; this.seen = seen; this.obj = obj; }
 
-  private readonly lain = new Vector3();
+  private readonly lain = new Vector3(); private readonly behindAt = new Vector3(); private readonly part = new Vector3();
   private scan(h: Hero, eyes: Eyes, world: World, poses: readonly Pose[]): void {
     this.poses = poses;
-    const o = eyes.pos, d = eyes.dir, list = this.beings.list, me = this.net.state.me; let best = 1e9, peek: Seen | null = null, glance = 1e9; this.set('none'); this.low = this.far = this.blunt = false; this.nigh = ''; this.short = ''; let nigh = ''; const talk = h.frame === 1 && !this.talked && this.want.has('radio');
+    const o = eyes.pos, d = eyes.dir, list = this.beings.list, me = this.net.state.me; let best = 1e9, peek: Seen | null = null, glance = 1e9; this.set('none'); this.low = this.far = this.blunt = false; this.nigh = ''; this.short = ''; let nigh = '', rear: Seen | null = null; const talk = h.frame === 1 && !this.talked && this.want.has('radio');
     // Чужой перед глазами на расстоянии удара: кнопка одна — «Удар». Отвёл взгляд на дверь — кнопка снова дверная: бежать можно всегда.
-    const face = this.front(eyes, h, poses[h.frame]), foe = face !== null; if (foe) this.lull = this.touchy ? 0.7 : 0.4; // пальцем бьют подряд раз в полсекунды: последнее нажатие не должно свести с поезда
+    const face = this.front(eyes, h, poses[h.frame]), foe = face !== null; this.face = face; if (foe) this.lull = this.touchy ? 0.7 : 0.4; // пальцем бьют подряд раз в полсекунды: последнее нажатие не должно свести с поезда
     // Напарник загораживает то, что за ним: глядя ему в лицо, на лавку не садимся.
     let wall = 1e9; const m = this.beings.mate; if (m && (m.e.state & 2) === 0) { const x = m.x - o.x, z = m.z - o.z, l = Math.hypot(d.x, d.z); if (l > 0.3) { const t = (x * d.x + z * d.z) / l; if (t > 0.3 && Math.abs(x * d.z - z * d.x) / l < 0.26) wall = t / l + 0.1; } }
     const gate = this.gate(h, o, d, poses[h.frame]); // смотрят в проём кабины: рычаги молчат, предлагаем сойти
@@ -160,18 +162,19 @@ export class Reach {
       if ((deed === 'door' || deed === 'sit') && h.canLeap && h.leap.sure) continue; if (deed === 'door') { if (!foe) { const t = this.leaf(v, o, d, poses[v.e.frame]); if (t > 0 && t < REACH && t < wall && 0.4 + t * 0.12 < best) { best = 0.4 + t * 0.12; this.set(deed, v); this.spot.copy(d).multiplyScalar(t).add(o); } continue; } } // смотрят на лестницу или в люк: дверь и лавка рядом молчат
       if (deed === 'none' || (foe && deed !== 'revive' && !HOLDS.has(deed))) continue;
       if (deed === 'pick') { // точка на самой вещи, на любой её части: топор длинный, шар вокруг середины его концов не накрывает. Вещь задания видна из-за плеча напарника
-        const t = touch(v, o, d, 0.02 + this.assist * 0.3); if (t > 0 && t < REACH && (t < wall || asked)) { const q = t * 0.12 - (asked ? 2 : 0); if (q < best) { best = q; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); } continue; }
+        const t = touch(v, o, d, 0.02 + this.assist * 0.3); if (t > 0 && t < REACH && (t < wall || asked)) { if (this.under(h.frame, o, v)) continue; const q = t * 0.12 - (asked ? 2 : 0); if (q < best) { best = q; this.set(deed, v); this.spot.set(v.x, v.y + up, v.z); } continue; }
       }
       const lean = LEAN[v.name]; let vx = v.x, vz = v.z; if (lean) { up = lean[0]; vx += Math.sin(v.e.yaw) * lean[1]; vz += Math.cos(v.e.yaw) * lean[1]; }
       if (by) { toWorld(at!, beside(v.e.x, m!.e.x), v.e.y + 0.1, v.e.z + Math.cos(v.e.yaw) * 0.26, this.lain); vx = this.lain.x; vz = this.lain.z; up = this.lain.y - v.y; }
       const p = deed === 'revive' ? this.beings.body(v, 0, this.lain) : dead ? (toWorld(at!, SCONCE[0], SCONCE[1], SCONCE[2], this.lain), this.lain) : this.lain.set(vx, v.y + up, vz), x = p.x - o.x, y = p.y - o.y, z = p.z - o.z, t = x * d.x + y * d.y + z * d.z;
-      if (deed === 'revive') { // лежит у ног: поднимаем, даже если смотрят поверх него
-        const l = Math.hypot(x, z), a = x * d.x + z * d.z, f = Math.hypot(d.x, d.z); if (best > -3 && l < 1.8 && v.d2 < NEAR2 && Math.abs(y) < 2 && (l < 0.6 || a > LOOK * l * f)) { best = -3; this.set(deed, v); this.spot.copy(p); continue; }
-        if (v.d2 >= NEAR2) continue; // дальше NEAR2 не зовём: у самого края сервер (2,3 м) может отказать, и кнопка горела бы впустую, пока у лежащего идёт время
+      if (deed === 'revive') { // лежит рядом и не за спиной: поднимаем без прицела. По высоте меряем от ног, а не от глаз: на насыпи он ниже, и до глаз выходило больше двух метров
+        const near = Math.min(v.d2, x * x + z * z); if (v.d2 >= NEAR2 || Math.abs(v.y - h.at.y) > STEEP) continue; // дальше NEAR2 не зовём: у самого края сервер (2,3 м) может отказать, и кнопка горела бы впустую, пока у лежащего идёт время
+        if (near < FEET * FEET || x * d.x + z * d.z > 0) { if (best > -3) { best = -3; this.set(deed, v); this.spot.copy(p); } } else if (near < METRE * METRE) { rear = v; this.behindAt.copy(p); } continue;
       } else if (t * t < LOOK * LOOK * (x * x + y * y + z * z)) continue; // за плечом и сбоку не предлагаем
-      if (t < 0.05 || t > REACH + size || (t > wall && deed !== 'revive' && v.name !== 'place1' && !by)) continue;
+      if (t < 0.05 || t > REACH + size || (t > wall && v.name !== 'place1' && !by)) continue;
       const off = Math.sqrt(Math.max(0, x * x + y * y + z * z - t * t)), lim = size + this.assist * t * 2; if (off > lim) continue;
-      const score = off / lim + t * 0.12 + (deed === 'revive' ? -4 : deed === 'sit' || IDLE.has(v.name) || (deed === 'build' && !this.boards()) ? 1 : 0) - (asked ? 1.2 : 0); // вещь на лавке важнее лавки
+      if (deed === 'pick' && this.under(h.frame, o, v)) continue;
+      const score = off / lim + t * 0.12 + (deed === 'sit' || IDLE.has(v.name) || (deed === 'build' && !this.boards()) ? 1 : 0) - (asked ? 1.2 : 0); // вещь на лавке важнее лавки
       if (v.name === 'look' && score - 1 < glance) { glance = score - 1; peek = v; }
       if (score < best) { best = score; this.set(deed, v); if (dead) toWorld(at!, SCONCE[0], SCONCE[1], SCONCE[2], this.spot); else this.spot.set(vx, v.y + up, vz); }
     }
@@ -204,6 +207,7 @@ export class Reach {
     if (this.deed === 'stoke' && !this.fuel() && !this.stock()) { if (this.net.state.world.phase === Phase.arrive) this.set('none'); else this.low = true; } // приехали: топить незачем, про дрова не говорим
     if (this.deed === 'chop' && this.obj >= 0 && this.lacks(world, this.obj)) this.blunt = true;
     if (this.deed === 'saw' && !this.sawNear(h)) this.blunt = true; if (!(this.deed === 'saw' && this.blunt) && !(this.deed === 'stoke' && this.low)) this.why = '';
+    if (rear && (foe || (this.deed === 'none' && !h.canLeap))) { this.set('revive', rear); this.far = this.low = this.blunt = false; this.nigh = ''; this.spot.copy(this.behindAt); }
     if (foe) { if (this.deed !== 'revive') { this.set('attack', face); this.far = this.low = this.blunt = false; this.nigh = ''; this.spot.set(face.x, face.y + 1.1, face.z); } return; }
     if (this.lull > 0 && (this.deed === 'door' || this.deed === 'none')) { this.set('none'); this.far = false; this.nigh = ''; return; } // только что бились: нажатие вдогонку не откроет дверь и не столкнёт со ступеней
     if (this.beings.dawn <= 0) this.turned = false; // рассвело, половина в руке: у билета есть оборот. Зовём, пока не прочли; потом и на прощание молчим, но кто опустит глаза на билет, перевернёт его снова
@@ -287,6 +291,11 @@ export class Reach {
     if (this.parts(h.frame, h.x, h.z, l.x, l.z)) return true; if (f === 0 || f === h.frame || !his) return false;
     toWorld(me, h.x, h.y, h.z, l); toLocal(his, l.x, l.y, l.z, l); const x = l.x, z = l.z; toLocal(his, v.x, v.y, v.z, l); return this.parts(f, x, z, l.x, l.z);
   }
+  /** Вещь за лавкой, видно разве что уголок: руке туда можно, а глазам нет. Чего не видно, того не предлагаем, ведёт туда метка. */
+  private under(f: number, o: Vector3, v: Seen): boolean {
+    const p = f > 1 ? this.poses[f] : undefined, l = this.p; if (!p) return false; toLocal(p, o.x, o.y, o.z, l); const x = l.x, y = l.y, z = l.z;
+    let n = 0; for (let k = 0; k < MARKS; k++) { const q = mark(v, k, this.part); toLocal(p, q.x, q.y, q.z, l); if (!backed(f, x, y, z, l.x, l.y, l.z) && ++n > 1) return false; } return true; // один уголок над спинкой глаз не заметит
+  }
   /** То же в одном вагоне. Перила площадок и ящики кабины руке не мешают: стены считаем только до торцевых дверей, а у паровоза дверей нет. */
   private parts(f: number, ax: number, az: number, bx: number, bz: number): boolean {
     const c = car(f), doors = c?.doors; if (!c || !doors) return false; let shut = 0; for (let i = 0; i < doors.length; i++) if (doors[i]!.x === 0) shut = Math.max(shut, Math.abs(doors[i]!.z));
@@ -341,7 +350,7 @@ export class Reach {
   private strike(h: Hero, eyes: Eyes, world: World): void {
     if (this.net.state.chapter === PEACE && this.deed !== 'chop') return;
     if (this.deed !== 'chop') this.arm('damage');
-    const q = ITEMS[this.held()], reach = q?.reach ?? HERO.reach, foe = this.foe(eyes, reach + 0.5, q?.ammo ? 0.985 : 0.7) ?? (this.deed === 'attack' ? this.seen : this.round > 0 && !q?.ammo ? this.behind(h, eyes, reach + 0.3) : null), t = this.touch;
+    const q = ITEMS[this.held()], reach = q?.reach ?? HERO.reach, foe = this.foe(eyes, reach + 0.5, q?.ammo ? 0.985 : 0.7) ?? (this.deed === 'attack' ? this.seen : this.deed === 'revive' && this.face ? this.face : this.round > 0 && !q?.ammo ? this.behind(h, eyes, reach + 0.3) : null), t = this.touch;
     // Врага нет, а топор смотрит в ствол — рубим.
     if (!foe && this.deed === 'chop' && !this.blunt) { this.swing('chop', h); return; }
     t.deed = 'attack'; t.seen = foe; t.obj = -1; const time = q?.rate ?? HERO.swing; h.play(Anim.attack, time, 0.7); this.rest = time; this.hitIn = -1; this.onSwing?.('attack');
