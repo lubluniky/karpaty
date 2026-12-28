@@ -65,6 +65,7 @@ type tally struct {
 
 // State is what the save file keeps besides entities.
 type State struct {
+	Skills  skillState
 	Night   night
 	Engine  Engine
 	Stop    int     // the last stop we stood at
@@ -103,7 +104,7 @@ type State struct {
 // Stats is for the report and the last page of the story.
 type Stats struct {
 	Downs, Wipes, Woke, Revives, Faded, Chopped, Built, Stoked, Broken int
-	Together, Apart                                              float64
+	Together, Apart                                                    float64
 }
 
 func New() *Rules { return &Rules{} }
