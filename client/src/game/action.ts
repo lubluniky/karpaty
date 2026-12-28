@@ -7,6 +7,7 @@ import type { Action, Net } from '../net/types.ts';
 import type { ActionHint, Ui } from '../ui/types.ts';
 import type { World } from '../world/types.ts';
 import { bench, turned, winch } from './craft.ts';
+import { chestKey } from './omen.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import { DOWN, HERO, ITEMS, MONSTERS, OBJECTS, PEACE, RECIPES } from './data.ts';
@@ -99,13 +100,14 @@ export class Reach {
       else if (again) this.go(h, poses);
       else if (it.use && this.quit === 0 && !this.blunt && (HOLDS.has(this.deed) || this.deed === 'chop' || this.deed === 'pry' || this.deed === 'gather' || this.deed === 'revive')) this.go(h, poses);
     }
-    if (this.deed === 'none' && !this.far) this.ui.action(null); else { const q = this.hint; q.icon = this.nigh ? 'use' : this.far ? 'chop' : this.deed; q.key = this.nigh ? `act.use.${this.nigh}.far` : this.far && !this.blunt ? 'act.chop.far' : this.far ? 'act.chop.axe' : this.key(); q.what = this.deed === 'pick' && this.seen ? NAME[this.seen.name] ??= `item.${this.seen.name}` : undefined; q.danger = this.deed === 'attack'; q.off = this.low || this.blunt || this.far; /* золотая — только та, что сработает */ q.percent = this.hold > 0 && HOLDS.has(this.deed) ? Math.round(q.progress * 100) : undefined; this.ui.action(q); }
+    if (this.deed === 'none' && !this.far) this.ui.action(null); else { const q = this.hint; q.icon = this.nigh ? 'use' : this.far ? 'chop' : this.deed; q.key = this.nigh ? `act.use.${this.nigh}.far` : this.far && !this.blunt ? 'act.chop.far' : this.far ? 'act.chop.axe' : this.key(); q.what = this.deed === 'pick' && this.seen ? NAME[this.seen.name] ??= `item.${this.seen.name}` : q.key === 'act.up.take' ? `night.up${this.seen!.e.fx - 30}.name` : undefined; q.danger = this.deed === 'attack'; q.off = this.low || this.blunt || this.far || q.key === 'act.up.hold'; /* золотая — только та, что сработает */ q.percent = this.hold > 0 && HOLDS.has(this.deed) ? Math.round(q.progress * 100) : undefined; this.ui.action(q); }
   }
   /** Удар или смена вещи в руке снимают руки с пилы, а сервер об этом не пишет: доля распила встала — берёмся снова. Не пошло и с третьего раза — отпускаем. */
   private keepOn(dt: number, v: Seen): void {
     const mine = this.net.state.entities.get(this.net.state.me)?.target === v.id; if (part(v) !== this.sawn) { this.sawn = part(v); if (mine) { this.dry = this.tries = 0; return; } } if ((this.dry += dt) < (mine ? 1.3 : 0.5)) return; // ход мог идти и от рук напарника
     this.dry = 0; if (++this.tries > 3) { this.hold = 0; return; } const a = this.clean(Do.use); a.id = v.id; this.net.act(a);
   }
+  /** Кто светит на сундук: от этого зависят слова кнопки. */ night: { mine(v: Seen): boolean; other(v: Seen): boolean } | null = null;
   private key(): string {
     const t = this.net.state.train, s = this.seen;
     switch (this.deed) {
@@ -119,6 +121,7 @@ export class Reach {
       case 'door': return s && s.e.state & 2 ? 'act.door.close' : 'act.door.open';
       case 'radio': return this.want.has('radio') ? 'act.radio' : 'act.radio.ask'; // ответили — дальше рацией спрашивают совета
       case 'use': return !s || s.name === 'table5' ? 'act.turn' : s.name === 'place1' ? 'act.tag' : s.name === 'lever' || s.name === 'watertower' || s.name === 'lamp' ? `act.use.${s.name}` : 'act.use';
+      case 'open': return s && this.night ? chestKey(s.e.fx, this.night.mine(s), this.night.other(s)) : 'act.open';
       default: return `act.${this.deed}`;
     }
   }

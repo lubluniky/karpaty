@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bound, dynamo, ember, flare, relay, shy, sway } from './gleam.ts';
+import { bound, drum, dynamo, ember, flare, relay, sag, shy, steady, sway } from './gleam.ts';
 import { SCORES } from './scores.ts';
 
 test('грелка: тлеет, пока крышка закрыта, ярко, пока открыта, и тлеет до конца действия', () => {
@@ -19,3 +19,5 @@ test('щурятся только от света, а не от свиста', (
 test('уход от удара: быстро вбок и назад в ноль', () => { assert.equal(sway(0), 0); assert.ok(sway(0.1) > 0.95); assert.ok(Math.abs(sway(0.69)) < 0.02); assert.equal(sway(9), 0); });
 test('партитур пятнадцать, миги по порядку и укладываются в связку', () => { const pairs = (JSON.parse(readFileSync(new URL('../../../data/heroes.json', import.meta.url), 'utf8')) as { pairs: { id: number; duration: number }[] }).pairs; assert.equal(SCORES.length, pairs.length); SCORES.forEach((s, i) => { let t = -1; assert.ok(s.beats.length); for (const [at] of s.beats) { assert.ok(at >= t && at <= pairs[i]!.duration, `связка ${i + 1}`); t = at; } if (s.every) assert.ok(s.every.from > t && s.every.step >= 1); }); });
 test('вспышка связки: быстро вверх, к концу второй секунды темно', () => { assert.equal(flare(0), 0); assert.ok(flare(0.3) > 0.99); assert.ok(flare(1.3) > 0.2); assert.equal(flare(2.2), 0); });
+test('лампа 26 проседает, но не гаснет, и 27 возвращает ровный свет', () => { let low = 9, high = 0; for (let t = 1; t < 20; t += 1 / 60) { const k = sag(t, 7); low = Math.min(low, k); high = Math.max(high, k); } assert.ok(low >= 0.12 && high < 0.5, `${low}…${high}`); assert.ok(high - low > 0.1, 'не трещит'); assert.equal(sag(0, 7) > 0.9, true); assert.ok(steady(0) < 0.5); for (let t = 0.6; t < 5; t += 0.1) assert.equal(steady(t), 1); });
+test('дребезг: резкий удар и быстрый спад', () => { assert.equal(drum(0), 0); assert.ok(drum(0.02) > 0.8 && drum(1.5) < 0.01); });

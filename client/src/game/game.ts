@@ -12,6 +12,7 @@ import type { Settings, Ui } from '../ui/types.ts';
 import type { Air } from '../world/air/index.ts';
 import type { World } from '../world/types.ts';
 import { Ability } from './ability.ts';
+import { Night } from './night.ts';
 import { Reach } from './action.ts';
 import type { Art, Audio } from './art.ts';
 import { Beings } from './beings.ts';
@@ -64,6 +65,7 @@ export class Game implements System {
 
   /** Рассвет последней главы; в остальных молчит. */
   /** Вещи попутчиков: кнопка и всё, что от них видно. */ readonly ability: Ability; private readonly gifts: Gifts;
+  /** Ночные события и следы улучшений. */ readonly night: Night;
   readonly dawn: Dawn; private readonly finale = new Finale(); private readonly pane = new Pane();
   constructor(private readonly q: Parts) {
     const { engine, net, ui, art, audio } = q;
@@ -75,12 +77,13 @@ export class Game implements System {
     this.feedback.onPicked = (n) => this.reach.picked(n); this.feedback.onFail = (k) => this.reach.refused(k); this.feedback.onStruck = () => this.hands.struck(); this.reach.onTouch = (t) => { this.feedback.touch(t); if (t.deed === 'pick' && t.seen) this.carry.take(t.seen); }; this.reach.onSaw = (v) => { if (v) this.bench.start(v); else this.bench.stop(); }; this.reach.onSwing = () => audio.play('swing');
     this.hero.onHop = (k) => audio.play(k === 'climb' || k === 'descend' ? 'ladder' : 'hop'); this.hero.onLand = (v) => { audio.play(this.hero.frame ? 'step_wood' : 'step_gravel', undefined, clamp(v / 4, 0.4, 1)); };
     this.ability = new Ability(net, ui, audio, this.hero, this.hands as object, this.beings, this.gifts = new Gifts(engine, net, art, this.beings, this.roll, this.hero, this.eyes, this.hands as object)); this.ability.ground = (x, z) => this.world?.height(x, z) ?? 0;
+    this.night = new Night(engine, art, audio, this.beings, this.roll, this.eyes, net, ui); this.reach.night = this.night;
     this.beings.onFoot = (s) => this.sound.foot(s);
     this.feedback.onJerk = (k) => { this.roll.jerk.go(k); this.breath.gasp(Math.abs(k)); this.roll.view.lever?.('gasp', Math.abs(k)); };
     this.roll.onJoint = (f, k) => { if (this.hero.frame === f || (this.hero.frame === 0 && f === 1)) audio.play('rail_joint', undefined, 0.25 + k * 0.5); };
     this.dawn = new Dawn(engine, this.roll); this.off.push(() => this.dawn.dispose());
     this.off.push(
-      net.on('event', (e: Event) => { this.hear(e); this.feedback.event(e); this.ability.event(e); }),
+      net.on('event', (e: Event) => { this.hear(e); this.feedback.event(e); this.ability.event(e); this.night.event(e); }),
       net.on('note', (topic: string, value: unknown) => {
         if (topic === 'third') { // напарник на своём экране его не увидит, поэтому только в одиночку
           const q = value as { frame: number; window: string; sec: number; wait: number };
@@ -90,7 +93,7 @@ export class Game implements System {
         const q = value as { frame: number; window: string; sec: number };
         if (this.hero.frame === q.frame && this.roll.saloons.get(q.frame)?.figure(q.window, q.sec)) this.haunt = q.frame;
       }),
-      net.on('link', () => { if (net.state.link !== 'open') this.told = false; }), net.on('chapter', () => { this.told = false; }),
+      net.on('link', () => { if (net.state.link !== 'open') this.told = false; }), net.on('chapter', () => { this.told = false; this.night.forget(); }),
       net.on('object', (i: number, st: number, hp: number) => { this.world?.setObject(i, st, hp); this.wares.set(i, st, hp); if (st === 1) this.feedback.felled(i); }),
       net.on('place', (frame: number, x: number, y: number, z: number, yaw: number) => { this.placing = [frame, x, y, z, yaw]; }),
     );
@@ -175,6 +178,7 @@ export class Game implements System {
     this.sound.update(dt, this.eyes.pos); hearPlace(audio, this.world, this.beings, s.chapter); if (s.chapter === 4) this.world?.prop('signal', s.quests.some(OPEN) ? 1 : 0); this.freeze();
     const film = this.finale.update(dt, s, ui.busy, w, e.camera); this.pane.update(s.chapter === 4 || (s.chapter === 5 && this.beings.dawn <= 0), w, e.world, e.camera.position); this.hands.view.root.visible = !film; ui.film?.(film);
     e.camera.updateWorldMatrix(true, false); // иначе метки ставит взгляд прошлого кадра, и в едущем поезде они отстают
+    this.night.update(dt, s.link === 'open', (p) => { const q = this.screen(e, p), o = this.spotOn; o.x = (q.x + 1) / 2 * this.w; o.y = (1 - q.y) / 2 * this.hh; o.edge = q.z > 0; return o; });
     const b = this.q.art.emptyBreath; if (b) this.q.audio.breath?.(b.on ? b.at : null, b.phase); // Порожняк дышит
     const p = this.placeMate(e); ui.marker('mate', p.x, p.y, p.z > 0);
     if (ui.goal(this.mark, this.places(net.state.entities.get(net.state.me)))) { const q = this.screen(e, this.v.set(this.mark.x, this.mark.y, this.mark.z)); ui.marker('goal', (q.x + 1) / 2 * this.w, (1 - q.y) / 2 * this.hh, true); } else ui.marker('goal', 0, 0, false);
@@ -249,6 +253,7 @@ export class Game implements System {
   }
   /** Метка напарника в точках экрана; за краем прижата к рамке. z > 0 — показывать. */
   /** Точка мира в долях экрана −1…1; z = 1, если она не в кадре: тогда прижата к краю. */
+  private readonly spotOn = { x: 0, y: 0, edge: false };
   private screen(e: Engine, v: Vector3): Vector3 {
     v.sub(e.origin).project(e.camera); let { x, y } = v; const back = v.z > 1; if (back) { x = -x; y = -1; }
     const over = Math.max(Math.abs(x) / 0.94, Math.abs(y) / 0.86), edge = back || over > 1; return edge ? v.set(x / over, y / over, 1) : v.set(x, y, 0);
@@ -259,5 +264,5 @@ export class Game implements System {
     // Пока рядом Мавка, метки нет ни над кем: она выдала бы, кто из двоих настоящий (docs/story/ch2-design.md).
     const show = down || (!this.beings.has('mavka') && (edge ? far > 4 : far > 9)), lift = down && !edge ? 52 * smooth(2.5, 7, far) : 0; /* издали значок с подписью крупнее тела: поднимаем, чтобы тело было видно под ними */ return v.set((x + 1) / 2 * this.w, (1 - y) / 2 * this.hh - lift, show ? 1 : 0);
   }
-  dispose(): void { for (const f of this.off) f(); this.pane.dispose(); this.sound.dispose(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.bench.dispose(); this.glint.dispose(); this.wares.into(null); this.torch.dispose(); this.hint.dispose(); this.gifts.dispose(); this.headlight.dispose(); }
+  dispose(): void { for (const f of this.off) f(); this.pane.dispose(); this.sound.dispose(); this.beings.dispose(); this.roll.dispose(); this.hands.dispose(); this.bench.dispose(); this.glint.dispose(); this.wares.into(null); this.torch.dispose(); this.hint.dispose(); this.gifts.dispose(); this.night.dispose(); this.headlight.dispose(); }
 }

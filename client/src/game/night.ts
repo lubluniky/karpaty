@@ -1,0 +1,113 @@
+/** Ночные события и улучшения поезда глазами игрока. Вид каждый кадр выводится из Ent.fx, поэтому после обрыва и загрузки он верен сам, а снятый Fx возвращает вещь к прежнему виду. Новых ламп и картинок нет: что и когда показывать — omen.ts, отсвет и дрожь — engine.marks. */
+import { Group, Vector3, type Object3D } from 'three';
+import type { Engine } from '../engine/types.ts';
+import { What, type Event } from '../net/proto.gen.ts';
+import type { Net, NetEntity } from '../net/types.ts';
+import type { Art, Audio } from './art.ts';
+import type { Beings, Seen } from './beings.ts';
+import type { Eyes } from './camera.ts';
+import { ease } from './math.ts';
+import { held, lampOf, lure, nightly, offered, omen, shift, sideOf, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
+import { car } from './train.ts';
+import type { Rolling } from './trainview.ts';
+
+interface Mark { v: Seen; fx: number; t: number; beat: number; seen: number; near: number; pane: string }
+/** Чемодан на месте сундука: закрытый и раскрытый. Модели и лист те же, что у багажа на полках. */
+interface Box { root: Group; shut: Object3D; open: Object3D; v: Seen | null }
+/** Подпись предложения: рисует интерфейс, место на экране считаем мы. */
+interface Labels { offer?(i: 0 | 1, x: number, y: number, up: number, hot: boolean): void }
+const SIZE = 1.4, FAR = 40, UP = new Vector3(0, 1, 0);
+
+export class Night {
+  private readonly marks = new Map<number, Mark>(); private readonly boxes = new Map<number, Box>(); private readonly look: Omen = { r: 0, g: 0, b: 0, k: 0, wide: 1, shine: 0, shake: 0 };
+  private readonly p = new Vector3(); private readonly q = new Vector3(); private readonly line: Mark[] = []; private n = 0; private age = 0; private live = false;
+  private readonly shown: [number, number] = [0, 0]; /** край экрана и высота подписи, пока сундук не виден */ private readonly side: [number, number] = [0, 0]; private readonly high: [number, number] = [0, 0]; private readonly wiping: { f: number; id: string; t: number }[] = [];
+  constructor(private readonly engine: Engine, private readonly art: Art, private readonly audio: Audio, private readonly beings: Beings, private readonly roll: Rolling, private readonly eyes: Eyes, private readonly net: Net, private readonly ui: object) {
+    beings.lampKs.push((v) => { const m = this.marks.get(v.id); return m ? lampOf(m.fx, m.t, v.id, v.e.frame === 1 ? 0 : 1) : 1; });
+    for (const f of [2, 3]) { const d = car(f)!, at = d.fittings.find((x) => x.id === 'chest')?.at, g = this.roll.groups[f]; if (!at || !g) continue;
+      const root = new Group(), shut = art.createProp('suitcase-1').root, open = art.createProp('suitcase-1-open').root; root.name = 'сундук'; root.position.set(at[0], d.floor, at[2]); root.rotation.y = at[0] > 0 ? -Math.PI / 2 : Math.PI / 2; root.scale.setScalar(SIZE);
+      // Закрытый лежит плашмя, как и раскрытый.
+      shut.rotation.x = -Math.PI / 2; shut.position.set(0, 0.087, 0.21); root.add(shut, open); g.add(root); this.boxes.set(f, { root, shut, open, v: null }); }
+  }
+  /** Глава сменилась: что уже идёт, идёт дальше, разовых ударов прошлого не повторяем. */
+  forget(): void { this.age = 0; }
+
+  /** Получилось или взяли: сервер сказал словами или щелчком. Само исчезновение признака — тихий конец. */
+  event(e: Event): void {
+    if (e.what === What.click) { const m = e.src ? this.marks.get(e.src) : undefined; if (m && nightly(m.fx) && !trace(m.fx)) this.audio.night?.(1, this.at(m.v)); return; }
+    if (e.what !== What.toast || !e.key) return; const up = taken(e.key); if (!up && !WON.has(e.key)) return;
+    const g = e.frame ? this.roll.groups[e.frame] : undefined, p = this.p.set(e.at.x, e.y, e.at.z); if (g) p.applyMatrix4(g.matrix); this.audio.night?.(up ? up + 10 : 1, { x: p.x, y: p.y, z: p.z });
+  }
+
+  /** screen — точка мира на экране в пикселях; edge — её не видно. */
+  update(dt: number, open: boolean, screen: (p: Vector3) => { x: number; y: number; edge: boolean }): void {
+    if (open !== this.live) { this.live = open; if (open) this.age = 0; } this.age += dt; this.n++; const l = this.beings.list, line = this.line; line.length = 0;
+    for (const b of this.boxes.values()) b.v = null;
+    for (let i = 0; i < l.length; i++) {
+      const v = l[i]!, fx = v.e.fx, box = v.name === 'chest' ? this.boxes.get(v.e.frame) : undefined; if (box) box.v = v; let m = this.marks.get(v.id);
+      if (!nightly(fx)) { if (m) { this.marks.delete(v.id); this.turn(m, 0, false); } continue; }
+      if (!m) this.marks.set(v.id, m = { v, fx: 0, t: 0, beat: -1, seen: 0, near: 0, pane: '' }); m.v = v; m.seen = this.n;
+      if (m.fx !== fx) this.turn(m, fx, this.age < 0.5 || v.age < 0.3); m.t += dt; this.show(m, dt); line.push(m);
+    }
+    for (const m of this.marks.values()) if (m.seen !== this.n) { this.marks.delete(m.v.id); this.turn(m, 0, false); }
+    for (let i = this.wiping.length - 1; i >= 0; i--) { const w = this.wiping[i]!; this.roll.wipe(w.f, w.id, w.t > 0.4 ? 0 : 1 - ease(6, dt)); if ((w.t += dt) > 0.5) this.wiping.splice(i, 1); }
+    this.light(line); this.cases(); this.words(screen);
+  }
+  private turn(m: Mark, fx: number, late: boolean): void {
+    const was = m.fx, s = shift(was, fx, late), v = m.v, e = v.e; m.fx = fx; if (s.fresh) { m.t = late ? 60 : 0; m.beat = -1; } if (s.say !== null) this.audio.night?.(s.say, this.at(v));
+    if (m.pane && (fx < 23 || fx > 24)) { this.wiping.push({ f: e.frame, id: m.pane, t: 0 }); if (was === 31) this.roll.saloons.get(e.frame)?.lurk(m.pane, -1); if (was === 61) this.roll.frost(e.frame, 0, false, m.pane); m.pane = ''; }
+    if (v.name === 'window' && fx) m.pane = this.pane(e);
+    // Рама приняла удар: стекло вздрогнуло, с дерева слетела пыль, вблизи это чувствуется и телом.
+    if (fx === 25 && !late) { this.roll.shiver(e.frame, e.z, 1.6, 0.8); this.art.fx.burst('dust', this.p.set(v.x, v.y + 0.3, v.z), UP); if (v.d2 < 25) this.eyes.shake(0.22); }
+  }
+  private at(v: Seen): { x: number; y: number; z: number } { return { x: v.x, y: v.y, z: v.z }; }
+  private pane(e: NetEntity): string { let best = 0.8, id = ''; for (const w of this.roll.sills(e.frame)) { const d = Math.hypot(w.x - e.x, w.z - e.z); if (d < best) { best = d; id = w.id; } } return id; }
+
+  /** То, чего отсветом не покажешь: стекло, фигура за окном, искры. */
+  private show(m: Mark, dt: number): void {
+    const { v, fx, t } = m, e = v.e, r = this.roll; if (v.d2 > 900) return;
+    const s = SPARKS[fx]; if (s) { const k = Math.floor(t / s[0]); if (k !== m.beat) { m.beat = k; if (v.d2 < 300) { this.p.set(v.x, v.y + (v.name === 'sign' ? 0.9 : v.name === 'lamp' ? -0.12 : 0.12), v.z); this.art.fx.burst(s[1], this.p, UP); } } return; }
+    if (fx === 61) { r.frost(e.frame, 1, t < 0.1, m.pane); return; }
+    if (fx !== 23 && fx !== 24 && fx !== 31 && fx !== 35) return;
+    if (fx === 31) { m.near = lure(m.near, this.beam(v), dt); r.saloons.get(e.frame)?.lurk(m.pane, m.near); }
+    // Стекло сохнет само, поэтому подпитываем его три раза в секунду. 24: луч держат — пятно сжимается.
+    const k = Math.floor(t / 0.35); if (k === m.beat) return; m.beat = k;
+    if (fx === 24) { r.wipe(e.frame, m.pane, 0.72); r.breath(e.frame, e.x, e.y - 0.06, e.z, Math.max(0.05, 0.3 - t * 0.12), 0.75); return; }
+    if (fx === 31) { if (k % 4 === 0) { this.p.set(e.x, e.y + 0.02, e.z); const g = r.groups[e.frame]; if (g) { r.breath(e.frame, e.x, e.y - 0.02, e.z, 0.17, 0.8); g.updateWorldMatrix(true, false); r.palm(g.localToWorld(this.p), 0.12); } } return; }
+    if (fx === 35) { r.breath(e.frame, e.x, e.y + 0.1, e.z - 0.2, 0.2, 0.95); r.breath(e.frame, e.x, e.y + 0.1, e.z + 0.2, 0.2, 0.95); return; }
+    r.breath(e.frame, e.x, e.y - 0.06, e.z, Math.min(0.42, 0.1 + t * 0.04), 0.95); if (k % 7 === 3) r.shiver(e.frame, e.z, 0.35, 0.5);
+  }
+  private me(): NetEntity | undefined { const s = this.net.state; return s.entities.get(s.me); }
+  /** Чей-то фонарь смотрит на вещь: мой — по взгляду, второго — по тому, куда он повёрнут. */
+  beam(v: Seen): boolean { return this.mine(v) || this.other(v); }
+  mine(v: Seen): boolean { const s = this.me(); if (!s || (s.state & 1) === 0 || s.frame !== v.e.frame) return false; const q = this.q.set(v.x, v.y, v.z).sub(this.eyes.pos), d = q.length(); return d < 6.5 && q.dot(this.eyes.dir) > 0.92 * d; }
+  other(v: Seen): boolean { const m = this.beings.mate, e = m?.e; if (!e || (e.state & 3) !== 1 || e.frame !== v.e.frame) return false; const x = v.e.x - e.x, z = v.e.z - e.z, d = Math.hypot(x, z); return d < 6.5 && x * Math.sin(e.yaw) + z * Math.cos(e.yaw) > 0.88 * d; }
+
+  /** Мест четыре: сперва живое событие, потом сундуки и следы, из равных — ближнее. */
+  private light(line: Mark[]): void {
+    const w = (m: Mark): number => (trace(m.fx) ? 1e4 : 0) + m.v.d2; line.sort((a, b) => w(a) - w(b)); let i = 0; const { marks } = this.engine, o = this.look;
+    for (const m of line) {
+      if (i >= marks.length) break; const v = m.v; if (v.d2 > 1200 || !omen(m.fx, m.t, v.e.frame, o)) continue; const s = marks[i++]!, near = Math.min(1, m.t / 0.4); s.at.set(v.x, v.y, v.z);
+      if (v.name === 'lamp') { const d = car(v.e.frame), a = m.t * 1.3, g = this.roll.groups[v.e.frame]; if (d && g) s.at.set(v.e.x + Math.sin(a) * 0.22, d.floor + 0.02, v.e.z + Math.cos(a) * 0.3).applyMatrix4(g.matrix); } // круг под лампой: сюда встать
+      else if (v.name === 'chest') s.at.y -= 0.12; else if (v.name === 'sign') s.at.y += 0.9; else if (v.name === 'bench') s.at.y += 0.1;
+      s.r = o.wide; s.glow.set(o.r * o.k * near, o.g * o.k * near, o.b * o.k * near, o.shine); s.shake.set(Math.sin(m.t * 71) * o.shake, Math.sin(m.t * 57 + 1) * o.shake * 0.5, Math.sin(m.t * 63 + 2) * o.shake);
+    }
+    for (; i < marks.length; i++) marks[i]!.r = 0;
+  }
+  private cases(): void {
+    for (const b of this.boxes.values()) { const v = b.v, on = !!v && (offered(v.e.fx) > 0 || v.e.fx === 21 || v.e.fx === 22); if (b.open.visible !== on || b.shut.visible === on) { b.open.visible = on; b.shut.visible = !on; }
+      if (v) b.root.visible = v.d2 < FAR * FAR; }
+  }
+  /** Обе подписи сразу: выбор есть, только когда видно, от чего отказываешься. На улице и в кабине они не мешают. */
+  private words(screen: (p: Vector3) => { x: number; y: number; edge: boolean }): void {
+    const ui = this.ui as Labels; if (!ui.offer) return; const f = this.me()?.frame ?? 0;
+    for (const i of [0, 1] as const) {
+      const v = this.boxes.get(i + 2)?.v, up = v && f > 1 ? offered(v.e.fx) : 0; if (!up) { if (this.shown[i]) { this.shown[i] = this.side[i] = 0; ui.offer(i, 0, 0, 0, false); } continue; }
+      const { pos, dir } = this.eyes, x = v!.x - pos.x, z = v!.z - pos.z, a = Math.atan2(dir.x * z - dir.z * x, dir.x * x + dir.z * z), p = screen(this.p.set(v!.x, v!.y + 0.35, v!.z)); this.shown[i] = up;
+      if (p.edge) this.side[i] = sideOf(a, this.side[i]); else { this.side[i] = 0; this.high[i] = p.y; } ui.offer(i, p.edge ? this.side[i] * 1e4 : p.x, this.high[i], up, held(v!.e.fx));
+    }
+  }
+  /** Репетиция: оба вида чемодана проходят перед видеокартой под экраном загрузки. */
+  stage(): void { for (const b of this.boxes.values()) b.open.visible = b.shut.visible = b.root.visible = true; }
+  dispose(): void { for (const m of this.engine.marks) m.r = 0; for (const b of this.boxes.values()) b.root.removeFromParent(); this.boxes.clear(); this.marks.clear(); }
+}

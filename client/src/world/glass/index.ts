@@ -58,6 +58,8 @@ export interface Glass extends System {
   shiver(z: number, power: number, wide: number): void;
   /** Кто-то дышит на стекло. */
   breathe(at: Vector3, radius?: number, power?: number): boolean;
+  /** Стереть с окна следы и дыхание; keep — какая доля остаётся. */
+  wipe(id: string, keep?: number): void;
   /** Снять салон для отражения. Дорого, на загрузке и когда внутри что-то переставили. Звать после engine.start(): непрогретый шейдер в первый раз может не нарисоваться, и вещь пропадёт из отражения. inside считается от этого света. */
   shoot(renderer: WebGLRenderer, scene: Scene, at?: Vector3): void;
   /** Точный снимок отражения того окна, на которое смотрим. Ещё один рендер сцены, поэтому по вызову. Нужен mirror: true. null — выключить и отдать память. */
@@ -210,6 +212,10 @@ export function createGlass(o: GlassOptions): Glass {
       const i = hit(p); if (i < 0) return false; const { x: cx, y: cy } = v;
       paint(i, 1, cx - r * 1.5, cx + r * 1.5, cy - r * 1.5, cy + r * 1.5, (x, y) => power * Math.max(0, 1 - ((x - cx) ** 2 + ((y - cy) * 1.25) ** 2) / (r * r * 1.6)) ** 1.2);
       return true;
+    },
+    wipe(id, keep = 0) {
+      const i = panes.findIndex((p) => p.id === id); if (i < 0 || !live[i]) return; const x0 = (i % SIDE) * T, y0 = Math.floor(i / SIDE) * T;
+      for (let y = y0; y < y0 + T; y++) for (let k = (y * N + x0) * 2, e = k + T * 2; k < e; k++) ink[k] = ink[k]! * keep; mask.needsUpdate = true;
     },
     shoot(renderer, scene, p) {
       // Мипы не нужны: на экране куб всегда растянут. 384² — 3,4 МБ, 256² — 1,5 МБ.

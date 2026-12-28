@@ -1,0 +1,75 @@
+/** Ночные вещи (Ent.fx 20–28, 30–39, 40–47, 50–57, 60–62, 70–77): что вещь делает в миг t. Чистые функции, проверяет omen.test.ts; рисует night.ts. Числа — docs/night-events.md. */
+import { drum, sag, steady } from './gleam.ts';
+import { smooth } from './math.ts';
+
+/** Сундук предлагает улучшение: 40–47, или его уже держат светом: 70–77. Возвращает 40–47 или 0. */
+export const offered = (fx: number): number => (fx >= 40 && fx <= 47 ? fx : fx >= 70 && fx <= 77 ? fx - 30 : 0);
+export const held = (fx: number): boolean => fx >= 70 && fx <= 77;
+/** След улучшения, до конца поездки: молчит, пока его не выбрали при нас. */
+export const trace = (fx: number): boolean => fx >= 50 && fx <= 57;
+export const nightly = (fx: number): boolean => (fx >= 20 && fx <= 28) || (fx >= 30 && fx <= 57 && fx !== 48 && fx !== 49) || (fx >= 60 && fx <= 62) || held(fx);
+/** Звучат один раз: повторить их после обрыва связи значит соврать, что ударили сейчас. */
+const ONCE = new Set([25, 27, 28]);
+
+/** Fx сменился с was на now. late — это не случилось, а мы только вошли или вернулись. say — что сказать звуку: число, 0 — замолчать, null — ничего. fresh — признак начинается заново. */
+export function shift(was: number, now: number, late: boolean): { say: number | null; fresh: boolean } {
+  if (was === now) return { say: null, fresh: false };
+  const loud = nightly(now) && !trace(now) && !(late && ONCE.has(now)), sang = nightly(was) && !trace(was);
+  // Крышку осветили или луч увели: предложение то же, вещь не начинает сначала.
+  return { say: loud ? now : sang ? 0 : null, fresh: !(offered(was) && offered(was) === offered(now)) };
+}
+
+/** Во сколько раз плафон ярче своей обычной силы. turn — чья очередь: у кабины 0, у остальных 1. */
+export function lampOf(fx: number, t: number, seed: number, turn: 0 | 1): number {
+  if (fx === 26) return sag(t, seed); if (fx === 27) return steady(t);
+  if (fx === 30 || fx === 37) { const k = (t / CALL + turn * 0.5) % 1; return 1 + (0.72 + 0.6 * smooth(0, 0.08, k) * (1 - smooth(0.3, 0.55, k)) - 1) * smooth(0, 0.4, t); }
+  if (fx === 60) return 1 - (0.42 + 0.1 * Math.sin(t * 2.3) + 0.06 * Math.sin(t * 7.9)) * smooth(0, 0.6, t);
+  return 1;
+}
+/** Две лампы отвечают друг другу: период, с. */
+export const CALL = 2.4;
+
+/** Отсвет: цвет, сила, радиус в метрах, блеск 0–1, размах дрожи в метрах. */
+export interface Omen { r: number; g: number; b: number; k: number; wide: number; shine: number; shake: number }
+const WARM = [1, 0.72, 0.36], COOL = [0.55, 0.78, 1], PALE = [0.92, 0.95, 1], AMBER = [1, 0.62, 0.2];
+const set = (o: Omen, c: readonly number[], k: number, wide: number, shine: number, shake: number): true => { o.r = c[0]!; o.g = c[1]!; o.b = c[2]!; o.k = k; o.wide = wide; o.shine = shine; o.shake = shake; return true; };
+const beat = (t: number, every: number): number => drum(t % every);
+/** Вид самой вещи; false — этот признак живёт в стекле или в лампе, отсвета у вещи нет. frame — вагон: в мастерской железо и холод, в салоне дерево и тепло. */
+export function omen(fx: number, t: number, frame: number, out: Omen): boolean {
+  const breath = 0.5 + 0.5 * Math.sin(t * 2.6 - 1.5), side = frame === 3 ? COOL : WARM;
+  if (offered(fx)) return held(fx) ? set(out, side, 1.9, 0.95, 0.25, 0) : set(out, side, 0.75 + 0.55 * breath, 0.85, 0.12, 0.006 * beat(t, 3.4));
+  switch (fx) {
+    case 20: return set(out, PALE, 0.3 + 1.6 * beat(t, 2.6), 0.9, 0.5, 0.014 * beat(t, 2.6));
+    case 21: return set(out, WARM, 0.6 + 0.8 * beat(t, 3.4), 0.85, 0.12, 0.008 * beat(t, 3.4));
+    case 22: return set(out, COOL, 0.6 + 0.8 * beat(t, 3.1), 0.85, 0.25, 0.008 * beat(t, 3.1));
+    case 30: case 37: return set(out, WARM, 0.55 + 0.4 * breath, 0.8, 0.05, 0);
+    case 32: return set(out, AMBER, 0.5 + 1.2 * beat(t, 2.4), 0.6, 0.2, 0.008 * beat(t, 2.4));
+    case 33: return set(out, PALE, 0.7, 0.6, 0.5, 0.004 + 0.004 * breath);
+    case 34: return set(out, COOL, 0.45 + 0.3 * breath, 1, 0.1, 0.007 * (0.4 + 0.6 * breath));
+    case 36: return set(out, PALE, 0.8 + 0.5 * beat(t, 0.9), 0.5, 0.6, 0.004 + 0.008 * beat(t, 0.9));
+    case 38: return set(out, COOL, 0.5, 1, 0.05, 0.007 + 0.005 * breath);
+    case 39: return set(out, PALE, 0.4 + 1.4 * smooth(0.75, 1, breath), 0.7, 0.8, 0);
+    case 50: return set(out, WARM, 0.5 + 0.12 * breath, 0.7, 0.1, 0);
+    case 51: return set(out, PALE, 0.55, 0.6, 0.3, 0);
+    case 52: return set(out, AMBER, 0.6, 0.55, 0.05, 0);
+    case 53: return set(out, WARM, 0.55, 0.9, 0.05, 0);
+    case 54: return set(out, PALE, 0.6, 0.6, 0.4, 0.002);
+    case 55: return set(out, PALE, 0.7, 0.35, 0.8, 0);
+    case 56: return set(out, WARM, 0.8 + 0.1 * breath, 0.4, 0.2, 0);
+    case 57: return set(out, PALE, 0.5, 0.55, 0.15, 0);
+    case 62: return set(out, COOL, 0.4 + 0.9 * beat(t, 0.8), 0.9, 0.1, 0.013 * beat(t, 0.8));
+    default: return false;
+  }
+}
+/** Искра или пар раз в столько секунд; 0 — ничего не летит. */
+export const SPARKS: Readonly<Record<number, readonly [every: number, kind: string]>> = { 20: [2.6, 'tick'], 21: [3.4, 'puff'], 22: [3.1, 'tick'], 26: [1.9, 'tick'], 32: [2.4, 'tick'], 57: [9, 'puff'] };
+/** Подсказка сервера, которая значит «получилось»: у остальных ночных слов это начало или промах. */
+export const WON = new Set(['hint.night_glass', 'hint.night_cache']);
+/** «night.up43.name» приходит в тот миг, когда улучшение взяли; возвращает 40–47 или 0. */
+export const taken = (key: string): number => { const m = /^night\.up(4[0-7])\.name$/.exec(key); return m ? +m[1]! : 0; };
+/** Насколько близко лицо к стеклу, 0–1: свет зовёт его за две секунды, темнота отпускает за три. */
+export const lure = (near: number, lit: boolean, dt: number): number => Math.min(1, Math.max(0, near + (lit ? dt / 2 : -dt / 3)));
+/** С какого края экрана подписать то, чего не видно: 1 справа, −1 слева. angle — угол от взгляда, −π…π. Почти за спиной держим прежний край, иначе подпись скачет. */
+export const sideOf = (angle: number, was: number): number => (was && Math.abs(angle) > Math.PI - 0.27 ? was : angle < 0 ? -1 : 1);
+/** Что написать на кнопке у сундука. mine — свечу я, other — светит второй. */
+export function chestKey(fx: number, mine: boolean, other: boolean): 'act.open' | 'act.up.take' | 'act.up.hold' { return !held(fx) ? 'act.open' : mine && !other ? 'act.up.hold' : 'act.up.take'; }
