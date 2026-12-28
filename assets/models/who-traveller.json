@@ -1,28 +1,28 @@
 {
  "id": "who-traveller",
  "tris": [
-  12119,
-  3138,
-  1014
+  11975,
+  3134,
+  1032
  ],
  "parts": [
   {
    "body": 10132,
    "badge": 40,
-   "hair": 1947
+   "hair": 1803
   },
   {
-   "body": 2652,
+   "body": 2684,
    "badge": 11,
-   "hair": 475
+   "hair": 439
   },
   {
-   "body": 861,
+   "body": 879,
    "badge": 2,
    "hair": 151
   }
  ],
- "bytes": 1475540,
+ "bytes": 1452392,
  "clips": {},
  "face": {
   "blink": 0.593,

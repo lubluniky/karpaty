@@ -1,28 +1,28 @@
 {
  "id": "mavka-attendant",
  "tris": [
-  11089,
-  3238,
-  1110
+  11368,
+  3240,
+  1060
  ],
  "parts": [
   {
-   "body": 10568,
+   "body": 10847,
    "badge": 40,
    "hair": 481
   },
   {
-   "body": 3140,
+   "body": 3147,
    "badge": 12,
-   "hair": 86
+   "hair": 81
   },
   {
-   "body": 1077,
-   "badge": 3,
-   "hair": 30
+   "body": 1034,
+   "badge": 2,
+   "hair": 24
   }
  ],
- "bytes": 216572,
+ "bytes": 218512,
  "clips": {
   "beckon": {
    "dur": 9.2,
@@ -52,6 +52,6 @@
   "bone": "pack"
  },
  "height": 1.67,
- "of": 1422648,
- "mate": "4d95ae55c286a02b"
+ "of": 1405092,
+ "mate": "692cb83165a9e846"
 }

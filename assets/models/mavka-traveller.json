@@ -1,28 +1,28 @@
 {
  "id": "mavka-traveller",
  "tris": [
-  12433,
-  3299,
-  1055
+  12331,
+  3311,
+  1081
  ],
  "parts": [
   {
-   "body": 10446,
+   "body": 10488,
    "badge": 40,
-   "hair": 1947
+   "hair": 1803
   },
   {
-   "body": 2813,
+   "body": 2861,
    "badge": 11,
-   "hair": 475
+   "hair": 439
   },
   {
-   "body": 902,
+   "body": 928,
    "badge": 2,
    "hair": 151
   }
  ],
- "bytes": 219716,
+ "bytes": 220856,
  "clips": {
   "beckon": {
    "dur": 9.2,
@@ -52,6 +52,6 @@
   "bone": "pack"
  },
  "height": 1.67,
- "of": 1475540,
- "mate": "b57222a4e203fd29"
+ "of": 1452392,
+ "mate": "562582a0928a8e8d"
 }

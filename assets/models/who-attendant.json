@@ -1,28 +1,28 @@
 {
  "id": "who-attendant",
  "tris": [
-  10838,
-  3132,
-  1094
+  11117,
+  3133,
+  1032
  ],
  "parts": [
   {
-   "body": 10317,
+   "body": 10596,
    "badge": 40,
    "hair": 481
   },
   {
-   "body": 3034,
+   "body": 3040,
    "badge": 12,
-   "hair": 86
+   "hair": 81
   },
   {
-   "body": 1061,
-   "badge": 3,
-   "hair": 30
+   "body": 1006,
+   "badge": 2,
+   "hair": 24
   }
  ],
- "bytes": 1422648,
+ "bytes": 1405092,
  "clips": {},
  "face": {
   "blink": 0.593,
