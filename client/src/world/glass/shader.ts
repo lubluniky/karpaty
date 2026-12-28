@@ -83,6 +83,8 @@ uniform vec4 uFlow[ 2 ];
 /** xy — какая доля столбцов уже течёт по-новому, zw — чётность узора */
 uniform vec4 uTurn;
 uniform vec3 uBoxMin, uBoxMax, uAt;
+uniform vec4 uMarkAt[ MARKS ], uMarkGlow[ MARKS ];
+uniform vec2 uMarkInfo;
 uniform samplerCube uEnv;
 uniform sampler2D uTile, uMask, uCrack, uSnap;
 uniform mat4 uSnapM;
@@ -327,11 +329,14 @@ void main() {
   }
   { float far = rain * thin * smoothstep( .0012, .004, px ) * .16; rgb = mix( rgb, lit * .05 + night * .8, far ); a = 1. - ( 1. - a ) * ( 1. - far * .6 ); }
   rgb += track * ( lit * .012 + night * .05 ) * ( 1. - cov );
+  // отсвет ночной вещи ловят только пар и иней: чистое стекло пропускает его насквозь
+  vec3 omen = vec3( 0. );
+  if ( uMarkInfo.x > .5 ) { vec3 w = transpose( mat3( viewMatrix ) ) * vView + cameraPosition; for ( int i = 0; i < MARKS; i ++ ) omen += uMarkGlow[ i ].rgb * ( 1. - smoothstep( 0., 1., distance( w, uMarkAt[ i ].xyz ) * uMarkAt[ i ].w ) ); omen *= .05; }
   // пар: рассеивает и лампу, и луч снаружи
-  { float s = steam * .9; vec3 c = lit * .17 + ( in_ > .5 ? night * .55 : vec3( 0. ) ) + vAhead * .15; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
+  { float s = steam * .9; vec3 c = lit * .17 + ( in_ > .5 ? night * .55 : vec3( 0. ) ) + vAhead * .15 + omen; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
   rgb += fine.g * uDirt * lit * .035;
   // иней светится насквозь: ночью синим, от лампы и топки тёплым, грани ярче
-  if ( ice > .001 ) { vec3 glow = mix( lit, vec3( dot( lit, vec3( .3, .5, .2 ) ) ), .6 ), c = glow * ( in_ > .5 ? .1 + .34 * facet : .3 + .8 * facet ) + ( in_ > .5 ? night : vNight ) * ( .8 + 1.1 * facet ) + vAhead * .3; float s = ice * .92; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
+  if ( ice > .001 ) { vec3 glow = mix( lit, vec3( dot( lit, vec3( .3, .5, .2 ) ) ), .6 ), c = glow * ( in_ > .5 ? .1 + .34 * facet : .3 + .8 * facet ) + ( in_ > .5 ? night : vNight ) * ( .8 + 1.1 * facet ) + vAhead * .3 + omen; float s = ice * .92; rgb = mix( rgb, c, s ); a = 1. - ( 1. - a ) * ( 1. - s ); }
 
   // а при горящей лампе глаз привык к лампе: улица для него почти чёрная, пока свет не мигнёт
   if ( in_ > .5 ) a = 1. - ( 1. - a ) * ( 1. - veil );

@@ -36,7 +36,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   // слова
   const top = el('div', 'cz-top', root), state = new Txt(el('p', 'cz-state', top)), mode = el('fieldset', 'cz-mode', top), modeSay = new Txt(el('small', '', mode));
   const modes = ([1, 2] as const).map((n) => { const l = el('label', '', mode), r = el('input', '', l); r.type = 'radio'; r.name = 'mode'; r.onchange = () => { net.act({ do: Do.mode, n }); modeSay.set(t(`ui.choose.mode.${n}.more`)); }; return { n, r, s: new Txt(el('span', '', l)) }; });
-  const ask = el('div', 'cz-ask', root), askT = new Txt(el('p', '', ask)), askOn = new Flag(ask, 'on');
+  const ask = el('div', 'cz-ask', root), askT = new Txt(el('b', '', ask)), howT = new Txt(el('p', '', ask)), askOn = new Flag(ask, 'on');
   const card = el('div', 'cz-card', root), cardOn = new Flag(card, 'on'), worded = new Flag(root, 'worded'), h = el('h2', '', card), name = new Txt(el('span', '', h)), trade = new Txt(el('em', '', h)), why = new Txt(el('p', 'cz-why', card));
   const does = el('p', 'cz-does', card), skill = new Txt(el('b', '', does)), doesT = new Txt(el('span', '', does)), trait = new Txt(el('p', 'cz-trait', card));
   const pair = el('div', 'cz-pair', card), pairT = new Txt(el('b', '', pair)), pairP = new Txt(el('span', '', pair)), pairOn = new Flag(pair, 'on');
@@ -56,8 +56,8 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   // ---- кадр
   const lay = () => {
     if (root.hidden) return; const w = root.clientWidth, hh = root.clientHeight; if (!w || !hh) return;
-    const s = shapeOf(w, hh); if (s !== shape) { shape = s; paint(); } const f = frame(), P = (n: number) => `${(n * 100).toFixed(3)}%`; box = cover(w, hh, f.size);
-    stage.style.cssText = `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;--w:${box.w}px;--h:${box.h}px;--d:${Math.round(f.people[1]!.zone[2] * box.w * 2.1)}px`;
+    const s = shapeOf(w, hh); if (s !== shape) { shape = s; paint(); } const f = frame(), P = (n: number) => `${(n * 100).toFixed(3)}%`; box = cover(w, hh, f.size); const D = f.people[1]!.zone[2] * box.w * 2.1, chin = Math.max(...Object.values(f.people).map((v) => v.face[1] + v.face[3]));
+    stage.style.cssText = `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;--w:${box.w}px;--h:${box.h}px;--d:${Math.round(D)}px;--wy:${Math.round(chin * box.h + D * 0.4)}px`; // ничей луч бродит под лицами, по рукам: осветит лицо — кажется, что человек проснулся, а слов рядом нет
     for (const [id, p] of spots.entries()) { if (!p) continue; const v = f.people[id]!, put = (e: HTMLElement, [x, y, a, b]: readonly number[]) => { Object.assign(e.style, { left: P(x!), top: P(y!), width: P(a!), height: P(b!) }); }; const chest = [v.zone[0], v.face[1] - 0.06, v.zone[2], 0.84 - v.face[1]] as const; /* дышит сам человек, а не весь кусок света вокруг него */ put(p.pic, v.rect); put(p.air, chest); put(p.z, v.zone); p.air.style.setProperty('--bx', `${-chest[0] * box.w}px`); p.air.style.setProperty('--by', `${-chest[1] * box.h}px`); Object.assign((p.tag.e as HTMLElement).style, { left: P(v.face[0] + v.face[2] / 2), top: P(v.face[1]) }); }
     aim();
   };
@@ -79,7 +79,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   const drain = () => { shape = ''; for (const i of root.querySelectorAll('img')) i.removeAttribute('src'); for (const p of spots) if (p) p.air.style.backgroundImage = ''; stage.style.removeProperty('--dark'); };
   const side = (id: number): number | undefined => { const z = frame().people[id]?.zone; return z && (z[0] + z[2] / 2) * 2 - 1; };
   const face = (id: number): [number, number] => { const [x, y, w, hh] = frame().people[id]!.face; return [(x + w / 2) * box.w, (y + hh * 0.55) * box.h]; };
-  let px = 0.5, py = 0.6, free = false, moved = false; // moved — фонарь уже брали, подсказка больше не нужна
+  let px = 0.5, py = 0.6, free = false;
   // куда показывает рука, доли кадра; free — луч идёт за рукой, а не стоит на лице
   const move = (b: HTMLElement, x: number, y: number) => { b.style.setProperty('--x', `${x.toFixed(1)}px`); b.style.setProperty('--y', `${y.toFixed(1)}px`); };
   const aim = () => {
@@ -110,7 +110,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
     if (!shown) return; const s = net.state, m = mate(), own = held(), other = taken(), what = deed(eye, own, other), k = HEROES[eye] ?? '', who = m ? nameOf(m) : '', both = own > 0 && other > 0, looks = m?.online ? m.eye : 0;
     for (const [id, p] of spots.entries()) { if (!p) continue; const my = id === eye || id === own, his = id === other || id === looks; p.lit.set(my || his); p.cold.set(his && !my); p.dim.set(id !== eye && id !== looks); const tag = id === own ? t('ui.choose.you') : id === other || (id === looks && id !== eye) ? who : ''; if (tag) p.tag.set(tag); p.tagOn.set(!!tag); p.tagMine.set(id === own); p.tagLook.set(id !== own && id !== other); p.z.setAttribute('aria-pressed', String(id === own)); p.z.setAttribute('aria-label', `${t(`hero.${p.k}.name`)}, ${t(`hero.${p.k}.trade`)}. ${t(`hero.${p.k}.why`)}${id === other ? ` ${t('ui.choose.busy', { name: who })}` : ''}`); p.z.tabIndex = id === (eye || seatedOrder(frame())[0]) ? 0 : -1; }
     part(new Set([eye, own, other, looks]));
-    askOn.set(!moved && !eye && !leaving); worded.set(eye > 0); deeds.inert = leaving; cardOn.set(eye > 0);
+    askOn.set(!eye && !leaving); worded.set(eye > 0); deeds.inert = leaving; cardOn.set(eye > 0);
     if (eye) {
       name.set(t(`hero.${k}.name`)); trade.set(t(`hero.${k}.trade`)); why.set(t(`hero.${k}.why`)); skill.set(t(`hero.${k}.skill`)); doesT.set(t(`hero.${k}.does`)); trait.set(t(`hero.${k}.trait`));
       const n = pairOf(eye, eye === other ? own : other); if (n) { pairT.set(t(`pair.${n}.name`)); pairP.set(t(`pair.${n}.both`)); } pairOn.set(n > 0);
@@ -122,12 +122,12 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
     const md = s.world.mode === 2 ? 2 : 1; for (const v of modes) v.r.checked = v.n === md; modeSay.set(t(`ui.choose.mode.${md}.more`)); aim();
   };
   const words = () => {
-    askT.set(t('ui.choose.how')); for (const v of modes) v.s.set(t(`ui.choose.mode.${v.n}`)); mode.setAttribute('aria-label', t('ui.choose.mode')); zones.setAttribute('aria-label', t('ui.choose.ask')); dropT.set(t('ui.choose.drop')); draw();
+    askT.set(t('ui.choose.ask')); howT.set(t('ui.choose.how')); for (const v of modes) v.s.set(t(`ui.choose.mode.${v.n}`)); mode.setAttribute('aria-label', t('ui.choose.mode')); zones.setAttribute('aria-label', t('ui.choose.ask')); dropT.set(t('ui.choose.drop')); draw();
   };
 
   // ---- сервер
   const show = () => {
-    clearTimeout(veil); shown = true; leaving = false; waiting = false; root.hidden = false; asked = told = -1; root.classList.remove('veil', 'out'); eye = 0; free = moved = false; words(); lay(); play('open');
+    clearTimeout(veil); shown = true; leaving = false; waiting = false; root.hidden = false; asked = told = -1; root.classList.remove('veil', 'out'); eye = 0; free = false; words(); lay(); play('open');
     // Проявляем целиком: сначала картинка, потом слова. Не дождались — хватит и темноты.
     let once = false; const lit = () => { if (once) return; once = true; requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('lit'))); }; void dark.decode().then(lit, lit); setTimeout(lit, 1500); if (padSeen) pads(); eye = me()?.who ?? 0; draw(); tell();
   };
@@ -148,7 +148,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   const offs = [net.on('mates', news), net.on('world', () => draw()), net.on('link', () => { if (net.state.link === 'open') { told = -1; if (shown) tell(); } news(); draw(); }), onLang(words)];
 
   // ---- руки
-  const at = (e: PointerEvent) => { if (!moved) { moved = true; draw(); } const r = root.getBoundingClientRect(), x = e.clientX - r.left - box.x, y = e.clientY - r.top - box.y, dx = x - px * box.w, dy = y - py * box.h; sinks = dy > Math.abs(dx) * 0.2; if (sinks) { clearTimeout(dwell); dwell = 0; } px = x / box.w; py = y / box.h; }; // рука идёт вниз, к кнопке: кто сидит по дороге, пусть сидит
+  const at = (e: PointerEvent) => { const r = root.getBoundingClientRect(), x = e.clientX - r.left - box.x, y = e.clientY - r.top - box.y, dx = x - px * box.w, dy = y - py * box.h; sinks = dy > Math.abs(dx) * 0.2; if (sinks) { clearTimeout(dwell); dwell = 0; } px = x / box.w; py = y / box.h; }; // рука идёт вниз, к кнопке: кто сидит по дороге, пусть сидит
   const words_ = (e: Event) => (e.target as Element).closest?.('.cz-deeds,.cz-mode'); let sinks = false, was = 0, down = 0, sx = 0, sy = 0;
   const find = (now: boolean) => { const id = whoAt(frame(), px, py); if (!id || id === eye) { clearTimeout(dwell); dwell = 0; aim(); } else if (now) look(id); else { dwell ||= window.setTimeout(() => { dwell = 0; const k = whoAt(frame(), px, py); if (k) look(k); }, sinks ? 350 : 110); aim(); } }; // мышь по дороге к кнопке соседей не будит
   root.addEventListener('pointerdown', (e) => { if (!shown || leaving || words_(e)) return; at(e); was = eye; down = e.timeStamp; sx = e.clientX; sy = e.clientY; free = true; find(true); });
