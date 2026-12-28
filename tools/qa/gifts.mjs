@@ -35,7 +35,7 @@ if (jobs.length) {
   const car = spot !== 'forest', at = (l) => p.evaluate((l) => { for (const a of l) globalThis.karpaty.fake.stand(...a); }, l), foes = +flag('n', 0); if (foes) await step(9);
   // В вагоне оси вагона; в лесу — от места, где я стою.
   const o = car ? { x: 0, z: -1.2 } : await p.evaluate(() => { const h = globalThis.karpaty.game.hero; return { x: h.at.x, z: h.at.z }; }), F = car ? 2 : 0;
-  const cast = [[1, F, o.x + (car ? 0.12 : 0.35), o.z + 2.3, Math.PI + 0.25], ...(car ? [[0.1, 5.2], [-0.35, 4.2], [0.35, 6]] : [[-0.9, 5], [-2.2, 4.2], [2.4, 5.5]]).slice(0, foes).map(([x, z], i) => [2 + i, F, o.x + x, o.z + z, Math.PI])];
+  const cast = [[1, F, o.x + (car ? 0.12 : 0.8), o.z + 2.3, Math.PI + 0.25], ...(car ? [[0.1, 5.2], [-0.35, 4.2], [0.35, 6]] : [[-0.9, 5], [-2.2, 4.2], [2.4, 5.5]]).slice(0, foes).map(([x, z], i) => [2 + i, F, o.x + x, o.z + z, Math.PI])];
   const T = flag('at', '0.3,0.6,1.2,2.4').split(',').map(Number), only = flag('side', '');
   const cost = () => p.evaluate(() => { const s = globalThis.karpaty.engine.stats; return [s.calls, s.tris]; }); let top = [0, 0];
   for (const j of jobs) {
