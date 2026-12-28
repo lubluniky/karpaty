@@ -18,6 +18,8 @@ def blur(x, sig):
     """Размыть по атласу внутри занятого места."""
     a = np.zeros((S, S), F32); a[m] = x; w = gaussian_filter(m.astype(F32), sig); return (gaussian_filter(a, sig) / np.maximum(w, 1e-4))[m]
 Ab = np.clip(blur(Ab, .9), 0, 1)      # капюшон снят при упаковке (pack.py): его запечённую тень с куртки убираем, иначе у ворота тёмный провал
+for x in h.o["extra"]:      # порог затенения из описания: нижний слой под верхним запекается почти чёрным, а на шаге его видно
+    if x.get("ao"): q = on(x["name"]); Ab[q] = np.maximum(Ab[q], x["ao"])
 if h.o["legacy"]: q = np.where(on("jacket"))[0]; d_ = cKDTree(np.load(f"{D}/{WHO}-hood.npz")["v"][::3]).query(Pb[q], workers=8)[0]; Ab[q] += np.maximum(0, .88 - Ab[q]) * step(-d_, -.060, -.020)
 mul = lambda c, x: c * np.asarray(x)[:, None]
 # вогнутость формы: размытая разница нормалей не нужна — берём затенение на двух масштабах
