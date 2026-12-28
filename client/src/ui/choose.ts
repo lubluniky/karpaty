@@ -86,7 +86,9 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   const side = (id: number): number | undefined => { const z = frame().people[id]?.zone; return z && (z[0] + z[2] / 2) * 2 - 1; };
   /** Куда ложится пятно и откуда светит фонарь: у чистового кадра это сказано в раскладке, у чернового пятно на лице, фонарь за ближним верхним углом. */
   const from = (id: number): readonly [number, number] => { const v = frame().people[id || seatedOrder(frame())[0]!]!; return v.beam ? [v.beam[0] * box.w, v.beam[1] * box.h] : [(v.zone[0] + v.zone[2] / 2 < 0.5 ? -0.06 : 1.06) * box.w, -0.1 * box.h]; };
-  const ray = (id: number, x: number, y: number): string => { const [a, b] = from(id), len = Math.hypot(x - a, y - b), r = frame().people[id]?.beam?.[4] ?? 0.13; return `translate3d(${a.toFixed(1)}px,${b.toFixed(1)}px,0) rotate(${Math.atan2(y - b, x - a).toFixed(4)}rad) scale(${((len * 2) / box.w).toFixed(4)},${(r * 8).toFixed(4)})`; }; // сам кусок — половина кадра на четверть, меньше памяти
+  /** Фонарь бывает и за целый кадр отсюда: там воздух светился бы без зрителей, а в кадр доходил бы один хвост. Конус начинаем у самого края, направление то же. */
+  const edge = (o: number, v: number, s: number): number => (o < -0.1 * s ? (-0.1 * s - o) / (v - o) : o > 1.1 * s ? (1.1 * s - o) / (v - o) : 0);
+  const ray = (id: number, x: number, y: number): string => { const [p, q] = from(id), k = Math.min(0.9, Math.max(edge(p, x, box.w), edge(q, y, box.h))), a = p + (x - p) * k, b = q + (y - q) * k, len = Math.hypot(x - a, y - b), r = frame().people[id]?.beam?.[4] ?? 0.13; return `translate3d(${a.toFixed(1)}px,${b.toFixed(1)}px,0) rotate(${Math.atan2(y - b, x - a).toFixed(4)}rad) scale(${((len * 2) / box.w).toFixed(4)},${(r * 8).toFixed(4)})`; }; // сам кусок — половина кадра на четверть, меньше памяти
   const face = (id: number): [number, number] => { const v = frame().people[id]!, [x, y, w, hh] = v.face; if (v.beam) return [v.beam[2] * box.w, v.beam[3] * box.h]; return [(x + w / 2) * box.w, (y + hh * 0.55) * box.h]; };
   let px = 0.5, py = 0.6, free = false;
   // куда показывает рука, доли кадра; free — луч идёт за рукой, а не стоит на лице
@@ -122,12 +124,12 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
     askOn.set(!eye && !leaving); worded.set(eye > 0); deeds.inert = leaving; cardOn.set(eye > 0);
     if (eye) {
       name.set(t(`hero.${k}.name`)); trade.set(t(`hero.${k}.trade`)); why.set(t(`hero.${k}.why`)); skill.set(t(`hero.${k}.skill`)); doesT.set(t(`hero.${k}.does`)); trait.set(t(`hero.${k}.trait`));
-      const n = pairOf(eye, eye === other ? own : other); if (n) { pairT.set(t(`pair.${n}.name`)); pairP.set(t(`pair.${n}.both`)); } pairOn.set(n > 0);
+      const n = pairOf(eye, eye === other ? own : other || looks); /* второй только светит — связку уже видно обоим */ if (n) { pairT.set(t(`pair.${n}.name`)); pairP.set(t(`pair.${n}.both`)); } pairOn.set(n > 0);
       const wait = what === 'free' && !!m?.online; // вдвоём едут вместе: ждём второго, потом трогаемся сами
       busy.set(what === 'busy' ? t('ui.choose.busy', { name: who }) : wait ? t(both ? 'ui.choose.both' : 'ui.choose.waits', { name: who }) : ''); (busy.e as HTMLElement).hidden = what !== 'busy' && !wait;
       drop.hidden = what !== 'free' || leaving; go.hidden = what === 'busy' || wait || leaving; goT.set(what === 'free' ? t('ui.choose.go') : t('ui.choose.take', { name: t(`hero.${k}.name`) }));
     }
-    state.set(s.link !== 'open' ? t('ui.choose.lost') : !m?.online ? t('ui.choose.alone') : other ? '' : t('ui.choose.looks', { name: who }));
+    state.set(s.link !== 'open' ? t('ui.choose.lost') : !m?.online ? t('ui.choose.alone') : other ? t('ui.choose.took', { name: who, hero: t(`hero.${HEROES[other]}.name`) }) : t('ui.choose.looks', { name: who }));
     const md = s.world.mode === 2 ? 2 : 1; for (const v of modes) v.r.checked = v.n === md; modeSay.set(t(`ui.choose.mode.${md}.more`)); aim();
   };
   const words = () => {

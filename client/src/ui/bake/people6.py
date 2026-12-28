@@ -116,19 +116,11 @@ def hollow(v, f):
     A = ring(f, len(v)); w = v
     for _ in range(9): w = A @ w
     return np.clip(((w - v) * vnormals(v, f)).sum(1) * 55, -.4, .4)
-LEGS = {1: ("wool", (.105, .096, .090)), 2: ("canvas", (.205, .190, .140)), 3: ("wool", (.150, .140, .150)), 4: ("denim", (.200, .235, .285)), 6: ("cord", (.235, .180, .135))}
 def dye(h, i, part, q, v):
     """Цвет sRGB, шероховатость и рельеф вещи. Молнию прячем под планку."""
     p0, s, al, k, e = (q[n].copy() for n in ("p0", "s", "along", "k", "edge")); cav = hollow(v, q["f"]); K = h.o["height"] / 1.75; look = h.o["look"]
     if part == "jacket" and h.o["jacket"].get("close") == "zip": z = (np.abs(p0[:, 0]) < .019) & (p0[:, 2] > 0) & np.isin(k, (0, 5, 2)); p0[z, 0] = np.where(p0[z, 0] < 0, -.030, .030); s[z] = np.maximum(s[z], .03); k[k == 5] = 0
     if part in h.o["paint"]: return people.pick(h.o["paint"][part])(p0, s, al, k, e, cav, h)
-    from partner.wear_f import weave
-    if part == "jeans":
-        kind, col = LEGS[i]; c, r, hh, a, b = weave(p0, s, cav, col, h, (.50, .47, .42), {"wool": 760, "canvas": 420, "denim": 900, "cord": 500}[kind], 300 + i); front = step(p0[:, 2], -.01, .06); knee = front * gs((p0[:, 1] / K - .49) / .07)
-        if kind == "denim": lift = np.clip(.5 * front * gs((p0[:, 1] / K - .70) / .12) + .7 * knee + .4 * a, 0, 1)[:, None]; c = c * (1 - .38 * lift) + .38 * lift * np.array([.50, .54, .58])
-        if kind == "cord": t = np.sin(np.arctan2(p0[:, 0] - np.sign(p0[:, 0]) * .09, p0[:, 2]) * 34); c = c * (1 + .20 * t)[:, None]; hh = hh + .5 * t; r = r * .96
-        if kind == "canvas": c = c * (1 - .30 * np.clip(knee * (.6 + a), 0, 1))[:, None]
-        mud = np.clip(step(-p0[:, 1], -.30 * K, -.05 * K) * (.25 + noise(p0, 26, 13, 3)), 0, 1)[:, None]; return c * (1 - .5 * mud) + .5 * mud * np.array([.26, .235, .20]), r, hh
     if part == "boots": a, b = noise(p0, 40, 21, 3), noise(p0, 300, 22, 2); c = np.array(look["boot"]) * (1 + .16 * a + .07 * b)[:, None]; w = np.clip(-cav * 5 * (.5 + 1.2 * noise(p0, 90, 23, 2)), 0, 1)[:, None]; c = c * (1 - .4 * w) + .4 * w * np.array([.40, .32, .24]); sole = k == 15; c[sole] = .13; wet = step(-p0[:, 1], -.07, .0); return c, np.where(sole, .8, .52 + .12 * a - .25 * wet), .1 * b
     if part == "hat": a, b = noise(p0, 35, 31, 3), noise(p0, 520, 32, 2); return np.array(look["knit"]) * (1 + .10 * a + .16 * b)[:, None] * (1 - 1.3 * np.clip(cav, 0, .4))[:, None], np.full(len(p0), .96), .22 * b
     raise KeyError(part)
@@ -149,20 +141,40 @@ def drape(rest, posed, f, pin, body, n=15000, frames=20, bend=.6, stiff=16., gap
         if lv > .04: g.add([int(i) for i in np.where(np.abs(pn - lv) < .0501)[0]], float(min(lv, 1)), "REPLACE")
     q.vertex_group_mass = "pin"; q.pin_stiffness = 1.; c = md.collision_settings; c.use_collision = True; c.collision_quality = 2; c.distance_min = gap; c.use_self_collision = False; md.point_cache.frame_end = frames; B = put("dr.b", *body); B.modifiers.new("c", "COLLISION"); B.collision.thickness_outer = gap; B.collision.cloth_friction = 12
     for i in range(1, frames + 1): s.frame_set(i)
-    out = read(o, False); bpy.data.objects.remove(o); bpy.data.objects.remove(B); s.frame_set(1); dv = out - pc; ln = np.linalg.norm(dv, axis=1); bad = ~np.isfinite(ln); dv[bad] = 0; ln[bad] = 0; dv *= np.minimum(1, .07 / np.maximum(ln, 1e-6))[:, None]; d, j = cKDTree(rc).query(rest, k=5, workers=8); w = 1 / (d + .002) ** 2; w /= w.sum(1)[:, None]; bl.log("складки", tag, len(rc), "точек, сдвиг мм", round(float(np.median(ln)) * 1e3, 1), round(float(np.percentile(ln, 98)) * 1e3, 1), round(time.time() - t0), "с"); return posed + (dv[j] * w[..., None]).sum(1)
+    out = read(o, False); bpy.data.objects.remove(o); bpy.data.objects.remove(B); s.frame_set(1); dv = out - pc; ln = np.linalg.norm(dv, axis=1); bad = ~np.isfinite(ln); dv[bad] = 0; ln[bad] = 0; dv *= np.minimum(1, .07 / np.maximum(ln, 1e-6))[:, None]; d, j = cKDTree(rc).query(rest, k=5, workers=8); w = 1 / (d + .002) ** 2; w /= w.sum(1)[:, None]; bl.log("складки", tag, len(rc), "точек, сдвиг мм", round(float(np.median(ln)) * 1e3, 1), round(float(np.percentile(ln, 98)) * 1e3, 1), round(time.time() - t0), "с"); dv = (dv[j] * w[..., None]).sum(1); low = dv; A = ring(f, len(rest))
+    for _ in range(60): low = A @ low      # общее раздувание убираем, сами складки оставляем
+    nn = vnormals(posed, f); return posed + dv - .7 * np.clip((low * nn).sum(1), 0, None)[:, None] * nn
+def over(v, f, u, g, gap=.007):
+    """Верхняя вещь v поверх нижней (u, g): что ушло под неё, выносим наружу и сглаживаем."""
+    d, j = cKDTree(u).query(v); n = vnormals(u, g)[j]; h = ((v - u[j]) * n).sum(1); q = np.where(d < .05, np.clip(gap - h, 0, .05), 0)[:, None] * n; A = ring(f, len(v))
+    for _ in range(12): q = np.where(np.linalg.norm(A @ q, axis=1)[:, None] > np.linalg.norm(q, axis=1)[:, None], A @ q, q)
+    return v + q
 # ---------- человек ----------
 CLOTH = {1: "quilt", 2: "canvas", 3: "wool", 4: "cotton", 5: "suit", 6: "nylon"}; MUTE = {1: .30, 2: .25, 3: .38, 4: .30, 5: .30, 6: .35}
 def missing(i): o = people.load(KEY[i]); return [p for p in [n for n in ("jacket", "hood", "hat", "jeans", "boots") if o["parts"].get(n)] + [x["name"] for x in o["extra"]] if not os.path.exists(f"{D}/{KEY[i]}-{p}.npz")]
+def soften(i):
+    """Проснулись, а не злятся: брови не давят, веки тяжёлые, рот отпущен. Возвращает поправки к описанию человека."""
+    o = people.load(KEY[i]); u = dict(o["units"]); f = dict(o["face"])
+    if i in (1, 3, 4, 5):
+        for n in list(u):
+            if n.startswith(("browDown", "mouthPress", "mouthFrown", "eyeSquint", "noseSneer")): u[n] *= .25
+        for s_ in ("Left", "Right"): u["eyeBlink" + s_] = max(u.get("eyeBlink" + s_, 0), .12)
+    if i == 3: u.update(browDownLeft=0., browDownRight=0., browInnerUp=.72, browOuterUpLeft=.10, browOuterUpRight=.06, mouthSmileLeft=.15, mouthSmileRight=.12, eyeBlinkLeft=.20, eyeBlinkRight=.23, eyeWideLeft=0., mouthPressLeft=0., mouthPressRight=0., jawOpen=.03); f.update({"eyebrows/eyebrows-trans-down": 0., "eyebrows/eyebrows-angle-up": .50, "eyebrows/eyebrows-trans-up": .18})
+    r = dict(units=u, face={n: v for n, v in f.items() if v})
+    if i == 1: r["beard"] = dict(o["beard"], length=.0165, cards=75)      # усы короче и реже: сплошные смотрелись наклейкой
+    return r
 def build(i, at, new, item):
     """Два набора сеток: <i>s спит, <i>a проснулся. Возвращает точки лица и вещи."""
-    key = KEY[i]; h = human.make(key); r = h.rig; k = r.k; K = h.o["height"] / 1.75; P = r.pos; a, b, (kind, c) = poses(i, r); org = np.array(at, float); fit = lambda v: np.asarray(v) + org; pts = {}
+    key = KEY[i]; h = human.make(key, soften(i)); r = h.rig; k = r.k; K = h.o["height"] / 1.75; P = r.pos; a, b, (kind, c) = poses(i, r); org = np.array(at, float); fit = lambda v: np.asarray(v) + org; pts = {}
     import hashlib; f = f"{os.environ.get('FRAME', TMP)}/skin-{key}-" + hashlib.md5(repr(sorted((q, repr(h.o[q])) for q in ("face", "units", "skin", "age", "lines", "beard", "brow", "height", "weight", "muscle", "cut"))).encode()).hexdigest()[:8]
     if not os.path.exists(f + "-h.png"): col, rg, H = skin.paint(h, 2048, (.5, .3, 1., .8)); Image.fromarray((np.clip(col, 0, 1) * 255 + .5).astype(np.uint8)).save(f + ".png"); Image.fromarray((np.clip(rg, 0, 1) * 255).astype(np.uint8)).save(f + "-r.png"); Image.fromarray((np.clip(H / .6 + .5, 0, 1) * 65535).astype(np.uint16)).save(f + "-h.png")
     bl.log("кожа")
-    M_ = {"face": flesh(f"sk{i}", f + ".png", f + "-r.png", f + "-h.png", (.5, .3, 1., .8)), "hand": flesh(f"hd{i}", skin.tex("mh/skins/" + h.o["skin"]), tint=(.72, .60, .55))}; feel = {"jeans": {"wool": "wool", "canvas": "canvas", "denim": "cotton", "cord": "wool"}[LEGS.get(i, ("wool",))[0]], "boots": "hide", "hat": "knit", "jacket": CLOTH[i], "hood": CLOTH[i], "fleece": "fur", "bag": "canvas", "kerchief": "cotton", "scarf": "knit", "wire": "hide", "mitt": "canvas"}
-    parts = [n for n in ("jeans", "boots", "jacket", "hood", "hat") if h.o["parts"].get(n)] + [x["name"] for x in h.o["extra"]]; Q = {n: wear(h, n) for n in parts}
+    M_ = {"face": flesh(f"sk{i}", f + ".png", f + "-r.png", f + "-h.png", (.5, .3, 1., .8)), "hand": flesh(f"hd{i}", skin.tex("mh/skins/" + h.o["skin"]), tint=(.72, .60, .55))}; feel = {"jeans": {1: "wool", 2: "canvas", 3: "suit", 4: "suit", 5: "knit", 6: "wool"}[i], "skirt": "suit", "boots": "hide", "hat": "knit", "jacket": CLOTH[i], "hood": CLOTH[i], "fleece": "fur", "bag": "canvas", "kerchief": "cotton", "scarf": "knit", "wire": "hide", "mitt": "canvas"}
+    parts = sorted([n for n in ("jeans", "boots", "jacket", "hood", "hat") if h.o["parts"].get(n)] + [x["name"] for x in h.o["extra"]], key=lambda n: n != "skirt"); Q = {n: wear(h, n) for n in parts}
+    if i == 2:      # ворот ниже подбородка: сидя он закрывал рот
+        q = Q["jacket"]; up = np.clip((q["v"] - P["neck"]) @ np.array([0, .955, .30]), 0, None) * (q["k"] == 2); q["v"] = q["v"] - (up * .42)[:, None] * [0, .955, .30]
     for n in parts: q = Q[n]; cc, rr, hh = dye(h, i, n, q, q["v"].astype(float)); q["col"], q["rgh"] = lin(cc), rr; M_[n] = painted(f"{n}{i}", feel[n], MUTE[i] if n != "kerchief" else .45, .80 if n not in ("fleece", "scarf") else .55); bl.log("окрас", n, len(q["v"]))
-    pic, alp, *_ = people.pick(h.o["picture"])(512, np.array(h.o["look"]["hair"]) * 1.25); Image.fromarray((np.dstack([np.clip(pic, 0, 1), alp]) * 255).astype(np.uint8)).save(f + "-hair.png"); hv_, hf_, hu_, _, hw_ = people.pick(h.o["hair"])(h); hw_ = hw_ if isinstance(hw_, dict) else hair.weights(h, hv_); hw_ = {b_: np.asarray(x, float) * np.ones(len(hv_)) for b_, x in hw_.items()}; M_["hair"] = card(f"hr{i}", f + "-hair.png", rough=.5)
+    pic, alp, *_ = people.pick(h.o["picture"])(512, np.array(h.o["look"]["hair"]) * (.80 if i == 1 else 1.25)); Image.fromarray((np.dstack([np.clip(pic, 0, 1), alp]) * 255).astype(np.uint8)).save(f + "-hair.png"); hv_, hf_, hu_, _, hw_ = people.pick(h.o["hair"])(h); hw_ = hw_ if isinstance(hw_, dict) else hair.weights(h, hv_); hw_ = {b_: np.asarray(x, float) * np.ones(len(hv_)) for b_, x in hw_.items()}; M_["hair"] = card(f"hr{i}", f + "-hair.png", rough=.5)
     W = {q: x.copy() for q, x in h.W.items()}; W["head"] = W["head"] + W.pop("jaw") + W.pop("lid_l") + W.pop("lid_r"); arm = sum(h.W[q] for q in ARMS); ax = np.array([0, .955, .30]); ax /= np.linalg.norm(ax); lowc = (h.v - P["neck"]) @ ax; cut = h.o["cut"]; e0 = (h.eye["l"][0] + h.eye["r"][0]) / 2; Lb = np.full(len(h.v), -9.) if cut is None else people.pick(cut)(h, h.v) if isinstance(cut, str) else h.v[:, 1] - (e0[1] + cut[0] + (h.v[:, 2] - e0[2]) * cut[1])
     ff = [j for j, q in enumerate(h.faces) if lowc[list(q)].min() > -.050 and arm[list(q)].max() < .3 and Lb[list(q)].min() < .020]; hw = {s_: sum(h.W[f"{x}_{s_}"] for x in ("hand", "fingers", "grip", "thumb")) for s_ in "lr"}; hf = [j for j, q in enumerate(h.faces) if any(f"hand_{s_}" not in h.o["hide"] and hw[s_][list(q)].min() > .5 for s_ in "lr")]; bt = tris(h.faces)
     for st, pose in (("s", a), ("a", b)):
@@ -173,8 +185,12 @@ def build(i, at, new, item):
         cl("hair", lbs(r, pose, hv_, hw_), hf_, M_["hair"], uv=np.c_[hu_[:, 0], 1 - np.asarray(hu_)[:, 1]], fuv=hf_); cage = (bd, bt)
         for n in parts:
             q = Q[n]; v0 = q["v"].astype(float); v = lbs(r, pose, v0, q["W"])
-            if n == "jeans": y = v0[:, 1] / K; v = drape(v0, v, q["f"], np.clip(np.maximum(step(y, .84, .90), step(-y, -.13, -.09)), .0, 1), cage, 13000, bend=.5, tag=f"{i}{st} брюки"); legs = v
-            if n == "jacket": pin = np.where(q["k"] == 2, .9, 0) + np.where((q["k"] != 2) & (q["k"] == 1) & (q["edge"] < .045), 1, 0); pin = np.clip(np.maximum(pin, .7 * step(v0[:, 1], P["upperarm_l"][1] - .02, P["upperarm_l"][1] + .04)), 0, 1); v = drape(v0, v, q["f"], pin, cage, 16000, bend={"canvas": 3., "quilt": .6, "wool": .5, "suit": .9, "cotton": 1.6, "nylon": .25}[CLOTH[i]], gap=.012, tag=f"{i}{st} верх")
+            if n == "jeans" and "skirt" not in Q: y = v0[:, 1] / K; v = drape(v0, v, q["f"], np.clip(np.maximum(step(y, .84, .90), step(-y, -.13, -.09)), .0, 1), cage, 13000, bend=.5, tag=f"{i}{st} брюки")
+            if n == "skirt":
+                y = v0[:, 1] / K; w = q["W"]; c_ = .86 * step(-y, -.50, -.44); w = {"hips": w["hips"], **{f"{b_}_{s_}": (w[f"thigh_{s_}"] + w[f"calf_{s_}"]) * f_ for s_ in "lr" for b_, f_ in (("thigh", 1 - c_), ("calf", c_))}}; v = lbs(r, pose, v0, w); A = ring(q["f"], len(v)); free = step(-y, -.84, -.74)[:, None]
+                for _ in range(40): v = v + free * .5 * (A @ v - v)
+                an = np.arctan2(v0[:, 0], v0[:, 2]); wv = np.sin(an * 13 + 2.2 * np.sin(an * 3 + 1) + 1.5 * y) + .5 * np.sin(an * 29 + 4 * y); v = v + vnormals(v, q["f"]) * (.0045 * wv * step(-y, -.80, -.45))[:, None]; under = (v, q["f"])      # сукно тяжёлое: складки сами, без расчёта ткани, он рвал её между коленями
+            if n == "jacket": pin = np.where(q["k"] == 2, .9, 0) + np.where((q["k"] != 2) & (q["k"] == 1) & (q["edge"] < .045), 1, 0); pin = np.clip(np.maximum(pin, .7 * step(v0[:, 1], P["upperarm_l"][1] - .02, P["upperarm_l"][1] + .04)), 0, 1); v = drape(v0, v, q["f"], pin, cage, 16000, bend={"canvas": 3., "quilt": .6, "wool": .5, "suit": .9, "cotton": 1.6, "nylon": .25}[CLOTH[i]], gap=.008, tag=f"{i}{st} верх"); v = over(v, q["f"], *under) if "skirt" in Q else v
             if n == "bag": v = v + np.asarray(q["W"]["hips"])[:, None] * [0, .055, .055]
             o = cl(n, v, q["f"], M_[n], p0=q["p0"]); me = o.data; me.attributes.new("col", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.c_[q["col"], np.ones(len(v))].astype(np.float32).ravel()); me.attributes.new("rgh", "FLOAT", "POINT").data.foreach_set("value", np.asarray(q["rgh"], np.float32) * np.ones(len(v), np.float32))
             if n in ("jacket", "hood"): o.modifiers.new("t", "SOLIDIFY").thickness = -.004

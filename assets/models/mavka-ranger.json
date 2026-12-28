@@ -1,15 +1,15 @@
 {
  "id": "mavka-ranger",
  "tris": [
-  11580,
+  11579,
   3510,
-  1181
+  1129
  ],
  "parts": [
   {
    "body": 10958,
    "badge": 40,
-   "hair": 582
+   "hair": 581
   },
   {
    "body": 3303,
@@ -17,12 +17,12 @@
    "hair": 195
   },
   {
-   "body": 1136,
-   "badge": 3,
-   "hair": 42
+   "body": 1090,
+   "badge": 2,
+   "hair": 37
   }
  ],
- "bytes": 243748,
+ "bytes": 245076,
  "clips": {
   "beckon": {
    "dur": 9.2,
@@ -52,6 +52,6 @@
   "bone": "pack"
  },
  "height": 1.83,
- "of": 1434556,
- "mate": "ee820bdd8f3da8d1"
+ "of": 1430596,
+ "mate": "441f01d14b555474"
 }
