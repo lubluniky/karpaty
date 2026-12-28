@@ -69,6 +69,13 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   /** Первый вечер: пока человек пишет имя на билете, картинки уже едут, и вагон открывается сразу. Кто здесь уже был, выбирать, скорее всего, не будет. */
   const warm = () => { let been = true; try { been = !!localStorage.getItem('kin.me'); } catch { /* частный режим */ } if (auto || been) return; const s = shapeOf(innerWidth, innerHeight); for (const n of ['dark', 'lit', 1, 2, 3, 4, 5, 6]) Object.assign(new Image(), { fetchPriority: n === 'dark' ? 'auto' : 'low', src: `${DIR}${s}-${n}.webp` }); };
   let glow: string[] = []; void Promise.all([spot(windowAt, [0, 0, 0], 3), spot(glowAt, [255, 218, 158], 2.4), spot(glowAt, [176, 206, 248], 2.4)]).then((u) => { glow = u; ['--spot', '--warm', '--cold'].forEach((k, i) => { if (u[i]) root.style.setProperty(k, `url("${u[i]}")`); }); });
+  /** Соседи освещены оба: в слое каждого второй ещё сидит с опущенной головой. Делим их мягкой границей посередине. */
+  const part = (on: Set<number>) => {
+    const f = frame(), o = seatedOrder(f); for (const [i, id] of o.entries()) {
+      const p = spots[id], v = f.people[id]!; if (!p) continue; const at = (x: number, d: number) => `${(((x + d - v.rect[0]) / v.rect[2]) * 100).toFixed(1)}%`, l = on.has(id) && on.has(o[i - 1] ?? 0), r = on.has(id) && on.has(o[i + 1] ?? 0), x = v.zone[0], y = x + v.zone[2];
+      p.pic.style.setProperty('--part', l || r ? `linear-gradient(90deg,${l ? `transparent ${at(x, -0.014)},#000 ${at(x, 0.014)}` : '#000 0%'},${r ? `#000 ${at(y, -0.014)},transparent ${at(y, 0.014)}` : '#000 100%'})` : 'none');
+    }
+  };
   const drain = () => { shape = ''; for (const i of root.querySelectorAll('img')) i.removeAttribute('src'); for (const p of spots) if (p) p.air.style.backgroundImage = ''; stage.style.removeProperty('--dark'); };
   const side = (id: number): number | undefined => { const z = frame().people[id]?.zone; return z && (z[0] + z[2] / 2) * 2 - 1; };
   const face = (id: number): [number, number] => { const [x, y, w, hh] = frame().people[id]!.face; return [(x + w / 2) * box.w, (y + hh * 0.55) * box.h]; };
@@ -102,6 +109,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   const draw = () => {
     if (!shown) return; const s = net.state, m = mate(), own = held(), other = taken(), what = deed(eye, own, other), k = HEROES[eye] ?? '', who = m ? nameOf(m) : '', both = own > 0 && other > 0, looks = m?.online ? m.eye : 0;
     for (const [id, p] of spots.entries()) { if (!p) continue; const my = id === eye || id === own, his = id === other || id === looks; p.lit.set(my || his); p.cold.set(his && !my); p.dim.set(id !== eye && id !== looks); const tag = id === own ? t('ui.choose.you') : id === other || (id === looks && id !== eye) ? who : ''; if (tag) p.tag.set(tag); p.tagOn.set(!!tag); p.tagMine.set(id === own); p.tagLook.set(id !== own && id !== other); p.z.setAttribute('aria-pressed', String(id === own)); p.z.setAttribute('aria-label', `${t(`hero.${p.k}.name`)}, ${t(`hero.${p.k}.trade`)}. ${t(`hero.${p.k}.why`)}${id === other ? ` ${t('ui.choose.busy', { name: who })}` : ''}`); p.z.tabIndex = id === (eye || seatedOrder(frame())[0]) ? 0 : -1; }
+    part(new Set([eye, own, other, looks]));
     askOn.set(!moved && !eye && !leaving); worded.set(eye > 0); deeds.inert = leaving; cardOn.set(eye > 0);
     if (eye) {
       name.set(t(`hero.${k}.name`)); trade.set(t(`hero.${k}.trade`)); why.set(t(`hero.${k}.why`)); skill.set(t(`hero.${k}.skill`)); doesT.set(t(`hero.${k}.does`)); trait.set(t(`hero.${k}.trait`));
