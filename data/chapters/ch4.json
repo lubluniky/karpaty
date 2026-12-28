@@ -24,7 +24,8 @@
   "ride": { "jumpers": [] },
   "begin": { "v": 8, "fire": 72, "pressure": 78, "water": 85, "wood": 12 },
   "switch": { "at": 800, "warn": 240, "late": 12, "work": 7, "dark": 5, "alone": 4 },
-  "booth": { "pressure": 60, "warm": 3.5, "fill": 25, "spare": 90, "hold": 45, "patience": 150 },
+  "booth": { "pressure": 60, "warm": 3.5, "fill": 25, "spare": 90, "hold": 45, "patience": 150,
+    "ambush": { "quiet": 14, "side": [-21, -14], "along": [-19, -6] } },
   "chase": { "quiet": 45, "gap": 60, "come": 1.5, "max": 25, "far": 40, "good": 60, "speed": 0.5, "slow": 2, "back": 0.12, "grace": 6, "near": 13, "away": 2900, "dark": 2, "margin": 1.25 },
   "relay": { "delay": 15, "interval": 30, "window": 18, "hold": 2, "under": 1.2, "reach": 2.5, "reward": 6, "loss": 5, "glow": 1 },
   "quests": [
