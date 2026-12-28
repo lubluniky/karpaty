@@ -14,6 +14,8 @@ import { troupe } from './troupe.ts';
 const CROWD = 10;
 /** Сколько ждать модели под экраном загрузки, мс. */
 const LATE = 10e3;
+/** Двойник: им и напарником занят game/people.ts. */
+const TWIN = 'mavka';
 /** Кто уже показан видеокарте и ещё лежит на ней. */
 let on: ReadonlySet<string> = new Set(), last = 0;
 
@@ -28,11 +30,10 @@ export async function rehearse(e: Engine, g: Game, art: Art, n: number): Promise
     if (first) {
       for (const k of items) { const v = art.createProp(k); props.push(v); flown.push(v.root); stage.add(v.root); }
       if (art.createHeld) held.push(art.createHeld('iron')); for (const k of items) { if (art.createHeld) held.push(art.createHeld(k)); else { const v = art.createProp(k); props.push(v); held.push(v.root); } }
-      g.beings.warmMates();
     }
     // Существа поздних глав приезжают только к своей главе; без модели репетировать нечего.
-    await art.preloadArt(beings.filter((k) => k !== 'passenger' && fresh(k)));
-    g.beings.warm('passenger', CROWD); for (const k of beings) g.beings.warm(k, 1);
+    await art.preloadArt(beings.filter((k) => k !== 'passenger' && k !== TWIN && fresh(k)));
+    g.beings.warm('passenger', CROWD); for (const k of beings) if (k !== TWIN) g.beings.warm(k, 1); g.beings.people.scene(beings.includes(TWIN));
     g.beings.stage(stage, new Set(Object.keys(MONSTERS).filter((k) => !need.has(k)))); g.roll.stage(stage); (g as { ability?: { stage(to: Group): void } }).ability?.stage(stage); stage.add(g.bench.pile());
     on = need; last = n;
   }
@@ -46,5 +47,6 @@ export async function rehearse(e: Engine, g: Game, art: Art, n: number): Promise
     stage.removeFromParent(); stage.clear(); for (const o of held) e.drop(o); for (const v of props) v.dispose();
     if (first) g.roll.shoot();
   });
+  await g.beings.people.go(); // кого уже выбрали, те выходят вместе с миром; остальных он прогреет, когда выберут
   rest(); // пока шла репетиция, сервер мог убрать последние вещи прошлой главы: их ещё рисовали
 }

@@ -150,7 +150,7 @@ export class Game implements System {
     if (!this.placed && !this.placing && s.place && s.place.chapter === s.chapter) { const p = s.place; this.placing = [p.frame, p.x, p.y, p.z, p.yaw]; }
     if (this.placing && (!this.placing[0] || s.frames[this.placing[0]])) { const [f, x, y, z, yaw] = this.placing; this.placing = null; if (!this.placed) this.fresher(); this.put(f, x, y, z, yaw, w); this.placed = true; }
     if (!this.placed) return;
-    if (!this.told && s.link === 'open') { this.told = true; net.act({ do: Do.ready }); }
+    if (!this.told && s.link === 'open' && !this.beings.people.busy) { this.told = true; net.act({ do: Do.ready }); }
     // Видение за окном живёт, пока игрок в том же вагоне.
     if (this.haunt && h.frame !== this.haunt) { this.roll.saloons.get(this.haunt)?.calm(); this.haunt = 0; }
     if (this.bot && input.enabled) this.bot.update(dt, input.intents, h, w);

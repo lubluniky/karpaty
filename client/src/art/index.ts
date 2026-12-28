@@ -15,7 +15,9 @@ import { createTag } from './tag.ts';
 import { Glint } from './glint.ts';
 import { Train, UNITS } from './train.ts';
 import { viraPose } from './vira.ts';
-import type { ArtOptions, Body, Fx, HandsView, Jacket, MavkaView, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
+import { PERSON } from './fit.ts';
+import { doubleModel, humanModel, inCast } from './who.ts';
+import type { ArtOptions, Fx, HandsView, Jacket, Look, MavkaView, MonsterView, PartnerView, PropView, TrainView } from './types.ts';
 
 export type * from './types.ts';
 export { model, surfaces, texture } from './assets.ts';
@@ -44,9 +46,12 @@ export const createTrain = (): TrainView => train = new Train();
 const CLOTH: Record<Jacket, number> = { mustard: 0xc08a2a, navy: 0x2b3f63 };
 /** Рукава того же цвета, что своя куртка. */
 export const createHands = (jacket?: Jacket): HandsView => new Hands(item, jacket && { jacket: CLOTH[jacket] });
-export const createPartner = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): PartnerView => new Actor(`partner-${body}`, item, { jacket: CLOTH[jacket] });
+/** Цвет места: у прежних фигур это вся куртка, у попутчика нашивка на рукаве. */
+const paint = (jacket: Jacket): Record<string, number> => ({ jacket: CLOTH[jacket], badge: CLOTH[jacket] });
+export const createPartner = (jacket: Jacket, look?: Look): PartnerView => new Actor(humanModel(jacket, look), item, paint(jacket));
 /** Та же фигура, куртка, вещь и свет, что у createPartner, и рассыпание, как у чудовищ. Карты и клипы берёт у напарника, поэтому стоит только своей сетки. */
-export const createMavka = (jacket: Jacket, body: Body = jacket === 'navy' ? 'm' : 'f'): MavkaView => new Mavka(`mavka-${body}`, item, { jacket: CLOTH[jacket] });
+export const createMavka = (jacket: Jacket, look?: Look): MavkaView => new Mavka(doubleModel(jacket, look), item, paint(jacket));
+export { loadPeople } from './who.ts';
 /** Имена существ у правил и файлы моделей. */
 const POSES: Record<string, Words> = { controller: controllerPose, switchman: switchmanPose, vira: viraPose };
 const WHO: Record<string, string> = { passenger: 'faceless', controller: 'kontroler', switchman: 'strilochnyk', vira: 'vira-k' };
@@ -92,7 +97,7 @@ export const fx: Fx = { burst(kind, pos, dir) { (blast ??= makeBurst(getFx()))(k
 const eye = new Vector3();
 export function updateArt(dt: number, camera: Camera): void { train?.view(camera.getWorldPosition(eye)); height = size?.() ?? height; if (opts && opts.quality !== level) getFx().setQuality(opts.quality), level = opts.quality; getFx().update(dt, camera as PerspectiveCamera, height); }
 const files = (k: string): readonly string[] => FILES[k] ?? FILES[WHO[k] ?? ''] ?? [`props/${k}`];
-/** gone — кто и что ушло с прошлой главой, need — кто нужен этой. Поезд, руки и напарники нужны всегда. */
+/** gone — кто и что ушло с прошлой главой, need — кто нужен этой. Поезд и руки нужны всегда, из людей — только те, кто в игре (loadPeople). */
 export function rest(gone: readonly string[], need: readonly string[]): void {
-  const off = gone.flatMap(files), on = new Set(['train', 'hands', 'partner', ...need].flatMap(files)); sleep((id) => !on.has(id) && off.some((f) => id === f || id.startsWith(`${f}-`)));
+  const off = gone.flatMap(files), on = new Set(['train', 'hands', ...need.filter((k) => k !== 'mavka')].flatMap(files)); sleep((id) => !on.has(id) && !inCast(id) && (PERSON.test(id) || off.some((f) => id === f || id.startsWith(`${f}-`))));
 }
