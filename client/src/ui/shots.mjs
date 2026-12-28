@@ -5,11 +5,13 @@ import { extname, join, normalize } from 'node:path';
 import { chromium } from 'playwright';
 const [out = 'out/ui', only = ''] = process.argv.slice(2), dist = new URL('../../../dist/', import.meta.url).pathname;
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.woff2': 'font/woff2' };
-const srv = createServer((q, s) => { const f = join(dist, normalize(decodeURIComponent(q.url.split('?')[0]))); if (!existsSync(f) || !statSync(f).isFile()) { s.writeHead(404).end(); return; } s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream' }); createReadStream(f).pipe(s); }).listen(0, '127.0.0.1');
+const srv = createServer((q, s) => { if (q.url.startsWith('/sandbox/stats')) { s.writeHead(200, { 'content-type': 'application/json' }).end(q.headers.referer?.includes('seat0') ? '{"seats":["ЛЕСЯ",""]}' : '{}'); return; } const f = join(dist, normalize(decodeURIComponent(q.url.split('?')[0]))); if (!existsSync(f) || !statSync(f).isFile()) { s.writeHead(404).end(); return; } s.writeHead(200, { 'content-type': mime[extname(f)] ?? 'application/octet-stream' }); createReadStream(f).pipe(s); }).listen(0, '127.0.0.1');
 await new Promise((r) => srv.once('listening', r));
 const sizes = { ipad: [1194, 834, ''], iphone: [912, 420, '&notch=1'] };
 const views = {
   'start': 's=start&name=ОЛЕНА&hero=0', 'start-blue': 's=start&name=МАКС&hero=1', 'start-empty': 's=start&name=',
+  'start-seat': 's=start&name=ОЛЕНА&seat0=1',
+  'choose': 's=choose&mate=Леся', 'choose-lit': 's=choose&mate=Леся&eye=3', 'choose-edge': 's=choose&mate=Леся&eye=6&meye=2', 'choose-long': 's=choose&mate=Леся&eye=5&mtook=4&mode=2', 'choose-busy': 's=choose&mate=Леся&eye=1&mtook=1', 'choose-mine': 's=choose&mate=Леся&took=2&meye=4', 'choose-solo': 's=choose&solo=1&took=1', 'choose-both': 's=choose&mate=Леся&took=6&mtook=3',
   'pause': 's=pause&mate=Максим', 'pause-off': 's=pause&mate=Максим&off=1', 'settings': 's=settings', 'help': 's=help', 'help-keys': 's=help&input=keys', 'bright': 's=start&name=ОЛЕНА&first=1&go=1', 'load': 's=load', 'failed': 's=failed',
   'lost': 's=lost', 'long': 's=long', 'taken': 's=hero_taken', 'version': 's=version', 'replaced': 's=replaced', 'end': 's=end', 'clock': 's=clock',
   'bag': 's=bag&kit=1', 'bag-pick': 's=bag&kit=1&pick=6&mate=Максим', 'crate': 's=crate&kit=1', 'start-ask': 's=start&name=&ask=1', 'pads-lefty': 's=calm&kit=1&lefty=1&quest=ch1.wood.0&need=24', 'ticket': 's=calm&kit=1&ticket=1&mate=Максим', 'ticket-both': 's=calm&kit=1&ticket=2&hero=1&mate=Максим', 'card-keys': 's=calm&kit=1&card=1&input=keys',

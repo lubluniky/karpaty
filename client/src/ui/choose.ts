@@ -9,10 +9,9 @@ import type { UiHooks } from './types.ts';
 import { nameOf } from './who.ts';
 
 export interface Choose { /** Экран на глазах: игра под ним не слушает. */ readonly open: boolean; /** Билет сдан: ждём, что скажет сервер. */ start(): void; dispose(): void }
-// Протокол 5 везёт net. Пока его нет, who не приходит, и экрана просто нет.
-type Rider = Mate & { who?: number; eye?: number };
-const DO = Do as unknown as { choose?: number; mode?: number }, LIGHT = 0, TAKE = 1, DROP = 2, GO = 3;
-const DIR = './assets/ui/choose/', HOLD = 2600, OUT = 1500, ASK = 2000; // мс: сколько видна связка пары, как гаснет лампа, сколько ждём ответа сервера
+/** Что значит item у Do.choose. */
+const LIGHT = 0, TAKE = 1, DROP = 2, GO = 3;
+const DIR = '/assets/ui/choose/', HOLD = 2600, OUT = 1500, ASK = 2000; // мс: сколько видна связка пары, как гаснет лампа, сколько ждём ответа сервера
 
 /** Раскладка, пока настоящая не пришла: шестеро в ряд. */
 const plain = (size: [number, number]): Frame => ({ size, people: Object.fromEntries([2, 5, 1, 3, 4, 6].map((id, i) => { const x = 0.09 + i * 0.137; return [id, { rect: [x - 0.03, 0.08, 0.197, 0.7], face: [x + 0.035, 0.18, 0.067, 0.24], zone: [x, 0.1, 0.137, 0.55] }]; })) as Frame['people'] });
@@ -35,7 +34,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   });
   // слова
   const top = el('div', 'cz-top', root), state = new Txt(el('p', 'cz-state', top)), mode = el('fieldset', 'cz-mode', top), modeSay = new Txt(el('small', '', mode));
-  const modes = ([1, 2] as const).map((n) => { const l = el('label', '', mode), r = el('input', '', l); r.type = 'radio'; r.name = 'mode'; r.onchange = () => { if (DO.mode !== undefined) net.act({ do: DO.mode, n }); modeSay.set(t(`ui.choose.mode.${n}.more`)); }; return { n, r, s: new Txt(el('span', '', l)) }; });
+  const modes = ([1, 2] as const).map((n) => { const l = el('label', '', mode), r = el('input', '', l); r.type = 'radio'; r.name = 'mode'; r.onchange = () => { net.act({ do: Do.mode, n }); modeSay.set(t(`ui.choose.mode.${n}.more`)); }; return { n, r, s: new Txt(el('span', '', l)) }; });
   const ask = el('div', 'cz-ask', root), askT = new Txt(el('h2', '', ask)), askP = new Txt(el('p', '', ask)), askOn = new Flag(ask, 'on');
   const card = el('div', 'cz-card', root), cardOn = new Flag(card, 'on'), h = el('h2', '', card), name = new Txt(el('span', '', h)), trade = new Txt(el('em', '', h)), why = new Txt(el('p', 'cz-why', card));
   const facts = el('dl', 'cz-facts', card), fact = (['does', 'gift', 'need'] as const).map((k) => { const d = el('div', k, facts); return { k, dt: new Txt(el('dt', '', d)), dd: new Txt(el('dd', '', d)) }; });
@@ -45,7 +44,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
 
   const q = new URLSearchParams(location.search), want = Number(q.get('who') ?? 0), auto = !q.has('choose') && (q.has('auto') || q.has('bot') || want > 0), refused = new Set<number>();
   let mateWas = [0, 0], waiting = false, shown = false, leaving = false, eye = 0, asked = -1, askedAt = 0, told = -1, tellT = 0, veil = 0, hold = 0, dwell = 0, shape: Shape | '' = '', frames = PLAIN, box = { x: 0, y: 0, w: 1, h: 1 };
-  const me = (): Rider | undefined => net.state.mates.find((m) => m.id === net.state.me), mate = (): Rider | undefined => net.state.mates.find((m) => m.id !== net.state.me && (m.online || (m as Rider).who));
+  const me = (): Mate | undefined => net.state.mates.find((m) => m.id === net.state.me), mate = (): Mate | undefined => net.state.mates.find((m) => m.id !== net.state.me && (m.online || m.who));
   /** Кого держу я: нажатое показываем сразу, правду потом скажет сервер. */
   const held = (): number => (asked >= 0 ? asked : me()?.who ?? 0);
   const frame = (): Frame => frames[shape || 'wide'];
@@ -76,15 +75,15 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
 
   // ---- выбор
   /** Серверу говорим о смене человека, не чаще пяти раз в секунду, последнее слово доходит всегда. */
-  const tell = () => { if (tellT || DO.choose === undefined) return; /* первое слово — «выбираю», мир стоит, пока оно в силе */ const send = () => { tellT = 0; if (told === eye || net.state.link !== 'open' || !shown) return; told = eye; net.act({ do: DO.choose!, n: eye, item: LIGHT }); tellT = window.setTimeout(send, 200); }; send(); };
+  const tell = () => { if (tellT) return; /* первое слово — «выбираю», мир стоит, пока оно в силе */ const send = () => { tellT = 0; if (told === eye || net.state.link !== 'open' || !shown) return; told = eye; net.act({ do: Do.choose, n: eye, item: LIGHT }); tellT = window.setTimeout(send, 200); }; send(); };
   const look = (id: number) => { clearTimeout(dwell); dwell = 0; if (id === eye || leaving) { aim(); return; } eye = id; play('light', id, side(id)); draw(); tell(); };
   const act = () => {
-    if (leaving || DO.choose === undefined) return; const now = held(), what = deed(eye, now, mate()?.who ?? 0); if (what !== 'take' && what !== 'free') return;
-    asked = what === 'take' ? eye : 0; askedAt = performance.now(); net.act(what === 'take' ? { do: DO.choose, n: eye, item: TAKE } : { do: DO.choose, n: now, item: DROP }); play(what === 'take' ? 'take' : 'back', what === 'take' ? eye : now, side(eye)); setTimeout(news, ASK + 50); draw();
+    if (leaving) return; const now = held(), what = deed(eye, now, mate()?.who ?? 0); if (what !== 'take' && what !== 'free') return;
+    asked = what === 'take' ? eye : 0; askedAt = performance.now(); net.act(what === 'take' ? { do: Do.choose, n: eye, item: TAKE } : { do: Do.choose, n: now, item: DROP }); play(what === 'take' ? 'take' : 'back', what === 'take' ? eye : now, side(eye)); setTimeout(news, ASK + 50); draw();
   };
   const letGo = () => { const k = held(); if (k) { eye = k; act(); } };
   /** Последнее слово за сервером: выбор окончателен, когда он погасил eye обоим. */
-  const ride = () => { hold = 0; if (!leaving && held() && DO.choose !== undefined) net.act({ do: DO.choose, n: held(), item: GO }); };
+  const ride = () => { hold = 0; if (!leaving && held()) net.act({ do: Do.choose, n: held(), item: GO }); };
   const leave = () => {
     if (leaving) return; leaving = true; eye = held(); free = false; draw(); clearTimeout(hold); hold = 0; root.classList.add('out'); play('ride');
     setTimeout(() => { shown = leaving = false; root.hidden = true; root.classList.remove('out', 'lit'); clearInterval(padT); padT = 0; drain(); }, OUT);
@@ -93,7 +92,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
 
   // ---- слова на экране
   const draw = () => {
-    if (!shown) return; const s = net.state, m = mate(), own = held(), other = m?.who ?? 0, what = deed(eye, own, other), k = HEROES[eye] ?? '', who = m ? nameOf(m) : '', both = own > 0 && other > 0, looks = m?.online ? m.eye ?? 0 : 0;
+    if (!shown) return; const s = net.state, m = mate(), own = held(), other = m?.who ?? 0, what = deed(eye, own, other), k = HEROES[eye] ?? '', who = m ? nameOf(m) : '', both = own > 0 && other > 0, looks = m?.online ? m.eye : 0;
     for (const [id, p] of spots.entries()) { if (!p) continue; const my = id === eye || id === own, his = id === other || id === looks; p.lit.set(my || his); p.cold.set(his && !my); p.dim.set(id !== eye && id !== looks); const tag = id === own ? t('ui.choose.you') : id === other || (id === looks && id !== eye) ? who : ''; if (tag) p.tag.set(tag); p.tagOn.set(!!tag); p.z.setAttribute('aria-pressed', String(id === own)); p.z.setAttribute('aria-label', `${t(`hero.${p.k}.name`)}, ${t(`hero.${p.k}.trade`)}. ${t(`hero.${p.k}.why`)}${id === other ? ` ${t('ui.choose.busy', { name: who })}` : ''}`); p.z.tabIndex = id === (eye || seatedOrder(frame())[0]) ? 0 : -1; }
     askOn.set(!eye && !leaving); deeds.inert = leaving; cardOn.set(eye > 0);
     if (eye) {
@@ -104,7 +103,7 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
       drop.hidden = what !== 'free' || leaving; go.hidden = what === 'busy' || wait || leaving; goT.set(what === 'free' ? t('ui.choose.go') : t('ui.choose.take', { name: t(`hero.${k}.name`) }));
     }
     state.set(s.link !== 'open' ? t('ui.choose.lost') : !m?.online ? t('ui.choose.alone') : other ? '' : t('ui.choose.looks', { name: who }));
-    const md = (s.world as { mode?: number }).mode === 2 ? 2 : 1; for (const v of modes) v.r.checked = v.n === md; modeSay.set(t(`ui.choose.mode.${md}.more`)); aim();
+    const md = s.world.mode === 2 ? 2 : 1; for (const v of modes) v.r.checked = v.n === md; modeSay.set(t(`ui.choose.mode.${md}.more`)); aim();
   };
   const words = () => {
     askT.set(t('ui.choose.ask')); askP.set(t(document.documentElement.dataset.input === 'touch' || matchMedia('(pointer:coarse)').matches ? 'ui.choose.how.touch' : 'ui.choose.how')); for (const v of modes) v.s.set(t(`ui.choose.mode.${v.n}`)); mode.setAttribute('aria-label', t('ui.choose.mode')); zones.setAttribute('aria-label', t('ui.choose.ask')); dropT.set(t('ui.choose.drop')); for (const f of fact.slice(1)) f.dt.set(t(`ui.choose.${f.k}`)); draw();
@@ -118,17 +117,17 @@ export function createChoose(parent: Element, net: Net, play: NonNullable<UiHook
   };
   const news = () => {
     const w = me()?.who, open = net.state.link === 'open', choosing = !w || !!me()?.eye; // выбрал насовсем — сервер гасит eye
-    if (w === undefined || DO.choose === undefined) { if (open && me() && waiting) { waiting = false; clearTimeout(veil); root.hidden = !shown; } return; }
-    if (auto) { if (open && !w) { const id = anyFree(want, me()!.hero & 1, mate()?.who ?? 0, refused); if (id) { refused.add(id); net.act({ do: DO.choose, n: id, item: TAKE }); } } else if (w && waiting) { waiting = false; } return; }
+    if (w === undefined) { if (open && me() && waiting) { waiting = false; clearTimeout(veil); root.hidden = !shown; } return; }
+    if (auto) { if (open && !w) { const id = anyFree(want, me()!.hero & 1, mate()?.who ?? 0, refused); if (id) { refused.add(id); net.act({ do: Do.choose, n: id, item: TAKE }); } } else if (w && waiting) { waiting = false; } return; }
     if (!shown) { if (!open) return; if (choosing) show(); else if (waiting) { waiting = false; clearTimeout(veil); root.hidden = true; } return; }
-    const o = mate(), now = [o?.online ? o.eye ?? 0 : 0, o?.who ?? 0]; if (now[0] !== mateWas[0]) play('light', now[0], side(now[0]!), true); if (now[1] !== mateWas[1]) play(now[1] ? 'take' : 'back', now[1] || mateWas[1], side(now[1] || mateWas[1]!), true); mateWas = now;
+    const o = mate(), now = [o?.online ? o.eye : 0, o?.who ?? 0]; if (now[0] !== mateWas[0]) play('light', now[0], side(now[0]!), true); if (now[1] !== mateWas[1]) play(now[1] ? 'take' : 'back', now[1] || mateWas[1], side(now[1] || mateWas[1]!), true); mateWas = now;
     if (asked >= 0) {
       if (w === asked) asked = -1; else if (asked && mate()?.who === asked) { asked = -1; said.set(t('ui.choose.busy', { name: nameOf(mate()) })); play('busy', eye, side(eye)); card.classList.remove('late'); void card.offsetWidth; card.classList.add('late'); } // опередили на миг
       else if (performance.now() - askedAt > ASK) asked = -1; // ответа нет: показываем, как есть
     }
     if (open && !choosing && told >= 0) { leave(); return; }
     const both = w > 0 && asked < 0 && (mate()?.who ?? 0) > 0 && mate()!.online; draw();
-    if (leaving) return; if (both && !hold) { if (eye !== w) look(w); const n = pairOf(w, mate()!.who!); said.set(`${t(`pair.${n}.name`)}. ${t(`pair.${n}.both`)}`); hold = window.setTimeout(ride, HOLD); } else if (!both && hold) { clearTimeout(hold); hold = 0; }
+    if (leaving) return; if (both && !hold) { if (eye !== w) look(w); const n = pairOf(w, mate()!.who); said.set(`${t(`pair.${n}.name`)}. ${t(`pair.${n}.both`)}`); hold = window.setTimeout(ride, HOLD); } else if (!both && hold) { clearTimeout(hold); hold = 0; }
   };
   const offs = [net.on('mates', news), net.on('world', () => draw()), net.on('link', () => { if (net.state.link === 'open') { told = -1; if (shown) tell(); } news(); draw(); }), onLang(words)];
 
