@@ -1,28 +1,28 @@
 {
  "id": "mavka-medic",
  "tris": [
-  12374,
-  3396,
-  1189
+  12277,
+  3394,
+  1107
  ],
  "parts": [
   {
-   "body": 10132,
+   "body": 10131,
    "badge": 40,
-   "hair": 2202
+   "hair": 2106
   },
   {
-   "body": 2826,
+   "body": 2848,
    "badge": 11,
-   "hair": 559
+   "hair": 535
   },
   {
-   "body": 979,
+   "body": 923,
    "badge": 3,
-   "hair": 207
+   "hair": 181
   }
  ],
- "bytes": 223648,
+ "bytes": 222312,
  "clips": {
   "beckon": {
    "dur": 9.2,
@@ -52,6 +52,6 @@
   "bone": "pack"
  },
  "height": 1.67,
- "of": 1415344,
- "mate": "8d152cff73429080"
+ "of": 1425308,
+ "mate": "55e968f85a83458a"
 }
