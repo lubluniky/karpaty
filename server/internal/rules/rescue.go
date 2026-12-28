@@ -184,8 +184,8 @@ func (r *Rules) guardImpact(p *game.Player, dmg float32, e *game.Entity) (float3
 }
 
 // Losing a windup to a passenger's quick reaction breaks that pursuer's
-// rush. Preserve its own response (flight, whistle, stun) and leave every
-// other attacker free to act. There is no immunity on the player.
+// rush. Preserve its own response (flight, whistle, stun). Neither a
+// committed attack nor a passenger's vulnerability changes.
 func (r *Rules) loseTrail(e *game.Entity) {
 	if !r.stalkPair() || !r.hardNight() {
 		return
@@ -196,4 +196,27 @@ func (r *Rules) loseTrail(e *game.Entity) {
 	}
 	m.Stalk = stalkMark{}
 	m.Cool = max(m.Cool, r.d.deck.LostTrail)
+	if ch := r.g.World.Chapter; ch == 1 || ch == 3 {
+		r.hesitate(e)
+	}
+}
+
+// On the first stretch and at the fork they hunt in sight of one another.
+// The one who missed needs twice as long as a nearby witness to try again.
+func (r *Rules) hesitate(e *game.Entity) {
+	delay := r.d.deck.LostTrail
+	mon(e).Cool = max(mon(e).Cool, 2*delay)
+	for _, other := range r.mons {
+		if other == e || !r.ordinaryBlow(other) || other.Frame != e.Frame || between(other, e) > r.d.deck.WitnessRange {
+			continue
+		}
+		n := mon(other)
+		if n.Wind > 0 || n.Mode != modeCome && n.Mode != modeIn {
+			continue
+		}
+		if r.apart(other, e) || e.Frame == 0 && r.g.Walled(other.WX, other.WZ, e.WX, e.WZ) {
+			continue
+		}
+		n.Cool = max(n.Cool, delay)
+	}
 }
