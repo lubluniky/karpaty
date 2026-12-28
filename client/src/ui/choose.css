@@ -33,7 +33,7 @@
 .pal .cz-lit{transition-duration:.9s}
 .cz-lit img{inset:0;width:100%;height:100%;transition:opacity .4s}
 .cz-lit img.raw{filter:brightness(2.4) sepia(.25)}
-.held .cz-lit img{opacity:.35}/* свет на человеке уже запечён в его слое */
+.held .cz-lit img{opacity:0}/* свет на человеке уже запечён в его слое, а в общем кадре он ещё сидит, опустив голову */
 .pal .cz-lit img{filter:saturate(.6) hue-rotate(-14deg)}
 /* пока фонарь никто не взял, он сам медленно идёт по вагону: и видно, что делать, и экран живой */
 .cz-beam.me.idle{opacity:.8;animation:cz-walk 15s ease-in-out infinite alternate}.idle .cz-lit{animation:cz-walk-back 15s ease-in-out infinite alternate}
