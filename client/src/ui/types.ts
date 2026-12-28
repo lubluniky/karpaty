@@ -18,7 +18,7 @@ export interface UiHooks {
   onTheme?(which: 'open' | 'end' | null): void;
 }
 /** Кнопка вещи попутчика. Счётчики растут: выросло — случилось ещё раз. */
-export interface AbilityPad { /** Self.who, 0 — кнопки нет. */ who: number; /** 0 только что нажал, 1 готова. */ part: number; /** Второй нажал своё: «ответь». */ answer: boolean; ready: number; denied: number }
+export interface AbilityPad { /** Self.who, 0 — кнопки нет. */ who: number; /** 0 только что нажал, 1 готова. */ part: number; /** Второй нажал своё, «ответь»: какая доля окна осталась, 0 — окна нет. */ answer: number; /** Место второго: 0 горчичное, 1 синее. */ seat: number; ready: number; denied: number }
 export interface Ui {
   readonly settings: Settings;
   /** Каждый кадр. DOM трогает, только когда значение изменилось. */
