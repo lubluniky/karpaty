@@ -69,12 +69,13 @@ func (r *Rules) startCall(p *game.Player) {
 	case ranger:
 		r.lure(p, h.Radius, h.Limit, r.skill(p).Active, false)
 	case attendant:
-		if p.Frame != 0 {
-			return
-		}
 		for _, e := range r.mons {
 			m := mon(e)
-			if e.Frame == 0 && r.hearsCall(e) && between(e, p.Entity) <= h.StunRadius {
+			// Aboard, ring the key only at a raised hand in the same room.
+			if e.Frame != p.Frame || p.Frame != 0 && (m.Mode != modeIn || m.Wind <= 0 || r.onRoof(p.Entity) || r.apart(e, p.Entity)) {
+				continue
+			}
+			if r.hearsCall(e) && between(e, p.Entity) <= h.StunRadius {
 				r.breakGrip(e)
 				if m.Stun < h.Stun {
 					m.Stun, m.Back = h.Stun, false
@@ -214,8 +215,13 @@ func (r *Rules) lure(p *game.Player, radius float32, limit int, until float64, l
 		if best == nil {
 			break
 		}
-		r.breakGrip(best)
 		m := mon(best)
+		// Finishing an interrupted swing takes the usual recovery. A
+		// listener already at the whistle cannot immediately hit again.
+		if m.Wind > 0 && m.Mode != modeHang {
+			m.Cool = max(m.Cool, r.d.md(best.Type).Cooldown)
+		}
+		r.breakGrip(best)
 		m.Call = callMark{Until: until, Seat: p.Hero, Frame: point.Frame, X: point.X, Z: point.Z, Line: line}
 		best.Fx = ranger
 		if line {

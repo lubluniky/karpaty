@@ -14,6 +14,8 @@ type skillSeat struct {
 	Bandage               float64
 	PulseUsed             bool
 	Practised             bool
+	Parry                 parry
+	Saved                 bool
 }
 
 type skillState struct {
