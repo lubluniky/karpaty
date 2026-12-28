@@ -28,6 +28,7 @@ type Game struct {
 	Cars    []Car
 	Pose    [Frames]Pose
 	Rand    *rand.Rand
+	Seed    int64 // Rand began with it; what is chosen once for a whole night is drawn from it, so that the fights do not shift
 	Tick    uint32
 
 	fs      fs.FS
@@ -64,7 +65,7 @@ type freed struct {
 
 // New loads data and rules and either the save or a new game.
 func New(files fs.FS, rules Rules, seed int64, save string) (*Game, error) {
-	g := &Game{fs: files, rules: rules, Rand: rand.New(rand.NewSource(seed)), byID: make([]*Entity, 1, 512), in: make(chan input, 256), saveTo: save}
+	g := &Game{fs: files, rules: rules, Rand: rand.New(rand.NewSource(seed)), Seed: seed, byID: make([]*Entity, 1, 512), in: make(chan input, 256), saveTo: save}
 	g.World.Chapter = 1
 	g.Pose[0] = Pose{cy: 1, cp: 1}
 	g.loadHeroes()
