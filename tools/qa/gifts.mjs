@@ -24,6 +24,7 @@ if (scene === 'button' || scene === 'keys') {
   const cool = await p.evaluate(() => globalThis.karpaty.net.state.self.coolMax / 10); await step(cool * 0.4); s = await pad(); say(/empty/.test(s.cls), `набирается: ${s.clip}`); await snap('4-half');
   await step(cool * 0.6 - 0.3); s = await pad(); say(!/empty/.test(s.cls) && /ready/.test(s.cls), `готова: ${s.cls}`); await snap('5-again');
   await press(1); await step(0.3); s = await pad(); say(/asks/.test(s.cls), `второй нажал: ${s.cls}`); const hoop = await p.evaluate(() => { const b = document.querySelector('.pad-ability'), a = b.getBoundingClientRect(), r = b.lastElementChild.getBoundingClientRect(); return [r.x + r.width / 2 - a.x - a.width / 2, r.y + r.height / 2 - a.y - a.height / 2, r.width - a.width].map(Math.round); }); say(Math.abs(hoop[0]) < 3 && Math.abs(hoop[1]) < 3 && Math.abs(hoop[2]) < 6, `обводка по краю кнопки: сдвиг ${hoop[0]}, ${hoop[1]}, шире на ${hoop[2]}`); await p.waitForTimeout(400); await snap('6-answer'); await step(5); s = await pad(); say(!/asks/.test(s.cls), `окно закрылось: ${s.cls}`);
+  await p.evaluate(() => { globalThis.karpaty.net.state.self.effects |= 128; }); await step(0.1); s = await pad(); say(!s.on, 'правила вещей не дают: кнопки нет'); await p.evaluate(() => { globalThis.karpaty.net.state.self.effects &= ~128; }); await step(0.1); s = await pad(); say(s.on, 'тихий час кончился: кнопка на месте');
   await p.evaluate(() => { for (const m of globalThis.karpaty.net.state.mates) m.who = 0; }); await step(0.1); // без письма mates: на него помощник входа выбрал бы снова
   s = await pad(); say(!s.on, 'не выбран: кнопки нет');
   if (scene === 'button') { await p.evaluate((w) => { globalThis.karpaty.fake.choose(w[0], w[1]); document.getElementById('ui').classList.add('lefty'); }, [who, mate]); await step(0.2); const a = await apart(); s = await pad(); say(s.x < 100 && !a.length, `левша: x ${s.x} ${a.join(', ')}`); await snap('7-lefty'); }
@@ -34,7 +35,7 @@ if (jobs.length) {
   const car = spot !== 'forest', at = (l) => p.evaluate((l) => { for (const a of l) globalThis.karpaty.fake.stand(...a); }, l), foes = +flag('n', 0); if (foes) await step(9);
   // В вагоне оси вагона; в лесу — от места, где я стою.
   const o = car ? { x: 0, z: -1.2 } : await p.evaluate(() => { const h = globalThis.karpaty.game.hero; return { x: h.at.x, z: h.at.z }; }), F = car ? 2 : 0;
-  const cast = [[1, F, o.x + (car ? 0.12 : 0.35), o.z + 2.3, Math.PI + 0.25], ...(car ? [[0.1, 5.2], [-0.35, 4.2], [0.35, 6]] : [[-0.9, 5], [-2.2, 4.2], [2.4, 5.5]]).slice(0, foes).map(([x, z], i) => [2 + i, F, o.x + x, o.z + z, Math.PI])];
+  const cast = [[1, F, o.x + (car ? 0.12 : 0.8), o.z + 2.3, Math.PI + 0.25], ...(car ? [[0.1, 5.2], [-0.35, 4.2], [0.35, 6]] : [[-0.9, 5], [-2.2, 4.2], [2.4, 5.5]]).slice(0, foes).map(([x, z], i) => [2 + i, F, o.x + x, o.z + z, Math.PI])];
   const T = flag('at', '0.3,0.6,1.2,2.4').split(',').map(Number), only = flag('side', '');
   const cost = () => p.evaluate(() => { const s = globalThis.karpaty.engine.stats; return [s.calls, s.tris]; }); let top = [0, 0];
   for (const j of jobs) {

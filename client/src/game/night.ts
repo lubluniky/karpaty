@@ -7,7 +7,7 @@ import type { Art, Audio } from './art.ts';
 import type { Beings, Seen } from './beings.ts';
 import type { Eyes } from './camera.ts';
 import { ease } from './math.ts';
-import { CALL, chestKey, draught, held, lampOf, lure, nightly, offered, omen, shift, sideOf, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
+import { CALL, chestKey, FACE, outside, PALM, draught, held, lampOf, lure, nightly, offered, omen, shift, sideOf, SPARKS, taken, trace, WON, type Omen } from './omen.ts';
 import { car } from './train.ts';
 import type { Rolling } from './trainview.ts';
 import type { Ui } from '../ui/types.ts';
@@ -82,7 +82,7 @@ export class Night {
     // Стекло сохнет само, поэтому подпитываем его три раза в секунду. 24: луч держат — пятно сжимается.
     const k = Math.floor(t / 0.35); if (k === m.beat) return; m.beat = k;
     if (fx === 24) { r.wipe(e.frame, m.pane, 0.72); r.breath(e.frame, e.x, e.y - 0.06, e.z, Math.max(0.05, 0.3 - t * 0.12), 0.75); return; }
-    if (fx === 31) { if (k % 4 === 0) { this.p.set(e.x, e.y + 0.02, e.z); const g = r.groups[e.frame]; if (g) { r.breath(e.frame, e.x, e.y - 0.02, e.z, 0.17, 0.8); g.updateWorldMatrix(true, false); r.palm(g.localToWorld(this.p), 0.12); } } return; }
+    if (fx === 31) { if (k % 4 === 0) { this.p.set(e.x, e.y + 0.02, e.z + PALM); const g = r.groups[e.frame]; if (g) { r.breath(e.frame, e.x, e.y + 0.02, e.z + PALM, 0.2, 1); g.updateWorldMatrix(true, false); r.palm(g.localToWorld(this.p), 0.12); } } return; }
     if (fx === 35) { r.breath(e.frame, e.x, e.y + 0.1, e.z - 0.2, 0.2, 0.95); r.breath(e.frame, e.x, e.y + 0.1, e.z + 0.2, 0.2, 0.95); return; }
     r.breath(e.frame, e.x, e.y - 0.06, e.z, Math.min(0.42, 0.1 + t * 0.04), 0.95); if (k % 7 === 3) r.shiver(e.frame, e.z, 0.35, 0.5);
   }
@@ -104,6 +104,8 @@ export class Night {
       else if (v.name === 'chest') s.at.y += 0.35; /* над раскрытой крышкой: стена за лавкой светлеет, и сундук видно из прохода */ else if (v.name === 'bench') s.at.y += 0.1;
       s.r = o.wide; s.glow.set(o.r * o.k * near, o.g * o.k * near, o.b * o.k * near, o.shine); s.shake.set(Math.sin(m.t * 71) * o.shake, Math.sin(m.t * 57 + 1) * o.shake * 0.5, Math.sin(m.t * 63 + 2) * o.shake);
     }
+    // Лицо за стеклом: к свету оно подходит, и отсвет отделяет его от леса.
+    for (const m of line) if (m.fx === 31 && m.near > 0.02 && i < marks.length) { const e = m.v.e, g = this.roll.groups[e.frame]; if (!g) continue; const s = marks[i++]!; s.at.set(e.x + Math.sign(e.x) * (outside(m.near) - 0.12), e.y + 0.02, e.z + FACE).applyMatrix4(g.matrix); s.r = 0.42; s.glow.set(1.5, 1.7, 1.9, 0).multiplyScalar(1.6 * m.near); s.shake.set(0, 0, 0); }
     for (; i < marks.length; i++) marks[i]!.r = 0;
   }
   private cases(): void {

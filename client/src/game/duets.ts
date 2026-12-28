@@ -27,11 +27,11 @@ export class Duets {
     if (!n) { this.done = this.run && !this.run.late ? this.run.n : 0; if (this.run?.late && this.run.long > 1e8) this.run.long = this.run.t + 0.4; }
   }
   stop(): void { this.run = null; this.done = 0; this.settle(); }
-  /** Плафон: знак связки держится в вагонах, где стоят свои; оба на земле — фонарями. */
+  /** Плафон: знак связки держится в вагонах, где стоят свои; оба на земле — во всём поезде, его окна видны из леса. */
   lamp(v: Seen): number {
-    const r = this.run; if (!r) return 1; const f = v.e.frame, m = this.beings.mate?.e.frame ?? 0, h = this.hero.frame; if (!f || (f !== h && f !== m)) return 1;
+    const r = this.run; if (!r) return 1; const f = v.e.frame, m = this.beings.mate?.e.frame ?? 0, h = this.hero.frame; if (!f || ((h || m) && f !== h && f !== m)) return 1;
     if (r.n === RELAY) return relay(r.t, v.lampNo + (f % 2) * 2, r.long - r.t);
-    const z = f === h ? this.hero.z : this.beings.mate!.e.z; return f === 1 || (z < 0 ? 1 : 0) === v.lampNo ? this.now.near : this.now.away;
+    const z = f === h ? this.hero.z : f === m ? this.beings.mate!.e.z : 0; return f === 1 || (z < 0 ? 1 : 0) === v.lampNo ? this.now.near : this.now.away;
   }
   update(dt: number): void {
     const r = this.run; if (!r) return; r.t += dt; const s = SCORES[r.n - 1]!; sign(r.n, r.t, r.long - r.t, this.now);
@@ -49,7 +49,7 @@ export class Duets {
     if (c === 'board') { this.hiss(frame, side); return; }
     if (c === 'bolts') { if (frame) this.who.bolts(frame); return; }
     if (c === 'knock') { const o = this.beings.mate?.e.frame ?? 0, h = this.hero.frame; this.roll.knock(h, 4.5); if (o !== h) this.roll.knock(o, 4.5); this.eyes.shake(0.4); if (frame > 1) this.roll.shiver(frame, z, 2, 9); if (this.who.palm(r.b as 0 | 1, p)) fx.burst('tick', p, this.up); return; }
-    if (c === 'shed') { if (this.who.call(p) && !this.roofed(p)) { p.y += 3.4; fx.burst('shed', p, this.v.set(0, -1, 0)); } return; }
+    if (c === 'shed') { if (this.who.call(p) && !this.roofed(p)) { p.y -= 1.2; fx.burst('stir', p, this.up); p.y += 4.6; fx.burst('shed', p, this.v.set(0, -1, 0)); } return; }
     if (!this.who.palm(side, p)) return; if (side === 0) p.addScaledVector(this.eyes.dir, 0.25);
     if (c === 'coal') { if (!this.who.call(this.v)) return; this.v.y -= 1.2; const k = Math.min(1, r.t / 0.5); p.lerp(this.v, k); p.y += Math.sin(k * Math.PI) * 0.9; fx.burst('coal', p, this.up); return; }
     fx.burst(c === 'warm' ? (side ? 'warmth' : 'waft') : 'tick', p, this.up); if (c === 'strike' && !side) this.eyes.shake(0.12);
