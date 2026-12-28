@@ -9,8 +9,8 @@ import (
 )
 
 // The first two chapters have at most one stop and one ride encounter.
-// Their clocks are play time: a call, a rescue or a missing seat suspends
-// the effect and the countdown. Leaving the stop closes the offer for good.
+// Timed threats wait for the radio. Optional fittings at a stop remain
+// usable during speech. Leaving the stop closes the offer for good.
 func (r *Rules) earlyTick(dt float32) {
 	if r.s.Deck.Legacy {
 		return
@@ -35,8 +35,8 @@ func (r *Rules) earlyTick(dt float32) {
 	}
 }
 
-func (r *Rules) earlyReady() bool {
-	if !r.eventPair() || r.s.Night.Rescue > r.g.Now || r.s.Air.Free > r.g.Now || r.s.Wipe > 0 {
+func (r *Rules) atStopReady() bool {
+	if !r.eventPair() || r.s.Night.Rescue > r.g.Now || r.s.Wipe > 0 {
 		return false
 	}
 	for _, p := range r.g.Players {
@@ -44,6 +44,13 @@ func (r *Rules) earlyReady() bool {
 		if h := hero(p); h.Gone || h.back > 0 {
 			return false
 		}
+	}
+	return true
+}
+
+func (r *Rules) earlyReady() bool {
+	if !r.atStopReady() || r.s.Air.Free > r.g.Now {
+		return false
 	}
 	for _, q := range r.s.Air.Queue {
 		if q.At <= r.g.Now && (q.Scene != "" || q.Name == "asked" || q.Name == "answer") {
@@ -78,6 +85,14 @@ func (r *Rules) earlyMark(id uint8, show bool) {
 func (r *Rules) earlyStart(id uint8) {
 	r.nightSeen(id)
 	r.earlyMark(id, true)
+	if !r.earlyReady() {
+		r.s.Deck.Scene[id].Pending = true
+		return
+	}
+	r.earlyHint(id)
+}
+
+func (r *Rules) earlyHint(id uint8) {
 	e := r.g.Get(r.s.Deck.Scene[id].A)
 	key := fmt.Sprintf("hint.night_%d", id)
 	if id == 4 && e != nil && e.Frame == 3 {
@@ -113,7 +128,7 @@ func (r *Rules) earlyStop(id uint8, dt float64) {
 		}
 		return
 	}
-	if !r.earlyReady() {
+	if !r.atStopReady() {
 		if s.Seen {
 			r.earlyMark(id, false)
 		}
@@ -123,6 +138,11 @@ func (r *Rules) earlyStop(id uint8, dt float64) {
 		r.earlyLamps(dt)
 	} else {
 		r.earlyGround(id, dt)
+	}
+	// A solved trade or a departed train must never replay an invitation.
+	if s.Pending && !s.Done && r.earlyReady() {
+		s.Pending = false
+		r.earlyHint(id)
 	}
 }
 
@@ -227,6 +247,13 @@ func (r *Rules) earlyRide(id uint8, dt float64) {
 			r.earlyEnd(id, false)
 		}
 		return
+	}
+	// Remember a draft opened on the way to a marked, initially closed
+	// door. A real close counts even if the radio delayed the response.
+	if id == 7 && s.Seen && s.B == 0 {
+		if door := r.g.Get(s.A); door != nil && door.State&buildOpen != 0 {
+			s.B = door.ID
+		}
 	}
 	// The grace period for the first fight starts at departure, even
 	// when the radio is busy. The response clock starts at the cue.

@@ -39,7 +39,7 @@ func (r *Rules) earlyTargets(id uint8) bool {
 	case 7:
 		s.A = r.earlyDoor()
 		if door := r.g.Get(s.A); door != nil && door.State&buildOpen != 0 {
-			s.B = door.ID // initially open: wait for a close instead of light
+			s.B = door.ID // an open door needs a real close
 		}
 	case 8:
 		s.A, s.B = r.earlyWindow(id, 2), r.earlyWindow(id, 3)
@@ -79,7 +79,7 @@ func (r *Rules) earlyRespond(id uint8, dt float64) {
 	case 7:
 		if a.State&buildOpen == 0 {
 			if s.B != 0 {
-				// The door was open at the signal. Closing it is the action,
+				// The door was open during the draft. Closing is enough,
 				// even from the next platform or while the radio was talking.
 				// Restarting ends the ride before this hook can run.
 				s.Held = d.Hold
