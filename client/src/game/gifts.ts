@@ -68,6 +68,8 @@ export class Gifts {
         this.palm(i, this.p); let f = e?.frame ?? 0, k = i ? f ? 2.6 : 3.4 : f ? 3.6 : 1.3;
         if (late > 0) { k = 2.2; this.linger(b, i, dt); } else if (n === TRAIL && low && pairs > 0 && this.called(this.v)) { const w = Math.min(1, this.duets.t / 0.5); this.v.y -= 1.1; this.p.lerp(this.v, w); if (w > 0.5) f = this.call.frame; k += (4.5 - k) * w; } // жар ушёл на место свиста
         else if (n === QUEUE && pairs > own) k *= 2.4; // искра бьёт на всю очередь
+        // Знак только у меня, а я себя не вижу: свет уходит на метр вперёд и ложится на друга и землю, а не в туман у глаз.
+        if (!i && !f && n !== TRAIL && pairs > 0 && (low ? now.high : now.low) === 0) { this.p.addScaledVector(this.eyes.dir, 1.1); if (n !== QUEUE) k = 3.2; b.lamp.range = Math.max(b.lamp.range, 5); }
         this.shine(b.lamp, f, k * hot, dt); }
       if (own > 0 && b.who === STOKER && b.puff < PUFFS.length && b.t >= PUFFS[b.puff]!) { if (b.t < SHUT + 0.3) this.art.fx.burst(i ? 'warmth' : 'waft', i ? this.v.copy(this.p).addScaledVector(this.up, 0.1) : this.v.copy(this.p).addScaledVector(this.eyes.dir, 0.25), this.up); b.puff++; }
     }
