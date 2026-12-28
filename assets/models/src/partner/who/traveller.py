@@ -7,4 +7,9 @@ WHO = dict(sex="female", age=.20, height=1.67, weight=.08, muscle=0., skin="midd
    "mouth/mouth-scale-horiz-decr": .10, "mouth/mouth-lowerlip-volume-incr": .16, "mouth/mouth-cupidsbow-incr": .25, "mouth/mouth-laugh-lines-in": .22,
    "chin/chin-width-decr": .34, "chin/chin-height-decr": .12, "cheek/l-cheek-bones-incr": .15, "cheek/r-cheek-bones-incr": .10, "cheek/l-cheek-volume-incr": .20, "cheek/r-cheek-volume-incr": .28, "neck/neck-scale-horiz-decr": .20,
    "asym/asym-nose-2-r": .3, "asym/asym-mouth-1-l": .3, "asym/asym-jaw-2-r": .3, "asym/asym-brown-1-r": .45, "asym/asym-eye-2-r": .3, "asym/asym-cheek-2-r": .3, "asym/asym-top-1-r": .3},
-  look=dict(knit=(.83, .80, .73), pack=(.25, .24, .22), denim=(.215, .185, .160), boot=(.270, .195, .140), line=(.21, .23, .25), eye=(.34, .27, .17), hair=(.36, .235, .140)), cloth=(.150, .200, .260), posture=dict(neck=(2, 0, -4), head=(2, 0, -7)))
+  look=dict(knit=(.83, .80, .73), pack=(.25, .24, .22), denim=(.215, .185, .160), boot=(.270, .195, .140), line=(.21, .23, .25), eye=(.34, .27, .17), hair=(.36, .235, .140)), cloth=(.425, .485, .545),
+ posture=dict(neck=(2, 0, -4), head=(2, 0, -7)),
+ jacket=dict(style="puffer", hem=.925, ease=.036, sleeve=.022, depth=.130, collar=.052, collar_r=.082, close="zip", rib=False, row=.054, grow=.078, press=5., bend=.09),
+ parts=dict(hood=None, hat=None, pack=None), cut=None, hair="wear_f:bob", picture="wear_f:pic_traveller",
+ extra=[dict(name="scarf", make="wear_f:scarf", tris=1500, dens=.95, weights="wear_f:scarf_w", grp=3)],
+ paint=dict(jacket="wear_f:puffer", scarf="wear_f:scarf_c"), tris=dict(head=2600, jacket=2550))
