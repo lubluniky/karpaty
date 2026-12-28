@@ -14,12 +14,10 @@
 @keyframes cz-breath{0%,100%{transform:none}42%{transform:scale(1.004,1.011)}58%{transform:scale(1.004,1.010)}}
 
 /* поднял голову. Две позы не растворяются друг в друге — у человека было бы две головы: свет на миг гаснет, и поза меняется в темноте */
-.cz-who,.cz-shade{-webkit-mask-image:var(--part,none);mask-image:var(--part,none);opacity:0;will-change:opacity}
-.cz-who{transition:opacity .06s linear .21s}
+.cz-who{-webkit-mask-image:var(--part,none);mask-image:var(--part,none);opacity:0;will-change:opacity;transition:opacity .06s linear .21s}
 .cz-who.on{opacity:1}
-.cz-shade{filter:brightness(0);animation:cz-dip-down .54s ease-in-out}
+.cz-shade{position:absolute;opacity:0;will-change:opacity;background:radial-gradient(closest-side,#000 66%,transparent);animation:cz-dip-down .54s ease-in-out}
 .cz-shade.up{animation-name:cz-dip-up}
-.cz-shade.up.aside{opacity:.5}
 @keyframes cz-dip-down{37%,53%{opacity:.97}}
 @keyframes cz-dip-up{37%,53%{opacity:.97}}
 .cz-who.cold{filter:saturate(.62) hue-rotate(-14deg) brightness(.86)}
