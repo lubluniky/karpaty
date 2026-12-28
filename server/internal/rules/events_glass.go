@@ -109,6 +109,11 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 		}
 		return
 	}
+	// As in earlyRide, speech delays the cue without extending the
+	// first-fight grace period. A live window still pauses above.
+	if pair && (r.s.Phase == proto.PhaseDepart || r.s.Phase == proto.PhaseRide) {
+		s.Riding += dt
+	}
 	if !pair || !r.earlyReady() {
 		return
 	}
@@ -123,9 +128,6 @@ func (r *Rules) glassTick(pair bool, dt float64) {
 		rng := r.drawNight(3)
 		s.At = span[0] + (span[1]-span[0])*rng.Float32()
 		s.Pick = rng.Int()
-	}
-	if r.s.Phase == proto.PhaseDepart || r.s.Phase == proto.PhaseRide {
-		s.Riding += dt
 	}
 	if r.s.Engine.S < s.At || !r.glassQuiet() || s.Riding < d.Quiet && (r.count.attackers > 0 || r.s.Night.Contact || r.fighting()) {
 		return

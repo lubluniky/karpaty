@@ -174,3 +174,37 @@ func TestNightSignalAtArrival(t *testing.T) {
 		}
 	}
 }
+
+// A minute into the ride, a continuing pursuit no longer postpones
+// the cue. Speech still blocks it, without restarting the first minute.
+func TestNightDepartureClock(t *testing.T) {
+	for _, id := range []uint8{3, 4, 7, 8} {
+		r, _, _ := earlyPair(t, id)
+		rideAt(r, 10)
+		r.s.Engine.S = r.d.events.Glass.Track[r.g.World.Chapter-1][1]
+		r.count.attackers = 1
+		tickRide := func() {
+			if id == 3 {
+				nightTicks(r, 1)
+			} else {
+				earlySteps(r, 1)
+			}
+		}
+		tickRide()
+		if r.s.Deck.Scene[id].Seen {
+			t.Fatalf("scene %d opened during the first attack", id)
+		}
+		r.s.Air.Free = r.g.Now + r.d.events.Glass.Quiet + 1
+		for range int(r.d.events.Glass.Quiet * game.Rate) {
+			tickRide()
+		}
+		if r.s.Deck.Scene[id].Seen {
+			t.Fatalf("scene %d interrupted speech", id)
+		}
+		r.s.Air.Free = 0
+		tickRide()
+		if !r.s.Deck.Scene[id].Seen {
+			t.Errorf("scene %d ignored the time in motion", id)
+		}
+	}
+}
