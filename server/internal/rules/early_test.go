@@ -28,6 +28,18 @@ func earlyPair(t *testing.T, id uint8) (*Rules, *game.Player, *game.Player) {
 	return r, a, b
 }
 
+// These tests tick encounters in isolation. Resume after the grace
+// period, which is covered separately at the exact boundary by TestEarlyReturn.
+func earlyResume(t *testing.T, r *Rules) *Rules {
+	t.Helper()
+	r = nightReload(t, r)
+	for _, p := range r.g.Players {
+		r.comeBack(p, hero(p))
+		hero(p).back = 0
+	}
+	return r
+}
+
 func earlySteps(r *Rules, n int) {
 	for range n {
 		r.g.Now += 1.0 / game.Rate
@@ -58,7 +70,7 @@ func earlyResult(t *testing.T, r *Rules, id uint8, won bool) {
 			t.Fatalf("scene %d left Fx %d", id, e.Fx)
 		}
 	}
-	saved := nightReload(t, r)
+	saved := earlyResume(t, r)
 	earlySteps(saved, 2)
 	if got := saved.s.Deck.Scene[id]; got != s {
 		t.Fatalf("scene %d after load: %+v vs %+v", id, got, s)
@@ -119,7 +131,7 @@ func testEarlyLamps(t *testing.T) {
 		}
 		nightAim(r, a, shop)
 		earlySteps(r, 20)
-		r = nightReload(t, r)
+		r = earlyResume(t, r)
 		a, b = r.g.Players[0], r.g.Players[1]
 		earlySteps(r, 19)
 		if r.s.Deck.Scene[2].Done || r.g.Get(cab.ID).Fx != 30 || r.g.Get(shop.ID).Fx != 30 {
@@ -158,7 +170,7 @@ func testEarlyPalm(t *testing.T) {
 			t.Fatal("timer running without a pair or during a call")
 		}
 		log := r.Log
-		r = nightReload(t, r)
+		r = earlyResume(t, r)
 		r.Log = log
 		w = r.g.Get(w.ID)
 		if won {

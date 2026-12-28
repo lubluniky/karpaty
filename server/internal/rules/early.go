@@ -40,7 +40,8 @@ func (r *Rules) earlyReady() bool {
 		return false
 	}
 	for _, p := range r.g.Players {
-		if hero(p).back > 0 {
+		// Join marks Gone before heroes starts the return grace period.
+		if h := hero(p); h.Gone || h.back > 0 {
 			return false
 		}
 	}
@@ -142,7 +143,7 @@ func (r *Rules) earlyLamps(dt float64) {
 	}
 	r.earlyMark(id, true)
 	under := func(p *game.Player, l *game.Entity) bool {
-		if !r.nearRelay(p, l, d.Range) {
+		if p.Frame != l.Frame || r.onRoof(p.Entity) || hyp(p.X-l.X, p.Z-l.Z) > d.Range {
 			return false
 		}
 		for _, room := range r.d.train.Frames[p.Frame-1].Rooms {

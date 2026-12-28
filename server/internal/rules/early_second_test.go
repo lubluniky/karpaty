@@ -2,6 +2,7 @@ package rules
 
 import (
 	"testing"
+
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
 )
@@ -30,7 +31,7 @@ func testEarlyTrade(t *testing.T) {
 		}
 		put(a.Self.Slots, coal, 1, 10)
 		earlySteps(r, 20)
-		r = nightReload(t, r)
+		r = earlyResume(t, r)
 		a, b = r.g.Players[0], r.g.Players[1]
 		e = r.g.Get(e.ID)
 		press := func(p *game.Player, action uint8) { r.g.Do(p, &proto.Act{Do: action, Has: proto.ActHasId, Id: e.ID}) }
@@ -114,7 +115,7 @@ func testEarlyTray(t *testing.T) {
 			t.Fatal("noisy activity didn't break silence")
 		}
 		earlySteps(r, 30)
-		r = nightReload(t, r)
+		r = earlyResume(t, r)
 		earlySteps(r, 29)
 		if r.g.Get(e.ID).Fx != 33 || r.s.Deck.Scene[6].Done {
 			t.Fatal("wrong hold after load")
@@ -141,7 +142,7 @@ func testEarlyDoor(t *testing.T) {
 			t.Fatal("door changed")
 		}
 		earlySteps(r, 10)
-		r = nightReload(t, r)
+		r = earlyResume(t, r)
 		door = r.g.Get(door.ID)
 		a, b = r.g.Players[0], r.g.Players[1]
 		earlySteps(r, 1)
@@ -200,7 +201,7 @@ func testEarlyWindows(t *testing.T) {
 			}
 			hero(b).Off = false
 			earlySteps(r, 12)
-			r = nightReload(t, r)
+			r = earlyResume(t, r)
 			w, v = r.g.Get(w.ID), r.g.Get(v.ID)
 			a, b = r.g.Players[0], r.g.Players[1]
 			if how == "clear" {
@@ -257,5 +258,26 @@ func testEarlyWindows(t *testing.T) {
 				t.Fatal("guard must cover exactly one hit")
 			}
 		})
+	}
+}
+
+// On rejoin earlyTick runs before heroes grants the return grace period.
+// The last outstanding tick of a missed signal must not hit on entry.
+func TestEarlyReturn(t *testing.T) {
+	r, _, _ := earlyPair(t, 8)
+	w := earlyRun(t, r, 8)
+	earlySteps(r, 24*game.Rate-1)
+	r = nightReload(t, r)
+	before := r.s.Deck.Scene[8]
+	earlySteps(r, 1)
+	if r.s.Deck.Scene[8] != before || r.g.Get(w.ID).Fx != 0 {
+		t.Fatal("last tick fired before the crew returned")
+	}
+	for _, p := range r.g.Players {
+		r.comeBack(p, hero(p))
+	}
+	earlySteps(r, 1)
+	if r.s.Deck.Scene[8] != before {
+		t.Fatal("no recovery after rejoin")
 	}
 }

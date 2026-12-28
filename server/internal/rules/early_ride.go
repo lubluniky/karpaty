@@ -2,6 +2,7 @@ package rules
 
 import (
 	"slices"
+
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
 )
