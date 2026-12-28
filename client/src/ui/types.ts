@@ -20,12 +20,16 @@ export interface UiHooks {
   onRadio?(): void;
   onTheme?(which: 'open' | 'end' | null): void;
 }
+/** Кнопка вещи попутчика. Счётчики растут: выросло — случилось ещё раз. */
+export interface AbilityPad { /** Self.who, 0 — кнопки нет. */ who: number; /** 0 только что нажал, 1 готова. */ part: number; /** Второй нажал своё: «ответь». */ answer: boolean; ready: number; denied: number }
 export interface Ui {
   readonly settings: Settings;
   /** Каждый кадр. DOM трогает, только когда значение изменилось. */
   update(dt: number): void;
   /** null — рядом ничего нет. Объект можно передавать один и тот же. */
   action(h: ActionHint | null): void;
+  /** Каждый кадр, объект один и тот же. */
+  ability?(p: AbilityPad): void;
   /** Метка над точкой экрана: имя напарника, стрелка к цели за краем. */
   marker(id: string, x: number, y: number, visible: boolean): void;
   /** Где вещь из задания, в мире. false — метку сейчас не показывать. Место на экране считает игра и зовёт marker('goal', …). */

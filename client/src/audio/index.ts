@@ -123,7 +123,8 @@ function shot(id: string, o: Shot = {}): number {
 class Loop {
   private src: AudioBufferSourceNode | null = null; private g: GainNode | null = null; private p: PannerNode | null = null; private set = -1; private idle = 0; private to = 0; private speed = 1; private was = 1;
   private at: P3 | null = null; dead = false;
-  constructor(readonly id: string, private readonly bus: Bus, private readonly tau = 0.25) {}
+  readonly id: string; private readonly bus: Bus; private readonly tau: number;
+  constructor(id: string, bus: Bus, tau = 0.25) { this.id = id; this.bus = bus; this.tau = tau; }
   gain(k: number): this { this.to = k; return this; }
   rate(k: number): this { this.speed = k; return this; }
   move(x: number, y: number, z: number): this { if (this.at) { this.at.x = x; this.at.y = y; this.at.z = z; } else this.at = { x, y, z }; return this; }
@@ -533,14 +534,16 @@ export const audio = {
     const l = new Loop(id, bus); if (pos) l.move(pos.x, pos.y, pos.z); l.gain(k); extra.push(l);
     return { move: (x, y, z) => { l.move(x, y, z); }, gain: (g) => { l.gain(g); }, rate: (r) => { l.rate(r); }, stop: () => { l.end(); } };
   },
-  load, preload,
+  /** Догрузить группы банка. Вещи шестерых, взятые так, живут до следующего hero() или choose(): это для съёмки и проверок. */
+  load(groups: string[], withRare?: boolean): Promise<void> { for (const g of groups) if (!H.groups.includes(g)) H.groups.push(g); return load(groups, withRare); },
+  preload,
   /** Банк, все группы и реплики главы скачаны; на съёмке ещё и раскодированы. */
   async ready(chapter = 1): Promise<void> { background = true; if (all) await all; await load(GROUPS, true); await preload(chapter); },
   volume(sound: number, music: number): void { vol.sound = sound; vol.music = music; if (!G || !ctx) return; const t = ctx.currentTime; G.sfx.gain.setTargetAtTime(sound * sound, t, 0.05); G.say.gain.setTargetAtTime(sound, t, 0.05); G.music.gain.setTargetAtTime(music * music, t, 0.05); },
   /** Для песочницы. */
-  stats(): { held: string[]; said: number; state: string; shots: number; loops: string[]; levels: Record<string, number>; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
+  stats(): { calls: number; held: string[]; said: number; state: string; shots: number; loops: string[]; levels: Record<string, number>; pcm: number; files: string[]; bank: Bank | null; scene: Record<string, number>; tap: AudioNode | null } {
     const t = ctx?.currentTime ?? 0; let n = 0, pcm = 0; for (const p of Object.values(pools)) for (const v of p) if (v.end > t) n++; for (const f of files.values()) pcm += f.buf.length * 4 / 1e6;
-    let said = 0; for (const q of ready.values()) said += q.length * 4 / 1e6; return { held: [...raw.keys()], said, state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), levels: Object.fromEntries(own.filter((l) => l.on).map((l) => [l.id, l.level])), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
+    let said = 0; for (const q of ready.values()) said += q.length * 4 / 1e6; let calling = 0; for (const h of hums) if (h.till > t) calling++; return { calls: calling, held: [...raw.keys()], said, state: String(ctx?.state ?? 'нет'), shots: n, loops: own.filter((l) => l.on).map((l) => l.id), levels: Object.fromEntries(own.filter((l) => l.on).map((l) => [l.id, l.level])), pcm, files: [...files.keys()], bank, scene: now_, tap: G?.out ?? null };
   },
 };
 if (typeof window !== 'undefined') void load(['core']);

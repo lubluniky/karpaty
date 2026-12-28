@@ -436,6 +436,8 @@ func (r *Rules) Tick(dt float32) {
 	r.company(dt)
 	r.skillTick()
 	r.light()
+	r.careTick(dt)
+	r.callTick(dt)
 	r.heroes(dt)
 	r.sitting()
 	r.drive(dt)
