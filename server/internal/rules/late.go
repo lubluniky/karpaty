@@ -1,7 +1,7 @@
 package rules
 
 import (
-	"strconv"
+	"fmt"
 
 	"karpaty/internal/game"
 	"karpaty/internal/proto"
@@ -28,7 +28,7 @@ func (r *Rules) lateReady() bool {
 }
 
 func (r *Rules) lateHint(id uint8) {
-	r.emit(ev{what: proto.WhatToast, key: "hint.night_" + strconv.Itoa(int(id))})
+	r.emit(ev{what: proto.WhatToast, key: fmt.Sprintf("hint.night_%d", id)})
 }
 
 // Use the lowest entity ID so rebuilding the list on load cannot move a signal.
