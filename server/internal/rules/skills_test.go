@@ -30,9 +30,9 @@ func TestSkillAnswer(t *testing.T) {
 		want           bool
 	}{
 		{"same tick", 0, 1, 0, 0, true},
-		{"last tick", 5, 7, 0, 0, true},
+		{"last tick", 5, 10, 0, 0, true},
 		{"too late", 5.05, 1, 0, 0, false},
-		{"too far", 1, 7.01, 0, 0, false},
+		{"too far", 1, 10.01, 0, 0, false},
 		{"both aboard", 1, 0, 1, 3, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -329,4 +329,41 @@ func TestSkillWork(t *testing.T) {
 		}
 	}
 	t.Fatal("no trees")
+}
+
+func TestSkillQuietBit(t *testing.T) {
+	g, r, p, q := castForTest(t, stoker, traveller)
+	check := func(stage string, want bool) {
+		t.Helper()
+		r.show(p)
+		if (p.Self.Effects&128 != 0) != want {
+			t.Errorf("%s: effects=%d, quiet=%v", stage, p.Self.Effects, want)
+		}
+	}
+	check("ordinary", false)
+	p.Self.Held = r.d.tickets[0]
+	put(p.Self.Slots, p.Self.Held, 1, 1)
+	check("ticket", true)
+	r.show(q)
+	if q.Self.Effects&128 != 0 {
+		t.Error("another passenger holds the ticket")
+	}
+	p.Self.Held = 0
+	check("put away", false)
+	r.s.Done = true
+	check("chapter over", true)
+	r.s.Done = false
+	g.Travel(3)
+	if err := g.Advance(); err != nil {
+		t.Fatal(err)
+	}
+	r.s.Ch3.Lit = true
+	check("hush", true)
+	r.s.Ch3.Lit = false
+	check("resume", false)
+	g.Travel(5)
+	if err := g.Advance(); err != nil {
+		t.Fatal(err)
+	}
+	check("chapter five", true)
 }

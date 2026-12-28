@@ -68,12 +68,25 @@ export const BREATH: Record<number, number> = { 0: 1, 1: 0.84, 2: 0.9, 3: 1.08, 
 export function weak(who: number, inside: boolean): { up: number; down: number } { return { up: who === 1 ? 1.4 : 1, down: who === 2 && inside || who === 5 && !inside ? 0.55 : 1 }; }
 
 /** Что нужно держать в памяти: общее и вещи тех, кто едет. На экране выбора — его собственное. */
-export function groups(mine: number, mate: number, choosing: boolean): string[] { const g = ['hero', 'pair']; for (const w of [mine, mate]) if (ABILITY[w] && !g.includes(`h${w}`)) g.push(`h${w}`); if (choosing) g.push('choose'); return g; }
+export function groups(mine: number, mate: number, choosing: boolean): string[] { const g = ['hero', 'pair', 'night']; for (const w of [mine, mate]) if (ABILITY[w] && !g.includes(`h${w}`)) g.push(`h${w}`); if (choosing) g.push('choose'); return g; }
 
-/** Ночные вещи (Fx 20–28): что звучит, пока сервер держит Fx. every — через сколько повторить, 0 — один раз. */
-export interface Night { beats: Beat[]; every: number }
+/** Ночные вещи (Fx): что звучит, пока сервер держит Fx. every — через сколько повторить, 0 — один раз; even — без разброса; hold — петля, пока держат; rail — на стыках вместе с колёсами, на стоянке сама. */
+export interface Night { beats: Beat[]; every: number; even?: boolean; hold?: string; rail?: boolean }
+const once = (...beats: Beat[]): Night => ({ beats, every: 0 }), each = (every: number, ...beats: Beat[]): Night => ({ beats, every });
 export const NIGHT: Record<number, Night> = {
-  20: { beats: [['night.rattle', 1]], every: 2.6 }, 21: { beats: [['night.chest', 1]], every: 3.4 }, 22: { beats: [['night.chest', 0.5], ['night.rattle', 1.3, 0.02]], every: 3.1 },
-  23: { beats: [['night.nail', 1]], every: 2.9 }, 24: { beats: [['night.thin', 1]], every: 1.7 }, 25: { beats: [['night.chest', 1.2], ['wood.hit', 0.5, 0.02]], every: 0 },
-  26: { beats: [['night.spark', 1]], every: 1.9 }, 27: { beats: [['pair.saloon', 0.8]], every: 0 }, 28: { beats: [['cloth.move', 1.4]], every: 0 },
+  1: once(['night.good', 1]), // получилось, на всё один
+  20: each(2.6, ['night.rattle', 1]), 21: each(3.4, ['night.chest', 1]), 22: each(3.1, ['night.chest', 0.5], ['night.rattle', 1.3, 0.02]),
+  23: each(2.9, ['night.nail', 1]), 24: each(1.7, ['night.thin', 1]), 25: once(['night.chest', 1.2], ['wood.hit', 0.5, 0.02]),
+  26: each(1.9, ['night.spark', 1]), 27: once(['pair.saloon', 0.8]), 28: once(['cloth.move', 1.4]),
+  30: { ...each(2.4, ['night.lamp', 1.35]), even: true }, // две лампы отвечают друг другу: сдвиг даёт тот, кто зовёт, поэтому ровно
+  31: each(3, ['night.fog', 1.6]),
+  32: each(3.2, ['night.spark', 1.4], ['step.gravel', 0.5, 0.12], ['step.gravel', 0.4, 0.32], ['step.gravel', 0.25, 0.5]), 33: each(2.8, ['night.tray', 1]), 34: each(3.6, ['night.draft', 1]),
+  35: each(3, ['night.spring', 0.8], ['night.spring', 0.6, 0.42]), 36: each(3.3, ['key.ring', 0.4]), 37: each(3.4, ['wood.hit', 0.5], ['wood.hit', 0.5, 0.2], ['wood.hit', 0.35, 0.8]),
+  38: each(3.4, ['night.bench', 1.35]), 39: each(3, ['night.spark', 0.6], ['night.lamp', 1.2, 0.12]),
+  50: once(['fire.flare', 1.2]), 51: once(['wood.hit', 0.8], ['wood.hit', 0.75, 0.24]), 52: once(['wood.break', 0.2], ['night.spark', 1.6, 0.03]), 53: once(['night.spring', 1.2]),
+  54: once(['night.ratchet', 1]), 55: once(['night.toot', 1]), 56: once(['key.ring', 1]), 57: once(['pair.steam', 0.7]),
+  60: each(2.6, ['night.buzz', 1.5]), 61: each(2.9, ['night.frost', 1]), 62: { ...each(3, ['wood.hit', 0.6], ['wood.hit', 0.5, 0.2]), rail: true },
 };
+/** Сундуки, по восемь мест: 40–47 крышка приоткрыта, 70–77 её держат светом. В мастерской (frame 3) они железные. */
+const LID = each(3.4, ['night.lid', 1]), IRON = each(3.4, ['night.iron', 1]), KEPT: Night = { beats: [['night.catch', 1]], every: 0, hold: 'night.hold' };
+export function night(fx: number, frame = 0): Night | undefined { return fx >= 40 && fx <= 47 ? (frame === 3 ? IRON : LID) : fx >= 70 && fx <= 77 ? KEPT : NIGHT[fx]; }

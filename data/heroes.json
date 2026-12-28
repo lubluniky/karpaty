@@ -2,7 +2,7 @@
   "version": 1,
   "comboWindow": 5,
   "practiceCooldown": 12,
-  "comboRadius": 7,
+  "comboRadius": 10,
   "heroes": [
     { "id": 1, "key": "stoker", "fig": 0, "item": "warmer", "cooldown": 32, "duration": 2.5, "radius": 5,
       "warmth": 25, "fire": 6, "fireRadius": 2.5, "fuelScale": 1.2, "sprintScale": 1.25 },

@@ -6,9 +6,9 @@ export type Lod = 0 | 1 | 2;
 export type Jacket = 'mustard' | 'navy';
 export type Look = 'm' | 'f' | number;
 export interface ActorView { root: Object3D; setState(anim: number, speed: number): void; update(dt: number, lod: Lod): void; /** Разовый клип сразу на последний кадр. */ settle?(): void; /** Забыть позу прошлого раза: взяли из запаса. */ fresh?(): void; dispose(): void }
-export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight?(on: boolean): void; socket?(name: string): Object3D | null | undefined; look?(pitch: number): void }
+export interface PartnerView extends ActorView { setItem(item: string | null): void; setLight?(on: boolean): void; socket?(name: string): Object3D | null | undefined; look?(pitch: number): void; /** Вещь персонажа на поясе; socket('gift') — она сама. */ hero?(who: number): void; ability?(who: number, kind: number): void; wrap?(on: boolean): void; answer?(on: boolean): void }
 /** Безбилетник: тает и поворачивает голову к точке в осях root. */
-export interface MonsterView extends ActorView { setDissolve?(k: number): void; setLook?(id: number): void; setCase?(on: boolean): void; look?(at: Vector3 | null): void; /** State и Value: у кого поз больше, чем слов в Anim. Есть mark — смотрит не на камеру, а на того, кто в Target. */ mark?(state: number, value: number): void; struck?(): void; /** Огонь в руке, свет к нему вешает игра. */ readonly lamp?: { bone: Object3D; offset: readonly [number, number, number]; color: string } | null; /** Порожняк: путь главы и метры до нашего хвоста. */ rail?: ArrayLike<number> | null; gap?: number }
+export interface MonsterView extends ActorView { setDissolve?(k: number): void; setLook?(id: number): void; setCase?(on: boolean): void; /** 0–1: ладонь к глазам, щурится от света. */ shade?(k: number): void; /** Ладонь к стеклу: точка в осях сцены, null — опустить. */ press?(at: Vector3 | null): void; look?(at: Vector3 | null): void; /** State и Value: у кого поз больше, чем слов в Anim. Есть mark — смотрит не на камеру, а на того, кто в Target. */ mark?(state: number, value: number): void; struck?(): void; /** Огонь в руке, свет к нему вешает игра. */ readonly lamp?: { bone: Object3D; offset: readonly [number, number, number]; color: string } | null; /** Порожняк: путь главы и метры до нашего хвоста. */ rail?: ArrayLike<number> | null; gap?: number }
 /** Руки: root в координатах глаза (−Z вперёд). Рисуются своим углом 50°. */
 export interface HandsView { root: Object3D; setItem(item: string | null): void; setState(anim: number, speed: number): void; /** Рука скрыта: прошлую позу убрать сразу. */ cut?(): void; update(dt: number): void; dispose(): void }
 export interface TrainView {
@@ -51,7 +51,7 @@ export interface Audio {
   /** Персонажи: кто я и кто второй; способность, связка и ответы на них. Зовёт game/ability.ts, экран выбора — choose. */
   hero?(mine: number, mate?: number): void; ability?(who: number, own: boolean, at?: P, inCar?: boolean): void; combo?(id: number, w?: { a?: P; b?: P; at?: P }): void; burst?(at: P): void; echo?(at: P): void; held?(what: number, at?: P): void; answer?(who: number, at?: P): void; cool?(): void; deny?(): void;
   choose?(step: 'open' | 'light' | 'take' | 'busy' | 'back' | 'ride' | 'close', who?: number, x?: number, mate?: boolean): void;
-  night?(fx: number, at?: P): void;
+  night?(fx: number, at?: P, frame?: number, id?: number): void;
   unlock(): void;
   /** После первого кадра: фоново догрузить редкие звуки и реплики главы. */
   warmup?(chapter?: number): void;

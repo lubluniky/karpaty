@@ -1,6 +1,7 @@
 // Люди в игре: скачали только тех, кого видно, вещи и карты ушедшего сняты с видеокарты, новый выходит без новых шейдеров.
 //   npx vite build && node tools/qa/people.mjs [--mock] [--q high] [--out out/people]
 // --mock: чьих файлов who-*, mavka-*, people-* ещё нет, тем в dist кладётся копия прежней фигуры. Так проверяется путь «файл есть».
+// Хоста здесь нет, поэтому 404 на /stats — не ошибка.
 // Код 1: лишний файл, прежняя фигура при живых файлах, память после смены выросла, шейдер собрался посреди игры или ошибка страницы.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { launch, openFrozen, serve, stats } from './page.mjs';
@@ -26,6 +27,6 @@ await Promise.all([1, 2].map(async (ch) => {
   const had = new Set(got); got.clear(); await swap(5); same(files(5, twin).filter((f) => !had.has(f)), 'смена'); const z = await shows(), m1 = (await stats(p)).mb; say(`смена: на сцене ${JSON.stringify(z)}, видеопамять ${m1} МБ`); if (Math.abs(m1 - m0) > 4) fail(`видеопамять после смены ${m1} МБ, была ${m0}`);
   await p.screenshot({ path: `${out}/${ch}-смена.jpg`, quality: 88, timeout: 60000 }); got.clear(); await swap(2); same([], 'вернулся первый'); const m2 = (await stats(p)).mb; say(`вернулся первый: видеопамять ${m2} МБ`); if (Math.abs(m2 - m0) > 4) fail(`видеопамять после возврата ${m2} МБ, была ${m0}`);
   const r = await late(p), mine = r.programs.filter((e) => /^вышел/.test(e.step)); say(`после смены: программ ${mine.length}, картинок ${r.textures.filter((e) => /^вышел/.test(e.step)).length}, работа игры дольше 33 мс: ${r.busy.filter((e) => /^вышел/.test(e.step)).map((e) => `${e.ms}`).join(', ') || 'нет'} (рисует процессор)`);
-  for (const e of mine) fail(`шейдер посреди игры: ${e.name} ${e.type ?? ''}, ${e.near ?? ''}`); for (const e of new Set(p.errors)) fail(`ошибка: ${e.slice(0, 300)}`); await c.close();
+  for (const e of mine) fail(`шейдер посреди игры: ${e.name} ${e.type ?? ''}, ${e.near ?? ''}`); for (const e of new Set(p.errors)) if (e !== '404 /stats') fail(`ошибка: ${e.slice(0, 300)}`); await c.close();
 }));
 await b.close(); srv.close(); for (const x of bad) console.log('ПЛОХО:', x); console.log(bad.length ? `плохо: ${bad.length}` : 'хорошо'); process.exit(bad.length ? 1 : 0);

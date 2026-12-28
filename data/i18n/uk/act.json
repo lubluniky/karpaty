@@ -3,6 +3,9 @@
  "act.chop.hold": "Рубати: тримай",
  "act.chop.far": "Рубати: підійди ближче",
  "act.chop.axe": "Потрібна сокира",
+ "act.break": "Ламати",
+ "act.break.hold": "Ламати: тримай",
+ "act.break.far": "Ламати: підійди ближче",
  "act.saw.on": "Пиляємо",
  "act.pry": "Відірвати",
  "act.gather": "Зібрати",
@@ -52,5 +55,8 @@
  "act.fit": "Поставити рукоять",
  "act.mend": "Полагодити рукоять",
  "ui.radio.controller": "Контролер",
- "act.nailgun": "Зібрати цвяхомет"
+ "act.nailgun": "Зібрати цвяхомет",
+ "act.up.light": "Потрібне світло",
+ "act.up.take": "Взяти",
+ "act.up.hold": "Світи: бере друг"
 }

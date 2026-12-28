@@ -32,6 +32,8 @@ type road struct {
 	log    []string
 	bad    []string
 	drive  func()
+	roster *rosterRow
+	bots   []*bot
 }
 
 func (x *road) open(save string) {
@@ -69,6 +71,15 @@ func (x *road) crew() {
 	var bots []*bot
 	for i, p := range x.ps {
 		bots = append(bots, &bot{g: g, r: r, p: p, skill: 0.6, target: -1, rnd: rand.New(rand.NewSource(x.seed*7 + int64(i) + int64(g.World.Chapter)*100))})
+	}
+	x.bots = bots
+	if o := x.roster; o != nil {
+		o.Ch = int(g.World.Chapter)
+		o.pending = [2]rosterReaction{}
+		for _, b := range bots {
+			b.skill = o.Skill[b.p.Hero]
+			o.combat(b)
+		}
 	}
 	switch g.World.Chapter {
 	case 1:
